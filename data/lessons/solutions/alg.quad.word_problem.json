@@ -1,10 +1,10 @@
 {
   "concept": "alg.quad.word_problem",
-  "setup": "Let \\(w\\) be the width in meters.",
+  "setup": "Let \\(x\\) be the width in meters.",
   "steps": [
     {
       "fact": "length_expr",
-      "say": "The length is \\([[length_expr]]\\), so the area equation is \\(w([[length_expr]]) = [[area]]\\)."
+      "say": "The length is \\([[length_expr]]\\), so the area equation is \\(x([[length_expr]]) = [[area]]\\)."
     },
     {
       "fact": "quadratic",
@@ -12,8 +12,8 @@
     },
     {
       "fact": "w",
-      "say": "The positive root is \\(w = [[w]]\\); the other root is negative and cannot be a width."
+      "say": "The positive root is \\(x = [[w]]\\); the other root is negative and cannot be a width."
     }
   ],
-  "answer": "So the width is \\([[w]]\\) meters."
+  "answer": "So the width is [[w]] meters."
 }

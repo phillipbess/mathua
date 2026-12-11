@@ -4,7 +4,7 @@
   "steps": [
     {
       "fact": "r",
-      "say": "The constant is the square of the coefficient, which is the signature of a repeated root: x² + [[coef]]x + [[const]] is exactly (x + [[r]])²."
+      "say": "The constant is the square of half the x-coefficient ([[r]]² = [[const]]), which is the signature of a repeated root: x² + [[coef]]x + [[const]] is exactly (x + [[r]])²."
     },
     {
       "fact": "x",

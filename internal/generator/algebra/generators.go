@@ -2370,21 +2370,48 @@ func (g *quadParametricGen) Generate(ctx generator.GeneratorContext) generator.P
 			Question:    fmt.Sprintf("For what positive value of \\(k\\) does \\(x^{2} + kx + %d = 0\\) have exactly one solution?", p*p),
 			Answer:      strconv.Itoa(k),
 			Explanation: fmt.Sprintf("Exactly one solution means the discriminant is zero: \\(k^{2} - 4(%d) = 0\\), so \\(k^{2} = %d\\) and the positive value is \\(k = %d\\).", p*p, k*k, k),
-			Facts:       map[string]string{"shape": "askK", "coef": strconv.Itoa(k), "const": strconv.Itoa(p * p), "k": strconv.Itoa(k), "answer": strconv.Itoa(k)},
+			Facts: map[string]string{
+				"shape":    "askK",
+				"param":    "k",
+				"equation": fmt.Sprintf("x² + kx + %d = 0", p*p),
+				"disc_eq":  fmt.Sprintf("k² − 4(%d) = 0", p*p),
+				"coef":     strconv.Itoa(k),
+				"const":    strconv.Itoa(p * p),
+				"k":        strconv.Itoa(k),
+				"answer":   strconv.Itoa(k),
+			},
 		}
 	case 1:
 		return generator.Problem{
 			Question:    fmt.Sprintf("For what positive value of \\(c\\) does \\(x^{2} + %dx + c = 0\\) have exactly one solution?", k),
 			Answer:      strconv.Itoa(p * p),
 			Explanation: fmt.Sprintf("The discriminant is \\(%d^{2} - 4c\\), and it must be zero: \\(4c = %d\\), so \\(c = %d\\).", k, k*k, p*p),
-			Facts:       map[string]string{"shape": "askC", "coef": strconv.Itoa(k), "const": strconv.Itoa(p * p), "k": strconv.Itoa(k), "answer": strconv.Itoa(p * p)},
+			Facts: map[string]string{
+				"shape":    "askC",
+				"param":    "c",
+				"equation": fmt.Sprintf("x² + %dx + c = 0", k),
+				"disc_eq":  fmt.Sprintf("%d² − 4c = 0", k),
+				"coef":     strconv.Itoa(k),
+				"const":    strconv.Itoa(p * p),
+				"k":        strconv.Itoa(k),
+				"answer":   strconv.Itoa(p * p),
+			},
 		}
 	default:
 		return generator.Problem{
 			Question:    fmt.Sprintf("For what positive value of \\(k\\) does \\(x^{2} - kx + %d = 0\\) have exactly one solution?", p*p),
 			Answer:      strconv.Itoa(k),
 			Explanation: fmt.Sprintf("The discriminant is \\(k^{2} - 4(%d)\\), which is zero when \\(k = %d\\) for the positive choice.", p*p, k),
-			Facts:       map[string]string{"shape": "askKNeg", "coef": strconv.Itoa(-k), "const": strconv.Itoa(p * p), "k": strconv.Itoa(k), "answer": strconv.Itoa(k)},
+			Facts: map[string]string{
+				"shape":    "askKNeg",
+				"param":    "k",
+				"equation": fmt.Sprintf("x² − kx + %d = 0", p*p),
+				"disc_eq":  fmt.Sprintf("(-k)² − 4(%d) = 0", p*p),
+				"coef":     strconv.Itoa(-k),
+				"const":    strconv.Itoa(p * p),
+				"k":        strconv.Itoa(k),
+				"answer":   strconv.Itoa(k),
+			},
 		}
 	}
 }
