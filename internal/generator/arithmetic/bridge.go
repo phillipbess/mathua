@@ -6,6 +6,7 @@ import (
 	"strconv"
 
 	"github.com/chuma-beep/mathua/internal/generator"
+	"github.com/chuma-beep/mathua/internal/mathutil"
 )
 
 // arithBridgeGen serves the concepts added by the 2026 content expansion.
@@ -205,13 +206,7 @@ func (g *arithBridgeGen) Generate(ctx generator.GeneratorContext) generator.Prob
 		default:
 			a := 2 + rand.Intn(8)
 			b := 3 + rand.Intn(9)
-			lcm := a * b
-			for d := 2; d <= a && d <= b; d++ {
-				if a%d == 0 && b%d == 0 {
-					lcm = a / d * b
-					break
-				}
-			}
+			lcm := a / mathutil.GCD(a, b) * b
 			return arithProb(o, fmt.Sprintf("What is the least common multiple of %d and %d? (enter a number)", a, b), strconv.Itoa(lcm), fmt.Sprintf("The smallest positive common multiple of %d and %d is %d.", a, b, lcm))
 		}
 	case "neg_compare":
