@@ -8,6 +8,7 @@ import (
 
 	"github.com/chuma-beep/mathua/internal/generator"
 	"github.com/chuma-beep/mathua/internal/grader"
+	"github.com/chuma-beep/mathua/internal/latex"
 )
 
 func Register(reg *generator.Registry) {
@@ -466,14 +467,14 @@ func (g *homogeneousGen) AnswerFormat() generator.AnswerFormat {
 }
 
 func (g *homogeneousGen) Grade(expected, userAnswer string) grader.Result {
-	normExp := strings.TrimSpace(expected)
-	normUser := strings.TrimSpace(userAnswer)
-	if normExp == normUser {
+	normExp := strings.TrimSpace(latex.Canonicalize(expected, latex.Generators))
+	normUser := strings.TrimSpace(latex.Canonicalize(userAnswer, latex.Generators))
+	if normExp != "" && normExp == normUser {
 		return grader.Result{Correct: true, Score: 1}
 	}
 	r := grader.NewRouter()
-	if strings.Contains(expected, "\\(y(x)") {
-		return r.Grade(grader.GradingMultipleChoice, expected, userAnswer)
+	if strings.Contains(normExp, "$y(x)") {
+		return r.Grade(grader.GradingMultipleChoice, normExp, normUser)
 	}
 	return r.Grade(grader.GradingNumeric, expected, userAnswer)
 }
@@ -514,10 +515,10 @@ func (g *homogeneousGen) Generate(ctx generator.GeneratorContext) generator.Prob
 			bCoeff := 2 * r0
 			cSq := r0 * r0
 
-			correct := fmt.Sprintf(`\(y(x) = (c_1 + c_2 x) e^{%d x}\)`, r0)
-			dist1 := fmt.Sprintf(`\(y(x) = c_1 e^{%d x} + c_2 e^{-%d x}\)`, r0, r0)
-			dist2 := fmt.Sprintf(`\(y(x) = c_1 \cos(%d x) + c_2 \sin(%d x)\)`, r0, r0)
-			dist3 := fmt.Sprintf(`\(y(x) = c_1 e^{%d x} + c_2 x^2 e^{%d x}\)`, r0, r0)
+			correct := fmt.Sprintf(`$y(x) = (c_1 + c_2 x) e^{%d x}$`, r0)
+			dist1 := fmt.Sprintf(`$y(x) = c_1 e^{%d x} + c_2 e^{-%d x}$`, r0, r0)
+			dist2 := fmt.Sprintf(`$y(x) = c_1 \cos(%d x) + c_2 \sin(%d x)$`, r0, r0)
+			dist3 := fmt.Sprintf(`$y(x) = c_1 e^{%d x} + c_2 x^2 e^{%d x}$`, r0, r0)
 
 			choices := []string{correct, dist1, dist2, dist3}
 			rand.Shuffle(len(choices), func(i, j int) { choices[i], choices[j] = choices[j], choices[i] })
@@ -568,10 +569,10 @@ func (g *homogeneousGen) Generate(ctx generator.GeneratorContext) generator.Prob
 			sumR := r1 + r2
 			prodR := r1 * r2
 
-			correct := fmt.Sprintf(`\(y(x) = c_1 e^{%d x} + c_2 e^{%d x}\)`, r1, r2)
-			dist1 := fmt.Sprintf(`\(y(x) = c_1 e^{-%d x} + c_2 e^{-%d x}\)`, r1, r2)
-			dist2 := fmt.Sprintf(`\(y(x) = (c_1 + c_2 x) e^{%d x}\)`, r1)
-			dist3 := fmt.Sprintf(`\(y(x) = c_1 \cos(%d x) + c_2 \sin(%d x)\)`, r1, r2)
+			correct := fmt.Sprintf(`$y(x) = c_1 e^{%d x} + c_2 e^{%d x}$`, r1, r2)
+			dist1 := fmt.Sprintf(`$y(x) = c_1 e^{-%d x} + c_2 e^{-%d x}$`, r1, r2)
+			dist2 := fmt.Sprintf(`$y(x) = (c_1 + c_2 x) e^{%d x}$`, r1)
+			dist3 := fmt.Sprintf(`$y(x) = c_1 \cos(%d x) + c_2 \sin(%d x)$`, r1, r2)
 
 			choices := []string{correct, dist1, dist2, dist3}
 			rand.Shuffle(len(choices), func(i, j int) { choices[i], choices[j] = choices[j], choices[i] })
