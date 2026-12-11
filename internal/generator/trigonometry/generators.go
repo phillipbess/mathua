@@ -576,7 +576,7 @@ func (g *arctanGen) Generate(ctx generator.GeneratorContext) generator.Problem {
 			{"What is \\(\\arctan(\\sqrt{3}) - \\arctan(1/\\sqrt{3})\\) in degrees?", "30", "\\(60^{\\circ} - 30^{\\circ} = 30^{\\circ}\\)."},
 			{"What is \\(\\lim_{x\\to 0} \\arctan(x)/x\\)?", "1", "Near the origin \\(\\arctan(x)\\) matches \\(x\\), so the ratio tends to 1."},
 			{"What is the derivative of \\(\\arctan(x)\\) at \\(x = 1\\)? Give an exact fraction.", "1/2", "The derivative is \\(1/(1+x^2)\\), which equals \\(1/2\\) at \\(x = 1\\)."},
-			{"If \\(\\arctan(x) = 30^{\\circ}\\), what is \\(x\\)?", "1/\\sqrt{3}", "\\(x = \\tan(30^{\\circ}) = 1/\\sqrt{3}\\)."},
+			{"If \\(\\arctan(x) = 30^{\\circ}\\), what is \\(x\\)?", "1/sqrt(3)", "\\(x = \\tan(30^{\\circ}) = 1/\\sqrt{3}\\)."},
 			{"How many solutions does \\(\\arctan(x) = 45^{\\circ}\\) have? (enter a number)", "1", "\\(\\arctan\\) is one-to-one, so the horizontal line meets the graph once."},
 		}
 		if rand.Intn(2) == 0 {
@@ -605,28 +605,25 @@ func (g *rightTriangleGen) Generate(ctx generator.GeneratorContext) generator.Pr
 		{9, 12, 15}, {12, 9, 15},
 	}
 	t := triples[rand.Intn(len(triples))]
-	angle := rand.Intn(2) // 0 = angle opposite side opp, 1 = angle adjacent to side opp
-	opp := t.opp
-	adj := t.adj
-	if angle == 0 {
-		opp = t.adj
-	}
 	funcs := []string{"sin", "cos", "tan"}
 	f := funcs[rand.Intn(len(funcs))]
-	var ans string
+	var ans, ratio string
 	switch f {
 	case "sin":
-		ans = fmt.Sprintf("%d/%d", opp, t.hyp)
+		ans = fmt.Sprintf("%d/%d", t.opp, t.hyp)
+		ratio = "opposite over hypotenuse"
 	case "cos":
-		ans = fmt.Sprintf("%d/%d", adj, t.hyp)
+		ans = fmt.Sprintf("%d/%d", t.adj, t.hyp)
+		ratio = "adjacent over hypotenuse"
 	case "tan":
-		ans = fmt.Sprintf("%d/%d", opp, adj)
+		ans = fmt.Sprintf("%d/%d", t.opp, t.adj)
+		ratio = "opposite over adjacent"
 	}
 	return generator.Problem{
 		Question:    fmt.Sprintf("In a right triangle with sides %d, %d, %d, what is \\(\\%s\\) of the angle opposite the side of length %d? (as a fraction)", t.opp, t.adj, t.hyp, f, t.opp),
 		Answer:      ans,
 		Explanation: fmt.Sprintf("SOH CAH TOA: %s(θ) = %s", f, ans),
-		Facts:       map[string]string{"fn": f, "opp": strconv.Itoa(t.opp), "adj": strconv.Itoa(adj), "hyp": strconv.Itoa(t.hyp), "val": ans},
+		Facts:       map[string]string{"fn": f, "opp": strconv.Itoa(t.opp), "adj": strconv.Itoa(t.adj), "hyp": strconv.Itoa(t.hyp), "ratio": ratio, "val": ans},
 	}
 }
 
