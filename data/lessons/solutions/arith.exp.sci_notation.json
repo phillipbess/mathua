@@ -13,5 +13,5 @@
       "say": "To undo scientific notation, shift the point back by the power of ten: [[coeff]] × 10^[[exp]] moves it [[places]] place(s) [[direction]], giving [[std]]."
     }
   ],
-  "answer": "So the value is [[std]]."
+  "answer": "So the value is [[answer]]."
 }
