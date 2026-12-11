@@ -266,8 +266,8 @@ func w28Conic(o int) generator.Problem {
 }
 
 func w28Polar(o int) generator.Problem {
-	twoa := w28N(2, 60)
-	r := twoa / 2
+	r := w28N(1, 60)
+	twoa := 2 * r
 	f := map[string]string{}
 	w28I(f, "twoa", twoa)
 	w28I(f, "r", r)
