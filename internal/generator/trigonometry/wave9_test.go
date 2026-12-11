@@ -1,8 +1,10 @@
 package trigonometry
 
 import (
+	"fmt"
 	"math"
 	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/chuma-beep/mathua/internal/generator"
@@ -70,7 +72,7 @@ func w9TestAnswer(t *testing.T, kind string, kp int, p generator.Problem) int {
 		case 2:
 			return 2 * n
 		default:
-			return n
+			return 2 * n
 		}
 	case "reciprocal":
 		if kp == 1 {
@@ -265,4 +267,34 @@ func w9TestAnswer(t *testing.T, kind string, kp int, p generator.Problem) int {
 		}
 	}
 	return 0
+}
+
+func TestFactoringKP3CountsDistinctSinAndCosRoots(t *testing.T) {
+	gen := &w9TrigGen{kind: "factoring"}
+	for draw := 0; draw < 40; draw++ {
+		p := gen.Generate(generator.GeneratorContext{Difficulty: 0.5, KPOrdinal: 3})
+		var upper int
+		nParsed, err := fmt.Sscanf(p.Question, "The equation (sin x - 1)(cos x - 1) = 0 is solved on [0, %d degrees).", &upper)
+		if err != nil || nParsed != 1 || upper <= 0 || upper%360 != 0 {
+			t.Fatalf("draw %d: could not parse interval upper bound from %q (err=%v)", draw, p.Question, err)
+		}
+		// Count roots directly across [0, upper) at 1-degree resolution; sin(x)=1
+		// and cos(x)=1 only attain 1 at integer multiples of 90 degrees.
+		want := 0
+		for deg := 0; deg < upper; deg++ {
+			rad := float64(deg) * math.Pi / 180.0
+			if math.Abs((math.Sin(rad)-1)*(math.Cos(rad)-1)) < 1e-9 {
+				want++
+			}
+		}
+		if p.Answer != strconv.Itoa(want) {
+			t.Fatalf("draw %d: [0, %d) answer = %q, want %d (question: %s)", draw, upper, p.Answer, want, p.Question)
+		}
+		if p.Facts["answer"] != p.Answer {
+			t.Fatalf("draw %d: fact answer = %q, want %q", draw, p.Facts["answer"], p.Answer)
+		}
+		if strings.Contains(strings.ToLower(p.Explanation), "coincide") {
+			t.Fatalf("draw %d: explanation falsely claims roots coincide: %q", draw, p.Explanation)
+		}
+	}
 }
