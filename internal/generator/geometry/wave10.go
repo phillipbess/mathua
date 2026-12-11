@@ -77,7 +77,7 @@ func (g *w10AltitudeGen) Generate(ctx generator.GeneratorContext) generator.Prob
 		w10GI(facts, "offset", offset)
 		w10GI(facts, "distance", distance)
 		return w10GP(o,
-			fmt.Sprintf("An altitude to the line containing a triangle's base is drawn from an obtuse vertex. The base is %d and the foot lies %d units beyond the nearer endpoint. What is the distance from the foot to the farther endpoint?", base, offset),
+			fmt.Sprintf("An altitude to the line containing a triangle's base is drawn from an acute vertex. The base is %d and the foot lies %d units beyond the nearer endpoint. What is the distance from the foot to the farther endpoint?", base, offset),
 			strconv.Itoa(distance),
 			fmt.Sprintf("The foot lies outside the base, so the distance is the base plus the overhang: %d + %d = %d.", base, offset, distance),
 			facts)

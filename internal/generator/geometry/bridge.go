@@ -64,9 +64,13 @@ func (g *geoBridgeGen) Generate(ctx generator.GeneratorContext) generator.Proble
 			t := triples[rand.Intn(len(triples))]
 			return geoProb(o, fmt.Sprintf("A triangle has sides %d, %d and %d. Is it a right triangle? (enter 1 for yes and 0 for no)", t[0], t[1], t[2]), "1", fmt.Sprintf("The largest square %d^2 equals %d^2 + %d^2, so the triangle is right.", t[2], t[0], t[1]))
 		case 2:
-			p := 2 + rand.Intn(6)
+			p := 2 + rand.Intn(7)
 			q := p + 1 + rand.Intn(3)
-			r := q + 1 + rand.Intn(3)
+			maxGap := 3
+			if p-1 < maxGap {
+				maxGap = p - 1
+			}
+			r := q + 1 + rand.Intn(maxGap)
 			code := 3
 			if r*r == p*p+q*q {
 				code = 1
