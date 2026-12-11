@@ -452,11 +452,18 @@ func (g *coordLinesGen) Generate(ctx generator.GeneratorContext) generator.Probl
 		rise := run * slope
 		x1 := rand.Intn(7) - 3
 		y1 := rand.Intn(7) - 3
+		slopeStr := strconv.Itoa(slope)
 		return generator.Problem{
 			Question:    fmt.Sprintf("What is the slope of the line through \\((%d,%d)\\) and \\((%d,%d)\\)? (enter a number)", x1, y1, x1+run, y1+rise),
-			Answer:      fmt.Sprintf("%d", slope),
+			Answer:      slopeStr,
 			Explanation: fmt.Sprintf("\\(\\text{Slope} = \\frac{%d-%d}{%d-%d} = \\frac{%d}{%d} = %d\\).", y1+rise, y1, x1+run, x1, rise, run, slope),
-			Facts:       map[string]string{"x1": strconv.Itoa(x1), "y1": strconv.Itoa(y1), "x2": strconv.Itoa(x1 + run), "y2": strconv.Itoa(y1 + rise), "rise": strconv.Itoa(rise), "run": strconv.Itoa(run), "slope": strconv.Itoa(slope), "dx": strconv.Itoa(run), "dy": strconv.Itoa(rise)},
+			Facts: map[string]string{
+				"x1": strconv.Itoa(x1), "y1": strconv.Itoa(y1),
+				"x2": strconv.Itoa(x1 + run), "y2": strconv.Itoa(y1 + rise),
+				"rise": strconv.Itoa(rise), "run": strconv.Itoa(run),
+				"slope": slopeStr, "dx": strconv.Itoa(run), "dy": strconv.Itoa(rise),
+				"answer": slopeStr,
+			},
 		}
 	}
 	x1 := rand.Intn(scale*2+4) - 3
@@ -493,25 +500,51 @@ func (g *coordLinesGen) Generate(ctx generator.GeneratorContext) generator.Probl
 		bDen = -bDen
 	}
 
-	var answer string
-	if mDen == 1 {
-		if bDen == 1 {
-			answer = fmt.Sprintf("y=%dx+%d", mNum, bNum)
-		} else {
-			answer = fmt.Sprintf("y=%dx+%d/%d", mNum, bNum, bDen)
-		}
-	} else {
-		if bDen == 1 {
-			answer = fmt.Sprintf("y=%d/%dx+%d", mNum, mDen, bNum)
-		} else {
-			answer = fmt.Sprintf("y=%d/%dx+%d/%d", mNum, mDen, bNum, bDen)
-		}
-	}
+	slopeStr := formatReducedFraction(mNum, mDen)
+	interceptStr := formatReducedFraction(bNum, bDen)
+	answer := formatLineEquation(mNum, mDen, bNum, bDen)
 	return generator.Problem{
 		Question:    fmt.Sprintf("Find the equation of the line through \\((%d,%d)\\) and \\((%d,%d)\\).", x1, y1, x2, y2),
 		Answer:      answer,
-		Explanation: fmt.Sprintf("\\(\\text{Slope} = \\frac{%d-%d}{%d-%d} = \\frac{%d}{%d}\\). Line through \\((%d,%d)\\): \\(y - %d = \\frac{%d}{%d}(x - %d) \\to %s\\)", y2, y1, x2, x1, dy, dx, x1, y1, y1, dy, dx, x1, answer),
-		Facts:       map[string]string{"x1": strconv.Itoa(x1), "y1": strconv.Itoa(y1), "x2": strconv.Itoa(x2), "y2": strconv.Itoa(y2), "dx": strconv.Itoa(dx), "dy": strconv.Itoa(dy), "slope": answer},
+		Explanation: fmt.Sprintf("\\(\\text{Slope} = \\frac{%d-%d}{%d-%d} = \\frac{%d}{%d} = %s\\). Line through \\((%d,%d)\\): \\(%s\\).", y2, y1, x2, x1, dy, dx, slopeStr, x1, y1, answer),
+		Facts: map[string]string{
+			"x1": strconv.Itoa(x1), "y1": strconv.Itoa(y1),
+			"x2": strconv.Itoa(x2), "y2": strconv.Itoa(y2),
+			"dx": strconv.Itoa(dx), "dy": strconv.Itoa(dy),
+			"slope": slopeStr, "intercept": interceptStr,
+			"equation": answer, "answer": answer,
+		},
+	}
+}
+
+func formatReducedFraction(num, den int) string {
+	if den == 1 {
+		return strconv.Itoa(num)
+	}
+	return fmt.Sprintf("%d/%d", num, den)
+}
+
+func formatLineEquation(mNum, mDen, bNum, bDen int) string {
+	var slopeTerm string
+	if mDen == 1 {
+		switch mNum {
+		case 1:
+			slopeTerm = "x"
+		case -1:
+			slopeTerm = "-x"
+		default:
+			slopeTerm = fmt.Sprintf("%dx", mNum)
+		}
+	} else {
+		slopeTerm = fmt.Sprintf("(%d/%d)x", mNum, mDen)
+	}
+	switch {
+	case bNum == 0:
+		return "y=" + slopeTerm
+	case bNum > 0:
+		return "y=" + slopeTerm + "+" + formatReducedFraction(bNum, bDen)
+	default:
+		return "y=" + slopeTerm + "-" + formatReducedFraction(-bNum, bDen)
 	}
 }
 

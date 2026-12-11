@@ -1,6 +1,6 @@
 {
   "concept": "geo.coord.lines",
-  "setup": "The line runs between the two given points.",
+  "setup": "The line runs through ([[x1]], [[y1]]) and ([[x2]], [[y2]]).",
   "steps": [
     {
       "fact": "dx",
@@ -9,7 +9,12 @@
     {
       "fact": "slope",
       "say": "That gives a slope of [[slope]]."
+    },
+    {
+      "fact": "intercept",
+      "say": "Using y = mx + b with ([[x1]], [[y1]]) gives y-intercept [[intercept]], so the line is [[equation]].",
+      "optional": true
     }
   ],
-  "answer": "The slope is [[slope]]."
+  "answer": "So the answer is [[answer]]."
 }
