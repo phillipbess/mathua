@@ -747,7 +747,7 @@ func w28Glide(o int) generator.Problem {
 }
 
 func w28Group(o int) generator.Problem {
-	n := w28N(1, 30)
+	n := w28N(3, 32)
 	f := map[string]string{}
 	w28I(f, "n", n)
 	switch o {
