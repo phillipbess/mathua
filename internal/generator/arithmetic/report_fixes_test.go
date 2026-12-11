@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/chuma-beep/mathua/internal/generator"
+	"github.com/chuma-beep/mathua/internal/grader"
 	"github.com/chuma-beep/mathua/internal/mathutil"
 )
 
@@ -324,5 +325,72 @@ func TestCompensationAlwaysLeavesSomethingToSubtract(t *testing.T) {
 		if got != want || got < 1 || got > 3 {
 			t.Fatalf("%s = %d, want %d between 1 and 3", p.Question, got, want)
 		}
+	}
+}
+
+func TestFactorMultipleLCMComputesTrueLCM(t *testing.T) {
+	router := grader.NewRouter()
+	defer router.Close()
+
+	g := &arithBridgeGen{kind: "factor_multiple"}
+	re := regexp.MustCompile(`^What is the least common multiple of (\d+) and (\d+)\? \(enter a number\)$`)
+	seenCompositeGCD := false
+	seenFourEight := false
+
+	for i := 0; i < 600; i++ {
+		p := g.Generate(generator.GeneratorContext{KPOrdinal: 3})
+		m := re.FindStringSubmatch(p.Question)
+		if m == nil {
+			t.Fatalf("unexpected LCM question shape: %q", p.Question)
+		}
+		a, _ := strconv.Atoi(m[1])
+		b, _ := strconv.Atoi(m[2])
+
+		// Derive LCM independently by finding the first positive common multiple.
+		want := max(a, b)
+		for want%a != 0 || want%b != 0 {
+			want++
+		}
+		wantStr := strconv.Itoa(want)
+		if (a == 4 && b == 8) || (a == 8 && b == 4) {
+			seenFourEight = true
+			if want != 8 {
+				t.Fatalf("independent LCM(%d, %d) = %d, want 8", a, b, want)
+			}
+		}
+		if p.Answer != wantStr {
+			t.Fatalf("%q answered %q, want %q", p.Question, p.Answer, wantStr)
+		}
+		if p.Facts["answer"] != wantStr {
+			t.Fatalf("facts[answer] = %q, want %q", p.Facts["answer"], wantStr)
+		}
+		if res := router.Grade(grader.GradingNumeric, p.Answer, wantStr); !res.Correct {
+			t.Fatalf("Grade(%q, %q) rejected true LCM: %+v", p.Answer, wantStr, res)
+		}
+
+		// Guard against the old bug that broke on the smallest common divisor d >= 2.
+		smallestDiv := 0
+		for d := 2; d <= a && d <= b; d++ {
+			if a%d == 0 && b%d == 0 {
+				smallestDiv = d
+				break
+			}
+		}
+		if smallestDiv > 0 {
+			if oldWrong := a / smallestDiv * b; oldWrong != want {
+				seenCompositeGCD = true
+				wrongStr := strconv.Itoa(oldWrong)
+				if res := router.Grade(grader.GradingNumeric, p.Answer, wrongStr); res.Correct {
+					t.Fatalf("Grade(%q, %q) accepted non-minimal multiple for %q", p.Answer, wrongStr, p.Question)
+				}
+			}
+		}
+		wantExp := fmt.Sprintf("The smallest positive common multiple of %d and %d is %d.", a, b, want)
+		if p.Explanation != wantExp {
+			t.Fatalf("explanation = %q, want %q", p.Explanation, wantExp)
+		}
+	}
+	if !seenCompositeGCD || !seenFourEight {
+		t.Fatalf("incomplete coverage: seenCompositeGCD=%v seenFourEight=%v", seenCompositeGCD, seenFourEight)
 	}
 }
