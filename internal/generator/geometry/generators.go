@@ -526,39 +526,47 @@ func (g *coordLinesGen) Generate(ctx generator.GeneratorContext) generator.Probl
 
 type coordPolarGen struct{}
 
+func signedSquareBase(v int) string {
+	if v < 0 {
+		return fmt.Sprintf("(%d)", v)
+	}
+	return strconv.Itoa(v)
+}
+
 func (g *coordPolarGen) Generate(ctx generator.GeneratorContext) generator.Problem {
-	type entry struct {
-		r, theta int
-		x, y     int
+	type axis struct {
+		theta int
+		dx    int
+		dy    int
+		label string
 	}
-	entries := []entry{
-		{1, 0, 1, 0},
-		{1, 90, 0, 1},
-		{1, 180, -1, 0},
-		{1, 270, 0, -1},
-		{2, 0, 2, 0},
-		{3, 90, 0, 3},
-		{2, 180, -2, 0},
-		{4, 270, 0, -4},
-		{2, 45, 1, 1},    // approx (√2, √2) → 1,1
-		{3, 45, 2, 2},    // approx
-		{2, 135, -1, 1},  // approx
-		{2, 225, -1, -1}, // approx
-		{2, 315, 1, -1},  // approx
+	axes := [4]axis{
+		{0, 1, 0, "positive \\(x\\)-axis"},
+		{90, 0, 1, "positive \\(y\\)-axis"},
+		{180, -1, 0, "negative \\(x\\)-axis"},
+		{270, 0, -1, "negative \\(y\\)-axis"},
 	}
-	e := entries[rand.Intn(len(entries))]
+	r := 1 + rand.Intn(8)
+	ax := axes[rand.Intn(len(axes))]
+	x, y := r*ax.dx, r*ax.dy
+	facts := map[string]string{
+		"r":     strconv.Itoa(r),
+		"theta": strconv.Itoa(ax.theta),
+		"x":     strconv.Itoa(x),
+		"y":     strconv.Itoa(y),
+	}
 	if rand.Intn(2) == 0 {
 		return generator.Problem{
-			Question:    fmt.Sprintf("Convert \\((r=%d, \\theta=%d^{\\circ})\\) to rectangular coordinates.", e.r, e.theta),
-			Answer:      fmt.Sprintf("(%d,%d)", e.x, e.y),
-			Explanation: fmt.Sprintf("\\(x = %d \\cdot \\cos(%d^{\\circ}) = %d\\), \\(y = %d \\cdot \\sin(%d^{\\circ}) = %d \\to (%d,%d)\\)", e.r, e.theta, e.x, e.r, e.theta, e.y, e.x, e.y),
-			Facts:       map[string]string{"r": strconv.Itoa(e.r), "theta": strconv.Itoa(e.theta), "x": strconv.Itoa(e.x), "y": strconv.Itoa(e.y)},
+			Question:    fmt.Sprintf("Convert \\((r=%d, \\theta=%d^{\\circ})\\) to rectangular coordinates.", r, ax.theta),
+			Answer:      fmt.Sprintf("(%d,%d)", x, y),
+			Explanation: fmt.Sprintf("\\(x = %d \\cdot \\cos(%d^{\\circ}) = %d\\), \\(y = %d \\cdot \\sin(%d^{\\circ}) = %d \\to (%d,%d)\\)", r, ax.theta, x, r, ax.theta, y, x, y),
+			Facts:       facts,
 		}
 	}
 	return generator.Problem{
-		Question:    fmt.Sprintf("Convert \\((%d,%d)\\) to polar coordinates \\((r > 0, 0 \\leq \\theta < 360)\\).", e.x, e.y),
-		Answer:      fmt.Sprintf("(%d,%d°)", e.r, e.theta),
-		Explanation: fmt.Sprintf("\\(r = \\sqrt{%d^{2}+%d^{2}} = %d\\), \\(\\theta = \\arctan\\left(\\frac{%d}{%d}\\right) = %d^{\\circ} \\to (%d,%d^{\\circ})\\)", e.x, e.y, e.r, e.y, e.x, e.theta, e.r, e.theta),
-		Facts:       map[string]string{"r": strconv.Itoa(e.r), "theta": strconv.Itoa(e.theta), "x": strconv.Itoa(e.x), "y": strconv.Itoa(e.y)},
+		Question:    fmt.Sprintf("Convert \\((%d,%d)\\) to polar coordinates \\((r > 0, 0 \\leq \\theta < 360)\\).", x, y),
+		Answer:      fmt.Sprintf("(%d,%d°)", r, ax.theta),
+		Explanation: fmt.Sprintf("\\(r = \\sqrt{%s^{2}+%s^{2}} = %d\\), \\((%d,%d)\\) lies on the %s, so \\(\\theta = %d^{\\circ} \\to (%d,%d^{\\circ})\\)", signedSquareBase(x), signedSquareBase(y), r, x, y, ax.label, ax.theta, r, ax.theta),
+		Facts:       facts,
 	}
 }
