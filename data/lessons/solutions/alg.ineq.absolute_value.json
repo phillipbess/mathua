@@ -1,14 +1,36 @@
 {
   "concept": "alg.ineq.absolute_value",
-  "setup": "You want the largest integer x with |x| < [[a]].",
+  "setup": "You want the [[target]] x with |x| [[relation]] [[a]].",
   "steps": [
     {
-      "fact": "a",
-      "say": "The absolute value is the distance from zero, so less than [[a]] means the number lies strictly between −[[a]] and [[a]]."
+      "fact": "strict_lt",
+      "optional": true,
+      "say": "The absolute value is the distance from zero, so |x| < [[a]] means x lies strictly between −[[a]] and [[a]] (−[[a]] < x < [[a]])."
     },
     {
-      "fact": "x",
-      "say": "The largest whole number short of that bound is [[x]]."
+      "fact": "strict_lt",
+      "optional": true,
+      "say": "The largest integer strictly below [[a]] is [[x]]."
+    },
+    {
+      "fact": "inclusive_le",
+      "optional": true,
+      "say": "The absolute value is the distance from zero, so |x| ≤ [[a]] means x lies between −[[a]] and [[a]] inclusive (−[[a]] ≤ x ≤ [[a]])."
+    },
+    {
+      "fact": "inclusive_le",
+      "optional": true,
+      "say": "Because the endpoint [[a]] is included, the largest integer that satisfies the inequality is [[x]]."
+    },
+    {
+      "fact": "strict_gt",
+      "optional": true,
+      "say": "The absolute value is the distance from zero, so |x| > [[a]] means x lies outside the closed interval [−[[a]], [[a]]], giving x < −[[a]] or x > [[a]]."
+    },
+    {
+      "fact": "strict_gt",
+      "optional": true,
+      "say": "Among positive integers, the smallest whole number strictly above [[a]] is [[x]]."
     }
   ],
   "answer": "So the answer is [[x]]."

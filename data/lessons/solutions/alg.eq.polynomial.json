@@ -3,13 +3,20 @@
   "setup": "You are solving [[q]] = 0.",
   "steps": [
     {
-      "fact": "r1",
+      "fact": "distinct_roots",
+      "optional": true,
       "say": "Factor into two brackets and set each to zero, since a product is zero only when a factor is."
     },
     {
-      "fact": "r2",
+      "fact": "distinct_roots",
+      "optional": true,
       "say": "That gives x = [[r1]] or x = [[r2]]."
+    },
+    {
+      "fact": "repeated_root",
+      "optional": true,
+      "say": "Factoring gives a repeated linear factor whose only zero is x = [[r1]]."
     }
   ],
-  "answer": "So the solutions are [[r1]] and [[r2]]."
+  "answer": "[[closing]]"
 }

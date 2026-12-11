@@ -5,7 +5,12 @@
     {
       "fact": "ax",
       "optional": true,
-      "say": "Whatever is attached to x must be undone by doing the opposite operation to *both* sides — subtracting the same number from each side is exactly what keeps them equal. Subtracting [[b]] leaves [[a]]x = [[ax]]."
+      "say": "Whatever is attached to x must be undone by doing the opposite operation to *both* sides, subtracting the same number from each side is exactly what keeps them equal. Subtracting [[b]] leaves [[a]]x = [[ax]]."
+    },
+    {
+      "fact": "ax",
+      "optional": true,
+      "say": "Dividing both sides by [[a]] finishes it, giving x = [[x]]."
     },
     {
       "fact": "inner",
@@ -15,11 +20,7 @@
     {
       "fact": "inner",
       "optional": true,
-      "say": "Subtracting [[b]] from both sides then leaves x standing alone."
-    },
-    {
-      "fact": "x",
-      "say": "Dividing through by the coefficient finishes it, giving x = [[x]]."
+      "say": "Subtracting [[b]] from both sides then leaves x = [[x]]."
     }
   ],
   "answer": "So x = [[x]]."
