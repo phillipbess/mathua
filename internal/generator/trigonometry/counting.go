@@ -210,7 +210,7 @@ func inverseFunctionProblem() generator.Problem {
 	pool := []trigVerdict{
 		{"arcsin has domain [-1, 1]", true, "Sine only takes values between -1 and 1."},
 		{"arccos has range [0, pi]", true, "The principal cosine inverse returns angles from 0 to pi."},
-		{"arctan has range (-pi/2, pi/2)", true, "The principal tangent inverse stays between the two vertical asymptotes."},
+		{"arctan has range (-pi/2, pi/2)", true, "The principal tangent inverse stays strictly between its horizontal asymptotes y = -pi/2 and y = pi/2."},
 		{"arcsin(sin x) = x only on [-pi/2, pi/2]", true, "Outside that interval the inverse returns the principal angle instead."},
 		{"arctan is defined for every real number", true, "Tangent covers every real value on (-pi/2, pi/2)."},
 		{"arccos is decreasing on [-1, 1]", true, "Larger cosine values correspond to smaller angles."},

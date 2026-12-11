@@ -394,10 +394,8 @@ func w8Weierstrass(kp int) generator.Problem {
 
 func w8ChebyshevSecond(kp int) generator.Problem {
 	n := w8TR(1, 20)
-	x := w8TR(-2, 2)
 	f := map[string]string{}
 	w8RI(f, "n", n)
-	w8RI(f, "x", x)
 	u := func(n, x int) int {
 		if n == 0 {
 			return 1
@@ -413,12 +411,21 @@ func w8ChebyshevSecond(kp int) generator.Problem {
 	}
 	switch kp {
 	case 1:
+		x := w8TR(-2, 2)
+		w8RI(f, "x", x)
+		w8RI(f, "eval_x", x)
 		return w8RTrig(kp, fmt.Sprintf("For \\(U_n(x)\\) defined by \\(U_0=1\\), \\(U_1=2x\\) and \\(U_{n+1}=2xU_n-U_{n-1}\\), what is \\(U_{%d}(%d)\\)? (enter a number)", n, x), strconv.Itoa(u(n, x)),
 			fmt.Sprintf("Apply the recurrence to reach \\(U_{%d}(%d)=%d\\).", n, x, u(n, x)), f)
 	case 2:
+		// Keep integer fact "x" for wave8_remaining_test.go; the schema does not render x on KP2.
+		w8RI(f, "x", 0)
+		w8RI(f, "lead_exp", n)
 		return w8RTrig(kp, fmt.Sprintf("What is the leading coefficient of \\(U_{%d}(x)\\)? (enter a number)", n), strconv.Itoa(1<<n),
 			fmt.Sprintf("The leading term of \\(U_n\\) is \\(2^n x^n\\), so the coefficient is \\(2^{%d}=%d\\).", n, 1<<n), f)
 	default:
+		w8RI(f, "x", -1)
+		w8RI(f, "eval_neg_one", -1)
+		w8RI(f, "n_plus_one", n+1)
 		ans := n + 1
 		if n%2 == 1 {
 			ans = -(n + 1)

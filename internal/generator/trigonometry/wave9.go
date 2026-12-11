@@ -706,6 +706,10 @@ func w9Gradian(kp int) generator.Problem {
 		k := w9R(1, 12)
 		w9I(f, "k", k)
 		ans := 9 * k
+		w9I(f, "base_grad", 10)
+		w9I(f, "base_deg", 9)
+		w9I(f, "given_val", 10*k)
+		w9I(f, "grad_to_deg", ans)
 		return w9P(kp,
 			fmt.Sprintf("Convert %d gradians to degrees, using 100 gradians = 90 degrees. (enter a number)", 10*k),
 			strconv.Itoa(ans),
@@ -714,6 +718,10 @@ func w9Gradian(kp int) generator.Problem {
 		k := w9R(1, 15)
 		w9I(f, "k", k)
 		ans := 10 * k
+		w9I(f, "base_grad", 10)
+		w9I(f, "base_deg", 9)
+		w9I(f, "given_val", 9*k)
+		w9I(f, "deg_to_grad", ans)
 		return w9P(kp,
 			fmt.Sprintf("Convert %d degrees to gradians, using 90 degrees = 100 gradians. (enter a number)", 9*k),
 			strconv.Itoa(ans),
@@ -723,6 +731,10 @@ func w9Gradian(kp int) generator.Problem {
 		w9I(f, "k", k)
 		deg := 45 * k
 		ans := 10 * deg / 9
+		w9I(f, "base_grad", 50)
+		w9I(f, "base_deg", 45)
+		w9I(f, "given_val", deg)
+		w9I(f, "deg_to_grad", ans)
 		return w9P(kp,
 			fmt.Sprintf("Convert %d degrees to gradians. (enter a number)", deg),
 			strconv.Itoa(ans),

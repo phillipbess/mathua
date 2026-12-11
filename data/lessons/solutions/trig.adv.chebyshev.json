@@ -4,15 +4,22 @@
   "steps": [
     {
       "fact": "n",
-      "say": "The index is [[n]], so apply the recurrence up to that index."
+      "say": "The index is n = [[n]]."
     },
     {
-      "fact": "x",
-      "say": "The evaluation point is [[x]]."
+      "fact": "eval_x",
+      "optional": true,
+      "say": "Evaluate the recurrence at x = [[eval_x]] up to T_[[n]]([[eval_x]]) = [[answer]]."
     },
     {
-      "fact": "n",
-      "say": "Use the recurrence or the closed form to obtain the requested coefficient or value."
+      "fact": "eval_neg_one",
+      "optional": true,
+      "say": "At x = -1, T_n(-1) = (-1)^n, so T_[[n]](-1) = (-1)^[[n]] = [[answer]]."
+    },
+    {
+      "fact": "lead_exp",
+      "optional": true,
+      "say": "For n >= 1, the leading term of T_n(x) is 2^{n-1} x^n, so the leading coefficient of T_[[n]](x) is 2^[[lead_exp]] = [[answer]]."
     }
   ],
   "answer": "The requested integer is [[answer]]."
