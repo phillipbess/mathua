@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"math/rand"
 	"strconv"
+	"strings"
 
 	"github.com/chuma-beep/mathua/internal/generator"
 )
@@ -39,6 +40,30 @@ func w10bP(o int, q, a, ex string, facts map[string]string) generator.Problem {
 func w10bI(m map[string]string, k string, v int) { m[k] = strconv.Itoa(v) }
 
 func w10bDec(v float64) string { return strconv.FormatFloat(v, 'f', -1, 64) }
+
+func w10bScaled(val, decimals int) string {
+	neg := val < 0
+	if neg {
+		val = -val
+	}
+	scale := 1
+	for range decimals {
+		scale *= 10
+	}
+	whole := val / scale
+	frac := val % scale
+	var out string
+	if frac == 0 {
+		out = strconv.Itoa(whole)
+	} else {
+		fracStr := strings.TrimRight(fmt.Sprintf("%0*d", decimals, frac), "0")
+		out = fmt.Sprintf("%d.%s", whole, fracStr)
+	}
+	if neg && val != 0 {
+		return "-" + out
+	}
+	return out
+}
 
 type w10bTapeGen struct{}
 
@@ -212,30 +237,33 @@ type w10bEstimateGen struct{}
 
 func (g *w10bEstimateGen) Generate(ctx generator.GeneratorContext) generator.Problem {
 	o := w10Ord(ctx)
-	a := float64(1+rand.Intn(90)) / 10
-	b := float64(1+rand.Intn(90)) / 10
-	ea := float64(int(a + 0.5))
-	eb := float64(int(b + 0.5))
-	facts := map[string]string{}
-	facts["a"] = w10bDec(a)
-	facts["b"] = w10bDec(b)
-	facts["c"] = w10bDec(a + b)
+	aTenths := 1 + rand.Intn(90)
+	bTenths := 1 + rand.Intn(90)
+	ea := (aTenths + 5) / 10
+	eb := (bTenths + 5) / 10
+	aStr := w10bScaled(aTenths, 1)
+	bStr := w10bScaled(bTenths, 1)
+	sumStr := w10bScaled(aTenths+bTenths, 1)
+	facts := map[string]string{
+		"a": aStr,
+		"b": bStr,
+		"c": sumStr,
+	}
 	switch o {
 	case 1:
-		est := ea + eb
-		facts["estimate"] = w10bDec(est)
-		facts["exact"] = w10bDec(a + b)
-		return w10bP(o, fmt.Sprintf("Estimate %s + %s by rounding each number to the nearest whole number.", w10bDec(a), w10bDec(b)), w10bDec(est), fmt.Sprintf("Rounding gives %s + %s = %s.", w10bDec(ea), w10bDec(eb), w10bDec(est)), facts)
+		est := strconv.Itoa(ea + eb)
+		facts["estimate"] = est
+		facts["exact"] = sumStr
+		return w10bP(o, fmt.Sprintf("Estimate %s + %s by rounding each number to the nearest whole number.", aStr, bStr), est, fmt.Sprintf("Rounding gives %d + %d = %s.", ea, eb, est), facts)
 	case 2:
-		est := ea * eb
-		facts["estimate"] = w10bDec(est)
-		facts["exact"] = w10bDec(a * b)
-		return w10bP(o, fmt.Sprintf("Estimate %s x %s by rounding each number to the nearest whole number.", w10bDec(a), w10bDec(b)), w10bDec(est), fmt.Sprintf("Rounding gives %s x %s = %s.", w10bDec(ea), w10bDec(eb), w10bDec(est)), facts)
+		est := strconv.Itoa(ea * eb)
+		facts["estimate"] = est
+		facts["exact"] = w10bScaled(aTenths*bTenths, 2)
+		return w10bP(o, fmt.Sprintf("Estimate %s x %s by rounding each number to the nearest whole number.", aStr, bStr), est, fmt.Sprintf("Rounding gives %d x %d = %s.", ea, eb, est), facts)
 	default:
-		exact := a + b
-		facts["estimate"] = w10bDec(ea + eb)
-		facts["exact"] = w10bDec(exact)
-		return w10bP(o, fmt.Sprintf("What is the exact value of %s + %s?", w10bDec(a), w10bDec(b)), w10bDec(exact), fmt.Sprintf("Add the decimals: %s + %s = %s.", w10bDec(a), w10bDec(b), w10bDec(exact)), facts)
+		facts["estimate"] = strconv.Itoa(ea + eb)
+		facts["exact"] = sumStr
+		return w10bP(o, fmt.Sprintf("What is the exact value of %s + %s?", aStr, bStr), sumStr, fmt.Sprintf("Add the decimals: %s + %s = %s.", aStr, bStr, sumStr), facts)
 	}
 }
 
@@ -390,18 +418,20 @@ type w10bPrecisionGen struct{}
 
 func (g *w10bPrecisionGen) Generate(ctx generator.GeneratorContext) generator.Problem {
 	o := w10Ord(ctx)
-	a := float64(1+rand.Intn(900)) / 100
-	b := float64(1+rand.Intn(900)) / 100
-	facts := map[string]string{}
-	facts["a"] = w10bDec(a)
-	facts["b"] = w10bDec(b)
-	facts["c"] = w10bDec(a + b)
+	aCents := 1 + rand.Intn(900)
+	bCents := 1 + rand.Intn(900)
+	aStr := w10bScaled(aCents, 2)
+	bStr := w10bScaled(bCents, 2)
+	facts := map[string]string{
+		"a": aStr,
+		"b": bStr,
+		"c": w10bScaled(aCents+bCents, 2),
+	}
 	switch o {
 	case 1:
 		digits := 0
-		s := w10bDec(a)
 		seen := false
-		for _, r := range s {
+		for _, r := range aStr {
 			if r >= '1' && r <= '9' {
 				seen = true
 			}
@@ -413,15 +443,16 @@ func (g *w10bPrecisionGen) Generate(ctx generator.GeneratorContext) generator.Pr
 			digits = 1
 		}
 		w10bI(facts, "digits", digits)
-		return w10bP(o, fmt.Sprintf("How many significant digits are in %s?", s), strconv.Itoa(digits), fmt.Sprintf("Count from the first nonzero digit through the final digit: %d significant digits.", digits), facts)
+		return w10bP(o, fmt.Sprintf("How many significant digits are in %s?", aStr), strconv.Itoa(digits), fmt.Sprintf("Count from the first nonzero digit through the final digit: %d significant digits.", digits), facts)
 	case 2:
-		rounded := float64(int(a*10+0.5)) / 10
-		return w10bP(o, fmt.Sprintf("Round %s to the nearest tenth.", w10bDec(a)), w10bDec(rounded), fmt.Sprintf("The hundredths digit decides the rounding, giving %s.", w10bDec(rounded)), facts)
+		roundedStr := w10bScaled((aCents+5)/10, 1)
+		return w10bP(o, fmt.Sprintf("Round %s to the nearest tenth.", aStr), roundedStr, fmt.Sprintf("The hundredths digit decides the rounding, giving %s.", roundedStr), facts)
 	default:
-		diff := a - b
-		if diff < 0 {
-			diff = -diff
+		diffCents := aCents - bCents
+		if diffCents < 0 {
+			diffCents = -diffCents
 		}
-		return w10bP(o, fmt.Sprintf("What is the difference between the two measurements %s and %s?", w10bDec(a), w10bDec(b)), w10bDec(diff), fmt.Sprintf("Subtract the smaller measurement from the larger: %s.", w10bDec(diff)), facts)
+		diffStr := w10bScaled(diffCents, 2)
+		return w10bP(o, fmt.Sprintf("What is the difference between the two measurements %s and %s?", aStr, bStr), diffStr, fmt.Sprintf("Subtract the smaller measurement from the larger: %s.", diffStr), facts)
 	}
 }

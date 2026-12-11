@@ -3,13 +3,19 @@
   "setup": "A recipe for [[servings]] servings uses [[cups]] cups of the main ingredient.",
   "steps": [
     {
-      "fact": "servings",
-      "say": "Divide to find the amount used by one serving."
+      "fact": "unit",
+      "say": "Divide to find the amount per serving: [[cups]] ÷ [[servings]] = [[unit]] cups per serving."
     },
     {
-      "fact": "other_servings",
-      "say": "Multiply that amount by [[other_servings]] to reach the new batch size."
+      "fact": "find_cups",
+      "optional": true,
+      "say": "Multiply that per-serving amount by [[other_servings]] servings: [[unit]] × [[other_servings]] = [[find_cups]] cups."
+    },
+    {
+      "fact": "find_servings",
+      "optional": true,
+      "say": "Divide the available [[given_cups]] cups by [[unit]] cups per serving: [[given_cups]] ÷ [[unit]] = [[find_servings]] servings."
     }
   ],
-  "answer": "The scaled quantity is [[answer]]."
+  "answer": "So the answer is [[answer]]."
 }

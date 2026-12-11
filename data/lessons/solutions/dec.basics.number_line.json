@@ -9,7 +9,22 @@
     {
       "fact": "tenths",
       "say": "Counting up from [[base]], the point is [[tenths]] tenths along."
+    },
+    {
+      "fact": "ask_tenths",
+      "optional": true,
+      "say": "Therefore the point is [[ask_tenths]] tenths above the lower integer [[base]]."
+    },
+    {
+      "fact": "round_up",
+      "optional": true,
+      "say": "Because the tenths digit [[tenths]] is 5 or greater, the point rounds up to the whole number [[round_up]]."
+    },
+    {
+      "fact": "round_down",
+      "optional": true,
+      "say": "Because the tenths digit [[tenths]] is less than 5, the point rounds down to the whole number [[round_down]]."
     }
   ],
-  "answer": "So the point is [[answer]] tenths above the lower integer."
+  "answer": "So the answer is [[answer]]."
 }

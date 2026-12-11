@@ -168,6 +168,7 @@ func (g *w11aNumberLineGen) Generate(ctx generator.GeneratorContext) generator.P
 			facts["value"] = w11aDec(value)
 			w11aI(facts, "base", base)
 			w11aI(facts, "tenths", tenths)
+			w11aI(facts, "ask_tenths", tenths)
 			return w11aP(o,
 				fmt.Sprintf("A point sits at %s on a number line, between two whole numbers. How many tenths above the lower whole number is the point? (enter a number)", w11aDec(value)),
 				strconv.Itoa(tenths),
@@ -185,6 +186,11 @@ func (g *w11aNumberLineGen) Generate(ctx generator.GeneratorContext) generator.P
 			facts["value"] = w11aDec(value)
 			w11aI(facts, "base", base)
 			w11aI(facts, "tenths", tenths)
+			if tenths >= 5 {
+				w11aI(facts, "round_up", answer)
+			} else {
+				w11aI(facts, "round_down", answer)
+			}
 			return w11aP(o,
 				fmt.Sprintf("A point sits at %s on a number line. To which whole number does the point round, with a half rounded away from zero? (enter a number)", w11aDec(value)),
 				strconv.Itoa(answer),
@@ -200,6 +206,7 @@ func (g *w11aNumberLineGen) Generate(ctx generator.GeneratorContext) generator.P
 			facts["value"] = w11aDec(value)
 			w11aI(facts, "base", base)
 			w11aI(facts, "tenths", above)
+			w11aI(facts, "ask_tenths", above)
 			return w11aP(o,
 				fmt.Sprintf("A point sits at %s on a number line, below the whole numbers. How many tenths above the lower whole number is the point? (enter a number)", w11aDec(value)),
 				strconv.Itoa(above),
@@ -381,6 +388,9 @@ func (g *w11aWordMultiStepGen) Generate(ctx generator.GeneratorContext) generato
 			w11aI(facts, "price", price)
 			w11aI(facts, "fee", fee)
 			w11aI(facts, "total", total)
+			w11aI(facts, "p1", p1)
+			w11aI(facts, "p2", p2)
+			w11aI(facts, "subtotal", p1+p2)
 			return w11aP(o,
 				fmt.Sprintf("A shopper buys two items costing $%d and $%d and pays a $%d fee. What is the total cost in dollars? (enter a number)", p1, p2, fee),
 				strconv.Itoa(total),
@@ -396,6 +406,8 @@ func (g *w11aWordMultiStepGen) Generate(ctx generator.GeneratorContext) generato
 			w11aI(facts, "price", price)
 			w11aI(facts, "fee", fee)
 			w11aI(facts, "total", total)
+			w11aI(facts, "discount", discount)
+			w11aI(facts, "subtotal", items*price)
 			return w11aP(o,
 				fmt.Sprintf("A shopper buys %d items at $%d each. A $%d discount is applied. What is the total cost in dollars? (enter a number)", items, price, discount),
 				strconv.Itoa(total),
@@ -412,6 +424,8 @@ func (g *w11aWordMultiStepGen) Generate(ctx generator.GeneratorContext) generato
 			w11aI(facts, "price", price)
 			w11aI(facts, "fee", fee)
 			w11aI(facts, "total", total)
+			w11aI(facts, "subtotal", items*price)
+			w11aI(facts, "service_cost", cost)
 			return w11aP(o,
 				fmt.Sprintf("A shopper buys %d items at $%d each and pays a $%d service fee. They hand over $%d. How much change, in dollars, do they get? (enter a number)", items, price, fee, total),
 				strconv.Itoa(change),
@@ -519,11 +533,17 @@ func (g *w11aConcentrationGen) Generate(ctx generator.GeneratorContext) generato
 			percent := []int{5, 10, 20, 25, 50}[rand.Intn(5)]
 			final := 200 * (1 + rand.Intn(50))
 			solute := final * percent / 100
-			added := 5 * (1 + rand.Intn(38))
+			maxAdded := (final - solute - 5) / 5
+			if maxAdded > 38 {
+				maxAdded = 38
+			}
+			added := 5 * (1 + rand.Intn(maxAdded))
 			solution := final - added
 			w11aI(facts, "solute", solute)
 			w11aI(facts, "solution", solution)
 			w11aI(facts, "percent", percent)
+			w11aI(facts, "target_volume", final)
+			w11aI(facts, "added", added)
 			return w11aP(o,
 				fmt.Sprintf("A solution contains %d mL of solute dissolved in %d mL of solution. How many mL of water must be added to make a %d%% solution? (enter a number)", solute, solution, percent),
 				strconv.Itoa(added),
@@ -537,12 +557,14 @@ func (g *w11aConcentrationGen) Generate(ctx generator.GeneratorContext) generato
 		w11aI(facts, "solution", solution)
 		w11aI(facts, "percent", percent)
 		if o == 1 {
+			w11aI(facts, "find_percent", percent)
 			return w11aP(o,
 				fmt.Sprintf("A solution contains %d mL of solute in %d mL of solution. What is the percent concentration? (enter a number)", solute, solution),
 				strconv.Itoa(percent),
 				fmt.Sprintf("Divide the solute by the solution and multiply by 100: %d / %d x 100 = %d%%.", solute, solution, percent),
 				facts)
 		}
+		w11aI(facts, "find_solute", solute)
 		return w11aP(o,
 			fmt.Sprintf("A solution has a concentration of %d%%. The total volume of the solution is %d mL. How many mL of solute are in it? (enter a number)", percent, solution),
 			strconv.Itoa(solute),
@@ -667,12 +689,14 @@ func (g *w11aRecipeGen) Generate(ctx generator.GeneratorContext) generator.Probl
 		facts := map[string]string{}
 		w11aI(facts, "servings", servings)
 		w11aI(facts, "cups", cups)
+		w11aI(facts, "unit", unit)
 		switch o {
 		case 1:
 			other := servings + 1 + rand.Intn(6)
 			answer := cups * other / servings
 			w11aI(facts, "other_servings", other)
 			w11aI(facts, "given_cups", answer)
+			w11aI(facts, "find_cups", answer)
 			return w11aP(o,
 				fmt.Sprintf("A recipe for %d servings uses %d cups of flour. How many cups are needed to make a larger batch of %d servings? (enter a number)", servings, cups, other),
 				strconv.Itoa(answer),
@@ -683,6 +707,7 @@ func (g *w11aRecipeGen) Generate(ctx generator.GeneratorContext) generator.Probl
 			answer := cups * other / servings
 			w11aI(facts, "other_servings", other)
 			w11aI(facts, "given_cups", answer)
+			w11aI(facts, "find_cups", answer)
 			return w11aP(o,
 				fmt.Sprintf("A recipe for %d servings uses %d cups of flour. How many cups are needed to make a smaller batch of %d servings? (enter a number)", servings, cups, other),
 				strconv.Itoa(answer),
@@ -693,6 +718,7 @@ func (g *w11aRecipeGen) Generate(ctx generator.GeneratorContext) generator.Probl
 			given := cups * other / servings
 			w11aI(facts, "other_servings", other)
 			w11aI(facts, "given_cups", given)
+			w11aI(facts, "find_servings", other)
 			return w11aP(o,
 				fmt.Sprintf("A recipe for %d servings uses %d cups of flour. How many servings can you make with %d cups? (enter a number)", servings, cups, given),
 				strconv.Itoa(other),
@@ -854,13 +880,28 @@ func (g *w11aSubstituteNegativeGen) Generate(ctx generator.GeneratorContext) gen
 			a = -(2 + rand.Intn(12))
 			b = 1 + rand.Intn(15)
 		}
-		answer := a*x + b
-		facts := map[string]string{}
+		product := a * x
+		answer := product + b
+		expr := w11aLinearExpr(a, b)
+		facts := map[string]string{
+			"expr": expr,
+		}
 		w11aI(facts, "a", a)
 		w11aI(facts, "b", b)
 		facts["x"] = strconv.Itoa(x)
+		w11aI(facts, "product", product)
+		if a > 0 {
+			w11aI(facts, "neg_product", product)
+		} else {
+			w11aI(facts, "pos_product", product)
+		}
+		if b > 0 {
+			w11aI(facts, "add_b", b)
+		} else {
+			w11aI(facts, "sub_b", -b)
+		}
 		return w11aP(o,
-			fmt.Sprintf("Evaluate %s when x = %d. (enter a number)", w11aLinearExpr(a, b), x),
+			fmt.Sprintf("Evaluate %s when x = %d. (enter a number)", expr, x),
 			strconv.Itoa(answer),
 			fmt.Sprintf("Substitute x = %d: %d(%d) + %d = %d.", x, a, x, b, answer),
 			facts)
@@ -932,6 +973,7 @@ func (g *w11aIndependentDependentGen) Generate(ctx generator.GeneratorContext) g
 			output := rate*input + start
 			w11aI(facts, "input", input)
 			w11aI(facts, "output", output)
+			w11aI(facts, "forward_product", rate*input)
 			return w11aP(o,
 				fmt.Sprintf("A rule multiplies the input by %d and then adds %d. What is the output for an input of %d? (enter a number)", rate, start, input),
 				strconv.Itoa(output),
@@ -942,6 +984,7 @@ func (g *w11aIndependentDependentGen) Generate(ctx generator.GeneratorContext) g
 			output := rate*input + start
 			w11aI(facts, "input", input)
 			w11aI(facts, "output", output)
+			w11aI(facts, "diff", output-start)
 			return w11aP(o,
 				fmt.Sprintf("A rule multiplies the input by %d and then adds %d. What input gives an output of %d? (enter a number)", rate, start, output),
 				strconv.Itoa(input),
@@ -953,6 +996,7 @@ func (g *w11aIndependentDependentGen) Generate(ctx generator.GeneratorContext) g
 			output := rate*input + start
 			w11aI(facts, "input", input)
 			w11aI(facts, "output", output)
+			w11aI(facts, "forward_product", rate*input)
 			return w11aP(o,
 				fmt.Sprintf("A rule multiplies the input by %d and then adds %d. A table shows input %d with output %d, input %d with output %d and input %d with output %d. What is the output for input %d? (enter a number)", rate, start, first, rate*first+start, first+1, rate*(first+1)+start, first+2, rate*(first+2)+start, input),
 				strconv.Itoa(output),

@@ -1,14 +1,21 @@
 {
   "concept": "dec.ops.word_multi_step",
-  "setup": "The bill combines [[items]] items at [[price]] each with a fee or adjustment of [[fee]].",
+  "setup": "Break the shopping problem into item cost first, then fees, discounts or change.",
   "steps": [
     {
-      "fact": "items",
-      "say": "Multiply the quantity by the unit price first."
+      "fact": "p1",
+      "optional": true,
+      "say": "Add the two distinct item prices first: [[p1]] + [[p2]] = [[subtotal]]. Then add the fee of [[fee]]: [[subtotal]] + [[fee]] = [[total]]."
     },
     {
-      "fact": "fee",
-      "say": "Then apply the fee or adjustment of [[fee]], adding or subtracting as the story says."
+      "fact": "discount",
+      "optional": true,
+      "say": "Multiply [[items]] items by [[price]] each to get [[subtotal]]. Then subtract the discount of [[discount]]: [[subtotal]] - [[discount]] = [[total]]."
+    },
+    {
+      "fact": "service_cost",
+      "optional": true,
+      "say": "Multiply [[items]] items by [[price]] each to get [[subtotal]], then add the service fee of [[fee]] for a bill of [[service_cost]]. Subtract the bill from the payment of [[total]]: [[total]] - [[service_cost]] = [[answer]]."
     }
   ],
   "answer": "The amount the question asks for is [[answer]]."

@@ -1,14 +1,26 @@
 {
   "concept": "prealg.expr.substitute_negative",
-  "setup": "Evaluate the expression [[a]]x + [[b]] at x = [[x]].",
+  "setup": "Evaluate the expression [[expr]] at x = [[x]].",
   "steps": [
     {
-      "fact": "a",
-      "say": "Multiply [[a]] by [[x]], keeping the sign of the negative value."
+      "fact": "neg_product",
+      "optional": true,
+      "say": "Multiply positive [[a]] by negative [[x]]: a positive times a negative is negative, giving [[a]] × ([[x]]) = [[neg_product]]."
     },
     {
-      "fact": "b",
-      "say": "Add [[b]] to that product."
+      "fact": "pos_product",
+      "optional": true,
+      "say": "Multiply negative [[a]] by negative [[x]]: a negative times a negative is positive, giving ([[a]]) × ([[x]]) = [[pos_product]]."
+    },
+    {
+      "fact": "add_b",
+      "optional": true,
+      "say": "Add [[add_b]] to that product: [[product]] + [[add_b]] = [[answer]]."
+    },
+    {
+      "fact": "sub_b",
+      "optional": true,
+      "say": "Subtract [[sub_b]] from that product: [[product]] - [[sub_b]] = [[answer]]."
     }
   ],
   "answer": "The value of the expression is [[answer]]."
