@@ -151,8 +151,8 @@ func w9Factoring(kp int) generator.Problem {
 		w9I(f, "n", n)
 		return w9P(kp,
 			fmt.Sprintf("The equation (sin x - 1)(cos x - 1) = 0 is solved on [0, %d degrees). How many solutions are there? (enter a number)", 360*n),
-			strconv.Itoa(n),
-			fmt.Sprintf("sin x = 1 and cos x = 1 coincide at the start of each turn, so the %d turns give %d solutions.", n, n), f)
+			strconv.Itoa(2*n),
+			fmt.Sprintf("sin x = 1 at 90 degrees and cos x = 1 at 0 degrees are distinct in each turn, so the %d turns give %d solutions.", n, 2*n), f)
 	}
 }
 
