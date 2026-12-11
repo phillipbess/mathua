@@ -1,6 +1,7 @@
 package complex
 
 import (
+	"fmt"
 	"math/rand"
 	"strings"
 	"testing"
@@ -50,7 +51,49 @@ func TestPolarGenExactAngles(t *testing.T) {
 		}
 	}
 }
-func TestDeMoivreGen(t *testing.T)     { fuzzGen(t, &deMoivreGen{}) }
+func TestDeMoivreGen(t *testing.T) { fuzzGen(t, &deMoivreGen{}) }
+
+func TestDeMoivreExplanationRaisesModulusToN(t *testing.T) {
+	gen := &deMoivreGen{}
+	for _, diff := range []float64{0.0, 0.25, 0.5, 0.75, 1.0} {
+		for i := 0; i < 10; i++ {
+			p := gen.Generate(generator.GeneratorContext{Difficulty: diff})
+			var r, deg, deg2, n int
+			parsed, err := fmt.Sscanf(p.Question, `\([%d(\cos %d^{\circ} + i\sin %d^{\circ})]^{%d} =\) ?`, &r, &deg, &deg2, &n)
+			if err != nil || parsed != 4 || deg != deg2 || r < 2 || n < 2 {
+				t.Fatalf("diff=%.2f draw=%d: could not parse question %q (parsed=%d err=%v)", diff, i, p.Question, parsed, err)
+			}
+			wantR := 1
+			for j := 0; j < n; j++ {
+				wantR *= r
+			}
+			wantDeg := (deg * n) % 360
+			var wantAns string
+			switch wantDeg {
+			case 0:
+				wantAns = fmtComplex(wantR, 0)
+			case 90:
+				wantAns = fmtComplex(0, wantR)
+			case 180:
+				wantAns = fmtComplex(-wantR, 0)
+			case 270:
+				wantAns = fmtComplex(0, -wantR)
+			default:
+				wantAns = fmt.Sprintf("%d(cos %d° + i sin %d°)", wantR, wantDeg, wantDeg)
+			}
+			if p.Answer != wantAns {
+				t.Fatalf("diff=%.2f draw=%d: answer = %q, want %q (question: %s)", diff, i, p.Answer, wantAns, p.Question)
+			}
+			wantExp := fmt.Sprintf(
+				"[%d(cos %d° + i sin %d°)]^%d = %d^%d(cos %d×%d° + i sin %d×%d°) = %d(cos %d° + i sin %d°) = %s",
+				r, deg, deg, n, r, n, deg, n, deg, n, wantR, wantDeg, wantDeg, wantAns,
+			)
+			if p.Explanation != wantExp {
+				t.Fatalf("diff=%.2f draw=%d:\ngot:  %q\nwant: %q", diff, i, p.Explanation, wantExp)
+			}
+		}
+	}
+}
 func TestRootsGen(t *testing.T)        { fuzzGen(t, &rootsGen{}) }
 func TestExponentialGen(t *testing.T)  { fuzzGen(t, &exponentialGen{}) }
 func TestInequalitiesGen(t *testing.T) { fuzzGen(t, &inequalitiesGen{}) }
