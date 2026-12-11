@@ -1,6 +1,9 @@
 package grader
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 // A diagnosis is only worth showing when it is certainly true. Silence is the
 // right answer to "what went wrong?" far more often than any guess, a learner
@@ -16,8 +19,13 @@ func TestDiagnose_Numeric(t *testing.T) {
 	}{
 		"sign flipped": {
 			GradingNumeric, "-7", "7",
-			"You have the right number with the sign flipped, the answer is 7.",
+			"You have the right number with the sign flipped, the answer is -7.",
 			"the magnitude is right and only the sign is wrong",
+		},
+		"sign flipped negative submission": {
+			GradingNumeric, "7", "-7",
+			"You have the right number with the sign flipped, the answer is 7.",
+			"must name the expected value rather than echoing the wrong sign",
 		},
 		"off by one": {
 			GradingNumeric, "12", "13",
@@ -28,6 +36,64 @@ func TestDiagnose_Numeric(t *testing.T) {
 			GradingNumeric, "3.14", "3.1",
 			"That is the answer rounded to fewer decimal places than it needs, 3.14 keeps them.",
 			"the answer is the right value with precision lost",
+		},
+		"rounded midpoint exact": {
+			GradingNumeric, "2.675", "2.68",
+			"That is the answer rounded to fewer decimal places than it needs, 2.675 keeps them.",
+			"half-up midpoint rounding must not be dropped by binary float error",
+		},
+		"rounded midpoint half-down": {
+			GradingNumeric, "2.675", "2.67",
+			"That is the answer rounded to fewer decimal places than it needs, 2.675 keeps them.",
+			"exact midpoint tie is still a nearest two-place decimal",
+		},
+		"rounded with spaced plus sign": {
+			GradingNumeric, "3.14", " +3.1 ",
+			"That is the answer rounded to fewer decimal places than it needs, 3.14 keeps them.",
+			"leading whitespace before plus sign must normalize consistently",
+		},
+		"rounded negative decimal": {
+			GradingNumeric, "-3.16", "-3.2",
+			"That is the answer rounded to fewer decimal places than it needs, -3.16 keeps them.",
+			"negative decimal rounded to fewer places",
+		},
+		"rounded leading dot decimal": {
+			GradingNumeric, "0.333", ".3",
+			"That is the answer rounded to fewer decimal places than it needs, 0.333 keeps them.",
+			"leading-dot decimal rounded to one place",
+		},
+		"rounded small decimal to zero point zero": {
+			GradingNumeric, "0.04", "0.0",
+			"That is the answer rounded to fewer decimal places than it needs, 0.04 keeps them.",
+			"0.04 rounded to one decimal place is 0.0",
+		},
+		"trailing zero equality is not rounding": {
+			GradingNumeric, "3.10", "3.1", "",
+			"numerically equal values need no diagnosis",
+		},
+		"bare integer against decimal is not decimal rounding": {
+			GradingNumeric, "1.5", "2", "",
+			"a bare integer guess must not trigger the decimal-places message",
+		},
+		"overlong decimal precision cap": {
+			GradingNumeric, "3." + strings.Repeat("1", 105), "3.1", "",
+			"precision above the 100-digit cap fails safe without unbounded allocation",
+		},
+		"unrelated decimal is not rounding": {
+			GradingNumeric, "3.14", "99.9", "",
+			"fewer decimal places alone does not mean the learner rounded expected",
+		},
+		"wrong direction decimal is not rounding": {
+			GradingNumeric, "3.14", "3.2", "",
+			"3.14 does not round to 3.2 at one decimal place",
+		},
+		"fraction against decimal is not rounding": {
+			GradingNumeric, "3.14", "1/2", "",
+			"a fraction with a different value must not trigger the decimal rounding diagnosis",
+		},
+		"scientific notation is not decimal rounding": {
+			GradingNumeric, "3.14", "1e1", "",
+			"scientific notation is not a truncated decimal of expected",
 		},
 		"unrelated numbers": {
 			GradingNumeric, "42", "17", "",
@@ -66,6 +132,7 @@ func TestDiagnose_ComparisonReversed(t *testing.T) {
 		"reversed":       {">", "<", "The comparison goes the other way round, it should be >, not <."},
 		"other way":      {"<", ">", "The comparison goes the other way round, it should be <, not >."},
 		"not equal":      {"=", "<", ""},
+		"equal matches":  {"=", "=", ""},
 		"correct":        {">", ">", ""},
 		"nonsense input": {">", "banana", ""},
 	}
