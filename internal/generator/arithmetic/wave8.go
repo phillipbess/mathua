@@ -176,19 +176,27 @@ func w8Binary(kp int) generator.Problem {
 func w8MakingTen(kp int) generator.Problem {
 	a := w8AR(1, 10)
 	b := w8AR(11-a, 18)
+	comp := 10 - a
+	rem := b - comp
 	f := map[string]string{}
 	w8AI(f, "a", a)
 	w8AI(f, "b", b)
+	w8AI(f, "comp", comp)
 	switch kp {
 	case 1:
-		return w8A(kp, fmt.Sprintf("How many more than %d are needed to make 10? (enter a number)", a), strconv.Itoa(10-a),
-			fmt.Sprintf("The missing addend is \\(10-%d=%d\\).", a, 10-a), f)
+		return w8A(kp, fmt.Sprintf("How many more than %d are needed to make 10? (enter a number)", a), strconv.Itoa(comp),
+			fmt.Sprintf("The missing addend is \\(10-%d=%d\\).", a, comp), f)
 	case 2:
+		w8AI(f, "second_addend", b)
+		w8AI(f, "rem", rem)
+		w8AI(f, "sum", a+b)
 		return w8A(kp, fmt.Sprintf("What is \\(%d+%d\\)? (enter a number)", a, b), strconv.Itoa(a+b),
-			fmt.Sprintf("Make ten first: \\(%d+%d=10\\), then add the remaining \\(%d-%d=%d\\). The total is %d.", a, 10-a, b, 10-a, b-(10-a), a+b), f)
+			fmt.Sprintf("Make ten first: \\(%d+%d=10\\), then add the remaining \\(%d-%d=%d\\). The total is %d.", a, comp, b, comp, rem, a+b), f)
 	default:
-		return w8A(kp, fmt.Sprintf("After making ten from %d, how much of %d remains above ten? (enter a number)", a, b), strconv.Itoa(a+b-10),
-			fmt.Sprintf("The amount above ten is \\(%d+%d-10=%d\\).", a, b, a+b-10), f)
+		w8AI(f, "second_addend", b)
+		w8AI(f, "rem", rem)
+		return w8A(kp, fmt.Sprintf("After making ten from %d, how much of %d remains above ten? (enter a number)", a, b), strconv.Itoa(rem),
+			fmt.Sprintf("The amount above ten is \\(%d+%d-10=%d\\).", a, b, rem), f)
 	}
 }
 
@@ -199,6 +207,9 @@ func w8PartialProducts(kp int) generator.Problem {
 	w := w8AR(1, 9)
 	a := 10*t + u
 	b := 10*v + w
+	tensPart := 10 * t
+	tensProd := tensPart * b
+	onesProd := u * b
 	f := map[string]string{}
 	w8AI(f, "a", a)
 	w8AI(f, "b", b)
@@ -206,15 +217,21 @@ func w8PartialProducts(kp int) generator.Problem {
 	w8AI(f, "u", u)
 	w8AI(f, "v", v)
 	w8AI(f, "w", w)
+	w8AI(f, "tens_part", tensPart)
 	switch kp {
 	case 1:
-		return w8A(kp, fmt.Sprintf("For \\(%d\\times%d\\), split only %d into %d0 + %d. What is the tens partial product \\(%d0\\times%d\\)? (enter a number)", a, b, a, t, u, t, b), strconv.Itoa(10*t*b),
-			fmt.Sprintf("Only %d splits: its tens part is %d0, while %d stays whole, so \\(%d0\\times%d=%d\\).", a, t, b, t, b, 10*t*b), f)
+		w8AI(f, "tens_product", tensProd)
+		return w8A(kp, fmt.Sprintf("For \\(%d\\times%d\\), split only %d into %d0 + %d. What is the tens partial product \\(%d0\\times%d\\)? (enter a number)", a, b, a, t, u, t, b), strconv.Itoa(tensProd),
+			fmt.Sprintf("Only %d splits: its tens part is %d0, while %d stays whole, so \\(%d0\\times%d=%d\\).", a, t, b, t, b, tensProd), f)
 	case 2:
-		return w8A(kp, fmt.Sprintf("For \\(%d\\times%d\\), what is the ones partial product \\(%d\\times%d\\)? (enter a number)", a, b, u, b), strconv.Itoa(u*b),
-			fmt.Sprintf("The ones digit of %d is %d, so the partial product is \\(%d\\times%d=%d\\).", a, u, u, b, u*b), f)
+		w8AI(f, "ones_product", onesProd)
+		return w8A(kp, fmt.Sprintf("For \\(%d\\times%d\\), what is the ones partial product \\(%d\\times%d\\)? (enter a number)", a, b, u, b), strconv.Itoa(onesProd),
+			fmt.Sprintf("The ones digit of %d is %d, so the partial product is \\(%d\\times%d=%d\\).", a, u, u, b, onesProd), f)
 	default:
+		w8AI(f, "tens_product", tensProd)
+		w8AI(f, "ones_product", onesProd)
+		w8AI(f, "full_product", a*b)
 		return w8A(kp, fmt.Sprintf("What is \\(%d\\times%d\\)? (enter a number)", a, b), strconv.Itoa(a*b),
-			fmt.Sprintf("Add the partial products: \\(%d0\\times%d=%d\\) and \\(%d\\times%d=%d\\), giving %d.", t, b, 10*t*b, u, b, u*b, a*b), f)
+			fmt.Sprintf("Add the partial products: \\(%d0\\times%d=%d\\) and \\(%d\\times%d=%d\\), giving %d.", t, b, tensProd, u, b, onesProd, a*b), f)
 	}
 }

@@ -1,18 +1,20 @@
 {
   "concept": "arith.ops.making_ten",
-  "setup": "Use a make-ten strategy with addends [[a]] and [[b]].",
+  "setup": "Use the make-ten strategy starting from [[a]].",
   "steps": [
     {
-      "fact": "a",
-      "say": "The first addend is [[a]], so the complement to ten is 10 - [[a]]."
+      "fact": "comp",
+      "say": "Find the complement to ten: 10 - [[a]] = [[comp]]."
     },
     {
-      "fact": "b",
-      "say": "The second addend is [[b]]."
+      "fact": "second_addend",
+      "optional": true,
+      "say": "Split the second addend [[second_addend]] by taking [[comp]] to make ten: [[second_addend]] - [[comp]] = [[rem]] remains."
     },
     {
-      "fact": "a",
-      "say": "Add the complement and the remaining part to finish the calculation."
+      "fact": "sum",
+      "optional": true,
+      "say": "Add ten and the remaining part: 10 + [[rem]] = [[sum]]."
     }
   ],
   "answer": "The requested integer is [[answer]]."

@@ -460,9 +460,9 @@ func signOf(n int) string {
 
 func shapeOf(parenthesized bool) string {
 	if parenthesized {
-		return "parenthesized"
+		return "the negative sign is inside the parentheses"
 	}
-	return "not parenthesized"
+	return "the negative sign is outside the parentheses"
 }
 
 func remainderRule(mode string) string {
@@ -500,12 +500,13 @@ func (g *negativeBaseGen) Generate(ctx generator.GeneratorContext) generator.Pro
 		value = mathutil.IntPow(-base, power)
 		question = fmt.Sprintf("Evaluate \\((-%d)^{%d}\\).", base, power)
 		explanation = fmt.Sprintf("The parentheses put the negative sign inside the base, so \\((-%d)^{%d} = %d\\).", base, power, value)
-		rule = "The parentheses put the negative sign inside the base, so the sign follows the exponent."
+		rule = fmt.Sprintf("Because the negative sign is inside the parentheses, the entire base -%d is raised to the power %d: (-%d)^%d = %d.", base, power, base, power, value)
 	} else {
-		value = -mathutil.IntPow(base, power)
+		posPow := mathutil.IntPow(base, power)
+		value = -posPow
 		question = fmt.Sprintf("Evaluate \\(-(%d^{%d})\\).", base, power)
-		explanation = fmt.Sprintf("Without parentheses the exponent applies to %d first, so \\(-%d^{%d} = -(%d^{%d}) = %d\\).", base, base, power, base, power, value)
-		rule = "Without parentheses the exponent applies to the positive base first, and the negative sign stays outside."
+		explanation = fmt.Sprintf("The negative sign is outside the parentheses, so evaluate \\(%d^{%d} = %d\\) first and apply the minus sign afterward: \\(-(%d^{%d}) = %d\\).", base, power, posPow, base, power, value)
+		rule = fmt.Sprintf("Because the negative sign is outside the parentheses, evaluate %d^%d = %d first and apply the negative sign afterward: -(%d^%d) = %d.", base, power, posPow, base, power, value)
 	}
 	return generator.Problem{
 		Question:    question,

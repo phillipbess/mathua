@@ -797,11 +797,25 @@ func (g *negAddSubGen) Generate(ctx generator.GeneratorContext) generator.Proble
 	}
 	a := rand.Intn(scale*4) - scale*2
 	b := rand.Intn(scale*2) - scale
+	facts := map[string]string{
+		"a":     strconv.Itoa(a),
+		"b":     strconv.Itoa(b),
+		"sum":   strconv.Itoa(a + b),
+		"b_neg": strconv.Itoa(-b),
+	}
+	switch {
+	case b < 0:
+		facts["neg_size"] = strconv.Itoa(-b)
+	case b > 0:
+		facts["pos_b"] = strconv.Itoa(b)
+	default:
+		facts["zero_b"] = "0"
+	}
 	return generator.Problem{
 		Question:    fmt.Sprintf("\\(%d + (%d) = ?\\)", a, b),
 		Answer:      fmt.Sprintf("%d", a+b),
 		Explanation: fmt.Sprintf("%d + (%d) = %d", a, b, a+b),
-		Facts:       map[string]string{"a": strconv.Itoa(a), "b": strconv.Itoa(b), "sum": strconv.Itoa(a + b), "b_neg": strconv.Itoa(-b)},
+		Facts:       facts,
 	}
 }
 

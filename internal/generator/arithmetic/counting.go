@@ -114,7 +114,7 @@ func primeProblem() generator.Problem {
 
 func compositeProblem() generator.Problem {
 	pool := []arithVerdict{
-		{label: "23", yes: false, note: "23 = 2 x 6 + 1 and has no divisor up to 4, so it is prime."},
+		{label: "23", yes: false, note: "23 has no divisor up to 4, so it is prime."},
 		{label: "29", yes: false, note: "29 has no divisor up to 5, so it is prime."},
 		{label: "31", yes: false, note: "31 has no divisor up to 5, so it is prime."},
 		{label: "37", yes: false, note: "37 has no divisor up to 6, so it is prime."},
