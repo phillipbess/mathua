@@ -233,14 +233,14 @@ func w8SphericalCosines(kp int) generator.Problem {
 		rcN, rcD           int
 	}
 	cases := []cosCase{
-		{3, 5, 4, 5, 5, 13, 12, 13, 1, 2, 39, 65},
+		{3, 5, 4, 5, 5, 13, 12, 13, 1, 2, 3, 5},
 		{0, 1, 1, 1, 3, 5, 4, 5, 1, 2, 2, 5},
 		{3, 5, 4, 5, 3, 5, 4, 5, 0, 1, 9, 25},
 		{3, 5, 4, 5, 5, 13, 12, 13, -1, 2, -9, 65},
 		{5, 13, 12, 13, 5, 13, 12, 13, 1, 2, 97, 169},
 		{0, 1, 1, 1, 5, 13, 12, 13, 0, 1, 0, 1},
 		{4, 5, 3, 5, 3, 5, 4, 5, 1, 2, 18, 25},
-		{0, 1, 1, 1, 5, 13, 12, 13, 1, 1, 12, 13},
+		{0, 1, 1, 1, 5, 13, 12, 13, 1, 2, 6, 13},
 		{3, 5, 4, 5, 0, 1, 1, 1, 1, 2, 2, 5},
 		{5, 13, 12, 13, 3, 5, 4, 5, -1, 2, -9, 65},
 	}
@@ -353,24 +353,27 @@ func w8Exsecant(kp int) generator.Problem {
 
 func w8Gudermannian(kp int) generator.Problem {
 	k := w8TR(2, 20)
+	rawNum, rawDen := k*k-1, 2*k
+	g := gcd(rawNum, rawDen)
+	num, den := rawNum/g, rawDen/g
 	f := map[string]string{}
 	w8RI(f, "k", k)
-	w8RI(f, "num", k*k-1)
-	w8RI(f, "den", 2*k)
+	w8RI(f, "num", num)
+	w8RI(f, "den", den)
 	switch kp {
 	case 1:
-		return w8RTrig(kp, fmt.Sprintf("For \\(x=\\ln %d\\), what is the numerator of \\(\\tan(\\operatorname{gd} x)\\) in lowest terms? (enter a number)", k), strconv.Itoa(k*k-1),
-			fmt.Sprintf("\\(\\tan(\\operatorname{gd} x)=\\sinh x=(%d-1/%d)/2=(%d)/%d\\), so the numerator is %d.", k, k, k*k-1, 2*k, k*k-1), f)
+		return w8RTrig(kp, fmt.Sprintf("For \\(x=\\ln %d\\), what is the numerator of \\(\\tan(\\operatorname{gd} x)\\) in lowest terms? (enter a number)", k), strconv.Itoa(num),
+			fmt.Sprintf("\\(\\tan(\\operatorname{gd} x)=\\sinh x=(%d-1/%d)/2=%d/%d\\), so the numerator in lowest terms is %d.", k, k, num, den, num), f)
 	case 2:
-		return w8RTrig(kp, fmt.Sprintf("For the same \\(x=\\ln %d\\), what is the denominator of \\(\\tan(\\operatorname{gd} x)\\)? (enter a number)", k), strconv.Itoa(2*k),
-			fmt.Sprintf("The denominator is \\(2k=2\\times%d=%d\\).", k, 2*k), f)
+		return w8RTrig(kp, fmt.Sprintf("For the same \\(x=\\ln %d\\), what is the denominator of \\(\\tan(\\operatorname{gd} x)\\) in lowest terms? (enter a number)", k), strconv.Itoa(den),
+			fmt.Sprintf("\\(\\tan(\\operatorname{gd} x)=(%d^2-1)/(2\\times%d)=%d/%d\\), so the denominator in lowest terms is %d.", k, k, num, den, den), f)
 	default:
 		code := 0
-		if k*k-1 > 2*k {
+		if num > den {
 			code = 1
 		}
 		return w8RTrig(kp, fmt.Sprintf("For \\(x=\\ln %d\\), is \\(\\tan(\\operatorname{gd} x)>1\\)? Enter 1 for yes and 0 for no.", k), strconv.Itoa(code),
-			fmt.Sprintf("Compare numerator %d with denominator %d. The answer is %d.", k*k-1, 2*k, code), f)
+			fmt.Sprintf("Compare reduced numerator %d with denominator %d. The answer is %d.", num, den, code), f)
 	}
 }
 

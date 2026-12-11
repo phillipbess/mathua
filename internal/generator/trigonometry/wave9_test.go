@@ -2,6 +2,7 @@ package trigonometry
 
 import (
 	"math"
+	"math/big"
 	"strconv"
 	"testing"
 
@@ -16,6 +17,13 @@ func TestWave9TrigAnswers(t *testing.T) {
 				if p.KPOrdinal != kp {
 					t.Fatalf("%s kp%d: ordinal %d", kind, kp, p.KPOrdinal)
 				}
+				if kind == "hyperbolic_addition" {
+					want := w9TestHyperbolicAnswer(t, kp, p)
+					if p.Answer != want {
+						t.Fatalf("%s kp%d: answer %s, want %s\nquestion: %s\nfacts: %v", kind, kp, p.Answer, want, p.Question, p.Facts)
+					}
+					continue
+				}
 				want := w9TestAnswer(t, kind, kp, p)
 				if p.Answer != strconv.Itoa(want) {
 					t.Fatalf("%s kp%d: answer %s, want %d\nquestion: %s\nfacts: %v", kind, kp, p.Answer, want, p.Question, p.Facts)
@@ -23,6 +31,29 @@ func TestWave9TrigAnswers(t *testing.T) {
 			}
 		}
 	}
+}
+
+func w9TestRat(t *testing.T, p generator.Problem, key string) *big.Rat {
+	t.Helper()
+	r, ok := new(big.Rat).SetString(p.Facts[key])
+	if !ok {
+		t.Fatalf("%s: fact %q = %q is not a rational\nfacts: %v", p.Question, key, p.Facts[key], p.Facts)
+	}
+	return r
+}
+
+func w9TestHyperbolicAnswer(t *testing.T, kp int, p generator.Problem) string {
+	t.Helper()
+	if kp == 3 {
+		s1, c1 := w9TestRat(t, p, "s1"), w9TestRat(t, p, "c1")
+		s2, c2 := w9TestRat(t, p, "s2"), w9TestRat(t, p, "c2")
+		return new(big.Rat).Add(new(big.Rat).Mul(s1, c2), new(big.Rat).Mul(c1, s2)).RatString()
+	}
+	s, c := w9TestRat(t, p, "s"), w9TestRat(t, p, "c")
+	if kp == 1 {
+		return new(big.Rat).Mul(big.NewRat(2, 1), new(big.Rat).Mul(s, c)).RatString()
+	}
+	return new(big.Rat).Add(new(big.Rat).Mul(c, c), new(big.Rat).Mul(s, s)).RatString()
 }
 
 func TestWave9TrigDiversity(t *testing.T) {
@@ -178,17 +209,6 @@ func w9TestAnswer(t *testing.T, kind string, kp int, p generator.Problem) int {
 		default:
 			return w9TestInt(t, p, "x")
 		}
-	case "hyperbolic_addition":
-		if kp == 3 {
-			s1, c1 := float64(w9TestInt(t, p, "s1")), float64(w9TestInt(t, p, "c1"))
-			s2, c2 := float64(w9TestInt(t, p, "s2")), float64(w9TestInt(t, p, "c2"))
-			return int(s1*c2 + c1*s2)
-		}
-		s, c := float64(w9TestInt(t, p, "s")), float64(w9TestInt(t, p, "c"))
-		if kp == 1 {
-			return int(2 * s * c)
-		}
-		return int(c*c + s*s)
 	case "hyperbolic_integral":
 		a := float64(w9TestInt(t, p, "a"))
 		switch kp {

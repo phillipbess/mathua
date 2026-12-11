@@ -145,7 +145,7 @@ func w8Harmonic(kp int) generator.Problem {
 func w8ArctanSum(kp int) generator.Problem {
 	a := w8TR(0, 4)
 	b := w8TR(0, 4)
-	for a == 0 && b == 0 {
+	for (a == 0 && b == 0) || a*b == 1 {
 		b = w8TR(0, 4)
 	}
 	f := map[string]string{}

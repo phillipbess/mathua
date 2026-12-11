@@ -530,38 +530,50 @@ func w9Gudermannian(kp int) generator.Problem {
 	}
 }
 
+func w9Frac(num, den int) string {
+	g := gcd(num, den)
+	num /= g
+	den /= g
+	if den < 0 {
+		num, den = -num, -den
+	}
+	if den == 1 {
+		return strconv.Itoa(num)
+	}
+	return fmt.Sprintf("%d/%d", num, den)
+}
+
 func w9HyperbolicAddition(kp int) generator.Problem {
-	triples := [][2]int{{3, 5}, {5, 13}, {8, 17}, {7, 25}, {9, 41}, {20, 29}}
+	// Each triple (s, d, c) satisfies c^2 - s^2 = d^2, so (s/d, c/d) lies on
+	// the unit hyperbola cosh^2 x - sinh^2 x = 1.
+	triples := [][3]int{{3, 4, 5}, {4, 3, 5}, {5, 12, 13}, {12, 5, 13}, {8, 15, 17}, {15, 8, 17}}
 	if kp == 3 {
 		one := triples[rand.Intn(len(triples))]
 		two := triples[rand.Intn(len(triples))]
-		f := map[string]string{}
-		w9I(f, "s1", one[0])
-		w9I(f, "c1", one[1])
-		w9I(f, "s2", two[0])
-		w9I(f, "c2", two[1])
-		ans := one[0]*two[1] + one[1]*two[0]
+		s1, c1 := w9Frac(one[0], one[1]), w9Frac(one[2], one[1])
+		s2, c2 := w9Frac(two[0], two[1]), w9Frac(two[2], two[1])
+		ans := w9Frac(one[0]*two[2]+one[2]*two[0], one[1]*two[1])
+		f := map[string]string{"s1": s1, "c1": c1, "s2": s2, "c2": c2}
 		return w9P(kp,
-			fmt.Sprintf("If sinh x = %d, cosh x = %d, sinh y = %d and cosh y = %d, give sinh(x+y). (enter a number)", one[0], one[1], two[0], two[1]),
-			strconv.Itoa(ans),
-			fmt.Sprintf("sinh(x+y) = sinh x cosh y + cosh x sinh y = %d.", ans), f)
+			fmt.Sprintf("If sinh x = %s, cosh x = %s, sinh y = %s and cosh y = %s, give sinh(x+y). (enter a fraction)", s1, c1, s2, c2),
+			ans,
+			fmt.Sprintf("sinh(x+y) = sinh x cosh y + cosh x sinh y = %s.", ans), f)
 	}
 	t := triples[rand.Intn(len(triples))]
-	f := map[string]string{}
-	w9I(f, "s", t[0])
-	w9I(f, "c", t[1])
+	s, c := w9Frac(t[0], t[1]), w9Frac(t[2], t[1])
+	f := map[string]string{"s": s, "c": c}
 	if kp == 1 {
-		ans := 2 * t[0] * t[1]
+		ans := w9Frac(2*t[0]*t[2], t[1]*t[1])
 		return w9P(kp,
-			fmt.Sprintf("If sinh x = %d and cosh x = %d, give sinh(2x). (enter a number)", t[0], t[1]),
-			strconv.Itoa(ans),
-			fmt.Sprintf("sinh(2x) = 2 sinh x cosh x = %d.", ans), f)
+			fmt.Sprintf("If sinh x = %s and cosh x = %s, give sinh(2x). (enter a fraction)", s, c),
+			ans,
+			fmt.Sprintf("sinh(2x) = 2 sinh x cosh x = %s.", ans), f)
 	}
-	ans := t[0]*t[0] + t[1]*t[1]
+	ans := w9Frac(t[0]*t[0]+t[2]*t[2], t[1]*t[1])
 	return w9P(kp,
-		fmt.Sprintf("If sinh x = %d and cosh x = %d, give cosh(2x). (enter a number)", t[0], t[1]),
-		strconv.Itoa(ans),
-		fmt.Sprintf("cosh(2x) = cosh^2 x + sinh^2 x = %d.", ans), f)
+		fmt.Sprintf("If sinh x = %s and cosh x = %s, give cosh(2x). (enter a fraction)", s, c),
+		ans,
+		fmt.Sprintf("cosh(2x) = cosh^2 x + sinh^2 x = %s.", ans), f)
 }
 
 func w9HyperbolicIntegral(kp int) generator.Problem {
