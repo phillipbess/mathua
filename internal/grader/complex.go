@@ -8,28 +8,42 @@ import (
 var (
 	iToIRe      = regexp.MustCompile(`(\d)i\b`)
 	standaloneI = regexp.MustCompile(`\bi\b`)
-	polarRe     = regexp.MustCompile(`(\d+)\(cos\s+(\d+)°?\s*\+\s*i\s*sin\s+(\d+)°?\s*\)`)
+	polarRe     = regexp.MustCompile(`(\d+(?:\.\d+)?)\s*\*?\s*\(\s*cos(?:\s*\(\s*(-?\d+(?:\.\d+)?)\s*°?\s*\)|\s+(-?\d+(?:\.\d+)?)\s*°?)\s*\+\s*[iI]\s*\*?\s*sin(?:\s*\(\s*(-?\d+(?:\.\d+)?)\s*°?\s*\)|\s+(-?\d+(?:\.\d+)?)\s*°?)\s*\)`)
 	degreeRe    = regexp.MustCompile(`°`)
-	plusMinusRe = regexp.MustCompile(`±`)
 )
 
 type complexGrader struct{}
 
 func (g *complexGrader) grade(expected, answer string) Result {
-	hasPlusMinus := strings.Contains(expected, "±") || strings.Contains(answer, "±")
+	expTrim := strings.TrimSpace(expected)
+	ansTrim := strings.TrimSpace(answer)
+	if expTrim == "" || ansTrim == "" {
+		return emptyResult()
+	}
 
-	e := preprocessComplex(expected)
-	a := preprocessComplex(answer)
+	hasPlusMinus := strings.HasPrefix(expTrim, "±")
+	if hasPlusMinus {
+		expTrim = strings.TrimSpace(strings.TrimPrefix(expTrim, "±"))
+		if strings.HasPrefix(ansTrim, "±") {
+			ansTrim = strings.TrimSpace(strings.TrimPrefix(ansTrim, "±"))
+		}
+		if expTrim == "" || ansTrim == "" {
+			return emptyResult()
+		}
+	}
+
+	e := preprocessComplex(expTrim)
+	a := preprocessComplex(ansTrim)
 
 	result := gradeSymPy(e, a)
-	if result.Correct {
+	if result.Correct || result.Unavailable {
 		return result
 	}
 
 	if hasPlusMinus {
 		negE := negateComplexExpr(e)
 		result2 := gradeSymPy(negE, a)
-		if result2.Correct {
+		if result2.Correct || result2.Unavailable {
 			return result2
 		}
 	}
@@ -41,17 +55,22 @@ func preprocessComplex(s string) string {
 	s = strings.TrimSpace(s)
 	s = degreeRe.ReplaceAllString(s, "")
 
-	// Handle polar form:  r(cos θ + i sin θ) -> r*cos(θ*pi/180) + I*r*sin(θ*pi/180)
+	// Handle polar form: r(cos θ + i sin θ) -> (r*cos((θ)*pi/180) + I*r*sin((θ)*pi/180))
 	s = polarRe.ReplaceAllStringFunc(s, func(match string) string {
 		parts := polarRe.FindStringSubmatch(match)
-		if len(parts) == 4 {
-			return parts[1] + "*cos(" + parts[2] + "*pi/180) + I*" + parts[1] + "*sin(" + parts[3] + "*pi/180)"
+		if len(parts) == 6 {
+			cosAngle := parts[2]
+			if cosAngle == "" {
+				cosAngle = parts[3]
+			}
+			sinAngle := parts[4]
+			if sinAngle == "" {
+				sinAngle = parts[5]
+			}
+			return "(" + parts[1] + "*cos((" + cosAngle + ")*pi/180) + I*" + parts[1] + "*sin((" + sinAngle + ")*pi/180))"
 		}
 		return match
 	})
-
-	// Strip ± prefix for initial comparison (negated check is handled by caller)
-	s = plusMinusRe.ReplaceAllString(s, "")
 
 	// Convert 3i -> 3*I and standalone i -> I
 	s = iToIRe.ReplaceAllString(s, "$1*I")
@@ -65,7 +84,5 @@ func preprocessComplex(s string) string {
 }
 
 func negateComplexExpr(s string) string {
-	// Negate each term in the expression
-	// This is a best-effort approach: wrap in -()
 	return "-(" + s + ")"
 }
