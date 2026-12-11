@@ -1,14 +1,26 @@
 {
   "concept": "alg.ineq.quadratic",
-  "setup": "You are solving x² − [[r2]] < 0.",
+  "setup": "You are solving x² − [[r2]] [[relation]] 0.",
   "steps": [
     {
-      "fact": "r2",
-      "say": "Factor the left side: (x − [[r]])(x + [[r]]). A product is negative exactly when its two factors have opposite signs, which is between the roots."
+      "fact": "strict_branch",
+      "optional": true,
+      "say": "Factor the left side: (x − [[r]])(x + [[r]]) < 0. A product is negative exactly when its two factors have opposite signs, which happens strictly between the roots."
     },
     {
-      "fact": "r",
-      "say": "So the inequality holds for −[[r]] < x < [[r]]."
+      "fact": "strict_branch",
+      "optional": true,
+      "say": "So the inequality holds for −[[r]] < x < [[r]], and the largest integer strictly below [[r]] is [[x]]."
+    },
+    {
+      "fact": "inclusive_branch",
+      "optional": true,
+      "say": "Factor the left side: (x − [[r]])(x + [[r]]) ≤ 0. A product is zero or negative at the roots and between them."
+    },
+    {
+      "fact": "inclusive_branch",
+      "optional": true,
+      "say": "So the inequality holds for −[[r]] ≤ x ≤ [[r]], and because [[r]] is included, the largest integer that works is [[x]]."
     }
   ],
   "answer": "The largest integer that works is [[x]]."

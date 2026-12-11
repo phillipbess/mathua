@@ -1,6 +1,6 @@
 {
   "concept": "alg.quad.complete_square",
-  "setup": "The expression is x² + [[b]]x + __ and you need a perfect square.",
+  "setup": "The expression is [[expr]] + __ and you need a perfect square.",
   "steps": [
     {
       "fact": "b",
@@ -8,7 +8,7 @@
     },
     {
       "fact": "r2",
-      "say": "The missing constant is that number squared: [[r]]² = [[r2]]."
+      "say": "The missing constant is that number squared: [[r_base]]² = [[r2]]."
     }
   ],
   "answer": "So the number to put in the blank is [[r2]]."

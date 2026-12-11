@@ -447,19 +447,26 @@ func (g *ineqWordGen) Generate(ctx generator.GeneratorContext) generator.Problem
 		{"caterer", "guest"},
 	}
 	s := stories[rand.Intn(len(stories))]
+	facts := map[string]string{
+		"service": s.service, "unit": s.unit, "base": strconv.Itoa(base),
+		"per": strconv.Itoa(per), "budget": strconv.Itoa(budget),
+		"room": strconv.Itoa(room), "quotient": strconv.Itoa(room / per),
+		"next": strconv.Itoa(count + 1), "next_cost": strconv.Itoa(base + per*(count+1)),
+		"count": strconv.Itoa(count),
+	}
+	if slack == 0 {
+		facts["exact_division"] = "yes"
+	} else {
+		facts["has_remainder"] = "yes"
+		facts["remainder"] = strconv.Itoa(slack)
+	}
 	return generator.Problem{
 		Question: fmt.Sprintf("A %s charges $%d plus $%d per %s. You can spend at most $%d. What is the greatest whole number of %ss you can pay for?",
 			s.service, base, per, s.unit, budget, s.unit),
 		Answer: strconv.Itoa(count),
 		Explanation: fmt.Sprintf("\\(%d + %dm \\le %d\\) → \\(%dm \\le %d\\) → \\(m \\le %d\\), and %d %ss would cost %d, more than the budget allows, so \\(m = %d\\).",
 			base, per, budget, per, room, room/per, count+1, s.unit, base+per*(count+1), count),
-		Facts: map[string]string{
-			"service": s.service, "unit": s.unit, "base": strconv.Itoa(base),
-			"per": strconv.Itoa(per), "budget": strconv.Itoa(budget),
-			"room": strconv.Itoa(room), "quotient": strconv.Itoa(room / per),
-			"next": strconv.Itoa(count + 1), "next_cost": strconv.Itoa(base + per*(count+1)),
-			"count": strconv.Itoa(count),
-		},
+		Facts: facts,
 	}
 }
 
@@ -499,6 +506,19 @@ func (g *multiStepIneqGen) Generate(ctx generator.GeneratorContext) generator.Pr
 
 type compoundIneqGen struct{}
 
+func formatExactRatio(num, den int) string {
+	if den < 0 {
+		num, den = -num, -den
+	}
+	g := mathutil.GCD(mathutil.Abs(num), den)
+	num /= g
+	den /= g
+	if den == 1 {
+		return strconv.Itoa(num)
+	}
+	return fmt.Sprintf("%d/%d", num, den)
+}
+
 func (g *compoundIneqGen) Generate(ctx generator.GeneratorContext) generator.Problem {
 	x := rand.Intn(8) + 2
 	b := rand.Intn(3) + 2
@@ -510,11 +530,14 @@ func (g *compoundIneqGen) Generate(ctx generator.GeneratorContext) generator.Pro
 	// So: a = b(x-1) + c + 1, d = bx + c + 1
 	a := b*(x-1) + c + 1
 	d := b*x + c + 1
+	expr := formatPoly(polyTerm{b, 1}, polyTerm{c, 0})
+	lo := formatExactRatio(a-c, b)
+	hi := formatExactRatio(d-c, b)
 	return generator.Problem{
-		Question:    fmt.Sprintf("Solve: \\(%d < %dx + %d < %d\\)", a, b, c, d),
+		Question:    fmt.Sprintf("Find the integer \\(x\\) satisfying \\(%d < %s < %d\\).", a, expr, d),
 		Answer:      fmt.Sprintf("%d", x),
-		Explanation: fmt.Sprintf("\\(%d < %dx + %d < %d\\) → \\(%.1f < x < %.1f\\) → \\(x = %d\\)", a, b, c, d, float64(a-c)/float64(b), float64(d-c)/float64(b), x),
-		Facts:       map[string]string{"a": strconv.Itoa(a), "b": strconv.Itoa(b), "c": strconv.Itoa(c), "d": strconv.Itoa(d), "lo": fmt.Sprintf("%.1f", float64(a-c)/float64(b)), "hi": fmt.Sprintf("%.1f", float64(d-c)/float64(b)), "x": strconv.Itoa(x)},
+		Explanation: fmt.Sprintf("\\(%d < %s < %d\\) → \\(%s < x < %s\\) → unique integer \\(x = %d\\)", a, expr, d, lo, hi, x),
+		Facts:       map[string]string{"a": strconv.Itoa(a), "b": strconv.Itoa(b), "c": strconv.Itoa(c), "d": strconv.Itoa(d), "expr": expr, "lo": lo, "hi": hi, "x": strconv.Itoa(x)},
 	}
 }
 
@@ -862,11 +885,17 @@ func (g *quadCompleteSquareGen) Generate(ctx generator.GeneratorContext) generat
 	// magnitude: with a negative middle term b/2 is negative, and the authored
 	// schema reads b/2 = r. The answer r^2 is unchanged either way.
 	r = b / 2
+	rBase := strconv.Itoa(r)
+	expr := fmt.Sprintf("x² + %dx", b)
+	if r < 0 {
+		rBase = fmt.Sprintf("(%d)", r)
+		expr = fmt.Sprintf("x² − %dx", -b)
+	}
 	return generator.Problem{
 		Question:    question,
 		Answer:      fmt.Sprintf("%d", r*r),
 		Explanation: fmt.Sprintf("\\(\\left(\\frac{b}{2}\\right)^{2} = \\left(\\frac{%d}{2}\\right)^{2} = %d\\)", b, r*r),
-		Facts:       map[string]string{"b": strconv.Itoa(b), "r": strconv.Itoa(r), "r2": strconv.Itoa(r * r)},
+		Facts:       map[string]string{"b": strconv.Itoa(b), "r": strconv.Itoa(r), "r_base": rBase, "expr": expr, "r2": strconv.Itoa(r * r)},
 		KPOrdinal:   kp,
 	}
 }
@@ -1568,11 +1597,27 @@ func (g *eqPolyGen) Generate(ctx generator.GeneratorContext) generator.Problem {
 	b := -(r1 + r2)
 	c := r1 * r2
 	q := formatQuadratic(b, c)
+	facts := map[string]string{"q": q, "r1": strconv.Itoa(r1), "r2": strconv.Itoa(r2)}
+	answer := fmt.Sprintf("%d,%d", r1, r2)
+	explanation := fmt.Sprintf("\\((x %+d)(x %+d) = 0\\) → \\(x = %d\\) or \\(x = %d\\)", -r1, -r2, r1, r2)
+	if r1 == r2 {
+		answer = strconv.Itoa(r1)
+		if r1 == 0 {
+			explanation = "\\(x^{2} = 0\\) → \\(x = 0\\) (repeated root)"
+		} else {
+			explanation = fmt.Sprintf("\\((x %+d)^{2} = 0\\) → \\(x = %d\\) (repeated root)", -r1, r1)
+		}
+		facts["repeated_root"] = "yes"
+		facts["closing"] = fmt.Sprintf("So the repeated solution is x = %d.", r1)
+	} else {
+		facts["distinct_roots"] = "yes"
+		facts["closing"] = fmt.Sprintf("So the solutions are %d and %d.", r1, r2)
+	}
 	return generator.Problem{
 		Question:    fmt.Sprintf("Solve polynomial: %s = 0", q),
-		Answer:      fmt.Sprintf("%d,%d", r1, r2),
-		Explanation: fmt.Sprintf("\\((x %+d)(x %+d) = 0\\) → \\(x = %d\\) or \\(x = %d\\)", -r1, -r2, r1, r2),
-		Facts:       map[string]string{"q": q, "r1": strconv.Itoa(r1), "r2": strconv.Itoa(r2)},
+		Answer:      answer,
+		Explanation: explanation,
+		Facts:       facts,
 	}
 }
 
@@ -2010,21 +2055,30 @@ func (g *ineqAbsValGen) Generate(ctx generator.GeneratorContext) generator.Probl
 			Question:    fmt.Sprintf("What is the largest integer \\(x\\) with \\(|x| < %d\\)? (enter a number)", a),
 			Answer:      fmt.Sprintf("%d", a-1),
 			Explanation: fmt.Sprintf("\\(|x| < %d\\) means \\(-%d < x < %d\\), so the largest integer is %d", a, a, a, a-1),
-			Facts:       map[string]string{"a": strconv.Itoa(a), "x": strconv.Itoa(a - 1)},
+			Facts: map[string]string{
+				"a": strconv.Itoa(a), "x": strconv.Itoa(a - 1),
+				"target": "largest integer", "relation": "<", "strict_lt": "yes",
+			},
 		}
 	case 1:
 		return generator.Problem{
 			Question:    fmt.Sprintf("What is the largest integer \\(x\\) with \\(|x| \\leq %d\\)? (enter a number)", a),
 			Answer:      fmt.Sprintf("%d", a),
 			Explanation: fmt.Sprintf("\\(|x| \\leq %d\\) means \\(-%d \\leq x \\leq %d\\), and %d is included, so the largest integer is %d", a, a, a, a, a),
-			Facts:       map[string]string{"a": strconv.Itoa(a), "x": strconv.Itoa(a)},
+			Facts: map[string]string{
+				"a": strconv.Itoa(a), "x": strconv.Itoa(a),
+				"target": "largest integer", "relation": "≤", "inclusive_le": "yes",
+			},
 		}
 	default:
 		return generator.Problem{
 			Question:    fmt.Sprintf("What is the smallest positive integer \\(x\\) with \\(|x| > %d\\)? (enter a number)", a),
 			Answer:      fmt.Sprintf("%d", a+1),
 			Explanation: fmt.Sprintf("\\(|x| > %d\\) excludes every value from \\(-%d\\) to %d. Among positive integers the smallest above the gap is %d", a, a, a, a+1),
-			Facts:       map[string]string{"a": strconv.Itoa(a), "x": strconv.Itoa(a + 1)},
+			Facts: map[string]string{
+				"a": strconv.Itoa(a), "x": strconv.Itoa(a + 1),
+				"target": "smallest positive integer", "relation": ">", "strict_gt": "yes",
+			},
 		}
 	}
 }
@@ -2059,21 +2113,30 @@ func (g *ineqIntervalGen) Generate(ctx generator.GeneratorContext) generator.Pro
 			answer = b - 1
 		}
 	}
+	loInt := a
+	if !leftClosed {
+		loInt = a + 1
+	}
+	hiInt := b
+	if !rightClosed {
+		hiInt = b - 1
+	}
+	facts := map[string]string{
+		"a": strconv.Itoa(a), "b": strconv.Itoa(b),
+		"notation": notation, "extreme": extreme,
+		"lo_int": strconv.Itoa(loInt), "hi_int": strconv.Itoa(hiInt),
+		"answer": strconv.Itoa(answer),
+	}
+	if loInt == hiInt {
+		facts["single_int"] = "yes"
+	} else {
+		facts["int_range"] = "yes"
+	}
 	return generator.Problem{
-		Question: fmt.Sprintf("What is the %s integer in the interval \\(%s\\)? (enter a number)", extreme, notation),
-		Answer:   strconv.Itoa(answer),
-		Explanation: fmt.Sprintf("The interval \\(%s\\) contains integers from %d to %d, so its %s integer is %d.", notation, func() int {
-			if leftClosed {
-				return a
-			}
-			return a + 1
-		}(), func() int {
-			if rightClosed {
-				return b
-			}
-			return b - 1
-		}(), extreme, answer),
-		Facts: map[string]string{"a": strconv.Itoa(a), "b": strconv.Itoa(b), "notation": notation, "answer": strconv.Itoa(answer)},
+		Question:    fmt.Sprintf("What is the %s integer in the interval \\(%s\\)? (enter a number)", extreme, notation),
+		Answer:      strconv.Itoa(answer),
+		Explanation: fmt.Sprintf("The interval \\(%s\\) contains integers from %d to %d, so its %s integer is %d.", notation, loInt, hiInt, extreme, answer),
+		Facts:       facts,
 	}
 }
 
@@ -2138,14 +2201,20 @@ func (g *ineqQuadraticGen) Generate(ctx generator.GeneratorContext) generator.Pr
 			Question:    fmt.Sprintf("What is the largest integer \\(x\\) with \\(x^{2} - %d < 0\\)? (enter a number)", r*r),
 			Answer:      fmt.Sprintf("%d", r-1),
 			Explanation: fmt.Sprintf("\\(x^{2} - %d < 0\\) → \\((x-%d)(x+%d) < 0\\) → \\(-%d < x < %d\\), so the largest integer is %d", r*r, r, r, r, r, r-1),
-			Facts:       map[string]string{"r2": strconv.Itoa(r * r), "r": strconv.Itoa(r), "x": strconv.Itoa(r - 1)},
+			Facts: map[string]string{
+				"r2": strconv.Itoa(r * r), "r": strconv.Itoa(r), "x": strconv.Itoa(r - 1),
+				"relation": "<", "strict_branch": "yes",
+			},
 		}
 	}
 	return generator.Problem{
 		Question:    fmt.Sprintf("What is the largest integer \\(x\\) with \\(x^{2} - %d \\leq 0\\)? (enter a number)", r*r),
 		Answer:      fmt.Sprintf("%d", r),
 		Explanation: fmt.Sprintf("\\(x^{2} \\leq %d\\) allows \\(x = %d\\) as well as every value between \\(-%d\\) and %d, so the largest integer is %d", r*r, r, r, r, r),
-		Facts:       map[string]string{"r2": strconv.Itoa(r * r), "r": strconv.Itoa(r), "x": strconv.Itoa(r)},
+		Facts: map[string]string{
+			"r2": strconv.Itoa(r * r), "r": strconv.Itoa(r), "x": strconv.Itoa(r),
+			"relation": "≤", "inclusive_branch": "yes",
+		},
 	}
 }
 

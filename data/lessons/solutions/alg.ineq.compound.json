@@ -1,10 +1,10 @@
 {
   "concept": "alg.ineq.compound",
-  "setup": "The compound inequality is [[a]] < [[b]]x + [[c]] < [[d]].",
+  "setup": "You need the integer x satisfying [[a]] < [[expr]] < [[d]].",
   "steps": [
     {
       "fact": "a",
-      "say": "A compound inequality is really two inequalities at once, and both are solved in exactly the same way: get the x terms alone, then divide by [[b]]."
+      "say": "A compound inequality is really two inequalities at once, and both are solved in the same way: isolate [[b]]x, then divide all three parts by [[b]]."
     },
     {
       "fact": "lo",
@@ -12,8 +12,8 @@
     },
     {
       "fact": "x",
-      "say": "Only one whole number falls strictly between those bounds."
+      "say": "Only one integer falls strictly between [[lo]] and [[hi]], namely x = [[x]]."
     }
   ],
-  "answer": "So the solution is x = [[x]]."
+  "answer": "So the integer solution is x = [[x]]."
 }

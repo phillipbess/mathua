@@ -7,8 +7,14 @@
       "say": "Take the flat $[[base]] off the limit: $[[budget]] - $[[base]] = $[[room]] left for the [[unit]]s."
     },
     {
-      "fact": "quotient",
-      "say": "Each [[unit]] costs $[[per]], and $[[room]] / $[[per]] is [[quotient]] with something left over."
+      "fact": "exact_division",
+      "optional": true,
+      "say": "Each [[unit]] costs $[[per]], and $[[room]] / $[[per]] is exactly [[quotient]]."
+    },
+    {
+      "fact": "has_remainder",
+      "optional": true,
+      "say": "Each [[unit]] costs $[[per]], and $[[room]] / $[[per]] is [[quotient]] with $[[remainder]] left over."
     },
     {
       "fact": "next_cost",
