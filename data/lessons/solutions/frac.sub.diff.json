@@ -6,14 +6,35 @@
       "say": "The bottoms are different, so put both over the smallest common multiple first: LCM([[a_den]], [[b_den]]) = [[lcm]]."
     },
     {
-      "fact": "a_scaled",
-      "say": "$\\frac{[[a_num]]}{[[a_den]]}$ stays as it is, and $\\frac{[[b_num]]}{[[b_den]]}$ becomes $\\frac{[[b_scaled]]}{[[lcm]]}$. (The bigger fraction is always written first, so the answer comes out positive.)"
+      "fact": "a_already_lcm",
+      "optional": true,
+      "say": "$\\frac{[[a_num]]}{[[a_den]]}$ is already over [[lcm]], and $\\frac{[[b_num]]}{[[b_den]]}$ becomes $\\frac{[[b_scaled]]}{[[lcm]]}$."
+    },
+    {
+      "fact": "b_already_lcm",
+      "optional": true,
+      "say": "$\\frac{[[a_num]]}{[[a_den]]}$ becomes $\\frac{[[a_scaled]]}{[[lcm]]}$, and $\\frac{[[b_num]]}{[[b_den]]}$ is already over [[lcm]]."
+    },
+    {
+      "fact": "both_scaled",
+      "optional": true,
+      "say": "$\\frac{[[a_num]]}{[[a_den]]}$ becomes $\\frac{[[a_scaled]]}{[[lcm]]}$, and $\\frac{[[b_num]]}{[[b_den]]}$ becomes $\\frac{[[b_scaled]]}{[[lcm]]}$."
     },
     {
       "fact": "raw_num",
       "say": "Now the bottoms match, so subtract the tops: [[a_scaled]] − [[b_scaled]] = [[raw_num]], out of [[raw_den]]."
+    },
+    {
+      "fact": "diff_zero",
+      "optional": true,
+      "say": "Both fractions represent the same value, so subtracting gives 0."
+    },
+    {
+      "fact": "diff_positive",
+      "optional": true,
+      "say": "Since the larger fraction is written first, the difference is positive."
     }
   ],
-  "answer": "In lowest terms that is $\\frac{[[out_num]]}{[[out_den]]}$ — divide [[raw_num]] and [[raw_den]] by their common factor if they have one.",
+  "answer": "In lowest terms that is $\\frac{[[out_num]]}{[[out_den]]}$. Divide [[raw_num]] and [[raw_den]] by their common factor if they share one.",
   "concept": "frac.sub.diff"
 }

@@ -3,17 +3,23 @@
   "steps": [
     {
       "fact": "flipped_num",
-      "say": "\"How many glasses fit\" is a fraction divided by a fraction, and dividing by a fraction means using its reciprocal: $\\frac{[[b_num]]}{[[b_den]]}$ becomes $\\frac{[[flipped_num]]}{[[flipped_den]]}$."
+      "say": "\"How many glasses fit\" is a fraction divided by a fraction, and dividing by a fraction means multiplying by its reciprocal: $\\frac{[[b_num]]}{[[b_den]]}$ becomes $\\frac{[[flipped_num]]}{[[flipped_den]]}$."
     },
     {
       "fact": "raw_num",
       "say": "Now multiply across: [[a_num]] × [[flipped_num]] = [[raw_num]] on top, and [[a_den]] × [[flipped_den]] = [[raw_den]] underneath."
     },
     {
-      "fact": "out_den",
-      "say": "[[a_den]] × [[flipped_den]] = [[out_den]] underneath."
+      "fact": "reduce_gcd",
+      "optional": true,
+      "say": "Both [[raw_num]] and [[raw_den]] share the common factor [[reduce_gcd]], so dividing top and bottom by [[reduce_gcd]] reduces $\\frac{[[raw_num]]}{[[raw_den]]}$ to $\\frac{[[out_num]]}{[[out_den]]}$."
+    },
+    {
+      "fact": "already_reduced",
+      "optional": true,
+      "say": "Since [[raw_num]] and [[raw_den]] share no common factor greater than 1, $\\frac{[[out_num]]}{[[out_den]]}$ is already in lowest terms."
     }
   ],
-  "answer": "Reducing gives $\\frac{[[out_num]]}{[[out_den]]}$ of a glass. Check the size: the answer is in the same units as one glass, since that is what you are counting in.",
+  "answer": "So that is $\\frac{[[out_num]]}{[[out_den]]}$ glasses' worth of juice.",
   "concept": "frac.div.word"
 }

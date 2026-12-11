@@ -1,14 +1,24 @@
 {
   "concept": "frac.sub.whole",
-  "setup": "You are subtracting a fraction from a whole number.",
+  "setup": "You are subtracting \\(\\frac{[[num]]}{[[den]]}\\) from [[whole]].",
   "steps": [
     {
-      "fact": "out_num",
-      "say": "Write the whole number over 1 first, then over the fraction's denominator. A whole number is a fraction whose numerator and denominator are equal, which is what makes the subtraction possible."
+      "fact": "whole_num",
+      "say": "Rewrite the whole number [[whole]] over the denominator [[den]]: multiplying top and bottom of \\(\\frac{[[whole]]}{1}\\) by [[den]] gives \\(\\frac{[[whole_num]]}{[[den]]}\\)."
     },
     {
-      "fact": "out_den",
-      "say": "With both numbers over the same denominator the subtraction is one line, and the result reduces to \\(\\frac{[[out_num]]}{[[out_den]]}\\)."
+      "fact": "raw_num",
+      "say": "Now both fractions have denominator [[den]], so subtract the numerators: [[whole_num]] − [[num]] = [[raw_num]], giving \\(\\frac{[[raw_num]]}{[[den]]}\\)."
+    },
+    {
+      "fact": "reduce_gcd",
+      "optional": true,
+      "say": "Dividing numerator and denominator by their common factor [[reduce_gcd]] reduces \\(\\frac{[[raw_num]]}{[[den]]}\\) to \\(\\frac{[[out_num]]}{[[out_den]]}\\)."
+    },
+    {
+      "fact": "already_reduced",
+      "optional": true,
+      "say": "Since [[raw_num]] and [[den]] share no common factor greater than 1, \\(\\frac{[[out_num]]}{[[out_den]]}\\) is already in lowest terms."
     }
   ],
   "answer": "So the difference is \\(\\frac{[[out_num]]}{[[out_den]]}\\)."

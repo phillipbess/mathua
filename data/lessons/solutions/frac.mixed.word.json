@@ -2,14 +2,25 @@
   "setup": "You have $[[w1]] \\frac{[[n1]]}{[[den]]}$ meters of ribbon and buy $[[w2]] \\frac{[[n2]]}{[[den]]}$ meters more.",
   "steps": [
     {
-      "fact": "whole",
-      "say": "Both lengths are measured against the same denominator [[den]], so the wholes can be added directly: [[w1]] + [[w2]] = [[whole]]."
+      "fact": "whole_sum",
+      "say": "Both lengths use the same denominator [[den]], so add the whole meters first: [[w1]] + [[w2]] = [[whole_sum]]."
     },
     {
-      "fact": "rem",
-      "say": "The leftover sixteenths add to [[rem]] out of [[rem_den]]."
+      "fact": "no_carry",
+      "optional": true,
+      "say": "Add the fractional parts over [[den]]: [[n1]] + [[n2]] = [[frac_sum]], giving [[rem]] out of [[rem_den]] with no carry."
+    },
+    {
+      "fact": "exact_carry",
+      "optional": true,
+      "say": "Add the fractional parts over [[den]]: [[n1]] + [[n2]] = [[frac_sum]], which makes 1 more whole meter ([[whole_sum]] + 1 = [[whole]]) with no fractional parts left over."
+    },
+    {
+      "fact": "carry_with_rem",
+      "optional": true,
+      "say": "Add the fractional parts over [[den]]: [[n1]] + [[n2]] = [[frac_sum]] parts out of [[den]]. Carrying [[den]] parts as 1 whole meter gives [[whole_sum]] + 1 = [[whole]] whole meters and [[rem]] out of [[rem_den]] left over."
     }
   ],
-  "answer": "So the total is $[[whole]] \\frac{[[rem]]}{[[rem_den]]}$ meters.",
+  "answer": "So the total is [[total_display]] meters.",
   "concept": "frac.mixed.word"
 }

@@ -95,13 +95,27 @@ func (g *unitDecomposeGen) Generate(ctx generator.GeneratorContext) generator.Pr
 	k := smallInt(2, 5+int(ctx.Difficulty*5))
 	// 1/2 + 1/k = (k + 2) / (2k)
 	n, dd := reduce(k+2, 2*k)
+	cm := lcm(dd, 2)
+	targetScaled := n * (cm / dd)
+	halfScaled := cm / 2
+	diffNum := targetScaled - halfScaled
+	facts := map[string]string{
+		"k": strconv.Itoa(k), "out_num": strconv.Itoa(k), "out_den": "1",
+		"target_num": strconv.Itoa(n), "target_den": strconv.Itoa(dd),
+		"common_den": strconv.Itoa(cm), "target_scaled": strconv.Itoa(targetScaled),
+		"half_scaled": strconv.Itoa(halfScaled), "diff_num": strconv.Itoa(diffNum),
+	}
+	if diffNum > 1 {
+		facts["diff_needs_reduce"] = "1"
+	} else {
+		facts["diff_is_unit"] = "1"
+	}
 	return generator.Problem{
 		Question: fmt.Sprintf("The fraction \\(\\frac{%d}{%d}\\) can be written as \\(\\frac{1}{2} + \\frac{1}{k}\\). What is \\(k\\)?", n, dd),
 		Answer:   fmt.Sprintf("%d/%d", k, 1),
-		Explanation: fmt.Sprintf("Write the sum over a common denominator: 1/2 + 1/k = (k + 2)/(2k). Setting that equal to %d/%d and matching the denominators gives k = %d, which also satisfies the numerators.",
-			n, dd, k),
-		Facts: map[string]string{"k": strconv.Itoa(k), "out_num": strconv.Itoa(k), "out_den": "1",
-			"target_num": strconv.Itoa(n), "target_den": strconv.Itoa(dd)},
+		Explanation: fmt.Sprintf("Subtract 1/2 from both sides: 1/k = %d/%d - 1/2 = %d/%d - %d/%d = %d/%d = 1/%d, so k = %d.",
+			n, dd, targetScaled, cm, halfScaled, cm, diffNum, cm, k, k),
+		Facts: facts,
 	}
 }
 

@@ -7,8 +7,18 @@
       "say": "A fraction over a fraction is the top fraction divided by the bottom one. Dividing by \\(\\frac{[[right_num]]}{[[right_den]]}\\) means multiplying by its reciprocal, \\(\\frac{[[right_den]]}{[[right_num]]}\\)."
     },
     {
-      "fact": "out_num",
-      "say": "Multiplying the two fractions gives \\(\\frac{[[out_num]]}{[[out_den]]}\\), which is already in lowest terms after reducing."
+      "fact": "raw_num",
+      "say": "Multiplying the two fractions gives \\(\\frac{[[raw_num]]}{[[raw_den]]}\\)."
+    },
+    {
+      "fact": "reduce_gcd",
+      "optional": true,
+      "say": "Dividing top and bottom by their common factor [[reduce_gcd]] reduces \\(\\frac{[[raw_num]]}{[[raw_den]]}\\) to \\(\\frac{[[out_num]]}{[[out_den]]}\\)."
+    },
+    {
+      "fact": "already_reduced",
+      "optional": true,
+      "say": "Since [[raw_num]] and [[raw_den]] share no common factor greater than 1, \\(\\frac{[[out_num]]}{[[out_den]]}\\) is already in lowest terms."
     }
   ],
   "answer": "So the complex fraction simplifies to \\(\\frac{[[out_num]]}{[[out_den]]}\\)."

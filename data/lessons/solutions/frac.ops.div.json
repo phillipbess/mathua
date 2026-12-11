@@ -3,13 +3,28 @@
   "steps": [
     {
       "fact": "flipped_num",
-      "say": "Dividing by a fraction means dividing by the **reciprocal** instead, so turn the second fraction upside down: $\\frac{[[b_num]]}{[[b_den]]}$ becomes $\\frac{[[flipped_num]]}{[[flipped_den]]}$."
+      "say": "Dividing by a fraction means multiplying by the **reciprocal** instead, so turn the second fraction upside down: $\\frac{[[b_num]]}{[[b_den]]}$ becomes $\\frac{[[flipped_num]]}{[[flipped_den]]}$."
     },
     {
       "fact": "raw_num",
       "say": "Now multiply straight across: [[a_num]] × [[flipped_num]] = [[raw_num]] on top, and [[a_den]] × [[flipped_den]] = [[raw_den]] underneath."
+    },
+    {
+      "fact": "divisor_lt_one",
+      "optional": true,
+      "say": "Since $\\frac{[[b_num]]}{[[b_den]]}$ is less than 1, the quotient is larger than $\\frac{[[a_num]]}{[[a_den]]}$."
+    },
+    {
+      "fact": "divisor_eq_one",
+      "optional": true,
+      "say": "Since $\\frac{[[b_num]]}{[[b_den]]}$ equals 1, dividing leaves $\\frac{[[a_num]]}{[[a_den]]}$ unchanged."
+    },
+    {
+      "fact": "divisor_gt_one",
+      "optional": true,
+      "say": "Since $\\frac{[[b_num]]}{[[b_den]]}$ is greater than 1, the quotient is smaller than $\\frac{[[a_num]]}{[[a_den]]}$."
     }
   ],
-  "answer": "In lowest terms: $\\frac{[[out_num]]}{[[out_den]]}$. Sanity check — dividing by a fraction under 1 should leave you more than you started with.",
+  "answer": "In lowest terms: $\\frac{[[out_num]]}{[[out_den]]}$.",
   "concept": "frac.ops.div"
 }

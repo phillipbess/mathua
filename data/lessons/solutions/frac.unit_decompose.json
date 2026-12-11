@@ -3,12 +3,22 @@
   "setup": "The fraction \\(\\frac{[[target_num]]}{[[target_den]]}\\) is written as \\(\\frac{1}{2} + \\frac{1}{k}\\), and you are asked for \\(k\\).",
   "steps": [
     {
-      "fact": "target_den",
-      "say": "Write the sum over a common denominator: \\(\\frac{1}{2} + \\frac{1}{k} = \\frac{k + 2}{2k}\\). That is the form the given fraction must match."
+      "fact": "common_den",
+      "say": "Subtract \\(\\frac{1}{2}\\) from both sides to isolate \\(\\frac{1}{k}\\): \\(\\frac{1}{k} = \\frac{[[target_num]]}{[[target_den]]} - \\frac{1}{2}\\)."
     },
     {
-      "fact": "k",
-      "say": "Matching denominators gives \\(2k = [[target_den]]\\), so \\(k = [[k]]\\), and the numerators then agree as well. A unit fraction has 1 as its numerator, which is why the decomposition is written in halves and singles."
+      "fact": "diff_num",
+      "say": "Using the common denominator [[common_den]], \\(\\frac{[[target_scaled]]}{[[common_den]]} - \\frac{[[half_scaled]]}{[[common_den]]} = \\frac{[[diff_num]]}{[[common_den]]}\\)."
+    },
+    {
+      "fact": "diff_needs_reduce",
+      "optional": true,
+      "say": "Dividing numerator and denominator by [[diff_num]] reduces \\(\\frac{[[diff_num]]}{[[common_den]]}\\) to \\(\\frac{1}{[[k]]}\\), so \\(k = [[k]]\\)."
+    },
+    {
+      "fact": "diff_is_unit",
+      "optional": true,
+      "say": "Matching \\(\\frac{1}{k} = \\frac{1}{[[k]]}\\) gives \\(k = [[k]]\\)."
     }
   ],
   "answer": "So the missing denominator is \\(k = [[k]]\\)."
