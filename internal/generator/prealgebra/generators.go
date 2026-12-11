@@ -450,8 +450,20 @@ type pctFindRateGen struct{}
 
 func (g *pctFindRateGen) Generate(ctx generator.GeneratorContext) generator.Problem {
 	scale := int(1 + ctx.Difficulty*5)
-	p := rand.Intn(max(1, scale*8)) + 20
-	total := (rand.Intn(max(1, scale*8)) + 10) * 10
+	if scale < 1 {
+		scale = 1
+	}
+	if scale > 6 {
+		scale = 6
+	}
+	p := rand.Intn(scale*12) + 10
+	// Choose total as a multiple of 100/gcd(p, 100) so part = p*total/100 is exact.
+	step := 100 / mathutil.GCD(p, 100)
+	minMult := (20 + step - 1) / step
+	if step == 100 {
+		minMult = 2
+	}
+	total := (minMult + rand.Intn(scale*4+8)) * step
 	part := p * total / 100
 	return generator.Problem{
 		Question:    fmt.Sprintf("%d is what percent of %d?", part, total),
@@ -686,9 +698,15 @@ type ratioRateGen struct{}
 
 func (g *ratioRateGen) Generate(ctx generator.GeneratorContext) generator.Problem {
 	scale := int(1 + ctx.Difficulty*5)
-	dist := (rand.Intn(max(1, scale*6)) + 10) * 10
-	time := rand.Intn(max(1, scale)) + 1
-	speed := dist / time
+	if scale < 1 {
+		scale = 1
+	}
+	if scale > 6 {
+		scale = 6
+	}
+	time := rand.Intn(scale+1) + 2
+	speed := rand.Intn(scale*12) + 15
+	dist := speed * time
 	return generator.Problem{
 		Question:    fmt.Sprintf("%d miles in %d hours. What is the rate in miles per hour?", dist, time),
 		Answer:      fmt.Sprintf("%d", speed),
