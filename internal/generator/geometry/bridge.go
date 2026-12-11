@@ -193,8 +193,9 @@ func (g *geoBridgeGen) Generate(ctx generator.GeneratorContext) generator.Proble
 			ans := 4 * r * r
 			return geoProb(o, fmt.Sprintf("A sphere has radius %d. What is its surface area divided by pi? (enter a number)", r), strconv.Itoa(ans), fmt.Sprintf("Surface area is 4 pi r squared, so the coefficient is 4 x %d^2 = %d.", r, ans))
 		default:
-			d := 2 + rand.Intn(15)
-			return geoProb(o, fmt.Sprintf("A sphere has diameter %d. What is its radius? (enter a number)", d), strconv.Itoa(d/2), fmt.Sprintf("The radius is half the diameter: %d / 2 = %d.", d, d/2))
+			r := 1 + rand.Intn(15)
+			d := 2 * r
+			return geoProb(o, fmt.Sprintf("A sphere has diameter %d. What is its radius? (enter a number)", d), strconv.Itoa(r), fmt.Sprintf("The radius is half the diameter: %d / 2 = %d.", d, r))
 		}
 	case "curved":
 		switch o {
