@@ -641,7 +641,7 @@ func TestWave28SegmentAreaRenderedSolution(t *testing.T) {
 			if strings.Contains(p.Explanation, "over 360") || strings.Contains(p.Explanation, "degrees") {
 				t.Fatalf("kp%d draw %d: explanation uses degrees/360 for radian angle:\n%s", kp, i, p.Explanation)
 			}
-			var want int
+			var want, wantR int
 			switch kp {
 			case 1:
 				if n, _ := fmt.Sscanf(p.Question, "A segment sits inside a sector of area %d.", &want); n != 1 {
@@ -652,7 +652,7 @@ func TestWave28SegmentAreaRenderedSolution(t *testing.T) {
 					t.Fatalf("kp2 draw %d: unexpected prompt %q", i, p.Question)
 				}
 			default:
-				if n, _ := fmt.Sscanf(p.Question, "A segment sits inside a sector of angle %d radians.", &want); n != 1 {
+				if n, _ := fmt.Sscanf(p.Question, "A segment sits inside a sector of radius %d and angle %d radians.", &wantR, &want); n != 2 {
 					t.Fatalf("kp3 draw %d: unexpected prompt %q", i, p.Question)
 				}
 			}
@@ -661,7 +661,7 @@ func TestWave28SegmentAreaRenderedSolution(t *testing.T) {
 			}
 			var r, theta, formulaR, formulaTheta, sector int
 			nSetup, _ := fmt.Sscanf(p.Explanation, "A segment sits inside a sector of radius %d and central angle %d radians.", &r, &theta)
-			if nSetup != 2 || r < 1 || theta < 2 {
+			if nSetup != 2 || r < 2 || r%2 != 0 || theta < 1 || theta > 6 {
 				t.Fatalf("kp%d draw %d: could not parse radius and radian angle from explanation:\n%s", kp, i, p.Explanation)
 			}
 			formulaLine := fmt.Sprintf("(1/2)(%d^2)(%d) = ", r, theta)
@@ -675,7 +675,7 @@ func TestWave28SegmentAreaRenderedSolution(t *testing.T) {
 			if 2*sector != formulaTheta*formulaR*formulaR {
 				t.Fatalf("kp%d draw %d: sector formula mismatch: 2*%d != %d*%d^2", kp, i, sector, formulaTheta, formulaR)
 			}
-			if (kp == 1 && sector != want) || (kp == 2 && r != want) || (kp == 3 && theta != want) {
+			if (kp == 1 && sector != want) || (kp == 2 && r != want) || (kp == 3 && (theta != want || r != wantR)) {
 				t.Fatalf("kp%d draw %d: explanation values (r=%d, theta=%d, sector=%d) disagree with prompt value %d", kp, i, r, theta, sector, want)
 			}
 			wantClose := fmt.Sprintf("answer is %d.", want)
