@@ -362,13 +362,25 @@ type decRoundGen struct{}
 
 func (g *decRoundGen) Generate(ctx generator.GeneratorContext) generator.Problem {
 	scale := int(1 + ctx.Difficulty*5)
-	n := float64(rand.Intn(scale*20000)) / 1000
-	r := math.Round(n*100) / 100
+	if scale < 1 {
+		scale = 1
+	}
+	if scale > 6 {
+		scale = 6
+	}
+	// Draw exact thousandths with a nonzero third digit so every prompt requires
+	// rounding and exact integer arithmetic avoids IEEE-754 half-way errors.
+	wholeAndHundredths := rand.Intn(scale * 2000)
+	third := rand.Intn(9) + 1
+	k := wholeAndHundredths*10 + third
+	hundredths := (k + 5) / 10
+	nStr := fmt.Sprintf("%d.%03d", k/1000, k%1000)
+	resStr := fmt.Sprintf("%d.%02d", hundredths/100, hundredths%100)
 	return generator.Problem{
-		Question:    fmt.Sprintf("Round %g to the nearest hundredth (2 decimal places).", n),
-		Answer:      fmt.Sprintf("%.2f", r),
-		Explanation: fmt.Sprintf("%g rounded to 2 decimals = %.2f", n, r),
-		Facts:       map[string]string{"n": fmt.Sprintf("%g", n), "result": fmt.Sprintf("%.2f", r), "third": strconv.Itoa(int(n*1000) % 10)},
+		Question:    fmt.Sprintf("Round %s to the nearest hundredth (2 decimal places).", nStr),
+		Answer:      resStr,
+		Explanation: fmt.Sprintf("%s rounded to 2 decimals = %s", nStr, resStr),
+		Facts:       map[string]string{"n": nStr, "result": resStr, "third": strconv.Itoa(third)},
 	}
 }
 
@@ -863,38 +875,49 @@ func (g *sciNotationGen) AnswerFormat() generator.AnswerFormat {
 
 func (g *sciNotationGen) Generate(ctx generator.GeneratorContext) generator.Problem {
 	scale := int(1 + ctx.Difficulty*5)
-	coeff := float64(rand.Intn(scale*20)+10) / 10
+	if scale < 1 {
+		scale = 1
+	}
+	if scale > 6 {
+		scale = 6
+	}
+	// Keep the coefficient strictly in [1, 10) using integer tenths.
+	coeffTenths := rand.Intn(min(scale*20, 90)) + 10
+	coeffStr := formatScaledInt(coeffTenths, 1)
 	switch rand.Intn(3) {
 	case 0:
-		// scientific -> standard, positive exponent (existing behavior).
-		exp := rand.Intn(max(1, scale)) + 1
+		// scientific -> standard, positive exponent.
+		exp := rand.Intn(scale) + 1
+		stdStr := formatSciStandard(coeffTenths, exp)
 		return generator.Problem{
-			Question:    fmt.Sprintf("Write \\(%g \\times 10^{%d}\\) as a standard number.", coeff, exp),
-			Answer:      fmtNum(coeff * float64(mathutil.IntPow(10, exp))),
-			Explanation: fmt.Sprintf("\\(%g \\times 10^{%d} = %g\\)", coeff, exp, coeff*float64(mathutil.IntPow(10, exp))),
-			Facts:       map[string]string{"coeff": fmt.Sprintf("%g", coeff), "exp": strconv.Itoa(exp), "places": strconv.Itoa(exp), "std": fmtNum(coeff * float64(mathutil.IntPow(10, exp))), "direction": "right"},
+			Question:    fmt.Sprintf("Write \\(%s \\times 10^{%d}\\) as a standard number.", coeffStr, exp),
+			Answer:      stdStr,
+			Explanation: fmt.Sprintf("\\(%s \\times 10^{%d} = %s\\)", coeffStr, exp, stdStr),
+			Facts:       map[string]string{"coeff": coeffStr, "exp": strconv.Itoa(exp), "places": strconv.Itoa(exp), "std": stdStr, "answer": stdStr, "direction": "right"},
 		}
 	case 1:
 		// scientific -> standard, negative exponent.
-		exp := rand.Intn(max(1, scale)) + 1
+		exp := rand.Intn(scale) + 1
+		stdStr := formatSciStandard(coeffTenths, -exp)
 		return generator.Problem{
-			Question:    fmt.Sprintf("Write \\(%g \\times 10^{%d}\\) as a standard number.", coeff, -exp),
-			Answer:      fmtNum(coeff / float64(mathutil.IntPow(10, exp))),
-			Explanation: fmt.Sprintf("\\(%g \\times 10^{%d} = %g\\): move the point %d places left.", coeff, -exp, coeff/float64(mathutil.IntPow(10, exp)), exp),
-			Facts:       map[string]string{"coeff": fmt.Sprintf("%g", coeff), "exp": "-" + strconv.Itoa(exp), "places": strconv.Itoa(exp), "std": fmtNum(coeff / float64(mathutil.IntPow(10, exp))), "direction": "left"},
+			Question:    fmt.Sprintf("Write \\(%s \\times 10^{%d}\\) as a standard number.", coeffStr, -exp),
+			Answer:      stdStr,
+			Explanation: fmt.Sprintf("\\(%s \\times 10^{%d} = %s\\): move the point %d places left.", coeffStr, -exp, stdStr, exp),
+			Facts:       map[string]string{"coeff": coeffStr, "exp": "-" + strconv.Itoa(exp), "places": strconv.Itoa(exp), "std": stdStr, "answer": stdStr, "direction": "left"},
 		}
 	default:
 		// standard -> scientific, typed in x10^ form (e.g. 3.7x10^4).
-		exp := rand.Intn(max(1, scale)) + 1
+		exp := rand.Intn(scale) + 1
 		if rand.Intn(2) == 0 {
 			exp = -exp
 		}
-		std := coeff * math.Pow(10, float64(exp))
+		stdStr := formatSciStandard(coeffTenths, exp)
+		ansStr := fmt.Sprintf("%sx10^%d", coeffStr, exp)
 		return generator.Problem{
-			Question:    fmt.Sprintf("Write %s in scientific notation (type like 3.7x10^4).", fmtNum(std)),
-			Answer:      fmt.Sprintf("%gx10^%d", coeff, exp),
-			Explanation: fmt.Sprintf("%g = %g × 10^%d: shift the point to isolate one nonzero digit.", std, coeff, exp),
-			Facts:       map[string]string{"std": fmtNum(std), "coeff": fmt.Sprintf("%g", coeff), "exp": strconv.Itoa(exp), "places": strconv.Itoa(absInt(exp)), "isolate": "yes"},
+			Question:    fmt.Sprintf("Write %s in scientific notation (type like 3.7x10^4).", stdStr),
+			Answer:      ansStr,
+			Explanation: fmt.Sprintf("%s = %s × 10^%d: shift the point to isolate one nonzero digit.", stdStr, coeffStr, exp),
+			Facts:       map[string]string{"std": stdStr, "coeff": coeffStr, "exp": strconv.Itoa(exp), "places": strconv.Itoa(absInt(exp)), "answer": ansStr, "isolate": "yes"},
 		}
 	}
 }
@@ -1002,25 +1025,46 @@ func parseSciNotationValue(s string) (*float64, *int) {
 
 func (g *sciNotationOpsGen) Generate(ctx generator.GeneratorContext) generator.Problem {
 	scale := int(1 + ctx.Difficulty*5)
-	a := float64(rand.Intn(scale*20)+10) / 10
-	b := float64(rand.Intn(scale*20)+10) / 10
-	ea := rand.Intn(max(1, scale)) + 1
-	eb := rand.Intn(max(1, scale/2+1))
-	coeff := a * b
-	// a and b are one-decimal numbers, so their product is exact in decimal but
-	// not in binary: it printed as 5.015000000000001 and the learner was asked
-	// to match it. Four decimal places is far beyond what the exercise uses.
-	coeff = math.Round(coeff*1e4) / 1e4
-	totalExp := ea + eb
-	for coeff >= 10 {
-		coeff /= 10
-		totalExp++
+	if scale < 1 {
+		scale = 1
 	}
+	if scale > 6 {
+		scale = 6
+	}
+	// Keep both input coefficients in [1, 10) and multiply in exact integer
+	// tenths so the normalized result has zero binary-float noise.
+	span := min(scale*20, 90)
+	aTenths := rand.Intn(span) + 10
+	bTenths := rand.Intn(span) + 10
+	ea := rand.Intn(scale) + 1
+	eb := rand.Intn(max(1, scale/2+1))
+	aStr := formatScaledInt(aTenths, 1)
+	bStr := formatScaledInt(bTenths, 1)
+	rawProd := aTenths * bTenths
+	rawCoeffStr := formatScaledInt(rawProd, 2)
+	rawExp := ea + eb
+	coeffStr := rawCoeffStr
+	totalExp := rawExp
+	facts := map[string]string{
+		"a":         aStr,
+		"b":         bStr,
+		"ea":        strconv.Itoa(ea),
+		"eb":        strconv.Itoa(eb),
+		"raw_coeff": rawCoeffStr,
+		"raw_exp":   strconv.Itoa(rawExp),
+	}
+	if rawProd >= 1000 {
+		coeffStr = formatScaledInt(rawProd, 3)
+		totalExp = rawExp + 1
+		facts["carry"] = "1"
+	}
+	facts["coeff"] = coeffStr
+	facts["total_exp"] = strconv.Itoa(totalExp)
 	return generator.Problem{
-		Question:    fmt.Sprintf("\\((%g \\times 10^{%d}) \\times (%g \\times 10^{%d}) =\\) ? (in scientific notation)", a, ea, b, eb),
-		Answer:      fmt.Sprintf("%g × 10^%d", coeff, totalExp),
-		Explanation: fmt.Sprintf("\\((%g \\times %g) \\times 10^{%d+%d} = %g \\times 10^{%d}\\)", a, b, ea, eb, coeff, totalExp),
-		Facts:       map[string]string{"a": fmt.Sprintf("%g", a), "b": fmt.Sprintf("%g", b), "ea": strconv.Itoa(ea), "eb": strconv.Itoa(eb), "coeff": fmt.Sprintf("%g", coeff), "total_exp": strconv.Itoa(totalExp)},
+		Question:    fmt.Sprintf("\\((%s \\times 10^{%d}) \\times (%s \\times 10^{%d}) =\\) ? (in scientific notation)", aStr, ea, bStr, eb),
+		Answer:      fmt.Sprintf("%s × 10^%d", coeffStr, totalExp),
+		Explanation: fmt.Sprintf("\\((%s \\times %s) \\times 10^{%d+%d} = %s \\times 10^{%d}\\)", aStr, bStr, ea, eb, coeffStr, totalExp),
+		Facts:       facts,
 	}
 }
 
@@ -1146,13 +1190,29 @@ func (g *eqOneStepMultGen) Generate(ctx generator.GeneratorContext) generator.Pr
 	}
 }
 
-// fmtNum renders a float without the binary-float noise %g exposes.
-// Scientific notation divides by powers of ten, so 4.4 / 10 came out as
-// 0.44000000000000006, a served answer and an explanation quoting a number
-// the learner never wrote. Twelve significant digits is well past any value
-// these generators produce and well short of the noise.
-func fmtNum(f float64) string {
-	return strconv.FormatFloat(f, 'g', 12, 64)
+// formatScaledInt formats val / 10^decimals as an exact decimal string with
+// trailing fractional zeros stripped and never switches to e-notation.
+func formatScaledInt(val, decimals int) string {
+	if decimals <= 0 {
+		return strconv.Itoa(val)
+	}
+	pow := mathutil.IntPow(10, decimals)
+	whole := val / pow
+	frac := val % pow
+	if frac == 0 {
+		return strconv.Itoa(whole)
+	}
+	fracStr := strings.TrimRight(fmt.Sprintf("%0*d", decimals, frac), "0")
+	return fmt.Sprintf("%d.%s", whole, fracStr)
+}
+
+// formatSciStandard formats (coeffTenths / 10) * 10^exp as an exact standard
+// decimal string without binary-float noise or scientific e-notation.
+func formatSciStandard(coeffTenths, exp int) string {
+	if exp >= 1 {
+		return strconv.Itoa(coeffTenths * mathutil.IntPow(10, exp-1))
+	}
+	return formatScaledInt(coeffTenths, 1-exp)
 }
 
 func absInt(n int) int {
