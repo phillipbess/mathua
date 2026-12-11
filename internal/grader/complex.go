@@ -6,10 +6,10 @@ import (
 )
 
 var (
-	iToIRe      = regexp.MustCompile(`(\d)i\b`)
-	standaloneI = regexp.MustCompile(`\bi\b`)
-	polarRe     = regexp.MustCompile(`(\d+(?:\.\d+)?)\s*\*?\s*\(\s*cos(?:\s*\(\s*(-?\d+(?:\.\d+)?)\s*°?\s*\)|\s+(-?\d+(?:\.\d+)?)\s*°?)\s*\+\s*[iI]\s*\*?\s*sin(?:\s*\(\s*(-?\d+(?:\.\d+)?)\s*°?\s*\)|\s+(-?\d+(?:\.\d+)?)\s*°?)\s*\)`)
-	degreeRe    = regexp.MustCompile(`°`)
+	iToIRe       = regexp.MustCompile(`(\d)i\b`)
+	standaloneI  = regexp.MustCompile(`\bi\b`)
+	polarRe      = regexp.MustCompile(`(\d+(?:\.\d+)?)\s*\*?\s*\(\s*cos(?:\s*\(\s*(-?\d+(?:\.\d+)?)\s*°\s*\)|\s+(-?\d+(?:\.\d+)?)\s*°?)\s*\+\s*[iI]\s*\*?\s*sin(?:\s*\(\s*(-?\d+(?:\.\d+)?)\s*°\s*\)|\s+(-?\d+(?:\.\d+)?)\s*°?)\s*\)`)
+	bareDegreeRe = regexp.MustCompile(`^([+-]?\d+(?:\.\d+)?)\s*°$`)
 )
 
 type complexGrader struct{}
@@ -53,9 +53,9 @@ func (g *complexGrader) grade(expected, answer string) Result {
 
 func preprocessComplex(s string) string {
 	s = strings.TrimSpace(s)
-	s = degreeRe.ReplaceAllString(s, "")
 
-	// Handle polar form: r(cos θ + i sin θ) -> (r*cos((θ)*pi/180) + I*r*sin((θ)*pi/180))
+	// Convert degree polar form before stripping bare degree signs so unitless
+	// parenthesized calls like 5(cos(1) + i*sin(1)) stay in radians.
 	s = polarRe.ReplaceAllStringFunc(s, func(match string) string {
 		parts := polarRe.FindStringSubmatch(match)
 		if len(parts) == 6 {
@@ -71,6 +71,8 @@ func preprocessComplex(s string) string {
 		}
 		return match
 	})
+
+	s = bareDegreeRe.ReplaceAllString(s, "$1")
 
 	// Convert 3i -> 3*I and standalone i -> I
 	s = iToIRe.ReplaceAllString(s, "$1*I")
