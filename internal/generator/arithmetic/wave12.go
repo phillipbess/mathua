@@ -491,11 +491,13 @@ func w12NegElevation(kp int) generator.Problem {
 	default:
 		high, low = w12R(1000, 8000), w12R(-500, -50)
 	}
+	depth := -low
 	f := map[string]string{}
 	w12I(f, "high", high)
 	w12I(f, "low", low)
-	return w12P(kp, fmt.Sprintf("A peak is %d metres above sea level and a valley is %d metres below sea level. How many metres apart are they? (enter a number)", high, low),
-		strconv.Itoa(high-low), fmt.Sprintf("Subtract the lower elevation from the higher one: %d - (%d) = %d.", high, low, high-low), f)
+	w12I(f, "depth", depth)
+	return w12P(kp, fmt.Sprintf("A peak is %d metres above sea level and a valley is %d metres below sea level. How many metres apart are they? (enter a number)", high, depth),
+		strconv.Itoa(high-low), fmt.Sprintf("The valley is %d metres below sea level, which is an elevation of %d metres. Subtract the lower elevation from the higher one: %d - (%d) = %d.", depth, low, high, low, high-low), f)
 }
 
 func w12OrderBrackets(kp int) generator.Problem {

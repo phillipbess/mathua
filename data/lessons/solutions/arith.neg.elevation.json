@@ -1,19 +1,19 @@
 {
   "concept": "arith.neg.elevation",
-  "setup": "This instance publishes [[high]] and [[low]].",
+  "setup": "The peak is [[high]] metres above sea level and the valley is [[depth]] metres below sea level.",
   "steps": [
     {
       "fact": "high",
-      "say": "Read [[high]] from the generated instance."
+      "say": "Represent the peak as an elevation of [[high]] metres."
     },
     {
       "fact": "low",
-      "say": "Read [[low]] from the generated instance."
+      "say": "Represent [[depth]] metres below sea level as the negative elevation [[low]] metres."
     },
     {
       "fact": "answer",
-      "say": "Apply the stated relation to the published quantities. The requested value is [[answer]]."
+      "say": "Subtract the lower elevation from the higher one: [[high]] - ([[low]]) = [[answer]]."
     }
   ],
-  "answer": "The answer is [[answer]]."
+  "answer": "The peak and valley are [[answer]] metres apart."
 }

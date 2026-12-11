@@ -1,15 +1,27 @@
 {
   "concept": "arith.neg.add_sub",
-  "setup": "You are adding [[a]] and the negative number [[b]].",
+  "setup": "You are adding [[a]] and [[b]].",
   "steps": [
     {
-      "fact": "b_neg",
-      "say": "Adding a negative is the same as subtracting its size: [[b]] is [[b_neg]] without the sign."
+      "fact": "neg_size",
+      "optional": true,
+      "say": "Adding the negative number [[b]] is the same as subtracting its positive size [[neg_size]]."
     },
     {
-      "fact": "sum",
-      "say": "So [[a]] + [[b]] works out as [[a]] − [[b_neg]] = [[sum]]."
+      "fact": "neg_size",
+      "optional": true,
+      "say": "So [[a]] + ([[b]]) works out as [[a]] − [[neg_size]] = [[sum]]."
+    },
+    {
+      "fact": "pos_b",
+      "optional": true,
+      "say": "Since [[pos_b]] is positive, add [[pos_b]] directly to [[a]]: [[a]] + [[pos_b]] = [[sum]]."
+    },
+    {
+      "fact": "zero_b",
+      "optional": true,
+      "say": "Adding 0 leaves [[a]] unchanged, so [[a]] + 0 = [[sum]]."
     }
   ],
-  "answer": "[[a]] + [[b]] = [[sum]]."
+  "answer": "[[a]] + ([[b]]) = [[sum]]."
 }

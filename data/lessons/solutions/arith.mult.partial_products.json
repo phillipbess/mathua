@@ -1,18 +1,21 @@
 {
   "concept": "arith.mult.partial_products",
-  "setup": "Split both factors into tens and ones. The first factor is [[a]] = 10[[t]] + [[u]] and the second is [[b]] = 10[[v]] + [[w]].",
+  "setup": "Split the first factor into tens and ones while keeping [[b]] whole: [[a]] = [[tens_part]] + [[u]].",
   "steps": [
     {
-      "fact": "t",
-      "say": "The tens digit of the first factor is [[t]]."
+      "fact": "tens_product",
+      "optional": true,
+      "say": "Multiply the tens part by [[b]]: [[tens_part]] × [[b]] = [[tens_product]]."
     },
     {
-      "fact": "u",
-      "say": "The ones digit of the first factor is [[u]]."
+      "fact": "ones_product",
+      "optional": true,
+      "say": "Multiply the ones part by [[b]]: [[u]] × [[b]] = [[ones_product]]."
     },
     {
-      "fact": "b",
-      "say": "Multiply each part of the first factor by [[b]] and add the partial products."
+      "fact": "full_product",
+      "optional": true,
+      "say": "Add the two partial products: [[tens_product]] + [[ones_product]] = [[full_product]]."
     }
   ],
   "answer": "The requested integer is [[answer]]."

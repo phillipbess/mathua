@@ -4,7 +4,7 @@
   "steps": [
     {
       "fact": "shape",
-      "say": "The expression is [[shape]], which decides whether the negative sign is inside the base."
+      "say": "In this expression, [[shape]], which decides whether the negative sign is raised to the power."
     },
     {
       "fact": "rule",
