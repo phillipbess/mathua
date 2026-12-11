@@ -343,11 +343,14 @@ func (g *geoBridgeGen) Generate(ctx generator.GeneratorContext) generator.Proble
 		case 1:
 			return geoProb(o, fmt.Sprintf("An angle of %d degrees is bisected. What is each half? (enter a number)", 2*a), strconv.Itoa(a), fmt.Sprintf("Divide by two: %d / 2 = %d.", 2*a, a))
 		case 2:
-			p := 2 + rand.Intn(8)
-			q := 2 + rand.Intn(8)
-			seg := p * (1 + rand.Intn(4))
-			ans := seg * q / p
-			return geoProb(o, fmt.Sprintf("An angle bisector divides the opposite side. The adjacent sides are %d and %d, and the segment next to the first side is %d. What is the other segment? (enter a number)", p, q, seg), strconv.Itoa(ans), fmt.Sprintf("The ratio gives %d/%d = x/%d, so x = %d.", p, q, seg, ans))
+			u := 3 + rand.Intn(6)
+			v := 3 + rand.Intn(6)
+			m := 1 + rand.Intn(4)
+			p := (m + 1) * u
+			q := (m + 1) * v
+			seg := m * u
+			ans := m * v
+			return geoProb(o, fmt.Sprintf("An angle bisector divides the opposite side. The adjacent sides are %d and %d, and the segment next to the first side is %d. What is the other segment? (enter a number)", p, q, seg), strconv.Itoa(ans), fmt.Sprintf("The ratio gives %d/%d = %d/x, so x = %d.", p, q, seg, ans))
 		default:
 			p := 2 + rand.Intn(8)
 			q := 2 + rand.Intn(8)
