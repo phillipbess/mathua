@@ -397,11 +397,11 @@ func w9Damping(kp int) generator.Problem {
 		t := w9R(2, 9)
 		w9I(f, "k", k)
 		w9I(f, "t", t)
-		ans := k * t
+		ans := -k * t
 		return w9P(kp,
 			fmt.Sprintf("A damped envelope is e^(-kt). Give the exponent at t = %d when k = %d. (enter a number)", t, k),
 			strconv.Itoa(ans),
-			fmt.Sprintf("kt = %d times %d = %d.", k, t, ans), f)
+			fmt.Sprintf("-kt = -(%d times %d) = %d.", k, t, ans), f)
 	}
 }
 

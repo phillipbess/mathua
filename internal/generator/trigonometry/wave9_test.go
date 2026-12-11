@@ -137,7 +137,7 @@ func w9TestAnswer(t *testing.T, kind string, kp int, p generator.Problem) int {
 		case 2:
 			return 1 << w9TestInt(t, p, "m")
 		default:
-			return w9TestInt(t, p, "k") * w9TestInt(t, p, "t")
+			return -w9TestInt(t, p, "k") * w9TestInt(t, p, "t")
 		}
 	case "envelope":
 		a, b := w9TestInt(t, p, "a"), w9TestInt(t, p, "b")
