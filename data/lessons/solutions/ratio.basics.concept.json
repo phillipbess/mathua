@@ -8,8 +8,13 @@
     },
     {
       "fact": "b",
-      "say": "Read it as \"[[a]] for every [[b]]\" — the same as the fraction [[a]]/[[b]]."
+      "say": "Read it as \"[[a]] for every [[b]]\", the same as the fraction [[a]]/[[b]]."
+    },
+    {
+      "fact": "g",
+      "optional": true,
+      "say": "Divide both parts by their greatest common factor [[g]] to write the ratio in simplest form: [[sa]]:[[sb]]."
     }
   ],
-  "answer": "So the ratio is [[a]]:[[b]]."
+  "answer": "So the ratio in simplest form is [[sa]]:[[sb]]."
 }
