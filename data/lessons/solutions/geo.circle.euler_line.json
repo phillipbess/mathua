@@ -1,11 +1,11 @@
 {
   "concept": "geo.circle.euler_line",
-  "setup": "A triangle has circumradius [[R]] and the centroid divides the Euler line in the ratio [[a]] to [[b]].",
+  "setup": "A triangle has circumradius [[circumradius]] and its Euler line connects the orthocentre, centroid and circumcentre.",
   "steps": [
     {
       "fact": "ratio",
-      "say": "The centroid is twice as far from the orthocentre, so the ratio is [[a]] to [[b]]."
+      "say": "The centroid is twice as far from the orthocentre as from the circumcentre, so it divides that segment in the ratio [[ratio]] to 1."
     }
   ],
-  "answer": "The ratio is [[a]] to [[b]]."
+  "answer": "The ratio is [[ratio]] to 1, and the answer is [[answer]]."
 }

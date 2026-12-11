@@ -1,11 +1,11 @@
 {
   "concept": "geo.solid.tetrahedron",
-  "setup": "A regular tetrahedron has [[a]] vertices.",
+  "setup": "A regular tetrahedron has edge length [[a]], 4 vertices, [[faces]] triangular faces and [[edges]] edges.",
   "steps": [
     {
       "fact": "faces",
-      "say": "A tetrahedron has four faces, so with [[a]] vertices the count is 4."
+      "say": "Regardless of edge length [[a]], every regular tetrahedron has 4 vertices, [[faces]] faces and [[edges]] edges."
     }
   ],
-  "answer": "It has [[faces]] faces."
+  "answer": "The answer is [[answer]]."
 }

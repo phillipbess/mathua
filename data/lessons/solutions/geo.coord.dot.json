@@ -1,15 +1,15 @@
 {
   "concept": "geo.coord.dot",
-  "setup": "Two vectors are compared with the dot product.",
+  "setup": "The two vectors are ([[a]], 0) and ([[b]], 0).",
   "steps": [
     {
       "fact": "a",
-      "say": "The first component product is [[a]]."
+      "say": "The x components are [[a]] and [[b]], and both y components are 0."
     },
     {
-      "fact": "b",
-      "say": "The second component product is [[b]]."
+      "fact": "dot",
+      "say": "The first component product is [[a]] times [[b]] = [[dot]] and the second component product is 0 times 0 = 0, giving dot product [[dot]]."
     }
   ],
-  "answer": "The dot product is [[dot]]."
+  "answer": "The answer is [[answer]]."
 }
