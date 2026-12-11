@@ -78,9 +78,16 @@ func (g *arithBridgeGen) Generate(ctx generator.GeneratorContext) generator.Prob
 			}
 			return arithProb(o, fmt.Sprintf("How many of these numbers are divisible by %d: %d, %d, %d and %d? (enter a number)", m, nums[0], nums[1], nums[2], nums[3]), strconv.Itoa(count), fmt.Sprintf("Check each number against the divisibility rule for %d. Exactly %d of the four are divisible.", m, count))
 		case 2:
-			a := 1 + rand.Intn(8)
+			a := 1 + rand.Intn(9)
+			// Skip (a+c)%9 == 0 because both 0 and 9 would then be valid digits.
 			c := rand.Intn(10)
-			d := (9 - (100*a+c)%9) % 9
+			if (a+c)%9 == 0 {
+				c = (c + 1) % 10
+				if (a+c)%9 == 0 {
+					c = (c + 1) % 10
+				}
+			}
+			d := 9 - (a+c)%9
 			return arithProb(o, fmt.Sprintf("The three-digit number %d_%d is divisible by 9. What is the missing digit? (enter a number)", a, c), strconv.Itoa(d), fmt.Sprintf("The digit sum must be a multiple of 9. With digit %d the sum is %d.", d, a+d+c))
 		default:
 			nums := make([]int, 4)
@@ -105,7 +112,7 @@ func (g *arithBridgeGen) Generate(ctx generator.GeneratorContext) generator.Prob
 			return arithProb(o, fmt.Sprintf("%d minus a number equals %d. What is the number? (enter a number)", a, c), strconv.Itoa(a-c), fmt.Sprintf("The missing subtrahend is %d - %d = %d.", a, c, a-c))
 		default:
 			a := 100 * (3 + rand.Intn(7))
-			b := 100 + rand.Intn(700)
+			b := 100 + rand.Intn(a-100)
 			return arithProb(o, fmt.Sprintf("A fundraiser has a goal of %d dollars and has raised %d dollars. How many dollars are still needed? (enter a number)", a, b), strconv.Itoa(a-b), fmt.Sprintf("Subtract the amount raised from the goal: %d - %d = %d.", a, b, a-b))
 		}
 	case "fact_families":
