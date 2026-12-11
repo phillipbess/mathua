@@ -271,14 +271,10 @@ func (g *geoBridgeGen) Generate(ctx generator.GeneratorContext) generator.Proble
 			whole := outer * (2 + rand.Intn(4))
 			return geoProb(o, fmt.Sprintf("A tangent squared has value %d and meets a secant whose whole length is %d. What is the external part? (enter a number)", outer*whole, whole), strconv.Itoa(outer), fmt.Sprintf("Solve %d = x x %d, so x = %d.", outer*whole, whole, outer))
 		default:
-			p := 2 + rand.Intn(8)
-			q := 2 + rand.Intn(8)
 			c := 2 + rand.Intn(8)
-			if p*q%c != 0 {
-				return geoProb(o, fmt.Sprintf("Two secants from a point have products %d and %d. What is the product of the first secant's segments? (enter a number)", p*q, c), strconv.Itoa(p*q), fmt.Sprintf("The product is %d x %d = %d.", p, q, p*q))
-			}
-			ans := p * q / c
-			return geoProb(o, fmt.Sprintf("Two secants from a point have segment products %d and %d x d. What is d? (enter a number)", p*q, c), strconv.Itoa(ans), fmt.Sprintf("Set %d = %d x d, so d = %d.", p*q, c, ans))
+			d := c + 1 + rand.Intn(12)
+			prod := c * d
+			return geoProb(o, fmt.Sprintf("Two secants from a point have segment products %d and %d x d. What is d? (enter a number)", prod, c), strconv.Itoa(d), fmt.Sprintf("Set %d = %d x d, so d = %d.", prod, c, d))
 		}
 	case "similar":
 		switch o {
@@ -438,17 +434,23 @@ func (g *geoBridgeGen) Generate(ctx generator.GeneratorContext) generator.Proble
 		switch o {
 		case 1:
 			v := 4 + rand.Intn(9)
-			e := v + 4 + rand.Intn(5)
+			minE := (3*v + 1) / 2
+			maxE := 3*v - 6
+			e := minE + rand.Intn(maxE-minE+1)
 			f := 2 - v + e
 			return geoProb(o, fmt.Sprintf("A polyhedron has %d vertices and %d edges. What is V - E + F? (enter a number)", v, e), "2", fmt.Sprintf("Euler's formula gives V - E + F = 2 for every convex polyhedron, and here F = %d.", f))
 		case 2:
 			v := 4 + rand.Intn(9)
-			e := v + 4 + rand.Intn(5)
+			minE := (3*v + 1) / 2
+			maxE := 3*v - 6
+			e := minE + rand.Intn(maxE-minE+1)
 			ans := 2 - v + e
 			return geoProb(o, fmt.Sprintf("A polyhedron has %d vertices and %d edges. How many faces does it have? (enter a number)", v, e), strconv.Itoa(ans), fmt.Sprintf("Rearrange V - E + F = 2 to F = 2 - %d + %d = %d.", v, e, ans))
 		default:
 			v := 4 + rand.Intn(9)
-			f := 4 + rand.Intn(7)
+			minF := (v + 5) / 2
+			maxF := 2*v - 4
+			f := minF + rand.Intn(maxF-minF+1)
 			ans := v + f - 2
 			return geoProb(o, fmt.Sprintf("A polyhedron has %d vertices and %d faces. How many edges does it have? (enter a number)", v, f), strconv.Itoa(ans), fmt.Sprintf("From V - E + F = 2, E = %d + %d - 2 = %d.", v, f, ans))
 		}
