@@ -3,8 +3,12 @@ package grader
 import (
 	"fmt"
 	"math"
+	"math/big"
+	"regexp"
 	"strings"
 )
+
+var plainDecimalRe = regexp.MustCompile(`^-?\d+\.\d+$`)
 
 // Diagnose names the mistake, when the submitted answer makes it determinable
 // from the expected one. It is a description of what happened, never a hint
@@ -35,8 +39,8 @@ func Diagnose(gradingType GradingType, expected, answer string) string {
 // a sign dropped, a count off by one, or an answer that is the right number
 // rounded to fewer decimal places.
 func diagnoseNumeric(expected, answer string) string {
-	e, eIsFloat, eOK := parseNumeric(normalise(expected))
-	a, aIsFloat, aOK := parseNumeric(normalise(answer))
+	e, _, eOK := parseNumeric(normalise(expected))
+	a, _, aOK := parseNumeric(normalise(answer))
 	if !eOK || !aOK {
 		return ""
 	}
@@ -47,26 +51,63 @@ func diagnoseNumeric(expected, answer string) string {
 	}
 	switch {
 	case e == -a:
-		return fmt.Sprintf("You have the right number with the sign flipped, the answer is %s.", strings.TrimSpace(answer))
+		return fmt.Sprintf("You have the right number with the sign flipped, the answer is %s.", strings.TrimSpace(expected))
 	case math.Abs(e-a) == 1:
 		return "You are exactly one away, so a count or a boundary is off by one."
 	}
-	// Fewer decimal places than the expected value usually means the answer was
-	// rounded rather than found.
-	if eIsFloat && aIsFloat {
-		if decimalsOf(strings.TrimSpace(answer)) < decimalsOf(strings.TrimSpace(expected)) {
-			return fmt.Sprintf("That is the answer rounded to fewer decimal places than it needs, %s keeps them.", strings.TrimSpace(expected))
-		}
+	// Fewer decimal places only means premature rounding when both values are
+	// plain decimals and the submission equals expected rounded to that precision.
+	if isRoundedDecimal(expected, answer) {
+		return fmt.Sprintf("That is the answer rounded to fewer decimal places than it needs, %s keeps them.", strings.TrimSpace(expected))
 	}
 	return ""
 }
 
-// diagnoseComparison names the direction. The three symbols are each other's
-// mirror, so a reversed comparison is a distinct and common error.
+func normalizeDecimal(s string) string {
+	s = normalise(strings.TrimSpace(s))
+	if strings.HasPrefix(s, "-.") {
+		return "-0." + s[2:]
+	}
+	if strings.HasPrefix(s, ".") {
+		return "0" + s
+	}
+	return s
+}
+
+func isRoundedDecimal(expected, answer string) bool {
+	eStr := normalizeDecimal(expected)
+	aStr := normalizeDecimal(answer)
+	if !plainDecimalRe.MatchString(eStr) || !plainDecimalRe.MatchString(aStr) {
+		return false
+	}
+	eDec := decimalsOf(eStr)
+	aDec := decimalsOf(aStr)
+	if aDec <= 0 || aDec >= eDec || eDec > 100 {
+		return false
+	}
+	eRat, ok := new(big.Rat).SetString(eStr)
+	if !ok {
+		return false
+	}
+	aRat, ok := new(big.Rat).SetString(aStr)
+	if !ok {
+		return false
+	}
+	diff := new(big.Rat).Sub(eRat, aRat)
+	diff.Abs(diff)
+	// |e - a| <= 1 / (2 * 10^aDec) holds iff a is a nearest aDec-place decimal
+	// to e (covering half-up, half-down and half-to-even tie-breaking).
+	scale := new(big.Int).Exp(big.NewInt(10), big.NewInt(int64(aDec)), nil)
+	scale.Mul(scale, big.NewInt(2))
+	diff.Mul(diff, new(big.Rat).SetInt(scale))
+	return diff.Cmp(big.NewRat(1, 1)) <= 0
+}
+
+// diagnoseComparison names the direction when > and < are reversed.
 func diagnoseComparison(expected, answer string) string {
 	e := strings.TrimSpace(expected)
 	a := strings.TrimSpace(answer)
-	flipped := map[string]string{">": "<", "<": ">", "=": "="}
+	flipped := map[string]string{">": "<", "<": ">"}
 	if want, ok := flipped[e]; ok && a == want {
 		return fmt.Sprintf("The comparison goes the other way round, it should be %s, not %s.", e, a)
 	}
