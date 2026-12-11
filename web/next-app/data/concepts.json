@@ -2725,7 +2725,7 @@
   },
   {
     "domain": "algebra",
-    "grading_type": "symbolic",
+    "grading_type": "numeric",
     "id": "alg.eq.binomial",
     "label": "Binomial equations",
     "mastery_threshold": {

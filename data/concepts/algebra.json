@@ -761,7 +761,7 @@
     "label": "Binomial equations",
     "domain": "algebra",
     "subdomain": "algebra.equations",
-    "grading_type": "symbolic",
+    "grading_type": "numeric",
     "prerequisites": [
       "alg.eq.multi_step"
     ],

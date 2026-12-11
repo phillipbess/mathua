@@ -4,12 +4,22 @@
   "steps": [
     {
       "fact": "r",
-      "say": "To undo a power, raise both sides to the reciprocal of it — here 1/[[r]] — which is what the radical means."
+      "say": "To undo the power, raise both sides to the reciprocal 1/[[r]], which is what the radical means."
     },
     {
       "fact": "k",
-      "say": "[[rhs]]^(1/[[r]]) = [[k]]."
+      "say": "The positive root is [[rhs]]^(1/[[r]]) = [[k]]."
+    },
+    {
+      "fact": "neg_k",
+      "optional": true,
+      "say": "Because the exponent [[r]] is even, ([[neg_k]])^[[r]] = [[rhs]] as well, so [[neg_k]] is also a real solution."
+    },
+    {
+      "fact": "odd_parity",
+      "optional": true,
+      "say": "Because the exponent [[r]] is odd, raising a negative number to the [[r]] power stays negative, so [[k]] is the only real solution."
     }
   ],
-  "answer": "So x = [[k]]."
+  "answer": "So x = [[solution_text]]."
 }
