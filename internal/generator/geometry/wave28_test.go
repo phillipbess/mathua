@@ -2,9 +2,11 @@ package geometry
 
 import (
 	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/chuma-beep/mathua/internal/generator"
+	"github.com/chuma-beep/mathua/internal/solutions"
 )
 
 func wave28IDs() []string {
@@ -417,6 +419,59 @@ func TestWave28AnswersRecompute(t *testing.T) {
 				if got != want {
 					t.Fatalf("%s kp%d: answer %d, want %d\nquestion: %s\nfacts: %v", tc.id, kp, got, want, p.Question, p.Facts)
 				}
+			}
+		}
+	}
+}
+
+func TestInversionSquaredRadiusMatchesR(t *testing.T) {
+	loader, err := solutions.Load("../../../data/lessons/solutions")
+	if err != nil {
+		t.Fatalf("load solution schemas: %v", err)
+	}
+	reg := wave28Registry(t)
+	reg.SetSolutions(loader)
+
+	for kp := 1; kp <= 3; kp++ {
+		for i := 0; i < 20; i++ {
+			p, err := reg.GenerateContext("geo.circle.inversion", generator.GeneratorContext{
+				Difficulty: 0.5,
+				KPOrdinal:  kp,
+				Seed:       int64(kp*100 + i),
+			})
+			if err != nil {
+				t.Fatalf("kp%d draw %d: generate: %v", kp, i, err)
+			}
+			r := wave28Fact(t, p, "R")
+			d := wave28Fact(t, p, "d")
+			r2 := wave28Fact(t, p, "r2")
+			img := wave28Fact(t, p, "image")
+
+			wantR2 := r * r
+			if r2 != wantR2 {
+				t.Fatalf("kp%d draw %d: fact r2 = %d, want R*R = %d (R=%d, d=%d)", kp, i, r2, wantR2, r, d)
+			}
+			if wantR2%d != 0 || img != wantR2/d {
+				t.Fatalf("kp%d draw %d: fact image = %d, want %d/%d = %d", kp, i, img, wantR2, d, wantR2/d)
+			}
+
+			var wantAns int
+			switch kp {
+			case 1:
+				wantAns = wantR2 / d
+			case 2:
+				wantAns = wantR2
+			default:
+				wantAns = r
+			}
+			if p.Answer != strconv.Itoa(wantAns) {
+				t.Fatalf("kp%d draw %d: answer = %q, want %d", kp, i, p.Answer, wantAns)
+			}
+			wantStep1 := "which is " + strconv.Itoa(wantR2) + "."
+			wantStep2 := "divided by " + strconv.Itoa(d) + ", which is " + strconv.Itoa(wantR2/d) + "."
+			if !strings.Contains(p.Explanation, wantStep1) || !strings.Contains(p.Explanation, wantStep2) {
+				t.Fatalf("kp%d draw %d: rendered explanation missing consistent r2=%d / image=%d:\n%s",
+					kp, i, wantR2, wantR2/d, p.Explanation)
 			}
 		}
 	}

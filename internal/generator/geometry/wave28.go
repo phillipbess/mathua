@@ -437,8 +437,8 @@ func w28Inversion(o int) generator.Problem {
 	k := w28N(1, 20)
 	d := w28N(1, 20)
 	R := d * k
-	r2 := w28N(1, 20)
-	image := R * R / d
+	r2 := R * R
+	image := r2 / d
 	f := map[string]string{}
 	w28I(f, "R", R)
 	w28I(f, "r2", r2)
