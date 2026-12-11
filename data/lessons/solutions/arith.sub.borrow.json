@@ -4,7 +4,7 @@
   "steps": [
     {
       "fact": "ones_a",
-      "say": "The ones digits are [[ones_a]] and [[ones_b]]. Since [[ones_b]] is larger, you cannot just take it away — a single one is not enough."
+      "say": "The ones digits are [[ones_a]] and [[ones_b]]. Since [[ones_b]] is larger than [[ones_a]], you cannot subtract in the ones column without borrowing."
     },
     {
       "fact": "tens_a",
@@ -16,7 +16,7 @@
     },
     {
       "fact": "tens_left",
-      "say": "The borrowed ten has gone from the tens column, so that column is now [[tens_a]] − 1 = [[tens_left]]. Multiplying out gives the whole difference: [[a]] − [[b]] = [[diff]]."
+      "say": "After lending 1 ten and subtracting [[tens_b]] tens, the tens column is [[tens_a]] − 1 − [[tens_b]] = [[tens_left]]. Putting the tens and ones together gives [[a]] − [[b]] = [[diff]]."
     }
   ],
   "answer": "Borrowing one ten from the tens column makes the ones column work, and [[a]] − [[b]] = [[diff]]."
