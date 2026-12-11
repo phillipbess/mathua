@@ -1,6 +1,6 @@
 {
   "concept": "geo.circle.euler_line",
-  "setup": "A triangle has circumradius [[R]] and the centroid divides the Euler line in the ratio [[a]] to [[b]].",
+  "setup": "A triangle has circumradius [[circumradius]] and the centroid divides the Euler line in the ratio [[a]] to [[b]].",
   "steps": [
     {
       "fact": "ratio",

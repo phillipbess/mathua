@@ -1,14 +1,14 @@
 {
   "concept": "trig.spherical.excess",
-  "setup": "This instance for Spherical excess and area publishes [[A]], [[B]].",
+  "setup": "This instance for Spherical excess and area publishes [[angle_a]], [[angle_b]].",
   "steps": [
     {
-      "fact": "A",
-      "say": "Read [[A]] from the generated instance."
+      "fact": "angle_a",
+      "say": "Read [[angle_a]] from the generated instance."
     },
     {
-      "fact": "B",
-      "say": "Read [[B]] from the generated instance."
+      "fact": "angle_b",
+      "say": "Read [[angle_b]] from the generated instance."
     },
     {
       "fact": "answer",

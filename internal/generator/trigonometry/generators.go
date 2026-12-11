@@ -419,6 +419,8 @@ func (g *periodGen) Generate(ctx generator.GeneratorContext) generator.Problem {
 		Facts: map[string]string{
 			"A":           strconv.Itoa(a),
 			"B":           strconv.Itoa(b),
+			"a":           strconv.Itoa(a),
+			"b":           strconv.Itoa(b),
 			"fn":          fn,
 			"base_period": "360",
 			"answer":      strconv.Itoa(period),
@@ -469,7 +471,7 @@ func (g *lawSinesGen) Generate(ctx generator.GeneratorContext) generator.Problem
 		Question:    fmt.Sprintf("In triangle ABC, \\(A = %d^{\\circ}\\), \\(B = %d^{\\circ}\\) and side \\(a = %d\\). Find side \\(b\\) using the law of sines.", p.A, p.B, a),
 		Answer:      bStr,
 		Explanation: fmt.Sprintf("By the law of sines, the ratio of a side to the sine of its opposite angle is constant: \\(\\frac{a}{\\sin(A)} = \\frac{b}{\\sin(B)}\\). Rearrange to solve for side b: \\(b = \\frac{a \\sin(B)}{\\sin(A)} = \\frac{%d \\sin(%d^{\\circ})}{\\sin(%d^{\\circ})}\\). Evaluating with trigonometric values and rounding to one decimal place yields %s.", a, p.B, p.A, bStr),
-		Facts:       map[string]string{"a": strconv.Itoa(a), "A": strconv.Itoa(p.A), "B": strconv.Itoa(p.B), "b": bStr},
+		Facts:       map[string]string{"a": strconv.Itoa(a), "A": strconv.Itoa(p.A), "B": strconv.Itoa(p.B), "angle_a": strconv.Itoa(p.A), "angle_b": strconv.Itoa(p.B), "b": bStr},
 	}
 }
 
@@ -489,14 +491,15 @@ func (g *lawCosinesGen) Generate(ctx generator.GeneratorContext) generator.Probl
 		Answer:      cStr,
 		Explanation: fmt.Sprintf("By the law of cosines, the unknown side satisfies \\(c^{2} = a^{2} + b^{2} - 2ab\\cos(C)\\). Substitute the given parameters: \\(c^{2} = %d^{2} + %d^{2} - 2(%d)(%d)\\cos(%d^{\\circ}) = %d + %d - %d = %d\\). Taking the square root and rounding to one decimal place yields \\(c = \\sqrt{%d} \\approx %s\\).", a, b, a, b, C, a*a, b*b, crossTerm, c2, c2, cStr),
 		Facts: map[string]string{
-			"a":      strconv.Itoa(a),
-			"b":      strconv.Itoa(b),
-			"C":      strconv.Itoa(C),
-			"a_sq":   strconv.Itoa(a * a),
-			"b_sq":   strconv.Itoa(b * b),
-			"two_ab": strconv.Itoa(crossTerm),
-			"c_sq":   strconv.Itoa(c2),
-			"c":      cStr,
+			"a":       strconv.Itoa(a),
+			"b":       strconv.Itoa(b),
+			"C":       strconv.Itoa(C),
+			"angle_c": strconv.Itoa(C),
+			"a_sq":    strconv.Itoa(a * a),
+			"b_sq":    strconv.Itoa(b * b),
+			"two_ab":  strconv.Itoa(crossTerm),
+			"c_sq":    strconv.Itoa(c2),
+			"c":       cStr,
 		},
 	}
 }

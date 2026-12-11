@@ -234,6 +234,48 @@ func TestUnresolved(t *testing.T) {
 	if got := Unresolved("plain text with no brackets"); len(got) != 0 {
 		t.Errorf("expected empty slice for plain text, got %v", got)
 	}
+
+	// Case 4: Capitalised, camelCase and expression typos are caught as leaks
+	typoText := "Rate [[joinA]] with radius [[R]] and [[theta*r*r]] plus [[Num]]"
+	gotTypos := Unresolved(typoText)
+	wantTypos := []string{"joinA", "R", "theta*r*r", "Num"}
+	if len(gotTypos) != len(wantTypos) {
+		t.Fatalf("Unresolved(%q) = %v, want %v", typoText, gotTypos, wantTypos)
+	}
+	for i := range wantTypos {
+		if gotTypos[i] != wantTypos[i] {
+			t.Errorf("Unresolved(%q)[%d] = %q, want %q", typoText, i, gotTypos[i], wantTypos[i])
+		}
+	}
+
+	// Case 5: Symbolic and numeric matrix notation stays ignored
+	for _, mat := range []string{
+		"Echelon [[a,b,c],[0,d,e]]",
+		"Row [[1, 2]] and scalar [[1]]",
+		"Symbolic [[p, p(1-p)/q],[q, 1-p]]",
+		"Empty [[]] and nested [[[]]]",
+	} {
+		if got := Unresolved(mat); len(got) != 0 {
+			t.Errorf("Unresolved(%q) = %v, want empty", mat, got)
+		}
+	}
+
+	// Case 6: Unclosed or nested [[ before a leaked placeholder still catches the leak
+	nestedCases := []struct {
+		text string
+		want string
+	}{
+		{"Matrix [[1,2] and [[leak]]", "leak"},
+		{"[[[leak]]]", "leak"},
+		{"See [[unclosed and [[Num]]", "Num"},
+		{"[[[[[[[theta*r*r]]]]]]]", "theta*r*r"},
+	}
+	for _, tc := range nestedCases {
+		got := Unresolved(tc.text)
+		if len(got) != 1 || got[0] != tc.want {
+			t.Errorf("Unresolved(%q) = %v, want [%s]", tc.text, got, tc.want)
+		}
+	}
 }
 
 func TestLoader_NilAccessors(t *testing.T) {

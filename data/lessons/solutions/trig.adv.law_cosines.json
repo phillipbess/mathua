@@ -1,6 +1,6 @@
 {
   "concept": "trig.adv.law_cosines",
-  "setup": "Triangle ABC has a = [[a]], b = [[b]], and angle C = [[C]]°.",
+  "setup": "Triangle ABC has a = [[a]], b = [[b]] and angle C = [[angle_c]]°.",
   "steps": [
     {
       "fact": "a",
@@ -8,7 +8,7 @@
     },
     {
       "fact": "two_ab",
-      "say": "The squared sides are [[a_sq]] and [[b_sq]], and the cross term 2ab·cos([[C]]°) is [[two_ab]]."
+      "say": "The squared sides are [[a_sq]] and [[b_sq]], and the cross term 2ab·cos([[angle_c]]°) is [[two_ab]]."
     },
     {
       "fact": "c_sq",

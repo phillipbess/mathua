@@ -290,6 +290,9 @@ func w8SphericalExcess(kp int) generator.Problem {
 	w8RI(f, "A", A)
 	w8RI(f, "B", B)
 	w8RI(f, "C", C)
+	w8RI(f, "angle_a", A)
+	w8RI(f, "angle_b", B)
+	w8RI(f, "angle_c", C)
 	w8RI(f, "sum", sum)
 	w8RI(f, "excess", E)
 	switch kp {

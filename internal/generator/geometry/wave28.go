@@ -441,6 +441,7 @@ func w28Inversion(o int) generator.Problem {
 	image := R * R / d
 	f := map[string]string{}
 	w28I(f, "R", R)
+	w28I(f, "radius", R)
 	w28I(f, "r2", r2)
 	w28I(f, "d", d)
 	w28I(f, "image", image)
@@ -459,6 +460,7 @@ func w28NinePoint(o int) generator.Problem {
 	r9 := R / 2
 	f := map[string]string{}
 	w28I(f, "R", R)
+	w28I(f, "circumradius", R)
 	w28I(f, "r9", r9)
 	switch o {
 	case 1:
@@ -477,6 +479,7 @@ func w28EulerLine(o int) generator.Problem {
 	ratio := 2
 	f := map[string]string{}
 	w28I(f, "R", R)
+	w28I(f, "circumradius", R)
 	w28I(f, "a", a)
 	w28I(f, "b", b)
 	w28I(f, "ratio", ratio)
@@ -626,6 +629,7 @@ func w28Truncated(o int) generator.Problem {
 	volume := h * factor
 	f := map[string]string{}
 	w28I(f, "R", R)
+	w28I(f, "outer_r", R)
 	w28I(f, "r", r)
 	w28I(f, "h", h)
 	w28I(f, "factor", factor)

@@ -289,10 +289,16 @@ func lookup(text string, facts map[string]string, note func(string)) string {
 	}
 }
 
+// unresolvedRe matches any non-matrix [[...]] span containing a letter or
+// underscore so Unresolved catches capitalised names ([[Num]], [[R]], [[joinA]])
+// and expression typos ([[theta*r*r]]) while ignoring matrix notation such as
+// [[4,3,6],[0,1,1]] or [[a, b], [c, d]].
+var unresolvedRe = regexp.MustCompile(`^[^\[\],\r\n]*[A-Za-z_][^\[\],\r\n]*$`)
+
 // Unresolved returns the placeholder-looking spans still present in text after
-// assembly, that is, a test for a schema that referenced a fact its generator
-// does not publish. Matrix notation such as [[4,3,6],[0,1,1]] is not a
-// placeholder and is not reported.
+// assembly, including capitalised or malformed names that placeholderRe leaves
+// literal. Matrix notation such as [[4,3,6],[0,1,1]] is not a placeholder and
+// is not reported.
 func Unresolved(text string) []string {
 	var out []string
 	for i := 0; ; {
@@ -305,8 +311,11 @@ func Unresolved(text string) []string {
 		if k < 0 {
 			return out
 		}
-		if name := text[i+2 : i+k]; placeholderRe.MatchString(name) {
+		if name := text[i+2 : i+k]; unresolvedRe.MatchString(name) {
 			out = append(out, name)
+		} else if nested := strings.LastIndex(text[i+1:i+k], "[["); nested >= 0 {
+			i += 1 + nested
+			continue
 		}
 		i += k + 2
 	}

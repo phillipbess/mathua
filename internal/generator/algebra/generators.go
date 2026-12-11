@@ -405,6 +405,8 @@ func (g *varsBothSidesWordGen) Generate(ctx generator.GeneratorContext) generato
 			"a": p.a, "b": p.b, "unit": p.unit, "thing": p.thing,
 			"joinA": strconv.Itoa(joinA), "perA": strconv.Itoa(perA),
 			"joinB": strconv.Itoa(joinB), "perB": strconv.Itoa(perB),
+			"join_a": strconv.Itoa(joinA), "per_a": strconv.Itoa(perA),
+			"join_b": strconv.Itoa(joinB), "per_b": strconv.Itoa(perB),
 			"diff": strconv.Itoa(perA - perB), "gap": strconv.Itoa(joinB - joinA),
 			"uses": strconv.Itoa(uses),
 		},
