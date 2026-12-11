@@ -56,6 +56,112 @@ func fracValue(n, d int) string {
 	return fracText(n, d)
 }
 
+// fracBenchmarkDouble returns 0, 1 or 2 for the nearest benchmark in
+// {0, 1/2, 1} and returns -1 on an equidistant 1/4 or 3/4 midpoint.
+func fracBenchmarkDouble(a, b int) int {
+	if 4*a == b || 4*a == 3*b {
+		return -1
+	}
+	if 4*a > 3*b {
+		return 2
+	}
+	if 4*a > b {
+		return 1
+	}
+	return 0
+}
+
+func fracRepeating(o int) generator.Problem {
+	type period struct{ n, p int }
+	table := []period{{3, 1}, {7, 6}, {9, 1}, {11, 2}, {13, 6}, {17, 16}, {19, 18}, {21, 6}, {23, 22}}
+	switch o {
+	case 1:
+		t := table[rand.Intn(len(table))]
+		return fracProb(o, fmt.Sprintf("How many digits are in the repeating block of the decimal for 1/%d? (enter a number)", t.n), strconv.Itoa(t.p), fmt.Sprintf("The remainders in the long division of 1/%d cycle with period %d.", t.n, t.p))
+	case 2:
+		denoms := []int{2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 16, 20, 25}
+		chosen := make([]int, 4)
+		count := 0
+		for i := range chosen {
+			chosen[i] = denoms[rand.Intn(len(denoms))]
+			n := chosen[i]
+			for n%2 == 0 {
+				n /= 2
+			}
+			for n%5 == 0 {
+				n /= 5
+			}
+			if n == 1 {
+				count++
+			}
+		}
+		return fracProb(o, fmt.Sprintf("How many of these fractions have terminating decimals: 1/%d, 1/%d, 1/%d and 1/%d? (enter a number)", chosen[0], chosen[1], chosen[2], chosen[3]), strconv.Itoa(count), fmt.Sprintf("A fraction terminates when the denominator has only factors 2 and 5. Exactly %d of the four do.", count))
+	default:
+		t := table[rand.Intn(len(table))]
+		m := 2 + rand.Intn(5)
+		for mathutil.GCD(m, t.n) != 1 {
+			m = 2 + rand.Intn(5)
+		}
+		unit := "digits"
+		if t.p == 1 {
+			unit = "digit"
+		}
+		return fracProb(o, fmt.Sprintf("How many digits are in the repeating block of the decimal for %d/%d? (enter a number)", m, t.n), strconv.Itoa(t.p), fmt.Sprintf("Since %d and %d share no common factor, the numerator does not change the cycle length, so the block has %d %s.", m, t.n, t.p, unit))
+	}
+}
+
+func fracEstimate(o int) generator.Problem {
+	switch o {
+	case 1:
+		var a, b, c, d, b1, b2 int
+		for {
+			b = 3 + rand.Intn(7)
+			d = 3 + rand.Intn(7)
+			a = 1 + rand.Intn(b-1)
+			c = 1 + rand.Intn(d-1)
+			b1, b2 = fracBenchmarkDouble(a, b), fracBenchmarkDouble(c, d)
+			if b1 >= 0 && b2 >= 0 && (b1+b2)%2 == 0 {
+				break
+			}
+		}
+		sum := a*d + c*b
+		den := b * d
+		nearest := (b1 + b2) / 2
+		return fracProb(o, fmt.Sprintf("Estimate %d/%d plus %d/%d by rounding each fraction to 0, 1/2 or 1, then give the nearest whole number. (enter a number)", a, b, c, d), strconv.Itoa(nearest), fmt.Sprintf("The exact sum is %s, whose nearest whole number is %d.", fracValue(sum, den), nearest))
+	case 2:
+		var a, b, c, d, b1, b2 int
+		for {
+			b = 3 + rand.Intn(7)
+			d = 3 + rand.Intn(7)
+			a = 1 + rand.Intn(b-1)
+			c = 1 + rand.Intn(d-1)
+			b1, b2 = fracBenchmarkDouble(a, b), fracBenchmarkDouble(c, d)
+			if b1 >= 0 && b2 >= 0 && (b1-b2)%2 == 0 {
+				break
+			}
+		}
+		diff := a*d - c*b
+		den := b * d
+		nearest := (b1 - b2) / 2
+		return fracProb(o, fmt.Sprintf("Estimate %d/%d minus %d/%d by rounding each fraction to 0, 1/2 or 1, then give the nearest whole number. (enter a number)", a, b, c, d), strconv.Itoa(nearest), fmt.Sprintf("The exact difference is %s, whose nearest whole number is %d.", fracValue(diff, den), nearest))
+	default:
+		vals := make([]int, 4)
+		count := 0
+		for i := range vals {
+			den := 5 + rand.Intn(8)
+			num := 1 + rand.Intn(den-1)
+			vals[i] = num * 100 / den
+			// Closer to 1 than to 1/2 means above the midpoint 3/4, not
+			// merely above 1/2. Reports 454 and 460 both answered 57/100
+			// and 1 correctly and were marked wrong by the old test.
+			if 4*vals[i] > 300 {
+				count++
+			}
+		}
+		return fracProb(o, fmt.Sprintf("How many of these fractions are closer to 1 than to 1/2: %d/100, %d/100, %d/100 and %d/100? (enter a number)", vals[0], vals[1], vals[2], vals[3]), strconv.Itoa(count), fmt.Sprintf("A fraction is closer to 1 when it exceeds 3/4. Exactly %d of the four do.", count))
+	}
+}
+
 func (g *fracBridgeGen) Generate(ctx generator.GeneratorContext) generator.Problem {
 	o := fracOrdinal(ctx)
 	switch g.kind {
@@ -97,35 +203,7 @@ func (g *fracBridgeGen) Generate(ctx generator.GeneratorContext) generator.Probl
 			return fracProb(o, fmt.Sprintf("How many of these expressions are negative: %s, %s, %s and %s? (enter a number)", terms[0], terms[1], terms[2], terms[3]), strconv.Itoa(count), fmt.Sprintf("Compare the two terms after a common denominator. Exactly %d of the four sums are negative.", count))
 		}
 	case "repeating":
-		type period struct{ n, p int }
-		table := []period{{3, 1}, {7, 6}, {9, 1}, {11, 2}, {13, 6}, {17, 16}, {19, 18}, {21, 6}, {23, 22}}
-		switch o {
-		case 1:
-			t := table[rand.Intn(len(table))]
-			return fracProb(o, fmt.Sprintf("How many digits are in the repeating block of the decimal for 1/%d? (enter a number)", t.n), strconv.Itoa(t.p), fmt.Sprintf("The remainders in the long division of 1/%d cycle with period %d.", t.n, t.p))
-		case 2:
-			denoms := []int{2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 16, 20, 25}
-			chosen := make([]int, 4)
-			count := 0
-			for i := range chosen {
-				chosen[i] = denoms[rand.Intn(len(denoms))]
-				n := chosen[i]
-				for n%2 == 0 {
-					n /= 2
-				}
-				for n%5 == 0 {
-					n /= 5
-				}
-				if n == 1 {
-					count++
-				}
-			}
-			return fracProb(o, fmt.Sprintf("How many of these fractions have terminating decimals: 1/%d, 1/%d, 1/%d and 1/%d? (enter a number)", chosen[0], chosen[1], chosen[2], chosen[3]), strconv.Itoa(count), fmt.Sprintf("A fraction terminates when the denominator has only factors 2 and 5. Exactly %d of the four do.", count))
-		default:
-			t := table[rand.Intn(len(table))]
-			m := 2 + rand.Intn(5)
-			return fracProb(o, fmt.Sprintf("How many digits are in the repeating block of the decimal for %d/%d? (enter a number)", m, t.n), strconv.Itoa(t.p), fmt.Sprintf("The numerator does not change the cycle length, so the block has %d digits.", t.p))
-		}
+		return fracRepeating(o)
 	case "mixed_borrow":
 		switch o {
 		case 1:
@@ -160,41 +238,7 @@ func (g *fracBridgeGen) Generate(ctx generator.GeneratorContext) generator.Probl
 			return fracProb(o, fmt.Sprintf("A board is %d metres long. A piece of %d %d/%d metres is cut off. How many metres remain? (enter a reduced fraction)", w, m, f, d), fracValue(num, d), fmt.Sprintf("Subtract with borrowing, or convert to improper fractions: the remainder is %s metres.", fracValue(num, d)))
 		}
 	case "estimate":
-		switch o {
-		case 1:
-			b := 3 + rand.Intn(7)
-			d := 3 + rand.Intn(7)
-			a := 1 + rand.Intn(b-1)
-			c := 1 + rand.Intn(d-1)
-			sum := a*d + c*b
-			den := b * d
-			nearest := (2*sum + den) / (2 * den)
-			return fracProb(o, fmt.Sprintf("Estimate %d/%d plus %d/%d by rounding each fraction to 0, 1/2 or 1, then give the nearest whole number. (enter a number)", a, b, c, d), strconv.Itoa(nearest), fmt.Sprintf("The exact sum is %s, whose nearest whole number is %d.", fracValue(sum, den), nearest))
-		case 2:
-			b := 3 + rand.Intn(7)
-			d := 3 + rand.Intn(7)
-			a := 1 + rand.Intn(b-1)
-			c := 1 + rand.Intn(d-1)
-			diff := a*d - c*b
-			den := b * d
-			nearest := (2*fracAbs(diff) + den) / (2 * den)
-			return fracProb(o, fmt.Sprintf("Estimate %d/%d minus %d/%d by rounding each fraction to 0, 1/2 or 1, then give the nearest whole number. (enter a number)", a, b, c, d), strconv.Itoa(nearest), fmt.Sprintf("The difference is %s, whose size is nearest to %d.", fracValue(diff, den), nearest))
-		default:
-			vals := make([]int, 4)
-			count := 0
-			for i := range vals {
-				den := 5 + rand.Intn(8)
-				num := 1 + rand.Intn(den-1)
-				vals[i] = num * 100 / den
-				// Closer to 1 than to 1/2 means above the midpoint 3/4, not
-				// merely above 1/2. Reports 454 and 460 both answered 57/100
-				// and 1 correctly and were marked wrong by the old test.
-				if 4*vals[i] > 300 {
-					count++
-				}
-			}
-			return fracProb(o, fmt.Sprintf("How many of these fractions are closer to 1 than to 1/2: %d/100, %d/100, %d/100 and %d/100? (enter a number)", vals[0], vals[1], vals[2], vals[3]), strconv.Itoa(count), fmt.Sprintf("A fraction is closer to 1 when it exceeds 3/4. Exactly %d of the four do.", count))
-		}
+		return fracEstimate(o)
 	case "word_multi_step":
 		switch o {
 		case 1:
