@@ -4,15 +4,15 @@
   "steps": [
     {
       "fact": "ac",
-      "say": "FOIL is just distributing four times, and the initials name the order: First (outer × outer) gives [[ac]]x²."
+      "say": "FOIL is just distributing four times, and the initials name the order: First (first terms: [[a]]x × [[c]]x) gives [[ac]]x²."
     },
     {
       "fact": "ad",
-      "say": "Outer × inner gives [[ad]]x; inner × outer gives [[bc]]x."
+      "say": "Outer (outer terms: [[a]]x × [[d]]) gives [[ad]]x; Inner (inner terms: [[b]] × [[c]]x) gives [[bc]]x."
     },
     {
       "fact": "bd",
-      "say": "Last, inner × inner, gives the constant [[bd]]."
+      "say": "Last (last terms: [[b]] × [[d]]) gives the constant [[bd]]."
     },
     {
       "fact": "mid",

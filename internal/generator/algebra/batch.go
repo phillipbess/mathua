@@ -328,8 +328,8 @@ func (g *quadWordGen) Generate(ctx generator.GeneratorContext) generator.Problem
 	return generator.Problem{
 		Question: fmt.Sprintf("%s Its area is %d m². Find its width in meters.", wording, area),
 		Answer:   strconv.Itoa(w),
-		Explanation: fmt.Sprintf("With width \\(w\\), the length is \\(%s\\), so \\(w(%s) = %d\\), "+
-			"that is \\(%s = 0\\). The positive root is \\(w = %d\\), and the other root is negative.",
+		Explanation: fmt.Sprintf("With width \\(x\\), the length is \\(%s\\), so \\(x(%s) = %d\\), "+
+			"that is \\(%s = 0\\). The positive root is \\(x = %d\\), and the other root is negative.",
 			lengthExpr, lengthExpr, area, quadratic, w),
 		Facts: map[string]string{
 			"w": strconv.Itoa(w), "m": strconv.Itoa(m), "d": strconv.Itoa(d),

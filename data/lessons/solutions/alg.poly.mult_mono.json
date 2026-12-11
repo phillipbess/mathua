@@ -4,11 +4,11 @@
   "steps": [
     {
       "fact": "a",
-      "say": "Multiplying a monomial by a sum means distributing it into every term inside — here by [[a]]."
+      "say": "Multiplying a monomial by a sum means distributing it into every term inside, here by [[a]]x."
     },
     {
       "fact": "ab",
-      "say": "The first term gives [[a]] × [[b]]x = [[ab]]x²; the second gives [[a]] × [[c]] = [[ac]]x."
+      "say": "The first term gives [[a]]x × [[b]]x = [[ab]]x²; the second gives [[a]]x × [[c]] = [[ac]]x."
     }
   ],
   "answer": "So it expands to [[ab]]x² + [[ac]]x."
