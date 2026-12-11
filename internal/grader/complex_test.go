@@ -31,8 +31,14 @@ func TestComplexAcceptsEquivalentForms(t *testing.T) {
 		{"residue", "5+6i", "5+6i"},
 		{"rational cross-ratio", "3/2", "3/2"},
 		{"polar form with whole degrees", "5(cos 53° + i sin 53°)", "5(cos 53° + i sin 53°)"},
+		{"polar form with parenthesized angles", "5(cos 53° + i sin 53°)", "5(cos(53°) + i sin(53°))"},
+		{"polar form with explicit multiplication", "5(cos 53° + i sin 53°)", "5*(cos(53°) + i*sin(53°))"},
+		{"polar form equivalent to rectangular", "5i", "5(cos(90°) + i sin(90°))"},
 		{"plus-minus pair, positive root", "±2i", "2i"},
 		{"plus-minus pair, negative root", "±2i", "-2i"},
+		{"plus-minus pair, prefixed pair", "±2i", "±2i"},
+		{"plus-minus binomial, negative root", "±3+4i", "-3-4i"},
+		{"plus-minus binomial, parenthesized pair", "±3+4i", "±(3+4i)"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -56,6 +62,14 @@ func TestComplexRejectsWrongAnswers(t *testing.T) {
 		{"cross-ratio inverted", "3/2", "2/3"},
 		{"real instead of imaginary", "5+6i", "5+6"},
 		{"wrong modulus in polar form", "5(cos 53° + i sin 53°)", "4(cos 53° + i sin 53°)"},
+		{"wrong angle in polar form", "5(cos 53° + i sin 53°)", "5(cos(37°) + i sin(37°))"},
+		{"student-injected plus-minus on exact answer", "2i", "±2i"},
+		{"student-injected plus-minus negated on exact answer", "2i", "±-2i"},
+		{"trailing plus-minus negated on exact answer", "2i", "-2i±"},
+		{"binary plus-minus must not collapse to product", "6i", "2 ± 3i"},
+		{"binary plus-minus conjugate on prefix plus-minus pair", "±3+4i", "3 ± 4i"},
+		{"wrong conjugate on prefix plus-minus pair", "±3+4i", "3-4i"},
+		{"double prefix plus-minus", "±2i", "±±2i"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -81,5 +95,44 @@ func TestComplexReportsUnavailableWithoutSymPy(t *testing.T) {
 	}
 	if !res.Unavailable && !res.Correct {
 		t.Errorf("with the grading path present the answer must grade correct, got %+v", res)
+	}
+}
+
+func TestPreprocessComplex(t *testing.T) {
+	cases := []struct {
+		name, in, want string
+	}{
+		{
+			"polar form with parenthesized angles and stars",
+			"5*(cos(90°) + i*sin(90°))",
+			"(5*cos((90)*pi/180) + I*5*sin((90)*pi/180))",
+		},
+		{
+			"polar form with space-separated angles",
+			"5(cos 53° + i sin 53°)",
+			"(5*cos((53)*pi/180) + I*5*sin((53)*pi/180))",
+		},
+		{
+			"negated polar form keeps grouping",
+			"-5(cos 53° + i sin 53°)",
+			"-(5*cos((53)*pi/180) + I*5*sin((53)*pi/180))",
+		},
+		{
+			"binary plus-minus is not stripped",
+			"2 ± 3i",
+			"2 ± 3*I",
+		},
+		{
+			"leading plus-minus is not stripped by preprocessComplex",
+			"±2i",
+			"±2*I",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := preprocessComplex(tc.in); got != tc.want {
+				t.Errorf("preprocessComplex(%q) = %q, want %q", tc.in, got, tc.want)
+			}
+		})
 	}
 }
