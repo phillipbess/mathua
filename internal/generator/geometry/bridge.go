@@ -181,7 +181,7 @@ func (g *geoBridgeGen) Generate(ctx generator.GeneratorContext) generator.Proble
 			return geoProb(o, fmt.Sprintf("A right cone has radius %d and height %d. What is its slant height? (enter a number)", t[0], t[1]), strconv.Itoa(t[2]), fmt.Sprintf("The slant height satisfies %d^2 + %d^2 = %d^2.", t[0], t[1], t[2]))
 		default:
 			r := 1 + rand.Intn(7)
-			l := 2 + rand.Intn(9)
+			l := r + 1 + rand.Intn(9)
 			ans := r * l
 			return geoProb(o, fmt.Sprintf("A cone has radius %d and slant height %d. What is its lateral surface area divided by pi? (enter a number)", r, l), strconv.Itoa(ans), fmt.Sprintf("Lateral area is pi r l, so the coefficient is %d x %d = %d.", r, l, ans))
 		}
@@ -210,7 +210,7 @@ func (g *geoBridgeGen) Generate(ctx generator.GeneratorContext) generator.Proble
 			return geoProb(o, fmt.Sprintf("A cylinder has radius %d and height %d. What is its curved surface area divided by pi? (enter a number)", r, h), strconv.Itoa(ans), fmt.Sprintf("The curved area is 2 pi r h, so the coefficient is 2 x %d x %d = %d.", r, h, ans))
 		case 2:
 			r := 1 + rand.Intn(7)
-			l := 2 + rand.Intn(9)
+			l := r + 1 + rand.Intn(9)
 			ans := r * l
 			return geoProb(o, fmt.Sprintf("A cone has radius %d and slant height %d. What is its curved surface area divided by pi? (enter a number)", r, l), strconv.Itoa(ans), fmt.Sprintf("The curved area is pi r l, so the coefficient is %d x %d = %d.", r, l, ans))
 		default:
