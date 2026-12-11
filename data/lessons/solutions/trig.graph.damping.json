@@ -8,7 +8,7 @@
     },
     {
       "fact": "",
-      "say": "The number of half-lives is the elapsed time divided by the half-life, and the continuous form e^(-kt) reads the same way, with the rate k multiplied by the elapsed time t."
+      "say": "The number of half-lives is the elapsed time divided by the half-life, and the continuous form e^(-kt) has negative exponent -kt, multiplying the rate k by the elapsed time t with a minus sign."
     }
   ],
   "answer": "The answer is [[answer]]."

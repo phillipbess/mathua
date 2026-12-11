@@ -36,26 +36,65 @@ func trigDecimal(v float64) string {
 	return strconv.FormatFloat(v, 'f', 2, 64)
 }
 
+func trigMultipleAngle(o int, triples [][2]int) generator.Problem {
+	switch o {
+	case 1:
+		t := triples[rand.Intn(len(triples))]
+		a, b := t[0], t[1]
+		c := int(math.Round(math.Sqrt(float64(a*a + b*b))))
+		sin2x := float64(2*a*b) / float64(c*c)
+		return trigProb(o,
+			fmt.Sprintf("An angle x in the first quadrant has sin x = %d/%d and cos x = %d/%d. Use the double-angle identity to find sin 2x. (enter a decimal)", a, c, b, c),
+			trigDecimal(sin2x),
+			fmt.Sprintf("sin 2x = 2 sin x cos x = 2 x %d/%d x %d/%d = %d/%d, which rounds to %.2f.", a, c, b, c, 2*a*b, c*c, sin2x),
+		)
+	case 2:
+		b := 2 + rand.Intn(5)
+		fn := []string{"sin", "cos"}[rand.Intn(2)]
+		ans := 2 * b
+		return trigProb(o,
+			fmt.Sprintf("How many solutions does %s(%dx) = 0 have in the interval [0, 360) degrees? (enter a number)", fn, b),
+			strconv.Itoa(ans),
+			fmt.Sprintf("One full turn contains %d periods of %s(%dx), and each period contributes two zeros in the half-open interval, so there are %d solutions.", b, fn, b, ans),
+		)
+	default:
+		type rhsCase struct {
+			label string
+			per   int
+		}
+		cases := []rhsCase{
+			{"-1/2", 2},
+			{"1/2", 2},
+			{"-1", 1},
+			{"1", 1},
+			{"2", 0},
+		}
+		b := 2 + rand.Intn(5)
+		rc := cases[rand.Intn(len(cases))]
+		ans := rc.per * b
+		var expl string
+		switch rc.per {
+		case 2:
+			expl = fmt.Sprintf("The equation sin(u) = %s has two solutions in each full period because |%s| < 1, and there are %d periods in [0, 360), so there are %d solutions.", rc.label, rc.label, b, ans)
+		case 1:
+			expl = fmt.Sprintf("The equation sin(u) = %s has one solution in each full period because |%s| = 1, and there are %d periods in [0, 360), so there are %d solutions.", rc.label, rc.label, b, ans)
+		default:
+			expl = fmt.Sprintf("Because sin(%dx) always lies in [-1, 1] and |%s| > 1, the equation sin(%dx) = %s has 0 solutions.", b, rc.label, b, rc.label)
+		}
+		return trigProb(o,
+			fmt.Sprintf("How many solutions does sin(%dx) = %s have in the interval [0, 360) degrees? (enter a number)", b, rc.label),
+			strconv.Itoa(ans),
+			expl,
+		)
+	}
+}
+
 func (g *trigBridgeGen) Generate(ctx generator.GeneratorContext) generator.Problem {
 	o := trigOrdinal(ctx)
 	triples := [][2]int{{3, 4}, {5, 12}, {8, 15}, {7, 24}, {20, 21}, {9, 40}}
 	switch g.kind {
 	case "multiple_angle":
-		switch o {
-		case 1:
-			t := triples[rand.Intn(len(triples))]
-			a, b := t[0], t[1]
-			sin2x := float64(2*a*b) / float64(a*a+b*b)
-			return trigProb(o, fmt.Sprintf("An angle x in the first quadrant has sin x = %d/%d and cos x = %d/%d. Use the double-angle identity to find sin 2x. (enter a decimal)", a, a*a+b*b, b, a*a+b*b), trigDecimal(sin2x), fmt.Sprintf("sin 2x = 2 sin x cos x = 2 x %d/%d x %d/%d = %.2f.", a, a*a+b*b, b, a*a+b*b, sin2x))
-		case 2:
-			b := 2 + rand.Intn(5)
-			fn := []string{"sin", "cos"}[rand.Intn(2)]
-			return trigProb(o, fmt.Sprintf("How many solutions does %s(%dx) = 0 have in the interval [0, 360) degrees? (enter a number)", fn, b), strconv.Itoa(b), fmt.Sprintf("One full turn contains %d periods of %s(%dx), and each period contributes one zero in the half-open interval, so there are %d solutions.", b, fn, b, b))
-		default:
-			b := 2 + rand.Intn(5)
-			c := 1 + rand.Intn(4)
-			return trigProb(o, fmt.Sprintf("How many solutions does sin(%dx) = %d have in the interval [0, 360) degrees? (enter a number)", b, c), strconv.Itoa(b), fmt.Sprintf("The equation sin(u) = %d has two solutions in each full period when |%d| < 1, and there are %d periods in [0, 360), so there are %d solutions.", c, c, b, 2*b))
-		}
+		return trigMultipleAngle(o, triples)
 	case "elevation":
 		switch o {
 		case 1:
