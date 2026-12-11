@@ -1,14 +1,21 @@
 {
   "concept": "pct.ops.concentration",
-  "setup": "A mixture contains solute [[solute]] in a solution of [[solution]], and its stated concentration is [[percent]] percent.",
+  "setup": "A solution currently has total volume [[solution]] mL.",
   "steps": [
     {
-      "fact": "solute",
-      "say": "Compare the solute with the whole solution, not with the solvent alone."
+      "fact": "find_percent",
+      "optional": true,
+      "say": "The mixture contains [[solute]] mL of solute in [[solution]] mL of solution. Divide the solute by the whole solution and multiply by 100: [[solute]] ÷ [[solution]] × 100 = [[find_percent]] percent."
     },
     {
-      "fact": "percent",
-      "say": "The concentration says how many parts of solute sit in every hundred parts of solution."
+      "fact": "find_solute",
+      "optional": true,
+      "say": "At a concentration of [[percent]] percent, multiply the total volume [[solution]] mL by [[percent]]/100 to find the solute: [[solution]] × [[percent]] ÷ 100 = [[find_solute]] mL."
+    },
+    {
+      "fact": "target_volume",
+      "optional": true,
+      "say": "The mixture starts with [[solute]] mL of solute in [[solution]] mL of solution, and water is added to reach a target concentration of [[percent]] percent. Keeping [[solute]] mL of solute at [[percent]] percent requires a final volume of [[solute]] × 100 ÷ [[percent]] = [[target_volume]] mL, so add [[target_volume]] - [[solution]] = [[added]] mL of water."
     }
   ],
   "answer": "The quantity the question asks for is [[answer]]."

@@ -1,14 +1,21 @@
 {
   "concept": "arith.neg.subtract",
-  "setup": "Subtract the negative value using [[a]] and [[b]].",
+  "setup": "Evaluate [[expr]].",
   "steps": [
     {
-      "fact": "a",
-      "say": "Rewrite subtracting a negative as adding the positive."
+      "fact": "pos_sub_neg",
+      "optional": true,
+      "say": "Rewrite subtracting a negative as adding the positive: [[a]] - (-[[b]]) = [[a]] + [[b]] = [[pos_sub_neg]]."
     },
     {
-      "fact": "b",
-      "say": "Combine the two signed values, keeping the sign of the larger magnitude."
+      "fact": "neg_sub_neg",
+      "optional": true,
+      "say": "Rewrite subtracting a negative as adding the positive: -[[a]] - (-[[b]]) = -[[a]] + [[b]] = [[neg_sub_neg]]."
+    },
+    {
+      "fact": "neg_sub_pos",
+      "optional": true,
+      "say": "Subtracting positive [[b]] from -[[a]] moves further below zero, so add the magnitudes [[a]] + [[b]] = [[sum_mag]] and keep the negative sign: -[[a]] - [[b]] = [[neg_sub_pos]]."
     }
   ],
   "answer": "The result is [[answer]]."

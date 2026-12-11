@@ -3,13 +3,15 @@
   "setup": "The rule is output = [[rate]] times input + [[start]].",
   "steps": [
     {
-      "fact": "rate",
-      "say": "Multiply the input by the rate [[rate]]."
+      "fact": "forward_product",
+      "optional": true,
+      "say": "Substitute the given input [[input]]: multiply [[rate]] × [[input]] = [[forward_product]], then add [[start]] to get the output [[output]]."
     },
     {
-      "fact": "input",
-      "say": "Use the input value [[input]] that the question supplies."
+      "fact": "diff",
+      "optional": true,
+      "say": "Work backward from the given output [[output]]: subtract [[start]] to get [[output]] - [[start]] = [[diff]], then divide by [[rate]] to find the input [[diff]] ÷ [[rate]] = [[input]]."
     }
   ],
-  "answer": "The output is [[answer]]."
+  "answer": "So the requested value is [[answer]]."
 }

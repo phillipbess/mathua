@@ -457,12 +457,16 @@ func (g *w11bCompoundGen) Generate(ctx generator.GeneratorContext) generator.Pro
 			lo = 2 + rand.Intn(29)
 			hi = lo + 2 + rand.Intn(21)
 			ans = hi - lo - 1
+			w11bI(facts, "strict_open", ans)
+			w11bI(facts, "first", lo+1)
+			w11bI(facts, "last", hi-1)
 			q = fmt.Sprintf("How many integers x satisfy %d < x < %d? (enter a number)", lo, hi)
 			ex = fmt.Sprintf("The integers strictly between %d and %d run from %d to %d, which is %d numbers.", lo, hi, lo+1, hi-1, ans)
 		case 2:
 			lo = 2 + rand.Intn(29)
 			hi = lo + 2 + rand.Intn(21)
 			ans = hi - lo + 1
+			w11bI(facts, "inclusive_closed", ans)
 			q = fmt.Sprintf("How many integers x satisfy %d ≤ x ≤ %d? (enter a number)", lo, hi)
 			ex = fmt.Sprintf("Count both endpoints: %d - %d + 1 = %d.", hi, lo, ans)
 		default:
@@ -472,6 +476,7 @@ func (g *w11bCompoundGen) Generate(ctx generator.GeneratorContext) generator.Pro
 			lo = 2 + rand.Intn(maxLo-1)
 			hi = lo + inside + 1
 			ans = n - inside
+			w11bI(facts, "outside_inside", inside)
 			q = fmt.Sprintf("How many integers x with 1 ≤ x ≤ %d lie outside the open interval %d < x < %d? (enter a number)", n, lo, hi)
 			ex = fmt.Sprintf("The integers inside the open interval number %d - %d - 1 = %d, so outside it in the range 1 to %d there are %d - %d = %d.", hi, lo, inside, n, n, inside, ans)
 		}
@@ -696,14 +701,21 @@ func (g *w11bSubtractNegativeGen) Generate(ctx generator.GeneratorContext) gener
 		switch o {
 		case 1:
 			ans = a + b
+			facts["expr"] = fmt.Sprintf("%d - (-%d)", a, b)
+			w11bI(facts, "pos_sub_neg", ans)
 			q = fmt.Sprintf("Compute %d - (-%d). (enter a number)", a, b)
 			ex = fmt.Sprintf("Subtracting a negative is the same as adding: %d - (-%d) = %d + %d = %d.", a, b, a, b, ans)
 		case 2:
 			ans = b - a
+			facts["expr"] = fmt.Sprintf("-%d - (-%d)", a, b)
+			w11bI(facts, "neg_sub_neg", ans)
 			q = fmt.Sprintf("Compute -%d - (-%d). (enter a number)", a, b)
 			ex = fmt.Sprintf("Subtracting a negative is the same as adding: -%d - (-%d) = -%d + %d = %d.", a, b, a, b, ans)
 		default:
 			ans = -(a + b)
+			facts["expr"] = fmt.Sprintf("-%d - %d", a, b)
+			w11bI(facts, "neg_sub_pos", ans)
+			w11bI(facts, "sum_mag", a+b)
 			q = fmt.Sprintf("Compute -%d - %d. (enter a number)", a, b)
 			ex = fmt.Sprintf("Both terms are negative, so add their sizes and keep the minus sign: -%d - %d = %d.", a, b, ans)
 		}

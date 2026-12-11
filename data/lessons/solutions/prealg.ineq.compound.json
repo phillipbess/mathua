@@ -3,13 +3,20 @@
   "setup": "The compound inequality uses the bounds [[lo]] and [[hi]].",
   "steps": [
     {
-      "fact": "lo",
-      "say": "Start at the lower bound [[lo]] and list the integers from there."
+      "fact": "strict_open",
+      "optional": true,
+      "say": "The strict bounds exclude [[lo]] and [[hi]], so the integers inside run from [[first]] to [[last]]: [[hi]] - [[lo]] - 1 = [[strict_open]] integers in the interval."
     },
     {
-      "fact": "hi",
-      "say": "Stop at the upper bound [[hi]] and count how many integers the interval contains."
+      "fact": "inclusive_closed",
+      "optional": true,
+      "say": "Both endpoints [[lo]] and [[hi]] are included, so there are [[hi]] - [[lo]] + 1 = [[inclusive_closed]] integers in the interval."
+    },
+    {
+      "fact": "outside_inside",
+      "optional": true,
+      "say": "Count the integers strictly inside [[lo]] < x < [[hi]]: [[hi]] - [[lo]] - 1 = [[outside_inside]]. Subtract that from the [[n]] integers in 1 <= x <= [[n]]: [[n]] - [[outside_inside]] = [[answer]] integers lie outside the open interval."
     }
   ],
-  "answer": "There are [[answer]] integers in the interval."
+  "answer": "The requested count is [[answer]]."
 }

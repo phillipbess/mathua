@@ -226,7 +226,11 @@ func (g *prealgBridgeGen) Generate(ctx generator.GeneratorContext) generator.Pro
 		case 1:
 			return prealgProb(o, fmt.Sprintf("A ratio table shows %d apples for %d dollars. At the same rate, how many dollars for %d apples? (enter a number)", a, b, a*k), strconv.Itoa(b*k), fmt.Sprintf("Multiply both columns by %d: %d apples cost %d dollars.", k, a*k, b*k))
 		case 2:
-			return prealgProb(o, fmt.Sprintf("A ratio table shows %d items for %d dollars. What is the cost per item? (enter a decimal)", a, b), prealgDecimal(float64(b)/float64(a)), fmt.Sprintf("Divide the cost by the count: %d/%d = %s.", b, a, prealgDecimal(float64(b)/float64(a))))
+			counts := []int{2, 4, 5, 8, 10}
+			count := counts[rand.Intn(len(counts))]
+			cost := 2 + rand.Intn(18)
+			unit := w10bScaled(cost*1000/count, 3)
+			return prealgProb(o, fmt.Sprintf("A ratio table shows %d items for %d dollars. What is the cost per item? (enter a decimal)", count, cost), unit, fmt.Sprintf("Divide the cost by the count: %d/%d = %s.", cost, count, unit))
 		default:
 			pairs := [][2]int{{a, b}, {2 * a, 2 * b}, {2 * a, 2*b + 1}, {3 * a, 3 * b}, {3 * a, 3*b + 2}}
 			perm := rand.Perm(len(pairs))[:4]
