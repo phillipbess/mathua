@@ -235,7 +235,8 @@ type w10gTessellationGen struct{}
 
 func (g *w10gTessellationGen) Generate(ctx generator.GeneratorContext) generator.Problem {
 	o := w10GOrd(ctx)
-	n := 3 + rand.Intn(10)
+	sides := []int{3, 4, 5, 6, 8, 9, 10, 12, 15, 18, 20, 24}
+	n := sides[rand.Intn(len(sides))]
 	if o == 3 {
 		n = []int{3, 4, 6}[rand.Intn(3)]
 	}
