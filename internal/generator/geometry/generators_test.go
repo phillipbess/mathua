@@ -1,6 +1,8 @@
 package geometry
 
 import (
+	"fmt"
+	"math"
 	"math/rand"
 	"regexp"
 	"strconv"
@@ -8,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/chuma-beep/mathua/internal/generator"
+	"github.com/chuma-beep/mathua/internal/solutions"
 )
 
 func fuzzGen(t *testing.T, gen generator.Generator) {
@@ -114,5 +117,68 @@ func TestVerticalAngles_ReadOffAvoidance(t *testing.T) {
 		if matched, _ := regexp.MatchString(pattern, p.Question); matched {
 			t.Fatalf("draw %d: vertical angles question %q prints answer %q in stem", i, p.Question, ans)
 		}
+	}
+}
+
+func TestPythagoreanRenderedSolutionMatchesPrompt(t *testing.T) {
+	loader, err := solutions.Load("../../../data/lessons/solutions")
+	if err != nil {
+		t.Fatalf("load solution schemas: %v", err)
+	}
+	reg := generator.NewRegistry()
+	Register(reg)
+	reg.SetSolutions(loader)
+
+	seenLeg, seenHyp := 0, 0
+	for i := 0; i < 80; i++ {
+		p, err := reg.GenerateContext("geo.triangle.pythagorean", generator.GeneratorContext{
+			Difficulty: float64(i%10) / 9.0,
+			Seed:       int64(3000 + i),
+		})
+		if err != nil {
+			t.Fatalf("draw %d: generate: %v", i, err)
+		}
+		var x, y int
+		if n, _ := fmt.Sscanf(p.Question, "Right triangle: hypotenuse $= %d$ and one leg $= %d$.", &x, &y); n == 2 {
+			seenLeg++
+			wantSq := x*x - y*y
+			want := int(math.Round(math.Sqrt(float64(wantSq))))
+			if wantSq <= 0 || want*want != wantSq {
+				t.Fatalf("draw %d: invalid missing-leg prompt %q", i, p.Question)
+			}
+			if p.Answer != strconv.Itoa(want) {
+				t.Fatalf("draw %d: answer = %q, want %d (Q: %s)", i, p.Answer, want, p.Question)
+			}
+			if p.Facts["leg_sq"] != strconv.Itoa(wantSq) {
+				t.Fatalf("draw %d: fact leg_sq = %q, want %d", i, p.Facts["leg_sq"], wantSq)
+			}
+			wantStep := fmt.Sprintf("the square root of %d is %d.", wantSq, want)
+			wantClose := fmt.Sprintf("The missing length is %d.", want)
+			if !strings.Contains(p.Explanation, wantStep) || !strings.HasSuffix(strings.TrimSpace(p.Explanation), wantClose) {
+				t.Fatalf("draw %d: rendered explanation disagrees with missing leg %d:\n%s", i, want, p.Explanation)
+			}
+			continue
+		}
+		if n, _ := fmt.Sscanf(p.Question, "Right triangle: legs $= %d$ and %d.", &x, &y); n == 2 {
+			seenHyp++
+			wantSq := x*x + y*y
+			want := int(math.Round(math.Sqrt(float64(wantSq))))
+			if want*want != wantSq {
+				t.Fatalf("draw %d: invalid missing-hyp prompt %q", i, p.Question)
+			}
+			if p.Answer != strconv.Itoa(want) {
+				t.Fatalf("draw %d: answer = %q, want %d (Q: %s)", i, p.Answer, want, p.Question)
+			}
+			wantStep := fmt.Sprintf("the square root of %d is %d.", wantSq, want)
+			wantClose := fmt.Sprintf("The missing length is %d.", want)
+			if !strings.Contains(p.Explanation, wantStep) || !strings.HasSuffix(strings.TrimSpace(p.Explanation), wantClose) {
+				t.Fatalf("draw %d: rendered explanation disagrees with hypotenuse %d:\n%s", i, want, p.Explanation)
+			}
+			continue
+		}
+		t.Fatalf("draw %d: unrecognized prompt format %q", i, p.Question)
+	}
+	if seenLeg == 0 || seenHyp == 0 {
+		t.Fatalf("expected both branches, got leg=%d hyp=%d", seenLeg, seenHyp)
 	}
 }

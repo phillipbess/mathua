@@ -7,9 +7,15 @@
       "say": "The Pythagorean theorem says the two legs square and add to give the hypotenuse squared: a² + b² = c², with c always the side opposite the right angle."
     },
     {
-      "fact": "c",
-      "say": "Taking square roots of both sides is what turns the squared value back into the length: the square root of [[c_sq]] is [[c]]."
+      "fact": "leg",
+      "optional": true,
+      "say": "Subtract the known leg squared from the hypotenuse squared: [[c_sq]] − [[known_leg_sq]] = [[leg_sq]], and the square root of [[leg_sq]] is [[leg]]."
+    },
+    {
+      "fact": "hyp",
+      "optional": true,
+      "say": "Add the two legs squared: [[a_sq]] + [[b_sq]] = [[hyp_sq]], and the square root of [[hyp_sq]] is [[hyp]]."
     }
   ],
-  "answer": "The missing length is [[c]]."
+  "answer": "The missing length is [[answer]]."
 }
