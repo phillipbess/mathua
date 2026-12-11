@@ -243,14 +243,24 @@ func w10DivReciprocal(kp int) generator.Problem {
 }
 
 func w10EstimateQuotient(kp int) generator.Problem {
-	a := w10R(1, 9)
-	b := w10R(2, 9)
-	c := w10R(1, 9)
-	d := w10R(2, 9)
-	num, den := a*d, b*c
+	var a, b, c, d, num, den int
+	for {
+		a = w10R(1, 9)
+		b = w10R(2, 9)
+		c = w10R(1, 9)
+		d = w10R(2, 9)
+		num, den = a*d, b*c
+		if kp == 1 && 2*(num%den) == den {
+			continue
+		}
+		if kp == 3 && (4*num == den || 4*num == 3*den) {
+			continue
+		}
+		break
+	}
 	switch kp {
 	case 1:
-		q := (num + den/2) / den
+		q := (2*num + den) / (2 * den)
 		return w10Problem(kp, fmt.Sprintf("Estimate %d/%d divided by %d/%d as a whole number.", a, b, c, d), q,
 			fmt.Sprintf("The quotient is %d/%d, whose nearest whole number is %d.", num, den, q), "a", a, "b", b, "c", c, "d", d)
 	case 2:
@@ -262,9 +272,9 @@ func w10EstimateQuotient(kp int) generator.Problem {
 			fmt.Sprintf("The quotient is %d/%d, which is %s 1.", num, den, map[bool]string{true: "greater than", false: "not greater than"}[num > den]), "a", a, "b", b, "c", c, "d", d)
 	default:
 		code := 0
-		if num*2 > den {
+		if 4*num > 3*den {
 			code = 2
-		} else if num*2 == den {
+		} else if 4*num > den {
 			code = 1
 		}
 		return w10Problem(kp, fmt.Sprintf("Is the quotient %d/%d divided by %d/%d closest to 0, 1/2 or 1? Enter 0, 1 or 2.", a, b, c, d), code,
@@ -412,6 +422,9 @@ func w10MixedCompare(kp int) generator.Problem {
 	}
 	switch kp {
 	case 1:
+		for w1 == w2 {
+			w2 = w10R(1, 8)
+		}
 		code := 1
 		if w2 > w1 {
 			code = 2
@@ -428,12 +441,15 @@ func w10MixedCompare(kp int) generator.Problem {
 		return w10Problem(kp, fmt.Sprintf("Which is larger, %d %d/%d or %d %d/%d? Enter 1 or 2.", w1, a, b, w2, c, d), code,
 			fmt.Sprintf("Cross multiplying gives %d against %d, so position %d is larger.", left, right, code), "w1", w1, "a", a, "b", b, "w2", w2, "c", c, "d", d)
 	default:
-		diff := w1 - w2
-		if diff < 0 {
-			diff = -diff
+		left := (w1*b + a) * d
+		right := (w2*d + c) * b
+		delta := left - right
+		if delta < 0 {
+			delta = -delta
 		}
-		return w10Problem(kp, fmt.Sprintf("How many whole units separate %d %d/%d and %d %d/%d?", w1, a, b, w2, c, d), diff,
-			fmt.Sprintf("Subtract the whole parts: the distance is %d whole units.", diff), "w1", w1, "a", a, "b", b, "w2", w2, "c", c, "d", d)
+		wholeUnits := delta / (b * d)
+		return w10Problem(kp, fmt.Sprintf("How many whole units separate %d %d/%d and %d %d/%d?", w1, a, b, w2, c, d), wholeUnits,
+			fmt.Sprintf("The exact distance is %d/%d, which contains %d whole units.", delta, b*d, wholeUnits), "w1", w1, "a", a, "b", b, "w2", w2, "c", c, "d", d)
 	}
 }
 
@@ -556,8 +572,10 @@ func w10MixedWordCompare(kp int) generator.Problem {
 	for w1 == w2 && a*d == c*b {
 		w2 = w10R(1, 6)
 	}
+	left := (w1*b + a) * d
+	right := (w2*d + c) * b
 	code := 1
-	if float64(w2)+float64(c)/float64(d) > float64(w1)+float64(a)/float64(b) {
+	if right > left {
 		code = 2
 	}
 	switch kp {
@@ -568,11 +586,12 @@ func w10MixedWordCompare(kp int) generator.Problem {
 		return w10Problem(kp, fmt.Sprintf("Two jars hold %d %d/%d litres and %d %d/%d litres. Which jar holds more? Enter 1 or 2.", w1, a, b, w2, c, d), code,
 			fmt.Sprintf("Cross multiplying the fractional forms shows that position %d is larger.", code), "w1", w1, "a", a, "b", b, "w2", w2, "c", c, "d", d)
 	default:
-		diff := w1 - w2
-		if diff < 0 {
-			diff = -diff
+		delta := left - right
+		if delta < 0 {
+			delta = -delta
 		}
-		return w10Problem(kp, fmt.Sprintf("Two hikers walk %d %d/%d km and %d %d/%d km. How many whole kilometres separate them?", w1, a, b, w2, c, d), diff,
-			fmt.Sprintf("The whole parts differ by %d, so the distances are %d whole kilometres apart.", diff, diff), "w1", w1, "a", a, "b", b, "w2", w2, "c", c, "d", d)
+		wholeKm := delta / (b * d)
+		return w10Problem(kp, fmt.Sprintf("Two hikers walk %d %d/%d km and %d %d/%d km. How many whole kilometres separate them?", w1, a, b, w2, c, d), wholeKm,
+			fmt.Sprintf("The exact distance is %d/%d km, so they are %d whole kilometres apart.", delta, b*d, wholeKm), "w1", w1, "a", a, "b", b, "w2", w2, "c", c, "d", d)
 	}
 }

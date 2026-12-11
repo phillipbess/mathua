@@ -12,7 +12,7 @@
     },
     {
       "fact": "",
-      "say": "The absolute difference is the distance between them, with no sign attached."
+      "say": "Because [[a]]/[[b]] is at least [[c]]/[[d]], the difference is non-negative and can be compared directly against 0, 1/2 and 1."
     }
   ],
   "answer": "So the value asked for is [[answer]]."

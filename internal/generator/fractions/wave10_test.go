@@ -127,17 +127,11 @@ func w10Recompute(kind string, kp int, f map[string]string) int {
 			return 0
 		}
 		if kp == 2 {
-			d0 := n
-			d1 := 2*n - den
-			if d1 < 0 {
-				d1 = -d1
-			}
-			d2 := den - n
-			if d1 <= d0 && d1 <= d2 {
-				return 1
-			}
-			if d2 < d0 && d2 < d1 {
+			if 4*n > 3*den {
 				return 2
+			}
+			if 4*n > den {
+				return 1
 			}
 			return 0
 		}
@@ -275,21 +269,21 @@ func w10Recompute(kind string, kp int, f map[string]string) int {
 		return a - get("w")*b
 	case "estimate_diff":
 		num := a*get("d") - get("c")*b
-		if num < 0 {
-			num = -num
-		}
 		den := b * get("d")
 		if kp == 1 {
-			if num*2 > den {
+			if 4*num > 3*den {
 				return 2
 			}
-			if num*2 == den {
+			if 4*num > den {
 				return 1
 			}
 			return 0
 		}
 		if kp == 2 {
-			return w10RoundDiv(num, den)
+			if 2*num > den {
+				return 1
+			}
+			return 0
 		}
 		if num*2 < den {
 			return 1
@@ -465,7 +459,7 @@ func w10Recompute(kind string, kp int, f map[string]string) int {
 	case "estimate_quotient":
 		num, den := a*get("d"), b*get("c")
 		if kp == 1 {
-			return w10RoundDiv(num, den)
+			return (2*num + den) / (2 * den)
 		}
 		if kp == 2 {
 			if num > den {
@@ -473,10 +467,10 @@ func w10Recompute(kind string, kp int, f map[string]string) int {
 			}
 			return 0
 		}
-		if num*2 > den {
+		if 4*num > 3*den {
 			return 2
 		}
-		if num*2 == den {
+		if 4*num > den {
 			return 1
 		}
 		return 0
@@ -552,11 +546,13 @@ func w10Recompute(kind string, kp int, f map[string]string) int {
 			}
 			return 1
 		}
-		diff := get("w1") - get("w2")
-		if diff < 0 {
-			diff = -diff
+		left := (get("w1")*b + a) * get("d")
+		right := (get("w2")*get("d") + get("c")) * b
+		delta := left - right
+		if delta < 0 {
+			delta = -delta
 		}
-		return diff
+		return delta / (b * get("d"))
 	case "mixed_negative":
 		imp := get("w")*b + a
 		if kp == 1 {
@@ -609,15 +605,15 @@ func w10Recompute(kind string, kp int, f map[string]string) int {
 		}
 		return (get("w")*b + a) * 100 / b
 	case "mixed_word_compare":
+		left := (get("w1")*b + a) * get("d")
+		right := (get("w2")*get("d") + get("c")) * b
 		if kp == 3 {
-			diff := get("w1") - get("w2")
-			if diff < 0 {
-				diff = -diff
+			delta := left - right
+			if delta < 0 {
+				delta = -delta
 			}
-			return diff
+			return delta / (b * get("d"))
 		}
-		left := float64(get("w1")) + float64(a)/float64(b)
-		right := float64(get("w2")) + float64(get("c"))/float64(get("d"))
 		if right > left {
 			return 2
 		}
