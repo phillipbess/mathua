@@ -1,14 +1,14 @@
 {
   "concept": "alg.eq.vars_both_sides.word",
-  "setup": "[[a]] charges $[[joinA]] to join and $[[perA]] per [[unit]]. [[b]] charges $[[joinB]] to join and $[[perB]] per [[unit]].",
+  "setup": "[[a]] charges $[[join_a]] to join and $[[per_a]] per [[unit]]. [[b]] charges $[[join_b]] to join and $[[per_b]] per [[unit]].",
   "steps": [
     {
-      "fact": "perA",
-      "say": "With n for the number of [[unit]]s, [[a]] costs $[[joinA]] + [[perA]]n."
+      "fact": "per_a",
+      "say": "With n for the number of [[unit]]s, [[a]] costs $[[join_a]] + [[per_a]]n."
     },
     {
-      "fact": "perB",
-      "say": "[[b]] costs $[[joinB]] + [[perB]]n, so set the two expressions equal."
+      "fact": "per_b",
+      "say": "[[b]] costs $[[join_b]] + [[per_b]]n, so set the two expressions equal."
     },
     {
       "fact": "gap",

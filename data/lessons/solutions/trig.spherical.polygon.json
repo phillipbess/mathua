@@ -1,10 +1,10 @@
 {
   "concept": "trig.spherical.polygon",
-  "setup": "A regular spherical polygon has [[n]] equal angles of [[A]] degrees, and the question asks for its excess.",
+  "setup": "A regular spherical polygon has [[n]] equal angles of [[angle_a]] degrees, and the question asks for its excess.",
   "steps": [
     {
-      "fact": "A",
-      "say": "The excess is the amount by which the angle sum of the polygon exceeds the flat total, and each angle contributes [[A]] degrees."
+      "fact": "angle_a",
+      "say": "The excess is the amount by which the angle sum of the polygon exceeds the flat total, and each angle contributes [[angle_a]] degrees."
     },
     {
       "fact": "n",
@@ -12,7 +12,7 @@
     },
     {
       "fact": "n",
-      "say": "Subtracting the baseline from [[n]] times [[A]] leaves the excess in degrees."
+      "say": "Subtracting the baseline from [[n]] times [[angle_a]] leaves the excess in degrees."
     }
   ],
   "answer": "The answer is [[answer]]."

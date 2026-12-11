@@ -249,7 +249,7 @@ func (g *partialOrderGen) Generate(ctx generator.GeneratorContext) generator.Pro
 		Question: q,
 		Answer:   strconv.Itoa(count),
 		Facts: map[string]string{
-			"N": strconv.Itoa(N), "set": "\\{" + intsString(ds, ", ") + "\\}", "value": strconv.Itoa(count),
+			"N": strconv.Itoa(N), "n": strconv.Itoa(N), "set": "\\{" + intsString(ds, ", ") + "\\}", "value": strconv.Itoa(count),
 		},
 	}
 	p.Explanation = fmt.Sprintf("On %s, a pair counts when the smaller divides the larger; there are %d such pairs.", "{"+intsString(ds, ", ")+"}", count)

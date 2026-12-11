@@ -1,6 +1,6 @@
 {
   "concept": "trig.eq.mixed_angles",
-  "setup": "The angle inside the function is [[m]] times x, and the interval given for x covers [[N]] full turns.",
+  "setup": "The angle inside the function is [[m]] times x, and the interval given for x covers [[n]] full turns.",
   "steps": [
     {
       "fact": "m",
@@ -11,7 +11,7 @@
       "say": "The multiplier makes u run [[m]] times faster than x, so the interval for u is [[m]] times as long as the interval for x."
     },
     {
-      "fact": "N",
+      "fact": "n",
       "say": "Every turn of u contains the same number of solutions, so counting one turn and multiplying by the number of turns gives the total, and a half-open interval does not count its end twice."
     }
   ],

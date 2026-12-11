@@ -130,6 +130,7 @@ func w9Factoring(kp int) generator.Problem {
 		n := w9R(3, 12)
 		f := map[string]string{}
 		w9I(f, "N", n)
+		w9I(f, "n", n)
 		return w9P(kp,
 			fmt.Sprintf("The equation (sin x)(cos x) = 0 is solved on [0, %d degrees). How many solutions are there? (enter a number)", 360*n),
 			strconv.Itoa(4*n),
@@ -138,6 +139,7 @@ func w9Factoring(kp int) generator.Problem {
 		n := w9R(5, 20)
 		f := map[string]string{}
 		w9I(f, "N", n)
+		w9I(f, "n", n)
 		return w9P(kp,
 			fmt.Sprintf("The equation (tan x)(sin x) = 0 is solved on [0, %d degrees). How many solutions are there? (enter a number)", 360*n),
 			strconv.Itoa(2*n),
@@ -146,6 +148,7 @@ func w9Factoring(kp int) generator.Problem {
 		n := w9R(5, 20)
 		f := map[string]string{}
 		w9I(f, "N", n)
+		w9I(f, "n", n)
 		return w9P(kp,
 			fmt.Sprintf("The equation (sin x - 1)(cos x - 1) = 0 is solved on [0, %d degrees). How many solutions are there? (enter a number)", 360*n),
 			strconv.Itoa(n),
@@ -189,6 +192,7 @@ func w9MixedAngles(kp int) generator.Problem {
 	f := map[string]string{}
 	w9I(f, "m", m)
 	w9I(f, "N", n)
+	w9I(f, "n", n)
 	switch kp {
 	case 1:
 		return w9P(kp,
@@ -212,6 +216,7 @@ func w9Extraneous(kp int) generator.Problem {
 	n := w9R(3, 12)
 	f := map[string]string{}
 	w9I(f, "N", n)
+	w9I(f, "n", n)
 	fn := "sin"
 	if kp == 2 {
 		fn = "cos"
@@ -230,6 +235,7 @@ func w9Absolute(kp int) generator.Problem {
 	n := w9R(3, 15)
 	f := map[string]string{}
 	w9I(f, "N", n)
+	w9I(f, "n", n)
 	switch kp {
 	case 1:
 		return w9P(kp,
@@ -671,6 +677,7 @@ func w9SphericalPolygon(kp int) generator.Problem {
 		a := w9R(100, 140)
 		w9I(f, "n", n)
 		w9I(f, "A", a)
+		w9I(f, "angle_a", a)
 		ans := n*a - (n-2)*180
 		return w9P(kp,
 			fmt.Sprintf("A spherical quadrilateral has four equal angles of %d degrees. Its excess in degrees is nA - (n-2)180 with n = 4. Give the excess. (enter a number)", a),
@@ -681,6 +688,7 @@ func w9SphericalPolygon(kp int) generator.Problem {
 		a := w9R(115, 140)
 		w9I(f, "n", n)
 		w9I(f, "A", a)
+		w9I(f, "angle_a", a)
 		ans := n*a - (n-2)*180
 		return w9P(kp,
 			fmt.Sprintf("A spherical pentagon has five equal angles of %d degrees. Its excess in degrees is nA - (n-2)180 with n = 5. Give the excess. (enter a number)", a),
@@ -691,6 +699,7 @@ func w9SphericalPolygon(kp int) generator.Problem {
 		a := w9R(125, 150)
 		w9I(f, "n", n)
 		w9I(f, "A", a)
+		w9I(f, "angle_a", a)
 		ans := n*a - (n-2)*180
 		return w9P(kp,
 			fmt.Sprintf("A spherical hexagon has six equal angles of %d degrees. Its excess in degrees is nA - (n-2)180 with n = 6. Give the excess. (enter a number)", a),
