@@ -120,13 +120,27 @@ func (g *w10bPercentPointsGen) Generate(ctx generator.GeneratorContext) generato
 	}
 }
 
+func w10bSuccessivePercents() (int, int) {
+	choices := []int{10, 20, 25, 30, 40, 50, 60, 70, 75, 80}
+	p1 := choices[rand.Intn(len(choices))]
+	// Keep (p1 * p2) divisible by 100 so both two-step prices and net percent
+	// change are exact integers.
+	step := 100 / w10GCD(p1, 100)
+	valid := make([]int, 0, len(choices))
+	for _, c := range choices {
+		if c%step == 0 {
+			valid = append(valid, c)
+		}
+	}
+	return p1, valid[rand.Intn(len(valid))]
+}
+
 type w10bSuccessiveGen struct{}
 
 func (g *w10bSuccessiveGen) Generate(ctx generator.GeneratorContext) generator.Problem {
 	o := w10Ord(ctx)
 	base := 100 * (1 + rand.Intn(10))
-	p1 := []int{10, 20, 25, 50}[rand.Intn(4)]
-	p2 := []int{10, 20, 25, 50}[rand.Intn(4)]
+	p1, p2 := w10bSuccessivePercents()
 	after1 := base * (100 + p1) / 100
 	after2 := after1 * (100 + p2) / 100
 	facts := map[string]string{}
