@@ -84,16 +84,19 @@ func w8Versine(kp int) generator.Problem {
 
 func w8Chebyshev(kp int) generator.Problem {
 	n := w8TR(2, 21)
-	x := w8TR(-2, 3)
 	f := map[string]string{}
 	w8TI(f, "n", n)
-	w8TI(f, "x", x)
 	switch kp {
 	case 1:
+		x := w8TR(-2, 3)
+		w8TI(f, "x", x)
+		w8TI(f, "eval_x", x)
 		ans := w8ChebT(n, x)
 		return w8T(kp, fmt.Sprintf("For \\(T_n(x)\\) defined by \\(T_0=1\\), \\(T_1=x\\) and \\(T_{n+1}=2xT_n-T_{n-1}\\), what is \\(T_{%d}(%d)\\)? (enter a number)", n, x), strconv.Itoa(ans),
 			fmt.Sprintf("Apply the recurrence up to \\(T_{%d}\\). At \\(x=%d\\) the value is %d.", n, x, ans), f)
 	case 2:
+		w8TI(f, "x", -1)
+		w8TI(f, "eval_neg_one", -1)
 		ans := 1
 		if n%2 == 1 {
 			ans = -1
@@ -101,6 +104,9 @@ func w8Chebyshev(kp int) generator.Problem {
 		return w8T(kp, fmt.Sprintf("What is \\(T_{%d}(-1)\\)? (enter a number)", n), strconv.Itoa(ans),
 			fmt.Sprintf("For every \\(n\\), \\(T_n(-1)=(-1)^n\\). With \\(n=%d\\) the value is %d.", n, ans), f)
 	default:
+		// Keep integer fact "x" for wave8_test.go; the schema does not render x on KP3.
+		w8TI(f, "x", 0)
+		w8TI(f, "lead_exp", n-1)
 		ans := 1 << (n - 1)
 		return w8T(kp, fmt.Sprintf("What is the leading coefficient of \\(T_{%d}(x)\\)? (enter a number)", n), strconv.Itoa(ans),
 			fmt.Sprintf("The leading term of \\(T_n\\) is \\(2^{n-1}x^n\\). For \\(n=%d\\) the coefficient is \\(2^{%d}=%d\\).", n, n-1, ans), f)

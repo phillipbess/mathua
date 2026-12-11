@@ -651,10 +651,10 @@ func (g *phaseShiftGen) Generate(ctx generator.GeneratorContext) generator.Probl
 	b := 2 + rand.Intn(4+int(ctx.Difficulty*4))
 	shift := 5 * (1 + rand.Intn(11))
 	c := b * shift
-	cc, dir, signed := strconv.Itoa(c), "right", shift
+	cc, cInside, dir, signed := strconv.Itoa(c), "-"+strconv.Itoa(c), "right", shift
 	inner := fmt.Sprintf("%dx - %d^{\\circ}", b, c)
 	if rand.Intn(2) == 0 {
-		cc, dir, signed = "-"+strconv.Itoa(c), "left", -shift
+		cc, cInside, dir, signed = "-"+strconv.Itoa(c), "+"+strconv.Itoa(c), "left", -shift
 		inner = fmt.Sprintf("%dx + %d^{\\circ}", b, c)
 	}
 	a := 2 + rand.Intn(4)
@@ -665,7 +665,7 @@ func (g *phaseShiftGen) Generate(ctx generator.GeneratorContext) generator.Probl
 			inner, b, cc, signed, shift, dir),
 		Facts: map[string]string{
 			"value": strconv.Itoa(signed), "a": strconv.Itoa(a), "b": strconv.Itoa(b),
-			"c_signed": cc, "shift": strconv.Itoa(shift), "dir": dir, "inner": inner,
+			"c_signed": cc, "c_inside": cInside, "shift": strconv.Itoa(shift), "dir": dir, "inner": inner,
 		},
 	}
 }

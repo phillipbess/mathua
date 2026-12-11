@@ -4,7 +4,7 @@
   "steps": [
     {
       "fact": "b",
-      "say": "The coefficient on $x$ is [[b]] and the constant inside is $[[c_signed]]^{\\circ}$, so the shift is found by asking where the argument reaches zero."
+      "say": "The coefficient on $x$ is [[b]] and the constant inside is $[[c_inside]]^{\\circ}$, so the shift is found by asking where the argument reaches zero."
     },
     {
       "fact": "inner",

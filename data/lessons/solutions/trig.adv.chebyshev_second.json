@@ -1,18 +1,25 @@
 {
   "concept": "trig.adv.chebyshev_second",
-  "setup": "This instance for Chebyshev polynomials of the second kind publishes [[n]], [[x]].",
+  "setup": "The Chebyshev polynomial of the second kind U_n is defined by U_0 = 1, U_1 = 2x and U_{n+1} = 2xU_n - U_{n-1}.",
   "steps": [
     {
       "fact": "n",
-      "say": "Read [[n]] from the generated instance."
+      "say": "The index is n = [[n]]."
     },
     {
-      "fact": "x",
-      "say": "Read [[x]] from the generated instance."
+      "fact": "eval_x",
+      "optional": true,
+      "say": "Evaluate the recurrence at x = [[eval_x]] up to U_[[n]]([[eval_x]]) = [[answer]]."
     },
     {
-      "fact": "answer",
-      "say": "Apply the relation for Chebyshev polynomials of the second kind. The requested value is [[answer]]."
+      "fact": "lead_exp",
+      "optional": true,
+      "say": "The leading term of U_n(x) is 2^n x^n, so the leading coefficient of U_[[n]](x) is 2^[[lead_exp]] = [[answer]]."
+    },
+    {
+      "fact": "eval_neg_one",
+      "optional": true,
+      "say": "At x = -1, U_n(-1) = (-1)^n (n + 1), so U_[[n]](-1) = (-1)^[[n]] × [[n_plus_one]] = [[answer]]."
     }
   ],
   "answer": "The answer is [[answer]]."

@@ -1,18 +1,20 @@
 {
   "concept": "trig.basics.gradian",
-  "setup": "Gradians and degrees measure the same turn, with 100 gradians equal to 90 degrees, and this instance scales that pair by [[k]].",
+  "setup": "Gradians and degrees measure the same turn, with 100 gradians equal to 90 degrees, so [[base_grad]] gradians equal [[base_deg]] degrees.",
   "steps": [
     {
       "fact": "k",
       "say": "One right angle is 90 degrees or 100 gradians, so one degree is 10/9 of a gradian and one gradian is 9/10 of a degree."
     },
     {
-      "fact": "k",
-      "say": "The given angle is a multiple of 9 degrees or of 10 gradians, so the conversion is exact and stays a whole number."
+      "fact": "grad_to_deg",
+      "optional": true,
+      "say": "Here [[given_val]] gradians is [[k]] × [[base_grad]] gradians, so scaling the [[base_grad]]-gradian to [[base_deg]]-degree pair by [[k]] gives [[k]] × [[base_deg]] = [[grad_to_deg]] degrees."
     },
     {
-      "fact": "k",
-      "say": "Scaling by [[k]] keeps the proportion, so the converted measure follows from multiplying or dividing by that factor."
+      "fact": "deg_to_grad",
+      "optional": true,
+      "say": "Here [[given_val]] degrees is [[k]] × [[base_deg]] degrees, so scaling the [[base_deg]]-degree to [[base_grad]]-gradian pair by [[k]] gives [[k]] × [[base_grad]] = [[deg_to_grad]] gradians."
     }
   ],
   "answer": "The answer is [[answer]]."

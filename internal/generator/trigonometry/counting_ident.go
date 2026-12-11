@@ -167,7 +167,7 @@ func hyperbolicIdentityProblem() generator.Problem {
 		{"tanh x = sinh x / cosh x", true, "Tangent is defined as sine over cosine, and the hyperbolic case is analogous."},
 		{"sech^2 x = 1 - tanh^2 x", true, "Divide the fundamental identity by cosh^2 x."},
 		{"cosh^2 x + sinh^2 x = 1", false, "The fundamental identity subtracts."},
-		{"sinh(x+y) = sinh x cosh y - cosh x sinh y", false, "That is the circular sine formula; the hyperbolic form adds."},
+		{"sinh(x+y) = sinh x cosh y - cosh x sinh y", false, "The minus sign belongs to sinh(x-y); both sinh(x+y) and circular sin(x+y) add."},
 		{"cosh(x+y) = cosh x cosh y - sinh x sinh y", false, "That is the circular cosine formula; the hyperbolic form adds."},
 		{"sinh 2x = sinh x cosh x", false, "The factor 2 is missing."},
 		{"cosh 2x = cosh^2 x - sinh^2 x", false, "That difference is 1, not cosh 2x."},
