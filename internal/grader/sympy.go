@@ -69,9 +69,11 @@ type sympyResponse struct {
 
 // sympyWorker encapsulates a persistent Python subprocess communicating via stdin and stdout json-lines.
 type sympyWorker struct {
-	cmd    *exec.Cmd
-	stdin  io.WriteCloser
-	stdout *bufio.Scanner
+	cmd       *exec.Cmd
+	stdin     io.WriteCloser
+	stdout    *bufio.Scanner
+	closeOnce sync.Once
+	onClose   func()
 }
 
 func newSympyWorker(path string) (*sympyWorker, error) {
@@ -99,12 +101,23 @@ func newSympyWorker(path string) (*sympyWorker, error) {
 	}, nil
 }
 
+func (w *sympyWorker) terminate() {
+	w.closeOnce.Do(func() {
+		if w.stdin != nil {
+			w.stdin.Close()
+		}
+		if w.onClose != nil {
+			w.onClose()
+		}
+		if w.cmd != nil && w.cmd.Process != nil {
+			w.cmd.Process.Kill()
+		}
+	})
+}
+
 func (w *sympyWorker) close() {
-	if w.stdin != nil {
-		w.stdin.Close()
-	}
+	w.terminate()
 	if w.cmd != nil && w.cmd.Process != nil {
-		w.cmd.Process.Kill()
 		w.cmd.Wait()
 	}
 }
@@ -115,6 +128,22 @@ type sympyPool struct {
 	path        string
 	size        int
 	idleWorkers chan *sympyWorker
+	spawn       func() (*sympyWorker, error)
+	timeout     time.Duration
+}
+
+func (p *sympyPool) newWorker() (*sympyWorker, error) {
+	if p.spawn != nil {
+		return p.spawn()
+	}
+	return newSympyWorker(p.path)
+}
+
+func (p *sympyPool) execTimeout() time.Duration {
+	if p.timeout > 0 {
+		return p.timeout
+	}
+	return 2500 * time.Millisecond
 }
 
 func getWorkerCount() int {
@@ -158,10 +187,10 @@ func getSympyPool() *sympyPool {
 func (p *sympyPool) spawnReplacement() {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if p.path == "" {
+	if p.spawn == nil && p.path == "" {
 		return
 	}
-	w, err := newSympyWorker(p.path)
+	w, err := p.newWorker()
 	if err == nil {
 		select {
 		case p.idleWorkers <- w:
@@ -183,13 +212,15 @@ func (p *sympyPool) Grade(ctx context.Context, expected, answer string) Result {
 		// Retry once on the replacement worker so grading never penalizes an
 		// infrastructure fault (ADR-006).
 		w.close()
-		rep, err := newSympyWorker(p.path)
+		rep, err := p.newWorker()
 		if err == nil {
 			retryRes, retryOk := p.execOnWorker(rep, expected, answer)
-			p.idleWorkers <- rep
 			if retryOk {
+				p.idleWorkers <- rep
 				return retryRes
 			}
+			rep.close()
+			go p.spawnReplacement()
 			return retryRes
 		}
 		go p.spawnReplacement()
@@ -232,6 +263,9 @@ func (p *sympyPool) execOnWorker(w *sympyWorker, expected, answer string) (Resul
 		}
 	}()
 
+	timer := time.NewTimer(p.execTimeout())
+	defer timer.Stop()
+
 	select {
 	case res := <-ch:
 		if res.err != nil {
@@ -249,7 +283,16 @@ func (p *sympyPool) execOnWorker(w *sympyWorker, expected, answer string) (Resul
 			feedback = "Incorrect"
 		}
 		return Result{Correct: false, Score: 0, Feedback: feedback}, true
-	case <-time.After(2500 * time.Millisecond):
+	case <-timer.C:
+		// Terminate the hung worker so the reader goroutine unblocks before
+		// close/Wait runs instead of leaking or racing on stdout.
+		w.terminate()
+		drainTimer := time.NewTimer(100 * time.Millisecond)
+		select {
+		case <-ch:
+		case <-drainTimer.C:
+		}
+		drainTimer.Stop()
 		return Result{Correct: false, Score: 0, Feedback: "Grading service timed out", Unavailable: true}, false
 	}
 }

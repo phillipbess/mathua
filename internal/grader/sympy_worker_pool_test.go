@@ -1,8 +1,13 @@
 package grader
 
 import (
+	"bufio"
+	"context"
+	"io"
 	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 )
 
 func TestSympyWorkerPool20Concurrent(t *testing.T) {
@@ -124,4 +129,169 @@ func BenchmarkSympyWorkerPool20Concurrent(b *testing.B) {
 			}
 		}
 	})
+}
+
+func newFakeSympyWorker(t *testing.T, handler func(reqLine string, out io.Writer)) (*sympyWorker, *atomic.Bool) {
+	t.Helper()
+	stdinR, stdinW := io.Pipe()
+	stdoutR, stdoutW := io.Pipe()
+	var closed atomic.Bool
+
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		defer stdoutW.Close()
+		sc := bufio.NewScanner(stdinR)
+		for sc.Scan() {
+			handler(sc.Text(), stdoutW)
+		}
+	}()
+
+	w := &sympyWorker{
+		stdin:  stdinW,
+		stdout: bufio.NewScanner(stdoutR),
+		onClose: func() {
+			closed.Store(true)
+			stdinR.Close()
+			stdoutW.Close()
+		},
+	}
+	t.Cleanup(func() {
+		w.close()
+		<-done
+	})
+	return w, &closed
+}
+
+func TestSympyPoolDoesNotRequeueFailedReplacementWorker(t *testing.T) {
+	// Initial worker dies (EOF), first replacement emits corrupt JSON and the
+	// second replacement is healthy.
+	initial, _ := newFakeSympyWorker(t, func(_ string, out io.Writer) {
+		out.(io.Closer).Close()
+	})
+	badRep, badRepClosed := newFakeSympyWorker(t, func(_ string, out io.Writer) {
+		io.WriteString(out, "not-json\n")
+	})
+	healthy, healthyClosed := newFakeSympyWorker(t, func(_ string, out io.Writer) {
+		io.WriteString(out, `{"id":"1","correct":true,"feedback":""}`+"\n")
+	})
+
+	var spawns atomic.Int32
+	pool := &sympyPool{
+		size:        1,
+		idleWorkers: make(chan *sympyWorker, 1),
+		timeout:     100 * time.Millisecond,
+		spawn: func() (*sympyWorker, error) {
+			switch spawns.Add(1) {
+			case 1:
+				return badRep, nil
+			default:
+				return healthy, nil
+			}
+		},
+	}
+	pool.idleWorkers <- initial
+
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+
+	res := pool.Grade(ctx, "x", "x")
+	if res.Correct || !res.Unavailable {
+		t.Fatalf("first Grade = %+v, want Unavailable=true", res)
+	}
+	if !badRepClosed.Load() {
+		t.Fatal("failed replacement worker was not closed")
+	}
+
+	res2 := pool.Grade(ctx, "x", "x")
+	if !res2.Correct || res2.Unavailable {
+		t.Fatalf("second Grade = %+v, want healthy replacement to succeed", res2)
+	}
+	if healthyClosed.Load() {
+		t.Fatal("healthy replacement worker was unexpectedly closed")
+	}
+}
+
+func TestSympyPoolDoesNotReuseTimedOutReplacementWorker(t *testing.T) {
+	initial, _ := newFakeSympyWorker(t, func(_ string, out io.Writer) {
+		out.(io.Closer).Close()
+	})
+	unblock := make(chan struct{})
+	hungRep, hungRepClosed := newFakeSympyWorker(t, func(_ string, out io.Writer) {
+		<-unblock
+		io.WriteString(out, `{"id":"1","correct":true,"feedback":""}`+"\n")
+	})
+	t.Cleanup(func() { close(unblock) })
+	healthy, _ := newFakeSympyWorker(t, func(_ string, out io.Writer) {
+		io.WriteString(out, `{"id":"1","correct":false,"feedback":"Not equivalent"}`+"\n")
+	})
+
+	var spawns atomic.Int32
+	pool := &sympyPool{
+		size:        1,
+		idleWorkers: make(chan *sympyWorker, 1),
+		timeout:     50 * time.Millisecond,
+		spawn: func() (*sympyWorker, error) {
+			switch spawns.Add(1) {
+			case 1:
+				return hungRep, nil
+			default:
+				return healthy, nil
+			}
+		},
+	}
+	pool.idleWorkers <- initial
+
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+
+	res := pool.Grade(ctx, "x+1", "x+2")
+	if res.Correct || !res.Unavailable || res.Feedback != "Grading service timed out" {
+		t.Fatalf("first Grade = %+v, want timeout Unavailable", res)
+	}
+	if !hungRepClosed.Load() {
+		t.Fatal("timed-out replacement worker was not closed")
+	}
+
+	res2 := pool.Grade(ctx, "x+1", "x+2")
+	if res2.Correct || res2.Unavailable || res2.Feedback != "Not equivalent" {
+		t.Fatalf("second Grade = %+v, want healthy worker response Not equivalent", res2)
+	}
+}
+
+func TestSympyPoolRequeuesHealthyReplacementWorker(t *testing.T) {
+	initial, _ := newFakeSympyWorker(t, func(_ string, out io.Writer) {
+		out.(io.Closer).Close()
+	})
+	goodRep, goodRepClosed := newFakeSympyWorker(t, func(_ string, out io.Writer) {
+		io.WriteString(out, `{"id":"1","correct":true,"feedback":""}`+"\n")
+	})
+
+	var spawns atomic.Int32
+	pool := &sympyPool{
+		size:        1,
+		idleWorkers: make(chan *sympyWorker, 1),
+		timeout:     100 * time.Millisecond,
+		spawn: func() (*sympyWorker, error) {
+			spawns.Add(1)
+			return goodRep, nil
+		},
+	}
+	pool.idleWorkers <- initial
+
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+
+	if res := pool.Grade(ctx, "x", "x"); !res.Correct {
+		t.Fatalf("first Grade = %+v, want Correct=true", res)
+	}
+	if res := pool.Grade(ctx, "x", "x"); !res.Correct {
+		t.Fatalf("second Grade = %+v, want Correct=true", res)
+	}
+	if goodRepClosed.Load() {
+		t.Fatal("healthy replacement worker was closed")
+	}
+	if got := spawns.Load(); got != 1 {
+		t.Fatalf("spawns = %d, want 1 (replacement should be reused)", got)
+	}
 }
