@@ -352,8 +352,8 @@ func w28Thales(o int) generator.Problem {
 }
 
 func w28ArcSector(o int) generator.Problem {
-	theta := 2 * w28N(1, 30)
-	r := w28N(1, 30)
+	theta := w28N(1, 6)
+	r := 2 * w28N(1, 30)
 	arc := theta * r
 	sector := theta * r * r / 2
 	f := map[string]string{}
@@ -372,8 +372,8 @@ func w28ArcSector(o int) generator.Problem {
 }
 
 func w28Segment(o int) generator.Problem {
-	r := w28N(1, 30)
-	theta := 2 * w28N(1, 30)
+	r := 2 * w28N(1, 30)
+	theta := w28N(1, 6)
 	sector := theta * r * r / 2
 	f := map[string]string{}
 	w28I(f, "r", r)
@@ -385,7 +385,7 @@ func w28Segment(o int) generator.Problem {
 	case 2:
 		return w28P(o, fmt.Sprintf("A segment sits inside a sector of radius %d. What is the radius?", r), strconv.Itoa(r), "The radius is given.", f)
 	default:
-		return w28P(o, fmt.Sprintf("A segment sits inside a sector of angle %d radians. What is the angle?", theta), strconv.Itoa(theta), "The angle is given.", f)
+		return w28P(o, fmt.Sprintf("A segment sits inside a sector of radius %d and angle %d radians. What is the angle?", r, theta), strconv.Itoa(theta), "The angle is given.", f)
 	}
 }
 
