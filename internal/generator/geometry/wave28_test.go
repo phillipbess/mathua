@@ -1,6 +1,7 @@
 package geometry
 
 import (
+	"fmt"
 	"strconv"
 	"strings"
 	"testing"
@@ -425,12 +426,7 @@ func TestWave28AnswersRecompute(t *testing.T) {
 }
 
 func TestInversionSquaredRadiusMatchesR(t *testing.T) {
-	loader, err := solutions.Load("../../../data/lessons/solutions")
-	if err != nil {
-		t.Fatalf("load solution schemas: %v", err)
-	}
-	reg := wave28Registry(t)
-	reg.SetSolutions(loader)
+	reg := wave28SolutionsRegistry(t)
 
 	for kp := 1; kp <= 3; kp++ {
 		for i := 0; i < 20; i++ {
@@ -472,6 +468,219 @@ func TestInversionSquaredRadiusMatchesR(t *testing.T) {
 			if !strings.Contains(p.Explanation, wantStep1) || !strings.Contains(p.Explanation, wantStep2) {
 				t.Fatalf("kp%d draw %d: rendered explanation missing consistent r2=%d / image=%d:\n%s",
 					kp, i, wantR2, wantR2/d, p.Explanation)
+			}
+		}
+	}
+}
+
+func wave28SolutionsRegistry(t *testing.T) *generator.Registry {
+	t.Helper()
+	loader, err := solutions.Load("../../../data/lessons/solutions")
+	if err != nil {
+		t.Fatalf("load solution schemas: %v", err)
+	}
+	reg := wave28Registry(t)
+	reg.SetSolutions(loader)
+	return reg
+}
+
+func TestWave28EulerLinePromptAndRenderedSolution(t *testing.T) {
+	reg := wave28SolutionsRegistry(t)
+	for kp := 1; kp <= 3; kp++ {
+		for i := 0; i < 40; i++ {
+			p, err := reg.GenerateContext("geo.circle.euler_line", generator.GeneratorContext{
+				KPOrdinal: kp,
+				Seed:      int64(7100 + kp*100 + i),
+			})
+			if err != nil {
+				t.Fatalf("kp%d draw %d: generate: %v", kp, i, err)
+			}
+			if strings.Contains(p.Explanation, "[[") || strings.Contains(p.Explanation, "]]") {
+				t.Fatalf("kp%d draw %d: unresolved placeholder in explanation:\n%s", kp, i, p.Explanation)
+			}
+			var want int
+			switch kp {
+			case 1:
+				var r int
+				if n, _ := fmt.Sscanf(p.Question, "A triangle has circumradius %d.", &r); n != 1 || r < 1 {
+					t.Fatalf("kp1 draw %d: unexpected prompt %q", i, p.Question)
+				}
+				if strings.Contains(p.Question, fmt.Sprintf("in the ratio %d to 1", r)) {
+					t.Fatalf("kp1 draw %d: prompt prints circumradius %d as the Euler line ratio: %q", i, r, p.Question)
+				}
+				if !strings.Contains(p.Explanation, fmt.Sprintf("circumradius %d", r)) {
+					t.Fatalf("kp1 draw %d: explanation missing circumradius %d:\n%s", i, r, p.Explanation)
+				}
+				want = 2
+			case 2:
+				if n, _ := fmt.Sscanf(p.Question, "An Euler line triangle has first segment length %d.", &want); n != 1 {
+					t.Fatalf("kp2 draw %d: unexpected prompt %q", i, p.Question)
+				}
+			default:
+				if n, _ := fmt.Sscanf(p.Question, "An Euler line triangle has second segment length %d.", &want); n != 1 {
+					t.Fatalf("kp3 draw %d: unexpected prompt %q", i, p.Question)
+				}
+			}
+			if p.Answer != strconv.Itoa(want) {
+				t.Fatalf("kp%d draw %d: answer = %q, want %d (Q: %s)", kp, i, p.Answer, want, p.Question)
+			}
+			if !strings.Contains(p.Explanation, "ratio 2 to 1") {
+				t.Fatalf("kp%d draw %d: explanation must state ratio 2 to 1:\n%s", kp, i, p.Explanation)
+			}
+			wantClose := fmt.Sprintf("answer is %d.", want)
+			if !strings.HasSuffix(strings.TrimSpace(p.Explanation), wantClose) {
+				t.Fatalf("kp%d draw %d: explanation must end with %q:\n%s", kp, i, wantClose, p.Explanation)
+			}
+		}
+	}
+}
+
+func TestWave28TetrahedronRenderedSolution(t *testing.T) {
+	reg := wave28SolutionsRegistry(t)
+	for kp := 1; kp <= 3; kp++ {
+		for i := 0; i < 40; i++ {
+			p, err := reg.GenerateContext("geo.solid.tetrahedron", generator.GeneratorContext{
+				KPOrdinal: kp,
+				Seed:      int64(7500 + kp*100 + i),
+			})
+			if err != nil {
+				t.Fatalf("kp%d draw %d: generate: %v", kp, i, err)
+			}
+			if strings.Contains(p.Explanation, "[[") || strings.Contains(p.Explanation, "]]") {
+				t.Fatalf("kp%d draw %d: unresolved placeholder in explanation:\n%s", kp, i, p.Explanation)
+			}
+			var edge int
+			if n, _ := fmt.Sscanf(p.Question, "A regular tetrahedron has edge %d.", &edge); n != 1 || edge < 1 {
+				t.Fatalf("kp%d draw %d: unexpected prompt %q", kp, i, p.Question)
+			}
+			want := 4
+			if kp == 2 {
+				want = edge
+			} else if kp == 3 {
+				want = 6
+			}
+			if p.Answer != strconv.Itoa(want) {
+				t.Fatalf("kp%d draw %d: answer = %q, want %d (Q: %s)", kp, i, p.Answer, want, p.Question)
+			}
+			if edge != 4 && strings.Contains(p.Explanation, fmt.Sprintf("%d vertices", edge)) {
+				t.Fatalf("kp%d draw %d: explanation treats edge length %d as vertex count:\n%s", kp, i, edge, p.Explanation)
+			}
+			for _, snippet := range []string{
+				fmt.Sprintf("edge length %d", edge),
+				"4 vertices",
+				"4 faces",
+				"6 edges",
+			} {
+				if !strings.Contains(p.Explanation, snippet) {
+					t.Fatalf("kp%d draw %d: explanation missing %q:\n%s", kp, i, snippet, p.Explanation)
+				}
+			}
+			wantClose := fmt.Sprintf("The answer is %d.", want)
+			if !strings.HasSuffix(strings.TrimSpace(p.Explanation), wantClose) {
+				t.Fatalf("kp%d draw %d: explanation must end with %q:\n%s", kp, i, wantClose, p.Explanation)
+			}
+		}
+	}
+}
+
+func TestWave28DotProductRenderedSolution(t *testing.T) {
+	reg := wave28SolutionsRegistry(t)
+	for kp := 1; kp <= 3; kp++ {
+		for i := 0; i < 40; i++ {
+			p, err := reg.GenerateContext("geo.coord.dot", generator.GeneratorContext{
+				KPOrdinal: kp,
+				Seed:      int64(7900 + kp*100 + i),
+			})
+			if err != nil {
+				t.Fatalf("kp%d draw %d: generate: %v", kp, i, err)
+			}
+			if strings.Contains(p.Explanation, "[[") || strings.Contains(p.Explanation, "]]") {
+				t.Fatalf("kp%d draw %d: unresolved placeholder in explanation:\n%s", kp, i, p.Explanation)
+			}
+			var a, b int
+			if n, _ := fmt.Sscanf(p.Question, "Two vectors are (%d,0) and (%d,0).", &a, &b); n != 2 {
+				t.Fatalf("kp%d draw %d: unexpected prompt %q", kp, i, p.Question)
+			}
+			dot := a*b + 0*0
+			want := dot
+			if kp == 2 {
+				want = a
+			} else if kp == 3 {
+				want = b
+			}
+			if p.Answer != strconv.Itoa(want) {
+				t.Fatalf("kp%d draw %d: answer = %q, want %d (Q: %s)", kp, i, p.Answer, want, p.Question)
+			}
+			wantFirst := fmt.Sprintf("first component product is %d times %d = %d", a, b, dot)
+			wantSecond := "second component product is 0 times 0 = 0"
+			if !strings.Contains(p.Explanation, wantFirst) || !strings.Contains(p.Explanation, wantSecond) {
+				t.Fatalf("kp%d draw %d: explanation component products wrong (want %q and %q):\n%s", kp, i, wantFirst, wantSecond, p.Explanation)
+			}
+			wantClose := fmt.Sprintf("The answer is %d.", want)
+			if !strings.HasSuffix(strings.TrimSpace(p.Explanation), wantClose) {
+				t.Fatalf("kp%d draw %d: explanation must end with %q:\n%s", kp, i, wantClose, p.Explanation)
+			}
+		}
+	}
+}
+
+func TestWave28SegmentAreaRenderedSolution(t *testing.T) {
+	reg := wave28SolutionsRegistry(t)
+	for kp := 1; kp <= 3; kp++ {
+		for i := 0; i < 40; i++ {
+			p, err := reg.GenerateContext("geo.circle.segment_area", generator.GeneratorContext{
+				KPOrdinal: kp,
+				Seed:      int64(8300 + kp*100 + i),
+			})
+			if err != nil {
+				t.Fatalf("kp%d draw %d: generate: %v", kp, i, err)
+			}
+			if strings.Contains(p.Explanation, "[[") || strings.Contains(p.Explanation, "]]") {
+				t.Fatalf("kp%d draw %d: unresolved placeholder in explanation:\n%s", kp, i, p.Explanation)
+			}
+			if strings.Contains(p.Explanation, "over 360") || strings.Contains(p.Explanation, "degrees") {
+				t.Fatalf("kp%d draw %d: explanation uses degrees/360 for radian angle:\n%s", kp, i, p.Explanation)
+			}
+			var want int
+			switch kp {
+			case 1:
+				if n, _ := fmt.Sscanf(p.Question, "A segment sits inside a sector of area %d.", &want); n != 1 {
+					t.Fatalf("kp1 draw %d: unexpected prompt %q", i, p.Question)
+				}
+			case 2:
+				if n, _ := fmt.Sscanf(p.Question, "A segment sits inside a sector of radius %d.", &want); n != 1 {
+					t.Fatalf("kp2 draw %d: unexpected prompt %q", i, p.Question)
+				}
+			default:
+				if n, _ := fmt.Sscanf(p.Question, "A segment sits inside a sector of angle %d radians.", &want); n != 1 {
+					t.Fatalf("kp3 draw %d: unexpected prompt %q", i, p.Question)
+				}
+			}
+			if p.Answer != strconv.Itoa(want) {
+				t.Fatalf("kp%d draw %d: answer = %q, want %d (Q: %s)", kp, i, p.Answer, want, p.Question)
+			}
+			var r, theta, formulaR, formulaTheta, sector int
+			nSetup, _ := fmt.Sscanf(p.Explanation, "A segment sits inside a sector of radius %d and central angle %d radians.", &r, &theta)
+			if nSetup != 2 || r < 1 || theta < 2 {
+				t.Fatalf("kp%d draw %d: could not parse radius and radian angle from explanation:\n%s", kp, i, p.Explanation)
+			}
+			formulaLine := fmt.Sprintf("(1/2)(%d^2)(%d) = ", r, theta)
+			idx := strings.Index(p.Explanation, formulaLine)
+			if idx < 0 {
+				t.Fatalf("kp%d draw %d: explanation missing radian sector formula %q:\n%s", kp, i, formulaLine, p.Explanation)
+			}
+			if n, _ := fmt.Sscanf(p.Explanation[idx:], "(1/2)(%d^2)(%d) = %d.", &formulaR, &formulaTheta, &sector); n != 3 {
+				t.Fatalf("kp%d draw %d: could not parse sector area formula:\n%s", kp, i, p.Explanation)
+			}
+			if 2*sector != formulaTheta*formulaR*formulaR {
+				t.Fatalf("kp%d draw %d: sector formula mismatch: 2*%d != %d*%d^2", kp, i, sector, formulaTheta, formulaR)
+			}
+			if (kp == 1 && sector != want) || (kp == 2 && r != want) || (kp == 3 && theta != want) {
+				t.Fatalf("kp%d draw %d: explanation values (r=%d, theta=%d, sector=%d) disagree with prompt value %d", kp, i, r, theta, sector, want)
+			}
+			wantClose := fmt.Sprintf("answer is %d.", want)
+			if !strings.HasSuffix(strings.TrimSpace(p.Explanation), wantClose) {
+				t.Fatalf("kp%d draw %d: explanation must end with %q:\n%s", kp, i, wantClose, p.Explanation)
 			}
 		}
 	}

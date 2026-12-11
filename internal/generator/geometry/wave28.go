@@ -485,7 +485,7 @@ func w28EulerLine(o int) generator.Problem {
 	w28I(f, "ratio", ratio)
 	switch o {
 	case 1:
-		return w28P(o, fmt.Sprintf("On the Euler line the centroid divides the segment from orthocentre to circumcentre in the ratio %d to 1. What is that first number?", R), strconv.Itoa(ratio), "The centroid divides it two to one.", f)
+		return w28P(o, fmt.Sprintf("A triangle has circumradius %d. On its Euler line, the centroid divides the segment from orthocentre to circumcentre in the ratio k to 1. What is k?", R), strconv.Itoa(ratio), "The centroid divides it two to one.", f)
 	case 2:
 		return w28P(o, fmt.Sprintf("An Euler line triangle has first segment length %d. What is that length?", a), strconv.Itoa(a), "The length is given.", f)
 	default:
