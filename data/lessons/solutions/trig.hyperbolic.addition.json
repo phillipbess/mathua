@@ -12,7 +12,7 @@
     },
     {
       "fact": "",
-      "say": "Substituting the given sine and cosine values into the formula the question names gives the result, and unlike the circular case no term changes sign."
+      "say": "Substituting the given hyperbolic sine and hyperbolic cosine values into the formula the question names gives the result, and cosh(x+y) and cosh 2x keep a plus sign where circular cos(x+y) and cos 2x subtract."
     }
   ],
   "answer": "The answer is [[answer]]."
