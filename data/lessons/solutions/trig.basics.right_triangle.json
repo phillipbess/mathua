@@ -3,12 +3,12 @@
   "setup": "This is a right triangle with the sides [[opp]], [[adj]] and [[hyp]].",
   "steps": [
     {
-      "fact": "opp",
-      "say": "Pick the ratio by which sides are named: for [[fn]] it is opposite over adjacent. The side opposite the angle in question is [[opp]], and the one next to it is [[adj]]."
+      "fact": "ratio",
+      "say": "Pick the ratio by which sides are named: for [[fn]] it is [[ratio]]. The side opposite the angle in question is [[opp]], the one next to it is [[adj]] and the hypotenuse is [[hyp]]."
     },
     {
       "fact": "val",
-      "say": "So [[fn]] = [[opp]]/[[adj]], which is [[val]]."
+      "say": "So [[fn]] = [[val]]."
     }
   ],
   "answer": "The value is [[val]]."
