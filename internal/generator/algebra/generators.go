@@ -665,14 +665,22 @@ func (g *polySpecialGen) Generate(ctx generator.GeneratorContext) generator.Prob
 type factorGCFGen struct{}
 
 func (g *factorGCFGen) Generate(ctx generator.GeneratorContext) generator.Problem {
-	f := rand.Intn(5) + 2
-	a := f * (rand.Intn(5) + 2)
-	b := f * (rand.Intn(5) + 1)
+	f := rand.Intn(6) + 2
+	var m, n int
+	for {
+		m = rand.Intn(6) + 2
+		n = rand.Intn(6) + 1
+		if mathutil.GCD(m, n) == 1 {
+			break
+		}
+	}
+	a := f * m
+	b := f * n
 	return generator.Problem{
 		Question:    fmt.Sprintf("Factor: \\(%dx + %d\\)", a, b),
-		Answer:      fmt.Sprintf("%d(%dx + %d)", f, a/f, b/f),
-		Explanation: fmt.Sprintf("GCF is %d: \\(%dx + %d = %d(%dx + %d)\\)", f, a, b, f, a/f, b/f),
-		Facts:       map[string]string{"a": strconv.Itoa(a), "b": strconv.Itoa(b), "gcf": strconv.Itoa(f), "out_a": strconv.Itoa(a / f), "out_b": strconv.Itoa(b / f)},
+		Answer:      fmt.Sprintf("%d(%dx + %d)", f, m, n),
+		Explanation: fmt.Sprintf("GCF is %d: \\(%dx + %d = %d(%dx + %d)\\)", f, a, b, f, m, n),
+		Facts:       map[string]string{"a": strconv.Itoa(a), "b": strconv.Itoa(b), "gcf": strconv.Itoa(f), "out_a": strconv.Itoa(m), "out_b": strconv.Itoa(n)},
 	}
 }
 
