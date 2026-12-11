@@ -4,11 +4,22 @@
   "steps": [
     {
       "fact": "a",
-      "say": "Line the decimal points up and read each number in the same order of magnitude. Here both have two decimal places, so the comparison is decided by tenths and hundredths."
+      "say": "Line the decimal points up and compare from left to right, starting with the whole-number part and then tenths and hundredths."
     },
     {
-      "fact": "op",
-      "say": "[[a]] and [[b]] are not equal, and the larger one comes first, so the sign between them is [[op]]."
+      "fact": "lt",
+      "optional": true,
+      "say": "[[a]] is less than [[b]], so the smaller number comes first and the sign between them is <."
+    },
+    {
+      "fact": "gt",
+      "optional": true,
+      "say": "[[a]] is greater than [[b]], so the larger number comes first and the sign between them is >."
+    },
+    {
+      "fact": "eq",
+      "optional": true,
+      "say": "[[a]] and [[b]] match in every place value, so they are equal and the sign between them is =."
     }
   ],
   "answer": "[[a]] [[op]] [[b]]."

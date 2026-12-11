@@ -4,11 +4,11 @@
   "steps": [
     {
       "fact": "n",
-      "say": "Absolute value is distance from zero, and distance is never negative — so the sign is dropped and only the size is kept."
+      "say": "Absolute value is distance from zero, and distance is never negative, so drop any minus sign and keep only the size."
     },
     {
       "fact": "abs",
-      "say": "[[n]] is [[n]] units from zero."
+      "say": "[[n]] is [[abs]] units from zero."
     }
   ],
   "answer": "The absolute value is [[abs]]."

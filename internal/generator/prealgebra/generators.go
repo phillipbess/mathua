@@ -90,19 +90,30 @@ type decCompareGen struct{}
 
 func (g *decCompareGen) Generate(ctx generator.GeneratorContext) generator.Problem {
 	scale := int(1 + ctx.Difficulty*5)
-	a := float64(rand.Intn(scale*2000)) / 100
-	b := float64(rand.Intn(scale*2000)) / 100
+	aInt := rand.Intn(scale * 2000)
+	bInt := rand.Intn(scale * 2000)
+	a := float64(aInt) / 100
+	b := float64(bInt) / 100
 	ans := "="
-	if a < b {
-		ans = "<"
-	} else if a > b {
-		ans = ">"
+	facts := map[string]string{
+		"a": fmt.Sprintf("%.2f", a),
+		"b": fmt.Sprintf("%.2f", b),
 	}
+	if aInt < bInt {
+		ans = "<"
+		facts["lt"] = ans
+	} else if aInt > bInt {
+		ans = ">"
+		facts["gt"] = ans
+	} else {
+		facts["eq"] = ans
+	}
+	facts["op"] = ans
 	return generator.Problem{
 		Question:    fmt.Sprintf("Compare: %.2f __ %.2f  (enter >, <, or =)", a, b),
 		Answer:      ans,
 		Explanation: fmt.Sprintf("%.2f %s %.2f", a, ans, b),
-		Facts:       map[string]string{"a": fmt.Sprintf("%.2f", a), "b": fmt.Sprintf("%.2f", b), "op": ans},
+		Facts:       facts,
 	}
 }
 
@@ -630,11 +641,20 @@ func (g *ratioConceptGen) Generate(ctx generator.GeneratorContext) generator.Pro
 	if div > 1 {
 		explanation = fmt.Sprintf("%d:%d = %d:%d", a, b, sa, sb)
 	}
+	facts := map[string]string{
+		"a":  strconv.Itoa(a),
+		"b":  strconv.Itoa(b),
+		"sa": strconv.Itoa(sa),
+		"sb": strconv.Itoa(sb),
+	}
+	if div > 1 {
+		facts["g"] = strconv.Itoa(div)
+	}
 	return generator.Problem{
 		Question:    fmt.Sprintf("Write the ratio of %d to %d in simplest form.", a, b),
 		Answer:      fmt.Sprintf("%d:%d", sa, sb),
 		Explanation: explanation,
-		Facts:       map[string]string{"a": strconv.Itoa(a), "b": strconv.Itoa(b)},
+		Facts:       facts,
 	}
 }
 
@@ -698,11 +718,12 @@ func (g *ratioProportionGen) Generate(ctx generator.GeneratorContext) generator.
 	mult := rand.Intn(max(1, scale/2+1)) + 2
 	x := a * mult
 	c := b * mult
+	ac := a * c
 	return generator.Problem{
 		Question:    fmt.Sprintf("Solve the proportion: \\(\\frac{%d}{%d} = \\frac{x}{%d}\\)", a, b, c),
 		Answer:      fmt.Sprintf("%d", x),
-		Explanation: fmt.Sprintf("\\(\\frac{%d}{%d} = \\frac{x}{%d}\\), cross-multiply: \\(%dx = %d \\times %d\\), \\(x = %d\\)", a, b, c, a, c, b, x),
-		Facts:       map[string]string{"a": strconv.Itoa(a), "b": strconv.Itoa(b), "c": strconv.Itoa(c), "bc": strconv.Itoa(b * c), "x": strconv.Itoa(x)},
+		Explanation: fmt.Sprintf("\\(\\frac{%d}{%d} = \\frac{x}{%d}\\), cross-multiply: \\(%dx = %d \\times %d = %d\\), \\(x = %d\\)", a, b, c, b, a, c, ac, x),
+		Facts:       map[string]string{"a": strconv.Itoa(a), "b": strconv.Itoa(b), "c": strconv.Itoa(c), "ac": strconv.Itoa(ac), "x": strconv.Itoa(x)},
 	}
 }
 
@@ -1284,11 +1305,26 @@ func (g *ineqOneStepGen) Generate(ctx generator.GeneratorContext) generator.Prob
 	if b < 0 {
 		stem = fmt.Sprintf("x - %d", -b)
 	}
+	facts := map[string]string{
+		"b":      strconv.Itoa(b),
+		"c":      strconv.Itoa(c),
+		"border": strconv.Itoa(c - b),
+		"stem":   stem,
+		"x":      strconv.Itoa(x),
+	}
+	switch {
+	case b > 0:
+		facts["sub_b"] = strconv.Itoa(b)
+	case b < 0:
+		facts["add_b"] = strconv.Itoa(-b)
+	default:
+		facts["zero_b"] = "0"
+	}
 	return generator.Problem{
 		Question:    fmt.Sprintf("What is the smallest integer \\(x\\) that satisfies \\(%s > %d\\)?", stem, c),
 		Answer:      fmt.Sprintf("%d", x),
 		Explanation: fmt.Sprintf("\\(%s > %d\\) means \\(x > %d\\), so the smallest integer that works is %d.", stem, c, c-b, x),
-		Facts:       map[string]string{"b": strconv.Itoa(b), "c": strconv.Itoa(c), "border": strconv.Itoa(c - b), "x": strconv.Itoa(x)},
+		Facts:       facts,
 	}
 }
 

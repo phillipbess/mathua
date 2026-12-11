@@ -3,12 +3,12 @@
   "setup": "The proportion is [[a]]/[[b]] = x/[[c]].",
   "steps": [
     {
-      "fact": "a",
-      "say": "Cross-multiply — multiply the tops together and the bottoms together, which is what keeps the two fractions equal: [[b]]x = [[a]] × [[c]] = [[bc]]."
+      "fact": "ac",
+      "say": "Cross-multiply by multiplying each numerator by the opposite denominator: [[b]]x = [[a]] × [[c]] = [[ac]]."
     },
     {
       "fact": "x",
-      "say": "Divide both sides by [[b]] to isolate x."
+      "say": "Divide both sides by [[b]] to isolate x: x = [[ac]] ÷ [[b]] = [[x]]."
     }
   ],
   "answer": "So x = [[x]]."

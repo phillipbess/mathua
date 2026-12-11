@@ -1,15 +1,26 @@
 {
   "concept": "prealg.ineq.one_step",
-  "setup": "The inequality is x + [[b]] > [[c]].",
+  "setup": "The inequality is [[stem]] > [[c]].",
   "steps": [
     {
-      "fact": "b",
-      "say": "Subtract [[b]] from both sides to undo the addition — the same move as for an equation, and the greater-than sign keeps its direction because both sides moved by the same amount."
+      "fact": "sub_b",
+      "optional": true,
+      "say": "Subtract [[sub_b]] from both sides to undo the addition. The greater-than sign keeps its direction because both sides moved by the same amount."
     },
     {
-      "fact": "c",
-      "say": "That leaves x > [[x]]."
+      "fact": "add_b",
+      "optional": true,
+      "say": "Add [[add_b]] to both sides to undo the subtraction. The greater-than sign keeps its direction because both sides moved by the same amount."
+    },
+    {
+      "fact": "zero_b",
+      "optional": true,
+      "say": "Adding 0 does not change x, so the inequality is already simplified."
+    },
+    {
+      "fact": "border",
+      "say": "That leaves x > [[border]]."
     }
   ],
-  "answer": "So x > [[x]]."
+  "answer": "The smallest integer greater than [[border]] is [[x]]."
 }
