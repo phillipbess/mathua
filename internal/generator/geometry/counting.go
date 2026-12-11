@@ -140,7 +140,12 @@ func angleMeasureProblem() generator.Problem {
 			Question:    fmt.Sprintf("An angle measures %d degrees. How many more degrees are needed to reach a right angle? (enter a number)", a),
 			Answer:      fmt.Sprintf("%d", 90-a),
 			Explanation: fmt.Sprintf("A right angle is 90 degrees, so 90 - %d = %d.", a, 90-a),
-			Facts:       map[string]string{"given": fmt.Sprintf("%d", a), "missing": fmt.Sprintf("%d", 90-a)},
+			Facts: map[string]string{
+				"given":         fmt.Sprintf("%d", a),
+				"missing":       fmt.Sprintf("%d", 90-a),
+				"target":        "90",
+				"target_reason": "A right angle is 90 degrees",
+			},
 		}
 	case 1:
 		a := 91 + rand.Intn(80)
@@ -148,7 +153,12 @@ func angleMeasureProblem() generator.Problem {
 			Question:    fmt.Sprintf("An angle measures %d degrees. How many more degrees are needed to reach a straight angle? (enter a number)", a),
 			Answer:      fmt.Sprintf("%d", 180-a),
 			Explanation: fmt.Sprintf("A straight angle is 180 degrees, so 180 - %d = %d.", a, 180-a),
-			Facts:       map[string]string{"given": fmt.Sprintf("%d", a), "missing": fmt.Sprintf("%d", 180-a)},
+			Facts: map[string]string{
+				"given":         fmt.Sprintf("%d", a),
+				"missing":       fmt.Sprintf("%d", 180-a),
+				"target":        "180",
+				"target_reason": "A straight angle is 180 degrees",
+			},
 		}
 	case 2:
 		a := 10 + rand.Intn(71)
@@ -156,7 +166,12 @@ func angleMeasureProblem() generator.Problem {
 			Question:    fmt.Sprintf("Two angles are complementary, so they sum to 90 degrees. One measures %d degrees. What is the other? (enter a number)", a),
 			Answer:      fmt.Sprintf("%d", 90-a),
 			Explanation: fmt.Sprintf("Complementary angles sum to 90, so the other angle is 90 - %d = %d.", a, 90-a),
-			Facts:       map[string]string{"given": fmt.Sprintf("%d", a), "missing": fmt.Sprintf("%d", 90-a)},
+			Facts: map[string]string{
+				"given":         fmt.Sprintf("%d", a),
+				"missing":       fmt.Sprintf("%d", 90-a),
+				"target":        "90",
+				"target_reason": "Complementary angles sum to 90 degrees",
+			},
 		}
 	default:
 		a := 30 + rand.Intn(121)
@@ -164,7 +179,12 @@ func angleMeasureProblem() generator.Problem {
 			Question:    fmt.Sprintf("Two angles are supplementary. One measures %d degrees. What is the other? (enter a number)", a),
 			Answer:      fmt.Sprintf("%d", 180-a),
 			Explanation: fmt.Sprintf("Supplementary angles sum to 180, so the other angle is 180 - %d = %d.", a, 180-a),
-			Facts:       map[string]string{"given": fmt.Sprintf("%d", a), "missing": fmt.Sprintf("%d", 180-a)},
+			Facts: map[string]string{
+				"given":         fmt.Sprintf("%d", a),
+				"missing":       fmt.Sprintf("%d", 180-a),
+				"target":        "180",
+				"target_reason": "Supplementary angles sum to 180 degrees",
+			},
 		}
 	}
 }
