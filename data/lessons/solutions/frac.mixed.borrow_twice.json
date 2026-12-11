@@ -7,12 +7,12 @@
       "say": "The first mixed number is [[w1]] and [[a]]/[[b]], and the second is [[w2]] and [[c]]/[[d]]."
     },
     {
-      "fact": "",
-      "say": "Borrow one whole from the whole part and add it to the fraction as [[b]]/[[b]]."
+      "fact": "lcd",
+      "say": "Write both fractions over the common denominator [[lcd]]: [[a]]/[[b]] = [[a_scaled]]/[[lcd]] and [[c]]/[[d]] = [[c_scaled]]/[[lcd]]."
     },
     {
       "fact": "",
-      "say": "After borrowing, the whole part drops by one and the fractional numerator grows by [[b]], so the subtraction can proceed."
+      "say": "Because [[a_scaled]] is less than [[c_scaled]], borrow one whole as [[lcd]]/[[lcd]], leaving whole part [[whole]] and fractional part [[frac_num]]/[[lcd]]."
     }
   ],
   "answer": "So the value asked for is [[answer]]."

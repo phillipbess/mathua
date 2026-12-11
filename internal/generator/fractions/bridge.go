@@ -212,9 +212,9 @@ func (g *fracBridgeGen) Generate(ctx generator.GeneratorContext) generator.Probl
 		default:
 			a := 3 + rand.Intn(4)
 			b := 3 + rand.Intn(4)
-			num := (a - 1) * (b - 1)
+			num := b - 1
 			den := a * b
-			return fracProb(o, fmt.Sprintf("A pipe fills 1/%d of a pool, a drain empties 1/%d of what is present, then no more water moves. What fraction of the pool is full? (enter a reduced fraction)", a, b), fracValue(num, den), fmt.Sprintf("After filling, 1/%d is present. Removing 1/%d of that leaves %s of the pool.", a, b, fracValue(num, den)))
+			return fracProb(o, fmt.Sprintf("A pipe fills 1/%d of a pool, a drain empties 1/%d of what is present, then no more water moves. What fraction of the pool is full? (enter a reduced fraction)", a, b), fracValue(num, den), fmt.Sprintf("After filling, 1/%d is present. Removing 1/%d of that leaves %d/%d of 1/%d, which is %s of the pool.", a, b, b-1, b, a, fracValue(num, den)))
 		}
 	case "div_by_whole":
 		switch o {

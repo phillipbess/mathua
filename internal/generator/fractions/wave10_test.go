@@ -567,15 +567,18 @@ func w10Recompute(kind string, kp int, f map[string]string) int {
 		}
 		return get("w")
 	case "mixed_borrow_twice":
+		l := lcm(b, get("d"))
+		aScaled := a * (l / b)
+		cScaled := get("c") * (l / get("d"))
 		whole := get("w1") - get("w2") - 1
-		num := a + b - get("c")
+		num := aScaled + l - cScaled
 		if kp == 1 {
 			return whole
 		}
 		if kp == 2 {
 			return num
 		}
-		return (get("w1")-get("w2"))*b + num
+		return whole*l + num
 	case "mixed_div_whole":
 		imp := get("w")*b + a
 		den := b * get("c")
