@@ -1445,11 +1445,29 @@ func (g *eqBinomialGen) Generate(ctx generator.GeneratorContext) generator.Probl
 	r := rand.Intn(9) + 1
 	k := rand.Intn(4) + 2
 	rhs := mathutil.IntPow(k, r)
+	question := fmt.Sprintf("Find all real solutions to \\(x^{%d} = %d\\). (separate multiple solutions with a comma)", r, rhs)
+	facts := map[string]string{
+		"r":   strconv.Itoa(r),
+		"rhs": strconv.Itoa(rhs),
+		"k":   strconv.Itoa(k),
+	}
+	if r%2 == 0 {
+		facts["neg_k"] = strconv.Itoa(-k)
+		facts["solution_text"] = fmt.Sprintf("%d or x = %d", k, -k)
+		return generator.Problem{
+			Question:    question,
+			Answer:      fmt.Sprintf("%d,%d", k, -k),
+			Explanation: fmt.Sprintf("\\(x^{%d} = %d\\) → \\(x = \\pm %d^{\\frac{1}{%d}} = \\pm %d\\), so \\(x = %d\\) or \\(x = %d\\).", r, rhs, rhs, r, k, k, -k),
+			Facts:       facts,
+		}
+	}
+	facts["odd_parity"] = "yes"
+	facts["solution_text"] = strconv.Itoa(k)
 	return generator.Problem{
-		Question:    fmt.Sprintf("Solve: \\(x^{%d} = %d\\)", r, rhs),
-		Answer:      fmt.Sprintf("%d", k),
-		Explanation: fmt.Sprintf("\\(x^{%d} = %d\\) → \\(x = %d^{\\frac{1}{%d}} = %d\\)", r, rhs, rhs, r, k),
-		Facts:       map[string]string{"r": strconv.Itoa(r), "rhs": strconv.Itoa(rhs), "k": strconv.Itoa(k)},
+		Question:    question,
+		Answer:      strconv.Itoa(k),
+		Explanation: fmt.Sprintf("\\(x^{%d} = %d\\) → \\(x = %d^{\\frac{1}{%d}} = %d\\).", r, rhs, rhs, r, k),
+		Facts:       facts,
 	}
 }
 

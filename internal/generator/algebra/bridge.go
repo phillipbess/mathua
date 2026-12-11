@@ -285,14 +285,7 @@ func (g *algBridgeGen) Generate(ctx generator.GeneratorContext) generator.Proble
 			}
 			return algProb(o, fmt.Sprintf("Solve x^(1/%d) = %d for x. (enter a number)", n, k), strconv.Itoa(x), fmt.Sprintf("Raise both sides to the %d power: x = %d^%d = %d.", n, k, n, x))
 		case 2:
-			n := 2 + rand.Intn(3)
-			x := 2 + rand.Intn(4)
-			m := 1 + rand.Intn(n-1)
-			k := 1
-			for i := 0; i < m; i++ {
-				k *= x
-			}
-			return algProb(o, fmt.Sprintf("Solve the equation x^(%d/%d) = %d for x. (enter a number)", m, n, k), strconv.Itoa(x), fmt.Sprintf("Raise both sides to the %d/%d power: x = %d.", n, m, x))
+			return rationalExponentKP2(o)
 		default:
 			n := 2 + rand.Intn(2)
 			k := 2 + rand.Intn(5)
@@ -345,12 +338,9 @@ func (g *algBridgeGen) Generate(ctx generator.GeneratorContext) generator.Proble
 		case 1:
 			r1 := 2 + rand.Intn(5)
 			r2 := r1 + 1 + rand.Intn(4)
-			f1 := 10 * (1 + rand.Intn(6))
-			f2 := f1 - (r2-r1)*(1+rand.Intn(5))
-			if f2 < 0 {
-				f2 += 20
-			}
-			x := (f1 - f2) / (r2 - r1)
+			x := 1 + rand.Intn(5)
+			f2 := 10 * (1 + rand.Intn(6))
+			f1 := f2 + (r2-r1)*x
 			return algProb(o, fmt.Sprintf("Plan A costs %d plus %d per month. Plan B costs %d plus %d per month. After how many months do they cost the same? (enter a number)", f1, r1, f2, r2), strconv.Itoa(x), fmt.Sprintf("Set %d + %dx = %d + %dx and solve: x = %d.", f1, r1, f2, r2, x))
 		case 2:
 			base := 10 * (1 + rand.Intn(8))
@@ -382,4 +372,30 @@ func (g *algBridgeGen) Generate(ctx generator.GeneratorContext) generator.Proble
 		}
 	}
 	return algProb(o, "Evaluate 2 + 2. (enter a number)", "4", "Two plus two is four.")
+}
+
+func rationalExponentKP2(o int) generator.Problem {
+	pairs := [][2]int{{1, 2}, {1, 3}, {2, 3}, {1, 4}, {3, 4}, {3, 2}}
+	pair := pairs[rand.Intn(len(pairs))]
+	m, n := pair[0], pair[1]
+	base := 2 + rand.Intn(4)
+	k := 1
+	for i := 0; i < m; i++ {
+		k *= base
+	}
+	x := 1
+	for i := 0; i < n; i++ {
+		x *= base
+	}
+	target := "x"
+	if m%2 == 0 {
+		target = "positive x"
+	}
+	var exp string
+	if m == 1 {
+		exp = fmt.Sprintf("Raise both sides to the %d power: x = %d^%d = %d.", n, k, n, x)
+	} else {
+		exp = fmt.Sprintf("Raise both sides to the %d/%d power: x = %d^(%d/%d) = %d^%d = %d.", n, m, k, n, m, base, n, x)
+	}
+	return algProb(o, fmt.Sprintf("Solve the equation x^(%d/%d) = %d for %s. (enter a number)", m, n, k, target), strconv.Itoa(x), exp)
 }
