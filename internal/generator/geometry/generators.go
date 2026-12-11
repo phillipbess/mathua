@@ -188,7 +188,12 @@ func (g *pythagoreanGen) Generate(ctx generator.GeneratorContext) generator.Prob
 			Question:    fmt.Sprintf("Right triangle: hypotenuse \\(= %d\\) and one leg \\(= %d\\). Find the other leg. (enter a number)", t.c, known),
 			Answer:      fmt.Sprintf("%d", unknown),
 			Explanation: fmt.Sprintf("\\(\\text{leg}^{2} = %d^{2} - %d^{2} = %d - %d = %d\\), so \\(\\text{leg} = \\sqrt{%d} = %d\\).", t.c, known, t.c*t.c, known*known, unknown*unknown, unknown*unknown, unknown),
-			Facts:       map[string]string{"a": strconv.Itoa(t.a), "b": strconv.Itoa(t.b), "c": strconv.Itoa(t.c), "a_sq": strconv.Itoa(t.a * t.a), "b_sq": strconv.Itoa(t.b * t.b), "leg_sq": strconv.Itoa(t.a*t.a - t.b*t.b), "leg": strconv.Itoa(unknown), "c_sq": strconv.Itoa(t.c * t.c)},
+			Facts: map[string]string{
+				"a": strconv.Itoa(t.a), "b": strconv.Itoa(t.b), "c": strconv.Itoa(t.c),
+				"a_sq": strconv.Itoa(t.a * t.a), "b_sq": strconv.Itoa(t.b * t.b), "c_sq": strconv.Itoa(t.c * t.c),
+				"known_leg": strconv.Itoa(known), "known_leg_sq": strconv.Itoa(known * known),
+				"leg_sq": strconv.Itoa(unknown * unknown), "leg": strconv.Itoa(unknown),
+			},
 		}
 	}
 	pool := tableEasy
@@ -200,7 +205,11 @@ func (g *pythagoreanGen) Generate(ctx generator.GeneratorContext) generator.Prob
 		Question:    fmt.Sprintf("Right triangle: legs \\(= %d\\) and %d. Find the hypotenuse \\(c\\).", t.a, t.b),
 		Answer:      fmt.Sprintf("%d", t.c),
 		Explanation: fmt.Sprintf("\\(c^{2} = %d^{2} + %d^{2} = %d + %d = %d\\), so \\(c = \\sqrt{%d} = %d\\).", t.a, t.b, t.a*t.a, t.b*t.b, t.c*t.c, t.c*t.c, t.c),
-		Facts:       map[string]string{"a": strconv.Itoa(t.a), "b": strconv.Itoa(t.b), "c": strconv.Itoa(t.c), "a_sq": strconv.Itoa(t.a * t.a), "b_sq": strconv.Itoa(t.b * t.b), "c_sq": strconv.Itoa(t.c * t.c)},
+		Facts: map[string]string{
+			"a": strconv.Itoa(t.a), "b": strconv.Itoa(t.b), "c": strconv.Itoa(t.c),
+			"a_sq": strconv.Itoa(t.a * t.a), "b_sq": strconv.Itoa(t.b * t.b), "c_sq": strconv.Itoa(t.c * t.c),
+			"hyp_sq": strconv.Itoa(t.c * t.c), "hyp": strconv.Itoa(t.c),
+		},
 	}
 }
 
