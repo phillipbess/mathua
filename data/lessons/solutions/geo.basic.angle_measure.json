@@ -4,7 +4,7 @@
   "steps": [
     {
       "fact": "missing",
-      "say": "A straight angle is 180 degrees — a full turn of the arm from one ray to the opposite one — so the remainder is 180 − [[given]] = [[missing]].",
+      "say": "[[target_reason]], so the remainder is [[target]] − [[given]] = [[missing]].",
       "optional": true
     },
     {
