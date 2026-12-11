@@ -131,8 +131,16 @@ type triangleAnglesGen struct{}
 
 func (g *triangleAnglesGen) Generate(ctx generator.GeneratorContext) generator.Problem {
 	scale := int(1 + ctx.Difficulty*5)
-	a := rand.Intn(max(1, scale*15)) + 30
-	b := rand.Intn(max(1, scale*15)) + 20
+	if scale < 1 {
+		scale = 1
+	}
+	if scale > 6 {
+		scale = 6
+	}
+	span := scale * 15
+	a := rand.Intn(span) + 30
+	maxB := min(20+span-1, 170-a)
+	b := rand.Intn(maxB-20+1) + 20
 	c := 180 - a - b
 	return generator.Problem{
 		Question:    fmt.Sprintf("A triangle has angles %d and %d degrees. What is the third angle?", a, b),
