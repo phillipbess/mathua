@@ -63,14 +63,24 @@ func (g *asDivisionGen) Generate(ctx generator.GeneratorContext) generator.Probl
 	for b == a {
 		b = smallInt(2, 5+int(ctx.Difficulty*5))
 	}
-	n, dd := reduce(a, b)
+	gVal := gcdInt(a, b)
+	n, dd := a/gVal, b/gVal
+	facts := map[string]string{
+		"out_num": strconv.Itoa(n), "out_den": strconv.Itoa(dd),
+		"length": strconv.Itoa(a), "length_label": metresWord(a),
+		"pieces": strconv.Itoa(b),
+	}
+	if gVal > 1 {
+		facts["reduce_gcd"] = strconv.Itoa(gVal)
+	} else {
+		facts["already_reduced"] = "1"
+	}
 	return generator.Problem{
 		Question: fmt.Sprintf("A ribbon %s long is cut into %d equal pieces. How long is each piece, as a fraction of a metre in lowest terms? (enter a fraction such as 3/2)", metresWord(a), b),
 		Answer:   fmt.Sprintf("%d/%d", n, dd),
-		Explanation: fmt.Sprintf("Sharing %d equally among %d is the division %d ÷ %d, and a division can be written as a fraction: %d/%d, which reduces to %d/%d. That is why the fraction bar is a division sign.",
-			a, b, a, b, a, b, n, dd),
-		Facts: map[string]string{"out_num": strconv.Itoa(n), "out_den": strconv.Itoa(dd),
-			"length": strconv.Itoa(a), "pieces": strconv.Itoa(b)},
+		Explanation: fmt.Sprintf("Sharing %s equally among %d pieces is the division %d ÷ %d, and a division can be written as a fraction: %d/%d, which reduces to %d/%d metres.",
+			metresWord(a), b, a, b, a, b, n, dd),
+		Facts: facts,
 	}
 }
 

@@ -46,6 +46,11 @@ func (g *w9MixedAddCarryGen) Generate(ctx generator.GeneratorContext) generator.
 	w9FI(f, "carry", carry)
 	w9FI(f, "whole", whole)
 	w9FI(f, "rem", rem)
+	if carry == 0 {
+		f["no_carry"] = "1"
+	} else {
+		f["has_carry"] = "1"
+	}
 	switch kp {
 	case 1:
 		return w9FP(kp, fmt.Sprintf("Add %d %d/%d + %d %d/%d. Do the fractional parts produce a carry? Enter 1 for yes and 0 for no.", w1, a, b, w2, c, d), strconv.Itoa(carry),

@@ -2,14 +2,16 @@
   "setup": "A fraction between 0 and 1 is found by dividing the line from 0 to 1 into [[den]] equal gaps and counting [[num]] of them.",
   "steps": [
     {
-      "fact": "dec",
-      "say": "$\\frac{[[num]]}{[[den]]}$ means [[num]] of the [[den]] equal gaps, so on a 0-to-1 line it sits at [[dec]]."
+      "fact": "exact_dec",
+      "optional": true,
+      "say": "$\\frac{[[num]]}{[[den]]}$ equals [[dec]] exactly, so it sits at [[dec]] along the 0-to-1 line."
     },
     {
-      "fact": "den",
-      "say": "Every part is the same size, which is what makes the position a fraction of the whole rather than an approximation."
+      "fact": "approx_dec",
+      "optional": true,
+      "say": "$\\frac{[[num]]}{[[den]]}$ rounds to [[dec]] at two decimal places, so it sits at approximately [[dec]] along the 0-to-1 line."
     }
   ],
-  "answer": "So the point is [[dec]] along a number line running from 0 to 1.",
+  "answer": "So $\\frac{[[num]]}{[[den]]}$ is at [[dec]] (to two decimal places) on the 0-to-1 number line.",
   "concept": "frac.basics.number_line"
 }

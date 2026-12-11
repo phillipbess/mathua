@@ -1,15 +1,21 @@
 {
   "concept": "frac.as_division",
-  "setup": "A length of \\([[length]]\\) is cut into \\([[pieces]]\\) equal pieces.",
+  "setup": "A ribbon [[length_label]] long is cut into [[pieces]] equal pieces.",
   "steps": [
     {
       "fact": "pieces",
-      "say": "Sharing equally is a division: \\([[length]]\\) divided by \\([[pieces]]\\). The fraction bar is that division sign, which is why the two notations are interchangeable."
+      "say": "Sharing [[length_label]] equally among [[pieces]] pieces is the division [[length]] ÷ [[pieces]], written as the fraction \\(\\frac{[[length]]}{[[pieces]]}\\)."
     },
     {
-      "fact": "out_num",
-      "say": "Writing the division as a fraction and reducing gives \\(\\frac{[[out_num]]}{[[out_den]]}\\). The answer is a fraction of a unit, not a count, because each piece is part of one length."
+      "fact": "reduce_gcd",
+      "optional": true,
+      "say": "Dividing numerator and denominator by their common factor [[reduce_gcd]] reduces \\(\\frac{[[length]]}{[[pieces]]}\\) to \\(\\frac{[[out_num]]}{[[out_den]]}\\)."
+    },
+    {
+      "fact": "already_reduced",
+      "optional": true,
+      "say": "Since [[length]] and [[pieces]] share no common factor greater than 1, \\(\\frac{[[out_num]]}{[[out_den]]}\\) is already in lowest terms."
     }
   ],
-  "answer": "So each piece is \\(\\frac{[[out_num]]}{[[out_den]]}\\) of the original length."
+  "answer": "So each piece is \\(\\frac{[[out_num]]}{[[out_den]]}\\) metres."
 }

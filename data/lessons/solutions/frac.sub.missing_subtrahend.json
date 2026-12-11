@@ -1,6 +1,6 @@
 {
   "concept": "frac.sub.missing_subtrahend",
-  "setup": "The amount removed in a subtraction is missing.",
+  "setup": "The fraction removed in a subtraction is missing.",
   "steps": [
     {
       "fact": "a",
@@ -8,12 +8,23 @@
     },
     {
       "fact": "",
-      "say": "Start minus part equals difference, so the part is the start minus the difference."
+      "say": "Start minus part equals difference, so the missing subtrahend is the start minus the difference."
     },
     {
-      "fact": "",
-      "say": "The subtrahend is what was taken away, which is the gap between the start and what is left."
+      "fact": "same_den",
+      "optional": true,
+      "say": "Over the shared denominator [[target_den]], subtract the numerators: [[a]] − [[c]] = [[answer]], so the missing subtrahend is [[answer]]/[[target_den]]."
+    },
+    {
+      "fact": "diff_den",
+      "optional": true,
+      "say": "Over the common denominator [[target_den]], rewrite [[a]]/[[b]] as [[ad]]/[[target_den]] and [[c]]/[[d]] as [[cb]]/[[target_den]], then subtract: [[ad]] − [[cb]] = [[answer]]."
+    },
+    {
+      "fact": "whole_diff",
+      "optional": true,
+      "say": "Rewrite [[w]] as [[wb]]/[[target_den]] and subtract from [[a]]/[[target_den]]: [[a]] − [[wb]] = [[answer]]."
     }
   ],
-  "answer": "So the missing subtrahend is [[answer]]."
+  "answer": "So the numerator of the missing subtrahend over [[target_den]] is [[answer]]."
 }

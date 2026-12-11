@@ -104,7 +104,9 @@ func w10MissingAddend(kp int) generator.Problem {
 		a := w10R(1, b-1)
 		c := w10R(a+1, b)
 		return w10Problem(kp, fmt.Sprintf("Find the missing numerator: %d/%d + x/%d = %d/%d.", a, b, b, c, b), c-a,
-			fmt.Sprintf("The denominators match, so subtract the known numerator: %d minus %d is %d.", c, a, c-a), "a", a, "b", b, "c", c)
+			fmt.Sprintf("The denominators match, so subtract the known numerator: %d minus %d is %d.", c, a, c-a),
+			"a", a, "b", b, "c", c, "target_den", b, "same_den", "1",
+			"closing", fmt.Sprintf("So the numerator of the missing addend over %d is %d.", b, c-a))
 	case 2:
 		b := w10R(2, 7)
 		d := b + w10R(1, 4)
@@ -116,14 +118,18 @@ func w10MissingAddend(kp int) generator.Problem {
 			num = c*b - a*d
 		}
 		return w10Problem(kp, fmt.Sprintf("Solve %d/%d + x = %d/%d. What is the numerator of x over the common denominator %d?", a, b, c, d, b*d), num,
-			fmt.Sprintf("Convert both fractions to denominator %d and subtract: %d minus %d is %d.", b*d, c*b, a*d, num), "a", a, "b", b, "c", c, "d", d)
+			fmt.Sprintf("Convert both fractions to denominator %d and subtract: %d minus %d is %d.", b*d, c*b, a*d, num),
+			"a", a, "b", b, "c", c, "d", d, "target_den", b*d, "cb", c*b, "ad", a*d, "diff_den", "1",
+			"closing", fmt.Sprintf("So the numerator of the missing addend over %d is %d.", b*d, num))
 	default:
 		b := w10R(2, 9)
 		a := w10R(1, b-1)
 		w := w10R(2, 6)
 		c := a + w*b
 		return w10Problem(kp, fmt.Sprintf("Find the whole number: w + %d/%d = %d/%d.", a, b, c, b), w,
-			fmt.Sprintf("Subtract the fractional numerator: %d minus %d is %d, which is %d wholes of size %d.", c, a, c-a, w, b), "a", a, "b", b, "c", c, "w", w)
+			fmt.Sprintf("Subtract the fractional numerator: %d minus %d is %d, which is %d wholes of size %d.", c, a, c-a, w, b),
+			"a", a, "b", b, "c", c, "w", w, "diff_num", c-a, "whole_addend", "1",
+			"closing", fmt.Sprintf("So the missing whole-number addend is %d.", w))
 	}
 }
 
@@ -203,20 +209,23 @@ func w10MissingMinuend(kp int) generator.Problem {
 		a := w10R(1, b-1)
 		c := w10R(1, b-1)
 		return w10Problem(kp, fmt.Sprintf("Solve x - %d/%d = %d/%d. What is the numerator of x over %d?", a, b, c, b, b), a+c,
-			fmt.Sprintf("Add the subtrahend and the difference: %d plus %d is %d.", a, c, a+c), "a", a, "b", b, "c", c)
+			fmt.Sprintf("Add the subtrahend and the difference: %d plus %d is %d.", a, c, a+c),
+			"a", a, "b", b, "c", c, "target_den", b, "same_den", "1")
 	case 2:
 		b := w10R(2, 8)
 		d := w10R(2, 8)
 		a := w10R(1, b-1)
 		c := w10R(1, d-1)
 		return w10Problem(kp, fmt.Sprintf("Solve x - %d/%d = %d/%d. What is the numerator of x over %d?", a, b, c, d, b*d), a*d+c*b,
-			fmt.Sprintf("Convert both fractions to denominator %d and add: %d plus %d is %d.", b*d, a*d, c*b, a*d+c*b), "a", a, "b", b, "c", c, "d", d)
+			fmt.Sprintf("Convert both fractions to denominator %d and add: %d plus %d is %d.", b*d, a*d, c*b, a*d+c*b),
+			"a", a, "b", b, "c", c, "d", d, "target_den", b*d, "ad", a*d, "cb", c*b, "diff_den", "1")
 	default:
 		b := w10R(2, 9)
 		a := w10R(1, b-1)
 		w := w10R(1, 6)
 		return w10Problem(kp, fmt.Sprintf("Solve x - %d/%d = %d. What is the numerator of x over %d?", a, b, w, b), w*b+a,
-			fmt.Sprintf("Add the whole number and the fraction: %d wholes is %d/%d, and adding %d gives %d.", w, w*b, b, a, w*b+a), "a", a, "b", b, "w", w)
+			fmt.Sprintf("Add the whole number and the fraction: %d wholes is %d/%d, and adding %d gives %d.", w, w*b, b, a, w*b+a),
+			"a", a, "b", b, "w", w, "target_den", b, "wb", w*b, "whole_diff", "1")
 	}
 }
 
@@ -227,7 +236,8 @@ func w10MissingSubtrahend(kp int) generator.Problem {
 		a := w10R(2, b-1)
 		c := w10R(1, a-1)
 		return w10Problem(kp, fmt.Sprintf("Solve %d/%d - x = %d/%d. What is the numerator of x over %d?", a, b, c, b, b), a-c,
-			fmt.Sprintf("The denominators match, so subtract the difference numerator: %d minus %d is %d.", a, c, a-c), "a", a, "b", b, "c", c)
+			fmt.Sprintf("The denominators match, so subtract the difference numerator: %d minus %d is %d.", a, c, a-c),
+			"a", a, "b", b, "c", c, "target_den", b, "same_den", "1")
 	case 2:
 		b := w10R(2, 7)
 		d := b + w10R(1, 4)
@@ -239,7 +249,8 @@ func w10MissingSubtrahend(kp int) generator.Problem {
 			num = a*d - c*b
 		}
 		return w10Problem(kp, fmt.Sprintf("Solve %d/%d - x = %d/%d. What is the numerator of x over %d?", a, b, c, d, b*d), num,
-			fmt.Sprintf("Common denominator %d gives %d minus %d, which is %d.", b*d, a*d, c*b, num), "a", a, "b", b, "c", c, "d", d)
+			fmt.Sprintf("Common denominator %d gives %d minus %d, which is %d.", b*d, a*d, c*b, num),
+			"a", a, "b", b, "c", c, "d", d, "target_den", b*d, "ad", a*d, "cb", c*b, "diff_den", "1")
 	default:
 		b := w10R(2, 9)
 		a := w10R(2, b-1)
@@ -250,7 +261,8 @@ func w10MissingSubtrahend(kp int) generator.Problem {
 			num = a - w*b
 		}
 		return w10Problem(kp, fmt.Sprintf("Solve %d/%d - x = %d. What is the numerator of x over %d?", a, b, w, b), num,
-			fmt.Sprintf("Write %d as %d/%d, then subtract numerators: %d minus %d is %d.", w, w*b, b, a, w*b, num), "a", a, "b", b, "w", w)
+			fmt.Sprintf("Write %d as %d/%d, then subtract numerators: %d minus %d is %d.", w, w*b, b, a, w*b, num),
+			"a", a, "b", b, "w", w, "target_den", b, "wb", w*b, "whole_diff", "1")
 	}
 }
 

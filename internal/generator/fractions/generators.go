@@ -132,11 +132,20 @@ func (g *fracNumberLineGen) Generate(ctx generator.GeneratorContext) generator.P
 	scale := int(1 + ctx.Difficulty*5)
 	den := rand.Intn(max(3, scale*2)) + 2
 	num := rand.Intn(den-1) + 1
+	dec := fmt.Sprintf("%.2f", float64(num)/float64(den))
+	facts := map[string]string{"num": strconv.Itoa(num), "den": strconv.Itoa(den), "dec": dec}
+	expl := fmt.Sprintf("%d/%d = %s, located between 0 and 1.", num, den, dec)
+	if (num*100)%den == 0 {
+		facts["exact_dec"] = "1"
+	} else {
+		facts["approx_dec"] = "1"
+		expl = fmt.Sprintf("%d/%d rounds to %s at two decimal places, located between 0 and 1.", num, den, dec)
+	}
 	return generator.Problem{
 		Question:    fmt.Sprintf("Where is \\(\\frac{%d}{%d}\\) on a number line from 0 to 1?", num, den),
-		Answer:      fmt.Sprintf("%.2f", float64(num)/float64(den)),
-		Explanation: fmt.Sprintf("%d/%d = %.2f, located between 0 and 1.", num, den, float64(num)/float64(den)),
-		Facts:       map[string]string{"num": strconv.Itoa(num), "den": strconv.Itoa(den), "dec": fmt.Sprintf("%.2f", float64(num)/float64(den))},
+		Answer:      dec,
+		Explanation: expl,
+		Facts:       facts,
 	}
 }
 

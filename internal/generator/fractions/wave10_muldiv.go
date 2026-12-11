@@ -513,18 +513,37 @@ func w10MixedEstimate(kp int) generator.Problem {
 	round := func(v float64) int { return int(v + 0.5) }
 	switch kp {
 	case 1:
-		return w10Problem(kp, fmt.Sprintf("Estimate %d %d/%d + %d %d/%d as a whole number.", w1, a, b, w2, c, d), round(sum),
-			fmt.Sprintf("The sum is about %.2f, which rounds to %d.", sum, round(sum)), "w1", w1, "a", a, "b", b, "w2", w2, "c", c, "d", d)
+		est := round(sum)
+		return w10Problem(kp, fmt.Sprintf("Estimate %d %d/%d + %d %d/%d as a whole number.", w1, a, b, w2, c, d), est,
+			fmt.Sprintf("The sum is about %.2f, which rounds to %d.", sum, est),
+			"w1", w1, "a", a, "b", b, "w2", w2, "c", c, "d", d,
+			"sum_approx", fmt.Sprintf("%.2f", sum), "ask_round_sum", "1",
+			"closing", fmt.Sprintf("So the nearest whole-number estimate is %d.", est))
 	case 2:
-		return w10Problem(kp, fmt.Sprintf("Estimate the absolute difference between %d %d/%d and %d %d/%d as a whole number.", w1, a, b, w2, c, d), round(diff),
-			fmt.Sprintf("The difference is about %.2f, which rounds to %d.", diff, round(diff)), "w1", w1, "a", a, "b", b, "w2", w2, "c", c, "d", d)
+		est := round(diff)
+		return w10Problem(kp, fmt.Sprintf("Estimate the absolute difference between %d %d/%d and %d %d/%d as a whole number.", w1, a, b, w2, c, d), est,
+			fmt.Sprintf("The difference is about %.2f, which rounds to %d.", diff, est),
+			"w1", w1, "a", a, "b", b, "w2", w2, "c", c, "d", d,
+			"diff_approx", fmt.Sprintf("%.2f", diff), "ask_round_diff", "1",
+			"closing", fmt.Sprintf("So the nearest whole-number estimate is %d.", est))
 	default:
+		l := lcm(b, d)
+		fracNum := a*(l/b) + c*(l/d)
+		threshold := w1 + w2 + 1
 		code := 0
-		if sum > float64(w1+w2+1) {
+		cmpPhrase := "not greater than"
+		yesNo := "no"
+		if fracNum > l {
 			code = 1
+			cmpPhrase = "greater than"
+			yesNo = "yes"
 		}
-		return w10Problem(kp, fmt.Sprintf("Is %d %d/%d + %d %d/%d greater than %d? Enter 1 for yes and 0 for no.", w1, a, b, w2, c, d, w1+w2+1), code,
-			fmt.Sprintf("The sum is about %.2f, which is %s %d.", sum, map[bool]string{true: "greater than", false: "not greater than"}[code == 1], w1+w2+1), "w1", w1, "a", a, "b", b, "w2", w2, "c", c, "d", d)
+		return w10Problem(kp, fmt.Sprintf("Is %d %d/%d + %d %d/%d greater than %d? Enter 1 for yes and 0 for no.", w1, a, b, w2, c, d, threshold), code,
+			fmt.Sprintf("The whole parts add to %d and the fractional parts add to %d/%d, so the sum is %s %d.", w1+w2, fracNum, l, cmpPhrase, threshold),
+			"w1", w1, "a", a, "b", b, "w2", w2, "c", c, "d", d,
+			"whole_sum", w1+w2, "frac_num", fracNum, "frac_den", l,
+			"threshold", threshold, "cmp_phrase", cmpPhrase, "ask_compare", "1",
+			"closing", fmt.Sprintf("So the answer is %d (%s).", code, yesNo))
 	}
 }
 
