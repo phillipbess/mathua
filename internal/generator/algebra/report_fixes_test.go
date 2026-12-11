@@ -8,6 +8,8 @@ import (
 	"testing"
 
 	"github.com/chuma-beep/mathua/internal/generator"
+	"github.com/chuma-beep/mathua/internal/mathutil"
+	"github.com/chuma-beep/mathua/internal/solutions"
 )
 
 func TestOrdinalSuffixes(t *testing.T) {
@@ -129,6 +131,60 @@ func TestFactorTrinomialGradeIgnoresSeparatorsAndOrder(t *testing.T) {
 		wrong := fmt.Sprintf("(x + %d)(x + %d)", r1+1, r1+1)
 		if res := g.Grade(p.Answer, wrong); res.Correct {
 			t.Fatalf("Grade accepted %q for %q", wrong, p.Question)
+		}
+	}
+}
+
+func TestFactorGCFUsesTrueGreatestCommonFactor(t *testing.T) {
+	loader, err := solutions.Load("../../../data/lessons/solutions")
+	if err != nil {
+		t.Fatalf("load solutions: %v", err)
+	}
+	g := &factorGCFGen{}
+	re := regexp.MustCompile(`^Factor: \\\((\d+)x \+ (\d+)\\\)$`)
+	for i := 0; i < 400; i++ {
+		p := g.Generate(generator.GeneratorContext{Difficulty: 0.5})
+		m := re.FindStringSubmatch(p.Question)
+		if m == nil {
+			t.Fatalf("unexpected GCF question shape: %q", p.Question)
+		}
+		a, _ := strconv.Atoi(m[1])
+		b, _ := strconv.Atoi(m[2])
+		wantGCF := mathutil.GCD(a, b)
+		if wantGCF < 2 {
+			t.Fatalf("trivial GCF %d for %q", wantGCF, p.Question)
+		}
+		wantOutA := a / wantGCF
+		wantOutB := b / wantGCF
+		if wantOutA < 2 {
+			t.Fatalf("leading inner coefficient %d would print 1x in %q", wantOutA, p.Question)
+		}
+		if mathutil.GCD(wantOutA, wantOutB) != 1 {
+			t.Fatalf("remaining terms (%d, %d) are not coprime in %q", wantOutA, wantOutB, p.Question)
+		}
+
+		wantAns := fmt.Sprintf("%d(%dx + %d)", wantGCF, wantOutA, wantOutB)
+		if p.Answer != wantAns {
+			t.Fatalf("%q answered %q, want %q (true GCF is %d)", p.Question, p.Answer, wantAns, wantGCF)
+		}
+		wantExp := fmt.Sprintf("GCF is %d: \\(%dx + %d = %d(%dx + %d)\\)", wantGCF, a, b, wantGCF, wantOutA, wantOutB)
+		if p.Explanation != wantExp {
+			t.Fatalf("%q explanation = %q, want %q", p.Question, p.Explanation, wantExp)
+		}
+		if p.Facts["gcf"] != strconv.Itoa(wantGCF) || p.Facts["out_a"] != strconv.Itoa(wantOutA) || p.Facts["out_b"] != strconv.Itoa(wantOutB) {
+			t.Fatalf("%q facts %v disagree with true GCF %d", p.Question, p.Facts, wantGCF)
+		}
+
+		assembled := loader.Assemble("alg.factor.gcf", p.Facts, p.Explanation)
+		if assembled == p.Explanation {
+			t.Fatalf("solution schema did not resolve for facts %v", p.Facts)
+		}
+		if strings.Contains(assembled, "[[") {
+			t.Fatalf("unresolved placeholder in assembled solution: %q", assembled)
+		}
+		wantClose := fmt.Sprintf("So it factors as %s.", wantAns)
+		if !strings.Contains(assembled, wantClose) {
+			t.Fatalf("assembled solution missing %q: %q", wantClose, assembled)
 		}
 	}
 }
