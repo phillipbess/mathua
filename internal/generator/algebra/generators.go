@@ -1449,11 +1449,11 @@ func (g *eqExpGen) Generate(ctx generator.GeneratorContext) generator.Problem {
 	b := rand.Intn(4) + 2
 	e := rand.Intn(4) + 1
 	p := rand.Intn(3) + 1
-	rhs := mathutil.IntPow(b, e+p)
+	rhs := mathutil.IntPow(b, e)
 	return generator.Problem{
 		Question:    fmt.Sprintf("Solve: \\(%d^{x-%d} = %d\\)", b, p, rhs),
 		Answer:      fmt.Sprintf("%d", e+p),
-		Explanation: fmt.Sprintf("\\(%d^{x-%d} = %d^{%d}\\) → \\(x-%d = %d\\) → \\(x = %d\\)", b, p, b, e+p, p, e, e+p),
+		Explanation: fmt.Sprintf("\\(%d^{x-%d} = %d^{%d}\\) → \\(x-%d = %d\\) → \\(x = %d\\)", b, p, b, e, p, e, e+p),
 		Facts:       map[string]string{"base": strconv.Itoa(b), "p": strconv.Itoa(p), "rhs": strconv.Itoa(rhs), "e": strconv.Itoa(e), "x": strconv.Itoa(e + p)},
 	}
 }
