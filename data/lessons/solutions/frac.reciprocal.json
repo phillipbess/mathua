@@ -3,13 +3,18 @@
   "setup": "The fraction is \\(\\frac{[[in_num]]}{[[in_den]]}\\), and you are asked for its reciprocal.",
   "steps": [
     {
-      "fact": "in_num",
-      "say": "The reciprocal turns the fraction over: the numerator \\([[in_num]]\\) becomes the denominator and the denominator \\([[in_den]]\\) becomes the numerator."
+      "fact": "raw_num",
+      "say": "The reciprocal turns the fraction over: swapping the numerator and denominator turns \\(\\frac{[[in_num]]}{[[in_den]]}\\) into \\(\\frac{[[raw_num]]}{[[raw_den]]}\\)."
+    },
+    {
+      "fact": "reduce_gcd",
+      "optional": true,
+      "say": "Dividing numerator and denominator by their common factor [[reduce_gcd]] reduces \\(\\frac{[[raw_num]]}{[[raw_den]]}\\) to \\(\\frac{[[out_num]]}{[[out_den]]}\\)."
     },
     {
       "fact": "out_num",
-      "say": "So the reciprocal is \\(\\frac{[[out_num]]}{[[out_den]]}\\). Multiplying the two together gives 1, which is what defines a reciprocal."
+      "say": "Multiplying \\(\\frac{[[in_num]]}{[[in_den]]}\\) by \\(\\frac{[[out_num]]}{[[out_den]]}\\) gives 1, which is what defines a reciprocal."
     }
   ],
-  "answer": "So the reciprocal is \\(\\frac{[[out_num]]}{[[out_den]]}\\)."
+  "answer": "So the reciprocal in lowest terms is \\(\\frac{[[out_num]]}{[[out_den]]}\\)."
 }

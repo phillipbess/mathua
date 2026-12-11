@@ -49,13 +49,25 @@ func (g *reciprocalGen) Generate(ctx generator.GeneratorContext) generator.Probl
 	for a == b {
 		b = smallInt(2, 4+int(ctx.Difficulty*6))
 	}
+	gVal := gcdInt(b, a)
+	rn, rd := b/gVal, a/gVal
+	facts := map[string]string{
+		"in_num": strconv.Itoa(a), "in_den": strconv.Itoa(b),
+		"raw_num": strconv.Itoa(b), "raw_den": strconv.Itoa(a),
+		"out_num": strconv.Itoa(rn), "out_den": strconv.Itoa(rd),
+	}
+	expl := fmt.Sprintf("The reciprocal turns the fraction over: %d/%d becomes %d/%d. Multiplying a fraction by its reciprocal gives 1, which is why dividing by a fraction is the same as multiplying by its reciprocal.",
+		a, b, b, a)
+	if gVal > 1 {
+		facts["reduce_gcd"] = strconv.Itoa(gVal)
+		expl = fmt.Sprintf("The reciprocal turns the fraction over: %d/%d becomes %d/%d, which reduces to %d/%d. Multiplying a fraction by its reciprocal gives 1, which is why dividing by a fraction is the same as multiplying by its reciprocal.",
+			a, b, b, a, rn, rd)
+	}
 	return generator.Problem{
-		Question: fmt.Sprintf("What is the reciprocal of \\(\\frac{%d}{%d}\\)?", a, b),
-		Answer:   outFrac(b, a),
-		Explanation: fmt.Sprintf("The reciprocal turns the fraction over: %d/%d becomes %d/%d. Multiplying a fraction by its reciprocal gives 1, which is why dividing by a fraction is the same as multiplying by its reciprocal.",
-			a, b, b, a),
-		Facts: map[string]string{"in_num": strconv.Itoa(a), "in_den": strconv.Itoa(b),
-			"out_num": strconv.Itoa(b), "out_den": strconv.Itoa(a)},
+		Question:    fmt.Sprintf("What is the reciprocal of \\(\\frac{%d}{%d}\\)?", a, b),
+		Answer:      fmt.Sprintf("%d/%d", rn, rd),
+		Explanation: expl,
+		Facts:       facts,
 	}
 }
 
@@ -86,14 +98,29 @@ func (g *complexFractionGen) Generate(ctx generator.GeneratorContext) generator.
 	b := smallInt(2, 4+int(ctx.Difficulty*5))
 	c := smallInt(1, 3+int(ctx.Difficulty*4))
 	d := smallInt(2, 4+int(ctx.Difficulty*5))
+	rawNum, rawDen := a*d, b*c
+	gVal := gcdInt(rawNum, rawDen)
+	rn, rd := rawNum/gVal, rawDen/gVal
+	facts := map[string]string{
+		"raw_num": strconv.Itoa(rawNum), "raw_den": strconv.Itoa(rawDen),
+		"out_num": strconv.Itoa(rn), "out_den": strconv.Itoa(rd),
+		"left_num": strconv.Itoa(a), "left_den": strconv.Itoa(b),
+		"right_num": strconv.Itoa(c), "right_den": strconv.Itoa(d),
+	}
+	expl := fmt.Sprintf("A fraction over a fraction is the numerator fraction divided by the denominator one, and dividing by a fraction means multiplying by its reciprocal: (%d/%d) * (%d/%d) = %d/%d.",
+		a, b, d, c, rawNum, rawDen)
+	if gVal > 1 {
+		facts["reduce_gcd"] = strconv.Itoa(gVal)
+		expl = fmt.Sprintf("A fraction over a fraction is the numerator fraction divided by the denominator one, and dividing by a fraction means multiplying by its reciprocal: (%d/%d) * (%d/%d) = %d/%d, which reduces to %d/%d.",
+			a, b, d, c, rawNum, rawDen, rn, rd)
+	} else {
+		facts["already_reduced"] = "1"
+	}
 	return generator.Problem{
-		Question: fmt.Sprintf("Simplify the complex fraction \\(\\dfrac{\\frac{%d}{%d}}{\\frac{%d}{%d}}\\).", a, b, c, d),
-		Answer:   outFrac(a*d, b*c),
-		Explanation: fmt.Sprintf("A fraction over a fraction is the numerator fraction divided by the denominator one, and dividing by a fraction means multiplying by its reciprocal: (%d/%d) * (%d/%d) = %d/%d.",
-			a, b, d, c, a*d, b*c),
-		Facts: map[string]string{"out_num": strconv.Itoa(a * d), "out_den": strconv.Itoa(b * c),
-			"left_num": strconv.Itoa(a), "left_den": strconv.Itoa(b),
-			"right_num": strconv.Itoa(c), "right_den": strconv.Itoa(d)},
+		Question:    fmt.Sprintf("Simplify the complex fraction \\(\\dfrac{\\frac{%d}{%d}}{\\frac{%d}{%d}}\\).", a, b, c, d),
+		Answer:      fmt.Sprintf("%d/%d", rn, rd),
+		Explanation: expl,
+		Facts:       facts,
 	}
 }
 

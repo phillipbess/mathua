@@ -34,13 +34,26 @@ func (g *subWholeGen) Generate(ctx generator.GeneratorContext) generator.Problem
 	w := smallInt(1, 3+int(ctx.Difficulty*4))
 	b := smallInt(2, 5+int(ctx.Difficulty*5))
 	a := smallInt(1, b-1)
-	n, dd := reduce(w*b-a, b)
+	wholeNum := w * b
+	rawNum := wholeNum - a
+	gVal := gcdInt(rawNum, b)
+	n, dd := rawNum/gVal, b/gVal
+	facts := map[string]string{
+		"whole": strconv.Itoa(w), "num": strconv.Itoa(a), "den": strconv.Itoa(b),
+		"whole_num": strconv.Itoa(wholeNum), "raw_num": strconv.Itoa(rawNum),
+		"out_num": strconv.Itoa(n), "out_den": strconv.Itoa(dd),
+	}
+	if gVal > 1 {
+		facts["reduce_gcd"] = strconv.Itoa(gVal)
+	} else {
+		facts["already_reduced"] = "1"
+	}
 	return generator.Problem{
 		Question: fmt.Sprintf("Subtract: \\(%d - \\frac{%d}{%d}\\). Give your answer as a fraction in lowest terms.", w, a, b),
 		Answer:   fmt.Sprintf("%d/%d", n, dd),
 		Explanation: fmt.Sprintf("Write the whole number over 1 and then over the common denominator: %d = %d/%d. Then %d/%d - %d/%d = %d/%d, which reduces to %d/%d.",
-			w, w*b, b, w*b, b, a, b, w*b-a, b, n, dd),
-		Facts: map[string]string{"out_num": strconv.Itoa(n), "out_den": strconv.Itoa(dd)},
+			w, wholeNum, b, wholeNum, b, a, b, rawNum, b, n, dd),
+		Facts: facts,
 	}
 }
 
