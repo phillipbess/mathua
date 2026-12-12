@@ -113,9 +113,6 @@ func TestWave26AnswersRecompute(t *testing.T) {
 			return wave26Fact(t, p, "n")
 		}},
 		{"prob.stoch.ito_formula", func(t *testing.T, p generator.Problem, kp int) int {
-			if kp == 1 {
-				return 1
-			}
 			return 2
 		}},
 		{"prob.stoch.ito_isometry", func(t *testing.T, p generator.Problem, kp int) int {
@@ -131,7 +128,7 @@ func TestWave26AnswersRecompute(t *testing.T) {
 		{"prob.stoch.girsanov", func(t *testing.T, p generator.Problem, kp int) int {
 			th := wave26Fact(t, p, "theta")
 			if kp == 1 {
-				return 1
+				return -1
 			}
 			if kp == 2 {
 				return 2
@@ -187,7 +184,8 @@ func TestWave26AnswersRecompute(t *testing.T) {
 			if kp == 2 {
 				return 0
 			}
-			return wave26Fact(t, p, "n")
+			n, e := wave26Fact(t, p, "n"), wave26Fact(t, p, "e")
+			return n * e * e
 		}},
 		{"prob.stat.sufficiency", func(t *testing.T, p generator.Problem, kp int) int {
 			n, k := wave26Fact(t, p, "n"), wave26Fact(t, p, "k")
@@ -241,7 +239,7 @@ func TestWave26AnswersRecompute(t *testing.T) {
 			if kp == 2 {
 				return k
 			}
-			return 2
+			return 4
 		}},
 		{"prob.mv.covariance", func(t *testing.T, p generator.Problem, kp int) int {
 			d := wave26Fact(t, p, "d")
@@ -336,6 +334,9 @@ func TestWave26AnswersRecompute(t *testing.T) {
 				return (m + n - 1) / n
 			}
 			if kp == 2 {
+				return m
+			}
+			if m < n {
 				return m
 			}
 			return n

@@ -200,7 +200,7 @@ func w26Ito(o int) generator.Problem {
 	w26I(f, "n", n)
 	switch o {
 	case 1:
-		return w26P(o, fmt.Sprintf("The Ito formula for a smooth function of Brownian motion at step %d has a correction term with what coefficient in front of the second derivative?", n), "1", "The correction carries a factor one half, written here with coefficient one over two.", f)
+		return w26P(o, fmt.Sprintf("The Ito formula for a smooth function of Brownian motion at step %d has a second-derivative correction term (1/c) f''(B_t) dt. What is the denominator c?", n), "2", "The Ito correction term is (1/2) f''(B_t) dt, so the denominator is 2.", f)
 	case 2:
 		return w26P(o, fmt.Sprintf("The Ito expansion of f at step %d keeps how many differential terms in the second-order truncation?", n), "2", "There is a drift term and a diffusion term.", f)
 	default:
@@ -230,7 +230,7 @@ func w26Girsanov(o int) generator.Problem {
 	w26I(f, "theta", theta)
 	switch o {
 	case 1:
-		return w26P(o, fmt.Sprintf("The Girsanov density for a drift shift of %d carries the square of the shift in a term with what numerator coefficient?", theta), "1", "The exponent is minus one half times the square.", f)
+		return w26P(o, fmt.Sprintf("The Girsanov density exponent for a drift shift of %d carries the term (c/2) * %d^2 * t. What is the signed numerator coefficient c?", theta, theta), "-1", "The quadratic term in the Girsanov exponent is -(1/2) theta^2 t, so the signed numerator coefficient is -1.", f)
 	case 2:
 		return w26P(o, fmt.Sprintf("The Girsanov exponent for a shift of %d divides the squared shift by what number?", theta), "2", "The exponent halves the square.", f)
 	default:
@@ -316,7 +316,7 @@ func w26Bias(o int) generator.Problem {
 
 func w26Consistency(o int) generator.Problem {
 	n := w26N(2, 60)
-	e := w26N(1, 30)
+	e := w26N(2, 30)
 	f := map[string]string{}
 	w26I(f, "n", n)
 	w26I(f, "e", e)
@@ -326,13 +326,13 @@ func w26Consistency(o int) generator.Problem {
 	case 2:
 		return w26P(o, fmt.Sprintf("A consistent estimator with %d observations has error tolerance 1/%d. What error does it converge to?", n, e), "0", "The error vanishes in the limit.", f)
 	default:
-		return w26P(o, fmt.Sprintf("A consistent estimator uses %d observations to reach tolerance 1/%d. How many observations does consistency require in the limit?", n, e), strconv.Itoa(n), "The sample size grows without bound.", f)
+		return w26P(o, fmt.Sprintf("For iid observations with variance 1, Chebyshev's inequality bounds P(|X_bar_N - mu| >= 1/%d) by %d^2/N. What is the smallest integer sample size N that makes this bound at most 1/%d?", e, e, n), strconv.Itoa(n*e*e), fmt.Sprintf("Require %d^2/N <= 1/%d, which gives N >= %d * %d^2 = %d.", e, n, n, e, n*e*e), f)
 	}
 }
 
 func w26Sufficiency(o int) generator.Problem {
-	n := w26N(2, 60)
 	k := w26N(1, 30)
+	n := w26N(k+1, 60)
 	f := map[string]string{}
 	w26I(f, "n", n)
 	w26I(f, "k", k)
@@ -342,7 +342,7 @@ func w26Sufficiency(o int) generator.Problem {
 	case 2:
 		return w26P(o, fmt.Sprintf("A sample of %d observations is compressed to a statistic with %d components. How many components are discarded?", n, k), strconv.Itoa(n-k), "The rest are discarded.", f)
 	default:
-		return w26P(o, fmt.Sprintf("A minimal sufficient statistic for a one-parameter family with %d observations has how many components?", k), "1", "One parameter needs one component.", f)
+		return w26P(o, fmt.Sprintf("A minimal sufficient statistic for a canonical one-parameter exponential family with %d iid observations has how many components?", n), "1", "A canonical one-parameter exponential family admits a single scalar minimal sufficient statistic regardless of sample size.", f)
 	}
 }
 
@@ -423,7 +423,7 @@ func w26Conditioning(o int) generator.Problem {
 	case 2:
 		return w26P(o, fmt.Sprintf("A Gaussian vector of dimension %d fixes %d coordinates. How many coordinates are fixed?", d, k), strconv.Itoa(k), "One per conditioned coordinate.", f)
 	default:
-		return w26P(o, fmt.Sprintf("A Gaussian vector of dimension %d is conditioned on %d coordinates. How many covariance blocks appear in the partition?", d, k), "2", "The partition has a fixed block and a free block.", f)
+		return w26P(o, fmt.Sprintf("A Gaussian vector of dimension %d is partitioned into %d conditioned coordinates and %d free coordinates. Counting both off-diagonal cross-covariance blocks, how many blocks appear in the partitioned covariance matrix?", d, k, d-k), "4", "Partitioning the vector into two subvectors splits the covariance matrix into 4 blocks: Sigma_11, Sigma_12, Sigma_21 and Sigma_22.", f)
 	}
 }
 
@@ -497,7 +497,7 @@ func w26Elliptical(o int) generator.Problem {
 	case 2:
 		return w26P(o, fmt.Sprintf("An elliptical distribution in %d dimensions has a scatter matrix with how many independent entries?", d), strconv.Itoa(d*(d+1)/2), "The scatter matrix is symmetric.", f)
 	default:
-		return w26P(o, fmt.Sprintf("An elliptical distribution in %d dimensions has contours at how many levels in its density?", d), "1", "A radial generator gives one contour level.", f)
+		return w26P(o, fmt.Sprintf("An elliptical distribution in %d dimensions has density determined by its location vector, scatter matrix and how many radial generator functions?", d), "1", "Every elliptical density in d dimensions is determined by its location, scatter matrix and 1 radial generator function.", f)
 	}
 }
 
@@ -521,7 +521,7 @@ func w26Birthday(o int) generator.Problem {
 	w26I(f, "n", n)
 	switch o {
 	case 1:
-		return w26P(o, fmt.Sprintf("A birthday problem has %d possible dates. How many pairs of people are compared to find a shared date?", n), strconv.Itoa(n*(n-1)/2), "Every pair is a possible match.", f)
+		return w26P(o, fmt.Sprintf("A birthday problem has %d people. How many distinct pairs of people are compared to check for a shared birthday?", n), strconv.Itoa(n*(n-1)/2), fmt.Sprintf("There are C(%d, 2) = %d * %d / 2 = %d distinct pairs of people.", n, n, n-1, n*(n-1)/2), f)
 	case 2:
 		return w26P(o, fmt.Sprintf("The birthday threshold grows like the square root of %d. What is the exponent denominator?", n), "2", "A square root is a one-half power.", f)
 	default:
@@ -601,7 +601,11 @@ func w26Bins(o int) generator.Problem {
 	case 2:
 		return w26P(o, fmt.Sprintf("%d balls are thrown into %d bins. How many balls are thrown?", m, n), strconv.Itoa(m), "One per ball.", f)
 	default:
-		return w26P(o, fmt.Sprintf("%d balls are thrown into %d bins. How many bins receive balls?", m, n), strconv.Itoa(n), "There are n bins in total.", f)
+		maxNonEmpty := m
+		if n < maxNonEmpty {
+			maxNonEmpty = n
+		}
+		return w26P(o, fmt.Sprintf("%d balls are thrown into %d bins. At most how many bins can receive at least one ball?", m, n), strconv.Itoa(maxNonEmpty), fmt.Sprintf("At most min(%d, %d) = %d bins can be non-empty, since each non-empty bin needs a ball and there are only %d bins.", m, n, maxNonEmpty, n), f)
 	}
 }
 
