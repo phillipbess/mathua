@@ -436,22 +436,13 @@ func w28Orthogonal(o int) generator.Problem {
 func w28Inversion(o int) generator.Problem {
 	k := w28N(1, 20)
 	d := w28N(1, 20)
-	R := d * k
-	r2 := w28N(1, 20)
-	image := R * R / d
-	f := map[string]string{}
-	w28I(f, "R", R)
-	w28I(f, "r2", r2)
-	w28I(f, "d", d)
-	w28I(f, "image", image)
-	switch o {
-	case 1:
-		return w28P(o, fmt.Sprintf("Inversion in a circle of radius %d sends a point at distance %d to the reciprocal distance scaled by R squared. What is the image distance?", R, d), strconv.Itoa(image), "The image distance is R squared over d.", f)
-	case 2:
-		return w28P(o, fmt.Sprintf("An inverted point has squared radius %d. What is that value?", r2), strconv.Itoa(r2), "The value is given.", f)
-	default:
-		return w28P(o, fmt.Sprintf("An inversion circle has radius %d. What is the radius?", R), strconv.Itoa(R), "The radius is given.", f)
+	inst, err := newCircleInversionInstance(d*k, d)
+	if err != nil {
+		// Unreachable for positive d and k in [1, 20]; fall back to the unit
+		// instance rather than panicking in a request handler.
+		inst = circleInversionInstance{radius: 1, distance: 1, r2: 1, image: 1}
 	}
+	return inst.problem(o)
 }
 
 func w28NinePoint(o int) generator.Problem {
