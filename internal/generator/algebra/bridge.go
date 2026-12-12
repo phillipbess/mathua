@@ -246,10 +246,15 @@ func (g *algBridgeGen) Generate(ctx generator.GeneratorContext) generator.Proble
 			n := 3 + rand.Intn(8)
 			return algProb(o, fmt.Sprintf("How many complex roots does a polynomial of degree %d have, counted with multiplicity? (enter a number)", n), strconv.Itoa(n), fmt.Sprintf("The fundamental theorem gives exactly %d roots over the complex numbers.", n))
 		case 2:
-			n := 3 + rand.Intn(7)
-			k := 1 + rand.Intn(n-1)
-			ans := n - k
-			return algProb(o, fmt.Sprintf("A real polynomial of degree %d has exactly %d real roots. How many nonreal roots does it have, counted with multiplicity? (enter a number)", n, k), strconv.Itoa(ans), fmt.Sprintf("The remaining %d - %d = %d roots are nonreal.", n, k, ans))
+			k := 1 + rand.Intn(7)
+			pairs := 1 + rand.Intn(5)
+			ans := 2 * pairs
+			n := k + ans
+			rootWord := "roots"
+			if k == 1 {
+				rootWord = "root"
+			}
+			return algProb(o, fmt.Sprintf("A real polynomial of degree %d has exactly %d real %s, counted with multiplicity. How many nonreal roots does it have, counted with multiplicity? (enter a number)", n, k, rootWord), strconv.Itoa(ans), fmt.Sprintf("A degree %d polynomial has %d complex roots counted with multiplicity, so the remaining %d - %d = %d roots are nonreal.", n, n, n, k, ans))
 		default:
 			a := 1 + rand.Intn(4)
 			b := 2 + rand.Intn(5)

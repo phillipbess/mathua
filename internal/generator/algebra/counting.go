@@ -125,20 +125,26 @@ func conicClassifyProblem() generator.Problem {
 			return fmt.Sprintf("x^2/%d - y^2/%d = 1", p*p, q*q)
 		}
 	}
+	articleFor := func(class string) string {
+		if class == "ellipse" {
+			return "an"
+		}
+		return "a"
+	}
+	distractors := make([]string, 0, len(targets)-1)
+	for _, class := range targets {
+		if class == target || (target == "ellipse" && class == "circle") {
+			continue
+		}
+		distractors = append(distractors, class)
+	}
 	pool := make([]algVerdict, 0, 16)
 	for i := 0; i < algDraw; i++ {
-		pool = append(pool, algVerdict{makeEquation(target), true, fmt.Sprintf("this equation has the form of a %s", target)})
+		pool = append(pool, algVerdict{makeEquation(target), true, fmt.Sprintf("this equation has the form of %s %s", articleFor(target), target)})
 	}
 	for i := 0; i < algDraw; i++ {
-		other := targets[rand.Intn(len(targets))]
-		for other == target {
-			other = targets[rand.Intn(len(targets))]
-		}
-		pool = append(pool, algVerdict{makeEquation(other), false, fmt.Sprintf("this equation has the form of a %s", other)})
+		other := distractors[rand.Intn(len(distractors))]
+		pool = append(pool, algVerdict{makeEquation(other), false, fmt.Sprintf("this equation has the form of %s %s", articleFor(other), other)})
 	}
-	article := "a"
-	if target == "ellipse" {
-		article = "an"
-	}
-	return countAlgVerdicts(fmt.Sprintf("How many of these equations represent %s %s?", article, target), pool)
+	return countAlgVerdicts(fmt.Sprintf("How many of these equations represent %s %s?", articleFor(target), target), pool)
 }

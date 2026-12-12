@@ -9,7 +9,7 @@
     },
     {
       "fact": "is_echelon",
-      "say": "Writing the system as an augmented matrix puts the equations in rows and the coefficients and constants in columns, so the elimination steps become ordinary row operations. Row echelon form is the triangular result.",
+      "say": "Write the system as an augmented matrix with row 1 = ([[a]], [[b]], [[e1]]) and row 2 = ([[c]], [[d]], [[e2]]). Keep row 1 unchanged and eliminate x from row 2 using k = [[c]]/[[a]] = [[k]]: replacing row 2 with R_2 - [[k]] R_1 gives row 2 = (0, [[r2_y]], [[r2_c]]).",
       "optional": true
     }
   ],
