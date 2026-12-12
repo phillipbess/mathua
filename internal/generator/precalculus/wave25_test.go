@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/chuma-beep/mathua/internal/generator"
+	"github.com/chuma-beep/mathua/internal/mathutil"
 )
 
 func wave25IDs() []string {
@@ -202,6 +203,9 @@ func TestWave25AnswersRecompute(t *testing.T) {
 			if kp == 1 {
 				return n
 			}
+			if kp == 3 {
+				return -k
+			}
 			return k
 		}},
 		{"precalc.exp.richter", func(t *testing.T, p generator.Problem, kp int) int {
@@ -284,7 +288,7 @@ func TestWave25AnswersRecompute(t *testing.T) {
 		{"precalc.trig.radians", func(t *testing.T, p generator.Problem, kp int) int {
 			d := wave25Fact(t, p, "d")
 			if kp == 1 {
-				return d
+				return d / mathutil.GCD(d, 180)
 			}
 			if kp == 2 {
 				return 180
@@ -299,9 +303,6 @@ func TestWave25AnswersRecompute(t *testing.T) {
 		}},
 		{"precalc.trig.law_sines", func(t *testing.T, p generator.Problem, kp int) int {
 			r := wave25Fact(t, p, "r")
-			if kp == 2 {
-				return 1
-			}
 			return 2 * r
 		}},
 		{"precalc.trig.law_cosines", func(t *testing.T, p generator.Problem, kp int) int {
@@ -328,7 +329,7 @@ func TestWave25AnswersRecompute(t *testing.T) {
 				return 2
 			}
 			if kp == 2 {
-				return 1
+				return 0
 			}
 			return 2
 		}},
@@ -345,7 +346,7 @@ func TestWave25AnswersRecompute(t *testing.T) {
 		{"precalc.trig.harmonic", func(t *testing.T, p generator.Problem, kp int) int {
 			w := wave25Fact(t, p, "w")
 			if kp == 2 {
-				return 2
+				return 2 / mathutil.GCD(2, w)
 			}
 			return w
 		}},
