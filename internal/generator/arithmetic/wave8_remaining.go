@@ -315,23 +315,47 @@ func w8Lattice(kp int) generator.Problem {
 	w := w8RR(1, 9)
 	a := 10*t + u
 	b := 10*v + w
-	cross := t*w + u*v
-	units := u * w
+	tv := t * v
+	uv := u * v
+	tw := t * w
+	uw := u * w
+	tensDiag := tw%10 + uw/10 + uv%10
+	unitsDiag := uw % 10
 	f := map[string]string{}
 	w8RI(f, "a", a)
 	w8RI(f, "b", b)
-	w8RI(f, "cross", cross)
-	w8RI(f, "units", units)
+	w8RI(f, "t", t)
+	w8RI(f, "u", u)
+	w8RI(f, "v", v)
+	w8RI(f, "w", w)
+	w8RI(f, "cross", tensDiag)
+	w8RI(f, "units", unitsDiag)
 	switch kp {
 	case 1:
-		return w8R(kp, fmt.Sprintf("For lattice multiplication of %d by %d, what is the cross-diagonal sum \\(t w+u v\\)? (enter a number)", a, b), strconv.Itoa(cross),
-			fmt.Sprintf("The cross terms are \\(%d\\times%d+%d\\times%d=%d\\).", t, w, u, v, cross), f)
+		w8RI(f, "tw", tw)
+		w8RI(f, "tw_ones", tw%10)
+		w8RI(f, "uw", uw)
+		w8RI(f, "uw_tens", uw/10)
+		w8RI(f, "uv", uv)
+		w8RI(f, "uv_ones", uv%10)
+		w8RI(f, "tens_diag", tensDiag)
+		return w8R(kp, fmt.Sprintf("In a 2x2 lattice grid for \\(%d\\times%d\\), each cell splits its digit product into a tens digit (upper-left) and ones digit (lower-right). What is the sum of the three digits in the tens diagonal? (enter a number)", a, b), strconv.Itoa(tensDiag),
+			fmt.Sprintf("The tens diagonal holds the ones digit of %d x %d = %d (%d), the tens digit of %d x %d = %d (%d) and the ones digit of %d x %d = %d (%d), so their sum is %d + %d + %d = %d.",
+				t, w, tw, tw%10, u, w, uw, uw/10, u, v, uv, uv%10, tw%10, uw/10, uv%10, tensDiag), f)
 	case 2:
-		return w8R(kp, fmt.Sprintf("For lattice multiplication of %d by %d, what is the units-diagonal sum \\(u w\\)? (enter a number)", a, b), strconv.Itoa(units),
-			fmt.Sprintf("The units term is \\(%d\\times%d=%d\\).", u, w, units), f)
+		w8RI(f, "uw", uw)
+		w8RI(f, "units_diag", unitsDiag)
+		return w8R(kp, fmt.Sprintf("In a 2x2 lattice grid for \\(%d\\times%d\\), each cell splits its digit product into a tens digit (upper-left) and ones digit (lower-right). What is the single digit in the units diagonal? (enter a number)", a, b), strconv.Itoa(unitsDiag),
+			fmt.Sprintf("The bottom-right cell multiplies the ones digits %d x %d = %d, so the units diagonal holds its ones digit %d.", u, w, uw, unitsDiag), f)
 	default:
+		w8RI(f, "tv", tv)
+		w8RI(f, "tw", tw)
+		w8RI(f, "uv", uv)
+		w8RI(f, "uw", uw)
+		w8RI(f, "product", a*b)
 		return w8R(kp, fmt.Sprintf("Use lattice multiplication to compute \\(%d\\times%d\\). What is the product? (enter a number)", a, b), strconv.Itoa(a*b),
-			fmt.Sprintf("The lattice diagonals combine to \\(%d\\times%d=%d\\).", a, b, a*b), f)
+			fmt.Sprintf("The four cell products are %d x %d = %d, %d x %d = %d, %d x %d = %d and %d x %d = %d. Summing along the diagonals with carries gives %d.",
+				t, v, tv, u, v, uv, t, w, tw, u, w, uw, a*b), f)
 	}
 }
 
