@@ -11,9 +11,14 @@
     },
     {
       "fact": "whole",
-      "say": "[[result]] ÷ [[den]] is [[whole]] with [[rem]] left over."
+      "say": "[[result]] ÷ [[den]] is [[whole]] with [[raw_rem]] left over."
+    },
+    {
+      "fact": "reduce_gcd",
+      "optional": true,
+      "say": "Reduce the fractional part by dividing top and bottom by [[reduce_gcd]]: $\\frac{[[raw_rem]]}{[[den]]} = \\frac{[[rem]]}{[[rem_den]]}$."
     }
   ],
-  "answer": "So the difference is $[[whole]] \\frac{[[rem]]}{[[rem_den]]}$.",
+  "answer": "So the difference is [[answer_tex]].",
   "concept": "frac.mixed.sub"
 }
