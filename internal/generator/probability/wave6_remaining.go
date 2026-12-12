@@ -127,7 +127,12 @@ func w6Renewal(kp int) generator.Problem {
 type w6QueuePair struct{ lambda, mu int }
 
 func w6Queue(kp int) generator.Problem {
-	pairs := []w6QueuePair{{1, 2}, {2, 4}, {3, 6}, {2, 3}, {3, 4}, {4, 5}, {1, 3}, {2, 5}, {3, 5}, {5, 6}, {1, 4}, {4, 6}}
+	pairs := []w6QueuePair{
+		{1, 2}, {2, 4}, {3, 6}, {4, 8}, {5, 10},
+		{3, 4}, {6, 8}, {9, 12},
+		{4, 5}, {8, 10}, {12, 15},
+		{9, 10}, {18, 20}, {19, 20}, {24, 25},
+	}
 	p := pairs[rand.Intn(len(pairs))]
 	rho100 := 100 * p.lambda / p.mu
 	empty100 := 100 - rho100
@@ -158,8 +163,8 @@ func w6Ito(kp int) generator.Problem {
 		return w6PM(kp, fmt.Sprintf("For the Ito integral %d times the integral from 0 to %d of dB_s, what is the variance?", c, t), strconv.Itoa(c*c*t),
 			"The variance is the integral of the squared integrand.", f)
 	default:
-		return w6PM(kp, fmt.Sprintf("Ito's formula gives B_t^2 = t + C times the integral of B_s dB_s. What is C for the process %d B_t?", c), strconv.Itoa(2*c),
-			"For c B_t, squaring introduces the factor c^2 and the cross term has coefficient 2c.", f)
+		return w6PM(kp, fmt.Sprintf("Applying Ito's formula to X_t = %d B_t gives X_t^2 = %d t + C times the integral from 0 to t of B_s dB_s. What is C?", c, c*c), strconv.Itoa(2*c*c),
+			fmt.Sprintf("Since B_t^2 = t + 2 times the integral of B_s dB_s, multiplying by %d^2 = %d gives X_t^2 = %d t + %d times the integral of B_s dB_s, so C = 2*%d^2 = %d.", c, c*c, c*c, 2*c*c, c, 2*c*c), f)
 	}
 }
 
@@ -246,7 +251,7 @@ func w6Hoeffding(kp int) generator.Problem {
 		return w6PM(kp, fmt.Sprintf("For n=%d and eps=1/2, Hoeffding's bound is 2 exp(-2 n eps^2). What is the exponent 2 n eps^2?", n), strconv.Itoa(n/2),
 			"Substitute eps=1/2.", f)
 	case 2:
-		return w6PM(kp, fmt.Sprintf("For n=%d and eps=1/2, what is the Hoeffding exponent after the sample size is doubled?", n), strconv.Itoa(2*n),
+		return w6PM(kp, fmt.Sprintf("For n=%d and eps=1/2, what is the Hoeffding exponent after the sample size is doubled?", n), strconv.Itoa(n),
 			"The exponent is n/2 at sample size n, so doubling n gives exponent n.", f)
 	default:
 		t := w6PRem(1, 12)
@@ -263,14 +268,14 @@ func w6Bernstein(kp int) generator.Problem {
 	f := map[string]string{"v_num": strconv.Itoa(v), "v_den": "4", "n": strconv.Itoa(n), "den": strconv.Itoa(den)}
 	switch kp {
 	case 1:
-		return w6PM(kp, fmt.Sprintf("For variance %d/4 and eps=1/2, the Bernstein denominator is (3v+2)/6. What is 12 times that denominator?", v), strconv.Itoa(6*v+4),
-			"Multiply (3v+2)/6 by 12: 2(3v+2) = 6v+4.", f)
+		return w6PM(kp, fmt.Sprintf("With variance sigma^2 = %d/4, bound M = 1 and eps = 1/2, the Bernstein denominator is D = 2*sigma^2 + (2/3)*M*eps. What is 12*D?", v), strconv.Itoa(6*v+4),
+			fmt.Sprintf("Substitute sigma^2 = %d/4, M = 1 and eps = 1/2 into D = 2*sigma^2 + (2/3)*M*eps = %d/2 + 1/3 = %d/6, so 12*D = %d.", v, v, den, 6*v+4), f)
 	case 2:
-		return w6PM(kp, fmt.Sprintf("For variance %d/4 and eps=1/2, what is 3v+2 in the Bernstein exponent denominator?", v), strconv.Itoa(den),
-			"Use the scaled denominator.", f)
+		return w6PM(kp, fmt.Sprintf("With variance sigma^2 = %d/4, bound M = 1 and eps = 1/2, the Bernstein denominator is D = 2*sigma^2 + (2/3)*M*eps. What is 6*D?", v), strconv.Itoa(den),
+			fmt.Sprintf("Substitute sigma^2 = %d/4, M = 1 and eps = 1/2 into D = 2*sigma^2 + (2/3)*M*eps = %d/2 + 1/3 = %d/6, so 6*D = %d.", v, v, den, den), f)
 	default:
-		return w6PM(kp, fmt.Sprintf("For variance %d/4, after the variance is doubled, what is the numerator over 6 of the Bernstein denominator?", v), strconv.Itoa(6*v+2),
-			"Double the variance term: 3(2v)+2 = 6v+2.", f)
+		return w6PM(kp, fmt.Sprintf("With variance sigma^2 = %d/4, bound M = 1 and eps = 1/2, the Bernstein denominator is D = 2*sigma^2 + (2/3)*M*eps. After sigma^2 is doubled to %d/4, what is 6*D?", v, 2*v), strconv.Itoa(6*v+2),
+			fmt.Sprintf("Doubling sigma^2 to %d/4 gives D = 2*(%d/4) + (2/3)*1*(1/2) = %d + 1/3 = %d/6, so 6*D = %d.", 2*v, 2*v, v, 6*v+2, 6*v+2), f)
 	}
 }
 
@@ -373,23 +378,34 @@ func w6Conjugate(kp int) generator.Problem {
 	}
 }
 
+func w6CountWord(n int, singular, plural string) string {
+	if n == 1 {
+		return fmt.Sprintf("1 %s", singular)
+	}
+	return fmt.Sprintf("%d %s", n, plural)
+}
+
 func w6Predictive(kp int) generator.Problem {
 	a := w6PRem(1, 5)
 	b := w6PRem(1, 5)
 	s := w6PRem(1, 5)
 	fail := w6PRem(1, 5)
-	total := a + b + s + fail
+	postA := a + s
+	postB := b + fail
+	total := postA + postB
+	succText := w6CountWord(s, "success", "successes")
+	failText := w6CountWord(fail, "failure", "failures")
 	f := map[string]string{"a": strconv.Itoa(a), "b": strconv.Itoa(b), "successes": strconv.Itoa(s), "failures": strconv.Itoa(fail), "total": strconv.Itoa(total)}
 	switch kp {
 	case 1:
-		return w6PM(kp, fmt.Sprintf("A Beta(%d,%d) posterior after %d successes and %d failures is used to predict the next trial. What is the numerator of the predictive success probability?", a, b, s, fail), strconv.Itoa(a+s),
-			"The predictive numerator is alpha plus successes.", f)
+		return w6PM(kp, fmt.Sprintf("A Beta(%d,%d) prior sees %s and %s. Written in unreduced form from the posterior Beta parameters, what is the numerator of the predictive success probability?", a, b, succText, failText), strconv.Itoa(postA),
+			fmt.Sprintf("The posterior is Beta(%d,%d), so the unreduced predictive success probability is %d/%d with numerator %d.", postA, postB, postA, total, postA), f)
 	case 2:
-		return w6PM(kp, fmt.Sprintf("A Beta(%d,%d) prior sees %d successes and %d failures. What is the denominator of the predictive success probability?", a, b, s, fail), strconv.Itoa(total),
-			"The denominator is the posterior total strength.", f)
+		return w6PM(kp, fmt.Sprintf("A Beta(%d,%d) prior sees %s and %s. Written in unreduced form from the posterior Beta parameters, what is the denominator of the predictive success probability?", a, b, succText, failText), strconv.Itoa(total),
+			fmt.Sprintf("The posterior is Beta(%d,%d), so the unreduced predictive success probability is %d/%d with denominator %d.", postA, postB, postA, total, total), f)
 	default:
-		return w6PM(kp, fmt.Sprintf("A Beta(%d,%d) prior sees %d successes and %d failures. What is the numerator of the predictive failure probability?", a, b, s, fail), strconv.Itoa(b+fail),
-			"The failure numerator is beta plus failures.", f)
+		return w6PM(kp, fmt.Sprintf("A Beta(%d,%d) prior sees %s and %s. Written in unreduced form from the posterior Beta parameters, what is the numerator of the predictive failure probability?", a, b, succText, failText), strconv.Itoa(postB),
+			fmt.Sprintf("The posterior is Beta(%d,%d), so the unreduced predictive failure probability is %d/%d with numerator %d.", postA, postB, postB, total, postB), f)
 	}
 }
 
@@ -509,9 +525,10 @@ func w6KL(kp int) generator.Problem {
 	f := map[string]string{}
 	switch kp {
 	case 1:
-		n := w6PRem(2, 16)
+		k := w6PRem(1, 8)
+		n := 1 << k
 		f["n"] = strconv.Itoa(n)
-		return w6PM(kp, fmt.Sprintf("What is the KL divergence in bits from a point mass to the uniform distribution on %d outcomes?", n), strconv.Itoa(log2Int(n)),
+		return w6PM(kp, fmt.Sprintf("What is the KL divergence in bits from a point mass to the uniform distribution on %d outcomes?", n), strconv.Itoa(k),
 			"The point mass assigns probability 1 to an event of probability 1/n, giving log2 n.", f)
 	case 2:
 		n := w6PRem(2, 12)

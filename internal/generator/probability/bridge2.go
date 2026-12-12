@@ -339,15 +339,16 @@ func (g *recurrenceGen) Generate(ctx generator.GeneratorContext) generator.Probl
 			KPOrdinal:   ctx.KPOrdinal,
 		}
 	default:
-		a := []string{"0.2", "0.4", "0.5", "0.6", "0.8"}[rand.Intn(5)]
-		b := []string{"0.3", "0.5", "0.7"}[rand.Intn(3)]
-		av, _ := strconv.ParseFloat(a, 64)
-		bv, _ := strconv.ParseFloat(b, 64)
-		val := av*av + (1-av)*(1-bv)
+		ai := []int{2, 4, 5, 6, 8}[rand.Intn(5)]
+		bi := []int{3, 5, 7}[rand.Intn(3)]
+		a := fmt.Sprintf("0.%d", ai)
+		oneMinusA := fmt.Sprintf("0.%d", 10-ai)
+		b := fmt.Sprintf("0.%d", bi)
+		val := float64(ai*ai+(10-ai)*bi) / 100.0
 		return generator.Problem{
 			Question:    fmt.Sprintf("A two-state chain has P(1,1) = %s and P(2,1) = %s. What is the two-step return probability to state 1? (enter a decimal)", a, b),
 			Answer:      probDecimal4(val),
-			Explanation: fmt.Sprintf("(P^2)(1,1) = P(1,1)P(1,1) + P(1,2)P(2,1) = %s * %s + %s * %s = %s.", a, a, probDecimal(1-av), b, probDecimal4(val)),
+			Explanation: fmt.Sprintf("(P^2)(1,1) = P(1,1)P(1,1) + P(1,2)P(2,1) = %s * %s + %s * %s = %s.", a, a, oneMinusA, b, probDecimal4(val)),
 			Facts:       map[string]string{"answer": probDecimal4(val)},
 			KPOrdinal:   ctx.KPOrdinal,
 		}
@@ -400,13 +401,13 @@ func (g *stoppingGen) Generate(ctx generator.GeneratorContext) generator.Problem
 type multivariateTransformGen struct{}
 
 func (g *multivariateTransformGen) Generate(ctx generator.GeneratorContext) generator.Problem {
-	a := 1 + rand.Intn(4)
-	b := 1 + rand.Intn(4)
-	c := 1 + rand.Intn(3)
-	d := 1 + rand.Intn(4)
-	det := a*d - b*c
-	if det == 0 {
-		det = a*d + 1
+	var a, b, c, d, det int
+	for det == 0 {
+		a = 1 + rand.Intn(4)
+		b = 1 + rand.Intn(4)
+		c = 1 + rand.Intn(3)
+		d = 1 + rand.Intn(4)
+		det = a*d - b*c
 	}
 	switch probBridgeOrdinal(ctx) {
 	case 1:
