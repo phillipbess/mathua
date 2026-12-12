@@ -228,17 +228,31 @@ func (g *proportionZGen) Generate(ctx generator.GeneratorContext) generator.Prob
 		}
 	case 2:
 		type seCase struct {
-			p  float64
-			n  int
-			se float64
+			p     float64
+			n     int
+			ans   string
+			exact bool
 		}
-		cases := []seCase{{0.5, 100, 0.05}, {0.2, 100, 0.04}, {0.8, 100, 0.04}, {0.5, 400, 0.025}, {0.2, 400, 0.02}, {0.5, 900, 1.0 / 60.0}}
+		cases := []seCase{
+			{0.5, 100, "0.05", true},
+			{0.2, 100, "0.04", true},
+			{0.8, 100, "0.04", true},
+			{0.5, 400, "0.025", true},
+			{0.2, 400, "0.02", true},
+			{0.5, 900, "0.0167", false},
+		}
 		c := cases[rand.Intn(len(cases))]
+		promptHint := "(enter a decimal)"
+		op := "="
+		if !c.exact {
+			promptHint = "(enter a decimal to four places)"
+			op = "approx"
+		}
 		return generator.Problem{
-			Question:    fmt.Sprintf("A one-proportion z test uses null proportion %.1f and sample size %d. What is the standard error under the null? (enter a decimal)", c.p, c.n),
-			Answer:      statFormat(c.se),
-			Explanation: fmt.Sprintf("SE = sqrt(p0(1-p0)/n) = sqrt(%.1f x %.1f / %d) = %s.", c.p, 1-c.p, c.n, statFormat(c.se)),
-			Facts:       map[string]string{"kind": "se", "answer": statFormat(c.se)},
+			Question:    fmt.Sprintf("A one-proportion z test uses null proportion %.1f and sample size %d. What is the standard error under the null? %s", c.p, c.n, promptHint),
+			Answer:      c.ans,
+			Explanation: fmt.Sprintf("SE = sqrt(p0(1-p0)/n) = sqrt(%.1f x %.1f / %d) %s %s.", c.p, 1-c.p, c.n, op, c.ans),
+			Facts:       map[string]string{"kind": "se", "answer": c.ans},
 		}
 	default:
 		p0 := []float64{0.2, 0.25, 0.4, 0.5, 0.6, 0.75}[rand.Intn(6)]
@@ -247,11 +261,13 @@ func (g *proportionZGen) Generate(ctx generator.GeneratorContext) generator.Prob
 		delta := []float64{0.03, -0.04, 0.05, -0.06}[rand.Intn(4)]
 		phat := p0 + delta
 		z := (phat - p0) / se
+		seStr := strings.TrimRight(strings.TrimRight(strconv.FormatFloat(se, 'f', 5, 64), "0"), ".")
+		zStr := statFormat(z)
 		return generator.Problem{
 			Question:    fmt.Sprintf("A test has null proportion %.2f, sample size %d and sample proportion %.2f. What is the z statistic? (enter a decimal to two places)", p0, n, phat),
-			Answer:      statFormat(z),
-			Explanation: fmt.Sprintf("SE = sqrt(%.2f x %.2f / %d) = %s, so z = (%.2f - %.2f) / %s = %s.", p0, 1-p0, n, statFormat(se), phat, p0, statFormat(se), statFormat(z)),
-			Facts:       map[string]string{"kind": "z", "answer": statFormat(z)},
+			Answer:      zStr,
+			Explanation: fmt.Sprintf("SE = sqrt(%.2f x %.2f / %d) approx %s, so z = (%.2f - %.2f) / %s approx %s.", p0, 1-p0, n, seStr, phat, p0, seStr, zStr),
+			Facts:       map[string]string{"kind": "z", "answer": zStr},
 		}
 	}
 }
@@ -338,7 +354,15 @@ func (g *outlierGen) Generate(ctx generator.GeneratorContext) generator.Problem 
 		}
 	default:
 		base := q1 + iqr/2
-		vals := []int{q1 - iqr, q1, base, q3, q3 + iqr, q3 + 2*iqr, q3 + 3*iqr}
+		vLow := q1 - iqr
+		if rand.Intn(2) == 0 {
+			vLow = q1 - 2*iqr
+		}
+		vHigh := q3 + iqr
+		if rand.Intn(2) == 0 {
+			vHigh = q3 + 2*iqr
+		}
+		vals := []int{vLow, q1, q1, base, q3, q3, vHigh}
 		rand.Shuffle(len(vals), func(i, j int) { vals[i], vals[j] = vals[j], vals[i] })
 		low := q1 - 3*iqr/2
 		high := q3 + 3*iqr/2
@@ -348,10 +372,14 @@ func (g *outlierGen) Generate(ctx generator.GeneratorContext) generator.Problem 
 				count++
 			}
 		}
+		noun := "values lie"
+		if count == 1 {
+			noun = "value lies"
+		}
 		return generator.Problem{
 			Question:    fmt.Sprintf("A data set has first quartile %d, third quartile %d and values %v. Using the 1.5 IQR rule, how many values are outside the fences? (enter a number)", q1, q3, vals),
 			Answer:      strconv.Itoa(count),
-			Explanation: fmt.Sprintf("The fences are %d and %d, and %d values lie outside them.", low, high, count),
+			Explanation: fmt.Sprintf("The fences are %d and %d, and %d %s outside them.", low, high, count, noun),
 			Facts:       map[string]string{"kind": "outliers", "answer": strconv.Itoa(count)},
 		}
 	}
@@ -387,11 +415,12 @@ func (g *normalApproxGen) Generate(ctx generator.GeneratorContext) generator.Pro
 	default:
 		k := int(c.mean) + rand.Intn(3) - 1
 		z := (float64(k) + 0.5 - c.mean) / c.sd
+		zStr := statTrim(z)
 		return generator.Problem{
-			Question:    fmt.Sprintf("A binomial count has %d trials and success probability %.1f. Using the continuity correction, what z value approximates P(X <= %d)? (enter a decimal to two places)", c.n, c.p, k),
-			Answer:      statFormat(z),
-			Explanation: fmt.Sprintf("z = (k + 0.5 - np) / sd = (%d + 0.5 - %s) / %s = %s.", k, statFormat(c.mean), statFormat(c.sd), statFormat(z)),
-			Facts:       map[string]string{"kind": "z", "answer": statFormat(z)},
+			Question:    fmt.Sprintf("A binomial count has %d trials and success probability %.1f. Using the continuity correction, what z value approximates P(X <= %d)? (enter an exact decimal)", c.n, c.p, k),
+			Answer:      zStr,
+			Explanation: fmt.Sprintf("z = (k + 0.5 - np) / sd = (%d + 0.5 - %s) / %s = %s.", k, statFormat(c.mean), statFormat(c.sd), zStr),
+			Facts:       map[string]string{"kind": "z", "answer": zStr},
 		}
 	}
 }

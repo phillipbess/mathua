@@ -1612,8 +1612,8 @@ func (g *normalDistGen) Generate(ctx generator.GeneratorContext) generator.Probl
 		{"What is the mean of a standard Normal distribution?", "0", "Standard Normal: N(0,1) with μ=0, σ=1."},
 		{"What is the variance of a standard Normal distribution?", "1", "Standard Normal: N(0,1) with μ=0, σ²=1."},
 		{"If X = 70 comes from a Normal population with mean 50 and SD 10, what is the z-score?", "2", "Standardization: z = (x - mean)/SD = 20/10."},
-		{"The Normal distribution is symmetric about its ____.", "mean", "The Normal distribution is symmetric about μ."},
-		{"What is the shape of the Normal distribution?", "bell curve", "The Normal distribution has the characteristic bell curve shape."},
+		{"A Normal distribution has mean 25 and standard deviation 4. What is its median?", "25", "Because a Normal distribution is symmetric about its mean, the median equals the mean, 25."},
+		{"Is a Normal distribution symmetric and bell-shaped? (yes/no)", "yes", "Every Normal distribution is unimodal, symmetric about its mean and bell-shaped."},
 		{"Do sample means approach a Normal distribution as the sample size grows? (yes/no)", "yes", "CLT: sample means of independent identical variables approach Normal as n grows."},
 	}
 	e := entries[rand.Intn(len(entries))]
