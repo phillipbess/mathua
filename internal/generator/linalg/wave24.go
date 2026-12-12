@@ -400,25 +400,26 @@ func w24Quotient(kp int) generator.Problem {
 	case 1:
 		return w24P(kp, fmt.Sprintf("A %d-dimensional space is quotiented by a %d-dimensional subspace. What is the dimension of the quotient?", n, k), strconv.Itoa(n-k), "The quotient dimension is the codimension.", f)
 	case 2:
-		return w24P(kp, fmt.Sprintf("A quotient of a %d-dimensional space has dimension %d. What is the dimension of the subspace quotiented out?", n, k), strconv.Itoa(k), "The codimension is the quotient dimension.", f)
+		return w24P(kp, fmt.Sprintf("A quotient of a %d-dimensional space has dimension %d. What is the dimension of the subspace quotiented out?", n, k), strconv.Itoa(n-k), fmt.Sprintf("Since dim(V/W) = dim(V) - dim(W), the subspace has dimension %d - %d = %d.", n, k, n-k), f)
 	default:
 		return w24P(kp, fmt.Sprintf("A %d-dimensional space is quotiented by a %d-dimensional subspace. How many dimensions does the quotient map forget?", n, k), strconv.Itoa(k), "The kernel has dimension k.", f)
 	}
 }
 
 func w24Exact(kp int) generator.Problem {
-	a, b, c := w24N(1, 50), w24N(1, 50), w24N(1, 50)
+	a, c := w24N(1, 50), w24N(1, 50)
+	b := a + c
 	f := map[string]string{}
 	w24I(f, "a", a)
 	w24I(f, "b", b)
 	w24I(f, "c", c)
 	switch kp {
 	case 1:
-		return w24P(kp, fmt.Sprintf("A short exact sequence has middle dimension %d and end dimensions %d and %d. What is the alternating sum of dimensions?", b, a, c), "0", "Exactness makes the alternating sum vanish.", f)
+		return w24P(kp, fmt.Sprintf("A short exact sequence has middle dimension %d and end dimensions %d and %d. What is the alternating sum of dimensions?", b, a, c), "0", fmt.Sprintf("Exactness makes the alternating sum vanish: %d - %d + %d = 0.", a, b, c), f)
 	case 2:
 		return w24P(kp, fmt.Sprintf("A short exact sequence has end dimensions %d and %d. What is the dimension of the middle space?", a, c), strconv.Itoa(a+c), "The middle dimension is the sum of the ends.", f)
 	default:
-		return w24P(kp, fmt.Sprintf("A short exact sequence has %d maps between its three nonzero spaces. How many maps does it contain?", a+b+c), "3", "Two inclusions and one quotient map.", f)
+		return w24P(kp, fmt.Sprintf("A short exact sequence of spaces of dimensions %d, %d and %d has how many linear maps between its three nonzero spaces?", a, b, c), "2", "One injective map from the first space to the middle space and one surjective map from the middle space to the third space connect the three nonzero spaces.", f)
 	}
 }
 
@@ -446,7 +447,7 @@ func w24Riesz(kp int) generator.Problem {
 	case 2:
 		return w24P(kp, fmt.Sprintf("The Riesz map on a %d-dimensional inner product space has what dimension as its domain?", n), strconv.Itoa(n), "The domain is the space itself.", f)
 	default:
-		return w24P(kp, fmt.Sprintf("How many inner products on a %d-dimensional space correspond to the same functional through the Riesz map?", n), "1", "The representing vector is unique.", f)
+		return w24P(kp, fmt.Sprintf("On a %d-dimensional space with a fixed inner product, how many representing vectors correspond to a given bounded linear functional through the Riesz map?", n), "1", "For a fixed inner product, the Riesz representation theorem gives a unique representing vector.", f)
 	}
 }
 
@@ -458,11 +459,11 @@ func w24Invariant(kp int) generator.Problem {
 	w24I(f, "k", k)
 	switch kp {
 	case 1:
-		return w24P(kp, fmt.Sprintf("A linear map on a %d-dimensional space preserves a subspace of dimension %d. What is the dimension of the restriction's domain?", k, n), strconv.Itoa(k), "The restriction acts on the invariant subspace.", f)
+		return w24P(kp, fmt.Sprintf("A linear map on a %d-dimensional space preserves a subspace of dimension %d. What is the dimension of the restriction's domain?", n, k), strconv.Itoa(k), "The restriction acts on the invariant subspace.", f)
 	case 2:
-		return w24P(kp, fmt.Sprintf("An invariant subspace of dimension %d is spanned by how many eigenvectors when it is an eigenspace?", k), "1", "An eigenspace is the span of one eigenvector per distinct eigenvalue; for a single eigenvalue the line count is one.", f)
+		return w24P(kp, fmt.Sprintf("An invariant subspace of dimension %d is an eigenspace. How many linearly independent eigenvectors are needed to span it?", k), strconv.Itoa(k), fmt.Sprintf("A basis of a %d-dimensional eigenspace consists of %d linearly independent eigenvectors.", k, k), f)
 	default:
-		return w24P(kp, fmt.Sprintf("A %d-dimensional invariant subspace sits in a %d-dimensional space. What is the dimension of a complementary invariant subspace in the semisimple case?", n, k), strconv.Itoa(n-k), "The complement has the remaining dimension.", f)
+		return w24P(kp, fmt.Sprintf("A %d-dimensional invariant subspace sits in a %d-dimensional space. What is the dimension of a complementary invariant subspace in the semisimple case?", k, n), strconv.Itoa(n-k), "The complement has the remaining dimension.", f)
 	}
 }
 
@@ -484,7 +485,7 @@ func w24Cyclic(kp int) generator.Problem {
 
 func w24Minimal(kp int) generator.Problem {
 	n := w24N(2, 60)
-	k := w24N(1, 50)
+	k := w24N(1, n)
 	f := map[string]string{}
 	w24I(f, "n", n)
 	w24I(f, "k", k)
@@ -494,7 +495,7 @@ func w24Minimal(kp int) generator.Problem {
 	case 2:
 		return w24P(kp, fmt.Sprintf("A minimal polynomial has %d distinct roots. How many eigenvalues does the matrix have?", k), strconv.Itoa(k), "The roots are the eigenvalues.", f)
 	default:
-		return w24P(kp, fmt.Sprintf("A matrix of order %d has minimal polynomial degree %d. How many factors does the characteristic polynomial share with it?", n, k), "1", "The minimal polynomial divides the characteristic polynomial.", f)
+		return w24P(kp, fmt.Sprintf("A matrix of order %d has minimal polynomial of degree %d. Because the minimal polynomial divides the characteristic polynomial, what is the degree of the quotient polynomial?", n, k), strconv.Itoa(n-k), fmt.Sprintf("The characteristic polynomial has degree %d and is divisible by the minimal polynomial of degree %d, so the quotient has degree %d - %d = %d.", n, k, n, k, n-k), f)
 	}
 }
 
