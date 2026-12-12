@@ -195,8 +195,8 @@ func w6Gaussian(kp int) generator.Problem {
 		return w6PM(kp, fmt.Sprintf("A Gaussian process is observed at %d time points. What is the dimension of its finite-dimensional distribution?", n), strconv.Itoa(n),
 			"One observation per time point gives an n-dimensional Gaussian vector.", f)
 	default:
-		return w6PM(kp, fmt.Sprintf("For Brownian motion with s=%d and t=%d, E[B_t|B_s] equals (s/t) B_s. What is t times the coefficient s/t?", s, t), strconv.Itoa(s),
-			"Multiply the coefficient by t.", f)
+		return w6PM(kp, fmt.Sprintf("For standard Brownian motion with s=%d and t=%d, E[B_s|B_t] equals (s/t) B_t. What is t times the coefficient s/t?", s, t), strconv.Itoa(s),
+			"Because s < t, Cov(B_s,B_t) = s and Var(B_t) = t, so E[B_s|B_t] = (s/t) B_t and t times the coefficient s/t equals s.", f)
 	}
 }
 
@@ -304,7 +304,12 @@ func w6Lindeberg(kp int) generator.Problem {
 		return w6PM(kp, fmt.Sprintf("A triangular array has total variance %d and largest individual variance %d. Does the small-check Lindeberg condition max*10 < total hold? Enter 1 for yes and 0 for no.", total, max), strconv.Itoa(ok),
 			"Compare the largest variance with one tenth of the total.", f)
 	case 2:
-		return w6PM(kp, fmt.Sprintf("A triangular array has total variance %d and largest individual variance %d. What is the integer ratio total/max?", total, max), strconv.Itoa(total/max),
+		max = w6PRem(1, 5)
+		q := w6PRem(4, 15)
+		total = q * max
+		f["total"] = strconv.Itoa(total)
+		f["max"] = strconv.Itoa(max)
+		return w6PM(kp, fmt.Sprintf("A triangular array has total variance %d and largest individual variance %d. What is the exact ratio total/max?", total, max), strconv.Itoa(q),
 			"Divide the total variance by the maximum variance.", f)
 	default:
 		fail := 0
@@ -346,7 +351,11 @@ func w6LocalCLT(kp int) generator.Problem {
 		return w6PM(kp, fmt.Sprintf("For a sample of size n=%d, the local central limit normalising factor is proportional to n to what exponent denominator? Enter the denominator.", n), "2",
 			"The factor is proportional to n^(-1/2), so the exponent denominator is 2.", f)
 	case 2:
-		return w6PM(kp, fmt.Sprintf("For %d lattice variables each of variance %d, what is the variance of their sum?", n, v), strconv.Itoa(n*v),
+		noun := "independent lattice variables"
+		if n == 1 {
+			noun = "independent lattice variable"
+		}
+		return w6PM(kp, fmt.Sprintf("For %d %s each of variance %d, what is the variance of their sum?", n, noun, v), strconv.Itoa(n*v),
 			"Variances add for independent variables.", f)
 	default:
 		return w6PM(kp, fmt.Sprintf("For a sample of size n=%d, the local central limit normalising factor is proportional to n^(-1/2). What is the positive exponent numerator?", n), "1",
@@ -408,6 +417,15 @@ func w6BayesRisk(kp int) generator.Problem {
 		return w6PM(kp, fmt.Sprintf("Hypothesis 2 has prior (10-%d)/10. Action 2 loses %d under hypothesis 2 and 0 otherwise. What is 10 times its Bayes risk?", p, l2), strconv.Itoa(r2),
 			"Risk is prior times loss.", f)
 	default:
+		if r1 == r2 {
+			if l2 < 6 {
+				l2++
+			} else {
+				l2--
+			}
+			r2 = (10 - p) * l2
+			f["loss2"] = strconv.Itoa(l2)
+		}
 		action := 1
 		if r2 < r1 {
 			action = 2

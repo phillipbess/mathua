@@ -216,10 +216,10 @@ func characteristicSumsProblem() generator.Problem {
 		{"The characteristic function of X + c is e^{ict} phi_X(t)", true, "a shift multiplies by a phase"},
 		{"The characteristic function of -X is the complex conjugate of phi_X", true, "conjugate the exponential"},
 		{"The product of two characteristic functions need not be a characteristic function", false, "it is the characteristic function of the sum of independent copies"},
-		{"The characteristic function of a Cauchy sum is the product of the factors", true, "independence gives the product"},
+		{"The characteristic function of a sum of independent Cauchy variables is the product of their characteristic functions", true, "independence gives the product"},
 		{"The characteristic function of a sum is the sum of the characteristic functions", false, "that is not how Fourier transforms behave"},
 		{"If X and Y are independent then phi_{X-Y} = phi_X conjugate(phi_Y)", true, "apply the shift and conjugate rules"},
-		{"The characteristic function of an average is phi(t/n)^n", true, "scale the sum"},
+		{"For iid variables with characteristic function phi, the characteristic function of their sample average is phi(t/n)^n", true, "independence gives the power and scaling divides t by n"},
 		{"Independence is irrelevant for characteristic functions of sums", false, "the product formula needs it"},
 		{"The characteristic function of a sum of independent indicators is a product of Bernoulli factors", true, "each factor is 1 - p + p e^{it}"},
 	}
@@ -243,7 +243,7 @@ func continuityTheoremProblem() generator.Problem {
 		{"The theorem can fail if the limiting function is not continuous at 0", true, "point masses can drift to infinity"},
 		{"The continuity theorem requires finite means", false, "no moments are needed"},
 		{"The characteristic function of the limit is the pointwise limit of the characteristic functions", true, "this is the conclusion"},
-		{"Weak convergence and pointwise convergence of characteristic functions are equivalent", true, "Levy's theorem in both directions"},
+		{"Weak convergence is equivalent to pointwise convergence of characteristic functions to a limit continuous at 0", true, "Levy's continuity theorem in both directions"},
 	}
 	return countProbVerdicts("How many of these statements about the continuity theorem are true?", pool)
 }
