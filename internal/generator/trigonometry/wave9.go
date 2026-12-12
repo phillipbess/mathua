@@ -613,8 +613,8 @@ func w9SphericalRight(kp int) generator.Problem {
 	f := map[string]string{}
 	switch kp {
 	case 1:
-		a := w9R(40, 80)
-		b := w9R(40, 80)
+		a := w9R(46, 86)
+		b := w9R(46, 86)
 		w9I(f, "A", a)
 		w9I(f, "B", b)
 		ans := a + b
@@ -667,9 +667,9 @@ func w9SphericalPolar(kp int) generator.Problem {
 			strconv.Itoa(ans),
 			fmt.Sprintf("180 - %d = %d.", a, ans), f)
 	default:
-		a := w9R(40, 80)
-		b := w9R(40, 80)
-		c := w9R(40, 80)
+		a := w9R(65, 115)
+		b := w9R(65, 115)
+		c := w9R(65, 115)
 		w9I(f, "A", a)
 		w9I(f, "B", b)
 		w9I(f, "C", c)
@@ -783,6 +783,9 @@ func w9Signed(kp int) generator.Problem {
 			fmt.Sprintf("The magnitude is %d degrees.", k), f)
 	default:
 		k := w9R(37, 100) * 10
+		for k%360 == 0 {
+			k = w9R(37, 100) * 10
+		}
 		w9I(f, "k", k)
 		ans := (360 - k%360) % 360
 		return w9P(kp,
@@ -805,7 +808,11 @@ func w9Conditional(kp int) generator.Problem {
 			fmt.Sprintf("B = 90 - %d = %d.", a, ans), f)
 	case 2:
 		a := w9R(30, 90)
-		b := w9R(30, 90)
+		bMax := 90
+		if 179-a < bMax {
+			bMax = 179 - a
+		}
+		b := w9R(30, bMax)
 		w9I(f, "A", a)
 		w9I(f, "B", b)
 		ans := 180 - a - b

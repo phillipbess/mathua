@@ -2,6 +2,7 @@ package trigonometry
 
 import (
 	"fmt"
+	"math"
 	"regexp"
 	"runtime"
 	"strconv"
@@ -14,8 +15,8 @@ import (
 	"github.com/chuma-beep/mathua/internal/solutions"
 )
 
-// Report 456: a triangle whose sides meet at 180 degrees has zero height, but
-// the generator returned r^2/2 for every angle in its list.
+// Report 456: a triangle whose sides meet at 180 degrees has zero height, and
+// interior angles must stay strictly inside (0, 180) with area (1/2) r^2 sin(theta).
 func TestSegmentAreaTriangleRespectsAngle(t *testing.T) {
 	g := &trigBridgeGen{kind: "segment_area"}
 	re := regexp.MustCompile(`two sides of length (\d+) meeting at (\d+) degrees`)
@@ -27,10 +28,10 @@ func TestSegmentAreaTriangleRespectsAngle(t *testing.T) {
 		}
 		r, _ := strconv.Atoi(m[1])
 		angle, _ := strconv.Atoi(m[2])
-		want := r * r / 2
-		if angle == 180 {
-			want = 0
+		if angle <= 0 || angle >= 180 {
+			t.Fatalf("%q uses non-interior triangle angle %d", p.Question, angle)
 		}
+		want := int(math.Round(0.5 * float64(r*r) * math.Sin(float64(angle)*math.Pi/180)))
 		if p.Answer != strconv.Itoa(want) {
 			t.Fatalf("%q answered %s, want %d", p.Question, p.Answer, want)
 		}

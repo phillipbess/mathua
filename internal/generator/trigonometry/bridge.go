@@ -222,6 +222,9 @@ func (g *trigBridgeGen) Generate(ctx generator.GeneratorContext) generator.Probl
 		default:
 			p := 1 + rand.Intn(9)
 			fn := []string{"sin", "tan", "csc", "cot"}[rand.Intn(4)]
+			if fn == "csc" {
+				p += 10
+			}
 			return trigProb(o, fmt.Sprintf("Suppose %s(a) = %d/10. What is %s(-a)? (enter a decimal)", fn, p, fn), trigDecimal(-float64(p)/10), fmt.Sprintf("%s is odd, so %s(-a) = -%s(a) = -%.1f.", fn, fn, fn, float64(p)/10))
 		}
 	case "frequency":
@@ -277,23 +280,14 @@ func (g *trigBridgeGen) Generate(ctx generator.GeneratorContext) generator.Probl
 			return trigProb(o, fmt.Sprintf("A sector of a circle of radius %d has central angle %d degrees. What is its area divided by pi? (enter a number)", r, angle), strconv.Itoa(ans), fmt.Sprintf("Area is (theta/360) pi r^2, so the coefficient is %d x %d^2 / 360 = %d.", angle, r, ans))
 		case 2:
 			r := 2 * (1 + rand.Intn(9))
-			angle := []int{90, 180, 270}[rand.Intn(3)]
-			// Area is (1/2) r^2 |sin(theta)|. The old code returned r^2/2 for
-			// all three angles, so a triangle with a straight 180 degree angle
-			// was credited with positive area. Report 456 answered 0 and was
-			// marked wrong.
-			ans := r * r / 2
-			var reason string
-			switch angle {
-			case 180:
-				ans = 0
-				reason = "the sides meet in a straight line, so the height is zero"
-			case 270:
-				reason = "sin(270) is -1 and the area uses its magnitude"
-			default:
+			angle := []int{30, 90, 150}[rand.Intn(3)]
+			ans := r * r / 4
+			reason := fmt.Sprintf("sin(%d) is 1/2", angle)
+			if angle == 90 {
+				ans = r * r / 2
 				reason = "sin(90) is 1"
 			}
-			return trigProb(o, fmt.Sprintf("A triangle has two sides of length %d meeting at %d degrees. What is its area? (enter a number)", r, angle), strconv.Itoa(ans), fmt.Sprintf("Area is (1/2) r^2 |sin(theta)|; %s, giving %d.", reason, ans))
+			return trigProb(o, fmt.Sprintf("A triangle has two sides of length %d meeting at %d degrees. What is its area? (enter a number)", r, angle), strconv.Itoa(ans), fmt.Sprintf("Area is (1/2) r^2 sin(theta); %s, giving %d.", reason, ans))
 		default:
 			r := 2 * (1 + rand.Intn(9))
 			ans := r * r / 2
