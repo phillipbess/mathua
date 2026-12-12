@@ -641,7 +641,7 @@ func computedVarietyClaims(id string) []conceptClaim {
 				distractors: []string{fmt.Sprintf("-2*%d/x^3", k), fmt.Sprintf("%d/x^3", k), fmt.Sprintf("2*%d/x^2", k)},
 			},
 			{
-				question:    fmt.Sprintf("If x^2+y^2=%d, what is y' at (0,%d)?", r, r),
+				question:    fmt.Sprintf("If x^2+y^2=%d, what is y' at (0,%d)?", r*r, r),
 				correct:     "0",
 				reason:      "At the top of the circle the tangent is horizontal.",
 				distractors: []string{"1", "-1", "undefined"},

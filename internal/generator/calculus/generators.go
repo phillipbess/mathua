@@ -534,20 +534,24 @@ func (g *integralIndefiniteGen) Generate(ctx generator.GeneratorContext) generat
 	scale := int(1 + ctx.Difficulty*5)
 	a := rand.Intn(max(1, scale*2)) + 1
 	n := rand.Intn(max(1, scale)) + 1
-	num := a
 	den := n + 1
 	exp := n + 1
+	gcdVal := mathutil.GCD(a, den)
+	rNum := a / gcdVal
+	rDen := den / gcdVal
 	var answer string
-	if num%den == 0 {
-		coef := num / den
-		answer = fmt.Sprintf("%dx^%d+C", coef, exp)
-	} else {
-		answer = fmt.Sprintf("(%d/%d)x^%d+C", num, den, exp)
+	switch {
+	case rDen == 1 && rNum == 1:
+		answer = fmt.Sprintf("x^%d+C", exp)
+	case rDen == 1:
+		answer = fmt.Sprintf("%dx^%d+C", rNum, exp)
+	default:
+		answer = fmt.Sprintf("(%d/%d)x^%d+C", rNum, rDen, exp)
 	}
 	return generator.Problem{
 		Question:    fmt.Sprintf("Find \\(\\int %d x^{%d} \\, dx\\).", a, n),
 		Answer:      answer,
-		Explanation: fmt.Sprintf("Power rule for integration: ∫%dx^%d dx = %d/(%d)·x^(%d+1)+C = %s.", a, n, a, n, n, answer),
+		Explanation: fmt.Sprintf("Power rule for integration: ∫%dx^%d dx = %d/(%d+1)·x^(%d+1)+C = %s.", a, n, a, n, n, answer),
 	}
 }
 
@@ -834,37 +838,51 @@ func (g *integralVolumeGen) Generate(ctx generator.GeneratorContext) generator.P
 type derivImplicitGen struct{}
 
 func (g *derivImplicitGen) Generate(ctx generator.GeneratorContext) generator.Problem {
-	scale := int(1 + ctx.Difficulty*5)
-	r := rand.Intn(max(1, scale*2)) + 3
-	a := rand.Intn(max(1, scale*2)) + 1
-	b := r*r - a*a
-	// Ensure integer b
-	for b <= 0 {
-		a = rand.Intn(r) + 1
-		b = r*r - a*a
+	triples := [][3]int{
+		{3, 4, 5},
+		{5, 12, 13},
+		{8, 15, 17},
+		{7, 24, 25},
+		{20, 21, 29},
 	}
-	bSqrt := 1
-	for i := 2; i*i <= b; i++ {
-		if i*i == b {
-			bSqrt = i
-			break
-		}
+	t := triples[rand.Intn(len(triples))]
+	k := randRange(ctx.Difficulty, 1, 3)
+	x, y, r := t[0]*k, t[1]*k, t[2]*k
+	if rand.Intn(2) == 0 {
+		x, y = y, x
 	}
-	if bSqrt == 1 {
-		bSqrt = b
+	if rand.Intn(2) == 0 {
+		x = -x
 	}
-	// dy/dx = -a/bSqrt
-	gcd := mathutil.GCD(mathutil.Abs(a), bSqrt)
-	num := -a / gcd
-	den := bSqrt / gcd
+	if rand.Intn(2) == 0 {
+		y = -y
+	}
+	// dy/dx = -x/y, normalized with positive denominator.
+	num := -x
+	den := y
+	if den < 0 {
+		num = -num
+		den = -den
+	}
+	gcdVal := mathutil.GCD(mathutil.Abs(num), den)
+	num /= gcdVal
+	den /= gcdVal
 	answer := fmt.Sprintf("%d/%d", num, den)
 	if den == 1 {
 		answer = fmt.Sprintf("%d", num)
 	}
+	xStr := strconv.Itoa(x)
+	if x < 0 {
+		xStr = fmt.Sprintf("(%d)", x)
+	}
+	yStr := strconv.Itoa(y)
+	if y < 0 {
+		yStr = fmt.Sprintf("(%d)", y)
+	}
 	return generator.Problem{
-		Question:    fmt.Sprintf("Find \\(dy/dx\\) at \\((%d,%d)\\) for \\(x^{2}+y^{2}=%d\\).", a, bSqrt, r*r),
+		Question:    fmt.Sprintf("Find \\(dy/dx\\) at \\((%d,%d)\\) for \\(x^{2}+y^{2}=%d\\).", x, y, r*r),
 		Answer:      answer,
-		Explanation: fmt.Sprintf("2x+2y·dy/dx=0 → dy/dx=-x/y. At (%d,%d): dy/dx=-%d/%d=%s.", a, bSqrt, a, bSqrt, answer),
+		Explanation: fmt.Sprintf("2x+2y·dy/dx=0 → dy/dx=-x/y. At (%d,%d): dy/dx=-%s/%s=%s.", x, y, xStr, yStr, answer),
 	}
 }
 
@@ -2113,12 +2131,19 @@ func (g *bigOGen) Generate(ctx generator.GeneratorContext) generator.Problem {
 	type entry struct {
 		q, a, e string
 	}
+	c := randRange(ctx.Difficulty, 2, 9)
+	d := randRange(ctx.Difficulty, 1, 5)
+	n := randRange(ctx.Difficulty, 2, 5)
 	table := []entry{
 		{"What does f(x)=O(g(x)) as x→∞ mean? (yes/no: |f| bounded by M|g| for large x)", "yes", "f=O(g) means there exists M>0 and x₀ such that |f(x)|≤M·|g(x)| for all x>x₀."},
 		{"Is x²=O(x³) as x→∞?", "yes", "x² ≤ 1·x³ for x≥1, so x²=O(x³)."},
 		{"Is x³=O(x²) as x→∞?", "no", "x³/x² = x → ∞, so no constant M can bound x³ by x² for all large x."},
 		{"Is sin(x)=O(1) as x→∞?", "yes", "|sin(x)| ≤ 1, so sin(x)=O(1). In fact, any bounded function is O(1)."},
-		{"What is the big-O notation primarily used for?", "describing asymptotic growth rates", "Big-O notation describes the limiting behavior of functions, which function dominates as the argument grows."},
+		{
+			fmt.Sprintf("For \\(f(x) = %dx^{%d} + %dx\\), what is the smallest integer \\(k\\) such that \\(f(x) = O(x^{k})\\) as \\(x \\to \\infty\\)? (enter an integer)", c, n, d),
+			strconv.Itoa(n),
+			fmt.Sprintf("As \\(x \\to \\infty\\), the leading term \\(%dx^{%d}\\) dominates \\(%dx\\), so \\(|f(x)|/x^{%d} \\to %d\\) while \\(|f(x)|/x^{k} \\to \\infty\\) for any \\(k < %d\\). Thus the smallest integer exponent is %d.", c, n, d, n, c, n, n),
+		},
 	}
 	e := table[rand.Intn(len(table))]
 	return generator.Problem{Question: e.q, Answer: e.a, Explanation: e.e}
@@ -2648,8 +2673,12 @@ func (g *derivInverseFuncGen) Generate(ctx generator.GeneratorContext) generator
 	n := randRange(ctx.Difficulty, 2, 9)
 	a := randRange(ctx.Difficulty, 2, 6)
 	y := intPow(a, n)
+	domain := ""
+	if n%2 == 0 {
+		domain = " for \\(x \\ge 0\\)"
+	}
 	return generator.Problem{
-		Question:    fmt.Sprintf("If \\(f(x)=x^{%d}\\) and \\(g\\) is its inverse, what is \\(g'(%d)\\)?", n, y),
+		Question:    fmt.Sprintf("If \\(f(x)=x^{%d}\\)%s and \\(g\\) is its inverse, what is \\(g'(%d)\\)?", n, domain, y),
 		Answer:      fmt.Sprintf("1/%d", n*intPow(a, n-1)),
 		Explanation: fmt.Sprintf("\\(f'(x) = %s\\); at \\(x=%d\\), \\(f(%d)=%d\\) and \\(f'(%d)=%d\\), so \\(g'(%d)=1/%d\\).", powTerm(n, n-1), a, a, y, a, n*intPow(a, n-1), y, n*intPow(a, n-1)),
 	}
@@ -2860,21 +2889,29 @@ type derivNewtonGen struct{}
 
 func (g *derivNewtonGen) Generate(ctx generator.GeneratorContext) generator.Problem {
 	// One Newton step for f(x)=x^2-c from x0: x1 = x0 - (x0^2-c)/(2 x0).
-	c := randRange(ctx.Difficulty, 2, 9)
-	x0 := randRange(ctx.Difficulty, 1, 4)
+	// Restrict x0 to {1, 2, 4, 5} so 2*x0 in {2, 4, 8, 10} always produces an
+	// exact terminating decimal with at most three decimal places.
+	c := randRange(ctx.Difficulty, 2, 12)
+	x0Choices := []int{1, 2, 4, 5}
+	x0 := x0Choices[randRange(ctx.Difficulty, 0, len(x0Choices)-1)]
 	if x0*x0 == c {
 		// x0 would already be the root, which makes the step a no-op.
-		x0 = x0%4 + 1
+		x0 = 4
 	}
+	fx0 := x0*x0 - c
 	x1 := (float64(x0*x0) + float64(c)) / float64(2*x0)
+	stepExpr := fmt.Sprintf("%d-%d/%d", x0, fx0, 2*x0)
+	if fx0 < 0 {
+		stepExpr = fmt.Sprintf("%d-(%d)/%d", x0, fx0, 2*x0)
+	}
 	return generator.Problem{
 		Question: fmt.Sprintf("One Newton step for \\(f(x)=x^{2}-%d\\) from \\(x_{0}=%d\\). (enter a number)", c, x0),
 		Answer:   decimal(x1, 4),
 		Explanation: fmt.Sprintf(
 			"Subgoal 1: Newton's method uses \\(x_{1}=x_{0}-f(x_{0})/f'(x_{0})\\) with \\(f'(x)=2x\\).\\n"+
 				"Subgoal 2: \\(f(%d)=%d-%d=%d\\) and \\(f'(%d)=%d\\).\\n"+
-				"Subgoal 3: \\(x_{1}=%d-%d/%d=%s\\).",
-			x0, x0*x0, c, x0*x0-c, x0, 2*x0, x0, x0*x0-c, 2*x0, decimal(x1, 4)),
+				"Subgoal 3: \\(x_{1}=%s=%s\\).",
+			x0, x0*x0, c, fx0, x0, 2*x0, stepExpr, decimal(x1, 4)),
 	}
 }
 
@@ -2913,7 +2950,7 @@ func (g *derivImplicitSecondGen) Generate(ctx generator.GeneratorContext) genera
 		}
 	}
 	return generator.Problem{
-		Question: fmt.Sprintf("For \\(x^{2}+y^{2}=%d\\), what is \\(d^{2}y/dx^{2}\\) in terms of \\(x,y\\)?", r*r),
+		Question: fmt.Sprintf("For \\(x^{2}+y^{2}=%d\\), what is \\(d^{2}y/dx^{2}\\) in terms of \\(y\\) alone (using \\(x^{2}+y^{2}=%d\\) to simplify)?", r*r, r*r),
 		Answer:   fmt.Sprintf("-%d/y^3", r*r),
 		Explanation: fmt.Sprintf(
 			"Subgoal 1: From \\(y'=-x/y\\), differentiate again: \\(y''=-(y-xy')/y^{2}\\).\\n"+
@@ -3918,9 +3955,9 @@ func (g *epsilonDeltaGen) Generate(ctx generator.GeneratorContext) generator.Pro
 	switch rand.Intn(3) {
 	case 0:
 		return generator.Problem{
-			Question:    fmt.Sprintf("Prove \\(\\lim_{x\\to %d}%dx = %d\\): what number \\(N\\) satisfies \\(\\delta=\\varepsilon/N\\)? (enter a number)", a, k, k*a),
+			Question:    fmt.Sprintf("Prove \\(\\lim_{x\\to %d}%dx = %d\\): what is the smallest positive number \\(N\\) such that \\(\\delta=\\varepsilon/N\\) works for every \\(\\varepsilon>0\\)? (enter a number)", a, k, k*a),
 			Answer:      strconv.Itoa(k),
-			Explanation: fmt.Sprintf("\\(|%dx-%d| = %d|x-%d| < \\varepsilon\\) when \\(|x-%d|<\\varepsilon/%d\\), so \\(N=%d\\).", k, k*a, k, a, a, k, k),
+			Explanation: fmt.Sprintf("\\(|%dx-%d| = %d|x-%d| < \\varepsilon\\) holds for all \\(0<|x-%d|<\\varepsilon/N\\) whenever \\(N \\ge %d\\), so the smallest such \\(N\\) is %d.", k, k*a, k, a, a, k, k),
 		}
 	case 1:
 		return generator.Problem{
@@ -3929,10 +3966,12 @@ func (g *epsilonDeltaGen) Generate(ctx generator.GeneratorContext) generator.Pro
 			Explanation: "For every tolerance there is a distance keeping the output within it: given \\(\\varepsilon>0\\) there is \\(\\delta>0\\) with \\(0<|x-x_0|<\\delta\\) implying \\(|f(x)-L|<\\varepsilon\\).",
 		}
 	default:
+		b := randRange(ctx.Difficulty, 1, 9)
+		limitVal := k*a + b
 		return generator.Problem{
-			Question:    "In epsilon-delta, what does delta control?",
-			Answer:      "how close x must be to x_0",
-			Explanation: "\\(\\delta\\) bounds the input distance while \\(\\varepsilon\\) bounds the output error.",
+			Question:    fmt.Sprintf("For \\(\\lim_{x\\to %d}(%dx+%d) = %d\\) with \\(\\varepsilon = 1\\), what is the largest \\(\\delta > 0\\) such that \\(0<|x-%d|<\\delta\\) implies \\(|(%dx+%d)-%d|<1\\)?", a, k, b, limitVal, a, k, b, limitVal),
+			Answer:      fmt.Sprintf("1/%d", k),
+			Explanation: fmt.Sprintf("\\(|(%dx+%d)-%d| = %d|x-%d| < 1\\) holds precisely when \\(|x-%d| < 1/%d\\), so the largest valid \\(\\delta\\) is \\(1/%d\\).", k, b, limitVal, k, a, a, k, k),
 		}
 	}
 }
