@@ -1,15 +1,20 @@
 {
   "concept": "frac.mult.cancel",
-  "setup": "You are multiplying two fractions where a numerator and a denominator share a factor.",
+  "setup": "You are multiplying \\(\\frac{[[a]]}{[[b]]} \\times \\frac{[[c]]}{[[d]]}\\), where the numerator [[c]] and denominator [[b]] share the factor [[cancel_gcd]].",
   "steps": [
     {
-      "fact": "out_num",
-      "say": "Cancelling a common factor from a numerator and a denominator before multiplying keeps the numbers small and gives the same product as multiplying first."
+      "fact": "cancel_gcd",
+      "say": "Divide both [[c]] and [[b]] by [[cancel_gcd]] before multiplying: \\(\\frac{[[a]]}{[[b]]} \\times \\frac{[[c]]}{[[d]]}\\) becomes \\(\\frac{[[a]]}{[[b_red]]} \\times \\frac{[[c_red]]}{[[d]]}\\)."
     },
     {
-      "fact": "out_den",
-      "say": "After cancelling, the product is \\(\\frac{[[out_num]]}{[[out_den]]}\\). Cancelling afterwards would reach the same fraction, so the choice is about how large the intermediate numbers get."
+      "fact": "mid_num",
+      "say": "Now multiply straight across: [[a]] × [[c_red]] = [[mid_num]] on top and [[b_red]] × [[d]] = [[mid_den]] underneath."
+    },
+    {
+      "fact": "rem_gcd",
+      "optional": true,
+      "say": "Dividing numerator and denominator by the remaining common factor [[rem_gcd]] reduces \\(\\frac{[[mid_num]]}{[[mid_den]]}\\) to \\(\\frac{[[out_num]]}{[[out_den]]}\\)."
     }
   ],
-  "answer": "So the product is \\(\\frac{[[out_num]]}{[[out_den]]}\\)."
+  "answer": "So the product in lowest terms is \\(\\frac{[[out_num]]}{[[out_den]]}\\)."
 }

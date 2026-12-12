@@ -1,6 +1,6 @@
 {
   "concept": "frac.sub.missing_minuend",
-  "setup": "The number a subtraction starts from is missing.",
+  "setup": "The fraction a subtraction starts from is missing.",
   "steps": [
     {
       "fact": "a",
@@ -8,12 +8,23 @@
     },
     {
       "fact": "",
-      "say": "A subtraction reads start minus part equals difference, so the start is the part plus the difference."
+      "say": "A subtraction reads start minus part equals difference, so the missing minuend is the subtrahend plus the difference."
     },
     {
-      "fact": "",
-      "say": "Adding the subtrahend back to the difference reverses the subtraction."
+      "fact": "same_den",
+      "optional": true,
+      "say": "Over the shared denominator [[target_den]], add the numerators: [[a]] + [[c]] = [[answer]], so the missing minuend is [[answer]]/[[target_den]]."
+    },
+    {
+      "fact": "diff_den",
+      "optional": true,
+      "say": "Over the common denominator [[target_den]], rewrite [[a]]/[[b]] as [[ad]]/[[target_den]] and [[c]]/[[d]] as [[cb]]/[[target_den]], then add: [[ad]] + [[cb]] = [[answer]]."
+    },
+    {
+      "fact": "whole_diff",
+      "optional": true,
+      "say": "Rewrite [[w]] as [[wb]]/[[target_den]] and add [[a]]/[[target_den]]: [[wb]] + [[a]] = [[answer]]."
     }
   ],
-  "answer": "So the missing minuend is [[answer]]."
+  "answer": "So the numerator of the missing minuend over [[target_den]] is [[answer]]."
 }

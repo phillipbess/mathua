@@ -1,14 +1,20 @@
 {
   "concept": "frac.of_fraction",
-  "setup": "You are taking a fraction of another fraction.",
+  "setup": "You are finding \\(\\frac{[[a]]}{[[b]]}\\) of \\(\\frac{[[c]]}{[[d]]}\\).",
   "steps": [
     {
-      "fact": "out_num",
-      "say": "The word of means multiply, so the two fractions are multiplied: the numerators together and the denominators together."
+      "fact": "raw_num",
+      "say": "The word of means multiply, so multiply numerators and denominators: [[a]] × [[c]] = [[raw_num]] and [[b]] × [[d]] = [[raw_den]], which reduces to \\(\\frac{[[out_num]]}{[[out_den]]}\\)."
     },
     {
-      "fact": "out_den",
-      "say": "The product reduces to \\(\\frac{[[out_num]]}{[[out_den]]}\\). The answer is smaller than either fraction, which is the check worth making: a fraction of a fraction is less than both."
+      "fact": "both_proper",
+      "optional": true,
+      "say": "Because both fractions are less than 1, the product is smaller than either factor."
+    },
+    {
+      "fact": "has_improper",
+      "optional": true,
+      "say": "Because at least one fraction is 1 or greater, the product is not smaller than both factors."
     }
   ],
   "answer": "So the answer is \\(\\frac{[[out_num]]}{[[out_den]]}\\)."

@@ -183,7 +183,13 @@ func (g *fracBridgeGen) Generate(ctx generator.GeneratorContext) generator.Probl
 			b := 2 + rand.Intn(8)
 			c := 1 + rand.Intn(8)
 			d := 2 + rand.Intn(8)
-			return fracProb(o, fmt.Sprintf("What is minus %d/%d times %d/%d? (enter a reduced fraction)", a, b, c, d), fracValue(-a*c, b*d), fmt.Sprintf("Multiply the magnitudes and count one negative factor: %d/%d.", a*c, b*d))
+			rawNum, rawDen := a*c, b*d
+			ans := fracValue(-rawNum, rawDen)
+			expl := fmt.Sprintf("Multiply the magnitudes to get %d/%d and apply the single negative sign to get %s.", rawNum, rawDen, ans)
+			if mathutil.GCD(rawNum, rawDen) > 1 {
+				expl = fmt.Sprintf("Multiply the magnitudes to get %d/%d, apply the single negative sign to get -%d/%d, then reduce to %s.", rawNum, rawDen, rawNum, rawDen, ans)
+			}
+			return fracProb(o, fmt.Sprintf("What is minus %d/%d times %d/%d? (enter a reduced fraction)", a, b, c, d), ans, expl)
 		default:
 			terms := make([]string, 4)
 			count := 0

@@ -1,19 +1,26 @@
 {
   "concept": "frac.mixed.estimate",
-  "setup": "Two mixed numbers are combined and the result is estimated.",
+  "setup": "Combine the mixed numbers [[w1]] [[a]]/[[b]] and [[w2]] [[c]]/[[d]].",
   "steps": [
     {
       "fact": "w1",
       "say": "The mixed numbers have whole parts [[w1]] and [[w2]]."
     },
     {
-      "fact": "",
-      "say": "The whole parts carry most of the size, so adding or subtracting them first gives a close estimate."
+      "fact": "ask_round_sum",
+      "optional": true,
+      "say": "Adding the whole and fractional parts gives about [[sum_approx]], which rounds to [[answer]]."
     },
     {
-      "fact": "",
-      "say": "The fractional parts then adjust that estimate, and the nearest whole number is reported."
+      "fact": "ask_round_diff",
+      "optional": true,
+      "say": "The absolute difference between the two mixed numbers is about [[diff_approx]], which rounds to [[answer]]."
+    },
+    {
+      "fact": "ask_compare",
+      "optional": true,
+      "say": "The whole parts add to [[whole_sum]] and the fractional parts add to [[frac_num]]/[[frac_den]], so the sum is [[cmp_phrase]] [[threshold]]."
     }
   ],
-  "answer": "So the estimate is [[answer]]."
+  "answer": "[[closing]]"
 }

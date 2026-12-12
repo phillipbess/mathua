@@ -117,18 +117,33 @@ func (g *w9rPercentOfFractionGen) Generate(ctx generator.GeneratorContext) (prob
 	w9rFI(f, "b", b)
 	num := p * a
 	den := 100 * b
+	w9rFI(f, "num", num)
+	w9rFI(f, "den", den)
+	w9rFI(f, "two_num", 2*num)
 	switch kp {
 	case 1:
+		f["ask_num"] = "1"
+		f["closing"] = fmt.Sprintf("So the unsimplified numerator is %d.", num)
 		return w9rFP(kp, fmt.Sprintf("What is \\(%d\\%%\\) of \\(%d/%d\\)? Give the numerator before simplification over \\(100\\cdot%d\\). (enter a number)", p, a, b, b), strconv.Itoa(num),
 			fmt.Sprintf("The unsimplified product is \\(%d\\cdot%d/(100\\cdot%d)=%d/%d\\).", p, a, b, num, den), f)
 	case 2:
+		f["ask_den"] = "1"
+		f["closing"] = fmt.Sprintf("So the unsimplified denominator is %d.", den)
 		return w9rFP(kp, fmt.Sprintf("What is the denominator before simplification of \\(%d\\%%\\) of \\(%d/%d\\)? (enter a number)", p, a, b), strconv.Itoa(den),
 			fmt.Sprintf("The denominator is \\(100\\cdot%d=%d\\).", b, den), f)
 	default:
 		code := 0
+		cmpPhrase := "not greater than"
+		yesNo := "no"
 		if 2*num > den {
 			code = 1
+			cmpPhrase = "greater than"
+			yesNo = "yes"
 		}
+		f["ask_half"] = "1"
+		f["cmp_phrase"] = cmpPhrase
+		f["yes_no"] = yesNo
+		f["closing"] = fmt.Sprintf("So the answer is %d (%s).", code, yesNo)
 		return w9rFP(kp, fmt.Sprintf("Is \\(%d\\%%\\) of \\(%d/%d\\) greater than one half? Enter 1 for yes and 0 for no.", p, a, b), strconv.Itoa(code),
 			fmt.Sprintf("Compare \\(2\\cdot%d=%d\\) with \\(%d\\).", num, 2*num, den), f)
 	}

@@ -57,13 +57,25 @@ func (g *ofFractionGen) Generate(ctx generator.GeneratorContext) generator.Probl
 	b := smallInt(2, 5+int(ctx.Difficulty*5))
 	c := smallInt(1, 3+int(ctx.Difficulty*4))
 	d := smallInt(2, 5+int(ctx.Difficulty*5))
-	n, dd := reduce(a*c, b*d)
+	rawNum, rawDen := a*c, b*d
+	n, dd := reduce(rawNum, rawDen)
+	facts := map[string]string{
+		"a": strconv.Itoa(a), "b": strconv.Itoa(b),
+		"c": strconv.Itoa(c), "d": strconv.Itoa(d),
+		"raw_num": strconv.Itoa(rawNum), "raw_den": strconv.Itoa(rawDen),
+		"out_num": strconv.Itoa(n), "out_den": strconv.Itoa(dd),
+	}
+	if a < b && c < d {
+		facts["both_proper"] = "1"
+	} else {
+		facts["has_improper"] = "1"
+	}
 	return generator.Problem{
 		Question: fmt.Sprintf("What is \\(\\frac{%d}{%d}\\) of \\(\\frac{%d}{%d}\\)? Give your answer as a fraction in lowest terms.", a, b, c, d),
 		Answer:   fmt.Sprintf("%d/%d", n, dd),
 		Explanation: fmt.Sprintf("The word of means multiply, so this is %d/%d times %d/%d = %d/%d, which reduces to %d/%d. Multiplying fractions multiplies the numerators and the denominators separately.",
-			a, b, c, d, a*c, b*d, n, dd),
-		Facts: map[string]string{"out_num": strconv.Itoa(n), "out_den": strconv.Itoa(dd)},
+			a, b, c, d, rawNum, rawDen, n, dd),
+		Facts: facts,
 	}
 }
 
@@ -124,17 +136,36 @@ func (g *unitDecomposeGen) Generate(ctx generator.GeneratorContext) generator.Pr
 type multCancelGen struct{}
 
 func (g *multCancelGen) Generate(ctx generator.GeneratorContext) generator.Problem {
-	a := smallInt(1, 3+int(ctx.Difficulty*4))
-	b := smallInt(2, 5+int(ctx.Difficulty*4))
-	c := smallInt(1, 3+int(ctx.Difficulty*4))
-	d := b * smallInt(1, 3)
-	n, dd := reduce(a*c, b*d)
+	k := smallInt(2, 4+int(ctx.Difficulty*3))
+	b := k * smallInt(1, 4+int(ctx.Difficulty*2))
+	c := k * smallInt(1, 3+int(ctx.Difficulty*2))
+	a := smallInt(1, 4+int(ctx.Difficulty*4))
+	d := smallInt(2, 6+int(ctx.Difficulty*4))
+	cancelG := gcdInt(c, b)
+	bRed, cRed := b/cancelG, c/cancelG
+	midNum, midDen := a*cRed, bRed*d
+	remG := gcdInt(midNum, midDen)
+	n, dd := midNum/remG, midDen/remG
+	facts := map[string]string{
+		"a": strconv.Itoa(a), "b": strconv.Itoa(b),
+		"c": strconv.Itoa(c), "d": strconv.Itoa(d),
+		"cancel_gcd": strconv.Itoa(cancelG),
+		"b_red":      strconv.Itoa(bRed), "c_red": strconv.Itoa(cRed),
+		"mid_num": strconv.Itoa(midNum), "mid_den": strconv.Itoa(midDen),
+		"out_num": strconv.Itoa(n), "out_den": strconv.Itoa(dd),
+	}
+	expl := fmt.Sprintf("The second numerator %d and the first denominator %d share the factor %d, so cancelling turns (%d/%d) * (%d/%d) into (%d/%d) * (%d/%d) = %d/%d.",
+		c, b, cancelG, a, b, c, d, a, bRed, cRed, d, n, dd)
+	if remG > 1 {
+		facts["rem_gcd"] = strconv.Itoa(remG)
+		expl = fmt.Sprintf("The second numerator %d and the first denominator %d share the factor %d, so cancelling turns (%d/%d) * (%d/%d) into (%d/%d) * (%d/%d) = %d/%d, which reduces to %d/%d.",
+			c, b, cancelG, a, b, c, d, a, bRed, cRed, d, midNum, midDen, n, dd)
+	}
 	return generator.Problem{
-		Question: fmt.Sprintf("Multiply \\(\\frac{%d}{%d} \\times \\frac{%d}{%d}\\), cancelling common factors before multiplying if you can.", a, b, c, d),
-		Answer:   fmt.Sprintf("%d/%d", n, dd),
-		Explanation: fmt.Sprintf("The second numerator %d and the first denominator %d share a factor, so cancelling turns the product into %d/%d. Cancelling first keeps the numbers small, and the answer is the same as multiplying and reducing afterwards.",
-			c, b, n, dd),
-		Facts: map[string]string{"out_num": strconv.Itoa(n), "out_den": strconv.Itoa(dd)},
+		Question:    fmt.Sprintf("Multiply \\(\\frac{%d}{%d} \\times \\frac{%d}{%d}\\), cancelling common factors before multiplying if you can.", a, b, c, d),
+		Answer:      fmt.Sprintf("%d/%d", n, dd),
+		Explanation: expl,
+		Facts:       facts,
 	}
 }
 

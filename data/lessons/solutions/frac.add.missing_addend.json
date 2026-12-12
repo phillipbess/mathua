@@ -11,9 +11,20 @@
       "say": "The target sum has numerator [[c]]."
     },
     {
-      "fact": "",
-      "say": "Subtracting the known addend from the total leaves the missing addend, so the answer is the gap between them."
+      "fact": "same_den",
+      "optional": true,
+      "say": "Over the shared denominator [[target_den]], subtract the numerators: [[c]] − [[a]] = [[answer]], so the missing addend is [[answer]]/[[target_den]]."
+    },
+    {
+      "fact": "diff_den",
+      "optional": true,
+      "say": "Over the common denominator [[target_den]], rewrite [[c]]/[[d]] as [[cb]]/[[target_den]] and [[a]]/[[b]] as [[ad]]/[[target_den]], then subtract: [[cb]] − [[ad]] = [[answer]]."
+    },
+    {
+      "fact": "whole_addend",
+      "optional": true,
+      "say": "Subtracting [[a]]/[[b]] from [[c]]/[[b]] leaves [[diff_num]]/[[b]], which equals [[w]] whole units."
     }
   ],
-  "answer": "So the missing addend is [[answer]]."
+  "answer": "[[closing]]"
 }

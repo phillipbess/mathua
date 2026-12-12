@@ -11,17 +11,23 @@
       "say": "The fractional numerators combine to [[frac_num]] over [[l]]."
     },
     {
-      "fact": "carry",
-      "say": "The carry is [[carry]] because the fraction sum reaches or passes one whole."
+      "fact": "no_carry",
+      "optional": true,
+      "say": "The carry is 0 because [[frac_num]] is less than [[l]], so the fraction sum is below one whole."
+    },
+    {
+      "fact": "has_carry",
+      "optional": true,
+      "say": "The carry is [[carry]] because [[frac_num]] is at least [[l]], so the fraction sum reaches or passes one whole."
     },
     {
       "fact": "whole",
-      "say": "The whole-number part becomes [[whole]]."
+      "say": "Adding the whole parts and carry gives [[w1]] + [[w2]] + [[carry]] = [[whole]]."
     },
     {
       "fact": "rem",
-      "say": "The remaining numerator is [[rem]]."
+      "say": "The remaining numerator over [[l]] is [[rem]]."
     }
   ],
-  "answer": "The sum is [[whole]] and [[rem]]/[[l]]."
+  "answer": "The sum is [[whole]] and [[rem]]/[[l]], so the answer is [[answer]]."
 }
