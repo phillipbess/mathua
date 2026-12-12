@@ -263,7 +263,8 @@ func (g *limitPropertiesGen) Generate(ctx generator.GeneratorContext) generator.
 		if gLim == 0 {
 			gLim = 1
 		}
-		ans = fLim / gLim
+		ans = fLim
+		fLim = ans * gLim
 		opStr = "f(x)/g(x)"
 		desc = fmt.Sprintf("lim(f/g) = lim f / lim g = %d/%d=%d.", fLim, gLim, ans)
 	}
@@ -663,7 +664,7 @@ func (g *integralFTCGen) Generate(ctx generator.GeneratorContext) generator.Prob
 		return generator.Problem{
 			Question:    fmt.Sprintf("If \\(F(x)=\\int_{%d}^{x} (%d %s + %d)\\, dt\\), what is \\(F'(x)\\)?", c, c, texPow("t", p), b),
 			Answer:      fmt.Sprintf("%s+%d", coefStr(c)+varPow("x", p), b),
-			Explanation: fmt.Sprintf("By the Fundamental Theorem of Calculus the lower limit is a constant, so it contributes nothing to the derivative. Differentiating the integrand at t=x gives %s+%d.", coefStr(c)+varPow("x", p), b),
+			Explanation: fmt.Sprintf("By the Fundamental Theorem of Calculus the lower limit is a constant, so it contributes nothing to the derivative. Evaluating the integrand at t=x gives %s+%d.", coefStr(c)+varPow("x", p), b),
 		}
 	case 1:
 		q := randRange(ctx.Difficulty, 2, 3)
@@ -688,12 +689,12 @@ func (g *integralFTCGen) Generate(ctx generator.GeneratorContext) generator.Prob
 			q = 1 + rand.Intn(3)
 		}
 		c := randRange(ctx.Difficulty, 1, 4)
-		// F(x) = integral of t^p + c t^q, differentiated term by term.
-		answer := fmt.Sprintf("%s+%s", powTerm(p, p-1), powTerm(c*q, q-1))
+		// By the Fundamental Theorem of Calculus, F'(x) evaluates the integrand at t=x.
+		answer := fmt.Sprintf("%s+%s", powTerm(1, p), powTerm(c, q))
 		return generator.Problem{
 			Question:    fmt.Sprintf("If \\(F(x)=\\int_{0}^{x} (%s + %s)\\, dt\\), what is \\(F'(x)\\)?", texPow("t", p), coefTerm(c, texPow("t", q))),
 			Answer:      answer,
-			Explanation: fmt.Sprintf("Differentiating the integrand at t=x term by term gives %s+%s.", powTerm(p, p-1), powTerm(c*q, q-1)),
+			Explanation: fmt.Sprintf("By the Fundamental Theorem of Calculus, evaluating the integrand at t=x gives %s.", answer),
 		}
 	}
 }
@@ -874,7 +875,7 @@ func (g *derivRelatedRatesGen) Generate(ctx generator.GeneratorContext) generato
 	scale := int(1 + ctx.Difficulty*5)
 	dr := rand.Intn(max(1, scale*2)) + 1
 	r := rand.Intn(max(1, scale*2)) + 3
-	ans := 2 * 3 * r * dr
+	ans := 2 * r * dr
 	answer := fmt.Sprintf("%dpi", ans)
 	return generator.Problem{
 		Question:    fmt.Sprintf("A circle's radius grows at %d cm/s. How fast is area growing when \\(r=%d\\)?", dr, r),
@@ -2698,18 +2699,23 @@ func (g *derivSecondTestGen) Generate(ctx generator.GeneratorContext) generator.
 type derivInflectionGen struct{}
 
 func (g *derivInflectionGen) Generate(ctx generator.GeneratorContext) generator.Problem {
-	type entry struct {
-		q, a, e string
-	}
 	b := 3 * randRange(ctx.Difficulty, 1, 12)
 	if rand.Intn(2) == 0 {
 		b = -b
 	}
 	if rand.Intn(3) == 0 {
+		question := fmt.Sprintf("How many inflection points does \\(f(x)=x^{4}%s\\) have? (enter a number)", signedTerm(2*3*b, "x^{2}"))
+		if b < 0 {
+			return generator.Problem{
+				Question:    question,
+				Answer:      "2",
+				Explanation: fmt.Sprintf("\\(f''(x)=12x^{2}%+d=0\\) gives \\(x=\\pm\\sqrt{%d}\\), and \\(f''\\) changes sign at both roots, so there are 2 inflection points.", 12*b, -b),
+			}
+		}
 		return generator.Problem{
-			Question:    fmt.Sprintf("How many inflection points does \\(f(x)=x^{4}%s\\) have? (enter a number)", signedTerm(2*3*b, "x^{2}")),
-			Answer:      strconv.Itoa(0),
-			Explanation: fmt.Sprintf("\\(f''(x)=12x^{2}%+d\\) is positive everywhere, so the concavity never changes: no inflection point.", 12*3*b),
+			Question:    question,
+			Answer:      "0",
+			Explanation: fmt.Sprintf("\\(f''(x)=12x^{2}%+d\\) is positive everywhere, so the concavity never changes: no inflection point.", 12*b),
 		}
 	}
 	root := -b / 3
