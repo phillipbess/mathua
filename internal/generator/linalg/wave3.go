@@ -612,8 +612,8 @@ func w3Vandermonde(kp int) generator.Problem {
 		return w3L(kp, fmt.Sprintf("For the Vandermonde matrix with nodes %d, %d and %d, what is its determinant? (enter a number)", x, y, z), strconv.Itoa(det),
 			fmt.Sprintf("The Vandermonde determinant is \\((y-x)(z-x)(z-y)=%d\\).", det), f)
 	case 2:
-		return w3L(kp, fmt.Sprintf("For the Vandermonde matrix with nodes %d, %d and %d, what is the (2,3) entry? (enter a number)", x, y, z), strconv.Itoa(z*z),
-			fmt.Sprintf("Rows use powers 0,1,2. The (2,3) entry is \\(z^2=%d\\).", z*z), f)
+		return w3L(kp, fmt.Sprintf("For the Vandermonde matrix with nodes %d, %d and %d, what is the (2,3) entry? (enter a number)", x, y, z), strconv.Itoa(y*y),
+			fmt.Sprintf("Rows use powers 0,1,2. The (2,3) entry is \\(y^2=%d\\).", y*y), f)
 	default:
 		return w3L(kp, fmt.Sprintf("For the Vandermonde matrix with nodes %d, %d and %d (all distinct), what is its rank? (enter a number)", x, y, z), "3",
 			"Distinct nodes give a nonzero Vandermonde determinant, so the 3x3 matrix has rank 3.", f)

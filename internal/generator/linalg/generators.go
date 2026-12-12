@@ -1617,23 +1617,27 @@ func (g *rankGen) Generate(ctx generator.GeneratorContext) generator.Problem {
 				"Subgoal 3: Conclude there is only 1 linearly independent row, so \\(\\operatorname{rank}(A) = 1\\).", k),
 		}
 	case 2:
-		// Upper triangular 3x3 matrix with controlled pivots
+		// Upper triangular 3x3 matrix in row echelon form with controlled pivots
 		pivots := []int{mathutil.ScaleInt(ctx.Difficulty, 1, 4), mathutil.ScaleInt(ctx.Difficulty, 1, 4), mathutil.ScaleInt(ctx.Difficulty, 1, 4)}
 		targetRank := 1 + rand.Intn(3)
 		for i := targetRank; i < 3; i++ {
 			pivots[i] = 0
 		}
+		u23 := smallInt(0, 3)
+		if targetRank == 1 {
+			u23 = 0
+		}
 		m := [][]int{
 			{pivots[0], smallInt(0, 3), smallInt(0, 3)},
-			{0, pivots[1], smallInt(0, 3)},
+			{0, pivots[1], u23},
 			{0, 0, pivots[2]},
 		}
 		return generator.Problem{
 			Question: fmt.Sprintf("What is the rank of the upper triangular matrix \\(%s\\)?", formatMatrix(m)),
 			Answer:   fmt.Sprintf("%d", targetRank),
-			Explanation: fmt.Sprintf("Subgoal 1: State the echelon rank property: for an upper triangular matrix, rank equals the count of nonzero diagonal pivots.\n"+
-				"Subgoal 2: Inspect diagonal entries: %d, %d and %d.\n"+
-				"Subgoal 3: Count the %d nonzero pivot(s) to determine \\(\\operatorname{rank}(A) = %d\\).", pivots[0], pivots[1], pivots[2], targetRank, targetRank),
+			Explanation: fmt.Sprintf("Subgoal 1: State the echelon rank property: for a matrix in row echelon form, rank equals the number of nonzero rows.\n"+
+				"Subgoal 2: Verify that this upper triangular matrix is in row echelon form with diagonal entries %d, %d and %d and %d nonzero row(s).\n"+
+				"Subgoal 3: Count the %d nonzero row(s) to determine \\(\\operatorname{rank}(A) = %d\\).", pivots[0], pivots[1], pivots[2], targetRank, targetRank, targetRank),
 		}
 	case 3:
 		// Rank-Nullity theorem application

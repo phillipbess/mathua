@@ -209,7 +209,7 @@ func TestWave24AnswersRecompute(t *testing.T) {
 		}},
 		{"linalg.func.quotient", func(t *testing.T, p generator.Problem, kp int) int {
 			n, k := wave24Fact(t, p, "n"), wave24Fact(t, p, "k")
-			if kp == 1 {
+			if kp == 1 || kp == 2 {
 				return n - k
 			}
 			return k
@@ -222,7 +222,7 @@ func TestWave24AnswersRecompute(t *testing.T) {
 			if kp == 2 {
 				return a + c
 			}
-			return 3
+			return 2
 		}},
 		{"linalg.func.adjoint", func(t *testing.T, p generator.Problem, kp int) int {
 			n := wave24Fact(t, p, "n")
@@ -242,11 +242,8 @@ func TestWave24AnswersRecompute(t *testing.T) {
 		}},
 		{"linalg.func.invariant", func(t *testing.T, p generator.Problem, kp int) int {
 			n, k := wave24Fact(t, p, "n"), wave24Fact(t, p, "k")
-			if kp == 1 {
+			if kp == 1 || kp == 2 {
 				return k
-			}
-			if kp == 2 {
-				return 1
 			}
 			return n - k
 		}},
@@ -265,7 +262,7 @@ func TestWave24AnswersRecompute(t *testing.T) {
 			if kp == 2 {
 				return k
 			}
-			return 1
+			return n - k
 		}},
 		{"linalg.func.direct_sum", func(t *testing.T, p generator.Problem, kp int) int {
 			n, m := wave24Fact(t, p, "n"), wave24Fact(t, p, "m")

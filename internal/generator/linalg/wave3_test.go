@@ -304,7 +304,7 @@ func w3TestLinalgAnswer(t *testing.T, kind string, kp int, p generator.Problem) 
 			return (y - x) * (z - x) * (z - y)
 		}
 		if kp == 2 {
-			return z * z
+			return y * y
 		}
 		return 3
 	case "companion":
