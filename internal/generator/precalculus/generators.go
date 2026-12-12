@@ -272,21 +272,21 @@ func (g *polarCoordsGen) Generate(ctx generator.GeneratorContext) generator.Prob
 		cands = append(cands,
 			cand{fmt.Sprintf("Convert the point \\((%d, 0)\\) to polar coordinates \\((r,\\theta)\\) with \\(r>0\\) and \\(0^{\\circ} \\le \\theta < 360^{\\circ}\\). Give \\(r\\).", r),
 				strconv.Itoa(r), fmt.Sprintf("\\(r=\\sqrt{x^2+y^2}=%d\\).", r)},
-			cand{fmt.Sprintf("Convert the point \\((%d, 0)\\) to polar coordinates. Give \\(\\theta\\) in degrees.", r),
+			cand{fmt.Sprintf("Convert the point \\((%d, 0)\\) to polar coordinates \\((r,\\theta)\\) with \\(r>0\\) and \\(0^{\\circ} \\le \\theta < 360^{\\circ}\\). Give \\(\\theta\\) in degrees.", r),
 				"0", "\\(\\theta=0^{\\circ}\\) on the positive x-axis."})
 	case 1:
 		cands = append(cands,
-			cand{fmt.Sprintf("Convert the point \\((0, %d)\\) to polar coordinates. Give \\(r\\).", r),
+			cand{fmt.Sprintf("Convert the point \\((0, %d)\\) to polar coordinates \\((r,\\theta)\\) with \\(r>0\\) and \\(0^{\\circ} \\le \\theta < 360^{\\circ}\\). Give \\(r\\).", r),
 				strconv.Itoa(r), fmt.Sprintf("\\(r=\\sqrt{0+%d^2}=%d\\).", r, r)},
-			cand{fmt.Sprintf("Convert the point \\((0, %d)\\) to polar coordinates. Give \\(\\theta\\) in degrees.", r),
+			cand{fmt.Sprintf("Convert the point \\((0, %d)\\) to polar coordinates \\((r,\\theta)\\) with \\(r>0\\) and \\(0^{\\circ} \\le \\theta < 360^{\\circ}\\). Give \\(\\theta\\) in degrees.", r),
 				"90", "\\(\\theta=90^{\\circ}\\) on the positive y-axis."})
 	case 2:
 		cands = append(cands,
-			cand{fmt.Sprintf("Convert the point \\((- %d, 0)\\) to polar coordinates. Give \\(\\theta\\) in degrees.", r),
+			cand{fmt.Sprintf("Convert the point \\((-%d, 0)\\) to polar coordinates \\((r,\\theta)\\) with \\(r>0\\) and \\(0^{\\circ} \\le \\theta < 360^{\\circ}\\). Give \\(\\theta\\) in degrees.", r),
 				"180", "\\((-r,0)\\) lies on the negative x-axis."})
 	default:
 		cands = append(cands,
-			cand{fmt.Sprintf("Convert the point \\((0, -%d)\\) to polar coordinates. Give \\(\\theta\\) in degrees.", r),
+			cand{fmt.Sprintf("Convert the point \\((0, -%d)\\) to polar coordinates \\((r,\\theta)\\) with \\(r>0\\) and \\(0^{\\circ} \\le \\theta < 360^{\\circ}\\). Give \\(\\theta\\) in degrees.", r),
 				"270", "\\((0,-r)\\) lies on the negative y-axis."})
 	}
 	if ctx.Difficulty > 0.35 {
@@ -303,7 +303,7 @@ func (g *polarCoordsGen) Generate(ctx generator.GeneratorContext) generator.Prob
 			})
 		} else {
 			cands = append(cands, cand{
-				fmt.Sprintf("A point has Cartesian coordinates \\((%.4f, %.4f)\\). Give its polar angle \\(\\theta\\) in degrees, \\(0^{\\circ} \\le \\theta < 360^{\\circ}\\).", round2(x), round2(y)),
+				fmt.Sprintf("A point has Cartesian coordinates \\((%.4f, %.4f)\\). Give its polar angle \\(\\theta\\) in degrees with \\(r>0\\) and \\(0^{\\circ} \\le \\theta < 360^{\\circ}\\).", round2(x), round2(y)),
 				strconv.Itoa(deg),
 				fmt.Sprintf("The point lies on the ray at \\(%d^{\\circ}\\) from the polar axis.", deg),
 			})
@@ -393,14 +393,18 @@ func (g *piecewiseGen) Generate(ctx generator.GeneratorContext) generator.Proble
 	q := fmt.Sprintf("Let\n\\[f(x)=\\begin{cases}%dx %+d & x<%d \\\\ %dx^2-1 & %d \\le x \\le %d \\\\ %dx %+d & x>%d\\end{cases}\\]\nFind \\(f(%d)\\).",
 		a1, c1, b1, a2, b1, b2, a3, c3, b2, x)
 	ans := strconv.Itoa(val)
+	xTerm := strconv.Itoa(x)
+	if x < 0 {
+		xTerm = fmt.Sprintf("(%d)", x)
+	}
 	ex := ""
 	switch {
 	case x < b1:
-		ex = fmt.Sprintf("\\(%d<%d\\), so use the first branch: \\(f(%d)=%d\\cdot%d %+d = %d\\).", x, b1, x, a1, x, c1, val)
+		ex = fmt.Sprintf("\\(%d<%d\\), so use the first branch: \\(f(%d)=%d\\cdot%s %+d = %d\\).", x, b1, x, a1, xTerm, c1, val)
 	case x > b2:
-		ex = fmt.Sprintf("\\(%d>%d\\), so use the third branch: \\(f(%d)=%d\\cdot%d %+d = %d\\).", x, b2, x, a3, x, c3, val)
+		ex = fmt.Sprintf("\\(%d>%d\\), so use the third branch: \\(f(%d)=%d\\cdot%s %+d = %d\\).", x, b2, x, a3, xTerm, c3, val)
 	default:
-		ex = fmt.Sprintf("\\(%d \\le %d \\le %d\\), so use the middle branch: \\(f(%d)=%d\\cdot%d^2-1 = %d\\).", b1, x, b2, x, a2, x, val)
+		ex = fmt.Sprintf("\\(%d \\le %d \\le %d\\), so use the middle branch: \\(f(%d)=%d\\cdot%s^2-1 = %d\\).", b1, x, b2, x, a2, xTerm, val)
 	}
 	return generator.Problem{Question: q, Answer: ans, Explanation: ex}
 }
@@ -660,7 +664,7 @@ func (g *partialFractionsGen) Generate(ctx generator.GeneratorContext) generator
 	q := fmt.Sprintf("Decompose into partial fractions: \\(\\frac{%s}{%s%s}\\). Write the answer in the form \\(%s\\) with constants \\(A\\), \\(B\\).",
 		canonPoly(num), factor(r1), factor(r2), "\\frac{A}{x-r_1}+\\frac{B}{x-r_2}")
 	ex := fmt.Sprintf("Cover-up method: setting \\(x=%d\\) kills the \\(%s\\) factor and yields \\(A=%d\\); setting \\(x=%d\\) yields \\(B=%d\\). So the decomposition is \\(%s\\).",
-		r1, factor(r2), A, r2, B, ans)
+		r1, factor(r1), A, r2, B, ans)
 	return generator.Problem{Question: q, Answer: ans, Explanation: ex}
 }
 

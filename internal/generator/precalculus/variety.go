@@ -125,25 +125,35 @@ func (g *decompositionGen) Generate(ctx generator.GeneratorContext) generator.Pr
 // discriminant, so the classification follows from the arithmetic rather than
 // from five remembered examples.
 func (g *generalConicGen) Generate(ctx generator.GeneratorContext) generator.Problem {
-	a := rand.Intn(3) + 1
-	c := rand.Intn(3) + 1
-	if rand.Intn(3) == 0 {
-		c = -c
-	}
-	b := rand.Intn(4)
-	d := rand.Intn(7) - 3
-	e := rand.Intn(7) - 3
-	f := rand.Intn(7) - 3
+	var a, b, c, d, e, f, disc int
+	for {
+		a = rand.Intn(3) + 1
+		c = rand.Intn(3) + 1
+		if rand.Intn(3) == 0 {
+			c = -c
+		}
+		b = rand.Intn(4)
+		d = rand.Intn(7) - 3
+		e = rand.Intn(7) - 3
+		f = rand.Intn(7) - 3
 
-	disc := b*b - 4*a*c
-	kind := "ellipse"
+		disc = b*b - 4*a*c
+		// 4*det(M) for the conic matrix M; non-zero prevents degeneracy, and
+		// A*det(M) < 0 when disc < 0 guarantees a real (non-empty) ellipse or circle.
+		det4 := 4*a*c*f + b*d*e - a*e*e - b*b*f - c*d*d
+		if det4 != 0 && (disc >= 0 || a*det4 < 0) {
+			break
+		}
+	}
+
+	kind := "an ellipse"
 	switch {
 	case disc > 0:
-		kind = "hyperbola"
+		kind = "a hyperbola"
 	case disc == 0:
-		kind = "parabola"
+		kind = "a parabola"
 	case a == c && b == 0:
-		kind = "circle"
+		kind = "a circle"
 	}
 
 	return generator.Problem{
