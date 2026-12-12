@@ -19,7 +19,7 @@ func (g *geometricDistributionGen) Generate(ctx generator.GeneratorContext) gene
 		k := 1 + rand.Intn(5)
 		ans := math.Pow(1-p, float64(k-1)) * p
 		return generator.Problem{
-			Question:    fmt.Sprintf("A geometric random variable has success probability %s. What is P(X = %d)? (enter a decimal)", probDecimal4(p), k),
+			Question:    fmt.Sprintf("A geometric random variable X (counting trials up to and including the first success, with support {1, 2, ...}) has success probability %s. What is P(X = %d)? (enter a decimal)", probDecimal4(p), k),
 			Answer:      probDecimal4(ans),
 			Explanation: fmt.Sprintf("The first %d trials fail and the next succeeds: (%s)^%d times %s equals %s.", k-1, probDecimal4(1-p), k-1, probDecimal4(p), probDecimal4(ans)),
 			KPOrdinal:   o,
@@ -28,9 +28,9 @@ func (g *geometricDistributionGen) Generate(ctx generator.GeneratorContext) gene
 	case 2:
 		ans := 1 / p
 		return generator.Problem{
-			Question:    fmt.Sprintf("A geometric random variable has success probability %s. What is its mean? (enter a decimal)", probDecimal4(p)),
+			Question:    fmt.Sprintf("A geometric random variable X (counting trials up to and including the first success, with support {1, 2, ...}) has success probability %s. What is its mean? (enter a decimal)", probDecimal4(p)),
 			Answer:      probDecimal4(ans),
-			Explanation: fmt.Sprintf("The mean of a geometric count is 1/p, so 1 divided by %s equals %s.", probDecimal4(p), probDecimal4(ans)),
+			Explanation: fmt.Sprintf("Counting trials up to and including the first success, the mean is 1/p, so 1 divided by %s equals %s.", probDecimal4(p), probDecimal4(ans)),
 			KPOrdinal:   o,
 			Facts:       map[string]string{"answer": probDecimal4(ans)},
 		}

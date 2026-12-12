@@ -250,8 +250,8 @@ func (g *pgfGen) Generate(ctx generator.GeneratorContext) generator.Problem {
 			{"a Bernoulli variable with success probability 0.3", "0.7"},
 			{"a Bernoulli variable with success probability 0.5", "0.5"},
 			{"a Bernoulli variable with success probability 0.8", "0.2"},
-			{"a geometric variable with success probability 0.25", "0.25"},
-			{"a geometric variable with success probability 0.5", "0.5"},
+			{"a geometric variable (counting failures before the first success, with support {0, 1, ...}) with success probability 0.25", "0.25"},
+			{"a geometric variable (counting failures before the first success, with support {0, 1, ...}) with success probability 0.5", "0.5"},
 			{"a Poisson variable with rate 1", "0.3679"},
 			{"a Poisson variable with rate 2", "0.1353"},
 			{"a Poisson variable with rate 3", "0.0498"},
@@ -265,27 +265,40 @@ func (g *pgfGen) Generate(ctx generator.GeneratorContext) generator.Problem {
 			KPOrdinal:   ctx.KPOrdinal,
 		}
 	case 2:
-		p := 0.2 + 0.1*float64(rand.Intn(6))
 		kind := rand.Intn(3)
-		var mean float64
+		var meanStr string
 		var name string
 		switch kind {
 		case 0:
-			name = fmt.Sprintf("a Bernoulli variable with p = %.1f", p)
-			mean = p
+			bernPool := []string{"0.2", "0.3", "0.4", "0.5", "0.6", "0.7"}
+			pStr := bernPool[rand.Intn(len(bernPool))]
+			name = fmt.Sprintf("a Bernoulli variable with p = %s", pStr)
+			meanStr = pStr
 		case 1:
-			name = fmt.Sprintf("a geometric variable with p = %.1f", p)
-			mean = (1 - p) / p
+			type geomMean struct {
+				p    string
+				mean string
+			}
+			geomPool := []geomMean{
+				{"0.2", "4"},
+				{"0.25", "3"},
+				{"0.4", "1.5"},
+				{"0.5", "1"},
+				{"0.8", "0.25"},
+			}
+			gm := geomPool[rand.Intn(len(geomPool))]
+			name = fmt.Sprintf("a geometric variable (counting failures before the first success, with support {0, 1, ...}) with p = %s", gm.p)
+			meanStr = gm.mean
 		default:
 			lambda := 1 + rand.Intn(5)
 			name = fmt.Sprintf("a Poisson variable with rate %d", lambda)
-			mean = float64(lambda)
+			meanStr = strconv.Itoa(lambda)
 		}
 		return generator.Problem{
 			Question:    fmt.Sprintf("For %s, use G'(1) to find the mean. (enter a decimal)", name),
-			Answer:      probDecimal(mean),
-			Explanation: fmt.Sprintf("The derivative of the generating function at 1 is the mean, which is %s.", probDecimal(mean)),
-			Facts:       map[string]string{"answer": probDecimal(mean)},
+			Answer:      meanStr,
+			Explanation: fmt.Sprintf("The derivative of the generating function at 1 is the mean, which is %s.", meanStr),
+			Facts:       map[string]string{"answer": meanStr},
 			KPOrdinal:   ctx.KPOrdinal,
 		}
 	default:

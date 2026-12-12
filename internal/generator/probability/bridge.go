@@ -156,12 +156,16 @@ func (g *convolutionGen) Generate(ctx generator.GeneratorContext) generator.Prob
 				Facts:       map[string]string{"n1": strconv.Itoa(n1), "n2": strconv.Itoa(n2), "answer": strconv.Itoa(ans)},
 			}
 		default:
-			m := 1 + rand.Intn(8)
+			m := 2 + rand.Intn(7)
 			ans := m
+			explanation := fmt.Sprintf("The pairs that sum to %d are (1,%d), (2,%d) and so on through (%d,1), which is %d pairs.", m+1, m, m-1, m, ans)
+			if m == 2 {
+				explanation = "The pairs that sum to 3 are (1,2) and (2,1), which is 2 pairs."
+			}
 			return generator.Problem{
 				Question:    fmt.Sprintf("X and Y are independent and each is uniformly distributed on the integers 1 through %d. The sum X + Y takes the value %d in how many ordered pairs? (enter a number)", m, m+1),
 				Answer:      strconv.Itoa(ans),
-				Explanation: fmt.Sprintf("The pairs that sum to %d are (1,%d), (2,%d), and so on through (%d,1), which is %d pairs.", m+1, m, m-1, m, ans),
+				Explanation: explanation,
 				Facts:       map[string]string{"m": strconv.Itoa(m), "answer": strconv.Itoa(ans)},
 			}
 		}
