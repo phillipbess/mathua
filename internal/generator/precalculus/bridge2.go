@@ -4,8 +4,10 @@ import (
 	"fmt"
 	"math/rand"
 	"strconv"
+	"strings"
 
 	"github.com/chuma-beep/mathua/internal/generator"
+	"github.com/chuma-beep/mathua/internal/mathutil"
 )
 
 // The 2026 content expansion adds concepts whose three knowledge points ask
@@ -111,8 +113,45 @@ func logisticProblem(o int) generator.Problem {
 	}
 }
 
+// exactTerminatingDecimal formats num/den with exact base-10 digits when the
+// reduced denominator has only prime factors 2 and 5, avoiding IEEE-754 noise.
+func exactTerminatingDecimal(num, den int) string {
+	g := mathutil.GCD(num, den)
+	num /= g
+	den /= g
+	scale := 1
+	places := 0
+	for scale%den != 0 && places < 6 {
+		scale *= 10
+		places++
+	}
+	if scale%den != 0 {
+		return precalcDecimal(float64(num) / float64(den))
+	}
+	if places == 0 {
+		return strconv.Itoa(num / den)
+	}
+	scaled := num * (scale / den)
+	whole := scaled / scale
+	frac := scaled % scale
+	fracStr := fmt.Sprintf("%0*d", places, frac)
+	fracStr = strings.TrimRight(fracStr, "0")
+	if fracStr == "" {
+		return strconv.Itoa(whole)
+	}
+	return fmt.Sprintf("%d.%s", whole, fracStr)
+}
+
 func unitVectorProblem(o int) generator.Problem {
-	triples := [][3]int{{3, 4, 5}, {6, 8, 10}, {5, 12, 13}, {8, 15, 17}, {7, 24, 25}, {20, 21, 29}, {9, 40, 41}, {12, 16, 20}}
+	triples := [][3]int{
+		{3, 4, 5}, {4, 3, 5},
+		{6, 8, 10}, {8, 6, 10},
+		{12, 16, 20}, {16, 12, 20},
+		{7, 24, 25}, {24, 7, 25},
+		{15, 20, 25}, {20, 15, 25},
+		{24, 32, 40}, {32, 24, 40},
+		{14, 48, 50}, {48, 14, 50},
+	}
 	t := triples[rand.Intn(len(triples))]
 	switch o {
 	case 1:
@@ -123,19 +162,26 @@ func unitVectorProblem(o int) generator.Problem {
 			map[string]string{"answer": strconv.Itoa(t[2]), "kind": "length"})
 	case 2:
 		comp := t[0]
+		axis := "x"
 		if rand.Intn(2) == 0 {
 			comp = t[1]
+			axis = "y"
 		}
-		val := precalcDecimal(float64(comp) / float64(t[2]))
+		val := exactTerminatingDecimal(comp, t[2])
 		return precalcBridgeProblem(o,
-			fmt.Sprintf("What is the %s-component of the unit vector in the direction of (%d, %d)? (enter a decimal)", map[bool]string{true: "x", false: "y"}[comp == t[0]], t[0], t[1]),
+			fmt.Sprintf("What is the %s-component of the unit vector in the direction of (%d, %d)? (enter a decimal)", axis, t[0], t[1]),
 			val,
 			fmt.Sprintf("Divide the vector by its length %d. The component is %d/%d = %s.", t[2], comp, t[2], val),
 			map[string]string{"answer": val, "kind": "component"})
 	default:
-		quads := [][4]int{{1, 2, 2, 3}, {2, 3, 6, 7}, {3, 4, 12, 13}, {1, 4, 8, 9}, {4, 4, 7, 9}, {2, 6, 9, 11}}
+		quads := [][4]int{
+			{9, 12, 20, 25}, {12, 9, 20, 25}, {20, 9, 12, 25},
+			{12, 15, 16, 25}, {15, 12, 16, 25}, {16, 12, 15, 25},
+			{18, 24, 40, 50}, {24, 18, 40, 50}, {40, 18, 24, 50},
+			{24, 30, 32, 50}, {30, 24, 32, 50}, {32, 24, 30, 50},
+		}
 		q := quads[rand.Intn(len(quads))]
-		val := precalcDecimal(float64(q[0]) / float64(q[3]))
+		val := exactTerminatingDecimal(q[0], q[3])
 		return precalcBridgeProblem(o,
 			fmt.Sprintf("What is the x-component of the unit vector in the direction of (%d, %d, %d)? (enter a decimal)", q[0], q[1], q[2]),
 			val,
@@ -145,8 +191,22 @@ func unitVectorProblem(o int) generator.Problem {
 }
 
 func eccentricityProblem(o int) generator.Problem {
-	ellipses := [][3]int{{5, 4, 3}, {5, 3, 4}, {13, 12, 5}, {13, 5, 12}, {10, 8, 6}, {10, 6, 8}, {25, 24, 7}, {25, 7, 24}}
-	hyperbolas := [][3]int{{3, 4, 5}, {5, 12, 13}, {8, 15, 17}, {7, 24, 25}, {4, 3, 5}, {12, 5, 13}, {9, 40, 41}, {20, 21, 29}}
+	ellipses := [][3]int{
+		{5, 4, 3}, {5, 3, 4},
+		{10, 8, 6}, {10, 6, 8},
+		{20, 16, 12}, {20, 12, 16},
+		{25, 24, 7}, {25, 7, 24},
+		{25, 20, 15}, {25, 15, 20},
+		{50, 48, 14}, {50, 14, 48},
+	}
+	hyperbolas := [][3]int{
+		{4, 3, 5}, {5, 12, 13},
+		{8, 6, 10}, {8, 15, 17},
+		{10, 24, 26}, {16, 12, 20},
+		{16, 30, 34}, {20, 15, 25},
+		{20, 21, 29}, {20, 48, 52},
+		{25, 60, 65}, {40, 9, 41},
+	}
 	if o == 2 {
 		vals := []string{"0", "0.25", "0.5", "0.75", "1", "1.2", "1.5", "2"}
 		v := vals[rand.Intn(len(vals))]
@@ -164,13 +224,17 @@ func eccentricityProblem(o int) generator.Problem {
 	}
 	t := ellipses[rand.Intn(len(ellipses))]
 	kind := "ellipse"
+	article := "An"
+	axisName := "semi-major"
 	if o == 3 {
 		t = hyperbolas[rand.Intn(len(hyperbolas))]
 		kind = "hyperbola"
+		article = "A"
+		axisName = "semi-transverse"
 	}
-	val := precalcDecimal(float64(t[2]) / float64(t[0]))
+	val := exactTerminatingDecimal(t[2], t[0])
 	return precalcBridgeProblem(o,
-		fmt.Sprintf("A %s has semi-major axis %d and focal distance %d. What is its eccentricity? (enter a decimal)", kind, t[0], t[2]),
+		fmt.Sprintf("%s %s has %s axis %d and focal distance %d. What is its eccentricity? (enter a decimal)", article, kind, axisName, t[0], t[2]),
 		val,
 		fmt.Sprintf("Eccentricity is c/a = %d/%d = %s.", t[2], t[0], val),
 		map[string]string{"answer": val, "kind": kind})
