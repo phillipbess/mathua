@@ -238,7 +238,7 @@ func w25End(o int) generator.Problem {
 	w25I(f, "n", n)
 	switch o {
 	case 1:
-		return w25P(o, fmt.Sprintf("A polynomial has degree %d. Enter 1 when both ends rise and 0 when they fall in opposite directions.", n), strconv.Itoa((n+1)%2), "Even degree agrees at both ends.", f)
+		return w25P(o, fmt.Sprintf("A polynomial has degree %d with a positive leading coefficient. Enter 1 when both ends rise and 0 when the ends go in opposite directions.", n), strconv.Itoa((n+1)%2), "With a positive leading coefficient, even degree sends both ends upward and odd degree sends the ends in opposite directions.", f)
 	case 2:
 		return w25P(o, fmt.Sprintf("A polynomial has degree %d with positive leading coefficient. Enter 1 when the right end rises and 0 otherwise.", n), "1", "A positive leading coefficient sends the right end upward.", f)
 	default:
@@ -330,7 +330,7 @@ func w25Fitting(o int) generator.Problem {
 	w25I(f, "k", k)
 	switch o {
 	case 1:
-		return w25P(o, fmt.Sprintf("An exponential model multiplies by a constant each step. After %d steps the value has multiplied by 2 to the what power?", k), strconv.Itoa(k), "Each step adds one to the exponent.", f)
+		return w25P(o, fmt.Sprintf("An exponential model multiplies by 2 each step. After %d steps the value has multiplied by 2 to what power?", k), strconv.Itoa(k), "Each step multiplies by 2, adding one to the exponent.", f)
 	case 2:
 		return w25P(o, fmt.Sprintf("A model multiplies by %d each step. After %d steps the multiplier is %d to what power?", b, k, b), strconv.Itoa(k), "The exponent counts steps.", f)
 	default:
@@ -401,13 +401,26 @@ func w25PH(o int) generator.Problem {
 	default:
 		d := w25N(1, 60)
 		w25I(f, "d", d)
-		return w25P(o, fmt.Sprintf("A pH change of %d units multiplies concentration by ten to what power?", d), strconv.Itoa(d), "Each pH unit is a factor of ten.", f)
+		return w25P(o, fmt.Sprintf("A pH decrease of %d units multiplies hydrogen ion concentration by ten to what power?", d), strconv.Itoa(d), fmt.Sprintf("Since pH = -log10([H+]), decreasing pH by %d multiplies [H+] by 10^%d.", d, d), f)
 	}
+}
+
+func w25GCD(a, b int) int {
+	for b != 0 {
+		a, b = b, a%b
+	}
+	if a < 0 {
+		return -a
+	}
+	return a
 }
 
 func w25Effective(o int) generator.Problem {
 	n := w25N(2, 60)
 	r := w25N(1, 9)
+	for w25GCD(r, n) != 1 {
+		r = w25N(1, 9)
+	}
 	f := map[string]string{}
 	w25I(f, "n", n)
 	w25I(f, "r", r)
@@ -415,7 +428,7 @@ func w25Effective(o int) generator.Problem {
 	case 1:
 		return w25P(o, fmt.Sprintf("Interest is compounded %d times per year. How many compounding periods occur in one year?", n), strconv.Itoa(n), "One period per compounding.", f)
 	case 2:
-		return w25P(o, fmt.Sprintf("An annual rate of %d percent is divided among %d compounding periods. What is the denominator of the per-period rate?", r, n), strconv.Itoa(n), "Divide the annual rate by the period count.", f)
+		return w25P(o, fmt.Sprintf("An annual nominal rate of %d%% is split evenly across %d compounding periods per year. Expressed as a reduced fraction of a percent, what is the denominator of the per-period percentage rate?", r, n), strconv.Itoa(n), fmt.Sprintf("Dividing %d%% by %d gives (%d/%d)%%; since gcd(%d, %d) = 1, the reduced denominator is %d.", r, n, r, n, r, n, n), f)
 	default:
 		return w25P(o, fmt.Sprintf("Compounding %d times per year raises the growth factor to what exponent?", n), strconv.Itoa(n), "The factor is raised to the period count.", f)
 	}
@@ -427,11 +440,11 @@ func w25ExpIneq(o int) generator.Problem {
 	w25I(f, "n", n)
 	switch o {
 	case 1:
-		return w25P(o, fmt.Sprintf("An exponential inequality with base 2 and exponent %d is solved. Does the inequality direction flip when both sides are divided by a positive number? Enter 1 for yes.", n), "0", "Dividing by a positive number preserves direction.", f)
+		return w25P(o, fmt.Sprintf("An exponential inequality with base 2 and exponent %d is solved. Does the inequality direction flip when both sides are divided by a positive number? Enter 1 for yes and 0 for no.", n), "0", "Dividing by a positive number preserves direction.", f)
 	case 2:
 		return w25P(o, fmt.Sprintf("An inequality has base one half and exponent %d. Enter 1 when the direction flips because the base is below one.", n), "1", "A base below one reverses the inequality.", f)
 	default:
-		return w25P(o, fmt.Sprintf("A base-%d exponential is increasing. How many times does its graph cross a horizontal line?", n), "1", "An increasing exponential crosses once.", f)
+		return w25P(o, fmt.Sprintf("A base-%d exponential y = %d^x is increasing. How many times does its graph cross a positive horizontal line y = c (c > 0)?", n, n), "1", fmt.Sprintf("Since y = %d^x is strictly increasing with range (0, infinity), its graph crosses any positive horizontal line y = c (c > 0) exactly once.", n), f)
 	}
 }
 
@@ -453,15 +466,19 @@ func w25Midpoint(o int) generator.Problem {
 
 func w25Slope(o int) generator.Problem {
 	rise := w25N(1, 60)
-	run := w25N(1, 60)
+	run := w25N(2, 60)
+	for w25GCD(rise, run) != 1 {
+		rise = w25N(1, 60)
+		run = w25N(2, 60)
+	}
 	f := map[string]string{}
 	w25I(f, "rise", rise)
 	w25I(f, "run", run)
 	switch o {
 	case 1:
-		return w25P(o, fmt.Sprintf("A line rises %d units over a run of %d units. What is the numerator of its slope?", rise, run), strconv.Itoa(rise), "Slope is rise over run.", f)
+		return w25P(o, fmt.Sprintf("A line rises %d units over a run of %d units. What is the numerator of its slope in lowest terms?", rise, run), strconv.Itoa(rise), fmt.Sprintf("Slope is rise over run = %d/%d, which is already in lowest terms.", rise, run), f)
 	case 2:
-		return w25P(o, fmt.Sprintf("A line rises %d units over a run of %d units. What is the denominator of its slope?", rise, run), strconv.Itoa(run), "Slope is rise over run.", f)
+		return w25P(o, fmt.Sprintf("A line rises %d units over a run of %d units. What is the denominator of its slope in lowest terms?", rise, run), strconv.Itoa(run), fmt.Sprintf("Slope is rise over run = %d/%d, which is already in lowest terms.", rise, run), f)
 	default:
 		return w25P(o, fmt.Sprintf("A horizontal line covers a run of %d units. What is its slope times the run?", run), "0", "A horizontal line has zero slope.", f)
 	}
@@ -714,7 +731,7 @@ func w25Fibonacci(o int) generator.Problem {
 	case 2:
 		return w25P(o, fmt.Sprintf("The sum of the first %d Fibonacci numbers equals F(%d) minus what constant?", n, n+2), "1", "The sum is one less than a later term.", f)
 	default:
-		return w25P(o, fmt.Sprintf("A Fibonacci-style sequence has %d initial terms before the recurrence starts. How many seeds are needed?", n), "2", "Two seeds determine the sequence.", f)
+		return w25P(o, fmt.Sprintf("A Fibonacci-style recurrence F(k) = F(k-1) + F(k-2) is used to compute terms up to F(%d). How many initial terms are needed to start the recurrence?", n+2), "2", "Each term depends on the previous two terms, so 2 initial terms determine the sequence.", f)
 	}
 }
 
@@ -792,7 +809,7 @@ func w25SeriesBound(o int) generator.Problem {
 	case 1:
 		return w25P(o, fmt.Sprintf("A geometric tail bound has ratio 1/%d raised to the %d. What is the exponent?", r, n), strconv.Itoa(n), "The exponent counts the terms already summed.", f)
 	case 2:
-		return w25P(o, fmt.Sprintf("A geometric series has ratio 1/%d. What is the denominator 1-r written as a fraction numerator over %d?", r, r), strconv.Itoa(r-1), "1 minus 1/r equals (r-1)/r.", f)
+		return w25P(o, fmt.Sprintf("A geometric series has ratio r = 1/%d. What is the numerator of 1-r when written over %d?", r, r), strconv.Itoa(r-1), fmt.Sprintf("With r = 1/%d, 1 - r = 1 - 1/%d = (%d - 1)/%d = %d/%d.", r, r, r, r, r-1, r), f)
 	default:
 		return w25P(o, fmt.Sprintf("A geometric tail starts after %d terms. How many terms have been summed before the tail?", n), strconv.Itoa(n), "The tail begins at the next term.", f)
 	}

@@ -118,7 +118,7 @@ func w9OneToOne(kp int) generator.Problem {
 			expr = fmt.Sprintf("y=%s|%s|%s", coef, absInner, constText)
 		}
 		return w9P(kp, fmt.Sprintf("Does the graph of %s pass the horizontal-line test on all real numbers? Enter 1 for yes and 0 for no.", expr), strconv.Itoa(ans),
-			"The horizontal-line test fails when two inputs share one output. A quadratic and an absolute-value graph reflect across a vertical line, so they fail; a cubic and a nonzero linear function pass.", f)
+			"The horizontal-line test fails when two inputs share one output. A quadratic and an absolute-value graph reflect across a vertical line, so they fail; a strictly monotonic cubic of the form a(x-h)^3+k and a nonzero linear function pass.", f)
 	case 2:
 		ys := []int{w9PR(1, 6), w9PR(1, 6), w9PR(1, 6), w9PR(1, 6)}
 		seen := map[int]bool{}

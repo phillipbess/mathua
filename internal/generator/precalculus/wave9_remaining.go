@@ -198,12 +198,13 @@ func w9rPiecewiseOperations(kp int) generator.Problem {
 	if x >= 1 {
 		gv = g*x + h
 	}
+	def := fmt.Sprintf("For the piecewise functions \\(f\\) and \\(g\\) defined by \\(f(x)=%dx+%d\\) for \\(x<0\\), \\(f(x)=%dx+%d\\) for \\(x\\ge0\\), \\(g(x)=%dx+%d\\) for \\(x<1\\) and \\(g(x)=%dx+%d\\) for \\(x\\ge1\\)", a, b, c, d, e, f2, g, h)
 	switch kp {
 	case 1:
-		return w9rP(kp, fmt.Sprintf("For the piecewise functions \\(f\\) and \\(g\\) defined by \\(f(x)=%dx+%d\\) for \\(x<0\\), \\(f(x)=%dx+%d\\) for \\(x\\ge0\\), \\(g(x)=%dx+%d\\) for \\(x<1\\) and \\(g(x)=%dx+%d\\) for \\(x\\ge1\\), what is \\(f(%d)+g(%d)\\)? (enter a number)", a, b, c, d, e, f2, g, h, x, x), strconv.Itoa(fv+gv),
+		return w9rP(kp, fmt.Sprintf("%s, what is \\(f(%d)+g(%d)\\)? (enter a number)", def, x, x), strconv.Itoa(fv+gv),
 			fmt.Sprintf("At \\(x=%d\\), \\(f(x)=%d\\) and \\(g(x)=%d\\). Their sum is %d.", x, fv, gv, fv+gv), f)
 	case 2:
-		return w9rP(kp, fmt.Sprintf("For the same piecewise functions, what is \\(f(%d)g(%d)\\)? (enter a number)", x, x), strconv.Itoa(fv*gv),
+		return w9rP(kp, fmt.Sprintf("%s, what is \\(f(%d)g(%d)\\)? (enter a number)", def, x, x), strconv.Itoa(fv*gv),
 			fmt.Sprintf("At \\(x=%d\\), \\(f(x)=%d\\) and \\(g(x)=%d\\). Their product is %d.", x, fv, gv, fv*gv), f)
 	default:
 		code := 3
@@ -212,7 +213,7 @@ func w9rPiecewiseOperations(kp int) generator.Problem {
 		} else if x < 1 {
 			code = 2
 		}
-		return w9rP(kp, fmt.Sprintf("For the same piecewise functions, which branch pair applies at \\(x=%d\\)? Enter 1 for \\(x<0\\), 2 for \\(0\\le x<1\\) and 3 for \\(x\\ge1\\).", x), strconv.Itoa(code),
+		return w9rP(kp, fmt.Sprintf("%s, which branch pair applies at \\(x=%d\\)? Enter 1 for \\(x<0\\), 2 for \\(0\\le x<1\\) and 3 for \\(x\\ge1\\).", def, x), strconv.Itoa(code),
 			fmt.Sprintf("The value \\(x=%d\\) lies in branch %d.", x, code), f)
 	}
 }
@@ -296,8 +297,8 @@ func w9rAsymptoteIntersection(kp int) generator.Problem {
 			"The equation reduces to the nonzero constant numerator over \\(x-a\\), so there is no finite solution.", f)
 	default:
 		off := k / (x0 - a)
-		return w9rP(kp, fmt.Sprintf("For \\(f(x)=%dx+%d+%d/(x-%d)\\), how far above the asymptote is \\(f(%d)\\)? (enter a number)", m, c, k, a, x0), strconv.Itoa(off),
-			fmt.Sprintf("The offset is \\(%d/(%d-%d)=%d\\).", k, x0, a, off), f)
+		return w9rP(kp, fmt.Sprintf("For \\(f(x)=%dx+%d+%d/(x-%d)\\), what is the signed vertical offset \\(f(%d)-y(%d)\\) from the oblique asymptote \\(y(x)=%dx+%d\\)? (enter a number)", m, c, k, a, x0, x0, m, c), strconv.Itoa(off),
+			fmt.Sprintf("The signed vertical offset is \\(%d/(%d-%d)=%d\\).", k, x0, a, off), f)
 	}
 }
 
@@ -436,8 +437,11 @@ func w9rConicPolar(kp int) generator.Problem {
 		return w9rP(kp, fmt.Sprintf("For the polar equation \\(r=%d/(%d+%d\\cos\\theta)\\), what is the value of the denominator at \\(\\theta=0\\)? (enter a number)", en*d, ed, en), strconv.Itoa(ed+en),
 			fmt.Sprintf("At \\(\\theta=0\\), \\(\\cos\\theta=1\\), so the denominator is \\(%d+%d=%d\\).", ed, en, ed+en), f)
 	default:
-		return w9rP(kp, fmt.Sprintf("A conic has polar equation \\(r=%d/(%d+%d\\cos\\theta)\\). What is the directrix distance \\(d\\)? (enter a number)", en*d, ed, en), strconv.Itoa(d),
-			fmt.Sprintf("The constant numerator is \\(ed=%d\\cdot%d=%d\\), so \\(d=%d\\).", en, d, en*d, d), f)
+		ex := fmt.Sprintf("In standard form \\(r=ed/(1+e\\cos\\theta)\\), \\(e=%d\\) and \\(ed=%d\\), so \\(d=%d/%d=%d\\).", en, en*d, en*d, en, d)
+		if ed > 1 {
+			ex = fmt.Sprintf("Divide numerator and denominator by %d to get standard form \\(r=(%d/%d)/(1+(%d/%d)\\cos\\theta)\\), so \\(e=%d/%d\\) and \\(ed=%d/%d\\), giving \\(d=%d\\).", ed, en*d, ed, en, ed, en, ed, en*d, ed, d)
+		}
+		return w9rP(kp, fmt.Sprintf("A conic has polar equation \\(r=%d/(%d+%d\\cos\\theta)\\). What is the directrix distance \\(d\\)? (enter a number)", en*d, ed, en), strconv.Itoa(d), ex, f)
 	}
 }
 
@@ -621,6 +625,9 @@ func w9rPartialRepeated(kp int) generator.Problem {
 func w9rPartialQuadratic(kp int) generator.Problem {
 	p := w9rPNZ(-3, 3)
 	q := w9rPR(1, 8)
+	for p*p-4*q >= 0 {
+		q = w9rPR(1, 8)
+	}
 	n1 := w9rPR(-5, 5)
 	n0 := w9rPR(-5, 5)
 	f := map[string]string{}
@@ -635,8 +642,12 @@ func w9rPartialQuadratic(kp int) generator.Problem {
 		return w9rP(kp, fmt.Sprintf("For the numerator \\(%d x+%d\\) over \\(x^2+%d x+%d\\), what is the numerator value at \\(x=0\\)? (enter a number)", n1, n0, p, q), strconv.Itoa(n0),
 			fmt.Sprintf("At \\(x=0\\) the numerator is %d.", n0), f)
 	default:
+		pTerm := strconv.Itoa(p)
+		if p < 0 {
+			pTerm = fmt.Sprintf("(%d)", p)
+		}
 		return w9rP(kp, fmt.Sprintf("For the irreducible quadratic \\(x^2+%d x+%d\\), what is its discriminant? (enter a number)", p, q), strconv.Itoa(p*p-4*q),
-			fmt.Sprintf("The discriminant is \\(%d^2-4\\cdot%d=%d\\).", p, q, p*p-4*q), f)
+			fmt.Sprintf("The discriminant is \\(%s^2-4\\cdot%d=%d\\).", pTerm, q, p*p-4*q), f)
 	}
 }
 
