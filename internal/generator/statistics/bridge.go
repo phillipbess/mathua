@@ -220,9 +220,15 @@ func (g *chiSquareIndependenceGen) Generate(ctx generator.GeneratorContext) gene
 			Facts:       map[string]string{"kind": "df", "answer": strconv.Itoa((r - 1) * (c - 1))},
 		}
 	case 2:
-		n := 20 * (2 + rand.Intn(4))
-		row := 4 * (2 + rand.Intn(5))
-		col := 5 * (2 + rand.Intn(5))
+		var n, row, col int
+		for {
+			n = 20 * (2 + rand.Intn(5))
+			row = 4 * (2 + rand.Intn(8))
+			col = 5 * (2 + rand.Intn(6))
+			if (row*col)%n == 0 {
+				break
+			}
+		}
 		expected := row * col / n
 		return generator.Problem{
 			Question:    fmt.Sprintf("A table has total count %d. One row totals %d and one column totals %d. What is the expected count in that cell? (enter a number)", n, row, col),
@@ -287,8 +293,14 @@ func (g *samplingMethodsGen) Generate(ctx generator.GeneratorContext) generator.
 	o := bridgeOrdinal(ctx)
 	switch o {
 	case 1:
-		n := 100 * (2 + rand.Intn(4))
-		k := 5 * (2 + rand.Intn(4))
+		var n, k int
+		for {
+			n = 50 * (4 + rand.Intn(9))
+			k = 5 * (2 + rand.Intn(4))
+			if n%k == 0 {
+				break
+			}
+		}
 		return generator.Problem{
 			Question:    fmt.Sprintf("A list of %d people is sampled systematically by taking every %dth person. How many people are selected? (enter a number)", n, k),
 			Answer:      strconv.Itoa(n / k),

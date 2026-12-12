@@ -15,14 +15,18 @@ import (
 // applied to given numbers, and an interpretation or a count over examples.
 // Every generator reads KPOrdinal so the question matches the section shown.
 
-func statFormat(v float64) string {
-	s := strconv.FormatFloat(v, 'f', 2, 64)
+func statFormatPlaces(v float64, places int) string {
+	s := strconv.FormatFloat(v, 'f', places, 64)
 	s = strings.TrimRight(s, "0")
 	s = strings.TrimRight(s, ".")
 	if s == "-0" {
 		return "0"
 	}
 	return s
+}
+
+func statFormat(v float64) string {
+	return statFormatPlaces(v, 2)
 }
 
 type measurementLevelsGen struct{}
@@ -141,17 +145,29 @@ type pairedTGen struct{}
 func (g *pairedTGen) Generate(ctx generator.GeneratorContext) generator.Problem {
 	o := bridgeOrdinal(ctx)
 	type pair struct{ before, after int }
-	pairs := make([]pair, 5)
-	m := -2 + rand.Intn(7)
-	for i := range pairs {
-		offset := []int{-2, -1, 0, 1, 2}[i]
-		pairs[i] = pair{10 + 3*i + rand.Intn(3), 10 + 3*i + rand.Intn(3) + m + offset}
-	}
-	diffs := make([]int, len(pairs))
-	sum := 0
-	for i, p := range pairs {
-		diffs[i] = p.after - p.before
-		sum += diffs[i]
+	var pairs []pair
+	var diffs []int
+	var sum int
+	for {
+		pairs = make([]pair, 5)
+		m := -2 + rand.Intn(7)
+		for i := range pairs {
+			offset := []int{-2, -1, 0, 1, 2}[i]
+			pairs[i] = pair{10 + 3*i + rand.Intn(3), 10 + 3*i + rand.Intn(3) + m + offset}
+		}
+		diffs = make([]int, len(pairs))
+		sum = 0
+		allEqual := true
+		for i, p := range pairs {
+			diffs[i] = p.after - p.before
+			sum += diffs[i]
+			if i > 0 && diffs[i] != diffs[0] {
+				allEqual = false
+			}
+		}
+		if !allEqual {
+			break
+		}
 	}
 	mean := float64(sum) / float64(len(diffs))
 	switch o {
@@ -203,11 +219,12 @@ func (g *proportionZGen) Generate(ctx generator.GeneratorContext) generator.Prob
 		n := []int{20, 25, 40, 50, 100, 200}[rand.Intn(6)]
 		x := 1 + rand.Intn(n-1)
 		phat := float64(x) / float64(n)
+		ans := statFormatPlaces(phat, 3)
 		return generator.Problem{
 			Question:    fmt.Sprintf("A sample of %d has %d successes. What is the sample proportion? (enter a decimal)", n, x),
-			Answer:      statFormat(phat),
-			Explanation: fmt.Sprintf("The sample proportion is x / n = %d / %d = %s.", x, n, statFormat(phat)),
-			Facts:       map[string]string{"kind": "phat", "answer": statFormat(phat)},
+			Answer:      ans,
+			Explanation: fmt.Sprintf("The sample proportion is x / n = %d / %d = %s.", x, n, ans),
+			Facts:       map[string]string{"kind": "phat", "answer": ans},
 		}
 	case 2:
 		type seCase struct {

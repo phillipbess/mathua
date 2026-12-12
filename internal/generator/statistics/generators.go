@@ -745,14 +745,14 @@ func (g *rmsGen) Generate(ctx generator.GeneratorContext) generator.Problem {
 	scale := int(1 + ctx.Difficulty*5)
 	a := rand.Intn(max(1, scale*2)) + 1
 	b := rand.Intn(max(1, scale*2)) + 1
-	sq := float64(a*a + b*b)
-	p := int(sq / 2)
+	sumSq := a*a + b*b
+	p := sumSq / 2
 	rms := int(math.Sqrt(float64(p)))
-	for rms*rms != p {
-		a = rand.Intn(8) + 1
+	for sumSq%2 != 0 || rms*rms != p {
+		a = rand.Intn(max(8, scale*2)) + 1
 		b = a
-		sq = float64(a*a + b*b)
-		p = int(sq / 2)
+		sumSq = a*a + b*b
+		p = sumSq / 2
 		rms = int(math.Sqrt(float64(p)))
 	}
 	return generator.Problem{
