@@ -1,18 +1,21 @@
 {
   "concept": "arith.mult.lattice",
-  "setup": "This instance for Lattice multiplication publishes [[a]], [[b]].",
+  "setup": "Set up a 2x2 lattice grid for [[a]] x [[b]] with tens and ones digits [[t]], [[u]] and [[v]], [[w]]. Each cell writes its digit product with the tens digit in the upper-left triangle and the ones digit in the lower-right triangle.",
   "steps": [
     {
-      "fact": "a",
-      "say": "Read [[a]] from the generated instance."
+      "fact": "tens_diag",
+      "say": "The tens diagonal holds the ones digit of [[t]] x [[w]] = [[tw]] ([[tw_ones]]), the tens digit of [[u]] x [[w]] = [[uw]] ([[uw_tens]]) and the ones digit of [[u]] x [[v]] = [[uv]] ([[uv_ones]]). Adding them gives [[tw_ones]] + [[uw_tens]] + [[uv_ones]] = [[tens_diag]].",
+      "optional": true
     },
     {
-      "fact": "b",
-      "say": "Read [[b]] from the generated instance."
+      "fact": "units_diag",
+      "say": "The bottom-right cell multiplies the ones digits [[u]] x [[w]] = [[uw]], so the units diagonal holds its ones digit [[units_diag]].",
+      "optional": true
     },
     {
-      "fact": "answer",
-      "say": "Apply the relation for Lattice multiplication. The requested value is [[answer]]."
+      "fact": "product",
+      "say": "The four cell products are [[t]] x [[v]] = [[tv]], [[u]] x [[v]] = [[uv]], [[t]] x [[w]] = [[tw]] and [[u]] x [[w]] = [[uw]]. Summing along the diagonals with carries gives [[product]].",
+      "optional": true
     }
   ],
   "answer": "The answer is [[answer]]."

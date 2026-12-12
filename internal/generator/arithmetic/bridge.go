@@ -156,39 +156,7 @@ func (g *arithBridgeGen) Generate(ctx generator.GeneratorContext) generator.Prob
 			return arithProb(o, fmt.Sprintf("A team needs %d points and has scored %d. How many more points does it need? (enter a number)", need, have), strconv.Itoa(need-have), fmt.Sprintf("The missing addend is %d - %d = %d.", need, have, need-have))
 		}
 	case "estimate_quotient":
-		switch o {
-		case 1:
-			b := 12 + rand.Intn(18)
-			q := 4 + rand.Intn(20)
-			// Keep the dividend above 100 so "nearest hundred" is meaningful
-			// and the estimate is not rounded down to zero.
-			a := 100 + b*q + rand.Intn(b)
-			b0 := 10 * ((b + 5) / 10)
-			a0 := 100 * ((a + 50) / 100)
-			if b0 == 0 {
-				b0 = 10
-			}
-			// A quotient of 500 by 30 is about 17, not 16. Truncating the
-			// division made the stated estimate disagree with its own
-			// explanation, which is what report 458 caught.
-			est := (a0 + b0/2) / b0
-			return arithProb(o, fmt.Sprintf("Estimate %d divided by %d by rounding the dividend to the nearest hundred and the divisor to the nearest ten. What quotient do you get? (enter a number)", a, b), strconv.Itoa(est), fmt.Sprintf("%d rounds to %d and %d rounds to %d, so the estimate is %d divided by %d, which is about %d.", a, a0, b, b0, a0, b0, est))
-		case 2:
-			b := 11 + rand.Intn(20)
-			q := 3 + rand.Intn(15)
-			a := b * q
-			b0 := 10 * ((b + 5) / 10)
-			if b0 == 0 {
-				b0 = 10
-			}
-			a0 := 10 * ((a + 5) / 10)
-			est := (a0 + b0/2) / b0
-			return arithProb(o, fmt.Sprintf("Estimate %d divided by %d by rounding both numbers to the nearest ten. What is the estimated quotient? (enter a number)", a, b), strconv.Itoa(est), fmt.Sprintf("Rounding gives %d and %d. Their quotient is about %d.", a0, b0, est))
-		default:
-			b := 12 + rand.Intn(20)
-			q := 5 + rand.Intn(20)
-			return arithProb(o, fmt.Sprintf("What is the exact quotient when %d is divided by %d? (enter a number)", b*q, b), strconv.Itoa(q), fmt.Sprintf("The product %d x %d is %d, so the quotient is %d.", b, q, b*q, q))
-		}
+		return estimateQuotientProblem(o)
 	case "factor_multiple":
 		switch o {
 		case 1:
@@ -285,6 +253,62 @@ func (g *arithBridgeGen) Generate(ctx generator.GeneratorContext) generator.Prob
 		}
 	}
 	return generator.Problem{}
+}
+
+func estimateQuotientProblem(o int) generator.Problem {
+	switch o {
+	case 1:
+		a, b, a0, b0 := 412, 18, 400, 20
+		for attempt := 0; attempt < 64; attempt++ {
+			candB := 12 + rand.Intn(18)
+			q := 4 + rand.Intn(20)
+			// Keep the dividend above 100 so "nearest hundred" is meaningful
+			// and the estimate is not rounded down to zero.
+			candA := 100 + candB*q + rand.Intn(candB)
+			if candA%100 == 50 || candB%10 == 5 {
+				continue
+			}
+			candB0 := 10 * ((candB + 5) / 10)
+			candA0 := 100 * ((candA + 50) / 100)
+			if candB0 > 0 && candA0 > 0 && candA0%candB0 == 0 && (candA != candA0 || candB != candB0) {
+				a, b, a0, b0 = candA, candB, candA0, candB0
+				break
+			}
+		}
+		est := a0 / b0
+		return arithProb(o,
+			fmt.Sprintf("Estimate %d divided by %d by rounding the dividend to the nearest hundred and the divisor to the nearest ten. What quotient do you get? (enter a number)", a, b),
+			strconv.Itoa(est),
+			fmt.Sprintf("%d rounds to %d and %d rounds to %d, so %d divided by %d is about %d divided by %d, which equals %d.", a, a0, b, b0, a, b, a0, b0, est))
+	case 2:
+		a, b, a0, b0 := 242, 19, 240, 20
+		for attempt := 0; attempt < 64; attempt++ {
+			candB := 11 + rand.Intn(20)
+			q := 3 + rand.Intn(15)
+			candA := candB*q + rand.Intn(candB)
+			if candA%10 == 5 || candB%10 == 5 {
+				continue
+			}
+			candB0 := 10 * ((candB + 5) / 10)
+			candA0 := 10 * ((candA + 5) / 10)
+			if candB0 > 0 && candA0 > 0 && candA0%candB0 == 0 && (candA != candA0 || candB != candB0) {
+				a, b, a0, b0 = candA, candB, candA0, candB0
+				break
+			}
+		}
+		est := a0 / b0
+		return arithProb(o,
+			fmt.Sprintf("Estimate %d divided by %d by rounding both numbers to the nearest ten. What is the estimated quotient? (enter a number)", a, b),
+			strconv.Itoa(est),
+			fmt.Sprintf("Rounding gives %d and %d. Their quotient is %d.", a0, b0, est))
+	default:
+		b := 12 + rand.Intn(20)
+		q := 5 + rand.Intn(20)
+		return arithProb(o,
+			fmt.Sprintf("What is the exact quotient when %d is divided by %d? (enter a number)", b*q, b),
+			strconv.Itoa(q),
+			fmt.Sprintf("The product %d x %d is %d, so the quotient is %d.", b, q, b*q, q))
+	}
 }
 
 func intPow10(n int) int {

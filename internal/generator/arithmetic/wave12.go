@@ -704,8 +704,9 @@ func w12TimeDuration(kp int) generator.Problem {
 		start = w12R(300, 900)
 		end = start + w12R(30, 240)
 	default:
-		start = w12R(600, 1200)
-		end = start + w12R(45, 300)
+		dur := w12R(45, 300)
+		start = w12R(600, 1439-dur)
+		end = start + dur
 	}
 	f := map[string]string{}
 	w12I(f, "start", start)
