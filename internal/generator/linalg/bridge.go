@@ -245,12 +245,12 @@ func (g *eigenspaceGen) Generate(ctx generator.GeneratorContext) generator.Probl
 			map[string]string{"kind": "geometric_multiplicity", "answer": strconv.Itoa(ans)},
 		)
 	default:
-		a := 1 + rand.Intn(3)
-		b := 1 + rand.Intn(3)
-		p := 1 + rand.Intn(3)
-		q := 1 + rand.Intn(2)
+		a := 1 + rand.Intn(5)
+		b := 1 + rand.Intn(5)
+		p := 1 + rand.Intn(2)
+		q := 3 - p
 		if a == b {
-			b = a%3 + 1
+			b = a%5 + 1
 		}
 		return linalgBridgeProblem(o,
 			fmt.Sprintf("A 3 by 3 matrix has characteristic polynomial (t - %d)^%d (t - %d)^%d. What is the algebraic multiplicity of eigenvalue %d? (enter a number)", a, p, b, q, a),
@@ -329,19 +329,16 @@ func (g *leontiefGen) Generate(ctx generator.GeneratorContext) generator.Problem
 		b := 10 + rand.Intn(31)
 		ans := a + b
 		return linalgBridgeProblem(o,
-			fmt.Sprintf("A two-sector technology matrix has first row [%d%%, %d%%]. What percentage of sector 1 output is consumed internally per unit of total production? (enter a number)", a, b),
+			fmt.Sprintf("A two-sector technology matrix has first row [%d%%, %d%%]. What total percentage of sector 1 output is consumed internally when each of the two sectors produces 1 unit of output? (enter a number)", a, b),
 			strconv.Itoa(ans),
 			fmt.Sprintf("Add the first-row coefficients: %d + %d = %d percent.", a, b, ans),
 			map[string]string{"kind": "row_sum", "answer": strconv.Itoa(ans)},
 		)
 	case 2:
-		a := 10 + 10*rand.Intn(5)
+		rates := []int{20, 50, 60, 75, 80}
+		a := rates[rand.Intn(len(rates))]
 		d := 20 + 20*rand.Intn(5)
-		val := float64(100*d) / float64(100-a)
-		ans := strconv.FormatFloat(val, 'f', 2, 64)
-		if len(ans) > 3 && ans[len(ans)-3:] == ".00" {
-			ans = ans[:len(ans)-3]
-		}
+		ans := strconv.Itoa((100 * d) / (100 - a))
 		return linalgBridgeProblem(o,
 			fmt.Sprintf("A one-sector economy consumes %d%% of its own output and must meet final demand %d. What total output is required? (enter a number)", a, d),
 			ans,
@@ -442,9 +439,20 @@ func (g *determinantPropertiesGen) Generate(ctx generator.GeneratorContext) gene
 			map[string]string{"kind": "product_determinant", "answer": strconv.Itoa(ans)},
 		)
 	default:
-		base := 2 + 2*rand.Intn(3)
+		bases := []struct {
+			val   int
+			recip string
+		}{
+			{2, "0.5"},
+			{4, "0.25"},
+			{5, "0.2"},
+			{8, "0.125"},
+			{10, "0.1"},
+		}
+		pick := bases[rand.Intn(len(bases))]
+		base := pick.val
 		if rand.Intn(2) == 0 {
-			ans := strconv.FormatFloat(1/float64(base), 'f', 2, 64)
+			ans := pick.recip
 			return linalgBridgeProblem(o,
 				fmt.Sprintf("A matrix A has det A = %d. What is det(A inverse)? (enter a decimal)", base),
 				ans,

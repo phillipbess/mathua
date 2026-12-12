@@ -89,7 +89,11 @@ func (g *rankNullityGen) Generate(ctx generator.GeneratorContext) generator.Prob
 	for iter := 0; iter < 20; iter++ {
 		cols = 4 + rand.Intn(4+tier*3)
 		rows = 3 + rand.Intn(4+tier*3)
-		rank = 1 + rand.Intn(cols-1)
+		maxRank := cols - 1
+		if rows < maxRank {
+			maxRank = rows
+		}
+		rank = 1 + rand.Intn(maxRank)
 		nullity = cols - rank
 		answer = strconv.Itoa(nullity)
 

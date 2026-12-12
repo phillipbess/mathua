@@ -168,7 +168,7 @@ func w3TestLinalgAnswer(t *testing.T, kind string, kp int, p generator.Problem) 
 		for i, s := range vecParts {
 			vec[i], _ = strconv.Atoi(s)
 		}
-		return vec[perm[row]]
+		return vec[perm[row-1]-1]
 	case "norm":
 		a, b, c, d := w3TestMatrix(t, p, "")
 		if kp == 1 {

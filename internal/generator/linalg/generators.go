@@ -1780,7 +1780,7 @@ func (g *parametricGen) Generate(ctx generator.GeneratorContext) generator.Probl
 		if rand.Intn(2) == 0 {
 			dy = -dy
 		}
-		q = fmt.Sprintf("Find the parametric equations for the line through \\((%d,%d)\\) with direction vector \\((%d,%d)\\).", x0, y0, dx, dy)
+		q = fmt.Sprintf("Find the parametric equations in parameter \\(t\\) for the line starting at \\((%d,%d)\\) at \\(t=0\\) with exact direction vector \\((%d,%d)\\) (enter in the form x=..., y=...).", x0, y0, dx, dy)
 		xEq := parametricEquation(x0, dx)
 		yEq := parametricEquation(y0, dy)
 		ans = fmt.Sprintf("x=%s,y=%s", xEq, yEq)
@@ -2486,10 +2486,11 @@ func (g *jordanGen) Generate(ctx generator.GeneratorContext) generator.Problem {
 				switch mode {
 				case 0:
 					// Determinant of non-triangular matrix with Jordan canonical form
-					det := lambda * lambda * mu
+					thirdEig := mu
 					if singleBlock {
-						det = lambda * lambda * lambda
+						thirdEig = lambda
 					}
+					det := lambda * lambda * thirdEig
 					ansStr := strconv.Itoa(det)
 					q := fmt.Sprintf("Compute the determinant \\(\\det(A)\\) of the matrix \\(A = %s\\).", mat3.LaTeX())
 					if strings.Contains(q, ansStr) || strings.Contains(q, strings.TrimPrefix(ansStr, "-")) {
@@ -2500,7 +2501,7 @@ func (g *jordanGen) Generate(ctx generator.GeneratorContext) generator.Problem {
 					ex := fmt.Sprintf("Subgoal 1: State that the determinant is similarity-invariant: \\(\\det(A) = \\det(J)\\), the product of the diagonal eigenvalues.\n"+
 						"Subgoal 2: Multiply the diagonal entries of the Jordan canonical form: \\((%d)(%d)(%d)\\).\n"+
 						"Subgoal 3: Evaluate the product to find \\(\\det(A) = %d\\).",
-						lambda, lambda, mu, det)
+						lambda, lambda, thirdEig, det)
 					return generator.Problem{
 						Question:    q,
 						Answer:      ansStr,
@@ -2566,16 +2567,29 @@ func (g *jordanGen) Generate(ctx generator.GeneratorContext) generator.Problem {
 		switch mode {
 		case 0:
 			// Trace of Jordan matrix
-			l1 := smallInt(2, 4+tier)
-			l2 := smallInt(3, 5+tier)
-			l3 := smallInt(4, 6+tier)
+			var l1, l2, l3 int
+			var mat [][]int
+			if rand.Intn(2) == 0 {
+				l1 = smallInt(2, 6+tier)
+				l2 = l1
+				l3 = l1
+				mat = [][]int{
+					{l1, 1, 0},
+					{0, l2, 1},
+					{0, 0, l3},
+				}
+			} else {
+				l1 = smallInt(2, 5+tier)
+				l2 = l1
+				l3 = smallInt(2, 6+tier)
+				mat = [][]int{
+					{l1, 1, 0},
+					{0, l2, 0},
+					{0, 0, l3},
+				}
+			}
 			tr := l1 + l2 + l3
 			ansStr := strconv.Itoa(tr)
-			mat := [][]int{
-				{l1, 1, 0},
-				{0, l2, 1},
-				{0, 0, l3},
-			}
 			matStr := formatMatrix3(mat)
 			q := fmt.Sprintf("Compute the trace \\(\\operatorname{tr}(J)\\) of the upper-triangular Jordan form matrix \\(J = %s\\).", matStr)
 			if strings.Contains(q, ansStr) || strings.Contains(q, strings.TrimPrefix(ansStr, "-")) {
@@ -2600,9 +2614,9 @@ func (g *jordanGen) Generate(ctx generator.GeneratorContext) generator.Problem {
 			}
 		case 1:
 			// Determinant of Jordan matrix
-			l1 := smallInt(2, 3+tier)
-			l2 := smallInt(2, 3+tier)
-			l3 := smallInt(3, 4+tier)
+			l1 := smallInt(2, 4+tier)
+			l2 := l1
+			l3 := smallInt(2, 5+tier)
 			detA := l1 * l2 * l3
 			ansStr := strconv.Itoa(detA)
 			mat := [][]int{
