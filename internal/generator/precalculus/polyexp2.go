@@ -34,12 +34,15 @@ func (g *zerosMultiplicityGen) Generate(ctx generator.GeneratorContext) generato
 	}
 	k := 2 + rand.Intn(2+int(ctx.Difficulty*2)) // 2..5
 	m := 1 + rand.Intn(2)
+	behavior := "Because the multiplicity is odd and greater than 1, the graph flattens at the axis and crosses through it."
+	if k%2 == 0 {
+		behavior = "Because the multiplicity is even, the graph touches the axis and turns back rather than crossing through it."
+	}
 	return generator.Problem{
-		Question: fmt.Sprintf("The polynomial \\(p(x) = (x - %d)^{%d}(x - %d)^{%d}\\) has a zero at \\(x = %d\\). What is its multiplicity?", a, k, b, m, a),
-		Answer:   fmt.Sprintf("%d", k),
-		Explanation: fmt.Sprintf("The multiplicity of a zero is the exponent on its factor, which is %d. The graph meets the axis in the flat way an even multiplicity gives, rather than passing through it.",
-			k),
-		Facts: map[string]string{"multiplicity": fmt.Sprintf("%d", k)},
+		Question:    fmt.Sprintf("The polynomial \\(p(x) = (x - %d)^{%d}(x - %d)^{%d}\\) has a zero at \\(x = %d\\). What is its multiplicity?", a, k, b, m, a),
+		Answer:      fmt.Sprintf("%d", k),
+		Explanation: fmt.Sprintf("The multiplicity of a zero is the exponent on its factor, which is %d. %s", k, behavior),
+		Facts:       map[string]string{"multiplicity": fmt.Sprintf("%d", k)},
 	}
 }
 
@@ -121,6 +124,9 @@ func (g *obliqueAsymptoteGen) Generate(ctx generator.GeneratorContext) generator
 	b := smallInt(-4, 4)
 	c := smallInt(-5, 5)
 	d := smallInt(1, 3+int(ctx.Difficulty*3))
+	for a*d*d-b*d+c == 0 {
+		c = smallInt(-5, 5)
+	}
 	return generator.Problem{
 		Question: fmt.Sprintf("The function \\(f(x) = \\frac{%dx^2 + %dx + %d}{x + %d}\\) has an oblique asymptote. What is its slope?", a, b, c, d),
 		Answer:   fmt.Sprintf("%d", a),

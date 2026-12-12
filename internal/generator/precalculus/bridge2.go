@@ -307,10 +307,10 @@ func rotatedConicProblem(o int) generator.Problem {
 		types := []struct {
 			text string
 			deg  int
-		}{{"0", 0}, {"1", 45}, {"-1", 135}, {"sqrt(3)", 60}, {"-sqrt(3)", 120}, {"sqrt(3)/3", 30}, {"-sqrt(3)/3", 150}}
+		}{{"1", 45}, {"-1", 135}, {"sqrt(3)", 60}, {"-sqrt(3)", 120}, {"sqrt(3)/3", 30}, {"-sqrt(3)/3", 150}}
 		t := types[rand.Intn(len(types))]
 		return precalcBridgeProblem(o,
-			fmt.Sprintf("A rotation removes the xy term when tan(2 theta) = %s. What is 2 theta in degrees, between 0 and 180? (enter a number)", t.text),
+			fmt.Sprintf("A rotation removes the xy term when tan(2 theta) = %s. What is 2 theta in degrees, strictly between 0 and 180? (enter a number)", t.text),
 			strconv.Itoa(t.deg),
 			fmt.Sprintf("The angle 2 theta has tangent %s, so 2 theta = %d degrees in the required range.", t.text, t.deg),
 			map[string]string{"answer": strconv.Itoa(t.deg), "kind": "angle"})

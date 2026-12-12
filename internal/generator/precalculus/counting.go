@@ -111,7 +111,7 @@ func parametricParabolaProblem() generator.Problem {
 		{`\(x = t + h,\ y = (t + h)^2\)`, true, "With u = t + h this is y = u^2, a parabola opening upward."},
 		{`\(x = t^2 + h,\ y = t\)`, true, "With u = t and x = u^2 + h this is a parabola opening rightward."},
 		{`\(x = kt,\ y = k^2 t^2\)`, true, "Eliminating t gives y = x^2, a parabola opening upward."},
-		{`\(x = k t^2,\ y = k t\)`, true, "Eliminating t gives x = y^2/k, a parabola opening rightward."},
+		{`\(x = k t^2,\ y = k t\)`, true, "Eliminating t gives x = y^2/k, a parabola opening horizontally (rightward for k > 0, leftward for k < 0)."},
 		{`\(x = (t + h)^2,\ y = t + h\)`, true, "With u = t + h this is x = u^2, a parabola opening rightward."},
 		{`\(x = t^2,\ y = kt\)`, true, "Eliminating t gives y^2 = k^2 x, a parabola opening rightward."},
 		{`\(x = t,\ y = kt\)`, false, "Eliminating t gives y = kx, a straight line."},
@@ -187,22 +187,39 @@ func precalcDecimal(v float64) string {
 	return strconv.FormatFloat(v, 'f', -1, 64)
 }
 
+func formatHundredths(n int) string {
+	sign := ""
+	if n < 0 {
+		sign = "-"
+		n = -n
+	}
+	whole := n / 100
+	frac := n % 100
+	if frac == 0 {
+		return fmt.Sprintf("%s%d", sign, whole)
+	}
+	if frac%10 == 0 {
+		return fmt.Sprintf("%s%d.%d", sign, whole, frac/10)
+	}
+	return fmt.Sprintf("%s%d.%02d", sign, whole, frac)
+}
+
 func continuousCompoundingProblem(ctx generator.GeneratorContext) generator.Problem {
 	principal := 500 * (1 + rand.Intn(8))
-	rate := float64(1+rand.Intn(9)) / 100
+	ratePct := 1 + rand.Intn(9)
 	years := 1 + rand.Intn(10)
-	rateText := precalcDecimal(rate)
+	rateText := formatHundredths(ratePct)
 
 	switch rand.Intn(3) {
 	case 0:
-		exponent := rate * float64(years)
+		exponentText := formatHundredths(ratePct * years)
 		return generator.Problem{
 			Question: fmt.Sprintf(
 				`An account grows according to \(A(t) = P e^{rt}\). With \(r = %s\) and \(t = %d\), what is the exponent \(rt\)? (enter a decimal)`,
 				rateText, years),
-			Answer: precalcDecimal(exponent),
+			Answer: exponentText,
 			Explanation: fmt.Sprintf(
-				"Multiply the rate by the time: %s times %d equals %s.", rateText, years, precalcDecimal(exponent)),
+				"Multiply the rate by the time: %s times %d equals %s.", rateText, years, exponentText),
 			Facts: map[string]string{
 				"principal": strconv.Itoa(principal), "rate": rateText, "years": strconv.Itoa(years),
 			},
