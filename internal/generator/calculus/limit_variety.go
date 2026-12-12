@@ -147,7 +147,7 @@ func (g *asymptotesGen) Generate(ctx generator.GeneratorContext) generator.Probl
 		return generator.Problem{
 			Question:    fmt.Sprintf("What is the vertical asymptote of \\(f(x)=\\frac{x+1}{x%+d}\\)?", -a),
 			Answer:      fmt.Sprintf("x=%d", a),
-			Explanation: fmt.Sprintf("The denominator vanishes at \\(x=%d\\), and the numerator there is %d, which is not zero, so the line is a vertical asymptote.", a, 1-a),
+			Explanation: fmt.Sprintf("The denominator vanishes at \\(x=%d\\), and the numerator there is %d, which is not zero, so the line is a vertical asymptote.", a, a+1),
 		}
 	}
 }
@@ -220,9 +220,9 @@ func (g *squeezeGen) Generate(ctx generator.GeneratorContext) generator.Problem 
 	case 2:
 		k := randRange(ctx.Difficulty, 2, 6)
 		return generator.Problem{
-			Question:    fmt.Sprintf("Find \\(\\lim_{x\\to 0} \\frac{\\sin(%dx)}{x}\\) by squeezing between cosines.", k),
+			Question:    fmt.Sprintf("Find \\(\\lim_{x\\to 0} \\frac{\\sin(%dx)}{x}\\) using the squeeze theorem.", k),
 			Answer:      strconv.Itoa(k),
-			Explanation: fmt.Sprintf("For small \\(x\\), \\(\\cos(%dx)\\) traps \\(\\sin(%dx)/x\\) between two cosines, and both tend to %d as \\(x\\to 0\\).", k, k, k),
+			Explanation: fmt.Sprintf("Write \\(\\frac{\\sin(%dx)}{x} = %d\\cdot\\frac{\\sin(%dx)}{%dx}\\). For \\(0 < |%dx| < \\pi/2\\), the unit-circle bounds give \\(%d\\cos(%dx) \\le \\frac{\\sin(%dx)}{x} \\le %d\\). Both bounds tend to %d as \\(x\\to 0\\), so the limit is %d.", k, k, k, k, k, k, k, k, k, k, k),
 		}
 	case 3:
 		return limitChoice(

@@ -110,8 +110,8 @@ func w9Elasticity(kp int) generator.Problem {
 	w9CI(f, "a", a)
 	switch kp {
 	case 1:
-		return w9C(kp, fmt.Sprintf("Demand is q=%d p^(-%d). What is the price elasticity of demand? (enter a number)", a, k), strconv.Itoa(k),
-			fmt.Sprintf("For q=A p^(-k), the elasticity is the positive constant k. Here k=%d.", k), f)
+		return w9C(kp, fmt.Sprintf("Demand is \\(q=%d p^{-%d}\\). Using the unsigned magnitude convention \\(|E| = -(p/q)(dq/dp)\\), what is the price elasticity of demand? (enter a number)", a, k), strconv.Itoa(k),
+			fmt.Sprintf("For \\(q=%d p^{-%d}\\), \\(dq/dp = -%d\\cdot %d p^{-%d}\\), so \\(|E| = -(p/q)(dq/dp) = %d\\).", a, k, a, k, k+1, k), f)
 	case 2:
 		code := 3
 		if k > 1 {

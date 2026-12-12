@@ -296,8 +296,8 @@ func w9rAngle(kp int) generator.Problem {
 		return w9rC(kp, fmt.Sprintf("An observer is %d units from a tower %d units tall. What is \\(x^2+h^2\\)? (enter a number)", x, h), strconv.Itoa(x*x+h*h),
 			fmt.Sprintf("\\(%d^2+%d^2=%d\\).", x, h, x*x+h*h), f)
 	default:
-		return w9rC(kp, fmt.Sprintf("For the same geometry with \\(dx/dt=%d\\), what is the numerator of the angle rate \\(|d\\theta/dt|\\) before dividing by \\(x^2+h^2\\)? (enter a number)", rate), strconv.Itoa(h*rate),
-			fmt.Sprintf("\\(|d\\theta/dt|=h\\,dx/dt/(x^2+h^2)\\), so the numerator is \\(%d\\cdot%d=%d\\).", h, rate, h*rate), f)
+		return w9rC(kp, fmt.Sprintf("An observer is \\(x=%d\\) units from a tower \\(h=%d\\) units tall, moving at \\(dx/dt=%d\\). For the angle of elevation \\(\\theta = \\arctan(h/x)\\), what is the numerator of the angle rate \\(|d\\theta/dt|\\) before dividing by \\(x^2+h^2\\)? (enter a number)", x, h, rate), strconv.Itoa(h*rate),
+			fmt.Sprintf("Differentiating \\(\\tan\\theta = h/x\\) gives \\(|d\\theta/dt|=h\\,|dx/dt|/(x^2+h^2)\\), so the numerator is \\(%d\\cdot%d=%d\\).", h, rate, h*rate), f)
 	}
 }
 

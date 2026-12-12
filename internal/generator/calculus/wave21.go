@@ -158,25 +158,25 @@ func w21Stolz(kp int) generator.Problem {
 		p := w21N(2, 20)
 		w21I(f, "p", p)
 		return w21P(kp,
-			fmt.Sprintf("For a_n=n^p and b_n=n^(p+1), the difference ratio tends to p/(p+1). What is p+1? p is %d. (enter a number)", p),
+			fmt.Sprintf("By Stolz-Cesaro, for \\(a_n = 1^{%d} + 2^{%d} + \\dots + n^{%d}\\) and \\(b_n = n^{%d}\\), the limit \\(\\lim_{n\\to\\infty} a_n/b_n\\) equals \\(1/d\\). What is \\(d\\)? (enter a number)", p, p, p, p+1),
 			strconv.Itoa(p+1),
-			fmt.Sprintf("The numerator exponent is %d, so the denominator exponent is %d.", p, p+1), f)
+			fmt.Sprintf("Here \\(a_{n+1}-a_n = (n+1)^{%d}\\) and \\(b_{n+1}-b_n = (n+1)^{%d}-n^{%d} = %d n^{%d} + \\dots\\), so the difference ratio tends to \\(1/%d\\). By Stolz-Cesaro, \\(d = %d\\).", p, p+1, p+1, p+1, p, p+1, p+1), f)
 	case 2:
 		k := w21N(1, 20)
 		w21I(f, "k", k)
 		return w21P(kp,
-			fmt.Sprintf("For b_n=n^%d, the difference ratio tends to k+1. What is k+1? (enter a number)", k),
+			fmt.Sprintf("By Stolz-Cesaro, for \\(a_n = \\sum_{j=1}^{n}\\left(%d + \\frac{j}{j+1}\\right)\\) and \\(b_n = n\\), what is \\(\\lim_{n\\to\\infty} a_n/b_n\\)? (enter a number)", k),
 			strconv.Itoa(k+1),
-			fmt.Sprintf("The exponent of the denominator is %d, so the limit is %d.", k, k+1), f)
+			fmt.Sprintf("The difference ratio is \\((a_{n+1}-a_n)/(b_{n+1}-b_n) = %d + (n+1)/(n+2)\\), which tends to \\(%d + 1 = %d\\). By Stolz-Cesaro, the limit is %d.", k, k, k+1, k+1), f)
 	default:
 		p := w21N(2, 9)
 		q := p + w21N(1, 6)
 		w21I(f, "p", p)
 		w21I(f, "q", q)
 		return w21P(kp,
-			fmt.Sprintf("For a_n=%d^n and b_n=%d^n, the difference ratio tends to q/p. What is q? (enter a number)", q, p),
+			fmt.Sprintf("By Stolz-Cesaro, for \\(a_n = \\sum_{j=1}^{n} (%d \\cdot %d^{j} + j)\\) and \\(b_n = \\sum_{j=1}^{n} %d^{j}\\), what is \\(\\lim_{n\\to\\infty} a_n/b_n\\)? (enter a number)", q, p, p),
 			strconv.Itoa(q),
-			fmt.Sprintf("The numerator base is %d, so q=%d.", q, q), f)
+			fmt.Sprintf("Since \\(b_n\\) increases to infinity and \\((a_{n+1}-a_n)/(b_{n+1}-b_n) = %d + (n+1)/%d^{n+1} \\to %d\\), Stolz-Cesaro gives limit %d.", q, p, q, q), f)
 	}
 }
 

@@ -140,7 +140,7 @@ func (g *riemannSumsGen) Generate(ctx generator.GeneratorContext) generator.Prob
 			return calcBridgeProblem(o,
 				fmt.Sprintf("As the number of subintervals tends to infinity, the right Riemann sums of \\(f(x)=%dx\\) on \\([0,%d]\\) approach a limit. What is the limit? (enter a number)", a, b),
 				strconv.Itoa(ans),
-				fmt.Sprintf("The limit is the definite integral: %d times the area of a triangle with base %d and height %d, so the limit is %d.", a, b, a*b, ans),
+				fmt.Sprintf("The limit is the definite integral, which equals the area of a right triangle with base %d and height %d: (1/2)(%d)(%d) = %d.", b, a*b, b, a*b, ans),
 				map[string]string{"kind": "limit-linear"})
 		}
 		b = 3 * (1 + rand.Intn(2))
