@@ -429,10 +429,11 @@ func (g *w2IndependenceGen) Generate(ctx generator.GeneratorContext) generator.P
 		pabNum := a * b
 		correct := w2Independent
 		if rand.Intn(2) == 0 {
+			lowNum := maxInt(1, 10*(a+b-10))
 			maxNum := minInt(a, b) * 10
-			pabNum = 1 + rand.Intn(maxNum)
+			pabNum = lowNum + rand.Intn(maxNum-lowNum+1)
 			for pabNum == a*b {
-				pabNum = 1 + rand.Intn(maxNum)
+				pabNum = lowNum + rand.Intn(maxNum-lowNum+1)
 			}
 			correct = w2NotIndependent
 		}
@@ -559,8 +560,18 @@ func (g *w2MutuallyExclusiveGen) Generate(ctx generator.GeneratorContext) genera
 		pab := 0
 		correct := w2MutuallyExclusive
 		if rand.Intn(2) == 0 {
-			pab = 1 + rand.Intn(minInt(a, b))
+			low := maxInt(1, a+b-10)
+			high := minInt(a, b)
+			pab = low + rand.Intn(high-low+1)
 			correct = w2NotMutuallyExclusive
+		} else {
+			for attempt := 0; attempt < generator.MaxDrawAttempts && a+b > 10; attempt++ {
+				a = 1 + rand.Intn(9)
+				b = 1 + rand.Intn(9)
+			}
+			if a+b > 10 {
+				b = 10 - a
+			}
 		}
 		explanation := fmt.Sprintf("Events are mutually exclusive exactly when \\(P(A \\text{ and } B) = 0\\). Here that probability is \\(%s\\), so the events are %s.",
 			w2LatexFrac(pab, 10), strings.ToLower(correct))

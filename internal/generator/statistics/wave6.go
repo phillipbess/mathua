@@ -85,7 +85,7 @@ func w6MultipleComparisons(kp int) generator.Problem {
 		bound := alpha * m
 		w6SI(f, "familywise_bound", bound)
 		return w6S(kp, fmt.Sprintf("For m=%d independent tests, each at level %d%%, what is the Bonferroni family-wise error bound in percent? (enter a number)", m, alpha), strconv.Itoa(bound),
-			fmt.Sprintf("Bonferroni uses %d/m percent per test. Across m=%d tests the bound is %d percent.", alpha, m, bound), f)
+			fmt.Sprintf("With m=%d tests each at level %d%%, the Bonferroni family-wise error bound is m*alpha = %d*%d = %d percent.", m, alpha, m, alpha, bound), f)
 	default:
 		count := 0
 		for i, p := range pv {

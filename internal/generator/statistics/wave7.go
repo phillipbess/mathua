@@ -302,7 +302,7 @@ func w7Midrange(kp int) generator.Problem {
 func w7Union(kp int) generator.Problem {
 	pa := w7R(20, 60)
 	pb := w7R(20, 60)
-	inter := w7R(5, minInt(pa, pb)-5)
+	inter := w7R(maxInt(5, pa+pb-100), minInt(pa, pb)-5)
 	union := pa + pb - inter
 	f := map[string]string{}
 	for k, v := range map[string]int{"pa": pa, "pb": pb, "intersection": inter, "union": union} {
@@ -322,9 +322,9 @@ func w7Union(kp int) generator.Problem {
 }
 
 func w7Tree(kp int) generator.Problem {
-	p := w7R(2, 9) * 10
+	p := w7R(2, 8) * 10
 	q := w7R(2, 9) * 10
-	r := w7R(2, 9) * 10
+	r := w7R(2, (100-p)/10) * 10
 	s := w7R(2, 9) * 10
 	path1 := p * q / 100
 	path2 := r * s / 100
@@ -560,7 +560,7 @@ func w7Pareto(kp int) generator.Problem {
 			fmt.Sprintf("Rearrange the mean: x_m = mean*(alpha-1)/alpha = %d*%d/%d = %d.", mean, alpha-1, alpha, xm), f)
 	default:
 		return w7S(kp, fmt.Sprintf("A Pareto distribution has minimum x_m=%d and mean %d. What is its shape alpha? (enter a number)", xm, mean), strconv.Itoa(alpha),
-			fmt.Sprintf("With mean %d and minimum %d, the ratio is %d/2, which gives alpha = %d.", mean, xm, mean/xm, alpha), f)
+			fmt.Sprintf("With mean %d and minimum %d, the ratio mean/x_m = %d/%d = %d/%d = alpha/(alpha-1), which gives alpha = %d.", mean, xm, mean, xm, alpha, alpha-1, alpha), f)
 	}
 }
 
@@ -585,7 +585,7 @@ func w7FisherExact(kp int) generator.Problem {
 			fmt.Sprintf("The top-left cell cannot exceed either its row total or its column total, so its maximum is min(%d,%d) = %d.", row1, col1, maxA), f)
 	case 2:
 		return w7S(kp, fmt.Sprintf("A 2x2 table has first row total %d, second row total %d, first column total %d and second column total %d. In Fisher's exact test, what is the smallest possible value of the top-left cell? (enter a number)", row1, row2, col1, col2), strconv.Itoa(minA),
-			fmt.Sprintf("The top-left cell must be at least row1-col2 = %d-%d = %d.", row1, col2, minA), f)
+			fmt.Sprintf("The top-left cell must be non-negative and at least row1-col2, so its minimum is max(0, %d-%d) = max(0, %d) = %d.", row1, col2, row1-col2, minA), f)
 	default:
 		return w7S(kp, fmt.Sprintf("A 2x2 table has first row total %d, second row total %d, first column total %d and second column total %d. What is the grand total? (enter a number)", row1, row2, col1, col2), strconv.Itoa(total),
 			fmt.Sprintf("The grand total is the sum of the row totals: %d+%d = %d, which matches the column totals.", row1, row2, total), f)
@@ -651,17 +651,34 @@ func w7CooksDistance(kp int) generator.Problem {
 	ns := []int{10, 16, 20, 25, 40, 50, 80, 100}
 	n := ns[rand.Intn(len(ns))]
 	threshold := 400 / n
+	upper := maxInt(2*threshold, 20)
 	vals := make([]int, 8)
-	for i := range vals {
-		vals[i] = w7R(1, maxInt(2*threshold, 20))
+	maxIdx := 0
+	for attempt := 0; attempt < generator.MaxDrawAttempts; attempt++ {
+		for i := range vals {
+			vals[i] = w7R(1, upper)
+		}
+		maxIdx = 0
+		maxCount := 1
+		for i := 1; i < len(vals); i++ {
+			if vals[i] > vals[maxIdx] {
+				maxIdx = i
+				maxCount = 1
+			} else if vals[i] == vals[maxIdx] {
+				maxCount++
+			}
+		}
+		if maxCount == 1 {
+			break
+		}
+		if attempt == generator.MaxDrawAttempts-1 {
+			vals[maxIdx]++
+		}
 	}
-	count, maxIdx := 0, 0
-	for i, v := range vals {
+	count := 0
+	for _, v := range vals {
 		if v > threshold {
 			count++
-		}
-		if v > vals[maxIdx] {
-			maxIdx = i
 		}
 	}
 	f := map[string]string{"distances": w7Join(vals)}
