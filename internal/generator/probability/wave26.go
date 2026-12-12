@@ -10,6 +10,7 @@ import (
 	"strconv"
 
 	"github.com/chuma-beep/mathua/internal/generator"
+	"github.com/chuma-beep/mathua/internal/mathutil"
 )
 
 func registerWave26(reg *generator.Registry) {
@@ -216,7 +217,7 @@ func w26Isometry(o int) generator.Problem {
 	w26I(f, "t", t)
 	switch o {
 	case 1:
-		return w26P(o, fmt.Sprintf("An integrand has constant value %d. What is the square of its Ito isometry norm?", c), strconv.Itoa(c*c), "The norm squares the constant.", f)
+		return w26P(o, fmt.Sprintf("An integrand has constant value %d on the time interval [0, 1] (horizon T = 1). What is the square of its Ito isometry norm?", c), strconv.Itoa(c*c), "On [0, 1], the squared Ito isometry norm is the integral of c^2 dt from 0 to 1, which equals c^2.", f)
 	case 2:
 		return w26P(o, fmt.Sprintf("An Ito integral runs over an interval of length %d. What is its variance when the integrand is one?", t), strconv.Itoa(t), "The variance is the interval length.", f)
 	default:
@@ -280,7 +281,11 @@ func w26Levy(o int) generator.Problem {
 	case 2:
 		return w26P(o, fmt.Sprintf("Levy's characterisation on %d subintervals requires the quadratic variation to grow with what slope?", n), "1", "The slope is one.", f)
 	default:
-		return w26P(o, fmt.Sprintf("A continuous local martingale with %d unit jumps is tested. How many jumps may it have to qualify as Brownian motion?", n), "0", "Brownian motion is continuous.", f)
+		noun := "unit jumps"
+		if n == 1 {
+			noun = "unit jump"
+		}
+		return w26P(o, fmt.Sprintf("A cadlag local martingale with %d %s is tested under Levy's characterisation. How many jumps may a local martingale have and still qualify as Brownian motion?", n, noun), "0", "Levy's characterisation requires a continuous local martingale, so it must have 0 jumps to qualify as Brownian motion.", f)
 	}
 }
 
@@ -301,16 +306,19 @@ func w26Estimator(o int) generator.Problem {
 func w26Bias(o int) generator.Problem {
 	n := w26N(2, 60)
 	c := w26N(1, 30)
+	for mathutil.GCD(c, n) > 1 {
+		n++
+	}
 	f := map[string]string{}
 	w26I(f, "n", n)
 	w26I(f, "c", c)
 	switch o {
 	case 1:
-		return w26P(o, fmt.Sprintf("An estimator has bias %d over a sample of %d. What is the numerator of its bias?", c, n), strconv.Itoa(c), "The bias is c over n.", f)
+		return w26P(o, fmt.Sprintf("An estimator has bias %d/%d. What is the numerator of its bias in lowest terms?", c, n), strconv.Itoa(c), fmt.Sprintf("The bias %d/%d is already in lowest terms, so its numerator is %d.", c, n, c), f)
 	case 2:
-		return w26P(o, fmt.Sprintf("An estimator has bias %d over a sample of %d. What is the denominator of its bias?", c, n), strconv.Itoa(n), "The sample size is the denominator.", f)
+		return w26P(o, fmt.Sprintf("An estimator has bias %d/%d. What is the denominator of its bias in lowest terms?", c, n), strconv.Itoa(n), fmt.Sprintf("The bias %d/%d is already in lowest terms, so its denominator is %d.", c, n, n), f)
 	default:
-		return w26P(o, fmt.Sprintf("An estimator with bias %d over a sample of %d is unbiased when the numerator is what value?", c, n), "0", "Zero bias means unbiased.", f)
+		return w26P(o, fmt.Sprintf("An estimator with bias %d/%d is unbiased when the numerator is what value?", c, n), "0", "Zero bias means unbiased.", f)
 	}
 }
 
@@ -358,7 +366,7 @@ func w26Cramer(o int) generator.Problem {
 	case 2:
 		return w26P(o, fmt.Sprintf("The Fisher information per observation is %d and there are %d observations. What is the total information?", info, n), strconv.Itoa(info*n), "Information adds across independent observations.", f)
 	default:
-		return w26P(o, fmt.Sprintf("The Cramer-Rao variance bound for %d observations has what numerator over the total information?", info), "1", "The bound is one over the information.", f)
+		return w26P(o, fmt.Sprintf("For an unbiased estimator of theta based on %d independent observations, the Cramer-Rao variance bound has what numerator over the total Fisher information?", n), "1", "For an unbiased estimator of theta itself, the derivative of the target function is 1, so the Cramer-Rao bound is 1 over the total Fisher information.", f)
 	}
 }
 
@@ -402,7 +410,7 @@ func w26MVNormal(o int) generator.Problem {
 	case 1:
 		return w26P(o, fmt.Sprintf("A multivariate normal has dimension %d. How many mean coordinates does it have?", d), strconv.Itoa(d), "One mean per dimension.", f)
 	case 2:
-		return w26P(o, fmt.Sprintf("A covariance matrix in %d dimensions has how many independent entries?", d), strconv.Itoa(d*(d+1)/2), "Symmetry halves the count.", f)
+		return w26P(o, fmt.Sprintf("A covariance matrix in %d dimensions has how many independent entries?", d), strconv.Itoa(d*(d+1)/2), "Symmetry keeps all d diagonal entries and half of the d(d-1) off-diagonal entries, giving d + d(d-1)/2 = d(d+1)/2.", f)
 	default:
 		return w26P(o, fmt.Sprintf("A multivariate normal in %d dimensions has how many entries in its mean vector?", d), strconv.Itoa(d), "One per dimension.", f)
 	}
@@ -453,7 +461,12 @@ func w26Dirichlet(o int) generator.Problem {
 	case 2:
 		return w26P(o, fmt.Sprintf("Each of %d Dirichlet parameters equals %d. What is the total concentration?", k, a), strconv.Itoa(k*a), "Concentration is the sum.", f)
 	default:
-		return w26P(o, fmt.Sprintf("A Dirichlet component has parameter %d and total concentration %d. What is the numerator of its mean?", a, k*a), strconv.Itoa(a), "The mean is alpha over the total.", f)
+		total := a + w26N(1, 30)
+		for mathutil.GCD(a, total) > 1 {
+			total++
+		}
+		w26I(f, "total", total)
+		return w26P(o, fmt.Sprintf("A Dirichlet component has parameter %d and total concentration %d. What is the numerator of its mean in lowest terms?", a, total), strconv.Itoa(a), "The mean is alpha over the total concentration; because they are coprime, the reduced numerator is alpha.", f)
 	}
 }
 
@@ -691,7 +704,11 @@ func w26Series(o int) generator.Problem {
 	case 2:
 		return w26P(o, fmt.Sprintf("A series system with %d components fails when how many components fail?", n), "1", "One failure breaks the chain.", f)
 	default:
-		return w26P(o, fmt.Sprintf("A series system has %d components, each with reliability r. The system reliability is r to what power?", n), strconv.Itoa(n), "Reliabilities multiply.", f)
+		noun := "independent components"
+		if n == 1 {
+			noun = "independent component"
+		}
+		return w26P(o, fmt.Sprintf("A series system has %d %s, each with reliability r. The system reliability is r to what power?", n, noun), strconv.Itoa(n), "Because the components are independent, their reliabilities multiply to r^n.", f)
 	}
 }
 
@@ -705,6 +722,10 @@ func w26Parallel(o int) generator.Problem {
 	case 2:
 		return w26P(o, fmt.Sprintf("A parallel system with %d components survives as long as how many components work at least?", n), "1", "One working component is enough.", f)
 	default:
-		return w26P(o, fmt.Sprintf("A parallel system has %d components, each with failure probability q. The failure probability is q to what power?", n), strconv.Itoa(n), "Failures multiply.", f)
+		noun := "independent components"
+		if n == 1 {
+			noun = "independent component"
+		}
+		return w26P(o, fmt.Sprintf("A parallel system has %d %s, each with failure probability q. The system failure probability is q to what power?", n, noun), strconv.Itoa(n), "Because the components fail independently, their failure probabilities multiply to q^n.", f)
 	}
 }
