@@ -248,8 +248,16 @@ func w24Wedge(kp int) generator.Problem {
 	case 2:
 		return w24P(kp, fmt.Sprintf("What is the dimension of the degree-%d exterior power of a %d-dimensional space?", k, n), strconv.Itoa(w24Binom(n, k)), "The dimension is C(n,k).", f)
 	default:
+		k = w24N(2, n)
+		w24I(f, "k", k)
 		return w24P(kp, fmt.Sprintf("A wedge of %d vectors in a %d-dimensional space is tested for dependence. What value does the wedge take when two arguments coincide?", k, n), "0", "Repeated arguments make an alternating form vanish.", f)
 	}
+}
+
+var w24PrimePowers = []int{2, 3, 4, 5, 7, 8, 9, 11, 13, 16, 17, 19, 23, 25, 27, 29, 31, 32, 37}
+
+func w24PrimePower() int {
+	return w24PrimePowers[rand.Intn(len(w24PrimePowers))]
 }
 
 func w24Alternating(kp int) generator.Problem {
@@ -263,7 +271,7 @@ func w24Alternating(kp int) generator.Problem {
 		return w24P(kp, fmt.Sprintf("How many independent alternating %d-forms exist on a %d-dimensional space?", k, n), strconv.Itoa(w24Binom(n, k)), "The dimension is C(n,k).", f)
 	case 2:
 		k = w24N(2, 12)
-		q := w24N(2, 40)
+		q := w24PrimePower()
 		w24I(f, "k", k)
 		w24I(f, "q", q)
 		return w24P(kp, fmt.Sprintf("An alternating %d-form over a field of %d elements has how many orderings of its %d arguments?", k, q, k), strconv.Itoa(w24Fact(k)), "The arguments may be permuted in k factorial ways.", f)
@@ -286,11 +294,11 @@ func w24Pfaffian(kp int) generator.Problem {
 		w24I(f, "k", k)
 		return w24P(kp, fmt.Sprintf("A Pfaffian is defined for an alternating matrix of order 2k with k=%d. What is the order?", k), strconv.Itoa(2*k), "The order is twice k.", f)
 	case 2:
-		q := w24N(2, 40)
+		q := w24PrimePower()
 		w24I(f, "q", q)
 		return w24P(kp, fmt.Sprintf("How many perfect matchings pair the %d indices of an alternating matrix of order %d over a field of %d elements?", 2*m, 2*m, q), strconv.Itoa(double), "The count is the double factorial (2m-1)!!.", f)
 	default:
-		q := w24N(2, 40)
+		q := w24PrimePower()
 		w24I(f, "q", q)
 		return w24P(kp, fmt.Sprintf("The Pfaffian of an alternating matrix of order %d over a field of %d elements is squared. What power of the Pfaffian equals the determinant?", 2*m, q), "2", "The square of the Pfaffian is the determinant.", f)
 	}
@@ -505,6 +513,8 @@ func w24DirectSum(kp int) generator.Problem {
 	w24I(f, "m", m)
 	switch kp {
 	case 1:
+		m = w24N(1, n-1)
+		w24I(f, "m", m)
 		return w24P(kp, fmt.Sprintf("A space of dimension %d is the direct sum of a space of dimension %d and a complement. What is the dimension of the complement?", n, m), strconv.Itoa(n-m), "Direct sum dimensions subtract.", f)
 	case 2:
 		return w24P(kp, fmt.Sprintf("Two subspaces of dimensions %d and %d form a direct sum. What is the dimension of their intersection?", m, n), "0", "A direct sum has trivial intersection.", f)
@@ -669,7 +679,7 @@ func w24Forward(kp int) generator.Problem {
 	case 1:
 		return w24P(kp, fmt.Sprintf("A computed vector differs from the exact vector in %d entries. How many entries carry the absolute forward error?", n), strconv.Itoa(n), "Every entry can differ.", f)
 	case 2:
-		return w24P(kp, fmt.Sprintf("A relative forward error divides by the norm of a solution with %d entries.", n), strconv.Itoa(n), "The norm runs over all entries.", f)
+		return w24P(kp, fmt.Sprintf("A relative forward error divides by the norm of a solution with %d entries. How many entries enter that solution norm?", n), strconv.Itoa(n), "The norm runs over all entries.", f)
 	default:
 		return w24P(kp, fmt.Sprintf("A forward error bound multiplies the condition number by the backward error for a problem of order %d. How many factors does the bound contain?", n), "2", "Condition and backward error.", f)
 	}
