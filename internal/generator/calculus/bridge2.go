@@ -218,7 +218,7 @@ func integralSymmetryProblem(o int) generator.Problem {
 			fmt.Sprintf("For an even function the symmetric integral is twice the half integral, so the answer is %d.", k),
 			map[string]string{"kind": "even"})
 	case 2:
-		names := []string{"x^3", "x^5", "sin(x)", "tan(x)", "x cos(x)"}
+		names := []string{"x^3", "x^5", "sin(x)", "sin(2x)", "x cos(x)"}
 		name := names[rand.Intn(len(names))]
 		return calcBridgeProblem(o,
 			fmt.Sprintf("What is the integral of the odd function %s from -%d to %d? (enter a number)", name, a, a),

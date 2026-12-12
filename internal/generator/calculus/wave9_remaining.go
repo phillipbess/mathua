@@ -275,8 +275,8 @@ func w9rShadow(kp int) generator.Problem {
 		return w9rC(kp, fmt.Sprintf("With a person %d units tall and a pole %d units tall, the person is %d units from the pole. What is the shadow length? (enter a number)", h, H, x), strconv.Itoa(h*x/(H-h)),
 			fmt.Sprintf("Similar triangles give \\(s=hx/(H-h)=%d\\cdot%d/%d=%d\\).", h, x, H-h, h*x/(H-h)), f)
 	default:
-		return w9rC(kp, fmt.Sprintf("For a person %d units tall and a pole %d units tall, with the person %d units from the pole, what is the distance from the person to the shadow tip? (enter a number)", h, H, x), strconv.Itoa(3*x/2),
-			fmt.Sprintf("The shadow length is %d, so the tip is \\(%d+%d=%d\\) units from the person.", x/2, x, x/2, 3*x/2), f)
+		return w9rC(kp, fmt.Sprintf("For a person %d units tall and a pole %d units tall, with the person %d units from the pole, what is the distance from the pole to the shadow tip? (enter a number)", h, H, x), strconv.Itoa(3*x/2),
+			fmt.Sprintf("The shadow length is %d, so the tip is \\(%d+%d=%d\\) units from the pole.", x/2, x, x/2, 3*x/2), f)
 	}
 }
 

@@ -262,6 +262,11 @@ func (g *piecewiseDerivativeGen) Generate(ctx generator.GeneratorContext) genera
 	c := rand.Intn(5) + 1
 	b := rand.Intn(9) - 4
 	d := rand.Intn(9) - 4
+	if kp == 1 {
+		// Left-hand derivative at x = boundary requires left-continuity:
+		// a*boundary + b == c*boundary + d.
+		d = (a-c)*boundary + b
+	}
 	if kp == 3 {
 		c = a
 		d = (a-c)*boundary + b
@@ -272,9 +277,10 @@ func (g *piecewiseDerivativeGen) Generate(ctx generator.GeneratorContext) genera
 	switch kp {
 	case 1:
 		answer = a
+		val := a*boundary + b
 		question = fmt.Sprintf("For \\(f(x) = %s\\) when \\(x < %d\\), and \\(f(x) = %s\\) when \\(x ≥ %d\\), what is the left-hand derivative at \\(x = %d\\)? (enter a number)",
 			formatCalcLine(a, b), boundary, formatCalcLine(c, d), boundary, boundary)
-		explanation = fmt.Sprintf("The left branch has slope %d, so the left-hand derivative is %d.", a, a)
+		explanation = fmt.Sprintf("Both branches equal %d at \\(x = %d\\), so f is continuous there and the left-hand derivative is the left branch slope %d.", val, boundary, a)
 	case 2:
 		answer = c
 		question = fmt.Sprintf("For \\(f(x) = %s\\) when \\(x < %d\\), and \\(f(x) = %s\\) when \\(x ≥ %d\\), what is the right-hand derivative at \\(x = %d\\)? (enter a number)",
