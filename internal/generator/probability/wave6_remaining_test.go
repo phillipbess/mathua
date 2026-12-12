@@ -103,7 +103,7 @@ func w6RemTestProbAnswer(t *testing.T, kind string, kp int, p generator.Problem)
 		if kp == 2 {
 			return c * c * tt
 		}
-		return 2 * c
+		return 2 * c * c
 	case "sde":
 		a, b, h, x0 := w6RemTestInt(t, p, "a"), w6RemTestInt(t, p, "b"), w6RemTestInt(t, p, "h"), w6RemTestInt(t, p, "x0")
 		if kp == 1 {
@@ -145,7 +145,7 @@ func w6RemTestProbAnswer(t *testing.T, kind string, kp int, p generator.Problem)
 			return n / 2
 		}
 		if kp == 2 {
-			return 2 * n
+			return n
 		}
 		return 2 * w6RemTestInt(t, p, "target")
 	case "bernstein":
