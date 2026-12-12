@@ -10,6 +10,7 @@ import (
 	"strconv"
 
 	"github.com/chuma-beep/mathua/internal/generator"
+	"github.com/chuma-beep/mathua/internal/mathutil"
 )
 
 func registerWave25(reg *generator.Registry) {
@@ -193,7 +194,11 @@ func w25Parity(o int) generator.Problem {
 	case 1:
 		return w25P(o, fmt.Sprintf("Classify f(x)=x^%d by parity. Enter 1 when the function is even and 0 when it is odd.", n), strconv.Itoa(1-n%2), "A power is even exactly when its exponent is even.", f)
 	case 2:
-		return w25P(o, fmt.Sprintf("An even function is multiplied by an odd function. If their power factors are x^%d and x^%d, enter 1 when the product is even and 0 when it is odd.", n, m), strconv.Itoa(1-(n+m)%2), "Parity follows the parity of the summed exponent.", f)
+		n = 2 * w25N(1, 30)
+		m = 2*w25N(1, 29) + 1
+		w25I(f, "n", n)
+		w25I(f, "m", m)
+		return w25P(o, fmt.Sprintf("An even function x^%d is multiplied by an odd function x^%d. Enter 1 when the product is even and 0 when it is odd.", n, m), strconv.Itoa(1-(n+m)%2), fmt.Sprintf("Since %d is even and %d is odd, their sum %d is odd, so the product is odd (0).", n, m, n+m), f)
 	default:
 		return w25P(o, fmt.Sprintf("The product x^%d times x^%d has exponent %d. Enter 1 when that exponent is even and 0 otherwise.", n, m, n+m), strconv.Itoa(1-(n+m)%2), "Add the exponents and test parity.", f)
 	}
@@ -361,7 +366,7 @@ func w25LogProps(o int) generator.Problem {
 	case 2:
 		return w25P(o, fmt.Sprintf("The logarithm of x to the power %d moves the exponent to a coefficient of what value?", k), strconv.Itoa(k), "The power rule brings the exponent down.", f)
 	default:
-		return w25P(o, fmt.Sprintf("A quotient of two powers is expanded. The exponent %d appears with what sign in front of the logarithm of the denominator?", k), strconv.Itoa(k), "Division subtracts the logarithm.", f)
+		return w25P(o, fmt.Sprintf("When log(x^%d / y^%d) is expanded as a sum of logarithms, what is the signed coefficient of log(y)?", n, k), strconv.Itoa(-k), fmt.Sprintf("By the quotient and power rules, log(x^%d / y^%d) = %d log(x) - %d log(y), so the signed coefficient of log(y) is %d.", n, k, n, k, -k), f)
 	}
 }
 
@@ -474,7 +479,7 @@ func w25Parallel(o int) generator.Problem {
 	case 2:
 		return w25P(o, fmt.Sprintf("A line has slope %d. A perpendicular line has slope negative one over %d. What is the numerator of that slope?", m, m), "-1", "The negative reciprocal has numerator minus one.", f)
 	default:
-		return w25P(o, fmt.Sprintf("Two parallel lines have slopes %d and %d. What is their slope difference?", m, b), "0", "Parallel lines have equal slopes.", f)
+		return w25P(o, fmt.Sprintf("Two parallel lines are y = %dx and y = %dx + %d. What is the difference between their slopes?", m, m, b), "0", fmt.Sprintf("Both parallel lines have slope %d, so their slope difference is %d - %d = 0.", m, m, m), f)
 	}
 }
 
@@ -501,16 +506,22 @@ func w25PointLine(o int) generator.Problem {
 	x0 := w25N(0, 20)
 	y0 := w25N(0, 20)
 	c := d*w25Pow(a*a+b*b, 1) - a*x0 - b*y0
-	f := map[string]string{}
-	w25I(f, "a", a)
-	w25I(f, "b", b)
-	w25I(f, "d", d)
-	w25I(f, "c", c)
+	cTerm := fmt.Sprintf("+%d", c)
+	if c < 0 {
+		cTerm = fmt.Sprintf("-%d", -c)
+	} else if c == 0 {
+		cTerm = ""
+	}
+	line := fmt.Sprintf("%dx+%dy%s=0", a, b, cTerm)
+	f := map[string]string{
+		"a": strconv.Itoa(a), "b": strconv.Itoa(b), "d": strconv.Itoa(d),
+		"c": strconv.Itoa(c), "x0": strconv.Itoa(x0), "y0": strconv.Itoa(y0),
+	}
 	switch o {
 	case 1:
-		return w25P(o, fmt.Sprintf("The distance from (0,0) to the line %dx+%dy+%d=0 equals a constant times the square root of %d. What is that constant?", a, b, c, a*a+b*b), strconv.Itoa(d), "The numerator is the constant times the root.", f)
+		return w25P(o, fmt.Sprintf("The distance from (%d,%d) to the line %s equals a constant times the square root of %d. What is that constant?", x0, y0, line, a*a+b*b), strconv.Itoa(d), fmt.Sprintf("Substituting (%d,%d) into the line gives |%d| divided by sqrt(%d), which equals %d times sqrt(%d).", x0, y0, d*(a*a+b*b), a*a+b*b, d, a*a+b*b), f)
 	case 2:
-		return w25P(o, fmt.Sprintf("The line %dx+%dy+%d=0 has distance form with denominator the square root of what number?", a, b, c), strconv.Itoa(a*a+b*b), "The denominator is the norm of the normal vector.", f)
+		return w25P(o, fmt.Sprintf("The line %s has distance form with denominator the square root of what number?", line), strconv.Itoa(a*a+b*b), "The denominator is the norm of the normal vector.", f)
 	default:
 		return w25P(o, fmt.Sprintf("The normal vector (%d,%d) has squared length what value?", a, b), strconv.Itoa(a*a+b*b), "Square and add the components.", f)
 	}
@@ -540,7 +551,9 @@ func w25Radians(o int) generator.Problem {
 	w25I(f, "d", d)
 	switch o {
 	case 1:
-		return w25P(o, fmt.Sprintf("Convert %d degrees to radians. What is the numerator over 180?", d), strconv.Itoa(d), "Degrees times pi over 180.", f)
+		g := mathutil.GCD(d, 180)
+		p, q := d/g, 180/g
+		return w25P(o, fmt.Sprintf("Convert %d degrees to radians and simplify to (p pi)/q in lowest terms with positive integers p and q. What is p?", d), strconv.Itoa(p), fmt.Sprintf("%d degrees equals %d pi / 180 = (%d pi)/%d in lowest terms, so p = %d.", d, d, p, q, p), f)
 	case 2:
 		return w25P(o, fmt.Sprintf("%d degrees is %d pi over what number?", d, d), "180", "The conversion divides by 180.", f)
 	default:
@@ -564,7 +577,8 @@ func w25UnitCircle(o int) generator.Problem {
 
 func w25Sines(o int) generator.Problem {
 	r := w25N(1, 60)
-	a := w25N(2, 60)
+	maxA := min(2*r, 60)
+	a := w25N(1, maxA)
 	f := map[string]string{}
 	w25I(f, "r", r)
 	w25I(f, "a", a)
@@ -572,7 +586,7 @@ func w25Sines(o int) generator.Problem {
 	case 1:
 		return w25P(o, fmt.Sprintf("The extended law of sines writes a over sin A as two times the circumradius. For circumradius %d, what is that ratio?", r), strconv.Itoa(2*r), "The ratio equals 2R.", f)
 	case 2:
-		return w25P(o, fmt.Sprintf("A side of length %d is opposite angle A in a triangle with circumradius %d. What is the coefficient of 2 in the ratio?", a, r), "1", "The ratio is 2R, so the coefficient is one.", f)
+		return w25P(o, fmt.Sprintf("A side of length %d is opposite angle A in a triangle with circumradius %d. By the extended law of sines, what is the value of a / sin(A)?", a, r), strconv.Itoa(2*r), fmt.Sprintf("By the extended law of sines, a / sin(A) = 2R = 2(%d) = %d.", r, 2*r), f)
 	default:
 		return w25P(o, fmt.Sprintf("In a triangle with circumradius %d, the ratio a over sin A equals what integer?", r), strconv.Itoa(2*r), "The ratio is the diameter.", f)
 	}
@@ -616,9 +630,9 @@ func w25InverseTrig(o int) generator.Problem {
 	case 1:
 		return w25P(o, fmt.Sprintf("Evaluated at %d input angles, the principal value of arcsin(1) is pi over what number?", n), "2", "Sine reaches one at pi over two.", f)
 	case 2:
-		return w25P(o, fmt.Sprintf("Evaluated at %d input angles, the principal value of arccos(1) is pi over what number?", n), "1", "Cosine reaches one at zero.", f)
+		return w25P(o, fmt.Sprintf("For f(x) = %d arccos(x), what is the principal value f(1) in radians?", n), "0", fmt.Sprintf("Cosine reaches one at zero, so arccos(1) = 0 and %d times 0 equals 0.", n), f)
 	default:
-		return w25P(o, fmt.Sprintf("The range of arctan has %d horizontal asymptotes. How many?", n), "2", "The range is bounded by two limits.", f)
+		return w25P(o, fmt.Sprintf("How many horizontal asymptotes does the graph of y = %d arctan(x) have?", n), "2", fmt.Sprintf("As x approaches plus or minus infinity, %d arctan(x) approaches plus or minus %d pi / 2, giving two horizontal asymptotes.", n, n), f)
 	}
 }
 
@@ -650,7 +664,9 @@ func w25Harmonic(o int) generator.Problem {
 	case 1:
 		return w25P(o, fmt.Sprintf("A harmonic oscillator has displacement %d cos(%d t). What is its angular frequency?", a, w), strconv.Itoa(w), "The angular frequency multiplies t.", f)
 	case 2:
-		return w25P(o, fmt.Sprintf("A harmonic oscillator has period 2 pi over %d. What is the numerator of the period?", w), "2", "The period is 2 pi over the frequency.", f)
+		g := mathutil.GCD(2, w)
+		p, q := 2/g, w/g
+		return w25P(o, fmt.Sprintf("A harmonic oscillator has displacement %d cos(%d t). When its period 2 pi / %d is simplified to (p pi)/q in lowest terms with positive integers p and q, what is p?", a, w, w), strconv.Itoa(p), fmt.Sprintf("The period is 2 pi / %d = (%d pi)/%d in lowest terms, so p = %d.", w, p, q, p), f)
 	default:
 		return w25P(o, fmt.Sprintf("A harmonic oscillator completes %d cycles per 2 pi. How many cycles per 2 pi?", w), strconv.Itoa(w), "The frequency counts cycles.", f)
 	}
