@@ -204,7 +204,7 @@ func w24Tensor(kp int) generator.Problem {
 	case 2:
 		return w24P(kp, fmt.Sprintf("How many basis elements does the tensor product of spaces of dimensions %d and %d have?", m, n), strconv.Itoa(m*n), "Basis pairs give the basis.", f)
 	default:
-		return w24P(kp, fmt.Sprintf("How many bilinear maps on a %d-dimensional space and a %d-dimensional space does the universal property convert into linear maps?", m, n), "1", "The universal property gives a unique linear map.", f)
+		return w24P(kp, fmt.Sprintf("Each bilinear map on a %d-dimensional space and a %d-dimensional space corresponds to how many linear maps on the tensor product?", m, n), "1", "The universal property assigns a unique linear map on the tensor product to each bilinear map.", f)
 	}
 }
 
@@ -308,7 +308,9 @@ func w24BilRank(kp int) generator.Problem {
 	case 2:
 		return w24P(kp, fmt.Sprintf("A bilinear form of rank %d acts on a %d-dimensional space. What is its nullity?", r, n), strconv.Itoa(n-r), "Rank plus nullity equals the dimension.", f)
 	default:
-		return w24P(kp, fmt.Sprintf("A non-degenerate bilinear form on a %d-dimensional space has rank %d. By how much does a change of basis alter the rank?", n, r), "1", "Rank is invariant; enter 1 for unchanged.", f)
+		r = n
+		w24I(f, "r", r)
+		return w24P(kp, fmt.Sprintf("A non-degenerate bilinear form on a %d-dimensional space has rank %d. By how much does a change of basis alter the rank?", n, r), "0", "Congruence under an invertible change of basis preserves rank, so the rank changes by 0.", f)
 	}
 }
 
@@ -322,7 +324,7 @@ func w24QuadRank(kp int) generator.Problem {
 	case 1:
 		return w24P(kp, fmt.Sprintf("A quadratic form on a %d-dimensional space has rank %d. What is its rank?", n, r), strconv.Itoa(r), "The rank is the number of nonzero squares.", f)
 	case 2:
-		return w24P(kp, fmt.Sprintf("A quadratic form of rank %d is polarised into a symmetric bilinear form. What factor relates the two ranks?", r), "2", "Polarisation carries a factor of two.", f)
+		return w24P(kp, fmt.Sprintf("A quadratic form of rank %d is polarised into a symmetric bilinear form. What factor relates the two ranks?", r), "1", "Polarisation preserves rank away from characteristic two, so the ratio of the two ranks is 1.", f)
 	default:
 		return w24P(kp, fmt.Sprintf("A quadratic form of rank %d on a %d-dimensional space has how many zero diagonal directions?", r, n), strconv.Itoa(n-r), "The nullity is the dimension minus the rank.", f)
 	}
@@ -538,7 +540,7 @@ func w24Gauss(kp int) generator.Problem {
 	case 1:
 		return w24P(kp, fmt.Sprintf("A Gauss-Seidel sweep on a %d by %d system updates how many coordinates?", n, n), strconv.Itoa(n), "One update per coordinate.", f)
 	case 2:
-		return w24P(kp, fmt.Sprintf("A Gauss-Seidel sweep uses how many triangular solves on a %d by %d system?", n, n), "2", "One forward and one backward substitution are implicit in the sweep.", f)
+		return w24P(kp, fmt.Sprintf("A Gauss-Seidel sweep uses how many triangular solves on a %d by %d system?", n, n), "1", "Standard Gauss-Seidel solves the lower triangular system once per sweep using forward substitution.", f)
 	default:
 		return w24P(kp, fmt.Sprintf("A Gauss-Seidel sweep on a %d by %d system uses how many matrix-vector products?", n, n), "1", "The triangular structure is applied once.", f)
 	}
@@ -552,7 +554,7 @@ func w24SOR(kp int) generator.Problem {
 	w24I(f, "k", k)
 	switch kp {
 	case 1:
-		return w24P(kp, fmt.Sprintf("An SOR parameter is written as a fraction with denominator %d. What is the numerator of the optimal value formula for spectral radius zero?", n), "1", "With zero spectral radius the optimal omega is one.", f)
+		return w24P(kp, fmt.Sprintf("An SOR parameter is written as a fraction with denominator %d. What is the numerator of the optimal value formula for spectral radius zero?", n), strconv.Itoa(n), fmt.Sprintf("With zero spectral radius the optimal omega is 1 = %d/%d, so the numerator is %d.", n, n, n), f)
 	case 2:
 		return w24P(kp, fmt.Sprintf("An SOR iteration performs %d sweeps. How many sweeps is that?", k), strconv.Itoa(k), "One relaxation sweep per step.", f)
 	default:
@@ -602,7 +604,7 @@ func w24Krylov(kp int) generator.Problem {
 	case 2:
 		return w24P(kp, fmt.Sprintf("The Krylov subspace of order %d is built from a matrix and a vector. What is the exponent of the last matrix power used?", k), strconv.Itoa(k-1), "The powers run from zero to k-1.", f)
 	default:
-		return w24P(kp, fmt.Sprintf("A Krylov method of order %d performs how many matrix-vector products to build its basis?", k), strconv.Itoa(k), "One product per basis vector.", f)
+		return w24P(kp, fmt.Sprintf("A Krylov method of order %d performs how many matrix-vector products to build its basis?", k), strconv.Itoa(k-1), fmt.Sprintf("Starting from the initial vector uses 0 products, so building the %d basis vectors up to power %d requires %d matrix-vector products.", k, k-1, k-1), f)
 	}
 }
 
@@ -697,11 +699,11 @@ func w24Epsilon(kp int) generator.Problem {
 	digits := int(float64(b) * 0.30103)
 	switch kp {
 	case 1:
-		return w24P(kp, fmt.Sprintf("A floating-point format has %d significand bits. What is the exponent of two for the gap at one?", b), strconv.Itoa(b-1), "The gap at one is two to the minus (b-1).", f)
+		return w24P(kp, fmt.Sprintf("A floating-point format has %d significand bits. What is the exponent of two for the gap at one?", b), strconv.Itoa(-(b - 1)), fmt.Sprintf("The gap at one is \\(2^{-(%d-1)} = 2^{%d}\\), so the exponent of two is %d.", b, -(b-1), -(b-1)), f)
 	case 2:
 		return w24P(kp, fmt.Sprintf("A format has %d significand bits. About how many decimal digits does it carry?", b), strconv.Itoa(digits), "Multiply bits by log base ten of two.", f)
 	default:
-		return w24P(kp, fmt.Sprintf("A format has %d significand bits. What is the exponent of two for the unit roundoff?", b), strconv.Itoa(b), "Unit roundoff is half the gap, so the exponent rises by one.", f)
+		return w24P(kp, fmt.Sprintf("A format has %d significand bits. What is the exponent of two for the unit roundoff?", b), strconv.Itoa(-b), fmt.Sprintf("Unit roundoff is half the gap at one, so the exponent decreases by one from %d to %d.", -(b-1), -b), f)
 	}
 }
 
@@ -711,7 +713,7 @@ func w24Growth(kp int) generator.Problem {
 	w24I(f, "n", n)
 	switch kp {
 	case 1:
-		return w24P(kp, fmt.Sprintf("Gaussian elimination without pivoting on an order-%d matrix has a worst-case growth factor of two to what exponent?", n), strconv.Itoa(n-1), "The worst case is two to the n minus one.", f)
+		return w24P(kp, fmt.Sprintf("Gaussian elimination with partial pivoting on an order-%d matrix has a worst-case growth factor of two to what exponent?", n), strconv.Itoa(n-1), fmt.Sprintf("With partial pivoting, Wilkinson's worst-case growth bound is \\(2^{n-1} = 2^{%d}\\).", n-1), f)
 	case 2:
 		return w24P(kp, fmt.Sprintf("A growth factor of two to the power %d is reported. What is the exponent?", n-1), strconv.Itoa(n-1), "The exponent is n minus one.", f)
 	default:
@@ -729,7 +731,9 @@ func w24Pivoting(kp int) generator.Problem {
 	case 2:
 		return w24P(kp, fmt.Sprintf("Complete pivoting on an order-%d matrix keeps the multipliers bounded by what integer?", n), "1", "Complete pivoting also bounds multipliers by one.", f)
 	default:
-		return w24P(kp, fmt.Sprintf("A permutation of %d rows can be chosen in how many ways?", n), strconv.Itoa(w24Fact(n)), "Count the permutations.", f)
+		n = w24N(2, 12)
+		w24I(f, "n", n)
+		return w24P(kp, fmt.Sprintf("A permutation of %d rows can be chosen in how many ways?", n), strconv.Itoa(w24Fact(n)), fmt.Sprintf("There are %d! = %d permutations of %d rows.", n, w24Fact(n), n), f)
 	}
 }
 
@@ -745,7 +749,7 @@ func w24CondErr(kp int) generator.Problem {
 	case 2:
 		return w24P(kp, fmt.Sprintf("A condition number has %d decimal digits and the working precision has %d more digits. How many digits can the answer lose?", d, k), strconv.Itoa(d), "The condition number's digits are the loss.", f)
 	default:
-		return w24P(kp, fmt.Sprintf("A problem of order %d has condition number %d. How many digits of accuracy can be lost in the worst case?", k, d), strconv.Itoa(d), "The condition number controls the loss.", f)
+		return w24P(kp, fmt.Sprintf("A problem of order %d has condition number \\(10^{%d}\\). How many decimal digits of accuracy can be lost in the worst case?", k, d), strconv.Itoa(d), fmt.Sprintf("A condition number of \\(10^{%d}\\) can lose up to \\(\\log_{10}(10^{%d}) = %d\\) decimal digits.", d, d, d), f)
 	}
 }
 
@@ -761,7 +765,7 @@ func w24ResBound(kp int) generator.Problem {
 	case 2:
 		return w24P(kp, fmt.Sprintf("A backward stable solver controls the residual to first order in epsilon for a system with %d equations. What order is that?", m), "1", "Enter 1 for first order.", f)
 	default:
-		return w24P(kp, fmt.Sprintf("A residual bound multiplies the inverse norm by the residual for a %d by %d system. How many matrix norms enter?", n, n), "2", "The inverse norm and the residual norm.", f)
+		return w24P(kp, fmt.Sprintf("A residual bound multiplies the inverse norm by the residual norm for a %d by %d system. How many matrix norms enter?", n, n), "1", "Only the inverse norm is a matrix norm; the residual norm is a vector norm.", f)
 	}
 }
 

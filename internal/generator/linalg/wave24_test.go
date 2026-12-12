@@ -161,14 +161,14 @@ func TestWave24AnswersRecompute(t *testing.T) {
 				return n - r
 			}
 			if kp == 3 {
-				return 1
+				return 0
 			}
 			return r
 		}},
 		{"linalg.ml.quadratic_rank", func(t *testing.T, p generator.Problem, kp int) int {
 			n, r := wave24Fact(t, p, "n"), wave24Fact(t, p, "r")
 			if kp == 2 {
-				return 2
+				return 1
 			}
 			if kp == 3 {
 				return n - r
@@ -289,16 +289,10 @@ func TestWave24AnswersRecompute(t *testing.T) {
 			if kp == 1 {
 				return n
 			}
-			if kp == 2 {
-				return 2
-			}
 			return 1
 		}},
 		{"linalg.itr.sor", func(t *testing.T, p generator.Problem, kp int) int {
 			n, k := wave24Fact(t, p, "n"), wave24Fact(t, p, "k")
-			if kp == 1 {
-				return 1
-			}
 			if kp == 2 {
 				return k
 			}
@@ -323,7 +317,7 @@ func TestWave24AnswersRecompute(t *testing.T) {
 		}},
 		{"linalg.itr.krylov", func(t *testing.T, p generator.Problem, kp int) int {
 			k := wave24Fact(t, p, "k")
-			if kp == 2 {
+			if kp == 2 || kp == 3 {
 				return k - 1
 			}
 			return k
@@ -372,12 +366,12 @@ func TestWave24AnswersRecompute(t *testing.T) {
 		{"linalg.stab.machine_epsilon", func(t *testing.T, p generator.Problem, kp int) int {
 			b := wave24Fact(t, p, "b")
 			if kp == 1 {
-				return b - 1
+				return -(b - 1)
 			}
 			if kp == 2 {
 				return int(float64(b) * 0.30103)
 			}
-			return b
+			return -b
 		}},
 		{"linalg.stab.growth", func(t *testing.T, p generator.Problem, kp int) int {
 			n := wave24Fact(t, p, "n")
@@ -408,10 +402,7 @@ func TestWave24AnswersRecompute(t *testing.T) {
 			if kp == 1 {
 				return n
 			}
-			if kp == 2 {
-				return 1
-			}
-			return 2
+			return 1
 		}},
 		{"linalg.stab.componentwise", func(t *testing.T, p generator.Problem, kp int) int {
 			return wave24Fact(t, p, "n")
