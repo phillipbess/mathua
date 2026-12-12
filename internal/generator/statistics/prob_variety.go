@@ -68,16 +68,27 @@ func (g *chiSquareTestGen) Generate(ctx generator.GeneratorContext) generator.Pr
 	k := 2 + rand.Intn(4)
 	expected := 10
 	observed := make([]int, k)
-	total := 0
-	for i := 0; i < k-1; i++ {
-		d := rand.Intn(9) - 4
-		if d == 0 {
-			d = 3
+	for attempt := 0; attempt < generator.MaxDrawAttempts; attempt++ {
+		total := 0
+		for i := 0; i < k-1; i++ {
+			d := rand.Intn(9) - 4
+			if d == 0 {
+				d = 3
+			}
+			observed[i] = expected + d
+			total += observed[i]
 		}
-		observed[i] = expected + d
-		total += observed[i]
+		observed[k-1] = expected*k - total
+		if observed[k-1] >= 1 {
+			break
+		}
+		if attempt == generator.MaxDrawAttempts-1 {
+			for i := 0; i < k-1; i++ {
+				observed[i] = expected - 1
+			}
+			observed[k-1] = expected + k - 1
+		}
 	}
-	observed[k-1] = expected*k - total
 
 	chi := 0.0
 	parts := make([]string, k)

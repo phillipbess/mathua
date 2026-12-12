@@ -80,11 +80,12 @@ func (g *boxPlotGen) Generate(ctx generator.GeneratorContext) generator.Problem 
 		q1 := vals[1]
 		q3 := vals[5]
 		iqr := q3 - q1
-		low := q1 - 3*iqr/2
-		high := q3 + 3*iqr/2
+		low := float64(q1) - 1.5*float64(iqr)
+		high := float64(q3) + 1.5*float64(iqr)
 		outliers := 0
 		for _, v := range vals {
-			if v < low || v > high {
+			fv := float64(v)
+			if fv < low || fv > high {
 				outliers++
 			}
 		}
@@ -92,8 +93,8 @@ func (g *boxPlotGen) Generate(ctx generator.GeneratorContext) generator.Problem 
 			Question: fmt.Sprintf("A sorted data set is %d, %d, %d, %d, %d, %d, %d. Using the 1.5 IQR rule, how many values are outliers? (enter a number)",
 				vals[0], vals[1], vals[2], vals[3], vals[4], vals[5], vals[6]),
 			Answer: strconv.Itoa(outliers),
-			Explanation: fmt.Sprintf("The quartiles are %d and %d, so IQR = %d and the fences are %d and %d. Exactly %d values lie outside the fences.",
-				q1, q3, iqr, low, high, outliers),
+			Explanation: fmt.Sprintf("The quartiles are %d and %d, so IQR = %d and the fences are %s and %s. Exactly %d values lie outside the fences.",
+				q1, q3, iqr, statFormat(low), statFormat(high), outliers),
 			Facts: map[string]string{"kind": "outliers", "answer": strconv.Itoa(outliers)},
 		}
 	}
