@@ -548,9 +548,11 @@ func (g *nonlinearSystemsGen) Generate(ctx generator.GeneratorContext) generator
 		q = rand.Intn(2*scale+1) - scale
 	}
 	m := p + q
-	b := q * p
 	c := rand.Intn(2*scale+1) - scale
-	bTotal := b + c
+	// Substituting y = m*x + bTotal into y = x^2 + c gives
+	// x^2 - (p+q)x + (c - bTotal) = 0, which factors as (x - p)(x - q) = 0
+	// when c - bTotal = p*q, so bTotal = c - p*q.
+	bTotal := c - p*q
 	ySmall := m*p + bTotal
 	smaller := p
 	if q < smaller {
@@ -710,14 +712,14 @@ func (g *conicEllipseGen) Grade(expected, userAnswer string) grader.Result {
 
 func (g *conicEllipseGen) Generate(ctx generator.GeneratorContext) generator.Problem {
 	t := conicPairs[rand.Intn(len(conicPairs))]
-	a := t[0]
-	b := t[1]
-	c := t[2]
-	// The report text promises a is the semi-major axis. Swapping the pair
-	// produced questions such as a=6, b=8 with the words "with a>b", which
-	// report 262 quoted back verbatim. Keep the invariant the text states.
-	if a < b {
-		a, b = b, a
+	// In an ellipse c^2 = a^2 - b^2, so the hypotenuse of the Pythagorean
+	// triple is the semi-major axis a and the two legs are b and c, keeping
+	// a > b and a > c on every draw.
+	a := t[2]
+	b := t[0]
+	c := t[1]
+	if rand.Intn(2) == 0 {
+		b, c = c, b
 	}
 	if ctx.Difficulty > 0.5 && rand.Intn(2) == 0 {
 		xDen, yDen := a*a, b*b
@@ -725,7 +727,7 @@ func (g *conicEllipseGen) Generate(ctx generator.GeneratorContext) generator.Pro
 			xDen, yDen = yDen, xDen
 		}
 		q := fmt.Sprintf("An ellipse is given by \\(\\frac{x^2}{%d} + \\frac{y^2}{%d} = 1\\). Find the distance from the center to each focus \\(c\\).", xDen, yDen)
-		ex := fmt.Sprintf("\\(c^2 = a^2-b^2 = %d-%d = %d\\), so \\(c = %d\\).", maxInt(a*a, b*b), minInt(a*a, b*b), c*c, c)
+		ex := fmt.Sprintf("\\(c^2 = a^2-b^2 = %d-%d = %d\\), so \\(c = %d\\).", a*a, b*b, c*c, c)
 		return generator.Problem{Question: q, Answer: strconv.Itoa(c), Explanation: ex}
 	}
 	var q string

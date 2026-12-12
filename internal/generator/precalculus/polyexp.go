@@ -8,8 +8,8 @@ package precalculus
 // bridge into calculus that the domain is named for. These are those three blocks.
 //
 // Every answer is an integer by construction: the polynomial evaluations are integers, the count of
-// rational-root candidates is a product of divisor counts, the exponential and logarithmic equations
-// use exact powers, and the circle's radius comes from a Pythagorean triple.
+// rational-root candidates counts distinct signed reduced ratios, the exponential and logarithmic
+// equations use exact powers and the circle's radius comes from a Pythagorean triple.
 import (
 	"fmt"
 	"math/rand"
@@ -123,29 +123,71 @@ func (g *remainderTheoremGen) Generate(ctx generator.GeneratorContext) generator
 	}
 }
 
-// rationalRootsGen asks how many candidates the rational-root theorem produces, which is a product
-// of two divisor counts rather than a list.
+// countCoprimeDivisorPairs counts positive reduced fractions p/q with p | constant, q | lead and
+// gcd(p, q) = 1.
+func countCoprimeDivisorPairs(constant, lead int) int {
+	count := 0
+	for p := 1; p <= constant; p++ {
+		if constant%p != 0 {
+			continue
+		}
+		for q := 1; q <= lead; q++ {
+			if lead%q == 0 && mathutil.GCD(p, q) == 1 {
+				count++
+			}
+		}
+	}
+	return count
+}
+
+func formatLinear(coeff, constant int) string {
+	var term string
+	switch coeff {
+	case 1:
+		term = "x"
+	case -1:
+		term = "-x"
+	default:
+		term = fmt.Sprintf("%dx", coeff)
+	}
+	if constant > 0 {
+		return fmt.Sprintf("%s + %d", term, constant)
+	}
+	if constant < 0 {
+		return fmt.Sprintf("%s - %d", term, -constant)
+	}
+	return term
+}
+
+// rationalRootsGen asks how many distinct signed candidates +/- p/q the rational-root theorem
+// produces in lowest terms.
 type rationalRootsGen struct{}
 
 func (g *rationalRootsGen) Generate(ctx generator.GeneratorContext) generator.Problem {
 	tier := mathutil.DifficultyTier(ctx.Difficulty)
 	leadMax := mathutil.ScaleInt(ctx.Difficulty, 3, 4+tier*4)
 	constMax := mathutil.ScaleInt(ctx.Difficulty, 6, 8+tier*12)
-	var lead, constant, n, divC, divL int
+	var lead, constant, n, divC, divL, posCount int
 	var q, ex string
 	for {
 		lead = smallInt(2, leadMax)
 		constant = smallInt(3, constMax)
 		divC = divisors(constant)
 		divL = divisors(lead)
-		n = divC * divL
+		posCount = countCoprimeDivisorPairs(constant, lead)
+		n = 2 * posCount
 		ansStr := strconv.Itoa(n)
-		q = fmt.Sprintf("A polynomial has leading coefficient %d and constant term %d, both non-zero. How many possible rational roots does the rational-root theorem give, before any are discarded?", lead, constant)
+		q = fmt.Sprintf("A polynomial has leading coefficient %d and constant term %d, both non-zero. How many distinct possible rational roots does the rational-root theorem give, before any are discarded?", lead, constant)
 		if n == lead || n == constant || containsWord(q, ansStr) {
 			continue
 		}
-		ex = fmt.Sprintf("By the Rational Root Theorem, any candidate rational root in lowest terms \\(p/q\\) requires that \\(p\\) divides the constant term and \\(q\\) divides the leading coefficient. Find positive divisor counts for constant term %d (which has %d divisors) and leading coefficient %d (which has %d divisors). Multiply divisor counts to determine total possible magnitude pairings: \\(%d \\times %d = %d\\).",
-			constant, divC, lead, divL, divC, divL, n)
+		if posCount == divC*divL {
+			ex = fmt.Sprintf("By the Rational Root Theorem, any candidate rational root in lowest terms \\(p/q\\) requires \\(p\\) to divide %d (%d positive divisors) and \\(q\\) to divide %d (%d positive divisors) with \\(\\gcd(p, q) = 1\\). All \\(%d \\times %d = %d\\) positive fractions \\(p/q\\) are already in lowest terms. Including both positive and negative signs gives \\(2 \\times %d = %d\\) distinct possible rational roots.",
+				constant, divC, lead, divL, divC, divL, posCount, posCount, n)
+		} else {
+			ex = fmt.Sprintf("By the Rational Root Theorem, any candidate rational root in lowest terms \\(p/q\\) requires \\(p\\) to divide %d (%d positive divisors) and \\(q\\) to divide %d (%d positive divisors) with \\(\\gcd(p, q) = 1\\). Of the \\(%d \\times %d = %d\\) positive pairings, %d are distinct in lowest terms after removing duplicates. Including both positive and negative signs gives \\(2 \\times %d = %d\\) distinct possible rational roots.",
+				constant, divC, lead, divL, divC, divL, divC*divL, posCount, posCount, n)
+		}
 		break
 	}
 	return generator.Problem{
@@ -166,15 +208,22 @@ type rationalAsymptoteGen struct{}
 
 func (g *rationalAsymptoteGen) Generate(ctx generator.GeneratorContext) generator.Problem {
 	a := 1 + rand.Intn(3+int(ctx.Difficulty*3))
-	b := smallInt(-4, 4+int(ctx.Difficulty*4))
 	d := 1 + rand.Intn(2)
-	e := d * smallInt(1, 4+int(ctx.Difficulty*4))
+	r := smallInt(1, 4+int(ctx.Difficulty*4))
+	e := d * r
+	b := smallInt(-4, 4+int(ctx.Difficulty*4))
+	for a*e+b*d == 0 {
+		b = smallInt(-4, 4+int(ctx.Difficulty*4))
+	}
+	numText := formatLinear(a, b)
+	denText := formatLinear(d, -e)
+	numAtRoot := a*r + b
 	return generator.Problem{
-		Question: fmt.Sprintf("Where is the vertical asymptote of \\(f(x) = \\frac{%dx + %d}{%dx - %d}\\)?", a, b, d, e),
-		Answer:   fmt.Sprintf("%d", e/d),
-		Explanation: fmt.Sprintf("The vertical asymptote is where the denominator vanishes and the numerator does not: %dx - %d = 0 gives x = %d.",
-			d, e, e/d),
-		Facts: map[string]string{"x": fmt.Sprintf("%d", e/d)},
+		Question: fmt.Sprintf("Where is the vertical asymptote of \\(f(x) = \\frac{%s}{%s}\\)?", numText, denText),
+		Answer:   strconv.Itoa(r),
+		Explanation: fmt.Sprintf("The vertical asymptote is where the denominator vanishes and the numerator does not: %s = 0 gives x = %d, where the numerator evaluates to %d.",
+			denText, r, numAtRoot),
+		Facts: map[string]string{"x": strconv.Itoa(r)},
 	}
 }
 
