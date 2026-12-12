@@ -312,15 +312,16 @@ func w3Permutation(kp int) generator.Problem {
 	if inv%2 == 1 {
 		sign = -1
 	}
-	f := map[string]string{"permutation": strings.Trim(strings.ReplaceAll(fmt.Sprint(perm), " ", ","), "[]")}
+	perm1 := []int{perm[0] + 1, perm[1] + 1, perm[2] + 1}
+	f := map[string]string{"permutation": strings.Trim(strings.ReplaceAll(fmt.Sprint(perm1), " ", ","), "[]")}
 	w3LI(f, "inversions", inv)
 	w3LI(f, "sign", sign)
 	switch kp {
 	case 1:
-		return w3L(kp, fmt.Sprintf("The permutation matrix for \\(\\sigma=%v\\) sends row \\(i\\) to column \\(\\sigma(i)\\). What is its determinant? (enter a number)", perm), strconv.Itoa(sign),
+		return w3L(kp, fmt.Sprintf("The permutation matrix for \\(\\sigma=%v\\) sends row \\(i\\) to column \\(\\sigma(i)\\). What is its determinant? (enter a number)", perm1), strconv.Itoa(sign),
 			fmt.Sprintf("The determinant is the sign of the permutation. With %d inversions, the sign is %d.", inv, sign), f)
 	case 2:
-		return w3L(kp, fmt.Sprintf("How many inversions does the permutation \\(\\sigma=%v\\) have? (enter a number)", perm), strconv.Itoa(inv),
+		return w3L(kp, fmt.Sprintf("How many inversions does the permutation \\(\\sigma=%v\\) have? (enter a number)", perm1), strconv.Itoa(inv),
 			func() string {
 				if inv == 1 {
 					return "There is 1 inversion."
@@ -330,12 +331,12 @@ func w3Permutation(kp int) generator.Problem {
 	default:
 		i := w3LR(0, 2)
 		x := []int{w3LR(1, 5), w3LR(1, 5), w3LR(1, 5)}
-		w3LI(f, "row", i)
+		w3LI(f, "row", i+1)
 		f["vector"] = fmt.Sprintf("%d,%d,%d", x[0], x[1], x[2])
-		// (Px)_i = x_{perm[i]}.
+		// (Px)_{i+1} = x_{perm1[i]} in 1-based indexing.
 		ans := x[perm[i]]
-		return w3L(kp, fmt.Sprintf("For \\(\\sigma=%v\\) and \\(x=(%d,%d,%d)\\), what is component %d of \\(P_\\sigma x\\)? (enter a number)", perm, x[0], x[1], x[2], i+1), strconv.Itoa(ans),
-			fmt.Sprintf("A permutation matrix permutes coordinates: component %d of \\(P_\\sigma x\\) is \\(x_{\\sigma(%d)}=x_{%d}=%d\\).", i+1, i+1, perm[i]+1, ans), f)
+		return w3L(kp, fmt.Sprintf("For \\(\\sigma=%v\\) and \\(x=(%d,%d,%d)\\), what is component %d of \\(P_\\sigma x\\)? (enter a number)", perm1, x[0], x[1], x[2], i+1), strconv.Itoa(ans),
+			fmt.Sprintf("A permutation matrix permutes coordinates: component %d of \\(P_\\sigma x\\) is \\(x_{\\sigma(%d)}=x_{%d}=%d\\).", i+1, i+1, perm1[i], ans), f)
 	}
 }
 
