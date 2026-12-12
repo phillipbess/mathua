@@ -200,9 +200,9 @@ func graphReadingProblem(o int) generator.Problem {
 			}
 		}
 		return calcBridgeProblem(o,
-			fmt.Sprintf("A derivative changes sign across five consecutive intervals in the order %s. How many local maxima does the function have? (enter a number)", strings.Join(signs, " ")),
+			fmt.Sprintf("A continuous function f has a derivative f' with signs %s across five consecutive intervals. How many local maxima does f have at the boundary points between these intervals? (enter a number)", strings.Join(signs, " ")),
 			strconv.Itoa(maxima),
-			fmt.Sprintf("A local maximum needs a change from positive to negative. The given order has %d such changes.", maxima),
+			fmt.Sprintf("By the first derivative test for a continuous function, a local maximum occurs at a boundary where f' changes from + to -. The sign sequence %s has %d such transitions.", strings.Join(signs, " "), maxima),
 			map[string]string{"kind": "sign-chart"})
 	}
 }
@@ -246,7 +246,8 @@ func trigLimitProblem(o int) generator.Problem {
 			fmt.Sprintf("Sine of %dx divided by x tends to %d.", k, k),
 			map[string]string{"kind": "sine"})
 	case 2:
-		m := 2 + rand.Intn(4)
+		denoms := []int{2, 4, 5, 8}
+		m := denoms[rand.Intn(len(denoms))]
 		ans := calcBridgeDecimal(float64(k) / float64(m))
 		return calcBridgeProblem(o,
 			fmt.Sprintf("Evaluate the limit of sin(%dx)/(%dx) as x approaches 0. (enter a decimal)", k, m),

@@ -90,7 +90,7 @@ func (g *complexFractionLimitGen) Generate(ctx generator.GeneratorContext) gener
 			b = 2 * randRange(ctx.Difficulty, 1, 10)
 			answer = b * b * b / 2
 			question = fmt.Sprintf("Evaluate \\(\\lim_{x→0}(1/(x + %d)^2 - 1/%d^2)/x\\). The limit is \\(-1/k\\). What is k? (enter a number)", b, b)
-			explanation = fmt.Sprintf("The numerator is \\(-%d(2x + %d)/(%d^2(x + %d)^2)\\). Dividing by x leaves \\(-2/%d^3 = -1/%d\\) in the limit.", b, b, b, b, b, answer)
+			explanation = fmt.Sprintf("The numerator is \\(-x(x + %d)/(%d^2(x + %d)^2)\\). Dividing by x leaves \\(-(x + %d)/(%d^2(x + %d)^2)\\), which tends to \\(-2/%d^3 = -1/%d\\) as x approaches 0.", 2*b, b, b, 2*b, b, b, b, answer)
 		}
 	default:
 		if rand.Intn(2) == 0 {
@@ -333,7 +333,11 @@ func (g *fenceOptimizationGen) Generate(ctx generator.GeneratorContext) generato
 	case 1:
 		answer = width
 		question = fmt.Sprintf("%s The fence is %d meters long. What width perpendicular to the river maximizes the area? (enter a number)", layout, perimeter)
-		explanation = fmt.Sprintf("If the two sides perpendicular to the river are x, the fenced parallel run is \\(%d - 2x\\). Area \\(A = x(%d - 2x)\\) is maximized at \\(x = %d/4 = %d\\).", perimeter, perimeter, perimeter, width)
+		if divided {
+			explanation = fmt.Sprintf("Let x be the perpendicular width and y be the parallel length. With one internal divider parallel to the river, \\(2x + 2y = %d\\), so \\(y = (%d - 2x)/2\\). Area \\(A = x(%d - 2x)/2\\) is maximized at \\(x = %d/4 = %d\\).", perimeter, perimeter, perimeter, perimeter, width)
+		} else {
+			explanation = fmt.Sprintf("If the two sides perpendicular to the river are x, the fenced parallel run is \\(%d - 2x\\). Area \\(A = x(%d - 2x)\\) is maximized at \\(x = %d/4 = %d\\).", perimeter, perimeter, perimeter, width)
+		}
 	case 2:
 		answer = length
 		question = fmt.Sprintf("%s The fence is %d meters long. At the maximum area, what is the length of the side parallel to the river? (enter a number)", layout, perimeter)
