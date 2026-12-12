@@ -174,10 +174,10 @@ func (g *fracSimplifyGen) Generate(ctx generator.GeneratorContext) generator.Pro
 	for den%factor != 0 {
 		den++
 	}
-	maxNum := den/factor - 1
-	if maxNum < 1 {
-		maxNum = 1
+	if den <= factor {
+		den += factor
 	}
+	maxNum := den/factor - 1
 	num := (rand.Intn(maxNum) + 1) * factor
 	n, d := reduce(num, den)
 	return generator.Problem{
@@ -340,10 +340,16 @@ func (g *fracWordGen) Generate(ctx generator.GeneratorContext) generator.Problem
 		bDen = rand.Intn(denMax-2) + 2
 	}
 	cm := lcm(aDen, bDen)
-	aNum := rand.Intn(aDen-1) + 1
-	bNum := rand.Intn(bDen-1) + 1
-	aS := aNum * (cm / aDen)
-	bS := bNum * (cm / bDen)
+	var aNum, bNum, aS, bS int
+	for {
+		aNum = rand.Intn(aDen-1) + 1
+		bNum = rand.Intn(bDen-1) + 1
+		aS = aNum * (cm / aDen)
+		bS = bNum * (cm / bDen)
+		if aS+bS < cm {
+			break
+		}
+	}
 	result := aS + bS
 	rn, rd := reduce(result, cm)
 	return generator.Problem{
@@ -463,6 +469,17 @@ func (g *fracMixedConvertGen) Generate(ctx generator.GeneratorContext) generator
 	}
 }
 
+func formatMixedAnswer(w, r, d int) (string, string) {
+	if r == 0 {
+		s := strconv.Itoa(w)
+		return s, s
+	}
+	if w == 0 {
+		return fracStr(r, d), fmt.Sprintf(`$\frac{%d}{%d}$`, r, d)
+	}
+	return fmt.Sprintf("%d %d/%d", w, r, d), fmt.Sprintf(`$%d \frac{%d}{%d}$`, w, r, d)
+}
+
 type fracMixedOpGen struct{ op string }
 
 func (g *fracMixedOpGen) Generate(ctx generator.GeneratorContext) generator.Problem {
@@ -485,7 +502,13 @@ func (g *fracMixedOpGen) Generate(ctx generator.GeneratorContext) generator.Prob
 		}
 		result = aImproper - bImproper
 	}
-	w, r, d := toMixed(result, den)
+	w, rawRem, d := toMixed(result, den)
+	r := 0
+	reduceGCD := 1
+	if rawRem > 0 {
+		reduceGCD = mathutil.GCD(rawRem, den)
+		r, d = reduce(rawRem, den)
+	}
 	verb := "Add"
 	if g.op == "-" {
 		verb = "Subtract"
@@ -493,20 +516,32 @@ func (g *fracMixedOpGen) Generate(ctx generator.GeneratorContext) generator.Prob
 	// Report 276 read 2 1/5 as 2 times 1/5. Naming the operands as mixed
 	// numbers states the convention the notation already carries.
 	question := fmt.Sprintf("%s the mixed numbers \\(%d \\frac{%d}{%d} %s %d \\frac{%d}{%d}\\).", verb, w1, n1, den, g.op, w2, n2, den)
-	if r == 0 {
-		return generator.Problem{
-			Question:    question,
-			Answer:      strconv.Itoa(w),
-			Explanation: fmt.Sprintf("%d %d/%d %s %d %d/%d = %d", w1, n1, den, g.op, w2, n2, den, w),
-			Facts:       map[string]string{"w1": strconv.Itoa(w1), "n1": strconv.Itoa(n1), "w2": strconv.Itoa(w2), "n2": strconv.Itoa(n2), "den": strconv.Itoa(den), "op": g.op, "op_ing": opIng(g.op), "a_improper": strconv.Itoa(aImproper), "b_improper": strconv.Itoa(bImproper), "result": strconv.Itoa(result), "whole": strconv.Itoa(w), "rem": "0", "rem_den": strconv.Itoa(den)},
-		}
+	answer, answerTex := formatMixedAnswer(w, r, d)
+	facts := map[string]string{
+		"w1":         strconv.Itoa(w1),
+		"n1":         strconv.Itoa(n1),
+		"w2":         strconv.Itoa(w2),
+		"n2":         strconv.Itoa(n2),
+		"den":        strconv.Itoa(den),
+		"op":         g.op,
+		"op_ing":     opIng(g.op),
+		"a_improper": strconv.Itoa(aImproper),
+		"b_improper": strconv.Itoa(bImproper),
+		"result":     strconv.Itoa(result),
+		"whole":      strconv.Itoa(w),
+		"raw_rem":    strconv.Itoa(rawRem),
+		"rem":        strconv.Itoa(r),
+		"rem_den":    strconv.Itoa(d),
+		"answer_tex": answerTex,
+	}
+	if reduceGCD > 1 {
+		facts["reduce_gcd"] = strconv.Itoa(reduceGCD)
 	}
 	return generator.Problem{
-		Question: question,
-		Answer:   fmt.Sprintf("%d %d/%d", w, r, d),
-		Explanation: fmt.Sprintf("Convert to improper: %d/%d %s %d/%d = %d/%d = %d %d/%d",
-			aImproper, den, g.op, bImproper, den, result, den, w, r, d),
-		Facts: map[string]string{"w1": strconv.Itoa(w1), "n1": strconv.Itoa(n1), "w2": strconv.Itoa(w2), "n2": strconv.Itoa(n2), "den": strconv.Itoa(den), "op": g.op, "op_ing": opIng(g.op), "a_improper": strconv.Itoa(aImproper), "b_improper": strconv.Itoa(bImproper), "result": strconv.Itoa(result), "whole": strconv.Itoa(w), "rem": strconv.Itoa(r), "rem_den": strconv.Itoa(d)},
+		Question:    question,
+		Answer:      answer,
+		Explanation: fmt.Sprintf("Convert to improper: %d/%d %s %d/%d = %d/%d = %s", aImproper, den, g.op, bImproper, den, result, den, answer),
+		Facts:       facts,
 	}
 }
 

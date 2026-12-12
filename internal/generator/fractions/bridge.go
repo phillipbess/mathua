@@ -279,7 +279,7 @@ func (g *fracBridgeGen) Generate(ctx generator.GeneratorContext) generator.Probl
 			n := 2 + rand.Intn(8)
 			return fracProb(o, fmt.Sprintf("The fraction %d/%d is split equally into shares of %s. How many shares are there? (enter a number)", a, b, fracValue(a, b*n)), strconv.Itoa(n), fmt.Sprintf("The share is the original fraction divided by %d, so there are %d shares.", n, n))
 		default:
-			a := 1 + rand.Intn(5)
+			a := 2 + rand.Intn(5)
 			n := 2 + rand.Intn(5)
 			return fracProb(o, fmt.Sprintf("A recipe uses 1/%d of a bag of flour and is made in %d equal batches. What fraction of the bag is in each batch? (enter a reduced fraction)", a, n), fracValue(1, a*n), fmt.Sprintf("Split 1/%d into %d parts: 1/(%d x %d) = 1/%d.", a, n, a, n, a*n))
 		}
@@ -318,9 +318,10 @@ func (g *fracBridgeGen) Generate(ctx generator.GeneratorContext) generator.Probl
 		default:
 			b := []int{4, 5, 10, 20, 25}[rand.Intn(5)]
 			a := 1 + rand.Intn(b-1)
-			d := 50 + rand.Intn(40)
-			diff := a*100 - d*b
-			return fracProb(o, fmt.Sprintf("By how many hundredths is %d/%d greater than 0.%02d? (enter a number)", a, b, d), strconv.Itoa(diff/b), fmt.Sprintf("Both values in hundredths: %d/%d is %d hundredths and 0.%02d is %d hundredths, a difference of %d hundredths.", a, b, a*100/b, d, d, diff/b))
+			h := a * 100 / b
+			d := 2 + rand.Intn(h-3)
+			diff := h - d
+			return fracProb(o, fmt.Sprintf("By how many hundredths is %d/%d greater than 0.%02d? (enter a number)", a, b, d), strconv.Itoa(diff), fmt.Sprintf("Both values in hundredths: %d/%d is %d hundredths and 0.%02d is %d hundredths, a difference of %d hundredths.", a, b, h, d, d, diff))
 		}
 	}
 	return generator.Problem{}

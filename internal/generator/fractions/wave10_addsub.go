@@ -29,15 +29,20 @@ func w10AddWhole(kp int) generator.Problem {
 }
 
 func w10EstimateSum(kp int) generator.Problem {
-	b := []int{2, 3, 4, 6}[w10R(0, 3)]
-	d := []int{2, 3, 4, 6}[w10R(0, 3)]
-	a := w10R(1, b-1)
-	c := w10R(1, d-1)
-	num := a*d + c*b
-	den := b * d
+	drawBench := func() (a, b, c, d, num, den int) {
+		b = []int{2, 3, 4, 6}[w10R(0, 3)]
+		d = []int{2, 3, 4, 6}[w10R(0, 3)]
+		a = w10R(1, b-1)
+		c = w10R(1, d-1)
+		return a, b, c, d, a*d + c*b, b * d
+	}
+	a, b, c, d, num, den := drawBench()
 	switch kp {
 	case 1:
-		q := (num + den/2) / den
+		for 2*(num%den) == den {
+			a, b, c, d, num, den = drawBench()
+		}
+		q := (2*num + den) / (2 * den)
 		return w10Problem(kp, fmt.Sprintf("Estimate %d/%d + %d/%d by rounding to the nearest whole number.", a, b, c, d), q,
 			fmt.Sprintf("The exact sum is %d/%d, which is closest to %d.", num, den, q), "a", a, "b", b, "c", c, "d", d)
 	case 2:
@@ -48,13 +53,18 @@ func w10EstimateSum(kp int) generator.Problem {
 		return w10Problem(kp, fmt.Sprintf("Is %d/%d + %d/%d greater than 1? Enter 1 for yes and 0 for no.", a, b, c, d), code,
 			fmt.Sprintf("The sum is %d/%d, which is %s 1.", num, den, map[bool]string{true: "greater than", false: "not greater than"}[num > den]), "a", a, "b", b, "c", c, "d", d)
 	default:
-		b = w10R(4, 9)
-		d = w10R(4, 9)
-		a = w10R(1, b-1)
-		c = w10R(1, d-1)
-		num = a*d + c*b
-		den = b * d
-		q := (num + den/2) / den
+		for {
+			b = w10R(4, 9)
+			d = w10R(4, 9)
+			a = w10R(1, b-1)
+			c = w10R(1, d-1)
+			num = a*d + c*b
+			den = b * d
+			if 2*(num%den) != den {
+				break
+			}
+		}
+		q := (2*num + den) / (2 * den)
 		return w10Problem(kp, fmt.Sprintf("Estimate %d/%d + %d/%d by rounding to the nearest whole number.", a, b, c, d), q,
 			fmt.Sprintf("The exact sum is %d/%d, and its nearest whole number is %d.", num, den, q), "a", a, "b", b, "c", c, "d", d)
 	}
@@ -239,7 +249,7 @@ func w10MissingSubtrahend(kp int) generator.Problem {
 			fmt.Sprintf("The denominators match, so subtract the difference numerator: %d minus %d is %d.", a, c, a-c),
 			"a", a, "b", b, "c", c, "target_den", b, "same_den", "1")
 	case 2:
-		b := w10R(2, 7)
+		b := w10R(3, 8)
 		d := b + w10R(1, 4)
 		a := w10R(2, b-1)
 		c := w10R(1, d-1)
@@ -253,13 +263,9 @@ func w10MissingSubtrahend(kp int) generator.Problem {
 			"a", a, "b", b, "c", c, "d", d, "target_den", b*d, "ad", a*d, "cb", c*b, "diff_den", "1")
 	default:
 		b := w10R(2, 9)
-		a := w10R(2, b-1)
 		w := w10R(1, 4)
-		num := a - w*b
-		for num <= 0 {
-			w = w10R(0, 3)
-			num = a - w*b
-		}
+		num := w10R(1, b-1)
+		a := w*b + num
 		return w10Problem(kp, fmt.Sprintf("Solve %d/%d - x = %d. What is the numerator of x over %d?", a, b, w, b), num,
 			fmt.Sprintf("Write %d as %d/%d, then subtract numerators: %d minus %d is %d.", w, w*b, b, a, w*b, num),
 			"a", a, "b", b, "w", w, "target_den", b, "wb", w*b, "whole_diff", "1")

@@ -67,7 +67,10 @@ func w10EstimateProduct(kp int) generator.Problem {
 		return w10Problem(kp, fmt.Sprintf("Is %d/%d times %d/%d less than 1/2? Enter 1 for yes and 0 for no.", a, b, c, d), code,
 			fmt.Sprintf("The product is %d/%d, which is %s 1/2.", num, den, map[bool]string{true: "less than", false: "not less than"}[num*2 < den]), "a", a, "b", b, "c", c, "d", d)
 	default:
-		q := (num + den/2) / den
+		for 2*(num%den) == den {
+			a, b, c, d, num, den = draw()
+		}
+		q := (2*num + den) / (2 * den)
 		return w10Problem(kp, fmt.Sprintf("Estimate %d/%d times %d/%d as a whole number.", a, b, c, d), q,
 			fmt.Sprintf("The product is %d/%d, whose nearest whole number is %d.", num, den, q), "a", a, "b", b, "c", c, "d", d)
 	}
@@ -329,14 +332,15 @@ func w10DivMeasurement(kp int) generator.Problem {
 	total := w*b + a
 	switch kp {
 	case 1:
-		return w10Problem(kp, fmt.Sprintf("How many 1/%d pieces fit into %d %d/%d? Enter the count.", c, w, a, b), total*c/b,
-			fmt.Sprintf("The mixed number is %d/%d, and dividing by 1/%d multiplies by %d, giving %d pieces.", total, b, c, c, total*c/b), "w", w, "a", a, "b", b, "c", c)
+		return w10Problem(kp, fmt.Sprintf("How many complete 1/%d pieces fit into %d %d/%d? Enter the count.", c, w, a, b), total*c/b,
+			fmt.Sprintf("The mixed number is %d/%d, and dividing by 1/%d multiplies by %d, giving %d complete pieces.", total, b, c, c, total*c/b), "w", w, "a", a, "b", b, "c", c)
 	case 2:
-		return w10Problem(kp, fmt.Sprintf("How many 2/%d pieces fit into %d %d/%d? Enter the count.", c, w, a, b), total*c/(2*b),
-			fmt.Sprintf("Dividing %d/%d by 2/%d multiplies by %d/2, giving %d pieces.", total, b, c, c, total*c/(2*b)), "w", w, "a", a, "b", b, "c", c)
+		c = w10R(3, 6)
+		return w10Problem(kp, fmt.Sprintf("How many complete 2/%d pieces fit into %d %d/%d? Enter the count.", c, w, a, b), total*c/(2*b),
+			fmt.Sprintf("Dividing %d/%d by 2/%d multiplies by %d/2, giving %d complete pieces.", total, b, c, c, total*c/(2*b)), "w", w, "a", a, "b", b, "c", c)
 	default:
 		return w10Problem(kp, fmt.Sprintf("After fitting as many 1/%d pieces as possible into %d %d/%d, how many pieces fit?", c, w, a, b), total*c/b,
-			fmt.Sprintf("The total numerator over %d is %d, so %d pieces of size 1/%d fit.", b, total, total*c/b, c), "w", w, "a", a, "b", b, "c", c)
+			fmt.Sprintf("The total numerator over %d is %d, so %d complete pieces of size 1/%d fit.", b, total, total*c/b, c), "w", w, "a", a, "b", b, "c", c)
 	}
 }
 
@@ -531,33 +535,46 @@ func w10MixedDivWhole(kp int) generator.Problem {
 }
 
 func w10MixedEstimate(kp int) generator.Problem {
-	w1 := w10R(1, 8)
-	w2 := w10R(1, 8)
-	b := w10R(2, 6)
-	d := w10R(2, 6)
-	a := w10R(1, b-1)
-	c := w10R(1, d-1)
-	sum := float64(w1+w2) + float64(a)/float64(b) + float64(c)/float64(d)
-	diff := float64(w1-w2) + float64(a)/float64(b) - float64(c)/float64(d)
-	if diff < 0 {
-		diff = -diff
+	draw := func() (w1, w2, b, d, a, c int) {
+		w1 = w10R(1, 8)
+		w2 = w10R(1, 8)
+		b = w10R(2, 6)
+		d = w10R(2, 6)
+		a = w10R(1, b-1)
+		c = w10R(1, d-1)
+		return w1, w2, b, d, a, c
 	}
-	round := func(v float64) int { return int(v + 0.5) }
+	w1, w2, b, d, a, c := draw()
+	den := b * d
+	sumNum := (w1+w2)*den + a*d + c*b
+	absDiffNum := fracAbs((w1*b+a)*d - (w2*d+c)*b)
 	switch kp {
 	case 1:
-		est := round(sum)
-		return w10Problem(kp, fmt.Sprintf("Estimate %d %d/%d + %d %d/%d as a whole number.", w1, a, b, w2, c, d), est,
-			fmt.Sprintf("The sum is about %.2f, which rounds to %d.", sum, est),
+		for 2*(sumNum%den) == den {
+			w1, w2, b, d, a, c = draw()
+			den = b * d
+			sumNum = (w1+w2)*den + a*d + c*b
+		}
+		sum := float64(sumNum) / float64(den)
+		ans := (2*sumNum + den) / (2 * den)
+		return w10Problem(kp, fmt.Sprintf("Estimate %d %d/%d + %d %d/%d as a whole number.", w1, a, b, w2, c, d), ans,
+			fmt.Sprintf("The sum is about %.2f, which rounds to %d.", sum, ans),
 			"w1", w1, "a", a, "b", b, "w2", w2, "c", c, "d", d,
 			"sum_approx", fmt.Sprintf("%.2f", sum), "ask_round_sum", "1",
-			"closing", fmt.Sprintf("So the nearest whole-number estimate is %d.", est))
+			"closing", fmt.Sprintf("So the nearest whole-number estimate is %d.", ans))
 	case 2:
-		est := round(diff)
-		return w10Problem(kp, fmt.Sprintf("Estimate the absolute difference between %d %d/%d and %d %d/%d as a whole number.", w1, a, b, w2, c, d), est,
-			fmt.Sprintf("The difference is about %.2f, which rounds to %d.", diff, est),
+		for 2*(absDiffNum%den) == den {
+			w1, w2, b, d, a, c = draw()
+			den = b * d
+			absDiffNum = fracAbs((w1*b+a)*d - (w2*d+c)*b)
+		}
+		diff := float64(absDiffNum) / float64(den)
+		ans := (2*absDiffNum + den) / (2 * den)
+		return w10Problem(kp, fmt.Sprintf("Estimate the absolute difference between %d %d/%d and %d %d/%d as a whole number.", w1, a, b, w2, c, d), ans,
+			fmt.Sprintf("The difference is about %.2f, which rounds to %d.", diff, ans),
 			"w1", w1, "a", a, "b", b, "w2", w2, "c", c, "d", d,
 			"diff_approx", fmt.Sprintf("%.2f", diff), "ask_round_diff", "1",
-			"closing", fmt.Sprintf("So the nearest whole-number estimate is %d.", est))
+			"closing", fmt.Sprintf("So the nearest whole-number estimate is %d.", ans))
 	default:
 		l := lcm(b, d)
 		fracNum := a*(l/b) + c*(l/d)
