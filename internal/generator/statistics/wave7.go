@@ -149,7 +149,7 @@ func w7TwoWayTable(kp int) generator.Problem {
 }
 
 func w7StemLeaf(kp int) generator.Problem {
-	n := w7R(10, 20)
+	n := 11 + 2*w7R(0, 5)
 	vals := make([]int, n)
 	for i := range vals {
 		vals[i] = w7R(10, 99)
@@ -234,11 +234,18 @@ func w7Percentile(kp int) generator.Problem {
 		idx = n
 	}
 	value := vals[idx-1]
+	below := 0
+	for _, v := range vals {
+		if v < value {
+			below++
+		}
+	}
 	f := map[string]string{"values": w7Join(vals)}
 	w7I(f, "n", n)
 	w7I(f, "p", p)
 	w7I(f, "rank", idx)
 	w7I(f, "value", value)
+	w7I(f, "below", below)
 	switch kp {
 	case 1:
 		return w7S(kp, fmt.Sprintf("A sorted data set has %d values. Using the nearest-rank method, what is the position of the %dth percentile? (enter a number)", n, p), strconv.Itoa(idx),
@@ -247,8 +254,12 @@ func w7Percentile(kp int) generator.Problem {
 		return w7S(kp, fmt.Sprintf("A sorted data set has %d values: %s. Using the nearest-rank method, what is the %dth percentile? (enter a number)", n, w7Join(vals), p), strconv.Itoa(value),
 			fmt.Sprintf("The position is %d, so the %dth percentile is %d.", idx, p, value), f)
 	default:
-		return w7S(kp, fmt.Sprintf("A sorted data set has %d values: %s. Using the nearest-rank method, how many values lie below the %dth percentile? (enter a number)", n, w7Join(vals), p), strconv.Itoa(idx-1),
-			fmt.Sprintf("The percentile sits at position %d, so %d values lie below it.", idx, idx-1), f)
+		belowVerb := "values lie"
+		if below == 1 {
+			belowVerb = "value lies"
+		}
+		return w7S(kp, fmt.Sprintf("A sorted data set has %d values: %s. Using the nearest-rank method, how many values lie strictly below the %dth percentile? (enter a number)", n, w7Join(vals), p), strconv.Itoa(below),
+			fmt.Sprintf("The %dth percentile sits at position %d with value %d, and %d %s strictly below %d.", p, idx, value, below, belowVerb, value), f)
 	}
 }
 
@@ -504,30 +515,27 @@ func w7Cauchy(kp int) generator.Problem {
 func w7Triangular(kp int) generator.Problem {
 	a := w7R(1, 10)
 	b := a + w7R(2, 12)
-	delta := 1
-	for i := 0; i < 12; i++ {
-		d := w7R(1, 12)
-		if (a+b+d)%3 == 0 {
-			delta = d
-			break
-		}
+	rem := (3 - (a+2*b)%3) % 3
+	if rem == 0 {
+		rem = 3
 	}
+	delta := rem + 3*w7R(0, 3)
 	c := b + delta
 	mean := (a + b + c) / 3
 	f := map[string]string{}
-	for k, v := range map[string]int{"a": a, "b": b, "c": c, "mean": mean, "range": c - a, "mode": c} {
+	for k, v := range map[string]int{"a": a, "b": b, "c": c, "mean": mean, "range": c - a, "mode": b} {
 		w7I(f, k, v)
 	}
 	switch kp {
 	case 1:
-		return w7S(kp, fmt.Sprintf("A triangular distribution has minimum %d, maximum %d and mode %d. What is its mean? (enter a number)", a, c, c), strconv.Itoa(mean),
-			fmt.Sprintf("The mean is (a+b+c)/3 = (%d+%d+%d)/3 = %d.", a, b, c, mean), f)
+		return w7S(kp, fmt.Sprintf("A triangular distribution has minimum %d, maximum %d and mode %d. What is its mean? (enter a number)", a, c, b), strconv.Itoa(mean),
+			fmt.Sprintf("The mean is (minimum + mode + maximum)/3 = (%d + %d + %d)/3 = %d.", a, b, c, mean), f)
 	case 2:
 		return w7S(kp, fmt.Sprintf("A triangular distribution has minimum %d and maximum %d. What is the width of its support? (enter a number)", a, c), strconv.Itoa(c-a),
 			fmt.Sprintf("The support width is %d-%d = %d.", c, a, c-a), f)
 	default:
-		return w7S(kp, fmt.Sprintf("A triangular distribution has minimum %d, maximum %d and mean %d. What is its mode? (enter a number)", a, c, mean), strconv.Itoa(c),
-			fmt.Sprintf("The mode of this triangular distribution is the peak at %d.", c), f)
+		return w7S(kp, fmt.Sprintf("A triangular distribution has minimum %d, maximum %d and mean %d. What is its mode? (enter a number)", a, c, mean), strconv.Itoa(b),
+			fmt.Sprintf("Since mean = (minimum + mode + maximum)/3, the mode is 3*%d - %d - %d = %d.", mean, a, c, b), f)
 	}
 }
 
@@ -697,8 +705,12 @@ func w7Polynomial(kp int) generator.Problem {
 		return w7S(kp, fmt.Sprintf("A polynomial regression of degree %d in one variable is fitted. How many predictor terms carry a power of the variable? (enter a number)", d), strconv.Itoa(d),
 			fmt.Sprintf("The powers run from 1 to %d, so there are %d predictor terms.", d, d), f)
 	default:
-		return w7S(kp, fmt.Sprintf("A polynomial regression of degree %d is fitted in %d variables and includes every pairwise interaction. How many parameters are there, counting the intercept? (enter a number)", d, d), strconv.Itoa(d+interactions+1),
-			fmt.Sprintf("There are %d main effects, %d pairwise interactions and one intercept, so %d parameters.", d, interactions, d+interactions+1), f)
+		interWord := "pairwise interactions"
+		if interactions == 1 {
+			interWord = "pairwise interaction"
+		}
+		return w7S(kp, fmt.Sprintf("A linear regression model with %d predictors includes an intercept, each main effect and every pairwise interaction (no higher-power terms). How many parameters does the model have? (enter a number)", d), strconv.Itoa(d+interactions+1),
+			fmt.Sprintf("There is 1 intercept, %d main effects and %d %s, so 1 + %d + %d = %d parameters.", d, interactions, interWord, d, interactions, d+interactions+1), f)
 	}
 }
 

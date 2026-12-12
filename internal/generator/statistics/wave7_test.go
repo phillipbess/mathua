@@ -82,6 +82,9 @@ func w7Recompute(t *testing.T, p generator.Problem, kind string, kp int) int {
 	case "stem_leaf":
 		vals := w7List(t, p, "values")
 		sort.Ints(vals)
+		if len(vals)%2 == 0 {
+			t.Fatalf("stem_leaf drew even sample size %d", len(vals))
+		}
 		switch kp {
 		case 1:
 			return len(vals)
@@ -120,7 +123,13 @@ func w7Recompute(t *testing.T, p generator.Problem, kind string, kp int) int {
 		case 2:
 			return vals[idx-1]
 		default:
-			return idx - 1
+			below := 0
+			for _, v := range vals {
+				if v < vals[idx-1] {
+					below++
+				}
+			}
+			return below
 		}
 	case "trimmed_mean":
 		vals := w7List(t, p, "values")
@@ -238,13 +247,19 @@ func w7Recompute(t *testing.T, p generator.Problem, kind string, kp int) int {
 		}
 	case "triangular":
 		a, b, c := w7Fact(t, p, "a"), w7Fact(t, p, "b"), w7Fact(t, p, "c")
+		if !(a < b && b < c) {
+			t.Fatalf("triangular parameters out of order: a=%d b=%d c=%d", a, b, c)
+		}
+		if (a+b+c)%3 != 0 {
+			t.Fatalf("triangular mean not integer: a=%d b=%d c=%d", a, b, c)
+		}
 		switch kp {
 		case 1:
 			return (a + b + c) / 3
 		case 2:
 			return c - a
 		default:
-			return c
+			return 3*w7Fact(t, p, "mean") - a - c
 		}
 	case "pareto":
 		alpha, xm, mean := w7Fact(t, p, "alpha"), w7Fact(t, p, "xm"), w7Fact(t, p, "mean")
