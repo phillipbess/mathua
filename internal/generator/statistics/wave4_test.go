@@ -165,16 +165,43 @@ func w4TestStatisticsAnswer(t *testing.T, kind string, kp int, p generator.Probl
 		return u2
 	case "kaplan_meier":
 		times := w4TestInts(t, p, "times")
+		censored := w4TestInt(t, p, "censored")
+		total := len(times) + 1
 		if kp == 1 {
-			// At the first event time, four subjects are at risk and one event occurs.
-			_ = times
-			return 3
+			// All five subjects (four events plus one censored) are at risk at times[0].
+			return total - 1
 		}
 		if kp == 2 {
-			return 3
+			atRisk := 0
+			for _, tv := range times {
+				if tv >= times[1] {
+					atRisk++
+				}
+			}
+			if censored >= times[1] {
+				atRisk++
+			}
+			return atRisk
 		}
-		// The survival curve reaches 1/2 at the second event time.
-		return times[1]
+		num, den := 1, 1
+		for _, tv := range times {
+			atRisk := 0
+			for _, ev := range times {
+				if ev >= tv {
+					atRisk++
+				}
+			}
+			if censored >= tv {
+				atRisk++
+			}
+			num *= atRisk - 1
+			den *= atRisk
+			if 2*num <= den {
+				return tv
+			}
+		}
+		t.Fatalf("kaplan_meier curve never reached 0.5: times=%v censored=%d", times, censored)
+		return 0
 	case "credible_interval":
 		a0, b0 := w4TestInt(t, p, "prior_alpha"), w4TestInt(t, p, "prior_beta")
 		s, f := w4TestInt(t, p, "successes"), w4TestInt(t, p, "failures")

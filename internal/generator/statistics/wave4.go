@@ -279,22 +279,22 @@ func w4MannWhitney(kp int) generator.Problem {
 }
 
 func w4KaplanMeier(kp int) generator.Problem {
-	// Four observed event times, one censored observation, shifted together.
+	// Four observed event times and one censored observation, shifted together.
 	shift := w4SR(0, 5)
 	f := map[string]string{}
 	f["times"] = fmt.Sprintf("%d,%d,%d,%d", shift+2, shift+4, shift+6, shift+8)
 	f["censored"] = strconv.Itoa(shift + 5)
 	switch kp {
 	case 1:
-		// S(2) = 3/4, ask the numerator.
-		return w4S(kp, fmt.Sprintf("For event times %s with one censoring at %s, what is the numerator of S(%d) when the survival probability is written with denominator 4? (enter a number)", f["times"], f["censored"], shift+2), "3",
-			fmt.Sprintf("At time %d, four subjects are at risk and one event occurs, so the survival probability is 3/4. The numerator is 3.", shift+2), f)
+		// Five subjects are at risk at shift+2 and one event occurs: S(shift+2) = 4/5.
+		return w4S(kp, fmt.Sprintf("For event times %s with one censoring at %s, what is the numerator of S(%d) when the survival probability is written with denominator 5? (enter a number)", f["times"], f["censored"], shift+2), "4",
+			fmt.Sprintf("At time %d, five subjects are at risk (four event times and one censored at %s) and one event occurs, so the survival probability is 4/5. The numerator is 4.", shift+2, f["censored"]), f)
 	case 2:
-		return w4S(kp, fmt.Sprintf("For event times %s with one censoring at %s, how many subjects are at risk just before time %d? (enter a number)", f["times"], f["censored"], shift+4), "3",
-			fmt.Sprintf("One event has occurred at time %d, so three subjects remain at risk before time %d.", shift+2, shift+4), f)
+		return w4S(kp, fmt.Sprintf("For event times %s with one censoring at %s, how many subjects are at risk just before time %d? (enter a number)", f["times"], f["censored"], shift+4), "4",
+			fmt.Sprintf("Five subjects start at risk; one event occurred at time %d and the censoring is later at time %s, so four subjects remain at risk just before time %d.", shift+2, f["censored"], shift+4), f)
 	default:
-		return w4S(kp, fmt.Sprintf("For event times %s with one censoring at %s, what is the median survival time? (enter a number)", f["times"], f["censored"]), strconv.Itoa(shift+4),
-			fmt.Sprintf("The survival curve first falls to 0.5 or below at time %d, so the median is %d.", shift+4, shift+4), f)
+		return w4S(kp, fmt.Sprintf("For event times %s with one censoring at %s, what is the median survival time? (enter a number)", f["times"], f["censored"]), strconv.Itoa(shift+6),
+			fmt.Sprintf("S(%d) = 4/5 = 0.8 and S(%d) = (4/5)(3/4) = 0.6. After censoring at %s, two subjects remain at risk, so S(%d) = 0.6(1/2) = 0.3 <= 0.5. The median survival time is %d.", shift+2, shift+4, f["censored"], shift+6, shift+6), f)
 	}
 }
 
