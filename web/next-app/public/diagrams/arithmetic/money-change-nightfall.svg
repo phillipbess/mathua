@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 460 280" width="460" height="280" role="img">
+  <title>Counting Up to Make Change: $3.65 Paid with $5.00</title>
+  <desc>Proportional number line from $3.65 to $5.00. First hop counts up 35 cents to $4.00. Second hop counts up $1.00 (100 cents) to $5.00. Total change is 135 cents or $1.35.</desc>
+  <rect x="0" y="0" width="460" height="280" rx="14" fill="#0d1526"/>
+  <text x="230" y="26" text-anchor="middle" fill="#f4efe6" font-family="system-ui,sans-serif" font-size="14" font-weight="700">Count Up to the Next Dollar: $3.65 Paid with $5.00</text>
+
+  <!-- Proportional count-up card (2.6 px/cent: $3.65->55, $4.00->146, $5.00->406) -->
+  <rect x="16" y="42" width="428" height="148" rx="10" fill="#132038" stroke="#2c4166" stroke-width="1.5"/>
+  <text x="230" y="65" text-anchor="middle" fill="#7dd3fc" font-family="system-ui,sans-serif" font-size="12.5" font-weight="700">$1.00 = 100 cents · Count up from price to bill</text>
+
+  <line x1="40" y1="132" x2="420" y2="132" stroke="#64748b" stroke-width="2.2"/>
+  <circle cx="55" cy="132" r="6" fill="#94a3b8"/>
+  <circle cx="146" cy="132" r="7" fill="#38bdf8"/>
+  <circle cx="406" cy="132" r="6" fill="#34d399"/>
+
+  <!-- Hop 1: +35¢ (55 -> 146) -->
+  <path d="M55 124 Q100.5 80 144 124" fill="none" stroke="#38bdf8" stroke-width="2.4"/>
+  <text x="100.5" y="92" text-anchor="middle" fill="#7dd3fc" font-family="system-ui,sans-serif" font-size="12" font-weight="700">+35¢</text>
+  <!-- Hop 2: +$1.00 / +100¢ (146 -> 406) -->
+  <path d="M148 124 Q277 66 404 124" fill="none" stroke="#f59e0b" stroke-width="2.4"/>
+  <text x="277" y="84" text-anchor="middle" fill="#fcd34d" font-family="system-ui,sans-serif" font-size="12" font-weight="700">+$1.00 (+100¢)</text>
+
+  <text x="55" y="156" text-anchor="middle" fill="#e2e8f0" font-family="system-ui,sans-serif" font-size="12" font-weight="700">$3.65</text>
+  <text x="146" y="156" text-anchor="middle" fill="#7dd3fc" font-family="system-ui,sans-serif" font-size="12" font-weight="700">$4.00</text>
+  <text x="406" y="156" text-anchor="middle" fill="#6ee7b7" font-family="system-ui,sans-serif" font-size="12" font-weight="700">$5.00</text>
+  <text x="230" y="179" text-anchor="middle" fill="#f4efe6" font-family="system-ui,sans-serif" font-size="12.5" font-weight="700">Change: 35¢ + 100¢ = 135 cents ($1.35)</text>
+
+  <!-- Bottom check panel -->
+  <rect x="16" y="202" width="428" height="64" rx="10" fill="#182742" stroke="#334c75" stroke-width="1.4"/>
+  <text x="230" y="224" text-anchor="middle" fill="#fcd34d" font-family="system-ui,sans-serif" font-size="10.5" font-weight="700">Check cents: 65¢ + 35¢ = 100¢ (not 65¢ + 45¢ = 110¢)</text>
+  <text x="230" y="246" text-anchor="middle" fill="#cbd5e1" font-family="system-ui,sans-serif" font-size="10.5">Verify by adding back: $3.65 + $1.35 = $5.00.</text>
+</svg>

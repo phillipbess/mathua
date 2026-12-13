@@ -207,8 +207,8 @@ func grade4FactorFindProblem(kp int) generator.Problem {
 		mode = 1 + rand.Intn(2)
 	}
 	if mode == 1 {
-		// Curated Grade 4 numbers excluding worked 24 and 18.
-		pool := []int{12, 14, 15, 16, 20, 21, 22, 25, 26, 27, 28, 30, 32, 33, 35, 36, 40, 42, 45, 48}
+		// Curated Grade 4 numbers excluding worked 24 and 18 (and 20, 36, 42, 45 reserved for KP 2).
+		pool := []int{12, 14, 15, 16, 21, 22, 25, 26, 27, 28, 30, 32, 33, 35, 40, 48}
 		n := pool[rand.Intn(len(pool))]
 		var factors []int
 		var pairs []string

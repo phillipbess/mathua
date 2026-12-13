@@ -190,6 +190,9 @@ func (g *arithBridgeGen) Generate(ctx generator.GeneratorContext) generator.Prob
 			return arithProb(o, fmt.Sprintf("In the number %d, what is the three-digit number formed by the thousands period? (enter a number)", n), strconv.Itoa(th), fmt.Sprintf("Group the digits in threes from the right; the thousands period is %03d.", th))
 		}
 	case "missing_addend":
+		if ctx.Grade4 {
+			return grade4MissingAddendProblem(ctx.KPOrdinal)
+		}
 		switch o {
 		case 1:
 			a := 2 + rand.Intn(48)

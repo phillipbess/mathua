@@ -80,6 +80,17 @@ var grade4ReviewedTopicOrder = []struct {
 	{"arith.mult.two_by_two", "Two-digit by two-digit multiplication"},
 	{"arith.ops.doubling_halving", "Doubling and halving"},
 	{"arith.ops.fact_families", "Multiplication and division fact families"},
+	// Batch 6: Counting House & Surveyor's Trail Finale (Place Value, Mental Math, Time & Money)
+	{"arith.place.tens", "Tens and ones place value"},
+	{"arith.place.expanded", "Expanded form of whole numbers"},
+	{"arith.compare.whole", "Comparing and ordering whole numbers"},
+	{"arith.estimate.sum", "Estimating sums and differences"},
+	{"arith.add.missing_addend", "Finding missing addends"},
+	{"arith.ops.making_ten", "Making ten to add mentally"},
+	{"arith.sub.double", "Two-digit subtraction without regrouping"},
+	{"arith.order_ops.basic", "Order of operations with multiplication"},
+	{"arith.time.elapsed", "Elapsed time across the hour"},
+	{"arith.money.change", "Counting up to make change"},
 }
 
 func grade4TopicCoverage(history []storage.AttemptEntry, now time.Time) []reviewedTopicSummary {
@@ -1497,6 +1508,297 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 					"Use only multiplication and division, with the product always as the dividend when dividing",
 				},
 				WorkedExample: "Does $6 \\div 48 = 8$ belong in the same fact family as **$6 \\times 8 = 48$**?\n\n**No!** One $6 \\times 8$ array generates **exactly four** related multiplication and division equations using **$6$, $8$ and $48$**:\n- $6 \\times 8 = 48$ and $8 \\times 6 = 48$\n- $48 \\div 6 = 8$ and $48 \\div 8 = 6$\n\nWatch out for impostors: $48 \\div 4 = 12$ is a true division starting with $48$, yet it uses different factors ($4$ and $12$ instead of $6$ and $8$), and $6 \\div 48 = 8$ puts the wrong number first — every equation in the family must use the **same three numbers** ($6$, $8$ and $48$).",
+				Assets:        []lessons.Asset{},
+			},
+		},
+	},
+	// Batch 6: Counting House & Surveyor's Trail Finale
+	"arith.place.tens": {
+		ConceptID:        "arith.place.tens",
+		Diagram:          "/diagrams/arithmetic/place-tens-nightfall.svg",
+		DiagramAlt:       "Left card shows 47 with 4 ten-rods and 7 ones cubes (40 plus 7). Right card shows 74 with 7 ten-rods and 4 ones cubes (70 plus 4). Footer notes 2 tens plus 13 ones trades 10 ones into 1 ten to make 33.",
+		DiagramMaxHeight: 370,
+		KPs: []grade4LessonKP{
+			{
+				Label:   "Find the value of a digit in tens or ones",
+				Section: "Find the value of a digit in tens or ones",
+				Subgoals: []string{
+					"Locate whether a digit sits in the tens place or the ones place",
+					"Read a tens digit as bundles of 10 and a ones digit as single ones",
+				},
+				WorkedExample: "Both **$47$** and **$74$** use the exact same two digits, $4$ and $7$ — why is $74$ worth so much more than $47$?\n\nLook at the two trays in the diagram:\n- In **$47$**, the $4$ sits in the **tens** place ($4$ rods = **$40$**) and the $7$ sits in the **ones** place ($7$ single cubes = **$7$**).\n- In **$74$**, the $7$ moves to the **tens** place (**$70$**) and the $4$ moves to the **ones** place (**$4$**).\n\nAlways check **which place** the asked digit sits in before finding its value!",
+				Assets:        []lessons.Asset{},
+			},
+			{
+				Label:   "Compose and compare tens and ones",
+				Section: "Compose and compare tens and ones",
+				Subgoals: []string{
+					"Combine bundles of ten and single ones into a two-digit number",
+					"Trade 10 ones for 1 extra ten whenever there are 10 or more ones",
+				},
+				WorkedExample: "What number do you get from **$2$ tens and $13$ ones** — is it $213$ or $33$?\n\nBundle $10$ of the $13$ single ones into **$1$ extra ten-rod**:\n- $2$ tens $+ 1$ new ten $= 3$ tens ($30$)\n- $3$ single ones stay left over ($3$)\n\nTogether that makes **$30 + 3 = 33$** — never just glue the digits into $213$!",
+				Assets:        []lessons.Asset{},
+			},
+		},
+	},
+	"arith.place.expanded": {
+		ConceptID:        "arith.place.expanded",
+		Diagram:          "/diagrams/arithmetic/place-expanded-nightfall.svg",
+		DiagramAlt:       "Top chart splits 4,305 into 4 thousands (4,000), 3 hundreds (300), 0 tens (empty placeholder) and 5 ones (5). Bottom bar shows 6,000 plus 40 plus 8 equals 6,048 with 0 holding the empty hundreds column.",
+		DiagramMaxHeight: 370,
+		KPs: []grade4LessonKP{
+			{
+				Label:   "Write a multi-digit number in expanded form",
+				Section: "Write a multi-digit number in expanded form",
+				Subgoals: []string{
+					"Write the value of each nonzero digit from largest place to smallest",
+					"Skip any place whose digit is 0",
+				},
+				WorkedExample: "In **$4{,}305$**, why does the expanded sum have **three** parts instead of four?\n\nRead each place-value column in the chart from left to right:\n- $4$ thousands $= \\mathbf{4{,}000}$\n- $3$ hundreds $= \\mathbf{300}$\n- $0$ tens — empty column, so skip it\n- $5$ ones $= \\mathbf{5}$\n\nWrite the nonzero values largest first: **$4{,}000 + 300 + 5$** (or `4000, 300, 5`).",
+				Assets:        []lessons.Asset{},
+			},
+			{
+				Label:   "Combine expanded form into standard form",
+				Section: "Combine expanded form into standard form",
+				Subgoals: []string{
+					"Place each value into its matching place column",
+					"Write 0 in every empty column so digits keep their true values",
+				},
+				WorkedExample: "What single number equals **$6{,}000 + 40 + 8$** — why is **$648$** wrong?\n\nDrop each value into its column:\n- Thousands: **$6$**\n- Hundreds: **empty -> write $0$!**\n- Tens: **$4$**\n- Ones: **$8$**\n\nKeeping the $0$ placeholder gives **$6{,}048$** (if you drop the $0$, $6$ shrinks from $6{,}000$ to $600$!).",
+				Assets:        []lessons.Asset{},
+			},
+		},
+	},
+	"arith.compare.whole": {
+		ConceptID:        "arith.compare.whole",
+		Diagram:          "/diagrams/arithmetic/compare-whole-nightfall.svg",
+		DiagramAlt:       "Left panel aligns 985 and 1,024 showing 0 thousands is less than 1 thousand (985 less than 1,024). Right panel aligns 4,820 and 4,280 showing 4 thousands tie and 8 hundreds beats 2 hundreds (4,820 greater than 4,280).",
+		DiagramMaxHeight: 370,
+		KPs: []grade4LessonKP{
+			{
+				Label:   "Compare two whole numbers by place value",
+				Section: "Compare two whole numbers by place value",
+				Subgoals: []string{
+					"Compare total digits first — more digits means a larger place value",
+					"When digit counts tie, compare from the largest place value left to right and check expanded sums",
+				},
+				WorkedExample: "**$985$** starts with $9$ and **$1{,}024$** starts with $1$ — so why is $1{,}024$ larger?\n\nAlign the place columns in the diagram:\n1. **Digit count first:** $1{,}024$ has **$1$ thousand**, while $985$ has **$0$ thousands**, so **$985 < 1{,}024$**.\n2. **Same digits -> left to right:** For **$4{,}820$** vs **$4{,}280$**, both have $4$ thousands, so check hundreds: $800 > 200$, giving **$4{,}820 > 4{,}280$**.\n3. **Expanded forms:** Combine first! $3{,}000 + 400 = 3{,}400$ (equal!), whereas $3{,}000 + 40 = 3{,}040 < 3{,}400$.",
+				Assets:        []lessons.Asset{},
+			},
+			{
+				Label:   "Order three whole numbers from least to greatest",
+				Section: "Order three whole numbers from least to greatest",
+				Subgoals: []string{
+					"Group numbers by digit count before comparing digits inside each group",
+					"List the final numbers strictly from smallest to largest",
+				},
+				WorkedExample: "How do you order **$4{,}820$; $985$; $4{,}280$** from **least to greatest** without mixing up the middle two?\n\n1. Spot the shortest number first: **$985$** has only 3 digits, so it is smallest.\n2. Compare the two 4-digit numbers at the first differing place: $4{,}280$ has $2$ hundreds while $4{,}820$ has $8$ hundreds, so **$4{,}280 < 4{,}820$**.\n\nLeast to greatest: **$985, 4{,}280, 4{,}820$**.",
+				Assets:        []lessons.Asset{},
+			},
+		},
+	},
+	"arith.estimate.sum": {
+		ConceptID:        "arith.estimate.sum",
+		Diagram:          "/diagrams/arithmetic/estimate-sum-nightfall.svg",
+		DiagramAlt:       "Top number line plots 382 and 419 both rounding to 400 for estimated sum 400 plus 400 equals 800. Bottom number line plots 219 rounding to 200 and 684 rounding to 700 for estimated difference 700 minus 200 equals 500.",
+		DiagramMaxHeight: 370,
+		KPs: []grade4LessonKP{
+			{
+				Label:   "Estimate a sum by rounding to the nearest hundred",
+				Section: "Estimate a sum by rounding to the nearest hundred",
+				Subgoals: []string{
+					"Round each three-digit addend to its nearest hundred first",
+					"Add the rounded hundreds to get a fast reasonableness check",
+				},
+				WorkedExample: "Before adding **$382 + 419$** exactly, about how large should the sum be — close to $700$ or close to $800$?\n\nRound **each number first** on the top number line:\n- $382$ is past $350$, so it rounds up to **$400$**.\n- $419$ is below $450$, so it rounds down to **$400$**.\n\nAdd the rounded hundreds: **$400 + 400 = 800$** (the exact sum is $801$, confirming our estimate!).",
+				Assets:        []lessons.Asset{},
+			},
+			{
+				Label:   "Estimate a difference by rounding to the nearest hundred",
+				Section: "Estimate a difference by rounding to the nearest hundred",
+				Subgoals: []string{
+					"Round each three-digit number to its nearest hundred first",
+					"Subtract the rounded hundreds and check the minus sign",
+				},
+				WorkedExample: "Before subtracting **$684 - 219$** exactly, should the difference land closer to $400$ or $500$ — and how does rounding each number first tell you in seconds?\n\nLook at the bottom number line:\n- $684$ rounds up to **$700$**.\n- $219$ rounds down to **$200$**.\n\nSubtract the rounded hundreds: **$700 - 200 = 500$** (right near the exact difference $465$).",
+				Assets:        []lessons.Asset{},
+			},
+		},
+	},
+	"arith.add.missing_addend": {
+		ConceptID:        "arith.add.missing_addend",
+		Diagram:          "/diagrams/arithmetic/add-missing-addend-nightfall.svg",
+		DiagramAlt:       "Top proportional bar model shows total 79 split into 34 and missing part 45 (79 minus 34 equals 45). Bottom proportional bar model shows total 68 split into missing part 42 and 26 (68 minus 26 equals 42).",
+		DiagramMaxHeight: 370,
+		KPs: []grade4LessonKP{
+			{
+				Label:   "Find a missing addend in an addition equation",
+				Section: "Find a missing addend in an addition equation",
+				Subgoals: []string{
+					"Recognize the sum as the whole and the given addend as one part",
+					"Subtract the known part from the whole regardless of which addend is blank",
+				},
+				WorkedExample: "In **$34 + \\_\\_\\_ = 79$**, why would adding $79 + 34$ give an impossible answer?\n\nLook at the top bar model: **$79$ is already the whole bar**, and $34$ is one part inside it! To reveal the hidden part, **subtract the known part from the whole**:\n$$79 - 34 = \\mathbf{45}$$\n\nCheck by adding back: $34 + 45 = 79$. Putting the blank first (**$\\_\\_\\_ + 26 = 68$**) works the exact same way: **$68 - 26 = 42$**.",
+				Assets:        []lessons.Asset{},
+			},
+			{
+				Label:   "Solve part-whole missing-addend word problems",
+				Section: "Solve part-whole missing-addend word problems",
+				Subgoals: []string{
+					"Identify the whole total and the known part in the story",
+					"Subtract to find the missing part and check by adding",
+				},
+				WorkedExample: "A shelf started with some notebooks. After adding **$26$ more notebooks**, there were **$68$ notebooks** in all. How many notebooks were there at the start?\n\nThe story describes $\\_\\_\\_ + 26 = 68$. Even though the story says \"adding\", $68$ is the **final total**, so subtract the known part: **$68 - 26 = 42$ notebooks**. Check: $42 + 26 = 68$.",
+				Assets:        []lessons.Asset{},
+			},
+		},
+	},
+	"arith.ops.making_ten": {
+		ConceptID:        "arith.ops.making_ten",
+		Diagram:          "/diagrams/arithmetic/ops-making-ten-nightfall.svg",
+		DiagramAlt:       "Two proportional number lines show splitting 7 into 2 plus 5. Top line hops 8 plus 2 to 10 then plus 5 to 15. Bottom line hops 28 plus 2 to 30 then plus 5 to 35.",
+		DiagramMaxHeight: 370,
+		KPs: []grade4LessonKP{
+			{
+				Label:   "Find the jump to the next ten",
+				Section: "Find the jump to the next ten",
+				Subgoals: []string{
+					"Spot the next multiple of 10 above the starting number",
+					"Use the ones partner to 10 to find the exact jump",
+				},
+				WorkedExample: "How much do you add to **$8$** to reach $10$ — and how does that exact same fact help you bridge **$28$** to **$30$**?\n\nBecause **$8 + 2 = 10$**, ANY number ending in $8$ needs **$2$** to reach the next ten:\n- $8 + \\mathbf{2} = 10$\n- $28 + \\mathbf{2} = 30$\n\nCheck the ones digit first to see the exact jump to the next ten.",
+				Assets:        []lessons.Asset{},
+			},
+			{
+				Label:   "Split the second addend to bridge to the next ten",
+				Section: "Split the second addend to bridge to the next ten",
+				Subgoals: []string{
+					"Take the part needed to reach the next ten from the second addend",
+					"Find the leftover part that remains to add above that ten",
+				},
+				WorkedExample: "To add **$28 + 7$** by bridging to $30$, how should you split the **$7$**?\n\nLook at the bottom number line in the diagram:\n1. $28$ needs **$2$** to reach $30$ ($28 + 2 = 30$).\n2. Take $2$ away from $7$: **$7 - 2 = 5$** is the leftover part waiting above $30$.",
+				Assets:        []lessons.Asset{},
+			},
+			{
+				Label:   "Add mentally by bridging through the next ten",
+				Section: "Add mentally by bridging through the next ten",
+				Subgoals: []string{
+					"Hop to the next clean ten first",
+					"Add the leftover ones cleanly to that ten",
+				},
+				WorkedExample: "How does splitting $7 = 2 + 5$ let you solve **$28 + 7$** in your head without counting by ones?\n\nMake two clean mental hops:\n1. Bridge to the next ten: **$28 + 2 = 30$**.\n2. Add the leftover $5$ ($7 = 2 + 5$): **$30 + 5 = 35$**.\n\nThe exact same split ($7 = 2 + 5$) turns $8 + 7$ into $10 + 5 = 15$ and $28 + 7$ into $30 + 5 = 35$!",
+				Assets:        []lessons.Asset{},
+			},
+		},
+	},
+	"arith.sub.double": {
+		ConceptID:        "arith.sub.double",
+		Diagram:          "/diagrams/arithmetic/sub-double-nightfall.svg",
+		DiagramAlt:       "Left box shows 6 ten-rods with 2 crossed out leaving 4 tens (40). Right box shows 8 ones cubes with 5 crossed out leaving 3 ones (3), giving 68 minus 25 equals 43. Footer reminds 64 minus 24 equals 40 keeping the 0 placeholder.",
+		DiagramMaxHeight: 370,
+		KPs: []grade4LessonKP{
+			{
+				Label:   "Subtract two-digit numbers without regrouping",
+				Section: "Subtract two-digit numbers without regrouping",
+				Subgoals: []string{
+					"Subtract ones from ones and tens from tens when each top digit is at least as large",
+					"Keep 0 in the ones place whenever the ones digits cancel out",
+				},
+				WorkedExample: "How can you subtract **$68 - 25$** cleanly in two place-value steps?\n\nLook at the rods and cubes in the diagram:\n- **Ones:** $8 - 5 = \\mathbf{3}$\n- **Tens:** $60 - 20 = \\mathbf{40}$\n- **Combine:** $40 + 3 = \\mathbf{43}$ (check: $43 + 25 = 68$).\n\nWatch the zero-ones case: for **$64 - 24$**, the ones cancel ($4 - 4 = 0$) and $60 - 20 = 40$, so keep the **$0$** placeholder to write **$40$** (not $4$!).",
+				Assets:        []lessons.Asset{},
+			},
+			{
+				Label:   "Solve two-digit subtraction word problems",
+				Section: "Solve two-digit subtraction word problems",
+				Subgoals: []string{
+					"Decide which quantity is the larger total before subtracting",
+					"Check take-away and how-many-more stories by adding back",
+				},
+				WorkedExample: "Maya collected **$34$ shells** and Leo collected **$79$ shells**. How many more shells did Leo collect than Maya?\n\nNotice the smaller number came **first** in the sentence! To find how many more, subtract the smaller count from the larger count:\n- Ones: $9 - 4 = 5$\n- Tens: $70 - 30 = 40$\n- Total difference: **$45$ shells** (check: $34 + 45 = 79$).",
+				Assets:        []lessons.Asset{},
+			},
+		},
+	},
+	"arith.order_ops.basic": {
+		ConceptID:        "arith.order_ops.basic",
+		Diagram:          "/diagrams/arithmetic/order-ops-basic-nightfall.svg",
+		DiagramAlt:       "Top panel shows 3 loose teal lanterns plus 4 brass crates each holding 2 amber lanterns, totaling 3 plus 8 equals 11 (not 7 times 2 equals 14). Bottom panel shows 20 minus 3 times 4 equals 20 minus 12 equals 8.",
+		DiagramMaxHeight: 370,
+		KPs: []grade4LessonKP{
+			{
+				Label:   "Evaluate two-step expressions with multiplication first",
+				Section: "Evaluate two-step expressions with multiplication first",
+				Subgoals: []string{
+					"Multiply equal groups before adding or subtracting loose ones",
+					"Apply multiplication first whether it sits on the left or on the right",
+				},
+				WorkedExample: "Does **$3 + 4 \\times 2$** equal **$14$** or **$11$**?\n\nLook at the lantern picture: there are **$3$ loose lanterns** plus **$4$ crates of $2$ lanterns**!\n- Multiply the crates first: $4 \\times 2 = \\mathbf{8}$ lanterns.\n- Then add the $3$ loose lanterns: $3 + 8 = \\mathbf{11}$ (the exact same total as $4 \\times 2 + 3 = 11$!).\n\nAdding $3 + 4$ first would wrongly turn the $3$ loose lanterns into $3$ full crates ($7 \\times 2 = 14$). Subtraction works the same way: **$20 - 3 \\times 4 = 20 - 12 = 8$**.",
+				Assets:        []lessons.Asset{},
+			},
+			{
+				Label:   "Match equal-groups stories to two-step expressions",
+				Section: "Match equal-groups stories to two-step expressions",
+				Subgoals: []string{
+					"Connect equal groups in a story to the multiplication term",
+					"Explain which step happens first and why",
+				},
+				WorkedExample: "A table holds **$20$ lanterns**, and **$3$ crates of $4$ lanterns** are packed away. Why does **$20 - 3 \\times 4$** match this story instead of $(20 - 3) \\times 4$?\n\nOnly the $3$ crates hold $4$ lanterns each ($3 \\times 4 = 12$ packed away), leaving $20 - 12 = 8$ lanterns on the table. Subtracting $20 - 3$ first mixes loose lanterns with whole crates!",
+				Assets:        []lessons.Asset{},
+			},
+		},
+	},
+	"arith.time.elapsed": {
+		ConceptID:        "arith.time.elapsed",
+		Diagram:          "/diagrams/arithmetic/time-elapsed-nightfall.svg",
+		DiagramAlt:       "Proportional timeline from 2:45 p.m. to 3:20 p.m. First hop bridges 15 minutes to 3:00 p.m. Second hop adds 20 minutes to 3:20 p.m. Total elapsed time is 35 minutes because 1 hour equals 60 minutes.",
+		DiagramMaxHeight: 370,
+		KPs: []grade4LessonKP{
+			{
+				Label:   "Find elapsed minutes by bridging to the next hour",
+				Section: "Find elapsed minutes by bridging to the next hour",
+				Subgoals: []string{
+					"Hop from the start time to the next whole hour (:00) using 60 minutes per hour",
+					"Add the remaining minutes after the hour (or subtract minutes directly within the same hour)",
+				},
+				WorkedExample: "A workshop starts at **2:45 p.m.** and ends at **3:20 p.m.** Why does subtracting $320 - 245 = 75$ give the wrong answer?\n\nBecause **$1$ hour has $60$ minutes, not $100$!** Use the two-hop timeline in the diagram:\n1. Bridge to **3:00 p.m.**: $60 - 45 = \\mathbf{15}$ minutes.\n2. Hop from 3:00 p.m. to 3:20 p.m.: **+$20$ minutes**.\n3. Total elapsed time: **$15 + 20 = 35$ minutes**.",
+				Assets:        []lessons.Asset{},
+			},
+			{
+				Label:   "Find end times and start times across an hour",
+				Section: "Find end times and start times across an hour",
+				Subgoals: []string{
+					"Hop forward to :00 and add remaining minutes to find an end time",
+					"Hop backward to :00 and count back from 60 into the previous hour to find a start time",
+				},
+				WorkedExample: "Suppose an event starts at **2:45 p.m.** and lasts **$35$ minutes** — when does it end? And if it ended at **3:20 p.m.** after **$35$ minutes**, how do you trace back to the start?\n\n- **Forward:** Use $15$ minutes to reach **3:00 p.m.**, leaving $35 - 15 = 20$ minutes past 3:00 -> **3:20 p.m.** (never 2:80 p.m.!).\n- **Backward:** Hop back $20$ minutes from **3:20 p.m.** to **3:00 p.m.**, then step $15$ minutes ($35 - 20 = 15$) back into the **2** o'clock hour ($60 - 15 = 45$) -> **2:45 p.m.**",
+				Assets:        []lessons.Asset{},
+			},
+		},
+	},
+	"arith.money.change": {
+		ConceptID:        "arith.money.change",
+		Diagram:          "/diagrams/arithmetic/money-change-nightfall.svg",
+		DiagramAlt:       "Proportional number line from $3.65 to $5.00. First hop counts up 35 cents to $4.00. Second hop adds $1.00 (100 cents) to $5.00. Total change is 135 cents or $1.35.",
+		DiagramMaxHeight: 370,
+		KPs: []grade4LessonKP{
+			{
+				Label:   "Count up to find change in cents",
+				Section: "Count up to find change in cents",
+				Subgoals: []string{
+					"Count up from the price's cents to the next whole dollar (100 cents = $1.00)",
+					"Add the remaining whole dollars as hundreds of cents",
+				},
+				WorkedExample: "An item costs **\\$3.65** and is paid for with a **\\$5.00** bill. Why is counting up faster and safer than subtracting across zeros?\n\nFollow the hops in the diagram:\n1. Count up to **\\$4.00**: $65\\text{¢} + \\mathbf{35\\text{¢}} = 100\\text{¢}$ (check: $65 + 35 = 100$, not $45$!).\n2. Count up from \\$4.00 to **\\$5.00**: **+\\$1.00** ($\\mathbf{100}$ cents).\n3. Total change: $35 + 100 = \\mathbf{135}$ cents (\\$1.35). Check: \\$3.65 + \\$1.35 = \\$5.00.",
+				Assets:        []lessons.Asset{},
+			},
+			{
+				Label:   "Find dollar-and-cents change for one or two items",
+				Section: "Find dollar-and-cents change for one or two items",
+				Subgoals: []string{
+					"Add the prices of all items first before counting up to the bill",
+					"Verify that the final dollar count accounts for the dollar used while bridging cents",
+				},
+				WorkedExample: "A lantern kit costs **\\$6.75** and is paid for with a **\\$10.00** bill. Is the change **\\$4.25** or **\\$3.25**?\n\nCount up carefully:\n1. Bridge **\\$6.75 + 25¢ = \\$7.00** (that uses one of the dollars!).\n2. Count from **\\$7.00 to \\$10.00**: **+\\$3.00** -> **\\$3.25** (check: \\$6.75 + \\$3.25 = \\$10.00).\n\nBuying **two items** (like \\$2.40 and \\$1.35 paid with \\$5.00)? Add their prices first (\\$2.40 + \\$1.35 = \\$3.75), then count up: +25¢ to \\$4.00 and +\\$1.00 to \\$5.00 = **\\$1.25**.",
 				Assets:        []lessons.Asset{},
 			},
 		},

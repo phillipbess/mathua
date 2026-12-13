@@ -34,6 +34,9 @@ func (g *w8ArithGen) Generate(ctx generator.GeneratorContext) generator.Problem 
 	case "binary":
 		return w8Binary(kp)
 	case "making_ten":
+		if ctx.Grade4 {
+			return grade4MakingTenProblem(ctx.KPOrdinal)
+		}
 		return w8MakingTen(kp)
 	case "partial_products":
 		return w8PartialProducts(kp)

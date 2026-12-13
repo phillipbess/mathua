@@ -64,6 +64,9 @@ func registerBatch(reg *generator.Registry) {
 type compareWholeGen struct{}
 
 func (g *compareWholeGen) Generate(ctx generator.GeneratorContext) generator.Problem {
+	if ctx.Grade4 {
+		return grade4CompareWholeProblem(ctx.KPOrdinal)
+	}
 	a := rand.Intn(9900) + 100
 	b := rand.Intn(9900) + 100
 	for b == a {
@@ -120,6 +123,9 @@ func expandedParts(n int) ([]int, []string) {
 }
 
 func (g *expandedFormGen) Generate(ctx generator.GeneratorContext) generator.Problem {
+	if ctx.Grade4 {
+		return grade4PlaceExpandedProblem(ctx.KPOrdinal)
+	}
 	n := rand.Intn(9000) + 1000
 	var texts []string
 	for tries := 0; tries < 30; tries++ {
@@ -198,6 +204,9 @@ func roundTo(n, unit int) int {
 type estimateSumGen struct{}
 
 func (g *estimateSumGen) Generate(ctx generator.GeneratorContext) generator.Problem {
+	if ctx.Grade4 {
+		return grade4EstimateSumProblem(ctx.KPOrdinal)
+	}
 	draw := func() int {
 		for {
 			n := rand.Intn(900) + 100

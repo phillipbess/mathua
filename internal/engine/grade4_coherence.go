@@ -23,7 +23,42 @@ var (
 	g4AddPairRe          = regexp.MustCompile(`(\d+)\s*\+\s*(\d+)`)
 	g4MultPairRe         = regexp.MustCompile(`(\d+)\s*(?:x|×|\\times)\s*(\d+)`)
 	g4InterpNumsRe       = regexp.MustCompile(`(\d+)`)
+	g4ArithOpRe          = regexp.MustCompile(`[+\-\x{2212}*\x{00d7}\x{00b7}/\x{00f7}^()]`)
+	g4TimePairRe         = regexp.MustCompile(`(\d+):(\d{2})\s+(?:a\.m\.|p\.m\.).*?(\d+):(\d{2})\s+(?:a\.m\.|p\.m\.)`)
+	g4MoneyPairRe        = regexp.MustCompile(`\\?\$(\d+)\.(\d{2}).*?\\?\$(\d+)\.00`)
+	g4OrderAddRightRe    = regexp.MustCompile(`Evaluate:\s+(\d+)\s*\+\s*(\d+)\s*x\s*(\d+)`)
+	g4OrderSubRightRe    = regexp.MustCompile(`Evaluate:\s+(\d+)\s*-\s*(\d+)\s*x\s*(\d+)`)
+	g4OrderMulLeftRe     = regexp.MustCompile(`Evaluate:\s+(\d+)\s*x\s*(\d+)\s*\+\s*(\d+)`)
+	g4OrderMulSubLeftRe  = regexp.MustCompile(`Evaluate:\s+(\d+)\s*x\s*(\d+)\s*-\s*(\d+)`)
+	g4PlaceTensRe        = regexp.MustCompile(`In the number (\d+), what is the value of the digit (\d+)\?`)
+	g4EstPairRe          = regexp.MustCompile(`estimate (\d+)\s*([+\-])\s*(\d+)`)
+	g4SubPairRe          = regexp.MustCompile(`What is (\d+)\s*-\s*(\d+)\?`)
+	g4MakeTenJumpRe      = regexp.MustCompile(`add to (\d+) to reach the next ten`)
 )
+
+func g4IsASCIIByteDigit(b byte) bool { return b >= '0' && b <= '9' }
+
+// g4Strip4DigitThousands removes commas inside 4-digit thousands literals
+// (e.g. "4,000, 300, 5" -> "4000, 300, 5" and "1,042,4,603" -> "1042,4603")
+// while leaving list commas after multi-digit numbers ("4000,300,5") intact.
+func g4Strip4DigitThousands(s string) string {
+	var b strings.Builder
+	b.Grow(len(s))
+	for i := 0; i < len(s); i++ {
+		if s[i] == ',' && i >= 1 && g4IsASCIIByteDigit(s[i-1]) &&
+			(i == 1 || !g4IsASCIIByteDigit(s[i-2])) &&
+			i+3 < len(s) && g4IsASCIIByteDigit(s[i+1]) && g4IsASCIIByteDigit(s[i+2]) && g4IsASCIIByteDigit(s[i+3]) &&
+			(i+4 == len(s) || !g4IsASCIIByteDigit(s[i+4])) {
+			continue
+		}
+		b.WriteByte(s[i])
+	}
+	return b.String()
+}
+
+func g4Round100(n int) int {
+	return ((n + 50) / 100) * 100
+}
 
 // g4CleanMath strips outer math delimiters and normalizes MathLive \frac{a}{b}
 // into a/b so form checks work identically for typed text and MathLive output.
@@ -109,7 +144,7 @@ func (e *Engine) grade4GradeAnswer(conceptID, question, expectedAnswer, userAnsw
 		if g4IsComparisonToken(exp) {
 			return e.gr.Grade(grader.GradingComparison, exp, g4CleanMath(ans)), true
 		}
-		if conceptID == "arith.dec.compare" {
+		if conceptID == "arith.dec.compare" || conceptID == "arith.compare.whole" {
 			switch g4CleanMath(ans) {
 			case ">":
 				ans = "greater than (>)"
@@ -119,10 +154,28 @@ func (e *Engine) grade4GradeAnswer(conceptID, question, expectedAnswer, userAnsw
 				ans = "equal to (=)"
 			}
 		}
+		if conceptID == "arith.money.change" && strings.HasPrefix(exp, `\$`) && strings.HasPrefix(ans, "$") {
+			ans = `\` + ans
+		}
 		return e.gr.Grade(grader.GradingMultipleChoice, exp, ans), true
 	}
-	if conceptID == "arith.dec.compare" && g4IsComparisonToken(exp) {
+	if (conceptID == "arith.dec.compare" || conceptID == "arith.compare.whole") && g4IsComparisonToken(exp) {
 		return e.gr.Grade(grader.GradingComparison, exp, ans), true
+	}
+
+	// Block unevaluated arithmetic expressions (defeats numericGrader's evalExpression
+	// copier bypass where typing "5 + 3 * 4" or "68 - 25" verbatim earns credit).
+	switch conceptID {
+	case "arith.order_ops.basic", "arith.sub.double", "arith.ops.making_ten",
+		"arith.add.missing_addend", "arith.estimate.sum", "arith.time.elapsed",
+		"arith.money.change", "arith.place.tens":
+		if g4ArithOpRe.MatchString(g4CleanMath(ans)) {
+			return grader.Result{
+				Correct:  false,
+				Score:    0,
+				Feedback: "Finish the calculation to write one single number.",
+			}, true
+		}
 	}
 
 	switch conceptID {
@@ -207,6 +260,126 @@ func (e *Engine) grade4GradeAnswer(conceptID, question, expectedAnswer, userAnsw
 		}
 		return grader.Result{}, false
 
+	case "arith.place.expanded":
+		cleaned := g4CleanMath(ans)
+		if strings.Contains(exp, ",") {
+			// KP 1: Nonzero place values largest first; accept commas OR plus signs
+			// and safely strip 4-digit thousands commas (e.g. 4,000 + 300 + 5).
+			norm := g4Strip4DigitThousands(cleaned)
+			sepRe := regexp.MustCompile(`[\s,+;]+`)
+			rawParts := sepRe.Split(strings.TrimSpace(norm), -1)
+			var parts []string
+			for _, p := range rawParts {
+				if p != "" {
+					parts = append(parts, p)
+				}
+			}
+			expParts := strings.Split(exp, ",")
+			if len(parts) == 1 {
+				return grader.Result{Correct: false, Score: 0, Feedback: "Write each nonzero place value separately, largest first (for example 4000, 300, 5 or 4000 + 300 + 5)."}, true
+			}
+			for _, p := range parts {
+				if p == "0" {
+					return grader.Result{Correct: false, Score: 0, Feedback: "Skip zero digits when writing nonzero place values."}, true
+				}
+			}
+			if len(parts) == len(expParts) {
+				exact := true
+				for i := range expParts {
+					if parts[i] != expParts[i] {
+						exact = false
+						break
+					}
+				}
+				if exact {
+					return grader.Result{Correct: true, Score: 1}, true
+				}
+				// Check whether the learner gave all right parts in the wrong order.
+				wantSet := map[string]int{}
+				gotSet := map[string]int{}
+				for _, p := range expParts {
+					wantSet[p]++
+				}
+				for _, p := range parts {
+					gotSet[p]++
+				}
+				sameMultiset := len(wantSet) == len(gotSet)
+				for k, v := range wantSet {
+					if gotSet[k] != v {
+						sameMultiset = false
+						break
+					}
+				}
+				if sameMultiset {
+					return grader.Result{Correct: false, Score: 0, Feedback: "All the nonzero place values are there, yet put them largest first."}, true
+				}
+			}
+			return grader.Result{Correct: false, Score: 0, Feedback: "Split every nonzero place separately (thousands, hundreds, tens and ones), largest first."}, true
+		}
+		// KP 2: Recombine expanded sum into one single whole number (reject unevaluated "+").
+		if g4ArithOpRe.MatchString(cleaned) {
+			return grader.Result{Correct: false, Score: 0, Feedback: "Finish adding the place values to write one single whole number."}, true
+		}
+		return e.gr.Grade(grader.GradingNumeric, exp, g4Strip4DigitThousands(cleaned)), true
+
+	case "arith.compare.whole":
+		// KP 2: Order 3 whole numbers least to greatest; strip 4-digit thousands
+		// commas safely and accept commas, semicolons or "<" separators.
+		norm := g4Strip4DigitThousands(g4CleanMath(ans))
+		norm = strings.NewReplacer(";", ",", "<", ",").Replace(norm)
+		return e.gr.Grade(grader.GradingTuple, exp, norm), true
+
+	case "arith.time.elapsed":
+		cleaned := g4CleanMath(ans)
+		low := strings.ToLower(cleaned)
+		for _, suf := range []string{"minutes", "minute", "mins", "min"} {
+			if strings.HasSuffix(low, suf) {
+				cleaned = strings.TrimSpace(cleaned[:len(cleaned)-len(suf)])
+				break
+			}
+		}
+		if cleaned != "" && cleaned != ans {
+			return e.gr.Grade(grader.GradingNumeric, exp, cleaned), true
+		}
+		return grader.Result{}, false
+
+	case "arith.money.change":
+		// Check for a currency dollar prefix ("$135", "$1.35", "\$1.35") on the
+		// raw input BEFORE g4CleanMath strips outer "$" delimiters so "$135"
+		// (135 dollars) is never accepted as 135 cents.
+		rawTrim := strings.TrimSpace(ans)
+		hasDollarPrefix := strings.HasPrefix(rawTrim, `\$`) || (strings.HasPrefix(rawTrim, "$") && !strings.HasSuffix(rawTrim, "$"))
+		if hasDollarPrefix || strings.Contains(rawTrim, ".") {
+			dolStr := strings.TrimSpace(strings.TrimPrefix(strings.TrimPrefix(rawTrim, `\$`), "$"))
+			lowDol := strings.ToLower(dolStr)
+			for _, suf := range []string{"dollars", "dollar", "cents", "cent", "¢"} {
+				if strings.HasSuffix(lowDol, suf) {
+					dolStr = strings.TrimSpace(dolStr[:len(dolStr)-len(suf)])
+					break
+				}
+			}
+			if strings.Contains(dolStr, ".") {
+				if v, err := strconv.ParseFloat(dolStr, 64); err == nil {
+					if expInt, errE := strconv.Atoi(exp); errE == nil && int(v*100+0.5) == expInt {
+						return grader.Result{Correct: false, Score: 0, Feedback: "That is the right change in dollars — convert dollars and cents to total cents (100 cents = $1.00)."}, true
+					}
+				}
+			}
+			return grader.Result{Correct: false, Score: 0, Feedback: "Write the change as a whole number of cents without a dollar sign (100 cents = $1.00)."}, true
+		}
+		cleaned := g4CleanMath(ans)
+		low := strings.ToLower(cleaned)
+		for _, suf := range []string{"cents", "cent", "¢"} {
+			if strings.HasSuffix(low, suf) {
+				cleaned = strings.TrimSpace(cleaned[:len(cleaned)-len(suf)])
+				break
+			}
+		}
+		if cleaned != "" && cleaned != ans {
+			return e.gr.Grade(grader.GradingNumeric, exp, cleaned), true
+		}
+		return grader.Result{}, false
+
 	case "frac.basics.number_line":
 		if eNum, eDen, isFrac := g4ParseSimpleFraction(exp); isFrac {
 			expRat := big.NewRat(eNum, eDen)
@@ -236,9 +409,14 @@ func (e *Engine) answerExplanation(id string, explanation string, result grader.
 	if explanation == "" {
 		return result.Feedback
 	}
-	if e.grade4 && !result.Correct && result.Feedback != "" && result.Feedback != explanation {
+	if e.grade4 && !result.Correct && result.Feedback != "" && result.Feedback != explanation &&
+		result.Feedback != "Incorrect" && result.Feedback != "Incorrect choice" &&
+		!strings.HasPrefix(result.Feedback, "Mismatch at position ") && !strings.HasPrefix(result.Feedback, "Expected ") {
 		switch id {
-		case "frac.basics.equivalent", "frac.mixed.convert", "arith.dec.intro", "frac.basics.number_line":
+		case "frac.basics.equivalent", "frac.mixed.convert", "arith.dec.intro", "frac.basics.number_line",
+			"arith.place.expanded", "arith.compare.whole", "arith.order_ops.basic", "arith.sub.double",
+			"arith.ops.making_ten", "arith.add.missing_addend", "arith.estimate.sum", "arith.time.elapsed",
+			"arith.money.change", "arith.place.tens":
 			return result.Feedback + "\n\n" + explanation
 		}
 	}
@@ -451,6 +629,258 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 			}
 			if expected == "0" && sub > 0 {
 				return "A line of symmetry requires the entire outline (every edge and corner) to coincide when folded. Here no fold makes the whole outline match, so there are 0 lines."
+			}
+		}
+		return ""
+
+	case "arith.place.tens":
+		if g4ChoiceBlockRe.MatchString(question) {
+			return ""
+		}
+		sub, err := strconv.Atoi(trimmedAns)
+		exp, errE := strconv.Atoi(strings.TrimSpace(expected))
+		if err == nil && errE == nil {
+			if m := g4PlaceTensRe.FindStringSubmatch(question); m != nil {
+				d, _ := strconv.Atoi(m[2])
+				if exp == d*10 && sub == d {
+					unit := "tens"
+					if d == 1 {
+						unit = "ten"
+					}
+					return fmt.Sprintf("%d is the digit itself. Because %d sits in the tens place, it stands for %d %s.", d, d, d, unit)
+				}
+				if exp == d && sub == d*10 {
+					return fmt.Sprintf("%d sits in the ones place, not the tens place.", d)
+				}
+			}
+		}
+		return ""
+
+	case "arith.place.expanded":
+		if strings.Contains(expected, ",") {
+			return ""
+		}
+		if expInt, errE := strconv.Atoi(strings.TrimSpace(expected)); errE == nil {
+			noZero := strings.ReplaceAll(strconv.Itoa(expInt), "0", "")
+			if strings.TrimSpace(g4Strip4DigitThousands(trimmedAns)) == noZero && noZero != strconv.Itoa(expInt) {
+				return "Check for an empty place column: put 0 in every missing place so each digit stays in its true column."
+			}
+		}
+		return ""
+
+	case "arith.compare.whole":
+		if g4ChoiceBlockRe.MatchString(question) {
+			return ""
+		}
+		expParts := strings.Split(strings.TrimSpace(expected), ",")
+		norm := g4Strip4DigitThousands(g4CleanMath(answer))
+		norm = strings.NewReplacer(";", ",", "<", ",").Replace(norm)
+		rawGot := strings.Split(norm, ",")
+		var gotParts []string
+		for _, p := range rawGot {
+			p = strings.TrimSpace(p)
+			if p != "" {
+				gotParts = append(gotParts, p)
+			}
+		}
+		if len(expParts) == 3 && len(gotParts) == 3 && gotParts[0] == expParts[2] && gotParts[1] == expParts[1] && gotParts[2] == expParts[0] {
+			return "That lists the numbers from greatest to least. Check the prompt: order them from least to greatest."
+		}
+		return ""
+
+	case "arith.estimate.sum":
+		sub, err := strconv.Atoi(trimmedAns)
+		exp, errE := strconv.Atoi(strings.TrimSpace(expected))
+		if err == nil && errE == nil {
+			if m := g4EstPairRe.FindStringSubmatch(question); m != nil {
+				a, _ := strconv.Atoi(m[1])
+				op := m[2]
+				b, _ := strconv.Atoi(m[3])
+				ra, rb := g4Round100(a), g4Round100(b)
+				exact := a + b
+				other := ra - rb
+				if op == "-" {
+					exact = a - b
+					other = ra + rb
+				}
+				if sub == exact {
+					return fmt.Sprintf("%d is the exact result. Round each number to the nearest hundred first (%d -> %d and %d -> %d), then combine the rounded hundreds.", sub, a, ra, b, rb)
+				}
+				if sub == g4Round100(exact) && sub != exp {
+					return fmt.Sprintf("That rounds the exact answer afterward. Round each number to the nearest hundred first (%d -> %d and %d -> %d), then combine.", a, ra, b, rb)
+				}
+				if sub == other {
+					if op == "-" {
+						return fmt.Sprintf("%d adds the rounded hundreds (%d + %d). Check the minus sign — subtract the rounded hundreds instead.", sub, ra, rb)
+					}
+					return fmt.Sprintf("%d subtracts the rounded hundreds (%d - %d). Check the plus sign — add the rounded hundreds instead.", sub, ra, rb)
+				}
+			}
+		}
+		return ""
+
+	case "arith.add.missing_addend":
+		sub, err := strconv.Atoi(trimmedAns)
+		if err == nil {
+			nums := g4InterpNumsRe.FindAllString(question, -1)
+			if len(nums) >= 2 {
+				n1, _ := strconv.Atoi(nums[0])
+				n2, _ := strconv.Atoi(nums[1])
+				if sub == n1+n2 {
+					return fmt.Sprintf("%d adds %d and %d together. Because one number is already the whole total, subtract the known part from the whole instead.", sub, n1, n2)
+				}
+			}
+		}
+		return ""
+
+	case "arith.ops.making_ten":
+		sub, err := strconv.Atoi(trimmedAns)
+		if err == nil {
+			if m := g4MakeTenJumpRe.FindStringSubmatch(question); m != nil {
+				a, _ := strconv.Atoi(m[1])
+				nextTen := a + (10 - a%10)
+				if sub == nextTen {
+					return fmt.Sprintf("%d is the next ten itself. How much do you add to %d to land on %d?", nextTen, a, nextTen)
+				}
+			}
+			if strings.Contains(question, "leftover part") {
+				if m := g4AddPairRe.FindStringSubmatch(question); m != nil {
+					a, _ := strconv.Atoi(m[1])
+					b, _ := strconv.Atoi(m[2])
+					need := 10 - (a % 10)
+					if sub == need {
+						return fmt.Sprintf("%d is the first jump that reaches %d. Now find how much of %d is left over after taking %d.", need, a+need, b, need)
+					}
+					if sub == a+b {
+						return fmt.Sprintf("%d is the full sum. Here enter only the leftover part of %d after bridging to %d.", sub, b, a+need)
+					}
+				}
+			}
+		}
+		return ""
+
+	case "arith.sub.double":
+		sub, err := strconv.Atoi(trimmedAns)
+		exp, errE := strconv.Atoi(strings.TrimSpace(expected))
+		if err == nil && errE == nil {
+			var a, b int
+			if m := g4SubPairRe.FindStringSubmatch(question); m != nil {
+				a, _ = strconv.Atoi(m[1])
+				b, _ = strconv.Atoi(m[2])
+			} else if nums := g4InterpNumsRe.FindAllString(question, -1); len(nums) >= 2 {
+				n1, _ := strconv.Atoi(nums[0])
+				n2, _ := strconv.Atoi(nums[1])
+				a, b = n1, n2
+				if b > a {
+					a, b = b, a
+				}
+			}
+			if a > 0 && b > 0 {
+				if sub == a+b {
+					return fmt.Sprintf("%d is the sum %d + %d. Subtract the smaller number from the larger number instead.", sub, a, b)
+				}
+				if a%10 == b%10 && exp%10 == 0 && sub == exp/10 {
+					return fmt.Sprintf("The ones match (%d - %d = 0), so keep the 0 in the ones place instead of dropping it.", a%10, b%10)
+				}
+			}
+		}
+		return ""
+
+	case "arith.order_ops.basic":
+		if g4ChoiceBlockRe.MatchString(question) {
+			return ""
+		}
+		sub, err := strconv.Atoi(trimmedAns)
+		if err == nil {
+			if m := g4OrderAddRightRe.FindStringSubmatch(question); m != nil {
+				a, _ := strconv.Atoi(m[1])
+				b, _ := strconv.Atoi(m[2])
+				c, _ := strconv.Atoi(m[3])
+				if sub == (a+b)*c {
+					return fmt.Sprintf("%d added %d + %d first, then multiplied by %d. Multiply the equal groups (%d x %d) first, then add %d.", sub, a, b, c, b, c, a)
+				}
+			}
+			if m := g4OrderSubRightRe.FindStringSubmatch(question); m != nil {
+				d, _ := strconv.Atoi(m[1])
+				b, _ := strconv.Atoi(m[2])
+				c, _ := strconv.Atoi(m[3])
+				if sub == (d-b)*c {
+					return fmt.Sprintf("%d subtracted %d - %d first, then multiplied by %d. Multiply the equal groups (%d x %d) first, then subtract from %d.", sub, d, b, c, b, c, d)
+				}
+			}
+			if m := g4OrderMulLeftRe.FindStringSubmatch(question); m != nil {
+				a, _ := strconv.Atoi(m[1])
+				b, _ := strconv.Atoi(m[2])
+				c, _ := strconv.Atoi(m[3])
+				if sub == a*(b+c) {
+					return fmt.Sprintf("%d added %d + %d before multiplying. Multiply the equal groups (%d x %d) first, then add %d.", sub, b, c, a, b, c)
+				}
+			}
+			if m := g4OrderMulSubLeftRe.FindStringSubmatch(question); m != nil {
+				a, _ := strconv.Atoi(m[1])
+				b, _ := strconv.Atoi(m[2])
+				c, _ := strconv.Atoi(m[3])
+				if sub == a*(b-c) {
+					return fmt.Sprintf("%d subtracted %d - %d before multiplying. Multiply the equal groups (%d x %d) first, then subtract %d.", sub, b, c, a, b, c)
+				}
+			}
+		}
+		return ""
+
+	case "arith.time.elapsed":
+		if g4ChoiceBlockRe.MatchString(question) {
+			return ""
+		}
+		cleanTime := strings.TrimSpace(strings.TrimSuffix(strings.TrimSuffix(strings.TrimSuffix(strings.TrimSuffix(strings.ToLower(trimmedAns), "minutes"), "minute"), "mins"), "min"))
+		sub, err := strconv.Atoi(strings.TrimSpace(cleanTime))
+		if err == nil {
+			if m := g4TimePairRe.FindStringSubmatch(question); m != nil {
+				sH, _ := strconv.Atoi(m[1])
+				sM, _ := strconv.Atoi(m[2])
+				eH, _ := strconv.Atoi(m[3])
+				eM, _ := strconv.Atoi(m[4])
+				if eH > sH {
+					base100 := (eH*100 + eM) - (sH*100 + sM)
+					if sub == base100 {
+						return fmt.Sprintf("%d treats an hour like 100 minutes. An hour has 60 minutes — bridge from %d:%02d to %d:00 first, then add %d minutes.", sub, sH, sM, eH, eM)
+					}
+					minDiff := sM - eM
+					if minDiff < 0 {
+						minDiff = -minDiff
+					}
+					if sub == minDiff && sub != (60-sM)+eM {
+						return fmt.Sprintf("Notice the hour changed from %d to %d — bridge to %d:00 first instead of subtracting only the minute digits.", sH, eH, eH)
+					}
+				}
+			}
+		}
+		return ""
+
+	case "arith.money.change":
+		if g4ChoiceBlockRe.MatchString(question) {
+			return ""
+		}
+		cleanCents := strings.TrimSpace(strings.TrimSuffix(strings.TrimSuffix(strings.TrimSuffix(strings.ToLower(trimmedAns), "cents"), "cent"), "¢"))
+		sub, err := strconv.Atoi(strings.TrimSpace(cleanCents))
+		exp, errE := strconv.Atoi(strings.TrimSpace(expected))
+		if err == nil && errE == nil {
+			if m := g4MoneyPairRe.FindStringSubmatch(question); m != nil {
+				pDol, _ := strconv.Atoi(m[1])
+				pCen, _ := strconv.Atoi(m[2])
+				bill, _ := strconv.Atoi(m[3])
+				priceCents := pDol*100 + pCen
+				if sub == exp+100 {
+					return fmt.Sprintf("%d cents is $1.00 too high — counting up from $%d.%02d to $%d.00 already used one of the dollars from the $%d.00 bill.", sub, pDol, pCen, pDol+1, bill)
+				}
+				if sub == bill*100+priceCents {
+					return fmt.Sprintf("%d adds the price and the bill together. Count up from $%d.%02d to $%d.00 to find the change.", sub, pDol, pCen, bill)
+				}
+				if sub == 100-pCen && exp >= 100 {
+					return fmt.Sprintf("%d cents reaches only the next dollar ($%d.00). Keep counting up to the $%d.00 bill.", sub, pDol+1, bill)
+				}
+				if sub == exp+10 || sub == exp-10 {
+					return fmt.Sprintf("Check the cents needed to make 100: %d + %d = 100 cents.", pCen, 100-pCen)
+				}
 			}
 		}
 		return ""

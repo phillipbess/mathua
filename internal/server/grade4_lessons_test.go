@@ -80,6 +80,17 @@ func TestGrade4Batch1Lessons(t *testing.T) {
 		{"arith.mult.two_by_two", "600 + 160 + 180 + 48", "mult-two-by-two-nightfall.svg"},
 		{"arith.ops.doubling_halving", `3 \times 100 = 300`, "ops-doubling-halving-nightfall.svg"},
 		{"arith.ops.fact_families", `48 \div 6 = 8`, "ops-fact-families-nightfall.svg"},
+		// Batch 6: Counting House & Surveyor's Trail Finale
+		{"arith.place.tens", "40", "place-tens-nightfall.svg"},
+		{"arith.place.expanded", "4000, 300, 5", "place-expanded-nightfall.svg"},
+		{"arith.compare.whole", "4{,}820", "compare-whole-nightfall.svg"},
+		{"arith.estimate.sum", "400 + 400 = 800", "estimate-sum-nightfall.svg"},
+		{"arith.add.missing_addend", "79 - 34", "add-missing-addend-nightfall.svg"},
+		{"arith.ops.making_ten", "28 + 2 = 30", "ops-making-ten-nightfall.svg"},
+		{"arith.sub.double", "60 - 20", "sub-double-nightfall.svg"},
+		{"arith.order_ops.basic", "20 - 12 = 8", "order-ops-basic-nightfall.svg"},
+		{"arith.time.elapsed", "15 + 20 = 35", "time-elapsed-nightfall.svg"},
+		{"arith.money.change", "135", "money-change-nightfall.svg"},
 	}
 
 	h, _ := durableFixture(t, true)
@@ -195,7 +206,7 @@ func TestGrade4Batch1Lessons(t *testing.T) {
 	off := openHostWithLessons(t, filepath.Join(t.TempDir(), "off.db"), false, ll)
 	defer off.db.Close()
 	off.app.grade4 = false
-	for _, id := range []string{"arith.add.four_digit", "arith.mult.tables", "arith.div.concept", "arith.sub.zeros", "arith.ops.compensation", "frac.basics.equivalent", "arith.dec.compare", "geo.basic.angles", "geo.quad.area", "geo.transform.symmetry", "arith.factor.prime", "arith.mult.two_by_two", "arith.ops.doubling_halving"} {
+	for _, id := range []string{"arith.add.four_digit", "arith.mult.tables", "arith.div.concept", "arith.sub.zeros", "arith.ops.compensation", "frac.basics.equivalent", "arith.dec.compare", "geo.basic.angles", "geo.quad.area", "geo.transform.symmetry", "arith.factor.prime", "arith.mult.two_by_two", "arith.ops.doubling_halving", "arith.place.expanded", "arith.time.elapsed", "arith.money.change"} {
 		t.Run("disabled/"+id, func(t *testing.T) {
 			req := httptest.NewRequest(http.MethodGet, "/api/lessons/"+id+"/kp", nil)
 			rec := httptest.NewRecorder()
@@ -243,11 +254,11 @@ func TestGrade4TopicCoverage(t *testing.T) {
 	if byID["arith.add.double"].Status != "untested" {
 		t.Fatalf("double untested mismatch: %+v", byID["arith.add.double"])
 	}
-	if byID["arith.div.concept"].Status != "untested" || byID["arith.place.millions"].Status != "untested" || byID["frac.basics.equivalent"].Status != "untested" || byID["arith.dec.compare"].Status != "untested" || byID["geo.basic.points_lines"].Status != "untested" || byID["geo.transform.symmetry"].Status != "untested" || byID["arith.factor.prime"].Status != "untested" || byID["arith.ops.fact_families"].Status != "untested" {
-		t.Fatalf("batch 2/3/4/5 topic coverage entries missing: div=%+v millions=%+v equiv=%+v dec=%+v geo=%+v sym=%+v prime=%+v ff=%+v", byID["arith.div.concept"], byID["arith.place.millions"], byID["frac.basics.equivalent"], byID["arith.dec.compare"], byID["geo.basic.points_lines"], byID["geo.transform.symmetry"], byID["arith.factor.prime"], byID["arith.ops.fact_families"])
+	if byID["arith.div.concept"].Status != "untested" || byID["arith.place.millions"].Status != "untested" || byID["frac.basics.equivalent"].Status != "untested" || byID["arith.dec.compare"].Status != "untested" || byID["geo.basic.points_lines"].Status != "untested" || byID["geo.transform.symmetry"].Status != "untested" || byID["arith.factor.prime"].Status != "untested" || byID["arith.ops.fact_families"].Status != "untested" || byID["arith.place.expanded"].Status != "untested" || byID["arith.time.elapsed"].Status != "untested" || byID["arith.money.change"].Status != "untested" {
+		t.Fatalf("batch 2/3/4/5/6 topic coverage entries missing: div=%+v millions=%+v equiv=%+v dec=%+v geo=%+v sym=%+v prime=%+v ff=%+v exp=%+v time=%+v money=%+v", byID["arith.div.concept"], byID["arith.place.millions"], byID["frac.basics.equivalent"], byID["arith.dec.compare"], byID["geo.basic.points_lines"], byID["geo.transform.symmetry"], byID["arith.factor.prime"], byID["arith.ops.fact_families"], byID["arith.place.expanded"], byID["arith.time.elapsed"], byID["arith.money.change"])
 	}
-	if len(got) != 52 {
-		t.Fatalf("expected 52 reviewed topics across Batches 1 to 5, got %d", len(got))
+	if len(got) != 62 {
+		t.Fatalf("expected 62 reviewed topics across Batches 1 to 6, got %d", len(got))
 	}
 }
 

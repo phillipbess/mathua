@@ -75,8 +75,14 @@ func (g *w8ArithRemainingGen) Generate(ctx generator.GeneratorContext) generator
 	case "gcf_lcm":
 		return w8GCFLCM(kp)
 	case "elapsed":
+		if ctx.Grade4 {
+			return grade4TimeElapsedProblem(ctx.KPOrdinal)
+		}
 		return w8Elapsed(kp)
 	case "change":
+		if ctx.Grade4 {
+			return grade4MoneyChangeProblem(ctx.KPOrdinal)
+		}
 		return w8Change(kp)
 	}
 	return generator.Problem{Question: "What is 2 + 2? (enter a number)", Answer: "4", Explanation: "2 + 2 = 4."}

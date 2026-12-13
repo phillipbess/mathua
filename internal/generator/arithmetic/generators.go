@@ -291,6 +291,9 @@ type subGen struct {
 }
 
 func (g *subGen) Generate(ctx generator.GeneratorContext) generator.Problem {
+	if ctx.Grade4 && g.minA == 20 && g.maxA == 99 {
+		return grade4SubDoubleProblem(ctx.KPOrdinal)
+	}
 	a := rand.Intn(g.maxA-g.minA+1) + g.minA
 	bMax := a - g.minB
 	if bMax < g.minB {
@@ -350,6 +353,9 @@ type placeValueGen struct {
 }
 
 func (g *placeValueGen) Generate(ctx generator.GeneratorContext) generator.Problem {
+	if ctx.Grade4 && g.label == "tens" {
+		return grade4PlaceTensProblem(ctx.KPOrdinal)
+	}
 	if ctx.Grade4 && (g.label == "hundreds" || g.label == "thousands") {
 		// Pick distinct non-zero digits and ask for a digit's value WITHOUT naming
 		// its place so the learner must locate the place instead of blindly appending zeros.
@@ -1201,6 +1207,9 @@ type orderOpsGen struct {
 }
 
 func (g *orderOpsGen) Generate(ctx generator.GeneratorContext) generator.Problem {
+	if ctx.Grade4 && !g.parens && !g.exponents {
+		return grade4OrderOpsBasicProblem(ctx.KPOrdinal)
+	}
 	scale := int(1 + ctx.Difficulty*5)
 	if ctx.KPOrdinal == 1 {
 		scale = 1

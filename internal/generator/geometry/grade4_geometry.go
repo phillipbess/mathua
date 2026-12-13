@@ -92,7 +92,7 @@ func grade4PointsLinesProblem(kp int) generator.Problem {
 		{
 			stem:        "Two short segments do not touch right now, but their lines tilt slightly toward each other. Are the lines parallel?",
 			correct:     "No, because extending the lines makes them cross",
-			distractors: [3]string{"Yes, because the drawn segments do not touch", "Yes, they are perpendicular", "Yes, any two separate segments are parallel"},
+			distractors: [3]string{"No, because segments can never lie on parallel lines", "Yes, because the drawn segments do not touch", "Yes, any two separate segments are parallel"},
 			explanation: "Parallel lines must keep the exact same distance apart forever. Tilted lines will cross once extended, so they are not parallel.",
 		},
 		{
@@ -200,7 +200,7 @@ func grade4AngleTypesProblem(kp int) generator.Problem {
 		{
 			stem:        "Angle A and Angle B both open to 30 degrees, but the rays of Angle B are drawn three times as long. Which angle is larger?",
 			correct:     "Neither — both angles have the exact same measure of 30 degrees",
-			distractors: [3]string{"Angle B is three times as large (90 degrees)", "Angle B is larger because its rays are longer", "Angle A is larger because its rays are closer together"},
+			distractors: [3]string{"Angle B is three times as large (90 degrees)", "Angle B is larger because its rays are longer", "Both are 90 degrees because the rays tripled"},
 			explanation: "An angle measures the amount of turn between two rays, not how long the rays are drawn. Both angles measure 30 degrees.",
 		},
 		{
@@ -218,7 +218,7 @@ func grade4AngleTypesProblem(kp int) generator.Problem {
 		{
 			stem:        "Two corners on a dock map both form exact 90-degree right angles, but one corner has 1 cm sides and the other has 10 cm sides. Which angle is wider?",
 			correct:     "Neither — both corners measure 90 degrees",
-			distractors: [3]string{"The 10 cm corner is ten times as wide", "The 10 cm corner is obtuse while the 1 cm corner is right", "The 1 cm corner is acute because its sides are tiny"},
+			distractors: [3]string{"Ten times wider on the 10 cm corner", "The 10 cm corner is obtuse while the 1 cm corner is right", "The 1 cm corner is acute because its sides are tiny"},
 			explanation: "Side length never changes angle size. Both corners make an exact quarter turn of 90 degrees.",
 		},
 		{
@@ -290,7 +290,7 @@ func grade4AngleMeasureProblem(kp int, diff float64) generator.Problem {
 		// Additive angle sum (4.MD.7): combine two non-overlapping adjacent angles (excluding worked 35 + 55).
 		a := (rand.Intn(12) + 4) * 5 // 20..75
 		b := (rand.Intn(12) + 5) * 5 // 25..80
-		for (a == 35 && b == 55) || (a == 55 && b == 35) {
+		for (a == 35 && b == 55) || (a == 55 && b == 35) || (a == 20 && b == 75) || (a == 75 && b == 20) {
 			a = (rand.Intn(12) + 4) * 5
 			b = (rand.Intn(12) + 5) * 5
 		}
@@ -429,7 +429,7 @@ func grade4TriangleTypesProblem() generator.Problem {
 		{
 			stem:        "Can a triangle ever have two right (90-degree) angles?",
 			correct:     "No, because two 90-degree corners make parallel sides that cannot close into a triangle",
-			distractors: [3]string{"Yes, if the third angle is acute", "Yes, any isosceles triangle has two right angles", "Yes, if all three sides are equal"},
+			distractors: [3]string{"No, because a triangle can never have any 90-degree angle at all", "Yes, if the third angle is acute", "Yes, any isosceles triangle has two right angles"},
 			explanation: "Two 90-degree corners already use 180 degrees and send the two sides straight up parallel to each other, so they can never meet at a third vertex.",
 		},
 		{
@@ -524,7 +524,7 @@ func grade4QuadTypesProblem(kp int) generator.Problem {
 		{
 			stem:        "A four-sided figure has four equal sides and no right angles. Must its opposite sides still be parallel?",
 			correct:     "Yes, because four equal sides make it a rhombus, which belongs to the parallelogram family",
-			distractors: [3]string{"No, only shapes with 90-degree corners have parallel sides", "No, it can only have one pair of parallel sides", "Only if all four sides are tilted at 45 degrees"},
+			distractors: [3]string{"No, only shapes with 90-degree corners have parallel sides", "No, it can only have one pair of parallel sides", "Yes, only if all four sides are tilted at 45 degrees"},
 			explanation: "Four equal sides define a rhombus, and every rhombus has two pairs of parallel opposite sides even when its corners slant.",
 		},
 	}
@@ -751,7 +751,7 @@ func grade4SymmetryProblem(kp int) generator.Problem {
 			{
 				stem:        "A parallelogram has side lengths 9 cm, 5 cm, 9 cm and 5 cm with angles 70 and 110 degrees (neither a rectangle nor a rhombus). Which fold line makes the entire outline coincide?",
 				correct:     "None — every fold leaves parts of the outline overhanging",
-				distractors: [3]string{"A line joining the midpoints of the two 9 cm sides", "A diagonal connecting the two 70-degree corners", "A line joining the midpoints of the two 5 cm sides"},
+				distractors: [3]string{"A line joining the midpoints of the two 9 cm sides", "Folding along the diagonal connecting the two 70-degree corners", "A line joining the midpoints of the two 5 cm sides"},
 				explanation: "Because adjacent sides have different lengths and the corners are slanted, neither midlines nor diagonals land the entire outline onto itself.",
 			},
 			{

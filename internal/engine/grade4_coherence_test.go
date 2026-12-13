@@ -653,3 +653,100 @@ func TestGrade4Batch5Diagnostics(t *testing.T) {
 		t.Fatalf("estimate prompt must never fire exact cross-boxes diagnosis, got correct=%v diag=%q", res.Correct, res.Diagnosis)
 	}
 }
+
+func TestGrade4Batch6GradingAndDiagnostics(t *testing.T) {
+	eng, _ := newGrade4TestEngine(t, true)
+
+	// 1. Unevaluated arithmetic expression copier block (evalExpression bypass defeated).
+	if res := eng.GradeAnswerForQuestion("arith.order_ops.basic", "Evaluate: 5 + 3 x 4 (enter a number)", "17", "5 + 3 * 4"); res.Correct {
+		t.Fatalf("expected unevaluated 5 + 3 * 4 rejected on order_ops.basic")
+	}
+	if res := eng.GradeAnswerForQuestion("arith.sub.double", "What is 68 - 25? (enter a number)", "43", "68 - 25"); res.Correct {
+		t.Fatalf("expected unevaluated 68 - 25 rejected on sub.double")
+	}
+	if res := eng.GradeAnswerForQuestion("arith.order_ops.basic", "Evaluate: 5 + 3 x 4 (enter a number)", "17", "32"); res.Correct || !strings.Contains(res.Diagnosis, "added 5 + 3 first") {
+		t.Fatalf("expected left-to-right diagnosis on 5 + 3 x 4 = 32, got %+v", res)
+	}
+
+	// 2. arith.place.expanded: accepts + and commas and 4-digit thousands commas; rejects unchanged, 0-term, wrong order; KP 2 accepts 6,048 and diagnoses 648.
+	qExp1 := "Write 4,305 as a sum of its nonzero place values, largest first. Skip zero digits."
+	for _, good := range []string{"4000,300,5", "4000, 300, 5", "4,000, 300, 5", "4000 + 300 + 5", "4,000 + 300 + 5"} {
+		if res := eng.GradeAnswerForQuestion("arith.place.expanded", qExp1, "4000,300,5", good); !res.Correct {
+			t.Fatalf("expanded KP 1 rejected valid %q: %+v", good, res)
+		}
+	}
+	for _, bad := range []string{"4305", "4,305", "4000,0,300,5", "5 + 300 + 4000", "4000 + 305"} {
+		if res := eng.GradeAnswerForQuestion("arith.place.expanded", qExp1, "4000,300,5", bad); res.Correct {
+			t.Fatalf("expanded KP 1 accepted invalid %q", bad)
+		}
+	}
+	qExp2 := "Write 6,000 + 40 + 8 as a single whole number. (enter a number)"
+	if res := eng.GradeAnswerForQuestion("arith.place.expanded", qExp2, "6048", "6,048"); !res.Correct {
+		t.Fatalf("expanded KP 2 rejected valid comma-formatted 6,048: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("arith.place.expanded", qExp2, "6048", "6000 + 40 + 8"); res.Correct {
+		t.Fatalf("expanded KP 2 accepted unevaluated sum")
+	}
+	if res := eng.GradeAnswerForQuestion("arith.place.expanded", qExp2, "6048", "648"); res.Correct || !strings.Contains(res.Diagnosis, "empty place column") {
+		t.Fatalf("expanded KP 2 missing dropped-zero diagnosis: %+v", res)
+	}
+
+	// 3. arith.compare.whole: KP 1 accepts >/<=/letter; KP 2 accepts thousands commas and diagnoses greatest-to-least reversal.
+	qCmp2 := "Order these numbers from least to greatest: 4,630; 987; 4,603."
+	for _, good := range []string{"987,4603,4630", "987, 4,603, 4,630", "987; 4,603; 4,630", "987 < 4,603 < 4,630"} {
+		if res := eng.GradeAnswerForQuestion("arith.compare.whole", qCmp2, "987,4603,4630", good); !res.Correct {
+			t.Fatalf("compare.whole KP 2 rejected valid %q: %+v", good, res)
+		}
+	}
+	if res := eng.GradeAnswerForQuestion("arith.compare.whole", qCmp2, "987,4603,4630", "4,630, 4,603, 987"); res.Correct || !strings.Contains(res.Diagnosis, "greatest to least") {
+		t.Fatalf("compare.whole KP 2 missing reversal diagnosis: %+v", res)
+	}
+
+	// 4. arith.estimate.sum: exact, add-then-round and wrong-op diagnoses.
+	qEst := "Round each number to the nearest hundred first, then subtract to estimate 640 - 260. (enter a number)"
+	if res := eng.GradeAnswerForQuestion("arith.estimate.sum", qEst, "300", "380"); res.Correct || !strings.Contains(res.Diagnosis, "exact result") {
+		t.Fatalf("estimate.sum missing exact diagnosis: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("arith.estimate.sum", qEst, "300", "400"); res.Correct || !strings.Contains(res.Diagnosis, "exact answer afterward") {
+		t.Fatalf("estimate.sum missing add-then-round diagnosis: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("arith.estimate.sum", qEst, "300", "900"); res.Correct || !strings.Contains(res.Diagnosis, "adds the rounded hundreds") {
+		t.Fatalf("estimate.sum missing wrong-op diagnosis: %+v", res)
+	}
+
+	// 5. arith.time.elapsed: strips min/minutes, diagnoses base-100 clock error.
+	qTime := "A workshop session starts at 2:45 p.m. and ends at 3:20 p.m. How many minutes does it last? (enter a number)"
+	if res := eng.GradeAnswerForQuestion("arith.time.elapsed", qTime, "35", "35 min"); !res.Correct {
+		t.Fatalf("time.elapsed rejected valid '35 min': %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("arith.time.elapsed", qTime, "35", "75"); res.Correct || !strings.Contains(res.Diagnosis, "60 minutes") {
+		t.Fatalf("time.elapsed missing base-100 diagnosis: %+v", res)
+	}
+
+	// 6. arith.money.change: strips cents/¢, rejects $135/$2, guides $1.35 and \$1.35 -> cents, diagnoses off-by-100 with plain $.
+	qMoney := `An item costs \$3.65 and is paid for with a \$5.00 bill. What is the change in cents? (enter a number)`
+	for _, good := range []string{"135", "135 cents", "135¢"} {
+		if res := eng.GradeAnswerForQuestion("arith.money.change", qMoney, "135", good); !res.Correct {
+			t.Fatalf("money.change rejected valid %q: %+v", good, res)
+		}
+	}
+	for _, badDollar := range []string{"$135", "$135 cents", "$2"} {
+		if res := eng.GradeAnswerForQuestion("arith.money.change", qMoney, "135", badDollar); res.Correct {
+			t.Fatalf("money.change wrongly accepted dollar-prefixed %q as cents: %+v", badDollar, res)
+		}
+	}
+	for _, dolEquiv := range []string{"$1.35", `\$1.35`, "1.35"} {
+		if res := eng.GradeAnswerForQuestion("arith.money.change", qMoney, "135", dolEquiv); res.Correct || !strings.Contains(res.Feedback, "total cents") {
+			t.Fatalf("money.change missing dollar-to-cents unit cue for %q: %+v", dolEquiv, res)
+		}
+	}
+	if res := eng.GradeAnswerForQuestion("arith.money.change", qMoney, "135", "235"); res.Correct || !strings.Contains(res.Diagnosis, "too high") || strings.Contains(res.Diagnosis, `\$`) {
+		t.Fatalf("money.change off-by-100 diagnosis missing or leaked backslash: %+v", res)
+	}
+
+	// 7. arith.ops.making_ten KP 1 diagnoses entering nextTen itself (50 instead of 3 for 47).
+	qM10 := "How much do you add to 47 to reach the next ten? (enter a number)"
+	if res := eng.GradeAnswerForQuestion("arith.ops.making_ten", qM10, "3", "50"); res.Correct || !strings.Contains(res.Diagnosis, "50 is the next ten itself") {
+		t.Fatalf("making_ten KP 1 missing nextTen diagnosis: %+v", res)
+	}
+}
