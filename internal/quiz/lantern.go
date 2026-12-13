@@ -76,21 +76,18 @@ type LanternChoice struct {
 }
 
 type LanternDraft struct {
-	Answer string   `json:"answer,omitempty"`
-	Choice string   `json:"choice,omitempty"`
-	Counts []string `json:"counts,omitempty"`
+	Scratch string   `json:"scratch,omitempty"`
+	Answer  string   `json:"answer,omitempty"`
+	Choice  string   `json:"choice,omitempty"`
+	Counts  []string `json:"counts,omitempty"`
 }
 
 type LanternCheck struct {
 	Forms     []LanternForm
 	ItemID    string
 	Choices   []LanternChoice
-	Draft     LanternDraft
 	Guided    bool
 	AfterMiss bool
-	// Pending means the prior item was committed but its successor has
-	// not yet been stored. Never grade the old answer against a new slot.
-	Pending bool
 }
 
 // A property of native quiz attempts, never of completed practice, elapsed

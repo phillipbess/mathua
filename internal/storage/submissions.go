@@ -187,6 +187,14 @@ func commitStudySubmissionTx(db *sql.DB, rebind func(string) string, forUpdate s
 			return StudySubmissionOutcome{}, fmt.Errorf("study submission: update response: %w", err)
 		}
 	}
+	if c.FinishRoutineQuiz {
+		if c.Operation != "routine_quiz" {
+			return StudySubmissionOutcome{}, fmt.Errorf("invalid quiz submission operation")
+		}
+		if err := applyQuizCheckpoint(tx, rebind, forUpdate == "", c.StudentID, QuizCheckpoint{FinishRoutine: true}); err != nil {
+			return StudySubmissionOutcome{}, err
+		}
+	}
 	if err := tx.Commit(); err != nil {
 		return StudySubmissionOutcome{}, fmt.Errorf("study submission: commit: %w", err)
 	}

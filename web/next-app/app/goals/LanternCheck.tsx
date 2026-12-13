@@ -4,7 +4,24 @@ import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import KatexContent from '../../components/KatexContent'
 import { MathAnswerInput, type MathFocusHandle } from '@/components/math/MathInput'
-import { getErrorStatus, submitQuizAnswer, type LanternCheckState, type QuizProductOptions } from '../../lib/api'
+import {
+  getErrorStatus,
+  submitQuizAnswer,
+  type LanternCheckState,
+  type QuizDraft,
+  type QuizProductOptions,
+} from '../../lib/api'
+import {
+  MAX_QUIZ_ANSWER_LEN,
+  MAX_QUIZ_COUNT_LEN,
+  MAX_QUIZ_SCRATCH_LEN,
+  clampDraftField,
+  formatDraftStatus,
+  formatScratchToggleLabel,
+  restoreQuizDraft,
+  useQuizDraft,
+  writeLocalQuizDraft,
+} from './useQuizDraft'
 import styles from './LanternCheck.module.css'
 
 function NightSky() {
@@ -47,11 +64,6 @@ function PromptText({ text }: { text: string }) {
     return <KatexContent>{text}</KatexContent>
   }
   return <>{text}</>
-}
-
-function draftCounts(state: LanternCheckState): [string, string] {
-  const c = state.draft?.counts
-  return [c?.[0] ?? '', c?.[1] ?? '']
 }
 
 export function LanternCheckIntro({ loading, onStart }: { loading: boolean; onStart: () => void }) {
@@ -114,12 +126,51 @@ export function LanternCheckUnavailable({
   )
 }
 
+export function LanternCheckExpired({ message }: { message?: string }) {
+  return (
+    <section className={styles.card} aria-label="Lantern check">
+      <NightSky />
+      <div className={styles.body}>
+        <div className={styles.meta}>
+          <span className={styles.kicker}>Lantern Observatory</span>
+        </div>
+        <h2>This check has already ended</h2>
+        <p role="alert">
+          {message || 'That check is closed or expired. Head back to Learn to see what is next.'}
+        </p>
+        <Link className={styles.primary} href="/learn">Back to Learn</Link>
+      </div>
+    </section>
+  )
+}
+
 export interface LanternCheckProps {
   sessionId: string
   conceptId: string
   initial: LanternCheckState
   initialDone?: boolean
   onReopen: () => Promise<void>
+  onResumeSession?: (sessionId: string) => Promise<boolean>
+}
+
+function buildLessonDraft(
+  isSplit: boolean,
+  answer: string,
+  choice: string,
+  counts: [string, string],
+  scratch: string,
+): QuizDraft {
+  if (isSplit) {
+    return {
+      choice,
+      counts: [counts[0], counts[1]],
+      scratch,
+    }
+  }
+  return {
+    answer,
+    scratch,
+  }
 }
 
 export default function LanternCheck({
@@ -128,16 +179,23 @@ export default function LanternCheck({
   initial,
   initialDone = false,
   onReopen,
+  onResumeSession,
 }: LanternCheckProps) {
+  const [initialRestored] = useState(() => restoreQuizDraft(sessionId, initial.work_id ?? '', initial.draft))
   const [state, setState] = useState<LanternCheckState>(initial)
   const [done, setDone] = useState<boolean>(initialDone || initial.phase === 'complete')
-  const [answer, setAnswer] = useState<string>(initial.draft?.answer ?? '')
-  const [choice, setChoice] = useState<string>(initial.draft?.choice ?? '')
-  const [counts, setCounts] = useState<[string, string]>(() => draftCounts(initial))
+  const [answer, setAnswer] = useState<string>(initialRestored.draft.answer)
+  const [choice, setChoice] = useState<string>(initialRestored.draft.choice)
+  const [counts, setCounts] = useState<[string, string]>(initialRestored.draft.counts)
+  const [scratch, setScratch] = useState<string>(initialRestored.draft.scratch)
+  const [scratchOpen, setScratchOpen] = useState<boolean>(Boolean(initialRestored.draft.scratch))
+  const [scratchDirty, setScratchDirty] = useState<boolean>(false)
+  const [initialPending, setInitialPending] = useState<boolean>(initialRestored.hasPendingLocal)
   const [busy, setBusy] = useState(false)
   const [status, setStatus] = useState('')
   const [error, setError] = useState('')
   const [reopenNeeded, setReopenNeeded] = useState(false)
+  const [uncertain, setUncertain] = useState(false)
 
   const shownAtRef = useRef<number>(Date.now())
   const requestSeqRef = useRef<number>(0)
@@ -148,45 +206,100 @@ export default function LanternCheck({
 
   const isSplit = Boolean(state.options && state.options.length > 0)
   const selectedOption = isSplit ? state.options?.find(o => o.id === choice) : undefined
+  const workId = state.work_id ?? ''
+  const hasWorkId = Boolean(workId)
+
+  const { saveStatus, queueDraft, cancelPending, resumePending, clearCurrentWork } = useQuizDraft({
+    sessionId,
+    workId,
+    active: !done && state.phase !== 'complete',
+    initialPending,
+    initialDraft: buildLessonDraft(isSplit, answer, choice, counts, scratch),
+  })
 
   useEffect(() => {
     if (!done && !isSplit) {
       answerFocusRef.current?.focus()
     }
-  }, [done, isSplit, state.item_id, state.phase])
+  }, [done, isSplit, state.item_id, state.phase, workId])
 
   function applyServerState(next: LanternCheckState, nextDone: boolean, feedback?: string) {
-    const itemChanged = next.item_id !== state.item_id
+    const nextWorkId = next.work_id ?? ''
+    const itemChanged = nextWorkId !== workId
+      || next.item_id !== state.item_id
       || next.phase !== state.phase
       || next.prompt !== state.prompt
+    if (workId && (nextDone || next.phase === 'complete' || nextWorkId !== workId)) {
+      clearCurrentWork(sessionId, workId)
+    }
     setState(next)
     setDone(nextDone || next.phase === 'complete')
     if (itemChanged || nextDone || next.phase === 'complete') {
-      setAnswer(next.draft?.answer ?? '')
-      setChoice(next.draft?.choice ?? '')
-      setCounts(draftCounts(next))
+      const restored = restoreQuizDraft(sessionId, nextWorkId, next.draft)
+      setAnswer(restored.draft.answer)
+      setChoice(restored.draft.choice)
+      setCounts(restored.draft.counts)
+      setScratch(restored.draft.scratch)
+      setScratchOpen(Boolean(restored.draft.scratch))
+      setScratchDirty(false)
+      setInitialPending(restored.hasPendingLocal)
       shownAtRef.current = Date.now()
     }
     setStatus(feedback?.trim() || '')
     setError('')
     setReopenNeeded(false)
+    setUncertain(false)
+  }
+
+  function editAnswer(raw: string) {
+    const nextVal = clampDraftField(raw, MAX_QUIZ_ANSWER_LEN)
+    setStatus('')
+    setAnswer(nextVal)
+    if (hasWorkId) {
+      queueDraft(buildLessonDraft(false, nextVal, choice, counts, scratch))
+    }
   }
 
   function handleChoiceChange(optionId: string) {
     if (optionId === choice) return
+    const nextCounts: [string, string] = ['', '']
     setChoice(optionId)
-    setCounts(['', ''])
+    setCounts(nextCounts)
     setStatus('')
     setError('')
+    if (hasWorkId) {
+      queueDraft(buildLessonDraft(true, '', optionId, nextCounts, scratch))
+    }
+  }
+
+  function editSplitCount(idx: 0 | 1, raw: string) {
+    const clamped = clampDraftField(raw, MAX_QUIZ_COUNT_LEN)
+    const nextCounts: [string, string] = idx === 0 ? [clamped, counts[1]] : [counts[0], clamped]
+    setStatus('')
+    setCounts(nextCounts)
+    if (hasWorkId) {
+      queueDraft(buildLessonDraft(true, '', choice, nextCounts, scratch))
+    }
+  }
+
+  function editScratch(raw: string) {
+    const clamped = clampDraftField(raw, MAX_QUIZ_SCRATCH_LEN)
+    setScratch(clamped)
+    setScratchDirty(true)
+    if (hasWorkId) {
+      queueDraft(buildLessonDraft(isSplit, answer, choice, counts, clamped))
+    }
   }
 
   const canSubmit = isSplit
     ? Boolean(selectedOption && counts[0].trim() && counts[1].trim())
     : Boolean(answer.trim())
+  const actionsLocked = busy || uncertain
 
   async function send(clue: boolean) {
-    if (inFlightRef.current || busy || done) return
+    if (inFlightRef.current || busy || done || uncertain) return
     if (!clue && !canSubmit) return
+    cancelPending()
     const seq = ++requestSeqRef.current
     inFlightRef.current = true
     setBusy(true)
@@ -199,15 +312,20 @@ export default function LanternCheck({
         question: state.prompt ?? '',
         clue,
       }
+      if (workId) payload.work_id = workId
       if (state.item_id) payload.item_id = state.item_id
       if (isSplit) {
         payload.choice = choice
         payload.counts = [counts[0], counts[1]]
       }
+      if (clue && hasWorkId && (scratch !== '' || scratchDirty)) {
+        payload.scratch = scratch
+      }
       const res = await submitQuizAnswer(sessionId, conceptId, submittedAnswer, elapsed, false, payload)
       if (seq !== requestSeqRef.current) return
       if (res.invalid_count || res.invalid_split) {
         setError(res.error || (res.invalid_split ? 'Choose an expression and enter one whole number for each part.' : 'Enter one whole number.'))
+        resumePending()
         return
       }
       if (res.done) {
@@ -222,11 +340,22 @@ export default function LanternCheck({
         applyServerState(res.lesson, false, res.feedback)
         return
       }
-      setError('Could not read the next step. Please reopen your check.')
+      setError('Could not read the next step. Please check your saved progress.')
+      if (hasWorkId) setUncertain(true)
       setReopenNeeded(true)
     } catch (e) {
       if (seq !== requestSeqRef.current) return
-      if (getErrorStatus(e) === 409) {
+      const code = getErrorStatus(e)
+      if (hasWorkId) {
+        writeLocalQuizDraft(sessionId, workId, buildLessonDraft(isSplit, answer, choice, counts, scratch))
+        setUncertain(true)
+        if (code === 409) {
+          setError('This question is no longer current. Check your saved progress to continue.')
+        } else {
+          setError('Your answer could not be confirmed yet and is still pending. Check your saved progress before trying again.')
+        }
+        setReopenNeeded(true)
+      } else if (code === 409) {
         setError('This question is no longer current. Reopen your check to continue.')
         setReopenNeeded(true)
       } else {
@@ -242,11 +371,21 @@ export default function LanternCheck({
 
   async function handleReopenClick() {
     if (inFlightRef.current || busy) return
+    cancelPending()
     inFlightRef.current = true
     setBusy(true)
     setError('')
     try {
-      await onReopen()
+      if (hasWorkId && onResumeSession) {
+        const ok = await onResumeSession(sessionId)
+        if (!ok) {
+          setUncertain(true)
+          setReopenNeeded(true)
+          setError('Could not check your saved progress yet. Your work is still here. Try again when connected.')
+        }
+      } else {
+        await onReopen()
+      }
     } finally {
       inFlightRef.current = false
       setBusy(false)
@@ -282,6 +421,7 @@ export default function LanternCheck({
       ? `Independent check · ${state.position} of ${state.total}`
       : 'Independent check'
   const countLabel = state.unit ? `Count (${state.unit})` : 'Answer'
+  const statusText = formatDraftStatus(saveStatus)
 
   return (
     <section className={styles.card} aria-label="Lantern check">
@@ -344,6 +484,7 @@ export default function LanternCheck({
                   {selectedOption.terms.map((term, idx) => {
                     const inputId = `lantern-split-count-${idx}`
                     const labelText = state.unit ? `${term} (${state.unit})` : term
+                    const partIdx: 0 | 1 = idx === 0 ? 0 : 1
                     return (
                       <div key={`${selectedOption.id}-${idx}`} className={styles.fieldBlock}>
                         <label className={styles.fieldLabel} htmlFor={inputId}>{term}</label>
@@ -356,19 +497,16 @@ export default function LanternCheck({
                               inputMode="numeric"
                               ariaLabel={labelText}
                               placeholder=""
-                              value={counts[idx]}
-                              onChange={val => {
-                                setStatus('')
-                                setCounts(prev => idx === 0 ? [val, prev[1]] : [prev[0], val])
-                              }}
+                              value={counts[partIdx]}
+                              onChange={val => editSplitCount(partIdx, val)}
                               onSubmit={() => {
-                                if (idx === 0 && !counts[1].trim()) {
+                                if (partIdx === 0 && !counts[1].trim()) {
                                   secondCountFocusRef.current?.focus()
                                 } else {
                                   void send(false)
                                 }
                               }}
-                              focusRef={idx === 0 ? firstCountFocusRef : secondCountFocusRef}
+                              focusRef={partIdx === 0 ? firstCountFocusRef : secondCountFocusRef}
                               disabled={busy}
                             />
                           </div>
@@ -393,7 +531,7 @@ export default function LanternCheck({
                     ariaLabel={countLabel}
                     placeholder=""
                     value={answer}
-                    onChange={val => { setStatus(''); setAnswer(val) }}
+                    onChange={editAnswer}
                     onSubmit={() => void send(false)}
                     focusRef={answerFocusRef}
                     disabled={busy}
@@ -404,12 +542,47 @@ export default function LanternCheck({
             </div>
           )}
 
-          <button type="submit" className={styles.primary} disabled={busy || !canSubmit}>
+          <button type="submit" className={styles.primary} disabled={actionsLocked || !canSubmit}>
             Check answer
           </button>
 
+          {hasWorkId && (
+            <>
+              <div className={styles.utilityRow}>
+                <button
+                  type="button"
+                  className={styles.scratchToggle}
+                  aria-expanded={scratchOpen}
+                  aria-controls="lantern-check-scratch"
+                  onClick={() => setScratchOpen(open => !open)}
+                >
+                  {formatScratchToggleLabel(scratchOpen, scratch, saveStatus, initialPending)}
+                </button>
+                <span role="status" aria-live="polite" className={styles.saveStatus}>
+                  {statusText}
+                </span>
+              </div>
+              {scratchOpen && (
+                <div className={styles.scratchBox}>
+                  <label className={styles.fieldLabel} htmlFor="lantern-check-scratch">
+                    Scratch work (optional, not graded)
+                  </label>
+                  <textarea
+                    id="lantern-check-scratch"
+                    className={styles.scratchInput}
+                    maxLength={MAX_QUIZ_SCRATCH_LEN}
+                    rows={3}
+                    value={scratch}
+                    onChange={e => editScratch(e.target.value)}
+                    disabled={busy}
+                  />
+                </div>
+              )}
+            </>
+          )}
+
           {!isPractice && (
-            <button type="button" className={styles.secondary} disabled={busy} onClick={() => void send(true)}>
+            <button type="button" className={styles.secondary} disabled={actionsLocked} onClick={() => void send(true)}>
               Need a clue? Switch to unscored practice
             </button>
           )}
@@ -417,7 +590,7 @@ export default function LanternCheck({
 
         {reopenNeeded && (
           <button type="button" className={styles.secondary} disabled={busy} onClick={() => void handleReopenClick()}>
-            Reopen check
+            {hasWorkId && onResumeSession ? 'Check saved progress' : 'Reopen check'}
           </button>
         )}
 

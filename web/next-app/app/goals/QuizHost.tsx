@@ -8,8 +8,29 @@ import Loading from '../../components/Loading'
 import SectionHeader from '../../components/SectionHeader'
 import BriefingCard, { QUIZ_BRIEFING } from '../../components/BriefingCard'
 import ReportButton from '../../components/ReportButton'
-import { type LanternCheckState, type ProductPractice, startQuizSession, submitQuizAnswer, skipQuizQuestion } from '../../lib/api'
-import LanternCheck, { LanternCheckIntro, LanternCheckUnavailable } from './LanternCheck'
+import {
+  getErrorStatus,
+  type LanternCheckState,
+  type ProductPractice,
+  type QuizDraft,
+  type QuizProductOptions,
+  startQuizSession,
+  submitQuizAnswer,
+  skipQuizQuestion,
+} from '../../lib/api'
+import LanternCheck, { LanternCheckExpired, LanternCheckIntro, LanternCheckUnavailable } from './LanternCheck'
+import {
+  MAX_QUIZ_ANSWER_LEN,
+  MAX_QUIZ_COUNT_LEN,
+  MAX_QUIZ_SCRATCH_LEN,
+  clampDraftField,
+  clearLocalQuizDraft,
+  formatDraftStatus,
+  formatScratchToggleLabel,
+  restoreQuizDraft,
+  useQuizDraft,
+  writeLocalQuizDraft,
+} from './useQuizDraft'
 import { formatForGradingType, formatForQuestion, type AnswerFormat, type QuestionFormatFields } from '../../lib/answerFormat'
 import ChoiceOptions from '../../components/ChoiceOptions'
 import { stemWithoutChoices } from '../../lib/choices'
@@ -71,6 +92,13 @@ export default function QuizHost({ lesson }: { lesson?: 'lantern' } = {}) {
   const [startError, setStartError] = useState('')
   const [startBlocked, setStartBlocked] = useState(false)
   const [startNoCandidates, setStartNoCandidates] = useState(false)
+  const [sessionExpired, setSessionExpired] = useState(false)
+  const [uncertainSubmit, setUncertainSubmit] = useState(false)
+  const [quizWorkId, setQuizWorkId] = useState('')
+  const [quizScratch, setQuizScratch] = useState('')
+  const [scratchOpen, setScratchOpen] = useState(false)
+  const [routineScratchDirty, setRoutineScratchDirty] = useState(false)
+  const [routineInitialPending, setRoutineInitialPending] = useState(false)
 
   const quizSessionId = useRef('')
   const quizAttemptId = useRef('')
@@ -78,6 +106,7 @@ export default function QuizHost({ lesson }: { lesson?: 'lantern' } = {}) {
   const quizShownAt = useRef<number | null>(null)
   const quizConceptId = useRef('')
   const quizGradingType = useRef('')
+  const routineSubmitInFlight = useRef(false)
 
   const [quizQuestion, setQuizQuestion] = useState('')
   const [quizConceptName, setQuizConceptName] = useState('')
@@ -119,7 +148,95 @@ export default function QuizHost({ lesson }: { lesson?: 'lantern' } = {}) {
     gradingType: string
     answerHint?: string
     answerInputMode?: string
+    workId?: string
+    draft?: QuizDraft
   } | null>(null)
+
+  const routineDraftActive = phase === 'quiz' && !lessonState && !quizLastResult && !practice?.model && !finished
+  const {
+    saveStatus: routineSaveStatus,
+    queueDraft: queueRoutineDraft,
+    cancelPending: cancelRoutineDraft,
+    resumePending: resumeRoutineDraft,
+    clearCurrentWork: clearRoutineDraft,
+  } = useQuizDraft({
+    sessionId: quizSessionId.current,
+    workId: quizWorkId,
+    active: routineDraftActive,
+    initialPending: routineInitialPending,
+    initialDraft: { answer: quizAnswerInput, scratch: quizScratch },
+  })
+
+  function applyStartResponse(res: Awaited<ReturnType<typeof startQuizSession>>) {
+    if (res.lesson) {
+      const returnedLesson = res.lesson
+      setQuizWorkId('')
+      setQuizScratch('')
+      setScratchOpen(false)
+      setRoutineInitialPending(false)
+      setUncertainSubmit(false)
+      setLessonState(prev => ({
+        sessionId: res.session_id,
+        conceptId: res.concept_id || '',
+        state: returnedLesson,
+        done: !!res.done || returnedLesson.phase === 'complete',
+        nonce: (prev?.nonce ?? 0) + 1,
+      }))
+      setPhase('quiz')
+      return
+    }
+    setLessonState(null)
+    if (res.done) {
+      setQuizWorkId('')
+      setQuizScratch('')
+      setScratchOpen(false)
+      setRoutineInitialPending(false)
+      setUncertainSubmit(false)
+      setPhase('done')
+      return
+    }
+    const nextWorkId = res.work_id ?? ''
+    const restored = nextWorkId
+      ? restoreQuizDraft(res.session_id, nextWorkId, res.draft, res.practice?.draft ?? '')
+      : {
+          draft: { answer: res.draft?.answer ?? res.practice?.draft ?? '', choice: '', counts: ['', ''] as [string, string], scratch: res.draft?.scratch ?? '' },
+          hasPendingLocal: false,
+        }
+    quizSessionId.current = res.session_id
+    setQuizQuestion(res.question || '')
+    quizConceptId.current = res.concept_id || ''
+    setQuizConceptName(res.concept_name || '')
+    quizShownAt.current = Date.now()
+    setAnswerFormat(formatForQuestion(res))
+    quizGradingType.current = res.grading_type || ''
+    setModeled(false)
+    setFamily(!!res.grade4)
+    setPractice(res.practice)
+    setNote('')
+    setQuizCount(res.position ?? 1)
+    setQuizAccuracy({ correct: res.correct_count ?? 0, total: res.answered ?? 0 })
+    setQuizAnswerXP(0)
+    setQuizAdjustment(0)
+    setQuizAdjustmentNote(undefined)
+    setQuizAdjustmentSource(undefined)
+    setQuizLastResult(null)
+    setQuizWorkId(nextWorkId)
+    setQuizAnswerInput(restored.draft.answer)
+    setQuizScratch(restored.draft.scratch)
+    setScratchOpen(Boolean(restored.draft.scratch))
+    setRoutineScratchDirty(false)
+    setRoutineInitialPending(restored.hasPendingLocal)
+    setUncertainSubmit(false)
+    setQuizClosedBook(!!res.closed_book)
+    setQuizQuestionsTotal(res.questions_total ?? 0)
+    setQuizRemedial([])
+    setQuizRetakeAvailable(false)
+    pendingQuizNext.current = null
+    setSubmitError(null)
+    setSkipCount(0)
+    setFinished(false)
+    setPhase('quiz')
+  }
 
   async function startQuiz() {
     if (startInFlight.current) return
@@ -129,55 +246,13 @@ export default function QuizHost({ lesson }: { lesson?: 'lantern' } = {}) {
     setStartError('')
     setStartBlocked(false)
     setStartNoCandidates(false)
+    setSessionExpired(false)
+    setUncertainSubmit(false)
     try {
       const res = lesson === 'lantern'
         ? await startQuizSession({ purpose: 'lantern' })
         : await startQuizSession()
-      if (res.lesson) {
-        const returnedLesson = res.lesson
-        setLessonState(prev => ({
-          sessionId: res.session_id,
-          conceptId: res.concept_id || '',
-          state: returnedLesson,
-          done: !!res.done || returnedLesson.phase === 'complete',
-          nonce: (prev?.nonce ?? 0) + 1,
-        }))
-        setPhase('quiz')
-        return
-      }
-      setLessonState(null)
-      if (res.done) {
-        setPhase('done')
-        return
-      }
-      quizSessionId.current = res.session_id
-      setQuizQuestion(res.question || '')
-      quizConceptId.current = res.concept_id || ''
-      setQuizConceptName(res.concept_name || '')
-      quizShownAt.current = Date.now()
-      setAnswerFormat(formatForQuestion(res))
-    quizGradingType.current = res.grading_type
-      setModeled(false)
-      setFamily(!!res.grade4)
-      setPractice(res.practice)
-      setNote('')
-      setQuizCount(res.position ?? 1)
-      setQuizAccuracy({ correct: res.correct_count ?? 0, total: res.answered ?? 0 })
-      setQuizAnswerXP(0)
-      setQuizAdjustment(0)
-      setQuizAdjustmentNote(undefined)
-      setQuizAdjustmentSource(undefined)
-      setQuizLastResult(null)
-      setQuizAnswerInput(res.practice?.draft ?? '')
-      setQuizClosedBook(!!res.closed_book)
-      setQuizQuestionsTotal(res.questions_total ?? 0)
-      setQuizRemedial([])
-      setQuizRetakeAvailable(false)
-      pendingQuizNext.current = null
-      setSubmitError(null)
-      setSkipCount(0)
-      setFinished(false)
-      setPhase('quiz')
+      applyStartResponse(res)
     } catch (e) {
       setLessonState(null)
       if (lesson === 'lantern') {
@@ -212,6 +287,46 @@ export default function QuizHost({ lesson }: { lesson?: 'lantern' } = {}) {
     }
   }
 
+  async function resumeSession(originalSessionId: string): Promise<boolean> {
+    if (startInFlight.current || !originalSessionId) return false
+    startInFlight.current = true
+    cancelRoutineDraft()
+    setLoading(true)
+    setStartError('')
+    setSessionExpired(false)
+    const priorWorkId = lessonState?.state.work_id || quizWorkId
+    try {
+      const res = await startQuizSession({ resume_session_id: originalSessionId })
+      const returnedWorkId = res.lesson ? (res.lesson.work_id ?? '') : (res.work_id ?? '')
+      if (priorWorkId && (res.done || res.lesson?.phase === 'complete' || returnedWorkId !== priorWorkId)) {
+        clearLocalQuizDraft(originalSessionId, priorWorkId)
+      }
+      applyStartResponse(res)
+      return true
+    } catch (e) {
+      if (getErrorStatus(e) === 410) {
+        const msg = typeof e === 'object' && e !== null && 'serverMessage' in e && typeof (e as { serverMessage?: unknown }).serverMessage === 'string'
+          ? (e as { serverMessage: string }).serverMessage.trim()
+          : ''
+        if (priorWorkId) clearLocalQuizDraft(originalSessionId, priorWorkId)
+        if (quizWorkId) clearRoutineDraft(originalSessionId, quizWorkId)
+        setLessonState(null)
+        setQuizWorkId('')
+        setUncertainSubmit(false)
+        setSessionExpired(true)
+        setStartError(msg || 'This run is already closed or expired. Head back to Learn to see what is next.')
+        setPhase('failed')
+        return true
+      }
+      setUncertainSubmit(true)
+      setNote('Could not check your saved progress yet. Your work is still here. Try again when connected.')
+      return false
+    } finally {
+      startInFlight.current = false
+      setLoading(false)
+    }
+  }
+
   // The quiz starts from the intro screen, not on mount, timing and
   // question reveal begin at Start, so the briefing costs nothing.
 
@@ -225,38 +340,93 @@ export default function QuizHost({ lesson }: { lesson?: 'lantern' } = {}) {
 
   const product = family && quizConceptId.current === 'arith.mult.double'
 
+  function handleRoutineAnswerChange(raw: string) {
+    const nextVal = quizWorkId ? clampDraftField(raw, product ? MAX_QUIZ_COUNT_LEN : MAX_QUIZ_ANSWER_LEN) : raw
+    setQuizAnswerInput(nextVal)
+    if (quizWorkId) {
+      queueRoutineDraft({ answer: nextVal, scratch: quizScratch })
+    }
+  }
+
+  function handleRoutineScratchChange(raw: string) {
+    const clamped = clampDraftField(raw, MAX_QUIZ_SCRATCH_LEN)
+    setQuizScratch(clamped)
+    setRoutineScratchDirty(true)
+    if (quizWorkId) {
+      queueRoutineDraft({ answer: quizAnswerInput, scratch: clamped })
+    }
+  }
+
+  const routineActionsLocked = loading || (Boolean(quizWorkId) && uncertainSubmit)
+
   async function submitQuizAnswerFn(dontKnow = false, clue = false) {
+    if (routineSubmitInFlight.current || (quizWorkId && uncertainSubmit)) return
     if (!clue && !dontKnow && !quizAnswerInput.trim()) return
+    routineSubmitInFlight.current = true
+    cancelRoutineDraft()
     setLoading(true)
     setSubmitError(null)
+    setUncertainSubmit(false)
+    const activeWorkId = quizWorkId
     try {
-      const answer = dontKnow ? '' : quizAnswerInput.trim()
+      const answer = dontKnow ? '' : (clue && activeWorkId ? quizAnswerInput : quizAnswerInput.trim())
       const elapsed = Math.max(0.5, (Date.now() - (quizShownAt.current ?? Date.now())) / 1000)
       const args = [quizSessionId.current, quizConceptId.current, answer, elapsed, dontKnow] as const
-      const data = product
-        ? await submitQuizAnswer(...args, { question: quizQuestion, clue })
-        : await submitQuizAnswer(...args)
+      let data: Awaited<ReturnType<typeof submitQuizAnswer>>
+      if (product || activeWorkId) {
+        const opts: QuizProductOptions = { question: quizQuestion, clue }
+        if (activeWorkId) opts.work_id = activeWorkId
+        if (clue && activeWorkId && (quizScratch !== '' || routineScratchDirty)) {
+          opts.scratch = quizScratch
+        }
+        data = await submitQuizAnswer(...args, opts)
+      } else {
+        data = await submitQuizAnswer(...args)
+      }
       setNote('')
       if (data.invalid_count || data.invalid_split) {
         setNote(data.error || 'Enter one whole number.')
+        resumeRoutineDraft()
         setLoading(false)
         return
       }
       if (data.practice || data.replacement) {
+        const nextWorkId = data.work_id ?? ''
+        if (activeWorkId && activeWorkId !== nextWorkId) {
+          clearRoutineDraft(quizSessionId.current, activeWorkId)
+        }
         setPractice(data.practice)
         setQuizClosedBook(!data.practice)
+        setQuizWorkId(nextWorkId)
+        setRoutineScratchDirty(false)
         if (data.solution) {
           const verdict = data.practice_correct ? 'You got it in practice.' : `The practice total was ${data.solution}.`
           setNote(data.replacement ? verdict + ' Try this fresh one on your own.' : verdict)
         }
         if (data.replacement) {
+          const restored = nextWorkId
+            ? restoreQuizDraft(quizSessionId.current, nextWorkId, data.draft, '')
+            : { draft: { answer: data.draft?.answer ?? '', choice: '', counts: ['', ''] as [string, string], scratch: data.draft?.scratch ?? '' }, hasPendingLocal: false }
           setQuizQuestion(data.replacement)
-          setQuizAnswerInput('')
+          setQuizAnswerInput(restored.draft.answer)
+          setQuizScratch(restored.draft.scratch)
+          setScratchOpen(Boolean(restored.draft.scratch))
+          setRoutineInitialPending(restored.hasPendingLocal)
           quizShownAt.current = Date.now()
+        } else if (nextWorkId) {
+          const restored = restoreQuizDraft(quizSessionId.current, nextWorkId, data.draft, data.practice?.draft ?? '')
+          setQuizAnswerInput(restored.draft.answer)
+          setQuizScratch(restored.draft.scratch)
+          setScratchOpen(Boolean(restored.draft.scratch))
+          setRoutineInitialPending(restored.hasPendingLocal)
         }
         setLoading(false)
         return
       }
+      if (activeWorkId) {
+        clearRoutineDraft(quizSessionId.current, activeWorkId)
+      }
+      setQuizWorkId('')
       const correct = data.correct || false
       // An admitted unknown is not a wrong answer, so it does not get the wrong answer's words.
       const feedback = dontKnow ? '' : data.feedback || (correct ? 'Correct!' : 'Not quite.')
@@ -289,33 +459,71 @@ export default function QuizHost({ lesson }: { lesson?: 'lantern' } = {}) {
         gradingType: data.grading_type || '',
         answerHint: data.answer_hint,
         answerInputMode: data.answer_input_mode,
+        workId: data.work_id,
+        draft: data.draft,
       }
       setLoading(false)
     } catch (e) {
-      setSubmitError(toSubmitError(e, 'Failed to submit quiz answer.'))
+      if (activeWorkId) {
+        writeLocalQuizDraft(quizSessionId.current, activeWorkId, { answer: quizAnswerInput, scratch: quizScratch })
+        setUncertainSubmit(true)
+        setNote(
+          getErrorStatus(e) === 409
+            ? 'This question is no longer current. Check your saved progress to continue.'
+            : 'Your answer could not be confirmed yet and is still pending. Check your saved progress before trying again.',
+        )
+      } else {
+        setSubmitError(toSubmitError(e, 'Failed to submit quiz answer.'))
+      }
       setLoading(false)
+    } finally {
+      routineSubmitInFlight.current = false
     }
   }
 
-  function applyQuizQuestion(question: string, cid: string, name: string, gradingType: string, format?: QuestionFormatFields) {
+  function applyQuizQuestion(
+    question: string,
+    cid: string,
+    name: string,
+    gradingType: string,
+    format?: QuestionFormatFields,
+    nextWorkId = '',
+    nextDraft?: QuizDraft,
+  ) {
+    const restored = nextWorkId
+      ? restoreQuizDraft(quizSessionId.current, nextWorkId, nextDraft, '')
+      : { draft: { answer: nextDraft?.answer ?? '', choice: '', counts: ['', ''] as [string, string], scratch: nextDraft?.scratch ?? '' }, hasPendingLocal: false }
     setQuizQuestion(question)
     quizConceptId.current = cid
     quizShownAt.current = Date.now()
     setQuizConceptName(name)
     setQuizCount(prev => prev + 1)
     setQuizLastResult(null)
-    setQuizAnswerInput('')
+    setQuizWorkId(nextWorkId)
+    setQuizAnswerInput(restored.draft.answer)
+    setQuizScratch(restored.draft.scratch)
+    setScratchOpen(Boolean(restored.draft.scratch))
+    setRoutineScratchDirty(false)
+    setRoutineInitialPending(restored.hasPendingLocal)
+    setUncertainSubmit(false)
     setAnswerFormat(format ? formatForQuestion(format) : formatForGradingType(gradingType))
     quizGradingType.current = gradingType
     setSubmitError(null)
   }
 
   async function skipQuiz() {
-    if ((!practice?.model && skipCount >= MAX_SKIPS) || loading) return
+    if ((!practice?.model && skipCount >= MAX_SKIPS) || loading || routineSubmitInFlight.current || (quizWorkId && uncertainSubmit)) return
+    routineSubmitInFlight.current = true
+    cancelRoutineDraft()
     setLoading(true)
     setSubmitError(null)
+    setUncertainSubmit(false)
+    const activeWorkId = quizWorkId
     try {
-      const data = await skipQuizQuestion(quizSessionId.current)
+      const data = activeWorkId
+        ? await skipQuizQuestion(quizSessionId.current, { work_id: activeWorkId })
+        : await skipQuizQuestion(quizSessionId.current)
+      if (activeWorkId) clearRoutineDraft(quizSessionId.current, activeWorkId)
       if (practice?.model) setModeled(true)
       else setSkipCount(c => c + 1)
       if (practice) {
@@ -324,6 +532,7 @@ export default function QuizHost({ lesson }: { lesson?: 'lantern' } = {}) {
         setNote('')
       }
       if (data.done) {
+        setQuizWorkId('')
         setQuizRetakeAvailable(!!data.retake_available)
         setFinished(true)
         if (!practice?.model) setQuizLastResult({ correct: false, feedback: 'Skipped, no XP awarded.', conceptId: quizConceptId.current, xp: 0 })
@@ -339,10 +548,18 @@ export default function QuizHost({ lesson }: { lesson?: 'lantern' } = {}) {
         data.concept_name || '',
         data.grading_type || '',
         data,
+        data.work_id ?? '',
+        data.draft,
       )
     } catch (e) {
-      setSubmitError(toSubmitError(e, 'Failed to skip quiz question.'))
+      if (activeWorkId) {
+        setUncertainSubmit(true)
+        setNote('Could not confirm that action. Check your saved progress to continue.')
+      } else {
+        setSubmitError(toSubmitError(e, 'Failed to skip quiz question.'))
+      }
     } finally {
+      routineSubmitInFlight.current = false
       setLoading(false)
     }
   }
@@ -368,6 +585,8 @@ export default function QuizHost({ lesson }: { lesson?: 'lantern' } = {}) {
         answer_hint: staged.answerHint,
         answer_input_mode: staged.answerInputMode,
       },
+      staged.workId ?? '',
+      staged.draft,
     )
   }
 
@@ -404,6 +623,22 @@ export default function QuizHost({ lesson }: { lesson?: 'lantern' } = {}) {
   }
 
   if (phase === 'failed') {
+    if (sessionExpired) {
+      if (lesson === 'lantern') {
+        return <LanternCheckExpired message={startError} />
+      }
+      return (
+        <div className="max-w-2xl mx-auto text-center">
+          <SectionHeader label="Quiz" title="This quiz has already ended" />
+          <p role="alert" className="font-mono text-sm text-mathua-secondary mt-4">
+            {startError || 'That quiz is already closed or expired. Head back to Learn to see what is next.'}
+          </p>
+          <div className="mt-6 flex gap-3 justify-center">
+            <Link href="/learn" className="border border-mathua-blue text-mathua-blue hover:bg-mathua-blue-faint rounded-none h-12 px-8 text-sm inline-flex items-center">Back to Learn</Link>
+          </div>
+        </div>
+      )
+    }
     if (lesson === 'lantern') {
       return (
         <LanternCheckUnavailable
@@ -508,6 +743,7 @@ export default function QuizHost({ lesson }: { lesson?: 'lantern' } = {}) {
         initial={lessonState.state}
         initialDone={lessonState.done}
         onReopen={startQuiz}
+        onResumeSession={resumeSession}
       />
     )
   }
@@ -530,11 +766,23 @@ export default function QuizHost({ lesson }: { lesson?: 'lantern' } = {}) {
           {!practice && <div className="bg-mathua-code border border-mathua-border rounded-none p-4 sm:p-6 text-center mb-4">
             <KatexContent className="text-mathua-primary text-lg font-mono font-light whitespace-pre-wrap break-words">{stemWithoutChoices(quizQuestion)}</KatexContent>
           </div>}
-          <ChoiceOptions question={quizQuestion} value={quizAnswerInput} onPick={setQuizAnswerInput} disabled={loading} />
-          {note && <p role="status" className="mb-3">{note}</p>}
+          <ChoiceOptions question={quizQuestion} value={quizAnswerInput} onPick={handleRoutineAnswerChange} disabled={loading} />
+          {note && <p role={uncertainSubmit ? 'alert' : 'status'} className="mb-3">{note}</p>}
+          {uncertainSubmit && quizWorkId && (
+            <div className="mb-4">
+              <button
+                type="button"
+                disabled={loading}
+                onClick={() => { void resumeSession(quizSessionId.current) }}
+                className="border border-mathua-blue text-mathua-blue hover:bg-mathua-blue-faint rounded-none h-12 px-6 font-medium text-sm disabled:opacity-50"
+              >
+                Check saved progress
+              </button>
+            </div>
+          )}
           {practice && <LanternClue {...practice} />}
           {practice?.model ? (
-            <button type="button" disabled={loading} onClick={() => void skipQuiz()} className="h-12 px-6 border border-mathua-blue">Continue without scoring this one</button>
+            <button type="button" disabled={routineActionsLocked} onClick={() => void skipQuiz()} className="h-12 px-6 border border-mathua-blue disabled:opacity-50">Continue without scoring this one</button>
           ) : !quizLastResult ? (
             <>
               <form onSubmit={e => { e.preventDefault(); void submitQuizAnswerFn(false) }} className="flex flex-col sm:flex-row gap-3 min-w-0">
@@ -542,7 +790,7 @@ export default function QuizHost({ lesson }: { lesson?: 'lantern' } = {}) {
                 <MathAnswerInput
                   id="quiz-answer"
                   value={quizAnswerInput}
-                  onChange={setQuizAnswerInput}
+                  onChange={handleRoutineAnswerChange}
                   onSubmit={() => void submitQuizAnswerFn(false)}
                   gradingType={quizGradingType.current}
                   conceptId={quizConceptId.current}
@@ -555,22 +803,56 @@ export default function QuizHost({ lesson }: { lesson?: 'lantern' } = {}) {
                   className="sm:flex-1"
                   focusRef={quizInputRef}
                 />
-                <button type="submit" disabled={!quizAnswerInput.trim() || loading} className="border border-mathua-blue text-mathua-blue hover:bg-mathua-blue-faint rounded-none h-12 px-6 font-medium text-sm disabled:opacity-50 shrink-0 w-auto self-end sm:self-auto">Check Answer</button>
+                <button type="submit" disabled={!quizAnswerInput.trim() || routineActionsLocked} className="border border-mathua-blue text-mathua-blue hover:bg-mathua-blue-faint rounded-none h-12 px-6 font-medium text-sm disabled:opacity-50 shrink-0 w-auto self-end sm:self-auto">Check Answer</button>
               </form>
+              {quizWorkId && (
+                <div className="mt-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <button
+                      type="button"
+                      aria-expanded={scratchOpen}
+                      aria-controls="quiz-routine-scratch"
+                      onClick={() => setScratchOpen(open => !open)}
+                      className="font-mono text-xs text-mathua-secondary hover:text-mathua-blue underline underline-offset-2"
+                    >
+                      {formatScratchToggleLabel(scratchOpen, quizScratch, routineSaveStatus, routineInitialPending)}
+                    </button>
+                    <span role="status" aria-live="polite" className="font-mono text-[11px] text-mathua-muted">
+                      {formatDraftStatus(routineSaveStatus)}
+                    </span>
+                  </div>
+                  {scratchOpen && (
+                    <div className="mt-2">
+                      <label htmlFor="quiz-routine-scratch" className="block font-mono text-[11px] text-mathua-muted mb-1">
+                        Scratch work (optional, not graded)
+                      </label>
+                      <textarea
+                        id="quiz-routine-scratch"
+                        maxLength={MAX_QUIZ_SCRATCH_LEN}
+                        rows={3}
+                        value={quizScratch}
+                        onChange={e => handleRoutineScratchChange(e.target.value)}
+                        disabled={loading}
+                        className="w-full border border-mathua-border bg-mathua-code p-2 font-mono text-sm text-mathua-primary"
+                      />
+                    </div>
+                  )}
+                </div>
+              )}
               <div className="mt-2 flex items-center justify-between gap-2">
                 <p className="font-mono text-[11px] text-mathua-muted">{product ? (practice ? 'Enter the total number of lights.' : 'Enter a number.') : answerFormat.hint}</p>
                 <button
                   type="button"
                   hidden={!!practice}
                   onClick={() => { void submitQuizAnswerFn(true) }}
-                  disabled={loading}
+                  disabled={routineActionsLocked}
                   className="shrink-0 font-mono text-[11px] text-mathua-muted hover:text-mathua-red underline underline-offset-2 disabled:opacity-50"
                 >
                   I don&apos;t know
                 </button>
               </div>
               {product && !practice && (
-                <button type="button" className="mt-3 px-4 h-12 rounded-lg border border-mathua-blue text-mathua-blue" disabled={loading} onClick={() => void submitQuizAnswerFn(false, true)}>Show a clue and switch to practice</button>
+                <button type="button" className="mt-3 px-4 h-12 rounded-lg border border-mathua-blue text-mathua-blue disabled:opacity-50" disabled={routineActionsLocked} onClick={() => void submitQuizAnswerFn(false, true)}>Show a clue and switch to practice</button>
               )}
               <div className="mt-2 flex justify-end">
                 <ReportButton

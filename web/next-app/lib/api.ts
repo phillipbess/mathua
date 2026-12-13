@@ -1693,21 +1693,25 @@ export interface LanternCheckOption {
   terms: [string, string]
 }
 
-export interface LanternCheckDraft {
+export interface QuizDraft {
   answer?: string
   choice?: string
-  counts?: [string, string]
+  counts?: string[]
+  scratch?: string
 }
+
+export type LanternCheckDraft = QuizDraft
 
 export interface LanternCheckState {
   phase: 'question' | 'practice' | 'complete'
   position: number
   total: number
+  work_id?: string
   item_id?: string
   prompt?: string
   unit?: string
   options?: LanternCheckOption[]
-  draft?: LanternCheckDraft
+  draft?: QuizDraft
   guidance?: string
   next_href?: string
   next_label?: string
@@ -1715,6 +1719,8 @@ export interface LanternCheckState {
 
 export interface QuizStartRes {
   grade4?: boolean
+  work_id?: string
+  draft?: QuizDraft
   practice?: ProductPractice
   lesson?: LanternCheckState
   position?: number
@@ -1735,6 +1741,8 @@ export interface QuizStartRes {
   questions_total?: number
 }
 export interface QuizAnswerRes {
+  work_id?: string
+  draft?: QuizDraft
   practice?: ProductPractice
   lesson?: LanternCheckState
   invalid_count?: boolean
@@ -1781,13 +1789,15 @@ export interface QuizAnswerRes {
 interface QuizSessionBody {
 	student_id?: string
 	purpose?: 'lantern'
+	resume_session_id?: string
 }
 
-export async function startQuizSession(opts?: { purpose?: 'lantern' }): Promise<QuizStartRes> {
+export async function startQuizSession(opts?: { purpose?: 'lantern'; resume_session_id?: string }): Promise<QuizStartRes> {
 	const { getGuestId } = await import('./auth')
 	const headers = { 'Content-Type': 'application/json', ...getAuthHeaders() } satisfies Record<string, string>
 	const body: QuizSessionBody = {}
 	if (opts?.purpose) body.purpose = opts.purpose
+	if (opts?.resume_session_id) body.resume_session_id = opts.resume_session_id
 	const guestId = getGuestId()
 	if (guestId && !('Authorization' in headers)) body.student_id = guestId
 	const res = await authedFetch(`${API_BASE}/api/quiz/session`, {
@@ -1799,11 +1809,13 @@ export async function startQuizSession(opts?: { purpose?: 'lantern' }): Promise<
 	return res.json()
 }
 export interface QuizProductOptions {
-	question: string
-	clue: boolean
+	question?: string
+	clue?: boolean
+	work_id?: string
 	item_id?: string
 	choice?: string
 	counts?: [string, string]
+	scratch?: string
 }
 
 interface QuizAnswerBody {
@@ -1814,9 +1826,11 @@ interface QuizAnswerBody {
 	student_id?: string
 	question?: string
 	clue?: boolean
+	work_id?: string
 	item_id?: string
 	choice?: string
 	counts?: [string, string]
+	scratch?: string
 }
 
 export async function submitQuizAnswer(sessionId: string, conceptId: string, answer: string, elapsed: number, dontKnow?: boolean, product?: QuizProductOptions): Promise<QuizAnswerRes> {
@@ -1826,9 +1840,9 @@ export async function submitQuizAnswer(sessionId: string, conceptId: string, ans
 	const guestId = getGuestId()
 	if (guestId && !('Authorization' in headers)) body.student_id = guestId
 	const res = await authedFetch(`${API_BASE}/api/quiz/answer`, {
-    // The engine replays an attempt id it has already graded, so repeating
-    // this exact body cannot grade or award twice.
-    retryAttempts: 1,
+    // Disable blind automatic retries for flagged work_id requests so an
+    // uncertain reply is checked against the server before any retry.
+    retryAttempts: product?.work_id ? 0 : 1,
 		timeoutMs: 25000,
 		method: 'POST',
 		headers,
@@ -1856,22 +1870,55 @@ export async function submitQuizAnswer(sessionId: string, conceptId: string, ans
 interface QuizSkipBody {
 	session_id: string
 	student_id?: string
+	work_id?: string
 }
 
 // Skip the pending quiz question: advances with no grade, no XP, no remedial.
-export async function skipQuizQuestion(sessionId: string): Promise<QuizAnswerRes> {
+export async function skipQuizQuestion(sessionId: string, opts?: { work_id?: string }): Promise<QuizAnswerRes> {
 	const { getGuestId } = await import('./auth')
 	const headers = { 'Content-Type': 'application/json', ...getAuthHeaders() } satisfies Record<string, string>
 	const body: QuizSkipBody = { session_id: sessionId }
+	if (opts?.work_id) body.work_id = opts.work_id
 	const guestId = getGuestId()
 	if (guestId && !('Authorization' in headers)) body.student_id = guestId
 	const res = await authedFetch(`${API_BASE}/api/quiz/skip`, {
+		retryAttempts: opts?.work_id ? 0 : undefined,
 		method: 'POST',
 		headers,
 		body: JSON.stringify(body),
 	})
 	if (!res.ok) await throwWithResponse(res, `Quiz skip failed: ${res.status}`)
 	return res.json()
+}
+
+export interface SaveQuizDraftRes {
+	saved: boolean
+	stale?: boolean
+}
+
+export async function saveQuizDraft(sessionId: string, workId: string, draft: QuizDraft): Promise<SaveQuizDraftRes> {
+	const { getGuestId } = await import('./auth')
+	const headers = { 'Content-Type': 'application/json', ...getAuthHeaders() } satisfies Record<string, string>
+	const body: { session_id: string; work_id: string; draft: QuizDraft; student_id?: string } = {
+		session_id: sessionId,
+		work_id: workId,
+		draft,
+	}
+	const guestId = getGuestId()
+	if (guestId && !('Authorization' in headers)) body.student_id = guestId
+	const res = await authedFetch(`${API_BASE}/api/quiz/draft`, {
+		retryAttempts: 0,
+		keepalive: true,
+		method: 'POST',
+		headers,
+		body: JSON.stringify(body),
+	})
+	if (res.status === 409) {
+		return { saved: false, stale: true }
+	}
+	if (!res.ok) await throwWithResponse(res, `Quiz draft save failed: ${res.status}`)
+	const data = await res.json() as { saved?: boolean }
+	return { saved: Boolean(data?.saved) }
 }
 
 // Timed quiz. This is a separate assessment from the mastery check: its gate

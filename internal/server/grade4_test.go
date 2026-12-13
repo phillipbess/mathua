@@ -250,6 +250,7 @@ func TestGrade4Browser(t *testing.T) {
 	}))
 	defer api.Close()
 	cmd := exec.Command("node", "node_modules/@playwright/test/cli.js", "test", "--config=playwright.grade4.config.ts")
+	verifyRestart:=setupRestartBrowser(t)
 	cmd.Dir = "../../web/next-app"
 	cmd.Env = append(os.Environ(), "NEXT_PUBLIC_API_URL="+api.URL, "GRADE4_TEMP_ID="+id, "GRADE4_TEMP_TOKEN="+token, "GRADE4_INDEPENDENT_ID="+independent, "GRADE4_INDEPENDENT_TOKEN="+independentToken, "GRADE4_LEARN_ID="+learnID, "GRADE4_LEARN_TOKEN="+learnToken,
 		"GRADE4_REPAIR_ID="+repairID, "GRADE4_REPAIR_TOKEN="+repairToken,
@@ -264,6 +265,7 @@ func TestGrade4Browser(t *testing.T) {
 	if err := cmd.Run(); err != nil {
 		t.Fatal(err)
 	}
+	verifyRestart()
 	assertLessonBrowserRecords(t, full, checkID, helpID)
 	for student, want := range map[string]int{learnID: 1, repairID: 1, unknownID: 0, wall23ID: 1} {
 		records, err := s.repo.GetRecentAttemptsForConcept(student, productID, 10)

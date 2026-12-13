@@ -400,6 +400,13 @@ func (s *Server) sweepExpiredSessions(now time.Time) {
 // and XP through SubmitQuizAnswer. Reset and delete must therefore evict these
 // eagerly, a wipe that a stale in-memory session can undo is not a wipe.
 func (s *Server) dropStudentLiveSessions(studentID string) {
+	if s.grade4 {
+		s.grade4QuizMu.Lock()
+		defer s.grade4QuizMu.Unlock()
+		if err := s.repo.DeleteServerSession(storage.QuizBookmark, studentID); err != nil {
+			log.Printf("warning: clear active family quiz: %v", err)
+		}
+	}
 	s.mu.Lock()
 	for id, sess := range s.diagSessions {
 		if sess != nil && sess.StudentID == studentID {
@@ -694,6 +701,9 @@ func (s *Server) Register(mux *http.ServeMux) {
 	mux.HandleFunc("/api/admin/lab/generate", logRequest(cors(s.writeLimiter.middleware(s.requirePermission(admin.ContentRead, s.handleAdminLabGenerate)))))
 	mux.HandleFunc("/api/admin/lab/grade", logRequest(cors(s.writeLimiter.middleware(s.requirePermission(admin.ContentRead, s.handleAdminLabGrade)))))
 	mux.HandleFunc("/api/quiz/session", logRequest(cors(s.optionalAuthMiddleware(s.writeLimiter.middleware(s.handleQuizSession)))))
+	if s.grade4 {
+		mux.HandleFunc("/api/quiz/draft", logRequest(cors(s.authMiddleware(s.writeLimiter.middleware(s.handleQuizDraft)))))
+	}
 	mux.HandleFunc("/api/quiz/answer", logRequest(cors(s.optionalAuthMiddleware(s.writeLimiter.middleware(gradingTimeout(gradingDeadline, s.handleQuizAnswer))))))
 	mux.HandleFunc("/api/quiz/skip", logRequest(cors(s.optionalAuthMiddleware(s.writeLimiter.middleware(s.handleQuizSkip)))))
 	mux.HandleFunc("/api/health", logRequest(cors(getOnly(s.handleHealth))))
@@ -783,8 +793,7 @@ func (s *Server) handleScores(w http.ResponseWriter, r *http.Request) {
 		writeError(w, "failed to get scores", 500)
 		return
 	}
-	// quiz_active is a live in-memory fact, not part of the persisted score row.
-	// The same lock the session map uses keeps this read consistent with reuse.
+	// A family check can resume from its server bookmark after a restart.
 	scores.QuizActive = s.quizActive(studentID)
 	// The XP gate alone is not enough to advertise a check. When every learned
 	// concept is mastered, the session endpoint has no candidate and answers
@@ -3612,6 +3621,12 @@ func (s *Server) liveQuizSessionLocked(studentID string) *quiz.Session {
 // quizActive is the read-only counterpart of session creation: it reports
 // whether the learner already has a live run the next POST would reuse.
 func (s *Server) quizActive(studentID string) bool {
+	if s.grade4 {
+		s.grade4QuizMu.Lock()
+		defer s.grade4QuizMu.Unlock()
+		active, err := s.loadFamilyQuiz(studentID)
+		return err == nil && active != nil
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.liveQuizSessionLocked(studentID) != nil
@@ -3620,12 +3635,6 @@ func (s *Server) quizActive(studentID string) bool {
 // writeQuizSessionStart answers with the pending question of session.
 func (s *Server) writeQuizSessionStart(w http.ResponseWriter, sess *quiz.Session, studentID string) {
 	if s.grade4 && sess.Lantern != nil {
-		if sess.Lantern.Pending {
-			if err := s.serveLanternForm(sess); err != nil {
-				writeError(w, "Your work is saved. Try opening the next question again.", 500)
-				return
-			}
-		}
 		s.writeLanternQuestion(w, sess, "", nil)
 		return
 	}
@@ -3659,6 +3668,8 @@ func (s *Server) writeQuizSessionStart(w http.ResponseWriter, sess *quiz.Session
 	}
 	if s.grade4 && studentID != "" {
 		payload["grade4"] = true
+		payload["work_id"] = sess.WorkID
+		payload["draft"] = sess.Draft
 		payload["answered"] = len(sess.Attempts)
 		correct := 0
 		for _, a := range sess.Attempts {
@@ -4392,11 +4403,12 @@ func (s *Server) handleQuizSession(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		StudentID string `json:"student_id"`
 		Purpose   string `json:"purpose"`
+		ResumeID  string `json:"resume_session_id"`
 	}
 	_ = decodeJSON(w, r, &req)
 	authStudentID, _ := r.Context().Value(authStudentKey{}).(string)
 	lesson := s.grade4 && req.Purpose == "lantern"
-	if lesson && authStudentID == "" {
+	if s.grade4 && authStudentID == "" && (lesson || req.ResumeID != "") {
 		writeError(w, "Start with your own profile.", 401)
 		return
 	}
@@ -4416,9 +4428,21 @@ func (s *Server) handleQuizSession(w http.ResponseWriter, r *http.Request) {
 		// An in-progress run is returned before the gate is consulted. It was
 		// admitted when it was due, and its answers must not be lost because XP
 		// moved underneath it.
+		if s.grade4 && authStudentID == "" {
+			// The legacy guest ID alone cannot authorize a saved draft.
+			writeError(w, "Open this check from your signed-in profile.", 409)
+			return
+		}
+		if s.grade4 && !s.restoreQuizForRequest(w, studentID) {
+			return
+		}
 		s.mu.Lock()
 		existing := s.liveQuizSessionLocked(studentID)
 		s.mu.Unlock()
+		if s.grade4 && req.ResumeID != "" && (existing == nil || existing.ID != req.ResumeID) {
+			writeError(w, "That check has closed. Return to Learn.", 410)
+			return
+		}
 		if existing != nil {
 			s.writeQuizSessionStart(w, existing, studentID)
 			return
@@ -4478,6 +4502,12 @@ func (s *Server) handleQuizSession(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, map[string]interface{}{"session_id": sess.ID, "done": true})
 		return
 	}
+	if s.grade4 && studentID != "" {
+		rotateQuizWork(sess)
+		if !s.saveQuizOrReport(w, sess, false) {
+			return
+		}
+	}
 	s.mu.Lock()
 	if studentID != "" {
 		// Two concurrent requests can both pass the gate above. The first to
@@ -4533,6 +4563,8 @@ func (s *Server) handleQuizAnswer(w http.ResponseWriter, r *http.Request) {
 	}
 	var req struct {
 		SessionID string   `json:"session_id"`
+		WorkID    string   `json:"work_id"`
+		Scratch   *string  `json:"scratch"`
 		Clue      bool     `json:"clue"`
 		Question  string   `json:"question"`
 		ItemID    string   `json:"item_id"`
@@ -4555,6 +4587,12 @@ func (s *Server) handleQuizAnswer(w http.ResponseWriter, r *http.Request) {
 	if len(req.Answer) > 4096 {
 		writeError(w, "answer too long", 400)
 		return
+	}
+	if s.grade4 {
+		id, _ := r.Context().Value(authStudentKey{}).(string)
+		if !s.restoreQuizForRequest(w, id) {
+			return
+		}
 	}
 	s.mu.Lock()
 	sess := s.quizSessions[req.SessionID]
@@ -4587,20 +4625,32 @@ func (s *Server) handleQuizAnswer(w http.ResponseWriter, r *http.Request) {
 		writeError(w, "student_id not permitted", 403)
 		return
 	}
+	if s.grade4 && (sess.StudentID != authStudentID || studentID != authStudentID) {
+		writeError(w, "Reopen your own check.", 403)
+		return
+	}
 	if authStudentID != "" && sess.StudentID != "" && sess.StudentID != authStudentID {
 		writeError(w, "quiz session does not belong to authenticated user", 403)
 		return
 	}
-	if s.grade4 && sess.Lantern != nil {
-		if authStudentID == "" || authStudentID != sess.StudentID {
-			writeError(w, "Please reopen your own check.", 403)
+	if s.grade4 && sess.StudentID != "" && req.WorkID != "" && req.WorkID != sess.WorkID {
+		writeError(w, "This question has changed. Reopen your check.", 409)
+		return
+	}
+	scratch := sess.Draft.Scratch
+	if s.grade4 && req.Clue && req.Scratch != nil {
+		if len([]rune(*req.Scratch)) > 1000 {
+			writeError(w, "Scratch work is too long.", 400)
 			return
 		}
+		scratch = *req.Scratch
+	}
+	if s.grade4 && sess.Lantern != nil {
 		if req.DontKnow {
 			writeError(w, "Ask for a clue to practice this question.", 400)
 			return
 		}
-		draft := quiz.LanternDraft{Answer: req.Answer, Choice: req.Choice, Counts: req.Counts}
+		draft := quiz.LanternDraft{Answer: req.Answer, Choice: req.Choice, Counts: req.Counts, Scratch: scratch}
 		s.answerLanternAssessment(w, sess, req.ItemID, req.Question, draft, req.Clue, req.Elapsed)
 		return
 	}
@@ -4613,7 +4663,7 @@ func (s *Server) handleQuizAnswer(w http.ResponseWriter, r *http.Request) {
 			invalidLessonInput(w, false)
 			return
 		}
-		if s.handleProductPractice(w, sess, req.Question, req.Answer, req.Clue, req.DontKnow) {
+		if s.handleProductPractice(w, sess, req.Question, req.Answer, scratch, req.Clue, req.DontKnow) {
 			return
 		}
 	}
@@ -4652,11 +4702,17 @@ func (s *Server) handleQuizAnswer(w http.ResponseWriter, r *http.Request) {
 	}
 	// Record via quiz engine (advance index)
 	qEng := quiz.NewEngine(s.eng.GetDAG(), s.eng.GetGeneratorRegistry())
-	qEng.RecordAnswer(sess, req.ConceptID, gr.Correct)
+	durable := s.grade4 && sess.StudentID != "" && sess.WorkID != ""
+	if !durable {
+		qEng.RecordAnswer(sess, req.ConceptID, gr.Correct)
+	}
 	// RecordAnswer advances the session, so completion is reliable here. The
 	// quiz session is the performance task, not a concept-day, and the final
 	// answer is the only one allowed to produce a performance verdict.
 	quizComplete := qEng.IsComplete(sess)
+	if durable {
+		quizComplete = sess.Index+1 >= len(sess.Order)
+	}
 	// Single-path quiz grading: the engine owns TaskQuiz XP atomically,
 	// one progress update, one AddXP, DB and response agree by construction.
 	xp := 0
@@ -4672,7 +4728,16 @@ func (s *Server) handleQuizAnswer(w http.ResponseWriter, r *http.Request) {
 		// recomputing it is what makes a quiz attempt count for mastery exactly as much as
 		// the equivalent study attempt.
 		servedDifficulty := sess.LastProblem.Difficulty
-		if req.DontKnow {
+		if durable {
+			res, err = s.eng.SubmitRoutineQuizItem(studentID, sess.ID, sess.WorkID, req.ConceptID, sess.LastProblem.Question, expected, req.Answer, servedDifficulty, elapsed, req.DontKnow, quizComplete)
+			if err != nil || res == nil || res.Ungraded {
+				s.forgetQuiz(sess)
+				writeError(w, "Could not confirm your answer. Reopen your check.", 503)
+				return
+			}
+			gr.Correct = res.Correct
+			qEng.RecordAnswer(sess, req.ConceptID, res.Correct)
+		} else if req.DontKnow {
 			res, err = s.eng.SubmitQuizDontKnowWithCompletion(studentID, req.ConceptID, expected, elapsed, sess.LastProblem.Question, servedDifficulty, req.SessionID, quizComplete)
 		} else {
 			res, err = s.eng.SubmitQuizAnswerWithCompletion(studentID, req.ConceptID, req.Answer, expected, elapsed, sess.LastProblem.Question, servedDifficulty, req.SessionID, quizComplete)
@@ -4698,7 +4763,7 @@ func (s *Server) handleQuizAnswer(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if qEng.IsComplete(sess) {
-		if studentID != "" {
+		if studentID != "" && !durable {
 			// Completing a quiz snapshots lifetime XP, which is what makes
 			// "earned since the last completed quiz" restart at zero.
 			if err := s.eng.RecordQuizCompletion(studentID); err != nil {
@@ -4722,15 +4787,24 @@ func (s *Server) handleQuizAnswer(w http.ResponseWriter, r *http.Request) {
 	}
 	prob, cid, err := qEng.NextQuestion(sess)
 	if err != nil {
+		if durable {
+			s.forgetQuiz(sess)
+		}
 		writeError(w, "failed to get next quiz question", 500)
 		return
+	}
+	if durable {
+		rotateQuizWork(sess)
+		if !s.saveQuizOrReport(w, sess, false) {
+			return
+		}
 	}
 	c2 := s.eng.GetDAG().Concept(cid)
 	name2 := cid
 	if c2 != nil {
 		name2 = c2.Label
 	}
-	writeAssessmentVerdict(w, s.withAnswerFormat(map[string]interface{}{
+	nextPayload := s.withAnswerFormat(map[string]interface{}{
 		"done":               false,
 		"correct":            gr.Correct,
 		"feedback":           feedback,
@@ -4750,7 +4824,11 @@ func (s *Server) handleQuizAnswer(w http.ResponseWriter, r *http.Request) {
 		"closed_book":        true,
 		"time_limit_seconds": s.eng.TimeLimitFor(studentID, cid),
 		"questions_total":    len(sess.Order),
-	}, cid))
+	}, cid)
+	if durable {
+		nextPayload["work_id"] = sess.WorkID
+	}
+	writeAssessmentVerdict(w, nextPayload)
 }
 
 // POST /api/quiz/skip, escape hatch for unanswerable quiz questions.
@@ -4771,6 +4849,7 @@ func (s *Server) handleQuizSkip(w http.ResponseWriter, r *http.Request) {
 	}
 	var req struct {
 		SessionID string `json:"session_id"`
+		WorkID    string `json:"work_id"`
 		ConceptID string `json:"concept_id"`
 		StudentID string `json:"student_id"`
 	}
@@ -4781,6 +4860,12 @@ func (s *Server) handleQuizSkip(w http.ResponseWriter, r *http.Request) {
 	if req.SessionID == "" {
 		writeError(w, "session_id required", 400)
 		return
+	}
+	if s.grade4 {
+		id, _ := r.Context().Value(authStudentKey{}).(string)
+		if !s.restoreQuizForRequest(w, id) {
+			return
+		}
 	}
 	s.mu.Lock()
 	sess := s.quizSessions[req.SessionID]
@@ -4809,6 +4894,10 @@ func (s *Server) handleQuizSkip(w http.ResponseWriter, r *http.Request) {
 		writeError(w, "student_id not permitted", 403)
 		return
 	}
+	if s.grade4 && (sess.StudentID != authStudentID || studentID != authStudentID) {
+		writeError(w, "Reopen your own check.", 403)
+		return
+	}
 	if authStudentID != "" && sess.StudentID != "" && sess.StudentID != authStudentID {
 		writeError(w, "quiz session does not belong to authenticated user", 403)
 		return
@@ -4817,10 +4906,19 @@ func (s *Server) handleQuizSkip(w http.ResponseWriter, r *http.Request) {
 		writeError(w, "Ask for a clue or return to this check later.", 409)
 		return
 	}
+	durable := s.grade4 && sess.StudentID != "" && sess.WorkID != ""
+	if durable && req.WorkID != "" && req.WorkID != sess.WorkID {
+		writeError(w, "This question has changed. Reopen your check.", 409)
+		return
+	}
 	qEng := quiz.NewEngine(s.eng.GetDAG(), s.eng.GetGeneratorRegistry())
 	qEng.SkipQuestion(sess)
 	if qEng.IsComplete(sess) {
-		if studentID != "" && qEng.HasAttempts(sess) {
+		if durable {
+			if !s.saveQuizOrReport(w, sess, true) {
+				return
+			}
+		} else if studentID != "" && qEng.HasAttempts(sess) {
 			if err := s.eng.RecordQuizCompletion(studentID); err != nil {
 				log.Printf("handleQuizSkip: RecordQuizCompletion failed for %s: %v", studentID, err)
 			}
@@ -4836,15 +4934,24 @@ func (s *Server) handleQuizSkip(w http.ResponseWriter, r *http.Request) {
 	}
 	prob, cid, err := qEng.NextQuestion(sess)
 	if err != nil {
+		if durable {
+			s.forgetQuiz(sess)
+		}
 		writeError(w, "failed to get next quiz question", 500)
 		return
+	}
+	if durable {
+		rotateQuizWork(sess)
+		if !s.saveQuizOrReport(w, sess, false) {
+			return
+		}
 	}
 	c2 := s.eng.GetDAG().Concept(cid)
 	name2 := cid
 	if c2 != nil {
 		name2 = c2.Label
 	}
-	writeJSON(w, s.withAnswerFormat(map[string]interface{}{
+	nextPayload := s.withAnswerFormat(map[string]interface{}{
 		"done":               false,
 		"correct":            false,
 		"feedback":           "Skipped, no XP awarded.",
@@ -4858,7 +4965,11 @@ func (s *Server) handleQuizSkip(w http.ResponseWriter, r *http.Request) {
 		"closed_book":        true,
 		"time_limit_seconds": s.eng.TimeLimitFor(studentID, cid),
 		"questions_total":    len(sess.Order),
-	}, cid))
+	}, cid)
+	if durable {
+		nextPayload["work_id"] = sess.WorkID
+	}
+	writeJSON(w, nextPayload)
 }
 
 const maxBodySize int64 = 1 << 20 // 1 MB
@@ -4941,6 +5052,7 @@ const (
 // assessmentVerdictKeys is the allowlist, as a set for lookup. Declared
 // separately so the list above reads as documentation and this reads as data.
 var assessmentVerdictKeys = map[string]bool{
+	"work_id":                    true,
 	assessmentKeyCorrect:         true,
 	assessmentKeyDone:            true,
 	assessmentKeyFeedback:        true,

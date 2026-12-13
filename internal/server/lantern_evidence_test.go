@@ -154,11 +154,11 @@ type rejectedCheckStore struct {
 	rejectNext bool
 }
 
-func (st *rejectedCheckStore) UpsertServerSession(kind, key, value, expiresAt string) error {
-	if st.rejectNext && kind == lanternSeenKey {
+func (st *rejectedCheckStore) SaveQuizCheckpoint(id string, c storage.QuizCheckpoint) error {
+	if st.rejectNext && c.Exposures != "" {
 		return errors.New("simulated failed handoff to question two")
 	}
-	return st.SQLiteStore.UpsertServerSession(kind, key, value, expiresAt)
+	return st.SQLiteStore.SaveQuizCheckpoint(id, c)
 }
 
 func (st *rejectedCheckStore) CommitStudySubmission(in storage.StudySubmissionCommit) (storage.StudySubmissionOutcome, error) {
@@ -209,10 +209,10 @@ func TestGrade4LessonFailedCommit(t *testing.T) {
 	if len(after.attempts) != 1 || after.progress.Attempts != 1 {
 		t.Fatal("lost or duplicated retry")
 	}
-	if code, _ := postJSONRaw(t, mux, "/api/quiz/answer", req, tok); code != 409 {
+	if code, _ := postJSONRaw(t, mux, "/api/quiz/answer", req, tok); code != 503 {
 		t.Fatalf("accepted stale item %d", code)
 	}
-	if code, _ := postJSONRaw(t, mux, "/api/quiz/session", lessonPurpose, tok); code != 500 {
+	if code, _ := postJSONRaw(t, mux, "/api/quiz/session", lessonPurpose, tok); code != 503 {
 		t.Fatalf("served stale item %d", code)
 	}
 	repo.rejectNext = false

@@ -178,17 +178,20 @@ type StudyAnswerEffect struct {
 }
 
 type StudySubmissionCommit struct {
-	StudentID    string
-	SubmissionID string
-	Operation    string
-	RequestHash  string
-	ResponseJSON string
-	Attempt      AttemptEntry
-	Progress     *ConceptProgress
-	TopicSpeed   *TopicSpeed
-	XPAmount     int
-	XPReason     string
-	Effects      []StudyEffectInput
+	// FinishRoutineQuiz closes the bookmark and snapshots XP in the same
+	// transaction as the last independent answer of a family routine quiz.
+	FinishRoutineQuiz bool
+	StudentID         string
+	SubmissionID      string
+	Operation         string
+	RequestHash       string
+	ResponseJSON      string
+	Attempt           AttemptEntry
+	Progress          *ConceptProgress
+	TopicSpeed        *TopicSpeed
+	XPAmount          int
+	XPReason          string
+	Effects           []StudyEffectInput
 
 	// ResponseJSONForAdjustment, when set, builds the stored response after
 	// the accountability adjustment has been applied. It receives the amount

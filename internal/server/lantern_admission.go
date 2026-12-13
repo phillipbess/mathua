@@ -8,11 +8,12 @@ import (
 
 	"github.com/chuma-beep/mathua/internal/concepts"
 	"github.com/chuma-beep/mathua/internal/quiz"
+	"github.com/chuma-beep/mathua/internal/storage"
 )
 
 // Exposures protect fresh forms, including ones seen with help or left
 // unfinished. They cannot count as a score. Only native quiz attempts can.
-const lanternSeenKey = "lantern_quiz_seen"
+const lanternSeenKey = storage.QuizExposures
 const lanternCheckHref = "/goals?quiz=1&lesson=lantern"
 
 type lanternExposure struct {
@@ -34,36 +35,35 @@ func (s *Server) lanternSeen(id string) ([]lanternExposure, error) {
 	return seen, nil
 }
 
-func (s *Server) rememberLantern(id string, current lanternExposure) error {
+func (s *Server) updatedLanternExposures(id string, updates []lanternExposure) (string, error) {
 	seen, err := s.lanternSeen(id)
 	if err != nil {
-		return err
+		return "", err
 	}
-	found := false
-	for i, v := range seen {
-		if v.ItemID != current.ItemID {
-			continue
+	for _, current := range updates {
+		found := false
+		for i, v := range seen {
+			if v.ItemID != current.ItemID {
+				continue
+			}
+			found = true
+			if current.Clue != nil {
+				seen[i].Clue = current.Clue
+			}
+			if current.Correction != "" {
+				seen[i].Correction = current.Correction
+			}
+			break
 		}
-		found = true
-		if current.Clue != nil {
-			seen[i].Clue = current.Clue
+		if !found {
+			if current.Question == "" {
+				return "", errors.New("no corresponding served question")
+			}
+			seen = append(seen, current)
 		}
-		if current.Correction != "" {
-			seen[i].Correction = current.Correction
-		}
-		break
-	}
-	if !found {
-		if current.Question == "" {
-			return errors.New("no corresponding served question")
-		}
-		seen = append(seen, current)
 	}
 	b, err := json.Marshal(seen)
-	if err != nil {
-		return err
-	}
-	return s.repo.UpsertServerSession(lanternSeenKey, id, string(b), "")
+	return string(b), err
 }
 
 // This is the same admission decision for the visible link and its POST.

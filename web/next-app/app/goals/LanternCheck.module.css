@@ -218,6 +218,50 @@
   color: #bdeaff;
 }
 .card .quiet:hover { color: #e6f6ff; text-decoration: underline; }
+.utilityRow {
+  margin-top: 6px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 10px;
+}
+.scratchToggle {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  padding: 4px 8px;
+  border-radius: 8px;
+  border: 1px solid #3c507a;
+  background: transparent;
+  color: #cfe6ff;
+  font: 600 13px/1.2 system-ui, sans-serif;
+  cursor: pointer;
+}
+.scratchToggle:hover { border-color: #7dddfa; color: #f2f8ff; }
+.saveStatus {
+  color: #b7d2f2;
+  font: 500 12px/1.3 system-ui, sans-serif;
+}
+.scratchBox {
+  margin-top: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.scratchInput {
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 72px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid #4c628e;
+  background: #0d1832;
+  color: #f2f6ff;
+  font: 500 15px/1.4 system-ui, sans-serif;
+  resize: vertical;
+  scroll-margin-bottom: 96px;
+}
 .card :focus-visible { outline: 3px solid #7dddfa; outline-offset: 3px; }
 @media (max-width: 1023px) {
   .card { margin-bottom: calc(88px + env(safe-area-inset-bottom, 0px)); }

@@ -36,7 +36,7 @@ func productPractice(sess *quiz.Session) *practiceView {
 
 // A clue changes the pending item before any help crosses the wire. Only
 // independent submissions fall through to the normal quiz commit.
-func (s *Server) handleProductPractice(w http.ResponseWriter, sess *quiz.Session, question, answer string, clue, dontKnow bool) bool {
+func (s *Server) handleProductPractice(w http.ResponseWriter, sess *quiz.Session, question, answer, scratch string, clue, dontKnow bool) bool {
 	p := sess.LastProblem
 	if question != p.Question {
 		writeError(w, "question changed, reopen the quiz", 409)
@@ -52,9 +52,14 @@ func (s *Server) handleProductPractice(w http.ResponseWriter, sess *quiz.Session
 				return true
 			}
 			sess.Practice = append(sess.Practice, quiz.PracticeItem{Question: p.Question, Draft: answer})
+			rotateQuizWork(sess)
+			sess.Draft = quiz.LanternDraft{Answer: answer, Scratch: scratch}
+			if !s.saveQuizOrReport(w, sess, false) {
+				return true
+			}
 			view = productPractice(sess)
 		}
-		writeJSON(w, map[string]any{"done": false, "practice": view})
+		writeJSON(w, map[string]any{"done": false, "practice": view, "work_id": sess.WorkID, "draft": sess.Draft})
 		return true
 	}
 	if view == nil {
@@ -103,6 +108,11 @@ func (s *Server) handleProductPractice(w http.ResponseWriter, sess *quiz.Session
 			sess.Practice[n-1].Answer = answer
 			sess.LastProblem = &next
 			sess.QuestionStarted = time.Now().UTC()
+			rotateQuizWork(sess)
+			if !s.saveQuizOrReport(w, sess, false) {
+				return true
+			}
+			reply["work_id"] = sess.WorkID
 			reply["replacement"] = next.Question
 			writeJSON(w, reply)
 			return true
@@ -110,6 +120,11 @@ func (s *Server) handleProductPractice(w http.ResponseWriter, sess *quiz.Session
 	}
 	// After two clues or an exhausted set, teach and leave this slot unscored.
 	sess.Practice[n-1].Answer = answer
+	rotateQuizWork(sess)
+	if !s.saveQuizOrReport(w, sess, false) {
+		return true
+	}
+	reply["work_id"] = sess.WorkID
 	reply["practice"] = productPractice(sess)
 	writeJSON(w, reply)
 	return true

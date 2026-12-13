@@ -1970,6 +1970,18 @@ func (e *Engine) SubmitQuizDontKnowWithCompletion(studentID, conceptID, expected
 	return e.submitAnswerWithTask(studentID, conceptID, "", expected, elapsedSeconds, TaskQuiz, false, true, questionText, "", "", difficulty, taskID, complete)
 }
 
+// SubmitRoutineQuizItem gives a served routine item the same durable
+// submission boundary as a lesson check, retaining its native task policy.
+func (e *Engine) SubmitRoutineQuizItem(studentID, taskID, itemID, conceptID, question, expected, answer string, difficulty *float64, elapsed float64, dontKnow, complete bool) (*AnswerResult, error) {
+	if !e.grade4 || studentID == "" || taskID == "" || itemID == "" {
+		return nil, ErrNoActiveQuestion
+	}
+	if dontKnow {
+		answer = ""
+	}
+	return e.submitAnswerWithTask(studentID, conceptID, answer, expected, elapsed, TaskQuiz, false, dontKnow, question, itemID, "routine_quiz", difficulty, taskID, complete)
+}
+
 // SubmitLanternCheck grades the served lesson item atomically. Its identity
 // belongs to the server. A study submission commits the attempt, progress
 // and XP together. Completing this check never resets the routine quiz gate.
@@ -2457,6 +2469,7 @@ func (e *Engine) commitStudyAnswer(studentID, conceptID, submissionID, answer st
 	}
 
 	outcome, err := store.CommitStudySubmission(storage.StudySubmissionCommit{
+		FinishRoutineQuiz:         e.grade4 && ga.operation == "routine_quiz" && taskComplete,
 		StudentID:                 studentID,
 		SubmissionID:              submissionID,
 		Operation:                 operationOrDefault(ga.operation),
@@ -2498,6 +2511,10 @@ func (e *Engine) commitStudyAnswer(studentID, conceptID, submissionID, answer st
 	e.mu.Lock()
 	if !gr.Correct {
 		e.studyMisses[missKey] = missCount
+		if ga.operation == "routine_quiz" {
+			e.enqueueQuizRemedialLocked(studentID, conceptID)
+			res.Remedial = append([]string(nil), e.quizRemedial[studentID]...)
+		}
 		if rushCount > 0 {
 			e.studyRush[missKey] = rushCount
 		}

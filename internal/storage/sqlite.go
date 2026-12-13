@@ -1572,7 +1572,7 @@ func (s *SQLiteStore) ResetProgress(studentID string) error {
 		{"DELETE FROM timed_quiz_baselines WHERE student_id = ?", []interface{}{studentID}},
 		{"DELETE FROM review_events WHERE student_id = ?", []interface{}{studentID}},
 		{"DELETE FROM student_remedial_queue WHERE student_id = ?", []interface{}{studentID}},
-		{"DELETE FROM server_sessions WHERE kind IN ('study_lantern','study_expected','study_plan') AND (key = ? OR key LIKE ? || '|%')", []interface{}{studentID, studentID}},
+		{"DELETE FROM server_sessions WHERE kind IN ('study_lantern','study_expected','study_plan','grade4_quiz','grade4_quiz-recovery','lantern_quiz_seen') AND (key = ? OR key LIKE ? || '|%')", []interface{}{studentID, studentID}},
 		{"DELETE FROM xp_events WHERE student_id = ?", []interface{}{studentID}},
 		{"DELETE FROM effort_signals WHERE student_id = ?", []interface{}{studentID}},
 		{"DELETE FROM review_runs WHERE student_id = ?", []interface{}{studentID}},
@@ -1638,7 +1638,7 @@ func (s *SQLiteStore) DeleteAccount(studentID string) error {
 		{"DELETE FROM timed_quiz_baselines WHERE student_id = ?", []interface{}{studentID}},
 		{"DELETE FROM review_events WHERE student_id = ?", []interface{}{studentID}},
 		{"DELETE FROM student_remedial_queue WHERE student_id = ?", []interface{}{studentID}},
-		{"DELETE FROM server_sessions WHERE kind IN ('study_lantern','study_expected','study_plan','study_plan_prefs') AND (key = ? OR key LIKE ? || '|%')", []interface{}{studentID, studentID}},
+		{"DELETE FROM server_sessions WHERE kind IN ('study_lantern','study_expected','study_plan','study_plan_prefs','grade4_quiz','grade4_quiz-recovery','lantern_quiz_seen') AND (key = ? OR key LIKE ? || '|%')", []interface{}{studentID, studentID}},
 		{"DELETE FROM question_reports WHERE reporter_id = ?", []interface{}{studentID}},
 		{"DELETE FROM announcement_reads WHERE student_id = ?", []interface{}{studentID}},
 		{"DELETE FROM announcement_views WHERE student_id = ?", []interface{}{studentID}},
@@ -2080,18 +2080,7 @@ func (s *SQLiteStore) UpsertTopicSpeed(ts *TopicSpeed) error {
 // Batch 1: Quiz 150 XP gate completions.
 
 func (s *SQLiteStore) RecordQuizCompletion(studentID string, xpTotal int) error {
-	completedAt := time.Now().UTC().Format(time.RFC3339Nano)
-	query := `INSERT INTO quiz_completions (student_id, completed_at, xp_total) VALUES (?, ?, ?)`
-	if s.grade4 {
-		// Capture the boundary in the same SQLite write as the completion.
-		// Zero is a valid empty ledger. NULL identifies a legacy completion.
-		query = `INSERT INTO quiz_completions (student_id, completed_at, xp_total, xp_event_id)
- VALUES (?1, ?2, ?3, (SELECT COALESCE(MAX(id),0) FROM xp_events WHERE student_id=?1))`
-	}
-	if _, err := s.db.Exec(query, studentID, completedAt, xpTotal); err != nil {
-		return fmt.Errorf("record quiz completion: %w", err)
-	}
-	return nil
+	return recordQuizCompletion(s.db, rebindQuestion, s.grade4, studentID, xpTotal)
 }
 
 func (s *SQLiteStore) LastQuizCompletion(studentID string) (*QuizCompletion, error) {
