@@ -954,10 +954,20 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 				Section: "Tell points, segments, rays and lines apart",
 				Subgoals: []string{
 					"Count endpoints: 2 for a segment, 1 for a ray and 0 for a line",
+					"Match real-world edges and beams to points, segments, rays and lines",
+				},
+				WorkedExample: "A stretched dock rope is tied between cleat $P$ and cleat $Q$, while a compass heading starts at pier marker $K$ and points straight due east across the open sea forever. Do both match the same geometric figure?\n\nCount the endpoints:\n- **Point:** a single named position with no size.\n- **Line segment:** **$2$ endpoints** and a fixed length you can measure (like a tight rope between two cleats).\n- **Ray:** **$1$ endpoint**, continuing straight forever in one direction (like a compass heading from one marker).\n- **Line:** **$0$ endpoints**, continuing straight forever in both directions (arrows on both ends).",
+				Assets:        []lessons.Asset{},
+			},
+			{
+				Label:   "Tell parallel, perpendicular and intersecting lines apart",
+				Section: "Tell parallel, perpendicular and intersecting lines apart",
+				Subgoals: []string{
 					"Recognize parallel lines as keeping the exact same gap forever",
 					"Recognize perpendicular lines as crossing at an exact 90-degree corner",
+					"Distinguish intersecting lines at 50 degrees from perpendicular lines at 90 degrees",
 				},
-				WorkedExample: "Two straight dock rails never touch in a short drawing, while two harbor paths cross like an X at $50^\\circ$. Are the rails automatically parallel and the crossing paths perpendicular?\n\nNot so fast! Check the exact geometric rule:\n- **Point, segment, ray, line:** A **point** names an exact spot. A **line segment** has **2 endpoints** and fixed length. A **ray** has **1 endpoint** and extends forever one way. A **line** has **0 endpoints** and extends forever both ways.\n- **Parallel lines** stay the exact same distance apart forever — even when extended past the drawing.\n- **Perpendicular lines** cross at an exact **$90^\\circ$ square corner**. Crossing at $50^\\circ$ makes intersecting lines, not perpendicular lines.",
+				WorkedExample: "Two drawn cables never touch inside a small map window, while two map guidelines cross like an X at $50^\\circ$. Are the cables automatically parallel and the guidelines perpendicular?\n\nNot so fast! Check the exact geometric rule:\n- **Parallel lines** stay the exact same distance apart forever — even when extended past the drawing.\n- **Perpendicular lines** cross at an exact **$90^\\circ$ square corner**. Crossing at $50^\\circ$ makes intersecting lines, not perpendicular lines.",
 				Assets:        []lessons.Asset{},
 			},
 		},
@@ -974,9 +984,9 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 				Subgoals: []string{
 					"See an angle as the amount of turn, never the length of its rays",
 					"Use 90 degrees (right) and 180 degrees (straight) as exact benchmarks",
-					"Classify boundary measures like 89, 90, 91, 179 and 180 degrees accurately",
+					"Classify angles close to 90 or 180 degrees without guessing from appearance",
 				},
-				WorkedExample: "Suppose two $45^\\circ$ angles sit side by side, and you stretch the second angle's rays twice as long. Did the second angle grow to $90^\\circ$?\n\n**No!** An angle measures the **amount of turn** between its two rays, never how long the rays are drawn. Compare every turn against two landmarks:\n- **Acute:** strictly between $0^\\circ$ and $90^\\circ$ (even **$89^\\circ$** is acute).\n- **Right:** exactly **$90^\\circ$** (a quarter turn, marked with a square corner).\n- **Obtuse:** strictly between $90^\\circ$ and $180^\\circ$ (both **$91^\\circ$** and **$179^\\circ$** are obtuse).\n- **Straight:** exactly **$180^\\circ$** (a half turn forming a straight line).",
+				WorkedExample: "Suppose two $45^\\circ$ angles sit side by side, and you stretch the second angle's rays twice as long. Did the second angle grow to $90^\\circ$?\n\n**No!** An angle measures the **amount of turn** between its two rays, never how long the rays are drawn. Compare every turn against two landmarks:\n- **Acute:** strictly between $0^\\circ$ and $90^\\circ$ (like $45^\\circ$).\n- **Right:** exactly **$90^\\circ$** (a quarter turn, marked with a square corner).\n- **Obtuse:** strictly between $90^\\circ$ and $180^\\circ$ (like $130^\\circ$).\n- **Straight:** exactly **$180^\\circ$** (a half turn forming a straight line).",
 				Assets:        []lessons.Asset{},
 			},
 		},
@@ -988,14 +998,33 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 		DiagramMaxHeight: 410,
 		KPs: []grade4LessonKP{
 			{
-				Label:   "Measure turns on a protractor and join or split angles",
-				Section: "Measure turns on a protractor and join or split angles",
+				Label:   "Measure turns between two protractor scale marks",
+				Section: "Measure turns between two protractor scale marks",
 				Subgoals: []string{
-					"Subtract the smaller scale mark from the larger mark on the same scale",
-					"Add non-overlapping side-by-side angles to find the total turn",
-					"Subtract a known part from 90, 180 or a given total to find the missing part",
+					"Check where both rays sit on the same protractor scale",
+					"Subtract the smaller scale mark from the larger mark in either order",
 				},
-				WorkedExample: "On a protractor, one ray of a star-compass angle points to **$20^\\circ$** and the second ray points to **$75^\\circ$** on the same scale. Is this angle $75^\\circ$?\n\nNo — reading $75^\\circ$ only works when the first ray starts at $0^\\circ$! Subtract the **smaller** scale mark from the **larger** scale mark on the same scale (whether you read $20^\\circ$ then $75^\\circ$, or $75^\\circ$ then $20^\\circ$):\n\n$$75^\\circ - 20^\\circ = 55^\\circ$$\n\nAngles also **join and split** cleanly when they do not overlap:\n- **Combine parts:** Side-by-side $35^\\circ$ and $55^\\circ$ angles form $35^\\circ + 55^\\circ = 90^\\circ$.\n- **Find a missing part:** If a $90^\\circ$ right angle has a $35^\\circ$ piece, the remaining piece is **$90^\\circ - 35^\\circ = 55^\\circ$** (and for a $180^\\circ$ straight angle, subtract from $180^\\circ$).",
+				WorkedExample: "On a protractor, one ray of a star-compass angle points to **$20^\\circ$** and the second ray points to **$75^\\circ$** on the same scale. Is this angle $75^\\circ$?\n\nNo — reading $75^\\circ$ only works when the first ray starts at $0^\\circ$! Subtract the **smaller** scale mark from the **larger** scale mark on the same scale (whether you read $20^\\circ$ then $75^\\circ$, or $75^\\circ$ then $20^\\circ$):\n\n$$75^\\circ - 20^\\circ = 55^\\circ$$",
+				Assets:        []lessons.Asset{},
+			},
+			{
+				Label:   "Combine side-by-side non-overlapping angles",
+				Section: "Combine side-by-side non-overlapping angles",
+				Subgoals: []string{
+					"Add non-overlapping adjacent angle parts to find the total turn",
+					"Check that the combined turn is larger than either individual part",
+				},
+				WorkedExample: "Two non-overlapping wedges sit side by side around one vertex: one measures $35^\\circ$ and the next measures $55^\\circ$. How big is the combined turn without using a protractor?\n\nNon-overlapping angle parts add together just like lengths placed end to end:\n\n$$35^\\circ + 55^\\circ = 90^\\circ$$",
+				Assets:        []lessons.Asset{},
+			},
+			{
+				Label:   "Find a missing angle part by subtracting",
+				Section: "Find a missing angle part by subtracting",
+				Subgoals: []string{
+					"Identify the whole angle (90 degrees, 180 degrees or a given total)",
+					"Subtract the known part from the whole angle to find the missing part",
+				},
+				WorkedExample: "Now reverse it: a $90^\\circ$ square corner is split into two non-overlapping wedges, and one wedge measures $35^\\circ$. Why must you subtract instead of add?\n\nBecause both parts together make the whole $90^\\circ$ corner! Subtract the known part from the whole:\n\n$$90^\\circ - 35^\\circ = 55^\\circ$$\n\nThe exact same rule works when splitting a $180^\\circ$ straight angle or any given total angle.",
 				Assets:        []lessons.Asset{},
 			},
 		},
@@ -1026,14 +1055,23 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 		DiagramMaxHeight: 410,
 		KPs: []grade4LessonKP{
 			{
-				Label:   "Classify quadrilaterals by parallel sides, angles and lengths",
-				Section: "Classify quadrilaterals by parallel sides, angles and lengths",
+				Label:   "Name quadrilaterals by sides, parallel pairs and right angles",
+				Section: "Name quadrilaterals by sides, parallel pairs and right angles",
 				Subgoals: []string{
 					"Check parallel pairs, right-angle corners and equal side lengths",
-					"Recognize that a rotated square is still a square",
-					"Explain why every square is also a rectangle and a rhombus",
+					"Recognize that rotating a shape never changes its name",
 				},
-				WorkedExample: "If a dock worker turns a square tile onto one corner so it looks like a diamond, did it stop being a square?\n\n**No!** Check the side lengths and corner angles, never the tilt:\n- **Trapezoid:** in our tasks, a quadrilateral with **exactly one** pair of parallel sides (two parallel pairs earn the more specific name parallelogram).\n- **Parallelogram:** **2 pairs** of parallel sides.\n- **Rectangle:** **4 right ($90^\\circ$) angles** (and 2 pairs of parallel equal opposite sides).\n- **Rhombus:** **4 equal sides** (and 2 pairs of parallel sides; corners may slant).\n- **Square:** **4 equal sides AND 4 right angles** — so every square is a special rectangle and a special rhombus!",
+				WorkedExample: "A harbor plaque has $4$ equal sides. Is it automatically a square — or could it be a rhombus with slanted corners?\n\nCheck the side lengths, parallel pairs and corner angles, never the tilt:\n- **Trapezoid:** in our tasks, a quadrilateral with **exactly one** pair of parallel sides (two parallel pairs earn the more specific name parallelogram).\n- **Parallelogram:** **2 pairs** of parallel sides.\n- **Rectangle:** **4 right ($90^\\circ$) angles** (and 2 pairs of parallel equal opposite sides).\n- **Rhombus:** **4 equal sides** (and 2 pairs of parallel sides; corners may slant).\n- **Square:** **4 equal sides AND 4 right angles** (turning a shape onto a corner never changes its angles or side lengths).",
+				Assets:        []lessons.Asset{},
+			},
+			{
+				Label:   "Compare shared traits in the quadrilateral family",
+				Section: "Compare shared traits in the quadrilateral family",
+				Subgoals: []string{
+					"Test whether one shape meets every requirement of a broader family",
+					"Distinguish what is always true from what is only sometimes true",
+				},
+				WorkedExample: "Every rectangle has two pairs of parallel opposite sides. Does that mean every parallelogram is also a rectangle — or only the other way around?\n\nUse the **rule checklist and counterexample** test:\n- **Always true:** Every **rectangle** meets every requirement of a parallelogram ($2$ pairs of parallel opposite sides), so every rectangle belongs inside the parallelogram family.\n- **Counterexample:** A slanted $7\\text{ m}$ by $3\\text{ m}$ parallelogram with $70^\\circ$ and $110^\\circ$ corners has two parallel pairs yet no $90^\\circ$ corners, so **not every parallelogram is a rectangle**.\n\nUse that same checklist for any pair of families: check whether the first shape satisfies EVERY rule of the second family, or try to sketch a counterexample.",
 				Assets:        []lessons.Asset{},
 			},
 		},
@@ -1064,14 +1102,23 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 		DiagramMaxHeight: 400,
 		KPs: []grade4LessonKP{
 			{
-				Label:   "Find rectangle and square area and missing side lengths",
-				Section: "Find rectangle and square area and missing side lengths",
+				Label:   "Find rectangle and square area by counting tiles",
+				Section: "Find rectangle and square area by counting tiles",
 				Subgoals: []string{
 					"Count square tiles covering the inside as length times width",
 					"Keep area (square units inside) distinct from perimeter (edge distance outside)",
-					"Divide area by a known length to find the missing width",
 				},
-				WorkedExample: "Two garden beds both use **$16\\text{ m}$** of border fence — a $4 \\times 4$ square and a $6 \\times 2$ rectangle. Must they hold the same number of square tiles inside?\n\nLook at the bottom of the diagram — **no!**\n- The $4 \\times 4$ square holds $4 \\times 4 = \\mathbf{16}$ square meters.\n- The $6 \\times 2$ rectangle holds only $6 \\times 2 = \\mathbf{12}$ square meters.\n\n**Area** measures the square tiles covering the **inside**:\n- **Rectangle:** $\\text{Area} = \\text{length} \\times \\text{width}$ (so $6 \\times 4 = \\mathbf{24}$ square meters).\n- **Square of side $s$:** $s \\times s$ square units.\n- **Missing width:** If $\\text{Area} = 56$ sq ft and length $= 8$ ft, divide: **$56 \\div 8 = 7$ ft**.",
+				WorkedExample: "Two garden beds both use **$16\\text{ m}$** of border fence — a $4 \\times 4$ square and a $6 \\times 2$ rectangle. Must they hold the same number of square tiles inside?\n\nLook at the bottom of the diagram — **no!** The $4 \\times 4$ square holds $4 \\times 4 = \\mathbf{16}$ square meters, while the $6 \\times 2$ rectangle holds only $6 \\times 2 = \\mathbf{12}$ square meters.\n\n**Area** measures the square tiles covering the **inside**:\n- **Rectangle:** $\\text{Area} = \\text{length} \\times \\text{width}$ (so $6 \\times 4 = \\mathbf{24}$ square meters).\n- **Square of side $s$:** $s \\times s$ square units.",
+				Assets:        []lessons.Asset{},
+			},
+			{
+				Label:   "Find a missing side from area and length",
+				Section: "Find a missing side from area and length",
+				Subgoals: []string{
+					"Use length times width equals area to set up the missing factor",
+					"Divide the area by the known side length to find the missing side",
+				},
+				WorkedExample: "A rectangular floor holds **$56$ square feet** of tiles and is **$8$ feet** long. How can you find its width without drawing all $56$ tiles?\n\nBecause $\\text{length} \\times \\text{width} = \\text{area}$ ($8 \\times \\text{width} = 56$), divide the area by the known length: **$56 \\div 8 = 7$ ft**.",
 				Assets:        []lessons.Asset{},
 			},
 		},
@@ -1079,18 +1126,27 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 	"geo.transform.symmetry": {
 		ConceptID:        "geo.transform.symmetry",
 		Diagram:          "/diagrams/arithmetic/geo-symmetry-nightfall.svg",
-		DiagramAlt:       "Four shapes testing fold lines: a 6 by 3 non-square rectangle has 2 midline folds with an X on its failing diagonal, a 60 and 120 degree rhombus has 2 working diagonals, a 5 by 5 by 8 isosceles triangle has 1 vertical fold and an 8 by 5 slanted parallelogram that is neither a rectangle nor a rhombus has 0 lines of symmetry.",
+		DiagramAlt:       "Four shapes testing fold lines: a 6 by 3 non-square rectangle has 2 opposite-midpoint folds with an X on its failing diagonal, a 60 and 120 degree rhombus has 2 working diagonals, a 5 by 5 by 8 isosceles triangle has 1 vertex-to-midpoint fold and an 8 by 5 slanted parallelogram that is neither a rectangle nor a rhombus has 0 lines of symmetry.",
 		DiagramMaxHeight: 400,
 		KPs: []grade4LessonKP{
 			{
-				Label:   "Test fold lines so the whole outline coincides",
-				Section: "Test fold lines so the whole outline coincides",
+				Label:   "Test candidate fold lines so the whole outline coincides",
+				Section: "Test candidate fold lines so the whole outline coincides",
 				Subgoals: []string{
 					"Require the entire outline (every edge and corner) to coincide when folded",
-					"Contrast a non-square rectangle (2 midlines) with a non-square rhombus (2 diagonals)",
-					"Recognize 1 line for a triangle with exactly two equal sides and 0 lines for a parallelogram that is neither a rectangle nor a rhombus",
+					"Describe folds by corners and midpoints so the rule stays true when rotated",
 				},
-				WorkedExample: "Cut a $6 \\times 3$ rectangle from paper and fold it corner-to-corner along its diagonal. Both halves are identical triangles — so is that diagonal a line of symmetry?\n\n**No!** A **line of symmetry** requires the **entire folded outline** — every edge and every corner — to land directly on top of the other half. Along a $6 \\times 3$ rectangle's diagonal, the corners overhang!\n- **Non-square rectangle:** **$2$** lines (vertical and horizontal midlines only; diagonals miss).\n- **Non-square rhombus ($4$ equal sides, e.g. $60^\\circ / 120^\\circ$):** **$2$** lines — its **two diagonals** match all four equal sides and opposite corners!\n- **Triangle with exactly two equal sides ($5, 5, 8$):** **$1$** vertical line; **equilateral ($3$ equal sides):** **$3$** lines.\n- **Scalene triangle or a slanted parallelogram that is neither a rectangle nor a rhombus:** **$0$** lines — no fold makes the entire outline coincide.",
+				WorkedExample: "Cut a $6 \\times 3$ rectangle from paper and fold it corner-to-corner along its diagonal. Both halves are identical triangles — so is that diagonal a line of symmetry?\n\n**No!** A **line of symmetry** requires the **entire folded outline** — every edge and every corner — to land directly on top of the other half. Along a $6 \\times 3$ rectangle's diagonal, the corners overhang!\n- **Non-square rectangle:** **$2$** lines joining the **midpoints of opposite sides** (vertical and horizontal in this picture; diagonals miss).\n- **Non-square rhombus ($4$ equal sides, e.g. $60^\\circ / 120^\\circ$):** **$2$** lines along its **two diagonals** matching all four equal sides and opposite corners.\n- **Triangle with exactly two equal sides ($5, 5, 8$):** **$1$** line from the **vertex between the equal sides to the midpoint of the opposite side** (vertical in this upright picture).\n- **Scalene triangle or a slanted parallelogram that is neither a rectangle nor a rhombus:** **$0$** lines — no fold makes the entire outline coincide.",
+				Assets:        []lessons.Asset{},
+			},
+			{
+				Label:   "Count lines of symmetry across polygons and letters",
+				Section: "Count lines of symmetry across polygons and letters",
+				Subgoals: []string{
+					"Apply the whole-outline fold test to regular polygons and symmetric block letters",
+					"Notice that a regular polygon with n equal sides and angles has n lines of symmetry",
+				},
+				WorkedExample: "Without a picture in front of you, how can you count the lines of symmetry on a regular pentagon ($5$ equal sides and $5$ equal angles) or a block capital letter like **A** or **S**?\n\nTest every candidate fold across the whole outline:\n- **Regular polygons ($n$ equal sides and $n$ equal angles):** every fold matching equal sides and corners lands the entire outline on itself, giving **$n$** lines — for example, a regular pentagon has **$5$** lines (each from one corner to the midpoint of the opposite side).\n- **Symmetric and asymmetric block letters:** picture folding the whole letter in your head — **A** has **$1$** line through its peak and the midpoint of its crossbar, while **S** has **$0$** lines because any fold flips its curves the wrong way.",
 				Assets:        []lessons.Asset{},
 			},
 		},

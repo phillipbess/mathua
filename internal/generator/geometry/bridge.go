@@ -408,7 +408,7 @@ func (g *geoBridgeGen) Generate(ctx generator.GeneratorContext) generator.Proble
 		}
 	case "symmetry":
 		if ctx.Grade4 {
-			return grade4SymmetryProblem()
+			return grade4SymmetryProblem(ctx.KPOrdinal)
 		}
 		switch o {
 		case 1:

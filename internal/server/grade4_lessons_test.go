@@ -62,7 +62,7 @@ func TestGrade4Batch1Lessons(t *testing.T) {
 		{"geo.basic.angles", "amount of turn", "geo-angles-nightfall.svg"},
 		{"geo.basic.angle_measure", `75^\circ - 20^\circ = 55^\circ`, "geo-angle-measure-nightfall.svg"},
 		{"geo.triangle.types", "Scalene", "geo-triangle-types-nightfall.svg"},
-		{"geo.quad.types", "special rectangle", "geo-quad-types-nightfall.svg"},
+		{"geo.quad.types", "counterexample", "geo-quad-types-nightfall.svg"},
 		{"geo.quad.perimeter", `12 \div 2 = 6`, "geo-quad-perimeter-nightfall.svg"},
 		{"geo.quad.area", `56 \div 8 = 7`, "geo-quad-area-nightfall.svg"},
 		{"geo.transform.symmetry", "non-square rectangle", "geo-symmetry-nightfall.svg"},
@@ -153,6 +153,21 @@ func TestGrade4Batch1Lessons(t *testing.T) {
 			if tc.id == "arith.round.thousands" {
 				if strings.Contains(svg, "hundreds digit against 4,500") || !strings.Contains(svg, "Below 4,500 rounds down to 4,000") {
 					t.Fatalf("round-thousands SVG must compare number to 4,500, not hundreds digit to 4,500")
+				}
+			}
+			if tc.id == "geo.basic.angles" {
+				if !strings.Contains(svg, `x2="59.3" y2="239.2"`) || strings.Contains(svg, `x2="54" y2="242"`) {
+					t.Fatalf("geo-angles SVG obtuse ray must match 130.00 degrees, not 134.03 degrees")
+				}
+			}
+			if tc.id == "geo.quad.types" {
+				if strings.Contains(svg, "Every square is a rectangle") {
+					t.Fatalf("geo-quad-types SVG footer must not spoil square-inclusion practice")
+				}
+			}
+			if tc.id == "geo.transform.symmetry" {
+				if strings.Contains(svg, "vertical fold") || !strings.Contains(svg, "vertex-to-mid") {
+					t.Fatalf("geo-symmetry SVG must use rotation-safe vertex-to-midpoint wording")
 				}
 			}
 		})

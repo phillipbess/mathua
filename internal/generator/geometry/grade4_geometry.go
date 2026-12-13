@@ -22,35 +22,49 @@ func makeG4Choice(item g4ChoiceItem) generator.Problem {
 	return p
 }
 
-// grade4PointsLinesProblem serves Grade 4 (4.G.1) items covering points, line
-// segments, rays, lines, parallel lines and perpendicular lines without
-// high-school plane or skew-line jargon.
-func grade4PointsLinesProblem() generator.Problem {
-	items := []g4ChoiceItem{
+// grade4PointsLinesProblem serves Grade 4 (4.G.1) items split cleanly by KP:
+// KP 1 stays on points, segments, rays and lines; KP 2 stays on parallel,
+// perpendicular and intersecting pairs; KP 0 (Review/Quiz) mixes both.
+func grade4PointsLinesProblem(kp int) generator.Problem {
+	figures := []g4ChoiceItem{
 		{
-			stem:        "Which figure has two endpoints and a fixed length you can measure?",
+			stem:        "A wooden bridge plank starts at post A and ends at post B with a length of 12 feet. Which figure best models this plank?",
 			correct:     "Line segment",
 			distractors: [3]string{"Line", "Ray", "Point"},
-			explanation: "A line segment starts at one endpoint and stops at a second endpoint, so it has a fixed length. A line continues forever both ways and a ray continues forever in one direction.",
+			explanation: "A bridge plank has 2 endpoints (post A and post B) and a fixed measurable length, which matches a line segment.",
 		},
 		{
-			stem:        "Which figure starts at one endpoint and continues forever in one direction?",
+			stem:        "A lighthouse beam starts at the lantern bulb and shines straight out across the sea without stopping. Which figure models this beam?",
 			correct:     "Ray",
 			distractors: [3]string{"Line segment", "Line", "Point"},
-			explanation: "A ray has one starting endpoint and an arrow showing it continues forever in one direction, like a beam from a lighthouse.",
+			explanation: "The beam has 1 starting endpoint (the bulb) and continues straight in one direction, which matches a ray.",
 		},
 		{
-			stem:        "Which figure extends straight forever in both directions with no endpoints?",
+			stem:        "A straight compass track on a chart carries arrows pointing past both M and N so it never stops on either side. Which figure is drawn?",
 			correct:     "Line",
 			distractors: [3]string{"Line segment", "Ray", "Point"},
-			explanation: "A line has arrows on both ends and zero endpoints because it goes on forever in both directions.",
+			explanation: "Arrows on both ends show 0 endpoints and endless straight extension in both directions, which matches a line.",
 		},
 		{
-			stem:        "Which geometric idea names an exact location with no length or width?",
+			stem:        "A single dot marked P on a harbor chart names one exact location with no length or width. Which figure is marked?",
 			correct:     "Point",
-			distractors: [3]string{"Line segment", "Ray", "Parallel line"},
-			explanation: "A point marks an exact position on a map or diagram. Even though we draw a dot to see it, a point has no size.",
+			distractors: [3]string{"Line segment", "Ray", "Line"},
+			explanation: "A point names an exact spot on a map or diagram and has no length or width.",
 		},
+		{
+			stem:        "Compare ray CD and line segment CD. How do their endpoints differ?",
+			correct:     "A ray has 1 endpoint while a line segment has 2 endpoints",
+			distractors: [3]string{"A ray has 2 endpoints while a line segment has 1 endpoint", "Both a ray and a line segment go on forever in both directions", "Neither a ray nor a line segment has any endpoints"},
+			explanation: "Count the endpoints: a line has 0, a ray has 1 and a line segment has 2.",
+		},
+		{
+			stem:        "Points R and S lie on line RS. How many endpoints does line RS have?",
+			correct:     "0 endpoints",
+			distractors: [3]string{"1 endpoint", "2 endpoints", "4 endpoints"},
+			explanation: "Points R and S name the line, while the line itself continues past both points forever with 0 endpoints.",
+		},
+	}
+	pairs := []g4ChoiceItem{
 		{
 			stem:        "Two straight dock rails stay the exact same distance apart and never cross, even if extended forever. What kind of lines are they?",
 			correct:     "Parallel lines",
@@ -76,12 +90,6 @@ func grade4PointsLinesProblem() generator.Problem {
 			explanation: "Even when tilted like an X, two lines that meet at 90-degree corners are perpendicular.",
 		},
 		{
-			stem:        "Which statement about a ray and a line segment is true?",
-			correct:     "A ray has 1 endpoint while a line segment has 2 endpoints",
-			distractors: [3]string{"A ray has 2 endpoints while a line segment has 1 endpoint", "Both a ray and a line segment go on forever in both directions", "Neither a ray nor a line segment has any endpoints"},
-			explanation: "Count the endpoints: a line has 0, a ray has 1 and a line segment has 2.",
-		},
-		{
 			stem:        "Two short segments do not touch right now, but their lines tilt slightly toward each other. Are the lines parallel?",
 			correct:     "No, because extending the lines makes them cross",
 			distractors: [3]string{"Yes, because the drawn segments do not touch", "Yes, they are perpendicular", "Yes, any two separate segments are parallel"},
@@ -99,49 +107,55 @@ func grade4PointsLinesProblem() generator.Problem {
 			distractors: [3]string{"The top edge and the left edge", "The bottom edge and the right edge", "Two edges that meet at a corner"},
 			explanation: "Opposite edges of a rectangle stay the same distance apart and never cross, so they are parallel. Adjacent edges meet at a 90-degree corner and are perpendicular.",
 		},
-		{
-			stem:        "How many endpoints does line AB have?",
-			correct:     "0 endpoints",
-			distractors: [3]string{"1 endpoint", "2 endpoints", "4 endpoints"},
-			explanation: "Points A and B lie on the line to name it, but the line extends past both points forever, so it has 0 endpoints.",
-		},
 	}
-	return makeG4Choice(items[rand.Intn(len(items))])
+	var pool []g4ChoiceItem
+	switch kp {
+	case 1:
+		pool = figures
+	case 2:
+		pool = pairs
+	default:
+		pool = append(append([]g4ChoiceItem{}, figures...), pairs...)
+	}
+	p := makeG4Choice(pool[rand.Intn(len(pool))])
+	p.KPOrdinal = kp
+	return p
 }
 
 // grade4AngleTypesProblem serves Grade 4 (4.MD.5 / 4.G.1) angle classification
-// questions including exact 90 and 180 boundaries and ray-length misconceptions.
+// questions using applied turns and unseen boundaries (never repeating the
+// worked 45/90/130/180 definitions verbatim).
 func grade4AngleTypesProblem() generator.Problem {
 	items := []g4ChoiceItem{
 		{
-			stem:        "An angle measures 90 degrees (an exact square corner). What type of angle is it?",
+			stem:        "A clock hand sweeps from 12 to 3, making one quarter of a full turn. What type of angle did it sweep?",
 			correct:     "Right angle",
 			distractors: [3]string{"Acute angle", "Obtuse angle", "Straight angle"},
-			explanation: "An angle measuring exactly 90 degrees is a right angle (one quarter of a full 360-degree turn).",
+			explanation: "One quarter of a 360-degree turn is 90 degrees, which is a right angle.",
 		},
 		{
-			stem:        "An angle measures 180 degrees, so its two rays form a flat line. What type of angle is it?",
+			stem:        "A harbor gate swings from closed until it lies completely flat in the opposite direction (a half turn). What type of angle did it open through?",
 			correct:     "Straight angle",
 			distractors: [3]string{"Right angle", "Obtuse angle", "Acute angle"},
-			explanation: "An angle measuring exactly 180 degrees is a straight angle (half of a full turn), not an obtuse angle.",
+			explanation: "One half of a 360-degree turn is 180 degrees, forming a straight angle.",
 		},
 		{
-			stem:        "An angle measures 89 degrees — just 1 degree less than a square corner. What type of angle is it?",
+			stem:        "A weather vane turns 89 degrees — just 1 degree shy of a quarter turn. What type of angle is it?",
 			correct:     "Acute angle",
 			distractors: [3]string{"Right angle", "Obtuse angle", "Straight angle"},
-			explanation: "Any angle between 0 and 90 degrees is acute. Even 89 degrees is strictly smaller than 90 degrees, so it is acute.",
+			explanation: "Any turn strictly between 0 and 90 degrees is acute. Even 89 degrees is smaller than 90 degrees, so it is acute.",
 		},
 		{
-			stem:        "An angle measures 91 degrees — just 1 degree wider than a square corner. What type of angle is it?",
+			stem:        "A sailboat turns 91 degrees — just 1 degree past a quarter turn. What type of angle is it?",
 			correct:     "Obtuse angle",
 			distractors: [3]string{"Right angle", "Acute angle", "Straight angle"},
-			explanation: "An angle strictly between 90 and 180 degrees is obtuse. Because 91 degrees is greater than 90 and less than 180, it is obtuse.",
+			explanation: "An angle strictly between 90 and 180 degrees is obtuse. Because 91 degrees is wider than 90 and less than 180, it is obtuse.",
 		},
 		{
-			stem:        "An angle measures 179 degrees. What type of angle is it?",
+			stem:        "A bridge arm opens to 179 degrees — just 1 degree shy of lying flat. What type of angle is it?",
 			correct:     "Obtuse angle",
 			distractors: [3]string{"Straight angle", "Right angle", "Acute angle"},
-			explanation: "A straight angle must be exactly 180 degrees. Because 179 degrees is between 90 and 180 degrees, it is an obtuse angle.",
+			explanation: "A straight angle must be an exact 180-degree half turn. Because 179 degrees is between 90 and 180 degrees, it is obtuse.",
 		},
 		{
 			stem:        "An angle measures 35 degrees. What type of angle is it?",
@@ -150,16 +164,16 @@ func grade4AngleTypesProblem() generator.Problem {
 			explanation: "35 degrees is less than a 90-degree square corner, so it is an acute angle.",
 		},
 		{
-			stem:        "An angle measures 135 degrees. What type of angle is it?",
+			stem:        "An angle measures 142 degrees. What type of angle is it?",
 			correct:     "Obtuse angle",
 			distractors: [3]string{"Acute angle", "Right angle", "Straight angle"},
-			explanation: "135 degrees is wider than a 90-degree square corner and less than a 180-degree straight angle, so it is obtuse.",
+			explanation: "142 degrees is wider than a 90-degree square corner and less than a 180-degree straight angle, so it is obtuse.",
 		},
 		{
-			stem:        "An angle measures 60 degrees. What type of angle is it?",
+			stem:        "An angle measures 62 degrees. What type of angle is it?",
 			correct:     "Acute angle",
 			distractors: [3]string{"Right angle", "Obtuse angle", "Straight angle"},
-			explanation: "Because 60 degrees is strictly less than 90 degrees, it is an acute angle.",
+			explanation: "Because 62 degrees is strictly less than 90 degrees, it is an acute angle.",
 		},
 		{
 			stem:        "An angle measures 115 degrees. What type of angle is it?",
@@ -189,10 +203,22 @@ func grade4AngleTypesProblem() generator.Problem {
 	return makeG4Choice(items[rand.Intn(len(items))])
 }
 
-// grade4AngleMeasureProblem serves Grade 4 (4.MD.5-7) numeric angle problems:
-// non-zero protractor reading (both ray orders) and additive angle joining/splitting.
-func grade4AngleMeasureProblem(diff float64) generator.Problem {
-	switch rand.Intn(5) {
+// grade4AngleMeasureProblem serves Grade 4 (4.MD.5-7) numeric angle problems
+// split by KP: KP 1 stays strictly on non-zero protractor reading (both ray
+// orders), KP 2 stays strictly on combining side-by-side angles, KP 3 stays
+// strictly on finding a missing angle part and KP 0 (Review/Quiz) mixes all.
+func grade4AngleMeasureProblem(kp int, diff float64) generator.Problem {
+	branch := rand.Intn(5)
+	switch kp {
+	case 1:
+		branch = 0 // KP 1: protractor scale differences only.
+	case 2:
+		branch = 1 // KP 2: combining non-overlapping angles only.
+	case 3:
+		branch = 2 + rand.Intn(3) // KP 3: missing angle part subtraction only.
+	}
+	var p generator.Problem
+	switch branch {
 	case 0:
 		// Non-zero protractor start with randomized ray order (larger-first or smaller-first).
 		starts := []int{15, 20, 25, 30, 35, 40, 45, 50, 60}
@@ -211,7 +237,7 @@ func grade4AngleMeasureProblem(diff float64) generator.Problem {
 		if rand.Intn(2) == 0 {
 			first, second = b, a
 		}
-		return generator.Problem{
+		p = generator.Problem{
 			Question:    fmt.Sprintf("On a protractor, one ray of an angle points to %d degrees and the other ray points to %d degrees on the same scale. What is the measure of the angle, in degrees?", first, second),
 			Answer:      strconv.Itoa(delta),
 			Explanation: fmt.Sprintf("Subtract the smaller scale mark from the larger mark on the same scale: %d - %d = %d degrees.", b, a, delta),
@@ -230,7 +256,7 @@ func grade4AngleMeasureProblem(diff float64) generator.Problem {
 			b = (rand.Intn(12) + 5) * 5
 		}
 		total := a + b
-		return generator.Problem{
+		p = generator.Problem{
 			Question:    fmt.Sprintf("Two angles sit side by side without overlapping. One measures %d degrees and the other measures %d degrees. What is the measure of the combined angle, in degrees?", a, b),
 			Answer:      strconv.Itoa(total),
 			Explanation: fmt.Sprintf("Non-overlapping angles add together: %d + %d = %d degrees.", a, b, total),
@@ -247,7 +273,7 @@ func grade4AngleMeasureProblem(diff float64) generator.Problem {
 			a = 28
 		}
 		missing := 90 - a
-		return generator.Problem{
+		p = generator.Problem{
 			Question:    fmt.Sprintf("A 90-degree right angle is split into two non-overlapping angles. One part measures %d degrees. What is the measure of the other part, in degrees?", a),
 			Answer:      strconv.Itoa(missing),
 			Explanation: fmt.Sprintf("The two parts make a 90-degree right angle, so subtract the known part: 90 - %d = %d degrees.", a, missing),
@@ -264,7 +290,7 @@ func grade4AngleMeasureProblem(diff float64) generator.Problem {
 			a = 65
 		}
 		missing := 180 - a
-		return generator.Problem{
+		p = generator.Problem{
 			Question:    fmt.Sprintf("Two non-overlapping angles form a 180-degree straight angle. One part measures %d degrees. What is the measure of the other part, in degrees?", a),
 			Answer:      strconv.Itoa(missing),
 			Explanation: fmt.Sprintf("The two parts make a 180-degree straight angle, so subtract the known part: 180 - %d = %d degrees.", a, missing),
@@ -282,7 +308,7 @@ func grade4AngleMeasureProblem(diff float64) generator.Problem {
 			part += 5
 		}
 		missing := total - part
-		return generator.Problem{
+		p = generator.Problem{
 			Question:    fmt.Sprintf("A larger angle measuring %d degrees is split into two non-overlapping angles. One part measures %d degrees. What is the measure of the other part, in degrees?", total, part),
 			Answer:      strconv.Itoa(missing),
 			Explanation: fmt.Sprintf("Subtract the known part from the whole angle: %d - %d = %d degrees.", total, part, missing),
@@ -293,6 +319,8 @@ func grade4AngleMeasureProblem(diff float64) generator.Problem {
 			},
 		}
 	}
+	p.KPOrdinal = kp
+	return p
 }
 
 // grade4TriangleTypesProblem serves Grade 4 (4.G.2) classification of triangles
@@ -376,9 +404,10 @@ func grade4TriangleTypesProblem() generator.Problem {
 }
 
 // grade4QuadTypesProblem serves Grade 4 (4.G.2) quadrilateral classification
-// anchored on parallel pairs, right angles, equal sides and rotated shapes.
-func grade4QuadTypesProblem() generator.Problem {
-	items := []g4ChoiceItem{
+// split by KP: KP 1 stays on naming figures from properties; KP 2 stays on
+// shared traits and inclusion hierarchy; KP 0 (Review/Quiz) mixes both.
+func grade4QuadTypesProblem(kp int) generator.Problem {
+	naming := []g4ChoiceItem{
 		{
 			stem:        "A four-sided figure has 4 equal sides (each 6 cm) and 4 right (90-degree) angles. What is its most specific name?",
 			correct:     "Square",
@@ -415,6 +444,8 @@ func grade4QuadTypesProblem() generator.Problem {
 			distractors: [3]string{"Only a rhombus, no longer a square", "A quadrilateral with no right angles", "A triangle"},
 			explanation: "Turning a shape never changes its side lengths or angles. Because it still has 4 equal sides and 4 right angles, its most specific name is still a square.",
 		},
+	}
+	hierarchy := []g4ChoiceItem{
 		{
 			stem:        "Which statement about squares and rectangles is always true?",
 			correct:     "Every square is also a rectangle",
@@ -422,10 +453,10 @@ func grade4QuadTypesProblem() generator.Problem {
 			explanation: "A rectangle only needs four right angles (and opposite sides parallel and equal). Every square meets that rule, so every square is a special rectangle.",
 		},
 		{
-			stem:        "Which statement about squares and rhombuses is always true?",
-			correct:     "Every square is also a rhombus",
-			distractors: [3]string{"Every rhombus is also a square", "A rhombus must have four right angles", "A square has only two equal sides"},
-			explanation: "A rhombus needs four equal sides. Every square has four equal sides, so every square is also a rhombus — though a rhombus without right angles is not a square.",
+			stem:        "Why does a square also count as a rhombus?",
+			correct:     "Because all four sides of a square have equal length",
+			distractors: [3]string{"Because every rhombus has four 90-degree corners", "Because a rhombus has only one pair of parallel sides", "A square never counts as a rhombus"},
+			explanation: "A rhombus is defined by having four equal sides. Every square has four equal sides, so every square belongs inside the rhombus family.",
 		},
 		{
 			stem:        "Which quadrilateral ALWAYS has perpendicular adjacent sides (forming 90-degree corners)?",
@@ -439,8 +470,31 @@ func grade4QuadTypesProblem() generator.Problem {
 			distractors: [3]string{"Four right angles", "Four equal side lengths", "Exactly one pair of parallel sides"},
 			explanation: "Rectangles, rhombuses and squares are all members of the parallelogram family, so every one of them has two pairs of parallel opposite sides.",
 		},
+		{
+			stem:        "Is every rectangle also a square?",
+			correct:     "No, because a rectangle's adjacent sides do not have to be equal",
+			distractors: [3]string{"Yes, because both have four right angles", "Yes, because both have two pairs of parallel sides", "No, because a rectangle has no right angles"},
+			explanation: "A 10 m by 3 m rectangle has four right angles, yet its sides are not all equal, so it is a rectangle and not a square.",
+		},
+		{
+			stem:        "Is every rhombus also a square?",
+			correct:     "No, because a rhombus can have slanted angles instead of four 90-degree corners",
+			distractors: [3]string{"Yes, because every rhombus has four equal sides", "Yes, because every rhombus has four right angles", "No, because a square has unequal sides"},
+			explanation: "A rhombus with 60-degree and 120-degree corners has four equal sides yet no right angles, so it is a rhombus and not a square.",
+		},
 	}
-	return makeG4Choice(items[rand.Intn(len(items))])
+	var pool []g4ChoiceItem
+	switch kp {
+	case 1:
+		pool = naming
+	case 2:
+		pool = hierarchy
+	default:
+		pool = append(append([]g4ChoiceItem{}, naming...), hierarchy...)
+	}
+	p := makeG4Choice(pool[rand.Intn(len(pool))])
+	p.KPOrdinal = kp
+	return p
 }
 
 // grade4QuadPerimProblem serves Grade 4 (4.MD.3) perimeter items: rectangles,
@@ -542,9 +596,18 @@ func grade4QuadPerimProblem(diff float64) generator.Problem {
 }
 
 // grade4QuadAreaProblem serves Grade 4 (4.MD.3) rectangle and square area
-// problems (including missing width from area), without Grade 6 parallelograms.
-func grade4QuadAreaProblem(diff float64) generator.Problem {
-	switch rand.Intn(3) {
+// problems split by KP: KP 1 stays strictly on direct area (length x width and
+// s x s), KP 2 stays strictly on missing width (area / length) and KP 0 mixes both.
+func grade4QuadAreaProblem(kp int, diff float64) generator.Problem {
+	branch := rand.Intn(3)
+	switch kp {
+	case 1:
+		branch = rand.Intn(2) // KP 1: direct rectangle or square area only.
+	case 2:
+		branch = 2 // KP 2: missing side from area and length only.
+	}
+	var p generator.Problem
+	switch branch {
 	case 0:
 		// Rectangle area; enforce l > w, avoid l*w == 2*(l+w) and worked 6x4.
 		l := 5 + rand.Intn(8) // 5..12
@@ -560,7 +623,7 @@ func grade4QuadAreaProblem(diff float64) generator.Problem {
 			l++
 		}
 		area := l * w
-		return generator.Problem{
+		p = generator.Problem{
 			Question:    fmt.Sprintf("A rectangular floor is %d meters long and %d meters wide. What is its area, in square meters?", l, w),
 			Answer:      strconv.Itoa(area),
 			Explanation: fmt.Sprintf("Area counts the square tiles covering the inside: %d rows of %d square meters gives %d x %d = %d square meters.", w, l, l, w, area),
@@ -573,7 +636,7 @@ func grade4QuadAreaProblem(diff float64) generator.Problem {
 		sides := []int{3, 5, 6, 7, 8, 9, 10, 11, 12}
 		s := sides[rand.Intn(len(sides))]
 		area := s * s
-		return generator.Problem{
+		p = generator.Problem{
 			Question:    fmt.Sprintf("A square tile patio has a side length of %d feet. What is its area, in square feet?", s),
 			Answer:      strconv.Itoa(area),
 			Explanation: fmt.Sprintf("All four sides of a square have length %d feet, so the inside holds %d rows of %d squares: %d x %d = %d square feet.", s, s, s, s, s, area),
@@ -595,7 +658,7 @@ func grade4QuadAreaProblem(diff float64) generator.Problem {
 			l = 9
 		}
 		area := l * w
-		return generator.Problem{
+		p = generator.Problem{
 			Question:    fmt.Sprintf("A rectangular rug has an area of %d square feet and a length of %d feet. What is its width, in feet?", area, l),
 			Answer:      strconv.Itoa(w),
 			Explanation: fmt.Sprintf("Since length x width = area, divide the area by the length: %d / %d = %d feet.", area, l, w),
@@ -604,31 +667,41 @@ func grade4QuadAreaProblem(diff float64) generator.Problem {
 			},
 		}
 	}
+	p.KPOrdinal = kp
+	return p
 }
 
-// grade4SymmetryProblem serves Grade 4 (4.G.3) reflection line-symmetry items:
-// both candidate-fold reasoning choices (defeating count memorization) and
-// unambiguous line counts (including 0-line non-rectangle/non-rhombus shapes).
-func grade4SymmetryProblem() generator.Problem {
-	if rand.Intn(2) == 0 {
+// grade4SymmetryProblem serves Grade 4 (4.G.3) reflection line-symmetry items
+// split by KP: KP 1 stays strictly on candidate-fold choices (defeating count
+// memorization), KP 2 stays on fresh line counts with rotation-safe wording
+// and KP 0 (Review/Quiz) mixes both.
+func grade4SymmetryProblem(kp int) generator.Problem {
+	wantFold := rand.Intn(2) == 0
+	switch kp {
+	case 1:
+		wantFold = true
+	case 2:
+		wantFold = false
+	}
+	if wantFold {
 		foldChoices := []g4ChoiceItem{
 			{
 				stem:        "A rectangle is 10 cm long and 4 cm wide. Which fold line makes the entire outline land directly on top of itself?",
 				correct:     "A line joining the midpoints of the two 10 cm sides",
-				distractors: [3]string{"A diagonal from one corner to the opposite corner", "A line from one corner to the midpoint of a 10 cm side", "A line parallel to the 10 cm sides located 1 cm from the top"},
-				explanation: "A non-square rectangle folds onto its entire outline only across its vertical and horizontal midlines. A diagonal leaves the corners overhanging.",
+				distractors: [3]string{"A diagonal from one corner to the opposite corner", "A line from one corner to the midpoint of a 10 cm side", "A line parallel to the 10 cm sides located 1 cm from one edge"},
+				explanation: "A non-square rectangle folds onto its entire outline only across the two lines joining midpoints of opposite sides. A diagonal leaves corners overhanging.",
 			},
 			{
-				stem:        "A rhombus has four 6 cm sides and angles of 60 and 120 degrees. Which fold line is a line of symmetry?",
+				stem:        "A rhombus has four 6 cm sides and angles of 70 and 110 degrees. Which fold line is a line of symmetry?",
 				correct:     "A diagonal connecting two opposite corners",
-				distractors: [3]string{"A line joining the midpoints of two opposite sides", "A fold through just one 60-degree corner and a side midpoint", "No fold line makes the entire outline coincide"},
+				distractors: [3]string{"A line joining the midpoints of two opposite sides", "A fold through just one 70-degree corner and a side midpoint", "No fold line makes the entire outline coincide"},
 				explanation: "Because all four sides of a rhombus are equal, folding along either diagonal places the equal sides and opposite corners directly on top of each other.",
 			},
 			{
 				stem:        "A triangle has side lengths 7 cm, 7 cm and 4 cm (exactly two equal sides). Which fold line makes the entire outline coincide?",
 				correct:     "The fold from the corner between the two 7 cm sides to the midpoint of the 4 cm side",
-				distractors: [3]string{"The fold from a corner on the 4 cm side to the midpoint of a 7 cm side", "A fold parallel to the 4 cm side halfway up", "No fold line makes the entire outline coincide"},
-				explanation: "Folding from the vertex between the two equal 7 cm sides to the midpoint of the 4 cm base lands each 7 cm edge directly onto the other.",
+				distractors: [3]string{"The fold from a corner on the 4 cm side to the midpoint of a 7 cm side", "A fold parallel to the 4 cm side halfway across", "No fold line makes the entire outline coincide"},
+				explanation: "Folding from the vertex between the two equal 7 cm sides to the midpoint of the 4 cm side lands each 7 cm edge directly onto the other.",
 			},
 			{
 				stem:        "A parallelogram has side lengths 9 cm, 5 cm, 9 cm and 5 cm with angles 70 and 110 degrees (neither a rectangle nor a rhombus). Which fold line makes the entire outline coincide?",
@@ -638,12 +711,14 @@ func grade4SymmetryProblem() generator.Problem {
 			},
 			{
 				stem:        "Which fold line is a line of symmetry for a symmetric block capital letter T?",
-				correct:     "A vertical line straight down the center of the stem",
-				distractors: [3]string{"A horizontal line halfway up the stem", "A diagonal from the top-left tip to the bottom of the stem", "Both a vertical midline and a horizontal midline"},
-				explanation: "Folding left-to-right down the center stem matches the entire outline of T, while top-to-bottom or diagonal folds do not.",
+				correct:     "A line running straight down the center of the stem to the midpoint of the crossbar",
+				distractors: [3]string{"A line cutting across the stem halfway along its length", "A diagonal from one tip of the crossbar to the foot of the stem", "Two lines: one down the stem and one across the stem"},
+				explanation: "Folding down the center of the stem to the midpoint of the crossbar matches the entire outline of T, regardless of how the page is rotated.",
 			},
 		}
-		return makeG4Choice(foldChoices[rand.Intn(len(foldChoices))])
+		p := makeG4Choice(foldChoices[rand.Intn(len(foldChoices))])
+		p.KPOrdinal = kp
+		return p
 	}
 
 	shapes := []struct {
@@ -652,59 +727,59 @@ func grade4SymmetryProblem() generator.Problem {
 		why    string
 	}{
 		{
-			prompt: "How many lines of symmetry does a rectangle that is 10 cm long and 4 cm wide (not a square) have?",
-			lines:  2,
-			why:    "A non-square rectangle has 2 lines of symmetry: 1 vertical and 1 horizontal through the midpoints. Folding along a diagonal misses the outline.",
-		},
-		{
-			prompt: "How many lines of symmetry does an equilateral triangle (3 equal sides) have?",
-			lines:  3,
-			why:    "An equilateral triangle has 3 lines of symmetry — one from each corner straight to the midpoint of the opposite side.",
-		},
-		{
-			prompt: "How many lines of symmetry does a triangle with sides 7 cm, 7 cm and 4 cm (exactly two equal sides) have?",
-			lines:  1,
-			why:    "A triangle with exactly two equal sides has 1 line of symmetry, folding the two equal sides directly onto each other.",
-		},
-		{
-			prompt: "How many lines of symmetry does a scalene triangle with sides 4 cm, 5 cm and 6 cm have?",
-			lines:  0,
-			why:    "Because all three sides have different lengths, no fold makes the entire outline coincide, so a scalene triangle has 0 lines of symmetry.",
-		},
-		{
-			prompt: "How many lines of symmetry does a slanted parallelogram with sides 9 m and 5 m and angles 70 and 110 degrees (neither a rectangle nor a rhombus) have?",
-			lines:  0,
-			why:    "A parallelogram that is neither a rectangle nor a rhombus has 0 lines of symmetry — every fold leaves parts of the outline overhanging.",
-		},
-		{
-			prompt: "How many lines of symmetry does a rhombus with four equal sides and angles 60 and 120 degrees (not a square) have?",
-			lines:  2,
-			why:    "A non-square rhombus has 2 lines of symmetry — both diagonals match all four equal sides and opposite corners.",
-		},
-		{
-			prompt: "How many lines of symmetry does a regular pentagon (5 equal sides and 5 equal angles) have?",
-			lines:  5,
-			why:    "A regular pentagon has 5 lines of symmetry, one from each of its 5 corners to the midpoint of the opposite side.",
-		},
-		{
 			prompt: "How many lines of symmetry does a regular hexagon (6 equal sides and 6 equal angles) have?",
 			lines:  6,
 			why:    "A regular hexagon has 6 lines of symmetry: 3 connecting opposite corners and 3 connecting midpoints of opposite sides.",
 		},
 		{
-			prompt: "How many lines of symmetry does a symmetric kite with two adjacent 4 cm sides and two adjacent 7 cm sides (not a rhombus) have?",
-			lines:  1,
-			why:    "A non-rhombus kite has 1 line of symmetry along the diagonal between the two pairs of equal adjacent sides.",
+			prompt: "How many lines of symmetry does a regular heptagon (7 equal sides and 7 equal angles) have?",
+			lines:  7,
+			why:    "A regular heptagon has 7 lines of symmetry, one from each of its 7 corners to the midpoint of the opposite side.",
+		},
+		{
+			prompt: "How many lines of symmetry does a regular octagon (8 equal sides and 8 equal angles) have?",
+			lines:  8,
+			why:    "A regular octagon has 8 lines of symmetry: 4 connecting opposite corners and 4 connecting midpoints of opposite sides.",
+		},
+		{
+			prompt: "How many lines of symmetry does a regular decagon (10 equal sides and 10 equal angles) have?",
+			lines:  10,
+			why:    "A regular decagon has 10 lines of symmetry: 5 connecting opposite corners and 5 connecting midpoints of opposite sides.",
 		},
 		{
 			prompt: "How many lines of symmetry does the symmetric block capital letter H have?",
 			lines:  2,
-			why:    "A symmetric capital letter H has 2 lines of symmetry: 1 vertical down the middle and 1 horizontal across the crossbar.",
+			why:    "A symmetric capital letter H has 2 lines of symmetry: one through the middle of the crossbar and one along the crossbar itself.",
+		},
+		{
+			prompt: "How many lines of symmetry does the symmetric block capital letter I (with equal top and bottom bars) have?",
+			lines:  2,
+			why:    "A symmetric block capital letter I has 2 lines of symmetry: one along the center of its stem and one cutting across the middle of the stem.",
+		},
+		{
+			prompt: "How many lines of symmetry does the symmetric block capital letter M have?",
+			lines:  1,
+			why:    "A symmetric capital letter M has 1 line of symmetry through the center valley between its two equal legs.",
+		},
+		{
+			prompt: "How many lines of symmetry does the symmetric block capital letter W have?",
+			lines:  1,
+			why:    "A symmetric capital letter W has 1 line of symmetry through its center peak between its two equal outer arms.",
 		},
 		{
 			prompt: "How many lines of symmetry does the block capital letter N have?",
 			lines:  0,
-			why:    "Folding the letter N left-to-right or top-to-bottom flips the diagonal the wrong way, so no fold matches the entire outline (0 lines).",
+			why:    "Folding the letter N along any line sends the diagonal bar to the wrong side, so no fold matches the entire outline (0 lines).",
+		},
+		{
+			prompt: "How many lines of symmetry does the block capital letter Z have?",
+			lines:  0,
+			why:    "Folding the letter Z across any line sends its top and bottom bars to the wrong sides, so it has 0 lines of symmetry.",
+		},
+		{
+			prompt: "How many lines of symmetry does the block capital letter F have?",
+			lines:  0,
+			why:    "Because the two arms of F stick out on only one side and sit near one end, no fold matches the entire outline (0 lines).",
 		},
 	}
 	s := shapes[rand.Intn(len(shapes))]
@@ -716,5 +791,6 @@ func grade4SymmetryProblem() generator.Problem {
 			"lines":  strconv.Itoa(s.lines),
 			"answer": strconv.Itoa(s.lines),
 		},
+		KPOrdinal: kp,
 	}
 }

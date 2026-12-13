@@ -218,9 +218,9 @@ func TestGrade4GeometryGeneratorsAndFlagOff(t *testing.T) {
 		t.Fatalf("quad.area missing variants: square=%v missingW=%v", sawSquareA, sawMissingA)
 	}
 
-	// 8. geo.transform.symmetry: candidate-fold choices + unambiguous counts (including 0 and 2),
+	// 8. geo.transform.symmetry: candidate-fold choices + fresh unpictured counts (including 0 and 2),
 	// zero rotational/identity group order and no bare square count echo.
-	sawZero, sawRectTwo, sawFoldChoice := false, false, false
+	sawZero, sawTwo, sawFoldChoice := false, false, false
 	for i := 0; i < 140; i++ {
 		p, err := reg.GenerateContext("geo.transform.symmetry", generator.GeneratorContext{Difficulty: 0.5, Seed: int64(800 + i)})
 		if err != nil {
@@ -239,12 +239,12 @@ func TestGrade4GeometryGeneratorsAndFlagOff(t *testing.T) {
 		if p.Answer == "0" {
 			sawZero = true
 		}
-		if p.Answer == "2" && strings.Contains(lower, "not a square") {
-			sawRectTwo = true
+		if p.Answer == "2" {
+			sawTwo = true
 		}
 	}
-	if !sawZero || !sawRectTwo || !sawFoldChoice {
-		t.Fatalf("symmetry missing required variety: zero=%v rect2=%v foldChoice=%v", sawZero, sawRectTwo, sawFoldChoice)
+	if !sawZero || !sawTwo || !sawFoldChoice {
+		t.Fatalf("symmetry missing required variety: zero=%v two=%v foldChoice=%v", sawZero, sawTwo, sawFoldChoice)
 	}
 
 	// Flag-off parity check: standalone registry keeps original upstream behavior.
@@ -257,5 +257,136 @@ func TestGrade4GeometryGeneratorsAndFlagOff(t *testing.T) {
 	}
 	if !strings.Contains(pOff.Question, "How many of these statements about angles are true?") {
 		t.Fatalf("flag-off geo.basic.angles changed unexpectedly: %q", pOff.Question)
+	}
+}
+
+func TestGrade4GeometryKPIsolationAndFreshness(t *testing.T) {
+	loader, err := solutions.Load("../../../data/lessons/solutions")
+	if err != nil {
+		t.Fatalf("load solution schemas: %v", err)
+	}
+	reg := generator.NewRegistry()
+	Register(reg)
+	reg.SetSolutions(loader)
+	reg.SetGrade4(true)
+
+	// 1. geo.basic.points_lines: KP 1 strictly figures, KP 2 strictly parallel/perpendicular pairs.
+	for i := 0; i < 60; i++ {
+		p1, err := reg.GenerateContext("geo.basic.points_lines", generator.GeneratorContext{Difficulty: 0.5, Seed: int64(1100 + i), KPOrdinal: 1})
+		if err != nil {
+			t.Fatal(err)
+		}
+		lower1 := strings.ToLower(p1.Question)
+		if strings.Contains(lower1, "parallel") || strings.Contains(lower1, "perpendicular") || strings.Contains(lower1, "cross like an x") {
+			t.Fatalf("points_lines KP 1 leaked line-pair vocabulary/decision: %q", p1.Question)
+		}
+		if strings.Contains(lower1, "goes on forever in both directions with no endpoints") {
+			t.Fatalf("points_lines KP 1 echoed bare definition of a line: %q", p1.Question)
+		}
+		p2, err := reg.GenerateContext("geo.basic.points_lines", generator.GeneratorContext{Difficulty: 0.5, Seed: int64(1200 + i), KPOrdinal: 2})
+		if err != nil {
+			t.Fatal(err)
+		}
+		lower2 := strings.ToLower(p2.Question)
+		if !strings.Contains(lower2, "parallel") && !strings.Contains(lower2, "perpendicular") {
+			t.Fatalf("points_lines KP 2 leaked figure-only decision: %q", p2.Question)
+		}
+	}
+
+	// 2. geo.basic.angles: never echoes bare 90/180 definitions verbatim.
+	for i := 0; i < 80; i++ {
+		p, err := reg.GenerateContext("geo.basic.angles", generator.GeneratorContext{Difficulty: 0.5, Seed: int64(1300 + i), KPOrdinal: 1})
+		if err != nil {
+			t.Fatal(err)
+		}
+		lower := strings.ToLower(p.Question)
+		if strings.Contains(lower, "an angle measures 90 degrees") || strings.Contains(lower, "an angle measures 180 degrees") {
+			t.Fatalf("geo.basic.angles echoed bare 90/180 definition: %q", p.Question)
+		}
+	}
+
+	// 3. geo.basic.angle_measure: KP 1 protractor, KP 2 combine/add, KP 3 missing-part subtract.
+	for i := 0; i < 60; i++ {
+		p1, err := reg.GenerateContext("geo.basic.angle_measure", generator.GeneratorContext{Difficulty: 0.5, Seed: int64(1400 + i), KPOrdinal: 1})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(strings.ToLower(p1.Question), "protractor") || p1.KPOrdinal != 1 {
+			t.Fatalf("angle_measure KP 1 leaked non-protractor prompt or wrong KPOrdinal=%d: %q", p1.KPOrdinal, p1.Question)
+		}
+		p2, err := reg.GenerateContext("geo.basic.angle_measure", generator.GeneratorContext{Difficulty: 0.5, Seed: int64(1500 + i), KPOrdinal: 2})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(strings.ToLower(p2.Question), "combined angle") || p2.KPOrdinal != 2 {
+			t.Fatalf("angle_measure KP 2 leaked non-combine prompt or wrong KPOrdinal=%d: %q", p2.KPOrdinal, p2.Question)
+		}
+		p3, err := reg.GenerateContext("geo.basic.angle_measure", generator.GeneratorContext{Difficulty: 0.5, Seed: int64(1550 + i), KPOrdinal: 3})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(strings.ToLower(p3.Question), "other part") || p3.KPOrdinal != 3 {
+			t.Fatalf("angle_measure KP 3 leaked non-subtract prompt or wrong KPOrdinal=%d: %q", p3.KPOrdinal, p3.Question)
+		}
+	}
+
+	// 4. geo.quad.types: KP 1 strictly naming from properties, KP 2 strictly hierarchy/shared traits.
+	for i := 0; i < 60; i++ {
+		p1, err := reg.GenerateContext("geo.quad.types", generator.GeneratorContext{Difficulty: 0.5, Seed: int64(1600 + i), KPOrdinal: 1})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(p1.Question, "most specific name") && !strings.Contains(p1.Question, "What is it called?") {
+			t.Fatalf("quad.types KP 1 leaked hierarchy prompt: %q", p1.Question)
+		}
+		p2, err := reg.GenerateContext("geo.quad.types", generator.GeneratorContext{Difficulty: 0.5, Seed: int64(1700 + i), KPOrdinal: 2})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(p2.Question, "most specific name") || strings.Contains(p2.Question, "What is it called?") {
+			t.Fatalf("quad.types KP 2 leaked property-naming prompt: %q", p2.Question)
+		}
+	}
+
+	// 5. geo.quad.area: KP 1 strictly direct area, KP 2 strictly missing width.
+	for i := 0; i < 60; i++ {
+		p1, err := reg.GenerateContext("geo.quad.area", generator.GeneratorContext{Difficulty: 0.5, Seed: int64(1800 + i), KPOrdinal: 1})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(p1.Question, "What is its width") {
+			t.Fatalf("quad.area KP 1 leaked missing-width decision: %q", p1.Question)
+		}
+		p2, err := reg.GenerateContext("geo.quad.area", generator.GeneratorContext{Difficulty: 0.5, Seed: int64(1900 + i), KPOrdinal: 2})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(p2.Question, "What is its width") {
+			t.Fatalf("quad.area KP 2 leaked direct-area decision: %q", p2.Question)
+		}
+	}
+
+	// 6. geo.transform.symmetry: KP 1 strictly candidate folds, KP 2 strictly fresh unpictured counts (no diagram/worked echoes or unbridged kites).
+	for i := 0; i < 80; i++ {
+		p1, err := reg.GenerateContext("geo.transform.symmetry", generator.GeneratorContext{Difficulty: 0.5, Seed: int64(2000 + i), KPOrdinal: 1})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(generator.ChoiceOptions(p1.Question)) != 4 {
+			t.Fatalf("symmetry KP 1 expected 4 fold choices: %q", p1.Question)
+		}
+		p2, err := reg.GenerateContext("geo.transform.symmetry", generator.GeneratorContext{Difficulty: 0.5, Seed: int64(2100 + i), KPOrdinal: 2})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(generator.ChoiceOptions(p2.Question)) != 0 {
+			t.Fatalf("symmetry KP 2 expected numeric count prompt, got choices: %q", p2.Question)
+		}
+		lower2 := strings.ToLower(p2.Question + " " + p2.Explanation)
+		for _, banned := range []string{"equilateral", "regular pentagon", "rectangle", "rhombus", "parallelogram", "scalene", "exactly two equal sides", "kite", "vertical fold", "horizontal fold"} {
+			if strings.Contains(lower2, banned) {
+				t.Fatalf("symmetry KP 2 leaked copied/unbridged/orientation-unsafe wording %q: %s | %s", banned, p2.Question, p2.Explanation)
+			}
+		}
 	}
 }

@@ -71,7 +71,7 @@ type pointsLinesGen struct{}
 
 func (g *pointsLinesGen) Generate(ctx generator.GeneratorContext) generator.Problem {
 	if ctx.Grade4 {
-		return grade4PointsLinesProblem()
+		return grade4PointsLinesProblem(ctx.KPOrdinal)
 	}
 	return pointsLinesProblem()
 }
@@ -89,7 +89,7 @@ type angleMeasureGen struct{}
 
 func (g *angleMeasureGen) Generate(ctx generator.GeneratorContext) generator.Problem {
 	if ctx.Grade4 {
-		return grade4AngleMeasureProblem(ctx.Difficulty)
+		return grade4AngleMeasureProblem(ctx.KPOrdinal, ctx.Difficulty)
 	}
 	return angleMeasureProblem()
 }
@@ -288,7 +288,7 @@ type quadTypesGen struct{}
 
 func (g *quadTypesGen) Generate(ctx generator.GeneratorContext) generator.Problem {
 	if ctx.Grade4 {
-		return grade4QuadTypesProblem()
+		return grade4QuadTypesProblem(ctx.KPOrdinal)
 	}
 	return quadTypesProblem()
 }
@@ -297,7 +297,7 @@ type quadAreaGen struct{}
 
 func (g *quadAreaGen) Generate(ctx generator.GeneratorContext) generator.Problem {
 	if ctx.Grade4 {
-		return grade4QuadAreaProblem(ctx.Difficulty)
+		return grade4QuadAreaProblem(ctx.KPOrdinal, ctx.Difficulty)
 	}
 	scale := int(1 + ctx.Difficulty*5)
 	base := rand.Intn(max(1, scale*4)) + 5

@@ -68,5 +68,5 @@
 
   <!-- Footer -->
   <rect x="14" y="372" width="432" height="26" rx="6" fill="#1e293b"/>
-  <text x="230" y="389" text-anchor="middle" fill="#f1f5f9" font-size="11" font-weight="700" font-family="monospace">Every square is a rectangle and a rhombus.</text>
+  <text x="230" y="389" text-anchor="middle" fill="#f1f5f9" font-size="11" font-weight="700" font-family="monospace">Check parallel pairs, equal sides and 90° corners.</text>
 </svg>
