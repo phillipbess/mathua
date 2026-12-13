@@ -20,8 +20,9 @@ describe('private lesson progress', () => {
     const view = render(<LessonEvidence key="first" student="first" />)
     expect(authedFetch).not.toHaveBeenCalled()
     fireEvent.click(screen.getByRole('button', { name: 'View lesson progress' }))
-    expect(await screen.findByRole('heading', { name: 'Calculation · Not checked yet' })).toBeTruthy()
+    expect(await screen.findByRole('heading', { name: 'Calculation · Still needs an independent answer' })).toBeTruthy()
     expect(screen.getByText('0 independent · 1 with a clue · 1 corrected')).toBeTruthy()
+    expect(screen.getByText('Practice or helped work only; not an independent pass yet.')).toBeTruthy()
     expect(screen.getByText('Reasoning · Missed on first try')).toBeTruthy()
     expect(screen.getByText('First response · 5 × 20: 30 · 5 × 6: 100')).toBeTruthy()
     expect(screen.getByText('Application · Demonstrated')).toBeTruthy()
@@ -32,6 +33,32 @@ describe('private lesson progress', () => {
     expect(screen.queryByRole('region')).toBeNull()
     expect(screen.queryByText(/first response/i)).toBeNull()
     expect(authedFetch).toHaveBeenCalledTimes(1)
+  })
+
+  it('distinguishes helped-only skills from untried ones while preserving independent evidence after earlier help', async () => {
+    vi.mocked(authedFetch).mockResolvedValueOnce(Response.json({
+      dimensions: [
+        { dimension: 'component', status: 'unknown', attempts: 0, helped: 0, corrections: 0 },
+        { dimension: 'reasoning', status: 'unknown', attempts: 0, helped: 2, corrections: 0 },
+        { dimension: 'calculation', status: 'demonstrated', attempts: 1, helped: 1, corrections: 0, first: '92' },
+        { dimension: 'application', status: 'missed', attempts: 1, helped: 2, corrections: 1, first: '144' },
+      ],
+    }))
+    render(<LessonEvidence student="helped-cases" />)
+    fireEvent.click(screen.getByRole('button', { name: 'View lesson progress' }))
+
+    expect(await screen.findByRole('heading', { name: 'Multiplying by tens · Not checked yet' })).toBeTruthy()
+    expect(screen.getByText('0 independent · 0 with a clue · 0 corrected')).toBeTruthy()
+
+    expect(screen.getByRole('heading', { name: 'Reasoning · Still needs an independent answer' })).toBeTruthy()
+    expect(screen.getByText('0 independent · 2 with a clue · 0 corrected')).toBeTruthy()
+    expect(screen.getAllByText('Practice or helped work only; not an independent pass yet.')).toHaveLength(1)
+
+    expect(screen.getByRole('heading', { name: 'Calculation · Demonstrated' })).toBeTruthy()
+    expect(screen.getByText('1 independent · 1 with a clue · 0 corrected')).toBeTruthy()
+
+    expect(screen.getByRole('heading', { name: 'Application · Missed on first try' })).toBeTruthy()
+    expect(screen.getByText('1 independent · 2 with a clue · 1 corrected')).toBeTruthy()
   })
 
   it('closes the record and keeps it hidden when authorization changes', async () => {

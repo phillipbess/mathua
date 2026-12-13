@@ -495,8 +495,11 @@ export default function LessonEvidence({ student, parentToken }: { student: stri
       {items.map(item => {
         const first = formatFirstResponse(item.first)
         const practiceOnly = item.status === 'unknown' && item.attempts === 0 && (item.helped > 0 || item.corrections > 0)
+        const statusText = item.status === 'unknown' && item.attempts === 0 && item.helped > 0
+          ? 'Still needs an independent answer'
+          : verdict[item.status]
         return <div key={item.dimension} className="border-l-2 border-mathua-blue pl-3 min-w-0 break-words">
-          <h3 className="font-semibold">{label[item.dimension] ?? item.dimension} · {verdict[item.status]}</h3>
+          <h3 className="font-semibold">{label[item.dimension] ?? item.dimension} · {statusText}</h3>
           <p>{item.attempts} independent · {item.helped} with a clue · {item.corrections} corrected</p>
           {practiceOnly && <p className="text-mathua-secondary">Practice or helped work only; not an independent pass yet.</p>}
           {item.question && <blockquote>{item.question}</blockquote>}

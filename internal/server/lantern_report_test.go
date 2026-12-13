@@ -20,7 +20,7 @@ func TestGrade4ReviewReport(t *testing.T) {
 			} else if kind == "mixed" {
 				seedMixedHistory(t, h.app, a.ID)
 			} else {
-				seedReadyProducts(t,h.app,a.ID,6,25,27,42)
+				seedReadyProducts(t, h.app, a.ID, 6, 25, 27, 42)
 			}
 			open := func() map[string]any { return quizPost(t, h.mux, start, "{}", a.Token) }
 			q := open()

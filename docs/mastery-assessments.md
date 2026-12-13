@@ -58,9 +58,9 @@ retake policy (D5) needs the log; the dashboard needs only the latest.
   A's cheap read, at the cost of two things that can disagree.
 
 Recommended: **B**. The cost of an extra table is one insert; the cost of losing attempt
-history is being unable to enforce or explain a retake rule. Note that `quiz.Session.Attempts`
-already exists per session (`internal/quiz/quiz.go:19`) but is deleted on completion
-(`server.go:4583`) and lives in memory, so it is not a history today.
+history is being unable to enforce or explain a retake rule. The running quiz keeps its own attempts
+(`internal/quiz/quiz.go:35`). Completion removes that active session
+(`internal/server/server.go:4986`). Assessment history must come from the stored attempts.
 
 Carry into the ADR: attempts are an event log; "is an assessment currently required" is derived
 from it, not stored as a boolean that events must keep in sync.

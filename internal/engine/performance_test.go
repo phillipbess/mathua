@@ -349,8 +349,14 @@ func runReviewList(workers int, jobs []reviewJob, fn func(reviewJob) error) late
 	return collectLatencies(workers, len(jobs), func(i int) error { return fn(jobs[i]) })
 }
 
+// Each supported platform reads the same two counters for a process.
+type processCPUSample struct {
+	user, system time.Duration
+}
+
 func collectLatencies(workers, n int, fn func(i int) error) latencyResult {
-	beforeUser, beforeSys := cpuTime()
+	var before, after processCPUSample
+	before.read()
 	beforeRSS := rssMB()
 	start := time.Now()
 	var mu sync.Mutex
@@ -383,8 +389,8 @@ func collectLatencies(workers, n int, fn func(i int) error) latencyResult {
 	close(ch)
 	wg.Wait()
 	res.wall = time.Since(start)
-	afterUser, afterSys := cpuTime()
-	res.cpu = (afterUser - beforeUser) + (afterSys - beforeSys)
+	after.read()
+	res.cpu = (after.user - before.user) + (after.system - before.system)
 	res.rssMB = rssMB()
 	if beforeRSS > res.rssMB {
 		res.rssMB = beforeRSS
