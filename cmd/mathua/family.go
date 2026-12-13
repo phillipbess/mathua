@@ -51,6 +51,14 @@ func familyHTTP(next http.Handler, port int) http.Handler {
 		w.Header().Set("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
 		if strings.HasPrefix(r.URL.Path, "/api/") {
 			w.Header().Set("Cache-Control", "no-store")
+		} else if !strings.HasPrefix(r.URL.Path, "/_next/static/") {
+			// These URLs survive a rollback. An older file date does not
+			// identify the bytes in the running package. Let the versioned
+			// worker own offline copies and always serve the active files.
+			w.Header().Set("Cache-Control", "no-store")
+			if r.Method == http.MethodGet || r.Method == http.MethodHead {
+				r.Header.Del("If-Modified-Since")
+			}
 		}
 		if r.URL.Path == "/" {
 			http.Redirect(w, r, "/learn", http.StatusTemporaryRedirect)

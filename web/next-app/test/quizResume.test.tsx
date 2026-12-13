@@ -374,7 +374,7 @@ describe('Resume UI recovery for lesson checks and routine quizzes', () => {
     // Practice submit transitions to model with new work_id; skip echoes model work_id.
     fireEvent.change(screen.getByLabelText('Your answer'), { target: { value: '123' } })
     fireEvent.click(screen.getByRole('button', { name: /check answer/i }))
-    const contBtn = await screen.findByRole('button', { name: /Continue without scoring this one/i })
+    const contBtn = await screen.findByRole('button', { name: 'Continue without scoring' })
     fireEvent.click(contBtn)
 
     expect(await screen.findByText('120 + 18 = ?')).toBeInTheDocument()

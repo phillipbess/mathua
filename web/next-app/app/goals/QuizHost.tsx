@@ -939,7 +939,7 @@ export default function QuizHost({ lesson, resume = false }: { lesson?: 'lantern
 
   return (
     <>
-      <SectionHeader label={practice ? 'Guided practice' : `Quiz question ${quizCount}${quizQuestionsTotal > 0 ? ` of ${quizQuestionsTotal}` : ''}`} title={product && !practice ? 'Multiplication check' : quizConceptName} />
+      <SectionHeader label={practice ? 'Guided practice' : `Quiz question ${quizCount}${quizQuestionsTotal > 0 ? ` of ${quizQuestionsTotal}` : ''}`} title={product ? (practice ? 'Split each row' : 'Multiplication check') : quizConceptName} />
       <div className="max-w-2xl mx-auto min-w-0 overflow-hidden px-2 sm:px-0">
         <div className={familyActive ? checkStyles.metaBar : 'mb-4 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-mono text-mathua-muted justify-center'}>
           <span className={familyActive ? checkStyles.metaPill : (quizAccuracy.correct / Math.max(quizAccuracy.total, 1) >= 0.7 ? 'text-mathua-green' : '')}>
@@ -992,7 +992,7 @@ export default function QuizHost({ lesson, resume = false }: { lesson?: 'lantern
                 ? `${checkStyles.secondaryButton} min-h-12 w-full`
                 : 'min-h-12 w-full sm:w-auto px-4 py-2 border border-mathua-blue text-sm text-center whitespace-normal break-words leading-snug disabled:opacity-50'}
             >
-              Continue without scoring this one
+              Continue without scoring
             </button>
           ) : !quizLastResult ? (
             <>

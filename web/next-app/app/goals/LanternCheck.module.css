@@ -228,6 +228,7 @@
 }
 
 .choiceOption input[type="radio"] {
+  color-scheme: light;
   width: 17px;
   height: 17px;
   accent-color: #101b35;
@@ -285,7 +286,9 @@
 }
 
 .card .primary:disabled {
-  opacity: 0.55;
+  color: #384962;
+  background: #e6decd;
+  border-color: #c2b59e;
   cursor: default;
 }
 
@@ -306,7 +309,9 @@
 }
 
 .card .secondary:disabled {
-  opacity: 0.55;
+  color: #384962;
+  background: #e6decd;
+  border-color: #c2b59e;
   cursor: default;
 }
 

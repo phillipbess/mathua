@@ -243,9 +243,13 @@ func main() {
 	flag.Bool("serve", false, "run web server (accepted for compatibility; the server always starts)")
 	port := flag.Int("port", 8080, "web server port")
 	noAuth := flag.Bool("no-auth", false, "disable authentication (dev mode)")
+	supervised := flag.Bool("family-supervised", false, "stop the local family service when its launcher closes the input pipe")
 	repairGrading := flag.Bool("repair-grading", false, "re-grade persisted attempts, repair grader false negatives, then exit")
 	repairDryRun := flag.Bool("repair-grading-dry-run", false, "report grading repairs without writing, then exit")
 	flag.Parse()
+	if err := familyRuntime(*supervised, *noAuth, *repairGrading || *repairDryRun, flag.Arg(0)); err != nil {
+		log.Fatal(err)
+	}
 
 	// Subcommands run before anything else is loaded. They are operator tools: someone with
 	// shell access to the box, not someone with a token. That distinction is the whole reason
@@ -254,6 +258,12 @@ func main() {
 	// this code.
 	if len(flag.Args()) > 0 {
 		switch flag.Arg(0) {
+		case "family":
+			if err := familyCommand(flag.Args()[1:], os.Stdin); err != nil {
+				fmt.Fprintln(os.Stderr, err)
+				os.Exit(1)
+			}
+			return
 		case "admin":
 			if err := adminCommand(flag.Args()[1:]); err != nil {
 				fmt.Fprintf(os.Stderr, "error: %v\n", err)
@@ -619,6 +629,9 @@ func main() {
 
 	quit := make(chan os.Signal, 1)
 	signal.Notify(quit, syscall.SIGINT, syscall.SIGTERM)
+	if *supervised {
+		go familySupervisor(os.Stdin, quit)
+	}
 	<-quit
 	fmt.Println("\nshutting down gracefully...")
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)

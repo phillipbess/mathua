@@ -248,10 +248,13 @@ export default function OnboardPage() {
   // Next question staged from the submit response, revealed by goNext(),
   // never fetched. Cleared on advance, so double-press is a no-op.
   const pendingNext = useRef<{ question: string; conceptId: string; conceptName: string; format: AnswerFormat } | null>(null)
-  // Whether the last attempt was an admitted unknown. A retry that forgets this
-  // posts an empty graded answer, so the learner is marked wrong for a question
-  // they said they could not answer.
-  const lastAttemptDontKnow = useRef(false)
+  // A retry must repeat the same operation. Time waiting for the local
+  // service to restart is not time spent solving the problem.
+  const lastAttempt = useRef<{
+    action: 'answer' | 'skip' | 'another'
+    dontKnow: boolean
+    elapsed?: number
+  }>({ action: 'answer', dontKnow: false })
   const questionShownAt = useRef<number | null>(null)
   const [conceptName, setConceptName] = useState('')
   const [questionCount, setQuestionCount] = useState(0)
@@ -661,17 +664,34 @@ export default function OnboardPage() {
     }
   }
 
-  async function submitAnswer(dontKnow = false) {
+  // A response can disappear after the server has advanced the probe.
+  // Never submit an old answer or a second skip against the new question.
+  async function recoverFamilyProbe(status?: number) {
+    if (status === 409 && sessionId.current) {
+      await resumeDiagnostic(sessionId.current)
+      return true
+    }
+    if (status !== 404) return false
+    clearFamilySession(familyOwnerRef.current || currentFamilyOwnerId())
+    setHasPaused(false)
+    setResumeApplied(true)
+    setStep('welcome')
+    setFamilyError('')
+    setLoading(false)
+    return true
+  }
+
+  async function submitAnswer(dontKnow = false, originalTime?: number) {
     // One answer per question. The field's Enter listener can call this while the
     // previous submit is in flight or its feedback is showing.
     if (loading || lastResult || finished) return
     if (!dontKnow && !answerInput.trim()) return
     setLoading(true)
     setSubmitError(null)
-    lastAttemptDontKnow.current = dontKnow
     try {
       const answer = dontKnow ? '' : answerInput.trim()
-      const elapsed = Math.max(0.5, (Date.now() - (questionShownAt.current ?? Date.now())) / 1000)
+      const elapsed = originalTime ?? Math.max(0.5, (Date.now() - (questionShownAt.current ?? Date.now())) / 1000)
+      lastAttempt.current = { action: 'answer', dontKnow, elapsed }
       const data = await submitGoalAnswer(sessionId.current, conceptId.current, answer, elapsed, dontKnow, ...probeArgs())
       pendingProbe.current = data.work_id
       const correct = data.correct || false
@@ -744,15 +764,7 @@ export default function OnboardPage() {
           // offers the restart, which is the only honest option left.
         }
       }
-      if (isFamily && getErrorStatus(e) === 404) {
-        clearFamilySession(familyOwnerRef.current || currentFamilyOwnerId())
-        setHasPaused(false)
-        setResumeApplied(true)
-        setStep('welcome')
-        setFamilyError('')
-        setLoading(false)
-        return
-      }
+      if (isFamily && await recoverFamilyProbe(getErrorStatus(e))) return
       setSubmitError(toSubmitError(e, 'Failed to submit answer.'))
       setLoading(false)
     }
@@ -814,6 +826,7 @@ export default function OnboardPage() {
 
   async function retryQuestion() {
     if (loading || !retryConcept) return
+    if (isFamily) lastAttempt.current = { action: 'another', dontKnow: false }
     setLoading(true)
     setSubmitError(null)
     try {
@@ -830,6 +843,7 @@ export default function OnboardPage() {
       setLastResult(null)
       setAnswerInput('')
     } catch (e) {
+      if (isFamily && await recoverFamilyProbe(getErrorStatus(e))) return
       setSubmitError(toSubmitError(e, 'Failed to retry question.'))
     } finally {
       setLoading(false)
@@ -838,6 +852,7 @@ export default function OnboardPage() {
 
   async function skipAnswer() {
     if (skipCount >= MAX_SKIPS || loading) return
+    if (isFamily) lastAttempt.current = { action: 'skip', dontKnow: false }
     setLoading(true)
     setSubmitError(null)
     try {
@@ -855,6 +870,7 @@ export default function OnboardPage() {
       }
       applyQuestion(data.question || '', data.concept_id || '', data.concept_name || '', formatForQuestion(data))
     } catch (e) {
+      if (isFamily && await recoverFamilyProbe(getErrorStatus(e))) return
       setSubmitError(toSubmitError(e, 'Failed to skip question.'))
     } finally {
       setLoading(false)
@@ -975,7 +991,12 @@ export default function OnboardPage() {
               onInputChange={setAnswerInput}
               onSubmit={() => { void submitAnswer(false) }}
               onDontKnow={() => { void submitAnswer(true) }}
-              onRetrySubmit={() => { void submitAnswer(lastAttemptDontKnow.current) }}
+              onRetrySubmit={() => {
+                const { action, dontKnow, elapsed } = lastAttempt.current
+                if (action === 'skip') void skipAnswer()
+                else if (action === 'another') void retryQuestion()
+                else void submitAnswer(dontKnow, isFamily ? elapsed : undefined)
+              }}
               onNext={goNext}
               done={finished}
               answerFormat={answerFormat}

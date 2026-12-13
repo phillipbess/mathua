@@ -16,6 +16,7 @@ import ChoiceOptions from '../../components/ChoiceOptions'
 import { stemWithoutChoices } from '../../lib/choices'
 import { domainLabels, type DomainInfo } from './domains'
 import { MathAnswerInput, type MathFocusHandle } from '@/components/math/MathInput'
+import { classifyFailure } from '../../lib/failure'
 import { focusClearOfTabs } from '../../lib/focusClearOfTabs'
 import { Observatory } from '../../components/nightfall/Observatory'
 import nightfall from './Nightfall.module.css'
@@ -395,6 +396,8 @@ export function DiagnosticStep({
   const shownNumber = progress ? progress.answered + (lastResult ? 0 : 1) : questionCount
 
   if (family) {
+    const failure = submitError && classifyFailure(submitError)
+    const interrupted = failure?.retryable && failure.kind !== 'throttled'
     const count = progress && progress.probe_budget >= shownNumber
       ? `Question ${shownNumber} of up to ${progress.probe_budget}`
       : `Question ${shownNumber}`
@@ -410,9 +413,9 @@ export function DiagnosticStep({
           )}
           {!lastResult && !done && (
             <>
-              <ChoiceOptions question={question} value={answerInput} onPick={onInputChange} disabled={loading} />
+              <ChoiceOptions question={question} value={answerInput} onPick={onInputChange} disabled={loading || interrupted} />
               <form
-                onSubmit={e => { e.preventDefault(); onSubmit() }}
+                onSubmit={e => { e.preventDefault(); if (!interrupted) onSubmit() }}
                 className={nightfall.form}
               >
                 <label htmlFor="onboard-answer" className="sr-only">Your answer</label>
@@ -420,9 +423,9 @@ export function DiagnosticStep({
                   id="onboard-answer"
                   value={answerInput}
                   onChange={onInputChange}
-                  onSubmit={onSubmit}
+                  onSubmit={interrupted ? undefined : onSubmit}
                   conceptId={conceptId}
-                  disabled={loading}
+                  disabled={loading || interrupted}
                   status="default"
                   nativeNumber
                   showPalette={false}
@@ -430,55 +433,61 @@ export function DiagnosticStep({
                   placeholder="Your answer..."
                   focusRef={inputRef}
                 />
-                <button
-                  type="submit"
-                  disabled={!answerInput.trim() || loading}
-                  className={nightfall.primary}
-                >
-                  Check answer
-                </button>
+                {!interrupted && (
+                  <button
+                    type="submit"
+                    disabled={!answerInput.trim() || loading}
+                    className={nightfall.primary}
+                  >
+                    Check answer
+                  </button>
+                )}
               </form>
-              <button
-                type="button"
-                onClick={onDontKnow}
-                disabled={loading}
-                className={nightfall.secondary}
-              >
-                {loading ? 'Moving on…' : "I don't know"}
-              </button>
-              <div className={nightfall.hintRow}>
-                <p className={nightfall.hint}>Enter one whole number.</p>
-              </div>
-              <div className={nightfall.actionRow}>
-                {skipsLeft > 0 ? (
+              {!interrupted && (
+                <>
                   <button
                     type="button"
-                    onClick={onSkip}
+                    onClick={onDontKnow}
                     disabled={loading}
-                    className={nightfall.inlineAction}
+                    className={nightfall.secondary}
                   >
-                    Skip broken question
+                    {loading ? 'Moving on…' : "I don't know"}
                   </button>
-                ) : <span />}
-                <ReportButton
-                  key={`diag-${shownNumber}-${question}`}
-                  conceptId={conceptId}
-                  kind="question"
-                  question={question}
-                  source="diagnostic"
-                  sessionId={sessionId}
-                  answerGiven={answerInput}
-                  answerHint={answerFormat.hint}
-                  answerInputMode={answerFormat.inputMode}
-                />
-              </div>
+                  <div className={nightfall.hintRow}>
+                    <p className={nightfall.hint}>Enter one whole number.</p>
+                  </div>
+                  <div className={nightfall.actionRow}>
+                    {skipsLeft > 0 ? (
+                      <button
+                        type="button"
+                        onClick={onSkip}
+                        disabled={loading}
+                        className={nightfall.inlineAction}
+                      >
+                        Skip broken question
+                      </button>
+                    ) : <span />}
+                    <ReportButton
+                      key={`diag-${shownNumber}-${question}`}
+                      conceptId={conceptId}
+                      kind="question"
+                      question={question}
+                      source="diagnostic"
+                      sessionId={sessionId}
+                      answerGiven={answerInput}
+                      answerHint={answerFormat.hint}
+                      answerInputMode={answerFormat.inputMode}
+                    />
+                  </div>
+                </>
+              )}
             </>
           )}
 
           {lastResult && (
             <div className={`${nightfall.verdict} ${lastResult.correct ? nightfall.verdictCorrect : nightfall.verdictMissed}`}>
               <KatexContent>{lastResult.feedback}</KatexContent>
-              {!lastResult.correct && !done && retryAvailable && (
+              {!lastResult.correct && !done && !interrupted && retryAvailable && (
                 <button
                   type="button"
                   onClick={onRetryQuestion}
@@ -491,7 +500,22 @@ export function DiagnosticStep({
             </div>
           )}
 
-          {submitError ? (
+          {interrupted ? (
+            <div className={nightfall.interrupted}>
+              <p role="alert">
+                Nightfall didn’t answer. Keep this page open. Ask a grown-up to check that Nightfall is running, then try again.
+              </p>
+              <button
+                type="button"
+                ref={focusClearOfTabs}
+                className={nightfall.primary}
+                disabled={loading}
+                onClick={onRetrySubmit ?? onSubmit}
+              >
+                Retry
+              </button>
+            </div>
+          ) : submitError ? (
             <div className="mt-4">
               <SubmitErrorBlock
                 error={submitError}

@@ -70,6 +70,19 @@ func (s *Server) studyChoice(id string, exclude []string, nextTask nextChoice) (
 		}
 	}
 
+	// Excluding a concept can reorder the whole recommendation, even
+	// dropping a ready quiz behind a different prerequisite. If only
+	// an alternative is finished, keep the native primary and its reason.
+	if !isWall(*resp.Primary) {
+		available := make([]scheduler.Recommendation, 0, len(resp.Alternatives))
+		for _, alternative := range resp.Alternatives {
+			if !isWall(alternative) {
+				available = append(available, alternative)
+			}
+		}
+		resp.Alternatives = available
+		return resp, nil
+	}
 	next, err := nextTask(id, append(exclude, productConcept))
 	if err == nil && next.Primary != nil && next.Primary.ID == "graph" {
 		// Excluding the only available exercise is not evidence of mastery.

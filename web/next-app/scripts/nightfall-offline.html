@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Open Nightfall again</title>
+    <style>
+      * { box-sizing: border-box }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        min-height: 100svh;
+        display: grid;
+        place-items: center;
+        padding: 1rem;
+        color: #172843;
+        font: 1.0625rem/1.55 system-ui, sans-serif;
+        background:
+          radial-gradient(circle at 20% 18%, #ffe1a1 1.5px, transparent 2px),
+          radial-gradient(circle at 65% 12%, #fffbdf 1px, transparent 2px),
+          radial-gradient(circle at 80% 21%, #c9e5ff 1.5px, transparent 2px),
+          radial-gradient(ellipse at 60% 100%, #284268, #101b35 72%);
+      }
+      main {
+        width: min(100%, 27rem);
+        padding: clamp(1rem, 5vw, 2rem);
+        border-radius: 1.5rem;
+        border: 1px solid #e6cc99;
+        background: #fff9ec;
+        box-shadow: 0 1.25rem 4.5rem #08122580;
+      }
+      h1 { margin: 0; font: 500 clamp(1.625rem, 6vw, 2rem)/1.16 Georgia, serif }
+      p { margin: 1rem 0 1.5rem }
+      a {
+        display: block;
+        border-radius: .75rem;
+        background: #172843;
+        color: #fff9ec;
+        padding: .75rem;
+        text-align: center;
+        font-weight: 650;
+        text-decoration: none;
+      }
+      a:focus-visible { outline: 3px solid #98601b; outline-offset: 4px }
+      a:hover { background: #253d64 }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Let’s get back to Nightfall</h1>
+      <p>Ask a grown-up to check that Nightfall is open on this computer. Then try again.</p>
+      <a href="/learn">Try again</a>
+    </main>
+  </body>
+</html>

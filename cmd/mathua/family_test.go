@@ -3,10 +3,36 @@ package main
 import (
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
+
+func TestGrade4FamilyRollback(t *testing.T) {
+	dir := t.TempDir()
+	app := familyHTTP(nextStaticFS(dir), 44319)
+	for path, file := range map[string]string{
+		"/learn": "learn.html", "/sw.js": "sw.js", "/offline": "offline.html", "/learn.txt": "learn.txt",
+	} {
+		name := filepath.Join(dir, file)
+		if err := os.WriteFile(name, []byte("current package"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		stamp := time.Unix(1600000000, 0)
+		if err := os.Chtimes(name, stamp, stamp); err != nil {
+			t.Fatal(err)
+		}
+		req := httptest.NewRequest("GET", "http://127.0.0.1:44319"+path, nil)
+		req.Header.Set("If-Modified-Since", stamp.Add(time.Hour).UTC().Format(http.TimeFormat))
+		w := httptest.NewRecorder()
+		app.ServeHTTP(w, req)
+		if w.Code != 200 || w.Body.String() != "current package" {
+			t.Errorf("a browser with newer timestamps missed %s after rollback, status %d", path, w.Code)
+		}
+	}
+}
 
 func TestGrade4LocalService(t *testing.T) {
 	if serverAddress(44319, true) != "127.0.0.1:44319" || serverAddress(44319, false) != ":44319" {
@@ -21,6 +47,9 @@ func TestGrade4LocalService(t *testing.T) {
 		{"127.0.0.1:44319", "/api/next", "", 200},
 		{"127.0.0.1:44319", "/api/quiz/draft", "http://127.0.0.1:44319", 200},
 		{"localhost:44319", "/learn", "http://localhost:44319", 200},
+		{"localhost:44319", "/sw.js", "", 200},
+		{"localhost:44319", "/offline", "", 200},
+		{"localhost:44319", "/learn/__next._full.txt", "", 200},
 		{"example.invalid", "/learn", "", 403},
 		{"127.0.0.1:44319", "/learn", "https://example.invalid", 403},
 	} {
@@ -41,6 +70,9 @@ func TestGrade4LocalService(t *testing.T) {
 		}
 		if strings.HasPrefix(tc.path, "/api/") && w.Header().Get("Cache-Control") != "no-store" {
 			t.Fatal("cacheable")
+		}
+		if w.Code == 200 && !strings.HasPrefix(tc.path, "/api/") && w.Header().Get("Cache-Control") != "no-store" {
+			t.Errorf("an updated file can reuse a stale response at %s", tc.path)
 		}
 	}
 }

@@ -66,6 +66,20 @@
   overflow-wrap: break-word;
 }
 
+.interrupted {
+  margin-top: 14px;
+  padding: 14px;
+  background: #fff0ce;
+  color: #192b48;
+  border: 1px solid #c79c50;
+  border-radius: 16px;
+  font: 500 16px/1.5 system-ui, sans-serif;
+}
+
+.interrupted p {
+  margin: 0 0 12px;
+}
+
 .form {
   display: flex;
   flex-direction: column;
@@ -82,6 +96,13 @@
   font-size: 18px;
   border-radius: 12px;
   scroll-margin-bottom: 96px;
+}
+
+.card input:disabled {
+  opacity: 1;
+  color: #374f69;
+  -webkit-text-fill-color: #374f69;
+  background: #f3f0e9;
 }
 
 .card input::placeholder {

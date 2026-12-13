@@ -470,7 +470,7 @@ export default function LanternLesson({ initial }: { initial: LanternPage }) {
                 id="lantern-method"
                 type="text"
                 className={styles.methodInput}
-                placeholder="Optional — share your method"
+                placeholder="Share your method"
                 maxLength={280}
                 value={method}
                 onChange={e => edit(value, e.target.value)}

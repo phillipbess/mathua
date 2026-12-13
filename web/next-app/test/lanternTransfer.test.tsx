@@ -74,7 +74,7 @@ describe('LanternLesson transfer, context and validation UX', () => {
       const methodInput = screen.getByRole('textbox', { name: 'How did you work it out? (optional)' })
       expect(answerInput).toHaveValue('')
       expect(methodInput).toHaveValue('')
-      expect(methodInput).toHaveAttribute('placeholder', 'Optional — share your method')
+      expect(methodInput).toHaveAttribute('placeholder', 'Share your method')
       expect(screen.getByRole('button', { name: 'Need a hint?' })).toBeInTheDocument()
 
       const text = container.textContent ?? ''

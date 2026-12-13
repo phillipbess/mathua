@@ -81,6 +81,106 @@ afterEach(() => {
 })
 
 describe('Nightfall Grade 4 starting check on /onboard', () => {
+  it.each([
+    ['Skip broken question', 409], ['Let me try again', 409], ['Check answer', 409],
+    ['Skip broken question', 404], ['Let me try again', 404], ['Check answer', 404],
+  ] as const)('recovers the current task after %s committed but the reply was lost (%i)', async (action, status) => {
+    const first = {
+      session_id: 'committed', concept_id: 'arith.add.single', question: '4 + 5 = ?',
+      grading_type: 'numeric', work_id: 'probe-1', done: false,
+    }
+    const next = { ...first, question: '8 + 7 = ?', work_id: 'probe-2' }
+    const lost = new TypeError('Failed to fetch')
+    const stale = Object.assign(new Error('Reopen the current question.'), { status })
+    vi.mocked(api.startGoalDiagnostic).mockResolvedValueOnce(first as never)
+    vi.mocked(api.resumeGoalDiagnostic).mockResolvedValueOnce(next as never)
+    if (action === 'Let me try again') {
+      vi.mocked(api.submitGoalAnswer).mockResolvedValueOnce({
+        ...next, correct: false, feedback: 'Look again', retry_available: true,
+      } as never)
+      vi.mocked(api.retryGoalQuestion).mockRejectedValueOnce(lost).mockRejectedValueOnce(stale)
+    } else if (action === 'Skip broken question') {
+      vi.mocked(api.skipGoalQuestion).mockRejectedValueOnce(lost).mockRejectedValueOnce(stale)
+    } else {
+      vi.mocked(api.submitGoalAnswer).mockRejectedValueOnce(lost).mockRejectedValueOnce(stale)
+    }
+    render(<OnboardPage />)
+    fireEvent.click(screen.getByRole('button', { name: 'Begin' }))
+    await screen.findByText(first.question)
+    typeAnswer(await findAnswerField(), '2')
+    if (action === 'Let me try again') fireEvent.click(screen.getByRole('button', { name: 'Check answer' }))
+    fireEvent.click(await screen.findByRole('button', { name: action }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Retry' }))
+    if (status === 409) {
+      await screen.findByText(next.question)
+      expect(api.resumeGoalDiagnostic).toHaveBeenCalledExactlyOnceWith('committed')
+      expect(await findAnswerField()).toHaveValue('')
+    } else {
+      expect(await screen.findByRole('link', { name: 'Back to Learn' })).toHaveAttribute('href', '/learn')
+      expect(api.resumeGoalDiagnostic).not.toHaveBeenCalled()
+    }
+    expect(screen.queryByText(/restart check/i)).toBeNull()
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(api.startGoalDiagnostic).toHaveBeenCalledTimes(1)
+    expect(api.skipGoalQuestion).toHaveBeenCalledTimes(action === 'Skip broken question' ? 2 : 0)
+    expect(api.retryGoalQuestion).toHaveBeenCalledTimes(action === 'Let me try again' ? 2 : 0)
+    expect(api.submitGoalAnswer).toHaveBeenCalledTimes(action === 'Check answer' ? 2 : action === 'Let me try again' ? 1 : 0)
+  })
+
+  it.each(['Check answer', "I don't know", 'Skip broken question', 'Let me try again'])(
+    'retries only the original action after losing the local service during %s',
+    async action => {
+      const first = {
+        session_id: 'offline', concept_id: 'arith.add.single', question: '4 + 5 = ?',
+        grading_type: 'numeric', work_id: 'probe-1', done: false,
+      }
+      const next = { ...first, question: '7 + 3 = ?', work_id: 'probe-2', correct: true, feedback: 'Correct!' }
+      vi.mocked(api.startGoalDiagnostic).mockResolvedValueOnce(first as never)
+      const failure = new TypeError('Failed to fetch')
+      if (action === 'Let me try again') {
+        vi.mocked(api.submitGoalAnswer).mockResolvedValueOnce({
+          ...next, correct: false, feedback: 'Look again', retry_available: true,
+        } as never)
+        vi.mocked(api.retryGoalQuestion).mockRejectedValueOnce(failure).mockResolvedValueOnce(next as never)
+      } else if (action === 'Skip broken question') {
+        vi.mocked(api.skipGoalQuestion).mockRejectedValueOnce(failure).mockResolvedValueOnce(next as never)
+      } else {
+        vi.mocked(api.submitGoalAnswer).mockRejectedValueOnce(failure).mockResolvedValueOnce(next as never)
+      }
+
+      render(<OnboardPage />)
+      fireEvent.click(screen.getByRole('button', { name: 'Begin' }))
+      await screen.findByText(first.question)
+      typeAnswer(await findAnswerField(), '9')
+      if (action === 'Let me try again') {
+        fireEvent.click(screen.getByRole('button', { name: 'Check answer' }))
+      }
+      fireEvent.click(await screen.findByRole('button', { name: action }))
+      expect(await screen.findByRole('alert')).toHaveTextContent(/keep this page open/i)
+      expect(screen.queryByText('Failed to fetch')).toBeNull()
+      expect(screen.queryByRole('button', { name: 'Restart check' })).toBeNull()
+      expect(screen.queryByRole('button', { name: 'Skip broken question' })).toBeNull()
+      expect(screen.queryByRole('button', { name: 'Check answer' })).toBeNull()
+      if (action !== 'Let me try again') expect(await findAnswerField()).toBeDisabled()
+      fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
+      await screen.findByText(action === 'Check answer' ? 'Correct!' : next.question)
+      expect(screen.queryByRole('alert')).toBeNull()
+      if (action === 'Let me try again') {
+        expect(api.retryGoalQuestion).toHaveBeenCalledTimes(2)
+        expect(api.submitGoalAnswer).toHaveBeenCalledTimes(1)
+      } else if (action === 'Skip broken question') {
+        expect(api.skipGoalQuestion).toHaveBeenCalledTimes(2)
+        expect(api.submitGoalAnswer).not.toHaveBeenCalled()
+      } else {
+        const calls = vi.mocked(api.submitGoalAnswer).mock.calls
+        expect(calls).toHaveLength(2)
+        expect(calls[0]).toEqual(calls[1])
+        expect(calls[0][2]).toBe(action === 'Check answer' ? '9' : '')
+        expect(calls[0][4]).toBe(action !== 'Check answer')
+      }
+    },
+  )
+
   it('starts native arith.mult.double diagnostic after guest auth, supports answer, dontKnow, broken skip and natural finish to /learn', async () => {
     vi.mocked(api.startGoalDiagnostic).mockResolvedValueOnce({
       session_id: 'fam-diag-1',

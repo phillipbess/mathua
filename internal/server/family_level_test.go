@@ -82,6 +82,29 @@ func TestGrade4PlacementLevels(t *testing.T) {
 	}
 }
 
+func TestGrade4PlacementSkipRecovery(t *testing.T) {
+	h, reboot := durableFixture(t, true)
+	tok, id := quizGuest(t, h.mux)
+	const path = "/api/goal/diagnostic"
+	q := quizPost(t, h.mux, path, `{"concept_ids":["arith.mult.double"]}`, tok)
+	sid := lanternString(q, "session_id")
+	body, _ := json.Marshal(map[string]any{"session_id": sid, "work_id": q["work_id"]})
+	next := quizPost(t, h.mux, path+"/skip", string(body), tok)
+	if next["work_id"] == q["work_id"] || next["question"] == nil {
+		t.Fatal("skip did not advance")
+	}
+	h = reboot()
+	if code, _ := postJSONRaw(t, h.mux, path+"/skip", string(body), tok); code != 409 {
+		t.Fatalf("expected stale skip, got %d", code)
+	}
+	resume, _ := json.Marshal(map[string]any{"session_id": sid})
+	current := quizPost(t, h.mux, path+"/resume", string(resume), tok)
+	rows, err := h.db.GetAttemptsForStudent(id)
+	if err != nil || len(rows) != 0 || next["work_id"] != current["work_id"] || next["question"] != current["question"] {
+		t.Fatal("resuming a committed skip must preserve the next task without recording evidence")
+	}
+}
+
 func TestGrade4PlacementReplay(t *testing.T) {
 	h, reboot := durableFixture(t, true)
 	tok, id := quizGuest(t, h.mux)

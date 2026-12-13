@@ -62,3 +62,28 @@ func TestGrade4LanternNextWithoutRepeat(t *testing.T) {
 		t.Fatalf("fresh practice: %+v", p)
 	}
 }
+
+func TestGrade4NextKeepsEligibleMixedCheck(t *testing.T) {
+	h, reopen := durableFixture(t, true)
+	who := h.profile(t, true)
+	seedMixedHistory(t, h.app, who.ID)
+	before := captureGrade4Storage(t, h.app, who.ID)
+	for i := 0; i < 2; i++ {
+		decision, err := h.app.eng.RecommendNext(who.ID, nil)
+		if err != nil || decision.Primary == nil {
+			t.Fatal("missing native choice", err)
+		}
+		view := nextForLantern(t, h.mux, who.Token)
+		t.Logf("native %s %s, family %s %s", decision.Primary.Kind, decision.Primary.Action.Href, view.Primary.Kind, view.Primary.Action.Href)
+		if decision.Primary.Kind != scheduler.KindMasteryCheck || decision.Primary.Action != view.Primary.Action {
+			t.Errorf("the original recommendation must reach Home")
+		}
+		for _, alternative := range view.Alternatives {
+			if alternative.ConceptID == productConcept {
+				t.Error("completed practice resurfaced as an alternative")
+			}
+		}
+		assertGrade4StorageUnchanged(t, h.app, who.ID, before)
+		h = reopen()
+	}
+}
