@@ -1258,11 +1258,24 @@ export interface PracticeQuestion {
 }
 
 type LanternFact = 'groups' | 'fact2' | 'fact3' | 'fact4' | 'fact6'
+export type LanternItemRecord = {
+  rows?: number
+  width?: number
+  context?: string
+  first?: string
+  method?: string
+  assisted?: boolean
+  hint?: boolean
+  repaired?: boolean
+  done?: boolean
+}
 export type LanternPage = {
   step: LanternFact | `model-${LanternFact}` | `retry-${LanternFact}`
     | 'pair4' | 'pair3' | 'tens' | 'units' | 'bundles' | 'explainTen' | 'check4' | 'smaller' | 'check3'
     | 'amber' | 'total' | 'independent' | 'done' | 'pause' | 'quiz' | 'return'
     | 'wall23' | 'wall23-meaning' | 'wall23-amber' | 'wall23-total' | 'wall23-done'
+    | 'transfer' | 'transfer-done' | 'context' | 'context-done'
+    | 'check-7x4' | 'check-7x20' | 'check-combine7'
   rows?: number
   width?: number
   first?: string
@@ -1272,14 +1285,50 @@ export type LanternPage = {
   wall23_first?: string
   wall23_assisted?: boolean
   wall23_repaired?: boolean
+  draft?: string
+  revision?: number
+  method?: string
+  hint_shown?: boolean
+  example_shown?: boolean
+  reason?: string
+  next_href?: string
+  next_label?: string
+  evidence?: string[]
+  items?: Record<string, LanternItemRecord>
 }
 
-export async function checkLantern(step: LanternPage['step'], answer: string): Promise<{ correct?: boolean, lantern: LanternPage }> {
+export async function checkLantern(
+  step: LanternPage['step'],
+  answer: string,
+  opts?: { action?: 'draft' | 'hint', draft?: string, method?: string, revision?: number },
+): Promise<{ correct?: boolean, invalid_count?: boolean, error?: string, lantern: LanternPage }> {
+  const payload = {
+    step,
+    answer,
+    ...(opts?.action ? { action: opts.action } : {}),
+    ...(opts?.revision !== undefined ? { revision: opts.revision } : {}),
+    ...(opts?.draft !== undefined ? { draft: opts.draft } : {}),
+    ...(opts?.method !== undefined ? { method: opts.method } : {}),
+  }
   const res = await authedFetch(`${API_BASE}/api/study/lantern`, {
+    keepalive: opts?.action === 'draft',
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
-    body: JSON.stringify({ step, answer }),
+    body: JSON.stringify(payload),
   })
+  if (res.status === 400) {
+    const bodyRes = typeof res.clone === 'function' ? res.clone() : res
+    try {
+      const data = await bodyRes.json() as { invalid_count?: boolean, error?: string, lantern?: LanternPage }
+      if (data && data.invalid_count === true && data.lantern) {
+        return {
+          invalid_count: true,
+          error: data.error || 'Enter one whole number.',
+          lantern: data.lantern,
+        }
+      }
+    } catch { /* fall through to throwWithResponse */ }
+  }
   if (!res.ok) await throwWithResponse(res, 'Could not save practice')
   return res.json()
 }

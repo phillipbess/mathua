@@ -2,6 +2,7 @@ package server
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"strings"
 
@@ -13,6 +14,12 @@ import (
 // prompts are practice. Only assessments can add independent quiz evidence.
 const lanternBookmark = "study_lantern"
 
+const (
+	maxLanternCountLen = 64
+
+	maxLanternMethodLen = 280
+)
+
 func tableEvidence(rows []storage.AttemptEntry) map[string]storage.AttemptEntry {
 	facts := map[string]storage.AttemptEntry{}
 	for _, row := range rows {
@@ -23,28 +30,103 @@ func tableEvidence(rows []storage.AttemptEntry) map[string]storage.AttemptEntry 
 	return facts
 }
 
-func knownProduct(facts map[string]storage.AttemptEntry, a, b int) bool {
+func latestTableFact(facts map[string]storage.AttemptEntry, a, b int) storage.AttemptEntry {
 	f := facts[arithmetic.MultiplicationProblem(a, b).Question]
 	rev := facts[arithmetic.MultiplicationProblem(b, a).Question]
 	if newerTableAttempt(rev, f) {
 		f = rev
 	}
-	return f.Correct
+	return f
+}
+
+func knownProduct(facts map[string]storage.AttemptEntry, a, b int) bool {
+	return latestTableFact(facts, a, b).Correct
+}
+
+// Native three-digit addition generates two three-digit addends. For these
+// walls an equivalent item combines a multiple of ten with tens and ones,
+// without regrouping. Match the served operands, never just a concept label.
+func comparableLanternSum(q string, a, b int, equivalent bool) bool {
+	q = strings.TrimSuffix(strings.TrimPrefix(q, "\\("), "\\)")
+	var x, y int
+	if n, _ := fmt.Sscanf(q, "%d + %d = ?", &x, &y); n != 2 || q != fmt.Sprintf("%d + %d = ?", x, y) {
+		return false
+	}
+	if x == a && y == b || y == a && x == b {
+		return true
+	}
+	if !equivalent {
+		return false
+	}
+	if y%10 == 0 {
+		x, y = y, x
+	}
+	return x >= 110 && x < 1000 && x%10 == 0 && x%100 != 0 && y >= 11 && y < 1000 &&
+		y%10 != 0 && y/10%10 != 0 && x%100+y%100 < 100 && x+y < 1000
+}
+
+func latestSum(rows []storage.AttemptEntry, a, b int) storage.AttemptEntry {
+	var latest storage.AttemptEntry
+	for _, r := range rows {
+		if r.Source != "quiz" || !newerTableAttempt(r, latest) {
+			continue
+		}
+		if !strings.HasPrefix(r.ConceptID, "arith.add.") && r.ConceptID != productConcept {
+			continue
+		}
+		if comparableLanternSum(r.Question, a, b, r.ConceptID == "arith.add.triple") {
+			latest = r
+		}
+	}
+	return latest
+}
+
+func formatQuizEvidence(label string, entry storage.AttemptEntry) string {
+	if label != "" {
+		return fmt.Sprintf("%s (%s): %s -> %s", label, entry.ConceptID, entry.Question, entry.Answer)
+	}
+	return fmt.Sprintf("%s: %s -> %s", entry.ConceptID, entry.Question, entry.Answer)
+}
+
+type lanternItemRecord struct {
+	Done     bool   `json:"done,omitempty"`
+	First    string `json:"first,omitempty"`
+	Assisted bool   `json:"assisted,omitempty"`
+	Hint     bool   `json:"hint,omitempty"`
+	Repaired bool   `json:"repaired,omitempty"`
+	Method   string `json:"method,omitempty"`
 }
 
 // The cursor records the teaching prompt, never a pass for a prerequisite.
 type lanternPage struct {
-	Step           string `json:"step"`
-	First          string `json:"first,omitempty"`
-	Rows           int    `json:"rows,omitempty"`
-	Width          int    `json:"width,omitempty"`
-	Assisted       bool   `json:"assisted,omitempty"`
-	Repaired       bool   `json:"repaired,omitempty"`
-	ExampleShown   bool   `json:"example_shown,omitempty"`
-	Wall23Done     bool   `json:"wall23_done,omitempty"`
-	Wall23First    string `json:"wall23_first,omitempty"`
-	Wall23Assisted bool   `json:"wall23_assisted,omitempty"`
-	Wall23Repaired bool   `json:"wall23_repaired,omitempty"`
+	Revision       uint64                       `json:"revision,omitempty"`
+	CheckedFact6   int64                        `json:"checked_fact6,omitempty"`
+	CheckedTens    int64                        `json:"checked_tens,omitempty"`
+	Step           string                       `json:"step"`
+	First          string                       `json:"first,omitempty"`
+	Draft          string                       `json:"draft,omitempty"`
+	Method         string                       `json:"method,omitempty"`
+	HintShown      bool                         `json:"hint_shown,omitempty"`
+	Reason         string                       `json:"reason,omitempty"`
+	Evidence       []string                     `json:"evidence,omitempty"`
+	NextHref       string                       `json:"next_href,omitempty"`
+	NextLabel      string                       `json:"next_label,omitempty"`
+	Rows           int                          `json:"rows,omitempty"`
+	Width          int                          `json:"width,omitempty"`
+	Assisted       bool                         `json:"assisted,omitempty"`
+	Repaired       bool                         `json:"repaired,omitempty"`
+	ExampleShown   bool                         `json:"example_shown,omitempty"`
+	Wall23Done     bool                         `json:"wall23_done,omitempty"`
+	Wall23First    string                       `json:"wall23_first,omitempty"`
+	Wall23Assisted bool                         `json:"wall23_assisted,omitempty"`
+	Wall23Repaired bool                         `json:"wall23_repaired,omitempty"`
+	Items          map[string]lanternItemRecord `json:"items,omitempty"`
+}
+
+type lanternSelection struct {
+	step     string
+	reason   string
+	evidence []string
 }
 
 type wallCheck struct {
@@ -53,6 +135,76 @@ type wallCheck struct {
 }
 
 var wallFacts = []wallCheck{{"groups", 3, 4}, {"fact2", 6, 2}, {"fact3", 6, 3}, {"fact4", 6, 4}, {"fact6", 6, 6}}
+
+func lanternItemKey(step string) string {
+	switch step {
+	case "amber", "total":
+		return "guided24"
+	case "independent", "done":
+		return "independent26"
+	case "transfer", "transfer-done":
+		return "transfer24"
+	case "context", "context-done":
+		return "context22"
+	case "wall23", "wall23-meaning", "wall23-amber", "wall23-total", "wall23-done":
+		return "wall23"
+	default:
+		return ""
+	}
+}
+
+func isNumericLanternStep(step string) bool {
+	switch step {
+	case "pair4", "pair3", "tens", "check4", "check3",
+		"amber", "total", "independent", "transfer", "context",
+		"check-7x4", "check-7x20", "check-combine7",
+		"wall23", "wall23-amber", "wall23-total":
+		return true
+	}
+	for _, f := range wallFacts {
+		if step == f.step || step == "retry-"+f.step {
+			return true
+		}
+	}
+	return false
+}
+
+func isHintableLanternStep(step string) bool {
+	return step == "independent" || step == "transfer" || step == "context"
+}
+
+func (p *lanternPage) upsertItem(key string, fn func(*lanternItemRecord)) {
+	if key == "" {
+		return
+	}
+	if p.Items == nil {
+		p.Items = map[string]lanternItemRecord{}
+	}
+	rec := p.Items[key]
+	fn(&rec)
+	p.Items[key] = rec
+}
+
+func (p *lanternPage) itemDone(key string) bool {
+	if p == nil || p.Items == nil {
+		return false
+	}
+	return p.Items[key].Done
+}
+
+func (p *lanternPage) resetItemState() {
+	p.First = ""
+	p.Draft = ""
+	p.Method = ""
+	p.Assisted = false
+	p.HintShown = false
+	p.Revision = 0
+	p.Repaired = false
+	p.Reason = ""
+	p.Evidence = nil
+	p.NextHref = ""
+	p.NextLabel = ""
+}
 
 func latestProduct(rows []storage.AttemptEntry, a, b int, quizOnly bool) storage.AttemptEntry {
 	direct := arithmetic.MultiplicationProblem(a, b).Question
@@ -106,6 +258,232 @@ func (s *Server) nextWallCheck(rows []storage.AttemptEntry, after string) string
 	return "bundles"
 }
 
+func selectGuidedAmber(rows []storage.AttemptEntry) lanternSelection {
+	facts := tableEvidence(rows)
+	f6x4 := latestTableFact(facts, 6, 4)
+	p6x20 := latestProduct(rows, 6, 20, true)
+	var evidence []string
+	if f6x4.Correct {
+		evidence = append(evidence, formatQuizEvidence("6×4", f6x4))
+	}
+	if p6x20.Correct {
+		evidence = append(evidence, formatQuizEvidence("6×20", p6x20))
+	}
+	reason := "Try breaking 6 × 24 into tens and ones with a guide."
+	if f6x4.Correct && p6x20.Correct {
+		reason = "6 × 4 and 6 × 20 are ready for guided practice on 6 × 24."
+	}
+	return lanternSelection{
+		step:     "amber",
+		reason:   reason,
+		evidence: evidence,
+	}
+}
+
+func selectDirectIndependent(rows []storage.AttemptEntry, page *lanternPage) (lanternSelection, bool) {
+	if page.itemDone("independent26") || page.Step == "done" {
+		return lanternSelection{}, false
+	}
+	if latestProduct(rows, 6, 26, false).Question != "" {
+		return lanternSelection{}, false
+	}
+	facts := tableEvidence(rows)
+	p24 := latestProduct(rows, 6, 24, true)
+	p20 := latestProduct(rows, 6, 20, true)
+	f6 := latestTableFact(facts, 6, 6)
+	if !p24.Correct || !p20.Correct || !f6.Correct {
+		return lanternSelection{}, false
+	}
+	return lanternSelection{
+		step:   "independent",
+		reason: "6 × 24, 6 × 20 and 6 × 6 are ready, so try 6 × 26 on your own.",
+		evidence: []string{
+			formatQuizEvidence("6×24", p24),
+			formatQuizEvidence("6×20", p20),
+			formatQuizEvidence("6×6", f6),
+		},
+	}, true
+}
+
+func selectIndependentAfterGuided(rows []storage.AttemptEntry, page *lanternPage) (lanternSelection, bool) {
+	if !page.itemDone("guided24") || page.itemDone("independent26") || page.Step == "done" {
+		return lanternSelection{}, false
+	}
+	if latestProduct(rows, 6, 26, false).Question != "" {
+		return lanternSelection{}, false
+	}
+	facts := tableEvidence(rows)
+	f6x6 := latestTableFact(facts, 6, 6)
+	p6x20 := latestProduct(rows, 6, 20, true)
+	if !f6x6.Correct || !p6x20.Correct {
+		return lanternSelection{}, false
+	}
+	return lanternSelection{
+		step:   "independent",
+		reason: "6 × 6 and 6 × 20 are ready, so try 6 × 26 on your own.",
+		evidence: []string{
+			formatQuizEvidence("6×6", f6x6),
+			formatQuizEvidence("6×20", p6x20),
+		},
+	}, true
+}
+
+func selectTransfer7x24(rows []storage.AttemptEntry, page *lanternPage) (lanternSelection, bool) {
+	if page.itemDone("transfer24") || page.Step == "transfer-done" {
+		return lanternSelection{}, false
+	}
+	if latestProduct(rows, 7, 24, false).Question != "" {
+		return lanternSelection{}, false
+	}
+	facts := tableEvidence(rows)
+	f7x4 := latestTableFact(facts, 7, 4)
+	p7x20 := latestProduct(rows, 7, 20, true)
+	sum := latestSum(rows, 140, 28)
+	if !f7x4.Correct || !p7x20.Correct || !sum.Correct {
+		return lanternSelection{}, false
+	}
+	return lanternSelection{
+		step:   "transfer",
+		reason: "7 × 4, 7 × 20 and combining subtotals are ready for 7 × 24.",
+		evidence: []string{
+			formatQuizEvidence("7×4", f7x4),
+			formatQuizEvidence("7×20", p7x20),
+			formatQuizEvidence("Combining", sum),
+		},
+	}, true
+}
+
+func selectSmallerTransferCheck(rows []storage.AttemptEntry, page *lanternPage) (lanternSelection, bool) {
+	if page.itemDone("transfer24") || page.Step == "transfer-done" {
+		return lanternSelection{}, false
+	}
+	if latestProduct(rows, 7, 24, false).Question != "" {
+		return lanternSelection{}, false
+	}
+	facts := tableEvidence(rows)
+	f7x4 := latestTableFact(facts, 7, 4)
+	p7x20 := latestProduct(rows, 7, 20, true)
+	sum := latestSum(rows, 140, 28)
+	switch {
+	case !f7x4.Correct && p7x20.Correct && sum.Correct:
+		return lanternSelection{
+			step:     "check-7x4",
+			reason:   "7 × 20 and combining subtotals are ready. Check 7 × 4 first before trying 7 × 24.",
+			evidence: []string{formatQuizEvidence("7×20", p7x20), formatQuizEvidence("Combining", sum)},
+		}, true
+	case f7x4.Correct && !p7x20.Correct && sum.Correct:
+		return lanternSelection{
+			step:     "check-7x20",
+			reason:   "7 × 4 and combining subtotals are ready. Check 7 × 20 first before trying 7 × 24.",
+			evidence: []string{formatQuizEvidence("7×4", f7x4), formatQuizEvidence("Combining", sum)},
+		}, true
+	case f7x4.Correct && p7x20.Correct && !sum.Correct:
+		return lanternSelection{
+			step:     "check-combine7",
+			reason:   "7 × 4 and 7 × 20 are ready. Check 140 + 28 first before trying 7 × 24.",
+			evidence: []string{formatQuizEvidence("7×4", f7x4), formatQuizEvidence("7×20", p7x20)},
+		}, true
+	default:
+		return lanternSelection{}, false
+	}
+}
+
+func selectContext6x22(rows []storage.AttemptEntry, page *lanternPage) (lanternSelection, bool) {
+	if page.itemDone("context22") || page.Step == "context-done" {
+		return lanternSelection{}, false
+	}
+	if latestProduct(rows, 6, 22, false).Question != "" {
+		return lanternSelection{}, false
+	}
+	facts := tableEvidence(rows)
+	p6x20 := latestProduct(rows, 6, 20, true)
+	f6x2 := latestTableFact(facts, 6, 2)
+	sum := latestSum(rows, 120, 12)
+	if !p6x20.Correct || !f6x2.Correct || !sum.Correct {
+		return lanternSelection{}, false
+	}
+	return lanternSelection{
+		step:   "context",
+		reason: "6 × 20, 6 × 2 and combining subtotals are ready for this lamp story.",
+		evidence: []string{
+			formatQuizEvidence("6×20", p6x20),
+			formatQuizEvidence("6×2", f6x2),
+			formatQuizEvidence("Combining", sum),
+		},
+	}, true
+}
+
+func (s *Server) selectFreshStep(rows []storage.AttemptEntry, page *lanternPage) lanternSelection {
+	if sel, ok := selectDirectIndependent(rows, page); ok {
+		return sel
+	}
+	baseStep := s.nextWallCheck(rows, "")
+	if baseStep == "amber" && !page.itemDone("guided24") && !page.itemDone("independent26") {
+		return selectGuidedAmber(rows)
+	}
+	if sel, ok := selectTransfer7x24(rows, page); ok {
+		return sel
+	}
+	if sel, ok := selectContext6x22(rows, page); ok {
+		return sel
+	}
+	if sel, ok := selectSmallerTransferCheck(rows, page); ok {
+		return sel
+	}
+	if baseStep == "amber" {
+		return selectGuidedAmber(rows)
+	}
+	return lanternSelection{step: baseStep}
+}
+
+func (s *Server) selectNextTransferStep(rows []storage.AttemptEntry, page *lanternPage) (lanternSelection, bool) {
+	if sel, ok := selectDirectIndependent(rows, page); ok {
+		return sel, true
+	}
+	if sel, ok := selectIndependentAfterGuided(rows, page); ok {
+		return sel, true
+	}
+	if sel, ok := selectTransfer7x24(rows, page); ok {
+		return sel, true
+	}
+	if sel, ok := selectContext6x22(rows, page); ok {
+		return sel, true
+	}
+	return lanternSelection{}, false
+}
+
+func (s *Server) selectUnlockedFromPause(rows []storage.AttemptEntry, page *lanternPage) (lanternSelection, bool) {
+	if sel, ok := selectDirectIndependent(rows, page); ok {
+		return sel, true
+	}
+	if sel, ok := selectIndependentAfterGuided(rows, page); ok {
+		return sel, true
+	}
+	if s.nextWallCheck(rows, "") == "amber" && !page.itemDone("guided24") && !page.itemDone("independent26") {
+		return selectGuidedAmber(rows), true
+	}
+	if sel, ok := selectTransfer7x24(rows, page); ok {
+		return sel, true
+	}
+	if sel, ok := selectContext6x22(rows, page); ok {
+		return sel, true
+	}
+	return lanternSelection{}, false
+}
+
+func pauseReasonForCheck(step string) string {
+	switch step {
+	case "check-7x4":
+		return "You checked the fours. We’ll save the next wall for later."
+	case "check-7x20":
+		return "You checked the tens. We’ll save the next wall for later."
+	case "check-combine7":
+		return "You checked how to add the parts. We’ll save the next wall for later."
+	default:
+		return "Let’s come back to this wall after a little more practice."
+	}
+}
+
 func (s *Server) countedTens(answer string) bool {
 	p := arithmetic.MultiplicationProblem(6, 2)
 	return s.eng.GradeAnswerForQuestion(productConcept, p.Question, p.Answer, answer).Correct
@@ -122,6 +500,26 @@ func (p lanternPage) display() lanternPage {
 		p.Rows = 6
 		p.Width = 23
 		return p
+	case "independent":
+		p.Rows = 6
+		p.Width = 26
+		return p
+	case "transfer":
+		p.Rows = 7
+		p.Width = 24
+		return p
+	case "context":
+		p.Rows = 6
+		p.Width = 22
+		return p
+	case "check-7x4":
+		p.Rows = 7
+		p.Width = 4
+		return p
+	case "check-7x20":
+		p.Rows = 7
+		p.Width = 20
+		return p
 	}
 	for _, f := range wallFacts {
 		if p.Step == f.step || p.Step == "model-"+f.step || p.Step == "retry-"+f.step {
@@ -130,6 +528,35 @@ func (p lanternPage) display() lanternPage {
 		}
 	}
 	return p
+}
+
+func (s *Server) saveLanternPage(id string, page lanternPage) error {
+	saved, err := json.Marshal(page)
+	if err != nil {
+		return err
+	}
+	return s.repo.UpsertServerSession(lanternBookmark, id, string(saved), "")
+}
+
+func (s *Server) reviewDueReason(id string) (bool, string) {
+	rec, err := s.eng.RecommendNext(id, nil)
+	if err == nil && rec.Primary != nil && rec.Primary.Kind == "review" {
+		return true, "A review is due now, so let’s do that first."
+	}
+	return false, ""
+}
+
+func (s *Server) populateNextAction(id string, page *lanternPage) {
+	// Return to the same shelf shown by Learn. Never choose the next concept by
+	// matching words in the feedback, which can also bypass a due review.
+	page.NextHref, page.NextLabel = "", ""
+	if page.Step == "return" {
+		if due, reason := s.reviewDueReason(id); due {
+			page.Reason = reason
+			page.NextHref = "/review"
+			page.NextLabel = "Start due review"
+		}
+	}
 }
 
 func (s *Server) lanternPrompt(id string) (lanternPage, []storage.AttemptEntry, error) {
@@ -149,7 +576,9 @@ func (s *Server) lanternPromptForMode(id, mode string) (lanternPage, []storage.A
 		return page, nil, err
 	}
 	if el.State == "mastered" || el.State == "due_for_review" {
-		return lanternPage{Step: "return"}, nil, nil
+		ret := lanternPage{Step: "return"}
+		s.populateNextAction(id, &ret)
+		return ret, nil, nil
 	}
 	rows, err := s.repo.GetAttemptsForStudent(id)
 	if err != nil {
@@ -167,12 +596,15 @@ func (s *Server) lanternPromptForMode(id, mode string) (lanternPage, []storage.A
 	}
 	// Do not show the held-out item or its example again after assessment.
 	if latestProduct(rows, 26, 6, false).Question != "" {
-		return lanternPage{Step: "return"}, nil, nil
+		ret := lanternPage{Step: "return"}
+		s.populateNextAction(id, &ret)
+		return ret, rows, nil
 	}
 	if found && page.Step == "wall23-done" && mode == "1" {
-		rec, err := s.eng.RecommendNext(id, nil)
-		if err == nil && rec.Primary != nil && rec.Primary.Kind == "review" {
-			return lanternPage{Step: "return"}, rows, nil
+		if due, reason := s.reviewDueReason(id); due {
+			ret := lanternPage{Step: "return", Reason: reason}
+			s.populateNextAction(id, &ret)
+			return ret, rows, nil
 		}
 		page.Wall23Done = true
 		if page.Wall23First == "" {
@@ -184,48 +616,115 @@ func (s *Server) lanternPromptForMode(id, mode string) (lanternPage, []storage.A
 		if page.Repaired {
 			page.Wall23Repaired = true
 		}
-		page.First = ""
-		page.Assisted = false
-		page.Repaired = false
-		page.Step = s.nextWallCheck(rows, "")
-		saved, err := json.Marshal(page)
-		if err != nil {
+		page.upsertItem("wall23", func(r *lanternItemRecord) {
+			r.Done = true
+			if r.First == "" {
+				r.First = page.Wall23First
+			}
+			r.Assisted = r.Assisted || page.Wall23Assisted
+			r.Repaired = r.Repaired || page.Wall23Repaired
+		})
+		page.resetItemState()
+		sel := s.selectFreshStep(rows, &page)
+		page.Step = sel.step
+		page.Reason = sel.reason
+		page.Evidence = sel.evidence
+		if err := s.saveLanternPage(id, page); err != nil {
 			return lanternPage{}, nil, err
 		}
-		if err := s.repo.UpsertServerSession(lanternBookmark, id, string(saved), ""); err != nil {
-			return lanternPage{}, nil, err
+		s.populateNextAction(id, &page)
+		return page, rows, nil
+	}
+	if found && (page.Step == "done" || page.Step == "transfer-done" || page.Step == "context-done") && mode == "1" {
+		if due, reason := s.reviewDueReason(id); due {
+			ret := lanternPage{Step: "return", Reason: reason}
+			s.populateNextAction(id, &ret)
+			return ret, rows, nil
 		}
+		if sel, ok := s.selectNextTransferStep(rows, &page); ok {
+			page.resetItemState()
+			page.Step = sel.step
+			page.Reason = sel.reason
+			page.Evidence = sel.evidence
+			if err := s.saveLanternPage(id, page); err != nil {
+				return lanternPage{}, nil, err
+			}
+			return page, rows, nil
+		}
+		if page.Reason == "" {
+			page.Reason = "You finished every ready practice wall here for now."
+		}
+		s.populateNextAction(id, &page)
+		return page, rows, nil
+	}
+	if found && page.Step == "pause" && mode == "1" {
+		if due, reason := s.reviewDueReason(id); due {
+			ret := lanternPage{Step: "return", Reason: reason}
+			s.populateNextAction(id, &ret)
+			return ret, rows, nil
+		}
+		if sel, ok := s.selectUnlockedFromPause(rows, &page); ok {
+			page.resetItemState()
+			page.Step = sel.step
+			page.Reason = sel.reason
+			page.Evidence = sel.evidence
+			if err := s.saveLanternPage(id, page); err != nil {
+				return lanternPage{}, nil, err
+			}
+			return page, rows, nil
+		}
+		if page.Reason == "" {
+			page.Reason = "Let’s come back to this wall after a little more practice."
+		}
+		s.populateNextAction(id, &page)
 		return page, rows, nil
 	}
 	if !found || page.Step == "" {
 		if mode == "wall" && latestProduct(rows, 23, 6, false).Question != "" {
-			return lanternPage{Step: "return"}, rows, nil
+			ret := lanternPage{Step: "return"}
+			s.populateNextAction(id, &ret)
+			return ret, rows, nil
 		}
-		step := s.nextWallCheck(rows, "")
-		if mode == "wall" && step == "amber" && !page.ExampleShown {
-			page.Step = "wall23"
-			saved, err := json.Marshal(page)
-			if err != nil {
-				return lanternPage{}, nil, err
-			}
-			if err := s.repo.UpsertServerSession(lanternBookmark, id, string(saved), ""); err != nil {
-				return lanternPage{}, nil, err
-			}
-		} else {
-			if mode == "1" && step == "amber" && !page.ExampleShown {
-				page.ExampleShown = true
-				saved, err := json.Marshal(page)
-				if err != nil {
+		baseStep := s.nextWallCheck(rows, "")
+		if mode == "wall" {
+			if baseStep == "amber" && !page.ExampleShown {
+				page.Step = "wall23"
+				if err := s.saveLanternPage(id, page); err != nil {
 					return lanternPage{}, nil, err
 				}
-				if err := s.repo.UpsertServerSession(lanternBookmark, id, string(saved), ""); err != nil {
-					return lanternPage{}, nil, err
-				}
+			} else if baseStep == "amber" {
+				sel := selectGuidedAmber(rows)
+				page.Step = sel.step
+				page.Reason = sel.reason
+				page.Evidence = sel.evidence
+			} else {
+				page.Step = baseStep
 			}
-			page.Step = step
+			return page, rows, nil
 		}
+		sel := s.selectFreshStep(rows, &page)
+		if mode == "1" && sel.step == "amber" && !page.ExampleShown {
+			page.ExampleShown = true
+			if err := s.saveLanternPage(id, page); err != nil {
+				return lanternPage{}, nil, err
+			}
+		}
+		page.Step = sel.step
+		page.Reason = sel.reason
+		page.Evidence = sel.evidence
 	}
+	s.populateNextAction(id, &page)
 	return page, rows, nil
+}
+
+func writeInvalidLanternCount(w http.ResponseWriter, page lanternPage) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusBadRequest)
+	json.NewEncoder(w).Encode(map[string]any{
+		"error":         "Enter one whole number.",
+		"invalid_count": true,
+		"lantern":       page.display(),
+	})
 }
 
 func (s *Server) handleLanternGuide(w http.ResponseWriter, r *http.Request) {
@@ -238,8 +737,31 @@ func (s *Server) handleLanternGuide(w http.ResponseWriter, r *http.Request) {
 		writeError(w, "student identity required", 401)
 		return
 	}
-	var req struct{ Step, Answer string }
-	if decodeJSON(w, r, &req) != nil || len(req.Answer) > 64 || strings.TrimSpace(req.Answer) == "" {
+	var req struct {
+		Step     string  `json:"step"`
+		Revision uint64  `json:"revision"`
+		Answer   string  `json:"answer"`
+		Action   string  `json:"action"`
+		Draft    *string `json:"draft"`
+		Method   *string `json:"method"`
+	}
+	if decodeJSON(w, r, &req) != nil {
+		writeError(w, "invalid practice response", 400)
+		return
+	}
+	action := strings.TrimSpace(req.Action)
+	switch action {
+	case "", "answer", "draft", "hint":
+	default:
+		writeError(w, "invalid practice action", 400)
+		return
+	}
+	if (req.Draft != nil && len(*req.Draft) > maxLanternCountLen) ||
+		(req.Method != nil && len([]rune(*req.Method)) > maxLanternMethodLen) {
+		writeError(w, "invalid practice response", 400)
+		return
+	}
+	if (action == "" || action == "answer") && strings.TrimSpace(req.Answer) == "" {
 		writeError(w, "invalid practice response", 400)
 		return
 	}
@@ -254,7 +776,42 @@ func (s *Server) handleLanternGuide(w http.ResponseWriter, r *http.Request) {
 		writeError(w, "lesson unavailable", 409)
 		return
 	}
-	if req.Step != page.Step {
+	// A late save from before a hint or a miss can name the same step.
+	if req.Step != page.Step || (action == "draft" && req.Revision != page.Revision) {
+		writeJSON(w, map[string]any{"lantern": page.display()})
+		return
+	}
+	if (action == "" || action == "answer") && isNumericLanternStep(page.Step) && !validLanternCount(req.Answer) {
+		writeInvalidLanternCount(w, page)
+		return
+	}
+	// A missing field leaves a draft alone. An explicit empty string clears it.
+	if req.Method != nil && isHintableLanternStep(page.Step) {
+		page.Method = strings.TrimSpace(*req.Method)
+		page.upsertItem(lanternItemKey(page.Step), func(rec *lanternItemRecord) { rec.Method = page.Method })
+	}
+	if action == "draft" || action == "hint" {
+		if !isNumericLanternStep(page.Step) || (action == "hint" && !isHintableLanternStep(page.Step)) {
+			writeError(w, "invalid practice action", 400)
+			return
+		}
+		if req.Draft != nil {
+			page.Draft = *req.Draft
+		}
+		if action == "hint" {
+			page.Assisted = true
+			page.HintShown = true
+			page.Revision++
+			page.upsertItem(lanternItemKey(page.Step), func(rec *lanternItemRecord) {
+				rec.Assisted = true
+				rec.Hint = true
+				rec.Method = page.Method
+			})
+		}
+		if err := s.saveLanternPage(id, page); err != nil {
+			writeError(w, "could not save practice", 500)
+			return
+		}
 		writeJSON(w, map[string]any{"lantern": page.display()})
 		return
 	}
@@ -265,18 +822,51 @@ func (s *Server) handleLanternGuide(w http.ResponseWriter, r *http.Request) {
 		writeError(w, "invalid practice action", 400)
 		return
 	}
-	data, err := json.Marshal(page)
-	if err != nil || s.repo.UpsertServerSession(lanternBookmark, id, string(data), "") != nil {
+	if req.Step == page.Step {
+		page.Revision++
+	}
+	if err := s.saveLanternPage(id, page); err != nil {
 		writeError(w, "could not save practice", 500)
 		return
 	}
+	s.populateNextAction(id, &page)
 	writeJSON(w, map[string]any{"correct": correct, "lantern": page.display()})
+}
+
+// A new miss recorded while the guided wall was open needs a fresh check.
+// The two IDs remember which quiz misses were already addressed in this
+// sitting. They are never taken as independent evidence or used for grades.
+func (p *lanternPage) afterGuided(rows []storage.AttemptEntry) {
+	p.resetItemState()
+	f := latestTableFact(tableEvidence(rows), 6, 6)
+	d := latestProduct(rows, 6, 20, true)
+	switch {
+	case !f.Correct && f.ID != p.CheckedFact6:
+		p.Step = "fact6"
+		p.Reason = "Check one fact before the next wall."
+		p.Evidence = []string{formatQuizEvidence("6×6", f)}
+	case !d.Correct && d.ID != p.CheckedTens:
+		p.Step = "tens"
+		p.Reason = "Check the tens before the next wall."
+		p.Evidence = []string{formatQuizEvidence("6×20", d)}
+	default:
+		p.Step = "independent"
+		p.Reason = "The guided wall is complete. Try a different wall on your own."
+		if s, ok := selectIndependentAfterGuided(rows, p); ok {
+			p.Reason = s.reason
+			p.Evidence = s.evidence
+		}
+	}
 }
 
 func (s *Server) advanceWall(page *lanternPage, history []storage.AttemptEntry, answer string) (bool, bool) {
 	step := page.Step
+	if isNumericLanternStep(step) && !validLanternCount(answer) {
+		return false, false
+	}
 	rows, width := 6, 0
-	var next, miss string
+	var next, miss, question, expected string
+	var recordFirst, markWall23Repair bool
 	switch step {
 	case "units":
 		if answer != "tens" && answer != "lights" {
@@ -328,15 +918,19 @@ func (s *Server) advanceWall(page *lanternPage, history []storage.AttemptEntry, 
 	case "total":
 		width, next = 24, "independent"
 	case "independent":
-		width, next = 26, "done"
-		if page.First == "" {
-			page.First = strings.TrimSpace(answer)
-		}
+		width, next, recordFirst = 26, "done", true
+	case "transfer":
+		rows, width, next, recordFirst = 7, 24, "transfer-done", true
+	case "context":
+		rows, width, next, recordFirst = 6, 22, "context-done", true
+	case "check-7x4":
+		rows, width, next = 7, 4, "pause"
+	case "check-7x20":
+		rows, width, next = 7, 20, "pause"
+	case "check-combine7":
+		question, expected, next = "140 + 28 = ?", "168", "pause"
 	case "wall23":
-		width, next = 23, "wall23-done"
-		if page.First == "" {
-			page.First = strings.TrimSpace(answer)
-		}
+		width, next, recordFirst = 23, "wall23-done", true
 	case "wall23-meaning":
 		if answer != "columns" && answer != "per_row" && answer != "whole_wall" {
 			return false, false
@@ -344,18 +938,15 @@ func (s *Server) advanceWall(page *lanternPage, history []storage.AttemptEntry, 
 		page.Assisted = true
 		page.Repaired = true
 		if answer == "columns" || answer == "per_row" {
+			page.Draft = ""
 			page.Step = "wall23-amber"
 			return true, true
 		}
 		return false, true
 	case "wall23-amber":
-		width, next = 3, "wall23-total"
-		page.Assisted = true
-		page.Repaired = true
+		width, next, markWall23Repair = 3, "wall23-total", true
 	case "wall23-total":
-		width, next = 23, "wall23-done"
-		page.Assisted = true
-		page.Repaired = true
+		width, next, markWall23Repair = 23, "wall23-done", true
 	default:
 		for _, f := range wallFacts {
 			switch step {
@@ -368,29 +959,121 @@ func (s *Server) advanceWall(page *lanternPage, history []storage.AttemptEntry, 
 				page.Step = "retry-" + f.step
 				return true, true
 			case "retry-" + f.step:
+				// A six-by-six miss needs a fresh context asking for the
+				// entire product before the independent wall.
+				if f.step == "fact6" {
+					rows, width, next, miss = f.rows, f.width, s.nextWallCheck(history, f.step), "pause"
+					break
+				}
 				// Ask for the missing group size with the visual removed.
 				rows, width, next, miss = 1, f.width, s.nextWallCheck(history, f.step), "pause"
 			}
 		}
-		if width == 0 {
+		if width == 0 && question == "" {
 			return false, false
 		}
 	}
-	p := arithmetic.MultiplicationProblem(rows, width)
-	grade := s.eng.GradeAnswerForQuestion(productConcept, p.Question, p.Answer, answer)
+	if question == "" {
+		p := arithmetic.MultiplicationProblem(rows, width)
+		question, expected = p.Question, p.Answer
+	}
+	grade := s.eng.GradeAnswerForQuestion(productConcept, question, expected, answer)
 	if grade.Unavailable {
 		return false, false
 	}
+	trimmed := strings.TrimSpace(answer)
+	if recordFirst && page.First == "" {
+		page.First = trimmed
+	}
+	if markWall23Repair {
+		page.Assisted = true
+		page.Repaired = true
+	}
 	if grade.Correct {
-		page.Step = next
-		if next == "wall23-done" {
+		switch {
+		case (step == "fact6" || step == "retry-fact6") && page.itemDone("guided24"):
+			page.CheckedFact6 = latestTableFact(tableEvidence(history), 6, 6).ID
+			page.afterGuided(history)
+		case step == "total" && next == "independent":
+			page.upsertItem("guided24", func(rec *lanternItemRecord) {
+				rec.Done = true
+				rec.Assisted = rec.Assisted || page.Assisted
+				if page.Method != "" {
+					rec.Method = page.Method
+				}
+			})
+			page.afterGuided(history)
+		case next == "wall23-done":
+			page.Step = "wall23-done"
+			page.Draft = ""
 			page.Wall23Done = true
 			page.Wall23First = page.First
 			page.Wall23Assisted = page.Assisted
 			page.Wall23Repaired = page.Repaired
+			page.upsertItem("wall23", func(rec *lanternItemRecord) {
+				rec.Done = true
+				rec.First = page.First
+				rec.Assisted = page.Assisted
+				rec.Repaired = page.Repaired
+			})
+		case next == "done" || next == "transfer-done" || next == "context-done":
+			page.Step = next
+			page.Draft = ""
+			page.Reason = ""
+			page.Evidence = nil
+			page.upsertItem(lanternItemKey(step), func(rec *lanternItemRecord) {
+				rec.Done = true
+				rec.First = page.First
+				rec.Assisted = page.Assisted
+				rec.Hint = page.HintShown
+				if page.Method != "" {
+					rec.Method = page.Method
+				}
+			})
+		case step == "check-7x4" || step == "check-7x20" || step == "check-combine7":
+			page.Step = "pause"
+			page.Draft = ""
+			page.Reason = pauseReasonForCheck(step)
+		default:
+			if step == "fact6" || step == "retry-fact6" {
+				page.CheckedFact6 = latestTableFact(tableEvidence(history), 6, 6).ID
+			}
+			if next == "amber" {
+				if step == "tens" || step == "check4" || step == "check3" {
+					page.CheckedTens = latestProduct(history, 6, 20, true).ID
+				}
+				if page.itemDone("guided24") {
+					page.afterGuided(history)
+					break
+				}
+				page.resetItemState()
+				sel := selectGuidedAmber(history)
+				page.Step = sel.step
+				page.Reason = sel.reason
+				page.Evidence = sel.evidence
+			} else {
+				page.Step = next
+				page.Draft = ""
+			}
 		}
 	} else {
 		page.Assisted = true
+		page.Draft = trimmed
+		if step == "amber" || step == "total" {
+			page.upsertItem("guided24", func(rec *lanternItemRecord) {
+				rec.Assisted = true
+			})
+		}
+		if step == "independent" || step == "transfer" || step == "context" {
+			page.upsertItem(lanternItemKey(step), func(rec *lanternItemRecord) {
+				rec.First = page.First
+				rec.Assisted = true
+				rec.Hint = page.HintShown
+				if page.Method != "" {
+					rec.Method = page.Method
+				}
+			})
+		}
 		if step == "tens" && s.countedTens(answer) {
 			miss = "units"
 		}
@@ -400,6 +1083,12 @@ func (s *Server) advanceWall(page *lanternPage, history []storage.AttemptEntry, 
 		}
 		if miss != "" {
 			page.Step = miss
+			page.Draft = ""
+			if miss == "pause" {
+				page.Reason = "Let’s come back to this wall after a little more practice."
+				page.NextHref = ""
+				page.NextLabel = ""
+			}
 		}
 	}
 	return grade.Correct, true

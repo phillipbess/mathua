@@ -2619,7 +2619,7 @@ func (s *Server) handleNext(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	resp, err := s.eng.RecommendNext(studentID, exclude)
+	resp, err := s.studyNext(studentID, exclude)
 	if err != nil {
 		writeJSON(w, map[string]interface{}{
 			"primary":      nil,

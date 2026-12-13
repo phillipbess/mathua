@@ -1,7 +1,8 @@
 'use client'
 
 import Link from 'next/link'
-import { useState } from 'react'
+import { useCallback, useEffect, useRef, useState, type FocusEvent } from 'react'
+import { getGuestId, getToken, getUserInfo } from '../lib/auth'
 import { checkLantern, type LanternPage } from '../lib/api'
 import { MathAnswerInput } from './math/MathInput'
 import styles from './LanternLesson.module.css'
@@ -59,7 +60,7 @@ function Wall({ width, focus }: { width: number, focus: number }) {
   )
 }
 
-function WallLegend() {
+function WallLegend({ amber = 3 }: { amber?: number }) {
   return (
     <div className={styles.legend}>
       <span className={styles.legendItem}>
@@ -72,7 +73,7 @@ function WallLegend() {
         <svg className={styles.swatch} viewBox="0 0 12 12" aria-hidden="true">
           <path fill="#ffca70" d="M6 1.2L10.8 6L6 10.8L1.2 6Z" />
         </svg>
-        <span>3 amber diamonds per row</span>
+        <span>{amber} amber diamonds per row</span>
       </span>
     </div>
   )
@@ -84,6 +85,77 @@ function isWall23Step(step: LanternPage['step']): boolean {
     || step === 'wall23-amber'
     || step === 'wall23-total'
     || step === 'wall23-done'
+}
+
+type OpenPracticeStep = 'independent' | 'transfer' | 'context'
+type CompletionStep = 'done' | 'transfer-done' | 'context-done'
+
+function isOpenPracticeStep(step: LanternPage['step']): step is OpenPracticeStep {
+  return step === 'independent' || step === 'transfer' || step === 'context'
+}
+
+function isCompletionStep(step: LanternPage['step']): step is CompletionStep {
+  return step === 'done' || step === 'transfer-done' || step === 'context-done'
+}
+
+function isNumericInputStep(step: LanternPage['step']): boolean {
+  return step === 'amber'
+    || step === 'total'
+    || step === 'wall23'
+    || step === 'wall23-amber'
+    || step === 'wall23-total'
+    || isOpenPracticeStep(step)
+    || step === 'check-7x4'
+    || step === 'check-7x20'
+    || step === 'check-combine7'
+    || step === 'groups'
+    || step.startsWith('fact')
+    || step.startsWith('retry-')
+    || step.startsWith('pair')
+    || step === 'tens'
+    || step === 'check4'
+    || step === 'check3'
+}
+
+function openPracticeCopy(step: OpenPracticeStep): { prompt: string, label: string, hint: string } {
+  if (step === 'transfer') {
+    return {
+      prompt: '7 rows of 24 lights. How many lights altogether?',
+      label: 'Total lights',
+      hint: 'You can break 24 into 20 and 4, count each part for all 7 rows and add the two parts.',
+    }
+  }
+  if (step === 'context') {
+    return {
+      prompt: 'Each of 6 boxes holds 22 lamps. How many lamps are there altogether?',
+      label: 'Total lamps',
+      hint: 'You can find the lamps in 6 groups of 20 and 6 groups of 2, then combine both parts.',
+    }
+  }
+  return {
+    prompt: '6 rows of 26 lights. How many lights altogether?',
+    label: 'Total lights',
+    hint: 'You can break 26 into 20 and 6, count each part for all 6 rows and add the two parts.',
+  }
+}
+
+function completionCopy(step: CompletionStep): { heading: string, body: string } {
+  if (step === 'transfer-done') {
+    return {
+      heading: 'The path is lit',
+      body: '7 × 24 = 168 lights. You finished this practice wall (unscored).',
+    }
+  }
+  if (step === 'context-done') {
+    return {
+      heading: 'All lamps counted',
+      body: '132 lamps. You solved this practice problem (unscored).',
+    }
+  }
+  return {
+    heading: 'The path is lit',
+    body: '6 × 26 = 156 lights. You finished this practice wall (unscored).',
+  }
 }
 
 function noticeFor(step: LanternPage['step'], trimmed: string, result: { correct?: boolean, lantern: LanternPage }): string {
@@ -108,28 +180,157 @@ function noticeFor(step: LanternPage['step'], trimmed: string, result: { correct
   }
   if (step === 'amber') return 'Count just the diamonds. Each of the 6 rows has 4.'
   if (step === 'total') return 'Include both groups. Add 120 and 24.'
-  return 'Try splitting each row into 20 and 6. Then add both groups.'
+  if (isOpenPracticeStep(step)) {
+    if (result.lantern.hint_shown) return 'Not quite. Check your count and try again.'
+    return 'Not quite. Check your count or ask for a hint if you would like one.'
+  }
+  if (step === 'check-7x4') return 'Count 7 equal rows with 4 lights in each row.'
+  if (step === 'check-7x20') return 'Count 7 equal rows with 20 lights in each row.'
+  if (step === 'check-combine7') return 'Add 140 lights and 28 lights together.'
+  return 'Not quite. Check your count and try again.'
+}
+
+// Keep only unsent text for this profile and prompt. The server owns every
+// submitted response, assistance decision and transition.
+function draftOwner() {
+  try {
+    const id = getToken() ? getUserInfo()?.student_id : getGuestId()
+    return id ? 'mathua:lantern:pending:' + id : ''
+  } catch { return '' }
+}
+
+function pendingText(key: string, page: LanternPage) {
+  if (!key) return
+  try {
+    const saved = JSON.parse(localStorage.getItem(key) || 'null')
+    if (saved?.step === page.step && saved.revision === (page.revision ?? 0)
+      && typeof saved.draft === 'string' && typeof saved.method === 'string') return saved as { draft: string, method: string }
+  } catch { /* The server bookmark still works in private browsing. */ }
+}
+
+function updatePending(key: string, text?: string) {
+  if (!key) return
+  try {
+    if (text === undefined) localStorage.removeItem(key)
+    else localStorage.setItem(key, text)
+  } catch { /* Save to the server when storage is disabled. */ }
 }
 
 export default function LanternLesson({ initial }: { initial: LanternPage }) {
   const [page, setPage] = useState(initial)
-  const [frame, setFrame] = useState(initial.step === 'amber' && !initial.wall23_done ? 0 : 4)
-  const [value, setValue] = useState('')
+  const [owner] = useState(draftOwner)
+  const [pending] = useState(() => pendingText(owner, initial))
+  const [frame, setFrame] = useState(initial.step === 'amber' && !initial.wall23_done && !initial.assisted && !initial.draft && !pending?.draft ? 0 : 4)
+  const [value, setValue] = useState(pending?.draft ?? initial.draft ?? '')
+  const [method, setMethod] = useState(pending?.method ?? initial.method ?? '')
   const [notice, setNotice] = useState('')
   const [busy, setBusy] = useState(false)
+  const lastSavedRef = useRef({
+    step: initial.step,
+    draft: initial.draft ?? '',
+    method: initial.method ?? '',
+  })
   const demo = frame < 4
   const { step } = page
-  const question = step === 'amber' ? 'How many amber lights are in all six rows?' : step === 'total' ? 'How many lights are there altogether?' : '6 rows of 26 lights. How many lights altogether?'
+  const question = step === 'amber' ? 'How many amber lights are in all six rows?' : 'How many lights are there altogether?'
+
+  const revision = page.revision ?? 0
+  const saveDraft = useCallback(() => {
+    if (!isNumericInputStep(step) || busy || draftOwner() !== owner) return
+    const last = lastSavedRef.current
+    if (last.step === step && last.draft === value && last.method === method) return
+    if (!value && !method && !last.draft && !last.method) return
+    const pageKey = { step, revision }
+    const sent = { step, draft: value, method }
+    lastSavedRef.current = sent
+    void checkLantern(step, '', { action: 'draft', draft: value, ...(isOpenPracticeStep(step) ? { method } : {}), ...(revision ? { revision } : {}) })
+      .then(({ lantern }) => {
+        if (lastSavedRef.current === sent && lantern.step === step && (lantern.revision ?? 0) === revision) {
+          const pending = pendingText(owner, pageKey)
+          if (pending?.draft === value && pending.method === method) updatePending(owner)
+        }
+      })
+      .catch(() => { if (lastSavedRef.current === sent) lastSavedRef.current = last })
+  }, [busy, owner, step, value, method, revision])
+
+  useEffect(() => {
+    if (busy) return
+    const flush = () => { if (document.visibilityState === 'hidden') saveDraft() }
+    const timer = window.setTimeout(saveDraft, 450)
+    window.addEventListener('pagehide', saveDraft)
+    document.addEventListener('visibilitychange', flush)
+    return () => {
+      window.clearTimeout(timer)
+      window.removeEventListener('pagehide', saveDraft)
+      document.removeEventListener('visibilitychange', flush)
+    }
+  }, [busy, saveDraft])
+
+  function edit(draft: string, note = method) {
+    setValue(draft)
+    setMethod(note)
+    updatePending(owner, JSON.stringify({ step, revision, draft, method: note }))
+  }
+
+  function handleDraftBlur(e: FocusEvent<HTMLElement>) {
+    if (e.relatedTarget instanceof Node && e.currentTarget.contains(e.relatedTarget)) return
+    saveDraft()
+  }
+
+  async function requestHint() {
+    if (!isOpenPracticeStep(step) || busy) return
+    if (draftOwner() !== owner) { setNotice('Your profile changed. Please reopen the lesson.'); return }
+    setBusy(true)
+    try {
+      const result = await checkLantern(step, '', { action: 'hint', draft: value, method })
+      updatePending(owner)
+      setPage(result.lantern)
+      setNotice('')
+      lastSavedRef.current = { step, draft: value, method }
+    } catch {
+      setNotice('We couldn’t load a hint right now. Please try again.')
+    } finally { setBusy(false) }
+  }
+
   async function submit(response = value) {
     const trimmed = response.trim()
     if (!trimmed || busy) return
+    if (draftOwner() !== owner) { setNotice('Your profile changed. Please reopen the lesson.'); return }
     setBusy(true)
     try {
-      const result = await checkLantern(step, trimmed)
+      const result = isOpenPracticeStep(step)
+        ? await checkLantern(step, trimmed, { method })
+        : await checkLantern(step, trimmed)
+      if (result.invalid_count) {
+        if (result.lantern) {
+          setPage(result.lantern)
+          lastSavedRef.current = {
+            step: result.lantern.step,
+            draft: result.lantern.draft ?? '',
+            method: result.lantern.method ?? '',
+          }
+        }
+        setNotice(result.error || 'Enter one whole number.')
+        return
+      }
+      updatePending(owner)
       setPage(result.lantern)
-      if (result.lantern.step === 'amber' && step !== 'amber') setFrame(result.lantern.wall23_done ? 4 : 0)
+      if (result.lantern.step === 'amber' && step !== 'amber') {
+        setFrame(result.lantern.wall23_done || result.lantern.assisted || result.lantern.draft ? 4 : 0)
+      }
       setNotice(noticeFor(step, trimmed, result))
-      setValue('')
+      if (result.lantern.step !== step) {
+        const nextDraft = result.lantern.draft ?? ''
+        const nextMethod = result.lantern.method ?? ''
+        setValue(nextDraft)
+        setMethod(nextMethod)
+        lastSavedRef.current = { step: result.lantern.step, draft: nextDraft, method: nextMethod }
+      } else {
+        const nextMethod = result.lantern.method ?? method
+        setValue('')
+        setMethod(nextMethod)
+        lastSavedRef.current = { step, draft: '', method: nextMethod }
+      }
     } catch {
       setNotice('We couldn’t save that answer. Please try again or reopen the lesson.')
     } finally { setBusy(false) }
@@ -163,7 +364,7 @@ export default function LanternLesson({ initial }: { initial: LanternPage }) {
           <div aria-live="polite">
             <h2>{heading}</h2>
             <Wall width={23} focus={focus} />
-            <WallLegend />
+            <WallLegend amber={3} />
             {step === 'wall23-total' && <div className={styles.math}>120 blue + 18 amber</div>}
             {step === 'wall23-done' && <div className={styles.math}>6 × 23 = 120 + 18 = 138</div>}
             <p>{prompt}</p>
@@ -182,10 +383,10 @@ export default function LanternLesson({ initial }: { initial: LanternPage }) {
               </button>
             </div>
           ) : step === 'wall23-done' ? (
-            <Link className={styles.primary} href="/learn">Continue learning</Link>
+            <Link className={styles.primary} href={page.next_href || '/learn'}>{page.next_label || 'Continue learning'}</Link>
           ) : (
-            <form onSubmit={e => { e.preventDefault(); void submit() }}>
-              <MathAnswerInput nativeNumber showPalette={false} inputMode="numeric" ariaLabel={label} placeholder={label} value={value} onChange={setValue} onSubmit={() => void submit()} disabled={busy} />
+            <form onBlur={handleDraftBlur} onSubmit={e => { e.preventDefault(); void submit() }}>
+              <MathAnswerInput nativeNumber showPalette={false} inputMode="numeric" ariaLabel={label} placeholder={label} value={value} onChange={edit} onSubmit={() => void submit()} disabled={busy} />
               <button type="submit" className={styles.primary} disabled={busy || !value.trim()}>Check answer</button>
             </form>
           )}
@@ -193,14 +394,72 @@ export default function LanternLesson({ initial }: { initial: LanternPage }) {
       </section>
     )
   }
-  if (!['amber', 'total', 'independent', 'done'].includes(step)) {
+  if (isOpenPracticeStep(step)) {
+    const copy = openPracticeCopy(step)
     return (
       <section className={styles.card} aria-label="Lantern Observatory">
         <Ridge />
         <div className={styles.body}>
           <div className={styles.kicker}>Lantern Observatory</div>
           <div aria-live="polite">
-            <Warmup page={page} busy={busy} send={submit} value={value} change={setValue} />
+            <h2>Your turn</h2>
+            <p>{copy.prompt}</p>
+            {page.hint_shown && <p className={styles.hint}>{copy.hint}</p>}
+            {notice && <p className={styles.notice}>{notice}</p>}
+          </div>
+          <form onBlur={handleDraftBlur} onSubmit={e => { e.preventDefault(); void submit() }}>
+            <div className={styles.fieldLabel} aria-hidden="true">{copy.label}</div>
+            <MathAnswerInput nativeNumber showPalette={false} inputMode="numeric" ariaLabel={copy.label} placeholder={copy.label} value={value} onChange={edit} onSubmit={() => void submit()} disabled={busy} />
+            <div className={styles.methodField}>
+              <label className={styles.fieldLabel} htmlFor="lantern-method">How did you work it out? (optional)</label>
+              <input
+                id="lantern-method"
+                type="text"
+                className={styles.methodInput}
+                placeholder="Optional — share your method"
+                maxLength={280}
+                value={method}
+                onChange={e => edit(value, e.target.value)}
+                disabled={busy}
+              />
+            </div>
+            <button type="submit" className={styles.primary} disabled={busy || !value.trim()}>Check answer</button>
+            {!page.hint_shown && (
+              <button type="button" className={styles.secondary} disabled={busy} onClick={() => void requestHint()}>
+                Need a hint?
+              </button>
+            )}
+          </form>
+        </div>
+      </section>
+    )
+  }
+  if (isCompletionStep(step)) {
+    const copy = completionCopy(step)
+    return (
+      <section className={styles.card} aria-label="Lantern Observatory">
+        <Ridge />
+        <div className={styles.body}>
+          <div className={styles.kicker}>Lantern Observatory</div>
+          <div aria-live="polite">
+            <h2>{copy.heading}</h2>
+            <p>{copy.body}</p>
+            {page.method?.trim() && <p className={styles.savedNote}>Your method was saved.</p>}
+            {notice && <p className={styles.notice}>{notice}</p>}
+          </div>
+          <Link className={styles.primary} href={page.next_href || '/learn'}>{page.next_label || 'Continue learning'}</Link>
+        </div>
+      </section>
+    )
+  }
+  if (step !== 'amber' && step !== 'total') {
+    return (
+      <section className={styles.card} aria-label="Lantern Observatory">
+        <Ridge />
+        <div className={styles.body}>
+          <div className={styles.kicker}>Lantern Observatory</div>
+          <div aria-live="polite">
+            <Warmup page={page} busy={busy} send={submit} value={value} change={edit} onDraftBlur={handleDraftBlur} />
             {notice && <p className={styles.notice}>{notice}</p>}
           </div>
         </div>
@@ -213,24 +472,24 @@ export default function LanternLesson({ initial }: { initial: LanternPage }) {
       <div className={styles.body}>
         <div className={styles.kicker}>Lantern Observatory</div>
         <div aria-live="polite">
-          <h2>{demo ? 'Light the path' : step === 'done' ? 'The path is lit' : step === 'independent' ? 'Your turn' : 'Let’s try 6 rows of 24'}</h2>
-          {(demo || step === 'amber' || step === 'total') && <Wall width={demo ? 23 : 24} focus={frame} />}
+          <h2>{demo ? 'Light the path' : 'Let’s try 6 rows of 24'}</h2>
+          <Wall width={demo ? 23 : 24} focus={frame} />
+          {frame > 0 && <WallLegend amber={demo ? 3 : 4} />}
           {demo ? <>
             <div className={styles.math}>{['6 × 23', '6 × 20 = 120', '6 × 3 = 18', '6 × 23 = 120 + 18 = 138'][frame]}</div>
             <p>{example[frame]}</p>
-          </> : step === 'done' ? <p>6 × 26 = 156 lights. You finished this practice wall.</p> : <>
-            {step !== 'independent' && <div className={styles.math}>120 blue + {step === 'total' ? '24' : '?'} amber</div>}
+          </> : <>
+            <div className={styles.math}>120 blue + {step === 'total' ? '24' : '?'} amber</div>
             <p>{question}</p>
           </>}
           {notice && <p className={styles.notice}>{notice}</p>}
         </div>
-        {demo ? <button className={styles.primary} onClick={() => setFrame(frame + 1)}>{action[frame]}</button>
-          : step === 'done' ? <Link className={styles.primary} href="/learn">Continue learning</Link>
-          : <form onSubmit={e => { e.preventDefault(); void submit() }}>
-            <MathAnswerInput nativeNumber showPalette={false} inputMode="numeric" ariaLabel={step === 'amber' ? 'Amber lights' : 'Total lights'} placeholder={step === 'amber' ? 'Amber lights' : 'Total lights'} value={value} onChange={setValue} onSubmit={() => void submit()} disabled={busy} />
-            <button className={styles.primary} disabled={busy || !value.trim()}>Check answer</button>
+        {demo ? <button type="button" className={styles.primary} onClick={() => setFrame(frame + 1)}>{action[frame]}</button>
+          : <form onBlur={handleDraftBlur} onSubmit={e => { e.preventDefault(); void submit() }}>
+            <MathAnswerInput nativeNumber showPalette={false} inputMode="numeric" ariaLabel={step === 'amber' ? 'Amber lights' : 'Total lights'} placeholder={step === 'amber' ? 'Amber lights' : 'Total lights'} value={value} onChange={edit} onSubmit={() => void submit()} disabled={busy} />
+            <button type="submit" className={styles.primary} disabled={busy || !value.trim()}>Check answer</button>
           </form>}
-        {frame > 0 && (demo || step === 'amber' || step === 'total') && <button className={styles.replay} onClick={() => {setNotice(''); setFrame(0)}}>Replay example</button>}
+        {frame > 0 && <button type="button" className={styles.replay} onClick={() => {setNotice(''); setFrame(0)}}>Replay example</button>}
       </div>
     </section>
   )
@@ -257,28 +516,36 @@ function Lights({ rows, width }: { rows: number, width: number }) {
   )
 }
 
-function Warmup({ page, busy, send, value, change }: {
+function Warmup({ page, busy, send, value, change, onDraftBlur }: {
   page: LanternPage
   busy: boolean
   send: (response?: string) => Promise<void>
   value: string
   change: (value: string) => void
+  onDraftBlur: (e: FocusEvent<HTMLElement>) => void
 }) {
   const { step, rows, width } = page
   if (step === 'quiz' || step === 'pause' || step === 'return') {
+    const href = page.next_href || (step === 'quiz' ? '/goals?quiz=1' : '/learn')
+    const linkLabel = page.next_label || (step === 'quiz' ? 'Resume quiz' : 'Back to Learn')
     return <>
       <h2>{step === 'quiz' ? 'Your quiz is waiting' : step === 'pause' ? 'Let’s take a break' : 'Ready for your next task'}</h2>
-      {step === 'pause' && <p>We’ll leave this wall here. Let’s review equal groups before trying it again.</p>}
-      <Link className={styles.primary} href={step === 'quiz' ? '/goals?quiz=1' : '/learn'}>{step === 'quiz' ? 'Resume quiz' : 'Back to Learn'}</Link>
+      {step === 'pause' && (
+        page.reason?.trim()
+          ? <p>{page.reason}</p>
+          : <p>We’ll leave this wall here. Let’s review equal groups before trying it again.</p>
+      )}
+      {step === 'return' && page.reason?.trim() && <p className={styles.reason}>{page.reason}</p>}
+      <Link className={styles.primary} href={href}>{linkLabel}</Link>
     </>
   }
   if (step === 'units') return <>
     <h2>What does the 12 count?</h2>
     <p>Six rows. Each row has 20 lights. You found 12.</p>
-    <button className={styles.primary} disabled={busy} onClick={() => void send('tens')}>Tens of lights</button>
-    <button className={styles.primary} disabled={busy} onClick={() => void send('lights')}>Individual lights</button>
+    <button type="button" className={styles.primary} disabled={busy} onClick={() => void send('tens')}>Tens of lights</button>
+    <button type="button" className={styles.primary} disabled={busy} onClick={() => void send('lights')}>Individual lights</button>
   </>
-  const advance = <button className={styles.primary} disabled={busy} onClick={() => void send('continue')}>Try a fresh question</button>
+  const advance = <button type="button" className={styles.primary} disabled={busy} onClick={() => void send('continue')}>Try a fresh question</button>
   if (step === 'bundles' || step === 'explainTen' || step === 'smaller') {
     const n = step === 'smaller' ? 2 : 6
     return <>
@@ -297,18 +564,26 @@ function Warmup({ page, busy, send, value, change }: {
     {advance}
   </>
   const retry = step.startsWith('retry-')
+  const freshSix = step === 'retry-fact6'
   const count = step === 'check4' || step === 'pair4' ? 'Four' : step === 'check3' || step === 'pair3' ? 'Three' : 'Six'
-  const prompt = rows && width
-    ? retry ? `${rows * width} lights are arranged in ${rows} equal rows. How many lights are in each row?`
-      : `${rows} rows each have ${width} lights. How many lights altogether?`
-    : `${count} rows each have ${step.startsWith('pair') ? 2 : 20} lights. How many lights altogether?`
-  const label = retry ? 'Lights per row' : 'Lights'
+  const prompt = freshSix ? 'Six baskets hold 6 apples each. How many apples are there altogether?' : step === 'check-7x4'
+    ? '7 rows each have 4 lights. How many lights altogether?'
+    : step === 'check-7x20'
+      ? '7 rows each have 20 lights. How many lights altogether?'
+      : step === 'check-combine7'
+        ? 'You have 140 lights and 28 lights. How many lights altogether?'
+        : rows && width
+          ? retry ? `${rows * width} lights are arranged in ${rows} equal rows. How many lights are in each row?`
+            : `${rows} rows each have ${width} lights. How many lights altogether?`
+          : `${count} rows each have ${step.startsWith('pair') ? 2 : 20} lights. How many lights altogether?`
+  const label = freshSix ? 'Total apples' : step === 'check-combine7' ? 'Total lights' : retry ? 'Lights per row' : 'Lights'
   return <>
     <h2>{retry || step.startsWith('check') ? 'Your turn' : 'A quick check'}</h2>
     <p>{prompt}</p>
-    <form onSubmit={e => {e.preventDefault(); void send()}}>
+    <form onBlur={onDraftBlur} onSubmit={e => {e.preventDefault(); void send()}}>
+      {freshSix && <div className={styles.fieldLabel} aria-hidden="true">{label}</div>}
       <MathAnswerInput nativeNumber showPalette={false} inputMode="numeric" ariaLabel={label} placeholder={label} value={value} onChange={change} onSubmit={() => void send()} disabled={busy} />
-      <button className={styles.primary} disabled={busy || !value.trim()}>Check answer</button>
+      <button type="submit" className={styles.primary} disabled={busy || !value.trim()}>Check answer</button>
     </form>
   </>
 }

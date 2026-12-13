@@ -74,7 +74,7 @@ test('Learn models, guides and removes the split without awarding credit', async
   const card = page.getByRole('region', { name: 'Lantern Observatory' })
   const tap = (name: string) => card.getByRole('button', { name }).tap({ timeout: 10000 })
   const answer = async (value: string) => {
-    await card.getByRole('textbox').fill(value)
+    await card.getByRole('textbox').first().fill(value)
     await tap('Check answer')
   }
   await tap('Split each row')
@@ -292,4 +292,169 @@ test('Learn 6 x 23 practice wall repairs 123 across reload without scoring', asy
   await expect(card.getByText('120 blue + 24 amber')).toBeVisible()
   await expect(card.getByRole('heading', { name: 'Count the wall' })).toHaveCount(0)
   await assertNoOverflow()
+})
+
+test('Transfer mobile (390x844 touch): count validation, draft/hint/method reopen and multi-task progression', async ({ page }) => {
+  const id = process.env.GRADE4_TRANSFER_ID
+  const token = process.env.GRADE4_TRANSFER_TOKEN
+  if (!id || !token) throw new Error('Run through TestGrade4Browser')
+  await page.addInitScript(({ id, token }) => {
+    localStorage.setItem('mathua_guest_id', id)
+    localStorage.setItem('mathua_guest_token', token)
+  }, { id, token })
+
+  const assertNoOverflow = async () => {
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)
+    expect(overflow).toBe(false)
+  }
+
+  await page.goto('/learn?concept=arith.mult.double')
+  const card = page.getByRole('region', { name: 'Lantern Observatory' })
+  const tap = (name: string) => card.getByRole('button', { name }).tap({ timeout: 10000 })
+
+  await tap('Split each row')
+  await tap('Light the last 3 columns')
+  await tap('Add the groups')
+  await tap('Try a new wall')
+
+  await expect(card.getByText('20 blue circles per row')).toBeVisible()
+  await expect(card.getByText('4 amber diamonds per row')).toBeVisible()
+
+  const amberInput = card.getByRole('textbox', { name: 'Amber lights' })
+  await amberInput.fill('6*4')
+  await tap('Check answer')
+  await expect(card.getByText('Enter one whole number.')).toBeVisible()
+  await expect(amberInput).toHaveValue('6*4')
+  await expect(card.getByText(/Count just the diamonds/)).toHaveCount(0)
+
+  await amberInput.fill('24')
+  await tap('Check answer')
+  await expect(card.getByText('120 blue + 24 amber')).toBeVisible()
+
+  await card.getByRole('textbox', { name: 'Total lights' }).fill('144')
+  await tap('Check answer')
+
+  await expect(card.getByText('6 rows of 26 lights. How many lights altogether?')).toBeVisible()
+  await expect(card.getByRole('img')).toHaveCount(0)
+  await expect(card.getByText(/120 blue/)).toHaveCount(0)
+  await expect(card.getByText(/break 26 into 20 and 6/)).toHaveCount(0)
+  const indInput = card.getByRole('textbox', { name: 'Total lights' })
+  const methodInput = card.getByRole('textbox', { name: 'How did you work it out? (optional)' })
+  await expect(methodInput).toBeVisible()
+
+  await expect(indInput).toHaveValue('')
+  await expect(methodInput).toHaveValue('')
+  await page.screenshot({ path: 'test-results/transfer-blank-390.png' })
+  await indInput.fill('15')
+  // A reload with focus still in the input must not depend on a blur.
+  await page.reload()
+  await expect(indInput).toHaveValue('15')
+  await methodInput.fill('6 twenties plus 6 sixes')
+  await Promise.all([
+    page.waitForResponse((res) => res.url().includes('/api/study/lantern') && res.request().method() === 'POST' && res.status() === 200),
+    methodInput.blur(),
+  ])
+  await assertNoOverflow()
+  await page.screenshot({ path: 'test-results/transfer-before-help-390.png' })
+
+  await tap('Need a hint?')
+  await expect(card.getByText(/break 26 into 20 and 6/)).toBeVisible()
+  await expect(indInput).toHaveValue('15')
+
+  await page.reload()
+  await expect(card.getByText('6 rows of 26 lights. How many lights altogether?')).toBeVisible()
+  await expect(card.getByRole('textbox', { name: 'Total lights' })).toHaveValue('15')
+  await expect(card.getByRole('textbox', { name: 'How did you work it out? (optional)' })).toHaveValue('6 twenties plus 6 sixes')
+  await expect(card.getByText(/break 26 into 20 and 6/)).toBeVisible()
+  await assertNoOverflow()
+  await page.screenshot({ path: 'test-results/transfer-after-reopen-390.png' })
+
+  await card.getByRole('textbox', { name: 'Total lights' }).fill('6×26')
+  await tap('Check answer')
+  await expect(card.getByText('Enter one whole number.')).toBeVisible()
+  await expect(card.getByRole('textbox', { name: 'Total lights' })).toHaveValue('6×26')
+
+  await card.getByRole('textbox', { name: 'Total lights' }).fill('156')
+  await tap('Check answer')
+  await expect(card.getByText(/156 lights/)).toBeVisible()
+  await expect(card.getByText('Your method was saved.')).toBeVisible()
+
+  const nextResponse = page.waitForResponse(res => new URL(res.url()).pathname === '/api/next' && res.request().method() === 'GET' && res.ok())
+  await card.getByRole('link', { name: 'Continue learning' }).tap()
+  await expect(page).toHaveURL(/\/learn(?:\?.*)?$/)
+  const { primary } = await (await nextResponse).json()
+  const head = page.getByRole('region', { name: 'Next up' }).getByRole('link').first()
+  await expect(head).toHaveAttribute('href', primary.action.href)
+  expect(primary.id).not.toBe('diagnostic')
+  expect(primary.conceptId).toBeTruthy()
+  await assertNoOverflow()
+  await page.screenshot({ path: 'test-results/transfer-next-390.png' })
+  await head.tap()
+  await expect(page).toHaveURL(new URL(primary.action.href, page.url()).href)
+  await expect(page.getByText('Could not load what to study next.')).toHaveCount(0)
+  console.log('Placed learner followed Mathua choice', primary.kind, primary.conceptId, primary.reason)
+
+  // Return separately to check both additional eligible practice forms.
+
+  await page.goto('/learn?concept=arith.mult.double')
+  await expect(card.getByText('7 rows of 24 lights. How many lights altogether?')).toBeVisible()
+  await expect(card.getByRole('img')).toHaveCount(0)
+  await expect(card.getByText(/blue circles per row/)).toHaveCount(0)
+  await card.getByRole('textbox', { name: 'Total lights' }).fill('168')
+  await tap('Check answer')
+  await expect(card.getByText(/168 lights/)).toBeVisible()
+
+  await page.goto('/learn?concept=arith.mult.double')
+  await expect(card.getByText('Each of 6 boxes holds 22 lamps. How many lamps are there altogether?')).toBeVisible()
+  await expect(card.getByRole('img')).toHaveCount(0)
+  expect(await card.innerText()).not.toContain('×')
+
+  await expect(card.getByRole('textbox', { name: 'Total lamps' })).toHaveValue('')
+  await page.screenshot({ path: 'test-results/transfer-boxes-390.png' })
+  await card.getByRole('textbox', { name: 'Total lamps' }).fill('122')
+  await tap('Check answer')
+  await expect(card.getByText('Not quite. Check your count or ask for a hint if you would like one.')).toBeVisible()
+  await expect(card.getByText(/6 groups of 20/)).toHaveCount(0)
+
+  await page.reload()
+  await expect(card.getByText('Each of 6 boxes holds 22 lamps. How many lamps are there altogether?')).toBeVisible()
+  await card.getByRole('textbox', { name: 'Total lamps' }).fill('132')
+  await tap('Check answer')
+  await expect(card.getByText(/132 lamps/)).toBeVisible()
+  await assertNoOverflow()
+})
+
+test('Transfer desktop (1280x800 keyboard): 7 x 24 direct transfer, count guard and optional method', async ({ page }) => {
+  const id = process.env.GRADE4_DESKTOP_ID
+  const token = process.env.GRADE4_DESKTOP_TOKEN
+  if (!id || !token) throw new Error('Run through TestGrade4Browser')
+  await page.addInitScript(({ id, token }) => {
+    localStorage.setItem('mathua_guest_id', id)
+    localStorage.setItem('mathua_guest_token', token)
+  }, { id, token })
+
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.goto('/learn?concept=arith.mult.double')
+  const card = page.getByRole('region', { name: 'Lantern Observatory' })
+
+  await expect(card.getByText('7 rows of 24 lights. How many lights altogether?')).toBeVisible()
+  await expect(card.getByRole('img')).toHaveCount(0)
+  await expect(card.getByText(/blue circles per row/)).toHaveCount(0)
+
+  const totalInput = card.getByRole('textbox', { name: 'Total lights' })
+  await totalInput.click()
+  await totalInput.fill('7*24')
+  await totalInput.press('Enter')
+  await expect(card.getByText('Enter one whole number.')).toBeVisible()
+  await expect(totalInput).toHaveValue('7*24')
+
+  await card.getByRole('textbox', { name: 'How did you work it out? (optional)' }).fill('7 twenties is 140 and 7 fours is 28')
+  await totalInput.fill('168')
+  await totalInput.press('Enter')
+
+  await expect(card.getByText(/168 lights/)).toBeVisible()
+  await expect(card.getByText('Your method was saved.')).toBeVisible()
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)
+  expect(overflow).toBe(false)
+  await page.screenshot({ path: 'test-results/transfer-desktop-1280.png' })
 })
