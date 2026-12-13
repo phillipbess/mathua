@@ -558,7 +558,22 @@ func (g *fracMixedConvertGen) Generate(ctx generator.GeneratorContext) generator
 	whole := rand.Intn(max(1, scale*2)) + 1
 	den := rand.Intn(max(1, scale*2)) + 2
 	num := rand.Intn(den-1) + 1
+	if ctx.Grade4 {
+		for whole == 2 && num == 3 && den == 4 {
+			whole = rand.Intn(max(1, scale*2)) + 1
+			den = rand.Intn(max(1, scale*2)) + 2
+			num = rand.Intn(den-1) + 1
+		}
+	}
 	pick := rand.Intn(2)
+	if ctx.Grade4 {
+		switch ctx.KPOrdinal {
+		case 1:
+			pick = 0 // KP 1 stays strictly mixed -> improper so retries repair the same direction.
+		case 2:
+			pick = 1 // KP 2 stays strictly improper -> mixed so retries repair the same direction.
+		}
+	}
 	if pick == 0 {
 		improper := whole*den + num
 		return generator.Problem{

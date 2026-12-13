@@ -20,6 +20,8 @@ var (
 	g4RectMissingPerimRe = regexp.MustCompile(`perimeter of (\d+) meters and a length of (\d+) meters`)
 	g4SquareSideRe       = regexp.MustCompile(`side length of (\d+) (?:feet|meters)`)
 	g4ProtractorRe       = regexp.MustCompile(`points to (\d+) degrees and the other ray points to (\d+) degrees`)
+	g4AddPairRe          = regexp.MustCompile(`(\d+)\s*\+\s*(\d+)`)
+	g4InterpNumsRe       = regexp.MustCompile(`(\d+)`)
 )
 
 // g4CleanMath strips outer math delimiters and normalizes MathLive \frac{a}{b}
@@ -248,6 +250,55 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 	trimmedAns := strings.TrimSpace(strings.TrimSuffix(strings.TrimSuffix(strings.TrimSuffix(answer, "degrees"), "degree"), "°"))
 	trimmedAns = strings.TrimSpace(trimmedAns)
 	switch conceptID {
+	case "arith.add.triple":
+		sub, err := strconv.Atoi(trimmedAns)
+		exp, errE := strconv.Atoi(strings.TrimSpace(expected))
+		if err == nil && errE == nil {
+			if m := g4AddPairRe.FindStringSubmatch(question); m != nil {
+				a, _ := strconv.Atoi(m[1])
+				b, _ := strconv.Atoi(m[2])
+				if sub%10 == exp%10 && (sub/10)%10 != (exp/10)%10 {
+					c1 := (a%10 + b%10) / 10
+					ta, tb := (a/10)%10, (b/10)%10
+					if c1 > 0 {
+						return fmt.Sprintf("The ones digit (%d) matches. Check the tens column including the traded ten: %d tens + %d tens + 1 ten.", exp%10, ta, tb)
+					}
+					return fmt.Sprintf("The ones digit (%d) matches. Check the tens column: %d tens + %d tens.", exp%10, ta, tb)
+				}
+				if sub%100 == exp%100 && sub/100 != exp/100 {
+					return fmt.Sprintf("The tens and ones (%02d) match. Check the hundreds column and any traded hundred.", exp%100)
+				}
+			}
+		}
+		return ""
+
+	case "arith.div.interpret_remainder":
+		sub, err := strconv.Atoi(trimmedAns)
+		exp, errE := strconv.Atoi(strings.TrimSpace(expected))
+		if err == nil && errE == nil {
+			low := strings.ToLower(question)
+			nums := g4InterpNumsRe.FindAllString(question, -1)
+			if len(nums) >= 2 {
+				total, err1 := strconv.Atoi(nums[0])
+				per, err2 := strconv.Atoi(nums[1])
+				if err1 == nil && err2 == nil && per > 0 && total >= per {
+					q := total / per
+					rem := total % per
+					isFullOnly := strings.Contains(low, "how many full") || strings.Contains(low, "completely full")
+					if !isFullOnly && rem > 0 && exp == q+1 && sub == q {
+						return fmt.Sprintf("%d full groups hold %d, leaving %d still outside. Does that leftover need one more?", q, q*per, rem)
+					}
+					if (isFullOnly || rem == 0) && exp == q && sub == q+1 {
+						if rem == 0 {
+							return fmt.Sprintf("%d divides evenly into %d groups of %d with 0 left over, so no extra group is needed.", total, q, per)
+						}
+						return fmt.Sprintf("This question asks only for completely full groups of %d; the %d left over cannot fill another group.", per, rem)
+					}
+				}
+			}
+		}
+		return ""
+
 	case "arith.div.remainder":
 		m := g4DivRemainderRe.FindStringSubmatch(question)
 		if m != nil {

@@ -53,9 +53,9 @@ func (g *w8ArithRemainingGen) Generate(ctx generator.GeneratorContext) generator
 	case "compensation":
 		return w8Compensation(kp, ctx.Grade4)
 	case "near_doubles":
-		return w8NearDoubles(kp)
+		return w8NearDoubles(kp, ctx.Grade4)
 	case "partial_quotients":
-		return w8PartialQuotients(kp)
+		return w8PartialQuotients(kp, ctx.Grade4)
 	case "area_model":
 		return w8AreaModel(kp)
 	case "lattice":
@@ -262,7 +262,41 @@ func w8Compensation(kp int, g4 bool) generator.Problem {
 	}
 }
 
-func w8NearDoubles(kp int) generator.Problem {
+func w8NearDoubles(kp int, g4 bool) generator.Problem {
+	if g4 {
+		a := w8RR(3, 22)
+		for a == 7 || a == 8 {
+			a = w8RR(3, 22)
+		}
+		f := map[string]string{}
+		w8RI(f, "a", a)
+		switch kp {
+		case 1:
+			// Uncued near-double sums in either order (smaller-first or larger-first).
+			left, right := a, a+1
+			if rand.Intn(2) == 0 {
+				left, right = a+1, a
+			}
+			sum := left + right
+			return w8R(kp, fmt.Sprintf("What is \\(%d + %d\\)? (enter a number)", left, right), strconv.Itoa(sum),
+				fmt.Sprintf("Use the nearby double: %d + %d = %d, plus 1 more makes %d.", a, a, 2*a, sum), f)
+		default:
+			// KP 2 (and Review): compare near-double to its double with gap 1 or 2,
+			// OR uncued +1/+2 near-double sum in either order — directly matching KP2's title!
+			gap := 1 + rand.Intn(2) // 1 or 2
+			left, right := a, a+gap
+			if rand.Intn(2) == 0 {
+				left, right = a+gap, a
+			}
+			if kp == 2 || rand.Intn(2) == 0 {
+				return w8R(kp, fmt.Sprintf("How much more than the double \\(%d + %d\\) is \\(%d + %d\\)? (enter a number)", a, a, left, right), strconv.Itoa(gap),
+					fmt.Sprintf("%d is %d more than %d, so %d + %d is %d more than %d + %d.", a+gap, gap, a, left, right, gap, a, a), f)
+			}
+			sum := left + right
+			return w8R(kp, fmt.Sprintf("What is \\(%d + %d\\)? (enter a number)", left, right), strconv.Itoa(sum),
+				fmt.Sprintf("Start from the double %d + %d = %d. Because %d is %d more than %d, add %d to get %d.", a, a, 2*a, a+gap, gap, a, gap, sum), f)
+		}
+	}
 	a := w8RR(2, 20)
 	f := map[string]string{}
 	w8RI(f, "a", a)
@@ -279,7 +313,48 @@ func w8NearDoubles(kp int) generator.Problem {
 	}
 }
 
-func w8PartialQuotients(kp int) generator.Problem {
+func w8PartialQuotients(kp int, g4 bool) generator.Problem {
+	if g4 {
+		divisor := w8RR(3, 8)
+		tensChunk := w8RR(1, 2) * 10 // 10 or 20
+		onesChunk := w8RR(2, 9)
+		q := tensChunk + onesChunk
+		rem := w8RR(0, divisor-1)
+		dividend := divisor*q + rem
+		for dividend == 98 && divisor == 6 {
+			onesChunk = w8RR(2, 9)
+			q = tensChunk + onesChunk
+			dividend = divisor*q + rem
+		}
+		firstChunk := divisor * tensChunk
+		leftover := dividend - firstChunk
+		f := map[string]string{}
+		w8RI(f, "dividend", dividend)
+		w8RI(f, "divisor", divisor)
+		w8RI(f, "quotient", q)
+		w8RI(f, "remainder", rem)
+		switch kp {
+		case 1:
+			// Take out a friendly tens chunk and combine partial quotients.
+			if rand.Intn(2) == 0 {
+				return w8R(kp, fmt.Sprintf("To divide %d by %d using partial quotients, first take away %d groups of %d (%d), leaving %d. How many total groups of %d fit in %d? (enter a number)", dividend, divisor, tensChunk, divisor, firstChunk, leftover, divisor, dividend), strconv.Itoa(q),
+					fmt.Sprintf("From the leftover %d, %d more groups of %d fit (%d x %d = %d, remainder %d). Combine the chunks: %d + %d = %d.", leftover, onesChunk, divisor, onesChunk, divisor, onesChunk*divisor, rem, tensChunk, onesChunk, q), f)
+			}
+			return w8R(kp, fmt.Sprintf("Divide %d by %d using partial quotients. What is the whole-number quotient? (enter a number)", dividend, divisor), strconv.Itoa(q),
+				fmt.Sprintf("Take out %d groups of %d (%d), leaving %d. Then take out %d more groups of %d (%d), leaving %d. Add the chunks: %d + %d = %d.", tensChunk, divisor, firstChunk, leftover, onesChunk, divisor, onesChunk*divisor, rem, tensChunk, onesChunk, q), f)
+		case 2:
+			return w8R(kp, fmt.Sprintf("Using partial quotients to divide %d by %d, what is the remainder after taking out all full groups of %d? (enter a number)", dividend, divisor, divisor), strconv.Itoa(rem),
+				fmt.Sprintf("Take out %d groups of %d (%d) and %d more groups (%d), using %d total. Subtract: %d - %d = %d left over.", tensChunk, divisor, firstChunk, onesChunk, onesChunk*divisor, divisor*q, dividend, divisor*q, rem), f)
+		default:
+			// Check the friendly tens chunk or combine chunks to verify the total.
+			if rand.Intn(2) == 0 {
+				return w8R(kp, fmt.Sprintf("When dividing %d by %d with partial quotients, taking out %d groups of %d removes %d. How much is left to divide? (enter a number)", dividend, divisor, tensChunk, divisor, firstChunk), strconv.Itoa(leftover),
+					fmt.Sprintf("Subtract the chunk %d from %d: %d - %d = %d left to divide.", firstChunk, dividend, dividend, firstChunk, leftover), f)
+			}
+			return w8R(kp, fmt.Sprintf("For %d divided by %d, removing %d groups of %d and then %d more groups leaves remainder %d. What is the full quotient? (enter a number)", dividend, divisor, tensChunk, divisor, onesChunk, rem), strconv.Itoa(q),
+				fmt.Sprintf("Add the two partial quotients together: %d + %d = %d (check: %d x %d + %d = %d).", tensChunk, onesChunk, q, divisor, q, rem, dividend), f)
+		}
+	}
 	divisor := w8RR(3, 9)
 	q := w8RR(3, 25)
 	rem := w8RR(0, divisor-1)

@@ -385,3 +385,222 @@ func TestGrade4GeometryCoherenceAndDiagnosis(t *testing.T) {
 		t.Fatalf("expected zero-symmetry entire-outline clue, got %+v", res)
 	}
 }
+
+func TestGrade4RetrospectiveBatch1To3Fixes(t *testing.T) {
+	eng, reg := newGrade4TestEngine(t, true)
+
+	// 1. arith.add.double must never require carrying in ordinary Grade 4 practice/review, and never mention carry.
+	for i := 0; i < 80; i++ {
+		p, err := reg.GenerateContext("arith.add.double", generator.GeneratorContext{Difficulty: float64(i%2) * 0.8})
+		if err != nil {
+			t.Fatal(err)
+		}
+		a, _ := strconv.Atoi(p.Facts["a"])
+		b, _ := strconv.Atoi(p.Facts["b"])
+		if a%10+b%10 >= 10 || a/10+b/10 >= 10 {
+			t.Fatalf("arith.add.double required regrouping before carry lesson: %d + %d", a, b)
+		}
+		if strings.Contains(strings.ToLower(p.Explanation), "carry") {
+			t.Fatalf("arith.add.double explanation mentions carry: %q", p.Explanation)
+		}
+	}
+
+	// 2. arith.add.single: 8 + 1 / small sums never trigger carry instructions.
+	for i := 0; i < 60; i++ {
+		p, err := reg.GenerateContext("arith.add.single", generator.GeneratorContext{Difficulty: 0.4})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(strings.ToLower(p.Explanation), "carry") {
+			t.Fatalf("arith.add.single leaked carry text: %q", p.Explanation)
+		}
+	}
+
+	// 3. arith.add.carry: mixes no-trade contrast and explains tens-to-hundreds trade when >= 100.
+	sawNoTrade, sawOver100 := false, false
+	for i := 0; i < 120; i++ {
+		p, err := reg.GenerateContext("arith.add.carry", generator.GeneratorContext{Difficulty: 0.7})
+		if err != nil {
+			t.Fatal(err)
+		}
+		a, _ := strconv.Atoi(p.Facts["a"])
+		b, _ := strconv.Atoi(p.Facts["b"])
+		if a%10+b%10 < 10 {
+			sawNoTrade = true
+		}
+		if a+b >= 100 {
+			sawOver100 = true
+			if !strings.Contains(p.Explanation, "1 hundred") {
+				t.Fatalf("arith.add.carry %d+%d=%d missing tens-to-hundreds trade: %q", a, b, a+b, p.Explanation)
+			}
+		}
+	}
+	if !sawNoTrade || !sawOver100 {
+		t.Fatalf("arith.add.carry missing contrast or >=100 trade: noTrade=%v over100=%v", sawNoTrade, sawOver100)
+	}
+
+	// 4. arith.add.triple: targeted column-mismatch clue for 202 + 152 -> 344.
+	if res := eng.GradeAnswerForQuestion("arith.add.triple", `\(202 + 152 = ?\)`, "354", "344"); res.Correct || !strings.Contains(res.Diagnosis, "tens column") {
+		t.Fatalf("expected tens-column diagnosis for 202+152->344, got %+v", res)
+	}
+
+	// 5. arith.add.four_digit, arith.ops.near_doubles, arith.div.partial_quotients: zero "generated instance" boilerplate!
+	for _, cid := range []string{"arith.add.four_digit", "arith.ops.near_doubles", "arith.div.partial_quotients"} {
+		for kp := 1; kp <= 3; kp++ {
+			for i := 0; i < 15; i++ {
+				p, err := reg.GenerateContext(cid, generator.GeneratorContext{KPOrdinal: kp})
+				if err != nil {
+					t.Fatal(err)
+				}
+				if strings.Contains(strings.ToLower(p.Explanation), "generated instance") {
+					t.Fatalf("%s KP%d leaked generated-instance boilerplate: %q", cid, kp, p.Explanation)
+				}
+				if cid == "arith.add.four_digit" {
+					a, _ := strconv.Atoi(p.Facts["a"])
+					if a >= 10000 {
+						t.Fatalf("arith.add.four_digit KP%d leaked 5-digit addend %d", kp, a)
+					}
+				}
+			}
+		}
+	}
+
+	// 6. arith.place.hundreds & thousands: never reveal place name in prompt and vary place units.
+	for _, cid := range []string{"arith.place.hundreds", "arith.place.thousands"} {
+		seenUnits := map[string]bool{}
+		for i := 0; i < 60; i++ {
+			p, err := reg.GenerateContext(cid, generator.GeneratorContext{Difficulty: 0.5})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if strings.Contains(p.Question, "is in the ") {
+				t.Fatalf("%s prompt still reveals place name: %q", cid, p.Question)
+			}
+			seenUnits[p.Facts["place_unit"]] = true
+		}
+		if len(seenUnits) < 3 {
+			t.Fatalf("%s did not vary across place units: %v", cid, seenUnits)
+		}
+	}
+
+	// 7. arith.div.concept: never repeats worked 24 / 6 example verbatim.
+	for i := 0; i < 100; i++ {
+		p, err := reg.GenerateContext("arith.div.concept", generator.GeneratorContext{KPOrdinal: 1})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if p.Facts["total"] == "24" && (p.Facts["groups"] == "6" || p.Facts["per_group"] == "6") {
+			t.Fatalf("arith.div.concept repeated worked 24/6 example: %q", p.Question)
+		}
+	}
+
+	// 8. arith.div.interpret_remainder: conceptual remainder clues only when mathematically valid.
+	if res := eng.GradeAnswerForQuestion("arith.div.interpret_remainder", "61 marbles fit 4 per jar. How many jars are needed to hold all 61 marbles?", "16", "15"); res.Correct || strings.Contains(strings.ToLower(res.Diagnosis), "one away") || !strings.Contains(res.Diagnosis, "leftover") {
+		t.Fatalf("expected conceptual remainder clue for needed 15/16, got %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("arith.div.interpret_remainder", "You have 61 marbles. You put 4 marbles in each jar. How many full jars can you fill?", "15", "14"); res.Correct || strings.Contains(res.Diagnosis, "leftover") {
+		t.Fatalf("full-jars 14/15 must not emit false leftover-spot clue: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("arith.div.interpret_remainder", "63 marbles fit 9 per jar. How many jars are needed to hold all 63 marbles?", "7", "6"); res.Correct || strings.Contains(res.Diagnosis, "leftover") {
+		t.Fatalf("exact-fit 6/7 must not emit false leftover-spot clue: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("arith.div.interpret_remainder", "63 marbles fit 9 per jar. How many jars are needed to hold all 63 marbles?", "7", "8"); res.Correct || !strings.Contains(res.Diagnosis, "0 left over") {
+		t.Fatalf("exact-fit 8/7 should note 0 left over: %+v", res)
+	}
+
+	// 8b. arith.ops.near_doubles: KP1 includes reversed uncued sums; KP2 serves comparisons with both gap 1 and gap 2.
+	sawRevND, sawGap1, sawGap2 := false, false, false
+	for i := 0; i < 80; i++ {
+		p1, err := reg.GenerateContext("arith.ops.near_doubles", generator.GeneratorContext{KPOrdinal: 1})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(p1.Question, "Use the double") {
+			t.Fatalf("near_doubles KP1 still cues strategy: %q", p1.Question)
+		}
+		a, _ := strconv.Atoi(p1.Facts["a"])
+		if strings.Contains(p1.Question, strconv.Itoa(a+1)+" + "+strconv.Itoa(a)) {
+			sawRevND = true
+		}
+		p2, err := reg.GenerateContext("arith.ops.near_doubles", generator.GeneratorContext{KPOrdinal: 2})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(p2.Question, "How much more than the double") {
+			t.Fatalf("near_doubles KP2 did not serve comparison matching section title: %q", p2.Question)
+		}
+		if p2.Answer == "1" {
+			sawGap1 = true
+		}
+		if p2.Answer == "2" {
+			sawGap2 = true
+		}
+	}
+	if !sawRevND || !sawGap1 || !sawGap2 {
+		t.Fatalf("near_doubles missing reversed or gap variety: rev=%v gap1=%v gap2=%v", sawRevND, sawGap1, sawGap2)
+	}
+
+	// 8c. arith.mult.tables: strictly within 1..12 even at Difficulty=1.0 and excludes worked 3x4, 5x7, 6x7.
+	for i := 0; i < 150; i++ {
+		p, err := reg.GenerateContext("arith.mult.tables", generator.GeneratorContext{Difficulty: 1.0})
+		if err != nil {
+			t.Fatal(err)
+		}
+		a, _ := strconv.Atoi(p.Facts["a"])
+		b, _ := strconv.Atoi(p.Facts["b"])
+		if a < 1 || a > 12 || b < 1 || b > 12 {
+			t.Fatalf("mult.tables out of 1..12 bounds: %d x %d", a, b)
+		}
+		if (a == 3 && b == 4) || (a == 4 && b == 3) || (a == 5 && b == 7) || (a == 7 && b == 5) || (a == 6 && b == 7) || (a == 7 && b == 6) {
+			t.Fatalf("mult.tables leaked worked example %d x %d", a, b)
+		}
+	}
+
+	// 8d. arith.add.four_digit KP2: includes column-trade checks alongside sums.
+	sawTradeCheck := false
+	for i := 0; i < 40; i++ {
+		p, err := reg.GenerateContext("arith.add.four_digit", generator.GeneratorContext{KPOrdinal: 2})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(p.Question, "require a trade") {
+			sawTradeCheck = true
+		}
+	}
+	if !sawTradeCheck {
+		t.Fatalf("arith.add.four_digit KP2 never served a column-trade check")
+	}
+
+	// 9. frac.mixed.convert: KP1 stays mixed->improper and KP2 stays improper->mixed so retries keep direction.
+	for i := 0; i < 30; i++ {
+		p1, err := reg.GenerateContext("frac.mixed.convert", generator.GeneratorContext{KPOrdinal: 1})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(p1.Question, "improper fraction") {
+			t.Fatalf("frac.mixed.convert KP1 switched direction: %q", p1.Question)
+		}
+		p2, err := reg.GenerateContext("frac.mixed.convert", generator.GeneratorContext{KPOrdinal: 2})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(p2.Question, "mixed number") {
+			t.Fatalf("frac.mixed.convert KP2 switched direction: %q", p2.Question)
+		}
+	}
+
+	// 10. arith.dec.compare KP3: includes different-ones pairs (e.g. 2.9 vs 3.01) so ignoring ones fails.
+	sawDiffOnes := false
+	for i := 0; i < 80; i++ {
+		p, err := reg.GenerateContext("arith.dec.compare", generator.GeneratorContext{KPOrdinal: 3})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(p.Explanation, "Compare the ones place first") {
+			sawDiffOnes = true
+		}
+	}
+	if !sawDiffOnes {
+		t.Fatalf("arith.dec.compare KP3 never served different-ones pairs")
+	}
+}

@@ -87,26 +87,32 @@ type addGen struct {
 
 func (g *addGen) Generate(ctx generator.GeneratorContext) generator.Problem {
 	var a, b int
-	if !g.ensureCarry && g.minA == 10 && g.maxA == 99 && g.minB == 10 && g.maxB == 99 && lanternPlacement(ctx) {
+	isDoubleNoCarry := !g.ensureCarry && g.minA == 10 && g.maxA == 99 && g.minB == 10 && g.maxB == 99
+	if isDoubleNoCarry && (lanternPlacement(ctx) || ctx.Grade4) {
 		// Keep ordinary two-digit addition distinct from arith.add.carry during
-		// family multiplication placement: two double-digit addends, nontrivial
-		// ones digits and no regrouping in either column across both tiers.
-		if ctx.Difficulty > 0.5 {
-			tensSum := 6 + rand.Intn(4)
-			tensA := 2 + rand.Intn(tensSum-3)
-			tensB := tensSum - tensA
-			onesSum := 6 + rand.Intn(4)
-			onesA := 2 + rand.Intn(onesSum-3)
-			onesB := onesSum - onesA
-			a = tensA*10 + onesA
-			b = tensB*10 + onesB
-		} else {
-			tensA := 1 + rand.Intn(4)
-			tensB := 1 + rand.Intn(5-tensA)
-			onesA := 1 + rand.Intn(5)
-			onesB := 1 + rand.Intn(6-onesA)
-			a = tensA*10 + onesA
-			b = tensB*10 + onesB
+		// family placement and Grade 4 practice/review: two double-digit addends,
+		// nontrivial ones digits and no regrouping in either column.
+		for {
+			if ctx.Difficulty > 0.5 {
+				tensSum := 6 + rand.Intn(4)
+				tensA := 2 + rand.Intn(tensSum-3)
+				tensB := tensSum - tensA
+				onesSum := 6 + rand.Intn(4)
+				onesA := 2 + rand.Intn(onesSum-3)
+				onesB := onesSum - onesA
+				a = tensA*10 + onesA
+				b = tensB*10 + onesB
+			} else {
+				tensA := 1 + rand.Intn(4)
+				tensB := 1 + rand.Intn(5-tensA)
+				onesA := 1 + rand.Intn(5)
+				onesB := 1 + rand.Intn(6-onesA)
+				a = tensA*10 + onesA
+				b = tensB*10 + onesB
+			}
+			if !ctx.Grade4 || !((a == 24 && b == 31) || (a == 31 && b == 24)) {
+				break
+			}
 		}
 	} else {
 		diffA := g.maxA - g.minA
@@ -121,23 +127,128 @@ func (g *addGen) Generate(ctx generator.GeneratorContext) generator.Problem {
 		scale = max(scale, 1)
 		a = rand.Intn(min(diffA, scale*10)) + g.minA
 		b = rand.Intn(min(diffB, scale*10)) + g.minB
-		if g.ensureCarry {
-			// A carry needs a non-zero ones digit in both addends. The old draw
-			// allowed onesA to be zero and only kept onesB when it happened to be
-			// a digit, so about half the "carry" problems had no carry at all:
-			// 63 + 30 was reported from this branch.
-			a = (rand.Intn(9)+1)*10 + rand.Intn(9) + 1
-			onesA := a % 10
-			onesB := 10 - onesA + rand.Intn(onesA)
-			b = (rand.Intn(9)+1)*10 + onesB
+		if ctx.Grade4 && g.maxA == 9 && g.maxB == 9 {
+			for (a == 5 && b == 4) || (a == 4 && b == 5) {
+				a = rand.Intn(9) + 1
+				b = rand.Intn(9) + 1
+			}
 		}
+		if ctx.Grade4 && g.minA == 100 && g.maxA == 999 {
+			for (a == 246 && b == 378) || (a == 378 && b == 246) {
+				a = 100 + rand.Intn(800)
+				b = 100 + rand.Intn(800)
+			}
+		}
+		if g.ensureCarry {
+			if ctx.Grade4 && rand.Intn(4) == 0 {
+				// Mix ~25% no-trade contrasts in Grade 4 so the learner decides
+				// whether ones reach 10 instead of blindly carrying every time.
+				tensA := 1 + rand.Intn(6)
+				tensB := 1 + rand.Intn(8-tensA)
+				onesA := 1 + rand.Intn(5)
+				onesB := 1 + rand.Intn(8-onesA)
+				a = tensA*10 + onesA
+				b = tensB*10 + onesB
+				if (a == 24 && b == 31) || (a == 31 && b == 24) {
+					a += 10
+				}
+			} else {
+				for {
+					a = (rand.Intn(9)+1)*10 + rand.Intn(9) + 1
+					onesA := a % 10
+					onesB := 10 - onesA + rand.Intn(onesA)
+					b = (rand.Intn(9)+1)*10 + onesB
+					if !ctx.Grade4 || !((a == 27 && b == 36) || (a == 36 && b == 27)) {
+						break
+					}
+				}
+			}
+		}
+	}
+	expl := fmt.Sprintf("Given %d + %d. Step 1: start at %d. Step 2: count up %d → %d. Answer: %d", a, b, a, b, a+b, a+b)
+	if ctx.Grade4 {
+		expl = grade4AddExplanation(a, b)
 	}
 	return generator.Problem{
 		Question:    fmt.Sprintf("\\(%d + %d = ?\\)", a, b),
 		Answer:      fmt.Sprintf("%d", a+b),
-		Explanation: fmt.Sprintf("Given %d + %d. Step 1: start at %d. Step 2: count up %d → %d. Answer: %d", a, b, a, b, a+b, a+b),
+		Explanation: expl,
 		Facts:       map[string]string{"a": strconv.Itoa(a), "b": strconv.Itoa(b), "sum": strconv.Itoa(a + b), "ones_a": strconv.Itoa(a % 10), "ones_b": strconv.Itoa(b % 10)},
 	}
+}
+
+func g4Plural(n int, singular, plural string) string {
+	if n == 1 {
+		return fmt.Sprintf("1 %s", singular)
+	}
+	return fmt.Sprintf("%d %s", n, plural)
+}
+
+func grade4AddExplanation(a, b int) string {
+	sum := a + b
+	if a < 10 && b < 10 {
+		big, small := a, b
+		if small > big {
+			big, small = small, big
+		}
+		if sum < 10 {
+			return fmt.Sprintf("Start at the larger number %d and count on %d: %d + %d = %d (no regrouping needed).", big, small, big, small, sum)
+		}
+		if sum == 10 {
+			return fmt.Sprintf("%d and %d make an exact 10: %d + %d = 10.", big, small, big, small)
+		}
+		toTen := 10 - big
+		rest := small - toTen
+		return fmt.Sprintf("Make a 10 from %d: %d + %d = 10, then add the remaining %d to get %d.", big, big, toTen, rest, sum)
+	}
+	if a < 100 && b < 100 {
+		oa, ob := a%10, b%10
+		ta, tb := a/10, b/10
+		onesSum := oa + ob
+		carry1 := onesSum / 10
+		onesDigit := onesSum % 10
+		tensSum := ta + tb + carry1
+		if carry1 == 0 && tensSum < 10 {
+			return fmt.Sprintf("Add ones: %d + %d = %d (no trade). Add tens: %d + %d = %s (%d). Together: %d + %d = %d.", oa, ob, onesSum, ta, tb, g4Plural(tensSum, "ten", "tens"), tensSum*10, tensSum*10, onesDigit, sum)
+		}
+		if carry1 == 1 && tensSum < 10 {
+			return fmt.Sprintf("Ones: %d + %d = %d — write %d and trade 10 ones for 1 ten. Tens: %d + %d + 1 = %s. Total: %d.", oa, ob, onesSum, onesDigit, ta, tb, g4Plural(tensSum, "ten", "tens"), sum)
+		}
+		if carry1 == 0 {
+			return fmt.Sprintf("Ones: %d + %d = %d (no trade). Tens: %d + %d = %d tens — trade 10 tens for 1 hundred and %s. Total: %d.", oa, ob, onesSum, ta, tb, tensSum, g4Plural(tensSum%10, "ten", "tens"), sum)
+		}
+		return fmt.Sprintf("Ones: %d + %d = %d — write %d and trade 10 ones for 1 ten. Tens: %d + %d + 1 = %d tens — trade 10 tens for 1 hundred and %s. Total: %d.", oa, ob, onesSum, onesDigit, ta, tb, tensSum, g4Plural(tensSum%10, "ten", "tens"), sum)
+	}
+	// Three-digit column breakdown: ones, tens and hundreds with every trade named (including 10 hundreds -> 1 thousand).
+	oa, ob := a%10, b%10
+	ta, tb := (a/10)%10, (b/10)%10
+	ha, hb := a/100, b/100
+	oSum := oa + ob
+	c1 := oSum / 10
+	tSum := ta + tb + c1
+	c2 := tSum / 10
+	hSum := ha + hb + c2
+	oNote := fmt.Sprintf("Ones: %d + %d = %d (no trade).", oa, ob, oSum)
+	if c1 > 0 {
+		oNote = fmt.Sprintf("Ones: %d + %d = %d (write %d, trade 1 ten).", oa, ob, oSum, oSum%10)
+	}
+	tNote := fmt.Sprintf("Tens: %d + %d = %s (no trade).", ta, tb, g4Plural(tSum, "ten", "tens"))
+	if c1 > 0 && c2 == 0 {
+		tNote = fmt.Sprintf("Tens: %d + %d + 1 traded ten = %s (no trade).", ta, tb, g4Plural(tSum, "ten", "tens"))
+	} else if c1 == 0 && c2 > 0 {
+		tNote = fmt.Sprintf("Tens: %d + %d = %d tens (write %d, trade 1 hundred).", ta, tb, tSum, tSum%10)
+	} else if c1 > 0 && c2 > 0 {
+		tNote = fmt.Sprintf("Tens: %d + %d + 1 traded ten = %d tens (write %d, trade 1 hundred).", ta, tb, tSum, tSum%10)
+	}
+	hNote := fmt.Sprintf("Hundreds: %d + %d = %s.", ha, hb, g4Plural(hSum, "hundred", "hundreds"))
+	if c2 > 0 && hSum < 10 {
+		hNote = fmt.Sprintf("Hundreds: %d + %d + 1 traded hundred = %s.", ha, hb, g4Plural(hSum, "hundred", "hundreds"))
+	} else if c2 == 0 && hSum >= 10 {
+		hNote = fmt.Sprintf("Hundreds: %d + %d = %d hundreds (write %d, trade 10 hundreds for 1 thousand).", ha, hb, hSum, hSum%10)
+	} else if c2 > 0 && hSum >= 10 {
+		hNote = fmt.Sprintf("Hundreds: %d + %d + 1 traded hundred = %d hundreds (write %d, trade 10 hundreds for 1 thousand).", ha, hb, hSum, hSum%10)
+	}
+	return fmt.Sprintf("%s %s %s Total: %d.", oNote, tNote, hNote, sum)
 }
 
 type addWordGen struct{}
@@ -233,6 +344,47 @@ type placeValueGen struct {
 }
 
 func (g *placeValueGen) Generate(ctx generator.GeneratorContext) generator.Problem {
+	if ctx.Grade4 && (g.label == "hundreds" || g.label == "thousands") {
+		// Pick distinct non-zero digits and ask for a digit's value WITHOUT naming
+		// its place so the learner must locate the place instead of blindly appending zeros.
+		digits := []int{1, 2, 3, 4, 5, 6, 7, 8, 9}
+		rand.Shuffle(len(digits), func(i, j int) { digits[i], digits[j] = digits[j], digits[i] })
+		if g.label == "hundreds" {
+			n := digits[0]*100 + digits[1]*10 + digits[2]
+			if n == 347 {
+				n = 582
+				digits[0], digits[1], digits[2] = 5, 8, 2
+			}
+			units := []int{100, 10, 1}
+			names := []string{"hundreds", "tens", "ones"}
+			idx := rand.Intn(3)
+			d, u, name := digits[idx], units[idx], names[idx]
+			val := d * u
+			return generator.Problem{
+				Question:    fmt.Sprintf("In the number %d, what is the value of the digit %d?", n, d),
+				Answer:      strconv.Itoa(val),
+				Explanation: fmt.Sprintf("In %d, the digit %d sits in the %s place, so its value is %d x %d = %d.", n, d, name, d, u, val),
+				Facts:       map[string]string{"n": strconv.Itoa(n), "digit": strconv.Itoa(d), "place_unit": strconv.Itoa(u), "value": strconv.Itoa(val), "label": name},
+			}
+		}
+		n := digits[0]*1000 + digits[1]*100 + digits[2]*10 + digits[3]
+		if n == 4382 {
+			n = 6519
+			digits[0], digits[1], digits[2], digits[3] = 6, 5, 1, 9
+		}
+		units := []int{1000, 100, 10, 1}
+		names := []string{"thousands", "hundreds", "tens", "ones"}
+		idx := rand.Intn(4)
+		d, u, name := digits[idx], units[idx], names[idx]
+		val := d * u
+		nFmt := fmt.Sprintf("%d,%03d", n/1000, n%1000)
+		return generator.Problem{
+			Question:    fmt.Sprintf("In the number %s, what is the value of the digit %d?", nFmt, d),
+			Answer:      strconv.Itoa(val),
+			Explanation: fmt.Sprintf("In %s, the digit %d sits in the %s place, so its value is %d x %d = %d.", nFmt, d, name, d, u, val),
+			Facts:       map[string]string{"n": strconv.Itoa(n), "digit": strconv.Itoa(d), "place_unit": strconv.Itoa(u), "value": strconv.Itoa(val), "label": name},
+		}
+	}
 	max := g.max
 	if max <= 1 {
 		max = 2
@@ -364,8 +516,20 @@ func (g *multTablesGen) Generate(ctx generator.GeneratorContext) generator.Probl
 		return MultiplicationProblem(3+rand.Intn(4), 3+rand.Intn(4))
 	}
 	scale := int(1 + ctx.Difficulty*5)
-	a := rand.Intn(max(1, scale*2)) + 1
-	b := rand.Intn(max(1, scale*2)) + 1
+	maxFactor := min(12, max(2, scale*2))
+	a := rand.Intn(maxFactor) + 1
+	b := rand.Intn(maxFactor) + 1
+	if ctx.Grade4 {
+		isWorked := func(x, y int) bool {
+			return (x == 3 && y == 4) || (x == 4 && y == 3) ||
+				(x == 5 && y == 7) || (x == 7 && y == 5) ||
+				(x == 6 && y == 7) || (x == 7 && y == 6)
+		}
+		for isWorked(a, b) {
+			a = rand.Intn(maxFactor) + 1
+			b = rand.Intn(maxFactor) + 1
+		}
+	}
 	return MultiplicationProblem(a, b)
 }
 
@@ -418,12 +582,18 @@ type divConceptGen struct{}
 
 func (g *divConceptGen) Generate(ctx generator.GeneratorContext) generator.Problem {
 	if ctx.Grade4 {
-		groups := rand.Intn(7) + 2 // 2..8
-		per := rand.Intn(7) + 2    // 2..8
-		if per == groups {
-			per = (per-2+1)%7 + 2
+		var groups, per, total int
+		for {
+			groups = rand.Intn(7) + 2 // 2..8
+			per = rand.Intn(7) + 2    // 2..8
+			if per == groups {
+				per = (per-2+1)%7 + 2
+			}
+			total = groups * per
+			if !(total == 24 && (groups == 6 || per == 6)) {
+				break
+			}
 		}
-		total := groups * per
 		grouping := false
 		switch ctx.KPOrdinal {
 		case 1:

@@ -56,11 +56,20 @@ func (r *Registry) SetGrade4(enabled bool) {
 // Grade 4 explanations when MATHUA_GRADE4=1, bypassing stale legacy schemas
 // (such as "generated instance" boilerplate or decimal cross-product fallbacks).
 var grade4GeneratorExplanations = map[string]bool{
+	"arith.add.single":              true,
+	"arith.add.double":              true,
+	"arith.add.carry":               true,
+	"arith.add.triple":              true,
+	"arith.add.four_digit":          true,
+	"arith.place.hundreds":          true,
+	"arith.place.thousands":         true,
 	"arith.sub.zeros":               true,
 	"arith.ops.compensation":        true,
+	"arith.ops.near_doubles":        true,
 	"arith.div.concept":             true,
 	"arith.div.remainder":           true,
 	"arith.div.interpret_remainder": true,
+	"arith.div.partial_quotients":   true,
 	"arith.dec.intro":               true,
 	"arith.dec.compare":             true,
 	"frac.basics.concept":           true,

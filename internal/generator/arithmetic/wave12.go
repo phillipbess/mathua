@@ -60,7 +60,7 @@ func (g *w12Gen) Generate(ctx generator.GeneratorContext) generator.Problem {
 	case "add_three":
 		return w12AddThree(kp)
 	case "add_four":
-		return w12AddFour(kp)
+		return w12AddFour(kp, ctx.Grade4)
 	case "add_regroup":
 		return w12AddRegroup(kp)
 	case "sub_four":
@@ -154,8 +154,57 @@ func w12AddThree(kp int) generator.Problem {
 		strconv.Itoa(sum), fmt.Sprintf("%d + %d = %d, then %d + %d = %d.", a, b, a+b, a+b, c, sum), f)
 }
 
-func w12AddFour(kp int) generator.Problem {
+func w12AddFour(kp int, g4 bool) generator.Problem {
 	var a, b int
+	if g4 {
+		isWorked := func(x, y int) bool {
+			return (x == 2648 && y == 1527) || (x == 1527 && y == 2648) ||
+				(x == 4875 && y == 2348) || (x == 2348 && y == 4875)
+		}
+		switch kp {
+		case 1:
+			a, b = w12R(1000, 8999), w12R(100, 999)
+		default:
+			// KP 2 ("Check trades across columns"): guarantee at least one real column trade
+			// and vary between exact sums, trade counts and rounded-hundreds estimates.
+			for {
+				a, b = w12R(1150, 8899), w12R(1150, 8899)
+				if !isWorked(a, b) && ((a%10+b%10 >= 10) || ((a/10)%10+(b/10)%10 >= 10) || ((a/100)%10+(b/100)%10 >= 10)) {
+					break
+				}
+			}
+		}
+		for isWorked(a, b) {
+			a, b = w12R(1000, 8999), w12R(100, 999)
+		}
+		sum := a + b
+		oa, ob := a%10, b%10
+		ta, tb := (a/10)%10, (b/10)%10
+		ha, hb := (a/100)%10, (b/100)%10
+		ka, kb := a/1000, b/1000
+		oS := oa + ob
+		c1 := oS / 10
+		tS := ta + tb + c1
+		c2 := tS / 10
+		hS := ha + hb + c2
+		c3 := hS / 10
+		kS := ka + kb + c3
+		estA := ((a + 50) / 100) * 100
+		estB := ((b + 50) / 100) * 100
+		est := estA + estB
+		f := map[string]string{}
+		w12I(f, "a", a)
+		w12I(f, "b", b)
+		if kp == 2 && rand.Intn(2) == 0 {
+			trades := c1 + c2 + c3
+			return w12P(kp, fmt.Sprintf("When adding %d + %d column by column, how many columns (ones, tens or hundreds) require a trade to the next place? (enter 0, 1, 2 or 3)", a, b), strconv.Itoa(trades),
+				fmt.Sprintf("Check each place from right to left: ones %d + %d = %d (trade %d), tens %d + %d + %d = %d (trade %d), hundreds %d + %d + %d = %d (trade %d). Total columns with a trade: %d.",
+					oa, ob, oS, c1, ta, tb, c1, tS, c2, ha, hb, c2, hS, c3, trades), f)
+		}
+		expl := fmt.Sprintf("Add column by column from right to left: ones %d + %d = %d, tens %d + %d + %d = %d, hundreds %d + %d + %d = %d, thousands %d + %d + %d = %d. Exact sum: %d (close to the hundreds estimate %d + %d = %d).",
+			oa, ob, oS, ta, tb, c1, tS, ha, hb, c2, hS, ka, kb, c3, kS, sum, estA, estB, est)
+		return w12P(kp, fmt.Sprintf("What is %d + %d? (enter a number)", a, b), strconv.Itoa(sum), expl, f)
+	}
 	switch kp {
 	case 1:
 		a, b = w12R(1000, 9999), w12R(100, 999)
@@ -588,71 +637,104 @@ func w12DecCompare(kp int, g4 bool) generator.Problem {
 			leftH, rightH     int
 		}
 		var pair decPair
-		switch kp {
-		case 1:
-			// Tenths versus hundredths (including reversed order and equality).
-			t := w12R(2, 8)
-			switch rand.Intn(3) {
-			case 0:
-				other := t*10 - w12R(1, 9)
-				pair = decPair{fmt.Sprintf("0.%d", t), fmt.Sprintf("0.%02d", other), t * 10, other}
+		isWorkedDec := func(l, r string) bool {
+			key := l + "|" + r
+			switch key {
+			case "0.4|0.38", "0.38|0.4", "0.07|0.7", "0.7|0.07", "0.5|0.50", "0.50|0.5",
+				"2.9|3.01", "3.01|2.9", "2.4|2.39", "2.39|2.4", "1.8|1.80", "1.80|1.8":
+				return true
+			}
+			return false
+		}
+		for attempt := 0; attempt < 12; attempt++ {
+			switch kp {
 			case 1:
-				other := t*10 - w12R(1, 9)
-				pair = decPair{fmt.Sprintf("0.%02d", other), fmt.Sprintf("0.%d", t), other, t * 10}
-			default:
-				if rand.Intn(2) == 0 {
-					pair = decPair{fmt.Sprintf("0.%d", t), fmt.Sprintf("0.%d0", t), t * 10, t * 10}
-				} else {
+				// Tenths versus hundredths (including reversed order and equality).
+				t := w12R(2, 8)
+				switch rand.Intn(3) {
+				case 0:
+					other := t*10 - w12R(1, 9)
+					pair = decPair{fmt.Sprintf("0.%d", t), fmt.Sprintf("0.%02d", other), t * 10, other}
+				case 1:
+					other := t*10 - w12R(1, 9)
+					pair = decPair{fmt.Sprintf("0.%02d", other), fmt.Sprintf("0.%d", t), other, t * 10}
+				default:
+					if rand.Intn(2) == 0 {
+						pair = decPair{fmt.Sprintf("0.%d", t), fmt.Sprintf("0.%d0", t), t * 10, t * 10}
+					} else {
+						pair = decPair{fmt.Sprintf("0.%d0", t), fmt.Sprintf("0.%d", t), t * 10, t * 10}
+					}
+				}
+			case 2:
+				// Zero-tenths and mixed hundredths traps (e.g. 0.06 vs 0.6, 0.62 vs 0.6, equality).
+				switch rand.Intn(3) {
+				case 0:
+					d := w12R(1, 9)
+					if rand.Intn(2) == 0 {
+						pair = decPair{fmt.Sprintf("0.0%d", d), fmt.Sprintf("0.%d", d), d, d * 10}
+					} else {
+						pair = decPair{fmt.Sprintf("0.%d", d), fmt.Sprintf("0.0%d", d), d * 10, d}
+					}
+				case 1:
+					t := w12R(2, 8)
+					h := t*10 + w12R(1, 9)
+					if rand.Intn(2) == 0 {
+						pair = decPair{fmt.Sprintf("0.%02d", h), fmt.Sprintf("0.%d", t), h, t * 10}
+					} else {
+						pair = decPair{fmt.Sprintf("0.%d", t), fmt.Sprintf("0.%02d", h), t * 10, h}
+					}
+				default:
+					t := w12R(1, 9)
 					pair = decPair{fmt.Sprintf("0.%d0", t), fmt.Sprintf("0.%d", t), t * 10, t * 10}
 				}
-			}
-		case 2:
-			// Zero-tenths and mixed hundredths traps (e.g. 0.07 vs 0.7, 0.62 vs 0.6, equality).
-			switch rand.Intn(3) {
-			case 0:
-				d := w12R(1, 9)
-				if rand.Intn(2) == 0 {
-					pair = decPair{fmt.Sprintf("0.0%d", d), fmt.Sprintf("0.%d", d), d, d * 10}
-				} else {
-					pair = decPair{fmt.Sprintf("0.%d", d), fmt.Sprintf("0.0%d", d), d * 10, d}
-				}
-			case 1:
+			default:
+				// Place-by-place comparison with whole numbers, tenths and hundredths,
+				// including different ones places (e.g. 3.9 vs 4.02) so ignoring ones fails.
+				w := w12R(1, 6)
 				t := w12R(2, 8)
-				h := t*10 + w12R(1, 9)
-				if rand.Intn(2) == 0 {
-					pair = decPair{fmt.Sprintf("0.%02d", h), fmt.Sprintf("0.%d", t), h, t * 10}
-				} else {
-					pair = decPair{fmt.Sprintf("0.%d", t), fmt.Sprintf("0.%02d", h), t * 10, h}
+				switch rand.Intn(4) {
+				case 0:
+					other := t*10 - w12R(1, 9)
+					if rand.Intn(2) == 0 {
+						pair = decPair{fmt.Sprintf("%d.%d", w, t), fmt.Sprintf("%d.%02d", w, other), w*100 + t*10, w*100 + other}
+					} else {
+						pair = decPair{fmt.Sprintf("%d.%02d", w, other), fmt.Sprintf("%d.%d", w, t), w*100 + other, w*100 + t*10}
+					}
+				case 1:
+					d := w12R(1, 9)
+					if rand.Intn(2) == 0 {
+						pair = decPair{fmt.Sprintf("%d.0%d", w, d), fmt.Sprintf("%d.%d", w, d), w*100 + d, w*100 + d*10}
+					} else {
+						pair = decPair{fmt.Sprintf("%d.%d", w, d), fmt.Sprintf("%d.0%d", w, d), w*100 + d*10, w*100 + d}
+					}
+				case 2:
+					hiWhole := w + 1
+					bigDec := w12R(75, 98)
+					smallDec := w12R(1, 19)
+					if bigDec%10 == 0 {
+						bigDec = 85
+					}
+					loStr := fmt.Sprintf("%d.%02d", w, bigDec)
+					if rand.Intn(2) == 0 {
+						loStr = fmt.Sprintf("%d.9", w)
+						bigDec = 90
+					}
+					hiStr := fmt.Sprintf("%d.%02d", hiWhole, smallDec)
+					if rand.Intn(2) == 0 {
+						pair = decPair{loStr, hiStr, w*100 + bigDec, hiWhole*100 + smallDec}
+					} else {
+						pair = decPair{hiStr, loStr, hiWhole*100 + smallDec, w*100 + bigDec}
+					}
+				default:
+					if rand.Intn(2) == 0 {
+						pair = decPair{fmt.Sprintf("%d.%d", w, t), fmt.Sprintf("%d.%d0", w, t), w*100 + t*10, w*100 + t*10}
+					} else {
+						pair = decPair{fmt.Sprintf("%d.%d0", w, t), fmt.Sprintf("%d.%d", w, t), w*100 + t*10, w*100 + t*10}
+					}
 				}
-			default:
-				t := w12R(1, 9)
-				pair = decPair{fmt.Sprintf("0.%d0", t), fmt.Sprintf("0.%d", t), t * 10, t * 10}
 			}
-		default:
-			// Place-by-place comparison with whole numbers, tenths and hundredths.
-			w := w12R(1, 6)
-			t := w12R(2, 8)
-			switch rand.Intn(3) {
-			case 0:
-				other := t*10 - w12R(1, 9)
-				if rand.Intn(2) == 0 {
-					pair = decPair{fmt.Sprintf("%d.%d", w, t), fmt.Sprintf("%d.%02d", w, other), w*100 + t*10, w*100 + other}
-				} else {
-					pair = decPair{fmt.Sprintf("%d.%02d", w, other), fmt.Sprintf("%d.%d", w, t), w*100 + other, w*100 + t*10}
-				}
-			case 1:
-				d := w12R(1, 9)
-				if rand.Intn(2) == 0 {
-					pair = decPair{fmt.Sprintf("%d.0%d", w, d), fmt.Sprintf("%d.%d", w, d), w*100 + d, w*100 + d*10}
-				} else {
-					pair = decPair{fmt.Sprintf("%d.%d", w, d), fmt.Sprintf("%d.0%d", w, d), w*100 + d*10, w*100 + d}
-				}
-			default:
-				if rand.Intn(2) == 0 {
-					pair = decPair{fmt.Sprintf("%d.%d", w, t), fmt.Sprintf("%d.%d0", w, t), w*100 + t*10, w*100 + t*10}
-				} else {
-					pair = decPair{fmt.Sprintf("%d.%d0", w, t), fmt.Sprintf("%d.%d", w, t), w*100 + t*10, w*100 + t*10}
-				}
+			if !isWorkedDec(pair.leftStr, pair.rightStr) {
+				break
 			}
 		}
 		op := "="
@@ -667,6 +749,16 @@ func w12DecCompare(kp int, g4 bool) generator.Problem {
 		cue := "Line up the decimal points. Which place is different first?"
 		if op == "=" {
 			cue = "A zero at the end adds zero hundredths. Does that change the amount?"
+		} else if pair.leftH/100 != pair.rightH/100 {
+			lOne, rOne := pair.leftH/100, pair.rightH/100
+			lWord, rWord := "ones", "ones"
+			if lOne == 1 {
+				lWord = "one"
+			}
+			if rOne == 1 {
+				rWord = "one"
+			}
+			cue = fmt.Sprintf("Compare the ones place first: %d %s versus %d %s.", lOne, lWord, rOne, rWord)
 		} else if pair.leftH%100 < 10 || pair.rightH%100 < 10 {
 			cue = "Look just after the point. A zero there means zero tenths."
 		}

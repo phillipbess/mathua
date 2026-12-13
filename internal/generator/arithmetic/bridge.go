@@ -170,6 +170,14 @@ func (g *arithBridgeGen) Generate(ctx generator.GeneratorContext) generator.Prob
 		default:
 			n := 1000000 + rand.Intn(8999999)
 			th := (n / 1000) % 1000
+			if ctx.Grade4 {
+				nFmt := fmt.Sprintf("%d,%03d,%03d", n/1000000, th, n%1000)
+				unit := "thousands"
+				if th == 1 {
+					unit = "thousand"
+				}
+				return arithProb(o, fmt.Sprintf("In the number %s, how many thousands are shown in the thousands period? (enter a number)", nFmt), strconv.Itoa(th), fmt.Sprintf("Group the digits in threes from the right (%s); the middle group shows %03d, which is %d %s.", nFmt, th, th, unit))
+			}
 			return arithProb(o, fmt.Sprintf("In the number %d, what is the three-digit number formed by the thousands period? (enter a number)", n), strconv.Itoa(th), fmt.Sprintf("Group the digits in threes from the right; the thousands period is %03d.", th))
 		}
 	case "missing_addend":
