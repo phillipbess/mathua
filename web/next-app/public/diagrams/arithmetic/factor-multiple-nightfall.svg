@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 460 360" role="img">
+  <title>Factors of 12 compared with multiples of 12 on a number track</title>
+  <desc>Top panel shows the 6 factors of 12 fitting inside 12 (1, 2, 3, 4, 6 and 12). Bottom panel shows multiples of 12 skip-counting outward from 12 to 24, 36, 48 and beyond, highlighting that 12 is both a factor and a multiple of itself.</desc>
+  <rect width="460" height="360" rx="14" fill="#0d1221"/>
+  <text x="230" y="28" text-anchor="middle" fill="#f1f5f9" font-size="14" font-weight="700" font-family="monospace">Factors Fit Inside · Multiples Count Outward</text>
+
+  <!-- Panel 1: Factors of 12 (fit inside 12) -->
+  <rect x="14" y="44" width="432" height="128" rx="10" fill="#141b2d" stroke="#28354f"/>
+  <text x="28" y="66" fill="#60a5fa" font-size="12" font-weight="700" font-family="monospace">Factors of 12 (divide evenly into 12 · ≤ 12)</text>
+  <!-- Bar of length 12 scaled 32px per unit: x=38..422 (width=384) -->
+  <rect x="38" y="80" width="384" height="24" rx="5" fill="#60a5fa" fill-opacity="0.18" stroke="#60a5fa" stroke-width="2"/>
+  <text x="230" y="96" text-anchor="middle" fill="#f1f5f9" font-size="11" font-weight="700" font-family="monospace">12 (whole bar = 1 × 12)</text>
+  <!-- 3 equal chunks of 4 (each width 128) -->
+  <rect x="38" y="110" width="128" height="20" rx="4" fill="#34d399" fill-opacity="0.18" stroke="#34d399" stroke-width="1.6"/>
+  <rect x="166" y="110" width="128" height="20" rx="4" fill="#34d399" fill-opacity="0.18" stroke="#34d399" stroke-width="1.6"/>
+  <rect x="294" y="110" width="128" height="20" rx="4" fill="#34d399" fill-opacity="0.18" stroke="#34d399" stroke-width="1.6"/>
+  <text x="102" y="124" text-anchor="middle" fill="#34d399" font-size="11" font-weight="700" font-family="monospace">4</text>
+  <text x="230" y="124" text-anchor="middle" fill="#34d399" font-size="11" font-weight="700" font-family="monospace">4</text>
+  <text x="358" y="124" text-anchor="middle" fill="#34d399" font-size="11" font-weight="700" font-family="monospace">4</text>
+  <text x="230" y="156" text-anchor="middle" fill="#cbd5e1" font-size="11.5" font-family="monospace">All 6 factors of 12: 1, 2, 3, 4, 6, 12 (finite list)</text>
+
+  <!-- Panel 2: Multiples of 12 (skip-count outward) -->
+  <rect x="14" y="184" width="432" height="134" rx="10" fill="#141b2d" stroke="#28354f"/>
+  <text x="28" y="206" fill="#fbbf24" font-size="12" font-weight="700" font-family="monospace">Multiples of 12 (skip-count by 12 · ≥ 12)</text>
+  <!-- Number track x=38..422, ticks at 0(38), 12(126), 24(214), 36(302), 48(390) -->
+  <line x1="38" y1="266" x2="424" y2="266" stroke="#94a3b8" stroke-width="2"/>
+  <polygon points="432,266 420,260 420,272" fill="#94a3b8"/>
+  <!-- 4 equal +12 jump arcs (span 88px each) -->
+  <path d="M 38 262 Q 82 224 126 262" fill="none" stroke="#fbbf24" stroke-width="2.2"/>
+  <text x="82" y="236" text-anchor="middle" fill="#fde68a" font-size="10" font-weight="700" font-family="monospace">1×12</text>
+  <path d="M 126 262 Q 170 224 214 262" fill="none" stroke="#fbbf24" stroke-width="2.2"/>
+  <text x="170" y="236" text-anchor="middle" fill="#fde68a" font-size="10" font-weight="700" font-family="monospace">2×12</text>
+  <path d="M 214 262 Q 258 224 302 262" fill="none" stroke="#fbbf24" stroke-width="2.2"/>
+  <text x="258" y="236" text-anchor="middle" fill="#fde68a" font-size="10" font-weight="700" font-family="monospace">3×12</text>
+  <path d="M 302 262 Q 346 224 390 262" fill="none" stroke="#fbbf24" stroke-width="2.2"/>
+  <text x="346" y="236" text-anchor="middle" fill="#fde68a" font-size="10" font-weight="700" font-family="monospace">4×12</text>
+  <!-- Dots & labels -->
+  <circle cx="38" cy="266" r="4" fill="#94a3b8"/><text x="38" y="286" text-anchor="middle" fill="#94a3b8" font-size="11" font-family="monospace">0</text>
+  <circle cx="126" cy="266" r="5.5" fill="#fbbf24"/><text x="126" y="286" text-anchor="middle" fill="#fbbf24" font-size="12" font-weight="700" font-family="monospace">12</text>
+  <circle cx="214" cy="266" r="5.5" fill="#fbbf24"/><text x="214" y="286" text-anchor="middle" fill="#fbbf24" font-size="12" font-weight="700" font-family="monospace">24</text>
+  <circle cx="302" cy="266" r="5.5" fill="#fbbf24"/><text x="302" y="286" text-anchor="middle" fill="#fbbf24" font-size="12" font-weight="700" font-family="monospace">36</text>
+  <circle cx="390" cy="266" r="5.5" fill="#fbbf24"/><text x="390" y="286" text-anchor="middle" fill="#fbbf24" font-size="12" font-weight="700" font-family="monospace">48</text>
+  <text x="418" y="286" text-anchor="middle" fill="#cbd5e1" font-size="12" font-family="monospace">...</text>
+  <text x="230" y="308" text-anchor="middle" fill="#cbd5e1" font-size="11" font-family="monospace">Multiples keep going forever: 12, 24, 36, 48, 60...</text>
+
+  <!-- Footer -->
+  <rect x="14" y="328" width="432" height="22" rx="6" fill="#1e293b"/>
+  <text x="230" y="343" text-anchor="middle" fill="#f1f5f9" font-size="10.5" font-weight="700" font-family="monospace">Factors of N are ≤ N · Multiples of N are ≥ N</text>
+</svg>

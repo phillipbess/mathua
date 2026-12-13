@@ -35,6 +35,9 @@ func (g *arithBridgeGen) Generate(ctx generator.GeneratorContext) generator.Prob
 	o := arithOrdinal(ctx)
 	switch g.kind {
 	case "mult_two_by_two":
+		if ctx.Grade4 {
+			return grade4TwoByTwoProblem(ctx.KPOrdinal)
+		}
 		switch o {
 		case 1:
 			a := 12 + rand.Intn(87)
@@ -66,6 +69,9 @@ func (g *arithBridgeGen) Generate(ctx generator.GeneratorContext) generator.Prob
 			return arithProb(o, fmt.Sprintf("What is the remainder when %d is divided by %d? (enter a number)", b*q+r, b), strconv.Itoa(r), fmt.Sprintf("%d = %d x %d + %d, so the remainder is %d.", b*q+r, b, q, r, r))
 		}
 	case "divisibility":
+		if ctx.Grade4 {
+			return grade4DivisibilityProblem(ctx.KPOrdinal)
+		}
 		switch o {
 		case 1:
 			m := []int{2, 3, 4, 5, 6, 9, 10}[rand.Intn(7)]
@@ -141,6 +147,9 @@ func (g *arithBridgeGen) Generate(ctx generator.GeneratorContext) generator.Prob
 			return arithProb(o, fmt.Sprintf("A fundraiser has a goal of %d dollars and has raised %d dollars. How many dollars are still needed? (enter a number)", a, b), strconv.Itoa(a-b), expl)
 		}
 	case "fact_families":
+		if ctx.Grade4 {
+			return grade4FactFamiliesProblem(ctx.KPOrdinal)
+		}
 		switch o {
 		case 1:
 			a := 2 + rand.Intn(11)
@@ -198,6 +207,9 @@ func (g *arithBridgeGen) Generate(ctx generator.GeneratorContext) generator.Prob
 	case "estimate_quotient":
 		return estimateQuotientProblem(o)
 	case "factor_multiple":
+		if ctx.Grade4 {
+			return grade4FactorMultipleProblem(ctx.KPOrdinal)
+		}
 		switch o {
 		case 1:
 			m := 3 + rand.Intn(9)
@@ -245,6 +257,9 @@ func (g *arithBridgeGen) Generate(ctx generator.GeneratorContext) generator.Prob
 			return arithProb(o, fmt.Sprintf("What is the largest integer that is less than %d? (enter a number)", a), strconv.Itoa(a-1), fmt.Sprintf("The integers decrease to the left, so the largest integer below %d is %d.", a, a-1))
 		}
 	case "even_odd":
+		if ctx.Grade4 {
+			return grade4EvenOddProblem(ctx.KPOrdinal)
+		}
 		switch o {
 		case 1:
 			nums := make([]int, 4)

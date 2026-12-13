@@ -49,6 +49,9 @@ func (g *w8ArithRemainingGen) Generate(ctx generator.GeneratorContext) generator
 	case "tally":
 		return w8Tally(kp)
 	case "doubling_halving":
+		if ctx.Grade4 {
+			return grade4DoublingHalvingProblem(ctx.KPOrdinal)
+		}
 		return w8DoublingHalving(kp)
 	case "compensation":
 		return w8Compensation(kp, ctx.Grade4)
@@ -57,6 +60,9 @@ func (g *w8ArithRemainingGen) Generate(ctx generator.GeneratorContext) generator
 	case "partial_quotients":
 		return w8PartialQuotients(kp, ctx.Grade4)
 	case "area_model":
+		if ctx.Grade4 {
+			return grade4AreaModelProblem(ctx.KPOrdinal)
+		}
 		return w8AreaModel(kp)
 	case "lattice":
 		return w8Lattice(kp)

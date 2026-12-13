@@ -803,6 +803,9 @@ func parseFactorSet(s string) map[int]bool {
 }
 
 func (g *factorFindGen) Generate(ctx generator.GeneratorContext) generator.Problem {
+	if ctx.Grade4 {
+		return grade4FactorFindProblem(ctx.KPOrdinal)
+	}
 	scale := int(1 + ctx.Difficulty*5)
 	n := rand.Intn(max(10, scale*10)) + 10
 	var factors []int
@@ -821,6 +824,10 @@ func (g *factorFindGen) Generate(ctx generator.GeneratorContext) generator.Probl
 		Explanation: fmt.Sprintf("Factors of %d: %v", n, factors),
 		Facts:       map[string]string{"n": strconv.Itoa(n), "factors": strings.Join(fStr, ", ")},
 	}
+}
+
+func (g *factorFindGen) AnswerFormat() generator.AnswerFormat {
+	return generator.AnswerFormat{Hint: "Numbers separated by commas, e.g. 1, 2, 4, 8", InputMode: "text"}
 }
 
 func (g *factorFindGen) Grade(expected, answer string) grader.Result {
@@ -843,6 +850,9 @@ func (g *factorFindGen) Grade(expected, answer string) grader.Result {
 type primeGen struct{}
 
 func (g *primeGen) Generate(ctx generator.GeneratorContext) generator.Problem {
+	if ctx.Grade4 {
+		return grade4PrimeProblem(ctx.KPOrdinal)
+	}
 	return primeProblem()
 }
 
@@ -924,6 +934,9 @@ func (g *lcmGen) Generate(ctx generator.GeneratorContext) generator.Problem {
 type compositeGen struct{}
 
 func (g *compositeGen) Generate(ctx generator.GeneratorContext) generator.Problem {
+	if ctx.Grade4 {
+		return grade4CompositeProblem(ctx.KPOrdinal)
+	}
 	return compositeProblem()
 }
 

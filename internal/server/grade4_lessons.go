@@ -69,6 +69,17 @@ var grade4ReviewedTopicOrder = []struct {
 	{"geo.quad.perimeter", "Perimeter of polygons and rectangles"},
 	{"geo.quad.area", "Area of rectangles and squares"},
 	{"geo.transform.symmetry", "Lines of symmetry"},
+	// Batch 5: Clockwork Gardens (Factors, Multiples & Multi-Digit Multiplication)
+	{"arith.factor.even_odd", "Even and odd numbers"},
+	{"arith.factor.find", "Finding factor pairs"},
+	{"arith.factor.multiple", "Multiples vs. factors"},
+	{"arith.factor.prime", "Prime numbers"},
+	{"arith.factor.composite", "Composite numbers"},
+	{"arith.factor.divisibility", "Divisibility rules"},
+	{"arith.mult.area_model", "Area model of multiplication"},
+	{"arith.mult.two_by_two", "Two-digit by two-digit multiplication"},
+	{"arith.ops.doubling_halving", "Doubling and halving"},
+	{"arith.ops.fact_families", "Multiplication and division fact families"},
 }
 
 func grade4TopicCoverage(history []storage.AttemptEntry, now time.Time) []reviewedTopicSummary {
@@ -171,7 +182,7 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 					"Trade 10 of any place for 1 of the next place to the left",
 					"Check that the sum is close to a quick estimate",
 				},
-				WorkedExample: "The Counting House logs 2,648 brass pins in the morning and 1,527 more in the afternoon. How many brass pins are there altogether?\n\nLine up the places and add from right to left:\n- **Ones:** $8 + 7 = 15$. Write $5$ ones and trade $10$ ones for $1$ ten.\n- **Tens:** $4 + 2 + 1 = 7$ tens ($70$). No trade needed.\n- **Hundreds:** $6 + 5 = 11$ hundreds. Write $1$ hundred and trade $10$ hundreds for $1$ thousand.\n- **Thousands:** $2 + 1 + 1 = 4$ thousands ($4{,}000$).\n\nSo $2{,}648 + 1{,}527 = 4{,}175$ brass pins.\n\n**Quick check:** $2{,}600 + 1{,}500 = 4{,}100$, which is close to $4{,}175$.",
+				WorkedExample: "The Counting House logs 2,648 brass pins in the morning and 1,527 more in the afternoon. How many brass pins are there altogether?\n\nLine up the places and add from right to left:\n- **Ones:** $8 + 7 = 15$. Write $5$ ones and trade $10$ ones for $1$ ten.\n- **Tens:** $4 + 2 + 1 = 7$ tens ($70$). No trade needed.\n- **Hundreds:** $6 + 5 = 11$ hundreds. Write $1$ hundred and trade $10$ hundreds for $1$ thousand.\n- **Thousands:** $2 + 1 + 1 = 4$ thousands ($4{,}000$). If you have $11$ thousands, trade $10$ for $1$ ten-thousand and keep $1$ thousand.\n\nSo $2{,}648 + 1{,}527 = 4{,}175$ brass pins.\n\n**Quick check:** $2{,}600 + 1{,}500 = 4{,}100$, which is close to $4{,}175$.",
 				Assets:        []lessons.Asset{},
 			},
 			{
@@ -248,7 +259,7 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 					"Keep the leftover ones and trade 10 ones for 1 ten",
 					"When tens also reach 10 or more, trade 10 tens for 1 hundred and keep the remaining tens",
 				},
-				WorkedExample: "Compare $24 + 31$ and $27 + 36$:\n- In $24 + 31$, the ones make $4 + 1 = 5$. Because $5$ is less than $10$, no trade is needed and $24 + 31 = 55$.\n- In $27 + 36$, the ones make $7 + 6 = 13$. Keep $3$ ones and trade $10$ ones for $1$ ten. Now add the tens: $2 + 3 + 1 = 6$ tens ($60$). Together, $27 + 36 = 63$.\n\nWhat if the tens also reach $10$ or more, as in $44 + 88$? First, $4 + 8 = 12$ ones: keep $2$ ones and trade $10$ ones for $1$ ten. Now you have $4 + 8 + 1 = 13$ tens. Trade $10$ tens for $1$ hundred and keep the other $3$ tens. With $2$ ones, that makes **$132$**.",
+				WorkedExample: "Compare $24 + 31$ and $27 + 36$:\n- In $24 + 31$, the ones make $4 + 1 = 5$. Because $5$ is less than $10$, no trade is needed and $24 + 31 = 55$.\n- In $27 + 36$, the ones make $7 + 6 = 13$. Keep $3$ ones and trade $10$ ones for $1$ ten. Now add the tens: $2 + 3 + 1 = 6$ tens, and $6$ tens make $60$. Together, $27 + 36 = 63$.\n\nWhat if the tens also reach $10$ or more, as in $44 + 88$? First, $4 + 8 = 12$ ones: keep $2$ ones and trade $10$ ones for $1$ ten. Now you have $4 + 8 + 1 = 13$ tens. Trade $10$ tens for $1$ hundred and keep the other $3$ tens. With $2$ ones, that makes **$132$**.",
 				Assets:        []lessons.Asset{},
 			},
 		},
@@ -1165,6 +1176,307 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 					"Notice that a regular polygon with n equal sides and angles has n lines of symmetry",
 				},
 				WorkedExample: "Without a picture in front of you, how can you count the lines of symmetry on a regular pentagon ($5$ equal sides and $5$ equal angles) or a block capital letter like **A** or **S**?\n\nTest every candidate fold across the whole outline:\n- **Regular polygons ($n$ equal sides and $n$ equal angles):** every fold matching equal sides and corners lands the entire outline on itself, giving **$n$** lines — for example, a regular pentagon has **$5$** lines (each from one corner to the midpoint of the opposite side).\n- **Symmetric and asymmetric block letters:** picture folding the whole letter in your head — **A** has **$1$** line through its peak and the midpoint of its crossbar, while **S** has **$0$** lines because any fold flips its curves the wrong way.",
+				Assets:        []lessons.Asset{},
+			},
+		},
+	},
+	// Batch 5: Clockwork Gardens (Factors, Multiples & Multi-Digit Multiplication)
+	"arith.factor.even_odd": {
+		ConceptID:        "arith.factor.even_odd",
+		Diagram:          "/diagrams/arithmetic/factor-even-odd-nightfall.svg",
+		DiagramAlt:       "Top panels show 8 lanterns in 4 pairs with 0 left over (even) and 7 lanterns in 3 pairs plus 1 leftover (odd). Bottom panel shows 5 plus 7 joining two leftover lanterns into a sixth pair, proving odd plus odd equals even.",
+		DiagramMaxHeight: 370,
+		KPs: []grade4LessonKP{
+			{
+				Label:   "Tell even and odd numbers apart by pairs",
+				Section: "Tell even and odd numbers apart by pairs",
+				Subgoals: []string{
+					"See even numbers as complete pairs with 0 left over and odd numbers as pairs plus 1",
+					"Use the ones digit (0, 2, 4, 6 or 8) because every ten already splits into 5 pairs",
+				},
+				WorkedExample: "In $78$, the tens digit $7$ is odd — so is $78$ odd or even?\n\n**Even!** Every ten ($10 = 5$ pairs) already splits into exact pairs with $0$ left over. Only the **ones digit** can leave a single unpaired lantern:\n- **Even** ($0$ left over): ends in **$0, 2, 4, 6$ or $8$** (like $8$ and $78$).\n- **Odd** ($1$ left over): ends in **$1, 3, 5, 7$ or $9$** (like $7$ and $79$).",
+				Assets:        []lessons.Asset{},
+			},
+			{
+				Label:   "Predict whether a sum is even or odd",
+				Section: "Predict whether a sum is even or odd",
+				Subgoals: []string{
+					"Track the leftover single ones instead of adding full numbers",
+					"See why odd plus odd pairs up the two single leftovers into an even sum",
+				},
+				WorkedExample: "When you add two odd numbers like **$5 + 7$**, why does the sum turn **even** ($12$)?\n\nLook at the bottom of the diagram: $5$ has **$1$** leftover lantern and $7$ has **$1$** leftover lantern. Put them together and those two singles become **$1$ new pair**, leaving **$0$** left over!\n- **Even + Even = Even** ($0 + 0$ leftovers).\n- **Odd + Odd = Even** ($1 + 1 = 1$ new pair).\n- **Even + Odd = Odd** ($0 + 1 = 1$ leftover still alone).",
+				Assets:        []lessons.Asset{},
+			},
+			{
+				Label:   "Predict whether a product is even or odd",
+				Section: "Predict whether a product is even or odd",
+				Subgoals: []string{
+					"Notice that one even factor lets every group split cleanly into pairs",
+					"Recognize that a product is odd only when both factors are odd",
+				},
+				WorkedExample: "Does **$3 \\times 4$** produce an odd number because $3$ is odd — or an even number because $4$ is even?\n\n**Even ($12$)!** Three groups of $4$ can each be split into pairs ($2 + 2$), leaving $0$ left over. Whenever **either** factor is even, the entire product is even. Only **odd $\\times$ odd** (such as $3 \\times 5 = 15$) leaves an odd number of single leftovers and stays **odd**.",
+				Assets:        []lessons.Asset{},
+			},
+		},
+	},
+	"arith.factor.find": {
+		ConceptID:        "arith.factor.find",
+		Diagram:          "/diagrams/arithmetic/factor-find-nightfall.svg",
+		DiagramAlt:       "Factor rainbow for 24 linking 1 with 24, 2 with 12, 3 with 8 and 4 with 6, showing all 8 factors in order and stopping once 5 fails and 6 is already found.",
+		DiagramMaxHeight: 370,
+		KPs: []grade4LessonKP{
+			{
+				Label:   "Find all factor pairs in order",
+				Section: "Find all factor pairs in order",
+				Subgoals: []string{
+					"Test numbers from 1 upward and write both partners of each working pair",
+					"Stop testing once the next number is already paired with a smaller factor",
+				},
+				WorkedExample: "How can you be $100\\%$ sure you did not miss a single factor of **$24$** without testing every number up to $24$?\n\nBuild a **factor rainbow** in order from $1$ upward — each working divisor gives **two** factors at once:\n- $1 \\times 24 = 24$\n- $2 \\times 12 = 24$\n- $3 \\times 8 = 24$\n- $4 \\times 6 = 24$\n- Try $5$: $24 \\div 5$ leaves remainder $4$ (not a factor). Next is $6$, already paired with $4$ — **STOP!**\n\nRead along the rainbow: **$1, 2, 3, 4, 6, 8, 12, 24$** (and for a square like $16 = 4 \\times 4$, list $4$ once).",
+				Assets:        []lessons.Asset{},
+			},
+			{
+				Label:   "Verify factor pairs and non-factors",
+				Section: "Verify factor pairs and non-factors",
+				Subgoals: []string{
+					"Require exact division with 0 remainder for a factor",
+					"Check that a factor of N is always less than or equal to N",
+				},
+				WorkedExample: "Both $4$ and $18$ are even — does that make $4$ a factor of $18$?\n\n**No!** Being even is not enough: a factor must divide with **$0$ remainder**. Since $4 \\times 4 = 16$ and $4 \\times 5 = 20$, $18 \\div 4$ leaves remainder $2$. The exact factor pairs of $18$ are $1 \\times 18$, $2 \\times 9$ and $3 \\times 6$.",
+				Assets:        []lessons.Asset{},
+			},
+		},
+	},
+	"arith.factor.multiple": {
+		ConceptID:        "arith.factor.multiple",
+		Diagram:          "/diagrams/arithmetic/factor-multiple-nightfall.svg",
+		DiagramAlt:       "Top panel shows the 6 factors of 12 fitting inside 12. Bottom panel shows multiples of 12 skip-counting outward from 12 to 24, 36, 48 and beyond.",
+		DiagramMaxHeight: 370,
+		KPs: []grade4LessonKP{
+			{
+				Label:   "Skip-count to find the next multiple",
+				Section: "Skip-count to find the next multiple",
+				Subgoals: []string{
+					"Generate multiples of a number by multiplying by 1, 2, 3 and onward",
+					"Keep the number itself when it is already an exact multiple",
+				},
+				WorkedExample: "Clockwork chimes ring every **$6$** minutes starting at minute $6$. If you arrive at minute **$32$**, when is the very next chime?\n\nSkip-count by $6$ (the multiples of $6$): $6, 12, 18, 24, 30$ (already passed) and **$36$** ($6 \\times 6 = 36$). So **$36$** is the smallest multiple of $6$ greater than or equal to $32$. (If you arrive right at $30$, then $30 = 6 \\times 5$ is already a multiple of $6$, so the answer is $30$!)",
+				Assets:        []lessons.Asset{},
+			},
+			{
+				Label:   "Tell factors and multiples apart",
+				Section: "Tell factors and multiples apart",
+				Subgoals: []string{
+					"Remember that factors of N divide into N (at or below N)",
+					"Remember that positive multiples of N skip-count outward from N (at or above N)",
+				},
+				WorkedExample: "Students often mix up **factors of $12$** and **multiples of $12$**. How can you keep them straight every time?\n\nPicture the two panels in the diagram:\n- **Factors of $12$** fit **inside** $12$ ($1, 2, 3, 4, 6, 12$ — a finite list, all $\\le 12$).\n- **Multiples of $12$** skip-count **outward** ($12, 24, 36, 48\\ldots$ — endless, all $\\ge 12$).\n\nNotice **$12$** sits in **both** lists ($12 \\times 1 = 12$): every nonzero whole number is both a factor and a multiple of itself.",
+				Assets:        []lessons.Asset{},
+			},
+		},
+	},
+	"arith.factor.prime": {
+		ConceptID:        "arith.factor.prime",
+		Diagram:          "/diagrams/arithmetic/factor-prime-nightfall.svg",
+		DiagramAlt:       "Four cards compare 13 (prime, only 1 by 13 row), 15 (composite, 3 by 5 array), 2 (only even prime with factors 1 and 2) and 1 (neither prime nor composite with only 1 factor).",
+		DiagramMaxHeight: 380,
+		KPs: []grade4LessonKP{
+			{
+				Label:   "Identify prime numbers by testing factor pairs",
+				Section: "Identify prime numbers by testing factor pairs",
+				Subgoals: []string{
+					"Define a prime number as having exactly two distinct factors: 1 and itself",
+					"Test odd numbers for hidden factor pairs instead of assuming odd means prime",
+				},
+				WorkedExample: "Both **$13$** and **$15$** are odd numbers — can you arrange each into a neat rectangle with more than $1$ row?\n\nLook at the top two cards:\n- **$13$** only forms a single **$1 \\times 13$** line — it has **exactly $2$ distinct factors** ($1$ and $13$), so **$13$ is prime**.\n- **$15$** is odd, yet it packs neatly into a **$3 \\times 5$** rectangle — it has $4$ factors ($1, 3, 5, 15$), so **$15$ is composite**, not prime!",
+				Assets:        []lessons.Asset{},
+			},
+			{
+				Label:   "Handle special cases: 1, 2 and tricky odd composites",
+				Section: "Handle special cases: 1, 2 and tricky odd composites",
+				Subgoals: []string{
+					"Explain why 2 is the only even prime number",
+					"Explain why 1 is neither prime nor composite (only 1 factor)",
+				},
+				WorkedExample: "Why do mathematicians treat **$2$** as prime while leaving **$1$** out of both prime and composite?\n\nCount each number's **distinct factors**:\n- **$2$** has **exactly $2$ distinct factors** ($1$ and $2$), so **$2$ is prime** — and it is the **only** even prime because every larger even number ($4, 6, 8\\ldots$) has $2$ as an extra factor.\n- **$1$** has **only $1$ factor** (just $1$), so $1$ does not have two distinct factors — **$1$ is neither prime nor composite**.",
+				Assets:        []lessons.Asset{},
+			},
+		},
+	},
+	"arith.factor.composite": {
+		ConceptID:        "arith.factor.composite",
+		Diagram:          "/diagrams/arithmetic/factor-composite-nightfall.svg",
+		DiagramAlt:       "Left panel tests 49 against 2, 3, 5 and 7, discovering 7 times 7 equals 49 (composite with 3 factors). Right panel tests 29 against 2, 3 and 5 and stops because 6 times 6 exceeds 29 (prime).",
+		DiagramMaxHeight: 370,
+		KPs: []grade4LessonKP{
+			{
+				Label:   "Count composite numbers across overlapping sizes",
+				Section: "Count composite numbers across overlapping sizes",
+				Subgoals: []string{
+					"Define a composite number as having 3 or more factors (a x b with both > 1)",
+					"Test divisibility carefully rather than guessing from whether a number looks large",
+				},
+				WorkedExample: "Compare **$29$** and **$49$** — neither is divisible by $2$, $3$ or $5$. Does that mean both are prime?\n\n**No!** Keep checking past $5$:\n- For **$49$**, try $7$: **$7 \\times 7 = 49$**! That gives $3$ factors ($1, 7, 49$), proving **$49$ is composite**.\n- For **$29$**, $2, 3$ and $5$ all fail, and $6 \\times 6 = 36 > 29$, so no larger pair can exist — **$29$ is prime**.\n\nNever judge prime vs. composite by size alone: larger numbers like $53$ can be prime while smaller numbers like $21 = 3 \\times 7$ are composite.",
+				Assets:        []lessons.Asset{},
+			},
+			{
+				Label:   "Prove a number is composite with a factor pair",
+				Section: "Prove a number is composite with a factor pair",
+				Subgoals: []string{
+					"Find one factor pair a x b (both > 1) to prove a number is composite",
+					"Know when to stop testing small prime divisors to prove a number is prime",
+				},
+				WorkedExample: "How much evidence does it take to prove an unfamiliar number like **$39$** is composite — do you need every single factor, or just one working pair?\n\nJust **one** factor pair whose factors are both greater than $1$! Splitting $39 = 30 + 9 = 3 \\times 13$ proves $39$ has at least four factors ($1, 3, 13, 39$), so it is composite. Test small prime divisors in order ($2, 3, 5, 7\\ldots$) and stop once the divisor times itself passes your number. And remember: **$1$** has only $1$ factor, so $1$ is neither prime nor composite.",
+				Assets:        []lessons.Asset{},
+			},
+		},
+	},
+	"arith.factor.divisibility": {
+		ConceptID:        "arith.factor.divisibility",
+		Diagram:          "/diagrams/arithmetic/factor-divisibility-nightfall.svg",
+		DiagramAlt:       "Top panel shows ones-digit rules for 2, 5 and 10 because every ten equals 2 times 5. Bottom panel shows digit sum 2 plus 3 plus 4 equals 9 for 234 (divisible by 3, 9 and 6).",
+		DiagramMaxHeight: 380,
+		KPs: []grade4LessonKP{
+			{
+				Label:   "Use ones-digit rules for 2, 5 and 10",
+				Section: "Use ones-digit rules for 2, 5 and 10",
+				Subgoals: []string{
+					"Check only the ones digit because every ten is already divisible by 2, 5 and 10",
+					"Match 0, 2, 4, 6, 8 for 2; 0 or 5 for 5; and 0 only for 10",
+				},
+				WorkedExample: "Can you tell whether **$135$** divides evenly by $2$, $5$ or $10$ without doing long division?\n\nSplit off the tens: $135 = 130 + 5$. Because every ten ($10 = 2 \\times 5$) already divides cleanly by $2$, $5$ and $10$, **only the ones digit matters**:\n- **By $2$:** ends in $0, 2, 4, 6$ or $8$ ($135$ ends in $5$, so no).\n- **By $5$:** ends in $0$ or $5$ ($135$ ends in $5$, so **yes**).\n- **By $10$:** ends in $0$ ($135$ ends in $5$, so no).",
+				Assets:        []lessons.Asset{},
+			},
+			{
+				Label:   "Use digit-sum rules for 3 and 9",
+				Section: "Use digit-sum rules for 3 and 9",
+				Subgoals: []string{
+					"Add all digits of a number to test divisibility by 3 and 9",
+					"Choose a missing digit so the total digit sum lands on a multiple of 9",
+				},
+				WorkedExample: "Why does adding the digits of **$234$** ($2 + 3 + 4 = 9$) tell you whether $9$ divides $234$?\n\nBecause $100 = 99 + 1$ and $10 = 9 + 1$! Every hundred leaves $1$ extra past a multiple of $9$, and every ten leaves $1$ extra past $9$ — so the leftovers equal the **sum of the digits**: $2 + 3 + 4 = 9$, which divides by both $3$ and $9$.\n\nNow try a missing digit: what middle digit makes **$4\\_8$** divisible by $9$? Add the known digits: $4 + 8 = 12$. The next multiple of $9$ above $12$ is **$18$**, and $18 - 12 = \\mathbf{6}$, giving **$468$**.",
+				Assets:        []lessons.Asset{},
+			},
+			{
+				Label:   "Combine rules to test divisibility by 6",
+				Section: "Combine rules to test divisibility by 6",
+				Subgoals: []string{
+					"Check both evenness (by 2) and digit sum (by 3) for divisibility by 6",
+					"Reject numbers that pass only one of the two tests",
+				},
+				WorkedExample: "What makes **$126$** divisible by **$6$**, while $135$ and $124$ are not?\n\nSince $6 = 2 \\times 3$, a number is divisible by **$6$** only when it passes **BOTH** tests:\n1. **Even** (ends in $0, 2, 4, 6$ or $8$): $126$ passes; $135$ fails.\n2. **Digit sum divisible by $3$:** $1 + 2 + 6 = 9$ (multiple of $3$), so **$126$ passes both!** By contrast, $124$ is even yet $1 + 2 + 4 = 7$, so $6$ does not divide $124$.",
+				Assets:        []lessons.Asset{},
+			},
+		},
+	},
+	"arith.mult.area_model": {
+		ConceptID:        "arith.mult.area_model",
+		Diagram:          "/diagrams/arithmetic/mult-area-model-nightfall.svg",
+		DiagramAlt:       "Proportional area model for 24 times 16 split into 20 plus 4 across and 10 plus 6 down, showing four partial-product boxes 200, 40, 120 and 24 summing to 384.",
+		DiagramMaxHeight: 370,
+		KPs: []grade4LessonKP{
+			{
+				Label:   "Find a partial-product box inside an area model",
+				Section: "Find a partial-product box inside an area model",
+				Subgoals: []string{
+					"Split each two-digit factor into its tens part and ones part",
+					"Multiply the matching row header and column header to fill one box",
+				},
+				WorkedExample: "To multiply **$24 \\times 16$**, why isn't the answer just $20 \\times 10 + 4 \\times 6 = 224$?\n\nLook at the rectangle in the diagram! Splitting $24 = 20 + 4$ across the top and $16 = 10 + 6$ down the side cuts the rectangle into **four** boxes, not two:\n- Top-left: $20 \\times 10 = \\mathbf{200}$\n- Top-right: $4 \\times 10 = \\mathbf{40}$\n- Bottom-left: $20 \\times 6 = \\mathbf{120}$\n- Bottom-right: $4 \\times 6 = \\mathbf{24}$\n\nEach box multiplies its own top part by its own side part — skipping the two cross-boxes ($40$ and $120$) would leave $160$ tiles uncounted!",
+				Assets:        []lessons.Asset{},
+			},
+			{
+				Label:   "Combine all four area boxes into the total product",
+				Section: "Combine all four area boxes into the total product",
+				Subgoals: []string{
+					"Compute all four partial products (tens x tens, ones x tens, tens x ones, ones x ones)",
+					"Add all four boxes together to find the complete product",
+				},
+				WorkedExample: "If you already found all four boxes of **$24 \\times 16$** ($200$, $40$, $120$ and $24$), what is the cleanest way to combine them without dropping a box?\n\nAdd them row by row, then combine the two rows:\n- Top row: $200 + 40 = 240$\n- Bottom row: $120 + 24 = 144$\n- Total: **$240 + 144 = 384$**.\n\nEvery part of the first number multiplies every part of the second number.",
+				Assets:        []lessons.Asset{},
+			},
+		},
+	},
+	"arith.mult.two_by_two": {
+		ConceptID:        "arith.mult.two_by_two",
+		Diagram:          "/diagrams/arithmetic/mult-two-by-two-nightfall.svg",
+		DiagramAlt:       "Left panel shows the 30 plus 8 by 20 plus 6 area model with boxes 600, 160, 180 and 48. Right panel stacks the four partial products vertically summing to 988.",
+		DiagramMaxHeight: 370,
+		KPs: []grade4LessonKP{
+			{
+				Label:   "Multiply two-digit numbers using four partial products",
+				Section: "Multiply two-digit numbers using four partial products",
+				Subgoals: []string{
+					"Split both two-digit factors into tens and ones to produce all four partial products",
+					"Line up place values and add all four partial products accurately",
+				},
+				WorkedExample: "Before finding **$38 \\times 26$** exactly, should the answer land closer to $650$ or $1{,}000$?\n\nEstimate first: $40 \\times 25 = 1{,}000$, so $650$ is way too low! Now split $38 = 30 + 8$ and $26 = 20 + 6$ and stack all **four** partial products:\n- $30 \\times 20 = 600$\n- $8 \\times 20 = 160$\n- $30 \\times 6 = 180$\n- $8 \\times 6 = 48$\n\nAdd all four: $600 + 160 + 180 + 48 = \\mathbf{988}$, right next to our estimate of $1{,}000$.",
+				Assets:        []lessons.Asset{},
+			},
+			{
+				Label:   "Solve two-digit multiplication word problems",
+				Section: "Solve two-digit multiplication word problems",
+				Subgoals: []string{
+					"Identify equal groups and items per group from the story",
+					"Multiply using all four partial products and check against a rounded estimate",
+				},
+				WorkedExample: "A garden workshop packs **$38$ crates** with **$26$ lanterns** in each crate. How many lanterns are packed in all?\n\nEqual groups call for multiplication: $38 \\times 26$. Using all four partial products ($600 + 160 + 180 + 48$) gives **$988$ lanterns**.",
+				Assets:        []lessons.Asset{},
+			},
+		},
+	},
+	"arith.ops.doubling_halving": {
+		ConceptID:        "arith.ops.doubling_halving",
+		Diagram:          "/diagrams/arithmetic/ops-doubling-halving-nightfall.svg",
+		DiagramAlt:       "Three equal-area rectangles transform 12 by 25 into 6 by 50 and then 3 by 100 equals 300 by cutting height in half and doubling width each step.",
+		DiagramMaxHeight: 370,
+		KPs: []grade4LessonKP{
+			{
+				Label:   "Rewrite a product by halving one factor and doubling the other",
+				Section: "Rewrite a product by halving one factor and doubling the other",
+				Subgoals: []string{
+					"Halve an even factor and double the other factor to keep the product identical",
+					"Avoid doubling both factors or halving both factors",
+				},
+				WorkedExample: "Can you turn **$12 \\times 25$** into a mental-math problem with zeros — without changing its answer?\n\nLook at the rectangle in the diagram: cut its height of $12$ **in half** ($6$) and slide the two halves side by side to **double** its width ($50$). The area never changed!\n\n$$12 \\times 25 = 6 \\times 50 = 3 \\times 100 = 300$$\n\nAlways change the two factors in **opposite** directions (halve one, double the other) — doubling both would multiply the answer by $4$!",
+				Assets:        []lessons.Asset{},
+			},
+			{
+				Label:   "Compute products mentally by doubling and halving",
+				Section: "Compute products mentally by doubling and halving",
+				Subgoals: []string{
+					"Spot an even factor paired with a factor ending in 5",
+					"Halve the even factor and double the 5-ending factor to reach a clean multiple of 10 or 100",
+				},
+				WorkedExample: "When is doubling and halving fastest — why does an **even** factor paired with a factor ending in **$5$** unlock instant mental math?\n\nBecause halving the even factor and doubling the $5$-ending factor turns the $5$ into a clean **$0$**! For **$12 \\times 25$**:\n1. Halve $12 \\to 6$ and double $25 \\to 50$ ($6 \\times 50$).\n2. Do it once more: halve $6 \\to 3$ and double $50 \\to 100$ (**$3 \\times 100 = 300$**).",
+				Assets:        []lessons.Asset{},
+			},
+		},
+	},
+	"arith.ops.fact_families": {
+		ConceptID:        "arith.ops.fact_families",
+		Diagram:          "/diagrams/arithmetic/ops-fact-families-nightfall.svg",
+		DiagramAlt:       "Left panel shows a 6 by 8 dot array totaling 48. Right panel shows a fact-family triangle with 48 at the top and 6 and 8 at the bottom corners, linked to 6 times 8, 8 times 6, 48 divided by 6 and 48 divided by 8.",
+		DiagramMaxHeight: 370,
+		KPs: []grade4LessonKP{
+			{
+				Label:   "Find a missing factor using a fact family",
+				Section: "Find a missing factor using a fact family",
+				Subgoals: []string{
+					"Connect a product and one factor to the missing factor by division",
+					"Verify the missing factor by multiplying back to the product",
+				},
+				WorkedExample: "Look at the $6 \\times 8 = 48$ array in the diagram. If someone covers the **$8$** on the fact-family triangle — leaving only product **$48$** at the top and factor **$6$** in the corner — how do you recover the hidden number?\n\nMultiplication builds the product ($6 \\times ? = 48$), and **division unpacks it**: **$48 \\div 6 = 8$**. Check by multiplying back: $6 \\times 8 = 48$.",
+				Assets:        []lessons.Asset{},
+			},
+			{
+				Label:   "Match equations in the same fact family",
+				Section: "Match equations in the same fact family",
+				Subgoals: []string{
+					"Keep the same three numbers (two factors and their product) across all four facts",
+					"Use only multiplication and division, with the product always as the dividend when dividing",
+				},
+				WorkedExample: "Does $6 \\div 48 = 8$ belong in the same fact family as **$6 \\times 8 = 48$**?\n\n**No!** One $6 \\times 8$ array generates **exactly four** related multiplication and division equations using **$6$, $8$ and $48$**:\n- $6 \\times 8 = 48$ and $8 \\times 6 = 48$\n- $48 \\div 6 = 8$ and $48 \\div 8 = 6$\n\nWatch out for impostors: $6 + 8 = 14$ switches to addition, and $6 \\div 48 = 8$ puts the wrong number first — in division, the **product ($48$)** always starts the equation!",
 				Assets:        []lessons.Asset{},
 			},
 		},

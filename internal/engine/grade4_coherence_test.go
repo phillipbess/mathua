@@ -447,6 +447,19 @@ func TestGrade4RetrospectiveBatch1To3Fixes(t *testing.T) {
 		t.Fatalf("expected tens-column diagnosis for 202+152->344, got %+v", res)
 	}
 
+	// 4b. arith.mult.two_by_two & area_model: forgetting the two cross-boxes (tens*tens + ones*ones) gets explicit clue.
+	if res := eng.GradeAnswerForQuestion("arith.mult.two_by_two", "What is 23 x 14? (enter a number)", "322", "212"); res.Correct || !strings.Contains(res.Diagnosis, "cross-boxes") {
+		t.Fatalf("expected cross-box diagnosis for 23x14->212, got %+v", res)
+	}
+	// 4c. arith.factor.find KP 1 comma-separated factor set grading + KP 2 inline MC grading.
+	if res := eng.GradeAnswerForQuestion("arith.factor.find", "List all factors of 20. Answer with numbers separated by commas.", "1,2,4,5,10,20", "20, 10, 5, 4, 2, 1"); !res.Correct {
+		t.Fatalf("expected unordered comma factor list to pass: %+v", res)
+	}
+	qFactMC := "Which pair is a factor pair of 42?\n\nA) 4 and 11\n\nB) 6 and 7\n\nC) 8 and 5\n\nD) 9 and 5"
+	if res := eng.GradeAnswerForQuestion("arith.factor.find", qFactMC, "6 and 7", "B"); !res.Correct {
+		t.Fatalf("expected MC letter B to pass on factor.find KP 2: %+v", res)
+	}
+
 	// 5. arith.add.four_digit, arith.ops.near_doubles, arith.div.partial_quotients: zero "generated instance" boilerplate!
 	for _, cid := range []string{"arith.add.four_digit", "arith.ops.near_doubles", "arith.div.partial_quotients"} {
 		for kp := 1; kp <= 3; kp++ {

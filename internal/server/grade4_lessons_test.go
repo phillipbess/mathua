@@ -69,6 +69,17 @@ func TestGrade4Batch1Lessons(t *testing.T) {
 		{"geo.quad.perimeter", `12 \div 2 = 6`, "geo-quad-perimeter-nightfall.svg"},
 		{"geo.quad.area", `56 \div 8 = 7`, "geo-quad-area-nightfall.svg"},
 		{"geo.transform.symmetry", "non-square rectangle", "geo-symmetry-nightfall.svg"},
+		// Batch 5: Clockwork Gardens
+		{"arith.factor.even_odd", "ones digit", "factor-even-odd-nightfall.svg"},
+		{"arith.factor.find", "factor rainbow", "factor-find-nightfall.svg"},
+		{"arith.factor.multiple", "skip-count", "factor-multiple-nightfall.svg"},
+		{"arith.factor.prime", "neither prime nor composite", "factor-prime-nightfall.svg"},
+		{"arith.factor.composite", `7 \times 7 = 49`, "factor-composite-nightfall.svg"},
+		{"arith.factor.divisibility", "2 + 3 + 4 = 9", "factor-divisibility-nightfall.svg"},
+		{"arith.mult.area_model", "240 + 144 = 384", "mult-area-model-nightfall.svg"},
+		{"arith.mult.two_by_two", "600 + 160 + 180 + 48", "mult-two-by-two-nightfall.svg"},
+		{"arith.ops.doubling_halving", `3 \times 100 = 300`, "ops-doubling-halving-nightfall.svg"},
+		{"arith.ops.fact_families", `48 \div 6 = 8`, "ops-fact-families-nightfall.svg"},
 	}
 
 	h, _ := durableFixture(t, true)
@@ -184,7 +195,7 @@ func TestGrade4Batch1Lessons(t *testing.T) {
 	off := openHostWithLessons(t, filepath.Join(t.TempDir(), "off.db"), false, ll)
 	defer off.db.Close()
 	off.app.grade4 = false
-	for _, id := range []string{"arith.add.four_digit", "arith.mult.tables", "arith.div.concept", "arith.sub.zeros", "arith.ops.compensation", "frac.basics.equivalent", "arith.dec.compare", "geo.basic.angles", "geo.quad.area", "geo.transform.symmetry"} {
+	for _, id := range []string{"arith.add.four_digit", "arith.mult.tables", "arith.div.concept", "arith.sub.zeros", "arith.ops.compensation", "frac.basics.equivalent", "arith.dec.compare", "geo.basic.angles", "geo.quad.area", "geo.transform.symmetry", "arith.factor.prime", "arith.mult.two_by_two", "arith.ops.doubling_halving"} {
 		t.Run("disabled/"+id, func(t *testing.T) {
 			req := httptest.NewRequest(http.MethodGet, "/api/lessons/"+id+"/kp", nil)
 			rec := httptest.NewRecorder()
@@ -232,11 +243,11 @@ func TestGrade4TopicCoverage(t *testing.T) {
 	if byID["arith.add.double"].Status != "untested" {
 		t.Fatalf("double untested mismatch: %+v", byID["arith.add.double"])
 	}
-	if byID["arith.div.concept"].Status != "untested" || byID["arith.place.millions"].Status != "untested" || byID["frac.basics.equivalent"].Status != "untested" || byID["arith.dec.compare"].Status != "untested" || byID["geo.basic.points_lines"].Status != "untested" || byID["geo.transform.symmetry"].Status != "untested" {
-		t.Fatalf("batch 2/3/4 topic coverage entries missing: div=%+v millions=%+v equiv=%+v dec=%+v geo=%+v sym=%+v", byID["arith.div.concept"], byID["arith.place.millions"], byID["frac.basics.equivalent"], byID["arith.dec.compare"], byID["geo.basic.points_lines"], byID["geo.transform.symmetry"])
+	if byID["arith.div.concept"].Status != "untested" || byID["arith.place.millions"].Status != "untested" || byID["frac.basics.equivalent"].Status != "untested" || byID["arith.dec.compare"].Status != "untested" || byID["geo.basic.points_lines"].Status != "untested" || byID["geo.transform.symmetry"].Status != "untested" || byID["arith.factor.prime"].Status != "untested" || byID["arith.ops.fact_families"].Status != "untested" {
+		t.Fatalf("batch 2/3/4/5 topic coverage entries missing: div=%+v millions=%+v equiv=%+v dec=%+v geo=%+v sym=%+v prime=%+v ff=%+v", byID["arith.div.concept"], byID["arith.place.millions"], byID["frac.basics.equivalent"], byID["arith.dec.compare"], byID["geo.basic.points_lines"], byID["geo.transform.symmetry"], byID["arith.factor.prime"], byID["arith.ops.fact_families"])
 	}
-	if len(got) != 42 {
-		t.Fatalf("expected 42 reviewed topics across Batches 1 to 4, got %d", len(got))
+	if len(got) != 52 {
+		t.Fatalf("expected 52 reviewed topics across Batches 1 to 5, got %d", len(got))
 	}
 }
 

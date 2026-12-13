@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 460 370" role="img">
+  <title>Prime and composite arrays for 13, 15, 2 and 1</title>
+  <desc>Four cards compare rectangle arrangements: 13 forms only a 1 by 13 row so it is prime with exactly 2 factors; 15 forms a 3 by 5 rectangle in addition to 1 by 15 so it is composite; 2 forms only 1 by 2 making it the only even prime; 1 has only one factor so it is neither prime nor composite.</desc>
+  <rect width="460" height="370" rx="14" fill="#0d1221"/>
+  <text x="230" y="28" text-anchor="middle" fill="#f1f5f9" font-size="14" font-weight="700" font-family="monospace">Prime Numbers: Exactly 2 Distinct Factors</text>
+
+  <!-- Card 1: 13 = Prime (only 1 x 13) -->
+  <rect x="14" y="44" width="210" height="142" rx="10" fill="#141b2d" stroke="#28354f"/>
+  <text x="119" y="64" text-anchor="middle" fill="#34d399" font-size="12" font-weight="700" font-family="monospace">13: PRIME (only 1 × 13)</text>
+  <!-- 13 dots in 1 row from x=32 to x=200 (step 14) -->
+  <circle cx="35" cy="108" r="4.5" fill="#34d399"/><circle cx="49" cy="108" r="4.5" fill="#34d399"/>
+  <circle cx="63" cy="108" r="4.5" fill="#34d399"/><circle cx="77" cy="108" r="4.5" fill="#34d399"/>
+  <circle cx="91" cy="108" r="4.5" fill="#34d399"/><circle cx="105" cy="108" r="4.5" fill="#34d399"/>
+  <circle cx="119" cy="108" r="4.5" fill="#34d399"/><circle cx="133" cy="108" r="4.5" fill="#34d399"/>
+  <circle cx="147" cy="108" r="4.5" fill="#34d399"/><circle cx="161" cy="108" r="4.5" fill="#34d399"/>
+  <circle cx="175" cy="108" r="4.5" fill="#34d399"/><circle cx="189" cy="108" r="4.5" fill="#34d399"/>
+  <circle cx="203" cy="108" r="4.5" fill="#34d399"/>
+  <text x="119" y="148" text-anchor="middle" fill="#cbd5e1" font-size="11" font-family="monospace">No equal multi-row rectangle</text>
+  <text x="119" y="168" text-anchor="middle" fill="#34d399" font-size="10.5" font-family="monospace">2 factors: 1 and 13</text>
+
+  <!-- Card 2: 15 = Composite (3 x 5) -->
+  <rect x="236" y="44" width="210" height="142" rx="10" fill="#141b2d" stroke="#28354f"/>
+  <text x="341" y="64" text-anchor="middle" fill="#fbbf24" font-size="12" font-weight="700" font-family="monospace">15: COMPOSITE (3 × 5)</text>
+  <!-- 3 rows x 5 cols centered at 341 -->
+  <circle cx="297" cy="86" r="5" fill="#fbbf24"/><circle cx="319" cy="86" r="5" fill="#fbbf24"/><circle cx="341" cy="86" r="5" fill="#fbbf24"/><circle cx="363" cy="86" r="5" fill="#fbbf24"/><circle cx="385" cy="86" r="5" fill="#fbbf24"/>
+  <circle cx="297" cy="106" r="5" fill="#fbbf24"/><circle cx="319" cy="106" r="5" fill="#fbbf24"/><circle cx="341" cy="106" r="5" fill="#fbbf24"/><circle cx="363" cy="106" r="5" fill="#fbbf24"/><circle cx="385" cy="106" r="5" fill="#fbbf24"/>
+  <circle cx="297" cy="126" r="5" fill="#fbbf24"/><circle cx="319" cy="126" r="5" fill="#fbbf24"/><circle cx="341" cy="126" r="5" fill="#fbbf24"/><circle cx="363" cy="126" r="5" fill="#fbbf24"/><circle cx="385" cy="126" r="5" fill="#fbbf24"/>
+  <text x="341" y="152" text-anchor="middle" fill="#cbd5e1" font-size="11" font-family="monospace">Odd, yet makes a 3 × 5 grid!</text>
+  <text x="341" y="170" text-anchor="middle" fill="#fde68a" font-size="10.5" font-family="monospace">4 factors: 1, 3, 5, 15</text>
+
+  <!-- Card 3: 2 = Only Even Prime -->
+  <rect x="14" y="198" width="210" height="126" rx="10" fill="#141b2d" stroke="#28354f"/>
+  <text x="119" y="218" text-anchor="middle" fill="#60a5fa" font-size="12" font-weight="700" font-family="monospace">2: ONLY Even Prime</text>
+  <circle cx="103" cy="252" r="8" fill="#60a5fa"/>
+  <circle cx="135" cy="252" r="8" fill="#60a5fa"/>
+  <text x="119" y="286" text-anchor="middle" fill="#cbd5e1" font-size="11" font-family="monospace">Exactly 2 factors: 1 and 2</text>
+  <text x="119" y="306" text-anchor="middle" fill="#93c5fd" font-size="10" font-family="monospace">Every larger even has factor 2</text>
+
+  <!-- Card 4: 1 = Neither -->
+  <rect x="236" y="198" width="210" height="126" rx="10" fill="#141b2d" stroke="#28354f"/>
+  <text x="341" y="218" text-anchor="middle" fill="#f87171" font-size="12" font-weight="700" font-family="monospace">1: NEITHER</text>
+  <circle cx="341" cy="252" r="8" fill="#f87171"/>
+  <text x="341" y="286" text-anchor="middle" fill="#cbd5e1" font-size="11" font-family="monospace">Only 1 factor (just 1)</text>
+  <text x="341" y="306" text-anchor="middle" fill="#fca5a5" font-size="10" font-family="monospace">Needs 2 distinct factors</text>
+
+  <!-- Footer -->
+  <rect x="14" y="334" width="432" height="24" rx="6" fill="#1e293b"/>
+  <text x="230" y="350" text-anchor="middle" fill="#f1f5f9" font-size="10.5" font-weight="700" font-family="monospace">Odd does NOT guarantee prime — always test factor pairs!</text>
+</svg>

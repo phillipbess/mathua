@@ -21,6 +21,7 @@ var (
 	g4SquareSideRe       = regexp.MustCompile(`side length of (\d+) (?:feet|meters)`)
 	g4ProtractorRe       = regexp.MustCompile(`points to (\d+) degrees and the other ray points to (\d+) degrees`)
 	g4AddPairRe          = regexp.MustCompile(`(\d+)\s*\+\s*(\d+)`)
+	g4MultPairRe         = regexp.MustCompile(`(\d+)\s*(?:x|×|\\times)\s*(\d+)`)
 	g4InterpNumsRe       = regexp.MustCompile(`(\d+)`)
 )
 
@@ -283,6 +284,31 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 				}
 				if sub%100 == exp%100 && sub/100 != exp/100 {
 					return fmt.Sprintf("The tens and ones (%02d) match. Check the hundreds column and any traded hundred.", exp%100)
+				}
+			}
+		}
+		return ""
+
+	case "arith.mult.two_by_two", "arith.mult.area_model":
+		if strings.Contains(question, "What number goes in") {
+			return ""
+		}
+		sub, err := strconv.Atoi(trimmedAns)
+		if err == nil {
+			var a, b int
+			if m := g4MultPairRe.FindStringSubmatch(question); m != nil {
+				a, _ = strconv.Atoi(m[1])
+				b, _ = strconv.Atoi(m[2])
+			} else if nums := g4InterpNumsRe.FindAllString(question, -1); len(nums) >= 2 {
+				a, _ = strconv.Atoi(nums[0])
+				b, _ = strconv.Atoi(nums[1])
+			}
+			if a >= 11 && b >= 11 && a < 100 && b < 100 && a%10 != 0 && b%10 != 0 {
+				aT, aO := (a/10)*10, a%10
+				bT, bO := (b/10)*10, b%10
+				onlyCorners := aT*bT + aO*bO
+				if sub == onlyCorners {
+					return fmt.Sprintf("%d equals %d + %d (tens x tens plus ones x ones). Check the two cross-boxes: %d x %d and %d x %d.", sub, aT*bT, aO*bO, aT, bO, aO, bT)
 				}
 			}
 		}
