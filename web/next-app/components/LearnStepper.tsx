@@ -90,6 +90,12 @@ function prereqStateFromStatus(status: string | undefined): string {
 // (Practice again + Back to Profile) renders instead of a stale spinner.
 const SHELF_TIMEOUT_MS = 8000
 
+const FAMILY_TABLES_DIAGRAM = {
+  src: '/diagrams/arithmetic/mult-2-5-10-nightfall.svg',
+  alt: 'Start at 0 on each number line. Ten jumps of 2 land on 2, 4, 6, 8, 10, 12, 14, 16, 18 and 20. Four jumps of 5 land on 5, 10, 15 and 20. Two jumps of 10 land on 10 and 20.',
+  maxHeight: 480,
+}
+
 function catalogEntries() {
   return concepts.map(c => ({ id: c.id, label: c.label, prerequisites: c.prerequisites ?? [], avgTimeSeconds: c.mastery_threshold?.avg_time_seconds }))
 }
@@ -301,6 +307,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
   // branch (Practice again + Back to Profile) renders instead of a stale
   // spinner, and never a self-link.
   const family = process.env.MATHUA_GRADE4 === '1'
+  const familyTablesDiagram = family && conceptId === 'arith.mult.2_5_10'
   const isMastered = readiness?.state === 'mastered'
   const hasDone = entries.some(e => e.kind === 'done')
   useEffect(() => {
@@ -807,7 +814,11 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
                     <LessonAssets assets={ikp?.assets} />
                     {diagram && (
                       <figure className="mt-4">
-                        <LessonDiagram src={diagram} alt={`Diagram for ${ikp?.label || 'this topic'}`} />
+                        <LessonDiagram
+                          src={familyTablesDiagram ? FAMILY_TABLES_DIAGRAM.src : diagram}
+                          alt={familyTablesDiagram ? FAMILY_TABLES_DIAGRAM.alt : `Diagram for ${ikp?.label || 'this topic'}`}
+                          maxHeight={familyTablesDiagram ? FAMILY_TABLES_DIAGRAM.maxHeight : undefined}
+                        />
                       </figure>
                     )}
                   </>

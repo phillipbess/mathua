@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 	"math/rand"
+	"os"
 	"regexp"
 	"strconv"
 	"strings"
@@ -267,12 +268,28 @@ func (g *roundGen) Generate(ctx generator.GeneratorContext) generator.Problem {
 	}
 }
 
+// Only the initial family path samples these skills together. Keep placement
+// operands separate from the full range used by study and assessment.
+func lanternPlacement(ctx generator.GeneratorContext) bool {
+	return ctx.PlacementGoal == "arith.mult.double" && os.Getenv("MATHUA_GRADE4") == "1"
+}
+
 type multConceptGen struct{}
 
 func (g *multConceptGen) Generate(ctx generator.GeneratorContext) generator.Problem {
-	scale := int(1 + ctx.Difficulty*5)
-	a := rand.Intn(max(4, scale*3)) + 2
-	b := rand.Intn(max(4, scale*3)) + 2
+	var a, b int
+	if lanternPlacement(ctx) {
+		// Keep equal groups within familiar facts on both probes.
+		if ctx.Difficulty > 0.5 {
+			a, b = 5+rand.Intn(4), 6+rand.Intn(4)
+		} else {
+			a, b = 2+rand.Intn(3), 3+rand.Intn(4)
+		}
+	} else {
+		scale := int(1 + ctx.Difficulty*5)
+		a = rand.Intn(max(4, scale*3)) + 2
+		b = rand.Intn(max(4, scale*3)) + 2
+	}
 	return generator.Problem{
 		Question:    fmt.Sprintf("%d groups of %d = ?", a, b),
 		Answer:      fmt.Sprintf("%d", a*b),
@@ -286,11 +303,22 @@ type multByGen struct {
 }
 
 func (g *multByGen) Generate(ctx generator.GeneratorContext) generator.Problem {
-	scale := int(1 + ctx.Difficulty*5)
-	f := []int{2, 5, 10}[rand.Intn(3)]
-	n := rand.Intn(max(1, scale*2)) + 1
-	if ctx.Difficulty > 0.5 {
-		n = rand.Intn(20) + 1
+	var f, n int
+	if lanternPlacement(ctx) {
+		// Sample a different table on the follow-up. A question like
+		// 10 times 19 belongs beyond the prerequisite facts through 12.
+		if ctx.Difficulty > 0.5 {
+			f, n = 5, 7+rand.Intn(6)
+		} else {
+			f, n = []int{2, 10}[rand.Intn(2)], 2+rand.Intn(5)
+		}
+	} else {
+		scale := int(1 + ctx.Difficulty*5)
+		f = []int{2, 5, 10}[rand.Intn(3)]
+		n = rand.Intn(max(1, scale*2)) + 1
+		if ctx.Difficulty > 0.5 {
+			n = rand.Intn(20) + 1
+		}
 	}
 	return generator.Problem{
 		Question:    fmt.Sprintf("\\(%d \\times %d = ?\\)", f, n),
@@ -303,15 +331,18 @@ func (g *multByGen) Generate(ctx generator.GeneratorContext) generator.Problem {
 type multTablesGen struct{}
 
 func (g *multTablesGen) Generate(ctx generator.GeneratorContext) generator.Problem {
+	if lanternPlacement(ctx) {
+		// Neither identity facts nor a repeat of the low tier can show
+		// readiness to use the upper half of the table.
+		if ctx.Difficulty > 0.5 {
+			return MultiplicationProblem(6+rand.Intn(7), 7+rand.Intn(6))
+		}
+		return MultiplicationProblem(3+rand.Intn(4), 3+rand.Intn(4))
+	}
 	scale := int(1 + ctx.Difficulty*5)
 	a := rand.Intn(max(1, scale*2)) + 1
 	b := rand.Intn(max(1, scale*2)) + 1
-	return generator.Problem{
-		Question:    fmt.Sprintf("\\(%d \\times %d = ?\\)", a, b),
-		Answer:      fmt.Sprintf("%d", a*b),
-		Explanation: fmt.Sprintf("%d x %d = %d", a, b, a*b),
-		Facts:       map[string]string{"a": strconv.Itoa(a), "b": strconv.Itoa(b), "total": strconv.Itoa(a * b)},
-	}
+	return MultiplicationProblem(a, b)
 }
 
 type multGen struct {
@@ -320,6 +351,14 @@ type multGen struct {
 }
 
 func (g *multGen) Generate(ctx generator.GeneratorContext) generator.Problem {
+	if g.minA == 10 && lanternPlacement(ctx) {
+		// Sample the opening two-digit skill without using a basic fact,
+		// a worked wall or one of the lesson assessment forms.
+		if ctx.Difficulty > 0.5 {
+			return MultiplicationProblem(25+rand.Intn(3), 7+rand.Intn(3))
+		}
+		return MultiplicationProblem(21+rand.Intn(2), 2+rand.Intn(4))
+	}
 	a := rand.Intn(g.maxA-g.minA+1) + g.minA
 	b := rand.Intn(g.maxB-g.minB+1) + g.minB
 	return MultiplicationProblem(a, b)

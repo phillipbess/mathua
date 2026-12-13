@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/chuma-beep/mathua/internal/concepts"
+	"github.com/chuma-beep/mathua/internal/generator"
 )
 
 // pathOf returns the whole prerequisite closure in the DAG's own order.
@@ -81,5 +82,49 @@ func TestFocusSurvivesARestart(t *testing.T) {
 		t.Fatalf("next question: %v", err)
 	} else if cid != "c" {
 		t.Fatalf("first probe after a restart = %q, want %q", cid, "c")
+	}
+}
+
+type probeContext struct{ ctx generator.GeneratorContext }
+
+func (p *probeContext) Generate(ctx generator.GeneratorContext) generator.Problem {
+	p.ctx = ctx
+	return generator.Problem{Question: "2 + 3 = ?", Answer: "5"}
+}
+
+func TestGrade4PlacementFocus(t *testing.T) {
+	d := testDAG(t)
+	reg := generator.NewRegistry()
+	gen := new(probeContext)
+	for _, c := range d.Order() {
+		if err := reg.Register(c.ID, gen); err != nil {
+			t.Fatal(err)
+		}
+	}
+	engine := NewEngine(d, reg)
+	for _, tc := range []struct {
+		focus []string
+		want  string
+	}{
+		{[]string{"c"}, "c"},
+		{[]string{"c", "d"}, ""},
+		{nil, ""},
+	} {
+		s := engine.StartWithPathFocus(d.Order(), tc.focus)
+		s.ID = "placement-focus"
+		data, err := s.Encode()
+		if err != nil {
+			t.Fatal(err)
+		}
+		s, err = engine.Decode(data)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if q, _, err := engine.NextQuestion(s); err != nil || q == nil {
+			t.Fatalf("first probe: %v %v", q, err)
+		}
+		if gen.ctx.PlacementGoal != tc.want || gen.ctx.Difficulty != 0.3 || gen.ctx.Seed != 0 || gen.ctx.KPOrdinal != 0 {
+			t.Fatalf("focus %v generated with %+v", tc.focus, gen.ctx)
+		}
 	}
 }

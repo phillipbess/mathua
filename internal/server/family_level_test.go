@@ -2,6 +2,8 @@ package server
 
 import (
 	"encoding/json"
+	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -9,9 +11,9 @@ import (
 // The original CAT selects each item. These are controlled response patterns
 // for the engine, never placement results for a real learner.
 func TestGrade4PlacementLevels(t *testing.T) {
-	for _, pattern := range []string{"foundations", "strong", "unknown"} {
+	for _, pattern := range []string{"foundations", "strong", "unknown", "single", "double", "groups", "gap"} {
 		t.Run(pattern, func(t *testing.T) {
-			h, _ := durableFixture(t, true)
+			h, reboot := durableFixture(t, true)
 			tok, id := quizGuest(t, h.mux)
 			a := restartIdentity{id, tok}
 			const diag = "/api/goal/diagnostic"
@@ -27,6 +29,16 @@ func TestGrade4PlacementLevels(t *testing.T) {
 					t.Fatal(q)
 				}
 				correct := pattern == "strong" || (pattern == "foundations" && cid != productConcept)
+				switch pattern {
+				case "single":
+					correct = cid == "arith.add.single"
+				case "double":
+					correct = cid == "arith.add.single" || cid == "arith.add.double"
+				case "groups":
+					correct = strings.HasPrefix(cid, "arith.add.") || cid == "arith.mult.concept"
+				case "gap":
+					correct = cid != "arith.mult.2_5_10" && cid != productConcept
+				}
 				answer := ""
 				if correct {
 					answer = session.LastProblem.Answer
@@ -55,9 +67,25 @@ func TestGrade4PlacementLevels(t *testing.T) {
 			}
 			// These are observations for this graph and these controlled histories.
 			// Do not preselect a recommendation for the scheduler.
-			want := map[string]string{"foundations": productConcept, "strong": "arith.add.four_digit", "unknown": "arith.add.carry"}
+			want := map[string]string{
+				"foundations": productConcept, "strong": "arith.add.four_digit",
+				"unknown": "arith.add.single", "single": "arith.add.double",
+				"double": "arith.add.carry", "groups": "arith.mult.2_5_10",
+				"gap": "arith.mult.2_5_10",
+			}
 			if head.ConceptID != want[pattern] || head.Action.Href != "/learn?concept="+head.ConceptID {
 				t.Fatalf("unexpected frontier after %s: %+v", pattern, head)
+			}
+			// A placement timestamp belongs to the batch, not the last served
+			// practice item. Reading it again cannot change the recommendation.
+			for i := 0; i < 8; i++ {
+				if i == 4 {
+					h = reboot()
+				}
+				resumed, next := grade4Home(t, h, a)
+				if resumed.Resume != "" || next.ConceptID != head.ConceptID || next.Action.Href != head.Action.Href || next.Reason != head.Reason {
+					t.Fatalf("placement %s changed after %d reads from %s (%s) to %s (%s)", pattern, i+1, head.ConceptID, head.Reason, next.ConceptID, next.Reason)
+				}
 			}
 			all, err := h.db.GetAllProgress(id)
 			if err != nil || len(all) == 0 {
@@ -120,5 +148,68 @@ func TestGrade4PlacementReplay(t *testing.T) {
 	rows, err := h.db.GetAttemptsForStudent(id)
 	if err != nil || len(rows) != 1 || next["question"] != again["question"] || again["work_id"] != next["work_id"] {
 		t.Fatalf("sent first response twice after restart, stored %d attempts (%v), second question changed %t", len(rows), err, next["question"] != again["question"])
+	}
+}
+
+// Answer the displayed numbers, never their concept labels. An ordinary
+// times-table fact cannot stand in for a two-digit multiplication check.
+func TestGrade4TablesThroughTwelve(t *testing.T) {
+	h, _ := durableFixture(t, true)
+	token, id := quizGuest(t, h.mux)
+	who := restartIdentity{id, token}
+	const diag = "/api/goal/diagnostic"
+	q := quizPost(t, h.mux, diag, `{"concept_ids":["arith.mult.double"]}`, token)
+	sid := lanternString(q, "session_id")
+	digits := regexp.MustCompile("[0-9]+")
+	seen := map[string]int{}
+	for n := 0; !lanternBool(q, "done") && n < 40; n++ {
+		cid, stem := lanternString(q, "concept_id"), lanternString(q, "question")
+		values := digits.FindAllString(strings.ReplaceAll(stem, ",", ""), -1)
+		if len(values) != 2 {
+			t.Fatal("unexpected starting check", stem)
+		}
+		a, _ := strconv.Atoi(values[0])
+		b, _ := strconv.Atoi(values[1])
+		seen[cid]++
+		answer := ""
+		switch {
+		case strings.Contains(stem, "+"):
+			answer = strconv.Itoa(a + b)
+		case strings.Contains(stem, "groups of") || strings.Contains(stem, "\\times"):
+			if max(a, b) <= 12 {
+				answer = strconv.Itoa(a * b)
+			}
+			if cid != productConcept && (min(a, b) < 2 || answer == "") {
+				t.Errorf("prerequisite %s sampled an identity or an out-of-scope fact %s", cid, stem)
+			}
+			if cid == productConcept && (a < 21 || a > 29 || b < 2 || b > 9) {
+				t.Errorf("two-digit placement should sample the opening skill, got %s", stem)
+			}
+		default:
+			t.Fatal("unexpected expression", stem)
+		}
+		req, _ := json.Marshal(map[string]any{"session_id": sid, "work_id": q["work_id"], "concept_id": cid, "answer": answer, "dont_know": answer == "", "elapsed": 3})
+		q = quizPost(t, h.mux, diag+"/answer", string(req), token)
+		if lanternBool(q, "correct") != (answer != "") {
+			t.Fatalf("unexpected grade on %s for %q", stem, answer)
+		}
+	}
+	if !lanternBool(q, "done") {
+		t.Fatal("starting check did not finish")
+	}
+	for _, cid := range []string{productConcept, "arith.mult.2_5_10", "arith.mult.tables", "arith.mult.concept"} {
+		if seen[cid] != 2 {
+			t.Errorf("%s had %d probes", cid, seen[cid])
+		}
+	}
+	req, _ := json.Marshal(map[string]any{"session_id": sid})
+	familyRequest(t, h, who, "POST", "/api/goal/plan", string(req), 200)
+	_, head := grade4Home(t, h, who)
+	if head.ConceptID != productConcept {
+		t.Errorf("ready for two-digit multiplication, assigned %s", head.ConceptID)
+	}
+	got := captureGrade4Storage(t, h.app, id)
+	if len(got.attempts) != 16 || got.xp != 0 {
+		t.Fatalf("placement saved %d attempts, %d XP", len(got.attempts), got.xp)
 	}
 }

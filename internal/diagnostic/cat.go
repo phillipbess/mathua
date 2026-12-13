@@ -804,7 +804,15 @@ func (e *Engine) NextQuestion(s *Session) (*generator.Problem, string, error) {
 	if s.probeCounts[cid] >= 3 {
 		difficulty = 0.8
 	}
-	p, err := e.registry.Generate(cid, difficulty)
+	ctx := generator.GeneratorContext{Difficulty: difficulty}
+	// The concept and tier are already selected. A generator can use the
+	// existing focus to keep a prerequisite distinct from the target skill.
+	if len(s.focus) == 1 {
+		for goal := range s.focus {
+			ctx.PlacementGoal = goal
+		}
+	}
+	p, err := e.registry.GenerateContext(cid, ctx)
 	if err != nil {
 		return nil, "", err
 	}

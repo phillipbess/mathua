@@ -326,3 +326,65 @@ func TestGrade4WallProducts(t *testing.T) {
 		}
 	}
 }
+
+// Check the four existing generators through the registry so the explanation,
+// facts and served difficulty take the same path as the actual starting check.
+func TestGrade4PlacementOperands(t *testing.T) {
+	t.Setenv("MATHUA_GRADE4", "1")
+	const goal = "arith.mult.double"
+	reg := generator.NewRegistry()
+	Register(reg)
+	for _, tc := range []struct {
+		id, left, right        string
+		difficulty             float64
+		minA, maxA, minB, maxB int
+	}{
+		{"arith.mult.concept", "groups", "per_group", 0.3, 2, 4, 3, 6},
+		{"arith.mult.concept", "groups", "per_group", 0.6, 5, 8, 6, 9},
+		{"arith.mult.2_5_10", "factor", "n", 0.3, 2, 10, 2, 6},
+		{"arith.mult.2_5_10", "factor", "n", 0.6, 5, 5, 7, 12},
+		{"arith.mult.tables", "a", "b", 0.3, 3, 6, 3, 6},
+		{"arith.mult.tables", "a", "b", 0.6, 6, 12, 7, 12},
+		{goal, "a", "b", 0.3, 21, 22, 2, 5},
+		{goal, "a", "b", 0.6, 25, 27, 7, 9},
+	} {
+		ctx := generator.GeneratorContext{Difficulty: tc.difficulty, PlacementGoal: goal}
+		for i := 0; i < 200; i++ {
+			p, err := reg.GenerateContext(tc.id, ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			a, _ := strconv.Atoi(p.Facts[tc.left])
+			b, _ := strconv.Atoi(p.Facts[tc.right])
+			if a < tc.minA || a > tc.maxA || b < tc.minB || b > tc.maxB ||
+				(tc.left == "factor" && a != 2 && a != 5 && a != 10) {
+				t.Fatalf("%s at %g gave %s", tc.id, tc.difficulty, p.Question)
+			}
+			total := 0
+			for j := 0; j < b; j++ {
+				total += a
+			}
+			if p.Answer != strconv.Itoa(total) || p.Facts["total"] != p.Answer || p.Difficulty == nil || *p.Difficulty != ctx.Difficulty {
+				t.Fatalf("inconsistent generated problem %+v", p)
+			}
+		}
+	}
+}
+
+func TestGrade4PlacementScope(t *testing.T) {
+	ctx := generator.GeneratorContext{Difficulty: 0.6, PlacementGoal: "arith.mult.double"}
+	t.Setenv("MATHUA_GRADE4", "0")
+	if lanternPlacement(ctx) {
+		t.Fatal("ordinary diagnostic opted into family selection")
+	}
+	t.Setenv("MATHUA_GRADE4", "1")
+	if !lanternPlacement(ctx) {
+		t.Fatal("missing family scope")
+	}
+	for _, target := range []string{"", "arith.mult.tables", "arith.add.double"} {
+		ctx.PlacementGoal = target
+		if lanternPlacement(ctx) {
+			t.Fatalf("unrelated goal %q used family multiplication", target)
+		}
+	}
+}

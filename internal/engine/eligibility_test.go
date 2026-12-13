@@ -305,3 +305,43 @@ func TestApplyGoalResults_DoesNotReseedPracticedPrerequisite(t *testing.T) {
 		t.Errorf("practised prerequisite was rewritten: %+v", a)
 	}
 }
+
+// The same native eligibility check must distinguish an untested ancestor
+// from a prerequisite the learner actually had a chance to try.
+func TestGrade4PlacementPrerequisites(t *testing.T) {
+	for _, tc := range []struct {
+		name, flag, probed string
+		correct, want      bool
+	}{
+		{"ordinary placement", "0", "a", false, true},
+		{"unprobed ancestor", "1", "b", true, true},
+		{"uncertain prerequisite", "1", "a", false, false},
+		{"demonstrated prerequisite", "1", "a", true, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("MATHUA_GRADE4", tc.flag)
+			e := testEngine(t)
+			student, err := e.CreateStudent("test")
+			if err != nil {
+				t.Fatal(err)
+			}
+			session := &diagnostic.Session{StudentID: student.ID, Attempts: []diagnostic.Attempt{
+				{ConceptID: tc.probed, Correct: tc.correct, DontKnow: !tc.correct, Fast: tc.correct},
+			}}
+			if err := e.ApplyGoalResults(student.ID, session); err != nil {
+				t.Fatal(err)
+			}
+			before, err := e.repo.GetProgress(student.ID, "a")
+			if err != nil || before == nil || !before.PlacementSeeded || before.Attempts != 0 || before.MasteredAt != nil {
+				t.Fatalf("placement should preserve its ordinary record: %+v %v", before, err)
+			}
+			next, err := e.EligibilityFor(student.ID, "b")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if next.Eligible != tc.want || len(next.Prerequisites) != 1 || next.Prerequisites[0].Met != tc.want {
+				t.Fatalf("eligibility = %+v, want %v", next, tc.want)
+			}
+		})
+	}
+}

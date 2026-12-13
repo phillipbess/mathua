@@ -181,6 +181,12 @@ func (e *Engine) conceptSnapshotsFrom(studentID string, progress map[string]*sto
 		if c := e.dag.Concept(cid); c != nil && len(c.Encompasses) > 0 {
 			encompassed = true
 		}
+		// Unprobed ancestors are seeded for reachability. A probed prerequisite
+		// still marked unseen is a gap, so it cannot open its dependent yet.
+		placed := p.PlacementSeeded
+		if e.grade4 && p.LastAttempted != nil && p.Status == string(mastery.StatusUnseen) {
+			placed = false
+		}
 		snapshots[cid] = &scheduler.ConceptSnapshot{
 			Status:         mastery.Status(p.Status),
 			Streak:         p.Streak,
@@ -191,7 +197,7 @@ func (e *Engine) conceptSnapshotsFrom(studentID string, progress map[string]*sto
 			RequiredStreak: reqStreak,
 			TimeThreshold:  timeThresh,
 			WeaknessScore:  p.WeaknessScore,
-			Placement:      p.PlacementSeeded,
+			Placement:      placed,
 			IsProvisional:  p.IsProvisional,
 			Repetitions:    p.SM2Repetitions,
 			Interval:       p.SM2Interval,
@@ -380,10 +386,28 @@ func (e *Engine) recommendNext(studentID string, exclude []string, dueCount func
 	// moment ago, which on a thin concept is a repeat of the same situation.
 	var lastConceptID string
 	var lastAttempted time.Time
+	placementOnly := e.grade4 && diagnosticCompleted && len(progress) > 0
 	for _, p := range progress {
+		// Placement writes one timestamp for the entire batch. Iteration
+		// order cannot tell us what was last served for actual practice.
+		if e.grade4 && p.PlacementSeeded && p.Attempts == 0 {
+			continue
+		}
+		placementOnly = false
 		if p.LastAttempted != nil && p.LastAttempted.After(lastAttempted) {
 			lastAttempted = *p.LastAttempted
 			lastConceptID = p.ConceptID
+		}
+	}
+
+	// For a fresh placement, ApplyGoalResults narrowed the active path to
+	// the probed concepts. That path is in memory. After restart, remove
+	// empty catalog placeholders so the same skills still count as new.
+	if placementOnly {
+		for cid := range snapshots {
+			if progress[cid] == nil {
+				delete(snapshots, cid)
+			}
 		}
 	}
 

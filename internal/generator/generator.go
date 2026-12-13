@@ -19,6 +19,9 @@ type GeneratorContext struct {
 	// KPOrdinal is the 1-indexed knowledge point ordinal (1, 2 or 3).
 	// Zero indicates unguided or continuous difficulty scaling.
 	KPOrdinal int
+	// PlacementGoal is the single target of a focused diagnostic. Ordinary
+	// practice, quizzes and broad diagnostics leave this empty.
+	PlacementGoal string
 }
 
 type Problem struct {
