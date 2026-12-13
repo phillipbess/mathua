@@ -532,9 +532,9 @@ func TestGrade4DivConceptDualMeanings(t *testing.T) {
 	Register(reg)
 
 	t.Run("flag_on_kp1_partitive", func(t *testing.T) {
-		t.Setenv("MATHUA_GRADE4", "1")
-		for i := 0; i < 100; i++ {
-			p, err := reg.GenerateContext("arith.div.concept", generator.GeneratorContext{KPOrdinal: 1})
+		seenKind := map[string]int{}
+		for i := 0; i < 120; i++ {
+			p, err := reg.GenerateContext("arith.div.concept", generator.GeneratorContext{KPOrdinal: 1, Grade4: true})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -544,19 +544,30 @@ func TestGrade4DivConceptDualMeanings(t *testing.T) {
 			if groups == per || groups*per != total {
 				t.Fatalf("unexpected factors for sharing: %+v", p.Facts)
 			}
-			if p.Answer != strconv.Itoa(per) {
-				t.Fatalf("KP1 sharing answer=%q want per_group=%d (%s)", p.Answer, per, p.Question)
+			seenKind[p.Facts["kind"]]++
+			if p.Facts["kind"] == "unit" {
+				want := strconv.Itoa(per) + " lights per row"
+				if p.Answer != want || !strings.Contains(p.Question, "\n\nA) ") {
+					t.Fatalf("KP1 unit item mismatch: ans=%q want=%q q=%q", p.Answer, want, p.Question)
+				}
+			} else {
+				if p.Answer != strconv.Itoa(per) {
+					t.Fatalf("KP1 sharing answer=%q want per_group=%d (%s)", p.Answer, per, p.Question)
+				}
+				if !strings.Contains(p.Question, "How many lights are in each row?") || p.Facts["unit"] != "lights per row" || !strings.Contains(p.Explanation, "lights per row") {
+					t.Fatalf("KP1 missing sharing wording or unit: q=%q exp=%q facts=%+v", p.Question, p.Explanation, p.Facts)
+				}
 			}
-			if !strings.Contains(p.Question, "How many lights are in each row?") || p.Facts["unit"] != "lights per row" || !strings.Contains(p.Explanation, "lights per row") {
-				t.Fatalf("KP1 missing sharing wording or unit: q=%q exp=%q facts=%+v", p.Question, p.Explanation, p.Facts)
-			}
+		}
+		if seenKind["numeric"] == 0 || seenKind["unit"] == 0 {
+			t.Fatalf("KP1 must mix numeric and unit-discrimination items: %+v", seenKind)
 		}
 	})
 
 	t.Run("flag_on_kp2_quotitive", func(t *testing.T) {
-		t.Setenv("MATHUA_GRADE4", "1")
-		for i := 0; i < 100; i++ {
-			p, err := reg.GenerateContext("arith.div.concept", generator.GeneratorContext{KPOrdinal: 2})
+		seenKind := map[string]int{}
+		for i := 0; i < 120; i++ {
+			p, err := reg.GenerateContext("arith.div.concept", generator.GeneratorContext{KPOrdinal: 2, Grade4: true})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -566,20 +577,30 @@ func TestGrade4DivConceptDualMeanings(t *testing.T) {
 			if groups == per || groups*per != total {
 				t.Fatalf("unexpected factors for grouping: %+v", p.Facts)
 			}
-			if p.Answer != strconv.Itoa(groups) {
-				t.Fatalf("KP2 grouping answer=%q want groups=%d (%s)", p.Answer, groups, p.Question)
+			seenKind[p.Facts["kind"]]++
+			if p.Facts["kind"] == "unit" {
+				want := strconv.Itoa(groups) + " rows"
+				if p.Answer != want || !strings.Contains(p.Question, "\n\nA) ") {
+					t.Fatalf("KP2 unit item mismatch: ans=%q want=%q q=%q", p.Answer, want, p.Question)
+				}
+			} else {
+				if p.Answer != strconv.Itoa(groups) {
+					t.Fatalf("KP2 grouping answer=%q want groups=%d (%s)", p.Answer, groups, p.Question)
+				}
+				if !strings.Contains(p.Question, "How many rows do we need?") || p.Facts["unit"] != "rows" || !strings.Contains(p.Explanation, "rows") {
+					t.Fatalf("KP2 missing grouping wording or unit: q=%q exp=%q facts=%+v", p.Question, p.Explanation, p.Facts)
+				}
 			}
-			if !strings.Contains(p.Question, "How many rows do we need?") || p.Facts["unit"] != "rows" || !strings.Contains(p.Explanation, "rows") {
-				t.Fatalf("KP2 missing grouping wording or unit: q=%q exp=%q facts=%+v", p.Question, p.Explanation, p.Facts)
-			}
+		}
+		if seenKind["numeric"] == 0 || seenKind["unit"] == 0 {
+			t.Fatalf("KP2 must mix numeric and unit-discrimination items: %+v", seenKind)
 		}
 	})
 
 	t.Run("flag_on_mixed_serves_both", func(t *testing.T) {
-		t.Setenv("MATHUA_GRADE4", "1")
 		seen := map[string]int{}
 		for i := 0; i < 120; i++ {
-			p, err := reg.GenerateContext("arith.div.concept", generator.GeneratorContext{Difficulty: 0.5})
+			p, err := reg.GenerateContext("arith.div.concept", generator.GeneratorContext{Difficulty: 0.5, Grade4: true})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -591,9 +612,8 @@ func TestGrade4DivConceptDualMeanings(t *testing.T) {
 	})
 
 	t.Run("flag_off_preserves_upstream", func(t *testing.T) {
-		t.Setenv("MATHUA_GRADE4", "0")
 		for i := 0; i < 50; i++ {
-			p, err := reg.GenerateContext("arith.div.concept", generator.GeneratorContext{KPOrdinal: 2})
+			p, err := reg.GenerateContext("arith.div.concept", generator.GeneratorContext{KPOrdinal: 2, Grade4: false})
 			if err != nil {
 				t.Fatal(err)
 			}

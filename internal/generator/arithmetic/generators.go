@@ -417,7 +417,7 @@ func (g *multWordGen) Generate(ctx generator.GeneratorContext) generator.Problem
 type divConceptGen struct{}
 
 func (g *divConceptGen) Generate(ctx generator.GeneratorContext) generator.Problem {
-	if os.Getenv("MATHUA_GRADE4") == "1" {
+	if ctx.Grade4 {
 		groups := rand.Intn(7) + 2 // 2..8
 		per := rand.Intn(7) + 2    // 2..8
 		if per == groups {
@@ -433,6 +433,55 @@ func (g *divConceptGen) Generate(ctx generator.GeneratorContext) generator.Probl
 		default:
 			grouping = rand.Intn(2) == 1
 		}
+		// Mix numeric division with explicit unit-meaning discrimination so a
+		// learner cannot pass by dividing blindly without knowing what the
+		// quotient counts.
+		askUnit := rand.Intn(2) == 1
+		if askUnit {
+			var qStem, ans, unit, meaning, expl string
+			var opts []string
+			if grouping {
+				meaning = "grouping"
+				unit = "rows"
+				ans = fmt.Sprintf("%d rows", groups)
+				qStem = fmt.Sprintf("We have %d lights. We put %d lights in each row. What does %d ÷ %d = %d count?", total, per, total, per, groups)
+				opts = []string{
+					fmt.Sprintf("%d rows", groups),
+					fmt.Sprintf("%d lights per row", groups),
+					fmt.Sprintf("%d extra lights", groups),
+					fmt.Sprintf("%d total lights", groups),
+				}
+				expl = fmt.Sprintf("We already know there are %d lights in each row, so %d ÷ %d = %d counts %d rows.", per, total, per, groups, groups)
+			} else {
+				meaning = "sharing"
+				unit = "lights per row"
+				ans = fmt.Sprintf("%d lights per row", per)
+				qStem = fmt.Sprintf("We have %d lights shared equally among %d rows. What does %d ÷ %d = %d count?", total, groups, total, groups, per)
+				opts = []string{
+					fmt.Sprintf("%d lights per row", per),
+					fmt.Sprintf("%d rows", per),
+					fmt.Sprintf("%d extra lights", per),
+					fmt.Sprintf("%d total lights", per),
+				}
+				expl = fmt.Sprintf("We already know there are %d equal rows, so %d ÷ %d = %d counts %d lights per row.", groups, total, groups, per, per)
+			}
+			rand.Shuffle(len(opts), func(i, j int) { opts[i], opts[j] = opts[j], opts[i] })
+			q := fmt.Sprintf("%s\n\nA) %s\n\nB) %s\n\nC) %s\n\nD) %s", qStem, opts[0], opts[1], opts[2], opts[3])
+			return generator.Problem{
+				Question:    q,
+				Answer:      ans,
+				Explanation: expl,
+				Facts: map[string]string{
+					"total":     strconv.Itoa(total),
+					"groups":    strconv.Itoa(groups),
+					"per_group": strconv.Itoa(per),
+					"meaning":   meaning,
+					"unit":      unit,
+					"kind":      "unit",
+				},
+				KPOrdinal: ctx.KPOrdinal,
+			}
+		}
 		if grouping {
 			return generator.Problem{
 				Question:    fmt.Sprintf("We have %d lights. We put %d lights in each row. How many rows do we need?", total, per),
@@ -444,6 +493,7 @@ func (g *divConceptGen) Generate(ctx generator.GeneratorContext) generator.Probl
 					"per_group": strconv.Itoa(per),
 					"meaning":   "grouping",
 					"unit":      "rows",
+					"kind":      "numeric",
 				},
 				KPOrdinal: ctx.KPOrdinal,
 			}
@@ -458,6 +508,7 @@ func (g *divConceptGen) Generate(ctx generator.GeneratorContext) generator.Probl
 				"per_group": strconv.Itoa(per),
 				"meaning":   "sharing",
 				"unit":      "lights per row",
+				"kind":      "numeric",
 			},
 			KPOrdinal: ctx.KPOrdinal,
 		}
@@ -1012,11 +1063,32 @@ type decIntroGen struct{}
 func (g *decIntroGen) Generate(ctx generator.GeneratorContext) generator.Problem {
 	scale := int(1 + ctx.Difficulty*5)
 	ones := rand.Intn(max(1, scale)) + 1
+	if ctx.Grade4 && rand.Intn(2) == 1 {
+		// Sample hundredths (non-multiple of 10 so the hundredths digit is nonzero).
+		hh := rand.Intn(99) + 1
+		if hh%10 == 0 {
+			hh++
+		}
+		return generator.Problem{
+			Question:    fmt.Sprintf("Write %d.%02d as a mixed number.", ones, hh),
+			Answer:      fmt.Sprintf("%d %d/100", ones, hh),
+			Explanation: fmt.Sprintf("Keep %d ones and write .%02d as %d hundredths: %d.%02d = %d %d/100.", ones, hh, hh, ones, hh, ones, hh),
+			Facts:       map[string]string{"ones": strconv.Itoa(ones), "hundredths": strconv.Itoa(hh)},
+		}
+	}
 	// Tenths digit is never zero: a mixed number needs a real fractional
 	// part ("Write 2.0 as a mixed number" with answer "2 0/10" is degenerate).
 	tenths := rand.Intn(max(1, scale*2)) + 1
 	if tenths > 9 {
 		tenths = 9
+	}
+	if ctx.Grade4 {
+		return generator.Problem{
+			Question:    fmt.Sprintf("Write %d.%d as a mixed number.", ones, tenths),
+			Answer:      fmt.Sprintf("%d %d/10", ones, tenths),
+			Explanation: fmt.Sprintf("Keep %d ones and write .%d as %d tenths: %d.%d = %d %d/10.", ones, tenths, tenths, ones, tenths, ones, tenths),
+			Facts:       map[string]string{"ones": strconv.Itoa(ones), "tenths": strconv.Itoa(tenths)},
+		}
 	}
 	return generator.Problem{
 		Question:    fmt.Sprintf("Write %d.%d as a mixed number.", ones, tenths),

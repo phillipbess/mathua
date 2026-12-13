@@ -100,7 +100,7 @@ func (g *w12Gen) Generate(ctx generator.GeneratorContext) generator.Problem {
 	case "word_comparison":
 		return w12WordComparison(kp)
 	case "dec_compare":
-		return w12DecCompare(kp)
+		return w12DecCompare(kp, ctx.Grade4)
 	case "dec_add":
 		return w12DecAdd(kp)
 	case "money_total":
@@ -581,7 +581,102 @@ func w12WordComparison(kp int) generator.Problem {
 		strconv.Itoa(a-b), fmt.Sprintf("Subtract the smaller count from the larger: %d - %d = %d.", a, b, a-b), f)
 }
 
-func w12DecCompare(kp int) generator.Problem {
+func w12DecCompare(kp int, g4 bool) generator.Problem {
+	if g4 {
+		type decPair struct {
+			leftStr, rightStr string
+			leftH, rightH     int
+		}
+		var pair decPair
+		switch kp {
+		case 1:
+			// Tenths versus hundredths (including reversed order and equality).
+			t := w12R(2, 8)
+			switch rand.Intn(3) {
+			case 0:
+				other := t*10 - w12R(1, 9)
+				pair = decPair{fmt.Sprintf("0.%d", t), fmt.Sprintf("0.%02d", other), t * 10, other}
+			case 1:
+				other := t*10 - w12R(1, 9)
+				pair = decPair{fmt.Sprintf("0.%02d", other), fmt.Sprintf("0.%d", t), other, t * 10}
+			default:
+				if rand.Intn(2) == 0 {
+					pair = decPair{fmt.Sprintf("0.%d", t), fmt.Sprintf("0.%d0", t), t * 10, t * 10}
+				} else {
+					pair = decPair{fmt.Sprintf("0.%d0", t), fmt.Sprintf("0.%d", t), t * 10, t * 10}
+				}
+			}
+		case 2:
+			// Zero-tenths and mixed hundredths traps (e.g. 0.07 vs 0.7, 0.62 vs 0.6, equality).
+			switch rand.Intn(3) {
+			case 0:
+				d := w12R(1, 9)
+				if rand.Intn(2) == 0 {
+					pair = decPair{fmt.Sprintf("0.0%d", d), fmt.Sprintf("0.%d", d), d, d * 10}
+				} else {
+					pair = decPair{fmt.Sprintf("0.%d", d), fmt.Sprintf("0.0%d", d), d * 10, d}
+				}
+			case 1:
+				t := w12R(2, 8)
+				h := t*10 + w12R(1, 9)
+				if rand.Intn(2) == 0 {
+					pair = decPair{fmt.Sprintf("0.%02d", h), fmt.Sprintf("0.%d", t), h, t * 10}
+				} else {
+					pair = decPair{fmt.Sprintf("0.%d", t), fmt.Sprintf("0.%02d", h), t * 10, h}
+				}
+			default:
+				t := w12R(1, 9)
+				pair = decPair{fmt.Sprintf("0.%d0", t), fmt.Sprintf("0.%d", t), t * 10, t * 10}
+			}
+		default:
+			// Place-by-place comparison with whole numbers, tenths and hundredths.
+			w := w12R(1, 6)
+			t := w12R(2, 8)
+			switch rand.Intn(3) {
+			case 0:
+				other := t*10 - w12R(1, 9)
+				if rand.Intn(2) == 0 {
+					pair = decPair{fmt.Sprintf("%d.%d", w, t), fmt.Sprintf("%d.%02d", w, other), w*100 + t*10, w*100 + other}
+				} else {
+					pair = decPair{fmt.Sprintf("%d.%02d", w, other), fmt.Sprintf("%d.%d", w, t), w*100 + other, w*100 + t*10}
+				}
+			case 1:
+				d := w12R(1, 9)
+				if rand.Intn(2) == 0 {
+					pair = decPair{fmt.Sprintf("%d.0%d", w, d), fmt.Sprintf("%d.%d", w, d), w*100 + d, w*100 + d*10}
+				} else {
+					pair = decPair{fmt.Sprintf("%d.%d", w, d), fmt.Sprintf("%d.0%d", w, d), w*100 + d*10, w*100 + d}
+				}
+			default:
+				if rand.Intn(2) == 0 {
+					pair = decPair{fmt.Sprintf("%d.%d", w, t), fmt.Sprintf("%d.%d0", w, t), w*100 + t*10, w*100 + t*10}
+				} else {
+					pair = decPair{fmt.Sprintf("%d.%d0", w, t), fmt.Sprintf("%d.%d", w, t), w*100 + t*10, w*100 + t*10}
+				}
+			}
+		}
+		op := "="
+		ans := "equal to (=)"
+		if pair.leftH > pair.rightH {
+			op = ">"
+			ans = "greater than (>)"
+		} else if pair.leftH < pair.rightH {
+			op = "<"
+			ans = "less than (<)"
+		}
+		expl := fmt.Sprintf("Write both in hundredths: %s = %d hundredths and %s = %d hundredths. Since %d %s %d, %s %s %s.",
+			pair.leftStr, pair.leftH, pair.rightStr, pair.rightH, pair.leftH, op, pair.rightH, pair.leftStr, op, pair.rightStr)
+		f := map[string]string{
+			"a":      strconv.Itoa(pair.leftH),
+			"b":      strconv.Itoa(pair.rightH),
+			"left":   pair.leftStr,
+			"right":  pair.rightStr,
+			"op":     op,
+			"answer": ans,
+		}
+		q := fmt.Sprintf("Compare %s and %s. Choose >, < or =.\n\nA) greater than (>)\n\nB) less than (<)\n\nC) equal to (=)", pair.leftStr, pair.rightStr)
+		return w12P(kp, q, ans, expl, f)
+	}
 	var a, b int
 	switch kp {
 	case 1:

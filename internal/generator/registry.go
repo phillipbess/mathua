@@ -15,6 +15,7 @@ type Registry struct {
 	mu        sync.RWMutex
 	gens      map[string]Generator
 	solutions *solutions.Loader
+	grade4    bool
 	randMu    sync.Mutex
 	// duplicates records every concept that a second Register call was refused for. Callers in
 	// every generator package ignore Register's error, so a concept claimed by two packages used
@@ -39,11 +40,44 @@ func (r *Registry) SetSolutions(l *solutions.Loader) {
 	r.mu.Unlock()
 }
 
+// SetGrade4 toggles family Grade 4 generation and explanation coherence on this
+// registry. Flag-off servers and standalone generator tests leave it false.
+func (r *Registry) SetGrade4(enabled bool) {
+	r.mu.Lock()
+	r.grade4 = enabled
+	r.mu.Unlock()
+}
+
 // explain assembles the explanation for a served problem: a corpus schema
 // interpolated with the instance's facts where one exists, otherwise the
 // generator's own Explanation. Interpolation happens before canonicalisation so
 // that any LaTeX a fact contributes is normalised exactly like the question's.
-func (r *Registry) explain(conceptID string, p Problem) string {
+// grade4GeneratorExplanations lists concepts whose generators emit tailored
+// Grade 4 explanations when MATHUA_GRADE4=1, bypassing stale legacy schemas
+// (such as "generated instance" boilerplate or decimal cross-product fallbacks).
+var grade4GeneratorExplanations = map[string]bool{
+	"arith.sub.zeros":               true,
+	"arith.ops.compensation":        true,
+	"arith.div.concept":             true,
+	"arith.div.remainder":           true,
+	"arith.div.interpret_remainder": true,
+	"arith.dec.intro":               true,
+	"arith.dec.compare":             true,
+	"frac.basics.concept":           true,
+	"frac.basics.parts":             true,
+	"frac.basics.number_line":       true,
+	"frac.basics.equivalent":        true,
+	"frac.ops.compare":              true,
+	"frac.ops.benchmark":            true,
+	"frac.add.same":                 true,
+	"frac.sub.same":                 true,
+	"frac.mixed.convert":            true,
+}
+
+func (r *Registry) explain(conceptID string, p Problem, grade4 bool) string {
+	if grade4 && grade4GeneratorExplanations[conceptID] && strings.TrimSpace(p.Explanation) != "" {
+		return latex.Canonicalize(p.Explanation, latex.Generators)
+	}
 	r.mu.RLock()
 	loader := r.solutions
 	r.mu.RUnlock()
@@ -116,9 +150,13 @@ func (r *Registry) Generate(conceptID string, difficulty float64) (Problem, erro
 func (r *Registry) GenerateContext(conceptID string, ctx GeneratorContext) (Problem, error) {
 	r.mu.RLock()
 	gen, exists := r.gens[conceptID]
+	regGrade4 := r.grade4
 	r.mu.RUnlock()
 	if !exists {
 		return Problem{}, fmt.Errorf("no generator registered for concept %q", conceptID)
+	}
+	if regGrade4 {
+		ctx.Grade4 = true
 	}
 	// Seed global rand from ctx.Seed if provided (per-question seeded via hash of
 	// StudentID+ConceptID+AttemptID). Use mutex only for the Seed call so
@@ -130,7 +168,7 @@ func (r *Registry) GenerateContext(conceptID string, ctx GeneratorContext) (Prob
 	}
 	p := booleanChoices(gen.Generate(ctx))
 	p.Question = latex.Canonicalize(p.Question, latex.Generators)
-	p.Explanation = r.explain(conceptID, p)
+	p.Explanation = r.explain(conceptID, p, ctx.Grade4)
 	p.Difficulty = difficultyOf(ctx.Difficulty)
 	p.KPOrdinal = ctx.KPOrdinal
 	if len(p.ScaffoldSteps) == 0 {
@@ -170,9 +208,13 @@ func (r *Registry) BatchGenerateContext(conceptID string, count int, ctx Generat
 	}
 	r.mu.RLock()
 	gen, exists := r.gens[conceptID]
+	regGrade4 := r.grade4
 	r.mu.RUnlock()
 	if !exists {
 		return nil, fmt.Errorf("no generator registered for concept %q", conceptID)
+	}
+	if regGrade4 {
+		ctx.Grade4 = true
 	}
 	if ctx.Seed != 0 {
 		r.randMu.Lock()
@@ -189,7 +231,7 @@ func (r *Registry) BatchGenerateContext(conceptID string, count int, ctx Generat
 	for i := 0; i < maxAttempts && len(problems) < count; i++ {
 		p := gen.Generate(ctx)
 		p.Question = latex.Canonicalize(p.Question, latex.Generators)
-		p.Explanation = r.explain(conceptID, p)
+		p.Explanation = r.explain(conceptID, p, ctx.Grade4)
 		p.Difficulty = difficultyOf(ctx.Difficulty)
 		p.KPOrdinal = ctx.KPOrdinal
 		for _, w := range latex.Validate(p.Question+"\n"+p.Explanation, latex.Generators) {

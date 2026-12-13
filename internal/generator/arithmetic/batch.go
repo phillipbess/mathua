@@ -333,8 +333,16 @@ func (g *interpretRemainderGen) Generate(ctx generator.GeneratorContext) generat
 	c := contexts[rand.Intn(len(contexts))]
 	total := rand.Intn(80) + 20 // 20..99
 	per := rand.Intn(7) + 3     // 3..9
-	for total%per == 0 {
-		total = rand.Intn(80) + 20
+	g4 := ctx.Grade4
+	if g4 && rand.Intn(3) == 0 {
+		// Include exact fits (remainder 0) under Grade 4 so blindly adding 1
+		// on "needed" items fails when nothing is left over.
+		q := rand.Intn(8) + 3 // 3..10
+		total = q * per
+	} else {
+		for total%per == 0 {
+			total = rand.Intn(80) + 20
+		}
 	}
 	quotient := total / per
 	remainder := total % per
@@ -347,16 +355,20 @@ func (g *interpretRemainderGen) Generate(ctx generator.GeneratorContext) generat
 		mode = "needed"
 	}
 	answer := quotient
-	if mode == "needed" {
+	if mode == "needed" && remainder > 0 {
 		answer = quotient + 1
 	}
 	if mode == "full" {
+		expl := fmt.Sprintf("\\(%d \\times %d = %d\\) %s fill %d %s, with %d left over, so %d full %s.",
+			per, quotient, per*quotient, c.item, quotient, c.container, remainder, answer, c.container)
+		if g4 && remainder == 0 {
+			expl = fmt.Sprintf("\\(%d \\times %d = %d\\) %s fill %d %s evenly with 0 left over, so %d full %s.",
+				per, quotient, per*quotient, c.item, quotient, c.container, answer, c.container)
+		}
 		return generator.Problem{
-			Question: fmt.Sprintf("You have %d %s. You put %d %s in each %s. How many full %s can you fill?",
-				total, c.item, per, c.item, c.containerOne, c.container),
-			Answer: strconv.Itoa(answer),
-			Explanation: fmt.Sprintf("\\(%d \\times %d = %d\\) %s fill %d %s, with %d left over, so %d full %s.",
-				per, quotient, per*quotient, c.item, quotient, c.container, remainder, answer, c.container),
+			Question:    fmt.Sprintf("You have %d %s. You put %d %s in each %s. How many full %s can you fill?", total, c.item, per, c.item, c.containerOne, c.container),
+			Answer:      strconv.Itoa(answer),
+			Explanation: expl,
 			Facts: map[string]string{
 				"total": strconv.Itoa(total), "per": strconv.Itoa(per),
 				"quotient": strconv.Itoa(quotient), "remainder": strconv.Itoa(remainder),
@@ -364,12 +376,16 @@ func (g *interpretRemainderGen) Generate(ctx generator.GeneratorContext) generat
 			},
 		}
 	}
+	expl := fmt.Sprintf("\\(%d \\times %d = %d\\) %s fill %d %s, with %d left over, so one more %s is needed: %d.",
+		per, quotient, per*quotient, c.item, quotient, c.container, remainder, c.containerOne, answer)
+	if g4 && remainder == 0 {
+		expl = fmt.Sprintf("\\(%d \\times %d = %d\\) %s fill %d %s evenly with 0 left over, so no extra %s is needed: %d.",
+			per, quotient, per*quotient, c.item, quotient, c.container, c.containerOne, answer)
+	}
 	return generator.Problem{
-		Question: fmt.Sprintf("You have %d %s. Each %s holds %d %s. How many %s are needed to hold all of them?",
-			total, c.item, c.containerOne, per, c.item, c.container),
-		Answer: strconv.Itoa(answer),
-		Explanation: fmt.Sprintf("\\(%d \\times %d = %d\\) %s fill %d %s, with %d left over, so one more %s is needed: %d.",
-			per, quotient, per*quotient, c.item, quotient, c.container, remainder, c.containerOne, answer),
+		Question:    fmt.Sprintf("You have %d %s. Each %s holds %d %s. How many %s are needed to hold all of them?", total, c.item, c.containerOne, per, c.item, c.container),
+		Answer:      strconv.Itoa(answer),
+		Explanation: expl,
 		Facts: map[string]string{
 			"total": strconv.Itoa(total), "per": strconv.Itoa(per),
 			"quotient": strconv.Itoa(quotient), "remainder": strconv.Itoa(remainder),

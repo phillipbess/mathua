@@ -65,12 +65,65 @@ func countFracVerdicts(lead string, pool []fracVerdict) generator.Problem {
 	}
 }
 
-func benchmarkProblem() generator.Problem {
+func benchmarkProblem(g4 bool) generator.Problem {
 	lead := "How many of these fractions are less than 1/2?"
 	less := true
 	if rand.Intn(2) == 1 {
 		lead = "How many of these fractions are greater than 1/2?"
 		less = false
+	}
+	if g4 {
+		lowG4 := []fracVerdict{
+			{label: "1/3", note: "1/3: 2 × 1 = 2 < 3, so less than 1/2."},
+			{label: "2/5", note: "2/5: 2 × 2 = 4 < 5, so less than 1/2."},
+			{label: "3/7", note: "3/7: 2 × 3 = 6 < 7, so less than 1/2."},
+			{label: "4/9", note: "4/9: 2 × 4 = 8 < 9, so less than 1/2."},
+			{label: "3/8", note: "3/8: 2 × 3 = 6 < 8, so less than 1/2."},
+			{label: "2/7", note: "2/7: 2 × 2 = 4 < 7, so less than 1/2."},
+			{label: "4/10", note: "4/10: 2 × 4 = 8 < 10, so less than 1/2."},
+			{label: "5/11", note: "5/11: 2 × 5 = 10 < 11, so less than 1/2."},
+		}
+		highG4 := []fracVerdict{
+			{label: "2/3", note: "2/3: 2 × 2 = 4 > 3, so greater than 1/2."},
+			{label: "3/5", note: "3/5: 2 × 3 = 6 > 5, so greater than 1/2."},
+			{label: "4/7", note: "4/7: 2 × 4 = 8 > 7, so greater than 1/2."},
+			{label: "5/9", note: "5/9: 2 × 5 = 10 > 9, so greater than 1/2."},
+			{label: "5/8", note: "5/8: 2 × 5 = 10 > 8, so greater than 1/2."},
+			{label: "5/7", note: "5/7: 2 × 5 = 10 > 7, so greater than 1/2."},
+			{label: "6/10", note: "6/10: 2 × 6 = 12 > 10, so greater than 1/2."},
+			{label: "6/11", note: "6/11: 2 × 6 = 12 > 11, so greater than 1/2."},
+		}
+		exactHalves := []fracVerdict{
+			{label: "2/4", note: "2/4: 2 × 2 = 4, so equal to 1/2 (neither less nor greater)."},
+			{label: "3/6", note: "3/6: 2 × 3 = 6, so equal to 1/2 (neither less nor greater)."},
+			{label: "4/8", note: "4/8: 2 × 4 = 8, so equal to 1/2 (neither less nor greater)."},
+			{label: "5/10", note: "5/10: 2 × 5 = 10, so equal to 1/2 (neither less nor greater)."},
+		}
+		pool := make([]fracVerdict, 0, 20)
+		if less {
+			for _, v := range lowG4 {
+				v.yes = true
+				pool = append(pool, v)
+			}
+			for _, v := range highG4 {
+				v.yes = false
+				pool = append(pool, v)
+			}
+		} else {
+			for _, v := range highG4 {
+				v.yes = true
+				pool = append(pool, v)
+			}
+			for _, v := range lowG4 {
+				v.yes = false
+				pool = append(pool, v)
+			}
+		}
+		for _, v := range exactHalves {
+			v.yes = false
+			pool = append(pool, v)
+		}
+		return countFracVerdicts(lead, pool)
 	}
 	low := []fracVerdict{
 		{label: "1/3", note: "1/3 is about 0.33, below 0.5."},

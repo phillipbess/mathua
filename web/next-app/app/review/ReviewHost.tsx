@@ -12,7 +12,7 @@ import ReportButton from '../../components/ReportButton'
 import { getErrorStatus, startReviewSession, submitReviewAnswer } from '../../lib/api'
 import { formatForGradingType, type AnswerFormat } from '../../lib/answerFormat'
 import ChoiceOptions from '../../components/ChoiceOptions'
-import { stemWithoutChoices } from '../../lib/choices'
+import { parseChoices, stemWithoutChoices } from '../../lib/choices'
 import SubmitErrorBlock, { toSubmitError, type SubmitError } from '../../components/SubmitErrorBlock'
 import XPAdjustmentNote from '../../components/XPAdjustmentNote'
 import XPTaskSummary from '../../components/XPTaskSummary'
@@ -476,8 +476,9 @@ export default function ReviewHost({ resume = false }: { resume?: boolean } = {}
   }
 
   const activeInputMode = familyCheck ? 'numeric' : answerFormat.inputMode
-  const familyWholeNumber = familyCheck || (isFamilyBuild && activeInputMode === 'numeric' && !reviewConceptId.current.startsWith('frac.') && !reviewConceptId.current.startsWith('arith.dec.') && !reviewConceptId.current.startsWith('arith.money.'))
-  const activeHint = familyWholeNumber ? 'Enter one whole number.' : answerFormat.hint
+  const reviewHasChoices = parseChoices(reviewQuestion) !== null
+  const familyWholeNumber = familyCheck || (isFamilyBuild && !reviewHasChoices && activeInputMode === 'numeric' && !reviewConceptId.current.startsWith('frac.') && !reviewConceptId.current.startsWith('arith.dec.') && !reviewConceptId.current.startsWith('arith.money.'))
+  const activeHint = reviewHasChoices ? 'Tap an option or type its letter.' : familyWholeNumber ? 'Enter one whole number.' : answerFormat.hint
 
   return (
     <>

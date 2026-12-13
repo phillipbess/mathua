@@ -47,7 +47,7 @@ func TestGrade4Batch1Lessons(t *testing.T) {
 		// Batch 3: Fraction Pier
 		{"frac.basics.concept", `\frac{3}{5}`, "frac-concept-nightfall.svg"},
 		{"frac.basics.parts", "Numerator", "frac-parts-nightfall.svg"},
-		{"frac.basics.number_line", "0.75", "frac-number-line-nightfall.svg"},
+		{"frac.basics.number_line", `\frac{4}{4}`, "frac-number-line-nightfall.svg"},
 		{"frac.basics.equivalent", `\frac{4}{6}`, "frac-equivalent-nightfall.svg"},
 		{"frac.ops.compare", `\frac{8}{12}`, "frac-compare-nightfall.svg"},
 		{"frac.ops.benchmark", `2 \times 3 = 6 < 8`, "frac-benchmark-nightfall.svg"},
@@ -56,7 +56,7 @@ func TestGrade4Batch1Lessons(t *testing.T) {
 		{"frac.mixed.convert", `\frac{11}{4}`, "frac-mixed-convert-nightfall.svg"},
 		{"frac.mult.whole", `\frac{6}{5}`, "frac-mult-whole-nightfall.svg"},
 		{"arith.dec.intro", `2\frac{3}{10}`, "dec-intro-nightfall.svg"},
-		{"arith.dec.compare", "40 - 38 = 2", "dec-compare-nightfall.svg"},
+		{"arith.dec.compare", "0.4 > 0.38", "dec-compare-nightfall.svg"},
 	}
 
 	h, _ := durableFixture(t, true)

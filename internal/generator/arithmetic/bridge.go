@@ -102,19 +102,43 @@ func (g *arithBridgeGen) Generate(ctx generator.GeneratorContext) generator.Prob
 			return arithProb(o, fmt.Sprintf("How many of these numbers are divisible by 6: %d, %d, %d and %d? (enter a number)", nums[0], nums[1], nums[2], nums[3]), strconv.Itoa(count), fmt.Sprintf("A number is divisible by 6 when it is divisible by both 2 and 3. Exactly %d of the four qualify.", count))
 		}
 	case "sub_zeros":
+		g4 := ctx.Grade4
+		explainSubZeros := func(a, b int) string {
+			diff := a - b
+			h := a / 100
+			bH, bT, bO := b/100, (b/10)%10, b%10
+			if bO == 0 {
+				return fmt.Sprintf("Trade 1 hundred for 10 tens so %d becomes %d hundreds and 10 tens. Subtract: 0 − 0 = 0 ones, 10 − %d = %d tens and %d − %d = %d hundreds, giving %d. Check: %d + %d = %d.",
+					a, h-1, bT, 10-bT, h-1, bH, h-1-bH, diff, diff, b, a)
+			}
+			return fmt.Sprintf("Trade 1 hundred for 10 tens, then 1 ten for 10 ones so %d becomes %d hundreds, 9 tens and 10 ones (%d + 90 + 10 = %d). Subtract: 10 − %d = %d ones, 9 − %d = %d tens and %d − %d = %d hundreds, giving %d. Check: %d + %d = %d.",
+				a, h-1, (h-1)*100, a, bO, 10-bO, bT, 9-bT, h-1, bH, h-1-bH, diff, diff, b, a)
+		}
 		switch o {
 		case 1:
 			a := 100 * (2 + rand.Intn(8))
 			b := 11 + rand.Intn(a-20)
-			return arithProb(o, fmt.Sprintf("What is %d minus %d? (enter a number)", a, b), strconv.Itoa(a-b), fmt.Sprintf("Borrow through the zeros, then subtract: %d - %d = %d.", a, b, a-b))
+			expl := fmt.Sprintf("Borrow through the zeros, then subtract: %d - %d = %d.", a, b, a-b)
+			if g4 {
+				expl = explainSubZeros(a, b)
+			}
+			return arithProb(o, fmt.Sprintf("What is %d minus %d? (enter a number)", a, b), strconv.Itoa(a-b), expl)
 		case 2:
 			a := 100 * (2 + rand.Intn(8))
 			c := 11 + rand.Intn(a-20)
-			return arithProb(o, fmt.Sprintf("%d minus a number equals %d. What is the number? (enter a number)", a, c), strconv.Itoa(a-c), fmt.Sprintf("The missing subtrahend is %d - %d = %d.", a, c, a-c))
+			expl := fmt.Sprintf("The missing subtrahend is %d - %d = %d.", a, c, a-c)
+			if g4 {
+				expl = fmt.Sprintf("Subtract %d − %d to find the missing part. %s", a, c, explainSubZeros(a, c))
+			}
+			return arithProb(o, fmt.Sprintf("%d minus a number equals %d. What is the number? (enter a number)", a, c), strconv.Itoa(a-c), expl)
 		default:
 			a := 100 * (3 + rand.Intn(7))
 			b := 100 + rand.Intn(a-100)
-			return arithProb(o, fmt.Sprintf("A fundraiser has a goal of %d dollars and has raised %d dollars. How many dollars are still needed? (enter a number)", a, b), strconv.Itoa(a-b), fmt.Sprintf("Subtract the amount raised from the goal: %d - %d = %d.", a, b, a-b))
+			expl := fmt.Sprintf("Subtract the amount raised from the goal: %d - %d = %d.", a, b, a-b)
+			if g4 {
+				expl = explainSubZeros(a, b)
+			}
+			return arithProb(o, fmt.Sprintf("A fundraiser has a goal of %d dollars and has raised %d dollars. How many dollars are still needed? (enter a number)", a, b), strconv.Itoa(a-b), expl)
 		}
 	case "fact_families":
 		switch o {

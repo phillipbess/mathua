@@ -51,7 +51,7 @@ func (g *w8ArithRemainingGen) Generate(ctx generator.GeneratorContext) generator
 	case "doubling_halving":
 		return w8DoublingHalving(kp)
 	case "compensation":
-		return w8Compensation(kp)
+		return w8Compensation(kp, ctx.Grade4)
 	case "near_doubles":
 		return w8NearDoubles(kp)
 	case "partial_quotients":
@@ -227,7 +227,7 @@ func w8DoublingHalving(kp int) generator.Problem {
 	}
 }
 
-func w8Compensation(kp int) generator.Problem {
+func w8Compensation(kp int, g4 bool) generator.Problem {
 	a := w8RR(20, 90)
 	// The question asks what to subtract after deliberately adding 10, so the
 	// amount being added must be below 10: at 10 there is nothing to
@@ -238,14 +238,27 @@ func w8Compensation(kp int) generator.Problem {
 	w8RI(f, "delta", delta)
 	switch kp {
 	case 1:
-		return w8R(kp, fmt.Sprintf("To add %d to %d by compensation, first add 10. How much must be subtracted? (enter a number)", delta, a), strconv.Itoa(10-delta),
-			fmt.Sprintf("Adding 10 overshoots by \\(10-%d=%d\\).", delta, 10-delta), f)
+		expl := fmt.Sprintf("Adding 10 overshoots by \\(10-%d=%d\\).", delta, 10-delta)
+		if g4 {
+			expl = fmt.Sprintf("Ask how far %d is from 10: 10 − %d = %d. Adding 10 puts on %d too much, so subtract %d.", delta, delta, 10-delta, 10-delta, 10-delta)
+		}
+		return w8R(kp, fmt.Sprintf("To add %d to %d by compensation, first add 10. How much must be subtracted? (enter a number)", delta, a), strconv.Itoa(10-delta), expl, f)
 	case 2:
-		return w8R(kp, fmt.Sprintf("What is \\(%d+%d\\)? (enter a number)", a, delta), strconv.Itoa(a+delta),
-			fmt.Sprintf("Add ten to get %d, then subtract %d to get %d.", a+10, 10-delta, a+delta), f)
+		expl := fmt.Sprintf("Add ten to get %d, then subtract %d to get %d.", a+10, 10-delta, a+delta)
+		if g4 {
+			expl = fmt.Sprintf("Jump by 10 first (%d + 10 = %d). Because %d is %d below 10, step back %d: %d − %d = %d.", a, a+10, delta, 10-delta, 10-delta, a+10, 10-delta, a+delta)
+		}
+		return w8R(kp, fmt.Sprintf("What is \\(%d+%d\\)? (enter a number)", a, delta), strconv.Itoa(a+delta), expl, f)
 	default:
-		return w8R(kp, fmt.Sprintf("Adding 10 to %d gives what? (enter a number)", a), strconv.Itoa(a+10),
-			fmt.Sprintf("\\(%d+10=%d\\).", a, a+10), f)
+		expl := fmt.Sprintf("\\(%d+10=%d\\).", a, a+10)
+		if g4 {
+			if a >= 90 {
+				expl = fmt.Sprintf("%d has 9 tens. Adding 1 ten makes 10 tens, which regroups into 1 hundred: %d + 10 = %d.", a, a, a+10)
+			} else {
+				expl = fmt.Sprintf("Add 1 ten while keeping the ones digit (%d): %d + 10 = %d.", a%10, a, a+10)
+			}
+		}
+		return w8R(kp, fmt.Sprintf("Adding 10 to %d gives what? (enter a number)", a), strconv.Itoa(a+10), expl, f)
 	}
 }
 

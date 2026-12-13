@@ -95,6 +95,26 @@ func (g *fracConceptGen) Generate(ctx generator.GeneratorContext) generator.Prob
 	scale := int(1 + ctx.Difficulty*5)
 	den := rand.Intn(max(1, scale*2)) + 3
 	num := rand.Intn(max(1, den-2)) + 1
+	if ctx.Grade4 && rand.Intn(3) == 0 {
+		// Test equal-parts discrimination: when parts have unequal sizes,
+		// counting painted pieces alone cannot establish the fraction.
+		correct := "Cannot tell from counting alone because the parts are not equal"
+		opts := []string{
+			correct,
+			fracStr(num, den),
+			fracStr(den-num, den),
+			fracStr(den, num),
+		}
+		rand.Shuffle(len(opts), func(i, j int) { opts[i], opts[j] = opts[j], opts[i] })
+		q := fmt.Sprintf("A wooden plank is cut into %d pieces of different sizes, and %d pieces are painted. From counting the pieces alone, what fraction of the plank is painted?\n\nA) %s\n\nB) %s\n\nC) %s\n\nD) %s",
+			den, num, opts[0], opts[1], opts[2], opts[3])
+		return generator.Problem{
+			Question:    q,
+			Answer:      correct,
+			Explanation: fmt.Sprintf("Counting %d painted pieces out of %d only names %d/%d when all %d pieces are the exact same size. With unequal sizes, counting alone cannot determine the fraction.", num, den, num, den, den),
+			Facts:       map[string]string{"filled": strconv.Itoa(num), "parts": strconv.Itoa(den), "equal": "0"},
+		}
+	}
 	return generator.Problem{
 		Question:    fmt.Sprintf("A bar is split into %d equal parts, and %d of them are filled. What fraction of the bar is filled?", den, num),
 		Answer:      fracStr(num, den),
@@ -109,19 +129,31 @@ func (g *fracPartsGen) Generate(ctx generator.GeneratorContext) generator.Proble
 	scale := int(1 + ctx.Difficulty*5)
 	den := rand.Intn(max(1, scale*2)) + 2
 	num := rand.Intn(max(1, den-2)) + 1
+	if ctx.Grade4 {
+		// Mix proper and improper fractions (with num != den) so "pick the
+		// larger number for denominator" fails half the time.
+		if rand.Intn(2) == 1 {
+			num = den + rand.Intn(6) + 1
+		} else {
+			if den < 3 {
+				den = 3
+			}
+			num = rand.Intn(den-1) + 1
+		}
+	}
 	pick := rand.Intn(2)
 	if pick == 0 {
 		return generator.Problem{
 			Question:    fmt.Sprintf("In the fraction \\(\\frac{%d}{%d}\\), what is the denominator?", num, den),
 			Answer:      strconv.Itoa(den),
-			Explanation: fmt.Sprintf("The denominator %d tells how many equal parts make the whole.", den),
+			Explanation: fmt.Sprintf("The denominator is the bottom number (%d): it tells how many equal parts make 1 whole.", den),
 			Facts:       map[string]string{"num": strconv.Itoa(num), "den": strconv.Itoa(den)},
 		}
 	}
 	return generator.Problem{
 		Question:    fmt.Sprintf("In the fraction \\(\\frac{%d}{%d}\\), what is the numerator?", num, den),
 		Answer:      strconv.Itoa(num),
-		Explanation: fmt.Sprintf("The numerator %d tells how many parts we have.", num),
+		Explanation: fmt.Sprintf("The numerator is the top number (%d): it tells how many equal parts we count.", num),
 		Facts:       map[string]string{"num": strconv.Itoa(num), "den": strconv.Itoa(den)},
 	}
 }
@@ -129,6 +161,34 @@ func (g *fracPartsGen) Generate(ctx generator.GeneratorContext) generator.Proble
 type fracNumberLineGen struct{}
 
 func (g *fracNumberLineGen) Generate(ctx generator.GeneratorContext) generator.Problem {
+	if ctx.Grade4 {
+		den := []int{3, 4, 5, 6, 8, 10}[rand.Intn(6)]
+		if rand.Intn(2) == 0 {
+			jumps := rand.Intn(den-1) + 1
+			jumpWord := "jumps"
+			if jumps == 1 {
+				jumpWord = "jump"
+			}
+			return generator.Problem{
+				Question:    fmt.Sprintf("A number line from 0 to 1 is split into %d equal jumps. A point sits %d %s to the right of 0. What fraction names this point?", den, jumps, jumpWord),
+				Answer:      fracStr(jumps, den),
+				Explanation: fmt.Sprintf("Splitting 0 to 1 into %d equal jumps makes each jump 1/%d. Stepping %d %s right from 0 lands on %d/%d.", den, den, jumps, jumpWord, jumps, den),
+				Facts:       map[string]string{"num": strconv.Itoa(jumps), "den": strconv.Itoa(den), "direction": "right_of_zero"},
+			}
+		}
+		back := rand.Intn(den-1) + 1
+		pos := den - back
+		jumpWord := "jumps"
+		if back == 1 {
+			jumpWord = "jump"
+		}
+		return generator.Problem{
+			Question:    fmt.Sprintf("A number line from 0 to 1 is split into %d equal jumps. A point sits %d %s to the left of 1. What fraction names this point?", den, back, jumpWord),
+			Answer:      fracStr(pos, den),
+			Explanation: fmt.Sprintf("1 whole equals %d/%d on this number line. Stepping %d %s left from %d/%d lands on %d/%d.", den, den, back, jumpWord, den, den, pos, den),
+			Facts:       map[string]string{"num": strconv.Itoa(pos), "den": strconv.Itoa(den), "back": strconv.Itoa(back), "direction": "left_of_one"},
+		}
+	}
 	scale := int(1 + ctx.Difficulty*5)
 	den := rand.Intn(max(3, scale*2)) + 2
 	num := rand.Intn(den-1) + 1
@@ -157,10 +217,14 @@ func (g *fracEquivalentGen) Generate(ctx generator.GeneratorContext) generator.P
 	num := rand.Intn(max(1, den-2)) + 1
 	mult := rand.Intn(max(1, scale)) + 2
 	goal := fracStr(num*mult, den*mult)
+	expl := fmt.Sprintf("%d/%d x %d/%d = %d/%d", num, den, mult, mult, num*mult, den*mult)
+	if ctx.Grade4 {
+		expl = fmt.Sprintf("Multiply both numerator and denominator by %d: (%d × %d)/(%d × %d) = %d/%d.", mult, num, mult, den, mult, num*mult, den*mult)
+	}
 	return generator.Problem{
 		Question:    fmt.Sprintf("Find an equivalent fraction to \\(\\frac{%d}{%d}\\) by multiplying numerator and denominator by %d.", num, den, mult),
 		Answer:      goal,
-		Explanation: fmt.Sprintf("%d/%d x %d/%d = %d/%d", num, den, mult, mult, num*mult, den*mult),
+		Explanation: expl,
 		Facts:       map[string]string{"num": strconv.Itoa(num), "den": strconv.Itoa(den), "mult": strconv.Itoa(mult), "eq_num": strconv.Itoa(num * mult), "eq_den": strconv.Itoa(den * mult)},
 	}
 }
@@ -205,10 +269,32 @@ func (g *fracCompareGen) Generate(ctx generator.GeneratorContext) generator.Prob
 	if bv > av {
 		ans = "<"
 	}
+	expl := fmt.Sprintf("%d/%d = %.3f, %d/%d = %.3f, so %d/%d %s %d/%d", aNum, aDen, av, bNum, bDen, bv, aNum, aDen, ans, bNum, bDen)
+	if ctx.Grade4 {
+		switch {
+		case aNum < aDen && bNum >= bDen:
+			expl = fmt.Sprintf("Use 1 whole as a benchmark: %d/%d is less than 1 while %d/%d is at least 1, so %d/%d < %d/%d.", aNum, aDen, bNum, bDen, aNum, aDen, bNum, bDen)
+		case aNum >= aDen && bNum < bDen:
+			expl = fmt.Sprintf("Use 1 whole as a benchmark: %d/%d is at least 1 while %d/%d is less than 1, so %d/%d > %d/%d.", aNum, aDen, bNum, bDen, aNum, aDen, bNum, bDen)
+		case aDen == bDen:
+			expl = fmt.Sprintf("Both fractions have denominator %d (same-size parts). Since %d %s %d, %d/%d %s %d/%d.", aDen, aNum, ans, bNum, aNum, aDen, ans, bNum, bDen)
+		case aNum == bNum:
+			expl = fmt.Sprintf("Both fractions have %d parts, and a smaller denominator makes larger pieces. So %d/%d %s %d/%d.", aNum, aNum, aDen, ans, bNum, bDen)
+		case 2*aNum < aDen && 2*bNum > bDen:
+			expl = fmt.Sprintf("Use 1/2 as a benchmark: 2 × %d = %d < %d (so %d/%d < 1/2) while 2 × %d = %d > %d (so %d/%d > 1/2). Therefore %d/%d < %d/%d.", aNum, 2*aNum, aDen, aNum, aDen, bNum, 2*bNum, bDen, bNum, bDen, aNum, aDen, bNum, bDen)
+		case 2*aNum > aDen && 2*bNum < bDen:
+			expl = fmt.Sprintf("Use 1/2 as a benchmark: 2 × %d = %d > %d (so %d/%d > 1/2) while 2 × %d = %d < %d (so %d/%d < 1/2). Therefore %d/%d > %d/%d.", aNum, 2*aNum, aDen, aNum, aDen, bNum, 2*bNum, bDen, bNum, bDen, aNum, aDen, bNum, bDen)
+		default:
+			cm := lcm(aDen, bDen)
+			aS := aNum * (cm / aDen)
+			bS := bNum * (cm / bDen)
+			expl = fmt.Sprintf("Rewrite with common denominator %d: %d/%d = %d/%d and %d/%d = %d/%d. Since %d %s %d, %d/%d %s %d/%d.", cm, aNum, aDen, aS, cm, bNum, bDen, bS, cm, aS, ans, bS, aNum, aDen, ans, bNum, bDen)
+		}
+	}
 	return generator.Problem{
 		Question:    fmt.Sprintf("Compare: \\(\\frac{%d}{%d} \\_\\_ \\frac{%d}{%d}\\) (enter > or <)", aNum, aDen, bNum, bDen),
 		Answer:      ans,
-		Explanation: fmt.Sprintf("%d/%d = %.3f, %d/%d = %.3f, so %d/%d %s %d/%d", aNum, aDen, av, bNum, bDen, bv, aNum, aDen, ans, bNum, bDen),
+		Explanation: expl,
 		Facts:       map[string]string{"a_num": strconv.Itoa(aNum), "a_den": strconv.Itoa(aDen), "a_val": fmt.Sprintf("%.3f", av), "b_num": strconv.Itoa(bNum), "b_den": strconv.Itoa(bDen), "b_val": fmt.Sprintf("%.3f", bv), "op": ans},
 	}
 }
@@ -216,7 +302,7 @@ func (g *fracCompareGen) Generate(ctx generator.GeneratorContext) generator.Prob
 type fracBenchmarkGen struct{}
 
 func (g *fracBenchmarkGen) Generate(ctx generator.GeneratorContext) generator.Problem {
-	return benchmarkProblem()
+	return benchmarkProblem(ctx.Grade4)
 }
 
 type fracToDecimalGen struct{}
@@ -253,10 +339,29 @@ func (g *fracOpSameDenGen) Generate(ctx generator.GeneratorContext) generator.Pr
 		result = a - b
 	}
 	rn, rd := reduce(result, den)
+	ans := fmt.Sprintf("%d/%d", rn, rd)
+	expl := fmt.Sprintf("(%d %s %d)/%d = %d/%d", a, g.op, b, den, rn, rd)
+	if ctx.Grade4 {
+		verb := "Add"
+		if g.op == "-" {
+			verb = "Subtract"
+		}
+		if result == 0 {
+			ans = "0"
+			expl = fmt.Sprintf("Both fractions count equal parts of size 1/%d (the denominator %d tells how many equal parts make 1 whole). %s the numerators: %d %s %d = 0, leaving 0/%d = 0.", den, den, verb, a, g.op, b, den)
+		} else if result == den {
+			ans = "1"
+			expl = fmt.Sprintf("Both fractions count equal parts of size 1/%d (the denominator %d tells how many equal parts make 1 whole). %s the numerators: %d %s %d = %d, giving %d/%d = 1 whole.", den, den, verb, a, g.op, b, result, result, den)
+		} else if gDiv := mathutil.GCD(result, den); gDiv > 1 {
+			expl = fmt.Sprintf("Both fractions count equal parts of size 1/%d (the denominator %d tells how many equal parts make 1 whole). %s the numerators: %d %s %d = %d, giving %d/%d. Divide top and bottom by %d to simplify: %d/%d = %d/%d.", den, den, verb, a, g.op, b, result, result, den, gDiv, result, den, rn, rd)
+		} else {
+			expl = fmt.Sprintf("Both fractions count equal parts of size 1/%d (the denominator %d tells how many equal parts make 1 whole). %s the numerators: %d %s %d = %d, giving %d/%d.", den, den, verb, a, g.op, b, result, result, den)
+		}
+	}
 	return generator.Problem{
 		Question:    fmt.Sprintf("\\(\\frac{%d}{%d} %s \\frac{%d}{%d} =\\) ?", a, den, g.op, b, den),
-		Answer:      fmt.Sprintf("%d/%d", rn, rd),
-		Explanation: fmt.Sprintf("(%d %s %d)/%d = %d/%d", a, g.op, b, den, rn, rd),
+		Answer:      ans,
+		Explanation: expl,
 		Facts:       map[string]string{"a": strconv.Itoa(a), "b": strconv.Itoa(b), "den": strconv.Itoa(den), "op": g.op, "op_ing": opIng(g.op), "raw_num": strconv.Itoa(result), "raw_den": strconv.Itoa(den), "out_num": strconv.Itoa(rn), "out_den": strconv.Itoa(rd)},
 	}
 }

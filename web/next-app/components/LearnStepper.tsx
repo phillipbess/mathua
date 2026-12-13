@@ -16,7 +16,7 @@ import LessonAssets from './LessonAssets'
 const LanternLesson = dynamic(() => import('./LanternLesson'))
 const VisualFigure = dynamic(() => import('./visual/VisualFigure'), { ssr: false })
 import ChoiceOptions from './ChoiceOptions'
-import { stemWithoutChoices } from '../lib/choices'
+import { parseChoices, stemWithoutChoices } from '../lib/choices'
 import ConceptReference from './ConceptReference'
 import PrerequisitePanel from './PrerequisitePanel'
 import { getLessonKPs, getLessonPractice, getLessonReadiness, submitStudyAnswer, getProgress, getErrorStatus, getTopicLockedPrerequisites, type EligibilityPrereq, type KpInfo, type PracticeQuestion, type ReadinessRes, type ConceptProgress } from '../lib/api'
@@ -969,7 +969,8 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
           const qe = e as QEntry
           const locked = qe.feedback !== null
           const blocked = qe.blockedPrerequisiteIds !== undefined
-          const familyWholeNumber = family && format.inputMode === 'numeric' && !conceptId.startsWith('frac.') && !conceptId.startsWith('arith.dec.') && !conceptId.startsWith('arith.money.')
+          const hasChoices = parseChoices(qe.q.question) !== null
+          const familyWholeNumber = family && !hasChoices && format.inputMode === 'numeric' && !conceptId.startsWith('frac.') && !conceptId.startsWith('arith.dec.') && !conceptId.startsWith('arith.money.')
           return (
             <div key={qe.key} ref={qe.key === lastEntryKey ? questionCardRef : undefined} className={`clear-of-tabs border bg-mathua-surface p-6 ${qe.feedback?.correct ? 'border-mathua-green-faint' : qe.feedback ? 'border-mathua-red-faint' : 'border-mathua-border'}`}>
               <KatexContent className="text-sm text-mathua-primary font-mono whitespace-pre-wrap">{stemWithoutChoices(qe.q.question)}</KatexContent>
@@ -996,7 +997,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
                   <button type="submit" disabled={qe.checking || !qe.answer.trim()} className="border border-mathua-blue text-mathua-blue hover:bg-mathua-blue-faint px-6 h-12 text-sm font-mono disabled:opacity-50 w-auto self-end sm:self-auto shrink-0">Check</button>
                 </form>
               )}
-              {!locked && !blocked && <p className="mt-2 font-mono text-[11px] text-mathua-muted">{familyWholeNumber ? 'Enter one whole number.' : format.hint}</p>}
+              {!locked && !blocked && <p className="mt-2 font-mono text-[11px] text-mathua-muted">{hasChoices ? 'Tap an option or type its letter.' : familyWholeNumber ? 'Enter one whole number.' : format.hint}</p>}
               {!locked && qe.error && <p role="alert" className="mt-2 font-mono text-xs text-red-400">{qe.error}</p>}
               {blocked && (
                 <div>

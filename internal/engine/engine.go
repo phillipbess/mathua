@@ -329,8 +329,12 @@ func WithEffortPolicy(cfg xppolicy.Config) Option {
 }
 
 func New(repo storage.Repository, dag *concepts.DAG, reg *generator.Registry, ll *lessons.Loader, planner *planning.Planner, opts ...Option) *Engine {
+	grade4 := os.Getenv("MATHUA_GRADE4") == "1"
+	if grade4 && reg != nil {
+		reg.SetGrade4(true)
+	}
 	e := &Engine{
-		grade4:        os.Getenv("MATHUA_GRADE4") == "1",
+		grade4:        grade4,
 		dag:           dag,
 		repo:          repo,
 		sched:         scheduler.New(dag),
@@ -1321,6 +1325,10 @@ func diagramForConcept(id string) string {
 
 // gradeAnswer uses the generator's own grader when available, otherwise falls back to the type-based router.
 func (e *Engine) gradeAnswer(conceptID string, expectedAnswer, userAnswer string) grader.Result {
+	return e.gradeAnswerWithQuestion(conceptID, "", expectedAnswer, userAnswer)
+}
+
+func (e *Engine) gradeAnswerWithQuestion(conceptID, question, expectedAnswer, userAnswer string) grader.Result {
 	// The ordinary numeric list grader sorts its inputs. Here each count
 	// belongs to a specific term chosen on the served question.
 	if e.grade4 && conceptID == quiz.LanternConcept && strings.HasPrefix(expectedAnswer, "split,") {
@@ -1331,20 +1339,30 @@ func (e *Engine) gradeAnswer(conceptID string, expectedAnswer, userAnswer string
 		gradingType = grader.GradingType(c.GradingType)
 	}
 	var res grader.Result
-	if gen, err := e.registry.Get(conceptID); err == nil {
-		if gg, ok := gen.(generator.GradedGenerator); ok {
-			res = gg.Grade(expectedAnswer, userAnswer)
-		}
+	handled := false
+	if e.grade4 {
+		res, handled = e.grade4GradeAnswer(conceptID, question, expectedAnswer, userAnswer)
 	}
-	if res == (grader.Result{}) {
-		res = e.gr.Grade(gradingType, expectedAnswer, userAnswer)
+	if !handled {
+		if gen, err := e.registry.Get(conceptID); err == nil {
+			if gg, ok := gen.(generator.GradedGenerator); ok {
+				res = gg.Grade(expectedAnswer, userAnswer)
+			}
+		}
+		if res == (grader.Result{}) {
+			res = e.gr.Grade(gradingType, expectedAnswer, userAnswer)
+		}
 	}
 	// Diagnosis is applied here rather than inside the graders so it covers a
 	// custom GradedGenerator as well as the type router. It never touches
 	// Correct: it describes a miss after the fact, and is empty whenever the
 	// mistake cannot be named with certainty.
 	if !res.Correct && !res.Unavailable {
-		res.Diagnosis = grader.Diagnose(gradingType, expectedAnswer, userAnswer)
+		if e.grade4 {
+			res.Diagnosis = grade4Diagnose(conceptID, question, gradingType, expectedAnswer, userAnswer)
+		} else {
+			res.Diagnosis = grader.Diagnose(gradingType, expectedAnswer, userAnswer)
+		}
 	}
 	return res
 }
@@ -1363,7 +1381,7 @@ func (e *Engine) GradeAnswer(conceptID, expectedAnswer, userAnswer string) grade
 // cannot do that, because it never sees the question. Every caller that still
 // holds the served problem should use this one.
 func (e *Engine) GradeAnswerForQuestion(conceptID, question, expectedAnswer, userAnswer string) grader.Result {
-	return e.gradeAnswer(conceptID, expectedAnswer, resolveChoiceAnswer(question, userAnswer))
+	return e.gradeAnswerWithQuestion(conceptID, question, expectedAnswer, resolveChoiceAnswer(question, userAnswer))
 }
 
 // gradingTypeFor returns a concept's grading_type ("" if unknown), so served
@@ -1477,7 +1495,7 @@ func (e *Engine) SubmitAnswer(sessionID, studentID, attemptID, answer string, el
 	as.answerDone = make(chan struct{})
 	e.mu.Unlock()
 
-	gr := e.gradeAnswer(sessionFields.conceptID, sessionFields.expectedAnswer, resolveChoiceAnswer(sessionFields.questionText, answer))
+	gr := e.gradeAnswerWithQuestion(sessionFields.conceptID, sessionFields.questionText, sessionFields.expectedAnswer, resolveChoiceAnswer(sessionFields.questionText, answer))
 	if gr.Unavailable {
 		// Grader infrastructure fault, never a student miss. Re-arm the
 		// pending question so the client can retry, and record nothing.
@@ -2111,7 +2129,7 @@ func (e *Engine) submitAnswerWithTask(studentID, conceptID, answer, expected str
 	// option text back unchanged: the answer control rewrites what it renders.
 	// The attempt keeps the letter the learner chose; the grader needs the text
 	// the anchor stores.
-	gr := e.gradeAnswer(conceptID, expected, resolveChoiceAnswer(questionText, answer))
+	gr := e.gradeAnswerWithQuestion(conceptID, questionText, expected, resolveChoiceAnswer(questionText, answer))
 	if dontKnow {
 		gr = grader.Result{Correct: false}
 	}

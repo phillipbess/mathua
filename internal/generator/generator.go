@@ -22,6 +22,9 @@ type GeneratorContext struct {
 	// PlacementGoal is the single target of a focused diagnostic. Ordinary
 	// practice, quizzes and broad diagnostics leave this empty.
 	PlacementGoal string
+	// Grade4 activates the family Grade 4 curriculum extensions when the
+	// server runs with MATHUA_GRADE4=1. Upstream unit tests leave this false.
+	Grade4 bool
 }
 
 type Problem struct {

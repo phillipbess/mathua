@@ -1,0 +1,288 @@
+package engine_test
+
+import (
+	"path/filepath"
+	"strconv"
+	"strings"
+	"testing"
+
+	"github.com/chuma-beep/mathua/internal/concepts"
+	"github.com/chuma-beep/mathua/internal/engine"
+	"github.com/chuma-beep/mathua/internal/generator"
+	"github.com/chuma-beep/mathua/internal/generator/all"
+	"github.com/chuma-beep/mathua/internal/solutions"
+	"github.com/chuma-beep/mathua/internal/storage"
+)
+
+func newGrade4TestEngine(t *testing.T, enabled bool) (*engine.Engine, *generator.Registry) {
+	t.Helper()
+	if enabled {
+		t.Setenv("MATHUA_GRADE4", "1")
+	} else {
+		t.Setenv("MATHUA_GRADE4", "0")
+	}
+	dag, err := concepts.LoadDir(filepath.Join("..", "..", "data", "concepts"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	reg := generator.NewRegistry()
+	all.Register(reg)
+	sols, err := solutions.Load(filepath.Join("..", "..", "data", "lessons", "solutions"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	reg.SetSolutions(sols)
+	store, err := storage.NewSQLiteStore(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = store.Close() })
+	eng := engine.New(store, dag, reg, nil, nil)
+	return eng, reg
+}
+
+func TestGrade4FormGradingRejectsUnchangedBypasses(t *testing.T) {
+	eng, _ := newGrade4TestEngine(t, true)
+
+	// 1. frac.mixed.convert: improper -> mixed must reject unchanged 8/7 and accept 1 1/7.
+	if res := eng.GradeAnswerForQuestion("frac.mixed.convert", `Convert \(\frac{8}{7}\) to a mixed number.`, "1 1/7", "8/7"); res.Correct {
+		t.Fatalf("expected 8/7 unchanged to be rejected for mixed form, got %+v", res)
+	} else if !strings.Contains(strings.ToLower(res.Feedback), "mixed number") {
+		t.Fatalf("expected mixed-number guidance, got %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("frac.mixed.convert", `Convert \(\frac{8}{7}\) to a mixed number.`, "1 1/7", "1 1/7"); !res.Correct {
+		t.Fatalf("expected 1 1/7 accepted, got %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("frac.mixed.convert", `Convert \(\frac{8}{7}\) to a mixed number.`, "1 1/7", `1 \frac{1}{7}`); !res.Correct {
+		t.Fatalf("expected MathLive 1 \\frac{1}{7} accepted, got %+v", res)
+	}
+
+	// Reverse direction: mixed -> improper must reject unchanged 2 3/4 and accept 11/4.
+	if res := eng.GradeAnswerForQuestion("frac.mixed.convert", `Convert \(2 \frac{3}{4}\) to an improper fraction.`, "11/4", "2 3/4"); res.Correct {
+		t.Fatalf("expected 2 3/4 unchanged to be rejected for improper form, got %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("frac.mixed.convert", `Convert \(2 \frac{3}{4}\) to an improper fraction.`, "11/4", `\frac{11}{4}`); !res.Correct {
+		t.Fatalf("expected \\frac{11}{4} accepted, got %+v", res)
+	}
+
+	// 2. frac.basics.equivalent: 4/6 unchanged must be rejected when scaling by 3 -> 12/18.
+	if res := eng.GradeAnswerForQuestion("frac.basics.equivalent", `Find an equivalent fraction to \(\frac{4}{6}\) by multiplying numerator and denominator by 3.`, "12/18", "4/6"); res.Correct {
+		t.Fatalf("expected 4/6 unchanged rejected for 12/18, got %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("frac.basics.equivalent", `Find an equivalent fraction to \(\frac{4}{6}\) by multiplying numerator and denominator by 3.`, "12/18", "2/3"); res.Correct {
+		t.Fatalf("expected 2/3 rejected for 12/18, got %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("frac.basics.equivalent", `Find an equivalent fraction to \(\frac{4}{6}\) by multiplying numerator and denominator by 3.`, "12/18", `\frac{12}{18}`); !res.Correct {
+		t.Fatalf("expected \\frac{12}{18} accepted, got %+v", res)
+	}
+
+	// 3. arith.dec.intro: 2.6 unchanged must be rejected; both 2 6/10 and simplified 2 3/5 accepted.
+	if res := eng.GradeAnswerForQuestion("arith.dec.intro", "Write 2.6 as a mixed number.", "2 6/10", "2.6"); res.Correct {
+		t.Fatalf("expected 2.6 unchanged rejected, got %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("arith.dec.intro", "Write 2.6 as a mixed number.", "2 6/10", "2 6/10"); !res.Correct {
+		t.Fatalf("expected 2 6/10 accepted, got %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("arith.dec.intro", "Write 2.6 as a mixed number.", "2 6/10", "2 3/5"); !res.Correct {
+		t.Fatalf("expected valid simplified mixed form 2 3/5 accepted, got %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("arith.dec.intro", "Write 2.37 as a mixed number.", "2 37/100", "2.37"); res.Correct {
+		t.Fatalf("expected 2.37 unchanged rejected, got %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("arith.dec.intro", "Write 2.37 as a mixed number.", "2 37/100", "2 37/100"); !res.Correct {
+		t.Fatalf("expected 2 37/100 accepted, got %+v", res)
+	}
+
+	// 4. frac.basics.number_line: fraction form required, decimal rejected, equivalent fraction accepted.
+	if res := eng.GradeAnswerForQuestion("frac.basics.number_line", "A number line from 0 to 1 is split into 5 equal jumps. A point sits 1 jump to the right of 0. What fraction names this point?", "1/5", "0.2"); res.Correct {
+		t.Fatalf("expected decimal 0.2 rejected when fraction requested, got %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("frac.basics.number_line", "A number line from 0 to 1 is split into 4 equal jumps. A point sits 2 jumps to the left of 1. What fraction names this point?", "2/4", "1/2"); !res.Correct {
+		t.Fatalf("expected equivalent fraction 1/2 accepted for 2/4, got %+v", res)
+	}
+
+	// 5. arith.div.remainder: 11 ÷ 2 -> 2 must NOT call it a counting error; must ask if another group of 2 fits.
+	if res := eng.GradeAnswerForQuestion("arith.div.remainder", "What is the remainder when 11 is divided by 2?", "1", "2"); res.Correct {
+		t.Fatalf("expected 2 rejected as remainder mod 2")
+	} else if strings.Contains(strings.ToLower(res.Diagnosis), "one away") || !strings.Contains(res.Diagnosis, "another full group of 2") {
+		t.Fatalf("unexpected remainder diagnosis: %q", res.Diagnosis)
+	}
+}
+
+func TestGrade4CoherenceGeneratorsAndExplanations(t *testing.T) {
+	eng, reg := newGrade4TestEngine(t, true)
+
+	// arith.dec.compare must test real comparison (<, >, =) with zero "generated instance" boilerplate.
+	ops := map[string]int{}
+	for i := 0; i < 90; i++ {
+		p, err := reg.GenerateContext("arith.dec.compare", generator.GeneratorContext{KPOrdinal: (i % 3) + 1})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(p.Explanation, "generated instance") {
+			t.Fatalf("arith.dec.compare still has boilerplate: %q", p.Explanation)
+		}
+		ops[p.Facts["op"]]++
+		if res := eng.GradeAnswerForQuestion("arith.dec.compare", p.Question, p.Answer, p.Answer); !res.Correct {
+			t.Fatalf("arith.dec.compare failed grading own answer %q: %+v", p.Answer, res)
+		}
+		if res := eng.GradeAnswerForQuestion("arith.dec.compare", p.Question, p.Answer, p.Facts["op"]); !res.Correct {
+			t.Fatalf("arith.dec.compare failed grading symbol %q for %q: %+v", p.Facts["op"], p.Answer, res)
+		}
+	}
+	if ops["<"] == 0 || ops[">"] == 0 || ops["="] == 0 {
+		t.Fatalf("arith.dec.compare must sample <, > and =, got %+v", ops)
+	}
+
+	// arith.ops.compensation must never show "generated instance".
+	for kp := 1; kp <= 3; kp++ {
+		p, err := reg.GenerateContext("arith.ops.compensation", generator.GeneratorContext{KPOrdinal: kp})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(p.Explanation, "generated instance") {
+			t.Fatalf("arith.ops.compensation KP%d has boilerplate: %q", kp, p.Explanation)
+		}
+	}
+
+	// arith.sub.zeros must show explicit trade steps.
+	for i := 0; i < 30; i++ {
+		p, err := reg.GenerateContext("arith.sub.zeros", generator.GeneratorContext{KPOrdinal: 1})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(p.Explanation, "Trade 1 hundred for 10 tens") {
+			t.Fatalf("arith.sub.zeros missing explicit trade: %q", p.Explanation)
+		}
+	}
+
+	// arith.div.interpret_remainder must include exact fits (remainder 0) where needed == quotient.
+	exactFits := 0
+	for i := 0; i < 90; i++ {
+		p, err := reg.GenerateContext("arith.div.interpret_remainder", generator.GeneratorContext{KPOrdinal: 2})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if p.Facts["remainder"] == "0" {
+			exactFits++
+			if p.Answer != p.Facts["quotient"] {
+				t.Fatalf("exact fit should not add 1: ans=%q facts=%+v", p.Answer, p.Facts)
+			}
+		}
+	}
+	if exactFits == 0 {
+		t.Fatalf("arith.div.interpret_remainder never generated an exact fit")
+	}
+
+	// frac.basics.parts must include improper fractions (num > den) to defeat "bigger = denominator".
+	impropers := 0
+	for i := 0; i < 60; i++ {
+		p, err := reg.GenerateContext("frac.basics.parts", generator.GeneratorContext{Difficulty: 0.5})
+		if err != nil {
+			t.Fatal(err)
+		}
+		n, err1 := strconv.Atoi(p.Facts["num"])
+		d, err2 := strconv.Atoi(p.Facts["den"])
+		if err1 != nil || err2 != nil {
+			t.Fatalf("invalid num/den facts: %+v", p.Facts)
+		}
+		if n > d {
+			impropers++
+		}
+	}
+	if impropers == 0 {
+		t.Fatalf("frac.basics.parts never sampled an improper fraction")
+	}
+
+	// frac.basics.concept must mix equal parts with unequal-parts discrimination choice items.
+	unequalItems := 0
+	for i := 0; i < 60; i++ {
+		p, err := reg.GenerateContext("frac.basics.concept", generator.GeneratorContext{Difficulty: 0.4})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if p.Facts["equal"] == "0" {
+			unequalItems++
+			if res := eng.GradeAnswerForQuestion("frac.basics.concept", p.Question, p.Answer, p.Answer); !res.Correct {
+				t.Fatalf("unequal-parts item failed grading: %+v", res)
+			}
+		}
+	}
+	if unequalItems == 0 {
+		t.Fatalf("frac.basics.concept never sampled unequal-parts discrimination")
+	}
+
+	// frac.ops.benchmark must include exact halves and zero decimal notes.
+	sawHalf := false
+	for i := 0; i < 60; i++ {
+		p, err := reg.GenerateContext("frac.ops.benchmark", generator.GeneratorContext{Difficulty: 0.5})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(p.Explanation, "0.5.") || strings.Contains(p.Explanation, "about 0.") {
+			t.Fatalf("frac.ops.benchmark still uses decimal notes: %q", p.Explanation)
+		}
+		if strings.Contains(p.Explanation, "equal to 1/2") {
+			sawHalf = true
+		}
+	}
+	if !sawHalf {
+		t.Fatalf("frac.ops.benchmark never included an exact half")
+	}
+
+	// frac.ops.compare must avoid decimals and cross-multiplying.
+	for i := 0; i < 40; i++ {
+		p, err := reg.GenerateContext("frac.ops.compare", generator.GeneratorContext{Difficulty: 0.5})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(strings.ToLower(p.Explanation), "cross-multiplying") || strings.Contains(p.Explanation, "works out to about") {
+			t.Fatalf("frac.ops.compare still uses decimal/cross-product schema: %q", p.Explanation)
+		}
+	}
+
+	// frac.add.same must never say "size of one whole".
+	for i := 0; i < 40; i++ {
+		p, err := reg.GenerateContext("frac.add.same", generator.GeneratorContext{Difficulty: 0.5})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(strings.ToLower(p.Explanation), "size of one whole") {
+			t.Fatalf("frac.add.same still calls denominator size of one whole: %q", p.Explanation)
+		}
+	}
+
+	// arith.dec.intro must sample both tenths and hundredths.
+	sawTenths, sawHundredths := false, false
+	for i := 0; i < 60; i++ {
+		p, err := reg.GenerateContext("arith.dec.intro", generator.GeneratorContext{Difficulty: 0.5})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.HasSuffix(p.Answer, "/10") {
+			sawTenths = true
+		}
+		if strings.HasSuffix(p.Answer, "/100") {
+			sawHundredths = true
+		}
+	}
+	if !sawTenths || !sawHundredths {
+		t.Fatalf("arith.dec.intro must sample both tenths and hundredths: tenths=%v hundredths=%v", sawTenths, sawHundredths)
+	}
+}
+
+func TestGrade4CoherencePreservesFlagOffBehavior(t *testing.T) {
+	eng, reg := newGrade4TestEngine(t, false)
+	// Flag-off retains upstream numeric equivalence on frac.mixed.convert.
+	if res := eng.GradeAnswerForQuestion("frac.mixed.convert", `Convert \(\frac{8}{7}\) to a mixed number.`, "1 1/7", "8/7"); !res.Correct {
+		t.Fatalf("flag-off altered upstream frac.mixed.convert grading: %+v", res)
+	}
+	// Flag-off keeps upstream arith.dec.compare integer subtraction format.
+	p, err := reg.GenerateContext("arith.dec.compare", generator.GeneratorContext{KPOrdinal: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(p.Question, "How much larger is") {
+		t.Fatalf("flag-off altered upstream arith.dec.compare: %q", p.Question)
+	}
+}
