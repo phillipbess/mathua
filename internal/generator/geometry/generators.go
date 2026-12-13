@@ -70,18 +70,27 @@ func Register(reg *generator.Registry) {
 type pointsLinesGen struct{}
 
 func (g *pointsLinesGen) Generate(ctx generator.GeneratorContext) generator.Problem {
+	if ctx.Grade4 {
+		return grade4PointsLinesProblem()
+	}
 	return pointsLinesProblem()
 }
 
 type angleTypesGen struct{}
 
 func (g *angleTypesGen) Generate(ctx generator.GeneratorContext) generator.Problem {
+	if ctx.Grade4 {
+		return grade4AngleTypesProblem()
+	}
 	return angleTypesProblem()
 }
 
 type angleMeasureGen struct{}
 
 func (g *angleMeasureGen) Generate(ctx generator.GeneratorContext) generator.Problem {
+	if ctx.Grade4 {
+		return grade4AngleMeasureProblem(ctx.Difficulty)
+	}
 	return angleMeasureProblem()
 }
 
@@ -124,6 +133,9 @@ func (g *verticalAnglesGen) Generate(ctx generator.GeneratorContext) generator.P
 type triangleTypesGen struct{}
 
 func (g *triangleTypesGen) Generate(ctx generator.GeneratorContext) generator.Problem {
+	if ctx.Grade4 {
+		return grade4TriangleTypesProblem()
+	}
 	return triangleTypesProblem()
 }
 
@@ -275,12 +287,18 @@ func (g *pythagoreanWordGen) Generate(ctx generator.GeneratorContext) generator.
 type quadTypesGen struct{}
 
 func (g *quadTypesGen) Generate(ctx generator.GeneratorContext) generator.Problem {
+	if ctx.Grade4 {
+		return grade4QuadTypesProblem()
+	}
 	return quadTypesProblem()
 }
 
 type quadAreaGen struct{}
 
 func (g *quadAreaGen) Generate(ctx generator.GeneratorContext) generator.Problem {
+	if ctx.Grade4 {
+		return grade4QuadAreaProblem(ctx.Difficulty)
+	}
 	scale := int(1 + ctx.Difficulty*5)
 	base := rand.Intn(max(1, scale*4)) + 5
 	height := rand.Intn(max(1, scale*4)) + 5
@@ -296,6 +314,9 @@ func (g *quadAreaGen) Generate(ctx generator.GeneratorContext) generator.Problem
 type quadPerimGen struct{}
 
 func (g *quadPerimGen) Generate(ctx generator.GeneratorContext) generator.Problem {
+	if ctx.Grade4 {
+		return grade4QuadPerimProblem(ctx.Difficulty)
+	}
 	scale := int(1 + ctx.Difficulty*5)
 	w := rand.Intn(max(1, scale*5)) + 5
 	h := rand.Intn(max(1, scale*5)) + 5

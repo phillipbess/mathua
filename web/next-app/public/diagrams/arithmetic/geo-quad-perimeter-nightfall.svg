@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 460 390" role="img">
+  <title>Perimeter walks around every outside edge, plus finding a missing width</title>
+  <desc>Top panel shows an 8 meter by 5 meter rectangle with a glowing amber border around all four sides, adding 8 plus 5 plus 8 plus 5 equals 26 meters. Bottom panel solves a missing-width problem where perimeter is 30 meters and length is 9 meters: subtract both 9 meter lengths (18) to leave 12, then divide by 2 for a width of 6 meters.</desc>
+  <rect width="460" height="390" rx="14" fill="#0d1221"/>
+  <text x="230" y="28" text-anchor="middle" fill="#f1f5f9" font-size="14" font-weight="700" font-family="monospace">Perimeter: Walk All Outside Edges</text>
+
+  <!-- Top panel: 8 x 5 rectangle -->
+  <rect x="14" y="42" width="432" height="164" rx="10" fill="#141b2d" stroke="#28354f"/>
+  <text x="28" y="63" fill="#fbbf24" font-size="12" font-weight="700" font-family="monospace">1. Add all four sides (not just two!)</text>
+
+  <!-- Glowing border rectangle -->
+  <rect x="52" y="92" width="152" height="74" fill="#0f172a" stroke="#fbbf24" stroke-width="3.6"/>
+  <text x="128" y="84" text-anchor="middle" fill="#fbbf24" font-size="12" font-weight="700" font-family="monospace">8 m</text>
+  <text x="128" y="182" text-anchor="middle" fill="#fbbf24" font-size="12" font-weight="700" font-family="monospace">8 m</text>
+  <text x="34" y="133" text-anchor="middle" fill="#60a5fa" font-size="12" font-weight="700" font-family="monospace">5 m</text>
+  <text x="222" y="133" text-anchor="middle" fill="#60a5fa" font-size="12" font-weight="700" font-family="monospace">5 m</text>
+  <text x="128" y="126" text-anchor="middle" fill="#64748b" font-size="10" font-family="monospace">inside space</text>
+  <text x="128" y="141" text-anchor="middle" fill="#64748b" font-size="10" font-family="monospace">(not rim)</text>
+
+  <!-- Calculation beside it -->
+  <text x="252" y="106" fill="#cbd5e1" font-size="12" font-family="monospace">Walk around:</text>
+  <text x="252" y="130" fill="#f1f5f9" font-size="12" font-weight="700" font-family="monospace">8 + 5 + 8 + 5</text>
+  <text x="252" y="154" fill="#34d399" font-size="13" font-weight="700" font-family="monospace">= 26 meters</text>
+  <text x="252" y="177" fill="#94a3b8" font-size="11" font-family="monospace">or 2 × (8 + 5)</text>
+
+  <!-- Bottom panel: Missing side from perimeter -->
+  <rect x="14" y="216" width="432" height="160" rx="10" fill="#141b2d" stroke="#28354f"/>
+  <text x="28" y="237" fill="#93c5fd" font-size="12" font-weight="700" font-family="monospace">2. Missing width when P = 30 m, L = 9 m</text>
+
+  <!-- Rectangle with amber top/bottom (known 9m) and mint left/right (unknown ?) -->
+  <line x1="52" y1="268" x2="196" y2="268" stroke="#fbbf24" stroke-width="3.6"/>
+  <line x1="52" y1="334" x2="196" y2="334" stroke="#fbbf24" stroke-width="3.6"/>
+  <line x1="52" y1="268" x2="52" y2="334" stroke="#34d399" stroke-width="3.6" stroke-dasharray="6,4"/>
+  <line x1="196" y1="268" x2="196" y2="334" stroke="#34d399" stroke-width="3.6" stroke-dasharray="6,4"/>
+  <text x="124" y="260" text-anchor="middle" fill="#fbbf24" font-size="12" font-weight="700" font-family="monospace">9 m</text>
+  <text x="124" y="352" text-anchor="middle" fill="#fbbf24" font-size="12" font-weight="700" font-family="monospace">9 m</text>
+  <text x="36" y="305" text-anchor="middle" fill="#34d399" font-size="13" font-weight="700" font-family="monospace">?</text>
+  <text x="212" y="305" text-anchor="middle" fill="#34d399" font-size="13" font-weight="700" font-family="monospace">?</text>
+  <text x="124" y="305" text-anchor="middle" fill="#94a3b8" font-size="11" font-family="monospace">P = 30 m</text>
+
+  <!-- Steps -->
+  <text x="240" y="276" fill="#fbbf24" font-size="12" font-family="monospace">Both lengths: 9+9 = 18</text>
+  <text x="240" y="301" fill="#cbd5e1" font-size="12" font-family="monospace">Left for widths: 30-18</text>
+  <text x="240" y="324" fill="#cbd5e1" font-size="12" font-family="monospace">               = 12 m</text>
+  <text x="240" y="350" fill="#34d399" font-size="13" font-weight="700" font-family="monospace">Each width: 12÷2 = 6 m</text>
+</svg>

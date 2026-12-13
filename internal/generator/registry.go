@@ -72,6 +72,14 @@ var grade4GeneratorExplanations = map[string]bool{
 	"frac.add.same":                 true,
 	"frac.sub.same":                 true,
 	"frac.mixed.convert":            true,
+	"geo.basic.points_lines":        true,
+	"geo.basic.angles":              true,
+	"geo.basic.angle_measure":       true,
+	"geo.triangle.types":            true,
+	"geo.quad.types":                true,
+	"geo.quad.perimeter":            true,
+	"geo.quad.area":                 true,
+	"geo.transform.symmetry":        true,
 }
 
 func (r *Registry) explain(conceptID string, p Problem, grade4 bool) string {

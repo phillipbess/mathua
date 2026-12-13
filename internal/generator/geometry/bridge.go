@@ -407,6 +407,9 @@ func (g *geoBridgeGen) Generate(ctx generator.GeneratorContext) generator.Proble
 			return geoProb(o, fmt.Sprintf("A prism has a base that is a regular %d-gon. How many edges does it have? (enter a number)", n), strconv.Itoa(3*n), fmt.Sprintf("Each base has %d edges and there are %d vertical edges, so 3 x %d = %d.", n, n, n, 3*n))
 		}
 	case "symmetry":
+		if ctx.Grade4 {
+			return grade4SymmetryProblem()
+		}
 		switch o {
 		case 1:
 			shapes := []struct {

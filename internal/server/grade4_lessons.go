@@ -60,6 +60,15 @@ var grade4ReviewedTopicOrder = []struct {
 	{"frac.mult.whole", "Multiplying a fraction by a whole number"},
 	{"arith.dec.intro", "Tenths and hundredths decimals"},
 	{"arith.dec.compare", "Comparing decimals in hundredths"},
+	// Batch 4: Geometry Dock (Star Compass and Surveyor's Trail)
+	{"geo.basic.points_lines", "Points, lines, rays and segments"},
+	{"geo.basic.angles", "Acute, right, obtuse and straight angles"},
+	{"geo.basic.angle_measure", "Measuring and joining angles"},
+	{"geo.triangle.types", "Classifying triangles"},
+	{"geo.quad.types", "Classifying quadrilaterals"},
+	{"geo.quad.perimeter", "Perimeter of polygons and rectangles"},
+	{"geo.quad.area", "Area of rectangles and squares"},
+	{"geo.transform.symmetry", "Lines of symmetry"},
 }
 
 func grade4TopicCoverage(history []storage.AttemptEntry, now time.Time) []reviewedTopicSummary {
@@ -920,6 +929,159 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 					"Rewrite matching decimal places to verify >, < or =",
 				},
 				WorkedExample: "Compare **$2.4$** and **$2.39$** without guessing from length:\n1. **Ones:** both have $2$ ones (tied).\n2. **Tenths:** $2.4$ has $4$ tenths ($40$ hundredths) while $2.39$ has $3$ tenths and $9$ hundredths ($30 + 9 = 39$ hundredths).\n\nSince $40 > 39$, **$2.4 > 2.39$**. Check two more quick pairs: **$3.05 < 3.5$** ($5$ vs $50$ hundredths) and **$1.8 = 1.80$** (both $1$ and $80$ hundredths).",
+				Assets:        []lessons.Asset{},
+			},
+		},
+	},
+	// Batch 4: Geometry Dock (Star Compass and Surveyor's Trail)
+	"geo.basic.points_lines": {
+		ConceptID:        "geo.basic.points_lines",
+		Diagram:          "/diagrams/arithmetic/geo-points-lines-nightfall.svg",
+		DiagramAlt:       "Four top cards show point A as a single dot, segment AB with two endpoints, ray AB with one endpoint and one arrow plus line AB with arrows both ways. Two bottom cards show parallel lines keeping the same gap and perpendicular lines crossing at a 90 degree corner.",
+		DiagramMaxHeight: 390,
+		KPs: []grade4LessonKP{
+			{
+				Label:   "Tell points, segments, rays and lines apart",
+				Section: "Tell points, segments, rays and lines apart",
+				Subgoals: []string{
+					"Count endpoints: 2 for a segment, 1 for a ray and 0 for a line",
+					"Recognize parallel lines as keeping the exact same gap forever",
+					"Recognize perpendicular lines as crossing at an exact 90-degree corner",
+				},
+				WorkedExample: "Two straight dock rails never touch in a short drawing, while two harbor paths cross like an X at $50^\\circ$. Are the rails automatically parallel and the crossing paths perpendicular?\n\nNot so fast! Check the exact geometric rule:\n- **Point, segment, ray, line:** A **point** names an exact spot. A **line segment** has **2 endpoints** and fixed length. A **ray** has **1 endpoint** and extends forever one way. A **line** has **0 endpoints** and extends forever both ways.\n- **Parallel lines** stay the exact same distance apart forever — even when extended past the drawing.\n- **Perpendicular lines** cross at an exact **$90^\\circ$ square corner**. Crossing at $50^\\circ$ makes intersecting lines, not perpendicular lines.",
+				Assets:        []lessons.Asset{},
+			},
+		},
+	},
+	"geo.basic.angles": {
+		ConceptID:        "geo.basic.angles",
+		Diagram:          "/diagrams/arithmetic/geo-angles-nightfall.svg",
+		DiagramAlt:       "Four angle cards compare turns to a 90 degree square corner: acute 45 degrees is smaller than 90, right 90 degrees is an exact square corner, obtuse 130 degrees opens wider than 90 and less than 180 and straight 180 degrees forms a flat half turn.",
+		DiagramMaxHeight: 390,
+		KPs: []grade4LessonKP{
+			{
+				Label:   "Classify angles by comparing to 90 and 180 degrees",
+				Section: "Classify angles by comparing to 90 and 180 degrees",
+				Subgoals: []string{
+					"See an angle as the amount of turn, never the length of its rays",
+					"Use 90 degrees (right) and 180 degrees (straight) as exact benchmarks",
+					"Classify boundary measures like 89, 90, 91, 179 and 180 degrees accurately",
+				},
+				WorkedExample: "Suppose two $45^\\circ$ angles sit side by side, and you stretch the second angle's rays twice as long. Did the second angle grow to $90^\\circ$?\n\n**No!** An angle measures the **amount of turn** between its two rays, never how long the rays are drawn. Compare every turn against two landmarks:\n- **Acute:** strictly between $0^\\circ$ and $90^\\circ$ (even **$89^\\circ$** is acute).\n- **Right:** exactly **$90^\\circ$** (a quarter turn, marked with a square corner).\n- **Obtuse:** strictly between $90^\\circ$ and $180^\\circ$ (both **$91^\\circ$** and **$179^\\circ$** are obtuse).\n- **Straight:** exactly **$180^\\circ$** (a half turn forming a straight line).",
+				Assets:        []lessons.Asset{},
+			},
+		},
+	},
+	"geo.basic.angle_measure": {
+		ConceptID:        "geo.basic.angle_measure",
+		Diagram:          "/diagrams/arithmetic/geo-angle-measure-nightfall.svg",
+		DiagramAlt:       "Top panel shows a protractor with one ray at 20 degrees and the other at 75 degrees for a 55 degree turn (75 minus 20). Bottom panel shows a 90 degree corner split into 35 degrees and 55 degrees.",
+		DiagramMaxHeight: 410,
+		KPs: []grade4LessonKP{
+			{
+				Label:   "Measure turns on a protractor and join or split angles",
+				Section: "Measure turns on a protractor and join or split angles",
+				Subgoals: []string{
+					"Subtract the starting mark from the ending mark when a ray is not at 0 degrees",
+					"Add non-overlapping side-by-side angles to find the total turn",
+					"Subtract a known part from 90, 180 or a given total to find the missing part",
+				},
+				WorkedExample: "On a protractor, one ray of a star-compass angle points to **$20^\\circ$** and the second ray points to **$75^\\circ$**. Is this angle $75^\\circ$?\n\nNo — reading $75^\\circ$ only works when the first ray starts at $0^\\circ$! Because this angle starts at $20^\\circ$, subtract the two scale marks:\n\n$$75^\\circ - 20^\\circ = 55^\\circ$$\n\nAngles also **join and split** cleanly when they do not overlap:\n- **Combine parts:** Side-by-side $35^\\circ$ and $55^\\circ$ angles form $35^\\circ + 55^\\circ = 90^\\circ$.\n- **Find a missing part:** If a $90^\\circ$ right angle has a $35^\\circ$ piece, the remaining piece is **$90^\\circ - 35^\\circ = 55^\\circ$** (and for a $180^\\circ$ straight angle, subtract from $180^\\circ$).",
+				Assets:        []lessons.Asset{},
+			},
+		},
+	},
+	"geo.triangle.types": {
+		ConceptID:        "geo.triangle.types",
+		Diagram:          "/diagrams/arithmetic/geo-triangle-types-nightfall.svg",
+		DiagramAlt:       "Top row shows acute, rotated right (with 90 degree box at the top) and obtuse triangles. Bottom row shows equilateral (3 ticks), isosceles (2 ticks) and scalene (sides 4, 6 and 7) triangles.",
+		DiagramMaxHeight: 400,
+		KPs: []grade4LessonKP{
+			{
+				Label:   "Classify triangles by angles and by side lengths",
+				Section: "Classify triangles by angles and by side lengths",
+				Subgoals: []string{
+					"Spot a right triangle by its one 90-degree corner even when rotated",
+					"Distinguish acute (all three < 90), right (one = 90) and obtuse (one > 90)",
+					"Classify sides as equilateral (3 equal), isosceles (at least 2 equal) or scalene (0 equal)",
+				},
+				WorkedExample: "Turn a right triangle so its $90^\\circ$ square corner points straight up like a roof peak. Is it still a right triangle?\n\n**Yes!** Rotating a triangle never changes its angles or side lengths. Every triangle earns two independent names:\n- **By angles:** **Acute** if all three angles are $< 90^\\circ$ (like $89^\\circ, 51^\\circ, 40^\\circ$); **Right** if one angle is exactly $90^\\circ$; **Obtuse** if one angle is $> 90^\\circ$ (like $120^\\circ, 35^\\circ, 25^\\circ$). A triangle can have at most one right or obtuse angle.\n- **By sides:** **Equilateral** ($3$ equal sides), **Isosceles** (at least $2$ equal sides, like $5, 5, 8$) or **Scalene** ($0$ equal sides, like $4, 6, 7$).",
+				Assets:        []lessons.Asset{},
+			},
+		},
+	},
+	"geo.quad.types": {
+		ConceptID:        "geo.quad.types",
+		Diagram:          "/diagrams/arithmetic/geo-quad-types-nightfall.svg",
+		DiagramAlt:       "Five quadrilaterals with geometric markings: trapezoid with one parallel pair, parallelogram with two parallel pairs, rectangle with four right angles, rhombus with four equal sides and square with both four equal sides and four right angles.",
+		DiagramMaxHeight: 410,
+		KPs: []grade4LessonKP{
+			{
+				Label:   "Classify quadrilaterals by parallel sides, angles and lengths",
+				Section: "Classify quadrilaterals by parallel sides, angles and lengths",
+				Subgoals: []string{
+					"Check parallel pairs, right-angle corners and equal side lengths",
+					"Recognize that a rotated square is still a square",
+					"Explain why every square is also a rectangle and a rhombus",
+				},
+				WorkedExample: "If a dock worker turns a square tile onto one corner so it looks like a diamond, did it stop being a square?\n\n**No!** Check the side lengths and corner angles, never the tilt:\n- **Trapezoid:** at least one (in our tasks, exactly one) pair of parallel sides.\n- **Parallelogram:** **2 pairs** of parallel sides.\n- **Rectangle:** **4 right ($90^\\circ$) angles** (and 2 pairs of parallel equal opposite sides).\n- **Rhombus:** **4 equal sides** (and 2 pairs of parallel sides; corners may slant).\n- **Square:** **4 equal sides AND 4 right angles** — so every square is a special rectangle and a special rhombus!",
+				Assets:        []lessons.Asset{},
+			},
+		},
+	},
+	"geo.quad.perimeter": {
+		ConceptID:        "geo.quad.perimeter",
+		Diagram:          "/diagrams/arithmetic/geo-quad-perimeter-nightfall.svg",
+		DiagramAlt:       "Top panel shows an 8 by 5 meter rectangle with glowing outside rim totaling 26 meters. Bottom panel solves a missing width when perimeter is 30 meters and length is 9 meters by subtracting both 9 meter lengths (18) and dividing 12 by 2 for 6 meters.",
+		DiagramMaxHeight: 390,
+		KPs: []grade4LessonKP{
+			{
+				Label:   "Find perimeter and missing sides by walking all edges",
+				Section: "Find perimeter and missing sides by walking all edges",
+				Subgoals: []string{
+					"Add every outside side of a rectangle, square or polygon",
+					"Use 4 times the side for a square and 2 times (length + width) for a rectangle",
+					"Find a missing width by subtracting both lengths from the perimeter, then dividing by 2",
+				},
+				WorkedExample: "A rectangular garden has a perimeter of **$30\\text{ m}$** and a length of **$9\\text{ m}$**. Why isn't the width $30 - 9 = 21\\text{ m}$?\n\nBecause perimeter walks **all four outside edges** — a rectangle has **two** lengths and **two** widths!\n- **Finding perimeter ($8\\text{ m}$ by $5\\text{ m}$):** $8 + 5 + 8 + 5 = 2 \\times (8 + 5) = \\mathbf{26\\text{ m}}$. For a square of side $7\\text{ ft}$, all $4$ sides are equal: $4 \\times 7 = \\mathbf{28\\text{ ft}}$.\n- **Finding a missing width ($P = 30\\text{ m}$, $L = 9\\text{ m}$):** Take away **both** lengths ($9 + 9 = 18\\text{ m}$), leaving $30 - 18 = 12\\text{ m}$ for the two equal widths. Divide by $2$: **$12 \\div 2 = 6\\text{ m}$**.",
+				Assets:        []lessons.Asset{},
+			},
+		},
+	},
+	"geo.quad.area": {
+		ConceptID:        "geo.quad.area",
+		Diagram:          "/diagrams/arithmetic/geo-quad-area-nightfall.svg",
+		DiagramAlt:       "Top panel shows a 6 by 4 tiled rectangle holding 24 square meters. Bottom panel contrasts a 4 by 4 square (perimeter 16 m, area 16 sq m) and a 6 by 2 rectangle (same perimeter 16 m, smaller area 12 sq m).",
+		DiagramMaxHeight: 400,
+		KPs: []grade4LessonKP{
+			{
+				Label:   "Find rectangle and square area and missing side lengths",
+				Section: "Find rectangle and square area and missing side lengths",
+				Subgoals: []string{
+					"Count square tiles covering the inside as length times width",
+					"Keep area (square units inside) distinct from perimeter (edge distance outside)",
+					"Divide area by a known length to find the missing width",
+				},
+				WorkedExample: "Two garden beds both use **$16\\text{ m}$** of border fence — a $4 \\times 4$ square and a $6 \\times 2$ rectangle. Must they hold the same number of square tiles inside?\n\nLook at the bottom of the diagram — **no!**\n- The $4 \\times 4$ square holds $4 \\times 4 = \\mathbf{16}$ square meters.\n- The $6 \\times 2$ rectangle holds only $6 \\times 2 = \\mathbf{12}$ square meters.\n\n**Area** measures the square tiles covering the **inside**:\n- **Rectangle:** $\\text{Area} = \\text{length} \\times \\text{width}$ (so $6 \\times 4 = \\mathbf{24}$ square meters).\n- **Square of side $s$:** $s \\times s$ square units.\n- **Missing width:** If $\\text{Area} = 56$ sq ft and length $= 8$ ft, divide: **$56 \\div 8 = 7$ ft**.",
+				Assets:        []lessons.Asset{},
+			},
+		},
+	},
+	"geo.transform.symmetry": {
+		ConceptID:        "geo.transform.symmetry",
+		Diagram:          "/diagrams/arithmetic/geo-symmetry-nightfall.svg",
+		DiagramAlt:       "Four shapes with fold lines: square with 4 lines, non-square rectangle with 2 lines and a marked X on its failing diagonal, equilateral triangle with 3 lines and slanted parallelogram with 0 lines.",
+		DiagramMaxHeight: 390,
+		KPs: []grade4LessonKP{
+			{
+				Label:   "Count true lines of symmetry by folding",
+				Section: "Count true lines of symmetry by folding",
+				Subgoals: []string{
+					"Test a fold line by checking whether every corner and edge matches exactly",
+					"Distinguish a non-square rectangle (2 lines) from a square (4 lines)",
+					"Recognize shapes with 0 lines of symmetry such as scalene triangles and slanted parallelograms",
+				},
+				WorkedExample: "Cut a $6 \\times 3$ rectangle from paper and fold it corner-to-corner along its diagonal. Both halves are identical triangles — so is that diagonal a line of symmetry?\n\n**No!** A **line of symmetry** requires the folded halves to **land directly on top of each other**, corner on corner and edge on edge. Along a non-square rectangle's diagonal, the corners overhang and miss!\n- **Square:** **$4$** lines (vertical, horizontal and both diagonals).\n- **Non-square rectangle:** **$2$** lines (vertical and horizontal only).\n- **Equilateral triangle:** **$3$** lines; **isosceles (not equilateral):** **$1$** line.\n- **Scalene triangle or slanted parallelogram:** **$0$** lines — every fold misses.",
 				Assets:        []lessons.Asset{},
 			},
 		},

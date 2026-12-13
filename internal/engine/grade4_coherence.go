@@ -11,11 +11,15 @@ import (
 )
 
 var (
-	g4LatexFracRe    = regexp.MustCompile(`\\(?:d|t)?frac\{(-?\d+)\}\{(-?\d+)\}`)
-	g4PlainFracRe    = regexp.MustCompile(`^(-?\d+)\s*/\s*(\d+)$`)
-	g4MixedRe        = regexp.MustCompile(`^(-?\d+)\s+(\d+)\s*/\s*(\d+)$`)
-	g4ChoiceBlockRe  = regexp.MustCompile(`\n\nA\)\s+`)
-	g4DivRemainderRe = regexp.MustCompile(`divided by (\d+)`)
+	g4LatexFracRe        = regexp.MustCompile(`\\(?:d|t)?frac\{(-?\d+)\}\{(-?\d+)\}`)
+	g4PlainFracRe        = regexp.MustCompile(`^(-?\d+)\s*/\s*(\d+)$`)
+	g4MixedRe            = regexp.MustCompile(`^(-?\d+)\s+(\d+)\s*/\s*(\d+)$`)
+	g4ChoiceBlockRe      = regexp.MustCompile(`\n\nA\)\s+`)
+	g4DivRemainderRe     = regexp.MustCompile(`divided by (\d+)`)
+	g4RectPerimRe        = regexp.MustCompile(`(\d+) meters long and (\d+) meters wide`)
+	g4RectMissingPerimRe = regexp.MustCompile(`perimeter of (\d+) meters and a length of (\d+) meters`)
+	g4SquareSideRe       = regexp.MustCompile(`side length of (\d+) (?:feet|meters)`)
+	g4ProtractorRe       = regexp.MustCompile(`points to (\d+) degrees and the other ray points to (\d+) degrees`)
 )
 
 // g4CleanMath strips outer math delimiters and normalizes MathLive \frac{a}{b}
@@ -192,6 +196,14 @@ func (e *Engine) grade4GradeAnswer(conceptID, question, expectedAnswer, userAnsw
 			return grader.Result{Correct: false, Score: 0, Feedback: "Keep the whole number and write the tenths or hundredths as a fraction."}, true
 		}
 
+	case "geo.basic.angle_measure":
+		cleaned := strings.TrimSpace(strings.TrimSuffix(strings.TrimSuffix(strings.TrimSuffix(g4CleanMath(ans), "degrees"), "degree"), "°"))
+		cleaned = strings.TrimSpace(cleaned)
+		if cleaned != ans && cleaned != "" {
+			return e.gr.Grade(grader.GradingNumeric, exp, cleaned), true
+		}
+		return grader.Result{}, false
+
 	case "frac.basics.number_line":
 		if eNum, eDen, isFrac := g4ParseSimpleFraction(exp); isFrac {
 			expRat := big.NewRat(eNum, eDen)
@@ -233,13 +245,98 @@ func (e *Engine) answerExplanation(id string, explanation string, result grader.
 // grade4Diagnose refines post-grading miss diagnosis when e.grade4 is enabled
 // so we never assert an unwarranted generic "counting error" on remainders.
 func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, expected, answer string) string {
-	if conceptID == "arith.div.remainder" {
+	trimmedAns := strings.TrimSpace(strings.TrimSuffix(strings.TrimSuffix(strings.TrimSuffix(answer, "degrees"), "degree"), "°"))
+	trimmedAns = strings.TrimSpace(trimmedAns)
+	switch conceptID {
+	case "arith.div.remainder":
 		m := g4DivRemainderRe.FindStringSubmatch(question)
 		if m != nil {
 			div, err1 := strconv.Atoi(m[1])
-			sub, err2 := strconv.Atoi(strings.TrimSpace(answer))
+			sub, err2 := strconv.Atoi(trimmedAns)
 			if err1 == nil && err2 == nil && div > 0 && sub >= div {
 				return fmt.Sprintf("Check whether another full group of %d fits inside %d — a remainder must be smaller than %d.", div, sub, div)
+			}
+		}
+		return ""
+
+	case "geo.basic.angle_measure":
+		if m := g4ProtractorRe.FindStringSubmatch(question); m != nil {
+			a, err1 := strconv.Atoi(m[1])
+			b, err2 := strconv.Atoi(m[2])
+			sub, err3 := strconv.Atoi(trimmedAns)
+			if err1 == nil && err2 == nil && err3 == nil {
+				if sub == b {
+					return fmt.Sprintf("You read the mark where the second ray points (%d), but the first ray starts at %d degrees instead of 0. Subtract %d from %d.", b, a, a, b)
+				}
+				if sub == a+b {
+					return fmt.Sprintf("Adding %d and %d double-counts the space before the first ray. Subtract the smaller scale mark from the larger one.", a, b)
+				}
+			}
+		}
+		return ""
+
+	case "geo.quad.perimeter":
+		sub, err := strconv.Atoi(trimmedAns)
+		if err == nil {
+			if m := g4RectPerimRe.FindStringSubmatch(question); m != nil {
+				l, _ := strconv.Atoi(m[1])
+				w, _ := strconv.Atoi(m[2])
+				if sub == l+w {
+					return fmt.Sprintf("You added one length and one width (%d + %d = %d). A rectangle has four sides — walk all the way around both lengths and both widths.", l, w, l+w)
+				}
+				if sub == l*w && sub != 2*(l+w) {
+					return fmt.Sprintf("Multiplying %d by %d finds area (square tiles inside). Perimeter adds the outside edges.", l, w)
+				}
+			}
+			if m := g4RectMissingPerimRe.FindStringSubmatch(question); m != nil {
+				p, _ := strconv.Atoi(m[1])
+				l, _ := strconv.Atoi(m[2])
+				if sub == p-l {
+					return fmt.Sprintf("Subtracting one length (%d - %d) still leaves the second length and both widths. Subtract both lengths (%d) first, then divide by 2.", p, l, 2*l)
+				}
+				if sub == p-2*l {
+					return fmt.Sprintf("%d is the total of both widths together. Divide by 2 to find one width.", p-2*l)
+				}
+			}
+			if m := g4SquareSideRe.FindStringSubmatch(question); m != nil {
+				s, _ := strconv.Atoi(m[1])
+				if sub == s*s && sub != 4*s {
+					return fmt.Sprintf("Multiplying %d by %d finds the square's area. Perimeter walks around all 4 equal sides (4 x %d).", s, s, s)
+				}
+			}
+		}
+		return ""
+
+	case "geo.quad.area":
+		sub, err := strconv.Atoi(trimmedAns)
+		if err == nil {
+			if m := g4RectPerimRe.FindStringSubmatch(question); m != nil {
+				l, _ := strconv.Atoi(m[1])
+				w, _ := strconv.Atoi(m[2])
+				if sub == 2*(l+w) && sub != l*w {
+					return fmt.Sprintf("Adding all four sides (%d) finds perimeter around the outside. Area multiplies %d by %d to count the square tiles inside.", sub, l, w)
+				}
+				if sub == l+w && sub != l*w {
+					return fmt.Sprintf("Adding %d and %d does not count all rows of tiles. Multiply rows by tiles in each row.", l, w)
+				}
+			}
+			if m := g4SquareSideRe.FindStringSubmatch(question); m != nil {
+				s, _ := strconv.Atoi(m[1])
+				if sub == 4*s && sub != s*s {
+					return fmt.Sprintf("4 x %d = %d is the perimeter around the outside. Area counts the square tiles inside: %d x %d.", s, 4*s, s, s)
+				}
+			}
+		}
+		return ""
+
+	case "geo.transform.symmetry":
+		sub, err := strconv.Atoi(trimmedAns)
+		if err == nil {
+			if expected == "2" && strings.Contains(strings.ToLower(question), "rectangle") && sub == 4 {
+				return "A square has 4 lines of symmetry, but a non-square rectangle has only 2 — folding along a diagonal misses the corners."
+			}
+			if expected == "0" && sub > 0 {
+				return "Try folding the shape in half: none of the corners land on top of each other, so it has 0 lines of symmetry."
 			}
 		}
 		return ""

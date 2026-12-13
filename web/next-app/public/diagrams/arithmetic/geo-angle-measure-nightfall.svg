@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 460 410" role="img">
+  <title>Reading a protractor from 20 to 75 degrees and splitting a 90 degree angle</title>
+  <desc>Top panel shows a semicircular protractor with one ray at 20 degrees and a second ray at 75 degrees, highlighting the 55 degree turn between them (75 minus 20 equals 55). Bottom panel shows a 90 degree right angle split into two non-overlapping parts of 35 degrees and 55 degrees.</desc>
+  <rect width="460" height="410" rx="14" fill="#0d1221"/>
+  <text x="230" y="28" text-anchor="middle" fill="#f1f5f9" font-size="14" font-weight="700" font-family="monospace">Protractor Turns and Joined Angles</text>
+
+  <!-- Top panel: Protractor -->
+  <rect x="14" y="42" width="432" height="196" rx="10" fill="#141b2d" stroke="#28354f"/>
+  <text x="28" y="63" fill="#93c5fd" font-size="12" font-weight="700" font-family="monospace">1. Subtract scale marks when not at 0°</text>
+
+  <!-- Protractor semicircle centered at (230, 196), r=112 -->
+  <path d="M 118 196 A 112 112 0 0 1 342 196 Z" fill="#0f172a" stroke="#475569" stroke-width="2"/>
+  <!-- Shaded wedge from 20° to 75° (angles from right +x CCW: 20° -> (335.2, 157.7), 75° -> (259.0, 87.8)) -->
+  <path d="M 230 196 L 335.2 157.7 A 112 112 0 0 0 259.0 87.8 Z" fill="#34d399" fill-opacity="0.22"/>
+  <!-- Tick marks every 30° + 20°, 75° -->
+  <line x1="230" y1="84" x2="230" y2="96" stroke="#94a3b8" stroke-width="1.8"/>
+  <line x1="342" y1="196" x2="330" y2="196" stroke="#94a3b8" stroke-width="1.8"/>
+  <line x1="118" y1="196" x2="130" y2="196" stroke="#94a3b8" stroke-width="1.8"/>
+  <!-- Ray at 20° -->
+  <line x1="230" y1="196" x2="352" y2="151.6" stroke="#fbbf24" stroke-width="3"/>
+  <!-- Ray at 75° -->
+  <line x1="230" y1="196" x2="263" y2="73" stroke="#60a5fa" stroke-width="3"/>
+  <!-- Turn arc r=60 between 20° (286.4, 175.5) and 75° (245.5, 138.0) -->
+  <path d="M 286.4 175.5 A 60 60 0 0 0 245.5 138.0" fill="none" stroke="#34d399" stroke-width="2.5"/>
+  <circle cx="230" cy="196" r="5" fill="#f1f5f9"/>
+
+  <!-- Scale labels -->
+  <text x="352" y="200" fill="#94a3b8" font-size="11" font-family="monospace">0°</text>
+  <text x="90" y="200" fill="#94a3b8" font-size="11" font-family="monospace">180°</text>
+  <text x="218" y="75" fill="#94a3b8" font-size="11" font-family="monospace">90°</text>
+  <text x="357" y="152" fill="#fbbf24" font-size="12" font-weight="700" font-family="monospace">20°</text>
+  <text x="272" y="79" fill="#60a5fa" font-size="12" font-weight="700" font-family="monospace">75°</text>
+  <text x="280" y="143" fill="#34d399" font-size="13" font-weight="700" font-family="monospace">55°</text>
+  <text x="230" y="226" text-anchor="middle" fill="#f1f5f9" font-size="13" font-weight="700" font-family="monospace">Turn = 75° - 20° = 55°</text>
+
+  <!-- Bottom panel: Additive angles -->
+  <rect x="14" y="248" width="432" height="148" rx="10" fill="#141b2d" stroke="#28354f"/>
+  <text x="28" y="269" fill="#fbbf24" font-size="12" font-weight="700" font-family="monospace">2. Parts join without overlap</text>
+
+  <!-- Right angle at (62, 368), arms to (174, 368) and (62, 282), split ray at 35° from horizontal -> (153.7, 303.8) -->
+  <path d="M 62 368 L 154 368 A 92 92 0 0 0 137.4 315.2 Z" fill="#60a5fa" fill-opacity="0.22"/>
+  <path d="M 62 368 L 137.4 315.2 A 92 92 0 0 0 62 276 Z" fill="#fbbf24" fill-opacity="0.22"/>
+  <line x1="62" y1="368" x2="178" y2="368" stroke="#60a5fa" stroke-width="3"/>
+  <line x1="62" y1="368" x2="62" y2="278" stroke="#fbbf24" stroke-width="3"/>
+  <line x1="62" y1="368" x2="152" y2="305" stroke="#34d399" stroke-width="2.5"/>
+  <rect x="62" y="352" width="16" height="16" fill="none" stroke="#f1f5f9" stroke-width="2"/>
+  <circle cx="62" cy="368" r="4.5" fill="#f1f5f9"/>
+  <text x="122" y="354" fill="#93c5fd" font-size="12" font-weight="700" font-family="monospace">35°</text>
+  <text x="78" y="314" fill="#fbbf24" font-size="12" font-weight="700" font-family="monospace">? = 55°</text>
+
+  <!-- Right-side equations -->
+  <text x="210" y="306" fill="#cbd5e1" font-size="12" font-family="monospace">Whole corner = 90°</text>
+  <text x="210" y="332" fill="#93c5fd" font-size="12" font-weight="700" font-family="monospace">35° + ? = 90°</text>
+  <text x="210" y="358" fill="#34d399" font-size="13" font-weight="700" font-family="monospace">90° - 35° = 55°</text>
+  <text x="210" y="381" fill="#94a3b8" font-size="11" font-family="monospace">Straight line = 180°</text>
+</svg>

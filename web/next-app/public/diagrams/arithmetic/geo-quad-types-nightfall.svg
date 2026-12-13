@@ -1,0 +1,72 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 460 410" role="img">
+  <title>Quadrilaterals classified by parallel sides, right angles and equal sides</title>
+  <desc>Five quadrilateral cards show a trapezoid with one pair of parallel sides, a parallelogram with two pairs of parallel sides, a rectangle with four right angles, a rhombus with four equal sides and a square with both four equal sides and four right angles.</desc>
+  <rect width="460" height="410" rx="14" fill="#0d1221"/>
+  <text x="230" y="28" text-anchor="middle" fill="#f1f5f9" font-size="14" font-weight="700" font-family="monospace">Quadrilaterals: 4 Sides, Shared Traits</text>
+
+  <!-- Top Row: 2 wide cards (210px each) -->
+  <!-- Trapezoid -->
+  <rect x="14" y="42" width="210" height="148" rx="10" fill="#141b2d" stroke="#28354f"/>
+  <text x="119" y="62" text-anchor="middle" fill="#93c5fd" font-size="12" font-weight="700" font-family="monospace">Trapezoid</text>
+  <polygon points="74,84 164,84 190,144 48,144" fill="#60a5fa" fill-opacity="0.14" stroke="#60a5fa" stroke-width="2.6"/>
+  <!-- Parallel arrows on top & bottom -->
+  <polyline points="114,79 124,84 114,89" fill="none" stroke="#34d399" stroke-width="2.2"/>
+  <polyline points="114,139 124,144 114,149" fill="none" stroke="#34d399" stroke-width="2.2"/>
+  <text x="119" y="174" text-anchor="middle" fill="#cbd5e1" font-size="11" font-family="monospace">1 pair parallel sides</text>
+
+  <!-- Parallelogram -->
+  <rect x="236" y="42" width="210" height="148" rx="10" fill="#141b2d" stroke="#28354f"/>
+  <text x="341" y="62" text-anchor="middle" fill="#34d399" font-size="12" font-weight="700" font-family="monospace">Parallelogram</text>
+  <polygon points="292,84 412,84 390,144 270,144" fill="#34d399" fill-opacity="0.14" stroke="#34d399" stroke-width="2.6"/>
+  <!-- Single chevrons top/bottom -->
+  <polyline points="347,79 357,84 347,89" fill="none" stroke="#fbbf24" stroke-width="2.2"/>
+  <polyline points="325,139 335,144 325,149" fill="none" stroke="#fbbf24" stroke-width="2.2"/>
+  <!-- Double chevrons left/right -->
+  <polyline points="274,119 282,112 287,121" fill="none" stroke="#93c5fd" stroke-width="2"/>
+  <polyline points="394,119 402,112 407,121" fill="none" stroke="#93c5fd" stroke-width="2"/>
+  <text x="341" y="174" text-anchor="middle" fill="#cbd5e1" font-size="11" font-family="monospace">2 pairs parallel sides</text>
+
+  <!-- Bottom Row: 3 cards (138px each) -->
+  <!-- Rectangle -->
+  <rect x="14" y="200" width="138" height="162" rx="10" fill="#141b2d" stroke="#28354f"/>
+  <text x="83" y="220" text-anchor="middle" fill="#60a5fa" font-size="12" font-weight="700" font-family="monospace">Rectangle</text>
+  <rect x="36" y="242" width="94" height="62" fill="#60a5fa" fill-opacity="0.14" stroke="#60a5fa" stroke-width="2.6"/>
+  <!-- 4 right-angle corners -->
+  <rect x="36" y="242" width="10" height="10" fill="none" stroke="#fbbf24" stroke-width="1.8"/>
+  <rect x="120" y="242" width="10" height="10" fill="none" stroke="#fbbf24" stroke-width="1.8"/>
+  <rect x="36" y="294" width="10" height="10" fill="none" stroke="#fbbf24" stroke-width="1.8"/>
+  <rect x="120" y="294" width="10" height="10" fill="none" stroke="#fbbf24" stroke-width="1.8"/>
+  <text x="83" y="332" text-anchor="middle" fill="#cbd5e1" font-size="11" font-family="monospace">4 right angles</text>
+  <text x="83" y="349" text-anchor="middle" fill="#94a3b8" font-size="10" font-family="monospace">opp. sides equal</text>
+
+  <!-- Rhombus -->
+  <rect x="161" y="200" width="138" height="162" rx="10" fill="#141b2d" stroke="#28354f"/>
+  <text x="230" y="220" text-anchor="middle" fill="#fbbf24" font-size="12" font-weight="700" font-family="monospace">Rhombus</text>
+  <polygon points="230,235 278,274 230,313 182,274" fill="#fbbf24" fill-opacity="0.14" stroke="#fbbf24" stroke-width="2.6"/>
+  <!-- 4 equal ticks -->
+  <line x1="201" y1="250" x2="210" y2="258" stroke="#34d399" stroke-width="2.2"/>
+  <line x1="259" y1="250" x2="250" y2="258" stroke="#34d399" stroke-width="2.2"/>
+  <line x1="201" y1="298" x2="210" y2="290" stroke="#34d399" stroke-width="2.2"/>
+  <line x1="259" y1="298" x2="250" y2="290" stroke="#34d399" stroke-width="2.2"/>
+  <text x="230" y="332" text-anchor="middle" fill="#cbd5e1" font-size="11" font-family="monospace">4 equal sides</text>
+  <text x="230" y="349" text-anchor="middle" fill="#94a3b8" font-size="10" font-family="monospace">angles may slant</text>
+
+  <!-- Square (tilted 18°? Keep crisp upright + note so square corners are unmistakably right) -->
+  <rect x="308" y="200" width="138" height="162" rx="10" fill="#141b2d" stroke="#28354f"/>
+  <text x="377" y="220" text-anchor="middle" fill="#34d399" font-size="12" font-weight="700" font-family="monospace">Square</text>
+  <rect x="344" y="241" width="66" height="66" fill="#34d399" fill-opacity="0.16" stroke="#34d399" stroke-width="2.6"/>
+  <rect x="344" y="241" width="10" height="10" fill="none" stroke="#fbbf24" stroke-width="1.8"/>
+  <rect x="400" y="241" width="10" height="10" fill="none" stroke="#fbbf24" stroke-width="1.8"/>
+  <rect x="344" y="297" width="10" height="10" fill="none" stroke="#fbbf24" stroke-width="1.8"/>
+  <rect x="400" y="297" width="10" height="10" fill="none" stroke="#fbbf24" stroke-width="1.8"/>
+  <line x1="377" y1="236" x2="377" y2="246" stroke="#93c5fd" stroke-width="2.2"/>
+  <line x1="377" y1="302" x2="377" y2="312" stroke="#93c5fd" stroke-width="2.2"/>
+  <line x1="339" y1="274" x2="349" y2="274" stroke="#93c5fd" stroke-width="2.2"/>
+  <line x1="405" y1="274" x2="415" y2="274" stroke="#93c5fd" stroke-width="2.2"/>
+  <text x="377" y="332" text-anchor="middle" fill="#cbd5e1" font-size="11" font-family="monospace">4 equal sides</text>
+  <text x="377" y="349" text-anchor="middle" fill="#34d399" font-size="10" font-weight="700" font-family="monospace">+ 4 right angles</text>
+
+  <!-- Footer -->
+  <rect x="14" y="372" width="432" height="26" rx="6" fill="#1e293b"/>
+  <text x="230" y="389" text-anchor="middle" fill="#f1f5f9" font-size="11" font-weight="700" font-family="monospace">Every square is a rectangle and a rhombus.</text>
+</svg>
