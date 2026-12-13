@@ -190,16 +190,69 @@ func latestProduct(rows []storage.AttemptEntry, a, b int, quizOnly bool) storage
 	return latest
 }
 
+// A first visit with a single starting check can omit redundant warm-ups.
+// Do not merge placement into quiz evidence. Once there is any other
+// attempt, or more than one session, use only the regular quiz rules.
+func startingWallChecks(rows []storage.AttemptEntry) map[string]bool {
+	var target bool
+	groups := map[[2]int]bool{}
+	allGroupsCorrect := true
+	done := map[string]bool{}
+	for _, r := range rows {
+		if r.Source != "diagnostic" || r.SessionID == "" || r.SessionID != rows[0].SessionID {
+			return nil
+		}
+		q := r.Question
+		switch r.ConceptID {
+		case productConcept:
+			target = true
+			continue
+		case "arith.mult.concept":
+			if !strings.Contains(q, " groups of ") {
+				return nil
+			}
+			q = strings.Replace(q, " groups of ", " × ", 1)
+		case "arith.mult.tables", "arith.mult.2_5_10":
+		default:
+			continue
+		}
+		a, b, ok := quiz.LanternFactors(q)
+		if !ok || min(a, b) < 2 {
+			continue
+		}
+		if r.ConceptID == "arith.mult.concept" {
+			allGroupsCorrect = allGroupsCorrect && r.Correct
+			groups[[2]int{a, b}] = true
+		}
+		for _, f := range wallFacts {
+			if f.step != "groups" && (a == f.rows && b == f.width || a == f.width && b == f.rows) {
+				// A conflicting answer calls for a check in either order.
+				prior, seen := done[f.step]
+				done[f.step] = r.Correct && (!seen || prior)
+			}
+		}
+	}
+	if !target {
+		return nil
+	}
+	done["groups"] = len(groups) >= 2 && allGroupsCorrect
+	return done
+}
+
 // Check only the missing components of this worked example. The lesson
 // bookmark skips questions already handled in this sitting, including on reload.
 func (s *Server) nextWallCheck(rows []storage.AttemptEntry, after string) string {
 	facts := quiz.TableEvidence(rows)
 	groups := quiz.LatestGrouping(rows)
+	checked := startingWallChecks(rows)
 	for _, f := range wallFacts {
 		if after != "" {
 			if f.step == after {
 				after = ""
 			}
+			continue
+		}
+		if checked[f.step] {
 			continue
 		}
 		if f.step == "groups" {

@@ -6,6 +6,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/chuma-beep/mathua/internal/storage"
 )
 
 // The original CAT selects each item. These are controlled response patterns
@@ -153,8 +155,8 @@ func TestGrade4PlacementReplay(t *testing.T) {
 
 // Answer the displayed numbers, never their concept labels. An ordinary
 // times-table fact cannot stand in for a two-digit multiplication check.
-func TestGrade4TablesThroughTwelve(t *testing.T) {
-	h, _ := durableFixture(t, true)
+func placeThroughTwelve(t *testing.T, h *restartHost) (restartIdentity, map[int]bool) {
+	t.Helper()
 	token, id := quizGuest(t, h.mux)
 	who := restartIdentity{id, token}
 	const diag = "/api/goal/diagnostic"
@@ -162,6 +164,7 @@ func TestGrade4TablesThroughTwelve(t *testing.T) {
 	sid := lanternString(q, "session_id")
 	digits := regexp.MustCompile("[0-9]+")
 	seen := map[string]int{}
+	knownSix := map[int]bool{}
 	for n := 0; !lanternBool(q, "done") && n < 40; n++ {
 		cid, stem := lanternString(q, "concept_id"), lanternString(q, "question")
 		values := digits.FindAllString(strings.ReplaceAll(stem, ",", ""), -1)
@@ -178,6 +181,9 @@ func TestGrade4TablesThroughTwelve(t *testing.T) {
 		case strings.Contains(stem, "groups of") || strings.Contains(stem, "\\times"):
 			if max(a, b) <= 12 {
 				answer = strconv.Itoa(a * b)
+				if a == 6 || b == 6 {
+					knownSix[a*b/6] = true
+				}
 			}
 			if cid != productConcept && (min(a, b) < 2 || answer == "") {
 				t.Errorf("prerequisite %s sampled an identity or an out-of-scope fact %s", cid, stem)
@@ -211,5 +217,119 @@ func TestGrade4TablesThroughTwelve(t *testing.T) {
 	got := captureGrade4Storage(t, h.app, id)
 	if len(got.attempts) != 16 || got.xp != 0 {
 		t.Fatalf("placement saved %d attempts, %d XP", len(got.attempts), got.xp)
+	}
+
+	return who, knownSix
+}
+
+func TestGrade4FirstLessonRestart(t *testing.T) {
+	// Run the full placement and quiz in milliseconds in this fixture only.
+	t.Setenv("MATHUA_LOADTEST", "1")
+	for _, early := range []bool{false, true} {
+		name := "same-session"
+		if early {
+			name = "reopen-before-lesson"
+		}
+		t.Run(name, func(t *testing.T) {
+			h, reboot := durableFixture(t, true)
+			who, _ := placeThroughTwelve(t, h)
+			if early {
+				h = reboot()
+			}
+			first := openLessonCheck(t, h.mux, who.Token)
+			second := answerLesson(t, h.mux, who.Token, first, "92")
+			choice, counts := fiveRowsChoice(t, second)
+			third := quizPost(t, h.mux, "/api/quiz/answer", lessonRequest(t, second, "", choice, counts...), who.Token)
+			if result := answerLesson(t, h.mux, who.Token, third, "154"); !lanternBool(result, "done") {
+				t.Fatal("unfinished first check")
+			}
+			before := captureGrade4Storage(t, h.app, who.ID)
+			if len(before.attempts) != 19 {
+				t.Fatalf("want 16 probes plus three quiz answers, got %d", len(before.attempts))
+			}
+			_, next := grade4Home(t, h, who)
+			h = reboot()
+			_, resumed := grade4Home(t, h, who)
+			if next.Reason != "new" || next.Action != resumed.Action || next.ConceptID != resumed.ConceptID || next.Reason != resumed.Reason {
+				t.Fatalf("after 3 correct answers, expected the same new task across restart, got %s (%s) then %s (%s)", next.ConceptID, next.Reason, resumed.ConceptID, resumed.Reason)
+			}
+			t.Log("new task after the lesson check", next.ConceptID)
+			assertGrade4StorageUnchanged(t, h.app, who.ID, before)
+		})
+	}
+}
+
+func TestGrade4TablesThroughTwelve(t *testing.T) {
+	h, reboot := durableFixture(t, true)
+	who, knownSix := placeThroughTwelve(t, h)
+	token, id := who.Token, who.ID
+	got := captureGrade4Storage(t, h.app, id)
+
+	// This specific learner answered both groups probes and every visible
+	// fact through twelve. Reopen after every answer and keep the separate
+	// place-value check even if the numerical fact 6 × 2 was seen.
+	for _, n := range []int{2, 3, 4, 6} {
+		if knownSix[n] {
+			continue
+		}
+		want := "fact" + strconv.Itoa(n)
+		if step := openLantern(t, h.mux, token); step != want {
+			t.Fatalf("first unchecked component %s, got %s (sixes seen %v)", want, step, knownSix)
+		}
+		body, _ := json.Marshal(map[string]string{"step": want, "answer": strconv.Itoa(6 * n)})
+		if !lanternBool(quizPost(t, h.mux, "/api/study/lantern", string(body), token), "correct") {
+			t.Fatalf("incorrect grade for %s", want)
+		}
+		h = reboot()
+	}
+	if step := openLantern(t, h.mux, token); step != "tens" {
+		t.Fatalf("expected the separate tens check, got %s", step)
+	}
+	assertGrade4StorageUnchanged(t, h.app, id, got)
+}
+
+func TestGrade4PlacementWarmups(t *testing.T) {
+	// Only the first practice can take cues from a single starting check.
+	// Quiz and mixed histories must still use the original evidence rules.
+	s := &Server{}
+	probe := func(cid, q string, correct bool) storage.AttemptEntry {
+		return storage.AttemptEntry{SessionID: "starting", Source: "diagnostic", ConceptID: "arith.mult." + cid, Question: q, Correct: correct}
+	}
+	first, second := probe("concept", "3 groups of 4 = ?", true), probe("concept", "5 groups of 6 = ?", true)
+	f2 := probe("2_5_10", "2 × 6 = ?", true)
+	f3 := probe("tables", "3 × 6 = ?", true)
+	f4 := probe("concept", "4 groups of 6 = ?", true)
+	f6 := probe("tables", "6 × 6 = ?", true)
+	target := probe("double", "22 × 4 = ?", false)
+	miss := probe("tables", "6 × 2 = ?", false)
+	failedQuiz := miss
+	failedQuiz.Source = "quiz"
+	other := second
+	other.SessionID = "another"
+	tests := []struct {
+		label, after, want string
+		rows               []storage.AttemptEntry
+	}{
+		{"one grouping", "", "groups", []storage.AttemptEntry{target, first, f2}},
+		{"repeated grouping", "", "groups", []storage.AttemptEntry{target, first, first}},
+		{"two sessions", "", "groups", []storage.AttemptEntry{target, first, other}},
+		{"unrelated placement", "", "groups", []storage.AttemptEntry{first, second, f2}},
+		{"uncertain grouping", "", "groups", []storage.AttemptEntry{target, first, probe("concept", "7 groups of 8 = ?", false)}},
+		{"mixed grouping", "", "groups", []storage.AttemptEntry{target, probe("concept", "3 groups of 4 = ?", false), first, second}},
+		{"not a grouping prompt", "", "groups", []storage.AttemptEntry{target, first, probe("concept", "5 × 6 = ?", true)}},
+		{"unknown exact fact", "", "fact2", []storage.AttemptEntry{target, first, second, f3, f6}},
+		{"reversed fact", "", "fact3", []storage.AttemptEntry{target, first, second, f2}},
+		{"grouped fact", "", "fact6", []storage.AttemptEntry{target, first, f4, f2, f3}},
+		{"repaired earlier step", "fact2", "fact4", []storage.AttemptEntry{target, first, second, f3, f6}},
+		{"contradiction", "", "fact2", []storage.AttemptEntry{target, first, second, f2, miss}},
+		{"mixed history", "groups", "fact2", []storage.AttemptEntry{target, first, second, f2, failedQuiz}},
+		{"tens separate", "", "tens", []storage.AttemptEntry{target, first, f4, f2, f3, f6}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.label, func(t *testing.T) {
+			if got := s.nextWallCheck(tt.rows, tt.after); got != tt.want {
+				t.Errorf("got %s, want %s", got, tt.want)
+			}
+		})
 	}
 }

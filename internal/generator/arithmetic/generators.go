@@ -86,27 +86,51 @@ type addGen struct {
 }
 
 func (g *addGen) Generate(ctx generator.GeneratorContext) generator.Problem {
-	diffA := g.maxA - g.minA
-	if diffA <= 0 {
-		diffA = 1
-	}
-	diffB := g.maxB - g.minB
-	if diffB <= 0 {
-		diffB = 1
-	}
-	scale := int(1 + ctx.Difficulty*float64(diffA)/10)
-	scale = max(scale, 1)
-	a := rand.Intn(min(diffA, scale*10)) + g.minA
-	b := rand.Intn(min(diffB, scale*10)) + g.minB
-	if g.ensureCarry {
-		// A carry needs a non-zero ones digit in both addends. The old draw
-		// allowed onesA to be zero and only kept onesB when it happened to be
-		// a digit, so about half the "carry" problems had no carry at all:
-		// 63 + 30 was reported from this branch.
-		a = (rand.Intn(9)+1)*10 + rand.Intn(9) + 1
-		onesA := a % 10
-		onesB := 10 - onesA + rand.Intn(onesA)
-		b = (rand.Intn(9)+1)*10 + onesB
+	var a, b int
+	if !g.ensureCarry && g.minA == 10 && g.maxA == 99 && g.minB == 10 && g.maxB == 99 && lanternPlacement(ctx) {
+		// Keep ordinary two-digit addition distinct from arith.add.carry during
+		// family multiplication placement: two double-digit addends, nontrivial
+		// ones digits and no regrouping in either column across both tiers.
+		if ctx.Difficulty > 0.5 {
+			tensSum := 6 + rand.Intn(4)
+			tensA := 2 + rand.Intn(tensSum-3)
+			tensB := tensSum - tensA
+			onesSum := 6 + rand.Intn(4)
+			onesA := 2 + rand.Intn(onesSum-3)
+			onesB := onesSum - onesA
+			a = tensA*10 + onesA
+			b = tensB*10 + onesB
+		} else {
+			tensA := 1 + rand.Intn(4)
+			tensB := 1 + rand.Intn(5-tensA)
+			onesA := 1 + rand.Intn(5)
+			onesB := 1 + rand.Intn(6-onesA)
+			a = tensA*10 + onesA
+			b = tensB*10 + onesB
+		}
+	} else {
+		diffA := g.maxA - g.minA
+		if diffA <= 0 {
+			diffA = 1
+		}
+		diffB := g.maxB - g.minB
+		if diffB <= 0 {
+			diffB = 1
+		}
+		scale := int(1 + ctx.Difficulty*float64(diffA)/10)
+		scale = max(scale, 1)
+		a = rand.Intn(min(diffA, scale*10)) + g.minA
+		b = rand.Intn(min(diffB, scale*10)) + g.minB
+		if g.ensureCarry {
+			// A carry needs a non-zero ones digit in both addends. The old draw
+			// allowed onesA to be zero and only kept onesB when it happened to be
+			// a digit, so about half the "carry" problems had no carry at all:
+			// 63 + 30 was reported from this branch.
+			a = (rand.Intn(9)+1)*10 + rand.Intn(9) + 1
+			onesA := a % 10
+			onesB := 10 - onesA + rand.Intn(onesA)
+			b = (rand.Intn(9)+1)*10 + onesB
+		}
 	}
 	return generator.Problem{
 		Question:    fmt.Sprintf("\\(%d + %d = ?\\)", a, b),

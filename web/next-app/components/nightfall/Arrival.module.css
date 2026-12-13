@@ -139,7 +139,7 @@
   transition: transform .18s ease, box-shadow .18s ease;
 }
 .action svg { flex: none; }
-.action:hover { transform: translateY(-2px); background: #ffe7b5; }
+.action:hover { transform: translateY(-2px); background: #ffe7b5; color: #132343; }
 .action:active { transform: translateY(1px); }
 :global([data-nightfall-quiet=true]) .shell { background: #101b35; }
 :global([data-nightfall-quiet=true]) .landscape { display: none; }

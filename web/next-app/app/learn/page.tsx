@@ -140,7 +140,12 @@ function LearnContent() {
       if (family && !token && !getToken()) setOffline(true)
       else setIdentityReady(true)
     }
-    void Promise.resolve().then(() => { if (!cancelled) return ensureGuestToken().then(ready, () => ready(null)) })
+    // The standard shell can retry an unauthenticated request straight
+    // away. Keep its original mount order. The family shell waits for this
+    // effect and can discard a cancelled Strict Mode mount before minting.
+    const start = () => ensureGuestToken().then(ready, () => ready(null))
+    if (family) void Promise.resolve().then(() => { if (!cancelled) return start() })
+    else void start()
     return () => { cancelled = true }
   }, [retry, family])
 

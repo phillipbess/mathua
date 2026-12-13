@@ -388,3 +388,141 @@ func TestGrade4PlacementScope(t *testing.T) {
 		}
 	}
 }
+
+func TestGrade4PlacementAddDoubleNoCarry(t *testing.T) {
+	t.Setenv("MATHUA_GRADE4", "1")
+	reg := generator.NewRegistry()
+	Register(reg)
+	pattern := regexp.MustCompile(`\$(\d+) \+ (\d+) = \?\$`)
+
+	for _, tc := range []struct {
+		difficulty     float64
+		minSum, maxSum int
+		minTensSum     int
+		maxTensSum     int
+		minOnesSum     int
+		maxOnesSum     int
+	}{
+		{0.3, 22, 56, 2, 5, 2, 6},
+		{0.6, 66, 99, 6, 9, 6, 9},
+	} {
+		ctx := generator.GeneratorContext{Difficulty: tc.difficulty, PlacementGoal: "arith.mult.double"}
+		seen := make(map[[2]int]bool)
+		for i := 0; i < 500; i++ {
+			p, err := reg.GenerateContext("arith.add.double", ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			m := pattern.FindStringSubmatch(p.Question)
+			if m == nil {
+				t.Fatalf("unexpected question form: %q", p.Question)
+			}
+			a, _ := strconv.Atoi(m[1])
+			b, _ := strconv.Atoi(m[2])
+			if a < 10 || a > 99 || b < 10 || b > 99 {
+				t.Fatalf("difficulty %g drew non-double-digit addends: %s", tc.difficulty, p.Question)
+			}
+			onesA, onesB := a%10, b%10
+			tensA, tensB := a/10, b/10
+			if onesA == 0 || onesB == 0 {
+				t.Fatalf("difficulty %g drew trivial ones digit: %s", tc.difficulty, p.Question)
+			}
+			if onesA+onesB >= 10 || tensA+tensB >= 10 {
+				t.Fatalf("difficulty %g required regrouping in arith.add.double: %s", tc.difficulty, p.Question)
+			}
+			sum := a + b
+			if sum < tc.minSum || sum > tc.maxSum ||
+				tensA+tensB < tc.minTensSum || tensA+tensB > tc.maxTensSum ||
+				onesA+onesB < tc.minOnesSum || onesA+onesB > tc.maxOnesSum {
+				t.Fatalf("difficulty %g out of tier bounds: %s (sum %d)", tc.difficulty, p.Question, sum)
+			}
+			if p.Answer != strconv.Itoa(sum) ||
+				p.Facts["a"] != strconv.Itoa(a) ||
+				p.Facts["b"] != strconv.Itoa(b) ||
+				p.Facts["sum"] != strconv.Itoa(sum) ||
+				p.Facts["ones_a"] != strconv.Itoa(onesA) ||
+				p.Facts["ones_b"] != strconv.Itoa(onesB) ||
+				p.Difficulty == nil || *p.Difficulty != ctx.Difficulty {
+				t.Fatalf("inconsistent problem metadata: %+v", p)
+			}
+			seen[[2]int{a, b}] = true
+		}
+		if len(seen) < 50 {
+			t.Fatalf("difficulty %g lacked variety: only %d distinct pairs in 500 draws", tc.difficulty, len(seen))
+		}
+	}
+}
+
+func TestGrade4PlacementAddDoublePreservesOtherPaths(t *testing.T) {
+	reg := generator.NewRegistry()
+	Register(reg)
+	pattern := regexp.MustCompile(`\$(\d+) \+ (\d+) = \?\$`)
+	parseAdd := func(t *testing.T, id string, ctx generator.GeneratorContext) (int, int) {
+		t.Helper()
+		p, err := reg.GenerateContext(id, ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		m := pattern.FindStringSubmatch(p.Question)
+		if m == nil {
+			t.Fatalf("%s unexpected question: %q", id, p.Question)
+		}
+		a, _ := strconv.Atoi(m[1])
+		b, _ := strconv.Atoi(m[2])
+		if p.Answer != strconv.Itoa(a+b) {
+			t.Fatalf("%s wrong answer %q for %d + %d", id, p.Answer, a, b)
+		}
+		return a, b
+	}
+
+	// Family multiplication placement still keeps arith.add.carry carrying,
+	// and keeps single/triple addition in their original digit ranges.
+	t.Setenv("MATHUA_GRADE4", "1")
+	for _, diff := range []float64{0.3, 0.6} {
+		ctx := generator.GeneratorContext{Difficulty: diff, PlacementGoal: "arith.mult.double"}
+		for i := 0; i < 200; i++ {
+			a, b := parseAdd(t, "arith.add.carry", ctx)
+			if a < 10 || a > 99 || b < 10 || b > 99 || (a%10)+(b%10) < 10 {
+				t.Fatalf("arith.add.carry at %g lost ones carry: %d + %d", diff, a, b)
+			}
+			sa, sb := parseAdd(t, "arith.add.single", ctx)
+			if sa < 1 || sa > 9 || sb < 1 || sb > 9 {
+				t.Fatalf("arith.add.single out of range: %d + %d", sa, sb)
+			}
+			ta, tb := parseAdd(t, "arith.add.triple", ctx)
+			if ta < 100 || ta > 999 || tb < 100 || tb > 999 {
+				t.Fatalf("arith.add.triple out of range: %d + %d", ta, tb)
+			}
+		}
+	}
+
+	// Unrelated placement goals, practice/quiz (empty goal) and flag-off keep full native range (including carries).
+	for _, tc := range []struct {
+		name string
+		flag string
+		goal string
+	}{
+		{"flag_off", "0", "arith.mult.double"},
+		{"practice_or_quiz", "1", ""},
+		{"other_goal_tables", "1", "arith.mult.tables"},
+		{"other_goal_add_double", "1", "arith.add.double"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("MATHUA_GRADE4", tc.flag)
+			ctx := generator.GeneratorContext{Difficulty: 0.6, PlacementGoal: tc.goal}
+			carries := 0
+			for i := 0; i < 300; i++ {
+				a, b := parseAdd(t, "arith.add.double", ctx)
+				if a < 10 || a > 99 || b < 10 || b > 99 {
+					t.Fatalf("%s out of range: %d + %d", tc.name, a, b)
+				}
+				if (a%10)+(b%10) >= 10 || (a/10)+(b/10) >= 10 {
+					carries++
+				}
+			}
+			if carries == 0 {
+				t.Fatalf("%s unexpectedly suppressed carries in ordinary arith.add.double", tc.name)
+			}
+		})
+	}
+}

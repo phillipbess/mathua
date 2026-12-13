@@ -59,6 +59,10 @@ test('new guest sees one native check and resumes the same question after reload
   for (const [width, height] of [[390, 844], [768, 1024], [1280, 800], [320, 640]]) {
     await page.setViewportSize({ width, height })
     await photo(page, 'home-' + width)
+    await first.hover()
+    // The standard shell's pale blue link hover disappears on the gold action.
+    await expect(first).toHaveCSS('color', 'rgb(19, 35, 67)')
+    await page.mouse.move(1, 1)
   }
   await first.focus()
   await page.keyboard.press('Enter')

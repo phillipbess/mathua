@@ -386,24 +386,24 @@ func (e *Engine) recommendNext(studentID string, exclude []string, dueCount func
 	// moment ago, which on a thin concept is a repeat of the same situation.
 	var lastConceptID string
 	var lastAttempted time.Time
-	placementOnly := e.grade4 && diagnosticCompleted && len(progress) > 0
+	hasPlacement := false
 	for _, p := range progress {
 		// Placement writes one timestamp for the entire batch. Iteration
 		// order cannot tell us what was last served for actual practice.
 		if e.grade4 && p.PlacementSeeded && p.Attempts == 0 {
+			hasPlacement = true
 			continue
 		}
-		placementOnly = false
 		if p.LastAttempted != nil && p.LastAttempted.After(lastAttempted) {
 			lastAttempted = *p.LastAttempted
 			lastConceptID = p.ConceptID
 		}
 	}
 
-	// For a fresh placement, ApplyGoalResults narrowed the active path to
-	// the probed concepts. That path is in memory. After restart, remove
-	// empty catalog placeholders so the same skills still count as new.
-	if placementOnly {
+	// ApplyGoalResults narrows the active path in memory. After restart,
+	// empty catalog placeholders would turn unstarted skills into resume
+	// candidates, even after the first quiz. Keep all real progress rows.
+	if diagnosticCompleted && hasPlacement {
 		for cid := range snapshots {
 			if progress[cid] == nil {
 				delete(snapshots, cid)

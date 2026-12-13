@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import LearnPage from '../app/learn/page'
+import * as auth from '../lib/auth'
 import type { Shelf } from '../lib/nextUp'
 
 const { fetchShelf } = vi.hoisted(() => ({ fetchShelf: vi.fn() }))
@@ -44,6 +45,19 @@ beforeEach(() => {
 // Both are false statements about a learner's work, and both hid the fact that
 // nothing had been read at all.
 describe('the learn entry point', () => {
+  it('starts guest setup on mount before any retry in the standard shell', async () => {
+    const guest = vi.spyOn(auth, 'ensureGuestToken').mockResolvedValue('guest')
+    fetchShelf.mockResolvedValue(shelf)
+    try {
+      render(<LearnPage />)
+      expect(guest).toHaveBeenCalledTimes(1)
+      await screen.findByText('Beta')
+      expect(guest).toHaveBeenCalledTimes(1)
+    } finally {
+      guest.mockRestore()
+    }
+  })
+
   it('says the queue could not be read, not that there is nothing to do', async () => {
     fetchShelf.mockRejectedValue(new Error('offline'))
     render(<LearnPage />)
