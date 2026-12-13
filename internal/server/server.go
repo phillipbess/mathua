@@ -599,6 +599,7 @@ func (s *Server) Register(mux *http.ServeMux) {
 	mux.HandleFunc("/api/lessons/", logRequest(cors(s.optionalAuthMiddleware(s.handleLessonConcept))))
 	if s.grade4 {
 		mux.HandleFunc("/api/study/lantern", logRequest(cors(s.optionalAuthMiddleware(s.writeLimiter.middleware(s.handleLanternGuide)))))
+		mux.HandleFunc("/api/admin/lantern/evidence", logRequest(cors(s.requirePermission(admin.UsersRead, s.handleLanternEvidence))))
 	}
 	mux.HandleFunc("/api/study/answer", logRequest(cors(s.optionalAuthMiddleware(s.writeLimiter.middleware(gradingTimeout(gradingDeadline, s.handleStudyAnswer))))))
 	// Report creation only. Listing and resolving reports is administration now and lives under
@@ -2195,7 +2196,7 @@ func (s *Server) handleLessonConcept(w http.ResponseWriter, r *http.Request) {
 			writeError(w, "lesson identity required", 401)
 			return
 		}
-		writeJSON(w, map[string]any{"concept_id": conceptID, "questions": []qInfo{}, "lantern": prompt.display()})
+		writeJSON(w, map[string]any{"concept_id": conceptID, "questions": []qInfo{}, "lantern": s.displayLantern(id, prompt)})
 		return
 	}
 	// Try DB first (filtered by exclude so retries vary)
@@ -3618,6 +3619,16 @@ func (s *Server) quizActive(studentID string) bool {
 
 // writeQuizSessionStart answers with the pending question of session.
 func (s *Server) writeQuizSessionStart(w http.ResponseWriter, sess *quiz.Session, studentID string) {
+	if s.grade4 && sess.Lantern != nil {
+		if sess.Lantern.Pending {
+			if err := s.serveLanternForm(sess); err != nil {
+				writeError(w, "Your work is saved. Try opening the next question again.", 500)
+				return
+			}
+		}
+		s.writeLanternQuestion(w, sess, "", nil)
+		return
+	}
 	sess.Lock()
 	prob := sess.LastProblem
 	cid := sess.LastConceptID
@@ -4380,9 +4391,15 @@ func (s *Server) handleQuizSession(w http.ResponseWriter, r *http.Request) {
 	}
 	var req struct {
 		StudentID string `json:"student_id"`
+		Purpose   string `json:"purpose"`
 	}
 	_ = decodeJSON(w, r, &req)
 	authStudentID, _ := r.Context().Value(authStudentKey{}).(string)
+	lesson := s.grade4 && req.Purpose == "lantern"
+	if lesson && authStudentID == "" {
+		writeError(w, "Start with your own profile.", 401)
+		return
+	}
 	if authStudentID != "" && req.StudentID != "" && req.StudentID != authStudentID {
 		writeError(w, "student_id does not match authenticated user", 403)
 		return
@@ -4404,6 +4421,10 @@ func (s *Server) handleQuizSession(w http.ResponseWriter, r *http.Request) {
 		s.mu.Unlock()
 		if existing != nil {
 			s.writeQuizSessionStart(w, existing, studentID)
+			return
+		}
+		if lesson {
+			s.startLanternAssessment(w, studentID)
 			return
 		}
 		due, err := s.eng.QuizDue(studentID)
@@ -4511,14 +4532,17 @@ func (s *Server) handleQuizAnswer(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req struct {
-		SessionID string  `json:"session_id"`
-		Clue      bool    `json:"clue"`
-		Question  string  `json:"question"`
-		ConceptID string  `json:"concept_id"`
-		Answer    string  `json:"answer"`
-		Elapsed   float64 `json:"elapsed"`
-		StudentID string  `json:"student_id"`
-		DontKnow  bool    `json:"dont_know"`
+		SessionID string   `json:"session_id"`
+		Clue      bool     `json:"clue"`
+		Question  string   `json:"question"`
+		ItemID    string   `json:"item_id"`
+		Choice    string   `json:"choice"`
+		Counts    []string `json:"counts"`
+		ConceptID string   `json:"concept_id"`
+		Answer    string   `json:"answer"`
+		Elapsed   float64  `json:"elapsed"`
+		StudentID string   `json:"student_id"`
+		DontKnow  bool     `json:"dont_know"`
 	}
 	if err := decodeJSON(w, r, &req); err != nil {
 		writeError(w, "invalid request", 400)
@@ -4567,11 +4591,28 @@ func (s *Server) handleQuizAnswer(w http.ResponseWriter, r *http.Request) {
 		writeError(w, "quiz session does not belong to authenticated user", 403)
 		return
 	}
+	if s.grade4 && sess.Lantern != nil {
+		if authStudentID == "" || authStudentID != sess.StudentID {
+			writeError(w, "Please reopen your own check.", 403)
+			return
+		}
+		if req.DontKnow {
+			writeError(w, "Ask for a clue to practice this question.", 400)
+			return
+		}
+		draft := quiz.LanternDraft{Answer: req.Answer, Choice: req.Choice, Counts: req.Counts}
+		s.answerLanternAssessment(w, sess, req.ItemID, req.Question, draft, req.Clue, req.Elapsed)
+		return
+	}
 	if s.grade4 && req.Clue && (sess.StudentID == "" || req.ConceptID != productConcept) {
 		writeError(w, "practice unavailable", 400)
 		return
 	}
 	if s.grade4 && sess.StudentID != "" && req.ConceptID == productConcept {
+		if !req.Clue && !req.DontKnow && !validLanternCount(req.Answer) {
+			invalidLessonInput(w, false)
+			return
+		}
 		if s.handleProductPractice(w, sess, req.Question, req.Answer, req.Clue, req.DontKnow) {
 			return
 		}
@@ -4770,6 +4811,10 @@ func (s *Server) handleQuizSkip(w http.ResponseWriter, r *http.Request) {
 	}
 	if authStudentID != "" && sess.StudentID != "" && sess.StudentID != authStudentID {
 		writeError(w, "quiz session does not belong to authenticated user", 403)
+		return
+	}
+	if s.grade4 && sess.Lantern != nil {
+		writeError(w, "Ask for a clue or return to this check later.", 409)
 		return
 	}
 	qEng := quiz.NewEngine(s.eng.GetDAG(), s.eng.GetGeneratorRegistry())

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"hash/fnv"
 	"log"
+	"os"
 	"regexp"
 	"sort"
 	"strings"
@@ -222,6 +223,7 @@ type AnswerResult struct {
 }
 
 type Engine struct {
+	grade4   bool
 	dag      *concepts.DAG
 	repo     storage.Repository
 	sched    *scheduler.Scheduler
@@ -322,6 +324,7 @@ func WithEffortPolicy(cfg xppolicy.Config) Option {
 
 func New(repo storage.Repository, dag *concepts.DAG, reg *generator.Registry, ll *lessons.Loader, planner *planning.Planner, opts ...Option) *Engine {
 	e := &Engine{
+		grade4:        os.Getenv("MATHUA_GRADE4") == "1",
 		dag:           dag,
 		repo:          repo,
 		sched:         scheduler.New(dag),
@@ -1283,6 +1286,11 @@ func diagramForConcept(id string) string {
 
 // gradeAnswer uses the generator's own grader when available, otherwise falls back to the type-based router.
 func (e *Engine) gradeAnswer(conceptID string, expectedAnswer, userAnswer string) grader.Result {
+	// The ordinary numeric list grader sorts its inputs. Here each count
+	// belongs to a specific term chosen on the served question.
+	if e.grade4 && conceptID == quiz.LanternConcept && strings.HasPrefix(expectedAnswer, "split,") {
+		return e.gr.Grade(grader.GradingTuple, expectedAnswer, userAnswer)
+	}
 	gradingType := grader.GradingNumeric
 	if c := e.dag.Concept(conceptID); c != nil {
 		gradingType = grader.GradingType(c.GradingType)
@@ -1962,6 +1970,16 @@ func (e *Engine) SubmitQuizDontKnowWithCompletion(studentID, conceptID, expected
 	return e.submitAnswerWithTask(studentID, conceptID, "", expected, elapsedSeconds, TaskQuiz, false, true, questionText, "", "", difficulty, taskID, complete)
 }
 
+// SubmitLanternCheck grades the served lesson item atomically. Its identity
+// belongs to the server. A study submission commits the attempt, progress
+// and XP together. Completing this check never resets the routine quiz gate.
+func (e *Engine) SubmitLanternCheck(studentID, itemID, question, expected, answer string, elapsed float64) (*AnswerResult, error) {
+	if !e.grade4 || studentID == "" || itemID == "" {
+		return nil, ErrNoActiveQuestion
+	}
+	return e.submitAnswerWithTask(studentID, quiz.LanternConcept, answer, expected, elapsed, TaskQuiz, false, false, question, itemID, "lesson_quiz", nil, "", false)
+}
+
 // SubmitTimedQuizAnswer grades one answer in a durable timed run. It uses the
 // same mastery and XP path as a mastery check, but records the answer under the
 // timed_quiz submission namespace and never moves FSRS: only spaced review does
@@ -2219,12 +2237,18 @@ func (e *Engine) submitAnswerWithTask(studentID, conceptID, answer, expected str
 	if taskID != "" {
 		effortTaskID = taskID
 	}
+	// Windows can return the same timestamp for two distinct quiz answers.
+	// The native row already has a unique identity, including on that tick.
+	effortKey := ga.attemptID
+	if e.grade4 && taskType == TaskQuiz && xpAttemptID > 0 {
+		effortKey = fmt.Sprintf("quiz-attempt:%d", xpAttemptID)
+	}
 	effortAssess := e.assessEffort(effortObservation{
 		StudentID:     studentID,
 		TaskKind:      effortKind,
 		TaskID:        effortTaskID,
 		ConceptID:     conceptID,
-		AttemptKey:    ga.attemptID,
+		AttemptKey:    effortKey,
 		Answer:        answer,
 		Correct:       gr.Correct,
 		DontKnow:      dontKnow,
@@ -2279,6 +2303,9 @@ func operationOrDefault(operation string) string {
 }
 
 func xpReasonForOperation(operation string) string {
+	if operation == "lesson_quiz" {
+		return "quiz"
+	}
 	if operation == "timed_quiz" {
 		return "timed_quiz"
 	}
@@ -4125,6 +4152,17 @@ func (e *Engine) computeGradedAttempt(progress *storage.ConceptProgress, o grade
 	}
 	newStatus := e.machine.Next(mastery.Status(progress.Status), ctx)
 	oldStatus := progress.Status
+	if e.grade4 && o.conceptID == quiz.LanternConcept && newStatus == mastery.StatusMastered && oldStatus != string(mastery.StatusMastered) {
+		rows, err := e.repo.GetAttemptsForStudent(o.studentID)
+		if err != nil {
+			return "", mastery.Evidence{}, nil, nil, err
+		}
+		coverage := quiz.EvidenceForLantern(rows)
+		coverage.Observe(storage.AttemptEntry{ConceptID: o.conceptID, Source: o.source, Question: o.questionText, Correct: o.correct, Timestamp: nowUTC()})
+		if !coverage.Complete() {
+			newStatus = mastery.Status(oldStatus)
+		}
+	}
 	progress.Status = string(newStatus)
 	advanced := newStatus != mastery.Status(oldStatus)
 

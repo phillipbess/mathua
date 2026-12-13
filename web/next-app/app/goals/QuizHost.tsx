@@ -8,7 +8,8 @@ import Loading from '../../components/Loading'
 import SectionHeader from '../../components/SectionHeader'
 import BriefingCard, { QUIZ_BRIEFING } from '../../components/BriefingCard'
 import ReportButton from '../../components/ReportButton'
-import { type ProductPractice, startQuizSession, submitQuizAnswer, skipQuizQuestion } from '../../lib/api'
+import { type LanternCheckState, type ProductPractice, startQuizSession, submitQuizAnswer, skipQuizQuestion } from '../../lib/api'
+import LanternCheck, { LanternCheckIntro, LanternCheckUnavailable } from './LanternCheck'
 import { formatForGradingType, formatForQuestion, type AnswerFormat, type QuestionFormatFields } from '../../lib/answerFormat'
 import ChoiceOptions from '../../components/ChoiceOptions'
 import { stemWithoutChoices } from '../../lib/choices'
@@ -54,9 +55,17 @@ function isNoQuizCandidates(err: unknown): boolean {
 // with the server measuring each question, and on its own grading path. The
 // anonymous demo remains ungated because it writes no XP or mastery.
 // Self-contained so the goals page only mounts it.
-export default function QuizHost() {
+export default function QuizHost({ lesson }: { lesson?: 'lantern' } = {}) {
   const [phase, setPhase] = useState<Phase>('intro')
   const [loading, setLoading] = useState(false)
+  const [lessonState, setLessonState] = useState<{
+    sessionId: string
+    conceptId: string
+    state: LanternCheckState
+    done: boolean
+    nonce: number
+  } | null>(null)
+  const startInFlight = useRef(false)
   // Carried separately from the phase so the failed screen can say what went
   // wrong without pretending the quiz is over.
   const [startError, setStartError] = useState('')
@@ -113,13 +122,30 @@ export default function QuizHost() {
   } | null>(null)
 
   async function startQuiz() {
+    if (startInFlight.current) return
+    startInFlight.current = true
     setPhase('loading')
     setLoading(true)
     setStartError('')
     setStartBlocked(false)
     setStartNoCandidates(false)
     try {
-      const res = await startQuizSession()
+      const res = lesson === 'lantern'
+        ? await startQuizSession({ purpose: 'lantern' })
+        : await startQuizSession()
+      if (res.lesson) {
+        const returnedLesson = res.lesson
+        setLessonState(prev => ({
+          sessionId: res.session_id,
+          conceptId: res.concept_id || '',
+          state: returnedLesson,
+          done: !!res.done || returnedLesson.phase === 'complete',
+          nonce: (prev?.nonce ?? 0) + 1,
+        }))
+        setPhase('quiz')
+        return
+      }
+      setLessonState(null)
       if (res.done) {
         setPhase('done')
         return
@@ -153,6 +179,20 @@ export default function QuizHost() {
       setFinished(false)
       setPhase('quiz')
     } catch (e) {
+      setLessonState(null)
+      if (lesson === 'lantern') {
+        if (isQuizNotDue(e) || isNoQuizCandidates(e)) {
+          const msg = typeof e === 'object' && e !== null && 'serverMessage' in e && typeof (e as { serverMessage?: unknown }).serverMessage === 'string'
+            ? (e as { serverMessage: string }).serverMessage.trim()
+            : ''
+          setStartBlocked(true)
+          setStartError(msg || 'This check is not ready right now. Head back to Learn and come back when you are ready.')
+        } else {
+          setStartError('We could not open this check right now. Please try again or head back to Learn.')
+        }
+        setPhase('failed')
+        return
+      }
       if (isQuizNotDue(e)) {
         toast.error('Mastery check not due yet.')
         setStartBlocked(true)
@@ -167,6 +207,7 @@ export default function QuizHost() {
       }
       setPhase('failed')
     } finally {
+      startInFlight.current = false
       setLoading(false)
     }
   }
@@ -196,11 +237,17 @@ export default function QuizHost() {
         ? await submitQuizAnswer(...args, { question: quizQuestion, clue })
         : await submitQuizAnswer(...args)
       setNote('')
+      if (data.invalid_count || data.invalid_split) {
+        setNote(data.error || 'Enter one whole number.')
+        setLoading(false)
+        return
+      }
       if (data.practice || data.replacement) {
         setPractice(data.practice)
         setQuizClosedBook(!data.practice)
         if (data.solution) {
-          setNote(data.practice_correct ? 'You got it in practice.' : `The practice total was ${data.solution}.`)
+          const verdict = data.practice_correct ? 'You got it in practice.' : `The practice total was ${data.solution}.`
+          setNote(data.replacement ? verdict + ' Try this fresh one on your own.' : verdict)
         }
         if (data.replacement) {
           setQuizQuestion(data.replacement)
@@ -325,6 +372,9 @@ export default function QuizHost() {
   }
 
   if (phase === 'intro') {
+    if (lesson === 'lantern') {
+      return <LanternCheckIntro loading={loading} onStart={() => { void startQuiz() }} />
+    }
     return (
       <>
         <SectionHeader label="Quiz" title="Mastery check" />
@@ -354,6 +404,16 @@ export default function QuizHost() {
   }
 
   if (phase === 'failed') {
+    if (lesson === 'lantern') {
+      return (
+        <LanternCheckUnavailable
+          blocked={startBlocked || startNoCandidates}
+          message={startError || 'This check could not be opened.'}
+          loading={loading}
+          onRetry={() => { void startQuiz() }}
+        />
+      )
+    }
     return (
       <div className="max-w-2xl mx-auto text-center">
         <SectionHeader label="Quiz" title={startBlocked ? 'Mastery check not due yet' : startNoCandidates ? 'No mastery check ready yet' : 'Quiz could not start'} />
@@ -439,6 +499,19 @@ export default function QuizHost() {
     )
   }
 
+  if (phase === 'quiz' && lessonState) {
+    return (
+      <LanternCheck
+        key={`${lessonState.sessionId}:${lessonState.nonce}`}
+        sessionId={lessonState.sessionId}
+        conceptId={lessonState.conceptId}
+        initial={lessonState.state}
+        initialDone={lessonState.done}
+        onReopen={startQuiz}
+      />
+    )
+  }
+
   return (
     <>
       <SectionHeader label={practice ? 'Guided practice' : `Quiz question ${quizCount}${quizQuestionsTotal > 0 ? ` of ${quizQuestionsTotal}` : ''}`} title={quizConceptName} />
@@ -458,7 +531,7 @@ export default function QuizHost() {
             <KatexContent className="text-mathua-primary text-lg font-mono font-light whitespace-pre-wrap break-words">{stemWithoutChoices(quizQuestion)}</KatexContent>
           </div>}
           <ChoiceOptions question={quizQuestion} value={quizAnswerInput} onPick={setQuizAnswerInput} disabled={loading} />
-          {note && <p role="status" className="mb-3">{note} {!practice && 'Try this fresh one on your own.'}</p>}
+          {note && <p role="status" className="mb-3">{note}</p>}
           {practice && <LanternClue {...practice} />}
           {practice?.model ? (
             <button type="button" disabled={loading} onClick={() => void skipQuiz()} className="h-12 px-6 border border-mathua-blue">Continue without scoring this one</button>

@@ -9,7 +9,6 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"syscall"
 	"testing"
 	"time"
 
@@ -424,15 +423,6 @@ func ms(d time.Duration) float64 { return float64(d) / float64(time.Millisecond)
 func isLockError(err error) bool {
 	s := strings.ToLower(err.Error())
 	return strings.Contains(s, "locked") || strings.Contains(s, "busy") || strings.Contains(s, "deadlock") || strings.Contains(s, "timeout")
-}
-
-func cpuTime() (time.Duration, time.Duration) {
-	var ru syscall.Rusage
-	if err := syscall.Getrusage(syscall.RUSAGE_SELF, &ru); err != nil {
-		return 0, 0
-	}
-	return time.Duration(ru.Utime.Sec)*time.Second + time.Duration(ru.Utime.Usec)*time.Microsecond,
-		time.Duration(ru.Stime.Sec)*time.Second + time.Duration(ru.Stime.Usec)*time.Microsecond
 }
 
 func rssMB() float64 {

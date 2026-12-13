@@ -12,6 +12,7 @@ import { API_BASE, searchAdminUsers, setUserRole, getErrorMessage, type AdminUse
 import { dicebearUrl, isDicebearStyle } from '../../../lib/dicebear'
 import { useAuthState } from '../../../hooks/useAuthState'
 import { useAdminMe } from '../../../hooks/useAdminMe'
+import LessonEvidence from './LessonEvidence'
 
 // Account administration, and the only place an administrator is made or un-made.
 //
@@ -286,6 +287,7 @@ export default function AdminUsersPage() {
                             <div className="mt-0.5 truncate font-mono text-[10px] text-mathua-muted" title={u.id}>
                               @{u.username || 'no username'} · {u.id}
                             </div>
+                            {process.env.MATHUA_GRADE4 === '1' && <LessonEvidence key={u.id} student={u.id} />}
                             <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 font-mono text-[10px] text-mathua-muted">
                               {u.created_at && (
                                 <time dateTime={u.created_at} title={u.created_at}>

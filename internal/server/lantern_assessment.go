@@ -1,0 +1,201 @@
+package server
+
+import (
+	"fmt"
+	"net/http"
+	"time"
+
+	"github.com/chuma-beep/mathua/internal/generator/arithmetic"
+	"github.com/chuma-beep/mathua/internal/quiz"
+)
+
+func (s *Server) serveLanternForm(sess *quiz.Session) error {
+	c := sess.Lantern
+	f := c.Forms[sess.Index]
+	item := newUUID()
+	p := arithmetic.MultiplicationProblem(f.Width, f.Rows)
+	p.Question = f.Prompt()
+	if f.Dimension == quiz.Reasoning {
+		p.Answer, _ = splitProductAnswer(f.Split(), f.PartialCounts())
+	}
+	if err := s.rememberLantern(sess.StudentID, lanternExposure{Question: p.Question, ItemID: item}); err != nil {
+		return err
+	}
+	c.Choices = lanternChoices(f)
+	c.Pending = false
+	c.ItemID = item
+	c.Draft = quiz.LanternDraft{}
+	c.Guided, c.AfterMiss = false, false
+	sess.LastProblem = &p
+	sess.LastConceptID = productConcept
+	sess.QuestionStarted = time.Now().UTC()
+	return nil
+}
+
+func currentLanternIndex(sess *quiz.Session) int {
+	pos := sess.Index
+	if sess.Lantern.AfterMiss {
+		pos--
+	}
+	return pos
+}
+
+func guideLanternForm(f quiz.LanternForm) string {
+	split := f.Split()
+	tens, ones := split[0][1], split[1][1]
+	switch f.Dimension {
+	case quiz.Application:
+		return fmt.Sprintf("There are %d equal trays. Count the muffins in groups of %d first, then count the %d extra muffins on each tray.", f.Rows, tens, ones)
+	case quiz.Reasoning:
+		return fmt.Sprintf("Split each row into %d lights and %d lights. Each row has both parts. Count each part across all %d rows.", tens, ones, f.Rows)
+	default:
+		return fmt.Sprintf("Break %d into %d and %d. Find %d groups of each part, then add the two counts.", f.Width, tens, ones, f.Rows)
+	}
+}
+
+func (s *Server) writeLanternQuestion(w http.ResponseWriter, sess *quiz.Session, feedback string, correct *bool) {
+	c := sess.Lantern
+	index := currentLanternIndex(sess)
+	f := c.Forms[index]
+	state := map[string]any{"phase": "question", "position": index + 1, "total": len(c.Forms), "item_id": c.ItemID, "prompt": f.Prompt(), "unit": f.Unit()}
+	if c.Guided {
+		state["phase"] = "practice"
+		state["draft"] = c.Draft
+		state["guidance"] = guideLanternForm(f)
+	}
+	if len(c.Choices) > 0 {
+		options := make([]map[string]any, 0, len(c.Choices))
+		for _, o := range c.Choices {
+			options = append(options, map[string]any{"id": o.ID, "terms": [2]string{lanternTerm(o.Terms[0]), lanternTerm(o.Terms[1])}})
+		}
+		state["options"] = options
+	}
+	out := map[string]any{"session_id": sess.ID, "concept_id": productConcept, "grade4": true, "closed_book": !c.Guided, "lesson": state, "done": false}
+	if feedback != "" {
+		out["feedback"] = feedback
+	}
+	if correct != nil {
+		out["correct"] = *correct
+	}
+	writeJSON(w, out)
+}
+
+func invalidLessonInput(w http.ResponseWriter, split bool) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusBadRequest)
+	if split {
+		writeJSON(w, map[string]any{"invalid_split": true, "error": "Choose an expression and enter one whole number for each part."})
+	} else {
+		writeJSON(w, map[string]any{"invalid_count": true, "error": "Enter one whole number."})
+	}
+}
+
+func (s *Server) answerLanternAssessment(w http.ResponseWriter, sess *quiz.Session, item, question string, draft quiz.LanternDraft, clue bool, elapsed float64) {
+	c := sess.Lantern
+	if c.Pending || c.ItemID != item || sess.LastProblem.Question != question {
+		writeError(w, "This question has changed. Reopen your check.", 409)
+		return
+	}
+	if len(draft.Choice) > 32 || len(draft.Counts) > 2 || len(draft.Answer) > 512 {
+		invalidLessonInput(w, len(c.Choices) > 0)
+		return
+	}
+	for _, n := range draft.Counts {
+		if len(n) > maxLanternCountLen {
+			invalidLessonInput(w, true)
+			return
+		}
+	}
+	if clue {
+		if !c.Guided {
+			if err := s.rememberLantern(sess.StudentID, lanternExposure{ItemID: item, Clue: &draft}); err != nil {
+				writeError(w, "Could not save your work.", 500)
+				return
+			}
+			c.Guided = true
+			c.Draft = draft
+			sess.Practice = append(sess.Practice, quiz.PracticeItem{Question: question, Draft: draft.Answer})
+		}
+		s.writeLanternQuestion(w, sess, "", nil)
+		return
+	}
+	answer, valid := lanternResponse(c, draft)
+	if !valid {
+		invalidLessonInput(w, len(c.Choices) > 0)
+		return
+	}
+	expected := sess.LastProblem.Answer
+	q := quiz.NewEngine(s.eng.GetDAG(), s.eng.GetGeneratorRegistry())
+	feedback := "Previous answer correct."
+	if c.Guided {
+		grade := s.eng.GradeAnswerForQuestion(productConcept, question, expected, answer)
+		if grade.Unavailable {
+			writeError(w, "We couldn’t check that answer. Please try again.", 503)
+			return
+		}
+		if !grade.Correct {
+			c.Draft = draft
+			s.writeLanternQuestion(w, sess, "Check each part and try again.", nil)
+			return
+		}
+		if err := s.rememberLantern(sess.StudentID, lanternExposure{ItemID: item, Correction: answer}); err != nil {
+			writeError(w, "Could not save your practice.", 500)
+			return
+		}
+		sess.Practice[len(sess.Practice)-1].Answer = answer
+		if !c.AfterMiss {
+			q.SkipQuestion(sess)
+		}
+		feedback = "Practice complete."
+	} else {
+		elapsed = effectiveAnswerElapsed(elapsed, sess.QuestionElapsed(time.Now()))
+		if elapsed < MinAnswerSeconds {
+			writeError(w, "Give the question a moment and try again.", 400)
+			return
+		}
+		result, err := s.eng.SubmitLanternCheck(sess.StudentID, c.ItemID, question, expected, answer, elapsed)
+		if err != nil || result == nil || result.Ungraded {
+			writeError(w, "Could not save your answer. Please try again.", 503)
+			return
+		}
+		q.RecordAnswer(sess, productConcept, result.Correct)
+		if !result.Correct {
+			// The first response is already committed. A correction can never
+			// overwrite it, score a second result or duplicate the original post.
+			c.Guided, c.AfterMiss = true, true
+			c.Draft = quiz.LanternDraft{}
+			sess.Practice = append(sess.Practice, quiz.PracticeItem{Question: question})
+			s.writeLanternQuestion(w, sess, "Let’s work through this one together.", &result.Correct)
+			return
+		}
+	}
+	wasIndependent := !c.Guided
+	var correct *bool
+	if wasIndependent {
+		correct = &wasIndependent
+	}
+	if q.IsComplete(sess) {
+		s.mu.Lock()
+		delete(s.quizSessions, sess.ID)
+		delete(s.quizCreated, sess.ID)
+		s.mu.Unlock()
+		guidance := "Your answers are saved. Let’s see what’s next."
+		if len(sess.Practice) > 0 {
+			guidance = "You worked through a tricky part. We’ll check it again with a fresh question."
+		}
+		out := map[string]any{"done": true, "session_id": sess.ID, "concept_id": productConcept, "feedback": feedback, "lesson": map[string]any{
+			"phase": "complete", "position": len(c.Forms), "total": len(c.Forms), "guidance": guidance, "next_href": "/learn", "next_label": "Back to Learn",
+		}}
+		if correct != nil {
+			out["correct"] = *correct
+		}
+		writeJSON(w, out)
+		return
+	}
+	c.Pending = true
+	if err := s.serveLanternForm(sess); err != nil {
+		writeError(w, "Your work is saved. Reopen your check for the next question.", 500)
+		return
+	}
+	s.writeLanternQuestion(w, sess, feedback, correct)
+}

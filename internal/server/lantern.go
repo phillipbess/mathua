@@ -99,28 +99,30 @@ type lanternItemRecord struct {
 
 // The cursor records the teaching prompt, never a pass for a prerequisite.
 type lanternPage struct {
-	Revision       uint64                       `json:"revision,omitempty"`
-	CheckedFact6   int64                        `json:"checked_fact6,omitempty"`
-	CheckedTens    int64                        `json:"checked_tens,omitempty"`
-	Step           string                       `json:"step"`
-	First          string                       `json:"first,omitempty"`
-	Draft          string                       `json:"draft,omitempty"`
-	Method         string                       `json:"method,omitempty"`
-	HintShown      bool                         `json:"hint_shown,omitempty"`
-	Reason         string                       `json:"reason,omitempty"`
-	Evidence       []string                     `json:"evidence,omitempty"`
-	NextHref       string                       `json:"next_href,omitempty"`
-	NextLabel      string                       `json:"next_label,omitempty"`
-	Rows           int                          `json:"rows,omitempty"`
-	Width          int                          `json:"width,omitempty"`
-	Assisted       bool                         `json:"assisted,omitempty"`
-	Repaired       bool                         `json:"repaired,omitempty"`
-	ExampleShown   bool                         `json:"example_shown,omitempty"`
-	Wall23Done     bool                         `json:"wall23_done,omitempty"`
-	Wall23First    string                       `json:"wall23_first,omitempty"`
-	Wall23Assisted bool                         `json:"wall23_assisted,omitempty"`
-	Wall23Repaired bool                         `json:"wall23_repaired,omitempty"`
-	Items          map[string]lanternItemRecord `json:"items,omitempty"`
+	AssessmentHref  string                       `json:"assessment_href,omitempty"`
+	AssessmentLabel string                       `json:"assessment_label,omitempty"`
+	Revision        uint64                       `json:"revision,omitempty"`
+	CheckedFact6    int64                        `json:"checked_fact6,omitempty"`
+	CheckedTens     int64                        `json:"checked_tens,omitempty"`
+	Step            string                       `json:"step"`
+	First           string                       `json:"first,omitempty"`
+	Draft           string                       `json:"draft,omitempty"`
+	Method          string                       `json:"method,omitempty"`
+	HintShown       bool                         `json:"hint_shown,omitempty"`
+	Reason          string                       `json:"reason,omitempty"`
+	Evidence        []string                     `json:"evidence,omitempty"`
+	NextHref        string                       `json:"next_href,omitempty"`
+	NextLabel       string                       `json:"next_label,omitempty"`
+	Rows            int                          `json:"rows,omitempty"`
+	Width           int                          `json:"width,omitempty"`
+	Assisted        bool                         `json:"assisted,omitempty"`
+	Repaired        bool                         `json:"repaired,omitempty"`
+	ExampleShown    bool                         `json:"example_shown,omitempty"`
+	Wall23Done      bool                         `json:"wall23_done,omitempty"`
+	Wall23First     string                       `json:"wall23_first,omitempty"`
+	Wall23Assisted  bool                         `json:"wall23_assisted,omitempty"`
+	Wall23Repaired  bool                         `json:"wall23_repaired,omitempty"`
+	Items           map[string]lanternItemRecord `json:"items,omitempty"`
 }
 
 type lanternSelection struct {
@@ -778,7 +780,7 @@ func (s *Server) handleLanternGuide(w http.ResponseWriter, r *http.Request) {
 	}
 	// A late save from before a hint or a miss can name the same step.
 	if req.Step != page.Step || (action == "draft" && req.Revision != page.Revision) {
-		writeJSON(w, map[string]any{"lantern": page.display()})
+		writeJSON(w, map[string]any{"lantern": s.displayLantern(id, page)})
 		return
 	}
 	if (action == "" || action == "answer") && isNumericLanternStep(page.Step) && !validLanternCount(req.Answer) {
@@ -812,7 +814,7 @@ func (s *Server) handleLanternGuide(w http.ResponseWriter, r *http.Request) {
 			writeError(w, "could not save practice", 500)
 			return
 		}
-		writeJSON(w, map[string]any{"lantern": page.display()})
+		writeJSON(w, map[string]any{"lantern": s.displayLantern(id, page)})
 		return
 	}
 	// Explanations are navigation only. No model or practice answer enters
@@ -830,7 +832,7 @@ func (s *Server) handleLanternGuide(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.populateNextAction(id, &page)
-	writeJSON(w, map[string]any{"correct": correct, "lantern": page.display()})
+	writeJSON(w, map[string]any{"correct": correct, "lantern": s.displayLantern(id, page)})
 }
 
 // A new miss recorded while the guided wall was open needs a fresh check.

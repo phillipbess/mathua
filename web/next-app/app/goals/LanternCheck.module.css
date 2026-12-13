@@ -1,0 +1,249 @@
+.card {
+  max-width: 520px;
+  margin: auto;
+  border-radius: 24px;
+  overflow: hidden;
+  color: #f6f8ff;
+  background: linear-gradient(#111b35 30%, #19284a);
+  box-shadow: 0 16px 42px #07173529;
+  font-family: system-ui, sans-serif;
+}
+.ridge { display: block; width: 100%; height: 84px; }
+.body { padding: 14px clamp(16px, 4vw, 32px) 20px; }
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 10px;
+}
+.kicker {
+  font-size: 11px;
+  letter-spacing: .16em;
+  text-transform: uppercase;
+  color: #ffd496;
+  font-weight: 700;
+}
+.badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 650;
+  color: #dbeeff;
+  background: #142241;
+  border: 1px solid #4c628e;
+}
+.practiceBadge {
+  color: #1a1c32;
+  background: #ffd18b;
+  border-color: #ffd18b;
+}
+.card h2 {
+  margin: 10px 0 12px;
+  color: #fff9ea;
+  font: 500 clamp(21px, 5vw, 29px)/1.22 Georgia, serif;
+}
+.card .splitPrompt {
+  margin: 8px 0 10px;
+  font: 500 clamp(18px, 4.6vw, 24px)/1.24 Georgia, serif;
+}
+.card p {
+  margin: 10px 0;
+  color: #f2f6ff;
+  font: 500 16px/1.48 system-ui, sans-serif;
+}
+.introList {
+  margin: 12px 0 4px;
+  padding-left: 18px;
+  color: #dbe7ff;
+  font: 500 15px/1.5 system-ui, sans-serif;
+}
+.introList li { margin: 6px 0; }
+.statusNote {
+  margin: 8px 0 0;
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: #10203d;
+  border: 1px solid #4c628e;
+  color: #dbeeff;
+  font-size: 13px;
+  line-height: 1.35;
+}
+.guidance {
+  margin: 10px 0 12px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: #101e3b;
+  border: 1px solid #4c628e;
+  color: #dbeeff;
+  font-size: 15px;
+  line-height: 1.45;
+}
+.notice {
+  margin: 8px 0;
+  color: #ffdcaa;
+  font-size: 14px;
+  line-height: 1.38;
+}
+.fieldBlock {
+  margin-top: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.fieldLabel {
+  color: #dbe7ff;
+  font: 600 14px/1.3 system-ui, sans-serif;
+}
+.inputRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.inputWrap { flex: 1 1 auto; min-width: 0; }
+.unitTag {
+  flex: none;
+  color: #ffe0a6;
+  font: 600 14px/1.2 system-ui, sans-serif;
+}
+.card input[type="text"],
+.card input:not([type]) {
+  background: #fff;
+  color: #101d36;
+  height: 46px;
+  min-height: 44px;
+  font-size: 17px;
+  border-radius: 12px;
+  scroll-margin-bottom: 96px;
+}
+.choiceGroup {
+  border: 0;
+  margin: 8px 0 0;
+  padding: 0;
+}
+.choiceGroup legend { margin-bottom: 6px; }
+.choiceGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.choiceOption {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  min-width: 0;
+  padding: 8px 10px;
+  border-radius: 12px;
+  border: 1px solid #4c628e;
+  background: #142241;
+  color: #f6f8ff;
+  font: 600 15px/1.25 system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+.choiceOption span {
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+.choiceOption:hover { border-color: #7dddfa; background: #1a2d54; }
+.choiceSelected {
+  border-color: #ffd18b;
+  background: #1f335c;
+  box-shadow: 0 0 0 1px #ffd18b;
+}
+.choiceOption input[type="radio"] {
+  width: 17px;
+  height: 17px;
+  accent-color: #ffd18b;
+  flex: none;
+}
+.splitFields {
+  margin-top: 10px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.splitFields .fieldBlock { margin-top: 0; }
+.splitFields input[type="text"],
+.splitFields input:not([type]) {
+  height: 44px;
+  min-height: 44px;
+  padding: 0 10px;
+  font-size: 16px;
+}
+.card .primary,
+.card .secondary,
+.card .quiet {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 46px;
+  border-radius: 12px;
+  font: 650 16px/1.2 system-ui, sans-serif;
+  cursor: pointer;
+  scroll-margin-bottom: 96px;
+  text-decoration: none;
+}
+.card .primary {
+  margin-top: 12px;
+  padding: 8px 14px;
+  text-align: center;
+  color: #1a1c32;
+  background: #ffd18b;
+}
+.card .primary:hover { background: #ffe3b4; }
+.card .primary:disabled { opacity: .65; cursor: default; }
+.card .secondary {
+  margin-top: 8px;
+  padding: 8px 14px;
+  text-align: center;
+  color: #d6edff;
+  background: #142241;
+  border: 1px solid #4c628e;
+  font-size: 15px;
+  font-weight: 600;
+}
+.card .secondary:hover { background: #1c2f57; border-color: #7dddfa; }
+.card .secondary:disabled { opacity: .65; cursor: default; }
+.card .quiet {
+  margin-top: 4px;
+  min-height: 44px;
+  font-size: 14px;
+  color: #bdeaff;
+}
+.card .quiet:hover { color: #e6f6ff; text-decoration: underline; }
+.card :focus-visible { outline: 3px solid #7dddfa; outline-offset: 3px; }
+@media (max-width: 1023px) {
+  .card { margin-bottom: calc(88px + env(safe-area-inset-bottom, 0px)); }
+}
+@media (max-width: 520px) {
+  .ridge { height: 42px; }
+  .body { padding: 10px 14px 12px; }
+  .kicker { font-size: 10px; letter-spacing: .12em; }
+  .badge { padding: 2px 8px; font-size: 11px; }
+  .card h2 { margin: 6px 0 8px; font-size: 20px; }
+  .card .splitPrompt { margin: 6px 0 8px; font-size: 17px; line-height: 1.24; }
+  .card p { margin: 6px 0; font-size: 15px; line-height: 1.38; }
+  .statusNote { margin: 6px 0 0; padding: 5px 10px; font-size: 12.5px; }
+  .fieldLabel { font-size: 13px; }
+  .choiceGroup { margin-top: 6px; }
+  .choiceGroup legend { margin-bottom: 4px; }
+  .choiceGrid { gap: 6px; }
+  .choiceOption { padding: 6px 8px; gap: 6px; font-size: 14px; }
+  .choiceOption input[type="radio"] { width: 16px; height: 16px; }
+  .splitFields { margin-top: 8px; gap: 8px; }
+  .splitFields .inputRow { gap: 6px; }
+  .unitTag { font-size: 13px; }
+  .card .primary { margin-top: 10px; min-height: 44px; font-size: 15px; }
+  .card .secondary { margin-top: 6px; min-height: 44px; font-size: 14px; }
+}
+@media (max-width: 339px) {
+  .choiceGrid,
+  .splitFields { grid-template-columns: 1fr; }
+}

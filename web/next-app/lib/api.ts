@@ -1293,6 +1293,8 @@ export type LanternPage = {
   reason?: string
   next_href?: string
   next_label?: string
+  assessment_href?: string
+  assessment_label?: string
   evidence?: string[]
   items?: Record<string, LanternItemRecord>
 }
@@ -1686,9 +1688,35 @@ export interface ProductPractice {
   model: boolean
 }
 
+export interface LanternCheckOption {
+  id: string
+  terms: [string, string]
+}
+
+export interface LanternCheckDraft {
+  answer?: string
+  choice?: string
+  counts?: [string, string]
+}
+
+export interface LanternCheckState {
+  phase: 'question' | 'practice' | 'complete'
+  position: number
+  total: number
+  item_id?: string
+  prompt?: string
+  unit?: string
+  options?: LanternCheckOption[]
+  draft?: LanternCheckDraft
+  guidance?: string
+  next_href?: string
+  next_label?: string
+}
+
 export interface QuizStartRes {
   grade4?: boolean
   practice?: ProductPractice
+  lesson?: LanternCheckState
   position?: number
   correct_count?: number
   answered?: number
@@ -1708,6 +1736,10 @@ export interface QuizStartRes {
 }
 export interface QuizAnswerRes {
   practice?: ProductPractice
+  lesson?: LanternCheckState
+  invalid_count?: boolean
+  invalid_split?: boolean
+  error?: string
   replacement?: string
   practice_correct?: boolean
   solution?: string
@@ -1748,12 +1780,14 @@ export interface QuizAnswerRes {
 
 interface QuizSessionBody {
 	student_id?: string
+	purpose?: 'lantern'
 }
 
-export async function startQuizSession(): Promise<QuizStartRes> {
+export async function startQuizSession(opts?: { purpose?: 'lantern' }): Promise<QuizStartRes> {
 	const { getGuestId } = await import('./auth')
 	const headers = { 'Content-Type': 'application/json', ...getAuthHeaders() } satisfies Record<string, string>
 	const body: QuizSessionBody = {}
+	if (opts?.purpose) body.purpose = opts.purpose
 	const guestId = getGuestId()
 	if (guestId && !('Authorization' in headers)) body.student_id = guestId
 	const res = await authedFetch(`${API_BASE}/api/quiz/session`, {
@@ -1764,15 +1798,28 @@ export async function startQuizSession(): Promise<QuizStartRes> {
 	if (!res.ok) await throwWithResponse(res, `Quiz session start failed: ${res.status}`)
 	return res.json()
 }
+export interface QuizProductOptions {
+	question: string
+	clue: boolean
+	item_id?: string
+	choice?: string
+	counts?: [string, string]
+}
+
 interface QuizAnswerBody {
 	session_id: string
 	concept_id: string
 	answer: string
 	elapsed: number
 	student_id?: string
+	question?: string
+	clue?: boolean
+	item_id?: string
+	choice?: string
+	counts?: [string, string]
 }
 
-export async function submitQuizAnswer(sessionId: string, conceptId: string, answer: string, elapsed: number, dontKnow?: boolean, product?: {question: string, clue: boolean}): Promise<QuizAnswerRes> {
+export async function submitQuizAnswer(sessionId: string, conceptId: string, answer: string, elapsed: number, dontKnow?: boolean, product?: QuizProductOptions): Promise<QuizAnswerRes> {
 	const { getGuestId } = await import('./auth')
 	const headers = { 'Content-Type': 'application/json', ...getAuthHeaders() } satisfies Record<string, string>
 	const body: QuizAnswerBody & { dont_know: boolean } = { session_id: sessionId, concept_id: conceptId, answer, elapsed, dont_know: dontKnow ?? false, ...product }
@@ -1787,6 +1834,21 @@ export async function submitQuizAnswer(sessionId: string, conceptId: string, ans
 		headers,
 		body: JSON.stringify(body),
 	})
+	if (res.status === 400) {
+		const bodyRes = typeof res.clone === 'function' ? res.clone() : res
+		try {
+			const data = await bodyRes.json() as Partial<QuizAnswerRes> & { error?: string }
+			if (data && (data.invalid_count === true || data.invalid_split === true)) {
+				return {
+					done: false,
+					invalid_count: data.invalid_count,
+					invalid_split: data.invalid_split,
+					error: data.error || (data.invalid_split ? 'Choose an expression and enter one whole number for each part.' : 'Enter one whole number.'),
+					lesson: data.lesson,
+				}
+			}
+		} catch { /* fall through to throwWithResponse */ }
+	}
 	if (!res.ok) await throwWithResponse(res, `Quiz answer failed: ${res.status}`)
 	return res.json()
 }

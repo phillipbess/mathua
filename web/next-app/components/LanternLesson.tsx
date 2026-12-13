@@ -383,12 +383,20 @@ export default function LanternLesson({ initial }: { initial: LanternPage }) {
               </button>
             </div>
           ) : step === 'wall23-done' ? (
-            <Link className={styles.primary} href={page.next_href || '/learn'}>{page.next_label || 'Continue learning'}</Link>
+            page.assessment_href ? <>
+              <Link className={styles.primary} href={page.assessment_href}>{page.assessment_label || 'Check what you know'}</Link>
+              <Link className={styles.replay} href={page.next_href || '/learn'}>{page.next_label || 'Back to Learn'}</Link>
+            </> : (
+              <Link className={styles.primary} href={page.next_href || '/learn'}>{page.next_label || 'Continue learning'}</Link>
+            )
           ) : (
             <form onBlur={handleDraftBlur} onSubmit={e => { e.preventDefault(); void submit() }}>
               <MathAnswerInput nativeNumber showPalette={false} inputMode="numeric" ariaLabel={label} placeholder={label} value={value} onChange={edit} onSubmit={() => void submit()} disabled={busy} />
               <button type="submit" className={styles.primary} disabled={busy || !value.trim()}>Check answer</button>
             </form>
+          )}
+          {step !== 'wall23-done' && page.assessment_href && (
+            <Link className={styles.replay} href={page.assessment_href}>{page.assessment_label || 'Check what you know'}</Link>
           )}
         </div>
       </section>
@@ -430,6 +438,9 @@ export default function LanternLesson({ initial }: { initial: LanternPage }) {
               </button>
             )}
           </form>
+          {page.assessment_href && (
+            <Link className={styles.replay} href={page.assessment_href}>{page.assessment_label || 'Check what you know'}</Link>
+          )}
         </div>
       </section>
     )
@@ -447,7 +458,12 @@ export default function LanternLesson({ initial }: { initial: LanternPage }) {
             {page.method?.trim() && <p className={styles.savedNote}>Your method was saved.</p>}
             {notice && <p className={styles.notice}>{notice}</p>}
           </div>
-          <Link className={styles.primary} href={page.next_href || '/learn'}>{page.next_label || 'Continue learning'}</Link>
+          {page.assessment_href ? <>
+            <Link className={styles.primary} href={page.assessment_href}>{page.assessment_label || 'Check what you know'}</Link>
+            <Link className={styles.replay} href={page.next_href || '/learn'}>{page.next_label || 'Back to Learn'}</Link>
+          </> : (
+            <Link className={styles.primary} href={page.next_href || '/learn'}>{page.next_label || 'Continue learning'}</Link>
+          )}
         </div>
       </section>
     )
@@ -462,6 +478,9 @@ export default function LanternLesson({ initial }: { initial: LanternPage }) {
             <Warmup page={page} busy={busy} send={submit} value={value} change={edit} onDraftBlur={handleDraftBlur} />
             {notice && <p className={styles.notice}>{notice}</p>}
           </div>
+          {step !== 'quiz' && step !== 'pause' && step !== 'return' && page.assessment_href && (
+            <Link className={styles.replay} href={page.assessment_href}>{page.assessment_label || 'Check what you know'}</Link>
+          )}
         </div>
       </section>
     )
@@ -490,6 +509,9 @@ export default function LanternLesson({ initial }: { initial: LanternPage }) {
             <button type="submit" className={styles.primary} disabled={busy || !value.trim()}>Check answer</button>
           </form>}
         {frame > 0 && <button type="button" className={styles.replay} onClick={() => {setNotice(''); setFrame(0)}}>Replay example</button>}
+        {page.assessment_href && (
+          <Link className={styles.replay} href={page.assessment_href}>{page.assessment_label || 'Check what you know'}</Link>
+        )}
       </div>
     </section>
   )
@@ -536,7 +558,15 @@ function Warmup({ page, busy, send, value, change, onDraftBlur }: {
           : <p>We’ll leave this wall here. Let’s review equal groups before trying it again.</p>
       )}
       {step === 'return' && page.reason?.trim() && <p className={styles.reason}>{page.reason}</p>}
-      <Link className={styles.primary} href={href}>{linkLabel}</Link>
+      {step === 'pause' && page.assessment_href ? <>
+        <Link className={styles.primary} href={page.assessment_href}>{page.assessment_label || 'Check what you know'}</Link>
+        <Link className={styles.replay} href={href}>{linkLabel}</Link>
+      </> : <>
+        <Link className={styles.primary} href={href}>{linkLabel}</Link>
+        {step === 'return' && page.assessment_href && page.assessment_href !== href && (
+          <Link className={styles.replay} href={page.assessment_href}>{page.assessment_label || 'Check what you know'}</Link>
+        )}
+      </>}
     </>
   }
   if (step === 'units') return <>

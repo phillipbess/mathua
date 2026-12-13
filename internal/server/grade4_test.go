@@ -227,6 +227,13 @@ func TestGrade4Browser(t *testing.T) {
 	seedProductFact(t, full, transferID, 20, 7, "140")
 	seedCombineSum(t, full, transferID, 130, 124)
 	transferBefore := captureGrade4Storage(t, full, transferID)
+	checkToken, checkID := addFullGraphZeroXPGuest(t, full, fullMux)
+	helpToken, helpID := addFullGraphZeroXPGuest(t, full, fullMux)
+	for _, learner := range []string{checkID, helpID} {
+		if err := full.repo.SetDiagnosticCompleted(learner); err != nil {
+			t.Fatal(err)
+		}
+	}
 	desktopToken, desktopID := quizGuest(t, mux)
 	seedGroupsFact(t, s, desktopID)
 	seedTableProduct(t, s, desktopID, 7, 4)
@@ -234,7 +241,8 @@ func TestGrade4Browser(t *testing.T) {
 	seedCombineSum(t, s, desktopID, 140, 28)
 	desktopBefore := captureGrade4Storage(t, s, desktopID)
 	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Header.Get("Authorization") == "Bearer "+transferToken {
+		switch r.Header.Get("Authorization") {
+		case "Bearer " + transferToken, "Bearer " + checkToken, "Bearer " + helpToken:
 			fullMux.ServeHTTP(w, r)
 			return
 		}
@@ -248,12 +256,15 @@ func TestGrade4Browser(t *testing.T) {
 		"GRADE4_UNKNOWN_ID="+unknownID, "GRADE4_UNKNOWN_TOKEN="+unknownToken,
 		"GRADE4_WALL23_ID="+wall23ID, "GRADE4_WALL23_TOKEN="+wall23Token,
 		"GRADE4_TRANSFER_ID="+transferID, "GRADE4_TRANSFER_TOKEN="+transferToken,
+		"GRADE4_CHECK_ID="+checkID, "GRADE4_CHECK_TOKEN="+checkToken,
+		"GRADE4_HELP_ID="+helpID, "GRADE4_HELP_TOKEN="+helpToken,
 		"GRADE4_DESKTOP_ID="+desktopID, "GRADE4_DESKTOP_TOKEN="+desktopToken)
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr
 	if err := cmd.Run(); err != nil {
 		t.Fatal(err)
 	}
+	assertLessonBrowserRecords(t, full, checkID, helpID)
 	for student, want := range map[string]int{learnID: 1, repairID: 1, unknownID: 0, wall23ID: 1} {
 		records, err := s.repo.GetRecentAttemptsForConcept(student, productID, 10)
 		if err != nil || len(records) != want {

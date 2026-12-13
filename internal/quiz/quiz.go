@@ -19,6 +19,7 @@ const QuizSize = 5
 // anonymous run is created per request, while an identified learner gets the
 // run already in progress instead of a second one.
 type Session struct {
+	Lantern  *LanternCheck `json:",omitempty"`
 	Practice []PracticeItem
 	sync.Mutex
 	ID            string
