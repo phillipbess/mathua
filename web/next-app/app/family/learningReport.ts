@@ -55,6 +55,17 @@ export type Weekly = {
   offline: string
 }
 
+export type ReviewedTopic = {
+  concept_id: string
+  title: string
+  status: 'untested' | 'placement' | 'practiced' | 'demonstrated' | 'needs_check'
+  independent: number
+  correct: number
+  practice: number
+  placement: number
+  date?: string
+}
+
 export type OwnerControls = {
   paused_until?: string
   placement_seeded?: boolean
@@ -64,6 +75,7 @@ export type EvidenceResponse = {
   dimensions?: Dimension[]
   decision?: Decision
   weekly?: Weekly
+  topics?: ReviewedTopic[]
   controls?: OwnerControls
 }
 

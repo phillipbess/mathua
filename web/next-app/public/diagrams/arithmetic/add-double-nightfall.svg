@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="460" height="330" viewBox="0 0 460 330" role="img">
+  <title>Two-digit addition of 24 plus 31 equals 55 without regrouping</title>
+  <desc>Aligned tens and ones columns showing 24 plus 31 equals 55. Two tens plus three tens make 5 tens (50), and 4 ones plus 1 one make 5 ones, for 55 altogether.</desc>
+  <rect x="0" y="0" width="460" height="330" rx="18" fill="#172744"/>
+  <text x="230" y="38" font-size="23" font-weight="700" fill="#ffd479" text-anchor="middle">24 + 31 = 55</text>
+  <g font-size="20" font-weight="700" fill="#a2dcff" text-anchor="middle">
+    <text x="175" y="78">Tens</text>
+    <text x="295" y="78">Ones</text>
+  </g>
+  <line x1="115" y1="88" x2="355" y2="88" stroke="#2c446d" stroke-width="1.5"/>
+  <line x1="235" y1="58" x2="235" y2="236" stroke="#2c446d" stroke-width="1.5"/>
+  <g font-size="36" font-weight="700" fill="#fff9ec" text-anchor="middle">
+    <text x="175" y="134">2</text>
+    <text x="295" y="134">4</text>
+    <text x="175" y="182">3</text>
+    <text x="295" y="182">1</text>
+  </g>
+  <text x="108" y="182" font-size="34" font-weight="700" fill="#a2dcff" text-anchor="middle">+</text>
+  <line x1="94" y1="198" x2="358" y2="198" stroke="#ffd479" stroke-width="3"/>
+  <g font-size="38" font-weight="700" fill="#ffd479" text-anchor="middle">
+    <text x="175" y="242">5</text>
+    <text x="295" y="242">5</text>
+  </g>
+  <rect x="28" y="262" width="404" height="48" rx="12" fill="#101b35" stroke="#314870" stroke-width="1.5"/>
+  <text x="230" y="293" font-size="20" font-weight="600" fill="#fff9ec" text-anchor="middle">20 + 30 = 50   and   4 + 1 = 5</text>
+</svg>

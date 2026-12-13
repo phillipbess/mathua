@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/chuma-beep/mathua/internal/quiz"
+	"github.com/chuma-beep/mathua/internal/scheduler"
 	"github.com/chuma-beep/mathua/internal/storage"
 )
 
@@ -247,4 +248,69 @@ func TestGrade4WeeklyMethod(t *testing.T) {
 		t.Fatal(other, err)
 	}
 	assertGrade4StorageUnchanged(t, h.app, a.ID, before)
+}
+
+func TestGrade4WeeklyAutomaticCorrectionWording(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		first string
+		want  string
+	}{
+		{"automatic correction without clue", "93", "The learner corrected this part in practice. A fresh question will check the calculation independently."},
+		{"requested clue practice", "clue", "The learner practiced with help. A fresh question will check the calculation independently."},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s, mux, token, id := lessonFixture(t)
+			q := openLessonCheck(t, mux, token)
+			// Miss or request clue on calculation (4 x 23 = 92), then correct to 92.
+			q = answerLesson(t, mux, token, q, tc.first)
+			q = answerLesson(t, mux, token, q, "92")
+			// Complete reasoning (5 x 26) and application (7 x 22 = 154) independently.
+			choice, counts := fiveRowsChoice(t, q)
+			q = quizPost(t, mux, "/api/quiz/answer", lessonRequest(t, q, "", choice, counts...), token)
+			q = answerLesson(t, mux, token, q, "154")
+			if !lanternBool(q, "done") {
+				t.Fatalf("lesson check did not complete: %v", q)
+			}
+			got, err := s.lanternWeekly(id)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got.Next != tc.want {
+				t.Fatalf("got %q, want %q", got.Next, tc.want)
+			}
+			checkLearnerCopy(t, got.Next)
+		})
+	}
+}
+
+func TestGrade4ExcludedOffGradeConcepts(t *testing.T) {
+	for _, enabled := range []bool{false, true} {
+		h, _ := durableFixture(t, enabled)
+		h.app.grade4 = enabled
+		u := h.profile(t, enabled)
+		var captured []string
+		_, err := h.app.studyChoice(u.ID, []string{"caller.keep"}, func(_ string, exclude []string) (scheduler.RecommendationResponse, error) {
+			captured = append([]string(nil), exclude...)
+			return scheduler.RecommendationResponse{}, nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(captured) < 1 || captured[0] != "caller.keep" {
+			t.Fatalf("caller exclude lost: %v", captured)
+		}
+		hasTally := false
+		for _, id := range captured {
+			if id == "arith.place.tally" {
+				hasTally = true
+			}
+		}
+		if enabled && (len(captured) != 1+len(grade4ExcludedConcepts) || !hasTally) {
+			t.Fatalf("expected all 11 off-grade concepts excluded when enabled, got %v", captured)
+		}
+		if !enabled && len(captured) != 1 {
+			t.Fatalf("flag-off must keep caller exclude unchanged, got %v", captured)
+		}
+	}
 }

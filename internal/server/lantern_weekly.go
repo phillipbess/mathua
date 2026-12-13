@@ -238,7 +238,7 @@ func (s *Server) lanternWeeklyAt(id string, h []storage.AttemptEntry, seen []lan
 		return out, err
 	} else if dim != "" {
 		practice := "The learner practiced with help."
-		if _, last, mixed := lessonCorrections(seen, dim, ""); mixed && last.Clue == nil {
+		if n, last, _ := lessonCorrections(seen, dim, ""); n > 0 && last.Clue == nil {
 			practice = "The learner corrected this part in practice."
 		}
 		out.Next = practice + " A fresh question will check " + skillName(dim) + " independently."

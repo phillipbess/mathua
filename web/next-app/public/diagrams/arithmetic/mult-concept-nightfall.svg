@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="460" height="310" viewBox="0 0 460 310" role="img">
+  <title>Three equal rows of 8 lights showing 8 plus 8 plus 8 equals 3 times 8 equals 24</title>
+  <desc>A single array of 3 rows with 8 blue circles in each row, totaling 24 circles, labeled 8 per row on the right and 3 rows of 8 equals 24 below.</desc>
+  <rect x="0" y="0" width="460" height="310" rx="18" fill="#172744"/>
+  <text x="230" y="42" font-size="23" font-weight="700" fill="#fff9ec" text-anchor="middle">3 equal rows of 8 lights</text>
+  <g id="array-3x8">
+    <circle cx="56" cy="96" r="12" fill="#9de9ff" stroke="#101b35" stroke-width="2"/>
+    <circle cx="94" cy="96" r="12" fill="#9de9ff" stroke="#101b35" stroke-width="2"/>
+    <circle cx="132" cy="96" r="12" fill="#9de9ff" stroke="#101b35" stroke-width="2"/>
+    <circle cx="170" cy="96" r="12" fill="#9de9ff" stroke="#101b35" stroke-width="2"/>
+    <circle cx="208" cy="96" r="12" fill="#9de9ff" stroke="#101b35" stroke-width="2"/>
+    <circle cx="246" cy="96" r="12" fill="#9de9ff" stroke="#101b35" stroke-width="2"/>
+    <circle cx="284" cy="96" r="12" fill="#9de9ff" stroke="#101b35" stroke-width="2"/>
+    <circle cx="322" cy="96" r="12" fill="#9de9ff" stroke="#101b35" stroke-width="2"/>
+    <text x="392" y="103" font-size="22" font-weight="700" fill="#ffd479" text-anchor="middle">8</text>
+    <circle cx="56" cy="144" r="12" fill="#9de9ff" stroke="#101b35" stroke-width="2"/>
+    <circle cx="94" cy="144" r="12" fill="#9de9ff" stroke="#101b35" stroke-width="2"/>
+    <circle cx="132" cy="144" r="12" fill="#9de9ff" stroke="#101b35" stroke-width="2"/>
+    <circle cx="170" cy="144" r="12" fill="#9de9ff" stroke="#101b35" stroke-width="2"/>
+    <circle cx="208" cy="144" r="12" fill="#9de9ff" stroke="#101b35" stroke-width="2"/>
+    <circle cx="246" cy="144" r="12" fill="#9de9ff" stroke="#101b35" stroke-width="2"/>
+    <circle cx="284" cy="144" r="12" fill="#9de9ff" stroke="#101b35" stroke-width="2"/>
+    <circle cx="322" cy="144" r="12" fill="#9de9ff" stroke="#101b35" stroke-width="2"/>
+    <text x="392" y="151" font-size="22" font-weight="700" fill="#ffd479" text-anchor="middle">8</text>
+    <circle cx="56" cy="192" r="12" fill="#9de9ff" stroke="#101b35" stroke-width="2"/>
+    <circle cx="94" cy="192" r="12" fill="#9de9ff" stroke="#101b35" stroke-width="2"/>
+    <circle cx="132" cy="192" r="12" fill="#9de9ff" stroke="#101b35" stroke-width="2"/>
+    <circle cx="170" cy="192" r="12" fill="#9de9ff" stroke="#101b35" stroke-width="2"/>
+    <circle cx="208" cy="192" r="12" fill="#9de9ff" stroke="#101b35" stroke-width="2"/>
+    <circle cx="246" cy="192" r="12" fill="#9de9ff" stroke="#101b35" stroke-width="2"/>
+    <circle cx="284" cy="192" r="12" fill="#9de9ff" stroke="#101b35" stroke-width="2"/>
+    <circle cx="322" cy="192" r="12" fill="#9de9ff" stroke="#101b35" stroke-width="2"/>
+    <text x="392" y="199" font-size="22" font-weight="700" fill="#ffd479" text-anchor="middle">8</text>
+  </g>
+  <rect x="28" y="232" width="404" height="56" rx="12" fill="#101b35" stroke="#314870" stroke-width="1.5"/>
+  <text x="230" y="268" font-size="23" font-weight="700" fill="#ffd479" text-anchor="middle">8 + 8 + 8 = 3 × 8 = 24</text>
+</svg>

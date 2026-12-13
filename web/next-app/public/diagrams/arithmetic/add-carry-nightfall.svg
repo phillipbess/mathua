@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="460" height="360" viewBox="0 0 460 360" role="img">
+  <title>Comparing two-digit addition without carrying (24 plus 31 equals 55) and with carrying (27 plus 36 equals 63)</title>
+  <desc>Two side-by-side panels. Left panel shows 24 plus 31 equals 55 with no trade because 4 plus 1 equals 5. Right panel shows 27 plus 36 equals 63, trading 10 ones from 7 plus 6 equals 13 into 1 ten so 2 plus 3 plus 1 equals 6 tens.</desc>
+  <rect x="0" y="0" width="460" height="360" rx="18" fill="#172744"/>
+  <!-- Left card: No trade -->
+  <rect x="18" y="20" width="202" height="320" rx="14" fill="#101b35" stroke="#314870" stroke-width="1.5"/>
+  <text x="119" y="54" font-size="20" font-weight="700" fill="#a2dcff" text-anchor="middle">No trade</text>
+  <text x="95" y="88" font-size="17" font-weight="700" fill="#9fb5d9" text-anchor="middle">T</text>
+  <text x="155" y="88" font-size="17" font-weight="700" fill="#9fb5d9" text-anchor="middle">O</text>
+  <g font-size="34" font-weight="700" fill="#fff9ec" text-anchor="middle">
+    <text x="95" y="162">2</text><text x="155" y="162">4</text>
+    <text x="95" y="208">3</text><text x="155" y="208">1</text>
+  </g>
+  <text x="48" y="208" font-size="30" font-weight="700" fill="#a2dcff" text-anchor="middle">+</text>
+  <line x1="38" y1="224" x2="192" y2="224" stroke="#a2dcff" stroke-width="2.5"/>
+  <g font-size="36" font-weight="700" fill="#a2dcff" text-anchor="middle">
+    <text x="95" y="266">5</text><text x="155" y="266">5</text>
+  </g>
+  <text x="119" y="314" font-family="system-ui, sans-serif" font-size="17" font-weight="600" fill="#d8e3fa" text-anchor="middle">4 + 1 = 5 (&lt; 10)</text>
+
+  <!-- Right card: Trade 10 ones -->
+  <rect x="240" y="20" width="202" height="320" rx="14" fill="#101b35" stroke="#ffd479" stroke-width="2"/>
+  <text x="341" y="54" font-size="20" font-weight="700" fill="#ffd479" text-anchor="middle">Trade 10 ones</text>
+  <text x="317" y="88" font-size="17" font-weight="700" fill="#9fb5d9" text-anchor="middle">T</text>
+  <text x="377" y="88" font-size="17" font-weight="700" fill="#9fb5d9" text-anchor="middle">O</text>
+  <rect x="295" y="96" width="44" height="28" rx="7" fill="#29436e" stroke="#ffd479" stroke-width="2"/>
+  <text x="317" y="117" font-size="19" font-weight="700" fill="#ffd479" text-anchor="middle">+1</text>
+  <g font-size="34" font-weight="700" fill="#fff9ec" text-anchor="middle">
+    <text x="317" y="162">2</text><text x="377" y="162">7</text>
+    <text x="317" y="208">3</text><text x="377" y="208">6</text>
+  </g>
+  <text x="270" y="208" font-size="30" font-weight="700" fill="#ffd479" text-anchor="middle">+</text>
+  <line x1="260" y1="224" x2="414" y2="224" stroke="#ffd479" stroke-width="2.5"/>
+  <g font-size="36" font-weight="700" fill="#ffd479" text-anchor="middle">
+    <text x="317" y="266">6</text><text x="377" y="266">3</text>
+  </g>
+  <text x="341" y="314" font-family="system-ui, sans-serif" font-size="17" font-weight="600" fill="#ffd479" text-anchor="middle">7 + 6 = 13 (+1 ten)</text>
+</svg>

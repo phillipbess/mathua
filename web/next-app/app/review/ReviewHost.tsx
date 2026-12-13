@@ -525,7 +525,9 @@ export default function ReviewHost({ resume = false }: { resume?: boolean } = {}
                 onSubmit={e => { e.preventDefault(); void submitReviewFn() }}
                 className={familyCheck ? checkStyles.answerForm : 'flex flex-col sm:flex-row gap-3 min-w-0'}
               >
-                <label htmlFor="review-answer" className="sr-only">Your answer</label>
+                <label htmlFor="review-answer" className={familyCheck ? checkStyles.scratchLabel : 'sr-only'}>
+                  {familyCheck ? 'Answer' : 'Your answer'}
+                </label>
                 <MathAnswerInput
                   id="review-answer"
                   value={reviewAnswerInput}
@@ -535,8 +537,8 @@ export default function ReviewHost({ resume = false }: { resume?: boolean } = {}
                   conceptId={reviewConceptId.current}
                   disabled={loading}
                   status={validationError ? 'incorrect' : reviewLastResult ? (reviewLastResult.correct ? 'correct' : 'incorrect') : 'default'}
-                  nativeNumber={familyCheck}
-                  showPalette={!familyCheck}
+                  nativeNumber={familyCheck || (isFamilyBuild && activeInputMode === 'numeric' && !reviewConceptId.current.startsWith('frac.') && !reviewConceptId.current.startsWith('arith.dec.') && !reviewConceptId.current.startsWith('arith.money.'))}
+                  showPalette={!familyCheck && !isFamilyBuild}
                   inputMode={activeInputMode}
                   placeholder="Your answer..."
                   className={familyCheck ? 'w-full' : 'sm:flex-1'}

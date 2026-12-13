@@ -264,4 +264,37 @@ describe('private lesson progress', () => {
     expect(screen.getByText('What is 3 × 29?')).toBeTruthy()
     expect(screen.getByText('First response · 87')).toBeTruthy()
   })
+
+  it('shows Batch 1 reviewed topic coverage in family supporting work when topic evidence exists', async () => {
+    vi.mocked(authedFetch).mockResolvedValueOnce(Response.json({
+      dimensions: [
+        { dimension: 'calculation', status: 'demonstrated', attempts: 1, helped: 0, corrections: 0, question: 'What is 25 × 6?', first: '150', date: '2026-12-13' },
+      ],
+      weekly: {
+        window_start: '2026-12-06T12:00:00Z',
+        as_of: '2026-12-13T12:00:00Z',
+        independent: 1,
+        correct: 1,
+        helped: 0,
+        corrections: 0,
+        retention: { state: 'waiting', summary: 'A delayed retention check is still pending.' },
+        next: 'Learn “Four-digit addition” because the skills it builds on are ready.',
+        ask: 'How did you check your sum?',
+        offline: 'Use place-value columns.',
+      },
+      topics: [
+        { concept_id: 'arith.add.four_digit', title: 'Four-digit addition', status: 'practiced', independent: 0, correct: 0, practice: 3, placement: 0, date: '2026-12-13' },
+        { concept_id: 'arith.add.carry', title: 'Addition with carrying', status: 'demonstrated', independent: 2, correct: 2, practice: 0, placement: 0, date: '2026-12-13' },
+        { concept_id: 'arith.mult.tables', title: 'Times tables 1 to 12', status: 'untested', independent: 0, correct: 0, practice: 0, placement: 0 },
+      ],
+    }))
+    render(<LessonEvidence student="batch1" parentToken="owner-tok" />)
+    fireEvent.click(screen.getByRole('button', { name: 'Open learning report' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Show supporting work' }))
+
+    expect(screen.getByRole('heading', { name: 'Other reviewed Grade 4 topics' })).toBeTruthy()
+    expect(screen.getByText(/Four-digit addition · Practiced · needs an independent check \(3 practice\) · 2026-12-13 UTC/)).toBeTruthy()
+    expect(screen.getByText(/Addition with carrying · Demonstrated independently \(2 of 2 independent\) · 2026-12-13 UTC/)).toBeTruthy()
+    expect(screen.getByText(/Times tables 1 to 12 · Not checked yet/)).toBeTruthy()
+  })
 })

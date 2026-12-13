@@ -2,6 +2,9 @@
 html[data-nightfall] {
   color-scheme: dark;
   --bg: #101b35;
+  --code-bg: #101b35;
+  --border: #9eafcb;
+  --border-strong: #c8d6ee;
   --surface: #172744;
   --surface-elevated: #203459;
   --surface-highlight: #253b61;
@@ -13,6 +16,17 @@ html[data-nightfall] {
   --chrome-top: 0px;
   background: #101b35;
   scroll-padding-block: 1.25rem;
+}
+
+html[data-nightfall] math-field.mathua-math-field {
+  background: #fffdf7;
+  color: #172843;
+  border-color: #9eafcb;
+  border-radius: 10px;
+  --caret-color: #0a6ab7;
+  --primary-color: #0a6ab7;
+  --selection-color: #172843;
+  --placeholder-color: #5b6d80;
 }
 
 html[data-nightfall] body {

@@ -2162,6 +2162,18 @@ func (s *Server) handleLessonConcept(w http.ResponseWriter, r *http.Request) {
 
 	// GET /api/lessons/{id}/kp, knowledge-point shards with worked examples.
 	if parts[1] == "kp" {
+		if s.grade4 {
+			if spec, ok := grade4LessonSpecFor(conceptID); ok {
+				writeJSON(w, map[string]interface{}{
+					"concept_id":         conceptID,
+					"kps":                spec.KPs,
+					"diagram":            spec.Diagram,
+					"diagram_alt":        spec.DiagramAlt,
+					"diagram_max_height": spec.DiagramMaxHeight,
+				})
+				return
+			}
+		}
 		ll := s.eng.GetLessonLoader()
 		if ll == nil {
 			http.Error(w, `{"error":"lessons unavailable"}`, 503)

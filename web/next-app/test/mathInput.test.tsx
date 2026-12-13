@@ -80,6 +80,25 @@ describe('MathAnswerInput control selection', () => {
     expect(screen.queryByLabelText('Insert π')).toBeNull()
   })
 
+  it('uses a plain numeric input when nativeNumber is set', async () => {
+    render(
+      <MathAnswerInput
+        value=""
+        onChange={() => {}}
+        gradingType="numeric"
+        conceptId="arith.mult.tables"
+        nativeNumber
+        showPalette={false}
+        inputMode="numeric"
+        placeholder="Your answer"
+      />,
+    )
+    const input = textField()
+    expect(input.getAttribute('inputmode')).toBe('numeric')
+    expect(document.querySelector('math-field')).toBeNull()
+    expect(screen.queryByLabelText('Insert π')).toBeNull()
+  })
+
   it('exposes an accessible name on whichever control it rendered', async () => {
     render(<MathAnswerInput value="" onChange={() => {}} gradingType="numeric" conceptId="arith.add.single" ariaLabel="Your answer" placeholder="Your answer" />)
     await mathField()

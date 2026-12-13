@@ -1393,6 +1393,8 @@ export interface LessonKpsRes {
 	concept_id: string
 	kps: KpInfo[]
 	diagram?: string
+	diagram_alt?: string
+	diagram_max_height?: number
 }
 
 export async function getLessonPractice(conceptId: string, count = 5, opts?: { seed?: number; exclude?: string[]; difficulty?: number; kp_ordinal?: number; lantern?: boolean | 'wall' }): Promise<LessonPracticeRes> {

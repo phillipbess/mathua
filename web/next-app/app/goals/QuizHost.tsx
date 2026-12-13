@@ -1001,7 +1001,9 @@ export default function QuizHost({ lesson, resume = false }: { lesson?: 'lantern
                 onSubmit={e => { e.preventDefault(); void submitQuizAnswerFn(false) }}
                 className={familyActive ? checkStyles.answerForm : 'flex flex-col sm:flex-row gap-3 min-w-0'}
               >
-                <label htmlFor="quiz-answer" className="sr-only">Your answer</label>
+                <label htmlFor="quiz-answer" className={familyActive ? checkStyles.scratchLabel : 'sr-only'}>
+                  {product && practice ? 'Total lights' : familyActive ? 'Answer' : 'Your answer'}
+                </label>
                 <MathAnswerInput
                   id="quiz-answer"
                   value={quizAnswerInput}
@@ -1078,17 +1080,18 @@ export default function QuizHost({ lesson, resume = false }: { lesson?: 'lantern
                 <p className={familyActive ? checkStyles.hintText : 'font-mono text-[11px] text-mathua-muted'}>
                   {product ? (practice ? 'Enter the total number of lights.' : 'Enter a number.') : answerFormat.hint}
                 </p>
-                <button
-                  type="button"
-                  hidden={!!practice}
-                  onClick={() => { void submitQuizAnswerFn(true) }}
-                  disabled={routineActionsLocked}
-                  className={familyActive
-                    ? checkStyles.inlineAction
-                    : 'shrink-0 font-mono text-[11px] text-mathua-muted hover:text-mathua-red underline underline-offset-2 disabled:opacity-50'}
-                >
-                  I don&apos;t know
-                </button>
+                {!practice && (
+                  <button
+                    type="button"
+                    onClick={() => { void submitQuizAnswerFn(true) }}
+                    disabled={routineActionsLocked}
+                    className={familyActive
+                      ? checkStyles.inlineAction
+                      : 'shrink-0 font-mono text-[11px] text-mathua-muted hover:text-mathua-red underline underline-offset-2 disabled:opacity-50'}
+                  >
+                    I don&apos;t know
+                  </button>
+                )}
               </div>
               {product && !practice && (
                 <button

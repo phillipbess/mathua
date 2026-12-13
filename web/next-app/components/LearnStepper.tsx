@@ -113,6 +113,8 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
   // always dropped it, so the one figure guaranteed to be relevant to the concept being
   // studied was the one figure /learn never showed.
   const [diagram, setDiagram] = useState<string | null>(null)
+  const [diagramAlt, setDiagramAlt] = useState<string | null>(null)
+  const [diagramMaxHeight, setDiagramMaxHeight] = useState<number | undefined>(undefined)
   const [kpIndex, setKpIndex] = useState(0)
   const [lantern, setLantern] = useState<LanternPage>()
   const [readiness, setReadiness] = useState<ReadinessRes | null>(null)
@@ -238,6 +240,8 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
       const [kpRes, readyRes] = await Promise.all([getLessonKPs(conceptId), getLessonReadiness(conceptId)])
       setKps(kpRes.kps ?? [])
       setDiagram(kpRes.diagram ?? null)
+      setDiagramAlt(kpRes.diagram_alt ?? null)
+      setDiagramMaxHeight(kpRes.diagram_max_height)
       setReadiness(readyRes)
       // The server is the authority: if it says the topic's prerequisites are
       // unmet, do not fetch questions it would refuse. Show the path instead.
@@ -815,9 +819,9 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
                     {diagram && (
                       <figure className="mt-4">
                         <LessonDiagram
-                          src={familyTablesDiagram ? FAMILY_TABLES_DIAGRAM.src : diagram}
-                          alt={familyTablesDiagram ? FAMILY_TABLES_DIAGRAM.alt : `Diagram for ${ikp?.label || 'this topic'}`}
-                          maxHeight={familyTablesDiagram ? FAMILY_TABLES_DIAGRAM.maxHeight : undefined}
+                          src={diagramAlt ? diagram : (familyTablesDiagram ? FAMILY_TABLES_DIAGRAM.src : diagram)}
+                          alt={diagramAlt ?? (familyTablesDiagram ? FAMILY_TABLES_DIAGRAM.alt : `Diagram for ${ikp?.label || 'this topic'}`)}
+                          maxHeight={diagramMaxHeight ?? (familyTablesDiagram ? FAMILY_TABLES_DIAGRAM.maxHeight : undefined)}
                         />
                       </figure>
                     )}
@@ -965,6 +969,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
           const qe = e as QEntry
           const locked = qe.feedback !== null
           const blocked = qe.blockedPrerequisiteIds !== undefined
+          const familyWholeNumber = family && format.inputMode === 'numeric' && !conceptId.startsWith('frac.') && !conceptId.startsWith('arith.dec.') && !conceptId.startsWith('arith.money.')
           return (
             <div key={qe.key} ref={qe.key === lastEntryKey ? questionCardRef : undefined} className={`clear-of-tabs border bg-mathua-surface p-6 ${qe.feedback?.correct ? 'border-mathua-green-faint' : qe.feedback ? 'border-mathua-red-faint' : 'border-mathua-border'}`}>
               <KatexContent className="text-sm text-mathua-primary font-mono whitespace-pre-wrap">{stemWithoutChoices(qe.q.question)}</KatexContent>
@@ -982,14 +987,16 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
                     conceptId={conceptId}
                     disabled={qe.checking}
                     status={qe.feedback ? (qe.feedback.correct ? 'correct' : 'incorrect') : 'default'}
+                    nativeNumber={familyWholeNumber}
+                    showPalette={!family}
                     inputMode={format.inputMode}
-                  placeholder="Your answer"
+                    placeholder="Your answer"
                     className="sm:flex-1"
                   />
                   <button type="submit" disabled={qe.checking || !qe.answer.trim()} className="border border-mathua-blue text-mathua-blue hover:bg-mathua-blue-faint px-6 h-12 text-sm font-mono disabled:opacity-50 w-auto self-end sm:self-auto shrink-0">Check</button>
                 </form>
               )}
-              {!locked && !blocked && <p className="mt-2 font-mono text-[11px] text-mathua-muted">{format.hint}</p>}
+              {!locked && !blocked && <p className="mt-2 font-mono text-[11px] text-mathua-muted">{familyWholeNumber ? 'Enter one whole number.' : format.hint}</p>}
               {!locked && qe.error && <p role="alert" className="mt-2 font-mono text-xs text-red-400">{qe.error}</p>}
               {blocked && (
                 <div>

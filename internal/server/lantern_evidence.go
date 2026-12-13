@@ -137,7 +137,7 @@ func (s *Server) familyRecord(id string, owner bool) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	body := map[string]any{"dimensions": notes, "weekly": weekly}
+	body := map[string]any{"dimensions": notes, "weekly": weekly, "topics": grade4TopicCoverage(history, now)}
 	if decision != nil {
 		body["decision"] = decision
 	}

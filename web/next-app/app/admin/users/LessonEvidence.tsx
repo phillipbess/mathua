@@ -7,7 +7,7 @@ import { authedFetch } from '../../../lib/auth'
 import {
   completeHistory, overview, readableCopy, sameSnapshot, utcStamp,
   type Decision, type Dimension, type DimensionKey, type EvidenceResponse,
-  type Example, type OwnerControls, type Weekly, type WeeklyRetention,
+  type Example, type OwnerControls, type ReviewedTopic, type Weekly, type WeeklyRetention,
 } from '../../family/learningReport'
 
 type ControlAction = 'pause' | 'resume' | 'clear_placement' | 'export'
@@ -30,6 +30,14 @@ const verdict = {
   demonstrated: 'Demonstrated',
   missed: 'Missed on first try',
 } as const
+
+const topicStatusLabel: Record<ReviewedTopic['status'], string> = {
+  untested: 'Not checked yet',
+  placement: 'Provisional placement only',
+  practiced: 'Practiced · needs an independent check',
+  demonstrated: 'Demonstrated independently',
+  needs_check: 'Needs a fresh check',
+}
 
 const retentionLabel: Record<WeeklyRetention['state'], string> = {
   waiting: 'Waiting for delayed check',
@@ -170,6 +178,7 @@ export default function LessonEvidence({ student, parentToken }: { student: stri
   const [items, setItems] = useState<Dimension[]>()
   const [decision, setDecision] = useState<Decision | null>(null)
   const [weekly, setWeekly] = useState<Weekly | null>(null)
+  const [topics, setTopics] = useState<ReviewedTopic[]>([])
   const [controls, setControls] = useState<OwnerControls | null>(null)
   const [initialPaused, setInitialPaused] = useState(false)
   const [pauseChanged, setPauseChanged] = useState(false)
@@ -191,6 +200,7 @@ export default function LessonEvidence({ student, parentToken }: { student: stri
     setExpanded(false)
     setDecision(null)
     setWeekly(null)
+    setTopics([])
     setControls(null)
     setInitialPaused(false)
     setPauseChanged(false)
@@ -214,6 +224,7 @@ export default function LessonEvidence({ student, parentToken }: { student: stri
       setItems(undefined)
       setDecision(null)
       setWeekly(null)
+      setTopics([])
       setControls(null)
       setInitialPaused(false)
       setPauseChanged(false)
@@ -256,6 +267,7 @@ export default function LessonEvidence({ student, parentToken }: { student: stri
         setDecision(null)
       }
       setWeekly(parseWeekly(data.weekly))
+      setTopics(Array.isArray(data.topics) ? data.topics : [])
       const parsedControls = parseControls(data.controls)
       setControls(parsedControls)
       setInitialPaused(Boolean(parsedControls?.paused_until))
@@ -270,6 +282,7 @@ export default function LessonEvidence({ student, parentToken }: { student: stri
       setItems(undefined)
       setDecision(null)
       setWeekly(null)
+      setTopics([])
       setControls(null)
       setInitialPaused(false)
       setPauseChanged(false)
@@ -568,6 +581,19 @@ export default function LessonEvidence({ student, parentToken }: { student: stri
               {first && item.question && <p data-report-text="">First response · {first}</p>}
             </div>
           })}
+          {family && topics.some(t => t.status !== 'untested') && (
+            <div data-report-block="" className="border-l-2 border-mathua-border pl-3 space-y-1 min-w-0 break-words">
+              <h2 data-report-text="h2">Other reviewed Grade 4 topics</h2>
+              <p data-report-text="">Placement checks are provisional. Practice guides instruction. Only independent quiz or review answers count as demonstrated.</p>
+              {topics.map(t => (
+                <p key={t.concept_id} data-report-text="">
+                  {t.title} · {topicStatusLabel[t.status]}
+                  {t.independent > 0 ? ` (${t.correct} of ${t.independent} independent)` : t.practice > 0 ? ` (${t.practice} practice)` : t.placement > 0 ? ` (${t.placement} placement)` : ''}
+                  {t.date ? ` · ${t.date} UTC` : ''}
+                </p>
+              ))}
+            </div>
+          )}
         </div>}
       </div>
       {controlNotice && <p role="status" aria-live="polite" className="report-no-print text-mathua-green">{controlNotice}</p>}

@@ -14,8 +14,30 @@ func (s *Server) studyNext(id string, exclude []string) (scheduler.Recommendatio
 
 type nextChoice func(string, []string) (scheduler.RecommendationResponse, error)
 
+// Off-grade concepts kept out of required Grade 4 recommendations while
+// preserving the native course catalog and flag-off behavior.
+var grade4ExcludedConcepts = []string{
+	"arith.exp.concept",
+	"arith.exp.evaluate",
+	"arith.order_ops.full",
+	"arith.order_ops.nested",
+	"geo.basic.complementary",
+	"geo.basic.vertical",
+	"arith.place.powers_ten",
+	"arith.place.binary",
+	"arith.place.base_five",
+	"arith.place.roman",
+	"arith.place.tally",
+}
+
 func (s *Server) studyChoice(id string, exclude []string, nextTask nextChoice) (scheduler.RecommendationResponse, error) {
-	resp, err := nextTask(id, exclude)
+	effective := exclude
+	if s.grade4 {
+		effective = make([]string, 0, len(exclude)+len(grade4ExcludedConcepts))
+		effective = append(effective, exclude...)
+		effective = append(effective, grade4ExcludedConcepts...)
+	}
+	resp, err := nextTask(id, effective)
 	if err != nil || !s.grade4 || id == "" || resp.Primary == nil {
 		return resp, err
 	}
@@ -75,7 +97,7 @@ func (s *Server) studyChoice(id string, exclude []string, nextTask nextChoice) (
 		resp.Alternatives = available
 		return resp, nil
 	}
-	next, err := nextTask(id, append(exclude, productConcept))
+	next, err := nextTask(id, append(effective, productConcept))
 	if err == nil && next.Primary != nil && next.Primary.ID == "graph" {
 		// Excluding the only available exercise is not evidence of mastery.
 		next.Primary.Badge = "Practice complete for now"
