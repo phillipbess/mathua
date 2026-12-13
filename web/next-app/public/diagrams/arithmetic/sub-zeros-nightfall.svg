@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 460 350" width="460" height="350" role="img">
+  <title>Subtracting across zeros for 400 minus 158 equals 242</title>
+  <desc>Two-step trade of 400 into 3 hundreds, 9 tens and 10 ones, followed by column subtraction 400 minus 158 equals 242, checked by 242 plus 158 equals 400.</desc>
+  <rect width="460" height="350" rx="18" fill="#172744"/>
+  <text x="230" y="34" text-anchor="middle" fill="#ffd479" font-family="system-ui, sans-serif" font-size="18" font-weight="700">Subtracting Across Zeros: 400 − 158</text>
+
+  <!-- Left panel: regrouping steps -->
+  <rect x="20" y="52" width="206" height="224" rx="12" fill="#101b35" stroke="#2c446e" stroke-width="1.5"/>
+  <text x="123" y="78" text-anchor="middle" fill="#9de9ff" font-family="system-ui, sans-serif" font-size="15" font-weight="700">Keep value at 400</text>
+
+  <rect x="34" y="92" width="178" height="48" rx="8" fill="#172744"/>
+  <text x="123" y="112" text-anchor="middle" fill="#ffd479" font-family="system-ui, sans-serif" font-size="13" font-weight="700">Step 1: Trade 1 hundred</text>
+  <text x="123" y="131" text-anchor="middle" fill="#fff9ec" font-family="system-ui, sans-serif" font-size="13">3 hundreds + 10 tens</text>
+
+  <rect x="34" y="150" width="178" height="48" rx="8" fill="#172744"/>
+  <text x="123" y="170" text-anchor="middle" fill="#9de9ff" font-family="system-ui, sans-serif" font-size="13" font-weight="700">Step 2: Trade 1 ten</text>
+  <text x="123" y="189" text-anchor="middle" fill="#fff9ec" font-family="system-ui, sans-serif" font-size="13">3 H + 9 T + 10 O</text>
+
+  <text x="123" y="226" text-anchor="middle" fill="#78e6df" font-family="system-ui, sans-serif" font-size="14" font-weight="700">300 + 90 + 10 = 400</text>
+  <text x="123" y="252" text-anchor="middle" fill="#d7e3f5" font-family="system-ui, sans-serif" font-size="12">Every place can subtract</text>
+
+  <!-- Right panel: column subtraction -->
+  <rect x="238" y="52" width="202" height="224" rx="12" fill="#101b35" stroke="#ffd479" stroke-width="2"/>
+  <text x="292" y="76" text-anchor="middle" fill="#9fb6d8" font-family="system-ui, sans-serif" font-size="13">H</text>
+  <text x="342" y="76" text-anchor="middle" fill="#9fb6d8" font-family="system-ui, sans-serif" font-size="13">T</text>
+  <text x="392" y="76" text-anchor="middle" fill="#9fb6d8" font-family="system-ui, sans-serif" font-size="13">O</text>
+
+  <!-- Regrouped top badges -->
+  <rect x="276" y="86" width="32" height="26" rx="6" fill="#ffd479" fill-opacity="0.2" stroke="#ffd479" stroke-width="1.5"/>
+  <text x="292" y="104" text-anchor="middle" fill="#ffd479" font-family="system-ui, sans-serif" font-size="16" font-weight="700">3</text>
+  <rect x="326" y="86" width="32" height="26" rx="6" fill="#9de9ff" fill-opacity="0.2" stroke="#9de9ff" stroke-width="1.5"/>
+  <text x="342" y="104" text-anchor="middle" fill="#9de9ff" font-family="system-ui, sans-serif" font-size="16" font-weight="700">9</text>
+  <rect x="373" y="86" width="38" height="26" rx="6" fill="#78e6df" fill-opacity="0.2" stroke="#78e6df" stroke-width="1.5"/>
+  <text x="392" y="104" text-anchor="middle" fill="#78e6df" font-family="system-ui, sans-serif" font-size="16" font-weight="700">10</text>
+
+  <!-- Original 400 struck -->
+  <text x="292" y="148" text-anchor="middle" fill="#9fb6d8" font-family="system-ui, sans-serif" font-size="30" font-weight="700">4</text>
+  <line x1="281" y1="148" x2="303" y2="126" stroke="#ffd479" stroke-width="2"/>
+  <text x="342" y="148" text-anchor="middle" fill="#9fb6d8" font-family="system-ui, sans-serif" font-size="30" font-weight="700">0</text>
+  <line x1="331" y1="148" x2="353" y2="126" stroke="#9de9ff" stroke-width="2"/>
+  <text x="392" y="148" text-anchor="middle" fill="#9fb6d8" font-family="system-ui, sans-serif" font-size="30" font-weight="700">0</text>
+  <line x1="381" y1="148" x2="403" y2="126" stroke="#78e6df" stroke-width="2"/>
+
+  <!-- Subtract 158 -->
+  <text x="256" y="186" text-anchor="middle" fill="#ffd479" font-family="system-ui, sans-serif" font-size="26" font-weight="700">−</text>
+  <text x="292" y="186" text-anchor="middle" fill="#fff9ec" font-family="system-ui, sans-serif" font-size="30" font-weight="700">1</text>
+  <text x="342" y="186" text-anchor="middle" fill="#fff9ec" font-family="system-ui, sans-serif" font-size="30" font-weight="700">5</text>
+  <text x="392" y="186" text-anchor="middle" fill="#fff9ec" font-family="system-ui, sans-serif" font-size="30" font-weight="700">8</text>
+  <line x1="250" y1="198" x2="416" y2="198" stroke="#ffd479" stroke-width="2.5"/>
+
+  <!-- Result 242 -->
+  <text x="292" y="234" text-anchor="middle" fill="#ffd479" font-family="system-ui, sans-serif" font-size="30" font-weight="700">2</text>
+  <text x="342" y="234" text-anchor="middle" fill="#9de9ff" font-family="system-ui, sans-serif" font-size="30" font-weight="700">4</text>
+  <text x="392" y="234" text-anchor="middle" fill="#78e6df" font-family="system-ui, sans-serif" font-size="30" font-weight="700">2</text>
+  <text x="339" y="262" text-anchor="middle" fill="#d7e3f5" font-family="system-ui, sans-serif" font-size="13">10−8=2 · 9−5=4 · 3−1=2</text>
+
+  <!-- Footer -->
+  <rect x="20" y="290" width="420" height="44" rx="10" fill="#101b35"/>
+  <text x="230" y="317" text-anchor="middle" fill="#fff9ec" font-family="system-ui, sans-serif" font-size="15" font-weight="600">Check by adding back: 242 + 158 = 400</text>
+</svg>

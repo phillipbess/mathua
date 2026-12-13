@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 460 350" width="460" height="350" role="img">
+  <title>Two meanings of 24 divided by 6: sharing and grouping</title>
+  <desc>Left panel shows 24 blue lights shared equally into 6 rows with 4 lights per row. Right panel shows 24 amber lights placed 6 per row making 4 rows. Both match 24 divided by 6 equals 4 with different units.</desc>
+  <rect width="460" height="350" rx="18" fill="#172744"/>
+  <text x="230" y="34" text-anchor="middle" fill="#ffd479" font-family="system-ui, sans-serif" font-size="18" font-weight="700">Two Meanings of 24 ÷ 6 = 4</text>
+
+  <!-- Left panel: Partitive sharing (6 rows -> 4 lights per row) -->
+  <rect x="20" y="52" width="202" height="232" rx="12" fill="#101b35" stroke="#9de9ff" stroke-width="1.8"/>
+  <text x="121" y="76" text-anchor="middle" fill="#9de9ff" font-family="system-ui, sans-serif" font-size="15" font-weight="700">Sharing into 6 rows</text>
+  <text x="121" y="96" text-anchor="middle" fill="#d7e3f5" font-family="system-ui, sans-serif" font-size="13">How many in each row?</text>
+
+  <!-- 6 rows x 4 blue circles = 24 -->
+  <text x="46" y="168" text-anchor="middle" fill="#9de9ff" font-family="system-ui, sans-serif" font-size="13" font-weight="700">6</text>
+  <text x="46" y="184" text-anchor="middle" fill="#9de9ff" font-family="system-ui, sans-serif" font-size="12">rows</text>
+  <circle cx="88" cy="116" r="7" fill="#9de9ff"/><circle cx="116" cy="116" r="7" fill="#9de9ff"/><circle cx="144" cy="116" r="7" fill="#9de9ff"/><circle cx="172" cy="116" r="7" fill="#9de9ff"/>
+  <circle cx="88" cy="138" r="7" fill="#9de9ff"/><circle cx="116" cy="138" r="7" fill="#9de9ff"/><circle cx="144" cy="138" r="7" fill="#9de9ff"/><circle cx="172" cy="138" r="7" fill="#9de9ff"/>
+  <circle cx="88" cy="160" r="7" fill="#9de9ff"/><circle cx="116" cy="160" r="7" fill="#9de9ff"/><circle cx="144" cy="160" r="7" fill="#9de9ff"/><circle cx="172" cy="160" r="7" fill="#9de9ff"/>
+  <circle cx="88" cy="182" r="7" fill="#9de9ff"/><circle cx="116" cy="182" r="7" fill="#9de9ff"/><circle cx="144" cy="182" r="7" fill="#9de9ff"/><circle cx="172" cy="182" r="7" fill="#9de9ff"/>
+  <circle cx="88" cy="204" r="7" fill="#9de9ff"/><circle cx="116" cy="204" r="7" fill="#9de9ff"/><circle cx="144" cy="204" r="7" fill="#9de9ff"/><circle cx="172" cy="204" r="7" fill="#9de9ff"/>
+  <circle cx="88" cy="226" r="7" fill="#9de9ff"/><circle cx="116" cy="226" r="7" fill="#9de9ff"/><circle cx="144" cy="226" r="7" fill="#9de9ff"/><circle cx="172" cy="226" r="7" fill="#9de9ff"/>
+
+  <text x="121" y="256" text-anchor="middle" fill="#fff9ec" font-family="system-ui, sans-serif" font-size="15" font-weight="700">4 lights per row</text>
+  <text x="121" y="274" text-anchor="middle" fill="#9de9ff" font-family="system-ui, sans-serif" font-size="13">24 ÷ 6 = 4 per row</text>
+
+  <!-- Right panel: Quotitive grouping (6 per row -> 4 rows) -->
+  <rect x="238" y="52" width="202" height="232" rx="12" fill="#101b35" stroke="#ffd479" stroke-width="1.8"/>
+  <text x="339" y="76" text-anchor="middle" fill="#ffd479" font-family="system-ui, sans-serif" font-size="15" font-weight="700">Grouping 6 per row</text>
+  <text x="339" y="96" text-anchor="middle" fill="#d7e3f5" font-family="system-ui, sans-serif" font-size="13">How many rows do we need?</text>
+
+  <!-- 4 rows x 6 amber diamonds = 24 -->
+  <polygon points="274,118 281,125 274,132 267,125" fill="#ffd479"/>
+  <polygon points="300,118 307,125 300,132 293,125" fill="#ffd479"/>
+  <polygon points="326,118 333,125 326,132 319,125" fill="#ffd479"/>
+  <polygon points="352,118 359,125 352,132 345,125" fill="#ffd479"/>
+  <polygon points="378,118 385,125 378,132 371,125" fill="#ffd479"/>
+  <polygon points="404,118 411,125 404,132 397,125" fill="#ffd479"/>
+
+  <polygon points="274,148 281,155 274,162 267,155" fill="#ffd479"/>
+  <polygon points="300,148 307,155 300,162 293,155" fill="#ffd479"/>
+  <polygon points="326,148 333,155 326,162 319,155" fill="#ffd479"/>
+  <polygon points="352,148 359,155 352,162 345,155" fill="#ffd479"/>
+  <polygon points="378,148 385,155 378,162 371,155" fill="#ffd479"/>
+  <polygon points="404,148 411,155 404,162 397,155" fill="#ffd479"/>
+
+  <polygon points="274,178 281,185 274,192 267,185" fill="#ffd479"/>
+  <polygon points="300,178 307,185 300,192 293,185" fill="#ffd479"/>
+  <polygon points="326,178 333,185 326,192 319,185" fill="#ffd479"/>
+  <polygon points="352,178 359,185 352,192 345,185" fill="#ffd479"/>
+  <polygon points="378,178 385,185 378,192 371,185" fill="#ffd479"/>
+  <polygon points="404,178 411,185 404,192 397,185" fill="#ffd479"/>
+
+  <polygon points="274,208 281,215 274,222 267,215" fill="#ffd479"/>
+  <polygon points="300,208 307,215 300,222 293,215" fill="#ffd479"/>
+  <polygon points="326,208 333,215 326,222 319,215" fill="#ffd479"/>
+  <polygon points="352,208 359,215 352,222 345,215" fill="#ffd479"/>
+  <polygon points="378,208 385,215 378,222 371,215" fill="#ffd479"/>
+  <polygon points="404,208 411,215 404,222 397,215" fill="#ffd479"/>
+
+  <text x="339" y="256" text-anchor="middle" fill="#fff9ec" font-family="system-ui, sans-serif" font-size="16" font-weight="700">4 rows</text>
+  <text x="339" y="274" text-anchor="middle" fill="#ffd479" font-family="system-ui, sans-serif" font-size="13">24 ÷ 6 = 4 rows</text>
+
+  <!-- Footer -->
+  <rect x="20" y="296" width="420" height="40" rx="10" fill="#101b35"/>
+  <text x="230" y="321" text-anchor="middle" fill="#fff9ec" font-family="system-ui, sans-serif" font-size="14" font-weight="600">Same 24 ÷ 6 = 4 · Always check the unit</text>
+</svg>

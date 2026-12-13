@@ -417,6 +417,51 @@ func (g *multWordGen) Generate(ctx generator.GeneratorContext) generator.Problem
 type divConceptGen struct{}
 
 func (g *divConceptGen) Generate(ctx generator.GeneratorContext) generator.Problem {
+	if os.Getenv("MATHUA_GRADE4") == "1" {
+		groups := rand.Intn(7) + 2 // 2..8
+		per := rand.Intn(7) + 2    // 2..8
+		if per == groups {
+			per = (per-2+1)%7 + 2
+		}
+		total := groups * per
+		grouping := false
+		switch ctx.KPOrdinal {
+		case 1:
+			grouping = false
+		case 2:
+			grouping = true
+		default:
+			grouping = rand.Intn(2) == 1
+		}
+		if grouping {
+			return generator.Problem{
+				Question:    fmt.Sprintf("We have %d lights. We put %d lights in each row. How many rows do we need?", total, per),
+				Answer:      strconv.Itoa(groups),
+				Explanation: fmt.Sprintf("%d lights with %d lights in each row fill %d rows (%d ÷ %d = %d).", total, per, groups, total, per, groups),
+				Facts: map[string]string{
+					"total":     strconv.Itoa(total),
+					"groups":    strconv.Itoa(groups),
+					"per_group": strconv.Itoa(per),
+					"meaning":   "grouping",
+					"unit":      "rows",
+				},
+				KPOrdinal: ctx.KPOrdinal,
+			}
+		}
+		return generator.Problem{
+			Question:    fmt.Sprintf("We have %d lights shared equally among %d rows. How many lights are in each row?", total, groups),
+			Answer:      strconv.Itoa(per),
+			Explanation: fmt.Sprintf("%d lights shared equally among %d rows give %d lights per row (%d ÷ %d = %d).", total, groups, per, total, groups, per),
+			Facts: map[string]string{
+				"total":     strconv.Itoa(total),
+				"groups":    strconv.Itoa(groups),
+				"per_group": strconv.Itoa(per),
+				"meaning":   "sharing",
+				"unit":      "lights per row",
+			},
+			KPOrdinal: ctx.KPOrdinal,
+		}
+	}
 	a := rand.Intn(5) + 2
 	b := rand.Intn(5) + 2
 	total := a * b

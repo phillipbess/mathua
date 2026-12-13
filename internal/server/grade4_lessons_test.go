@@ -28,6 +28,22 @@ func TestGrade4Batch1Lessons(t *testing.T) {
 		{"arith.mult.concept", `3 \times 8 = 24`, "mult-concept-nightfall.svg"},
 		{"arith.mult.2_5_10", `10 \times 2 = 20`, "mult-2-5-10-nightfall.svg"},
 		{"arith.mult.tables", `3 \times 4 = 12`, "mult-tables-nightfall.svg"},
+		// Batch 2: Counting House Complete
+		{"arith.place.hundreds", "347 = 300 + 40 + 7", "place-hundreds-nightfall.svg"},
+		{"arith.place.thousands", "4{,}382 = 4{,}000 + 300 + 80 + 2", "place-thousands-nightfall.svg"},
+		{"arith.place.millions", "3{,}425{,}618", "place-millions-nightfall.svg"},
+		{"arith.round.hundreds", "342", "round-hundreds-nightfall.svg"},
+		{"arith.round.thousands", "4{,}500", "round-thousands-nightfall.svg"},
+		{"arith.sub.borrow", "25 + 27 = 52", "sub-borrow-nightfall.svg"},
+		{"arith.sub.zeros", "400 - 158 = 242", "sub-zeros-nightfall.svg"},
+		{"arith.ops.compensation", "47 + 9 = 56", "ops-compensation-nightfall.svg"},
+		{"arith.ops.near_doubles", "7 + 8 = 15", "ops-near-doubles-nightfall.svg"},
+		// Batch 2: Ferry Harbor division
+		{"arith.div.concept", "lights per row", "div-concept-nightfall.svg"},
+		{"arith.div.basic", `42 \div 6 = 7`, "div-basic-nightfall.svg"},
+		{"arith.div.remainder", "23 - 20 = 3", "div-remainder-nightfall.svg"},
+		{"arith.div.interpret_remainder", "6 + 1 = 7", "div-interpret-remainder-nightfall.svg"},
+		{"arith.div.partial_quotients", "10 + 6 = 16", "div-partial-quotients-nightfall.svg"},
 	}
 
 	h, _ := durableFixture(t, true)
@@ -67,6 +83,16 @@ func TestGrade4Batch1Lessons(t *testing.T) {
 					t.Fatalf("arith.add.single subgoals must work for either addend order: %q", joined)
 				}
 			}
+			if tc.id == "arith.div.concept" {
+				if len(body.KPs) != 2 || !strings.Contains(joined, "lights per row") || !strings.Contains(joined, "How many rows do we need?") {
+					t.Fatalf("arith.div.concept must teach both sharing and grouping with explicit units: %q", joined)
+				}
+			}
+			if tc.id == "arith.div.interpret_remainder" {
+				if len(body.KPs) != 2 || !strings.Contains(joined, "full boats") || !strings.Contains(joined, "6 + 1 = 7") {
+					t.Fatalf("arith.div.interpret_remainder must cover both full and needed modes: %q", joined)
+				}
+			}
 			if !strings.Contains(joined, tc.mustHave) {
 				t.Fatalf("expected %q in lesson %s, got %q", tc.mustHave, tc.id, joined)
 			}
@@ -98,7 +124,7 @@ func TestGrade4Batch1Lessons(t *testing.T) {
 	off := openHostWithLessons(t, filepath.Join(t.TempDir(), "off.db"), false, ll)
 	defer off.db.Close()
 	off.app.grade4 = false
-	for _, id := range []string{"arith.add.four_digit", "arith.mult.tables"} {
+	for _, id := range []string{"arith.add.four_digit", "arith.mult.tables", "arith.div.concept", "arith.sub.zeros", "arith.ops.compensation"} {
 		t.Run("disabled/"+id, func(t *testing.T) {
 			req := httptest.NewRequest(http.MethodGet, "/api/lessons/"+id+"/kp", nil)
 			rec := httptest.NewRecorder()
@@ -145,5 +171,11 @@ func TestGrade4TopicCoverage(t *testing.T) {
 	}
 	if byID["arith.add.double"].Status != "untested" {
 		t.Fatalf("double untested mismatch: %+v", byID["arith.add.double"])
+	}
+	if byID["arith.div.concept"].Status != "untested" || byID["arith.place.millions"].Status != "untested" {
+		t.Fatalf("batch 2 topic coverage entries missing: div=%+v millions=%+v", byID["arith.div.concept"], byID["arith.place.millions"])
+	}
+	if len(got) != 22 {
+		t.Fatalf("expected 22 reviewed topics across Batch 1 and Batch 2, got %d", len(got))
 	}
 }

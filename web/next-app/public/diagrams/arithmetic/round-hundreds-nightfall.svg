@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 460 320" width="460" height="320" role="img">
+  <title>Rounding to the nearest hundred on a number line from 300 to 400</title>
+  <desc>Number line from 300 to 400 with midpoint 350 marked. 342 is below 350 and rounds down to 300. 368 is above 350 and rounds up to 400.</desc>
+  <rect width="460" height="320" rx="18" fill="#172744"/>
+  <text x="230" y="34" text-anchor="middle" fill="#ffd479" font-family="system-ui, sans-serif" font-size="18" font-weight="700">Rounding to the Nearest Hundred</text>
+
+  <!-- Number line panel -->
+  <rect x="20" y="52" width="420" height="178" rx="12" fill="#101b35"/>
+
+  <!-- Midpoint dashed guide at x=230 -->
+  <line x1="230" y1="80" x2="230" y2="196" stroke="#ffd479" stroke-width="2" stroke-dasharray="5 4"/>
+  <text x="230" y="74" text-anchor="middle" fill="#ffd479" font-family="system-ui, sans-serif" font-size="14" font-weight="700">Midpoint 350</text>
+
+  <!-- Main line from x=50 (300) to x=410 (400), 3.6 px per unit -->
+  <line x1="50" y1="158" x2="410" y2="158" stroke="#d7e3f5" stroke-width="3"/>
+
+  <!-- Ten-unit ticks -->
+  <line x1="50" y1="146" x2="50" y2="170" stroke="#fff9ec" stroke-width="3"/>
+  <line x1="86" y1="151" x2="86" y2="165" stroke="#6c84ad" stroke-width="1.5"/>
+  <line x1="122" y1="151" x2="122" y2="165" stroke="#6c84ad" stroke-width="1.5"/>
+  <line x1="158" y1="151" x2="158" y2="165" stroke="#6c84ad" stroke-width="1.5"/>
+  <line x1="194" y1="151" x2="194" y2="165" stroke="#6c84ad" stroke-width="1.5"/>
+  <line x1="230" y1="146" x2="230" y2="170" stroke="#ffd479" stroke-width="2.5"/>
+  <line x1="266" y1="151" x2="266" y2="165" stroke="#6c84ad" stroke-width="1.5"/>
+  <line x1="302" y1="151" x2="302" y2="165" stroke="#6c84ad" stroke-width="1.5"/>
+  <line x1="338" y1="151" x2="338" y2="165" stroke="#6c84ad" stroke-width="1.5"/>
+  <line x1="374" y1="151" x2="374" y2="165" stroke="#6c84ad" stroke-width="1.5"/>
+  <line x1="410" y1="146" x2="410" y2="170" stroke="#fff9ec" stroke-width="3"/>
+
+  <!-- Endpoint labels -->
+  <text x="50" y="196" text-anchor="middle" fill="#fff9ec" font-family="system-ui, sans-serif" font-size="20" font-weight="700">300</text>
+  <text x="230" y="216" text-anchor="middle" fill="#ffd479" font-family="system-ui, sans-serif" font-size="16" font-weight="700">350</text>
+  <text x="410" y="196" text-anchor="middle" fill="#fff9ec" font-family="system-ui, sans-serif" font-size="20" font-weight="700">400</text>
+
+  <!-- 342 at x=201.2 rounding left to 300 -->
+  <path d="M 201 146 Q 126 94 54 142" fill="none" stroke="#9de9ff" stroke-width="2.5"/>
+  <polygon points="50,145 61,143 56,134" fill="#9de9ff"/>
+  <circle cx="201" cy="158" r="7" fill="#9de9ff"/>
+  <text x="128" y="110" text-anchor="middle" fill="#9de9ff" font-family="system-ui, sans-serif" font-size="16" font-weight="700">342 → 300</text>
+
+  <!-- 368 at x=294.8 rounding right to 400 -->
+  <path d="M 295 146 Q 352 94 406 142" fill="none" stroke="#78e6df" stroke-width="2.5"/>
+  <polygon points="410,145 404,134 399,143" fill="#78e6df"/>
+  <circle cx="295" cy="158" r="7" fill="#78e6df"/>
+  <text x="348" y="110" text-anchor="middle" fill="#78e6df" font-family="system-ui, sans-serif" font-size="16" font-weight="700">368 → 400</text>
+
+  <!-- Footer rule -->
+  <rect x="20" y="244" width="420" height="58" rx="10" fill="#101b35"/>
+  <text x="230" y="269" text-anchor="middle" fill="#fff9ec" font-family="system-ui, sans-serif" font-size="15" font-weight="600">Below 350 rounds down to 300</text>
+  <text x="230" y="291" text-anchor="middle" fill="#ffd479" font-family="system-ui, sans-serif" font-size="15" font-weight="600">350 or higher rounds up to 400</text>
+</svg>

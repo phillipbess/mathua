@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 460 310" width="460" height="310" role="img">
+  <title>Addition by compensation on a number line for 47 plus 9 equals 56</title>
+  <desc>Number line starting at 47, jumping forward 10 to 57, then stepping back 1 to 56, showing 47 plus 9 equals 47 plus 10 minus 1 equals 56.</desc>
+  <rect width="460" height="310" rx="18" fill="#172744"/>
+  <text x="230" y="34" text-anchor="middle" fill="#ffd479" font-family="system-ui, sans-serif" font-size="18" font-weight="700">Compensation: Add 10, Then Adjust</text>
+
+  <!-- Number line panel -->
+  <rect x="20" y="52" width="420" height="164" rx="12" fill="#101b35"/>
+  <line x1="42" y1="158" x2="418" y2="158" stroke="#d7e3f5" stroke-width="3"/>
+
+  <!-- Ticks from 47 (x=68) to 57 (x=378), 31 px per unit -->
+  <line x1="68" y1="148" x2="68" y2="168" stroke="#fff9ec" stroke-width="2.5"/>
+  <line x1="99" y1="152" x2="99" y2="164" stroke="#6c84ad" stroke-width="1.5"/>
+  <line x1="130" y1="152" x2="130" y2="164" stroke="#6c84ad" stroke-width="1.5"/>
+  <line x1="161" y1="152" x2="161" y2="164" stroke="#6c84ad" stroke-width="1.5"/>
+  <line x1="192" y1="152" x2="192" y2="164" stroke="#6c84ad" stroke-width="1.5"/>
+  <line x1="223" y1="152" x2="223" y2="164" stroke="#6c84ad" stroke-width="1.5"/>
+  <line x1="254" y1="152" x2="254" y2="164" stroke="#6c84ad" stroke-width="1.5"/>
+  <line x1="285" y1="152" x2="285" y2="164" stroke="#6c84ad" stroke-width="1.5"/>
+  <line x1="316" y1="152" x2="316" y2="164" stroke="#6c84ad" stroke-width="1.5"/>
+  <line x1="347" y1="148" x2="347" y2="168" stroke="#78e6df" stroke-width="2.5"/>
+  <line x1="378" y1="148" x2="378" y2="168" stroke="#9de9ff" stroke-width="2.5"/>
+
+  <!-- Big +10 arc from 47 (68) to 57 (378) -->
+  <path d="M 68 148 Q 223 64 375 144" fill="none" stroke="#9de9ff" stroke-width="3"/>
+  <polygon points="378,148 375,137 367,144" fill="#9de9ff"/>
+  <text x="218" y="88" text-anchor="middle" fill="#9de9ff" font-family="system-ui, sans-serif" font-size="18" font-weight="700">+ 10</text>
+
+  <!-- Step back -1 arc from 57 (378) to 56 (347) -->
+  <path d="M 378 168 Q 362 194 350 171" fill="none" stroke="#ffd479" stroke-width="3"/>
+  <polygon points="347,168 357,172 349,179" fill="#ffd479"/>
+  <text x="394" y="198" text-anchor="middle" fill="#ffd479" font-family="system-ui, sans-serif" font-size="16" font-weight="700">− 1</text>
+
+  <!-- Dots and labels -->
+  <circle cx="68" cy="158" r="7" fill="#fff9ec"/>
+  <circle cx="347" cy="158" r="7" fill="#78e6df"/>
+  <circle cx="378" cy="158" r="6" fill="#9de9ff"/>
+  <text x="68" y="196" text-anchor="middle" fill="#fff9ec" font-family="system-ui, sans-serif" font-size="20" font-weight="700">47</text>
+  <text x="336" y="198" text-anchor="middle" fill="#78e6df" font-family="system-ui, sans-serif" font-size="20" font-weight="700">56</text>
+  <text x="396" y="140" text-anchor="middle" fill="#9de9ff" font-family="system-ui, sans-serif" font-size="18" font-weight="700">57</text>
+
+  <!-- Summary footer -->
+  <rect x="20" y="230" width="420" height="64" rx="10" fill="#101b35"/>
+  <text x="230" y="256" text-anchor="middle" fill="#fff9ec" font-family="system-ui, sans-serif" font-size="16" font-weight="700">47 + 9 = 47 + 10 − 1 = 57 − 1 = 56</text>
+  <text x="230" y="280" text-anchor="middle" fill="#d7e3f5" font-family="system-ui, sans-serif" font-size="13">For + 8: 47 + 10 − 2 = 57 − 2 = 55</text>
+</svg>

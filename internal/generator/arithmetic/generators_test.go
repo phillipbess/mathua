@@ -526,3 +526,80 @@ func TestGrade4PlacementAddDoublePreservesOtherPaths(t *testing.T) {
 		})
 	}
 }
+
+func TestGrade4DivConceptDualMeanings(t *testing.T) {
+	reg := generator.NewRegistry()
+	Register(reg)
+
+	t.Run("flag_on_kp1_partitive", func(t *testing.T) {
+		t.Setenv("MATHUA_GRADE4", "1")
+		for i := 0; i < 100; i++ {
+			p, err := reg.GenerateContext("arith.div.concept", generator.GeneratorContext{KPOrdinal: 1})
+			if err != nil {
+				t.Fatal(err)
+			}
+			total, _ := strconv.Atoi(p.Facts["total"])
+			groups, _ := strconv.Atoi(p.Facts["groups"])
+			per, _ := strconv.Atoi(p.Facts["per_group"])
+			if groups == per || groups*per != total {
+				t.Fatalf("unexpected factors for sharing: %+v", p.Facts)
+			}
+			if p.Answer != strconv.Itoa(per) {
+				t.Fatalf("KP1 sharing answer=%q want per_group=%d (%s)", p.Answer, per, p.Question)
+			}
+			if !strings.Contains(p.Question, "How many lights are in each row?") || p.Facts["unit"] != "lights per row" || !strings.Contains(p.Explanation, "lights per row") {
+				t.Fatalf("KP1 missing sharing wording or unit: q=%q exp=%q facts=%+v", p.Question, p.Explanation, p.Facts)
+			}
+		}
+	})
+
+	t.Run("flag_on_kp2_quotitive", func(t *testing.T) {
+		t.Setenv("MATHUA_GRADE4", "1")
+		for i := 0; i < 100; i++ {
+			p, err := reg.GenerateContext("arith.div.concept", generator.GeneratorContext{KPOrdinal: 2})
+			if err != nil {
+				t.Fatal(err)
+			}
+			total, _ := strconv.Atoi(p.Facts["total"])
+			groups, _ := strconv.Atoi(p.Facts["groups"])
+			per, _ := strconv.Atoi(p.Facts["per_group"])
+			if groups == per || groups*per != total {
+				t.Fatalf("unexpected factors for grouping: %+v", p.Facts)
+			}
+			if p.Answer != strconv.Itoa(groups) {
+				t.Fatalf("KP2 grouping answer=%q want groups=%d (%s)", p.Answer, groups, p.Question)
+			}
+			if !strings.Contains(p.Question, "How many rows do we need?") || p.Facts["unit"] != "rows" || !strings.Contains(p.Explanation, "rows") {
+				t.Fatalf("KP2 missing grouping wording or unit: q=%q exp=%q facts=%+v", p.Question, p.Explanation, p.Facts)
+			}
+		}
+	})
+
+	t.Run("flag_on_mixed_serves_both", func(t *testing.T) {
+		t.Setenv("MATHUA_GRADE4", "1")
+		seen := map[string]int{}
+		for i := 0; i < 120; i++ {
+			p, err := reg.GenerateContext("arith.div.concept", generator.GeneratorContext{Difficulty: 0.5})
+			if err != nil {
+				t.Fatal(err)
+			}
+			seen[p.Facts["meaning"]]++
+		}
+		if seen["sharing"] == 0 || seen["grouping"] == 0 {
+			t.Fatalf("mixed quiz must sample both meanings, got %+v", seen)
+		}
+	})
+
+	t.Run("flag_off_preserves_upstream", func(t *testing.T) {
+		t.Setenv("MATHUA_GRADE4", "0")
+		for i := 0; i < 50; i++ {
+			p, err := reg.GenerateContext("arith.div.concept", generator.GeneratorContext{KPOrdinal: 2})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !strings.Contains(p.Question, "You split them into") {
+				t.Fatalf("flag-off altered upstream divConceptGen: %q", p.Question)
+			}
+		}
+	})
+}

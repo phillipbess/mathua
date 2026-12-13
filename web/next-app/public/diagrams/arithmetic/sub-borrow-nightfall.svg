@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 460 340" width="460" height="340" role="img">
+  <title>Subtraction without trading versus trading 1 ten for 10 ones</title>
+  <desc>Left panel shows 58 minus 23 equals 35 with no trade needed. Right panel shows 52 minus 27 equals 25 by trading 1 ten for 10 ones so 5 tens and 2 ones become 4 tens and 12 ones.</desc>
+  <rect width="460" height="340" rx="18" fill="#172744"/>
+  <text x="230" y="34" text-anchor="middle" fill="#ffd479" font-family="system-ui, sans-serif" font-size="18" font-weight="700">When to Trade 1 Ten for 10 Ones</text>
+
+  <!-- Left panel: no trade -->
+  <rect x="20" y="52" width="202" height="218" rx="12" fill="#101b35" stroke="#2c446e" stroke-width="1.5"/>
+  <text x="121" y="78" text-anchor="middle" fill="#78e6df" font-family="system-ui, sans-serif" font-size="15" font-weight="700">No trade needed</text>
+  <text x="100" y="102" text-anchor="middle" fill="#9fb6d8" font-family="system-ui, sans-serif" font-size="13">T</text>
+  <text x="148" y="102" text-anchor="middle" fill="#9fb6d8" font-family="system-ui, sans-serif" font-size="13">O</text>
+  <text x="100" y="150" text-anchor="middle" fill="#fff9ec" font-family="system-ui, sans-serif" font-size="30" font-weight="700">5</text>
+  <text x="148" y="150" text-anchor="middle" fill="#fff9ec" font-family="system-ui, sans-serif" font-size="30" font-weight="700">8</text>
+  <text x="64" y="186" text-anchor="middle" fill="#9de9ff" font-family="system-ui, sans-serif" font-size="26" font-weight="700">−</text>
+  <text x="100" y="186" text-anchor="middle" fill="#fff9ec" font-family="system-ui, sans-serif" font-size="30" font-weight="700">2</text>
+  <text x="148" y="186" text-anchor="middle" fill="#fff9ec" font-family="system-ui, sans-serif" font-size="30" font-weight="700">3</text>
+  <line x1="56" y1="198" x2="176" y2="198" stroke="#9de9ff" stroke-width="2.5"/>
+  <text x="100" y="232" text-anchor="middle" fill="#78e6df" font-family="system-ui, sans-serif" font-size="30" font-weight="700">3</text>
+  <text x="148" y="232" text-anchor="middle" fill="#78e6df" font-family="system-ui, sans-serif" font-size="30" font-weight="700">5</text>
+  <text x="121" y="256" text-anchor="middle" fill="#d7e3f5" font-family="system-ui, sans-serif" font-size="13">8 ≥ 3, subtract directly</text>
+
+  <!-- Right panel: trade 1 ten for 10 ones -->
+  <rect x="238" y="52" width="202" height="218" rx="12" fill="#101b35" stroke="#ffd479" stroke-width="2"/>
+  <text x="339" y="78" text-anchor="middle" fill="#ffd479" font-family="system-ui, sans-serif" font-size="15" font-weight="700">Trade 1 ten → 10 ones</text>
+  <rect x="303" y="90" width="32" height="26" rx="6" fill="#ffd479" fill-opacity="0.2" stroke="#ffd479" stroke-width="1.5"/>
+  <text x="319" y="108" text-anchor="middle" fill="#ffd479" font-family="system-ui, sans-serif" font-size="16" font-weight="700">4</text>
+  <rect x="348" y="90" width="38" height="26" rx="6" fill="#9de9ff" fill-opacity="0.2" stroke="#9de9ff" stroke-width="1.5"/>
+  <text x="367" y="108" text-anchor="middle" fill="#9de9ff" font-family="system-ui, sans-serif" font-size="16" font-weight="700">12</text>
+
+  <text x="319" y="150" text-anchor="middle" fill="#9fb6d8" font-family="system-ui, sans-serif" font-size="30" font-weight="700">5</text>
+  <line x1="308" y1="150" x2="330" y2="128" stroke="#ffd479" stroke-width="2.2"/>
+  <text x="367" y="150" text-anchor="middle" fill="#9fb6d8" font-family="system-ui, sans-serif" font-size="30" font-weight="700">2</text>
+  <line x1="356" y1="150" x2="378" y2="128" stroke="#9de9ff" stroke-width="2.2"/>
+
+  <text x="282" y="186" text-anchor="middle" fill="#ffd479" font-family="system-ui, sans-serif" font-size="26" font-weight="700">−</text>
+  <text x="319" y="186" text-anchor="middle" fill="#fff9ec" font-family="system-ui, sans-serif" font-size="30" font-weight="700">2</text>
+  <text x="367" y="186" text-anchor="middle" fill="#fff9ec" font-family="system-ui, sans-serif" font-size="30" font-weight="700">7</text>
+  <line x1="274" y1="198" x2="394" y2="198" stroke="#ffd479" stroke-width="2.5"/>
+  <text x="319" y="232" text-anchor="middle" fill="#ffd479" font-family="system-ui, sans-serif" font-size="30" font-weight="700">2</text>
+  <text x="367" y="232" text-anchor="middle" fill="#ffd479" font-family="system-ui, sans-serif" font-size="30" font-weight="700">5</text>
+  <text x="339" y="256" text-anchor="middle" fill="#d7e3f5" font-family="system-ui, sans-serif" font-size="13">12 − 7 = 5 · 4 − 2 = 2</text>
+
+  <!-- Footer check -->
+  <rect x="20" y="284" width="420" height="40" rx="10" fill="#101b35"/>
+  <text x="230" y="309" text-anchor="middle" fill="#fff9ec" font-family="system-ui, sans-serif" font-size="15" font-weight="600">Check by adding back: 25 + 27 = 52</text>
+</svg>
