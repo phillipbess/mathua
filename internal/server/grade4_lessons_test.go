@@ -89,8 +89,18 @@ func TestGrade4Batch1Lessons(t *testing.T) {
 				}
 			}
 			if tc.id == "arith.div.interpret_remainder" {
-				if len(body.KPs) != 2 || !strings.Contains(joined, "full boats") || !strings.Contains(joined, "6 + 1 = 7") {
-					t.Fatalf("arith.div.interpret_remainder must cover both full and needed modes: %q", joined)
+				if len(body.KPs) != 2 || !strings.Contains(joined, "full boats") || !strings.Contains(joined, "6 + 1 = 7") || !strings.Contains(joined, "only when leftovers remain") {
+					t.Fatalf("arith.div.interpret_remainder must cover both full and needed modes safely: %q", joined)
+				}
+			}
+			if tc.id == "arith.ops.compensation" {
+				if strings.Contains(joined, "increases the tens digit by $1$") || !strings.Contains(joined, "90 + 10 = 100") {
+					t.Fatalf("arith.ops.compensation KP3 must teach regrouping 10 tens into 1 hundred for 90 + 10 = 100: %q", joined)
+				}
+			}
+			if tc.id == "arith.round.thousands" {
+				if strings.Contains(joined, "Round down below 500") || !strings.Contains(joined, "Round down below the midpoint") {
+					t.Fatalf("arith.round.thousands subgoals must compare like quantities: %q", joined)
 				}
 			}
 			if !strings.Contains(joined, tc.mustHave) {
@@ -112,6 +122,16 @@ func TestGrade4Batch1Lessons(t *testing.T) {
 			}
 			if strings.Contains(strings.ToLower(svg), "<script") || strings.Contains(strings.ToLower(svg), "<foreignobject") {
 				t.Fatalf("SVG %s contains unsafe element", svgPath)
+			}
+			if tc.id == "arith.place.millions" {
+				if strings.Contains(svg, ">4 = 400,000<") || !strings.Contains(svg, "4 × 100,000 = 400,000") {
+					t.Fatalf("place-millions SVG must show 4 × 100,000 = 400,000 without false equality 4 = 400,000")
+				}
+			}
+			if tc.id == "arith.round.thousands" {
+				if strings.Contains(svg, "hundreds digit against 4,500") || !strings.Contains(svg, "Below 4,500 rounds down to 4,000") {
+					t.Fatalf("round-thousands SVG must compare number to 4,500, not hundreds digit to 4,500")
+				}
 			}
 		})
 	}

@@ -46,6 +46,6 @@
 
   <!-- Footer rule -->
   <rect x="20" y="244" width="420" height="58" rx="10" fill="#101b35"/>
-  <text x="230" y="269" text-anchor="middle" fill="#fff9ec" font-family="system-ui, sans-serif" font-size="14" font-weight="600">Check the hundreds digit against 4,500</text>
-  <text x="230" y="291" text-anchor="middle" fill="#ffd479" font-family="system-ui, sans-serif" font-size="14" font-weight="600">Below 500 rounds down · 500+ rounds up</text>
+  <text x="230" y="269" text-anchor="middle" fill="#fff9ec" font-family="system-ui, sans-serif" font-size="14" font-weight="600">Below 4,500 rounds down to 4,000</text>
+  <text x="230" y="291" text-anchor="middle" fill="#ffd479" font-family="system-ui, sans-serif" font-size="14" font-weight="600">4,500 or higher rounds up to 5,000</text>
 </svg>
