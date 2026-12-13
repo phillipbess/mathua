@@ -118,6 +118,7 @@ function LearnEntry() {
 function LearnContent() {
   const searchParams = useSearchParams()
   const concept = searchParams.get('concept') || ''
+  const lanternWall = searchParams.get('wall') === '1'
   const returnStack = parseReturnStack(searchParams)
   // A guest who lands here from a direct link never pressed "Get started", so
   // nothing minted their guest token. Without it the practice set is served
@@ -152,7 +153,7 @@ function LearnContent() {
           key React reuses the instance: the old lesson, readiness and mastered
           banner stay on screen under the new URL, so the link appears to do
           nothing. Remounting is also what lets the loaders run for B. */}
-      <LearnStepper key={concept ?? 'none'} conceptId={concept} returnStack={returnStack} />
+      <LearnStepper key={`${concept || 'none'}:${lanternWall ? 'wall' : 'learn'}`} conceptId={concept} lanternWall={lanternWall} returnStack={returnStack} />
       <div className="max-w-2xl mx-auto">
         <LessonCredits conceptId={concept} />
       </div>

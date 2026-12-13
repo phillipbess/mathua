@@ -17,12 +17,29 @@
 .wall g { transition: opacity .35s; }
 @media (prefers-reduced-motion: reduce) { .wall g { transition: none; } }
 .math { text-align: center; color: #ffe0a6; font-size: clamp(18px,4vw,23px); font-weight: 650; margin-top: 10px; font-variant-numeric: tabular-nums; }
-.card .primary, .card .replay { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 46px; border-radius: 12px; font: 650 16px system-ui,sans-serif; cursor: pointer; }
-.card .primary { margin-top: 14px; color: #1a1c32; background: #ffd18b; }
+.card .primary, .card .replay { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 46px; border-radius: 12px; font: 650 16px/1.2 system-ui,sans-serif; cursor: pointer; scroll-margin-bottom: 96px; }
+.card .primary { margin-top: 14px; padding: 8px 14px; text-align: center; color: #1a1c32; background: #ffd18b; }
 .card .primary:hover { background: #ffe3b4; }
 .card .primary:disabled { opacity: .65; cursor: default; }
 .card .replay { font-size: 14px; color: #bdeaff; }
-.card input { background: #fff; color: #101d36; min-height: 48px; font-size: 18px; border-radius: 12px; }
+.legend { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 16px; margin-top: 10px; font-size: 13px; line-height: 1.3; color: #dbe7ff; }
+.legendItem { display: inline-flex; align-items: center; gap: 6px; }
+.swatch { width: 12px; height: 12px; flex: none; display: block; }
+.choices { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
+.choices .primary { margin-top: 0; }
+.card input { background: #fff; color: #101d36; min-height: 48px; font-size: 18px; border-radius: 12px; scroll-margin-bottom: 96px; }
 .card input::placeholder { color: #556584; }
 .card :focus-visible { outline: 3px solid #7dddfa; outline-offset: 3px; }
 .card .notice { color: #ffdcaa; }
+@media (max-width: 1023px) {
+  .card { margin-bottom: calc(88px + env(safe-area-inset-bottom, 0px)); }
+}
+@media (max-width: 520px) {
+  .body { padding: 10px 16px 14px; }
+  .card h2 { margin: 4px 0 8px; font-size: 22px; }
+  .card p { margin: 8px 0; font-size: 15px; line-height: 1.38; }
+  .card .notice { margin: 6px 0; font-size: 14px; line-height: 1.35; }
+  .wall { padding: 6px; }
+  .legend { gap: 4px 12px; margin-top: 6px; font-size: 12px; }
+  .choices { gap: 8px; margin-top: 10px; }
+}

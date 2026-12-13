@@ -59,9 +59,61 @@ function Wall({ width, focus }: { width: number, focus: number }) {
   )
 }
 
+function WallLegend() {
+  return (
+    <div className={styles.legend}>
+      <span className={styles.legendItem}>
+        <svg className={styles.swatch} viewBox="0 0 12 12" aria-hidden="true">
+          <circle cx="6" cy="6" r="4.2" fill="#9de9ff" />
+        </svg>
+        <span>20 blue circles per row</span>
+      </span>
+      <span className={styles.legendItem}>
+        <svg className={styles.swatch} viewBox="0 0 12 12" aria-hidden="true">
+          <path fill="#ffca70" d="M6 1.2L10.8 6L6 10.8L1.2 6Z" />
+        </svg>
+        <span>3 amber diamonds per row</span>
+      </span>
+    </div>
+  )
+}
+
+function isWall23Step(step: LanternPage['step']): boolean {
+  return step === 'wall23'
+    || step === 'wall23-meaning'
+    || step === 'wall23-amber'
+    || step === 'wall23-total'
+    || step === 'wall23-done'
+}
+
+function noticeFor(step: LanternPage['step'], trimmed: string, result: { correct?: boolean, lantern: LanternPage }): string {
+  if (result.correct !== false || result.lantern.step !== step) return ''
+  if (step === 'wall23') {
+    if (trimmed === '18') return '18 counts only the amber diamonds. Count both the blue circles and the amber diamonds for the whole wall.'
+    if (trimmed === '120') return '120 counts only the blue circles. Include the amber diamonds too for the whole wall.'
+    return 'Not quite. Find the blue circles across all 6 rows and the amber diamonds across all 6 rows, then add both parts.'
+  }
+  if (step === 'wall23-meaning') {
+    return 'Count down one amber column: there are 6 amber diamonds stacked from top to bottom, so 3 cannot be all the amber lights on the whole wall.'
+  }
+  if (step === 'wall23-amber') {
+    if (trimmed === '138') return '138 is the whole wall. Here count only the amber diamonds in all 6 rows.'
+    if (trimmed === '3') return '3 is the amber diamonds in one row. Count all 6 rows of 3 amber diamonds.'
+    return 'Count only the amber diamonds. There are 6 rows with 3 amber diamonds in each row.'
+  }
+  if (step === 'wall23-total') {
+    if (trimmed === '18') return '18 is just the amber lights. Add the 120 blue lights and the 18 amber lights together.'
+    if (trimmed === '123') return 'Remember the 3 amber columns hold 18 lights, not 3. Add 120 blue lights and 18 amber lights.'
+    return 'Add both groups together: 120 blue lights plus 18 amber lights.'
+  }
+  if (step === 'amber') return 'Count just the diamonds. Each of the 6 rows has 4.'
+  if (step === 'total') return 'Include both groups. Add 120 and 24.'
+  return 'Try splitting each row into 20 and 6. Then add both groups.'
+}
+
 export default function LanternLesson({ initial }: { initial: LanternPage }) {
   const [page, setPage] = useState(initial)
-  const [frame, setFrame] = useState(initial.step === 'amber' ? 0 : 4)
+  const [frame, setFrame] = useState(initial.step === 'amber' && !initial.wall23_done ? 0 : 4)
   const [value, setValue] = useState('')
   const [notice, setNotice] = useState('')
   const [busy, setBusy] = useState(false)
@@ -69,17 +121,77 @@ export default function LanternLesson({ initial }: { initial: LanternPage }) {
   const { step } = page
   const question = step === 'amber' ? 'How many amber lights are in all six rows?' : step === 'total' ? 'How many lights are there altogether?' : '6 rows of 26 lights. How many lights altogether?'
   async function submit(response = value) {
-    if (!response.trim() || busy) return
+    const trimmed = response.trim()
+    if (!trimmed || busy) return
     setBusy(true)
     try {
-      const result = await checkLantern(step, response.trim())
+      const result = await checkLantern(step, trimmed)
       setPage(result.lantern)
-      if (result.lantern.step === 'amber' && step !== 'amber') setFrame(0)
-      setNotice(result.correct === false && result.lantern.step === step ? step === 'amber' ? 'Count just the diamonds. Each of the 6 rows has 4.' : step === 'total' ? 'Include both groups. Add 120 and 24.' : 'Try splitting each row into 20 and 6. Then add both groups.' : '')
+      if (result.lantern.step === 'amber' && step !== 'amber') setFrame(result.lantern.wall23_done ? 4 : 0)
+      setNotice(noticeFor(step, trimmed, result))
       setValue('')
     } catch {
       setNotice('We couldn’t save that answer. Please try again or reopen the lesson.')
     } finally { setBusy(false) }
+  }
+  if (isWall23Step(step)) {
+    const focus = step === 'wall23-meaning' || step === 'wall23-amber' ? 2 : 3
+    const heading = step === 'wall23' ? 'Count the wall'
+      : step === 'wall23-meaning' ? 'What does the 3 count?'
+      : step === 'wall23-amber' ? 'Count the amber lights'
+      : step === 'wall23-total' ? 'Now find the whole wall'
+      : 'The wall is lit'
+    const prompt = step === 'wall23'
+      ? 'Six rows of lights. Each row has 20 blue circles and 3 amber diamonds. How many lights are on the whole wall?'
+      : step === 'wall23-meaning'
+        ? 'You entered 123. Look at the 3 amber diamonds at the end of each row. What does the 3 count?'
+        : step === 'wall23-amber'
+          ? 'Each of the 6 rows has 3 amber diamonds. How many amber lights are in all 6 rows?'
+          : step === 'wall23-total'
+            ? 'There are 120 blue lights and 18 amber lights. How many lights are on the whole wall?'
+            : page.repaired
+              ? '6 × 23 = 120 + 18 = 138 lights. You worked through the amber columns in guided practice (unscored).'
+              : page.assisted
+                ? '6 × 23 = 120 + 18 = 138 lights. You solved this practice wall after a retry (unscored).'
+                : '6 × 23 = 138 lights. You solved this practice wall on your own (unscored).'
+    const label = step === 'wall23-amber' ? 'Amber lights' : 'Total lights'
+    return (
+      <section className={styles.card} aria-label="Lantern Observatory">
+        <Ridge />
+        <div className={styles.body}>
+          <div className={styles.kicker}>Lantern Observatory</div>
+          <div aria-live="polite">
+            <h2>{heading}</h2>
+            <Wall width={23} focus={focus} />
+            <WallLegend />
+            {step === 'wall23-total' && <div className={styles.math}>120 blue + 18 amber</div>}
+            {step === 'wall23-done' && <div className={styles.math}>6 × 23 = 120 + 18 = 138</div>}
+            <p>{prompt}</p>
+            {notice && <p className={styles.notice}>{notice}</p>}
+          </div>
+          {step === 'wall23-meaning' ? (
+            <div className={styles.choices}>
+              <button type="button" className={styles.primary} disabled={busy} onClick={() => void submit('columns')}>
+                3 columns of amber diamonds
+              </button>
+              <button type="button" className={styles.primary} disabled={busy} onClick={() => void submit('per_row')}>
+                3 amber lights in each row
+              </button>
+              <button type="button" className={styles.primary} disabled={busy} onClick={() => void submit('whole_wall')}>
+                3 amber lights on the whole wall
+              </button>
+            </div>
+          ) : step === 'wall23-done' ? (
+            <Link className={styles.primary} href="/learn">Continue learning</Link>
+          ) : (
+            <form onSubmit={e => { e.preventDefault(); void submit() }}>
+              <MathAnswerInput nativeNumber showPalette={false} inputMode="numeric" ariaLabel={label} placeholder={label} value={value} onChange={setValue} onSubmit={() => void submit()} disabled={busy} />
+              <button type="submit" className={styles.primary} disabled={busy || !value.trim()}>Check answer</button>
+            </form>
+          )}
+        </div>
+      </section>
+    )
   }
   if (!['amber', 'total', 'independent', 'done'].includes(step)) {
     return (

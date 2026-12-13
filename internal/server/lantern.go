@@ -34,11 +34,17 @@ func knownProduct(facts map[string]storage.AttemptEntry, a, b int) bool {
 
 // The cursor records the teaching prompt, never a pass for a prerequisite.
 type lanternPage struct {
-	Step     string `json:"step"`
-	First    string `json:"first,omitempty"`
-	Rows     int    `json:"rows,omitempty"`
-	Width    int    `json:"width,omitempty"`
-	Assisted bool   `json:"assisted,omitempty"`
+	Step           string `json:"step"`
+	First          string `json:"first,omitempty"`
+	Rows           int    `json:"rows,omitempty"`
+	Width          int    `json:"width,omitempty"`
+	Assisted       bool   `json:"assisted,omitempty"`
+	Repaired       bool   `json:"repaired,omitempty"`
+	ExampleShown   bool   `json:"example_shown,omitempty"`
+	Wall23Done     bool   `json:"wall23_done,omitempty"`
+	Wall23First    string `json:"wall23_first,omitempty"`
+	Wall23Assisted bool   `json:"wall23_assisted,omitempty"`
+	Wall23Repaired bool   `json:"wall23_repaired,omitempty"`
 }
 
 type wallCheck struct {
@@ -105,8 +111,18 @@ func (s *Server) countedTens(answer string) bool {
 	return s.eng.GradeAnswerForQuestion(productConcept, p.Question, p.Answer, answer).Correct
 }
 
+func (s *Server) countedAddedOnes(answer string) bool {
+	return s.eng.GradeAnswerForQuestion(productConcept, "120 + 3 = ?", "123", answer).Correct
+}
+
 // Derive display dimensions from the same authored prompt used for grading.
 func (p lanternPage) display() lanternPage {
+	switch p.Step {
+	case "wall23", "wall23-meaning", "wall23-amber", "wall23-total", "wall23-done":
+		p.Rows = 6
+		p.Width = 23
+		return p
+	}
 	for _, f := range wallFacts {
 		if p.Step == f.step || p.Step == "model-"+f.step || p.Step == "retry-"+f.step {
 			p.Rows = f.rows
@@ -117,6 +133,10 @@ func (p lanternPage) display() lanternPage {
 }
 
 func (s *Server) lanternPrompt(id string) (lanternPage, []storage.AttemptEntry, error) {
+	return s.lanternPromptForMode(id, "")
+}
+
+func (s *Server) lanternPromptForMode(id, mode string) (lanternPage, []storage.AttemptEntry, error) {
 	var page lanternPage
 	if id == "" {
 		return page, nil, nil
@@ -128,7 +148,7 @@ func (s *Server) lanternPrompt(id string) (lanternPage, []storage.AttemptEntry, 
 	if err != nil || !el.Eligible {
 		return page, nil, err
 	}
-	if el.State == "mastered" {
+	if el.State == "mastered" || el.State == "due_for_review" {
 		return lanternPage{Step: "return"}, nil, nil
 	}
 	rows, err := s.repo.GetAttemptsForStudent(id)
@@ -149,8 +169,61 @@ func (s *Server) lanternPrompt(id string) (lanternPage, []storage.AttemptEntry, 
 	if latestProduct(rows, 26, 6, false).Question != "" {
 		return lanternPage{Step: "return"}, nil, nil
 	}
-	if !found {
+	if found && page.Step == "wall23-done" && mode == "1" {
+		rec, err := s.eng.RecommendNext(id, nil)
+		if err == nil && rec.Primary != nil && rec.Primary.Kind == "review" {
+			return lanternPage{Step: "return"}, rows, nil
+		}
+		page.Wall23Done = true
+		if page.Wall23First == "" {
+			page.Wall23First = page.First
+		}
+		if page.Assisted {
+			page.Wall23Assisted = true
+		}
+		if page.Repaired {
+			page.Wall23Repaired = true
+		}
+		page.First = ""
+		page.Assisted = false
+		page.Repaired = false
 		page.Step = s.nextWallCheck(rows, "")
+		saved, err := json.Marshal(page)
+		if err != nil {
+			return lanternPage{}, nil, err
+		}
+		if err := s.repo.UpsertServerSession(lanternBookmark, id, string(saved), ""); err != nil {
+			return lanternPage{}, nil, err
+		}
+		return page, rows, nil
+	}
+	if !found || page.Step == "" {
+		if mode == "wall" && latestProduct(rows, 23, 6, false).Question != "" {
+			return lanternPage{Step: "return"}, rows, nil
+		}
+		step := s.nextWallCheck(rows, "")
+		if mode == "wall" && step == "amber" && !page.ExampleShown {
+			page.Step = "wall23"
+			saved, err := json.Marshal(page)
+			if err != nil {
+				return lanternPage{}, nil, err
+			}
+			if err := s.repo.UpsertServerSession(lanternBookmark, id, string(saved), ""); err != nil {
+				return lanternPage{}, nil, err
+			}
+		} else {
+			if mode == "1" && step == "amber" && !page.ExampleShown {
+				page.ExampleShown = true
+				saved, err := json.Marshal(page)
+				if err != nil {
+					return lanternPage{}, nil, err
+				}
+				if err := s.repo.UpsertServerSession(lanternBookmark, id, string(saved), ""); err != nil {
+					return lanternPage{}, nil, err
+				}
+			}
+			page.Step = step
+		}
 	}
 	return page, rows, nil
 }
@@ -172,7 +245,7 @@ func (s *Server) handleLanternGuide(w http.ResponseWriter, r *http.Request) {
 	}
 	s.lanternMu.Lock()
 	defer s.lanternMu.Unlock()
-	page, rows, err := s.lanternPrompt(id)
+	page, rows, err := s.lanternPromptForMode(id, "")
 	if err != nil {
 		writeError(w, "could not read practice", 500)
 		return
@@ -257,8 +330,32 @@ func (s *Server) advanceWall(page *lanternPage, history []storage.AttemptEntry, 
 	case "independent":
 		width, next = 26, "done"
 		if page.First == "" {
-			page.First = answer
+			page.First = strings.TrimSpace(answer)
 		}
+	case "wall23":
+		width, next = 23, "wall23-done"
+		if page.First == "" {
+			page.First = strings.TrimSpace(answer)
+		}
+	case "wall23-meaning":
+		if answer != "columns" && answer != "per_row" && answer != "whole_wall" {
+			return false, false
+		}
+		page.Assisted = true
+		page.Repaired = true
+		if answer == "columns" || answer == "per_row" {
+			page.Step = "wall23-amber"
+			return true, true
+		}
+		return false, true
+	case "wall23-amber":
+		width, next = 3, "wall23-total"
+		page.Assisted = true
+		page.Repaired = true
+	case "wall23-total":
+		width, next = 23, "wall23-done"
+		page.Assisted = true
+		page.Repaired = true
 	default:
 		for _, f := range wallFacts {
 			switch step {
@@ -286,10 +383,20 @@ func (s *Server) advanceWall(page *lanternPage, history []storage.AttemptEntry, 
 	}
 	if grade.Correct {
 		page.Step = next
+		if next == "wall23-done" {
+			page.Wall23Done = true
+			page.Wall23First = page.First
+			page.Wall23Assisted = page.Assisted
+			page.Wall23Repaired = page.Repaired
+		}
 	} else {
 		page.Assisted = true
 		if step == "tens" && s.countedTens(answer) {
 			miss = "units"
+		}
+		if step == "wall23" && s.countedAddedOnes(answer) {
+			miss = "wall23-meaning"
+			page.Repaired = true
 		}
 		if miss != "" {
 			page.Step = miss

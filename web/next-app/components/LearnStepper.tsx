@@ -57,6 +57,7 @@ type Entry =
 
 interface Props {
   conceptId: string
+  lanternWall?: boolean
   /**
    * The chain of pages the learner came through, most-recent-first (`/learn?concept=X`,
    * `/study?concept=Y`). Carried in the URL so a navigation does not strand it.
@@ -99,7 +100,7 @@ function catalogEntries() {
 // Profile dedupe via lib/nextUp; re-exported under the guard's name for tests.
 export { hrefConceptId as headConceptId }
 
-export default function LearnStepper({ conceptId, returnStack = [] }: Props) {
+export default function LearnStepper({ conceptId, lanternWall = false, returnStack = [] }: Props) {
   const [entries, setEntries] = useState<Entry[]>([])
   const [kps, setKps] = useState<KpInfo[]>([])
   // The concept's own diagram. The KP endpoint has always returned it and the client has
@@ -238,7 +239,12 @@ export default function LearnStepper({ conceptId, returnStack = [] }: Props) {
         setIneligible(readyRes)
         return
       }
-      const pr = await getLessonPractice(conceptId, 3, { seed: Date.now() % 100000, difficulty: 0.4, kp_ordinal: 1, lantern: conceptId === 'arith.mult.double' })
+      const pr = await getLessonPractice(conceptId, 3, {
+        seed: Date.now() % 100000,
+        difficulty: 0.4,
+        kp_ordinal: 1,
+        lantern: conceptId === 'arith.mult.double' ? (lanternWall ? 'wall' : true) : undefined,
+      })
       if (pr.lantern) { setLantern(pr.lantern); return }
       seenRef.current = pr.questions.map(q => q.question)
       setBuffer(pr.questions)
@@ -252,7 +258,7 @@ export default function LearnStepper({ conceptId, returnStack = [] }: Props) {
     } finally {
       setLoading(false)
     }
-  }, [conceptId])
+  }, [conceptId, lanternWall])
 
   useEffect(() => {
     setEntries([])

@@ -147,3 +147,149 @@ for (const scenario of ['REPAIR', 'UNKNOWN']) {
     await expect(card.getByRole('button', { name: 'Split each row' })).toBeVisible()
   })
 }
+
+test('Learn 6 x 23 practice wall repairs 123 across reload without scoring', async ({ page }) => {
+  const id = process.env.GRADE4_WALL23_ID
+  const token = process.env.GRADE4_WALL23_TOKEN
+  if (!id || !token) throw new Error('Run through TestGrade4Browser')
+  await page.addInitScript(({ id, token }) => {
+    localStorage.setItem('mathua_guest_id', id)
+    localStorage.setItem('mathua_guest_token', token)
+  }, { id, token })
+
+  const assertNoOverflow = async () => {
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)
+    expect(overflow).toBe(false)
+  }
+
+  await page.goto('/learn?concept=arith.mult.double&wall=1')
+  const card = page.getByRole('region', { name: 'Lantern Observatory' })
+  const tap = (name: string) => card.getByRole('button', { name }).tap({ timeout: 10000 })
+  const answer = async (label: string, value: string) => {
+    await card.getByRole('textbox', { name: label }).fill(value)
+    await tap('Check answer')
+  }
+
+  await expect(card.getByRole('heading', { name: 'Count the wall' })).toBeVisible()
+  const wall = card.getByRole('img', { name: /6 rows of 23 lights/ })
+  await expect(wall.locator('circle')).toHaveCount(120)
+  await expect(wall.locator('path')).toHaveCount(18)
+  await expect(card.getByText('20 blue circles per row')).toBeVisible()
+  await expect(card.getByText('3 amber diamonds per row')).toBeVisible()
+  await expect(card.getByText(/138/)).toHaveCount(0)
+  await assertNoOverflow()
+
+  await answer('Total lights', '123')
+  await expect(card.getByRole('heading', { name: 'What does the 3 count?' })).toBeVisible()
+  await expect(card.getByText(/You entered 123\./)).toBeVisible()
+  await tap('3 amber lights on the whole wall')
+  await expect(card.getByRole('heading', { name: 'What does the 3 count?' })).toBeVisible()
+  await expect(card.getByText(/3 cannot be all the amber lights on the whole wall/)).toBeVisible()
+  await assertNoOverflow()
+  for (const choiceLabel of [
+    '3 columns of amber diamonds',
+    '3 amber lights in each row',
+    '3 amber lights on the whole wall',
+  ]) {
+    const button = card.getByRole('button', { name: choiceLabel })
+    await button.scrollIntoViewIfNeeded()
+    const check = await button.evaluate((el) => {
+      const rect = el.getBoundingClientRect()
+      const cx = rect.left + rect.width / 2
+      const cy = rect.top + rect.height / 2
+      const hit = document.elementFromPoint(cx, cy)
+      const hitInside = !!hit && (hit === el || el.contains(hit))
+      const primaryNav = document.querySelector('nav[aria-label="Primary"]')
+      const bottomNavTop = primaryNav ? primaryNav.getBoundingClientRect().top : window.innerHeight
+      return {
+        hitInside,
+        hitDesc: hit ? `${hit.tagName.toLowerCase()}.${hit.className}` : 'null',
+        buttonBottom: Math.round(rect.bottom),
+        bottomNavTop: Math.round(bottomNavTop),
+        clearsBottomNav: rect.bottom <= bottomNavTop,
+      }
+    })
+    console.log(`wall23-meaning choice "${choiceLabel}":`, JSON.stringify(check))
+    expect(check.hitInside, `choice "${choiceLabel}" hit ${check.hitDesc}`).toBe(true)
+    expect(check.clearsBottomNav, `choice "${choiceLabel}" bottom ${check.buttonBottom} vs nav top ${check.bottomNavTop}`).toBe(true)
+  }
+  await card.screenshot({ path: 'test-results/repair-123-meaning.png' })
+
+  await page.reload()
+  await expect(card.getByRole('heading', { name: 'What does the 3 count?' })).toBeVisible()
+  await expect(card.getByText(/You entered 123\./)).toBeVisible()
+
+  await tap('3 amber lights in each row')
+  await expect(card.getByRole('heading', { name: 'Count the amber lights' })).toBeVisible()
+  await expect(card.getByRole('textbox', { name: 'Amber lights' })).toBeVisible()
+  await assertNoOverflow()
+  await card.screenshot({ path: 'test-results/repair-123-amber.png' })
+
+  await answer('Amber lights', '138')
+  await expect(card.getByRole('heading', { name: 'Count the amber lights' })).toBeVisible()
+  await expect(card.getByText(/138 is the whole wall/)).toBeVisible()
+
+  await page.reload()
+  await expect(card.getByRole('heading', { name: 'Count the amber lights' })).toBeVisible()
+
+  await answer('Amber lights', '18')
+  await expect(card.getByRole('heading', { name: 'Now find the whole wall' })).toBeVisible()
+  await expect(card.getByText('120 blue + 18 amber')).toBeVisible()
+
+  await answer('Total lights', '18')
+  await expect(card.getByRole('heading', { name: 'Now find the whole wall' })).toBeVisible()
+  await expect(card.getByText(/18 is just the amber lights/)).toBeVisible()
+
+  await page.reload()
+  await expect(card.getByRole('heading', { name: 'Now find the whole wall' })).toBeVisible()
+  await expect(card.getByText('120 blue + 18 amber')).toBeVisible()
+
+  await answer('Total lights', '138')
+  await expect(card.getByRole('heading', { name: 'The wall is lit' })).toBeVisible()
+  await expect(card.getByText('6 × 23 = 120 + 18 = 138', { exact: true })).toBeVisible()
+  await expect(card.getByText(/guided practice \(unscored\)/)).toBeVisible()
+  const continueLink = card.getByRole('link', { name: 'Continue learning' })
+  await expect(continueLink).toBeVisible()
+  await assertNoOverflow()
+
+  await continueLink.tap()
+  await expect(page).toHaveURL(/\/learn(?:\?.*)?$/)
+  await expect(page.getByText('Could not load what to study next.')).toHaveCount(0)
+  const nextUp = page.getByRole('region', { name: 'Next up' })
+  await expect(nextUp).toBeVisible({ timeout: 10000 })
+  const primaryRecLink = nextUp.getByRole('link').first()
+  await expect(primaryRecLink).toBeVisible({ timeout: 10000 })
+  const primaryHref = await primaryRecLink.getAttribute('href')
+  const nextUpText = (await nextUp.innerText()).replace(/\s+/g, ' ').trim()
+  console.log(`wall23-done Continue learning -> /learn primaryHref=${primaryHref} text=${nextUpText}`)
+  await assertNoOverflow()
+  await page.screenshot({ path: 'test-results/repair-123-next.png' })
+
+  const altSummary = nextUp.locator('summary')
+  await expect(altSummary).toBeVisible()
+  await altSummary.tap()
+  const conceptLink = nextUp.locator('a[href^="/learn?concept=arith.mult.double"]').first()
+  await expect(conceptLink).toBeVisible({ timeout: 10000 })
+  await conceptLink.tap()
+
+  await expect(card).toBeVisible({ timeout: 10000 })
+  await expect(card.getByRole('heading', { name: 'Let’s try 6 rows of 24' })).toBeVisible()
+  await expect(card.getByText('How many amber lights are in all six rows?')).toBeVisible()
+  await expect(card.getByRole('heading', { name: 'The wall is lit' })).toHaveCount(0)
+  await expect(card.getByRole('button', { name: 'Split each row' })).toHaveCount(0)
+  await assertNoOverflow()
+  await card.screenshot({ path: 'test-results/repair-123-reentry.png' })
+
+  await answer('Amber lights', '24')
+  await expect(card.getByText('120 blue + 24 amber')).toBeVisible()
+  await expect(card.getByRole('textbox', { name: 'Total lights' })).toBeVisible()
+
+  await page.reload()
+  await expect(card.getByText('120 blue + 24 amber')).toBeVisible()
+  await expect(card.getByRole('textbox', { name: 'Total lights' })).toBeVisible()
+
+  await page.goto('/learn?concept=arith.mult.double&wall=1')
+  await expect(card.getByText('120 blue + 24 amber')).toBeVisible()
+  await expect(card.getByRole('heading', { name: 'Count the wall' })).toHaveCount(0)
+  await assertNoOverflow()
+})

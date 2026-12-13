@@ -2182,9 +2182,11 @@ func (s *Server) handleLessonConcept(w http.ResponseWriter, r *http.Request) {
 	// which is where the digits-only keypad in front of "5 R 2" came from.
 	qFormat := s.answerFormatOf(conceptID)
 
-	if s.grade4 && conceptID == productConcept && r.URL.Query().Get("lantern") == "1" {
+	if lanternMode := r.URL.Query().Get("lantern"); s.grade4 && conceptID == productConcept && (lanternMode == "1" || lanternMode == "wall") {
 		id, _ := r.Context().Value(authStudentKey{}).(string)
-		prompt, _, err := s.lanternPrompt(id)
+		s.lanternMu.Lock()
+		prompt, _, err := s.lanternPromptForMode(id, lanternMode)
+		s.lanternMu.Unlock()
 		if err != nil {
 			writeError(w, "could not open lesson", 500)
 			return

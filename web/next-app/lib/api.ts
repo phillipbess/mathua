@@ -1262,10 +1262,16 @@ export type LanternPage = {
   step: LanternFact | `model-${LanternFact}` | `retry-${LanternFact}`
     | 'pair4' | 'pair3' | 'tens' | 'units' | 'bundles' | 'explainTen' | 'check4' | 'smaller' | 'check3'
     | 'amber' | 'total' | 'independent' | 'done' | 'pause' | 'quiz' | 'return'
+    | 'wall23' | 'wall23-meaning' | 'wall23-amber' | 'wall23-total' | 'wall23-done'
   rows?: number
   width?: number
   first?: string
   assisted?: boolean
+  repaired?: boolean
+  wall23_done?: boolean
+  wall23_first?: string
+  wall23_assisted?: boolean
+  wall23_repaired?: boolean
 }
 
 export async function checkLantern(step: LanternPage['step'], answer: string): Promise<{ correct?: boolean, lantern: LanternPage }> {
@@ -1323,9 +1329,10 @@ export interface LessonKpsRes {
 	diagram?: string
 }
 
-export async function getLessonPractice(conceptId: string, count = 5, opts?: { seed?: number; exclude?: string[]; difficulty?: number; kp_ordinal?: number; lantern?: boolean }): Promise<LessonPracticeRes> {
+export async function getLessonPractice(conceptId: string, count = 5, opts?: { seed?: number; exclude?: string[]; difficulty?: number; kp_ordinal?: number; lantern?: boolean | 'wall' }): Promise<LessonPracticeRes> {
 	const params = new URLSearchParams({ count: String(count) })
-	if (opts?.lantern) params.set('lantern', '1')
+	if (opts?.lantern === 'wall') params.set('lantern', 'wall')
+	else if (opts?.lantern) params.set('lantern', '1')
 	if (opts?.seed) params.set('seed', String(opts.seed))
 	if (opts?.difficulty !== undefined) params.set('difficulty', String(opts.difficulty))
 	if (opts?.kp_ordinal) params.set('kp_ordinal', String(opts.kp_ordinal))
