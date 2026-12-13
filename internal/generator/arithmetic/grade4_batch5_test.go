@@ -60,7 +60,7 @@ func TestGrade4Batch5GeneratorsAndKPIsolation(t *testing.T) {
 		if !strings.Contains(p3.Question, "Without multiplying out") || len(opts3) != 4 {
 			t.Fatalf("even_odd KP 3 expected product MC: %q", p3.Question)
 		}
-		if strings.Contains(p3.Question, "3 x 4") || strings.Contains(p3.Question, "4 x 3") || strings.Contains(p3.Question, "3 x 5") || strings.Contains(p3.Question, "5 x 3") {
+		if strings.Contains(p3.Question, " 3 x 4 ") || strings.Contains(p3.Question, " 4 x 3 ") || strings.Contains(p3.Question, " 3 x 5 ") || strings.Contains(p3.Question, " 5 x 3 ") || strings.Contains(p3.Question, " 4 x 7 ") || strings.Contains(p3.Question, " 7 x 4 ") {
 			t.Fatalf("even_odd KP 3 echoed worked product: %q", p3.Question)
 		}
 		ev3, od3 := 0, 0
@@ -101,6 +101,9 @@ func TestGrade4Batch5GeneratorsAndKPIsolation(t *testing.T) {
 		}
 		if len(generator.ChoiceOptions(p2.Question)) != 4 {
 			t.Fatalf("factor.find KP 2 expected 4-choice MC: %q", p2.Question)
+		}
+		if strings.Contains(strings.ToLower(p2.Question), "stop testing") {
+			t.Fatalf("factor.find KP 2 leaked mixed stopping-rule question: %q", p2.Question)
 		}
 	}
 
@@ -145,8 +148,8 @@ func TestGrade4Batch5GeneratorsAndKPIsolation(t *testing.T) {
 		t.Fatalf("factor.prime KP 2 expected 6 unique MC stems, got %d err=%v", len(primeBatch), err)
 	}
 
-	// 5. arith.factor.composite: KP 1 defeats upstream size shortcut (small primes <25 AND large composites >50).
-	sawSmallPrime, sawLargeComp := false, false
+	// 5. arith.factor.composite: KP 1 defeats upstream size shortcut AND 2/3/5-only shortcut (77 or 91 must appear).
+	sawSmallPrime, sawLargeComp, sawPastFive := false, false, false
 	for i := 0; i < 80; i++ {
 		p1, err := reg.GenerateContext("arith.factor.composite", generator.GeneratorContext{Seed: int64(5600 + i), KPOrdinal: 1})
 		if err != nil {
@@ -158,12 +161,15 @@ func TestGrade4Batch5GeneratorsAndKPIsolation(t *testing.T) {
 		if strings.Contains(p1.Explanation, "17 has only") || strings.Contains(p1.Explanation, "19 has only") || strings.Contains(p1.Explanation, "23 has only") {
 			sawSmallPrime = true
 		}
-		if strings.Contains(p1.Explanation, "51 =") || strings.Contains(p1.Explanation, "55 =") || strings.Contains(p1.Explanation, "57 =") || strings.Contains(p1.Explanation, "63 =") {
+		if strings.Contains(p1.Explanation, "51 =") || strings.Contains(p1.Explanation, "55 =") || strings.Contains(p1.Explanation, "57 =") || strings.Contains(p1.Explanation, "63 =") || strings.Contains(p1.Explanation, "77 =") || strings.Contains(p1.Explanation, "91 =") {
 			sawLargeComp = true
 		}
+		if strings.Contains(p1.Explanation, "77 = 7 x 11") || strings.Contains(p1.Explanation, "91 = 7 x 13") {
+			sawPastFive = true
+		}
 	}
-	if !sawSmallPrime || !sawLargeComp {
-		t.Fatalf("factor.composite KP 1 failed overlapping-size check: smallPrime=%v largeComp=%v", sawSmallPrime, sawLargeComp)
+	if !sawSmallPrime || !sawLargeComp || !sawPastFive {
+		t.Fatalf("factor.composite KP 1 failed overlapping-size / past-5 check: smallPrime=%v largeComp=%v pastFive=%v", sawSmallPrime, sawLargeComp, sawPastFive)
 	}
 	compBatch, err := reg.BatchGenerateContext("arith.factor.composite", 6, generator.GeneratorContext{Seed: 5690, KPOrdinal: 2})
 	if err != nil || len(compBatch) != 6 {
@@ -220,7 +226,7 @@ func TestGrade4Batch5GeneratorsAndKPIsolation(t *testing.T) {
 		}
 	}
 
-	// 8. arith.mult.two_by_two: KP 1 direct 2x2 with 4 partial products, KP 2 word problem, no 2-digit division.
+	// 8. arith.mult.two_by_two: KP 1 direct 2x2, KP 2 word problem, KP 3 rounded-tens estimate.
 	for i := 0; i < 60; i++ {
 		p1, err := reg.GenerateContext("arith.mult.two_by_two", generator.GeneratorContext{Seed: int64(6000 + i), KPOrdinal: 1})
 		if err != nil {
@@ -236,27 +242,93 @@ func TestGrade4Batch5GeneratorsAndKPIsolation(t *testing.T) {
 		if !strings.Contains(p2.Question, "How many ") {
 			t.Fatalf("two_by_two KP 2 expected word context: %q", p2.Question)
 		}
+		p3, err := reg.GenerateContext("arith.mult.two_by_two", generator.GeneratorContext{Seed: int64(6090 + i), KPOrdinal: 3})
+		if err != nil {
+			t.Fatal(err)
+		}
+		est, err := strconv.Atoi(p3.Answer)
+		if err != nil || est%100 != 0 || !strings.Contains(p3.Question, "Round each factor to the nearest ten") {
+			t.Fatalf("two_by_two KP 3 expected rounded-tens estimate multiple of 100, got ans=%q q=%q", p3.Answer, p3.Question)
+		}
 	}
 
-	// 9. arith.ops.doubling_halving: KP 1 equivalent rewrite MC, KP 2 curated even x 5-ending products (no 12x25).
+	// 9. arith.ops.doubling_halving: 3 completely disjoint pair sets across KP 1 (rewrite MC), KP 2 (missing factor blank), KP 3 (mental product).
 	dhBatch, err := reg.BatchGenerateContext("arith.ops.doubling_halving", 6, generator.GeneratorContext{Seed: 6100, KPOrdinal: 1})
 	if err != nil || len(dhBatch) != 6 {
 		t.Fatalf("doubling_halving KP 1 expected 6 unique MC stems, got %d err=%v", len(dhBatch), err)
 	}
+	normPair := func(a, b string) string {
+		ai, _ := strconv.Atoi(a)
+		bi, _ := strconv.Atoi(b)
+		if ai > bi {
+			ai, bi = bi, ai
+		}
+		return strconv.Itoa(ai) + "x" + strconv.Itoa(bi)
+	}
+	setA := map[string]bool{
+		normPair("16", "25"): true,
+		normPair("14", "5"):  true,
+		normPair("18", "15"): true,
+		normPair("24", "25"): true,
+		normPair("28", "5"):  true,
+		normPair("16", "35"): true,
+		normPair("12", "25"): true,
+	}
+	setB := map[string]bool{}
 	for i := 0; i < 60; i++ {
 		p2, err := reg.GenerateContext("arith.ops.doubling_halving", generator.GeneratorContext{Seed: int64(6160 + i), KPOrdinal: 2})
 		if err != nil {
 			t.Fatal(err)
 		}
-		if strings.Contains(p2.Question, "12 x 25") || strings.Contains(p2.Question, "25 x 12") {
-			t.Fatalf("doubling_halving KP 2 echoed worked 12 x 25: %q", p2.Question)
+		if !strings.Contains(p2.Question, "What number goes in the blank?") {
+			t.Fatalf("doubling_halving KP 2 expected missing-factor blank: %q", p2.Question)
 		}
-		if !strings.Contains(p2.Explanation, "Halve ") || !strings.Contains(p2.Explanation, "double ") {
-			t.Fatalf("doubling_halving KP 2 missing concrete halve/double steps: %q", p2.Explanation)
+		k2 := normPair(p2.Facts["a"], p2.Facts["b"])
+		if setA[k2] {
+			t.Fatalf("doubling_halving KP 2 overlapped KP 1 / worked pair %s: %q", k2, p2.Question)
+		}
+		setB[k2] = true
+	}
+	for i := 0; i < 60; i++ {
+		p3, err := reg.GenerateContext("arith.ops.doubling_halving", generator.GeneratorContext{Seed: int64(6190 + i), KPOrdinal: 3})
+		if err != nil {
+			t.Fatal(err)
+		}
+		k3 := normPair(p3.Facts["a"], p3.Facts["b"])
+		if setA[k3] || setB[k3] {
+			t.Fatalf("doubling_halving KP 3 overlapped KP 1/KP 2/worked pair %s: %q", k3, p3.Question)
+		}
+		if !strings.Contains(p3.Explanation, "Halve ") || !strings.Contains(p3.Explanation, "double ") {
+			t.Fatalf("doubling_halving KP 3 missing concrete halve/double steps: %q", p3.Explanation)
 		}
 	}
 
-	// 10. arith.ops.fact_families: KP 1 missing factor (no spoiled answer), KP 2 matching equation MC (no 6x8=48).
+	dhBatch2, err := reg.BatchGenerateContext("arith.ops.doubling_halving", 8, generator.GeneratorContext{Seed: 6150, KPOrdinal: 2})
+	if err != nil || len(dhBatch2) != 8 {
+		t.Fatalf("doubling_halving KP 2 expected 8 unique canonical stems, got %d err=%v", len(dhBatch2), err)
+	}
+	seenB := map[string]bool{}
+	for _, p := range dhBatch2 {
+		k := normPair(p.Facts["a"], p.Facts["b"])
+		if seenB[k] {
+			t.Fatalf("doubling_halving KP 2 batch repeated unordered pair %s: %q", k, p.Question)
+		}
+		seenB[k] = true
+	}
+	dhBatch3, err := reg.BatchGenerateContext("arith.ops.doubling_halving", 8, generator.GeneratorContext{Seed: 6180, KPOrdinal: 3})
+	if err != nil || len(dhBatch3) != 8 {
+		t.Fatalf("doubling_halving KP 3 expected 8 unique canonical stems, got %d err=%v", len(dhBatch3), err)
+	}
+	seenC := map[string]bool{}
+	for _, p := range dhBatch3 {
+		k := normPair(p.Facts["a"], p.Facts["b"])
+		if seenC[k] {
+			t.Fatalf("doubling_halving KP 3 batch repeated unordered pair %s: %q", k, p.Question)
+		}
+		seenC[k] = true
+	}
+
+	// 10. arith.ops.fact_families: KP 1 missing factor, KP 2 matching equation MC defeating "starts with product" shortcut.
 	for i := 0; i < 60; i++ {
 		p1, err := reg.GenerateContext("arith.ops.fact_families", generator.GeneratorContext{Seed: int64(6200 + i), KPOrdinal: 1})
 		if err != nil {
@@ -273,8 +345,22 @@ func TestGrade4Batch5GeneratorsAndKPIsolation(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if len(generator.ChoiceOptions(p2.Question)) != 4 || !strings.Contains(p2.Question, "EXACT same fact family") {
+		opts2 := generator.ChoiceOptions(p2.Question)
+		if len(opts2) != 4 || !strings.Contains(p2.Question, "EXACT same fact family") {
 			t.Fatalf("fact_families KP 2 expected 4-choice MC: %q", p2.Question)
+		}
+		// Extract product from stem ("... = PROD belongs") and assert >= 2 choices start with "PROD ÷".
+		eqIdx := strings.Index(p2.Question, " = ")
+		belIdx := strings.Index(p2.Question, " belongs")
+		prodStr := p2.Question[eqIdx+3 : belIdx]
+		prodDivCount := 0
+		for _, o := range opts2 {
+			if strings.HasPrefix(o, prodStr+" ÷ ") {
+				prodDivCount++
+			}
+		}
+		if prodDivCount < 2 {
+			t.Fatalf("fact_families KP 2 must include >=2 divisions starting with product %s to defeat shortcut, got %d: %q", prodStr, prodDivCount, p2.Question)
 		}
 	}
 

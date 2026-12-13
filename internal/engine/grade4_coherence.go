@@ -289,6 +289,15 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 		}
 		return ""
 
+	case "arith.factor.find":
+		if g4ChoiceBlockRe.MatchString(question) {
+			if strings.Contains(question, "Which number is") || strings.HasPrefix(question, "Is ") {
+				return "Check whether the number divides evenly with nothing left over."
+			}
+			return ""
+		}
+		return ""
+
 	case "arith.mult.two_by_two", "arith.mult.area_model":
 		if strings.Contains(question, "What number goes in") {
 			return ""
@@ -302,6 +311,14 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 			} else if nums := g4InterpNumsRe.FindAllString(question, -1); len(nums) >= 2 {
 				a, _ = strconv.Atoi(nums[0])
 				b, _ = strconv.Atoi(nums[1])
+			}
+			if strings.Contains(question, "Round each factor") {
+				if a >= 11 && b >= 11 && a < 100 && b < 100 && sub == a*b {
+					rA := ((a + 5) / 10) * 10
+					rB := ((b + 5) / 10) * 10
+					return fmt.Sprintf("%d is the exact product. Here round each factor to the nearest ten first (%d -> %d and %d -> %d), then multiply the rounded tens.", sub, a, rA, b, rB)
+				}
+				return ""
 			}
 			if a >= 11 && b >= 11 && a < 100 && b < 100 && a%10 != 0 && b%10 != 0 {
 				aT, aO := (a/10)*10, a%10

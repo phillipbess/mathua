@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 460 370" role="img">
   <title>Prime and composite arrays for 13, 15, 2 and 1</title>
-  <desc>Four cards compare rectangle arrangements: 13 forms only a 1 by 13 row so it is prime with exactly 2 factors; 15 forms a 3 by 5 rectangle in addition to 1 by 15 so it is composite; 2 forms only 1 by 2 making it the only even prime; 1 has only one factor so it is neither prime nor composite.</desc>
+  <desc>Four cards compare rectangle arrangements: 13 only forms one row of 13 or one column of 13 so it is prime with exactly 2 factors; 15 forms 3 rows of 5 in addition to 1 by 15 so it is composite; 2 forms only 1 by 2 making it the only even prime; 1 has only one factor so it is neither prime nor composite.</desc>
   <rect width="460" height="370" rx="14" fill="#0d1221"/>
   <text x="230" y="28" text-anchor="middle" fill="#f1f5f9" font-size="14" font-weight="700" font-family="monospace">Prime Numbers: Exactly 2 Distinct Factors</text>
 
@@ -15,7 +15,7 @@
   <circle cx="147" cy="108" r="4.5" fill="#34d399"/><circle cx="161" cy="108" r="4.5" fill="#34d399"/>
   <circle cx="175" cy="108" r="4.5" fill="#34d399"/><circle cx="189" cy="108" r="4.5" fill="#34d399"/>
   <circle cx="203" cy="108" r="4.5" fill="#34d399"/>
-  <text x="119" y="148" text-anchor="middle" fill="#cbd5e1" font-size="11" font-family="monospace">No equal multi-row rectangle</text>
+  <text x="119" y="148" text-anchor="middle" fill="#cbd5e1" font-size="11" font-family="monospace">One row or one column only</text>
   <text x="119" y="168" text-anchor="middle" fill="#34d399" font-size="10.5" font-family="monospace">2 factors: 1 and 13</text>
 
   <!-- Card 2: 15 = Composite (3 x 5) -->

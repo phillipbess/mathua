@@ -620,3 +620,36 @@ func TestGrade4RetrospectiveBatch1To3Fixes(t *testing.T) {
 		t.Fatalf("arith.dec.compare KP3 never served different-ones pairs")
 	}
 }
+
+func TestGrade4Batch5Diagnostics(t *testing.T) {
+	eng, _ := newGrade4TestEngine(t, true)
+
+	// 1. arith.factor.find single-candidate MC suppresses "off by one" (8 vs 9) with divisibility check.
+	qSingle := "Which number is NOT a factor of 36?\n\nA) 8\n\nB) 9\n\nC) 4\n\nD) 6"
+	if res := eng.GradeAnswerForQuestion("arith.factor.find", qSingle, "8", "B"); res.Correct {
+		t.Fatalf("expected B (9) rejected for NOT a factor of 36")
+	} else if !strings.Contains(res.Diagnosis, "divides evenly with nothing left over") || strings.Contains(strings.ToLower(res.Diagnosis), "off by one") {
+		t.Fatalf("unexpected single-candidate factor.find diagnosis: %q", res.Diagnosis)
+	}
+
+	// 2. arith.factor.find list and pair MC items suppress generic/mismatched diagnosis so exact HOW text speaks.
+	qList := "Which list shows ALL factors of 20?\n\nA) 1, 2, 4, 5, 10, 20\n\nB) 1, 2, 4, 5, 10\n\nC) 2, 4, 5, 10\n\nD) 20, 40, 60, 80"
+	if res := eng.GradeAnswerForQuestion("arith.factor.find", qList, "1, 2, 4, 5, 10, 20", "B"); res.Correct || res.Diagnosis != "" {
+		t.Fatalf("expected empty diagnosis on factor list MC miss, got correct=%v diag=%q", res.Correct, res.Diagnosis)
+	}
+	qPair := "Which pair is a factor pair of 54?\n\nA) 6 and 9\n\nB) 4 and 14\n\nC) 7 and 8\n\nD) 5 and 11"
+	if res := eng.GradeAnswerForQuestion("arith.factor.find", qPair, "6 and 9", "B"); res.Correct || res.Diagnosis != "" {
+		t.Fatalf("expected empty diagnosis on factor pair MC miss, got correct=%v diag=%q", res.Correct, res.Diagnosis)
+	}
+
+	// 3. arith.mult.two_by_two KP 3 estimate diagnoses exact product and never fires cross-box exact-product hint.
+	qEst := "A workshop packs 41 crates with 14 lanterns in each crate. Round each factor to the nearest ten to estimate the total number of lanterns. (enter a number)"
+	if res := eng.GradeAnswerForQuestion("arith.mult.two_by_two", qEst, "400", "574"); res.Correct {
+		t.Fatalf("expected exact product 574 rejected on rounded estimate")
+	} else if !strings.Contains(res.Diagnosis, "574 is the exact product") || !strings.Contains(res.Diagnosis, "41 -> 40 and 14 -> 10") {
+		t.Fatalf("expected exact-vs-estimate diagnosis, got %q", res.Diagnosis)
+	}
+	if res := eng.GradeAnswerForQuestion("arith.mult.two_by_two", qEst, "400", "404"); res.Correct || strings.Contains(res.Diagnosis, "cross-boxes") {
+		t.Fatalf("estimate prompt must never fire exact cross-boxes diagnosis, got correct=%v diag=%q", res.Correct, res.Diagnosis)
+	}
+}

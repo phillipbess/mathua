@@ -155,7 +155,7 @@ func grade4EvenOddProblem(kp int) generator.Problem {
 					b++
 				}
 			}
-			isWorked := (a == 3 && b == 4) || (a == 4 && b == 3) || (a == 3 && b == 5) || (a == 5 && b == 3)
+			isWorked := (a == 3 && b == 4) || (a == 4 && b == 3) || (a == 3 && b == 5) || (a == 5 && b == 3) || (a == 4 && b == 7) || (a == 7 && b == 4)
 			if !isWorked {
 				break
 			}
@@ -175,13 +175,13 @@ func grade4EvenOddProblem(kp int) generator.Problem {
 		case 1:
 			return makeG4ArithChoice(kp, g4ArithChoice{
 				stem:    fmt.Sprintf("Without multiplying out the full product, is %d x %d even or odd?", a, b),
-				correct: "Even, because an even factor lets every group split cleanly into pairs",
+				correct: "Even, because an even factor lets you pair objects inside each group or pair whole groups two at a time",
 				distractors: [3]string{
 					"Even, because multiplying any two whole numbers always gives an even product",
 					"Odd, because one factor is odd so the product must stay odd",
 					"Odd, because multiplying by an odd number always leaves 1 left over",
 				},
-				explanation: fmt.Sprintf("Whenever at least one factor is even, the entire product can be split into pairs with 0 left over, so %d x %d = %d is even.", a, b, a*b),
+				explanation: fmt.Sprintf("Whenever at least one factor is even, you can pair objects inside each group or pair whole groups two at a time with 0 left over, so %d x %d = %d is even.", a, b, a*b),
 			})
 		default:
 			return makeG4ArithChoice(kp, g4ArithChoice{
@@ -271,10 +271,10 @@ func grade4FactorFindProblem(kp int) generator.Problem {
 			explanation: "The factor pairs of 20 are 1 x 20, 2 x 10 and 4 x 5, giving all 6 factors: 1, 2, 4, 5, 10 and 20.",
 		},
 		{
-			stem:        "When finding all factor pairs of 36, why do you stop testing after checking 6 x 6?",
-			correct:     "Because any factor larger than 6 would have to pair with a factor smaller than 6 that you already tested",
-			distractors: [3]string{"Because numbers larger than 6 can never be factors of 36", "Because 36 has only 6 factors in total", "Because factor pairs stop at 6 for every number"},
-			explanation: "Once the pair meets at 6 x 6 = 36, every larger factor (9, 12, 18, 36) is already paired with a smaller factor (4, 3, 2, 1).",
+			stem:        "Which pair is a factor pair of 54?",
+			correct:     "6 and 9",
+			distractors: [3]string{"4 and 14", "7 and 8", "5 and 11"},
+			explanation: "6 x 9 = 54 with no remainder, whereas 4 x 14 = 56, 7 x 8 = 56 and 5 x 11 = 55.",
 		},
 	}
 	return makeG4ArithChoice(kp, items[rand.Intn(len(items))])
@@ -347,7 +347,7 @@ func grade4FactorMultipleProblem(kp int) generator.Problem {
 			stem:        "Is 9 a multiple of 9?",
 			correct:     "Yes, because 9 x 1 = 9 is the very first positive multiple of 9",
 			distractors: [3]string{"Yes, because every odd number is a multiple of 9", "No, because a multiple must always be strictly larger than 9", "No, because 9 is only a factor of 9 and never a multiple"},
-			explanation: "Every nonzero whole number is both a factor and the first multiple of itself (9 x 1 = 9).",
+			explanation: "Every nonzero whole number is both a factor and the first positive multiple of itself (9 x 1 = 9). Zero is also a multiple because 9 x 0 = 0.",
 		},
 		{
 			stem:        "Which list contains ONLY multiples of 9?",
@@ -356,10 +356,10 @@ func grade4FactorMultipleProblem(kp int) generator.Problem {
 			explanation: "18 = 9 x 2, 27 = 9 x 3, 45 = 9 x 5 and 63 = 9 x 7. Notice 1 and 3 are factors of 9, not multiples of 9.",
 		},
 		{
-			stem:        "Why does 6 have only a few factors yet endless multiples?",
-			correct:     "Factors of 6 must stay at or below 6, while multiples of 6 keep skip-counting upward forever",
-			distractors: [3]string{"Because 6 is an even number", "Factors can be larger than 6 while multiples stop at 60", "Every number actually has the same count of factors and multiples"},
-			explanation: "Factors divide evenly into 6 (only 1, 2, 3 and 6), whereas multiples (6, 12, 18, 24...) continue without end.",
+			stem:        "Why does 6 have only a few factors yet endless positive multiples?",
+			correct:     "Factors of 6 must stay at or below 6, while positive multiples of 6 keep skip-counting upward forever",
+			distractors: [3]string{"Because 6 is an even number", "Factors can be larger than 6 while positive multiples stop at 60", "Every number actually has the same count of factors and positive multiples"},
+			explanation: "Factors divide evenly into 6 (only 1, 2, 3 and 6), whereas positive multiples (6, 12, 18, 24...) continue without end (and 0 = 6 x 0 is also a multiple).",
 		},
 	}
 	return makeG4ArithChoice(kp, items[rand.Intn(len(items))])
@@ -465,21 +465,29 @@ func grade4PrimeProblem(kp int) generator.Problem {
 }
 
 // grade4CompositeProblem serves Grade 4 (4.OA.4) composite identification split
-// by KP: KP 1 counts composites across overlapping sizes 16..63 (defeating the
-// upstream size shortcut and excluding worked 21, 29, 39, 49 & 53), KP 2 proves
-// composite vs prime on tricky numbers and KP 0 mixes both.
+// by KP: KP 1 counts composites across overlapping sizes 16..91 including 77
+// and 91 (defeating both size and 2/3/5-only shortcuts while excluding worked
+// 21, 29, 39, 49 and 53), KP 2 proves composite vs prime on tricky numbers and
+// KP 0 mixes both.
 func grade4CompositeProblem(kp int) generator.Problem {
 	mode := kp
 	if mode < 1 || mode > 2 {
 		mode = 1 + rand.Intn(2)
 	}
 	if mode == 1 {
-		// Overlapping range 16..63 for BOTH primes and composites (excluding worked 21, 29, 39, 49, 53).
-		primes := []int{17, 19, 23, 31, 37, 41, 43, 47, 59, 61}
-		comps := []int{16, 18, 22, 25, 27, 33, 35, 42, 45, 51, 55, 57, 63}
+		// Overlapping range 16..91 for BOTH primes and composites (excluding worked 21, 29, 39, 49, 53).
+		primes := []int{17, 19, 23, 31, 37, 41, 43, 47, 59, 61, 67, 71, 73, 79, 83, 89}
+		comps := []int{16, 18, 22, 25, 27, 33, 35, 42, 45, 51, 55, 57, 63, 77, 91}
+		compsSeven := []int{77, 91}
 		wantComps := 1 + rand.Intn(3) // 1, 2 or 3 composites
 		used := map[int]bool{}
 		nums := make([]int, 0, 4)
+		if rand.Intn(2) == 0 {
+			// Include 77 = 7x11 or 91 = 7x13 regularly so checking only 2, 3 and 5 fails.
+			v := compsSeven[rand.Intn(len(compsSeven))]
+			used[v] = true
+			nums = append(nums, v)
+		}
 		for len(nums) < wantComps {
 			v := comps[rand.Intn(len(comps))]
 			if !used[v] {
@@ -707,12 +715,12 @@ func grade4AreaModelProblem(kp int) generator.Problem {
 }
 
 // grade4TwoByTwoProblem serves Grade 4 (4.NBT.5) two-digit by two-digit
-// multiplication split by KP: KP 1 direct computation with all four partial
-// products explained, KP 2 word contexts and KP 0 mixes both.
+// multiplication split strictly by KP: KP 1 direct exact product, KP 2 word
+// exact product, KP 3 rounded-tens word estimate and KP 0 mixes all three.
 func grade4TwoByTwoProblem(kp int) generator.Problem {
 	mode := kp
-	if mode < 1 || mode > 2 {
-		mode = 1 + rand.Intn(2)
+	if mode < 1 || mode > 3 {
+		mode = 1 + rand.Intn(3)
 	}
 	var a, b int
 	for {
@@ -720,13 +728,16 @@ func grade4TwoByTwoProblem(kp int) generator.Problem {
 			a = 12 + rand.Intn(37) // 12..48
 			b = 12 + rand.Intn(37)
 		} else {
-			a = 12 + rand.Intn(27) // 12..38
-			b = 12 + rand.Intn(27)
+			a = 12 + rand.Intn(37) // 12..48
+			b = 12 + rand.Intn(27) // 12..38
 		}
 		if a%10 == 0 || b%10 == 0 {
 			continue
 		}
-		if (a == 38 && b == 26) || (a == 26 && b == 38) || (a == 24 && b == 16) || (a == 16 && b == 24) {
+		if mode == 3 && (a%10 == 5 || b%10 == 5) {
+			continue
+		}
+		if (a == 38 && b == 26) || (a == 26 && b == 38) || (a == 24 && b == 16) || (a == 16 && b == 24) || (a == 38 && b == 23) || (a == 23 && b == 38) {
 			continue
 		}
 		break
@@ -757,25 +768,40 @@ func grade4TwoByTwoProblem(kp int) generator.Problem {
 		{"bakes", "trays", "on each tray", "muffins"},
 	}
 	c := contexts[rand.Intn(len(contexts))]
+	if mode == 2 {
+		return generator.Problem{
+			Question:    fmt.Sprintf("A workshop %s %d %s with %d %s %s. How many %s are there in total? (enter a number)", c.verb, a, c.group, b, c.item, c.prep, c.item),
+			Answer:      strconv.Itoa(total),
+			Explanation: fmt.Sprintf("Multiply %d x %d. %s", a, b, expl),
+			Facts:       f,
+			KPOrdinal:   kp,
+		}
+	}
+	rA := ((a + 5) / 10) * 10
+	rB := ((b + 5) / 10) * 10
+	est := rA * rB
+	f["estimate"] = strconv.Itoa(est)
+	f["answer"] = strconv.Itoa(est)
 	return generator.Problem{
-		Question:    fmt.Sprintf("A workshop %s %d %s with %d %s %s. How many %s are there in total? (enter a number)", c.verb, a, c.group, b, c.item, c.prep, c.item),
-		Answer:      strconv.Itoa(total),
-		Explanation: fmt.Sprintf("Multiply %d x %d. %s", a, b, expl),
+		Question:    fmt.Sprintf("A workshop %s %d %s with %d %s %s. Round each factor to the nearest ten to estimate the total number of %s. (enter a number)", c.verb, a, c.group, b, c.item, c.prep, c.item),
+		Answer:      strconv.Itoa(est),
+		Explanation: fmt.Sprintf("Round %d to %d and %d to %d. Multiply the rounded tens: %d x %d = %d. (The exact product is %d x %d = %d.)", a, rA, b, rB, rA, rB, est, a, b, total),
 		Facts:       f,
 		KPOrdinal:   kp,
 	}
 }
 
 // grade4DoublingHalvingProblem serves Grade 4 doubling-and-halving multiplication
-// split strictly by KP: KP 1 chooses the equivalent half/double expression
-// (catching double-both and halve-both errors), KP 2 computes curated even x 5-ending
-// products (excluding worked 12 x 25) and KP 0 mixes both.
+// split strictly across three disjoint pair sets (zero overlap including worked
+// 12 x 25): KP 1 chooses the equivalent rewrite MC, KP 2 fills the missing
+// transformed factor blank, KP 3 computes mental products and KP 0 mixes all.
 func grade4DoublingHalvingProblem(kp int) generator.Problem {
 	mode := kp
-	if mode < 1 || mode > 2 {
-		mode = 1 + rand.Intn(2)
+	if mode < 1 || mode > 3 {
+		mode = 1 + rand.Intn(3)
 	}
 	if mode == 1 {
+		// Disjoint Set A: 16x25, 14x5, 18x15, 24x25, 28x5, 16x35.
 		items := []g4ArithChoice{
 			{
 				stem:        "Which expression has the exact same product as 16 x 25 by halving one factor and doubling the other?",
@@ -816,18 +842,67 @@ func grade4DoublingHalvingProblem(kp int) generator.Problem {
 		}
 		return makeG4ArithChoice(kp, items[rand.Intn(len(items))])
 	}
-
-	// Curated even x 5-ending pairs (excluding worked 12 x 25).
-	pairs := [][2]int{
-		{14, 5}, {16, 5}, {18, 5}, {24, 5}, {26, 5}, {28, 5}, {36, 5},
-		{14, 15}, {16, 15}, {18, 15}, {24, 15},
-		{16, 25}, {24, 25}, {28, 25}, {32, 25}, {36, 25},
-		{12, 35}, {14, 35}, {16, 35}, {18, 35},
+	if mode == 2 {
+		// Disjoint Set B (zero overlap with Set A, Set C or worked 12x25).
+		// Each pair has a fixed factor order and blank side so stem dedup prevents
+		// retrying the exact same pair with the blank flipped or factors swapped.
+		type dhBlankSpec struct {
+			evenF, fiveF int
+			flipOrder    bool
+			askHalved    bool
+		}
+		pairsB := []dhBlankSpec{
+			{16, 5, false, true},
+			{18, 5, true, false},
+			{24, 5, false, false},
+			{14, 15, true, true},
+			{24, 15, false, true},
+			{28, 25, true, false},
+			{32, 25, false, true},
+			{12, 35, true, false},
+		}
+		spec := pairsB[rand.Intn(len(pairsB))]
+		evenF, fiveF := spec.evenF, spec.fiveF
+		left, right := evenF, fiveF
+		if spec.flipOrder {
+			left, right = fiveF, evenF
+		}
+		h1, d1 := evenF/2, fiveF*2
+		prod := evenF * fiveF
+		var q string
+		var ans int
+		if spec.askHalved {
+			ans = h1
+			q = fmt.Sprintf("Without changing the product, %d x %d = ___ x %d. What number goes in the blank? (enter a number)", left, right, d1)
+		} else {
+			ans = d1
+			q = fmt.Sprintf("Without changing the product, %d x %d = %d x ___. What number goes in the blank? (enter a number)", left, right, h1)
+		}
+		return generator.Problem{
+			Question:    q,
+			Answer:      strconv.Itoa(ans),
+			Explanation: fmt.Sprintf("Halve %d to %d and double %d to %d so the product stays equal: %d x %d = %d x %d = %d. So %d goes in the blank.", evenF, h1, fiveF, d1, left, right, h1, d1, prod, ans),
+			Facts:       map[string]string{"a": strconv.Itoa(evenF), "b": strconv.Itoa(fiveF), "answer": strconv.Itoa(ans), "product": strconv.Itoa(prod)},
+			KPOrdinal:   kp,
+		}
 	}
-	pair := pairs[rand.Intn(len(pairs))]
-	evenF, fiveF := pair[0], pair[1]
+
+	// Disjoint Set C (zero overlap with Set A, Set B or worked 12x25).
+	// Fixed factor order per pair guarantees stem dedup blocks swapped-factor retries.
+	type dhComputeSpec struct {
+		evenF, fiveF int
+		flipOrder    bool
+	}
+	pairsC := []dhComputeSpec{
+		{22, 5, false}, {26, 5, true}, {36, 5, false},
+		{16, 15, true}, {22, 15, false},
+		{36, 25, true},
+		{14, 35, false}, {18, 35, true},
+	}
+	spec := pairsC[rand.Intn(len(pairsC))]
+	evenF, fiveF := spec.evenF, spec.fiveF
 	left, right := evenF, fiveF
-	if rand.Intn(2) == 0 {
+	if spec.flipOrder {
 		left, right = fiveF, evenF
 	}
 	h1, d1 := evenF/2, fiveF*2
@@ -848,40 +923,88 @@ func grade4DoublingHalvingProblem(kp int) generator.Problem {
 // grade4FactFamiliesProblem serves Grade 4 multiplication/division fact families
 // split strictly by KP (zero spoiled answers, excluding worked 6 x 8 = 48):
 // KP 1 finds the missing factor from a product and one factor, KP 2 identifies
-// the equation belonging to the exact same fact family and KP 0 mixes both.
+// the equation belonging to the exact same fact family (always including true
+// divisions starting with the same product but different factors to defeat the
+// "starts with product" shortcut) and KP 0 mixes both.
 func grade4FactFamiliesProblem(kp int) generator.Problem {
 	mode := kp
 	if mode < 1 || mode > 2 {
 		mode = 1 + rand.Intn(2)
 	}
-	var a, b int
-	for {
-		a = 3 + rand.Intn(10) // 3..12
-		b = 3 + rand.Intn(10)
-		if a != b && !((a == 6 && b == 8) || (a == 8 && b == 6)) {
-			break
-		}
-	}
-	prod := a * b
 	if mode == 1 {
+		var a, b int
+		for {
+			a = 3 + rand.Intn(10) // 3..12
+			b = 3 + rand.Intn(10)
+			if a != b && !((a == 6 && b == 8) || (a == 8 && b == 6)) {
+				break
+			}
+		}
+		prod := a * b
 		return arithProb(kp,
 			fmt.Sprintf("In a multiplication and division fact family, the product is %d and one factor is %d. What is the other factor? (enter a number)", prod, a),
 			strconv.Itoa(b),
-			fmt.Sprintf("Because %d x %d = %d, the related division %d / %d = %d gives the missing factor %d.", a, b, prod, prod, a, b, b))
+			fmt.Sprintf("Because %d x %d = %d, the related division %d ÷ %d = %d gives the missing factor %d.", a, b, prod, prod, a, b, b))
 	}
-	divAns := fmt.Sprintf("%d ÷ %d = %d", prod, a, b)
+
+	// Curated products with >= 2 distinct non-equal factor pairs (excluding worked 48 = 6x8).
+	// Fixed canonical order per pair mixes smaller-first and larger-first while
+	// ensuring stem dedup never retries the same fact family with reversed factors.
+	type ffGroup struct {
+		prod  int
+		pairs [][2]int
+	}
+	groups := []ffGroup{
+		{12, [][2]int{{3, 4}, {6, 2}}},
+		{18, [][2]int{{6, 3}, {2, 9}}},
+		{20, [][2]int{{4, 5}, {10, 2}}},
+		{24, [][2]int{{3, 8}, {6, 4}, {2, 12}}},
+		{30, [][2]int{{5, 6}, {10, 3}}},
+		{36, [][2]int{{9, 4}, {3, 12}}},
+		{40, [][2]int{{5, 8}, {10, 4}}},
+		{60, [][2]int{{12, 5}, {6, 10}}},
+		{72, [][2]int{{8, 9}, {12, 6}}},
+	}
+	grp := groups[rand.Intn(len(groups))]
+	idx := rand.Intn(len(grp.pairs))
+	altIdx := (idx + 1 + rand.Intn(len(grp.pairs)-1)) % len(grp.pairs)
+	a, b := grp.pairs[idx][0], grp.pairs[idx][1]
+	c, d := grp.pairs[altIdx][0], grp.pairs[altIdx][1]
 	if rand.Intn(2) == 0 {
-		divAns = fmt.Sprintf("%d ÷ %d = %d", prod, b, a)
+		c, d = d, c
+	}
+	prod := grp.prod
+
+	var correct string
+	var distractors [3]string
+	switch rand.Intn(3) {
+	case 0:
+		correct = fmt.Sprintf("%d ÷ %d = %d", prod, a, b)
+		distractors = [3]string{
+			fmt.Sprintf("%d ÷ %d = %d", prod, c, d),
+			fmt.Sprintf("%d x %d = %d", c, d, prod),
+			fmt.Sprintf("%d ÷ %d = %d", a, prod, b),
+		}
+	case 1:
+		correct = fmt.Sprintf("%d ÷ %d = %d", prod, b, a)
+		distractors = [3]string{
+			fmt.Sprintf("%d ÷ %d = %d", prod, c, d),
+			fmt.Sprintf("%d x %d = %d", c, d, prod),
+			fmt.Sprintf("%d ÷ %d = %d", b, prod, a),
+		}
+	default:
+		correct = fmt.Sprintf("%d x %d = %d", b, a, prod)
+		distractors = [3]string{
+			fmt.Sprintf("%d ÷ %d = %d", prod, c, d),
+			fmt.Sprintf("%d ÷ %d = %d", prod, d, c),
+			fmt.Sprintf("%d x %d = %d", c, d, prod),
+		}
 	}
 	return makeG4ArithChoice(kp, g4ArithChoice{
-		stem:    fmt.Sprintf("The equation %d x %d = %d belongs to a fact family. Which other equation belongs to the EXACT same fact family?", a, b, prod),
-		correct: divAns,
-		distractors: [3]string{
-			fmt.Sprintf("%d + %d = %d", a, b, a+b),
-			fmt.Sprintf("%d ÷ %d = %d", a, prod, b),
-			fmt.Sprintf("%d x %d = %d", a, prod, b),
-		},
-		explanation: fmt.Sprintf("The four equations in this fact family use only %d, %d and %d with multiplication and division: %d x %d = %d, %d x %d = %d, %d / %d = %d and %d / %d = %d.",
-			a, b, prod, a, b, prod, b, a, prod, prod, a, b, prod, b, a),
+		stem:        fmt.Sprintf("The equation %d x %d = %d belongs to a fact family. Which other equation belongs to the EXACT same fact family?", a, b, prod),
+		correct:     correct,
+		distractors: distractors,
+		explanation: fmt.Sprintf("The four equations in this fact family use only %d, %d and %d with multiplication and division: %d x %d = %d, %d x %d = %d, %d ÷ %d = %d and %d ÷ %d = %d. Equations using %d and %d belong to a different fact family.",
+			a, b, prod, a, b, prod, b, a, prod, prod, a, b, prod, b, a, c, d),
 	})
 }

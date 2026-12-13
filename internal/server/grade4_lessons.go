@@ -1211,10 +1211,10 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 				Label:   "Predict whether a product is even or odd",
 				Section: "Predict whether a product is even or odd",
 				Subgoals: []string{
-					"Notice that one even factor lets every group split cleanly into pairs",
+					"Notice that one even factor lets you pair inside each group or pair whole groups two at a time",
 					"Recognize that a product is odd only when both factors are odd",
 				},
-				WorkedExample: "Does **$3 \\times 4$** produce an odd number because $3$ is odd — or an even number because $4$ is even?\n\n**Even ($12$)!** Three groups of $4$ can each be split into pairs ($2 + 2$), leaving $0$ left over. Whenever **either** factor is even, the entire product is even. Only **odd $\\times$ odd** (such as $3 \\times 5 = 15$) leaves an odd number of single leftovers and stays **odd**.",
+				WorkedExample: "Does **$3 \\times 4$** produce an odd number because $3$ is odd — or an even number because $4$ is even?\n\n**Even ($12$)!** If each group has an even number (like $3$ groups of $4$), pair inside each group. If there is an even number of groups (like $4$ groups of $7$), match the whole groups two at a time so their single leftovers pair up! Whenever **either** factor is even, the product is even. Only **odd $\\times$ odd** (such as $3 \\times 5 = 15$) leaves an unpaired leftover and stays **odd**.",
 				Assets:        []lessons.Asset{},
 			},
 		},
@@ -1250,17 +1250,17 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 	"arith.factor.multiple": {
 		ConceptID:        "arith.factor.multiple",
 		Diagram:          "/diagrams/arithmetic/factor-multiple-nightfall.svg",
-		DiagramAlt:       "Top panel shows the 6 factors of 12 fitting inside 12. Bottom panel shows multiples of 12 skip-counting outward from 12 to 24, 36, 48 and beyond.",
+		DiagramAlt:       "Top panel shows the 6 factors of 12 fitting inside 12. Bottom panel shows positive multiples of 12 skip-counting outward from 12 to 24, 36, 48 and beyond, noting that 0 is also a multiple because 12 times 0 equals 0.",
 		DiagramMaxHeight: 370,
 		KPs: []grade4LessonKP{
 			{
 				Label:   "Skip-count to find the next multiple",
 				Section: "Skip-count to find the next multiple",
 				Subgoals: []string{
-					"Generate multiples of a number by multiplying by 1, 2, 3 and onward",
+					"Generate positive multiples of a number by multiplying by 1, 2, 3 and onward",
 					"Keep the number itself when it is already an exact multiple",
 				},
-				WorkedExample: "Clockwork chimes ring every **$6$** minutes starting at minute $6$. If you arrive at minute **$32$**, when is the very next chime?\n\nSkip-count by $6$ (the multiples of $6$): $6, 12, 18, 24, 30$ (already passed) and **$36$** ($6 \\times 6 = 36$). So **$36$** is the smallest multiple of $6$ greater than or equal to $32$. (If you arrive right at $30$, then $30 = 6 \\times 5$ is already a multiple of $6$, so the answer is $30$!)",
+				WorkedExample: "Clockwork chimes ring every **$6$** minutes starting at minute $6$. If you arrive at minute **$32$**, what is the first chime you can hear at or after your arrival?\n\nSkip-count by $6$ (the positive multiples of $6$): $6, 12, 18, 24, 30$ (already passed) and **$36$** ($6 \\times 6 = 36$). So **$36$** is the smallest multiple of $6$ greater than or equal to $32$. (If you arrive right at $30$, then $30 = 6 \\times 5$ is already a multiple of $6$, so the answer is $30$!)",
 				Assets:        []lessons.Asset{},
 			},
 			{
@@ -1270,7 +1270,7 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 					"Remember that factors of N divide into N (at or below N)",
 					"Remember that positive multiples of N skip-count outward from N (at or above N)",
 				},
-				WorkedExample: "Students often mix up **factors of $12$** and **multiples of $12$**. How can you keep them straight every time?\n\nPicture the two panels in the diagram:\n- **Factors of $12$** fit **inside** $12$ ($1, 2, 3, 4, 6, 12$ — a finite list, all $\\le 12$).\n- **Multiples of $12$** skip-count **outward** ($12, 24, 36, 48\\ldots$ — endless, all $\\ge 12$).\n\nNotice **$12$** sits in **both** lists ($12 \\times 1 = 12$): every nonzero whole number is both a factor and a multiple of itself.",
+				WorkedExample: "Students often mix up **factors of $12$** and **multiples of $12$**. How can you keep them straight every time?\n\nPicture the two panels in the diagram:\n- **Factors of $12$** fit **inside** $12$ ($1, 2, 3, 4, 6, 12$ — a finite list, all $\\le 12$).\n- **Positive multiples of $12$** start at $12$ and skip-count **outward** ($12, 24, 36, 48\\ldots$ — endless, all $\\ge 12$). Zero is also a multiple because $12 \\times 0 = 0$.\n\nNotice **$12$** sits in **both** lists ($12 \\times 1 = 12$): every nonzero whole number is both a factor and the first positive multiple of itself.",
 				Assets:        []lessons.Asset{},
 			},
 		},
@@ -1278,7 +1278,7 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 	"arith.factor.prime": {
 		ConceptID:        "arith.factor.prime",
 		Diagram:          "/diagrams/arithmetic/factor-prime-nightfall.svg",
-		DiagramAlt:       "Four cards compare 13 (prime, only 1 by 13 row), 15 (composite, 3 by 5 array), 2 (only even prime with factors 1 and 2) and 1 (neither prime nor composite with only 1 factor).",
+		DiagramAlt:       "Four cards compare 13 (prime, only one row of 13 or one column of 13), 15 (composite, 3 by 5 array), 2 (only even prime with factors 1 and 2) and 1 (neither prime nor composite with only 1 factor).",
 		DiagramMaxHeight: 380,
 		KPs: []grade4LessonKP{
 			{
@@ -1288,7 +1288,7 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 					"Define a prime number as having exactly two distinct factors: 1 and itself",
 					"Test odd numbers for hidden factor pairs instead of assuming odd means prime",
 				},
-				WorkedExample: "Both **$13$** and **$15$** are odd numbers — can you arrange each into a neat rectangle with more than $1$ row?\n\nLook at the top two cards:\n- **$13$** only forms a single **$1 \\times 13$** line — it has **exactly $2$ distinct factors** ($1$ and $13$), so **$13$ is prime**.\n- **$15$** is odd, yet it packs neatly into a **$3 \\times 5$** rectangle — it has $4$ factors ($1, 3, 5, 15$), so **$15$ is composite**, not prime!",
+				WorkedExample: "Both **$13$** and **$15$** are odd numbers — can you arrange the dots in equal rows with **at least $2$ rows and at least $2$ dots in each row**, using every dot?\n\nLook at the top two cards:\n- **$13$** only forms one row of $13$ or one column of $13$ — it has **exactly $2$ distinct factors** ($1$ and $13$), so **$13$ is prime**.\n- **$15$** is odd, yet it packs neatly into a **$3 \\times 5$** rectangle — it has $4$ factors ($1, 3, 5, 15$), so **$15$ is composite**, not prime!",
 				Assets:        []lessons.Asset{},
 			},
 			{
@@ -1310,8 +1310,8 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 		DiagramMaxHeight: 370,
 		KPs: []grade4LessonKP{
 			{
-				Label:   "Count composite numbers across overlapping sizes",
-				Section: "Count composite numbers across overlapping sizes",
+				Label:   "Identify composite numbers past 2, 3 and 5",
+				Section: "Identify composite numbers past 2, 3 and 5",
 				Subgoals: []string{
 					"Define a composite number as having 3 or more factors (a x b with both > 1)",
 					"Test divisibility carefully rather than guessing from whether a number looks large",
@@ -1404,13 +1404,13 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 		DiagramMaxHeight: 370,
 		KPs: []grade4LessonKP{
 			{
-				Label:   "Multiply two-digit numbers using four partial products",
-				Section: "Multiply two-digit numbers using four partial products",
+				Label:   "Multiply two-digit numbers to find the total",
+				Section: "Multiply two-digit numbers to find the total",
 				Subgoals: []string{
-					"Split both two-digit factors into tens and ones to produce all four partial products",
-					"Line up place values and add all four partial products accurately",
+					"Find the exact product of two two-digit numbers using four partial products or another valid method",
+					"Line up place values when adding partial products to keep every digit accurate",
 				},
-				WorkedExample: "Before finding **$38 \\times 26$** exactly, should the answer land closer to $650$ or $1{,}000$?\n\nEstimate first: $40 \\times 25 = 1{,}000$, so $650$ is way too low! Now split $38 = 30 + 8$ and $26 = 20 + 6$ and stack all **four** partial products:\n- $30 \\times 20 = 600$\n- $8 \\times 20 = 160$\n- $30 \\times 6 = 180$\n- $8 \\times 6 = 48$\n\nAdd all four: $600 + 160 + 180 + 48 = \\mathbf{988}$, right next to our estimate of $1{,}000$.",
+				WorkedExample: "Before finding **$38 \\times 26$** exactly, should the answer land closer to $650$ or $1{,}000$?\n\nEstimate first: $40 \\times 25 = 1{,}000$, so $650$ is way too low! One reliable way to compute the exact total is to split $38 = 30 + 8$ and $26 = 20 + 6$ and stack all **four** partial products:\n- $30 \\times 20 = 600$\n- $8 \\times 20 = 160$\n- $30 \\times 6 = 180$\n- $8 \\times 6 = 48$\n\nAdd all four: $600 + 160 + 180 + 48 = \\mathbf{988}$, right next to our estimate of $1{,}000$.",
 				Assets:        []lessons.Asset{},
 			},
 			{
@@ -1418,9 +1418,19 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 				Section: "Solve two-digit multiplication word problems",
 				Subgoals: []string{
 					"Identify equal groups and items per group from the story",
-					"Multiply using all four partial products and check against a rounded estimate",
+					"Compute the exact total product using any valid two-digit method",
 				},
-				WorkedExample: "A garden workshop packs **$38$ crates** with **$26$ lanterns** in each crate. How many lanterns are packed in all?\n\nEqual groups call for multiplication: $38 \\times 26$. Using all four partial products ($600 + 160 + 180 + 48$) gives **$988$ lanterns**.",
+				WorkedExample: "A garden workshop packs **$38$ crates** with **$26$ lanterns** in each crate. How many lanterns are packed in all?\n\nEqual groups call for multiplication: $38 \\times 26$. Adding all four partial products ($600 + 160 + 180 + 48$) gives **$988$ lanterns**.",
+				Assets:        []lessons.Asset{},
+			},
+			{
+				Label:   "Estimate two-digit products by rounding to tens",
+				Section: "Estimate two-digit products by rounding to tens",
+				Subgoals: []string{
+					"Round each two-digit factor to the nearest ten",
+					"Multiply the rounded tens to estimate whether an exact total is reasonable",
+				},
+				WorkedExample: "A workshop packs **$38$ crates** with **$23$ lanterns** in each crate. Without computing every partial product, about how many lanterns is that?\n\nRound each factor to the nearest ten first:\n- $38$ rounds to **$40$**\n- $23$ rounds to **$20$**\n\nMultiply the rounded tens: **$40 \\times 20 = 800$ lanterns** (close to the exact total $874$!).",
 				Assets:        []lessons.Asset{},
 			},
 		},
@@ -1428,7 +1438,7 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 	"arith.ops.doubling_halving": {
 		ConceptID:        "arith.ops.doubling_halving",
 		Diagram:          "/diagrams/arithmetic/ops-doubling-halving-nightfall.svg",
-		DiagramAlt:       "Three equal-area rectangles transform 12 by 25 into 6 by 50 and then 3 by 100 equals 300 by cutting height in half and doubling width each step.",
+		DiagramAlt:       "Three true-scale equal-area rectangles transform 12 by 25 into 6 by 50 and then 3 by 100 equals 300 by cutting height in half and doubling width each step.",
 		DiagramMaxHeight: 370,
 		KPs: []grade4LessonKP{
 			{
@@ -1439,6 +1449,16 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 					"Avoid doubling both factors or halving both factors",
 				},
 				WorkedExample: "Can you turn **$12 \\times 25$** into a mental-math problem with zeros — without changing its answer?\n\nLook at the rectangle in the diagram: cut its height of $12$ **in half** ($6$) and slide the two halves side by side to **double** its width ($50$). The area never changed!\n\n$$12 \\times 25 = 6 \\times 50 = 3 \\times 100 = 300$$\n\nAlways change the two factors in **opposite** directions (halve one, double the other) — doubling both would multiply the answer by $4$!",
+				Assets:        []lessons.Asset{},
+			},
+			{
+				Label:   "Find the missing factor after doubling and halving",
+				Section: "Find the missing factor after doubling and halving",
+				Subgoals: []string{
+					"See which factor was doubled or halved in the rewritten product",
+					"Apply the opposite change (halve or double) to the other factor to keep the product equal",
+				},
+				WorkedExample: "Suppose you want to rewrite **$12 \\times 25 = \\_\\_ \\times 50$** without changing the product. What number belongs in the blank?\n\nNotice $25$ was **doubled** to $50$, so you must **halve** $12$ to keep the area equal: $12 \\div 2 = \\mathbf{6}$, giving $12 \\times 25 = 6 \\times 50$.",
 				Assets:        []lessons.Asset{},
 			},
 			{
@@ -1476,7 +1496,7 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 					"Keep the same three numbers (two factors and their product) across all four facts",
 					"Use only multiplication and division, with the product always as the dividend when dividing",
 				},
-				WorkedExample: "Does $6 \\div 48 = 8$ belong in the same fact family as **$6 \\times 8 = 48$**?\n\n**No!** One $6 \\times 8$ array generates **exactly four** related multiplication and division equations using **$6$, $8$ and $48$**:\n- $6 \\times 8 = 48$ and $8 \\times 6 = 48$\n- $48 \\div 6 = 8$ and $48 \\div 8 = 6$\n\nWatch out for impostors: $6 + 8 = 14$ switches to addition, and $6 \\div 48 = 8$ puts the wrong number first — in division, the **product ($48$)** always starts the equation!",
+				WorkedExample: "Does $6 \\div 48 = 8$ belong in the same fact family as **$6 \\times 8 = 48$**?\n\n**No!** One $6 \\times 8$ array generates **exactly four** related multiplication and division equations using **$6$, $8$ and $48$**:\n- $6 \\times 8 = 48$ and $8 \\times 6 = 48$\n- $48 \\div 6 = 8$ and $48 \\div 8 = 6$\n\nWatch out for impostors: $48 \\div 4 = 12$ is a true division starting with $48$, yet it uses different factors ($4$ and $12$ instead of $6$ and $8$), and $6 \\div 48 = 8$ puts the wrong number first — every equation in the family must use the **same three numbers** ($6$, $8$ and $48$).",
 				Assets:        []lessons.Asset{},
 			},
 		},
