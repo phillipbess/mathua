@@ -35,6 +35,7 @@ type familyHome struct {
 	Href    string `json:"href,omitempty"`
 	Lit     bool   `json:"lit,omitempty"`
 	Waiting bool   `json:"waiting,omitempty"`
+	Guided  bool   `json:"guided,omitempty"`
 }
 
 func (s *Server) writeFamilyHome(w http.ResponseWriter, id string, rec scheduler.RecommendationResponse) {
@@ -70,8 +71,13 @@ func (s *Server) homeFor(id string, head *scheduler.Recommendation) (familyHome,
 	}
 	if active != nil {
 		view.Resume, view.Href = "quiz", "/goals?quiz=1&resume=1"
-		if active.Lantern != nil && !active.Lantern.Mixed {
-			view.Resume, view.Href = "lesson", lanternCheckHref+"&resume=1"
+		if check := active.Lantern; check != nil {
+			view.Guided = check.Guided
+			if !check.Mixed {
+				view.Resume, view.Href = "lesson", lanternCheckHref+"&resume=1"
+			}
+		} else {
+			view.Guided = productPractice(active) != nil
 		}
 		return view, nil
 	}

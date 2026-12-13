@@ -56,14 +56,22 @@ func guideLanternForm(f quiz.LanternForm) string {
 
 // Repeat the smaller 3-by-12 example from guided practice, using the
 // units of the current question. No example is sent while it is scored.
-func smallerLessonExample(f quiz.LanternForm) string {
+func smallerLessonExample(f quiz.LanternForm) (map[string]string, string) {
+	example := map[string]string{
+		"title": "3 × 12", "split": "12 = 10 + 2",
+		"tens": "3 × 10 = 30", "ones": "3 × 2 = 6", "total": "30 + 6 = 36",
+	}
+	parts := f.Split()
+	tens, ones := parts[0][1], parts[1][1]
 	switch f.Dimension {
 	case quiz.Application:
-		return fmt.Sprintf("For 3 trays of 12, think of 10 and 2 on each tray. That makes 30 muffins and 6 more, or 36. Now split the %d muffins on each tray into %d and %d.", f.Width, f.Width/10*10, f.Width%10)
+		example["title"] = "3 trays of 12 muffins"
+		return example, fmt.Sprintf("Now try %d trays of %d. Count %d muffins on each tray, then %d more on each tray. Add the two counts.", f.Rows, f.Width, tens, ones)
 	case quiz.Reasoning:
-		return fmt.Sprintf("For 3 rows of 12 lights, 3 × 10 gives 30 lights and 3 × 2 gives 6. That makes 36 lights. Now use all %d rows for each part of %d.", f.Rows, f.Width)
+		example["title"] = "3 rows of 12 lights"
+		return example, fmt.Sprintf("Now split each row of %d into %d and %d. Count each part across all %d rows.", f.Width, tens, ones, f.Rows)
 	default:
-		return fmt.Sprintf("For 3 × 12, split 12 into 10 and 2. 3 × 10 gives 30 and 3 × 2 gives 6. Add 30 + 6 = 36. Now split %d into %d and %d and multiply both parts by %d.", f.Width, f.Width/10*10, f.Width%10, f.Rows)
+		return example, fmt.Sprintf("Now try %d × %d. Multiply %d and %d by %d, then add your two answers.", f.Rows, f.Width, tens, ones, f.Rows)
 	}
 }
 
@@ -90,7 +98,7 @@ func (s *Server) writeLanternQuestion(w http.ResponseWriter, sess *quiz.Session,
 				return
 			}
 			if n, _ := lessonCorrections(seen, f.Dimension, c.ItemID); n > 0 {
-				state["guidance"] = smallerLessonExample(f)
+				state["example"], state["guidance"] = smallerLessonExample(f)
 			}
 		}
 	}

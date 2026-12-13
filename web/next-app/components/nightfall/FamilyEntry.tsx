@@ -54,6 +54,15 @@ function describe({ primary, family }: RecommendationRes): Card {
       href,
     }
   }
+  if (family?.guided === true && (resume === 'lesson' || resume === 'quiz')) {
+    return {
+      label: 'Welcome back · Practice',
+      title: resume === 'lesson' ? 'Your lantern practice' : 'Guided practice',
+      detail: 'Your place is saved. This question is unscored practice.',
+      action: 'Resume',
+      href,
+    }
+  }
   const product = resume === 'practice' || primary.conceptId === 'arith.mult.double'
   const check = resume ? resume === 'lesson' || resume === 'quiz' : primary.kind === 'mastery_check'
   const review = resume ? resume === 'review' : primary.kind === 'review'

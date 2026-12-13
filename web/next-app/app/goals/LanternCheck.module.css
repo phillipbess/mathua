@@ -119,6 +119,37 @@
   line-height: 1.45;
 }
 
+.example {
+  margin: 10px 0;
+  padding: 11px 12px;
+  border: 1px solid #a3b9d2;
+  border-radius: 12px;
+  background: #f1f6fc;
+  color: #172843;
+  text-align: center;
+  font: 500 17px/1.4 Georgia, serif;
+  font-variant-numeric: tabular-nums;
+}
+
+.exampleTitle {
+  color: #415a77;
+  font: 700 13px/1.45 system-ui, sans-serif;
+}
+
+.partials {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px 18px;
+  margin: 5px 0;
+  padding: 5px 0;
+  border-block: 1px solid #b7cce1;
+}
+
+.partials span {
+  white-space: nowrap;
+}
+
 .notice {
   margin: 8px 0;
   padding: 8px 12px;

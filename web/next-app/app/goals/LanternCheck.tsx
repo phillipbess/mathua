@@ -438,6 +438,13 @@ export default function LanternCheck({
   }
 
   const isPractice = state.phase === 'practice'
+  const example = isPractice ? state.example : undefined
+  const spokenExample = example
+    ? ['Smaller example', example.title, example.split, example.tens, example.ones, example.total].join('. ') + '.'
+    : ''
+  const spokenPrompt = isPractice
+    ? [state.prompt, spokenExample, state.guidance].filter(Boolean).join(' ')
+    : state.prompt
   const progressText = isPractice
     ? 'Unscored practice'
     : state.total > 0
@@ -470,7 +477,19 @@ export default function LanternCheck({
           )}
           {state.prompt && (
             <div className={styles.toolsRow}>
-              <ReadAloudButton text={state.prompt} unit={state.unit} />
+              <ReadAloudButton text={spokenPrompt || state.prompt} unit={state.unit} />
+            </div>
+          )}
+          {example && (
+            <div className={styles.example} role="group" aria-label="Smaller example">
+              <div className={styles.exampleTitle}>Smaller example</div>
+              <strong>{example.title}</strong>
+              <div>{example.split}</div>
+              <div className={styles.partials}>
+                <span>{example.tens}</span>
+                <span>{example.ones}</span>
+              </div>
+              <strong>{example.total}</strong>
             </div>
           )}
           {isPractice && state.guidance && (

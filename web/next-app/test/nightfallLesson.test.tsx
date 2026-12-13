@@ -157,6 +157,45 @@ describe('Nightfall LightArray, Observatory, Replay and Scratch surface', () => 
     expect(screen.getByRole('button', { name: /Scratch work/ })).toBeInTheDocument()
   })
 
+  it('separates a smaller worked example from the learner’s turn only in unscored practice', () => {
+    const example = {
+      title: '3 × 12',
+      split: '12 = 10 + 2',
+      tens: '3 × 10 = 30',
+      ones: '3 × 2 = 6',
+      total: '30 + 6 = 36',
+    }
+    const item = {
+      prompt: '3 × 24 = ?',
+      item_id: 'fresh',
+      work_id: 'fresh-work',
+      position: 1,
+      total: 1,
+      example,
+      guidance: 'Now try 3 × 24. Multiply 20 and 4 by 3, then add your two answers.',
+    }
+    const show = (phase: 'question' | 'practice') => render(
+      <LanternCheck
+        sessionId="lesson"
+        conceptId="arith.mult.double"
+        initial={{ ...item, phase }}
+        onReopen={async () => {}}
+      />,
+    )
+    const independent = show('question')
+    expect(screen.queryByText(example.total)).toBeNull()
+    expect(screen.queryByText(item.guidance)).toBeNull()
+    independent.unmount()
+
+    const supported = show('practice')
+    const model = screen.getByRole('group', { name: 'Smaller example' })
+    for (const line of Object.values(example)) expect(model).toHaveTextContent(line)
+    expect(model).not.toHaveTextContent('24')
+    expect(screen.getByText(item.guidance)).toBeInTheDocument()
+    expect(supported.container).not.toHaveTextContent('72')
+    expect(screen.getByRole('textbox', { name: 'Answer' })).toHaveValue('')
+  })
+
   it('uses compact Observatory ridge while working and lights the full path on real completions without awarding credit', () => {
     const active = render(<LanternLesson initial={{ step: 'independent', rows: 6, width: 26 }} />)
     expect(active.container.querySelector('[data-observatory="ridge"]')).toBeInTheDocument()

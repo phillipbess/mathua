@@ -1472,6 +1472,7 @@ export interface RecommendationRes {
     href?: string
     lit?: boolean
     waiting?: boolean
+    guided?: boolean
   }
   primary: Recommendation | null
   alternatives: Recommendation[]
@@ -1738,6 +1739,13 @@ export interface LanternCheckState {
   unit?: string
   options?: LanternCheckOption[]
   draft?: QuizDraft
+  example?: {
+    title: string
+    split: string
+    tens: string
+    ones: string
+    total: string
+  }
   guidance?: string
   next_href?: string
   next_label?: string

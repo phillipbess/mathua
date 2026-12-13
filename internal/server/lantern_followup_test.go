@@ -1,6 +1,7 @@
 package server
 
 import (
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -160,10 +161,10 @@ func TestGrade4LessonFollowUp(t *testing.T) {
 func TestGrade4RepeatedLessonHelp(t *testing.T) {
 	t.Setenv("MATHUA_LOADTEST", "1")
 	for _, tc := range []struct{ gap, second, answer, part string }{
-		{"calculation", "clue", "72", "12"},
-		{"clue", "73", "72", "12"},
-		{"partial", "clue", "", "10"},
-		{"application", "clue", "176", "muffins"},
+		{"calculation", "clue", "72", "3 × 12"},
+		{"clue", "73", "72", "3 × 12"},
+		{"partial", "clue", "", "3 rows of 12 lights"},
+		{"application", "clue", "176", "3 trays of 12 muffins"},
 	} {
 		t.Run(tc.gap, func(t *testing.T) {
 			h, reboot := durableFixture(t, true)
@@ -171,14 +172,16 @@ func TestGrade4RepeatedLessonHelp(t *testing.T) {
 			finishPlacedLesson(t, h, who, tc.gap)
 			q := openLessonCheck(t, h.mux, who.Token)
 			item := lanternMapField(q, "lesson")
-			if item["guidance"] != nil || item["draft"] != nil {
+			if item["guidance"] != nil || item["example"] != nil || item["draft"] != nil {
 				t.Fatal("example leaked before help")
 			}
 			first := captureGrade4Storage(t, h.app, who.ID)
 			practice := answerLesson(t, h.mux, who.Token, q, tc.second)
 			guide := lanternString(lanternMapField(practice, "lesson"), "guidance")
-			if !strings.Contains(guide, "36") || !strings.Contains(guide, tc.part) || strings.Contains(guide, "= 72") || strings.Contains(guide, "= 176") {
-				t.Fatalf("expected a smaller worked example in practice, got %s", guide)
+			example := lanternMapField(lanternMapField(practice, "lesson"), "example")
+			want := map[string]any{"title": tc.part, "split": "12 = 10 + 2", "tens": "3 × 10 = 30", "ones": "3 × 2 = 6", "total": "30 + 6 = 36"}
+			if !reflect.DeepEqual(example, want) || !strings.Contains(guide, "20") || strings.Contains(guide, "72") || strings.Contains(guide, "176") {
+				t.Errorf("smaller example and a separate turn required, got %v and %s", example, guide)
 			}
 			if tc.second == "clue" {
 				assertGrade4StorageUnchanged(t, h.app, who.ID, first)
@@ -186,7 +189,7 @@ func TestGrade4RepeatedLessonHelp(t *testing.T) {
 			beforeCorrection := captureGrade4Storage(t, h.app, who.ID)
 			h = reboot()
 			practice = openLessonCheck(t, h.mux, who.Token)
-			if lanternMapField(practice, "lesson")["guidance"] != guide {
+			if lanternMapField(practice, "lesson")["guidance"] != guide || !reflect.DeepEqual(lanternMapField(practice, "lesson")["example"], want) {
 				t.Fatal("lost explicit teaching on restart")
 			}
 			var done map[string]any
@@ -298,5 +301,58 @@ func TestGrade4CheckDuringPractice(t *testing.T) {
 				assertGrade4StorageUnchanged(t, h.app, who.ID, before)
 			}
 		})
+	}
+}
+
+// A question can be unscored even though its saved route is a quiz.
+func TestGrade4GuidedHome(t *testing.T) {
+	t.Setenv("MATHUA_LOADTEST", "1")
+	h, reboot := durableFixture(t, true)
+	who, _ := placeThroughTwelve(t, h)
+	first := openLessonCheck(t, h.mux, who.Token)
+	check := func(want bool) {
+		t.Helper()
+		v, _ := grade4Home(t, h, who)
+		if v.Guided != want || v.Resume != "lesson" || v.Href != lanternCheckHref+"&resume=1" {
+			t.Error("wrong scoring context", want, v)
+		}
+	}
+	check(false)
+	assisted := answerLesson(t, h.mux, who.Token, first, "clue")
+	if lanternMapField(assisted, "lesson")["example"] != nil {
+		t.Fatal("smaller model shown during first clue")
+	}
+	check(true)
+	h = reboot()
+	check(true)
+	answerLesson(t, h.mux, who.Token, assisted, "92")
+	check(false)
+}
+
+func TestGrade4GuidedQuizHome(t *testing.T) {
+	t.Setenv("MATHUA_LOADTEST", "1")
+	for _, mixed := range []bool{false, true} {
+		h, reboot := durableFixture(t, mixed)
+		who := h.profile(t, mixed)
+		if mixed {
+			seedMixedHistory(t, h.app, who.ID)
+		}
+		q := quizPost(t, h.mux, "/api/quiz/session", "{}", who.Token)
+		before := captureGrade4Storage(t, h.app, who.ID)
+		if v, _ := grade4Home(t, h, who); v.Resume != "quiz" || v.Guided {
+			t.Fatal("unassisted", mixed, v)
+		}
+		var clue string
+		if mixed {
+			clue = lessonRequest(t, q, "clue", "")
+		} else {
+			clue = productRequest(q, "", true, 18)
+		}
+		quizPost(t, h.mux, "/api/quiz/answer", clue, who.Token)
+		h = reboot()
+		if v, _ := grade4Home(t, h, who); v.Resume != "quiz" || v.Href != "/goals?quiz=1&resume=1" || !v.Guided {
+			t.Fatal("restart", mixed, v)
+		}
+		assertGrade4StorageUnchanged(t, h.app, who.ID, before)
 	}
 }

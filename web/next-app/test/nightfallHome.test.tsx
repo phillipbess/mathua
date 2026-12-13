@@ -118,10 +118,82 @@ describe('Nightfall home', () => {
     show()
     const link = await screen.findByRole('link', { name: 'Resume' })
     expect(link).toHaveAttribute('href', '/goals?quiz=1&lesson=lantern&resume=1')
+    expect(screen.getByText('Welcome back · Quiz')).toBeInTheDocument()
     expect(screen.getByRole('heading')).toHaveTextContent('Your lantern check')
     expect(screen.getByText(/place is saved/i)).toBeInTheDocument()
+    expect(screen.queryByText(/unscored practice/i)).toBeNull()
     expect(screen.queryByText('Four-digit addition')).toBeNull()
     expect(screen.queryByRole('link', { name: 'Start fresh check' })).toBeNull()
+  })
+  it.each([
+    ['lesson', '/goals?quiz=1&lesson=lantern&resume=1', 'Your lantern practice'],
+    ['quiz', '/goals?quiz=1&resume=1', 'Guided practice'],
+  ] as const)('labels a saved guided %s question as unscored practice while keeping Resume and its server href', async (resume, href, heading) => {
+    next.mockResolvedValue({
+      ...queue,
+      family: { resume, href, guided: true },
+    })
+    show()
+    const links = await screen.findAllByRole('link')
+    expect(links).toHaveLength(1)
+    expect(links[0]).toHaveAccessibleName('Resume')
+    expect(links[0]).toHaveAttribute('href', href)
+    expect(screen.getByText('Welcome back · Practice')).toBeInTheDocument()
+    expect(screen.queryByText(/Quiz/)).toBeNull()
+    expect(screen.getByRole('heading')).toHaveTextContent(heading)
+    expect(screen.getByText(/unscored practice/i)).toBeInTheDocument()
+    expect(screen.queryByText('Four-digit addition')).toBeNull()
+  })
+  it('keeps a saved quiz without guided on Welcome back · Quiz', async () => {
+    next.mockResolvedValue({
+      ...queue,
+      family: { resume: 'quiz', href: '/goals?quiz=1&resume=1', guided: false },
+    })
+    show()
+    const link = await screen.findByRole('link', { name: 'Resume' })
+    expect(link).toHaveAttribute('href', '/goals?quiz=1&resume=1')
+    expect(screen.getByText('Welcome back · Quiz')).toBeInTheDocument()
+    expect(screen.getByRole('heading')).toHaveTextContent('Your math check')
+    expect(screen.queryByText(/unscored practice/i)).toBeNull()
+  })
+  it('keeps pause priority over a saved guided question', async () => {
+    next.mockResolvedValue({
+      ...queue,
+      primary: { ...primary, id: 'paused' },
+      family: { resume: 'lesson', href: '/goals?quiz=1&lesson=lantern&resume=1', guided: true },
+    })
+    show()
+    expect(await screen.findByRole('heading')).toHaveTextContent('Lessons are paused')
+    expect(screen.queryByRole('link')).toBeNull()
+    expect(screen.queryByText(/unscored practice/i)).toBeNull()
+  })
+  it('ignores a stray guided flag on unrelated cards', async () => {
+    next.mockResolvedValueOnce({ ...queue, family: { guided: true } })
+    const first = show()
+    expect(await screen.findByRole('link', { name: 'Start today’s lesson' })).toHaveAttribute('href', primary.action.href)
+    expect(screen.getByRole('heading')).toHaveTextContent('Four-digit addition')
+    expect(screen.queryByText(/Welcome back · Practice|unscored practice/i)).toBeNull()
+    first.unmount()
+
+    next.mockResolvedValueOnce({
+      ...queue,
+      primary: { ...primary, kind: 'mastery_check', action: { type: 'mastery_check', href: '/goals?quiz=1' } },
+      family: { guided: true },
+    })
+    const second = show()
+    expect(await screen.findByRole('link', { name: 'Open the quiz' })).toHaveAttribute('href', '/goals?quiz=1')
+    expect(screen.getByText('Quiz')).toBeInTheDocument()
+    expect(screen.queryByText(/unscored practice/i)).toBeNull()
+    second.unmount()
+
+    next.mockResolvedValueOnce({
+      ...queue,
+      family: { resume: 'followup', href: '/goals?quiz=1&lesson=lantern', guided: true },
+    })
+    show()
+    expect(await screen.findByRole('link', { name: 'Start fresh check' })).toHaveAttribute('href', '/goals?quiz=1&lesson=lantern')
+    expect(screen.getByRole('heading')).toHaveTextContent('Try a fresh lantern check')
+    expect(screen.queryByText(/unscored practice/i)).toBeNull()
   })
 })
 
