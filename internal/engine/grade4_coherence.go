@@ -132,10 +132,10 @@ func (e *Engine) grade4GradeAnswer(conceptID, question, expectedAnswer, userAnsw
 			return grader.Result{
 				Correct:  false,
 				Score:    0,
-				Feedback: "That fraction has the same value, yet both top and bottom must be multiplied by the requested factor.",
+				Feedback: "The value matches. Which factor turns the original denominator into the one you need? Multiply the top by that factor too.",
 			}, true
 		}
-		return grader.Result{Correct: false, Score: 0, Feedback: "Not quite. Multiply both the numerator and denominator by the same requested factor."}, true
+		return grader.Result{Correct: false, Score: 0, Feedback: "What changed on the bottom? Use the same factor on the top."}, true
 
 	case "frac.mixed.convert":
 		if ew, en, ed, isMixed := g4ParseMixedNumber(exp); isMixed {
@@ -167,7 +167,7 @@ func (e *Engine) grade4GradeAnswer(conceptID, question, expectedAnswer, userAnsw
 				return grader.Result{
 					Correct:  false,
 					Score:    0,
-					Feedback: "That has the same value, yet it is still written as a mixed number. Write it as one improper fraction (for example, 11/4).",
+					Feedback: "The value matches. Count all the parts and write one improper fraction.",
 				}, true
 			}
 			return grader.Result{Correct: false, Score: 0, Feedback: "Multiply the whole number by the denominator and add the numerator."}, true
@@ -213,6 +213,21 @@ func (e *Engine) grade4GradeAnswer(conceptID, question, expectedAnswer, userAnsw
 	}
 
 	return grader.Result{}, false
+}
+
+// Learn and Review display the explanation. Keep the specific form cue
+// alongside the working when the submitted value alone is insufficient.
+func (e *Engine) answerExplanation(id string, explanation string, result grader.Result) string {
+	if explanation == "" {
+		return result.Feedback
+	}
+	if e.grade4 && !result.Correct && result.Feedback != "" && result.Feedback != explanation {
+		switch id {
+		case "frac.basics.equivalent", "frac.mixed.convert", "arith.dec.intro", "frac.basics.number_line":
+			return result.Feedback + "\n\n" + explanation
+		}
+	}
+	return explanation
 }
 
 // grade4Diagnose refines post-grading miss diagnosis when e.grade4 is enabled

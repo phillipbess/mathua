@@ -664,7 +664,13 @@ func w12DecCompare(kp int, g4 bool) generator.Problem {
 			op = "<"
 			ans = "less than (<)"
 		}
-		expl := fmt.Sprintf("Write both in hundredths: %s = %d hundredths and %s = %d hundredths. Since %d %s %d, %s %s %s.",
+		cue := "Line up the decimal points. Which place is different first?"
+		if op == "=" {
+			cue = "A zero at the end adds zero hundredths. Does that change the amount?"
+		} else if pair.leftH%100 < 10 || pair.rightH%100 < 10 {
+			cue = "Look just after the point. A zero there means zero tenths."
+		}
+		expl := cue + fmt.Sprintf(" Write both in hundredths: %s = %d hundredths and %s = %d hundredths. Since %d %s %d, %s %s %s.",
 			pair.leftStr, pair.leftH, pair.rightStr, pair.rightH, pair.leftH, op, pair.rightH, pair.leftStr, op, pair.rightStr)
 		f := map[string]string{
 			"a":      strconv.Itoa(pair.leftH),

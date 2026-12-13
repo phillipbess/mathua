@@ -1072,7 +1072,7 @@ func (g *decIntroGen) Generate(ctx generator.GeneratorContext) generator.Problem
 		return generator.Problem{
 			Question:    fmt.Sprintf("Write %d.%02d as a mixed number.", ones, hh),
 			Answer:      fmt.Sprintf("%d %d/100", ones, hh),
-			Explanation: fmt.Sprintf("Keep %d ones and write .%02d as %d hundredths: %d.%02d = %d %d/100.", ones, hh, hh, ones, hh, ones, hh),
+			Explanation: fmt.Sprintf("Keep the whole number %d. Write the part after the point over %d to show hundredths. %d.%02d = %d %d/100.", ones, 100, ones, hh, ones, hh),
 			Facts:       map[string]string{"ones": strconv.Itoa(ones), "hundredths": strconv.Itoa(hh)},
 		}
 	}
@@ -1086,7 +1086,7 @@ func (g *decIntroGen) Generate(ctx generator.GeneratorContext) generator.Problem
 		return generator.Problem{
 			Question:    fmt.Sprintf("Write %d.%d as a mixed number.", ones, tenths),
 			Answer:      fmt.Sprintf("%d %d/10", ones, tenths),
-			Explanation: fmt.Sprintf("Keep %d ones and write .%d as %d tenths: %d.%d = %d %d/10.", ones, tenths, tenths, ones, tenths, ones, tenths),
+			Explanation: fmt.Sprintf("Keep the whole number %d. Write the part after the point over %d to show tenths. %d.%d = %d %d/10.", ones, 10, ones, tenths, ones, tenths),
 			Facts:       map[string]string{"ones": strconv.Itoa(ones), "tenths": strconv.Itoa(tenths)},
 		}
 	}

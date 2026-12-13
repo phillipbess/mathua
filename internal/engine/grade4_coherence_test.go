@@ -195,21 +195,57 @@ func TestGrade4CoherenceGeneratorsAndExplanations(t *testing.T) {
 	}
 
 	// frac.basics.concept must mix equal parts with unequal-parts discrimination choice items.
-	unequalItems := 0
+	seen := map[string]bool{}
 	for i := 0; i < 60; i++ {
-		p, err := reg.GenerateContext("frac.basics.concept", generator.GeneratorContext{Difficulty: 0.4})
-		if err != nil {
-			t.Fatal(err)
+		// Learn requests a batch, while Review generates a single item.
+		ctx := generator.GeneratorContext{Difficulty: 0.4}
+		var p generator.Problem
+		if i%2 == 0 {
+			batch, err := reg.BatchGenerateContext("frac.basics.concept", 1, ctx)
+			if err != nil || len(batch) != 1 {
+				t.Fatalf("practice batch: %v, %v", batch, err)
+			}
+			p = batch[0]
+		} else {
+			var err error
+			p, err = reg.GenerateContext("frac.basics.concept", ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
 		}
-		if p.Facts["equal"] == "0" {
-			unequalItems++
-			if res := eng.GradeAnswerForQuestion("frac.basics.concept", p.Question, p.Answer, p.Answer); !res.Correct {
-				t.Fatalf("unequal-parts item failed grading: %+v", res)
+		equal := p.Facts["equal"]
+		seen[equal] = true
+		if equal == "" {
+			continue // Construct a fraction without choices.
+		}
+		opts := generator.ChoiceOptions(p.Question)
+		if len(opts) != 2 || opts["A"] == opts["B"] {
+			t.Fatalf("expected two distinct choices: %q", p.Question)
+		}
+		for letter, option := range opts {
+			want := (equal == "1") == strings.EqualFold(option, "yes")
+			if eng.GradeAnswerForQuestion("frac.basics.concept", p.Question, p.Answer, letter).Correct != want {
+				t.Fatalf("incorrect verdict for %s in %q", letter, p.Question)
 			}
 		}
 	}
-	if unequalItems == 0 {
-		t.Fatalf("frac.basics.concept never sampled unequal-parts discrimination")
+	if !seen["0"] || !seen["1"] || !seen[""] {
+		t.Fatalf("missing equal, unequal or open fraction task: %v", seen)
+	}
+
+	for _, kp := range []int{0, 1} {
+		p, err := reg.GenerateContext("frac.basics.equivalent", generator.GeneratorContext{KPOrdinal: kp})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(p.Question, "by multiplying") != (kp == 1) {
+			t.Fatalf("only guided practice should supply the factor: %q", p.Question)
+		}
+		original := p.Facts["num"] + "/" + p.Facts["den"]
+		if eng.GradeAnswerForQuestion("frac.basics.equivalent", p.Question, p.Answer, original).Correct ||
+			!eng.GradeAnswerForQuestion("frac.basics.equivalent", p.Question, p.Answer, p.Answer).Correct {
+			t.Fatalf("expected the requested form in %q", p.Question)
+		}
 	}
 
 	// frac.ops.benchmark must include exact halves and zero decimal notes.

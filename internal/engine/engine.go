@@ -1581,10 +1581,7 @@ func (e *Engine) SubmitAnswer(sessionID, studentID, attemptID, answer string, el
 	// Problem.Explanation). Return it on both branches: a correct answer still
 	// needs the reasoning that made it right. Grader feedback is empty on a
 	// correct grade, so gating on the verdict returned nothing at all there.
-	explanation := sessionFields.explanation
-	if explanation == "" {
-		explanation = gr.Feedback
-	}
+	explanation := e.answerExplanation(sessionFields.conceptID, sessionFields.explanation, gr)
 
 	taskType := TaskLesson
 	if sessionFields.isReview {
@@ -2190,16 +2187,13 @@ func (e *Engine) submitAnswerWithTask(studentID, conceptID, answer, expected str
 	// learner actually saw, held in the anchor written when it was served. It
 	// is returned whether the answer was right or wrong: a correct answer still
 	// needs the reasoning that made it right, and a wrong one needs the same
-	// reasoning to reconstruct the solution. Grader feedback is a status token
-	// ("Incorrect"), not teaching, so it is only a last resort for an anchor
-	// that predates the explanation being carried.
+	// reasoning to reconstruct the solution. Preserve specific Grade 4
+	// form feedback when the learner supplied an equivalent value.
 	explanation := ""
 	if anchor, found := e.studyAnchorFor(studentID, conceptID, questionText); found {
 		explanation = anchor.Explanation
 	}
-	if explanation == "" {
-		explanation = gr.Feedback
-	}
+	explanation = e.answerExplanation(conceptID, explanation, gr)
 	attemptEntry := storage.AttemptEntry{
 		SessionID:      sessionID,
 		StudentID:      studentID,

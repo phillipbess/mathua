@@ -95,25 +95,20 @@ func (g *fracConceptGen) Generate(ctx generator.GeneratorContext) generator.Prob
 	scale := int(1 + ctx.Difficulty*5)
 	den := rand.Intn(max(1, scale*2)) + 3
 	num := rand.Intn(max(1, den-2)) + 1
-	if ctx.Grade4 && rand.Intn(3) == 0 {
-		// Test equal-parts discrimination: when parts have unequal sizes,
-		// counting painted pieces alone cannot establish the fraction.
-		correct := "Cannot tell from counting alone because the parts are not equal"
-		opts := []string{
-			correct,
-			fracStr(num, den),
-			fracStr(den-num, den),
-			fracStr(den, num),
+	if ctx.Grade4 && rand.Intn(3) != 0 {
+		// Both kinds use the same yes/no control. The learner has to consider
+		// the size of the pieces, even when the painted count is half the total.
+		sizes, equal, answer, other := "different sizes", "0", "no", "yes"
+		expl := "Could the painted pieces be the smallest ones? With unequal pieces the count alone cannot tell how much of the plank is painted."
+		if rand.Intn(2) == 0 {
+			sizes, equal, answer, other = "the same size", "1", "yes", "no"
+			expl = fmt.Sprintf("Each piece is 1/%d of the plank. The painted count is %d, so %d/%d of the plank is painted.", den, num, num, den)
 		}
-		rand.Shuffle(len(opts), func(i, j int) { opts[i], opts[j] = opts[j], opts[i] })
-		q := fmt.Sprintf("A wooden plank is cut into %d pieces of different sizes, and %d pieces are painted. From counting the pieces alone, what fraction of the plank is painted?\n\nA) %s\n\nB) %s\n\nC) %s\n\nD) %s",
-			den, num, opts[0], opts[1], opts[2], opts[3])
-		return generator.Problem{
-			Question:    q,
-			Answer:      correct,
-			Explanation: fmt.Sprintf("Counting %d painted pieces out of %d only names %d/%d when all %d pieces are the exact same size. With unequal sizes, counting alone cannot determine the fraction.", num, den, num, den, den),
-			Facts:       map[string]string{"filled": strconv.Itoa(num), "parts": strconv.Itoa(den), "equal": "0"},
-		}
+		stem := fmt.Sprintf("A plank is cut into %d pieces of %s. You paint %d of them. Does counting the pieces prove that %d/%d of the plank is painted?", den, sizes, num, num, den)
+		p := generator.MultipleChoice(stem, answer, other)
+		p.Explanation = expl
+		p.Facts = map[string]string{"filled": strconv.Itoa(num), "parts": strconv.Itoa(den), "equal": equal}
+		return p
 	}
 	return generator.Problem{
 		Question:    fmt.Sprintf("A bar is split into %d equal parts, and %d of them are filled. What fraction of the bar is filled?", den, num),
@@ -218,6 +213,15 @@ func (g *fracEquivalentGen) Generate(ctx generator.GeneratorContext) generator.P
 	mult := rand.Intn(max(1, scale)) + 2
 	goal := fracStr(num*mult, den*mult)
 	expl := fmt.Sprintf("%d/%d x %d/%d = %d/%d", num, den, mult, mult, num*mult, den*mult)
+	if ctx.Grade4 && ctx.KPOrdinal == 0 {
+		// In independent work the learner must find the scale factor.
+		return generator.Problem{
+			Question:    fmt.Sprintf("A strip has \\(\\frac{%d}{%d}\\) shaded. Write the same amount as a fraction with denominator %d.", num, den, den*mult),
+			Answer:      goal,
+			Explanation: fmt.Sprintf("How many new pieces replace each old piece? %d ÷ %d = %d. The shaded count becomes %d × %d, so the same amount is %d/%d.", den*mult, den, mult, num, mult, num*mult, den*mult),
+			Facts:       map[string]string{"num": strconv.Itoa(num), "den": strconv.Itoa(den), "mult": strconv.Itoa(mult), "eq_num": strconv.Itoa(num * mult), "eq_den": strconv.Itoa(den * mult)},
+		}
+	}
 	if ctx.Grade4 {
 		expl = fmt.Sprintf("Multiply both numerator and denominator by %d: (%d × %d)/(%d × %d) = %d/%d.", mult, num, mult, den, mult, num*mult, den*mult)
 	}
