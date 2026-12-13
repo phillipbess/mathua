@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/chuma-beep/mathua/internal/generator/arithmetic"
 	"github.com/chuma-beep/mathua/internal/quiz"
@@ -49,6 +50,7 @@ func formatQuizEvidence(label string, entry storage.AttemptEntry) string {
 }
 
 type lanternItemRecord struct {
+	MethodAt int64  `json:"method_at,omitempty"`
 	Done     bool   `json:"done,omitempty"`
 	First    string `json:"first,omitempty"`
 	Assisted bool   `json:"assisted,omitempty"`
@@ -762,7 +764,12 @@ func (s *Server) handleLanternGuide(w http.ResponseWriter, r *http.Request) {
 	// A missing field leaves a draft alone. An explicit empty string clears it.
 	if req.Method != nil && isHintableLanternStep(page.Step) {
 		page.Method = strings.TrimSpace(*req.Method)
-		page.upsertItem(lanternItemKey(page.Step), func(rec *lanternItemRecord) { rec.Method = page.Method })
+		page.upsertItem(lanternItemKey(page.Step), func(rec *lanternItemRecord) {
+			if rec.Method != page.Method {
+				rec.MethodAt = time.Now().UTC().UnixNano()
+			}
+			rec.Method = page.Method
+		})
 	}
 	if action == "draft" || action == "hint" {
 		if !isNumericLanternStep(page.Step) || (action == "hint" && !isHintableLanternStep(page.Step)) {

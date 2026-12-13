@@ -33,10 +33,15 @@ export default function ReviewHost() {
   const reviewConceptId = useRef('')
   const reviewGradingType = useRef('')
   const reviewAttemptId = useRef('')
+  const autoAdvanceTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   const [reviewQuestion, setReviewQuestion] = useState('')
   const [reviewConceptName, setReviewConceptName] = useState('')
   const [reviewConcept, setReviewConcept] = useState('')
+  const [familyCheck, setFamilyCheck] = useState(false)
+  const [reviewNote, setReviewNote] = useState('')
+  const [validationError, setValidationError] = useState('')
+  const [held, setHeld] = useState(false)
   const [reviewCount, setReviewCount] = useState(0)
   const [reviewAnswerInput, setReviewAnswerInput] = useState('')
   const [reviewLastResult, setReviewLastResult] = useState<{ correct: boolean; feedback: string; explanation?: string; diagnosis?: string; xp?: number; xpAdjustment?: number; xpNote?: string; xpSource?: string } | null>(null)
@@ -58,14 +63,33 @@ export default function ReviewHost() {
     conceptName: string
     attemptId: string
     gradingType: string
+    familyCheck: boolean
   } | null>(null)
 
+  function clearAutoAdvance() {
+    if (autoAdvanceTimer.current) {
+      clearTimeout(autoAdvanceTimer.current)
+      autoAdvanceTimer.current = null
+    }
+  }
+
+  useEffect(() => () => {
+    clearAutoAdvance()
+  }, [])
+
   async function startReview() {
+    clearAutoAdvance()
     setPhase('loading')
     setLoading(true)
+    setFamilyCheck(false)
+    setReviewNote('')
+    setValidationError('')
+    setHeld(false)
     try {
       const res = await startReviewSession()
       if (!res.question) {
+        const emptyNote = typeof res.review_note === 'string' ? res.review_note.trim() : ''
+        setReviewNote(emptyNote)
         setEmpty(true)
         setPhase('done')
         return
@@ -75,10 +99,11 @@ export default function ReviewHost() {
       reviewConceptId.current = res.question.concept_id
       setReviewConceptName(res.question.concept_name)
       setReviewConcept(res.question.concept_id)
+      setFamilyCheck(Boolean(res.question.family_check))
       reviewAttemptId.current = res.question.attempt_id ?? ''
       reviewShownAt.current = Date.now()
       setAnswerFormat(formatForGradingType(res.question.grading_type))
-    reviewGradingType.current = res.question.grading_type
+      reviewGradingType.current = res.question.grading_type ?? ''
       setReviewCount(1)
       setReviewAccuracy({ correct: 0, total: 0 })
       setReviewXp(0)
@@ -107,16 +132,27 @@ export default function ReviewHost() {
     if (phase === 'run' && !reviewLastResult && reviewQuestion) reviewInputRef.current?.focus()
   }, [phase, reviewLastResult, reviewQuestion])
 
+  function handleAnswerChange(val: string) {
+    setReviewAnswerInput(val)
+    if (validationError) setValidationError('')
+  }
+
   async function submitReviewFn() {
-    if (!reviewAnswerInput.trim()) return
+    const answer = reviewAnswerInput.trim()
+    if (held || !answer) return
+    if (familyCheck && !/^\d+$/.test(answer)) {
+      setValidationError('Enter one whole number.')
+      return
+    }
+    setValidationError('')
     setLoading(true)
     setSubmitError(null)
     try {
-      const answer = reviewAnswerInput.trim()
       const elapsed = Math.max(0.5, (Date.now() - (reviewShownAt.current ?? Date.now())) / 1000)
       const data = await submitReviewAnswer(reviewSessionId.current, answer, elapsed, reviewAttemptId.current)
       // Grader unavailable: never counts as a miss; ask the student to retry.
       if (data.result?.ungraded) {
+        setReviewNote('')
         setSubmitError({ message: 'Grading is temporarily unavailable, please try again.' })
         setLoading(false)
         return
@@ -125,31 +161,39 @@ export default function ReviewHost() {
       const feedback = data.result?.feedback || (correct ? 'Correct!' : 'Not quite.')
       const xp = data.result?.xp ?? 0
       const xpAdjustment = data.result?.xp_adjustment ?? 0
+      const nextNote = typeof data.review_note === 'string' ? data.review_note.trim() : ''
       setReviewAccuracy(prev => ({ correct: prev.correct + (correct ? 1 : 0), total: prev.total + 1 }))
       setReviewXp(prev => prev + xp + xpAdjustment)
       setReviewAnswerXp(prev => prev + xp)
       setReviewAdjustment(prev => prev + xpAdjustment)
       if (data.result?.xp_note) setReviewAdjustmentNote(data.result.xp_note)
       if (data.result?.xp_source) setReviewAdjustmentSource(data.result.xp_source)
+      setReviewNote(nextNote)
       setReviewLastResult({ correct, feedback, explanation: data.result?.explanation, diagnosis: data.result?.diagnosis, xp, xpAdjustment, xpNote: data.result?.xp_note, xpSource: data.result?.xp_source })
       if (data.done) {
         setFinished(true)
-        setTimeout(() => {
+        clearAutoAdvance()
+        autoAdvanceTimer.current = setTimeout(() => {
+          autoAdvanceTimer.current = null
           setPhase('done')
           setLoading(false)
         }, 800)
         return
       }
       // Manual advance: stage the prefetched next question, reveal on Next.
-      pendingReviewNext.current = {
-        question: data.next_question.question,
-        conceptId: data.next_question.concept_id,
-        conceptName: data.next_question.concept_name,
-        attemptId: data.next_question.attempt_id ?? '',
-        gradingType: data.next_question.grading_type ?? '',
+      if (data.next_question) {
+        pendingReviewNext.current = {
+          question: data.next_question.question,
+          conceptId: data.next_question.concept_id,
+          conceptName: data.next_question.concept_name,
+          attemptId: data.next_question.attempt_id ?? '',
+          gradingType: data.next_question.grading_type ?? '',
+          familyCheck: Boolean(data.next_question.family_check),
+        }
       }
       setLoading(false)
     } catch (e) {
+      setReviewNote('')
       // A 409 means the server no longer has this run. A retry cannot help:
       // the answer was not recorded, and the only way forward is a fresh run.
       if (getErrorStatus(e) === 409) {
@@ -166,12 +210,23 @@ export default function ReviewHost() {
     }
   }
 
-  function applyReviewQuestion(question: string, cid: string, name: string, attemptId: string, gradingType: string) {
+  function applyReviewQuestion(
+    question: string,
+    cid: string,
+    name: string,
+    attemptId: string,
+    gradingType: string,
+    nextFamilyCheck: boolean,
+  ) {
     setReviewQuestion(question)
     reviewConceptId.current = cid
     reviewShownAt.current = Date.now()
     setReviewConceptName(name)
     setReviewConcept(cid)
+    setFamilyCheck(nextFamilyCheck)
+    setReviewNote('')
+    setValidationError('')
+    setHeld(false)
     reviewAttemptId.current = attemptId
     setAnswerFormat(formatForGradingType(gradingType))
     reviewGradingType.current = gradingType
@@ -182,6 +237,11 @@ export default function ReviewHost() {
   }
 
   function restartReview() {
+    clearAutoAdvance()
+    setReviewNote('')
+    setValidationError('')
+    setFamilyCheck(false)
+    setHeld(false)
     setSubmitError(null)
     setFinished(false)
     setEmpty(false)
@@ -192,15 +252,25 @@ export default function ReviewHost() {
     const staged = pendingReviewNext.current
     if (!staged) return
     pendingReviewNext.current = null
-    applyReviewQuestion(staged.question, staged.conceptId, staged.conceptName, staged.attemptId, staged.gradingType)
+    applyReviewQuestion(
+      staged.question,
+      staged.conceptId,
+      staged.conceptName,
+      staged.attemptId,
+      staged.gradingType,
+      staged.familyCheck,
+    )
   }
 
   if (phase === 'intro') {
+    const briefingItems = process.env.MATHUA_GRADE4 === '1'
+      ? REVIEW_BRIEFING.filter(item => !item.title.includes('XP') && !item.detail.includes('XP like practice'))
+      : REVIEW_BRIEFING
     return (
       <>
         <SectionHeader label="Review" title="Due for review" />
         <div className="max-w-2xl mx-auto min-w-0 overflow-hidden px-2 sm:px-0">
-          <BriefingCard eyebrow="Before you start" items={REVIEW_BRIEFING} />
+          <BriefingCard eyebrow="Before you start" items={briefingItems} />
           <div className="mt-6 text-center">
             <button
               type="button"
@@ -228,60 +298,122 @@ export default function ReviewHost() {
     return (
       <div className="max-w-2xl mx-auto text-center">
         {empty ? (
-          <>
-            <SectionHeader label="Review" title="All caught up" />
-            <p className="font-mono text-sm text-mathua-secondary mt-4">Nothing is due for review right now. New reviews appear here as memories fade.</p>
-            <div className="mt-6 flex gap-3 justify-center">
-              {/* A review run is a Learn sub-mode that has finished. Sending
-                  the learner into the reference library at that point is the
-                  exact confusion this app is trying to avoid, so both exits go
-                  back to doing. */}
-              <Link href="/learn" className="border border-mathua-blue text-mathua-blue hover:bg-mathua-blue-faint rounded-none h-12 px-8 text-sm inline-flex items-center">Answer more questions →</Link>
-              <Link href="/profile" className="border border-mathua-border text-mathua-secondary hover:border-mathua-blue hover:text-mathua-blue rounded-none h-12 px-8 text-sm inline-flex items-center">Back to Profile →</Link>
-            </div>
-          </>
+          reviewNote ? (
+            <>
+              <SectionHeader label="Review" title="A good place to pause" />
+              <p className="text-sm text-mathua-primary mt-4 whitespace-pre-wrap break-words">{reviewNote}</p>
+              <div className="mt-6 flex justify-center">
+                <Link href="/learn" className="border border-mathua-blue text-mathua-blue hover:bg-mathua-blue-faint rounded-none h-12 px-8 text-sm inline-flex items-center">Back to Learn</Link>
+              </div>
+            </>
+          ) : (
+            <>
+              <SectionHeader label="Review" title="All caught up" />
+              <p className="font-mono text-sm text-mathua-secondary mt-4">Nothing is due for review right now. New reviews appear here as memories fade.</p>
+              <div className="mt-6 flex gap-3 justify-center">
+                {/* A review run is a Learn sub-mode that has finished. Sending
+                    the learner into the reference library at that point is the
+                    exact confusion this app is trying to avoid, so both exits go
+                    back to doing. */}
+                <Link href="/learn" className="border border-mathua-blue text-mathua-blue hover:bg-mathua-blue-faint rounded-none h-12 px-8 text-sm inline-flex items-center">Answer more questions →</Link>
+                <Link href="/profile" className="border border-mathua-border text-mathua-secondary hover:border-mathua-blue hover:text-mathua-blue rounded-none h-12 px-8 text-sm inline-flex items-center">Back to Profile →</Link>
+              </div>
+            </>
+          )
         ) : (
           <>
-            <SectionHeader label="Review complete" title={`${reviewAccuracy.correct}/${reviewAccuracy.total} correct`} />
-            <p className="font-mono text-sm text-mathua-secondary mt-4">Reviews record progress like practice{reviewXp !== 0 ? ` · ${reviewXp > 0 ? '+' : ''}${reviewXp} XP this run` : ''}.</p>
-            <XPTaskSummary
-              answerXP={reviewAnswerXp}
-              adjustment={reviewAdjustment}
-              note={reviewAdjustmentNote}
-              source={reviewAdjustmentSource}
-              className="mt-4 text-left"
+            <SectionHeader
+              label="Review complete"
+              title={familyCheck ? 'Check complete' : `${reviewAccuracy.correct}/${reviewAccuracy.total} correct`}
             />
-            <div className="mt-6 flex gap-3 justify-center">
-              <button type="button" onClick={restartReview} className="border border-mathua-blue text-mathua-blue hover:bg-mathua-blue-faint rounded-none h-12 px-8 text-sm">Review again →</button>
-              <Link href="/profile" className="border border-mathua-border text-mathua-secondary hover:border-mathua-blue hover:text-mathua-blue rounded-none h-12 px-8 text-sm inline-flex items-center">Back to Profile →</Link>
-            </div>
-            <div className="mt-3 text-center">
-              <Link href="/history" className="font-mono text-xs text-mathua-muted hover:text-mathua-primary">Every question you&apos;ve answered →</Link>
-            </div>
+            {reviewNote ? (
+              <p className="text-sm text-mathua-primary mt-4 whitespace-pre-wrap break-words">{reviewNote}</p>
+            ) : null}
+            {!familyCheck ? (
+              <>
+                <p className="font-mono text-sm text-mathua-secondary mt-4">Reviews record progress like practice{reviewXp !== 0 ? ` · ${reviewXp > 0 ? '+' : ''}${reviewXp} XP this run` : ''}.</p>
+                <XPTaskSummary
+                  answerXP={reviewAnswerXp}
+                  adjustment={reviewAdjustment}
+                  note={reviewAdjustmentNote}
+                  source={reviewAdjustmentSource}
+                  className="mt-4 text-left"
+                />
+              </>
+            ) : null}
+            {familyCheck ? (
+              <div className="mt-6 flex justify-center">
+                <Link
+                  href="/learn"
+                  className="border border-mathua-blue text-mathua-blue hover:bg-mathua-blue-faint rounded-none h-12 px-8 text-sm inline-flex items-center"
+                >
+                  Continue learning
+                </Link>
+              </div>
+            ) : (
+              <>
+                <div className="mt-6 flex gap-3 justify-center">
+                  <button type="button" onClick={restartReview} className="border border-mathua-blue text-mathua-blue hover:bg-mathua-blue-faint rounded-none h-12 px-8 text-sm">Review again →</button>
+                  <Link href="/profile" className="border border-mathua-border text-mathua-secondary hover:border-mathua-blue hover:text-mathua-blue rounded-none h-12 px-8 text-sm inline-flex items-center">Back to Profile →</Link>
+                </div>
+                <div className="mt-3 text-center">
+                  <Link href="/history" className="font-mono text-xs text-mathua-muted hover:text-mathua-primary">Every question you&apos;ve answered →</Link>
+                </div>
+              </>
+            )}
           </>
         )}
       </div>
     )
   }
 
+  if (held) {
+    return (
+      <>
+        <SectionHeader label={`Review question ${reviewCount}`} title="Independent check" />
+        <div className="max-w-2xl mx-auto min-w-0 overflow-hidden px-2 sm:px-0">
+          <div className="bg-mathua-surface border border-mathua-border rounded-none p-4 sm:p-6 mb-6 text-center">
+            <p role="status" className="text-mathua-primary text-base mb-4">
+              Question reported. This question was not scored.
+            </p>
+            <Link
+              href="/learn"
+              className="border border-mathua-blue text-mathua-blue hover:bg-mathua-blue-faint rounded-none h-12 px-8 text-sm inline-flex items-center"
+            >
+              Back to Learn
+            </Link>
+          </div>
+        </div>
+      </>
+    )
+  }
+
+  const activeHint = familyCheck ? 'Enter one whole number.' : answerFormat.hint
+  const activeInputMode = familyCheck ? 'numeric' : answerFormat.inputMode
+
   return (
     <>
-      <SectionHeader label={`Review question ${reviewCount}`} title={reviewConceptName} />
+      <SectionHeader
+        label={`Review question ${reviewCount}`}
+        title={familyCheck ? 'Independent check' : reviewConceptName}
+      />
       <div className="max-w-2xl mx-auto min-w-0 overflow-hidden px-2 sm:px-0">
-        <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-mono text-mathua-muted justify-center">
-          <span className={reviewAccuracy.correct / Math.max(reviewAccuracy.total, 1) >= 0.7 ? 'text-mathua-green' : ''}>{reviewAccuracy.correct}/{reviewAccuracy.total} correct</span>
-          {reviewXp !== 0 ? <span className={reviewXp > 0 ? 'text-yellow-400' : 'text-mathua-red'}>{reviewXp > 0 ? '+' : ''}{reviewXp} XP</span> : null}
-          {reviewConcept ? (
-            <Link href={`/learn?concept=${encodeURIComponent(reviewConcept)}`} className="text-mathua-blue hover:underline">
-              Read the lesson →
-            </Link>
-          ) : null}
-        </div>
+        {!familyCheck ? (
+          <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-mono text-mathua-muted justify-center">
+            <span className={reviewAccuracy.correct / Math.max(reviewAccuracy.total, 1) >= 0.7 ? 'text-mathua-green' : ''}>{reviewAccuracy.correct}/{reviewAccuracy.total} correct</span>
+            {reviewXp !== 0 ? <span className={reviewXp > 0 ? 'text-yellow-400' : 'text-mathua-red'}>{reviewXp > 0 ? '+' : ''}{reviewXp} XP</span> : null}
+            {reviewConcept ? (
+              <Link href={`/learn?concept=${encodeURIComponent(reviewConcept)}`} className="text-mathua-blue hover:underline">
+                Read the lesson →
+              </Link>
+            ) : null}
+          </div>
+        ) : null}
         <div className={`bg-mathua-surface border rounded-none p-4 sm:p-6 mb-6 transition-colors w-full max-w-full min-w-0 overflow-hidden ${reviewLastResult ? (reviewLastResult.correct ? 'border-mathua-green-faint' : 'border-mathua-red-faint') : 'border-mathua-border'}`}>
           <div className="bg-mathua-code border border-mathua-border rounded-none p-4 sm:p-6 text-center mb-4">
             <KatexContent className="text-mathua-primary text-lg font-mono font-light whitespace-pre-wrap break-words">{stemWithoutChoices(reviewQuestion)}</KatexContent>
           </div>
-          <ChoiceOptions question={reviewQuestion} value={reviewAnswerInput} onPick={setReviewAnswerInput} disabled={loading} />
+          <ChoiceOptions question={reviewQuestion} value={reviewAnswerInput} onPick={handleAnswerChange} disabled={loading} />
           {!reviewLastResult ? (
             <>
               <form onSubmit={e => { e.preventDefault(); void submitReviewFn() }} className="flex flex-col sm:flex-row gap-3 min-w-0">
@@ -289,21 +421,26 @@ export default function ReviewHost() {
                 <MathAnswerInput
                   id="review-answer"
                   value={reviewAnswerInput}
-                  onChange={setReviewAnswerInput}
+                  onChange={handleAnswerChange}
                   onSubmit={() => void submitReviewFn()}
                   gradingType={reviewGradingType.current}
                   conceptId={reviewConceptId.current}
                   disabled={loading}
-                  status={reviewLastResult ? (reviewLastResult.correct ? 'correct' : 'incorrect') : 'default'}
-                  inputMode={answerFormat.inputMode}
-              placeholder="Your answer..."
+                  status={validationError ? 'incorrect' : reviewLastResult ? (reviewLastResult.correct ? 'correct' : 'incorrect') : 'default'}
+                  nativeNumber={familyCheck}
+                  showPalette={!familyCheck}
+                  inputMode={activeInputMode}
+                  placeholder="Your answer..."
                   className="sm:flex-1"
                   focusRef={reviewInputRef}
                 />
                 <button type="submit" disabled={!reviewAnswerInput.trim() || loading} className="border border-mathua-blue text-mathua-blue hover:bg-mathua-blue-faint rounded-none h-12 px-6 font-medium text-sm disabled:opacity-50 shrink-0 w-auto self-end sm:self-auto">Check Answer</button>
               </form>
+              {validationError ? (
+                <p role="alert" className="mt-2 font-mono text-xs text-mathua-red">{validationError}</p>
+              ) : null}
               <div className="mt-2 flex items-center justify-between gap-2">
-                <p className="font-mono text-[11px] text-mathua-muted">{answerFormat.hint}</p>
+                <p className="font-mono text-[11px] text-mathua-muted">{activeHint}</p>
               </div>
               <div className="mt-2 flex justify-end">
                 <ReportButton
@@ -315,8 +452,15 @@ export default function ReviewHost() {
                   sessionId={reviewSessionId.current}
                   attemptId={reviewAttemptId.current}
                   answerGiven={reviewAnswerInput}
-                  answerHint={answerFormat.hint}
-                  answerInputMode={answerFormat.inputMode}
+                  answerHint={activeHint}
+                  answerInputMode={activeInputMode}
+                  onHeld={familyCheck ? () => {
+                    clearAutoAdvance()
+                    setReviewNote('')
+                    setValidationError('')
+                    setSubmitError(null)
+                    setHeld(true)
+                  } : undefined}
                 />
               </div>
             </>
@@ -336,6 +480,9 @@ export default function ReviewHost() {
               {reviewLastResult.diagnosis && (
                 <p className="mt-2 text-center font-mono text-[11px] text-mathua-muted">{reviewLastResult.diagnosis}</p>
               )}
+              {reviewNote ? (
+                <p className="mt-3 text-sm text-mathua-primary text-left sm:text-center whitespace-pre-wrap break-words">{reviewNote}</p>
+              ) : null}
               {reviewConcept ? (
                 <p className="mt-3 text-center">
                   <Link href={`/learn?concept=${encodeURIComponent(reviewConcept)}`} className="font-mono text-[11px] text-mathua-blue hover:underline">

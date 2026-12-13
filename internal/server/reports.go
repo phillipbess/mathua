@@ -290,5 +290,19 @@ func (s *Server) handleCreateReport(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	writeJSON(w, map[string]interface{}{"id": id, "status": "open", "has_image": image != nil})
+	response := map[string]any{"id": id, "status": "open", "has_image": image != nil}
+	actor, _ := r.Context().Value(authStudentKey{}).(string)
+	if s.grade4 && kind == "question" && actor != "" && conceptID == productConcept && (source == "quiz" || source == "review") {
+		s.grade4QuizMu.Lock()
+		defer s.grade4QuizMu.Unlock()
+		held, err := s.holdReportedProblem(actor, req)
+		if err != nil {
+			writeError(w, "Report saved. Reopen this check on Learn.", 500)
+			return
+		}
+		if held {
+			response["held"] = true
+		}
+	}
+	writeJSON(w, response)
 }

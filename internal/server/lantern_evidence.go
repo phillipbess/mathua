@@ -1,10 +1,10 @@
 package server
 
 import (
-	"fmt"
 	"net/http"
 
 	"github.com/chuma-beep/mathua/internal/quiz"
+	"github.com/chuma-beep/mathua/internal/storage"
 )
 
 // A projection of the learner's own attempt rows. Read separately from
@@ -30,13 +30,10 @@ func (s *Server) lanternEvidenceNotes(id string) ([]lanternDimensionNote, error)
 	}
 	evidence := quiz.EvidenceForLantern(attempts)
 	var notes []lanternDimensionNote
-	for _, dim := range []quiz.LanternDimension{quiz.Calculation, quiz.Reasoning, quiz.Application} {
+	for _, dim := range []quiz.LanternDimension{quiz.Calculation, quiz.Reasoning, quiz.Application, quiz.Component} {
 		note := lanternDimensionNote{Dimension: dim, Status: "unknown"}
 		if latest, found := evidence[dim]; found {
-			note.Question = latest.Question
-			if r, w, ok := quiz.LanternProduct(latest.Question); ok {
-				note.Question = fmt.Sprintf("What is %d × %d?", r, w)
-			}
+			note.Question = parentQuestion(latest.Question)
 			note.First = latest.Answer
 			note.Status = "missed"
 			if latest.Correct {
@@ -58,7 +55,9 @@ func (s *Server) lanternEvidenceNotes(id string) ([]lanternDimensionNote, error)
 				note.Corrections++
 			}
 		}
-		notes = append(notes, note)
+		if dim != quiz.Component || note.Attempts+note.Helped > 0 {
+			notes = append(notes, note)
+		}
 	}
 	return notes, nil
 }
@@ -80,19 +79,39 @@ func (s *Server) handleLanternEvidence(w http.ResponseWriter, r *http.Request) {
 		writeError(w, "Profile unavailable.", 404)
 		return
 	}
-	notes, err := s.lanternEvidenceNotes(req.StudentID)
+	s.grade4QuizMu.Lock()
+	defer s.grade4QuizMu.Unlock()
+	body, err := s.familyRecord(req.StudentID, r.Context().Value(authRoleKey{}) == storage.RoleOwner)
 	if err != nil {
 		writeError(w, "Could not read progress.", 500)
 		return
 	}
-	decision, err := s.productDecisionFor(req.StudentID)
+	writeJSON(w, body)
+}
+
+func (s *Server) familyRecord(id string, owner bool) (map[string]any, error) {
+	notes, err := s.lanternEvidenceNotes(id)
 	if err != nil {
-		writeError(w, "Could not read assignment.", 500)
-		return
+		return nil, err
 	}
-	body := map[string]any{"dimensions": notes}
+	decision, err := s.productDecisionFor(id)
+	if err != nil {
+		return nil, err
+	}
+	weekly, err := s.lanternWeekly(id)
+	if err != nil {
+		return nil, err
+	}
+	body := map[string]any{"dimensions": notes, "weekly": weekly}
 	if decision != nil {
 		body["decision"] = decision
 	}
-	writeJSON(w, body)
+	if owner {
+		controls, err := s.familyControls(id)
+		if err != nil {
+			return nil, err
+		}
+		body["controls"] = controls
+	}
+	return body, nil
 }

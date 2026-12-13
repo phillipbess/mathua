@@ -19,6 +19,10 @@ func (s *Server) productPage(id string) (p lanternPage, err error) {
 }
 
 func (s *Server) productStretch(id string, rows []storage.AttemptEntry) (*quiz.ProductTask, error) {
+	return s.productStretchFor(id, rows, s.eng.RecommendNext)
+}
+
+func (s *Server) productStretchFor(id string, rows []storage.AttemptEntry, nextTask nextChoice) (*quiz.ProductTask, error) {
 	e := quiz.EvidenceForLantern(rows)
 	if !e.Complete() || paused(id, s.repo) {
 		return nil, nil
@@ -27,7 +31,7 @@ func (s *Server) productStretch(id string, rows []storage.AttemptEntry) (*quiz.P
 	if !ok {
 		return nil, nil
 	}
-	rec, err := s.eng.RecommendNext(id, nil)
+	rec, err := nextTask(id, nil)
 	if err != nil || rec.Primary == nil || rec.Primary.ConceptID != productConcept ||
 		(rec.Primary.Kind != "learn" && rec.Primary.Kind != "practice") {
 		return nil, err
@@ -124,7 +128,7 @@ func (s *Server) productDecisionFor(id string) (*productDecision, error) {
 	}
 	for i := len(seen) - 1; i >= 0; i-- {
 		ex := seen[i]
-		if ex.Product == nil {
+		if ex.Product == nil || ex.Reported {
 			continue
 		}
 		if ex.Clue != nil {

@@ -25,7 +25,7 @@ func (s *Server) serveLanternForm(sess *quiz.Session, updates ...lanternExposure
 	sess.LastProblem = &p
 	sess.LastConceptID = productConcept
 	sess.QuestionStarted = time.Now().UTC()
-	return s.persistQuiz(sess, false, append(updates, lanternExposure{Question: p.Question, ItemID: item})...)
+	return s.persistQuiz(sess, false, append(updates, lanternExposure{Question: p.Question, ItemID: item, Mixed: c.Mixed})...)
 }
 
 func currentLanternIndex(sess *quiz.Session) int {
@@ -40,7 +40,12 @@ func guideLanternForm(f quiz.LanternForm) string {
 	split := f.Split()
 	tens, ones := split[0][1], split[1][1]
 	switch f.Dimension {
+	case quiz.Component:
+		return fmt.Sprintf("Each group has %d tens. Count the tens in all %d groups, then write how many ones that makes.", tens/10, f.Rows)
 	case quiz.Application:
+		if f.Unit() == "books" {
+			return fmt.Sprintf("Each shelf has %d books. Count %d books on every shelf, then include the other %d books on each shelf.", f.Width, tens, ones)
+		}
 		return fmt.Sprintf("There are %d equal trays. Count the muffins in groups of %d first, then count the %d extra muffins on each tray.", f.Rows, tens, ones)
 	case quiz.Reasoning:
 		return fmt.Sprintf("Split each row into %d lights and %d lights. Each row has both parts. Count each part across all %d rows.", tens, ones, f.Rows)
@@ -55,6 +60,9 @@ func (s *Server) writeLanternQuestion(w http.ResponseWriter, sess *quiz.Session,
 	f := c.Forms[index]
 	state := map[string]any{"phase": "question", "position": index + 1, "total": len(c.Forms), "item_id": c.ItemID, "prompt": f.Prompt(), "unit": f.Unit()}
 	state["work_id"] = sess.WorkID
+	if c.Mixed {
+		state["mixed"] = true
+	}
 	if !c.Guided && (sess.Draft.Answer != "" || sess.Draft.Choice != "" || len(sess.Draft.Counts) > 0 || sess.Draft.Scratch != "") {
 		state["draft"] = sess.Draft
 	}
@@ -196,9 +204,16 @@ func (s *Server) answerLanternAssessment(w http.ResponseWriter, sess *quiz.Sessi
 		if len(sess.Practice) > 0 {
 			guidance = "You worked through a tricky part. We’ll check it again with a fresh question."
 		}
-		out := map[string]any{"done": true, "session_id": sess.ID, "concept_id": productConcept, "feedback": feedback, "lesson": map[string]any{
+		completion := map[string]any{
 			"phase": "complete", "position": len(c.Forms), "total": len(c.Forms), "guidance": guidance, "next_href": "/learn", "next_label": "Back to Learn",
-		}}
+		}
+		if c.Mixed {
+			completion["mixed"] = true
+			if forms, err := s.availableLanternForms(sess.StudentID); err == nil && len(forms) == 1 {
+				completion["next_href"], completion["next_label"] = lanternCheckHref, "Try one fresh question"
+			}
+		}
+		out := map[string]any{"done": true, "session_id": sess.ID, "concept_id": productConcept, "feedback": feedback, "lesson": completion}
 		if correct != nil {
 			out["correct"] = *correct
 		}

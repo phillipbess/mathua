@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import KatexContent from '../../components/KatexContent'
+import ReportButton from '../../components/ReportButton'
 import { MathAnswerInput, type MathFocusHandle } from '@/components/math/MathInput'
 import {
   getErrorStatus,
@@ -196,6 +197,7 @@ export default function LanternCheck({
   const [error, setError] = useState('')
   const [reopenNeeded, setReopenNeeded] = useState(false)
   const [uncertain, setUncertain] = useState(false)
+  const [held, setHeld] = useState(false)
 
   const shownAtRef = useRef<number>(Date.now())
   const requestSeqRef = useRef<number>(0)
@@ -212,7 +214,7 @@ export default function LanternCheck({
   const { saveStatus, queueDraft, cancelPending, resumePending, clearCurrentWork } = useQuizDraft({
     sessionId,
     workId,
-    active: !done && state.phase !== 'complete',
+    active: !done && !held && state.phase !== 'complete',
     initialPending,
     initialDraft: buildLessonDraft(isSplit, answer, choice, counts, scratch),
   })
@@ -232,7 +234,10 @@ export default function LanternCheck({
     if (workId && (nextDone || next.phase === 'complete' || nextWorkId !== workId)) {
       clearCurrentWork(sessionId, workId)
     }
-    setState(next)
+    const mergedState: LanternCheckState = next.mixed === undefined && state.mixed !== undefined
+      ? { ...next, mixed: state.mixed }
+      : next
+    setState(mergedState)
     setDone(nextDone || next.phase === 'complete')
     if (itemChanged || nextDone || next.phase === 'complete') {
       const restored = restoreQuizDraft(sessionId, nextWorkId, next.draft)
@@ -249,6 +254,19 @@ export default function LanternCheck({
     setError('')
     setReopenNeeded(false)
     setUncertain(false)
+    setHeld(false)
+  }
+
+  function handleHeld() {
+    cancelPending()
+    if (workId) {
+      clearCurrentWork(sessionId, workId)
+    }
+    setHeld(true)
+    setUncertain(false)
+    setReopenNeeded(false)
+    setError('')
+    setStatus('')
   }
 
   function editAnswer(raw: string) {
@@ -297,7 +315,7 @@ export default function LanternCheck({
   const actionsLocked = busy || uncertain
 
   async function send(clue: boolean) {
-    if (inFlightRef.current || busy || done || uncertain) return
+    if (inFlightRef.current || busy || done || held || uncertain) return
     if (!clue && !canSubmit) return
     cancelPending()
     const seq = ++requestSeqRef.current
@@ -392,13 +410,37 @@ export default function LanternCheck({
     }
   }
 
+  const kickerText = state.mixed ? 'Mixed check' : 'Lantern Observatory'
+
+  if (held) {
+    return (
+      <section className={styles.card} aria-label="Lantern check">
+        <NightSky />
+        <div className={styles.body}>
+          <div className={styles.meta}>
+            <span className={styles.kicker}>{kickerText}</span>
+            <span className={styles.badge}>Reported</span>
+          </div>
+          <div aria-live="polite">
+            <p role="status" className={styles.guidance}>
+              Question reported. This question was not scored.
+            </p>
+          </div>
+          <Link className={styles.primary} href="/learn">
+            Back to Learn
+          </Link>
+        </div>
+      </section>
+    )
+  }
+
   if (done || state.phase === 'complete') {
     return (
       <section className={styles.card} aria-label="Lantern check">
         <NightSky />
         <div className={styles.body}>
           <div className={styles.meta}>
-            <span className={styles.kicker}>Lantern Observatory</span>
+            <span className={styles.kicker}>{kickerText}</span>
             <span className={styles.badge}>Complete</span>
           </div>
           <div aria-live="polite">
@@ -428,7 +470,7 @@ export default function LanternCheck({
       <NightSky />
       <div className={styles.body}>
         <div className={styles.meta}>
-          <span className={styles.kicker}>Lantern Observatory</span>
+          <span className={styles.kicker}>{kickerText}</span>
           <span className={`${styles.badge} ${isPractice ? styles.practiceBadge : ''}`}>
             {progressText}
           </span>
@@ -587,6 +629,24 @@ export default function LanternCheck({
             </button>
           )}
         </form>
+
+        {!isPractice && (
+          <div className="mt-2 flex justify-end">
+            <ReportButton
+              key={`lantern-${sessionId}-${state.item_id || state.prompt || state.position}`}
+              conceptId={conceptId}
+              kind="question"
+              question={state.prompt}
+              source="quiz"
+              sessionId={sessionId}
+              attemptId={state.item_id}
+              answerGiven={isSplit ? (selectedOption ? `${selectedOption.terms[0]} + ${selectedOption.terms[1]}: ${counts[0]}, ${counts[1]}` : '') : answer}
+              answerHint={isSplit ? 'Choose an expression and enter one whole number for each part.' : 'Enter one whole number.'}
+              answerInputMode="numeric"
+              onHeld={handleHeld}
+            />
+          </div>
+        )}
 
         {reopenNeeded && (
           <button type="button" className={styles.secondary} disabled={busy} onClick={() => void handleReopenClick()}>

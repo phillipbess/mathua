@@ -607,6 +607,7 @@ func (s *Server) Register(mux *http.ServeMux) {
 	if s.grade4 {
 		mux.HandleFunc("/api/study/lantern", logRequest(cors(s.optionalAuthMiddleware(s.writeLimiter.middleware(s.handleLanternGuide)))))
 		mux.HandleFunc("/api/admin/lantern/evidence", logRequest(cors(s.requirePermission(admin.UsersRead, s.handleLanternEvidence))))
+		mux.HandleFunc("/api/admin/lantern/controls", logRequest(cors(s.requirePermission(admin.UsersRead, s.handleLanternControls))))
 	}
 	mux.HandleFunc("/api/study/answer", logRequest(cors(s.optionalAuthMiddleware(s.writeLimiter.middleware(gradingTimeout(gradingDeadline, s.handleStudyAnswer))))))
 	// Report creation only. Listing and resolving reports is administration now and lives under
@@ -2365,6 +2366,14 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 			writeError(w, "invalid request", 400)
 			return
 		}
+		if s.grade4 {
+			s.grade4QuizMu.Lock()
+			defer s.grade4QuizMu.Unlock()
+			if req == nil || s.keepFamilyPause(studentID, req) != nil {
+				writeError(w, "Could not update these settings.", 400)
+				return
+			}
+		}
 		bytes, err := json.Marshal(req)
 		if err != nil {
 			writeError(w, "failed to encode settings", 500)
@@ -2744,9 +2753,10 @@ func paused(studentID string, repo storage.Repository) bool {
 // that used to live here. Those routes are gone; the review handlers still use
 // them, so the shapes stay and the comments now say so.
 type startSessionRes struct {
-	StudentID string           `json:"student_id"`
-	SessionID string           `json:"session_id"`
-	Question  *engine.Question `json:"question"`
+	ReviewNote string           `json:"review_note,omitempty"`
+	StudentID  string           `json:"student_id"`
+	SessionID  string           `json:"session_id"`
+	Question   *engine.Question `json:"question"`
 }
 
 type answerReq struct {
@@ -2756,6 +2766,7 @@ type answerReq struct {
 	Elapsed   float64 `json:"elapsed"`
 }
 type answerRes struct {
+	ReviewNote   string               `json:"review_note,omitempty"`
 	Result       *engine.AnswerResult `json:"result"`
 	NextQuestion *engine.Question     `json:"next_question"`
 	Done         bool                 `json:"done"`
@@ -2772,6 +2783,13 @@ func (s *Server) handleReviewsSession(w http.ResponseWriter, r *http.Request) {
 		writeError(w, "not authenticated", 401)
 		return
 	}
+	if s.grade4 {
+		s.grade4QuizMu.Lock()
+		defer s.grade4QuizMu.Unlock()
+		if s.resumeFamilyReview(w, studentID) {
+			return
+		}
+	}
 	sess, err := s.repo.CreateSession(studentID)
 	if err != nil {
 		writeError(w, "failed to create session", 500)
@@ -2783,8 +2801,16 @@ func (s *Server) handleReviewsSession(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	q, err := s.eng.NextReviewQuestion(sess.ID, studentID)
+	if errors.Is(err, engine.ErrNoFreshReview) {
+		writeJSON(w, startSessionRes{StudentID: studentID, SessionID: sess.ID, ReviewNote: waitForFreshReview})
+		return
+	}
 	if err != nil {
 		writeError(w, "failed to get review question", 500)
+		return
+	}
+	if err := s.rememberFamilyReview(studentID, sess.ID, q); err != nil {
+		writeError(w, "Could not save the review question.", 500)
 		return
 	}
 	writeJSON(w, startSessionRes{StudentID: studentID, SessionID: sess.ID, Question: q})
@@ -2824,6 +2850,21 @@ func (s *Server) handleReviewsAnswer(w http.ResponseWriter, r *http.Request) {
 		writeError(w, "answer submitted too quickly", 400)
 		return
 	}
+	familyCheck := false
+	if s.grade4 {
+		s.grade4QuizMu.Lock()
+		defer s.grade4QuizMu.Unlock()
+		q, err := s.eng.GetCurrentQuestion(req.SessionID, studentID)
+		if err != nil || q == nil || !q.IsReview || q.AttemptID != req.AttemptID {
+			writeError(w, "Reopen the current review.", 409)
+			return
+		}
+		familyCheck = q.FamilyCheck
+		if familyCheck && !validLanternCount(req.Answer) {
+			invalidLessonInput(w, false)
+			return
+		}
+	}
 	result, err := s.eng.SubmitAnswer(req.SessionID, studentID, req.AttemptID, req.Answer, req.Elapsed)
 	if err != nil {
 		if errors.Is(err, engine.ErrNoActiveQuestion) {
@@ -2834,6 +2875,12 @@ func (s *Server) handleReviewsAnswer(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	next, err := s.eng.NextReviewQuestion(req.SessionID, studentID)
+	if errors.Is(err, engine.ErrNoFreshReview) {
+		// The first answer is saved. A missing follow-up is not a
+		// graded completion and cannot trigger a performance award.
+		writeJSON(w, answerRes{Result: result, Done: true, ReviewNote: waitForFreshReview})
+		return
+	}
 	if err != nil {
 		// A failed next-question lookup is not a completed review. Do not
 		// finalize and do not tell the client it is done.
@@ -2858,7 +2905,19 @@ func (s *Server) handleReviewsAnswer(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	writeJSON(w, answerRes{Result: result, NextQuestion: next, Done: next == nil})
+	if err := s.rememberFamilyReview(studentID, req.SessionID, next); err != nil {
+		writeError(w, "Your answer is saved. Reopen the review.", 500)
+		return
+	}
+	note := ""
+	if familyCheck {
+		if result.Correct {
+			note = "You solved this fresh question on your own."
+		} else {
+			note = "That was a tricky one. Your earlier work is saved."
+		}
+	}
+	writeJSON(w, answerRes{Result: result, NextQuestion: next, Done: next == nil, ReviewNote: note})
 }
 
 // GET /api/courses
@@ -3495,6 +3554,9 @@ func (s *Server) authMiddleware(next http.HandlerFunc) http.HandlerFunc {
 			http.Error(w, `{"error":"invalid token"}`, 401)
 			return
 		}
+		if s.pausedFamilyTask(w, r, studentID) {
+			return
+		}
 		s.presence.Touch(studentID)
 		s.noteActivity(r, studentID)
 		ctx := r.Context()
@@ -3519,6 +3581,9 @@ func (s *Server) optionalAuthMiddleware(next http.HandlerFunc) http.HandlerFunc 
 			// Invalid token treated as unauthenticated, allow guest flow to proceed
 			log.Printf("optionalAuth: invalid token: %v", err)
 			next(w, r)
+			return
+		}
+		if s.pausedFamilyTask(w, r, studentID) {
 			return
 		}
 		s.presence.Touch(studentID)
@@ -4506,6 +4571,22 @@ func (s *Server) handleQuizSession(w http.ResponseWriter, r *http.Request) {
 		}
 		if len(quizConcepts) == 0 {
 			writeError(w, quizNoCandidatesMessage, http.StatusUnprocessableEntity)
+			return
+		}
+	}
+	if product != nil && len(quizConcepts) == 1 {
+		history, err := s.repo.GetAttemptsForStudent(studentID)
+		if err != nil {
+			writeError(w, "could not read the last check", 500)
+			return
+		}
+		seen, err := quiz.ProductExposures(s.repo, studentID)
+		if err != nil {
+			writeError(w, "could not confirm fresh questions", 500)
+			return
+		}
+		if forms := quiz.MixedSequence(history, seen, product, newUUID()[0]%2 == 1); len(forms) > 0 {
+			s.startLanternForms(w, studentID, forms, true)
 			return
 		}
 	}

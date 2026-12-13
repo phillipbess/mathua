@@ -28,17 +28,23 @@ func (s *Server) updatedLanternExposures(id string, updates []lanternExposure) (
 		return "", err
 	}
 	for _, current := range updates {
+		now := time.Now().UTC().UnixNano()
 		found := false
 		for i, v := range seen {
 			if v.ItemID != current.ItemID {
 				continue
 			}
 			found = true
+			if current.Reported {
+				seen[i].Reported = true
+			}
 			if current.Clue != nil {
 				seen[i].Clue = current.Clue
+				seen[i].HelpedAt = now
 			}
 			if current.Correction != "" {
 				seen[i].Correction = current.Correction
+				seen[i].CorrectedAt = now
 			}
 			break
 		}
@@ -46,6 +52,7 @@ func (s *Server) updatedLanternExposures(id string, updates []lanternExposure) (
 			if current.Question == "" {
 				return "", errors.New("no corresponding served question")
 			}
+			current.ServedAt = now
 			seen = append(seen, current)
 		}
 	}
@@ -91,6 +98,9 @@ func (s *Server) availableLanternForms(id string) ([]quiz.LanternForm, error) {
 	evidence := quiz.EvidenceForLantern(rows)
 	if group := quiz.LatestGrouping(rows); group.Question != "" && !group.Correct {
 		return nil, nil
+	}
+	if forms, pending := quiz.MixedFollowUp(rows, seen); pending {
+		return forms, nil
 	}
 	facts := quiz.TableEvidence(rows)
 	questions := make(map[string]bool)
@@ -156,7 +166,11 @@ func (s *Server) startLanternAssessment(w http.ResponseWriter, id string) {
 		writeError(w, "Your next task is on Learn.", 409)
 		return
 	}
-	// One native quiz slot for each missing dimension of the same concept.
+	s.startLanternForms(w, id, forms, false)
+}
+
+func (s *Server) startLanternForms(w http.ResponseWriter, id string, forms []quiz.LanternForm, mixed bool) {
+	// One native quiz slot for each chosen dimension of the same concept.
 	q := quiz.NewEngine(s.eng.GetDAG(), s.eng.GetGeneratorRegistry())
 	order := make([]*concepts.Concept, len(forms))
 	for i := range order {
@@ -165,7 +179,7 @@ func (s *Server) startLanternAssessment(w http.ResponseWriter, id string) {
 	sess := q.Start(order)
 	sess.StudentID = id
 	sess.ID = newUUID()
-	sess.Lantern = &quiz.LanternCheck{Forms: forms}
+	sess.Lantern = &quiz.LanternCheck{Forms: forms, Mixed: mixed}
 	if err := s.serveLanternForm(sess); err != nil {
 		writeError(w, "Could not save this question.", 500)
 		return

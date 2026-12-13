@@ -138,6 +138,7 @@ export default function QuizHost({ lesson }: { lesson?: 'lantern' } = {}) {
   const [quizDoneNext, setQuizDoneNext] = useState<{ href: string; label: string } | null>(null)
   const [submitError, setSubmitError] = useState<SubmitError | null>(null)
   const [finished, setFinished] = useState(false)
+  const [held, setHeld] = useState(false)
   const [skipCount, setSkipCount] = useState(0)
   const [answerFormat, setAnswerFormat] = useState<AnswerFormat>(() => formatForGradingType())
   // Next question staged from the submit response, revealed by goNextQuiz(),
@@ -153,7 +154,7 @@ export default function QuizHost({ lesson }: { lesson?: 'lantern' } = {}) {
     draft?: QuizDraft
   } | null>(null)
 
-  const routineDraftActive = phase === 'quiz' && !lessonState && !quizLastResult && !practice?.model && !finished
+  const routineDraftActive = phase === 'quiz' && !lessonState && !quizLastResult && !practice?.model && !finished && !held
   const {
     saveStatus: routineSaveStatus,
     queueDraft: queueRoutineDraft,
@@ -170,6 +171,7 @@ export default function QuizHost({ lesson }: { lesson?: 'lantern' } = {}) {
 
   function applyStartResponse(res: Awaited<ReturnType<typeof startQuizSession>>) {
     setQuizDoneNext(null)
+    setHeld(false)
     if (res.lesson) {
       const returnedLesson = res.lesson
       setQuizWorkId('')
@@ -229,6 +231,7 @@ export default function QuizHost({ lesson }: { lesson?: 'lantern' } = {}) {
     setRoutineScratchDirty(false)
     setRoutineInitialPending(restored.hasPendingLocal)
     setUncertainSubmit(false)
+    setHeld(false)
     setQuizClosedBook(!!res.closed_book)
     setQuizQuestionsTotal(res.questions_total ?? 0)
     setQuizRemedial([])
@@ -250,6 +253,7 @@ export default function QuizHost({ lesson }: { lesson?: 'lantern' } = {}) {
     setStartNoCandidates(false)
     setSessionExpired(false)
     setUncertainSubmit(false)
+    setHeld(false)
     try {
       const res = lesson === 'lantern'
         ? await startQuizSession({ purpose: 'lantern' })
@@ -362,7 +366,7 @@ export default function QuizHost({ lesson }: { lesson?: 'lantern' } = {}) {
   const routineActionsLocked = loading || (Boolean(quizWorkId) && uncertainSubmit)
 
   async function submitQuizAnswerFn(dontKnow = false, clue = false) {
-    if (routineSubmitInFlight.current || (quizWorkId && uncertainSubmit)) return
+    if (held || routineSubmitInFlight.current || (quizWorkId && uncertainSubmit)) return
     if (!clue && !dontKnow && !quizAnswerInput.trim()) return
     routineSubmitInFlight.current = true
     cancelRoutineDraft()
@@ -513,13 +517,14 @@ export default function QuizHost({ lesson }: { lesson?: 'lantern' } = {}) {
     setRoutineScratchDirty(false)
     setRoutineInitialPending(restored.hasPendingLocal)
     setUncertainSubmit(false)
+    setHeld(false)
     setAnswerFormat(format ? formatForQuestion(format) : formatForGradingType(gradingType))
     quizGradingType.current = gradingType
     setSubmitError(null)
   }
 
   async function skipQuiz() {
-    if ((!practice?.model && skipCount >= MAX_SKIPS) || loading || routineSubmitInFlight.current || (quizWorkId && uncertainSubmit)) return
+    if (held || (!practice?.model && skipCount >= MAX_SKIPS) || loading || routineSubmitInFlight.current || (quizWorkId && uncertainSubmit)) return
     routineSubmitInFlight.current = true
     cancelRoutineDraft()
     setLoading(true)
@@ -581,7 +586,19 @@ export default function QuizHost({ lesson }: { lesson?: 'lantern' } = {}) {
     setSubmitError(null)
     setSkipCount(0)
     setFinished(false)
+    setHeld(false)
     void startQuiz()
+  }
+
+  function handleRoutineHeld() {
+    cancelRoutineDraft()
+    if (quizWorkId) {
+      clearRoutineDraft(quizSessionId.current, quizWorkId)
+    }
+    setHeld(true)
+    setUncertainSubmit(false)
+    setSubmitError(null)
+    setNote('')
   }
 
   function goNextQuiz() {
@@ -761,6 +778,27 @@ export default function QuizHost({ lesson }: { lesson?: 'lantern' } = {}) {
     )
   }
 
+  if (phase === 'quiz' && !lessonState && held) {
+    return (
+      <>
+        <SectionHeader label={`Quiz question ${quizCount}${quizQuestionsTotal > 0 ? ` of ${quizQuestionsTotal}` : ''}`} title={quizConceptName} />
+        <div className="max-w-2xl mx-auto min-w-0 overflow-hidden px-2 sm:px-0">
+          <div className="bg-mathua-surface border border-mathua-border rounded-none p-4 sm:p-6 mb-6 text-center">
+            <p role="status" className="text-mathua-primary text-base mb-4">
+              Question reported. This question was not scored.
+            </p>
+            <Link
+              href="/learn"
+              className="border border-mathua-blue text-mathua-blue hover:bg-mathua-blue-faint rounded-none h-12 px-8 text-sm inline-flex items-center"
+            >
+              Back to Learn
+            </Link>
+          </div>
+        </div>
+      </>
+    )
+  }
+
   return (
     <>
       <SectionHeader label={practice ? 'Guided practice' : `Quiz question ${quizCount}${quizQuestionsTotal > 0 ? ` of ${quizQuestionsTotal}` : ''}`} title={quizConceptName} />
@@ -869,17 +907,18 @@ export default function QuizHost({ lesson }: { lesson?: 'lantern' } = {}) {
               )}
               <div className="mt-2 flex justify-end">
                 <ReportButton
-                  key={`quiz-${quizCount}-${quizAttemptId.current || quizQuestion}`}
+                  key={`quiz-${quizCount}-${(product && quizWorkId) || quizAttemptId.current || quizQuestion}`}
                   conceptId={quizConceptId.current}
                   kind="question"
                   question={quizQuestion}
                   source="quiz"
                   sessionId={quizSessionId.current}
-                  attemptId={quizAttemptId.current}
+                  attemptId={product && quizWorkId ? quizWorkId : quizAttemptId.current}
                   answerGiven={quizAnswerInput}
                   gradingType={quizGradingType.current || undefined}
                   answerHint={answerFormat.hint}
                   answerInputMode={answerFormat.inputMode}
+                  onHeld={family && !practice ? handleRoutineHeld : undefined}
                 />
               </div>
             </>

@@ -110,6 +110,7 @@ export interface StartSessionRes {
   student_id: string
   session_id: string
   question: Question | null
+  review_note?: string
 }
 
 export interface Question {
@@ -128,12 +129,14 @@ export interface Question {
   scaffold_active?: boolean
   scaffold_step?: number
   scaffold_total?: number
+  family_check?: boolean
 }
 
 export interface AnswerRes {
   result: AnswerResult | null
   next_question: Question | null
   done: boolean
+  review_note?: string
 }
 
 export interface AnswerResult {
@@ -1706,6 +1709,7 @@ export type LanternCheckDraft = QuizDraft
 
 export interface LanternCheckState {
   phase: 'question' | 'practice' | 'complete'
+  mixed?: boolean
   position: number
   total: number
   work_id?: string
@@ -2142,6 +2146,7 @@ export interface SubmitReportRes {
 	id: number
 	status: ReportStatus
 	has_image?: boolean
+	held?: boolean
 }
 
 export async function submitReport(rawInput: SubmitReportInput): Promise<SubmitReportRes> {

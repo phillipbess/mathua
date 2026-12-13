@@ -261,6 +261,16 @@ func (e *Engine) ReviewsDueReadOnly(studentID string) (int, error) {
 // should I do now?", and it is answered once, here, rather than recomputed in the browser from
 // five API calls and a bundled copy of the corpus.
 func (e *Engine) RecommendNext(studentID string, exclude []string) (scheduler.RecommendationResponse, error) {
+	return e.recommendNext(studentID, exclude, e.ReviewsDue)
+}
+
+// RecommendNextReadOnly previews the same scheduler choice without
+// satisfying implicit reviews when a parent opens the private record.
+func (e *Engine) RecommendNextReadOnly(studentID string, exclude []string) (scheduler.RecommendationResponse, error) {
+	return e.recommendNext(studentID, exclude, e.ReviewsDueReadOnly)
+}
+
+func (e *Engine) recommendNext(studentID string, exclude []string, dueCount func(string) (int, error)) (scheduler.RecommendationResponse, error) {
 	if studentID == "" {
 		return scheduler.New(e.dag).Recommend(scheduler.RecommendInput{
 			Now: time.Now(), Weakness: map[string]float64{},
@@ -272,7 +282,7 @@ func (e *Engine) RecommendNext(studentID string, exclude []string) (scheduler.Re
 	}
 	snapshots := e.conceptSnapshotsFrom(studentID, progress)
 	weakness := e.weaknessMapFromProgress(progress)
-	due, err := e.ReviewsDue(studentID)
+	due, err := dueCount(studentID)
 	if err != nil {
 		return scheduler.RecommendationResponse{Alternatives: []scheduler.Recommendation{}}, err
 	}

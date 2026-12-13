@@ -20,6 +20,7 @@ import (
 	"github.com/chuma-beep/mathua/internal/fire"
 	"github.com/chuma-beep/mathua/internal/fsrs"
 	"github.com/chuma-beep/mathua/internal/generator"
+	"github.com/chuma-beep/mathua/internal/generator/arithmetic"
 	"github.com/chuma-beep/mathua/internal/grader"
 	"github.com/chuma-beep/mathua/internal/leaderboard"
 	"github.com/chuma-beep/mathua/internal/lessons"
@@ -103,6 +104,10 @@ func (as *activeSession) currentKPOrdinal() int {
 // ready for grading, e.g. a duplicate/stale submission racing the current one.
 var ErrNoActiveQuestion = fmt.Errorf("no active question")
 
+// ErrNoFreshReview distinguishes a due task without a supported fresh
+// problem from an empty schedule. The due date and evidence stay intact.
+var ErrNoFreshReview = fmt.Errorf("no supported fresh review problem")
+
 // ErrUnknownConcept is returned when an answer references a concept_id absent
 // from the DAG. Rejecting (instead of persisting a fallback progress row)
 // keeps garbage IDs from farming XP and polluting progress/attempt tables.
@@ -146,6 +151,7 @@ func isFutureRFC3339(exp string) bool {
 }
 
 type Question struct {
+	FamilyCheck bool            `json:"family_check,omitempty"`
 	ConceptID   string          `json:"concept_id"`
 	ConceptName string          `json:"concept_name"`
 	Question    string          `json:"question"`
@@ -987,6 +993,13 @@ func (e *Engine) NextReviewQuestion(sessionID, studentID string) (*Question, err
 		as = &activeSession{studentID: studentID}
 	}
 	next := e.sched.NextReview(snapshots, as.lastConceptID)
+	// Interleaving normally avoids the just-served concept. If the
+	// scheduler still has a due product after a miss and there is no
+	// other due task, offer one fresh confirmation in the same run.
+	if next == nil && e.grade4 && as.lastConceptID == quiz.LanternConcept &&
+		as.lastResult != nil && !as.lastResult.Correct && as.sessionReview == 1 {
+		next = e.sched.NextReview(snapshots, "")
+	}
 	if next == nil {
 		return nil, nil
 	}
@@ -996,14 +1009,27 @@ func (e *Engine) NextReviewQuestion(sessionID, studentID string) (*Question, err
 	attemptID := newAttemptID()
 	seedBase := hashSeed(studentID + "|" + next.Concept.ID + "|" + attemptID)
 	ctx := generator.GeneratorContext{Difficulty: difficulty, Seed: seedBase}
-	prob, err := e.registry.GenerateContext(next.Concept.ID, ctx)
-	if err != nil {
-		return nil, fmt.Errorf("generate problem: %w", err)
-	}
-	for i := 0; i < 3 && prevQuestion != "" && prob.Question == prevQuestion; i++ {
-		ctx.Seed = seedBase + int64(i+1)
-		if p2, err2 := e.registry.GenerateContext(next.Concept.ID, ctx); err2 == nil {
-			prob = p2
+	familyCheck := e.grade4 && quiz.UsesProductEvidence(next.Concept)
+	var prob generator.Problem
+	if familyCheck {
+		product, err := quiz.ReviewProduct(e.repo, studentID)
+		if err != nil {
+			return nil, err
+		}
+		if product == nil {
+			return nil, ErrNoFreshReview
+		}
+		prob = arithmetic.MultiplicationProblem(product.Width, product.Rows)
+	} else {
+		prob, err = e.registry.GenerateContext(next.Concept.ID, ctx)
+		if err != nil {
+			return nil, fmt.Errorf("generate problem: %w", err)
+		}
+		for i := 0; i < 3 && prevQuestion != "" && prob.Question == prevQuestion; i++ {
+			ctx.Seed = seedBase + int64(i+1)
+			if p2, err2 := e.registry.GenerateContext(next.Concept.ID, ctx); err2 == nil {
+				prob = p2
+			}
 		}
 	}
 	as.conceptID = next.Concept.ID
@@ -1022,6 +1048,9 @@ func (e *Engine) NextReviewQuestion(sessionID, studentID string) (*Question, err
 	e.sessions[sessionID] = as
 	e.persistActiveSession(sessionID, studentID, as, as.questionText)
 
+	if familyCheck {
+		return e.familyReviewQuestion(as), nil
+	}
 	var lesson *lessons.Lesson
 	if e.ll != nil {
 		lesson = e.ll.Lesson(next.Concept.ID)
@@ -3912,6 +3941,26 @@ func (e *Engine) rehydrateActiveSession(sessionID, studentID string) *activeSess
 	}
 }
 
+// HoldFamilyReview retires a reported question before it can be graded.
+// GetCurrentQuestion has already rehydrated the session on a fresh host.
+func (e *Engine) HoldFamilyReview(student, session, item, exposures string) error {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	as := e.sessions[session]
+	if !e.grade4 || as == nil || as.studentID != student || as.answered || !as.isReview || as.attemptID != item || as.conceptID != quiz.LanternConcept {
+		return ErrNoActiveQuestion
+	}
+	store, ok := e.repo.(storage.ReviewHoldStore)
+	if !ok {
+		return fmt.Errorf("review storage unavailable")
+	}
+	if err := store.HoldReviewItem(student, session, item, exposures); err != nil {
+		return err
+	}
+	delete(e.sessions, session)
+	return nil
+}
+
 // GetCurrentQuestion returns the verbatim active question for the session
 // without advancing. Used for same-session auto-recovery on 409.
 func (e *Engine) GetCurrentQuestion(sessionID, studentID string) (*Question, error) {
@@ -3928,6 +3977,9 @@ func (e *Engine) GetCurrentQuestion(sessionID, studentID string) (*Question, err
 	}
 	if as == nil || as.conceptID == "" || as.answered || as.attemptID == "" || as.questionText == "" {
 		return nil, nil
+	}
+	if e.grade4 && as.isReview && as.conceptID == quiz.LanternConcept {
+		return e.familyReviewQuestion(as), nil
 	}
 	var lesson *lessons.Lesson
 	if e.ll != nil {
@@ -3951,6 +4003,11 @@ func (e *Engine) GetCurrentQuestion(sessionID, studentID string) (*Question, err
 		KPOrdinal:      as.kpOrdinal,
 		KnowledgePoint: activeKP,
 	}, nil
+}
+
+// Serve only the problem and its input format on a closed-book review.
+func (e *Engine) familyReviewQuestion(as *activeSession) *Question {
+	return &Question{ConceptID: as.conceptID, ConceptName: "Independent check", Question: as.questionText, GradingType: e.gradingTypeFor(as.conceptID), IsReview: true, AttemptID: as.attemptID, FamilyCheck: true}
 }
 
 func nowUTC() time.Time {

@@ -248,7 +248,15 @@ func TestGrade4Browser(t *testing.T) {
 		}
 		seedReadyProducts(t, full, learner, 6, 25, 27, 42)
 	}
+	// The parent can only see the disposable review cohort. Keep the
+	// ordinary login and grading rate limits on for every test server.
+	reviews, _ := durableFixture(t, true)
+	reviewUsers, reviewEnv, verifyReviews := reviewBrowserUsers(t, reviews.app, reviews.mux)
 	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if reviewUsers[r.Header.Get("Authorization")] {
+			reviews.mux.ServeHTTP(w, r)
+			return
+		}
 		switch r.Header.Get("Authorization") {
 		case "Bearer " + transferToken, "Bearer " + checkToken, "Bearer " + helpToken, "Bearer " + peerToken, "Bearer " + stretchToken:
 			fullMux.ServeHTTP(w, r)
@@ -258,7 +266,7 @@ func TestGrade4Browser(t *testing.T) {
 	}))
 	defer api.Close()
 	cmd := exec.Command("node", "node_modules/@playwright/test/cli.js", "test", "--config=playwright.grade4.config.ts")
-	verifyRestart:=setupRestartBrowser(t)
+	verifyRestart := setupRestartBrowser(t)
 	cmd.Dir = "../../web/next-app"
 	cmd.Env = append(os.Environ(), "NEXT_PUBLIC_API_URL="+api.URL, "GRADE4_TEMP_ID="+id, "GRADE4_TEMP_TOKEN="+token, "GRADE4_INDEPENDENT_ID="+independent, "GRADE4_INDEPENDENT_TOKEN="+independentToken, "GRADE4_LEARN_ID="+learnID, "GRADE4_LEARN_TOKEN="+learnToken,
 		"GRADE4_REPAIR_ID="+repairID, "GRADE4_REPAIR_TOKEN="+repairToken,
@@ -270,12 +278,14 @@ func TestGrade4Browser(t *testing.T) {
 		"GRADE4_PEER_ID="+peerID, "GRADE4_PEER_TOKEN="+peerToken,
 		"GRADE4_STRETCH_ID="+stretchID, "GRADE4_STRETCH_TOKEN="+stretchToken,
 		"GRADE4_DESKTOP_ID="+desktopID, "GRADE4_DESKTOP_TOKEN="+desktopToken)
+	cmd.Env = append(cmd.Env, reviewEnv...)
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr
 	if err := cmd.Run(); err != nil {
 		t.Fatal(err)
 	}
 	verifyRestart()
+	verifyReviews()
 	for learner, want := range map[string]string{peerID: "162", stretchID: "150"} {
 		notes, err := full.lanternEvidenceNotes(learner)
 		if err != nil || notes[0].Attempts != 1 || notes[0].First != want || notes[0].Status != "demonstrated" ||

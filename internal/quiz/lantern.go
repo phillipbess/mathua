@@ -28,6 +28,7 @@ const (
 	Calculation LanternDimension = "calculation"
 	Reasoning   LanternDimension = "reasoning"
 	Application LanternDimension = "application"
+	Component   LanternDimension = "component"
 )
 
 // LanternForm identifies an authored problem by its actual factors. The
@@ -50,6 +51,9 @@ func (f LanternForm) Prompt() string {
 	case Reasoning:
 		return fmt.Sprintf("There are %d rows of %d lights. Which expression counts all the lights by splitting each row into tens and ones?", f.Rows, f.Width)
 	case Application:
+		if f.Unit() == "books" {
+			return fmt.Sprintf("Each of %d shelves holds %d books. How many books are there altogether?", f.Rows, f.Width)
+		}
 		return fmt.Sprintf("Each of %d trays holds %d muffins. How many muffins are there altogether?", f.Rows, f.Width)
 	default:
 		return fmt.Sprintf("%d × %d = ?", f.Rows, f.Width)
@@ -61,6 +65,9 @@ func (f LanternForm) Unit() string {
 	case Reasoning:
 		return "lights"
 	case Application:
+		if f.mixedOnly() {
+			return "books"
+		}
 		return "muffins"
 	}
 	return ""
@@ -104,6 +111,7 @@ type LanternCheck struct {
 	Choices   []LanternChoice
 	Guided    bool
 	AfterMiss bool
+	Mixed     bool `json:",omitempty"`
 }
 
 // A property of native quiz attempts, never of completed practice, elapsed
@@ -122,7 +130,9 @@ func mathStem(q string) string {
 	return q
 }
 
-func factors(question string) (rows, width int, ok bool) {
+// LanternFactors keeps the original order so a private record can
+// show exactly which problem the learner saw.
+func LanternFactors(question string) (rows, width int, ok bool) {
 	q := strings.ReplaceAll(mathStem(question), "\\times", "×")
 	if n, _ := fmt.Sscanf(q, "%d × %d = ?", &rows, &width); n != 2 || q != fmt.Sprintf("%d × %d = ?", rows, width) {
 		return 0, 0, false
@@ -133,7 +143,7 @@ func factors(question string) (rows, width int, ok bool) {
 // LanternProduct reads Mathua's exact product stems in either order.
 // A tens check (20 × 6) only establishes a component of a split product.
 func LanternProduct(question string) (rows, width int, ok bool) {
-	rows, width, ok = factors(question)
+	rows, width, ok = LanternFactors(question)
 	if !ok {
 		return 0, 0, false
 	}
@@ -148,6 +158,11 @@ func LanternSkill(question string) LanternDimension {
 		return Calculation
 	}
 	for _, f := range LanternForms {
+		if f.Prompt() == question {
+			return f.Dimension
+		}
+	}
+	for _, f := range MixedForms {
 		if f.Prompt() == question {
 			return f.Dimension
 		}
@@ -178,6 +193,9 @@ func EvidenceForLantern(attempts []storage.AttemptEntry) LanternEvidence {
 }
 
 func (e LanternEvidence) Complete() bool {
+	if c, asked := e[Component]; asked && !c.Correct {
+		return false
+	}
 	return e[Calculation].Correct && e[Reasoning].Correct && e[Application].Correct
 }
 

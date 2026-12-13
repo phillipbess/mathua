@@ -22,6 +22,43 @@ type QuizCheckpointStore interface {
 	SaveQuizCheckpoint(studentID string, change QuizCheckpoint) error
 }
 
+// Holding an ungraded review removes only the matching active item.
+// Its exposure and removal commit together without finalizing a quiz.
+type ReviewHoldStore interface {
+	HoldReviewItem(student, session, item, exposures string) error
+}
+
+func (s *SQLiteStore) HoldReviewItem(student, session, item, exposures string) error {
+	return holdReviewItem(s.db, rebindQuestion, student, session, item, exposures)
+}
+
+func (s *PostgresStore) HoldReviewItem(student, session, item, exposures string) error {
+	return holdReviewItem(s.db, rebindDollars, student, session, item, exposures)
+}
+
+func holdReviewItem(db *sql.DB, bind func(string) string, student, session, item, exposures string) error {
+	tx, err := db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	result, err := tx.Exec(bind(`DELETE FROM active_sessions WHERE student_id=? AND session_id=? AND attempt_id=? AND is_review=1 AND answered=0`), student, session, item)
+	if err != nil {
+		return err
+	}
+	if n, err := result.RowsAffected(); err != nil || n != 1 {
+		return ErrFamilyConflict
+	}
+	result, err = tx.Exec(bind(`UPDATE server_sessions SET value=?,updated_at=? WHERE kind=? AND key=?`), exposures, time.Now().UTC().Format(time.RFC3339Nano), QuizExposures, student)
+	if err != nil {
+		return err
+	}
+	if n, err := result.RowsAffected(); err != nil || n != 1 {
+		return ErrFamilyConflict
+	}
+	return tx.Commit()
+}
+
 func (s *SQLiteStore) SaveQuizCheckpoint(id string, c QuizCheckpoint) error {
 	return saveQuizCheckpoint(s.db, rebindQuestion, true, id, c)
 }

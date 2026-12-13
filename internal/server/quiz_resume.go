@@ -121,7 +121,7 @@ func (s *Server) persistQuiz(sess *quiz.Session, closeRun bool, updates ...lante
 	}
 	var change storage.QuizCheckpoint
 	if closeRun {
-		change.FinishRoutine = sess.Lantern == nil && len(sess.Attempts) > 0
+		change.FinishRoutine = (sess.Lantern == nil || sess.Lantern.Mixed) && len(sess.Attempts) > 0
 	} else {
 		change.Active, err = encodeQuizBookmark(sess)
 		if err != nil {

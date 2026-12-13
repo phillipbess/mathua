@@ -13,11 +13,17 @@ import (
 )
 
 type LanternExposure struct {
-	Question   string
-	ItemID     string
-	Clue       *LanternDraft `json:",omitempty"`
-	Correction string        `json:",omitempty"`
-	Product    *ProductTask  `json:",omitempty"`
+	Question      string
+	ItemID        string
+	Clue          *LanternDraft `json:",omitempty"`
+	Correction    string        `json:",omitempty"`
+	Product       *ProductTask  `json:",omitempty"`
+	Mixed         bool          `json:",omitempty"`
+	Reported      bool          `json:",omitempty"`
+	ReviewSession string        `json:",omitempty"`
+	ServedAt      int64         `json:",omitempty"`
+	HelpedAt      int64         `json:",omitempty"`
+	CorrectedAt   int64         `json:",omitempty"`
 }
 
 func ReadLanternExposures(repo storage.Repository, id string) ([]LanternExposure, error) {
@@ -49,7 +55,7 @@ func TableEvidence(rows []storage.AttemptEntry) map[string]storage.AttemptEntry 
 		if row.ConceptID != "arith.mult.tables" || row.Source != "quiz" {
 			continue
 		}
-		if a, b, ok := factors(row.Question); ok {
+		if a, b, ok := LanternFactors(row.Question); ok {
 			key := arithmetic.MultiplicationProblem(a, b).Question
 			if NewerAttempt(row, facts[key]) {
 				facts[key] = row
@@ -197,6 +203,9 @@ func PickProduct(history []storage.AttemptEntry, seen []LanternExposure, mode Pr
 	}
 	// Keep the finite assessment bank separate from the routine pool.
 	for _, f := range LanternForms {
+		used[[2]int{f.Rows, f.Width}] = true
+	}
+	for _, f := range MixedForms {
 		used[[2]int{f.Rows, f.Width}] = true
 	}
 	// The demonstration and the existing guided, transfer and story walls
@@ -349,4 +358,27 @@ func RoutineProduct(repo storage.Repository, id string) (*ProductTask, error) {
 		return nil, err
 	}
 	return PickProduct(history, seen, IndependentProduct, 0, 0), nil
+}
+
+// The native scheduler already established that a review is due. Keep
+// the arithmetic demand of the last demonstrated calculation and protect
+// previously seen items, including the one that triggered a confirmation.
+func ReviewProduct(repo storage.Repository, id string) (*ProductTask, error) {
+	history, err := repo.GetAttemptsForStudent(id)
+	if err != nil {
+		return nil, err
+	}
+	e := EvidenceForLantern(history)
+	if !e.Complete() {
+		return nil, nil
+	}
+	r, w, ok := LanternProduct(e[Calculation].Question)
+	if !ok {
+		return nil, nil
+	}
+	seen, err := ProductExposures(repo, id)
+	if err != nil {
+		return nil, err
+	}
+	return PickProduct(history, seen, ParallelProduct, r, w), nil
 }

@@ -11,7 +11,13 @@ import (
 // scheduler's ordinary exclusion input only when no fresh wall is eligible.
 // A quiz, a due review and an unfinished lesson always keep their place.
 func (s *Server) studyNext(id string, exclude []string) (scheduler.RecommendationResponse, error) {
-	resp, err := s.eng.RecommendNext(id, exclude)
+	return s.studyChoice(id, exclude, s.eng.RecommendNext)
+}
+
+type nextChoice func(string, []string) (scheduler.RecommendationResponse, error)
+
+func (s *Server) studyChoice(id string, exclude []string, nextTask nextChoice) (scheduler.RecommendationResponse, error) {
+	resp, err := nextTask(id, exclude)
 	if err != nil || !s.grade4 || id == "" || resp.Primary == nil {
 		return resp, err
 	}
@@ -44,7 +50,7 @@ func (s *Server) studyNext(id string, exclude []string) (scheduler.Recommendatio
 	if err != nil {
 		return resp, err
 	}
-	if wall, err := s.productStretch(id, rows); err != nil || wall != nil {
+	if wall, err := s.productStretchFor(id, rows, nextTask); err != nil || wall != nil {
 		return resp, err
 	}
 	switch page.Step {
@@ -64,7 +70,7 @@ func (s *Server) studyNext(id string, exclude []string) (scheduler.Recommendatio
 		}
 	}
 
-	next, err := s.eng.RecommendNext(id, append(exclude, productConcept))
+	next, err := nextTask(id, append(exclude, productConcept))
 	if err == nil && next.Primary != nil && next.Primary.ID == "graph" {
 		// Excluding the only available exercise is not evidence of mastery.
 		next.Primary.Badge = "Practice complete for now"

@@ -1,0 +1,491 @@
+package server
+
+import (
+	"fmt"
+	"net/http"
+	"reflect"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/chuma-beep/mathua/internal/quiz"
+	"github.com/chuma-beep/mathua/internal/storage"
+)
+
+// All evidence precedes the check. Neither order nor subsequent forms are
+// assigned by the fixture.
+func seedMixedHistory(t *testing.T, s *Server, id string) {
+	t.Helper()
+	seedReadyProducts(t, s, id, 3, 28, 29, 42)
+	session, err := s.repo.CreateSession(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	then := time.Now().UTC().Add(-30 * time.Hour)
+	add := func(cid, q, a string) {
+		then = then.Add(time.Minute)
+		_, err := s.repo.RecordAttempt(storage.AttemptEntry{StudentID: id, SessionID: session.ID, ConceptID: cid, Question: q, Expected: a, Answer: a, Correct: true, Timestamp: then, Source: "quiz", ElapsedSeconds: 8})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, f := range [][2]int{{7, 3}, {7, 8}, {7, 2}, {5, 7}, {5, 9}, {5, 2}, {8, 2}, {9, 2}} {
+		add("arith.mult.tables", fmt.Sprintf("$%d \\times %d = ?$", f[0], f[1]), strconv.Itoa(f[0]*f[1]))
+	}
+	for _, n := range []int{5, 7} {
+		add(productID, fmt.Sprintf("$20 \\times %d = ?$", n), strconv.Itoa(n*20))
+	}
+	add("arith.add.triple", "$130 + 124 = ?$", "254")
+	add(productID, "3 × 25 = ?", "75")
+}
+
+// An independent key derived from the visible quantities only.
+func mixedResponse(t *testing.T, q map[string]any, wrong bool) string {
+	t.Helper()
+	item := lanternMapField(q, "lesson")
+	prompt := lanternString(item, "prompt")
+	if strings.HasPrefix(prompt, "There are 5 rows") {
+		part, subtotal := "7", "35"
+		if strings.Contains(prompt, "29 lights") {
+			part, subtotal = "9", "45"
+		}
+		for _, raw := range item["options"].([]any) {
+			opt := raw.(map[string]any)
+			var counts []string
+			for _, term := range opt["terms"].([]any) {
+				switch term.(string) {
+				case "5 × 20", "20 × 5":
+					counts = append(counts, "100")
+				case "5 × " + part, part + " × 5":
+					counts = append(counts, subtotal)
+				}
+			}
+			if len(counts) == 2 {
+				if wrong {
+					counts[0], counts[1] = counts[1], counts[0]
+				}
+				return lessonRequest(t, q, "", lanternString(opt, "id"), counts...)
+			}
+		}
+		t.Fatal("no valid expression", item)
+	}
+	key := map[string]string{"3 × 28 = ?": "84", "3 × 29 = ?": "87", "8 × 20 = ?": "160", "9 × 20 = ?": "180", "Each of 7 shelves holds 23 books. How many books are there altogether?": "161", "Each of 7 shelves holds 28 books. How many books are there altogether?": "196"}
+	ans, ok := key[prompt]
+	if !ok {
+		t.Fatalf("unexpected stem %q", prompt)
+	}
+	if wrong {
+		ans = "1"
+	}
+	return lessonRequest(t, q, ans, "")
+}
+
+func TestGrade4MixedResults(t *testing.T) {
+	for _, miss := range []quiz.LanternDimension{"", quiz.Calculation, quiz.Application, quiz.Reasoning, quiz.Component, "help"} {
+		t.Run(string(miss), func(t *testing.T) {
+			h, reboot := durableFixture(t, true)
+			a := h.profile(t, true)
+			seedMixedHistory(t, h.app, a.ID)
+			start := func() map[string]any { return quizPost(t, h.mux, "/api/quiz/session", "{}", a.Token) }
+			send := func(req string) map[string]any { return quizPost(t, h.mux, "/api/quiz/answer", req, a.Token) }
+			q := start()
+			asked := map[quiz.LanternDimension]string{}
+			for i := 1; i <= 4; i++ {
+				item := lanternMapField(q, "lesson")
+				if item["phase"] != "question" || item["guidance"] != nil || item["mixed"] != true || item["position"] != float64(i) || item["total"] != float64(4) {
+					t.Fatal("invalid mixed assessment", q)
+				}
+				stem := lanternString(item, "prompt")
+				dim := quiz.LanternSkill(stem)
+				if dim == "" || asked[dim] != "" {
+					t.Fatal("repeated or unknown", item)
+				}
+				asked[dim] = stem
+				askedHelp := miss == "help" && dim == quiz.Calculation
+				var req string
+				if askedHelp {
+					req = lessonRequest(t, q, "clue", "")
+				} else {
+					req = mixedResponse(t, q, dim == miss)
+				}
+				req = strings.TrimSuffix(req, "}") + `,"work_id":` + quoteJSON(lanternString(item, "work_id")) + `}`
+				q = send(req)
+				if askedHelp || dim == miss {
+					practice := lanternMapField(q, "lesson")
+					if practice["phase"] != "practice" || practice["prompt"] != stem || q["correct"] == true {
+						t.Fatal("miss or help counted", q)
+					}
+					h = reboot()
+					q = start()
+					if !reflect.DeepEqual(lanternMapField(q, "lesson"), practice) {
+						t.Fatal("changed after re-open", q)
+					}
+					code, _ := postJSONRaw(t, h.mux, "/api/quiz/answer", req, a.Token)
+					if code == 200 && !askedHelp {
+						t.Fatal("old question accepted")
+					}
+					before := captureGrade4Storage(t, h.app, a.ID)
+					q = send(mixedResponse(t, q, false))
+					// The terminal transaction can consume the earned gate but never
+					// earns XP for changing an answer after help.
+					after := captureGrade4Storage(t, h.app, a.ID)
+					if len(before.attempts) != len(after.attempts) || !reflect.DeepEqual(before.progress, after.progress) {
+						t.Fatal("correction changed first attempts")
+					}
+				}
+			}
+			if q["done"] != true || lanternMapField(q, "lesson")["mixed"] != true {
+				t.Fatal("failed to close mixed check", q)
+			}
+			h = reboot()
+			if due, err := h.app.eng.QuizDue(a.ID); err != nil || due {
+				t.Fatal("gate was not consumed once", due, err)
+			}
+			rows, err := h.db.GetAttemptsForStudent(a.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for d, stem := range asked {
+				n := 0
+				for _, r := range rows {
+					if r.Question == stem && r.Source == "quiz" {
+						n++
+						if r.Correct == (miss == d) {
+							t.Fatalf("wrong first result %+v", r)
+						}
+					}
+				}
+				want := 1
+				if miss == "help" && d == quiz.Calculation {
+					want = 0
+				}
+				if n != want {
+					t.Fatalf("got %d results for %v, want %d", n, d, want)
+				}
+			}
+			if miss == "" {
+				if code, _ := postJSONRaw(t, h.mux, "/api/quiz/session", lessonPurpose, a.Token); code != 409 {
+					t.Fatal("repeated completed check", code)
+				}
+				return
+			}
+			gap := miss
+			if gap == "help" {
+				gap = quiz.Calculation
+			}
+			if lanternMapField(q, "lesson")["next_href"] != lanternCheckHref {
+				t.Fatal("no fresh follow-up", q)
+			}
+			fresh := openLessonCheck(t, h.mux, a.Token)
+			data := lanternMapField(fresh, "lesson")
+			next := lanternString(data, "prompt")
+			if next == asked[gap] || quiz.LanternSkill(next) != gap || data["total"] != float64(1) {
+				t.Fatal("wrong follow-up", next, data, asked)
+			}
+			if done := send(mixedResponse(t, fresh, false)); done["done"] != true {
+				t.Fatal("repeated follow-up", done)
+			}
+			if code, _ := postJSONRaw(t, h.mux, "/api/quiz/session", lessonPurpose, a.Token); code != 409 {
+				t.Fatal("loop after successful confirmation", code)
+			}
+			t.Logf("%s %q confirmed independently with %q", miss, asked[gap], next)
+		})
+	}
+}
+
+func TestGrade4MixedOrder(t *testing.T) {
+	s, _, _, id := lessonFixture(t)
+	seedMixedHistory(t, s, id)
+	p, err := quiz.RoutineProduct(s.repo, id)
+	if err != nil || p == nil {
+		t.Fatal("routine slot", p, err)
+	}
+	rows, err := s.repo.GetAttemptsForStudent(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, b := quiz.MixedSequence(rows, nil, p, true), quiz.MixedSequence(rows, nil, p, false)
+	if len(a) != 4 || len(b) != 4 || a[0].Dimension == b[0].Dimension {
+		t.Fatal(a, b)
+	}
+	for _, f := range a {
+		if f.Dimension == quiz.Calculation {
+			continue
+		}
+		previous := fmt.Sprintf("$%d \\times %d = ?$", f.Width, f.Rows)
+		more := quiz.MixedSequence(rows, []lanternExposure{{Question: previous}}, p, false)
+		for _, j := range more {
+			if j == f {
+				t.Fatal("same quantities", more)
+			}
+		}
+	}
+}
+
+func seedDelayedHistory(t *testing.T, s *Server, id string, age, untilDue time.Duration) {
+	t.Helper()
+	now := time.Now().UTC().Truncate(time.Second)
+	then, due := now.Add(-age), now.Add(untilDue)
+	session, err := s.repo.CreateSession(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range [][3]string{
+		{"arith.mult.concept", "3 groups of 4 = ?", "12"},
+		{"arith.mult.tables", "$2 \\times 6 = ?$", "12"}, {"arith.mult.tables", "$5 \\times 6 = ?$", "30"},
+		{"arith.mult.tables", "$6 \\times 7 = ?$", "42"}, {"arith.mult.tables", "$8 \\times 6 = ?$", "48"},
+		{"arith.mult.tables", "$6 \\times 9 = ?$", "54"}, {"arith.add.triple", "$130 + 124 = ?$", "254"},
+		{productID, "$20 \\times 6 = ?$", "120"},
+		{productID, "There are 5 rows of 26 lights. Which expression counts all the lights by splitting each row into tens and ones?", "split,5 × 20: 100,5 × 6: 30"},
+		{productID, "Each of 7 trays holds 22 muffins. How many muffins are there altogether?", "154"},
+		{productID, "6 × 25 = ?", "150"},
+	} {
+		if _, err := s.repo.RecordAttempt(storage.AttemptEntry{StudentID: id, SessionID: session.ID, ConceptID: r[0], Source: "quiz", Question: r[1], Answer: r[2], Expected: r[2], Correct: true, Timestamp: then, ElapsedSeconds: 8}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := s.repo.UpsertProgress(&storage.ConceptProgress{StudentID: id, ConceptID: productID, Status: "MASTERED", Streak: 10, Attempts: 10, AvgResponseTime: 8, MasteredAt: &then, LastAttempted: &then, LastReviewed: &then, NextReviewDue: &due, SM2Interval: max(1, int(age/(24*time.Hour))), SM2EFactor: 2.5, SM2Repetitions: 1}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func reviewPostBody(q map[string]any, a string) string {
+	return fmt.Sprintf(`{"session_id":"%s","attempt_id":"%s","answer":"%s","elapsed":9}`, q["session_id"], lanternMapField(q, "question")["attempt_id"], a)
+}
+
+func TestGrade4DelayedReview(t *testing.T) {
+	day := 24 * time.Hour
+	for _, tc := range []struct {
+		name          string
+		age, untilDue time.Duration
+		ans, state    string
+	}{
+		{"before due", 7 * day, day, "", "waiting"},
+		{"day 2", 2 * day, -time.Minute, "162", "early"},
+		{"almost 7", 7*day - time.Minute, -time.Minute, "162", "early"},
+		{"one week", 7 * day, -time.Second, "162", "retained"},
+		{"after 7", 7*day + time.Minute, -time.Minute, "162", "retained"},
+		{"overdue", 12 * day, -5 * day, "162", "retained"},
+		{"day 28", 28 * day, -time.Minute, "162", "retained"},
+		{"day 7 miss", 7 * day, -time.Minute, "127", "needs_check"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h, reboot := durableFixture(t, true)
+			a, b := h.profile(t, true), h.profile(t, true)
+			seedDelayedHistory(t, h.app, a.ID, tc.age, tc.untilDue)
+			open := func() map[string]any { return quizPost(t, h.mux, "/api/reviews/session", "{}", a.Token) }
+			first, err := h.app.studyNext(a.ID, nil)
+			if err != nil || first.Primary == nil {
+				t.Fatal(err)
+			}
+			q := open()
+			if tc.ans == "" {
+				if q["question"] != nil || first.Primary.Kind == "review" {
+					t.Fatal("premature item", q, first.Primary)
+				}
+				return
+			}
+			item := lanternMapField(q, "question")
+			if first.Primary.Kind != "review" || item["family_check"] != true || item["question"] != `\(27 \times 6 = ?\)` || item["lesson"] != nil || item["diagram"] != nil || item["concept_name"] != "Independent check" {
+				t.Fatalf("bad initial review %+v %v", first.Primary, q)
+			}
+			body := reviewPostBody(q, tc.ans)
+			h = reboot()
+			if again := open(); !reflect.DeepEqual(again, q) {
+				t.Fatal("refresh changed review", q, again)
+			}
+			if code, _ := postJSONRaw(t, h.mux, "/api/reviews/answer", body, b.Token); code != 403 {
+				t.Fatal("profile crossing", code)
+			}
+			if code, _ := postJSONRaw(t, h.mux, "/api/reviews/answer", reviewPostBody(q, "6*27"), a.Token); code != 400 {
+				t.Fatal("invalid expression", code)
+			}
+			before := captureGrade4Storage(t, h.app, a.ID)
+			result := quizPost(t, h.mux, "/api/reviews/answer", body, a.Token)
+			if lanternMapField(result, "result")["correct"] != (tc.ans == "162") || result["review_note"] == nil {
+				t.Fatal("incorrect review result", result)
+			}
+			h = reboot()
+			after := captureGrade4Storage(t, h.app, a.ID)
+			if len(after.attempts) != len(before.attempts)+1 {
+				t.Fatalf("wrong review count %d %d", len(before.attempts), len(after.attempts))
+			}
+			if code, _ := postJSONRaw(t, h.mux, "/api/reviews/answer", body, a.Token); code != 409 {
+				t.Fatal("duplicate review accepted", code)
+			}
+			assertGrade4StorageUnchanged(t, h.app, a.ID, after)
+			note, err := h.app.lanternWeekly(a.ID)
+			assertGrade4StorageUnchanged(t, h.app, a.ID, after)
+			if err != nil || note.Retention.State != tc.state || note.Retention.Latest == nil || note.Retention.Latest.First != tc.ans || note.Retention.NextDue == "" {
+				latest, _ := h.db.GetRecentAttemptsForConcept(a.ID, productID, 2)
+				t.Fatalf("wrong delayed status want %s got %+v err %v rows %+v", tc.state, note.Retention, err, latest)
+			}
+			if after.progress.NextReviewDue == nil || note.Retention.NextDue != after.progress.NextReviewDue.UTC().Format(time.DateOnly) {
+				t.Fatal("invented schedule", note.Retention)
+			}
+			baseline, err := h.app.lanternEvidenceNotes(a.ID)
+			if err != nil || baseline[0].First != "150" || baseline[0].Attempts != 1 {
+				t.Fatal("overwrote acquisition", baseline, err)
+			}
+			next, err := h.app.studyNext(a.ID, nil)
+			if err != nil || next.Primary == nil {
+				t.Fatal(err)
+			}
+			t.Logf("%s served %s, independent %s, state %s next due %s next task %s %s", tc.name, item["question"], tc.ans, note.Retention.State, note.Retention.NextDue, next.Primary.Kind, next.Primary.ConceptID)
+			if tc.ans == "162" {
+				if next.Primary.ConceptTitle == "" || !strings.Contains(note.Next, next.Primary.ConceptTitle) {
+					t.Fatal("parent forecast differs from learner", note.Next, next.Primary)
+				}
+				if result["done"] != true || next.Primary.Kind == "review" || !after.progress.NextReviewDue.After(time.Now()) {
+					t.Fatal("review did not finish", result, next.Primary)
+				}
+				return
+			}
+			if result["done"] != false || next.Primary.Kind != "review" {
+				t.Fatal("no targeted confirmation", result, next.Primary)
+			}
+			retry := open()
+			if lanternMapField(retry, "question")["question"] != `\(28 \times 6 = ?\)` || !reflect.DeepEqual(retry["question"], result["next_question"]) {
+				t.Fatal("lost fresh confirmation", retry)
+			}
+			follow := quizPost(t, h.mux, "/api/reviews/answer", reviewPostBody(retry, "168"), a.Token)
+			if follow["done"] != true {
+				t.Fatal("review loop", follow)
+			}
+			note, err = h.app.lanternWeekly(a.ID)
+			if err != nil || note.Retention.State == "retained" || note.Retention.Latest.First != "168" {
+				t.Fatal("same-day recovery labeled retained", note.Retention, err)
+			}
+		})
+	}
+}
+
+func reviewBrowserUsers(t *testing.T, s *Server, mux *http.ServeMux) (map[string]bool, []string, func()) {
+	t.Helper()
+	ids := map[string]string{}
+	bearer := map[string]bool{}
+	var env []string
+	before := map[string]grade4StorageSnapshot{}
+	for _, tag := range []string{"MIXED", "EARLY", "WEEK", "MISS", "PARENT", "FLAG", "BROKEN", "ISSUE", "EMPTY"} {
+		tok, id := addFullGraphZeroXPGuest(t, s, mux)
+		if err := s.repo.SetDiagnosticCompleted(id); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.repo.UpdateStudentName(id, "Sample "+tag); err != nil {
+			t.Fatal(err)
+		}
+		ids[tag] = id
+		env = append(env, "GRADE4_"+tag+"_ID="+id, "GRADE4_"+tag+"_TOKEN="+tok)
+		bearer["Bearer "+tok] = true
+		switch tag {
+		case "MIXED", "BROKEN":
+			seedMixedHistory(t, s, id)
+		case "ISSUE":
+			seedReadyProducts(t, s, id, 6, 25, 27, 42)
+		case "EMPTY":
+			seedDelayedHistory(t, s, id, 7*24*time.Hour, -time.Minute)
+			reserveDelayedPeers(t, s, id, 0)
+		case "PARENT":
+			if err := s.repo.SetStudentRole(id, storage.RoleOwner); err != nil {
+				t.Fatal(err)
+			}
+		case "EARLY":
+			seedDelayedHistory(t, s, id, 2*24*time.Hour, -time.Minute)
+		default:
+			seedDelayedHistory(t, s, id, 7*24*time.Hour, -time.Minute)
+		}
+		before[tag] = captureGrade4Storage(t, s, id)
+	}
+	return bearer, env, func() {
+		assertGrade4StorageUnchanged(t, s, ids["EMPTY"], before["EMPTY"])
+		for _, tag := range []string{"FLAG", "BROKEN", "ISSUE"} {
+			id := ids[tag]
+			assertGrade4StorageUnchanged(t, s, id, before[tag])
+			seen, err := s.lanternSeen(id)
+			if err != nil || len(seen) == 0 || !seen[0].Reported {
+				t.Fatal("report was not held", tag, err)
+			}
+		}
+		if paused(ids["WEEK"], s.repo) {
+			t.Fatal("browser did not resume")
+		}
+		log, err := s.repo.ListAdminAudit(5, 0)
+		if err != nil || len(log) < 3 || log[0].Action != storage.ActionFamilyResume || log[1].Action != storage.ActionFamilyExport || log[2].Action != storage.ActionFamilyPause {
+			t.Fatal("control actions", log, err)
+		}
+		for tag, state := range map[string]string{"EARLY": "early", "WEEK": "retained", "MISS": "needs_check"} {
+			note, err := s.lanternWeekly(ids[tag])
+			if err != nil || note.Retention.State != state {
+				t.Fatal(tag, note, err)
+			}
+		}
+		note, err := s.lanternWeekly(ids["MIXED"])
+		if err != nil || note.Corrections != 1 || note.Example == nil || note.Example.First != "1" || note.Example.Correction != "84" {
+			t.Fatal(note, err)
+		}
+		if users, err := s.lanternEvidenceNotes(ids["MIXED"]); err != nil || len(users) != 4 || users[0].First != "87" {
+			t.Fatal("fresh response lost", users, err)
+		}
+	}
+}
+
+func reserveDelayedPeers(t *testing.T, s *Server, id string, except int) {
+	t.Helper()
+	var updates []lanternExposure
+	for i := 2; i <= 9; i++ {
+		if i == except {
+			continue
+		}
+		updates = append(updates, lanternExposure{Question: fmt.Sprintf("6 × 2%d = ?", i), ItemID: fmt.Sprintf("past-%d", i)})
+	}
+	ledger, err := s.updatedLanternExposures(id, updates)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = s.repo.UpsertServerSession(storage.QuizExposures, id, ledger, ""); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestGrade4ReviewNoFresh(t *testing.T) {
+	for _, one := range []bool{false, true} {
+		t.Run(fmt.Sprintf("one=%v", one), func(t *testing.T) {
+			h, reboot := durableFixture(t, true)
+			a := h.profile(t, true)
+			seedDelayedHistory(t, h.app, a.ID, 9*24*time.Hour, -time.Minute)
+			skip := 0
+			if one {
+				skip = 7
+			}
+			reserveDelayedPeers(t, h.app, a.ID, skip)
+			open := func() map[string]any { return quizPost(t, h.mux, "/api/reviews/session", "{}", a.Token) }
+			before := captureGrade4Storage(t, h.app, a.ID)
+			if one {
+				q := open()
+				if q["question"] == nil {
+					t.Fatal("last item not offered")
+				}
+				result := quizPost(t, h.mux, "/api/reviews/answer", reviewPostBody(q, "127"), a.Token)
+				if result["done"] != true || !strings.Contains(lanternString(result, "review_note"), "fresh question") || result["next_question"] != nil {
+					t.Fatal("missing hold", result)
+				}
+				after := captureGrade4Storage(t, h.app, a.ID)
+				if len(after.attempts) != len(before.attempts)+1 {
+					t.Fatal("miss lost")
+				}
+				before = after
+			}
+			h = reboot()
+			q := open()
+			if q["question"] != nil || !strings.Contains(lanternString(q, "review_note"), "fresh question") {
+				t.Fatal("wrong empty state", q)
+			}
+			note, err := h.app.lanternWeekly(a.ID)
+			if err != nil || !strings.Contains(note.Next, "fresh question") || note.Retention.State == "retained" {
+				t.Fatal(note, err)
+			}
+			assertGrade4StorageUnchanged(t, h.app, a.ID, before)
+		})
+	}
+}

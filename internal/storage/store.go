@@ -1118,6 +1118,10 @@ const (
 	ActionAnnouncementUpdate  = "ANNOUNCEMENT_UPDATE"
 	ActionFireActivation      = "FIRE_ACTIVATION"
 	ActionFireDeactivation    = "FIRE_DEACTIVATION"
+	ActionFamilyPause         = "FAMILY_PAUSE"
+	ActionFamilyResume        = "FAMILY_RESUME"
+	ActionFamilyPlacement     = "FAMILY_CLEAR_PLACEMENT"
+	ActionFamilyExport        = "FAMILY_EXPORT"
 )
 
 // Repository interface

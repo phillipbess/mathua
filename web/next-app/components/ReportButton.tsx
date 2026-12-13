@@ -23,6 +23,8 @@ interface ReportButtonProps {
   /** Button caption. Defaults to 'Report a problem'; pass a specific one
       whenever several report buttons share a row or card. */
   label?: string
+  /** Invoked only when the server explicitly confirms the active question is held. */
+  onHeld?: () => void
 }
 
 const REASONS: { value: ReportReason; label: string }[] = [
@@ -59,7 +61,7 @@ export default function ReportButton(props: ReportButtonProps) {
     setSending(true)
     setError('')
     try {
-      await submitReport({
+      const res = await submitReport({
         concept_id: props.conceptId,
         lesson_id: props.lessonId,
         kind: props.kind,
@@ -78,6 +80,9 @@ export default function ReportButton(props: ReportButtonProps) {
       })
       setSent(true)
       setOpen(false)
+      if (res?.held === true) {
+        props.onHeld?.()
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not send report')
     } finally {
