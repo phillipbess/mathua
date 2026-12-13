@@ -82,6 +82,7 @@ var grade4GeneratorExplanations = map[string]bool{
 	"frac.sub.same":                 true,
 	"frac.mixed.convert":            true,
 	"geo.basic.points_lines":        true,
+	"arith.mult.tables":             true,
 	"geo.basic.angles":              true,
 	"geo.basic.angle_measure":       true,
 	"geo.triangle.types":            true,
@@ -216,6 +217,15 @@ func (r *Registry) BatchGenerate(conceptID string, count int, difficulty float64
 	return r.BatchGenerateContext(conceptID, count, GeneratorContext{Difficulty: difficulty})
 }
 
+// QuestionStem returns the question prompt without shuffled inline A)-D) choices,
+// so batch and exclusion checks treat two shuffles of the same stem as one item.
+func QuestionStem(q string) string {
+	if idx := strings.Index(q, "\n\nA)"); idx > 0 {
+		return strings.TrimSpace(q[:idx])
+	}
+	return strings.TrimSpace(q)
+}
+
 func (r *Registry) BatchGenerateContext(conceptID string, count int, ctx GeneratorContext) ([]Problem, error) {
 	if count < 1 {
 		count = 1
@@ -254,8 +264,12 @@ func (r *Registry) BatchGenerateContext(conceptID string, count int, ctx Generat
 		for _, w := range latex.Validate(p.Question+"\n"+p.Explanation, latex.Generators) {
 			fmt.Printf("latex warning in generator %q (batch): %s\n", conceptID, w)
 		}
-		if !seen[p.Question] {
-			seen[p.Question] = true
+		dedupKey := p.Question
+		if ctx.Grade4 {
+			dedupKey = QuestionStem(p.Question)
+		}
+		if !seen[dedupKey] {
+			seen[dedupKey] = true
 			problems = append(problems, p)
 		}
 	}

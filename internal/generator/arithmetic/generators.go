@@ -158,7 +158,7 @@ func (g *addGen) Generate(ctx generator.GeneratorContext) generator.Problem {
 					onesA := a % 10
 					onesB := 10 - onesA + rand.Intn(onesA)
 					b = (rand.Intn(9)+1)*10 + onesB
-					if !ctx.Grade4 || !((a == 27 && b == 36) || (a == 36 && b == 27)) {
+					if !ctx.Grade4 || !((a == 27 && b == 36) || (a == 36 && b == 27) || (a == 44 && b == 88) || (a == 88 && b == 44)) {
 						break
 					}
 				}
@@ -215,9 +215,15 @@ func grade4AddExplanation(a, b int) string {
 			return fmt.Sprintf("Ones: %d + %d = %d — write %d and trade 10 ones for 1 ten. Tens: %d + %d + 1 = %s. Total: %d.", oa, ob, onesSum, onesDigit, ta, tb, g4Plural(tensSum, "ten", "tens"), sum)
 		}
 		if carry1 == 0 {
-			return fmt.Sprintf("Ones: %d + %d = %d (no trade). Tens: %d + %d = %d tens — trade 10 tens for 1 hundred and %s. Total: %d.", oa, ob, onesSum, ta, tb, tensSum, g4Plural(tensSum%10, "ten", "tens"), sum)
+			if tensSum%10 == 0 {
+				return fmt.Sprintf("Ones: %d + %d = %d (no trade). You have %d + %d = %d tens. Trade 10 tens for 1 hundred, leaving 0 tens. With %s, that makes %d.", oa, ob, onesSum, ta, tb, tensSum, g4Plural(onesDigit, "one", "ones"), sum)
+			}
+			return fmt.Sprintf("Ones: %d + %d = %d (no trade). You have %d + %d = %d tens. Trade 10 tens for 1 hundred. Keep the other %s. With %s, that makes %d.", oa, ob, onesSum, ta, tb, tensSum, g4Plural(tensSum%10, "ten", "tens"), g4Plural(onesDigit, "one", "ones"), sum)
 		}
-		return fmt.Sprintf("Ones: %d + %d = %d — write %d and trade 10 ones for 1 ten. Tens: %d + %d + 1 = %d tens — trade 10 tens for 1 hundred and %s. Total: %d.", oa, ob, onesSum, onesDigit, ta, tb, tensSum, g4Plural(tensSum%10, "ten", "tens"), sum)
+		if tensSum%10 == 0 {
+			return fmt.Sprintf("Ones: %d + %d = %d — keep %s and trade 10 ones for 1 ten. You have %d + %d + 1 = %d tens. Trade 10 tens for 1 hundred, leaving 0 tens. With %s, that makes %d.", oa, ob, onesSum, g4Plural(onesDigit, "one", "ones"), ta, tb, tensSum, g4Plural(onesDigit, "one", "ones"), sum)
+		}
+		return fmt.Sprintf("Ones: %d + %d = %d — keep %s and trade 10 ones for 1 ten. You have %d + %d + 1 = %d tens. Trade 10 tens for 1 hundred. Keep the other %s. With %s, that makes %d.", oa, ob, onesSum, g4Plural(onesDigit, "one", "ones"), ta, tb, tensSum, g4Plural(tensSum%10, "ten", "tens"), g4Plural(onesDigit, "one", "ones"), sum)
 	}
 	// Three-digit column breakdown: ones, tens and hundreds with every trade named (including 10 hundreds -> 1 thousand).
 	oa, ob := a%10, b%10
@@ -529,6 +535,9 @@ func (g *multTablesGen) Generate(ctx generator.GeneratorContext) generator.Probl
 			a = rand.Intn(maxFactor) + 1
 			b = rand.Intn(maxFactor) + 1
 		}
+		p := MultiplicationProblem(a, b)
+		p.Explanation = fmt.Sprintf("%s of %d gives %d x %d = %d.", g4Plural(a, "group", "groups"), b, a, b, a*b)
+		return p
 	}
 	return MultiplicationProblem(a, b)
 }

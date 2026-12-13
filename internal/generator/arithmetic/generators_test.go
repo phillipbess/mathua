@@ -623,3 +623,90 @@ func TestGrade4DivConceptDualMeanings(t *testing.T) {
 		}
 	})
 }
+
+func TestGrade4SevenReturnsArithmetic(t *testing.T) {
+	reg := generator.NewRegistry()
+	Register(reg)
+	reg.SetGrade4(true)
+
+	// 1. arith.add.carry: explicit second trade through 100 and exclude worked 44+88.
+	sawOver100 := false
+	for i := 0; i < 160; i++ {
+		p, err := reg.GenerateContext("arith.add.carry", generator.GeneratorContext{Difficulty: 0.5, Seed: int64(3100 + i)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(p.Question, "44 + 88") || strings.Contains(p.Question, "88 + 44") {
+			t.Fatalf("arith.add.carry echoed worked 44+88: %q", p.Question)
+		}
+		if strings.Contains(p.Explanation, "trade 10 tens for 1 hundred and") {
+			t.Fatalf("arith.add.carry still uses value-changing trade wording: %q", p.Explanation)
+		}
+		sum, _ := strconv.Atoi(p.Answer)
+		if sum >= 100 {
+			sawOver100 = true
+			if !strings.Contains(p.Explanation, "Trade 10 tens for 1 hundred") {
+				t.Fatalf("arith.add.carry sum>=100 missing explicit tens-to-hundred trade: %q", p.Explanation)
+			}
+		}
+	}
+	if !sawOver100 {
+		t.Fatalf("arith.add.carry never generated sum>=100 in 160 draws")
+	}
+
+	// 2. arith.add.four_digit: strict 3-KP isolation (KP 1 exact sums, KP 2 trade counts, KP 3 rounded hundreds estimate).
+	for i := 0; i < 60; i++ {
+		p1, err := reg.GenerateContext("arith.add.four_digit", generator.GeneratorContext{Difficulty: 0.5, Seed: int64(3200 + i), KPOrdinal: 1})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.HasPrefix(p1.Question, "What is ") {
+			t.Fatalf("four_digit KP 1 leaked non-sum prompt: %q", p1.Question)
+		}
+		if sum, _ := strconv.Atoi(p1.Answer); sum >= 10000 && !strings.Contains(p1.Explanation, "1 ten-thousand") {
+			t.Fatalf("four_digit sum>=10000 missing ten-thousand trade wording: %q", p1.Explanation)
+		}
+
+		p2, err := reg.GenerateContext("arith.add.four_digit", generator.GeneratorContext{Difficulty: 0.5, Seed: int64(3300 + i), KPOrdinal: 2})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(p2.Question, "require a trade") {
+			t.Fatalf("four_digit KP 2 leaked non-trade-count prompt: %q", p2.Question)
+		}
+
+		p3, err := reg.GenerateContext("arith.add.four_digit", generator.GeneratorContext{Difficulty: 0.5, Seed: int64(3400 + i), KPOrdinal: 3})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(p3.Question, "Round each number to the nearest hundred") {
+			t.Fatalf("four_digit KP 3 leaked non-estimate prompt: %q", p3.Question)
+		}
+		est, err := strconv.Atoi(p3.Answer)
+		if err != nil || est%100 != 0 {
+			t.Fatalf("four_digit KP 3 estimate not multiple of 100: ans=%q q=%q", p3.Answer, p3.Question)
+		}
+	}
+
+	// 3. arith.div.partial_quotients: KP 3 stays strictly on intermediate leftover (never switching to group count).
+	for i := 0; i < 60; i++ {
+		p3, err := reg.GenerateContext("arith.div.partial_quotients", generator.GeneratorContext{Difficulty: 0.5, Seed: int64(3500 + i), KPOrdinal: 3})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(p3.Question, "How much is left to divide?") {
+			t.Fatalf("partial_quotients KP 3 switched unknown away from leftover: %q", p3.Question)
+		}
+	}
+
+	// 4. arith.mult.tables: never emits ungrammatical "1 groups of".
+	for i := 0; i < 120; i++ {
+		p, err := reg.GenerateContext("arith.mult.tables", generator.GeneratorContext{Difficulty: 0.2, Seed: int64(3600 + i)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(p.Explanation, "1 groups of") {
+			t.Fatalf("mult.tables emitted ungrammatical singular plural: %q", p.Explanation)
+		}
+	}
+}

@@ -58,10 +58,10 @@ func grade4PointsLinesProblem(kp int) generator.Problem {
 			explanation: "Count the endpoints: a line has 0, a ray has 1 and a line segment has 2.",
 		},
 		{
-			stem:        "Points R and S lie on line RS. How many endpoints does line RS have?",
-			correct:     "0 endpoints",
-			distractors: [3]string{"1 endpoint", "2 endpoints", "4 endpoints"},
-			explanation: "Points R and S name the line, while the line itself continues past both points forever with 0 endpoints.",
+			stem:        "A lighthouse beam starts at one bulb and shines straight out to sea, while a wooden plank stretches between two harbor posts. Which statement correctly compares their endpoints?",
+			correct:     "The beam has 1 endpoint while the plank has 2 endpoints",
+			distractors: [3]string{"The beam has 2 endpoints while the plank has 1 endpoint", "Both the beam and the plank have 0 endpoints", "Both the beam and the plank have 2 endpoints"},
+			explanation: "The beam models a ray (1 starting endpoint at the bulb), while the plank between two posts models a line segment (2 endpoints).",
 		},
 	}
 	pairs := []g4ChoiceItem{
@@ -122,11 +122,13 @@ func grade4PointsLinesProblem(kp int) generator.Problem {
 	return p
 }
 
-// grade4AngleTypesProblem serves Grade 4 (4.MD.5 / 4.G.1) angle classification
-// questions using applied turns and unseen boundaries (never repeating the
-// worked 45/90/130/180 definitions verbatim).
-func grade4AngleTypesProblem() generator.Problem {
-	items := []g4ChoiceItem{
+// grade4AngleTypesProblem serves Grade 4 (4.MD.5 / 4.G.1) angle items split
+// cleanly by KP: KP 1 stays strictly on classifying turns (using applied turns
+// and unseen boundaries, never repeating bare 90/180 definitions), KP 2 stays
+// strictly on ray-length invariance (lengthening or shortening arms without
+// changing the turn) and KP 0 (Review/Quiz) mixes both.
+func grade4AngleTypesProblem(kp int) generator.Problem {
+	turns := []g4ChoiceItem{
 		{
 			stem:        "A clock hand sweeps from 12 to 3, making one quarter of a full turn. What type of angle did it sweep?",
 			correct:     "Right angle",
@@ -193,14 +195,51 @@ func grade4AngleTypesProblem() generator.Problem {
 			distractors: [3]string{"Right angle", "Obtuse angle", "Acute angle"},
 			explanation: "Half of a 360-degree full turn is 180 degrees, which forms a straight angle.",
 		},
+	}
+	rayLengths := []g4ChoiceItem{
 		{
 			stem:        "Angle A and Angle B both open to 30 degrees, but the rays of Angle B are drawn three times as long. Which angle is larger?",
 			correct:     "Neither — both angles have the exact same measure of 30 degrees",
 			distractors: [3]string{"Angle B is three times as large (90 degrees)", "Angle B is larger because its rays are longer", "Angle A is larger because its rays are closer together"},
 			explanation: "An angle measures the amount of turn between two rays, not how long the rays are drawn. Both angles measure 30 degrees.",
 		},
+		{
+			stem:        "A sailor draws a 65-degree angle on a chart, then shortens both arms without turning them. What is the measure of the angle now?",
+			correct:     "Still 65 degrees",
+			distractors: [3]string{"Smaller than 65 degrees because the arms got shorter", "Half as wide (about 32 degrees)", "Larger than 65 degrees because the tips are closer"},
+			explanation: "Shortening the arms does not change the amount of turn between them, so the angle stays exactly 65 degrees.",
+		},
+		{
+			stem:        "A spotlight beam opens to a 110-degree angle and stretches twice as far across the harbor. How does the angle's measure change?",
+			correct:     "It stays 110 degrees because lengthening the rays does not change the turn",
+			distractors: [3]string{"It doubles to 220 degrees", "It grows wider because the beam covers more water", "It shrinks to 55 degrees"},
+			explanation: "An angle depends only on the turn between its two rays, never on how far the rays reach. The angle stays 110 degrees.",
+		},
+		{
+			stem:        "Two corners on a dock map both form exact 90-degree right angles, but one corner has 1 cm sides and the other has 10 cm sides. Which angle is wider?",
+			correct:     "Neither — both corners measure 90 degrees",
+			distractors: [3]string{"The 10 cm corner is ten times as wide", "The 10 cm corner is obtuse while the 1 cm corner is right", "The 1 cm corner is acute because its sides are tiny"},
+			explanation: "Side length never changes angle size. Both corners make an exact quarter turn of 90 degrees.",
+		},
+		{
+			stem:        "A compass angle opens to 48 degrees. If you extend one ray longer while keeping both rays pointing in the same directions, what is the angle's measure?",
+			correct:     "It remains 48 degrees",
+			distractors: [3]string{"It becomes 96 degrees", "It becomes a right angle", "It shrinks below 48 degrees"},
+			explanation: "Extending one ray without turning it keeps the exact same opening between the two rays: 48 degrees.",
+		},
 	}
-	return makeG4Choice(items[rand.Intn(len(items))])
+	var pool []g4ChoiceItem
+	switch kp {
+	case 1:
+		pool = turns
+	case 2:
+		pool = rayLengths
+	default:
+		pool = append(append([]g4ChoiceItem{}, turns...), rayLengths...)
+	}
+	p := makeG4Choice(pool[rand.Intn(len(pool))])
+	p.KPOrdinal = kp
+	return p
 }
 
 // grade4AngleMeasureProblem serves Grade 4 (4.MD.5-7) numeric angle problems
@@ -482,6 +521,12 @@ func grade4QuadTypesProblem(kp int) generator.Problem {
 			distractors: [3]string{"Yes, because every rhombus has four equal sides", "Yes, because every rhombus has four right angles", "No, because a square has unequal sides"},
 			explanation: "A rhombus with 60-degree and 120-degree corners has four equal sides yet no right angles, so it is a rhombus and not a square.",
 		},
+		{
+			stem:        "A four-sided figure has four equal sides and no right angles. Must its opposite sides still be parallel?",
+			correct:     "Yes, because four equal sides make it a rhombus, which belongs to the parallelogram family",
+			distractors: [3]string{"No, only shapes with 90-degree corners have parallel sides", "No, it can only have one pair of parallel sides", "Only if all four sides are tilted at 45 degrees"},
+			explanation: "Four equal sides define a rhombus, and every rhombus has two pairs of parallel opposite sides even when its corners slant.",
+		},
 	}
 	var pool []g4ChoiceItem
 	switch kp {
@@ -747,22 +792,22 @@ func grade4SymmetryProblem(kp int) generator.Problem {
 			why:    "A regular decagon has 10 lines of symmetry: 5 connecting opposite corners and 5 connecting midpoints of opposite sides.",
 		},
 		{
-			prompt: "How many lines of symmetry does the symmetric block capital letter H have?",
+			prompt: "How many lines of symmetry does a block capital letter H with two equal side bars and a crossbar centered halfway between their ends have?",
 			lines:  2,
-			why:    "A symmetric capital letter H has 2 lines of symmetry: one through the middle of the crossbar and one along the crossbar itself.",
+			why:    "With equal side bars and a centered crossbar, H has 2 lines of symmetry: one through the middle of the crossbar and one along the crossbar itself.",
 		},
 		{
-			prompt: "How many lines of symmetry does the symmetric block capital letter I (with equal top and bottom bars) have?",
+			prompt: "How many lines of symmetry does a block capital letter I with two equal end bars centered on its stem have?",
 			lines:  2,
-			why:    "A symmetric block capital letter I has 2 lines of symmetry: one along the center of its stem and one cutting across the middle of the stem.",
+			why:    "With equal centered end bars, I has 2 lines of symmetry: one along the center of its stem and one cutting across the middle of the stem.",
 		},
 		{
-			prompt: "How many lines of symmetry does the symmetric block capital letter M have?",
+			prompt: "How many lines of symmetry does a block capital letter M with two equal outer legs and a center valley halfway between them have?",
 			lines:  1,
 			why:    "A symmetric capital letter M has 1 line of symmetry through the center valley between its two equal legs.",
 		},
 		{
-			prompt: "How many lines of symmetry does the symmetric block capital letter W have?",
+			prompt: "How many lines of symmetry does a block capital letter W with two equal outer arms and a center peak halfway between them have?",
 			lines:  1,
 			why:    "A symmetric capital letter W has 1 line of symmetry through its center peak between its two equal outer arms.",
 		},

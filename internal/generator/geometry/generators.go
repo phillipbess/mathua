@@ -80,7 +80,7 @@ type angleTypesGen struct{}
 
 func (g *angleTypesGen) Generate(ctx generator.GeneratorContext) generator.Problem {
 	if ctx.Grade4 {
-		return grade4AngleTypesProblem()
+		return grade4AngleTypesProblem(ctx.KPOrdinal)
 	}
 	return angleTypesProblem()
 }

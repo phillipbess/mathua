@@ -280,8 +280,8 @@ func TestGrade4GeometryKPIsolationAndFreshness(t *testing.T) {
 		if strings.Contains(lower1, "parallel") || strings.Contains(lower1, "perpendicular") || strings.Contains(lower1, "cross like an x") {
 			t.Fatalf("points_lines KP 1 leaked line-pair vocabulary/decision: %q", p1.Question)
 		}
-		if strings.Contains(lower1, "goes on forever in both directions with no endpoints") {
-			t.Fatalf("points_lines KP 1 echoed bare definition of a line: %q", p1.Question)
+		if strings.Contains(lower1, "goes on forever in both directions with no endpoints") || strings.Contains(lower1, "how many endpoints does line") {
+			t.Fatalf("points_lines KP 1 echoed bare definition or copied endpoint count: %q", p1.Question)
 		}
 		p2, err := reg.GenerateContext("geo.basic.points_lines", generator.GeneratorContext{Difficulty: 0.5, Seed: int64(1200 + i), KPOrdinal: 2})
 		if err != nil {
@@ -293,16 +293,57 @@ func TestGrade4GeometryKPIsolationAndFreshness(t *testing.T) {
 		}
 	}
 
-	// 2. geo.basic.angles: never echoes bare 90/180 definitions verbatim.
+	// 2. geo.basic.angles: KP 1 strictly turn classification (never bare 90/180 or ray length);
+	// KP 2 strictly ray-length invariance with fresh shortening/lengthening variants; batch dedups by stem.
 	for i := 0; i < 80; i++ {
-		p, err := reg.GenerateContext("geo.basic.angles", generator.GeneratorContext{Difficulty: 0.5, Seed: int64(1300 + i), KPOrdinal: 1})
+		p1, err := reg.GenerateContext("geo.basic.angles", generator.GeneratorContext{Difficulty: 0.5, Seed: int64(1300 + i), KPOrdinal: 1})
 		if err != nil {
 			t.Fatal(err)
 		}
-		lower := strings.ToLower(p.Question)
-		if strings.Contains(lower, "an angle measures 90 degrees") || strings.Contains(lower, "an angle measures 180 degrees") {
-			t.Fatalf("geo.basic.angles echoed bare 90/180 definition: %q", p.Question)
+		lower1 := strings.ToLower(p1.Question)
+		if strings.Contains(lower1, "an angle measures 90 degrees") || strings.Contains(lower1, "an angle measures 180 degrees") {
+			t.Fatalf("geo.basic.angles KP 1 echoed bare 90/180 definition: %q", p1.Question)
 		}
+		if strings.Contains(lower1, "shortens both arms") || strings.Contains(lower1, "three times as long") || strings.Contains(lower1, "extend one ray") {
+			t.Fatalf("geo.basic.angles KP 1 leaked ray-length item: %q", p1.Question)
+		}
+	}
+	rayBatch, err := reg.BatchGenerateContext("geo.basic.angles", 5, generator.GeneratorContext{Difficulty: 0.5, Seed: 1350, KPOrdinal: 2})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rayBatch) != 5 {
+		t.Fatalf("geo.basic.angles KP 2 expected 5 distinct ray-length items, got %d", len(rayBatch))
+	}
+	seenAngleStems := map[string]bool{}
+	sawShorten := false
+	for _, p2 := range rayBatch {
+		stem := generator.QuestionStem(p2.Question)
+		if seenAngleStems[stem] {
+			t.Fatalf("geo.basic.angles KP 2 batch repeated stem with shuffled choices: %q", stem)
+		}
+		seenAngleStems[stem] = true
+		if strings.Contains(stem, "65-degree") && strings.Contains(stem, "shortens both arms") {
+			sawShorten = true
+		}
+		if strings.Contains(strings.ToLower(stem), "what type of angle") {
+			t.Fatalf("geo.basic.angles KP 2 leaked turn-classification item: %q", stem)
+		}
+	}
+	if !sawShorten {
+		t.Fatalf("geo.basic.angles KP 2 missing 65-degree shortening variant")
+	}
+	turnBatch, err := reg.BatchGenerateContext("geo.basic.angles", 6, generator.GeneratorContext{Difficulty: 0.5, Seed: 1360, KPOrdinal: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	seenTurnStems := map[string]bool{}
+	for _, p1 := range turnBatch {
+		stem := generator.QuestionStem(p1.Question)
+		if seenTurnStems[stem] {
+			t.Fatalf("geo.basic.angles KP 1 batch repeated stem with shuffled choices: %q", stem)
+		}
+		seenTurnStems[stem] = true
 	}
 
 	// 3. geo.basic.angle_measure: KP 1 protractor, KP 2 combine/add, KP 3 missing-part subtract.
@@ -347,6 +388,21 @@ func TestGrade4GeometryKPIsolationAndFreshness(t *testing.T) {
 			t.Fatalf("quad.types KP 2 leaked property-naming prompt: %q", p2.Question)
 		}
 	}
+	quadBatch, err := reg.BatchGenerateContext("geo.quad.types", 6, generator.GeneratorContext{Difficulty: 0.5, Seed: 1750, KPOrdinal: 2})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(quadBatch) != 6 {
+		t.Fatalf("quad.types KP 2 expected 6 distinct hierarchy prompts, got %d", len(quadBatch))
+	}
+	seenQuadStems := map[string]bool{}
+	for _, pq := range quadBatch {
+		stem := generator.QuestionStem(pq.Question)
+		if seenQuadStems[stem] {
+			t.Fatalf("quad.types KP 2 repeated stem with shuffled choices: %q", stem)
+		}
+		seenQuadStems[stem] = true
+	}
 
 	// 5. geo.quad.area: KP 1 strictly direct area, KP 2 strictly missing width.
 	for i := 0; i < 60; i++ {
@@ -387,6 +443,9 @@ func TestGrade4GeometryKPIsolationAndFreshness(t *testing.T) {
 			if strings.Contains(lower2, banned) {
 				t.Fatalf("symmetry KP 2 leaked copied/unbridged/orientation-unsafe wording %q: %s | %s", banned, p2.Question, p2.Explanation)
 			}
+		}
+		if strings.Contains(p2.Question, "letter H") && !strings.Contains(p2.Question, "centered halfway between their ends") {
+			t.Fatalf("symmetry KP 2 letter H must specify equal side bars and centered crossbar: %q", p2.Question)
 		}
 	}
 }

@@ -4,12 +4,15 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/chuma-beep/mathua/internal/generator"
+	"github.com/chuma-beep/mathua/internal/generator/geometry"
 	"github.com/chuma-beep/mathua/internal/lessons"
 	"github.com/chuma-beep/mathua/internal/storage"
 )
@@ -234,5 +237,97 @@ func TestGrade4TopicCoverage(t *testing.T) {
 	}
 	if len(got) != 42 {
 		t.Fatalf("expected 42 reviewed topics across Batches 1 to 4, got %d", len(got))
+	}
+}
+
+func TestGrade4PracticeExcludeShuffledChoiceStem(t *testing.T) {
+	h, _ := durableFixture(t, true)
+	h.app.grade4 = true
+	reg := h.app.eng.GetGeneratorRegistry()
+	geometry.Register(reg)
+	reg.SetGrade4(true)
+	g := h.profile(t, true)
+	id, tok := g.ID, g.Token
+	for _, pre := range []string{"geo.basic.points_lines", "geo.basic.angles"} {
+		if err := h.db.UpsertProgress(&storage.ConceptProgress{
+			StudentID: id,
+			ConceptID: pre,
+			Status:    "MASTERED",
+			Attempts:  4,
+			Streak:    4,
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	for _, tc := range []struct {
+		cid string
+		kp  string
+	}{
+		{"geo.basic.angles", "1"},
+		{"geo.basic.angles", "2"},
+		{"geo.quad.types", "2"},
+	} {
+		t.Run(tc.cid+"/kp"+tc.kp, func(t *testing.T) {
+			req1 := httptest.NewRequest(http.MethodGet, "/api/lessons/"+tc.cid+"/practice?student_id="+id+"&count=3&kp_ordinal="+tc.kp+"&seed=42", nil)
+			req1.Header.Set("Authorization", "Bearer "+tok)
+			req1.Header.Set("X-Guest-Token", tok)
+			rec1 := httptest.NewRecorder()
+			h.mux.ServeHTTP(rec1, req1)
+			if rec1.Code != http.StatusOK {
+				t.Fatalf("first fetch status=%d body=%s", rec1.Code, rec1.Body.String())
+			}
+			var body1 struct {
+				Questions []struct {
+					Question string `json:"question"`
+				} `json:"questions"`
+			}
+			if err := json.Unmarshal(rec1.Body.Bytes(), &body1); err != nil {
+				t.Fatal(err)
+			}
+			if len(body1.Questions) < 3 {
+				t.Fatalf("expected 3 questions, got %d", len(body1.Questions))
+			}
+			seen := map[string]bool{}
+			q := url.Values{}
+			q.Set("student_id", id)
+			q.Set("count", "2")
+			q.Set("kp_ordinal", tc.kp)
+			q.Set("seed", "99")
+			for _, item := range body1.Questions {
+				stem := generator.QuestionStem(item.Question)
+				if seen[stem] {
+					t.Fatalf("first batch repeated stem with shuffled choices: %q", stem)
+				}
+				seen[stem] = true
+				q.Add("exclude", item.Question)
+			}
+
+			req2 := httptest.NewRequest(http.MethodGet, "/api/lessons/"+tc.cid+"/practice?"+q.Encode(), nil)
+			req2.Header.Set("Authorization", "Bearer "+tok)
+			req2.Header.Set("X-Guest-Token", tok)
+			rec2 := httptest.NewRecorder()
+			h.mux.ServeHTTP(rec2, req2)
+			if rec2.Code != http.StatusOK {
+				t.Fatalf("second fetch status=%d body=%s", rec2.Code, rec2.Body.String())
+			}
+			var body2 struct {
+				Questions []struct {
+					Question string `json:"question"`
+				} `json:"questions"`
+			}
+			if err := json.Unmarshal(rec2.Body.Bytes(), &body2); err != nil {
+				t.Fatal(err)
+			}
+			if len(body2.Questions) == 0 {
+				t.Fatalf("second fetch returned empty questions")
+			}
+			for _, item := range body2.Questions {
+				stem := generator.QuestionStem(item.Question)
+				if seen[stem] {
+					t.Fatalf("excluded stem leaked back with shuffled choices: %q", stem)
+				}
+			}
+		})
 	}
 }

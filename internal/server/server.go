@@ -2261,7 +2261,14 @@ func (s *Server) handleLessonConcept(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	excluded := make(map[string]bool)
+	lastExcludedStem := ""
 	for _, ex := range r.URL.Query()["exclude"] {
+		if s.grade4 {
+			if stem := generator.QuestionStem(ex); stem != "" {
+				excluded[stem] = true
+				lastExcludedStem = stem
+			}
+		}
 		for _, part := range strings.Split(ex, "\n") {
 			if part != "" {
 				excluded[part] = true
@@ -2353,7 +2360,11 @@ func (s *Server) handleLessonConcept(w http.ResponseWriter, r *http.Request) {
 	}
 	fresh := problems[:0]
 	for _, p := range problems {
-		if !excluded[p.Question] {
+		skip := excluded[p.Question]
+		if !skip && s.grade4 {
+			skip = excluded[generator.QuestionStem(p.Question)]
+		}
+		if !skip {
 			fresh = append(fresh, p)
 		}
 		if len(fresh) >= count {
@@ -2374,6 +2385,9 @@ func (s *Server) handleLessonConcept(w http.ResponseWriter, r *http.Request) {
 	// answering.
 	if len(fresh) == 0 && len(problems) > 0 {
 		fresh = problems
+		if s.grade4 && lastExcludedStem != "" && len(fresh) > 1 && generator.QuestionStem(fresh[0].Question) == lastExcludedStem {
+			fresh = append(append([]generator.Problem{}, fresh[1:]...), fresh[0])
+		}
 	}
 	problems = fresh
 	if len(problems) == 0 {

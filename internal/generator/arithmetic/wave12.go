@@ -161,21 +161,38 @@ func w12AddFour(kp int, g4 bool) generator.Problem {
 			return (x == 2648 && y == 1527) || (x == 1527 && y == 2648) ||
 				(x == 4875 && y == 2348) || (x == 2348 && y == 4875)
 		}
-		switch kp {
+		// Keep each KP strictly on one decision (KP 1 exact sum, KP 2 trade count,
+		// KP 3 rounded-hundreds estimate; KP 0 Review/Quiz mixes all three).
+		mode := kp
+		if mode < 1 || mode > 3 {
+			mode = 1 + rand.Intn(3)
+		}
+		switch mode {
 		case 1:
-			a, b = w12R(1000, 8999), w12R(100, 999)
-		default:
-			// KP 2 ("Check trades across columns"): guarantee at least one real column trade
-			// and vary between exact sums, trade counts and rounded-hundreds estimates.
 			for {
-				a, b = w12R(1150, 8899), w12R(1150, 8899)
-				if !isWorked(a, b) && ((a%10+b%10 >= 10) || ((a/10)%10+(b/10)%10 >= 10) || ((a/100)%10+(b/100)%10 >= 10)) {
+				if rand.Intn(2) == 0 {
+					a, b = w12R(1000, 8999), w12R(100, 999)
+				} else {
+					a, b = w12R(1150, 8899), w12R(1150, 8899)
+				}
+				if !isWorked(a, b) {
 					break
 				}
 			}
-		}
-		for isWorked(a, b) {
-			a, b = w12R(1000, 8999), w12R(100, 999)
+		case 2:
+			for {
+				a, b = w12R(1150, 4899), w12R(1150, 4899)
+				if !isWorked(a, b) && a+b < 10000 && ((a%10+b%10 >= 10) || ((a/10)%10+(b/10)%10 >= 10) || ((a/100)%10+(b/100)%10 >= 10)) {
+					break
+				}
+			}
+		default:
+			for {
+				a, b = w12R(1120, 8880), w12R(1120, 8880)
+				if !isWorked(a, b) && a%100 != 50 && b%100 != 50 && a%100 != 0 && b%100 != 0 {
+					break
+				}
+			}
 		}
 		sum := a + b
 		oa, ob := a%10, b%10
@@ -195,15 +212,24 @@ func w12AddFour(kp int, g4 bool) generator.Problem {
 		f := map[string]string{}
 		w12I(f, "a", a)
 		w12I(f, "b", b)
-		if kp == 2 && rand.Intn(2) == 0 {
+		switch mode {
+		case 2:
 			trades := c1 + c2 + c3
 			return w12P(kp, fmt.Sprintf("When adding %d + %d column by column, how many columns (ones, tens or hundreds) require a trade to the next place? (enter 0, 1, 2 or 3)", a, b), strconv.Itoa(trades),
 				fmt.Sprintf("Check each place from right to left: ones %d + %d = %d (trade %d), tens %d + %d + %d = %d (trade %d), hundreds %d + %d + %d = %d (trade %d). Total columns with a trade: %d.",
 					oa, ob, oS, c1, ta, tb, c1, tS, c2, ha, hb, c2, hS, c3, trades), f)
+		case 3:
+			return w12P(kp, fmt.Sprintf("Round each number to the nearest hundred. About how much is %d + %d altogether? (enter a number)", a, b), strconv.Itoa(est),
+				fmt.Sprintf("%d rounds to %d and %d rounds to %d. Add the rounded hundreds: %d + %d = %d.", a, estA, b, estB, estA, estB, est), f)
+		default:
+			kNote := fmt.Sprintf("thousands %d + %d + %d = %d", ka, kb, c3, kS)
+			if kS >= 10 {
+				kNote = fmt.Sprintf("thousands %d + %d + %d = %d (write %d in the thousands place and trade 10 thousands for 1 ten-thousand)", ka, kb, c3, kS, kS%10)
+			}
+			expl := fmt.Sprintf("Add column by column from right to left: ones %d + %d = %d, tens %d + %d + %d = %d, hundreds %d + %d + %d = %d, %s. Exact sum: %d (close to the hundreds estimate %d + %d = %d).",
+				oa, ob, oS, ta, tb, c1, tS, ha, hb, c2, hS, kNote, sum, estA, estB, est)
+			return w12P(kp, fmt.Sprintf("What is %d + %d? (enter a number)", a, b), strconv.Itoa(sum), expl, f)
 		}
-		expl := fmt.Sprintf("Add column by column from right to left: ones %d + %d = %d, tens %d + %d + %d = %d, hundreds %d + %d + %d = %d, thousands %d + %d + %d = %d. Exact sum: %d (close to the hundreds estimate %d + %d = %d).",
-			oa, ob, oS, ta, tb, c1, tS, ha, hb, c2, hS, ka, kb, c3, kS, sum, estA, estB, est)
-		return w12P(kp, fmt.Sprintf("What is %d + %d? (enter a number)", a, b), strconv.Itoa(sum), expl, f)
 	}
 	switch kp {
 	case 1:

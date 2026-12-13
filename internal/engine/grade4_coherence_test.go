@@ -405,7 +405,7 @@ func TestGrade4RetrospectiveBatch1To3Fixes(t *testing.T) {
 		}
 	}
 
-	// 2. arith.add.single: 8 + 1 / small sums never trigger carry instructions.
+	// 2. arith.add.single: 8 + 1 / small sums never trigger carry instructions, and off-by-1 gets count-on cue.
 	for i := 0; i < 60; i++ {
 		p, err := reg.GenerateContext("arith.add.single", generator.GeneratorContext{Difficulty: 0.4})
 		if err != nil {
@@ -414,6 +414,9 @@ func TestGrade4RetrospectiveBatch1To3Fixes(t *testing.T) {
 		if strings.Contains(strings.ToLower(p.Explanation), "carry") {
 			t.Fatalf("arith.add.single leaked carry text: %q", p.Explanation)
 		}
+	}
+	if res := eng.GradeAnswerForQuestion("arith.add.single", `\(3 + 4 = ?\)`, "7", "6"); res.Correct || !strings.Contains(res.Diagnosis, "Start at 4 and count on 3 more") {
+		t.Fatalf("expected count-on diagnosis for 3+4->6, got %+v", res)
 	}
 
 	// 3. arith.add.carry: mixes no-trade contrast and explains tens-to-hundreds trade when >= 100.

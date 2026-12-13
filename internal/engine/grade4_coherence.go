@@ -250,6 +250,22 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 	trimmedAns := strings.TrimSpace(strings.TrimSuffix(strings.TrimSuffix(strings.TrimSuffix(answer, "degrees"), "degree"), "°"))
 	trimmedAns = strings.TrimSpace(trimmedAns)
 	switch conceptID {
+	case "arith.add.single":
+		sub, err := strconv.Atoi(trimmedAns)
+		exp, errE := strconv.Atoi(strings.TrimSpace(expected))
+		if err == nil && errE == nil && (sub == exp-1 || sub == exp+1) {
+			if m := g4AddPairRe.FindStringSubmatch(question); m != nil {
+				a, _ := strconv.Atoi(m[1])
+				b, _ := strconv.Atoi(m[2])
+				big, small := a, b
+				if small > big {
+					big, small = small, big
+				}
+				return fmt.Sprintf("Start at %d and count on %d more to check where you land.", big, small)
+			}
+		}
+		return ""
+
 	case "arith.add.triple":
 		sub, err := strconv.Atoi(trimmedAns)
 		exp, errE := strconv.Atoi(strings.TrimSpace(expected))
