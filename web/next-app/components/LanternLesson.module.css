@@ -1,0 +1,28 @@
+.card {
+  max-width: 520px;
+  margin: auto;
+  border-radius: 24px;
+  overflow: hidden;
+  color: #f6f8ff;
+  background: linear-gradient(#111b35 30%, #19284a);
+  box-shadow: 0 16px 42px #07173529;
+  font-family: system-ui, sans-serif;
+}
+.ridge { display: block; width: 100%; }
+.body { padding: 12px clamp(16px,4vw,32px) 18px; }
+.kicker { font-size: 11px; letter-spacing: .18em; text-transform: uppercase; color: #ffd496; font-weight: 700; }
+.card h2 { margin: 6px 0 12px; color: #fff9ea; font: 500 clamp(24px,6vw,34px)/1.15 Georgia, serif; }
+.card p { margin: 12px 0; color: #f2f6ff; font: 500 17px/1.45 system-ui,sans-serif; }
+.wall { width: 100%; display: block; padding: 8px; background: #0a132b; border: 1px solid #405074; border-radius: 14px; }
+.wall g { transition: opacity .35s; }
+@media (prefers-reduced-motion: reduce) { .wall g { transition: none; } }
+.math { text-align: center; color: #ffe0a6; font-size: clamp(18px,4vw,23px); font-weight: 650; margin-top: 10px; font-variant-numeric: tabular-nums; }
+.card .primary, .card .replay { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 46px; border-radius: 12px; font: 650 16px system-ui,sans-serif; cursor: pointer; }
+.card .primary { margin-top: 14px; color: #1a1c32; background: #ffd18b; }
+.card .primary:hover { background: #ffe3b4; }
+.card .primary:disabled { opacity: .65; cursor: default; }
+.card .replay { font-size: 14px; color: #bdeaff; }
+.card input { background: #fff; color: #101d36; min-height: 48px; font-size: 18px; border-radius: 12px; }
+.card input::placeholder { color: #556584; }
+.card :focus-visible { outline: 3px solid #7dddfa; outline-offset: 3px; }
+.card .notice { color: #ffdcaa; }

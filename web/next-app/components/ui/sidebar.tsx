@@ -40,6 +40,9 @@ function useSidebarIsMobile(breakpoint = 768): boolean {
   const query = `(max-width: ${breakpoint - 1}px)`
   const [isMobile, setIsMobile] = React.useState<boolean>(() => {
     if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false
+    // Match the server on the first family render. The effect below then
+    // switches to the real viewport and follows later changes.
+    if (process.env.MATHUA_GRADE4 === '1') return false
     return window.matchMedia(query).matches
   })
   React.useEffect(() => {

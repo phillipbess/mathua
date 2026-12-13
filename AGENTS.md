@@ -177,3 +177,15 @@ disabled rather than obeyed. The rule is enforced in review; the script exists s
 the candidates in front of them instead of relying on noticing. It is wired into the advisory
 `Documentation (advisory)` CI job for the same reason the documentation checks are advisory: a
 prose nit must never hold a release.
+
+## Family Grade 4 work only
+
+This local branch follows the family project's Grade4/PLAN.md and Grade4/VERIFICATION.md
+in the mathua-contrib workspace. Locate that workspace from the primary checkout
+shown by `git worktree list`. Read its AGENTS.md for Grade 4 work. Keep this note
+and all family changes out of upstream contributions.
+
+Start with the existing Mathua implementation and its tests. Keep the Go engine,
+Next.js study experience and stored progress authoritative. Prove a specific gap
+before extending an existing module behind a default-off Grade 4 flag. Complete
+the single integrated lesson and its release gates before adding more lessons.

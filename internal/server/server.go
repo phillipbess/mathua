@@ -157,6 +157,9 @@ func cors(next http.HandlerFunc) http.HandlerFunc {
 }
 
 type Server struct {
+	grade4       bool
+	grade4QuizMu sync.Mutex
+	lanternMu    sync.Mutex
 	eng          *engine.Engine
 	repo         storage.Repository
 	auth         *auth.AuthService
@@ -266,6 +269,7 @@ func New(eng *engine.Engine, repo storage.Repository, auth *auth.AuthService, op
 		auth:                 auth,
 		diagSessions:         make(map[string]*diagnostic.Session),
 		diagCreated:          make(map[string]time.Time),
+		grade4:               os.Getenv("MATHUA_GRADE4") == "1",
 		quizSessions:         make(map[string]*quiz.Session),
 		quizCreated:          make(map[string]time.Time),
 		analyticsCache:       newAdminAnalyticsCache(),
@@ -593,6 +597,9 @@ func (s *Server) Register(mux *http.ServeMux) {
 	mux.HandleFunc("/api/lessons", logRequest(cors(s.optionalAuthMiddleware(s.handleLessons))))
 	mux.HandleFunc("/api/lessons/body", logRequest(cors(s.optionalAuthMiddleware(s.handleLessonBody))))
 	mux.HandleFunc("/api/lessons/", logRequest(cors(s.optionalAuthMiddleware(s.handleLessonConcept))))
+	if s.grade4 {
+		mux.HandleFunc("/api/study/lantern", logRequest(cors(s.optionalAuthMiddleware(s.writeLimiter.middleware(s.handleLanternGuide)))))
+	}
 	mux.HandleFunc("/api/study/answer", logRequest(cors(s.optionalAuthMiddleware(s.writeLimiter.middleware(gradingTimeout(gradingDeadline, s.handleStudyAnswer))))))
 	// Report creation only. Listing and resolving reports is administration now and lives under
 	// /api/admin/reports behind the role boundary; the old shared-password triage endpoints were
@@ -2175,6 +2182,20 @@ func (s *Server) handleLessonConcept(w http.ResponseWriter, r *http.Request) {
 	// which is where the digits-only keypad in front of "5 R 2" came from.
 	qFormat := s.answerFormatOf(conceptID)
 
+	if s.grade4 && conceptID == productConcept && r.URL.Query().Get("lantern") == "1" {
+		id, _ := r.Context().Value(authStudentKey{}).(string)
+		prompt, _, err := s.lanternPrompt(id)
+		if err != nil {
+			writeError(w, "could not open lesson", 500)
+			return
+		}
+		if prompt.Step == "" {
+			writeError(w, "lesson identity required", 401)
+			return
+		}
+		writeJSON(w, map[string]any{"concept_id": conceptID, "questions": []qInfo{}, "lantern": prompt.display()})
+		return
+	}
 	// Try DB first (filtered by exclude so retries vary)
 	dbQs, err := s.eng.GetQuestions(conceptID, count+len(excluded)+5)
 	if err == nil && len(dbQs) > 0 {
@@ -3609,7 +3630,7 @@ func (s *Server) writeQuizSessionStart(w http.ResponseWriter, sess *quiz.Session
 	if c != nil {
 		name = c.Label
 	}
-	writeJSON(w, s.withAnswerFormat(map[string]interface{}{
+	payload := map[string]interface{}{
 		"session_id":   sess.ID,
 		"student_id":   studentID,
 		"concept_id":   cid,
@@ -3622,7 +3643,24 @@ func (s *Server) writeQuizSessionStart(w http.ResponseWriter, sess *quiz.Session
 		"closed_book":        true,
 		"time_limit_seconds": s.eng.TimeLimitFor(studentID, cid),
 		"questions_total":    total,
-	}, cid))
+	}
+	if s.grade4 && studentID != "" {
+		payload["grade4"] = true
+		payload["answered"] = len(sess.Attempts)
+		correct := 0
+		for _, a := range sess.Attempts {
+			if a.Correct {
+				correct++
+			}
+		}
+		payload["correct_count"] = correct
+		payload["position"] = sess.Index + 1
+		if practice := productPractice(sess); practice != nil {
+			payload["practice"] = practice
+			payload["closed_book"] = false
+		}
+	}
+	writeJSON(w, s.withAnswerFormat(payload, cid))
 }
 
 // effectiveAnswerElapsed combines the client's report with the server's own
@@ -4328,6 +4366,12 @@ func timedQuizFeedback(correct bool) string {
 // is the existing "guest unlimited retake" behaviour, not a bypass of an
 // identified learner's schedule.
 func (s *Server) handleQuizSession(w http.ResponseWriter, r *http.Request) {
+	// Serialize the family quiz's clue, answer, resume and skip actions.
+	if s.grade4 {
+		s.grade4QuizMu.Lock()
+		defer s.grade4QuizMu.Unlock()
+	}
+
 	if r.Method != http.MethodPost {
 		http.Error(w, `{"error":"method not allowed"}`, 405)
 		return
@@ -4454,12 +4498,20 @@ func (s *Server) quizRetakeAvailable(studentID string) bool {
 // dont_know records an admitted unknown as a miss (remedial queued, no XP,
 // no rushing penalty); the grader is bypassed.
 func (s *Server) handleQuizAnswer(w http.ResponseWriter, r *http.Request) {
+	// Serialize the family quiz's clue, answer, resume and skip actions.
+	if s.grade4 {
+		s.grade4QuizMu.Lock()
+		defer s.grade4QuizMu.Unlock()
+	}
+
 	if r.Method != http.MethodPost {
 		http.Error(w, `{"error":"method not allowed"}`, 405)
 		return
 	}
 	var req struct {
 		SessionID string  `json:"session_id"`
+		Clue      bool    `json:"clue"`
+		Question  string  `json:"question"`
 		ConceptID string  `json:"concept_id"`
 		Answer    string  `json:"answer"`
 		Elapsed   float64 `json:"elapsed"`
@@ -4512,6 +4564,15 @@ func (s *Server) handleQuizAnswer(w http.ResponseWriter, r *http.Request) {
 	if authStudentID != "" && sess.StudentID != "" && sess.StudentID != authStudentID {
 		writeError(w, "quiz session does not belong to authenticated user", 403)
 		return
+	}
+	if s.grade4 && req.Clue && (sess.StudentID == "" || req.ConceptID != productConcept) {
+		writeError(w, "practice unavailable", 400)
+		return
+	}
+	if s.grade4 && sess.StudentID != "" && req.ConceptID == productConcept {
+		if s.handleProductPractice(w, sess, req.Question, req.Answer, req.Clue, req.DontKnow) {
+			return
+		}
 	}
 	// The server clock is a lower bound on how long the question was shown.
 	// A client can report a slower answer, which only makes its own evidence
@@ -4655,6 +4716,12 @@ func (s *Server) handleQuizAnswer(w http.ResponseWriter, r *http.Request) {
 // The XP gate baseline resets only if at least one answer was recorded,
 // so a fully-skipped quiz can't dodge the gate.
 func (s *Server) handleQuizSkip(w http.ResponseWriter, r *http.Request) {
+	// Serialize the family quiz's clue, answer, resume and skip actions.
+	if s.grade4 {
+		s.grade4QuizMu.Lock()
+		defer s.grade4QuizMu.Unlock()
+	}
+
 	if r.Method != http.MethodPost {
 		http.Error(w, `{"error":"method not allowed"}`, 405)
 		return

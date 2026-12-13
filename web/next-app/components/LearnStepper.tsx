@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import dynamic from 'next/dynamic'
+import type { LanternPage } from '../lib/api'
 import KatexContent from './KatexContent'
 import XPAdjustmentNote from './XPAdjustmentNote'
 import XPTaskSummary from './XPTaskSummary'
@@ -12,6 +13,7 @@ import LessonAssets from './LessonAssets'
 // The visualization subsystem is fetched only for a step that names one. Without
 // this, every lesson would download the dispatcher, the schemas and the frame for
 // a figure it does not have.
+const LanternLesson = dynamic(() => import('./LanternLesson'))
 const VisualFigure = dynamic(() => import('./visual/VisualFigure'), { ssr: false })
 import ChoiceOptions from './ChoiceOptions'
 import { stemWithoutChoices } from '../lib/choices'
@@ -105,6 +107,7 @@ export default function LearnStepper({ conceptId, returnStack = [] }: Props) {
   // studied was the one figure /learn never showed.
   const [diagram, setDiagram] = useState<string | null>(null)
   const [kpIndex, setKpIndex] = useState(0)
+  const [lantern, setLantern] = useState<LanternPage>()
   const [readiness, setReadiness] = useState<ReadinessRes | null>(null)
   // The server refused this topic because its prerequisites are unmet. The
   // practice endpoint enforces this; the UI renders the explanation so a locked
@@ -235,7 +238,8 @@ export default function LearnStepper({ conceptId, returnStack = [] }: Props) {
         setIneligible(readyRes)
         return
       }
-      const pr = await getLessonPractice(conceptId, 3, { seed: Date.now() % 100000, difficulty: 0.4, kp_ordinal: 1 })
+      const pr = await getLessonPractice(conceptId, 3, { seed: Date.now() % 100000, difficulty: 0.4, kp_ordinal: 1, lantern: conceptId === 'arith.mult.double' })
+      if (pr.lantern) { setLantern(pr.lantern); return }
       seenRef.current = pr.questions.map(q => q.question)
       setBuffer(pr.questions)
       const first = pr.questions[0]
@@ -613,6 +617,8 @@ export default function LearnStepper({ conceptId, returnStack = [] }: Props) {
   if (loading && entries.length === 0) {
     return <div className="p-6 border border-mathua-border bg-mathua-surface"><p className="font-mono text-xs text-mathua-muted">Loading lesson…</p></div>
   }
+
+  if (lantern && !ineligible) return <LanternLesson initial={lantern} />
 
   // A locked topic is explained, never started. The server refused the questions;
   // this renders its reason and a path into each prerequisite's own reference page.

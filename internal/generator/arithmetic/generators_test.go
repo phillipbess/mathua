@@ -309,3 +309,20 @@ func TestNegNumberLineHasEnoughVariety(t *testing.T) {
 		t.Fatalf("only %d distinct prompts at difficulty 0.4, want at least 8", len(seen))
 	}
 }
+
+func TestGrade4WallProducts(t *testing.T) {
+	for width := 10; width <= 99; width++ {
+		for rows := 2; rows <= 9; rows++ {
+			p := MultiplicationProblem(width, rows)
+			blue, amber := 0, 0
+			for i := 0; i < rows; i++ {
+				blue += width - width%10
+				amber += width % 10
+			}
+			expected := strconv.Itoa(blue + amber)
+			if p.Answer != expected || p.Facts["total"] != expected || p.Facts["a"] != strconv.Itoa(width) || p.Facts["b"] != strconv.Itoa(rows) {
+				t.Fatalf("%d rows of %d: got %+v, want %d blue and %d amber", rows, width, p, blue, amber)
+			}
+		}
+	}
+}

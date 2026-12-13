@@ -1,6 +1,7 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   output: 'export',
+  env: { MATHUA_GRADE4: process.env.MATHUA_GRADE4 === '1' ? '1' : '0' },
   images: { unoptimized: true },
   // Keep Turbopack rooted at the app. Without this it can walk above the
   // directory and read a package-lock.json outside the repository.

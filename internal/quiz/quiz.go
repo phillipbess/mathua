@@ -19,6 +19,7 @@ const QuizSize = 5
 // anonymous run is created per request, while an identified learner gets the
 // run already in progress instead of a second one.
 type Session struct {
+	Practice []PracticeItem
 	sync.Mutex
 	ID            string
 	StudentID     string
@@ -33,6 +34,11 @@ type Session struct {
 	QuestionStarted time.Time
 	// Difficulties holds weakness→difficulty per concept (80% target, 0.3-1.0).
 	Difficulties map[string]float64
+}
+
+// PracticeItem stays outside Attempts. Draft is never a submitted response.
+type PracticeItem struct {
+	Question, Draft, Answer string
 }
 
 type Attempt struct {

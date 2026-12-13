@@ -31,6 +31,9 @@ func XPSinceLastQuiz(repo Repository, studentID string) (int, error) {
 	if last == nil {
 		return earnedStore.SumXPEarnedSince(studentID, time.Time{})
 	}
+	if last.earnedAfter != nil {
+		return *last.earnedAfter, nil
+	}
 	if last.CompletedAt == "" {
 		return 0, nil
 	}

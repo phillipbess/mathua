@@ -8,7 +8,7 @@ import Loading from '../../components/Loading'
 import SectionHeader from '../../components/SectionHeader'
 import BriefingCard, { QUIZ_BRIEFING } from '../../components/BriefingCard'
 import ReportButton from '../../components/ReportButton'
-import { startQuizSession, submitQuizAnswer, skipQuizQuestion } from '../../lib/api'
+import { type ProductPractice, startQuizSession, submitQuizAnswer, skipQuizQuestion } from '../../lib/api'
 import { formatForGradingType, formatForQuestion, type AnswerFormat, type QuestionFormatFields } from '../../lib/answerFormat'
 import ChoiceOptions from '../../components/ChoiceOptions'
 import { stemWithoutChoices } from '../../lib/choices'
@@ -86,6 +86,10 @@ export default function QuizHost() {
   const [quizAdjustmentNote, setQuizAdjustmentNote] = useState<string | undefined>()
   const [quizAdjustmentSource, setQuizAdjustmentSource] = useState<string | undefined>()
   const [quizAccuracy, setQuizAccuracy] = useState({ correct: 0, total: 0 })
+  const [modeled, setModeled] = useState(false)
+  const [family, setFamily] = useState(false)
+  const [practice, setPractice] = useState<ProductPractice>()
+  const [note, setNote] = useState('')
   const [quizClosedBook, setQuizClosedBook] = useState(false)
   const [quizQuestionsTotal, setQuizQuestionsTotal] = useState(0)
   const [quizRemedial, setQuizRemedial] = useState<string[]>([])
@@ -127,14 +131,18 @@ export default function QuizHost() {
       quizShownAt.current = Date.now()
       setAnswerFormat(formatForQuestion(res))
     quizGradingType.current = res.grading_type
-      setQuizCount(1)
-      setQuizAccuracy({ correct: 0, total: 0 })
+      setModeled(false)
+      setFamily(!!res.grade4)
+      setPractice(res.practice)
+      setNote('')
+      setQuizCount(res.position ?? 1)
+      setQuizAccuracy({ correct: res.correct_count ?? 0, total: res.answered ?? 0 })
       setQuizAnswerXP(0)
       setQuizAdjustment(0)
       setQuizAdjustmentNote(undefined)
       setQuizAdjustmentSource(undefined)
       setQuizLastResult(null)
-      setQuizAnswerInput('')
+      setQuizAnswerInput(res.practice?.draft ?? '')
       setQuizClosedBook(!!res.closed_book)
       setQuizQuestionsTotal(res.questions_total ?? 0)
       setQuizRemedial([])
@@ -174,14 +182,34 @@ export default function QuizHost() {
     if (phase === 'quiz' && !quizLastResult && quizQuestion) quizInputRef.current?.focus()
   }, [phase, quizLastResult, quizQuestion])
 
-  async function submitQuizAnswerFn(dontKnow = false) {
-    if (!dontKnow && !quizAnswerInput.trim()) return
+  const product = family && quizConceptId.current === 'arith.mult.double'
+
+  async function submitQuizAnswerFn(dontKnow = false, clue = false) {
+    if (!clue && !dontKnow && !quizAnswerInput.trim()) return
     setLoading(true)
     setSubmitError(null)
     try {
       const answer = dontKnow ? '' : quizAnswerInput.trim()
       const elapsed = Math.max(0.5, (Date.now() - (quizShownAt.current ?? Date.now())) / 1000)
-      const data = await submitQuizAnswer(quizSessionId.current, quizConceptId.current, answer, elapsed, dontKnow)
+      const args = [quizSessionId.current, quizConceptId.current, answer, elapsed, dontKnow] as const
+      const data = product
+        ? await submitQuizAnswer(...args, { question: quizQuestion, clue })
+        : await submitQuizAnswer(...args)
+      setNote('')
+      if (data.practice || data.replacement) {
+        setPractice(data.practice)
+        setQuizClosedBook(!data.practice)
+        if (data.solution) {
+          setNote(data.practice_correct ? 'You got it in practice.' : `The practice total was ${data.solution}.`)
+        }
+        if (data.replacement) {
+          setQuizQuestion(data.replacement)
+          setQuizAnswerInput('')
+          quizShownAt.current = Date.now()
+        }
+        setLoading(false)
+        return
+      }
       const correct = data.correct || false
       // An admitted unknown is not a wrong answer, so it does not get the wrong answer's words.
       const feedback = dontKnow ? '' : data.feedback || (correct ? 'Correct!' : 'Not quite.')
@@ -236,16 +264,22 @@ export default function QuizHost() {
   }
 
   async function skipQuiz() {
-    if (skipCount >= MAX_SKIPS || loading) return
+    if ((!practice?.model && skipCount >= MAX_SKIPS) || loading) return
     setLoading(true)
     setSubmitError(null)
     try {
       const data = await skipQuizQuestion(quizSessionId.current)
-      setSkipCount(c => c + 1)
+      if (practice?.model) setModeled(true)
+      else setSkipCount(c => c + 1)
+      if (practice) {
+        setPractice(undefined)
+        setQuizClosedBook(true)
+        setNote('')
+      }
       if (data.done) {
         setQuizRetakeAvailable(!!data.retake_available)
         setFinished(true)
-        setQuizLastResult({ correct: false, feedback: 'Skipped, no XP awarded.', conceptId: quizConceptId.current, xp: 0 })
+        if (!practice?.model) setQuizLastResult({ correct: false, feedback: 'Skipped, no XP awarded.', conceptId: quizConceptId.current, xp: 0 })
         setTimeout(() => {
           setPhase('done')
           setLoading(false)
@@ -334,6 +368,16 @@ export default function QuizHost() {
     )
   }
 
+  if (phase === 'done' && modeled && quizAccuracy.total === 0) {
+    return (
+      <div className="text-center">
+        <SectionHeader label="Practice" title="Let’s keep learning" />
+        <p className="mb-6">You practiced splitting rows of lights. This was unscored.</p>
+        <Link className="text-mathua-blue underline" href="/learn?concept=arith.mult.double">Practice multiplication</Link>
+      </div>
+    )
+  }
+
   if (phase === 'done') {
     return (
       <div className="max-w-2xl mx-auto text-center">
@@ -397,10 +441,10 @@ export default function QuizHost() {
 
   return (
     <>
-      <SectionHeader label={`Quiz question ${quizCount}${quizQuestionsTotal > 0 ? ` of ${quizQuestionsTotal}` : ''}`} title={quizConceptName} />
+      <SectionHeader label={practice ? 'Guided practice' : `Quiz question ${quizCount}${quizQuestionsTotal > 0 ? ` of ${quizQuestionsTotal}` : ''}`} title={quizConceptName} />
       <div className="max-w-2xl mx-auto min-w-0 overflow-hidden px-2 sm:px-0">
         <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-mono text-mathua-muted justify-center">
-          <span className={quizAccuracy.correct / Math.max(quizAccuracy.total, 1) >= 0.7 ? 'text-mathua-green' : ''}>{quizAccuracy.correct}/{quizAccuracy.total} correct</span>
+          <span className={quizAccuracy.correct / Math.max(quizAccuracy.total, 1) >= 0.7 ? 'text-mathua-green' : ''}>{product && !quizAccuracy.total ? 'No answers scored yet' : `${quizAccuracy.correct}/${quizAccuracy.total} correct`}</span>
           {quizLastResult && ((quizLastResult.xp ?? 0) + (quizLastResult.xpAdjustment ?? 0)) !== 0 ? (
             <span className={((quizLastResult.xp ?? 0) + (quizLastResult.xpAdjustment ?? 0)) > 0 ? 'text-yellow-400' : 'text-mathua-red'}>
               {((quizLastResult.xp ?? 0) + (quizLastResult.xpAdjustment ?? 0)) > 0 ? '+' : ''}
@@ -410,11 +454,15 @@ export default function QuizHost() {
           {quizClosedBook ? <span className="text-mathua-muted">Closed book</span> : null}
         </div>
         <div className={`bg-mathua-surface border rounded-none p-4 sm:p-6 mb-6 transition-colors w-full max-w-full min-w-0 overflow-hidden ${quizLastResult ? (quizLastResult.correct ? 'border-mathua-green-faint' : 'border-mathua-red-faint') : 'border-mathua-border'}`}>
-          <div className="bg-mathua-code border border-mathua-border rounded-none p-4 sm:p-6 text-center mb-4">
+          {!practice && <div className="bg-mathua-code border border-mathua-border rounded-none p-4 sm:p-6 text-center mb-4">
             <KatexContent className="text-mathua-primary text-lg font-mono font-light whitespace-pre-wrap break-words">{stemWithoutChoices(quizQuestion)}</KatexContent>
-          </div>
+          </div>}
           <ChoiceOptions question={quizQuestion} value={quizAnswerInput} onPick={setQuizAnswerInput} disabled={loading} />
-          {!quizLastResult ? (
+          {note && <p role="status" className="mb-3">{note} {!practice && 'Try this fresh one on your own.'}</p>}
+          {practice && <LanternClue {...practice} />}
+          {practice?.model ? (
+            <button type="button" disabled={loading} onClick={() => void skipQuiz()} className="h-12 px-6 border border-mathua-blue">Continue without scoring this one</button>
+          ) : !quizLastResult ? (
             <>
               <form onSubmit={e => { e.preventDefault(); void submitQuizAnswerFn(false) }} className="flex flex-col sm:flex-row gap-3 min-w-0">
                 <label htmlFor="quiz-answer" className="sr-only">Your answer</label>
@@ -427,7 +475,9 @@ export default function QuizHost() {
                   conceptId={quizConceptId.current}
                   disabled={loading}
                   status={quizLastResult ? (quizLastResult.correct ? 'correct' : 'incorrect') : 'default'}
-                  inputMode={answerFormat.inputMode}
+                  nativeNumber={product}
+                  showPalette={!product}
+                  inputMode={product ? 'numeric' : answerFormat.inputMode}
               placeholder="Your answer..."
                   className="sm:flex-1"
                   focusRef={quizInputRef}
@@ -435,9 +485,10 @@ export default function QuizHost() {
                 <button type="submit" disabled={!quizAnswerInput.trim() || loading} className="border border-mathua-blue text-mathua-blue hover:bg-mathua-blue-faint rounded-none h-12 px-6 font-medium text-sm disabled:opacity-50 shrink-0 w-auto self-end sm:self-auto">Check Answer</button>
               </form>
               <div className="mt-2 flex items-center justify-between gap-2">
-                <p className="font-mono text-[11px] text-mathua-muted">{answerFormat.hint}</p>
+                <p className="font-mono text-[11px] text-mathua-muted">{product ? (practice ? 'Enter the total number of lights.' : 'Enter a number.') : answerFormat.hint}</p>
                 <button
                   type="button"
+                  hidden={!!practice}
                   onClick={() => { void submitQuizAnswerFn(true) }}
                   disabled={loading}
                   className="shrink-0 font-mono text-[11px] text-mathua-muted hover:text-mathua-red underline underline-offset-2 disabled:opacity-50"
@@ -445,6 +496,9 @@ export default function QuizHost() {
                   I don&apos;t know
                 </button>
               </div>
+              {product && !practice && (
+                <button type="button" className="mt-3 px-4 h-12 rounded-lg border border-mathua-blue text-mathua-blue" disabled={loading} onClick={() => void submitQuizAnswerFn(false, true)}>Show a clue and switch to practice</button>
+              )}
               <div className="mt-2 flex justify-end">
                 <ReportButton
                   key={`quiz-${quizCount}-${quizAttemptId.current || quizQuestion}`}
@@ -515,5 +569,26 @@ export default function QuizHost() {
         ) : null}
       </div>
     </>
+  )
+}
+
+
+function LanternClue({ rows, columns, model }: ProductPractice) {
+  const height = model ? (rows * columns > 36 ? 3 : 2) : rows
+  const width = model ? (rows * columns > 36 ? 12 : 6) : columns
+  const ones = width === 6 ? 1 : width % 10
+  const tens = width - ones
+  return (
+    <section aria-label="Lantern practice" className="mb-5 rounded-2xl bg-gradient-to-br from-slate-950 via-indigo-950 to-slate-900 p-5 text-white">
+      <h3 className="font-semibold" style={{ color: '#fff' }}>{model ? 'Let’s look at a smaller wall.' : 'Let’s practice together.'}</h3>
+      <p className="mt-1 text-sm text-indigo-100">{model ? `${height} rows of ${width} lights.` : `${columns} × ${rows} is ${rows} rows of ${columns} lights. This is unscored.`}</p>
+      <svg role="img" aria-label={`${height} rows with ${tens} blue lights and ${ones} amber lights in each row`} viewBox={`0 0 ${width * 10} ${height * 10}`} className="mx-auto my-5 w-full max-w-sm">
+        {Array.from({ length: width * height }, (_, i) => (
+          <circle key={i} cx={5 + (i % width) * 10} cy={5 + Math.floor(i / width) * 10} r="3.2" fill={i % width < tens ? '#a5e6ff' : '#ffce70'} />
+        ))}
+      </svg>
+      <p>Each row has <strong className="text-sky-200">{tens} blue lights</strong>{ones > 0 && <> and <strong className="text-amber-200">{ones} amber {ones === 1 ? 'light' : 'lights'}</strong></>}.</p>
+      <p className="mt-2">{model ? (width === 6 ? '2 × 5 = 10 and 2 × 1 = 2. Together, 10 + 2 = 12 lights.' : '3 × 10 = 30 and 3 × 2 = 6. Together, 30 + 6 = 36 lights.') : ones ? `Find ${height} × ${tens} and ${height} × ${ones}. Add the two groups. How many lights altogether?` : `Each row has ${tens / 10} ${tens === 10 ? 'ten' : 'tens'}. Count ${height} rows. How many lights altogether?`}</p>
+    </section>
   )
 }

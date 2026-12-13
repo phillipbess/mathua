@@ -322,6 +322,11 @@ type multGen struct {
 func (g *multGen) Generate(ctx generator.GeneratorContext) generator.Problem {
 	a := rand.Intn(g.maxA-g.minA+1) + g.minA
 	b := rand.Intn(g.maxB-g.minB+1) + g.minB
+	return MultiplicationProblem(a, b)
+}
+
+// MultiplicationProblem renders the same problem for an authored pair of factors.
+func MultiplicationProblem(a, b int) generator.Problem {
 	return generator.Problem{
 		Question:    fmt.Sprintf("\\(%d \\times %d = ?\\)", a, b),
 		Answer:      fmt.Sprintf("%d", a*b),

@@ -131,3 +131,25 @@ describe('QuizHost completion lifecycle', () => {
     expect(await screen.findByText(/quiz question 1 of 2/i)).toBeTruthy()
   })
 })
+
+it('keeps the assisted wall outside the score and replaces it in the same slot', async () => {
+  vi.mocked(startQuizSession).mockResolvedValue({
+    ...start, grade4: true, concept_id: 'arith.mult.double', question: '25 × 6',
+  })
+  vi.mocked(submitQuizAnswer)
+    .mockResolvedValueOnce({ done: false, practice: { rows: 6, columns: 25, draft: '', model: false } })
+    .mockResolvedValueOnce({ done: false, practice_correct: true, solution: '150', replacement: '27 × 6' })
+  render(<QuizHost />)
+  fireEvent.click(screen.getByRole('button', { name: /start quiz/i }))
+  fireEvent.click(await screen.findByRole('button', { name: /show a clue/i }))
+  const wall = await screen.findByRole('img', { name: /6 rows with 20 blue lights and 5 amber lights/i })
+  expect(wall.querySelectorAll('circle')).toHaveLength(150)
+  expect(screen.queryByText('Closed book')).toBeNull()
+  fireEvent.change(screen.getByLabelText('answer'), { target: { value: '150' } })
+  fireEvent.click(screen.getByRole('button', { name: /check answer/i }))
+  expect(await screen.findByText('27 × 6')).toBeTruthy()
+  expect(screen.getByText('Closed book')).toBeTruthy()
+  expect(screen.getByText('No answers scored yet')).toBeTruthy()
+  expect(screen.getByText(/quiz question 1 of 2/i)).toBeTruthy()
+  expect(screen.queryByRole('img')).toBeNull()
+})

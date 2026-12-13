@@ -389,6 +389,8 @@ export interface MathAnswerInputProps {
   /** Native mobile keyboard for text mode. Ignored by the math editor, which has its own keypad. */
   inputMode?: 'numeric' | 'text'
   focusRef?: MutableRefObject<MathFocusHandle | null>
+  /** Use the built-in text input for whole-number exercises. */
+  nativeNumber?: boolean
   /** Render the legacy SymbolPalette under a text-mode input. Off in math mode, where the keypad replaces it. */
   showPalette?: boolean
 }
@@ -407,6 +409,7 @@ export function MathAnswerInput({
   className,
   inputMode,
   focusRef,
+  nativeNumber = false,
   showPalette = true,
 }: MathAnswerInputProps) {
   const { editor, keyboard } = presentationForQuestion(gradingType, conceptId)
@@ -440,7 +443,7 @@ export function MathAnswerInput({
     rerender(n => n + 1)
   }, [value])
 
-  if (editor === 'text') {
+  if (nativeNumber || editor === 'text') {
     if (focusRef) focusRef.current = { focus: () => inputRef.current?.focus() }
     return (
       <div className={className}>

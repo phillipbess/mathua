@@ -395,12 +395,14 @@ type TopicSpeed struct {
 
 // QuizCompletion records one finished mastery-check quiz (Batch 1 gate).
 type QuizCompletion struct {
-	StudentID string `json:"student_id"`
+	// Positive ledger events following an exact completion boundary, when available.
+	earnedAfter *int
+	StudentID   string `json:"student_id"`
 	// CompletedAt is a high-resolution timestamp for new rows. Legacy rows may
 	// have second precision; the earned-XP gate handles that conservatively.
 	CompletedAt string `json:"completed_at"`
 	// XPTotal is the lifetime snapshot at completion, kept for audit. The gate
-	// itself uses positive xp_events since CompletedAt.
+	// itself uses positive xp_events after the completion.
 	XPTotal int `json:"xp_total"`
 }
 

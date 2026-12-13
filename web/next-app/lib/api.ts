@@ -1257,7 +1257,29 @@ export interface PracticeQuestion {
 	answer_input_mode?: 'numeric' | 'text'
 }
 
+type LanternFact = 'groups' | 'fact2' | 'fact3' | 'fact4' | 'fact6'
+export type LanternPage = {
+  step: LanternFact | `model-${LanternFact}` | `retry-${LanternFact}`
+    | 'pair4' | 'pair3' | 'tens' | 'units' | 'bundles' | 'explainTen' | 'check4' | 'smaller' | 'check3'
+    | 'amber' | 'total' | 'independent' | 'done' | 'pause' | 'quiz' | 'return'
+  rows?: number
+  width?: number
+  first?: string
+  assisted?: boolean
+}
+
+export async function checkLantern(step: LanternPage['step'], answer: string): Promise<{ correct?: boolean, lantern: LanternPage }> {
+  const res = await authedFetch(`${API_BASE}/api/study/lantern`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+    body: JSON.stringify({ step, answer }),
+  })
+  if (!res.ok) await throwWithResponse(res, 'Could not save practice')
+  return res.json()
+}
+
 export interface LessonPracticeRes {
+  lantern?: LanternPage
 	questions: PracticeQuestion[]
 	concept_id: string
 }
@@ -1301,8 +1323,9 @@ export interface LessonKpsRes {
 	diagram?: string
 }
 
-export async function getLessonPractice(conceptId: string, count = 5, opts?: { seed?: number; exclude?: string[]; difficulty?: number; kp_ordinal?: number }): Promise<LessonPracticeRes> {
+export async function getLessonPractice(conceptId: string, count = 5, opts?: { seed?: number; exclude?: string[]; difficulty?: number; kp_ordinal?: number; lantern?: boolean }): Promise<LessonPracticeRes> {
 	const params = new URLSearchParams({ count: String(count) })
+	if (opts?.lantern) params.set('lantern', '1')
 	if (opts?.seed) params.set('seed', String(opts.seed))
 	if (opts?.difficulty !== undefined) params.set('difficulty', String(opts.difficulty))
 	if (opts?.kp_ordinal) params.set('kp_ordinal', String(opts.kp_ordinal))
@@ -1600,7 +1623,19 @@ export async function submitReviewAnswer(
 
 // Quiz (actionable on the mastery-check schedule, 80% difficulty target, own
 // grading path, anonymous demo ungated)
+export interface ProductPractice {
+  rows: number
+  columns: number
+  draft: string
+  model: boolean
+}
+
 export interface QuizStartRes {
+  grade4?: boolean
+  practice?: ProductPractice
+  position?: number
+  correct_count?: number
+  answered?: number
 	session_id: string
 	student_id?: string
 	concept_id?: string
@@ -1616,6 +1651,10 @@ export interface QuizStartRes {
   questions_total?: number
 }
 export interface QuizAnswerRes {
+  practice?: ProductPractice
+  replacement?: string
+  practice_correct?: boolean
+  solution?: string
   done: boolean
   correct?: boolean
   // A verdict, or one of the grader's bare status tokens ("Not equivalent"). Never the
@@ -1677,10 +1716,10 @@ interface QuizAnswerBody {
 	student_id?: string
 }
 
-export async function submitQuizAnswer(sessionId: string, conceptId: string, answer: string, elapsed: number, dontKnow?: boolean): Promise<QuizAnswerRes> {
+export async function submitQuizAnswer(sessionId: string, conceptId: string, answer: string, elapsed: number, dontKnow?: boolean, product?: {question: string, clue: boolean}): Promise<QuizAnswerRes> {
 	const { getGuestId } = await import('./auth')
 	const headers = { 'Content-Type': 'application/json', ...getAuthHeaders() } satisfies Record<string, string>
-	const body: QuizAnswerBody & { dont_know: boolean } = { session_id: sessionId, concept_id: conceptId, answer, elapsed, dont_know: dontKnow ?? false }
+	const body: QuizAnswerBody & { dont_know: boolean } = { session_id: sessionId, concept_id: conceptId, answer, elapsed, dont_know: dontKnow ?? false, ...product }
 	const guestId = getGuestId()
 	if (guestId && !('Authorization' in headers)) body.student_id = guestId
 	const res = await authedFetch(`${API_BASE}/api/quiz/answer`, {

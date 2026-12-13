@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log"
+	"os"
 	"sort"
 	"strings"
 	"time"
@@ -16,7 +17,8 @@ import (
 )
 
 type SQLiteStore struct {
-	db *sql.DB
+	db     *sql.DB
+	grade4 bool
 
 	// creditProbe runs inside a projection transaction, immediately before the
 	// real due date is re-read. It exists only for tests: the conflict guard is
@@ -102,7 +104,7 @@ func NewSQLiteStore(path string) (*SQLiteStore, error) {
 		// concurrency tests use a file; pin in-memory stores to one connection.
 		db.SetMaxOpenConns(1)
 	}
-	store := &SQLiteStore{db: db}
+	store := &SQLiteStore{db: db, grade4: os.Getenv("MATHUA_GRADE4") == "1"}
 	if err := store.Migrate(); err != nil {
 		db.Close()
 		return nil, fmt.Errorf("migrate: %w", err)
@@ -113,6 +115,11 @@ func NewSQLiteStore(path string) (*SQLiteStore, error) {
 func (s *SQLiteStore) Migrate() error {
 	if _, err := s.db.Exec(schema); err != nil {
 		return err
+	}
+	if s.grade4 {
+		if _, err := s.db.Exec("ALTER TABLE quiz_completions ADD COLUMN xp_event_id INTEGER"); err != nil && !isDuplicateColumn(err) {
+			return err
+		}
 	}
 	return authMigrate(s.db)
 }
@@ -1565,7 +1572,7 @@ func (s *SQLiteStore) ResetProgress(studentID string) error {
 		{"DELETE FROM timed_quiz_baselines WHERE student_id = ?", []interface{}{studentID}},
 		{"DELETE FROM review_events WHERE student_id = ?", []interface{}{studentID}},
 		{"DELETE FROM student_remedial_queue WHERE student_id = ?", []interface{}{studentID}},
-		{"DELETE FROM server_sessions WHERE kind IN ('study_expected','study_plan') AND (key = ? OR key LIKE ? || '|%')", []interface{}{studentID, studentID}},
+		{"DELETE FROM server_sessions WHERE kind IN ('study_lantern','study_expected','study_plan') AND (key = ? OR key LIKE ? || '|%')", []interface{}{studentID, studentID}},
 		{"DELETE FROM xp_events WHERE student_id = ?", []interface{}{studentID}},
 		{"DELETE FROM effort_signals WHERE student_id = ?", []interface{}{studentID}},
 		{"DELETE FROM review_runs WHERE student_id = ?", []interface{}{studentID}},
@@ -1631,7 +1638,7 @@ func (s *SQLiteStore) DeleteAccount(studentID string) error {
 		{"DELETE FROM timed_quiz_baselines WHERE student_id = ?", []interface{}{studentID}},
 		{"DELETE FROM review_events WHERE student_id = ?", []interface{}{studentID}},
 		{"DELETE FROM student_remedial_queue WHERE student_id = ?", []interface{}{studentID}},
-		{"DELETE FROM server_sessions WHERE kind IN ('study_expected','study_plan','study_plan_prefs') AND (key = ? OR key LIKE ? || '|%')", []interface{}{studentID, studentID}},
+		{"DELETE FROM server_sessions WHERE kind IN ('study_lantern','study_expected','study_plan','study_plan_prefs') AND (key = ? OR key LIKE ? || '|%')", []interface{}{studentID, studentID}},
 		{"DELETE FROM question_reports WHERE reporter_id = ?", []interface{}{studentID}},
 		{"DELETE FROM announcement_reads WHERE student_id = ?", []interface{}{studentID}},
 		{"DELETE FROM announcement_views WHERE student_id = ?", []interface{}{studentID}},
@@ -2074,17 +2081,31 @@ func (s *SQLiteStore) UpsertTopicSpeed(ts *TopicSpeed) error {
 
 func (s *SQLiteStore) RecordQuizCompletion(studentID string, xpTotal int) error {
 	completedAt := time.Now().UTC().Format(time.RFC3339Nano)
-	if _, err := s.db.Exec(`INSERT INTO quiz_completions (student_id, completed_at, xp_total) VALUES (?, ?, ?)`, studentID, completedAt, xpTotal); err != nil {
+	query := `INSERT INTO quiz_completions (student_id, completed_at, xp_total) VALUES (?, ?, ?)`
+	if s.grade4 {
+		// Capture the boundary in the same SQLite write as the completion.
+		// Zero is a valid empty ledger. NULL identifies a legacy completion.
+		query = `INSERT INTO quiz_completions (student_id, completed_at, xp_total, xp_event_id)
+ VALUES (?1, ?2, ?3, (SELECT COALESCE(MAX(id),0) FROM xp_events WHERE student_id=?1))`
+	}
+	if _, err := s.db.Exec(query, studentID, completedAt, xpTotal); err != nil {
 		return fmt.Errorf("record quiz completion: %w", err)
 	}
 	return nil
 }
 
 func (s *SQLiteStore) LastQuizCompletion(studentID string) (*QuizCompletion, error) {
-	row := s.db.QueryRow(`SELECT student_id, completed_at, xp_total FROM quiz_completions WHERE student_id = ? ORDER BY id DESC LIMIT 1`, studentID)
+	earned := "NULL"
+	if s.grade4 {
+		earned = `CASE WHEN q.xp_event_id IS NOT NULL THEN
+ (SELECT COALESCE(SUM(amount),0) FROM xp_events
+ WHERE student_id=q.student_id AND id>q.xp_event_id AND amount>0) END`
+	}
+	row := s.db.QueryRow(`SELECT student_id, completed_at, xp_total, `+earned+`
+ FROM quiz_completions q WHERE student_id=? ORDER BY id DESC LIMIT 1`, studentID)
 	var qc QuizCompletion
 	var at sql.NullString
-	if err := row.Scan(&qc.StudentID, &at, &qc.XPTotal); err != nil {
+	if err := row.Scan(&qc.StudentID, &at, &qc.XPTotal, &qc.earnedAfter); err != nil {
 		if err == sql.ErrNoRows {
 			return nil, nil
 		}
