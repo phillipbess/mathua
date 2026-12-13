@@ -157,16 +157,17 @@ func cors(next http.HandlerFunc) http.HandlerFunc {
 }
 
 type Server struct {
-	grade4       bool
-	grade4QuizMu sync.Mutex
-	lanternMu    sync.Mutex
-	eng          *engine.Engine
-	repo         storage.Repository
-	auth         *auth.AuthService
-	diagSessions map[string]*diagnostic.Session
-	diagCreated  map[string]time.Time
-	quizSessions map[string]*quiz.Session
-	quizCreated  map[string]time.Time
+	grade4            bool
+	grade4QuizMu      sync.Mutex
+	grade4PlacementMu sync.Mutex
+	lanternMu         sync.Mutex
+	eng               *engine.Engine
+	repo              storage.Repository
+	auth              *auth.AuthService
+	diagSessions      map[string]*diagnostic.Session
+	diagCreated       map[string]time.Time
+	quizSessions      map[string]*quiz.Session
+	quizCreated       map[string]time.Time
 	// Admin triage sessions live in server_sessions (kind "admin"), not in
 	// memory: logins survive restarts and work behind a second replica.
 	// Diag/quiz sessions stay in memory by design (Fix 6): short-lived
@@ -565,12 +566,16 @@ func (s *Server) Register(mux *http.ServeMux) {
 	mux.HandleFunc("/api/learner/reports", logRequest(cors(s.authMiddleware(s.handleLearnerReport))))
 	mux.HandleFunc("/api/learner/reports/history", logRequest(cors(s.authMiddleware(s.handleLearnerReportHistory))))
 	mux.HandleFunc("/api/goal", logRequest(cors(s.authMiddleware(s.handleGoal))))
-	mux.HandleFunc("/api/goal/diagnostic", logRequest(cors(s.optionalAuthMiddleware(s.writeLimiter.middleware(s.handleGoalDiagnosticStart)))))
-	mux.HandleFunc("/api/goal/diagnostic/answer", logRequest(cors(s.optionalAuthMiddleware(s.writeLimiter.middleware(gradingTimeout(gradingDeadline, s.handleGoalDiagnosticAnswer))))))
-	mux.HandleFunc("/api/goal/diagnostic/skip", logRequest(cors(s.optionalAuthMiddleware(s.writeLimiter.middleware(s.handleGoalDiagnosticSkip)))))
-	mux.HandleFunc("/api/goal/diagnostic/retry", logRequest(cors(s.optionalAuthMiddleware(s.writeLimiter.middleware(s.handleGoalDiagnosticRetry)))))
-	mux.HandleFunc("/api/goal/diagnostic/resume", logRequest(cors(s.optionalAuthMiddleware(s.handleGoalDiagnosticResume))))
-	mux.HandleFunc("/api/goal/plan", logRequest(cors(s.optionalAuthMiddleware(s.writeLimiter.middleware(s.handleGoalPlan)))))
+	placement := s.optionalAuthMiddleware
+	if s.grade4 {
+		placement = s.familyPlacement
+	}
+	mux.HandleFunc("/api/goal/diagnostic", logRequest(cors(placement(s.writeLimiter.middleware(s.handleGoalDiagnosticStart)))))
+	mux.HandleFunc("/api/goal/diagnostic/answer", logRequest(cors(placement(s.writeLimiter.middleware(gradingTimeout(gradingDeadline, s.handleGoalDiagnosticAnswer))))))
+	mux.HandleFunc("/api/goal/diagnostic/skip", logRequest(cors(placement(s.writeLimiter.middleware(s.handleGoalDiagnosticSkip)))))
+	mux.HandleFunc("/api/goal/diagnostic/retry", logRequest(cors(placement(s.writeLimiter.middleware(s.handleGoalDiagnosticRetry)))))
+	mux.HandleFunc("/api/goal/diagnostic/resume", logRequest(cors(placement(s.handleGoalDiagnosticResume))))
+	mux.HandleFunc("/api/goal/plan", logRequest(cors(placement(s.writeLimiter.middleware(s.handleGoalPlan)))))
 	mux.HandleFunc("/api/weaknesses", logRequest(cors(s.authMiddleware(s.handleWeaknesses))))
 	mux.HandleFunc("/api/goals/xp", logRequest(cors(s.authMiddleware(s.handleSetDailyXPGoal))))
 	mux.HandleFunc("/api/account/reset", logRequest(cors(s.writeLimiter.middleware(s.authMiddleware(s.handleAccountReset)))))
@@ -586,7 +591,11 @@ func (s *Server) Register(mux *http.ServeMux) {
 	mux.HandleFunc("/api/reviews/due", logRequest(cors(s.authMiddleware(s.handleDueReviews))))
 	// GET /api/next, the one answer to "what should I do now?". Optional auth so a guest
 	// landing on the app gets the diagnostic recommendation rather than an error.
-	mux.HandleFunc("/api/next", logRequest(cors(s.optionalAuthMiddleware(s.handleNext))))
+	nextIdentity := s.optionalAuthMiddleware
+	if s.grade4 {
+		nextIdentity = s.authMiddleware
+	}
+	mux.HandleFunc("/api/next", logRequest(cors(nextIdentity(s.handleNext))))
 	mux.HandleFunc("/api/reviews/session", logRequest(cors(s.authMiddleware(s.writeLimiter.middleware(s.handleReviewsSession)))))
 	mux.HandleFunc("/api/reviews/answer", logRequest(cors(s.authMiddleware(s.writeLimiter.middleware(gradingTimeout(gradingDeadline, s.handleReviewsAnswer))))))
 	mux.HandleFunc("/api/timed-quiz", logRequest(cors(s.authMiddleware(s.handleTimedQuizSummary))))
@@ -606,6 +615,7 @@ func (s *Server) Register(mux *http.ServeMux) {
 	mux.HandleFunc("/api/lessons/", logRequest(cors(s.optionalAuthMiddleware(s.handleLessonConcept))))
 	if s.grade4 {
 		mux.HandleFunc("/api/study/lantern", logRequest(cors(s.optionalAuthMiddleware(s.writeLimiter.middleware(s.handleLanternGuide)))))
+		mux.HandleFunc("/api/study/scratch", logRequest(cors(s.authMiddleware(s.handleLanternScratch))))
 		mux.HandleFunc("/api/admin/lantern/evidence", logRequest(cors(s.requirePermission(admin.UsersRead, s.handleLanternEvidence))))
 		mux.HandleFunc("/api/admin/lantern/controls", logRequest(cors(s.requirePermission(admin.UsersRead, s.handleLanternControls))))
 	}
@@ -1085,6 +1095,13 @@ func (s *Server) withAnswerFormat(payload map[string]interface{}, cid string) ma
 	return payload
 }
 
+func (s *Server) placementQuestion(session *diagnostic.Session, payload map[string]interface{}, cid string) map[string]interface{} {
+	if s.grade4 {
+		payload["work_id"] = session.ProbeKey()
+	}
+	return s.withAnswerFormat(payload, cid)
+}
+
 func (s *Server) handleGoalDiagnosticStart(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, `{"error":"method not allowed"}`, 405)
@@ -1106,6 +1123,23 @@ func (s *Server) handleGoalDiagnosticStart(w http.ResponseWriter, r *http.Reques
 	if len(req.ConceptIDs) == 0 {
 		writeError(w, "concept_ids required", 400)
 		return
+	}
+	if s.grade4 {
+		if len(req.ConceptIDs) != 1 || req.ConceptIDs[0] != productConcept {
+			writeError(w, "Use your starting check from Home.", 400)
+			return
+		}
+		if sid, err := s.familyPlacementID(studentID); err != nil {
+			writeError(w, "Could not check your place. Try again.", 503)
+			return
+		} else if sid != "" {
+			s.resumePlacement(w, r, sid)
+			return
+		}
+		if _, complete, err := s.repo.DiagnosticCompletedAt(studentID); err != nil || complete {
+			writeError(w, "Return home to find your next task.", 409)
+			return
+		}
 	}
 	name := strings.TrimSpace(req.Name)
 	if studentID == "" {
@@ -1171,7 +1205,7 @@ func (s *Server) handleGoalDiagnosticStart(w http.ResponseWriter, r *http.Reques
 		writeJSON(w, map[string]interface{}{"session_id": session.ID, "done": true, "progress": prog})
 		return
 	}
-	writeJSON(w, s.withAnswerFormat(map[string]interface{}{
+	writeJSON(w, s.placementQuestion(session, map[string]interface{}{
 		"session_id":   session.ID,
 		"student_id":   studentID,
 		"concept_id":   question.ConceptID,
@@ -1192,6 +1226,7 @@ func (s *Server) handleGoalDiagnosticAnswer(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	var req struct {
+		Probe     string  `json:"work_id"`
 		SessionID string  `json:"session_id"`
 		ConceptID string  `json:"concept_id"`
 		Answer    string  `json:"answer"`
@@ -1226,26 +1261,19 @@ func (s *Server) handleGoalDiagnosticAnswer(w http.ResponseWriter, r *http.Reque
 	s.diagCreated[req.SessionID] = time.Now()
 	s.mu.Unlock()
 
-	// Grade against the stored problem (the one the user actually saw)
-	if session.LastProblem == nil {
-		// Session is already done, reject the answer
-		writeJSON(w, map[string]interface{}{
-			"done":     true,
-			"correct":  false,
-			"feedback": "diagnostic session already complete",
-		})
-		return
-	}
-	// The diagnostic has no attempt token in its wire format, so the pair of
-	// session and concept is the identity of one answer: the run never serves a
-	// concept twice. A retry after a timeout, a duplicate POST or a retry after
-	// a restart therefore replays the stored verdict instead of grading again.
+	// Family placement can serve two consecutive probes of one skill.
+	// A repeated POST belongs only to the question the child saw.
 	answerKey := session.ID + ":" + req.ConceptID
-	// Only a concept the session has already moved past can be a duplicate. A
-	// retry deliberately re-serves the same concept as a new question, and
-	// replaying it there would return the first attempt's verdict instead of
-	// grading the retry.
-	if req.ConceptID != session.LastConceptID {
+	repeated := req.ConceptID != session.LastConceptID
+	if s.grade4 {
+		if req.Probe == "" || len(req.Probe) > 180 || !strings.HasPrefix(req.Probe, req.ConceptID+".") {
+			writeError(w, "Reopen the current question.", 409)
+			return
+		}
+		answerKey = session.ID + ":probe:" + req.Probe
+		repeated = req.Probe != session.ProbeKey()
+	}
+	if repeated && (s.grade4 || session.LastProblem != nil) {
 		if raw, found, err := s.repo.DiagnosticAttemptResponse(answerKey); err != nil {
 			writeError(w, "failed to read the previous answer", 500)
 			return
@@ -1256,6 +1284,20 @@ func (s *Server) handleGoalDiagnosticAnswer(w http.ResponseWriter, r *http.Reque
 				return
 			}
 		}
+		if s.grade4 {
+			writeError(w, "Reopen the current question.", 409)
+			return
+		}
+	}
+	// Grade against the stored problem (the one the user actually saw)
+	if session.LastProblem == nil {
+		// Session is already done, reject the answer
+		writeJSON(w, map[string]interface{}{
+			"done":     true,
+			"correct":  false,
+			"feedback": "diagnostic session already complete",
+		})
+		return
 	}
 	if session.LastConceptID != "" && session.LastConceptID != req.ConceptID {
 		writeError(w, "concept_id does not match the current question", 400)
@@ -1346,13 +1388,17 @@ func (s *Server) handleGoalDiagnosticAnswer(w http.ResponseWriter, r *http.Reque
 		s.persistDiagnosticSession(session)
 		report := s.eng.DiagnosticReport(session)
 		prog := s.eng.DiagnosticProgress(session)
-		writeAssessmentVerdict(w, map[string]interface{}{
+		verdict := map[string]interface{}{
 			"done":     true,
 			"correct":  correct,
 			"feedback": explanation,
 			"report":   report,
 			"progress": prog,
-		})
+		}
+		if s.grade4 {
+			s.recordDiagnosticVerdict(answerKey, verdict)
+		}
+		writeAssessmentVerdict(w, verdict)
 		return
 	}
 	// Methodology gate, evaluated against the staged next question: the
@@ -1367,7 +1413,7 @@ func (s *Server) handleGoalDiagnosticAnswer(w http.ResponseWriter, r *http.Reque
 	// next question is staged. A crash after this line costs nothing.
 	s.persistDiagnosticSession(session)
 	prog := s.eng.DiagnosticProgress(session)
-	verdict := s.withAnswerFormat(map[string]interface{}{
+	verdict := s.placementQuestion(session, map[string]interface{}{
 		"done":            false,
 		"correct":         correct,
 		"feedback":        explanation,
@@ -1394,6 +1440,7 @@ func (s *Server) handleGoalDiagnosticSkip(w http.ResponseWriter, r *http.Request
 		return
 	}
 	var req struct {
+		Probe     string `json:"work_id"`
 		SessionID string `json:"session_id"`
 	}
 	if err := decodeJSON(w, r, &req); err != nil {
@@ -1414,6 +1461,10 @@ func (s *Server) handleGoalDiagnosticSkip(w http.ResponseWriter, r *http.Request
 			writeError(w, "diagnostic session does not belong to authenticated user", 403)
 			return
 		}
+	}
+	if s.grade4 && (req.Probe == "" || req.Probe != session.ProbeKey()) {
+		writeError(w, "Reopen the current question.", 409)
+		return
 	}
 	// Sliding expiry: skipping keeps a long diagnostic alive.
 	s.mu.Lock()
@@ -1473,7 +1524,7 @@ func (s *Server) handleGoalDiagnosticSkip(w http.ResponseWriter, r *http.Request
 	}
 	s.persistDiagnosticSession(session)
 	prog := s.eng.DiagnosticProgress(session)
-	writeJSON(w, s.withAnswerFormat(map[string]interface{}{
+	writeJSON(w, s.placementQuestion(session, map[string]interface{}{
 		"done":         false,
 		"correct":      false,
 		"feedback":     "Skipped, no evidence recorded.",
@@ -1498,6 +1549,7 @@ func (s *Server) handleGoalDiagnosticRetry(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	var req struct {
+		Probe     string `json:"work_id"`
 		SessionID string `json:"session_id"`
 		ConceptID string `json:"concept_id"`
 	}
@@ -1523,6 +1575,10 @@ func (s *Server) handleGoalDiagnosticRetry(w http.ResponseWriter, r *http.Reques
 			return
 		}
 	}
+	if s.grade4 && (req.Probe == "" || req.Probe != session.ProbeKey()) {
+		writeError(w, "Reopen the current question.", 409)
+		return
+	}
 	// Sliding expiry: retrying keeps a long diagnostic alive.
 	s.mu.Lock()
 	s.diagCreated[req.SessionID] = time.Now()
@@ -1535,7 +1591,7 @@ func (s *Server) handleGoalDiagnosticRetry(w http.ResponseWriter, r *http.Reques
 	}
 	s.persistDiagnosticSession(session)
 	prog := s.eng.DiagnosticProgress(session)
-	writeJSON(w, s.withAnswerFormat(map[string]interface{}{
+	writeJSON(w, s.placementQuestion(session, map[string]interface{}{
 		"done":         false,
 		"concept_id":   cid,
 		"concept_name": name,
@@ -1549,11 +1605,26 @@ func (s *Server) handleGoalDiagnosticRetry(w http.ResponseWriter, r *http.Reques
 // MA parity: the Diagnostic doesn't have to be completed at once, a paused
 // session resumes on its current question with coverage progress intact.
 func (s *Server) handleGoalDiagnosticResume(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet {
-		http.Error(w, `{"error":"method not allowed"}`, 405)
+	var sid string
+	if s.grade4 && r.Method == http.MethodPost {
+		var req struct {
+			ID string `json:"session_id"`
+		}
+		if err := decodeJSON(w, r, &req); err != nil {
+			writeError(w, "invalid request", 400)
+			return
+		}
+		sid = req.ID
+	} else if !s.grade4 && r.Method == http.MethodGet {
+		sid = r.URL.Query().Get("session_id")
+	} else {
+		writeError(w, "method not allowed", 405)
 		return
 	}
-	sid := r.URL.Query().Get("session_id")
+	s.resumePlacement(w, r, sid)
+}
+
+func (s *Server) resumePlacement(w http.ResponseWriter, r *http.Request, sid string) {
 	if sid == "" {
 		writeError(w, "session_id required", 400)
 		return
@@ -1611,7 +1682,7 @@ func (s *Server) handleGoalDiagnosticResume(w http.ResponseWriter, r *http.Reque
 	s.mu.Lock()
 	s.diagCreated[sid] = time.Now()
 	s.mu.Unlock()
-	writeJSON(w, s.withAnswerFormat(map[string]interface{}{
+	writeJSON(w, s.placementQuestion(session, map[string]interface{}{
 		"session_id":   sid,
 		"done":         false,
 		"concept_id":   cid,
@@ -1652,6 +1723,10 @@ func (s *Server) handleGoalPlan(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	if s.grade4 && !s.eng.IsDiagnosticComplete(session) {
+		writeError(w, "Finish the current check first.", 409)
+		return
+	}
 	session.Lock()
 	studentID := session.StudentID
 	attempts := make([]diagnostic.Attempt, len(session.Attempts))
@@ -1673,6 +1748,10 @@ func (s *Server) handleGoalPlan(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := s.repo.SetDiagnosticCompleted(studentID); err != nil {
+		if s.grade4 {
+			writeError(w, "Could not finish saving your check. Try again.", 503)
+			return
+		}
 		log.Printf("warning: failed to set diagnostic completed: %v", err)
 	}
 
@@ -2640,11 +2719,19 @@ func (s *Server) handleNext(w http.ResponseWriter, r *http.Request) {
 	}
 	resp, err := s.studyNext(studentID, exclude)
 	if err != nil {
+		if s.grade4 {
+			writeError(w, "Could not open your next task.", 503)
+			return
+		}
 		writeJSON(w, map[string]interface{}{
 			"primary":      nil,
 			"alternatives": []interface{}{},
 			"generatedAt":  time.Now().UTC(),
 		})
+		return
+	}
+	if s.grade4 && studentID != "" && len(exclude) == 0 {
+		s.writeFamilyHome(w, studentID, resp)
 		return
 	}
 	writeJSON(w, resp)
@@ -2789,6 +2876,10 @@ func (s *Server) handleReviewsSession(w http.ResponseWriter, r *http.Request) {
 		if s.resumeFamilyReview(w, studentID) {
 			return
 		}
+		if r.URL.Query().Get("resume") == "1" {
+			writeError(w, "This review has closed. Return to Learn.", 410)
+			return
+		}
 	}
 	sess, err := s.repo.CreateSession(studentID)
 	if err != nil {
@@ -2873,6 +2964,11 @@ func (s *Server) handleReviewsAnswer(w http.ResponseWriter, r *http.Request) {
 		}
 		writeError(w, "failed to submit answer", 500)
 		return
+	}
+	if familyCheck {
+		if err := s.clearReviewScratch(studentID, req.AttemptID); err != nil {
+			log.Print("could not clear an inactive review draft")
+		}
 	}
 	next, err := s.eng.NextReviewQuestion(req.SessionID, studentID)
 	if errors.Is(err, engine.ErrNoFreshReview) {
@@ -4485,6 +4581,11 @@ func (s *Server) handleQuizSession(w http.ResponseWriter, r *http.Request) {
 	if studentID == "" {
 		studentID = req.StudentID
 	}
+	resumeOnly := s.grade4 && r.URL.Query().Get("resume") == "1"
+	if resumeOnly && authStudentID == "" {
+		writeError(w, "Reopen your saved check from Home.", 401)
+		return
+	}
 	if studentID != "" && !s.ownsStudentID(r, studentID) {
 		writeError(w, "student_id not permitted", 403)
 		return
@@ -4504,7 +4605,7 @@ func (s *Server) handleQuizSession(w http.ResponseWriter, r *http.Request) {
 		s.mu.Lock()
 		existing := s.liveQuizSessionLocked(studentID)
 		s.mu.Unlock()
-		if s.grade4 && req.ResumeID != "" && (existing == nil || existing.ID != req.ResumeID) {
+		if (resumeOnly && existing == nil) || (s.grade4 && req.ResumeID != "" && (existing == nil || existing.ID != req.ResumeID)) {
 			writeError(w, "That check has closed. Return to Learn.", 410)
 			return
 		}

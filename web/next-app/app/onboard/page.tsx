@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useEffectEvent, useRef } from 'react'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import { useTheme } from '../../hooks/useTheme'
@@ -25,12 +25,29 @@ import {
   toSubmitError,
   type SubmitError,
 } from '../../components/SubmitErrorBlock'
-import { ensureGuestId, setUserInfo, getUserInfo } from '../../lib/auth'
+import {
+  ensureGuestId,
+  ensureGuestToken,
+  getGuestId,
+  getToken,
+  setUserInfo,
+  getUserInfo,
+} from '../../lib/auth'
 import { concepts as conceptsData } from '../../lib/conceptData'
 import { scopeSize } from '../../lib/diagnosticScope'
 import type { MathFocusHandle } from '@/components/math/MathInput'
 import { domainOrder, type DomainInfo } from './domains'
-import { DiagnosticStep, ResultsStep, WelcomeStep } from './steps'
+import {
+  DiagnosticStep,
+  FamilyResultsStep,
+  FamilyWelcomeStep,
+  ResultsStep,
+  WelcomeStep,
+} from './steps'
+import nightfall from './Nightfall.module.css'
+
+const FAMILY_GOAL_CONCEPTS = ['arith.mult.double']
+const FAMILY_STORAGE_PREFIX = 'mathua_family_placement:'
 
 type Step = 'welcome' | 'diagnostic' | 'results'
 
@@ -129,22 +146,102 @@ function isStoredDemo(): boolean {
   }
 }
 
+interface StoredSession {
+  sid: string
+  step: string
+}
+
+interface FamilyStoredPayload {
+  sid: string
+  step: string
+  at: number
+}
+
+function currentFamilyOwnerId(): string {
+  try {
+    if (getToken()) {
+      return getUserInfo()?.student_id?.trim() || ''
+    }
+    return getGuestId()?.trim() || ''
+  } catch {
+    return ''
+  }
+}
+
+function familyStorageKey(ownerId: string): string {
+  return ownerId ? `${FAMILY_STORAGE_PREFIX}${ownerId}` : ''
+}
+
+function readFamilySession(ownerId: string): StoredSession {
+  const key = familyStorageKey(ownerId)
+  if (!key) return { sid: '', step: '' }
+  for (const store of [localStorage, sessionStorage]) {
+    try {
+      const raw = store.getItem(key)
+      if (!raw) continue
+      const parsed = JSON.parse(raw) as Partial<FamilyStoredPayload>
+      const at = typeof parsed.at === 'number' ? parsed.at : 0
+      if (at && Date.now() - at >= RESUME_TTL_MS) {
+        store.removeItem(key)
+        continue
+      }
+      if (typeof parsed.sid === 'string' && parsed.sid) {
+        return {
+          sid: parsed.sid,
+          step: typeof parsed.step === 'string' ? parsed.step : '',
+        }
+      }
+    } catch { /* storage unavailable */ }
+  }
+  return { sid: '', step: '' }
+}
+
+function storeFamilySession(ownerId: string, sid: string, step: string): void {
+  const key = familyStorageKey(ownerId)
+  if (!key) return
+  const raw = JSON.stringify({ sid, step, at: Date.now() })
+  try { sessionStorage.setItem(key, raw) } catch { /* storage unavailable */ }
+  try { localStorage.setItem(key, raw) } catch { /* storage unavailable */ }
+}
+
+function clearFamilySession(ownerId: string): void {
+  const key = familyStorageKey(ownerId)
+  if (!key) return
+  try { sessionStorage.removeItem(key) } catch { /* storage unavailable */ }
+  try { localStorage.removeItem(key) } catch { /* storage unavailable */ }
+}
+
+function clearFamilyStep(ownerId: string): void {
+  const existing = readFamilySession(ownerId)
+  if (!existing.sid) return
+  storeFamilySession(ownerId, existing.sid, '')
+}
+
 // A guest run is saved under the browser's persistent guest id. Signup adopts
 // that same row, so the diagnostic and its attempts survive account creation.
 // The demo flag still means "not yet an account", not "will be discarded".
 const DEMO_KEY = 'mathua_onboard_demo'
 
 export default function OnboardPage() {
+  const isFamily = process.env.MATHUA_GRADE4 === '1'
   const { mounted } = useTheme()
   const { push } = useRouter()
 
   const [step, setStep] = useState<Step>('welcome')
   const [loading, setLoading] = useState(false)
   const [confirming, setConfirming] = useState(false)
+  const [familyError, setFamilyError] = useState('')
+  const [resumeApplied, setResumeApplied] = useState(false)
+  const familyOwnerRef = useRef('')
+  const serverDoneRef = useRef(false)
 
   const [domains, setDomains] = useState<DomainInfo[]>([])
 
   const sessionId = useRef('')
+  const pendingProbe = useRef<string | undefined>(undefined)
+  function probeArgs(): [] | [string] {
+    return isFamily && pendingProbe.current ? [pendingProbe.current] : []
+  }
   const onboardInputRef = useRef<MathFocusHandle | null>(null)
   const [question, setQuestion] = useState('')
   const conceptId = useRef('')
@@ -183,8 +280,20 @@ export default function OnboardPage() {
 
   const [plan, setPlan] = useState<GoalPlanRes | null>(null)
 
+  const resumeOnEntry = useEffectEvent((sid: string) => { void resumeDiagnostic(sid) })
   useEffect(() => {
     if (!mounted) return
+    if (isFamily) {
+      const ownerId = currentFamilyOwnerId()
+      familyOwnerRef.current = ownerId
+      const stored = readFamilySession(ownerId)
+      setHasPaused(Boolean(stored.sid))
+      setDemo(false)
+      if (stored.step === 'diagnostic' && stored.sid) {
+        resumeOnEntry(stored.sid)
+      }
+      return
+    }
     const map = new Map<string, string[]>()
     for (const c of conceptsData) {
       const list = map.get(c.domain) || []
@@ -208,9 +317,39 @@ export default function OnboardPage() {
     setHasPaused(!!saved)
     setDemo(isStoredDemo())
     if (activeStep === 'diagnostic' && saved) {
-      void resumeDiagnostic(saved)
+      resumeOnEntry(saved)
     }
-  }, [mounted])
+  }, [mounted, isFamily])
+
+  useEffect(() => {
+    if (!mounted || !isFamily) return
+    function syncProfile() {
+      const nextOwner = currentFamilyOwnerId()
+      if (nextOwner === familyOwnerRef.current) return
+      familyOwnerRef.current = nextOwner
+      sessionId.current = ''
+      serverDoneRef.current = false
+      pendingNext.current = null
+      const stored = readFamilySession(nextOwner)
+      setHasPaused(Boolean(stored.sid))
+      setResumeApplied(false)
+      setStep('welcome')
+      setQuestion('')
+      setAnswerInput('')
+      setLastResult(null)
+      setSubmitError(null)
+      setPlanError('')
+      setFamilyError('')
+      setFinished(false)
+      setPlan(null)
+    }
+    window.addEventListener('auth-changed', syncProfile)
+    window.addEventListener('storage', syncProfile)
+    return () => {
+      window.removeEventListener('auth-changed', syncProfile)
+      window.removeEventListener('storage', syncProfile)
+    }
+  }, [mounted, isFamily])
 
   // A paused run covers the domains it was started on. Changing the scope makes
   // that run no longer the one being asked for, so it is forgotten rather than
@@ -260,8 +399,18 @@ export default function OnboardPage() {
   // only in which call opened it, and a field added to one but not the other is
   // a bug that would only appear for guests.
   function beginSession(res: GoalDiagStartRes) {
+    pendingProbe.current = res.work_id
     sessionId.current = res.session_id
-    storeSession(res.session_id, 'diagnostic')
+    serverDoneRef.current = false
+    if (isFamily) {
+      const ownerId = currentFamilyOwnerId()
+      familyOwnerRef.current = ownerId
+      storeFamilySession(ownerId, res.session_id, 'diagnostic')
+      setFamilyError('')
+      setResumeApplied(false)
+    } else {
+      storeSession(res.session_id, 'diagnostic')
+    }
     setHasPaused(true)
     setQuestion(res.question || '')
     conceptId.current = res.concept_id || ''
@@ -283,7 +432,62 @@ export default function OnboardPage() {
     setStep('diagnostic')
   }
 
+  async function ensureFamilyAuth(): Promise<boolean> {
+    if (getToken()) return true
+    try {
+      const guestToken = await ensureGuestToken()
+      return Boolean(guestToken)
+    } catch {
+      return false
+    }
+  }
+
   async function startDiagnostic() {
+    if (isFamily) {
+      setLoading(true)
+      setFamilyError('')
+      setResumeApplied(false)
+      serverDoneRef.current = false
+      try {
+        const authed = await ensureFamilyAuth()
+        if (!authed) {
+          setFamilyError('Could not connect to start your check. Check your connection and try again.')
+          return
+        }
+        const ownerId = currentFamilyOwnerId()
+        familyOwnerRef.current = ownerId
+        const res = await startGoalDiagnostic(FAMILY_GOAL_CONCEPTS)
+        if (res.done) {
+          if (res.session_id) {
+            sessionId.current = res.session_id
+            serverDoneRef.current = true
+            storeFamilySession(ownerId, res.session_id, 'diagnostic')
+            setHasPaused(true)
+            setQuestion('')
+            setLastResult(null)
+            setSubmitError(null)
+            setPlanError('')
+            setFinished(true)
+            setStep('diagnostic')
+            await fetchPlan(res.session_id)
+          } else {
+            clearFamilySession(ownerId)
+            setHasPaused(false)
+            setResumeApplied(true)
+            setFamilyError('No check session was returned, so no results were created. Head to Learn to see your next task.')
+          }
+          return
+        }
+        setDemo(false)
+        setNeedsName(false)
+        beginSession(res)
+      } catch {
+        setFamilyError('Could not start your check right now. Please try again.')
+      } finally {
+        setLoading(false)
+      }
+      return
+    }
     const ids = selectedConceptIds()
     if (ids.length === 0) return
     setLoading(true)
@@ -331,6 +535,87 @@ export default function OnboardPage() {
   }
 
   async function resumeDiagnostic(savedSid?: string) {
+    if (isFamily) {
+      const ownerId = currentFamilyOwnerId()
+      familyOwnerRef.current = ownerId
+      const sid = savedSid || readFamilySession(ownerId).sid
+      if (!sid) return
+      setLoading(true)
+      setFamilyError('')
+      try {
+        const authed = await ensureFamilyAuth()
+        if (!authed) {
+          setStep('welcome')
+          setHasPaused(true)
+          setFamilyError('Could not connect to resume your check. Your place is saved; try again when ready.')
+          return
+        }
+        const data = await resumeGoalDiagnostic(sid)
+        pendingProbe.current = data.work_id
+        if (data.done) {
+          sessionId.current = sid
+          serverDoneRef.current = true
+          storeFamilySession(ownerId, sid, 'diagnostic')
+          setHasPaused(true)
+          setQuestion('')
+          setLastResult(null)
+          setAnswerInput('')
+          pendingNext.current = null
+          setSubmitError(null)
+          setPlanError('')
+          setFinished(true)
+          setStep('diagnostic')
+          await fetchPlan(sid)
+          return
+        }
+        serverDoneRef.current = false
+        storeFamilySession(ownerId, sid, 'diagnostic')
+        sessionId.current = sid
+        setResumeApplied(false)
+        setQuestion(data.question || '')
+        conceptId.current = data.concept_id || ''
+        questionShownAt.current = Date.now()
+        setConceptName(data.concept_name || '')
+        setAnswerFormat(formatForQuestion(data))
+        if (data.progress) {
+          setProgress(data.progress)
+          setQuestionCount(data.progress.answered + 1)
+        }
+        setLastResult(null)
+        setAnswerInput('')
+        pendingNext.current = null
+        setSubmitError(null)
+        setPlanError('')
+        setFinished(false)
+        setSkipCount(0)
+        setRetryAvailable(false)
+        setRetryConcept('')
+        setStep('diagnostic')
+      } catch (err) {
+        const status = getErrorStatus(err)
+        if (status === 404) {
+          clearFamilySession(ownerId)
+          setHasPaused(false)
+          setResumeApplied(true)
+          setStep('welcome')
+          setFamilyError('')
+        } else if (status === 410) {
+          clearFamilySession(ownerId)
+          setHasPaused(false)
+          setResumeApplied(false)
+          setStep('welcome')
+          setFamilyError('Your earlier check expired. Tap Begin to start a fresh check.')
+        } else {
+          setStep('welcome')
+          setHasPaused(true)
+          setResumeApplied(false)
+          setFamilyError('Could not resume right now because the service is unavailable. Tap Resume to try again.')
+        }
+      } finally {
+        setLoading(false)
+      }
+      return
+    }
     let sid = savedSid || ''
     if (!sid) sid = readStoredSession().sid
     if (!sid) return
@@ -379,7 +664,7 @@ export default function OnboardPage() {
   async function submitAnswer(dontKnow = false) {
     // One answer per question. The field's Enter listener can call this while the
     // previous submit is in flight or its feedback is showing.
-    if (loading || lastResult) return
+    if (loading || lastResult || finished) return
     if (!dontKnow && !answerInput.trim()) return
     setLoading(true)
     setSubmitError(null)
@@ -387,13 +672,15 @@ export default function OnboardPage() {
     try {
       const answer = dontKnow ? '' : answerInput.trim()
       const elapsed = Math.max(0.5, (Date.now() - (questionShownAt.current ?? Date.now())) / 1000)
-      const data = await submitGoalAnswer(sessionId.current, conceptId.current, answer, elapsed, dontKnow)
+      const data = await submitGoalAnswer(sessionId.current, conceptId.current, answer, elapsed, dontKnow, ...probeArgs())
+      pendingProbe.current = data.work_id
       const correct = data.correct || false
       // An admitted unknown is not a wrong answer, so it does not get the wrong answer's words.
       // This step renders the feedback and no separate verdict line, so the label goes here.
       if (data.progress) setProgress(data.progress)
 
       if (data.done) {
+        serverDoneRef.current = true
         setFinished(true)
         // The plan request can take its whole timeout, and leaving the loading
         // flag set makes every control look dead once the last answer is in.
@@ -439,7 +726,7 @@ export default function OnboardPage() {
       // the final answer committed but its response was lost: the server deleted
       // the finished session and the retry has nothing to answer. Ask for the
       // plan before calling a completed run a failure.
-      if ((e as { status?: number } | null)?.status === 404) {
+      if (!isFamily && (e as { status?: number } | null)?.status === 404) {
         try {
           const planRes = await getGoalPlan(sessionId.current)
           if (!planRes) throw new Error('no plan to recover')
@@ -457,21 +744,55 @@ export default function OnboardPage() {
           // offers the restart, which is the only honest option left.
         }
       }
+      if (isFamily && getErrorStatus(e) === 404) {
+        clearFamilySession(familyOwnerRef.current || currentFamilyOwnerId())
+        setHasPaused(false)
+        setResumeApplied(true)
+        setStep('welcome')
+        setFamilyError('')
+        setLoading(false)
+        return
+      }
       setSubmitError(toSubmitError(e, 'Failed to submit answer.'))
       setLoading(false)
     }
   }
 
-  async function fetchPlan() {
+  async function fetchPlan(explicitSid?: string) {
     setPlanError('')
+    const sid = explicitSid || sessionId.current
+    if (isFamily) {
+      if (!sid) {
+        setPlanError('No active check session is available to finish.')
+        setLoading(false)
+        return
+      }
+      if (!serverDoneRef.current) {
+        setPlanError('Cannot apply starting check results before the server finishes the check.')
+        setLoading(false)
+        return
+      }
+    }
     try {
-      const planRes = await getGoalPlan(sessionId.current)
+      const planRes = await getGoalPlan(sid)
       setPlan(planRes)
       setStep('results')
-      clearStoredSession()
+      if (isFamily) clearFamilySession(familyOwnerRef.current || currentFamilyOwnerId())
+      else clearStoredSession()
       setHasPaused(false)
     } catch (e) {
-      setPlanError(getErrorMessage(e) || 'Could not generate plan.')
+      const status = getErrorStatus(e)
+      if (isFamily && status === 404) {
+        clearFamilySession(familyOwnerRef.current || currentFamilyOwnerId())
+        setHasPaused(false)
+        setResumeApplied(true)
+        setStep('welcome')
+        setFamilyError('')
+      } else if (isFamily && (status === 405 || status === 501)) {
+        setPlanError('This server does not support finishing the starting check right now.')
+      } else {
+        setPlanError(getErrorMessage(e) || 'Could not generate plan.')
+      }
     } finally {
       setLoading(false)
     }
@@ -496,7 +817,8 @@ export default function OnboardPage() {
     setLoading(true)
     setSubmitError(null)
     try {
-      const data = await retryGoalQuestion(sessionId.current, retryConcept)
+      const data = await retryGoalQuestion(sessionId.current, retryConcept, ...probeArgs())
+      pendingProbe.current = data.work_id
       setRetryAvailable(false)
       setRetryConcept('')
       pendingNext.current = null
@@ -519,9 +841,11 @@ export default function OnboardPage() {
     setLoading(true)
     setSubmitError(null)
     try {
-      const data = await skipGoalQuestion(sessionId.current)
+      const data = await skipGoalQuestion(sessionId.current, ...probeArgs())
+      pendingProbe.current = data.work_id
       setSkipCount(c => c + 1)
       if (data.done) {
+        serverDoneRef.current = true
         setFinished(true)
         setLastResult({ correct: false, feedback: 'Skipped, no evidence recorded.' })
         setTimeout(() => {
@@ -538,6 +862,7 @@ export default function OnboardPage() {
   }
 
   function restartDiagnostic() {
+    serverDoneRef.current = false
     setSubmitError(null)
     setPlanError('')
     setSkipCount(0)
@@ -577,49 +902,61 @@ export default function OnboardPage() {
     if (user) {
       setUserInfo({ ...user, diagnostic_completed: true })
     }
-    push('/profile')
+    push(isFamily ? '/learn' : '/profile')
   }
 
   if (!mounted) return <div style={{ background: 'var(--bg)', minHeight: '100vh' }} />
 
   return (
     <AppShell>
-      <div className="max-w-container mx-auto px-4 sm:px-6 pb-[calc(80px+env(safe-area-inset-bottom))] lg:pb-0 overflow-x-hidden min-w-0">
-        <section className="pt-8 min-w-0 overflow-hidden">
-          {step !== 'welcome' && (
-            <span className="flex mb-4">
+      <div className={isFamily ? 'nightfall-study' : 'max-w-container mx-auto px-4 sm:px-6 pb-[calc(80px+env(safe-area-inset-bottom))] lg:pb-0 overflow-x-hidden min-w-0'}>
+        <section className={isFamily ? 'mx-auto max-w-[560px]' : 'pt-8 min-w-0 overflow-hidden'}>
+          {(step === 'diagnostic' || (!isFamily && step !== 'welcome')) && (
+            <span className={isFamily ? 'flex' : 'flex mb-4'}>
               <button
                 type="button"
                 onClick={() => {
-                  clearStoredStep()
+                  if (isFamily) clearFamilyStep(familyOwnerRef.current || currentFamilyOwnerId())
+                  else clearStoredStep()
                   setStep('welcome')
                 }}
-                className="text-mathua-secondary text-sm hover:text-mathua-primary"
+                className={isFamily ? nightfall.backButton : 'text-mathua-secondary text-sm hover:text-mathua-primary'}
               >
-                ← Back
+                {isFamily ? "Pause check" : "← Back"}
               </button>
             </span>
           )}
 
           {step === 'welcome' && (
-            <WelcomeStep
-              domains={domains}
-              loading={loading}
-              hasPaused={hasPaused}
-              selectedCount={scopeCount()}
-              confirming={confirming}
-              onToggle={toggleDomain}
-              onSelectAll={selectAll}
-              onStart={() => setConfirming(true)}
-              onResume={resumeDiagnostic}
-              onBegin={() => { setConfirming(false); void startDiagnostic() }}
-              onCancel={() => setConfirming(false)}
-              needsName={needsName}
-              demoName={demoName}
-              onDemoName={setDemoName}
-              onStartDemo={() => { void startDemo() }}
-              onCancelDemo={() => setNeedsName(false)}
-            />
+            isFamily ? (
+              <FamilyWelcomeStep
+                loading={loading}
+                hasPaused={hasPaused}
+                alreadyApplied={resumeApplied}
+                errorMessage={familyError}
+                onBegin={() => { void startDiagnostic() }}
+                onResume={() => { void resumeDiagnostic() }}
+              />
+            ) : (
+              <WelcomeStep
+                domains={domains}
+                loading={loading}
+                hasPaused={hasPaused}
+                selectedCount={scopeCount()}
+                confirming={confirming}
+                onToggle={toggleDomain}
+                onSelectAll={selectAll}
+                onStart={() => setConfirming(true)}
+                onResume={resumeDiagnostic}
+                onBegin={() => { setConfirming(false); void startDiagnostic() }}
+                onCancel={() => setConfirming(false)}
+                needsName={needsName}
+                demoName={demoName}
+                onDemoName={setDemoName}
+                onStartDemo={() => { void startDemo() }}
+                onCancelDemo={() => setNeedsName(false)}
+              />
+            )
           )}
 
           {step === 'diagnostic' && (
@@ -650,11 +987,16 @@ export default function OnboardPage() {
               retryAvailable={retryAvailable}
               onRetryQuestion={() => { void retryQuestion() }}
               onRetryPlan={() => { setLoading(true); void fetchPlan() }}
+              family={isFamily}
             />
           )}
 
           {step === 'results' && plan && (
-            <ResultsStep plan={plan} onStartPractice={finishOnboarding} demo={demo} />
+            isFamily ? (
+              <FamilyResultsStep onStartPractice={finishOnboarding} />
+            ) : (
+              <ResultsStep plan={plan} onStartPractice={finishOnboarding} demo={demo} />
+            )
           )}
         </section>
       </div>

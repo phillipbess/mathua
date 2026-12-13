@@ -1,0 +1,117 @@
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import ParentPage from '../app/family/page'
+import FamilyEntry from '../components/nightfall/FamilyEntry'
+import { getNext, login } from '../lib/api'
+import { authedFetch } from '../lib/auth'
+
+vi.mock('next/navigation', () => ({ usePathname: () => '/family', notFound: () => { throw new Error('No family page') } }))
+vi.mock('../lib/api', async importOriginal => ({
+  ...await importOriginal<typeof import('../lib/api')>(), getNext: vi.fn(), login: vi.fn(),
+}))
+vi.mock('../lib/auth', async importOriginal => ({
+  ...await importOriginal<typeof import('../lib/auth')>(), authedFetch: vi.fn(),
+}))
+
+const next = vi.mocked(getNext)
+const request = vi.mocked(authedFetch)
+const primary = {
+  id: 'arith.add.four_digit', conceptId: 'arith.add.four_digit', kind: 'learn' as const, conceptTitle: 'Four-digit addition',
+  reason: 'new' as const, priority: 1, action: { type: 'learn' as const, href: '/learn?concept=arith.add.four_digit' },
+  detail: '', badge: '', cta: '',
+}
+const queue = { primary, generatedAt: '', alternatives: [primary] }
+
+beforeEach(() => {
+  vi.stubEnv('MATHUA_GRADE4', '1')
+  localStorage.setItem('mathua_guest_id', 'local_learner')
+  localStorage.setItem('mathua_guest_token', 'local_bearer')
+})
+afterEach(() => {
+  vi.restoreAllMocks()
+  vi.resetAllMocks()
+  vi.unstubAllEnvs()
+  localStorage.clear()
+  delete document.documentElement.dataset.nightfallQuiet
+})
+
+describe('Nightfall home', () => {
+  function show() { return render(<FamilyEntry ready offline={false} reconnect={() => {}} />) }
+  it('waits for identity, then shows only the actual recommendation', async () => {
+    next.mockResolvedValue(queue)
+    const page = render(<FamilyEntry ready={false} offline={false} reconnect={() => {}} />)
+    expect(next).not.toHaveBeenCalled()
+    page.rerender(<FamilyEntry ready offline={false} reconnect={() => {}} />)
+    expect(await screen.findByRole('link')).toHaveAttribute('href', primary.action.href)
+    expect(screen.getByRole('heading')).toHaveTextContent(primary.conceptTitle)
+    expect(next).toHaveBeenCalledTimes(1)
+  })
+  it('resumes a saved wall without naming the following topic', async () => {
+    next.mockResolvedValue({ ...queue, family: { resume: 'practice', href: '/learn?concept=arith.mult.double' } })
+    show()
+    expect(await screen.findByRole('link', { name: 'Resume' })).toHaveAttribute('href', '/learn?concept=arith.mult.double')
+    expect(screen.queryByText('Four-digit addition')).toBeNull()
+  })
+  it.each(['paused', 'graph'])('does not offer alternatives on a %s decision', async id => {
+    next.mockResolvedValue({ ...queue, primary: { ...primary, id } })
+    show()
+    await screen.findByRole('heading')
+    expect(screen.queryByRole('link')).toBeNull()
+    expect(screen.queryByText(/all learned|mastered/i)).toBeNull()
+  })
+  it('retries a broken recommendation without claiming completion', async () => {
+    next.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(queue)
+    show()
+    const retry = await screen.findByRole('button', { name: 'Try again' })
+    expect(screen.queryByText(/all learned|nothing due/i)).toBeNull()
+    fireEvent.click(retry)
+    expect(await screen.findByRole('link')).toHaveAttribute('href', primary.action.href)
+  })
+  it('blocks a foreign destination', async () => {
+    next.mockResolvedValue({ ...queue, primary: { ...primary, action: { type: 'learn', href: '//example.invalid/learn' } } })
+    show()
+    await screen.findByRole('button', { name: 'Try again' })
+    expect(screen.queryByRole('link')).toBeNull()
+  })
+})
+
+describe('Private parent access', () => {
+  const tabs = async (role: string) => {
+    vi.mocked(login).mockResolvedValue({ token: 'parent_bearer' } as Awaited<ReturnType<typeof login>>)
+    request.mockResolvedValueOnce(Response.json({ role })).mockResolvedValueOnce(Response.json({ dimensions: [] }))
+    render(<ParentPage />)
+    fireEvent.change(screen.getByLabelText('Parent username'), { target: { value: 'parent' } })
+    fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'example' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Open parent access' }))
+    await waitFor(() => expect(request).toHaveBeenCalledTimes(1))
+  }
+
+  it('does not grant an ordinary account a report', async () => {
+    await tabs('student')
+    expect(await screen.findByRole('alert')).toBeVisible()
+    expect(screen.queryByText('View lesson progress')).toBeNull()
+    expect(localStorage.getItem('mathua_guest_token')).toBe('local_bearer')
+  })
+
+  it.each(['hidden', 'profile', 'leave'])('locks when the view changes (%s)', async change => {
+    await tabs('owner')
+    fireEvent.click(await screen.findByRole('button', { name: 'View lesson progress' }))
+    await waitFor(() => expect(request).toHaveBeenCalledTimes(2))
+    await screen.findByRole('region', { name: 'Lantern lesson progress' })
+    const [, init] = request.mock.calls[1]
+    expect(new Headers(init?.headers).get('Authorization')).toBe('Bearer parent_bearer')
+    expect(JSON.parse(String(init?.body))).toEqual({ student_id: 'local_learner' })
+    expect(localStorage.getItem('mathua_token')).toBeNull()
+    expect(localStorage.getItem('mathua_user')).toBeNull()
+    if (change === 'hidden') vi.spyOn(document, 'hidden', 'get').mockReturnValue(true)
+    act(() => {
+      if (change === 'hidden') document.dispatchEvent(new Event('visibilitychange'))
+      else window.dispatchEvent(new Event(change === 'profile' ? 'auth-changed' : 'pagehide'))
+    })
+    const area = within(screen.getByRole('main'))
+    expect(await area.findByLabelText('Password')).toHaveValue('')
+    expect(area.queryByRole('button', { name: 'Lock' })).toBeNull()
+    expect(area.queryByRole('region', { name: 'Lantern lesson progress' })).toBeNull()
+    expect(localStorage.getItem('mathua_guest_token')).toBe('local_bearer')
+  })
+})

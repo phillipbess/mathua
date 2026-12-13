@@ -632,6 +632,7 @@ export async function signup(name: string, username: string, password: string, e
 
 export async function login(username: string, password: string, turnstileToken = ''): Promise<AuthRes> {
 	const res = await authedFetch(`${API_BASE}/api/auth/login`, {
+		...(process.env.MATHUA_GRADE4 === '1' ? { withoutSession: true } : {}),
 		method: 'POST',
 		headers: { 'Content-Type': 'application/json' },
 		body: JSON.stringify({ username, password, turnstile_token: turnstileToken }),
@@ -658,6 +659,7 @@ export interface DiagnosticProgress {
 }
 
 export interface GoalDiagStartRes {
+  work_id?: string
   session_id: string
   student_id?: string
   concept_id?: string
@@ -671,6 +673,7 @@ export interface GoalDiagStartRes {
 }
 
 export interface GoalDiagAnswerRes {
+  work_id?: string
   done: boolean
   correct?: boolean
   feedback?: string
@@ -738,6 +741,7 @@ export async function submitGoalAnswer(
 	answer: string,
 	elapsed: number,
 	dontKnow?: boolean,
+	probe?: string,
 ): Promise<GoalDiagAnswerRes> {
 	const res = await authedFetch(`${API_BASE}/api/goal/diagnostic/answer`, {
 		// The server records each verdict in diagnostic_answers, keyed by session
@@ -755,27 +759,33 @@ export async function submitGoalAnswer(
 		retryAttempts: 1,
 		method: 'POST',
 		headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
-		body: JSON.stringify({ session_id: sessionId, concept_id: conceptId, answer, elapsed, dont_know: dontKnow ?? false }),
+		body: JSON.stringify({ session_id: sessionId, concept_id: conceptId, answer, elapsed, dont_know: dontKnow ?? false, work_id: probe }),
 	})
 	if (!res.ok) await throwWithResponse(res, `Goal answer failed: ${res.status}`)
 	return res.json()
 }
 
 export async function resumeGoalDiagnostic(sessionId: string): Promise<GoalDiagAnswerRes & { session_id: string }> {
-	const res = await authedFetch(`${API_BASE}/api/goal/diagnostic/resume?session_id=${encodeURIComponent(sessionId)}`, {
-		headers: { ...getAuthHeaders() },
-	})
+	const route = API_BASE + '/api/goal/diagnostic/resume'
+	const res = process.env.MATHUA_GRADE4 === '1'
+	  ? await authedFetch(route, {
+	      method: 'POST',
+	      headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+	      body: JSON.stringify({ session_id: sessionId }),
+	      cache: 'no-store',
+	    })
+	  : await authedFetch(route + '?session_id=' + encodeURIComponent(sessionId), { headers: getAuthHeaders() })
 	if (!res.ok) await throwWithResponse(res, `Goal resume failed: ${res.status}`)
 	return res.json()
 }
 
 // Skip the pending diagnostic question: settles the concept with no evidence
 // recorded and serves the next question. Escape hatch for unanswerable items.
-export async function skipGoalQuestion(sessionId: string): Promise<GoalDiagAnswerRes> {
+export async function skipGoalQuestion(sessionId: string, probe?: string): Promise<GoalDiagAnswerRes> {
 	const res = await authedFetch(`${API_BASE}/api/goal/diagnostic/skip`, {
 		method: 'POST',
 		headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
-		body: JSON.stringify({ session_id: sessionId }),
+		body: JSON.stringify({ session_id: sessionId, work_id: probe }),
 	})
 	if (!res.ok) await throwWithResponse(res, `Goal skip failed: ${res.status}`)
 	return res.json()
@@ -785,11 +795,11 @@ export async function skipGoalQuestion(sessionId: string): Promise<GoalDiagAnswe
 // retry). The concept_id names the question being retried and must match
 // the voidable attempt, a stale client that already moved on gets a 400
 // instead of voiding the wrong answer.
-export async function retryGoalQuestion(sessionId: string, conceptId: string): Promise<GoalDiagAnswerRes> {
+export async function retryGoalQuestion(sessionId: string, conceptId: string, probe?: string): Promise<GoalDiagAnswerRes> {
 	const res = await authedFetch(`${API_BASE}/api/goal/diagnostic/retry`, {
 		method: 'POST',
 		headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
-		body: JSON.stringify({ session_id: sessionId, concept_id: conceptId }),
+		body: JSON.stringify({ session_id: sessionId, concept_id: conceptId, work_id: probe }),
 	})
 	if (!res.ok) await throwWithResponse(res, `Goal retry failed: ${res.status}`)
 	return res.json()
@@ -1457,6 +1467,12 @@ export interface Recommendation {
  * than an afterthought, and a learner who disagrees with the head can act on it.
  */
 export interface RecommendationRes {
+  family?: {
+    resume?: 'practice' | 'lesson' | 'quiz' | 'review' | 'placement'
+    href?: string
+    lit?: boolean
+    waiting?: boolean
+  }
   primary: Recommendation | null
   alternatives: Recommendation[]
   generatedAt: string
@@ -1500,8 +1516,12 @@ export async function getNext(exclude?: string[]): Promise<RecommendationRes> {
   const res = await authedFetch(`${API_BASE}/api/next${qs ? `?${qs}` : ''}`, { cache: 'no-store', timeoutMs: 10000 })
   if (!res.ok) await throwWithResponse(res, 'Could not load what to study next')
   const data = (await res.json()) as Partial<RecommendationRes>
+  if (!data.primary && process.env.MATHUA_GRADE4 === '1') throw new Error('Missing recommendation')
   if (!data.primary) return fallback
-  return { primary: data.primary, alternatives: data.alternatives ?? [], generatedAt: data.generatedAt ?? '' }
+  return {
+    primary: data.primary, alternatives: data.alternatives ?? [], generatedAt: data.generatedAt ?? '',
+    ...(data.family ? { family: data.family } : {}),
+  }
 }
 
 export interface EligibilityPrereq {
@@ -1650,12 +1670,12 @@ export async function getDueReviews(): Promise<DueReviewsRes> {
 	return res.json()
 }
 
-export async function startReviewSession(): Promise<StartSessionRes> {
+export async function startReviewSession(resumeOnly = false): Promise<StartSessionRes> {
 	const headers = {
 		'Content-Type': 'application/json',
 		...getAuthHeaders(),
 	} satisfies Record<string, string>
-	const res = await authedFetch(`${API_BASE}/api/reviews/session`, {
+	const res = await authedFetch(`${API_BASE}/api/reviews/session${resumeOnly ? '?resume=1' : ''}`, {
 		method: 'POST',
 		headers,
 	})
@@ -1800,7 +1820,7 @@ interface QuizSessionBody {
 	resume_session_id?: string
 }
 
-export async function startQuizSession(opts?: { purpose?: 'lantern'; resume_session_id?: string }): Promise<QuizStartRes> {
+export async function startQuizSession(opts?: { purpose?: 'lantern'; resume_session_id?: string; resumeOnly?: boolean }): Promise<QuizStartRes> {
 	const { getGuestId } = await import('./auth')
 	const headers = { 'Content-Type': 'application/json', ...getAuthHeaders() } satisfies Record<string, string>
 	const body: QuizSessionBody = {}
@@ -1808,7 +1828,7 @@ export async function startQuizSession(opts?: { purpose?: 'lantern'; resume_sess
 	if (opts?.resume_session_id) body.resume_session_id = opts.resume_session_id
 	const guestId = getGuestId()
 	if (guestId && !('Authorization' in headers)) body.student_id = guestId
-	const res = await authedFetch(`${API_BASE}/api/quiz/session`, {
+	const res = await authedFetch(`${API_BASE}/api/quiz/session${opts?.resumeOnly ? '?resume=1' : ''}`, {
 		method: 'POST',
 		headers,
 		body: JSON.stringify(body),

@@ -206,7 +206,7 @@ function ExampleRecord({ heading, example }: { heading: string; example: Example
   )
 }
 
-export default function LessonEvidence({ student }: { student: string }) {
+export default function LessonEvidence({ student, parentToken }: { student: string; parentToken?: string }) {
   const pauseInputId = useId()
   const [items, setItems] = useState<Dimension[]>()
   const [decision, setDecision] = useState<Decision | null>(null)
@@ -276,7 +276,10 @@ export default function LessonEvidence({ student }: { student: string }) {
     try {
       const response = await authedFetch(`${API_BASE}/api/admin/lantern/evidence`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          ...(parentToken ? { Authorization: 'Bearer ' + parentToken } : {}),
+        },
         body: JSON.stringify({ student_id: targetStudent }),
         cache: 'no-store',
       })
@@ -343,7 +346,10 @@ export default function LessonEvidence({ student }: { student: string }) {
     try {
       const response = await authedFetch(`${API_BASE}/api/admin/lantern/controls`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          ...(parentToken ? { Authorization: 'Bearer ' + parentToken } : {}),
+        },
         body: JSON.stringify(body),
         cache: 'no-store',
       })
@@ -441,11 +447,15 @@ export default function LessonEvidence({ student }: { student: string }) {
       {weekly && (
         <div className="border-l-2 border-mathua-border pl-3 space-y-2 min-w-0 break-words">
           <h3 className="font-semibold">This week</h3>
-          <p>{weekly.correct} of {weekly.independent} independent correct · {weekly.helped} with a clue · {weekly.corrections} corrected</p>
+          {weekly.independent > 0 ? (
+            <p>{weekly.correct} of {weekly.independent} independent correct · {weekly.helped} with a clue · {weekly.corrections} corrected</p>
+          ) : weeklyPracticeOnly ? (
+            <p>{weekly.helped} with a clue · {weekly.corrections} corrected</p>
+          ) : null}
           {weeklyPracticeOnly ? (
-            <p className="text-mathua-secondary">Practice or guided work only; no independent check recorded yet.</p>
+            <p className="text-mathua-secondary">Only practice or guided work this week.</p>
           ) : weekly.independent === 0 ? (
-            <p className="text-mathua-secondary">No independent checks recorded yet.</p>
+            <p className="text-mathua-secondary">No independent checks this week.</p>
           ) : null}
           {showRecentExample && weekly.example && (
             <ExampleRecord heading={formatRecentHeading(weekly.example)} example={weekly.example} />
@@ -478,6 +488,9 @@ export default function LessonEvidence({ student }: { student: string }) {
           <h3 className="font-semibold">Earlier quiz evidence</h3>
           <p className="text-mathua-secondary">Prior independent quiz results remain visible below alongside the newer delayed check above.</p>
         </div>
+      )}
+      {!hasDelayedCheck && items.some(item => item.attempts > 0) && (
+        <h3 className="font-semibold">{weekly?.independent === 0 ? 'Earlier assessment results' : 'Latest assessment results'}</h3>
       )}
       {items.map(item => {
         const first = formatFirstResponse(item.first)

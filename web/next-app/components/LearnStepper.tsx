@@ -300,10 +300,11 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
   // A slow network must not strand the card: past the timeout the failure
   // branch (Practice again + Back to Profile) renders instead of a stale
   // spinner, and never a self-link.
+  const family = process.env.MATHUA_GRADE4 === '1'
   const isMastered = readiness?.state === 'mastered'
   const hasDone = entries.some(e => e.kind === 'done')
   useEffect(() => {
-    if ((!hasDone && !isMastered) || nextFetchedRef.current) return
+    if (family || (!hasDone && !isMastered) || nextFetchedRef.current) return
     nextFetchedRef.current = true
     setNextLoading(true)
     setNextSettled(false)
@@ -333,7 +334,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
       setNextLoading(false)
       setNextSettled(true)
     })
-  }, [hasDone, isMastered, conceptId])
+  }, [hasDone, isMastered, conceptId, family])
 
   // Only a real concept change may render a navigating <Link>. A same-concept
   // href (however many query params it carries) would leave the learner on the
@@ -626,10 +627,25 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
 
   if (lantern && !ineligible) return <LanternLesson initial={lantern} />
 
+  // The family home resolves the live recommendation, including a pause,
+  // a due review or a saved activity. Do not rank another shelf at an exit.
+  const familyHome = family && (
+    <Link className="inline-flex items-center mt-3 rounded-xl bg-[#ffcd79] px-5 font-semibold text-[#101b35]" href="/learn" prefetch={false}>
+      Back to Learn
+    </Link>
+  )
+
   // A locked topic is explained, never started. The server refused the questions;
   // this renders its reason and a path into each prerequisite's own reference page.
   if (ineligible && entries.length === 0) {
     const title = concepts.find(c => c.id === conceptId)?.label ?? conceptId
+    if (family) return (
+      <section>
+        <h2 className="text-xl">{title}</h2>
+        <p className="mt-3">There’s another step to take first. Go back to see what to work on next.</p>
+        {familyHome}
+      </section>
+    )
     return (
       <div className="max-w-2xl mx-auto">
         <PrerequisitePanel
@@ -700,7 +716,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
       <div className="sticky top-0 z-10 bg-mathua-bg backdrop-blur py-2 mb-4 flex items-center gap-2 font-mono text-[11px] text-mathua-muted border-b border-mathua-border">
         <span>Section {Math.min(kpIndex + 1, Math.max(kps.length, 1))} of {Math.max(kps.length, 1)}</span>
         {totalAnswered > 0 && <span>· {totalCorrect}/{totalAnswered} correct</span>}
-        {totalXP !== 0 && <span className={totalXP > 0 ? 'text-yellow-400' : 'text-mathua-red'}>· {totalXP > 0 ? '+' : ''}{totalXP} XP</span>}
+        {!family && totalXP !== 0 && <span className={totalXP > 0 ? 'text-yellow-400' : 'text-mathua-red'}>· {totalXP > 0 ? '+' : ''}{totalXP} XP</span>}
         {band && (
           <span title="How you're doing on this concept, from your recent answers. Progress only, mastery is decided separately.">
             · {band}
@@ -708,7 +724,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
         )}
       </div>
 
-      {prerequisites.length > 0 && !bannerDismissed && !practiceBlocked && (
+      {!family && prerequisites.length > 0 && !bannerDismissed && !practiceBlocked && (
         <PrerequisitePanel
           prerequisites={prerequisites}
           returnStack={prereqStack}
@@ -720,7 +736,8 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
 
       {error && <p className="mb-4 font-mono text-xs text-red-400">{error}</p>}
 
-      {isMastered && (
+      {isMastered && family && <p className="mb-4">You’ve already learned this. {familyHome}</p>}
+      {!family && isMastered && (
         <div className="border border-mathua-green-faint bg-mathua-surface p-5 mb-4">
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
             <div>
@@ -769,7 +786,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
           a learner and the first question; the worked example above it is the intended first
           read. It renders no mastery state and awards nothing, which is the point: reading
           explains, and only an answer moves the concept. */}
-      <ConceptReference conceptId={conceptId} />
+      {!family && <ConceptReference conceptId={conceptId} />}
 
       <div className="space-y-4">
         {entries.map(e => {
@@ -845,6 +862,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
             )
           }
           if (e.kind === 'halt') {
+            if (family) return <p key={e.key}>Let’s try a smaller step below.</p>
             return (
               <div key={e.key} className="border border-mathua-red-faint bg-mathua-surface p-5">
                 <p className="font-mono text-xs text-red-400">Stepping down a level, easier question below.</p>
@@ -861,6 +879,13 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
             )
           }
           if (e.kind === 'done') {
+            if (family) return (
+              <div key={e.key}>
+                <p>You finished this set.</p>
+                {e.note && <p role="status">{e.note}</p>}
+                {familyHome}
+              </div>
+            )
             const upcoming: LockedSuccessor[] = upcomingLocked(catalogEntries(), shelfProgress, conceptId)
             return (
               <div key={e.key} className="border border-mathua-green-faint bg-mathua-surface p-6">

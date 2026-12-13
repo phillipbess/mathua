@@ -142,7 +142,7 @@ func (s *Server) pausedFamilyTask(w http.ResponseWriter, r *http.Request, id str
 	}
 	path := r.URL.Path
 	switch path {
-	case "/api/quiz/session", "/api/quiz/answer", "/api/quiz/skip",
+	case "/api/goal/plan", "/api/study/scratch", "/api/quiz/session", "/api/quiz/answer", "/api/quiz/skip",
 		"/api/study/answer", "/api/study/lantern", "/api/reviews/session", "/api/reviews/answer",
 		"/api/timed-quiz/session", "/api/timed-quiz/answer":
 	default:

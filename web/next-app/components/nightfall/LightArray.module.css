@@ -1,0 +1,119 @@
+.wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.wall {
+  width: 100%;
+  display: block;
+  padding: 10px 8px;
+  background: #101b35;
+  border: 1px solid #2b3e63;
+  border-radius: 14px;
+  box-sizing: border-box;
+}
+
+.group {
+  transition: opacity 0.25s ease;
+}
+
+.groupInteractive {
+  cursor: pointer;
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px 14px;
+  font-size: 13px;
+  line-height: 1.35;
+  color: #4a6073;
+}
+
+.legendItem {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.swatch {
+  width: 12px;
+  height: 12px;
+  flex: none;
+  display: block;
+}
+
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 6px 12px;
+  border-radius: 10px;
+  border: 1px solid #c5bca8;
+  background: #fffdf7;
+  color: #172843;
+  font: 600 14px/1.25 system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition: border-color 0.2s ease, background-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.chip:focus-visible {
+  outline: 3px solid #172843;
+  outline-offset: 2px;
+}
+
+.chipActive {
+  border-color: #101b35;
+  background: #ffcd79;
+  color: #101b35;
+  box-shadow: 0 0 0 1px #101b35;
+}
+
+.selectionNote {
+  margin: 0;
+  text-align: center;
+  font: 600 14px/1.35 system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  color: #172843;
+  overflow-wrap: break-word;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .group,
+  .chip {
+    transition: none;
+  }
+}
+
+:global(html[data-nightfall-quiet="true"]) .group,
+:global(html[data-nightfall-quiet="true"]) .chip {
+  transition: none;
+}
+
+@media (max-width: 520px) {
+  .wall {
+    padding: 8px 6px;
+  }
+
+  .legend {
+    gap: 4px 12px;
+    font-size: 12.5px;
+  }
+
+  .chip {
+    padding: 6px 10px;
+    font-size: 13.5px;
+  }
+}

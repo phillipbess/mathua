@@ -141,7 +141,12 @@ function useFooterArt(): FooterArt {
   return art
 }
 
-export default function Footer({ className = '' }: FooterProps) {
+export default function Footer(props: FooterProps) {
+  if (process.env.MATHUA_GRADE4 === '1') return null
+  return <PlatformFooter {...props} />
+}
+
+function PlatformFooter({ className = '' }: FooterProps) {
   const art = useFooterArt()
   const [shareStatus, setShareStatus] = useState<'idle' | 'copied' | 'error'>('idle')
 

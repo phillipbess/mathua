@@ -1,0 +1,58 @@
+.parent {
+  --text-primary: #172843;
+  --text-secondary: #344d68;
+  --text-muted: #425874;
+  --accent-blue: #124e78;
+  --accent-teal: #075e61;
+  --accent-red: #9d2a17;
+  --border: #b3a88e;
+  --surface: #fffef9;
+  color-scheme: light;
+  width: min(100%, 39rem);
+  margin: 20px auto 64px;
+  padding: clamp(20px, 4vw, 42px);
+  border-radius: 24px;
+  background: #fff9ec;
+  color: #172843;
+  font-size: 1.04rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: #216363;
+  font: bold .83rem/1.45 system-ui, sans-serif;
+  text-transform: uppercase;
+  letter-spacing: .12em;
+}
+.parent h1 {
+  font: 400 clamp(1.88rem,5vw,2.5rem)/1.1 Georgia,serif;
+  margin: .4em 0;
+}
+.parent form, .parent label { display: grid; gap: 8px; }
+.parent form { gap: 16px; margin: 24px 0; }
+.parent :is(input, button, a) {
+  font-size: 1rem;
+  padding: 10px 14px;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 46px;
+  border-radius: 12px;
+}
+.parent input { border: 1.5px solid #7d8da2; width: 100%; color: #172843; background: white; }
+.parent :is(button,a) { font-weight: 600; color: #174f77; }
+.parent button { background: #f0e7d1; }
+.parent form button { background: #13294e; color: #fff9ec; }
+.parent form button:disabled { background: #526179; }
+.parent a { display: inline-block; margin-top: 12px; text-decoration: underline; text-underline-offset: 4px; }
+.parent [role=alert] { color: #8a341a; }
+.report section { width: 100%; max-width: 100%; margin-top: 18px; font-size: 1rem; line-height: 1.55; }
+.report :is(p,div,span,li,label) { color: #213856; font-family: inherit; font-size: inherit; }
+.report :is(ol,ul) { padding-left: 10px; }
+.report button { white-space: normal; }
+@media (max-width: 420px) {
+  .parent { margin-top: 4px; padding: 17px; }
+  .parent :is(input,button,a) { padding: 10px; }
+}

@@ -13,7 +13,9 @@ import (
 	"github.com/chuma-beep/mathua/internal/engine"
 	"github.com/chuma-beep/mathua/internal/generator"
 	"github.com/chuma-beep/mathua/internal/generator/arithmetic"
+	"github.com/chuma-beep/mathua/internal/lessons"
 	"github.com/chuma-beep/mathua/internal/mastery"
+	"github.com/chuma-beep/mathua/internal/planning"
 	"github.com/chuma-beep/mathua/internal/quiz"
 	"github.com/chuma-beep/mathua/internal/storage"
 )
@@ -25,6 +27,10 @@ type restartHost struct {
 }
 
 func openRestartHost(t *testing.T, file string, full bool) *restartHost {
+	return openHostWithLessons(t, file, full, nil)
+}
+
+func openHostWithLessons(t *testing.T, file string, full bool, loader *lessons.Loader) *restartHost {
 	t.Helper()
 	t.Setenv("MATHUA_GRADE4", "1")
 	var d *concepts.DAG
@@ -44,7 +50,14 @@ func openRestartHost(t *testing.T, file string, full bool) *restartHost {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := New(engine.New(db, d, reg, nil, nil), db, auth.New(db))
+	var planner *planning.Planner
+	if full {
+		planner, err = planning.Load("../../data/courses.json", d)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	s := New(engine.New(db, d, reg, loader, planner), db, auth.New(db))
 	mux := http.NewServeMux()
 	s.Register(mux)
 	return &restartHost{db, s, mux}

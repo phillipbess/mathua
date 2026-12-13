@@ -1,0 +1,105 @@
+'use client'
+
+import Link from 'next/link'
+import { useEffect, useState } from 'react'
+import { getNext, type RecommendationRes } from '../../lib/api'
+import { ChevronRight } from '../icons'
+import { Observatory } from './Observatory'
+import styles from './Arrival.module.css'
+
+type Card = { label: string; title: string; detail: string; action?: string; href?: string }
+
+const unavailable: Card = {
+  label: 'Nightfall · Grade 4',
+  title: 'Let’s reconnect',
+  detail: 'Ask a grown-up to check that Nightfall is running on this computer.',
+  action: 'Try again',
+}
+
+// The action comes from Mathua. Translate the prompt, never rank the queue
+// or treat a request failure as evidence that a child has finished.
+function describe({ primary, family }: RecommendationRes): Card {
+  if (!primary) return unavailable
+  if (primary.id === 'paused') return {
+    label: 'Taking a break',
+    title: 'Lessons are paused',
+    detail: 'Your work is here when you come back.',
+  }
+  const resume = family?.resume
+  const href = resume ? family?.href : primary.action?.href
+  if (!resume && (primary.id === 'graph' || family?.waiting)) return {
+    label: 'The Lantern Observatory',
+    title: 'A good place to stop',
+    detail: family?.waiting ? 'Your next check needs a new question. Your earlier work is saved.' : 'There’s nothing due right now. Come back another day.',
+  }
+  if (!href || !/^\/(learn|onboard|goals|review)(\?|$)/.test(href)) return unavailable
+  if (resume === 'placement' || (!resume && href === '/onboard')) {
+    return {
+      label: 'Grade 4 mathematics',
+      title: resume ? 'Back to your check' : 'Find your starting point',
+      detail: resume ? 'Pick up your starting check where you left off.' : 'About 16 questions, one at a time. Your answers help us choose what to practice. You can pause anytime.',
+      action: resume ? 'Resume' : 'Start the check',
+      href,
+    }
+  }
+  const product = resume === 'practice' || primary.conceptId === 'arith.mult.double'
+  const check = resume ? resume === 'lesson' || resume === 'quiz' : primary.kind === 'mastery_check'
+  const review = resume ? resume === 'review' : primary.kind === 'review'
+  const activity = review ? 'Review' : check ? 'Quiz' : resume === 'practice' || primary.kind === 'practice' ? 'Practice' : 'Today’s lesson'
+  const topic = product ? 'The Lantern Observatory' : primary.conceptTitle
+  const title = check ? (resume === 'lesson' ? 'Your lantern check' : 'Your math check')
+    : review ? 'A quick look back' : (topic || 'Your next lesson')
+  const detail = resume ? 'Your place is saved. Carry on where you left off.'
+    : check ? 'Work on your own to show what you know. Take your time.'
+    : review ? 'Try a fresh question about something you learned earlier.'
+    : product ? 'Find out how many lights shine on the wall without counting them one by one.'
+    : 'Look at an example, then try one on your own.'
+  return {
+    label: resume ? 'Welcome back · ' + activity : activity, title, detail, href,
+    action: resume ? 'Resume' : check ? 'Open the quiz' : review ? 'Open review' : 'Start today’s lesson',
+  }
+}
+
+type Props = { ready: boolean; offline: boolean; reconnect: () => void }
+
+export default function FamilyEntry({ ready, offline, reconnect }: Props) {
+  const [next, setNext] = useState<RecommendationRes | null>(null)
+  const [failed, setFailed] = useState(false)
+  const [attempt, setAttempt] = useState(0)
+  useEffect(() => {
+    if (!ready) return
+    let live = true
+    getNext().then(result => {
+      if (live) setNext(result)
+    }).catch(() => { if (live) setFailed(true) })
+    return () => { live = false }
+  }, [ready, attempt])
+  const card = offline || failed ? unavailable : next ? describe(next) : null
+  const retry = () => {
+    if (offline) return reconnect()
+    setFailed(false)
+    setNext(null)
+    setAttempt(a => a + 1)
+  }
+  const lit = next?.family?.lit === true
+  return <section className={styles.arrival} aria-label="Next up" aria-busy={!card}>
+    <div className={styles.landscape}>
+      <Observatory lit={lit} />
+    </div>
+    <div className={styles.copy} aria-live="polite">
+      {card ? <>
+        <div className={styles.overline}>{card.label}</div>
+        <h1>{card.title}</h1>
+        <p>{card.detail}</p>
+        {card.href ? (
+          <Link className={styles.action} href={card.href} prefetch={false}>
+            {card.action}
+            <ChevronRight size={22} isAnimated={false} />
+          </Link>
+        ) : card.action ? (
+          <button className={styles.action} type="button" onClick={retry}>{card.action}</button>
+        ) : null}
+      </> : <p role="status">Finding your next task…</p>}
+    </div>
+  </section>
+}

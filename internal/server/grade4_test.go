@@ -252,7 +252,11 @@ func TestGrade4Browser(t *testing.T) {
 	// ordinary login and grading rate limits on for every test server.
 	reviews, _ := durableFixture(t, true)
 	reviewUsers, reviewEnv, verifyReviews := reviewBrowserUsers(t, reviews.app, reviews.mux)
+	serveExperience, experienceEnv := experienceBrowserUsers(t)
 	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if serveExperience(w, r) {
+			return
+		}
 		if reviewUsers[r.Header.Get("Authorization")] {
 			reviews.mux.ServeHTTP(w, r)
 			return
@@ -279,6 +283,7 @@ func TestGrade4Browser(t *testing.T) {
 		"GRADE4_STRETCH_ID="+stretchID, "GRADE4_STRETCH_TOKEN="+stretchToken,
 		"GRADE4_DESKTOP_ID="+desktopID, "GRADE4_DESKTOP_TOKEN="+desktopToken)
 	cmd.Env = append(cmd.Env, reviewEnv...)
+	cmd.Env = append(cmd.Env, experienceEnv...)
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr
 	if err := cmd.Run(); err != nil {

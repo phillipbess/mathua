@@ -75,6 +75,13 @@ func dataPath(name string) string {
 // admin command work against a database created before the role column existed.
 func openRepo() (storage.Repository, string, error) {
 	dsn := os.Getenv("DATABASE_URL")
+	if os.Getenv("MATHUA_GRADE4") == "1" {
+		var err error
+		dsn, err = familyDatabase(dsn)
+		if err != nil {
+			return nil, "", err
+		}
+	}
 	if strings.HasPrefix(dsn, "postgres://") || strings.HasPrefix(dsn, "postgresql://") {
 		fmt.Println("connecting to PostgreSQL...")
 		r, err := storage.NewPostgresStore(dsn)
@@ -390,7 +397,9 @@ func main() {
 	}
 	fmt.Printf("mathua build %s, %d generators, %d lessons ingested\n", rev, reg.Count(), lessonCount)
 
-	fmt.Printf("starting web server on :%d", *port)
+	family := os.Getenv("MATHUA_GRADE4") == "1"
+	addr := serverAddress(*port, family)
+	fmt.Printf("starting web server on %s", addr)
 	var authSvc *auth.AuthService
 	if !*noAuth {
 		authSvc = auth.New(repo)
@@ -404,9 +413,12 @@ func main() {
 		fmt.Print(" (no auth)")
 	}
 	fmt.Println()
-	aiSettings, err := ai.FromEnv()
-	if err != nil {
-		log.Fatalf("ai configuration: %v", err)
+	var aiSettings ai.Settings
+	if !family {
+		aiSettings, err = ai.FromEnv()
+		if err != nil {
+			log.Fatalf("ai configuration: %v", err)
+		}
 	}
 	var aiChain *ai.Chain
 	var aiQuota *ai.Quota
@@ -422,7 +434,7 @@ func main() {
 	} else {
 		fmt.Println("ai disabled")
 	}
-	friendsEnabled := strings.EqualFold(strings.TrimSpace(os.Getenv("MATHUA_FRIENDS")), "on")
+	friendsEnabled := !family && strings.EqualFold(strings.TrimSpace(os.Getenv("MATHUA_FRIENDS")), "on")
 	if friendsEnabled {
 		fmt.Println("friends enabled: /api/friends is live")
 	}
@@ -430,6 +442,10 @@ func main() {
 	// delivery worker signs with. Without a key pair the API reports push as
 	// unavailable and the settings toggle stays hidden.
 	pushOpts, pushConfigured := notifications.WebPushFromEnv()
+	if family {
+		pushConfigured = false
+		pushOpts.PublicKey = ""
+	}
 	if pushConfigured {
 		fmt.Println("browser push enabled: VAPID key pair loaded")
 	}
@@ -443,9 +459,13 @@ func main() {
 		mux.Handle("/", nextStaticFS("web/next-app/out"))
 		fmt.Println("serving static frontend from web/next-app/out")
 	}
+	handler := server.GzipMiddleware(securityHeaders(server.EdgeGuard(mux)))
+	if family {
+		handler = familyHTTP(handler, *port)
+	}
 	httpSrv := &http.Server{
-		Addr:         fmt.Sprintf(":%d", *port),
-		Handler:      server.GzipMiddleware(securityHeaders(server.EdgeGuard(mux))),
+		Addr:         addr,
+		Handler:      handler,
 		ReadTimeout:  15 * time.Second,
 		WriteTimeout: 30 * time.Second,
 		IdleTimeout:  60 * time.Second,
@@ -489,7 +509,7 @@ func main() {
 	// provider cannot delay the in-app feed.
 	var notifyCancel context.CancelFunc
 	var notifyWG sync.WaitGroup
-	if notifyStore, ok := repo.(storage.NotificationStore); ok {
+	if notifyStore, ok := repo.(storage.NotificationStore); ok && !family {
 		notifyCtx, cancel := context.WithCancel(context.Background())
 		notifyCancel = cancel
 		mail := mailer.New()

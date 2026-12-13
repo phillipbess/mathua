@@ -37,6 +37,7 @@ func (s *Server) updatedLanternExposures(id string, updates []lanternExposure) (
 			found = true
 			if current.Reported {
 				seen[i].Reported = true
+				seen[i].Scratch = nil
 			}
 			if current.Clue != nil {
 				seen[i].Clue = current.Clue

@@ -5,30 +5,26 @@ import { useCallback, useEffect, useRef, useState, type FocusEvent } from 'react
 import { getGuestId, getToken, getUserInfo } from '../lib/auth'
 import { checkLantern, type LanternPage } from '../lib/api'
 import { MathAnswerInput } from './math/MathInput'
+import LightArray, { type LightGroupFocus } from './nightfall/LightArray'
+import { Observatory } from './nightfall/Observatory'
+import { Scratch } from './nightfall/Scratch'
+import { ReadAloudButton } from './nightfall/LessonTools'
 import styles from './LanternLesson.module.css'
 
-function Ridge() {
+function PracticeHeading() {
   return (
-    <svg className={styles.ridge} viewBox="0 0 450 108" aria-hidden="true">
-      <defs>
-        <linearGradient id="dusk" x2="0" y2="1"><stop stopColor="#152146"/><stop offset=".68" stopColor="#735c93"/><stop offset="1" stopColor="#ffb991"/></linearGradient>
-        <linearGradient id="dome"><stop stopColor="#607fb5"/><stop offset=".7" stopColor="#b7dee7"/><stop offset="1" stopColor="#fff4c9"/></linearGradient>
-      </defs>
-      <path fill="url(#dusk)" d="M0 0H450V108H0Z"/>
-      {Array.from({length: 46}, (_, i) => <circle key={i} cx={i * 67 % 449} cy={i*i*19%64} r={i%3 === 0 ? 1 : .55} fill="#fff3d3"/>)}
-      <path d="M76 14a18 18 0 1 0 17 29A20 20 0 0 1 76 14" fill="#fff4cd"/>
-      <path d="M0 72 52 57 82 72 154 48 229 83 312 50 395 78 450 58V108H0" fill="#454478"/>
-      <path d="M0 75 80 99 198 70 248 88 330 66 450 91V108H0" fill="#282e58"/>
-      <g transform="translate(300 23)">
-        <path fill="#18223e" d="M0 40H66V72H0Z"/>
-        <path fill="url(#dome)" d="M0 40a33 33 0 0 1 66 0Z"/>
-        <path fill="none" stroke="#344a71" strokeWidth="2" d="M18 40Q18 12 33 7M44 40Q44 10 33 7"/>
-        <path stroke="#111b35" strokeWidth="12" d="M44 24 75 2"/>
-        <path stroke="#ffcd86" strokeWidth="4" d="M69 -5 80 10M-3 41H69"/>
-        {[9,26,43].map(x => <rect key={x} x={x} y="50" width="9" height="12" fill="#ffce84"/>)}
-      </g>
-      <path fill="#111b35" d="M0 82Q100 110 238 94T450 87V108H0Z"/>
-    </svg>
+    <div className={styles.headerRow}>
+      <div className={styles.kicker}>Lantern Observatory</div>
+      <p className={styles.practiceTag}>Practice · Unscored</p>
+    </div>
+  )
+}
+
+function Ridge({ lit = false }: { lit?: boolean }) {
+  return (
+    <div className={styles.scene}>
+      <Observatory compact={!lit} lit={lit} className={lit ? styles.ridgeComplete : styles.ridge} />
+    </div>
   )
 }
 
@@ -39,45 +35,6 @@ const example = [
   'Add the two groups to count the whole wall.',
 ]
 const action = ['Split each row', 'Light the last 3 columns', 'Add the groups', 'Try a new wall']
-
-function Wall({ width, focus }: { width: number, focus: number }) {
-  const amber = width - 20
-  return (
-    <svg className={styles.wall} viewBox="0 0 264 80" role="img" aria-label={focus === 0 ? '6 rows of 23 unlit lights' : `6 rows of ${width} lights. Each row has 20 blue circles and ${amber} amber diamonds.`}>
-      {[0, 1, 2].map(group => (
-        <g key={group} transform={`translate(${group * 108 + 5}, 9)`} opacity={focus === 1 && group === 2 || focus === 2 && group !== 2 ? .32 : 1}>
-          {Array.from({ length: 6 * (group === 2 ? amber : 10) }, (_, i) => {
-            const x = Math.floor(i / 6) * 10
-            const y = (i % 6) * 10
-            return group === 2 && focus !== 0
-              ? <path key={i} fill="#ffca70" d={`M${x} ${y-4}l4 4 -4 4 -4 -4Z`} />
-              : <circle key={i} cx={x} cy={y} r="3.45" fill={focus === 0 ? '#687ba5' : '#9de9ff'} />
-          })}
-          {!!focus && <text x={group === 2 ? (amber - 1)*5 : 45} y="67" fontSize="11" fill={group === 2 ? '#ffca70' : '#9de9ff'} textAnchor="middle">{group === 2 ? amber : 10}</text>}
-        </g>
-      ))}
-    </svg>
-  )
-}
-
-function WallLegend({ amber = 3 }: { amber?: number }) {
-  return (
-    <div className={styles.legend}>
-      <span className={styles.legendItem}>
-        <svg className={styles.swatch} viewBox="0 0 12 12" aria-hidden="true">
-          <circle cx="6" cy="6" r="4.2" fill="#9de9ff" />
-        </svg>
-        <span>20 blue circles per row</span>
-      </span>
-      <span className={styles.legendItem}>
-        <svg className={styles.swatch} viewBox="0 0 12 12" aria-hidden="true">
-          <path fill="#ffca70" d="M6 1.2L10.8 6L6 10.8L1.2 6Z" />
-        </svg>
-        <span>{amber} amber diamonds per row</span>
-      </span>
-    </div>
-  )
-}
 
 function isWall23Step(step: LanternPage['step']): boolean {
   return step === 'wall23'
@@ -273,6 +230,7 @@ export default function LanternLesson({ initial }: { initial: LanternPage }) {
   const demo = frame < 4
   const { step } = page
   const question = step === 'amber' ? 'How many amber lights are in all six rows?' : 'How many lights are there altogether?'
+  const scratchItem = [page.step, page.revision ?? 0, page.rows ?? 0, page.width ?? 0].join('|')
 
   const revision = page.revision ?? 0
   const stretchRows = page.rows
@@ -411,7 +369,8 @@ export default function LanternLesson({ initial }: { initial: LanternPage }) {
     } finally { setBusy(false) }
   }
   if (isWall23Step(step)) {
-    const focus = step === 'wall23-meaning' || step === 'wall23-amber' ? 2 : 3
+    const wallHighlight: LightGroupFocus | undefined = step === 'wall23-meaning' || step === 'wall23-amber' ? 'ones' : undefined
+    const wallDone = step === 'wall23-done'
     const heading = step === 'wall23' ? 'Count the wall'
       : step === 'wall23-meaning' ? 'What does the 3 count?'
       : step === 'wall23-amber' ? 'Count the amber lights'
@@ -420,31 +379,35 @@ export default function LanternLesson({ initial }: { initial: LanternPage }) {
     const prompt = step === 'wall23'
       ? 'Six rows of lights. Each row has 20 blue circles and 3 amber diamonds. How many lights are on the whole wall?'
       : step === 'wall23-meaning'
-        ? 'You entered 123. Look at the 3 amber diamonds at the end of each row. What does the 3 count?'
+        ? 'You entered 123. Look at the amber diamonds at the end of each row.'
         : step === 'wall23-amber'
           ? 'Each of the 6 rows has 3 amber diamonds. How many amber lights are in all 6 rows?'
           : step === 'wall23-total'
             ? 'There are 120 blue lights and 18 amber lights. How many lights are on the whole wall?'
             : page.repaired
-              ? '6 × 23 = 120 + 18 = 138 lights. You worked through the amber columns in guided practice (unscored).'
+              ? 'You worked through the amber columns in guided practice (unscored).'
               : page.assisted
-                ? '6 × 23 = 120 + 18 = 138 lights. You solved this practice wall after a retry (unscored).'
-                : '6 × 23 = 138 lights. You solved this practice wall on your own (unscored).'
+                ? 'You solved this practice wall after a retry (unscored).'
+                : 'You solved this practice wall on your own (unscored).'
     const label = step === 'wall23-amber' ? 'Amber lights' : 'Total lights'
     return (
       <section className={styles.card} aria-label="Lantern Observatory">
-        <Ridge />
+        <Ridge lit={wallDone} />
         <div className={styles.body}>
-          <div className={styles.kicker}>Lantern Observatory</div>
+          <PracticeHeading />
           <div aria-live="polite">
             <h2>{heading}</h2>
-            <Wall width={23} focus={focus} />
-            <WallLegend amber={3} />
+            <LightArray rows={6} width={23} highlight={wallHighlight} showLegend interactive={!wallDone} />
             {step === 'wall23-total' && <div className={styles.math}>120 blue + 18 amber</div>}
-            {step === 'wall23-done' && <div className={styles.math}>6 × 23 = 120 + 18 = 138</div>}
+            {wallDone && <div className={styles.math}>6 × 23 = 120 + 18 = 138</div>}
             <p>{prompt}</p>
             {notice && <p className={styles.notice}>{notice}</p>}
           </div>
+          {!wallDone && (
+            <div className={styles.toolsRow}>
+              <ReadAloudButton text={step === 'wall23-meaning' ? prompt + ' ' + heading : prompt} />
+            </div>
+          )}
           {step === 'wall23-meaning' ? (
             <div className={styles.choices}>
               <button type="button" className={styles.primary} disabled={busy} onClick={() => void submit('columns')}>
@@ -465,10 +428,15 @@ export default function LanternLesson({ initial }: { initial: LanternPage }) {
               <Link className={styles.primary} href={page.next_href || '/learn'}>{page.next_label || 'Continue learning'}</Link>
             )
           ) : (
-            <form onBlur={handleDraftBlur} onSubmit={e => { e.preventDefault(); void submit() }}>
-              <MathAnswerInput nativeNumber showPalette={false} inputMode="numeric" ariaLabel={label} placeholder={label} value={value} onChange={edit} onSubmit={() => void submit()} disabled={busy} />
-              <button type="submit" className={styles.primary} disabled={busy || !value.trim()}>Check answer</button>
-            </form>
+            <>
+              <form onBlur={handleDraftBlur} onSubmit={e => { e.preventDefault(); void submit() }}>
+                <MathAnswerInput nativeNumber showPalette={false} inputMode="numeric" ariaLabel={label} placeholder={label} value={value} onChange={edit} onSubmit={() => void submit()} disabled={busy} />
+                <button type="submit" className={styles.primary} disabled={busy || !value.trim()}>Check answer</button>
+              </form>
+              <div className={styles.scratchSlot}>
+                <Scratch scope="practice" item={scratchItem} />
+              </div>
+            </>
           )}
           {step !== 'wall23-done' && page.assessment_href && (
             <Link className={styles.replay} href={page.assessment_href}>{page.assessment_label || 'Check what you know'}</Link>
@@ -483,17 +451,15 @@ export default function LanternLesson({ initial }: { initial: LanternPage }) {
       <section className={styles.card} aria-label="Lantern Observatory">
         <Ridge />
         <div className={styles.body}>
-          <div className={styles.kicker}>Lantern Observatory</div>
-          {step === 'stretch' && (
-            <p className={styles.savedNote} style={{ margin: '4px 0 0', fontSize: 13, fontWeight: 600 }}>
-              Practice · Unscored
-            </p>
-          )}
+          <PracticeHeading />
           <div aria-live="polite">
             <h2>Your turn</h2>
             <p>{copy.prompt}</p>
             {page.hint_shown && <p className={styles.hint}>{copy.hint}</p>}
             {notice && <p className={styles.notice}>{notice}</p>}
+          </div>
+          <div className={styles.toolsRow}>
+            <ReadAloudButton text={copy.prompt} />
           </div>
           <form onBlur={handleDraftBlur} onSubmit={e => { e.preventDefault(); void submit() }}>
             <div className={styles.fieldLabel} aria-hidden="true">{copy.label}</div>
@@ -518,6 +484,9 @@ export default function LanternLesson({ initial }: { initial: LanternPage }) {
               </button>
             )}
           </form>
+          <div className={styles.scratchSlot}>
+            <Scratch scope="practice" item={scratchItem} />
+          </div>
           {page.assessment_href && (
             <Link className={styles.replay} href={page.assessment_href}>{page.assessment_label || 'Check what you know'}</Link>
           )}
@@ -529,7 +498,7 @@ export default function LanternLesson({ initial }: { initial: LanternPage }) {
     const copy = completionCopy(step, page.result)
     return (
       <section className={styles.card} aria-label="Lantern Observatory">
-        <Ridge />
+        <Ridge lit />
         <div className={styles.body}>
           <div className={styles.kicker}>Lantern Observatory</div>
           <div aria-live="polite">
@@ -553,11 +522,18 @@ export default function LanternLesson({ initial }: { initial: LanternPage }) {
       <section className={styles.card} aria-label="Lantern Observatory">
         <Ridge />
         <div className={styles.body}>
-          <div className={styles.kicker}>Lantern Observatory</div>
+          {step === 'quiz' || step === 'pause' || step === 'return'
+            ? <div className={styles.kicker}>Lantern Observatory</div>
+            : <PracticeHeading />}
           <div aria-live="polite">
             <Warmup page={page} busy={busy} send={submit} value={value} change={edit} onDraftBlur={handleDraftBlur} />
             {notice && <p className={styles.notice}>{notice}</p>}
           </div>
+          {isNumericInputStep(step) && (
+            <div className={styles.scratchSlot}>
+              <Scratch scope="practice" item={scratchItem} />
+            </div>
+          )}
           {step !== 'quiz' && step !== 'pause' && step !== 'return' && page.assessment_href && (
             <Link className={styles.replay} href={page.assessment_href}>{page.assessment_label || 'Check what you know'}</Link>
           )}
@@ -565,15 +541,22 @@ export default function LanternLesson({ initial }: { initial: LanternPage }) {
       </section>
     )
   }
+  const demoHighlight: LightGroupFocus | undefined = frame === 1 ? 'tens' : frame === 2 ? 'ones' : undefined
   return (
     <section className={styles.card} aria-label="Lantern Observatory">
       <Ridge />
       <div className={styles.body}>
-        <div className={styles.kicker}>Lantern Observatory</div>
+        <PracticeHeading />
         <div aria-live="polite">
           <h2>{demo ? 'Light the path' : 'Let’s try 6 rows of 24'}</h2>
-          <Wall width={demo ? 23 : 24} focus={frame} />
-          {frame > 0 && <WallLegend amber={demo ? 3 : 4} />}
+          <LightArray
+            rows={6}
+            width={demo ? 23 : 24}
+            unlit={demo && frame === 0}
+            highlight={demo ? demoHighlight : undefined}
+            showLegend={!demo || frame > 0}
+            interactive={!demo}
+          />
           {demo ? <>
             <div className={styles.math}>{['6 × 23', '6 × 20 = 120', '6 × 3 = 18', '6 × 23 = 120 + 18 = 138'][frame]}</div>
             <p>{example[frame]}</p>
@@ -583,11 +566,19 @@ export default function LanternLesson({ initial }: { initial: LanternPage }) {
           </>}
           {notice && <p className={styles.notice}>{notice}</p>}
         </div>
+        <div className={styles.toolsRow}>
+          <ReadAloudButton text={demo ? example[frame] : question} />
+        </div>
         {demo ? <button type="button" className={styles.primary} onClick={() => setFrame(frame + 1)}>{action[frame]}</button>
-          : <form onBlur={handleDraftBlur} onSubmit={e => { e.preventDefault(); void submit() }}>
-            <MathAnswerInput nativeNumber showPalette={false} inputMode="numeric" ariaLabel={step === 'amber' ? 'Amber lights' : 'Total lights'} placeholder={step === 'amber' ? 'Amber lights' : 'Total lights'} value={value} onChange={edit} onSubmit={() => void submit()} disabled={busy} />
-            <button type="submit" className={styles.primary} disabled={busy || !value.trim()}>Check answer</button>
-          </form>}
+          : <>
+            <form onBlur={handleDraftBlur} onSubmit={e => { e.preventDefault(); void submit() }}>
+              <MathAnswerInput nativeNumber showPalette={false} inputMode="numeric" ariaLabel={step === 'amber' ? 'Amber lights' : 'Total lights'} placeholder={step === 'amber' ? 'Amber lights' : 'Total lights'} value={value} onChange={edit} onSubmit={() => void submit()} disabled={busy} />
+              <button type="submit" className={styles.primary} disabled={busy || !value.trim()}>Check answer</button>
+            </form>
+            <div className={styles.scratchSlot}>
+              <Scratch scope="practice" item={scratchItem} />
+            </div>
+          </>}
         {frame > 0 && <button type="button" className={styles.replay} onClick={() => {setNotice(''); setFrame(0)}}>Replay example</button>}
         {page.assessment_href && (
           <Link className={styles.replay} href={page.assessment_href}>{page.assessment_label || 'Check what you know'}</Link>
@@ -690,6 +681,9 @@ function Warmup({ page, busy, send, value, change, onDraftBlur }: {
   return <>
     <h2>{retry || step.startsWith('check') ? 'Your turn' : 'A quick check'}</h2>
     <p>{prompt}</p>
+    <div className={styles.toolsRow}>
+      <ReadAloudButton text={prompt} />
+    </div>
     <form onBlur={onDraftBlur} onSubmit={e => {e.preventDefault(); void send()}}>
       {freshSix && <div className={styles.fieldLabel} aria-hidden="true">{label}</div>}
       <MathAnswerInput nativeNumber showPalette={false} inputMode="numeric" ariaLabel={label} placeholder={label} value={value} onChange={change} onSubmit={() => void send()} disabled={busy} />

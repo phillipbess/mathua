@@ -41,7 +41,7 @@ describe('icon surface', () => {
     // ROOT one level short in test/noEmoji.test.ts, and two more while writing the other guards.
     // A floor alone would be satisfied by the wrong directory, so named files are asserted too.
     const files = sourceFiles()
-    const rel = files.map((f) => f.rel)
+    const rel = files.map((f) => f.rel.split(path.sep).join('/'))
     expect(files.length).toBeGreaterThan(100)
     for (const sentinel of ['components/icons/index.tsx', 'app/profile/page.tsx', 'lib/api.ts']) {
       expect(rel, `${sentinel} was not scanned`).toContain(sentinel)

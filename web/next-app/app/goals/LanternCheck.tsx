@@ -4,6 +4,8 @@ import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import KatexContent from '../../components/KatexContent'
 import ReportButton from '../../components/ReportButton'
+import { Observatory } from '../../components/nightfall/Observatory'
+import { ReadAloudButton, ScratchActions, useScratchUndo } from '../../components/nightfall/LessonTools'
 import { MathAnswerInput, type MathFocusHandle } from '@/components/math/MathInput'
 import {
   getErrorStatus,
@@ -25,38 +27,15 @@ import {
 } from './useQuizDraft'
 import styles from './LanternCheck.module.css'
 
-function NightSky() {
+function NightSky({ lit = false }: { lit?: boolean }) {
   return (
-    <svg className={styles.ridge} viewBox="0 0 450 88" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
-      <defs>
-        <linearGradient id="check-dusk" x2="0" y2="1">
-          <stop stopColor="#152146" />
-          <stop offset=".68" stopColor="#735c93" />
-          <stop offset="1" stopColor="#ffb991" />
-        </linearGradient>
-        <linearGradient id="check-dome">
-          <stop stopColor="#607fb5" />
-          <stop offset=".7" stopColor="#b7dee7" />
-          <stop offset="1" stopColor="#fff4c9" />
-        </linearGradient>
-      </defs>
-      <path fill="url(#check-dusk)" d="M0 0H450V88H0Z" />
-      {Array.from({ length: 38 }, (_, i) => (
-        <circle key={i} cx={i * 67 % 449} cy={i * i * 19 % 52} r={i % 3 === 0 ? 1 : .55} fill="#fff3d3" />
-      ))}
-      <path d="M74 12a16 16 0 1 0 15 26A18 18 0 0 1 74 12" fill="#fff4cd" />
-      <path d="M0 58 58 46 92 60 162 38 232 68 316 42 396 64 450 48V88H0" fill="#454478" />
-      <path d="M0 64 82 82 198 58 250 74 332 54 450 76V88H0" fill="#282e58" />
-      <g transform="translate(306 14)">
-        <path fill="#18223e" d="M0 36H58V66H0Z" />
-        <path fill="url(#check-dome)" d="M0 36a29 29 0 0 1 58 0Z" />
-        <path fill="none" stroke="#344a71" strokeWidth="2" d="M16 36Q16 12 29 7M39 36Q39 10 29 7" />
-        <path stroke="#111b35" strokeWidth="10" d="M39 22 66 4" />
-        <path stroke="#ffcd86" strokeWidth="3.5" d="M61 -2 71 10M-3 37H61" />
-        {[8, 23, 38].map(x => <rect key={x} x={x} y="46" width="8" height="10" fill="#ffce84" />)}
-      </g>
-      <path fill="#111b35" d="M0 70Q104 94 240 80T450 74V88H0Z" />
-    </svg>
+    <div className={styles.scene}>
+      <Observatory
+        compact={!lit}
+        lit={lit}
+        className={lit ? styles.ridgeComplete : styles.ridge}
+      />
+    </div>
   )
 }
 
@@ -309,6 +288,8 @@ export default function LanternCheck({
     }
   }
 
+  const scratchUndo = useScratchUndo(scratch, `${sessionId}:${workId || state.item_id || ''}`, editScratch)
+
   const canSubmit = isSplit
     ? Boolean(selectedOption && counts[0].trim() && counts[1].trim())
     : Boolean(answer.trim())
@@ -437,7 +418,7 @@ export default function LanternCheck({
   if (done || state.phase === 'complete') {
     return (
       <section className={styles.card} aria-label="Lantern check">
-        <NightSky />
+        <NightSky lit />
         <div className={styles.body}>
           <div className={styles.meta}>
             <span className={styles.kicker}>{kickerText}</span>
@@ -486,6 +467,11 @@ export default function LanternCheck({
             <h2 className={isSplit ? styles.splitPrompt : undefined}>
               <PromptText text={state.prompt} />
             </h2>
+          )}
+          {state.prompt && (
+            <div className={styles.toolsRow}>
+              <ReadAloudButton text={state.prompt} unit={state.unit} />
+            </div>
           )}
           {isPractice && state.guidance && (
             <p className={styles.guidance}>{state.guidance}</p>
@@ -615,8 +601,15 @@ export default function LanternCheck({
                     maxLength={MAX_QUIZ_SCRATCH_LEN}
                     rows={3}
                     value={scratch}
-                    onChange={e => editScratch(e.target.value)}
+                    onChange={e => scratchUndo.recordChange(e.target.value)}
                     disabled={busy}
+                  />
+                  <ScratchActions
+                    hasText={Boolean(scratch)}
+                    canUndo={scratchUndo.canUndo}
+                    disabled={busy}
+                    onClear={scratchUndo.clear}
+                    onUndo={scratchUndo.undo}
                   />
                 </div>
               )}

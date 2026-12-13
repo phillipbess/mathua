@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { AppSidebar, type AppSidebarProps } from './app-sidebar'
+import FamilyShell from './nightfall/FamilyShell'
 import { Bell, ChevronsRight } from './icons'
 import BottomTabs from './BottomTabs'
 import { SidebarInset, SidebarProvider, SidebarTrigger } from './ui/sidebar'
@@ -20,7 +21,12 @@ type AppShellProps = {
 // sidebar that /profile already proved. Every page that adopts this shell gets
 // the same mobile trigger, the same rail and the same bottom tabs, so no branch
 // can quietly ship without navigation.
-export default function AppShell({ children, ...overrides }: AppShellProps) {
+export default function AppShell(props: AppShellProps) {
+  if (process.env.MATHUA_GRADE4 === '1') return <FamilyShell>{props.children}</FamilyShell>
+  return <StandardAppShell {...props} />
+}
+
+function StandardAppShell({ children, ...overrides }: AppShellProps) {
   const { loggedIn, user } = useAuthState()
   const [dueReviews, setDueReviews] = useState<number | undefined>(undefined)
   const [avatarUrl, setAvatarUrl] = useState<string | undefined>(undefined)

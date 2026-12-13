@@ -103,7 +103,8 @@ describe('LanternLesson wall23 123 repair flow', () => {
     fireEvent.keyDown(freshInput, { key: 'Enter' })
 
     expect(await screen.findByRole('heading', { name: 'The wall is lit' })).toBeInTheDocument()
-    expect(screen.getByText('6 × 23 = 138 lights. You solved this practice wall on your own (unscored).')).toBeInTheDocument()
+    expect(screen.getByText('6 × 23 = 120 + 18 = 138')).toBeVisible()
+    expect(screen.getByText('You solved this practice wall on your own (unscored).')).toBeInTheDocument()
     const link = screen.getByRole('link', { name: 'Continue learning' })
     expect(link).toHaveAttribute('href', '/learn')
   })

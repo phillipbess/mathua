@@ -11,7 +11,7 @@ export function resolveAPIBase(
   // A same-origin build serves the export and the API together, so the base is
   // intentionally empty. This wins over a configured value because a developer
   // .env with localhost must never be baked into a Worker or Docker build.
-  if (sameOrigin) return ''
+  if (sameOrigin || (process.env.MATHUA_GRADE4 === '1' && process.env.NODE_ENV === 'production')) return ''
   const base = (configured ?? '').trim().replace(/\/+$/, '')
   if (base) {
     // A development build opened from a phone is served on the LAN address while

@@ -1,0 +1,91 @@
+/* These tokens and rules only apply to the local family export. */
+html[data-nightfall] {
+  color-scheme: dark;
+  --bg: #101b35;
+  --surface: #172744;
+  --surface-elevated: #203459;
+  --surface-highlight: #253b61;
+  --text-primary: #fff9ec;
+  --text-secondary: #d8e3fa;
+  --text-muted: #bbcae7;
+  --accent-blue: #a2dcff;
+  --accent-teal: #78e6df;
+  --chrome-top: 0px;
+  background: #101b35;
+  scroll-padding-block: 1.25rem;
+}
+
+html[data-nightfall] body {
+  min-height: 100svh;
+  margin: 0;
+  color: #fff9ec;
+  background: #101b35;
+  font-family: var(--font-space-grotesk), system-ui, sans-serif;
+}
+
+html[data-nightfall] :is(button:enabled, a[href]) { cursor: pointer; touch-action: manipulation; }
+html[data-nightfall] :where(input, textarea, button, a, select) { scroll-margin-block: 1.25rem; }
+html[data-nightfall] :focus-visible {
+  outline: 3px solid #0a6ab7;
+  outline-offset: 2px;
+  box-shadow: 0 0 0 6px #ffe5a8;
+}
+
+html[data-nightfall] .nightfall-study {
+  margin-inline: auto;
+  width: min(100%, 860px);
+  padding: clamp(8px, 2svh, 26px) clamp(10px, 3vw, 26px) max(48px, env(safe-area-inset-bottom));
+  overflow-wrap: anywhere;
+}
+html[data-nightfall] .nightfall-study :where(a[href], button) { min-height: 44px; }
+html[data-nightfall] .nightfall-study :where(input:not([type=checkbox]):not([type=radio]),textarea) { font-size: max(1rem, 16px); }
+html[data-nightfall-quiet="true"] [data-observatory] { display: none !important; }
+html[data-nightfall-quiet="true"] *, html[data-nightfall-quiet="true"] *::before,
+html[data-nightfall-quiet="true"] *::after {
+  animation: none !important;
+  transition: none !important;
+  scroll-behavior: auto !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  html[data-nightfall] *, html[data-nightfall] *::before, html[data-nightfall] *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+html[data-nightfall] button[data-family-report] {
+  color: inherit;
+  min-height: 44px;
+  padding-inline: 6px;
+  text-transform: none;
+  text-decoration: underline;
+  text-underline-offset: .2em;
+  letter-spacing: normal;
+  font: 500 .92rem/1.3 var(--font-space-grotesk), system-ui, sans-serif;
+}
+html[data-nightfall] [data-family-sheet] {
+  color-scheme: dark;
+  color: #f8f9ff;
+  text-align: left;
+}
+html[data-nightfall] [data-family-sheet] > div {
+  background: #162947;
+  color: #f8f9ff;
+  padding: 20px;
+  border-radius: 24px;
+  border-color: #9eafcb;
+}
+html[data-nightfall] [data-family-sheet] :is(span,button,select,textarea) {
+  color: #f8f9ff;
+  min-height: 44px;
+  font: 500 1rem/1.4 var(--font-space-grotesk), system-ui, sans-serif;
+}
+html[data-nightfall] [data-family-sheet] :is(select,textarea) {
+  border-radius: 10px;
+  border: 1px solid #b9cae3;
+  background: #101b35;
+  padding: 10px;
+}
+html[data-nightfall] [data-family-sheet] textarea::placeholder { color: #bbcce8; }
+html[data-nightfall] [data-family-sheet] button { border-radius: 12px; }

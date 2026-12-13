@@ -22,7 +22,7 @@ test('a clue keeps the same demand and a fresh answer earns one result', async (
   await openProduct(page, 'PEER')
   const check = page.getByRole('button', { name: /Check Answer/i })
   await page.getByRole('button', { name: /Show a clue/ }).tap()
-  await expect(page.getByRole('img', { name: /6 rows with 20 blue lights and 5 amber/ })).toBeVisible()
+  await expect(page.getByRole('img', { name: /6 rows of 25 lights. Each row has 20 blue circles and 5 amber diamonds/ })).toBeVisible()
   await page.locator('#quiz-answer').fill('150')
   await check.tap()
   await expect(page.getByText('Closed book')).toBeVisible()

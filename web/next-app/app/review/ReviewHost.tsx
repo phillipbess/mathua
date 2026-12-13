@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useEffect, useRef } from 'react'
+import { useResumeFromHome } from '../../components/nightfall/useResumeFromHome'
 import Link from 'next/link'
 import { toast } from 'sonner'
 import KatexContent from '../../components/KatexContent'
@@ -17,14 +18,19 @@ import XPAdjustmentNote from '../../components/XPAdjustmentNote'
 import XPTaskSummary from '../../components/XPTaskSummary'
 import { MathAnswerInput, type MathFocusHandle } from '@/components/math/MathInput'
 import { focusClearOfTabs } from '../../lib/focusClearOfTabs'
+import { ReadAloudButton } from '../../components/nightfall/LessonTools'
+import { Observatory } from '../../components/nightfall/Observatory'
+import { Scratch } from '../../components/nightfall/Scratch'
+import checkStyles from '../../components/nightfall/Check.module.css'
 
 type Phase = 'loading' | 'intro' | 'run' | 'done'
 
 // Due-review runner: each run pulls only concepts whose memory is fading
 // (POST /api/reviews/session → /api/reviews/answer). Self-contained so the
 // review page only mounts it.
-export default function ReviewHost() {
-  const [phase, setPhase] = useState<Phase>('intro')
+export default function ReviewHost({ resume = false }: { resume?: boolean } = {}) {
+  const isFamilyBuild = process.env.MATHUA_GRADE4 === '1'
+  const [phase, setPhase] = useState<Phase>(isFamilyBuild && resume ? 'loading' : 'intro')
   const [loading, setLoading] = useState(false)
 
   const reviewSessionId = useRef('')
@@ -77,7 +83,9 @@ export default function ReviewHost() {
     clearAutoAdvance()
   }, [])
 
-  async function startReview() {
+  useResumeFromHome(isFamilyBuild && resume, () => startReview(true))
+
+  async function startReview(resumeOnly = false) {
     clearAutoAdvance()
     setPhase('loading')
     setLoading(true)
@@ -86,7 +94,7 @@ export default function ReviewHost() {
     setValidationError('')
     setHeld(false)
     try {
-      const res = await startReviewSession()
+      const res = resumeOnly ? await startReviewSession(true) : await startReviewSession()
       if (!res.question) {
         const emptyNote = typeof res.review_note === 'string' ? res.review_note.trim() : ''
         setReviewNote(emptyNote)
@@ -262,15 +270,38 @@ export default function ReviewHost() {
     )
   }
 
+  const familyActive = familyCheck || isFamilyBuild
+
   if (phase === 'intro') {
-    const briefingItems = process.env.MATHUA_GRADE4 === '1'
-      ? REVIEW_BRIEFING.filter(item => !item.title.includes('XP') && !item.detail.includes('XP like practice'))
-      : REVIEW_BRIEFING
+    if (isFamilyBuild) {
+      return (
+        <section className={checkStyles.card} aria-label="Independent review">
+          <div className={checkStyles.scene}>
+            <Observatory compact className={checkStyles.ridge} />
+          </div>
+          <div className={checkStyles.body}>
+            <div className={checkStyles.kicker}>Lantern Observatory</div>
+            <h2 className={checkStyles.title}>Independent check</h2>
+            <p className={checkStyles.copy}>
+              Try a question from memory. Take your time.
+            </p>
+            <button
+              type="button"
+              onClick={() => { void startReview() }}
+              disabled={loading}
+              className={checkStyles.primaryButton}
+            >
+              Start review
+            </button>
+          </div>
+        </section>
+      )
+    }
     return (
       <>
         <SectionHeader label="Review" title="Due for review" />
         <div className="max-w-2xl mx-auto min-w-0 overflow-hidden px-2 sm:px-0">
-          <BriefingCard eyebrow="Before you start" items={briefingItems} />
+          <BriefingCard eyebrow="Before you start" items={REVIEW_BRIEFING} />
           <div className="mt-6 text-center">
             <button
               type="button"
@@ -295,6 +326,40 @@ export default function ReviewHost() {
   }
 
   if (phase === 'done') {
+    if (empty && (reviewNote || isFamilyBuild)) {
+      return (
+        <section className={checkStyles.card} aria-label="Review status">
+          <div className={checkStyles.scene}>
+            <Observatory compact className={checkStyles.ridge} />
+          </div>
+          <div className={checkStyles.body}>
+            <div className={checkStyles.kicker}>Review</div>
+            <h2 className={checkStyles.title}>{reviewNote ? 'A good place to pause' : 'All caught up'}</h2>
+            <p className={checkStyles.copy}>
+              {reviewNote || 'Nothing is due for review right now. Head back to Learn to see your next step.'}
+            </p>
+            <Link href="/learn" className={checkStyles.primaryButton}>Back to Learn</Link>
+          </div>
+        </section>
+      )
+    }
+    if (!empty && familyActive) {
+      return (
+        <section className={checkStyles.card} aria-label="Review complete">
+          <div className={checkStyles.scene}>
+            <Observatory compact={false} lit className={checkStyles.ridgeComplete} />
+          </div>
+          <div className={checkStyles.body}>
+            <div className={checkStyles.kicker}>Review complete</div>
+            <h2 className={checkStyles.title}>Check complete</h2>
+            {reviewNote ? <p className={checkStyles.noteText}>{reviewNote}</p> : null}
+            <div className="mt-4">
+              <Link href="/learn" className={checkStyles.primaryButton}>Continue learning</Link>
+            </div>
+          </div>
+        </section>
+      )
+    }
     return (
       <div className="max-w-2xl mx-auto text-center">
         {empty ? (
@@ -368,6 +433,22 @@ export default function ReviewHost() {
   }
 
   if (held) {
+    if (familyActive) {
+      return (
+        <section className={checkStyles.card} aria-label="Question reported">
+          <div className={checkStyles.body}>
+            <div className={checkStyles.kicker}>Review question {reviewCount}</div>
+            <h2 className={checkStyles.title}>Independent check</h2>
+            <p role="status" className={checkStyles.copy}>
+              Question reported. This question was not scored.
+            </p>
+            <Link href="/learn" className={checkStyles.primaryButton}>
+              Back to Learn
+            </Link>
+          </div>
+        </section>
+      )
+    }
     return (
       <>
         <SectionHeader label={`Review question ${reviewCount}`} title="Independent check" />
@@ -409,14 +490,35 @@ export default function ReviewHost() {
             ) : null}
           </div>
         ) : null}
-        <div className={`bg-mathua-surface border rounded-none p-4 sm:p-6 mb-6 transition-colors w-full max-w-full min-w-0 overflow-hidden ${reviewLastResult ? (reviewLastResult.correct ? 'border-mathua-green-faint' : 'border-mathua-red-faint') : 'border-mathua-border'}`}>
-          <div className="bg-mathua-code border border-mathua-border rounded-none p-4 sm:p-6 text-center mb-4">
-            <KatexContent className="text-mathua-primary text-lg font-mono font-light whitespace-pre-wrap break-words">{stemWithoutChoices(reviewQuestion)}</KatexContent>
+        <div className={familyCheck
+          ? checkStyles.paper
+          : `bg-mathua-surface border rounded-none p-4 sm:p-6 mb-6 transition-colors w-full max-w-full min-w-0 overflow-hidden ${reviewLastResult ? (reviewLastResult.correct ? 'border-mathua-green-faint' : 'border-mathua-red-faint') : 'border-mathua-border'}`}
+        >
+          <div className={familyCheck
+            ? checkStyles.promptBox
+            : 'bg-mathua-code border border-mathua-border rounded-none p-4 sm:p-6 text-center mb-4'}
+          >
+            <KatexContent
+              className={familyCheck
+                ? checkStyles.promptText
+                : 'text-mathua-primary text-lg font-mono font-light whitespace-pre-wrap break-words'}
+            >
+              {stemWithoutChoices(reviewQuestion)}
+            </KatexContent>
           </div>
+          {familyCheck && !reviewLastResult && reviewQuestion ? (
+            <div className={checkStyles.toolsRow}>
+              <ReadAloudButton text={stemWithoutChoices(reviewQuestion)} />
+            </div>
+          ) : null}
           <ChoiceOptions question={reviewQuestion} value={reviewAnswerInput} onPick={handleAnswerChange} disabled={loading} />
           {!reviewLastResult ? (
             <>
-              <form onSubmit={e => { e.preventDefault(); void submitReviewFn() }} className="flex flex-col sm:flex-row gap-3 min-w-0">
+              <div className={familyCheck ? checkStyles.fieldSurface : undefined}>
+              <form
+                onSubmit={e => { e.preventDefault(); void submitReviewFn() }}
+                className={familyCheck ? checkStyles.answerForm : 'flex flex-col sm:flex-row gap-3 min-w-0'}
+              >
                 <label htmlFor="review-answer" className="sr-only">Your answer</label>
                 <MathAnswerInput
                   id="review-answer"
@@ -431,17 +533,31 @@ export default function ReviewHost() {
                   showPalette={!familyCheck}
                   inputMode={activeInputMode}
                   placeholder="Your answer..."
-                  className="sm:flex-1"
+                  className={familyCheck ? 'w-full' : 'sm:flex-1'}
                   focusRef={reviewInputRef}
                 />
-                <button type="submit" disabled={!reviewAnswerInput.trim() || loading} className="border border-mathua-blue text-mathua-blue hover:bg-mathua-blue-faint rounded-none h-12 px-6 font-medium text-sm disabled:opacity-50 shrink-0 w-auto self-end sm:self-auto">Check Answer</button>
+                <button
+                  type="submit"
+                  disabled={!reviewAnswerInput.trim() || loading}
+                  className={familyCheck
+                    ? checkStyles.primaryButton
+                    : 'border border-mathua-blue text-mathua-blue hover:bg-mathua-blue-faint rounded-none h-12 px-6 font-medium text-sm disabled:opacity-50 shrink-0 w-auto self-end sm:self-auto'}
+                >
+                  Check Answer
+                </button>
               </form>
+              </div>
               {validationError ? (
-                <p role="alert" className="mt-2 font-mono text-xs text-mathua-red">{validationError}</p>
+                <p role="alert" className={familyCheck ? `${checkStyles.notice} mt-2` : 'mt-2 font-mono text-xs text-mathua-red'}>{validationError}</p>
               ) : null}
               <div className="mt-2 flex items-center justify-between gap-2">
-                <p className="font-mono text-[11px] text-mathua-muted">{activeHint}</p>
+                <p className={familyCheck ? checkStyles.hintText : 'font-mono text-[11px] text-mathua-muted'}>{activeHint}</p>
               </div>
+              {familyCheck && reviewAttemptId.current ? (
+                <div className="mt-3">
+                  <Scratch scope="review" item={reviewAttemptId.current} />
+                </div>
+              ) : null}
               <div className="mt-2 flex justify-end">
                 <ReportButton
                   key={`rev-${reviewCount}-${reviewAttemptId.current || reviewQuestion}`}
@@ -465,37 +581,41 @@ export default function ReviewHost() {
               </div>
             </>
           ) : (
-            <div className="animate-fadeIn">
-              <p className={`text-base font-medium mb-2 text-center ${reviewLastResult.correct ? 'text-mathua-green' : 'text-mathua-red'}`}>{reviewLastResult.correct ? '✓ Correct!' : '✗ Not quite'}</p>
+            <div className={familyCheck ? `${checkStyles.feedbackBox} ${reviewLastResult.correct ? checkStyles.feedbackCorrect : checkStyles.feedbackMissed}` : 'animate-fadeIn'}>
+              <p className={familyCheck ? checkStyles.feedbackHeading : `text-base font-medium mb-2 text-center ${reviewLastResult.correct ? 'text-mathua-green' : 'text-mathua-red'}`}>
+                {reviewLastResult.correct ? '✓ Correct!' : '✗ Not quite'}
+              </p>
               {/* The explanation is the solution for this instance and is the
                   body of the result; `feedback` is the grader's verdict token
                   ("Incorrect"), so showing it above the working is noise. Fall
                   back to it only when there is no explanation at all. */}
               {reviewLastResult.explanation ? (
-                <KatexContent className="text-mathua-secondary text-sm text-left whitespace-pre-wrap">{reviewLastResult.explanation}</KatexContent>
+                <KatexContent className={familyCheck ? 'text-[#172843] text-base text-left whitespace-pre-wrap' : 'text-mathua-secondary text-sm text-left whitespace-pre-wrap'}>{reviewLastResult.explanation}</KatexContent>
               ) : (
-                <KatexContent className="text-mathua-secondary text-sm">{reviewLastResult.feedback}</KatexContent>
+                <KatexContent className={familyCheck ? 'text-[#172843] text-base' : 'text-mathua-secondary text-sm'}>{reviewLastResult.feedback}</KatexContent>
               )}
               {/* Names the mistake when it is certain; empty otherwise. */}
               {reviewLastResult.diagnosis && (
-                <p className="mt-2 text-center font-mono text-[11px] text-mathua-muted">{reviewLastResult.diagnosis}</p>
+                <p className={familyCheck ? 'mt-2 text-sm text-[#36495e]' : 'mt-2 text-center font-mono text-[11px] text-mathua-muted'}>{reviewLastResult.diagnosis}</p>
               )}
               {reviewNote ? (
-                <p className="mt-3 text-sm text-mathua-primary text-left sm:text-center whitespace-pre-wrap break-words">{reviewNote}</p>
+                <p className={familyCheck ? checkStyles.noteText : 'mt-3 text-sm text-mathua-primary text-left sm:text-center whitespace-pre-wrap break-words'}>{reviewNote}</p>
               ) : null}
               {reviewConcept ? (
                 <p className="mt-3 text-center">
-                  <Link href={`/learn?concept=${encodeURIComponent(reviewConcept)}`} className="font-mono text-[11px] text-mathua-blue hover:underline">
+                  <Link href={`/learn?concept=${encodeURIComponent(reviewConcept)}`} className={familyCheck ? checkStyles.inlineAction : 'font-mono text-[11px] text-mathua-blue hover:underline'}>
                     Read the lesson →
                   </Link>
                 </p>
               ) : null}
-              <XPAdjustmentNote
-                adjustment={reviewLastResult.xpAdjustment}
-                note={reviewLastResult.xpNote}
-                source={reviewLastResult.xpSource}
-                className="mt-3 text-center"
-              />
+              {!familyCheck && (
+                <XPAdjustmentNote
+                  adjustment={reviewLastResult.xpAdjustment}
+                  note={reviewLastResult.xpNote}
+                  source={reviewLastResult.xpSource}
+                  className="mt-3 text-center"
+                />
+              )}
             </div>
           )}
         </div>
@@ -511,12 +631,14 @@ export default function ReviewHost() {
             />
           </div>
         ) : reviewLastResult && !finished ? (
-          <div className="mb-6 text-center">
+          <div className={familyCheck ? checkStyles.nextWrap : 'mb-6 text-center'}>
             <button
               type="button"
               ref={focusClearOfTabs}
               onClick={goNext}
-              className="clear-of-tabs border border-mathua-blue text-mathua-blue hover:bg-mathua-blue-faint rounded-none h-12 px-8 font-medium text-sm shrink-0"
+              className={familyCheck
+                ? `clear-of-tabs ${checkStyles.primaryButton}`
+                : 'clear-of-tabs border border-mathua-blue text-mathua-blue hover:bg-mathua-blue-faint rounded-none h-12 px-8 font-medium text-sm shrink-0'}
             >
               Next →
             </button>

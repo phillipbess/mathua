@@ -17,6 +17,92 @@ import { stemWithoutChoices } from '../../lib/choices'
 import { domainLabels, type DomainInfo } from './domains'
 import { MathAnswerInput, type MathFocusHandle } from '@/components/math/MathInput'
 import { focusClearOfTabs } from '../../lib/focusClearOfTabs'
+import { Observatory } from '../../components/nightfall/Observatory'
+import nightfall from './Nightfall.module.css'
+
+export function FamilyWelcomeStep({
+  loading,
+  hasPaused,
+  alreadyApplied = false,
+  errorMessage,
+  onBegin,
+  onResume,
+}: {
+  loading: boolean
+  hasPaused: boolean
+  alreadyApplied?: boolean
+  errorMessage: string
+  onBegin: () => void
+  onResume: () => void
+}) {
+  return (
+    <section className={nightfall.card} aria-label="Starting check">
+      <div className={nightfall.scene}>
+        <Observatory compact className={nightfall.ridge} />
+      </div>
+      <div className={nightfall.body}>
+        <div className={nightfall.kicker}>Lantern Observatory</div>
+        <h1 className={nightfall.title}>
+          {alreadyApplied ? 'Let’s see what’s next' : "Let's find a good place to start"}
+        </h1>
+        <p className={nightfall.copy}>
+          {alreadyApplied
+            ? 'Go back to see what’s ready for you.'
+            : "Work at your own pace. Choose \u201CI don't know\u201D if you’re unsure. You can come back later."}
+        </p>
+        {errorMessage && (
+          <p role="alert" className={nightfall.notice}>
+            {errorMessage}
+          </p>
+        )}
+        {alreadyApplied ? (
+          <Link href="/learn" className={nightfall.primary}>
+            Back to Learn
+          </Link>
+        ) : hasPaused ? (
+          <button
+            type="button"
+            className={nightfall.primary}
+            disabled={loading}
+            onClick={onResume}
+          >
+            {loading ? 'Opening…' : 'Resume'}
+          </button>
+        ) : (
+          <button
+            type="button"
+            className={nightfall.primary}
+            disabled={loading}
+            onClick={onBegin}
+          >
+            {loading ? 'Starting…' : 'Begin'}
+          </button>
+        )}
+      </div>
+    </section>
+  )
+}
+
+export function FamilyResultsStep({ onStartPractice }: { onStartPractice: () => void }) {
+  return (
+    <section className={nightfall.card} aria-label="Starting check complete">
+      <div className={nightfall.body}>
+        <div className={nightfall.kicker}>Lantern Observatory</div>
+        <h1 className={nightfall.title}>You&apos;re ready to start</h1>
+        <p className={nightfall.copy}>
+          We found a good starting spot for your first lesson.
+        </p>
+        <button
+          type="button"
+          className={nightfall.primary}
+          onClick={onStartPractice}
+        >
+          Continue to Learn
+        </button>
+      </div>
+    </section>
+  )
+}
 
 export function WelcomeStep({
   domains,
@@ -271,6 +357,7 @@ export function DiagnosticStep({
   onRetryPlan,
   retryAvailable,
   onRetryQuestion,
+  family = false,
 }: {
   question: string
   conceptName: string
@@ -300,11 +387,157 @@ export function DiagnosticStep({
   onRetryPlan: () => void
   retryAvailable: boolean
   onRetryQuestion: () => void
+  family?: boolean
 }) {
   // The number of the question on screen. `progress.answered` already counts it once
   // its feedback is showing, so adding one then labelled the result of question 1 as
   // "Question 2" before Next had been pressed.
   const shownNumber = progress ? progress.answered + (lastResult ? 0 : 1) : questionCount
+
+  if (family) {
+    const count = progress && progress.probe_budget >= shownNumber
+      ? `Question ${shownNumber} of up to ${progress.probe_budget}`
+      : `Question ${shownNumber}`
+    return (
+      <section className={nightfall.card} aria-label="Starting check">
+        <div className={nightfall.body}>
+          <div className={nightfall.kicker}>{done ? 'Starting check' : count}</div>
+          <h1 className={nightfall.title}>{done ? 'Finishing your check' : 'Starting check'}</h1>
+          {question && (
+            <div className={nightfall.promptBox}>
+              <KatexContent className={nightfall.promptText}>{stemWithoutChoices(question)}</KatexContent>
+            </div>
+          )}
+          {!lastResult && !done && (
+            <>
+              <ChoiceOptions question={question} value={answerInput} onPick={onInputChange} disabled={loading} />
+              <form
+                onSubmit={e => { e.preventDefault(); onSubmit() }}
+                className={nightfall.form}
+              >
+                <label htmlFor="onboard-answer" className="sr-only">Your answer</label>
+                <MathAnswerInput
+                  id="onboard-answer"
+                  value={answerInput}
+                  onChange={onInputChange}
+                  onSubmit={onSubmit}
+                  conceptId={conceptId}
+                  disabled={loading}
+                  status="default"
+                  nativeNumber
+                  showPalette={false}
+                  inputMode="numeric"
+                  placeholder="Your answer..."
+                  focusRef={inputRef}
+                />
+                <button
+                  type="submit"
+                  disabled={!answerInput.trim() || loading}
+                  className={nightfall.primary}
+                >
+                  Check answer
+                </button>
+              </form>
+              <button
+                type="button"
+                onClick={onDontKnow}
+                disabled={loading}
+                className={nightfall.secondary}
+              >
+                {loading ? 'Moving on…' : "I don't know"}
+              </button>
+              <div className={nightfall.hintRow}>
+                <p className={nightfall.hint}>Enter one whole number.</p>
+              </div>
+              <div className={nightfall.actionRow}>
+                {skipsLeft > 0 ? (
+                  <button
+                    type="button"
+                    onClick={onSkip}
+                    disabled={loading}
+                    className={nightfall.inlineAction}
+                  >
+                    Skip broken question
+                  </button>
+                ) : <span />}
+                <ReportButton
+                  key={`diag-${shownNumber}-${question}`}
+                  conceptId={conceptId}
+                  kind="question"
+                  question={question}
+                  source="diagnostic"
+                  sessionId={sessionId}
+                  answerGiven={answerInput}
+                  answerHint={answerFormat.hint}
+                  answerInputMode={answerFormat.inputMode}
+                />
+              </div>
+            </>
+          )}
+
+          {lastResult && (
+            <div className={`${nightfall.verdict} ${lastResult.correct ? nightfall.verdictCorrect : nightfall.verdictMissed}`}>
+              <KatexContent>{lastResult.feedback}</KatexContent>
+              {!lastResult.correct && !done && retryAvailable && (
+                <button
+                  type="button"
+                  onClick={onRetryQuestion}
+                  disabled={loading}
+                  className={nightfall.quiet}
+                >
+                  Let me try again
+                </button>
+              )}
+            </div>
+          )}
+
+          {submitError ? (
+            <div className="mt-4">
+              <SubmitErrorBlock
+                error={submitError}
+                onRetry={onRetrySubmit ?? onSubmit}
+                onSkip={onSkip}
+                skipsLeft={skipsLeft}
+                onRestart={onRestart}
+                restartLabel="Restart check"
+                retrying={loading}
+              />
+            </div>
+          ) : lastResult && !done ? (
+            <button
+              type="button"
+              ref={focusClearOfTabs}
+              onClick={onNext}
+              className={`clear-of-tabs ${nightfall.primary}`}
+            >
+              Next →
+            </button>
+          ) : done && planError ? (
+            <div className={nightfall.notice} role="alert">
+              <p>Could not finish setting up your starting spot yet.</p>
+              <p className="mt-1 text-sm">{planError}</p>
+              <button
+                type="button"
+                onClick={onRetryPlan}
+                disabled={loading}
+                className={nightfall.primary}
+              >
+                {loading ? 'Loading…' : 'Try again'}
+              </button>
+              <Link href="/learn" className={nightfall.quiet}>
+                Back to Learn
+              </Link>
+            </div>
+          ) : done ? (
+            <p className={nightfall.statusText} role="status">
+              Finding your starting spot…
+            </p>
+          ) : null}
+        </div>
+      </section>
+    )
+  }
+
   return (
     <>
       <SectionHeader label={`Question ${shownNumber}`} title={conceptName} />

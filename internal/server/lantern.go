@@ -61,6 +61,7 @@ type lanternItemRecord struct {
 
 // The cursor records the teaching prompt, never a pass for a prerequisite.
 type lanternPage struct {
+	Scratch         *quiz.LanternScratch         `json:"scratch,omitempty"`
 	Previous        []string                     `json:"previous_walls,omitempty"`
 	Stretch         *quiz.ProductTask            `json:"stretch_plan,omitempty"`
 	Result          string                       `json:"result,omitempty"`
@@ -162,6 +163,7 @@ func (p *lanternPage) itemDone(key string) bool {
 }
 
 func (p *lanternPage) resetItemState() {
+	p.Scratch = nil
 	p.First = ""
 	p.Draft = ""
 	p.Method = ""
@@ -463,6 +465,7 @@ func (s *Server) countedAddedOnes(answer string) bool {
 
 // Derive display dimensions from the same authored prompt used for grading.
 func (p lanternPage) display() lanternPage {
+	p.Scratch = nil
 	p.Stretch = nil
 	p.Previous = nil
 	if p.Step == "stretch" || p.Step == "stretch-done" {
@@ -805,6 +808,8 @@ func (s *Server) handleLanternGuide(w http.ResponseWriter, r *http.Request) {
 	}
 	if req.Step == page.Step {
 		page.Revision++
+	} else {
+		page.Scratch = nil
 	}
 	if err := s.saveLanternPage(id, page); err != nil {
 		writeError(w, "could not save practice", 500)

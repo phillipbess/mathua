@@ -50,6 +50,7 @@ const QS = [
 ]
 
 beforeEach(() => {
+  vi.mocked(submitStudyAnswer).mockClear()
     vi.mocked(getNext).mockResolvedValue({
       primary: {
         id: 'b', conceptId: 'b', conceptTitle: 'B', kind: 'learn', reason: 'new', priority: 2,
@@ -102,6 +103,29 @@ async function answerCurrent(value: string) {
 }
 
 describe('LearnStepper done state (PR5)', () => {
+  it('keeps the family on its assigned lesson and offers one way back to the native decision', async () => {
+    vi.stubEnv('MATHUA_GRADE4', '1')
+    try {
+      vi.mocked(getLessonReadiness).mockResolvedValue({
+        concept_id: CID, ready: true, weak: [], missing: [],
+        prerequisites: [{ conceptId: 'earlier', title: 'Earlier lesson', state: 'mastered', met: true }],
+      })
+      render(<LearnStepper conceptId={CID} />)
+      const start = await screen.findByRole('button', { name: 'Next →' })
+      expect(screen.queryByText('Earlier lesson')).toBeNull()
+      fireEvent.click(start)
+      await answerCurrent('5')
+      await screen.findByText('4 + 1 = ?')
+      await answerCurrent('5')
+      const home = await screen.findByRole('link', { name: 'Back to Learn' })
+      expect(home.getAttribute('href')).toBe('/learn')
+      expect(screen.queryByText(/Or pick something else|Profile|Coming up/)).toBeNull()
+      expect(vi.mocked(submitStudyAnswer)).toHaveBeenCalledTimes(2)
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
+
   it('learn → answer ×2 → done → Continue names the re-fetched head', async () => {
     render(<LearnStepper conceptId={CID} />)
 

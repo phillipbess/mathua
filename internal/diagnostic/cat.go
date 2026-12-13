@@ -1192,6 +1192,18 @@ func (s *Session) compressedCoverSafe() []*concepts.Concept {
 	return graphCover(s.order, coverSize)
 }
 
+// ProbeKey identifies a served question within its session. The adaptive
+// model can ask about the same concept twice in a row. Its persisted probe
+// count and the single allowed retry distinguish even identical prompts.
+func (s *Session) ProbeKey() string {
+	s.Lock()
+	defer s.Unlock()
+	if s.LastProblem == nil || s.State == StateDone || s.LastConceptID == "" {
+		return ""
+	}
+	return fmt.Sprintf("%s.%d.%t", s.LastConceptID, s.probeCounts[s.LastConceptID], s.retryUsed)
+}
+
 func (e *Engine) IsComplete(s *Session) bool {
 	s.Lock()
 	defer s.Unlock()

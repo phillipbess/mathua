@@ -36,6 +36,7 @@ const AUTHORED = [
   'web/next-app/lib',
   'web/next-app/test',
   'web/next-app/e2e',
+  'web/next-app/grade4',
   'web/next-app/scripts',
   'internal',
   'cmd',
@@ -152,6 +153,7 @@ function scan(): Scan {
       } catch {
         continue
       }
+      if (!text.match(EMOJI)) continue
       text.split('\n').forEach((line, i) => {
         for (const m of line.matchAll(EMOJI)) {
           const ch = m[0]
@@ -174,7 +176,7 @@ describe('no emoji in authored code', () => {
   it('scans the files it claims to', () => {
     const visited = new Set<string>()
     for (const entry of AUTHORED) {
-      for (const file of authoredFiles(entry)) visited.add(path.relative(ROOT, file))
+      for (const file of authoredFiles(entry)) visited.add(path.relative(ROOT, file).split(path.sep).join('/'))
     }
     // Named sentinels rather than a count. A count can be satisfied by the wrong directory
     // entirely, and this test previously passed vacuously because ROOT was one level short.

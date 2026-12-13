@@ -229,8 +229,9 @@ describe('LessonEvidence weekly summary and privacy', () => {
 
     // 1. Practice-only + waiting state.
     fireEvent.click(screen.getByRole('button', { name: 'View lesson progress' }))
-    expect(await screen.findByText('0 of 0 independent correct · 1 with a clue · 1 corrected')).toBeInTheDocument()
-    expect(screen.getByText('Practice or guided work only; no independent check recorded yet.')).toBeInTheDocument()
+    expect(await screen.findByText('1 with a clue · 1 corrected')).toBeInTheDocument()
+    expect(screen.queryByText(/0 of 0 independent/)).toBeNull()
+    expect(screen.getByText('Only practice or guided work this week.')).toBeInTheDocument()
     expect(screen.getByText('Practice (unscored)')).toBeInTheDocument()
     expect(screen.getByText('Practice response · 252 (unscored)')).toBeInTheDocument()
     expect(screen.getByText('Practice or helped work only; not an independent pass yet.')).toBeInTheDocument()

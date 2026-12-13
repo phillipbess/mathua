@@ -1,0 +1,42 @@
+.sheet {
+  margin-block: .25rem;
+  font-family: var(--font-space-grotesk), system-ui, sans-serif;
+  min-width: 0;
+}
+.sheet button {
+  min-height: 44px;
+  padding: .45rem .75rem;
+  font-size: .94rem;
+  line-height: 1.35;
+  border: 1px solid currentColor;
+  border-radius: .7rem;
+  cursor: pointer;
+  color: inherit;
+  background: none;
+}
+.sheet button > span { margin-inline-start: .8rem }
+.paper {
+  margin-block: .5rem;
+  padding: 1rem;
+  background: #fff9ec;
+  color: #172843;
+  border: 1px solid #e5d4ba;
+  border-radius: 1rem;
+  text-align: left;
+}
+.paper label { font: bold 1.15rem/1.35 Georgia,serif }
+.paper p { font-size: .95rem; margin-block: .2rem .7rem; color: #4a6073 }
+.paper textarea {
+  background: repeating-linear-gradient(transparent 0, transparent calc(2rem - 1px), #c5d8dc calc(2rem - 1px), #c5d8dc 2rem) local;
+  border: 0;
+  color: #152b4e;
+  font: 1.1rem/2rem var(--font-jetbrains-mono), monospace;
+  resize: vertical;
+  min-width: 0;
+  width: 100%;
+  padding-inline: .35rem;
+}
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; margin-top: .8rem }
+.actions span { font-size: .9rem; color: #334d60 }
+.actions button:disabled { opacity: .5; cursor: default }
+.sheet :focus-visible { outline: 3px solid #2583b3; outline-offset: 3px }

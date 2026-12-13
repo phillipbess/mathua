@@ -1,15 +1,39 @@
 .card {
-  max-width: 520px;
+  max-width: 560px;
   margin: auto;
   border-radius: 24px;
   overflow: hidden;
-  color: #f6f8ff;
-  background: linear-gradient(#111b35 30%, #19284a);
-  box-shadow: 0 16px 42px #07173529;
-  font-family: system-ui, sans-serif;
+  color: #172843;
+  background: #fff9ec;
+  border: 1px solid #dfd3bd;
+  box-shadow: 0 14px 36px rgba(16, 27, 53, 0.14);
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  min-width: 0;
 }
-.ridge { display: block; width: 100%; height: 84px; }
-.body { padding: 14px clamp(16px, 4vw, 32px) 20px; }
+
+.scene {
+  display: block;
+  background: #101b35;
+}
+
+.ridge {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.ridgeComplete {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 260px;
+}
+
+.body {
+  padding: 14px clamp(14px, 4vw, 30px) 20px;
+  min-width: 0;
+}
+
 .meta {
   display: flex;
   flex-wrap: wrap;
@@ -17,76 +41,99 @@
   justify-content: space-between;
   gap: 6px 10px;
 }
+
 .kicker {
-  font-size: 11px;
-  letter-spacing: .16em;
-  text-transform: uppercase;
-  color: #ffd496;
+  font-size: 13px;
+  letter-spacing: 0.04em;
+  color: #4a6073;
   font-weight: 700;
 }
+
 .badge {
   display: inline-flex;
   align-items: center;
-  padding: 3px 10px;
+  padding: 4px 10px;
   border-radius: 999px;
-  font-size: 12px;
+  font-size: 12.5px;
   font-weight: 650;
-  color: #dbeeff;
-  background: #142241;
-  border: 1px solid #4c628e;
+  color: #172843;
+  background: #f5ebd4;
+  border: 1px solid #d5c5a3;
 }
+
 .practiceBadge {
-  color: #1a1c32;
-  background: #ffd18b;
-  border-color: #ffd18b;
+  color: #101b35;
+  background: #ffcd79;
+  border-color: #e6b863;
 }
+
 .card h2 {
   margin: 10px 0 12px;
-  color: #fff9ea;
+  color: #172843;
   font: 500 clamp(21px, 5vw, 29px)/1.22 Georgia, serif;
+  overflow-wrap: break-word;
 }
+
 .card .splitPrompt {
   margin: 8px 0 10px;
   font: 500 clamp(18px, 4.6vw, 24px)/1.24 Georgia, serif;
 }
+
 .card p {
   margin: 10px 0;
-  color: #f2f6ff;
-  font: 500 16px/1.48 system-ui, sans-serif;
+  color: #172843;
+  font: 500 16px/1.48 system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  overflow-wrap: break-word;
 }
+
 .introList {
   margin: 12px 0 4px;
   padding-left: 18px;
-  color: #dbe7ff;
-  font: 500 15px/1.5 system-ui, sans-serif;
+  color: #172843;
+  font: 500 15px/1.5 system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
 }
-.introList li { margin: 6px 0; }
+
+.introList li {
+  margin: 6px 0;
+}
+
 .statusNote {
   margin: 8px 0 0;
   padding: 6px 10px;
   border-radius: 10px;
-  background: #10203d;
-  border: 1px solid #4c628e;
-  color: #dbeeff;
-  font-size: 13px;
-  line-height: 1.35;
+  background: #f5ebd4;
+  border: 1px solid #d5c5a3;
+  color: #172843;
+  font-size: 13.5px;
+  line-height: 1.38;
 }
+
 .guidance {
   margin: 10px 0 12px;
   padding: 10px 14px;
   border-radius: 12px;
-  background: #101e3b;
-  border: 1px solid #4c628e;
-  color: #dbeeff;
+  background: #fff3d6;
+  border: 1px solid #e6c687;
+  color: #172843;
   font-size: 15px;
   line-height: 1.45;
 }
+
 .notice {
   margin: 8px 0;
-  color: #ffdcaa;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: #fff3d6;
+  border-left: 4px solid #b86b00;
+  color: #172843;
   font-size: 14px;
   line-height: 1.38;
 }
+
+.toolsRow {
+  margin: 6px 0 4px;
+}
+
 .fieldBlock {
   margin-top: 10px;
   display: flex;
@@ -94,43 +141,58 @@
   gap: 4px;
   min-width: 0;
 }
+
 .fieldLabel {
-  color: #dbe7ff;
-  font: 600 14px/1.3 system-ui, sans-serif;
+  color: #172843;
+  font: 600 14px/1.35 system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
 }
+
 .inputRow {
   display: flex;
   align-items: center;
   gap: 8px;
   min-width: 0;
 }
-.inputWrap { flex: 1 1 auto; min-width: 0; }
+
+.inputWrap {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
 .unitTag {
   flex: none;
-  color: #ffe0a6;
-  font: 600 14px/1.2 system-ui, sans-serif;
+  color: #4a6073;
+  font: 700 14px/1.2 system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
 }
+
 .card input[type="text"],
 .card input:not([type]) {
-  background: #fff;
-  color: #101d36;
+  background: #ffffff;
+  color: #172843;
+  border: 1.5px solid #8f9bb0;
   height: 46px;
   min-height: 44px;
   font-size: 17px;
   border-radius: 12px;
   scroll-margin-bottom: 96px;
 }
+
 .choiceGroup {
   border: 0;
   margin: 8px 0 0;
   padding: 0;
 }
-.choiceGroup legend { margin-bottom: 6px; }
+
+.choiceGroup legend {
+  margin-bottom: 6px;
+}
+
 .choiceGrid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
 }
+
 .choiceOption {
   display: flex;
   align-items: center;
@@ -139,36 +201,50 @@
   min-width: 0;
   padding: 8px 10px;
   border-radius: 12px;
-  border: 1px solid #4c628e;
-  background: #142241;
-  color: #f6f8ff;
-  font: 600 15px/1.25 system-ui, sans-serif;
+  border: 1.5px solid #c5bca8;
+  background: #fffdf7;
+  color: #172843;
+  font: 600 15px/1.25 system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   font-variant-numeric: tabular-nums;
   cursor: pointer;
+  transition: border-color 0.2s ease, background-color 0.2s ease;
 }
+
 .choiceOption span {
   min-width: 0;
   overflow-wrap: break-word;
 }
-.choiceOption:hover { border-color: #7dddfa; background: #1a2d54; }
-.choiceSelected {
-  border-color: #ffd18b;
-  background: #1f335c;
-  box-shadow: 0 0 0 1px #ffd18b;
+
+.choiceOption:hover {
+  border-color: #101b35;
+  background: #fff3d6;
 }
+
+.choiceSelected {
+  border-color: #101b35;
+  background: #ffcd79;
+  color: #101b35;
+  box-shadow: 0 0 0 1px #101b35;
+}
+
 .choiceOption input[type="radio"] {
   width: 17px;
   height: 17px;
-  accent-color: #ffd18b;
+  accent-color: #101b35;
   flex: none;
 }
+
 .splitFields {
   margin-top: 10px;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
 }
-.splitFields .fieldBlock { margin-top: 0; }
+
+.splitFields .fieldBlock {
+  margin-top: 0;
+}
+
 .splitFields input[type="text"],
 .splitFields input:not([type]) {
   height: 44px;
@@ -176,6 +252,7 @@
   padding: 0 10px;
   font-size: 16px;
 }
+
 .card .primary,
 .card .secondary,
 .card .quiet {
@@ -185,109 +262,246 @@
   width: 100%;
   min-height: 46px;
   border-radius: 12px;
-  font: 650 16px/1.2 system-ui, sans-serif;
+  font: 650 16px/1.25 system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   cursor: pointer;
   scroll-margin-bottom: 96px;
   text-decoration: none;
+  box-sizing: border-box;
+  transition: background-color 0.2s ease, border-color 0.2s ease;
 }
+
 .card .primary {
   margin-top: 12px;
-  padding: 8px 14px;
+  padding: 10px 14px;
   text-align: center;
-  color: #1a1c32;
-  background: #ffd18b;
+  color: #fff9ec;
+  background: #101b35;
+  border: 2px solid #101b35;
 }
-.card .primary:hover { background: #ffe3b4; }
-.card .primary:disabled { opacity: .65; cursor: default; }
+
+.card .primary:hover:not(:disabled) {
+  background: #1d2f59;
+  border-color: #1d2f59;
+}
+
+.card .primary:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
 .card .secondary {
   margin-top: 8px;
-  padding: 8px 14px;
+  padding: 10px 14px;
   text-align: center;
-  color: #d6edff;
-  background: #142241;
-  border: 1px solid #4c628e;
+  color: #172843;
+  background: #fffdf7;
+  border: 1px solid #c5bca8;
   font-size: 15px;
   font-weight: 600;
 }
-.card .secondary:hover { background: #1c2f57; border-color: #7dddfa; }
-.card .secondary:disabled { opacity: .65; cursor: default; }
+
+.card .secondary:hover:not(:disabled) {
+  background: #fff3d6;
+  border-color: #101b35;
+}
+
+.card .secondary:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
 .card .quiet {
   margin-top: 4px;
   min-height: 44px;
-  font-size: 14px;
-  color: #bdeaff;
+  font-size: 14.5px;
+  font-weight: 600;
+  color: #172843;
 }
-.card .quiet:hover { color: #e6f6ff; text-decoration: underline; }
+
+.card .quiet:hover {
+  text-decoration: underline;
+}
+
 .utilityRow {
-  margin-top: 6px;
+  margin-top: 8px;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 6px 10px;
 }
+
 .scratchToggle {
   display: inline-flex;
   align-items: center;
-  min-height: 36px;
-  padding: 4px 8px;
-  border-radius: 8px;
-  border: 1px solid #3c507a;
-  background: transparent;
-  color: #cfe6ff;
-  font: 600 13px/1.2 system-ui, sans-serif;
+  min-height: 44px;
+  padding: 6px 12px;
+  border-radius: 10px;
+  border: 1px solid #c5bca8;
+  background: #fffdf7;
+  color: #172843;
+  font: 600 13.5px/1.25 system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   cursor: pointer;
 }
-.scratchToggle:hover { border-color: #7dddfa; color: #f2f8ff; }
-.saveStatus {
-  color: #b7d2f2;
-  font: 500 12px/1.3 system-ui, sans-serif;
+
+.scratchToggle:hover {
+  border-color: #101b35;
+  background: #fff3d6;
 }
+
+.saveStatus {
+  color: #4a6073;
+  font: 500 12.5px/1.35 system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+}
+
 .scratchBox {
   margin-top: 6px;
   display: flex;
   flex-direction: column;
   gap: 4px;
 }
+
 .scratchInput {
   width: 100%;
   box-sizing: border-box;
   min-height: 72px;
   padding: 8px 10px;
   border-radius: 10px;
-  border: 1px solid #4c628e;
-  background: #0d1832;
-  color: #f2f6ff;
-  font: 500 15px/1.4 system-ui, sans-serif;
+  border: 1.5px solid #c5bca8;
+  background: #ffffff;
+  color: #172843;
+  font: 500 15px/1.4 system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   resize: vertical;
   scroll-margin-bottom: 96px;
 }
-.card :focus-visible { outline: 3px solid #7dddfa; outline-offset: 3px; }
+
+.card :focus-visible {
+  outline: 3px solid #172843;
+  outline-offset: 3px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .choiceOption,
+  .card .primary,
+  .card .secondary,
+  .card .quiet {
+    transition: none;
+  }
+}
+
+:global(html[data-nightfall-quiet="true"]) .scene {
+  display: none;
+}
+
+:global(html[data-nightfall-quiet="true"]) .card,
+:global(html[data-nightfall-quiet="true"]) .card * {
+  transition: none !important;
+  animation: none !important;
+}
+
 @media (max-width: 1023px) {
-  .card { margin-bottom: calc(88px + env(safe-area-inset-bottom, 0px)); }
+  .card {
+    margin-bottom: calc(88px + env(safe-area-inset-bottom, 0px));
+  }
 }
+
 @media (max-width: 520px) {
-  .ridge { height: 42px; }
-  .body { padding: 10px 14px 12px; }
-  .kicker { font-size: 10px; letter-spacing: .12em; }
-  .badge { padding: 2px 8px; font-size: 11px; }
-  .card h2 { margin: 6px 0 8px; font-size: 20px; }
-  .card .splitPrompt { margin: 6px 0 8px; font-size: 17px; line-height: 1.24; }
-  .card p { margin: 6px 0; font-size: 15px; line-height: 1.38; }
-  .statusNote { margin: 6px 0 0; padding: 5px 10px; font-size: 12.5px; }
-  .fieldLabel { font-size: 13px; }
-  .choiceGroup { margin-top: 6px; }
-  .choiceGroup legend { margin-bottom: 4px; }
-  .choiceGrid { gap: 6px; }
-  .choiceOption { padding: 6px 8px; gap: 6px; font-size: 14px; }
-  .choiceOption input[type="radio"] { width: 16px; height: 16px; }
-  .splitFields { margin-top: 8px; gap: 8px; }
-  .splitFields .inputRow { gap: 6px; }
-  .unitTag { font-size: 13px; }
-  .card .primary { margin-top: 10px; min-height: 44px; font-size: 15px; }
-  .card .secondary { margin-top: 6px; min-height: 44px; font-size: 14px; }
+  .ridge {
+    height: auto;
+  }
+
+  .body {
+    padding: 10px 14px 14px;
+  }
+
+  .kicker {
+    font-size: 12px;
+  }
+
+  .badge {
+    padding: 3px 8px;
+    font-size: 12px;
+  }
+
+  .card h2 {
+    margin: 6px 0 8px;
+    font-size: 20px;
+  }
+
+  .card .splitPrompt {
+    margin: 6px 0 8px;
+    font-size: 17px;
+    line-height: 1.24;
+  }
+
+  .card p {
+    margin: 6px 0;
+    font-size: 15px;
+    line-height: 1.38;
+  }
+
+  .statusNote {
+    margin: 6px 0 0;
+    padding: 5px 10px;
+    font-size: 12.5px;
+  }
+
+  .fieldLabel {
+    font-size: 13px;
+  }
+
+  .choiceGroup {
+    margin-top: 6px;
+  }
+
+  .choiceGroup legend {
+    margin-bottom: 4px;
+  }
+
+  .choiceGrid {
+    gap: 6px;
+  }
+
+  .choiceOption {
+    padding: 6px 8px;
+    gap: 6px;
+    font-size: 14px;
+  }
+
+  .choiceOption input[type="radio"] {
+    width: 16px;
+    height: 16px;
+  }
+
+  .splitFields {
+    margin-top: 8px;
+    gap: 8px;
+  }
+
+  .splitFields .inputRow {
+    gap: 6px;
+  }
+
+  .unitTag {
+    font-size: 13px;
+  }
+
+  .card .primary {
+    margin-top: 10px;
+    min-height: 44px;
+    font-size: 15px;
+  }
+
+  .card .secondary {
+    margin-top: 6px;
+    min-height: 44px;
+    font-size: 14px;
+  }
 }
+
 @media (max-width: 339px) {
   .choiceGrid,
-  .splitFields { grid-template-columns: 1fr; }
+  .splitFields {
+    grid-template-columns: 1fr;
+  }
 }

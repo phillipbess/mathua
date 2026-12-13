@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useEffect, useRef } from 'react'
+import { useResumeFromHome } from '../../components/nightfall/useResumeFromHome'
 import Link from 'next/link'
 import { toast } from 'sonner'
 import KatexContent from '../../components/KatexContent'
@@ -44,6 +45,10 @@ import { MathAnswerInput, type MathFocusHandle } from '@/components/math/MathInp
 import { focusClearOfTabs } from '../../lib/focusClearOfTabs'
 import XPAdjustmentNote from '../../components/XPAdjustmentNote'
 import XPTaskSummary from '../../components/XPTaskSummary'
+import LightArray from '../../components/nightfall/LightArray'
+import { Observatory } from '../../components/nightfall/Observatory'
+import { ReadAloudButton, ScratchActions, useScratchUndo } from '../../components/nightfall/LessonTools'
+import checkStyles from '../../components/nightfall/Check.module.css'
 
 // 'failed' exists because 'done' used to carry two meanings. Any thrown request
 // set phase to 'done', and the done screen reads "No questions available" while
@@ -76,8 +81,9 @@ function isNoQuizCandidates(err: unknown): boolean {
 // with the server measuring each question, and on its own grading path. The
 // anonymous demo remains ungated because it writes no XP or mastery.
 // Self-contained so the goals page only mounts it.
-export default function QuizHost({ lesson }: { lesson?: 'lantern' } = {}) {
-  const [phase, setPhase] = useState<Phase>('intro')
+export default function QuizHost({ lesson, resume = false }: { lesson?: 'lantern'; resume?: boolean } = {}) {
+  const isFamilyBuild = process.env.MATHUA_GRADE4 === '1'
+  const [phase, setPhase] = useState<Phase>(isFamilyBuild && resume ? 'loading' : 'intro')
   const [loading, setLoading] = useState(false)
   const [lessonState, setLessonState] = useState<{
     sessionId: string
@@ -243,7 +249,9 @@ export default function QuizHost({ lesson }: { lesson?: 'lantern' } = {}) {
     setPhase('quiz')
   }
 
-  async function startQuiz() {
+  useResumeFromHome(isFamilyBuild && resume, () => startQuiz(true))
+
+  async function startQuiz(resumeOnly = false) {
     if (startInFlight.current) return
     startInFlight.current = true
     setPhase('loading')
@@ -255,9 +263,11 @@ export default function QuizHost({ lesson }: { lesson?: 'lantern' } = {}) {
     setUncertainSubmit(false)
     setHeld(false)
     try {
-      const res = lesson === 'lantern'
-        ? await startQuizSession({ purpose: 'lantern' })
-        : await startQuizSession()
+      const res = resumeOnly
+        ? await startQuizSession({ resumeOnly: true })
+        : lesson === 'lantern'
+          ? await startQuizSession({ purpose: 'lantern' })
+          : await startQuizSession()
       applyStartResponse(res)
     } catch (e) {
       setLessonState(null)
@@ -362,6 +372,12 @@ export default function QuizHost({ lesson }: { lesson?: 'lantern' } = {}) {
       queueRoutineDraft({ answer: quizAnswerInput, scratch: clamped })
     }
   }
+
+  const routineScratchUndo = useScratchUndo(
+    quizScratch,
+    `${quizSessionId.current}:${quizWorkId}`,
+    handleRoutineScratchChange,
+  )
 
   const routineActionsLocked = loading || (Boolean(quizWorkId) && uncertainSubmit)
 
@@ -620,9 +636,35 @@ export default function QuizHost({ lesson }: { lesson?: 'lantern' } = {}) {
     )
   }
 
+  const familyActive = family || isFamilyBuild
+
   if (phase === 'intro') {
     if (lesson === 'lantern') {
       return <LanternCheckIntro loading={loading} onStart={() => { void startQuiz() }} />
+    }
+    if (isFamilyBuild) {
+      return (
+        <section className={checkStyles.card} aria-label="Independent check">
+          <div className={checkStyles.scene}>
+            <Observatory compact className={checkStyles.ridge} />
+          </div>
+          <div className={checkStyles.body}>
+            <div className={checkStyles.kicker}>Lantern Observatory</div>
+            <h2 className={checkStyles.title}>Independent check</h2>
+            <p className={checkStyles.copy}>
+              Try each question on your own at your own pace. Take your time — there is no timer.
+            </p>
+            <button
+              type="button"
+              onClick={() => { void startQuiz() }}
+              disabled={loading}
+              className={checkStyles.primaryButton}
+            >
+              Start quiz
+            </button>
+          </div>
+        </section>
+      )
     }
     return (
       <>
@@ -657,6 +699,20 @@ export default function QuizHost({ lesson }: { lesson?: 'lantern' } = {}) {
       if (lesson === 'lantern') {
         return <LanternCheckExpired message={startError} />
       }
+      if (familyActive) {
+        return (
+          <section className={checkStyles.card} aria-label="Independent check">
+            <div className={checkStyles.body}>
+              <div className={checkStyles.kicker}>Lantern Observatory</div>
+              <h2 className={checkStyles.title}>This quiz has already ended</h2>
+              <p role="alert" className={checkStyles.copy}>
+                {startError || 'That quiz is already closed or expired. Head back to Learn to see what is next.'}
+              </p>
+              <Link href="/learn" className={checkStyles.primaryButton}>Back to Learn</Link>
+            </div>
+          </section>
+        )
+      }
       return (
         <div className="max-w-2xl mx-auto text-center">
           <SectionHeader label="Quiz" title="This quiz has already ended" />
@@ -679,6 +735,27 @@ export default function QuizHost({ lesson }: { lesson?: 'lantern' } = {}) {
         />
       )
     }
+    if (familyActive) {
+      return (
+        <section className={checkStyles.card} aria-label="Independent check">
+          <div className={checkStyles.body}>
+            <div className={checkStyles.kicker}>Lantern Observatory</div>
+            <h2 className={checkStyles.title}>
+              {startBlocked || startNoCandidates ? 'Not ready for this check yet' : 'Could not open this check'}
+            </h2>
+            <p role="alert" className={checkStyles.copy}>
+              {startError || 'The check could not start right now.'}
+            </p>
+            <div className="space-y-2">
+              {!startBlocked && !startNoCandidates && (
+                <button type="button" onClick={() => { void startQuiz() }} className={checkStyles.primaryButton}>Try again</button>
+              )}
+              <Link href="/learn" className={startBlocked || startNoCandidates ? checkStyles.primaryButton : checkStyles.secondaryButton}>Back to Learn</Link>
+            </div>
+          </div>
+        </section>
+      )
+    }
     return (
       <div className="max-w-2xl mx-auto text-center">
         <SectionHeader label="Quiz" title={startBlocked ? 'Mastery check not due yet' : startNoCandidates ? 'No mastery check ready yet' : 'Quiz could not start'} />
@@ -694,6 +771,21 @@ export default function QuizHost({ lesson }: { lesson?: 'lantern' } = {}) {
   }
 
   if (phase === 'done' && modeled && quizAccuracy.total === 0) {
+    if (familyActive) {
+      return (
+        <section className={checkStyles.card} aria-label="Practice complete">
+          <div className={checkStyles.scene}>
+            <Observatory compact className={checkStyles.ridge} />
+          </div>
+          <div className={checkStyles.body}>
+            <div className={checkStyles.kicker}>Practice</div>
+            <h2 className={checkStyles.title}>Let’s keep learning</h2>
+            <p className={checkStyles.copy}>You practiced splitting rows of lights. This was unscored.</p>
+            <Link className={checkStyles.primaryButton} href="/learn?concept=arith.mult.double">Practice multiplication</Link>
+          </div>
+        </section>
+      )
+    }
     return (
       <div className="text-center">
         <SectionHeader label="Practice" title="Let’s keep learning" />
@@ -704,6 +796,34 @@ export default function QuizHost({ lesson }: { lesson?: 'lantern' } = {}) {
   }
 
   if (phase === 'done') {
+    if (familyActive) {
+      return (
+        <section className={checkStyles.card} aria-label="Check complete">
+          <div className={checkStyles.scene}>
+            <Observatory compact={false} lit className={checkStyles.ridgeComplete} />
+          </div>
+          <div className={checkStyles.body}>
+            {quizAccuracy.total === 0 && skipCount === 0 ? (
+              <>
+                <div className={checkStyles.kicker}>Lantern Observatory</div>
+                <h2 className={checkStyles.title}>No questions ready right now</h2>
+                <p className={checkStyles.copy}>Head back to Learn to see your next step.</p>
+                <Link href="/learn" className={checkStyles.primaryButton}>Back to Learn</Link>
+              </>
+            ) : (
+              <>
+                <div className={checkStyles.kicker}>Quiz complete</div>
+                <h2 className={checkStyles.title}>Check complete</h2>
+                <p className={checkStyles.copy}>Your answers are saved.</p>
+                <Link href={quizDoneNext?.href ?? '/learn'} className={checkStyles.primaryButton}>
+                  {quizDoneNext?.label ?? 'Keep learning →'}
+                </Link>
+              </>
+            )}
+          </div>
+        </section>
+      )
+    }
     return (
       <div className="max-w-2xl mx-auto text-center">
         {quizAccuracy.total === 0 && skipCount === 0 ? (
@@ -711,7 +831,7 @@ export default function QuizHost({ lesson }: { lesson?: 'lantern' } = {}) {
             <SectionHeader label="Quiz" title="No questions available" />
             <p className="font-mono text-sm text-mathua-secondary mt-4">There are no quiz questions available right now, try again later.</p>
             <div className="mt-6 flex gap-3 justify-center">
-              <button type="button" onClick={startQuiz} className="border border-mathua-blue text-mathua-blue hover:bg-mathua-blue-faint rounded-none h-12 px-8 text-sm">Try again →</button>
+              <button type="button" onClick={() => { void startQuiz() }} className="border border-mathua-blue text-mathua-blue hover:bg-mathua-blue-faint rounded-none h-12 px-8 text-sm">Try again →</button>
               <Link href="/profile" className="border border-mathua-border text-mathua-secondary hover:border-mathua-blue hover:text-mathua-blue rounded-none h-12 px-8 text-sm inline-flex items-center">Back to Profile →</Link>
             </div>
           </>
@@ -749,7 +869,7 @@ export default function QuizHost({ lesson }: { lesson?: 'lantern' } = {}) {
             )}
             <div className="mt-6 flex gap-3 justify-center">
               {quizRetakeAvailable ? (
-                <button type="button" onClick={startQuiz} className="border border-mathua-blue text-mathua-blue hover:bg-mathua-blue-faint rounded-none h-12 px-8 text-sm">Retake Quiz →</button>
+                <button type="button" onClick={() => { void startQuiz() }} className="border border-mathua-blue text-mathua-blue hover:bg-mathua-blue-faint rounded-none h-12 px-8 text-sm">Retake Quiz →</button>
               ) : (
                 <Link href={quizDoneNext?.href ?? '/learn'} className="border border-mathua-blue text-mathua-blue hover:bg-mathua-blue-faint rounded-none h-12 px-8 text-sm inline-flex items-center">{quizDoneNext?.label ?? 'Keep learning →'}</Link>
               )}
@@ -779,6 +899,24 @@ export default function QuizHost({ lesson }: { lesson?: 'lantern' } = {}) {
   }
 
   if (phase === 'quiz' && !lessonState && held) {
+    if (familyActive) {
+      return (
+        <section className={checkStyles.card} aria-label="Question reported">
+          <div className={checkStyles.body}>
+            <div className={checkStyles.kicker}>
+              Quiz question {quizCount}{quizQuestionsTotal > 0 ? ` of ${quizQuestionsTotal}` : ''}
+            </div>
+            <h2 className={checkStyles.title}>{quizConceptName}</h2>
+            <p role="status" className={checkStyles.copy}>
+              Question reported. This question was not scored.
+            </p>
+            <Link href="/learn" className={checkStyles.primaryButton}>
+              Back to Learn
+            </Link>
+          </div>
+        </section>
+      )
+    }
     return (
       <>
         <SectionHeader label={`Quiz question ${quizCount}${quizQuestionsTotal > 0 ? ` of ${quizQuestionsTotal}` : ''}`} title={quizConceptName} />
@@ -801,31 +939,44 @@ export default function QuizHost({ lesson }: { lesson?: 'lantern' } = {}) {
 
   return (
     <>
-      <SectionHeader label={practice ? 'Guided practice' : `Quiz question ${quizCount}${quizQuestionsTotal > 0 ? ` of ${quizQuestionsTotal}` : ''}`} title={quizConceptName} />
+      <SectionHeader label={practice ? 'Guided practice' : `Quiz question ${quizCount}${quizQuestionsTotal > 0 ? ` of ${quizQuestionsTotal}` : ''}`} title={product && !practice ? 'Multiplication check' : quizConceptName} />
       <div className="max-w-2xl mx-auto min-w-0 overflow-hidden px-2 sm:px-0">
-        <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-mono text-mathua-muted justify-center">
-          <span className={quizAccuracy.correct / Math.max(quizAccuracy.total, 1) >= 0.7 ? 'text-mathua-green' : ''}>{product && !quizAccuracy.total ? 'No answers scored yet' : `${quizAccuracy.correct}/${quizAccuracy.total} correct`}</span>
-          {quizLastResult && ((quizLastResult.xp ?? 0) + (quizLastResult.xpAdjustment ?? 0)) !== 0 ? (
+        <div className={familyActive ? checkStyles.metaBar : 'mb-4 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-mono text-mathua-muted justify-center'}>
+          <span className={familyActive ? checkStyles.metaPill : (quizAccuracy.correct / Math.max(quizAccuracy.total, 1) >= 0.7 ? 'text-mathua-green' : '')}>
+            {product && !quizAccuracy.total ? 'No answers scored yet' : `${quizAccuracy.correct}/${quizAccuracy.total} correct`}
+          </span>
+          {!familyActive && quizLastResult && ((quizLastResult.xp ?? 0) + (quizLastResult.xpAdjustment ?? 0)) !== 0 ? (
             <span className={((quizLastResult.xp ?? 0) + (quizLastResult.xpAdjustment ?? 0)) > 0 ? 'text-yellow-400' : 'text-mathua-red'}>
               {((quizLastResult.xp ?? 0) + (quizLastResult.xpAdjustment ?? 0)) > 0 ? '+' : ''}
               {(quizLastResult.xp ?? 0) + (quizLastResult.xpAdjustment ?? 0)} XP
             </span>
           ) : null}
-          {quizClosedBook ? <span className="text-mathua-muted">Closed book</span> : null}
+          {quizClosedBook ? <span className={familyActive ? checkStyles.metaPill : 'text-mathua-muted'}>Closed book</span> : null}
         </div>
-        <div className={`bg-mathua-surface border rounded-none p-4 sm:p-6 mb-6 transition-colors w-full max-w-full min-w-0 overflow-hidden ${quizLastResult ? (quizLastResult.correct ? 'border-mathua-green-faint' : 'border-mathua-red-faint') : 'border-mathua-border'}`}>
-          {!practice && <div className="bg-mathua-code border border-mathua-border rounded-none p-4 sm:p-6 text-center mb-4">
-            <KatexContent className="text-mathua-primary text-lg font-mono font-light whitespace-pre-wrap break-words">{stemWithoutChoices(quizQuestion)}</KatexContent>
-          </div>}
+        <div className={familyActive ? checkStyles.paper : `bg-mathua-surface border rounded-none p-4 sm:p-6 mb-6 transition-colors w-full max-w-full min-w-0 overflow-hidden ${quizLastResult ? (quizLastResult.correct ? 'border-mathua-green-faint' : 'border-mathua-red-faint') : 'border-mathua-border'}`}>
+          {!practice && (
+            <div className={familyActive ? checkStyles.promptBox : 'bg-mathua-code border border-mathua-border rounded-none p-4 sm:p-6 text-center mb-4'}>
+              <KatexContent className={familyActive ? checkStyles.promptText : 'text-mathua-primary text-lg font-mono font-light whitespace-pre-wrap break-words'}>
+                {stemWithoutChoices(quizQuestion)}
+              </KatexContent>
+            </div>
+          )}
+          {familyActive && !practice && !quizLastResult && quizQuestion && (
+            <div className={checkStyles.toolsRow}>
+              <ReadAloudButton text={stemWithoutChoices(quizQuestion)} />
+            </div>
+          )}
           <ChoiceOptions question={quizQuestion} value={quizAnswerInput} onPick={handleRoutineAnswerChange} disabled={loading} />
-          {note && <p role={uncertainSubmit ? 'alert' : 'status'} className="mb-3">{note}</p>}
+          {note && <p role={uncertainSubmit ? 'alert' : 'status'} className={familyActive ? checkStyles.notice : 'mb-3'}>{note}</p>}
           {uncertainSubmit && quizWorkId && (
-            <div className="mb-4">
+            <div className="mb-3">
               <button
                 type="button"
                 disabled={loading}
                 onClick={() => { void resumeSession(quizSessionId.current) }}
-                className="border border-mathua-blue text-mathua-blue hover:bg-mathua-blue-faint rounded-none h-12 px-6 font-medium text-sm disabled:opacity-50"
+                className={familyActive
+                  ? checkStyles.secondaryButton
+                  : 'border border-mathua-blue text-mathua-blue hover:bg-mathua-blue-faint rounded-none h-12 px-6 font-medium text-sm disabled:opacity-50'}
               >
                 Check saved progress
               </button>
@@ -833,10 +984,23 @@ export default function QuizHost({ lesson }: { lesson?: 'lantern' } = {}) {
           )}
           {practice && <LanternClue {...practice} />}
           {practice?.model ? (
-            <button type="button" disabled={routineActionsLocked} onClick={() => void skipQuiz()} className="min-h-12 w-full sm:w-auto px-4 py-2 border border-mathua-blue text-sm text-center whitespace-normal break-words leading-snug disabled:opacity-50">Continue without scoring this one</button>
+            <button
+              type="button"
+              disabled={routineActionsLocked}
+              onClick={() => void skipQuiz()}
+              className={familyActive
+                ? `${checkStyles.secondaryButton} min-h-12 w-full`
+                : 'min-h-12 w-full sm:w-auto px-4 py-2 border border-mathua-blue text-sm text-center whitespace-normal break-words leading-snug disabled:opacity-50'}
+            >
+              Continue without scoring this one
+            </button>
           ) : !quizLastResult ? (
             <>
-              <form onSubmit={e => { e.preventDefault(); void submitQuizAnswerFn(false) }} className="flex flex-col sm:flex-row gap-3 min-w-0">
+              <div className={familyActive ? checkStyles.fieldSurface : undefined}>
+              <form
+                onSubmit={e => { e.preventDefault(); void submitQuizAnswerFn(false) }}
+                className={familyActive ? checkStyles.answerForm : 'flex flex-col sm:flex-row gap-3 min-w-0'}
+              >
                 <label htmlFor="quiz-answer" className="sr-only">Your answer</label>
                 <MathAnswerInput
                   id="quiz-answer"
@@ -847,34 +1011,44 @@ export default function QuizHost({ lesson }: { lesson?: 'lantern' } = {}) {
                   conceptId={quizConceptId.current}
                   disabled={loading}
                   status={quizLastResult ? (quizLastResult.correct ? 'correct' : 'incorrect') : 'default'}
-                  nativeNumber={product}
-                  showPalette={!product}
-                  inputMode={product ? 'numeric' : answerFormat.inputMode}
-              placeholder="Your answer..."
-                  className="sm:flex-1"
+                  nativeNumber={product || familyActive}
+                  showPalette={!product && !familyActive}
+                  inputMode={product || familyActive ? 'numeric' : answerFormat.inputMode}
+                  placeholder="Your answer..."
+                  className={familyActive ? 'w-full' : 'sm:flex-1'}
                   focusRef={quizInputRef}
                 />
-                <button type="submit" disabled={!quizAnswerInput.trim() || routineActionsLocked} className="border border-mathua-blue text-mathua-blue hover:bg-mathua-blue-faint rounded-none h-12 px-6 font-medium text-sm disabled:opacity-50 shrink-0 w-auto self-end sm:self-auto">Check Answer</button>
+                <button
+                  type="submit"
+                  disabled={!quizAnswerInput.trim() || routineActionsLocked}
+                  className={familyActive
+                    ? checkStyles.primaryButton
+                    : 'border border-mathua-blue text-mathua-blue hover:bg-mathua-blue-faint rounded-none h-12 px-6 font-medium text-sm disabled:opacity-50 shrink-0 w-auto self-end sm:self-auto'}
+                >
+                  Check Answer
+                </button>
               </form>
               {quizWorkId && (
                 <div className="mt-2">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className={familyActive ? checkStyles.utilityRow : 'flex flex-wrap items-center justify-between gap-2'}>
                     <button
                       type="button"
                       aria-expanded={scratchOpen}
                       aria-controls="quiz-routine-scratch"
                       onClick={() => setScratchOpen(open => !open)}
-                      className="font-mono text-xs text-mathua-secondary hover:text-mathua-blue underline underline-offset-2"
+                      className={familyActive
+                        ? checkStyles.inlineAction
+                        : 'font-mono text-xs text-mathua-secondary hover:text-mathua-blue underline underline-offset-2'}
                     >
                       {formatScratchToggleLabel(scratchOpen, quizScratch, routineSaveStatus, routineInitialPending)}
                     </button>
-                    <span role="status" aria-live="polite" className="font-mono text-[11px] text-mathua-muted">
+                    <span role="status" aria-live="polite" className={familyActive ? checkStyles.statusText : 'font-mono text-[11px] text-mathua-muted'}>
                       {formatDraftStatus(routineSaveStatus)}
                     </span>
                   </div>
                   {scratchOpen && (
                     <div className="mt-2">
-                      <label htmlFor="quiz-routine-scratch" className="block font-mono text-[11px] text-mathua-muted mb-1">
+                      <label htmlFor="quiz-routine-scratch" className={familyActive ? checkStyles.scratchLabel : 'block font-mono text-[11px] text-mathua-muted mb-1'}>
                         Scratch work (optional, not graded)
                       </label>
                       <textarea
@@ -882,28 +1056,51 @@ export default function QuizHost({ lesson }: { lesson?: 'lantern' } = {}) {
                         maxLength={MAX_QUIZ_SCRATCH_LEN}
                         rows={3}
                         value={quizScratch}
-                        onChange={e => handleRoutineScratchChange(e.target.value)}
+                        onChange={e => routineScratchUndo.recordChange(e.target.value)}
                         disabled={loading}
-                        className="w-full border border-mathua-border bg-mathua-code p-2 font-mono text-sm text-mathua-primary"
+                        className={familyActive
+                          ? undefined
+                          : 'w-full border border-mathua-border bg-mathua-code p-2 font-mono text-sm text-mathua-primary'}
+                      />
+                      <ScratchActions
+                        hasText={Boolean(quizScratch)}
+                        canUndo={routineScratchUndo.canUndo}
+                        disabled={loading}
+                        onClear={routineScratchUndo.clear}
+                        onUndo={routineScratchUndo.undo}
                       />
                     </div>
                   )}
                 </div>
               )}
-              <div className="mt-2 flex items-center justify-between gap-2">
-                <p className="font-mono text-[11px] text-mathua-muted">{product ? (practice ? 'Enter the total number of lights.' : 'Enter a number.') : answerFormat.hint}</p>
+              </div>
+              <div className={familyActive ? checkStyles.utilityRow : 'mt-2 flex items-center justify-between gap-2'}>
+                <p className={familyActive ? checkStyles.hintText : 'font-mono text-[11px] text-mathua-muted'}>
+                  {product ? (practice ? 'Enter the total number of lights.' : 'Enter a number.') : answerFormat.hint}
+                </p>
                 <button
                   type="button"
                   hidden={!!practice}
                   onClick={() => { void submitQuizAnswerFn(true) }}
                   disabled={routineActionsLocked}
-                  className="shrink-0 font-mono text-[11px] text-mathua-muted hover:text-mathua-red underline underline-offset-2 disabled:opacity-50"
+                  className={familyActive
+                    ? checkStyles.inlineAction
+                    : 'shrink-0 font-mono text-[11px] text-mathua-muted hover:text-mathua-red underline underline-offset-2 disabled:opacity-50'}
                 >
                   I don&apos;t know
                 </button>
               </div>
               {product && !practice && (
-                <button type="button" className="mt-3 px-4 h-12 rounded-lg border border-mathua-blue text-mathua-blue disabled:opacity-50" disabled={routineActionsLocked} onClick={() => void submitQuizAnswerFn(false, true)}>Show a clue and switch to practice</button>
+                <button
+                  type="button"
+                  className={familyActive
+                    ? `${checkStyles.secondaryButton} mt-3`
+                    : 'mt-3 px-4 min-h-12 py-2 rounded-lg border border-mathua-blue text-mathua-blue disabled:opacity-50'}
+                  disabled={routineActionsLocked}
+                  onClick={() => void submitQuizAnswerFn(false, true)}
+                >
+                  Show a clue and switch to practice
+                </button>
               )}
               <div className="mt-2 flex justify-end">
                 <ReportButton
@@ -923,25 +1120,29 @@ export default function QuizHost({ lesson }: { lesson?: 'lantern' } = {}) {
               </div>
             </>
           ) : (
-            <div className="animate-fadeIn">
-              <p className={`text-base font-medium mb-2 ${quizLastResult.correct ? 'text-mathua-green' : 'text-mathua-red'}`}>{quizLastResult.dontKnow ? 'No answer' : quizLastResult.correct ? '✓ Correct!' : '✗ Not quite'}</p>
+            <div className={familyActive ? `${checkStyles.feedbackBox} ${quizLastResult.correct ? checkStyles.feedbackCorrect : checkStyles.feedbackMissed}` : 'animate-fadeIn'}>
+              <p className={familyActive ? checkStyles.feedbackHeading : `text-base font-medium mb-2 ${quizLastResult.correct ? 'text-mathua-green' : 'text-mathua-red'}`}>
+                {quizLastResult.dontKnow ? 'No answer' : quizLastResult.correct ? '✓ Correct!' : '✗ Not quite'}
+              </p>
               {/* Assessment state, and nothing else. This used to render the served worked
                   solution and a one-sentence diagnosis on both verdicts; the diagnosis was
                   answer-revealing on its own ("you are exactly one away"), and the solution
                   handed over the answer mid-test, so the remaining questions measured whether
                   the learner had read it rather than what they knew. Instruction lives in Learn,
                   reached deliberately, one concept at a time. */}
-              <KatexContent className="text-mathua-secondary text-sm">{quizLastResult.feedback}</KatexContent>
+              <KatexContent className={familyActive ? 'text-[#172843] text-base' : 'text-mathua-secondary text-sm'}>{quizLastResult.feedback}</KatexContent>
               {/* No Learn link between questions. The quiz is an assessment too,
                   and the completion screen already lists the missed concepts
                   under "Focus next in Learn". Offering the lesson here would let
                   a learner leave the run and return with the answer. */}
-              <XPAdjustmentNote
-                adjustment={quizLastResult.xpAdjustment}
-                note={quizLastResult.xpNote}
-                source={quizLastResult.xpSource}
-                className="mt-3"
-              />
+              {!familyActive && (
+                <XPAdjustmentNote
+                  adjustment={quizLastResult.xpAdjustment}
+                  note={quizLastResult.xpNote}
+                  source={quizLastResult.xpSource}
+                  className="mt-3"
+                />
+              )}
             </div>
           )}
         </div>
@@ -959,12 +1160,14 @@ export default function QuizHost({ lesson }: { lesson?: 'lantern' } = {}) {
             />
           </div>
         ) : quizLastResult && !finished ? (
-          <div className="mb-6 text-center">
+          <div className={familyActive ? checkStyles.nextWrap : 'mb-6 text-center'}>
             <button
               type="button"
               ref={focusClearOfTabs}
               onClick={goNextQuiz}
-              className="clear-of-tabs border border-mathua-blue text-mathua-blue hover:bg-mathua-blue-faint rounded-none h-12 px-8 font-medium text-sm shrink-0"
+              className={familyActive
+                ? `clear-of-tabs ${checkStyles.primaryButton}`
+                : 'clear-of-tabs border border-mathua-blue text-mathua-blue hover:bg-mathua-blue-faint rounded-none h-12 px-8 font-medium text-sm shrink-0'}
             >
               Next →
             </button>
@@ -985,17 +1188,40 @@ function LanternClue({ rows, columns, model }: ProductPractice) {
   const width = model ? (rows * columns > 36 ? 12 : 6) : columns
   const ones = width === 6 ? 1 : width % 10
   const tens = width - ones
+  const promptText = model
+    ? (width === 6
+      ? '2 × 5 = 10 and 2 × 1 = 2. Together, 10 + 2 = 12 lights.'
+      : '3 × 10 = 30 and 3 × 2 = 6. Together, 30 + 6 = 36 lights.')
+    : ones
+      ? `Find ${height} × ${tens} and ${height} × ${ones}. Add the two groups. How many lights altogether?`
+      : `Each row has ${tens / 10} ${tens === 10 ? 'ten' : 'tens'}. Count ${height} rows. How many lights altogether?`
+  const spokenSummary = `${height} rows of ${width} lights. ${promptText}`
+
   return (
-    <section aria-label="Lantern practice" className="mb-5 rounded-2xl bg-gradient-to-br from-slate-950 via-indigo-950 to-slate-900 p-5 text-white">
-      <h3 className="font-semibold" style={{ color: '#fff' }}>{model ? 'Let’s look at a smaller wall.' : 'Let’s practice together.'}</h3>
-      <p className="mt-1 text-sm text-indigo-100">{model ? `${height} rows of ${width} lights.` : `${columns} × ${rows} is ${rows} rows of ${columns} lights. This is unscored.`}</p>
-      <svg role="img" aria-label={`${height} rows with ${tens} blue lights and ${ones} amber lights in each row`} viewBox={`0 0 ${width * 10} ${height * 10}`} className="mx-auto my-5 w-full max-w-sm">
-        {Array.from({ length: width * height }, (_, i) => (
-          <circle key={i} cx={5 + (i % width) * 10} cy={5 + Math.floor(i / width) * 10} r="3.2" fill={i % width < tens ? '#a5e6ff' : '#ffce70'} />
-        ))}
-      </svg>
-      <p>Each row has <strong className="text-sky-200">{tens} blue lights</strong>{ones > 0 && <> and <strong className="text-amber-200">{ones} amber {ones === 1 ? 'light' : 'lights'}</strong></>}.</p>
-      <p className="mt-2">{model ? (width === 6 ? '2 × 5 = 10 and 2 × 1 = 2. Together, 10 + 2 = 12 lights.' : '3 × 10 = 30 and 3 × 2 = 6. Together, 30 + 6 = 36 lights.') : ones ? `Find ${height} × ${tens} and ${height} × ${ones}. Add the two groups. How many lights altogether?` : `Each row has ${tens / 10} ${tens === 10 ? 'ten' : 'tens'}. Count ${height} rows. How many lights altogether?`}</p>
+    <section aria-label="Lantern practice" className={checkStyles.clueBox}>
+      <h3 className={checkStyles.clueTitle}>
+        {model ? 'Let’s look at a smaller wall.' : 'Let’s practice together.'}
+      </h3>
+      <p className={checkStyles.clueSub}>
+        {model ? `${height} rows of ${width} lights.` : `${columns} × ${rows} is ${rows} rows of ${columns} lights. This is unscored.`}
+      </p>
+      <div className={checkStyles.clueArray}>
+        <LightArray
+          rows={height}
+          width={width}
+          splitTens={tens}
+          showLegend
+          interactive={!model}
+        />
+      </div>
+      <p className={checkStyles.clueCopy}>
+        Each row has <strong>{tens} blue circles</strong>
+        {ones > 0 && <> and <strong>{ones} amber {ones === 1 ? 'diamond' : 'diamonds'}</strong></>}.
+      </p>
+      <p className={checkStyles.clueCopy}>{promptText}</p>
+      <div className="mt-2">
+        <ReadAloudButton text={spokenSummary} />
+      </div>
     </section>
   )
 }

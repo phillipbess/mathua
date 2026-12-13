@@ -25,9 +25,9 @@ test('a clue changes the pending quiz question into unscored practice', async ({
   }
   await start()
   await clue.tap()
-  const wall = page.getByRole('img', { name: /6 rows with 20 blue lights and 5 amber/ })
-  await expect(wall.locator('circle')).toHaveCount(150)
-  await expect(wall.locator('circle[fill="#ffce70"]')).toHaveCount(30)
+  const wall = page.getByRole('img', { name: /6 rows of 25 lights. Each row has 20 blue circles and 5 amber diamonds/ })
+  await expect(wall.locator('circle')).toHaveCount(120)
+  await expect(wall.locator('path')).toHaveCount(30)
   await expect(page.getByText('Closed book')).toHaveCount(0)
   await page.screenshot({ path: 'test-results/lantern.png' })
   await start()
@@ -37,9 +37,11 @@ test('a clue changes the pending quiz question into unscored practice', async ({
   await expect(page.getByText('No answers scored yet')).toBeVisible()
   await start()
   await clue.tap()
-  await expect(page.getByRole('img', { name: /6 rows with 20 blue lights and 7 amber/ }).locator('circle')).toHaveCount(162)
+  await expect(page.getByRole('img', { name: /6 rows of 27 lights. Each row has 20 blue circles and 7 amber diamonds/ }).locator('circle')).toHaveCount(120)
+  await expect(page.getByRole('img', { name: /6 rows of 27 lights. Each row has 20 blue circles and 7 amber diamonds/ }).locator('path')).toHaveCount(42)
   await answer('162')
-  await expect(page.getByRole('img', { name: /3 rows with 10 blue lights and 2 amber/ }).locator('circle')).toHaveCount(36)
+  await expect(page.getByRole('img', { name: /3 rows of 12 lights. Each row has 10 blue circles and 2 amber diamonds/ }).locator('circle')).toHaveCount(30)
+  await expect(page.getByRole('img', { name: /3 rows of 12 lights. Each row has 10 blue circles and 2 amber diamonds/ }).locator('path')).toHaveCount(6)
   await page.getByRole('button', { name: /Continue without scoring/ }).tap()
   await expect(page.getByText(/This was unscored/)).toBeVisible()
 })
@@ -256,7 +258,10 @@ test('Learn 6 x 23 practice wall repairs 123 across reload without scoring', asy
   await expect(continueLink).toBeVisible()
   await assertNoOverflow()
 
+  const decision = page.waitForResponse(r => new URL(r.url()).pathname === '/api/next'
+    && r.request().method() === 'GET' && r.ok())
   await continueLink.tap()
+  const { primary, alternatives } = await (await decision).json()
   await expect(page).toHaveURL(/\/learn(?:\?.*)?$/)
   await expect(page.getByText('Could not load what to study next.')).toHaveCount(0)
   const nextUp = page.getByRole('region', { name: 'Next up' })
@@ -269,12 +274,15 @@ test('Learn 6 x 23 practice wall repairs 123 across reload without scoring', asy
   await assertNoOverflow()
   await page.screenshot({ path: 'test-results/repair-123-next.png' })
 
-  const altSummary = nextUp.locator('summary')
-  await expect(altSummary).toBeVisible()
-  await altSummary.tap()
-  const conceptLink = nextUp.locator('a[href^="/learn?concept=arith.mult.double"]').first()
-  await expect(conceptLink).toBeVisible({ timeout: 10000 })
-  await conceptLink.tap()
+  // This fixture has no placement. The family home must keep the actual
+  // diagnostic first and avoid turning the alternatives into a subject menu.
+  expect(primaryHref).toBe(primary.action.href)
+  expect(primaryHref).toBe('/onboard')
+  await expect(nextUp.getByRole('link')).toHaveCount(1)
+  // Separately reopen the same native practice route to verify reentry.
+  const practice = alternatives.find((r: { conceptId: string }) => r.conceptId === 'arith.mult.double')
+  expect(practice?.action.href).toBe('/learn?concept=arith.mult.double')
+  await page.goto(practice.action.href)
 
   await expect(card).toBeVisible({ timeout: 10000 })
   await expect(card.getByRole('heading', { name: 'Let’s try 6 rows of 24' })).toBeVisible()

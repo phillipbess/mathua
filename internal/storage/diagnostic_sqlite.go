@@ -35,6 +35,19 @@ func (s *SQLiteStore) SaveDiagnosticSession(id, studentID string, data []byte) e
 	return nil
 }
 
+// LatestDiagnosticID is the family entry's pointer into the existing
+// local placement store. A finished run is still open until /goal/plan
+// has applied it. No question or answer goes into the home response.
+func (s *SQLiteStore) LatestDiagnosticID(studentID string) (string, error) {
+	var id string
+	err := s.db.QueryRow(
+		`SELECT id FROM diagnostic_sessions WHERE student_id = ? ORDER BY updated_at DESC LIMIT 1`, studentID).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	return id, err
+}
+
 // LoadDiagnosticSession returns the encoded run. found is false when the row is
 // gone, which is a 404, not an error: the caller distinguishes "the learner's
 // run ended" from "the database is unreachable".

@@ -12,6 +12,9 @@ import { SITE_URL } from '@/lib/site'
 // not in the lazily-loaded component, so the chunk has no CSS side-effect.
 import 'mathlive/static.css'
 import './globals.css'
+import './nightfall.css'
+
+const family = process.env.MATHUA_GRADE4 === '1'
 
 // Self-hosted variable fonts (vendored from Google Fonts 2026-09-28:
 // JetBrains Mono v24 + Space Grotesk v22, latin subsets). next/font/google
@@ -37,7 +40,12 @@ const spaceGrotesk = localFont({
   variable: '--font-space-grotesk',
 })
 
-export const metadata: Metadata = {
+export const metadata: Metadata = family ? {
+  title: 'Nightfall · Grade 4',
+  applicationName: 'Nightfall',
+  description: 'Find your next math lesson at the Lantern Observatory.',
+  icons: { icon: '/icons/nightfall.svg' },
+} : {
   metadataBase: new URL(SITE_URL),
   title: 'Mathua',
   applicationName: 'Mathua',
@@ -69,7 +77,7 @@ export const metadata: Metadata = {
 }
 
 export const viewport: Viewport = {
-  themeColor: '#0c0d0f',
+  themeColor: family ? '#101b35' : '#0c0d0f',
   width: 'device-width',
   initialScale: 1,
   viewportFit: 'cover',
@@ -81,7 +89,7 @@ export default function RootLayout({
   children: React.ReactNode
 }) {
   return (
-    <html lang="en" className="dark" suppressHydrationWarning>
+    <html lang="en" data-nightfall={family ? 'true' : undefined} className="dark" suppressHydrationWarning>
       <head>
         <meta name="color-scheme" content="dark light" />
         {/* KaTeX builds some glyphs (≠, ≤, overlays) from private-use codepoints
@@ -97,7 +105,7 @@ export default function RootLayout({
       </head>
       <body className={`${jetbrainsMono.variable} ${spaceGrotesk.variable}`}>
         <Script
-          src="/js/theme-init.js"
+          src={family ? '/js/nightfall.js' : '/js/theme-init.js'}
           strategy="beforeInteractive"
         />
         <div
@@ -119,14 +127,14 @@ export default function RootLayout({
             header is `inert` while hidden, which would disable the one control
             meant to bring it back. It renders nothing on pages with no chrome
             (mobile /profile). */}
-        <ChromeToggle />
+        {!family && <ChromeToggle />}
         {/* Mounted once here rather than per page so a conversation survives
             navigation; it renders nothing when the server reports AI is off. */}
-        <AssistantDock />
+        {!family && <AssistantDock />}
         {/* The inboxes are global, so their unread items toast from the root
             layout rather than only on pages that use the signed-in shell. It
             renders nothing. */}
-        <NotificationToasts />
+        {!family && <NotificationToasts />}
         {/* A route change starts at the top, including on iOS Safari, where the
             browser can otherwise leave the old offset in place until the new
             page has laid out. Back and forward keep their restored position. */}
@@ -135,7 +143,7 @@ export default function RootLayout({
             requested when a build supplies one, so local and self-hosted builds
             stay free of a third-party request. Zone and Worker metrics do not
             need this script. */}
-        {process.env.NEXT_PUBLIC_CF_ANALYTICS_TOKEN ? (
+        {!family && process.env.NEXT_PUBLIC_CF_ANALYTICS_TOKEN ? (
           <Script
             src="https://static.cloudflareinsights.com/beacon.min.js"
             strategy="afterInteractive"

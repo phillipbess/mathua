@@ -1,58 +1,355 @@
 .card {
-  max-width: 520px;
+  max-width: 560px;
   margin: auto;
   border-radius: 24px;
   overflow: hidden;
-  color: #f6f8ff;
-  background: linear-gradient(#111b35 30%, #19284a);
-  box-shadow: 0 16px 42px #07173529;
-  font-family: system-ui, sans-serif;
+  color: #172843;
+  background: #fff9ec;
+  border: 1px solid #dfd3bd;
+  box-shadow: 0 14px 36px rgba(16, 27, 53, 0.14);
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  min-width: 0;
 }
-.ridge { display: block; width: 100%; }
-.body { padding: 12px clamp(16px,4vw,32px) 18px; }
-.kicker { font-size: 11px; letter-spacing: .18em; text-transform: uppercase; color: #ffd496; font-weight: 700; }
-.card h2 { margin: 6px 0 12px; color: #fff9ea; font: 500 clamp(24px,6vw,34px)/1.15 Georgia, serif; }
-.card p { margin: 12px 0; color: #f2f6ff; font: 500 17px/1.45 system-ui,sans-serif; }
-.wall { width: 100%; display: block; padding: 8px; background: #0a132b; border: 1px solid #405074; border-radius: 14px; }
-.wall g { transition: opacity .35s; }
-@media (prefers-reduced-motion: reduce) { .wall g { transition: none; } }
-.math { text-align: center; color: #ffe0a6; font-size: clamp(18px,4vw,23px); font-weight: 650; margin-top: 10px; font-variant-numeric: tabular-nums; }
-.card .primary, .card .secondary, .card .replay { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 46px; border-radius: 12px; font: 650 16px/1.2 system-ui,sans-serif; cursor: pointer; scroll-margin-bottom: 96px; text-decoration: none; }
-.card .primary { margin-top: 14px; padding: 8px 14px; text-align: center; color: #1a1c32; background: #ffd18b; }
-.card .primary:hover { background: #ffe3b4; }
-.card .primary:disabled { opacity: .65; cursor: default; }
-.card .secondary { margin-top: 10px; padding: 8px 14px; text-align: center; color: #d6edff; background: #142241; border: 1px solid #4c628e; font-size: 15px; font-weight: 600; }
-.card .secondary:hover { background: #1c2f57; border-color: #7dddfa; }
-.card .secondary:disabled { opacity: .65; cursor: default; }
-.card .replay { margin-top: 6px; font-size: 14px; color: #bdeaff; }
-.card .replay:hover { color: #e6f6ff; text-decoration: underline; }
-.legend { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 16px; margin-top: 10px; font-size: 13px; line-height: 1.3; color: #dbe7ff; }
-.legendItem { display: inline-flex; align-items: center; gap: 6px; }
-.swatch { width: 12px; height: 12px; flex: none; display: block; }
-.choices { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
-.choices .primary { margin-top: 0; }
-.methodField { display: flex; flex-direction: column; gap: 6px; margin-top: 12px; }
-.fieldLabel { color: #dbe7ff; font: 600 14px/1.3 system-ui,sans-serif; }
-.card input { background: #fff; color: #101d36; min-height: 48px; font-size: 18px; border-radius: 12px; scroll-margin-bottom: 96px; }
-.card .methodInput { width: 100%; box-sizing: border-box; padding: 10px 14px; border: 1px solid #405074; font-size: 16px; line-height: 1.35; }
-.card input::placeholder { color: #556584; }
-.card :focus-visible { outline: 3px solid #7dddfa; outline-offset: 3px; }
-.card .hint { margin: 10px 0; padding: 10px 14px; border-radius: 12px; background: #101e3b; border: 1px solid #4c628e; color: #dbeeff; font-size: 15px; line-height: 1.45; }
-.card .savedNote { color: #bdeaff; font-size: 15px; }
-.card .reason { color: #dbe7ff; font-size: 14px; }
-.card .notice { color: #ffdcaa; }
+
+.scene {
+  display: block;
+  background: #101b35;
+}
+
+.ridge {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.ridgeComplete {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 260px;
+}
+
+.body {
+  padding: 16px clamp(16px, 4vw, 32px) 22px;
+  min-width: 0;
+}
+
+.headerRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 10px;
+}
+
+.kicker {
+  font-size: 13px;
+  letter-spacing: 0.04em;
+  color: #4a6073;
+  font-weight: 700;
+}
+
+.practiceTag {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: #ffcd79;
+  color: #101b35;
+  font-size: 13px;
+  font-weight: 700;
+  margin: 0;
+}
+
+.card h2 {
+  margin: 8px 0 12px;
+  color: #172843;
+  font: 500 clamp(24px, 5.6vw, 32px)/1.18 Georgia, serif;
+  overflow-wrap: break-word;
+}
+
+.card p {
+  margin: 10px 0;
+  color: #172843;
+  font: 500 17px/1.48 system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  overflow-wrap: break-word;
+}
+
+.wall {
+  width: 100%;
+  display: block;
+  padding: 8px;
+  background: #101b35;
+  border: 1px solid #2b3e63;
+  border-radius: 14px;
+  box-sizing: border-box;
+}
+
+.wall g {
+  transition: opacity 0.25s ease;
+}
+
+.math {
+  text-align: center;
+  color: #101b35;
+  background: #fff3d6;
+  border: 1px solid #e6c687;
+  border-radius: 12px;
+  padding: 8px 12px;
+  font-size: clamp(18px, 4vw, 22px);
+  font-weight: 700;
+  margin-top: 10px;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: break-word;
+}
+
+.toolsRow {
+  margin: 10px 0 4px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.card .primary,
+.card .secondary,
+.card .replay {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 46px;
+  border-radius: 12px;
+  font: 650 16px/1.25 system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  cursor: pointer;
+  scroll-margin-bottom: 96px;
+  text-decoration: none;
+  box-sizing: border-box;
+  transition: background-color 0.2s ease, border-color 0.2s ease;
+}
+
+.card .primary {
+  margin-top: 14px;
+  padding: 10px 16px;
+  text-align: center;
+  color: #fff9ec;
+  background: #101b35;
+  border: 2px solid #101b35;
+}
+
+.card .primary:hover:not(:disabled) {
+  background: #1d2f59;
+  border-color: #1d2f59;
+}
+
+.card .primary:disabled {
+  color: #384962;
+  background: #e6decd;
+  border-color: #c2b59e;
+  cursor: default;
+}
+
+.card .secondary {
+  margin-top: 10px;
+  padding: 10px 16px;
+  text-align: center;
+  color: #172843;
+  background: #fffdf7;
+  border: 1px solid #c5bca8;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.card .secondary:hover:not(:disabled) {
+  background: #fff3d6;
+  border-color: #101b35;
+}
+
+.card .secondary:disabled {
+  color: #384962;
+  background: #e6decd;
+  border-color: #c2b59e;
+  cursor: default;
+}
+
+.card .replay {
+  margin-top: 6px;
+  min-height: 44px;
+  font-size: 14.5px;
+  font-weight: 600;
+  color: #172843;
+  background: transparent;
+  border: 1px solid transparent;
+}
+
+.card .replay:hover {
+  text-decoration: underline;
+}
+
+.choices {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.choices .primary {
+  margin-top: 0;
+  background: #fffdf7;
+  color: #172843;
+  border: 1.5px solid #101b35;
+}
+
+.choices .primary:hover:not(:disabled) {
+  background: #ffcd79;
+  color: #101b35;
+}
+
+.methodField {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 12px;
+}
+
+.fieldLabel {
+  color: #172843;
+  font: 600 14px/1.35 system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+}
+
+.card input {
+  background: #ffffff;
+  color: #172843;
+  border: 1.5px solid #8f9bb0;
+  min-height: 48px;
+  font-size: 18px;
+  border-radius: 12px;
+  scroll-margin-bottom: 96px;
+}
+
+.card .methodInput {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 10px 14px;
+  border: 1.5px solid #c5bca8;
+  font-size: 16px;
+  line-height: 1.35;
+}
+
+.card input::placeholder {
+  color: #4a6073;
+}
+
+.card :focus-visible {
+  outline: 3px solid #172843;
+  outline-offset: 3px;
+}
+
+.card .hint {
+  margin: 10px 0;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: #fff3d6;
+  border: 1px solid #e6c687;
+  color: #172843;
+  font-size: 15px;
+  line-height: 1.45;
+}
+
+.card .savedNote {
+  color: #4a6073;
+  font-size: 15px;
+}
+
+.card .reason {
+  color: #4a6073;
+  font-size: 15px;
+}
+
+.card .notice {
+  margin: 10px 0;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: #fff3d6;
+  border-left: 4px solid #b86b00;
+  color: #172843;
+  font-size: 15px;
+  line-height: 1.42;
+}
+
+.scratchSlot {
+  margin-top: 10px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wall g,
+  .card .primary,
+  .card .secondary,
+  .card .replay {
+    transition: none;
+  }
+}
+
+:global(html[data-nightfall-quiet="true"]) .scene {
+  display: none;
+}
+
+:global(html[data-nightfall-quiet="true"]) .card,
+:global(html[data-nightfall-quiet="true"]) .card * {
+  transition: none !important;
+  animation: none !important;
+}
+
 @media (max-width: 1023px) {
-  .card { margin-bottom: calc(88px + env(safe-area-inset-bottom, 0px)); }
+  .card {
+    margin-bottom: calc(88px + env(safe-area-inset-bottom, 0px));
+  }
 }
+
 @media (max-width: 520px) {
-  .body { padding: 10px 16px 14px; }
-  .card h2 { margin: 4px 0 8px; font-size: 22px; }
-  .card p { margin: 8px 0; font-size: 15px; line-height: 1.38; }
-  .card .notice { margin: 6px 0; font-size: 14px; line-height: 1.35; }
-  .card .hint { margin: 8px 0; padding: 9px 12px; font-size: 14px; line-height: 1.38; }
-  .wall { padding: 6px; }
-  .legend { gap: 4px 12px; margin-top: 6px; font-size: 12px; }
-  .choices { gap: 8px; margin-top: 10px; }
-  .methodField { margin-top: 10px; gap: 4px; }
-  .fieldLabel { font-size: 13px; }
+  .body {
+    padding: 12px 14px 16px;
+  }
+
+  .card h2 {
+    margin: 6px 0 8px;
+    font-size: 22px;
+  }
+
+  .card p {
+    margin: 8px 0;
+    font-size: 15.5px;
+    line-height: 1.4;
+  }
+
+  .card .notice {
+    margin: 6px 0;
+    font-size: 14px;
+    line-height: 1.38;
+  }
+
+  .card .hint {
+    margin: 8px 0;
+    padding: 9px 12px;
+    font-size: 14px;
+    line-height: 1.38;
+  }
+
+  .wall {
+    padding: 6px;
+  }
+
+  .choices {
+    gap: 8px;
+    margin-top: 10px;
+  }
+
+  .methodField {
+    margin-top: 10px;
+    gap: 4px;
+  }
+
+  .fieldLabel {
+    font-size: 13.5px;
+  }
 }

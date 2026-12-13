@@ -12,7 +12,14 @@ import (
 	"github.com/chuma-beep/mathua/internal/storage"
 )
 
+// Scratch is unscored working space scoped to one open item.
+type LanternScratch struct {
+	Text     string `json:"text"`
+	Revision uint64 `json:"revision"`
+}
+
 type LanternExposure struct {
+	Scratch       *LanternScratch `json:",omitempty"`
 	Question      string
 	ItemID        string
 	Clue          *LanternDraft `json:",omitempty"`

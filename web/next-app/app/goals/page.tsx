@@ -43,6 +43,13 @@ function GoalsContent() {
   // longer this route's job.
   if (!isQuizMode) return <div style={{ background: 'var(--bg)', minHeight: '100vh' }} />
 
+  if (process.env.MATHUA_GRADE4 === '1') {
+    const resume = searchParams.get('resume') === '1'
+    return <AppShell><div className="nightfall-study">
+      <QuizHost key={(lessonMode ?? 'routine') + String(resume)} lesson={lessonMode} resume={resume} />
+    </div></AppShell>
+  }
+
   return (
     <AppShell>
       <div className="flex min-h-[calc(100svh-69px)] flex-col">

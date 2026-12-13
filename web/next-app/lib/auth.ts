@@ -43,6 +43,8 @@ export function getAuthHeaders(): Record<string, string> {
 // Per-request timeout override: authedFetch(input, { timeoutMs: 5000 }).
 // Stripped before reaching fetch.
 export type FetchInit = RequestInit & {
+  /** A separate parent sign-in must neither borrow nor clear the learner's bearer. */
+  withoutSession?: boolean
   timeoutMs?: number
   /**
    * How many times a mutation may be repeated. Only the answer submission
@@ -69,19 +71,19 @@ export function newRequestID(): string {
 }
 
 export async function authedFetch(input: RequestInfo | URL, init: FetchInit = {}): Promise<Response> {
-  const registered = getToken()
-  const guest = !registered ? getGuestToken() : null
+  const registered = init.withoutSession ? null : getToken()
+  const guest = !init.withoutSession && !registered ? getGuestToken() : null
   const sent = init.headers instanceof Headers
     ? init.headers.get('Authorization')
     : new Headers(init.headers).get('Authorization')
-  const { timeoutMs, retryAttempts, ...fetchInit } = init
+  const { timeoutMs, retryAttempts, withoutSession, ...fetchInit } = init
   const headers = new Headers(fetchInit.headers)
   // One id per call, echoed by the API and printed in its access log, so a
   // report of "it failed" names the exact request instead of a timestamp.
   if (!headers.has(REQUEST_ID_HEADER)) {
     headers.set(REQUEST_ID_HEADER, newRequestID())
   }
-  if (!sent) {
+  if (!sent && !withoutSession) {
     const token = registered || guest
     if (token) {
       headers.set('Authorization', `Bearer ${token}`)

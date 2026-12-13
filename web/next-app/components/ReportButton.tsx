@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { submitReport, type ReportKind, type ReportReason } from '../lib/api'
 import { ChevronDown } from './icons'
 
@@ -37,6 +37,36 @@ const REASONS: { value: ReportReason; label: string }[] = [
 
 export default function ReportButton(props: ReportButtonProps) {
   const [open, setOpen] = useState(false)
+  const sheet = useRef<HTMLDivElement>(null)
+  const trigger = useRef<HTMLButtonElement>(null)
+  const family = process.env.MATHUA_GRADE4 === '1'
+  useEffect(() => {
+    if (!family || !open) return
+    const panel = sheet.current
+    panel?.querySelector('select')?.focus()
+    const trap = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        setOpen(false)
+        return
+      }
+      if (event.key !== 'Tab' || !panel) return
+      const controls = panel.querySelectorAll<HTMLElement>('button:enabled,select:enabled,textarea:enabled')
+      const first = controls[0], last = controls[controls.length - 1]
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault()
+        last?.focus()
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault()
+        first?.focus()
+      }
+    }
+    document.addEventListener('keydown', trap)
+    return () => {
+      document.removeEventListener('keydown', trap)
+      trigger.current?.focus()
+    }
+  }, [open, family])
   const [reason, setReason] = useState<ReportReason>('wrong_answer')
   const [detail, setDetail] = useState('')
   const [sending, setSending] = useState(false)
@@ -95,6 +125,8 @@ export default function ReportButton(props: ReportButtonProps) {
       <button
         type="button"
         onClick={() => setSent(false)}
+        ref={trigger}
+        data-family-report={family || undefined}
         title="Dismiss confirmation"
         className="font-mono text-[10px] text-mathua-green hover:underline uppercase tracking-wider"
       >
@@ -108,6 +140,8 @@ export default function ReportButton(props: ReportButtonProps) {
       <button
         type="button"
         onClick={() => setOpen(true)}
+        ref={trigger}
+        data-family-report={family || undefined}
         title="Complain about this question or explanation"
         className="font-mono text-[10px] text-mathua-muted hover:text-mathua-blue transition-colors uppercase tracking-wider"
       >
@@ -122,6 +156,8 @@ export default function ReportButton(props: ReportButtonProps) {
   // sits above the keyboard and its position cannot be shifted by the form.
   return (
     <div
+      ref={sheet}
+      data-family-sheet={family || undefined}
       role="dialog"
       aria-modal="true"
       aria-label="Report a problem"
@@ -142,6 +178,7 @@ export default function ReportButton(props: ReportButtonProps) {
       </div>
       <div className="relative">
         <select
+          aria-label="Problem type"
           value={reason}
           onChange={e => setReason(e.target.value as ReportReason)}
           className="w-full appearance-none rounded-none bg-mathua-surface border border-mathua-border px-2 pr-8 h-9 text-xs font-mono text-mathua-primary outline-none"
@@ -156,7 +193,8 @@ export default function ReportButton(props: ReportButtonProps) {
         />
       </div>
       <textarea
-        autoFocus
+        aria-label="Details (optional)"
+        autoFocus={!family}
         value={detail}
         onChange={e => setDetail(e.target.value)}
         placeholder="Optional details (what did you expect?)"
