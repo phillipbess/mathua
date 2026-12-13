@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 460 340" width="460" height="340" role="img">
+  <title>Equivalent fraction bars showing 2/3 equals 4/6</title>
+  <desc>Two equal-length fraction bars aligned vertically: the top bar has 2 of 3 equal parts shaded blue and the bottom bar has 4 of 6 equal parts shaded amber, ending at the same vertical line to show 2/3 equals 4/6.</desc>
+  <rect width="460" height="340" rx="18" fill="#172744"/>
+  <text x="230" y="34" text-anchor="middle" fill="#ffd479" font-family="system-ui, sans-serif" font-size="18" font-weight="700">Equivalent Fractions: 2/3 = 4/6</text>
+
+  <!-- Bars panel -->
+  <rect x="20" y="52" width="420" height="196" rx="12" fill="#101b35"/>
+
+  <!-- Top bar: 2/3 (x=50..410, 3 x 120 px) -->
+  <text x="50" y="80" fill="#9de9ff" font-family="system-ui, sans-serif" font-size="14" font-weight="700">2/3 (3 equal parts)</text>
+  <rect x="50" y="90" width="120" height="46" fill="#9de9ff" fill-opacity="0.32" stroke="#9de9ff" stroke-width="2"/>
+  <rect x="170" y="90" width="120" height="46" fill="#9de9ff" fill-opacity="0.32" stroke="#9de9ff" stroke-width="2"/>
+  <rect x="290" y="90" width="120" height="46" fill="#172744" stroke="#6c84ad" stroke-width="2"/>
+  <text x="110" y="119" text-anchor="middle" fill="#fff9ec" font-family="system-ui, sans-serif" font-size="15" font-weight="700">1/3</text>
+  <text x="230" y="119" text-anchor="middle" fill="#fff9ec" font-family="system-ui, sans-serif" font-size="15" font-weight="700">1/3</text>
+
+  <!-- Bottom bar: 4/6 (x=50..410, 6 x 60 px) -->
+  <text x="50" y="168" fill="#ffd479" font-family="system-ui, sans-serif" font-size="14" font-weight="700">4/6 (each part split into 2)</text>
+  <rect x="50" y="178" width="60" height="46" fill="#ffd479" fill-opacity="0.28" stroke="#ffd479" stroke-width="2"/>
+  <rect x="110" y="178" width="60" height="46" fill="#ffd479" fill-opacity="0.28" stroke="#ffd479" stroke-width="2"/>
+  <rect x="170" y="178" width="60" height="46" fill="#ffd479" fill-opacity="0.28" stroke="#ffd479" stroke-width="2"/>
+  <rect x="230" y="178" width="60" height="46" fill="#ffd479" fill-opacity="0.28" stroke="#ffd479" stroke-width="2"/>
+  <rect x="290" y="178" width="60" height="46" fill="#172744" stroke="#6c84ad" stroke-width="2"/>
+  <rect x="350" y="178" width="60" height="46" fill="#172744" stroke="#6c84ad" stroke-width="2"/>
+  <text x="80" y="207" text-anchor="middle" fill="#fff9ec" font-family="system-ui, sans-serif" font-size="13" font-weight="700">1/6</text>
+  <text x="140" y="207" text-anchor="middle" fill="#fff9ec" font-family="system-ui, sans-serif" font-size="13" font-weight="700">1/6</text>
+  <text x="200" y="207" text-anchor="middle" fill="#fff9ec" font-family="system-ui, sans-serif" font-size="13" font-weight="700">1/6</text>
+  <text x="260" y="207" text-anchor="middle" fill="#fff9ec" font-family="system-ui, sans-serif" font-size="13" font-weight="700">1/6</text>
+
+  <!-- Vertical alignment guide at x=290 -->
+  <line x1="290" y1="82" x2="290" y2="234" stroke="#78e6df" stroke-width="2.5" stroke-dasharray="5 4"/>
+
+  <!-- Footer -->
+  <rect x="20" y="260" width="420" height="64" rx="10" fill="#101b35"/>
+  <text x="230" y="286" text-anchor="middle" fill="#fff9ec" font-family="system-ui, sans-serif" font-size="15" font-weight="700">2/3 = (2 × 2)/(3 × 2) = 4/6</text>
+  <text x="230" y="309" text-anchor="middle" fill="#78e6df" font-family="system-ui, sans-serif" font-size="13">Same amount shaded · Smaller parts</text>
+</svg>

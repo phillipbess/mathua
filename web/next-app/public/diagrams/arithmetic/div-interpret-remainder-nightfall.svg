@@ -2,7 +2,7 @@
   <title>Interpreting the remainder in 53 divided by 8 at Ferry Harbor</title>
   <desc>Six full ferry boats holding 8 passengers each (48 total) plus 5 waiting passengers on the dock, showing 53 divided by 8 gives 6 full boats or 7 boats needed so everyone can cross.</desc>
   <rect width="460" height="350" rx="18" fill="#172744"/>
-  <text x="230" y="34" text-anchor="middle" fill="#ffd479" font-family="system-ui, sans-serif" font-size="18" font-weight="700">Ferry Harbor: 53 Passengers, 8 per Boat</text>
+  <text x="230" y="34" text-anchor="middle" fill="#ffd479" font-family="system-ui, sans-serif" font-size="15" font-weight="700">6 Boats Full, 5 Waiting — Ready to Leave?</text>
 
   <!-- Top boat row -->
   <rect x="20" y="52" width="420" height="122" rx="12" fill="#101b35"/>

@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 460 330" width="460" height="330" role="img">
+  <title>Benchmarking 3/8 and 5/8 against 1/2 on a number line</title>
+  <desc>Number line from 0 to 1 with benchmark 1/2 marked at the center. 3/8 lies to the left of 1/2 because 2 times 3 equals 6 is less than 8, while 5/8 lies to the right of 1/2 because 2 times 5 equals 10 is greater than 8.</desc>
+  <rect width="460" height="330" rx="18" fill="#172744"/>
+  <text x="230" y="34" text-anchor="middle" fill="#ffd479" font-family="system-ui, sans-serif" font-size="18" font-weight="700">Benchmarking Against 1/2</text>
+
+  <!-- Number line panel -->
+  <rect x="20" y="52" width="420" height="186" rx="12" fill="#101b35"/>
+
+  <!-- Benchmark 1/2 dashed line at x=230 -->
+  <line x1="230" y1="80" x2="230" y2="202" stroke="#ffd479" stroke-width="2.5" stroke-dasharray="5 4"/>
+  <text x="230" y="74" text-anchor="middle" fill="#ffd479" font-family="system-ui, sans-serif" font-size="14" font-weight="700">Benchmark 1/2</text>
+
+  <!-- Main line x=50..410 (360 px = 8 x 45 px) -->
+  <line x1="50" y1="158" x2="410" y2="158" stroke="#d7e3f5" stroke-width="3"/>
+  <line x1="50" y1="146" x2="50" y2="170" stroke="#fff9ec" stroke-width="3"/>
+  <line x1="95" y1="151" x2="95" y2="165" stroke="#6c84ad" stroke-width="1.5"/>
+  <line x1="140" y1="151" x2="140" y2="165" stroke="#6c84ad" stroke-width="1.5"/>
+  <line x1="185" y1="148" x2="185" y2="168" stroke="#9de9ff" stroke-width="2.5"/>
+  <line x1="230" y1="146" x2="230" y2="170" stroke="#ffd479" stroke-width="2.5"/>
+  <line x1="275" y1="148" x2="275" y2="168" stroke="#78e6df" stroke-width="2.5"/>
+  <line x1="320" y1="151" x2="320" y2="165" stroke="#6c84ad" stroke-width="1.5"/>
+  <line x1="365" y1="151" x2="365" y2="165" stroke="#6c84ad" stroke-width="1.5"/>
+  <line x1="410" y1="146" x2="410" y2="170" stroke="#fff9ec" stroke-width="3"/>
+
+  <!-- 3/8 at x=185 and 5/8 at x=275 -->
+  <circle cx="185" cy="158" r="8" fill="#9de9ff"/>
+  <text x="148" y="122" text-anchor="middle" fill="#9de9ff" font-family="system-ui, sans-serif" font-size="16" font-weight="700">3/8 &lt; 1/2</text>
+
+  <circle cx="275" cy="158" r="8" fill="#78e6df"/>
+  <text x="312" y="122" text-anchor="middle" fill="#78e6df" font-family="system-ui, sans-serif" font-size="16" font-weight="700">5/8 &gt; 1/2</text>
+
+  <!-- Axis labels -->
+  <text x="50" y="198" text-anchor="middle" fill="#fff9ec" font-family="system-ui, sans-serif" font-size="18" font-weight="700">0</text>
+  <text x="230" y="222" text-anchor="middle" fill="#ffd479" font-family="system-ui, sans-serif" font-size="16" font-weight="700">4/8 = 1/2</text>
+  <text x="410" y="198" text-anchor="middle" fill="#fff9ec" font-family="system-ui, sans-serif" font-size="18" font-weight="700">1</text>
+
+  <!-- Footer -->
+  <rect x="20" y="250" width="420" height="64" rx="10" fill="#101b35"/>
+  <text x="230" y="275" text-anchor="middle" fill="#fff9ec" font-family="system-ui, sans-serif" font-size="13" font-weight="700">Compare 2 × numerator with denominator</text>
+  <text x="230" y="298" text-anchor="middle" fill="#d7e3f5" font-family="system-ui, sans-serif" font-size="12">3/8: 6 &lt; 8 (&lt; 1/2) · 5/8: 10 &gt; 8 (&gt; 1/2)</text>
+</svg>

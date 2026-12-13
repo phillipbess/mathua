@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 460 340" width="460" height="340" role="img">
+  <title>Comparing 2/3 and 3/4 using equal-length bars in twelfths</title>
+  <desc>Two equal-length bars split into twelfths: the top bar shows 2/3 equals 8/12 shaded blue and the bottom bar shows 3/4 equals 9/12 shaded mint, proving 2/3 is less than 3/4.</desc>
+  <rect width="460" height="340" rx="18" fill="#172744"/>
+  <text x="230" y="34" text-anchor="middle" fill="#ffd479" font-family="system-ui, sans-serif" font-size="18" font-weight="700">Comparing Fractions: 2/3 vs 3/4</text>
+
+  <!-- Bars panel -->
+  <rect x="20" y="52" width="420" height="196" rx="12" fill="#101b35"/>
+
+  <!-- Top bar: 2/3 = 8/12 (x=50..410, 360 px = 12 x 30 px; 2/3 -> 240 px -> x=290) -->
+  <text x="50" y="80" fill="#9de9ff" font-family="system-ui, sans-serif" font-size="14" font-weight="700">2/3 = 8/12</text>
+  <rect x="50" y="90" width="240" height="44" fill="#9de9ff" fill-opacity="0.32"/>
+  <rect x="50" y="90" width="360" height="44" fill="none" stroke="#6c84ad" stroke-width="2"/>
+  <!-- Twelfth ticks inside top bar -->
+  <line x1="80" y1="90" x2="80" y2="134" stroke="#2c446e" stroke-width="1"/>
+  <line x1="110" y1="90" x2="110" y2="134" stroke="#2c446e" stroke-width="1"/>
+  <line x1="140" y1="90" x2="140" y2="134" stroke="#2c446e" stroke-width="1"/>
+  <line x1="170" y1="90" x2="170" y2="134" stroke="#9de9ff" stroke-width="2"/>
+  <line x1="200" y1="90" x2="200" y2="134" stroke="#2c446e" stroke-width="1"/>
+  <line x1="230" y1="90" x2="230" y2="134" stroke="#2c446e" stroke-width="1"/>
+  <line x1="260" y1="90" x2="260" y2="134" stroke="#2c446e" stroke-width="1"/>
+  <line x1="290" y1="90" x2="290" y2="134" stroke="#9de9ff" stroke-width="2.5"/>
+  <line x1="320" y1="90" x2="320" y2="134" stroke="#2c446e" stroke-width="1"/>
+  <line x1="350" y1="90" x2="350" y2="134" stroke="#2c446e" stroke-width="1"/>
+  <line x1="380" y1="90" x2="380" y2="134" stroke="#2c446e" stroke-width="1"/>
+
+  <!-- Bottom bar: 3/4 = 9/12 (3/4 -> 270 px -> x=320) -->
+  <text x="50" y="168" fill="#78e6df" font-family="system-ui, sans-serif" font-size="14" font-weight="700">3/4 = 9/12</text>
+  <rect x="50" y="178" width="270" height="44" fill="#78e6df" fill-opacity="0.32"/>
+  <rect x="50" y="178" width="360" height="44" fill="none" stroke="#6c84ad" stroke-width="2"/>
+  <!-- Twelfth ticks inside bottom bar -->
+  <line x1="80" y1="178" x2="80" y2="222" stroke="#2c446e" stroke-width="1"/>
+  <line x1="110" y1="178" x2="110" y2="222" stroke="#2c446e" stroke-width="1"/>
+  <line x1="140" y1="178" x2="140" y2="222" stroke="#78e6df" stroke-width="2"/>
+  <line x1="170" y1="178" x2="170" y2="222" stroke="#2c446e" stroke-width="1"/>
+  <line x1="200" y1="178" x2="200" y2="222" stroke="#2c446e" stroke-width="1"/>
+  <line x1="230" y1="178" x2="230" y2="222" stroke="#78e6df" stroke-width="2"/>
+  <line x1="260" y1="178" x2="260" y2="222" stroke="#2c446e" stroke-width="1"/>
+  <line x1="290" y1="178" x2="290" y2="222" stroke="#2c446e" stroke-width="1"/>
+  <line x1="320" y1="178" x2="320" y2="222" stroke="#78e6df" stroke-width="2.5"/>
+  <line x1="350" y1="178" x2="350" y2="222" stroke="#2c446e" stroke-width="1"/>
+  <line x1="380" y1="178" x2="380" y2="222" stroke="#2c446e" stroke-width="1"/>
+
+  <!-- Highlight 1/12 extra -->
+  <rect x="290" y="178" width="30" height="44" fill="#ffd479" fill-opacity="0.4" stroke="#ffd479" stroke-width="2"/>
+  <text x="305" y="168" text-anchor="middle" fill="#ffd479" font-family="system-ui, sans-serif" font-size="12" font-weight="700">+1/12</text>
+
+  <!-- Footer -->
+  <rect x="20" y="260" width="420" height="64" rx="10" fill="#101b35"/>
+  <text x="230" y="286" text-anchor="middle" fill="#fff9ec" font-family="system-ui, sans-serif" font-size="14" font-weight="700">8/12 &lt; 9/12, so 2/3 &lt; 3/4</text>
+  <text x="230" y="309" text-anchor="middle" fill="#d7e3f5" font-family="system-ui, sans-serif" font-size="13">Same-size parts make comparison clear</text>
+</svg>

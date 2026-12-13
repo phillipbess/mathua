@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 460 330" width="460" height="330" role="img">
+  <title>Adding fractions with the same denominator: 2/8 plus 3/8 equals 5/8</title>
+  <desc>An 8-part bar with 2 eighths shaded blue and 3 more eighths shaded amber, totaling 5 eighths out of 8 equal parts to show 2/8 plus 3/8 equals 5/8.</desc>
+  <rect width="460" height="330" rx="18" fill="#172744"/>
+  <text x="230" y="34" text-anchor="middle" fill="#ffd479" font-family="system-ui, sans-serif" font-size="18" font-weight="700">Adding Like Fractions: 2/8 + 3/8</text>
+
+  <!-- Bar panel -->
+  <rect x="20" y="52" width="420" height="186" rx="12" fill="#101b35"/>
+
+  <!-- Top brackets: 2/8 (x=50..140) and +3/8 (x=140..275) -->
+  <path d="M 54 96 L 54 86 L 136 86 L 136 96" fill="none" stroke="#9de9ff" stroke-width="2"/>
+  <text x="95" y="78" text-anchor="middle" fill="#9de9ff" font-family="system-ui, sans-serif" font-size="14" font-weight="700">2/8</text>
+
+  <path d="M 144 96 L 144 86 L 271 86 L 271 96" fill="none" stroke="#ffd479" stroke-width="2"/>
+  <text x="208" y="78" text-anchor="middle" fill="#ffd479" font-family="system-ui, sans-serif" font-size="14" font-weight="700">+ 3/8</text>
+
+  <!-- 8 equal eighths: x=50..410, 45 px each -->
+  <rect x="50" y="106" width="45" height="62" fill="#9de9ff" fill-opacity="0.32" stroke="#9de9ff" stroke-width="2"/>
+  <rect x="95" y="106" width="45" height="62" fill="#9de9ff" fill-opacity="0.32" stroke="#9de9ff" stroke-width="2"/>
+  <rect x="140" y="106" width="45" height="62" fill="#ffd479" fill-opacity="0.3" stroke="#ffd479" stroke-width="2"/>
+  <rect x="185" y="106" width="45" height="62" fill="#ffd479" fill-opacity="0.3" stroke="#ffd479" stroke-width="2"/>
+  <rect x="230" y="106" width="45" height="62" fill="#ffd479" fill-opacity="0.3" stroke="#ffd479" stroke-width="2"/>
+  <rect x="275" y="106" width="45" height="62" fill="#172744" stroke="#6c84ad" stroke-width="2"/>
+  <rect x="320" y="106" width="45" height="62" fill="#172744" stroke="#6c84ad" stroke-width="2"/>
+  <rect x="365" y="106" width="45" height="62" fill="#172744" stroke="#6c84ad" stroke-width="2"/>
+
+  <!-- Bottom total bracket over 5 eighths (x=50..275) -->
+  <path d="M 54 178 L 54 188 L 271 188 L 271 178" fill="none" stroke="#78e6df" stroke-width="2.5"/>
+  <text x="162" y="212" text-anchor="middle" fill="#78e6df" font-family="system-ui, sans-serif" font-size="15" font-weight="700">5/8 total (still eighths)</text>
+
+  <!-- Footer -->
+  <rect x="20" y="250" width="420" height="64" rx="10" fill="#101b35"/>
+  <text x="230" y="276" text-anchor="middle" fill="#fff9ec" font-family="system-ui, sans-serif" font-size="15" font-weight="700">2/8 + 3/8 = (2 + 3)/8 = 5/8</text>
+  <text x="230" y="299" text-anchor="middle" fill="#d7e3f5" font-family="system-ui, sans-serif" font-size="13">Add numerators · Keep the denominator 8</text>
+</svg>

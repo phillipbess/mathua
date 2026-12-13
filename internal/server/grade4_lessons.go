@@ -47,6 +47,19 @@ var grade4ReviewedTopicOrder = []struct {
 	{"arith.div.remainder", "Division with remainders"},
 	{"arith.div.interpret_remainder", "Interpreting remainders in context"},
 	{"arith.div.partial_quotients", "Division with partial quotients"},
+	// Batch 3: Fraction Pier
+	{"frac.basics.concept", "Fractions as equal parts"},
+	{"frac.basics.parts", "Numerator and denominator"},
+	{"frac.basics.number_line", "Fractions on the number line"},
+	{"frac.basics.equivalent", "Equivalent fractions"},
+	{"frac.ops.compare", "Comparing fractions"},
+	{"frac.ops.benchmark", "Benchmarking fractions against 1/2"},
+	{"frac.add.same", "Adding fractions with like denominators"},
+	{"frac.sub.same", "Subtracting fractions with like denominators"},
+	{"frac.mixed.convert", "Mixed numbers and improper fractions"},
+	{"frac.mult.whole", "Multiplying a fraction by a whole number"},
+	{"arith.dec.intro", "Tenths and hundredths decimals"},
+	{"arith.dec.compare", "Comparing decimals in hundredths"},
 }
 
 func grade4TopicCoverage(history []storage.AttemptEntry, now time.Time) []reviewedTopicSummary {
@@ -123,9 +136,17 @@ type grade4LessonSpec struct {
 	DiagramMaxHeight int
 }
 
-// Reviewed Grade 4 lessons across Batch 1 (Lantern Observatory routes) and
-// Batch 2 (Counting House Complete and Ferry Harbor division). Flag-off Mathua
-// never calls this.
+// Reviewed Grade 4 lessons across Batch 1 (Lantern Observatory routes),
+// Batch 2 (Counting House Complete and Ferry Harbor division) and Batch 3
+// (Fraction Pier fractions and decimals). Flag-off Mathua never calls this.
+//
+// Grade 4 Instructional Standard (all new and revised lessons):
+//  1. Spark curiosity: open with a crisp mathematical question or puzzle.
+//  2. Build intuition: pair the diagram so the "why" is immediately visible.
+//  3. Teach explicitly: concise, mathematically exact worked example.
+//  4. Let the learner work: move cleanly into independent practice.
+//  5. Respond intelligently: name and dismantle the key Grade 4 misconception.
+//  6. Prove independence: rely on Mathua's native practice, quiz and review.
 var grade4ReviewedLessons = map[string]grade4LessonSpec{
 	"arith.add.four_digit": {
 		ConceptID:        "arith.add.four_digit",
@@ -382,7 +403,7 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 					"Locate the midpoint ending in 50",
 					"Round down below the midpoint and up at or above the midpoint",
 				},
-				WorkedExample: "Both $342$ and $368$ sit between $300$ and $400$, with midpoint **$350$**:\n- $342$ is less than $350$ (its tens digit is $4$), so $342$ rounds down to **$300$**.\n- $368$ is greater than $350$ (its tens digit is $6$), so $368$ rounds up to **$400$**.\n- Right at the midpoint $350$, we round up to **$400$**.",
+				WorkedExample: "A ship logs $342$ crates and another logs $368$ crates. Which hundred is each closer to — and what breaks the tie right in the middle at **$350$**?\n\nBoth numbers sit between $300$ and $400$, with midpoint **$350$**:\n- $342$ lies below $350$ (only $42$ past $300$, yet $58$ below $400$), so $342$ rounds down to **$300$**.\n- $368$ lies above $350$ (only $32$ below $400$), so $368$ rounds up to **$400$**.\n- Right at the tie $350$, the rule rounds up to **$400$**.",
 				Assets:        []lessons.Asset{},
 			},
 		},
@@ -401,7 +422,7 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 					"Compare the number with the midpoint ending in 500",
 					"Round down below the midpoint and up at or above the midpoint",
 				},
-				WorkedExample: "Both $4{,}320$ and $4{,}680$ sit between $4{,}000$ and $5{,}000$, with midpoint **$4{,}500$**:\n- $4{,}320$ is below $4{,}500$ (its hundreds digit $3$ is less than $5$), so $4{,}320$ rounds down to **$4{,}000$**.\n- $4{,}680$ is above $4{,}500$ (its hundreds digit $6$ is $5$ or greater), so $4{,}680$ rounds up to **$5{,}000$**.\n- Right at the midpoint $4{,}500$, we round up to **$5{,}000$**.",
+				WorkedExample: "Two harbors log $4{,}320$ and $4{,}680$ crates. Which thousand is each closer to — and what breaks the tie right at **$4{,}500$**?\n\nBoth numbers sit between $4{,}000$ and $5{,}000$, with midpoint **$4{,}500$**:\n- $4{,}320$ is below $4{,}500$ (its hundreds digit $3$ is less than $5$), so $4{,}320$ rounds down to **$4{,}000$**.\n- $4{,}680$ is above $4{,}500$ (its hundreds digit $6$ is $5$ or greater), so $4{,}680$ rounds up to **$5{,}000$**.\n- Right at the midpoint $4{,}500$, we round up to **$5{,}000$**.",
 				Assets:        []lessons.Asset{},
 			},
 		},
@@ -439,7 +460,7 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 					"Trade 1 of those tens for 10 ones so 9 tens stay",
 					"Subtract ones, tens and hundreds and check by adding back",
 				},
-				WorkedExample: "Find $400 - 158$. There are $0$ tens and $0$ ones to trade from, so move left to the hundreds:\n1. Trade $1$ hundred for $10$ tens: $400 = 3$ hundreds $+ 10$ tens.\n2. Trade $1$ ten for $10$ ones: $400 = 3$ hundreds $+ 9$ tens $+ 10$ ones ($300 + 90 + 10 = 400$).\n3. Subtract each column: $10 - 8 = 2$ ones, $9 - 5 = 4$ tens and $3 - 1 = 2$ hundreds.\n\nSo $400 - 158 = 242$. **Check:** $242 + 158 = 400$.",
+				WorkedExample: "To solve $400 - 158$, there are $0$ tens and $0$ ones to trade from. If we rewrite $400$ as $3$ hundreds, $9$ tens and $10$ ones, did $400$ shrink?\n\nNo — check the total: $300 + 90 + 10 = 400$. The value never changes:\n1. Trade $1$ hundred for $10$ tens: $400 = 3$ hundreds $+ 10$ tens.\n2. Trade $1$ ten for $10$ ones: $400 = 3$ hundreds $+ 9$ tens $+ 10$ ones.\n3. Subtract each column: $10 - 8 = 2$ ones, $9 - 5 = 4$ tens and $3 - 1 = 2$ hundreds.\n\nSo $400 - 158 = 242$. **Check:** $242 + 158 = 400$.",
 				Assets:        []lessons.Asset{},
 			},
 			{
@@ -477,7 +498,7 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 					"Add 10 first for an easy jump",
 					"Subtract the extra amount so the sum stays exact",
 				},
-				WorkedExample: "Find $47 + 9$ by compensation:\n1. Add $10$: $47 + 10 = 57$.\n2. Because $10$ is $1$ more than $9$, subtract $1$: $57 - 1 = 56$.\n\nSo $47 + 9 = 56$. In the same way, $47 + 8 = 47 + 10 - 2 = 57 - 2 = 55$.",
+				WorkedExample: "Can you add $47 + 9$ in your head in one second without counting up $9$ times?\n\nJump to the easy $+10$ first, then step back for the overshoot:\n1. Add $10$: $47 + 10 = 57$.\n2. Because $10$ is $1$ more than $9$, subtract $1$: $57 - 1 = 56$.\n\nSo $47 + 9 = 56$. In the same way, $47 + 8 = 47 + 10 - 2 = 57 - 2 = 55$.",
 				Assets:        []lessons.Asset{},
 			},
 			{
@@ -536,7 +557,7 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 					"Divide to find how many lights belong in each row",
 					"Name the answer with the right unit (lights per row)",
 				},
-				WorkedExample: "**Sharing:** We have $24$ lights shared equally among $6$ rows. How many lights are in each row?\n\nShare $24$ equally across $6$ rows: $24 \\div 6 = 4$ **lights per row**.\n\n**Check:** $6$ rows $\\times 4$ lights per row $= 24$ lights.",
+				WorkedExample: "Two harbor keepers both write $24 \\div 6 = 4$ in the logbook, yet one draws $6$ rows of $4$ lights and the other draws $4$ rows of $6$ lights. How can both be right?\n\n**Sharing:** We have $24$ lights shared equally among $6$ rows. How many lights are in each row?\n\nShare $24$ equally across $6$ rows: $24 \\div 6 = 4$ **lights per row**.\n\n**Check:** $6$ rows $\\times 4$ lights per row $= 24$ lights.",
 				Assets:        []lessons.Asset{},
 			},
 			{
@@ -584,7 +605,7 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 					"Subtract that multiple from the total to get the remainder",
 					"Check that the remainder is smaller than the divisor",
 				},
-				WorkedExample: "Find the remainder when $23$ is divided by $4$:\n1. Count full groups of $4$: $5 \\times 4 = 20$ fits inside $23$ ($6 \\times 4 = 24$ is too big).\n2. Subtract the $20$ used lights from $23$: $23 - 20 = 3$.\n\nSo $23 \\div 4 = 5$ with **remainder $3$** (check: $3 < 4$). When a question asks for the remainder, enter just the leftover amount: **$3$**.",
+				WorkedExample: "You pack $23$ lanterns into crates of $4$ and write \"$4$ full crates with $7$ left over.\" Why can't $7$ ever be the remainder when dividing by $4$?\n\nBecause $7$ still holds **another full crate of $4$**!\n1. Find the largest multiple of $4$ inside $23$: $5 \\times 4 = 20$ fits ($6 \\times 4 = 24$ is too big).\n2. Subtract the $20$ packed lanterns: $23 - 20 = 3$.\n\nSo $23 \\div 4 = 5$ with **remainder $3$** (always smaller than the divisor: $3 < 4$). When asked for the remainder, enter just the leftover amount: **$3$**.",
 				Assets:        []lessons.Asset{},
 			},
 		},
@@ -603,7 +624,7 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 					"Check whether the question asks only for full groups",
 					"Keep just the quotient when leftovers cannot make a full group",
 				},
-				WorkedExample: "At Ferry Harbor, $53$ passengers line up and each boat holds $8$ passengers. First divide: $6 \\times 8 = 48$ with $53 - 48 = 5$ left over.\n\nIf the question asks **how many full boats can be filled**, only complete groups of $8$ count. The $5$ waiting passengers do not fill another boat, so the answer is **$6$** full boats.",
+				WorkedExample: "At Ferry Harbor tonight, $53$ passengers line up and each boat holds $8$ seats. Six illuminated boats fill up — and $5$ passengers are still standing on the dock. The captain says, \"Six boats are full, so we are ready to leave!\" Is the captain right?\n\nCheck the math first: $6 \\times 8 = 48$ passengers aboard, with $53 - 48 = 5$ still waiting.\n\nSame division, different questions:\n- **How many boats are completely full?** **$6$** full boats (the $5$ waiting passengers cannot fill another boat of $8$).\n- **How many boats do we need to take everyone home?** **$7$** boats (so the captain is NOT ready to leave everyone behind!).\n\nWhen a question asks only for **full** boats or bags, keep just the quotient (**$6$**).",
 				Assets:        []lessons.Asset{},
 			},
 			{
@@ -614,7 +635,7 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 					"Notice when leftovers still need a container or boat",
 					"Add 1 to the quotient only when leftovers remain",
 				},
-				WorkedExample: "Using the same $53$ passengers and $8$ per boat ($6 \\times 8 = 48$, remainder $5$):\n\nIf the question asks **how many boats are needed to carry all $53$ passengers**, those $5$ waiting passengers need $1$ more boat. So $6 + 1 = 7$ boats are needed. If no passengers remain (remainder $0$), no extra boat is added.",
+				WorkedExample: "Look back at the $53$ passengers and $8$ seats per boat ($6 \\times 8 = 48$, remainder $5$): those $5$ passengers standing on the dock still need a ride home!\n\nWhen a question asks **how many boats or boxes are needed to hold everyone**, any leftover amount needs $1$ more boat: $6 + 1 = 7$ boats. If no passengers remain (remainder $0$), no extra boat is added.",
 				Assets:        []lessons.Asset{},
 			},
 		},
@@ -654,6 +675,250 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 					"Add the remainder to confirm you reach the starting dividend",
 				},
 				WorkedExample: "For $98 \\div 6$, multiplying the divisor by the quotient gives $6 \\times 16 = 96$. Adding the remainder $2$ gives $96 + 2 = 98$, confirming the work.",
+				Assets:        []lessons.Asset{},
+			},
+		},
+	},
+	// Batch 3: Fraction Pier
+	"frac.basics.concept": {
+		ConceptID:        "frac.basics.concept",
+		Diagram:          "/diagrams/arithmetic/frac-concept-nightfall.svg",
+		DiagramAlt:       "Top bar shows 5 equal parts with 3 shaded blue making 3/5. Bottom warning bar shows 5 unequal parts with 3 shaded, explaining why unequal parts do not make 3/5.",
+		DiagramMaxHeight: 370,
+		KPs: []grade4LessonKP{
+			{
+				Label:   "Name equal parts of a whole as a fraction",
+				Section: "Name equal parts of a whole as a fraction",
+				Subgoals: []string{
+					"Check that the whole is split into equal-sized parts",
+					"Count the total equal parts for the bottom number",
+					"Count the filled parts for the top number",
+				},
+				WorkedExample: "A carpenter cuts a plank into $5$ pieces, paints $3$ of them and claims $\\frac{3}{5}$ of the plank is painted. What if one piece is tiny and another is huge — is that claim still right?\n\nNo! A fraction only works when every part is the **exact same size**.\n\nWhen a bar is split into **$5$ equal parts** and **$3$** are filled, each piece is $\\frac{1}{5}$ of the whole, so $3$ filled pieces make **$\\frac{3}{5}$**.",
+				Assets:        []lessons.Asset{},
+			},
+		},
+	},
+	"frac.basics.parts": {
+		ConceptID:        "frac.basics.parts",
+		Diagram:          "/diagrams/arithmetic/frac-parts-nightfall.svg",
+		DiagramAlt:       "The fraction 3/4 with 3 labeled as numerator (how many parts we have) and 4 labeled as denominator (equal parts in 1 whole), above a 4-part bar with 3 parts shaded.",
+		DiagramMaxHeight: 340,
+		KPs: []grade4LessonKP{
+			{
+				Label:   "Tell apart the numerator and denominator",
+				Section: "Tell apart the numerator and denominator",
+				Subgoals: []string{
+					"Read the top number as the numerator (parts we count)",
+					"Read the bottom number as the denominator (equal parts in 1 whole)",
+				},
+				WorkedExample: "Two harbor signs use the exact same digits $3$ and $4$: one reads $\\frac{3}{4}$ and the other reads $\\frac{4}{3}$. Why do they name completely different amounts?\n\nPosition tells each number's job. In $\\frac{3}{4}$:\n- **Denominator (bottom):** **$4$** names the size of each piece — $4$ equal parts make $1$ whole (and a denominator is never $0$).\n- **Numerator (top):** **$3$** counts how many of those fourths we have.\n\nSo $\\frac{3}{4}$ is $3$ parts out of $4$ equal parts (less than $1$ whole), while $\\frac{4}{3}$ is $4$ thirds (more than $1$ whole).",
+				Assets:        []lessons.Asset{},
+			},
+		},
+	},
+	"frac.basics.number_line": {
+		ConceptID:        "frac.basics.number_line",
+		Diagram:          "/diagrams/arithmetic/frac-number-line-nightfall.svg",
+		DiagramAlt:       "Number line from 0 to 1 split into 4 equal jumps of 1/4, landing at 1/4 (0.25), 2/4 (0.50), 3/4 (0.75) and 4/4 (1.00), with 3/4 highlighted.",
+		DiagramMaxHeight: 350,
+		KPs: []grade4LessonKP{
+			{
+				Label:   "Locate a fraction between 0 and 1 on a number line",
+				Section: "Locate a fraction between 0 and 1 on a number line",
+				Subgoals: []string{
+					"Split the space from 0 to 1 into equal jumps matching the denominator",
+					"Step forward from 0 by the numerator",
+					"Connect the tick mark to its decimal position between 0 and 1",
+				},
+				WorkedExample: "A fraction is not just a slice of pie — it is an **exact address** on the number line! Where does $\\frac{3}{4}$ live between $0$ and $1$?\n\n1. Split the distance from $0$ to $1$ into **$4$** equal jumps of $\\frac{1}{4}$ ($0.25$ each).\n2. Step **$3$** jumps right from $0$: $\\frac{1}{4} = 0.25$, $\\frac{2}{4} = 0.50$, $\\frac{3}{4} = 0.75$.\n\nSo $\\frac{3}{4}$ sits at **$0.75$** between $0$ and $1$. When division does not end cleanly in two decimal places (such as $\\frac{1}{3}$), round to two decimal places ($0.33$).",
+				Assets:        []lessons.Asset{},
+			},
+		},
+	},
+	"frac.basics.equivalent": {
+		ConceptID:        "frac.basics.equivalent",
+		Diagram:          "/diagrams/arithmetic/frac-equivalent-nightfall.svg",
+		DiagramAlt:       "Two equal-length fraction bars aligned vertically: the top bar has 2 of 3 equal parts shaded blue and the bottom bar has 4 of 6 equal parts shaded amber, ending at the same vertical line to show 2/3 equals 4/6.",
+		DiagramMaxHeight: 360,
+		KPs: []grade4LessonKP{
+			{
+				Label:   "Build equivalent fractions by multiplying top and bottom",
+				Section: "Build equivalent fractions by multiplying top and bottom",
+				Subgoals: []string{
+					"Multiply both numerator and denominator by the same nonzero whole number",
+					"See that the shaded amount of the whole stays identical",
+				},
+				WorkedExample: "Maya eats $\\frac{2}{3}$ of a harbor cake. Leo cuts an identical cake into $6$ slices and eats $\\frac{4}{6}$. Leo claims $\\frac{4}{6}$ is more cake because $4$ and $6$ are bigger numbers than $2$ and $3$. Is Leo right?\n\nLook at the aligned bars — **no!** Splitting each third into $2$ smaller slices doubles the total slices ($3 \\times 2 = 6$) and doubles the shaded slices ($2 \\times 2 = 4$), while the amount of cake never moves:\n\n$$\\frac{2}{3} = \\frac{2 \\times 2}{3 \\times 2} = \\frac{4}{6}$$\n\nMultiplying top and bottom by the same nonzero number multiplies by $1$, keeping the value identical.",
+				Assets:        []lessons.Asset{},
+			},
+		},
+	},
+	"frac.ops.compare": {
+		ConceptID:        "frac.ops.compare",
+		Diagram:          "/diagrams/arithmetic/frac-compare-nightfall.svg",
+		DiagramAlt:       "Two equal-length bars split into twelfths: the top bar shows 2/3 equals 8/12 shaded blue and the bottom bar shows 3/4 equals 9/12 shaded mint, proving 2/3 is less than 3/4.",
+		DiagramMaxHeight: 360,
+		KPs: []grade4LessonKP{
+			{
+				Label:   "Compare two fractions on the same whole",
+				Section: "Compare two fractions on the same whole",
+				Subgoals: []string{
+					"Rewrite fractions with a common denominator when part sizes differ",
+					"Compare numerators once the parts are the same size",
+					"Write < when the first fraction is smaller and > when it is larger",
+				},
+				WorkedExample: "Both $\\frac{2}{3}$ and $\\frac{3}{4}$ are just **$1$ piece short** of a full bar! Are they equal — or is one bigger?\n\nThink about the missing piece: $\\frac{1}{4}$ is smaller than $\\frac{1}{3}$, so $\\frac{3}{4}$ is closer to $1$ whole! Prove it exactly on the same whole by cutting both bars into **twelfths**:\n- $\\frac{2}{3} = \\frac{8}{12}$ and $\\frac{3}{4} = \\frac{9}{12}$.\n- Because $8 < 9$, we know $\\frac{8}{12} < \\frac{9}{12}$, so **$\\frac{2}{3} < \\frac{3}{4}$** (by $\\frac{1}{12}$).\n\n**Quick checks:** With the same denominator, the larger numerator wins. With the same numerator, the smaller denominator makes bigger pieces.",
+				Assets:        []lessons.Asset{},
+			},
+		},
+	},
+	"frac.ops.benchmark": {
+		ConceptID:        "frac.ops.benchmark",
+		Diagram:          "/diagrams/arithmetic/frac-benchmark-nightfall.svg",
+		DiagramAlt:       "Number line from 0 to 1 with benchmark 1/2 marked at the center. 3/8 lies to the left of 1/2 because 2 times 3 equals 6 is less than 8, while 5/8 lies to the right of 1/2 because 2 times 5 equals 10 is greater than 8.",
+		DiagramMaxHeight: 350,
+		KPs: []grade4LessonKP{
+			{
+				Label:   "Compare fractions against the benchmark 1/2",
+				Section: "Compare fractions against the benchmark 1/2",
+				Subgoals: []string{
+					"Double the numerator and compare with the denominator",
+					"Recognize fractions below 1/2, equal to 1/2 and above 1/2",
+				},
+				WorkedExample: "Can you tell in two seconds whether $\\frac{4}{7}$ is more or less than $\\frac{1}{2}$ — without drawing a bar or dividing?\n\nYes! Two exact halves make $1$ whole, so just **double the numerator** and compare with the denominator (works for both even and odd denominators):\n- **$\\frac{3}{8}$:** $2 \\times 3 = 6 < 8$, so $\\frac{3}{8} < \\frac{1}{2}$.\n- **$\\frac{5}{8}$:** $2 \\times 5 = 10 > 8$, so $\\frac{5}{8} > \\frac{1}{2}$.\n- **$\\frac{4}{7}$:** $2 \\times 4 = 8 > 7$, so $\\frac{4}{7} > \\frac{1}{2}$.\n- **$\\frac{4}{8}$:** $2 \\times 4 = 8$, so $\\frac{4}{8} = \\frac{1}{2}$.",
+				Assets:        []lessons.Asset{},
+			},
+		},
+	},
+	"frac.add.same": {
+		ConceptID:        "frac.add.same",
+		Diagram:          "/diagrams/arithmetic/frac-add-same-nightfall.svg",
+		DiagramAlt:       "An 8-part bar with 2 eighths shaded blue and 3 more eighths shaded amber, totaling 5 eighths out of 8 equal parts to show 2/8 plus 3/8 equals 5/8.",
+		DiagramMaxHeight: 350,
+		KPs: []grade4LessonKP{
+			{
+				Label:   "Add fractions with the same denominator",
+				Section: "Add fractions with the same denominator",
+				Subgoals: []string{
+					"Add the numerators to count the total parts",
+					"Keep the same denominator because the part size did not change",
+					"Simplify the result if top and bottom share a common factor",
+				},
+				WorkedExample: "You walk $\\frac{2}{8}$ of the pier and then $\\frac{3}{8}$ more. A friend adds tops and bottoms to get $\\frac{5}{16}$ — wait, $\\frac{5}{16}$ is LESS than half the pier even though you walked over half! What went wrong?\n\nAdding the denominators shrank every piece from eighths into tiny sixteenths. Just like $2$ apples $+ 3$ apples $= 5$ apples, $2$ eighths $+ 3$ eighths $= 5$ eighths:\n\n$$\\frac{2}{8} + \\frac{3}{8} = \\frac{2 + 3}{8} = \\frac{5}{8}$$\n\nKeep the denominator **$8$** and simplify at the end if top and bottom share a common factor (for example, $\\frac{2}{8} + \\frac{4}{8} = \\frac{6}{8} = \\frac{3}{4}$).",
+				Assets:        []lessons.Asset{},
+			},
+		},
+	},
+	"frac.sub.same": {
+		ConceptID:        "frac.sub.same",
+		Diagram:          "/diagrams/arithmetic/frac-sub-same-nightfall.svg",
+		DiagramAlt:       "An 8-part bar starting with 7 eighths, removing 3 eighths marked with cross lines and leaving 4 eighths shaded blue, showing 7/8 minus 3/8 equals 4/8 equals 1/2.",
+		DiagramMaxHeight: 350,
+		KPs: []grade4LessonKP{
+			{
+				Label:   "Subtract fractions with the same denominator",
+				Section: "Subtract fractions with the same denominator",
+				Subgoals: []string{
+					"Subtract the numerators while keeping the denominator the same",
+					"Simplify the fraction when numerator and denominator share a common factor",
+				},
+				WorkedExample: "A lantern tank starts $\\frac{7}{8}$ full and burns $\\frac{3}{8}$ of a tank. If someone subtracts the denominators too ($8 - 8 = 0$), they get $\\frac{4}{0}$ — impossible! Why must the $8$ stay untouched?\n\nBecause the denominator names the **unit size** (eighths), not how many pieces remain. Taking $3$ eighths from $7$ eighths leaves $4$ eighths:\n\n$$\\frac{7}{8} - \\frac{3}{8} = \\frac{4}{8} = \\frac{1}{2}$$\n\nDividing top and bottom by $4$ shows $\\frac{4}{8}$ is exactly half the tank.",
+				Assets:        []lessons.Asset{},
+			},
+		},
+	},
+	"frac.mixed.convert": {
+		ConceptID:        "frac.mixed.convert",
+		Diagram:          "/diagrams/arithmetic/frac-mixed-convert-nightfall.svg",
+		DiagramAlt:       "Three 4-part bars showing 2 whole bars (8 fourths) shaded blue and 3 fourths shaded amber for 11 fourths total, with side-by-side conversion steps between 2 3/4 and 11/4.",
+		DiagramMaxHeight: 370,
+		KPs: []grade4LessonKP{
+			{
+				Label:   "Convert between mixed numbers and improper fractions",
+				Section: "Convert between mixed numbers and improper fractions",
+				Subgoals: []string{
+					"Turn whole units into equal parts matching the denominator",
+					"Add the remaining fractional parts for an improper fraction",
+					"Divide numerator by denominator to rewrite an improper fraction as a mixed number",
+				},
+				WorkedExample: "One harbor baker logs **$2\\frac{3}{4}$** pies and another logs **$\\frac{11}{4}$** pies. Did one of them miscount?\n\nNo — they counted the exact same pies! Each whole pie is $\\frac{4}{4}$:\n- **Mixed to improper:** $2$ whole pies hold $2 \\times 4 = 8$ fourths, plus $3$ extra fourths $= 11$ fourths, so **$2\\frac{3}{4} = \\frac{11}{4}$**.\n- **Improper to mixed:** Divide $11 \\div 4 = 2$ whole pies with remainder $3$ fourths, so **$\\frac{11}{4} = 2\\frac{3}{4}$**.",
+				Assets:        []lessons.Asset{},
+			},
+		},
+	},
+	"frac.mult.whole": {
+		ConceptID:        "frac.mult.whole",
+		Diagram:          "/diagrams/arithmetic/frac-mult-whole-nightfall.svg",
+		DiagramAlt:       "Three separate groups of 2 fifths shown above two 5-part bars combining them into 5/5 (1 whole) plus 1/5 to make 6/5.",
+		DiagramMaxHeight: 360,
+		KPs: []grade4LessonKP{
+			{
+				Label:   "Multiply a fraction by a whole number",
+				Section: "Multiply a fraction by a whole number",
+				Subgoals: []string{
+					"See whole-number times fraction as repeated equal groups",
+					"Multiply the whole number by the numerator and keep the denominator",
+					"Simplify the result, writing a whole number when it divides evenly",
+				},
+				WorkedExample: "Three ferry lamps each hold $\\frac{2}{5}$ of a cup of oil. Why does $3 \\times \\frac{2}{5}$ equal $\\frac{6}{5}$ instead of $\\frac{6}{15}$?\n\nNotice $\\frac{6}{15}$ simplifies right back to $\\frac{2}{5}$ — multiplying by $3$ cannot leave you with the oil from just one lamp! Three groups of $2$ fifths give:\n\n$$3 \\times \\frac{2}{5} = \\frac{2}{5} + \\frac{2}{5} + \\frac{2}{5} = \\frac{3 \\times 2}{5} = \\frac{6}{5}$$\n\nMultiply the whole number by the numerator and keep the denominator $5$. Simplify at the end (for example, $4 \\times \\frac{1}{2} = \\frac{4}{2} = 2$).",
+				Assets:        []lessons.Asset{},
+			},
+		},
+	},
+	"arith.dec.intro": {
+		ConceptID:        "arith.dec.intro",
+		Diagram:          "/diagrams/arithmetic/dec-intro-nightfall.svg",
+		DiagramAlt:       "Two full 10-part bars shaded blue representing 2 ones plus 3 tenths shaded amber in a third 10-part bar, paired with a place-value chart showing 2.3 equals 2 3/10.",
+		DiagramMaxHeight: 360,
+		KPs: []grade4LessonKP{
+			{
+				Label:   "Connect tenths and hundredths decimals to fractions",
+				Section: "Connect tenths and hundredths decimals to fractions",
+				Subgoals: []string{
+					"Read the first place after the decimal point as tenths (1/10)",
+					"Read the second place after the decimal point as hundredths (1/100)",
+					"Rewrite a decimal such as 2.3 as the mixed number 2 3/10",
+				},
+				WorkedExample: "A rain gauge at the pier reads **$2.3$** inches. Is the dot just separating $2$ and $3$, or does it change what $3$ is worth?\n\nIt changes everything! Each place to the right of the decimal point divides the unit by $10$:\n- **$0.1 = \\frac{1}{10}$** (one tenth; $10$ tenths make $1$ whole).\n- **$0.01 = \\frac{1}{100}$** (one hundredth; $100$ hundredths make $1$ whole).\n\nSo **$2.3$** means $2$ full ones plus $3$ tenths — the mixed number **$2\\frac{3}{10}$** (typed `2 3/10`).",
+				Assets:        []lessons.Asset{},
+			},
+		},
+	},
+	"arith.dec.compare": {
+		ConceptID:        "arith.dec.compare",
+		Diagram:          "/diagrams/arithmetic/dec-compare-nightfall.svg",
+		DiagramAlt:       "Two 10-by-10 hundredths grids side by side: the left grid shades 40 hundredths (0.4 = 0.40) in blue and the right grid shades 38 hundredths (0.38) in amber, showing 0.40 is greater than 0.38 by 2 hundredths.",
+		DiagramMaxHeight: 380,
+		KPs: []grade4LessonKP{
+			{
+				Label:   "Compare decimals using hundredths",
+				Section: "Compare decimals using hundredths",
+				Subgoals: []string{
+					"Write tenths as equivalent hundredths (for example, 0.4 = 0.40)",
+					"Compare the counts of hundredths instead of counting digits",
+				},
+				WorkedExample: "Two harbor timers read **$0.4$** seconds and **$0.38$** seconds. Because $38$ looks bigger than $4$, is $0.38$ larger than $0.4$?\n\nLook at the two $10 \\times 10$ hundredths grids — **no!**\n- $0.4$ is $4$ full tenths columns, which equals **$40$ hundredths** ($0.40$).\n- $0.38$ is **$38$ hundredths**.\n\nSo **$0.4 > 0.38$** by $40 - 38 = 2$ hundredths. Always compare matching place values, never the number of digits.",
+				Assets:        []lessons.Asset{},
+			},
+			{
+				Label:   "Find the difference in hundredths",
+				Section: "Find the difference in hundredths",
+				Subgoals: []string{
+					"Express both amounts in hundredths",
+					"Subtract the smaller count of hundredths from the larger count",
+				},
+				WorkedExample: "Once both decimals are written in hundredths, they share the same unit size and subtract directly: $65$ hundredths minus $28$ hundredths equals $65 - 28 = 37$ hundredths ($0.37$).",
+				Assets:        []lessons.Asset{},
+			},
+			{
+				Label:   "Compare place by place from left to right",
+				Section: "Compare place by place from left to right",
+				Subgoals: []string{
+					"Compare whole numbers first, then tenths, then hundredths",
+					"Remember that a trailing zero after the decimal point keeps the same value",
+				},
+				WorkedExample: "Writing a trailing zero after the decimal point cuts each tenth into $10$ hundredths without changing the value ($0.4 = 0.40$). Compare tenths first, then hundredths.",
 				Assets:        []lessons.Asset{},
 			},
 		},

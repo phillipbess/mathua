@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 460 350" width="460" height="350" role="img">
+  <title>Converting between mixed number 2 3/4 and improper fraction 11/4</title>
+  <desc>Three 4-part bars showing 2 whole bars (8 fourths) shaded blue and 3 fourths shaded amber for 11 fourths total, with side-by-side conversion steps between 2 3/4 and 11/4.</desc>
+  <rect width="460" height="350" rx="18" fill="#172744"/>
+  <text x="230" y="34" text-anchor="middle" fill="#ffd479" font-family="system-ui, sans-serif" font-size="18" font-weight="700">Mixed Numbers and Improper Fractions</text>
+
+  <!-- Bars panel -->
+  <rect x="20" y="52" width="420" height="120" rx="12" fill="#101b35"/>
+  <text x="90" y="76" text-anchor="middle" fill="#9de9ff" font-family="system-ui, sans-serif" font-size="13" font-weight="700">1 whole (4/4)</text>
+  <text x="230" y="76" text-anchor="middle" fill="#9de9ff" font-family="system-ui, sans-serif" font-size="13" font-weight="700">1 whole (4/4)</text>
+  <text x="370" y="76" text-anchor="middle" fill="#ffd479" font-family="system-ui, sans-serif" font-size="13" font-weight="700">3/4 more</text>
+
+  <!-- Bar 1: 4 x 28 px = 112 px (x=34..146) -->
+  <rect x="34" y="90" width="28" height="44" fill="#9de9ff" fill-opacity="0.32" stroke="#9de9ff" stroke-width="1.8"/>
+  <rect x="62" y="90" width="28" height="44" fill="#9de9ff" fill-opacity="0.32" stroke="#9de9ff" stroke-width="1.8"/>
+  <rect x="90" y="90" width="28" height="44" fill="#9de9ff" fill-opacity="0.32" stroke="#9de9ff" stroke-width="1.8"/>
+  <rect x="118" y="90" width="28" height="44" fill="#9de9ff" fill-opacity="0.32" stroke="#9de9ff" stroke-width="1.8"/>
+
+  <!-- Bar 2: x=174..286 -->
+  <rect x="174" y="90" width="28" height="44" fill="#9de9ff" fill-opacity="0.32" stroke="#9de9ff" stroke-width="1.8"/>
+  <rect x="202" y="90" width="28" height="44" fill="#9de9ff" fill-opacity="0.32" stroke="#9de9ff" stroke-width="1.8"/>
+  <rect x="230" y="90" width="28" height="44" fill="#9de9ff" fill-opacity="0.32" stroke="#9de9ff" stroke-width="1.8"/>
+  <rect x="258" y="90" width="28" height="44" fill="#9de9ff" fill-opacity="0.32" stroke="#9de9ff" stroke-width="1.8"/>
+
+  <!-- Bar 3: x=314..426 (3 shaded amber, 1 empty) -->
+  <rect x="314" y="90" width="28" height="44" fill="#ffd479" fill-opacity="0.32" stroke="#ffd479" stroke-width="1.8"/>
+  <rect x="342" y="90" width="28" height="44" fill="#ffd479" fill-opacity="0.32" stroke="#ffd479" stroke-width="1.8"/>
+  <rect x="370" y="90" width="28" height="44" fill="#ffd479" fill-opacity="0.32" stroke="#ffd479" stroke-width="1.8"/>
+  <rect x="398" y="90" width="28" height="44" fill="#172744" stroke="#6c84ad" stroke-width="1.8"/>
+
+  <text x="230" y="158" text-anchor="middle" fill="#fff9ec" font-family="system-ui, sans-serif" font-size="14" font-weight="700">4 + 4 + 3 = 11 fourths  (2 3/4 = 11/4)</text>
+
+  <!-- Two direction cards -->
+  <rect x="20" y="186" width="202" height="144" rx="12" fill="#101b35" stroke="#9de9ff" stroke-width="1.8"/>
+  <text x="121" y="214" text-anchor="middle" fill="#9de9ff" font-family="system-ui, sans-serif" font-size="14" font-weight="700">Mixed → Improper</text>
+  <text x="121" y="246" text-anchor="middle" fill="#d7e3f5" font-family="system-ui, sans-serif" font-size="13">2 × 4 = 8 fourths</text>
+  <text x="121" y="272" text-anchor="middle" fill="#d7e3f5" font-family="system-ui, sans-serif" font-size="13">8 + 3 = 11 fourths</text>
+  <text x="121" y="308" text-anchor="middle" fill="#fff9ec" font-family="system-ui, sans-serif" font-size="17" font-weight="700">2 3/4 = 11/4</text>
+
+  <rect x="238" y="186" width="202" height="144" rx="12" fill="#101b35" stroke="#ffd479" stroke-width="1.8"/>
+  <text x="339" y="214" text-anchor="middle" fill="#ffd479" font-family="system-ui, sans-serif" font-size="14" font-weight="700">Improper → Mixed</text>
+  <text x="339" y="246" text-anchor="middle" fill="#d7e3f5" font-family="system-ui, sans-serif" font-size="13">11 ÷ 4 = 2 R 3</text>
+  <text x="339" y="272" text-anchor="middle" fill="#d7e3f5" font-family="system-ui, sans-serif" font-size="13">2 wholes, 3/4 left</text>
+  <text x="339" y="308" text-anchor="middle" fill="#fff9ec" font-family="system-ui, sans-serif" font-size="17" font-weight="700">11/4 = 2 3/4</text>
+</svg>

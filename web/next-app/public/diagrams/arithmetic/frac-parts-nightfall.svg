@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 460 320" width="460" height="320" role="img">
+  <title>Numerator and denominator of the fraction 3/4</title>
+  <desc>The fraction 3/4 with arrows labeling 3 as the numerator (parts we count) and 4 as the denominator (equal parts in 1 whole), above a 4-part bar with 3 parts shaded.</desc>
+  <rect width="460" height="320" rx="18" fill="#172744"/>
+  <text x="230" y="34" text-anchor="middle" fill="#ffd479" font-family="system-ui, sans-serif" font-size="18" font-weight="700">Numerator and Denominator</text>
+
+  <!-- Left fraction card -->
+  <rect x="20" y="52" width="136" height="162" rx="12" fill="#101b35" stroke="#2c446e" stroke-width="1.5"/>
+  <text x="88" y="114" text-anchor="middle" fill="#ffd479" font-family="system-ui, sans-serif" font-size="44" font-weight="700">3</text>
+  <line x1="56" y1="132" x2="120" y2="132" stroke="#fff9ec" stroke-width="4"/>
+  <text x="88" y="182" text-anchor="middle" fill="#9de9ff" font-family="system-ui, sans-serif" font-size="44" font-weight="700">4</text>
+
+  <!-- Right labels -->
+  <rect x="174" y="52" width="266" height="74" rx="12" fill="#101b35" stroke="#ffd479" stroke-width="1.8"/>
+  <text x="307" y="82" text-anchor="middle" fill="#ffd479" font-family="system-ui, sans-serif" font-size="16" font-weight="700">Numerator = 3</text>
+  <text x="307" y="106" text-anchor="middle" fill="#d7e3f5" font-family="system-ui, sans-serif" font-size="13">How many parts we have</text>
+
+  <rect x="174" y="140" width="266" height="74" rx="12" fill="#101b35" stroke="#9de9ff" stroke-width="1.8"/>
+  <text x="307" y="170" text-anchor="middle" fill="#9de9ff" font-family="system-ui, sans-serif" font-size="16" font-weight="700">Denominator = 4</text>
+  <text x="307" y="194" text-anchor="middle" fill="#d7e3f5" font-family="system-ui, sans-serif" font-size="13">Equal parts in 1 whole</text>
+
+  <!-- Bottom 4-part bar showing 3/4 -->
+  <rect x="20" y="230" width="420" height="74" rx="12" fill="#101b35"/>
+  <rect x="50" y="246" width="90" height="32" fill="#ffd479" fill-opacity="0.3" stroke="#ffd479" stroke-width="2"/>
+  <rect x="140" y="246" width="90" height="32" fill="#ffd479" fill-opacity="0.3" stroke="#ffd479" stroke-width="2"/>
+  <rect x="230" y="246" width="90" height="32" fill="#ffd479" fill-opacity="0.3" stroke="#ffd479" stroke-width="2"/>
+  <rect x="320" y="246" width="90" height="32" fill="#172744" stroke="#9de9ff" stroke-width="2"/>
+  <text x="230" y="295" text-anchor="middle" fill="#fff9ec" font-family="system-ui, sans-serif" font-size="13" font-weight="600">3 shaded parts out of 4 equal parts</text>
+</svg>

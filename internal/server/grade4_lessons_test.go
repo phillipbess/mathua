@@ -44,6 +44,19 @@ func TestGrade4Batch1Lessons(t *testing.T) {
 		{"arith.div.remainder", "23 - 20 = 3", "div-remainder-nightfall.svg"},
 		{"arith.div.interpret_remainder", "6 + 1 = 7", "div-interpret-remainder-nightfall.svg"},
 		{"arith.div.partial_quotients", "10 + 6 = 16", "div-partial-quotients-nightfall.svg"},
+		// Batch 3: Fraction Pier
+		{"frac.basics.concept", `\frac{3}{5}`, "frac-concept-nightfall.svg"},
+		{"frac.basics.parts", "Numerator", "frac-parts-nightfall.svg"},
+		{"frac.basics.number_line", "0.75", "frac-number-line-nightfall.svg"},
+		{"frac.basics.equivalent", `\frac{4}{6}`, "frac-equivalent-nightfall.svg"},
+		{"frac.ops.compare", `\frac{8}{12}`, "frac-compare-nightfall.svg"},
+		{"frac.ops.benchmark", `2 \times 3 = 6 < 8`, "frac-benchmark-nightfall.svg"},
+		{"frac.add.same", `\frac{5}{8}`, "frac-add-same-nightfall.svg"},
+		{"frac.sub.same", `\frac{1}{2}`, "frac-sub-same-nightfall.svg"},
+		{"frac.mixed.convert", `\frac{11}{4}`, "frac-mixed-convert-nightfall.svg"},
+		{"frac.mult.whole", `\frac{6}{5}`, "frac-mult-whole-nightfall.svg"},
+		{"arith.dec.intro", `2\frac{3}{10}`, "dec-intro-nightfall.svg"},
+		{"arith.dec.compare", "40 - 38 = 2", "dec-compare-nightfall.svg"},
 	}
 
 	h, _ := durableFixture(t, true)
@@ -144,7 +157,7 @@ func TestGrade4Batch1Lessons(t *testing.T) {
 	off := openHostWithLessons(t, filepath.Join(t.TempDir(), "off.db"), false, ll)
 	defer off.db.Close()
 	off.app.grade4 = false
-	for _, id := range []string{"arith.add.four_digit", "arith.mult.tables", "arith.div.concept", "arith.sub.zeros", "arith.ops.compensation"} {
+	for _, id := range []string{"arith.add.four_digit", "arith.mult.tables", "arith.div.concept", "arith.sub.zeros", "arith.ops.compensation", "frac.basics.equivalent", "arith.dec.compare"} {
 		t.Run("disabled/"+id, func(t *testing.T) {
 			req := httptest.NewRequest(http.MethodGet, "/api/lessons/"+id+"/kp", nil)
 			rec := httptest.NewRecorder()
@@ -192,10 +205,10 @@ func TestGrade4TopicCoverage(t *testing.T) {
 	if byID["arith.add.double"].Status != "untested" {
 		t.Fatalf("double untested mismatch: %+v", byID["arith.add.double"])
 	}
-	if byID["arith.div.concept"].Status != "untested" || byID["arith.place.millions"].Status != "untested" {
-		t.Fatalf("batch 2 topic coverage entries missing: div=%+v millions=%+v", byID["arith.div.concept"], byID["arith.place.millions"])
+	if byID["arith.div.concept"].Status != "untested" || byID["arith.place.millions"].Status != "untested" || byID["frac.basics.equivalent"].Status != "untested" || byID["arith.dec.compare"].Status != "untested" {
+		t.Fatalf("batch 2/3 topic coverage entries missing: div=%+v millions=%+v equiv=%+v dec=%+v", byID["arith.div.concept"], byID["arith.place.millions"], byID["frac.basics.equivalent"], byID["arith.dec.compare"])
 	}
-	if len(got) != 22 {
-		t.Fatalf("expected 22 reviewed topics across Batch 1 and Batch 2, got %d", len(got))
+	if len(got) != 34 {
+		t.Fatalf("expected 34 reviewed topics across Batch 1, Batch 2 and Batch 3, got %d", len(got))
 	}
 }
