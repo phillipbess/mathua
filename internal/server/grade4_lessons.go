@@ -982,11 +982,11 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 				Label:   "Measure turns on a protractor and join or split angles",
 				Section: "Measure turns on a protractor and join or split angles",
 				Subgoals: []string{
-					"Subtract the starting mark from the ending mark when a ray is not at 0 degrees",
+					"Subtract the smaller scale mark from the larger mark on the same scale",
 					"Add non-overlapping side-by-side angles to find the total turn",
 					"Subtract a known part from 90, 180 or a given total to find the missing part",
 				},
-				WorkedExample: "On a protractor, one ray of a star-compass angle points to **$20^\\circ$** and the second ray points to **$75^\\circ$**. Is this angle $75^\\circ$?\n\nNo — reading $75^\\circ$ only works when the first ray starts at $0^\\circ$! Because this angle starts at $20^\\circ$, subtract the two scale marks:\n\n$$75^\\circ - 20^\\circ = 55^\\circ$$\n\nAngles also **join and split** cleanly when they do not overlap:\n- **Combine parts:** Side-by-side $35^\\circ$ and $55^\\circ$ angles form $35^\\circ + 55^\\circ = 90^\\circ$.\n- **Find a missing part:** If a $90^\\circ$ right angle has a $35^\\circ$ piece, the remaining piece is **$90^\\circ - 35^\\circ = 55^\\circ$** (and for a $180^\\circ$ straight angle, subtract from $180^\\circ$).",
+				WorkedExample: "On a protractor, one ray of a star-compass angle points to **$20^\\circ$** and the second ray points to **$75^\\circ$** on the same scale. Is this angle $75^\\circ$?\n\nNo — reading $75^\\circ$ only works when the first ray starts at $0^\\circ$! Subtract the **smaller** scale mark from the **larger** scale mark on the same scale (whether you read $20^\\circ$ then $75^\\circ$, or $75^\\circ$ then $20^\\circ$):\n\n$$75^\\circ - 20^\\circ = 55^\\circ$$\n\nAngles also **join and split** cleanly when they do not overlap:\n- **Combine parts:** Side-by-side $35^\\circ$ and $55^\\circ$ angles form $35^\\circ + 55^\\circ = 90^\\circ$.\n- **Find a missing part:** If a $90^\\circ$ right angle has a $35^\\circ$ piece, the remaining piece is **$90^\\circ - 35^\\circ = 55^\\circ$** (and for a $180^\\circ$ straight angle, subtract from $180^\\circ$).",
 				Assets:        []lessons.Asset{},
 			},
 		},
@@ -994,7 +994,7 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 	"geo.triangle.types": {
 		ConceptID:        "geo.triangle.types",
 		Diagram:          "/diagrams/arithmetic/geo-triangle-types-nightfall.svg",
-		DiagramAlt:       "Top row shows acute, rotated right (with 90 degree box at the top) and obtuse triangles. Bottom row shows equilateral (3 ticks), isosceles (2 ticks) and scalene (sides 4, 6 and 7) triangles.",
+		DiagramAlt:       "Top row shows an asymmetric acute triangle drawn to 65, 55 and 60 degrees, a rotated right triangle with a 90 degree box at the top and an obtuse triangle drawn to 120 degrees. Bottom row shows equilateral (3 ticks), isosceles (2 ticks) and scalene (sides 4, 6 and 7) triangles.",
 		DiagramMaxHeight: 400,
 		KPs: []grade4LessonKP{
 			{
@@ -1024,7 +1024,7 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 					"Recognize that a rotated square is still a square",
 					"Explain why every square is also a rectangle and a rhombus",
 				},
-				WorkedExample: "If a dock worker turns a square tile onto one corner so it looks like a diamond, did it stop being a square?\n\n**No!** Check the side lengths and corner angles, never the tilt:\n- **Trapezoid:** at least one (in our tasks, exactly one) pair of parallel sides.\n- **Parallelogram:** **2 pairs** of parallel sides.\n- **Rectangle:** **4 right ($90^\\circ$) angles** (and 2 pairs of parallel equal opposite sides).\n- **Rhombus:** **4 equal sides** (and 2 pairs of parallel sides; corners may slant).\n- **Square:** **4 equal sides AND 4 right angles** — so every square is a special rectangle and a special rhombus!",
+				WorkedExample: "If a dock worker turns a square tile onto one corner so it looks like a diamond, did it stop being a square?\n\n**No!** Check the side lengths and corner angles, never the tilt:\n- **Trapezoid:** in our tasks, a quadrilateral with **exactly one** pair of parallel sides (two parallel pairs earn the more specific name parallelogram).\n- **Parallelogram:** **2 pairs** of parallel sides.\n- **Rectangle:** **4 right ($90^\\circ$) angles** (and 2 pairs of parallel equal opposite sides).\n- **Rhombus:** **4 equal sides** (and 2 pairs of parallel sides; corners may slant).\n- **Square:** **4 equal sides AND 4 right angles** — so every square is a special rectangle and a special rhombus!",
 				Assets:        []lessons.Asset{},
 			},
 		},
@@ -1070,18 +1070,18 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 	"geo.transform.symmetry": {
 		ConceptID:        "geo.transform.symmetry",
 		Diagram:          "/diagrams/arithmetic/geo-symmetry-nightfall.svg",
-		DiagramAlt:       "Four shapes with fold lines: square with 4 lines, non-square rectangle with 2 lines and a marked X on its failing diagonal, equilateral triangle with 3 lines and slanted parallelogram with 0 lines.",
-		DiagramMaxHeight: 390,
+		DiagramAlt:       "Four shapes testing fold lines: a 6 by 3 non-square rectangle has 2 midline folds with an X on its failing diagonal, a 60 and 120 degree rhombus has 2 working diagonals, a 5 by 5 by 8 isosceles triangle has 1 vertical fold and an 8 by 5 slanted parallelogram that is neither a rectangle nor a rhombus has 0 lines of symmetry.",
+		DiagramMaxHeight: 400,
 		KPs: []grade4LessonKP{
 			{
-				Label:   "Count true lines of symmetry by folding",
-				Section: "Count true lines of symmetry by folding",
+				Label:   "Test fold lines so the whole outline coincides",
+				Section: "Test fold lines so the whole outline coincides",
 				Subgoals: []string{
-					"Test a fold line by checking whether every corner and edge matches exactly",
-					"Distinguish a non-square rectangle (2 lines) from a square (4 lines)",
-					"Recognize shapes with 0 lines of symmetry such as scalene triangles and slanted parallelograms",
+					"Require the entire outline (every edge and corner) to coincide when folded",
+					"Contrast a non-square rectangle (2 midlines) with a non-square rhombus (2 diagonals)",
+					"Recognize 1 line for a triangle with exactly two equal sides and 0 lines for a parallelogram that is neither a rectangle nor a rhombus",
 				},
-				WorkedExample: "Cut a $6 \\times 3$ rectangle from paper and fold it corner-to-corner along its diagonal. Both halves are identical triangles — so is that diagonal a line of symmetry?\n\n**No!** A **line of symmetry** requires the folded halves to **land directly on top of each other**, corner on corner and edge on edge. Along a non-square rectangle's diagonal, the corners overhang and miss!\n- **Square:** **$4$** lines (vertical, horizontal and both diagonals).\n- **Non-square rectangle:** **$2$** lines (vertical and horizontal only).\n- **Equilateral triangle:** **$3$** lines; **isosceles (not equilateral):** **$1$** line.\n- **Scalene triangle or slanted parallelogram:** **$0$** lines — every fold misses.",
+				WorkedExample: "Cut a $6 \\times 3$ rectangle from paper and fold it corner-to-corner along its diagonal. Both halves are identical triangles — so is that diagonal a line of symmetry?\n\n**No!** A **line of symmetry** requires the **entire folded outline** — every edge and every corner — to land directly on top of the other half. Along a $6 \\times 3$ rectangle's diagonal, the corners overhang!\n- **Non-square rectangle:** **$2$** lines (vertical and horizontal midlines only; diagonals miss).\n- **Non-square rhombus ($4$ equal sides, e.g. $60^\\circ / 120^\\circ$):** **$2$** lines — its **two diagonals** match all four equal sides and opposite corners!\n- **Triangle with exactly two equal sides ($5, 5, 8$):** **$1$** vertical line; **equilateral ($3$ equal sides):** **$3$** lines.\n- **Scalene triangle or a slanted parallelogram that is neither a rectangle nor a rhombus:** **$0$** lines — no fold makes the entire outline coincide.",
 				Assets:        []lessons.Asset{},
 			},
 		},

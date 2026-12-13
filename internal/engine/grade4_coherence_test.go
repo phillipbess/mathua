@@ -335,45 +335,53 @@ func TestGrade4GeometryCoherenceAndDiagnosis(t *testing.T) {
 		t.Fatalf("expected wrong letter A to fail geo.basic.angles: %+v", res)
 	}
 
-	// Optional degree symbol on geo.basic.angle_measure.
+	// Optional degree symbol and non-presumptive protractor diagnosis (both ray orders).
 	qProt := "On a protractor, one ray of an angle points to 20 degrees and the other ray points to 75 degrees on the same scale. What is the measure of the angle, in degrees?"
 	if res := eng.GradeAnswerForQuestion("geo.basic.angle_measure", qProt, "55", "55°"); !res.Correct {
 		t.Fatalf("expected 55° to pass geo.basic.angle_measure: %+v", res)
 	}
-	if res := eng.GradeAnswerForQuestion("geo.basic.angle_measure", qProt, "55", "75"); res.Correct || !strings.Contains(res.Diagnosis, "starts at 20 degrees") {
-		t.Fatalf("expected protractor non-zero diagnosis, got %+v", res)
+	if res := eng.GradeAnswerForQuestion("geo.basic.angle_measure", qProt, "55", "75"); res.Correct || !strings.Contains(res.Diagnosis, "Does the other ray start at 0 degrees?") || strings.Contains(res.Diagnosis, "You read") {
+		t.Fatalf("expected non-presumptive protractor clue, got %+v", res)
+	}
+	qProtRev := "On a protractor, one ray of an angle points to 115 degrees and the other ray points to 35 degrees on the same scale. What is the measure of the angle, in degrees?"
+	if res := eng.GradeAnswerForQuestion("geo.basic.angle_measure", qProtRev, "80", "115"); res.Correct || !strings.Contains(res.Diagnosis, "Does the other ray start at 0 degrees?") {
+		t.Fatalf("expected reversed protractor clue, got %+v", res)
 	}
 
-	// Perimeter misconception diagnoses.
-	qPerim := "A rectangular garden is 8 meters long and 5 meters wide. What is its perimeter, in meters?"
-	if res := eng.GradeAnswerForQuestion("geo.quad.perimeter", qPerim, "26", "13"); res.Correct || !strings.Contains(res.Diagnosis, "four sides") {
-		t.Fatalf("expected two-sides perimeter diagnosis, got %+v", res)
+	// Non-presumptive perimeter misconception clues.
+	qPerim := "A rectangular garden is 9 meters long and 5 meters wide. What is its perimeter, in meters?"
+	if res := eng.GradeAnswerForQuestion("geo.quad.perimeter", qPerim, "28", "14"); res.Correct || !strings.Contains(res.Diagnosis, "14 m covers two sides") || strings.Contains(res.Diagnosis, "You added") {
+		t.Fatalf("expected non-presumptive two-sides perimeter clue, got %+v", res)
 	}
-	if res := eng.GradeAnswerForQuestion("geo.quad.perimeter", qPerim, "26", "40"); res.Correct || !strings.Contains(res.Diagnosis, "area") {
-		t.Fatalf("expected area-vs-perimeter diagnosis, got %+v", res)
+	if res := eng.GradeAnswerForQuestion("geo.quad.perimeter", qPerim, "28", "45"); res.Correct || !strings.Contains(res.Diagnosis, "area") {
+		t.Fatalf("expected area-vs-perimeter clue, got %+v", res)
 	}
 	qMissW := "A rectangular room has a perimeter of 30 meters and a length of 9 meters. What is its width, in meters?"
-	if res := eng.GradeAnswerForQuestion("geo.quad.perimeter", qMissW, "6", "21"); res.Correct || !strings.Contains(res.Diagnosis, "both lengths") {
-		t.Fatalf("expected missing-width P-L diagnosis, got %+v", res)
+	if res := eng.GradeAnswerForQuestion("geo.quad.perimeter", qMissW, "6", "21"); res.Correct || !strings.Contains(res.Diagnosis, "both 9-meter lengths") {
+		t.Fatalf("expected missing-width P-L clue, got %+v", res)
 	}
 
-	// Area misconception diagnoses.
+	// Area misconception clues.
 	qArea := "A rectangular floor is 8 meters long and 5 meters wide. What is its area, in square meters?"
 	if res := eng.GradeAnswerForQuestion("geo.quad.area", qArea, "40", "26"); res.Correct || !strings.Contains(res.Diagnosis, "perimeter") {
-		t.Fatalf("expected perimeter-vs-area diagnosis, got %+v", res)
+		t.Fatalf("expected perimeter-vs-area clue, got %+v", res)
 	}
 	qSqArea := "A square tile patio has a side length of 7 feet. What is its area, in square feet?"
 	if res := eng.GradeAnswerForQuestion("geo.quad.area", qSqArea, "49", "28"); res.Correct || !strings.Contains(res.Diagnosis, "perimeter") {
-		t.Fatalf("expected square perimeter-vs-area diagnosis, got %+v", res)
+		t.Fatalf("expected square perimeter-vs-area clue, got %+v", res)
 	}
 
-	// Symmetry misconception diagnoses.
-	qRectSym := "How many lines of symmetry does a rectangle that is 8 cm long and 4 cm wide (not a square) have?"
-	if res := eng.GradeAnswerForQuestion("geo.transform.symmetry", qRectSym, "2", "4"); res.Correct || !strings.Contains(res.Diagnosis, "diagonal misses") {
-		t.Fatalf("expected non-square rectangle diagonal diagnosis, got %+v", res)
+	// Symmetry fold-choice grading and entire-outline misconception clues.
+	qFold := "A rhombus has four 6 cm sides and angles of 60 and 120 degrees. Which fold line is a line of symmetry?\n\nA) A line joining the midpoints of two opposite sides\n\nB) A diagonal connecting two opposite corners\n\nC) A fold through just one 60-degree corner and a side midpoint\n\nD) No fold line makes the entire outline coincide"
+	if res := eng.GradeAnswerForQuestion("geo.transform.symmetry", qFold, "A diagonal connecting two opposite corners", "B"); !res.Correct {
+		t.Fatalf("expected letter B to pass symmetry fold-choice: %+v", res)
 	}
-	qParaSym := "How many lines of symmetry does a slanted parallelogram with sides 8 m and 5 m and angles 65 and 115 degrees (not a rectangle or rhombus) have?"
-	if res := eng.GradeAnswerForQuestion("geo.transform.symmetry", qParaSym, "0", "2"); res.Correct || !strings.Contains(res.Diagnosis, "0 lines of symmetry") {
-		t.Fatalf("expected zero-symmetry diagnosis, got %+v", res)
+	qRectSym := "How many lines of symmetry does a rectangle that is 10 cm long and 4 cm wide (not a square) have?"
+	if res := eng.GradeAnswerForQuestion("geo.transform.symmetry", qRectSym, "2", "4"); res.Correct || !strings.Contains(res.Diagnosis, "whole outline") {
+		t.Fatalf("expected non-square rectangle diagonal clue, got %+v", res)
+	}
+	qParaSym := "How many lines of symmetry does a slanted parallelogram with sides 9 m and 5 m and angles 70 and 110 degrees (neither a rectangle nor a rhombus) have?"
+	if res := eng.GradeAnswerForQuestion("geo.transform.symmetry", qParaSym, "0", "2"); res.Correct || !strings.Contains(res.Diagnosis, "entire outline") {
+		t.Fatalf("expected zero-symmetry entire-outline clue, got %+v", res)
 	}
 }

@@ -19,17 +19,18 @@ func TestGrade4GeometryGeneratorsAndFlagOff(t *testing.T) {
 	reg.SetSolutions(loader)
 	reg.SetGrade4(true)
 
-	// 1. geo.basic.points_lines: Grade 4 4.G.1 with parallel/perpendicular and no plane/skew jargon.
-	sawParallel, sawPerp := false, false
-	for i := 0; i < 80; i++ {
+	// 1. geo.basic.points_lines: Grade 4 4.G.1 with parallel/perpendicular, no plane/skew jargon,
+	// no copied 50-degree worked example and contrasting 90-degree X crossing.
+	sawParallel, sawPerp, sawCross90 := false, false, false
+	for i := 0; i < 100; i++ {
 		p, err := reg.GenerateContext("geo.basic.points_lines", generator.GeneratorContext{Difficulty: 0.5, Seed: int64(100 + i)})
 		if err != nil {
 			t.Fatal(err)
 		}
 		lower := strings.ToLower(p.Question + " " + p.Explanation)
-		for _, banned := range []string{"coplanar", "collinear", "skew", "zero-dimensional"} {
+		for _, banned := range []string{"coplanar", "collinear", "skew", "zero-dimensional", "50 degrees"} {
 			if strings.Contains(lower, banned) {
-				t.Fatalf("points_lines leaked high-school term %q: %s", banned, p.Question)
+				t.Fatalf("points_lines leaked banned/copied term %q: %s", banned, p.Question)
 			}
 		}
 		if strings.Contains(lower, "parallel") {
@@ -38,13 +39,16 @@ func TestGrade4GeometryGeneratorsAndFlagOff(t *testing.T) {
 		if strings.Contains(lower, "perpendicular") {
 			sawPerp = true
 		}
+		if strings.Contains(lower, "cross like an x") && strings.Contains(lower, "90-degree") {
+			sawCross90 = true
+		}
 		opts := generator.ChoiceOptions(p.Question)
 		if len(opts) != 4 {
 			t.Fatalf("points_lines expected 4 choices, got %d: %q", len(opts), p.Question)
 		}
 	}
-	if !sawParallel || !sawPerp {
-		t.Fatalf("points_lines must cover both parallel and perpendicular lines: parallel=%v perp=%v", sawParallel, sawPerp)
+	if !sawParallel || !sawPerp || !sawCross90 {
+		t.Fatalf("points_lines missing required contrast: parallel=%v perp=%v cross90=%v", sawParallel, sawPerp, sawCross90)
 	}
 
 	// 2. geo.basic.angles: 4-option choices, exact 90/180 boundaries, no Grade 7 complementary/vertical terms.
@@ -77,25 +81,35 @@ func TestGrade4GeometryGeneratorsAndFlagOff(t *testing.T) {
 		t.Fatalf("angles missing key categories/boundaries: right=%v straight=%v boundary=%v", sawRight, sawStraight, sawBoundary)
 	}
 
-	// 3. geo.basic.angle_measure: non-zero protractor + additive angles, no complementary/supplementary terms.
-	sawProtractor, sawAdd, sawSplit := false, false, false
-	for i := 0; i < 100; i++ {
+	// 3. geo.basic.angle_measure: non-zero protractor (both ray orders) and additive angles, zero copied examples.
+	sawProtractorFwd, sawProtractorRev, sawAdd, sawSplit := false, false, false, false
+	for i := 0; i < 160; i++ {
 		p, err := reg.GenerateContext("geo.basic.angle_measure", generator.GeneratorContext{Difficulty: 0.5, Seed: int64(300 + i)})
 		if err != nil {
 			t.Fatal(err)
 		}
 		lower := strings.ToLower(p.Question + " " + p.Explanation)
-		for _, banned := range []string{"complementary", "supplementary", "generated instance"} {
+		for _, banned := range []string{"complementary", "supplementary", "generated instance", "two-scale"} {
 			if strings.Contains(lower, banned) {
 				t.Fatalf("angle_measure leaked banned term %q: %s | %s", banned, p.Question, p.Explanation)
 			}
+		}
+		if strings.Contains(p.Question, "20 degrees") && strings.Contains(p.Question, "75 degrees") {
+			t.Fatalf("angle_measure copied worked 20/75 example verbatim: %s", p.Question)
+		}
+		if strings.Contains(p.Question, " 35 degrees") && strings.Contains(p.Question, " 55 degrees") {
+			t.Fatalf("angle_measure copied worked 35+55 example verbatim: %s", p.Question)
 		}
 		ans, err := strconv.Atoi(p.Answer)
 		if err != nil || ans <= 0 || ans >= 180 {
 			t.Fatalf("invalid angle_measure answer %q for %q", p.Answer, p.Question)
 		}
 		if strings.Contains(lower, "protractor") {
-			sawProtractor = true
+			if strings.Index(p.Question, p.Facts["start"]+" degrees") < strings.Index(p.Question, p.Facts["end"]+" degrees") {
+				sawProtractorFwd = true
+			} else {
+				sawProtractorRev = true
+			}
 		}
 		if strings.Contains(lower, "combined angle") {
 			sawAdd = true
@@ -104,16 +118,19 @@ func TestGrade4GeometryGeneratorsAndFlagOff(t *testing.T) {
 			sawSplit = true
 		}
 	}
-	if !sawProtractor || !sawAdd || !sawSplit {
-		t.Fatalf("angle_measure missing variants: protractor=%v add=%v split=%v", sawProtractor, sawAdd, sawSplit)
+	if !sawProtractorFwd || !sawProtractorRev || !sawAdd || !sawSplit {
+		t.Fatalf("angle_measure missing variants: fwd=%v rev=%v add=%v split=%v", sawProtractorFwd, sawProtractorRev, sawAdd, sawSplit)
 	}
 
-	// 4. geo.triangle.types: covers right triangles (including rotated) and side names.
+	// 4. geo.triangle.types: covers right triangles and sides without impossible 6,6,9+100 triangle.
 	sawRightTri, sawSides := false, false
-	for i := 0; i < 90; i++ {
+	for i := 0; i < 120; i++ {
 		p, err := reg.GenerateContext("geo.triangle.types", generator.GeneratorContext{Difficulty: 0.5, Seed: int64(400 + i)})
 		if err != nil {
 			t.Fatal(err)
+		}
+		if strings.Contains(p.Question, "6 cm, 6 cm and 9 cm") && strings.Contains(p.Question, "100") {
+			t.Fatalf("impossible 6-6-9 triangle with 100 degree angle: %q", p.Question)
 		}
 		if len(generator.ChoiceOptions(p.Question)) != 4 {
 			t.Fatalf("triangle.types expected 4 choices: %q", p.Question)
@@ -129,9 +146,9 @@ func TestGrade4GeometryGeneratorsAndFlagOff(t *testing.T) {
 		t.Fatalf("triangle.types missing angle/side variety: right=%v sides=%v", sawRightTri, sawSides)
 	}
 
-	// 5. geo.quad.types: covers rotated square and inclusive hierarchy without diagonal/congruent jargon.
+	// 5. geo.quad.types: rotated square uses unambiguous distractors (never bare Trapezoid on a square).
 	sawTiltedSquare, sawHierarchy := false, false
-	for i := 0; i < 90; i++ {
+	for i := 0; i < 120; i++ {
 		p, err := reg.GenerateContext("geo.quad.types", generator.GeneratorContext{Difficulty: 0.5, Seed: int64(500 + i)})
 		if err != nil {
 			t.Fatal(err)
@@ -142,6 +159,9 @@ func TestGrade4GeometryGeneratorsAndFlagOff(t *testing.T) {
 		}
 		if p.Answer == "Still a square" {
 			sawTiltedSquare = true
+			if strings.Contains(strings.ToLower(p.Question), "trapezoid") {
+				t.Fatalf("rotated square item still includes ambiguous trapezoid option: %q", p.Question)
+			}
 		}
 		if strings.Contains(p.Answer, "Every square is also") {
 			sawHierarchy = true
@@ -198,9 +218,10 @@ func TestGrade4GeometryGeneratorsAndFlagOff(t *testing.T) {
 		t.Fatalf("quad.area missing variants: square=%v missingW=%v", sawSquareA, sawMissingA)
 	}
 
-	// 8. geo.transform.symmetry: line symmetry only (including 0 lines and non-square rectangle 2), zero rotational/identity group order.
-	sawZero, sawRectTwo := false, false
-	for i := 0; i < 100; i++ {
+	// 8. geo.transform.symmetry: candidate-fold choices + unambiguous counts (including 0 and 2),
+	// zero rotational/identity group order and no bare square count echo.
+	sawZero, sawRectTwo, sawFoldChoice := false, false, false
+	for i := 0; i < 140; i++ {
 		p, err := reg.GenerateContext("geo.transform.symmetry", generator.GeneratorContext{Difficulty: 0.5, Seed: int64(800 + i)})
 		if err != nil {
 			t.Fatal(err)
@@ -209,6 +230,12 @@ func TestGrade4GeometryGeneratorsAndFlagOff(t *testing.T) {
 		if strings.Contains(lower, "rotational") || strings.Contains(lower, "identity") {
 			t.Fatalf("symmetry leaked high-school group/rotation symmetry: %s", p.Question)
 		}
+		if strings.Contains(lower, "how many lines of symmetry does a square") {
+			t.Fatalf("symmetry echoes bare square count: %s", p.Question)
+		}
+		if len(generator.ChoiceOptions(p.Question)) == 4 {
+			sawFoldChoice = true
+		}
 		if p.Answer == "0" {
 			sawZero = true
 		}
@@ -216,8 +243,8 @@ func TestGrade4GeometryGeneratorsAndFlagOff(t *testing.T) {
 			sawRectTwo = true
 		}
 	}
-	if !sawZero || !sawRectTwo {
-		t.Fatalf("symmetry missing 0-line or non-square rectangle case: zero=%v rect2=%v", sawZero, sawRectTwo)
+	if !sawZero || !sawRectTwo || !sawFoldChoice {
+		t.Fatalf("symmetry missing required variety: zero=%v rect2=%v foldChoice=%v", sawZero, sawRectTwo, sawFoldChoice)
 	}
 
 	// Flag-off parity check: standalone registry keeps original upstream behavior.

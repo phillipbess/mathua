@@ -265,11 +265,15 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 			b, err2 := strconv.Atoi(m[2])
 			sub, err3 := strconv.Atoi(trimmedAns)
 			if err1 == nil && err2 == nil && err3 == nil {
-				if sub == b {
-					return fmt.Sprintf("You read the mark where the second ray points (%d), but the first ray starts at %d degrees instead of 0. Subtract %d from %d.", b, a, a, b)
+				lo, hi := a, b
+				if lo > hi {
+					lo, hi = hi, lo
 				}
-				if sub == a+b {
-					return fmt.Sprintf("Adding %d and %d double-counts the space before the first ray. Subtract the smaller scale mark from the larger one.", a, b)
+				if sub == hi {
+					return fmt.Sprintf("%d degrees is where the farther ray crosses the scale. Does the other ray start at 0 degrees? Find the turn between %d and %d degrees.", hi, lo, hi)
+				}
+				if sub == lo+hi {
+					return fmt.Sprintf("%d degrees is the sum of both scale marks. Find the turn between %d and %d degrees on the same scale.", sub, lo, hi)
 				}
 			}
 		}
@@ -282,26 +286,26 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 				l, _ := strconv.Atoi(m[1])
 				w, _ := strconv.Atoi(m[2])
 				if sub == l+w {
-					return fmt.Sprintf("You added one length and one width (%d + %d = %d). A rectangle has four sides — walk all the way around both lengths and both widths.", l, w, l+w)
+					return fmt.Sprintf("%d m covers two sides (%d m and %d m). Which sides are still missing?", sub, l, w)
 				}
 				if sub == l*w && sub != 2*(l+w) {
-					return fmt.Sprintf("Multiplying %d by %d finds area (square tiles inside). Perimeter adds the outside edges.", l, w)
+					return fmt.Sprintf("%d matches %d x %d, which is the area inside. Perimeter measures the distance around all four outside edges.", sub, l, w)
 				}
 			}
 			if m := g4RectMissingPerimRe.FindStringSubmatch(question); m != nil {
 				p, _ := strconv.Atoi(m[1])
 				l, _ := strconv.Atoi(m[2])
 				if sub == p-l {
-					return fmt.Sprintf("Subtracting one length (%d - %d) still leaves the second length and both widths. Subtract both lengths (%d) first, then divide by 2.", p, l, 2*l)
+					return fmt.Sprintf("%d - %d still leaves the second length plus both widths. Take away both %d-meter lengths first, then split the rest into two equal widths.", p, l, l)
 				}
 				if sub == p-2*l {
-					return fmt.Sprintf("%d is the total of both widths together. Divide by 2 to find one width.", p-2*l)
+					return fmt.Sprintf("%d m is the combined length of both widths together. How long is one width?", sub)
 				}
 			}
 			if m := g4SquareSideRe.FindStringSubmatch(question); m != nil {
 				s, _ := strconv.Atoi(m[1])
 				if sub == s*s && sub != 4*s {
-					return fmt.Sprintf("Multiplying %d by %d finds the square's area. Perimeter walks around all 4 equal sides (4 x %d).", s, s, s)
+					return fmt.Sprintf("%d matches %d x %d, which is the square's area inside. Perimeter walks around all 4 equal outside sides.", sub, s, s)
 				}
 			}
 		}
@@ -314,16 +318,16 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 				l, _ := strconv.Atoi(m[1])
 				w, _ := strconv.Atoi(m[2])
 				if sub == 2*(l+w) && sub != l*w {
-					return fmt.Sprintf("Adding all four sides (%d) finds perimeter around the outside. Area multiplies %d by %d to count the square tiles inside.", sub, l, w)
+					return fmt.Sprintf("%d is the perimeter around all four outside sides. Area counts the square tiles covering the inside (%d rows of %d).", sub, w, l)
 				}
 				if sub == l+w && sub != l*w {
-					return fmt.Sprintf("Adding %d and %d does not count all rows of tiles. Multiply rows by tiles in each row.", l, w)
+					return fmt.Sprintf("%d is the sum of one length and one width. How many square tiles fill %d rows of %d?", sub, w, l)
 				}
 			}
 			if m := g4SquareSideRe.FindStringSubmatch(question); m != nil {
 				s, _ := strconv.Atoi(m[1])
 				if sub == 4*s && sub != s*s {
-					return fmt.Sprintf("4 x %d = %d is the perimeter around the outside. Area counts the square tiles inside: %d x %d.", s, 4*s, s, s)
+					return fmt.Sprintf("%d is the perimeter around the outside of a %d-foot square. Area counts the square tiles covering the inside.", sub, s)
 				}
 			}
 		}
@@ -333,10 +337,10 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 		sub, err := strconv.Atoi(trimmedAns)
 		if err == nil {
 			if expected == "2" && strings.Contains(strings.ToLower(question), "rectangle") && sub == 4 {
-				return "A square has 4 lines of symmetry, but a non-square rectangle has only 2 — folding along a diagonal misses the corners."
+				return "A square has 4 lines of symmetry, while a non-square rectangle has only 2 — folding along a diagonal leaves corners overhanging so the whole outline does not coincide."
 			}
 			if expected == "0" && sub > 0 {
-				return "Try folding the shape in half: none of the corners land on top of each other, so it has 0 lines of symmetry."
+				return "A line of symmetry requires the entire outline (every edge and corner) to coincide when folded. Here no fold makes the whole outline match, so there are 0 lines."
 			}
 		}
 		return ""

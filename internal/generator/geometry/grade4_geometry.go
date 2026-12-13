@@ -64,10 +64,16 @@ func grade4PointsLinesProblem() generator.Problem {
 			explanation: "Perpendicular lines intersect at a right angle (90 degrees), forming square corners where they meet.",
 		},
 		{
-			stem:        "Two straight lines cross like an X, making angles of 50 degrees and 130 degrees. Are they perpendicular?",
+			stem:        "Two straight lines cross like an X, making angles of 65 degrees and 115 degrees. Are they perpendicular?",
 			correct:     "No, they are intersecting lines but not perpendicular",
 			distractors: [3]string{"Yes, all crossing lines are perpendicular", "Yes, because they share a point", "No, they are parallel lines"},
 			explanation: "Intersecting lines simply cross. They are perpendicular only when they cross at an exact 90-degree right angle.",
+		},
+		{
+			stem:        "Two straight harbor paths cross like an X, making four 90-degree corners. How are these two paths related?",
+			correct:     "They are perpendicular lines",
+			distractors: [3]string{"They are parallel lines", "They are intersecting lines that are not perpendicular", "They are rays that never meet"},
+			explanation: "Even when tilted like an X, two lines that meet at 90-degree corners are perpendicular.",
 		},
 		{
 			stem:        "Which statement about a ray and a line segment is true?",
@@ -174,21 +180,21 @@ func grade4AngleTypesProblem() generator.Problem {
 			explanation: "Half of a 360-degree full turn is 180 degrees, which forms a straight angle.",
 		},
 		{
-			stem:        "Angle A and Angle B both open to 45 degrees, but the rays of Angle B are drawn twice as long. Which angle is larger?",
-			correct:     "Neither — both angles have the exact same measure of 45 degrees",
-			distractors: [3]string{"Angle B is twice as large (90 degrees)", "Angle B is larger because its rays are longer", "Angle A is larger because its rays are closer together"},
-			explanation: "An angle measures the amount of turn between two rays, not how long the rays are drawn. Both angles measure 45 degrees.",
+			stem:        "Angle A and Angle B both open to 30 degrees, but the rays of Angle B are drawn three times as long. Which angle is larger?",
+			correct:     "Neither — both angles have the exact same measure of 30 degrees",
+			distractors: [3]string{"Angle B is three times as large (90 degrees)", "Angle B is larger because its rays are longer", "Angle A is larger because its rays are closer together"},
+			explanation: "An angle measures the amount of turn between two rays, not how long the rays are drawn. Both angles measure 30 degrees.",
 		},
 	}
 	return makeG4Choice(items[rand.Intn(len(items))])
 }
 
 // grade4AngleMeasureProblem serves Grade 4 (4.MD.5-7) numeric angle problems:
-// non-zero protractor reading, additive angle joining/splitting and turn degrees.
+// non-zero protractor reading (both ray orders) and additive angle joining/splitting.
 func grade4AngleMeasureProblem(diff float64) generator.Problem {
 	switch rand.Intn(5) {
 	case 0:
-		// Non-zero protractor start: defeats reading only the second mark.
+		// Non-zero protractor start with randomized ray order (larger-first or smaller-first).
 		starts := []int{15, 20, 25, 30, 35, 40, 45, 50, 60}
 		deltas := []int{25, 30, 35, 40, 45, 50, 55, 65, 75, 85, 95}
 		if diff > 0.6 {
@@ -196,14 +202,19 @@ func grade4AngleMeasureProblem(diff float64) generator.Problem {
 		}
 		a := starts[rand.Intn(len(starts))]
 		delta := deltas[rand.Intn(len(deltas))]
-		for a+delta > 175 || delta == a {
+		for a+delta > 175 || delta == a || (a == 20 && delta == 55) {
+			a = starts[rand.Intn(len(starts))]
 			delta = deltas[rand.Intn(len(deltas))]
 		}
 		b := a + delta
+		first, second := a, b
+		if rand.Intn(2) == 0 {
+			first, second = b, a
+		}
 		return generator.Problem{
-			Question:    fmt.Sprintf("On a protractor, one ray of an angle points to %d degrees and the other ray points to %d degrees on the same scale. What is the measure of the angle, in degrees?", a, b),
+			Question:    fmt.Sprintf("On a protractor, one ray of an angle points to %d degrees and the other ray points to %d degrees on the same scale. What is the measure of the angle, in degrees?", first, second),
 			Answer:      strconv.Itoa(delta),
-			Explanation: fmt.Sprintf("The first ray starts at %d degrees instead of 0 degrees, so subtract the two scale marks: %d - %d = %d degrees.", a, b, a, delta),
+			Explanation: fmt.Sprintf("Subtract the smaller scale mark from the larger mark on the same scale: %d - %d = %d degrees.", b, a, delta),
 			Facts: map[string]string{
 				"start": strconv.Itoa(a),
 				"end":   strconv.Itoa(b),
@@ -211,9 +222,13 @@ func grade4AngleMeasureProblem(diff float64) generator.Problem {
 			},
 		}
 	case 1:
-		// Additive angle sum (4.MD.7): combine two non-overlapping adjacent angles.
+		// Additive angle sum (4.MD.7): combine two non-overlapping adjacent angles (excluding worked 35 + 55).
 		a := (rand.Intn(12) + 4) * 5 // 20..75
 		b := (rand.Intn(12) + 5) * 5 // 25..80
+		for (a == 35 && b == 55) || (a == 55 && b == 35) {
+			a = (rand.Intn(12) + 4) * 5
+			b = (rand.Intn(12) + 5) * 5
+		}
 		total := a + b
 		return generator.Problem{
 			Question:    fmt.Sprintf("Two angles sit side by side without overlapping. One measures %d degrees and the other measures %d degrees. What is the measure of the combined angle, in degrees?", a, b),
@@ -226,10 +241,10 @@ func grade4AngleMeasureProblem(diff float64) generator.Problem {
 			},
 		}
 	case 2:
-		// Split a 90-degree right angle (4.MD.7).
+		// Split a 90-degree right angle (4.MD.7), excluding worked 35/55.
 		a := 15 + rand.Intn(60) // 15..74
-		if a == 45 {
-			a = 35
+		if a == 45 || a == 35 || a == 55 {
+			a = 28
 		}
 		missing := 90 - a
 		return generator.Problem{
@@ -285,28 +300,28 @@ func grade4AngleMeasureProblem(diff float64) generator.Problem {
 func grade4TriangleTypesProblem() generator.Problem {
 	items := []g4ChoiceItem{
 		{
-			stem:        "A triangle is turned so its 90-degree corner points straight up, with the other two corners measuring 45 degrees each. How is it classified by its angles?",
+			stem:        "A triangle is rotated so its 90-degree corner points toward the left, with the other two angles measuring 35 degrees and 55 degrees. How is it classified by its angles?",
 			correct:     "Right triangle",
 			distractors: [3]string{"Acute triangle", "Obtuse triangle", "Equilateral triangle"},
 			explanation: "Any triangle with one 90-degree angle is a right triangle, no matter which direction it is rotated.",
 		},
 		{
-			stem:        "A triangle has angles measuring 60 degrees, 65 degrees and 55 degrees. How is it classified by its angles?",
+			stem:        "A triangle has angles measuring 70 degrees, 60 degrees and 50 degrees. How is it classified by its angles?",
 			correct:     "Acute triangle",
 			distractors: [3]string{"Right triangle", "Obtuse triangle", "Straight triangle"},
-			explanation: "All three angles (60, 65 and 55 degrees) are less than 90 degrees, so it is an acute triangle.",
+			explanation: "All three angles (70, 60 and 50 degrees) are less than 90 degrees, so it is an acute triangle.",
 		},
 		{
-			stem:        "A triangle has angles measuring 120 degrees, 35 degrees and 25 degrees. How is it classified by its angles?",
+			stem:        "A triangle has angles measuring 115 degrees, 40 degrees and 25 degrees. How is it classified by its angles?",
 			correct:     "Obtuse triangle",
 			distractors: [3]string{"Acute triangle", "Right triangle", "Equilateral triangle"},
-			explanation: "Because one angle (120 degrees) is greater than 90 degrees, the triangle is an obtuse triangle.",
+			explanation: "Because one angle (115 degrees) is greater than 90 degrees, the triangle is an obtuse triangle.",
 		},
 		{
-			stem:        "A triangle has angles measuring 89 degrees, 51 degrees and 40 degrees. How is it classified by its angles?",
+			stem:        "A triangle has angles measuring 88 degrees, 52 degrees and 40 degrees. How is it classified by its angles?",
 			correct:     "Acute triangle",
 			distractors: [3]string{"Right triangle", "Obtuse triangle", "Straight triangle"},
-			explanation: "Even though 89 degrees is very close to 90 degrees, all three angles are strictly less than 90 degrees, so it is an acute triangle.",
+			explanation: "Even though 88 degrees is close to 90 degrees, all three angles are strictly less than 90 degrees, so it is an acute triangle.",
 		},
 		{
 			stem:        "A triangle has angles measuring 95 degrees, 50 degrees and 35 degrees. How is it classified by its angles?",
@@ -327,16 +342,16 @@ func grade4TriangleTypesProblem() generator.Problem {
 			explanation: "All three sides have the exact same length (7 cm), so its most specific side name is an equilateral triangle.",
 		},
 		{
-			stem:        "A triangle has side lengths 5 m, 5 m and 8 m. What is its most specific name by side lengths?",
+			stem:        "A triangle has side lengths 7 m, 7 m and 10 m. What is its most specific name by side lengths?",
 			correct:     "Isosceles triangle",
 			distractors: [3]string{"Equilateral triangle", "Scalene triangle", "Right triangle"},
-			explanation: "Two sides are equal (5 m and 5 m) while the third side is different (8 m), so it is an isosceles triangle.",
+			explanation: "Two sides are equal (7 m and 7 m) while the third side is different (10 m), so it is an isosceles triangle.",
 		},
 		{
-			stem:        "A triangle has side lengths 4 in, 6 in and 7 in. How is it classified by its side lengths?",
+			stem:        "A triangle has side lengths 5 in, 8 in and 11 in. How is it classified by its side lengths?",
 			correct:     "Scalene triangle",
 			distractors: [3]string{"Isosceles triangle", "Equilateral triangle", "Right triangle"},
-			explanation: "All three sides have different lengths (4, 6 and 7), so it is a scalene triangle.",
+			explanation: "All three sides have different lengths (5, 8 and 11), so it is a scalene triangle.",
 		},
 		{
 			stem:        "A triangle has side lengths 9 ft, 12 ft and 15 ft, with one 90-degree angle. Which pair of names describes it accurately?",
@@ -351,10 +366,10 @@ func grade4TriangleTypesProblem() generator.Problem {
 			explanation: "Two 90-degree corners already use 180 degrees and send the two sides straight up parallel to each other, so they can never meet at a third vertex.",
 		},
 		{
-			stem:        "A triangle has side lengths 6 cm, 6 cm and 9 cm, and one angle of 100 degrees. Which pair of names fits it?",
+			stem:        "A triangle has two equal sides and one angle measuring 100 degrees. Which pair of names fits it?",
 			correct:     "Obtuse isosceles triangle",
 			distractors: [3]string{"Right isosceles triangle", "Acute equilateral triangle", "Obtuse scalene triangle"},
-			explanation: "The 100-degree angle makes it obtuse, and the two equal 6 cm sides make it isosceles.",
+			explanation: "The 100-degree angle makes it obtuse and the two equal sides make it isosceles.",
 		},
 	}
 	return makeG4Choice(items[rand.Intn(len(items))])
@@ -367,19 +382,19 @@ func grade4QuadTypesProblem() generator.Problem {
 		{
 			stem:        "A four-sided figure has 4 equal sides (each 6 cm) and 4 right (90-degree) angles. What is its most specific name?",
 			correct:     "Square",
-			distractors: [3]string{"Trapezoid", "Scalene quadrilateral", "Non-square rectangle"},
+			distractors: [3]string{"A shape with no right angles", "Scalene quadrilateral", "Non-square rectangle"},
 			explanation: "Four equal sides plus four right angles defines a square.",
 		},
 		{
 			stem:        "A four-sided figure has 4 right angles, with two opposite sides of 9 m and the other two sides of 4 m. What is its most specific name?",
 			correct:     "Rectangle",
-			distractors: [3]string{"Square", "Rhombus", "Trapezoid"},
+			distractors: [3]string{"Square", "Rhombus", "A shape with only one pair of parallel sides"},
 			explanation: "It has 4 right angles, which makes it a rectangle. Because 9 m does not equal 4 m, it is not a square.",
 		},
 		{
 			stem:        "A four-sided figure has 4 equal sides of 5 cm, opposite sides parallel and angles of 60, 120, 60 and 120 degrees. What is its most specific name?",
 			correct:     "Rhombus",
-			distractors: [3]string{"Square", "Rectangle", "Trapezoid"},
+			distractors: [3]string{"Square", "Rectangle", "A shape with only one pair of parallel sides"},
 			explanation: "Four equal sides define a rhombus. Because its angles are 60 and 120 degrees rather than 90 degrees, it is a rhombus and not a square.",
 		},
 		{
@@ -395,10 +410,10 @@ func grade4QuadTypesProblem() generator.Problem {
 			explanation: "A quadrilateral with exactly one pair of parallel sides is a trapezoid. Parallelograms, rectangles, rhombuses and squares all have two pairs of parallel sides.",
 		},
 		{
-			stem:        "A wooden square tile is turned so it stands on one corner like a diamond. Its sides are still 4 equal lengths and its corners are still 90 degrees. What shape is it?",
+			stem:        "A square traffic sign is hung from one corner so all four edges slant at 45 degrees. Its four sides are still equal and its four corners are still 90 degrees. What is its most specific name?",
 			correct:     "Still a square",
-			distractors: [3]string{"Only a rhombus, no longer a square", "A trapezoid", "A triangle"},
-			explanation: "Turning a shape never changes its side lengths or angles. Because it still has 4 equal sides and 4 right angles, it is still a square.",
+			distractors: [3]string{"Only a rhombus, no longer a square", "A quadrilateral with no right angles", "A triangle"},
+			explanation: "Turning a shape never changes its side lengths or angles. Because it still has 4 equal sides and 4 right angles, its most specific name is still a square.",
 		},
 		{
 			stem:        "Which statement about squares and rectangles is always true?",
@@ -446,7 +461,7 @@ func grade4QuadPerimProblem(diff float64) generator.Problem {
 		if l < w {
 			l, w = w, l
 		}
-		for 2*(l+w) == l*w {
+		for 2*(l+w) == l*w || (l == 8 && w == 5) {
 			l++
 		}
 		p := 2 * (l + w)
@@ -460,8 +475,9 @@ func grade4QuadPerimProblem(diff float64) generator.Problem {
 			},
 		}
 	case 1:
-		// Square perimeter given one side (defeats adding only two numbers!).
-		s := 5 + rand.Intn(11) // 5..15 (avoid s=4 where area == perimeter)
+		// Square perimeter given one side (exclude s=4 where A==P and worked s=7).
+		sides := []int{5, 6, 8, 9, 10, 11, 12, 13, 14, 15}
+		s := sides[rand.Intn(len(sides))]
 		p := 4 * s
 		return generator.Problem{
 			Question:    fmt.Sprintf("A square wooden dock has a side length of %d feet. What is its perimeter, in feet?", s),
@@ -472,11 +488,17 @@ func grade4QuadPerimProblem(diff float64) generator.Problem {
 			},
 		}
 	case 2:
-		// Missing width from perimeter and length (4.MD.3).
+		// Missing width from perimeter and length (4.MD.3), keeping l > w and excluding worked L=9, W=6.
 		l := 6 + rand.Intn(9) // 6..14
 		w := 3 + rand.Intn(7) // 3..9
+		if l < w {
+			l, w = w, l
+		}
 		if w == l {
-			w--
+			l++
+		}
+		if l == 9 && w == 6 {
+			l = 10
 		}
 		p := 2 * (l + w)
 		return generator.Problem{
@@ -524,14 +546,17 @@ func grade4QuadPerimProblem(diff float64) generator.Problem {
 func grade4QuadAreaProblem(diff float64) generator.Problem {
 	switch rand.Intn(3) {
 	case 0:
-		// Rectangle area; avoid l*w == 2*(l+w) so perimeter confusion is always wrong.
+		// Rectangle area; enforce l > w, avoid l*w == 2*(l+w) and worked 6x4.
 		l := 5 + rand.Intn(8) // 5..12
 		w := 3 + rand.Intn(7) // 3..9
 		if diff > 0.6 {
 			l = 7 + rand.Intn(8) // 7..14
 			w = 4 + rand.Intn(6) // 4..9
 		}
-		for w == l || l*w == 2*(l+w) {
+		if l < w {
+			l, w = w, l
+		}
+		for w == l || l*w == 2*(l+w) || (l == 6 && w == 4) {
 			l++
 		}
 		area := l * w
@@ -557,11 +582,17 @@ func grade4QuadAreaProblem(diff float64) generator.Problem {
 			},
 		}
 	default:
-		// Missing width from area and length (4.MD.3).
-		l := 4 + rand.Intn(9) // 4..12
-		w := 3 + rand.Intn(8) // 3..10
+		// Missing width from area and length (4.MD.3), keeping l > w and excluding worked A=56, L=8.
+		l := 5 + rand.Intn(8) // 5..12
+		w := 3 + rand.Intn(7) // 3..9
+		if l < w {
+			l, w = w, l
+		}
 		if w == l {
-			w++
+			l++
+		}
+		if l == 8 && w == 7 {
+			l = 9
 		}
 		area := l * w
 		return generator.Problem{
@@ -575,24 +606,55 @@ func grade4QuadAreaProblem(diff float64) generator.Problem {
 	}
 }
 
-// grade4SymmetryProblem serves Grade 4 (4.G.3) reflection line-symmetry items
-// (including 0-line shapes and unambiguous non-square rectangles), without
-// rotational-order or group-theory questions.
+// grade4SymmetryProblem serves Grade 4 (4.G.3) reflection line-symmetry items:
+// both candidate-fold reasoning choices (defeating count memorization) and
+// unambiguous line counts (including 0-line non-rectangle/non-rhombus shapes).
 func grade4SymmetryProblem() generator.Problem {
+	if rand.Intn(2) == 0 {
+		foldChoices := []g4ChoiceItem{
+			{
+				stem:        "A rectangle is 10 cm long and 4 cm wide. Which fold line makes the entire outline land directly on top of itself?",
+				correct:     "A line joining the midpoints of the two 10 cm sides",
+				distractors: [3]string{"A diagonal from one corner to the opposite corner", "A line from one corner to the midpoint of a 10 cm side", "A line parallel to the 10 cm sides located 1 cm from the top"},
+				explanation: "A non-square rectangle folds onto its entire outline only across its vertical and horizontal midlines. A diagonal leaves the corners overhanging.",
+			},
+			{
+				stem:        "A rhombus has four 6 cm sides and angles of 60 and 120 degrees. Which fold line is a line of symmetry?",
+				correct:     "A diagonal connecting two opposite corners",
+				distractors: [3]string{"A line joining the midpoints of two opposite sides", "A fold through just one 60-degree corner and a side midpoint", "No fold line makes the entire outline coincide"},
+				explanation: "Because all four sides of a rhombus are equal, folding along either diagonal places the equal sides and opposite corners directly on top of each other.",
+			},
+			{
+				stem:        "A triangle has side lengths 7 cm, 7 cm and 4 cm (exactly two equal sides). Which fold line makes the entire outline coincide?",
+				correct:     "The fold from the corner between the two 7 cm sides to the midpoint of the 4 cm side",
+				distractors: [3]string{"The fold from a corner on the 4 cm side to the midpoint of a 7 cm side", "A fold parallel to the 4 cm side halfway up", "No fold line makes the entire outline coincide"},
+				explanation: "Folding from the vertex between the two equal 7 cm sides to the midpoint of the 4 cm base lands each 7 cm edge directly onto the other.",
+			},
+			{
+				stem:        "A parallelogram has side lengths 9 cm, 5 cm, 9 cm and 5 cm with angles 70 and 110 degrees (neither a rectangle nor a rhombus). Which fold line makes the entire outline coincide?",
+				correct:     "None — every fold leaves parts of the outline overhanging",
+				distractors: [3]string{"A line joining the midpoints of the two 9 cm sides", "A diagonal connecting the two 70-degree corners", "A line joining the midpoints of the two 5 cm sides"},
+				explanation: "Because adjacent sides have different lengths and the corners are slanted, neither midlines nor diagonals land the entire outline onto itself.",
+			},
+			{
+				stem:        "Which fold line is a line of symmetry for a symmetric block capital letter T?",
+				correct:     "A vertical line straight down the center of the stem",
+				distractors: [3]string{"A horizontal line halfway up the stem", "A diagonal from the top-left tip to the bottom of the stem", "Both a vertical midline and a horizontal midline"},
+				explanation: "Folding left-to-right down the center stem matches the entire outline of T, while top-to-bottom or diagonal folds do not.",
+			},
+		}
+		return makeG4Choice(foldChoices[rand.Intn(len(foldChoices))])
+	}
+
 	shapes := []struct {
 		prompt string
 		lines  int
 		why    string
 	}{
 		{
-			prompt: "How many lines of symmetry does a square (4 equal sides and 4 right angles) have?",
-			lines:  4,
-			why:    "A square has 4 lines of symmetry: 1 vertical midline, 1 horizontal midline and 2 diagonals.",
-		},
-		{
-			prompt: "How many lines of symmetry does a rectangle that is 8 cm long and 4 cm wide (not a square) have?",
+			prompt: "How many lines of symmetry does a rectangle that is 10 cm long and 4 cm wide (not a square) have?",
 			lines:  2,
-			why:    "A non-square rectangle has 2 lines of symmetry: 1 vertical and 1 horizontal through the midpoints. Folding along a diagonal misses the corners.",
+			why:    "A non-square rectangle has 2 lines of symmetry: 1 vertical and 1 horizontal through the midpoints. Folding along a diagonal misses the outline.",
 		},
 		{
 			prompt: "How many lines of symmetry does an equilateral triangle (3 equal sides) have?",
@@ -600,24 +662,24 @@ func grade4SymmetryProblem() generator.Problem {
 			why:    "An equilateral triangle has 3 lines of symmetry — one from each corner straight to the midpoint of the opposite side.",
 		},
 		{
-			prompt: "How many lines of symmetry does a triangle with sides 5 cm, 5 cm and 8 cm (isosceles, not equilateral) have?",
+			prompt: "How many lines of symmetry does a triangle with sides 7 cm, 7 cm and 4 cm (exactly two equal sides) have?",
 			lines:  1,
-			why:    "An isosceles triangle with two equal sides has exactly 1 line of symmetry, folding the two equal sides right onto each other.",
+			why:    "A triangle with exactly two equal sides has 1 line of symmetry, folding the two equal sides directly onto each other.",
 		},
 		{
 			prompt: "How many lines of symmetry does a scalene triangle with sides 4 cm, 5 cm and 6 cm have?",
 			lines:  0,
-			why:    "Because all three sides have different lengths, no fold can make the two halves match, so a scalene triangle has 0 lines of symmetry.",
+			why:    "Because all three sides have different lengths, no fold makes the entire outline coincide, so a scalene triangle has 0 lines of symmetry.",
 		},
 		{
-			prompt: "How many lines of symmetry does a slanted parallelogram with sides 8 m and 5 m and angles 65 and 115 degrees (not a rectangle or rhombus) have?",
+			prompt: "How many lines of symmetry does a slanted parallelogram with sides 9 m and 5 m and angles 70 and 110 degrees (neither a rectangle nor a rhombus) have?",
 			lines:  0,
-			why:    "A slanted non-special parallelogram has 0 lines of symmetry — folding vertically, horizontally or diagonally always sends the slanted corners to the wrong places.",
+			why:    "A parallelogram that is neither a rectangle nor a rhombus has 0 lines of symmetry — every fold leaves parts of the outline overhanging.",
 		},
 		{
-			prompt: "How many lines of symmetry does a rhombus with angles 60 and 120 degrees (not a square) have?",
+			prompt: "How many lines of symmetry does a rhombus with four equal sides and angles 60 and 120 degrees (not a square) have?",
 			lines:  2,
-			why:    "A non-square rhombus has 2 lines of symmetry — its two diagonals connecting opposite corners.",
+			why:    "A non-square rhombus has 2 lines of symmetry — both diagonals match all four equal sides and opposite corners.",
 		},
 		{
 			prompt: "How many lines of symmetry does a regular pentagon (5 equal sides and 5 equal angles) have?",
@@ -630,9 +692,9 @@ func grade4SymmetryProblem() generator.Problem {
 			why:    "A regular hexagon has 6 lines of symmetry: 3 connecting opposite corners and 3 connecting midpoints of opposite sides.",
 		},
 		{
-			prompt: "How many lines of symmetry does the symmetric block capital letter A have?",
+			prompt: "How many lines of symmetry does a symmetric kite with two adjacent 4 cm sides and two adjacent 7 cm sides (not a rhombus) have?",
 			lines:  1,
-			why:    "A symmetric capital letter A has 1 vertical line of symmetry straight down the middle; folding top to bottom does not match.",
+			why:    "A non-rhombus kite has 1 line of symmetry along the diagonal between the two pairs of equal adjacent sides.",
 		},
 		{
 			prompt: "How many lines of symmetry does the symmetric block capital letter H have?",
@@ -642,7 +704,7 @@ func grade4SymmetryProblem() generator.Problem {
 		{
 			prompt: "How many lines of symmetry does the block capital letter N have?",
 			lines:  0,
-			why:    "Folding the letter N left-to-right or top-to-bottom flips the diagonal the wrong way, so N has 0 lines of symmetry.",
+			why:    "Folding the letter N left-to-right or top-to-bottom flips the diagonal the wrong way, so no fold matches the entire outline (0 lines).",
 		},
 	}
 	s := shapes[rand.Intn(len(shapes))]
