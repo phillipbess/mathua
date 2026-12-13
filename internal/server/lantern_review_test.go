@@ -405,7 +405,7 @@ func TestGrade4RepeatedDelayedMiss(t *testing.T) {
 			continue
 		}
 		t.Logf("after two misses native task %s, delayed state %s, due %s", next.Primary.ConceptID, weekly.Retention.State, weekly.Retention.NextDue)
-		for _, line := range []string{"28 = 20 + 8", "6 × 20 = 120", "6 × 8 = 48", "120 + 48 = 168"} {
+		for _, line := range []string{"28 × 6 = 6 × 28", "28 = 20 + 8", "6 × 20 = 120", "6 × 8 = 48", "120 + 48 = 168"} {
 			if !strings.Contains(lanternString(reply, "explanation"), line) {
 				t.Errorf("missing worked step %s in %v", line, reply["explanation"])
 			}

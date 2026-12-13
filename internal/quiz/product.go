@@ -386,8 +386,8 @@ func (p ProductTask) ReportReason() string {
 func (p ProductTask) ReviewExplanation(total string) string {
 	f := LanternForm{Dimension: Calculation, Rows: p.Rows, Width: p.Width}
 	parts, counts := f.Split(), f.PartialCounts()
-	return fmt.Sprintf("Think of %d rows of %d. Split each row.\n%d = %d + %d\n%d × %d = %s\n%d × %d = %s\n%s + %s = %s",
-		p.Rows, p.Width, p.Width, parts[0][1], parts[1][1],
+	return fmt.Sprintf("%d × %d = %d × %d\nTurn the array. The total stays the same.\nThink of %d rows of %d. Split each row.\n%d = %d + %d\n%d × %d = %s\n%d × %d = %s\n%s + %s = %s",
+		p.Width, p.Rows, p.Rows, p.Width, p.Rows, p.Width, p.Width, parts[0][1], parts[1][1],
 		p.Rows, parts[0][1], counts[0], p.Rows, parts[1][1], counts[1], counts[0], counts[1], total)
 }
 

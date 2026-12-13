@@ -115,6 +115,71 @@ describe('local learning report', () => {
     }
   })
 
+  it.each([false, true])('uses the saved cutoff even when quiz dates match, counted %s', async included => {
+    const { createObjectURL } = mockSave()
+    const payload = { ...owner, dimensions: [{ ...check, date: '2026-12-06' }, pending], weekly: {
+      ...recent, quiz_in_window: { calculation: included }, independent: included ? 2 : 1, correct: Number(included),
+      retention: { ...recent.retention, checks: 1, in_window: 1 },
+    } }
+    await open(payload)
+    const summary = screen.getByRole('region', { name: 'Learning summary' })
+    const evidence = [
+      'Last 7 days', included ? '1 of 2 correct independently' : '0 of 1 correct independently',
+      included ? 'Quiz · Included in this count' : 'Quiz · Outside this count',
+      'The learner solved a calculation independently on Dec 6, 2026.',
+      'Latest calculation review · Dec 13, 2026', 'Missed on first try · Included in this count',
+    ]
+    for (const text of evidence) expect(summary).toHaveTextContent(text)
+    fetchReport.mockResolvedValueOnce(Response.json(payload))
+    fireEvent.click(screen.getByRole('button', { name: 'Download report' }))
+    await waitFor(() => expect(createObjectURL).toHaveBeenCalledTimes(1))
+    const html = await readBlob(createObjectURL.mock.calls[0][0])
+    for (const text of evidence) expect(html).toContain(text)
+  })
+
+  it('separates two visible reviews from the full count after a fresh recovery', async () => {
+    const retention = {
+      checks: 3, in_window: 3, state: 'waiting',
+      previous: { ...recent.retention.latest, question: 'What is 28 × 6?', first: '128' },
+      latest: { ...recent.retention.latest, question: 'What is 29 × 6?', first: '174', correct: true },
+      summary: 'Another check after time away will show whether the skill has lasted.',
+    }
+    await open({ ...owner, weekly: {
+      ...recent, independent: 3, correct: 1, quiz_in_window: { calculation: false }, retention,
+    } })
+    const area = screen.getByRole('region', { name: 'Learning summary' })
+    expect(area).toHaveTextContent('1 of 3 correct independently')
+    expect(area).toHaveTextContent('Correct on first try · Included in this count')
+    expect(area).not.toHaveTextContent(/retained/i)
+    fireEvent.click(screen.getByRole('button', { name: 'Show supporting work' }))
+    expect(screen.getByText('Most recent 2 of 3 reviews across this lesson')).toBeVisible()
+    expect(screen.getByText('Previous review').parentElement).toHaveTextContent('128 · Missed on first try')
+    expect(screen.getByText('Latest review').parentElement).toHaveTextContent('174 · Correct on first try')
+  })
+
+  it('keeps an older review out of an empty period and avoids guessing at missing dates', async () => {
+    const week = { ...recent, independent: 0, retention: { ...recent.retention, checks: 1, in_window: 0,
+      latest: { ...recent.retention.latest, date: '2026-11-29' } } }
+    await open({ ...owner, dimensions: [{ ...check, date: undefined }], weekly: week })
+    const area = screen.getByRole('region', { name: 'Learning summary' })
+    expect(area).toHaveTextContent('No independent checks in this period.')
+    expect(area).toHaveTextContent('Latest calculation review · Nov 29, 2026')
+    expect(area).toHaveTextContent('Missed on first try · Outside this count')
+    expect(area).not.toHaveTextContent(/Quiz · (Included|Outside)|Invalid Date/)
+  })
+
+  it('warns about dates beyond the report without inventing an error by the learner', async () => {
+    const { createObjectURL } = mockSave()
+    const payload = { ...owner, weekly: { ...owner.weekly, future_answers: true } }
+    await open(payload)
+    const warning = 'Some answers are dated after this report. They are saved and left out of these results. Check the device clock.'
+    expect(screen.getByRole('region', { name: 'Learning summary' })).toHaveTextContent(warning)
+    fetchReport.mockResolvedValueOnce(Response.json(payload))
+    fireEvent.click(screen.getByRole('button', { name: 'Download report' }))
+    await waitFor(() => expect(createObjectURL).toHaveBeenCalledTimes(1))
+    expect(await readBlob(createObjectURL.mock.calls[0][0])).toContain(warning)
+  })
+
   it('declines to infer zero from unavailable or incomplete history', async () => {
     await open({ controls: {}, weekly: { ...recent, correct: undefined } })
     expect(screen.getByText(/history is incomplete/i)).toBeVisible()

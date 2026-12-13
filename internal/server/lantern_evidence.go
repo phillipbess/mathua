@@ -21,15 +21,43 @@ type lanternDimensionNote struct {
 	First       string                `json:"first,omitempty"`
 }
 
-func (s *Server) lanternEvidenceNotes(id string) ([]lanternDimensionNote, error) {
+func (s *Server) lanternReportHistory(id string) ([]storage.AttemptEntry, []lanternExposure, error) {
 	attempts, err := s.repo.GetAttemptsForStudent(id)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	seen, err := s.lanternSeen(id)
+	return attempts, seen, err
+}
+
+// A local clock can move backwards. Keep every saved row, but only use
+// answers through the report time when choosing quiz and review examples.
+func lanternRowsThrough(history []storage.AttemptEntry, now time.Time) (rows []storage.AttemptEntry, future bool) {
+	for _, a := range history {
+		if a.ConceptID != productConcept {
+			continue
+		}
+		if a.Timestamp.After(now) {
+			if a.Source == "quiz" || a.Source == "review" {
+				future = true
+			}
+			continue
+		}
+		rows = append(rows, a)
+	}
+	return rows, future
+}
+
+func (s *Server) lanternEvidenceNotes(id string) ([]lanternDimensionNote, error) {
+	history, seen, err := s.lanternReportHistory(id)
 	if err != nil {
 		return nil, err
 	}
+	return lanternNotesAt(history, seen, time.Now().UTC()), nil
+}
+
+func lanternNotesAt(history []storage.AttemptEntry, seen []lanternExposure, now time.Time) []lanternDimensionNote {
+	attempts, _ := lanternRowsThrough(history, now)
 	evidence := quiz.EvidenceForLantern(attempts)
 	var notes []lanternDimensionNote
 	for _, dim := range []quiz.LanternDimension{quiz.Calculation, quiz.Reasoning, quiz.Application, quiz.Component} {
@@ -46,7 +74,7 @@ func (s *Server) lanternEvidenceNotes(id string) ([]lanternDimensionNote, error)
 			}
 		}
 		for _, row := range attempts {
-			if row.ConceptID == productConcept && row.Source == "quiz" && quiz.LanternSkill(row.Question) == dim {
+			if row.Source == "quiz" && quiz.LanternSkill(row.Question) == dim {
 				note.Attempts++
 			}
 		}
@@ -54,9 +82,9 @@ func (s *Server) lanternEvidenceNotes(id string) ([]lanternDimensionNote, error)
 			if quiz.LanternSkill(ex.Question) != dim {
 				continue
 			}
-			if ex.Clue != nil {
+			if ex.Clue != nil && ex.HelpedAt <= now.UnixNano() {
 				note.Helped++
-			} else if ex.Correction != "" {
+			} else if ex.Clue == nil && ex.Correction != "" && ex.CorrectedAt <= now.UnixNano() {
 				note.Corrections++
 			}
 		}
@@ -64,7 +92,7 @@ func (s *Server) lanternEvidenceNotes(id string) ([]lanternDimensionNote, error)
 			notes = append(notes, note)
 		}
 	}
-	return notes, nil
+	return notes
 }
 
 func (s *Server) handleLanternEvidence(w http.ResponseWriter, r *http.Request) {
@@ -95,15 +123,17 @@ func (s *Server) handleLanternEvidence(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) familyRecord(id string, owner bool) (map[string]any, error) {
-	notes, err := s.lanternEvidenceNotes(id)
+	history, seen, err := s.lanternReportHistory(id)
 	if err != nil {
 		return nil, err
 	}
+	now := time.Now().UTC()
+	notes := lanternNotesAt(history, seen, now)
 	decision, err := s.productDecisionFor(id)
 	if err != nil {
 		return nil, err
 	}
-	weekly, err := s.lanternWeekly(id)
+	weekly, err := s.lanternWeeklyAt(id, history, seen, now)
 	if err != nil {
 		return nil, err
 	}

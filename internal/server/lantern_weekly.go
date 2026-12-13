@@ -20,6 +20,8 @@ type weeklyExample struct {
 	Date       string `json:"date,omitempty"`
 }
 type delayedResult struct {
+	Checks   int            `json:"checks"`
+	InWindow int            `json:"in_window"`
 	State    string         `json:"state"`
 	Summary  string         `json:"summary"`
 	Previous *weeklyExample `json:"previous,omitempty"`
@@ -28,18 +30,20 @@ type delayedResult struct {
 }
 
 type weeklyEvidence struct {
-	WindowStart string         `json:"window_start"`
-	AsOf        string         `json:"as_of"`
-	Independent int            `json:"independent"`
-	Correct     int            `json:"correct"`
-	Helped      int            `json:"helped"`
-	Corrections int            `json:"corrections"`
-	Example     *weeklyExample `json:"example,omitempty"`
-	Method      string         `json:"method,omitempty"`
-	Retention   delayedResult  `json:"retention"`
-	Next        string         `json:"next"`
-	Ask         string         `json:"ask"`
-	Offline     string         `json:"offline"`
+	FutureAnswers bool                           `json:"future_answers,omitempty"`
+	QuizInWindow  map[quiz.LanternDimension]bool `json:"quiz_in_window"`
+	WindowStart   string                         `json:"window_start"`
+	AsOf          string                         `json:"as_of"`
+	Independent   int                            `json:"independent"`
+	Correct       int                            `json:"correct"`
+	Helped        int                            `json:"helped"`
+	Corrections   int                            `json:"corrections"`
+	Example       *weeklyExample                 `json:"example,omitempty"`
+	Method        string                         `json:"method,omitempty"`
+	Retention     delayedResult                  `json:"retention"`
+	Next          string                         `json:"next"`
+	Ask           string                         `json:"ask"`
+	Offline       string                         `json:"offline"`
 }
 
 func parentQuestion(q string) string {
@@ -62,12 +66,16 @@ func summarizeLantern(history []storage.AttemptEntry, seen []lanternExposure, no
 		Offline:   "Arrange small objects in equal rows. Ask the learner to split each row and explain how to count both parts.",
 	}
 	start := now.Add(-7 * 24 * time.Hour)
-	out.WindowStart, out.AsOf = start.UTC().Format(time.RFC3339), now.UTC().Format(time.RFC3339)
+	out.WindowStart, out.AsOf = start.UTC().Format(time.RFC3339Nano), now.UTC().Format(time.RFC3339Nano)
 	recent := func(at time.Time) bool { return !at.Before(start) && !at.After(now) }
-	var rows []storage.AttemptEntry
-	for _, a := range history {
-		if a.ConceptID == productConcept && !a.Timestamp.After(now) {
-			rows = append(rows, a)
+	// Use the same saved quiz rows as the skill notes and the exact cutoff
+	// used for the count. Two answers on the same UTC day can straddle it.
+	rows, future := lanternRowsThrough(history, now)
+	out.FutureAnswers = future
+	out.QuizInWindow = make(map[quiz.LanternDimension]bool)
+	for dim, a := range quiz.EvidenceForLantern(rows) {
+		if !a.Timestamp.IsZero() {
+			out.QuizInWindow[dim] = recent(a.Timestamp)
 		}
 	}
 	sort.Slice(rows, func(i, j int) bool { return quiz.NewerAttempt(rows[j], rows[i]) })
@@ -143,6 +151,10 @@ func summarizeLantern(history []storage.AttemptEntry, seen []lanternExposure, no
 			continue
 		}
 		r := &out.Retention
+		r.Checks++
+		if recent(a.Timestamp) {
+			r.InWindow++
+		}
 		// Both rows have already passed the existing fresh, unassisted
 		// review checks. Show the comparison without guessing a cause.
 		r.Previous, r.Latest = r.Latest, weeklyAttempt(a)
@@ -178,15 +190,14 @@ func summarizeLantern(history []storage.AttemptEntry, seen []lanternExposure, no
 }
 
 func (s *Server) lanternWeekly(id string) (weeklyEvidence, error) {
-	h, err := s.repo.GetAttemptsForStudent(id)
+	h, seen, err := s.lanternReportHistory(id)
 	if err != nil {
 		return weeklyEvidence{}, err
 	}
-	seen, err := s.lanternSeen(id)
-	if err != nil {
-		return weeklyEvidence{}, err
-	}
-	now := time.Now().UTC()
+	return s.lanternWeeklyAt(id, h, seen, time.Now().UTC())
+}
+
+func (s *Server) lanternWeeklyAt(id string, h []storage.AttemptEntry, seen []lanternExposure, now time.Time) (weeklyEvidence, error) {
 	out := summarizeLantern(h, seen, now)
 	p, err := s.repo.GetProgress(id, productConcept)
 	if err != nil {

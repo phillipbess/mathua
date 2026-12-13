@@ -29,6 +29,8 @@ export type Example = {
 }
 
 export type WeeklyRetention = {
+  checks?: number
+  in_window?: number
   state: 'waiting' | 'early' | 'retained' | 'needs_check'
   summary: string
   previous?: Example
@@ -37,6 +39,8 @@ export type WeeklyRetention = {
 }
 
 export type Weekly = {
+  future_answers?: boolean
+  quiz_in_window?: Partial<Record<DimensionKey, boolean>>
   window_start: string
   as_of: string
   independent: number
@@ -93,14 +97,33 @@ export function completeHistory(items?: Dimension[], weekly?: Weekly | null): we
       && (row.attempts === 0 ? row.status === 'unknown' : ['demonstrated', 'missed'].includes(row.status)))
 }
 
+function displayDay(value?: string) {
+  if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return ''
+  const day = new Date(value)
+  if (!Number.isFinite(day.getTime()) || day.toISOString().slice(0, 10) !== value) return ''
+  return day.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' })
+}
+
+function membership(included?: boolean) {
+  if (typeof included !== 'boolean') return ''
+  return included ? ' · Included in this count' : ' · Outside this count'
+}
+
 export function overview(items: Dimension[], weekly: Weekly) {
   const yes = items.find(item => item.status === 'demonstrated' && item.attempts > 0)
   const missed = items.find(item => item.status === 'missed' && item.attempts > 0)
   const guided = items.find(item => !item.attempts && item.helped)
   const untried = items.find(item => !item.attempts)
   const later = weekly.retention
-  const date = yes?.date && Number.isFinite(Date.parse(yes.date))
-    ? new Date(yes.date).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' })
+  // A day is for display only. Mathua counts at the saved instant.
+  const date = displayDay(yes?.date)
+  const quizLabel = yes ? 'Quiz' + membership(date ? weekly.quiz_in_window?.[yes.dimension] : undefined) : ''
+  const review = later.latest
+  const reviewDay = displayDay(review?.date)
+  const reviewLabel = review ? 'Latest calculation review' + (reviewDay ? ' · ' + reviewDay : '') : ''
+  const reviewCounted = typeof later.in_window === 'number' && count(later.in_window) ? later.in_window > 0 : undefined
+  const reviewOutcome = typeof review?.correct === 'boolean' && !review.assisted
+    ? (review.correct ? 'Correct on first try' : 'Missed on first try') + membership(reviewCounted)
     : ''
   const skill = yes
     ? 'The learner ' + solved[yes.dimension] + ' independently on ' + (date || 'the latest quiz for this skill') + '.'
@@ -123,7 +146,7 @@ export function overview(items: Dimension[], weekly: Weekly) {
   } else {
     priority = later.summary
   }
-  return { skill, priority }
+  return { skill, priority, quizLabel, reviewLabel, reviewOutcome }
 }
 
 // Only allow one already displayed snapshot to leave the application. The

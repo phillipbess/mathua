@@ -362,6 +362,23 @@
   margin: 0 auto 20px;
 }
 
+/* The review action sits on the night sky, outside the light card. */
+.nextWrap .primaryButton {
+  color: #101b35;
+  background: #ffce76;
+  border-color: #ffce76;
+}
+
+.nextWrap .primaryButton:hover:not(:disabled) {
+  background: #ffe3a8;
+  border-color: #ffe3a8;
+}
+
+.nextWrap .primaryButton:focus-visible {
+  outline: 3px solid #8ee3ff;
+  outline-offset: 3px;
+}
+
 .card :focus-visible,
 .paper :focus-visible {
   outline: 3px solid #101b35;

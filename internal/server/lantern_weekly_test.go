@@ -1,7 +1,9 @@
 package server
 
 import (
+	"encoding/json"
 	"regexp"
+	"strings"
 	"testing"
 	"time"
 
@@ -98,6 +100,127 @@ func TestGrade4WeeklyBoundaries(t *testing.T) {
 	}, now)
 	if report.Example == nil || report.Example.First != "148" || report.Example.Correction != "168" || report.Independent != 1 || report.Correct != 0 || report.Helped != 1 || report.Corrections != 1 {
 		t.Fatal(report)
+	}
+}
+
+func TestGrade4WeeklyWindowMembership(t *testing.T) {
+	now := time.Date(2026, time.December, 13, 14, 17, 0, 175, time.UTC)
+	cutoff := now.Add(-7 * 24 * time.Hour)
+	quizRow := storage.AttemptEntry{ID: 1, ConceptID: productConcept, Source: "quiz", Question: "6 × 25 = ?", Answer: "150", Correct: true}
+	miss := storage.AttemptEntry{ID: 2, ConceptID: productConcept, Source: "review", SessionID: "a", Question: "6 × 27 = ?", Answer: "127", Timestamp: now}
+	first := lanternExposure{ReviewSession: "a", Question: miss.Question, ServedAt: now.Add(-time.Minute).UnixNano()}
+	for _, tc := range []struct {
+		name     string
+		at       time.Time
+		included bool
+		count    int
+	}{
+		{"same printed date before cutoff", cutoff.Add(-time.Nanosecond), false, 1},
+		{"exact cutoff", cutoff, true, 2},
+		{"same printed date after cutoff", cutoff.Add(time.Nanosecond), true, 2},
+		{"early review", now.Add(-48 * time.Hour), true, 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			quizRow.Timestamp = tc.at
+			rows := []storage.AttemptEntry{miss, quizRow}
+			weekly := summarizeLantern(rows, []lanternExposure{first}, now)
+			if weekly.WindowStart != cutoff.Format(time.RFC3339Nano) || weekly.AsOf != now.Format(time.RFC3339Nano) {
+				t.Error("timestamp precision changed at the report boundary")
+			}
+			if weekly.Independent != tc.count || weekly.Correct != tc.count-1 || weekly.Retention.State != "needs_check" {
+				t.Fatalf("independent evidence changed: %+v", weekly)
+			}
+			// The parent receives the saved count membership. The displayed date
+			// alone cannot establish which side of the cutoff an answer fell on.
+			wire, err := json.Marshal(weekly)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var got struct {
+				Quiz map[string]bool `json:"quiz_in_window"`
+			}
+			if err := json.Unmarshal(wire, &got); err != nil {
+				t.Fatal(err)
+			}
+			if included, ok := got.Quiz["calculation"]; !ok || included != tc.included || len(got.Quiz) != 1 {
+				t.Errorf("quiz count membership missing or inaccurate: %s", wire)
+			}
+		})
+	}
+	// Two misses and an independent recovery. The previous two examples
+	// only show part of the full review history.
+	second := miss
+	second.ID, second.SessionID, second.Question, second.Answer = 3, "b", "6 × 28 = ?", "128"
+	last := miss
+	last.ID, last.SessionID, last.Question, last.Answer, last.Correct = 4, "c", "6 × 29 = ?", "174", true
+	quizRow.Timestamp = cutoff.Add(-time.Hour)
+	seen := []lanternExposure{first, {ReviewSession: "b", Question: second.Question}, {ReviewSession: "c", Question: last.Question}}
+	history := []storage.AttemptEntry{last, second, quizRow, miss}
+	for _, tc := range []struct {
+		asOf  time.Time
+		count int
+	}{{now, 3}, {now.Add(8 * 24 * time.Hour), 0}} {
+		w := summarizeLantern(history, seen, tc.asOf)
+		if w.Independent != tc.count || w.Retention.State != "waiting" || w.Retention.Previous.First != "128" || w.Retention.Latest.First != "174" {
+			t.Fatalf("recovery erased or mislabeled: %+v", w)
+		}
+		b, err := json.Marshal(w.Retention)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var counts map[string]any
+		if err := json.Unmarshal(b, &counts); err != nil {
+			t.Fatal(err)
+		}
+		if counts["checks"] != float64(3) || counts["in_window"] != float64(tc.count) {
+			t.Errorf("review counts differ from the eligible history: %s", b)
+		}
+	}
+}
+
+func TestGrade4ReportClockRollback(t *testing.T) {
+	h, restart := durableFixture(t, true)
+	u := h.profile(t, true)
+	session, err := h.app.repo.CreateSession(u.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC()
+	rows := []storage.AttemptEntry{
+		{Question: "6 × 25 = ?", Answer: "120", Expected: "150", Timestamp: now.Add(-time.Hour)},
+		{Question: "There are 5 rows of 26 lights. Which expression counts all the lights by splitting each row into tens and ones?", Answer: "split,5 × 20: 100,5 × 6: 30", Correct: true, Timestamp: now.Add(-time.Minute)},
+		{Question: "6 × 27 = ?", Answer: "162", Expected: "162", Correct: true, Timestamp: now.Add(time.Hour)},
+	}
+	for _, a := range rows {
+		a.StudentID, a.ConceptID, a.SessionID, a.Source = u.ID, productConcept, session.ID, "quiz"
+		if _, err := h.app.repo.RecordAttempt(a); err != nil {
+			t.Fatal(err)
+		}
+	}
+	h = restart()
+	report, err := h.app.familyRecord(u.ID, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	notes := report["dimensions"].([]lanternDimensionNote)
+	week := report["weekly"].(weeklyEvidence)
+	if len(notes) < 2 || notes[0].Status != "missed" || notes[0].Attempts != 1 || notes[0].First != "120" || notes[1].Status != "demonstrated" || notes[1].Attempts != 1 {
+		t.Errorf("quiz results disagree with the time of the report: %+v", notes)
+	}
+	if !week.QuizInWindow[quiz.Calculation] || !week.QuizInWindow[quiz.Reasoning] || week.Independent != 2 || week.Correct != 1 {
+		t.Errorf("a later record obscured the earlier quiz: %+v", week)
+	}
+	b, err := json.Marshal(week)
+	if err != nil || !strings.Contains(string(b), `"future_answers":true`) {
+		t.Error("the report must warn that an answer fell after its end time")
+	}
+	saved, err := h.app.repo.GetAttemptsForStudent(u.ID)
+	if err != nil || len(saved) != 3 {
+		t.Fatal("the report changed saved work", err)
+	}
+	later := summarizeLantern(saved, nil, now.Add(2*time.Hour))
+	if later.Independent != 3 || later.Correct != 2 || later.Example == nil || later.Example.First != "162" {
+		t.Fatalf("saved work did not reappear after the date caught up: %+v", later)
 	}
 }
 

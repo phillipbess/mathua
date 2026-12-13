@@ -61,20 +61,21 @@ function formatFirstResponse(raw?: string): string {
   return trimmed.replace(/^split,/, '').replaceAll(',', ' · ')
 }
 
-function formatExampleSource(example: Example): string {
+function formatExampleSource(example: Example, family: boolean): string {
   if (example.source === 'practice') {
     return example.assisted ? 'Practice · requested a clue (unscored)' : 'Practice (unscored)'
   }
   if (example.source === 'review') {
-    return example.assisted ? 'Delayed review · requested a clue' : 'Delayed review · independent'
+    const source = family ? 'Review' : 'Delayed review'
+    return source + (example.assisted ? ' · requested a clue' : ' · independent')
   }
   return example.assisted ? 'Quiz · requested a clue' : 'Quiz · independent'
 }
 
-function formatRecentHeading(example: Example): string {
+function formatRecentHeading(example: Example, family: boolean): string {
   if (example.source === 'quiz') return 'Recent quiz example'
   if (example.source === 'practice') return 'Recent practice example'
-  return 'Recent delayed check'
+  return family ? 'Recent review example' : 'Recent delayed check'
 }
 
 function sameExample(a?: Example, b?: Example): boolean {
@@ -107,13 +108,13 @@ function parseControls(raw: OwnerControls | undefined): OwnerControls | null {
   return next
 }
 
-function ExampleRecord({ heading, example }: { heading: string; example: Example }) {
+function ExampleRecord({ heading, example, family }: { heading: string; example: Example; family: boolean }) {
   const question = example.question.trim()
   if (!question) return null
   const first = formatFirstResponse(example.first)
   const retry = formatFirstResponse(example.correction)
   const date = example.date?.trim()
-  const sourceText = formatExampleSource(example)
+  const sourceText = formatExampleSource(example, family)
   const metaText = date ? `${sourceText} · ${date}` : sourceText
   const isPractice = example.source === 'practice'
   const isAutoCorrection = !isPractice && !example.assisted && example.correct === false && Boolean(retry)
@@ -434,17 +435,21 @@ export default function LessonEvidence({ student, parentToken }: { student: stri
                 <p data-report-text="" data-generated="">Generated {utcStamp(weekly.as_of)} UTC · The Lantern Observatory</p>
               </div>
               <div data-report-block="" data-counts="">
-                <h3 data-report-text="h2">This week</h3>
+                <h3 data-report-text="h2">Last 7 days</h3>
+                {weekly.future_answers && <p data-report-text="">Some answers are dated after this report. They are saved and left out of these results. Check the device clock.</p>}
                 <p data-report-text="">{weekly.independent
                   ? weekly.correct + ' of ' + weekly.independent + ' correct independently'
-                  : 'No independent checks this week.'}</p>
+                  : 'No independent checks in this period.'}</p>
                 {(weekly.independent > 0 || weeklyPracticeOnly) && <p data-report-text="">
                   {weekly.helped} with a clue · {weekly.corrections} corrected
                 </p>}
               </div>
               <div data-report-block="">
                 <h3 data-report-text="h3">What the learner showed</h3>
+                {summary.quizLabel && <p data-report-text="" className="font-semibold">{summary.quizLabel}</p>}
                 <p data-report-text="">{summary.skill}</p>
+                {summary.reviewLabel && <p data-report-text="" className="font-semibold">{summary.reviewLabel}</p>}
+                {summary.reviewOutcome && <p data-report-text="">{summary.reviewOutcome}</p>}
               </div>
               <div data-report-block="">
                 <h3 data-report-text="h3">What still needs checking</h3>
@@ -496,7 +501,7 @@ export default function LessonEvidence({ student, parentToken }: { student: stri
                 <p data-report-text="">Weekly results count independent first answers on quizzes and eligible reviews. Clues and corrections are separate. The history below can include earlier work.</p>
               </div>}
               {showRecentExample && weekly.example && (
-                <ExampleRecord heading={formatRecentHeading(weekly.example)} example={weekly.example} />
+                <ExampleRecord family={family} heading={formatRecentHeading(weekly.example, family)} example={weekly.example} />
               )}
               {weeklyMethod && (
                 <p className="report-no-print"><span className="font-medium">Shared method (practice):</span> {weeklyMethod}</p>
@@ -504,8 +509,11 @@ export default function LessonEvidence({ student, parentToken }: { student: stri
               <div data-report-block="" className="space-y-1 min-w-0 break-words">
                 <p data-report-text="h3" className="font-medium">Retention · {retentionLabel[weekly.retention.state] ?? weekly.retention.state}</p>
                 {!family && <p>{weekly.retention.summary}</p>}
-                {weekly.retention.previous && <ExampleRecord heading="Previous delayed check" example={weekly.retention.previous} />}
-                {weekly.retention.latest && <ExampleRecord heading="Latest delayed check" example={weekly.retention.latest} />}
+                {family && weekly.retention.previous && weekly.retention.latest && (weekly.retention.checks ?? 0) > 2 && (
+                  <p data-report-text="">Most recent 2 of {weekly.retention.checks} reviews across this lesson</p>
+                )}
+                {weekly.retention.previous && <ExampleRecord family={family} heading={family ? 'Previous review' : 'Previous delayed check'} example={weekly.retention.previous} />}
+                {weekly.retention.latest && <ExampleRecord family={family} heading={family ? 'Latest review' : 'Latest delayed check'} example={weekly.retention.latest} />}
                 {!family && weeklyNextDue && <p className="text-mathua-secondary">Next due · {weeklyNextDue}</p>}
               </div>
               {!family && weeklyNext && <p><span className="font-medium">Next:</span> {weeklyNext}</p>}
