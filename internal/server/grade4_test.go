@@ -68,15 +68,16 @@ func TestGrade4Baseline(t *testing.T) {
 	for _, path := range []string{"study", "quiz"} {
 		for _, extra := range []string{"", `,"clue":true`} {
 			s, mux, token, id := productFixture(t, "")
-			body := `{"concept_id":"arith.mult.double","answer":"150","elapsed":8` + extra
+			var body strings.Builder
+			body.WriteString(`{"concept_id":"arith.mult.double","answer":"150","elapsed":8` + extra)
 			if path == "quiz" {
 				session := quizPost(t, mux, "/api/quiz/session", "{}", token)
-				body += `,"session_id":"` + session["session_id"].(string) + `"}`
+				body.WriteString(`,"session_id":"` + session["session_id"].(string) + `"}`)
 			} else {
 				s.eng.SetStudyAnchorBatch(id, productID, map[string]engine.Anchor{"6 x 25 = ?": {Answer: "150"}})
-				body += `,"question":"6 x 25 = ?","submission_id":"first"}`
+				body.WriteString(`,"question":"6 x 25 = ?","submission_id":"first"}`)
 			}
-			result := quizPost(t, mux, "/api/"+path+"/answer", body, token)
+			result := quizPost(t, mux, "/api/"+path+"/answer", body.String(), token)
 			rows, err := s.repo.GetAttemptsForStudent(id)
 			if err != nil || len(rows) != 1 || !rows[0].Correct || rows[0].Answer != "150" {
 				t.Fatalf("%v %v %v", result, rows, err)

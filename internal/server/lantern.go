@@ -613,15 +613,9 @@ func (s *Server) lanternPromptForMode(id, mode string) (lanternPage, []storage.A
 	if err != nil {
 		return page, nil, err
 	}
-	data, _, found, err := s.repo.GetServerSession(lanternBookmark, id)
+	page, err = s.productPageFor(id, rows)
 	if err != nil {
 		return page, nil, err
-	}
-	if found {
-		err = json.Unmarshal([]byte(data), &page)
-		if err != nil {
-			return page, nil, err
-		}
 	}
 	if handled, err := s.selectStretchPage(id, &page, rows); handled || err != nil {
 		return page, rows, err
@@ -632,7 +626,7 @@ func (s *Server) lanternPromptForMode(id, mode string) (lanternPage, []storage.A
 		s.populateNextAction(id, &ret)
 		return ret, rows, nil
 	}
-	if found && page.Step == "wall23-done" && mode == "1" {
+	if page.Step == "wall23-done" && mode == "1" {
 		if due, reason := s.reviewDueReason(id); due {
 			ret := lanternPage{Step: "return", Reason: reason}
 			s.populateNextAction(id, &ret)
@@ -667,7 +661,7 @@ func (s *Server) lanternPromptForMode(id, mode string) (lanternPage, []storage.A
 		s.populateNextAction(id, &page)
 		return page, rows, nil
 	}
-	if found && (page.Step == "done" || page.Step == "transfer-done" || page.Step == "context-done") && mode == "1" {
+	if (page.Step == "done" || page.Step == "transfer-done" || page.Step == "context-done") && mode == "1" {
 		if due, reason := s.reviewDueReason(id); due {
 			ret := lanternPage{Step: "return", Reason: reason}
 			s.populateNextAction(id, &ret)
@@ -689,7 +683,7 @@ func (s *Server) lanternPromptForMode(id, mode string) (lanternPage, []storage.A
 		s.populateNextAction(id, &page)
 		return page, rows, nil
 	}
-	if found && page.Step == "pause" && mode == "1" {
+	if page.Step == "pause" && mode == "1" {
 		if due, reason := s.reviewDueReason(id); due {
 			ret := lanternPage{Step: "return", Reason: reason}
 			s.populateNextAction(id, &ret)
@@ -711,7 +705,7 @@ func (s *Server) lanternPromptForMode(id, mode string) (lanternPage, []storage.A
 		s.populateNextAction(id, &page)
 		return page, rows, nil
 	}
-	if !found || page.Step == "" {
+	if page.Step == "" {
 		if mode == "wall" && latestProduct(rows, 23, 6, false).Question != "" {
 			ret := lanternPage{Step: "return"}
 			s.populateNextAction(id, &ret)

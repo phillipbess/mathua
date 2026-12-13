@@ -1,8 +1,6 @@
 package server
 
 import (
-	"encoding/json"
-
 	"github.com/chuma-beep/mathua/internal/quiz"
 	"github.com/chuma-beep/mathua/internal/scheduler"
 )
@@ -31,24 +29,18 @@ func (s *Server) studyChoice(id string, exclude []string, nextTask nextChoice) (
 	if !hasWall {
 		return resp, nil
 	}
-	raw, _, ok, err := s.repo.GetServerSession(lanternBookmark, id)
+	rows, err := s.repo.GetAttemptsForStudent(id)
 	if err != nil {
 		return resp, err
 	}
-	var page lanternPage
-	if ok {
-		if err = json.Unmarshal([]byte(raw), &page); err != nil {
-			return resp, err
-		}
+	page, err := s.productPageFor(id, rows)
+	if err != nil {
+		return resp, err
 	}
 	switch page.Step {
 	case "", "return", "stretch", "stretch-done", "done", "context-done", "transfer-done", "pause":
 	default:
 		return resp, nil
-	}
-	rows, err := s.repo.GetAttemptsForStudent(id)
-	if err != nil {
-		return resp, err
 	}
 	if wall, err := s.productStretchFor(id, rows, nextTask); err != nil || wall != nil {
 		return resp, err

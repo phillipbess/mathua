@@ -73,6 +73,56 @@ describe('Nightfall home', () => {
     await screen.findByRole('button', { name: 'Try again' })
     expect(screen.queryByRole('link')).toBeNull()
   })
+  it('offers one fresh lantern check on followup without naming a different primary topic or promising counts', async () => {
+    next.mockResolvedValue({
+      ...queue,
+      family: { resume: 'followup', href: '/goals?quiz=1&lesson=lantern', lit: true },
+    })
+    show()
+    const links = await screen.findAllByRole('link')
+    expect(links).toHaveLength(1)
+    expect(links[0]).toHaveAccessibleName('Start fresh check')
+    expect(links[0]).toHaveAttribute('href', '/goals?quiz=1&lesson=lantern')
+    expect(screen.getByRole('heading')).toHaveTextContent('Try a fresh lantern check')
+    expect(screen.getByText(/Now try it on your own with new numbers/i)).toBeInTheDocument()
+    expect(screen.queryByText('Four-digit addition')).toBeNull()
+    expect(screen.queryByRole('link', { name: 'Resume' })).toBeNull()
+    expect(screen.queryByText(/mastered|passed|all learned|\d+\s*(?:question|problem|item)/i)).toBeNull()
+  })
+  it('keeps pause priority over followup', async () => {
+    next.mockResolvedValue({
+      ...queue,
+      primary: { ...primary, id: 'paused' },
+      family: { resume: 'followup', href: '/goals?quiz=1&lesson=lantern' },
+    })
+    show()
+    expect(await screen.findByRole('heading')).toHaveTextContent('Lessons are paused')
+    expect(screen.queryByRole('link')).toBeNull()
+  })
+  it.each([
+    ['missing', undefined],
+    ['foreign', '//example.invalid/goals?quiz=1&lesson=lantern'],
+    ['unrelated local', '/learn?concept=arith.add.four_digit'],
+    ['saved resume', '/goals?quiz=1&lesson=lantern&resume=1'],
+  ])('rejects followup with a %s href', async (_label, href) => {
+    next.mockResolvedValue({ ...queue, family: { resume: 'followup', href } })
+    show()
+    await screen.findByRole('button', { name: 'Try again' })
+    expect(screen.queryByRole('link')).toBeNull()
+  })
+  it('keeps a normal saved lantern lesson check on Resume', async () => {
+    next.mockResolvedValue({
+      ...queue,
+      family: { resume: 'lesson', href: '/goals?quiz=1&lesson=lantern&resume=1' },
+    })
+    show()
+    const link = await screen.findByRole('link', { name: 'Resume' })
+    expect(link).toHaveAttribute('href', '/goals?quiz=1&lesson=lantern&resume=1')
+    expect(screen.getByRole('heading')).toHaveTextContent('Your lantern check')
+    expect(screen.getByText(/place is saved/i)).toBeInTheDocument()
+    expect(screen.queryByText('Four-digit addition')).toBeNull()
+    expect(screen.queryByRole('link', { name: 'Start fresh check' })).toBeNull()
+  })
 })
 
 describe('Private parent access', () => {

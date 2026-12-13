@@ -186,7 +186,7 @@ func (s *Server) lanternWeekly(id string) (weeklyEvidence, error) {
 	if p != nil && p.NextReviewDue != nil && !p.NextReviewDue.IsZero() {
 		out.Retention.NextDue = p.NextReviewDue.UTC().Format(time.DateOnly)
 	}
-	page, err := s.productPage(id)
+	page, err := s.productPageFor(id, h)
 	if err != nil {
 		return out, err
 	}
@@ -214,6 +214,12 @@ func (s *Server) lanternWeekly(id string) (weeklyEvidence, error) {
 		return out, err
 	}
 	pick := rec.Primary
+	if dim, err := s.pendingLessonCheck(id, pick, seen); err != nil {
+		return out, err
+	} else if dim != "" {
+		out.Next = "She practiced with help. A fresh question will let her try " + skillName(dim) + " on her own."
+		return out, nil
+	}
 	switch {
 	case pick == nil || pick.ID == "graph":
 		out.Next = "Nothing else is ready right now. Her work is saved."

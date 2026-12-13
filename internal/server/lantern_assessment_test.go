@@ -55,6 +55,11 @@ func answerLesson(t *testing.T, mux *http.ServeMux, token string, res map[string
 // session's private key or depend on option order.
 func fiveRowsChoice(t *testing.T, res map[string]any) (string, []string) {
 	t.Helper()
+	return chooseFiveRows(t, res, 6)
+}
+
+func chooseFiveRows(t *testing.T, res map[string]any, ones int) (string, []string) {
+	t.Helper()
 	item := lanternMapField(res, "lesson")
 	opts, ok := item["options"].([]any)
 	if !ok || len(opts) != 4 {
@@ -73,8 +78,8 @@ func fiveRowsChoice(t *testing.T, res map[string]any) (string, []string) {
 			switch term {
 			case "5 × 20", "20 × 5":
 				counts = append(counts, "100")
-			case "5 × 6", "6 × 5":
-				counts = append(counts, "30")
+			case fmt.Sprintf("5 × %d", ones), fmt.Sprintf("%d × 5", ones):
+				counts = append(counts, fmt.Sprint(ones*5))
 			}
 		}
 		if len(counts) == 2 {

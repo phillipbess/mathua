@@ -4,10 +4,12 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"slices"
 	"time"
 
 	"github.com/chuma-beep/mathua/internal/concepts"
 	"github.com/chuma-beep/mathua/internal/quiz"
+	"github.com/chuma-beep/mathua/internal/scheduler"
 	"github.com/chuma-beep/mathua/internal/storage"
 )
 
@@ -64,44 +66,49 @@ func (s *Server) updatedLanternExposures(id string, updates []lanternExposure) (
 // This is the same admission decision for the visible link and its POST.
 // Nothing in the unscored lesson bookmark can open a quiz.
 func (s *Server) availableLanternForms(id string) ([]quiz.LanternForm, error) {
+	forms, _, err := s.lanternFormsFor(id, s.eng.RecommendNext)
+	return forms, err
+}
+
+func (s *Server) lanternFormsFor(id string, next nextChoice) ([]quiz.LanternForm, bool, error) {
 	if !s.grade4 || id == "" || paused(id, s.repo) {
-		return nil, nil
+		return nil, false, nil
 	}
 	eligible, err := s.eng.EligibilityFor(id, productConcept)
 	if err != nil || !eligible.Eligible || eligible.State == "mastered" || eligible.State == "due_for_review" {
-		return nil, err
+		return nil, false, err
 	}
-	rec, err := s.eng.RecommendNext(id, nil)
+	rec, err := next(id, nil)
 	if err != nil || rec.Primary == nil {
-		return nil, err
+		return nil, false, err
 	}
 	if rec.Primary.Kind == "review" || rec.Primary.Kind == "mastery_check" || rec.Primary.ID == "diagnostic" {
-		return nil, nil
+		return nil, false, nil
 	}
 	due, err := s.eng.QuizDue(id)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	if due {
 		hasCandidates, err := s.eng.HasQuizCandidates(id)
 		if err != nil || hasCandidates {
-			return nil, err
+			return nil, false, err
 		}
 	}
 	rows, err := s.repo.GetAttemptsForStudent(id)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	seen, err := s.lanternSeen(id)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	evidence := quiz.EvidenceForLantern(rows)
 	if group := quiz.LatestGrouping(rows); group.Question != "" && !group.Correct {
-		return nil, nil
+		return nil, false, nil
 	}
 	if forms, pending := quiz.MixedFollowUp(rows, seen); pending {
-		return forms, nil
+		return forms, false, nil
 	}
 	facts := quiz.TableEvidence(rows)
 	questions := make(map[string]bool)
@@ -131,7 +138,70 @@ func (s *Server) availableLanternForms(id string) ([]quiz.LanternForm, error) {
 		forms = append(forms, f)
 		selected[f.Dimension] = true
 	}
-	return forms, nil
+	forms, pending := lessonRecheck(forms, seen, rows)
+	return forms, pending, nil
+}
+
+// Use only completed corrections from this lesson. Other quiz types have
+// their own continuation rules. A later independent item ends this run.
+func lessonCorrections(seen []lanternExposure, dim quiz.LanternDimension, current string) (int, int64) {
+	var count int
+	var last int64
+	for i := len(seen) - 1; i >= 0; i-- {
+		x := seen[i]
+		if x.Mixed || x.Reported || x.Product != nil || x.ReviewSession != "" || (current != "" && x.ItemID == current) || quiz.LanternSkill(x.Question) != dim {
+			continue
+		}
+		if x.Correction == "" {
+			break
+		}
+		if count == 0 {
+			last = x.CorrectedAt
+		}
+		count++
+	}
+	return count, last
+}
+
+// A corrected answer leaves its dimension open. Continue with one
+// eligible, unseen form in teaching order. After a second correction,
+// teach a smaller example and let Mathua give other work before another
+// check. Refreshing the page is not another attempt.
+func lessonRecheck(forms []quiz.LanternForm, seen []lanternExposure, rows []storage.AttemptEntry) ([]quiz.LanternForm, bool) {
+	for _, f := range forms {
+		n, at := lessonCorrections(seen, f.Dimension, "")
+		if n == 0 {
+			continue
+		}
+		if n > 1 && !slices.ContainsFunc(rows, func(row storage.AttemptEntry) bool {
+			return row.Timestamp.After(time.Unix(0, at)) && (row.Source == "study" || row.Source == "quiz" || row.Source == "review")
+		}) {
+			return nil, false
+		}
+		return []quiz.LanternForm{f}, true
+	}
+	return forms, false
+}
+
+// A pending correction is a continuation of an eligible lesson. The
+// parent's read-only forecast and the home card share this decision.
+func (s *Server) pendingLessonCheck(id string, head *scheduler.Recommendation, seen []lanternExposure) (quiz.LanternDimension, error) {
+	if head == nil || head.ID == "paused" || head.ID == "diagnostic" ||
+		head.Kind == scheduler.KindReview || head.Kind == scheduler.KindMasteryCheck ||
+		(head.Kind == scheduler.KindPractice && head.Reason == scheduler.ReasonPrerequisite) {
+		return "", nil
+	}
+	for _, x := range seen {
+		if x.Correction == "" || x.Mixed || x.Product != nil || x.Reported || x.ReviewSession != "" {
+			continue
+		}
+		forms, pending, err := s.lanternFormsFor(id, s.eng.RecommendNextReadOnly)
+		if err != nil || !pending {
+			return "", err
+		}
+		return forms[0].Dimension, nil
+	}
+	return "", nil
 }
 
 func (s *Server) displayLantern(id string, page lanternPage) lanternPage {

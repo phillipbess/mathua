@@ -71,7 +71,7 @@ func (s *Server) homeFor(id string, head *scheduler.Recommendation) (familyHome,
 	if active != nil {
 		view.Resume, view.Href = "quiz", "/goals?quiz=1&resume=1"
 		if active.Lantern != nil && !active.Lantern.Mixed {
-			view.Resume, view.Href = "lesson", lanternCheckHref + "&resume=1"
+			view.Resume, view.Href = "lesson", lanternCheckHref+"&resume=1"
 		}
 		return view, nil
 	}
@@ -91,6 +91,12 @@ func (s *Server) homeFor(id string, head *scheduler.Recommendation) (familyHome,
 		return view, err
 	} else if sid != "" {
 		view.Resume, view.Href = "placement", "/onboard"
+		return view, nil
+	}
+	if dim, err := s.pendingLessonCheck(id, head, seen); err != nil {
+		return view, err
+	} else if dim != "" {
+		view.Resume, view.Href = "followup", lanternCheckHref
 		return view, nil
 	}
 	if head == nil || head.ID == "diagnostic" || head.ID == "paused" || head.ID == "graph" {

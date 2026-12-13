@@ -10,12 +10,35 @@ import (
 
 const productLearnHref = "/learn?concept=arith.mult.double"
 
-func (s *Server) productPage(id string) (p lanternPage, err error) {
+func (s *Server) productPage(id string) (lanternPage, error) {
+	return s.productPageFor(id, nil)
+}
+
+// Take lesson check is available during practice. A saved warm-up cannot
+// cover the next assignment once all three independent skills are on record.
+// Derive this on read so older profiles keep their work and need no migration.
+func (s *Server) productPageFor(id string, rows []storage.AttemptEntry) (p lanternPage, err error) {
 	raw, _, found, err := s.repo.GetServerSession(lanternBookmark, id)
-	if err == nil && found {
-		err = json.Unmarshal([]byte(raw), &p)
+	if err != nil || !found {
+		return p, err
 	}
-	return p, err
+	if err = json.Unmarshal([]byte(raw), &p); err != nil {
+		return p, err
+	}
+	switch p.Step {
+	case "", "return", "stretch", "stretch-done", "done", "transfer-done", "context-done":
+		return p, nil
+	}
+	if rows == nil {
+		rows, err = s.repo.GetAttemptsForStudent(id)
+		if err != nil {
+			return p, err
+		}
+	}
+	if quiz.EvidenceForLantern(rows).Complete() {
+		p.Step = "return"
+	}
+	return p, nil
 }
 
 func (s *Server) productStretch(id string, rows []storage.AttemptEntry) (*quiz.ProductTask, error) {
@@ -40,7 +63,7 @@ func (s *Server) productStretchFor(id string, rows []storage.AttemptEntry, nextT
 	if err != nil {
 		return nil, err
 	}
-	page, err := s.productPage(id)
+	page, err := s.productPageFor(id, rows)
 	if err != nil {
 		return nil, err
 	}

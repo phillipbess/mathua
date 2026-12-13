@@ -9,6 +9,8 @@ import styles from './Arrival.module.css'
 
 type Card = { label: string; title: string; detail: string; action?: string; href?: string }
 
+const FOLLOWUP_HREF = '/goals?quiz=1&lesson=lantern'
+
 const unavailable: Card = {
   label: 'Nightfall · Grade 4',
   title: 'Let’s reconnect',
@@ -33,6 +35,16 @@ function describe({ primary, family }: RecommendationRes): Card {
     detail: family?.waiting ? 'Your next check needs a new question. Your earlier work is saved.' : 'There’s nothing due right now. Come back another day.',
   }
   if (!href || !/^\/(learn|onboard|goals|review)(\?|$)/.test(href)) return unavailable
+  if (resume === 'followup') {
+    if (href !== FOLLOWUP_HREF) return unavailable
+    return {
+      label: 'The Lantern Observatory',
+      title: 'Try a fresh lantern check',
+      detail: 'You practiced this part. Now try it on your own with new numbers.',
+      action: 'Start fresh check',
+      href,
+    }
+  }
   if (resume === 'placement' || (!resume && href === '/onboard')) {
     return {
       label: 'Grade 4 mathematics',

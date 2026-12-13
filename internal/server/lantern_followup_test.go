@@ -1,0 +1,302 @@
+package server
+
+import (
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/chuma-beep/mathua/internal/quiz"
+	"github.com/chuma-beep/mathua/internal/scheduler"
+	"github.com/chuma-beep/mathua/internal/storage"
+)
+
+// Start without XP or a manufactured quiz. Each row finishes the same
+// check and then reopens the family profile in a new server process.
+func finishPlacedLesson(t *testing.T, h *restartHost, who restartIdentity, gap string) {
+	t.Helper()
+	post := func(q map[string]any, a string) map[string]any {
+		return answerLesson(t, h.mux, who.Token, q, a)
+	}
+	q := openLessonCheck(t, h.mux, who.Token)
+	switch gap {
+	case "calculation", "several":
+		q = post(q, "93")
+	case "clue":
+		q = post(q, "clue")
+	}
+	q = post(q, "92")
+	choice, parts := fiveRowsChoice(t, q)
+	split := func(q map[string]any, answer string, counts ...string) map[string]any {
+		return quizPost(t, h.mux, "/api/quiz/answer", lessonRequest(t, q, answer, choice, counts...), who.Token)
+	}
+	switch gap {
+	case "reasoning", "several":
+		q = split(q, "", parts[1], parts[0])
+	case "partial":
+		q = split(q, "clue", parts[0], "")
+	}
+	q = split(q, "", parts...)
+	if gap == "application" || gap == "several" {
+		q = post(q, "144")
+	}
+	if !lanternBool(post(q, "154"), "done") {
+		t.Fatal("lesson did not close")
+	}
+}
+
+func TestGrade4LessonFollowUp(t *testing.T) {
+	t.Setenv("MATHUA_LOADTEST", "1")
+	for _, tc := range []struct {
+		gap             string
+		dim             quiz.LanternDimension
+		original        string
+		correct, scored int
+	}{
+		{"calculation", quiz.Calculation, "4 × 23 = ?", 2, 3},
+		{"reasoning", quiz.Reasoning, "There are 5 rows of 26 lights.", 2, 3},
+		{"application", quiz.Application, "7 trays", 2, 3},
+		{"clue", quiz.Calculation, "4 × 23 = ?", 2, 2},
+		{"partial", quiz.Reasoning, "There are 5 rows of 26 lights.", 2, 2},
+		{"several", quiz.Calculation, "4 × 23 = ?", 0, 3},
+		{"none", "", "", 3, 3},
+	} {
+		t.Run(tc.gap, func(t *testing.T) {
+			h, reboot := durableFixture(t, true)
+			who, _ := placeThroughTwelve(t, h)
+			finishPlacedLesson(t, h, who, tc.gap)
+			original := captureGrade4Storage(t, h.app, who.ID)
+			if len(original.attempts) != 16+tc.scored {
+				t.Fatal("first responses", len(original.attempts))
+			}
+			out, err := h.app.lanternWeekly(who.ID)
+			if err != nil || out.Correct != tc.correct || out.Independent != tc.scored {
+				t.Fatalf("summary %+v %v", out, err)
+			}
+			if tc.dim == "" {
+				v, _ := grade4Home(t, h, who)
+				if v.Resume != "" {
+					t.Fatal("repeated successful work", v)
+				}
+				return
+			}
+			for i := 0; i < 2; i++ {
+				if i == 1 {
+					h = reboot()
+				}
+				v, head := grade4Home(t, h, who)
+				normal, err := h.app.studyNext(who.ID, nil)
+				if err != nil || normal.Primary == nil || normal.Primary.Action != head.Action || normal.Primary.Reason != head.Reason {
+					t.Fatal("replaced native head")
+				}
+				if v.Resume != "followup" || v.Href != lanternCheckHref {
+					t.Fatalf("expected the pending %s check, got %+v before %s (%s)", tc.dim, v, head.ConceptID, head.Reason)
+				}
+				for _, priority := range []scheduler.Recommendation{
+					{ID: "paused"}, {ID: "diagnostic"}, {Kind: scheduler.KindReview}, {Kind: scheduler.KindMasteryCheck},
+				} {
+					view, err := h.app.homeFor(who.ID, &priority)
+					if err != nil || view.Resume == "followup" {
+						t.Fatal("displaced prior task", priority, view, err)
+					}
+				}
+				note, err := h.app.lanternWeekly(who.ID)
+				if err != nil || !strings.Contains(note.Next, skillName(tc.dim)) || !strings.Contains(note.Next, "fresh") {
+					t.Fatal("parent forecast", note.Next, err)
+				}
+				assertGrade4StorageUnchanged(t, h.app, who.ID, original)
+			}
+			q := openLessonCheck(t, h.mux, who.Token)
+			item := lanternMapField(q, "lesson")
+			stem := lanternString(item, "prompt")
+			if lanternInt(item, "total") != 1 || quiz.LanternSkill(stem) != tc.dim || strings.Contains(stem, tc.original) || item["phase"] != "question" || item["draft"] != nil || item["guidance"] != nil {
+				t.Fatal("not a single new independent question", item)
+			}
+			h = reboot()
+			if v, _ := grade4Home(t, h, who); v.Resume != "lesson" || v.Href != lanternCheckHref+"&resume=1" {
+				t.Fatal("saved question lost priority", v)
+			}
+			var result map[string]any
+			switch tc.dim {
+			case quiz.Calculation:
+				if stem != "3 × 24 = ?" {
+					t.Fatal(stem)
+				}
+				result = answerLesson(t, h.mux, who.Token, q, "72")
+			case quiz.Application:
+				if !strings.Contains(stem, "8 trays holds 22 muffins") {
+					t.Fatal(stem)
+				}
+				result = answerLesson(t, h.mux, who.Token, q, "176")
+			case quiz.Reasoning:
+				if !strings.Contains(stem, "5 rows of 24") {
+					t.Fatal(stem)
+				}
+				choice, counts := chooseFiveRows(t, q, 4)
+				result = quizPost(t, h.mux, "/api/quiz/answer", lessonRequest(t, q, "", choice, counts...), who.Token)
+			}
+			if !lanternBool(result, "done") || !lanternBool(result, "correct") {
+				t.Fatal("fresh result", result)
+			}
+			if note, err := h.app.lanternWeekly(who.ID); err != nil || note.Correct != tc.correct+1 || note.Independent != tc.scored+1 {
+				t.Fatal("expected just one new result", note, err)
+			}
+			h = reboot()
+			v, _ := grade4Home(t, h, who)
+			if tc.gap == "several" {
+				if v.Resume != "followup" {
+					t.Fatal("lost the other gaps", v)
+				}
+				next := lanternMapField(openLessonCheck(t, h.mux, who.Token), "lesson")
+				if lanternInt(next, "total") != 1 || quiz.LanternSkill(lanternString(next, "prompt")) != quiz.Reasoning {
+					t.Fatal("next gap", next)
+				}
+			} else if v.Resume == "followup" {
+				t.Fatal("repeated a passed check", v)
+			}
+		})
+	}
+}
+
+func TestGrade4RepeatedLessonHelp(t *testing.T) {
+	t.Setenv("MATHUA_LOADTEST", "1")
+	for _, tc := range []struct{ gap, second, answer, part string }{
+		{"calculation", "clue", "72", "12"},
+		{"clue", "73", "72", "12"},
+		{"partial", "clue", "", "10"},
+		{"application", "clue", "176", "muffins"},
+	} {
+		t.Run(tc.gap, func(t *testing.T) {
+			h, reboot := durableFixture(t, true)
+			who, _ := placeThroughTwelve(t, h)
+			finishPlacedLesson(t, h, who, tc.gap)
+			q := openLessonCheck(t, h.mux, who.Token)
+			item := lanternMapField(q, "lesson")
+			if item["guidance"] != nil || item["draft"] != nil {
+				t.Fatal("example leaked before help")
+			}
+			first := captureGrade4Storage(t, h.app, who.ID)
+			practice := answerLesson(t, h.mux, who.Token, q, tc.second)
+			guide := lanternString(lanternMapField(practice, "lesson"), "guidance")
+			if !strings.Contains(guide, "36") || !strings.Contains(guide, tc.part) || strings.Contains(guide, "= 72") || strings.Contains(guide, "= 176") {
+				t.Fatalf("expected a smaller worked example in practice, got %s", guide)
+			}
+			if tc.second == "clue" {
+				assertGrade4StorageUnchanged(t, h.app, who.ID, first)
+			}
+			beforeCorrection := captureGrade4Storage(t, h.app, who.ID)
+			h = reboot()
+			practice = openLessonCheck(t, h.mux, who.Token)
+			if lanternMapField(practice, "lesson")["guidance"] != guide {
+				t.Fatal("lost explicit teaching on restart")
+			}
+			var done map[string]any
+			if tc.gap == "partial" {
+				if !strings.Contains(lanternString(item, "prompt"), "5 rows of 24") {
+					t.Fatal(item)
+				}
+				choice, counts := chooseFiveRows(t, practice, 4)
+				done = quizPost(t, h.mux, "/api/quiz/answer", lessonRequest(t, practice, "", choice, counts...), who.Token)
+			} else {
+				done = answerLesson(t, h.mux, who.Token, practice, tc.answer)
+			}
+			if !lanternBool(done, "done") {
+				t.Fatal("practice correction unfinished")
+			}
+			h = reboot()
+			assertGrade4StorageUnchanged(t, h.app, who.ID, beforeCorrection)
+			if v, _ := grade4Home(t, h, who); v.Resume == "followup" {
+				t.Fatal("another immediate check after a second correction", v)
+			}
+			if f, err := h.app.availableLanternForms(who.ID); err != nil || len(f) > 0 {
+				t.Fatal("practice loop", f, err)
+			}
+			assertGrade4StorageUnchanged(t, h.app, who.ID, beforeCorrection)
+		})
+	}
+}
+
+func TestGrade4FollowUpAfterOtherWork(t *testing.T) {
+	now := time.Now().UTC()
+	calc := quiz.LanternForm{Dimension: quiz.Calculation, Rows: 3, Width: 26}
+	forms := []quiz.LanternForm{calc}
+	seen := []lanternExposure{
+		{Question: "4 × 23 = ?", Correction: "92", CorrectedAt: now.Add(-time.Minute).UnixNano()},
+		{Question: "3 × 24 = ?", Correction: "72", CorrectedAt: now.UnixNano()},
+	}
+	rows := []storage.AttemptEntry{{Source: "quiz", Timestamp: now.Add(-time.Second)}, {Source: "diagnostic", Timestamp: now.Add(time.Second)}}
+	if got, offer := lessonRecheck(forms, seen, rows); offer || len(got) != 0 {
+		t.Fatal("earlier work or placement opened another check")
+	}
+	rows = append(rows, storage.AttemptEntry{Source: "study", Timestamp: now.Add(time.Minute)})
+	if got, offer := lessonRecheck(forms, seen, rows); !offer || len(got) != 1 || got[0] != calc {
+		t.Fatal("still blocked after new work")
+	}
+	for _, x := range []lanternExposure{
+		{Question: "4 × 23 = ?", Correction: "92", Reported: true},
+		{Question: "4 × 23 = ?", Correction: "92", Mixed: true},
+		{Question: "4 × 23 = ?", Correction: "92", Product: &quiz.ProductTask{}},
+		{Question: "4 × 23 = ?", Correction: "92", ReviewSession: "review"},
+		{Question: "4 × 23 = ?", Clue: &quiz.LanternDraft{}},
+	} {
+		if _, offer := lessonRecheck(forms, []lanternExposure{x}, rows); offer {
+			t.Fatal("unrelated help", x)
+		}
+	}
+	if _, offer := lessonRecheck(nil, seen, rows); offer {
+		t.Fatal("promised an unavailable question")
+	}
+}
+
+// A learner can go straight to the check while practice is in progress.
+// If all three skills are demonstrated, the old practice bookmark is not
+// an assignment. It must not hide Mathua's next task, even after restart.
+func TestGrade4CheckDuringPractice(t *testing.T) {
+	t.Setenv("MATHUA_LOADTEST", "1")
+	for _, gap := range []string{"none", "calculation"} {
+		t.Run(gap, func(t *testing.T) {
+			h, reboot := durableFixture(t, true)
+			who, _ := placeThroughTwelve(t, h)
+			first := openLantern(t, h.mux, who.Token)
+			facts := map[string]string{"fact2": "12", "fact3": "18", "fact4": "24", "fact6": "36"}
+			answer, ok := facts[first]
+			if !ok {
+				t.Fatal(first)
+			}
+			body := `{"step":"` + first + `","answer":"` + answer + `"}`
+			if !lanternBool(quizPost(t, h.mux, "/api/study/lantern", body, who.Token), "correct") {
+				t.Fatal("first warm-up")
+			}
+			_, p, _ := openLanternMode(t, h.mux, who.Token, "1")
+			if p.AssessmentHref != lanternCheckHref {
+				t.Fatal("missing check before the example", p.Step)
+			}
+			if v, _ := grade4Home(t, h, who); v.Resume != "practice" {
+				t.Fatal("real bookmark", v)
+			}
+			finishPlacedLesson(t, h, who, gap)
+			if gap == "calculation" {
+				if v, _ := grade4Home(t, h, who); v.Resume != "followup" {
+					t.Fatal("fresh check displaced", v)
+				}
+				q := openLessonCheck(t, h.mux, who.Token)
+				if !lanternBool(answerLesson(t, h.mux, who.Token, q, "72"), "done") {
+					t.Fatal("check unfinished")
+				}
+			}
+			before := captureGrade4Storage(t, h.app, who.ID)
+			for round := 0; round < 2; round++ {
+				if round == 1 {
+					h = reboot()
+				}
+				v, next := grade4Home(t, h, who)
+				if v.Resume != "" {
+					t.Errorf("practice resumed after proof, hid %s (%s)", next.ConceptID, v.Resume)
+				}
+				if got := openLantern(t, h.mux, who.Token); got != "return" && got != "stretch" {
+					t.Errorf("old bookmark repeated %s after proof", got)
+				}
+				assertGrade4StorageUnchanged(t, h.app, who.ID, before)
+			}
+		})
+	}
+}

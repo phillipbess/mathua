@@ -54,6 +54,19 @@ func guideLanternForm(f quiz.LanternForm) string {
 	}
 }
 
+// Repeat the smaller 3-by-12 example from guided practice, using the
+// units of the current question. No example is sent while it is scored.
+func smallerLessonExample(f quiz.LanternForm) string {
+	switch f.Dimension {
+	case quiz.Application:
+		return fmt.Sprintf("For 3 trays of 12, think of 10 and 2 on each tray. That makes 30 muffins and 6 more, or 36. Now split the %d muffins on each tray into %d and %d.", f.Width, f.Width/10*10, f.Width%10)
+	case quiz.Reasoning:
+		return fmt.Sprintf("For 3 rows of 12 lights, 3 × 10 gives 30 lights and 3 × 2 gives 6. That makes 36 lights. Now use all %d rows for each part of %d.", f.Rows, f.Width)
+	default:
+		return fmt.Sprintf("For 3 × 12, split 12 into 10 and 2. 3 × 10 gives 30 and 3 × 2 gives 6. Add 30 + 6 = 36. Now split %d into %d and %d and multiply both parts by %d.", f.Width, f.Width/10*10, f.Width%10, f.Rows)
+	}
+}
+
 func (s *Server) writeLanternQuestion(w http.ResponseWriter, sess *quiz.Session, feedback string, correct *bool) {
 	c := sess.Lantern
 	index := currentLanternIndex(sess)
@@ -70,6 +83,16 @@ func (s *Server) writeLanternQuestion(w http.ResponseWriter, sess *quiz.Session,
 		state["phase"] = "practice"
 		state["draft"] = sess.Draft
 		state["guidance"] = guideLanternForm(f)
+		if !c.Mixed {
+			seen, err := s.lanternSeen(sess.StudentID)
+			if err != nil {
+				writeError(w, "We could not reopen practice. Please try again.", 503)
+				return
+			}
+			if n, _ := lessonCorrections(seen, f.Dimension, c.ItemID); n > 0 {
+				state["guidance"] = smallerLessonExample(f)
+			}
+		}
 	}
 	if len(c.Choices) > 0 {
 		options := make([]map[string]any, 0, len(c.Choices))

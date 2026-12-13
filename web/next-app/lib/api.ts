@@ -1468,7 +1468,7 @@ export interface Recommendation {
  */
 export interface RecommendationRes {
   family?: {
-    resume?: 'practice' | 'lesson' | 'quiz' | 'review' | 'placement'
+    resume?: 'practice' | 'lesson' | 'quiz' | 'review' | 'placement' | 'followup'
     href?: string
     lit?: boolean
     waiting?: boolean
