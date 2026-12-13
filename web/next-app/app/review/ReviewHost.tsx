@@ -475,8 +475,9 @@ export default function ReviewHost({ resume = false }: { resume?: boolean } = {}
     )
   }
 
-  const activeHint = familyCheck ? 'Enter one whole number.' : answerFormat.hint
   const activeInputMode = familyCheck ? 'numeric' : answerFormat.inputMode
+  const familyWholeNumber = familyCheck || (isFamilyBuild && activeInputMode === 'numeric' && !reviewConceptId.current.startsWith('frac.') && !reviewConceptId.current.startsWith('arith.dec.') && !reviewConceptId.current.startsWith('arith.money.'))
+  const activeHint = familyWholeNumber ? 'Enter one whole number.' : answerFormat.hint
 
   return (
     <>
@@ -537,7 +538,7 @@ export default function ReviewHost({ resume = false }: { resume?: boolean } = {}
                   conceptId={reviewConceptId.current}
                   disabled={loading}
                   status={validationError ? 'incorrect' : reviewLastResult ? (reviewLastResult.correct ? 'correct' : 'incorrect') : 'default'}
-                  nativeNumber={familyCheck || (isFamilyBuild && activeInputMode === 'numeric' && !reviewConceptId.current.startsWith('frac.') && !reviewConceptId.current.startsWith('arith.dec.') && !reviewConceptId.current.startsWith('arith.money.'))}
+                  nativeNumber={familyWholeNumber}
                   showPalette={!familyCheck && !isFamilyBuild}
                   inputMode={activeInputMode}
                   placeholder="Your answer..."

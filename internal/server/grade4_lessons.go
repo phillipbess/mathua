@@ -149,8 +149,8 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 				Label:   "Count on to add single-digit numbers",
 				Section: "Count on to add single-digit numbers",
 				Subgoals: []string{
-					"Start from the larger addend",
-					"Count on by the second number",
+					"Start with the larger number",
+					"Count on by the other number",
 					"Check that changing the order gives the same sum",
 				},
 				WorkedExample: "There are $5$ blue shells and $4$ amber shells on the shore. How many shells are there altogether?\n\nStart at $5$ and count on $4$ more: $6, 7, 8, 9$.\n\nSo $5 + 4 = 9$. Putting the groups in either order gives the same total: $4 + 5 = 9$.",

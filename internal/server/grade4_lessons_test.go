@@ -59,8 +59,13 @@ func TestGrade4Batch1Lessons(t *testing.T) {
 			}
 			joined := body.DiagramAlt
 			for _, kp := range body.KPs {
-				joined += "\n" + kp.Label + "\n" + kp.WorkedExample
+				joined += "\n" + kp.Label + "\n" + kp.WorkedExample + "\n" + strings.Join(kp.Subgoals, "\n")
 				checkLearnerCopy(t, kp.Label, kp.WorkedExample)
+			}
+			if tc.id == "arith.add.single" {
+				if !strings.Contains(joined, "Start with the larger number") || !strings.Contains(joined, "Count on by the other number") || strings.Contains(strings.ToLower(joined), "second number") {
+					t.Fatalf("arith.add.single subgoals must work for either addend order: %q", joined)
+				}
 			}
 			if !strings.Contains(joined, tc.mustHave) {
 				t.Fatalf("expected %q in lesson %s, got %q", tc.mustHave, tc.id, joined)
