@@ -3,12 +3,24 @@ package quiz
 import (
 	"fmt"
 	"strconv"
+	"strings"
 
-	"github.com/chuma-beep/mathua/internal/generator/arithmetic"
 	"github.com/chuma-beep/mathua/internal/storage"
 )
 
 const LanternConcept = "arith.mult.double"
+
+// ProductTask records why these two operands were selected within a
+// concept already chosen by Mathua. Proof references native attempt IDs.
+type ProductTask struct {
+	ID          string
+	Version     int
+	Rows, Width int
+	Reason      string
+	Proof       []int64
+	Origin      int64
+	AfterClue   bool
+}
 
 type LanternDimension string
 
@@ -57,11 +69,15 @@ func (f LanternForm) Unit() string {
 // Reusing the same quantities in reverse order or as a different story
 // would give away a previously seen product.
 func (f LanternForm) PreviouslySeen(questions map[string]bool) bool {
-	return questions[f.Prompt()] ||
-		questions[arithmetic.MultiplicationProblem(f.Rows, f.Width).Question] ||
-		questions[arithmetic.MultiplicationProblem(f.Width, f.Rows).Question] ||
-		questions[fmt.Sprintf("%d × %d = ?", f.Rows, f.Width)] ||
-		questions[fmt.Sprintf("%d × %d = ?", f.Width, f.Rows)]
+	if questions[f.Prompt()] {
+		return true
+	}
+	for q, seen := range questions {
+		if r, w, ok := LanternProduct(q); seen && ok && r == f.Rows && w == f.Width {
+			return true
+		}
+	}
+	return false
 }
 
 func (f LanternForm) Split() [2][2]int {
@@ -94,19 +110,62 @@ type LanternCheck struct {
 // time, the number of taps or the score of an unrelated item.
 type LanternEvidence map[LanternDimension]storage.AttemptEntry
 
+// Constructors use parenthesized math. Mathua's registry normalizes
+// those delimiters to dollars. Both formats occur in saved history.
+func mathStem(q string) string {
+	if len(q) >= 2 && q[0] == '$' && q[len(q)-1] == '$' {
+		return q[1 : len(q)-1]
+	}
+	if strings.HasPrefix(q, "\\(") && strings.HasSuffix(q, "\\)") {
+		return q[2 : len(q)-2]
+	}
+	return q
+}
+
+func factors(question string) (rows, width int, ok bool) {
+	q := strings.ReplaceAll(mathStem(question), "\\times", "×")
+	if n, _ := fmt.Sscanf(q, "%d × %d = ?", &rows, &width); n != 2 || q != fmt.Sprintf("%d × %d = ?", rows, width) {
+		return 0, 0, false
+	}
+	return rows, width, true
+}
+
+// LanternProduct reads Mathua's exact product stems in either order.
+// A tens check (20 × 6) only establishes a component of a split product.
+func LanternProduct(question string) (rows, width int, ok bool) {
+	rows, width, ok = factors(question)
+	if !ok {
+		return 0, 0, false
+	}
+	if rows > width {
+		rows, width = width, rows
+	}
+	return rows, width, rows >= 2 && rows <= 9 && width >= 10 && width <= 99
+}
+
+func LanternSkill(question string) LanternDimension {
+	if _, width, ok := LanternProduct(question); ok && width%10 >= 2 {
+		return Calculation
+	}
+	for _, f := range LanternForms {
+		if f.Prompt() == question {
+			return f.Dimension
+		}
+	}
+	return ""
+}
+
 func (e LanternEvidence) Observe(a storage.AttemptEntry) {
 	if a.ConceptID != LanternConcept || a.Source != "quiz" {
 		return
 	}
-	for _, f := range LanternForms {
-		if a.Question != f.Prompt() {
-			continue
-		}
-		prev, found := e[f.Dimension]
-		if !found || a.Timestamp.After(prev.Timestamp) || (a.Timestamp.Equal(prev.Timestamp) && a.ID > prev.ID) {
-			e[f.Dimension] = a
-		}
+	dim := LanternSkill(a.Question)
+	if dim == "" {
 		return
+	}
+	prev, found := e[dim]
+	if !found || a.Timestamp.After(prev.Timestamp) || (a.Timestamp.Equal(prev.Timestamp) && a.ID > prev.ID) {
+		e[dim] = a
 	}
 }
 

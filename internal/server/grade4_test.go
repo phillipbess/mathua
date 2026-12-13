@@ -240,9 +240,17 @@ func TestGrade4Browser(t *testing.T) {
 	seedProductFact(t, s, desktopID, 20, 7, "140")
 	seedCombineSum(t, s, desktopID, 140, 28)
 	desktopBefore := captureGrade4Storage(t, s, desktopID)
+	peerToken, peerID := addFullGraphZeroXPGuest(t, full, fullMux)
+	stretchToken, stretchID := addFullGraphZeroXPGuest(t, full, fullMux)
+	for _, learner := range []string{peerID, stretchID} {
+		if err := full.repo.SetDiagnosticCompleted(learner); err != nil {
+			t.Fatal(err)
+		}
+		seedReadyProducts(t, full, learner, 6, 25, 27, 42)
+	}
 	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.Header.Get("Authorization") {
-		case "Bearer " + transferToken, "Bearer " + checkToken, "Bearer " + helpToken:
+		case "Bearer " + transferToken, "Bearer " + checkToken, "Bearer " + helpToken, "Bearer " + peerToken, "Bearer " + stretchToken:
 			fullMux.ServeHTTP(w, r)
 			return
 		}
@@ -259,6 +267,8 @@ func TestGrade4Browser(t *testing.T) {
 		"GRADE4_TRANSFER_ID="+transferID, "GRADE4_TRANSFER_TOKEN="+transferToken,
 		"GRADE4_CHECK_ID="+checkID, "GRADE4_CHECK_TOKEN="+checkToken,
 		"GRADE4_HELP_ID="+helpID, "GRADE4_HELP_TOKEN="+helpToken,
+		"GRADE4_PEER_ID="+peerID, "GRADE4_PEER_TOKEN="+peerToken,
+		"GRADE4_STRETCH_ID="+stretchID, "GRADE4_STRETCH_TOKEN="+stretchToken,
 		"GRADE4_DESKTOP_ID="+desktopID, "GRADE4_DESKTOP_TOKEN="+desktopToken)
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr
@@ -266,6 +276,20 @@ func TestGrade4Browser(t *testing.T) {
 		t.Fatal(err)
 	}
 	verifyRestart()
+	for learner, want := range map[string]string{peerID: "162", stretchID: "150"} {
+		notes, err := full.lanternEvidenceNotes(learner)
+		if err != nil || notes[0].Attempts != 1 || notes[0].First != want || notes[0].Status != "demonstrated" ||
+			(notes[0].Helped == 1) != (learner == peerID) || notes[1].Attempts != 1 || notes[2].Attempts != 1 {
+			t.Fatal("calculation and clue must stay separate", notes, err)
+		}
+		if earned, err := storage.XPSinceLastQuiz(full.repo, learner); err != nil || earned != 0 {
+			t.Fatal("practice changed XP", earned, err)
+		}
+	}
+	stretched, foundStretch := readLanternBookmark(t, full, stretchID)
+	if !foundStretch || stretched.Step != "stretch-done" || stretched.Width != 42 || stretched.First != "252" || stretched.Assisted {
+		t.Fatal("missing unscored practice", stretched)
+	}
 	assertLessonBrowserRecords(t, full, checkID, helpID)
 	for student, want := range map[string]int{learnID: 1, repairID: 1, unknownID: 0, wall23ID: 1} {
 		records, err := s.repo.GetRecentAttemptsForConcept(student, productID, 10)
@@ -1341,7 +1365,12 @@ func TestGrade4Wall23DisabledFlag(t *testing.T) {
 
 func fullGraphEligibleFixture(t *testing.T) (*Server, *http.ServeMux, string, string) {
 	t.Helper()
-	t.Setenv("MATHUA_GRADE4", "1")
+	return fullGraphWithFamilyFlag(t, "1")
+}
+
+func fullGraphWithFamilyFlag(t *testing.T, flag string) (*Server, *http.ServeMux, string, string) {
+	t.Helper()
+	t.Setenv("MATHUA_GRADE4", flag)
 	dag, err := concepts.LoadDir("../../data/concepts")
 	if err != nil {
 		t.Fatal(err)

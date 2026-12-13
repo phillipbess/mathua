@@ -118,7 +118,9 @@ func TestGrade4LessonPrivacyAndClue(t *testing.T) {
 
 func TestGrade4LessonExposureAndReplay(t *testing.T) {
 	s, mux, tok, id := lessonFixture(t)
-	seedProductFact(t, s, id, 23, 4, "92")
+	// A miss leaves calculation open but the same pair is no longer fresh.
+	// An independent 92 would now skip the dimension entirely.
+	seedProductFact(t, s, id, 23, 4, "91")
 	res := openLessonCheck(t, mux, tok)
 	if prompt := lanternMapField(res, "lesson")["prompt"]; prompt != "3 × 24 = ?" {
 		t.Fatalf("exposure in reversed order %v", prompt)

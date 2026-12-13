@@ -8,7 +8,6 @@ import (
 
 	"github.com/chuma-beep/mathua/internal/generator/arithmetic"
 	"github.com/chuma-beep/mathua/internal/quiz"
-	"github.com/chuma-beep/mathua/internal/storage"
 )
 
 const productConcept = "arith.mult.double"
@@ -52,9 +51,13 @@ func (s *Server) handleProductPractice(w http.ResponseWriter, sess *quiz.Session
 				return true
 			}
 			sess.Practice = append(sess.Practice, quiz.PracticeItem{Question: p.Question, Draft: answer})
+			var updates []lanternExposure
+			if task := sess.Product; task != nil {
+				updates = append(updates, lanternExposure{ItemID: task.ID, Clue: &quiz.LanternDraft{Answer: answer}})
+			}
 			rotateQuizWork(sess)
 			sess.Draft = quiz.LanternDraft{Answer: answer, Scratch: scratch}
-			if !s.saveQuizOrReport(w, sess, false) {
+			if !s.saveQuizOrReport(w, sess, false, updates...) {
 				return true
 			}
 			view = productPractice(sess)
@@ -75,18 +78,31 @@ func (s *Server) handleProductPractice(w http.ResponseWriter, sess *quiz.Session
 		return true
 	}
 	n := len(sess.Practice)
+	var updates []lanternExposure
+	if task := sess.Product; task != nil {
+		updates = append(updates, lanternExposure{ItemID: task.ID, Correction: answer})
+	}
 	reply := map[string]any{"done": false, "practice_correct": result.Correct, "solution": p.Answer}
-	if n == 1 {
+	if n == 1 && result.Correct {
 		// Hold the rows and tens fixed. Avoid repeating a previously graded stem.
 		rows, err := s.repo.GetAttemptsForStudent(sess.StudentID)
 		if err != nil {
 			writeError(w, "could not check previous questions", 500)
 			return true
 		}
+		var peer *quiz.ProductTask
+		if sess.Product != nil {
+			exposures, err := quiz.ProductExposures(s.repo, sess.StudentID)
+			if err != nil {
+				writeError(w, "could not check previous products", 500)
+				return true
+			}
+			peer = quiz.PickProduct(rows, exposures, quiz.ParallelProduct, view.Rows, view.Columns)
+		}
 		// A correct independent table check is a prerequisite for changing
 		// the ones digit. A later miss on either factor order blocks reuse.
 		seen := map[string]bool{p.Question: true}
-		facts := tableEvidence(rows)
+		facts := quiz.TableEvidence(rows)
 		for _, row := range rows {
 			if row.ConceptID == productConcept {
 				seen[row.Question] = true
@@ -94,7 +110,10 @@ func (s *Server) handleProductPractice(w http.ResponseWriter, sess *quiz.Session
 		}
 		for ones := 2; ones <= 9; ones++ {
 			a := view.Columns/10*10 + ones
-			if !equivalentWall(view.Rows, view.Columns, a) {
+			if sess.Product != nil && (peer == nil || a != peer.Width) {
+				continue
+			}
+			if !quiz.EquivalentWall(view.Rows, view.Columns, a) {
 				continue
 			}
 			if !knownProduct(facts, view.Rows, ones) {
@@ -106,10 +125,11 @@ func (s *Server) handleProductPractice(w http.ResponseWriter, sess *quiz.Session
 			}
 			next.Difficulty = p.Difficulty
 			sess.Practice[n-1].Answer = answer
+			sess.Product = peer
 			sess.LastProblem = &next
 			sess.QuestionStarted = time.Now().UTC()
 			rotateQuizWork(sess)
-			if !s.saveQuizOrReport(w, sess, false) {
+			if !s.saveQuizOrReport(w, sess, false, updates...) {
 				return true
 			}
 			reply["work_id"] = sess.WorkID
@@ -121,7 +141,7 @@ func (s *Server) handleProductPractice(w http.ResponseWriter, sess *quiz.Session
 	// After two clues or an exhausted set, teach and leave this slot unscored.
 	sess.Practice[n-1].Answer = answer
 	rotateQuizWork(sess)
-	if !s.saveQuizOrReport(w, sess, false) {
+	if !s.saveQuizOrReport(w, sess, false, updates...) {
 		return true
 	}
 	reply["work_id"] = sess.WorkID
@@ -130,13 +150,4 @@ func (s *Server) handleProductPractice(w http.ResponseWriter, sess *quiz.Session
 	return true
 }
 
-func newerTableAttempt(a, b storage.AttemptEntry) bool {
-	return a.Timestamp.After(b.Timestamp) || (a.Timestamp.Equal(b.Timestamp) && a.ID > b.ID)
-}
-
-// Keep the tens, number of partial products and regrouping demands stable.
-// A zero or unit ones digit has no distinct peer in the same decade.
-func equivalentWall(rows, from, to int) bool {
-	return from != to && from/10 == to/10 && from%10 >= 2 && to%10 >= 2 &&
-		(from%10*rows >= 10) == (to%10*rows >= 10) && from*rows/100 == to*rows/100
-}
+func equivalentWall(rows, from, to int) bool { return quiz.EquivalentWall(rows, from, to) }

@@ -1275,9 +1275,11 @@ export type LanternPage = {
     | 'amber' | 'total' | 'independent' | 'done' | 'pause' | 'quiz' | 'return'
     | 'wall23' | 'wall23-meaning' | 'wall23-amber' | 'wall23-total' | 'wall23-done'
     | 'transfer' | 'transfer-done' | 'context' | 'context-done'
+    | 'stretch' | 'stretch-done'
     | 'check-7x4' | 'check-7x20' | 'check-combine7'
   rows?: number
   width?: number
+  result?: string
   first?: string
   assisted?: boolean
   repaired?: boolean
@@ -1781,6 +1783,8 @@ export interface QuizAnswerRes {
 	// Immediate remedial concepts and whether the server will allow a retake.
 	remedial?: string[]
 	retake_available?: boolean
+	next_href?: string
+	next_label?: string
 	closed_book?: boolean
 	time_limit_seconds?: number
 	questions_total?: number

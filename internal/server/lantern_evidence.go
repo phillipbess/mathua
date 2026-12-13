@@ -1,6 +1,7 @@
 package server
 
 import (
+	"fmt"
 	"net/http"
 
 	"github.com/chuma-beep/mathua/internal/quiz"
@@ -28,15 +29,14 @@ func (s *Server) lanternEvidenceNotes(id string) ([]lanternDimensionNote, error)
 		return nil, err
 	}
 	evidence := quiz.EvidenceForLantern(attempts)
-	byQuestion := map[string]quiz.LanternDimension{}
-	for _, f := range quiz.LanternForms {
-		byQuestion[f.Prompt()] = f.Dimension
-	}
 	var notes []lanternDimensionNote
 	for _, dim := range []quiz.LanternDimension{quiz.Calculation, quiz.Reasoning, quiz.Application} {
 		note := lanternDimensionNote{Dimension: dim, Status: "unknown"}
 		if latest, found := evidence[dim]; found {
 			note.Question = latest.Question
+			if r, w, ok := quiz.LanternProduct(latest.Question); ok {
+				note.Question = fmt.Sprintf("What is %d × %d?", r, w)
+			}
 			note.First = latest.Answer
 			note.Status = "missed"
 			if latest.Correct {
@@ -44,12 +44,12 @@ func (s *Server) lanternEvidenceNotes(id string) ([]lanternDimensionNote, error)
 			}
 		}
 		for _, row := range attempts {
-			if row.ConceptID == productConcept && row.Source == "quiz" && byQuestion[row.Question] == dim {
+			if row.ConceptID == productConcept && row.Source == "quiz" && quiz.LanternSkill(row.Question) == dim {
 				note.Attempts++
 			}
 		}
 		for _, ex := range seen {
-			if byQuestion[ex.Question] != dim {
+			if quiz.LanternSkill(ex.Question) != dim {
 				continue
 			}
 			if ex.Clue != nil {
@@ -85,5 +85,14 @@ func (s *Server) handleLanternEvidence(w http.ResponseWriter, r *http.Request) {
 		writeError(w, "Could not read progress.", 500)
 		return
 	}
-	writeJSON(w, map[string]any{"dimensions": notes})
+	decision, err := s.productDecisionFor(req.StudentID)
+	if err != nil {
+		writeError(w, "Could not read assignment.", 500)
+		return
+	}
+	body := map[string]any{"dimensions": notes}
+	if decision != nil {
+		body["decision"] = decision
+	}
+	writeJSON(w, body)
 }

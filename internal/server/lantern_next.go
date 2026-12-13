@@ -3,6 +3,7 @@ package server
 import (
 	"encoding/json"
 
+	"github.com/chuma-beep/mathua/internal/quiz"
 	"github.com/chuma-beep/mathua/internal/scheduler"
 )
 
@@ -25,15 +26,17 @@ func (s *Server) studyNext(id string, exclude []string) (scheduler.Recommendatio
 		return resp, nil
 	}
 	raw, _, ok, err := s.repo.GetServerSession(lanternBookmark, id)
-	if err != nil || !ok {
+	if err != nil {
 		return resp, err
 	}
 	var page lanternPage
-	if err = json.Unmarshal([]byte(raw), &page); err != nil {
-		return resp, err
+	if ok {
+		if err = json.Unmarshal([]byte(raw), &page); err != nil {
+			return resp, err
+		}
 	}
 	switch page.Step {
-	case "done", "context-done", "transfer-done", "pause":
+	case "", "return", "stretch", "stretch-done", "done", "context-done", "transfer-done", "pause":
 	default:
 		return resp, nil
 	}
@@ -41,12 +44,24 @@ func (s *Server) studyNext(id string, exclude []string) (scheduler.Recommendatio
 	if err != nil {
 		return resp, err
 	}
-	if page.Step == "pause" {
+	if wall, err := s.productStretch(id, rows); err != nil || wall != nil {
+		return resp, err
+	}
+	switch page.Step {
+	case "", "return":
+		if !quiz.EvidenceForLantern(rows).Complete() {
+			return resp, nil
+		}
+	case "stretch", "stretch-done":
+		// No fresh question or the saved question is no longer eligible.
+	case "pause":
 		if _, ready := s.selectUnlockedFromPause(rows, &page); ready {
 			return resp, nil
 		}
-	} else if _, ready := s.selectNextTransferStep(rows, &page); ready {
-		return resp, nil
+	default:
+		if _, ready := s.selectNextTransferStep(rows, &page); ready {
+			return resp, nil
+		}
 	}
 
 	next, err := s.eng.RecommendNext(id, append(exclude, productConcept))

@@ -87,15 +87,15 @@ function isWall23Step(step: LanternPage['step']): boolean {
     || step === 'wall23-done'
 }
 
-type OpenPracticeStep = 'independent' | 'transfer' | 'context'
-type CompletionStep = 'done' | 'transfer-done' | 'context-done'
+type OpenPracticeStep = 'independent' | 'transfer' | 'context' | 'stretch'
+type CompletionStep = 'done' | 'transfer-done' | 'context-done' | 'stretch-done'
 
 function isOpenPracticeStep(step: LanternPage['step']): step is OpenPracticeStep {
-  return step === 'independent' || step === 'transfer' || step === 'context'
+  return step === 'independent' || step === 'transfer' || step === 'context' || step === 'stretch'
 }
 
 function isCompletionStep(step: LanternPage['step']): step is CompletionStep {
-  return step === 'done' || step === 'transfer-done' || step === 'context-done'
+  return step === 'done' || step === 'transfer-done' || step === 'context-done' || step === 'stretch-done'
 }
 
 function isNumericInputStep(step: LanternPage['step']): boolean {
@@ -117,7 +117,35 @@ function isNumericInputStep(step: LanternPage['step']): boolean {
     || step === 'check3'
 }
 
-function openPracticeCopy(step: OpenPracticeStep): { prompt: string, label: string, hint: string } {
+interface OpenPracticeCopy {
+  prompt: string
+  label: string
+  hint: string
+}
+
+interface CompletionCopy {
+  heading: string
+  body: string
+}
+
+function openPracticeCopy(step: OpenPracticeStep, rows?: number, width?: number): OpenPracticeCopy {
+  if (step === 'stretch') {
+    const r = rows && rows > 0 ? rows : 0
+    const w = width && width > 0 ? width : 0
+    const ones = w % 10
+    const tens = w - ones
+    return {
+      prompt: r && w
+        ? `${r} rows of ${w} lights. How many lights altogether?`
+        : 'How many lights altogether?',
+      label: 'Total lights',
+      hint: r && w && tens > 0 && ones > 0
+        ? `You can split ${w} into ${tens} and ${ones}, count each part across all ${r} rows and add the two parts.`
+        : r && w
+          ? `You can split ${w} into tens and ones, count each part across all ${r} rows and add the two parts.`
+          : 'You can split the width into tens and ones, count each part across every row and add the two parts.',
+    }
+  }
   if (step === 'transfer') {
     return {
       prompt: '7 rows of 24 lights. How many lights altogether?',
@@ -139,7 +167,18 @@ function openPracticeCopy(step: OpenPracticeStep): { prompt: string, label: stri
   }
 }
 
-function completionCopy(step: CompletionStep): { heading: string, body: string } {
+function completionCopy(step: CompletionStep, result?: string): CompletionCopy {
+  if (step === 'stretch-done') {
+    const total = result?.trim()
+    return {
+      heading: 'The path is lit',
+      body: total
+        ? (/lights/i.test(total)
+          ? `${total}. You finished this practice wall (unscored).`
+          : `${total} lights. You finished this practice wall (unscored).`)
+        : 'You finished this practice wall (unscored).',
+    }
+  }
   if (step === 'transfer-done') {
     return {
       heading: 'The path is lit',
@@ -204,6 +243,7 @@ function pendingText(key: string, page: LanternPage) {
   try {
     const saved = JSON.parse(localStorage.getItem(key) || 'null')
     if (saved?.step === page.step && saved.revision === (page.revision ?? 0)
+      && (page.step !== 'stretch' || (saved.rows === page.rows && saved.width === page.width))
       && typeof saved.draft === 'string' && typeof saved.method === 'string') return saved as { draft: string, method: string }
   } catch { /* The server bookmark still works in private browsing. */ }
 }
@@ -235,15 +275,25 @@ export default function LanternLesson({ initial }: { initial: LanternPage }) {
   const question = step === 'amber' ? 'How many amber lights are in all six rows?' : 'How many lights are there altogether?'
 
   const revision = page.revision ?? 0
+  const stretchRows = page.rows
+  const stretchWidth = page.width
   const saveDraft = useCallback(() => {
     if (!isNumericInputStep(step) || busy || draftOwner() !== owner) return
     const last = lastSavedRef.current
     if (last.step === step && last.draft === value && last.method === method) return
     if (!value && !method && !last.draft && !last.method) return
-    const pageKey = { step, revision }
+    const pageKey: LanternPage = step === 'stretch'
+      ? { step, revision, rows: stretchRows, width: stretchWidth }
+      : { step, revision }
     const sent = { step, draft: value, method }
     lastSavedRef.current = sent
-    void checkLantern(step, '', { action: 'draft', draft: value, ...(isOpenPracticeStep(step) ? { method } : {}), ...(revision ? { revision } : {}) })
+    const draftOpts: { action: 'draft', draft: string, method?: string, revision?: number } = {
+      action: 'draft',
+      draft: value,
+    }
+    if (isOpenPracticeStep(step)) draftOpts.method = method
+    if (revision || (step === 'stretch' && page.revision !== undefined)) draftOpts.revision = revision
+    void checkLantern(step, '', draftOpts)
       .then(({ lantern }) => {
         if (lastSavedRef.current === sent && lantern.step === step && (lantern.revision ?? 0) === revision) {
           const pending = pendingText(owner, pageKey)
@@ -251,7 +301,7 @@ export default function LanternLesson({ initial }: { initial: LanternPage }) {
         }
       })
       .catch(() => { if (lastSavedRef.current === sent) lastSavedRef.current = last })
-  }, [busy, owner, step, value, method, revision])
+  }, [busy, owner, step, value, method, revision, page.revision, stretchRows, stretchWidth])
 
   useEffect(() => {
     if (busy) return
@@ -269,7 +319,17 @@ export default function LanternLesson({ initial }: { initial: LanternPage }) {
   function edit(draft: string, note = method) {
     setValue(draft)
     setMethod(note)
-    updatePending(owner, JSON.stringify({ step, revision, draft, method: note }))
+    const entry: { step: LanternPage['step'], revision: number, draft: string, method: string, rows?: number, width?: number } = {
+      step,
+      revision,
+      draft,
+      method: note,
+    }
+    if (step === 'stretch') {
+      entry.rows = page.rows
+      entry.width = page.width
+    }
+    updatePending(owner, JSON.stringify(entry))
   }
 
   function handleDraftBlur(e: FocusEvent<HTMLElement>) {
@@ -282,7 +342,15 @@ export default function LanternLesson({ initial }: { initial: LanternPage }) {
     if (draftOwner() !== owner) { setNotice('Your profile changed. Please reopen the lesson.'); return }
     setBusy(true)
     try {
-      const result = await checkLantern(step, '', { action: 'hint', draft: value, method })
+      const hintOpts: { action: 'hint', draft: string, method: string, revision?: number } = {
+        action: 'hint',
+        draft: value,
+        method,
+      }
+      if (step === 'stretch' && page.revision !== undefined) {
+        hintOpts.revision = page.revision
+      }
+      const result = await checkLantern(step, '', hintOpts)
       updatePending(owner)
       setPage(result.lantern)
       setNotice('')
@@ -298,9 +366,16 @@ export default function LanternLesson({ initial }: { initial: LanternPage }) {
     if (draftOwner() !== owner) { setNotice('Your profile changed. Please reopen the lesson.'); return }
     setBusy(true)
     try {
-      const result = isOpenPracticeStep(step)
-        ? await checkLantern(step, trimmed, { method })
-        : await checkLantern(step, trimmed)
+      let result: Awaited<ReturnType<typeof checkLantern>>
+      if (isOpenPracticeStep(step)) {
+        const submitOpts: { method: string, revision?: number } = { method }
+        if (step === 'stretch' && page.revision !== undefined) {
+          submitOpts.revision = page.revision
+        }
+        result = await checkLantern(step, trimmed, submitOpts)
+      } else {
+        result = await checkLantern(step, trimmed)
+      }
       if (result.invalid_count) {
         if (result.lantern) {
           setPage(result.lantern)
@@ -403,12 +478,17 @@ export default function LanternLesson({ initial }: { initial: LanternPage }) {
     )
   }
   if (isOpenPracticeStep(step)) {
-    const copy = openPracticeCopy(step)
+    const copy = openPracticeCopy(step, page.rows, page.width)
     return (
       <section className={styles.card} aria-label="Lantern Observatory">
         <Ridge />
         <div className={styles.body}>
           <div className={styles.kicker}>Lantern Observatory</div>
+          {step === 'stretch' && (
+            <p className={styles.savedNote} style={{ margin: '4px 0 0', fontSize: 13, fontWeight: 600 }}>
+              Practice · Unscored
+            </p>
+          )}
           <div aria-live="polite">
             <h2>Your turn</h2>
             <p>{copy.prompt}</p>
@@ -446,7 +526,7 @@ export default function LanternLesson({ initial }: { initial: LanternPage }) {
     )
   }
   if (isCompletionStep(step)) {
-    const copy = completionCopy(step)
+    const copy = completionCopy(step, page.result)
     return (
       <section className={styles.card} aria-label="Lantern Observatory">
         <Ridge />

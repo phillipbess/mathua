@@ -27,6 +27,7 @@ type quizBookmark struct {
 	QuestionStarted       time.Time
 	Difficulties          map[string]float64
 	Lantern               *quiz.LanternCheck
+	Product               *quiz.ProductTask `json:",omitempty"`
 	Draft                 quiz.LanternDraft
 	Checksum              string
 }
@@ -42,6 +43,7 @@ func encodeQuizBookmark(q *quiz.Session) (string, error) {
 		Version: 1, ID: q.ID, StudentID: q.StudentID, WorkID: q.WorkID, Index: q.Index,
 		Attempts: q.Attempts, Practice: q.Practice, Problem: q.LastProblem,
 		QuestionStarted: q.QuestionStarted, Difficulties: q.Difficulties, Lantern: q.Lantern, Draft: q.Draft,
+		Product: q.Product,
 	}
 	for _, c := range q.Order {
 		b.ConceptIDs = append(b.ConceptIDs, c.ID)
@@ -76,7 +78,7 @@ func (s *Server) decodeQuizBookmark(id, raw string) (*quiz.Session, error) {
 	}
 	q := &quiz.Session{ID: b.ID, StudentID: id, WorkID: b.WorkID, Index: b.Index, Attempts: b.Attempts, Practice: b.Practice,
 		LastProblem: b.Problem, LastConceptID: b.ConceptIDs[idx], QuestionStarted: b.QuestionStarted,
-		Difficulties: b.Difficulties, Lantern: b.Lantern, Draft: b.Draft}
+		Difficulties: b.Difficulties, Lantern: b.Lantern, Draft: b.Draft, Product: b.Product}
 	for _, cid := range b.ConceptIDs {
 		concept := s.eng.GetDAG().Concept(cid)
 		if concept == nil {
@@ -96,6 +98,9 @@ func (s *Server) forgetQuiz(sess *quiz.Session) {
 
 func rotateQuizWork(sess *quiz.Session) {
 	sess.WorkID = newUUID()
+	if p := sess.Product; p != nil && sess.LastConceptID == productConcept && p.ID == "" {
+		p.ID = sess.WorkID
+	}
 	sess.Draft = quiz.LanternDraft{}
 }
 
@@ -122,6 +127,9 @@ func (s *Server) persistQuiz(sess *quiz.Session, closeRun bool, updates ...lante
 		if err != nil {
 			return err
 		}
+	}
+	if p := sess.Product; p != nil && sess.LastConceptID == productConcept && !closeRun && sess.WorkID == p.ID {
+		updates = append(updates, lanternExposure{ItemID: p.ID, Question: sess.LastProblem.Question, Product: p})
 	}
 	if len(updates) > 0 {
 		change.Exposures, err = s.updatedLanternExposures(sess.StudentID, updates)

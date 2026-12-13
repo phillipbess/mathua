@@ -16,23 +16,10 @@ import (
 const lanternSeenKey = storage.QuizExposures
 const lanternCheckHref = "/goals?quiz=1&lesson=lantern"
 
-type lanternExposure struct {
-	Question   string
-	ItemID     string
-	Clue       *quiz.LanternDraft `json:",omitempty"`
-	Correction string             `json:",omitempty"`
-}
+type lanternExposure = quiz.LanternExposure
 
 func (s *Server) lanternSeen(id string) ([]lanternExposure, error) {
-	raw, _, found, err := s.repo.GetServerSession(lanternSeenKey, id)
-	if err != nil || !found {
-		return nil, err
-	}
-	var seen []lanternExposure
-	if err := json.Unmarshal([]byte(raw), &seen); err != nil {
-		return nil, err
-	}
-	return seen, nil
+	return quiz.ReadLanternExposures(s.repo, id)
 }
 
 func (s *Server) updatedLanternExposures(id string, updates []lanternExposure) (string, error) {
@@ -84,8 +71,14 @@ func (s *Server) availableLanternForms(id string) ([]quiz.LanternForm, error) {
 		return nil, nil
 	}
 	due, err := s.eng.QuizDue(id)
-	if err != nil || due {
+	if err != nil {
 		return nil, err
+	}
+	if due {
+		hasCandidates, err := s.eng.HasQuizCandidates(id)
+		if err != nil || hasCandidates {
+			return nil, err
+		}
 	}
 	rows, err := s.repo.GetAttemptsForStudent(id)
 	if err != nil {
@@ -96,7 +89,10 @@ func (s *Server) availableLanternForms(id string) ([]quiz.LanternForm, error) {
 		return nil, err
 	}
 	evidence := quiz.EvidenceForLantern(rows)
-	facts := tableEvidence(rows)
+	if group := quiz.LatestGrouping(rows); group.Question != "" && !group.Correct {
+		return nil, nil
+	}
+	facts := quiz.TableEvidence(rows)
 	questions := make(map[string]bool)
 	for _, a := range rows {
 		if a.ConceptID == productConcept {
@@ -116,7 +112,7 @@ func (s *Server) availableLanternForms(id string) ([]quiz.LanternForm, error) {
 			continue
 		}
 		// A more recent relevant miss takes precedence over broad placement.
-		fact := latestTableFact(facts, f.Rows, f.Width%10)
+		fact := quiz.LatestTableFact(facts, f.Rows, f.Width%10)
 		tens := latestProduct(rows, f.Rows, f.Width/10*10, true)
 		if (fact.Question != "" && !fact.Correct) || (tens.Question != "" && !tens.Correct) {
 			continue

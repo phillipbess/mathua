@@ -4460,12 +4460,24 @@ func (s *Server) handleQuizSession(w http.ResponseWriter, r *http.Request) {
 			writeError(w, quizNotDueMessage, http.StatusConflict)
 			return
 		}
+		if s.grade4 {
+			rec, err := s.eng.RecommendNext(studentID, nil)
+			if err != nil {
+				writeError(w, "failed to check review eligibility", 500)
+				return
+			}
+			if rec.Primary != nil && rec.Primary.Kind == "review" {
+				writeError(w, "Start the due review on Learn first.", http.StatusConflict)
+				return
+			}
+		}
 	}
 	// The anonymous demo has no learner state, so it keeps the DAG fallback.
 	// An identified learner gets only learned, prerequisite-eligible concepts;
 	// falling back to the curriculum would quiz material they have not reached
 	// and would make the eligibility check meaningless.
 	var quizConcepts []*concepts.Concept
+	var product *quiz.ProductTask
 	if studentID == "" {
 		quizConcepts = quiz.PickQuizConcepts(s.eng.GetDAG(), nil)
 	} else {
@@ -4475,6 +4487,23 @@ func (s *Server) handleQuizSession(w http.ResponseWriter, r *http.Request) {
 			writeError(w, "failed to select quiz concepts", 500)
 			return
 		}
+		if s.grade4 {
+			for i, c := range quizConcepts {
+				if !quiz.UsesProductEvidence(c) {
+					continue
+				}
+				task, err := quiz.RoutineProduct(s.repo, studentID)
+				if err != nil {
+					writeError(w, "failed to check product evidence", 500)
+					return
+				}
+				if task == nil {
+					quizConcepts = append(quizConcepts[:i], quizConcepts[i+1:]...)
+				}
+				product = task
+				break
+			}
+		}
 		if len(quizConcepts) == 0 {
 			writeError(w, quizNoCandidatesMessage, http.StatusUnprocessableEntity)
 			return
@@ -4482,6 +4511,7 @@ func (s *Server) handleQuizSession(w http.ResponseWriter, r *http.Request) {
 	}
 	qEng := quiz.NewEngine(s.eng.GetDAG(), s.eng.GetGeneratorRegistry())
 	sess := qEng.Start(quizConcepts)
+	sess.Product = product
 	// PR 1.4: per-concept 80% difficulty target from weakness map.
 	if studentID != "" {
 		for _, c := range quizConcepts {
@@ -4782,7 +4812,16 @@ func (s *Server) handleQuizAnswer(w http.ResponseWriter, r *http.Request) {
 		// The `diagnosis` and `explanation` keys are still passed so the helper is the single
 		// place that decides they do not cross, rather than the call site remembering to omit
 		// them. A verdict built anywhere else leaks by default; through the helper it does not.
-		writeAssessmentVerdict(w, map[string]interface{}{"done": true, "correct": gr.Correct, "feedback": feedback, "diagnosis": gr.Diagnosis, "explanation": explanation, "xp": xp, "xp_adjustment": xpAdjustment, "xp_note": xpNote, "xp_reason_code": xpReasonCode, "xp_source": xpSource, "new_status": newStatus, "remedial": remedial, "retake_available": retakeAvailable})
+		verdict := map[string]interface{}{"done": true, "correct": gr.Correct, "feedback": feedback, "diagnosis": gr.Diagnosis, "explanation": explanation, "xp": xp, "xp_adjustment": xpAdjustment, "xp_note": xpNote, "xp_reason_code": xpReasonCode, "xp_source": xpSource, "new_status": newStatus, "remedial": remedial, "retake_available": retakeAvailable}
+		if durable && gr.Correct && req.ConceptID == productConcept && sess.Product != nil {
+			if history, err := s.repo.GetAttemptsForStudent(studentID); err == nil {
+				if next, err := s.productStretch(studentID, history); err == nil && next != nil {
+					verdict["next_href"] = productLearnHref
+					verdict["next_label"] = "Try the next wall"
+				}
+			}
+		}
+		writeAssessmentVerdict(w, verdict)
 		return
 	}
 	prob, cid, err := qEng.NextQuestion(sess)
@@ -5052,6 +5091,8 @@ const (
 // assessmentVerdictKeys is the allowlist, as a set for lookup. Declared
 // separately so the list above reads as documentation and this reads as data.
 var assessmentVerdictKeys = map[string]bool{
+	"next_href":                  true,
+	"next_label":                 true,
 	"work_id":                    true,
 	assessmentKeyCorrect:         true,
 	assessmentKeyDone:            true,
@@ -5116,6 +5157,11 @@ func writeAssessmentVerdict(w http.ResponseWriter, verdict map[string]interface{
 	for key, value := range verdict {
 		if !assessmentVerdictKeys[key] {
 			continue
+		}
+		if key == "next_href" || key == "next_label" {
+			if verdict["done"] != true || verdict["next_href"] != productLearnHref || verdict["next_label"] != "Try the next wall" {
+				continue
+			}
 		}
 		if key == "feedback" {
 			text, _ := value.(string)

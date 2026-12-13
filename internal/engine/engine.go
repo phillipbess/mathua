@@ -3641,6 +3641,13 @@ func (e *Engine) quizCandidateWeakness(studentID string, progress map[string]*st
 		if !scheduler.EligibilityOf(snapshots, now, c).Eligible {
 			continue
 		}
+		if e.grade4 && quiz.UsesProductEvidence(c) {
+			// A due quiz needs an unseen question with supported operands.
+			// Leave the earned gate intact if this concept has none.
+			if next, err := quiz.RoutineProduct(e.repo, studentID); err != nil || next == nil {
+				continue
+			}
+		}
 		out[c.ID] = p.WeaknessScore
 	}
 	return out

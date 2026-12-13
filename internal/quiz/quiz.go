@@ -7,6 +7,7 @@ import (
 
 	"github.com/chuma-beep/mathua/internal/concepts"
 	"github.com/chuma-beep/mathua/internal/generator"
+	"github.com/chuma-beep/mathua/internal/generator/arithmetic"
 )
 
 // QuizSize is the number of concepts in one routine mastery check. Selection
@@ -24,6 +25,7 @@ type Session struct {
 	WorkID   string
 	Draft    LanternDraft
 	Lantern  *LanternCheck `json:",omitempty"`
+	Product  *ProductTask  `json:",omitempty"`
 	Practice []PracticeItem
 	sync.Mutex
 	ID            string
@@ -91,9 +93,16 @@ func (e *Engine) NextQuestion(s *Session) (*generator.Problem, string, error) {
 	if d, ok := s.Difficulties[c.ID]; ok && d > 0 {
 		difficulty = d
 	}
-	p, err := e.registry.Generate(c.ID, difficulty)
-	if err != nil {
-		return nil, "", err
+	var p generator.Problem
+	if c.ID == LanternConcept && s.Product != nil {
+		p = arithmetic.MultiplicationProblem(s.Product.Width, s.Product.Rows)
+		p.Difficulty = &difficulty
+	} else {
+		var err error
+		p, err = e.registry.Generate(c.ID, difficulty)
+		if err != nil {
+			return nil, "", err
+		}
 	}
 	s.LastProblem = &p
 	s.LastConceptID = c.ID

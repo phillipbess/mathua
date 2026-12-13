@@ -7,12 +7,13 @@ import (
 	"strings"
 
 	"github.com/chuma-beep/mathua/internal/generator/arithmetic"
+	"github.com/chuma-beep/mathua/internal/quiz"
 	"github.com/chuma-beep/mathua/internal/storage"
 )
 
 // This bookmark holds only the current teaching prompt. All of these
 // prompts are practice. Only assessments can add independent quiz evidence.
-const lanternBookmark = "study_lantern"
+const lanternBookmark = quiz.LanternBookmark
 
 const (
 	maxLanternCountLen = 64
@@ -20,61 +21,20 @@ const (
 	maxLanternMethodLen = 280
 )
 
-func tableEvidence(rows []storage.AttemptEntry) map[string]storage.AttemptEntry {
-	facts := map[string]storage.AttemptEntry{}
-	for _, row := range rows {
-		if row.ConceptID == "arith.mult.tables" && row.Source == "quiz" && newerTableAttempt(row, facts[row.Question]) {
-			facts[row.Question] = row
-		}
-	}
-	return facts
-}
-
-func latestTableFact(facts map[string]storage.AttemptEntry, a, b int) storage.AttemptEntry {
-	f := facts[arithmetic.MultiplicationProblem(a, b).Question]
-	rev := facts[arithmetic.MultiplicationProblem(b, a).Question]
-	if newerTableAttempt(rev, f) {
-		f = rev
-	}
-	return f
-}
-
 func knownProduct(facts map[string]storage.AttemptEntry, a, b int) bool {
-	return latestTableFact(facts, a, b).Correct
-}
-
-// Native three-digit addition generates two three-digit addends. For these
-// walls an equivalent item combines a multiple of ten with tens and ones,
-// without regrouping. Match the served operands, never just a concept label.
-func comparableLanternSum(q string, a, b int, equivalent bool) bool {
-	q = strings.TrimSuffix(strings.TrimPrefix(q, "\\("), "\\)")
-	var x, y int
-	if n, _ := fmt.Sscanf(q, "%d + %d = ?", &x, &y); n != 2 || q != fmt.Sprintf("%d + %d = ?", x, y) {
-		return false
-	}
-	if x == a && y == b || y == a && x == b {
-		return true
-	}
-	if !equivalent {
-		return false
-	}
-	if y%10 == 0 {
-		x, y = y, x
-	}
-	return x >= 110 && x < 1000 && x%10 == 0 && x%100 != 0 && y >= 11 && y < 1000 &&
-		y%10 != 0 && y/10%10 != 0 && x%100+y%100 < 100 && x+y < 1000
+	return quiz.LatestTableFact(facts, a, b).Correct
 }
 
 func latestSum(rows []storage.AttemptEntry, a, b int) storage.AttemptEntry {
 	var latest storage.AttemptEntry
 	for _, r := range rows {
-		if r.Source != "quiz" || !newerTableAttempt(r, latest) {
+		if r.Source != "quiz" || !quiz.NewerAttempt(r, latest) {
 			continue
 		}
 		if !strings.HasPrefix(r.ConceptID, "arith.add.") && r.ConceptID != productConcept {
 			continue
 		}
-		if comparableLanternSum(r.Question, a, b, r.ConceptID == "arith.add.triple") {
+		if quiz.ComparableLanternSum(r.Question, a, b, r.ConceptID == "arith.add.triple") {
 			latest = r
 		}
 	}
@@ -99,6 +59,9 @@ type lanternItemRecord struct {
 
 // The cursor records the teaching prompt, never a pass for a prerequisite.
 type lanternPage struct {
+	Previous        []string                     `json:"previous_walls,omitempty"`
+	Stretch         *quiz.ProductTask            `json:"stretch_plan,omitempty"`
+	Result          string                       `json:"result,omitempty"`
 	AssessmentHref  string                       `json:"assessment_href,omitempty"`
 	AssessmentLabel string                       `json:"assessment_label,omitempty"`
 	Revision        uint64                       `json:"revision,omitempty"`
@@ -140,6 +103,8 @@ var wallFacts = []wallCheck{{"groups", 3, 4}, {"fact2", 6, 2}, {"fact3", 6, 3}, 
 
 func lanternItemKey(step string) string {
 	switch step {
+	case "stretch", "stretch-done":
+		return "stretch"
 	case "amber", "total":
 		return "guided24"
 	case "independent", "done":
@@ -158,7 +123,7 @@ func lanternItemKey(step string) string {
 func isNumericLanternStep(step string) bool {
 	switch step {
 	case "pair4", "pair3", "tens", "check4", "check3",
-		"amber", "total", "independent", "transfer", "context",
+		"amber", "total", "independent", "transfer", "context", "stretch",
 		"check-7x4", "check-7x20", "check-combine7",
 		"wall23", "wall23-amber", "wall23-total":
 		return true
@@ -172,7 +137,7 @@ func isNumericLanternStep(step string) bool {
 }
 
 func isHintableLanternStep(step string) bool {
-	return step == "independent" || step == "transfer" || step == "context"
+	return step == "independent" || step == "transfer" || step == "context" || step == "stretch"
 }
 
 func (p *lanternPage) upsertItem(key string, fn func(*lanternItemRecord)) {
@@ -209,11 +174,12 @@ func (p *lanternPage) resetItemState() {
 }
 
 func latestProduct(rows []storage.AttemptEntry, a, b int, quizOnly bool) storage.AttemptEntry {
-	direct := arithmetic.MultiplicationProblem(a, b).Question
-	reverse := arithmetic.MultiplicationProblem(b, a).Question
 	var latest storage.AttemptEntry
 	for _, r := range rows {
-		if (!quizOnly || r.Source == "quiz") && r.ConceptID == productConcept && (r.Question == direct || r.Question == reverse) && newerTableAttempt(r, latest) {
+		if (quizOnly && r.Source != "quiz") || r.ConceptID != productConcept || !quiz.NewerAttempt(r, latest) {
+			continue
+		}
+		if x, y, ok := quiz.LanternProduct(r.Question); ok && x == min(a, b) && y == max(a, b) {
 			latest = r
 		}
 	}
@@ -223,13 +189,8 @@ func latestProduct(rows []storage.AttemptEntry, a, b int, quizOnly bool) storage
 // Check only the missing components of this worked example. The lesson
 // bookmark skips questions already handled in this sitting, including on reload.
 func (s *Server) nextWallCheck(rows []storage.AttemptEntry, after string) string {
-	facts := tableEvidence(rows)
-	var groups storage.AttemptEntry
-	for _, r := range rows {
-		if r.ConceptID == "arith.mult.concept" && r.Source == "quiz" && newerTableAttempt(r, groups) {
-			groups = r
-		}
-	}
+	facts := quiz.TableEvidence(rows)
+	groups := quiz.LatestGrouping(rows)
 	for _, f := range wallFacts {
 		if after != "" {
 			if f.step == after {
@@ -261,8 +222,8 @@ func (s *Server) nextWallCheck(rows []storage.AttemptEntry, after string) string
 }
 
 func selectGuidedAmber(rows []storage.AttemptEntry) lanternSelection {
-	facts := tableEvidence(rows)
-	f6x4 := latestTableFact(facts, 6, 4)
+	facts := quiz.TableEvidence(rows)
+	f6x4 := quiz.LatestTableFact(facts, 6, 4)
 	p6x20 := latestProduct(rows, 6, 20, true)
 	var evidence []string
 	if f6x4.Correct {
@@ -289,10 +250,10 @@ func selectDirectIndependent(rows []storage.AttemptEntry, page *lanternPage) (la
 	if latestProduct(rows, 6, 26, false).Question != "" {
 		return lanternSelection{}, false
 	}
-	facts := tableEvidence(rows)
+	facts := quiz.TableEvidence(rows)
 	p24 := latestProduct(rows, 6, 24, true)
 	p20 := latestProduct(rows, 6, 20, true)
-	f6 := latestTableFact(facts, 6, 6)
+	f6 := quiz.LatestTableFact(facts, 6, 6)
 	if !p24.Correct || !p20.Correct || !f6.Correct {
 		return lanternSelection{}, false
 	}
@@ -314,8 +275,8 @@ func selectIndependentAfterGuided(rows []storage.AttemptEntry, page *lanternPage
 	if latestProduct(rows, 6, 26, false).Question != "" {
 		return lanternSelection{}, false
 	}
-	facts := tableEvidence(rows)
-	f6x6 := latestTableFact(facts, 6, 6)
+	facts := quiz.TableEvidence(rows)
+	f6x6 := quiz.LatestTableFact(facts, 6, 6)
 	p6x20 := latestProduct(rows, 6, 20, true)
 	if !f6x6.Correct || !p6x20.Correct {
 		return lanternSelection{}, false
@@ -337,8 +298,8 @@ func selectTransfer7x24(rows []storage.AttemptEntry, page *lanternPage) (lantern
 	if latestProduct(rows, 7, 24, false).Question != "" {
 		return lanternSelection{}, false
 	}
-	facts := tableEvidence(rows)
-	f7x4 := latestTableFact(facts, 7, 4)
+	facts := quiz.TableEvidence(rows)
+	f7x4 := quiz.LatestTableFact(facts, 7, 4)
 	p7x20 := latestProduct(rows, 7, 20, true)
 	sum := latestSum(rows, 140, 28)
 	if !f7x4.Correct || !p7x20.Correct || !sum.Correct {
@@ -362,8 +323,8 @@ func selectSmallerTransferCheck(rows []storage.AttemptEntry, page *lanternPage) 
 	if latestProduct(rows, 7, 24, false).Question != "" {
 		return lanternSelection{}, false
 	}
-	facts := tableEvidence(rows)
-	f7x4 := latestTableFact(facts, 7, 4)
+	facts := quiz.TableEvidence(rows)
+	f7x4 := quiz.LatestTableFact(facts, 7, 4)
 	p7x20 := latestProduct(rows, 7, 20, true)
 	sum := latestSum(rows, 140, 28)
 	switch {
@@ -397,9 +358,9 @@ func selectContext6x22(rows []storage.AttemptEntry, page *lanternPage) (lanternS
 	if latestProduct(rows, 6, 22, false).Question != "" {
 		return lanternSelection{}, false
 	}
-	facts := tableEvidence(rows)
+	facts := quiz.TableEvidence(rows)
 	p6x20 := latestProduct(rows, 6, 20, true)
-	f6x2 := latestTableFact(facts, 6, 2)
+	f6x2 := quiz.LatestTableFact(facts, 6, 2)
 	sum := latestSum(rows, 120, 12)
 	if !p6x20.Correct || !f6x2.Correct || !sum.Correct {
 		return lanternSelection{}, false
@@ -416,10 +377,13 @@ func selectContext6x22(rows []storage.AttemptEntry, page *lanternPage) (lanternS
 }
 
 func (s *Server) selectFreshStep(rows []storage.AttemptEntry, page *lanternPage) lanternSelection {
+	baseStep := s.nextWallCheck(rows, "")
+	if baseStep == "groups" {
+		return lanternSelection{step: baseStep}
+	}
 	if sel, ok := selectDirectIndependent(rows, page); ok {
 		return sel
 	}
-	baseStep := s.nextWallCheck(rows, "")
 	if baseStep == "amber" && !page.itemDone("guided24") && !page.itemDone("independent26") {
 		return selectGuidedAmber(rows)
 	}
@@ -497,6 +461,11 @@ func (s *Server) countedAddedOnes(answer string) bool {
 
 // Derive display dimensions from the same authored prompt used for grading.
 func (p lanternPage) display() lanternPage {
+	p.Stretch = nil
+	p.Previous = nil
+	if p.Step == "stretch" || p.Step == "stretch-done" {
+		p.Reason, p.Evidence = "", nil
+	}
 	switch p.Step {
 	case "wall23", "wall23-meaning", "wall23-amber", "wall23-total", "wall23-done":
 		p.Rows = 6
@@ -595,6 +564,9 @@ func (s *Server) lanternPromptForMode(id, mode string) (lanternPage, []storage.A
 		if err != nil {
 			return page, nil, err
 		}
+	}
+	if handled, err := s.selectStretchPage(id, &page, rows); handled || err != nil {
+		return page, rows, err
 	}
 	// Do not show the held-out item or its example again after assessment.
 	if latestProduct(rows, 26, 6, false).Question != "" {
@@ -779,7 +751,7 @@ func (s *Server) handleLanternGuide(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// A late save from before a hint or a miss can name the same step.
-	if req.Step != page.Step || (action == "draft" && req.Revision != page.Revision) {
+	if req.Step != page.Step || ((action == "draft" || page.Step == "stretch") && req.Revision != page.Revision) {
 		writeJSON(w, map[string]any{"lantern": s.displayLantern(id, page)})
 		return
 	}
@@ -840,7 +812,7 @@ func (s *Server) handleLanternGuide(w http.ResponseWriter, r *http.Request) {
 // sitting. They are never taken as independent evidence or used for grades.
 func (p *lanternPage) afterGuided(rows []storage.AttemptEntry) {
 	p.resetItemState()
-	f := latestTableFact(tableEvidence(rows), 6, 6)
+	f := quiz.LatestTableFact(quiz.TableEvidence(rows), 6, 6)
 	d := latestProduct(rows, 6, 20, true)
 	switch {
 	case !f.Correct && f.ID != p.CheckedFact6:
@@ -886,7 +858,7 @@ func (s *Server) advanceWall(page *lanternPage, history []storage.AttemptEntry, 
 		}
 		page.Assisted = true
 		page.Step = "pause"
-		facts := tableEvidence(history)
+		facts := quiz.TableEvidence(history)
 		// Never use a previously served product as an unaided repair check.
 		// If neither component is known, check one fact instead of guessing.
 		for _, candidate := range []struct {
@@ -923,6 +895,11 @@ func (s *Server) advanceWall(page *lanternPage, history []storage.AttemptEntry, 
 		width, next, recordFirst = 26, "done", true
 	case "transfer":
 		rows, width, next, recordFirst = 7, 24, "transfer-done", true
+	case "stretch":
+		if page.Stretch == nil || page.Stretch.Rows != page.Rows || page.Stretch.Width != page.Width {
+			return false, false
+		}
+		rows, width, next, recordFirst = page.Rows, page.Width, "stretch-done", true
 	case "context":
 		rows, width, next, recordFirst = 6, 22, "context-done", true
 	case "check-7x4":
@@ -994,7 +971,7 @@ func (s *Server) advanceWall(page *lanternPage, history []storage.AttemptEntry, 
 	if grade.Correct {
 		switch {
 		case (step == "fact6" || step == "retry-fact6") && page.itemDone("guided24"):
-			page.CheckedFact6 = latestTableFact(tableEvidence(history), 6, 6).ID
+			page.CheckedFact6 = quiz.LatestTableFact(quiz.TableEvidence(history), 6, 6).ID
 			page.afterGuided(history)
 		case step == "total" && next == "independent":
 			page.upsertItem("guided24", func(rec *lanternItemRecord) {
@@ -1018,7 +995,10 @@ func (s *Server) advanceWall(page *lanternPage, history []storage.AttemptEntry, 
 				rec.Assisted = page.Assisted
 				rec.Repaired = page.Repaired
 			})
-		case next == "done" || next == "transfer-done" || next == "context-done":
+		case next == "done" || next == "transfer-done" || next == "context-done" || next == "stretch-done":
+			if next == "stretch-done" {
+				page.Result = expected
+			}
 			page.Step = next
 			page.Draft = ""
 			page.Reason = ""
@@ -1038,7 +1018,7 @@ func (s *Server) advanceWall(page *lanternPage, history []storage.AttemptEntry, 
 			page.Reason = pauseReasonForCheck(step)
 		default:
 			if step == "fact6" || step == "retry-fact6" {
-				page.CheckedFact6 = latestTableFact(tableEvidence(history), 6, 6).ID
+				page.CheckedFact6 = quiz.LatestTableFact(quiz.TableEvidence(history), 6, 6).ID
 			}
 			if next == "amber" {
 				if step == "tens" || step == "check4" || step == "check3" {
@@ -1066,7 +1046,7 @@ func (s *Server) advanceWall(page *lanternPage, history []storage.AttemptEntry, 
 				rec.Assisted = true
 			})
 		}
-		if step == "independent" || step == "transfer" || step == "context" {
+		if isHintableLanternStep(step) {
 			page.upsertItem(lanternItemKey(step), func(rec *lanternItemRecord) {
 				rec.First = page.First
 				rec.Assisted = true

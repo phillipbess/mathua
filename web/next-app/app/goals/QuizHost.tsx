@@ -135,6 +135,7 @@ export default function QuizHost({ lesson }: { lesson?: 'lantern' } = {}) {
   // response without the field must not advertise a retake the next start
   // request would refuse.
   const [quizRetakeAvailable, setQuizRetakeAvailable] = useState(false)
+  const [quizDoneNext, setQuizDoneNext] = useState<{ href: string; label: string } | null>(null)
   const [submitError, setSubmitError] = useState<SubmitError | null>(null)
   const [finished, setFinished] = useState(false)
   const [skipCount, setSkipCount] = useState(0)
@@ -168,6 +169,7 @@ export default function QuizHost({ lesson }: { lesson?: 'lantern' } = {}) {
   })
 
   function applyStartResponse(res: Awaited<ReturnType<typeof startQuizSession>>) {
+    setQuizDoneNext(null)
     if (res.lesson) {
       const returnedLesson = res.lesson
       setQuizWorkId('')
@@ -442,6 +444,11 @@ export default function QuizHost({ lesson }: { lesson?: 'lantern' } = {}) {
 
       if (data.done) {
         setQuizRetakeAvailable(!!data.retake_available)
+        if (data.next_href === '/learn?concept=arith.mult.double') {
+          setQuizDoneNext({ href: data.next_href, label: data.next_label?.trim() || 'Keep learning →' })
+        } else {
+          setQuizDoneNext(null)
+        }
         setFinished(true)
         setTimeout(() => {
           setPhase('done')
@@ -534,6 +541,11 @@ export default function QuizHost({ lesson }: { lesson?: 'lantern' } = {}) {
       if (data.done) {
         setQuizWorkId('')
         setQuizRetakeAvailable(!!data.retake_available)
+        if (data.next_href === '/learn?concept=arith.mult.double') {
+          setQuizDoneNext({ href: data.next_href, label: data.next_label?.trim() || 'Keep learning →' })
+        } else {
+          setQuizDoneNext(null)
+        }
         setFinished(true)
         if (!practice?.model) setQuizLastResult({ correct: false, feedback: 'Skipped, no XP awarded.', conceptId: quizConceptId.current, xp: 0 })
         setTimeout(() => {
@@ -565,6 +577,7 @@ export default function QuizHost({ lesson }: { lesson?: 'lantern' } = {}) {
   }
 
   function restartQuiz() {
+    setQuizDoneNext(null)
     setSubmitError(null)
     setSkipCount(0)
     setFinished(false)
@@ -721,7 +734,7 @@ export default function QuizHost({ lesson }: { lesson?: 'lantern' } = {}) {
               {quizRetakeAvailable ? (
                 <button type="button" onClick={startQuiz} className="border border-mathua-blue text-mathua-blue hover:bg-mathua-blue-faint rounded-none h-12 px-8 text-sm">Retake Quiz →</button>
               ) : (
-                <Link href="/learn" className="border border-mathua-blue text-mathua-blue hover:bg-mathua-blue-faint rounded-none h-12 px-8 text-sm inline-flex items-center">Keep learning →</Link>
+                <Link href={quizDoneNext?.href ?? '/learn'} className="border border-mathua-blue text-mathua-blue hover:bg-mathua-blue-faint rounded-none h-12 px-8 text-sm inline-flex items-center">{quizDoneNext?.label ?? 'Keep learning →'}</Link>
               )}
               <Link href="/profile" className="border border-mathua-border text-mathua-secondary hover:border-mathua-blue hover:text-mathua-blue rounded-none h-12 px-8 text-sm inline-flex items-center">Back to Profile →</Link>
             </div>
@@ -782,7 +795,7 @@ export default function QuizHost({ lesson }: { lesson?: 'lantern' } = {}) {
           )}
           {practice && <LanternClue {...practice} />}
           {practice?.model ? (
-            <button type="button" disabled={routineActionsLocked} onClick={() => void skipQuiz()} className="h-12 px-6 border border-mathua-blue disabled:opacity-50">Continue without scoring this one</button>
+            <button type="button" disabled={routineActionsLocked} onClick={() => void skipQuiz()} className="min-h-12 w-full sm:w-auto px-4 py-2 border border-mathua-blue text-sm text-center whitespace-normal break-words leading-snug disabled:opacity-50">Continue without scoring this one</button>
           ) : !quizLastResult ? (
             <>
               <form onSubmit={e => { e.preventDefault(); void submitQuizAnswerFn(false) }} className="flex flex-col sm:flex-row gap-3 min-w-0">
