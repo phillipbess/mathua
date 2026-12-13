@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, fireEvent } from '@testing-library/react'
+import { render, screen, fireEvent, within } from '@testing-library/react'
 import LessonEvidence from '../app/admin/users/LessonEvidence'
 import { authedFetch } from '../lib/auth'
 
@@ -72,5 +72,196 @@ describe('private lesson progress', () => {
     fireEvent.click(screen.getByRole('button'))
     expect(await screen.findByRole('alert')).toBeTruthy()
     expect(screen.queryByText(/first response/i)).toBeNull()
+  })
+
+  it('omits duplicated response in Why this task on day D and keeps 150 with its original 25 × 6 question in assessment results', async () => {
+    vi.mocked(authedFetch).mockResolvedValueOnce(Response.json({
+      dimensions: [
+        { dimension: 'calculation', status: 'demonstrated', attempts: 1, helped: 0, corrections: 0, question: 'What is 25 × 6?', first: '150' },
+        { dimension: 'reasoning', status: 'demonstrated', attempts: 1, helped: 0, corrections: 0, question: 'Which expression splits 5 rows of 26?', first: 'split,5 × 20: 100,5 × 6: 30' },
+        { dimension: 'application', status: 'demonstrated', attempts: 1, helped: 0, corrections: 0, question: '7 trays of 22 muffins?', first: '154' },
+      ],
+      decision: {
+        reason: 'The learner answered independently after demonstrating reasoning and application. The next wall changes the tens and uses familiar parts.',
+        question: '6 rows of 42 lights. How many lights altogether?',
+        assisted: false,
+        first: '150',
+      },
+    }))
+    render(<LessonEvidence student="day-d" />)
+    fireEvent.click(screen.getByRole('button', { name: 'View lesson progress' }))
+
+    const card = (await screen.findByRole('heading', { name: 'Why this task' })).parentElement!
+    expect(within(card).getByText('Next question')).toBeTruthy()
+    expect(within(card).getByText('6 rows of 42 lights. How many lights altogether?')).toBeTruthy()
+    expect(within(card).queryByText(/Previous check/i)).toBeNull()
+    expect(within(card).queryByText(/First response/i)).toBeNull()
+    expect(within(card).queryByText('150')).toBeNull()
+
+    const calcCard = screen.getByRole('heading', { name: 'Calculation · Demonstrated' }).parentElement!
+    expect(within(calcCard).getByText('What is 25 × 6?')).toBeTruthy()
+    expect(within(calcCard).getByText('First response · 150')).toBeTruthy()
+  })
+
+  it('never misattributes an unrelated 150 weekly example into Why this task when calculation prompt is missing', async () => {
+    vi.mocked(authedFetch)
+      .mockResolvedValueOnce(Response.json({
+        dimensions: [
+          { dimension: 'calculation', status: 'demonstrated', attempts: 1, helped: 0, corrections: 0, first: '150' },
+        ],
+        weekly: {
+          independent: 2,
+          correct: 2,
+          helped: 0,
+          corrections: 0,
+          example: {
+            question: 'Each of 5 boxes holds 30 pencils. How many pencils altogether?',
+            first: '150',
+            correct: true,
+            source: 'quiz',
+            date: '2026-12-13',
+          },
+          retention: { state: 'waiting', summary: 'A delayed retention check is still pending.' },
+          next: 'Practice multiplying two-digit numbers.',
+          ask: 'How did you split the rows?',
+          offline: 'Use equal rows.',
+        },
+        decision: {
+          reason: 'The next wall changes the tens and uses familiar parts.',
+          question: '6 rows of 42 lights. How many lights altogether?',
+          assisted: false,
+          first: '150',
+        },
+      }))
+      .mockResolvedValueOnce(Response.json({
+        dimensions: [
+          { dimension: 'calculation', status: 'demonstrated', attempts: 1, helped: 0, corrections: 0, question: 'What is 25 × 6?', first: '150' },
+        ],
+        decision: {
+          reason: 'The next wall changes the tens and uses familiar parts.',
+          question: '6 rows of 42 lights. How many lights altogether?',
+          assisted: false,
+          first: '   ',
+        },
+      }))
+
+    render(<LessonEvidence student="collision-and-missing" />)
+    fireEvent.click(screen.getByRole('button', { name: 'View lesson progress' }))
+    const card1 = (await screen.findByRole('heading', { name: 'Why this task' })).parentElement!
+    expect(within(card1).getByText('Next question')).toBeTruthy()
+    expect(within(card1).getByText('6 rows of 42 lights. How many lights altogether?')).toBeTruthy()
+    expect(within(card1).queryByText(/pencils/i)).toBeNull()
+    expect(within(card1).queryByText(/Previous check/i)).toBeNull()
+    expect(within(card1).queryByText(/First response/i)).toBeNull()
+    expect(screen.getByText('Each of 5 boxes holds 30 pencils. How many pencils altogether?')).toBeTruthy()
+    expect(screen.getByText('First response · 150 · Correct on first try')).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Hide lesson progress' }))
+    fireEvent.click(screen.getByRole('button', { name: 'View lesson progress' }))
+    const card2 = (await screen.findByRole('heading', { name: 'Why this task' })).parentElement!
+    expect(within(card2).getByText('Next question')).toBeTruthy()
+    expect(within(card2).getByText('6 rows of 42 lights. How many lights altogether?')).toBeTruthy()
+    expect(within(card2).queryByText(/First response/i)).toBeNull()
+  })
+
+  it('keeps assisted branches C and C2 clearly marked as requested clues and separate from upcoming prompts', async () => {
+    vi.mocked(authedFetch)
+      .mockResolvedValueOnce(Response.json({
+        dimensions: [
+          { dimension: 'calculation', status: 'unknown', attempts: 0, helped: 1, corrections: 0 },
+        ],
+        weekly: {
+          independent: 2,
+          correct: 2,
+          helped: 1,
+          corrections: 0,
+          example: { question: 'What is 25 × 6?', source: 'practice', assisted: true, correction: '150', date: '2026-12-13' },
+          retention: { state: 'waiting', summary: 'There is no delayed result on record yet.' },
+          next: 'Resume the saved check.',
+          ask: 'How could you split the row?',
+          offline: 'Use equal rows.',
+        },
+        decision: {
+          reason: 'The learner used a clue, so that answer counted as practice. The next check uses familiar facts with different numbers.',
+          question: 'What is 6 × 27?',
+          assisted: true,
+        },
+      }))
+      .mockResolvedValueOnce(Response.json({
+        dimensions: [
+          { dimension: 'calculation', status: 'unknown', attempts: 0, helped: 2, corrections: 0 },
+        ],
+        weekly: {
+          independent: 2,
+          correct: 2,
+          helped: 2,
+          corrections: 0,
+          example: { question: 'What is 27 × 6?', source: 'practice', assisted: true, correction: '162', date: '2026-12-13' },
+          retention: { state: 'waiting', summary: 'There is no delayed result on record yet.' },
+          next: 'An independent quiz is ready.',
+          ask: 'How could you split the row?',
+          offline: 'Use equal rows.',
+        },
+        decision: {
+          reason: 'The learner asked for help. That answer counted as practice and earned no independent credit.',
+          assisted: true,
+        },
+      }))
+
+    render(<LessonEvidence student="assisted-c" />)
+    fireEvent.click(screen.getByRole('button', { name: 'View lesson progress' }))
+
+    expect(await screen.findByText('Practice · requested a clue (unscored) · 2026-12-13')).toBeTruthy()
+    expect(screen.getByText('Answer after requested clue · 150 (unscored)')).toBeTruthy()
+    expect(screen.queryByText(/Automatic correction/i)).toBeNull()
+
+    const cardC = screen.getByRole('heading', { name: 'Why this task' }).parentElement!
+    const textC = cardC.textContent ?? ''
+    expect(within(cardC).getByText('Requested a clue on the previous item (unscored practice).')).toBeTruthy()
+    expect(within(cardC).getByText('Next question')).toBeTruthy()
+    expect(within(cardC).getByText('What is 6 × 27?')).toBeTruthy()
+    expect(textC.indexOf('Requested a clue')).toBeLessThan(textC.indexOf('What is 6 × 27?'))
+    expect(within(cardC).queryByText(/First response/i)).toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Hide lesson progress' }))
+    fireEvent.click(screen.getByRole('button', { name: 'View lesson progress' }))
+
+    expect(await screen.findByText('Answer after requested clue · 162 (unscored)')).toBeTruthy()
+    const cardC2 = screen.getByRole('heading', { name: 'Why this task' }).parentElement!
+    expect(within(cardC2).getByText('Requested a clue (unscored practice).')).toBeTruthy()
+    expect(within(cardC2).queryByText('Next question')).toBeNull()
+    expect(within(cardC2).queryByText(/First response/i)).toBeNull()
+  })
+
+  it('distinguishes automatic correction after a miss from a requested clue while keeping independent evidence clear', async () => {
+    vi.mocked(authedFetch).mockResolvedValueOnce(Response.json({
+      dimensions: [
+        { dimension: 'calculation', status: 'demonstrated', attempts: 3, helped: 0, corrections: 1, question: 'What is 3 × 29?', first: '87' },
+      ],
+      weekly: {
+        independent: 8,
+        correct: 7,
+        helped: 0,
+        corrections: 1,
+        example: { question: 'What is 3 × 28?', first: '1', correct: false, assisted: false, correction: '84', source: 'quiz', date: '2026-12-13' },
+        retention: { state: 'waiting', summary: 'A delayed retention check is still pending.' },
+        next: 'Learn Four-digit addition.',
+        ask: 'How did you split 28?',
+        offline: 'Use equal rows.',
+      },
+    }))
+    render(<LessonEvidence student="case-e" />)
+    fireEvent.click(screen.getByRole('button', { name: 'View lesson progress' }))
+
+    expect(await screen.findByText('Quiz · independent · 2026-12-13')).toBeTruthy()
+    expect(screen.getByText('First response · 1 · Missed on first try')).toBeTruthy()
+    expect(screen.getByText('Retry after first try · 84')).toBeTruthy()
+    expect(screen.getByText('Automatic correction after a miss. No clue was requested.')).toBeTruthy()
+    expect(screen.queryByText(/Requested a clue/i)).toBeNull()
+
+    expect(screen.getByRole('heading', { name: 'Calculation · Demonstrated' })).toBeTruthy()
+    expect(screen.getByText('3 independent · 0 with a clue · 1 corrected')).toBeTruthy()
+    expect(screen.getByText('What is 3 × 29?')).toBeTruthy()
+    expect(screen.getByText('First response · 87')).toBeTruthy()
   })
 })

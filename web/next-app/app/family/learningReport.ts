@@ -1,0 +1,182 @@
+export type DimensionKey = 'component' | 'calculation' | 'reasoning' | 'application'
+
+export type Dimension = {
+  dimension: DimensionKey
+  status: 'unknown' | 'demonstrated' | 'missed'
+  attempts: number
+  helped: number
+  corrections: number
+  date?: string
+  question?: string
+  first?: string
+}
+
+export type Decision = {
+  reason: string
+  question?: string
+  assisted: boolean
+  first?: string
+}
+
+export type Example = {
+  question: string
+  first?: string
+  correct?: boolean
+  assisted?: boolean
+  correction?: string
+  source: 'quiz' | 'review' | 'practice'
+  date?: string
+}
+
+export type WeeklyRetention = {
+  state: 'waiting' | 'early' | 'retained' | 'needs_check'
+  summary: string
+  previous?: Example
+  latest?: Example
+  next_due?: string
+}
+
+export type Weekly = {
+  window_start: string
+  as_of: string
+  independent: number
+  correct: number
+  helped: number
+  corrections: number
+  example?: Example
+  method?: string
+  retention: WeeklyRetention
+  next: string
+  ask: string
+  offline: string
+}
+
+export type OwnerControls = {
+  paused_until?: string
+  placement_seeded?: boolean
+}
+
+export type EvidenceResponse = {
+  dimensions?: Dimension[]
+  decision?: Decision
+  weekly?: Weekly
+  controls?: OwnerControls
+}
+
+// A family report is a read-only view of the quiz, review and practice
+// evidence. Mathua supplies the outcomes, delays and current assignment.
+const solved: Record<DimensionKey, string> = {
+  calculation: 'solved a calculation',
+  component: 'multiplied by tens',
+  reasoning: 'matched each part of a split to its count',
+  application: 'solved a story problem',
+}
+const focus: Record<DimensionKey, string> = {
+  calculation: 'the calculation',
+  component: 'multiplying by tens',
+  reasoning: 'matching each part of a split to its count',
+  application: 'solving a story problem',
+}
+
+function count(n: number) {
+  return Number.isSafeInteger(n) && n >= 0
+}
+
+export function completeHistory(items?: Dimension[], weekly?: Weekly | null): weekly is Weekly {
+  if (!items?.length || !weekly || !weekly.window_start || !weekly.as_of) return false
+  if (!Number.isFinite(Date.parse(weekly.window_start)) || !Number.isFinite(Date.parse(weekly.as_of))) return false
+  return [weekly.independent, weekly.correct, weekly.helped, weekly.corrections].every(count)
+    && weekly.correct <= weekly.independent
+    && !!weekly.retention?.summary && ['waiting', 'early', 'retained', 'needs_check'].includes(weekly.retention.state)
+    && items.every(row => Object.hasOwn(solved, row.dimension)
+      && [row.attempts, row.helped, row.corrections].every(count)
+      && (row.attempts === 0 ? row.status === 'unknown' : ['demonstrated', 'missed'].includes(row.status)))
+}
+
+export function overview(items: Dimension[], weekly: Weekly) {
+  const yes = items.find(item => item.status === 'demonstrated' && item.attempts > 0)
+  const missed = items.find(item => item.status === 'missed' && item.attempts > 0)
+  const guided = items.find(item => !item.attempts && item.helped)
+  const untried = items.find(item => !item.attempts)
+  const later = weekly.retention
+  const date = yes?.date && Number.isFinite(Date.parse(yes.date))
+    ? new Date(yes.date).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' })
+    : ''
+  const skill = yes
+    ? 'The learner ' + solved[yes.dimension] + ' independently on ' + (date || 'the latest quiz for this skill') + '.'
+    : later.latest?.correct && !later.latest.assisted
+      ? 'The learner solved a fresh calculation independently on review.'
+      : 'There is not enough independent evidence yet to identify a strength.'
+  let priority: string
+  if (!yes && !missed && !guided && !later.latest) {
+    priority = 'An independent answer will help identify what to check next.'
+  } else if (later.state === 'needs_check') {
+    priority = later.summary
+  } else if (missed) {
+    priority = 'The latest quiz answer for ' + focus[missed.dimension] + ' was incorrect. One answer cannot explain why.'
+  } else if (guided) {
+    priority = 'A fresh question can check ' + focus[guided.dimension] + ' without a clue.'
+  } else if (untried) {
+    priority = 'An independent quiz has yet to check ' + focus[untried.dimension] + '.'
+  } else if (later.state === 'retained') {
+    priority = 'These results alone do not identify a gap. The delayed check covers calculation only.'
+  } else {
+    priority = later.summary
+  }
+  return { skill, priority }
+}
+
+// Only allow one already displayed snapshot to leave the application. The
+// rolling window clock will move between reads. Any changed fact requires
+// reopening the report. The decision's pending question is private.
+export function sameSnapshot(items: Dimension[], weekly: Weekly, decision: Decision | null, fresh: EvidenceResponse) {
+  if (!fresh.controls || !completeHistory(fresh.dimensions, fresh.weekly)) return false
+  const facts = (w: Weekly) => ({ ...w, window_start: undefined, as_of: undefined })
+  return JSON.stringify(items) === JSON.stringify(fresh.dimensions)
+    && JSON.stringify(facts(weekly)) === JSON.stringify(facts(fresh.weekly))
+    && (decision?.reason ?? '') === (fresh.decision?.reason ?? '')
+    && Boolean(decision?.assisted) === Boolean(fresh.decision?.assisted)
+}
+
+export function utcStamp(raw: string) {
+  return new Date(raw).toISOString().slice(0, 16).replace('T', ' ')
+}
+
+// Create a standalone document with no scripts, external assets, form
+// values or copied markup. Only explicitly selected lines become text.
+export function readableCopy(panel: HTMLElement) {
+  const output = document.implementation.createHTMLDocument('Nightfall · Learning report')
+  const csp = output.createElement('meta')
+  csp.httpEquiv = 'Content-Security-Policy'
+  csp.content = "default-src 'none'; style-src 'unsafe-inline'"
+  const charset = output.createElement('meta')
+  charset.setAttribute('charset', 'utf-8')
+  const viewport = output.createElement('meta')
+  viewport.name = 'viewport'
+  viewport.content = 'width=device-width, initial-scale=1'
+  output.documentElement.lang = 'en'
+  const style = output.createElement('style')
+  style.textContent = [
+    'body{color:#172843;background:#fffdf8;max-width:43rem;margin:2rem auto;padding:0 5%;font:17px/1.5 system-ui,sans-serif;overflow-wrap:anywhere}',
+    'h1,h2{font:normal 2rem/1.12 Georgia,serif;margin:0 0 .35em}h2{font-size:1.5rem}',
+    'h3{font-size:1rem;margin:0;color:#11585b}p{margin:.25rem 0}',
+    'section{padding:.9rem 0;border-top:1px solid #c2b9a5;break-inside:avoid}',
+    '.work{break-before:page}section:first-child{border-top:4px solid #18645f}blockquote{margin:.4rem 0;font-weight:600}',
+    '@media print{body{margin:0;padding:0;font-size:11pt;background:white}*{color:#111!important}section{padding:6pt 0}h1,h2,h3{break-after:avoid}}',
+  ].join('\n')
+  output.head.prepend(charset, csp, viewport, style)
+  for (const group of panel.querySelectorAll('[data-report-block]')) {
+    const part = output.createElement('section')
+    if (group.hasAttribute('data-work-heading')) part.className = 'work'
+    for (const line of group.querySelectorAll(':scope > [data-report-text]')) {
+      const tag = line.getAttribute('data-report-text') || 'p'
+      if (!['h1', 'h2', 'h3', 'p', 'blockquote'].includes(tag) || !line.textContent?.trim()) continue
+      const text = output.createElement(tag)
+      text.textContent = line.textContent.trim()
+      part.append(text)
+    }
+    if (part.childElementCount) output.body.append(part)
+  }
+  if (!output.querySelector('h1')) throw new Error('Report unavailable')
+  return new Blob(['<!doctype html>\n', output.documentElement.outerHTML], { type: 'text/html;charset=utf-8' })
+}

@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/react'
 import ReviewHost from '../app/review/ReviewHost'
 import { startReviewSession, submitReviewAnswer } from '../lib/api'
@@ -42,7 +42,10 @@ function result(correct: boolean, xp: number) {
   }
 }
 
+afterEach(() => { vi.unstubAllEnvs() })
+
 beforeEach(() => {
+  vi.stubEnv('MATHUA_GRADE4', '0')
   vi.mocked(startReviewSession).mockResolvedValue({ student_id: 's1', session_id: 'r1', question: Q1 })
   vi.mocked(submitReviewAnswer).mockReset()
 })

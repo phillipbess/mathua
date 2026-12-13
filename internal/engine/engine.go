@@ -996,8 +996,9 @@ func (e *Engine) NextReviewQuestion(sessionID, studentID string) (*Question, err
 	// Interleaving normally avoids the just-served concept. If the
 	// scheduler still has a due product after a miss and there is no
 	// other due task, offer one fresh confirmation in the same run.
-	if next == nil && e.grade4 && as.lastConceptID == quiz.LanternConcept &&
-		as.lastResult != nil && !as.lastResult.Correct && as.sessionReview == 1 {
+	confirmProduct := e.grade4 && as.lastConceptID == quiz.LanternConcept &&
+		as.lastResult != nil && !as.lastResult.Correct && as.sessionReview == 1
+	if next == nil && confirmProduct {
 		next = e.sched.NextReview(snapshots, "")
 	}
 	if next == nil {
@@ -1020,6 +1021,11 @@ func (e *Engine) NextReviewQuestion(sessionID, studentID string) (*Question, err
 			return nil, ErrNoFreshReview
 		}
 		prob = arithmetic.MultiplicationProblem(product.Width, product.Rows)
+		if confirmProduct {
+			// Keep the working on the served item. It survives reopen and is
+			// recorded with the attempt, but only appears after the answer.
+			prob.Explanation = product.ReviewExplanation(prob.Answer)
+		}
 	} else {
 		prob, err = e.registry.GenerateContext(next.Concept.ID, ctx)
 		if err != nil {

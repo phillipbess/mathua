@@ -2,6 +2,7 @@ package server
 
 import (
 	"net/http"
+	"time"
 
 	"github.com/chuma-beep/mathua/internal/quiz"
 	"github.com/chuma-beep/mathua/internal/storage"
@@ -16,6 +17,7 @@ type lanternDimensionNote struct {
 	Helped      int                   `json:"helped"`
 	Corrections int                   `json:"corrections"`
 	Question    string                `json:"question,omitempty"`
+	Date        string                `json:"date,omitempty"`
 	First       string                `json:"first,omitempty"`
 }
 
@@ -35,6 +37,9 @@ func (s *Server) lanternEvidenceNotes(id string) ([]lanternDimensionNote, error)
 		if latest, found := evidence[dim]; found {
 			note.Question = parentQuestion(latest.Question)
 			note.First = latest.Answer
+			if !latest.Timestamp.IsZero() {
+				note.Date = latest.Timestamp.UTC().Format(time.DateOnly)
+			}
 			note.Status = "missed"
 			if latest.Correct {
 				note.Status = "demonstrated"

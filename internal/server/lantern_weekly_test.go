@@ -1,12 +1,38 @@
 package server
 
 import (
+	"regexp"
 	"testing"
 	"time"
 
 	"github.com/chuma-beep/mathua/internal/quiz"
 	"github.com/chuma-beep/mathua/internal/storage"
 )
+
+// Check report copy only. Never rewrite a learner's own submitted words.
+func checkLearnerCopy(t *testing.T, copy ...string) {
+	t.Helper()
+	gendered := regexp.MustCompile(`(?i)\b(she|her|hers|he|him|his|girl|boy|daughter|son)\b`)
+	for _, text := range copy {
+		if gendered.MatchString(text) {
+			t.Errorf("report addresses the learner by gender: %q", text)
+		}
+	}
+}
+
+func TestGrade4WeeklySavedWording(t *testing.T) {
+	for _, task := range []quiz.ProductTask{
+		{Origin: 9, Reason: "She answered without help."},
+		{AfterClue: true, Reason: "She used a clue."},
+	} {
+		before := task.Reason
+		reason := task.ReportReason()
+		checkLearnerCopy(t, reason)
+		if reason == "" || task.Reason != before {
+			t.Fatal("missing explanation or changed saved wording")
+		}
+	}
+}
 
 func TestGrade4WeeklyBoundaries(t *testing.T) {
 	now := time.Date(2026, time.March, 15, 13, 0, 0, 0, time.UTC)
@@ -20,6 +46,9 @@ func TestGrade4WeeklyBoundaries(t *testing.T) {
 		later.Source = "quiz"
 		later.Question = `\(27 \times 6 = ?\)`
 		got := summarizeLantern([]storage.AttemptEntry{learned, later}, nil, now)
+		if got.WindowStart != "2026-03-08T13:00:00Z" || got.AsOf != "2026-03-15T13:00:00Z" {
+			t.Errorf("report window disagrees with count boundaries: %+v", got)
+		}
 		if got.Retention.Summary != "A delayed retention check is still pending." {
 			t.Errorf("misleading status %q", got.Retention.Summary)
 		}
@@ -44,6 +73,7 @@ func TestGrade4WeeklyBoundaries(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got := summarizeLantern(history, tc.seen, now)
+			checkLearnerCopy(t, got.Retention.Summary, got.Ask, got.Offline)
 			if got.Retention.State != tc.state || got.Independent != tc.count || got.Correct != tc.count || got.Method != "" {
 				t.Fatal(got)
 			}
@@ -52,6 +82,7 @@ func TestGrade4WeeklyBoundaries(t *testing.T) {
 	miss := check
 	miss.ID, miss.SessionID, miss.Question, miss.Answer, miss.Timestamp, miss.Correct = 3, "late", "6 × 28 = ?", "148", now, false
 	report := summarizeLantern(append(history, miss), []lanternExposure{x, {ReviewSession: miss.SessionID, Question: miss.Question}}, now)
+	checkLearnerCopy(t, report.Retention.Summary)
 	if report.Retention.State != "needs_check" || report.Retention.Latest.First != "148" || report.Independent != 2 || report.Correct != 1 {
 		t.Fatal(report)
 	}
@@ -76,8 +107,9 @@ func TestGrade4WeeklyMethod(t *testing.T) {
 	before := captureGrade4Storage(t, h.app, a.ID)
 	page := lanternPage{Step: "done", Items: map[string]lanternItemRecord{
 		"wall":     {Method: "older", MethodAt: time.Now().Add(-8 * 24 * time.Hour).UnixNano()},
-		"transfer": {Method: "I split the row into tens and extras", MethodAt: time.Now().Add(-time.Hour).UnixNano()},
-		"other":    {Method: "not dated"},
+		"transfer": {Done: true, Method: "I split the row into tens and extras", MethodAt: time.Now().Add(-time.Hour).UnixNano()},
+		"other":    {Done: true, Method: "not dated"},
+		"stretch":  {Method: "unfinished scratch note", MethodAt: time.Now().Add(-time.Minute).UnixNano()},
 	}}
 	if err := h.app.saveLanternPage(a.ID, page); err != nil {
 		t.Fatal(err)

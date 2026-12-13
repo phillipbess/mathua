@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises'
 import { expect, test, type Page } from '@playwright/test'
 
 async function asLearner(page: Page, code: string) {
@@ -196,11 +197,36 @@ test('a parent can read this learner only, without replacing the guest session',
   await expect(page.getByText(/Could not open parent access/)).toBeVisible()
   await password.fill(process.env.GRADE4_TEST_PARENT_PW!)
   await submit.tap()
-  await page.getByRole('button', { name: 'View lesson progress' }).tap()
+  await page.getByRole('button', { name: 'Open learning report' }).tap()
   const note = page.getByRole('region', { name: 'Lantern lesson progress' })
   await expect(note.getByText('This week', { exact: true })).toBeVisible()
   await expect(note).not.toContainText(id)
+  const heading = note.getByRole('heading', { name: 'Two-digit multiplication' })
+  await expect(heading).toBeVisible()
+  const summary = note.getByRole('region', { name: 'Learning summary' })
+  await expect(summary).toContainText('Next from Mathua')
+  await expect(summary).not.toContainText(/\b(she|her|hers|he|his|him)\b/i)
   await photo(page, 'parent-390')
+  const download = page.waitForEvent('download')
+  await note.getByRole('button', { name: 'Download report' }).press('Enter')
+  const report = await download
+  expect(report.suggestedFilename()).toBe('learning-report.html')
+  const html = await readFile(await report.path(), 'utf8')
+  expect(html).toContain('Two-digit multiplication')
+  expect(html).toContain('First response · 150')
+  for (const value of [id, token, 'localparent', 'Owner controls', 'Next question', 'Shared method', 'password', '<script']) {
+    expect(html).not.toContain(value)
+  }
+  await report.delete()
+  await page.emulateMedia({ media: 'print' })
+  await expect(note.getByText('First response · 150', { exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Lock', includeHidden: true })).toBeHidden()
+  await expect(note.getByText('Owner controls')).toBeHidden()
+  await page.pdf({ path: 'test-results/experience-parent-print.pdf', format: 'Letter', displayHeaderFooter: false })
+  await page.emulateMedia({ media: 'screen' })
+  await note.getByRole('button', { name: 'Show supporting work' }).tap()
+  await expect(note.getByText('First response · 150', { exact: true })).toBeVisible()
+  await photo(page, 'parent-expanded-390')
   const stored = await page.evaluate(() => [localStorage.getItem('mathua_guest_id'), localStorage.getItem('mathua_guest_token'), localStorage.getItem('mathua_token'), localStorage.getItem('mathua_user')])
   expect(stored).toEqual([id, token, null, null])
   // Check locking separately from navigation so a replacement page

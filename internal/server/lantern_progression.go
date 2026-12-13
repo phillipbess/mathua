@@ -155,15 +155,15 @@ func (s *Server) productDecisionFor(id string) (*productDecision, error) {
 			continue
 		}
 		if ex.Clue != nil {
-			return &productDecision{Reason: "She asked for help. That answer was practice and earned no independent credit.", Assisted: true}, nil
+			return &productDecision{Reason: "The learner asked for help. That answer counted as practice and earned no independent credit.", Assisted: true}, nil
 		}
 		if latest.Question != ex.Question {
-			return &productDecision{Reason: ex.Product.Reason, Question: fmt.Sprintf("What is %d × %d?", ex.Product.Rows, ex.Product.Width), Assisted: ex.Product.AfterClue}, nil
+			return &productDecision{Reason: ex.Product.ReportReason(), Question: fmt.Sprintf("What is %d × %d?", ex.Product.Rows, ex.Product.Width), Assisted: ex.Product.AfterClue}, nil
 		}
 		break
 	}
 	if p.Stretch != nil && p.Stretch.Origin == latest.ID {
-		return &productDecision{Reason: p.Stretch.Reason, Question: fmt.Sprintf("%d rows of %d lights. How many lights altogether?", p.Rows, p.Width), First: latest.Answer}, nil
+		return &productDecision{Reason: p.Stretch.ReportReason(), Question: fmt.Sprintf("%d rows of %d lights. How many lights altogether?", p.Rows, p.Width), First: latest.Answer}, nil
 	}
 	return nil, nil
 }

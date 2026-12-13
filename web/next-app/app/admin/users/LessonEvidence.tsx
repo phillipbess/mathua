@@ -4,66 +4,11 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { API_BASE } from '../../../lib/api'
 import { authedFetch } from '../../../lib/auth'
 
-type DimensionKey = 'component' | 'calculation' | 'reasoning' | 'application'
-
-type Dimension = {
-  dimension: DimensionKey
-  status: 'unknown' | 'demonstrated' | 'missed'
-  attempts: number
-  helped: number
-  corrections: number
-  question?: string
-  first?: string
-}
-
-type Decision = {
-  reason: string
-  question?: string
-  assisted: boolean
-  first?: string
-}
-
-type Example = {
-  question: string
-  first?: string
-  correct?: boolean
-  assisted?: boolean
-  correction?: string
-  source: 'quiz' | 'review' | 'practice'
-  date?: string
-}
-
-type WeeklyRetention = {
-  state: 'waiting' | 'early' | 'retained' | 'needs_check'
-  summary: string
-  latest?: Example
-  next_due?: string
-}
-
-type Weekly = {
-  independent: number
-  correct: number
-  helped: number
-  corrections: number
-  example?: Example
-  method?: string
-  retention: WeeklyRetention
-  next: string
-  ask: string
-  offline: string
-}
-
-type OwnerControls = {
-  paused_until?: string
-  placement_seeded?: boolean
-}
-
-type EvidenceResponse = {
-  dimensions?: Dimension[]
-  decision?: Decision
-  weekly?: Weekly
-  controls?: OwnerControls
-}
+import {
+  completeHistory, overview, readableCopy, sameSnapshot, utcStamp,
+  type Decision, type Dimension, type DimensionKey, type EvidenceResponse,
+  type Example, type OwnerControls, type Weekly, type WeeklyRetention,
+} from '../../family/learningReport'
 
 type ControlAction = 'pause' | 'resume' | 'clear_placement' | 'export'
 
@@ -71,11 +16,6 @@ type ControlBody = {
   student_id: string
   action: ControlAction
   until?: string
-}
-
-type ControlsActionResponse = {
-  controls?: OwnerControls
-  weekly?: Weekly
 }
 
 const label: Record<DimensionKey, string> = {
@@ -122,11 +62,13 @@ function formatFirstResponse(raw?: string): string {
 }
 
 function formatExampleSource(example: Example): string {
-  if (example.source === 'practice') return 'Practice (unscored)'
-  if (example.source === 'review') {
-    return example.assisted ? 'Delayed review · with a clue' : 'Delayed review · independent'
+  if (example.source === 'practice') {
+    return example.assisted ? 'Practice · requested a clue (unscored)' : 'Practice (unscored)'
   }
-  return example.assisted ? 'Quiz · with a clue' : 'Quiz · independent'
+  if (example.source === 'review') {
+    return example.assisted ? 'Delayed review · requested a clue' : 'Delayed review · independent'
+  }
+  return example.assisted ? 'Quiz · requested a clue' : 'Quiz · independent'
 }
 
 function formatRecentHeading(example: Example): string {
@@ -174,12 +116,17 @@ function ExampleRecord({ heading, example }: { heading: string; example: Example
   const sourceText = formatExampleSource(example)
   const metaText = date ? `${sourceText} · ${date}` : sourceText
   const isPractice = example.source === 'practice'
+  const isAutoCorrection = !isPractice && !example.assisted && example.correct === false && Boolean(retry)
 
   let outcomeLine = ''
   if (isPractice) {
-    if (first) outcomeLine = `Practice response · ${first} (unscored)`
+    if (first) {
+      outcomeLine = example.assisted
+        ? `Practice response (requested a clue) · ${first} (unscored)`
+        : `Practice response · ${first} (unscored)`
+    }
   } else if (example.assisted) {
-    if (first) outcomeLine = `First response (with a clue) · ${first}`
+    if (first) outcomeLine = `First response (requested a clue) · ${first}`
   } else {
     const statusText = typeof example.correct === 'boolean'
       ? (example.correct ? 'Correct on first try' : 'Missed on first try')
@@ -194,13 +141,20 @@ function ExampleRecord({ heading, example }: { heading: string; example: Example
   }
 
   return (
-    <div className="space-y-1 min-w-0 break-words">
-      <p className="font-medium">{heading}</p>
-      <p className="text-mathua-secondary">{metaText}</p>
-      <blockquote className="break-words">{question}</blockquote>
-      {outcomeLine && <p>{outcomeLine}</p>}
+    <div data-report-block="" className="space-y-1 min-w-0 break-words">
+      <p data-report-text="h3" className="font-medium">{heading}</p>
+      <p data-report-text="" className="text-mathua-secondary">{metaText}</p>
+      <blockquote data-report-text="blockquote" className="break-words">{question}</blockquote>
+      {outcomeLine && <p data-report-text="">{outcomeLine}</p>}
       {retry && (
-        <p>{isPractice ? `Practice retry · ${retry} (unscored)` : `Retry after first try · ${retry}`}</p>
+        <p data-report-text="">
+          {isPractice
+            ? (example.assisted ? `Answer after requested clue · ${retry} (unscored)` : `Practice retry · ${retry} (unscored)`)
+            : `Retry after first try · ${retry}`}
+        </p>
+      )}
+      {isAutoCorrection && (
+        <p data-report-text="" className="text-mathua-secondary">Automatic correction after a miss. No clue was requested.</p>
       )}
     </div>
   )
@@ -208,6 +162,10 @@ function ExampleRecord({ heading, example }: { heading: string; example: Example
 
 export default function LessonEvidence({ student, parentToken }: { student: string; parentToken?: string }) {
   const pauseInputId = useId()
+  const workId = useId()
+  const panel = useRef<HTMLDivElement>(null)
+  const [expanded, setExpanded] = useState(false)
+  const family = Boolean(parentToken)
   const [items, setItems] = useState<Dimension[]>()
   const [decision, setDecision] = useState<Decision | null>(null)
   const [weekly, setWeekly] = useState<Weekly | null>(null)
@@ -229,6 +187,7 @@ export default function LessonEvidence({ student, parentToken }: { student: stri
     activeStudentRef.current = student
     requestSeqRef.current += 1
     setItems(undefined)
+    setExpanded(false)
     setDecision(null)
     setWeekly(null)
     setControls(null)
@@ -241,13 +200,14 @@ export default function LessonEvidence({ student, parentToken }: { student: stri
     setPauseUntil(utcDateOffset(7))
     setBusy(false)
     setError(false)
-  }, [student])
+  }, [student, parentToken])
 
   useEffect(() => () => {
     requestSeqRef.current += 1
   }, [])
 
   async function toggle() {
+    setExpanded(false)
     if (items) {
       requestSeqRef.current += 1
       setItems(undefined)
@@ -282,6 +242,7 @@ export default function LessonEvidence({ student, parentToken }: { student: stri
         },
         body: JSON.stringify({ student_id: targetStudent }),
         cache: 'no-store',
+        ...(parentToken ? { withoutSession: true } : {}),
       })
       if (!response.ok) throw new Error('Lesson progress unavailable')
       const data = await response.json() as EvidenceResponse
@@ -322,7 +283,7 @@ export default function LessonEvidence({ student, parentToken }: { student: stri
     }
   }
 
-  async function runControl(action: ControlAction) {
+  async function runControl(action: ControlAction, format: 'json' | 'html' | 'print' = 'json') {
     if (controlBusy || !items || !controls) return
     const targetStudent = student
     const body: ControlBody = {
@@ -352,25 +313,37 @@ export default function LessonEvidence({ student, parentToken }: { student: stri
         },
         body: JSON.stringify(body),
         cache: 'no-store',
+        ...(parentToken ? { withoutSession: true } : {}),
       })
       if (!response.ok) throw new Error('Control action failed')
-      const payload = await response.json() as ControlsActionResponse
+      const payload = await response.json() as EvidenceResponse
       if (seq !== requestSeqRef.current || activeStudentRef.current !== targetStudent) return
 
       if (action === 'export') {
-        const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' })
+        const readable = format !== 'json'
+        if (readable && (!parentToken || !panel.current || !weekly || !sameSnapshot(items, weekly, decision, payload))) {
+          setControlError('The report has changed. Close and reopen it before saving.')
+          return
+        }
+        if (format === 'print') {
+          window.print()
+          return
+        }
+        const blob = readable ? readableCopy(panel.current!) : new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' })
         const url = URL.createObjectURL(blob)
         try {
           const link = document.createElement('a')
           link.href = url
-          link.download = 'math-progress.json'
+          link.download = readable ? 'learning-report.html' : 'math-progress.json'
           document.body.appendChild(link)
           link.click()
           link.remove()
         } finally {
           URL.revokeObjectURL(url)
         }
-        setControlNotice('Private learning record downloaded as math-progress.json.')
+        setControlNotice(readable
+          ? 'Learning report saved as learning-report.html. Keep it private.'
+          : 'Private learning record downloaded as math-progress.json.')
         return
       }
 
@@ -412,7 +385,9 @@ export default function LessonEvidence({ student, parentToken }: { student: stri
     }
   }
 
-  const decisionFirst = decision ? formatFirstResponse(decision.first) : ''
+  const ready = family && completeHistory(items, weekly)
+  const summary = ready && items && weekly ? overview(items, weekly) : null
+  const decisionQuestion = decision?.question?.trim() ?? ''
   const weeklyMethod = weekly?.method?.trim() ?? ''
   const weeklyNextDue = weekly?.retention.next_due?.trim() ?? ''
   const rawWeeklyNext = weekly?.next?.trim() ?? ''
@@ -437,79 +412,160 @@ export default function LessonEvidence({ student, parentToken }: { student: stri
   )
 
   return <div className="mt-2 text-sm min-w-0">
-    <button type="button" className="min-h-11 text-mathua-blue underline underline-offset-4"
+    <button type="button" className="report-no-print min-h-11 text-mathua-blue underline underline-offset-4"
       disabled={busy} aria-expanded={!!items} onClick={toggle}>
-      {busy ? 'Opening progress…' : items ? 'Hide lesson progress' : 'View lesson progress'}
+      {busy ? 'Opening progress…' : family
+        ? (items ? 'Close learning report' : 'Open learning report')
+        : (items ? 'Hide lesson progress' : 'View lesson progress')}
     </button>
     {error && <p role="alert">Could not open this private record. Try again.</p>}
     {items && <section aria-label="Lantern lesson progress" className="space-y-3 break-words w-full max-w-md min-w-0 whitespace-normal">
-      <p className="text-mathua-secondary">Latest independent result in each skill. Help and corrections are shown separately.</p>
-      {weekly && (
-        <div className="border-l-2 border-mathua-border pl-3 space-y-2 min-w-0 break-words">
-          <h3 className="font-semibold">This week</h3>
-          {weekly.independent > 0 ? (
-            <p>{weekly.correct} of {weekly.independent} independent correct · {weekly.helped} with a clue · {weekly.corrections} corrected</p>
-          ) : weeklyPracticeOnly ? (
-            <p>{weekly.helped} with a clue · {weekly.corrections} corrected</p>
-          ) : null}
-          {weeklyPracticeOnly ? (
-            <p className="text-mathua-secondary">Only practice or guided work this week.</p>
-          ) : weekly.independent === 0 ? (
-            <p className="text-mathua-secondary">No independent checks this week.</p>
-          ) : null}
-          {showRecentExample && weekly.example && (
-            <ExampleRecord heading={formatRecentHeading(weekly.example)} example={weekly.example} />
+      <div ref={panel} data-report-panel={family && ready ? 'multiplication' : undefined}>
+        {family && !ready && (
+          <p role="alert">The learning history is incomplete. Reopen the report to check for missing results.</p>
+        )}
+        {family && summary && weekly && (
+          <>
+            <div role="region" aria-label="Learning summary" data-learning-summary="">
+              <div data-report-block="" data-scope="">
+                <p data-report-text="">Nightfall · Learning report</p>
+                <h2 data-report-text="h1">Two-digit multiplication</h2>
+                <p data-report-text="">One lesson · {utcStamp(weekly.window_start)} to {utcStamp(weekly.as_of)} UTC</p>
+                <p data-report-text="" data-generated="">Generated {utcStamp(weekly.as_of)} UTC · The Lantern Observatory</p>
+              </div>
+              <div data-report-block="" data-counts="">
+                <h3 data-report-text="h2">This week</h3>
+                <p data-report-text="">{weekly.independent
+                  ? weekly.correct + ' of ' + weekly.independent + ' correct independently'
+                  : 'No independent checks this week.'}</p>
+                {(weekly.independent > 0 || weeklyPracticeOnly) && <p data-report-text="">
+                  {weekly.helped} with a clue · {weekly.corrections} corrected
+                </p>}
+              </div>
+              <div data-report-block="">
+                <h3 data-report-text="h3">What the learner showed</h3>
+                <p data-report-text="">{summary.skill}</p>
+              </div>
+              <div data-report-block="">
+                <h3 data-report-text="h3">What still needs checking</h3>
+                <p data-report-text="">{summary.priority}</p>
+                {weekly.retention.summary !== summary.priority && <p data-report-text="">{weekly.retention.summary}</p>}
+                {weeklyNextDue && <p data-report-text="">Review due · {weeklyNextDue} UTC</p>}
+              </div>
+              <div data-report-block="" data-next="">
+                <h3 data-report-text="h3">Next from Mathua</h3>
+                <p data-report-text="">{weeklyNext || 'The next assignment is unavailable. Reopen the report to check again.'}</p>
+                {decision && !controls?.paused_until && !pauseChanged && <p data-report-text="">{decision.reason}</p>}
+              </div>
+              {weeklyAsk && <div data-report-block="">
+                <h3 data-report-text="h3">Ask at home</h3>
+                <p data-report-text="">{weeklyAsk}</p>
+                {weeklyOffline && <p data-report-text="">{weeklyOffline}</p>}
+              </div>}
+            </div>
+            <div className="report-no-print" data-report-actions="">
+              <button type="button" aria-expanded={expanded} aria-controls={workId} onClick={() => setExpanded(!expanded)}>
+                {expanded ? 'Hide supporting work' : 'Show supporting work'}
+              </button>
+              {controls && <>
+                <button type="button" disabled={controlBusy} onClick={() => { void runControl('export', 'html') }}>Download report</button>
+                <button type="button" disabled={controlBusy} onClick={() => { void runControl('export', 'print') }}>Print or save PDF</button>
+              </>}
+            </div>
+          </>
+        )}
+        {(!family || ready) && <div id={workId} data-work={family ? '' : undefined} hidden={family && !expanded} className="space-y-3">
+          {!family && <p className="text-mathua-secondary">Latest independent result in each skill. Help and corrections are shown separately.</p>}
+          {weekly && (
+            <div className="border-l-2 border-mathua-border pl-3 space-y-2 min-w-0 break-words">
+              {!family && <>
+                <h3 className="font-semibold">This week</h3>
+                {weekly.independent > 0 ? (
+                  <p>{weekly.correct} of {weekly.independent} independent correct · {weekly.helped} with a clue · {weekly.corrections} corrected</p>
+                ) : weeklyPracticeOnly ? (
+                  <p>{weekly.helped} with a clue · {weekly.corrections} corrected</p>
+                ) : null}
+                {weeklyPracticeOnly ? (
+                  <p className="text-mathua-secondary">Only practice or guided work this week.</p>
+                ) : weekly.independent === 0 ? (
+                  <p className="text-mathua-secondary">No independent checks this week.</p>
+                ) : null}
+              </>}
+              {family && <div data-report-block="" data-work-heading="">
+                <h2 data-report-text="h2">Supporting work</h2>
+                <p data-report-text="">Weekly results count independent first answers on quizzes and eligible reviews. Clues and corrections are separate. The history below can include earlier work.</p>
+              </div>}
+              {showRecentExample && weekly.example && (
+                <ExampleRecord heading={formatRecentHeading(weekly.example)} example={weekly.example} />
+              )}
+              {weeklyMethod && (
+                <p className="report-no-print"><span className="font-medium">Shared method (practice):</span> {weeklyMethod}</p>
+              )}
+              <div data-report-block="" className="space-y-1 min-w-0 break-words">
+                <p data-report-text="h3" className="font-medium">Retention · {retentionLabel[weekly.retention.state] ?? weekly.retention.state}</p>
+                {!family && <p>{weekly.retention.summary}</p>}
+                {weekly.retention.previous && <ExampleRecord heading="Previous delayed check" example={weekly.retention.previous} />}
+                {weekly.retention.latest && <ExampleRecord heading="Latest delayed check" example={weekly.retention.latest} />}
+                {!family && weeklyNextDue && <p className="text-mathua-secondary">Next due · {weeklyNextDue}</p>}
+              </div>
+              {!family && weeklyNext && <p><span className="font-medium">Next:</span> {weeklyNext}</p>}
+              {!family && weeklyAsk && <p><span className="font-medium">Ask:</span> {weeklyAsk}</p>}
+              {!family && weeklyOffline && <p><span className="font-medium">Offline idea:</span> {weeklyOffline}</p>}
+            </div>
           )}
-          {weeklyMethod && (
-            <p><span className="font-medium">Shared method (practice):</span> {weeklyMethod}</p>
+          {decision && (!family || (decisionQuestion && !controls?.paused_until && !pauseChanged)) && (
+            <div className="report-no-print border-l-2 border-mathua-border pl-3 space-y-2 min-w-0 break-words">
+              {!family && <>
+                <h3 className="font-semibold">Why this task</h3>
+                <p>{decision.reason}</p>
+              </>}
+              {decision.assisted && (
+                <p className="text-mathua-secondary">
+                  {decisionQuestion ? 'Requested a clue on the previous item (unscored practice).' : 'Requested a clue (unscored practice).'}
+                </p>
+              )}
+              {decisionQuestion && (
+                <div className="space-y-1 min-w-0 break-words">
+                  <p className="font-medium">Next question</p>
+                  <blockquote>{decisionQuestion}</blockquote>
+                </div>
+              )}
+            </div>
           )}
-          <div className="space-y-1 min-w-0 break-words">
-            <p className="font-medium">Retention · {retentionLabel[weekly.retention.state] ?? weekly.retention.state}</p>
-            <p>{weekly.retention.summary}</p>
-            {weekly.retention.latest && <ExampleRecord heading="Latest delayed check" example={weekly.retention.latest} />}
-            {weeklyNextDue && <p className="text-mathua-secondary">Next due · {weeklyNextDue}</p>}
-          </div>
-          {weeklyNext && <p><span className="font-medium">Next:</span> {weeklyNext}</p>}
-          {weeklyAsk && <p><span className="font-medium">Ask:</span> {weeklyAsk}</p>}
-          {weeklyOffline && <p><span className="font-medium">Offline idea:</span> {weeklyOffline}</p>}
-        </div>
-      )}
-      {decision && (
-        <div className="border-l-2 border-mathua-border pl-3 space-y-1 min-w-0 break-words">
-          <h3 className="font-semibold">Why this task</h3>
-          <p>{decision.reason}</p>
-          {decision.question && <blockquote>{decision.question}</blockquote>}
-          {decision.assisted && <p className="text-mathua-secondary">With a clue</p>}
-          {decisionFirst && <p>First response · {decisionFirst}</p>}
-        </div>
-      )}
-      {hasDelayedCheck && items.length > 0 && (
-        <div className="space-y-1 min-w-0 break-words">
-          <h3 className="font-semibold">Earlier quiz evidence</h3>
-          <p className="text-mathua-secondary">Prior independent quiz results remain visible below alongside the newer delayed check above.</p>
-        </div>
-      )}
-      {!hasDelayedCheck && items.some(item => item.attempts > 0) && (
-        <h3 className="font-semibold">{weekly?.independent === 0 ? 'Earlier assessment results' : 'Latest assessment results'}</h3>
-      )}
-      {items.map(item => {
-        const first = formatFirstResponse(item.first)
-        const practiceOnly = item.status === 'unknown' && item.attempts === 0 && (item.helped > 0 || item.corrections > 0)
-        const statusText = item.status === 'unknown' && item.attempts === 0 && item.helped > 0
-          ? 'Still needs an independent answer'
-          : verdict[item.status]
-        return <div key={item.dimension} className="border-l-2 border-mathua-blue pl-3 min-w-0 break-words">
-          <h3 className="font-semibold">{label[item.dimension] ?? item.dimension} · {statusText}</h3>
-          <p>{item.attempts} independent · {item.helped} with a clue · {item.corrections} corrected</p>
-          {practiceOnly && <p className="text-mathua-secondary">Practice or helped work only; not an independent pass yet.</p>}
-          {item.question && <blockquote>{item.question}</blockquote>}
-          {first && <p>First response · {first}</p>}
-        </div>
-      })}
-      {controlNotice && <p role="status" aria-live="polite" className="text-mathua-green">{controlNotice}</p>}
-      {controlError && <p role="alert" className="text-mathua-red">{controlError}</p>}
+          {family && <div data-report-block="">
+            <h2 data-report-text="h2">Quiz evidence across this lesson</h2>
+            <p data-report-text="">Each skill shows the latest independent quiz answer and the counts for all quizzes in this lesson. Review results appear separately.</p>
+          </div>}
+          {!family && hasDelayedCheck && items.length > 0 && (
+            <div className="space-y-1 min-w-0 break-words">
+              <h3 className="font-semibold">Earlier quiz evidence</h3>
+              <p className="text-mathua-secondary">Prior independent quiz results remain visible below alongside the newer delayed check above.</p>
+            </div>
+          )}
+          {!family && !hasDelayedCheck && items.some(item => item.attempts > 0) && (
+            <h3 className="font-semibold">{weekly?.independent === 0 ? 'Earlier assessment results' : 'Latest assessment results'}</h3>
+          )}
+          {items.map(item => {
+            const first = formatFirstResponse(item.first)
+            const practiceOnly = item.status === 'unknown' && item.attempts === 0 && (item.helped > 0 || item.corrections > 0)
+            const statusText = item.status === 'unknown' && item.attempts === 0 && item.helped > 0
+              ? 'Still needs an independent answer'
+              : verdict[item.status]
+            return <div key={item.dimension} data-report-block="" className="border-l-2 border-mathua-blue pl-3 min-w-0 break-words">
+              <h3 data-report-text="h3" className="font-semibold">{label[item.dimension] ?? item.dimension} · {statusText}</h3>
+              <p data-report-text="">{item.attempts} independent · {item.helped} with a clue · {item.corrections} corrected</p>
+              {practiceOnly && <p data-report-text="" className="text-mathua-secondary">{family ? 'An independent answer is still needed.' : 'Practice or helped work only; not an independent pass yet.'}</p>}
+              {family && item.date && <p data-report-text="">Quiz · {item.date} UTC</p>}
+              {item.question && <blockquote data-report-text="blockquote">{item.question}</blockquote>}
+              {first && item.question && <p data-report-text="">First response · {first}</p>}
+            </div>
+          })}
+        </div>}
+      </div>
+      {controlNotice && <p role="status" aria-live="polite" className="report-no-print text-mathua-green">{controlNotice}</p>}
+      {controlError && <p role="alert" className="report-no-print text-mathua-red">{controlError}</p>}
       {controls && (
-        <div className="border-l-2 border-mathua-border pl-3 space-y-2 min-w-0 break-words">
+        <div className="report-no-print border-l-2 border-mathua-border pl-3 space-y-2 min-w-0 break-words">
           <h3 className="font-semibold">Owner controls</h3>
           <p className="text-mathua-secondary">
             Pausing holds all lessons, quizzes and reviews until the UTC date you choose. Saved work stays intact.
@@ -598,6 +654,7 @@ export default function LessonEvidence({ student, parentToken }: { student: stri
             </div>
           )}
           <div>
+            {family && <p>Private JSON record · Includes submitted methods and account controls. Keep this file private.</p>}
             <button
               type="button"
               disabled={controlBusy}

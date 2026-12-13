@@ -29,11 +29,18 @@ function Ridge({ lit = false }: { lit?: boolean }) {
 }
 
 const example = [
-  'We need 6 rows of 23 lights. How can we count them without counting one by one?',
-  'Split each row into 20 and 3. Six groups of 20 make 12 tens, or 120 blue lights.',
-  'The last 3 columns have 6 lights each. That makes 18 amber lights.',
-  'Add the two groups to count the whole wall.',
+  { math: '6 × 23', text: 'We need 6 rows of 23 lights. How can we count them without counting one by one?' },
+  { math: '6 × 20 = 120', text: 'Split each row into 20 and 3. Six groups of 20 make 12 tens, or 120 blue lights.' },
+  { math: '6 × 3 = 18', text: 'Count the amber lights by rows or columns. Six rows of 3 and 3 columns of 6 count the same 18 lights.' },
+  { math: '6 × 23 = 120 + 18 = 138', text: 'Find the number of lights in each pair of parentheses first. Then add the two counts.' },
 ]
+const amberColumns = '3 × 6 = 18'
+const groupedCounts = '(6 × 20) + (6 × 3)'
+const meanings = [
+  ['columns', '3 columns of amber diamonds'],
+  ['per_row', '3 amber lights in each row'],
+  ['whole_wall', '3 amber lights on the whole wall'],
+] as const
 const action = ['Split each row', 'Light the last 3 columns', 'Add the groups', 'Try a new wall']
 
 function isWall23Step(step: LanternPage['step']): boolean {
@@ -221,7 +228,12 @@ export default function LanternLesson({ initial }: { initial: LanternPage }) {
   const [value, setValue] = useState(pending?.draft ?? initial.draft ?? '')
   const [method, setMethod] = useState(pending?.method ?? initial.method ?? '')
   const [notice, setNotice] = useState('')
+  const [teachingNotice, setTeachingNotice] = useState('')
   const [busy, setBusy] = useState(false)
+  function showNotice(text: string, teaching = false) {
+    setNotice(text)
+    setTeachingNotice(teaching ? text : '')
+  }
   const lastSavedRef = useRef({
     step: initial.step,
     draft: initial.draft ?? '',
@@ -297,7 +309,7 @@ export default function LanternLesson({ initial }: { initial: LanternPage }) {
 
   async function requestHint() {
     if (!isOpenPracticeStep(step) || busy) return
-    if (draftOwner() !== owner) { setNotice('Your profile changed. Please reopen the lesson.'); return }
+    if (draftOwner() !== owner) { showNotice('Your profile changed. Please reopen the lesson.'); return }
     setBusy(true)
     try {
       const hintOpts: { action: 'hint', draft: string, method: string, revision?: number } = {
@@ -311,17 +323,17 @@ export default function LanternLesson({ initial }: { initial: LanternPage }) {
       const result = await checkLantern(step, '', hintOpts)
       updatePending(owner)
       setPage(result.lantern)
-      setNotice('')
+      showNotice('')
       lastSavedRef.current = { step, draft: value, method }
     } catch {
-      setNotice('We couldn’t load a hint right now. Please try again.')
+      showNotice('We couldn’t load a hint right now. Please try again.')
     } finally { setBusy(false) }
   }
 
   async function submit(response = value) {
     const trimmed = response.trim()
     if (!trimmed || busy) return
-    if (draftOwner() !== owner) { setNotice('Your profile changed. Please reopen the lesson.'); return }
+    if (draftOwner() !== owner) { showNotice('Your profile changed. Please reopen the lesson.'); return }
     setBusy(true)
     try {
       let result: Awaited<ReturnType<typeof checkLantern>>
@@ -343,7 +355,7 @@ export default function LanternLesson({ initial }: { initial: LanternPage }) {
             method: result.lantern.method ?? '',
           }
         }
-        setNotice(result.error || 'Enter one whole number.')
+        showNotice(result.error || 'Enter one whole number.')
         return
       }
       updatePending(owner)
@@ -351,7 +363,8 @@ export default function LanternLesson({ initial }: { initial: LanternPage }) {
       if (result.lantern.step === 'amber' && step !== 'amber') {
         setFrame(result.lantern.wall23_done || result.lantern.assisted || result.lantern.draft ? 4 : 0)
       }
-      setNotice(noticeFor(step, trimmed, result))
+      const feedback = noticeFor(step, trimmed, result)
+      showNotice(feedback, Boolean(feedback))
       if (result.lantern.step !== step) {
         const nextDraft = result.lantern.draft ?? ''
         const nextMethod = result.lantern.method ?? ''
@@ -365,7 +378,7 @@ export default function LanternLesson({ initial }: { initial: LanternPage }) {
         lastSavedRef.current = { step, draft: '', method: nextMethod }
       }
     } catch {
-      setNotice('We couldn’t save that answer. Please try again or reopen the lesson.')
+      showNotice('We couldn’t save that answer. Please try again or reopen the lesson.')
     } finally { setBusy(false) }
   }
   if (isWall23Step(step)) {
@@ -403,22 +416,20 @@ export default function LanternLesson({ initial }: { initial: LanternPage }) {
             <p>{prompt}</p>
             {notice && <p className={styles.notice}>{notice}</p>}
           </div>
-          {!wallDone && (
-            <div className={styles.toolsRow}>
-              <ReadAloudButton text={step === 'wall23-meaning' ? prompt + ' ' + heading : prompt} />
-            </div>
-          )}
+          <div className={styles.toolsRow}>
+            <ReadAloudButton text={step === 'wall23-meaning'
+              ? [teachingNotice, prompt, heading, meanings.map(([, text]) => text).join('. ') + '.'].filter(Boolean).join(' ')
+              : wallDone
+                ? example[3].math + '. ' + prompt
+                : [teachingNotice, prompt].filter(Boolean).join(' ')} />
+          </div>
           {step === 'wall23-meaning' ? (
             <div className={styles.choices}>
-              <button type="button" className={styles.primary} disabled={busy} onClick={() => void submit('columns')}>
-                3 columns of amber diamonds
-              </button>
-              <button type="button" className={styles.primary} disabled={busy} onClick={() => void submit('per_row')}>
-                3 amber lights in each row
-              </button>
-              <button type="button" className={styles.primary} disabled={busy} onClick={() => void submit('whole_wall')}>
-                3 amber lights on the whole wall
-              </button>
+              {meanings.map(([key, text]) => (
+                <button key={key} type="button" className={styles.primary} disabled={busy} onClick={() => void submit(key)}>
+                  {text}
+                </button>
+              ))}
             </div>
           ) : step === 'wall23-done' ? (
             page.assessment_href ? <>
@@ -430,6 +441,7 @@ export default function LanternLesson({ initial }: { initial: LanternPage }) {
           ) : (
             <>
               <form onBlur={handleDraftBlur} onSubmit={e => { e.preventDefault(); void submit() }}>
+                <div className={styles.fieldLabel} aria-hidden="true">{label}</div>
                 <MathAnswerInput nativeNumber showPalette={false} inputMode="numeric" ariaLabel={label} placeholder={label} value={value} onChange={edit} onSubmit={() => void submit()} disabled={busy} />
                 <button type="submit" className={styles.primary} disabled={busy || !value.trim()}>Check answer</button>
               </form>
@@ -459,7 +471,7 @@ export default function LanternLesson({ initial }: { initial: LanternPage }) {
             {notice && <p className={styles.notice}>{notice}</p>}
           </div>
           <div className={styles.toolsRow}>
-            <ReadAloudButton text={copy.prompt} />
+            <ReadAloudButton text={[teachingNotice, copy.prompt, page.hint_shown && copy.hint].filter(Boolean).join(' ')} />
           </div>
           <form onBlur={handleDraftBlur} onSubmit={e => { e.preventDefault(); void submit() }}>
             <div className={styles.fieldLabel} aria-hidden="true">{copy.label}</div>
@@ -526,7 +538,7 @@ export default function LanternLesson({ initial }: { initial: LanternPage }) {
             ? <div className={styles.kicker}>Lantern Observatory</div>
             : <PracticeHeading />}
           <div aria-live="polite">
-            <Warmup page={page} busy={busy} send={submit} value={value} change={edit} onDraftBlur={handleDraftBlur} />
+            <Warmup page={page} busy={busy} send={submit} value={value} change={edit} onDraftBlur={handleDraftBlur} feedback={teachingNotice} />
             {notice && <p className={styles.notice}>{notice}</p>}
           </div>
           {isNumericInputStep(step) && (
@@ -541,6 +553,8 @@ export default function LanternLesson({ initial }: { initial: LanternPage }) {
       </section>
     )
   }
+  const worked = demo ? example[frame] : undefined
+  const answerLabel = step === 'amber' ? 'Amber lights' : 'Total lights'
   const demoHighlight: LightGroupFocus | undefined = frame === 1 ? 'tens' : frame === 2 ? 'ones' : undefined
   return (
     <section className={styles.card} aria-label="Lantern Observatory">
@@ -557,9 +571,13 @@ export default function LanternLesson({ initial }: { initial: LanternPage }) {
             showLegend={!demo || frame > 0}
             interactive={!demo}
           />
-          {demo ? <>
-            <div className={styles.math}>{['6 × 23', '6 × 20 = 120', '6 × 3 = 18', '6 × 23 = 120 + 18 = 138'][frame]}</div>
-            <p>{example[frame]}</p>
+          {worked ? <>
+            <div className={styles.math}>
+              {frame === 3 && <div>{groupedCounts}</div>}
+              <div>{worked.math}</div>
+              {frame === 2 && <div>{amberColumns}</div>}
+            </div>
+            <p>{worked.text}</p>
           </> : <>
             <div className={styles.math}>120 blue + {step === 'total' ? '24' : '?'} amber</div>
             <p>{question}</p>
@@ -567,19 +585,26 @@ export default function LanternLesson({ initial }: { initial: LanternPage }) {
           {notice && <p className={styles.notice}>{notice}</p>}
         </div>
         <div className={styles.toolsRow}>
-          <ReadAloudButton text={demo ? example[frame] : question} />
+          <ReadAloudButton text={worked
+            ? [frame === 3 && groupedCounts, worked.math, frame === 2 && amberColumns, worked.text].filter(Boolean).join('. ')
+            : [
+              teachingNotice,
+              step === 'amber' ? 'Six rows with 4 amber diamonds per row.' : '120 blue lights and 24 amber lights.',
+              question,
+            ].filter(Boolean).join(' ')} />
         </div>
         {demo ? <button type="button" className={styles.primary} onClick={() => setFrame(frame + 1)}>{action[frame]}</button>
           : <>
             <form onBlur={handleDraftBlur} onSubmit={e => { e.preventDefault(); void submit() }}>
-              <MathAnswerInput nativeNumber showPalette={false} inputMode="numeric" ariaLabel={step === 'amber' ? 'Amber lights' : 'Total lights'} placeholder={step === 'amber' ? 'Amber lights' : 'Total lights'} value={value} onChange={edit} onSubmit={() => void submit()} disabled={busy} />
+              <div className={styles.fieldLabel} aria-hidden="true">{answerLabel}</div>
+              <MathAnswerInput nativeNumber showPalette={false} inputMode="numeric" ariaLabel={answerLabel} placeholder={answerLabel} value={value} onChange={edit} onSubmit={() => void submit()} disabled={busy} />
               <button type="submit" className={styles.primary} disabled={busy || !value.trim()}>Check answer</button>
             </form>
             <div className={styles.scratchSlot}>
               <Scratch scope="practice" item={scratchItem} />
             </div>
           </>}
-        {frame > 0 && <button type="button" className={styles.replay} onClick={() => {setNotice(''); setFrame(0)}}>Replay example</button>}
+        {frame > 0 && <button type="button" className={styles.replay} onClick={() => {showNotice(''); setFrame(0)}}>Replay example</button>}
         {page.assessment_href && (
           <Link className={styles.replay} href={page.assessment_href}>{page.assessment_label || 'Check what you know'}</Link>
         )}
@@ -609,13 +634,14 @@ function Lights({ rows, width }: { rows: number, width: number }) {
   )
 }
 
-function Warmup({ page, busy, send, value, change, onDraftBlur }: {
+function Warmup({ page, busy, send, value, change, onDraftBlur, feedback }: {
   page: LanternPage
   busy: boolean
   send: (response?: string) => Promise<void>
   value: string
   change: (value: string) => void
   onDraftBlur: (e: FocusEvent<HTMLElement>) => void
+  feedback: string
 }) {
   const { step, rows, width } = page
   if (step === 'quiz' || step === 'pause' || step === 'return') {
@@ -643,17 +669,28 @@ function Warmup({ page, busy, send, value, change, onDraftBlur }: {
   if (step === 'units') return <>
     <h2>What does the 12 count?</h2>
     <p>Six rows. Each row has 20 lights. You found 12.</p>
+    <div className={styles.toolsRow}>
+      <ReadAloudButton text="Six rows. Each row has 20 lights. You found 12. What does the 12 count? Tens of lights or individual lights?" />
+    </div>
     <button type="button" className={styles.primary} disabled={busy} onClick={() => void send('tens')}>Tens of lights</button>
     <button type="button" className={styles.primary} disabled={busy} onClick={() => void send('lights')}>Individual lights</button>
   </>
   const advance = <button type="button" className={styles.primary} disabled={busy} onClick={() => void send('continue')}>Try a fresh question</button>
   if (step === 'bundles' || step === 'explainTen' || step === 'smaller') {
     const n = step === 'smaller' ? 2 : 6
+    const bundles = step === 'explainTen'
+      ? 'Count the lights in the top left bundle. Each bundle holds 10 lights. Each row has 2 bundles.'
+      : 'Each bundle holds 10 lights. Each row has 2 bundles.'
+    const bundleCount = `${n} × 2 = ${n * 2} bundles`
+    const lights = `${n * 2} tens = ${n * 20} lights`
     return <>
       <h2>Count the bundles</h2>
       <Lights rows={n} width={20} />
-      <p>{step === 'explainTen' ? 'Count the lights in the top left bundle. Each bundle holds 10 lights. ' : 'Each bundle holds 10 lights. '}Each row has 2 bundles.</p>
-      <div className={styles.math}>{n} × 2 = {n * 2} bundles<br />{n * 2} tens = {n * 20} lights</div>
+      <p>{bundles}</p>
+      <div className={styles.math}>{bundleCount}<br />{lights}</div>
+      <div className={styles.toolsRow}>
+        <ReadAloudButton text={`Count the bundles. ${n} rows. ${bundles} ${bundleCount}. ${lights}.`} />
+      </div>
       {advance}
     </>
   }
@@ -662,6 +699,9 @@ function Warmup({ page, busy, send, value, change, onDraftBlur }: {
     <Lights rows={rows} width={width} />
     <p>There are {rows} equal rows with {width} lights in each row.</p>
     <div className={styles.math}>{rows} × {width} = {rows * width} lights</div>
+    <div className={styles.toolsRow}>
+      <ReadAloudButton text={`Count one row at a time. There are ${rows} equal rows with ${width} lights in each row. ${rows} × ${width} = ${rows * width} lights.`} />
+    </div>
     {advance}
   </>
   const retry = step.startsWith('retry-')
@@ -682,10 +722,10 @@ function Warmup({ page, busy, send, value, change, onDraftBlur }: {
     <h2>{retry || step.startsWith('check') ? 'Your turn' : 'A quick check'}</h2>
     <p>{prompt}</p>
     <div className={styles.toolsRow}>
-      <ReadAloudButton text={prompt} />
+      <ReadAloudButton text={[feedback, prompt].filter(Boolean).join(' ')} />
     </div>
     <form onBlur={onDraftBlur} onSubmit={e => {e.preventDefault(); void send()}}>
-      {freshSix && <div className={styles.fieldLabel} aria-hidden="true">{label}</div>}
+      <div className={styles.fieldLabel} aria-hidden="true">{label}</div>
       <MathAnswerInput nativeNumber showPalette={false} inputMode="numeric" ariaLabel={label} placeholder={label} value={value} onChange={change} onSubmit={() => void send()} disabled={busy} />
       <button type="submit" className={styles.primary} disabled={busy || !value.trim()}>Check answer</button>
     </form>

@@ -49,6 +49,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  vi.unstubAllEnvs()
   vi.restoreAllMocks()
 })
 
@@ -425,7 +426,7 @@ describe('ReviewHost family_check and review_note behavior', () => {
     }
   }
 
-  it('hides concept name before submission on family checks across staged items, preserves review_note after auto-advance and resets on next, error and restart', async () => {
+  it('hides concept name before submission on family checks across staged items, preserves review_note after Continue and resets on next, error and restart', async () => {
     vi.mocked(startReviewSession)
       .mockResolvedValueOnce({
         student_id: 's-fam',
@@ -524,11 +525,12 @@ describe('ReviewHost family_check and review_note behavior', () => {
     expect(await screen.findByText(/The server is restarting/i)).toBeInTheDocument()
     expect(screen.queryByText('First item recorded for follow-up.')).toBeNull()
 
-    // Retry Q2 succeeds with done: true and review_note; preserved through auto-advance to completion.
+    // Retry Q2 succeeds with done: true and review_note; preserved through manual completion.
     // Family terminal screen offers one link to /learn labelled "Continue learning" and does not suggest another review.
     fireEvent.click(screen.getByRole('button', { name: /Try again|Retry/i }))
     expect(await screen.findByText('Day 2 check saved. Wait a full week before counting retention.')).toBeInTheDocument()
-    expect(await screen.findByText('Review complete', {}, { timeout: 3000 })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
+    expect(await screen.findByText('Review complete')).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Check complete' })).toBeInTheDocument()
     expect(screen.getByText('Day 2 check saved. Wait a full week before counting retention.')).toBeInTheDocument()
     expect(screen.queryByText(/1\/2 correct/)).toBeNull()
@@ -537,7 +539,36 @@ describe('ReviewHost family_check and review_note behavior', () => {
     expect(screen.queryByRole('link', { name: /Back to Profile/ })).toBeNull()
   })
 
+  it('holds the last family correction and its reader until Continue without a second submission', async () => {
+    vi.stubEnv('MATHUA_GRADE4', '1')
+    vi.mocked(startReviewSession).mockResolvedValueOnce({
+      student_id: 's1', session_id: 'last',
+      question: {
+        concept_id: 'arith.mult.double', concept_name: 'Independent check',
+        question: '28 × 6 = ?', is_review: true, attempt_id: 'last-q', family_check: true,
+      },
+    })
+    vi.mocked(submitReviewAnswer).mockResolvedValueOnce({
+      result: { ...makeResult(false), expected_answer: '168', explanation: 'Six groups of 28 make 168.' },
+      review_note: 'Your earlier work is saved.', next_question: null, done: true,
+    })
+    render(<ReviewHost />)
+    fireEvent.click(screen.getByRole('button', { name: /Start review/ }))
+    typeAnswer(await findAnswerField(), '128')
+    fireEvent.click(screen.getByRole('button', { name: 'Check Answer' }))
+    expect(await screen.findByText('Six groups of 28 make 168.')).toBeVisible()
+    expect(screen.getByText('Let’s look at this one')).toBeVisible()
+    await new Promise(resolve => setTimeout(resolve, 950))
+    expect(screen.getByText('Six groups of 28 make 168.')).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Read aloud' })).toBeVisible()
+    expect(screen.queryByText('Check complete')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
+    expect(await screen.findByText('Check complete')).toBeVisible()
+    expect(submitReviewAnswer).toHaveBeenCalledTimes(1)
+  })
+
   it('preserves ordinary review behavior with no family data', async () => {
+    vi.stubEnv('MATHUA_GRADE4', '0')
     vi.mocked(startReviewSession).mockResolvedValueOnce({
       student_id: 's-std',
       session_id: 'rev-std-2',

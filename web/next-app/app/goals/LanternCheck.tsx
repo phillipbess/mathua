@@ -133,6 +133,12 @@ export interface LanternCheckProps {
   onResumeSession?: (sessionId: string) => Promise<boolean>
 }
 
+// Group products just as in the worked wall, including reversed factors.
+// Choice IDs, term order and the saved counts stay exactly as issued.
+function displayExpression(terms: [string, string]) {
+  return terms.map(term => term.includes('×') ? `(${term})` : term).join(' + ')
+}
+
 function buildLessonDraft(
   isSplit: boolean,
   answer: string,
@@ -442,9 +448,13 @@ export default function LanternCheck({
   const spokenExample = example
     ? ['Smaller example', example.title, example.split, example.tens, example.ones, example.total].join('. ') + '.'
     : ''
-  const spokenPrompt = isPractice
-    ? [state.prompt, spokenExample, state.guidance].filter(Boolean).join(' ')
-    : state.prompt
+  const choices = isSplit && state.options
+    ? state.options.map((option, i) => `Choice ${i + 1}. ${displayExpression(option.terms)}.`).join(' ')
+    : ''
+  const spokenPrompt = [
+    state.prompt, spokenExample, isPractice && state.guidance, choices,
+    selectedOption && 'Enter the number of lights in each part.',
+  ].filter(Boolean).join(' ')
   const progressText = isPractice
     ? 'Unscored practice'
     : state.total > 0
@@ -505,7 +515,7 @@ export default function LanternCheck({
                 <legend className={styles.fieldLabel}>Choose an expression</legend>
                 <div className={styles.choiceGrid}>
                   {state.options.map(opt => {
-                    const text = `${opt.terms[0]} + ${opt.terms[1]}`
+                    const text = displayExpression(opt.terms)
                     const selected = choice === opt.id
                     return (
                       <label
@@ -534,7 +544,7 @@ export default function LanternCheck({
                     const partIdx: 0 | 1 = idx === 0 ? 0 : 1
                     return (
                       <div key={`${selectedOption.id}-${idx}`} className={styles.fieldBlock}>
-                        <label className={styles.fieldLabel} htmlFor={inputId}>{term}</label>
+                        <label className={styles.fieldLabel} htmlFor={inputId}>{labelText}</label>
                         <div className={styles.inputRow}>
                           <div className={styles.inputWrap}>
                             <MathAnswerInput
@@ -557,7 +567,6 @@ export default function LanternCheck({
                               disabled={busy}
                             />
                           </div>
-                          {state.unit && <span className={styles.unitTag}>{state.unit}</span>}
                         </div>
                       </div>
                     )
@@ -652,7 +661,7 @@ export default function LanternCheck({
               source="quiz"
               sessionId={sessionId}
               attemptId={state.item_id}
-              answerGiven={isSplit ? (selectedOption ? `${selectedOption.terms[0]} + ${selectedOption.terms[1]}: ${counts[0]}, ${counts[1]}` : '') : answer}
+              answerGiven={isSplit ? (selectedOption ? `${displayExpression(selectedOption.terms)}: ${counts[0]}, ${counts[1]}` : '') : answer}
               answerHint={isSplit ? 'Choose an expression and enter one whole number for each part.' : 'Enter one whole number.'}
               answerInputMode="numeric"
               onHeld={handleHeld}

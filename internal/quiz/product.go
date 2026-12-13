@@ -281,12 +281,13 @@ func PickProduct(history []storage.AttemptEntry, seen []LanternExposure, mode Pr
 			case IndependentProduct:
 				task.Reason = "A fresh calculation checks familiar parts after independent reasoning and a story problem."
 			case ParallelProduct:
-				task.AfterClue = true
-				task.Reason = "She used a clue, so that answer stayed practice. The next check uses familiar facts with different numbers."
+				// Matching the difficulty says nothing about help. Delayed reviews
+				// and practice after a clue both use this selection rule.
+				task.Reason = "A fresh calculation checks the same skill with different numbers."
 			case HigherTens:
 				task.Origin = e[Calculation].ID
 				task.Proof = append(task.Proof, task.Origin)
-				task.Reason = "She answered without help and had already shown the other two skills. The next wall changes the tens and uses familiar parts."
+				task.Reason = task.ReportReason()
 			}
 			candidates = append(candidates, task)
 		}
@@ -365,6 +366,29 @@ func RoutineProduct(repo storage.Repository, id string) (*ProductTask, error) {
 		return nil, err
 	}
 	return PickProduct(history, seen, IndependentProduct, 0, 0), nil
+}
+
+// ReportReason uses the recorded decision even when a saved task contains
+// older wording. Leave the saved task and learner responses untouched.
+func (p ProductTask) ReportReason() string {
+	switch {
+	case p.AfterClue:
+		return "The learner used a clue, so that answer counted as practice. The next check uses familiar facts with different numbers."
+	case p.Origin != 0:
+		return "The learner answered independently after demonstrating reasoning and application. The next wall changes the tens and uses familiar parts."
+	default:
+		return p.Reason
+	}
+}
+
+// ReviewExplanation models the split on a fresh confirmation. The total
+// comes from the existing generator, as it does for the grade.
+func (p ProductTask) ReviewExplanation(total string) string {
+	f := LanternForm{Dimension: Calculation, Rows: p.Rows, Width: p.Width}
+	parts, counts := f.Split(), f.PartialCounts()
+	return fmt.Sprintf("Think of %d rows of %d. Split each row.\n%d = %d + %d\n%d × %d = %s\n%d × %d = %s\n%s + %s = %s",
+		p.Rows, p.Width, p.Width, parts[0][1], parts[1][1],
+		p.Rows, parts[0][1], counts[0], p.Rows, parts[1][1], counts[1], counts[0], counts[1], total)
 }
 
 // The native scheduler already established that a review is due. Keep

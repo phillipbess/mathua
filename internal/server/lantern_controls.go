@@ -83,9 +83,10 @@ func (s *Server) handleLanternControls(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		// Export the learning record only. Account details, answer keys,
-		// learner identifiers and pending questions never leave storage.
-		if d, ok := body["decision"].(*productDecision); ok && d.First == "" {
+		// learner identifiers and upcoming decision prompts never leave storage.
+		if d, ok := body["decision"].(*productDecision); ok && d != nil {
 			d.Question = ""
+			d.First = ""
 		}
 		if _, err = s.repo.RecordAdminAudit(storage.AdminAuditRecord{ActorID: actor, Action: storage.ActionFamilyExport, EntityType: "lesson_progress", EntityID: req.ID}); err != nil {
 			writeError(w, "Could not record the export.", 500)

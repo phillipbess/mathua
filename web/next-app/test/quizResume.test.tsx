@@ -147,7 +147,7 @@ describe('Resume UI recovery for lesson checks and routine quizzes', () => {
     render(<QuizHost lesson="lantern" />)
     fireEvent.click(screen.getByRole('button', { name: 'Start check' }))
 
-    fireEvent.click(await screen.findByRole('radio', { name: '5 × 6 + 5 × 20' }))
+    fireEvent.click(await screen.findByRole('radio', { name: '(5 × 6) + (5 × 20)' }))
     fireEvent.change(screen.getByRole('textbox', { name: '5 × 6 (lights)' }), { target: { value: '30' } })
 
     await waitFor(() => expect(saveQuizDraft).toHaveBeenCalledTimes(1))
@@ -280,7 +280,7 @@ describe('Resume UI recovery for lesson checks and routine quizzes', () => {
     expect(submitQuizAnswer).toHaveBeenCalledTimes(1)
 
     // Second lost reply followed by 410 clears the prior split local entry and shows calm expired screen.
-    fireEvent.click(screen.getByRole('radio', { name: '5 × 6 + 5 × 20' }))
+    fireEvent.click(screen.getByRole('radio', { name: '(5 × 6) + (5 × 20)' }))
     fireEvent.change(screen.getByRole('textbox', { name: '5 × 6 (lights)' }), { target: { value: '30' } })
     fireEvent.change(screen.getByRole('textbox', { name: '5 × 20 (lights)' }), { target: { value: '100' } })
     fireEvent.click(screen.getByRole('button', { name: 'Check answer' }))

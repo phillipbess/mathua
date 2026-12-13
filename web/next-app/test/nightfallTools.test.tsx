@@ -1,15 +1,18 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { act, render, screen, fireEvent } from '@testing-library/react'
 import { formatSpokenPrompt, ReadAloudButton } from '../components/nightfall/LessonTools'
+import LanternLesson from '../components/LanternLesson'
+import type { LanternPage } from '../lib/api'
 import LanternCheck from '../app/goals/LanternCheck'
 import QuizHost from '../app/goals/QuizHost'
 import ReviewHost from '../app/review/ReviewHost'
-import { saveQuizDraft, startQuizSession, startReviewSession, submitQuizAnswer } from '../lib/api'
+import { saveQuizDraft, startQuizSession, startReviewSession, submitQuizAnswer, checkLantern } from '../lib/api'
 
 vi.mock('../lib/api', async (importOriginal) => {
   const mod = await importOriginal<typeof import('../lib/api')>()
   return {
     ...mod,
+    checkLantern: vi.fn(),
     saveQuizDraft: vi.fn(),
     startQuizSession: vi.fn(),
     submitQuizAnswer: vi.fn(),
@@ -57,6 +60,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.useRealTimers()
+  vi.unstubAllGlobals()
   vi.restoreAllMocks()
   delete document.documentElement.dataset.nightfallQuiet
   if (origGrade4Env === undefined) {
@@ -67,8 +71,146 @@ afterEach(() => {
 })
 
 describe('Nightfall ReadAloudButton and spoken prompt formatting', () => {
+  function localReader() {
+    const speak = vi.fn()
+    vi.stubGlobal('SpeechSynthesisUtterance', MockUtterance)
+    vi.stubGlobal('speechSynthesis', {
+      speak, cancel: vi.fn(), getVoices: () => [{ localService: true, lang: 'en-US' }],
+    })
+    return () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Read aloud' }))
+      return (speak.mock.calls.at(-1)?.[0] as MockUtterance).text
+    }
+  }
+
+  it.each<[LanternPage, RegExp, RegExp]>([
+    [{ step: 'units' }, /Tens of lights.*Individual lights/i, /120/],
+    [{ step: 'bundles' }, /6 times 2 equals 12 bundles.*12 tens.*120 lights/i, /80 lights/],
+    [{ step: 'explainTen' }, /top left bundle.*120 lights/i, /80 lights/],
+    [{ step: 'smaller' }, /2 times 2 equals 4 bundles.*40 lights/i, /60 lights/],
+    [{ step: 'model-fact3', rows: 6, width: 3 }, /6 times 3 equals 18 lights/i, /120/],
+    [{ step: 'wall23-meaning' }, /3 columns.*3 amber lights in each row.*whole wall/i, /18|138/],
+    [{ step: 'transfer' }, /7 rows of 24/, /20 and 4|168/],
+    [{ step: 'transfer', hint_shown: true }, /7 rows of 24.*break 24 into 20 and 4/, /168/],
+  ])('speaks the visible instruction on %j without previewing a later answer', (initial, visible, hidden) => {
+    const read = localReader()
+    render(<LanternLesson initial={initial} />)
+    const text = read()
+    expect(text).toMatch(visible)
+    expect(text).not.toMatch(hidden)
+  })
+
+  it('connects rows, columns, grouped products and the sum in the example', () => {
+    const read = localReader()
+    render(<LanternLesson initial={{ step: 'amber' }} />)
+    expect(read()).not.toContain('138')
+    fireEvent.click(screen.getByRole('button', { name: 'Split each row' }))
+    expect(read()).toContain('6 times 20 equals 120')
+    fireEvent.click(screen.getByRole('button', { name: 'Light the last 3 columns' }))
+    expect(read()).toMatch(/6 times 3.*3 times 6/)
+    fireEvent.click(screen.getByRole('button', { name: 'Add the groups' }))
+    expect(screen.getByText('(6 × 20) + (6 × 3)')).toBeVisible()
+    expect(read()).toContain('120 plus 18 equals 138')
+    fireEvent.click(screen.getByRole('button', { name: 'Try a new wall' }))
+    expect(screen.queryByText('(6 × 20) + (6 × 3)')).toBeNull()
+    const amberSpeech = read()
+    expect(amberSpeech).toMatch(/six rows with 4 amber diamonds per row/i)
+    expect(amberSpeech).toMatch(/How many amber lights are in all six rows\?/i)
+    expect(amberSpeech).not.toMatch(/\b24\b|\b144\b/)
+    fireEvent.change(screen.getByRole('textbox', { name: 'Amber lights' }), { target: { value: '1' } })
+    expect(screen.getByText('Amber lights')).toBeVisible()
+  })
+
+  it('speaks the givens and retry feedback on guided 6 x 24 without supplying 24 or 144', async () => {
+    const read = localReader()
+    vi.mocked(checkLantern)
+      .mockResolvedValueOnce({ correct: false, lantern: { step: 'amber', wall23_done: true } })
+      .mockResolvedValueOnce({ correct: true, lantern: { step: 'total', wall23_done: true } })
+      .mockResolvedValueOnce({ correct: false, lantern: { step: 'total', wall23_done: true } })
+
+    render(<LanternLesson initial={{ step: 'amber', wall23_done: true }} />)
+
+    // Before the learner enters 24: speaks givens and question, never 24 or 144.
+    const initialAmber = read()
+    expect(initialAmber).toMatch(/Six rows with 4 amber diamonds per row/i)
+    expect(initialAmber).toMatch(/How many amber lights are in all six rows\?/i)
+    expect(initialAmber).not.toMatch(/\b24\b|\b144\b/)
+
+    // Retry feedback on amber is spoken too, still without 24 or 144.
+    fireEvent.change(screen.getByRole('textbox', { name: 'Amber lights' }), { target: { value: '10' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Check answer' }))
+    expect(await screen.findByText(/Count just the diamonds/)).toBeVisible()
+    await screen.findByRole('button', { name: 'Read aloud' })
+    const retryAmber = read()
+    expect(retryAmber).toMatch(/Count just the diamonds\. Each of the 6 rows has 4\./i)
+    expect(retryAmber).toMatch(/Six rows with 4 amber diamonds per row/i)
+    expect(retryAmber).not.toMatch(/\b24\b|\b144\b/)
+
+    // Advance to total: speaks 120 blue lights and 24 amber lights, never 144.
+    fireEvent.change(screen.getByRole('textbox', { name: 'Amber lights' }), { target: { value: '24' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Check answer' }))
+    expect(await screen.findByText('120 blue + 24 amber')).toBeVisible()
+    await screen.findByRole('button', { name: 'Read aloud' })
+    const initialTotal = read()
+    expect(initialTotal).toMatch(/120 blue lights and 24 amber lights/i)
+    expect(initialTotal).toMatch(/How many lights are there altogether\?/i)
+    expect(initialTotal).not.toMatch(/\b144\b/)
+
+    // Retry feedback on total is spoken too, still without 144.
+    fireEvent.change(screen.getByRole('textbox', { name: 'Total lights' }), { target: { value: '140' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Check answer' }))
+    expect(await screen.findByText(/Include both groups\. Add 120 and 24\./)).toBeVisible()
+    await screen.findByRole('button', { name: 'Read aloud' })
+    const retryTotal = read()
+    expect(retryTotal).toMatch(/Include both groups\. Add 120 and 24\./i)
+    expect(retryTotal).toMatch(/120 blue lights and 24 amber lights/i)
+    expect(retryTotal).not.toMatch(/\b144\b/)
+  })
+
+  it('speaks visible retry teaching feedback on open practice and warmup without supplying answers', async () => {
+    const read = localReader()
+    vi.mocked(checkLantern)
+      .mockResolvedValueOnce({ correct: false, lantern: { step: 'transfer', rows: 7, width: 24 } })
+      .mockResolvedValueOnce({ correct: false, lantern: { step: 'transfer', rows: 7, width: 24, hint_shown: true } })
+      .mockResolvedValueOnce({ correct: false, lantern: { step: 'check-7x4', rows: 7, width: 4 } })
+
+    const first = render(<LanternLesson initial={{ step: 'transfer', rows: 7, width: 24 }} />)
+    fireEvent.change(screen.getByRole('textbox', { name: 'Total lights' }), { target: { value: '160' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Check answer' }))
+    expect(await screen.findByText(/Not quite\. Check your count or ask for a hint/)).toBeVisible()
+    await screen.findByRole('button', { name: 'Read aloud' })
+    const openRetry = read()
+    expect(openRetry).toMatch(/Not quite\. Check your count or ask for a hint/i)
+    expect(openRetry).toMatch(/7 rows of 24 lights/i)
+    expect(openRetry).not.toMatch(/20 and 4|\b168\b/)
+
+    // With hint shown, retry speaks feedback, prompt and hint without 168.
+    fireEvent.change(screen.getByRole('textbox', { name: 'Total lights' }), { target: { value: '164' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Check answer' }))
+    expect(await screen.findByText(/Not quite\. Check your count and try again\./)).toBeVisible()
+    await screen.findByRole('button', { name: 'Read aloud' })
+    const hintedRetry = read()
+    expect(hintedRetry).toMatch(/Not quite\. Check your count and try again\./i)
+    expect(hintedRetry).toMatch(/7 rows of 24 lights.*break 24 into 20 and 4/i)
+    expect(hintedRetry).not.toMatch(/\b168\b/)
+    first.unmount()
+
+    // Warmup numeric retry speaks visible teaching feedback and prompt without 28.
+    render(<LanternLesson initial={{ step: 'check-7x4', rows: 7, width: 4 }} />)
+    fireEvent.change(screen.getByRole('textbox', { name: 'Lights' }), { target: { value: '20' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Check answer' }))
+    expect(await screen.findByText(/Count 7 equal rows with 4 lights in each row\./)).toBeVisible()
+    await screen.findByRole('button', { name: 'Read aloud' })
+    const warmupRetry = read()
+    expect(warmupRetry).toMatch(/Count 7 equal rows with 4 lights in each row\./i)
+    expect(warmupRetry).toMatch(/7 rows each have 4 lights\. How many lights altogether\?/i)
+    expect(warmupRetry).not.toMatch(/\b28\b/)
+  })
+
   it('formats math prompts into plain spoken English with times and units', () => {
     expect(formatSpokenPrompt('$3 \\times 28 = ?$', 'books')).toBe('3 times 28 equals how many books?')
+    expect(formatSpokenPrompt('27 x 6 = ?')).toBe('27 times 6 equals how many?')
+    expect(formatSpokenPrompt('Explain x.')).toBe('Explain x.')
     expect(formatSpokenPrompt('6 × 24 = ?')).toBe('6 times 24 equals how many?')
     expect(formatSpokenPrompt('6 shelves hold 24 books each. How many books altogether?', 'books'))
       .toBe('6 shelves hold 24 books each. How many books altogether?')

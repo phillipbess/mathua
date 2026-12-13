@@ -98,6 +98,10 @@ func (s *Server) handleProductPractice(w http.ResponseWriter, sess *quiz.Session
 				return true
 			}
 			peer = quiz.PickProduct(rows, exposures, quiz.ParallelProduct, view.Rows, view.Columns)
+			if peer != nil {
+				peer.AfterClue = true
+				peer.Reason = peer.ReportReason()
+			}
 		}
 		// A correct independent table check is a prerequisite for changing
 		// the ones digit. A later miss on either factor order blocks reuse.

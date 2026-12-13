@@ -461,7 +461,27 @@ test('Transfer desktop (1280x800 keyboard): 7 x 24 direct transfer, count guard 
   await expect(card.getByText('Enter one whole number.')).toBeVisible()
   await expect(totalInput).toHaveValue('7*24')
 
-  await card.getByRole('textbox', { name: 'How did you work it out? (optional)' }).fill('7 twenties is 140 and 7 fours is 28')
+  const altMethod = '7 × 25 − 7 = 168'
+  const methodInput = card.getByRole('textbox', { name: 'How did you work it out? (optional)' })
+  const draftSaved = page.waitForResponse((res) => {
+    if (!res.url().includes('/api/study/lantern') || res.request().method() !== 'POST' || res.status() !== 200) return false
+    try {
+      const payload = res.request().postDataJSON() as { action?: string, draft?: string, method?: string } | null
+      return payload?.action === 'draft' && payload?.draft === '16' && payload?.method === altMethod
+    } catch {
+      return false
+    }
+  })
+  await totalInput.fill('16')
+  await methodInput.fill(altMethod)
+  await methodInput.blur()
+  await draftSaved
+
+  await page.reload()
+  await expect(card.getByText('7 rows of 24 lights. How many lights altogether?')).toBeVisible()
+  await expect(totalInput).toHaveValue('16')
+  await expect(methodInput).toHaveValue(altMethod)
+
   await totalInput.fill('168')
   await totalInput.press('Enter')
 

@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import LanternLesson from '../components/LanternLesson'
 import { checkLantern, type LanternPage } from '../lib/api'
@@ -62,6 +62,10 @@ function createWall23Backend() {
 
 beforeEach(() => {
   vi.mocked(checkLantern).mockReset()
+})
+
+afterEach(() => {
+  vi.unstubAllGlobals()
 })
 
 describe('LanternLesson wall23 123 repair flow', () => {
@@ -265,5 +269,79 @@ describe('LanternLesson wall23 123 repair flow', () => {
 
     expect(screen.getByRole('heading', { name: 'Light the path' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Split each row' })).toBeInTheDocument()
+  })
+
+  it('speaks visible mathematical feedback with question and choices on 123 meaning probe and retries', async () => {
+    class MockUtterance {
+      text: string
+      voice: SpeechSynthesisVoice | null = null
+      lang = ''
+      onend: (() => void) | null = null
+      onerror: (() => void) | null = null
+      constructor(text: string) {
+        this.text = text
+      }
+    }
+    const speak = vi.fn()
+    vi.stubGlobal('SpeechSynthesisUtterance', MockUtterance)
+    vi.stubGlobal('speechSynthesis', {
+      speak,
+      cancel: vi.fn(),
+      getVoices: () => [{ localService: true, lang: 'en-US' }],
+    })
+    const read = async () => {
+      fireEvent.click(await screen.findByRole('button', { name: 'Read aloud' }))
+      return (speak.mock.calls.at(-1)?.[0] as MockUtterance).text
+    }
+
+    vi.mocked(checkLantern).mockImplementation(createWall23Backend())
+    render(<LanternLesson initial={{ step: 'wall23', rows: 6, width: 23 }} />)
+
+    // Wall23 retry on 120 speaks feedback and question without 138.
+    const wallInput = screen.getByRole('textbox', { name: 'Total lights' })
+    fireEvent.change(wallInput, { target: { value: '120' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Check answer' }))
+    expect(await screen.findByText(/120 counts only the blue circles/)).toBeVisible()
+    const wallRetrySpeech = await read()
+    expect(wallRetrySpeech).toMatch(/120 counts only the blue circles/i)
+    expect(wallRetrySpeech).toMatch(/How many lights are on the whole wall\?/i)
+    expect(wallRetrySpeech).not.toMatch(/\b138\b/)
+
+    // Enter 123 -> wall23-meaning probe, then miss with whole_wall.
+    fireEvent.change(wallInput, { target: { value: '123' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Check answer' }))
+    expect(await screen.findByRole('heading', { name: 'What does the 3 count?' })).toBeVisible()
+    fireEvent.click(screen.getByRole('button', { name: '3 amber lights on the whole wall' }))
+    expect(await screen.findByText(/3 cannot be all the amber lights on the whole wall/)).toBeVisible()
+    const meaningRetrySpeech = await read()
+    expect(meaningRetrySpeech).toMatch(/3 cannot be all the amber lights on the whole wall/i)
+    expect(meaningRetrySpeech).toMatch(/What does the 3 count\?/i)
+    expect(meaningRetrySpeech).toMatch(/3 columns of amber diamonds.*3 amber lights in each row.*3 amber lights on the whole wall/i)
+    expect(meaningRetrySpeech).not.toMatch(/\b18\b|\b138\b/)
+
+    // Advance to wall23-amber and retry on 3.
+    fireEvent.click(screen.getByRole('button', { name: '3 columns of amber diamonds' }))
+    expect(await screen.findByRole('heading', { name: 'Count the amber lights' })).toBeVisible()
+    const amberInput = screen.getByRole('textbox', { name: 'Amber lights' })
+    fireEvent.change(amberInput, { target: { value: '3' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Check answer' }))
+    expect(await screen.findByText(/3 is the amber diamonds in one row/)).toBeVisible()
+    const amberRetrySpeech = await read()
+    expect(amberRetrySpeech).toMatch(/3 is the amber diamonds in one row/i)
+    expect(amberRetrySpeech).toMatch(/How many amber lights are in all 6 rows\?/i)
+    expect(amberRetrySpeech).not.toMatch(/\b18\b|\b138\b/)
+
+    // Advance to wall23-total and retry on 123.
+    fireEvent.change(amberInput, { target: { value: '18' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Check answer' }))
+    expect(await screen.findByRole('heading', { name: 'Now find the whole wall' })).toBeVisible()
+    const totalInput = screen.getByRole('textbox', { name: 'Total lights' })
+    fireEvent.change(totalInput, { target: { value: '123' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Check answer' }))
+    expect(await screen.findByText(/3 amber columns hold 18 lights, not 3/)).toBeVisible()
+    const totalRetrySpeech = await read()
+    expect(totalRetrySpeech).toMatch(/3 amber columns hold 18 lights, not 3/i)
+    expect(totalRetrySpeech).toMatch(/There are 120 blue lights and 18 amber lights/i)
+    expect(totalRetrySpeech).not.toMatch(/\b138\b/)
   })
 })

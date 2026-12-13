@@ -14,7 +14,10 @@ export function formatSpokenPrompt(raw: string, unit?: string): string {
     .replaceAll('\\cdot', ' times ')
     .replaceAll('\\div', ' divided by ')
     .replaceAll('×', ' times ')
+    .replace(/(\d)\s*[xX]\s*(?=\d)/g, '$1 times ')
     .replaceAll('*', ' times ')
+    // Local voices may skip punctuation. Name grouped products in the given order.
+    .replace(/\(\s*(\d+)\s+times\s+(\d+)\s*\)/g, 'the product of $1 and $2')
     .replaceAll('÷', ' divided by ')
     .replaceAll('+', ' plus ')
     .replaceAll('−', ' minus ')

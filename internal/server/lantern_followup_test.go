@@ -101,7 +101,12 @@ func TestGrade4LessonFollowUp(t *testing.T) {
 					}
 				}
 				note, err := h.app.lanternWeekly(who.ID)
-				if err != nil || !strings.Contains(note.Next, skillName(tc.dim)) || !strings.Contains(note.Next, "fresh") {
+				wantSkill := map[quiz.LanternDimension]string{
+					quiz.Calculation: "the calculation",
+					quiz.Reasoning:   "matching each part of a split to its count",
+					quiz.Application: "solving a story problem",
+				}[tc.dim]
+				if err != nil || wantSkill == "" || !strings.Contains(note.Next, wantSkill) || !strings.Contains(note.Next, "fresh") {
 					t.Fatal("parent forecast", note.Next, err)
 				}
 				assertGrade4StorageUnchanged(t, h.app, who.ID, original)

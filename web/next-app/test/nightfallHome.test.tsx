@@ -211,17 +211,18 @@ describe('Private parent access', () => {
   it('does not grant an ordinary account a report', async () => {
     await tabs('student')
     expect(await screen.findByRole('alert')).toBeVisible()
-    expect(screen.queryByText('View lesson progress')).toBeNull()
+    expect(screen.queryByText('Open learning report')).toBeNull()
     expect(localStorage.getItem('mathua_guest_token')).toBe('local_bearer')
   })
 
   it.each(['hidden', 'profile', 'leave'])('locks when the view changes (%s)', async change => {
     await tabs('owner')
-    fireEvent.click(await screen.findByRole('button', { name: 'View lesson progress' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Open learning report' }))
     await waitFor(() => expect(request).toHaveBeenCalledTimes(2))
     await screen.findByRole('region', { name: 'Lantern lesson progress' })
     const [, init] = request.mock.calls[1]
     expect(new Headers(init?.headers).get('Authorization')).toBe('Bearer parent_bearer')
+    expect(init?.withoutSession).toBe(true)
     expect(JSON.parse(String(init?.body))).toEqual({ student_id: 'local_learner' })
     expect(localStorage.getItem('mathua_token')).toBeNull()
     expect(localStorage.getItem('mathua_user')).toBeNull()

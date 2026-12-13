@@ -258,7 +258,7 @@ describe('Progression stretch step, quiz terminal CTA and parent decision view',
     expect(screen.queryByRole('link', { name: 'Ignored route' })).toBeNull()
   })
 
-  it('renders authorized parent Why this task decision inside disclosure, hides blank assisted first answer and clears on collapse and error', async () => {
+  it('renders authorized parent Why this task decision inside disclosure without duplicating prior answers, shows requested clue status and clears on collapse and error', async () => {
     vi.mocked(authedFetch)
       .mockResolvedValueOnce(
         new Response(
@@ -270,7 +270,7 @@ describe('Progression stretch step, quiz terminal CTA and parent decision view',
               reason: 'Independent 6 × 25 and all tens and ones facts were secure, so tens increased to 6 × 42.',
               question: '6 rows of 42 lights. How many lights altogether?',
               assisted: false,
-              first: '252',
+              first: '150',
             },
           }),
           { status: 200, headers: { 'Content-Type': 'application/json' } },
@@ -299,22 +299,29 @@ describe('Progression stretch step, quiz terminal CTA and parent decision view',
     // Closed by default: nothing shown.
     expect(screen.queryByText('Why this task')).toBeNull()
 
-    // 1. Open with independent decision.
+    // 1. Open with independent decision: next question is shown without duplicating First response in Why this task.
     fireEvent.click(screen.getByRole('button', { name: 'View lesson progress' }))
-    expect(await screen.findByRole('heading', { name: 'Why this task' })).toBeInTheDocument()
-    expect(screen.getByText(/tens increased to 6 × 42/i)).toBeInTheDocument()
-    expect(screen.getByText('6 rows of 42 lights. How many lights altogether?')).toBeInTheDocument()
-    expect(screen.getByText('First response · 252')).toBeInTheDocument()
+    const whyHeading = await screen.findByRole('heading', { name: 'Why this task' })
+    const whyCard = whyHeading.parentElement!
+    expect(whyCard).toHaveTextContent(/tens increased to 6 × 42/i)
+    expect(whyCard).toHaveTextContent('Next question')
+    expect(whyCard).toHaveTextContent('6 rows of 42 lights. How many lights altogether?')
+    expect(whyCard.textContent).not.toMatch(/First response/i)
+    // Original question and response stay paired in Latest assessment results.
+    const calcCard = screen.getByRole('heading', { name: 'Calculation · Demonstrated' }).parentElement!
+    expect(calcCard).toHaveTextContent('6 × 25 = ?')
+    expect(calcCard).toHaveTextContent('First response · 150')
 
     // Collapse clears the decision.
     fireEvent.click(screen.getByRole('button', { name: 'Hide lesson progress' }))
     expect(screen.queryByText('Why this task')).toBeNull()
 
-    // 2. Open with blank assisted attempt: never shows First response.
+    // 2. Open with assisted attempt: shows requested clue status and next question with no First response.
     fireEvent.click(screen.getByRole('button', { name: 'View lesson progress' }))
-    expect(await screen.findByRole('heading', { name: 'Why this task' })).toBeInTheDocument()
-    expect(screen.getByText('6 × 27 = ?')).toBeInTheDocument()
-    expect(screen.getByText('With a clue')).toBeInTheDocument()
+    const assistedCard = (await screen.findByRole('heading', { name: 'Why this task' })).parentElement!
+    expect(assistedCard).toHaveTextContent('Requested a clue on the previous item (unscored practice).')
+    expect(assistedCard).toHaveTextContent('Next question')
+    expect(assistedCard).toHaveTextContent('6 × 27 = ?')
     expect(screen.queryByText(/First response/i)).toBeNull()
 
     // Collapse then reopen into an error: error clears decision and shows alert.

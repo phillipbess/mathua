@@ -134,6 +134,34 @@ describe('LanternLesson assessment entry links', () => {
 })
 
 describe('LanternCheck count, reasoning and story flow', () => {
+  it('reads the grouping of every split choice without suggesting the counts', async () => {
+    const speak = vi.fn()
+    vi.stubGlobal('speechSynthesis', {
+      speak, cancel: vi.fn(), getVoices: () => [{ localService: true, lang: 'en-US' }],
+    })
+    vi.stubGlobal('SpeechSynthesisUtterance', class {
+      text: string
+      constructor(text: string) { this.text = text }
+    })
+    try {
+      vi.mocked(startQuizSession).mockResolvedValueOnce({
+        session_id: 'split', concept_id: 'arith.mult.double', done: false, lesson: reasonLesson,
+      })
+      render(<QuizHost lesson="lantern" />)
+      fireEvent.click(screen.getByRole('button', { name: 'Start check' }))
+      fireEvent.click(await screen.findByRole('button', { name: 'Read aloud' }))
+      const text = speak.mock.calls[0][0].text
+      expect(text).toContain('Choice 1. the product of 20 and 5 plus 6.')
+      expect(text).toContain('Choice 2. the product of 5 and 6 plus the product of 5 and 20.')
+      expect(text).toContain('Choice 3. 20 plus the product of 6 and 5.')
+      expect(text).toContain('Choice 4. the product of 5 and 2 plus the product of 5 and 6.')
+      expect(text).not.toMatch(/100|30|130|correct/i)
+      expect(screen.queryByRole('radio', { checked: true })).toBeNull()
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
   it('runs calculation, ordered split reasoning and story without cues, preselection or carried values', async () => {
     vi.mocked(startQuizSession).mockResolvedValueOnce({
       session_id: 'sess-1',
@@ -205,12 +233,14 @@ describe('LanternCheck count, reasoning and story flow', () => {
     for (const radio of radios) {
       expect(radio).not.toBeChecked()
     }
-    expect(screen.getByRole('radio', { name: '5 × 6 + 5 × 20' })).toBeInTheDocument()
+    expect(screen.getByRole('radio', { name: '(5 × 6) + (5 × 20)' })).toBeInTheDocument()
+    expect(screen.getByRole('radio', { name: '(20 × 5) + 6' })).toBeVisible()
+    expect(screen.getByRole('radio', { name: '20 + (6 × 5)' })).toBeVisible()
     expect(screen.queryByText(/^A\)/)).toBeNull()
     expect(screen.queryByRole('textbox')).toBeNull()
 
     // Select an expression, type counts, switch expression and confirm old counts are discarded.
-    fireEvent.click(screen.getByRole('radio', { name: '5 × 2 + 5 × 6' }))
+    fireEvent.click(screen.getByRole('radio', { name: '(5 × 2) + (5 × 6)' }))
     const wrongFirst = screen.getByRole('textbox', { name: '5 × 2 (lights)' })
     const wrongSecond = screen.getByRole('textbox', { name: '5 × 6 (lights)' })
     expect(wrongFirst).toHaveValue('')
@@ -218,9 +248,11 @@ describe('LanternCheck count, reasoning and story flow', () => {
     fireEvent.change(wrongFirst, { target: { value: '10' } })
     fireEvent.change(wrongSecond, { target: { value: '30' } })
 
-    fireEvent.click(screen.getByRole('radio', { name: '5 × 6 + 5 × 20' }))
+    fireEvent.click(screen.getByRole('radio', { name: '(5 × 6) + (5 × 20)' }))
     const firstPart = screen.getByRole('textbox', { name: '5 × 6 (lights)' })
     const secondPart = screen.getByRole('textbox', { name: '5 × 20 (lights)' })
+    expect(screen.getByText('5 × 6 (lights)')).toBeVisible()
+    expect(screen.getByText('5 × 20 (lights)')).toBeVisible()
     expect(firstPart).toHaveValue('')
     expect(secondPart).toHaveValue('')
     expect(screen.getByRole('button', { name: 'Check answer' })).toBeDisabled()

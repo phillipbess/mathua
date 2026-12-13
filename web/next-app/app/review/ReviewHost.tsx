@@ -181,6 +181,12 @@ export default function ReviewHost({ resume = false }: { resume?: boolean } = {}
       if (data.done) {
         setFinished(true)
         clearAutoAdvance()
+        // A learner must be able to finish reading or listening to the
+        // correction. The native answer has already been recorded.
+        if (familyCheck || isFamilyBuild) {
+          setLoading(false)
+          return
+        }
         autoAdvanceTimer.current = setTimeout(() => {
           autoAdvanceTimer.current = null
           setPhase('done')
@@ -583,7 +589,9 @@ export default function ReviewHost({ resume = false }: { resume?: boolean } = {}
           ) : (
             <div className={familyCheck ? `${checkStyles.feedbackBox} ${reviewLastResult.correct ? checkStyles.feedbackCorrect : checkStyles.feedbackMissed}` : 'animate-fadeIn'}>
               <p className={familyCheck ? checkStyles.feedbackHeading : `text-base font-medium mb-2 text-center ${reviewLastResult.correct ? 'text-mathua-green' : 'text-mathua-red'}`}>
-                {reviewLastResult.correct ? '✓ Correct!' : '✗ Not quite'}
+                {familyCheck
+                  ? (reviewLastResult.correct ? 'Correct!' : 'Let’s look at this one')
+                  : (reviewLastResult.correct ? '✓ Correct!' : '✗ Not quite')}
               </p>
               {/* The explanation is the solution for this instance and is the
                   body of the result; `feedback` is the grader's verdict token
@@ -601,7 +609,15 @@ export default function ReviewHost({ resume = false }: { resume?: boolean } = {}
               {reviewNote ? (
                 <p className={familyCheck ? checkStyles.noteText : 'mt-3 text-sm text-mathua-primary text-left sm:text-center whitespace-pre-wrap break-words'}>{reviewNote}</p>
               ) : null}
-              {reviewConcept ? (
+              {familyCheck && (
+                <div className={checkStyles.toolsRow}>
+                  <ReadAloudButton text={[
+                    reviewLastResult.explanation || reviewLastResult.feedback,
+                    reviewLastResult.diagnosis, reviewNote,
+                  ].filter(Boolean).join(' ')} />
+                </div>
+              )}
+              {reviewConcept && !familyCheck ? (
                 <p className="mt-3 text-center">
                   <Link href={`/learn?concept=${encodeURIComponent(reviewConcept)}`} className={familyCheck ? checkStyles.inlineAction : 'font-mono text-[11px] text-mathua-blue hover:underline'}>
                     Read the lesson →
@@ -630,17 +646,17 @@ export default function ReviewHost({ resume = false }: { resume?: boolean } = {}
               retrying={loading}
             />
           </div>
-        ) : reviewLastResult && !finished ? (
+        ) : reviewLastResult && (!finished || familyActive) ? (
           <div className={familyCheck ? checkStyles.nextWrap : 'mb-6 text-center'}>
             <button
               type="button"
               ref={focusClearOfTabs}
-              onClick={goNext}
-              className={familyCheck
+              onClick={finished ? () => setPhase('done') : goNext}
+              className={familyActive
                 ? `clear-of-tabs ${checkStyles.primaryButton}`
                 : 'clear-of-tabs border border-mathua-blue text-mathua-blue hover:bg-mathua-blue-faint rounded-none h-12 px-8 font-medium text-sm shrink-0'}
             >
-              Next →
+              {finished ? 'Continue' : 'Next →'}
             </button>
           </div>
         ) : reviewLastResult && finished ? (

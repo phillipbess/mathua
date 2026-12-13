@@ -87,7 +87,16 @@ for (const tag of ['EARLY', 'WEEK', 'MISS']) {
       await page.getByRole('button', { name: /^Next\s*→/ }).tap()
       await expect(page.getByText(/28\s*×\s*6/).first()).toBeVisible()
       await expect(page.locator('#review-answer')).toHaveValue('')
+      await page.locator('#review-answer').fill('128')
+      await page.getByRole('button', { name: /Check Answer/i }).tap()
+      for (const line of ['28 = 20 + 8', '6 × 20 = 120', '6 × 8 = 48', '120 + 48 = 168']) {
+        await expect(page.getByText(line, { exact: false }).first()).toBeVisible()
+      }
+      await expect(page.getByRole('button', { name: 'Read aloud', exact: true })).toBeVisible()
+      await page.screenshot({ path: 'test-results/review-worked-' + tag + '.png' })
+      await page.getByRole('button', { name: 'Continue', exact: true }).tap()
     } else {
+      await page.getByRole('button', { name: 'Continue', exact: true }).tap()
       await expect(page.getByText('Check complete', { exact: true })).toBeVisible()
       await expect(page.getByText('You solved this fresh question on your own.')).toBeVisible()
       await expect(page.getByRole('button', { name: /Review again/ })).toHaveCount(0)
@@ -111,6 +120,9 @@ test('parent note distinguishes a retry, a recent success, week-old evidence and
     if (tag === 'MIXED') {
       await expect(note).toContainText('A delayed retention check is still pending.')
       await expect(note).toContainText('First response · 87')
+    } else if (tag === 'MISS') {
+      await expect(note).toContainText('What is 28 × 6?')
+      await expect(note).toContainText('First response · 128')
     } else {
       await expect(note).toContainText('What is 27 × 6?')
     }

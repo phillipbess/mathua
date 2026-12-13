@@ -170,10 +170,30 @@ func TestGrade4ReviewRecovery(t *testing.T) {
 	before := captureGrade4Storage(t, h.app, a.ID)
 	other := captureGrade4Storage(t, h.app, b.ID)
 	body := fmt.Sprintf(`{"student_id":%q,"action":"export"}`, a.ID)
-	report := familyRequest(t, h, owner, "POST", controlPath, body, 200)
-	if !json.Valid([]byte(report)) {
-		t.Fatal("invalid export")
+	// A restored record must contain exactly the same facts. Each export
+	// gets its own current reporting window, checked before comparing.
+	export := func(host *restartHost) map[string]any {
+		t.Helper()
+		started := time.Now().UTC().Truncate(time.Second)
+		raw := familyRequest(t, host, owner, "POST", controlPath, body, 200)
+		var facts map[string]any
+		if err := json.Unmarshal([]byte(raw), &facts); err != nil {
+			t.Fatal("invalid export", err)
+		}
+		weekly, _ := facts["weekly"].(map[string]any)
+		from, err := time.Parse(time.RFC3339, fmt.Sprint(weekly["window_start"]))
+		if err != nil {
+			t.Fatal("missing window start", err)
+		}
+		asOf, err := time.Parse(time.RFC3339, fmt.Sprint(weekly["as_of"]))
+		if err != nil || asOf.Before(started) || asOf.After(time.Now()) || asOf.Sub(from) != 7*24*time.Hour {
+			t.Fatal("wrong reporting window", from, asOf, err)
+		}
+		delete(weekly, "window_start")
+		delete(weekly, "as_of")
+		return facts
 	}
+	report := export(h)
 	if err := h.db.Close(); err != nil {
 		t.Fatal(err)
 	}
@@ -223,10 +243,157 @@ func TestGrade4ReviewRecovery(t *testing.T) {
 	defer recovered.db.Close()
 	assertGrade4StorageUnchanged(t, recovered.app, a.ID, before)
 	assertGrade4StorageUnchanged(t, recovered.app, b.ID, other)
-	if second := familyRequest(t, recovered, owner, "POST", controlPath, body, 200); second != report {
+	if second := export(recovered); !reflect.DeepEqual(report, second) {
 		t.Fatal("report did not recover", second)
 	}
 	if again := quizPost(t, recovered.mux, "/api/quiz/session", "{}", a.Token); !reflect.DeepEqual(active, again) {
 		t.Fatal("quiz did not recover")
+	}
+}
+
+func TestGrade4ReviewExportStripsPendingDecision(t *testing.T) {
+	h, _ := durableFixture(t, true)
+	a, b, c, owner := h.profile(t, true), h.profile(t, true), h.profile(t, true), h.profile(t, true)
+	if err := h.db.SetStudentRole(owner.ID, storage.RoleOwner); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.db.SetStudentRole(b.ID, storage.RoleAdmin); err != nil {
+		t.Fatal(err)
+	}
+
+	// Learner a completes 25 x 6 independently (150) and has pending 6 x 42 stretch wall.
+	seedReadyProducts(t, h.app, a.ID, 6, 25, 27, 42)
+	first := quizPost(t, h.mux, "/api/quiz/session", "{}", a.Token)
+	quizPost(t, h.mux, "/api/quiz/answer", productRequest(first, "150", false, 18), a.Token)
+	code, page, _ := openLanternMode(t, h.mux, a.Token, "1")
+	if code != 200 || page.Step != "stretch" || page.Rows != 6 || page.Width != 42 {
+		t.Fatalf("expected pending 6x42 stretch wall, got code=%d page=%+v", code, page)
+	}
+
+	reqA := fmt.Sprintf(`{"student_id":%q,"action":"export"}`, a.ID)
+	// Role checks stay enforced for export.
+	familyRequest(t, h, restartIdentity{}, "POST", controlPath, reqA, 401)
+	familyRequest(t, h, a, "POST", controlPath, reqA, 403)
+	familyRequest(t, h, b, "POST", controlPath, reqA, 403)
+
+	decodeMap := func(raw string) map[string]any {
+		t.Helper()
+		var out map[string]any
+		if err := json.Unmarshal([]byte(raw), &out); err != nil {
+			t.Fatalf("invalid json: %v body=%s", err, raw)
+		}
+		return out
+	}
+	findCalcDim := func(doc map[string]any) map[string]any {
+		t.Helper()
+		dims, _ := doc["dimensions"].([]any)
+		for _, item := range dims {
+			m, _ := item.(map[string]any)
+			if m["dimension"] == "calculation" {
+				return m
+			}
+		}
+		t.Fatalf("missing calculation dimension in %v", doc)
+		return nil
+	}
+
+	// Normal private on-screen evidence still shows the pending stretch decision and saved evidence.
+	onScreenRaw := familyRequest(t, h, owner, "POST", notePath, fmt.Sprintf(`{"student_id":%q}`, a.ID), 200)
+	onScreen := decodeMap(onScreenRaw)
+	onScreenDecision, _ := onScreen["decision"].(map[string]any)
+	checkLearnerCopy(t, onScreenRaw)
+	if onScreenDecision["reason"] == "" || onScreenDecision["question"] != "6 rows of 42 lights. How many lights altogether?" {
+		t.Fatalf("on-screen decision missing pending stretch details: %v", onScreenDecision)
+	}
+	onScreenCalc := findCalcDim(onScreen)
+	if _, err := time.Parse(time.DateOnly, fmt.Sprint(onScreenCalc["date"])); err != nil {
+		t.Fatal("missing date for original quiz answer", onScreenCalc)
+	}
+	if onScreenCalc["question"] != "What is 25 × 6?" || onScreenCalc["first"] != "150" {
+		t.Fatalf("on-screen calculation evidence mismatch: %v", onScreenCalc)
+	}
+	// Staff admin can still view on-screen evidence without owner controls.
+	staffRaw := familyRequest(t, h, b, "POST", notePath, fmt.Sprintf(`{"student_id":%q}`, a.ID), 200)
+	if strings.Contains(staffRaw, `"controls"`) {
+		t.Fatalf("staff on-screen evidence exposed controls: %s", staffRaw)
+	}
+
+	// Owner JSON export must strip upcoming question and decision.first while keeping completed evidence.
+	exportRaw := familyRequest(t, h, owner, "POST", controlPath, reqA, 200)
+	for _, forbidden := range []string{"6 rows of 42", "lights altogether"} {
+		if strings.Contains(exportRaw, forbidden) {
+			t.Fatalf("owner export leaked upcoming stretch prompt %q: %s", forbidden, exportRaw)
+		}
+	}
+	checkLearnerCopy(t, exportRaw)
+	exported := decodeMap(exportRaw)
+	if _, hasControls := exported["controls"]; !hasControls {
+		t.Fatalf("owner export missing controls: %s", exportRaw)
+	}
+	exportDecision, _ := exported["decision"].(map[string]any)
+	if exportDecision["reason"] == "" {
+		t.Fatalf("owner export missing decision.reason: %v", exportDecision)
+	}
+	if _, hasQuestion := exportDecision["question"]; hasQuestion {
+		t.Fatalf("owner export leaked decision.question: %v", exportDecision)
+	}
+	if _, hasFirst := exportDecision["first"]; hasFirst {
+		t.Fatalf("owner export leaked decision.first: %v", exportDecision)
+	}
+	exportCalc := findCalcDim(exported)
+	if exportCalc["question"] != "What is 25 × 6?" || exportCalc["first"] != "150" {
+		t.Fatalf("owner export lost completed calculation evidence: %v", exportCalc)
+	}
+	exportWeekly, _ := exported["weekly"].(map[string]any)
+	exportExample, _ := exportWeekly["example"].(map[string]any)
+	if exportExample["question"] != "What is 25 × 6?" || exportExample["first"] != "150" {
+		t.Fatalf("owner export lost weekly example evidence: %v", exportExample)
+	}
+	// Exporting must not alter subsequent private on-screen evidence.
+	afterExportDecision, _ := decodeMap(familyRequest(t, h, owner, "POST", notePath, fmt.Sprintf(`{"student_id":%q}`, a.ID), 200))["decision"].(map[string]any)
+	if afterExportDecision["question"] != "6 rows of 42 lights. How many lights altogether?" {
+		t.Fatalf("on-screen decision changed after export: %v", afterExportDecision)
+	}
+
+	// Learner c uses a clue on 25 x 6 and has pending 6 x 27 follow-up quiz question.
+	seedReadyProducts(t, h.app, c.ID, 6, 25, 27, 42)
+	qC := quizPost(t, h.mux, "/api/quiz/session", "{}", c.Token)
+	quizPost(t, h.mux, "/api/quiz/answer", productRequest(qC, "", true, 18), c.Token)
+	guidedC := quizPost(t, h.mux, "/api/quiz/session", "{}", c.Token)
+	quizPost(t, h.mux, "/api/quiz/answer", productRequest(guidedC, "150", false, 18), c.Token)
+	quizPost(t, h.mux, "/api/quiz/session", "{}", c.Token)
+
+	onScreenCRaw := familyRequest(t, h, owner, "POST", notePath, fmt.Sprintf(`{"student_id":%q}`, c.ID), 200)
+	onScreenCDecision, _ := decodeMap(onScreenCRaw)["decision"].(map[string]any)
+	if onScreenCDecision["question"] != "What is 6 × 27?" || onScreenCDecision["assisted"] != true {
+		t.Fatalf("on-screen follow-up decision mismatch: %v", onScreenCDecision)
+	}
+
+	exportCRaw := familyRequest(t, h, owner, "POST", controlPath, fmt.Sprintf(`{"student_id":%q,"action":"export"}`, c.ID), 200)
+	for _, forbidden := range []string{"6 × 27", "27 × 6"} {
+		if strings.Contains(exportCRaw, forbidden) {
+			t.Fatalf("owner export leaked upcoming quiz prompt %q: %s", forbidden, exportCRaw)
+		}
+	}
+	exportCDecision, _ := decodeMap(exportCRaw)["decision"].(map[string]any)
+	checkLearnerCopy(t, fmt.Sprint(exportCDecision["reason"]))
+	if exportCDecision["reason"] == "" || exportCDecision["assisted"] != true {
+		t.Fatalf("owner export lost follow-up reason/assisted: %v", exportCDecision)
+	}
+	if _, hasQuestion := exportCDecision["question"]; hasQuestion {
+		t.Fatalf("owner export leaked follow-up decision.question: %v", exportCDecision)
+	}
+	if _, hasFirst := exportCDecision["first"]; hasFirst {
+		t.Fatalf("owner export leaked follow-up decision.first: %v", exportCDecision)
+	}
+
+	entries, err := h.db.ListAdminAudit(10, 0)
+	if err != nil || len(entries) != 2 {
+		t.Fatalf("expected 2 export audit entries, got len=%d err=%v entries=%+v", len(entries), err, entries)
+	}
+	for _, entry := range entries {
+		if entry.ActorID != owner.ID || entry.Action != storage.ActionFamilyExport || (entry.EntityID != a.ID && entry.EntityID != c.ID) {
+			t.Fatalf("unexpected audit entry: %+v", entry)
+		}
 	}
 }

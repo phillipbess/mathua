@@ -20,13 +20,16 @@ type weeklyExample struct {
 	Date       string `json:"date,omitempty"`
 }
 type delayedResult struct {
-	State   string         `json:"state"`
-	Summary string         `json:"summary"`
-	Latest  *weeklyExample `json:"latest,omitempty"`
-	NextDue string         `json:"next_due,omitempty"`
+	State    string         `json:"state"`
+	Summary  string         `json:"summary"`
+	Previous *weeklyExample `json:"previous,omitempty"`
+	Latest   *weeklyExample `json:"latest,omitempty"`
+	NextDue  string         `json:"next_due,omitempty"`
 }
 
 type weeklyEvidence struct {
+	WindowStart string         `json:"window_start"`
+	AsOf        string         `json:"as_of"`
 	Independent int            `json:"independent"`
 	Correct     int            `json:"correct"`
 	Helped      int            `json:"helped"`
@@ -56,9 +59,10 @@ func summarizeLantern(history []storage.AttemptEntry, seen []lanternExposure, no
 	out := weeklyEvidence{
 		Retention: delayedResult{State: "waiting", Summary: "There is no delayed result on record yet."},
 		Ask:       "How could you show why your answer counts every group?",
-		Offline:   "Arrange small objects in equal rows. Ask her to split each row and tell you how she could count the two parts.",
+		Offline:   "Arrange small objects in equal rows. Ask the learner to split each row and explain how to count both parts.",
 	}
 	start := now.Add(-7 * 24 * time.Hour)
+	out.WindowStart, out.AsOf = start.UTC().Format(time.RFC3339), now.UTC().Format(time.RFC3339)
 	recent := func(at time.Time) bool { return !at.Before(start) && !at.After(now) }
 	var rows []storage.AttemptEntry
 	for _, a := range history {
@@ -139,22 +143,27 @@ func summarizeLantern(history []storage.AttemptEntry, seen []lanternExposure, no
 			continue
 		}
 		r := &out.Retention
-		r.Latest = weeklyAttempt(a)
+		// Both rows have already passed the existing fresh, unassisted
+		// review checks. Show the comparison without guessing a cause.
+		r.Previous, r.Latest = r.Latest, weeklyAttempt(a)
 		switch {
 		case !a.Correct:
 			r.State = "needs_check"
-			r.Summary = "She missed the later calculation. Her earlier work is saved. A fresh check will help locate the gap."
+			r.Summary = "The learner missed the later calculation. Earlier work is saved. A fresh check will help identify what needs practice."
+			if r.Previous != nil && r.Previous.Correct != nil && !*r.Previous.Correct {
+				r.Summary = "The learner missed both of the last two independent review calculations. A fresh check can help identify which part needs practice."
+			}
 			learned = time.Time{}
 		case learned.IsZero():
 			r.State = "waiting"
-			r.Summary = "She solved the fresh calculation. We need another check after time away before calling it retained."
+			r.Summary = "The learner solved a fresh calculation. Another check after time away will show whether the skill has lasted."
 			learned = a.Timestamp
 		case a.Timestamp.Sub(learned) < 7*24*time.Hour:
 			r.State = "early"
-			r.Summary = "She solved this calculation independently. It is too soon to call it retained."
+			r.Summary = "The learner solved this calculation independently. It is too soon to tell whether the skill has lasted."
 		default:
 			r.State = "retained"
-			r.Summary = "She retained this calculation skill on a fresh independent question at least a week after demonstrating it."
+			r.Summary = "The learner solved a fresh calculation independently at least a week after first showing the skill."
 		}
 	}
 	if !learned.IsZero() && out.Retention.Latest == nil {
@@ -192,7 +201,7 @@ func (s *Server) lanternWeekly(id string) (weeklyEvidence, error) {
 	}
 	var latest int64
 	for _, item := range page.Items {
-		if item.Method != "" && item.MethodAt > latest && item.MethodAt >= now.Add(-7*24*time.Hour).UnixNano() && item.MethodAt <= now.UnixNano() {
+		if item.Done && item.Method != "" && item.MethodAt > latest && item.MethodAt >= now.Add(-7*24*time.Hour).UnixNano() && item.MethodAt <= now.UnixNano() {
 			out.Method = item.Method
 			latest = item.MethodAt
 		}
@@ -202,11 +211,11 @@ func (s *Server) lanternWeekly(id string) (weeklyEvidence, error) {
 		return out, err
 	}
 	if paused(id, s.repo) {
-		out.Next = "Lessons are paused. Her saved work will be here when lessons resume."
+		out.Next = "Lessons are paused. Saved work will be here when lessons resume."
 		return out, nil
 	}
 	if active {
-		out.Next = "Resume the saved check. Her completed answers are already recorded."
+		out.Next = "Resume the saved check. Completed answers are already recorded."
 		return out, nil
 	}
 	rec, err := s.studyChoice(id, nil, s.eng.RecommendNextReadOnly)
@@ -217,12 +226,12 @@ func (s *Server) lanternWeekly(id string) (weeklyEvidence, error) {
 	if dim, err := s.pendingLessonCheck(id, pick, seen); err != nil {
 		return out, err
 	} else if dim != "" {
-		out.Next = "She practiced with help. A fresh question will let her try " + skillName(dim) + " on her own."
+		out.Next = "The learner practiced with help. A fresh question will check " + skillName(dim) + " independently."
 		return out, nil
 	}
 	switch {
 	case pick == nil || pick.ID == "graph":
-		out.Next = "Nothing else is ready right now. Her work is saved."
+		out.Next = "Nothing else is ready right now. The work is saved."
 	case pick.ID == "diagnostic":
 		out.Next = "Start the placement check to find the right starting point."
 	case pick.Kind == scheduler.KindReview && pick.ConceptID == productConcept:
@@ -230,7 +239,7 @@ func (s *Server) lanternWeekly(id string) (weeklyEvidence, error) {
 		if err != nil {
 			return out, err
 		}
-		out.Next = "Review the calculation with different numbers to check what she remembers."
+		out.Next = "Review the calculation with different numbers to check what the learner remembers."
 		if out.Retention.State == "needs_check" {
 			out.Next = "Check the calculation with different numbers because the last answer needs another look."
 		}
@@ -240,15 +249,15 @@ func (s *Server) lanternWeekly(id string) (weeklyEvidence, error) {
 				return out, err
 			}
 			if pending == nil {
-				out.Next = "A fresh question at this level is needed. The review is still due and her earlier work is saved."
+				out.Next = "A fresh question at this level is needed. The review is still due and earlier work is saved."
 			}
 		}
 	case pick.Kind == scheduler.KindReview:
-		out.Next = "Review “" + pick.ConceptTitle + "” to check what she remembers after time away."
+		out.Next = "Review “" + pick.ConceptTitle + "” to check what the learner remembers after time away."
 	case pick.Kind == scheduler.KindMasteryCheck:
-		out.Next = "An independent quiz is ready to check the skills she has practiced."
+		out.Next = "An independent quiz is ready to check the skills the learner has practiced."
 	case pick.Kind == scheduler.KindPractice:
-		out.Next = "Practice “" + pick.ConceptTitle + "” to strengthen a skill she needs for the next step."
+		out.Next = "Practice “" + pick.ConceptTitle + "” to strengthen a skill needed for the next step."
 	default:
 		out.Next = "Learn “" + pick.ConceptTitle + "” because the skills it builds on are ready."
 	}
@@ -265,7 +274,7 @@ func skillName(dim quiz.LanternDimension) string {
 	case quiz.Application:
 		return "solving a story problem"
 	case quiz.Reasoning:
-		return "explaining the two parts"
+		return "matching each part of a split to its count"
 	case quiz.Component:
 		return "multiplying by tens"
 	default:

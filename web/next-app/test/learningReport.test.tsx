@@ -1,0 +1,174 @@
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import LessonEvidence from '../app/admin/users/LessonEvidence'
+import { authedFetch } from '../lib/auth'
+
+vi.mock('../lib/api', () => ({ API_BASE: '' }))
+vi.mock('../lib/auth', () => ({ authedFetch: vi.fn() }))
+
+const fetchReport = vi.mocked(authedFetch)
+const check = {
+  dimension: 'calculation', status: 'demonstrated', attempts: 1, helped: 0, corrections: 0,
+  question: 'What is 25 × 6?', first: '150', date: '2026-12-01',
+}
+const pending = { dimension: 'reasoning', status: 'unknown', attempts: 0, helped: 0, corrections: 0 }
+const recent = {
+  window_start: '2026-12-06T13:10:00Z', as_of: '2026-12-13T13:10:00Z',
+  independent: 1, correct: 0, helped: 0, corrections: 0,
+  retention: {
+    state: 'needs_check', summary: 'The learner missed the later calculation. Earlier work is saved.',
+    latest: { question: 'What is 27 × 6?', source: 'review', date: '2026-12-13', first: '127', correct: false },
+    next_due: '2026-12-13',
+  },
+  next: 'Review “Addition” while the multiplication check stays open.',
+  ask: 'How could you check both parts?', offline: 'Count equal rows of objects.',
+}
+const owner = {
+  controls: {}, dimensions: [check, pending], weekly: { ...recent, method: 'my private note' },
+  decision: { reason: 'Use familiar parts.', question: '6 rows of 42 lights?', first: '150', assisted: false },
+}
+const report = () => <LessonEvidence student="private-learner" parentToken="adult-secret" />
+async function open(data: unknown) {
+  fetchReport.mockResolvedValueOnce(Response.json(data))
+  const view = render(report())
+  fireEvent.click(screen.getByRole('button', { name: 'Open learning report' }))
+  await screen.findByRole('region', { name: 'Lantern lesson progress' })
+  return view
+}
+
+function mockSave() {
+  const createObjectURL = vi.fn((_file: Blob) => 'blob:local')
+  const revokeObjectURL = vi.fn()
+  vi.stubGlobal('URL', class extends URL {
+    static createObjectURL = createObjectURL
+    static revokeObjectURL = revokeObjectURL
+  })
+  const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+  return { createObjectURL, revokeObjectURL, click }
+}
+
+function readBlob(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(String(reader.result))
+    reader.onerror = reject
+    reader.readAsText(blob)
+  })
+}
+
+describe('local learning report', () => {
+  beforeEach(() => vi.resetAllMocks())
+  afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals() })
+
+  it('distinguishes the last quiz from a later miss and a different next task', async () => {
+    await open(owner)
+    const overview = screen.getByRole('region', { name: 'Learning summary' })
+    expect(overview).toHaveTextContent('Two-digit multiplication')
+    expect(overview).toHaveTextContent(/2026-12-06.*2026-12-13.*UTC/)
+    expect(overview).toHaveTextContent(/learner solved a calculation independently/i)
+    expect(overview).toHaveTextContent(/missed the later calculation/)
+    expect(overview).toHaveTextContent(recent.next)
+    expect(overview).toHaveTextContent(recent.ask)
+    expect(overview).not.toHaveTextContent(/\b(she|her|hers|he|his|him)\b/i)
+    expect(screen.getByText('What is 25 × 6?')).not.toBeVisible()
+    fireEvent.click(screen.getByRole('button', { name: 'Show supporting work' }))
+    expect(screen.getByText('What is 25 × 6?')).toBeVisible()
+    expect(screen.getByText(/2026-12-01/)).toBeVisible()
+    expect(screen.getByText('First response · 150')).toBeVisible()
+    expect(screen.getByText(/127 · Missed on first try/)).toBeVisible()
+    expect(screen.getByText('6 rows of 42 lights?')).toBeVisible()
+  })
+
+  it.each([false, true])('treats missing independent results as unknown with help set to %s', async helped => {
+    const weekly = { ...recent, independent: 0, helped: Number(helped),
+      retention: { state: 'waiting', summary: 'There is no delayed result on record yet.' },
+      example: helped ? { source: 'practice', assisted: true, question: 'What is 25 × 6?', correction: '150' } : undefined,
+      next: 'Start the placement check to find the right starting point.' }
+    await open({ controls: {}, dimensions: [{ ...pending, helped: Number(helped) }], weekly })
+    const summary = screen.getByRole('region', { name: 'Learning summary' })
+    expect(summary).toHaveTextContent(/not enough independent evidence/i)
+    expect(summary).not.toHaveTextContent(/missed|mastered|retained|weak|0%|0 of 0/i)
+    if (helped) expect(summary).toHaveTextContent(/with a clue/i)
+  })
+
+  it('states the limit of one result and a single miss without inferring a cause', async () => {
+    await open({ controls: {}, dimensions: [{ ...check, status: 'missed', first: '123' }], weekly: {
+      ...recent, retention: { state: 'waiting', summary: 'No delayed check yet.' },
+    } })
+    const area = screen.getByRole('region', { name: 'Learning summary' })
+    expect(area).toHaveTextContent(/one answer|one miss/i)
+    expect(area).not.toHaveTextContent(/pattern of|place value|careless|mastered|on track/i)
+  })
+
+  it('shows two distinct review misses with their original questions and preserves earlier quiz evidence', async () => {
+    const retention = {
+      ...recent.retention, previous: recent.retention.latest,
+      latest: { ...recent.retention.latest, question: 'What is 28 × 6?', first: '128' },
+      summary: 'The learner missed both of the last two independent review calculations.',
+    }
+    await open({ ...owner, weekly: { ...recent, independent: 2, retention } })
+    expect(screen.getByText(retention.summary)).toBeVisible()
+    fireEvent.click(screen.getByRole('button', { name: 'Show supporting work' }))
+    for (const [task, answer] of [['27', '127'], ['28', '128'], ['25', '150']]) {
+      const question = screen.getByText('What is ' + task + ' × 6?')
+      expect(question.parentElement).toHaveTextContent('First response · ' + answer)
+    }
+  })
+
+  it('declines to infer zero from unavailable or incomplete history', async () => {
+    await open({ controls: {}, weekly: { ...recent, correct: undefined } })
+    expect(screen.getByText(/history is incomplete/i)).toBeVisible()
+    expect(screen.queryByRole('button', { name: 'Download report' })).toBeNull()
+    expect(document.body).not.toHaveTextContent('0 independent')
+  })
+
+  it('uses the audited owner request and saves only the safe text from this snapshot', async () => {
+    const { createObjectURL, revokeObjectURL, click } = mockSave()
+    const print = vi.spyOn(window, 'print').mockImplementation(() => {})
+    const payload = { ...owner, weekly: { ...owner.weekly, offline: '2 < 3. <img src="bad">' } }
+    await open(payload)
+    const exported = { ...payload, decision: { reason: payload.decision.reason, assisted: false } }
+    fetchReport.mockResolvedValueOnce(Response.json(exported))
+    fireEvent.click(screen.getByRole('button', { name: 'Download report' }))
+    await waitFor(() => expect(click).toHaveBeenCalledTimes(1))
+    const [path, init] = fetchReport.mock.calls[1]
+    expect(path).toBe('/api/admin/lantern/controls')
+    expect(new Headers(init?.headers).get('Authorization')).toBe('Bearer adult-secret')
+    expect(init?.withoutSession).toBe(true)
+    expect(JSON.parse(String(init?.body))).toEqual({ student_id: 'private-learner', action: 'export' })
+    const file = await readBlob(vi.mocked(createObjectURL).mock.calls[0][0])
+    const doc = new DOMParser().parseFromString(file, 'text/html')
+    expect(doc.querySelector('script,form,input,a,iframe,img,link,button')).toBeNull()
+    expect(file).toContain("default-src 'none'")
+    expect(file).not.toMatch(/my private note|adult-secret|private-learner|42 lights|Owner controls|Pause lessons|Next question/)
+    const text = doc.body.textContent!
+    for (const field of ['Two-digit multiplication','2026-12-13', 'What is 25 × 6?', 'First response · 150',
+      'What is 27 × 6?', '127 · Missed on first try', recent.next, recent.ask, '2 < 3. <img src="bad">']) {
+      expect(text).toContain(field)
+    }
+    expect(revokeObjectURL).toHaveBeenCalledWith('blob:local')
+    fetchReport.mockResolvedValueOnce(Response.json(exported))
+    fireEvent.click(screen.getByRole('button', { name: 'Print or save PDF' }))
+    await waitFor(() => expect(print).toHaveBeenCalledTimes(1))
+  })
+
+  it('refuses a stale download and keeps the displayed snapshot unchanged', async () => {
+    const { click } = mockSave()
+    await open(owner)
+    fetchReport.mockResolvedValueOnce(Response.json({ ...owner, weekly: { ...recent, independent: 2 } }))
+    fireEvent.click(screen.getByRole('button', { name: 'Download report' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent(/reopen/i)
+    expect(click).not.toHaveBeenCalled()
+  })
+
+  it('never completes an export after the report locks', async () => {
+    const { click } = mockSave()
+    const view = await open(owner)
+    let reply!: (data: Response) => void
+    fetchReport.mockReturnValueOnce(new Promise(resolve => { reply = resolve }))
+    fireEvent.click(screen.getByRole('button', { name: 'Download report' }))
+    view.unmount()
+    await act(async () => { reply(Response.json(owner)) })
+    expect(click).not.toHaveBeenCalled()
+  })
+})

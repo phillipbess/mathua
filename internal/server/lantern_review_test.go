@@ -361,6 +361,105 @@ func TestGrade4DelayedReview(t *testing.T) {
 	}
 }
 
+func TestGrade4RepeatedDelayedMiss(t *testing.T) {
+	h, reboot := durableFixture(t, true)
+	a := h.profile(t, true)
+	seedDelayedHistory(t, h.app, a.ID, 7*24*time.Hour, -time.Minute)
+	for i, answer := range []string{"127", "128"} {
+		q := quizPost(t, h.mux, "/api/reviews/session", "{}", a.Token)
+		item := lanternMapField(q, "question")
+		if item["question"] != fmt.Sprintf(`\(%d \times 6 = ?\)`, 27+i) || item["family_check"] != true {
+			t.Fatal("unexpected item", q)
+		}
+		result := quizPost(t, h.mux, "/api/reviews/answer", reviewPostBody(q, answer), a.Token)
+		h = reboot()
+		next, err := h.app.studyNext(a.ID, nil)
+		if err != nil || next.Primary == nil {
+			t.Fatal(err)
+		}
+		weekly, err := h.app.lanternWeekly(a.ID)
+		if err != nil || weekly.Retention.State != "needs_check" || weekly.Retention.Latest == nil || weekly.Retention.Latest.First != answer {
+			t.Fatal("miss missing", weekly.Retention, err)
+		}
+		if i == 0 && weekly.Retention.Previous != nil {
+			t.Fatal("a single miss must not imply another review")
+		}
+		if i == 1 {
+			earlier := weekly.Retention.Previous
+			if earlier == nil || earlier.Question != "What is 27 × 6?" || earlier.First != "127" || earlier.Correct == nil || *earlier.Correct ||
+				weekly.Retention.Latest.Question != "What is 28 × 6?" || weekly.Independent != 2 || weekly.Correct != 0 {
+				t.Fatal("keep each independent review with its own result", weekly)
+			}
+			if !strings.Contains(weekly.Retention.Summary, "both") {
+				t.Fatal("the second fresh miss should be visible", weekly.Retention)
+			}
+		}
+		reply := lanternMapField(result, "result")
+		if result["done"] != (i == 1) || reply["correct"] != false {
+			t.Fatal("incorrect review length or credit", result)
+		}
+		if i == 0 {
+			if next.Primary.Kind != "review" || strings.Contains(lanternString(reply, "explanation"), "168") {
+				t.Fatal("confirmation lost or cued", next.Primary, reply)
+			}
+			continue
+		}
+		t.Logf("after two misses native task %s, delayed state %s, due %s", next.Primary.ConceptID, weekly.Retention.State, weekly.Retention.NextDue)
+		for _, line := range []string{"28 = 20 + 8", "6 × 20 = 120", "6 × 8 = 48", "120 + 48 = 168"} {
+			if !strings.Contains(lanternString(reply, "explanation"), line) {
+				t.Errorf("missing worked step %s in %v", line, reply["explanation"])
+			}
+		}
+	}
+	after := captureGrade4Storage(t, h.app, a.ID)
+	n, err := h.app.eng.ReviewsDueReadOnly(a.ID)
+	if err != nil || n == 0 || after.progress.NextReviewDue == nil || after.progress.NextReviewDue.After(time.Now()) {
+		t.Fatal("the missed skill should still be due", after.progress, n, err)
+	}
+	candidate, err := quiz.ReviewProduct(h.app.repo, a.ID)
+	if err != nil || candidate == nil || candidate.AfterClue || strings.Contains(candidate.Reason, "clue") || len(candidate.Proof) == 0 {
+		t.Fatal("independent review mislabeled or missing supporting evidence", candidate, err)
+	}
+	// The main recommendation can interleave another skill. The next
+	// review must still be a fresh check through the ordinary scheduler.
+	h = reboot()
+	later := quizPost(t, h.mux, "/api/reviews/session", "{}", a.Token)
+	item := lanternMapField(later, "question")
+	if item["question"] != `\(29 \times 6 = ?\)` || item["family_check"] != true || item["explanation"] != nil || item["lesson"] != nil {
+		t.Fatal("later review missing, repeated or cued", later)
+	}
+	result := quizPost(t, h.mux, "/api/reviews/answer", reviewPostBody(later, "174"), a.Token)
+	if result["done"] != true || lanternMapField(result, "result")["correct"] != true {
+		t.Fatal("fresh review failed", result)
+	}
+	h = reboot()
+	final := captureGrade4Storage(t, h.app, a.ID)
+	weekly, err := h.app.lanternWeekly(a.ID)
+	if err != nil || weekly.Retention.State != "waiting" || weekly.Retention.Latest == nil || weekly.Retention.Latest.First != "174" {
+		t.Fatal("same-day success must still await delayed evidence", weekly.Retention, err)
+	}
+	if weekly.Retention.Previous == nil || weekly.Retention.Previous.First != "128" || strings.Contains(weekly.Retention.Summary, "missed both") {
+		t.Fatal("the next fresh success must update the comparison", weekly.Retention)
+	}
+	if len(final.attempts) != len(after.attempts)+1 || final.progress.NextReviewDue == nil || !final.progress.NextReviewDue.After(time.Now()) {
+		t.Fatal("duplicate attempt or missing later check", final.progress)
+	}
+	seen := map[string]string{}
+	for _, row := range final.attempts {
+		if row.Source == "review" {
+			seen[row.Answer] = row.Explanation
+		}
+	}
+	if len(seen) != 3 || !strings.Contains(seen["128"], "120 + 48 = 168") {
+		t.Fatal("saved feedback must match the served problem", seen)
+	}
+	baseline, err := h.app.lanternEvidenceNotes(a.ID)
+	if err != nil || baseline[0].First != "150" || baseline[0].Attempts != 1 {
+		t.Fatal("overwrote acquisition", baseline, err)
+	}
+	t.Logf("new review %s correct 174, retention %s, next due %s", item["question"], weekly.Retention.State, weekly.Retention.NextDue)
+}
+
 func reviewBrowserUsers(t *testing.T, s *Server, mux *http.ServeMux) (map[string]bool, []string, func()) {
 	t.Helper()
 	ids := map[string]string{}
