@@ -237,7 +237,11 @@ func (s *Server) lanternWeeklyAt(id string, h []storage.AttemptEntry, seen []lan
 	if dim, err := s.pendingLessonCheck(id, pick, seen); err != nil {
 		return out, err
 	} else if dim != "" {
-		out.Next = "The learner practiced with help. A fresh question will check " + skillName(dim) + " independently."
+		practice := "The learner practiced with help."
+		if _, last, mixed := lessonCorrections(seen, dim, ""); mixed && last.Clue == nil {
+			practice = "The learner corrected this part in practice."
+		}
+		out.Next = practice + " A fresh question will check " + skillName(dim) + " independently."
 		return out, nil
 	}
 	switch {
@@ -274,8 +278,8 @@ func (s *Server) lanternWeeklyAt(id string, h []storage.AttemptEntry, seen []lan
 	}
 	// A specific lesson gap can remain open when another native task
 	// takes priority. Keep the two facts separate in the parent record.
-	if forms, pending := quiz.MixedFollowUp(h, seen); pending && len(forms) > 0 {
-		out.Next += " In this lesson, " + skillName(forms[0].Dimension) + " still needs a fresh check."
+	if gaps := quiz.MixedGaps(h, seen); len(gaps) > 0 {
+		out.Next += " In this lesson, " + skillName(quiz.LanternSkill(gaps[0])) + " still needs a fresh check."
 	}
 	return out, nil
 }

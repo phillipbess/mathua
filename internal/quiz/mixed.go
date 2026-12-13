@@ -81,15 +81,19 @@ func MixedSequence(h []storage.AttemptEntry, seen []LanternExposure, task *Produ
 	return []LanternForm{c, t, r, a}
 }
 
-// A correction, including one made after a clue, cannot close an
-// independent gap. Select a different stem for just the failed dimension.
-func MixedFollowUp(history []storage.AttemptEntry, seen []LanternExposure) ([]LanternForm, bool) {
+// MixedGaps keeps the original questions in order, including those for
+// which no suitable fresh question is available. A correction is practice.
+func MixedGaps(history []storage.AttemptEntry, seen []LanternExposure) []string {
 	e := EvidenceForLantern(history)
+	var gaps []string
 	for i, x := range seen {
 		if !x.Mixed || x.Reported {
 			continue
 		}
 		dim := LanternSkill(x.Question)
+		if dim == "" {
+			continue
+		}
 		a, found := e[dim]
 		// Some native attempts are stored with second precision. A fresh
 		// served item still follows the clue within that same second.
@@ -99,18 +103,36 @@ func MixedFollowUp(history []storage.AttemptEntry, seen []LanternExposure) ([]La
 		if found && a.Correct && (x.Clue == nil || slices.ContainsFunc(seen[i+1:], later)) {
 			continue
 		}
+		gaps = append(gaps, x.Question)
+	}
+	return gaps
+}
+
+// MixedFollowUp selects one eligible dimension. A calculation can depend
+// on an explanation or story that still needs checking later in the list.
+func MixedFollowUp(history []storage.AttemptEntry, seen []LanternExposure, waiting func(LanternDimension) bool) ([]LanternForm, bool) {
+	gaps := MixedGaps(history, seen)
+	var candidates map[LanternDimension]LanternForm
+	for _, question := range gaps {
+		dim := LanternSkill(question)
+		if waiting != nil && waiting(dim) {
+			continue
+		}
 		if dim == Calculation {
-			r, w, ok := LanternProduct(x.Question)
+			r, w, ok := LanternProduct(question)
 			if ok {
 				if p := PickProduct(history, seen, ParallelProduct, r, w); p != nil {
 					return []LanternForm{{Calculation, p.Rows, p.Width}}, true
 				}
 			}
+			continue
 		}
-		if f, ok := mixedCandidates(history, seen)[dim]; ok {
+		if candidates == nil {
+			candidates = mixedCandidates(history, seen)
+		}
+		if f, ok := candidates[dim]; ok {
 			return []LanternForm{f}, true
 		}
-		return nil, true
 	}
-	return nil, false
+	return nil, len(gaps) > 0
 }

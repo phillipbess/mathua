@@ -79,11 +79,8 @@ func (s *Server) lanternFormsFor(id string, next nextChoice) ([]quiz.LanternForm
 		return nil, false, err
 	}
 	rec, err := next(id, nil)
-	if err != nil || rec.Primary == nil {
+	if err != nil || nativeTaskFirst(rec.Primary) {
 		return nil, false, err
-	}
-	if rec.Primary.Kind == "review" || rec.Primary.Kind == "mastery_check" || rec.Primary.ID == "diagnostic" {
-		return nil, false, nil
 	}
 	due, err := s.eng.QuizDue(id)
 	if err != nil {
@@ -107,8 +104,12 @@ func (s *Server) lanternFormsFor(id string, next nextChoice) ([]quiz.LanternForm
 	if group := quiz.LatestGrouping(rows); group.Question != "" && !group.Correct {
 		return nil, false, nil
 	}
-	if forms, pending := quiz.MixedFollowUp(rows, seen); pending {
-		return forms, false, nil
+	if forms, pending := mixedRecheck(rows, seen); pending {
+		if len(forms) == 0 {
+			return nil, false, nil
+		}
+		_, _, mixed := lessonCorrections(seen, forms[0].Dimension, "")
+		return forms, mixed, nil
 	}
 	facts := quiz.TableEvidence(rows)
 	questions := make(map[string]bool)
@@ -142,25 +143,42 @@ func (s *Server) lanternFormsFor(id string, next nextChoice) ([]quiz.LanternForm
 	return forms, pending, nil
 }
 
-// Use only completed corrections from this lesson. Other quiz types have
-// their own continuation rules. A later independent item ends this run.
-func lessonCorrections(seen []lanternExposure, dim quiz.LanternDimension, current string) (int, int64) {
-	var count int
-	var last int64
+// Count consecutive corrections for one skill. A mixed check starts its own
+// run. Its one-question follow-up is served as a normal lesson check.
+func lessonCorrections(seen []lanternExposure, dim quiz.LanternDimension, current string) (count int, last lanternExposure, fromMixed bool) {
 	for i := len(seen) - 1; i >= 0; i-- {
 		x := seen[i]
-		if x.Mixed || x.Reported || x.Product != nil || x.ReviewSession != "" || (current != "" && x.ItemID == current) || quiz.LanternSkill(x.Question) != dim {
+		if x.Reported || x.Product != nil || x.ReviewSession != "" || (current != "" && x.ItemID == current) || quiz.LanternSkill(x.Question) != dim {
 			continue
 		}
 		if x.Correction == "" {
 			break
 		}
 		if count == 0 {
-			last = x.CorrectedAt
+			last = x
 		}
 		count++
+		if x.Mixed {
+			return count, last, true
+		}
 	}
-	return count, last
+	return count, last, false
+}
+
+func waitAfterCorrections(n int, at int64, rows []storage.AttemptEntry) bool {
+	return n > 1 && !slices.ContainsFunc(rows, func(row storage.AttemptEntry) bool {
+		// Learn records a graded answer as practice. Guided corrections
+		// live in the bookmark and never create an attempt.
+		return row.Timestamp.After(time.Unix(0, at)) && (row.Source == "practice" || row.Source == "quiz" || row.Source == "review")
+	})
+}
+
+// A pause after two corrections applies to the skill just practiced.
+func mixedRecheck(rows []storage.AttemptEntry, seen []lanternExposure) ([]quiz.LanternForm, bool) {
+	return quiz.MixedFollowUp(rows, seen, func(dim quiz.LanternDimension) bool {
+		n, last, mixed := lessonCorrections(seen, dim, "")
+		return mixed && waitAfterCorrections(n, last.CorrectedAt, rows)
+	})
 }
 
 // A corrected answer leaves its dimension open. Continue with one
@@ -169,13 +187,11 @@ func lessonCorrections(seen []lanternExposure, dim quiz.LanternDimension, curren
 // check. Refreshing the page is not another attempt.
 func lessonRecheck(forms []quiz.LanternForm, seen []lanternExposure, rows []storage.AttemptEntry) ([]quiz.LanternForm, bool) {
 	for _, f := range forms {
-		n, at := lessonCorrections(seen, f.Dimension, "")
-		if n == 0 {
+		n, last, mixed := lessonCorrections(seen, f.Dimension, "")
+		if n == 0 || mixed {
 			continue
 		}
-		if n > 1 && !slices.ContainsFunc(rows, func(row storage.AttemptEntry) bool {
-			return row.Timestamp.After(time.Unix(0, at)) && (row.Source == "study" || row.Source == "quiz" || row.Source == "review")
-		}) {
+		if waitAfterCorrections(n, last.CorrectedAt, rows) {
 			return nil, false
 		}
 		return []quiz.LanternForm{f}, true
@@ -183,20 +199,25 @@ func lessonRecheck(forms []quiz.LanternForm, seen []lanternExposure, rows []stor
 	return forms, false
 }
 
+// Direct entry and the home card must yield to the same native tasks.
+func nativeTaskFirst(head *scheduler.Recommendation) bool {
+	return head == nil || head.ID == "paused" || head.ID == "diagnostic" ||
+		head.Kind == scheduler.KindReview || head.Kind == scheduler.KindMasteryCheck ||
+		(head.Kind == scheduler.KindPractice && head.Reason == scheduler.ReasonPrerequisite)
+}
+
 // A pending correction is a continuation of an eligible lesson. The
 // parent's read-only forecast and the home card share this decision.
 func (s *Server) pendingLessonCheck(id string, head *scheduler.Recommendation, seen []lanternExposure) (quiz.LanternDimension, error) {
-	if head == nil || head.ID == "paused" || head.ID == "diagnostic" ||
-		head.Kind == scheduler.KindReview || head.Kind == scheduler.KindMasteryCheck ||
-		(head.Kind == scheduler.KindPractice && head.Reason == scheduler.ReasonPrerequisite) {
+	if nativeTaskFirst(head) {
 		return "", nil
 	}
 	for _, x := range seen {
-		if x.Correction == "" || x.Mixed || x.Product != nil || x.Reported || x.ReviewSession != "" {
+		if x.Correction == "" || x.Product != nil || x.Reported || x.ReviewSession != "" {
 			continue
 		}
 		forms, pending, err := s.lanternFormsFor(id, s.eng.RecommendNextReadOnly)
-		if err != nil || !pending {
+		if err != nil || !pending || len(forms) == 0 {
 			return "", err
 		}
 		return forms[0].Dimension, nil

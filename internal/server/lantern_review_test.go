@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/chuma-beep/mathua/internal/quiz"
+	"github.com/chuma-beep/mathua/internal/scheduler"
 	"github.com/chuma-beep/mathua/internal/storage"
 )
 
@@ -165,6 +166,9 @@ func TestGrade4MixedResults(t *testing.T) {
 				}
 			}
 			if miss == "" {
+				if v, _ := grade4Home(t, h, a); v.Resume == "followup" {
+					t.Fatal("an all-correct check created extra work", v)
+				}
 				if code, _ := postJSONRaw(t, h.mux, "/api/quiz/session", lessonPurpose, a.Token); code != 409 {
 					t.Fatal("repeated completed check", code)
 				}
@@ -177,7 +181,52 @@ func TestGrade4MixedResults(t *testing.T) {
 			if lanternMapField(q, "lesson")["next_href"] != lanternCheckHref {
 				t.Fatal("no fresh follow-up", q)
 			}
+			// Opening the result or introduction has not started a quiz.
+			// The same single action must survive a restart at either point.
+			before := captureGrade4Storage(t, h.app, a.ID)
+			for i := 0; i < 2; i++ {
+				v, head := grade4Home(t, h, a)
+				native, err := h.app.studyNext(a.ID, nil)
+				if err != nil || native.Primary == nil || head.Action != native.Primary.Action || head.Reason != native.Primary.Reason {
+					t.Fatal("changed native recommendation", head, err)
+				}
+				if v.Resume != "followup" || v.Href != lanternCheckHref {
+					t.Fatalf("lost %s after mixed check, got %+v", gap, v)
+				}
+				for _, priority := range []scheduler.Recommendation{
+					{ID: "paused"}, {ID: "diagnostic"}, {Kind: scheduler.KindReview}, {Kind: scheduler.KindMasteryCheck},
+					{Kind: scheduler.KindPractice, Reason: scheduler.ReasonPrerequisite},
+				} {
+					if v, err := h.app.homeFor(a.ID, &priority); err != nil || v.Resume == "followup" {
+						t.Fatal("displaced priority", priority, v, err)
+					}
+				}
+				week, err := h.app.lanternWeekly(a.ID)
+				want := map[quiz.LanternDimension]string{
+					quiz.Calculation: "the calculation", quiz.Component: "multiplying by tens",
+					quiz.Reasoning: "matching each part of a split", quiz.Application: "solving a story problem",
+				}[gap]
+				if err != nil || want == "" || !strings.Contains(week.Next, want) || !strings.Contains(week.Next, "fresh") || strings.Contains(week.Next, "addition") {
+					t.Fatal("parent forecast", week.Next, err)
+				}
+				if miss != "help" && !strings.Contains(week.Next, "corrected") {
+					t.Error("missing correction for an actual miss", week.Next)
+				}
+				if miss == "help" && (strings.Contains(week.Next, "corrected") || !strings.Contains(week.Next, "with help")) {
+					t.Error("clue without a miss described as a correction", week.Next)
+				}
+				assertGrade4StorageUnchanged(t, h.app, a.ID, before)
+				h = reboot()
+			}
 			fresh := openLessonCheck(t, h.mux, a.Token)
+			h = reboot()
+			if v, _ := grade4Home(t, h, a); v.Resume != "lesson" || v.Href != lanternCheckHref+"&resume=1" {
+				t.Fatal("active question lost priority", v)
+			}
+			resumed := openLessonCheck(t, h.mux, a.Token)
+			if !reflect.DeepEqual(lanternMapField(resumed, "lesson"), lanternMapField(fresh, "lesson")) {
+				t.Fatal("fresh question changed")
+			}
 			data := lanternMapField(fresh, "lesson")
 			next := lanternString(data, "prompt")
 			if next == asked[gap] || quiz.LanternSkill(next) != gap || data["total"] != float64(1) {
@@ -189,9 +238,196 @@ func TestGrade4MixedResults(t *testing.T) {
 			if code, _ := postJSONRaw(t, h.mux, "/api/quiz/session", lessonPurpose, a.Token); code != 409 {
 				t.Fatal("loop after successful confirmation", code)
 			}
+			h = reboot()
+			if v, _ := grade4Home(t, h, a); v.Resume == "followup" {
+				t.Fatal("continued after fresh success", v)
+			}
 			t.Logf("%s %q confirmed independently with %q", miss, asked[gap], next)
 		})
 	}
+}
+
+// A second miss calls for teaching with the units of this specific
+// question. Reopening a correction must never start a scoring loop.
+func TestGrade4MixedFollowUpPractice(t *testing.T) {
+	for _, dim := range []quiz.LanternDimension{quiz.Calculation, quiz.Component, quiz.Reasoning, quiz.Application} {
+		t.Run(string(dim), func(t *testing.T) {
+			h, reboot := durableFixture(t, true)
+			a := h.profile(t, true)
+			seedMixedHistory(t, h.app, a.ID)
+			send := func(body string) map[string]any {
+				return quizPost(t, h.mux, "/api/quiz/answer", body, a.Token)
+			}
+			q := quizPost(t, h.mux, "/api/quiz/session", "{}", a.Token)
+			for range 4 {
+				item := lanternMapField(q, "lesson")
+				miss := quiz.LanternSkill(lanternString(item, "prompt")) == dim
+				q = send(mixedResponse(t, q, miss))
+				if miss {
+					q = send(mixedResponse(t, q, false))
+				}
+			}
+			if !lanternBool(q, "done") {
+				t.Fatal("mixed check incomplete")
+			}
+			if dim == quiz.Component {
+				if err := h.db.EnqueueRemedial(a.ID, "arith.add.triple"); err != nil {
+					t.Fatal(err)
+				}
+				h = reboot()
+				home, pick := grade4Home(t, h, a)
+				if pick.Kind != scheduler.KindPractice || pick.Reason != scheduler.ReasonPrerequisite || home.Resume != "" {
+					t.Fatal("lost a prerequisite", home, pick)
+				}
+				saved := captureGrade4Storage(t, h.app, a.ID)
+				if code, _ := postJSONRaw(t, h.mux, "/api/quiz/session", lessonPurpose, a.Token); code != 409 {
+					t.Fatal("direct entry displaced a prerequisite", code)
+				}
+				assertGrade4StorageUnchanged(t, h.app, a.ID, saved)
+				if err := h.db.RemoveRemedial(a.ID, "arith.add.triple"); err != nil {
+					t.Fatal(err)
+				}
+			}
+			fresh := openLessonCheck(t, h.mux, a.Token)
+			item := lanternMapField(fresh, "lesson")
+			if item["example"] != nil || item["guidance"] != nil || quiz.LanternSkill(lanternString(item, "prompt")) != dim {
+				t.Fatal("fresh item was not independent", item)
+			}
+			practice := send(mixedResponse(t, fresh, true))
+			saved := captureGrade4Storage(t, h.app, a.ID)
+			lesson := lanternMapField(practice, "lesson")
+			if lesson["phase"] != "practice" || lesson["example"] == nil {
+				t.Fatalf("second %s miss needs a smaller example", dim)
+			}
+			example := lanternMapField(lesson, "example")
+			guide := lanternString(lesson, "guidance")
+			expected := map[quiz.LanternDimension]string{
+				quiz.Calculation: "3 × 12", quiz.Component: "3 × 20",
+				quiz.Reasoning: "3 rows of 12 lights", quiz.Application: "3 shelves of 12 books",
+			}
+			total := "30 + 6 = 36"
+			if dim == quiz.Component {
+				total = "3 × 20 = 60"
+			}
+			if example["title"] != expected[dim] || example["total"] != total ||
+				(dim == quiz.Application && (!strings.Contains(guide, "shelves") || strings.Contains(guide, "muffins"))) ||
+				(dim == quiz.Component && !strings.Contains(guide, "tens")) {
+				t.Fatal("example or units", dim, example, guide)
+			}
+			h = reboot()
+			reopened := openLessonCheck(t, h.mux, a.Token)
+			if !reflect.DeepEqual(lanternMapField(reopened, "lesson"), lesson) {
+				t.Fatal("changed practice on return")
+			}
+			done := send(mixedResponse(t, reopened, false))
+			if !lanternBool(done, "done") || lanternMapField(done, "lesson")["next_href"] != "/learn" {
+				t.Fatal("practice did not return to native work", done)
+			}
+			h = reboot()
+			if v, _ := grade4Home(t, h, a); v.Resume == "followup" {
+				t.Fatal("another immediate check", v)
+			}
+			week, err := h.app.lanternWeekly(a.ID)
+			if err != nil || !strings.Contains(week.Next, skillName(dim)) || !strings.Contains(week.Next, "still needs") {
+				t.Errorf("lost unresolved %s in report: %s (%v)", dim, week.Next, err)
+			}
+			if strings.Contains(lanternString(lanternMapField(done, "lesson"), "guidance"), "We’ll check it again") {
+				t.Error("promised another fresh item after a second correction")
+			}
+			if forms, err := h.app.availableLanternForms(a.ID); err != nil || len(forms) != 0 {
+				t.Fatal("another immediate check through direct entry", forms, err)
+			}
+			assertGrade4StorageUnchanged(t, h.app, a.ID, saved)
+		})
+	}
+}
+
+// A product needs a demonstrated explanation and story. A gap in one of
+// them must not be hidden behind a calculation that needs that very skill.
+func TestGrade4MixedTwoGaps(t *testing.T) {
+	s, _, _, id := lessonFixture(t)
+	seedMixedHistory(t, s, id)
+	rows, err := s.repo.GetAttemptsForStudent(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, skill := range []quiz.LanternDimension{quiz.Reasoning, quiz.Application} {
+		for _, reverse := range []bool{false, true} {
+			task, err := quiz.RoutineProduct(s.repo, id)
+			if err != nil || task == nil {
+				t.Fatal("missing product", err)
+			}
+			work := quiz.MixedSequence(rows, nil, task, reverse)
+			if len(work) != 4 {
+				t.Fatal("missing mixed questions", work)
+			}
+			var seen []lanternExposure
+			history := append([]storage.AttemptEntry(nil), rows...)
+			now := time.Now()
+			for _, f := range work {
+				miss := f.Dimension == quiz.Calculation || f.Dimension == skill
+				seen = append(seen, lanternExposure{Mixed: true, Question: f.Prompt()})
+				history = append(history, storage.AttemptEntry{ConceptID: productID, Question: f.Prompt(), Source: "quiz", Timestamp: now, Correct: !miss})
+			}
+			for i, want := range []quiz.LanternDimension{skill, quiz.Calculation} {
+				forms, pending := quiz.MixedFollowUp(history, seen, nil)
+				if !pending || len(forms) != 1 || forms[0].Dimension != want {
+					t.Fatalf("order %v: missing %s, got %v", reverse, want, forms)
+				}
+				stem := forms[0].Prompt()
+				seen = append(seen, lanternExposure{Question: stem})
+				history = append(history, storage.AttemptEntry{ConceptID: productID, Question: stem, Source: "quiz", Timestamp: now.Add(time.Duration(i+1) * time.Second), Correct: true})
+			}
+			if forms, pending := quiz.MixedFollowUp(history, seen, nil); pending || len(forms) != 0 {
+				t.Fatal("repeated a completed check", forms)
+			}
+		}
+	}
+}
+
+func TestGrade4MixedWaitingSkill(t *testing.T) {
+	s, _, _, id := lessonFixture(t)
+	seedMixedHistory(t, s, id)
+	rows, err := s.repo.GetAttemptsForStudent(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	for _, item := range []struct {
+		concept, prompt, answer, expected string
+	}{
+		{"arith.mult.tables", "$3 \\times 7 = ?$", "21", "21"},
+		{"arith.add.triple", "$60 + 21 = ?$", "81", "81"},
+		{productID, "3 × 27 = ?", "80", "81"},
+		{productID, "8 × 20 = ?", "140", "160"},
+		{productID, "3 × 28 = ?", "70", "84"},
+	} {
+		rows = append(rows, storage.AttemptEntry{
+			ConceptID: item.concept, Question: item.prompt, Answer: item.answer, Expected: item.expected,
+			Source: "quiz", Timestamp: now, Correct: item.expected == item.answer,
+		})
+	}
+	seen := []lanternExposure{
+		{Question: "3 × 27 = ?", Correction: "81", Mixed: true, CorrectedAt: now.UnixNano()},
+		{Question: "8 × 20 = ?", Correction: "160", Mixed: true, CorrectedAt: now.UnixNano()},
+		{Question: "3 × 28 = ?", Correction: "84", CorrectedAt: now.UnixNano()},
+	}
+	check := func(want string) {
+		t.Helper()
+		forms, pending := mixedRecheck(rows, seen)
+		if !pending || len(forms) != 1 || forms[0].Prompt() != want {
+			t.Fatalf("want %s, got %v", want, forms)
+		}
+	}
+	check("9 × 20 = ?")
+	// Reporting the last eligible item cannot earn credit, repeat the item
+	// or release the skill that still needs a break.
+	reported := append(seen, lanternExposure{Question: "9 × 20 = ?", Reported: true})
+	if forms, pending := mixedRecheck(rows, reported); !pending || len(forms) != 0 || len(quiz.MixedGaps(rows, reported)) != 2 {
+		t.Fatal("a reported item changed the pending checks", forms, pending)
+	}
+	rows = append(rows, storage.AttemptEntry{ConceptID: productID, Question: "9 × 20 = ?", Answer: "180", Expected: "180", Correct: true, Source: "quiz", Timestamp: now.Add(time.Minute)})
+	check("3 × 29 = ?")
 }
 
 func TestGrade4MixedOrder(t *testing.T) {

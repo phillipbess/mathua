@@ -224,7 +224,7 @@ func TestGrade4RepeatedLessonHelp(t *testing.T) {
 }
 
 func TestGrade4FollowUpAfterOtherWork(t *testing.T) {
-	now := time.Now().UTC()
+	now := time.Now().UTC().Add(-time.Minute)
 	calc := quiz.LanternForm{Dimension: quiz.Calculation, Rows: 3, Width: 26}
 	forms := []quiz.LanternForm{calc}
 	seen := []lanternExposure{
@@ -235,7 +235,23 @@ func TestGrade4FollowUpAfterOtherWork(t *testing.T) {
 	if got, offer := lessonRecheck(forms, seen, rows); offer || len(got) != 0 {
 		t.Fatal("earlier work or placement opened another check")
 	}
-	rows = append(rows, storage.AttemptEntry{Source: "study", Timestamp: now.Add(time.Minute)})
+	// Use the engine's stored Learn attempt. A submission's operation
+	// name and its attempt source are different.
+	s, _, _, id := lessonFixture(t)
+	const next = "arith.add.four_digit"
+	s.eng.SetStudyAnchor(id, next, "2767")
+	if result, err := s.eng.SubmitStudyAnswer(id, next, "2767", 8, "2341 + 426 = ?"); err != nil || result == nil || !result.Correct {
+		t.Fatalf("could not answer the next task: %v %v", result, err)
+	}
+	later, err := s.repo.GetAttemptsForStudent(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, row := range later {
+		if row.ConceptID == next {
+			rows = append(rows, row)
+		}
+	}
 	if got, offer := lessonRecheck(forms, seen, rows); !offer || len(got) != 1 || got[0] != calc {
 		t.Fatal("still blocked after new work")
 	}

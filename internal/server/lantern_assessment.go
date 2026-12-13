@@ -54,8 +54,8 @@ func guideLanternForm(f quiz.LanternForm) string {
 	}
 }
 
-// Repeat the smaller 3-by-12 example from guided practice, using the
-// units of the current question. No example is sent while it is scored.
+// Give a smaller example in the same units as the question, only in
+// unscored practice. Whole tens do not need a split into two products.
 func smallerLessonExample(f quiz.LanternForm) (map[string]string, string) {
 	example := map[string]string{
 		"title": "3 × 12", "split": "12 = 10 + 2",
@@ -64,7 +64,16 @@ func smallerLessonExample(f quiz.LanternForm) (map[string]string, string) {
 	parts := f.Split()
 	tens, ones := parts[0][1], parts[1][1]
 	switch f.Dimension {
+	case quiz.Component:
+		return map[string]string{
+			"title": "3 × 20", "split": "20 is 2 tens",
+			"tens": "3 × 2 tens = 6 tens", "ones": "6 tens = 60 ones", "total": "3 × 20 = 60",
+		}, guideLanternForm(f)
 	case quiz.Application:
+		if f.Unit() == "books" {
+			example["title"] = "3 shelves of 12 books"
+			return example, fmt.Sprintf("Now try %d shelves of %d books. Count %d books on each shelf, then %d more on each shelf. Add the two counts.", f.Rows, f.Width, tens, ones)
+		}
 		example["title"] = "3 trays of 12 muffins"
 		return example, fmt.Sprintf("Now try %d trays of %d. Count %d muffins on each tray, then %d more on each tray. Add the two counts.", f.Rows, f.Width, tens, ones)
 	case quiz.Reasoning:
@@ -97,7 +106,7 @@ func (s *Server) writeLanternQuestion(w http.ResponseWriter, sess *quiz.Session,
 				writeError(w, "We could not reopen practice. Please try again.", 503)
 				return
 			}
-			if n, _ := lessonCorrections(seen, f.Dimension, c.ItemID); n > 0 {
+			if n, _, _ := lessonCorrections(seen, f.Dimension, c.ItemID); n > 0 {
 				state["example"], state["guidance"] = smallerLessonExample(f)
 			}
 		}
@@ -233,7 +242,7 @@ func (s *Server) answerLanternAssessment(w http.ResponseWriter, sess *quiz.Sessi
 		}
 		guidance := "Your answers are saved. Let’s see what’s next."
 		if len(sess.Practice) > 0 {
-			guidance = "You worked through a tricky part. We’ll check it again with a fresh question."
+			guidance = "You worked through a tricky part. Your practice is saved."
 		}
 		completion := map[string]any{
 			"phase": "complete", "position": len(c.Forms), "total": len(c.Forms), "guidance": guidance, "next_href": "/learn", "next_label": "Back to Learn",
@@ -241,6 +250,7 @@ func (s *Server) answerLanternAssessment(w http.ResponseWriter, sess *quiz.Sessi
 		if c.Mixed {
 			completion["mixed"] = true
 			if forms, err := s.availableLanternForms(sess.StudentID); err == nil && len(forms) == 1 {
+				completion["guidance"] = "You worked through a tricky part. We’ll check it again with a fresh question."
 				completion["next_href"], completion["next_label"] = lanternCheckHref, "Try one fresh question"
 			}
 		}
