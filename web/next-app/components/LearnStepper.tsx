@@ -16,6 +16,7 @@ import LessonAssets from './LessonAssets'
 const LanternLesson = dynamic(() => import('./LanternLesson'))
 const VisualFigure = dynamic(() => import('./visual/VisualFigure'), { ssr: false })
 import ChoiceOptions from './ChoiceOptions'
+import FractionPracticeVisual from './grade4/FractionPracticeVisual'
 import { parseChoices, stemWithoutChoices } from '../lib/choices'
 import ConceptReference from './ConceptReference'
 import PrerequisitePanel from './PrerequisitePanel'
@@ -138,6 +139,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
   const [difficulty, setDifficulty] = useState(0.4)
   const [consecutive, setConsecutive] = useState(0)
   const [misses, setMisses] = useState(0)
+  const [revealedIntroKeys, setRevealedIntroKeys] = useState<Record<string, boolean>>({})
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
   const [startingPractice, setStartingPractice] = useState(false)
@@ -180,6 +182,10 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
   // The stack to put on any link that leaves this page, so this page is reachable again.
   const currentPath = learnConceptPath(conceptId)
   const prereqStack = pushReturn(returnStack, currentPath)
+
+  useEffect(() => {
+    setRevealedIntroKeys({})
+  }, [conceptId])
 
   useEffect(() => {
     reduceMotion.current = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
@@ -803,29 +809,51 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
         {entries.map(e => {
           if (e.kind === 'intro') {
             const ikp = kps[e.kpIndex]
+            const hasThinkPrompt = Boolean(family && ikp?.think_prompt)
+            const explanationRevealed = !hasThinkPrompt || Boolean(revealedIntroKeys[e.key])
+            const revealId = `think-reveal-${e.key}`
             return (
               <div key={e.key} className="border border-mathua-border bg-mathua-surface p-6">
                 <p className="font-mono text-[11px] uppercase tracking-wider text-mathua-muted">{ikp?.label || 'Learn'}</p>
-                <KatexContent className="mt-3 text-sm text-mathua-primary whitespace-pre-wrap">{ikp?.worked_example || 'Worked example unavailable, start practicing instead.'}</KatexContent>
-                {/* Figures for this knowledge point, plus the concept's own diagram. The
-                    worked example is text lifted out of the lesson body, so its figures do
-                    not come with it; selecting them per knowledge point is what keeps the
-                    shorter surface shorter without discarding instruction. */}
-                {ikp?.visual ? (
-                  <VisualFigure visual={ikp.visual} />
-                ) : (
-                  <>
-                    <LessonAssets assets={ikp?.assets} />
-                    {diagram && (
-                      <figure className="mt-4">
-                        <LessonDiagram
-                          src={diagramAlt ? diagram : (familyTablesDiagram ? FAMILY_TABLES_DIAGRAM.src : diagram)}
-                          alt={diagramAlt ?? (familyTablesDiagram ? FAMILY_TABLES_DIAGRAM.alt : `Diagram for ${ikp?.label || 'this topic'}`)}
-                          maxHeight={diagramMaxHeight ?? (familyTablesDiagram ? FAMILY_TABLES_DIAGRAM.maxHeight : undefined)}
-                        />
-                      </figure>
+                {hasThinkPrompt && ikp?.think_prompt && (
+                  <div className="mt-3 rounded-lg border border-[#3a5482] bg-[#12213f] p-4" data-testid="think-before-reveal">
+                    <p className="font-mono text-[11px] uppercase tracking-wider text-[#ffd479]">Think first</p>
+                    <KatexContent className="mt-2 text-sm text-mathua-primary whitespace-pre-wrap">{ikp.think_prompt}</KatexContent>
+                    <button
+                      type="button"
+                      aria-expanded={explanationRevealed}
+                      aria-controls={revealId}
+                      onClick={() => setRevealedIntroKeys(prev => ({ ...prev, [e.key]: !prev[e.key] }))}
+                      className="mt-3 border border-[#ffd479] text-[#ffd479] hover:bg-[#ffd479]/10 px-4 py-2 font-mono text-xs min-h-[40px]"
+                    >
+                      {explanationRevealed ? 'Hide explanation' : 'Show why →'}
+                    </button>
+                  </div>
+                )}
+                {explanationRevealed && (
+                  <div id={revealId}>
+                    <KatexContent className="mt-3 text-sm text-mathua-primary whitespace-pre-wrap">{ikp?.worked_example || 'Worked example unavailable, start practicing instead.'}</KatexContent>
+                    {/* Figures for this knowledge point, plus the concept's own diagram. The
+                        worked example is text lifted out of the lesson body, so its figures do
+                        not come with it; selecting them per knowledge point is what keeps the
+                        shorter surface shorter without discarding instruction. */}
+                    {ikp?.visual ? (
+                      <VisualFigure visual={ikp.visual} />
+                    ) : (
+                      <>
+                        <LessonAssets assets={ikp?.assets} />
+                        {diagram && (
+                          <figure className="mt-4">
+                            <LessonDiagram
+                              src={diagramAlt ? diagram : (familyTablesDiagram ? FAMILY_TABLES_DIAGRAM.src : diagram)}
+                              alt={diagramAlt ?? (familyTablesDiagram ? FAMILY_TABLES_DIAGRAM.alt : `Diagram for ${ikp?.label || 'this topic'}`)}
+                              maxHeight={diagramMaxHeight ?? (familyTablesDiagram ? FAMILY_TABLES_DIAGRAM.maxHeight : undefined)}
+                            />
+                          </figure>
+                        )}
+                      </>
                     )}
-                  </>
+                  </div>
                 )}
                 {/* Steps appear once this section has been attempted. Listed before the
                     question they are a syllabus the learner has not chosen yet, and the
@@ -974,6 +1002,19 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
           return (
             <div key={qe.key} ref={qe.key === lastEntryKey ? questionCardRef : undefined} className={`clear-of-tabs border bg-mathua-surface p-6 ${qe.feedback?.correct ? 'border-mathua-green-faint' : qe.feedback ? 'border-mathua-red-faint' : 'border-mathua-border'}`}>
               <KatexContent className="text-sm text-mathua-primary font-mono whitespace-pre-wrap">{stemWithoutChoices(qe.q.question)}</KatexContent>
+              {family && (
+                <FractionPracticeVisual
+                  conceptId={conceptId}
+                  question={qe.q.question}
+                  value={qe.answer}
+                  onChange={v => setEntry(qe.key, { answer: v })}
+                  locked={locked}
+                  disabled={blocked || qe.checking}
+                  correct={qe.feedback?.correct}
+                  expectedAnswer={qe.feedback?.expected}
+                  fadeReference={consecutive >= 1}
+                />
+              )}
               <ChoiceOptions question={qe.q.question} value={qe.answer} onPick={v => setEntry(qe.key, { answer: v })} disabled={locked || blocked || qe.checking} />
               {!locked && !blocked && (
                 <form ref={qe.key === lastEntryKey ? answerFormRef : undefined} onSubmit={ev => { ev.preventDefault(); handleCheck(qe.key) }} className="clear-of-tabs mt-3 flex flex-col sm:flex-row gap-2">
@@ -1042,7 +1083,12 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
                     className="mt-2"
                   />
                   <p className="mt-1.5 font-mono text-xs text-mathua-primary">
-                    Answer: <KatexContent>{qe.feedback.expected}</KatexContent>
+                    Answer:{' '}
+                    {/^\s*(?:[<>]=?|=)\s*$/.test(qe.feedback.expected) ? (
+                      <span>{qe.feedback.expected.trim()}</span>
+                    ) : (
+                      <KatexContent>{qe.feedback.expected}</KatexContent>
+                    )}
                   </p>
                   {/* The explanation is the solution for *this* instance, shown
                       on both verdicts: a correct answer still needs the

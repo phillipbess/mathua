@@ -34,7 +34,7 @@ import {
 } from './useQuizDraft'
 import { formatForGradingType, formatForQuestion, type AnswerFormat, type QuestionFormatFields } from '../../lib/answerFormat'
 import ChoiceOptions from '../../components/ChoiceOptions'
-import { stemWithoutChoices } from '../../lib/choices'
+import { parseChoices, stemWithoutChoices } from '../../lib/choices'
 import SubmitErrorBlock, {
   MAX_SKIPS,
   toSubmitError,
@@ -994,7 +994,11 @@ export default function QuizHost({ lesson, resume = false }: { lesson?: 'lantern
             >
               Continue without scoring
             </button>
-          ) : !quizLastResult ? (
+          ) : !quizLastResult ? (() => {
+            const quizHasChoices = parseChoices(quizQuestion) !== null
+            const quizCID = quizConceptId.current || ''
+            const familyWholeNumber = familyActive && !product && !quizHasChoices && answerFormat.inputMode === 'numeric' && !quizCID.startsWith('frac.') && !quizCID.startsWith('arith.dec.') && !quizCID.startsWith('arith.money.')
+            return (
             <>
               <div className={familyActive ? checkStyles.fieldSurface : undefined}>
               <form
@@ -1013,9 +1017,9 @@ export default function QuizHost({ lesson, resume = false }: { lesson?: 'lantern
                   conceptId={quizConceptId.current}
                   disabled={loading}
                   status={quizLastResult ? (quizLastResult.correct ? 'correct' : 'incorrect') : 'default'}
-                  nativeNumber={product || familyActive}
+                  nativeNumber={product || familyWholeNumber}
                   showPalette={!product && !familyActive}
-                  inputMode={product || familyActive ? 'numeric' : answerFormat.inputMode}
+                  inputMode={product || familyWholeNumber ? 'numeric' : answerFormat.inputMode}
                   placeholder="Your answer..."
                   className={familyActive ? 'w-full' : 'sm:flex-1'}
                   focusRef={quizInputRef}
@@ -1078,7 +1082,7 @@ export default function QuizHost({ lesson, resume = false }: { lesson?: 'lantern
               </div>
               <div className={familyActive ? checkStyles.utilityRow : 'mt-2 flex items-center justify-between gap-2'}>
                 <p className={familyActive ? checkStyles.hintText : 'font-mono text-[11px] text-mathua-muted'}>
-                  {product ? (practice ? 'Enter the total number of lights.' : 'Enter a number.') : answerFormat.hint}
+                  {product ? (practice ? 'Enter the total number of lights.' : 'Enter a number.') : familyActive && quizHasChoices ? 'Tap an option or type its letter.' : familyWholeNumber ? 'Enter one whole number.' : answerFormat.hint}
                 </p>
                 {!practice && (
                   <button
@@ -1122,7 +1126,8 @@ export default function QuizHost({ lesson, resume = false }: { lesson?: 'lantern
                 />
               </div>
             </>
-          ) : (
+            )
+          })() : (
             <div className={familyActive ? `${checkStyles.feedbackBox} ${quizLastResult.correct ? checkStyles.feedbackCorrect : checkStyles.feedbackMissed}` : 'animate-fadeIn'}>
               <p className={familyActive ? checkStyles.feedbackHeading : `text-base font-medium mb-2 ${quizLastResult.correct ? 'text-mathua-green' : 'text-mathua-red'}`}>
                 {quizLastResult.dontKnow ? 'No answer' : quizLastResult.correct ? '✓ Correct!' : '✗ Not quite'}

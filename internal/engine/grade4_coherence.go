@@ -36,6 +36,10 @@ var (
 	g4SubPairRe          = regexp.MustCompile(`What is (\d+)\s*-\s*(\d+)\?`)
 	g4SubSinglePairRe    = regexp.MustCompile(`(\d+)\s*(?:-|−)\s*(\d+)`)
 	g4MakeTenJumpRe      = regexp.MustCompile(`add to (\d+) to reach the next ten`)
+	g4FracNumLineRe      = regexp.MustCompile(`split into (\d+) equal jumps\. A point sits (\d+) jumps? to the (right of 0|left of 1)`)
+	g4FracEquivMultRe    = regexp.MustCompile(`\\(?:d|t)?frac\{(\d+)\}\{(\d+)\}.*?multiplying numerator and denominator by (\d+)`)
+	g4FracEquivDenRe     = regexp.MustCompile(`\\(?:d|t)?frac\{(\d+)\}\{(\d+)\}.*?denominator (\d+)`)
+	g4FracComparePairRe  = regexp.MustCompile(`\\(?:d|t)?frac\{(\d+)\}\{(\d+)\}.*?\\(?:d|t)?frac\{(\d+)\}\{(\d+)\}`)
 )
 
 func g4IsASCIIByteDigit(b byte) bool { return b >= '0' && b <= '9' }
@@ -191,10 +195,14 @@ func (e *Engine) grade4GradeAnswer(conceptID, question, expectedAnswer, userAnsw
 			return grader.Result{Correct: true, Score: 1}, true
 		}
 		if uRat, ok := g4ParseRat(ans); ok && uRat.Cmp(big.NewRat(eNum, eDen)) == 0 {
+			feedback := "The value matches. Which factor turns the original denominator into the one you need? Multiply the top by that factor too."
+			if strings.Contains(question, "multiplying numerator and denominator by") {
+				feedback = "The value matches. Multiply both numerator and denominator by the factor in the question."
+			}
 			return grader.Result{
 				Correct:  false,
 				Score:    0,
-				Feedback: "The value matches. Which factor turns the original denominator into the one you need? Multiply the top by that factor too.",
+				Feedback: feedback,
 			}, true
 		}
 		return grader.Result{Correct: false, Score: 0, Feedback: "What changed on the bottom? Use the same factor on the top."}, true
@@ -467,6 +475,115 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 			}
 		}
 		return ""
+
+	case "frac.basics.number_line":
+		uNum, uDen, uOK := g4ParseSimpleFraction(trimmedAns)
+		eNum, eDen, eOK := g4ParseSimpleFraction(strings.TrimSpace(expected))
+		if !uOK || !eOK {
+			return ""
+		}
+		if m := g4FracNumLineRe.FindStringSubmatch(question); m != nil {
+			den, _ := strconv.ParseInt(m[1], 10, 64)
+			steps, _ := strconv.ParseInt(m[2], 10, 64)
+			dir := m[3]
+			// Check counting from 0 on a left-of-1 prompt before off-by-1 so den=3, back=1 gets the exact cause.
+			if dir == "left of 1" && uDen == den && uNum == steps && uNum != eNum {
+				jumpWord := "jumps"
+				if steps == 1 {
+					jumpWord = "jump"
+				}
+				return fmt.Sprintf("%d/%d is %d %s to the right of 0. Here the point sits %d %s to the left of 1 (%d/%d).", uNum, uDen, steps, jumpWord, steps, jumpWord, den, den)
+			}
+			if uNum == eDen && uDen == eNum {
+				return fmt.Sprintf("%d/%d puts the total equal jumps on top. Put the jumps from 0 on top and the %d equal jumps from 0 to 1 on the bottom.", uNum, uDen, den)
+			}
+			if uDen == eDen && (uNum == eNum-1 || uNum == eNum+1) {
+				return fmt.Sprintf("Check your jump count carefully on the %d-part line between 0 and 1.", den)
+			}
+		}
+		return ""
+
+	case "frac.basics.equivalent":
+		uNum, uDen, uOK := g4ParseSimpleFraction(trimmedAns)
+		eNum, eDen, eOK := g4ParseSimpleFraction(strings.TrimSpace(expected))
+		if !uOK || !eOK {
+			return ""
+		}
+		// Avoid duplicating grade4GradeAnswer feedback when the value already matches.
+		if big.NewRat(uNum, uDen).Cmp(big.NewRat(eNum, eDen)) == 0 {
+			return ""
+		}
+		var a, b, targetDen, mult int64
+		if m := g4FracEquivMultRe.FindStringSubmatch(question); m != nil {
+			a, _ = strconv.ParseInt(m[1], 10, 64)
+			b, _ = strconv.ParseInt(m[2], 10, 64)
+			mult, _ = strconv.ParseInt(m[3], 10, 64)
+			targetDen = b * mult
+		} else if m := g4FracEquivDenRe.FindStringSubmatch(question); m != nil {
+			a, _ = strconv.ParseInt(m[1], 10, 64)
+			b, _ = strconv.ParseInt(m[2], 10, 64)
+			targetDen, _ = strconv.ParseInt(m[3], 10, 64)
+			if b > 0 && targetDen%b == 0 {
+				mult = targetDen / b
+			}
+		}
+		if b <= 0 || targetDen <= 0 || mult <= 0 {
+			return ""
+		}
+		// Catch both additive misconceptions: adding mult to top and bottom, or adding (targetDen - b) to top.
+		if mult > 0 && uNum == a+mult && uDen == b+mult {
+			return fmt.Sprintf("Adding %d to top and bottom gives %d/%d, which changes the fraction's size. Multiply both %d and %d by %d instead.", mult, uNum, uDen, a, b, mult)
+		}
+		if diff := targetDen - b; diff > 0 && uDen == targetDen && uNum == a+diff {
+			return fmt.Sprintf("Adding %d to top and bottom gives %d/%d, which changes the shaded amount. Multiply both parts of %d/%d by %d instead.", diff, uNum, uDen, a, b, mult)
+		}
+		if uDen == targetDen && uNum == a {
+			return fmt.Sprintf("The denominator scaled from %d to %d (times %d), yet the numerator stayed %d. Multiply the numerator by %d too.", b, targetDen, mult, a, mult)
+		}
+		if uNum == eNum && uDen == b {
+			return fmt.Sprintf("The numerator scaled to %d (times %d), yet the denominator stayed %d. Multiply the denominator by %d too.", eNum, mult, b, mult)
+		}
+		return ""
+
+	case "frac.ops.compare":
+		if trimmedAns != "<" && trimmedAns != ">" {
+			return ""
+		}
+		m := g4FracComparePairRe.FindStringSubmatch(question)
+		if m == nil {
+			return ""
+		}
+		aNum, _ := strconv.ParseInt(m[1], 10, 64)
+		aDen, _ := strconv.ParseInt(m[2], 10, 64)
+		bNum, _ := strconv.ParseInt(m[3], 10, 64)
+		bDen, _ := strconv.ParseInt(m[4], 10, 64)
+		if aDen <= 0 || bDen <= 0 {
+			return ""
+		}
+		switch {
+		case aNum == bNum && aDen != bDen:
+			partWord := "parts"
+			if aNum == 1 {
+				partWord = "part"
+			}
+			return fmt.Sprintf("Both fractions have %d %s. Cutting the same whole into more equal pieces makes each piece smaller, so compare piece sizes before choosing < or >.", aNum, partWord)
+		case aDen == bDen && aNum != bNum:
+			return fmt.Sprintf("Both fractions have the same denominator (%d), so each piece is the same size. Compare %d and %d directly.", aDen, aNum, bNum)
+		case aNum < aDen && bNum >= bDen:
+			rel := "is greater than 1 whole"
+			if bNum == bDen {
+				rel = "equals 1 whole"
+			}
+			return fmt.Sprintf("Compare against 1 whole: %d/%d is less than 1 whole while %d/%d %s.", aNum, aDen, bNum, bDen, rel)
+		case aNum >= aDen && bNum < bDen:
+			rel := "is greater than 1 whole"
+			if aNum == aDen {
+				rel = "equals 1 whole"
+			}
+			return fmt.Sprintf("Compare against 1 whole: %d/%d %s while %d/%d is less than 1 whole.", aNum, aDen, rel, bNum, bDen)
+		default:
+			return ""
+		}
 
 	case "arith.add.triple":
 		sub, err := strconv.Atoi(trimmedAns)

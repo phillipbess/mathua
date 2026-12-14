@@ -16,6 +16,7 @@ import (
 	"github.com/chuma-beep/mathua/internal/engine"
 	"github.com/chuma-beep/mathua/internal/generator"
 	"github.com/chuma-beep/mathua/internal/generator/arithmetic"
+	"github.com/chuma-beep/mathua/internal/generator/fractions"
 	"github.com/chuma-beep/mathua/internal/mastery"
 	"github.com/chuma-beep/mathua/internal/quiz"
 	"github.com/chuma-beep/mathua/internal/scheduler"
@@ -757,4 +758,123 @@ func TestGrade4SubSingleCoherenceAndExplanation(t *testing.T) {
 	if ok, _ := resOK2["correct"].(bool); !ok {
 		t.Fatalf("fresh difference %d rejected on %q: %s", a2-b2, qText2, wOK2.Body.String())
 	}
+}
+
+func TestGrade4Stage2FractionDiagnosisAndGuards(t *testing.T) {
+	h, _ := durableFixture(t, true)
+	reg := h.app.eng.GetGeneratorRegistry()
+	fractions.Register(reg)
+	reg.SetGrade4(true)
+	u := h.profile(t, true)
+
+	// 1. Verify think_prompt is served on /kp for all three Slice 1 fraction lessons.
+	for _, cid := range []string{"frac.basics.number_line", "frac.basics.equivalent", "frac.ops.compare"} {
+		req := httptest.NewRequest(http.MethodGet, "/api/lessons/"+cid+"/kp", nil)
+		req.Header.Set("Authorization", "Bearer "+u.Token)
+		w := httptest.NewRecorder()
+		h.mux.ServeHTTP(w, req)
+		if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"think_prompt"`) {
+			t.Fatalf("%s missing think_prompt on /kp (%d): %s", cid, w.Code, w.Body.String())
+		}
+	}
+
+	// 2. Verify worked-example exclusion across 200 Grade 4 draws for number_line and equivalent.
+	for i := 0; i < 200; i++ {
+		pNL, err := reg.GenerateContext("frac.basics.number_line", generator.GeneratorContext{Difficulty: 0.4, Seed: int64(i + 1), Grade4: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if pNL.Facts["den"] == "4" && pNL.Facts["num"] == "3" {
+			t.Fatalf("frac.basics.number_line leaked worked example 3/4: %q", pNL.Question)
+		}
+		pEq, err := reg.GenerateContext("frac.basics.equivalent", generator.GeneratorContext{Difficulty: 0.4, Seed: int64(i + 1), Grade4: true, KPOrdinal: 1})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if pEq.Facts["num"] == "2" && pEq.Facts["den"] == "3" && pEq.Facts["mult"] == "2" {
+			t.Fatalf("frac.basics.equivalent leaked worked example 2/3 -> 4/6: %q", pEq.Question)
+		}
+	}
+
+	// 3. Verify targeted misconception diagnoses via engine.RecordStudyAnswer.
+	seedMastered := []string{"arith.add.single", "arith.add.double", "arith.add.carry", "arith.add.triple", "arith.mult.concept", "arith.mult.2_5_10", "arith.mult.tables", "frac.basics.concept", "frac.basics.parts", "frac.basics.number_line", "frac.basics.equivalent"}
+	for _, cid := range seedMastered {
+		if err := h.db.UpsertProgress(&storage.ConceptProgress{
+			StudentID: u.ID, ConceptID: cid, Status: string(mastery.StatusMastered), Streak: 10, Attempts: 10, SM2EFactor: 2.5,
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	checkDiag := func(name, cid, q, exp, ans, wantDiagSub, wantExplSub string) {
+		t.Helper()
+		h.app.eng.SetStudyAnchorBatch(u.ID, cid, map[string]engine.Anchor{
+			q: {Answer: exp, Explanation: "base explanation"},
+		})
+		res, err := h.app.eng.SubmitStudyAnswer(u.ID, cid, ans, 5.0, q)
+		if err != nil {
+			t.Fatalf("%s error: %v", name, err)
+		}
+		if res.Correct {
+			t.Fatalf("%s unexpectedly marked correct for %q", name, ans)
+		}
+		if wantDiagSub == "" {
+			if res.Diagnosis != "" {
+				t.Fatalf("%s expected empty diagnosis (no overclaim), got %q", name, res.Diagnosis)
+			}
+		} else if !strings.Contains(res.Diagnosis, wantDiagSub) {
+			t.Fatalf("%s diagnosis %q missing %q", name, res.Diagnosis, wantDiagSub)
+		}
+		if wantExplSub != "" && !strings.Contains(res.Explanation, wantExplSub) {
+			t.Fatalf("%s explanation %q missing %q", name, res.Explanation, wantExplSub)
+		}
+	}
+
+	// Number line: left-of-1 on den=3, back=1 must fire left-of-1 diagnosis BEFORE off-by-1.
+	checkDiag("nl left-of-1 den=3", "frac.basics.number_line",
+		"A number line from 0 to 1 is split into 3 equal jumps. A point sits 1 jump to the left of 1. What fraction names this point?",
+		"2/3", "1/3", "to the left of 1 (3/3)", "")
+	checkDiag("nl inverted", "frac.basics.number_line",
+		"A number line from 0 to 1 is split into 8 equal jumps. A point sits 5 jumps to the right of 0. What fraction names this point?",
+		"5/8", "8/5", "total equal jumps on top", "")
+	checkDiag("nl off-by-1", "frac.basics.number_line",
+		"A number line from 0 to 1 is split into 8 equal jumps. A point sits 5 jumps to the right of 0. What fraction names this point?",
+		"5/8", "4/8", "Check your jump count", "")
+
+	// Equivalent fractions: both additive forms, single-part scaling and KP1 vs KP0 value-match wording.
+	checkDiag("eq additive mult", "frac.basics.equivalent",
+		`Find an equivalent fraction to \(\frac{2}{5}\) by multiplying numerator and denominator by 3.`,
+		"6/15", "5/8", "Adding 3 to top and bottom", "")
+	checkDiag("eq additive diff", "frac.basics.equivalent",
+		`A strip has \(\frac{2}{5}\) shaded. Write the same amount as a fraction with denominator 15.`,
+		"6/15", "12/15", "Adding 10 to top and bottom", "")
+	checkDiag("eq scaled den only", "frac.basics.equivalent",
+		`A strip has \(\frac{2}{5}\) shaded. Write the same amount as a fraction with denominator 15.`,
+		"6/15", "2/15", "numerator stayed 2", "")
+	checkDiag("eq scaled num only", "frac.basics.equivalent",
+		`Find an equivalent fraction to \(\frac{2}{5}\) by multiplying numerator and denominator by 3.`,
+		"6/15", "6/5", "denominator stayed 5", "")
+	checkDiag("eq kp1 value match", "frac.basics.equivalent",
+		`Find an equivalent fraction to \(\frac{2}{5}\) by multiplying numerator and denominator by 3.`,
+		"6/15", "4/10", "", "Multiply both numerator and denominator by the factor in the question.")
+	checkDiag("eq kp0 value match", "frac.basics.equivalent",
+		`A strip has \(\frac{2}{5}\) shaded. Write the same amount as a fraction with denominator 15.`,
+		"6/15", "4/10", "", "Which factor turns the original denominator")
+
+	// Compare fractions: same numerator, same denominator, equals-1 vs >1 and non-overclaiming cross-denominator.
+	checkDiag("cmp same num", "frac.ops.compare",
+		`Compare: \(\frac{1}{3} \_\_ \frac{1}{4}\) (enter > or <)`,
+		">", "<", "more equal pieces makes each piece smaller", "")
+	checkDiag("cmp same den", "frac.ops.compare",
+		`Compare: \(\frac{3}{8} \_\_ \frac{5}{8}\) (enter > or <)`,
+		"<", ">", "same denominator (8)", "")
+	checkDiag("cmp equals 1 whole", "frac.ops.compare",
+		`Compare: \(\frac{3}{5} \_\_ \frac{4}{4}\) (enter > or <)`,
+		"<", ">", "equals 1 whole", "")
+	checkDiag("cmp greater than 1 whole", "frac.ops.compare",
+		`Compare: \(\frac{3}{4} \_\_ \frac{6}{5}\) (enter > or <)`,
+		"<", ">", "is greater than 1 whole", "")
+	checkDiag("cmp general no overclaim", "frac.ops.compare",
+		`Compare: \(\frac{2}{3} \_\_ \frac{3}{4}\) (enter > or <)`,
+		"<", ">", "", "")
 }

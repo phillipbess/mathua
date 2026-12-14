@@ -170,6 +170,7 @@ type grade4LessonKP struct {
 	Label         string          `json:"label"`
 	Section       string          `json:"section"`
 	Subgoals      []string        `json:"subgoals"`
+	ThinkPrompt   string          `json:"think_prompt,omitempty"`
 	WorkedExample string          `json:"worked_example"`
 	Assets        []lessons.Asset `json:"assets"`
 	Visual        *lessons.Visual `json:"visual,omitempty"`
@@ -806,7 +807,8 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 					"Count jumps right from 0 to name the point as a fraction",
 					"Use 1 whole = d/d to count jumps left from 1",
 				},
-				WorkedExample: "A lantern post stands **$1$ equal jump to the left of $1$** on a trail split into fourths. Without counting up from $0$, can you predict its exact fraction address?\n\nBecause $1$ whole sits at **$\\frac{4}{4}$**, stepping $1$ jump left from $1$ lands on **$\\frac{3}{4}$** — the exact same spot as stepping $3$ jumps right from $0$ ($\\frac{1}{4}, \\frac{2}{4}, \\mathbf{\\frac{3}{4}}$).\n\nBoth ways give the same address: **$\\frac{3}{4}$**.",
+				ThinkPrompt:   "A trail from $0$ to $1$ is split into $4$ equal jumps. A lantern post stands **$1$ jump to the left of $1$**. Without counting up from $0$, what fraction names that spot?",
+				WorkedExample: "Because $1$ whole sits at **$\\frac{4}{4}$**, stepping $1$ jump left from $1$ lands on **$\\frac{3}{4}$** — the exact same spot as stepping $3$ jumps right from $0$ ($\\frac{1}{4}, \\frac{2}{4}, \\mathbf{\\frac{3}{4}}$).\n\nBoth ways name the same address: **$\\frac{3}{4}$**.",
 				Assets:        []lessons.Asset{},
 			},
 		},
@@ -824,7 +826,8 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 					"Multiply both numerator and denominator by the same nonzero whole number",
 					"See that the shaded amount of the whole stays identical",
 				},
-				WorkedExample: "Maya eats $\\frac{2}{3}$ of a harbor cake. Leo cuts an identical cake into $6$ equal slices and eats $\\frac{4}{6}$. Leo claims $\\frac{4}{6}$ is more cake because $4$ and $6$ are bigger numbers than $2$ and $3$. Is Leo right?\n\nLook at the aligned bars — **no!** Splitting each third into $2$ smaller slices doubles the total slices ($3 \\times 2 = 6$) and doubles the shaded slices ($2 \\times 2 = 4$), while the amount of cake never moves:\n\n$$\\frac{2}{3} = \\frac{2 \\times 2}{3 \\times 2} = \\frac{4}{6}$$\n\nWhat if you only know the new denominator is $6$? Find how many pieces replace each third: $6 \\div 3 = 2$. So $2$ shaded thirds become $2 \\times 2 = 4$ shaded sixths. The amount stays the same.",
+				ThinkPrompt:   "Maya eats $\\frac{2}{3}$ of a harbor cake. Leo cuts an identical cake into $6$ equal slices and eats $\\frac{4}{6}$. Leo claims $\\frac{4}{6}$ is more cake because $4$ and $6$ are bigger numbers than $2$ and $3$. Is Leo right?",
+				WorkedExample: "Look at the aligned bars — **no!** Splitting each third into $2$ smaller slices doubles the total slices ($3 \\times 2 = 6$) and doubles the shaded slices ($2 \\times 2 = 4$), while the amount of cake never moves:\n\n$$\\frac{2}{3} = \\frac{2 \\times 2}{3 \\times 2} = \\frac{4}{6}$$\n\nWhat if you only know the new denominator is $6$? Find how many pieces replace each third: $6 \\div 3 = 2$. So $2$ shaded thirds become $2 \\times 2 = 4$ shaded sixths. The amount stays the same.",
 				Assets:        []lessons.Asset{},
 			},
 		},
@@ -843,7 +846,8 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 					"Compare numerators once the parts are the same size",
 					"Write < when the first fraction is smaller and > when it is larger",
 				},
-				WorkedExample: "Both $\\frac{2}{3}$ and $\\frac{3}{4}$ are just **$1$ piece short** of a full bar! Are they equal — or is one bigger?\n\nThink about the missing piece: $\\frac{1}{4}$ is smaller than $\\frac{1}{3}$, so $\\frac{3}{4}$ is closer to $1$ whole! Prove it exactly on the same whole by cutting both bars into **twelfths**:\n- $\\frac{2}{3} = \\frac{8}{12}$ and $\\frac{3}{4} = \\frac{9}{12}$.\n- Because $8 < 9$, we know $\\frac{8}{12} < \\frac{9}{12}$, so **$\\frac{2}{3} < \\frac{3}{4}$** (by $\\frac{1}{12}$).\n\n**Benchmarks and shortcuts:** Check $1$ whole first (for example, $\\frac{3}{6} < 1 < \\frac{6}{5}$, so $\\frac{3}{6} < \\frac{6}{5}$). With the same denominator, the larger numerator wins. With the same numerator, the smaller denominator makes bigger pieces.",
+				ThinkPrompt:   "Two identical bars are cut into equal pieces: one into $3$ pieces and one into $4$ pieces. You get $1$ piece. Even though $4$ is bigger than $3$, which piece is larger — $\\frac{1}{3}$ or $\\frac{1}{4}$?",
+				WorkedExample: "**$\\frac{1}{3} > \\frac{1}{4}$!** Cutting the same whole into more equal pieces makes each piece smaller, so one third is larger than one fourth.\n\nThat also explains why **$\\frac{2}{3} < \\frac{3}{4}$**: both are $1$ piece short of a full bar, and the missing $\\frac{1}{4}$ is smaller than the missing $\\frac{1}{3}$, so $\\frac{3}{4}$ is closer to $1$ whole! Prove it exactly on the same whole by cutting both bars into **twelfths**:\n- $\\frac{2}{3} = \\frac{8}{12}$ and $\\frac{3}{4} = \\frac{9}{12}$.\n- Because $8 < 9$, we know $\\frac{8}{12} < \\frac{9}{12}$, so **$\\frac{2}{3} < \\frac{3}{4}$** (by $\\frac{1}{12}$).\n\n**Benchmarks and shortcuts:** Check $1$ whole first (for example, $\\frac{3}{6} < 1 < \\frac{6}{5}$, so $\\frac{3}{6} < \\frac{6}{5}$). With the same denominator, the larger numerator wins. With the same numerator, the smaller denominator makes bigger pieces.",
 				Assets:        []lessons.Asset{},
 			},
 		},

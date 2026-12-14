@@ -157,9 +157,19 @@ type fracNumberLineGen struct{}
 
 func (g *fracNumberLineGen) Generate(ctx generator.GeneratorContext) generator.Problem {
 	if ctx.Grade4 {
-		den := []int{3, 4, 5, 6, 8, 10}[rand.Intn(6)]
-		if rand.Intn(2) == 0 {
-			jumps := rand.Intn(den-1) + 1
+		dens := []int{3, 4, 5, 6, 8, 10}
+		var den int
+		rightOfZero := rand.Intn(2) == 0
+		if rightOfZero {
+			var jumps int
+			for {
+				den = dens[rand.Intn(len(dens))]
+				jumps = rand.Intn(den-1) + 1
+				// Exclude the worked example (3/4) from Grade 4 practice.
+				if !(den == 4 && jumps == 3) {
+					break
+				}
+			}
 			jumpWord := "jumps"
 			if jumps == 1 {
 				jumpWord = "jump"
@@ -171,8 +181,16 @@ func (g *fracNumberLineGen) Generate(ctx generator.GeneratorContext) generator.P
 				Facts:       map[string]string{"num": strconv.Itoa(jumps), "den": strconv.Itoa(den), "direction": "right_of_zero"},
 			}
 		}
-		back := rand.Intn(den-1) + 1
-		pos := den - back
+		var back, pos int
+		for {
+			den = dens[rand.Intn(len(dens))]
+			back = rand.Intn(den-1) + 1
+			pos = den - back
+			// Exclude the worked example (1 jump left of 1 = 3/4) from Grade 4 practice.
+			if !(den == 4 && pos == 3) {
+				break
+			}
+		}
 		jumpWord := "jumps"
 		if back == 1 {
 			jumpWord = "jump"
@@ -222,7 +240,8 @@ func (g *fracEquivalentGen) Generate(ctx generator.GeneratorContext) generator.P
 				continue
 			}
 			mult = rand.Intn(maxMult-1) + 2 // 2..maxMult
-			if den*mult <= 24 {
+			// Exclude the worked example (2/3 -> 4/6) from Grade 4 practice.
+			if den*mult <= 24 && !(den == 3 && num == 2 && mult == 2) {
 				break
 			}
 		}
