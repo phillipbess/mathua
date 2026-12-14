@@ -721,6 +721,9 @@ func formatMixedAnswer(w, r, d int) (string, string) {
 type fracMixedOpGen struct{ op string }
 
 func (g *fracMixedOpGen) Generate(ctx generator.GeneratorContext) generator.Problem {
+	if ctx.Grade4 {
+		return grade4MixedOpProblem(g.op, ctx.KPOrdinal)
+	}
 	scale := int(1 + ctx.Difficulty*5)
 	w1 := rand.Intn(max(1, scale)) + 1
 	w2 := rand.Intn(max(1, scale)) + 1
@@ -780,6 +783,204 @@ func (g *fracMixedOpGen) Generate(ctx generator.GeneratorContext) generator.Prob
 		Answer:      answer,
 		Explanation: fmt.Sprintf("Convert to improper: %d/%d %s %d/%d = %d/%d = %s", aImproper, den, g.op, bImproper, den, result, den, answer),
 		Facts:       facts,
+	}
+}
+
+func g4MixedAddExcluded(w1, n1, w2, n2, den int) bool {
+	pair := func(aW, aN, bW, bN, d int) bool {
+		return den == d && ((w1 == aW && n1 == aN && w2 == bW && n2 == bN) || (w1 == bW && n1 == bN && w2 == aW && n2 == aN))
+	}
+	return pair(1, 2, 2, 3, 8) || pair(2, 3, 1, 4, 5) || pair(1, 5, 2, 4, 6)
+}
+
+func g4MixedSubExcluded(w1, n1, w2, n2, den int) bool {
+	return (den == 6 && w1 == 4 && n1 == 5 && w2 == 1 && n2 == 2) ||
+		(den == 5 && w1 == 4 && n1 == 3 && w2 == 1 && n2 == 3) ||
+		(den == 5 && w1 == 4 && n1 == 1 && w2 == 1 && n2 == 3) ||
+		(den == 8 && w1 == 5 && n1 == 2 && w2 == 1 && n2 == 5)
+}
+
+func g4WholeWord(n int) string {
+	if n == 1 {
+		return "1 whole"
+	}
+	return fmt.Sprintf("%d wholes", n)
+}
+
+func grade4MixedOpProblem(op string, kp int) generator.Problem {
+	noTwoDens := []int{3, 4, 5, 6, 8, 10, 12}
+	allDens := []int{2, 3, 4, 5, 6, 8, 10, 12}
+	var w1, n1, w2, n2, den int
+
+	if op == "+" {
+		regroup := kp == 2
+		if kp < 1 || kp > 2 {
+			regroup = rand.Intn(10) < 7 // KP 0: 70% regrouping, 30% no regrouping
+		}
+		for {
+			w1 = 1 + rand.Intn(4)
+			w2 = 1 + rand.Intn(4)
+			if !regroup {
+				den = noTwoDens[rand.Intn(len(noTwoDens))]
+				n1 = 1 + rand.Intn(den-2)
+				n2 = 1 + rand.Intn(den-1-n1)
+			} else if rand.Intn(5) == 0 {
+				// ~20% exact-whole regrouping (n1 + n2 == den)
+				den = allDens[rand.Intn(len(allDens))]
+				n1 = 1 + rand.Intn(den-1)
+				n2 = den - n1
+			} else {
+				den = noTwoDens[rand.Intn(len(noTwoDens))]
+				n1 = 2 + rand.Intn(den-2)
+				minN2 := den - n1 + 1
+				n2 = minN2 + rand.Intn(den-minN2)
+			}
+			if !g4MixedAddExcluded(w1, n1, w2, n2, den) {
+				break
+			}
+		}
+		fracSum := n1 + n2
+		carry := fracSum / den
+		rawRem := fracSum % den
+		whole := w1 + w2 + carry
+		r, d := 0, den
+		reduceGCD := 1
+		if rawRem > 0 {
+			reduceGCD = mathutil.GCD(rawRem, den)
+			r, d = reduce(rawRem, den)
+		}
+		answer, answerTex := formatMixedAnswer(whole, r, d)
+		var expl string
+		if carry == 0 {
+			if reduceGCD > 1 {
+				expl = fmt.Sprintf("Add the wholes (%d + %d = %d) and keep the denominator %d while adding the numerators (%d/%d + %d/%d = %d/%d). Combine to get %d %d/%d (simplified: %s).",
+					w1, w2, w1+w2, den, n1, den, n2, den, fracSum, den, whole, rawRem, den, answer)
+			} else {
+				expl = fmt.Sprintf("Add the wholes (%d + %d = %d) and keep the denominator %d while adding the numerators (%d/%d + %d/%d = %d/%d). Together that makes %s.",
+					w1, w2, w1+w2, den, n1, den, n2, den, fracSum, den, answer)
+			}
+		} else if rawRem == 0 {
+			expl = fmt.Sprintf("Add the wholes (%d + %d = %d) and add the like-denominator fractions (%d/%d + %d/%d = %d/%d). Since %d/%d equals 1 whole, combine %d + 1 = %d.",
+				w1, w2, w1+w2, n1, den, n2, den, fracSum, den, den, den, w1+w2, whole)
+		} else if reduceGCD > 1 {
+			expl = fmt.Sprintf("Add the wholes (%d + %d = %d) and add the fractions (%d/%d + %d/%d = %d/%d). Trade %d/%d for 1 whole (%d/%d = 1 %d/%d), then combine: %d + 1 %d/%d = %d %d/%d (simplified: %s).",
+				w1, w2, w1+w2, n1, den, n2, den, fracSum, den, den, den, fracSum, den, rawRem, den, w1+w2, rawRem, den, whole, rawRem, den, answer)
+		} else {
+			expl = fmt.Sprintf("Add the wholes (%d + %d = %d) and add the fractions (%d/%d + %d/%d = %d/%d). Trade %d/%d for 1 whole (%d/%d = 1 %d/%d), then combine: %d + 1 %d/%d = %s.",
+				w1, w2, w1+w2, n1, den, n2, den, fracSum, den, den, den, fracSum, den, rawRem, den, w1+w2, rawRem, den, answer)
+		}
+		facts := map[string]string{
+			"w1": strconv.Itoa(w1), "n1": strconv.Itoa(n1),
+			"w2": strconv.Itoa(w2), "n2": strconv.Itoa(n2),
+			"den": strconv.Itoa(den), "op": "+",
+			"whole": strconv.Itoa(whole), "raw_rem": strconv.Itoa(rawRem),
+			"rem": strconv.Itoa(r), "rem_den": strconv.Itoa(d),
+			"answer_tex":    answerTex,
+			"needs_regroup": strconv.FormatBool(carry > 0),
+		}
+		return generator.Problem{
+			Question:    fmt.Sprintf("Add the mixed numbers \\(%d \\frac{%d}{%d} + %d \\frac{%d}{%d}\\). Write your answer as a mixed number or whole number (for example 4 2/5).", w1, n1, den, w2, n2, den),
+			Answer:      answer,
+			Explanation: expl,
+			Facts:       facts,
+			KPOrdinal:   kp,
+		}
+	}
+
+	// Subtraction (4.NF.3c): denominators strictly in {3, 4, 5, 6, 8, 10, 12} (never 2).
+	borrow := kp == 2
+	if kp < 1 || kp > 2 {
+		borrow = rand.Intn(10) < 7 // KP 0: 70% borrow-from-whole, 30% no borrow
+	}
+	for {
+		den = noTwoDens[rand.Intn(len(noTwoDens))]
+		w2 = 1 + rand.Intn(3)
+		if !borrow {
+			if rand.Intn(7) == 0 {
+				// ~14% exact-whole subtraction (n1 == n2); keep whole difference >= 2 to avoid trivial "1" spikes
+				w1 = w2 + 2 + rand.Intn(3)
+				n1 = 1 + rand.Intn(den-1)
+				n2 = n1
+			} else {
+				w1 = w2 + 1 + rand.Intn(3)
+				n1 = 2 + rand.Intn(den-2)
+				n2 = 1 + rand.Intn(n1-1)
+			}
+		} else {
+			n1 = 1 + rand.Intn(den-2)
+			n2 = n1 + 1 + rand.Intn(den-1-n1)
+			if rand.Intn(7) == 0 {
+				// ~14% proper-fraction boundary (w1 == w2 + 1 => 0 wholes left after borrow)
+				w1 = w2 + 1
+			} else {
+				w1 = w2 + 2 + rand.Intn(3)
+			}
+		}
+		if !g4MixedSubExcluded(w1, n1, w2, n2, den) {
+			break
+		}
+	}
+	var whole, rawRem int
+	if !borrow {
+		whole = w1 - w2
+		rawRem = n1 - n2
+	} else {
+		whole = (w1 - 1) - w2
+		rawRem = (n1 + den) - n2
+	}
+	r, d := 0, den
+	reduceGCD := 1
+	if rawRem > 0 {
+		reduceGCD = mathutil.GCD(rawRem, den)
+		r, d = reduce(rawRem, den)
+	}
+	answer, answerTex := formatMixedAnswer(whole, r, d)
+	var expl string
+	if !borrow {
+		if rawRem == 0 {
+			expl = fmt.Sprintf("Subtract the fractions (%d/%d - %d/%d = 0) and subtract the wholes (%d - %d = %d), leaving %d.",
+				n1, den, n2, den, w1, w2, whole, whole)
+		} else if reduceGCD > 1 {
+			expl = fmt.Sprintf("Since %d/%d >= %d/%d, subtract the fractions (%d/%d - %d/%d = %d/%d) and subtract the wholes (%d - %d = %d). That gives %d %d/%d (simplified: %s).",
+				n1, den, n2, den, n1, den, n2, den, rawRem, den, w1, w2, whole, whole, rawRem, den, answer)
+		} else {
+			expl = fmt.Sprintf("Since %d/%d >= %d/%d, subtract the fractions (%d/%d - %d/%d = %d/%d) and subtract the wholes (%d - %d = %d). Together that leaves %s.",
+				n1, den, n2, den, n1, den, n2, den, rawRem, den, w1, w2, whole, answer)
+		}
+	} else {
+		tradedW := w1 - 1
+		tradedN := n1 + den
+		if whole == 0 {
+			if reduceGCD > 1 {
+				expl = fmt.Sprintf("Because %d/%d < %d/%d, trade 1 whole from %s for %d/%d: %d %d/%d becomes %d %d/%d. Subtract the wholes (%d - %d = 0) and fractions (%d/%d - %d/%d = %d/%d, simplified: %s).",
+					n1, den, n2, den, g4WholeWord(w1), den, den, w1, n1, den, tradedW, tradedN, den, tradedW, w2, tradedN, den, n2, den, rawRem, den, answer)
+			} else {
+				expl = fmt.Sprintf("Because %d/%d < %d/%d, trade 1 whole from %s for %d/%d: %d %d/%d becomes %d %d/%d. Subtract the wholes (%d - %d = 0) and fractions (%d/%d - %d/%d = %s).",
+					n1, den, n2, den, g4WholeWord(w1), den, den, w1, n1, den, tradedW, tradedN, den, tradedW, w2, tradedN, den, n2, den, answer)
+			}
+		} else if reduceGCD > 1 {
+			expl = fmt.Sprintf("Because %d/%d < %d/%d, trade 1 whole from %s for %d/%d: %d %d/%d becomes %d %d/%d. Subtract the wholes (%d - %d = %d) and fractions (%d/%d - %d/%d = %d/%d) to get %d %d/%d (simplified: %s).",
+				n1, den, n2, den, g4WholeWord(w1), den, den, w1, n1, den, tradedW, tradedN, den, tradedW, w2, whole, tradedN, den, n2, den, rawRem, den, whole, rawRem, den, answer)
+		} else {
+			expl = fmt.Sprintf("Because %d/%d < %d/%d, trade 1 whole from %s for %d/%d: %d %d/%d becomes %d %d/%d. Subtract the wholes (%d - %d = %d) and fractions (%d/%d - %d/%d = %d/%d), leaving %s.",
+				n1, den, n2, den, g4WholeWord(w1), den, den, w1, n1, den, tradedW, tradedN, den, tradedW, w2, whole, tradedN, den, n2, den, rawRem, den, answer)
+		}
+	}
+	facts := map[string]string{
+		"w1": strconv.Itoa(w1), "n1": strconv.Itoa(n1),
+		"w2": strconv.Itoa(w2), "n2": strconv.Itoa(n2),
+		"den": strconv.Itoa(den), "op": "-",
+		"whole": strconv.Itoa(whole), "raw_rem": strconv.Itoa(rawRem),
+		"rem": strconv.Itoa(r), "rem_den": strconv.Itoa(d),
+		"answer_tex":   answerTex,
+		"needs_borrow": strconv.FormatBool(borrow),
+	}
+	return generator.Problem{
+		Question:    fmt.Sprintf("Subtract the mixed numbers \\(%d \\frac{%d}{%d} - %d \\frac{%d}{%d}\\). Write your answer as a mixed number, fraction or whole number (for example 2 3/5).", w1, n1, den, w2, n2, den),
+		Answer:      answer,
+		Explanation: expl,
+		Facts:       facts,
+		KPOrdinal:   kp,
 	}
 }
 

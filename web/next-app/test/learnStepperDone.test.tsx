@@ -1032,4 +1032,104 @@ describe('LearnStepper question handoff', () => {
       vi.unstubAllEnvs()
     }
   })
+
+  it('discards prefetched non-zero quotients and requests focus=quotient_zero after a missed interior-zero division in family mode', async () => {
+    vi.stubEnv('MATHUA_GRADE4', '1')
+    try {
+      const divId = 'arith.div.long'
+      vi.mocked(getLessonKPs).mockResolvedValueOnce({
+        concept_id: divId,
+        kps: [{ label: 'Divide a three-digit number by a one-digit number', section: 'Divide a three-digit number by a one-digit number', subgoals: [], worked_example: 'Example', assets: [] }],
+      })
+      vi.mocked(getLessonPractice)
+        .mockResolvedValueOnce({
+          concept_id: divId,
+          questions: [
+            { question: 'What is 318 ÷ 3? (enter a number)', answer_hint: 'Enter a whole number' },
+            { question: 'What is 372 ÷ 3? (enter a number)', answer_hint: 'Enter a whole number' },
+            { question: 'What is 492 ÷ 4? (enter a number)', answer_hint: 'Enter a whole number' },
+          ],
+        })
+        .mockResolvedValueOnce({
+          concept_id: divId,
+          questions: [
+            { question: 'What is 416 ÷ 4? (enter a number)', answer_hint: 'Enter a whole number' },
+          ],
+        })
+      vi.mocked(submitStudyAnswer).mockResolvedValueOnce({
+        correct: false,
+        feedback: '',
+        expected_answer: '106',
+        explanation: '100 groups of 3 (300), 0 tens, 6 groups of 3 (18).',
+        diagnosis: '16 x 3 equals 48, not 318. Check whether a 0 belongs in the quotient.',
+        xp: 0,
+      })
+
+      render(<LearnStepper conceptId={divId} />)
+      fireEvent.click(await screen.findByRole('button', { name: 'Next →' }))
+      await screen.findByTestId('div-long-workbench')
+
+      await answerCurrent('16')
+
+      await waitFor(() => {
+        const calls = vi.mocked(getLessonPractice).mock.calls
+        expect(calls.some(([, count, opts]) => count === 1 && opts?.focus === 'quotient_zero')).toBe(true)
+      }, { timeout: 4000 })
+
+      await screen.findByText(/What is 416 ÷ 4\?/, undefined, { timeout: 4000 })
+      expect(screen.queryByText(/What is 372 ÷ 3\?/)).toBeNull()
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
+
+  it('discards prefetched non-borrow items and requests focus=borrow_whole after a missed mixed-number borrow subtraction in family mode', async () => {
+    vi.stubEnv('MATHUA_GRADE4', '1')
+    try {
+      const subId = 'frac.mixed.sub'
+      vi.mocked(getLessonKPs).mockResolvedValueOnce({
+        concept_id: subId,
+        kps: [{ label: 'Subtract mixed numbers by trading 1 whole into equal parts', section: 'Subtract mixed numbers by trading 1 whole into equal parts', subgoals: [], worked_example: 'Example', assets: [] }],
+      })
+      vi.mocked(getLessonPractice)
+        .mockResolvedValueOnce({
+          concept_id: subId,
+          questions: [
+            { question: 'Subtract the mixed numbers \\(4 \\frac{1}{5} - 1 \\frac{3}{5}\\). Write your answer as a mixed number, fraction or whole number (for example 2 3/5).', answer_hint: '' },
+            { question: 'Subtract the mixed numbers \\(5 \\frac{4}{7} - 2 \\frac{1}{7}\\). Write your answer as a mixed number, fraction or whole number (for example 2 3/5).', answer_hint: '' },
+            { question: 'Subtract the mixed numbers \\(6 \\frac{5}{8} - 3 \\frac{2}{8}\\). Write your answer as a mixed number, fraction or whole number (for example 2 3/5).', answer_hint: '' },
+          ],
+        })
+        .mockResolvedValueOnce({
+          concept_id: subId,
+          questions: [
+            { question: 'Subtract the mixed numbers \\(6 \\frac{1}{9} - 2 \\frac{5}{9}\\). Write your answer as a mixed number, fraction or whole number (for example 2 3/5).', answer_hint: '' },
+          ],
+        })
+      vi.mocked(submitStudyAnswer).mockResolvedValueOnce({
+        correct: false,
+        feedback: '',
+        expected_answer: '2 3/5',
+        explanation: 'Trade 1 whole for 5/5.',
+        diagnosis: 'Can 1/5 cover 3/5? Trade 1 whole for 5/5 first.',
+        xp: 0,
+      })
+
+      render(<LearnStepper conceptId={subId} />)
+      fireEvent.click(await screen.findByRole('button', { name: 'Next →' }))
+      await screen.findByTestId('mixed-sub-workbench')
+
+      await answerCurrent('3 2/5')
+
+      await waitFor(() => {
+        const calls = vi.mocked(getLessonPractice).mock.calls
+        expect(calls.some(([, count, opts]) => count === 1 && opts?.focus === 'borrow_whole')).toBe(true)
+      }, { timeout: 4000 })
+
+      await screen.findByText(/Starting amount: 6 1\/9/, undefined, { timeout: 4000 })
+      expect(screen.queryByText(/Starting amount: 5 4\/7/)).toBeNull()
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
 })

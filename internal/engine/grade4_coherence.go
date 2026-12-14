@@ -26,6 +26,10 @@ var (
 	g4InterpNumsRe       = regexp.MustCompile(`(\d+)`)
 	g4CommaNumsRe        = regexp.MustCompile(`\d+(?:,\d{3})*`)
 	g4ArithOpRe          = regexp.MustCompile(`[+\-\x{2212}*\x{00d7}\x{00b7}/\x{00f7}^()]`)
+	g4MixedOpRe          = regexp.MustCompile(`[+\-\x{2212}*\x{00d7}\x{00b7}\x{00f7}^()]`)
+	g4MixedAndRe         = regexp.MustCompile(`(?i)^(-?\d+)\s+and\s+(\d+)\s*/\s*(\d+)$`)
+	g4MixedPairRe        = regexp.MustCompile(`(\d+)\s*\\frac\{(\d+)\}\{(\d+)\}\s*([+\-])\s*(\d+)\s*\\frac\{(\d+)\}\{(\d+)\}`)
+	g4DivPairRe          = regexp.MustCompile(`([\d,]+)\s*(?:÷|\\div|/)\s*([\d,]+)`)
 	g4TimePairRe         = regexp.MustCompile(`(\d+):(\d{2})\s+(?:a\.m\.|p\.m\.).*?(\d+):(\d{2})\s+(?:a\.m\.|p\.m\.)`)
 	g4MoneyPairRe        = regexp.MustCompile(`\\?\$(\d+)\.(\d{2}).*?\\?\$(\d+)\.00`)
 	g4OrderAddRightRe    = regexp.MustCompile(`Evaluate:\s+(\d+)\s*\+\s*(\d+)\s*x\s*(\d+)`)
@@ -103,8 +107,11 @@ func g4ParseSimpleFraction(s string) (num, den int64, ok bool) {
 	return n, d, true
 }
 
-func g4ParseMixedNumber(s string) (whole, num, den int64, ok bool) {
+func g4ParseRawMixedNumber(s string) (whole, num, den int64, ok bool) {
 	c := g4CleanMath(s)
+	if m := g4MixedAndRe.FindStringSubmatch(c); m != nil {
+		c = m[1] + " " + m[2] + "/" + m[3]
+	}
 	m := g4MixedRe.FindStringSubmatch(c)
 	if m == nil {
 		return 0, 0, 0, false
@@ -112,7 +119,15 @@ func g4ParseMixedNumber(s string) (whole, num, den int64, ok bool) {
 	w, err1 := strconv.ParseInt(m[1], 10, 64)
 	n, err2 := strconv.ParseInt(m[2], 10, 64)
 	d, err3 := strconv.ParseInt(m[3], 10, 64)
-	if err1 != nil || err2 != nil || err3 != nil || w <= 0 || n <= 0 || d <= 0 || n >= d {
+	if err1 != nil || err2 != nil || err3 != nil || w < 0 || n < 0 || d <= 0 {
+		return 0, 0, 0, false
+	}
+	return w, n, d, true
+}
+
+func g4ParseMixedNumber(s string) (whole, num, den int64, ok bool) {
+	w, n, d, ok := g4ParseRawMixedNumber(s)
+	if !ok || w <= 0 || n <= 0 || n >= d {
 		return 0, 0, 0, false
 	}
 	return w, n, d, true
@@ -183,7 +198,8 @@ func (e *Engine) grade4GradeAnswer(conceptID, question, expectedAnswer, userAnsw
 		"arith.ops.making_ten", "arith.add.missing_addend", "arith.estimate.sum", "arith.time.elapsed",
 		"arith.money.change", "arith.place.tens", "arith.place.hundreds", "arith.place.thousands",
 		"arith.place.millions", "arith.round.thousands",
-		"arith.mult.triple", "arith.mult.area_model", "arith.mult.two_by_two":
+		"arith.mult.triple", "arith.mult.area_model", "arith.mult.two_by_two",
+		"arith.div.long", "arith.div.partial_quotients":
 		if g4ArithOpRe.MatchString(g4CleanMath(ans)) {
 			return grader.Result{
 				Correct:  false,
@@ -215,6 +231,141 @@ func (e *Engine) grade4GradeAnswer(conceptID, question, expectedAnswer, userAnsw
 			}, true
 		}
 		return grader.Result{Correct: false, Score: 0, Feedback: "What changed on the bottom? Use the same factor on the top."}, true
+
+	case "frac.mixed.add", "frac.mixed.sub":
+		cleaned := g4CleanMath(ans)
+		if g4MixedOpRe.MatchString(cleaned) {
+			return grader.Result{
+				Correct:  false,
+				Score:    0,
+				Feedback: "Finish the calculation to write one single mixed number, fraction or whole number.",
+			}, true
+		}
+		expRat, expOK := g4ParseRat(exp)
+		if !expOK {
+			return grader.Result{}, false
+		}
+		// Check raw mixed form first so unregrouped ("3 7/5", "3 5/5") and zero-part ("4 0/5", "0 3/5") get exact form cues.
+		if uw, un, ud, isRawMixed := g4ParseRawMixedNumber(cleaned); isRawMixed {
+			uRat := big.NewRat(uw*ud+un, ud)
+			if un == 0 {
+				if uRat.Cmp(expRat) == 0 {
+					return grader.Result{
+						Correct:  false,
+						Score:    0,
+						Feedback: fmt.Sprintf("0/%d adds no fraction part — write just the whole number %d.", ud, uw),
+					}, true
+				}
+				return grader.Result{Correct: false, Score: 0, Feedback: "Check the whole number and fraction parts."}, true
+			}
+			if uw == 0 {
+				if uRat.Cmp(expRat) == 0 && un < ud {
+					return grader.Result{
+						Correct:  false,
+						Score:    0,
+						Feedback: fmt.Sprintf("With 0 wholes, write just the fraction %d/%d.", un, ud),
+					}, true
+				}
+				return grader.Result{Correct: false, Score: 0, Feedback: "Check the whole number and fraction parts."}, true
+			}
+			if un == ud {
+				if uRat.Cmp(expRat) == 0 {
+					return grader.Result{
+						Correct:  false,
+						Score:    0,
+						Feedback: fmt.Sprintf("%d/%d makes 1 whole — combine %d + 1 to write %d.", un, ud, uw, uw+1),
+					}, true
+				}
+				return grader.Result{Correct: false, Score: 0, Feedback: "Check the whole number and fraction parts."}, true
+			}
+			if un > ud {
+				if uRat.Cmp(expRat) == 0 {
+					extraW := un / ud
+					remN := un % ud
+					if remN == 0 {
+						return grader.Result{
+							Correct:  false,
+							Score:    0,
+							Feedback: fmt.Sprintf("%d/%d makes %d wholes — combine them with %d to write %d.", un, ud, extraW, uw, uw+extraW),
+						}, true
+					}
+					if extraW == 1 {
+						return grader.Result{
+							Correct:  false,
+							Score:    0,
+							Feedback: fmt.Sprintf("%d/%d is at least 1 whole — trade %d/%d for 1 whole and keep the leftover fraction part.", un, ud, ud, ud),
+						}, true
+					}
+					return grader.Result{
+						Correct:  false,
+						Score:    0,
+						Feedback: fmt.Sprintf("%d/%d is at least %d wholes — trade %d/%d for %d wholes and keep the leftover fraction part.", un, ud, extraW, extraW*ud, ud, extraW),
+					}, true
+				}
+				return grader.Result{Correct: false, Score: 0, Feedback: "Check the whole number and fraction parts."}, true
+			}
+			// Proper mixed number (uw > 0, 0 < un < ud): accepts simplified OR unsimplified equivalent!
+			if uRat.Cmp(expRat) == 0 {
+				return grader.Result{Correct: true, Score: 1}, true
+			}
+			return grader.Result{Correct: false, Score: 0, Feedback: "Check the whole number and fraction parts."}, true
+		}
+		// Whole-number expected answer (e.g. "4" or "3").
+		if expRat.IsInt() {
+			if uInt, err := strconv.ParseInt(strings.ReplaceAll(cleaned, ",", ""), 10, 64); err == nil {
+				if big.NewRat(uInt, 1).Cmp(expRat) == 0 {
+					return grader.Result{Correct: true, Score: 1}, true
+				}
+				return grader.Result{Correct: false, Score: 0, Feedback: "Check the whole number and fraction parts."}, true
+			}
+			if uRat, ok := g4ParseRat(cleaned); ok && uRat.Cmp(expRat) == 0 {
+				return grader.Result{
+					Correct:  false,
+					Score:    0,
+					Feedback: fmt.Sprintf("That equals %s, yet write it as the whole number %s.", expRat.Num().String(), expRat.Num().String()),
+				}, true
+			}
+			return grader.Result{Correct: false, Score: 0, Feedback: "Check the whole number and fraction parts."}, true
+		}
+		// Proper-fraction expected answer (0 < expRat < 1, e.g. 3 1/5 - 2 3/5 = 3/5).
+		if expRat.Sign() > 0 && expRat.Cmp(big.NewRat(1, 1)) < 0 {
+			if un, ud, isFrac := g4ParseSimpleFraction(cleaned); isFrac {
+				if un > 0 && un < ud && big.NewRat(un, ud).Cmp(expRat) == 0 {
+					return grader.Result{Correct: true, Score: 1}, true
+				}
+				return grader.Result{Correct: false, Score: 0, Feedback: "Check the numerator and denominator."}, true
+			}
+			if strings.Contains(cleaned, ".") {
+				if uRat, ok := g4ParseRat(cleaned); ok && uRat.Cmp(expRat) == 0 {
+					return grader.Result{
+						Correct:  false,
+						Score:    0,
+						Feedback: "Write your answer as a fraction (for example 3/5), not a decimal.",
+					}, true
+				}
+			}
+			return grader.Result{Correct: false, Score: 0, Feedback: "Check the whole number and fraction parts."}, true
+		}
+		// Mixed-number expected answer (> 1, non-integer): reject equivalent improper fraction or decimal with warm form cue.
+		if _, _, isFrac := g4ParseSimpleFraction(cleaned); isFrac {
+			if uRat, ok := g4ParseRat(cleaned); ok && uRat.Cmp(expRat) == 0 {
+				return grader.Result{
+					Correct:  false,
+					Score:    0,
+					Feedback: "That value matches, yet write it as a mixed number with wholes and a fraction part (for example 4 2/5).",
+				}, true
+			}
+		}
+		if strings.Contains(cleaned, ".") {
+			if uRat, ok := g4ParseRat(cleaned); ok && uRat.Cmp(expRat) == 0 {
+				return grader.Result{
+					Correct:  false,
+					Score:    0,
+					Feedback: "Write your answer as a mixed number (for example 4 2/5), not a decimal.",
+				}, true
+			}
+		}
+		return grader.Result{Correct: false, Score: 0, Feedback: "Check the whole number and fraction parts."}, true
 
 	case "frac.mixed.convert":
 		if ew, en, ed, isMixed := g4ParseMixedNumber(exp); isMixed {
@@ -441,8 +592,13 @@ func (e *Engine) answerExplanation(id string, explanation string, result grader.
 			"arith.sub.zeros", "arith.ops.making_ten", "arith.add.missing_addend", "arith.estimate.sum", "arith.time.elapsed",
 			"arith.money.change", "arith.place.tens", "arith.place.hundreds", "arith.place.thousands",
 			"arith.place.millions", "arith.round.thousands",
-			"arith.mult.triple", "arith.mult.area_model", "arith.mult.two_by_two":
+			"arith.mult.triple", "arith.mult.area_model", "arith.mult.two_by_two",
+			"arith.div.long", "arith.div.partial_quotients":
 			return result.Feedback + "\n\n" + explanation
+		case "frac.mixed.add", "frac.mixed.sub":
+			if result.Feedback != "Check the whole number and fraction parts." && result.Feedback != "Check the numerator and denominator." {
+				return result.Feedback + "\n\n" + explanation
+			}
 		}
 	}
 	return explanation
@@ -768,6 +924,112 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 				if sub == droppedTensZero {
 					return fmt.Sprintf("Check the tens x tens box: %d x %d is %d (tens times tens make hundreds), not %d.", aT, bT, aT*bT, (aT*bT)/10)
 				}
+			}
+		}
+		return ""
+
+	case "arith.div.long":
+		sub, err := strconv.Atoi(strings.ReplaceAll(trimmedAns, ",", ""))
+		exp, errE := strconv.Atoi(strings.ReplaceAll(strings.TrimSpace(expected), ",", ""))
+		if err != nil || errE != nil {
+			return ""
+		}
+		var a, b int
+		if m := g4DivPairRe.FindStringSubmatch(question); m != nil {
+			a, _ = strconv.Atoi(strings.ReplaceAll(m[1], ",", ""))
+			b, _ = strconv.Atoi(strings.ReplaceAll(m[2], ",", ""))
+		} else if nums := g4CommaNumsRe.FindAllString(question, -1); len(nums) >= 2 {
+			n1, _ := strconv.Atoi(strings.ReplaceAll(nums[0], ",", ""))
+			n2, _ := strconv.Atoi(strings.ReplaceAll(nums[1], ",", ""))
+			a, b = n1, n2
+			if b > a {
+				a, b = b, a
+			}
+		}
+		if a < 100 || b < 2 || a/b != exp {
+			return ""
+		}
+		if sub == a*b {
+			return fmt.Sprintf("This problem divides %d by %d instead of multiplying %d x %d.", a, b, a, b)
+		}
+		if sub == a-b {
+			return fmt.Sprintf("Check the operation: divide %d by %d instead of subtracting %d - %d.", a, b, a, b)
+		}
+		expStr := strconv.Itoa(exp)
+		if len(expStr) >= 3 && strings.Contains(expStr[1:len(expStr)-1], "0") {
+			colFull, _ := strconv.Atoi(strings.ReplaceAll(expStr, "0", ""))
+			colOne, _ := strconv.Atoi(strings.Replace(expStr, "0", "", 1))
+			if (colFull > 0 && colFull != exp && sub == colFull) || (colOne > 0 && colOne != exp && sub == colOne) {
+				return fmt.Sprintf("%d x %d equals %d, not %d. Check whether a 0 belongs in the quotient when what is left is too small to make a full chunk in that place (like 10 groups of %d).", sub, b, sub*b, a, b)
+			}
+		}
+		leadPlace := 100
+		leadName := "hundreds"
+		if exp >= 1000 {
+			leadPlace = 1000
+			leadName = "thousands"
+		}
+		leadVal := (exp / leadPlace) * leadPlace
+		if leadVal > 0 && sub == leadVal && sub != exp {
+			rem := a - leadVal*b
+			return fmt.Sprintf("%d accounts only for the %s chunk (%d x %d = %d). Keep dividing the remaining %d by %d.", sub, leadName, leadVal, b, leadVal*b, rem, b)
+		}
+		return ""
+
+	case "frac.mixed.add", "frac.mixed.sub":
+		m := g4MixedPairRe.FindStringSubmatch(question)
+		if m == nil {
+			return ""
+		}
+		w1, _ := strconv.ParseInt(m[1], 10, 64)
+		n1, _ := strconv.ParseInt(m[2], 10, 64)
+		d, _ := strconv.ParseInt(m[3], 10, 64)
+		op := m[4]
+		w2, _ := strconv.ParseInt(m[5], 10, 64)
+		n2, _ := strconv.ParseInt(m[6], 10, 64)
+		if d <= 0 {
+			return ""
+		}
+		wholeWord := func(v int64) string {
+			if v == 1 {
+				return "1 whole"
+			}
+			return fmt.Sprintf("%d wholes", v)
+		}
+		uw, un, ud, isRawMixed := g4ParseRawMixedNumber(trimmedAns)
+		if op == "+" {
+			if isRawMixed {
+				if uw == w1+w2 && un == n1+n2 && ud == 2*d {
+					return fmt.Sprintf("Check the denominator: when adding like fractions over %d, the piece size stays %d (do not add %d + %d).", d, d, d, d)
+				}
+				if n1+n2 > d && uw == w1+w2 && un == (n1+n2)%d && ud == d {
+					return fmt.Sprintf("Check the whole-number sum: %d/%d + %d/%d = %d/%d trades %d/%d for 1 extra whole, so %d + %d + 1 = %d.", n1, d, n2, d, n1+n2, d, d, d, w1, w2, w1+w2+1)
+				}
+			}
+			return ""
+		}
+		// Subtraction diagnoses
+		if isRawMixed {
+			if ud == 2*d && (uw == w1-w2 || uw == w1-1-w2) {
+				return fmt.Sprintf("Check the denominator: when subtracting like fractions over %d, the piece size stays %d.", d, d)
+			}
+			if n1 < n2 && uw == w1-w2 && un == n2-n1 && ud == d {
+				return fmt.Sprintf("Can %d/%d cover %d/%d? If you reversed the fraction parts, trade 1 whole for %d/%d first so %d %d/%d becomes %d %d/%d.", n1, d, n2, d, d, d, w1, n1, d, w1-1, n1+d, d)
+			}
+			if n1 < n2 && uw == w1-w2 && un == (n1+d)-n2 && ud == d {
+				return fmt.Sprintf("Check whether you reduced %s to %s after trading 1 whole into %d/%d.", wholeWord(w1), wholeWord(w1-1), d, d)
+			}
+			if n1 < n2 && d != 10 && ud == d && (uw == w1-1-w2 || uw == w1-w2) && un == (n1+10)-n2 {
+				return fmt.Sprintf("Check how many pieces make 1 whole here: with denominator %d, trading 1 whole adds %d/%d, not 10/%d.", d, d, d, d)
+			}
+			if uw == w1+w2 && (un == n1+n2 || (n1+n2 > d && un == (n1+n2)%d)) && ud == d {
+				return fmt.Sprintf("Check the minus sign: subtract %d %d/%d from %d %d/%d instead of adding.", w2, n2, d, w1, n1, d)
+			}
+		}
+		if uRat, ok := g4ParseRat(trimmedAns); ok {
+			sumRat := big.NewRat((w1+w2)*d+n1+n2, d)
+			if uRat.Cmp(sumRat) == 0 {
+				return fmt.Sprintf("Check the minus sign: subtract %d %d/%d from %d %d/%d instead of adding.", w2, n2, d, w1, n1, d)
 			}
 		}
 		return ""

@@ -804,6 +804,52 @@ func gauntletSolveIndependent(conceptID, question string) (string, bool) {
 				return strconv.Itoa(((n + unit/2) / unit) * unit), true
 			}
 		}
+	case "arith.div.long":
+		if m := gauntletBinArithQRe.FindStringSubmatch(strings.TrimSpace(question)); m != nil {
+			a, okA := gauntletParsePlainInt(m[1])
+			b, okB := gauntletParsePlainInt(m[3])
+			if okA && okB && b > 0 && a%b == 0 {
+				return strconv.Itoa(a / b), true
+			}
+		}
+		if nums := regexp.MustCompile(`\d+(?:,\d{3})*`).FindAllString(question, -1); len(nums) == 2 {
+			a, okA := gauntletParsePlainInt(nums[0])
+			b, okB := gauntletParsePlainInt(nums[1])
+			if okA && okB {
+				if b > a {
+					a, b = b, a
+				}
+				if b > 0 && a%b == 0 {
+					return strconv.Itoa(a / b), true
+				}
+			}
+		}
+	case "frac.mixed.add", "frac.mixed.sub":
+		if m := regexp.MustCompile(`(\d+)\s*\\frac\{(\d+)\}\{(\d+)\}\s*([+\-])\s*(\d+)\s*\\frac\{(\d+)\}\{(\d+)\}`).FindStringSubmatch(question); m != nil {
+			w1, _ := strconv.Atoi(m[1])
+			n1, _ := strconv.Atoi(m[2])
+			d1, _ := strconv.Atoi(m[3])
+			op := m[4]
+			w2, _ := strconv.Atoi(m[5])
+			n2, _ := strconv.Atoi(m[6])
+			d2, _ := strconv.Atoi(m[7])
+			if d1 > 0 && d1 == d2 {
+				tot := (w1*d1 + n1) + (w2*d1 + n2)
+				if op == "-" {
+					tot = (w1*d1 + n1) - (w2*d1 + n2)
+				}
+				if tot > 0 {
+					w, r := tot/d1, tot%d1
+					if r == 0 {
+						return strconv.Itoa(w), true
+					}
+					if w == 0 {
+						return fmt.Sprintf("%d/%d", r, d1), true
+					}
+					return fmt.Sprintf("%d %d/%d", w, r, d1), true
+				}
+			}
+		}
 	case "arith.mult.triple":
 		if m := gauntletBinArithQRe.FindStringSubmatch(strings.TrimSpace(question)); m != nil {
 			a, okA := gauntletParsePlainInt(m[1])
@@ -910,6 +956,18 @@ func gauntletExtractCopierInput(conceptID, question string) string {
 			a := strings.ReplaceAll(m[1], ",", "")
 			b := strings.ReplaceAll(m[2], ",", "")
 			return a + " * " + b
+		}
+	case "arith.div.long":
+		if m := regexp.MustCompile(`(\d[\d,]*)\s*(?:÷|/)\s*(\d[\d,]*)`).FindStringSubmatch(question); m != nil {
+			return strings.ReplaceAll(m[1], ",", "") + " / " + strings.ReplaceAll(m[2], ",", "")
+		}
+	case "arith.div.partial_quotients":
+		if m := regexp.MustCompile(`Start with (\d+)\. Take out \d+ groups of \d+ \((\d+)\)`).FindStringSubmatch(question); m != nil {
+			return m[1] + " - " + m[2]
+		}
+	case "frac.mixed.add", "frac.mixed.sub":
+		if m := regexp.MustCompile(`(\d+)\s*\\frac\{(\d+)\}\{(\d+)\}\s*([+\-])\s*(\d+)\s*\\frac\{(\d+)\}\{(\d+)\}`).FindStringSubmatch(question); m != nil {
+			return fmt.Sprintf("%s %s/%s %s %s %s/%s", m[1], m[2], m[3], m[4], m[5], m[6], m[7])
 		}
 	}
 	return ""
@@ -1222,7 +1280,7 @@ func TestGrade4GauntletMutationSelfTest(t *testing.T) {
 func TestGrade4NightfallGauntlet(t *testing.T) {
 	eng, reg := newGrade4TestEngine(t, true)
 
-	// Exact 1-to-1 section map matching internal/server/grade4_lessons.go (63 topics, 112 sections).
+	// Exact 1-to-1 section map matching internal/server/grade4_lessons.go (66 topics, 119 sections).
 	targets := []struct {
 		id              string
 		kps             []int
@@ -1244,6 +1302,7 @@ func TestGrade4NightfallGauntlet(t *testing.T) {
 		{"arith.div.remainder", []int{1}, nil},
 		{"arith.div.interpret_remainder", []int{1, 2}, nil},
 		{"arith.div.partial_quotients", []int{1, 2, 3}, nil},
+		{"arith.div.long", []int{1, 2, 3}, map[int]bool{1: true, 2: true, 3: true}},
 		{"arith.place.hundreds", []int{1}, nil},
 		{"arith.place.thousands", []int{1}, nil},
 		{"arith.place.millions", []int{1, 2, 3}, nil},
@@ -1261,6 +1320,8 @@ func TestGrade4NightfallGauntlet(t *testing.T) {
 		{"frac.add.same", []int{1}, nil},
 		{"frac.sub.same", []int{1}, nil},
 		{"frac.mixed.convert", []int{1, 2}, nil},
+		{"frac.mixed.add", []int{1, 2}, map[int]bool{1: true, 2: true}},
+		{"frac.mixed.sub", []int{1, 2}, map[int]bool{1: true, 2: true}},
 		{"frac.mult.whole", []int{1}, nil},
 		{"arith.dec.intro", []int{1}, nil},
 		{"arith.dec.compare", []int{1, 2, 3}, nil},
@@ -1397,8 +1458,8 @@ func TestGrade4NightfallGauntlet(t *testing.T) {
 			}
 		})
 	}
-	if len(targets) != 63 || totalSections != 112 {
-		t.Fatalf("expected 63 topics and 112 sections, got %d topics and %d sections", len(targets), totalSections)
+	if len(targets) != 66 || totalSections != 119 {
+		t.Fatalf("expected 66 topics and 119 sections, got %d topics and %d sections", len(targets), totalSections)
 	}
 
 	// Per-topic cross-section Memorizer checks: operand/number disjointness across KPs.
@@ -1631,6 +1692,13 @@ func TestGrade4DistributionIntegrity(t *testing.T) {
 		{"arith.mult.triple", 1, 150, 1, 1, 5},
 		{"arith.mult.triple", 2, 150, 1, 1, 5},
 		{"arith.mult.triple", 3, 150, 1, 1, 5},
+		{"arith.div.long", 1, 120, 1, 1, 8},
+		{"arith.div.long", 2, 140, 1, 1, 8},
+		{"arith.div.long", 3, 140, 1, 1, 8},
+		{"frac.mixed.add", 1, 80, 1, 1, 12},
+		{"frac.mixed.add", 2, 80, 1, 1, 12},
+		{"frac.mixed.sub", 1, 80, 1, 1, 12},
+		{"frac.mixed.sub", 2, 80, 1, 1, 12},
 	}
 	diffs := []float64{0.0, 0.3, 0.6, 1.0}
 	const N = 200

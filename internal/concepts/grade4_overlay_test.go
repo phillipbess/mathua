@@ -37,8 +37,8 @@ func TestGrade4OverlayReachabilityAndIsolation(t *testing.T) {
 		for _, topic := range Grade4ReviewedTopics() {
 			approved[topic.ID] = true
 		}
-		if len(approved) != 65 {
-			t.Fatalf("expected 65 unique approved Grade 4 concepts, got %d", len(approved))
+		if len(approved) != 68 {
+			t.Fatalf("expected 68 unique approved Grade 4 concepts, got %d", len(approved))
 		}
 		for id := range approved {
 			c := dag.Concept(id)
@@ -105,6 +105,9 @@ func TestGrade4OverlayReachabilityAndIsolation(t *testing.T) {
 		assertPrereqIDs(t, dag, "frac.mult.whole", []string{"frac.add.same", "frac.basics.equivalent", "arith.mult.tables"})
 		assertPrereqIDs(t, dag, "geo.transform.symmetry", []string{"geo.triangle.types", "geo.quad.types"})
 		assertPrereqIDs(t, dag, "arith.ops.compensation", []string{"arith.add.double", "arith.sub.single", "arith.ops.making_ten"})
+		assertPrereqIDs(t, dag, "arith.div.long", []string{"arith.div.partial_quotients", "arith.mult.triple", "arith.sub.zeros"})
+		assertPrereqIDs(t, dag, "frac.mixed.add", []string{"frac.add.same", "frac.mixed.convert"})
+		assertPrereqIDs(t, dag, "frac.mixed.sub", []string{"frac.sub.same", "frac.mixed.add"})
 
 		// Verify canonical title alignment.
 		if got := dag.Concept("arith.ops.compensation").Label; got != "Addition by compensation" {

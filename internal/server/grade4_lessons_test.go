@@ -7,11 +7,14 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/chuma-beep/mathua/internal/generator"
+	"github.com/chuma-beep/mathua/internal/generator/fractions"
 	"github.com/chuma-beep/mathua/internal/generator/geometry"
 	"github.com/chuma-beep/mathua/internal/lessons"
 	"github.com/chuma-beep/mathua/internal/storage"
@@ -48,6 +51,7 @@ func TestGrade4Batch1Lessons(t *testing.T) {
 		{"arith.div.remainder", "23 - 20 = 3", "div-remainder-nightfall.svg"},
 		{"arith.div.interpret_remainder", "6 + 1 = 7", "div-interpret-remainder-nightfall.svg"},
 		{"arith.div.partial_quotients", "10 + 6 = 16", "div-partial-quotients-nightfall.svg"},
+		{"arith.div.long", `2{,}418 \div 6`, "div-long-nightfall.svg"},
 		// Batch 3: Fraction Pier
 		{"frac.basics.concept", `\frac{3}{5}`, "frac-concept-nightfall.svg"},
 		{"frac.basics.parts", "Numerator", "frac-parts-nightfall.svg"},
@@ -58,6 +62,8 @@ func TestGrade4Batch1Lessons(t *testing.T) {
 		{"frac.add.same", `\frac{5}{8}`, "frac-add-same-nightfall.svg"},
 		{"frac.sub.same", `\frac{1}{2}`, "frac-sub-same-nightfall.svg"},
 		{"frac.mixed.convert", `\frac{11}{4}`, "frac-mixed-convert-nightfall.svg"},
+		{"frac.mixed.add", `4\frac{2}{5}`, "frac-mixed-add-nightfall.svg"},
+		{"frac.mixed.sub", `2\frac{3}{5}`, "frac-mixed-sub-nightfall.svg"},
 		{"frac.mult.whole", `\frac{6}{5}`, "frac-mult-whole-nightfall.svg"},
 		{"arith.dec.intro", `2\frac{3}{10}`, "dec-intro-nightfall.svg"},
 		{"arith.dec.compare", "0.4 > 0.38", "dec-compare-nightfall.svg"},
@@ -208,7 +214,7 @@ func TestGrade4Batch1Lessons(t *testing.T) {
 	off := openHostWithLessons(t, filepath.Join(t.TempDir(), "off.db"), false, ll)
 	defer off.db.Close()
 	off.app.grade4 = false
-	for _, id := range []string{"arith.add.four_digit", "arith.mult.tables", "arith.div.concept", "arith.sub.zeros", "arith.ops.compensation", "frac.basics.equivalent", "arith.dec.compare", "geo.basic.angles", "geo.quad.area", "geo.transform.symmetry", "arith.factor.prime", "arith.mult.triple", "arith.mult.two_by_two", "arith.ops.doubling_halving", "arith.place.expanded", "arith.time.elapsed", "arith.money.change"} {
+	for _, id := range []string{"arith.add.four_digit", "arith.mult.tables", "arith.div.concept", "arith.div.long", "arith.sub.zeros", "arith.ops.compensation", "frac.basics.equivalent", "frac.mixed.add", "frac.mixed.sub", "arith.dec.compare", "geo.basic.angles", "geo.quad.area", "geo.transform.symmetry", "arith.factor.prime", "arith.mult.triple", "arith.mult.two_by_two", "arith.ops.doubling_halving", "arith.place.expanded", "arith.time.elapsed", "arith.money.change"} {
 		t.Run("disabled/"+id, func(t *testing.T) {
 			req := httptest.NewRequest(http.MethodGet, "/api/lessons/"+id+"/kp", nil)
 			rec := httptest.NewRecorder()
@@ -324,8 +330,11 @@ func TestGrade4TopicCoverage(t *testing.T) {
 	if byID["arith.div.concept"].Status != "untested" || byID["arith.place.millions"].Status != "untested" || byID["frac.basics.equivalent"].Status != "untested" || byID["arith.dec.compare"].Status != "untested" || byID["geo.basic.points_lines"].Status != "untested" || byID["geo.transform.symmetry"].Status != "untested" || byID["arith.factor.prime"].Status != "untested" || byID["arith.ops.fact_families"].Status != "untested" || byID["arith.place.expanded"].Status != "untested" || byID["arith.time.elapsed"].Status != "untested" || byID["arith.money.change"].Status != "untested" {
 		t.Fatalf("batch 2/3/4/5/6 topic coverage entries missing: div=%+v millions=%+v equiv=%+v dec=%+v geo=%+v sym=%+v prime=%+v ff=%+v exp=%+v time=%+v money=%+v", byID["arith.div.concept"], byID["arith.place.millions"], byID["frac.basics.equivalent"], byID["arith.dec.compare"], byID["geo.basic.points_lines"], byID["geo.transform.symmetry"], byID["arith.factor.prime"], byID["arith.ops.fact_families"], byID["arith.place.expanded"], byID["arith.time.elapsed"], byID["arith.money.change"])
 	}
-	if len(got) != 64 {
-		t.Fatalf("expected 64 reviewed non-Lantern topics across Batches 1 to 6 plus single-digit subtraction and 3/4-by-1 multiplication, got %d", len(got))
+	if byID["arith.div.long"].Status != "untested" || byID["frac.mixed.add"].Status != "untested" || byID["frac.mixed.sub"].Status != "untested" {
+		t.Fatalf("slice 4 topic coverage entries missing: divLong=%+v mixedAdd=%+v mixedSub=%+v", byID["arith.div.long"], byID["frac.mixed.add"], byID["frac.mixed.sub"])
+	}
+	if len(got) != 67 {
+		t.Fatalf("expected 67 reviewed non-Lantern topics across Batches 1 to 6 plus Slice 3 and Slice 4 promotions, got %d", len(got))
 	}
 }
 
@@ -644,6 +653,243 @@ func TestGrade4Slice3MultiplicationFlow(t *testing.T) {
 		}
 		if sBody.Correct || !strings.Contains(sBody.Explanation, "Finish the calculation to write one single number.") {
 			t.Fatalf("%s copier cue missing from study/answer explanation: %+v", cid, sBody)
+		}
+	}
+}
+
+func TestGrade4Slice4DivisionAndMixedFlow(t *testing.T) {
+	h, _ := durableFixture(t, true)
+	h.app.grade4 = true
+	h.app.eng.GetGeneratorRegistry().SetGrade4(true)
+	fractions.Register(h.app.eng.GetGeneratorRegistry())
+	g := h.profile(t, true)
+	id, tok := g.ID, g.Token
+
+	// 1. All 10 Slice 4 KPs expose non-empty ThinkPrompts with zero Section 1 scrollback spoilers.
+	for _, tc := range []struct {
+		cid     string
+		wantKPs int
+	}{
+		{"arith.div.long", 3},
+		{"arith.div.partial_quotients", 3},
+		{"frac.mixed.add", 2},
+		{"frac.mixed.sub", 2},
+	} {
+		req := httptest.NewRequest(http.MethodGet, "/api/lessons/"+tc.cid+"/kp", nil)
+		rec := httptest.NewRecorder()
+		h.mux.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("%s /kp status=%d body=%s", tc.cid, rec.Code, rec.Body.String())
+		}
+		var body struct {
+			DiagramAlt string `json:"diagram_alt"`
+			KPs        []struct {
+				ThinkPrompt   string `json:"think_prompt"`
+				WorkedExample string `json:"worked_example"`
+			} `json:"kps"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+			t.Fatal(err)
+		}
+		if len(body.KPs) != tc.wantKPs {
+			t.Fatalf("%s expected %d KPs, got %d", tc.cid, tc.wantKPs, len(body.KPs))
+		}
+		for i, kp := range body.KPs {
+			if strings.TrimSpace(kp.ThinkPrompt) == "" {
+				t.Fatalf("%s KP %d missing think_prompt", tc.cid, i+1)
+			}
+		}
+		sec1 := body.KPs[0].WorkedExample + "\n" + body.DiagramAlt
+		switch tc.cid {
+		case "arith.div.long":
+			if !strings.Contains(body.KPs[1].ThinkPrompt, "3,216") || strings.Contains(sec1, "3,216") {
+				t.Fatalf("arith.div.long KP 2 ThinkPrompt spoiled or drifted: %q", body.KPs[1].ThinkPrompt)
+			}
+		case "arith.div.partial_quotients":
+			if !strings.Contains(body.KPs[1].ThinkPrompt, "75") || strings.Contains(sec1, "75") || !strings.Contains(body.KPs[2].ThinkPrompt, "86") || strings.Contains(sec1, "86") {
+				t.Fatalf("arith.div.partial_quotients KP 2/3 ThinkPrompt spoiled or drifted")
+			}
+		case "frac.mixed.add":
+			if !strings.Contains(body.KPs[1].ThinkPrompt, "1 5/6") || strings.Contains(sec1, "5/6") {
+				t.Fatalf("frac.mixed.add KP 2 ThinkPrompt spoiled or drifted: %q", body.KPs[1].ThinkPrompt)
+			}
+		case "frac.mixed.sub":
+			if !strings.Contains(body.KPs[1].ThinkPrompt, "5 2/8") || strings.Contains(sec1, "5 2/8") {
+				t.Fatalf("frac.mixed.sub KP 2 ThinkPrompt spoiled or drifted: %q", body.KPs[1].ThinkPrompt)
+			}
+		}
+	}
+
+	// 2. Prerequisite TOPIC_LOCKED enforcement on arith.div.long, frac.mixed.add and frac.mixed.sub.
+	for _, tc := range []struct {
+		cid     string
+		prereqs []string
+	}{
+		{"arith.div.long", []string{"arith.div.partial_quotients", "arith.mult.triple", "arith.sub.zeros"}},
+		{"frac.mixed.add", []string{"frac.add.same", "frac.mixed.convert"}},
+		{"frac.mixed.sub", []string{"frac.sub.same", "frac.mixed.add"}},
+	} {
+		lockReq := httptest.NewRequest(http.MethodGet, "/api/lessons/"+tc.cid+"/practice?student_id="+id+"&count=1&kp_ordinal=1", nil)
+		lockReq.Header.Set("Authorization", "Bearer "+tok)
+		lockReq.Header.Set("X-Guest-Token", tok)
+		lockRec := httptest.NewRecorder()
+		h.mux.ServeHTTP(lockRec, lockReq)
+		if lockRec.Code != http.StatusForbidden {
+			t.Fatalf("%s expected 403 TOPIC_LOCKED before prereqs, got %d", tc.cid, lockRec.Code)
+		}
+		for _, pre := range tc.prereqs {
+			if !strings.Contains(lockRec.Body.String(), pre) {
+				t.Fatalf("%s TOPIC_LOCKED missing prerequisite %s: %s", tc.cid, pre, lockRec.Body.String())
+			}
+		}
+	}
+
+	// Seed prerequisites for focus & study/answer checks.
+	for _, pre := range []string{
+		"arith.div.partial_quotients", "arith.mult.triple", "arith.sub.zeros",
+		"arith.div.remainder", "arith.sub.borrow", "arith.mult.double",
+		"frac.add.same", "frac.sub.same", "frac.mixed.convert", "frac.mixed.add",
+	} {
+		if err := h.db.UpsertProgress(&storage.ConceptProgress{StudentID: id, ConceptID: pre, Status: "MASTERED", Attempts: 4, Streak: 4}); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// 3. focus=quotient_zero on arith.div.long KP 1 & KP 2 returns 100% interior-zero quotients.
+	for _, kpOrd := range []string{"1", "2"} {
+		q := url.Values{}
+		q.Set("student_id", id)
+		q.Set("count", "3")
+		q.Set("kp_ordinal", kpOrd)
+		q.Set("focus", "quotient_zero")
+		q.Set("seed", "88")
+		req := httptest.NewRequest(http.MethodGet, "/api/lessons/arith.div.long/practice?"+q.Encode(), nil)
+		req.Header.Set("Authorization", "Bearer "+tok)
+		req.Header.Set("X-Guest-Token", tok)
+		rec := httptest.NewRecorder()
+		h.mux.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("div.long kp=%s focus=quotient_zero status=%d body=%s", kpOrd, rec.Code, rec.Body.String())
+		}
+		var body struct {
+			Questions []struct {
+				Question string `json:"question"`
+			} `json:"questions"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil || len(body.Questions) != 3 {
+			t.Fatalf("div.long kp=%s expected 3 focused items, got %d err=%v", kpOrd, len(body.Questions), err)
+		}
+		for _, item := range body.Questions {
+			qClean := strings.ReplaceAll(item.Question, ",", "")
+			parts := strings.SplitN(strings.TrimPrefix(qClean, "What is "), " ÷ ", 2)
+			if len(parts) != 2 {
+				t.Fatalf("div.long unexpected question format: %q", item.Question)
+			}
+			aStr := strings.TrimSpace(parts[0])
+			bStr := strings.TrimSuffix(strings.SplitN(parts[1], "?", 2)[0], " ")
+			a, _ := strconv.Atoi(aStr)
+			b, _ := strconv.Atoi(bStr)
+			if b <= 0 || a%b != 0 {
+				t.Fatalf("div.long non-exact pair: %q", item.Question)
+			}
+			qStr := strconv.Itoa(a / b)
+			if len(qStr) < 3 || !strings.Contains(qStr[1:len(qStr)-1], "0") || qStr[len(qStr)-1] == '0' {
+				t.Fatalf("div.long kp=%s focus=quotient_zero returned non-zero quotient %s (%q)", kpOrd, qStr, item.Question)
+			}
+		}
+	}
+
+	// 4. focus=borrow_whole on frac.mixed.sub KP 2 returns 100% n1 < n2 items.
+	qSub := url.Values{}
+	qSub.Set("student_id", id)
+	qSub.Set("count", "3")
+	qSub.Set("kp_ordinal", "2")
+	qSub.Set("focus", "borrow_whole")
+	qSub.Set("seed", "91")
+	sReq := httptest.NewRequest(http.MethodGet, "/api/lessons/frac.mixed.sub/practice?"+qSub.Encode(), nil)
+	sReq.Header.Set("Authorization", "Bearer "+tok)
+	sReq.Header.Set("X-Guest-Token", tok)
+	sRec := httptest.NewRecorder()
+	h.mux.ServeHTTP(sRec, sReq)
+	if sRec.Code != http.StatusOK {
+		t.Fatalf("frac.mixed.sub focus=borrow_whole status=%d body=%s", sRec.Code, sRec.Body.String())
+	}
+	var subBody struct {
+		Questions []struct {
+			Question      string `json:"question"`
+			QuestionToken string `json:"question_token"`
+		} `json:"questions"`
+	}
+	if err := json.Unmarshal(sRec.Body.Bytes(), &subBody); err != nil || len(subBody.Questions) != 3 {
+		t.Fatalf("frac.mixed.sub expected 3 focused items, got %d err=%v", len(subBody.Questions), err)
+	}
+	for _, item := range subBody.Questions {
+		m := regexp.MustCompile(`(\d+)\s*\\frac\{(\d+)\}\{(\d+)\}\s*-\s*(\d+)\s*\\frac\{(\d+)\}\{(\d+)\}`).FindStringSubmatch(item.Question)
+		if m == nil {
+			t.Fatalf("frac.mixed.sub unexpected prompt: %q", item.Question)
+		}
+		n1, _ := strconv.Atoi(m[2])
+		n2, _ := strconv.Atoi(m[5])
+		if n1 >= n2 {
+			t.Fatalf("frac.mixed.sub focus=borrow_whole returned non-borrow item %q", item.Question)
+		}
+	}
+
+	// 5. Copier cue survives /api/study/answer explanation on arith.div.long, arith.div.partial_quotients, frac.mixed.add and frac.mixed.sub.
+	for _, tc := range []struct {
+		cid      string
+		badInput string
+		wantCue  string
+	}{
+		{"arith.div.long", "600 / 6", "Finish the calculation to write one single number."},
+		{"arith.div.partial_quotients", "98 - 60", "Finish the calculation to write one single number."},
+		{"frac.mixed.add", "2 3/5 + 1 4/5", "Finish the calculation"},
+		{"frac.mixed.sub", "4 1/5 - 1 3/5", "Finish the calculation"},
+	} {
+		qReq := httptest.NewRequest(http.MethodGet, "/api/lessons/"+tc.cid+"/practice?student_id="+id+"&count=1&kp_ordinal=1&seed=61", nil)
+		qReq.Header.Set("Authorization", "Bearer "+tok)
+		qReq.Header.Set("X-Guest-Token", tok)
+		qRec := httptest.NewRecorder()
+		h.mux.ServeHTTP(qRec, qReq)
+		if qRec.Code != http.StatusOK {
+			t.Fatalf("%s practice status=%d body=%s", tc.cid, qRec.Code, qRec.Body.String())
+		}
+		var qb struct {
+			Questions []struct {
+				Question      string `json:"question"`
+				QuestionToken string `json:"question_token"`
+			} `json:"questions"`
+		}
+		if err := json.Unmarshal(qRec.Body.Bytes(), &qb); err != nil || len(qb.Questions) == 0 {
+			t.Fatalf("%s empty practice response", tc.cid)
+		}
+		payload, _ := json.Marshal(map[string]any{
+			"student_id":     id,
+			"concept_id":     tc.cid,
+			"submission_id":  "slice4-copier-" + tc.cid,
+			"question_token": qb.Questions[0].QuestionToken,
+			"question":       qb.Questions[0].Question,
+			"answer":         tc.badInput,
+			"elapsed":        5.0,
+		})
+		aReq := httptest.NewRequest(http.MethodPost, "/api/study/answer", strings.NewReader(string(payload)))
+		aReq.Header.Set("Content-Type", "application/json")
+		aReq.Header.Set("Authorization", "Bearer "+tok)
+		aReq.Header.Set("X-Guest-Token", tok)
+		aRec := httptest.NewRecorder()
+		h.mux.ServeHTTP(aRec, aReq)
+		if aRec.Code != http.StatusOK {
+			t.Fatalf("%s study/answer status=%d body=%s", tc.cid, aRec.Code, aRec.Body.String())
+		}
+		var ab struct {
+			Correct     bool   `json:"correct"`
+			Explanation string `json:"explanation"`
+		}
+		if err := json.Unmarshal(aRec.Body.Bytes(), &ab); err != nil {
+			t.Fatal(err)
+		}
+		if ab.Correct || !strings.Contains(ab.Explanation, tc.wantCue) {
+			t.Fatalf("%s copier cue %q missing from study/answer explanation: %+v", tc.cid, tc.wantCue, ab)
 		}
 	}
 }

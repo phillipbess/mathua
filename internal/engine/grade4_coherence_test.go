@@ -953,3 +953,231 @@ func TestGrade4Slice3MultiplicationGeneratorAndDiagnostics(t *testing.T) {
 		}
 	}
 }
+
+func TestGrade4Slice4DivisionAndMixedFractions(t *testing.T) {
+	eng, reg := newGrade4TestEngine(t, true)
+
+	// 1. arith.div.long generator coverage across KP 0, 1, 2, 3.
+	divExcluded := map[string]bool{
+		"536/4": true, "428/4": true, "2418/6": true, "3216/4": true,
+		"1525/5": true, "624/6": true, "4028/4": true,
+	}
+	kp1Zero, kp2Zero, kp2Q3, kp2Q4, kp0Three, kp0Four := 0, 0, 0, 0, 0, 0
+	for i := 0; i < 200; i++ {
+		p1, err := reg.GenerateContext("arith.div.long", generator.GeneratorContext{Seed: int64(41000 + i), KPOrdinal: 1})
+		if err != nil {
+			t.Fatal(err)
+		}
+		a1, _ := strconv.Atoi(p1.Facts["dividend"])
+		b1, _ := strconv.Atoi(p1.Facts["divisor"])
+		q1, _ := strconv.Atoi(p1.Facts["quotient"])
+		if a1 < 100 || a1 > 999 || b1 < 2 || b1 > 9 || a1%b1 != 0 || a1/b1 != q1 {
+			t.Fatalf("div.long KP 1 invalid: a=%d b=%d q=%d", a1, b1, q1)
+		}
+		if divExcluded[strconv.Itoa(a1)+"/"+strconv.Itoa(b1)] {
+			t.Fatalf("div.long KP 1 echoed worked/think pair %d/%d", a1, b1)
+		}
+		if p1.Facts["has_quotient_zero"] == "true" {
+			kp1Zero++
+		}
+		if strings.Contains(strings.ToLower(p1.Explanation), "bring digits down") {
+			t.Fatalf("div.long leaked legacy solution: %q", p1.Explanation)
+		}
+
+		p2, err := reg.GenerateContext("arith.div.long", generator.GeneratorContext{Seed: int64(42000 + i), KPOrdinal: 2})
+		if err != nil {
+			t.Fatal(err)
+		}
+		a2, _ := strconv.Atoi(p2.Facts["dividend"])
+		b2, _ := strconv.Atoi(p2.Facts["divisor"])
+		q2, _ := strconv.Atoi(p2.Facts["quotient"])
+		if a2 < 1000 || a2 > 9999 || b2 < 2 || b2 > 9 || a2%b2 != 0 || a2/b2 != q2 {
+			t.Fatalf("div.long KP 2 invalid: a=%d b=%d q=%d", a2, b2, q2)
+		}
+		if divExcluded[strconv.Itoa(a2)+"/"+strconv.Itoa(b2)] {
+			t.Fatalf("div.long KP 2 echoed worked/think pair %d/%d", a2, b2)
+		}
+		if p2.Facts["has_quotient_zero"] == "true" {
+			kp2Zero++
+		}
+		if q2 < 1000 {
+			kp2Q3++
+		} else {
+			kp2Q4++
+		}
+
+		p0, err := reg.GenerateContext("arith.div.long", generator.GeneratorContext{Seed: int64(40000 + i), KPOrdinal: 0})
+		if err != nil {
+			t.Fatal(err)
+		}
+		a0, _ := strconv.Atoi(p0.Facts["dividend"])
+		if a0 < 1000 {
+			kp0Three++
+		} else {
+			kp0Four++
+		}
+	}
+	if kp1Zero < 50 || kp2Zero < 50 {
+		t.Fatalf("expected ~40%% interior quotient zeros on div.long KP1/KP2, got %d and %d", kp1Zero, kp2Zero)
+	}
+	if kp2Q3 < 30 || kp2Q4 < 30 {
+		t.Fatalf("div.long KP 2 should mix 3-digit and 4-digit quotients, got q3=%d q4=%d", kp2Q3, kp2Q4)
+	}
+	if kp0Three < 60 || kp0Four < 60 {
+		t.Fatalf("div.long KP 0 should mix 3-digit and 4-digit dividends, got d3=%d d4=%d", kp0Three, kp0Four)
+	}
+
+	// 2. arith.div.long & arith.div.partial_quotients copier block + diagnoses + comma-formatted valid answer.
+	if res := eng.GradeAnswerForQuestion("arith.div.long", "What is 4,028 ÷ 4? (enter a number)", "1007", "4028 / 4"); res.Correct {
+		t.Fatalf("expected unevaluated 4028 / 4 rejected on arith.div.long")
+	}
+	if res := eng.GradeAnswerForQuestion("arith.div.long", "What is 4,028 ÷ 4? (enter a number)", "1007", "1,007"); !res.Correct {
+		t.Fatalf("expected comma-formatted 1,007 accepted on arith.div.long: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("arith.div.long", "What is 624 ÷ 6? (enter a number)", "104", "14"); res.Correct || !strings.Contains(res.Diagnosis, "14 x 6 equals 84, not 624") {
+		t.Fatalf("expected multiply-back zero-quotient diagnosis for 624/6 -> 14, got %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("arith.div.long", "What is 4,028 ÷ 4? (enter a number)", "1007", "107"); res.Correct || !strings.Contains(res.Diagnosis, "107 x 4 equals 428, not 4028") {
+		t.Fatalf("expected single-zero drop diagnosis for 4028/4 -> 107, got %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("arith.div.partial_quotients", "Start with 148. Take out 20 groups of 6 (120). How much is left to divide? (enter a number)", "28", "148 - 120"); res.Correct {
+		t.Fatalf("expected unevaluated 148 - 120 rejected on arith.div.partial_quotients")
+	}
+
+	// 3. frac.mixed.add & frac.mixed.sub form grading (copier, unregrouped, improper, decimal, unsimplified equivalent & boundaries).
+	qAdd := `Add the mixed numbers \(2 \frac{3}{5} + 1 \frac{4}{5}\). Write your answer as a mixed number or whole number (for example 4 2/5).`
+	for _, good := range []string{"4 2/5", `4 \frac{2}{5}`, "4 and 2/5", "4 4/10"} {
+		if res := eng.GradeAnswerForQuestion("frac.mixed.add", qAdd, "4 2/5", good); !res.Correct {
+			t.Fatalf("frac.mixed.add rejected valid %q: %+v", good, res)
+		}
+	}
+	if res := eng.GradeAnswerForQuestion("frac.mixed.add", qAdd, "4 2/5", "2 3/5 + 1 4/5"); res.Correct || !strings.Contains(res.Feedback, "Finish the calculation") {
+		t.Fatalf("frac.mixed.add must reject unevaluated copier expression: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("frac.mixed.add", qAdd, "4 2/5", "3 7/5"); res.Correct || !strings.Contains(res.Feedback, "trade 5/5 for 1 whole") {
+		t.Fatalf("frac.mixed.add must reject unregrouped 3 7/5 with trade cue: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("frac.mixed.add", qAdd, "4 2/5", "22/5"); res.Correct || !strings.Contains(res.Feedback, "mixed number") {
+		t.Fatalf("frac.mixed.add must reject improper 22/5 with form cue: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("frac.mixed.add", qAdd, "4 2/5", "4.4"); res.Correct || !strings.Contains(res.Feedback, "not a decimal") {
+		t.Fatalf("frac.mixed.add must reject decimal 4.4 with form cue: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("frac.mixed.add", qAdd, "4 2/5", "3 7/10"); res.Correct || !strings.Contains(res.Diagnosis, "piece size stays 5") {
+		t.Fatalf("frac.mixed.add missing added-denominators diagnosis: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("frac.mixed.add", qAdd, "4 2/5", "3 2/5"); res.Correct || !strings.Contains(res.Diagnosis, "1 extra whole") {
+		t.Fatalf("frac.mixed.add missing uncarried-whole diagnosis: %+v", res)
+	}
+	// Exact whole boundary on mixed add: 2 3/5 + 1 2/5 = 4
+	qAddWhole := `Add the mixed numbers \(2 \frac{3}{5} + 1 \frac{2}{5}\). Write your answer as a mixed number or whole number (for example 4 2/5).`
+	if res := eng.GradeAnswerForQuestion("frac.mixed.add", qAddWhole, "4", "4"); !res.Correct {
+		t.Fatalf("frac.mixed.add rejected exact whole 4: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("frac.mixed.add", qAddWhole, "4", "3 5/5"); res.Correct || !strings.Contains(res.Feedback, "combine 3 + 1 to write 4") {
+		t.Fatalf("frac.mixed.add must reject 3 5/5 with whole-number cue: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("frac.mixed.add", qAddWhole, "4", "4 0/5"); res.Correct || !strings.Contains(res.Feedback, "write just the whole number 4") {
+		t.Fatalf("frac.mixed.add must reject 4 0/5 with whole-number cue: %+v", res)
+	}
+
+	// Subtraction: borrow-from-whole + proper-fraction boundary + diagnoses
+	qSub := `Subtract the mixed numbers \(4 \frac{1}{5} - 1 \frac{3}{5}\). Write your answer as a mixed number, fraction or whole number (for example 2 3/5).`
+	if res := eng.GradeAnswerForQuestion("frac.mixed.sub", qSub, "2 3/5", "2 3/5"); !res.Correct {
+		t.Fatalf("frac.mixed.sub rejected valid 2 3/5: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("frac.mixed.sub", qSub, "2 3/5", "4 1/5 - 1 3/5"); res.Correct {
+		t.Fatalf("frac.mixed.sub must reject unevaluated copier expression")
+	}
+	if res := eng.GradeAnswerForQuestion("frac.mixed.sub", qSub, "2 3/5", "3 2/5"); res.Correct || !strings.Contains(res.Diagnosis, "reversed the fraction parts") {
+		t.Fatalf("frac.mixed.sub missing flipped-fraction diagnosis: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("frac.mixed.sub", qSub, "2 3/5", "3 3/5"); res.Correct || !strings.Contains(res.Diagnosis, "reduced 4 wholes to 3 wholes") {
+		t.Fatalf("frac.mixed.sub missing unreduced-whole diagnosis: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("frac.mixed.sub", qSub, "2 3/5", "2 8/5"); res.Correct || !strings.Contains(res.Diagnosis, "not 10/5") || strings.Contains(res.Feedback, "trade 5/5") {
+		t.Fatalf("frac.mixed.sub base-10 borrowing diagnosis/feedback mismatch: %+v", res)
+	}
+	// Regression: n2 == 5 addition trap (4 2/8 - 1 5/8 answered 5 7/8) must hit addition diagnosis, NOT base-10 borrow!
+	qSubAddTrap := `Subtract the mixed numbers \(4 \frac{2}{8} - 1 \frac{5}{8}\). Write your answer as a mixed number, fraction or whole number (for example 2 3/5).`
+	if res := eng.GradeAnswerForQuestion("frac.mixed.sub", qSubAddTrap, "2 5/8", "5 7/8"); res.Correct || !strings.Contains(res.Diagnosis, "instead of adding") || strings.Contains(res.Diagnosis, "not 10/8") {
+		t.Fatalf("frac.mixed.sub n2==5 addition trap misdiagnosed: %+v", res)
+	}
+	// Regression: wrong-value unregrouped answers must NOT coach a wrong final number, while exact-value 2 10/5 uses plural "wholes".
+	qAddExact := `Add the mixed numbers \(2 \frac{3}{5} + 1 \frac{2}{5}\). Write your answer as a mixed number or whole number (for example 4 2/5).`
+	if res := eng.GradeAnswerForQuestion("frac.mixed.add", qAddExact, "4", "2 5/5"); res.Correct || strings.Contains(res.Feedback, "write 3") {
+		t.Fatalf("wrong-value 2 5/5 must not coach wrong total 3: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("frac.mixed.add", qAddExact, "4", "2 10/5"); res.Correct || !strings.Contains(res.Feedback, "2 wholes — combine them with 2 to write 4") {
+		t.Fatalf("exact-value 2 10/5 must use plural wholes cue: %+v", res)
+	}
+	qSubProp := `Subtract the mixed numbers \(3 \frac{1}{5} - 2 \frac{3}{5}\). Write your answer as a mixed number, fraction or whole number (for example 2 3/5).`
+	if res := eng.GradeAnswerForQuestion("frac.mixed.sub", qSubProp, "3/5", "3/5"); !res.Correct {
+		t.Fatalf("frac.mixed.sub rejected valid proper fraction 3/5: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("frac.mixed.sub", qSubProp, "3/5", "0 3/5"); res.Correct || !strings.Contains(res.Feedback, "write just the fraction 3/5") {
+		t.Fatalf("frac.mixed.sub must reject 0 3/5 with clean fraction cue: %+v", res)
+	}
+	// Singular whole word check on 2 1/5 - 1 3/5 -> 1 3/5 (reduced 2 wholes to 1 whole)
+	qSubSing := `Subtract the mixed numbers \(2 \frac{1}{5} - 1 \frac{3}{5}\). Write your answer as a mixed number, fraction or whole number (for example 2 3/5).`
+	if res := eng.GradeAnswerForQuestion("frac.mixed.sub", qSubSing, "3/5", "1 3/5"); res.Correct || !strings.Contains(res.Diagnosis, "reduced 2 wholes to 1 whole") {
+		t.Fatalf("frac.mixed.sub singular whole diagnosis mismatch: %+v", res)
+	}
+
+	// 4. Verify frac.mixed.sub never draws den=2 and both mixed ops keep Grade 4 explanations (no "Convert to improper").
+	sawProperSub, sawExactWholeAdd := false, false
+	for i := 0; i < 150; i++ {
+		pa, err := reg.GenerateContext("frac.mixed.add", generator.GeneratorContext{Seed: int64(44000 + i), KPOrdinal: 2})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(pa.Explanation, "Convert to improper") {
+			t.Fatalf("frac.mixed.add leaked legacy improper explanation: %q", pa.Explanation)
+		}
+		if !strings.Contains(pa.Answer, "/") {
+			sawExactWholeAdd = true
+		}
+		ps, err := reg.GenerateContext("frac.mixed.sub", generator.GeneratorContext{Seed: int64(45000 + i), KPOrdinal: 2})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if ps.Facts["den"] == "2" {
+			t.Fatalf("frac.mixed.sub drew invalid denominator 2: %+v", ps)
+		}
+		if strings.Contains(ps.Explanation, "Convert to improper") {
+			t.Fatalf("frac.mixed.sub leaked legacy improper explanation: %q", ps.Explanation)
+		}
+		if ps.Facts["whole"] == "0" {
+			sawProperSub = true
+		}
+		ps1, err := reg.GenerateContext("frac.mixed.sub", generator.GeneratorContext{Seed: int64(45500 + i), KPOrdinal: 1})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if ps1.Facts["den"] == "5" && ps1.Facts["w1"] == "4" && ps1.Facts["n1"] == "3" && ps1.Facts["w2"] == "1" && ps1.Facts["n2"] == "3" {
+			t.Fatalf("frac.mixed.sub KP 1 echoed worked cancellation example 4 3/5 - 1 3/5")
+		}
+	}
+	if !sawExactWholeAdd || !sawProperSub {
+		t.Fatalf("expected boundary samples: exactWholeAdd=%v properSub=%v", sawExactWholeAdd, sawProperSub)
+	}
+
+	// 5. Flag-off preservation on arith.div.long, frac.mixed.add and frac.mixed.sub.
+	_, regOff := newGrade4TestEngine(t, false)
+	for i := 0; i < 30; i++ {
+		pDivOff, err := regOff.GenerateContext("arith.div.long", generator.GeneratorContext{Seed: int64(48000 + i), KPOrdinal: 2})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(pDivOff.Question, "What is ") {
+			t.Fatalf("flag-off arith.div.long leaked Grade 4 format: %q", pDivOff.Question)
+		}
+		pAddOff, err := regOff.GenerateContext("frac.mixed.add", generator.GeneratorContext{Seed: int64(48100 + i), KPOrdinal: 2})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(pAddOff.Question, "for example 4 2/5") {
+			t.Fatalf("flag-off frac.mixed.add leaked Grade 4 format: %q", pAddOff.Question)
+		}
+	}
+}

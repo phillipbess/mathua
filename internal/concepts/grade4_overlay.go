@@ -13,7 +13,7 @@ const grade4LanternConceptID = "arith.mult.double"
 
 // grade4ReviewedTopics lists every non-Lantern reviewed Grade 4 concept in
 // pedagogical order. Together with arith.mult.double, this is the single source
-// of truth for the approved 64-concept Grade 4 scope.
+// of truth for the approved 68-concept Grade 4 scope.
 var grade4ReviewedTopics = []Grade4Topic{
 	// Batch 1: Lantern Observatory foundation and four-digit addition
 	{"arith.add.single", "Single-digit addition"},
@@ -42,6 +42,7 @@ var grade4ReviewedTopics = []Grade4Topic{
 	{"arith.div.remainder", "Division with remainders"},
 	{"arith.div.interpret_remainder", "Interpreting remainders in context"},
 	{"arith.div.partial_quotients", "Division with partial quotients"},
+	{"arith.div.long", "Dividing 3- and 4-digit numbers by 1 digit"},
 	// Batch 3: Fraction Pier
 	{"frac.basics.concept", "Fractions as equal parts"},
 	{"frac.basics.parts", "Numerator and denominator"},
@@ -52,6 +53,8 @@ var grade4ReviewedTopics = []Grade4Topic{
 	{"frac.add.same", "Adding fractions with like denominators"},
 	{"frac.sub.same", "Subtracting fractions with like denominators"},
 	{"frac.mixed.convert", "Mixed numbers and improper fractions"},
+	{"frac.mixed.add", "Adding mixed numbers with like denominators"},
+	{"frac.mixed.sub", "Subtracting mixed numbers with like denominators"},
 	{"frac.mult.whole", "Multiplying a fraction by a whole number"},
 	{"arith.dec.intro", "Tenths and hundredths decimals"},
 	{"arith.dec.compare", "Comparing decimals in hundredths"},
@@ -136,16 +139,31 @@ var grade4PrereqOverrides = map[string]grade4PrereqOverride{
 		keyPrerequisites: []string{"arith.mult.double"},
 		encompasses:      []string{"arith.mult.double"},
 	},
+	"arith.div.long": {
+		prerequisites:    []string{"arith.div.partial_quotients", "arith.mult.triple", "arith.sub.zeros"},
+		keyPrerequisites: []string{"arith.div.partial_quotients", "arith.mult.triple"},
+		encompasses:      []string{"arith.div.partial_quotients", "arith.div.basic"},
+	},
+	"frac.mixed.add": {
+		prerequisites:    []string{"frac.add.same", "frac.mixed.convert"},
+		keyPrerequisites: []string{"frac.add.same", "frac.mixed.convert"},
+		encompasses:      []string{"frac.add.same"},
+	},
+	"frac.mixed.sub": {
+		prerequisites:    []string{"frac.sub.same", "frac.mixed.add"},
+		keyPrerequisites: []string{"frac.sub.same", "frac.mixed.add"},
+		encompasses:      []string{"frac.sub.same"},
+	},
 }
 
-// Grade4ReviewedTopics returns a fresh copy of the 64 reviewed non-Lantern Grade 4 topics.
+// Grade4ReviewedTopics returns a fresh copy of the 67 reviewed non-Lantern Grade 4 topics.
 func Grade4ReviewedTopics() []Grade4Topic {
 	out := make([]Grade4Topic, len(grade4ReviewedTopics))
 	copy(out, grade4ReviewedTopics)
 	return out
 }
 
-// IsGrade4Approved reports whether id belongs to the approved 65-concept Grade 4 scope.
+// IsGrade4Approved reports whether id belongs to the approved 68-concept Grade 4 scope.
 func IsGrade4Approved(id string) bool {
 	_, ok := grade4ApprovedTitles[id]
 	return ok

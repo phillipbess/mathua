@@ -19,6 +19,7 @@ import ChoiceOptions from './ChoiceOptions'
 import FractionPracticeVisual, { parseComparePrompt } from './grade4/FractionPracticeVisual'
 import PlaceValuePracticeVisual, { parseRoundThousandsPrompt } from './grade4/PlaceValuePracticeVisual'
 import MultiplicationPracticeVisual, { parseMultTriplePrompt } from './grade4/MultiplicationPracticeVisual'
+import DivisionMixedPracticeVisual, { parseDivLongPrompt, parseMixedSubPrompt } from './grade4/DivisionMixedPracticeVisual'
 import { parseChoices, stemWithoutChoices } from '../lib/choices'
 import ConceptReference from './ConceptReference'
 import PrerequisitePanel from './PrerequisitePanel'
@@ -579,6 +580,8 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
         const cmpPair = family && conceptId === 'frac.ops.compare' ? parseComparePrompt(entry.q.question) : null
         const roundItem = family && conceptId === 'arith.round.thousands' ? parseRoundThousandsPrompt(entry.q.question) : null
         const multTripleItem = family && conceptId === 'arith.mult.triple' ? parseMultTriplePrompt(entry.q.question) : null
+        const divLongItem = family && conceptId === 'arith.div.long' ? parseDivLongPrompt(entry.q.question) : null
+        const mixedSubItem = family && conceptId === 'frac.mixed.sub' ? parseMixedSubPrompt(entry.q.question) : null
         const retryFocus =
           cmpPair && cmpPair.a.num === cmpPair.b.num && cmpPair.a.den !== cmpPair.b.den
             ? 'same_numerator'
@@ -586,7 +589,11 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
               ? 'midpoint_tie'
               : multTripleItem && multTripleItem.hasInteriorZero
                 ? 'interior_zero'
-                : undefined
+                : divLongItem && divLongItem.hasQuotientZero
+                  ? 'quotient_zero'
+                  : mixedSubItem && mixedSubItem.needsBorrow
+                    ? 'borrow_whole'
+                    : undefined
         appendAfter(350, async () => {
           if (m >= 3) {
             // Safety net only: note + easier question below, prereq links.
@@ -1067,6 +1074,13 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
                     disabled={blocked || qe.checking}
                     fadeReference={consecutive >= 1}
                   />
+                  <DivisionMixedPracticeVisual
+                    conceptId={conceptId}
+                    question={qe.q.question}
+                    locked={locked}
+                    disabled={blocked || qe.checking}
+                    fadeReference={consecutive >= 1}
+                  />
                 </>
               )}
               <ChoiceOptions question={qe.q.question} value={qe.answer} onPick={v => setEntry(qe.key, { answer: v })} disabled={locked || blocked || qe.checking} />
@@ -1092,7 +1106,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
                   <button type="submit" disabled={qe.checking || !qe.answer.trim()} className="border border-mathua-blue text-mathua-blue hover:bg-mathua-blue-faint px-6 h-12 text-sm font-mono disabled:opacity-50 w-auto self-end sm:self-auto shrink-0">Check</button>
                 </form>
               )}
-              {!locked && !blocked && <p className="mt-2 font-mono text-[11px] text-mathua-muted">{hasChoices ? 'Tap an option or type its letter.' : family && conceptId === 'frac.ops.compare' ? 'Enter > or <.' : familyWholeNumber ? 'Enter one whole number.' : format.hint}</p>}
+              {!locked && !blocked && <p className="mt-2 font-mono text-[11px] text-mathua-muted">{hasChoices ? 'Tap an option or type its letter.' : family && conceptId === 'frac.ops.compare' ? 'Enter > or <.' : family && (conceptId === 'frac.mixed.add' || conceptId === 'frac.mixed.sub') ? 'Enter a mixed number, fraction or whole number (for example 4 2/5).' : familyWholeNumber ? 'Enter one whole number.' : format.hint}</p>}
               {!locked && qe.error && <p role="alert" className="mt-2 font-mono text-xs text-red-400">{qe.error}</p>}
               {blocked && (
                 <div>

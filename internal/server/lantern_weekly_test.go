@@ -326,7 +326,7 @@ func TestGrade4ExcludedOffGradeConcepts(t *testing.T) {
 				t.Fatalf("approved Grade 4 concept %q was excluded", id)
 			}
 		}
-		for _, offGrade := range []string{"arith.place.tally", "arith.neg.number_line", "arith.exp.concept", "arith.div.long", "frac.ops.mult", "geo.transform.dilation"} {
+		for _, offGrade := range []string{"arith.place.tally", "arith.neg.number_line", "arith.exp.concept", "arith.dec.add", "frac.ops.mult", "geo.transform.dilation"} {
 			if !excludedSet[offGrade] {
 				t.Fatalf("expected off-grade concept %q to be excluded", offGrade)
 			}

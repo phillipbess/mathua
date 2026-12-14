@@ -191,6 +191,17 @@ func TestGrade4ReviewRecovery(t *testing.T) {
 		}
 		delete(weekly, "window_start")
 		delete(weekly, "as_of")
+		if diag, ok := facts["diagnostics"].(map[string]any); ok {
+			if meta, ok := diag["meta"].(map[string]any); ok {
+				if rawExp, exists := meta["exported_at"]; exists {
+					expAt, err := time.Parse(time.RFC3339, fmt.Sprint(rawExp))
+					if err != nil || expAt.Before(started) || expAt.After(time.Now().Add(time.Second)) {
+						t.Fatal("wrong diagnostics exported_at", rawExp, err)
+					}
+					delete(meta, "exported_at")
+				}
+			}
+		}
 		return facts
 	}
 	report := export(h)

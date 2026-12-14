@@ -2362,9 +2362,16 @@ func (s *Server) handleLessonConcept(w http.ResponseWriter, r *http.Request) {
 		focus = "midpoint_tie"
 	} else if s.grade4 && conceptID == "arith.mult.triple" && r.URL.Query().Get("focus") == "interior_zero" {
 		focus = "interior_zero"
+	} else if s.grade4 && conceptID == "arith.div.long" && r.URL.Query().Get("focus") == "quotient_zero" {
+		focus = "quotient_zero"
+	} else if s.grade4 && conceptID == "frac.mixed.sub" && r.URL.Query().Get("focus") == "borrow_whole" {
+		focus = "borrow_whole"
+		if kpOrdinal == 1 {
+			kpOrdinal = 2
+		}
 	}
 	var problems []generator.Problem
-	if focus == "same_numerator" || focus == "midpoint_tie" || focus == "interior_zero" {
+	if focus == "same_numerator" || focus == "midpoint_tie" || focus == "interior_zero" || focus == "quotient_zero" || focus == "borrow_whole" {
 		// Targeted recovery after a missed misconception case: draw from the
 		// native generator until we have count fresh matching variants.
 		matched := make([]generator.Problem, 0, count)
@@ -2391,6 +2398,14 @@ func (s *Server) handleLessonConcept(w http.ResponseWriter, r *http.Request) {
 					}
 				} else if focus == "interior_zero" {
 					if p.Facts["has_interior_zero"] != "true" {
+						continue
+					}
+				} else if focus == "quotient_zero" {
+					if p.Facts["has_quotient_zero"] != "true" {
+						continue
+					}
+				} else if focus == "borrow_whole" {
+					if p.Facts["needs_borrow"] != "true" {
 						continue
 					}
 				}

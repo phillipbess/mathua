@@ -723,6 +723,53 @@ func vc2x2PureSolve(conceptID, rawQuestion string) (string, bool) {
 		}
 	}
 
+	if conceptID == "arith.div.long" {
+		if m := vcNativeMulDivRe.FindStringSubmatch(low); m != nil {
+			a, e1 := strconv.Atoi(m[1])
+			b, e2 := strconv.Atoi(m[3])
+			if e1 == nil && e2 == nil && b > 0 && a%b == 0 {
+				return strconv.Itoa(a / b), true
+			}
+		}
+		if nums := vcNativeDigitsRe.FindAllString(low, -1); len(nums) == 2 {
+			a, e1 := strconv.Atoi(nums[0])
+			b, e2 := strconv.Atoi(nums[1])
+			if e1 == nil && e2 == nil {
+				if b > a {
+					a, b = b, a
+				}
+				if b > 0 && a%b == 0 {
+					return strconv.Itoa(a / b), true
+				}
+			}
+		}
+	}
+	if conceptID == "frac.mixed.add" || conceptID == "frac.mixed.sub" {
+		if m := regexp.MustCompile(`(\d+)\s*\\frac\{(\d+)\}\{(\d+)\}\s*([+\-])\s*(\d+)\s*\\frac\{(\d+)\}\{(\d+)\}`).FindStringSubmatch(rawQuestion); m != nil {
+			w1, e1 := strconv.Atoi(m[1])
+			n1, e2 := strconv.Atoi(m[2])
+			d1, e3 := strconv.Atoi(m[3])
+			w2, e4 := strconv.Atoi(m[5])
+			n2, e5 := strconv.Atoi(m[6])
+			d2, e6 := strconv.Atoi(m[7])
+			if e1 == nil && e2 == nil && e3 == nil && e4 == nil && e5 == nil && e6 == nil && d1 > 0 && d1 == d2 {
+				tot := (w1*d1 + n1) + (w2*d1 + n2)
+				if m[4] == "-" {
+					tot = (w1*d1 + n1) - (w2*d1 + n2)
+				}
+				if tot > 0 {
+					w, r := tot/d1, tot%d1
+					if r == 0 {
+						return strconv.Itoa(w), true
+					}
+					if w == 0 {
+						return fmt.Sprintf("%d/%d", r, d1), true
+					}
+					return fmt.Sprintf("%d %d/%d", w, r, d1), true
+				}
+			}
+		}
+	}
 	if conceptID == "arith.mult.triple" {
 		if m := vcNativeMulDivRe.FindStringSubmatch(low); m != nil {
 			a, e1 := strconv.Atoi(m[1])
