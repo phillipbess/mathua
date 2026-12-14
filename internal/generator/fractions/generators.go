@@ -299,13 +299,44 @@ func (g *fracSimplifyGen) Generate(ctx generator.GeneratorContext) generator.Pro
 type fracCompareGen struct{}
 
 func (g *fracCompareGen) Generate(ctx generator.GeneratorContext) generator.Problem {
-	scale := int(1 + ctx.Difficulty*5)
-	aNum := rand.Intn(max(1, scale*2)) + 1
-	aDen := rand.Intn(max(1, scale*2)) + 2
-	bNum := rand.Intn(max(1, scale*2)) + 1
-	bDen := rand.Intn(max(1, scale*2)) + 2
-	for aNum*bDen == bNum*aDen {
+	var aNum, aDen, bNum, bDen int
+	if ctx.Grade4 {
+		// Grade 4 (4.NF.2): compare two proper fractions with different
+		// denominators so retries stay on cross-denominator reasoning rather
+		// than dropping to trivial same-denominator integer comparisons, and
+		// never repeat the worked-example pairs (1/3 vs 1/4, 2/3 vs 3/4).
+		dens := []int{2, 3, 4, 5, 6, 8}
+		if ctx.Difficulty >= 0.5 {
+			dens = []int{3, 4, 5, 6, 8, 10, 12}
+		}
+		isWorkedComparePair := func(an, ad, bn, bd int) bool {
+			return (an == 1 && ad == 3 && bn == 1 && bd == 4) ||
+				(an == 1 && ad == 4 && bn == 1 && bd == 3) ||
+				(an == 2 && ad == 3 && bn == 3 && bd == 4) ||
+				(an == 3 && ad == 4 && bn == 2 && bd == 3)
+		}
+		for {
+			aDen = dens[rand.Intn(len(dens))]
+			bDen = dens[rand.Intn(len(dens))]
+			if aDen == bDen {
+				continue
+			}
+			aNum = rand.Intn(aDen-1) + 1
+			bNum = rand.Intn(bDen-1) + 1
+			if aNum*bDen == bNum*aDen || isWorkedComparePair(aNum, aDen, bNum, bDen) {
+				continue
+			}
+			break
+		}
+	} else {
+		scale := int(1 + ctx.Difficulty*5)
+		aNum = rand.Intn(max(1, scale*2)) + 1
+		aDen = rand.Intn(max(1, scale*2)) + 2
 		bNum = rand.Intn(max(1, scale*2)) + 1
+		bDen = rand.Intn(max(1, scale*2)) + 2
+		for aNum*bDen == bNum*aDen {
+			bNum = rand.Intn(max(1, scale*2)) + 1
+		}
 	}
 	av := float64(aNum) / float64(aDen)
 	bv := float64(bNum) / float64(bDen)
@@ -323,7 +354,11 @@ func (g *fracCompareGen) Generate(ctx generator.GeneratorContext) generator.Prob
 		case aDen == bDen:
 			expl = fmt.Sprintf("Both fractions have denominator %d (same-size parts). Since %d %s %d, %d/%d %s %d/%d.", aDen, aNum, ans, bNum, aNum, aDen, ans, bNum, bDen)
 		case aNum == bNum:
-			expl = fmt.Sprintf("Both fractions have %d parts, and a smaller denominator makes larger pieces. So %d/%d %s %d/%d.", aNum, aNum, aDen, ans, bNum, bDen)
+			partWord := "parts"
+			if aNum == 1 {
+				partWord = "part"
+			}
+			expl = fmt.Sprintf("Both fractions have %d %s, and a smaller denominator makes larger pieces. So %d/%d %s %d/%d.", aNum, partWord, aNum, aDen, ans, bNum, bDen)
 		case 2*aNum < aDen && 2*bNum > bDen:
 			expl = fmt.Sprintf("Use 1/2 as a benchmark: 2 × %d = %d < %d (so %d/%d < 1/2) while 2 × %d = %d > %d (so %d/%d > 1/2). Therefore %d/%d < %d/%d.", aNum, 2*aNum, aDen, aNum, aDen, bNum, 2*bNum, bDen, bNum, bDen, aNum, aDen, bNum, bDen)
 		case 2*aNum > aDen && 2*bNum < bDen:

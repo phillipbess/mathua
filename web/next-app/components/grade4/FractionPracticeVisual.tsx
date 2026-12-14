@@ -111,7 +111,7 @@ function NumberLinePractice({
       <p className="font-mono text-[11px] text-[#cfe4ff]">
         {locked
           ? `Number line check (${den} equal jumps from 0 to 1)`
-          : 'Tap a tick mark between 0 and 1 to place the point, or type the fraction below.'}
+          : 'Tap a tick mark on the line or choose a numbered button below, or type your fraction.'}
       </p>
       <svg
         viewBox={`0 0 ${W} ${H}`}
@@ -143,8 +143,22 @@ function NumberLinePractice({
           const isEnd = k === 0 || k === den
           const isSelected = exactTick === k
           const isTarget = locked && k === targetNum
+          const clickable = !locked && !disabled && !isEnd
+          const hitW = Math.max(22, Math.min(40, span / den))
           return (
             <g key={k}>
+              {clickable && (
+                <rect
+                  x={cx - hitW / 2}
+                  y={LINE_Y - 24}
+                  width={hitW}
+                  height={48}
+                  fill="transparent"
+                  className="cursor-pointer"
+                  data-testid={`nl-svg-tick-${k}`}
+                  onClick={() => onChange(`${k}/${den}`)}
+                />
+              )}
               <line
                 x1={cx}
                 y1={LINE_Y - (isEnd ? 11 : 7)}
@@ -152,6 +166,7 @@ function NumberLinePractice({
                 y2={LINE_Y + (isEnd ? 11 : 7)}
                 stroke={isTarget ? '#7ee7c4' : isSelected ? '#ffd479' : '#8fb3e8'}
                 strokeWidth={isEnd || isTarget || isSelected ? 2.5 : 1.5}
+                className={clickable ? 'pointer-events-none' : undefined}
               />
               {isEnd && (
                 <text x={cx} y={LINE_Y + 26} textAnchor="middle" fontSize="13" fontWeight="700" fill="#fff9ec">
@@ -190,7 +205,7 @@ function NumberLinePractice({
         )}
       </svg>
 
-      {locked && overOne && parsed && (
+      {overOne && parsed && (
         <p className="mt-1.5 font-mono text-[11px] text-[#ffb3ad]" data-testid="nl-over-one-note">
           {`Your answer ${parsed.num}/${parsed.den} is greater than 1 whole, past the right end of this 0 to 1 line.`}
         </p>
@@ -247,14 +262,20 @@ function EquivalentStripPractice({
   const partsSliderId = useId()
   const shadedSliderId = useId()
 
-  // Keep interactive strip in sync when learner types a valid fraction directly.
+  // Keep interactive strip in sync with typed input without clamping out-of-range
+  // values or leaving stale shading after the learner clears the field.
   useEffect(() => {
     const parsed = parseSimpleFrac(value)
-    if (!parsed) return
-    if (parsed.den >= 1 && parsed.den <= 24) {
-      setParts(parsed.den)
-      setShaded(Math.min(parsed.den, Math.max(0, parsed.num)))
+    if (!parsed) {
+      setShaded(0)
+      return
     }
+    if (parsed.den >= 1 && parsed.den <= 24 && parsed.num >= 0 && parsed.num <= parsed.den) {
+      setParts(parsed.den)
+      setShaded(parsed.num)
+      return
+    }
+    setShaded(0)
   }, [value])
 
   const updateStrip = (nextParts: number, nextShaded: number) => {
@@ -266,9 +287,9 @@ function EquivalentStripPractice({
   }
 
   const parsedValue = parseSimpleFrac(value)
-  const lockedUserOutOfBounds = locked && parsedValue !== null && (parsedValue.num > parsedValue.den || parsedValue.den > 24)
-  const showUserBar = !locked || (parsedValue !== null && !lockedUserOutOfBounds)
-  const userBarFrac = locked && parsedValue && !lockedUserOutOfBounds ? parsedValue : { num: shaded, den: parts }
+  const userOutOfBounds = parsedValue !== null && (parsedValue.num > parsedValue.den || parsedValue.den > 24)
+  const showUserBar = !userOutOfBounds && (!locked || parsedValue !== null)
+  const userBarFrac = parsedValue && !userOutOfBounds ? parsedValue : { num: shaded, den: parts }
   const showTopBar = locked || !fadeReference
   const expectedFrac = locked && expectedAnswer ? parseSimpleFrac(expectedAnswer) : null
   const showTargetBar = Boolean(
@@ -331,38 +352,40 @@ function EquivalentStripPractice({
             : 'Use multiplication to build your strip below (the top reference bar appears after you check).'}
       </p>
 
-      {lockedUserOutOfBounds && parsedValue && (
+      {userOutOfBounds && parsedValue && (
         <p className="mt-1.5 font-mono text-[11px] text-[#ffb3ad]" data-testid="eq-out-of-bounds-note">
           {parsedValue.num > parsedValue.den
-            ? `Your answer ${parsedValue.num}/${parsedValue.den} is greater than 1 whole, while ${base.num}/${base.den} is less than 1 whole.`
-            : `Your answer ${parsedValue.num}/${parsedValue.den} uses more than 24 parts. Compare the reference and target strips below.`}
+            ? `Your answer ${parsedValue.num}/${parsedValue.den} is greater than 1 whole, so it does not fit on a 1-whole strip.`
+            : `This strip shows up to 24 equal parts, so ${parsedValue.num}/${parsedValue.den} is hidden here.`}
         </p>
       )}
 
-      <svg
-        viewBox={`0 0 ${W} ${svgH}`}
-        className="mt-2 block h-auto w-full max-w-[340px]"
-        role="img"
-        aria-label={locked
-          ? `Fraction bars for ${base.num}/${base.den}`
-          : `Interactive fraction strip with ${parts} equal parts and ${shaded} shaded`}
-      >
-        {rows.map((row, idx) => (
-          <g key={row.key}>{renderBar(row.frac, 18 + idx * 46, row.fill, row.label, row.interactive)}</g>
-        ))}
-        {locked && (
-          <line
-            x1={refEdgeX}
-            y1={14}
-            x2={refEdgeX}
-            y2={svgH - 4}
-            stroke="#ffffff"
-            strokeWidth="1.5"
-            strokeDasharray="4 3"
-            opacity="0.85"
-          />
-        )}
-      </svg>
+      {rows.length > 0 && (
+        <svg
+          viewBox={`0 0 ${W} ${svgH}`}
+          className="mt-2 block h-auto w-full max-w-[340px]"
+          role="img"
+          aria-label={locked
+            ? `Fraction bars for ${base.num}/${base.den}`
+            : `Interactive fraction strip with ${parts} equal parts and ${shaded} shaded`}
+        >
+          {rows.map((row, idx) => (
+            <g key={row.key}>{renderBar(row.frac, 18 + idx * 46, row.fill, row.label, row.interactive)}</g>
+          ))}
+          {locked && (
+            <line
+              x1={refEdgeX}
+              y1={14}
+              x2={refEdgeX}
+              y2={svgH - 4}
+              stroke="#ffffff"
+              strokeWidth="1.5"
+              strokeDasharray="4 3"
+              opacity="0.85"
+            />
+          )}
+        </svg>
+      )}
 
       {!locked && (
         <div className="mt-3 space-y-2.5">
@@ -450,6 +473,7 @@ function CompareFractionVisual({
   onChange,
   locked,
   disabled,
+  fadeReference,
 }: {
   a: SimpleFrac
   b: SimpleFrac
@@ -457,11 +481,139 @@ function CompareFractionVisual({
   onChange: (next: string) => void
   locked: boolean
   disabled?: boolean
+  fadeReference?: boolean
 }) {
+  const [shadedA, setShadedA] = useState(0)
+  const [shadedB, setShadedB] = useState(0)
+
+  // Scale both bars cleanly across shared whole units so improper fractions (> 1 whole) render to exact scale.
+  const maxWholes = Math.max(1, Math.ceil(a.num / a.den), Math.ceil(b.num / b.den))
+  const W = 340
+  const LEFT = 14
+  const TOTAL_W = 312
+  const WHOLE_W = TOTAL_W / maxWholes
+  const BAR_H = 24
+  const H = 122
+
   if (!locked) {
     const trimmed = value.trim()
+    const canShowWorkbench = !fadeReference && a.den <= 12 && b.den <= 12 && maxWholes <= 2
+    const maxPiecesA = maxWholes * a.den
+    const maxPiecesB = maxWholes * b.den
+    const renderInteractiveRow = (
+      frac: SimpleFrac,
+      shadedCount: number,
+      setCount: (n: number) => void,
+      maxPieces: number,
+      y: number,
+      fill: string,
+      rowId: 'a' | 'b',
+    ) => {
+      const segW = WHOLE_W / frac.den
+      return (
+        <g>
+          <text x={LEFT} y={y - 6} fontSize="11" fontWeight="700" fill={fill}>
+            {`${rowId === 'a' ? 'First' : 'Second'} bar (${frac.num}/${frac.den}): ${shadedCount}/${frac.den} shaded`}
+          </text>
+          {Array.from({ length: maxPieces }, (_, idx) => {
+            const isShaded = idx < shadedCount
+            const nextCount = idx + 1 === shadedCount ? idx : idx + 1
+            return (
+              <rect
+                key={idx}
+                x={LEFT + idx * segW}
+                y={y}
+                width={Math.max(1, segW - 1)}
+                height={BAR_H}
+                rx={maxPieces <= 16 ? 2 : 1}
+                fill={isShaded ? fill : '#1b2e52'}
+                stroke="#0d172e"
+                strokeWidth="1"
+                data-testid={`cmp-bar-${rowId}-seg-${idx + 1}`}
+                className={!disabled ? 'cursor-pointer' : undefined}
+                onClick={!disabled ? () => setCount(nextCount) : undefined}
+              />
+            )
+          })}
+        </g>
+      )
+    }
+
     return (
       <div className="mt-3 rounded-lg border border-[#314870] bg-[#101b35] p-3" data-testid="fraction-compare-controls">
+        {canShowWorkbench && (
+          <div className="mb-3" data-testid="fraction-compare-workbench">
+            <p className="font-mono text-[11px] text-[#cfe4ff]">
+              Shade both equal-whole bars to compare their lengths or missing pieces, then choose &lt; or &gt;.
+            </p>
+            <svg
+              viewBox={`0 0 ${W} ${H}`}
+              className="mt-2 block h-auto w-full max-w-[340px]"
+              role="img"
+              aria-label={`Blank equal-whole bars cut into ${a.den} and ${b.den} equal parts`}
+            >
+              {renderInteractiveRow(a, shadedA, setShadedA, maxPiecesA, 22, '#9de9ff', 'a')}
+              {renderInteractiveRow(b, shadedB, setShadedB, maxPiecesB, 68, '#7ee7c4', 'b')}
+              {Array.from({ length: maxWholes + 1 }, (_, wIdx) => {
+                const x = LEFT + wIdx * WHOLE_W
+                return (
+                  <g key={wIdx}>
+                    {wIdx > 0 && wIdx < maxWholes && (
+                      <line x1={x} y1={18} x2={x} y2={96} stroke="#ffd479" strokeWidth="1.5" strokeDasharray="3 2" />
+                    )}
+                    <text x={x} y={114} textAnchor={wIdx === 0 ? 'start' : wIdx === maxWholes ? 'end' : 'middle'} fontSize="11" fontWeight="600" fill="#ffd479">
+                      {wIdx === 1 ? '1 whole' : String(wIdx)}
+                    </text>
+                  </g>
+                )
+              })}
+            </svg>
+            <div className="mt-2 flex flex-wrap gap-3 font-mono text-[11px] text-[#dceaff]">
+              <div className="flex items-center gap-1.5">
+                <span>First bar:</span>
+                <button
+                  type="button"
+                  disabled={disabled || shadedA <= 0}
+                  aria-label="Fewer shaded parts on first bar"
+                  onClick={() => setShadedA(Math.max(0, shadedA - 1))}
+                  className="min-h-[32px] min-w-[32px] rounded border border-[#3a5482] bg-[#172744] text-xs disabled:opacity-40"
+                >
+                  -
+                </button>
+                <button
+                  type="button"
+                  disabled={disabled || shadedA >= maxPiecesA}
+                  aria-label="More shaded parts on first bar"
+                  onClick={() => setShadedA(Math.min(maxPiecesA, shadedA + 1))}
+                  className="min-h-[32px] min-w-[32px] rounded border border-[#3a5482] bg-[#172744] text-xs disabled:opacity-40"
+                >
+                  +
+                </button>
+              </div>
+              <div className="flex items-center gap-1.5">
+                <span>Second bar:</span>
+                <button
+                  type="button"
+                  disabled={disabled || shadedB <= 0}
+                  aria-label="Fewer shaded parts on second bar"
+                  onClick={() => setShadedB(Math.max(0, shadedB - 1))}
+                  className="min-h-[32px] min-w-[32px] rounded border border-[#3a5482] bg-[#172744] text-xs disabled:opacity-40"
+                >
+                  -
+                </button>
+                <button
+                  type="button"
+                  disabled={disabled || shadedB >= maxPiecesB}
+                  aria-label="More shaded parts on second bar"
+                  onClick={() => setShadedB(Math.min(maxPiecesB, shadedB + 1))}
+                  className="min-h-[32px] min-w-[32px] rounded border border-[#3a5482] bg-[#172744] text-xs disabled:opacity-40"
+                >
+                  +
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
         <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Choose comparison symbol">
           {([
             { sym: '<', label: `${a.num}/${a.den} is less than ${b.num}/${b.den}` },
@@ -487,21 +639,14 @@ function CompareFractionVisual({
             )
           })}
         </div>
-        <p className="mt-2 font-mono text-[11px] text-[#9bb6de]">
-          Equal-whole bars appear after you check your answer.
-        </p>
+        {!canShowWorkbench && (
+          <p className="mt-2 font-mono text-[11px] text-[#9bb6de]">
+            Compare without bars first — equal-whole bars appear after you check.
+          </p>
+        )}
       </div>
     )
   }
-
-  // Scale both bars cleanly across shared whole units so improper fractions (> 1 whole) render to exact scale.
-  const maxWholes = Math.max(1, Math.ceil(a.num / a.den), Math.ceil(b.num / b.den))
-  const W = 340
-  const LEFT = 14
-  const TOTAL_W = 312
-  const WHOLE_W = TOTAL_W / maxWholes
-  const BAR_H = 24
-  const H = 122
 
   const renderScaledRow = (frac: SimpleFrac, y: number, fill: string) => {
     const segW = WHOLE_W / frac.den
@@ -615,6 +760,7 @@ export default function FractionPracticeVisual({
         onChange={onChange}
         locked={locked}
         disabled={disabled}
+        fadeReference={fadeReference}
       />
     )
   }

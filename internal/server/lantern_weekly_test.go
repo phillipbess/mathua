@@ -877,4 +877,41 @@ func TestGrade4Stage2FractionDiagnosisAndGuards(t *testing.T) {
 	checkDiag("cmp general no overclaim", "frac.ops.compare",
 		`Compare: \(\frac{2}{3} \_\_ \frac{3}{4}\) (enter > or <)`,
 		"<", ">", "", "")
+
+	// Stage 2 Slice 1 return check: frac.ops.compare behind Grade4 must never
+	// repeat either worked pair (1/3 vs 1/4 or 2/3 vs 3/4 in either order) and
+	// must keep different denominators on proper fractions so retries preserve
+	// cross-denominator reasoning.
+	cmpGen, err := reg.Get("frac.ops.compare")
+	if err != nil {
+		t.Fatalf("missing frac.ops.compare generator: %v", err)
+	}
+	for _, diff := range []float64{0.2, 0.6} {
+		gtCount := 0
+		for i := 0; i < 3000; i++ {
+			p := cmpGen.Generate(generator.GeneratorContext{Difficulty: diff, Grade4: true})
+			an, ad := p.Facts["a_num"], p.Facts["a_den"]
+			bn, bd := p.Facts["b_num"], p.Facts["b_den"]
+			if ad == bd {
+				t.Fatalf("diff=%.1f drew same-denominator comparison %s/%s vs %s/%s", diff, an, ad, bn, bd)
+			}
+			aNumVal, _ := strconv.Atoi(an)
+			aDenVal, _ := strconv.Atoi(ad)
+			bNumVal, _ := strconv.Atoi(bn)
+			bDenVal, _ := strconv.Atoi(bd)
+			if aNumVal <= 0 || aNumVal >= aDenVal || bNumVal <= 0 || bNumVal >= bDenVal {
+				t.Fatalf("diff=%.1f drew non-proper comparison %s/%s vs %s/%s", diff, an, ad, bn, bd)
+			}
+			pair := an + "/" + ad + "|" + bn + "/" + bd
+			if pair == "1/3|1/4" || pair == "1/4|1/3" || pair == "2/3|3/4" || pair == "3/4|2/3" {
+				t.Fatalf("diff=%.1f leaked worked comparison pair %s", diff, pair)
+			}
+			if p.Answer == ">" {
+				gtCount++
+			}
+		}
+		if gtCount < 1200 || gtCount > 1800 {
+			t.Fatalf("diff=%.1f unbalanced comparison answers: > appeared %d/3000", diff, gtCount)
+		}
+	}
 }

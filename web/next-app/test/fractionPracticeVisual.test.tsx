@@ -17,6 +17,9 @@ describe('FractionPracticeVisual (Stage 2 Slice 1)', () => {
     )
     // Only 0 and 1 are labeled on the SVG before Check — no interior fraction spoilers.
     expect(container.querySelector('svg')?.textContent).toBe('01')
+    // Tapping a drawn interior tick on the SVG itself selects that fraction without auto-submitting.
+    fireEvent.click(screen.getByTestId('nl-svg-tick-1'))
+    expect(onChange).toHaveBeenCalledWith('1/6')
     const tick4 = screen.getByRole('button', { name: 'tick 4 of 6' })
     expect(tick4.getAttribute('aria-label')).not.toContain('4/6')
     fireEvent.click(tick4)
@@ -151,5 +154,101 @@ describe('FractionPracticeVisual (Stage 2 Slice 1)', () => {
     expect(eq.getByTestId('eq-out-of-bounds-note').textContent).toContain('6/5 is greater than 1 whole')
     expect(eq.container.textContent).toContain('Reference bar: 2/5')
     expect(eq.container.textContent).toContain('Target: 6/15')
+  })
+
+  it('hides unsupported typed fractions before Check and clears stale shading on erase for frac.basics.equivalent', () => {
+    const onChange = vi.fn()
+    const question = 'Find an equivalent fraction to \\(\\frac{1}{2}\\) by multiplying numerator and denominator by 3.'
+    const { rerender, container } = render(
+      <FractionPracticeVisual
+        conceptId="frac.basics.equivalent"
+        question={question}
+        value="1/2"
+        onChange={onChange}
+        locked={false}
+      />,
+    )
+    expect(container.textContent).toContain('Your strip: 1/2')
+
+    // Typing 5/2 (> 1 whole) hides Your strip immediately instead of clamping to 2/2.
+    rerender(
+      <FractionPracticeVisual
+        conceptId="frac.basics.equivalent"
+        question={question}
+        value="5/2"
+        onChange={onChange}
+        locked={false}
+      />,
+    )
+    expect(container.textContent).not.toContain('Your strip: 2/2')
+    expect(container.textContent).not.toContain('Your strip:')
+    expect(screen.getByTestId('eq-out-of-bounds-note').textContent).toContain('5/2 is greater than 1 whole')
+
+    // Typing 1/25 (den > 24) hides Your strip immediately instead of retaining stale 1/2.
+    rerender(
+      <FractionPracticeVisual
+        conceptId="frac.basics.equivalent"
+        question={question}
+        value="1/25"
+        onChange={onChange}
+        locked={false}
+      />,
+    )
+    expect(container.textContent).not.toContain('Your strip:')
+    expect(screen.getByTestId('eq-out-of-bounds-note').textContent).toContain('up to 24 equal parts')
+
+    // Clearing input resets shading to 0 instead of keeping stale 1/2.
+    rerender(
+      <FractionPracticeVisual
+        conceptId="frac.basics.equivalent"
+        question={question}
+        value=""
+        onChange={onChange}
+        locked={false}
+      />,
+    )
+    expect(screen.queryByTestId('eq-out-of-bounds-note')).toBeNull()
+    expect(container.textContent).toContain('Your strip: 0/2')
+    expect(container.textContent).not.toContain('Your strip: 1/2')
+  })
+
+  it('offers blank interactive equal-whole bars on Q1 of frac.ops.compare and fades them on Q2', () => {
+    const onChange = vi.fn()
+    const question = 'Compare: \\(\\frac{3}{5} \\_\\_ \\frac{3}{4}\\) (enter > or <)'
+    const { rerender } = render(
+      <FractionPracticeVisual
+        conceptId="frac.ops.compare"
+        question={question}
+        value=""
+        onChange={onChange}
+        locked={false}
+        fadeReference={false}
+      />,
+    )
+    const wb = screen.getByTestId('fraction-compare-workbench')
+    expect(wb.textContent).toContain('0/5 shaded')
+    expect(wb.textContent).toContain('0/4 shaded')
+    expect(screen.queryByTestId('fraction-compare-bars')).toBeNull()
+
+    // Learner actively shades both bars without revealing or auto-submitting an answer.
+    fireEvent.click(screen.getByTestId('cmp-bar-a-seg-3'))
+    fireEvent.click(screen.getByTestId('cmp-bar-b-seg-3'))
+    expect(wb.textContent).toContain('3/5 shaded')
+    expect(wb.textContent).toContain('3/4 shaded')
+    expect(onChange).not.toHaveBeenCalled()
+
+    // On Q2 (fadeReference=true), pre-Check bars disappear so transfer is unaided.
+    rerender(
+      <FractionPracticeVisual
+        conceptId="frac.ops.compare"
+        question={question}
+        value=""
+        onChange={onChange}
+        locked={false}
+        fadeReference={true}
+      />,
+    )
+    expect(screen.queryByTestId('fraction-compare-workbench')).toBeNull()
+    expect(screen.getByTestId('fraction-compare-controls').textContent).toContain('Compare without bars first')
   })
 })
