@@ -1,42 +1,44 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 460 340" role="img">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 460 396" role="img">
   <title>Adding mixed numbers 2 and 3 fifths plus 1 and 4 fifths equals 4 and 2 fifths</title>
-  <desc>Three whole bars plus 3 fifths and 4 fifths make 7 fifths. Trading 5 fifths into 1 extra whole leaves 2 fifths, giving 4 and 2 fifths.</desc>
-  <rect width="460" height="340" rx="14" fill="#0d1221"/>
-  <text x="230" y="30" text-anchor="middle" fill="#f1f5f9" font-size="15.5" font-weight="700" font-family="monospace">Add Mixed Numbers: 2 3/5 + 1 4/5</text>
+  <desc>Three same-size whole bars plus 3 fifths and 4 fifths make 7 fifths. Trading 5 fifths into 1 extra whole leaves 2 fifths, giving 4 and 2 fifths.</desc>
+  <rect width="460" height="396" rx="14" fill="#0d1221"/>
+  <text x="230" y="28" text-anchor="middle" fill="#f1f5f9" font-size="15.5" font-weight="700" font-family="monospace">Add Mixed Numbers: 2 3/5 + 1 4/5</text>
 
-  <!-- Step 1 panel -->
-  <rect x="14" y="44" width="432" height="122" rx="10" fill="#141b2d" stroke="#28354f"/>
-  <text x="230" y="70" text-anchor="middle" fill="#93c5fd" font-size="12.5" font-weight="700" font-family="monospace">1. Wholes: 2 + 1 = 3  ·  Fifths: 3/5 + 4/5 = 7/5</text>
+  <!-- Step 1 panel (every whole bar is 110px = 5 x 22px) -->
+  <rect x="14" y="42" width="432" height="186" rx="10" fill="#141b2d" stroke="#28354f"/>
+  <text x="230" y="66" text-anchor="middle" fill="#93c5fd" font-size="12.5" font-weight="700" font-family="monospace">1. Wholes: 2 + 1 = 3  ·  Fifths: 3/5 + 4/5 = 7/5</text>
 
-  <!-- 3 wholes -->
-  <rect x="30" y="84" width="46" height="34" rx="4" fill="#60a5fa" fill-opacity="0.35" stroke="#60a5fa" stroke-width="2"/>
-  <text x="53" y="106" text-anchor="middle" fill="#f1f5f9" font-size="13.5" font-weight="700" font-family="monospace">1</text>
-  <rect x="84" y="84" width="46" height="34" rx="4" fill="#60a5fa" fill-opacity="0.35" stroke="#60a5fa" stroke-width="2"/>
-  <text x="107" y="106" text-anchor="middle" fill="#f1f5f9" font-size="13.5" font-weight="700" font-family="monospace">1</text>
-  <rect x="138" y="84" width="46" height="34" rx="4" fill="#34d399" fill-opacity="0.35" stroke="#34d399" stroke-width="2"/>
-  <text x="161" y="106" text-anchor="middle" fill="#f1f5f9" font-size="13.5" font-weight="700" font-family="monospace">1</text>
+  <!-- Row 1: 3 intact wholes at identical 110px unit width -->
+  <rect x="34" y="80" width="110" height="28" rx="4" fill="#60a5fa" fill-opacity="0.35" stroke="#60a5fa" stroke-width="2"/>
+  <text x="89" y="99" text-anchor="middle" fill="#f1f5f9" font-size="12.5" font-weight="700" font-family="monospace">1 whole</text>
+  <rect x="175" y="80" width="110" height="28" rx="4" fill="#60a5fa" fill-opacity="0.35" stroke="#60a5fa" stroke-width="2"/>
+  <text x="230" y="99" text-anchor="middle" fill="#f1f5f9" font-size="12.5" font-weight="700" font-family="monospace">1 whole</text>
+  <rect x="316" y="80" width="110" height="28" rx="4" fill="#34d399" fill-opacity="0.35" stroke="#34d399" stroke-width="2"/>
+  <text x="371" y="99" text-anchor="middle" fill="#f1f5f9" font-size="12.5" font-weight="700" font-family="monospace">1 whole</text>
 
-  <!-- 5/5 bar (3 blue + 2 green) -->
-  <rect x="206" y="84" width="22" height="34" fill="#60a5fa" fill-opacity="0.45" stroke="#60a5fa"/>
-  <rect x="228" y="84" width="22" height="34" fill="#60a5fa" fill-opacity="0.45" stroke="#60a5fa"/>
-  <rect x="250" y="84" width="22" height="34" fill="#60a5fa" fill-opacity="0.45" stroke="#60a5fa"/>
-  <rect x="272" y="84" width="22" height="34" fill="#34d399" fill-opacity="0.45" stroke="#34d399"/>
-  <rect x="294" y="84" width="22" height="34" fill="#34d399" fill-opacity="0.45" stroke="#34d399"/>
-  <rect x="206" y="84" width="110" height="34" fill="none" stroke="#fbbf24" stroke-width="2"/>
-  <text x="261" y="140" text-anchor="middle" fill="#fbbf24" font-size="13" font-weight="700" font-family="monospace">5/5 = 1 whole</text>
+  <!-- Row 2: 5/5 bar (3 blue + 2 green) at identical 110px unit width -->
+  <rect x="96" y="130" width="22" height="30" fill="#60a5fa" fill-opacity="0.45" stroke="#60a5fa"/>
+  <rect x="118" y="130" width="22" height="30" fill="#60a5fa" fill-opacity="0.45" stroke="#60a5fa"/>
+  <rect x="140" y="130" width="22" height="30" fill="#60a5fa" fill-opacity="0.45" stroke="#60a5fa"/>
+  <rect x="162" y="130" width="22" height="30" fill="#34d399" fill-opacity="0.45" stroke="#34d399"/>
+  <rect x="184" y="130" width="22" height="30" fill="#34d399" fill-opacity="0.45" stroke="#34d399"/>
+  <rect x="96" y="130" width="110" height="30" fill="none" stroke="#fbbf24" stroke-width="2"/>
+  <text x="151" y="180" text-anchor="middle" fill="#fbbf24" font-size="12.5" font-weight="700" font-family="monospace">5/5 = 1 whole</text>
 
-  <!-- 2/5 leftover -->
-  <rect x="330" y="84" width="22" height="34" fill="#34d399" fill-opacity="0.45" stroke="#34d399"/>
-  <rect x="352" y="84" width="22" height="34" fill="#34d399" fill-opacity="0.45" stroke="#34d399"/>
-  <rect x="374" y="84" width="22" height="34" fill="#0f172a" stroke="#475569"/>
-  <rect x="396" y="84" width="22" height="34" fill="#0f172a" stroke="#475569"/>
-  <rect x="418" y="84" width="22" height="34" fill="#0f172a" stroke="#475569"/>
-  <text x="385" y="140" text-anchor="middle" fill="#34d399" font-size="13" font-weight="700" font-family="monospace">2/5 left</text>
+  <!-- 2/5 leftover inside identical 110px unit bar -->
+  <rect x="254" y="130" width="22" height="30" fill="#34d399" fill-opacity="0.45" stroke="#34d399"/>
+  <rect x="276" y="130" width="22" height="30" fill="#34d399" fill-opacity="0.45" stroke="#34d399"/>
+  <rect x="298" y="130" width="22" height="30" fill="#0f172a" stroke="#475569"/>
+  <rect x="320" y="130" width="22" height="30" fill="#0f172a" stroke="#475569"/>
+  <rect x="342" y="130" width="22" height="30" fill="#0f172a" stroke="#475569"/>
+  <text x="309" y="180" text-anchor="middle" fill="#34d399" font-size="12.5" font-weight="700" font-family="monospace">2/5 left</text>
+
+  <text x="230" y="212" text-anchor="middle" fill="#94a3b8" font-size="12" font-family="monospace">Every bar above uses the same 1-whole size</text>
 
   <!-- Step 2 panel -->
-  <rect x="14" y="178" width="432" height="148" rx="10" fill="#141b2d" stroke="#28354f"/>
-  <text x="30" y="206" fill="#fbbf24" font-size="13.5" font-weight="700" font-family="monospace">2. Trade 5/5 for 1 extra whole</text>
-  <text x="230" y="242" text-anchor="middle" fill="#cbd5e1" font-size="14" font-family="monospace">3 wholes + 7/5 = 3 + 1 2/5</text>
-  <text x="230" y="276" text-anchor="middle" fill="#34d399" font-size="16" font-weight="700" font-family="monospace">2 3/5 + 1 4/5 = 4 2/5</text>
-  <text x="230" y="308" text-anchor="middle" fill="#94a3b8" font-size="13" font-family="monospace">Denominator stays 5 (same-size pieces)</text>
+  <rect x="14" y="240" width="432" height="142" rx="10" fill="#141b2d" stroke="#28354f"/>
+  <text x="30" y="266" fill="#fbbf24" font-size="13.5" font-weight="700" font-family="monospace">2. Trade 5/5 for 1 extra whole</text>
+  <text x="230" y="300" text-anchor="middle" fill="#cbd5e1" font-size="14" font-family="monospace">3 wholes + 7/5 = 3 + 1 2/5</text>
+  <text x="230" y="334" text-anchor="middle" fill="#34d399" font-size="16" font-weight="700" font-family="monospace">2 3/5 + 1 4/5 = 4 2/5</text>
+  <text x="230" y="364" text-anchor="middle" fill="#94a3b8" font-size="12" font-family="monospace">Each piece is 1/5 of 1 whole (denominator stays 5)</text>
 </svg>

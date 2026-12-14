@@ -340,7 +340,7 @@ func (e *Engine) grade4GradeAnswer(conceptID, question, expectedAnswer, userAnsw
 					return grader.Result{
 						Correct:  false,
 						Score:    0,
-						Feedback: "Write your answer as a fraction (for example 3/5), not a decimal.",
+						Feedback: "Write your answer as a proper fraction, not a decimal.",
 					}, true
 				}
 			}
@@ -352,7 +352,7 @@ func (e *Engine) grade4GradeAnswer(conceptID, question, expectedAnswer, userAnsw
 				return grader.Result{
 					Correct:  false,
 					Score:    0,
-					Feedback: "That value matches, yet write it as a mixed number with wholes and a fraction part (for example 4 2/5).",
+					Feedback: "That value matches, yet write it as a mixed number with wholes and a proper fraction part.",
 				}, true
 			}
 		}
@@ -361,7 +361,7 @@ func (e *Engine) grade4GradeAnswer(conceptID, question, expectedAnswer, userAnsw
 				return grader.Result{
 					Correct:  false,
 					Score:    0,
-					Feedback: "Write your answer as a mixed number (for example 4 2/5), not a decimal.",
+					Feedback: "Write your answer as a mixed number, not a decimal.",
 				}, true
 			}
 		}
@@ -1000,7 +1000,7 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 		if op == "+" {
 			if isRawMixed {
 				if uw == w1+w2 && un == n1+n2 && ud == 2*d {
-					return fmt.Sprintf("Check the denominator: when adding like fractions over %d, the piece size stays %d (do not add %d + %d).", d, d, d, d)
+					return fmt.Sprintf("Check the denominator: each piece is 1/%d of 1 whole, so the denominator stays %d (do not add %d + %d).", d, d, d, d)
 				}
 				if n1+n2 > d && uw == w1+w2 && un == (n1+n2)%d && ud == d {
 					return fmt.Sprintf("Check the whole-number sum: %d/%d + %d/%d = %d/%d trades %d/%d for 1 extra whole, so %d + %d + 1 = %d.", n1, d, n2, d, n1+n2, d, d, d, w1, w2, w1+w2+1)
@@ -1011,7 +1011,7 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 		// Subtraction diagnoses
 		if isRawMixed {
 			if ud == 2*d && (uw == w1-w2 || uw == w1-1-w2) {
-				return fmt.Sprintf("Check the denominator: when subtracting like fractions over %d, the piece size stays %d.", d, d)
+				return fmt.Sprintf("Check the denominator: each piece is 1/%d of 1 whole, so the denominator stays %d.", d, d)
 			}
 			if n1 < n2 && uw == w1-w2 && un == n2-n1 && ud == d {
 				return fmt.Sprintf("Can %d/%d cover %d/%d? If you reversed the fraction parts, trade 1 whole for %d/%d first so %d %d/%d becomes %d %d/%d.", n1, d, n2, d, d, d, w1, n1, d, w1-1, n1+d, d)

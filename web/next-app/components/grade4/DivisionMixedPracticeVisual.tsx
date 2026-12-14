@@ -274,14 +274,14 @@ function MixedSubBench({
         <p className="font-mono text-[11px] text-[#cfe4ff]">
           Starting amount: {w1} {n1}/{den}
         </p>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             disabled={disabled || cutWhole}
             onClick={() => setCutWhole(true)}
             className="rounded border border-[#fbbf24]/70 bg-[#142347] px-3 py-1.5 font-mono text-[11px] text-[#fbbf24] hover:bg-[#fbbf24]/10 disabled:opacity-40 min-h-[44px]"
           >
-            Cut 1 whole into {den}/{den}
+            Cut 1 whole into {den} equal pieces
           </button>
           <button
             type="button"
@@ -291,32 +291,39 @@ function MixedSubBench({
               setScratchWholes('')
               setScratchNum('')
             }}
-            className="font-mono text-[11px] text-[#9bb6de] hover:text-white underline disabled:opacity-40 min-h-[44px] inline-flex items-center px-2"
+            className="shrink-0 whitespace-nowrap font-mono text-[11px] text-[#9bb6de] hover:text-white underline disabled:opacity-40 min-h-[44px] inline-flex items-center px-2"
           >
             Reset
           </button>
         </div>
       </div>
 
-      {/* Visual bars: intact wholes + optional sliced whole + starting fraction bar */}
+      {/* Visual bars: all bars share the exact same 1-whole width (1:1 unit scale) */}
       <div className="mt-2.5 space-y-2">
-        <div className="flex flex-wrap gap-1.5" aria-label="Whole bars">
-          {Array.from({ length: intactCount }).map((_, idx) => (
-            <div
-              key={idx}
-              className="h-7 w-12 rounded border border-[#60a5fa] bg-[#60a5fa]/30 flex items-center justify-center font-mono text-[11px] font-bold text-[#f1f5f9]"
-            >
-              1
-            </div>
-          ))}
+        <div className="space-y-1" aria-label="Whole bars">
+          <p className="font-mono text-[10px] text-[#9bb6de]">
+            Intact wholes ({intactCount} {intactCount === 1 ? 'whole' : 'wholes'} — same 1-whole width as below):
+          </p>
+          <div className="space-y-1">
+            {Array.from({ length: intactCount }).map((_, idx) => (
+              <div
+                key={idx}
+                data-testid="mixed-sub-whole-bar"
+                className="h-6 w-full rounded-sm border border-[#60a5fa] bg-[#60a5fa]/30 flex items-center justify-center font-mono text-[11px] font-bold text-[#f1f5f9]"
+              >
+                1 whole
+              </div>
+            ))}
+          </div>
         </div>
         {cutWhole && (
           <div data-testid="mixed-sub-sliced-whole" className="space-y-1">
             <p className="font-mono text-[10px] text-[#fbbf24]">
-              1 cut whole ({den} equal pieces):
+              1 cut whole ({den} equal pieces = {den}/{den}):
             </p>
             <div
-              className="grid gap-0.5"
+              data-testid="mixed-sub-cut-bar"
+              className="grid w-full gap-0.5"
               style={{ gridTemplateColumns: `repeat(${pieceCols}, minmax(0, 1fr))` }}
             >
               {Array.from({ length: den }).map((_, i) => (
@@ -330,10 +337,11 @@ function MixedSubBench({
         )}
         <div className="space-y-1">
           <p className="font-mono text-[10px] text-[#9bb6de]">
-            Starting fraction bar ({n1}/{den} shaded):
+            Starting fraction bar ({n1}/{den} of 1 whole shaded):
           </p>
           <div
-            className="grid gap-0.5"
+            data-testid="mixed-sub-frac-bar"
+            className="grid w-full gap-0.5"
             style={{ gridTemplateColumns: `repeat(${pieceCols}, minmax(0, 1fr))` }}
           >
             {Array.from({ length: den }).map((_, i) => (

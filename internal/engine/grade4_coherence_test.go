@@ -1063,7 +1063,7 @@ func TestGrade4Slice4DivisionAndMixedFractions(t *testing.T) {
 	if res := eng.GradeAnswerForQuestion("frac.mixed.add", qAdd, "4 2/5", "4.4"); res.Correct || !strings.Contains(res.Feedback, "not a decimal") {
 		t.Fatalf("frac.mixed.add must reject decimal 4.4 with form cue: %+v", res)
 	}
-	if res := eng.GradeAnswerForQuestion("frac.mixed.add", qAdd, "4 2/5", "3 7/10"); res.Correct || !strings.Contains(res.Diagnosis, "piece size stays 5") {
+	if res := eng.GradeAnswerForQuestion("frac.mixed.add", qAdd, "4 2/5", "3 7/10"); res.Correct || !strings.Contains(res.Diagnosis, "each piece is 1/5 of 1 whole, so the denominator stays 5") {
 		t.Fatalf("frac.mixed.add missing added-denominators diagnosis: %+v", res)
 	}
 	if res := eng.GradeAnswerForQuestion("frac.mixed.add", qAdd, "4 2/5", "3 2/5"); res.Correct || !strings.Contains(res.Diagnosis, "1 extra whole") {
@@ -1162,6 +1162,28 @@ func TestGrade4Slice4DivisionAndMixedFractions(t *testing.T) {
 		t.Fatalf("expected boundary samples: exactWholeAdd=%v properSub=%v", sawExactWholeAdd, sawProperSub)
 	}
 
+	// Regression: 4 1/3 - 2 2/3 accepts 1 2/3 and rejects improper 5/3 with mixed-number cue (zero numeric examples).
+	qSubThirds := `Subtract the mixed numbers \(4 \frac{1}{3} - 2 \frac{2}{3}\). Write an exact whole as a whole number. Otherwise use a proper fraction below 1 or a mixed number above 1.`
+	if res := eng.GradeAnswerForQuestion("frac.mixed.sub", qSubThirds, "1 2/3", "1 2/3"); !res.Correct {
+		t.Fatalf("frac.mixed.sub rejected valid 1 2/3: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("frac.mixed.sub", qSubThirds, "1 2/3", "5/3"); res.Correct || !strings.Contains(res.Feedback, "mixed number") || strings.Contains(res.Feedback, "for example") {
+		t.Fatalf("frac.mixed.sub must reject improper 5/3 without numeric example: %+v", res)
+	}
+	// Regression: across 1,200 KP 0 draws per operation, zero prompts print a numeric example or contain an example matching p.Answer.
+	for i := 0; i < 1200; i++ {
+		for _, cid := range []string{"frac.mixed.add", "frac.mixed.sub"} {
+			p0, err := reg.GenerateContext(cid, generator.GeneratorContext{Seed: int64(70000 + i), KPOrdinal: 0})
+			if err != nil {
+				t.Fatal(err)
+			}
+			lowQ := strings.ToLower(p0.Question)
+			if strings.Contains(lowQ, "for example") || strings.Contains(lowQ, "e.g.") || strings.Contains(p0.Question, "4 2/5") || strings.Contains(p0.Question, "2 3/5") {
+				t.Fatalf("%s KP 0 printed numeric example in prompt: %q", cid, p0.Question)
+			}
+		}
+	}
+
 	// 5. Flag-off preservation on arith.div.long, frac.mixed.add and frac.mixed.sub.
 	_, regOff := newGrade4TestEngine(t, false)
 	for i := 0; i < 30; i++ {
@@ -1176,7 +1198,7 @@ func TestGrade4Slice4DivisionAndMixedFractions(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if strings.Contains(pAddOff.Question, "for example 4 2/5") {
+		if strings.Contains(pAddOff.Question, "Write an exact whole") {
 			t.Fatalf("flag-off frac.mixed.add leaked Grade 4 format: %q", pAddOff.Question)
 		}
 	}

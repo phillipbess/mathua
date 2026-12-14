@@ -1106,7 +1106,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
                   <button type="submit" disabled={qe.checking || !qe.answer.trim()} className="border border-mathua-blue text-mathua-blue hover:bg-mathua-blue-faint px-6 h-12 text-sm font-mono disabled:opacity-50 w-auto self-end sm:self-auto shrink-0">Check</button>
                 </form>
               )}
-              {!locked && !blocked && <p className="mt-2 font-mono text-[11px] text-mathua-muted">{hasChoices ? 'Tap an option or type its letter.' : family && conceptId === 'frac.ops.compare' ? 'Enter > or <.' : family && (conceptId === 'frac.mixed.add' || conceptId === 'frac.mixed.sub') ? 'Enter a mixed number, fraction or whole number (for example 4 2/5).' : familyWholeNumber ? 'Enter one whole number.' : format.hint}</p>}
+              {!locked && !blocked && <p className="mt-2 font-mono text-[11px] text-mathua-muted">{hasChoices ? 'Tap an option or type its letter.' : family && conceptId === 'frac.ops.compare' ? 'Enter > or <.' : family && conceptId === 'frac.mixed.add' ? 'Write an exact whole as a whole number; otherwise write a mixed number.' : family && conceptId === 'frac.mixed.sub' ? 'Write an exact whole as a whole number. Otherwise use a proper fraction below 1 or a mixed number above 1.' : familyWholeNumber ? 'Enter one whole number.' : format.hint}</p>}
               {!locked && qe.error && <p role="alert" className="mt-2 font-mono text-xs text-red-400">{qe.error}</p>}
               {blocked && (
                 <div>

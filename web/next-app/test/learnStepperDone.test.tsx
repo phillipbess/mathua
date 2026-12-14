@@ -1095,15 +1095,15 @@ describe('LearnStepper question handoff', () => {
         .mockResolvedValueOnce({
           concept_id: subId,
           questions: [
-            { question: 'Subtract the mixed numbers \\(4 \\frac{1}{5} - 1 \\frac{3}{5}\\). Write your answer as a mixed number, fraction or whole number (for example 2 3/5).', answer_hint: '' },
-            { question: 'Subtract the mixed numbers \\(5 \\frac{4}{7} - 2 \\frac{1}{7}\\). Write your answer as a mixed number, fraction or whole number (for example 2 3/5).', answer_hint: '' },
-            { question: 'Subtract the mixed numbers \\(6 \\frac{5}{8} - 3 \\frac{2}{8}\\). Write your answer as a mixed number, fraction or whole number (for example 2 3/5).', answer_hint: '' },
+            { question: 'Subtract the mixed numbers \\(4 \\frac{1}{5} - 1 \\frac{3}{5}\\). Write an exact whole as a whole number. Otherwise use a proper fraction below 1 or a mixed number above 1.', answer_hint: '' },
+            { question: 'Subtract the mixed numbers \\(5 \\frac{4}{7} - 2 \\frac{1}{7}\\). Write an exact whole as a whole number. Otherwise use a proper fraction below 1 or a mixed number above 1.', answer_hint: '' },
+            { question: 'Subtract the mixed numbers \\(6 \\frac{5}{8} - 3 \\frac{2}{8}\\). Write an exact whole as a whole number. Otherwise use a proper fraction below 1 or a mixed number above 1.', answer_hint: '' },
           ],
         })
         .mockResolvedValueOnce({
           concept_id: subId,
           questions: [
-            { question: 'Subtract the mixed numbers \\(6 \\frac{1}{9} - 2 \\frac{5}{9}\\). Write your answer as a mixed number, fraction or whole number (for example 2 3/5).', answer_hint: '' },
+            { question: 'Subtract the mixed numbers \\(6 \\frac{1}{9} - 2 \\frac{5}{9}\\). Write an exact whole as a whole number. Otherwise use a proper fraction below 1 or a mixed number above 1.', answer_hint: '' },
           ],
         })
       vi.mocked(submitStudyAnswer).mockResolvedValueOnce({

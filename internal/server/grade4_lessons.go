@@ -783,7 +783,7 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 				Section:     "Divide a three-digit number by a one-digit number",
 				ThinkPrompt: "Before dividing 536 by 4, should the quotient land near 13 or near 130? And in 428 ÷ 4, why must you keep a 0 in the tens place after removing 400?",
 				Subgoals: []string{
-					"Take out hundreds, tens and ones chunks in order to find exact three-digit quotients",
+					"Divide a three-digit number by one digit using place-value chunks and estimate how many digits the answer will have",
 					"Record 0 in any place value that is too small to make a full chunk",
 				},
 				WorkedExample: "Use place-value chunks to divide three-digit numbers cleanly:\n\n1. **All nonzero digits ($536 \\div 4$):** $100 \\times 4 = 400$, so the quotient is above $100$ (near $130$, not $13$!).\n   - Hundreds: $100$ groups of $4$ ($400$), leaving $536 - 400 = 136$.\n   - Tens: $30$ groups of $4$ ($120$), leaving $136 - 120 = 16$.\n   - Ones: $4$ groups of $4$ ($16$), leaving $0$.\n   - Combine: $100 + 30 + 4 = \\mathbf{134}$ (check: $134 \\times 4 = 536$).\n\n2. **Zero in the quotient ($428 \\div 4$):**\n   - Hundreds: $100$ groups of $4$ ($400$), leaving $28$.\n   - Tens: $28$ is smaller than $10 \\times 4 = 40$, so there are **$0$ tens**!\n   - Ones: $7$ groups of $4$ ($28$), leaving $0$.\n   - Combine: $100 + 0 + 7 = \\mathbf{107}$ (watch out: dropping the $0$ gives $17$, and $17 \\times 4 = 68$, not $428$!).",
@@ -794,7 +794,7 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 				Section:     "Divide a four-digit number by a one-digit number",
 				ThinkPrompt: "Before dividing 3,216 by 4, would you expect about 80 or 800? Which two leading digits tell you how many hundreds fit?",
 				Subgoals: []string{
-					"Use thousands and hundreds facts to estimate the size of an exact four-digit quotient",
+					"Divide a four-digit number by one digit and estimate how many digits the answer will have (compare 3,216 ÷ 4 = 804 with 4,028 ÷ 4 = 1,007)",
 					"Keep every interior zero in the quotient and check by multiplying back",
 				},
 				WorkedExample: "For **$3{,}216 \\div 4$**, read the first two digits as **$32$ hundreds**: $800 \\times 4 = 3{,}200$, so the quotient lands around **$800$**, not $80$! Only $16$ remains ($16 < 40$, so **$0$ tens**), and $4 \\times 4 = 16$, giving $800 + 0 + 4 = \\mathbf{804}$.\n\nLook at the diagram for **$2{,}418 \\div 6$**:\n- Hundreds: $400$ groups of $6$ ($2{,}400$), leaving $18$.\n- Tens: $18 < 60$, so **$0$ tens**.\n- Ones: $3$ groups of $6$ ($18$), leaving $0$.\n- Combine: $400 + 0 + 3 = \\mathbf{403}$ (check: $403 \\times 6 = 2{,}418$; dropping the $0$ gives $43 \\times 6 = 258$!).",
@@ -1064,7 +1064,7 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 				Section:     "Subtract mixed numbers by trading 1 whole into equal parts",
 				ThinkPrompt: "In 5 2/8 − 1 5/8, can you take 5/8 from 2/8 right away? If you trade 1 whole into eighths, how many eighths do you have before subtracting?",
 				Subgoals: []string{
-					"Trade 1 whole into d/d equal pieces (matching the denominator, not 10) when the first fraction is smaller",
+					"Trade one whole for as many equal pieces as the denominator tells you (for tenths, 10 tenths) when the first fraction is smaller",
 					"Reduce the whole number by 1, then subtract both the wholes and the fraction parts",
 				},
 				WorkedExample: "In **$5\\frac{2}{8} - 1\\frac{5}{8}$**, you cannot take $\\frac{5}{8}$ from $\\frac{2}{8}$ right away. Trade **$1$ whole $= \\frac{8}{8}$** from $5$ wholes:\n- $5\\frac{2}{8} = 4 + \\frac{8}{8} + \\frac{2}{8} = 4\\frac{10}{8}$ (now you have **$10$ eighths**!)\n- Subtract: $(4 - 1) = 3$ wholes and $\\frac{10}{8} - \\frac{5}{8} = \\frac{5}{8}$, giving **$3\\frac{5}{8}$**.\n\nLook at the diagram for **$4\\frac{1}{5} - 1\\frac{3}{5}$**: trade $1$ whole $= \\frac{5}{5}$ so $4\\frac{1}{5}$ becomes $3\\frac{6}{5}$, then subtract $1\\frac{3}{5}$ to leave **$2\\frac{3}{5}$**. Watch out: never flip $\\frac{3}{5} - \\frac{1}{5}$ without trading, and never trade $1$ whole for $10$ pieces unless the denominator is $10$!",

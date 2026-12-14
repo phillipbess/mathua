@@ -70,7 +70,7 @@ describe('DivisionMixedPracticeVisual', () => {
     const { rerender } = render(
       <DivisionMixedPracticeVisual
         conceptId="frac.mixed.sub"
-        question={'Subtract the mixed numbers \\(4 \\frac{5}{8} - 1 \\frac{2}{8}\\). Write your answer as a mixed number, fraction or whole number (for example 2 3/5).'}
+        question={'Subtract the mixed numbers \\(4 \\frac{5}{8} - 1 \\frac{2}{8}\\). Write an exact whole as a whole number. Otherwise use a proper fraction below 1 or a mixed number above 1.'}
         locked={false}
         fadeReference={false}
       />,
@@ -81,7 +81,7 @@ describe('DivisionMixedPracticeVisual', () => {
     rerender(
       <DivisionMixedPracticeVisual
         conceptId="frac.mixed.sub"
-        question={'Subtract the mixed numbers \\(4 \\frac{1}{5} - 1 \\frac{3}{5}\\). Write your answer as a mixed number, fraction or whole number (for example 2 3/5).'}
+        question={'Subtract the mixed numbers \\(4 \\frac{1}{5} - 1 \\frac{3}{5}\\). Write an exact whole as a whole number. Otherwise use a proper fraction below 1 or a mixed number above 1.'}
         locked={false}
         fadeReference={false}
       />,
@@ -90,8 +90,14 @@ describe('DivisionMixedPracticeVisual', () => {
     expect(wb.textContent).not.toContain('3 6/5')
     expect(wb.textContent).not.toContain('2 3/5')
 
-    fireEvent.click(screen.getByRole('button', { name: 'Cut 1 whole into 5/5' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Cut 1 whole into 5 equal pieces' }))
     expect(screen.getByTestId('mixed-sub-sliced-whole')).toBeTruthy()
+    // Every intact whole bar, cut whole bar and starting fraction bar uses the exact same w-full unit scale
+    for (const wholeBar of screen.getAllByTestId('mixed-sub-whole-bar')) {
+      expect(wholeBar.className).toContain('w-full')
+    }
+    expect(screen.getByTestId('mixed-sub-cut-bar').className).toContain('w-full')
+    expect(screen.getByTestId('mixed-sub-frac-bar').className).toContain('w-full')
     // Cutting visually slices the bar without auto-filling 3 or 6 into the learner scratch boxes
     const wInput = screen.getByLabelText('Scratch wholes after trade') as HTMLInputElement
     const nInput = screen.getByLabelText('Scratch fraction numerator after trade') as HTMLInputElement
@@ -103,7 +109,7 @@ describe('DivisionMixedPracticeVisual', () => {
     rerender(
       <DivisionMixedPracticeVisual
         conceptId="frac.mixed.sub"
-        question={'Subtract the mixed numbers \\(4 \\frac{1}{5} - 1 \\frac{3}{5}\\). Write your answer as a mixed number, fraction or whole number (for example 2 3/5).'}
+        question={'Subtract the mixed numbers \\(4 \\frac{1}{5} - 1 \\frac{3}{5}\\). Write an exact whole as a whole number. Otherwise use a proper fraction below 1 or a mixed number above 1.'}
         locked={true}
         fadeReference={false}
       />,
@@ -131,19 +137,24 @@ describe('DivisionMixedPracticeVisual', () => {
         fadeReference={false}
       />,
     )
-    fireEvent.click(screen.getByRole('button', { name: 'Cut 1 whole into 5/5' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Cut 1 whole into 5 equal pieces' }))
     expect(screen.getByTestId('mixed-sub-sliced-whole')).toBeTruthy()
     fireEvent.change(screen.getByLabelText('Scratch wholes after trade'), { target: { value: '3' } })
 
     rerender(
       <DivisionMixedPracticeVisual
         conceptId="frac.mixed.sub"
-        question={'Subtract the mixed numbers \\(5 \\frac{1}{6} - 2 \\frac{5}{6}\\).'}
+        question={'Subtract the mixed numbers \\(5 \\frac{1}{3} - 2 \\frac{2}{3}\\).'}
         locked={false}
         fadeReference={false}
       />,
     )
     expect(screen.queryByTestId('mixed-sub-sliced-whole')).toBeNull()
     expect((screen.getByLabelText('Scratch wholes after trade') as HTMLInputElement).value).toBe('')
+    // Verify thirds also preserve uniform 1-whole bar scale and "3 equal pieces" wording
+    fireEvent.click(screen.getByRole('button', { name: 'Cut 1 whole into 3 equal pieces' }))
+    expect(screen.getByTestId('mixed-sub-cut-bar').children.length).toBe(3)
+    expect(screen.getByTestId('mixed-sub-cut-bar').className).toContain('w-full')
+    expect(screen.getAllByTestId('mixed-sub-whole-bar')).toHaveLength(4)
   })
 })

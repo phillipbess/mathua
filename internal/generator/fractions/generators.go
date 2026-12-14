@@ -879,7 +879,7 @@ func grade4MixedOpProblem(op string, kp int) generator.Problem {
 			"needs_regroup": strconv.FormatBool(carry > 0),
 		}
 		return generator.Problem{
-			Question:    fmt.Sprintf("Add the mixed numbers \\(%d \\frac{%d}{%d} + %d \\frac{%d}{%d}\\). Write your answer as a mixed number or whole number (for example 4 2/5).", w1, n1, den, w2, n2, den),
+			Question:    fmt.Sprintf("Add the mixed numbers \\(%d \\frac{%d}{%d} + %d \\frac{%d}{%d}\\). Write an exact whole as a whole number; otherwise write a mixed number.", w1, n1, den, w2, n2, den),
 			Answer:      answer,
 			Explanation: expl,
 			Facts:       facts,
@@ -976,7 +976,7 @@ func grade4MixedOpProblem(op string, kp int) generator.Problem {
 		"needs_borrow": strconv.FormatBool(borrow),
 	}
 	return generator.Problem{
-		Question:    fmt.Sprintf("Subtract the mixed numbers \\(%d \\frac{%d}{%d} - %d \\frac{%d}{%d}\\). Write your answer as a mixed number, fraction or whole number (for example 2 3/5).", w1, n1, den, w2, n2, den),
+		Question:    fmt.Sprintf("Subtract the mixed numbers \\(%d \\frac{%d}{%d} - %d \\frac{%d}{%d}\\). Write an exact whole as a whole number. Otherwise use a proper fraction below 1 or a mixed number above 1.", w1, n1, den, w2, n2, den),
 		Answer:      answer,
 		Explanation: expl,
 		Facts:       facts,

@@ -478,7 +478,7 @@ export default function ReviewHost({ resume = false }: { resume?: boolean } = {}
   const activeInputMode = familyCheck ? 'numeric' : answerFormat.inputMode
   const reviewHasChoices = parseChoices(reviewQuestion) !== null
   const familyWholeNumber = familyCheck || (isFamilyBuild && !reviewHasChoices && activeInputMode === 'numeric' && !reviewConceptId.current.startsWith('frac.') && !reviewConceptId.current.startsWith('arith.dec.') && !reviewConceptId.current.startsWith('arith.money.'))
-  const activeHint = reviewHasChoices ? 'Tap an option or type its letter.' : familyWholeNumber ? 'Enter one whole number.' : answerFormat.hint
+  const activeHint = reviewHasChoices ? 'Tap an option or type its letter.' : isFamilyBuild && reviewConceptId.current === 'frac.mixed.add' ? 'Write an exact whole as a whole number; otherwise write a mixed number.' : isFamilyBuild && reviewConceptId.current === 'frac.mixed.sub' ? 'Write an exact whole as a whole number. Otherwise use a proper fraction below 1 or a mixed number above 1.' : familyWholeNumber ? 'Enter one whole number.' : answerFormat.hint
 
   return (
     <>
