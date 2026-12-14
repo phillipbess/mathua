@@ -94,8 +94,8 @@ describe('PlaceValuePracticeVisual (Stage 2 Slice 2)', () => {
     expect(proof.textContent).not.toContain('9− 6')
   })
 
-  it('shows an interactive midpoint number line on Q1 of arith.round.thousands without spoiling the dot, fades on Q2 and proves after Check', () => {
-    const question = 'Round 24,680 to the nearest 1,000.'
+  it('asks below, at or above midpoint before Check, fades on Q2 and plots exact positions for 8,499 / 8,500 / 8,501 and 5,988 after Check', () => {
+    const question = 'Round 5,988 to the nearest 1,000.'
     const { rerender, container } = render(
       <PlaceValuePracticeVisual
         conceptId="arith.round.thousands"
@@ -105,14 +105,15 @@ describe('PlaceValuePracticeVisual (Stage 2 Slice 2)', () => {
       />,
     )
     expect(screen.getByTestId('round-thousands-workbench')).toBeTruthy()
-    // No pre-plotted dot or midpoint label before the learner acts.
-    expect(container.querySelectorAll('circle').length).toBe(0)
-    expect(container.querySelector('svg')?.textContent).toBe('24,00025,000')
+    // No pre-plotted dot before Check; learner chooses below, at or above midpoint.
+    expect(container.querySelector('[data-testid="round-exact-dot"]')).toBeNull()
+    expect(screen.getByTestId('round-region-below').textContent).toBe('Below 5,500')
+    expect(screen.getByTestId('round-region-at').textContent).toBe('At 5,500')
+    expect(screen.getByTestId('round-region-above').textContent).toBe('Above 5,500')
 
-    // Tapping tick 7 places a gold marker at 24,700 without submitting anything.
-    fireEvent.click(screen.getByTestId('round-tick-7'))
-    expect(container.querySelectorAll('circle').length).toBe(1)
-    expect(screen.getByTestId('round-thousands-workbench').textContent).toContain('Placed near 24,700')
+    fireEvent.click(screen.getByTestId('round-region-above'))
+    expect(screen.getByTestId('round-region-above').getAttribute('aria-pressed')).toBe('true')
+    expect(container.querySelector('[data-testid="round-exact-dot"]')).toBeNull()
 
     // Q2 fades the number line before Check.
     rerender(
@@ -126,7 +127,7 @@ describe('PlaceValuePracticeVisual (Stage 2 Slice 2)', () => {
     expect(screen.queryByTestId('round-thousands-workbench')).toBeNull()
     expect(screen.getByTestId('round-thousands-faded')).toBeTruthy()
 
-    // After Check, exact position 24,680 and midpoint 24,500 appear.
+    // After Check, 5,988 plots at exact ratio 0.9880 (not snapped to 6,000).
     rerender(
       <PlaceValuePracticeVisual
         conceptId="arith.round.thousands"
@@ -135,10 +136,30 @@ describe('PlaceValuePracticeVisual (Stage 2 Slice 2)', () => {
         fadeReference={true}
       />,
     )
-    const proof = screen.getByTestId('round-thousands-proof')
-    expect(proof.textContent).toContain('midpoint 24,500')
-    expect(container.querySelector('svg')?.textContent).toContain('24,680')
-    expect(container.querySelector('svg')?.textContent).toContain('24,500')
+    const dot5988 = screen.getByTestId('round-exact-dot')
+    expect(dot5988.getAttribute('data-exact-ratio')).toBe('0.9880')
+    expect(screen.getByTestId('round-thousands-proof').textContent).toContain('5,988 > 5,500 (above midpoint → 6,000)')
+
+    // Verify 8,499, 8,500 and 8,501 have strictly increasing exact x-coordinates and distinct verdicts.
+    const exactXs: number[] = []
+    for (const [val, expectedCaption] of [
+      ['8,499', '8,499 < 8,500 (below midpoint → 8,000)'],
+      ['8,500', '8,500 = 8,500 (at midpoint → 9,000)'],
+      ['8,501', '8,501 > 8,500 (above midpoint → 9,000)'],
+    ] as const) {
+      rerender(
+        <PlaceValuePracticeVisual
+          conceptId="arith.round.thousands"
+          question={`Round ${val} to the nearest 1,000.`}
+          locked={true}
+          fadeReference={false}
+        />,
+      )
+      expect(screen.getByTestId('round-thousands-proof').textContent).toContain(expectedCaption)
+      exactXs.push(Number(screen.getByTestId('round-exact-dot').getAttribute('data-exact-x')))
+    }
+    expect(exactXs[0]).toBeLessThan(exactXs[1])
+    expect(exactXs[1]).toBeLessThan(exactXs[2])
   })
 
   it('pins all five Grade 4 visual parsers directly to live generator prompt contracts', () => {

@@ -807,9 +807,9 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 		}
 		if sub == a+b {
 			if isMissing {
-				return fmt.Sprintf("You added %d + %d = %d. To find the missing part taken from %d, subtract %d − %d instead.", a, b, sub, a, a, b)
+				return fmt.Sprintf("If you added %d + %d, remember to subtract the known part from %d instead (%d − %d).", a, b, a, a, b)
 			}
-			return fmt.Sprintf("You added %d + %d = %d instead of subtracting %d − %d.", a, b, sub, a, b)
+			return fmt.Sprintf("If you added %d + %d, check the minus sign — subtract %d − %d instead.", a, b, a, b)
 		}
 		// Flip-digits trap: subtracting smaller digit from larger in each column without trading.
 		absDiff := func(x, y int) int {
@@ -820,14 +820,29 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 		}
 		flipAns := absDiff(a/1000, b/1000)*1000 + absDiff((a/100)%10, (b/100)%10)*100 + absDiff((a/10)%10, (b/10)%10)*10 + absDiff(a%10, b%10)
 		if sub == flipAns && flipAns != exp {
-			return "You subtracted the smaller digit from the larger digit in a column instead of trading across zeros. Trade from the next nonzero place first so the top digit is big enough."
+			if a%10 < b%10 {
+				unit := "ones"
+				if a%10 == 1 {
+					unit = "one"
+				}
+				return fmt.Sprintf("Can %d %s cover %d? If you reversed the digits in a column, trade across the zeros first so the top digit is big enough.", a%10, unit, b%10)
+			}
+			if (a/10)%10 < (b/10)%10 {
+				tTop := (a / 10) % 10
+				unit := "tens"
+				if tTop == 1 {
+					unit = "ten"
+				}
+				return fmt.Sprintf("Can %d %s cover %d? If you reversed the digits in a column, trade across the zeros first so the top digit is big enough.", tTop, unit, (b/10)%10)
+			}
+			return "Check each column from the right. If you reversed the digits in a column, trade across the zeros first so the top digit is big enough."
 		}
 		// Forgot to reduce the leading place after trading (off by +100 on 3-digit or +1,000 on 4-digit).
 		if a >= 1000 && sub == exp+1000 {
-			return "Your answer is 1,000 too high: after trading 1 thousand into the hundreds, reduce the thousands digit by 1."
+			return "Your answer is 1,000 too high. Check whether you reduced the thousands digit by 1 after trading 1 thousand into the hundreds."
 		}
 		if a < 1000 && sub == exp+100 {
-			return "Your answer is 100 too high: after trading 1 hundred into the tens, reduce the hundreds digit by 1."
+			return "Your answer is 100 too high. Check whether you reduced the hundreds digit by 1 after trading 1 hundred into the tens."
 		}
 		// Left a middle zero as 10 instead of 9 after passing 1 to the right.
 		if sub == exp+10 || (a >= 1000 && (sub == exp+100 || sub == exp+110)) {
@@ -871,7 +886,8 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 		}
 		nearestHundred := ((n + 50) / 100) * 100
 		if sub == nearestHundred && nearestHundred != exp && nearestHundred != n {
-			return fmt.Sprintf("%d is rounded to the nearest hundred. Look at the thousands place and round to the nearest 1,000 (%d or %d).", sub, lo, hi)
+			hundredsDigit := (n / 100) % 10
+			return fmt.Sprintf("%d rounds to the nearest hundred. To round to the nearest 1,000 (%d or %d), compare the hundreds digit (%d) with 5 or compare %d with the midpoint %d.", sub, lo, hi, hundredsDigit, n, mid)
 		}
 		return ""
 

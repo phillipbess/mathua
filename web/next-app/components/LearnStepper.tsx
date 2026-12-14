@@ -17,7 +17,7 @@ const LanternLesson = dynamic(() => import('./LanternLesson'))
 const VisualFigure = dynamic(() => import('./visual/VisualFigure'), { ssr: false })
 import ChoiceOptions from './ChoiceOptions'
 import FractionPracticeVisual, { parseComparePrompt } from './grade4/FractionPracticeVisual'
-import PlaceValuePracticeVisual from './grade4/PlaceValuePracticeVisual'
+import PlaceValuePracticeVisual, { parseRoundThousandsPrompt } from './grade4/PlaceValuePracticeVisual'
 import { parseChoices, stemWithoutChoices } from '../lib/choices'
 import ConceptReference from './ConceptReference'
 import PrerequisitePanel from './PrerequisitePanel'
@@ -576,7 +576,13 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
           },
         })
         const cmpPair = family && conceptId === 'frac.ops.compare' ? parseComparePrompt(entry.q.question) : null
-        const retryFocus = cmpPair && cmpPair.a.num === cmpPair.b.num && cmpPair.a.den !== cmpPair.b.den ? 'same_numerator' : undefined
+        const roundItem = family && conceptId === 'arith.round.thousands' ? parseRoundThousandsPrompt(entry.q.question) : null
+        const retryFocus =
+          cmpPair && cmpPair.a.num === cmpPair.b.num && cmpPair.a.den !== cmpPair.b.den
+            ? 'same_numerator'
+            : roundItem && roundItem.n % 1000 === 500
+              ? 'midpoint_tie'
+              : undefined
         appendAfter(350, async () => {
           if (m >= 3) {
             // Safety net only: note + easier question below, prereq links.

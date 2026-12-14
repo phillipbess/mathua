@@ -260,6 +260,8 @@ function SubZerosTradingBench({
   )
 }
 
+type MidpointSide = 'below' | 'at' | 'above'
+
 function RoundThousandsNumberLine({
   n,
   lo,
@@ -277,7 +279,7 @@ function RoundThousandsNumberLine({
   disabled?: boolean
   fadeReference?: boolean
 }) {
-  const [markerIdx, setMarkerIdx] = useState<number | null>(null)
+  const [selectedSide, setSelectedSide] = useState<MidpointSide | null>(null)
   const W = 340
   const H = 96
   const LEFT = 28
@@ -297,8 +299,17 @@ function RoundThousandsNumberLine({
   }
 
   const trueRatio = (n - lo) / 1000
+  const trueX = xForRatio(trueRatio)
+  const midX = xForRatio(0.5)
   const roundsUp = n >= mid
   const roundedVal = roundsUp ? hi : lo
+  const relationCaption =
+    n < mid
+      ? `${formatComma(n)} < ${formatComma(mid)} (below midpoint → ${formatComma(lo)})`
+      : n === mid
+        ? `${formatComma(n)} = ${formatComma(mid)} (at midpoint → ${formatComma(hi)})`
+        : `${formatComma(n)} > ${formatComma(mid)} (above midpoint → ${formatComma(hi)})`
+  const dotLabelAnchor = trueRatio < 0.14 ? 'start' : trueRatio > 0.86 ? 'end' : 'middle'
 
   return (
     <div
@@ -307,8 +318,8 @@ function RoundThousandsNumberLine({
     >
       <p className="font-mono text-[11px] text-[#cfe4ff]">
         {locked
-          ? `${formatComma(n)} between ${formatComma(lo)} and ${formatComma(hi)} (midpoint ${formatComma(mid)})`
-          : `Tap a tick to place ${formatComma(n)} between ${formatComma(lo)} and ${formatComma(hi)}, then enter the nearest 1,000 below.`}
+          ? relationCaption
+          : `Compare ${formatComma(n)} with the midpoint ${formatComma(mid)}: pick below, at or above, then enter the nearest 1,000 below.`}
       </p>
       <svg
         viewBox={`0 0 ${W} ${H}`}
@@ -316,8 +327,18 @@ function RoundThousandsNumberLine({
         role="img"
         aria-label={locked
           ? `Number line from ${formatComma(lo)} to ${formatComma(hi)} showing ${formatComma(n)} rounding to ${formatComma(roundedVal)}`
-          : `Number line from ${formatComma(lo)} to ${formatComma(hi)} split into 10 hundreds`}
+          : `Number line from ${formatComma(lo)} to ${formatComma(hi)} with midpoint ${formatComma(mid)}`}
       >
+        {!locked && selectedSide === 'below' && (
+          <rect x={LEFT} y={LINE_Y - 10} width={midX - LEFT} height={20} rx="4" fill="#ffd479" fillOpacity="0.16" />
+        )}
+        {!locked && selectedSide === 'above' && (
+          <rect x={midX} y={LINE_Y - 10} width={RIGHT - midX} height={20} rx="4" fill="#ffd479" fillOpacity="0.16" />
+        )}
+        {!locked && selectedSide === 'at' && (
+          <circle cx={midX} cy={LINE_Y} r="10" fill="#ffd479" fillOpacity="0.22" stroke="#ffd479" strokeWidth="1.5" />
+        )}
+
         <line x1={LEFT} y1={LINE_Y} x2={RIGHT} y2={LINE_Y} stroke="#8fb3e8" strokeWidth="2.5" strokeLinecap="round" />
 
         {Array.from({ length: 11 }, (_, k) => {
@@ -325,29 +346,15 @@ function RoundThousandsNumberLine({
           const isEnd = k === 0 || k === 10
           const isMid = k === 5
           const isTargetEnd = locked && ((k === 0 && !roundsUp) || (k === 10 && roundsUp))
-          const hitW = SPAN / 10
           return (
             <g key={k}>
-              {!locked && !disabled && (
-                <rect
-                  x={cx - hitW / 2}
-                  y={LINE_Y - 24}
-                  width={hitW}
-                  height={48}
-                  fill="transparent"
-                  className="cursor-pointer"
-                  data-testid={`round-tick-${k}`}
-                  onClick={() => setMarkerIdx(k)}
-                />
-              )}
               <line
                 x1={cx}
-                y1={LINE_Y - (isEnd ? 12 : isMid ? 10 : 6)}
+                y1={LINE_Y - (isEnd ? 12 : isMid ? 11 : 5)}
                 x2={cx}
-                y2={LINE_Y + (isEnd ? 12 : isMid ? 10 : 6)}
+                y2={LINE_Y + (isEnd ? 12 : isMid ? 11 : 5)}
                 stroke={isTargetEnd ? '#7ee7c4' : isMid ? '#ffd479' : '#8fb3e8'}
-                strokeWidth={isEnd || isMid || isTargetEnd ? 2.5 : 1.5}
-                className={!locked && !disabled ? 'pointer-events-none' : undefined}
+                strokeWidth={isEnd || isMid || isTargetEnd ? 2.5 : 1.25}
               />
               {isEnd && (
                 <text
@@ -361,7 +368,7 @@ function RoundThousandsNumberLine({
                   {formatComma(k === 0 ? lo : hi)}
                 </text>
               )}
-              {locked && isMid && (
+              {isMid && (
                 <text x={cx} y={LINE_Y + 30} textAnchor="middle" fontSize="11" fontWeight="600" fill="#ffd479">
                   {formatComma(mid)}
                 </text>
@@ -370,19 +377,27 @@ function RoundThousandsNumberLine({
           )
         })}
 
-        {!locked && markerIdx !== null && (
-          <g>
-            <circle cx={xForRatio(markerIdx / 10)} cy={LINE_Y} r="6.5" fill="#ffd479" stroke="#101b35" strokeWidth="2" />
-            <text x={xForRatio(markerIdx / 10)} y={LINE_Y - 16} textAnchor="middle" fontSize="11" fontWeight="700" fill="#ffd479">
-              {formatComma(lo + markerIdx * 100)}
-            </text>
-          </g>
-        )}
-
         {locked && (
           <g>
-            <circle cx={xForRatio(trueRatio)} cy={LINE_Y} r="6.5" fill="#9de9ff" stroke="#101b35" strokeWidth="2" />
-            <text x={xForRatio(trueRatio)} y={LINE_Y - 16} textAnchor="middle" fontSize="11" fontWeight="700" fill="#9de9ff">
+            <circle
+              cx={trueX}
+              cy={LINE_Y}
+              r="6.5"
+              fill="#9de9ff"
+              stroke="#101b35"
+              strokeWidth="2"
+              data-testid="round-exact-dot"
+              data-exact-ratio={trueRatio.toFixed(4)}
+              data-exact-x={trueX.toFixed(2)}
+            />
+            <text
+              x={trueX}
+              y={LINE_Y - 16}
+              textAnchor={dotLabelAnchor}
+              fontSize="11"
+              fontWeight="700"
+              fill="#9de9ff"
+            >
               {formatComma(n)}
             </text>
           </g>
@@ -390,32 +405,31 @@ function RoundThousandsNumberLine({
       </svg>
 
       {!locked && (
-        <div className="mt-2 flex items-center justify-between gap-2 font-mono text-[11px] text-[#dceaff]">
-          <span>
-            {markerIdx === null
-              ? 'Marker not placed yet (optional)'
-              : `Placed near ${formatComma(lo + markerIdx * 100)}`}
-          </span>
-          <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              disabled={disabled || markerIdx === 0}
-              aria-label="Move marker left by 100"
-              onClick={() => setMarkerIdx(v => (v === null ? 4 : Math.max(0, v - 1)))}
-              className="min-h-[32px] min-w-[32px] rounded border border-[#3a5482] bg-[#172744] text-xs disabled:opacity-40"
-            >
-              −
-            </button>
-            <button
-              type="button"
-              disabled={disabled || markerIdx === 10}
-              aria-label="Move marker right by 100"
-              onClick={() => setMarkerIdx(v => (v === null ? 6 : Math.min(10, v + 1)))}
-              className="min-h-[32px] min-w-[32px] rounded border border-[#3a5482] bg-[#172744] text-xs disabled:opacity-40"
-            >
-              +
-            </button>
-          </div>
+        <div className="mt-2 flex flex-wrap items-center gap-2 font-mono text-[11px]">
+          {([
+            ['below', `Below ${formatComma(mid)}`],
+            ['at', `At ${formatComma(mid)}`],
+            ['above', `Above ${formatComma(mid)}`],
+          ] as [MidpointSide, string][]).map(([side, label]) => {
+            const active = selectedSide === side
+            return (
+              <button
+                key={side}
+                type="button"
+                disabled={disabled}
+                aria-pressed={active}
+                data-testid={`round-region-${side}`}
+                onClick={() => setSelectedSide(side)}
+                className={`min-h-[36px] rounded border px-2.5 text-[11px] transition-colors disabled:opacity-40 ${
+                  active
+                    ? 'border-[#ffd479] bg-[#2a3b61] text-[#fff9ec]'
+                    : 'border-[#3a5482] bg-[#172744] text-[#dceaff] hover:border-[#9de9ff]'
+                }`}
+              >
+                {label}
+              </button>
+            )
+          })}
         </div>
       )}
     </div>

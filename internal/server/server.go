@@ -2356,12 +2356,13 @@ func (s *Server) handleLessonConcept(w http.ResponseWriter, r *http.Request) {
 	focus := ""
 	if s.grade4 && conceptID == "frac.ops.compare" && r.URL.Query().Get("focus") == "same_numerator" {
 		focus = "same_numerator"
+	} else if s.grade4 && conceptID == "arith.round.thousands" && r.URL.Query().Get("focus") == "midpoint_tie" {
+		focus = "midpoint_tie"
 	}
 	var problems []generator.Problem
-	if focus == "same_numerator" {
-		// Recovery after a same-numerator comparison miss: draw from the same
-		// native frac.ops.compare generator until we have count fresh
-		// same-numerator pairs (varying which side has the smaller denominator).
+	if focus == "same_numerator" || focus == "midpoint_tie" {
+		// Targeted recovery after a missed misconception case: draw from the
+		// native generator until we have count fresh matching variants.
 		matched := make([]generator.Problem, 0, count)
 		fallback := make([]generator.Problem, 0, count)
 		seenMatched := make(map[string]bool)
@@ -2376,8 +2377,14 @@ func (s *Server) handleLessonConcept(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			for _, p := range batch {
-				if p.Facts["a_num"] == "" || p.Facts["a_num"] != p.Facts["b_num"] || p.Facts["a_den"] == p.Facts["b_den"] {
-					continue
+				if focus == "same_numerator" {
+					if p.Facts["a_num"] == "" || p.Facts["a_num"] != p.Facts["b_num"] || p.Facts["a_den"] == p.Facts["b_den"] {
+						continue
+					}
+				} else if focus == "midpoint_tie" {
+					if p.Facts["remainder"] != "500" {
+						continue
+					}
 				}
 				stem := generator.QuestionStem(p.Question)
 				if seenMatched[stem] {

@@ -1214,13 +1214,13 @@ func TestGrade4Stage2Slice2PlaceValueAndSubZeros(t *testing.T) {
 	checkDiag("sub_zeros copier rejected", "arith.sub.zeros",
 		"What is 4,005 minus 1,638? (enter a number)", "2367", "4005 - 1638", false, "")
 	checkDiag("sub_zeros flip digits", "arith.sub.zeros",
-		"What is 4,005 minus 1,638? (enter a number)", "2367", "3633", false, "smaller digit from the larger digit")
+		"What is 4,005 minus 1,638? (enter a number)", "2367", "3633", false, "Can 5 ones cover 8? If you reversed")
 	checkDiag("sub_zeros forgot reduce thousands", "arith.sub.zeros",
 		"What is 4,005 minus 1,638? (enter a number)", "2367", "3367", false, "1,000 too high")
 	checkDiag("sub_zeros middle zero 10", "arith.sub.zeros",
 		"What is 4,005 minus 1,638? (enter a number)", "2367", "2467", false, "9 stays behind, not 10")
 	checkDiag("sub_zeros added instead", "arith.sub.zeros",
-		"4,005 minus a number equals 2,367. What is the number? (enter a number)", "1638", "6372", false, "You added")
+		"4,005 minus a number equals 2,367. What is the number? (enter a number)", "1638", "6372", false, "If you added")
 
 	checkDiag("round_thousands comma accepted", "arith.round.thousands",
 		"Round 24,680 to the nearest 1,000.", "25000", "25,000", true, "")
@@ -1231,7 +1231,9 @@ func TestGrade4Stage2Slice2PlaceValueAndSubZeros(t *testing.T) {
 	checkDiag("round_thousands 29400 wrap guard", "arith.round.thousands",
 		"Round 29,400 to the nearest 1,000.", "29000", "9000", false, "not between 9000 and 10000")
 	checkDiag("round_thousands nearest hundred", "arith.round.thousands",
-		"Round 24,680 to the nearest 1,000.", "25000", "24700", false, "nearest hundred")
+		"Round 24,680 to the nearest 1,000.", "25000", "24700", false, "hundreds digit (6)")
+	checkDiag("round_thousands nearest hundred midpoint", "arith.round.thousands",
+		"Round 24,680 to the nearest 1,000.", "25000", "24700", false, "midpoint 24500")
 
 	checkDiag("place_thousands copier rejected", "arith.place.thousands",
 		"In the number 6,519, what is the value of the digit 6?", "6000", "6 * 1000", false, "")
@@ -1253,5 +1255,113 @@ func TestGrade4Stage2Slice2PlaceValueAndSubZeros(t *testing.T) {
 	rtProb, err := reg.GenerateContext("arith.round.thousands", generator.GeneratorContext{Difficulty: 0.6, KPOrdinal: 1, Grade4: true})
 	if err != nil || !strings.Contains(rtProb.Explanation, "midpoint") {
 		t.Fatalf("arith.round.thousands registry explanation missing midpoint: err=%v expl=%q", err, rtProb.Explanation)
+	}
+}
+
+// TestGrade4RoundThousandsMidpointTieRecovery verifies that after missing an
+// exact midpoint tie (XX,500) on arith.round.thousands, focus=midpoint_tie
+// serves fresh distinct exact ties so a persistent tie-down learner earns 0 XP
+// across repeated errors while a fresh correct tie earns +1 XP.
+func TestGrade4RoundThousandsMidpointTieRecovery(t *testing.T) {
+	h, _ := durableFixture(t, true)
+	arithmetic.Register(h.app.eng.GetGeneratorRegistry())
+	h.app.eng.GetGeneratorRegistry().SetGrade4(true)
+	u := h.profile(t, true)
+	for _, pre := range []string{"arith.place.tens", "arith.place.hundreds", "arith.place.thousands", "arith.round.hundreds"} {
+		if err := h.db.UpsertProgress(&storage.ConceptProgress{
+			StudentID: u.ID, ConceptID: pre, Status: string(mastery.StatusMastered),
+			Streak: 10, Attempts: 10, SM2EFactor: 2.5,
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	reNum := regexp.MustCompile(`Round (\d[\d,]*) to the nearest 1,000\.`)
+	excluded := []string{"Round 72,500 to the nearest 1,000."}
+	seen := map[string]bool{excluded[0]: true}
+
+	for step := 0; step < 4; step++ {
+		q := url.Values{}
+		q.Set("count", "1")
+		q.Set("kp_ordinal", "1")
+		q.Set("focus", "midpoint_tie")
+		q.Set("seed", strconv.Itoa(8100+step*29))
+		for _, ex := range excluded {
+			q.Add("exclude", ex)
+		}
+		req := httptest.NewRequest(http.MethodGet, "/api/lessons/arith.round.thousands/practice?"+q.Encode(), nil)
+		req.Header.Set("Authorization", "Bearer "+u.Token)
+		w := httptest.NewRecorder()
+		h.mux.ServeHTTP(w, req)
+		if w.Code != http.StatusOK {
+			t.Fatalf("midpoint_tie step %d failed %d: %s", step, w.Code, w.Body.String())
+		}
+		var body struct {
+			Questions []struct {
+				Question string `json:"question"`
+			} `json:"questions"`
+		}
+		if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil || len(body.Questions) != 1 {
+			t.Fatalf("midpoint_tie step %d bad body: err=%v body=%s", step, err, w.Body.String())
+		}
+		prompt := body.Questions[0].Question
+		if seen[prompt] {
+			t.Fatalf("midpoint_tie step %d repeated excluded prompt %q", step, prompt)
+		}
+		seen[prompt] = true
+		excluded = append(excluded, prompt)
+
+		m := reNum.FindStringSubmatch(prompt)
+		if m == nil {
+			t.Fatalf("midpoint_tie step %d unexpected prompt %q", step, prompt)
+		}
+		n, err := strconv.Atoi(strings.ReplaceAll(m[1], ",", ""))
+		if err != nil || n%1000 != 500 || n == 4500 {
+			t.Fatalf("midpoint_tie step %d must be a fresh exact tie (excluding 4,500), got %q", step, prompt)
+		}
+		lo := (n / 1000) * 1000
+		hi := lo + 1000
+
+		// Steps 0..2: persistent tie-down learner must fail with 0 XP and midpoint diagnosis.
+		// Step 3: fresh correct tie must earn +1 XP.
+		ans := strconv.Itoa(lo)
+		wantOK := false
+		if step == 3 {
+			ans = strconv.Itoa(hi)
+			wantOK = true
+		}
+		subBody, _ := json.Marshal(map[string]interface{}{
+			"concept_id":    "arith.round.thousands",
+			"answer":        ans,
+			"question":      prompt,
+			"elapsed":       5.2,
+			"submission_id": "midpoint-tie-step-" + strconv.Itoa(step),
+		})
+		sreq := httptest.NewRequest(http.MethodPost, "/api/study/answer", bytes.NewReader(subBody))
+		sreq.Header.Set("Authorization", "Bearer "+u.Token)
+		sreq.Header.Set("Content-Type", "application/json")
+		sw := httptest.NewRecorder()
+		h.mux.ServeHTTP(sw, sreq)
+		if sw.Code != http.StatusOK {
+			t.Fatalf("step %d submit failed %d: %s", step, sw.Code, sw.Body.String())
+		}
+		var res struct {
+			Correct   bool   `json:"correct"`
+			XP        int    `json:"xp"`
+			Diagnosis string `json:"diagnosis"`
+		}
+		if err := json.Unmarshal(sw.Body.Bytes(), &res); err != nil {
+			t.Fatalf("step %d decode: %v", step, err)
+		}
+		if res.Correct != wantOK {
+			t.Fatalf("step %d prompt=%q ans=%s correct=%v want %v", step, prompt, ans, res.Correct, wantOK)
+		}
+		if !wantOK {
+			if res.XP != 0 || !strings.Contains(res.Diagnosis, "right at the midpoint") {
+				t.Fatalf("step %d wrong tie-down expected 0 XP + midpoint diagnosis, got %+v", step, res)
+			}
+		} else if res.XP <= 0 {
+			t.Fatalf("step %d fresh correct tie expected positive XP, got %+v", step, res)
+		}
 	}
 }

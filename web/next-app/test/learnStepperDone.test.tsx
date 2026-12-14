@@ -50,6 +50,9 @@ const QS = [
 ]
 
 beforeEach(() => {
+  // Isolate default-mode upstream assertions from shell MATHUA_GRADE4=1;
+  // family-mode tests explicitly call vi.stubEnv('MATHUA_GRADE4', '1').
+  vi.stubEnv('MATHUA_GRADE4', '0')
   vi.mocked(submitStudyAnswer).mockClear()
     vi.mocked(getNext).mockResolvedValue({
       primary: {
@@ -93,6 +96,10 @@ beforeEach(() => {
   vi.mocked(getWeaknesses).mockResolvedValue({ by_domain: {} })
   vi.mocked(getDueReviews).mockResolvedValue({ count: 0 })
   vi.mocked(getScores).mockResolvedValue({ concepts_mastered: 3 } as Awaited<ReturnType<typeof getScores>>)
+})
+
+afterEach(() => {
+  vi.unstubAllEnvs()
 })
 
 async function answerCurrent(value: string) {
@@ -917,6 +924,58 @@ describe('LearnStepper question handoff', () => {
       // The prefetched 7/8 vs 1/6 must NOT appear; the fresh same-numerator 2/5 vs 2/3 must appear instead.
       await screen.findByRole('button', { name: '2/5 is less than 2/3' }, { timeout: 4000 })
       expect(screen.queryByRole('button', { name: '7/8 is less than 1/6' })).toBeNull()
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
+
+  it('discards prefetched non-ties and requests focus=midpoint_tie after a missed rounding midpoint tie in family mode', async () => {
+    vi.stubEnv('MATHUA_GRADE4', '1')
+    try {
+      const roundId = 'arith.round.thousands'
+      vi.mocked(getLessonKPs).mockResolvedValueOnce({
+        concept_id: roundId,
+        kps: [{ label: 'Round to the nearest thousand', section: 'Round to the nearest thousand', subgoals: [], worked_example: 'Example', assets: [] }],
+      })
+      vi.mocked(getLessonPractice)
+        .mockResolvedValueOnce({
+          concept_id: roundId,
+          questions: [
+            { question: 'Round 72,500 to the nearest 1,000.', answer_hint: 'Enter a whole number' },
+            { question: 'Round 44,118 to the nearest 1,000.', answer_hint: 'Enter a whole number' },
+            { question: 'Round 2,824 to the nearest 1,000.', answer_hint: 'Enter a whole number' },
+          ],
+        })
+        .mockResolvedValueOnce({
+          concept_id: roundId,
+          questions: [
+            { question: 'Round 36,500 to the nearest 1,000.', answer_hint: 'Enter a whole number' },
+          ],
+        })
+      vi.mocked(submitStudyAnswer).mockResolvedValueOnce({
+        correct: false,
+        feedback: '',
+        expected_answer: '73000',
+        explanation: '72,500 sits right at the midpoint 72,500, so round up to 73,000.',
+        diagnosis: '72500 sits right at the midpoint 72500 between 72000 and 73000. By the midpoint rule, round up to 73000.',
+        xp: 0,
+      })
+
+      render(<LearnStepper conceptId={roundId} />)
+      fireEvent.click(await screen.findByRole('button', { name: 'Next →' }))
+      await screen.findByTestId('round-thousands-workbench')
+
+      // Round midpoint tie down (72,500 -> 72000) and submit.
+      await answerCurrent('72000')
+
+      await waitFor(() => {
+        const calls = vi.mocked(getLessonPractice).mock.calls
+        expect(calls.some(([, count, opts]) => count === 1 && opts?.focus === 'midpoint_tie')).toBe(true)
+      }, { timeout: 4000 })
+
+      // Prefetched 44,118 must NOT appear; fresh midpoint tie 36,500 must appear instead.
+      await screen.findByText(/Round 36,500 to the nearest 1,000\./, undefined, { timeout: 4000 })
+      expect(screen.queryByText(/Round 44,118 to the nearest 1,000\./)).toBeNull()
     } finally {
       vi.unstubAllEnvs()
     }

@@ -547,8 +547,8 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 				Assets:        []lessons.Asset{},
 			},
 			{
-				Label:   "Find a missing part from a round hundred or thousand",
-				Section: "Find a missing part from a round hundred or thousand",
+				Label:   "Find a missing part across zeros",
+				Section: "Find a missing part across zeros",
 				Subgoals: []string{
 					"Subtract the known part from the starting number",
 					"Verify that the two parts add back to the starting number",
