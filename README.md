@@ -1,3 +1,5 @@
+> **Nightfall Grade 4 Fork (`family/grade4`):** This branch builds **Nightfall** — an adaptive Grade 4 visual instruction program layered cleanly onto Mathua's native engine behind `MATHUA_GRADE4=1`. See **[NIGHTFALL.md](NIGHTFALL.md)** for the mission, 8-standard instructional rubric, branch map, roadmap and local quickstart. Upstream Mathua (`main`) remains intact below.
+
 <div align="center">
 
 <img src="web/next-app/public/og-github.png" alt="The Mathua landing page, showing the adaptive mathematics hero" width="100%">
