@@ -604,6 +604,21 @@ func TestGrade4SubSingleCoherenceAndExplanation(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
+	// Verify aligned Grade 4 objective and optional check wording on /kp.
+	reqKP := httptest.NewRequest(http.MethodGet, "/api/lessons/arith.sub.single/kp", nil)
+	reqKP.Header.Set("Authorization", "Bearer "+u.Token)
+	wKP := httptest.NewRecorder()
+	h.mux.ServeHTTP(wKP, reqKP)
+	if wKP.Code != http.StatusOK {
+		t.Fatalf("kp fetch failed %d: %s", wKP.Code, wKP.Body.String())
+	}
+	kpRaw := wKP.Body.String()
+	if !strings.Contains(kpRaw, `"Subtract single-digit numbers"`) ||
+		!strings.Contains(kpRaw, "You can check your answer by adding back what you took away") ||
+		strings.Contains(kpRaw, "Check every difference") {
+		t.Fatalf("unexpected arith.sub.single kp wording: %s", kpRaw)
+	}
+
 	req := httptest.NewRequest(http.MethodGet, "/api/lessons/arith.sub.single/practice?count=1&kp_ordinal=1", nil)
 	req.Header.Set("Authorization", "Bearer "+u.Token)
 	w := httptest.NewRecorder()
@@ -696,5 +711,50 @@ func TestGrade4SubSingleCoherenceAndExplanation(t *testing.T) {
 	}
 	if ok, _ := resOK["correct"].(bool); !ok {
 		t.Fatalf("correct difference %d rejected on %q: %s", aNum-bNum, qText, wOK.Body.String())
+	}
+
+	// 4. Fresh independent item after miss and retry serves a distinct prompt and grades cleanly.
+	req2 := httptest.NewRequest(http.MethodGet, "/api/lessons/arith.sub.single/practice?count=1&kp_ordinal=1&exclude="+strings.ReplaceAll(qText, " ", "+"), nil)
+	req2.Header.Set("Authorization", "Bearer "+u.Token)
+	w2 := httptest.NewRecorder()
+	h.mux.ServeHTTP(w2, req2)
+	if w2.Code != http.StatusOK {
+		t.Fatalf("fresh practice fetch failed %d: %s", w2.Code, w2.Body.String())
+	}
+	var pBody2 struct {
+		Questions []struct {
+			Question string `json:"question"`
+		} `json:"questions"`
+	}
+	if err := json.Unmarshal(w2.Body.Bytes(), &pBody2); err != nil || len(pBody2.Questions) == 0 {
+		t.Fatalf("decode fresh practice question: %v (%s)", err, w2.Body.String())
+	}
+	qText2 := pBody2.Questions[0].Question
+	if qText2 == qText {
+		t.Fatalf("fresh retry repeated previous prompt verbatim: %q", qText2)
+	}
+	m2 := re.FindStringSubmatch(qText2)
+	if m2 == nil || (m2[1] == "9" && m2[2] == "3") {
+		t.Fatalf("unexpected fresh arith.sub.single prompt %q", qText2)
+	}
+	a2, _ := strconv.Atoi(m2[1])
+	b2, _ := strconv.Atoi(m2[2])
+	okPayload2, _ := json.Marshal(map[string]any{
+		"concept_id": "arith.sub.single", "question": qText2, "answer": strconv.Itoa(a2 - b2), "elapsed": 4.0, "submission_id": "sub-fresh",
+	})
+	reqOK2 := httptest.NewRequest(http.MethodPost, "/api/study/answer", strings.NewReader(string(okPayload2)))
+	reqOK2.Header.Set("Authorization", "Bearer "+u.Token)
+	reqOK2.Header.Set("Content-Type", "application/json")
+	wOK2 := httptest.NewRecorder()
+	h.mux.ServeHTTP(wOK2, reqOK2)
+	if wOK2.Code != http.StatusOK {
+		t.Fatalf("fresh submit failed %d: %s", wOK2.Code, wOK2.Body.String())
+	}
+	var resOK2 map[string]any
+	if err := json.Unmarshal(wOK2.Body.Bytes(), &resOK2); err != nil {
+		t.Fatal(err)
+	}
+	if ok, _ := resOK2["correct"].(bool); !ok {
+		t.Fatalf("fresh difference %d rejected on %q: %s", a2-b2, qText2, wOK2.Body.String())
 	}
 }

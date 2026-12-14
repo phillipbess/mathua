@@ -260,12 +260,12 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 		DiagramMaxHeight: 260,
 		KPs: []grade4LessonKP{
 			{
-				Label:   "Subtract single-digit numbers and check with addition",
-				Section: "Subtract single-digit numbers and check with addition",
+				Label:   "Subtract single-digit numbers",
+				Section: "Subtract single-digit numbers",
 				Subgoals: []string{
 					"Start with the whole amount and take away the second number",
 					"Count back or find the missing part that adds back to the start",
-					"Check every difference by adding the two smaller parts",
+					"You can check your answer by adding back what you took away",
 				},
 				WorkedExample: "Nine lanterns hang along the pier and $3$ are taken inside. How many stay outside? Could the answer be larger than $9$?\n\nNo — taking away leaves fewer lanterns. Start at $9$ and take away $3$ ($8, 7, 6$): **$9 - 3 = 6$**.\n\n**Addition check:** Subtraction undoes addition, so **$6 + 3 = 9$**. Thinking \"what plus $3$ makes $9$?\" finds the difference cleanly and prevents adding by mistake.",
 				Assets:        []lessons.Asset{},
