@@ -492,8 +492,10 @@ func TestGrade4Slice3MultiplicationFlow(t *testing.T) {
 			t.Fatalf("%s /kp status=%d body=%s", tc.cid, rec.Code, rec.Body.String())
 		}
 		var body struct {
-			KPs []struct {
-				ThinkPrompt string `json:"think_prompt"`
+			DiagramAlt string `json:"diagram_alt"`
+			KPs        []struct {
+				ThinkPrompt   string `json:"think_prompt"`
+				WorkedExample string `json:"worked_example"`
 			} `json:"kps"`
 		}
 		if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
@@ -505,6 +507,19 @@ func TestGrade4Slice3MultiplicationFlow(t *testing.T) {
 		for i, kp := range body.KPs {
 			if strings.TrimSpace(kp.ThinkPrompt) == "" {
 				t.Fatalf("%s KP %d missing think_prompt", tc.cid, i+1)
+			}
+		}
+		// Section 2 ThinkPrompts must use fresh prediction examples not already solved in Section 1 scrollback.
+		if tc.cid == "arith.mult.triple" {
+			sec1 := body.KPs[0].WorkedExample + "\n" + body.DiagramAlt
+			if !strings.Contains(body.KPs[1].ThinkPrompt, "3,204") || strings.Contains(body.KPs[1].ThinkPrompt, "2,305") || strings.Contains(sec1, "3,204") {
+				t.Fatalf("arith.mult.triple KP 2 ThinkPrompt must use unseen 3,204 (not diagram 2,305): tp=%q sec1=%q", body.KPs[1].ThinkPrompt, sec1)
+			}
+		}
+		if tc.cid == "arith.mult.area_model" {
+			sec1 := body.KPs[0].WorkedExample + "\n" + body.DiagramAlt
+			if !strings.Contains(body.KPs[1].ThinkPrompt, "23 × 14") || strings.Contains(body.KPs[1].ThinkPrompt, "24 × 16") || strings.Contains(sec1, "23") {
+				t.Fatalf("arith.mult.area_model KP 2 ThinkPrompt must use unseen 23 x 14 (not diagram 24 x 16): tp=%q sec1=%q", body.KPs[1].ThinkPrompt, sec1)
 			}
 		}
 	}

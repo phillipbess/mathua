@@ -656,7 +656,7 @@ func grade4AreaModelProblem(kp int) generator.Problem {
 		if a%10 == 0 || b%10 == 0 {
 			continue
 		}
-		if (a == 24 && b == 16) || (a == 16 && b == 24) || (a == 38 && b == 26) || (a == 26 && b == 38) {
+		if (a == 24 && b == 16) || (a == 16 && b == 24) || (a == 38 && b == 26) || (a == 26 && b == 38) || (a == 23 && b == 14) || (a == 14 && b == 23) {
 			continue
 		}
 		break
@@ -726,7 +726,7 @@ func grade4TwoByTwoProblem(kp int) generator.Problem {
 		if mode == 3 && (a%10 == 5 || b%10 == 5) {
 			continue
 		}
-		if (a == 38 && b == 26) || (a == 26 && b == 38) || (a == 24 && b == 16) || (a == 16 && b == 24) || (a == 38 && b == 23) || (a == 23 && b == 38) {
+		if (a == 38 && b == 26) || (a == 26 && b == 38) || (a == 24 && b == 16) || (a == 16 && b == 24) || (a == 38 && b == 23) || (a == 23 && b == 38) || (a == 23 && b == 14) || (a == 14 && b == 23) {
 			continue
 		}
 		break

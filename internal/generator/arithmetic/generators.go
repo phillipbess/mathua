@@ -677,6 +677,7 @@ func g4MultTripleExcluded(a, b int) bool {
 	return (a == 346 && b == 4) ||
 		(a == 408 && b == 6) ||
 		(a == 2305 && b == 4) ||
+		(a == 3204 && b == 3) ||
 		(a == 1250 && b == 3)
 }
 

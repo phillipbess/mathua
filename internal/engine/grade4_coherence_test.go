@@ -771,8 +771,8 @@ func TestGrade4Batch6GradingAndDiagnostics(t *testing.T) {
 func TestGrade4Slice3MultiplicationGeneratorAndDiagnostics(t *testing.T) {
 	eng, reg := newGrade4TestEngine(t, true)
 
-	// 1. Generator coverage across KP 0, 1, 2, 3: zero worked-example echoes, interior-zero rates & all 4-digit zero shapes.
-	workedExcluded := map[string]bool{"346x4": true, "408x6": true, "2305x4": true, "1250x3": true}
+	// 1. Generator coverage across KP 0, 1, 2, 3: zero worked-example/think-prompt echoes, interior-zero rates & all 4-digit zero shapes.
+	workedExcluded := map[string]bool{"346x4": true, "408x6": true, "2305x4": true, "3204x3": true, "1250x3": true}
 	kp1Zero, kp2Zero, kp0Three, kp0Four := 0, 0, 0, 0
 	shapes4 := map[string]bool{}
 	var kp3BigFirst, kp3SmallFirst int

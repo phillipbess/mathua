@@ -1453,12 +1453,12 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 			{
 				Label:       "Multiply a four-digit number by a one-digit number",
 				Section:     "Multiply a four-digit number by a one-digit number",
-				ThinkPrompt: "In 2,305 × 4, the tens digit is 0. Predict whether the final product will be around 900 or around 9,000, and name each place-value part before multiplying.",
+				ThinkPrompt: "Before multiplying 3,204 by 3, would you expect about 900 or 9,000? Which digit tells you most about the size, and what does the 0 hold open?",
 				Subgoals: []string{
 					"Keep every place value clear through thousands, hundreds, tens and ones (including interior zeros)",
 					"Multiply each place-value part by the one-digit factor and add the partial products carefully",
 				},
-				WorkedExample: "Look at the area strip in the diagram for **$2{,}305 \\times 4$**. Split $2{,}305 = 2{,}000 + 300 + 0 + 5$:\n- Thousands: $2{,}000 \\times 4 = \\mathbf{8{,}000}$\n- Hundreds: $300 \\times 4 = \\mathbf{1{,}200}$\n- Tens: $0 \\times 4 = \\mathbf{0}$\n- Ones: $5 \\times 4 = \\mathbf{20}$\n\nLine up the place values and add: $8{,}000 + 1{,}200 + 0 + 20 = \\mathbf{9{,}220}$. Even with a $0$ in the tens place, the $2$ still stands for $2{,}000$ and the $3$ still stands for $300$.",
+				WorkedExample: "For **$3{,}204 \\times 3$**, the leading **$3$** sits in the **thousands** place ($3{,}000 \\times 3 = 9{,}000$), so the product lands around **$9{,}000$**, not $900$, and the $0$ holds the **tens** place open: $9{,}000 + 600 + 0 + 12 = \\mathbf{9{,}612}$.\n\nThe diagram shows the same split on **$2{,}305 \\times 4$** ($2{,}000 + 300 + 0 + 5$):\n- Thousands: $2{,}000 \\times 4 = \\mathbf{8{,}000}$\n- Hundreds: $300 \\times 4 = \\mathbf{1{,}200}$\n- Tens: $0 \\times 4 = \\mathbf{0}$\n- Ones: $5 \\times 4 = \\mathbf{20}$\n\nLine up the place values and add: $8{,}000 + 1{,}200 + 0 + 20 = \\mathbf{9{,}220}$. Watch out: dropping the $0$ turns $2{,}305$ into $235$, giving only $940$ — keep every zero so the $2$ stays $2{,}000$ and the $3$ stays $300$.",
 				Assets: []lessons.Asset{},
 			},
 			{
@@ -1494,12 +1494,12 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 			{
 				Label:       "Combine all four area boxes into the total product",
 				Section:     "Combine all four area boxes into the total product",
-				ThinkPrompt: "Once you have all four partial products for 24 × 16 (200, 40, 120 and 24), predict the total before adding row by row.",
+				ThinkPrompt: "For 23 × 14, the four boxes are 200, 30, 80 and 12. Will the total be above or below 300? Which boxes convince you?",
 				Subgoals: []string{
 					"Compute all four partial products (tens x tens, ones x tens, tens x ones, ones x ones)",
 					"Add all four boxes together to find the complete product",
 				},
-				WorkedExample: "Add the four boxes of **$24 \\times 16$** row by row, then combine the two rows:\n- Top row: $200 + 40 = 240$\n- Bottom row: $120 + 24 = 144$\n- Total: **$240 + 144 = 384$**.\n\nEvery part of the first number multiplies every part of the second number.",
+				WorkedExample: "For **$23 \\times 14$**, just combining $200 + 80 + 30 = 310$ already puts the total **above $300$**! Adding row by row gives $(200 + 30) + (80 + 12) = 230 + 92 = \\mathbf{322}$.\n\nThe same row-by-row addition works on **$24 \\times 16$** in the diagram:\n- Top row: $200 + 40 = 240$\n- Bottom row: $120 + 24 = 144$\n- Total: **$240 + 144 = 384$**.\n\nEvery part of the first number multiplies every part of the second number.",
 				Assets:        []lessons.Asset{},
 			},
 		},
@@ -1518,7 +1518,7 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 					"Find the exact product of two two-digit numbers using four partial products or another valid method",
 					"Line up place values when adding partial products to keep every digit accurate",
 				},
-				WorkedExample: "Estimate **$38 \\times 26$** first: $40 \\times 25 = 1{,}000$, so $650$ is way too low! One reliable way to compute the exact total is to split $38 = 30 + 8$ and $26 = 20 + 6$ and stack all **four** partial products:\n- $30 \\times 20 = 600$\n- $8 \\times 20 = 160$\n- $30 \\times 6 = 180$\n- $8 \\times 6 = 48$\n\nAdd all four: $600 + 160 + 180 + 48 = \\mathbf{988}$, right next to our estimate of $1{,}000$.",
+				WorkedExample: "Estimate **$38 \\times 26$** first using convenient nearby numbers: $40 \\times 25 = 1{,}000$ (distinct from rounding each factor to the nearest ten, which gives $40 \\times 30 = 1{,}200$), so $650$ is way too low! One reliable way to compute the exact total is to split $38 = 30 + 8$ and $26 = 20 + 6$ and stack all **four** partial products:\n- $30 \\times 20 = 600$\n- $8 \\times 20 = 160$\n- $30 \\times 6 = 180$\n- $8 \\times 6 = 48$\n\nAdd all four: $600 + 160 + 180 + 48 = \\mathbf{988}$, right next to our estimate of $1{,}000$.",
 				Assets:        []lessons.Asset{},
 			},
 			{
