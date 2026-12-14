@@ -226,6 +226,32 @@ describe('local learning report', () => {
     expect(click).not.toHaveBeenCalled()
   })
 
+  it('includes reviewed topic evidence statuses in the readable export and rejects stale topics', async () => {
+    const { createObjectURL, click } = mockSave()
+    const topics = [
+      { concept_id: 'arith.mult.tables', title: 'Times tables 1 to 12', status: 'demonstrated', independent: 8, correct: 6, practice: 0, placement: 0, date: '2026-12-13' },
+      { concept_id: 'arith.div.basic', title: 'Basic division facts', status: 'limited', independent: 2, correct: 2, practice: 0, placement: 0, date: '2026-12-13' },
+      { concept_id: 'arith.mult.2_5_10', title: 'Multiplying by 2, 5 and 10', status: 'retained', independent: 3, correct: 3, practice: 0, placement: 0, date: '2026-12-13' },
+    ]
+    const payload = { ...owner, topics }
+    await open(payload)
+    fetchReport.mockResolvedValueOnce(Response.json({ ...payload, decision: { reason: payload.decision.reason, assisted: false } }))
+    fireEvent.click(screen.getByRole('button', { name: 'Download report' }))
+    await waitFor(() => expect(click).toHaveBeenCalledTimes(1))
+    const html = await readBlob(createObjectURL.mock.calls[0][0])
+    expect(html).toContain('Times tables 1 to 12 · Demonstrated independently (6 of 8 independent) · 2026-12-13 UTC')
+    expect(html).toContain('Basic division facts · Limited evidence · needs fresh problems (2 of 2 independent) · 2026-12-13 UTC')
+    expect(html).toContain('Multiplying by 2, 5 and 10 · Retained across a week or more (3 of 3 independent) · 2026-12-13 UTC')
+    fetchReport.mockResolvedValueOnce(Response.json({
+      ...payload,
+      decision: { reason: payload.decision.reason, assisted: false },
+      topics: [{ ...topics[0], status: 'retained' }, topics[1], topics[2]],
+    }))
+    fireEvent.click(screen.getByRole('button', { name: 'Download report' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent(/reopen/i)
+    expect(click).toHaveBeenCalledTimes(1)
+  })
+
   it('never completes an export after the report locks', async () => {
     const { click } = mockSave()
     const view = await open(owner)

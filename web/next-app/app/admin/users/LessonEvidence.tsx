@@ -37,6 +37,7 @@ const topicStatusLabel: Record<ReviewedTopic['status'], string> = {
   practiced: 'Practiced · needs an independent check',
   early_check: 'Early check · 1 correct so far',
   mixed: 'Mixed results · needs consistent checks',
+  limited: 'Limited evidence · needs fresh problems',
   demonstrated: 'Demonstrated independently',
   retained: 'Retained across a week or more',
   needs_check: 'Needs a fresh check',
@@ -338,7 +339,7 @@ export default function LessonEvidence({ student, parentToken }: { student: stri
 
       if (action === 'export') {
         const readable = format !== 'json'
-        if (readable && (!parentToken || !panel.current || !weekly || !sameSnapshot(items, weekly, decision, payload))) {
+        if (readable && (!parentToken || !panel.current || !weekly || !sameSnapshot(items, weekly, decision, payload, topics))) {
           setControlError('The report has changed. Close and reopen it before saving.')
           return
         }
@@ -587,7 +588,7 @@ export default function LessonEvidence({ student, parentToken }: { student: stri
           {family && topics.some(t => t.status !== 'untested') && (
             <div data-report-block="" className="border-l-2 border-mathua-border pl-3 space-y-1 min-w-0 break-words">
               <h2 data-report-text="h2">Other reviewed Grade 4 topics</h2>
-              <p data-report-text="">Placement checks are provisional. Practice guides instruction. One correct answer is an early check; consistent independent quiz or review answers count as demonstrated.</p>
+              <p data-report-text="">Placement checks are provisional. Practice guides instruction. Fresh independent answers on different problems establish demonstration; retention requires a fresh independent check at least a week later with no misses in between.</p>
               {topics.map(t => (
                 <p key={t.concept_id} data-report-text="">
                   {t.title} · {topicStatusLabel[t.status]}

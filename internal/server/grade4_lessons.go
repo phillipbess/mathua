@@ -2,8 +2,10 @@ package server
 
 import (
 	"sort"
+	"strings"
 	"time"
 
+	"github.com/chuma-beep/mathua/internal/generator"
 	"github.com/chuma-beep/mathua/internal/lessons"
 	"github.com/chuma-beep/mathua/internal/storage"
 )
@@ -94,23 +96,36 @@ var grade4ReviewedTopicOrder = []struct {
 	{"arith.money.change", "Counting up to make change"},
 }
 
+func grade4TopicItemKey(question string) string {
+	norm := strings.ReplaceAll(question, "\r\n", "\n")
+	stem := generator.QuestionStem(norm)
+	if idx := strings.Index(stem, "\nA)"); idx > 0 {
+		stem = strings.TrimSpace(stem[:idx])
+	}
+	fields := strings.Fields(strings.ToLower(stem))
+	if len(fields) == 0 {
+		return ""
+	}
+	return strings.Join(fields, " ")
+}
+
 func grade4TopicCoverage(history []storage.AttemptEntry, now time.Time) []reviewedTopicSummary {
 	out := make([]reviewedTopicSummary, 0, len(grade4ReviewedTopicOrder))
 	for _, topic := range grade4ReviewedTopicOrder {
 		row := reviewedTopicSummary{ConceptID: topic.id, Title: topic.title, Status: "untested"}
-		var indep []storage.AttemptEntry
+		var all []storage.AttemptEntry
 		var latestAny time.Time
 		for i := range history {
 			a := history[i]
 			if a.ConceptID != topic.id || a.Timestamp.After(now) {
 				continue
 			}
+			all = append(all, a)
 			if a.Timestamp.After(latestAny) {
 				latestAny = a.Timestamp
 			}
 			switch a.Source {
 			case "quiz", "review":
-				indep = append(indep, a)
 				row.Independent++
 				if a.Correct {
 					row.Correct++
@@ -121,23 +136,58 @@ func grade4TopicCoverage(history []storage.AttemptEntry, now time.Time) []review
 				row.Practice++
 			}
 		}
-		if len(indep) > 0 {
-			sort.SliceStable(indep, func(i, j int) bool {
-				return indep[i].Timestamp.Before(indep[j].Timestamp)
+		if row.Independent > 0 {
+			sort.SliceStable(all, func(i, j int) bool {
+				if !all[i].Timestamp.Equal(all[j].Timestamp) {
+					return all[i].Timestamp.Before(all[j].Timestamp)
+				}
+				if all[i].ID > 0 && all[j].ID > 0 && all[i].ID != all[j].ID {
+					return all[i].ID < all[j].ID
+				}
+				return false
 			})
-			latest := indep[len(indep)-1]
+			type indepItem struct {
+				entry storage.AttemptEntry
+				fresh bool
+			}
+			seen := make(map[string]bool)
+			indep := make([]indepItem, 0, row.Independent)
+			for _, a := range all {
+				key := grade4TopicItemKey(a.Question)
+				fresh := key != "" && !seen[key]
+				if key != "" {
+					seen[key] = true
+				}
+				if a.Source == "quiz" || a.Source == "review" {
+					indep = append(indep, indepItem{entry: a, fresh: fresh})
+				}
+			}
+			latest := indep[len(indep)-1].entry
 			if !latest.Timestamp.IsZero() {
 				row.Date = latest.Timestamp.UTC().Format(time.DateOnly)
 			}
-			recentStreak := 0
-			for i := len(indep) - 1; i >= 0 && indep[i].Correct; i-- {
-				recentStreak++
+			// Measure only the unbroken trailing streak after any miss.
+			// Same-day recovery, repeated items and unrecorded prompts cannot prove retention.
+			streakStart := len(indep)
+			for streakStart > 0 && indep[streakStart-1].entry.Correct {
+				streakStart--
 			}
-			var earliestCorrect time.Time
-			for _, a := range indep {
-				if a.Correct && !a.Timestamp.IsZero() {
-					earliestCorrect = a.Timestamp
-					break
+			recentStreak := len(indep) - streakStart
+			freshInStreak := 0
+			var earliestFresh time.Time
+			delayedFresh := false
+			for _, item := range indep[streakStart:] {
+				if !item.fresh {
+					continue
+				}
+				freshInStreak++
+				ts := item.entry.Timestamp
+				if !ts.IsZero() {
+					if earliestFresh.IsZero() {
+						earliestFresh = ts
+					} else if ts.Sub(earliestFresh) >= 7*24*time.Hour {
+						delayedFresh = true
+					}
 				}
 			}
 			switch {
@@ -147,7 +197,9 @@ func grade4TopicCoverage(history []storage.AttemptEntry, now time.Time) []review
 				row.Status = "early_check"
 			case recentStreak < 2 || row.Correct*4 < row.Independent*3:
 				row.Status = "mixed"
-			case !earliestCorrect.IsZero() && !latest.Timestamp.IsZero() && latest.Timestamp.Sub(earliestCorrect) >= 7*24*time.Hour:
+			case freshInStreak < 2:
+				row.Status = "limited"
+			case delayedFresh:
 				row.Status = "retained"
 			default:
 				row.Status = "demonstrated"

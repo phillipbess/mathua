@@ -58,7 +58,7 @@ export type Weekly = {
 export type ReviewedTopic = {
   concept_id: string
   title: string
-  status: 'untested' | 'placement' | 'practiced' | 'early_check' | 'mixed' | 'demonstrated' | 'retained' | 'needs_check'
+  status: 'untested' | 'placement' | 'practiced' | 'early_check' | 'mixed' | 'limited' | 'demonstrated' | 'retained' | 'needs_check'
   independent: number
   correct: number
   practice: number
@@ -164,13 +164,14 @@ export function overview(items: Dimension[], weekly: Weekly) {
 // Only allow one already displayed snapshot to leave the application. The
 // rolling window clock will move between reads. Any changed fact requires
 // reopening the report. The decision's pending question is private.
-export function sameSnapshot(items: Dimension[], weekly: Weekly, decision: Decision | null, fresh: EvidenceResponse) {
+export function sameSnapshot(items: Dimension[], weekly: Weekly, decision: Decision | null, fresh: EvidenceResponse, topics: ReviewedTopic[] = []) {
   if (!fresh.controls || !completeHistory(fresh.dimensions, fresh.weekly)) return false
   const facts = (w: Weekly) => ({ ...w, window_start: undefined, as_of: undefined })
   return JSON.stringify(items) === JSON.stringify(fresh.dimensions)
     && JSON.stringify(facts(weekly)) === JSON.stringify(facts(fresh.weekly))
     && (decision?.reason ?? '') === (fresh.decision?.reason ?? '')
     && Boolean(decision?.assisted) === Boolean(fresh.decision?.assisted)
+    && JSON.stringify(topics) === JSON.stringify(fresh.topics ?? [])
 }
 
 export function utcStamp(raw: string) {

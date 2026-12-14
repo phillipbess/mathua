@@ -224,27 +224,55 @@ func TestGrade4Batch1Lessons(t *testing.T) {
 func TestGrade4TopicCoverage(t *testing.T) {
 	now := time.Date(2026, time.December, 13, 18, 0, 0, 0, time.UTC)
 	history := []storage.AttemptEntry{
-		{ConceptID: "arith.add.single", Source: "diagnostic", Correct: true, Timestamp: now.Add(-2 * time.Hour)},
-		{ConceptID: "arith.add.four_digit", Source: "practice", Correct: true, Timestamp: now.Add(-time.Hour)},
+		{ConceptID: "arith.add.single", Source: "diagnostic", Question: "What is 6 + 7?", Correct: true, Timestamp: now.Add(-2 * time.Hour)},
+		{ConceptID: "arith.add.four_digit", Source: "practice", Question: "What is 1,245 + 2,130?", Correct: true, Timestamp: now.Add(-time.Hour)},
 		// 1 of 1 independent -> early_check (must not overstate as demonstrated), and newer practice must not pull forward its date.
-		{ConceptID: "arith.add.carry", Source: "quiz", Correct: true, Timestamp: now.Add(-5 * 24 * time.Hour)},
-		{ConceptID: "arith.add.carry", Source: "practice", Correct: true, Timestamp: now.Add(-10 * time.Minute)},
+		{ConceptID: "arith.add.carry", Source: "quiz", Question: "What is 38 + 47?", Correct: true, Timestamp: now.Add(-5 * 24 * time.Hour)},
+		{ConceptID: "arith.add.carry", Source: "practice", Question: "What is 29 + 56?", Correct: true, Timestamp: now.Add(-10 * time.Minute)},
 		// 1 of 5 independent (latest correct after 4 misses) -> mixed, NOT demonstrated.
-		{ConceptID: "arith.sub.zeros", Source: "quiz", Correct: false, Timestamp: now.Add(-4 * 24 * time.Hour)},
-		{ConceptID: "arith.sub.zeros", Source: "quiz", Correct: false, Timestamp: now.Add(-3 * 24 * time.Hour)},
-		{ConceptID: "arith.sub.zeros", Source: "review", Correct: false, Timestamp: now.Add(-2 * 24 * time.Hour)},
-		{ConceptID: "arith.sub.zeros", Source: "review", Correct: false, Timestamp: now.Add(-24 * time.Hour)},
-		{ConceptID: "arith.sub.zeros", Source: "review", Correct: true, Timestamp: now.Add(-2 * time.Hour)},
-		// 2 of 2 same-day independent -> demonstrated.
-		{ConceptID: "arith.add.triple", Source: "quiz", Correct: true, Timestamp: now.Add(-3 * time.Hour)},
-		{ConceptID: "arith.add.triple", Source: "review", Correct: true, Timestamp: now.Add(-1 * time.Hour)},
-		// Sustained independent success spanning >= 7 days -> retained.
-		{ConceptID: "arith.mult.2_5_10", Source: "quiz", Correct: true, Timestamp: now.Add(-10 * 24 * time.Hour)},
-		{ConceptID: "arith.mult.2_5_10", Source: "review", Correct: true, Timestamp: now.Add(-2 * 24 * time.Hour)},
-		{ConceptID: "arith.mult.2_5_10", Source: "review", Correct: true, Timestamp: now.Add(-1 * time.Hour)},
+		{ConceptID: "arith.sub.zeros", Source: "quiz", Question: "What is 400 - 157?", Correct: false, Timestamp: now.Add(-4 * 24 * time.Hour)},
+		{ConceptID: "arith.sub.zeros", Source: "quiz", Question: "What is 500 - 238?", Correct: false, Timestamp: now.Add(-3 * 24 * time.Hour)},
+		{ConceptID: "arith.sub.zeros", Source: "review", Question: "What is 600 - 149?", Correct: false, Timestamp: now.Add(-2 * 24 * time.Hour)},
+		{ConceptID: "arith.sub.zeros", Source: "review", Question: "What is 700 - 362?", Correct: false, Timestamp: now.Add(-24 * time.Hour)},
+		{ConceptID: "arith.sub.zeros", Source: "review", Question: "What is 800 - 275?", Correct: true, Timestamp: now.Add(-2 * time.Hour)},
+		// 2 of 2 fresh same-day independent -> demonstrated.
+		{ConceptID: "arith.add.triple", Source: "quiz", Question: "What is 234 + 345?", Correct: true, Timestamp: now.Add(-3 * time.Hour)},
+		{ConceptID: "arith.add.triple", Source: "review", Question: "What is 418 + 261?", Correct: true, Timestamp: now.Add(-1 * time.Hour)},
+		// Sustained fresh independent success spanning >= 7 days -> retained.
+		{ConceptID: "arith.mult.2_5_10", Source: "quiz", Question: "What is 5 x 7?", Correct: true, Timestamp: now.Add(-10 * 24 * time.Hour)},
+		{ConceptID: "arith.mult.2_5_10", Source: "review", Question: "What is 2 x 9?", Correct: true, Timestamp: now.Add(-2 * 24 * time.Hour)},
+		{ConceptID: "arith.mult.2_5_10", Source: "review", Question: "What is 10 x 8?", Correct: true, Timestamp: now.Add(-1 * time.Hour)},
+		// Negative 1 (same-day recovery after misses): 4 correct 10d ago, 2 misses today, 2 fresh correct 10 min apart today -> demonstrated (6/8), NOT retained.
+		{ConceptID: "arith.mult.tables", Source: "quiz", Question: "What is 4 x 6?", Correct: true, Timestamp: now.Add(-10 * 24 * time.Hour)},
+		{ConceptID: "arith.mult.tables", Source: "quiz", Question: "What is 6 x 7?", Correct: true, Timestamp: now.Add(-10*24*time.Hour + 2*time.Minute)},
+		{ConceptID: "arith.mult.tables", Source: "quiz", Question: "What is 7 x 8?", Correct: true, Timestamp: now.Add(-10*24*time.Hour + 4*time.Minute)},
+		{ConceptID: "arith.mult.tables", Source: "quiz", Question: "What is 8 x 9?", Correct: true, Timestamp: now.Add(-10*24*time.Hour + 6*time.Minute)},
+		{ConceptID: "arith.mult.tables", Source: "review", Question: "What is 7 x 9?", Correct: false, Timestamp: now.Add(-30 * time.Minute)},
+		{ConceptID: "arith.mult.tables", Source: "review", Question: "What is 6 x 8?", Correct: false, Timestamp: now.Add(-25 * time.Minute)},
+		{ConceptID: "arith.mult.tables", Source: "review", Question: "What is 4 x 9?", Correct: true, Timestamp: now.Add(-15 * time.Minute)},
+		{ConceptID: "arith.mult.tables", Source: "review", Question: "What is 5 x 8?", Correct: true, Timestamp: now.Add(-5 * time.Minute)},
+		// Negative 2 (exact repeated item 10d apart): 42 / 6 repeated -> limited (2/2), NOT retained or demonstrated.
+		{ConceptID: "arith.div.basic", Source: "quiz", Question: "What is 42 ÷ 6?", Correct: true, Timestamp: now.Add(-10 * 24 * time.Hour)},
+		{ConceptID: "arith.div.basic", Source: "review", Question: "What is 42 ÷ 6?", Correct: true, Timestamp: now.Add(-1 * time.Hour)},
+		// Negative 3 (freshness unknown / unrecorded prompt text 10d apart) -> limited (3/3), NOT retained or demonstrated.
+		{ConceptID: "arith.add.double", Source: "quiz", Question: "", Correct: true, Timestamp: now.Add(-10 * 24 * time.Hour)},
+		{ConceptID: "arith.add.double", Source: "review", Question: "", Correct: true, Timestamp: now.Add(-3 * 24 * time.Hour)},
+		{ConceptID: "arith.add.double", Source: "review", Question: "", Correct: true, Timestamp: now.Add(-1 * time.Hour)},
+		// Negative 4 (shuffled MC choices with identical stem 10d apart) -> limited (2/2), NOT retained.
+		{ConceptID: "frac.ops.compare", Source: "quiz", Question: "Which fraction is larger?\n\nA) 3/8\nB) 5/8\nC) 1/8\nD) 2/8", Correct: true, Timestamp: now.Add(-10 * 24 * time.Hour)},
+		{ConceptID: "frac.ops.compare", Source: "review", Question: "Which fraction is larger?\n\nA) 5/8\nB) 2/8\nC) 3/8\nD) 1/8", Correct: true, Timestamp: now.Add(-1 * time.Hour)},
+		// Negative 5 (2 fresh 10d ago then only a repeat today) -> demonstrated (3/3), NOT retained.
+		{ConceptID: "arith.sub.double", Source: "quiz", Question: "What is 68 - 24?", Correct: true, Timestamp: now.Add(-10 * 24 * time.Hour)},
+		{ConceptID: "arith.sub.double", Source: "quiz", Question: "What is 79 - 35?", Correct: true, Timestamp: now.Add(-10*24*time.Hour + 5*time.Minute)},
+		{ConceptID: "arith.sub.double", Source: "review", Question: "What is 68 - 24?", Correct: true, Timestamp: now.Add(-1 * time.Hour)},
+		// Positive control after recovery: miss 10d ago, fresh recovery 9d ago, fresh delayed check today -> retained (3/4).
+		{ConceptID: "arith.place.hundreds", Source: "quiz", Question: "What is the value of 4 in 425?", Correct: true, Timestamp: now.Add(-14 * 24 * time.Hour)},
+		{ConceptID: "arith.place.hundreds", Source: "review", Question: "What is the value of 7 in 718?", Correct: false, Timestamp: now.Add(-10 * 24 * time.Hour)},
+		{ConceptID: "arith.place.hundreds", Source: "review", Question: "What is the value of 6 in 642?", Correct: true, Timestamp: now.Add(-9 * 24 * time.Hour)},
+		{ConceptID: "arith.place.hundreds", Source: "review", Question: "What is the value of 9 in 931?", Correct: true, Timestamp: now.Add(-1 * time.Hour)},
 		// Latest independent miss -> needs_check; future-dated answer ignored by clock-rollback guard.
-		{ConceptID: "arith.mult.tables", Source: "quiz", Correct: false, Timestamp: now.Add(-15 * time.Minute)},
-		{ConceptID: "arith.mult.tables", Source: "quiz", Correct: true, Timestamp: now.Add(time.Hour)},
+		{ConceptID: "arith.mult.concept", Source: "quiz", Question: "How many are in 4 equal groups of 6?", Correct: false, Timestamp: now.Add(-15 * time.Minute)},
+		{ConceptID: "arith.mult.concept", Source: "quiz", Question: "How many are in 5 equal groups of 7?", Correct: true, Timestamp: now.Add(time.Hour)},
 	}
 	got := grade4TopicCoverage(history, now)
 	byID := map[string]reviewedTopicSummary{}
@@ -268,13 +296,28 @@ func TestGrade4TopicCoverage(t *testing.T) {
 		t.Fatalf("triple 2/2 demonstrated mismatch: %+v", byID["arith.add.triple"])
 	}
 	if byID["arith.mult.2_5_10"].Status != "retained" || byID["arith.mult.2_5_10"].Correct != 3 || byID["arith.mult.2_5_10"].Independent != 3 {
-		t.Fatalf("mult.2_5_10 >=7d retained mismatch: %+v", byID["arith.mult.2_5_10"])
+		t.Fatalf("mult.2_5_10 >=7d fresh retained mismatch: %+v", byID["arith.mult.2_5_10"])
 	}
-	if byID["arith.mult.tables"].Status != "needs_check" || byID["arith.mult.tables"].Independent != 1 || byID["arith.mult.tables"].Correct != 0 {
-		t.Fatalf("tables clock guard / needs_check mismatch: %+v", byID["arith.mult.tables"])
+	if byID["arith.mult.tables"].Status != "demonstrated" || byID["arith.mult.tables"].Correct != 6 || byID["arith.mult.tables"].Independent != 8 {
+		t.Fatalf("tables same-day recovery must be demonstrated (not retained): %+v", byID["arith.mult.tables"])
 	}
-	if byID["arith.add.double"].Status != "untested" {
-		t.Fatalf("double untested mismatch: %+v", byID["arith.add.double"])
+	if byID["arith.div.basic"].Status != "limited" || byID["arith.div.basic"].Correct != 2 || byID["arith.div.basic"].Independent != 2 {
+		t.Fatalf("div.basic exact repeat must be limited (not retained/demonstrated): %+v", byID["arith.div.basic"])
+	}
+	if byID["arith.add.double"].Status != "limited" || byID["arith.add.double"].Correct != 3 || byID["arith.add.double"].Independent != 3 {
+		t.Fatalf("add.double unrecorded prompts must be limited (not retained/demonstrated): %+v", byID["arith.add.double"])
+	}
+	if byID["frac.ops.compare"].Status != "limited" || byID["frac.ops.compare"].Correct != 2 || byID["frac.ops.compare"].Independent != 2 {
+		t.Fatalf("frac.ops.compare shuffled repeat stem must be limited: %+v", byID["frac.ops.compare"])
+	}
+	if byID["arith.sub.double"].Status != "demonstrated" || byID["arith.sub.double"].Correct != 3 || byID["arith.sub.double"].Independent != 3 {
+		t.Fatalf("sub.double delayed repeat after 2 early fresh items must stay demonstrated (not retained): %+v", byID["arith.sub.double"])
+	}
+	if byID["arith.place.hundreds"].Status != "retained" || byID["arith.place.hundreds"].Correct != 3 || byID["arith.place.hundreds"].Independent != 4 {
+		t.Fatalf("place.hundreds fresh delayed success >=7d after recovery must be retained: %+v", byID["arith.place.hundreds"])
+	}
+	if byID["arith.mult.concept"].Status != "needs_check" || byID["arith.mult.concept"].Independent != 1 || byID["arith.mult.concept"].Correct != 0 {
+		t.Fatalf("mult.concept clock guard / needs_check mismatch: %+v", byID["arith.mult.concept"])
 	}
 	if byID["arith.div.concept"].Status != "untested" || byID["arith.place.millions"].Status != "untested" || byID["frac.basics.equivalent"].Status != "untested" || byID["arith.dec.compare"].Status != "untested" || byID["geo.basic.points_lines"].Status != "untested" || byID["geo.transform.symmetry"].Status != "untested" || byID["arith.factor.prime"].Status != "untested" || byID["arith.ops.fact_families"].Status != "untested" || byID["arith.place.expanded"].Status != "untested" || byID["arith.time.elapsed"].Status != "untested" || byID["arith.money.change"].Status != "untested" {
 		t.Fatalf("batch 2/3/4/5/6 topic coverage entries missing: div=%+v millions=%+v equiv=%+v dec=%+v geo=%+v sym=%+v prime=%+v ff=%+v exp=%+v time=%+v money=%+v", byID["arith.div.concept"], byID["arith.place.millions"], byID["frac.basics.equivalent"], byID["arith.dec.compare"], byID["geo.basic.points_lines"], byID["geo.transform.symmetry"], byID["arith.factor.prime"], byID["arith.ops.fact_families"], byID["arith.place.expanded"], byID["arith.time.elapsed"], byID["arith.money.change"])
