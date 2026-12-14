@@ -77,10 +77,13 @@ func (s *Server) handleLanternControls(w http.ResponseWriter, r *http.Request) {
 	var action string
 	switch req.Action {
 	case "export":
-		body, err := s.familyRecord(req.ID, true)
+		body, history, rec, now, err := s.familyRecordWithDiag(req.ID, true)
 		if err != nil {
 			writeError(w, "Could not read the record.", 500)
 			return
+		}
+		if diag, err := s.familyDiagnostics(req.ID, history, rec, now); err == nil && diag != nil {
+			body["diagnostics"] = diag
 		}
 		// Export the learning record only. Account details, answer keys,
 		// learner identifiers and upcoming decision prompts never leave storage.

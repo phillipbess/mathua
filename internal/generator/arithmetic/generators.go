@@ -140,9 +140,10 @@ func (g *addGen) Generate(ctx generator.GeneratorContext) generator.Problem {
 			}
 		}
 		if g.ensureCarry {
-			if ctx.Grade4 && rand.Intn(4) == 0 {
-				// Mix ~25% no-trade contrasts in Grade 4 so the learner decides
+			if ctx.Grade4 && !lanternPlacement(ctx) && rand.Intn(4) == 0 {
+				// Mix ~25% no-trade contrasts in Grade 4 practice/review so the learner decides
 				// whether ones reach 10 instead of blindly carrying every time.
+				// Diagnostic placement always requires an actual carry.
 				tensA := 1 + rand.Intn(6)
 				tensB := 1 + rand.Intn(8-tensA)
 				onesA := 1 + rand.Intn(5)
@@ -764,9 +765,9 @@ type divRemainderGen struct{}
 func (g *divRemainderGen) Generate(ctx generator.GeneratorContext) generator.Problem {
 	var b, r, a int
 	if ctx.Grade4 {
-		// Grade 4: divisors 3..7 -> 4..9 -> 5..12 so remainder 1 never dominates
-		// (eliminates b=2 100%-remainder-1 spike and scales cleanly with Difficulty).
-		minDiv, maxDiv := 3, 7
+		// Grade 4: divisors 4..8 -> 4..9 -> 5..12 so remainder 1 stays ~22% and never spikes
+		// (eliminates b=2/3 remainder-1 bias and scales cleanly with Difficulty).
+		minDiv, maxDiv := 4, 8
 		if ctx.Difficulty >= 0.7 {
 			minDiv, maxDiv = 5, 12
 		} else if ctx.Difficulty >= 0.4 {

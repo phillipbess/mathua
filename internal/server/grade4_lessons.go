@@ -11,14 +11,15 @@ import (
 )
 
 type reviewedTopicSummary struct {
-	ConceptID   string `json:"concept_id"`
-	Title       string `json:"title"`
-	Status      string `json:"status"`
-	Independent int    `json:"independent"`
-	Correct     int    `json:"correct"`
-	Practice    int    `json:"practice"`
-	Placement   int    `json:"placement"`
-	Date        string `json:"date,omitempty"`
+	ConceptID    string `json:"concept_id"`
+	Title        string `json:"title"`
+	Status       string `json:"status"`
+	Independent  int    `json:"independent"`
+	Correct      int    `json:"correct"`
+	RecentStreak int    `json:"recent_streak,omitempty"`
+	Practice     int    `json:"practice"`
+	Placement    int    `json:"placement"`
+	Date         string `json:"date,omitempty"`
 }
 
 var grade4ReviewedTopicOrder = []struct {
@@ -173,6 +174,7 @@ func grade4TopicCoverage(history []storage.AttemptEntry, now time.Time) []review
 				streakStart--
 			}
 			recentStreak := len(indep) - streakStart
+			row.RecentStreak = recentStreak
 			freshInStreak := 0
 			var earliestFresh time.Time
 			delayedFresh := false

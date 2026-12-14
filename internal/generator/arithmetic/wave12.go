@@ -162,10 +162,11 @@ func w12AddFour(kp int, g4 bool) generator.Problem {
 				(x == 4875 && y == 2348) || (x == 2348 && y == 4875)
 		}
 		// Keep each KP strictly on one decision (KP 1 exact sum, KP 2 trade count,
-		// KP 3 rounded-hundreds estimate; KP 0 Review/Quiz mixes all three).
+		// KP 3 rounded-hundreds estimate). Independent review/quiz (kp == 0) always
+		// assesses exact four-digit addition rather than estimation alone.
 		mode := kp
 		if mode < 1 || mode > 3 {
-			mode = 1 + rand.Intn(3)
+			mode = 1
 		}
 		switch mode {
 		case 1:

@@ -2,9 +2,11 @@ package server
 
 import (
 	"net/http"
+	"sort"
 	"time"
 
 	"github.com/chuma-beep/mathua/internal/quiz"
+	"github.com/chuma-beep/mathua/internal/scheduler"
 	"github.com/chuma-beep/mathua/internal/storage"
 )
 
@@ -123,19 +125,24 @@ func (s *Server) handleLanternEvidence(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) familyRecord(id string, owner bool) (map[string]any, error) {
+	body, _, _, _, err := s.familyRecordWithDiag(id, owner)
+	return body, err
+}
+
+func (s *Server) familyRecordWithDiag(id string, owner bool) (map[string]any, []storage.AttemptEntry, *scheduler.RecommendationResponse, time.Time, error) {
 	history, seen, err := s.lanternReportHistory(id)
 	if err != nil {
-		return nil, err
+		return nil, nil, nil, time.Time{}, err
 	}
 	now := time.Now().UTC()
 	notes := lanternNotesAt(history, seen, now)
 	decision, err := s.productDecisionFor(id)
 	if err != nil {
-		return nil, err
+		return nil, nil, nil, time.Time{}, err
 	}
-	weekly, err := s.lanternWeeklyAt(id, history, seen, now)
+	weekly, rec, err := s.lanternWeeklyWithRec(id, history, seen, now)
 	if err != nil {
-		return nil, err
+		return nil, nil, nil, time.Time{}, err
 	}
 	body := map[string]any{"dimensions": notes, "weekly": weekly, "topics": grade4TopicCoverage(history, now)}
 	if decision != nil {
@@ -144,9 +151,180 @@ func (s *Server) familyRecord(id string, owner bool) (map[string]any, error) {
 	if owner {
 		controls, err := s.familyControls(id)
 		if err != nil {
-			return nil, err
+			return nil, nil, nil, time.Time{}, err
 		}
 		body["controls"] = controls
 	}
-	return body, nil
+	return body, history, rec, now, nil
+}
+
+type diagnosticMeta struct {
+	SchemaVersion       string `json:"schema_version"`
+	Grade4Enabled       bool   `json:"grade4_enabled"`
+	ExportedAt          string `json:"exported_at"`
+	ReviewedTopicsCount int    `json:"reviewed_topics_count"`
+}
+
+type diagnosticRecChoice struct {
+	Kind         string  `json:"kind"`
+	ConceptID    string  `json:"concept_id,omitempty"`
+	ConceptTitle string  `json:"concept_title,omitempty"`
+	Reason       string  `json:"reason,omitempty"`
+	Priority     float64 `json:"priority,omitempty"`
+	Detail       string  `json:"detail,omitempty"`
+}
+
+type diagnosticRecommendation struct {
+	Primary      *diagnosticRecChoice  `json:"primary,omitempty"`
+	Alternatives []diagnosticRecChoice `json:"alternatives,omitempty"`
+}
+
+type diagnosticProgressRow struct {
+	ConceptID       string   `json:"concept_id"`
+	Status          string   `json:"status"`
+	Streak          int      `json:"streak"`
+	BestStreak      int      `json:"best_streak"`
+	Attempts        int      `json:"attempts"`
+	WeaknessScore   float64  `json:"weakness_score,omitempty"`
+	PlacementSeeded bool     `json:"placement_seeded,omitempty"`
+	IsProvisional   bool     `json:"is_provisional,omitempty"`
+	MasteredAt      string   `json:"mastered_at,omitempty"`
+	LastAttempted   string   `json:"last_attempted,omitempty"`
+	LastReviewed    string   `json:"last_reviewed,omitempty"`
+	NextReviewDue   string   `json:"next_review_due,omitempty"`
+	FSRSStability   *float64 `json:"fsrs_stability,omitempty"`
+	FSRSDifficulty  *float64 `json:"fsrs_difficulty,omitempty"`
+}
+
+type diagnosticAttemptRow struct {
+	ConceptID      string   `json:"concept_id"`
+	Source         string   `json:"source"`
+	Timestamp      string   `json:"timestamp"`
+	Question       string   `json:"question"`
+	Answer         string   `json:"answer"`
+	Correct        bool     `json:"correct"`
+	ElapsedSeconds float64  `json:"elapsed_seconds"`
+	Difficulty     *float64 `json:"difficulty,omitempty"`
+	Explanation    string   `json:"explanation,omitempty"`
+}
+
+type familyDiagnosticBundle struct {
+	Meta           diagnosticMeta            `json:"meta"`
+	Recommendation *diagnosticRecommendation `json:"recommendation,omitempty"`
+	Progress       []diagnosticProgressRow   `json:"progress"`
+	Attempts       []diagnosticAttemptRow    `json:"attempts"`
+}
+
+// familyDiagnostics builds a privacy-safe, read-only reconstruction bundle for
+// the owner-only JSON export. It reuses the exact same recommendation snapshot
+// used for weekly.next so screen and diagnostic export never disagree, filters
+// untouched non-Grade-4 graph rows and never includes account IDs, tokens,
+// session IDs, answer keys or upcoming unanswered prompts.
+func (s *Server) familyDiagnostics(id string, history []storage.AttemptEntry, rec *scheduler.RecommendationResponse, now time.Time) (*familyDiagnosticBundle, error) {
+	progressMap, err := s.repo.GetAllProgress(id)
+	if err != nil {
+		return nil, err
+	}
+	bundle := &familyDiagnosticBundle{
+		Meta: diagnosticMeta{
+			SchemaVersion:       "nightfall.diagnostic.v1",
+			Grade4Enabled:       s.grade4,
+			ExportedAt:          now.UTC().Format(time.RFC3339),
+			ReviewedTopicsCount: len(grade4ReviewedTopicOrder),
+		},
+		Progress: make([]diagnosticProgressRow, 0, len(progressMap)),
+		Attempts: make([]diagnosticAttemptRow, 0, len(history)),
+	}
+	toChoice := func(r scheduler.Recommendation) diagnosticRecChoice {
+		return diagnosticRecChoice{
+			Kind:         string(r.Kind),
+			ConceptID:    r.ConceptID,
+			ConceptTitle: r.ConceptTitle,
+			Reason:       string(r.Reason),
+			Priority:     r.Priority,
+			Detail:       r.Detail,
+		}
+	}
+	if rec != nil && rec.Primary != nil {
+		p := toChoice(*rec.Primary)
+		dr := &diagnosticRecommendation{Primary: &p}
+		for _, alt := range rec.Alternatives {
+			dr.Alternatives = append(dr.Alternatives, toChoice(alt))
+		}
+		bundle.Recommendation = dr
+	}
+	fmtTime := func(t *time.Time) string {
+		if t == nil || t.IsZero() {
+			return ""
+		}
+		return t.UTC().Format(time.RFC3339)
+	}
+	grade4Scope := map[string]bool{productConcept: true}
+	for _, topic := range grade4ReviewedTopicOrder {
+		grade4Scope[topic.id] = true
+	}
+	cids := make([]string, 0, len(progressMap))
+	for cid := range progressMap {
+		cids = append(cids, cid)
+	}
+	sort.Strings(cids)
+	for _, cid := range cids {
+		p := progressMap[cid]
+		if p == nil {
+			continue
+		}
+		if s.grade4 && !grade4Scope[cid] && p.Attempts == 0 {
+			continue
+		}
+		bundle.Progress = append(bundle.Progress, diagnosticProgressRow{
+			ConceptID:       cid,
+			Status:          p.Status,
+			Streak:          p.Streak,
+			BestStreak:      p.BestStreak,
+			Attempts:        p.Attempts,
+			WeaknessScore:   p.WeaknessScore,
+			PlacementSeeded: p.PlacementSeeded,
+			IsProvisional:   p.IsProvisional,
+			MasteredAt:      fmtTime(p.MasteredAt),
+			LastAttempted:   fmtTime(p.LastAttempted),
+			LastReviewed:    fmtTime(p.LastReviewed),
+			NextReviewDue:   fmtTime(p.NextReviewDue),
+			FSRSStability:   p.FSRSStability,
+			FSRSDifficulty:  p.FSRSDifficulty,
+		})
+	}
+	filtered := make([]storage.AttemptEntry, 0, len(history))
+	for _, a := range history {
+		if a.Timestamp.After(now) {
+			continue
+		}
+		filtered = append(filtered, a)
+	}
+	sort.SliceStable(filtered, func(i, j int) bool {
+		if !filtered[i].Timestamp.Equal(filtered[j].Timestamp) {
+			return filtered[i].Timestamp.Before(filtered[j].Timestamp)
+		}
+		if filtered[i].ID > 0 && filtered[j].ID > 0 && filtered[i].ID != filtered[j].ID {
+			return filtered[i].ID < filtered[j].ID
+		}
+		return false
+	})
+	for _, a := range filtered {
+		ts := ""
+		if !a.Timestamp.IsZero() {
+			ts = a.Timestamp.UTC().Format(time.RFC3339)
+		}
+		bundle.Attempts = append(bundle.Attempts, diagnosticAttemptRow{
+			ConceptID:      a.ConceptID,
+			Source:         a.Source,
+			Timestamp:      ts,
+			Question:       parentQuestion(a.Question),
+			Answer:         a.Answer,
+			Correct:        a.Correct,
+			ElapsedSeconds: a.ElapsedSeconds,
+			Difficulty:     a.Difficulty,
+			Explanation:    a.Explanation,
+		})
+	}
+	return bundle, nil
 }

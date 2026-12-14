@@ -198,17 +198,22 @@ func (s *Server) lanternWeekly(id string) (weeklyEvidence, error) {
 }
 
 func (s *Server) lanternWeeklyAt(id string, h []storage.AttemptEntry, seen []lanternExposure, now time.Time) (weeklyEvidence, error) {
+	out, _, err := s.lanternWeeklyWithRec(id, h, seen, now)
+	return out, err
+}
+
+func (s *Server) lanternWeeklyWithRec(id string, h []storage.AttemptEntry, seen []lanternExposure, now time.Time) (weeklyEvidence, *scheduler.RecommendationResponse, error) {
 	out := summarizeLantern(h, seen, now)
 	p, err := s.repo.GetProgress(id, productConcept)
 	if err != nil {
-		return out, err
+		return out, nil, err
 	}
 	if p != nil && p.NextReviewDue != nil && !p.NextReviewDue.IsZero() {
 		out.Retention.NextDue = p.NextReviewDue.UTC().Format(time.DateOnly)
 	}
 	page, err := s.productPageFor(id, h)
 	if err != nil {
-		return out, err
+		return out, nil, err
 	}
 	var latest int64
 	for _, item := range page.Items {
@@ -219,30 +224,30 @@ func (s *Server) lanternWeeklyAt(id string, h []storage.AttemptEntry, seen []lan
 	}
 	_, _, active, err := s.repo.GetServerSession(storage.QuizBookmark, id)
 	if err != nil {
-		return out, err
+		return out, nil, err
 	}
 	if paused(id, s.repo) {
 		out.Next = "Lessons are paused. Saved work will be here when lessons resume."
-		return out, nil
+		return out, nil, nil
 	}
 	if active {
 		out.Next = "Resume the saved check. Completed answers are already recorded."
-		return out, nil
+		return out, nil, nil
 	}
 	rec, err := s.studyChoice(id, nil, s.eng.RecommendNextReadOnly)
 	if err != nil {
-		return out, err
+		return out, nil, err
 	}
 	pick := rec.Primary
 	if dim, err := s.pendingLessonCheck(id, pick, seen); err != nil {
-		return out, err
+		return out, &rec, err
 	} else if dim != "" {
 		practice := "The learner practiced with help."
 		if n, last, _ := lessonCorrections(seen, dim, ""); n > 0 && last.Clue == nil {
 			practice = "The learner corrected this part in practice."
 		}
 		out.Next = practice + " A fresh question will check " + skillName(dim) + " independently."
-		return out, nil
+		return out, &rec, nil
 	}
 	switch {
 	case pick == nil || pick.ID == "graph":
@@ -252,7 +257,7 @@ func (s *Server) lanternWeeklyAt(id string, h []storage.AttemptEntry, seen []lan
 	case pick.Kind == scheduler.KindReview && pick.ConceptID == productConcept:
 		candidate, err := quiz.ReviewProduct(s.repo, id)
 		if err != nil {
-			return out, err
+			return out, &rec, err
 		}
 		out.Next = "Review the calculation with different numbers to check what the learner remembers."
 		if out.Retention.State == "needs_check" {
@@ -261,7 +266,7 @@ func (s *Server) lanternWeeklyAt(id string, h []storage.AttemptEntry, seen []lan
 		if candidate == nil {
 			pending, err := s.pendingFamilyReview(id, seen)
 			if err != nil {
-				return out, err
+				return out, &rec, err
 			}
 			if pending == nil {
 				out.Next = "A fresh question at this level is needed. The review is still due and earlier work is saved."
@@ -281,7 +286,7 @@ func (s *Server) lanternWeeklyAt(id string, h []storage.AttemptEntry, seen []lan
 	if gaps := quiz.MixedGaps(h, seen); len(gaps) > 0 {
 		out.Next += " In this lesson, " + skillName(quiz.LanternSkill(gaps[0])) + " still needs a fresh check."
 	}
-	return out, nil
+	return out, &rec, nil
 }
 
 func skillName(dim quiz.LanternDimension) string {

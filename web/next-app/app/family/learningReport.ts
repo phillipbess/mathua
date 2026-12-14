@@ -61,6 +61,7 @@ export type ReviewedTopic = {
   status: 'untested' | 'placement' | 'practiced' | 'early_check' | 'mixed' | 'limited' | 'demonstrated' | 'retained' | 'needs_check'
   independent: number
   correct: number
+  recent_streak?: number
   practice: number
   placement: number
   date?: string

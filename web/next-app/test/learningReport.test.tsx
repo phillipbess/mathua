@@ -229,9 +229,10 @@ describe('local learning report', () => {
   it('includes reviewed topic evidence statuses in the readable export and rejects stale topics', async () => {
     const { createObjectURL, click } = mockSave()
     const topics = [
-      { concept_id: 'arith.mult.tables', title: 'Times tables 1 to 12', status: 'demonstrated', independent: 8, correct: 6, practice: 0, placement: 0, date: '2026-12-13' },
-      { concept_id: 'arith.div.basic', title: 'Basic division facts', status: 'limited', independent: 2, correct: 2, practice: 0, placement: 0, date: '2026-12-13' },
-      { concept_id: 'arith.mult.2_5_10', title: 'Multiplying by 2, 5 and 10', status: 'retained', independent: 3, correct: 3, practice: 0, placement: 0, date: '2026-12-13' },
+      { concept_id: 'arith.mult.tables', title: 'Times tables 1 to 12', status: 'demonstrated', independent: 8, correct: 6, recent_streak: 2, practice: 0, placement: 0, date: '2026-12-13' },
+      { concept_id: 'arith.sub.zeros', title: 'Subtracting across zeros', status: 'mixed', independent: 5, correct: 3, recent_streak: 3, practice: 3, placement: 0, date: '2026-12-13' },
+      { concept_id: 'arith.div.basic', title: 'Basic division facts', status: 'limited', independent: 2, correct: 2, recent_streak: 2, practice: 0, placement: 0, date: '2026-12-13' },
+      { concept_id: 'arith.mult.2_5_10', title: 'Multiplying by 2, 5 and 10', status: 'retained', independent: 3, correct: 3, recent_streak: 3, practice: 0, placement: 0, date: '2026-12-13' },
     ]
     const payload = { ...owner, topics }
     await open(payload)
@@ -240,6 +241,7 @@ describe('local learning report', () => {
     await waitFor(() => expect(click).toHaveBeenCalledTimes(1))
     const html = await readBlob(createObjectURL.mock.calls[0][0])
     expect(html).toContain('Times tables 1 to 12 · Demonstrated independently (6 of 8 independent) · 2026-12-13 UTC')
+    expect(html).toContain('Subtracting across zeros · Mixed results · needs consistent checks (3 of 5 independent · 3 practice · latest 3 correct) · 2026-12-13 UTC')
     expect(html).toContain('Basic division facts · Limited evidence · needs fresh problems (2 of 2 independent) · 2026-12-13 UTC')
     expect(html).toContain('Multiplying by 2, 5 and 10 · Retained across a week or more (3 of 3 independent) · 2026-12-13 UTC')
     fetchReport.mockResolvedValueOnce(Response.json({

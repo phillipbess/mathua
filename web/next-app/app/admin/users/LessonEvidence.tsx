@@ -429,6 +429,7 @@ export default function LessonEvidence({ student, parentToken }: { student: stri
     && (weekly.helped > 0 || weekly.corrections > 0 || weekly.example?.source === 'practice' || Boolean(weeklyMethod)),
   )
 
+  const reviewedTopicsWithChecks = topics.filter(t => t.independent > 0).length
   return <div className="mt-2 text-sm min-w-0">
     <button type="button" className="report-no-print min-h-11 text-mathua-blue underline underline-offset-4"
       disabled={busy} aria-expanded={!!items} onClick={toggle}>
@@ -457,6 +458,9 @@ export default function LessonEvidence({ student, parentToken }: { student: stri
                 <p data-report-text="">{weekly.independent
                   ? weekly.correct + ' of ' + weekly.independent + ' correct independently'
                   : 'No independent checks in this period.'}</p>
+                {weekly.independent === 0 && reviewedTopicsWithChecks > 0 && (
+                  <p data-report-text="">{reviewedTopicsWithChecks} other reviewed Grade 4 {reviewedTopicsWithChecks === 1 ? 'topic has' : 'topics have'} independent checks in Supporting work below.</p>
+                )}
                 {(weekly.independent > 0 || weeklyPracticeOnly) && <p data-report-text="">
                   {weekly.helped} with a clue · {weekly.corrections} corrected
                 </p>}
@@ -589,13 +593,27 @@ export default function LessonEvidence({ student, parentToken }: { student: stri
             <div data-report-block="" className="border-l-2 border-mathua-border pl-3 space-y-1 min-w-0 break-words">
               <h2 data-report-text="h2">Other reviewed Grade 4 topics</h2>
               <p data-report-text="">Placement checks are provisional. Practice guides instruction. Fresh independent answers on different problems establish demonstration; retention requires a fresh independent check at least a week later with no misses in between.</p>
-              {topics.map(t => (
-                <p key={t.concept_id} data-report-text="">
-                  {t.title} · {topicStatusLabel[t.status]}
-                  {t.independent > 0 ? ` (${t.correct} of ${t.independent} independent)` : t.practice > 0 ? ` (${t.practice} practice)` : t.placement > 0 ? ` (${t.placement} placement)` : ''}
-                  {t.date ? ` · ${t.date} UTC` : ''}
-                </p>
-              ))}
+              {topics.map(t => {
+                const details: string[] = []
+                if (t.independent > 0) {
+                  details.push(`${t.correct} of ${t.independent} independent`)
+                  if (t.practice > 0) details.push(`${t.practice} practice`)
+                  if (t.status === 'mixed' && (t.recent_streak ?? 0) >= 2) {
+                    details.push(`latest ${t.recent_streak} correct`)
+                  }
+                } else if (t.practice > 0) {
+                  details.push(`${t.practice} practice`)
+                } else if (t.placement > 0) {
+                  details.push(`${t.placement} placement`)
+                }
+                return (
+                  <p key={t.concept_id} data-report-text="">
+                    {t.title} · {topicStatusLabel[t.status]}
+                    {details.length > 0 ? ` (${details.join(' · ')})` : ''}
+                    {t.date ? ` · ${t.date} UTC` : ''}
+                  </p>
+                )
+              })}
             </div>
           )}
         </div>}

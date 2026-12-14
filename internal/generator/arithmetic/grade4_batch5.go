@@ -707,7 +707,9 @@ func grade4AreaModelProblem(kp int) generator.Problem {
 func grade4TwoByTwoProblem(kp int) generator.Problem {
 	mode := kp
 	if mode < 1 || mode > 3 {
-		mode = 1 + rand.Intn(3)
+		// Independent review/quiz (kp == 0) assesses exact 2x2 multiplication
+		// (direct or word problem) rather than rounding estimation alone.
+		mode = 1 + rand.Intn(2)
 	}
 	var a, b int
 	for {

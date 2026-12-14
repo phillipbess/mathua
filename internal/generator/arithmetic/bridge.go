@@ -114,11 +114,11 @@ func (g *arithBridgeGen) Generate(ctx generator.GeneratorContext) generator.Prob
 			h := a / 100
 			bH, bT, bO := b/100, (b/10)%10, b%10
 			if bO == 0 {
-				return fmt.Sprintf("Trade 1 hundred for 10 tens so %d becomes %d hundreds and 10 tens. Subtract: 0 − 0 = 0 ones, 10 − %d = %d tens and %d − %d = %d hundreds, giving %d. Check: %d + %d = %d.",
-					a, h-1, bT, 10-bT, h-1, bH, h-1-bH, diff, diff, b, a)
+				return fmt.Sprintf("Trade 1 hundred for 10 tens so %d becomes %s and 10 tens. Subtract: 0 − 0 = 0 ones, 10 − %d = %s and %d − %d = %s, giving %d. Check: %d + %d = %d.",
+					a, g4Plural(h-1, "hundred", "hundreds"), bT, g4Plural(10-bT, "ten", "tens"), h-1, bH, g4Plural(h-1-bH, "hundred", "hundreds"), diff, diff, b, a)
 			}
-			return fmt.Sprintf("Trade 1 hundred for 10 tens, then 1 ten for 10 ones so %d becomes %d hundreds, 9 tens and 10 ones (%d + 90 + 10 = %d). Subtract: 10 − %d = %d ones, 9 − %d = %d tens and %d − %d = %d hundreds, giving %d. Check: %d + %d = %d.",
-				a, h-1, (h-1)*100, a, bO, 10-bO, bT, 9-bT, h-1, bH, h-1-bH, diff, diff, b, a)
+			return fmt.Sprintf("Trade 1 hundred for 10 tens, then 1 ten for 10 ones so %d becomes %s, 9 tens and 10 ones (%d + 90 + 10 = %d). Subtract: 10 − %d = %s, 9 − %d = %s and %d − %d = %s, giving %d. Check: %d + %d = %d.",
+				a, g4Plural(h-1, "hundred", "hundreds"), (h-1)*100, a, bO, g4Plural(10-bO, "one", "ones"), bT, g4Plural(9-bT, "ten", "tens"), h-1, bH, g4Plural(h-1-bH, "hundred", "hundreds"), diff, diff, b, a)
 		}
 		switch o {
 		case 1:
