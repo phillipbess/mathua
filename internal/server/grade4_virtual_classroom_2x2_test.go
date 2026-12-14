@@ -19,6 +19,7 @@ import (
 
 var (
 	vc2x2FracPairRe  = regexp.MustCompile(`\\frac\{(\d+)\}\{(\d+)\}\s*\\_\\_\s*\\frac\{(\d+)\}\{(\d+)\}`)
+	vc2x2FracAddSub  = regexp.MustCompile(`\\frac\{(\d+)\}\{(\d+)\}\s*([+\-−])\s*\\frac\{(\d+)\}\{(\d+)\}`)
 	vc2x2FracOneRe   = regexp.MustCompile(`\\frac\{(\d+)\}\{(\d+)\}`)
 	vc2x2EquivDenRe  = regexp.MustCompile(`with denominator (\d+)`)
 	vc2x2NumLineRe   = regexp.MustCompile(`split into (\d+) equal jumps\. a point sits (\d+) jumps? to the (right of 0|left of 1)`)
@@ -26,6 +27,9 @@ var (
 	vc2x2IsFactorRe  = regexp.MustCompile(`is\s+(\d+)\s+a\s+factor\s+of\s+(\d+)\?`)
 	vc2x2WhichFacRe  = regexp.MustCompile(`which number is a factor of (\d+)\?`)
 	vc2x2MinMultRe   = regexp.MustCompile(`smallest multiple of (\d+) that is greater than or equal to (\d+)`)
+	vc2x2IsMultSelf  = regexp.MustCompile(`is (\d+) a multiple of (\d+)\?`)
+	vc2x2SinceProdRe = regexp.MustCompile(`since (\d+)\s*[x×]\s*(\d+)\s*=\s*(\d+).*?describes (\d+) and (\d+)`)
+	vc2x2WhyNotPrime = regexp.MustCompile(`why is (\d+) not a prime number`)
 	vc2x2RoundFixRe  = regexp.MustCompile(`round (\d+) to the nearest (1000|100|10|thousand|hundred|ten)\b`)
 	vc2x2TensOnesRe  = regexp.MustCompile(`(\d+) tens and (\d+) ones`)
 	vc2x2ZeroInT0Re  = regexp.MustCompile(`what does the 0 in (\d+)0 tell you`)
@@ -35,11 +39,21 @@ var (
 	vc2x2FacNotMulRe = regexp.MustCompile(`factor of (\d+) rather than a multiple`)
 	vc2x2HowManyMore = regexp.MustCompile(`collected (\d+) [a-z]+ and [a-z]+ collected (\d+) [a-z]+\. how many more`)
 	vc2x2GoalNeedRe  = regexp.MustCompile(`goal is (\d+) [a-z]+ and (\d+) are already`)
+	vc2x2TwoCratesRe = regexp.MustCompile(`two [a-z]+ hold (\d+) [a-z]+ altogether\. one [a-z]+ holds (\d+) [a-z]+\.`)
+	vc2x2CompOverRe  = regexp.MustCompile(`to add (\d+) to \d+ by compensation first add (\d+)\. how much must be subtracted`)
 	vc2x2CmpWholeRe  = regexp.MustCompile(`compare\s+(.+?)\s+and\s+(.+?)\.\s+choose the symbol`)
 	vc2x2ExpFormRe   = regexp.MustCompile(`write (\d+) as a sum of its nonzero place values`)
 	vc2x2OrderListRe = regexp.MustCompile(`order these numbers from least to greatest:\s*([^.]+)\.`)
 	vc2x2AfterAddRe  = regexp.MustCompile(`after adding (\d+) more [a-z]+ there were (\d+) [a-z]+ in all`)
 	vc2x2OnlyMultRe  = regexp.MustCompile(`contains only multiples of (\d+)\?`)
+	vc2x2AddGivesRe  = regexp.MustCompile(`adding (\d+) to (\d+) gives what`)
+	vc2x2ElapsedRe   = regexp.MustCompile(`starts at (\d{1,2}):(\d{2}) (a\.m\.|p\.m\.) and ends at (\d{1,2}):(\d{2}) (a\.m\.|p\.m\.)`)
+	vc2x2PlainFracRe = regexp.MustCompile(`\b(\d+)/(\d+)\b`)
+	vc2x2FirstCalcRe = regexp.MustCompile(`in the expression (\d+)\s*([+\-x×])\s*(\d+)\s*([+\-x×])\s*(\d+)`)
+	vc2x2LeftExprRe  = regexp.MustCompile(`starts with (\d+) [a-z]+ and (?:packs|gives|uses|buys|removes|puts|sells) (\d+) [a-z]+ of (\d+)`)
+	vc2x2TotalExprRe = regexp.MustCompile(`has (\d+) [a-z]+ [a-z]+ plus (\d+) [a-z]+ with (\d+) [a-z]+ in each`)
+	vc2x2TimeBackRe  = regexp.MustCompile(`(?:finishes|ends) at (\d{1,2}):(\d{2}) (a\.m\.|p\.m\.) after lasting (\d+) minutes`)
+	vc2x2TimeFwdRe   = regexp.MustCompile(`(?:starts|leaves|begins) at (\d{1,2}):(\d{2}) (a\.m\.|p\.m\.) and (?:the [a-z]+ )?lasts (\d+) minutes`)
 )
 
 // vc2x2PureSolve extends vcPureSolve strictly from visible prompt text (zero
@@ -48,6 +62,86 @@ var (
 func vc2x2PureSolve(conceptID, rawQuestion string) (string, bool) {
 	q := strings.ReplaceAll(rawQuestion, ",", "")
 	low := strings.ToLower(strings.TrimSpace(q))
+
+	// Same-denominator fraction addition/subtraction ("\frac{a}{d} + \frac{b}{d}").
+	if m := vc2x2FracAddSub.FindStringSubmatch(q); m != nil {
+		an, e1 := strconv.Atoi(m[1])
+		ad, e2 := strconv.Atoi(m[2])
+		bn, e3 := strconv.Atoi(m[4])
+		bd, e4 := strconv.Atoi(m[5])
+		if e1 == nil && e2 == nil && e3 == nil && e4 == nil && ad > 0 && ad == bd {
+			num := an + bn
+			if m[3] == "-" || m[3] == "−" {
+				num = an - bn
+			}
+			return fmt.Sprintf("%d/%d", num, ad), true
+		}
+	}
+
+	// Two-crates missing addend ("Two crates hold A shells altogether. One crate holds B shells.").
+	if m := vc2x2TwoCratesRe.FindStringSubmatch(low); m != nil {
+		a, e1 := strconv.Atoi(m[1])
+		b, e2 := strconv.Atoi(m[2])
+		if e1 == nil && e2 == nil && a >= b {
+			return strconv.Itoa(a - b), true
+		}
+	}
+
+	// "Adding A to B gives what?"
+	if m := vc2x2AddGivesRe.FindStringSubmatch(low); m != nil {
+		a, e1 := strconv.Atoi(m[1])
+		b, e2 := strconv.Atoi(m[2])
+		if e1 == nil && e2 == nil {
+			return strconv.Itoa(a + b), true
+		}
+	}
+
+	// Elapsed time in minutes ("starts at H1:M1 a.m./p.m. and ends at H2:M2 a.m./p.m.").
+	if m := vc2x2ElapsedRe.FindStringSubmatch(low); m != nil && strings.Contains(low, "minutes") {
+		toMin := func(hs, ms, ap string) int {
+			h, _ := strconv.Atoi(hs)
+			mm, _ := strconv.Atoi(ms)
+			h %= 12
+			if ap == "p.m." {
+				h += 12
+			}
+			return h*60 + mm
+		}
+		t1 := toMin(m[1], m[2], m[3])
+		t2 := toMin(m[4], m[5], m[6])
+		if t2 >= t1 {
+			return strconv.Itoa(t2 - t1), true
+		}
+	}
+
+	// Fraction benchmark count ("How many of these fractions are greater than / less than 1/2?").
+	if strings.Contains(low, "how many of these fractions are") && strings.Contains(low, "1/2") {
+		lines := strings.SplitN(low, "\n", 2)
+		if len(lines) == 2 {
+			wantGT := strings.Contains(lines[0], "greater than")
+			wantLT := strings.Contains(lines[0], "less than")
+			cnt := 0
+			for _, fm := range vc2x2PlainFracRe.FindAllStringSubmatch(lines[1], -1) {
+				n, e1 := strconv.Atoi(fm[1])
+				d, e2 := strconv.Atoi(fm[2])
+				if e1 == nil && e2 == nil && d > 0 {
+					if (wantGT && 2*n > d) || (wantLT && 2*n < d) {
+						cnt++
+					}
+				}
+			}
+			return strconv.Itoa(cnt), true
+		}
+	}
+
+	// Compensation overshoot ("To add K to N by compensation, first add 10. How much must be subtracted?").
+	if m := vc2x2CompOverRe.FindStringSubmatch(low); m != nil {
+		k, e1 := strconv.Atoi(m[1])
+		added, e2 := strconv.Atoi(m[2])
+		if e1 == nil && e2 == nil && added >= k {
+			return strconv.Itoa(added - k), true
+		}
+	}
 
 	// Expanded form BEFORE vcPureSolve so the "(for example 4000 + 300 + 5)" hint is not added by vcNativeThreeAdd.
 	if m := vc2x2ExpFormRe.FindStringSubmatch(low); m != nil {
@@ -246,6 +340,99 @@ func vc2x2PureSolve(conceptID, rawQuestion string) (string, bool) {
 				}
 			}
 		}
+		if m := vc2x2TimeBackRe.FindStringSubmatch(low); m != nil {
+			h, _ := strconv.Atoi(m[1])
+			mm, _ := strconv.Atoi(m[2])
+			dur, _ := strconv.Atoi(m[4])
+			tot := (h%12)*60 + mm
+			if m[3] == "p.m." {
+				tot += 12 * 60
+			}
+			tot -= dur
+			if tot < 0 {
+				tot += 24 * 60
+			}
+			ap := "a.m."
+			if tot >= 12*60 {
+				ap = "p.m."
+			}
+			hh := (tot / 60) % 12
+			if hh == 0 {
+				hh = 12
+			}
+			want := fmt.Sprintf("%d:%02d %s", hh, tot%60, ap)
+			for _, om := range vcNativeOptionRe.FindAllStringSubmatch(q, -1) {
+				if strings.EqualFold(strings.TrimSpace(om[2]), want) {
+					return om[1], true
+				}
+			}
+		}
+		if m := vc2x2TimeFwdRe.FindStringSubmatch(low); m != nil {
+			h, _ := strconv.Atoi(m[1])
+			mm, _ := strconv.Atoi(m[2])
+			dur, _ := strconv.Atoi(m[4])
+			tot := (h%12)*60 + mm
+			if m[3] == "p.m." {
+				tot += 12 * 60
+			}
+			tot = (tot + dur) % (24 * 60)
+			ap := "a.m."
+			if tot >= 12*60 {
+				ap = "p.m."
+			}
+			hh := (tot / 60) % 12
+			if hh == 0 {
+				hh = 12
+			}
+			want := fmt.Sprintf("%d:%02d %s", hh, tot%60, ap)
+			for _, om := range vcNativeOptionRe.FindAllStringSubmatch(q, -1) {
+				if strings.EqualFold(strings.TrimSpace(om[2]), want) {
+					return om[1], true
+				}
+			}
+		}
+		if conceptID == "arith.order_ops.basic" && strings.Contains(low, "why does") && strings.Contains(low, "equal") {
+			for _, om := range vcNativeOptionRe.FindAllStringSubmatch(q, -1) {
+				ol := strings.ToLower(om[2])
+				if strings.Contains(ol, "counts the") && strings.Contains(ol, "groups of") && strings.Contains(ol, "first") {
+					return om[1], true
+				}
+			}
+		}
+		if m := vc2x2FirstCalcRe.FindStringSubmatch(low); m != nil && strings.Contains(low, "do first") {
+			mulA, mulB := m[1], m[3]
+			if m[4] == "x" || m[4] == "×" {
+				mulA, mulB = m[3], m[5]
+			}
+			want1 := fmt.Sprintf("multiply %s x %s", mulA, mulB)
+			want2 := fmt.Sprintf("multiply %s × %s", mulA, mulB)
+			for _, om := range vcNativeOptionRe.FindAllStringSubmatch(q, -1) {
+				ol := strings.ToLower(om[2])
+				if strings.Contains(ol, want1) || strings.Contains(ol, want2) {
+					return om[1], true
+				}
+			}
+		}
+		if m := vc2x2TotalExprRe.FindStringSubmatch(low); m != nil && strings.Contains(low, "which expression") {
+			want1 := fmt.Sprintf("%s + %s x %s", m[1], m[2], m[3])
+			want2 := fmt.Sprintf("%s + %s × %s", m[1], m[2], m[3])
+			for _, om := range vcNativeOptionRe.FindAllStringSubmatch(q, -1) {
+				ol := strings.ToLower(strings.TrimSpace(om[2]))
+				if ol == want1 || ol == want2 {
+					return om[1], true
+				}
+			}
+		}
+		if m := vc2x2LeftExprRe.FindStringSubmatch(low); m != nil && strings.Contains(low, "which expression") {
+			want1 := fmt.Sprintf("%s - %s x %s", m[1], m[2], m[3])
+			want2 := fmt.Sprintf("%s - %s × %s", m[1], m[2], m[3])
+			for _, om := range vcNativeOptionRe.FindAllStringSubmatch(q, -1) {
+				ol := strings.ToLower(strings.TrimSpace(om[2]))
+				if ol == want1 || ol == want2 {
+					return om[1], true
+				}
+			}
+		}
 		if m := vc2x2OnlyMultRe.FindStringSubmatch(low); m != nil {
 			k, err := strconv.Atoi(m[1])
 			if err == nil && k > 0 {
@@ -297,13 +484,83 @@ func vc2x2PureSolve(conceptID, rawQuestion string) (string, bool) {
 				}
 			}
 		}
-		if conceptID == "geo.basic.points_lines" && (strings.Contains(low, "90-degree") || strings.Contains(low, "are the lines parallel")) {
+		if m := vc2x2IsMultSelf.FindStringSubmatch(low); m != nil {
+			a, e1 := strconv.Atoi(m[1])
+			b, e2 := strconv.Atoi(m[2])
+			if e1 == nil && e2 == nil && b > 0 && a == b {
+				for _, om := range vcNativeOptionRe.FindAllStringSubmatch(q, -1) {
+					ol := strings.ToLower(om[2])
+					if strings.HasPrefix(ol, "yes") && strings.Contains(ol, fmt.Sprintf("%d x 1 = %d", b, a)) {
+						return om[1], true
+					}
+				}
+			}
+		}
+		if m := vc2x2SinceProdRe.FindStringSubmatch(low); m != nil {
+			p, f := m[4], m[5]
+			want := fmt.Sprintf("%s is a multiple of %s and %s is a factor of %s", p, f, f, p)
+			for _, om := range vcNativeOptionRe.FindAllStringSubmatch(q, -1) {
+				if strings.Contains(strings.ToLower(strings.ReplaceAll(om[2], ",", "")), want) {
+					return om[1], true
+				}
+			}
+		}
+		if strings.Contains(low, "only a few factors yet endless positive multiples") {
 			for _, om := range vcNativeOptionRe.FindAllStringSubmatch(q, -1) {
 				ol := strings.ToLower(om[2])
-				if strings.Contains(low, "90-degree") && strings.Contains(ol, "perpendicular") && !strings.Contains(ol, "not perpendicular") {
+				if strings.Contains(ol, "stay at or below") && strings.Contains(ol, "keep skip-counting upward") {
+					return om[1], true
+				}
+			}
+		}
+		if strings.Contains(low, "which number in this list is prime") {
+			isPrime := func(n int) bool {
+				if n < 2 {
+					return false
+				}
+				for d := 2; d*d <= n; d++ {
+					if n%d == 0 {
+						return false
+					}
+				}
+				return true
+			}
+			for _, om := range vcNativeOptionRe.FindAllStringSubmatch(q, -1) {
+				if v, verr := strconv.Atoi(strings.TrimSpace(om[2])); verr == nil && isPrime(v) {
+					return om[1], true
+				}
+			}
+		}
+		if m := vc2x2WhyNotPrime.FindStringSubmatch(low); m != nil {
+			n, err := strconv.Atoi(m[1])
+			if err == nil && n > 3 {
+				for _, om := range vcNativeOptionRe.FindAllStringSubmatch(q, -1) {
+					if mm := vcNativeMulDivRe.FindStringSubmatch(om[2]); mm != nil {
+						a, e1 := strconv.Atoi(mm[1])
+						b, e2 := strconv.Atoi(mm[3])
+						if e1 == nil && e2 == nil && a > 1 && b > 1 && a*b == n {
+							return om[1], true
+						}
+					}
+				}
+			}
+		}
+		if conceptID == "geo.basic.points_lines" {
+			for _, om := range vcNativeOptionRe.FindAllStringSubmatch(q, -1) {
+				ol := strings.ToLower(om[2])
+				if (strings.Contains(low, "90-degree") || strings.Contains(low, "square corner")) && strings.Contains(ol, "perpendicular") && !strings.Contains(ol, "not perpendicular") {
+					return om[1], true
+				}
+				if strings.Contains(low, "are they perpendicular") && !strings.Contains(low, "90") && strings.Contains(ol, "not perpendicular") {
 					return om[1], true
 				}
 				if strings.Contains(low, "tilt slightly toward") && strings.Contains(ol, "extending the lines makes them cross") {
+					return om[1], true
+				}
+				if strings.Contains(low, "rectangular") && strings.Contains(low, "parallel") && strings.Contains(ol, "top edge") && strings.Contains(ol, "bottom edge") {
+					return om[1], true
+				}
+				if strings.Contains(low, "same distance apart") && strings.Contains(low, "never cross") && strings.Contains(ol, "parallel lines") {
 					return om[1], true
 				}
 			}
@@ -517,7 +774,7 @@ func vc2x2PureSolve(conceptID, rawQuestion string) (string, bool) {
 					for _, om := range vcNativeOptionRe.FindAllStringSubmatch(q, -1) {
 						ol := strings.ToLower(strings.TrimSpace(om[2]))
 						if wantSub == "0" || wantSub == "1" || wantSub == "1/2" {
-							if ol == wantSub || strings.Contains(ol, wantSub) {
+							if ol == wantSub {
 								return om[1], true
 							}
 						} else if strings.Contains(ol, wantSub) {
@@ -553,31 +810,6 @@ func vc2x2PureSolve(conceptID, rawQuestion string) (string, bool) {
 
 	if m := vc2x2EqualPartRe.FindStringSubmatch(low); m != nil {
 		return m[2] + "/" + m[1], true
-	}
-
-	// Order of operations ("Evaluate: a op1 b op2 c").
-	if m := vc2x2OrderOpsRe.FindStringSubmatch(low); m != nil {
-		a, e1 := strconv.Atoi(m[1])
-		b, e2 := strconv.Atoi(m[3])
-		c, e3 := strconv.Atoi(m[5])
-		if e1 == nil && e2 == nil && e3 == nil {
-			op1, op2 := m[2], m[4]
-			isMul := func(op string) bool { return op == "x" || op == "×" }
-			if isMul(op1) && !isMul(op2) {
-				v := a * b
-				if op2 == "+" {
-					return strconv.Itoa(v + c), true
-				}
-				return strconv.Itoa(v - c), true
-			}
-			if !isMul(op1) && isMul(op2) {
-				v := b * c
-				if op1 == "+" {
-					return strconv.Itoa(a + v), true
-				}
-				return strconv.Itoa(a - v), true
-			}
-		}
 	}
 
 	return "", false
@@ -642,7 +874,7 @@ func vcStructuralMisconception(conceptID, question, correctAns string, careless 
 		return "", false
 
 	case "arith.sub.borrow":
-		// Trigger smaller-from-larger flip ONLY when ones borrow is required.
+		// Trigger forgot-to-reduce-tens-after-borrowing (+10) ONLY when ones borrow is required.
 		if m := vcNativeAddSubRe.FindStringSubmatch(low); m != nil && (m[2] == "-" || m[2] == "−" || m[2] == "minus") {
 			a, e1 := strconv.Atoi(m[1])
 			b, e2 := strconv.Atoi(m[3])
@@ -742,32 +974,39 @@ type vc2x2Config struct {
 }
 
 type vc2x2LearnerMetrics struct {
-	Alias                    string         `json:"alias"`
-	Profile                  string         `json:"profile"`
-	DiagProbes               int            `json:"diag_probes"`
-	EarnedXP                 int            `json:"earned_xp"`
-	SubByDay                 [5]int         `json:"submissions_by_day"`
-	LessonsCompleted         int            `json:"lessons_completed"`
-	QuizzesCompleted         int            `json:"quizzes_completed"`
-	ReviewsCompleted         int            `json:"reviews_completed"`
-	IndependentChecks        int            `json:"independent_checks"`
-	FirstIndDay              int            `json:"first_ind_day"`
-	FirstIndItem             int            `json:"first_ind_item"`
-	RepeatedAfterPerfect     int            `json:"repeated_lessons_after_perfect"`
-	RepeatedConcepts         map[string]int `json:"repeated_after_perfect_by_concept"`
-	KnownMaterialItems       int            `json:"known_material_items"`
-	WeaknessesInstructed     []string       `json:"weaknesses_instructed"`
-	WeaknessesUnreached      []string       `json:"weaknesses_unreached"`
-	FreshIndAfterInstruction int            `json:"fresh_ind_after_instruction"`
-	MasteredConceptsCount    int            `json:"mastered_concepts_count"`
-	UnsupportedCount         int            `json:"unsupported_count"`
-	UnsupportedPrompts       []string       `json:"unsupported_prompts,omitempty"`
-	Detours                  []string       `json:"detours"`
-	ReportNextMatchesPrimary bool           `json:"report_next_matches_primary"`
-	ReportReopenZeroDrift    bool           `json:"report_reopen_zero_drift"`
-	ReportNoInflatedClaims   bool           `json:"report_no_inflated_claims"`
-	ReportedDemonstrated     []string       `json:"reported_demonstrated_topics"`
-	WeeklyNext               string         `json:"weekly_next"`
+	Alias                       string         `json:"alias"`
+	Profile                     string         `json:"profile"`
+	Incomplete                  bool           `json:"incomplete"`
+	DiagProbes                  int            `json:"diag_probes"`
+	PostDiagItems               int            `json:"post_diag_items"`
+	TotalSubmittedItems         int            `json:"total_submitted_items"`
+	EarnedXP                    int            `json:"earned_xp"`
+	SubByDay                    [5]int         `json:"submissions_by_day"`
+	LessonsCompleted            int            `json:"lessons_completed"`
+	QuizzesCompleted            int            `json:"quizzes_completed"`
+	ReviewsCompleted            int            `json:"reviews_completed"`
+	IndependentChecks           int            `json:"independent_checks_total"`
+	UnseenCorrectIndChecks      int            `json:"unseen_correct_ind_checks"`
+	RepeatedPromptIndChecks     int            `json:"repeated_prompt_ind_checks"`
+	FirstIndDay                 int            `json:"first_ind_day"`
+	FirstIndItem                int            `json:"first_ind_item"`
+	RepeatAfterPerfectFriction  int            `json:"repeat_after_perfect_friction"`
+	RepeatedConcepts            map[string]int `json:"repeat_after_perfect_by_concept"`
+	KnownMaterialItems          int            `json:"known_material_items"`
+	WeaknessesInstructed        []string       `json:"weaknesses_instructed"`
+	WeaknessesUnreached         []string       `json:"weaknesses_unreached"`
+	UnseenCorrectAfterInst      int            `json:"unseen_correct_ind_after_instruction"`
+	TargetSkillUnseenIndChecks  map[string]int `json:"target_skill_unseen_ind_checks"`
+	MasteredConceptsCount       int            `json:"mastered_concepts_count"`
+	UnsupportedCount            int            `json:"unsupported_count"`
+	UnsupportedPrompts          []string       `json:"unsupported_prompts,omitempty"`
+	Detours                     []string       `json:"detours"`
+	ReportReopenExactParity     bool           `json:"report_reopen_exact_parity"`
+	ReportNextConsistent        bool           `json:"report_next_consistent"`
+	ReportZeroInflatedStatus    bool           `json:"report_zero_inflated_status"`
+	DemonstratedOrRetainedCount int            `json:"demonstrated_or_retained_count"`
+	ReportedDemonstrated        []string       `json:"reported_demonstrated_topics"`
+	WeeklyNext                  string         `json:"weekly_next"`
 }
 
 type vc2x2ExperimentResult struct {
@@ -845,6 +1084,8 @@ func runVC2x2Experiment(t *testing.T, cfg vc2x2Config, outDir string) vc2x2Exper
 	quizzesCompleted := make([]int, len(specs))
 	reviewsCompleted := make([]int, len(specs))
 	indChecks := make([]int, len(specs))
+	unseenCorrectInd := make([]int, len(specs))
+	repeatedPromptInd := make([]int, len(specs))
 	firstIndDay := make([]int, len(specs))
 	firstIndItem := make([]int, len(specs))
 	repeatedAfterPerfect := make([]int, len(specs))
@@ -852,7 +1093,9 @@ func runVC2x2Experiment(t *testing.T, cfg vc2x2Config, outDir string) vc2x2Exper
 	lastSittingPerfect := make([]map[string]bool, len(specs))
 	knownMaterialItems := make([]int, len(specs))
 	instructedConcepts := make([]map[string]bool, len(specs))
-	freshIndAfterInst := make([]int, len(specs))
+	unseenCorrectAfterInst := make([]int, len(specs))
+	targetSkillUnseenInd := make([]map[string]int, len(specs))
+	seenNonIndPrompts := make([]map[string]map[string]bool, len(specs))
 	unsupportedCount := make([]int, len(specs))
 	unsupportedPrompts := make([][]string, len(specs))
 	detours := make([]map[string]bool, len(specs))
@@ -865,10 +1108,25 @@ func runVC2x2Experiment(t *testing.T, cfg vc2x2Config, outDir string) vc2x2Exper
 		repeatedByConcept[i] = map[string]int{}
 		lastSittingPerfect[i] = map[string]bool{}
 		instructedConcepts[i] = map[string]bool{}
+		targetSkillUnseenInd[i] = map[string]int{}
+		for wc := range specs[i].weaknesses {
+			targetSkillUnseenInd[i][wc] = 0
+		}
+		seenNonIndPrompts[i] = map[string]map[string]bool{}
 		detours[i] = map[string]bool{}
 		missCounts[i] = map[string]int{}
 		placementKnown[i] = map[string]bool{}
 		seenExclude[i] = map[string][]string{}
+	}
+
+	normPrompt := func(q string) string {
+		return strings.Join(strings.Fields(strings.ToLower(strings.TrimSpace(q))), " ")
+	}
+	markSeenNonInd := func(idx int, cid, q string) {
+		if seenNonIndPrompts[idx][cid] == nil {
+			seenNonIndPrompts[idx][cid] = map[string]bool{}
+		}
+		seenNonIndPrompts[idx][cid][normPrompt(q)] = true
 	}
 
 	drainEffects := func() {
@@ -879,6 +1137,8 @@ func runVC2x2Experiment(t *testing.T, cfg vc2x2Config, outDir string) vc2x2Exper
 		}
 	}
 
+	// Day-based error expiry is a scripted response model for testing adaptive routing,
+	// not proof that a real human learner learned from a single exposure.
 	shouldTriggerWrong := func(idx, day int, cid, q, correctAns string) (string, bool) {
 		sp := specs[idx]
 		if sp.carelessD2 && day == 2 && !carelessUsed[idx] {
@@ -890,8 +1150,6 @@ func runVC2x2Experiment(t *testing.T, cfg vc2x2Config, outDir string) vc2x2Exper
 		if !sp.weaknesses[cid] {
 			return "", false
 		}
-		// Developing/typical learners make at most 2 structurally-triggered mistakes
-		// per weak concept during early Days 1-2 (Day 1-3 for tables) before learning it.
 		limit := 2
 		maxDay := 2
 		if cid == "arith.mult.tables" {
@@ -911,14 +1169,25 @@ func runVC2x2Experiment(t *testing.T, cfg vc2x2Config, outDir string) vc2x2Exper
 		return "", false
 	}
 
-	recordIndCheck := func(idx, day int, cid string, correct bool) {
+	recordIndCheck := func(idx, day int, cid, q string, correct bool) {
 		indChecks[idx]++
 		if firstIndDay[idx] == 0 {
 			firstIndDay[idx] = day
 			firstIndItem[idx] = totalPostDiagItems[idx]
 		}
-		if correct && instructedConcepts[idx][cid] {
-			freshIndAfterInst[idx]++
+		seenBefore := seenNonIndPrompts[idx][cid] != nil && seenNonIndPrompts[idx][cid][normPrompt(q)]
+		if seenBefore {
+			repeatedPromptInd[idx]++
+			return
+		}
+		if correct {
+			unseenCorrectInd[idx]++
+			if instructedConcepts[idx][cid] {
+				unseenCorrectAfterInst[idx]++
+			}
+			if _, isTarget := targetSkillUnseenInd[idx][cid]; isTarget {
+				targetSkillUnseenInd[idx][cid]++
+			}
 		}
 	}
 
@@ -978,10 +1247,9 @@ func runVC2x2Experiment(t *testing.T, cfg vc2x2Config, outDir string) vc2x2Exper
 						unsupportedPrompts[idx] = append(unsupportedPrompts[idx], fmt.Sprintf("diag %s: %s", cid, question))
 						ans = "0"
 					} else if sp.weaknesses[cid] {
+						// Strictly structural misconception only — never fall back to careless n-1
+						// on a prompt that does not trigger the misconception (e.g. no-carry 15 + 21).
 						if wrong, trig := vcStructuralMisconception(cid, question, ans, false); trig {
-							ans = wrong
-							wantMiss = true
-						} else if wrong, trig := vcStructuralMisconception(cid, question, ans, true); trig {
 							ans = wrong
 							wantMiss = true
 						}
@@ -994,6 +1262,7 @@ func runVC2x2Experiment(t *testing.T, cfg vc2x2Config, outDir string) vc2x2Exper
 					if c != 200 {
 						t.Fatalf("%s %s diagnostic answer failed (%d): %s", cfg.Code, sp.alias, c, raw)
 					}
+					markSeenNonInd(idx, cid, question)
 					diagProbes[idx]++
 					subByDay[idx][day-1]++
 					correct, _ := resp["correct"].(bool)
@@ -1063,7 +1332,7 @@ func runVC2x2Experiment(t *testing.T, cfg vc2x2Config, outDir string) vc2x2Exper
 					if !wantMiss && !correct {
 						t.Fatalf("%s %s review grading mismatch on %s (%q): ans=%s resp=%s", cfg.Code, sp.alias, rcid, rq, ans, raw)
 					}
-					recordIndCheck(idx, day, rcid, correct)
+					recordIndCheck(idx, day, rcid, rq, correct)
 					if done, _ := resp["done"].(bool); done {
 						doneAny = true
 						break
@@ -1126,7 +1395,7 @@ func runVC2x2Experiment(t *testing.T, cfg vc2x2Config, outDir string) vc2x2Exper
 					if !wantMiss && !correct {
 						t.Fatalf("%s %s quiz grading mismatch on %s (%q): ans=%s resp=%s", cfg.Code, sp.alias, cid, question, ans, raw)
 					}
-					recordIndCheck(idx, day, cid, correct)
+					recordIndCheck(idx, day, cid, question, correct)
 					if done, _ := resp["done"].(bool); done {
 						quizDone = true
 						break
@@ -1145,7 +1414,6 @@ func runVC2x2Experiment(t *testing.T, cfg vc2x2Config, outDir string) vc2x2Exper
 
 			// 4. Native Lantern Observatory practice.
 			if (nextKind == "learn" || nextKind == "practice") && nextCID == productConcept {
-				instructedConcepts[idx][productConcept] = true
 				if lastSittingPerfect[idx][productConcept] {
 					repeatedAfterPerfect[idx]++
 					repeatedByConcept[idx][productConcept]++
@@ -1173,6 +1441,7 @@ func runVC2x2Experiment(t *testing.T, cfg vc2x2Config, outDir string) vc2x2Exper
 					ans, ok := vcNativeSolveLanternStep(lStep, promptStr, int(rowsF), int(widthF))
 					if !ok {
 						unsupportedCount[idx]++
+						unsupportedPrompts[idx] = append(unsupportedPrompts[idx], fmt.Sprintf("lantern %s: %s", lStep, promptStr))
 						break
 					}
 					wantMiss := false
@@ -1191,6 +1460,8 @@ func runVC2x2Experiment(t *testing.T, cfg vc2x2Config, outDir string) vc2x2Exper
 					if c != 200 {
 						t.Fatalf("%s %s lantern submit failed (%d): %s", cfg.Code, sp.alias, c, raw)
 					}
+					instructedConcepts[idx][productConcept] = true
+					markSeenNonInd(idx, productConcept, promptStr)
 					subByDay[idx][day-1]++
 					dayPostDiagItems++
 					totalPostDiagItems[idx]++
@@ -1216,7 +1487,6 @@ func runVC2x2Experiment(t *testing.T, cfg vc2x2Config, outDir string) vc2x2Exper
 					repeatedAfterPerfect[idx]++
 					repeatedByConcept[idx][nextCID]++
 				}
-				instructedConcepts[idx][nextCID] = true
 				c, kpBody, _ := vcHTTP(t, h.mux, st.Token, http.MethodGet, "/api/lessons/"+url.PathEscape(nextCID)+"/kp", "")
 				totalKPs := 1
 				if c == 200 {
@@ -1273,6 +1543,8 @@ func runVC2x2Experiment(t *testing.T, cfg vc2x2Config, outDir string) vc2x2Exper
 						if c != 200 {
 							t.Fatalf("%s %s study answer %s failed (%d): %s", cfg.Code, sp.alias, nextCID, c, raw)
 						}
+						instructedConcepts[idx][nextCID] = true
+						markSeenNonInd(idx, nextCID, question)
 						subByDay[idx][day-1]++
 						dayPostDiagItems++
 						totalPostDiagItems[idx]++
@@ -1329,20 +1601,42 @@ func runVC2x2Experiment(t *testing.T, cfg vc2x2Config, outDir string) vc2x2Exper
 		}
 	}
 
-	// Verify reopen zero drift & parent report fidelity across all 3 learners.
+	// Snapshot exact pre-reopen state (weekly.next, every progress row and every topic status)
+	// so reopen parity compares actual values rather than row counts alone.
+	snapshotExport := func(body map[string]any) (string, string, string) {
+		w, _ := body["weekly"].(map[string]any)
+		wnext, _ := w["next"].(string)
+		d, _ := body["diagnostics"].(map[string]any)
+		pList, _ := d["progress"].([]any)
+		var progLines []string
+		for _, item := range pList {
+			if pm, ok := item.(map[string]any); ok {
+				progLines = append(progLines, fmt.Sprintf("%v|%v|%v|%v", pm["concept_id"], pm["status"], pm["streak"], pm["attempts"]))
+			}
+		}
+		sort.Strings(progLines)
+		var topicLines []string
+		if topics, ok := body["topics"].([]any); ok {
+			for _, item := range topics {
+				if tm, ok := item.(map[string]any); ok {
+					topicLines = append(topicLines, fmt.Sprintf("%v|%v", tm["concept_id"], tm["status"]))
+				}
+			}
+		}
+		sort.Strings(topicLines)
+		return wnext, strings.Join(progLines, "\n"), strings.Join(topicLines, "\n")
+	}
+
 	preNext := make([]string, len(specs))
-	preProg := make([]int, len(specs))
+	preProgSnap := make([]string, len(specs))
+	preTopicSnap := make([]string, len(specs))
 	for idx, st := range ids {
 		c, body, raw := vcHTTP(t, h.mux, ownerTok, http.MethodPost, "/api/admin/lantern/controls",
 			fmt.Sprintf(`{"student_id":%q,"action":"export"}`, st.ID))
 		if c != 200 {
 			t.Fatalf("%s pre-reopen export failed (%d): %s", cfg.Code, c, raw)
 		}
-		w, _ := body["weekly"].(map[string]any)
-		preNext[idx], _ = w["next"].(string)
-		d, _ := body["diagnostics"].(map[string]any)
-		p, _ := d["progress"].([]any)
-		preProg[idx] = len(p)
+		preNext[idx], preProgSnap[idx], preTopicSnap[idx] = snapshotExport(body)
 	}
 	h.db.Close()
 	h = nil
@@ -1367,15 +1661,16 @@ func runVC2x2Experiment(t *testing.T, cfg vc2x2Config, outDir string) vc2x2Exper
 			t.Fatal(err)
 		}
 		atts := mustAttempts(t, h.db, st.ID)
-		indByConcept := map[string]int{}
+		// Count ONLY non-diagnostic independent (quiz/review) correct answers when auditing
+		// demonstrated/retained status claims.
+		indQuizRevByConcept := map[string]int{}
 		for _, a := range atts {
-			if a.Correct && (a.Source == "quiz" || a.Source == "review" || a.Source == "diagnostic") {
-				indByConcept[a.ConceptID]++
+			if a.Correct && (a.Source == "quiz" || a.Source == "review") {
+				indQuizRevByConcept[a.ConceptID]++
 			}
 		}
 
-		w, _ := body["weekly"].(map[string]any)
-		wnext, _ := w["next"].(string)
+		wnext, postProgSnap, postTopicSnap := snapshotExport(body)
 		d, _ := body["diagnostics"].(map[string]any)
 		pList, _ := d["progress"].([]any)
 		masteredCount := 0
@@ -1386,10 +1681,21 @@ func runVC2x2Experiment(t *testing.T, cfg vc2x2Config, outDir string) vc2x2Exper
 		}
 		rec, _ := d["recommendation"].(map[string]any)
 		prim, _ := rec["primary"].(map[string]any)
-		zeroDrift := wnext == preNext[idx] && len(pList) == preProg[idx]
-		nextMatch := wnext != "" && ((prim != nil && prim["kind"] != "") || strings.Contains(wnext, "Resume the saved check"))
+		reopenExactParity := wnext == preNext[idx] && postProgSnap == preProgSnap[idx] && postTopicSnap == preTopicSnap[idx]
+		nextConsistent := false
+		if wnext != "" {
+			if strings.Contains(wnext, "Resume the saved check") {
+				nextConsistent = prim == nil
+			} else if prim != nil {
+				pTitle, _ := prim["concept_title"].(string)
+				pKind, _ := prim["kind"].(string)
+				nextConsistent = (pTitle != "" && strings.Contains(wnext, pTitle)) ||
+					(pKind == "review" && strings.Contains(strings.ToLower(wnext), "review")) ||
+					(pKind == "mastery_check" && strings.Contains(strings.ToLower(wnext), "check"))
+			}
+		}
 
-		noInflated := true
+		zeroInflated := true
 		var demoTopics []string
 		if topics, ok := body["topics"].([]any); ok {
 			for _, item := range topics {
@@ -1398,8 +1704,8 @@ func runVC2x2Experiment(t *testing.T, cfg vc2x2Config, outDir string) vc2x2Exper
 				cid, _ := tm["concept_id"].(string)
 				if stStr == "demonstrated" || stStr == "retained" {
 					demoTopics = append(demoTopics, cid)
-					if indByConcept[cid] == 0 {
-						noInflated = false
+					if indQuizRevByConcept[cid] == 0 {
+						zeroInflated = false
 					}
 				}
 			}
@@ -1424,32 +1730,39 @@ func runVC2x2Experiment(t *testing.T, cfg vc2x2Config, outDir string) vc2x2Exper
 		sort.Strings(detList)
 
 		metrics[idx] = vc2x2LearnerMetrics{
-			Alias:                    sp.alias,
-			Profile:                  sp.profile,
-			DiagProbes:               diagProbes[idx],
-			EarnedXP:                 xp,
-			SubByDay:                 subByDay[idx],
-			LessonsCompleted:         lessonsCompleted[idx],
-			QuizzesCompleted:         quizzesCompleted[idx],
-			ReviewsCompleted:         reviewsCompleted[idx],
-			IndependentChecks:        indChecks[idx],
-			FirstIndDay:              firstIndDay[idx],
-			FirstIndItem:             firstIndItem[idx],
-			RepeatedAfterPerfect:     repeatedAfterPerfect[idx],
-			RepeatedConcepts:         repeatedByConcept[idx],
-			KnownMaterialItems:       knownMaterialItems[idx],
-			WeaknessesInstructed:     weakInst,
-			WeaknessesUnreached:      weakUnreach,
-			FreshIndAfterInstruction: freshIndAfterInst[idx],
-			MasteredConceptsCount:    masteredCount,
-			UnsupportedCount:         unsupportedCount[idx],
-			UnsupportedPrompts:       unsupportedPrompts[idx],
-			Detours:                  detList,
-			ReportNextMatchesPrimary: nextMatch,
-			ReportReopenZeroDrift:    zeroDrift,
-			ReportNoInflatedClaims:   noInflated,
-			ReportedDemonstrated:     demoTopics,
-			WeeklyNext:               wnext,
+			Alias:                       sp.alias,
+			Profile:                     sp.profile,
+			Incomplete:                  unsupportedCount[idx] > 0,
+			DiagProbes:                  diagProbes[idx],
+			PostDiagItems:               totalPostDiagItems[idx],
+			TotalSubmittedItems:         diagProbes[idx] + totalPostDiagItems[idx],
+			EarnedXP:                    xp,
+			SubByDay:                    subByDay[idx],
+			LessonsCompleted:            lessonsCompleted[idx],
+			QuizzesCompleted:            quizzesCompleted[idx],
+			ReviewsCompleted:            reviewsCompleted[idx],
+			IndependentChecks:           indChecks[idx],
+			UnseenCorrectIndChecks:      unseenCorrectInd[idx],
+			RepeatedPromptIndChecks:     repeatedPromptInd[idx],
+			FirstIndDay:                 firstIndDay[idx],
+			FirstIndItem:                firstIndItem[idx],
+			RepeatAfterPerfectFriction:  repeatedAfterPerfect[idx],
+			RepeatedConcepts:            repeatedByConcept[idx],
+			KnownMaterialItems:          knownMaterialItems[idx],
+			WeaknessesInstructed:        weakInst,
+			WeaknessesUnreached:         weakUnreach,
+			UnseenCorrectAfterInst:      unseenCorrectAfterInst[idx],
+			TargetSkillUnseenIndChecks:  targetSkillUnseenInd[idx],
+			MasteredConceptsCount:       masteredCount,
+			UnsupportedCount:            unsupportedCount[idx],
+			UnsupportedPrompts:          unsupportedPrompts[idx],
+			Detours:                     detList,
+			ReportReopenExactParity:     reopenExactParity,
+			ReportNextConsistent:        nextConsistent,
+			ReportZeroInflatedStatus:    zeroInflated,
+			DemonstratedOrRetainedCount: len(demoTopics),
+			ReportedDemonstrated:        demoTopics,
+			WeeklyNext:                  wnext,
 		}
 	}
 
@@ -1457,17 +1770,33 @@ func runVC2x2Experiment(t *testing.T, cfg vc2x2Config, outDir string) vc2x2Exper
 }
 
 // TestGrade4VirtualClassroom2x2Experiments runs the four controlled Week 1
-// experiments (A baseline, B 15-minute duration, C multi-domain placement,
-// D combined) against the UNMODIFIED native Mathua engine with structurally
-// triggered learner misconceptions.
+// experiments (A baseline 3 tasks/day, B 18 post-diag items/day budget,
+// C 3 tasks/day + multi-domain placement, D 18 post-diag items/day + multi-domain)
+// against the UNMODIFIED native Mathua engine with strictly structural learner
+// misconceptions (no careless fallback on non-triggering prompts).
 func TestGrade4VirtualClassroom2x2Experiments(t *testing.T) {
+	// Pin Grade 4 diagnostic scope guard: out-of-scope concepts must still return 400.
+	guardHost := openVCHost(t, filepath.Join(t.TempDir(), "guard.db"))
+	defer guardHost.db.Close()
+	gc, gb, graw := vcHTTP(t, guardHost.mux, "", http.MethodPost, "/api/auth/guest", `{"name":"GuardCheck"}`)
+	if gc != 200 {
+		t.Fatalf("guard guest failed (%d): %s", gc, graw)
+	}
+	gtok, _ := gb["token"].(string)
+	for _, badBody := range []string{`{"concept_ids":["calc.deriv"]}`, `{"concept_ids":["arith.mult.double","arith.neg.number_line"]}`} {
+		bc, _, braw := vcHTTP(t, guardHost.mux, gtok, http.MethodPost, "/api/goal/diagnostic", badBody)
+		if bc != http.StatusBadRequest {
+			t.Fatalf("out-of-scope diagnostic %s returned %d, want 400: %s", badBody, bc, braw)
+		}
+	}
+
 	outDir := os.Getenv("VIRTUAL_CLASSROOM_2X2_OUT")
 	multiDomain := []string{"arith.mult.double", "arith.sub.zeros", "arith.round.thousands", "frac.ops.compare"}
 	configs := []vc2x2Config{
 		{Code: "A", Label: "Baseline (3 tasks/day, mult placement)", MaxTasksPerDay: 3, DailyItemBudget: 0, PlacementGoals: []string{"arith.mult.double"}},
-		{Code: "B", Label: "Realistic duration (15 min / 18 items/day, mult placement)", MaxTasksPerDay: 12, DailyItemBudget: 18, PlacementGoals: []string{"arith.mult.double"}},
-		{Code: "C", Label: "Broader placement (3 tasks/day, multi-domain placement)", MaxTasksPerDay: 3, DailyItemBudget: 0, PlacementGoals: multiDomain},
-		{Code: "D", Label: "Combined (15 min / 18 items/day, multi-domain placement)", MaxTasksPerDay: 12, DailyItemBudget: 18, PlacementGoals: multiDomain},
+		{Code: "B", Label: "Higher item budget (18 post-diag items/day + task completion, mult placement)", MaxTasksPerDay: 12, DailyItemBudget: 18, PlacementGoals: []string{"arith.mult.double"}},
+		{Code: "C", Label: "Broader placement (3 tasks/day, 4-domain placement)", MaxTasksPerDay: 3, DailyItemBudget: 0, PlacementGoals: multiDomain},
+		{Code: "D", Label: "Combined (18 post-diag items/day + task completion, 4-domain placement)", MaxTasksPerDay: 12, DailyItemBudget: 18, PlacementGoals: multiDomain},
 	}
 
 	results := make([]vc2x2ExperimentResult, 0, len(configs))
@@ -1479,15 +1808,17 @@ func TestGrade4VirtualClassroom2x2Experiments(t *testing.T) {
 			if len(m.Detours) > 0 {
 				t.Fatalf("Exp %s %s had out-of-scope detours: %v", cfg.Code, m.Alias, m.Detours)
 			}
-			if !m.ReportReopenZeroDrift || !m.ReportNextMatchesPrimary || !m.ReportNoInflatedClaims {
-				t.Fatalf("Exp %s %s report fidelity failure: drift=%v next=%v inflated=%v",
-					cfg.Code, m.Alias, m.ReportReopenZeroDrift, m.ReportNextMatchesPrimary, m.ReportNoInflatedClaims)
+			if !m.ReportReopenExactParity || !m.ReportNextConsistent || !m.ReportZeroInflatedStatus {
+				t.Fatalf("Exp %s %s report check failure: reopenParity=%v nextConsistent=%v zeroInflated=%v (next=%q)",
+					cfg.Code, m.Alias, m.ReportReopenExactParity, m.ReportNextConsistent, m.ReportZeroInflatedStatus, m.WeeklyNext)
 			}
-			t.Logf("  %s | diag=%d xp=%d lessons=%d quizzes=%d reviews=%d ind=%d (firstD=%d@#%d) repeatAfter100%%=%d (%v) knownItems=%d weakInst=%v weakMiss=%v freshIndAfterInst=%d mastered=%d unsup=%d",
-				m.Alias, m.DiagProbes, m.EarnedXP, m.LessonsCompleted, m.QuizzesCompleted, m.ReviewsCompleted,
-				m.IndependentChecks, m.FirstIndDay, m.FirstIndItem, m.RepeatedAfterPerfect, m.RepeatedConcepts,
+			t.Logf("  %s | incomplete=%v diag=%d postDiag=%d total=%d xp=%d lessons=%d quizzes=%d reviews=%d indAll=%d unseenOK=%d repeatPrompt=%d (firstD=%d@#%d) frictionRepeat100%%=%d knownItems=%d weakInst=%v weakMiss=%v targetUnseenInd=%v demoOrRet=%d unsup=%d",
+				m.Alias, m.Incomplete, m.DiagProbes, m.PostDiagItems, m.TotalSubmittedItems, m.EarnedXP,
+				m.LessonsCompleted, m.QuizzesCompleted, m.ReviewsCompleted,
+				m.IndependentChecks, m.UnseenCorrectIndChecks, m.RepeatedPromptIndChecks,
+				m.FirstIndDay, m.FirstIndItem, m.RepeatAfterPerfectFriction,
 				m.KnownMaterialItems, m.WeaknessesInstructed, m.WeaknessesUnreached,
-				m.FreshIndAfterInstruction, m.MasteredConceptsCount, m.UnsupportedCount)
+				m.TargetSkillUnseenIndChecks, m.DemonstratedOrRetainedCount, m.UnsupportedCount)
 			if len(m.UnsupportedPrompts) > 0 {
 				limit := len(m.UnsupportedPrompts)
 				if limit > 3 {
