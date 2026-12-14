@@ -790,7 +790,7 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 			return ""
 		}
 		var a, b int
-		var isMissing bool
+		var isMissing, isWord bool
 		if m := g4SubZerosDirectRe.FindStringSubmatch(question); m != nil {
 			a, _ = strconv.Atoi(strings.ReplaceAll(m[1], ",", ""))
 			b, _ = strconv.Atoi(strings.ReplaceAll(m[2], ",", ""))
@@ -801,6 +801,7 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 		} else if m := g4SubZerosWordRe.FindStringSubmatch(question); m != nil {
 			a, _ = strconv.Atoi(strings.ReplaceAll(m[1], ",", ""))
 			b, _ = strconv.Atoi(strings.ReplaceAll(m[2], ",", ""))
+			isWord = true
 		}
 		if a <= 0 || b <= 0 || a-b != exp {
 			return ""
@@ -809,7 +810,10 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 			if isMissing {
 				return fmt.Sprintf("If you added %d + %d, remember to subtract the known part from %d instead (%d − %d).", a, b, a, a, b)
 			}
-			return fmt.Sprintf("If you added %d + %d, check the minus sign — subtract %d − %d instead.", a, b, a, b)
+			if isWord {
+				return fmt.Sprintf("If you added %d and %d, ask: how much more would bring the amount raised to the goal? Subtract %d from %d.", a, b, b, a)
+			}
+			return fmt.Sprintf("If you added %d and %d, notice the question asks for %d minus %d. Subtract %d from %d instead.", a, b, a, b, b, a)
 		}
 		// Flip-digits trap: subtracting smaller digit from larger in each column without trading.
 		absDiff := func(x, y int) int {

@@ -319,7 +319,7 @@ function RoundThousandsNumberLine({
       <p className="font-mono text-[11px] text-[#cfe4ff]">
         {locked
           ? relationCaption
-          : `Compare ${formatComma(n)} with the midpoint ${formatComma(mid)}: pick below, at or above, then enter the nearest 1,000 below.`}
+          : `Compare ${formatComma(n)} with the midpoint ${formatComma(mid)}. Choose below, at or above the midpoint. Type the rounded number in the answer box.`}
       </p>
       <svg
         viewBox={`0 0 ${W} ${H}`}

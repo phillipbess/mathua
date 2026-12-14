@@ -104,7 +104,10 @@ describe('PlaceValuePracticeVisual (Stage 2 Slice 2)', () => {
         fadeReference={false}
       />,
     )
-    expect(screen.getByTestId('round-thousands-workbench')).toBeTruthy()
+    const wb = screen.getByTestId('round-thousands-workbench')
+    expect(wb).toBeTruthy()
+    expect(wb.textContent).toContain('Choose below, at or above the midpoint. Type the rounded number in the answer box.')
+    expect(wb.textContent).not.toContain('nearest 1,000 below')
     // No pre-plotted dot before Check; learner chooses below, at or above midpoint.
     expect(container.querySelector('[data-testid="round-exact-dot"]')).toBeNull()
     expect(screen.getByTestId('round-region-below').textContent).toBe('Below 5,500')
