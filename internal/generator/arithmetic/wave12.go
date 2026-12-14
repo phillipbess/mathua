@@ -60,6 +60,9 @@ func (g *w12Gen) Generate(ctx generator.GeneratorContext) generator.Problem {
 	case "add_three":
 		return w12AddThree(kp)
 	case "add_four":
+		if ctx.Grade4 && ctx.KPOrdinal == 0 {
+			return w12AddFour(0, true)
+		}
 		return w12AddFour(kp, ctx.Grade4)
 	case "add_regroup":
 		return w12AddRegroup(kp)
@@ -229,7 +232,7 @@ func w12AddFour(kp int, g4 bool) generator.Problem {
 			}
 			expl := fmt.Sprintf("Add column by column from right to left: ones %d + %d = %d, tens %d + %d + %d = %d, hundreds %d + %d + %d = %d, %s. Exact sum: %d (close to the hundreds estimate %d + %d = %d).",
 				oa, ob, oS, ta, tb, c1, tS, ha, hb, c2, hS, kNote, sum, estA, estB, est)
-			return w12P(kp, fmt.Sprintf("What is %d + %d? (enter a number)", a, b), strconv.Itoa(sum), expl, f)
+			return w12P(mode, fmt.Sprintf("What is %d + %d? (enter a number)", a, b), strconv.Itoa(sum), expl, f)
 		}
 	}
 	switch kp {

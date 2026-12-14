@@ -682,6 +682,18 @@ func TestGrade4VirtualClassroomNativeWeek1(t *testing.T) {
 	attBefore := make([]int, len(policies))
 	attAfter := make([]int, len(policies))
 
+	// drainNativeEffects mirrors production cmd/mathua/main.go:489-500, draining
+	// queued study_answer_effects (weakness propagation, provisional fallback,
+	// remedial queue and implicit credit) so the test host reaches the exact same
+	// settled SQLite state as production mathua.exe before recommendations and exports.
+	drainNativeEffects := func() {
+		for round := 0; round < 5; round++ {
+			if err := h.app.eng.ProcessStudyEffects("", 200); err != nil {
+				t.Fatalf("ProcessStudyEffects failed: %v", err)
+			}
+		}
+	}
+
 	// runOneDay executes up to 3 complete native assignments strictly following GET /api/next,
 	// honoring real LearnStepper section completion (2 consecutive correct per KP) instead of
 	// re-selecting after a single KP1 item.
@@ -818,6 +830,12 @@ func TestGrade4VirtualClassroomNativeWeek1(t *testing.T) {
 					rcid, _ := qObj["concept_id"].(string)
 					rq, _ := qObj["question"].(string)
 					attID, _ := qObj["attempt_id"].(string)
+					if rcid == "arith.add.four_digit" {
+						lowQ := strings.ToLower(rq)
+						if strings.Contains(lowQ, "round") || strings.Contains(lowQ, "estimate") || strings.Contains(lowQ, "trade") || strings.Contains(lowQ, "columns") {
+							t.Fatalf("%s native review for arith.add.four_digit served non-exact prompt: %q", pol.alias, rq)
+						}
+					}
 					ans, ok := vcPureSolve(rcid, rq)
 					unsupported := false
 					wantMiss := false
@@ -862,6 +880,7 @@ func TestGrade4VirtualClassroomNativeWeek1(t *testing.T) {
 					}
 					qObj, _ = resp["next_question"].(map[string]any)
 				}
+				drainNativeEffects()
 				if reviewDone {
 					reviewsCompleted[idx]++
 					markCompleted()
@@ -945,6 +964,7 @@ func TestGrade4VirtualClassroomNativeWeek1(t *testing.T) {
 					question, _ = resp["question"].(string)
 					workID, _ = resp["work_id"].(string)
 				}
+				drainNativeEffects()
 				if quizDone {
 					quizzesCompleted[idx]++
 					markCompleted()
@@ -1046,6 +1066,7 @@ func TestGrade4VirtualClassroomNativeWeek1(t *testing.T) {
 				stoppedByUnsupported := false
 				for kpOrd := 1; kpOrd <= totalKPs; kpOrd++ {
 					consec := 0
+					exhausted := false
 					for qTry := 1; qTry <= 4 && consec < 2; qTry++ {
 						qURL := fmt.Sprintf("/api/lessons/%s/practice?count=1&kp_ordinal=%d", url.PathEscape(nextCID), kpOrd)
 						for _, ex := range seenExcludeByStudent[idx][nextCID] {
@@ -1058,6 +1079,7 @@ func TestGrade4VirtualClassroomNativeWeek1(t *testing.T) {
 						qs, _ := pBody["questions"].([]any)
 						if len(qs) == 0 {
 							// Matches LearnStepper.tsx advanceSection('exhausted').
+							exhausted = true
 							break
 						}
 						qObj, _ := qs[0].(map[string]any)
@@ -1110,7 +1132,18 @@ func TestGrade4VirtualClassroomNativeWeek1(t *testing.T) {
 					if stoppedByUnsupported {
 						break
 					}
+					// Distinguish hitting the 4-try safety cap from genuine 2-in-a-row or exhaustion.
+					if consec < 2 && !exhausted {
+						lessonComplete = false
+						actionsByStudent[idx] = append(actionsByStudent[idx], vcNativeAction{
+							Day: day, Step: step, NextKind: nextKind, NextConcept: nextCID, NextReason: nextReason,
+							Endpoint: "/api/study/answer", ConceptID: nextCID, MatchesNext: true,
+							Note: fmt.Sprintf("kp=%d/%d hit 4-try safety cap without 2-in-a-row or exhaustion", kpOrd, totalKPs),
+						})
+						break
+					}
 				}
+				drainNativeEffects()
 				if lessonComplete {
 					lessonsCompleted[idx]++
 					markCompleted()
@@ -1134,6 +1167,7 @@ func TestGrade4VirtualClassroomNativeWeek1(t *testing.T) {
 		for idx := range policies {
 			runOneDay(idx, day)
 		}
+		drainNativeEffects()
 		if day == 2 {
 			for idx, st := range ids {
 				xp, _, err := h.db.GetXP(st.ID)
@@ -1147,6 +1181,7 @@ func TestGrade4VirtualClassroomNativeWeek1(t *testing.T) {
 			h = nil
 			shiftHouseholdDays(t, dbPath, 24*time.Hour)
 			h = openVCHost(t, dbPath)
+			drainNativeEffects()
 			for idx, st := range ids {
 				xp, _, err := h.db.GetXP(st.ID)
 				if err != nil {
@@ -1161,6 +1196,41 @@ func TestGrade4VirtualClassroomNativeWeek1(t *testing.T) {
 			}
 		} else if day < 5 {
 			shiftHouseholdDays(t, dbPath, 24*time.Hour)
+		}
+	}
+
+	// Verify settled state survives a clean reopen + startup outbox drain with zero drift.
+	preReopenNext := make([]string, len(policies))
+	preReopenProgCount := make([]int, len(policies))
+	for idx, st := range ids {
+		code, body, raw := vcHTTP(t, h.mux, ownerTok, http.MethodPost, "/api/admin/lantern/controls",
+			fmt.Sprintf(`{"student_id":%q,"action":"export"}`, st.ID))
+		if code != 200 {
+			t.Fatalf("pre-reopen export %d failed (%d): %s", idx, code, raw)
+		}
+		w, _ := body["weekly"].(map[string]any)
+		preReopenNext[idx], _ = w["next"].(string)
+		d, _ := body["diagnostics"].(map[string]any)
+		prog, _ := d["progress"].([]any)
+		preReopenProgCount[idx] = len(prog)
+	}
+	h.db.Close()
+	h = nil
+	h = openVCHost(t, dbPath)
+	drainNativeEffects()
+	for idx, st := range ids {
+		code, body, raw := vcHTTP(t, h.mux, ownerTok, http.MethodPost, "/api/admin/lantern/controls",
+			fmt.Sprintf(`{"student_id":%q,"action":"export"}`, st.ID))
+		if code != 200 {
+			t.Fatalf("post-reopen export %d failed (%d): %s", idx, code, raw)
+		}
+		w, _ := body["weekly"].(map[string]any)
+		gotNext, _ := w["next"].(string)
+		d, _ := body["diagnostics"].(map[string]any)
+		prog, _ := d["progress"].([]any)
+		if gotNext != preReopenNext[idx] || len(prog) != preReopenProgCount[idx] {
+			t.Fatalf("%s drifted across settled reopen: next %q->%q progress %d->%d",
+				policies[idx].alias, preReopenNext[idx], gotNext, preReopenProgCount[idx], len(prog))
 		}
 	}
 

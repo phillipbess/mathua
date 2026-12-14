@@ -201,3 +201,40 @@ func TestWave12Diversity(t *testing.T) {
 		}
 	}
 }
+
+func TestWave12Grade4AddFourKP0AlwaysExactSum(t *testing.T) {
+	reg := generator.NewRegistry()
+	registerWave12(reg)
+	gen, err := reg.Get("arith.add.four_digit")
+	if err != nil {
+		t.Fatalf("arith.add.four_digit not registered: %v", err)
+	}
+	for i := 0; i < 300; i++ {
+		p := gen.Generate(generator.GeneratorContext{Grade4: true, KPOrdinal: 0, Difficulty: 0.5})
+		low := strings.ToLower(p.Question)
+		if strings.Contains(low, "round") || strings.Contains(low, "estimate") || strings.Contains(low, "trade") || strings.Contains(low, "columns") {
+			t.Fatalf("draw %d: Grade 4 KP0 arith.add.four_digit served non-exact prompt: %q", i, p.Question)
+		}
+		if p.KPOrdinal != 1 {
+			t.Fatalf("draw %d: Grade 4 KP0 arith.add.four_digit KPOrdinal=%d, want 1", i, p.KPOrdinal)
+		}
+	}
+	// Verify KP 2 (trade count) and KP 3 (estimate) remain intact for Grade 4 practice sections.
+	p2 := gen.Generate(generator.GeneratorContext{Grade4: true, KPOrdinal: 2, Difficulty: 0.5})
+	if !strings.Contains(strings.ToLower(p2.Question), "trade") {
+		t.Fatalf("Grade 4 KP2 expected trade count prompt, got %q", p2.Question)
+	}
+	p3 := gen.Generate(generator.GeneratorContext{Grade4: true, KPOrdinal: 3, Difficulty: 0.5})
+	if !strings.Contains(strings.ToLower(p3.Question), "round") {
+		t.Fatalf("Grade 4 KP3 expected rounding estimate prompt, got %q", p3.Question)
+	}
+	// Verify flag-off KP0 preserves upstream mixed behavior across 300 draws.
+	seenKP := map[int]bool{}
+	for i := 0; i < 300; i++ {
+		p := gen.Generate(generator.GeneratorContext{Grade4: false, KPOrdinal: 0, Difficulty: 0.5})
+		seenKP[p.KPOrdinal] = true
+	}
+	if len(seenKP) < 3 {
+		t.Fatalf("flag-off KP0 expected all 3 KPs, got %v", seenKP)
+	}
+}
