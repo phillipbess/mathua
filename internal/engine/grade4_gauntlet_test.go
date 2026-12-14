@@ -41,6 +41,7 @@ var (
 	gauntletAllIntsRe       = regexp.MustCompile(`\b(\d+)\b`)
 	gauntletUnpairedRe      = regexp.MustCompile(`\bunpaired\b`)
 	gauntletPairWordRe      = regexp.MustCompile(`\b(?:pair|pairs|partner)\b`)
+	gauntletBillRe          = regexp.MustCompile(`\\?\$(\d+)\.00 bill`)
 )
 
 type gauntletMCItem struct {
@@ -237,6 +238,7 @@ func gauntletCheckPoolShortcuts(poolName string, items []gauntletMCItem) error {
 	moneyModalHits := 0
 	moneyModalTotal := 0
 	moneyOneModalHits := 0
+	moneyTwoSubtotalHits := 0
 	fwdTimeRanks := map[int]int{}
 	fwdTimeTotal := 0
 	bwdTimeRanks := map[int]int{}
@@ -328,6 +330,13 @@ func gauntletCheckPoolShortcuts(poolName string, items []gauntletMCItem) error {
 					if strings.Contains(lowStem, " and a ") || strings.Contains(lowStem, " and ") {
 						moneyTwoRanks[rank]++
 						moneyTwoTotal++
+						if bm := gauntletBillRe.FindStringSubmatch(it.Stem); bm != nil {
+							billDol, _ := strconv.Atoi(bm[1])
+							maxCents := int(math.Round(vals[len(vals)-1] * 100))
+							if billDol*100-maxCents == ansCents {
+								moneyTwoSubtotalHits++
+							}
+						}
 					} else {
 						moneyOneRanks[rank]++
 						moneyOneTotal++
@@ -472,6 +481,9 @@ func gauntletCheckPoolShortcuts(poolName string, items []gauntletMCItem) error {
 			if c == moneyTwoTotal {
 				return fmt.Errorf("%s pattern-hunter two-item money rank shortcut: rank %d won %d/%d items", poolName, rank, c, moneyTwoTotal)
 			}
+		}
+		if moneyTwoSubtotalHits == moneyTwoTotal {
+			return fmt.Errorf("%s pattern-hunter two-item money bill-minus-largest subtotal leak won %d/%d items", poolName, moneyTwoSubtotalHits, moneyTwoTotal)
 		}
 	}
 	if clockTotal >= 3 && float64(clockImp40Hits)/float64(clockTotal) >= 0.80 {
@@ -984,6 +996,16 @@ func TestGrade4GauntletMutationSelfTest(t *testing.T) {
 		t.Fatalf("mutation 4f (961a2ea6 unique parity-vocabulary cue shortcut) escaped gauntlet")
 	}
 
+	// Mutation 4g: Exact 2f87e95e two-item money subtotal-as-largest pool MUST fail.
+	subLeakMoneyPool := []gauntletMCItem{
+		{Stem: `A notebook costs \$2.35 and a pen costs \$1.40. Paid with a \$5.00 bill, how much change should be returned?`, Options: map[string]string{"A": `\$1.25`, "B": `\$0.25`, "C": `\$2.65`, "D": `\$3.75`}, Answer: `\$1.25`},
+		{Stem: `A lantern bulb costs \$3.80 and a battery costs \$2.50. Paid with a \$10.00 bill, how much change should be returned?`, Options: map[string]string{"A": `\$3.70`, "B": `\$4.30`, "C": `\$4.70`, "D": `\$6.30`}, Answer: `\$3.70`},
+		{Stem: `A map costs \$4.60 and a pouch costs \$3.15. Paid with a \$10.00 bill, how much change should be returned?`, Options: map[string]string{"A": `\$2.25`, "B": `\$0.25`, "C": `\$1.25`, "D": `\$7.75`}, Answer: `\$2.25`},
+	}
+	if err := gauntletCheckPoolShortcuts("2f87e95e-money-subtotal", subLeakMoneyPool); err == nil {
+		t.Fatalf("mutation 4g (2f87e95e two-item money bill-minus-largest subtotal leak) escaped gauntlet")
+	}
+
 	// Mutation 5: Copier bypass (accepting unchanged 8/7 or unevaluated 5 + 3 * 4).
 	brokenGrader := func(expected, submitted string) grader.Result {
 		return grader.Result{Correct: true, Score: 1}
@@ -1329,5 +1351,38 @@ func TestGrade4NightfallGauntlet(t *testing.T) {
 	if err := gauntletCheckNoOverlap(peKP1, peKP2); err != nil {
 		t.Fatalf("place.expanded KP 1/2: %v", err)
 	}
+
+	// Information-theoretic shared option-set invariance: hiding operands/prices
+	// leaves one identical 4-option set across all 3 distinct answer keys.
+	assertSharedOptionSet := func(conceptID string, kp int, filter func(string) bool) {
+		t.Helper()
+		optSets := map[string]bool{}
+		answers := map[string]bool{}
+		for i := 0; i < 60; i++ {
+			p, err := reg.GenerateContext(conceptID, generator.GeneratorContext{Seed: int64(98000 + kp*100 + i), KPOrdinal: kp})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if filter != nil && !filter(p.Question) {
+				continue
+			}
+			opts := generator.ChoiceOptions(p.Question)
+			vals := make([]string, 0, len(opts))
+			for _, v := range opts {
+				vals = append(vals, strings.TrimSpace(v))
+			}
+			sort.Strings(vals)
+			optSets[strings.Join(vals, " || ")] = true
+			answers[strings.TrimSpace(p.Answer)] = true
+		}
+		if len(optSets) != 1 || len(answers) != 3 {
+			t.Fatalf("%s KP %d expected 1 shared option set across 3 distinct keys, got %d option sets and %d keys", conceptID, kp, len(optSets), len(answers))
+		}
+	}
+	assertSharedOptionSet("arith.factor.even_odd", 2, nil)
+	assertSharedOptionSet("arith.factor.even_odd", 3, nil)
+	assertSharedOptionSet("arith.money.change", 2, func(q string) bool {
+		return strings.Contains(strings.ToLower(q), " and a ")
+	})
 	_ = engine.Engine{} // keep explicit package check
 }

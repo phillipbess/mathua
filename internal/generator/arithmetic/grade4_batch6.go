@@ -932,10 +932,10 @@ func grade4MoneyChangeProblem(kp int) generator.Problem {
 
 	items := []g4ArithChoice{
 		{
-			stem:        "A notebook costs \\$2.35 and a pen costs \\$1.40. Paid with a \\$5.00 bill, how much change should be returned?",
+			stem:        "A notebook costs \\$5.35 and a pen costs \\$3.40. Paid with a \\$10.00 bill, how much change should be returned?",
 			correct:     `\$1.25`,
-			distractors: [3]string{`\$0.25`, `\$2.65`, `\$3.75`},
-			explanation: "First add both items: \\$2.35 + \\$1.40 = \\$3.75. Count up to \\$5.00: +25 cents to \\$4.00, then +\\$1.00 to \\$5.00, giving \\$1.25.",
+			distractors: [3]string{`\$2.25`, `\$3.25`, `\$3.70`},
+			explanation: "First add both items: \\$5.35 + \\$3.40 = \\$8.75. Count up to \\$10.00: +25 cents to \\$9.00, then +\\$1.00 to \\$10.00, giving \\$1.25.",
 		},
 		{
 			stem:        "A compass costs \\$6.45. Paid with a \\$10.00 bill, how much change should be returned?",
@@ -946,7 +946,7 @@ func grade4MoneyChangeProblem(kp int) generator.Problem {
 		{
 			stem:        "A lantern bulb costs \\$3.80 and a battery costs \\$2.50. Paid with a \\$10.00 bill, how much change should be returned?",
 			correct:     `\$3.70`,
-			distractors: [3]string{`\$4.30`, `\$4.70`, `\$6.30`},
+			distractors: [3]string{`\$1.25`, `\$2.25`, `\$3.25`},
 			explanation: "Add both items first: \\$3.80 + \\$2.50 = \\$6.30. Count up to \\$10.00: +70 cents reaches \\$7.00, then +\\$3.00 reaches \\$10.00, giving \\$3.70.",
 		},
 		{
@@ -958,7 +958,7 @@ func grade4MoneyChangeProblem(kp int) generator.Problem {
 		{
 			stem:        "A map costs \\$4.60 and a pouch costs \\$3.15. Paid with a \\$10.00 bill, how much change should be returned?",
 			correct:     `\$2.25`,
-			distractors: [3]string{`\$0.25`, `\$1.25`, `\$7.75`},
+			distractors: [3]string{`\$1.25`, `\$3.25`, `\$3.70`},
 			explanation: "Add both items first: \\$4.60 + \\$3.15 = \\$7.75. Count up to \\$10.00: +25 cents reaches \\$8.00, then +\\$2.00 reaches \\$10.00, giving \\$2.25.",
 		},
 		{

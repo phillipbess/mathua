@@ -64,6 +64,14 @@ func grade4EvenOddProblem(kp int) generator.Problem {
 			strconv.Itoa(count),
 			"Tens always split into pairs, so check only the ones digit. "+summary)
 	case 2:
+		// Shared 4-option set across all three sum parity cases so hiding the
+		// operands makes all three cases indistinguishable (zero choice-only cue).
+		const (
+			sumOptOddOdd   = "Even, because both addends are odd and their two leftovers form a pair"
+			sumOptEvenEven = "Even, because both addends are even and already split cleanly into pairs"
+			sumOptEvenOdd  = "Odd, because one addend is even and one is odd, leaving 1 with no partner"
+			sumOptFalseOdd = "Odd, because adding two even addends or two odd addends always leaves 1 unpaired"
+		)
 		kind := rand.Intn(3) // 0: odd+odd, 1: even+even, 2: even+odd
 		a := 12 + rand.Intn(76)
 		b := 12 + rand.Intn(76)
@@ -76,13 +84,9 @@ func grade4EvenOddProblem(kp int) generator.Problem {
 				b++
 			}
 			return makeG4ArithChoice(kp, g4ArithChoice{
-				stem:    fmt.Sprintf("Without adding all the digits, is the sum %d + %d even or odd?", a, b),
-				correct: "Even, because the two leftovers form one more pair",
-				distractors: [3]string{
-					"Even, because every sum of two two-digit numbers splits into pairs",
-					"Odd, because each leftover stays unpaired when you add two odd numbers",
-					"Odd, because two odd ones digits cannot form a pair",
-				},
+				stem:        fmt.Sprintf("Without adding all the digits, is the sum %d + %d even or odd?", a, b),
+				correct:     sumOptOddOdd,
+				distractors: [3]string{sumOptEvenEven, sumOptEvenOdd, sumOptFalseOdd},
 				explanation: fmt.Sprintf("Both %d and %d are odd (1 left over each). Those two leftovers form a new pair, so %d + %d = %d is even.", a, b, a, b, a+b),
 			})
 		case 1:
@@ -93,13 +97,9 @@ func grade4EvenOddProblem(kp int) generator.Problem {
 				b++
 			}
 			return makeG4ArithChoice(kp, g4ArithChoice{
-				stem:    fmt.Sprintf("Without adding all the digits, is the sum %d + %d even or odd?", a, b),
-				correct: "Even, because both addends already split into pairs with 0 left over",
-				distractors: [3]string{
-					"Even, because every sum of two two-digit numbers always forms full pairs",
-					"Odd, because combining two sets of pairs leaves one unpaired single",
-					"Odd, because two even addends lose a partner when added together",
-				},
+				stem:        fmt.Sprintf("Without adding all the digits, is the sum %d + %d even or odd?", a, b),
+				correct:     sumOptEvenEven,
+				distractors: [3]string{sumOptOddOdd, sumOptEvenOdd, sumOptFalseOdd},
 				explanation: fmt.Sprintf("Both %d and %d are even (0 left over), so putting their pairs together leaves 0 left over: %d + %d = %d is even.", a, b, a, b, a+b),
 			})
 		default:
@@ -113,17 +113,21 @@ func grade4EvenOddProblem(kp int) generator.Problem {
 				a, b = b, a
 			}
 			return makeG4ArithChoice(kp, g4ArithChoice{
-				stem:    fmt.Sprintf("Without adding all the digits, is the sum %d + %d even or odd?", a, b),
-				correct: "Odd, because one leftover has no partner from the even addend",
-				distractors: [3]string{
-					"Odd, because every sum of two two-digit numbers leaves one unpaired",
-					"Even, because an even addend always gives every leftover a partner",
-					"Even, because both addends split into pairs",
-				},
+				stem:        fmt.Sprintf("Without adding all the digits, is the sum %d + %d even or odd?", a, b),
+				correct:     sumOptEvenOdd,
+				distractors: [3]string{sumOptOddOdd, sumOptEvenEven, sumOptFalseOdd},
 				explanation: fmt.Sprintf("One addend is even (0 left over) and the other is odd (1 left over), so 1 remains unpaired: %d + %d = %d is odd.", a, b, a+b),
 			})
 		}
 	default:
+		// Shared 4-option set across all three product parity cases so hiding
+		// the operands makes all three cases indistinguishable.
+		const (
+			prodOptOddOdd   = "Odd, because both factors are odd, leaving 1 with no partner"
+			prodOptEvenOdd  = "Even, because one factor is even and one is odd, so you can pair inside or pair whole groups"
+			prodOptEvenEven = "Even, because both factors are even and split cleanly into pairs"
+			prodOptFalseOdd = "Odd, because multiplying any two numbers with an even factor breaks pairs apart and leaves 1 unpaired"
+		)
 		kind := rand.Intn(3) // 0: odd*odd, 1: even*odd, 2: even*even
 		var a, b int
 		for {
@@ -163,35 +167,23 @@ func grade4EvenOddProblem(kp int) generator.Problem {
 		switch kind {
 		case 0:
 			return makeG4ArithChoice(kp, g4ArithChoice{
-				stem:    fmt.Sprintf("Without multiplying out the full product, is %d x %d even or odd?", a, b),
-				correct: "Odd, because an odd count of odd groups leaves 1 with no partner",
-				distractors: [3]string{
-					"Odd, because multiplying any two numbers always leaves 1 unpaired",
-					"Even, because multiplying two odd numbers turns every unpaired one into a pair",
-					"Even, because every product of two numbers splits cleanly into pairs",
-				},
+				stem:        fmt.Sprintf("Without multiplying out the full product, is %d x %d even or odd?", a, b),
+				correct:     prodOptOddOdd,
+				distractors: [3]string{prodOptEvenOdd, prodOptEvenEven, prodOptFalseOdd},
 				explanation: fmt.Sprintf("Both %d and %d are odd. An odd number of odd groups cannot split into pairs, so %d x %d = %d is odd.", a, b, a, b, a*b),
 			})
 		case 1:
 			return makeG4ArithChoice(kp, g4ArithChoice{
-				stem:    fmt.Sprintf("Without multiplying out the full product, is %d x %d even or odd?", a, b),
-				correct: "Even, because an even factor lets you pair inside each group or pair whole groups",
-				distractors: [3]string{
-					"Even, because multiplying any two whole numbers always produces clean whole-number pairs",
-					"Odd, because multiplying by an odd factor always leaves one unpaired single behind",
-					"Odd, because one odd factor means the product cannot split into pairs",
-				},
+				stem:        fmt.Sprintf("Without multiplying out the full product, is %d x %d even or odd?", a, b),
+				correct:     prodOptEvenOdd,
+				distractors: [3]string{prodOptOddOdd, prodOptEvenEven, prodOptFalseOdd},
 				explanation: fmt.Sprintf("Whenever at least one factor is even, you can pair objects inside each group or pair whole groups two at a time with 0 left over, so %d x %d = %d is even.", a, b, a*b),
 			})
 		default:
 			return makeG4ArithChoice(kp, g4ArithChoice{
-				stem:    fmt.Sprintf("Without multiplying out the full product, is %d x %d even or odd?", a, b),
-				correct: "Even, because both factors split cleanly into pairs",
-				distractors: [3]string{
-					"Even, because every product of two whole numbers splits into pairs",
-					"Odd, because multiplying two even numbers leaves one unpaired",
-					"Odd, because multiplying breaks the pairs",
-				},
+				stem:        fmt.Sprintf("Without multiplying out the full product, is %d x %d even or odd?", a, b),
+				correct:     prodOptEvenEven,
+				distractors: [3]string{prodOptOddOdd, prodOptEvenOdd, prodOptFalseOdd},
 				explanation: fmt.Sprintf("Both %d and %d are even, so their product %d x %d = %d splits evenly by 2 and is even.", a, b, a, b, a*b),
 			})
 		}
