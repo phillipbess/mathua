@@ -19,8 +19,10 @@ func TestGrade4Batch5GeneratorsAndKPIsolation(t *testing.T) {
 	reg.SetSolutions(loader)
 	reg.SetGrade4(true)
 
-	// 1. arith.factor.even_odd: KP 1 even count, KP 2 sum MC, KP 3 product MC, zero "parity" jargon.
-	for i := 0; i < 60; i++ {
+	// 1. arith.factor.even_odd: KP 1 even count, KP 2 sum Even/Odd prediction, KP 3 product Even/Odd prediction, zero "parity" jargon.
+	sawSumEven, sawSumOdd, sawSumOddOdd := false, false, false
+	sawProdEven, sawProdOdd, sawProdOddOdd := false, false, false
+	for i := 0; i < 80; i++ {
 		p1, err := reg.GenerateContext("arith.factor.even_odd", generator.GeneratorContext{Seed: int64(5100 + i), KPOrdinal: 1})
 		if err != nil {
 			t.Fatal(err)
@@ -37,43 +39,51 @@ func TestGrade4Batch5GeneratorsAndKPIsolation(t *testing.T) {
 			t.Fatal(err)
 		}
 		opts2 := generator.ChoiceOptions(p2.Question)
-		if !strings.Contains(p2.Question, "is the sum") || len(opts2) != 4 {
-			t.Fatalf("even_odd KP 2 expected sum MC: %q", p2.Question)
+		if !strings.Contains(p2.Question, "is the sum") || len(opts2) != 2 {
+			t.Fatalf("even_odd KP 2 expected 2-choice Even/Odd sum MC: %q", p2.Question)
 		}
-		ev2, od2 := 0, 0
-		for _, o := range opts2 {
-			if strings.HasPrefix(o, "Even,") {
-				ev2++
-			} else if strings.HasPrefix(o, "Odd,") {
-				od2++
+		if opts2["A"] != "Even" && opts2["B"] != "Even" || opts2["A"] != "Odd" && opts2["B"] != "Odd" {
+			t.Fatalf("even_odd KP 2 options must be exact Even/Odd pair, got %v", opts2)
+		}
+		if p2.Answer == "Even" {
+			sawSumEven = true
+			if strings.Contains(p2.Explanation, "are odd") {
+				sawSumOddOdd = true
 			}
-		}
-		if ev2 != 2 || od2 != 2 {
-			t.Fatalf("even_odd KP 2 choices must balance 2 Even vs 2 Odd (defeat prefix exploit), got %d/%d: %q", ev2, od2, p2.Question)
+		} else if p2.Answer == "Odd" {
+			sawSumOdd = true
+		} else {
+			t.Fatalf("even_odd KP 2 unexpected answer %q", p2.Answer)
 		}
 
-		p3, err := reg.GenerateContext("arith.factor.even_odd", generator.GeneratorContext{Seed: int64(5220 + i), KPOrdinal: 3})
+		p3, err := reg.GenerateContext("arith.factor.even_odd", generator.GeneratorContext{Seed: int64(5240 + i), KPOrdinal: 3})
 		if err != nil {
 			t.Fatal(err)
 		}
 		opts3 := generator.ChoiceOptions(p3.Question)
-		if !strings.Contains(p3.Question, "Without multiplying out") || len(opts3) != 4 {
-			t.Fatalf("even_odd KP 3 expected product MC: %q", p3.Question)
+		if !strings.Contains(p3.Question, "Without multiplying out") || len(opts3) != 2 {
+			t.Fatalf("even_odd KP 3 expected 2-choice Even/Odd product MC: %q", p3.Question)
 		}
 		if strings.Contains(p3.Question, " 3 x 4 ") || strings.Contains(p3.Question, " 4 x 3 ") || strings.Contains(p3.Question, " 3 x 5 ") || strings.Contains(p3.Question, " 5 x 3 ") || strings.Contains(p3.Question, " 4 x 7 ") || strings.Contains(p3.Question, " 7 x 4 ") {
 			t.Fatalf("even_odd KP 3 echoed worked product: %q", p3.Question)
 		}
-		ev3, od3 := 0, 0
-		for _, o := range opts3 {
-			if strings.HasPrefix(o, "Even,") {
-				ev3++
-			} else if strings.HasPrefix(o, "Odd,") {
-				od3++
+		if opts3["A"] != "Even" && opts3["B"] != "Even" || opts3["A"] != "Odd" && opts3["B"] != "Odd" {
+			t.Fatalf("even_odd KP 3 options must be exact Even/Odd pair, got %v", opts3)
+		}
+		if p3.Answer == "Even" {
+			sawProdEven = true
+		} else if p3.Answer == "Odd" {
+			sawProdOdd = true
+			if strings.Contains(p3.Explanation, "are odd") {
+				sawProdOddOdd = true
 			}
+		} else {
+			t.Fatalf("even_odd KP 3 unexpected answer %q", p3.Answer)
 		}
-		if ev3 != 2 || od3 != 2 {
-			t.Fatalf("even_odd KP 3 choices must balance 2 Even vs 2 Odd, got %d/%d: %q", ev3, od3, p3.Question)
-		}
+	}
+	if !sawSumEven || !sawSumOdd || !sawSumOddOdd || !sawProdEven || !sawProdOdd || !sawProdOddOdd {
+		t.Fatalf("even_odd must cover both outcomes and contrasting odd+odd (Even) vs odd*odd (Odd): sum=%v/%v/%v prod=%v/%v/%v",
+			sawSumEven, sawSumOdd, sawSumOddOdd, sawProdEven, sawProdOdd, sawProdOddOdd)
 	}
 
 	// 2. arith.factor.find: KP 1 lists factors (no 24/18 worked echo, no Go slice brackets), KP 2 MC checks factor pairs.

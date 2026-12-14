@@ -42,6 +42,7 @@ var (
 	gauntletUnpairedRe      = regexp.MustCompile(`\bunpaired\b`)
 	gauntletPairWordRe      = regexp.MustCompile(`\b(?:pair|pairs|partner)\b`)
 	gauntletBillRe          = regexp.MustCompile(`\\?\$(\d+)\.00 bill`)
+	gauntletEvenOddOpRe     = regexp.MustCompile(`(?:is the sum |, is )(\d+)\s*([+x])\s*(\d+)\s+even or odd\?`)
 )
 
 type gauntletMCItem struct {
@@ -249,6 +250,8 @@ func gauntletCheckPoolShortcuts(poolName string, items []gauntletMCItem) error {
 	proseVocabHits := 0
 	proseVocabTotal := 0
 	proseTotal := 0
+	inputParityHits := 0
+	inputParityTotal := 0
 
 	for _, it := range items {
 		if len(it.Options) != 4 {
@@ -454,6 +457,32 @@ func gauntletCheckPoolShortcuts(poolName string, items []gauntletMCItem) error {
 				}
 			}
 		}
+		// Check whether an input-only parity classifier (ignoring + vs x and result
+		// label) uniquely matches the key via "both ... are odd", "both ... are even"
+		// or "is even and one is odd".
+		if pm := gauntletEvenOddOpRe.FindStringSubmatch(it.Stem); pm != nil {
+			a, _ := strconv.Atoi(pm[1])
+			b, _ := strconv.Atoi(pm[3])
+			var catMatch func(string) bool
+			switch {
+			case a%2 != 0 && b%2 != 0:
+				catMatch = func(s string) bool { return strings.Contains(s, "both ") && strings.Contains(s, " are odd") }
+			case a%2 == 0 && b%2 == 0:
+				catMatch = func(s string) bool { return strings.Contains(s, "both ") && strings.Contains(s, " are even") }
+			default:
+				catMatch = func(s string) bool { return strings.Contains(s, "is even and one is odd") }
+			}
+			var matched []string
+			for _, txt := range it.Options {
+				if catMatch(strings.ToLower(txt)) {
+					matched = append(matched, strings.TrimSpace(txt))
+				}
+			}
+			inputParityTotal++
+			if len(matched) == 1 && strings.EqualFold(matched[0], strings.TrimSpace(it.Answer)) {
+				inputParityHits++
+			}
+		}
 	}
 
 	if numTotal >= 4 {
@@ -508,6 +537,9 @@ func gauntletCheckPoolShortcuts(poolName string, items []gauntletMCItem) error {
 	}
 	if proseVocabTotal >= 3 && proseVocabHits == proseVocabTotal {
 		return fmt.Errorf("%s pattern-hunter unique parity-vocabulary cue shortcut won %d/%d items", poolName, proseVocabHits, proseVocabTotal)
+	}
+	if inputParityTotal >= 3 && inputParityHits == inputParityTotal {
+		return fmt.Errorf("%s input-only parity classifier bypassed operation prediction on %d/%d items", poolName, inputParityHits, inputParityTotal)
 	}
 	return nil
 }
@@ -578,6 +610,20 @@ func gauntletSolveIndependent(conceptID, question string) (string, bool) {
 				}
 				return "equal to (=)", true
 			}
+		}
+	}
+	if conceptID == "arith.factor.even_odd" {
+		if m := gauntletEvenOddOpRe.FindStringSubmatch(question); m != nil {
+			a, _ := strconv.Atoi(m[1])
+			b, _ := strconv.Atoi(m[3])
+			res := a + b
+			if m[2] == "x" {
+				res = a * b
+			}
+			if res%2 == 0 {
+				return "Even", true
+			}
+			return "Odd", true
 		}
 	}
 	if gauntletChoiceRe.MatchString(question) {
@@ -1006,6 +1052,43 @@ func TestGrade4GauntletMutationSelfTest(t *testing.T) {
 		t.Fatalf("mutation 4g (2f87e95e two-item money bill-minus-largest subtotal leak) escaped gauntlet")
 	}
 
+	// Mutation 4h: Exact 7d912baa even_odd input-only parity classifier pool MUST fail.
+	inputOnlyParityPool := []gauntletMCItem{
+		{
+			Stem: "Without adding all the digits, is the sum 13 + 15 even or odd?",
+			Options: map[string]string{
+				"A": "Even, because both addends are odd and their two leftovers form a pair",
+				"B": "Even, because both addends are even and already split cleanly into pairs",
+				"C": "Odd, because one addend is even and one is odd, leaving 1 with no partner",
+				"D": "Odd, because adding two even addends or two odd addends always leaves 1 unpaired",
+			},
+			Answer: "Even, because both addends are odd and their two leftovers form a pair",
+		},
+		{
+			Stem: "Without adding all the digits, is the sum 14 + 16 even or odd?",
+			Options: map[string]string{
+				"A": "Even, because both addends are odd and their two leftovers form a pair",
+				"B": "Even, because both addends are even and already split cleanly into pairs",
+				"C": "Odd, because one addend is even and one is odd, leaving 1 with no partner",
+				"D": "Odd, because adding two even addends or two odd addends always leaves 1 unpaired",
+			},
+			Answer: "Even, because both addends are even and already split cleanly into pairs",
+		},
+		{
+			Stem: "Without adding all the digits, is the sum 14 + 15 even or odd?",
+			Options: map[string]string{
+				"A": "Even, because both addends are odd and their two leftovers form a pair",
+				"B": "Even, because both addends are even and already split cleanly into pairs",
+				"C": "Odd, because one addend is even and one is odd, leaving 1 with no partner",
+				"D": "Odd, because adding two even addends or two odd addends always leaves 1 unpaired",
+			},
+			Answer: "Odd, because one addend is even and one is odd, leaving 1 with no partner",
+		},
+	}
+	if err := gauntletCheckPoolShortcuts("7d912baa-even_odd-input-only", inputOnlyParityPool); err == nil {
+		t.Fatalf("mutation 4h (7d912baa input-only parity classifier bypass) escaped gauntlet")
+	}
+
 	// Mutation 5: Copier bypass (accepting unchanged 8/7 or unevaluated 5 + 3 * 4).
 	brokenGrader := func(expected, submitted string) grader.Result {
 		return grader.Result{Correct: true, Score: 1}
@@ -1125,7 +1208,7 @@ func TestGrade4NightfallGauntlet(t *testing.T) {
 		{"geo.quad.area", []int{1, 2}, nil},
 		{"geo.transform.symmetry", []int{1, 2}, nil},
 		// Batch 5 Clockwork Gardens
-		{"arith.factor.even_odd", []int{1, 2, 3}, nil},
+		{"arith.factor.even_odd", []int{1, 2, 3}, map[int]bool{2: true, 3: true}},
 		{"arith.factor.find", []int{1, 2}, nil},
 		{"arith.factor.multiple", []int{1, 2}, nil},
 		{"arith.factor.prime", []int{1, 2}, nil},
@@ -1353,8 +1436,8 @@ func TestGrade4NightfallGauntlet(t *testing.T) {
 	}
 
 	// Information-theoretic shared option-set invariance: hiding operands/prices
-	// leaves one identical 4-option set across all 3 distinct answer keys.
-	assertSharedOptionSet := func(conceptID string, kp int, filter func(string) bool) {
+	// leaves one identical option set across all distinct answer keys.
+	assertSharedOptionSet := func(conceptID string, kp, wantKeys int, filter func(string) bool) {
 		t.Helper()
 		optSets := map[string]bool{}
 		answers := map[string]bool{}
@@ -1375,14 +1458,45 @@ func TestGrade4NightfallGauntlet(t *testing.T) {
 			optSets[strings.Join(vals, " || ")] = true
 			answers[strings.TrimSpace(p.Answer)] = true
 		}
-		if len(optSets) != 1 || len(answers) != 3 {
-			t.Fatalf("%s KP %d expected 1 shared option set across 3 distinct keys, got %d option sets and %d keys", conceptID, kp, len(optSets), len(answers))
+		if len(optSets) != 1 || len(answers) != wantKeys {
+			t.Fatalf("%s KP %d expected 1 shared option set across %d distinct keys, got %d option sets and %d keys", conceptID, kp, wantKeys, len(optSets), len(answers))
 		}
 	}
-	assertSharedOptionSet("arith.factor.even_odd", 2, nil)
-	assertSharedOptionSet("arith.factor.even_odd", 3, nil)
-	assertSharedOptionSet("arith.money.change", 2, func(q string) bool {
+	assertSharedOptionSet("arith.factor.even_odd", 2, 2, nil)
+	assertSharedOptionSet("arith.factor.even_odd", 3, 2, nil)
+	assertSharedOptionSet("arith.money.change", 2, 3, func(q string) bool {
 		return strings.Contains(strings.ToLower(q), " and a ")
 	})
+
+	// Explicit operation-contrast check: identical odd+odd vs odd*odd operand
+	// parities must require opposite predictions (Even vs Odd).
+	sawSumOddOddEven, sawProdOddOddOdd := false, false
+	for i := 0; i < 60; i++ {
+		p2, err := reg.GenerateContext("arith.factor.even_odd", generator.GeneratorContext{Seed: int64(98500 + i), KPOrdinal: 2})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if m := gauntletEvenOddOpRe.FindStringSubmatch(p2.Question); m != nil {
+			a, _ := strconv.Atoi(m[1])
+			b, _ := strconv.Atoi(m[3])
+			if a%2 != 0 && b%2 != 0 && p2.Answer == "Even" {
+				sawSumOddOddEven = true
+			}
+		}
+		p3, err := reg.GenerateContext("arith.factor.even_odd", generator.GeneratorContext{Seed: int64(98600 + i), KPOrdinal: 3})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if m := gauntletEvenOddOpRe.FindStringSubmatch(p3.Question); m != nil {
+			a, _ := strconv.Atoi(m[1])
+			b, _ := strconv.Atoi(m[3])
+			if a%2 != 0 && b%2 != 0 && p3.Answer == "Odd" {
+				sawProdOddOddOdd = true
+			}
+		}
+	}
+	if !sawSumOddOddEven || !sawProdOddOddOdd {
+		t.Fatalf("even_odd must require opposite predictions for odd+odd (%v) vs odd*odd (%v)", sawSumOddOddEven, sawProdOddOddOdd)
+	}
 	_ = engine.Engine{} // keep explicit package check
 }
