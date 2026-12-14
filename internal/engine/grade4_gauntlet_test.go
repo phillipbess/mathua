@@ -2,7 +2,9 @@ package engine_test
 
 import (
 	"fmt"
+	"math"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 	"testing"
@@ -13,14 +15,37 @@ import (
 )
 
 var (
-	gauntletChoiceRe  = regexp.MustCompile(`\n\nA\)\s+`)
-	gauntletGenderRe  = regexp.MustCompile(`\b(?:he|she|his|her|him|himself|herself)\b`)
-	gauntletLatexFrac = regexp.MustCompile(`\\(?:d|t)?frac\{(\d+)\}\{(\d+)\}`)
-	gauntletMixedFrac = regexp.MustCompile(`(\d+)\s+\\(?:d|t)?frac\{(\d+)\}\{(\d+)\}`)
-	gauntletDecNumRe  = regexp.MustCompile(`\b(\d+\.\d+)\b`)
-	gauntletInt4Re    = regexp.MustCompile(`\b(\d,\d{3}|\d{4})\b`)
-	gauntletEvalRe    = regexp.MustCompile(`(?:Evaluate:|find|What is)\s+(\d+\s*[+\-x]\s*\d+(?:\s*[+\-x]\s*\d+)?)`)
+	gauntletChoiceRe        = regexp.MustCompile(`\n\nA\)\s+`)
+	gauntletGenderRe        = regexp.MustCompile(`\b(?:he|she|his|her|him|himself|herself)\b`)
+	gauntletLatexFrac       = regexp.MustCompile(`\\(?:d|t)?frac\{(\d+)\}\{(\d+)\}`)
+	gauntletMixedFrac       = regexp.MustCompile(`(\d+)\s+\\(?:d|t)?frac\{(\d+)\}\{(\d+)\}`)
+	gauntletDecNumRe        = regexp.MustCompile(`\b(\d+\.\d+)\b`)
+	gauntletInt4Re          = regexp.MustCompile(`\b(\d,\d{3}|\d{4})\b`)
+	gauntletEvalRe          = regexp.MustCompile(`(?:Evaluate:|find|What is)\s+(\d+\s*[+\-x]\s*\d+(?:\s*[+\-x]\s*\d+)?)`)
+	gauntletClockChoiceRe   = regexp.MustCompile(`^(\d{1,2}):(\d{2})\s+(a\.m\.|p\.m\.)$`)
+	gauntletPlaceTensQRe    = regexp.MustCompile(`In the number (\d+), what is the value of the digit (\d+)\?`)
+	gauntletCompareWholeQRe = regexp.MustCompile(`Compare (.+?) and (.+?)\. Choose the symbol`)
+	gauntletEstimateQRe     = regexp.MustCompile(`nearest (ten|hundred) first, then (?:add|subtract) to estimate (\d+)\s*([+\-])\s*(\d+)`)
+	gauntletMissingLeftRe   = regexp.MustCompile(`___\s*\+\s*(\d+)\s*=\s*(\d+)`)
+	gauntletMissingRightRe  = regexp.MustCompile(`(\d+)\s*\+\s*___\s*=\s*(\d+)`)
+	gauntletMakeTenKP1Re    = regexp.MustCompile(`add to (\d+) to reach the next ten`)
+	gauntletMakeTenKP2Re    = regexp.MustCompile(`To add (\d+)\s*\+\s*(\d+) by making the next ten.*?leftover part`)
+	gauntletMakeTenKP3Re    = regexp.MustCompile(`find (\d+)\s*\+\s*(\d+)\.`)
+	gauntletSubDoubleKP1Re  = regexp.MustCompile(`What is (\d+)\s*-\s*(\d+)\?`)
+	gauntletOrderOpsQRe     = regexp.MustCompile(`Evaluate:\s+(\d+)\s*([+\-x])\s*(\d+)\s*([+\-x])\s*(\d+)`)
+	gauntletTimeKP1QRe      = regexp.MustCompile(`starts at (\d{1,2}):(\d{2})\s+(a\.m\.|p\.m\.) and ends at (\d{1,2}):(\d{2})\s+(a\.m\.|p\.m\.)`)
+	gauntletMoneyKP1QRe     = regexp.MustCompile(`costs \\\$(\d+)\.(\d{2}) and is paid for with a \\\$(\d+)\.00 bill`)
+	gauntletBinArithQRe     = regexp.MustCompile(`^(?:What is |Compute |Calculate |Find )?(\d[\d,]*)\s*([+\-x×÷/]|\\times|\\div)\s*(\d[\d,]*)\??`)
+	gauntletRoundQRe        = regexp.MustCompile(`Round (\d[\d,]*) to the nearest (1000|100|10|thousand|hundred|ten)\b`)
+	gauntletLetterRe        = regexp.MustCompile(`[A-Za-z]`)
+	gauntletAllIntsRe       = regexp.MustCompile(`\b(\d+)\b`)
 )
+
+type gauntletMCItem struct {
+	Stem    string
+	Options map[string]string
+	Answer  string
+}
 
 // gauntletNormPair canonicalizes an unordered integer pair (a, b) so reversed
 // operands ("14x5" vs "5x14") always collide in cross-section overlap checks.
@@ -44,6 +69,52 @@ func gauntletCheckNoOverlap(prior, next [][2]int) error {
 		}
 	}
 	return nil
+}
+
+// gauntletCheckGenderNeutral rejects gendered learner pronouns in questions or explanations.
+func gauntletCheckGenderNeutral(question, explanation string) error {
+	lowAll := strings.ToLower(question + " " + explanation)
+	if m := gauntletGenderRe.FindString(lowAll); m != "" {
+		return fmt.Errorf("gendered pronoun %q leaked", m)
+	}
+	return nil
+}
+
+// gauntletCheckMCIntegrity verifies every MC item has distinct non-empty option
+// texts and that p.Answer matches EXACTLY ONE option (never zero, never duplicate).
+func gauntletCheckMCIntegrity(opts map[string]string, answer string) (rightLetter string, wrongLetters []string, err error) {
+	if len(opts) < 2 {
+		return "", nil, fmt.Errorf("malformed MC options (count=%d)", len(opts))
+	}
+	seenText := make(map[string]string, len(opts))
+	keys := make([]string, 0, len(opts))
+	for k := range opts {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	matches := 0
+	trimAns := strings.TrimSpace(answer)
+	for _, letter := range keys {
+		text := strings.TrimSpace(opts[letter])
+		if text == "" {
+			return "", nil, fmt.Errorf("empty MC option %s", letter)
+		}
+		norm := strings.ToLower(text)
+		if prev, dup := seenText[norm]; dup {
+			return "", nil, fmt.Errorf("duplicate MC option text %q in %s and %s", text, prev, letter)
+		}
+		seenText[norm] = letter
+		if strings.EqualFold(text, trimAns) || strings.EqualFold(letter, trimAns) {
+			matches++
+			rightLetter = letter
+		} else {
+			wrongLetters = append(wrongLetters, letter)
+		}
+	}
+	if matches != 1 {
+		return "", nil, fmt.Errorf("expected exactly 1 matching MC option for answer %q, found %d in %v", answer, matches, opts)
+	}
+	return rightLetter, wrongLetters, nil
 }
 
 // gauntletCheckPrefixBalance fails when a 4-option MC item exposes a lone
@@ -94,15 +165,223 @@ func gauntletCheckPrefixBalance(opts map[string]string, correctAnswer string) er
 }
 
 // gauntletCheckLetterBalance fails if an MC generator biases one choice letter
-// beyond 60% across repeated draws (unshuffled answer key).
-func gauntletCheckLetterBalance(counts map[string]int, total int) error {
+// far above uniform chance across repeated draws (unshuffled answer key).
+func gauntletCheckLetterBalance(counts map[string]int, total, optionCount int) error {
 	if total < 20 {
 		return nil
 	}
+	limit := 0.60
+	if optionCount == 2 {
+		limit = 0.80
+	}
 	for letter, c := range counts {
-		if float64(c)/float64(total) > 0.60 {
+		if float64(c)/float64(total) > limit {
 			return fmt.Errorf("pattern-hunter letter bias: %q held %d/%d answers", letter, c, total)
 		}
+	}
+	return nil
+}
+
+func gauntletParseNumericOrCurrency(s string) (float64, bool) {
+	t := strings.TrimSpace(s)
+	t = strings.TrimPrefix(t, `\$`)
+	t = strings.TrimPrefix(t, "$")
+	t = strings.ReplaceAll(t, ",", "")
+	if t == "" {
+		return 0, false
+	}
+	v, err := strconv.ParseFloat(t, 64)
+	if err != nil || math.IsNaN(v) || math.IsInf(v, 0) {
+		return 0, false
+	}
+	return v, true
+}
+
+func gauntletParseClockMinutes(s string) (mins int, validClock bool, looksClock bool) {
+	m := gauntletClockChoiceRe.FindStringSubmatch(strings.TrimSpace(s))
+	if m == nil {
+		return 0, false, false
+	}
+	h, _ := strconv.Atoi(m[1])
+	mi, _ := strconv.Atoi(m[2])
+	if mi >= 60 || h < 1 || h > 12 {
+		return 0, false, true
+	}
+	return h*60 + mi, true, true
+}
+
+// gauntletCheckPoolShortcuts detects shuffle-invariant Pattern Hunter shortcuts
+// across a deduplicated MC section pool:
+//  1. Numeric/currency rank lock (100% same sorted rank across >=4 numeric items
+//     or >=3 items in a single-item vs two-item money subgroup).
+//  2. Clock-time valid-rank lock after discarding impossible >=60 minutes
+//     (100% same valid rank across >=3 forward or >=3 backward items).
+//  3. Longest-prose lock (100% of >=2 prose items have strictly longest answer).
+func gauntletCheckPoolShortcuts(poolName string, items []gauntletMCItem) error {
+	if len(items) < 2 {
+		return nil
+	}
+	numRanks := map[int]int{}
+	numTotal := 0
+	moneyOneRanks := map[int]int{}
+	moneyOneTotal := 0
+	moneyTwoRanks := map[int]int{}
+	moneyTwoTotal := 0
+	fwdTimeRanks := map[int]int{}
+	fwdTimeTotal := 0
+	bwdTimeRanks := map[int]int{}
+	bwdTimeTotal := 0
+	proseLongest := 0
+	proseTotal := 0
+
+	for _, it := range items {
+		if len(it.Options) != 4 {
+			continue
+		}
+		// 1. Check numeric or currency options.
+		vals := make([]float64, 0, 4)
+		ansVal := 0.0
+		allNum := true
+		isCurrency := false
+		for _, txt := range it.Options {
+			if strings.Contains(txt, "$") {
+				isCurrency = true
+			}
+			v, ok := gauntletParseNumericOrCurrency(txt)
+			if !ok {
+				allNum = false
+				break
+			}
+			vals = append(vals, v)
+			if strings.EqualFold(strings.TrimSpace(txt), strings.TrimSpace(it.Answer)) {
+				ansVal = v
+			}
+		}
+		if allNum && len(vals) == 4 {
+			sort.Float64s(vals)
+			rank := -1
+			for idx, v := range vals {
+				if math.Abs(v-ansVal) < 1e-9 {
+					rank = idx
+					break
+				}
+			}
+			if rank >= 0 {
+				numRanks[rank]++
+				numTotal++
+				if isCurrency {
+					lowStem := strings.ToLower(it.Stem)
+					if strings.Contains(lowStem, " and a ") || strings.Contains(lowStem, " and ") {
+						moneyTwoRanks[rank]++
+						moneyTwoTotal++
+					} else {
+						moneyOneRanks[rank]++
+						moneyOneTotal++
+					}
+				}
+			}
+			continue
+		}
+
+		// 2. Check clock-time options (discard impossible >=60 min distractors).
+		validMins := make([]int, 0, 4)
+		ansMin := -1
+		allClock := true
+		for _, txt := range it.Options {
+			m, valid, looks := gauntletParseClockMinutes(txt)
+			if !looks {
+				allClock = false
+				break
+			}
+			if valid {
+				validMins = append(validMins, m)
+				if strings.EqualFold(strings.TrimSpace(txt), strings.TrimSpace(it.Answer)) {
+					ansMin = m
+				}
+			}
+		}
+		if allClock && ansMin >= 0 && len(validMins) >= 3 {
+			sort.Ints(validMins)
+			rank := -1
+			for idx, m := range validMins {
+				if m == ansMin {
+					rank = idx
+					break
+				}
+			}
+			if rank >= 0 {
+				lowStem := strings.ToLower(it.Stem)
+				if strings.Contains(lowStem, "did the") || strings.Contains(lowStem, "start?") {
+					bwdTimeRanks[rank]++
+					bwdTimeTotal++
+				} else {
+					fwdTimeRanks[rank]++
+					fwdTimeTotal++
+				}
+			}
+			continue
+		}
+
+		// 3. Check English prose options (contain letters and average >=4 words per choice).
+		wordSum := 0
+		hasLetters := true
+		ansLen := len(strings.TrimSpace(it.Answer))
+		maxOtherLen := 0
+		for _, txt := range it.Options {
+			tr := strings.TrimSpace(txt)
+			if !gauntletLetterRe.MatchString(tr) {
+				hasLetters = false
+			}
+			wordSum += len(strings.Fields(tr))
+			if !strings.EqualFold(tr, strings.TrimSpace(it.Answer)) && len(tr) > maxOtherLen {
+				maxOtherLen = len(tr)
+			}
+		}
+		if hasLetters && wordSum >= 16 {
+			proseTotal++
+			if ansLen > maxOtherLen {
+				proseLongest++
+			}
+		}
+	}
+
+	if numTotal >= 4 {
+		for rank, c := range numRanks {
+			if c == numTotal {
+				return fmt.Errorf("%s pattern-hunter numeric rank shortcut: rank %d won %d/%d items", poolName, rank, c, numTotal)
+			}
+		}
+	}
+	if moneyOneTotal >= 3 {
+		for rank, c := range moneyOneRanks {
+			if c == moneyOneTotal {
+				return fmt.Errorf("%s pattern-hunter single-item money rank shortcut: rank %d won %d/%d items", poolName, rank, c, moneyOneTotal)
+			}
+		}
+	}
+	if moneyTwoTotal >= 3 {
+		for rank, c := range moneyTwoRanks {
+			if c == moneyTwoTotal {
+				return fmt.Errorf("%s pattern-hunter two-item money rank shortcut: rank %d won %d/%d items", poolName, rank, c, moneyTwoTotal)
+			}
+		}
+	}
+	if fwdTimeTotal >= 3 {
+		for rank, c := range fwdTimeRanks {
+			if c == fwdTimeTotal {
+				return fmt.Errorf("%s pattern-hunter forward-time valid-rank shortcut: rank %d won %d/%d items", poolName, rank, c, fwdTimeTotal)
+			}
+		}
+	}
+	if bwdTimeTotal >= 3 {
+		for rank, c := range bwdTimeRanks {
+			if c == bwdTimeTotal {
+				return fmt.Errorf("%s pattern-hunter backward-time valid-rank shortcut: rank %d won %d/%d items", poolName, rank, c, bwdTimeTotal)
+			}
+		}
+	}
+	if proseTotal >= 2 && proseLongest == proseTotal {
+		return fmt.Errorf("%s pattern-hunter longest-prose shortcut: strictly longest won %d/%d items", poolName, proseLongest, proseTotal)
 	}
 	return nil
 }
@@ -135,6 +414,269 @@ func gauntletCheckConfusedMC(res grader.Result, explanation string) error {
 		return fmt.Errorf("boilerplate leaked into explanation: %q", explanation)
 	}
 	return nil
+}
+
+func gauntletParsePlainInt(s string) (int, bool) {
+	n, err := strconv.Atoi(strings.ReplaceAll(strings.TrimSpace(s), ",", ""))
+	return n, err == nil
+}
+
+func gauntletEvalSimpleSum(expr string) (int, bool) {
+	parts := strings.Split(expr, "+")
+	total := 0
+	for _, p := range parts {
+		n, ok := gauntletParsePlainInt(p)
+		if !ok {
+			return 0, false
+		}
+		total += n
+	}
+	return total, len(parts) >= 1
+}
+
+// gauntletSolveIndependent independently computes the expected mathematical
+// answer directly from the visible question string without reading p.Answer or
+// p.Facts. Returns (answer, true) when the question format is independently
+// solvable, or ("", false) when not covered by the independent solver.
+func gauntletSolveIndependent(conceptID, question string) (string, bool) {
+	if conceptID == "arith.compare.whole" {
+		if m := gauntletCompareWholeQRe.FindStringSubmatch(question); m != nil {
+			lv, okL := gauntletEvalSimpleSum(m[1])
+			rv, okR := gauntletEvalSimpleSum(m[2])
+			if okL && okR {
+				if lv < rv {
+					return "less than (<)", true
+				}
+				if lv > rv {
+					return "greater than (>)", true
+				}
+				return "equal to (=)", true
+			}
+		}
+	}
+	if gauntletChoiceRe.MatchString(question) {
+		return "", false
+	}
+	switch conceptID {
+	case "arith.place.tens":
+		if m := gauntletPlaceTensQRe.FindStringSubmatch(question); m != nil {
+			n, _ := strconv.Atoi(m[1])
+			d, _ := strconv.Atoi(m[2])
+			if n/10 == d {
+				return strconv.Itoa(d * 10), true
+			}
+			if n%10 == d {
+				return strconv.Itoa(d), true
+			}
+		}
+	case "arith.place.expanded":
+		if strings.Contains(question, "nonzero place values") {
+			if m := gauntletInt4Re.FindStringSubmatch(question); m != nil {
+				n, ok := gauntletParsePlainInt(m[1])
+				if ok {
+					var parts []string
+					for _, unit := range []int{1000, 100, 10, 1} {
+						if dig := (n / unit) % 10; dig > 0 {
+							parts = append(parts, strconv.Itoa(dig*unit))
+						}
+					}
+					return strings.Join(parts, ","), true
+				}
+			}
+		}
+		if strings.Contains(question, "single whole number") {
+			if i := strings.Index(question, "Write "); i >= 0 {
+				if j := strings.Index(question, " as a single"); j > i+6 {
+					if total, ok := gauntletEvalSimpleSum(question[i+6 : j]); ok {
+						return strconv.Itoa(total), true
+					}
+				}
+			}
+		}
+	case "arith.compare.whole":
+		if strings.Contains(question, "Order these numbers from least to greatest:") {
+			idx := strings.Index(question, ":")
+			end := strings.Index(question, ". Enter")
+			if idx >= 0 && end > idx {
+				raw := strings.Split(question[idx+1:end], ";")
+				var nums []int
+				for _, r := range raw {
+					n, ok := gauntletParsePlainInt(r)
+					if !ok {
+						return "", false
+					}
+					nums = append(nums, n)
+				}
+				sort.Ints(nums)
+				out := make([]string, len(nums))
+				for i, n := range nums {
+					out[i] = strconv.Itoa(n)
+				}
+				return strings.Join(out, ","), true
+			}
+		}
+	case "arith.estimate.sum":
+		if m := gauntletEstimateQRe.FindStringSubmatch(question); m != nil {
+			unit := 10
+			if m[1] == "hundred" {
+				unit = 100
+			}
+			a, _ := strconv.Atoi(m[2])
+			b, _ := strconv.Atoi(m[4])
+			roundHalfUp := func(v int) int {
+				return ((v + unit/2) / unit) * unit
+			}
+			ra, rb := roundHalfUp(a), roundHalfUp(b)
+			if m[3] == "+" {
+				return strconv.Itoa(ra + rb), true
+			}
+			return strconv.Itoa(ra - rb), true
+		}
+	case "arith.add.missing_addend":
+		if m := gauntletMissingLeftRe.FindStringSubmatch(question); m != nil {
+			known, _ := strconv.Atoi(m[1])
+			total, _ := strconv.Atoi(m[2])
+			return strconv.Itoa(total - known), true
+		}
+		if m := gauntletMissingRightRe.FindStringSubmatch(question); m != nil {
+			known, _ := strconv.Atoi(m[1])
+			total, _ := strconv.Atoi(m[2])
+			return strconv.Itoa(total - known), true
+		}
+		allInts := gauntletAllIntsRe.FindAllString(question, -1)
+		if len(allInts) == 2 {
+			x, _ := strconv.Atoi(allInts[0])
+			y, _ := strconv.Atoi(allInts[1])
+			if x < y {
+				x, y = y, x
+			}
+			return strconv.Itoa(x - y), true
+		}
+	case "arith.ops.making_ten":
+		if m := gauntletMakeTenKP1Re.FindStringSubmatch(question); m != nil {
+			a, _ := strconv.Atoi(m[1])
+			return strconv.Itoa(10 - (a % 10)), true
+		}
+		if m := gauntletMakeTenKP2Re.FindStringSubmatch(question); m != nil {
+			a, _ := strconv.Atoi(m[1])
+			b, _ := strconv.Atoi(m[2])
+			return strconv.Itoa(b - (10 - a%10)), true
+		}
+		if m := gauntletMakeTenKP3Re.FindStringSubmatch(question); m != nil {
+			a, _ := strconv.Atoi(m[1])
+			b, _ := strconv.Atoi(m[2])
+			return strconv.Itoa(a + b), true
+		}
+	case "arith.sub.double":
+		if m := gauntletSubDoubleKP1Re.FindStringSubmatch(question); m != nil {
+			a, _ := strconv.Atoi(m[1])
+			b, _ := strconv.Atoi(m[2])
+			return strconv.Itoa(a - b), true
+		}
+		// KP 2 stories have exactly two integers (minuend and subtrahend).
+		allInts := regexp.MustCompile(`\b(\d+)\b`).FindAllString(question, -1)
+		if len(allInts) == 2 {
+			x, _ := strconv.Atoi(allInts[0])
+			y, _ := strconv.Atoi(allInts[1])
+			if x < y {
+				x, y = y, x
+			}
+			return strconv.Itoa(x - y), true
+		}
+	case "arith.order_ops.basic":
+		if m := gauntletOrderOpsQRe.FindStringSubmatch(question); m != nil {
+			a, _ := strconv.Atoi(m[1])
+			op1 := m[2]
+			b, _ := strconv.Atoi(m[3])
+			op2 := m[4]
+			c, _ := strconv.Atoi(m[5])
+			switch {
+			case op1 == "x" && op2 == "+":
+				return strconv.Itoa(a*b + c), true
+			case op1 == "x" && op2 == "-":
+				return strconv.Itoa(a*b - c), true
+			case op1 == "+" && op2 == "x":
+				return strconv.Itoa(a + b*c), true
+			case op1 == "-" && op2 == "x":
+				return strconv.Itoa(a - b*c), true
+			}
+		}
+	case "arith.time.elapsed":
+		if m := gauntletTimeKP1QRe.FindStringSubmatch(question); m != nil {
+			sH, _ := strconv.Atoi(m[1])
+			sM, _ := strconv.Atoi(m[2])
+			eH, _ := strconv.Atoi(m[4])
+			eM, _ := strconv.Atoi(m[5])
+			if m[3] == m[6] {
+				return strconv.Itoa((eH*60 + eM) - (sH*60 + sM)), true
+			}
+		}
+	case "arith.money.change":
+		if m := gauntletMoneyKP1QRe.FindStringSubmatch(question); m != nil {
+			pDol, _ := strconv.Atoi(m[1])
+			pCen, _ := strconv.Atoi(m[2])
+			bill, _ := strconv.Atoi(m[3])
+			return strconv.Itoa(bill*100 - (pDol*100 + pCen)), true
+		}
+	case "arith.round.hundreds", "arith.round.thousands":
+		if m := gauntletRoundQRe.FindStringSubmatch(question); m != nil {
+			n, ok := gauntletParsePlainInt(m[1])
+			if ok {
+				unit := 100
+				switch m[2] {
+				case "1000", "thousand":
+					unit = 1000
+				case "10", "ten":
+					unit = 10
+				}
+				return strconv.Itoa(((n + unit/2) / unit) * unit), true
+			}
+		}
+	case "arith.add.single", "arith.add.double", "arith.add.carry", "arith.add.triple",
+		"arith.mult.tables", "arith.mult.2_5_10", "arith.sub.borrow", "arith.sub.zeros",
+		"arith.div.basic":
+		if m := gauntletBinArithQRe.FindStringSubmatch(strings.TrimSpace(question)); m != nil {
+			a, okA := gauntletParsePlainInt(m[1])
+			b, okB := gauntletParsePlainInt(m[3])
+			if okA && okB {
+				switch m[2] {
+				case "+":
+					return strconv.Itoa(a + b), true
+				case "-":
+					return strconv.Itoa(a - b), true
+				case "x", "×", `\times`:
+					return strconv.Itoa(a * b), true
+				case "÷", "/", `\div`:
+					if b != 0 && a%b == 0 {
+						return strconv.Itoa(a / b), true
+					}
+				}
+			}
+		}
+	}
+	return "", false
+}
+
+// gauntletCheckIndependentMath independently computes the answer from p.Question
+// (ignoring p.Answer and p.Facts) and verifies that the production grader
+// accepts the independently computed truth against p.Answer and rejects a wrong
+// perturbation. A false key in p.Answer fails immediately.
+func gauntletCheckIndependentMath(eng *engine.Engine, conceptID string, p generator.Problem) (checked bool, err error) {
+	indepAns, ok := gauntletSolveIndependent(conceptID, p.Question)
+	if !ok {
+		return false, nil
+	}
+	res := eng.GradeAnswerForQuestion(conceptID, p.Question, p.Answer, indepAns)
+	if !res.Correct {
+		return true, fmt.Errorf("independent math mismatch: prompt=%q independent=%q key=%q grader=%+v", p.Question, indepAns, p.Answer, res)
+	}
+	if n, errN := strconv.Atoi(indepAns); errN == nil {
+		wrong := strconv.Itoa(n + 7)
+		if wRes := eng.GradeAnswerForQuestion(conceptID, p.Question, p.Answer, wrong); wRes.Correct {
+			return true, fmt.Errorf("grader accepted wrong perturbation %q for prompt=%q key=%q", wrong, p.Question, p.Answer)
+		}
+	}
+	return true, nil
 }
 
 func gauntletExtractCopierInput(conceptID, question string) string {
@@ -179,18 +721,137 @@ func gauntletExtractCopierInput(conceptID, question string) string {
 	return ""
 }
 
-// TestGrade4GauntletMutationSelfTest proves the Nightfall Gauntlet catches
-// deliberately injected defects from historical Batches 1 to 5.
+// TestGrade4GauntletMutationSelfTest proves every Nightfall Gauntlet gate
+// passes on valid controls AND fails on genuinely injected defects:
+//   1. Changed mathematical answer key (independent math check)
+//   2. Duplicate MC choice & duplicate correct option
+//   3. Gendered pronoun wording
+//   4. Three original e1dbebf4 rank and prose-length shortcut pools
+//   5. Copier bypass (fraction & unevaluated arithmetic expression)
+//   6. Pattern Hunter prefix imbalance, 1-vs-3 leading word & letter bias
+//   7. Reversed-pair cross-section overlap & MC off-by-one misfire
 func TestGrade4GauntletMutationSelfTest(t *testing.T) {
-	// Mutation 1: Copier bypass (accepting unchanged 8/7 for mixed form).
+	eng, reg := newGrade4TestEngine(t, true)
+
+	// Mutation 1: Changed numeric answer key (control passes, false key fails).
+	pOrder, err := reg.GenerateContext("arith.order_ops.basic", generator.GeneratorContext{Seed: 9101, KPOrdinal: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if checked, err := gauntletCheckIndependentMath(eng, "arith.order_ops.basic", pOrder); !checked || err != nil {
+		t.Fatalf("mutation 1 control failed: checked=%v err=%v", checked, err)
+	}
+	badOrder := pOrder
+	origVal, _ := strconv.Atoi(pOrder.Answer)
+	badOrder.Answer = strconv.Itoa(origVal + 1)
+	if checked, err := gauntletCheckIndependentMath(eng, "arith.order_ops.basic", badOrder); !checked || err == nil {
+		t.Fatalf("mutation 1 (false numeric key) escaped independent math check: checked=%v", checked)
+	}
+
+	pMoney, err := reg.GenerateContext("arith.money.change", generator.GeneratorContext{Seed: 9102, KPOrdinal: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if checked, err := gauntletCheckIndependentMath(eng, "arith.money.change", pMoney); !checked || err != nil {
+		t.Fatalf("mutation 1b control failed: checked=%v err=%v", checked, err)
+	}
+	badMoney := pMoney
+	mVal, _ := strconv.Atoi(pMoney.Answer)
+	badMoney.Answer = strconv.Itoa(mVal + 100)
+	if checked, err := gauntletCheckIndependentMath(eng, "arith.money.change", badMoney); !checked || err == nil {
+		t.Fatalf("mutation 1b (off-by-100 money key) escaped independent math check")
+	}
+
+	// Mutation 2: Duplicate MC choice text & duplicate correct option (control passes, mutations fail).
+	cleanOpts := map[string]string{"A": "52", "B": "25", "C": "7", "D": "50"}
+	if _, _, err := gauntletCheckMCIntegrity(cleanOpts, "52"); err != nil {
+		t.Fatalf("mutation 2 control failed: %v", err)
+	}
+	dupDistractor := map[string]string{"A": "52", "B": "25", "C": "25", "D": "50"}
+	if _, _, err := gauntletCheckMCIntegrity(dupDistractor, "52"); err == nil {
+		t.Fatalf("mutation 2a (duplicate distractor) escaped gauntlet")
+	}
+	dupCorrect := map[string]string{"A": "52", "B": "52", "C": "7", "D": "50"}
+	if _, _, err := gauntletCheckMCIntegrity(dupCorrect, "52"); err == nil {
+		t.Fatalf("mutation 2b (duplicate correct option) escaped gauntlet")
+	}
+	unmappedAns := map[string]string{"A": "53", "B": "25", "C": "7", "D": "50"}
+	if _, _, err := gauntletCheckMCIntegrity(unmappedAns, "52"); err == nil {
+		t.Fatalf("mutation 2c (missing matching option) escaped gauntlet")
+	}
+
+	// Mutation 3: Gendered wording (neutral control passes, gendered text fails).
+	if err := gauntletCheckGenderNeutral("A trail walk starts at 9:50 a.m.", "Bridge 10 minutes to 10:00 a.m."); err != nil {
+		t.Fatalf("mutation 3 control failed: %v", err)
+	}
+	if err := gauntletCheckGenderNeutral("She buys a notebook for $2.35.", "Count up to $5.00."); err == nil {
+		t.Fatalf("mutation 3a (gendered pronoun in question) escaped gauntlet")
+	}
+	if err := gauntletCheckGenderNeutral("A notebook costs $2.35.", "Count up to find his change."); err == nil {
+		t.Fatalf("mutation 3b (gendered pronoun in explanation) escaped gauntlet")
+	}
+
+	// Mutation 4: Exact three original e1dbebf4 KP 2 shortcut pools MUST fail.
+	origTensPool := []gauntletMCItem{
+		{
+			Stem:    "How does the value of the digit 6 in 63 compare with the value of the digit 6 in 36?",
+			Options: map[string]string{"A": "In 63 the 6 is worth 60, while in 36 the 6 is worth 6", "B": "Both 6s have the same value of 6", "C": "In 63 the 6 is worth 6, while in 36 it is worth 60", "D": "In 63 the 6 is worth 63 and in 36 it is worth 36"},
+			Answer:  "In 63 the 6 is worth 60, while in 36 the 6 is worth 6",
+		},
+		{Stem: "Which number has 5 tens and 2 ones?", Options: map[string]string{"A": "52", "B": "25", "C": "502", "D": "7"}, Answer: "52"},
+		{Stem: "What number equals 3 tens and 14 ones?", Options: map[string]string{"A": "44", "B": "314", "C": "17", "D": "34"}, Answer: "44"},
+		{Stem: "What number equals 4 tens and 18 ones?", Options: map[string]string{"A": "58", "B": "418", "C": "22", "D": "48"}, Answer: "58"},
+		{
+			Stem:    "What does the 0 in 60 tell you?",
+			Options: map[string]string{"A": "There are 6 tens and 0 single ones, holding the ones place so the 6 stays worth 60", "B": "The number has 0 tens and 6 ones", "C": "You can erase the 0 without changing the value of 60", "D": "There are 60 tens in the number"},
+			Answer:  "There are 6 tens and 0 single ones, holding the ones place so the 6 stays worth 60",
+		},
+		{Stem: "Which number is made from 8 tens and 1 one?", Options: map[string]string{"A": "81", "B": "18", "C": "801", "D": "9"}, Answer: "81"},
+	}
+	if err := gauntletCheckPoolShortcuts("orig-place.tens", origTensPool); err == nil {
+		t.Fatalf("mutation 4a (original e1dbebf4 place.tens rank/length shortcut) escaped gauntlet")
+	}
+
+	origTimePool := []gauntletMCItem{
+		{Stem: "A ferry leaves at 1:35 p.m. and the ride lasts 45 minutes. What time does the ferry arrive?", Options: map[string]string{"A": "2:20 p.m.", "B": "1:80 p.m.", "C": "2:10 p.m.", "D": "2:30 p.m."}, Answer: "2:20 p.m."},
+		{Stem: "Music practice starts at 4:40 p.m. and lasts 35 minutes. What time does practice end?", Options: map[string]string{"A": "5:15 p.m.", "B": "4:75 p.m.", "C": "5:05 p.m.", "D": "5:25 p.m."}, Answer: "5:15 p.m."},
+		{Stem: "A trail walk starts at 9:50 a.m. and lasts 25 minutes. What time does the walk finish?", Options: map[string]string{"A": "10:15 a.m.", "B": "9:75 a.m.", "C": "10:05 a.m.", "D": "10:25 a.m."}, Answer: "10:15 a.m."},
+		{Stem: "A puzzle club ends at 4:15 p.m. after lasting 35 minutes. What time did the club start?", Options: map[string]string{"A": "3:40 p.m.", "B": "3:80 p.m.", "C": "4:50 p.m.", "D": "3:50 p.m."}, Answer: "3:40 p.m."},
+		{Stem: "A painting class finishes at 7:10 p.m. after lasting 40 minutes. What time did the class start?", Options: map[string]string{"A": "6:30 p.m.", "B": "6:70 p.m.", "C": "7:50 p.m.", "D": "6:40 p.m."}, Answer: "6:30 p.m."},
+		{Stem: "A boat race ends at 10:20 a.m. after lasting 45 minutes. What time did the race start?", Options: map[string]string{"A": "9:35 a.m.", "B": "9:75 a.m.", "C": "11:05 a.m.", "D": "9:45 a.m."}, Answer: "9:35 a.m."},
+	}
+	if err := gauntletCheckPoolShortcuts("orig-time.elapsed", origTimePool); err == nil {
+		t.Fatalf("mutation 4b (original e1dbebf4 time.elapsed valid-rank shortcut) escaped gauntlet")
+	}
+
+	origMoneyPool := []gauntletMCItem{
+		{Stem: `A notebook costs \$2.35 and a pen costs \$1.40. Paid with a \$5.00 bill, how much change should be returned?`, Options: map[string]string{"A": `\$1.25`, "B": `\$2.25`, "C": `\$1.35`, "D": `\$3.75`}, Answer: `\$1.25`},
+		{Stem: `A compass costs \$6.45. Paid with a \$10.00 bill, how much change should be returned?`, Options: map[string]string{"A": `\$3.55`, "B": `\$2.55`, "C": `\$3.65`, "D": `\$3.45`}, Answer: `\$3.55`},
+		{Stem: `A lantern bulb costs \$3.80 and a battery costs \$2.50. Paid with a \$10.00 bill, how much change should be returned?`, Options: map[string]string{"A": `\$3.70`, "B": `\$4.70`, "C": `\$6.30`, "D": `\$6.20`}, Answer: `\$3.70`},
+		{Stem: `A sketchbook costs \$7.28. Paid with a \$10.00 bill, how much change should be returned?`, Options: map[string]string{"A": `\$2.72`, "B": `\$1.72`, "C": `\$2.82`, "D": `\$2.62`}, Answer: `\$2.72`},
+		{Stem: `A map costs \$4.60 and a pouch costs \$3.15. Paid with a \$10.00 bill, how much change should be returned?`, Options: map[string]string{"A": `\$2.25`, "B": `\$3.25`, "C": `\$7.75`, "D": `\$5.40`}, Answer: `\$2.25`},
+		{Stem: `A brass whistle costs \$14.35. Paid with a \$20.00 bill, how much change should be returned?`, Options: map[string]string{"A": `\$5.65`, "B": `\$4.65`, "C": `\$5.75`, "D": `\$5.55`}, Answer: `\$5.65`},
+	}
+	if err := gauntletCheckPoolShortcuts("orig-money.change", origMoneyPool); err == nil {
+		t.Fatalf("mutation 4c (original e1dbebf4 money.change rank shortcut) escaped gauntlet")
+	}
+
+	// Mutation 5: Copier bypass (accepting unchanged 8/7 or unevaluated 5 + 3 * 4).
 	brokenGrader := func(expected, submitted string) grader.Result {
 		return grader.Result{Correct: true, Score: 1}
 	}
 	if err := gauntletCheckCopier(brokenGrader, "1 1/7", "8/7"); err == nil {
-		t.Fatalf("mutation 1 (copier bypass) escaped gauntlet")
+		t.Fatalf("mutation 5a (fraction copier bypass) escaped gauntlet")
+	}
+	extracted := gauntletExtractCopierInput("arith.order_ops.basic", "Evaluate: 5 + 3 x 4 (enter a number)")
+	if extracted != "5 + 3 * 4" {
+		t.Fatalf("mutation 5b copier extractor drifted: got %q", extracted)
+	}
+	if err := gauntletCheckCopier(brokenGrader, "17", extracted); err == nil {
+		t.Fatalf("mutation 5b (unevaluated expression copier) escaped gauntlet")
 	}
 
-	// Mutation 2: Pattern Hunter binary prefix imbalance (1 Even vs 3 Odd).
+	// Mutation 6: Pattern Hunter prefix imbalance, 1-vs-3 leading word & letter bias.
 	imbalanced := map[string]string{
 		"A": "Even, because both factors are even",
 		"B": "Odd, because one factor is odd",
@@ -198,44 +859,15 @@ func TestGrade4GauntletMutationSelfTest(t *testing.T) {
 		"D": "Odd, because multiplying makes odd",
 	}
 	if err := gauntletCheckPrefixBalance(imbalanced, "Even, because both factors are even"); err == nil {
-		t.Fatalf("mutation 2 (prefix imbalance) escaped gauntlet")
+		t.Fatalf("mutation 6a (prefix imbalance) escaped gauntlet")
 	}
-
-	// Mutation 3: Unshuffled MC answer key (always letter A).
-	if err := gauntletCheckLetterBalance(map[string]int{"A": 40}, 40); err == nil {
-		t.Fatalf("mutation 3 (letter bias) escaped gauntlet")
-	}
-
-	// Mutation 4: Reversed-pair cross-section memorizer leak (14x5 vs 5x14).
-	if err := gauntletCheckNoOverlap([][2]int{{14, 5}, {16, 25}}, [][2]int{{5, 14}, {22, 5}}); err == nil {
-		t.Fatalf("mutation 4 (reversed-pair overlap) escaped gauntlet")
-	}
-
-	// Mutation 5: Confused Learner MC miss triggering "off by one" diagnosis.
-	if err := gauntletCheckConfusedMC(grader.Result{
-		Correct:   false,
-		Diagnosis: "You are exactly one away, so a count or a boundary is off by one.",
-	}, "Check factors."); err == nil {
-		t.Fatalf("mutation 5 (MC off-by-one misfire) escaped gauntlet")
-	}
-
-	// Mutation 6: Unevaluated expression copier bypass + extractor non-empty proof.
-	extracted := gauntletExtractCopierInput("arith.order_ops.basic", "Evaluate: 5 + 3 x 4 (enter a number)")
-	if extracted != "5 + 3 * 4" {
-		t.Fatalf("mutation 6 copier extractor drifted: got %q", extracted)
-	}
-	if err := gauntletCheckCopier(brokenGrader, "17", extracted); err == nil {
-		t.Fatalf("mutation 6 (unevaluated expression copier) escaped gauntlet")
-	}
-
-	// Mutation 7: 1-Yes / 2-No / 1-Other prefix leak and 1-vs-3 leading-word split.
 	if err := gauntletCheckPrefixBalance(map[string]string{
 		"A": "Yes, because opposite sides are parallel",
 		"B": "No, only right angles are parallel",
 		"C": "No, only one pair is parallel",
 		"D": "Only if tilted at 45 degrees",
 	}, "Yes, because opposite sides are parallel"); err == nil {
-		t.Fatalf("mutation 7a (1-Yes/2-No/1-Other leak) escaped gauntlet")
+		t.Fatalf("mutation 6b (1-Yes/2-No/1-Other leak) escaped gauntlet")
 	}
 	if err := gauntletCheckPrefixBalance(map[string]string{
 		"A": "Multiply 6 x 4 = 24, then add 9",
@@ -243,97 +875,121 @@ func TestGrade4GauntletMutationSelfTest(t *testing.T) {
 		"C": "Add 6 + 9 = 15, then multiply by 4",
 		"D": "Add 6 + 4 + 9 to get 19",
 	}, "Multiply 6 x 4 = 24, then add 9"); err == nil {
-		t.Fatalf("mutation 7b (1-vs-3 leading-word split) escaped gauntlet")
+		t.Fatalf("mutation 6c (1-vs-3 leading-word split) escaped gauntlet")
+	}
+	if err := gauntletCheckLetterBalance(map[string]int{"A": 40}, 40, 4); err == nil {
+		t.Fatalf("mutation 6d (letter bias) escaped gauntlet")
+	}
+
+	// Mutation 7: Reversed-pair cross-section overlap & MC off-by-one misfire.
+	if err := gauntletCheckNoOverlap([][2]int{{14, 5}, {16, 25}}, [][2]int{{5, 14}, {22, 5}}); err == nil {
+		t.Fatalf("mutation 7a (reversed-pair overlap) escaped gauntlet")
+	}
+	if err := gauntletCheckConfusedMC(grader.Result{
+		Correct:   false,
+		Diagnosis: "You are exactly one away, so a count or a boundary is off by one.",
+	}, "Check factors."); err == nil {
+		t.Fatalf("mutation 7b (MC off-by-one misfire) escaped gauntlet")
 	}
 }
 
 // TestGrade4NightfallGauntlet exercises the automated Nightfall Gauntlet across
-// Grade 4 reviewed concepts (Gates A, C, D and G): self-grading integrity,
-// zero boilerplate/gendered pronouns, Copier, Pattern Hunter, Memorizer and
-// Confused Learner checks.
+// all 62 Grade 4 reviewed topics and all 109 lesson sections:
+//   - Per-section checks: independent math verification (where directly parsed
+//     from prompt), grader plumbing, zero boilerplate/gendered pronouns, Copier
+//     bypass, MC unique-option integrity, prefix balance, letter balance,
+//     pool-level rank/time/prose-length shortcuts and Confused Learner MC misses.
+//   - Per-topic cross-section checks: Memorizer operand/number disjointness.
 func TestGrade4NightfallGauntlet(t *testing.T) {
 	eng, reg := newGrade4TestEngine(t, true)
 
-	// Concept -> KPs to sweep through the automated gauntlet.
+	// Exact 1-to-1 section map matching internal/server/grade4_lessons.go (62 topics, 109 sections).
 	targets := []struct {
-		id  string
-		kps []int
+		id              string
+		kps             []int
+		requireIndepKPs map[int]bool
 	}{
 		// Batch 1 & 2 core routes
-		{"arith.add.single", []int{1}},
-		{"arith.add.double", []int{1, 2}},
-		{"arith.add.carry", []int{1}},
-		{"arith.add.triple", []int{1}},
-		{"arith.add.four_digit", []int{1, 2}},
-		{"arith.mult.concept", []int{1}},
-		{"arith.mult.2_5_10", []int{1}},
-		{"arith.mult.tables", []int{1}},
-		{"arith.sub.borrow", []int{1}},
-		{"arith.sub.zeros", []int{1}},
-		{"arith.div.concept", []int{1, 2}},
-		{"arith.div.basic", []int{1}},
-		{"arith.div.remainder", []int{1}},
-		{"arith.div.interpret_remainder", []int{1, 2}},
-		{"arith.div.partial_quotients", []int{1, 2}},
-		{"arith.place.hundreds", []int{1}},
-		{"arith.place.thousands", []int{1}},
-		{"arith.place.millions", []int{1}},
-		{"arith.round.hundreds", []int{1}},
-		{"arith.round.thousands", []int{1}},
-		{"arith.ops.near_doubles", []int{1, 2}},
-		{"arith.ops.compensation", []int{1, 2}},
+		{"arith.add.single", []int{1}, nil},
+		{"arith.add.double", []int{1}, nil},
+		{"arith.add.carry", []int{1}, nil},
+		{"arith.add.triple", []int{1}, nil},
+		{"arith.add.four_digit", []int{1, 2, 3}, nil},
+		{"arith.mult.concept", []int{1}, nil},
+		{"arith.mult.2_5_10", []int{1}, nil},
+		{"arith.mult.tables", []int{1}, nil},
+		{"arith.sub.borrow", []int{1}, nil},
+		{"arith.sub.zeros", []int{1, 2}, nil},
+		{"arith.div.concept", []int{1, 2}, nil},
+		{"arith.div.basic", []int{1}, nil},
+		{"arith.div.remainder", []int{1}, nil},
+		{"arith.div.interpret_remainder", []int{1, 2}, nil},
+		{"arith.div.partial_quotients", []int{1, 2, 3}, nil},
+		{"arith.place.hundreds", []int{1}, nil},
+		{"arith.place.thousands", []int{1}, nil},
+		{"arith.place.millions", []int{1, 2, 3}, nil},
+		{"arith.round.hundreds", []int{1}, map[int]bool{1: true}},
+		{"arith.round.thousands", []int{1}, map[int]bool{1: true}},
+		{"arith.ops.near_doubles", []int{1, 2}, nil},
+		{"arith.ops.compensation", []int{1, 2, 3}, nil},
 		// Batch 3 fractions & decimals
-		{"frac.basics.concept", []int{1}},
-		{"frac.basics.parts", []int{1}},
-		{"frac.basics.number_line", []int{1}},
-		{"frac.basics.equivalent", []int{1, 2}},
-		{"frac.ops.benchmark", []int{1}},
-		{"frac.ops.compare", []int{1}},
-		{"frac.add.same", []int{1}},
-		{"frac.sub.same", []int{1}},
-		{"frac.mixed.convert", []int{1, 2}},
-		{"frac.mult.whole", []int{1}},
-		{"arith.dec.intro", []int{1}},
-		{"arith.dec.compare", []int{1, 2, 3}},
+		{"frac.basics.concept", []int{1}, nil},
+		{"frac.basics.parts", []int{1}, nil},
+		{"frac.basics.number_line", []int{1}, nil},
+		{"frac.basics.equivalent", []int{1}, nil},
+		{"frac.ops.benchmark", []int{1}, nil},
+		{"frac.ops.compare", []int{1}, nil},
+		{"frac.add.same", []int{1}, nil},
+		{"frac.sub.same", []int{1}, nil},
+		{"frac.mixed.convert", []int{1, 2}, nil},
+		{"frac.mult.whole", []int{1}, nil},
+		{"arith.dec.intro", []int{1}, nil},
+		{"arith.dec.compare", []int{1, 2, 3}, nil},
 		// Batch 4 geometry
-		{"geo.basic.points_lines", []int{1, 2}},
-		{"geo.basic.angles", []int{1, 2}},
-		{"geo.basic.angle_measure", []int{1, 2}},
-		{"geo.quad.types", []int{1, 2}},
-		{"geo.triangle.types", []int{1, 2}},
-		{"geo.quad.perimeter", []int{1, 2}},
-		{"geo.quad.area", []int{1, 2}},
-		{"geo.transform.symmetry", []int{1, 2}},
+		{"geo.basic.points_lines", []int{1, 2}, nil},
+		{"geo.basic.angles", []int{1, 2}, nil},
+		{"geo.basic.angle_measure", []int{1, 2, 3}, nil},
+		{"geo.quad.types", []int{1, 2}, nil},
+		{"geo.triangle.types", []int{1}, nil},
+		{"geo.quad.perimeter", []int{1}, nil},
+		{"geo.quad.area", []int{1, 2}, nil},
+		{"geo.transform.symmetry", []int{1, 2}, nil},
 		// Batch 5 Clockwork Gardens
-		{"arith.factor.even_odd", []int{1, 2, 3}},
-		{"arith.factor.find", []int{1, 2}},
-		{"arith.factor.multiple", []int{1, 2}},
-		{"arith.factor.prime", []int{1, 2}},
-		{"arith.factor.composite", []int{1, 2}},
-		{"arith.factor.divisibility", []int{1, 2, 3}},
-		{"arith.mult.area_model", []int{1, 2}},
-		{"arith.mult.two_by_two", []int{1, 2, 3}},
-		{"arith.ops.doubling_halving", []int{1, 2, 3}},
-		{"arith.ops.fact_families", []int{1, 2}},
-		// Batch 6 Counting House & Surveyor's Trail Finale
-		{"arith.place.tens", []int{1, 2}},
-		{"arith.place.expanded", []int{1, 2}},
-		{"arith.compare.whole", []int{1, 2}},
-		{"arith.estimate.sum", []int{1, 2}},
-		{"arith.add.missing_addend", []int{1, 2}},
-		{"arith.ops.making_ten", []int{1, 2, 3}},
-		{"arith.sub.double", []int{1, 2}},
-		{"arith.order_ops.basic", []int{1, 2}},
-		{"arith.time.elapsed", []int{1, 2}},
-		{"arith.money.change", []int{1, 2}},
+		{"arith.factor.even_odd", []int{1, 2, 3}, nil},
+		{"arith.factor.find", []int{1, 2}, nil},
+		{"arith.factor.multiple", []int{1, 2}, nil},
+		{"arith.factor.prime", []int{1, 2}, nil},
+		{"arith.factor.composite", []int{1, 2}, nil},
+		{"arith.factor.divisibility", []int{1, 2, 3}, nil},
+		{"arith.mult.area_model", []int{1, 2}, nil},
+		{"arith.mult.two_by_two", []int{1, 2, 3}, nil},
+		{"arith.ops.doubling_halving", []int{1, 2, 3}, nil},
+		{"arith.ops.fact_families", []int{1, 2}, nil},
+		// Batch 6 Counting House & Surveyor's Trail Finale (100% independent math on all 17 directly solvable Batch 6 KPs)
+		{"arith.place.tens", []int{1, 2}, map[int]bool{1: true}},
+		{"arith.place.expanded", []int{1, 2}, map[int]bool{1: true, 2: true}},
+		{"arith.compare.whole", []int{1, 2}, map[int]bool{1: true, 2: true}},
+		{"arith.estimate.sum", []int{1, 2}, map[int]bool{1: true, 2: true}},
+		{"arith.add.missing_addend", []int{1, 2}, map[int]bool{1: true, 2: true}},
+		{"arith.ops.making_ten", []int{1, 2, 3}, map[int]bool{1: true, 2: true, 3: true}},
+		{"arith.sub.double", []int{1, 2}, map[int]bool{1: true, 2: true}},
+		{"arith.order_ops.basic", []int{1, 2}, map[int]bool{1: true}},
+		{"arith.time.elapsed", []int{1, 2}, map[int]bool{1: true}},
+		{"arith.money.change", []int{1, 2}, map[int]bool{1: true}},
 	}
 
-	const seedsPerKP = 24
+	const seedsPerKP = 48
+	totalSections := 0
 	for _, tc := range targets {
+		totalSections += len(tc.kps)
 		t.Run(tc.id, func(t *testing.T) {
 			for _, kp := range tc.kps {
 				mcLetterCounts := map[string]int{}
 				mcTotal := 0
+				mcOptCount := 4
+				mcByStem := map[string]gauntletMCItem{}
+				indepChecked := 0
+
 				for i := 0; i < seedsPerKP; i++ {
 					p, err := reg.GenerateContext(tc.id, generator.GeneratorContext{
 						Seed:      int64(90000 + kp*100 + i),
@@ -349,13 +1005,22 @@ func TestGrade4NightfallGauntlet(t *testing.T) {
 					if strings.Contains(lowAll, "generated instance") || strings.Contains(lowAll, "fraction or a sine") {
 						t.Fatalf("KP %d boilerplate leaked: q=%q exp=%q", kp, p.Question, p.Explanation)
 					}
-					if m := gauntletGenderRe.FindString(lowAll); m != "" {
-						t.Fatalf("KP %d gendered pronoun %q leaked: q=%q exp=%q", kp, m, p.Question, p.Explanation)
+					if err := gauntletCheckGenderNeutral(p.Question, p.Explanation); err != nil {
+						t.Fatalf("KP %d %v: q=%q exp=%q", kp, err, p.Question, p.Explanation)
 					}
-					// Gate A: self-grading integrity.
-					selfRes := eng.GradeAnswerForQuestion(tc.id, p.Question, p.Answer, p.Answer)
-					if !selfRes.Correct {
-						t.Fatalf("KP %d own answer rejected: q=%q ans=%q res=%+v", kp, p.Question, p.Answer, selfRes)
+
+					// Independent math verification directly from p.Question (never reading p.Answer or p.Facts).
+					checked, err := gauntletCheckIndependentMath(eng, tc.id, p)
+					if err != nil {
+						t.Fatalf("KP %d %v", kp, err)
+					}
+					if checked {
+						indepChecked++
+					}
+
+					// Grader plumbing check: registered answer key passes through engine grader.
+					if plumbingRes := eng.GradeAnswerForQuestion(tc.id, p.Question, p.Answer, p.Answer); !plumbingRes.Correct {
+						t.Fatalf("KP %d grader plumbing rejected key: q=%q ans=%q res=%+v", kp, p.Question, p.Answer, plumbingRes)
 					}
 
 					// Gate C (Copier): unchanged source expression must fail on transformation concepts.
@@ -371,25 +1036,19 @@ func TestGrade4NightfallGauntlet(t *testing.T) {
 					// Gate C (Pattern Hunter) + Gate D (Confused Learner) on MC items.
 					if gauntletChoiceRe.MatchString(p.Question) {
 						opts := generator.ChoiceOptions(p.Question)
-						if len(opts) < 2 {
-							t.Fatalf("KP %d malformed MC options: %q", kp, p.Question)
+						rightLetter, wrongLetters, err := gauntletCheckMCIntegrity(opts, p.Answer)
+						if err != nil {
+							t.Fatalf("KP %d %v (q=%q)", kp, err, p.Question)
 						}
 						if err := gauntletCheckPrefixBalance(opts, p.Answer); err != nil {
 							t.Fatalf("KP %d %v (q=%q)", kp, err, p.Question)
 						}
-						// Locate correct letter and test EVERY wrong letter (not just one).
-						var rightLetter string
-						var wrongLetters []string
-						for letter, text := range opts {
-							if strings.EqualFold(strings.TrimSpace(text), strings.TrimSpace(p.Answer)) || strings.EqualFold(letter, strings.TrimSpace(p.Answer)) {
-								rightLetter = letter
-							} else {
-								wrongLetters = append(wrongLetters, letter)
-							}
-						}
-						if rightLetter != "" {
-							mcLetterCounts[rightLetter]++
-							mcTotal++
+						mcLetterCounts[rightLetter]++
+						mcTotal++
+						mcOptCount = len(opts)
+						stem := strings.SplitN(p.Question, "\n\nA)", 2)[0]
+						if _, exists := mcByStem[stem]; !exists {
+							mcByStem[stem] = gauntletMCItem{Stem: stem, Options: opts, Answer: p.Answer}
 						}
 						for _, wl := range wrongLetters {
 							wrongRes := eng.GradeAnswerForQuestion(tc.id, p.Question, p.Answer, wl)
@@ -399,14 +1058,30 @@ func TestGrade4NightfallGauntlet(t *testing.T) {
 						}
 					}
 				}
-				if err := gauntletCheckLetterBalance(mcLetterCounts, mcTotal); err != nil {
+
+				if tc.requireIndepKPs[kp] && indepChecked < seedsPerKP {
+					t.Fatalf("KP %d required independent math verification on all %d seeds, checked only %d", kp, seedsPerKP, indepChecked)
+				}
+				if err := gauntletCheckLetterBalance(mcLetterCounts, mcTotal, mcOptCount); err != nil {
 					t.Fatalf("KP %d %v", kp, err)
+				}
+				if len(mcByStem) >= 2 {
+					pool := make([]gauntletMCItem, 0, len(mcByStem))
+					for _, it := range mcByStem {
+						pool = append(pool, it)
+					}
+					if err := gauntletCheckPoolShortcuts(fmt.Sprintf("%s KP %d", tc.id, kp), pool); err != nil {
+						t.Fatalf("%v", err)
+					}
 				}
 			}
 		})
 	}
+	if len(targets) != 62 || totalSections != 109 {
+		t.Fatalf("expected 62 topics and 109 sections, got %d topics and %d sections", len(targets), totalSections)
+	}
 
-	// Gate C (Memorizer): verify cross-KP pair disjointness on doubling_halving via engine-level check.
+	// Per-topic cross-section Memorizer checks: operand/number disjointness across KPs.
 	var dhKP2Pairs, dhKP3Pairs [][2]int
 	for i := 0; i < 40; i++ {
 		p2, err := reg.GenerateContext("arith.ops.doubling_halving", generator.GeneratorContext{Seed: int64(95000 + i), KPOrdinal: 2})
@@ -436,7 +1111,6 @@ func TestGrade4NightfallGauntlet(t *testing.T) {
 		t.Fatalf("doubling_halving KP 2/3: %v", err)
 	}
 
-	// Gate C (Memorizer): verify cross-KP disjointness on making_ten across KP 1, KP 2 and KP 3.
 	var mtKP1, mtKP2, mtKP3 [][2]int
 	for i := 0; i < 40; i++ {
 		p1, err := reg.GenerateContext("arith.ops.making_ten", generator.GeneratorContext{Seed: int64(96000 + i), KPOrdinal: 1})
@@ -468,7 +1142,6 @@ func TestGrade4NightfallGauntlet(t *testing.T) {
 		t.Fatalf("making_ten KP 2/3: %v", err)
 	}
 
-	// Gate C (Memorizer): verify cross-KP disjointness on factor.find, place.tens and place.expanded.
 	var ffKP1, ptKP1, peKP1, peKP2 [][2]int
 	for i := 0; i < 60; i++ {
 		pf, err := reg.GenerateContext("arith.factor.find", generator.GeneratorContext{Seed: int64(97000 + i), KPOrdinal: 1})
@@ -502,7 +1175,7 @@ func TestGrade4NightfallGauntlet(t *testing.T) {
 	if err := gauntletCheckNoOverlap([][2]int{{18, 0}, {20, 0}, {24, 0}, {36, 0}, {42, 0}, {45, 0}}, ffKP1); err != nil {
 		t.Fatalf("factor.find KP 1/2: %v", err)
 	}
-	if err := gauntletCheckNoOverlap([][2]int{{33, 0}, {36, 0}, {44, 0}, {47, 0}, {52, 0}, {58, 0}, {60, 0}, {63, 0}, {74, 0}, {81, 0}}, ptKP1); err != nil {
+	if err := gauntletCheckNoOverlap([][2]int{{29, 0}, {33, 0}, {36, 0}, {44, 0}, {47, 0}, {52, 0}, {58, 0}, {60, 0}, {63, 0}, {74, 0}, {92, 0}}, ptKP1); err != nil {
 		t.Fatalf("place.tens KP 1/2: %v", err)
 	}
 	if err := gauntletCheckNoOverlap(peKP1, peKP2); err != nil {

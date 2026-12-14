@@ -30,7 +30,7 @@ func grade4PlaceTensProblem(kp int) generator.Problem {
 		// Exclude worked 47, 74, 33 and every 2-digit number appearing in KP 2 MC.
 		reserved := map[int]bool{
 			47: true, 74: true, 33: true,
-			36: true, 63: true, 52: true, 25: true, 44: true, 58: true, 81: true, 18: true, 60: true,
+			36: true, 63: true, 52: true, 25: true, 44: true, 58: true, 29: true, 92: true, 60: true,
 		}
 		var t, o, n int
 		for {
@@ -60,20 +60,20 @@ func grade4PlaceTensProblem(kp int) generator.Problem {
 	items := []g4ArithChoice{
 		{
 			stem:        "How does the value of the digit 6 in 63 compare with the value of the digit 6 in 36?",
-			correct:     "In 63 the 6 is worth 60, while in 36 the 6 is worth 6",
-			distractors: [3]string{"Both 6s have the same value of 6", "In 63 the 6 is worth 6, while in 36 it is worth 60", "In 63 the 6 is worth 63 and in 36 it is worth 36"},
+			correct:     "In 63 it is worth 60; in 36 it is worth 6",
+			distractors: [3]string{"In 63 it is worth 6; in 36 it is worth 60", "Both 6s have the exact same place value of 6", "In 63 the 6 is worth 63 and in 36 the 6 is worth 36"},
 			explanation: "Place determines value: in 63 the 6 is in the tens place (6 tens = 60), whereas in 36 the 6 is in the ones place (6 ones = 6).",
 		},
 		{
 			stem:        "Which number has 5 tens and 2 ones?",
 			correct:     "52",
-			distractors: [3]string{"25", "502", "7"},
+			distractors: [3]string{"25", "7", "50"},
 			explanation: "5 tens equals 50 and 2 ones equals 2, so 50 + 2 = 52 (whereas 25 has 2 tens and 5 ones).",
 		},
 		{
 			stem:        "What number equals 3 tens and 14 ones?",
 			correct:     "44",
-			distractors: [3]string{"314", "17", "34"},
+			distractors: [3]string{"34", "134", "314"},
 			explanation: "Trade 10 of the 14 ones for 1 extra ten: 3 tens + 1 ten + 4 ones = 4 tens and 4 ones = 44.",
 		},
 		{
@@ -84,15 +84,15 @@ func grade4PlaceTensProblem(kp int) generator.Problem {
 		},
 		{
 			stem:        "What does the 0 in 60 tell you?",
-			correct:     "There are 6 tens and 0 single ones, holding the ones place so the 6 stays worth 60",
-			distractors: [3]string{"The number has 0 tens and 6 ones", "You can erase the 0 without changing the value of 60", "There are 60 tens in the number"},
+			correct:     "There are 6 tens and 0 ones, keeping 6 in the tens place",
+			distractors: [3]string{"There are 0 tens and 6 ones, so the number is just 6", "You can drop the 0 and keep the same value because 0 means nothing", "There are 60 single tens bundled together inside the number"},
 			explanation: "The 0 holds the ones place (0 ones) so the 6 sits in the tens place with value 60.",
 		},
 		{
-			stem:        "Which number is made from 8 tens and 1 one?",
-			correct:     "81",
-			distractors: [3]string{"18", "801", "9"},
-			explanation: "8 tens equals 80 and 1 one equals 1, giving 80 + 1 = 81 (whereas 18 has 1 ten and 8 ones).",
+			stem:        "Which number is made from 2 tens and 9 ones?",
+			correct:     "29",
+			distractors: [3]string{"92", "209", "290"},
+			explanation: "2 tens equals 20 and 9 ones equals 9, giving 20 + 9 = 29 (whereas 92 has 9 tens and 2 ones).",
 		},
 	}
 	return makeG4ArithChoice(kp, items[rand.Intn(len(items))])
@@ -844,7 +844,7 @@ func grade4TimeElapsedProblem(kp int) generator.Problem {
 		{
 			stem:        "A ferry leaves at 1:35 p.m. and the ride lasts 45 minutes. What time does the ferry arrive?",
 			correct:     "2:20 p.m.",
-			distractors: [3]string{"1:80 p.m.", "2:10 p.m.", "2:30 p.m."},
+			distractors: [3]string{"1:80 p.m.", "2:30 p.m.", "2:45 p.m."},
 			explanation: "Bridge 25 minutes from 1:35 p.m. to 2:00 p.m., then add the remaining 20 minutes (45 - 25 = 20) to reach 2:20 p.m.",
 		},
 		{
@@ -856,7 +856,7 @@ func grade4TimeElapsedProblem(kp int) generator.Problem {
 		{
 			stem:        "A trail walk starts at 9:50 a.m. and lasts 25 minutes. What time does the walk finish?",
 			correct:     "10:15 a.m.",
-			distractors: [3]string{"9:75 a.m.", "10:05 a.m.", "10:25 a.m."},
+			distractors: [3]string{"9:75 a.m.", "9:25 a.m.", "10:05 a.m."},
 			explanation: "Bridge 10 minutes from 9:50 a.m. to 10:00 a.m., then add the remaining 15 minutes (25 - 10 = 15) to reach 10:15 a.m.",
 		},
 		{
@@ -868,13 +868,13 @@ func grade4TimeElapsedProblem(kp int) generator.Problem {
 		{
 			stem:        "A painting class finishes at 7:10 p.m. after lasting 40 minutes. What time did the class start?",
 			correct:     "6:30 p.m.",
-			distractors: [3]string{"6:70 p.m.", "7:50 p.m.", "6:40 p.m."},
+			distractors: [3]string{"6:70 p.m.", "6:20 p.m.", "6:40 p.m."},
 			explanation: "Count back 10 minutes from 7:10 p.m. to 7:00 p.m., then count back the remaining 30 minutes (40 - 10 = 30) from 60 to 6:30 p.m.",
 		},
 		{
 			stem:        "A boat race ends at 10:20 a.m. after lasting 45 minutes. What time did the race start?",
 			correct:     "9:35 a.m.",
-			distractors: [3]string{"9:75 a.m.", "11:05 a.m.", "9:45 a.m."},
+			distractors: [3]string{"9:75 a.m.", "8:35 a.m.", "9:25 a.m."},
 			explanation: "Count back 20 minutes from 10:20 a.m. to 10:00 a.m., then count back the remaining 25 minutes (45 - 20 = 25) from 60 to 9:35 a.m.",
 		},
 	}
@@ -934,37 +934,37 @@ func grade4MoneyChangeProblem(kp int) generator.Problem {
 		{
 			stem:        "A notebook costs \\$2.35 and a pen costs \\$1.40. Paid with a \\$5.00 bill, how much change should be returned?",
 			correct:     `\$1.25`,
-			distractors: [3]string{`\$2.25`, `\$1.35`, `\$3.75`},
+			distractors: [3]string{`\$0.25`, `\$2.25`, `\$3.75`},
 			explanation: "First add both items: \\$2.35 + \\$1.40 = \\$3.75. Count up to \\$5.00: +25 cents to \\$4.00, then +\\$1.00 to \\$5.00, giving \\$1.25.",
 		},
 		{
 			stem:        "A compass costs \\$6.45. Paid with a \\$10.00 bill, how much change should be returned?",
 			correct:     `\$3.55`,
-			distractors: [3]string{`\$2.55`, `\$3.65`, `\$3.45`},
+			distractors: [3]string{`\$0.55`, `\$2.55`, `\$3.45`},
 			explanation: "Count up from \\$6.45: +55 cents reaches \\$7.00 (45 + 55 = 100), then +\\$3.00 reaches \\$10.00, giving \\$3.55.",
 		},
 		{
 			stem:        "A lantern bulb costs \\$3.80 and a battery costs \\$2.50. Paid with a \\$10.00 bill, how much change should be returned?",
 			correct:     `\$3.70`,
-			distractors: [3]string{`\$4.70`, `\$6.30`, `\$6.20`},
+			distractors: [3]string{`\$2.70`, `\$3.60`, `\$6.30`},
 			explanation: "Add both items first: \\$3.80 + \\$2.50 = \\$6.30. Count up to \\$10.00: +70 cents reaches \\$7.00, then +\\$3.00 reaches \\$10.00, giving \\$3.70.",
 		},
 		{
 			stem:        "A sketchbook costs \\$7.28. Paid with a \\$10.00 bill, how much change should be returned?",
 			correct:     `\$2.72`,
-			distractors: [3]string{`\$1.72`, `\$2.82`, `\$2.62`},
+			distractors: [3]string{`\$2.62`, `\$2.82`, `\$3.72`},
 			explanation: "Count up from \\$7.28: +72 cents reaches \\$8.00 (28 + 72 = 100), then +\\$2.00 reaches \\$10.00, giving \\$2.72.",
 		},
 		{
 			stem:        "A map costs \\$4.60 and a pouch costs \\$3.15. Paid with a \\$10.00 bill, how much change should be returned?",
 			correct:     `\$2.25`,
-			distractors: [3]string{`\$3.25`, `\$7.75`, `\$5.40`},
+			distractors: [3]string{`\$3.25`, `\$5.40`, `\$7.75`},
 			explanation: "Add both items first: \\$4.60 + \\$3.15 = \\$7.75. Count up to \\$10.00: +25 cents reaches \\$8.00, then +\\$2.00 reaches \\$10.00, giving \\$2.25.",
 		},
 		{
 			stem:        "A brass whistle costs \\$14.35. Paid with a \\$20.00 bill, how much change should be returned?",
 			correct:     `\$5.65`,
-			distractors: [3]string{`\$4.65`, `\$5.75`, `\$5.55`},
+			distractors: [3]string{`\$4.65`, `\$5.55`, `\$6.65`},
 			explanation: "Count up from \\$14.35: +65 cents reaches \\$15.00 (35 + 65 = 100), then +\\$5.00 reaches \\$20.00, giving \\$5.65.",
 		},
 	}

@@ -21,7 +21,7 @@ func TestGrade4Batch6GeneratorsAndKPIsolation(t *testing.T) {
 
 	// 1. arith.place.tens: KP 1 samples both tens and ones (excl worked 47/74/33 and KP 2 numbers); KP 2 has 6 unique MC stems.
 	sawTens, sawOnes := false, false
-	reservedTens := map[string]bool{"47": true, "74": true, "33": true, "36": true, "63": true, "52": true, "25": true, "44": true, "58": true, "81": true, "18": true, "60": true}
+	reservedTens := map[string]bool{"47": true, "74": true, "33": true, "36": true, "63": true, "52": true, "25": true, "44": true, "58": true, "29": true, "92": true, "60": true}
 	for i := 0; i < 60; i++ {
 		p1, err := reg.GenerateContext("arith.place.tens", generator.GeneratorContext{Seed: int64(7100 + i), KPOrdinal: 1})
 		if err != nil {

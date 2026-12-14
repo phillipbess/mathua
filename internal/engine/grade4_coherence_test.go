@@ -740,6 +740,9 @@ func TestGrade4Batch6GradingAndDiagnostics(t *testing.T) {
 			t.Fatalf("money.change missing dollar-to-cents unit cue for %q: %+v", dolEquiv, res)
 		}
 	}
+	if res := eng.GradeAnswerForQuestion("arith.money.change", qMoney, "135", "1.35 cents"); res.Correct || strings.Contains(res.Feedback, "right change in dollars") {
+		t.Fatalf("money.change decimal-with-cents input should not claim right change in dollars: %+v", res)
+	}
 	if res := eng.GradeAnswerForQuestion("arith.money.change", qMoney, "135", "235"); res.Correct || !strings.Contains(res.Diagnosis, "too high") || strings.Contains(res.Diagnosis, `\$`) {
 		t.Fatalf("money.change off-by-100 diagnosis missing or leaked backslash: %+v", res)
 	}

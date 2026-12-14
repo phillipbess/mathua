@@ -77,7 +77,7 @@ func grade4EvenOddProblem(kp int) generator.Problem {
 			}
 			return makeG4ArithChoice(kp, g4ArithChoice{
 				stem:    fmt.Sprintf("Without adding all the digits, is the sum %d + %d even or odd?", a, b),
-				correct: "Even, because the two leftover single ones pair up into a new pair",
+				correct: "Even, because the two leftovers pair up",
 				distractors: [3]string{
 					"Even, because every sum of two two-digit numbers is always even",
 					"Odd, because adding two odd numbers always stays odd",
@@ -94,7 +94,7 @@ func grade4EvenOddProblem(kp int) generator.Problem {
 			}
 			return makeG4ArithChoice(kp, g4ArithChoice{
 				stem:    fmt.Sprintf("Without adding all the digits, is the sum %d + %d even or odd?", a, b),
-				correct: "Even, because both numbers already split into complete pairs with 0 left over",
+				correct: "Even, because both split into pairs with 0 left over",
 				distractors: [3]string{
 					"Even, because every sum of two two-digit numbers is always even",
 					"Odd, because two even numbers combine into an odd number",
@@ -114,7 +114,7 @@ func grade4EvenOddProblem(kp int) generator.Problem {
 			}
 			return makeG4ArithChoice(kp, g4ArithChoice{
 				stem:    fmt.Sprintf("Without adding all the digits, is the sum %d + %d even or odd?", a, b),
-				correct: "Odd, because one number has 1 leftover one with no partner from the even number",
+				correct: "Odd, because one leftover has no partner",
 				distractors: [3]string{
 					"Odd, because every sum of two two-digit numbers is odd",
 					"Even, because an even number always turns any sum even",
@@ -254,7 +254,7 @@ func grade4FactorFindProblem(kp int) generator.Problem {
 		},
 		{
 			stem:        "Is 8 a factor of 44?",
-			correct:     "No, because 8 x 5 = 40 and 8 x 6 = 48, leaving a remainder of 4",
+			correct:     "No, because 44 / 8 leaves a remainder of 4",
 			distractors: [3]string{"No, because 8 is only a factor of single-digit numbers", "Yes, because both 8 and 44 are even", "Yes, because 4 is a factor of both 8 and 44"},
 			explanation: "Being even or sharing a factor of 4 is not enough — a factor must divide evenly with 0 remainder. 44 / 8 = 5 remainder 4, so 8 is not a factor of 44.",
 		},
@@ -450,13 +450,13 @@ func grade4PrimeProblem(kp int) generator.Problem {
 		},
 		{
 			stem:        "Why is 27 NOT a prime number even though it is odd?",
-			correct:     "Because 27 = 3 x 9, giving it more than two factors (1, 3, 9 and 27)",
+			correct:     "Because 27 = 3 x 9, so it has four factors",
 			distractors: [3]string{"Because 27 is larger than 20", "Because 27 ends in 7", "Actually 27 IS prime because all odd numbers are prime"},
 			explanation: "Being odd does not guarantee a number is prime. Because 27 = 3 x 9, it has four factors and is composite.",
 		},
 		{
 			stem:        "Why is 51 NOT a prime number?",
-			correct:     "Because 51 splits into 30 + 21 = 3 x 17, giving it four factors",
+			correct:     "Because 51 = 3 x 17, so it has four factors",
 			distractors: [3]string{"Because 51 ends in 1", "Because no number above 50 is prime", "Actually 51 IS prime because 2 and 5 do not divide it"},
 			explanation: "Break 51 into friendly multiples of 3: 30 + 21 = 3 x 10 + 3 x 7 = 3 x 17. Having factors 1, 3, 17 and 51 makes 51 composite.",
 		},

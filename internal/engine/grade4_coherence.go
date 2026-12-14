@@ -352,13 +352,17 @@ func (e *Engine) grade4GradeAnswer(conceptID, question, expectedAnswer, userAnsw
 		if hasDollarPrefix || strings.Contains(rawTrim, ".") {
 			dolStr := strings.TrimSpace(strings.TrimPrefix(strings.TrimPrefix(rawTrim, `\$`), "$"))
 			lowDol := strings.ToLower(dolStr)
+			hasCentsSuffix := false
 			for _, suf := range []string{"dollars", "dollar", "cents", "cent", "¢"} {
 				if strings.HasSuffix(lowDol, suf) {
+					if suf == "cents" || suf == "cent" || suf == "¢" {
+						hasCentsSuffix = true
+					}
 					dolStr = strings.TrimSpace(dolStr[:len(dolStr)-len(suf)])
 					break
 				}
 			}
-			if strings.Contains(dolStr, ".") {
+			if !hasCentsSuffix && strings.Contains(dolStr, ".") {
 				if v, err := strconv.ParseFloat(dolStr, 64); err == nil {
 					if expInt, errE := strconv.Atoi(exp); errE == nil && int(v*100+0.5) == expInt {
 						return grader.Result{Correct: false, Score: 0, Feedback: "That is the right change in dollars — convert dollars and cents to total cents (100 cents = $1.00)."}, true

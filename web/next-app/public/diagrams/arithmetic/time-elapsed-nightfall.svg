@@ -1,12 +1,12 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 460 280" width="460" height="280" role="img">
   <title>Elapsed Time Across the Hour: 2:45 p.m. to 3:20 p.m.</title>
-  <desc>Proportional timeline from 2:45 p.m. to 3:20 p.m. First hop bridges 15 minutes to 3:00 p.m. Second hop adds 20 minutes to 3:20 p.m. Total elapsed time is 15 plus 20 equals 35 minutes because 1 hour equals 60 minutes, not 100.</desc>
+  <desc>Proportional timeline from 2:45 p.m. to 3:20 p.m. First hop bridges 15 minutes to 3:00 p.m. Second hop adds 20 minutes to 3:20 p.m. Total elapsed time is 15 plus 20 equals 35 minutes because 1 hour equals 60 minutes, not 100. For same-hour intervals subtract minutes directly; when crossing the hour count to :00 first.</desc>
   <rect x="0" y="0" width="460" height="280" rx="14" fill="#0d1526"/>
   <text x="230" y="26" text-anchor="middle" fill="#f4efe6" font-family="system-ui,sans-serif" font-size="14" font-weight="700">Bridge to the Next Hour: 2:45 p.m. to 3:20 p.m.</text>
 
   <!-- Main timeline card (10 px/min: 2:45->55, 3:00->205, 3:20->405) -->
   <rect x="16" y="42" width="428" height="148" rx="10" fill="#132038" stroke="#2c4166" stroke-width="1.5"/>
-  <text x="230" y="65" text-anchor="middle" fill="#7dd3fc" font-family="system-ui,sans-serif" font-size="12.5" font-weight="700">1 hour = 60 minutes (bridge to :00 first!)</text>
+  <text x="230" y="65" text-anchor="middle" fill="#7dd3fc" font-family="system-ui,sans-serif" font-size="11.5" font-weight="700">1 hour = 60 minutes (crossing an hour: bridge to :00)</text>
 
   <line x1="40" y1="132" x2="420" y2="132" stroke="#64748b" stroke-width="2.2"/>
   <!-- 5-min ticks from 2:45 (55) to 3:20 (405), step 50 px -->
@@ -34,7 +34,8 @@
   <text x="230" y="179" text-anchor="middle" fill="#f4efe6" font-family="system-ui,sans-serif" font-size="12.5" font-weight="700">Total elapsed time: 15 + 20 = 35 minutes</text>
 
   <!-- Bottom warning panel -->
-  <rect x="16" y="202" width="428" height="64" rx="10" fill="#182742" stroke="#334c75" stroke-width="1.4"/>
-  <text x="230" y="224" text-anchor="middle" fill="#fca5a5" font-family="system-ui,sans-serif" font-size="10.5" font-weight="700">Base-10 trap: 320 − 245 = 75 is WRONG!</text>
-  <text x="230" y="246" text-anchor="middle" fill="#cbd5e1" font-family="system-ui,sans-serif" font-size="10">1 hour = 60 minutes, not 100. Always hop to :00 first.</text>
+  <rect x="16" y="198" width="428" height="72" rx="10" fill="#182742" stroke="#334c75" stroke-width="1.4"/>
+  <text x="230" y="219" text-anchor="middle" fill="#fca5a5" font-family="system-ui,sans-serif" font-size="10.5" font-weight="700">1 hour = 60 min (not 100): 2:45 to 3:20 is 35 min, not 75</text>
+  <text x="230" y="240" text-anchor="middle" fill="#cbd5e1" font-family="system-ui,sans-serif" font-size="10">Same hour? Subtract the minutes.</text>
+  <text x="230" y="257" text-anchor="middle" fill="#cbd5e1" font-family="system-ui,sans-serif" font-size="10">Crossing the hour? Count to :00 first.</text>
 </svg>

@@ -1760,7 +1760,7 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 					"Hop from the start time to the next whole hour (:00) using 60 minutes per hour",
 					"Add the remaining minutes after the hour (or subtract minutes directly within the same hour)",
 				},
-				WorkedExample: "A workshop starts at **2:45 p.m.** and ends at **3:20 p.m.** Why does subtracting $320 - 245 = 75$ give the wrong answer?\n\nBecause **$1$ hour has $60$ minutes, not $100$!** Use the two-hop timeline in the diagram:\n1. Bridge to **3:00 p.m.**: $60 - 45 = \\mathbf{15}$ minutes.\n2. Hop from 3:00 p.m. to 3:20 p.m.: **+$20$ minutes**.\n3. Total elapsed time: **$15 + 20 = 35$ minutes**.",
+				WorkedExample: "A workshop starts at **2:45 p.m.** and ends at **3:20 p.m.** Why does treating 3:20 and 2:45 like base-10 numbers ($320 - 245 = 75$) give the wrong elapsed time?\n\nBecause **$1$ hour has $60$ minutes, not $100$!** Use the two-hop timeline in the diagram:\n1. Bridge to **3:00 p.m.**: $60 - 45 = \\mathbf{15}$ minutes.\n2. Hop from 3:00 p.m. to 3:20 p.m.: **+$20$ minutes**.\n3. Total elapsed time: **$15 + 20 = 35$ minutes**.",
 				Assets:        []lessons.Asset{},
 			},
 			{
@@ -1788,7 +1788,7 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 					"Count up from the price's cents to the next whole dollar (100 cents = $1.00)",
 					"Add the remaining whole dollars as hundreds of cents",
 				},
-				WorkedExample: "An item costs **\\$3.65** and is paid for with a **\\$5.00** bill. Why is counting up faster and safer than subtracting across zeros?\n\nFollow the hops in the diagram:\n1. Count up to **\\$4.00**: $65\\text{¢} + \\mathbf{35\\text{¢}} = 100\\text{¢}$ (check: $65 + 35 = 100$, not $45$!).\n2. Count up from \\$4.00 to **\\$5.00**: **+\\$1.00** ($\\mathbf{100}$ cents).\n3. Total change: $35 + 100 = \\mathbf{135}$ cents (\\$1.35). Check: \\$3.65 + \\$1.35 = \\$5.00.",
+				WorkedExample: "An item costs **\\$3.65** and is paid for with a **\\$5.00** bill. Why is counting up faster and safer than subtracting across zeros?\n\nFollow the hops in the diagram:\n1. Count up to **\\$4.00**: $65\\text{¢}$ needs $\\mathbf{35\\text{¢}}$ to reach $\\$1.00$ ($65 + 35 = 100$; adding $45\\text{¢}$ would go $10\\text{¢}$ too far).\n2. Count up from \\$4.00 to **\\$5.00**: **+\\$1.00** ($\\mathbf{100}$ cents).\n3. Total change: $35 + 100 = \\mathbf{135}$ cents (\\$1.35). Check: \\$3.65 + \\$1.35 = \\$5.00.",
 				Assets:        []lessons.Asset{},
 			},
 			{
