@@ -40,6 +40,12 @@ var (
 	g4FracEquivMultRe    = regexp.MustCompile(`\\(?:d|t)?frac\{(\d+)\}\{(\d+)\}.*?multiplying numerator and denominator by (\d+)`)
 	g4FracEquivDenRe     = regexp.MustCompile(`\\(?:d|t)?frac\{(\d+)\}\{(\d+)\}.*?denominator (\d+)`)
 	g4FracComparePairRe  = regexp.MustCompile(`\\(?:d|t)?frac\{(\d+)\}\{(\d+)\}.*?\\(?:d|t)?frac\{(\d+)\}\{(\d+)\}`)
+	g4SubZerosDirectRe   = regexp.MustCompile(`What is ([\d,]+) minus ([\d,]+)\?`)
+	g4SubZerosMissingRe  = regexp.MustCompile(`^([\d,]+) minus a number equals ([\d,]+)\.`)
+	g4SubZerosWordRe     = regexp.MustCompile(`goal of ([\d,]+) dollars and has raised ([\d,]+) dollars`)
+	g4RoundThousandsRe   = regexp.MustCompile(`Round ([\d,]+) to the nearest (1,?000)`)
+	g4PlaceDigitValRe    = regexp.MustCompile(`In the number ([\d,]+), what is the value of the digit (\d)\?`)
+	g4PlaceNamedValRe    = regexp.MustCompile(`In the number ([\d,]+), what is the value of the digit in the ([a-z-]+) place\?`)
 )
 
 func g4IsASCIIByteDigit(b byte) bool { return b >= '0' && b <= '9' }
@@ -172,9 +178,10 @@ func (e *Engine) grade4GradeAnswer(conceptID, question, expectedAnswer, userAnsw
 	// Block unevaluated arithmetic expressions (defeats numericGrader's evalExpression
 	// copier bypass where typing "5 + 3 * 4" or "68 - 25" verbatim earns credit).
 	switch conceptID {
-	case "arith.order_ops.basic", "arith.sub.single", "arith.sub.double", "arith.ops.making_ten",
-		"arith.add.missing_addend", "arith.estimate.sum", "arith.time.elapsed",
-		"arith.money.change", "arith.place.tens":
+	case "arith.order_ops.basic", "arith.sub.single", "arith.sub.double", "arith.sub.zeros",
+		"arith.ops.making_ten", "arith.add.missing_addend", "arith.estimate.sum", "arith.time.elapsed",
+		"arith.money.change", "arith.place.tens", "arith.place.hundreds", "arith.place.thousands",
+		"arith.place.millions", "arith.round.thousands":
 		if g4ArithOpRe.MatchString(g4CleanMath(ans)) {
 			return grader.Result{
 				Correct:  false,
@@ -429,8 +436,9 @@ func (e *Engine) answerExplanation(id string, explanation string, result grader.
 		switch id {
 		case "frac.basics.equivalent", "frac.mixed.convert", "arith.dec.intro", "frac.basics.number_line",
 			"arith.place.expanded", "arith.compare.whole", "arith.order_ops.basic", "arith.sub.single", "arith.sub.double",
-			"arith.ops.making_ten", "arith.add.missing_addend", "arith.estimate.sum", "arith.time.elapsed",
-			"arith.money.change", "arith.place.tens":
+			"arith.sub.zeros", "arith.ops.making_ten", "arith.add.missing_addend", "arith.estimate.sum", "arith.time.elapsed",
+			"arith.money.change", "arith.place.tens", "arith.place.hundreds", "arith.place.thousands",
+			"arith.place.millions", "arith.round.thousands":
 			return result.Feedback + "\n\n" + explanation
 		}
 	}
@@ -562,11 +570,11 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 		}
 		switch {
 		case aNum == bNum && aDen != bDen:
-			partWord := "parts"
+			pieceWord := "pieces"
 			if aNum == 1 {
-				partWord = "part"
+				pieceWord = "piece"
 			}
-			return fmt.Sprintf("Both fractions have %d %s. Cutting the same whole into more equal pieces makes each piece smaller, so compare piece sizes before choosing < or >.", aNum, partWord)
+			return fmt.Sprintf("Both fractions take %d %s. Cutting the same whole into more equal parts makes each piece smaller, so compare piece sizes before choosing < or >.", aNum, pieceWord)
 		case aDen == bDen && aNum != bNum:
 			return fmt.Sprintf("Both fractions have the same denominator (%d), so each piece is the same size. Compare %d and %d directly.", aDen, aNum, bNum)
 		case aNum < aDen && bNum >= bDen:
@@ -770,6 +778,136 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 			if expected == "0" && sub > 0 {
 				return "A line of symmetry requires the entire outline (every edge and corner) to coincide when folded. Here no fold makes the whole outline match, so there are 0 lines."
 			}
+		}
+		return ""
+
+	case "arith.sub.zeros":
+		subStr := strings.ReplaceAll(trimmedAns, ",", "")
+		expStr := strings.ReplaceAll(strings.TrimSpace(expected), ",", "")
+		sub, errS := strconv.Atoi(subStr)
+		exp, errE := strconv.Atoi(expStr)
+		if errS != nil || errE != nil {
+			return ""
+		}
+		var a, b int
+		var isMissing bool
+		if m := g4SubZerosDirectRe.FindStringSubmatch(question); m != nil {
+			a, _ = strconv.Atoi(strings.ReplaceAll(m[1], ",", ""))
+			b, _ = strconv.Atoi(strings.ReplaceAll(m[2], ",", ""))
+		} else if m := g4SubZerosMissingRe.FindStringSubmatch(question); m != nil {
+			a, _ = strconv.Atoi(strings.ReplaceAll(m[1], ",", ""))
+			b, _ = strconv.Atoi(strings.ReplaceAll(m[2], ",", ""))
+			isMissing = true
+		} else if m := g4SubZerosWordRe.FindStringSubmatch(question); m != nil {
+			a, _ = strconv.Atoi(strings.ReplaceAll(m[1], ",", ""))
+			b, _ = strconv.Atoi(strings.ReplaceAll(m[2], ",", ""))
+		}
+		if a <= 0 || b <= 0 || a-b != exp {
+			return ""
+		}
+		if sub == a+b {
+			if isMissing {
+				return fmt.Sprintf("You added %d + %d = %d. To find the missing part taken from %d, subtract %d − %d instead.", a, b, sub, a, a, b)
+			}
+			return fmt.Sprintf("You added %d + %d = %d instead of subtracting %d − %d.", a, b, sub, a, b)
+		}
+		// Flip-digits trap: subtracting smaller digit from larger in each column without trading.
+		absDiff := func(x, y int) int {
+			if x >= y {
+				return x - y
+			}
+			return y - x
+		}
+		flipAns := absDiff(a/1000, b/1000)*1000 + absDiff((a/100)%10, (b/100)%10)*100 + absDiff((a/10)%10, (b/10)%10)*10 + absDiff(a%10, b%10)
+		if sub == flipAns && flipAns != exp {
+			return "You subtracted the smaller digit from the larger digit in a column instead of trading across zeros. Trade from the next nonzero place first so the top digit is big enough."
+		}
+		// Forgot to reduce the leading place after trading (off by +100 on 3-digit or +1,000 on 4-digit).
+		if a >= 1000 && sub == exp+1000 {
+			return "Your answer is 1,000 too high: after trading 1 thousand into the hundreds, reduce the thousands digit by 1."
+		}
+		if a < 1000 && sub == exp+100 {
+			return "Your answer is 100 too high: after trading 1 hundred into the tens, reduce the hundreds digit by 1."
+		}
+		// Left a middle zero as 10 instead of 9 after passing 1 to the right.
+		if sub == exp+10 || (a >= 1000 && (sub == exp+100 || sub == exp+110)) {
+			return "Watch the middle zero: after trading into a zero column to make 10 and trading 1 to the column on its right, 9 stays behind, not 10."
+		}
+		return ""
+
+	case "arith.round.thousands":
+		subStr := strings.ReplaceAll(trimmedAns, ",", "")
+		expStr := strings.ReplaceAll(strings.TrimSpace(expected), ",", "")
+		sub, errS := strconv.Atoi(subStr)
+		exp, errE := strconv.Atoi(expStr)
+		if errS != nil || errE != nil {
+			return ""
+		}
+		m := g4RoundThousandsRe.FindStringSubmatch(question)
+		if m == nil {
+			return ""
+		}
+		n, errN := strconv.Atoi(strings.ReplaceAll(m[1], ",", ""))
+		if errN != nil || n < 1000 {
+			return ""
+		}
+		lo := (n / 1000) * 1000
+		hi := lo + 1000
+		mid := lo + 500
+		rem := n % 1000
+		if rem == 500 && sub == lo {
+			return fmt.Sprintf("%d sits right at the midpoint %d between %d and %d. By the midpoint rule, round up to %d.", n, mid, lo, hi, hi)
+		}
+		if rem > 500 && sub == lo {
+			return fmt.Sprintf("%d is past the midpoint %d (closer to %d than %d), so round up to %d.", n, mid, hi, lo, hi)
+		}
+		if rem < 500 && sub == hi {
+			return fmt.Sprintf("%d is below the midpoint %d (closer to %d than %d), so round down to %d.", n, mid, lo, hi, lo)
+		}
+		if sub > 0 && n >= 10000 && sub == exp%10000 && sub != exp {
+			dropLo := lo % 10000
+			dropHi := dropLo + 1000
+			return fmt.Sprintf("Keep the ten-thousands digit when rounding %d: it sits between %d and %d, not between %d and %d.", n, lo, hi, dropLo, dropHi)
+		}
+		nearestHundred := ((n + 50) / 100) * 100
+		if sub == nearestHundred && nearestHundred != exp && nearestHundred != n {
+			return fmt.Sprintf("%d is rounded to the nearest hundred. Look at the thousands place and round to the nearest 1,000 (%d or %d).", sub, lo, hi)
+		}
+		return ""
+
+	case "arith.place.hundreds", "arith.place.thousands", "arith.place.millions":
+		subStr := strings.ReplaceAll(trimmedAns, ",", "")
+		expStr := strings.ReplaceAll(strings.TrimSpace(expected), ",", "")
+		sub, errS := strconv.Atoi(subStr)
+		exp, errE := strconv.Atoi(expStr)
+		if errS != nil || errE != nil {
+			return ""
+		}
+		if strings.Contains(question, "How many whole millions") && sub == exp*1000000 && exp > 0 {
+			return fmt.Sprintf("The question asks how many whole millions, not the expanded value. Write just the count %d.", exp)
+		}
+		if strings.Contains(question, "how many thousands are shown in the thousands period") && sub == exp*1000 && exp > 0 {
+			return fmt.Sprintf("The question asks how many thousands are shown in the middle period. Write just the count %d.", exp)
+		}
+		if m := g4PlaceDigitValRe.FindStringSubmatch(question); m != nil {
+			d, _ := strconv.Atoi(m[2])
+			if d > 0 && exp > d && sub == d {
+				return fmt.Sprintf("%d is the digit itself. Multiply %d by its place unit to get what it is worth.", d, d)
+			}
+		}
+		if m := g4PlaceNamedValRe.FindStringSubmatch(question); m != nil {
+			if sub > 0 && sub < 10 && exp >= 10 && exp%sub == 0 {
+				ratio := exp / sub
+				for ratio >= 10 && ratio%10 == 0 {
+					ratio /= 10
+				}
+				if ratio == 1 {
+					return fmt.Sprintf("%d is the digit in the %s place, not its value. Multiply %d by that place unit.", sub, m[2], sub)
+				}
+			}
+		}
+		if (exp >= 10 && sub == exp/10) || (exp > 0 && sub == exp*10) {
+			return "Your answer is off by one place-value column (a factor of 10). Count the places to the right of the digit carefully."
 		}
 		return ""
 

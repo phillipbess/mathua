@@ -253,17 +253,14 @@ func (g *fracEquivalentGen) Generate(ctx generator.GeneratorContext) generator.P
 	}
 	goal := fracStr(num*mult, den*mult)
 	expl := fmt.Sprintf("%d/%d x %d/%d = %d/%d", num, den, mult, mult, num*mult, den*mult)
-	if ctx.Grade4 && ctx.KPOrdinal == 0 {
-		// In independent work the learner must find the scale factor.
+	if ctx.Grade4 {
+		// In Grade 4 practice and independent checks, the learner must find the scale factor.
 		return generator.Problem{
 			Question:    fmt.Sprintf("A strip has \\(\\frac{%d}{%d}\\) shaded. Write the same amount as a fraction with denominator %d.", num, den, den*mult),
 			Answer:      goal,
 			Explanation: fmt.Sprintf("How many new pieces replace each old piece? %d ÷ %d = %d. The shaded count becomes %d × %d, so the same amount is %d/%d.", den*mult, den, mult, num, mult, num*mult, den*mult),
 			Facts:       map[string]string{"num": strconv.Itoa(num), "den": strconv.Itoa(den), "mult": strconv.Itoa(mult), "eq_num": strconv.Itoa(num * mult), "eq_den": strconv.Itoa(den * mult)},
 		}
-	}
-	if ctx.Grade4 {
-		expl = fmt.Sprintf("Multiply both numerator and denominator by %d: (%d × %d)/(%d × %d) = %d/%d.", mult, num, mult, den, mult, num*mult, den*mult)
 	}
 	return generator.Problem{
 		Question:    fmt.Sprintf("Find an equivalent fraction to \\(\\frac{%d}{%d}\\) by multiplying numerator and denominator by %d.", num, den, mult),
@@ -354,11 +351,11 @@ func (g *fracCompareGen) Generate(ctx generator.GeneratorContext) generator.Prob
 		case aDen == bDen:
 			expl = fmt.Sprintf("Both fractions have denominator %d (same-size parts). Since %d %s %d, %d/%d %s %d/%d.", aDen, aNum, ans, bNum, aNum, aDen, ans, bNum, bDen)
 		case aNum == bNum:
-			partWord := "parts"
+			pieceWord := "pieces"
 			if aNum == 1 {
-				partWord = "part"
+				pieceWord = "piece"
 			}
-			expl = fmt.Sprintf("Both fractions have %d %s, and a smaller denominator makes larger pieces. So %d/%d %s %d/%d.", aNum, partWord, aNum, aDen, ans, bNum, bDen)
+			expl = fmt.Sprintf("Both fractions take %d %s, and a smaller denominator makes larger pieces. So %d/%d %s %d/%d.", aNum, pieceWord, aNum, aDen, ans, bNum, bDen)
 		case 2*aNum < aDen && 2*bNum > bDen:
 			expl = fmt.Sprintf("Use 1/2 as a benchmark: 2 × %d = %d < %d (so %d/%d < 1/2) while 2 × %d = %d > %d (so %d/%d > 1/2). Therefore %d/%d < %d/%d.", aNum, 2*aNum, aDen, aNum, aDen, bNum, 2*bNum, bDen, bNum, bDen, aNum, aDen, bNum, bDen)
 		case 2*aNum > aDen && 2*bNum < bDen:

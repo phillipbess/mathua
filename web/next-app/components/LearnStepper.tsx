@@ -17,6 +17,7 @@ const LanternLesson = dynamic(() => import('./LanternLesson'))
 const VisualFigure = dynamic(() => import('./visual/VisualFigure'), { ssr: false })
 import ChoiceOptions from './ChoiceOptions'
 import FractionPracticeVisual, { parseComparePrompt } from './grade4/FractionPracticeVisual'
+import PlaceValuePracticeVisual from './grade4/PlaceValuePracticeVisual'
 import { parseChoices, stemWithoutChoices } from '../lib/choices'
 import ConceptReference from './ConceptReference'
 import PrerequisitePanel from './PrerequisitePanel'
@@ -748,7 +749,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
 
   return (
     <div className="max-w-2xl mx-auto">
-      <div className="sticky top-0 z-10 bg-mathua-bg backdrop-blur py-2 mb-4 flex items-center gap-2 font-mono text-[11px] text-mathua-muted border-b border-mathua-border">
+      <div className={`${family ? '' : 'sticky top-0 z-10 '}bg-mathua-bg backdrop-blur py-2 mb-4 flex items-center gap-2 font-mono text-[11px] text-mathua-muted border-b border-mathua-border`}>
         <span>Section {Math.min(kpIndex + 1, Math.max(kps.length, 1))} of {Math.max(kps.length, 1)}</span>
         {totalAnswered > 0 && <span>· {totalCorrect}/{totalAnswered} correct</span>}
         {!family && totalXP !== 0 && <span className={totalXP > 0 ? 'text-yellow-400' : 'text-mathua-red'}>· {totalXP > 0 ? '+' : ''}{totalXP} XP</span>}
@@ -1021,17 +1022,26 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
             <div key={qe.key} ref={qe.key === lastEntryKey ? questionCardRef : undefined} className={`clear-of-tabs border bg-mathua-surface p-6 ${qe.feedback?.correct ? 'border-mathua-green-faint' : qe.feedback ? 'border-mathua-red-faint' : 'border-mathua-border'}`}>
               <KatexContent className="text-sm text-mathua-primary font-mono whitespace-pre-wrap">{stemWithoutChoices(qe.q.question)}</KatexContent>
               {family && (
-                <FractionPracticeVisual
-                  conceptId={conceptId}
-                  question={qe.q.question}
-                  value={qe.answer}
-                  onChange={v => setEntry(qe.key, { answer: v })}
-                  locked={locked}
-                  disabled={blocked || qe.checking}
-                  correct={qe.feedback?.correct}
-                  expectedAnswer={qe.feedback?.expected}
-                  fadeReference={consecutive >= 1}
-                />
+                <>
+                  <FractionPracticeVisual
+                    conceptId={conceptId}
+                    question={qe.q.question}
+                    value={qe.answer}
+                    onChange={v => setEntry(qe.key, { answer: v })}
+                    locked={locked}
+                    disabled={blocked || qe.checking}
+                    correct={qe.feedback?.correct}
+                    expectedAnswer={qe.feedback?.expected}
+                    fadeReference={consecutive >= 1}
+                  />
+                  <PlaceValuePracticeVisual
+                    conceptId={conceptId}
+                    question={qe.q.question}
+                    locked={locked}
+                    disabled={blocked || qe.checking}
+                    fadeReference={consecutive >= 1}
+                  />
+                </>
               )}
               <ChoiceOptions question={qe.q.question} value={qe.answer} onPick={v => setEntry(qe.key, { answer: v })} disabled={locked || blocked || qe.checking} />
               {!locked && !blocked && (

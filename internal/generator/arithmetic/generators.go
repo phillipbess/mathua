@@ -458,6 +458,59 @@ func (g *roundGen) Generate(ctx generator.GeneratorContext) generator.Problem {
 	if to <= 0 {
 		to = 1
 	}
+	if ctx.Grade4 && to == 1000 {
+		// Grade 4 (4.NBT.3): round 4-digit and 5-digit numbers to the nearest 1,000,
+		// including exact midpoint ties (XX,500 ~12%) and boundary crossings (e.g. 19,640 -> 20,000),
+		// excluding worked examples (4,320, 4,680, 4,500 and 24,680).
+		fmtThousands := func(v int) string {
+			return fmt.Sprintf("%d,%03d", v/1000, v%1000)
+		}
+		useFiveDigit := ctx.Difficulty >= 0.45 || rand.Intn(2) == 0
+		var n int
+		for {
+			var th int
+			if useFiveDigit {
+				th = 10 + rand.Intn(89) // 10..98 so hi stays <= 99,000 (5 digits clean)
+			} else {
+				th = 1 + rand.Intn(8) // 1..8
+			}
+			var rem int
+			if rand.Intn(8) == 0 {
+				rem = 500 // deliberate midpoint tie check (~12.5%)
+			} else {
+				rem = 1 + rand.Intn(999)
+				if rem == 500 {
+					rem = 510
+				}
+			}
+			n = th*1000 + rem
+			if n == 4320 || n == 4680 || n == 4500 || n == 24680 {
+				continue
+			}
+			break
+		}
+		lo := (n / 1000) * 1000
+		hi := lo + 1000
+		mid := lo + 500
+		rem := n % 1000
+		rounded := lo
+		var expl string
+		if rem == 500 {
+			rounded = hi
+			expl = fmt.Sprintf("%s sits between %s and %s, right at the midpoint %s. By the midpoint rule, round up to %s.", fmtThousands(n), fmtThousands(lo), fmtThousands(hi), fmtThousands(mid), fmtThousands(hi))
+		} else if rem > 500 {
+			rounded = hi
+			expl = fmt.Sprintf("%s sits between %s and %s, above the midpoint %s (hundreds digit %d is 5 or greater), so round up to %s.", fmtThousands(n), fmtThousands(lo), fmtThousands(hi), fmtThousands(mid), rem/100, fmtThousands(hi))
+		} else {
+			expl = fmt.Sprintf("%s sits between %s and %s, below the midpoint %s (hundreds digit %d is less than 5), so round down to %s.", fmtThousands(n), fmtThousands(lo), fmtThousands(hi), fmtThousands(mid), rem/100, fmtThousands(lo))
+		}
+		return generator.Problem{
+			Question:    fmt.Sprintf("Round %s to the nearest 1,000.", fmtThousands(n)),
+			Answer:      strconv.Itoa(rounded),
+			Explanation: expl,
+			Facts:       map[string]string{"n": strconv.Itoa(n), "to": "1000", "rounded": strconv.Itoa(rounded), "remainder": strconv.Itoa(rem), "lo": strconv.Itoa(lo), "hi": strconv.Itoa(hi), "midpoint": strconv.Itoa(mid)},
+		}
+	}
 	lo := to
 	hi := to * 10
 	n := rand.Intn(hi-lo) + lo

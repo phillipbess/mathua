@@ -36,7 +36,7 @@ var (
 	gauntletTimeKP1QRe      = regexp.MustCompile(`starts at (\d{1,2}):(\d{2})\s+(a\.m\.|p\.m\.) and ends at (\d{1,2}):(\d{2})\s+(a\.m\.|p\.m\.)`)
 	gauntletMoneyKP1QRe     = regexp.MustCompile(`costs \\\$(\d+)\.(\d{2}) and is paid for with a \\\$(\d+)\.00 bill`)
 	gauntletBinArithQRe     = regexp.MustCompile(`^(?:What is |Compute |Calculate |Find )?(\d[\d,]*)\s*([+\-x×÷/]|\\times|\\div)\s*(\d[\d,]*)\??`)
-	gauntletRoundQRe        = regexp.MustCompile(`Round (\d[\d,]*) to the nearest (1000|100|10|thousand|hundred|ten)\b`)
+	gauntletRoundQRe        = regexp.MustCompile(`Round (\d[\d,]*) to the nearest (1,000|1000|100|10|thousand|hundred|ten)\b`)
 	gauntletLetterRe        = regexp.MustCompile(`[A-Za-z]`)
 	gauntletAllIntsRe       = regexp.MustCompile(`\b(\d+)\b`)
 	gauntletUnpairedRe      = regexp.MustCompile(`\bunpaired\b`)
@@ -796,7 +796,7 @@ func gauntletSolveIndependent(conceptID, question string) (string, bool) {
 			if ok {
 				unit := 100
 				switch m[2] {
-				case "1000", "thousand":
+				case "1,000", "1000", "thousand":
 					unit = 1000
 				case "10", "ten":
 					unit = 10

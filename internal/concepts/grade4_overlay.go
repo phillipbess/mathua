@@ -69,7 +69,7 @@ var grade4ReviewedTopics = []Grade4Topic{
 	{"arith.factor.multiple", "Multiples vs. factors"},
 	{"arith.factor.prime", "Prime numbers"},
 	{"arith.factor.composite", "Composite numbers"},
-	{"arith.factor.divisibility", "Divisibility rules"},
+	{"arith.factor.divisibility", "Divisibility tests (2, 3, 5, 9, 10)"},
 	{"arith.mult.area_model", "Area model of multiplication"},
 	{"arith.mult.two_by_two", "Two-digit by two-digit multiplication"},
 	{"arith.ops.doubling_halving", "Doubling and halving"},

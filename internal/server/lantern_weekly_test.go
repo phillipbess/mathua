@@ -866,7 +866,7 @@ func TestGrade4Stage2FractionDiagnosisAndGuards(t *testing.T) {
 	// Compare fractions: same numerator, same denominator, equals-1 vs >1 and non-overclaiming cross-denominator.
 	checkDiag("cmp same num", "frac.ops.compare",
 		`Compare: \(\frac{1}{3} \_\_ \frac{1}{4}\) (enter > or <)`,
-		">", "<", "more equal pieces makes each piece smaller", "")
+		">", "<", "Both fractions take 1 piece. Cutting the same whole into more equal parts makes each piece smaller", "")
 	checkDiag("cmp same den", "frac.ops.compare",
 		`Compare: \(\frac{3}{8} \_\_ \frac{5}{8}\) (enter > or <)`,
 		"<", ">", "same denominator (8)", "")
@@ -1024,7 +1024,7 @@ func TestGrade4CompareSameNumeratorRecovery(t *testing.T) {
 		return out.Correct, out.XP, out.Diagnosis
 	}
 	okWrong, xpWrong, diagWrong := submit(retryPrompt, falseSign)
-	if okWrong || xpWrong != 0 || !strings.Contains(diagWrong, "Cutting the same whole into more equal pieces makes each piece smaller") {
+	if okWrong || xpWrong != 0 || !strings.Contains(diagWrong, "Cutting the same whole into more equal parts makes each piece smaller") {
 		t.Fatalf("persistent misconception should fail with 0 XP and diagnosis, got ok=%v xp=%d diag=%q", okWrong, xpWrong, diagWrong)
 	}
 
@@ -1068,5 +1068,190 @@ func TestGrade4CompareSameNumeratorRecovery(t *testing.T) {
 	okRight, xpRight, _ := submit(qt2, trueSign2)
 	if !okRight || xpRight < 1 {
 		t.Fatalf("fresh correct recovery should progress with >=1 XP, got ok=%v xp=%d", okRight, xpRight)
+	}
+}
+
+func TestGrade4Stage2Slice2PlaceValueAndSubZeros(t *testing.T) {
+	h, _ := durableFixture(t, true)
+	fractions.Register(h.app.eng.GetGeneratorRegistry())
+	reg := h.app.eng.GetGeneratorRegistry()
+	reg.SetGrade4(true)
+	u := h.profile(t, true)
+
+	// 1. All 8 Slice 2 KPs across 5 concepts expose non-empty ThinkPrompt on /kp.
+	for _, tc := range []struct {
+		cid     string
+		wantKPs int
+	}{
+		{"arith.place.hundreds", 1},
+		{"arith.place.thousands", 1},
+		{"arith.place.millions", 3},
+		{"arith.round.thousands", 1},
+		{"arith.sub.zeros", 2},
+	} {
+		req := httptest.NewRequest(http.MethodGet, "/api/lessons/"+tc.cid+"/kp", nil)
+		req.Header.Set("Authorization", "Bearer "+u.Token)
+		w := httptest.NewRecorder()
+		h.mux.ServeHTTP(w, req)
+		if w.Code != http.StatusOK {
+			t.Fatalf("%s /kp failed %d: %s", tc.cid, w.Code, w.Body.String())
+		}
+		var kpBody struct {
+			KPs []struct {
+				ThinkPrompt string `json:"think_prompt"`
+			} `json:"kps"`
+		}
+		if err := json.Unmarshal(w.Body.Bytes(), &kpBody); err != nil {
+			t.Fatalf("%s decode: %v", tc.cid, err)
+		}
+		if len(kpBody.KPs) != tc.wantKPs {
+			t.Fatalf("%s got %d KPs, want %d", tc.cid, len(kpBody.KPs), tc.wantKPs)
+		}
+		for i, kp := range kpBody.KPs {
+			if strings.TrimSpace(kp.ThinkPrompt) == "" {
+				t.Fatalf("%s KP %d missing ThinkPrompt", tc.cid, i+1)
+			}
+		}
+	}
+
+	// 2. Slice 1 precision upgrades: frac.basics.equivalent never gives away the multiplier,
+	// and arith.dec.compare trailing-zero equality stays in the 8..18% boundary band.
+	eqGen, err := reg.Get("frac.basics.equivalent")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, kp := range []int{0, 1} {
+		for i := 0; i < 300; i++ {
+			p := eqGen.Generate(generator.GeneratorContext{Difficulty: 0.4, KPOrdinal: kp, Grade4: true})
+			if strings.Contains(p.Question, "multiplying numerator and denominator by") {
+				t.Fatalf("frac.basics.equivalent kp=%d leaked multiplier in prompt: %q", kp, p.Question)
+			}
+			if !strings.Contains(p.Question, "with denominator ") {
+				t.Fatalf("frac.basics.equivalent kp=%d unexpected prompt: %q", kp, p.Question)
+			}
+		}
+	}
+	decGen, err := reg.Get("arith.dec.compare")
+	if err != nil {
+		t.Fatal(err)
+	}
+	eqCount := 0
+	for i := 0; i < 3000; i++ {
+		p := decGen.Generate(generator.GeneratorContext{Difficulty: 0.5, KPOrdinal: (i % 3) + 1, Grade4: true})
+		if p.Answer == "equal to (=)" {
+			eqCount++
+		}
+	}
+	if eqCount < 240 || eqCount > 540 {
+		t.Fatalf("arith.dec.compare equality share out of 8..18%% band: %d/3000", eqCount)
+	}
+
+	// 3. arith.sub.zeros reaches 4-digit across zeros at d=0.6 and excludes worked examples.
+	subZGen, err := reg.Get("arith.sub.zeros")
+	if err != nil {
+		t.Fatal(err)
+	}
+	fourDigitSub := 0
+	for i := 0; i < 600; i++ {
+		p := subZGen.Generate(generator.GeneratorContext{Difficulty: 0.6, KPOrdinal: 1, Grade4: true})
+		if strings.Contains(p.Question, "400 minus 158") || strings.Contains(p.Question, "3,000 minus 1,458") {
+			t.Fatalf("arith.sub.zeros leaked worked example: %q", p.Question)
+		}
+		if strings.Contains(p.Question, ",00") {
+			fourDigitSub++
+		}
+	}
+	if fourDigitSub != 600 {
+		t.Fatalf("arith.sub.zeros at d=0.6 expected 600/600 4-digit across zeros, got %d", fourDigitSub)
+	}
+
+	// 4. arith.round.thousands reaches 5-digit rounding at d=0.6, includes midpoint ties and excludes worked examples.
+	roundGen, err := reg.Get("arith.round.thousands")
+	if err != nil {
+		t.Fatal(err)
+	}
+	fiveDigitRound, midpointTies := 0, 0
+	for i := 0; i < 800; i++ {
+		p := roundGen.Generate(generator.GeneratorContext{Difficulty: 0.6, KPOrdinal: 1, Grade4: true})
+		nVal, _ := strconv.Atoi(p.Facts["n"])
+		if nVal == 4320 || nVal == 4680 || nVal == 4500 || nVal == 24680 {
+			t.Fatalf("arith.round.thousands leaked worked example %d", nVal)
+		}
+		if nVal >= 10000 {
+			fiveDigitRound++
+		}
+		if nVal%1000 == 500 {
+			midpointTies++
+		}
+	}
+	if fiveDigitRound != 800 {
+		t.Fatalf("arith.round.thousands at d=0.6 expected 800/800 5-digit prompts, got %d", fiveDigitRound)
+	}
+	if midpointTies < 45 || midpointTies > 170 {
+		t.Fatalf("arith.round.thousands midpoint ties out of range: %d/800", midpointTies)
+	}
+
+	// 5. Targeted misconception recovery diagnoses for Slice 2 concepts + comma-formatted numeric acceptance.
+	checkDiag := func(name, cid, q, exp, ans string, wantOK bool, wantDiagSub string) {
+		t.Helper()
+		h.app.eng.SetStudyAnchorBatch(u.ID, cid, map[string]engine.Anchor{
+			q: {Answer: exp, Explanation: "Check."},
+		})
+		res, err := h.app.eng.SubmitStudyAnswer(u.ID, cid, ans, 5.2, q)
+		if err != nil {
+			t.Fatalf("%s submit failed: %v", name, err)
+		}
+		if res.Correct != wantOK {
+			t.Fatalf("%s correct=%v want %v (ans=%q exp=%q)", name, res.Correct, wantOK, ans, exp)
+		}
+		if wantDiagSub != "" && !strings.Contains(res.Diagnosis, wantDiagSub) {
+			t.Fatalf("%s diagnosis %q missing %q", name, res.Diagnosis, wantDiagSub)
+		}
+	}
+
+	checkDiag("sub_zeros comma accepted", "arith.sub.zeros",
+		"What is 4,005 minus 1,638? (enter a number)", "2367", "2,367", true, "")
+	checkDiag("sub_zeros copier rejected", "arith.sub.zeros",
+		"What is 4,005 minus 1,638? (enter a number)", "2367", "4005 - 1638", false, "")
+	checkDiag("sub_zeros flip digits", "arith.sub.zeros",
+		"What is 4,005 minus 1,638? (enter a number)", "2367", "3633", false, "smaller digit from the larger digit")
+	checkDiag("sub_zeros forgot reduce thousands", "arith.sub.zeros",
+		"What is 4,005 minus 1,638? (enter a number)", "2367", "3367", false, "1,000 too high")
+	checkDiag("sub_zeros middle zero 10", "arith.sub.zeros",
+		"What is 4,005 minus 1,638? (enter a number)", "2367", "2467", false, "9 stays behind, not 10")
+	checkDiag("sub_zeros added instead", "arith.sub.zeros",
+		"4,005 minus a number equals 2,367. What is the number? (enter a number)", "1638", "6372", false, "You added")
+
+	checkDiag("round_thousands comma accepted", "arith.round.thousands",
+		"Round 24,680 to the nearest 1,000.", "25000", "25,000", true, "")
+	checkDiag("round_thousands midpoint down", "arith.round.thousands",
+		"Round 24,500 to the nearest 1,000.", "25000", "24000", false, "right at the midpoint 24500")
+	checkDiag("round_thousands dropped ten-thousands", "arith.round.thousands",
+		"Round 24,680 to the nearest 1,000.", "25000", "5000", false, "Keep the ten-thousands digit")
+	checkDiag("round_thousands 29400 wrap guard", "arith.round.thousands",
+		"Round 29,400 to the nearest 1,000.", "29000", "9000", false, "not between 9000 and 10000")
+	checkDiag("round_thousands nearest hundred", "arith.round.thousands",
+		"Round 24,680 to the nearest 1,000.", "25000", "24700", false, "nearest hundred")
+
+	checkDiag("place_thousands copier rejected", "arith.place.thousands",
+		"In the number 6,519, what is the value of the digit 6?", "6000", "6 * 1000", false, "")
+	checkDiag("place_thousands face value", "arith.place.thousands",
+		"In the number 6,519, what is the value of the digit 6?", "6000", "6", false, "place unit")
+	checkDiag("place_thousands off by 10x", "arith.place.thousands",
+		"In the number 6,519, what is the value of the digit 6?", "6000", "600", false, "factor of 10")
+	checkDiag("place_millions whole count", "arith.place.millions",
+		"How many whole millions are in 3425618? (enter a number)", "3", "3000000", false, "how many whole millions")
+	// Wrong non-leading divisor digit (2 divides 4000) must NOT falsely claim 2 is the thousands digit.
+	h.app.eng.SetStudyAnchorBatch(u.ID, "arith.place.millions", map[string]engine.Anchor{
+		"In the number 64820, what is the value of the digit in the thousands place? (enter a number)": {Answer: "4000", Explanation: "Check."},
+	})
+	wrongDigitRes, err := h.app.eng.SubmitStudyAnswer(u.ID, "arith.place.millions", "2", 5.2, "In the number 64820, what is the value of the digit in the thousands place? (enter a number)")
+	if err != nil || wrongDigitRes.Correct || strings.Contains(wrongDigitRes.Diagnosis, "2 is the digit in the thousands place") {
+		t.Fatalf("wrong divisor digit 2 must not be affirmed as thousands digit: err=%v res=%+v", err, wrongDigitRes)
+	}
+	// Verify arith.round.thousands uses our tailored Grade 4 midpoint explanation via registry.
+	rtProb, err := reg.GenerateContext("arith.round.thousands", generator.GeneratorContext{Difficulty: 0.6, KPOrdinal: 1, Grade4: true})
+	if err != nil || !strings.Contains(rtProb.Explanation, "midpoint") {
+		t.Fatalf("arith.round.thousands registry explanation missing midpoint: err=%v expl=%q", err, rtProb.Explanation)
 	}
 }

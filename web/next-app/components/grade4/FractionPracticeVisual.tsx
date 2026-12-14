@@ -29,7 +29,7 @@ function parseSimpleFrac(raw: string): SimpleFrac | null {
   return { num, den }
 }
 
-function parseNumberLinePrompt(question: string): { den: number; steps: number; dir: 'right' | 'left'; targetNum: number } | null {
+export function parseNumberLinePrompt(question: string): { den: number; steps: number; dir: 'right' | 'left'; targetNum: number } | null {
   const m = question.match(/split into (\d+) equal jumps\. A point sits (\d+) jumps? to the (right of 0|left of 1)/i)
   if (!m) return null
   const den = Number(m[1])
@@ -40,7 +40,7 @@ function parseNumberLinePrompt(question: string): { den: number; steps: number; 
   return { den, steps, dir, targetNum }
 }
 
-function parseEquivalentPrompt(question: string): SimpleFrac | null {
+export function parseEquivalentPrompt(question: string): SimpleFrac | null {
   const m = question.match(/\\(?:d|t)?frac\{(\d+)\}\{(\d+)\}/)
   if (!m) return null
   const num = Number(m[1])

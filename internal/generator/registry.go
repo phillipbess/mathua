@@ -64,6 +64,7 @@ var grade4GeneratorExplanations = map[string]bool{
 	"arith.add.four_digit":          true,
 	"arith.place.hundreds":          true,
 	"arith.place.thousands":         true,
+	"arith.round.thousands":         true,
 	"arith.sub.zeros":               true,
 	"arith.ops.compensation":        true,
 	"arith.ops.near_doubles":        true,

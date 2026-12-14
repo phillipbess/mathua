@@ -238,8 +238,8 @@ func TestGrade4CoherenceGeneratorsAndExplanations(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if strings.Contains(p.Question, "by multiplying") != (kp == 1) {
-			t.Fatalf("only guided practice should supply the factor: %q", p.Question)
+		if strings.Contains(p.Question, "by multiplying") || !strings.Contains(p.Question, "with denominator") {
+			t.Fatalf("equivalent fraction prompt should ask for target denominator without giving away the factor (kp=%d): %q", kp, p.Question)
 		}
 		original := p.Facts["num"] + "/" + p.Facts["den"]
 		if eng.GradeAnswerForQuestion("frac.basics.equivalent", p.Question, p.Answer, original).Correct ||
