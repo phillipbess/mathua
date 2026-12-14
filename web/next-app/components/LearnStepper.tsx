@@ -16,7 +16,7 @@ import LessonAssets from './LessonAssets'
 const LanternLesson = dynamic(() => import('./LanternLesson'))
 const VisualFigure = dynamic(() => import('./visual/VisualFigure'), { ssr: false })
 import ChoiceOptions from './ChoiceOptions'
-import FractionPracticeVisual from './grade4/FractionPracticeVisual'
+import FractionPracticeVisual, { parseComparePrompt } from './grade4/FractionPracticeVisual'
 import { parseChoices, stemWithoutChoices } from '../lib/choices'
 import ConceptReference from './ConceptReference'
 import PrerequisitePanel from './PrerequisitePanel'
@@ -224,8 +224,8 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
     target?.scrollIntoView(options)
   }, [lastEntryKey, lastEntryKind])
 
-  const refill = useCallback(async (diff: number, exclude: string[], kpOrdinal: number, epoch: number): Promise<PracticeQuestion[]> => {
-    const pr = await getLessonPractice(conceptId, 3, { seed: Date.now() % 100000, exclude, difficulty: diff, kp_ordinal: kpOrdinal })
+  const refill = useCallback(async (diff: number, exclude: string[], kpOrdinal: number, epoch: number, focus?: string, count = 3): Promise<PracticeQuestion[]> => {
+    const pr = await getLessonPractice(conceptId, count, { seed: Date.now() % 100000, exclude, difficulty: diff, kp_ordinal: kpOrdinal, focus })
     const fresh = pr.questions.filter(q => !exclude.includes(q.question))
     const answerable = fresh.length > 0 ? fresh : pr.questions
     const first = answerable[0]
@@ -361,7 +361,23 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
   const canContinue = !nextLoading && !!nextShelf && nextHeadId !== null && nextHeadId !== conceptId
 
   // Take the next question: buffer first, fetching when empty.
-  async function takeNext(diff: number): Promise<PracticeQuestion | null> {
+  // When a targeted recovery focus is requested (for example after a missed
+  // same-numerator comparison), discard the prefetched buffer and fetch one
+  // fresh matching prompt so the learner confronts the same reasoning directly.
+  async function takeNext(diff: number, focus?: string): Promise<PracticeQuestion | null> {
+    if (focus) {
+      const epoch = practiceEpochRef.current + 1
+      practiceEpochRef.current = epoch
+      setBuffer([])
+      try {
+        const fresh = await refill(diff, seenRef.current, kpIndex + 1, epoch, focus, 1)
+        if (practiceEpochRef.current !== epoch) return null
+        seenRef.current = [...seenRef.current, ...fresh.map(q => q.question)].slice(-20)
+        return fresh[0] ?? null
+      } catch {
+        return null
+      }
+    }
     if (buffer.length > 0) {
       const [head, ...rest] = buffer
       setBuffer(rest)
@@ -479,8 +495,8 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
    * this is the second line of defence rather than the only one, but a client that can be
    * stranded by a 200 with an empty array has no business relying on the server not to.
    */
-  async function continueInSection(from: QEntry, diff: number) {
-    const nq = await takeNext(diff)
+  async function continueInSection(from: QEntry, diff: number, focus?: string) {
+    const nq = await takeNext(diff, focus)
     if (nq) {
       setEntries(prev => [
         ...prev,
@@ -558,10 +574,12 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
             xpSource: res.xp_source,
           },
         })
+        const cmpPair = family && conceptId === 'frac.ops.compare' ? parseComparePrompt(entry.q.question) : null
+        const retryFocus = cmpPair && cmpPair.a.num === cmpPair.b.num && cmpPair.a.den !== cmpPair.b.den ? 'same_numerator' : undefined
         appendAfter(350, async () => {
           if (m >= 3) {
             // Safety net only: note + easier question below, prereq links.
-            const nq = await takeNext(Math.max(0.3, nextDiff - 0.1))
+            const nq = await takeNext(Math.max(0.3, nextDiff - 0.1), retryFocus)
             if (nq) {
               setEntries(prev => [
                 ...prev,
@@ -576,7 +594,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
             }
             setMisses(0)
           } else {
-            await continueInSection(entry, nextDiff)
+            await continueInSection(entry, nextDiff, retryFocus)
           }
         })
       }
@@ -1038,7 +1056,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
                   <button type="submit" disabled={qe.checking || !qe.answer.trim()} className="border border-mathua-blue text-mathua-blue hover:bg-mathua-blue-faint px-6 h-12 text-sm font-mono disabled:opacity-50 w-auto self-end sm:self-auto shrink-0">Check</button>
                 </form>
               )}
-              {!locked && !blocked && <p className="mt-2 font-mono text-[11px] text-mathua-muted">{hasChoices ? 'Tap an option or type its letter.' : familyWholeNumber ? 'Enter one whole number.' : format.hint}</p>}
+              {!locked && !blocked && <p className="mt-2 font-mono text-[11px] text-mathua-muted">{hasChoices ? 'Tap an option or type its letter.' : family && conceptId === 'frac.ops.compare' ? 'Enter > or <.' : familyWholeNumber ? 'Enter one whole number.' : format.hint}</p>}
               {!locked && qe.error && <p role="alert" className="mt-2 font-mono text-xs text-red-400">{qe.error}</p>}
               {blocked && (
                 <div>

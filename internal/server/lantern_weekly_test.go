@@ -1,9 +1,11 @@
 package server
 
 import (
+	"bytes"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"path/filepath"
 	"regexp"
 	"strconv"
@@ -913,5 +915,158 @@ func TestGrade4Stage2FractionDiagnosisAndGuards(t *testing.T) {
 		if gtCount < 1200 || gtCount > 1800 {
 			t.Fatalf("diff=%.1f unbalanced comparison answers: > appeared %d/3000", diff, gtCount)
 		}
+	}
+}
+
+func TestGrade4CompareSameNumeratorRecovery(t *testing.T) {
+	h, _ := durableFixture(t, true)
+	fractions.Register(h.app.eng.GetGeneratorRegistry())
+	h.app.eng.GetGeneratorRegistry().SetGrade4(true)
+	u := h.profile(t, true)
+	// Unlock frac.ops.compare by mastering its Grade 4 prerequisites.
+	for _, pre := range []string{"frac.basics.concept", "frac.basics.parts", "frac.basics.equivalent", "frac.basics.number_line", "frac.ops.benchmark"} {
+		if err := h.db.UpsertProgress(&storage.ConceptProgress{
+			StudentID: u.ID, ConceptID: pre, Status: string(mastery.StatusMastered),
+			Streak: 10, Attempts: 10, SM2EFactor: 2.5,
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	re := regexp.MustCompile(`\\frac\{(\d+)\}\{(\d+)\}\s*\\_\\_\s*\\frac\{(\d+)\}\{(\d+)\}`)
+	missedQ := `Compare: \(\frac{2}{5} \_\_ \frac{2}{6}\) (enter > or <)`
+	ltCount, gtCount := 0, 0
+	var retryPrompt string
+	var retryADen, retryBDen int
+	for i := 0; i < 40; i++ {
+		q := url.Values{}
+		q.Set("count", "1")
+		q.Set("kp_ordinal", "1")
+		q.Set("focus", "same_numerator")
+		q.Set("seed", strconv.Itoa(7000+i*17))
+		q.Add("exclude", missedQ)
+		req := httptest.NewRequest(http.MethodGet, "/api/lessons/frac.ops.compare/practice?"+q.Encode(), nil)
+		req.Header.Set("Authorization", "Bearer "+u.Token)
+		w := httptest.NewRecorder()
+		h.mux.ServeHTTP(w, req)
+		if w.Code != http.StatusOK {
+			t.Fatalf("same_numerator draw %d failed %d: %s", i, w.Code, w.Body.String())
+		}
+		var body struct {
+			Questions []struct {
+				Question string `json:"question"`
+			} `json:"questions"`
+		}
+		if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil || len(body.Questions) != 1 {
+			t.Fatalf("decode draw %d: %v (%s)", i, err, w.Body.String())
+		}
+		qt := body.Questions[0].Question
+		if qt == missedQ {
+			t.Fatalf("draw %d repeated excluded prompt %q", i, qt)
+		}
+		m := re.FindStringSubmatch(qt)
+		if m == nil {
+			t.Fatalf("unexpected compare prompt %q", qt)
+		}
+		aN, _ := strconv.Atoi(m[1])
+		aD, _ := strconv.Atoi(m[2])
+		bN, _ := strconv.Atoi(m[3])
+		bD, _ := strconv.Atoi(m[4])
+		if aN != bN || aD == bD || aN <= 0 || aN >= aD || bN >= bD {
+			t.Fatalf("draw %d not a valid same-numerator different-denominator proper pair: %q", i, qt)
+		}
+		if aN == 1 && ((aD == 3 && bD == 4) || (aD == 4 && bD == 3)) {
+			t.Fatalf("draw %d leaked worked pair 1/3 vs 1/4: %q", i, qt)
+		}
+		if aD < bD {
+			gtCount++
+		} else {
+			ltCount++
+		}
+		if i == 39 {
+			retryPrompt, retryADen, retryBDen = qt, aD, bD
+		}
+	}
+	if ltCount == 0 || gtCount == 0 {
+		t.Fatalf("same_numerator recovery did not vary correct side: lt=%d gt=%d", ltCount, gtCount)
+	}
+
+	// Persisting with the larger-denominator misconception must fail with 0 XP and same-numerator diagnosis.
+	falseSign := "<"
+	if retryADen > retryBDen {
+		falseSign = ">"
+	}
+	subSeq := 0
+	submit := func(qText, ans string) (bool, int, string) {
+		subSeq++
+		payload, _ := json.Marshal(map[string]any{
+			"concept_id":    "frac.ops.compare",
+			"question":      qText,
+			"answer":        ans,
+			"submission_id": "same-num-recovery-" + strconv.Itoa(subSeq),
+			"elapsed":       5.2,
+		})
+		req := httptest.NewRequest(http.MethodPost, "/api/study/answer", bytes.NewReader(payload))
+		req.Header.Set("Authorization", "Bearer "+u.Token)
+		req.Header.Set("Content-Type", "application/json")
+		w := httptest.NewRecorder()
+		h.mux.ServeHTTP(w, req)
+		if w.Code != http.StatusOK {
+			t.Fatalf("submit %q failed %d: %s", ans, w.Code, w.Body.String())
+		}
+		var out struct {
+			Correct   bool   `json:"correct"`
+			XP        int    `json:"xp"`
+			Diagnosis string `json:"diagnosis"`
+		}
+		if err := json.Unmarshal(w.Body.Bytes(), &out); err != nil {
+			t.Fatal(err)
+		}
+		return out.Correct, out.XP, out.Diagnosis
+	}
+	okWrong, xpWrong, diagWrong := submit(retryPrompt, falseSign)
+	if okWrong || xpWrong != 0 || !strings.Contains(diagWrong, "Cutting the same whole into more equal pieces makes each piece smaller") {
+		t.Fatalf("persistent misconception should fail with 0 XP and diagnosis, got ok=%v xp=%d diag=%q", okWrong, xpWrong, diagWrong)
+	}
+
+	// Fetch a fresh same-numerator retry excluding the failed one and answer accurately -> +1 XP.
+	q2 := url.Values{}
+	q2.Set("count", "1")
+	q2.Set("kp_ordinal", "1")
+	q2.Set("focus", "same_numerator")
+	q2.Set("seed", "9991")
+	q2.Add("exclude", missedQ)
+	q2.Add("exclude", retryPrompt)
+	req2 := httptest.NewRequest(http.MethodGet, "/api/lessons/frac.ops.compare/practice?"+q2.Encode(), nil)
+	req2.Header.Set("Authorization", "Bearer "+u.Token)
+	w2 := httptest.NewRecorder()
+	h.mux.ServeHTTP(w2, req2)
+	if w2.Code != http.StatusOK {
+		t.Fatalf("fresh recovery fetch failed %d: %s", w2.Code, w2.Body.String())
+	}
+	var body2 struct {
+		Questions []struct {
+			Question string `json:"question"`
+		} `json:"questions"`
+	}
+	if err := json.Unmarshal(w2.Body.Bytes(), &body2); err != nil || len(body2.Questions) != 1 {
+		t.Fatalf("decode recovery 2: %v", err)
+	}
+	qt2 := body2.Questions[0].Question
+	if qt2 == retryPrompt || qt2 == missedQ {
+		t.Fatalf("recovery 2 repeated prior prompt %q", qt2)
+	}
+	m2 := re.FindStringSubmatch(qt2)
+	if m2 == nil || m2[1] != m2[3] || m2[2] == m2[4] {
+		t.Fatalf("recovery 2 not same-numerator diff-den: %q", qt2)
+	}
+	aD2, _ := strconv.Atoi(m2[2])
+	bD2, _ := strconv.Atoi(m2[4])
+	trueSign2 := ">"
+	if aD2 > bD2 {
+		trueSign2 = "<"
+	}
+	okRight, xpRight, _ := submit(qt2, trueSign2)
+	if !okRight || xpRight < 1 {
+		t.Fatalf("fresh correct recovery should progress with >=1 XP, got ok=%v xp=%d", okRight, xpRight)
 	}
 }

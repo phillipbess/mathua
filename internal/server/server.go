@@ -2353,10 +2353,58 @@ func (s *Server) handleLessonConcept(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, map[string]interface{}{"questions": []interface{}{}})
 		return
 	}
-	problems, err := reg.BatchGenerateContext(conceptID, count+len(excluded)+5, generator.GeneratorContext{Difficulty: diff, Seed: seed, KPOrdinal: kpOrdinal})
-	if err != nil {
-		writeError(w, err.Error(), 404)
-		return
+	focus := ""
+	if s.grade4 && conceptID == "frac.ops.compare" && r.URL.Query().Get("focus") == "same_numerator" {
+		focus = "same_numerator"
+	}
+	var problems []generator.Problem
+	if focus == "same_numerator" {
+		// Recovery after a same-numerator comparison miss: draw from the same
+		// native frac.ops.compare generator until we have count fresh
+		// same-numerator pairs (varying which side has the smaller denominator).
+		matched := make([]generator.Problem, 0, count)
+		fallback := make([]generator.Problem, 0, count)
+		seenMatched := make(map[string]bool)
+		for attempt := 0; attempt < 6 && len(matched) < count; attempt++ {
+			batchSeed := seed
+			if batchSeed != 0 {
+				batchSeed += int64(attempt * 997)
+			}
+			batch, berr := reg.BatchGenerateContext(conceptID, 80, generator.GeneratorContext{Difficulty: diff, Seed: batchSeed, KPOrdinal: kpOrdinal})
+			if berr != nil {
+				writeError(w, berr.Error(), 404)
+				return
+			}
+			for _, p := range batch {
+				if p.Facts["a_num"] == "" || p.Facts["a_num"] != p.Facts["b_num"] || p.Facts["a_den"] == p.Facts["b_den"] {
+					continue
+				}
+				stem := generator.QuestionStem(p.Question)
+				if seenMatched[stem] {
+					continue
+				}
+				seenMatched[stem] = true
+				fallback = append(fallback, p)
+				if !excluded[p.Question] && !excluded[stem] {
+					matched = append(matched, p)
+					if len(matched) >= count {
+						break
+					}
+				}
+			}
+		}
+		if len(matched) > 0 {
+			problems = matched
+		} else {
+			problems = fallback
+		}
+	} else {
+		var genErr error
+		problems, genErr = reg.BatchGenerateContext(conceptID, count+len(excluded)+5, generator.GeneratorContext{Difficulty: diff, Seed: seed, KPOrdinal: kpOrdinal})
+		if genErr != nil {
+			writeError(w, genErr.Error(), 404)
+			return
+		}
 	}
 	fresh := problems[:0]
 	for _, p := range problems {

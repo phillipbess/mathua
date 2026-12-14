@@ -867,4 +867,58 @@ describe('LearnStepper question handoff', () => {
     await waitFor(() => expect(input).toHaveFocus())
     expect(answerFields()).toHaveLength(1)
   })
+
+  it('discards prefetched general pairs and requests focus=same_numerator after a missed same-numerator comparison in family mode', async () => {
+    vi.stubEnv('MATHUA_GRADE4', '1')
+    try {
+      const cmpId = 'frac.ops.compare'
+      vi.mocked(getLessonKPs).mockResolvedValueOnce({
+        concept_id: cmpId,
+        kps: [{ label: 'Compare two fractions on the same whole', section: 'Compare two fractions on the same whole', subgoals: [], worked_example: 'Example', assets: [] }],
+      })
+      vi.mocked(getLessonPractice)
+        .mockResolvedValueOnce({
+          concept_id: cmpId,
+          questions: [
+            { question: 'Compare: \\(\\frac{2}{5} \\_\\_ \\frac{2}{6}\\) (enter > or <)', answer_hint: 'Answer <, >, or =' },
+            { question: 'Compare: \\(\\frac{7}{8} \\_\\_ \\frac{1}{6}\\) (enter > or <)', answer_hint: 'Answer <, >, or =' },
+            { question: 'Compare: \\(\\frac{4}{6} \\_\\_ \\frac{1}{3}\\) (enter > or <)', answer_hint: 'Answer <, >, or =' },
+          ],
+        })
+        .mockResolvedValueOnce({
+          concept_id: cmpId,
+          questions: [
+            { question: 'Compare: \\(\\frac{2}{5} \\_\\_ \\frac{2}{3}\\) (enter > or <)', answer_hint: 'Answer <, >, or =' },
+          ],
+        })
+      vi.mocked(submitStudyAnswer).mockResolvedValueOnce({
+        correct: false,
+        feedback: '',
+        expected_answer: '>',
+        explanation: 'Both fractions have 2 parts, and a smaller denominator makes larger pieces. So 2/5 > 2/6.',
+        diagnosis: 'Both fractions have 2 parts, so the smaller denominator makes larger pieces. 5 < 6 means 1/5 is larger than 1/6, so 2/5 > 2/6.',
+        xp: 0,
+      })
+
+      render(<LearnStepper conceptId={cmpId} />)
+      fireEvent.click(await screen.findByRole('button', { name: 'Next →' }))
+      await screen.findByTestId('fraction-compare-workbench')
+      expect(screen.getByText('Enter > or <.')).toBeTruthy()
+
+      // Choose the larger-denominator misconception (< on 2/5 vs 2/6) and submit.
+      fireEvent.click(screen.getByRole('button', { name: '2/5 is less than 2/6' }))
+      fireEvent.click(screen.getByRole('button', { name: /^check$/i }))
+
+      await waitFor(() => {
+        const calls = vi.mocked(getLessonPractice).mock.calls
+        expect(calls.some(([, count, opts]) => count === 1 && opts?.focus === 'same_numerator')).toBe(true)
+      }, { timeout: 4000 })
+
+      // The prefetched 7/8 vs 1/6 must NOT appear; the fresh same-numerator 2/5 vs 2/3 must appear instead.
+      await screen.findByRole('button', { name: '2/5 is less than 2/3' }, { timeout: 4000 })
+      expect(screen.queryByRole('button', { name: '7/8 is less than 1/6' })).toBeNull()
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
 })

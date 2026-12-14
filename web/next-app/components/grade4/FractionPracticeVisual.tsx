@@ -49,7 +49,7 @@ function parseEquivalentPrompt(question: string): SimpleFrac | null {
   return { num, den }
 }
 
-function parseComparePrompt(question: string): { a: SimpleFrac; b: SimpleFrac } | null {
+export function parseComparePrompt(question: string): { a: SimpleFrac; b: SimpleFrac } | null {
   const matches = [...question.matchAll(/\\(?:d|t)?frac\{(\d+)\}\{(\d+)\}/g)]
   if (matches.length < 2) return null
   const a = { num: Number(matches[0][1]), den: Number(matches[0][2]) }
