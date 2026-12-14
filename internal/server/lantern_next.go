@@ -28,6 +28,20 @@ var grade4ExcludedConcepts = []string{
 	"arith.place.base_five",
 	"arith.place.roman",
 	"arith.place.tally",
+	// Evidenced Stage 1 out-of-scope detours with zero reviewed Grade 4 dependents.
+	"arith.neg.number_line",
+	"arith.factor.square_numbers",
+	"arith.factor.triangular_numbers",
+	"arith.add.regroup_twice",
+	"arith.add.three_addends",
+	"arith.add.word",
+	"arith.money.total",
+	"arith.mult.triple",
+	"arith.mult.word",
+	"arith.mult.lattice",
+	"arith.mult.partial_products",
+	"arith.mult.three_by_two",
+	"arith.mult.three_by_three",
 }
 
 func (s *Server) studyChoice(id string, exclude []string, nextTask nextChoice) (scheduler.RecommendationResponse, error) {

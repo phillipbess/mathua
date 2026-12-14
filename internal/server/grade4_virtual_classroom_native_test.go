@@ -30,7 +30,7 @@ var (
 	vcNativePlaceVal  = regexp.MustCompile(`digit\s+(\d+)\s+in\s+(\d+)|in\s+(?:the\s+number\s+)?(\d+),?\s+what\s+is\s+the\s+value\s+of\s+(?:the\s+digit\s+)?(\d+)`)
 	vcNativeRoundRe   = regexp.MustCompile(`round\s+(\d+)\s+to\s+the\s+nearest\s+(ten|hundred|thousand|10|100|1000)`)
 	vcNativeEstTwoRe  = regexp.MustCompile(`round\s+each\s+number\s+to\s+the\s+nearest\s+(ten|hundred|thousand|10|100|1000).*?(\d+)\s*(\+|-|−|×|x)\s*(\d+)`)
-	vcNativeTradeCnt  = regexp.MustCompile(`how\s+many\s+(?:times|trades|regroupings).*?(\d+)\s*\+\s*(\d+)|(\d+)\s*\+\s*(\d+).*?how\s+many\s+(?:times|trades|regroupings)`)
+	vcNativeTradeCnt  = regexp.MustCompile(`how\s+many\s+(?:times|trades|regroupings|columns).*?(\d+)\s*\+\s*(\d+)|(\d+)\s*\+\s*(\d+).*?how\s+many\s+(?:times|trades|regroupings|columns)`)
 	vcNativeShareRe   = regexp.MustCompile(`(\d+)\s+\w+\s+(?:shared|split|divided|placed|packed)\s+equally\s+(?:among|into|between)\s+(\d+)`)
 	vcNativeFactorsRe = regexp.MustCompile(`list\s+all\s+factors\s+of\s+(\d+)`)
 	vcNativeSquareRe  = regexp.MustCompile(`what\s+is\s+(\d+)\^2`)
@@ -52,7 +52,10 @@ func vcPureSolve(conceptID, rawQuestion string) (string, bool) {
 	q = strings.ReplaceAll(q, `\div`, "/")
 	low := strings.ToLower(strings.TrimSpace(q))
 
-	// Multiple-choice prompts are not solved by guessing keys unless parsed explicitly.
+	// Multiple-choice and lattice-grid prompts are not solved by guessing keys unless parsed explicitly.
+	if strings.Contains(low, "lattice") {
+		return "", false
+	}
 	if strings.Contains(q, "\nA)") || strings.Contains(q, "\n\nA)") {
 		// Equal-sharing division meaning ("We have N items shared equally among K groups. What does N ÷ K = Q count?").
 		if sm := vcNativeShareMC.FindStringSubmatch(low); sm != nil && strings.Contains(low, "count") {
@@ -100,7 +103,7 @@ func vcPureSolve(conceptID, rawQuestion string) (string, bool) {
 		}
 	}
 
-	// Trade/regrouping count on addition (e.g. "How many trades in 3721 + 1897?").
+	// Trade/regrouping count on addition (e.g. "How many columns (ones, tens or hundreds) require a trade in 1235 + 4292?").
 	if m := vcNativeTradeCnt.FindStringSubmatch(low); m != nil {
 		sa, sb := m[1], m[2]
 		if sa == "" {
@@ -109,8 +112,12 @@ func vcPureSolve(conceptID, rawQuestion string) (string, bool) {
 		a, e1 := strconv.Atoi(sa)
 		b, e2 := strconv.Atoi(sb)
 		if e1 == nil && e2 == nil {
+			maxCols := 10
+			if strings.Contains(low, "ones, tens or hundreds") {
+				maxCols = 3
+			}
 			carry, trades := 0, 0
-			for a > 0 || b > 0 {
+			for col := 0; col < maxCols && (a > 0 || b > 0); col++ {
 				if (a%10)+(b%10)+carry >= 10 {
 					trades++
 					carry = 1
@@ -144,6 +151,20 @@ func vcPureSolve(conceptID, rawQuestion string) (string, bool) {
 			case "-", "−":
 				return strconv.Itoa(ra - rb), true
 			case "×", "x":
+				return strconv.Itoa(ra * rb), true
+			}
+		}
+	}
+
+	// Story-problem factor rounding estimation ("Round each factor to the nearest ten to estimate ...").
+	if strings.Contains(low, "round each factor to the nearest ten") {
+		nums := vcNativeDigitsRe.FindAllString(low, -1)
+		if len(nums) >= 2 {
+			a, e1 := strconv.Atoi(nums[0])
+			b, e2 := strconv.Atoi(nums[1])
+			if e1 == nil && e2 == nil {
+				ra := int(math.Floor(float64(a)/10.0+0.5)) * 10
+				rb := int(math.Floor(float64(b)/10.0+0.5)) * 10
 				return strconv.Itoa(ra * rb), true
 			}
 		}
@@ -313,8 +334,9 @@ func vcPureSolve(conceptID, rawQuestion string) (string, bool) {
 		}
 	}
 
-	// Direct multiplication / division expressions.
-	if m := vcNativeMulDivRe.FindStringSubmatch(low); m != nil {
+	// Direct multiplication / division expressions (use the final expression when a prompt poses a sub-question).
+	if allM := vcNativeMulDivRe.FindAllStringSubmatch(low, -1); len(allM) > 0 {
+		m := allM[len(allM)-1]
 		a, e1 := strconv.Atoi(m[1])
 		b, e2 := strconv.Atoi(m[3])
 		if e1 == nil && e2 == nil {
@@ -479,8 +501,15 @@ type vcNativeLearnerReport struct {
 	Alias                string            `json:"alias"`
 	Profile              string            `json:"profile"`
 	StudentID            string            `json:"student_id"`
-	DaysMatchedFirstNext int               `json:"days_first_action_matched_api_next"`
+	DaysRoutedNext       int               `json:"days_routed_to_api_next"`
+	DaysAttemptedNext    int               `json:"days_attempted_api_next"`
+	DaysCompletedTask    int               `json:"days_completed_task"`
 	DaysTotal            int               `json:"days_total"`
+	SubmissionsByDay     [5]int            `json:"submissions_by_day"`
+	LessonsCompleted     int               `json:"lessons_completed"`
+	QuizzesCompleted     int               `json:"quizzes_completed"`
+	ReviewsCompleted     int               `json:"reviews_completed"`
+	IndependentSubmitted int               `json:"independent_checks_submitted"`
 	UnsupportedCount     int               `json:"unsupported_independent_solve_count"`
 	DirectProgressWrites int               `json:"direct_progress_writes"`
 	DirectAttemptWrites  int               `json:"direct_attempt_writes"`
@@ -633,7 +662,14 @@ func TestGrade4VirtualClassroomNativeWeek1(t *testing.T) {
 	missCountByStudent := make([]map[string]int, len(policies))
 	detoursByStudent := make([]map[string]bool, len(policies))
 	unsupportedByStudent := make([]int, len(policies))
-	daysMatchedFirst := make([]int, len(policies))
+	daysRouted := make([]int, len(policies))
+	daysAttempted := make([]int, len(policies))
+	daysCompleted := make([]int, len(policies))
+	submissionsByDay := make([][5]int, len(policies))
+	lessonsCompleted := make([]int, len(policies))
+	quizzesCompleted := make([]int, len(policies))
+	reviewsCompleted := make([]int, len(policies))
+	independentSubmitted := make([]int, len(policies))
 	seenExcludeByStudent := make([]map[string][]string, len(policies))
 	for i := range policies {
 		missCountByStudent[i] = map[string]int{}
@@ -646,13 +682,38 @@ func TestGrade4VirtualClassroomNativeWeek1(t *testing.T) {
 	attBefore := make([]int, len(policies))
 	attAfter := make([]int, len(policies))
 
-	// runOneDay executes up to 12 native tasks strictly following GET /api/next.
+	// runOneDay executes up to 3 complete native assignments strictly following GET /api/next,
+	// honoring real LearnStepper section completion (2 consecutive correct per KP) instead of
+	// re-selecting after a single KP1 item.
 	runOneDay := func(idx int, day int) {
 		pol := policies[idx]
 		st := ids[idx]
-		firstStepDone := false
+		dayRouted := false
+		dayAttempted := false
+		dayCompleted := false
 
-		for step := 1; step <= 12; step++ {
+		markRouted := func() {
+			if !dayRouted {
+				dayRouted = true
+				daysRouted[idx]++
+			}
+		}
+		markAttempted := func() {
+			submissionsByDay[idx][day-1]++
+			if !dayAttempted {
+				dayAttempted = true
+				daysAttempted[idx]++
+			}
+		}
+		markCompleted := func() {
+			if !dayCompleted {
+				dayCompleted = true
+				daysCompleted[idx]++
+			}
+		}
+
+		for taskNum := 1; taskNum <= 3; taskNum++ {
+			step := taskNum
 			code, nextBody, nextRaw := vcHTTP(t, h.mux, st.Token, http.MethodGet, "/api/next", "")
 			if code != 200 {
 				t.Fatalf("%s day %d GET /api/next failed (%d): %s", pol.alias, day, code, nextRaw)
@@ -670,17 +731,9 @@ func TestGrade4VirtualClassroomNativeWeek1(t *testing.T) {
 			famHref, _ := family["href"].(string)
 			famWaiting, _ := family["waiting"].(bool)
 
+			markRouted()
 			if nextCID != "" && !reviewedSet[nextCID] {
 				detoursByStudent[idx][fmt.Sprintf("Day %d: /api/next recommended unreviewed concept %s (%s, reason=%s)", day, nextCID, nextKind, nextReason)] = true
-			}
-
-			recordFirstMatch := func(matched bool) {
-				if !firstStepDone {
-					firstStepDone = true
-					if matched {
-						daysMatchedFirst[idx]++
-					}
-				}
 			}
 
 			// 1. Native placement diagnostic (/api/goal/diagnostic -> /answer -> /plan).
@@ -693,7 +746,6 @@ func TestGrade4VirtualClassroomNativeWeek1(t *testing.T) {
 				cid, _ := dStart["concept_id"].(string)
 				question, _ := dStart["question"].(string)
 				workID, _ := dStart["work_id"].(string)
-				recordFirstMatch(true)
 				for probe := 0; probe < 30 && cid != ""; probe++ {
 					ans, ok := vcPureSolve(cid, question)
 					unsupported := false
@@ -712,6 +764,7 @@ func TestGrade4VirtualClassroomNativeWeek1(t *testing.T) {
 					if code != 200 {
 						t.Fatalf("%s diagnostic answer failed (%d): %s", pol.alias, code, raw)
 					}
+					markAttempted()
 					correct, _ := resp["correct"].(bool)
 					if !unsupported && !pol.placementMiss(cid) && !correct {
 						t.Fatalf("%s placement grading error on %s (%q): independent=%s resp=%s", pol.alias, cid, question, ans, raw)
@@ -733,13 +786,13 @@ func TestGrade4VirtualClassroomNativeWeek1(t *testing.T) {
 				if code != 200 {
 					t.Fatalf("%s goal plan failed (%d): %s", pol.alias, code, raw)
 				}
+				markCompleted()
 				continue
 			}
 
 			// 2. Native review session (/api/reviews/session -> /api/reviews/answer).
 			if famResume == "review" || nextKind == "review" {
 				if famWaiting {
-					recordFirstMatch(true)
 					actionsByStudent[idx] = append(actionsByStudent[idx], vcNativeAction{
 						Day: day, Step: step, NextKind: nextKind, NextConcept: nextCID, NextReason: nextReason,
 						FamilyResume: famResume, FamilyHref: famHref, Endpoint: "/api/next",
@@ -753,7 +806,6 @@ func TestGrade4VirtualClassroomNativeWeek1(t *testing.T) {
 				}
 				rsid, _ := rStart["session_id"].(string)
 				qObj, _ := rStart["question"].(map[string]any)
-				recordFirstMatch(true)
 				if qObj == nil {
 					actionsByStudent[idx] = append(actionsByStudent[idx], vcNativeAction{
 						Day: day, Step: step, NextKind: nextKind, NextConcept: nextCID, NextReason: nextReason,
@@ -761,6 +813,7 @@ func TestGrade4VirtualClassroomNativeWeek1(t *testing.T) {
 					})
 					break
 				}
+				reviewDone := false
 				for item := 0; item < 6 && qObj != nil; item++ {
 					rcid, _ := qObj["concept_id"].(string)
 					rq, _ := qObj["question"].(string)
@@ -771,7 +824,13 @@ func TestGrade4VirtualClassroomNativeWeek1(t *testing.T) {
 					if !ok {
 						unsupported = true
 						unsupportedByStudent[idx]++
-						ans = "0"
+						actionsByStudent[idx] = append(actionsByStudent[idx], vcNativeAction{
+							Day: day, Step: step, NextKind: nextKind, NextConcept: nextCID, NextReason: nextReason,
+							FamilyResume: famResume, FamilyHref: famHref, Endpoint: "/api/reviews/session",
+							ConceptID: rcid, Question: rq, Unsupported: true, MatchesNext: true,
+							Note: "unsupported review prompt (not submitted)",
+						})
+						break
 					} else if pol.shouldMissTask(day, rcid, missCountByStudent[idx][rcid]) {
 						wantMiss = true
 						missCountByStudent[idx][rcid]++
@@ -784,6 +843,8 @@ func TestGrade4VirtualClassroomNativeWeek1(t *testing.T) {
 					if code != 200 {
 						t.Fatalf("%s day %d review answer failed (%d): %s", pol.alias, day, code, raw)
 					}
+					markAttempted()
+					independentSubmitted[idx]++
 					resObj, _ := resp["result"].(map[string]any)
 					correct, _ := resObj["correct"].(bool)
 					if !unsupported && !wantMiss && !correct {
@@ -796,9 +857,14 @@ func TestGrade4VirtualClassroomNativeWeek1(t *testing.T) {
 						Unsupported: unsupported, MatchesNext: true,
 					})
 					if done, _ := resp["done"].(bool); done {
+						reviewDone = true
 						break
 					}
 					qObj, _ = resp["next_question"].(map[string]any)
+				}
+				if reviewDone {
+					reviewsCompleted[idx]++
+					markCompleted()
 				}
 				continue
 			}
@@ -813,32 +879,33 @@ func TestGrade4VirtualClassroomNativeWeek1(t *testing.T) {
 				if code != 200 {
 					t.Fatalf("%s day %d quiz start failed (%d): %s", pol.alias, day, code, qRaw)
 				}
-				recordFirstMatch(true)
 				qsid, _ := qStart["session_id"].(string)
 				cid, _ := qStart["concept_id"].(string)
 				question, _ := qStart["question"].(string)
 				workID, _ := qStart["work_id"].(string)
+				quizDone := false
 				for item := 0; item < 12 && cid != ""; item++ {
-					// Check Lantern structured reasoning item if present.
 					if lanternObj, ok := qStart["lantern"].(map[string]any); ok && lanternObj != nil {
 						if mode, _ := lanternObj["kind"].(string); mode == "reasoning" {
-							// Solve Lantern split reasoning from visible prompt/options cleanly if served.
 							unsupportedByStudent[idx]++
 							actionsByStudent[idx] = append(actionsByStudent[idx], vcNativeAction{
 								Day: day, Step: step, NextKind: nextKind, NextConcept: nextCID, NextReason: nextReason,
-								Endpoint: "/api/quiz/answer", ConceptID: cid, Question: question,
+								Endpoint: "/api/quiz/session", ConceptID: cid, Question: question,
 								Unsupported: true, MatchesNext: true, Note: "structured Lantern reasoning item deferred",
 							})
 							break
 						}
 					}
 					ans, ok := vcPureSolve(cid, question)
-					unsupported := false
 					wantMiss := false
 					if !ok {
-						unsupported = true
 						unsupportedByStudent[idx]++
-						ans = "0"
+						actionsByStudent[idx] = append(actionsByStudent[idx], vcNativeAction{
+							Day: day, Step: step, NextKind: nextKind, NextConcept: nextCID, NextReason: nextReason,
+							Endpoint: "/api/quiz/session", ConceptID: cid, Question: question,
+							Unsupported: true, MatchesNext: true, Note: "unsupported quiz prompt (not submitted)",
+						})
+						break
 					} else if pol.shouldMissTask(day, cid, missCountByStudent[idx][cid]) {
 						wantMiss = true
 						missCountByStudent[idx][cid]++
@@ -850,7 +917,6 @@ func TestGrade4VirtualClassroomNativeWeek1(t *testing.T) {
 					})
 					code, resp, raw := vcHTTP(t, h.mux, st.Token, http.MethodPost, "/api/quiz/answer", string(payload))
 					if code != 200 {
-						// Stop cleanly on structured Lantern prompts requiring choice/counts.
 						unsupportedByStudent[idx]++
 						actionsByStudent[idx] = append(actionsByStudent[idx], vcNativeAction{
 							Day: day, Step: step, NextKind: nextKind, NextConcept: nextCID, NextReason: nextReason,
@@ -859,17 +925,19 @@ func TestGrade4VirtualClassroomNativeWeek1(t *testing.T) {
 						})
 						break
 					}
+					markAttempted()
+					independentSubmitted[idx]++
 					correct, _ := resp["correct"].(bool)
-					if !unsupported && !wantMiss && !correct {
+					if !wantMiss && !correct {
 						t.Fatalf("%s quiz grading error on %s (%q): independent=%s resp=%s", pol.alias, cid, question, ans, raw)
 					}
 					actionsByStudent[idx] = append(actionsByStudent[idx], vcNativeAction{
 						Day: day, Step: step, NextKind: nextKind, NextConcept: nextCID, NextReason: nextReason,
 						FamilyResume: famResume, FamilyHref: famHref, Endpoint: "/api/quiz/answer",
-						ConceptID: cid, Question: question, Submitted: ans, Correct: correct,
-						Unsupported: unsupported, MatchesNext: true,
+						ConceptID: cid, Question: question, Submitted: ans, Correct: correct, MatchesNext: true,
 					})
 					if done, _ := resp["done"].(bool); done {
+						quizDone = true
 						break
 					}
 					qStart = resp
@@ -877,136 +945,182 @@ func TestGrade4VirtualClassroomNativeWeek1(t *testing.T) {
 					question, _ = resp["question"].(string)
 					workID, _ = resp["work_id"].(string)
 				}
+				if quizDone {
+					quizzesCompleted[idx]++
+					markCompleted()
+				}
 				continue
 			}
 
 			// 4. Native Lantern Observatory lesson practice (/api/lessons/arith.mult.double/practice?lantern=1 -> /api/study/lantern).
 			if (nextKind == "learn" || nextKind == "practice") && nextCID == productConcept {
-				code, lBody, lRaw := vcHTTP(t, h.mux, st.Token, http.MethodGet, "/api/lessons/"+productConcept+"/practice?lantern=1", "")
-				if code != 200 {
-					t.Fatalf("%s day %d lantern fetch failed (%d): %s", pol.alias, day, code, lRaw)
-				}
-				recordFirstMatch(true)
-				lantern, _ := lBody["lantern"].(map[string]any)
-				if lantern == nil {
-					break
-				}
-				lStep, _ := lantern["step"].(string)
-				rowsF, _ := lantern["rows"].(float64)
-				widthF, _ := lantern["width"].(float64)
-				revF, _ := lantern["revision"].(float64)
-				promptStr, _ := lantern["prompt"].(string)
-				if lStep == "" || lStep == "done" || lStep == "wall23-done" || lStep == "context-done" || lStep == "transfer-done" || lStep == "stretch-done" || lStep == "pause" {
-					actionsByStudent[idx] = append(actionsByStudent[idx], vcNativeAction{
-						Day: day, Step: step, NextKind: nextKind, NextConcept: nextCID, NextReason: nextReason,
-						Endpoint: "/api/lessons/arith.mult.double/practice?lantern=1", ConceptID: productConcept,
-						MatchesNext: true, Note: "lantern terminal/pause step=" + lStep,
-					})
-					break
-				}
-				// Optional clue request for Student B on Day 2 Lantern practice.
-				if pol.requestHintOnce(day, productConcept) && (lStep == "independent" || lStep == "transfer" || lStep == "context" || lStep == "stretch") {
-					hPayload, _ := json.Marshal(map[string]any{"step": lStep, "revision": uint64(revF), "action": "hint"})
-					_, hResp, _ := vcHTTP(t, h.mux, st.Token, http.MethodPost, "/api/study/lantern", string(hPayload))
-					if hl, ok := hResp["lantern"].(map[string]any); ok {
-						if nr, ok := hl["revision"].(float64); ok {
-							revF = nr
+				lanternReachedEnd := false
+				for lTurn := 0; lTurn < 12; lTurn++ {
+					code, lBody, lRaw := vcHTTP(t, h.mux, st.Token, http.MethodGet, "/api/lessons/"+productConcept+"/practice?lantern=1", "")
+					if code != 200 {
+						t.Fatalf("%s day %d lantern fetch failed (%d): %s", pol.alias, day, code, lRaw)
+					}
+					lantern, _ := lBody["lantern"].(map[string]any)
+					if lantern == nil {
+						break
+					}
+					lStep, _ := lantern["step"].(string)
+					rowsF, _ := lantern["rows"].(float64)
+					widthF, _ := lantern["width"].(float64)
+					revF, _ := lantern["revision"].(float64)
+					promptStr, _ := lantern["prompt"].(string)
+					if lStep == "" || lStep == "done" || lStep == "wall23-done" || lStep == "context-done" || lStep == "transfer-done" || lStep == "stretch-done" || lStep == "pause" {
+						lanternReachedEnd = true
+						actionsByStudent[idx] = append(actionsByStudent[idx], vcNativeAction{
+							Day: day, Step: step, NextKind: nextKind, NextConcept: nextCID, NextReason: nextReason,
+							Endpoint: "/api/lessons/arith.mult.double/practice?lantern=1", ConceptID: productConcept,
+							MatchesNext: true, Note: "lantern terminal/pause step=" + lStep,
+						})
+						break
+					}
+					if pol.requestHintOnce(day, productConcept) && (lStep == "independent" || lStep == "transfer" || lStep == "context" || lStep == "stretch") {
+						hPayload, _ := json.Marshal(map[string]any{"step": lStep, "revision": uint64(revF), "action": "hint"})
+						_, hResp, _ := vcHTTP(t, h.mux, st.Token, http.MethodPost, "/api/study/lantern", string(hPayload))
+						if hl, ok := hResp["lantern"].(map[string]any); ok {
+							if nr, ok := hl["revision"].(float64); ok {
+								revF = nr
+							}
 						}
+						actionsByStudent[idx] = append(actionsByStudent[idx], vcNativeAction{
+							Day: day, Step: step, NextKind: nextKind, NextConcept: nextCID, NextReason: nextReason,
+							Endpoint: "/api/study/lantern", ConceptID: productConcept, Question: promptStr,
+							Submitted: "[requested hint]", MatchesNext: true, Note: "lantern hint requested at step=" + lStep,
+						})
+					}
+					ans, ok := vcNativeSolveLanternStep(lStep, promptStr, int(rowsF), int(widthF))
+					wantMiss := false
+					isNav := ans == "continue"
+					if !ok {
+						unsupportedByStudent[idx]++
+						actionsByStudent[idx] = append(actionsByStudent[idx], vcNativeAction{
+							Day: day, Step: step, NextKind: nextKind, NextConcept: nextCID, NextReason: nextReason,
+							Endpoint: "/api/lessons/arith.mult.double/practice?lantern=1", ConceptID: productConcept,
+							Question: fmt.Sprintf("[%s] %s", lStep, promptStr), Unsupported: true, MatchesNext: true,
+							Note: "unsupported lantern step (not submitted)",
+						})
+						break
+					} else if !isNav && pol.shouldMissTask(day, productConcept, missCountByStudent[idx][productConcept]) {
+						wantMiss = true
+						missCountByStudent[idx][productConcept]++
+						ans = vcWrongAnswer(productConcept, promptStr, ans)
+					}
+					payload, _ := json.Marshal(map[string]any{"step": lStep, "revision": uint64(revF), "answer": ans})
+					code, resp, raw := vcHTTP(t, h.mux, st.Token, http.MethodPost, "/api/study/lantern", string(payload))
+					if code != 200 {
+						t.Fatalf("%s day %d lantern submit (%s) failed (%d): %s", pol.alias, day, lStep, code, raw)
+					}
+					markAttempted()
+					correct, _ := resp["correct"].(bool)
+					if !wantMiss && !correct {
+						t.Fatalf("%s lantern grading error at step=%s (%dx%d): submitted=%s resp=%s", pol.alias, lStep, int(rowsF), int(widthF), ans, raw)
 					}
 					actionsByStudent[idx] = append(actionsByStudent[idx], vcNativeAction{
 						Day: day, Step: step, NextKind: nextKind, NextConcept: nextCID, NextReason: nextReason,
-						Endpoint: "/api/study/lantern", ConceptID: productConcept, Question: promptStr,
-						Submitted: "[requested hint]", MatchesNext: true, Note: "lantern hint requested at step=" + lStep,
+						Endpoint: "/api/study/lantern", ConceptID: productConcept, Question: fmt.Sprintf("[%s] %s", lStep, promptStr),
+						Submitted: ans, Correct: correct, MatchesNext: true,
 					})
 				}
-				ans, ok := vcNativeSolveLanternStep(lStep, promptStr, int(rowsF), int(widthF))
-				unsupported := false
-				wantMiss := false
-				isNav := ans == "continue"
-				if !ok {
-					unsupported = true
-					unsupportedByStudent[idx]++
-					ans = "0"
-				} else if !isNav && pol.shouldMissTask(day, productConcept, missCountByStudent[idx][productConcept]) {
-					wantMiss = true
-					missCountByStudent[idx][productConcept]++
-					ans = vcWrongAnswer(productConcept, promptStr, ans)
+				if lanternReachedEnd {
+					lessonsCompleted[idx]++
+					markCompleted()
 				}
-				payload, _ := json.Marshal(map[string]any{"step": lStep, "revision": uint64(revF), "answer": ans})
-				code, resp, raw := vcHTTP(t, h.mux, st.Token, http.MethodPost, "/api/study/lantern", string(payload))
-				if code != 200 {
-					t.Fatalf("%s day %d lantern submit (%s) failed (%d): %s", pol.alias, day, lStep, code, raw)
-				}
-				correct, _ := resp["correct"].(bool)
-				if !unsupported && !wantMiss && !correct {
-					t.Fatalf("%s lantern grading error at step=%s (%dx%d): submitted=%s resp=%s", pol.alias, lStep, int(rowsF), int(widthF), ans, raw)
-				}
-				actionsByStudent[idx] = append(actionsByStudent[idx], vcNativeAction{
-					Day: day, Step: step, NextKind: nextKind, NextConcept: nextCID, NextReason: nextReason,
-					Endpoint: "/api/study/lantern", ConceptID: productConcept, Question: fmt.Sprintf("[%s] %s", lStep, promptStr),
-					Submitted: ans, Correct: correct, Unsupported: unsupported, MatchesNext: true,
-				})
 				continue
 			}
 
-			// 5. Native regular Learn / Practice (/api/lessons/{cid}/practice -> /api/study/answer).
+			// 5. Native regular Learn / Practice matching LearnStepper.tsx:415-441:
+			// fetch /api/lessons/{cid}/kp and advance through every KP section via 2-in-a-row or exhaustion.
 			if (nextKind == "learn" || nextKind == "practice") && nextCID != "" {
-				qURL := "/api/lessons/" + url.PathEscape(nextCID) + "/practice?count=1&kp_ordinal=1"
-				for _, ex := range seenExcludeByStudent[idx][nextCID] {
-					qURL += "&exclude=" + url.QueryEscape(ex)
+				code, kpBody, _ := vcHTTP(t, h.mux, st.Token, http.MethodGet, "/api/lessons/"+url.PathEscape(nextCID)+"/kp", "")
+				totalKPs := 1
+				if code == 200 {
+					if kps, ok := kpBody["kps"].([]any); ok && len(kps) > 0 {
+						totalKPs = len(kps)
+					}
 				}
-				code, pBody, pRaw := vcHTTP(t, h.mux, st.Token, http.MethodGet, qURL, "")
-				if code != 200 {
-					t.Fatalf("%s day %d practice fetch %s failed (%d): %s", pol.alias, day, nextCID, code, pRaw)
-				}
-				recordFirstMatch(true)
-				qs, _ := pBody["questions"].([]any)
-				if len(qs) == 0 {
-					break
-				}
-				qObj, _ := qs[0].(map[string]any)
-				question, _ := qObj["question"].(string)
-				seenExcludeByStudent[idx][nextCID] = append(seenExcludeByStudent[idx][nextCID], question)
+				lessonComplete := true
+				stoppedByUnsupported := false
+				for kpOrd := 1; kpOrd <= totalKPs; kpOrd++ {
+					consec := 0
+					for qTry := 1; qTry <= 4 && consec < 2; qTry++ {
+						qURL := fmt.Sprintf("/api/lessons/%s/practice?count=1&kp_ordinal=%d", url.PathEscape(nextCID), kpOrd)
+						for _, ex := range seenExcludeByStudent[idx][nextCID] {
+							qURL += "&exclude=" + url.QueryEscape(ex)
+						}
+						code, pBody, pRaw := vcHTTP(t, h.mux, st.Token, http.MethodGet, qURL, "")
+						if code != 200 {
+							t.Fatalf("%s day %d practice fetch %s kp=%d failed (%d): %s", pol.alias, day, nextCID, kpOrd, code, pRaw)
+						}
+						qs, _ := pBody["questions"].([]any)
+						if len(qs) == 0 {
+							// Matches LearnStepper.tsx advanceSection('exhausted').
+							break
+						}
+						qObj, _ := qs[0].(map[string]any)
+						question, _ := qObj["question"].(string)
+						seenExcludeByStudent[idx][nextCID] = append(seenExcludeByStudent[idx][nextCID], question)
 
-				ans, ok := vcPureSolve(nextCID, question)
-				wantMiss := false
-				if !ok {
-					unsupportedByStudent[idx]++
-					actionsByStudent[idx] = append(actionsByStudent[idx], vcNativeAction{
-						Day: day, Step: step, NextKind: nextKind, NextConcept: nextCID, NextReason: nextReason,
-						Endpoint: "/api/lessons/" + nextCID + "/practice", ConceptID: nextCID, Question: question,
-						Unsupported: true, MatchesNext: true, Note: "independent solver does not parse this prompt format",
-					})
+						ans, ok := vcPureSolve(nextCID, question)
+						if !ok {
+							unsupportedByStudent[idx]++
+							lessonComplete = false
+							stoppedByUnsupported = true
+							actionsByStudent[idx] = append(actionsByStudent[idx], vcNativeAction{
+								Day: day, Step: step, NextKind: nextKind, NextConcept: nextCID, NextReason: nextReason,
+								Endpoint: "/api/lessons/" + nextCID + "/practice", ConceptID: nextCID, Question: question,
+								Unsupported: true, MatchesNext: true, Note: fmt.Sprintf("kp=%d unsupported prompt (not submitted)", kpOrd),
+							})
+							break
+						}
+						wantMiss := false
+						if pol.shouldMissTask(day, nextCID, missCountByStudent[idx][nextCID]) {
+							wantMiss = true
+							missCountByStudent[idx][nextCID]++
+							ans = vcWrongAnswer(nextCID, question, ans)
+						}
+						subID := fmt.Sprintf("vcn-%s-d%d-t%d-kp%d-q%d", st.ID, day, taskNum, kpOrd, qTry)
+						payload, _ := json.Marshal(map[string]any{
+							"concept_id": nextCID, "answer": ans, "elapsed": 5.0,
+							"question": question, "submission_id": subID, "kp_ordinal": kpOrd,
+						})
+						code, resp, raw := vcHTTP(t, h.mux, st.Token, http.MethodPost, "/api/study/answer", string(payload))
+						if code != 200 {
+							t.Fatalf("%s day %d study answer %s kp=%d failed (%d): %s", pol.alias, day, nextCID, kpOrd, code, raw)
+						}
+						markAttempted()
+						correct, _ := resp["correct"].(bool)
+						if !wantMiss && !correct {
+							t.Fatalf("%s study grading error on %s kp=%d (%q): independent=%s resp=%s", pol.alias, nextCID, kpOrd, question, ans, raw)
+						}
+						if correct {
+							consec++
+						} else {
+							consec = 0
+						}
+						actionsByStudent[idx] = append(actionsByStudent[idx], vcNativeAction{
+							Day: day, Step: step, NextKind: nextKind, NextConcept: nextCID, NextReason: nextReason,
+							Endpoint: "/api/study/answer", ConceptID: nextCID, Question: question,
+							Submitted: ans, Correct: correct, MatchesNext: true, Note: fmt.Sprintf("kp=%d/%d", kpOrd, totalKPs),
+						})
+					}
+					if stoppedByUnsupported {
+						break
+					}
+				}
+				if lessonComplete {
+					lessonsCompleted[idx]++
+					markCompleted()
+				} else if stoppedByUnsupported {
 					break
 				}
-				if pol.shouldMissTask(day, nextCID, missCountByStudent[idx][nextCID]) {
-					wantMiss = true
-					missCountByStudent[idx][nextCID]++
-					ans = vcWrongAnswer(nextCID, question, ans)
-				}
-				subID := fmt.Sprintf("vcn-%s-d%d-s%d", st.ID, day, step)
-				payload, _ := json.Marshal(map[string]any{
-					"concept_id": nextCID, "answer": ans, "elapsed": 5.0,
-					"question": question, "submission_id": subID,
-				})
-				code, resp, raw := vcHTTP(t, h.mux, st.Token, http.MethodPost, "/api/study/answer", string(payload))
-				if code != 200 {
-					t.Fatalf("%s day %d study answer %s failed (%d): %s", pol.alias, day, nextCID, code, raw)
-				}
-				correct, _ := resp["correct"].(bool)
-				if !wantMiss && !correct {
-					t.Fatalf("%s study grading error on %s (%q): independent=%s resp=%s", pol.alias, nextCID, question, ans, raw)
-				}
-				actionsByStudent[idx] = append(actionsByStudent[idx], vcNativeAction{
-					Day: day, Step: step, NextKind: nextKind, NextConcept: nextCID, NextReason: nextReason,
-					Endpoint: "/api/study/answer", ConceptID: nextCID, Question: question,
-					Submitted: ans, Correct: correct, MatchesNext: true,
-				})
 				continue
 			}
 
 			// 6. Terminal / graph / paused state: record honestly and end the day.
-			recordFirstMatch(true)
 			actionsByStudent[idx] = append(actionsByStudent[idx], vcNativeAction{
 				Day: day, Step: step, NextKind: nextKind, NextConcept: nextCID, NextReason: nextReason,
 				Endpoint: "/api/next", MatchesNext: true, Note: "no further active assignment (" + nextID + ")",
@@ -1050,13 +1164,15 @@ func TestGrade4VirtualClassroomNativeWeek1(t *testing.T) {
 		}
 	}
 
-	// Verify 15/15 learner-days followed GET /api/next as the first action!
-	totalMatched := 0
+	// Track routed, attempted and completed learner-days separately without conflating unanswered fetches.
+	totalRouted, totalAttempted, totalCompleted := 0, 0, 0
 	for idx, pol := range policies {
-		if daysMatchedFirst[idx] != 5 {
-			t.Fatalf("%s matched /api/next on %d/5 days, want 5/5", pol.alias, daysMatchedFirst[idx])
+		if daysRouted[idx] != 5 {
+			t.Fatalf("%s routed via /api/next on %d/5 days, want 5/5", pol.alias, daysRouted[idx])
 		}
-		totalMatched += daysMatchedFirst[idx]
+		totalRouted += daysRouted[idx]
+		totalAttempted += daysAttempted[idx]
+		totalCompleted += daysCompleted[idx]
 	}
 
 	// Fetch owner exports for ALL THREE learners and perform honest per-learner reconstruction!
@@ -1158,8 +1274,15 @@ func TestGrade4VirtualClassroomNativeWeek1(t *testing.T) {
 			Alias:                pol.alias,
 			Profile:              pol.profile,
 			StudentID:            st.ID,
-			DaysMatchedFirstNext: daysMatchedFirst[idx],
+			DaysRoutedNext:       daysRouted[idx],
+			DaysAttemptedNext:    daysAttempted[idx],
+			DaysCompletedTask:    daysCompleted[idx],
 			DaysTotal:            5,
+			SubmissionsByDay:     submissionsByDay[idx],
+			LessonsCompleted:     lessonsCompleted[idx],
+			QuizzesCompleted:     quizzesCompleted[idx],
+			ReviewsCompleted:     reviewsCompleted[idx],
+			IndependentSubmitted: independentSubmitted[idx],
 			UnsupportedCount:     unsupportedByStudent[idx],
 			DirectProgressWrites: 0,
 			DirectAttemptWrites:  0,
@@ -1269,11 +1392,11 @@ func TestGrade4VirtualClassroomNativeWeek1(t *testing.T) {
 		}
 	}
 
-	t.Logf("NATIVE WEEK 1 COMPLETE: matched /api/next %d/15 learner-days | direct writes=0 | honest observability=%d/10 answered, %d/10 partial, %d/10 not_recorded",
-		totalMatched, fullyAnswered, partialCount, notRecordedCount)
+	t.Logf("NATIVE WEEK 1 COMPLETE: routed=%d/15 attempted=%d/15 completed=%d/15 | direct writes=0 | honest observability=%d/10 answered, %d/10 partial, %d/10 not_recorded",
+		totalRouted, totalAttempted, totalCompleted, fullyAnswered, partialCount, notRecordedCount)
 	for _, rep := range reports {
-		t.Logf("  %s: actions=%d unsupported=%d detours=%v unmet=%v next=%q",
-			rep.Alias, len(rep.Actions), rep.UnsupportedCount, rep.ObservedDetours, rep.UnmetGoals, rep.WeeklyNext)
+		t.Logf("  %s: subByDay=%v lessons=%d quizzes=%d reviews=%d ind=%d unsupported=%d detours=%v unmet=%v next=%q",
+			rep.Alias, rep.SubmissionsByDay, rep.LessonsCompleted, rep.QuizzesCompleted, rep.ReviewsCompleted, rep.IndependentSubmitted, rep.UnsupportedCount, rep.ObservedDetours, rep.UnmetGoals, rep.WeeklyNext)
 	}
 
 	if outDir != "" {
@@ -1282,7 +1405,9 @@ func TestGrade4VirtualClassroomNativeWeek1(t *testing.T) {
 		}
 		out := map[string]any{
 			"run_kind":                     "native_week1_no_direct_writes",
-			"days_matched_api_next":        fmt.Sprintf("%d/15", totalMatched),
+			"days_routed_to_api_next":      fmt.Sprintf("%d/15", totalRouted),
+			"days_attempted_api_next":      fmt.Sprintf("%d/15", totalAttempted),
+			"days_completed_task":          fmt.Sprintf("%d/15", totalCompleted),
 			"direct_progress_writes":       0,
 			"direct_attempt_writes":        0,
 			"observability_honest_summary": fmt.Sprintf("%d/10 answered, %d/10 partial, %d/10 not_recorded", fullyAnswered, partialCount, notRecordedCount),

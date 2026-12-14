@@ -482,7 +482,7 @@ export default function LessonEvidence({ student, parentToken }: { student: stri
                 <p data-report-text="">{weekly.independent
                   ? weekly.correct + ' of ' + weekly.independent + ' correct independently'
                   : reviewedTopicsWithChecks > 0
-                    ? 'No independent checks in Two-digit multiplication during this period.'
+                    ? 'No independent checks in The Lantern Observatory (Two-digit multiplication) during this period.'
                     : 'No independent checks in this period.'}</p>
                 {weekly.independent === 0 && reviewedTopicsWithChecks > 0 && (
                   <p data-report-text="">{reviewedTopicsWithChecks} other reviewed Grade 4 {reviewedTopicsWithChecks === 1 ? 'topic has' : 'topics have'} independent checks below.</p>
@@ -495,7 +495,7 @@ export default function LessonEvidence({ student, parentToken }: { student: stri
                 <h3 data-report-text="h3">What the learner showed</h3>
                 {summary.quizLabel && <p data-report-text="" className="font-semibold">{summary.quizLabel}</p>}
                 <p data-report-text="">{lanternUntouched && reviewedTopicsWithChecks > 0
-                  ? 'Two-digit multiplication has not been checked independently yet.'
+                  ? 'The Lantern Observatory lesson (Two-digit multiplication) has not been checked independently yet.'
                   : summary.skill}</p>
                 {otherDemonstrated.length > 0 && (
                   <p data-report-text="">Other reviewed Grade 4 topics demonstrated: {formatTopicSummary(otherDemonstrated)}.</p>
@@ -508,8 +508,8 @@ export default function LessonEvidence({ student, parentToken }: { student: stri
               </div>
               <div data-report-block="">
                 <h3 data-report-text="h3">What still needs checking</h3>
-                <p data-report-text="">{lanternUntouched && otherNeedsCheck.length > 0
-                  ? 'Two-digit multiplication still needs an independent answer.'
+                <p data-report-text="">{lanternUntouched && (otherNeedsCheck.length > 0 || reviewedTopicsWithChecks > 0)
+                  ? 'The Lantern Observatory lesson (Two-digit multiplication) still needs an independent answer.'
                   : summary.priority}</p>
                 {otherNeedsCheck.length > 0 && (
                   <p data-report-text="">Other reviewed Grade 4 topics needing checks: {otherNeedsCheck.map(t => {

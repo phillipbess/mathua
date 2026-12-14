@@ -307,7 +307,7 @@ func TestGrade4ExcludedOffGradeConcepts(t *testing.T) {
 			}
 		}
 		if enabled && (len(captured) != 1+len(grade4ExcludedConcepts) || !hasTally) {
-			t.Fatalf("expected all 11 off-grade concepts excluded when enabled, got %v", captured)
+			t.Fatalf("expected all %d off-grade concepts excluded when enabled, got %v", len(grade4ExcludedConcepts), captured)
 		}
 		if !enabled && len(captured) != 1 {
 			t.Fatalf("flag-off must keep caller exclude unchanged, got %v", captured)

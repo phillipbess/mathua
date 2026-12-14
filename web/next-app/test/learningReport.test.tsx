@@ -275,7 +275,8 @@ describe('local learning report', () => {
     }
     await open(payload)
     const area = screen.getByRole('region', { name: 'Learning summary' })
-    expect(area).toHaveTextContent('No independent checks in Two-digit multiplication during this period.')
+    expect(area).toHaveTextContent('No independent checks in The Lantern Observatory (Two-digit multiplication) during this period.')
+    expect(area).toHaveTextContent('The Lantern Observatory lesson (Two-digit multiplication) has not been checked independently yet.')
     expect(area).toHaveTextContent('2 other reviewed Grade 4 topics have independent checks below.')
     expect(area).toHaveTextContent('Other reviewed Grade 4 topics demonstrated: Place value to hundreds (3/3).')
     expect(area).toHaveTextContent('Other reviewed Grade 4 topics needing checks: Subtracting across zeros — mixed results · needs consistent checks (3/5, latest 3 correct).')
