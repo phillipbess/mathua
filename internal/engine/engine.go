@@ -3704,6 +3704,60 @@ func (e *Engine) quizCandidateWeakness(studentID string, progress map[string]*st
 		}
 		out[c.ID] = p.WeaknessScore
 	}
+	if e.grade4 && len(out) > 0 {
+		// Exponential weakness decay during a recovered practice lesson can drop
+		// an actually missed concept below a never-missed placement prerequisite.
+		// Give unverified post-miss candidates a read-only quiz priority floor
+		// below active weakness (0.35) and above never-missed noise until an
+		// independent quiz or review check succeeds after the latest miss.
+		if attempts, err := e.repo.GetAttemptsForStudent(studentID); err == nil && len(attempts) > 0 {
+			type attemptMark struct {
+				seen bool
+				ts   time.Time
+				id   int64
+			}
+			afterMark := func(ts time.Time, id int64, m attemptMark) bool {
+				if !m.seen {
+					return true
+				}
+				if !ts.Equal(m.ts) {
+					return ts.After(m.ts)
+				}
+				return id > m.id
+			}
+			lastMiss := make(map[string]attemptMark, len(out))
+			lastIndOK := make(map[string]attemptMark, len(out))
+			for _, a := range attempts {
+				if _, ok := out[a.ConceptID]; !ok {
+					continue
+				}
+				if !a.Correct {
+					if afterMark(a.Timestamp, a.ID, lastMiss[a.ConceptID]) {
+						lastMiss[a.ConceptID] = attemptMark{seen: true, ts: a.Timestamp, id: a.ID}
+					}
+					continue
+				}
+				if a.Source == TaskQuiz || a.Source == TaskReview {
+					if afterMark(a.Timestamp, a.ID, lastIndOK[a.ConceptID]) {
+						lastIndOK[a.ConceptID] = attemptMark{seen: true, ts: a.Timestamp, id: a.ID}
+					}
+				}
+			}
+			const unverifiedMissQuizFloor = 0.25
+			for cid, miss := range lastMiss {
+				if !miss.seen {
+					continue
+				}
+				ind := lastIndOK[cid]
+				if ind.seen && afterMark(ind.ts, ind.id, miss) {
+					continue
+				}
+				if out[cid] < unverifiedMissQuizFloor {
+					out[cid] = unverifiedMissQuizFloor
+				}
+			}
+		}
+	}
 	return out
 }
 
@@ -3783,13 +3837,17 @@ func (e *Engine) propagateWeakness(studentID string) error {
 			src := progress[cid]
 			for _, prereq := range e.dag.PrereqsOf(cid) {
 				if e.grade4 {
-					// Once a prerequisite has been practiced and mastered after the
-					// downstream struggle, do not re-stamp stale weakness back onto
-					// it and trap the learner in a remediation loop.
+					// Once a prerequisite has been practiced cleanly after a stale
+					// downstream struggle, do not re-stamp weakness back onto it and
+					// trap the learner in a repeat-after-perfect loop before they can
+					// attempt the downstream concept.
 					if pp := progress[prereq.ID]; pp != nil &&
-						mastery.Status(pp.Status) == mastery.StatusMastered &&
 						pp.Attempts > 0 && pp.LastAttempted != nil &&
-						(src == nil || src.LastAttempted == nil || pp.LastAttempted.After(*src.LastAttempted)) {
+						(mastery.Status(pp.Status) == mastery.StatusMastered ||
+							(pp.Streak >= 2 && pp.WeaknessScore < 0.35)) &&
+						(src == nil || src.LastAttempted == nil ||
+							pp.LastAttempted.After(*src.LastAttempted) ||
+							(src.Attempts == 0 && !pp.LastAttempted.Before(*src.LastAttempted))) {
 						continue
 					}
 				}

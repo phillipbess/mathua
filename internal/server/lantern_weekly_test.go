@@ -555,6 +555,47 @@ func TestGrade4PropagateWeaknessDoesNotLoopRepairedMasteredPrereq(t *testing.T) 
 		}
 	})
 
+	t.Run("flag on protects cleanly practiced prerequisite after stale downstream miss", func(t *testing.T) {
+		h, _ := durableFixture(t, true)
+		u := h.profile(t, true)
+		if err := h.db.UpsertProgress(&storage.ConceptProgress{
+			StudentID: u.ID, ConceptID: productConcept, Status: string(mastery.StatusUnseen),
+			WeaknessScore: 0.8, PlacementSeeded: true, LastAttempted: &t1, SM2EFactor: 2.5,
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if err := h.db.UpsertProgress(&storage.ConceptProgress{
+			StudentID: u.ID, ConceptID: "arith.add.carry", Status: string(mastery.StatusPracticing),
+			Streak: 2, Attempts: 2, WeaknessScore: 0.009, PlacementSeeded: true, LastAttempted: &t2, SM2EFactor: 2.5,
+		}); err != nil {
+			t.Fatal(err)
+		}
+		h.app.eng.PropagateWeakness(u.ID)
+		got, err := h.db.GetProgress(u.ID, "arith.add.carry")
+		if err != nil || got == nil {
+			t.Fatal(err)
+		}
+		if got.WeaknessScore >= 0.35 {
+			t.Fatalf("cleanly practiced prerequisite was re-flagged for remediation: weakness=%.3f", got.WeaknessScore)
+		}
+
+		// A fresh downstream struggle AFTER clean practice must propagate again.
+		if err := h.db.UpsertProgress(&storage.ConceptProgress{
+			StudentID: u.ID, ConceptID: productConcept, Status: string(mastery.StatusLearning),
+			Attempts: 1, WeaknessScore: 0.8, LastAttempted: &t3, SM2EFactor: 2.5,
+		}); err != nil {
+			t.Fatal(err)
+		}
+		h.app.eng.PropagateWeakness(u.ID)
+		got2, err := h.db.GetProgress(u.ID, "arith.add.carry")
+		if err != nil || got2 == nil {
+			t.Fatal(err)
+		}
+		if got2.WeaknessScore < 0.35 {
+			t.Fatalf("fresh downstream struggle should propagate to practiced prerequisite, got weakness=%.3f", got2.WeaknessScore)
+		}
+	})
+
 	t.Run("flag off keeps upstream backward propagation unchanged", func(t *testing.T) {
 		t.Setenv("MATHUA_GRADE4", "")
 		dag, err := concepts.LoadDir("../../data/concepts")
@@ -594,6 +635,189 @@ func TestGrade4PropagateWeaknessDoesNotLoopRepairedMasteredPrereq(t *testing.T) 
 			t.Fatalf("flag-off must preserve upstream propagation (expected ~0.4), got %.3f", got.WeaknessScore)
 		}
 	})
+}
+
+func TestGrade4QuizCandidatePrioritizesUnverifiedMissOverNeverMissedPrereq(t *testing.T) {
+	t0 := time.Now().UTC().Add(-72 * time.Hour)
+	t1 := t0.Add(10 * time.Minute)
+	t2 := t0.Add(24 * time.Hour)
+	t3 := t0.Add(48 * time.Hour)
+
+	seedPool := func(t *testing.T, db *storage.SQLiteStore, sid string) string {
+		t.Helper()
+		sess, err := db.CreateSession(sid)
+		if err != nil {
+			t.Fatal(err)
+		}
+		rows := []*storage.ConceptProgress{
+			{StudentID: sid, ConceptID: "arith.add.single", Status: string(mastery.StatusPracticing), PlacementSeeded: true, SM2EFactor: 2.5},
+			{StudentID: sid, ConceptID: "arith.add.double", Status: string(mastery.StatusPracticing), PlacementSeeded: true, SM2EFactor: 2.5},
+			{StudentID: sid, ConceptID: "arith.add.triple", Status: string(mastery.StatusPracticing), PlacementSeeded: true, SM2EFactor: 2.5},
+			{StudentID: sid, ConceptID: "arith.place.tens", Status: string(mastery.StatusPracticing), PlacementSeeded: true, SM2EFactor: 2.5},
+			{StudentID: sid, ConceptID: "arith.sub.single", Status: string(mastery.StatusPracticing), PlacementSeeded: true, SM2EFactor: 2.5},
+			{StudentID: sid, ConceptID: "arith.sub.double", Status: string(mastery.StatusPracticing), PlacementSeeded: true, SM2EFactor: 2.5},
+			{StudentID: sid, ConceptID: "arith.round.hundreds", Status: string(mastery.StatusPracticing), PlacementSeeded: true, SM2EFactor: 2.5},
+			{StudentID: sid, ConceptID: "arith.add.carry", Status: string(mastery.StatusPracticing), Streak: 6, Attempts: 6, WeaknessScore: 0.4, PlacementSeeded: true, LastAttempted: &t2, SM2EFactor: 2.5},
+			{StudentID: sid, ConceptID: "arith.mult.concept", Status: string(mastery.StatusPracticing), Streak: 4, Attempts: 4, WeaknessScore: 0.4, PlacementSeeded: true, LastAttempted: &t2, SM2EFactor: 2.5},
+			{StudentID: sid, ConceptID: "arith.place.hundreds", Status: string(mastery.StatusPracticing), Streak: 2, Attempts: 2, WeaknessScore: 0.00225, PlacementSeeded: true, LastAttempted: &t1, SM2EFactor: 2.5},
+			{StudentID: sid, ConceptID: "arith.sub.borrow", Status: string(mastery.StatusPracticing), Streak: 2, Attempts: 2, WeaknessScore: 0.00225, PlacementSeeded: true, LastAttempted: &t1, SM2EFactor: 2.5},
+			{StudentID: sid, ConceptID: "arith.sub.zeros", Status: string(mastery.StatusPracticing), Streak: 3, Attempts: 6, WeaknessScore: 0.00050625, PlacementSeeded: true, LastAttempted: &t1, SM2EFactor: 2.5},
+			{StudentID: sid, ConceptID: "arith.estimate.sum", Status: string(mastery.StatusPracticing), Streak: 4, Attempts: 4, WeaknessScore: 0.0, LastAttempted: &t2, SM2EFactor: 2.5},
+		}
+		for _, p := range rows {
+			if err := db.UpsertProgress(p); err != nil {
+				t.Fatal(err)
+			}
+		}
+		attempts := []storage.AttemptEntry{
+			{SessionID: sess.ID, StudentID: sid, ConceptID: "arith.sub.borrow", Correct: true, Source: "diagnostic", Timestamp: t0, Question: "52 - 18 = ?"},
+			{SessionID: sess.ID, StudentID: sid, ConceptID: "arith.sub.borrow", Correct: true, Source: "practice", Timestamp: t1, Question: "63 - 27 = ?"},
+			{SessionID: sess.ID, StudentID: sid, ConceptID: "arith.sub.zeros", Correct: false, Source: "diagnostic", Timestamp: t0, Question: "400 - 156 = ?"},
+			{SessionID: sess.ID, StudentID: sid, ConceptID: "arith.sub.zeros", Correct: false, Source: "practice", Timestamp: t1, Question: "500 - 238 = ?"},
+			{SessionID: sess.ID, StudentID: sid, ConceptID: "arith.sub.zeros", Correct: true, Source: "practice", Timestamp: t1.Add(time.Minute), Question: "600 - 145 = ?"},
+		}
+		for _, a := range attempts {
+			if _, err := db.RecordAttempt(a); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return sess.ID
+	}
+
+	hasConcept := func(list []*concepts.Concept, want string) bool {
+		for _, c := range list {
+			if c.ID == want {
+				return true
+			}
+		}
+		return false
+	}
+
+	t.Run("flag on selects unverified-miss sub.zeros over never-missed sub.borrow then clears after quiz", func(t *testing.T) {
+		h, _ := durableFixture(t, true)
+		u := h.profile(t, true)
+		sessID := seedPool(t, h.db, u.ID)
+
+		picked, err := h.app.eng.PickQuizConcepts(u.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !hasConcept(picked, "arith.sub.zeros") {
+			ids := make([]string, len(picked))
+			for i, c := range picked {
+				ids[i] = c.ID
+			}
+			t.Fatalf("expected arith.sub.zeros in Grade 4 quiz candidates, got %v", ids)
+		}
+
+		// Once an independent quiz check passes after the miss, drop the priority lift
+		// so never-missed sub.borrow can be checked next without sub.zeros monopolizing.
+		if _, err := h.db.RecordAttempt(storage.AttemptEntry{
+			SessionID: sessID, StudentID: u.ID, ConceptID: "arith.sub.zeros", Correct: true, Source: engine.TaskQuiz, Timestamp: t3, Question: "700 - 248 = ?",
+		}); err != nil {
+			t.Fatal(err)
+		}
+		pickedAfter, err := h.app.eng.PickQuizConcepts(u.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !hasConcept(pickedAfter, "arith.sub.borrow") {
+			ids := make([]string, len(pickedAfter))
+			for i, c := range pickedAfter {
+				ids[i] = c.ID
+			}
+			t.Fatalf("expected arith.sub.borrow after sub.zeros passed an independent quiz check, got %v", ids)
+		}
+	})
+
+	t.Run("flag off preserves upstream weakness ordering", func(t *testing.T) {
+		t.Setenv("MATHUA_GRADE4", "")
+		dag, err := concepts.LoadDir("../../data/concepts")
+		if err != nil {
+			t.Fatal(err)
+		}
+		db, err := storage.NewSQLiteStore(":memory:")
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { db.Close() })
+		st, err := db.CreateStudent("off-quiz")
+		if err != nil {
+			t.Fatal(err)
+		}
+		seedPool(t, db, st.ID)
+		reg := generator.NewRegistry()
+		arithmetic.Register(reg)
+		eng := engine.New(db, dag, reg, nil, nil)
+		picked, err := eng.PickQuizConcepts(st.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !hasConcept(picked, "arith.sub.borrow") || hasConcept(picked, "arith.sub.zeros") {
+			ids := make([]string, len(picked))
+			for i, c := range picked {
+				ids[i] = c.ID
+			}
+			t.Fatalf("flag-off must preserve upstream weakness ordering (sub.borrow > sub.zeros), got %v", ids)
+		}
+	})
+}
+
+func TestGrade4LanternNotLockedOutByDiagnostic26x6(t *testing.T) {
+	h, _ := durableFixture(t, true)
+	u := h.profile(t, true)
+	sess, err := h.db.CreateSession(u.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC()
+	for _, cid := range []string{"arith.add.single", "arith.add.double", "arith.add.triple", "arith.add.carry", "arith.mult.concept", "arith.mult.2_5_10", "arith.mult.tables"} {
+		if err := h.db.UpsertProgress(&storage.ConceptProgress{
+			StudentID: u.ID, ConceptID: cid, Status: string(mastery.StatusPracticing), PlacementSeeded: true, LastAttempted: &now, SM2EFactor: 2.5,
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := h.db.RecordAttempt(storage.AttemptEntry{
+		SessionID: sess.ID, StudentID: u.ID, ConceptID: productConcept,
+		Question: "$26 \\times 6 = ?$", Answer: "126", Expected: "156",
+		Correct: false, Source: "diagnostic", Timestamp: now,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.db.RecordAttempt(storage.AttemptEntry{
+		SessionID: sess.ID, StudentID: u.ID, ConceptID: "arith.mult.tables",
+		Question: "What is 5 × 6?", Answer: "30", Expected: "30",
+		Correct: true, Source: "practice", Timestamp: now.Add(time.Second),
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	c, body, raw := vcHTTP(t, h.mux, u.Token, http.MethodGet, "/api/lessons/"+productConcept+"/practice?lantern=1", "")
+	if c != 200 {
+		t.Fatalf("lantern open failed (%d): %s", c, raw)
+	}
+	lantern, _ := body["lantern"].(map[string]any)
+	if step, _ := lantern["step"].(string); step == "" || step == "return" {
+		t.Fatalf("diagnostic 26x6 miss locked out Lantern practice with step=%q (%s)", step, raw)
+	}
+
+	// After an actual quiz assessment on 26 x 6, Lantern must still return.
+	if _, err := h.db.RecordAttempt(storage.AttemptEntry{
+		SessionID: sess.ID, StudentID: u.ID, ConceptID: productConcept,
+		Question: "$26 \\times 6 = ?$", Answer: "156", Expected: "156",
+		Correct: true, Source: "quiz", Timestamp: now.Add(time.Minute),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	c2, body2, raw2 := vcHTTP(t, h.mux, u.Token, http.MethodGet, "/api/lessons/"+productConcept+"/practice?lantern=1", "")
+	if c2 != 200 {
+		t.Fatalf("lantern post-quiz open failed (%d): %s", c2, raw2)
+	}
+	lantern2, _ := body2["lantern"].(map[string]any)
+	if step, _ := lantern2["step"].(string); step != "return" {
+		t.Fatalf("post-quiz 26x6 should return, got step=%q (%s)", step, raw2)
+	}
 }
 
 func TestGrade4SubSingleCoherenceAndExplanation(t *testing.T) {

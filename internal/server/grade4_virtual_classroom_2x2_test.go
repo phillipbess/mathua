@@ -48,6 +48,7 @@ var (
 	vc2x2OnlyMultRe  = regexp.MustCompile(`contains only multiples of (\d+)\?`)
 	vc2x2AddGivesRe  = regexp.MustCompile(`adding (\d+) to (\d+) gives what`)
 	vc2x2ElapsedRe   = regexp.MustCompile(`starts at (\d{1,2}):(\d{2}) (a\.m\.|p\.m\.) and ends at (\d{1,2}):(\d{2}) (a\.m\.|p\.m\.)`)
+	vc2x2DegRe       = regexp.MustCompile(`(?i)\b(\d+)(?:\s*(?:degrees?|°)|-degree)`)
 	vc2x2PlainFracRe = regexp.MustCompile(`\b(\d+)/(\d+)\b`)
 	vc2x2FirstCalcRe = regexp.MustCompile(`in the expression (\d+)\s*([+\-x×])\s*(\d+)\s*([+\-x×])\s*(\d+)`)
 	vc2x2LeftExprRe  = regexp.MustCompile(`starts with (\d+) [a-z]+ and (?:packs|gives|uses|buys|removes|puts|sells) (\d+) [a-z]+ of (\d+)`)
@@ -541,6 +542,50 @@ func vc2x2PureSolve(conceptID, rawQuestion string) (string, bool) {
 						if e1 == nil && e2 == nil && a > 1 && b > 1 && a*b == n {
 							return om[1], true
 						}
+					}
+				}
+			}
+		}
+		if conceptID == "geo.basic.angles" {
+			if strings.Contains(low, "type of angle") {
+				want := ""
+				if m := vc2x2DegRe.FindStringSubmatch(q); m != nil {
+					if deg, err := strconv.Atoi(m[1]); err == nil && deg > 0 && deg <= 180 {
+						switch {
+						case deg < 90:
+							want = "acute angle"
+						case deg == 90:
+							want = "right angle"
+						case deg < 180:
+							want = "obtuse angle"
+						default:
+							want = "straight angle"
+						}
+					}
+				} else if strings.Contains(low, "half turn") || strings.Contains(low, "lies completely flat") {
+					want = "straight angle"
+				} else if strings.Contains(low, "quarter of a full turn") || strings.Contains(low, "quarter turn") {
+					want = "right angle"
+				}
+				if want != "" {
+					for _, om := range vcNativeOptionRe.FindAllStringSubmatch(q, -1) {
+						if strings.EqualFold(strings.TrimSpace(om[2]), want) {
+							return om[1], true
+						}
+					}
+				}
+			} else if m := vc2x2DegRe.FindStringSubmatch(q); m != nil {
+				// Ray-length invariance: changing ray length preserves the angle measure.
+				wantDeg := m[1] + " degrees"
+				for _, om := range vcNativeOptionRe.FindAllStringSubmatch(q, -1) {
+					ol := strings.ToLower(om[2])
+					if strings.Contains(ol, wantDeg) &&
+						(strings.Contains(ol, "same measure") || strings.Contains(ol, "still ") ||
+							strings.Contains(ol, "stays ") || strings.Contains(ol, "both corners measure") ||
+							strings.Contains(ol, "remains ")) &&
+						!strings.Contains(ol, "smaller") && !strings.Contains(ol, "larger") &&
+						!strings.Contains(ol, "shrinks") && !strings.Contains(ol, "doubles") {
+						return om[1], true
 					}
 				}
 			}

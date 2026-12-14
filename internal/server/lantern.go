@@ -190,6 +190,22 @@ func latestProduct(rows []storage.AttemptEntry, a, b int, quizOnly bool) storage
 	return latest
 }
 
+// latestNonDiagnosticProduct matches completed Lantern practice, quiz or review
+// attempts on a×b without letting an initial placement diagnostic probe lock a
+// learner out of Lantern instruction.
+func latestNonDiagnosticProduct(rows []storage.AttemptEntry, a, b int) storage.AttemptEntry {
+	var latest storage.AttemptEntry
+	for _, r := range rows {
+		if r.Source == "diagnostic" || r.ConceptID != productConcept || !quiz.NewerAttempt(r, latest) {
+			continue
+		}
+		if x, y, ok := quiz.LanternProduct(r.Question); ok && x == min(a, b) && y == max(a, b) {
+			latest = r
+		}
+	}
+	return latest
+}
+
 // A first visit with a single starting check can omit redundant warm-ups.
 // Do not merge placement into quiz evidence. Once there is any other
 // attempt, or more than one session, use only the regular quiz rules.
@@ -621,7 +637,7 @@ func (s *Server) lanternPromptForMode(id, mode string) (lanternPage, []storage.A
 		return page, rows, err
 	}
 	// Do not show the held-out item or its example again after assessment.
-	if latestProduct(rows, 26, 6, false).Question != "" {
+	if latestNonDiagnosticProduct(rows, 26, 6).Question != "" {
 		ret := lanternPage{Step: "return"}
 		s.populateNextAction(id, &ret)
 		return ret, rows, nil
@@ -706,7 +722,7 @@ func (s *Server) lanternPromptForMode(id, mode string) (lanternPage, []storage.A
 		return page, rows, nil
 	}
 	if page.Step == "" {
-		if mode == "wall" && latestProduct(rows, 23, 6, false).Question != "" {
+		if mode == "wall" && latestNonDiagnosticProduct(rows, 23, 6).Question != "" {
 			ret := lanternPage{Step: "return"}
 			s.populateNextAction(id, &ret)
 			return ret, rows, nil
