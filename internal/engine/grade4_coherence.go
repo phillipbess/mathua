@@ -22,8 +22,9 @@ var (
 	g4SquareSideRe       = regexp.MustCompile(`side length of (\d+) (?:feet|meters)`)
 	g4ProtractorRe       = regexp.MustCompile(`points to (\d+) degrees and the other ray points to (\d+) degrees`)
 	g4AddPairRe          = regexp.MustCompile(`(\d+)\s*\+\s*(\d+)`)
-	g4MultPairRe         = regexp.MustCompile(`(\d+)\s*(?:x|×|\\times)\s*(\d+)`)
+	g4MultPairRe         = regexp.MustCompile(`([\d,]+)\s*(?:x|×|\\times)\s*([\d,]+)`)
 	g4InterpNumsRe       = regexp.MustCompile(`(\d+)`)
+	g4CommaNumsRe        = regexp.MustCompile(`\d+(?:,\d{3})*`)
 	g4ArithOpRe          = regexp.MustCompile(`[+\-\x{2212}*\x{00d7}\x{00b7}/\x{00f7}^()]`)
 	g4TimePairRe         = regexp.MustCompile(`(\d+):(\d{2})\s+(?:a\.m\.|p\.m\.).*?(\d+):(\d{2})\s+(?:a\.m\.|p\.m\.)`)
 	g4MoneyPairRe        = regexp.MustCompile(`\\?\$(\d+)\.(\d{2}).*?\\?\$(\d+)\.00`)
@@ -181,7 +182,8 @@ func (e *Engine) grade4GradeAnswer(conceptID, question, expectedAnswer, userAnsw
 	case "arith.order_ops.basic", "arith.sub.single", "arith.sub.double", "arith.sub.zeros",
 		"arith.ops.making_ten", "arith.add.missing_addend", "arith.estimate.sum", "arith.time.elapsed",
 		"arith.money.change", "arith.place.tens", "arith.place.hundreds", "arith.place.thousands",
-		"arith.place.millions", "arith.round.thousands":
+		"arith.place.millions", "arith.round.thousands",
+		"arith.mult.triple", "arith.mult.area_model", "arith.mult.two_by_two":
 		if g4ArithOpRe.MatchString(g4CleanMath(ans)) {
 			return grader.Result{
 				Correct:  false,
@@ -438,7 +440,8 @@ func (e *Engine) answerExplanation(id string, explanation string, result grader.
 			"arith.place.expanded", "arith.compare.whole", "arith.order_ops.basic", "arith.sub.single", "arith.sub.double",
 			"arith.sub.zeros", "arith.ops.making_ten", "arith.add.missing_addend", "arith.estimate.sum", "arith.time.elapsed",
 			"arith.money.change", "arith.place.tens", "arith.place.hundreds", "arith.place.thousands",
-			"arith.place.millions", "arith.round.thousands":
+			"arith.place.millions", "arith.round.thousands",
+			"arith.mult.triple", "arith.mult.area_model", "arith.mult.two_by_two":
 			return result.Feedback + "\n\n" + explanation
 		}
 	}
@@ -624,19 +627,127 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 		}
 		return ""
 
-	case "arith.mult.two_by_two", "arith.mult.area_model":
-		if strings.Contains(question, "What number goes in") {
+	case "arith.mult.triple":
+		sub, err := strconv.Atoi(strings.ReplaceAll(trimmedAns, ",", ""))
+		if err != nil {
 			return ""
 		}
-		sub, err := strconv.Atoi(trimmedAns)
+		var n1, n2 int
+		if m := g4MultPairRe.FindStringSubmatch(question); m != nil {
+			n1, _ = strconv.Atoi(strings.ReplaceAll(m[1], ",", ""))
+			n2, _ = strconv.Atoi(strings.ReplaceAll(m[2], ",", ""))
+		} else if nums := g4CommaNumsRe.FindAllString(question, -1); len(nums) >= 2 {
+			n1, _ = strconv.Atoi(strings.ReplaceAll(nums[0], ",", ""))
+			n2, _ = strconv.Atoi(strings.ReplaceAll(nums[1], ",", ""))
+		}
+		a, b := n1, n2
+		if b > a {
+			a, b = b, a
+		}
+		if a < 100 || b < 2 || b > 9 || sub == a*b {
+			return ""
+		}
+		if sub == a+b {
+			return fmt.Sprintf("This problem asks for %d equal groups of %d (multiplication), not %d + %d.", b, a, a, b)
+		}
+		// Check collapsed interior zeros (both full strip like 3,007 -> 37 and single zero strip like 3,007 -> 307 or 2,045 -> 245).
+		aStr := strconv.Itoa(a)
+		if strings.Contains(aStr[1:len(aStr)-1], "0") {
+			collapsedFull, _ := strconv.Atoi(strings.ReplaceAll(aStr, "0", ""))
+			collapsedOne, _ := strconv.Atoi(strings.Replace(aStr, "0", "", 1))
+			if (collapsedFull > 0 && collapsedFull != a && sub == collapsedFull*b) ||
+				(collapsedOne > 0 && collapsedOne != a && sub == collapsedOne*b) {
+				if a >= 1000 {
+					th := a / 1000
+					unit := "thousands"
+					if th == 1 {
+						unit = "thousand"
+					}
+					return fmt.Sprintf("Check what each digit stands for in %d: the zero holds a place, so the leading digit %d stands for %d %s (%d).", a, th, th, unit, th*1000)
+				}
+				h := a / 100
+				unit := "hundreds"
+				if h == 1 {
+					unit = "hundred"
+				}
+				return fmt.Sprintf("Check what each digit stands for in %d: the 0 holds the tens place, so the %d still stands for %d %s (%d).", a, h, h, unit, h*100)
+			}
+			// Check dropped carry into a 0 column (e.g., 308 x 6 -> 1,808 where 8 x 6 = 48 trades 4 tens into the 0 tens place).
+			if a < 1000 && (a/10)%10 == 0 && (a%10)*b >= 10 {
+				droppedCarry := (a/100)*100*b + ((a % 10) * b % 10)
+				if sub == droppedCarry {
+					onesProd := (a % 10) * b
+					tensCarry := onesProd / 10
+					tenWord := "tens"
+					if tensCarry == 1 {
+						tenWord = "ten"
+					}
+					return fmt.Sprintf("Check the trade from the ones column: %d x %d = %d gives %d %s to place into the 0 tens column, not 0.", a%10, b, onesProd, tensCarry, tenWord)
+				}
+			}
+			if a >= 1000 && (a/10)%10 == 0 && (a%10)*b >= 10 {
+				droppedCarry := (a/100)*100*b + ((a % 10) * b % 10)
+				if sub == droppedCarry {
+					onesProd := (a % 10) * b
+					tensCarry := onesProd / 10
+					tenWord := "tens"
+					if tensCarry == 1 {
+						tenWord = "ten"
+					}
+					return fmt.Sprintf("Check the trade from the ones column: %d x %d = %d sends %d %s into the 0 tens column.", a%10, b, onesProd, tensCarry, tenWord)
+				}
+			}
+			if a >= 1000 && (a/100)%10 == 0 && ((a/10)%10)*b+((a%10)*b)/10 >= 10 {
+				tensCarry := (((a/10)%10)*b + ((a%10)*b)/10) / 10
+				droppedH := (a/1000)*1000*b + (((a % 100) * b) % 100)
+				if sub == droppedH {
+					hWord := "hundreds move"
+					if tensCarry == 1 {
+						hWord = "hundred moves"
+					}
+					return fmt.Sprintf("Check the trade from the tens column: %d %s into the 0 hundreds column instead of staying 0.", tensCarry, hWord)
+				}
+			}
+		}
+		leadPlace := 100
+		leadName := "hundreds"
+		if a >= 1000 {
+			leadPlace = 1000
+			leadName = "thousands"
+		}
+		leadVal := (a / leadPlace) * leadPlace
+		rest := a - leadVal
+		if sub == leadVal*b {
+			return fmt.Sprintf("%d is only %d x %d (the %s part). Still multiply and add the remaining %d x %d.", sub, leadVal, b, leadName, rest, b)
+		}
+		if rest > 0 && sub == leadVal*b+rest {
+			return fmt.Sprintf("Check every place value: %d multiplies the remaining %d as well, not only the %d.", b, rest, leadVal)
+		}
+		return ""
+
+	case "arith.mult.two_by_two", "arith.mult.area_model":
+		sub, err := strconv.Atoi(strings.ReplaceAll(trimmedAns, ",", ""))
 		if err == nil {
 			var a, b int
 			if m := g4MultPairRe.FindStringSubmatch(question); m != nil {
-				a, _ = strconv.Atoi(m[1])
-				b, _ = strconv.Atoi(m[2])
-			} else if nums := g4InterpNumsRe.FindAllString(question, -1); len(nums) >= 2 {
-				a, _ = strconv.Atoi(nums[0])
-				b, _ = strconv.Atoi(nums[1])
+				a, _ = strconv.Atoi(strings.ReplaceAll(m[1], ",", ""))
+				b, _ = strconv.Atoi(strings.ReplaceAll(m[2], ",", ""))
+			} else if nums := g4CommaNumsRe.FindAllString(question, -1); len(nums) >= 2 {
+				a, _ = strconv.Atoi(strings.ReplaceAll(nums[0], ",", ""))
+				b, _ = strconv.Atoi(strings.ReplaceAll(nums[1], ",", ""))
+			}
+			if strings.Contains(question, "What number goes in") {
+				expVal, expErr := strconv.Atoi(strings.ReplaceAll(strings.TrimSpace(expected), ",", ""))
+				tensCount := strings.Count(strings.ToLower(question), "tens part")
+				if expErr == nil && expVal >= 10 && sub > 0 && sub != expVal {
+					if tensCount == 2 && expVal%100 == 0 && (sub == expVal/10 || sub == expVal/100) {
+						return "Check the place value of the factors in that box: multiplying tens includes the place-value zeros (not just the front digits)."
+					}
+					if tensCount == 1 && expVal%10 == 0 && sub == expVal/10 {
+						return "Check the place value of the factors in that box: multiplying by tens keeps the place-value zero (not just the front digits)."
+					}
+				}
+				return ""
 			}
 			if strings.Contains(question, "Round each factor") {
 				if a >= 11 && b >= 11 && a < 100 && b < 100 && sub == a*b {
@@ -652,6 +763,10 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 				onlyCorners := aT*bT + aO*bO
 				if sub == onlyCorners {
 					return fmt.Sprintf("%d equals %d + %d (tens x tens plus ones x ones). Check the two cross-boxes: %d x %d and %d x %d.", sub, aT*bT, aO*bO, aT, bO, aO, bT)
+				}
+				droppedTensZero := (aT*bT)/10 + aT*bO + aO*bT + aO*bO
+				if sub == droppedTensZero {
+					return fmt.Sprintf("Check the tens x tens box: %d x %d is %d (tens times tens make hundreds), not %d.", aT, bT, aT*bT, (aT*bT)/10)
 				}
 			}
 		}

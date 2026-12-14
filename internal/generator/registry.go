@@ -85,6 +85,7 @@ var grade4GeneratorExplanations = map[string]bool{
 	"frac.mixed.convert":            true,
 	"geo.basic.points_lines":        true,
 	"arith.mult.tables":             true,
+	"arith.mult.triple":             true,
 	"arith.factor.even_odd":         true,
 	"arith.factor.find":             true,
 	"arith.factor.multiple":         true,

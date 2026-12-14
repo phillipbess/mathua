@@ -37,8 +37,8 @@ func TestGrade4OverlayReachabilityAndIsolation(t *testing.T) {
 		for _, topic := range Grade4ReviewedTopics() {
 			approved[topic.ID] = true
 		}
-		if len(approved) != 64 {
-			t.Fatalf("expected 64 unique approved Grade 4 concepts, got %d", len(approved))
+		if len(approved) != 65 {
+			t.Fatalf("expected 65 unique approved Grade 4 concepts, got %d", len(approved))
 		}
 		for id := range approved {
 			c := dag.Concept(id)

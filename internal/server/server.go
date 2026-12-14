@@ -2360,9 +2360,11 @@ func (s *Server) handleLessonConcept(w http.ResponseWriter, r *http.Request) {
 		focus = "same_numerator"
 	} else if s.grade4 && conceptID == "arith.round.thousands" && r.URL.Query().Get("focus") == "midpoint_tie" {
 		focus = "midpoint_tie"
+	} else if s.grade4 && conceptID == "arith.mult.triple" && r.URL.Query().Get("focus") == "interior_zero" {
+		focus = "interior_zero"
 	}
 	var problems []generator.Problem
-	if focus == "same_numerator" || focus == "midpoint_tie" {
+	if focus == "same_numerator" || focus == "midpoint_tie" || focus == "interior_zero" {
 		// Targeted recovery after a missed misconception case: draw from the
 		// native generator until we have count fresh matching variants.
 		matched := make([]generator.Problem, 0, count)
@@ -2385,6 +2387,10 @@ func (s *Server) handleLessonConcept(w http.ResponseWriter, r *http.Request) {
 					}
 				} else if focus == "midpoint_tie" {
 					if p.Facts["remainder"] != "500" {
+						continue
+					}
+				} else if focus == "interior_zero" {
+					if p.Facts["has_interior_zero"] != "true" {
 						continue
 					}
 				}

@@ -646,9 +646,200 @@ func (g *multGen) Generate(ctx generator.GeneratorContext) generator.Problem {
 		}
 		return MultiplicationProblem(21+rand.Intn(2), 2+rand.Intn(4))
 	}
+	if ctx.Grade4 && g.minA == 100 && g.maxA == 999 {
+		return grade4MultTripleProblem(ctx.KPOrdinal)
+	}
 	a := rand.Intn(g.maxA-g.minA+1) + g.minA
 	b := rand.Intn(g.maxB-g.minB+1) + g.minB
 	return MultiplicationProblem(a, b)
+}
+
+func g4FormatIntComma(n int) string {
+	s := strconv.Itoa(n)
+	if len(s) <= 3 {
+		return s
+	}
+	var b strings.Builder
+	rem := len(s) % 3
+	if rem > 0 {
+		b.WriteString(s[:rem])
+	}
+	for i := rem; i < len(s); i += 3 {
+		if b.Len() > 0 {
+			b.WriteByte(',')
+		}
+		b.WriteString(s[i : i+3])
+	}
+	return b.String()
+}
+
+func g4MultTripleExcluded(a, b int) bool {
+	return (a == 346 && b == 4) ||
+		(a == 408 && b == 6) ||
+		(a == 2305 && b == 4) ||
+		(a == 1250 && b == 3)
+}
+
+func g4HasInteriorZero(a int) bool {
+	if a >= 100 && a < 1000 {
+		return (a/10)%10 == 0 && a%10 != 0
+	}
+	if a >= 1000 && a < 10000 {
+		h := (a / 100) % 10
+		t := (a / 10) % 10
+		o := a % 10
+		return o != 0 && (h == 0 || t == 0)
+	}
+	return false
+}
+
+func g4MultTripleExplanation(a, b int) string {
+	total := a * b
+	var parts []string
+	var prods []string
+	if a >= 1000 {
+		th := (a / 1000) * 1000
+		h := ((a / 100) % 10) * 100
+		t := ((a / 10) % 10) * 10
+		o := a % 10
+		parts = append(parts, fmt.Sprintf("%s x %d = %s", g4FormatIntComma(th), b, g4FormatIntComma(th*b)))
+		prods = append(prods, g4FormatIntComma(th*b))
+		if h == 0 {
+			parts = append(parts, fmt.Sprintf("0 hundreds x %d = 0", b))
+		} else {
+			parts = append(parts, fmt.Sprintf("%s x %d = %s", g4FormatIntComma(h), b, g4FormatIntComma(h*b)))
+			prods = append(prods, g4FormatIntComma(h*b))
+		}
+		if t == 0 {
+			parts = append(parts, fmt.Sprintf("0 tens x %d = 0", b))
+		} else {
+			parts = append(parts, fmt.Sprintf("%d x %d = %s", t, b, g4FormatIntComma(t*b)))
+			prods = append(prods, g4FormatIntComma(t*b))
+		}
+		if o > 0 {
+			parts = append(parts, fmt.Sprintf("%d x %d = %d", o, b, o*b))
+			prods = append(prods, strconv.Itoa(o*b))
+		}
+	} else {
+		h := (a / 100) * 100
+		t := ((a / 10) % 10) * 10
+		o := a % 10
+		parts = append(parts, fmt.Sprintf("%d x %d = %s", h, b, g4FormatIntComma(h*b)))
+		prods = append(prods, g4FormatIntComma(h*b))
+		if t == 0 {
+			parts = append(parts, fmt.Sprintf("0 tens x %d = 0", b))
+		} else {
+			parts = append(parts, fmt.Sprintf("%d x %d = %d", t, b, t*b))
+			prods = append(prods, strconv.Itoa(t*b))
+		}
+		if o > 0 {
+			parts = append(parts, fmt.Sprintf("%d x %d = %d", o, b, o*b))
+			prods = append(prods, strconv.Itoa(o*b))
+		}
+	}
+	return fmt.Sprintf("Split %s by place value and multiply each part by %d: %s. Add the partial products: %s = %s.",
+		g4FormatIntComma(a), b, strings.Join(parts, "; "), strings.Join(prods, " + "), g4FormatIntComma(total))
+}
+
+func g4DrawThreeDigitFactor(wantZero bool) int {
+	h := 1 + rand.Intn(9)
+	o := 1 + rand.Intn(9)
+	if wantZero {
+		return h*100 + o
+	}
+	t := 1 + rand.Intn(9)
+	return h*100 + t*10 + o
+}
+
+func g4DrawFourDigitFactor(wantZero bool) int {
+	th := 1 + rand.Intn(9)
+	o := 1 + rand.Intn(9)
+	if wantZero {
+		switch rand.Intn(3) {
+		case 0: // X,0YZ
+			t := 1 + rand.Intn(9)
+			return th*1000 + t*10 + o
+		case 1: // X,Y0Z
+			h := 1 + rand.Intn(9)
+			return th*1000 + h*100 + o
+		default: // X,00Z
+			return th*1000 + o
+		}
+	}
+	h := 1 + rand.Intn(9)
+	t := 1 + rand.Intn(9)
+	return th*1000 + h*100 + t*10 + o
+}
+
+// grade4MultTripleProblem serves Grade 4 (4.NBT.5) 3- and 4-digit by 1-digit
+// multiplication split by KP:
+//   - KP 1: 3-digit x 1-digit (~40% interior zero, e.g. 308 x 6)
+//   - KP 2: 4-digit x 1-digit (~40% interior zero across X,0YZ / X,Y0Z / X,00Z)
+//   - KP 3: 3- and 4-digit x 1-digit equal-groups word problems with varied factor order
+//   - KP 0 (Quiz/Review/Diagnostic): 50/50 3-digit and 4-digit numeric items (~40% interior zero)
+func grade4MultTripleProblem(kp int) generator.Problem {
+	mode := kp
+	if mode < 1 || mode > 3 {
+		mode = 1 + rand.Intn(2) // KP 0 mixes direct 3-digit and 4-digit numeric items
+	}
+	wantZero := rand.Intn(5) < 2 // 40% interior zero so focus=interior_zero always finds fresh draws
+	var a, b int
+	for {
+		switch mode {
+		case 1:
+			a = g4DrawThreeDigitFactor(wantZero)
+			b = 2 + rand.Intn(8) // 2..9
+		case 2:
+			a = g4DrawFourDigitFactor(wantZero)
+			b = 2 + rand.Intn(8) // 2..9
+		default:
+			if rand.Intn(2) == 0 {
+				a = g4DrawThreeDigitFactor(wantZero)
+			} else {
+				a = g4DrawFourDigitFactor(wantZero)
+			}
+			b = 3 + rand.Intn(6) // 3..8
+		}
+		if !g4MultTripleExcluded(a, b) {
+			break
+		}
+	}
+	total := a * b
+	hasZero := "false"
+	if g4HasInteriorZero(a) {
+		hasZero = "true"
+	}
+	facts := map[string]string{
+		"a":                 strconv.Itoa(a),
+		"b":                 strconv.Itoa(b),
+		"total":             strconv.Itoa(total),
+		"has_interior_zero": hasZero,
+	}
+	expl := g4MultTripleExplanation(a, b)
+	if mode == 3 {
+		aStr := g4FormatIntComma(a)
+		templates := []string{
+			fmt.Sprintf("A ferry makes %d trips and carries %s passengers on each trip. How many passengers is that in all? (enter a number)", b, aStr),
+			fmt.Sprintf("A harbor warehouse packs %s lanterns into each of %d shipping crates. How many lanterns are packed in all? (enter a number)", aStr, b),
+			fmt.Sprintf("There are %d supply boats with %s meters of rope coiled on each boat. How many meters of rope are there altogether? (enter a number)", b, aStr),
+			fmt.Sprintf("Each of %d observatory towers holds %s glass lenses. How many glass lenses are in all the towers? (enter a number)", b, aStr),
+			fmt.Sprintf("A trail crew marks %s feet of path on each of %d days. How many feet of path did the crew mark in total? (enter a number)", aStr, b),
+		}
+		return generator.Problem{
+			Question:    templates[rand.Intn(len(templates))],
+			Answer:      strconv.Itoa(total),
+			Explanation: expl,
+			Facts:       facts,
+			KPOrdinal:   kp,
+		}
+	}
+	return generator.Problem{
+		Question:    fmt.Sprintf("What is %s × %d? (enter a number)", g4FormatIntComma(a), b),
+		Answer:      strconv.Itoa(total),
+		Explanation: expl,
+		Facts:       facts,
+		KPOrdinal:   kp,
+	}
 }
 
 // MultiplicationProblem renders the same problem for an authored pair of factors.

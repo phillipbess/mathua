@@ -18,6 +18,7 @@ const VisualFigure = dynamic(() => import('./visual/VisualFigure'), { ssr: false
 import ChoiceOptions from './ChoiceOptions'
 import FractionPracticeVisual, { parseComparePrompt } from './grade4/FractionPracticeVisual'
 import PlaceValuePracticeVisual, { parseRoundThousandsPrompt } from './grade4/PlaceValuePracticeVisual'
+import MultiplicationPracticeVisual, { parseMultTriplePrompt } from './grade4/MultiplicationPracticeVisual'
 import { parseChoices, stemWithoutChoices } from '../lib/choices'
 import ConceptReference from './ConceptReference'
 import PrerequisitePanel from './PrerequisitePanel'
@@ -577,12 +578,15 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
         })
         const cmpPair = family && conceptId === 'frac.ops.compare' ? parseComparePrompt(entry.q.question) : null
         const roundItem = family && conceptId === 'arith.round.thousands' ? parseRoundThousandsPrompt(entry.q.question) : null
+        const multTripleItem = family && conceptId === 'arith.mult.triple' ? parseMultTriplePrompt(entry.q.question) : null
         const retryFocus =
           cmpPair && cmpPair.a.num === cmpPair.b.num && cmpPair.a.den !== cmpPair.b.den
             ? 'same_numerator'
             : roundItem && roundItem.n % 1000 === 500
               ? 'midpoint_tie'
-              : undefined
+              : multTripleItem && multTripleItem.hasInteriorZero
+                ? 'interior_zero'
+                : undefined
         appendAfter(350, async () => {
           if (m >= 3) {
             // Safety net only: note + easier question below, prereq links.
@@ -920,7 +924,16 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
           if (e.kind === 'kpdiv') {
             const ikp = kps[e.kpIndex]
             return (
-              <div key={e.key} className="border-t-2 border-mathua-blue pt-4">
+              <div key={e.key} className="border-t-2 border-mathua-blue pt-4 space-y-3">
+                {family && ikp?.think_prompt && (
+                  <div
+                    data-testid="think-before-reveal"
+                    className="border border-[#ffd479]/50 bg-[#141b2d] p-4 rounded-sm"
+                  >
+                    <p className="font-mono text-[11px] uppercase tracking-wider text-[#ffd479]">Think first — predict before you look</p>
+                    <KatexContent className="mt-2 text-sm text-mathua-primary whitespace-pre-wrap">{ikp.think_prompt}</KatexContent>
+                  </div>
+                )}
                 <details>
                   <summary className="font-mono text-[11px] uppercase tracking-wider text-mathua-blue cursor-pointer">Next: {ikp?.label || `Knowledge point ${e.kpIndex + 1}`} (worked example)</summary>
                   <KatexContent className="mt-2 text-sm text-mathua-primary whitespace-pre-wrap">{ikp?.worked_example || ''}</KatexContent>
@@ -1041,6 +1054,13 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
                     fadeReference={consecutive >= 1}
                   />
                   <PlaceValuePracticeVisual
+                    conceptId={conceptId}
+                    question={qe.q.question}
+                    locked={locked}
+                    disabled={blocked || qe.checking}
+                    fadeReference={consecutive >= 1}
+                  />
+                  <MultiplicationPracticeVisual
                     conceptId={conceptId}
                     question={qe.q.question}
                     locked={locked}

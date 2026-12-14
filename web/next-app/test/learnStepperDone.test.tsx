@@ -980,4 +980,56 @@ describe('LearnStepper question handoff', () => {
       vi.unstubAllEnvs()
     }
   })
+
+  it('discards prefetched non-zero items and requests focus=interior_zero after a missed interior-zero product in family mode', async () => {
+    vi.stubEnv('MATHUA_GRADE4', '1')
+    try {
+      const multId = 'arith.mult.triple'
+      vi.mocked(getLessonKPs).mockResolvedValueOnce({
+        concept_id: multId,
+        kps: [{ label: 'Multiply a three-digit number by a one-digit number', section: 'Multiply a three-digit number by a one-digit number', subgoals: [], worked_example: 'Example', assets: [] }],
+      })
+      vi.mocked(getLessonPractice)
+        .mockResolvedValueOnce({
+          concept_id: multId,
+          questions: [
+            { question: 'What is 308 × 6? (enter a number)', answer_hint: 'Enter a whole number' },
+            { question: 'What is 247 × 3? (enter a number)', answer_hint: 'Enter a whole number' },
+            { question: 'What is 415 × 5? (enter a number)', answer_hint: 'Enter a whole number' },
+          ],
+        })
+        .mockResolvedValueOnce({
+          concept_id: multId,
+          questions: [
+            { question: 'What is 507 × 4? (enter a number)', answer_hint: 'Enter a whole number' },
+          ],
+        })
+      vi.mocked(submitStudyAnswer).mockResolvedValueOnce({
+        correct: false,
+        feedback: '',
+        expected_answer: '1848',
+        explanation: 'Split 308 into 300, 0 tens and 8.',
+        diagnosis: 'Check what each digit stands for in 308: the 0 holds the tens place, so the 3 still stands for 3 hundreds (300).',
+        xp: 0,
+      })
+
+      render(<LearnStepper conceptId={multId} />)
+      fireEvent.click(await screen.findByRole('button', { name: 'Next →' }))
+      await screen.findByTestId('mult-triple-workbench')
+
+      // Collapse interior zero (308 x 6 -> 228) and submit.
+      await answerCurrent('228')
+
+      await waitFor(() => {
+        const calls = vi.mocked(getLessonPractice).mock.calls
+        expect(calls.some(([, count, opts]) => count === 1 && opts?.focus === 'interior_zero')).toBe(true)
+      }, { timeout: 4000 })
+
+      // Prefetched 247 x 3 must NOT appear; fresh interior-zero 507 x 4 must appear instead.
+      await screen.findByText(/What is 507 × 4\?/, undefined, { timeout: 4000 })
+      expect(screen.queryByText(/What is 247 × 3\?/)).toBeNull()
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
 })

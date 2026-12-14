@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 460 340" role="img">
+  <title>Place-value area strip for 2,305 times 4 showing thousands, hundreds, zero tens and ones</title>
+  <desc>An area strip of height 4 and width 2,000 plus 300 plus 0 tens plus 5 shows four place-value parts: 2,000 times 4 equals 8,000, 300 times 4 equals 1,200, 0 times 4 equals 0 and 5 times 4 equals 20, summing to 9,220.</desc>
+  <rect width="460" height="340" rx="14" fill="#0d1221"/>
+  <text x="230" y="28" text-anchor="middle" fill="#f1f5f9" font-size="14" font-weight="700" font-family="monospace">Place-Value Strip: 2,305 × 4</text>
+
+  <rect x="14" y="42" width="432" height="196" rx="10" fill="#141b2d" stroke="#28354f"/>
+
+  <!-- Top headers -->
+  <text x="132" y="68" text-anchor="middle" fill="#60a5fa" font-size="12.5" font-weight="700" font-family="monospace">2,000</text>
+  <text x="242" y="68" text-anchor="middle" fill="#34d399" font-size="12.5" font-weight="700" font-family="monospace">+ 300</text>
+  <text x="328" y="68" text-anchor="middle" fill="#94a3b8" font-size="11.5" font-weight="700" font-family="monospace">+ 0 tens</text>
+  <text x="404" y="68" text-anchor="middle" fill="#fbbf24" font-size="12.5" font-weight="700" font-family="monospace">+ 5</text>
+
+  <!-- Left factor -->
+  <text x="40" y="132" text-anchor="middle" fill="#f1f5f9" font-size="16" font-weight="700" font-family="monospace">4</text>
+
+  <!-- Box 1: Thousands -->
+  <rect x="64" y="80" width="136" height="92" fill="#60a5fa" fill-opacity="0.18" stroke="#60a5fa" stroke-width="2"/>
+  <text x="132" y="114" text-anchor="middle" fill="#93c5fd" font-size="11" font-family="monospace">2,000 × 4</text>
+  <text x="132" y="140" text-anchor="middle" fill="#f1f5f9" font-size="15.5" font-weight="700" font-family="monospace">8,000</text>
+
+  <!-- Box 2: Hundreds -->
+  <rect x="200" y="80" width="88" height="92" fill="#34d399" fill-opacity="0.18" stroke="#34d399" stroke-width="2"/>
+  <text x="244" y="114" text-anchor="middle" fill="#6ee7b7" font-size="11" font-family="monospace">300 × 4</text>
+  <text x="244" y="140" text-anchor="middle" fill="#34d399" font-size="15" font-weight="700" font-family="monospace">1,200</text>
+
+  <!-- Box 3: Zero tens placeholder -->
+  <rect x="288" y="80" width="80" height="92" fill="#1e293b" fill-opacity="0.55" stroke="#64748b" stroke-width="1.5" stroke-dasharray="5 4"/>
+  <text x="328" y="114" text-anchor="middle" fill="#94a3b8" font-size="10.5" font-family="monospace">0 × 4</text>
+  <text x="328" y="140" text-anchor="middle" fill="#cbd5e1" font-size="14" font-weight="700" font-family="monospace">0</text>
+
+  <!-- Box 4: Ones -->
+  <rect x="368" y="80" width="66" height="92" fill="#fbbf24" fill-opacity="0.18" stroke="#fbbf24" stroke-width="2"/>
+  <text x="401" y="114" text-anchor="middle" fill="#fde68a" font-size="11" font-family="monospace">5 × 4</text>
+  <text x="401" y="140" text-anchor="middle" fill="#fbbf24" font-size="15" font-weight="700" font-family="monospace">20</text>
+
+  <!-- Place-holder reminder inside panel -->
+  <text x="230" y="200" text-anchor="middle" fill="#cbd5e1" font-size="11" font-family="monospace">The 0 holds the tens place so 2 stays 2,000 and 3 stays 300.</text>
+  <text x="230" y="220" text-anchor="middle" fill="#f87171" font-size="10.5" font-family="monospace">Watch out: dropping the 0 turns 2,305 into 235 (only 940)!</text>
+
+  <!-- Summary Card -->
+  <rect x="14" y="250" width="432" height="74" rx="10" fill="#141b2d" stroke="#28354f"/>
+  <text x="230" y="274" text-anchor="middle" fill="#93c5fd" font-size="11.5" font-family="monospace">8,000 + 1,200 = 9,200   ·   9,200 + 0 + 20 = 9,220</text>
+  <text x="230" y="298" text-anchor="middle" fill="#34d399" font-size="13.5" font-weight="700" font-family="monospace">2,305 × 4 = 9,220</text>
+  <text x="230" y="315" text-anchor="middle" fill="#94a3b8" font-size="10" font-family="monospace">Same Lantern split: multiply every place value, then combine.</text>
+</svg>

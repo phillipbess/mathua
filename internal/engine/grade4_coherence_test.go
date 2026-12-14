@@ -767,3 +767,189 @@ func TestGrade4Batch6GradingAndDiagnostics(t *testing.T) {
 		t.Fatalf("making_ten KP 1 missing nextTen diagnosis: %+v", res)
 	}
 }
+
+func TestGrade4Slice3MultiplicationGeneratorAndDiagnostics(t *testing.T) {
+	eng, reg := newGrade4TestEngine(t, true)
+
+	// 1. Generator coverage across KP 0, 1, 2, 3: zero worked-example echoes, interior-zero rates & all 4-digit zero shapes.
+	workedExcluded := map[string]bool{"346x4": true, "408x6": true, "2305x4": true, "1250x3": true}
+	kp1Zero, kp2Zero, kp0Three, kp0Four := 0, 0, 0, 0
+	shapes4 := map[string]bool{}
+	var kp3BigFirst, kp3SmallFirst int
+
+	for i := 0; i < 200; i++ {
+		p1, err := reg.GenerateContext("arith.mult.triple", generator.GeneratorContext{Seed: int64(31000 + i), KPOrdinal: 1})
+		if err != nil {
+			t.Fatal(err)
+		}
+		a1, _ := strconv.Atoi(p1.Facts["a"])
+		b1, _ := strconv.Atoi(p1.Facts["b"])
+		if a1 < 100 || a1 > 999 || b1 < 2 || b1 > 9 {
+			t.Fatalf("KP 1 out of range: a=%d b=%d q=%q", a1, b1, p1.Question)
+		}
+		if workedExcluded[strconv.Itoa(a1)+"x"+strconv.Itoa(b1)] {
+			t.Fatalf("KP 1 repeated worked example %dx%d", a1, b1)
+		}
+		if p1.Facts["has_interior_zero"] == "true" {
+			kp1Zero++
+		}
+		if strings.Contains(strings.ToLower(p1.Explanation), "generated instance") {
+			t.Fatalf("KP 1 boilerplate explanation: %q", p1.Explanation)
+		}
+
+		p2, err := reg.GenerateContext("arith.mult.triple", generator.GeneratorContext{Seed: int64(32000 + i), KPOrdinal: 2})
+		if err != nil {
+			t.Fatal(err)
+		}
+		a2, _ := strconv.Atoi(p2.Facts["a"])
+		b2, _ := strconv.Atoi(p2.Facts["b"])
+		if a2 < 1000 || a2 > 9999 || b2 < 2 || b2 > 9 {
+			t.Fatalf("KP 2 out of range: a=%d b=%d q=%q", a2, b2, p2.Question)
+		}
+		if workedExcluded[strconv.Itoa(a2)+"x"+strconv.Itoa(b2)] {
+			t.Fatalf("KP 2 repeated worked example %dx%d", a2, b2)
+		}
+		if p2.Facts["has_interior_zero"] == "true" {
+			kp2Zero++
+			h := (a2 / 100) % 10
+			te := (a2 / 10) % 10
+			switch {
+			case h == 0 && te == 0:
+				shapes4["X,00Z"] = true
+			case h == 0:
+				shapes4["X,0YZ"] = true
+			case te == 0:
+				shapes4["X,Y0Z"] = true
+			}
+		}
+
+		p3, err := reg.GenerateContext("arith.mult.triple", generator.GeneratorContext{Seed: int64(33000 + i), KPOrdinal: 3})
+		if err != nil {
+			t.Fatal(err)
+		}
+		a3, _ := strconv.Atoi(p3.Facts["a"])
+		b3, _ := strconv.Atoi(p3.Facts["b"])
+		if workedExcluded[strconv.Itoa(a3)+"x"+strconv.Itoa(b3)] {
+			t.Fatalf("KP 3 repeated worked example %dx%d", a3, b3)
+		}
+		if strings.Index(p3.Question, p3.Facts["b"]) < strings.Index(p3.Question, p3.Facts["a"][:1]) {
+			kp3SmallFirst++
+		}
+		if strings.Contains(p3.Question, "packs ") || strings.Contains(p3.Question, "marks ") {
+			kp3BigFirst++
+		}
+
+		p0, err := reg.GenerateContext("arith.mult.triple", generator.GeneratorContext{Seed: int64(30000 + i), KPOrdinal: 0})
+		if err != nil {
+			t.Fatal(err)
+		}
+		a0, _ := strconv.Atoi(p0.Facts["a"])
+		b0, _ := strconv.Atoi(p0.Facts["b"])
+		if workedExcluded[strconv.Itoa(a0)+"x"+strconv.Itoa(b0)] {
+			t.Fatalf("KP 0 repeated worked example %dx%d", a0, b0)
+		}
+		if a0 < 1000 {
+			kp0Three++
+		} else {
+			kp0Four++
+		}
+	}
+	if kp1Zero < 50 || kp2Zero < 50 {
+		t.Fatalf("expected ~40%% interior zeros on KP1/KP2, got %d/200 and %d/200", kp1Zero, kp2Zero)
+	}
+	if !shapes4["X,0YZ"] || !shapes4["X,Y0Z"] || !shapes4["X,00Z"] {
+		t.Fatalf("KP 2 missing 4-digit interior-zero shape: %+v", shapes4)
+	}
+	if kp0Three < 60 || kp0Four < 60 {
+		t.Fatalf("KP 0 should mix 3-digit and 4-digit items, got 3-digit=%d 4-digit=%d", kp0Three, kp0Four)
+	}
+	if kp3BigFirst == 0 || kp3SmallFirst == 0 {
+		t.Fatalf("KP 3 word problems should vary factor order, got bigFirst=%d smallFirst=%d", kp3BigFirst, kp3SmallFirst)
+	}
+
+	// 2. Copier expression block + valid comma-formatted answers on all 3 Slice 3 concepts.
+	if res := eng.GradeAnswerForQuestion("arith.mult.triple", "What is 2,305 × 4? (enter a number)", "9220", "2305 * 4"); res.Correct {
+		t.Fatalf("expected unevaluated 2305 * 4 rejected on arith.mult.triple")
+	}
+	if res := eng.GradeAnswerForQuestion("arith.mult.triple", "What is 2,305 × 4? (enter a number)", "9220", "9,220"); !res.Correct {
+		t.Fatalf("expected comma-formatted 9,220 accepted on arith.mult.triple: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("arith.mult.area_model", "In the area model for 24 × 16, what number goes in the top-left box?", "200", "20 * 10"); res.Correct {
+		t.Fatalf("expected unevaluated 20 * 10 rejected on arith.mult.area_model")
+	}
+	if res := eng.GradeAnswerForQuestion("arith.mult.two_by_two", "What is 38 × 26? (enter a number)", "988", "600 + 160 + 180 + 48"); res.Correct {
+		t.Fatalf("expected unevaluated partial-product sum rejected on arith.mult.two_by_two")
+	}
+
+	// 3. Hedged misconception diagnoses for arith.mult.triple (including comma input and word problems).
+	q308 := "What is 308 × 6? (enter a number)"
+	if res := eng.GradeAnswerForQuestion("arith.mult.triple", q308, "1848", "228"); res.Correct || !strings.Contains(res.Diagnosis, "holds the tens place") {
+		t.Fatalf("expected collapsed-zero diagnosis for 308 x 6 -> 228, got %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("arith.mult.triple", q308, "1848", "1,808"); res.Correct || !strings.Contains(res.Diagnosis, "0 tens column") {
+		t.Fatalf("expected dropped-carry diagnosis for 308 x 6 -> 1,808, got %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("arith.mult.triple", q308, "1848", "314"); res.Correct || !strings.Contains(res.Diagnosis, "equal groups") {
+		t.Fatalf("expected added-instead-of-multiplied diagnosis for 308 x 6 -> 314, got %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("arith.mult.triple", q308, "1848", "1800"); res.Correct || !strings.Contains(res.Diagnosis, "hundreds part") {
+		t.Fatalf("expected leading-place-only diagnosis for 308 x 6 -> 1800, got %+v", res)
+	}
+	q3007 := "What is 3,007 × 4? (enter a number)"
+	if res := eng.GradeAnswerForQuestion("arith.mult.triple", q3007, "12028", "148"); res.Correct || !strings.Contains(res.Diagnosis, "3 thousands") {
+		t.Fatalf("expected full collapsed-zero diagnosis for 3,007 x 4 -> 148, got %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("arith.mult.triple", q3007, "12028", "1,228"); res.Correct || !strings.Contains(res.Diagnosis, "3 thousands") {
+		t.Fatalf("expected single collapsed-zero diagnosis for 3,007 x 4 -> 1,228, got %+v", res)
+	}
+	q2045 := "What is 2,045 × 3? (enter a number)"
+	if res := eng.GradeAnswerForQuestion("arith.mult.triple", q2045, "6135", "6,035"); res.Correct || !strings.Contains(res.Diagnosis, "1 hundred moves into the 0 hundreds column") {
+		t.Fatalf("expected singular dropped-hundreds-carry diagnosis for 2,045 x 3 -> 6,035, got %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("arith.mult.triple", "What is 1,045 × 4? (enter a number)", "4180", "580"); res.Correct || !strings.Contains(res.Diagnosis, "1 thousand (1000)") {
+		t.Fatalf("expected singular 1 thousand diagnosis for 1,045 x 4 -> 580, got %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("arith.mult.triple", "What is 108 × 6? (enter a number)", "648", "108"); res.Correct || !strings.Contains(res.Diagnosis, "1 hundred (100)") {
+		t.Fatalf("expected singular 1 hundred diagnosis for 108 x 6 -> 108, got %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("arith.mult.triple", "What is 302 × 5? (enter a number)", "1510", "1500"); res.Correct || !strings.Contains(res.Diagnosis, "1 ten to place into the 0 tens column") {
+		t.Fatalf("expected singular 1 ten diagnosis for 302 x 5 -> 1500, got %+v", res)
+	}
+	qWord := "A ferry makes 4 trips and carries 1,208 passengers on each trip. How many passengers is that in all? (enter a number)"
+	if res := eng.GradeAnswerForQuestion("arith.mult.triple", qWord, "4832", "1212"); res.Correct || !strings.Contains(res.Diagnosis, "equal groups") {
+		t.Fatalf("expected word-problem added diagnosis for 4 trips of 1,208 -> 1212, got %+v", res)
+	}
+
+	// 4. area_model KP 1 zero-drop (gated by tens-part count so ones*ones never falsely mentions tens) & two_by_two tens*tens zero-drop.
+	qAreaTT := "To multiply 24 x 16 with an area model, split each factor into tens and ones. What number goes in the box multiplying the tens part of 24 by the tens part of 16? (enter a number)"
+	if res := eng.GradeAnswerForQuestion("arith.mult.area_model", qAreaTT, "200", "20"); res.Correct || !strings.Contains(res.Diagnosis, "place-value zeros") {
+		t.Fatalf("expected area_model KP 1 tens*tens zero-drop diagnosis, got %+v", res)
+	}
+	qAreaTO := "To multiply 25 x 35 with an area model, split each factor into tens and ones. What number goes in the box multiplying the tens part of 25 by the ones part of 35? (enter a number)"
+	if res := eng.GradeAnswerForQuestion("arith.mult.area_model", qAreaTO, "100", "10"); res.Correct || !strings.Contains(res.Diagnosis, "place-value zero") {
+		t.Fatalf("expected area_model KP 1 tens*ones zero-drop diagnosis for 20*5 -> 10, got %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("arith.mult.area_model", qAreaTO, "100", "1"); res.Correct || res.Diagnosis != "" {
+		t.Fatalf("area_model KP 1 tens*ones must NOT fire /100 zero-drop on 20*5 -> 1, got %+v", res)
+	}
+	qAreaOO := "To multiply 34 x 25 with an area model, split each factor into tens and ones. What number goes in the box multiplying the ones part of 34 by the ones part of 25? (enter a number)"
+	if res := eng.GradeAnswerForQuestion("arith.mult.area_model", qAreaOO, "20", "2"); res.Correct || res.Diagnosis != "" {
+		t.Fatalf("area_model KP 1 ones*ones (4*5=20 -> 2) must NEVER falsely claim multiplying tens, got %+v", res)
+	}
+	q2x2 := "What is 24 × 16? (enter a number)"
+	if res := eng.GradeAnswerForQuestion("arith.mult.two_by_two", q2x2, "384", "204"); res.Correct || !strings.Contains(res.Diagnosis, "tens times tens make hundreds") {
+		t.Fatalf("expected two_by_two tens*tens zero-drop diagnosis for 24x16 -> 204, got %+v", res)
+	}
+
+	// 5. Flag-off preservation: arith.mult.triple stays plain 3-digit x 1-digit with no commas or word problems.
+	_, regOff := newGrade4TestEngine(t, false)
+	for i := 0; i < 40; i++ {
+		pOff, err := regOff.GenerateContext("arith.mult.triple", generator.GeneratorContext{Seed: int64(39000 + i), KPOrdinal: (i % 3) + 1})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(pOff.Question, ",") || strings.Contains(pOff.Question, "ferry") || strings.Contains(pOff.Question, "crates") {
+			t.Fatalf("flag-off arith.mult.triple leaked Grade 4 formatting: %q", pOff.Question)
+		}
+	}
+}

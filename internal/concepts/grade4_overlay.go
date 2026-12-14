@@ -25,6 +25,7 @@ var grade4ReviewedTopics = []Grade4Topic{
 	{"arith.mult.concept", "Equal groups and multiplication"},
 	{"arith.mult.2_5_10", "Multiplying by 2, 5 and 10"},
 	{"arith.mult.tables", "Times tables 1 to 12"},
+	{"arith.mult.triple", "Multiplying 3- and 4-digit numbers by 1 digit"},
 	// Batch 2: Counting House Complete
 	{"arith.place.hundreds", "Place value to hundreds"},
 	{"arith.place.thousands", "Place value to thousands"},
@@ -125,16 +126,26 @@ var grade4PrereqOverrides = map[string]grade4PrereqOverride{
 		prerequisites:    []string{"arith.add.double", "arith.sub.single", "arith.ops.making_ten"},
 		keyPrerequisites: []string{"arith.add.double", "arith.sub.single", "arith.ops.making_ten"},
 	},
+	"arith.mult.triple": {
+		prerequisites:    []string{"arith.mult.double", "arith.place.thousands", "arith.add.four_digit"},
+		keyPrerequisites: []string{"arith.mult.double", "arith.place.thousands"},
+		encompasses:      []string{"arith.mult.double", "arith.mult.tables"},
+	},
+	"arith.mult.area_model": {
+		prerequisites:    []string{"arith.mult.double"},
+		keyPrerequisites: []string{"arith.mult.double"},
+		encompasses:      []string{"arith.mult.double"},
+	},
 }
 
-// Grade4ReviewedTopics returns a fresh copy of the 63 reviewed non-Lantern Grade 4 topics.
+// Grade4ReviewedTopics returns a fresh copy of the 64 reviewed non-Lantern Grade 4 topics.
 func Grade4ReviewedTopics() []Grade4Topic {
 	out := make([]Grade4Topic, len(grade4ReviewedTopics))
 	copy(out, grade4ReviewedTopics)
 	return out
 }
 
-// IsGrade4Approved reports whether id belongs to the approved 64-concept Grade 4 scope.
+// IsGrade4Approved reports whether id belongs to the approved 65-concept Grade 4 scope.
 func IsGrade4Approved(id string) bool {
 	_, ok := grade4ApprovedTitles[id]
 	return ok

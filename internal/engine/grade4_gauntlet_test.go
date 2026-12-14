@@ -804,6 +804,22 @@ func gauntletSolveIndependent(conceptID, question string) (string, bool) {
 				return strconv.Itoa(((n + unit/2) / unit) * unit), true
 			}
 		}
+	case "arith.mult.triple":
+		if m := gauntletBinArithQRe.FindStringSubmatch(strings.TrimSpace(question)); m != nil {
+			a, okA := gauntletParsePlainInt(m[1])
+			b, okB := gauntletParsePlainInt(m[3])
+			if okA && okB {
+				return strconv.Itoa(a * b), true
+			}
+		}
+		// KP 3 word problems contain exactly two positive integers (with optional thousands commas).
+		if nums := regexp.MustCompile(`\d+(?:,\d{3})*`).FindAllString(question, -1); len(nums) == 2 {
+			a, okA := gauntletParsePlainInt(nums[0])
+			b, okB := gauntletParsePlainInt(nums[1])
+			if okA && okB {
+				return strconv.Itoa(a * b), true
+			}
+		}
 	case "arith.add.single", "arith.add.double", "arith.add.carry", "arith.add.triple",
 		"arith.mult.tables", "arith.mult.2_5_10", "arith.sub.borrow", "arith.sub.zeros",
 		"arith.div.basic":
@@ -888,6 +904,12 @@ func gauntletExtractCopierInput(conceptID, question string) string {
 	case "arith.order_ops.basic", "arith.sub.double", "arith.ops.making_ten":
 		if m := gauntletEvalRe.FindStringSubmatch(question); m != nil {
 			return strings.ReplaceAll(m[1], "x", "*")
+		}
+	case "arith.mult.triple", "arith.mult.area_model", "arith.mult.two_by_two":
+		if m := regexp.MustCompile(`(\d[\d,]*)\s*(?:x|×)\s*(\d[\d,]*)`).FindStringSubmatch(question); m != nil {
+			a := strings.ReplaceAll(m[1], ",", "")
+			b := strings.ReplaceAll(m[2], ",", "")
+			return a + " * " + b
 		}
 	}
 	return ""
@@ -1200,7 +1222,7 @@ func TestGrade4GauntletMutationSelfTest(t *testing.T) {
 func TestGrade4NightfallGauntlet(t *testing.T) {
 	eng, reg := newGrade4TestEngine(t, true)
 
-	// Exact 1-to-1 section map matching internal/server/grade4_lessons.go (62 topics, 109 sections).
+	// Exact 1-to-1 section map matching internal/server/grade4_lessons.go (63 topics, 112 sections).
 	targets := []struct {
 		id              string
 		kps             []int
@@ -1258,6 +1280,7 @@ func TestGrade4NightfallGauntlet(t *testing.T) {
 		{"arith.factor.prime", []int{1, 2}, nil},
 		{"arith.factor.composite", []int{1, 2}, nil},
 		{"arith.factor.divisibility", []int{1, 2, 3}, nil},
+		{"arith.mult.triple", []int{1, 2, 3}, map[int]bool{1: true, 2: true, 3: true}},
 		{"arith.mult.area_model", []int{1, 2}, nil},
 		{"arith.mult.two_by_two", []int{1, 2, 3}, nil},
 		{"arith.ops.doubling_halving", []int{1, 2, 3}, nil},
@@ -1374,8 +1397,8 @@ func TestGrade4NightfallGauntlet(t *testing.T) {
 			}
 		})
 	}
-	if len(targets) != 62 || totalSections != 109 {
-		t.Fatalf("expected 62 topics and 109 sections, got %d topics and %d sections", len(targets), totalSections)
+	if len(targets) != 63 || totalSections != 112 {
+		t.Fatalf("expected 63 topics and 112 sections, got %d topics and %d sections", len(targets), totalSections)
 	}
 
 	// Per-topic cross-section Memorizer checks: operand/number disjointness across KPs.
@@ -1605,6 +1628,9 @@ func TestGrade4DistributionIntegrity(t *testing.T) {
 		{"arith.div.remainder", 1, 35, 5, 35, 35},
 		{"arith.ops.making_ten", 2, 10, 5, 25, 32},
 		{"arith.ops.making_ten", 3, 10, 5, 5, 32},
+		{"arith.mult.triple", 1, 150, 1, 1, 5},
+		{"arith.mult.triple", 2, 150, 1, 1, 5},
+		{"arith.mult.triple", 3, 150, 1, 1, 5},
 	}
 	diffs := []float64{0.0, 0.3, 0.6, 1.0}
 	const N = 200

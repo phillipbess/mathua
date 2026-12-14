@@ -723,6 +723,23 @@ func vc2x2PureSolve(conceptID, rawQuestion string) (string, bool) {
 		}
 	}
 
+	if conceptID == "arith.mult.triple" {
+		if m := vcNativeMulDivRe.FindStringSubmatch(low); m != nil {
+			a, e1 := strconv.Atoi(m[1])
+			b, e2 := strconv.Atoi(m[3])
+			if e1 == nil && e2 == nil {
+				return strconv.Itoa(a * b), true
+			}
+		}
+		if nums := vcNativeDigitsRe.FindAllString(low, -1); len(nums) == 2 {
+			a, e1 := strconv.Atoi(nums[0])
+			b, e2 := strconv.Atoi(nums[1])
+			if e1 == nil && e2 == nil {
+				return strconv.Itoa(a * b), true
+			}
+		}
+	}
+
 	if ans, ok := vcPureSolve(conceptID, rawQuestion); ok {
 		return ans, true
 	}
