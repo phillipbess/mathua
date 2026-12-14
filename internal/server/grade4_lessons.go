@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/chuma-beep/mathua/internal/concepts"
+	"github.com/chuma-beep/mathua/internal/engine"
 	"github.com/chuma-beep/mathua/internal/generator"
 	"github.com/chuma-beep/mathua/internal/lessons"
 	"github.com/chuma-beep/mathua/internal/storage"
@@ -63,6 +64,11 @@ func grade4TopicCoverage(history []storage.AttemptEntry, now time.Time) []review
 		for i := range history {
 			a := history[i]
 			if a.ConceptID != topic.id || a.Timestamp.After(now) {
+				continue
+			}
+			if (a.Source == "quiz" || a.Source == "review") && a.Correct && !engine.Grade4IndependentEvidenceQualifies(topic.id, a.Question) {
+				// Preserve stored history untouched, but do not credit a non-carrying
+				// contrast item as independent carrying evidence.
 				continue
 			}
 			all = append(all, a)

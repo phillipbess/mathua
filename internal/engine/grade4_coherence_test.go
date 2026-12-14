@@ -419,10 +419,11 @@ func TestGrade4RetrospectiveBatch1To3Fixes(t *testing.T) {
 		t.Fatalf("expected count-on diagnosis for 3+4->6, got %+v", res)
 	}
 
-	// 3. arith.add.carry: mixes no-trade contrast and explains tens-to-hundreds trade when >= 100.
+	// 3. arith.add.carry: practice (KP 1) mixes no-trade contrasts and explains tens-to-hundreds trade when >= 100;
+	// independent checks (KP 0: quiz/review/diagnostic) must always require genuine ones-column carrying.
 	sawNoTrade, sawOver100 := false, false
 	for i := 0; i < 120; i++ {
-		p, err := reg.GenerateContext("arith.add.carry", generator.GeneratorContext{Difficulty: 0.7})
+		p, err := reg.GenerateContext("arith.add.carry", generator.GeneratorContext{Difficulty: 0.7, KPOrdinal: 1})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -439,7 +440,18 @@ func TestGrade4RetrospectiveBatch1To3Fixes(t *testing.T) {
 		}
 	}
 	if !sawNoTrade || !sawOver100 {
-		t.Fatalf("arith.add.carry missing contrast or >=100 trade: noTrade=%v over100=%v", sawNoTrade, sawOver100)
+		t.Fatalf("arith.add.carry KP 1 practice missing contrast or >=100 trade: noTrade=%v over100=%v", sawNoTrade, sawOver100)
+	}
+	for i := 0; i < 120; i++ {
+		p, err := reg.GenerateContext("arith.add.carry", generator.GeneratorContext{Difficulty: 0.7, KPOrdinal: 0})
+		if err != nil {
+			t.Fatal(err)
+		}
+		a, _ := strconv.Atoi(p.Facts["a"])
+		b, _ := strconv.Atoi(p.Facts["b"])
+		if a%10+b%10 < 10 {
+			t.Fatalf("arith.add.carry KP 0 independent draw %d served no-trade sum %d + %d (%q)", i, a, b, p.Question)
+		}
 	}
 
 	// 4. arith.add.triple: targeted column-mismatch clue for 202 + 152 -> 344.

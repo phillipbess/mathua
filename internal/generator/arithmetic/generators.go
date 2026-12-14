@@ -140,10 +140,10 @@ func (g *addGen) Generate(ctx generator.GeneratorContext) generator.Problem {
 			}
 		}
 		if g.ensureCarry {
-			if ctx.Grade4 && !lanternPlacement(ctx) && rand.Intn(4) == 0 {
-				// Mix ~25% no-trade contrasts in Grade 4 practice/review so the learner decides
-				// whether ones reach 10 instead of blindly carrying every time.
-				// Diagnostic placement always requires an actual carry.
+			if ctx.Grade4 && ctx.KPOrdinal > 0 && !lanternPlacement(ctx) && rand.Intn(4) == 0 {
+				// Mix ~25% no-trade contrasts in Grade 4 lesson practice (KP >= 1) so the learner
+				// decides whether ones reach 10 instead of blindly carrying every time.
+				// Independent checks (quiz, review and diagnostic at KP 0) always require a carry.
 				tensA := 1 + rand.Intn(6)
 				tensB := 1 + rand.Intn(8-tensA)
 				onesA := 1 + rand.Intn(5)

@@ -730,6 +730,86 @@ func TestGrade4QuizCandidatePrioritizesUnverifiedMissOverNeverMissedPrereq(t *te
 		}
 	})
 
+	t.Run("flag on: no-trade add.carry quiz pass cannot clear unverified carry miss", func(t *testing.T) {
+		h, _ := durableFixture(t, true)
+		u := h.profile(t, true)
+		sess, err := h.db.CreateSession(u.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		rows := []*storage.ConceptProgress{
+			{StudentID: u.ID, ConceptID: "arith.add.single", Status: string(mastery.StatusPracticing), PlacementSeeded: true, SM2EFactor: 2.5},
+			{StudentID: u.ID, ConceptID: "arith.add.double", Status: string(mastery.StatusPracticing), PlacementSeeded: true, SM2EFactor: 2.5},
+			{StudentID: u.ID, ConceptID: "arith.add.triple", Status: string(mastery.StatusPracticing), PlacementSeeded: true, SM2EFactor: 2.5},
+			{StudentID: u.ID, ConceptID: "arith.place.tens", Status: string(mastery.StatusPracticing), PlacementSeeded: true, SM2EFactor: 2.5},
+			{StudentID: u.ID, ConceptID: "arith.sub.single", Status: string(mastery.StatusPracticing), PlacementSeeded: true, SM2EFactor: 2.5},
+			{StudentID: u.ID, ConceptID: "arith.sub.double", Status: string(mastery.StatusPracticing), PlacementSeeded: true, SM2EFactor: 2.5},
+			{StudentID: u.ID, ConceptID: "arith.round.hundreds", Status: string(mastery.StatusPracticing), PlacementSeeded: true, SM2EFactor: 2.5},
+			{StudentID: u.ID, ConceptID: "arith.add.missing_addend", Status: string(mastery.StatusPracticing), Streak: 2, Attempts: 2, WeaknessScore: 0.00225, PlacementSeeded: true, LastAttempted: &t1, SM2EFactor: 2.5},
+			{StudentID: u.ID, ConceptID: "arith.add.carry", Status: string(mastery.StatusPracticing), Streak: 3, Attempts: 6, WeaknessScore: 0.00050625, PlacementSeeded: true, LastAttempted: &t1, SM2EFactor: 2.5},
+			{StudentID: u.ID, ConceptID: "arith.mult.concept", Status: string(mastery.StatusPracticing), Streak: 4, Attempts: 4, WeaknessScore: 0.4, PlacementSeeded: true, LastAttempted: &t2, SM2EFactor: 2.5},
+			{StudentID: u.ID, ConceptID: "arith.place.hundreds", Status: string(mastery.StatusPracticing), Streak: 2, Attempts: 2, WeaknessScore: 0.00225, PlacementSeeded: true, LastAttempted: &t1, SM2EFactor: 2.5},
+			{StudentID: u.ID, ConceptID: "arith.sub.borrow", Status: string(mastery.StatusPracticing), Streak: 2, Attempts: 2, WeaknessScore: 0.00225, PlacementSeeded: true, LastAttempted: &t1, SM2EFactor: 2.5},
+			{StudentID: u.ID, ConceptID: "arith.estimate.sum", Status: string(mastery.StatusPracticing), Streak: 4, Attempts: 4, WeaknessScore: 0.0, LastAttempted: &t2, SM2EFactor: 2.5},
+		}
+		for _, p := range rows {
+			if err := h.db.UpsertProgress(p); err != nil {
+				t.Fatal(err)
+			}
+		}
+		// Learner missed actual carrying, then passed a historical no-trade quiz item (15 + 22).
+		for _, a := range []storage.AttemptEntry{
+			{SessionID: sess.ID, StudentID: u.ID, ConceptID: "arith.add.carry", Correct: false, Source: "diagnostic", Timestamp: t0, Question: `\(38 + 47 = ?\)`},
+			{SessionID: sess.ID, StudentID: u.ID, ConceptID: "arith.add.carry", Correct: true, Source: "practice", Timestamp: t1, Question: `\(29 + 56 = ?\)`},
+			{SessionID: sess.ID, StudentID: u.ID, ConceptID: "arith.add.carry", Correct: true, Source: engine.TaskQuiz, Timestamp: t2, Question: `\(15 + 22 = ?\)`},
+		} {
+			if _, err := h.db.RecordAttempt(a); err != nil {
+				t.Fatal(err)
+			}
+		}
+		// Push the historical no-trade quiz outside the 5-item recency window using 5
+		// unrelated concepts not in this pool so all 6 pool candidates are fresh and
+		// arith.add.carry vs arith.add.missing_addend compete strictly on weakness.
+		for i, cid := range []string{"arith.add.four_digit", "arith.compare.whole", "arith.ops.making_ten", "arith.ops.compensation", "arith.time.elapsed"} {
+			if _, err := h.db.RecordAttempt(storage.AttemptEntry{
+				SessionID: sess.ID, StudentID: u.ID, ConceptID: cid, Correct: true, Source: engine.TaskQuiz,
+				Timestamp: t2.Add(time.Duration(i+1) * time.Minute), Question: "recent",
+			}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		picked, err := h.app.eng.PickQuizConcepts(u.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !hasConcept(picked, "arith.add.carry") {
+			ids := make([]string, len(picked))
+			for i, c := range picked {
+				ids[i] = c.ID
+			}
+			t.Fatalf("no-trade 15 + 22 quiz pass retired arith.add.carry priority prematurely; got %v", ids)
+		}
+
+		// A genuine carrying quiz pass (58 + 37) must retire the priority lift.
+		if _, err := h.db.RecordAttempt(storage.AttemptEntry{
+			SessionID: sess.ID, StudentID: u.ID, ConceptID: "arith.add.carry", Correct: true, Source: engine.TaskQuiz,
+			Timestamp: t3, Question: `\(58 + 37 = ?\)`,
+		}); err != nil {
+			t.Fatal(err)
+		}
+		pickedAfter, err := h.app.eng.PickQuizConcepts(u.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !hasConcept(pickedAfter, "arith.add.missing_addend") {
+			ids := make([]string, len(pickedAfter))
+			for i, c := range pickedAfter {
+				ids[i] = c.ID
+			}
+			t.Fatalf("expected arith.add.missing_addend after genuine carrying quiz pass, got %v", ids)
+		}
+	})
+
 	t.Run("flag off preserves upstream weakness ordering", func(t *testing.T) {
 		t.Setenv("MATHUA_GRADE4", "")
 		dag, err := concepts.LoadDir("../../data/concepts")

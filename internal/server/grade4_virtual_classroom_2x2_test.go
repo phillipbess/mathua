@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/chuma-beep/mathua/internal/engine"
 	"github.com/chuma-beep/mathua/internal/storage"
 )
 
@@ -26,6 +27,7 @@ var (
 	vc2x2OrderOpsRe  = regexp.MustCompile(`evaluate:\s*(\d+)\s*([+\-x×])\s*(\d+)\s*([+\-x×])\s*(\d+)`)
 	vc2x2IsFactorRe  = regexp.MustCompile(`is\s+(\d+)\s+a\s+factor\s+of\s+(\d+)\?`)
 	vc2x2WhichFacRe  = regexp.MustCompile(`which number is a factor of (\d+)\?`)
+	vc2x2WhichMulRe  = regexp.MustCompile(`which number is a multiple of (\d+)\?`)
 	vc2x2MinMultRe   = regexp.MustCompile(`smallest multiple of (\d+) that is greater than or equal to (\d+)`)
 	vc2x2IsMultSelf  = regexp.MustCompile(`is (\d+) a multiple of (\d+)\?`)
 	vc2x2SinceProdRe = regexp.MustCompile(`since (\d+)\s*[x×]\s*(\d+)\s*=\s*(\d+).*?describes (\d+) and (\d+)`)
@@ -492,6 +494,16 @@ func vc2x2PureSolve(conceptID, rawQuestion string) (string, bool) {
 				for _, om := range vcNativeOptionRe.FindAllStringSubmatch(q, -1) {
 					ol := strings.ToLower(om[2])
 					if strings.HasPrefix(ol, "yes") && strings.Contains(ol, fmt.Sprintf("%d x 1 = %d", b, a)) {
+						return om[1], true
+					}
+				}
+			}
+		}
+		if m := vc2x2WhichMulRe.FindStringSubmatch(low); m != nil {
+			n, err := strconv.Atoi(m[1])
+			if err == nil && n > 0 {
+				for _, om := range vcNativeOptionRe.FindAllStringSubmatch(q, -1) {
+					if v, verr := strconv.Atoi(strings.TrimSpace(om[2])); verr == nil && v > 0 && v%n == 0 {
 						return om[1], true
 					}
 				}
@@ -1215,6 +1227,9 @@ func runVC2x2Experiment(t *testing.T, cfg vc2x2Config, outDir string) vc2x2Exper
 	}
 
 	recordIndCheck := func(idx, day int, cid, q string, correct bool) {
+		if cid == "arith.add.carry" && !engine.Grade4IndependentEvidenceQualifies(cid, q) {
+			t.Errorf("%s Learner %d day %d independent %s check did not require carrying: %q", cfg.Code, idx+1, day, cid, q)
+		}
 		indChecks[idx]++
 		if firstIndDay[idx] == 0 {
 			firstIndDay[idx] = day
@@ -1881,6 +1896,13 @@ func TestGrade4VirtualClassroom2x2Experiments(t *testing.T) {
 		b, _ := json.MarshalIndent(results, "", "  ")
 		if err := os.WriteFile(filepath.Join(outDir, "vc_2x2_matrix.json"), b, 0o600); err != nil {
 			t.Fatal(err)
+		}
+	}
+	for _, res := range results {
+		for _, m := range res.Learners {
+			if m.Incomplete || m.UnsupportedCount > 0 {
+				t.Errorf("Exp %s %s incomplete (unsupported=%d): %q", res.Config.Code, m.Alias, m.UnsupportedCount, m.UnsupportedPrompts)
+			}
 		}
 	}
 }

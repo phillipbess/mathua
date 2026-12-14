@@ -11,6 +11,7 @@ import (
 	"os"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -3737,7 +3738,7 @@ func (e *Engine) quizCandidateWeakness(studentID string, progress map[string]*st
 					}
 					continue
 				}
-				if a.Source == TaskQuiz || a.Source == TaskReview {
+				if (a.Source == TaskQuiz || a.Source == TaskReview) && Grade4IndependentEvidenceQualifies(a.ConceptID, a.Question) {
 					if afterMark(a.Timestamp, a.ID, lastIndOK[a.ConceptID]) {
 						lastIndOK[a.ConceptID] = attemptMark{seen: true, ts: a.Timestamp, id: a.ID}
 					}
@@ -3759,6 +3760,29 @@ func (e *Engine) quizCandidateWeakness(studentID string, progress map[string]*st
 		}
 	}
 	return out
+}
+
+var grade4CarryAddRe = regexp.MustCompile(`(\d+)\s*\+\s*(\d+)`)
+
+// Grade4IndependentEvidenceQualifies reports whether a saved quiz or review
+// attempt satisfies the concept's core mathematical requirement for independent
+// credit. In particular, arith.add.carry requires an actual ones-column carry
+// (onesA + onesB >= 10), so a no-trade contrast item (such as 15 + 22) cannot
+// retire an unverified carry miss or earn carrying credit on the parent report.
+func Grade4IndependentEvidenceQualifies(conceptID, question string) bool {
+	if conceptID != "arith.add.carry" {
+		return true
+	}
+	m := grade4CarryAddRe.FindStringSubmatch(question)
+	if len(m) != 3 {
+		return false
+	}
+	a, err1 := strconv.Atoi(m[1])
+	b, err2 := strconv.Atoi(m[2])
+	if err1 != nil || err2 != nil {
+		return false
+	}
+	return a%10+b%10 >= 10
 }
 
 // recentQuizConcepts returns the concepts from the latest quiz-sized window of

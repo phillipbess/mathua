@@ -328,6 +328,54 @@ func TestGrade4TopicCoverage(t *testing.T) {
 	}
 }
 
+func TestGrade4TopicCoverageIgnoresNoTradeCarryCredit(t *testing.T) {
+	now := time.Date(2026, time.December, 14, 18, 0, 0, 0, time.UTC)
+
+	findCarry := func(rows []reviewedTopicSummary) reviewedTopicSummary {
+		for _, r := range rows {
+			if r.ConceptID == "arith.add.carry" {
+				return r
+			}
+		}
+		t.Fatal("arith.add.carry missing from topic coverage")
+		return reviewedTopicSummary{}
+	}
+
+	// Case 1: practice plus a saved no-trade quiz pass (15 + 22) must stay practiced, not early_check 1/1.
+	h1 := []storage.AttemptEntry{
+		{ConceptID: "arith.add.carry", Source: "practice", Question: `\(48 + 37 = ?\)`, Correct: false, Timestamp: now.Add(-48 * time.Hour)},
+		{ConceptID: "arith.add.carry", Source: "practice", Question: `\(56 + 29 = ?\)`, Correct: true, Timestamp: now.Add(-47 * time.Hour)},
+		{ConceptID: "arith.add.carry", Source: "quiz", Question: `\(15 + 22 = ?\)`, Correct: true, Timestamp: now.Add(-2 * time.Hour)},
+	}
+	c1 := findCarry(grade4TopicCoverage(h1, now))
+	if c1.Status != "practiced" || c1.Independent != 0 || c1.Correct != 0 {
+		t.Fatalf("no-trade 15+22 quiz pass earned carrying credit: %+v", c1)
+	}
+	if len(h1) != 3 || h1[2].Question != `\(15 + 22 = ?\)` {
+		t.Fatalf("saved history was mutated: %+v", h1)
+	}
+
+	// Case 2: a real carry miss followed by a saved no-trade pass (61 + 27) must remain needs_check.
+	h2 := []storage.AttemptEntry{
+		{ConceptID: "arith.add.carry", Source: "quiz", Question: `\(38 + 47 = ?\)`, Correct: false, Timestamp: now.Add(-24 * time.Hour)},
+		{ConceptID: "arith.add.carry", Source: "review", Question: `\(61 + 27 = ?\)`, Correct: true, Timestamp: now.Add(-1 * time.Hour)},
+	}
+	c2 := findCarry(grade4TopicCoverage(h2, now))
+	if c2.Status != "needs_check" || c2.Independent != 1 || c2.Correct != 0 {
+		t.Fatalf("no-trade 61+27 review retired a real carry miss: %+v", c2)
+	}
+
+	// Case 3: one real carry pass plus a saved no-trade pass (24 + 22) must stay early_check 1/1, not demonstrated 2/2.
+	h3 := []storage.AttemptEntry{
+		{ConceptID: "arith.add.carry", Source: "quiz", Question: `\(38 + 47 = ?\)`, Correct: true, Timestamp: now.Add(-24 * time.Hour)},
+		{ConceptID: "arith.add.carry", Source: "review", Question: `\(24 + 22 = ?\)`, Correct: true, Timestamp: now.Add(-1 * time.Hour)},
+	}
+	c3 := findCarry(grade4TopicCoverage(h3, now))
+	if c3.Status != "early_check" || c3.Independent != 1 || c3.Correct != 1 {
+		t.Fatalf("no-trade 24+22 review inflated carrying to demonstrated: %+v", c3)
+	}
+}
+
 func TestGrade4PracticeExcludeShuffledChoiceStem(t *testing.T) {
 	h, _ := durableFixture(t, true)
 	h.app.grade4 = true
