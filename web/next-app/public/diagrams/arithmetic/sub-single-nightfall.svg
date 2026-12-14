@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="460" height="260" viewBox="0 0 460 260" role="img">
+  <title>Single-digit subtraction of 9 minus 3 equals 6</title>
+  <desc>Nine circles in a single row numbered 1 through 9. The first six blue circles stay, and the last three amber circles are crossed out to show 9 minus 3 equals 6, checked by 6 plus 3 equals 9.</desc>
+  <rect x="0" y="0" width="460" height="260" rx="18" fill="#172744"/>
+  <text x="157" y="56" font-size="22" font-weight="700" fill="#9de9ff" text-anchor="middle">6 left</text>
+  <text x="346" y="56" font-size="22" font-weight="700" fill="#ffd479" text-anchor="middle">take away 3</text>
+  <line x1="283" y1="84" x2="283" y2="146" stroke="#556e96" stroke-width="2" stroke-dasharray="4 4"/>
+  <g id="group-left">
+    <circle cx="52" cy="118" r="15" fill="#9de9ff" stroke="#101b35" stroke-width="2"/>
+    <circle cx="94" cy="118" r="15" fill="#9de9ff" stroke="#101b35" stroke-width="2"/>
+    <circle cx="136" cy="118" r="15" fill="#9de9ff" stroke="#101b35" stroke-width="2"/>
+    <circle cx="178" cy="118" r="15" fill="#9de9ff" stroke="#101b35" stroke-width="2"/>
+    <circle cx="220" cy="118" r="15" fill="#9de9ff" stroke="#101b35" stroke-width="2"/>
+    <circle cx="262" cy="118" r="15" fill="#9de9ff" stroke="#101b35" stroke-width="2"/>
+  </g>
+  <g id="group-removed">
+    <circle cx="304" cy="118" r="15" fill="#22375c" stroke="#ffd479" stroke-width="2" stroke-dasharray="4 3"/>
+    <line x1="293" y1="129" x2="315" y2="107" stroke="#ffd479" stroke-width="3" stroke-linecap="round"/>
+    <circle cx="346" cy="118" r="15" fill="#22375c" stroke="#ffd479" stroke-width="2" stroke-dasharray="4 3"/>
+    <line x1="335" y1="129" x2="357" y2="107" stroke="#ffd479" stroke-width="3" stroke-linecap="round"/>
+    <circle cx="388" cy="118" r="15" fill="#22375c" stroke="#ffd479" stroke-width="2" stroke-dasharray="4 3"/>
+    <line x1="377" y1="129" x2="399" y2="107" stroke="#ffd479" stroke-width="3" stroke-linecap="round"/>
+  </g>
+  <g id="count-labels" font-size="22" font-weight="600" fill="#fff9ec" text-anchor="middle">
+    <text x="52" y="166">1</text>
+    <text x="94" y="166">2</text>
+    <text x="136" y="166">3</text>
+    <text x="178" y="166">4</text>
+    <text x="220" y="166">5</text>
+    <text x="262" y="166">6</text>
+    <text x="304" y="166" fill="#ffd479">7</text>
+    <text x="346" y="166" fill="#ffd479">8</text>
+    <text x="388" y="166" fill="#ffd479">9</text>
+  </g>
+  <rect x="46" y="192" width="368" height="46" rx="12" fill="#101b35" stroke="#314870" stroke-width="1.5"/>
+  <text x="230" y="221" font-size="18" font-weight="700" fill="#ffd479" text-anchor="middle">9 - 3 = 6   (check: 6 + 3 = 9)</text>
+</svg>

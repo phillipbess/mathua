@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/chuma-beep/mathua/internal/concepts"
 	"github.com/chuma-beep/mathua/internal/generator"
 	"github.com/chuma-beep/mathua/internal/lessons"
 	"github.com/chuma-beep/mathua/internal/storage"
@@ -22,80 +23,23 @@ type reviewedTopicSummary struct {
 	Date         string `json:"date,omitempty"`
 }
 
-var grade4ReviewedTopicOrder = []struct {
+var grade4ReviewedTopicOrder = func() []struct {
 	id    string
 	title string
-}{
-	// Batch 1: Lantern Observatory foundation and four-digit addition
-	{"arith.add.single", "Single-digit addition"},
-	{"arith.add.double", "Two-digit addition"},
-	{"arith.add.carry", "Addition with carrying"},
-	{"arith.add.triple", "Three-digit addition"},
-	{"arith.add.four_digit", "Four-digit addition"},
-	{"arith.mult.concept", "Equal groups and multiplication"},
-	{"arith.mult.2_5_10", "Multiplying by 2, 5 and 10"},
-	{"arith.mult.tables", "Times tables 1 to 12"},
-	// Batch 2: Counting House Complete
-	{"arith.place.hundreds", "Place value to hundreds"},
-	{"arith.place.thousands", "Place value to thousands"},
-	{"arith.place.millions", "Place value to millions"},
-	{"arith.round.hundreds", "Rounding to the nearest hundred"},
-	{"arith.round.thousands", "Rounding to the nearest thousand"},
-	{"arith.sub.borrow", "Subtraction with regrouping"},
-	{"arith.sub.zeros", "Subtracting across zeros"},
-	{"arith.ops.compensation", "Addition by compensation"},
-	{"arith.ops.near_doubles", "Near-double addition"},
-	// Batch 2: Ferry Harbor division
-	{"arith.div.concept", "Division as sharing and grouping"},
-	{"arith.div.basic", "Basic division facts"},
-	{"arith.div.remainder", "Division with remainders"},
-	{"arith.div.interpret_remainder", "Interpreting remainders in context"},
-	{"arith.div.partial_quotients", "Division with partial quotients"},
-	// Batch 3: Fraction Pier
-	{"frac.basics.concept", "Fractions as equal parts"},
-	{"frac.basics.parts", "Numerator and denominator"},
-	{"frac.basics.number_line", "Fractions on the number line"},
-	{"frac.basics.equivalent", "Equivalent fractions"},
-	{"frac.ops.compare", "Comparing fractions"},
-	{"frac.ops.benchmark", "Benchmarking fractions against 1/2"},
-	{"frac.add.same", "Adding fractions with like denominators"},
-	{"frac.sub.same", "Subtracting fractions with like denominators"},
-	{"frac.mixed.convert", "Mixed numbers and improper fractions"},
-	{"frac.mult.whole", "Multiplying a fraction by a whole number"},
-	{"arith.dec.intro", "Tenths and hundredths decimals"},
-	{"arith.dec.compare", "Comparing decimals in hundredths"},
-	// Batch 4: Geometry Dock (Star Compass and Surveyor's Trail)
-	{"geo.basic.points_lines", "Points, lines, rays and segments"},
-	{"geo.basic.angles", "Acute, right, obtuse and straight angles"},
-	{"geo.basic.angle_measure", "Measuring and joining angles"},
-	{"geo.triangle.types", "Classifying triangles"},
-	{"geo.quad.types", "Classifying quadrilaterals"},
-	{"geo.quad.perimeter", "Perimeter of polygons and rectangles"},
-	{"geo.quad.area", "Area of rectangles and squares"},
-	{"geo.transform.symmetry", "Lines of symmetry"},
-	// Batch 5: Clockwork Gardens (Factors, Multiples & Multi-Digit Multiplication)
-	{"arith.factor.even_odd", "Even and odd numbers"},
-	{"arith.factor.find", "Finding factor pairs"},
-	{"arith.factor.multiple", "Multiples vs. factors"},
-	{"arith.factor.prime", "Prime numbers"},
-	{"arith.factor.composite", "Composite numbers"},
-	{"arith.factor.divisibility", "Divisibility rules"},
-	{"arith.mult.area_model", "Area model of multiplication"},
-	{"arith.mult.two_by_two", "Two-digit by two-digit multiplication"},
-	{"arith.ops.doubling_halving", "Doubling and halving"},
-	{"arith.ops.fact_families", "Multiplication and division fact families"},
-	// Batch 6: Counting House & Surveyor's Trail Finale (Place Value, Mental Math, Time & Money)
-	{"arith.place.tens", "Tens and ones place value"},
-	{"arith.place.expanded", "Expanded form of whole numbers"},
-	{"arith.compare.whole", "Comparing and ordering whole numbers"},
-	{"arith.estimate.sum", "Estimating sums and differences"},
-	{"arith.add.missing_addend", "Finding missing addends"},
-	{"arith.ops.making_ten", "Making ten to add mentally"},
-	{"arith.sub.double", "Two-digit subtraction without regrouping"},
-	{"arith.order_ops.basic", "Order of operations with multiplication"},
-	{"arith.time.elapsed", "Elapsed time across the hour"},
-	{"arith.money.change", "Counting up to make change"},
-}
+} {
+	topics := concepts.Grade4ReviewedTopics()
+	out := make([]struct {
+		id    string
+		title string
+	}, len(topics))
+	for i, topic := range topics {
+		out[i] = struct {
+			id    string
+			title string
+		}{id: topic.ID, title: topic.Title}
+	}
+	return out
+}()
 
 func grade4TopicItemKey(question string) string {
 	norm := strings.ReplaceAll(question, "\r\n", "\n")
@@ -305,6 +249,25 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 					"Check that changing the order gives the same sum",
 				},
 				WorkedExample: "There are $5$ blue shells and $4$ amber shells on the shore. How many shells are there altogether?\n\nStart at $5$ and count on $4$ more: $6, 7, 8, 9$.\n\nSo $5 + 4 = 9$. Putting the groups in either order gives the same total: $4 + 5 = 9$.",
+				Assets:        []lessons.Asset{},
+			},
+		},
+	},
+	"arith.sub.single": {
+		ConceptID:        "arith.sub.single",
+		Diagram:          "/diagrams/arithmetic/sub-single-nightfall.svg",
+		DiagramAlt:       "Nine circles in one row numbered 1 to 9. Six blue circles stay and three amber circles are crossed out, showing 9 minus 3 equals 6 and check 6 plus 3 equals 9.",
+		DiagramMaxHeight: 260,
+		KPs: []grade4LessonKP{
+			{
+				Label:   "Subtract single-digit numbers and check with addition",
+				Section: "Subtract single-digit numbers and check with addition",
+				Subgoals: []string{
+					"Start with the whole amount and take away the second number",
+					"Count back or find the missing part that adds back to the start",
+					"Check every difference by adding the two smaller parts",
+				},
+				WorkedExample: "Nine lanterns hang along the pier and $3$ are taken inside. How many stay outside? Could the answer be larger than $9$?\n\nNo — taking away leaves fewer lanterns. Start at $9$ and take away $3$ ($8, 7, 6$): **$9 - 3 = 6$**.\n\n**Addition check:** Subtraction undoes addition, so **$6 + 3 = 9$**. Thinking \"what plus $3$ makes $9$?\" finds the difference cleanly and prevents adding by mistake.",
 				Assets:        []lessons.Asset{},
 			},
 		},

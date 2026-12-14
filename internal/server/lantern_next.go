@@ -1,6 +1,8 @@
 package server
 
 import (
+	"github.com/chuma-beep/mathua/internal/concepts"
+	"github.com/chuma-beep/mathua/internal/mastery"
 	"github.com/chuma-beep/mathua/internal/quiz"
 	"github.com/chuma-beep/mathua/internal/scheduler"
 )
@@ -14,46 +16,23 @@ func (s *Server) studyNext(id string, exclude []string) (scheduler.Recommendatio
 
 type nextChoice func(string, []string) (scheduler.RecommendationResponse, error)
 
-// Off-grade concepts kept out of required Grade 4 recommendations while
-// preserving the native course catalog and flag-off behavior.
-var grade4ExcludedConcepts = []string{
-	"arith.exp.concept",
-	"arith.exp.evaluate",
-	"arith.order_ops.full",
-	"arith.order_ops.nested",
-	"geo.basic.complementary",
-	"geo.basic.vertical",
-	"arith.place.powers_ten",
-	"arith.place.binary",
-	"arith.place.base_five",
-	"arith.place.roman",
-	"arith.place.tally",
-	// Evidenced Stage 1 out-of-scope detours with zero reviewed Grade 4 dependents.
-	"arith.neg.number_line",
-	"arith.factor.square_numbers",
-	"arith.factor.triangular_numbers",
-	"arith.add.regroup_twice",
-	"arith.add.three_addends",
-	"arith.add.word",
-	"arith.money.total",
-	"arith.mult.triple",
-	"arith.mult.word",
-	"arith.mult.lattice",
-	"arith.mult.partial_products",
-	"arith.mult.three_by_two",
-	"arith.mult.three_by_three",
-}
-
 func (s *Server) studyChoice(id string, exclude []string, nextTask nextChoice) (scheduler.RecommendationResponse, error) {
 	effective := exclude
 	if s.grade4 {
-		effective = make([]string, 0, len(exclude)+len(grade4ExcludedConcepts))
-		effective = append(effective, exclude...)
-		effective = append(effective, grade4ExcludedConcepts...)
+		offGrade := concepts.Grade4ExcludedIDs(s.eng.GetDAG())
+		if len(offGrade) > 0 {
+			effective = make([]string, 0, len(exclude)+len(offGrade))
+			effective = append(effective, exclude...)
+			effective = append(effective, offGrade...)
+		}
 	}
 	resp, err := nextTask(id, effective)
 	if err != nil || !s.grade4 || id == "" || resp.Primary == nil {
 		return resp, err
+	}
+	if resp.Primary.ID == "graph" {
+		s.refineGrade4EndState(id, resp.Primary, "")
+		return resp, nil
 	}
 	isWall := func(r scheduler.Recommendation) bool {
 		return r.ConceptID == productConcept && (r.Kind == scheduler.KindLearn || r.Kind == scheduler.KindPractice)
@@ -113,12 +92,38 @@ func (s *Server) studyChoice(id string, exclude []string, nextTask nextChoice) (
 	}
 	next, err := nextTask(id, append(effective, productConcept))
 	if err == nil && next.Primary != nil && next.Primary.ID == "graph" {
-		// Excluding the only available exercise is not evidence of mastery.
-		next.Primary.Badge = "Practice complete for now"
-		next.Primary.Detail = "There isn’t another task ready yet. You can take a break."
-		if page.Step == "pause" {
-			next.Primary.Badge = "A good place to pause"
-		}
+		s.refineGrade4EndState(id, next.Primary, page.Step)
 	}
 	return next, err
+}
+
+// refineGrade4EndState distinguishes genuinely mastering every approved Grade 4
+// topic from temporarily waiting for the next eligible task or daily cap reset.
+func (s *Server) refineGrade4EndState(id string, primary *scheduler.Recommendation, lanternStep string) {
+	if primary == nil || primary.ID != "graph" {
+		return
+	}
+	if concepts.HasGrade4Catalog(s.eng.GetDAG()) {
+		if progress, err := s.eng.GetProgress(id); err == nil {
+			approvedCount := len(concepts.Grade4ReviewedTopics()) + 1
+			masteredInScope := 0
+			for cid, p := range progress {
+				if p != nil && concepts.IsGrade4Approved(cid) && mastery.Status(p.Status) == mastery.StatusMastered {
+					masteredInScope++
+				}
+			}
+			if masteredInScope >= approvedCount {
+				primary.Badge = "Grade 4 course complete"
+				primary.Detail = "Every approved Grade 4 topic is mastered. Come back when spaced reviews are due."
+				return
+			}
+		}
+	}
+	// Excluding the only available exercise or hitting today's practice cap is
+	// not evidence of completing the Grade 4 course.
+	primary.Badge = "Practice complete for now"
+	primary.Detail = "There isn’t another task ready yet. You can take a break."
+	if lanternStep == "pause" {
+		primary.Badge = "A good place to pause"
+	}
 }

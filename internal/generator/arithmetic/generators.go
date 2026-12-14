@@ -301,10 +301,23 @@ func (g *subGen) Generate(ctx generator.GeneratorContext) generator.Problem {
 		bMax = a
 	}
 	b := rand.Intn(bMax-g.minB+1) + g.minB
+	explanation := fmt.Sprintf("%d - %d = %d", a, b, a-b)
+	if ctx.Grade4 && g.minA == 5 && g.maxA == 9 {
+		// Avoid repeating the worked example (9 - 3 = 6) verbatim in Grade 4 practice.
+		for a == 9 && b == 3 {
+			a = rand.Intn(g.maxA-g.minA+1) + g.minA
+			bMax = a - g.minB
+			if bMax < g.minB {
+				bMax = a
+			}
+			b = rand.Intn(bMax-g.minB+1) + g.minB
+		}
+		explanation = fmt.Sprintf("Start at %d and take away %d: %d - %d = %d (check: %d + %d = %d).", a, b, a, b, a-b, a-b, b, a)
+	}
 	return generator.Problem{
 		Question:    fmt.Sprintf("\\(%d - %d = ?\\)", a, b),
 		Answer:      fmt.Sprintf("%d", a-b),
-		Explanation: fmt.Sprintf("%d - %d = %d", a, b, a-b),
+		Explanation: explanation,
 		Facts:       map[string]string{"a": strconv.Itoa(a), "b": strconv.Itoa(b), "diff": strconv.Itoa(a - b)},
 	}
 }

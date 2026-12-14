@@ -36,6 +36,13 @@ var (
 	vcNativeSquareRe  = regexp.MustCompile(`what\s+is\s+(\d+)\^2`)
 	vcNativeTriangRe  = regexp.MustCompile(`(\d+)(?:st|nd|rd|th)\s+triangular\s+number`)
 	vcNativeShareMC   = regexp.MustCompile(`(\d+)\s+(\w+)\s+shared\s+equally\s+among\s+(\d+)\s+(\w+)`)
+	vcNativeGroupMC   = regexp.MustCompile(`(\d+)\s+(\w+)\.\s+we\s+put\s+(\d+)\s+\w+\s+in\s+each\s+(\w+)`)
+	vcNativeFactorMC  = regexp.MustCompile(`which\s+list\s+shows\s+all\s+factors\s+of\s+(\d+)`)
+	vcNativeFacPairMC = regexp.MustCompile(`factor\s+pair\s+of\s+(\d+)`)
+	vcNativeNotFacMC  = regexp.MustCompile(`which\s+number\s+is\s+not\s+a\s+factor\s+of\s+(\d+)`)
+	vcNativeNextTenRe = regexp.MustCompile(`add\s+to\s+(\d+)\s+to\s+reach\s+the\s+next\s+ten`)
+	vcNativeNearDblRe = regexp.MustCompile(`how\s+much\s+more\s+than\s+the\s+double\s+(\d+)\s*\+\s*(\d+)\s+is\s+(\d+)\s*\+\s*(\d+)`)
+	vcNativeEqProdRe  = regexp.MustCompile(`(\d+)\s*(?:×|x)\s*(\d+)\s*=\s*(?:(\d+)\s*(?:×|x)\s*__+|__+\s*(?:×|x)\s*(\d+))`)
 	vcNativeOptionRe  = regexp.MustCompile(`(?m)^([A-D])\)\s*(.+)$`)
 )
 
@@ -70,7 +77,155 @@ func vcPureSolve(conceptID, rawQuestion string) (string, bool) {
 				}
 			}
 		}
+		// Equal-grouping division meaning ("We have N items. We put K items in each row. What does N ÷ K = Q count?").
+		if gm := vcNativeGroupMC.FindStringSubmatch(low); gm != nil && strings.Contains(low, "count") {
+			tot, e1 := strconv.Atoi(gm[1])
+			per, e2 := strconv.Atoi(gm[3])
+			unit := strings.ToLower(gm[4])
+			if e1 == nil && e2 == nil && per > 0 && tot%per == 0 {
+				want := fmt.Sprintf("%d %s", tot/per, unit)
+				for _, om := range vcNativeOptionRe.FindAllStringSubmatch(q, -1) {
+					optLow := strings.ToLower(strings.TrimSpace(om[2]))
+					if (optLow == want || optLow == want+"s") && !strings.Contains(optLow, "per") {
+						return om[1], true
+					}
+				}
+			}
+		}
+		// All-factors multiple choice ("Which list shows ALL factors of N?").
+		if fm := vcNativeFactorMC.FindStringSubmatch(low); fm != nil {
+			n, err := strconv.Atoi(fm[1])
+			if err == nil && n > 0 && n <= 1000 {
+				var want []string
+				for d := 1; d <= n; d++ {
+					if n%d == 0 {
+						want = append(want, strconv.Itoa(d))
+					}
+				}
+				wantKey := strings.Join(want, ",")
+				for _, om := range vcNativeOptionRe.FindAllStringSubmatch(q, -1) {
+					gotNums := vcNativeDigitsRe.FindAllString(om[2], -1)
+					if strings.Join(gotNums, ",") == wantKey {
+						return om[1], true
+					}
+				}
+			}
+		}
+		// Factor-pair multiple choice ("Which pair is a factor pair of N?").
+		if fpm := vcNativeFacPairMC.FindStringSubmatch(low); fpm != nil {
+			n, err := strconv.Atoi(fpm[1])
+			if err == nil && n > 0 {
+				for _, om := range vcNativeOptionRe.FindAllStringSubmatch(q, -1) {
+					nums := vcNativeDigitsRe.FindAllString(om[2], -1)
+					if len(nums) == 2 {
+						a, e1 := strconv.Atoi(nums[0])
+						b, e2 := strconv.Atoi(nums[1])
+						if e1 == nil && e2 == nil && a*b == n {
+							return om[1], true
+						}
+					}
+				}
+			}
+		}
+		// Non-factor multiple choice ("Which number is NOT a factor of N?").
+		if nfm := vcNativeNotFacMC.FindStringSubmatch(low); nfm != nil {
+			n, err := strconv.Atoi(nfm[1])
+			if err == nil && n > 0 {
+				for _, om := range vcNativeOptionRe.FindAllStringSubmatch(q, -1) {
+					if d, derr := strconv.Atoi(strings.TrimSpace(om[2])); derr == nil && d > 0 && n%d != 0 {
+						return om[1], true
+					}
+				}
+			}
+		}
+		// Doubling and halving ("Which expression has the exact same product as A x B by halving one factor and doubling the other?").
+		if strings.Contains(low, "halving one factor and doubling the other") {
+			stem := q
+			if idx := strings.Index(stem, "\nA)"); idx > 0 {
+				stem = stem[:idx]
+			}
+			if mm := vcNativeMulDivRe.FindStringSubmatch(stem); mm != nil {
+				a, e1 := strconv.Atoi(mm[1])
+				b, e2 := strconv.Atoi(mm[3])
+				if e1 == nil && e2 == nil {
+					for _, om := range vcNativeOptionRe.FindAllStringSubmatch(q, -1) {
+						if cm := vcNativeMulDivRe.FindStringSubmatch(om[2]); cm != nil {
+							x, ce1 := strconv.Atoi(cm[1])
+							y, ce2 := strconv.Atoi(cm[3])
+							if ce1 == nil && ce2 == nil && x*y == a*b &&
+								((a%2 == 0 && ((x == a/2 && y == b*2) || (y == a/2 && x == b*2))) ||
+									(b%2 == 0 && ((x == b/2 && y == a*2) || (y == b/2 && x == a*2)))) {
+								return om[1], true
+							}
+						}
+					}
+				}
+			}
+		}
 		return "", false
+	}
+
+	// Equal-grouping numeric division ("We have N items. We put K items in each row. How many rows do we need?").
+	if gm := vcNativeGroupMC.FindStringSubmatch(low); gm != nil && strings.Contains(low, "how many") {
+		tot, e1 := strconv.Atoi(gm[1])
+		per, e2 := strconv.Atoi(gm[3])
+		if e1 == nil && e2 == nil && per > 0 && tot%per == 0 {
+			return strconv.Itoa(tot / per), true
+		}
+	}
+
+	// Near-double difference ("How much more than the double A + B is C + D?").
+	if nd := vcNativeNearDblRe.FindStringSubmatch(low); nd != nil {
+		a, e1 := strconv.Atoi(nd[1])
+		b, e2 := strconv.Atoi(nd[2])
+		c, e3 := strconv.Atoi(nd[3])
+		d, e4 := strconv.Atoi(nd[4])
+		if e1 == nil && e2 == nil && e3 == nil && e4 == nil {
+			return strconv.Itoa((c + d) - (a + b)), true
+		}
+	}
+
+	// Distance to next ten ("How much do you add to N to reach the next ten?").
+	if nm := vcNativeNextTenRe.FindStringSubmatch(low); nm != nil {
+		n, err := strconv.Atoi(nm[1])
+		if err == nil {
+			rem := n % 10
+			if rem == 0 {
+				return "10", true
+			}
+			return strconv.Itoa(10 - rem), true
+		}
+	}
+
+	// Making-ten leftover split ("To add A + B by making the next ten ... What is the leftover part?").
+	if strings.Contains(low, "making the next ten") && strings.Contains(low, "leftover part") {
+		if m := vcNativeAddSubRe.FindStringSubmatch(low); m != nil && (m[2] == "+" || m[2] == "plus") {
+			a, e1 := strconv.Atoi(m[1])
+			b, e2 := strconv.Atoi(m[3])
+			if e1 == nil && e2 == nil {
+				need := 10 - (a % 10)
+				if need == 10 {
+					need = 0
+				}
+				if b >= need {
+					return strconv.Itoa(b - need), true
+				}
+			}
+		}
+	}
+
+	// Missing transformed factor ("Without changing the product, A x B = C x ___" or "A x B = ___ x C").
+	if m := vcNativeEqProdRe.FindStringSubmatch(low); m != nil {
+		a, e1 := strconv.Atoi(m[1])
+		b, e2 := strconv.Atoi(m[2])
+		cs := m[3]
+		if cs == "" {
+			cs = m[4]
+		}
+		c, e3 := strconv.Atoi(cs)
+		if e1 == nil && e2 == nil && e3 == nil && c > 0 && (a*b)%c == 0 {
+			return strconv.Itoa((a * b) / c), true
+		}
 	}
 
 	// Factor lists ("List all factors of N. Answer with numbers separated by commas.").

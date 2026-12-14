@@ -57,6 +57,7 @@ func (r *Registry) SetGrade4(enabled bool) {
 // (such as "generated instance" boilerplate or decimal cross-product fallbacks).
 var grade4GeneratorExplanations = map[string]bool{
 	"arith.add.single":              true,
+	"arith.sub.single":              true,
 	"arith.add.double":              true,
 	"arith.add.carry":               true,
 	"arith.add.triple":              true,

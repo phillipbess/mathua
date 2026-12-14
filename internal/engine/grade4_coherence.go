@@ -34,6 +34,7 @@ var (
 	g4PlaceTensRe        = regexp.MustCompile(`In the number (\d+), what is the value of the digit (\d+)\?`)
 	g4EstPairRe          = regexp.MustCompile(`estimate (\d+)\s*([+\-])\s*(\d+)`)
 	g4SubPairRe          = regexp.MustCompile(`What is (\d+)\s*-\s*(\d+)\?`)
+	g4SubSinglePairRe    = regexp.MustCompile(`(\d+)\s*(?:-|−)\s*(\d+)`)
 	g4MakeTenJumpRe      = regexp.MustCompile(`add to (\d+) to reach the next ten`)
 )
 
@@ -167,7 +168,7 @@ func (e *Engine) grade4GradeAnswer(conceptID, question, expectedAnswer, userAnsw
 	// Block unevaluated arithmetic expressions (defeats numericGrader's evalExpression
 	// copier bypass where typing "5 + 3 * 4" or "68 - 25" verbatim earns credit).
 	switch conceptID {
-	case "arith.order_ops.basic", "arith.sub.double", "arith.ops.making_ten",
+	case "arith.order_ops.basic", "arith.sub.single", "arith.sub.double", "arith.ops.making_ten",
 		"arith.add.missing_addend", "arith.estimate.sum", "arith.time.elapsed",
 		"arith.money.change", "arith.place.tens":
 		if g4ArithOpRe.MatchString(g4CleanMath(ans)) {
@@ -419,7 +420,7 @@ func (e *Engine) answerExplanation(id string, explanation string, result grader.
 		!strings.HasPrefix(result.Feedback, "Mismatch at position ") && !strings.HasPrefix(result.Feedback, "Expected ") {
 		switch id {
 		case "frac.basics.equivalent", "frac.mixed.convert", "arith.dec.intro", "frac.basics.number_line",
-			"arith.place.expanded", "arith.compare.whole", "arith.order_ops.basic", "arith.sub.double",
+			"arith.place.expanded", "arith.compare.whole", "arith.order_ops.basic", "arith.sub.single", "arith.sub.double",
 			"arith.ops.making_ten", "arith.add.missing_addend", "arith.estimate.sum", "arith.time.elapsed",
 			"arith.money.change", "arith.place.tens":
 			return result.Feedback + "\n\n" + explanation
@@ -446,6 +447,23 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 					big, small = small, big
 				}
 				return fmt.Sprintf("Start at %d and count on %d more to check where you land.", big, small)
+			}
+		}
+		return ""
+
+	case "arith.sub.single":
+		sub, err := strconv.Atoi(trimmedAns)
+		exp, errE := strconv.Atoi(strings.TrimSpace(expected))
+		if err == nil && errE == nil {
+			if m := g4SubSinglePairRe.FindStringSubmatch(question); m != nil {
+				a, _ := strconv.Atoi(m[1])
+				b, _ := strconv.Atoi(m[2])
+				if sub == a+b {
+					return fmt.Sprintf("%d adds %d and %d together. Start at %d and take away %d instead.", sub, a, b, a, b)
+				}
+				if sub == exp-1 || sub == exp+1 {
+					return fmt.Sprintf("Start at %d and count back %d to check where you land.", a, b)
+				}
 			}
 		}
 		return ""

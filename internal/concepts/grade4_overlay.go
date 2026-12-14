@@ -1,0 +1,205 @@
+package concepts
+
+import "os"
+
+// Grade4Topic names one reviewed Grade 4 curriculum concept and its canonical title.
+type Grade4Topic struct {
+	ID    string
+	Title string
+}
+
+// grade4LanternConceptID is the flagship Grade 4 multiplication concept.
+const grade4LanternConceptID = "arith.mult.double"
+
+// grade4ReviewedTopics lists every non-Lantern reviewed Grade 4 concept in
+// pedagogical order. Together with arith.mult.double, this is the single source
+// of truth for the approved 64-concept Grade 4 scope.
+var grade4ReviewedTopics = []Grade4Topic{
+	// Batch 1: Lantern Observatory foundation and four-digit addition
+	{"arith.add.single", "Single-digit addition"},
+	{"arith.sub.single", "Single-digit subtraction"},
+	{"arith.add.double", "Two-digit addition"},
+	{"arith.add.carry", "Addition with carrying"},
+	{"arith.add.triple", "Three-digit addition"},
+	{"arith.add.four_digit", "Four-digit addition"},
+	{"arith.mult.concept", "Equal groups and multiplication"},
+	{"arith.mult.2_5_10", "Multiplying by 2, 5 and 10"},
+	{"arith.mult.tables", "Times tables 1 to 12"},
+	// Batch 2: Counting House Complete
+	{"arith.place.hundreds", "Place value to hundreds"},
+	{"arith.place.thousands", "Place value to thousands"},
+	{"arith.place.millions", "Place value to millions"},
+	{"arith.round.hundreds", "Rounding to the nearest hundred"},
+	{"arith.round.thousands", "Rounding to the nearest thousand"},
+	{"arith.sub.borrow", "Subtraction with regrouping"},
+	{"arith.sub.zeros", "Subtracting across zeros"},
+	{"arith.ops.compensation", "Addition by compensation"},
+	{"arith.ops.near_doubles", "Near-double addition"},
+	// Batch 2: Ferry Harbor division
+	{"arith.div.concept", "Division as sharing and grouping"},
+	{"arith.div.basic", "Basic division facts"},
+	{"arith.div.remainder", "Division with remainders"},
+	{"arith.div.interpret_remainder", "Interpreting remainders in context"},
+	{"arith.div.partial_quotients", "Division with partial quotients"},
+	// Batch 3: Fraction Pier
+	{"frac.basics.concept", "Fractions as equal parts"},
+	{"frac.basics.parts", "Numerator and denominator"},
+	{"frac.basics.number_line", "Fractions on the number line"},
+	{"frac.basics.equivalent", "Equivalent fractions"},
+	{"frac.ops.compare", "Comparing fractions"},
+	{"frac.ops.benchmark", "Benchmarking fractions against 1/2"},
+	{"frac.add.same", "Adding fractions with like denominators"},
+	{"frac.sub.same", "Subtracting fractions with like denominators"},
+	{"frac.mixed.convert", "Mixed numbers and improper fractions"},
+	{"frac.mult.whole", "Multiplying a fraction by a whole number"},
+	{"arith.dec.intro", "Tenths and hundredths decimals"},
+	{"arith.dec.compare", "Comparing decimals in hundredths"},
+	// Batch 4: Geometry Dock (Star Compass and Surveyor's Trail)
+	{"geo.basic.points_lines", "Points, lines, rays and segments"},
+	{"geo.basic.angles", "Acute, right, obtuse and straight angles"},
+	{"geo.basic.angle_measure", "Measuring and joining angles"},
+	{"geo.triangle.types", "Classifying triangles"},
+	{"geo.quad.types", "Classifying quadrilaterals"},
+	{"geo.quad.perimeter", "Perimeter of polygons and rectangles"},
+	{"geo.quad.area", "Area of rectangles and squares"},
+	{"geo.transform.symmetry", "Lines of symmetry"},
+	// Batch 5: Clockwork Gardens (Factors, Multiples & Multi-Digit Multiplication)
+	{"arith.factor.even_odd", "Even and odd numbers"},
+	{"arith.factor.find", "Finding factor pairs"},
+	{"arith.factor.multiple", "Multiples vs. factors"},
+	{"arith.factor.prime", "Prime numbers"},
+	{"arith.factor.composite", "Composite numbers"},
+	{"arith.factor.divisibility", "Divisibility rules"},
+	{"arith.mult.area_model", "Area model of multiplication"},
+	{"arith.mult.two_by_two", "Two-digit by two-digit multiplication"},
+	{"arith.ops.doubling_halving", "Doubling and halving"},
+	{"arith.ops.fact_families", "Multiplication and division fact families"},
+	// Batch 6: Counting House & Surveyor's Trail Finale (Place Value, Mental Math, Time & Money)
+	{"arith.place.tens", "Tens and ones place value"},
+	{"arith.place.expanded", "Expanded form of whole numbers"},
+	{"arith.compare.whole", "Comparing and ordering whole numbers"},
+	{"arith.estimate.sum", "Estimating sums and differences"},
+	{"arith.add.missing_addend", "Finding missing addends"},
+	{"arith.ops.making_ten", "Making ten to add mentally"},
+	{"arith.sub.double", "Two-digit subtraction without regrouping"},
+	{"arith.order_ops.basic", "Order of operations with multiplication"},
+	{"arith.time.elapsed", "Elapsed time across the hour"},
+	{"arith.money.change", "Counting up to make change"},
+}
+
+var grade4ApprovedTitles = func() map[string]string {
+	m := make(map[string]string, len(grade4ReviewedTopics)+1)
+	m[grade4LanternConceptID] = "Two-digit multiplication"
+	for _, topic := range grade4ReviewedTopics {
+		m[topic.ID] = topic.Title
+	}
+	return m
+}()
+
+type grade4PrereqOverride struct {
+	prerequisites    []string
+	keyPrerequisites []string
+	encompasses      []string
+}
+
+// Teacher-approved Grade 4 prerequisite repairs so every approved Grade 4 topic
+// is reachable through age-appropriate fourth-grade mathematics without
+// middle-school or high-school dependencies (MATHUA_GRADE4=1 only).
+var grade4PrereqOverrides = map[string]grade4PrereqOverride{
+	"arith.div.partial_quotients": {
+		prerequisites:    []string{"arith.div.remainder", "arith.sub.borrow", "arith.mult.double"},
+		keyPrerequisites: []string{"arith.div.remainder", "arith.sub.borrow", "arith.mult.double"},
+		encompasses:      []string{"arith.div.remainder", "arith.sub.borrow"},
+	},
+	"frac.mult.whole": {
+		prerequisites:    []string{"frac.add.same", "frac.basics.equivalent", "arith.mult.tables"},
+		keyPrerequisites: []string{"frac.add.same", "arith.mult.tables"},
+		encompasses:      []string{"frac.add.same", "frac.basics.parts"},
+	},
+	"geo.transform.symmetry": {
+		prerequisites:    []string{"geo.triangle.types", "geo.quad.types"},
+		keyPrerequisites: []string{"geo.triangle.types", "geo.quad.types"},
+		encompasses:      []string{"geo.triangle.types", "geo.quad.types"},
+	},
+	"arith.ops.compensation": {
+		prerequisites:    []string{"arith.add.double", "arith.sub.single", "arith.ops.making_ten"},
+		keyPrerequisites: []string{"arith.add.double", "arith.sub.single", "arith.ops.making_ten"},
+	},
+}
+
+// Grade4ReviewedTopics returns a fresh copy of the 63 reviewed non-Lantern Grade 4 topics.
+func Grade4ReviewedTopics() []Grade4Topic {
+	out := make([]Grade4Topic, len(grade4ReviewedTopics))
+	copy(out, grade4ReviewedTopics)
+	return out
+}
+
+// IsGrade4Approved reports whether id belongs to the approved 64-concept Grade 4 scope.
+func IsGrade4Approved(id string) bool {
+	_, ok := grade4ApprovedTitles[id]
+	return ok
+}
+
+// HasGrade4Catalog reports whether d contains the full Mathua Grade 4 catalog
+// rather than a small unit-test fixture DAG.
+func HasGrade4Catalog(d *DAG) bool {
+	return d != nil && d.Concept(grade4LanternConceptID) != nil && d.Concept("arith.sub.single") != nil
+}
+
+// Grade4ExcludedIDs returns every concept ID in d that lies outside the approved
+// Grade 4 scope. It returns nil on small test fixture DAGs that do not hold the
+// full catalog.
+func Grade4ExcludedIDs(d *DAG) []string {
+	if !HasGrade4Catalog(d) {
+		return nil
+	}
+	order := d.Order()
+	out := make([]string, 0, len(order))
+	for _, c := range order {
+		if !IsGrade4Approved(c.ID) {
+			out = append(out, c.ID)
+		}
+	}
+	return out
+}
+
+func grade4OverlayEnabled() bool {
+	return os.Getenv("MATHUA_GRADE4") == "1"
+}
+
+func applyGrade4Overlay(raw []Concept) {
+	idx := make(map[string]*Concept, len(raw))
+	for i := range raw {
+		idx[raw[i].ID] = &raw[i]
+	}
+	// Only apply when the full catalog is present; small fixture dirs stay untouched.
+	if idx[grade4LanternConceptID] == nil || idx["arith.sub.single"] == nil {
+		return
+	}
+	for id, title := range grade4ApprovedTitles {
+		if c := idx[id]; c != nil {
+			c.Label = title
+		}
+	}
+	for id, ov := range grade4PrereqOverrides {
+		c := idx[id]
+		if c == nil {
+			continue
+		}
+		allPresent := true
+		for _, dep := range ov.prerequisites {
+			if idx[dep] == nil {
+				allPresent = false
+				break
+			}
+		}
+		if !allPresent {
+			continue
+		}
+		c.Prerequisites = append([]string(nil), ov.prerequisites...)
+		c.KeyPrerequisites = append([]string(nil), ov.keyPrerequisites...)
+		if ov.encompasses != nil {
+			c.Encompasses = append([]string(nil), ov.encompasses...)
+		}
+	}
+}

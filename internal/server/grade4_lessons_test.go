@@ -25,6 +25,7 @@ func TestGrade4Batch1Lessons(t *testing.T) {
 	}{
 		{"arith.add.four_digit", "4{,}175", "add-four-digit-nightfall.svg"},
 		{"arith.add.single", "5 + 4 = 9", "add-single-nightfall.svg"},
+		{"arith.sub.single", "9 - 3 = 6", "sub-single-nightfall.svg"},
 		{"arith.add.double", "24 + 31 = 55", "add-double-nightfall.svg"},
 		{"arith.add.carry", "27 + 36 = 63", "add-carry-nightfall.svg"},
 		{"arith.add.triple", "246 + 378 = 624", "add-triple-nightfall.svg"},
@@ -322,8 +323,8 @@ func TestGrade4TopicCoverage(t *testing.T) {
 	if byID["arith.div.concept"].Status != "untested" || byID["arith.place.millions"].Status != "untested" || byID["frac.basics.equivalent"].Status != "untested" || byID["arith.dec.compare"].Status != "untested" || byID["geo.basic.points_lines"].Status != "untested" || byID["geo.transform.symmetry"].Status != "untested" || byID["arith.factor.prime"].Status != "untested" || byID["arith.ops.fact_families"].Status != "untested" || byID["arith.place.expanded"].Status != "untested" || byID["arith.time.elapsed"].Status != "untested" || byID["arith.money.change"].Status != "untested" {
 		t.Fatalf("batch 2/3/4/5/6 topic coverage entries missing: div=%+v millions=%+v equiv=%+v dec=%+v geo=%+v sym=%+v prime=%+v ff=%+v exp=%+v time=%+v money=%+v", byID["arith.div.concept"], byID["arith.place.millions"], byID["frac.basics.equivalent"], byID["arith.dec.compare"], byID["geo.basic.points_lines"], byID["geo.transform.symmetry"], byID["arith.factor.prime"], byID["arith.ops.fact_families"], byID["arith.place.expanded"], byID["arith.time.elapsed"], byID["arith.money.change"])
 	}
-	if len(got) != 62 {
-		t.Fatalf("expected 62 reviewed topics across Batches 1 to 6, got %d", len(got))
+	if len(got) != 63 {
+		t.Fatalf("expected 63 reviewed non-Lantern topics across Batches 1 to 6 plus single-digit subtraction, got %d", len(got))
 	}
 }
 

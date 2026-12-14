@@ -2,11 +2,21 @@ package server
 
 import (
 	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/chuma-beep/mathua/internal/auth"
+	"github.com/chuma-beep/mathua/internal/concepts"
+	"github.com/chuma-beep/mathua/internal/engine"
+	"github.com/chuma-beep/mathua/internal/generator"
+	"github.com/chuma-beep/mathua/internal/generator/arithmetic"
+	"github.com/chuma-beep/mathua/internal/mastery"
 	"github.com/chuma-beep/mathua/internal/quiz"
 	"github.com/chuma-beep/mathua/internal/scheduler"
 	"github.com/chuma-beep/mathua/internal/storage"
@@ -286,7 +296,7 @@ func TestGrade4WeeklyAutomaticCorrectionWording(t *testing.T) {
 
 func TestGrade4ExcludedOffGradeConcepts(t *testing.T) {
 	for _, enabled := range []bool{false, true} {
-		h, _ := durableFixture(t, enabled)
+		h, _ := durableFixture(t, true)
 		h.app.grade4 = enabled
 		u := h.profile(t, enabled)
 		var captured []string
@@ -300,17 +310,391 @@ func TestGrade4ExcludedOffGradeConcepts(t *testing.T) {
 		if len(captured) < 1 || captured[0] != "caller.keep" {
 			t.Fatalf("caller exclude lost: %v", captured)
 		}
-		hasTally := false
-		for _, id := range captured {
-			if id == "arith.place.tally" {
-				hasTally = true
+		if !enabled {
+			if len(captured) != 1 {
+				t.Fatalf("flag-off must keep caller exclude unchanged, got %d items", len(captured))
+			}
+			continue
+		}
+		excludedSet := make(map[string]bool, len(captured))
+		for _, id := range captured[1:] {
+			excludedSet[id] = true
+			if concepts.IsGrade4Approved(id) {
+				t.Fatalf("approved Grade 4 concept %q was excluded", id)
 			}
 		}
-		if enabled && (len(captured) != 1+len(grade4ExcludedConcepts) || !hasTally) {
-			t.Fatalf("expected all %d off-grade concepts excluded when enabled, got %v", len(grade4ExcludedConcepts), captured)
+		for _, offGrade := range []string{"arith.place.tally", "arith.neg.number_line", "arith.exp.concept", "arith.div.long", "frac.ops.mult", "geo.transform.dilation"} {
+			if !excludedSet[offGrade] {
+				t.Fatalf("expected off-grade concept %q to be excluded", offGrade)
+			}
 		}
-		if !enabled && len(captured) != 1 {
-			t.Fatalf("flag-off must keep caller exclude unchanged, got %v", captured)
+		wantOffGrade := len(h.app.eng.GetDAG().Order()) - (len(concepts.Grade4ReviewedTopics()) + 1)
+		if len(captured) != 1+wantOffGrade {
+			t.Fatalf("expected 1 + %d off-grade exclusions, got %d", wantOffGrade, len(captured))
 		}
+	}
+}
+
+func TestGrade4ScopePreservesOutOfScopeHistory(t *testing.T) {
+	dbPath := filepath.Join(t.TempDir(), "returning.db")
+	h := openRestartHost(t, dbPath, true)
+	u := h.profile(t, true)
+	now := time.Now().UTC()
+	pastDue := now.Add(-48 * time.Hour)
+	masteredAt := now.Add(-14 * 24 * time.Hour)
+
+	// Seed prior out-of-scope history on a returning learner:
+	// 1. arith.neg.number_line mastered and overdue for spaced review.
+	// 2. arith.exp.concept practicing with high weakness and earned quiz XP.
+	// 3. arith.add.single practiced once so Grade 4 has a valid in-scope candidate.
+	seedProgress := []*storage.ConceptProgress{
+		{
+			StudentID:      u.ID,
+			ConceptID:      "arith.neg.number_line",
+			Status:         string(mastery.StatusMastered),
+			Streak:         10,
+			Attempts:       10,
+			MasteredAt:     &masteredAt,
+			LastAttempted:  &masteredAt,
+			LastReviewed:   &masteredAt,
+			NextReviewDue:  &pastDue,
+			SM2EFactor:     2.5,
+			SM2Interval:    7,
+			SM2Repetitions: 2,
+		},
+		{
+			StudentID:     u.ID,
+			ConceptID:     "arith.exp.concept",
+			Status:        string(mastery.StatusLearning),
+			Streak:        1,
+			Attempts:      4,
+			WeaknessScore: 0.9,
+			LastAttempted: &pastDue,
+			SM2EFactor:    2.5,
+		},
+		{
+			StudentID:     u.ID,
+			ConceptID:     "arith.add.single",
+			Status:        string(mastery.StatusLearning),
+			Streak:        1,
+			Attempts:      1,
+			WeaknessScore: 0.2,
+			LastAttempted: &pastDue,
+			SM2EFactor:    2.5,
+		},
+	}
+	for _, p := range seedProgress {
+		if err := h.db.UpsertProgress(p); err != nil {
+			t.Fatal(err)
+		}
+	}
+	priorSess, err := h.db.CreateSession(u.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.db.RecordAttempt(storage.AttemptEntry{
+		StudentID: u.ID, ConceptID: "arith.neg.number_line", Question: "plot -3", Answer: "-3",
+		Correct: true, Source: "practice", SessionID: priorSess.ID, Timestamp: pastDue,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.db.RecordAttempt(storage.AttemptEntry{
+		StudentID: u.ID, ConceptID: "arith.exp.concept", Question: "2^3 = ?", Answer: "8",
+		Correct: true, Source: "practice", SessionID: priorSess.ID, Timestamp: pastDue,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.db.AwardXP(u.ID, engine.QuizGateXP, "test", "seed"); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.db.SetDiagnosticCompleted(u.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	assertGrade4Clean := func(host *restartHost, phase string) {
+		t.Helper()
+		rec, err := host.app.studyNext(u.ID, nil)
+		if err != nil {
+			t.Fatalf("%s studyNext: %v", phase, err)
+		}
+		if rec.Primary != nil && rec.Primary.ConceptID != "" && !concepts.IsGrade4Approved(rec.Primary.ConceptID) {
+			t.Fatalf("%s primary leaked off-grade concept %q", phase, rec.Primary.ConceptID)
+		}
+		for _, alt := range rec.Alternatives {
+			if alt.ConceptID != "" && !concepts.IsGrade4Approved(alt.ConceptID) {
+				t.Fatalf("%s alternative leaked off-grade concept %q", phase, alt.ConceptID)
+			}
+		}
+		dueCount, err := host.app.eng.ReviewsDue(u.ID)
+		if err != nil {
+			t.Fatalf("%s ReviewsDue: %v", phase, err)
+		}
+		if dueCount != 0 {
+			t.Fatalf("%s expected 0 Grade 4 reviews due (off-grade ignored), got %d", phase, dueCount)
+		}
+		revQ, err := host.app.eng.NextReviewQuestion("rev-"+phase, u.ID)
+		if err != nil {
+			t.Fatalf("%s NextReviewQuestion: %v", phase, err)
+		}
+		if revQ != nil {
+			t.Fatalf("%s expected nil Grade 4 review question, got %q", phase, revQ.ConceptID)
+		}
+		// Start routine mastery quiz via HTTP and verify off-grade arith.exp.concept is never pulled.
+		req := httptest.NewRequest(http.MethodPost, "/api/quiz/session", strings.NewReader(`{}`))
+		req.Header.Set("Authorization", "Bearer "+u.Token)
+		req.Header.Set("Content-Type", "application/json")
+		w := httptest.NewRecorder()
+		host.mux.ServeHTTP(w, req)
+		if w.Code != http.StatusOK {
+			t.Fatalf("%s POST /api/quiz/session expected 200, got %d: %s", phase, w.Code, w.Body.String())
+		}
+		var body map[string]any
+		if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
+			t.Fatalf("%s decode quiz session: %v", phase, err)
+		}
+		cid, _ := body["concept_id"].(string)
+		if cid == "" || !concepts.IsGrade4Approved(cid) || cid == "arith.exp.concept" {
+			t.Fatalf("%s quiz session returned invalid or off-grade concept %q (body=%s)", phase, cid, w.Body.String())
+		}
+		// Verify saved out-of-scope progress and attempts remain intact in SQLite.
+		negProg, err := host.db.GetProgress(u.ID, "arith.neg.number_line")
+		if err != nil || negProg == nil || negProg.Status != string(mastery.StatusMastered) {
+			t.Fatalf("%s lost saved out-of-scope progress: %+v err=%v", phase, negProg, err)
+		}
+		atts, err := host.db.GetAttemptsForStudent(u.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		foundNeg, foundExp := false, false
+		for _, a := range atts {
+			if a.ConceptID == "arith.neg.number_line" {
+				foundNeg = true
+			}
+			if a.ConceptID == "arith.exp.concept" {
+				foundExp = true
+			}
+		}
+		if !foundNeg || !foundExp {
+			t.Fatalf("%s lost saved out-of-scope attempts: neg=%v exp=%v", phase, foundNeg, foundExp)
+		}
+	}
+
+	assertGrade4Clean(h, "initial")
+	h.db.Close()
+
+	// Reopen on a fresh Grade 4 server instance to prove scope survives restart.
+	h2 := openRestartHost(t, dbPath, true)
+	defer h2.db.Close()
+	assertGrade4Clean(h2, "after-restart")
+
+	// Verify flag-off behavior still sees the saved out-of-scope review natively.
+	t.Setenv("MATHUA_GRADE4", "")
+	offDAG, err := concepts.LoadDir("../../data/concepts")
+	if err != nil {
+		t.Fatal(err)
+	}
+	offReg := generator.NewRegistry()
+	arithmetic.Register(offReg)
+	offEng := engine.New(h2.db, offDAG, offReg, nil, nil)
+	_ = New(offEng, h2.db, auth.New(h2.db))
+	offDue, err := offEng.ReviewsDueReadOnly(u.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if offDue != 1 {
+		t.Fatalf("flag-off must preserve native review count for saved out-of-scope concept, got %d", offDue)
+	}
+}
+
+func TestGrade4PropagateWeaknessDoesNotLoopRepairedMasteredPrereq(t *testing.T) {
+	t1 := time.Now().UTC().Add(-48 * time.Hour)
+	t2 := time.Now().UTC().Add(-24 * time.Hour)
+	t3 := time.Now().UTC().Add(-1 * time.Hour)
+
+	t.Run("flag on protects mastered prerequisite repaired after downstream miss", func(t *testing.T) {
+		h, _ := durableFixture(t, true)
+		u := h.profile(t, true)
+		if err := h.db.UpsertProgress(&storage.ConceptProgress{
+			StudentID: u.ID, ConceptID: productConcept, Status: string(mastery.StatusUnseen),
+			WeaknessScore: 0.8, PlacementSeeded: true, LastAttempted: &t1, SM2EFactor: 2.5,
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if err := h.db.UpsertProgress(&storage.ConceptProgress{
+			StudentID: u.ID, ConceptID: "arith.add.carry", Status: string(mastery.StatusMastered),
+			Streak: 8, Attempts: 8, WeaknessScore: 0.0, MasteredAt: &t2, LastAttempted: &t2, SM2EFactor: 2.5,
+		}); err != nil {
+			t.Fatal(err)
+		}
+		h.app.eng.PropagateWeakness(u.ID)
+		got, err := h.db.GetProgress(u.ID, "arith.add.carry")
+		if err != nil || got == nil {
+			t.Fatal(err)
+		}
+		if got.WeaknessScore >= 0.35 {
+			t.Fatalf("repaired mastered prerequisite was re-flagged for remediation: weakness=%.3f", got.WeaknessScore)
+		}
+
+		// A fresh downstream struggle AFTER prerequisite mastery must propagate again.
+		if err := h.db.UpsertProgress(&storage.ConceptProgress{
+			StudentID: u.ID, ConceptID: productConcept, Status: string(mastery.StatusLearning),
+			Attempts: 1, WeaknessScore: 0.8, LastAttempted: &t3, SM2EFactor: 2.5,
+		}); err != nil {
+			t.Fatal(err)
+		}
+		h.app.eng.PropagateWeakness(u.ID)
+		got2, err := h.db.GetProgress(u.ID, "arith.add.carry")
+		if err != nil || got2 == nil {
+			t.Fatal(err)
+		}
+		if got2.WeaknessScore < 0.35 {
+			t.Fatalf("fresh downstream struggle should propagate to prerequisite, got weakness=%.3f", got2.WeaknessScore)
+		}
+	})
+
+	t.Run("flag off keeps upstream backward propagation unchanged", func(t *testing.T) {
+		t.Setenv("MATHUA_GRADE4", "")
+		dag, err := concepts.LoadDir("../../data/concepts")
+		if err != nil {
+			t.Fatal(err)
+		}
+		db, err := storage.NewSQLiteStore(":memory:")
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { db.Close() })
+		st, err := db.CreateStudent("off")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := db.UpsertProgress(&storage.ConceptProgress{
+			StudentID: st.ID, ConceptID: productConcept, Status: string(mastery.StatusUnseen),
+			WeaknessScore: 0.8, LastAttempted: &t1, SM2EFactor: 2.5,
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if err := db.UpsertProgress(&storage.ConceptProgress{
+			StudentID: st.ID, ConceptID: "arith.add.carry", Status: string(mastery.StatusMastered),
+			Streak: 8, Attempts: 8, WeaknessScore: 0.0, MasteredAt: &t2, LastAttempted: &t2, SM2EFactor: 2.5,
+		}); err != nil {
+			t.Fatal(err)
+		}
+		reg := generator.NewRegistry()
+		arithmetic.Register(reg)
+		eng := engine.New(db, dag, reg, nil, nil)
+		eng.PropagateWeakness(st.ID)
+		got, err := db.GetProgress(st.ID, "arith.add.carry")
+		if err != nil || got == nil {
+			t.Fatal(err)
+		}
+		if got.WeaknessScore < 0.39 {
+			t.Fatalf("flag-off must preserve upstream propagation (expected ~0.4), got %.3f", got.WeaknessScore)
+		}
+	})
+}
+
+func TestGrade4SubSingleCoherenceAndExplanation(t *testing.T) {
+	h, _ := durableFixture(t, true)
+	h.app.eng.GetGeneratorRegistry().SetGrade4(true)
+	u := h.profile(t, true)
+	// Unlock arith.sub.single via its prerequisite arith.add.single.
+	if err := h.db.UpsertProgress(&storage.ConceptProgress{
+		StudentID: u.ID, ConceptID: "arith.add.single", Status: string(mastery.StatusMastered),
+		Streak: 10, Attempts: 10, SM2EFactor: 2.5,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	req := httptest.NewRequest(http.MethodGet, "/api/lessons/arith.sub.single/practice?count=1&kp_ordinal=1", nil)
+	req.Header.Set("Authorization", "Bearer "+u.Token)
+	w := httptest.NewRecorder()
+	h.mux.ServeHTTP(w, req)
+	if w.Code != http.StatusOK {
+		t.Fatalf("practice fetch failed %d: %s", w.Code, w.Body.String())
+	}
+	var pBody struct {
+		Questions []struct {
+			Question string `json:"question"`
+		} `json:"questions"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &pBody); err != nil || len(pBody.Questions) == 0 {
+		t.Fatalf("decode practice question: %v (%s)", err, w.Body.String())
+	}
+	qText := pBody.Questions[0].Question
+	re := regexp.MustCompile(`(\d+)\s*-\s*(\d+)`)
+	m := re.FindStringSubmatch(qText)
+	if m == nil {
+		t.Fatalf("unexpected arith.sub.single prompt %q", qText)
+	}
+	if m[1] == "9" && m[2] == "3" {
+		t.Fatalf("worked example 9 - 3 leaked into Grade 4 practice: %q", qText)
+	}
+	// 1. Copier guard: submitting "a - b" verbatim must fail with single-number cue.
+	copierPayload, _ := json.Marshal(map[string]any{
+		"concept_id": "arith.sub.single", "question": qText, "answer": m[1] + " - " + m[2], "elapsed": 4.0, "submission_id": "sub-copier",
+	})
+	reqC := httptest.NewRequest(http.MethodPost, "/api/study/answer", strings.NewReader(string(copierPayload)))
+	reqC.Header.Set("Authorization", "Bearer "+u.Token)
+	reqC.Header.Set("Content-Type", "application/json")
+	wC := httptest.NewRecorder()
+	h.mux.ServeHTTP(wC, reqC)
+	if wC.Code != http.StatusOK {
+		t.Fatalf("copier submit failed %d: %s", wC.Code, wC.Body.String())
+	}
+	var resC map[string]any
+	if err := json.Unmarshal(wC.Body.Bytes(), &resC); err != nil {
+		t.Fatal(err)
+	}
+	if ok, _ := resC["correct"].(bool); ok {
+		t.Fatalf("unevaluated expression %q was credited on arith.sub.single: %s", m[1]+" - "+m[2], wC.Body.String())
+	}
+	expStr, _ := resC["explanation"].(string)
+	if !strings.Contains(expStr, "Finish the calculation to write one single number.") || !strings.Contains(expStr, "check:") {
+		t.Fatalf("expected copier cue + inverse-addition check in explanation, got %q", expStr)
+	}
+
+	// 2. Adding-instead-of-subtracting misconception gets targeted diagnosis.
+	aNum, _ := strconv.Atoi(m[1])
+	bNum, _ := strconv.Atoi(m[2])
+	addPayload, _ := json.Marshal(map[string]any{
+		"concept_id": "arith.sub.single", "question": qText, "answer": strconv.Itoa(aNum + bNum), "elapsed": 4.0, "submission_id": "sub-add",
+	})
+	reqA := httptest.NewRequest(http.MethodPost, "/api/study/answer", strings.NewReader(string(addPayload)))
+	reqA.Header.Set("Authorization", "Bearer "+u.Token)
+	reqA.Header.Set("Content-Type", "application/json")
+	wA := httptest.NewRecorder()
+	h.mux.ServeHTTP(wA, reqA)
+	if wA.Code != http.StatusOK {
+		t.Fatalf("misconception submit failed %d: %s", wA.Code, wA.Body.String())
+	}
+	var resA map[string]any
+	if err := json.Unmarshal(wA.Body.Bytes(), &resA); err != nil {
+		t.Fatal(err)
+	}
+	if ok, _ := resA["correct"].(bool); ok {
+		t.Fatalf("sum answer %d was credited on subtraction %q", aNum+bNum, qText)
+	}
+	diagStr, _ := resA["diagnosis"].(string)
+	if !strings.Contains(diagStr, "adds") || !strings.Contains(diagStr, "take away") {
+		t.Fatalf("expected targeted adding-instead-of-subtracting diagnosis, got %q", diagStr)
+	}
+
+	// 3. Exact difference passes with inverse-addition check in explanation.
+	okPayload, _ := json.Marshal(map[string]any{
+		"concept_id": "arith.sub.single", "question": qText, "answer": strconv.Itoa(aNum - bNum), "elapsed": 4.0, "submission_id": "sub-ok",
+	})
+	reqOK := httptest.NewRequest(http.MethodPost, "/api/study/answer", strings.NewReader(string(okPayload)))
+	reqOK.Header.Set("Authorization", "Bearer "+u.Token)
+	reqOK.Header.Set("Content-Type", "application/json")
+	wOK := httptest.NewRecorder()
+	h.mux.ServeHTTP(wOK, reqOK)
+	if wOK.Code != http.StatusOK {
+		t.Fatalf("correct submit failed %d: %s", wOK.Code, wOK.Body.String())
+	}
+	var resOK map[string]any
+	if err := json.Unmarshal(wOK.Body.Bytes(), &resOK); err != nil {
+		t.Fatal(err)
+	}
+	if ok, _ := resOK["correct"].(bool); !ok {
+		t.Fatalf("correct difference %d rejected on %q: %s", aNum-bNum, qText, wOK.Body.String())
 	}
 }

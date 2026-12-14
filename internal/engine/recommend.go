@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/chuma-beep/mathua/internal/concepts"
 	"github.com/chuma-beep/mathua/internal/fire"
 	"github.com/chuma-beep/mathua/internal/mastery"
 	"github.com/chuma-beep/mathua/internal/scheduler"
@@ -246,6 +247,21 @@ func (e *Engine) ReviewsDue(studentID string) (int, error) {
 	return e.ReviewsDueReadOnly(studentID)
 }
 
+// filterGrade4ReviewSnapshots limits due-review counting and serving to the
+// approved Grade 4 scope when MATHUA_GRADE4=1 is active on the full catalog.
+// Stored progress and attempt history for any prior out-of-scope work remain
+// untouched in storage.
+func (e *Engine) filterGrade4ReviewSnapshots(snapshots map[string]*scheduler.ConceptSnapshot) {
+	if !e.grade4 || !concepts.HasGrade4Catalog(e.dag) {
+		return
+	}
+	for cid := range snapshots {
+		if !concepts.IsGrade4Approved(cid) {
+			delete(snapshots, cid)
+		}
+	}
+}
+
 // ReviewsDueReadOnly is ReviewsDue without the implicit-review write path. It
 // loads progress and asks the scheduler, but never mutates progress, due dates
 // or any other learning state. Notification generation uses this method so a
@@ -260,6 +276,7 @@ func (e *Engine) ReviewsDueReadOnly(studentID string) (int, error) {
 	// review, so the profile advertised work and /review answered "All caught
 	// up". The scheduler owns the definition, and DueReviewCount reuses it.
 	snapshots := e.conceptSnapshotsFrom(studentID, progress)
+	e.filterGrade4ReviewSnapshots(snapshots)
 	return scheduler.New(e.dag).DueReviewCount(snapshots, time.Now().UTC()), nil
 }
 
@@ -434,6 +451,23 @@ func (e *Engine) recommendNext(studentID string, exclude []string, dueCount func
 		}
 	}
 
+	effectiveExclude := exclude
+	if e.grade4 && concepts.HasGrade4Catalog(e.dag) {
+		offGrade := concepts.Grade4ExcludedIDs(e.dag)
+		effectiveExclude = make([]string, 0, len(exclude)+len(offGrade))
+		effectiveExclude = append(effectiveExclude, exclude...)
+		effectiveExclude = append(effectiveExclude, offGrade...)
+		if len(remQueue) > 0 {
+			filtered := make([]string, 0, len(remQueue))
+			for _, cid := range remQueue {
+				if concepts.IsGrade4Approved(cid) {
+					filtered = append(filtered, cid)
+				}
+			}
+			remQueue = filtered
+		}
+	}
+
 	return scheduler.New(e.dag).Recommend(scheduler.RecommendInput{
 		Snapshots:           snapshots,
 		Now:                 time.Now(),
@@ -442,7 +476,7 @@ func (e *Engine) recommendNext(studentID string, exclude []string, dueCount func
 		QuizDue:             quizDue,
 		ConceptsMastered:    mastered,
 		AttemptedDays:       len(attemptedDays),
-		ExcludeConceptIds:   exclude,
+		ExcludeConceptIds:   effectiveExclude,
 		DiagnosticCompleted: diagnosticCompleted,
 		KeyPrerequisites:    remQueue,
 		RemedialConcepts:    remQueue,

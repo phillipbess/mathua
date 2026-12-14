@@ -988,6 +988,7 @@ func (e *Engine) NextReviewQuestion(sessionID, studentID string) (*Question, err
 		return nil, fmt.Errorf("load progress: %w", err)
 	}
 	snapshots := e.conceptSnapshotsFrom(studentID, progress)
+	e.filterGrade4ReviewSnapshots(snapshots)
 
 	e.mu.Lock()
 	defer e.mu.Unlock()
@@ -2822,6 +2823,9 @@ func (e *Engine) timedQuizCandidateWeakness(studentID string, progress map[strin
 	now := time.Now()
 	out := make(map[string]float64, len(progress))
 	for _, c := range e.dag.Order() {
+		if e.grade4 && concepts.HasGrade4Catalog(e.dag) && !concepts.IsGrade4Approved(c.ID) {
+			continue
+		}
 		p := progress[c.ID]
 		if p == nil || p.Status == string(mastery.StatusUnseen) {
 			continue
@@ -3670,6 +3674,9 @@ func (e *Engine) quizCandidateWeakness(studentID string, progress map[string]*st
 	now := time.Now()
 	out := make(map[string]float64, len(progress))
 	for _, c := range e.dag.Order() {
+		if e.grade4 && concepts.HasGrade4Catalog(e.dag) && !concepts.IsGrade4Approved(c.ID) {
+			continue
+		}
 		p := progress[c.ID]
 		if p == nil || p.Status == string(mastery.StatusUnseen) {
 			continue
@@ -3773,7 +3780,19 @@ func (e *Engine) propagateWeakness(studentID string) error {
 			}
 		}
 		if w > 0.4 {
+			src := progress[cid]
 			for _, prereq := range e.dag.PrereqsOf(cid) {
+				if e.grade4 {
+					// Once a prerequisite has been practiced and mastered after the
+					// downstream struggle, do not re-stamp stale weakness back onto
+					// it and trap the learner in a remediation loop.
+					if pp := progress[prereq.ID]; pp != nil &&
+						mastery.Status(pp.Status) == mastery.StatusMastered &&
+						pp.Attempts > 0 && pp.LastAttempted != nil &&
+						(src == nil || src.LastAttempted == nil || pp.LastAttempted.After(*src.LastAttempted)) {
+						continue
+					}
+				}
 				newW := w * 0.5
 				if current := weakness[prereq.ID]; current < newW && targetWeakness[prereq.ID] < newW {
 					targetWeakness[prereq.ID] = newW

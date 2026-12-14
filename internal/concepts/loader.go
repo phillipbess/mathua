@@ -56,6 +56,9 @@ func LoadDir(dir string) (*DAG, error) {
 	if err := mergeKnowledgePoints(dir, raw); err != nil {
 		return nil, err
 	}
+	if grade4OverlayEnabled() {
+		applyGrade4Overlay(raw)
+	}
 	// Density is enforced in one place only, by validate(). A second copy here
 	// measured in-degree as len(Prerequisites) while validate() measures
 	// len(Prerequisites)+len(Encompasses), so two gates could disagree about the
