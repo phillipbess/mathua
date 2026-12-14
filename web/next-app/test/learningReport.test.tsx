@@ -254,6 +254,40 @@ describe('local learning report', () => {
     expect(click).toHaveBeenCalledTimes(1)
   })
 
+  it('clarifies Lantern scope and surfaces other reviewed Grade 4 topics in the opening summary', async () => {
+    const { createObjectURL, click } = mockSave()
+    const payload = {
+      controls: {},
+      dimensions: [{ dimension: 'calculation', status: 'unknown', attempts: 0, helped: 0, corrections: 0 }],
+      weekly: {
+        ...recent,
+        independent: 0,
+        correct: 0,
+        helped: 0,
+        corrections: 0,
+        retention: { state: 'waiting', summary: 'There is no delayed result on record yet.' },
+        next: 'Review “Subtracting across zeros”.',
+      },
+      topics: [
+        { concept_id: 'arith.place.hundreds', title: 'Place value to hundreds', status: 'demonstrated', independent: 3, correct: 3, practice: 0, placement: 0, date: '2026-12-13' },
+        { concept_id: 'arith.sub.zeros', title: 'Subtracting across zeros', status: 'mixed', independent: 5, correct: 3, recent_streak: 3, practice: 2, placement: 0, date: '2026-12-13' },
+      ],
+    }
+    await open(payload)
+    const area = screen.getByRole('region', { name: 'Learning summary' })
+    expect(area).toHaveTextContent('No independent checks in Two-digit multiplication during this period.')
+    expect(area).toHaveTextContent('2 other reviewed Grade 4 topics have independent checks below.')
+    expect(area).toHaveTextContent('Other reviewed Grade 4 topics demonstrated: Place value to hundreds (3/3).')
+    expect(area).toHaveTextContent('Other reviewed Grade 4 topics needing checks: Subtracting across zeros — mixed results · needs consistent checks (3/5, latest 3 correct).')
+    expect(area).not.toHaveTextContent(recent.ask)
+    fetchReport.mockResolvedValueOnce(Response.json(payload))
+    fireEvent.click(screen.getByRole('button', { name: 'Download report' }))
+    await waitFor(() => expect(click).toHaveBeenCalledTimes(1))
+    const html = await readBlob(createObjectURL.mock.calls[0][0])
+    expect(html).toContain('Other reviewed Grade 4 topics demonstrated: Place value to hundreds (3/3).')
+    expect(html).not.toContain(recent.ask)
+  })
+
   it('never completes an export after the report locks', async () => {
     const { click } = mockSave()
     const view = await open(owner)

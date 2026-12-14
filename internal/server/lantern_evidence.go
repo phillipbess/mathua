@@ -125,24 +125,24 @@ func (s *Server) handleLanternEvidence(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) familyRecord(id string, owner bool) (map[string]any, error) {
-	body, _, _, _, err := s.familyRecordWithDiag(id, owner)
+	body, _, _, _, _, err := s.familyRecordWithDiag(id, owner)
 	return body, err
 }
 
-func (s *Server) familyRecordWithDiag(id string, owner bool) (map[string]any, []storage.AttemptEntry, *scheduler.RecommendationResponse, time.Time, error) {
+func (s *Server) familyRecordWithDiag(id string, owner bool) (map[string]any, []storage.AttemptEntry, []lanternExposure, *scheduler.RecommendationResponse, time.Time, error) {
 	history, seen, err := s.lanternReportHistory(id)
 	if err != nil {
-		return nil, nil, nil, time.Time{}, err
+		return nil, nil, nil, nil, time.Time{}, err
 	}
 	now := time.Now().UTC()
 	notes := lanternNotesAt(history, seen, now)
 	decision, err := s.productDecisionFor(id)
 	if err != nil {
-		return nil, nil, nil, time.Time{}, err
+		return nil, nil, nil, nil, time.Time{}, err
 	}
 	weekly, rec, err := s.lanternWeeklyWithRec(id, history, seen, now)
 	if err != nil {
-		return nil, nil, nil, time.Time{}, err
+		return nil, nil, nil, nil, time.Time{}, err
 	}
 	body := map[string]any{"dimensions": notes, "weekly": weekly, "topics": grade4TopicCoverage(history, now)}
 	if decision != nil {
@@ -151,11 +151,11 @@ func (s *Server) familyRecordWithDiag(id string, owner bool) (map[string]any, []
 	if owner {
 		controls, err := s.familyControls(id)
 		if err != nil {
-			return nil, nil, nil, time.Time{}, err
+			return nil, nil, nil, nil, time.Time{}, err
 		}
 		body["controls"] = controls
 	}
-	return body, history, rec, now, nil
+	return body, history, seen, rec, now, nil
 }
 
 type diagnosticMeta struct {
@@ -208,11 +208,19 @@ type diagnosticAttemptRow struct {
 	Explanation    string   `json:"explanation,omitempty"`
 }
 
+type diagnosticExposureRow struct {
+	Dimension quiz.LanternDimension `json:"dimension"`
+	Helped    bool                  `json:"helped,omitempty"`
+	Corrected bool                  `json:"corrected,omitempty"`
+	Date      string                `json:"date,omitempty"`
+}
+
 type familyDiagnosticBundle struct {
 	Meta           diagnosticMeta            `json:"meta"`
 	Recommendation *diagnosticRecommendation `json:"recommendation,omitempty"`
 	Progress       []diagnosticProgressRow   `json:"progress"`
 	Attempts       []diagnosticAttemptRow    `json:"attempts"`
+	Exposures      []diagnosticExposureRow   `json:"exposures,omitempty"`
 }
 
 // familyDiagnostics builds a privacy-safe, read-only reconstruction bundle for
@@ -220,7 +228,7 @@ type familyDiagnosticBundle struct {
 // used for weekly.next so screen and diagnostic export never disagree, filters
 // untouched non-Grade-4 graph rows and never includes account IDs, tokens,
 // session IDs, answer keys or upcoming unanswered prompts.
-func (s *Server) familyDiagnostics(id string, history []storage.AttemptEntry, rec *scheduler.RecommendationResponse, now time.Time) (*familyDiagnosticBundle, error) {
+func (s *Server) familyDiagnostics(id string, history []storage.AttemptEntry, seen []lanternExposure, rec *scheduler.RecommendationResponse, now time.Time) (*familyDiagnosticBundle, error) {
 	progressMap, err := s.repo.GetAllProgress(id)
 	if err != nil {
 		return nil, err
@@ -324,6 +332,26 @@ func (s *Server) familyDiagnostics(id string, history []storage.AttemptEntry, re
 			ElapsedSeconds: a.ElapsedSeconds,
 			Difficulty:     a.Difficulty,
 			Explanation:    a.Explanation,
+		})
+	}
+	nowNS := now.UnixNano()
+	for _, ex := range seen {
+		helped := ex.Clue != nil && ex.HelpedAt > 0 && ex.HelpedAt <= nowNS
+		corrected := ex.Clue == nil && ex.Correction != "" && ex.CorrectedAt > 0 && ex.CorrectedAt <= nowNS
+		if !helped && !corrected {
+			continue
+		}
+		var ts int64
+		if helped {
+			ts = ex.HelpedAt
+		} else {
+			ts = ex.CorrectedAt
+		}
+		bundle.Exposures = append(bundle.Exposures, diagnosticExposureRow{
+			Dimension: quiz.LanternSkill(ex.Question),
+			Helped:    helped,
+			Corrected: corrected,
+			Date:      time.Unix(0, ts).UTC().Format(time.DateOnly),
 		})
 	}
 	return bundle, nil

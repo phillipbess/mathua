@@ -430,6 +430,30 @@ export default function LessonEvidence({ student, parentToken }: { student: stri
   )
 
   const reviewedTopicsWithChecks = topics.filter(t => t.independent > 0).length
+  const otherDemonstrated = topics.filter(t => t.status === 'demonstrated' || t.status === 'retained')
+  const otherEarly = topics.filter(t => t.status === 'early_check')
+  const otherNeedsCheck = topics.filter(
+    t => t.status === 'needs_check' || t.status === 'mixed' || t.status === 'limited' || t.status === 'practiced',
+  )
+  const lanternUntouched = Boolean(
+    weekly
+    && weekly.independent === 0
+    && !weeklyPracticeOnly
+    && items?.every(item => item.attempts === 0 && item.helped === 0 && item.corrections === 0),
+  )
+  const hasOtherTopicActivity = topics.some(t => t.status !== 'untested')
+  const formatTopicSummary = (list: ReviewedTopic[]) => list.map(t => {
+    const parts: string[] = []
+    if (t.independent > 0) {
+      parts.push(`${t.correct}/${t.independent}`)
+      if (t.status === 'mixed' && (t.recent_streak ?? 0) >= 2) {
+        parts.push(`latest ${t.recent_streak} correct`)
+      }
+    } else if (t.practice > 0) {
+      parts.push(`${t.practice} practice`)
+    }
+    return parts.length > 0 ? `${t.title} (${parts.join(', ')})` : t.title
+  }).join(', ')
   return <div className="mt-2 text-sm min-w-0">
     <button type="button" className="report-no-print min-h-11 text-mathua-blue underline underline-offset-4"
       disabled={busy} aria-expanded={!!items} onClick={toggle}>
@@ -457,9 +481,11 @@ export default function LessonEvidence({ student, parentToken }: { student: stri
                 {weekly.future_answers && <p data-report-text="">Some answers are dated after this report. They are saved and left out of these results. Check the device clock.</p>}
                 <p data-report-text="">{weekly.independent
                   ? weekly.correct + ' of ' + weekly.independent + ' correct independently'
-                  : 'No independent checks in this period.'}</p>
+                  : reviewedTopicsWithChecks > 0
+                    ? 'No independent checks in Two-digit multiplication during this period.'
+                    : 'No independent checks in this period.'}</p>
                 {weekly.independent === 0 && reviewedTopicsWithChecks > 0 && (
-                  <p data-report-text="">{reviewedTopicsWithChecks} other reviewed Grade 4 {reviewedTopicsWithChecks === 1 ? 'topic has' : 'topics have'} independent checks in Supporting work below.</p>
+                  <p data-report-text="">{reviewedTopicsWithChecks} other reviewed Grade 4 {reviewedTopicsWithChecks === 1 ? 'topic has' : 'topics have'} independent checks below.</p>
                 )}
                 {(weekly.independent > 0 || weeklyPracticeOnly) && <p data-report-text="">
                   {weekly.helped} with a clue · {weekly.corrections} corrected
@@ -468,13 +494,31 @@ export default function LessonEvidence({ student, parentToken }: { student: stri
               <div data-report-block="">
                 <h3 data-report-text="h3">What the learner showed</h3>
                 {summary.quizLabel && <p data-report-text="" className="font-semibold">{summary.quizLabel}</p>}
-                <p data-report-text="">{summary.skill}</p>
+                <p data-report-text="">{lanternUntouched && reviewedTopicsWithChecks > 0
+                  ? 'Two-digit multiplication has not been checked independently yet.'
+                  : summary.skill}</p>
+                {otherDemonstrated.length > 0 && (
+                  <p data-report-text="">Other reviewed Grade 4 topics demonstrated: {formatTopicSummary(otherDemonstrated)}.</p>
+                )}
+                {otherEarly.length > 0 && (
+                  <p data-report-text="">Early check (1 correct so far): {formatTopicSummary(otherEarly)}.</p>
+                )}
                 {summary.reviewLabel && <p data-report-text="" className="font-semibold">{summary.reviewLabel}</p>}
                 {summary.reviewOutcome && <p data-report-text="">{summary.reviewOutcome}</p>}
               </div>
               <div data-report-block="">
                 <h3 data-report-text="h3">What still needs checking</h3>
-                <p data-report-text="">{summary.priority}</p>
+                <p data-report-text="">{lanternUntouched && otherNeedsCheck.length > 0
+                  ? 'Two-digit multiplication still needs an independent answer.'
+                  : summary.priority}</p>
+                {otherNeedsCheck.length > 0 && (
+                  <p data-report-text="">Other reviewed Grade 4 topics needing checks: {otherNeedsCheck.map(t => {
+                    const detail = t.independent > 0
+                      ? ` (${t.correct}/${t.independent}${t.status === 'mixed' && (t.recent_streak ?? 0) >= 2 ? `, latest ${t.recent_streak} correct` : ''})`
+                      : t.practice > 0 ? ` (${t.practice} practice)` : ''
+                    return `${t.title} — ${topicStatusLabel[t.status].toLowerCase()}${detail}`
+                  }).join('; ')}.</p>
+                )}
                 {weekly.retention.summary !== summary.priority && <p data-report-text="">{weekly.retention.summary}</p>}
                 {weeklyNextDue && <p data-report-text="">Review due · {weeklyNextDue} UTC</p>}
               </div>
@@ -483,7 +527,7 @@ export default function LessonEvidence({ student, parentToken }: { student: stri
                 <p data-report-text="">{weeklyNext || 'The next assignment is unavailable. Reopen the report to check again.'}</p>
                 {decision && !controls?.paused_until && !pauseChanged && <p data-report-text="">{decision.reason}</p>}
               </div>
-              {weeklyAsk && <div data-report-block="">
+              {weeklyAsk && !(lanternUntouched && hasOtherTopicActivity) && <div data-report-block="">
                 <h3 data-report-text="h3">Ask at home</h3>
                 <p data-report-text="">{weeklyAsk}</p>
                 {weeklyOffline && <p data-report-text="">{weeklyOffline}</p>}

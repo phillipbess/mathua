@@ -640,7 +640,11 @@ func vcQueryNext(t *testing.T, h *restartHost, tok string, day int) vcStepLog {
 	}
 }
 
-func TestGrade4VirtualClassroomWeek1(t *testing.T) {
+// TestGrade4ReportControls exercises scripted report, export, isolation and
+// status-label controls across three isolated profiles in one household DB.
+// This is NOT a native adaptive journey; the native /api/next Week 1 run with
+// zero direct progress/attempt writes lives in TestGrade4VirtualClassroomNativeWeek1.
+func TestGrade4ReportControls(t *testing.T) {
 	outDir := os.Getenv("VIRTUAL_CLASSROOM_OUT")
 	workDir := t.TempDir()
 	dbPath := filepath.Join(workDir, "household.db")
@@ -921,44 +925,13 @@ func TestGrade4VirtualClassroomWeek1(t *testing.T) {
 		t.Fatal("profile isolation failure: Student C contains Student A's two_by_two")
 	}
 
-	// ── 10-QUESTION OBSERVABILITY & RECONSTRUCTABILITY AUDIT ON OWNER DIAGNOSTIC EXPORT ──
+	// Verify exported control diagnostics fields, chronological recovery on the
+	// scripted arith.sub.zeros control, zero off-grade DAG leakage and alignment
+	// between weekly.next and diagnostics.recommendation.primary across all 3 exports.
+	// Honest 10-question observability scoring (withdrawing 10/10) is performed
+	// in TestGrade4VirtualClassroomNativeWeek1 across all three native learners.
 	diagB, _ := expB["diagnostics"].(map[string]any)
-	diagMeta, _ := diagB["meta"].(map[string]any)
-	diagRec, _ := diagB["recommendation"].(map[string]any)
-	diagPrimary, _ := diagRec["primary"].(map[string]any)
-	diagProg, _ := diagB["progress"].([]any)
 	diagAtts, _ := diagB["attempts"].([]any)
-
-	hasProgField := func(field string) bool {
-		for _, item := range diagProg {
-			if m, ok := item.(map[string]any); ok {
-				if _, exists := m[field]; exists {
-					return true
-				}
-			}
-		}
-		return false
-	}
-	hasAttField := func(cid, src, field string) bool {
-		for _, item := range diagAtts {
-			m, ok := item.(map[string]any)
-			if !ok {
-				continue
-			}
-			if cid != "" && m["concept_id"] != cid {
-				continue
-			}
-			if src != "" && m["source"] != src {
-				continue
-			}
-			if v, exists := m[field]; exists && v != nil && v != "" {
-				return true
-			}
-		}
-		return false
-	}
-	// Verify chronological reconstruction of Student B's arith.sub.zeros journey purely from exported diagnostics.attempts:
-	// Monday-Tuesday misses -> Tuesday-Wednesday practice -> Wednesday-Friday fresh independent recoveries!
 	zerosTimeline := []string{}
 	for _, item := range diagAtts {
 		m, ok := item.(map[string]any)
@@ -973,70 +946,18 @@ func TestGrade4VirtualClassroomWeek1(t *testing.T) {
 		}
 		zerosTimeline = append(zerosTimeline, src+":"+mark)
 	}
-	reconstructedRecovery := len(zerosTimeline) >= 8 &&
-		zerosTimeline[0] == "quiz:miss" &&
-		zerosTimeline[1] == "review:miss" &&
-		zerosTimeline[len(zerosTimeline)-1] == "review:ok" &&
-		zerosTimeline[len(zerosTimeline)-2] == "review:ok" &&
-		zerosTimeline[len(zerosTimeline)-3] == "review:ok"
-
-	obsAudit := []vcObsCheck{
-		{
-			Question:   "1. Why was each task selected (native kind, concept, reason)?",
-			Answerable: diagPrimary != nil && diagPrimary["kind"] != "" && diagPrimary["concept_id"] != "" && diagPrimary["reason"] != "",
-			CurrentGap: "",
-		},
-		{
-			Question:   "2. What did Mathua believe the learner already knew (per-concept mastery, provisional placement, weakness)?",
-			Answerable: len(diagProg) > 0 && hasProgField("status") && hasProgField("streak") && hasProgField("attempts"),
-			CurrentGap: "",
-		},
-		{
-			Question:   "3. What specific skill, difficulty and prerequisite context was tested on each attempt?",
-			Answerable: hasAttField("arith.sub.zeros", "quiz", "difficulty") && hasAttField("arith.sub.zeros", "quiz", "question"),
-			CurrentGap: "",
-		},
-		{
-			Question:   "4. What did the learner actually answer on each non-Lantern question?",
-			Answerable: hasAttField("arith.sub.zeros", "quiz", "answer") && hasAttField("arith.sub.zeros", "review", "answer"),
-			CurrentGap: "",
-		},
-		{
-			Question:   "5. Did the learner request assistance or do unscored practice before independent work?",
-			Answerable: hasAttField("arith.sub.zeros", "practice", "source") && hasAttField("arith.sub.zeros", "practice", "timestamp"),
-			CurrentGap: "",
-		},
-		{
-			Question:   "6. What feedback/explanation was delivered?",
-			Answerable: hasAttField("arith.sub.zeros", "quiz", "explanation"),
-			CurrentGap: "",
-		},
-		{
-			Question:   "7. What changed in mastery status and review intervals?",
-			Answerable: hasProgField("next_review_due") && hasProgField("last_attempted"),
-			CurrentGap: "",
-		},
-		{
-			Question:   "8. What was assigned next and why?",
-			Answerable: diagPrimary != nil && diagPrimary["detail"] != "",
-			CurrentGap: "",
-		},
-		{
-			Question:   "9. Did the intervention ultimately work (Monday miss -> practice -> Friday independent success)?",
-			Answerable: reconstructedRecovery,
-			CurrentGap: "",
-		},
-		{
-			Question:   "10. What software/schema/curriculum version produced the export?",
-			Answerable: diagMeta != nil && diagMeta["schema_version"] == "nightfall.diagnostic.v1" && diagMeta["exported_at"] != "",
-			CurrentGap: "",
-		},
+	if len(zerosTimeline) < 8 || zerosTimeline[0] != "quiz:miss" || zerosTimeline[1] != "review:miss" ||
+		zerosTimeline[len(zerosTimeline)-1] != "review:ok" || zerosTimeline[len(zerosTimeline)-2] != "review:ok" ||
+		zerosTimeline[len(zerosTimeline)-3] != "review:ok" {
+		t.Fatalf("unexpected scripted arith.sub.zeros control timeline: %v", zerosTimeline)
 	}
 
-	// Verify zero off-grade DAG leakage (e.g. linalg.*, discrete.*) in diagnostics.progress
-	// and exact alignment between weekly.next and diagnostics.recommendation.primary across all 3 exports.
 	for name, exp := range map[string]map[string]any{"Learner 1": expA, "Learner 2": expB, "Learner 3": expC} {
 		d, _ := exp["diagnostics"].(map[string]any)
+		meta, _ := d["meta"].(map[string]any)
+		if meta == nil || meta["schema_version"] != "nightfall.diagnostic.v1" || meta["exported_at"] == "" {
+			t.Fatalf("%s diagnostics.meta incomplete: %+v", name, meta)
+		}
 		if progList, ok := d["progress"].([]any); ok {
 			for _, item := range progList {
 				m, _ := item.(map[string]any)
@@ -1075,22 +996,10 @@ func TestGrade4VirtualClassroomWeek1(t *testing.T) {
 		}
 	}
 
-	answeredCount := 0
-	for _, c := range obsAudit {
-		if c.Answerable {
-			answeredCount++
-		} else {
-			t.Errorf("observability question still unanswered: %s", c.Question)
-		}
-	}
-	if answeredCount != 10 {
-		t.Fatalf("expected 10/10 observability reconstructability from owner export, got %d/10 (zerosTimeline=%v)", answeredCount, zerosTimeline)
-	}
-	t.Logf("WEEK 1 COMPLETE: A(probes=%d, att=%d) B(probes=%d, att=%d, zeros=%v) C(probes=%d, att=%d) | Observability audit: %d/10",
+	t.Logf("REPORT CONTROLS COMPLETE: A(probes=%d, att=%d) B(probes=%d, att=%d, zeros=%v) C(probes=%d, att=%d)",
 		probesA, len(mustAttempts(t, h.db, studentA.ID)),
 		probesB, len(mustAttempts(t, h.db, studentB.ID)), zerosTimeline,
-		probesC, len(mustAttempts(t, h.db, studentC.ID)),
-		answeredCount)
+		probesC, len(mustAttempts(t, h.db, studentC.ID)))
 
 	if outDir != "" {
 		if err := os.MkdirAll(outDir, 0o755); err != nil {
@@ -1130,13 +1039,12 @@ func TestGrade4VirtualClassroomWeek1(t *testing.T) {
 			}
 		}
 		trace := map[string]any{
+			"run_kind": "scripted_report_controls",
 			"students": []vcStudentSummary{
-				buildSummary("Learner 1", "Student A — Advanced", studentA, probesA, logsA, expA, topA),
-				buildSummary("Learner 2", "Student B — Typical (arith.sub.zeros gap)", studentB, probesB, logsB, expB, topB),
-				buildSummary("Learner 3", "Student C — Developing (equal groups & carry gaps)", studentC, probesC, logsC, expC, topC),
+				buildSummary("Learner 1", "Student A — Report Control (Advanced)", studentA, probesA, logsA, expA, topA),
+				buildSummary("Learner 2", "Student B — Report Control (arith.sub.zeros gap)", studentB, probesB, logsB, expB, topB),
+				buildSummary("Learner 3", "Student C — Report Control (equal groups & carry gaps)", studentC, probesC, logsC, expC, topC),
 			},
-			"observability_audit": obsAudit,
-			"observability_score": fmt.Sprintf("%d/10", answeredCount),
 		}
 		b, _ := json.MarshalIndent(trace, "", "  ")
 		_ = os.WriteFile(filepath.Join(outDir, "week1_trace.json"), b, 0o600)

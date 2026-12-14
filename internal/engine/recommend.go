@@ -394,7 +394,7 @@ func (e *Engine) recommendNext(studentID string, exclude []string, dueCount func
 			hasPlacement = true
 			continue
 		}
-		if p.LastAttempted != nil && p.LastAttempted.After(lastAttempted) {
+		if p.LastAttempted != nil && (p.LastAttempted.After(lastAttempted) || (p.LastAttempted.Equal(lastAttempted) && (lastConceptID == "" || p.ConceptID < lastConceptID))) {
 			lastAttempted = *p.LastAttempted
 			lastConceptID = p.ConceptID
 		}
