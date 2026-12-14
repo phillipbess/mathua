@@ -1125,9 +1125,11 @@ func (s *Server) handleGoalDiagnosticStart(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	if s.grade4 {
-		if len(req.ConceptIDs) != 1 || req.ConceptIDs[0] != productConcept {
-			writeError(w, "Use your starting check from Home.", 400)
-			return
+		for _, cid := range req.ConceptIDs {
+			if !concepts.IsGrade4Approved(cid) {
+				writeError(w, "Use your starting check from Home.", 400)
+				return
+			}
 		}
 		if sid, err := s.familyPlacementID(studentID); err != nil {
 			writeError(w, "Could not check your place. Try again.", 503)
