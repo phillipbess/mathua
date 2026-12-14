@@ -284,7 +284,10 @@ describe('private lesson progress', () => {
       },
       topics: [
         { concept_id: 'arith.add.four_digit', title: 'Four-digit addition', status: 'practiced', independent: 0, correct: 0, practice: 3, placement: 0, date: '2026-12-13' },
+        { concept_id: 'arith.add.single', title: 'Single-digit addition', status: 'early_check', independent: 1, correct: 1, practice: 0, placement: 0, date: '2026-12-13' },
+        { concept_id: 'arith.sub.zeros', title: 'Subtraction across zeros', status: 'mixed', independent: 5, correct: 1, practice: 0, placement: 0, date: '2026-12-13' },
         { concept_id: 'arith.add.carry', title: 'Addition with carrying', status: 'demonstrated', independent: 2, correct: 2, practice: 0, placement: 0, date: '2026-12-13' },
+        { concept_id: 'arith.mult.2_5_10', title: 'Multiply by 2, 5 and 10', status: 'retained', independent: 6, correct: 6, practice: 0, placement: 0, date: '2026-12-13' },
         { concept_id: 'arith.mult.tables', title: 'Times tables 1 to 12', status: 'untested', independent: 0, correct: 0, practice: 0, placement: 0 },
       ],
     }))
@@ -294,7 +297,10 @@ describe('private lesson progress', () => {
 
     expect(screen.getByRole('heading', { name: 'Other reviewed Grade 4 topics' })).toBeTruthy()
     expect(screen.getByText(/Four-digit addition · Practiced · needs an independent check \(3 practice\) · 2026-12-13 UTC/)).toBeTruthy()
+    expect(screen.getByText(/Single-digit addition · Early check · 1 correct so far \(1 of 1 independent\) · 2026-12-13 UTC/)).toBeTruthy()
+    expect(screen.getByText(/Subtraction across zeros · Mixed results · needs consistent checks \(1 of 5 independent\) · 2026-12-13 UTC/)).toBeTruthy()
     expect(screen.getByText(/Addition with carrying · Demonstrated independently \(2 of 2 independent\) · 2026-12-13 UTC/)).toBeTruthy()
+    expect(screen.getByText(/Multiply by 2, 5 and 10 · Retained across a week or more \(6 of 6 independent\) · 2026-12-13 UTC/)).toBeTruthy()
     expect(screen.getByText(/Times tables 1 to 12 · Not checked yet/)).toBeTruthy()
   })
 })

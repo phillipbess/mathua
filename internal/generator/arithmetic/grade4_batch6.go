@@ -533,10 +533,10 @@ func grade4MakingTenProblem(kp int) generator.Problem {
 			KPOrdinal:   kp,
 		}
 	case 2:
-		// Disjoint Pool B (tens digits 2, 5; b > need and leftover != need; excludes worked 28).
+		// Disjoint Pool B (tens digits 2, 5; b > need and leftover != need; excludes worked 28; balanced leftovers 1..6).
 		poolB := [][2]int{
-			{29, 5}, {26, 9}, {27, 8}, {26, 7}, {27, 5},
-			{59, 6}, {58, 7}, {57, 4}, {56, 9}, {58, 5},
+			{29, 4}, {26, 9}, {27, 7}, {26, 7}, {27, 5},
+			{59, 7}, {58, 8}, {57, 4}, {56, 9}, {59, 3},
 		}
 		pair := poolB[rand.Intn(len(poolB))]
 		a, b := pair[0], pair[1]
@@ -551,10 +551,10 @@ func grade4MakingTenProblem(kp int) generator.Problem {
 			KPOrdinal:   kp,
 		}
 	default:
-		// Disjoint Pool C (tens digits 3, 6; zero overlap with Pool A, Pool B or worked 8+7/28+7).
+		// Disjoint Pool C (tens digits 3, 6; zero overlap with Pool A, Pool B or worked 8+7/28+7; balanced sums).
 		poolC := [][2]int{
-			{39, 6}, {38, 7}, {37, 8}, {36, 9}, {38, 5},
-			{69, 4}, {68, 6}, {67, 5}, {66, 7}, {67, 9},
+			{39, 5}, {38, 8}, {37, 6}, {36, 9}, {38, 9},
+			{69, 4}, {68, 6}, {67, 5}, {66, 8}, {67, 9},
 		}
 		pair := poolC[rand.Intn(len(poolC))]
 		a, b := pair[0], pair[1]

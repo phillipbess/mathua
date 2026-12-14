@@ -1089,6 +1089,50 @@ func TestGrade4GauntletMutationSelfTest(t *testing.T) {
 		t.Fatalf("mutation 4h (7d912baa input-only parity classifier bypass) escaped gauntlet")
 	}
 
+	// Mutation 8: Distribution & starting-difficulty collapse (reproduces f64a938c
+	// frac.sub.same 88% zeros, frac.basics.equivalent 2-question collapse and
+	// arith.div.remainder 64% remainder-1 spikes).
+	healthyAns := make([]string, 200)
+	for i := range healthyAns {
+		healthyAns[i] = fmt.Sprintf("%d/8", (i%7)+1)
+	}
+	if err := gauntletCheckDistribution("control", healthyAns, 40, 15, 22, 25, 30); err != nil {
+		t.Fatalf("mutation 8 control failed: %v", err)
+	}
+	zeroSpike := make([]string, 200)
+	for i := range zeroSpike {
+		if i < 176 {
+			zeroSpike[i] = "0"
+		} else {
+			zeroSpike[i] = "1/4"
+		}
+	}
+	if err := gauntletCheckDistribution("f64a938c-frac.sub.same", zeroSpike, 40, 15, 22, 25, 30); err == nil {
+		t.Fatalf("mutation 8a (88%% zero spike) escaped distribution gate")
+	}
+	collapsedPool := make([]string, 200)
+	for i := range collapsedPool {
+		if i%2 == 0 {
+			collapsedPool[i] = "2/4"
+		} else {
+			collapsedPool[i] = "2/6"
+		}
+	}
+	if err := gauntletCheckDistribution("f64a938c-frac.basics.equivalent", collapsedPool, 2, 15, 22, 25, 30); err == nil {
+		t.Fatalf("mutation 8b (2-question collapse at d=0) escaped distribution gate")
+	}
+	oneSpike := make([]string, 200)
+	for i := range oneSpike {
+		if i < 128 {
+			oneSpike[i] = "1"
+		} else {
+			oneSpike[i] = strconv.Itoa(2 + i%3)
+		}
+	}
+	if err := gauntletCheckDistribution("f64a938c-arith.div.remainder", oneSpike, 48, 15, 22, 35, 45); err == nil {
+		t.Fatalf("mutation 8c (64%% remainder-1 spike) escaped distribution gate")
+	}
+
 	// Mutation 5: Copier bypass (accepting unchanged 8/7 or unevaluated 5 + 3 * 4).
 	brokenGrader := func(expected, submitted string) grader.Result {
 		return grader.Result{Correct: true, Score: 1}
@@ -1499,4 +1543,95 @@ func TestGrade4NightfallGauntlet(t *testing.T) {
 		t.Fatalf("even_odd must require opposite predictions for odd+odd (%v) vs odd*odd (%v)", sawSumOddOddEven, sawProdOddOddOdd)
 	}
 	_ = engine.Engine{} // keep explicit package check
+}
+
+// gauntletCheckDistribution rejects degenerate answer distributions (e.g., 88%
+// zeros on fraction subtraction, 64% remainder-1 spikes or 2-question pools at
+// starting difficulty d=0).
+func gauntletCheckDistribution(name string, answers []string, uniqueQuestions, minUniqueQ int, maxZeroPct, maxOnePct, maxTopPct float64) error {
+	if len(answers) == 0 {
+		return fmt.Errorf("%s empty sample", name)
+	}
+	if uniqueQuestions < minUniqueQ {
+		return fmt.Errorf("%s collapsed question variety: got %d unique questions (want >= %d)", name, uniqueQuestions, minUniqueQ)
+	}
+	counts := map[string]int{}
+	topAns, topCnt := "", 0
+	for _, a := range answers {
+		k := strings.TrimSpace(a)
+		counts[k]++
+		if counts[k] > topCnt {
+			topAns, topCnt = k, counts[k]
+		}
+	}
+	n := float64(len(answers))
+	zeroPct := float64(counts["0"]) * 100.0 / n
+	onePct := float64(counts["1"]) * 100.0 / n
+	topPct := float64(topCnt) * 100.0 / n
+	if zeroPct > maxZeroPct {
+		return fmt.Errorf("%s trivial zero spike: %.1f%% zeros (limit %.1f%%)", name, zeroPct, maxZeroPct)
+	}
+	if onePct > maxOnePct {
+		return fmt.Errorf("%s trivial one spike: %.1f%% ones (limit %.1f%%)", name, onePct, maxOnePct)
+	}
+	if topPct > maxTopPct {
+		return fmt.Errorf("%s skewed answer distribution: %q held %.1f%% (limit %.1f%%)", name, topAns, topPct, maxTopPct)
+	}
+	return nil
+}
+
+// TestGrade4DistributionIntegrity sweeps all repaired Grade 4 generators across
+// Difficulty = 0.0, 0.3, 0.6 and 1.0 to enforce genuine variety, realistic
+// difficulty scaling and zero trivial-answer spikes.
+func TestGrade4DistributionIntegrity(t *testing.T) {
+	_, reg := newGrade4TestEngine(t, true)
+	specs := []struct {
+		id         string
+		kp         int
+		minUniqueQ int
+		maxZeroPct float64
+		maxOnePct  float64
+		maxTopPct  float64
+	}{
+		{"frac.sub.same", 1, 20, 20, 15, 25},
+		{"frac.add.same", 1, 20, 5, 25, 30},
+		{"frac.basics.equivalent", 1, 20, 5, 5, 25},
+		{"frac.mixed.convert", 1, 30, 5, 5, 20},
+		{"frac.mixed.convert", 2, 30, 5, 5, 20},
+		{"frac.ops.benchmark", 1, 100, 1, 32, 32},
+		{"arith.mult.tables", 1, 18, 5, 5, 25},
+		{"arith.div.basic", 1, 18, 5, 5, 30},
+		{"arith.mult.2_5_10", 1, 18, 5, 5, 25},
+		{"arith.div.remainder", 1, 35, 5, 35, 35},
+		{"arith.ops.making_ten", 2, 10, 5, 25, 32},
+		{"arith.ops.making_ten", 3, 10, 5, 5, 32},
+	}
+	diffs := []float64{0.0, 0.3, 0.6, 1.0}
+	const N = 200
+	for _, sp := range specs {
+		t.Run(fmt.Sprintf("%s/kp%d", sp.id, sp.kp), func(t *testing.T) {
+			for _, d := range diffs {
+				ans := make([]string, 0, N)
+				qSet := map[string]bool{}
+				for i := 0; i < N; i++ {
+					p, err := reg.GenerateContext(sp.id, generator.GeneratorContext{
+						Seed:       int64(810000 + sp.kp*10000 + int(d*100)*1000 + i),
+						KPOrdinal:  sp.kp,
+						Difficulty: d,
+					})
+					if err != nil {
+						t.Fatalf("d=%.1f generate: %v", d, err)
+					}
+					ans = append(ans, p.Answer)
+					qSet[strings.SplitN(p.Question, "\n\nA)", 2)[0]] = true
+				}
+				if err := gauntletCheckDistribution(
+					fmt.Sprintf("%s kp=%d d=%.1f", sp.id, sp.kp, d),
+					ans, len(qSet), sp.minUniqueQ, sp.maxZeroPct, sp.maxOnePct, sp.maxTopPct,
+				); err != nil {
+					t.Fatalf("%v", err)
+				}
+			}
+		})
+	}
 }

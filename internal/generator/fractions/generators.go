@@ -207,10 +207,31 @@ func (g *fracNumberLineGen) Generate(ctx generator.GeneratorContext) generator.P
 type fracEquivalentGen struct{}
 
 func (g *fracEquivalentGen) Generate(ctx generator.GeneratorContext) generator.Problem {
-	scale := int(1 + ctx.Difficulty*5)
-	den := rand.Intn(max(1, scale*2)) + 2
-	num := rand.Intn(max(1, den-2)) + 1
-	mult := rand.Intn(max(1, scale)) + 2
+	var den, num, mult int
+	if ctx.Grade4 {
+		// Grade 4 (4.NF.1): genuine variety from d=0 upward (avoids 2-question collapse at d=0).
+		dens := []int{2, 3, 4, 5, 6}
+		maxMult := 4
+		if ctx.Difficulty >= 0.5 {
+			maxMult = 5
+		}
+		for {
+			den = dens[rand.Intn(len(dens))]
+			num = rand.Intn(den-1) + 1
+			if mathutil.GCD(num, den) > 1 {
+				continue
+			}
+			mult = rand.Intn(maxMult-1) + 2 // 2..maxMult
+			if den*mult <= 24 {
+				break
+			}
+		}
+	} else {
+		scale := int(1 + ctx.Difficulty*5)
+		den = rand.Intn(max(1, scale*2)) + 2
+		num = rand.Intn(max(1, den-2)) + 1
+		mult = rand.Intn(max(1, scale)) + 2
+	}
 	goal := fracStr(num*mult, den*mult)
 	expl := fmt.Sprintf("%d/%d x %d/%d = %d/%d", num, den, mult, mult, num*mult, den*mult)
 	if ctx.Grade4 && ctx.KPOrdinal == 0 {
@@ -327,14 +348,44 @@ func (g *fracToDecimalGen) Generate(ctx generator.GeneratorContext) generator.Pr
 type fracOpSameDenGen struct{ op string }
 
 func (g *fracOpSameDenGen) Generate(ctx generator.GeneratorContext) generator.Problem {
-	scale := int(1 + ctx.Difficulty*5)
-	den := rand.Intn(max(1, scale*2)) + 3
-	a := rand.Intn(max(1, den-2)) + 1
-	var b int
-	if g.op == "+" {
-		b = rand.Intn(den-a) + 1
+	var den, a, b int
+	if ctx.Grade4 {
+		// Grade 4 (4.NF.3): standard denominators 4..12 with real non-trivial
+		// answers across all difficulties (eliminates 88.5% zeros on subtraction
+		// and 43% whole-1 spikes on addition at d=0).
+		dens := []int{4, 5, 6, 8, 10, 12}
+		if ctx.Difficulty >= 0.5 {
+			dens = []int{5, 6, 8, 10, 12}
+		}
+		den = dens[rand.Intn(len(dens))]
+		if g.op == "+" {
+			// Keep ~12% exact 1-whole boundary checks and ~88% proper-fraction sums.
+			if rand.Intn(8) == 0 {
+				a = rand.Intn(den-1) + 1
+				b = den - a
+			} else {
+				a = rand.Intn(den-2) + 1
+				b = rand.Intn(den-1-a) + 1
+			}
+		} else {
+			// Keep ~10% exact-zero boundary checks and ~90% positive differences.
+			if rand.Intn(10) == 0 {
+				a = rand.Intn(den-1) + 1
+				b = a
+			} else {
+				a = rand.Intn(den-2) + 2 // 2..den-1
+				b = rand.Intn(a-1) + 1   // 1..a-1 => a - b >= 1
+			}
+		}
 	} else {
-		b = rand.Intn(a) + 1
+		scale := int(1 + ctx.Difficulty*5)
+		den = rand.Intn(max(1, scale*2)) + 3
+		a = rand.Intn(max(1, den-2)) + 1
+		if g.op == "+" {
+			b = rand.Intn(den-a) + 1
+		} else {
+			b = rand.Intn(a) + 1
+		}
 	}
 	var result int
 	if g.op == "+" {
@@ -554,16 +605,28 @@ func (g *fracDivGen) Generate(ctx generator.GeneratorContext) generator.Problem 
 type fracMixedConvertGen struct{}
 
 func (g *fracMixedConvertGen) Generate(ctx generator.GeneratorContext) generator.Problem {
-	scale := int(1 + ctx.Difficulty*5)
-	whole := rand.Intn(max(1, scale*2)) + 1
-	den := rand.Intn(max(1, scale*2)) + 2
-	num := rand.Intn(den-1) + 1
+	var whole, den, num int
 	if ctx.Grade4 {
-		for whole == 2 && num == 3 && den == 4 {
-			whole = rand.Intn(max(1, scale*2)) + 1
-			den = rand.Intn(max(1, scale*2)) + 2
-			num = rand.Intn(den-1) + 1
+		// Grade 4 (4.NF.3): rich denominators and wholes from d=0 upward (excl worked 2 3/4).
+		dens := []int{2, 3, 4, 5, 6, 8}
+		maxWhole := 4
+		if ctx.Difficulty >= 0.5 {
+			dens = []int{3, 4, 5, 6, 8, 10}
+			maxWhole = 6
 		}
+		for {
+			whole = rand.Intn(maxWhole) + 1
+			den = dens[rand.Intn(len(dens))]
+			num = rand.Intn(den-1) + 1
+			if !(whole == 2 && num == 3 && den == 4) {
+				break
+			}
+		}
+	} else {
+		scale := int(1 + ctx.Difficulty*5)
+		whole = rand.Intn(max(1, scale*2)) + 1
+		den = rand.Intn(max(1, scale*2)) + 2
+		num = rand.Intn(den-1) + 1
 	}
 	pick := rand.Intn(2)
 	if ctx.Grade4 {

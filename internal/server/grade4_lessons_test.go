@@ -226,11 +226,24 @@ func TestGrade4TopicCoverage(t *testing.T) {
 	history := []storage.AttemptEntry{
 		{ConceptID: "arith.add.single", Source: "diagnostic", Correct: true, Timestamp: now.Add(-2 * time.Hour)},
 		{ConceptID: "arith.add.four_digit", Source: "practice", Correct: true, Timestamp: now.Add(-time.Hour)},
+		// 1 of 1 independent -> early_check (must not overstate as demonstrated), and newer practice must not pull forward its date.
 		{ConceptID: "arith.add.carry", Source: "quiz", Correct: true, Timestamp: now.Add(-5 * 24 * time.Hour)},
-		// Newer practice on an already-demonstrated topic must not pull forward its demonstrated date.
 		{ConceptID: "arith.add.carry", Source: "practice", Correct: true, Timestamp: now.Add(-10 * time.Minute)},
+		// 1 of 5 independent (latest correct after 4 misses) -> mixed, NOT demonstrated.
+		{ConceptID: "arith.sub.zeros", Source: "quiz", Correct: false, Timestamp: now.Add(-4 * 24 * time.Hour)},
+		{ConceptID: "arith.sub.zeros", Source: "quiz", Correct: false, Timestamp: now.Add(-3 * 24 * time.Hour)},
+		{ConceptID: "arith.sub.zeros", Source: "review", Correct: false, Timestamp: now.Add(-2 * 24 * time.Hour)},
+		{ConceptID: "arith.sub.zeros", Source: "review", Correct: false, Timestamp: now.Add(-24 * time.Hour)},
+		{ConceptID: "arith.sub.zeros", Source: "review", Correct: true, Timestamp: now.Add(-2 * time.Hour)},
+		// 2 of 2 same-day independent -> demonstrated.
+		{ConceptID: "arith.add.triple", Source: "quiz", Correct: true, Timestamp: now.Add(-3 * time.Hour)},
+		{ConceptID: "arith.add.triple", Source: "review", Correct: true, Timestamp: now.Add(-1 * time.Hour)},
+		// Sustained independent success spanning >= 7 days -> retained.
+		{ConceptID: "arith.mult.2_5_10", Source: "quiz", Correct: true, Timestamp: now.Add(-10 * 24 * time.Hour)},
+		{ConceptID: "arith.mult.2_5_10", Source: "review", Correct: true, Timestamp: now.Add(-2 * 24 * time.Hour)},
+		{ConceptID: "arith.mult.2_5_10", Source: "review", Correct: true, Timestamp: now.Add(-1 * time.Hour)},
+		// Latest independent miss -> needs_check; future-dated answer ignored by clock-rollback guard.
 		{ConceptID: "arith.mult.tables", Source: "quiz", Correct: false, Timestamp: now.Add(-15 * time.Minute)},
-		// Future-dated answer must be ignored by clock-rollback guard.
 		{ConceptID: "arith.mult.tables", Source: "quiz", Correct: true, Timestamp: now.Add(time.Hour)},
 	}
 	got := grade4TopicCoverage(history, now)
@@ -245,8 +258,17 @@ func TestGrade4TopicCoverage(t *testing.T) {
 	if byID["arith.add.four_digit"].Status != "practiced" || byID["arith.add.four_digit"].Practice != 1 || byID["arith.add.four_digit"].Independent != 0 {
 		t.Fatalf("four_digit practiced mismatch: %+v", byID["arith.add.four_digit"])
 	}
-	if byID["arith.add.carry"].Status != "demonstrated" || byID["arith.add.carry"].Correct != 1 || byID["arith.add.carry"].Independent != 1 || byID["arith.add.carry"].Date != "2026-12-08" {
-		t.Fatalf("carry demonstrated/date mismatch: %+v", byID["arith.add.carry"])
+	if byID["arith.add.carry"].Status != "early_check" || byID["arith.add.carry"].Correct != 1 || byID["arith.add.carry"].Independent != 1 || byID["arith.add.carry"].Date != "2026-12-08" {
+		t.Fatalf("carry 1/1 early_check/date mismatch: %+v", byID["arith.add.carry"])
+	}
+	if byID["arith.sub.zeros"].Status != "mixed" || byID["arith.sub.zeros"].Correct != 1 || byID["arith.sub.zeros"].Independent != 5 {
+		t.Fatalf("sub.zeros 1/5 mixed mismatch: %+v", byID["arith.sub.zeros"])
+	}
+	if byID["arith.add.triple"].Status != "demonstrated" || byID["arith.add.triple"].Correct != 2 || byID["arith.add.triple"].Independent != 2 {
+		t.Fatalf("triple 2/2 demonstrated mismatch: %+v", byID["arith.add.triple"])
+	}
+	if byID["arith.mult.2_5_10"].Status != "retained" || byID["arith.mult.2_5_10"].Correct != 3 || byID["arith.mult.2_5_10"].Independent != 3 {
+		t.Fatalf("mult.2_5_10 >=7d retained mismatch: %+v", byID["arith.mult.2_5_10"])
 	}
 	if byID["arith.mult.tables"].Status != "needs_check" || byID["arith.mult.tables"].Independent != 1 || byID["arith.mult.tables"].Correct != 0 {
 		t.Fatalf("tables clock guard / needs_check mismatch: %+v", byID["arith.mult.tables"])

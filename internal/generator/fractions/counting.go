@@ -123,7 +123,38 @@ func benchmarkProblem(g4 bool) generator.Problem {
 			v.yes = false
 			pool = append(pool, v)
 		}
-		return countFracVerdicts(lead, pool)
+		// Draw 6 fractions with uniform target count in 1..5 (avoids the upstream
+		// digit-substring filter that skewed Grade 4 benchmark answers to 42% "6" and 25% "0").
+		const g4Draw = 6
+		var yes, no []fracVerdict
+		for _, v := range pool {
+			if v.yes {
+				yes = append(yes, v)
+			} else {
+				no = append(no, v)
+			}
+		}
+		count := 1 + rand.Intn(g4Draw-1) // 1..5 uniformly (20% each)
+		rand.Shuffle(len(yes), func(i, j int) { yes[i], yes[j] = yes[j], yes[i] })
+		rand.Shuffle(len(no), func(i, j int) { no[i], no[j] = no[j], no[i] })
+		chosen := append(append([]fracVerdict{}, yes[:count]...), no[:g4Draw-count]...)
+		rand.Shuffle(len(chosen), func(i, j int) { chosen[i], chosen[j] = chosen[j], chosen[i] })
+		parts := make([]string, len(chosen))
+		notes := make([]string, len(chosen))
+		for i, v := range chosen {
+			parts[i] = fmt.Sprintf("(%c) %s", 'a'+i, v.label)
+			verdict := "false"
+			if v.yes {
+				verdict = "true"
+			}
+			notes[i] = fmt.Sprintf("%s: %s. %s", v.label, verdict, v.note)
+		}
+		return generator.Problem{
+			Question:    fmt.Sprintf("%s\n%s\n(enter a number)", lead, strings.Join(parts, "\n")),
+			Answer:      fmt.Sprint(count),
+			Explanation: fmt.Sprintf("Exactly %d of the %d comparisons are correct.\n%s", count, g4Draw, strings.Join(notes, "\n")),
+			Facts:       map[string]string{"count": fmt.Sprint(count)},
+		}
 	}
 	low := []fracVerdict{
 		{label: "1/3", note: "1/3 is about 0.33, below 0.5."},

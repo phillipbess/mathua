@@ -1,6 +1,7 @@
 package server
 
 import (
+	"sort"
 	"time"
 
 	"github.com/chuma-beep/mathua/internal/lessons"
@@ -97,7 +98,7 @@ func grade4TopicCoverage(history []storage.AttemptEntry, now time.Time) []review
 	out := make([]reviewedTopicSummary, 0, len(grade4ReviewedTopicOrder))
 	for _, topic := range grade4ReviewedTopicOrder {
 		row := reviewedTopicSummary{ConceptID: topic.id, Title: topic.title, Status: "untested"}
-		var latestIndep *storage.AttemptEntry
+		var indep []storage.AttemptEntry
 		var latestAny time.Time
 		for i := range history {
 			a := history[i]
@@ -109,13 +110,10 @@ func grade4TopicCoverage(history []storage.AttemptEntry, now time.Time) []review
 			}
 			switch a.Source {
 			case "quiz", "review":
+				indep = append(indep, a)
 				row.Independent++
 				if a.Correct {
 					row.Correct++
-				}
-				if latestIndep == nil || !a.Timestamp.Before(latestIndep.Timestamp) {
-					cp := a
-					latestIndep = &cp
 				}
 			case "diagnostic":
 				row.Placement++
@@ -123,23 +121,43 @@ func grade4TopicCoverage(history []storage.AttemptEntry, now time.Time) []review
 				row.Practice++
 			}
 		}
-		switch {
-		case latestIndep != nil && latestIndep.Correct:
-			row.Status = "demonstrated"
-			if !latestIndep.Timestamp.IsZero() {
-				row.Date = latestIndep.Timestamp.UTC().Format(time.DateOnly)
+		if len(indep) > 0 {
+			sort.SliceStable(indep, func(i, j int) bool {
+				return indep[i].Timestamp.Before(indep[j].Timestamp)
+			})
+			latest := indep[len(indep)-1]
+			if !latest.Timestamp.IsZero() {
+				row.Date = latest.Timestamp.UTC().Format(time.DateOnly)
 			}
-		case latestIndep != nil:
-			row.Status = "needs_check"
-			if !latestIndep.Timestamp.IsZero() {
-				row.Date = latestIndep.Timestamp.UTC().Format(time.DateOnly)
+			recentStreak := 0
+			for i := len(indep) - 1; i >= 0 && indep[i].Correct; i-- {
+				recentStreak++
 			}
-		case row.Practice > 0:
+			var earliestCorrect time.Time
+			for _, a := range indep {
+				if a.Correct && !a.Timestamp.IsZero() {
+					earliestCorrect = a.Timestamp
+					break
+				}
+			}
+			switch {
+			case !latest.Correct:
+				row.Status = "needs_check"
+			case row.Independent == 1:
+				row.Status = "early_check"
+			case recentStreak < 2 || row.Correct*4 < row.Independent*3:
+				row.Status = "mixed"
+			case !earliestCorrect.IsZero() && !latest.Timestamp.IsZero() && latest.Timestamp.Sub(earliestCorrect) >= 7*24*time.Hour:
+				row.Status = "retained"
+			default:
+				row.Status = "demonstrated"
+			}
+		} else if row.Practice > 0 {
 			row.Status = "practiced"
 			if !latestAny.IsZero() {
 				row.Date = latestAny.UTC().Format(time.DateOnly)
 			}
-		case row.Placement > 0:
+		} else if row.Placement > 0 {
 			row.Status = "placement"
 			if !latestAny.IsZero() {
 				row.Date = latestAny.UTC().Format(time.DateOnly)

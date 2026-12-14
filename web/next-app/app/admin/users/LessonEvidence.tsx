@@ -35,7 +35,10 @@ const topicStatusLabel: Record<ReviewedTopic['status'], string> = {
   untested: 'Not checked yet',
   placement: 'Provisional placement only',
   practiced: 'Practiced · needs an independent check',
+  early_check: 'Early check · 1 correct so far',
+  mixed: 'Mixed results · needs consistent checks',
   demonstrated: 'Demonstrated independently',
+  retained: 'Retained across a week or more',
   needs_check: 'Needs a fresh check',
 }
 
@@ -584,7 +587,7 @@ export default function LessonEvidence({ student, parentToken }: { student: stri
           {family && topics.some(t => t.status !== 'untested') && (
             <div data-report-block="" className="border-l-2 border-mathua-border pl-3 space-y-1 min-w-0 break-words">
               <h2 data-report-text="h2">Other reviewed Grade 4 topics</h2>
-              <p data-report-text="">Placement checks are provisional. Practice guides instruction. Only independent quiz or review answers count as demonstrated.</p>
+              <p data-report-text="">Placement checks are provisional. Practice guides instruction. One correct answer is an early check; consistent independent quiz or review answers count as demonstrated.</p>
               {topics.map(t => (
                 <p key={t.concept_id} data-report-text="">
                   {t.title} · {topicStatusLabel[t.status]}

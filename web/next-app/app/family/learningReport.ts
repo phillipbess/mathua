@@ -58,7 +58,7 @@ export type Weekly = {
 export type ReviewedTopic = {
   concept_id: string
   title: string
-  status: 'untested' | 'placement' | 'practiced' | 'demonstrated' | 'needs_check'
+  status: 'untested' | 'placement' | 'practiced' | 'early_check' | 'mixed' | 'demonstrated' | 'retained' | 'needs_check'
   independent: number
   correct: number
   practice: number

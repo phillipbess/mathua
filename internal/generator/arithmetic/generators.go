@@ -500,6 +500,14 @@ func (g *multByGen) Generate(ctx generator.GeneratorContext) generator.Problem {
 		} else {
 			f, n = []int{2, 10}[rand.Intn(2)], 2+rand.Intn(5)
 		}
+	} else if ctx.Grade4 {
+		// Grade 4: full 2, 5 and 10 tables from d=0 upward (avoids 1x/2x collapse at d=0).
+		f = []int{2, 5, 10}[rand.Intn(3)]
+		if ctx.Difficulty >= 0.5 {
+			n = 3 + rand.Intn(10) // 3..12
+		} else {
+			n = 2 + rand.Intn(8) // 2..9
+		}
 	} else {
 		scale := int(1 + ctx.Difficulty*5)
 		f = []int{2, 5, 10}[rand.Intn(3)]
@@ -532,14 +540,23 @@ func (g *multTablesGen) Generate(ctx generator.GeneratorContext) generator.Probl
 	a := rand.Intn(maxFactor) + 1
 	b := rand.Intn(maxFactor) + 1
 	if ctx.Grade4 {
+		// Grade 4: staged difficulty ladder (2..6 -> 3..9 -> 4..12) avoiding trivial 1x1..2x2 at d=0.
+		lo, hi := 2, 6
+		if ctx.Difficulty >= 0.7 {
+			lo, hi = 4, 12
+		} else if ctx.Difficulty >= 0.4 {
+			lo, hi = 3, 9
+		}
 		isWorked := func(x, y int) bool {
 			return (x == 3 && y == 4) || (x == 4 && y == 3) ||
 				(x == 5 && y == 7) || (x == 7 && y == 5) ||
 				(x == 6 && y == 7) || (x == 7 && y == 6)
 		}
+		a = lo + rand.Intn(hi-lo+1)
+		b = lo + rand.Intn(hi-lo+1)
 		for isWorked(a, b) {
-			a = rand.Intn(maxFactor) + 1
-			b = rand.Intn(maxFactor) + 1
+			a = lo + rand.Intn(hi-lo+1)
+			b = lo + rand.Intn(hi-lo+1)
 		}
 		p := MultiplicationProblem(a, b)
 		p.Explanation = fmt.Sprintf("%s of %d gives %d x %d = %d.", g4Plural(a, "group", "groups"), b, a, b, a*b)
@@ -712,9 +729,23 @@ func (g *divConceptGen) Generate(ctx generator.GeneratorContext) generator.Probl
 type divBasicGen struct{}
 
 func (g *divBasicGen) Generate(ctx generator.GeneratorContext) generator.Problem {
-	scale := int(1 + ctx.Difficulty*5)
-	b := rand.Intn(max(1, scale*2)) + 1
-	a := b * (rand.Intn(max(1, scale*2)) + 1)
+	var a, b int
+	if ctx.Grade4 {
+		// Grade 4: staged basic division ladder (2..6 -> 2..9 -> 3..12) avoiding 1÷1..4÷2 collapse at d=0.
+		lo, hi := 2, 6
+		if ctx.Difficulty >= 0.7 {
+			lo, hi = 3, 12
+		} else if ctx.Difficulty >= 0.4 {
+			lo, hi = 2, 9
+		}
+		b = lo + rand.Intn(hi-lo+1)
+		q := lo + rand.Intn(hi-lo+1)
+		a = b * q
+	} else {
+		scale := int(1 + ctx.Difficulty*5)
+		b = rand.Intn(max(1, scale*2)) + 1
+		a = b * (rand.Intn(max(1, scale*2)) + 1)
+	}
 	return generator.Problem{
 		Question:    fmt.Sprintf("\\(%d \\div %d = ?\\)", a, b),
 		Answer:      fmt.Sprintf("%d", a/b),
@@ -731,22 +762,38 @@ type divRemainderGen struct{}
 // arrived with an empty answer. A remainder is one integer, so the numeric
 // keypad is enough and this generator needs no Grade method of its own.
 func (g *divRemainderGen) Generate(ctx generator.GeneratorContext) generator.Problem {
-	// Staged ladder: small divisor → larger divisor and quotient.
-	divMax := 5
-	if ctx.KPOrdinal == 1 {
-		divMax = 5
-	} else if ctx.KPOrdinal == 2 {
-		divMax = 8
-	} else if ctx.KPOrdinal == 3 {
-		divMax = 12
-	} else if ctx.Difficulty >= 0.7 {
-		divMax = 12
-	} else if ctx.Difficulty >= 0.45 {
-		divMax = 8
+	var b, r, a int
+	if ctx.Grade4 {
+		// Grade 4: divisors 3..7 -> 4..9 -> 5..12 so remainder 1 never dominates
+		// (eliminates b=2 100%-remainder-1 spike and scales cleanly with Difficulty).
+		minDiv, maxDiv := 3, 7
+		if ctx.Difficulty >= 0.7 {
+			minDiv, maxDiv = 5, 12
+		} else if ctx.Difficulty >= 0.4 {
+			minDiv, maxDiv = 4, 9
+		}
+		b = minDiv + rand.Intn(maxDiv-minDiv+1)
+		r = rand.Intn(b-1) + 1
+		q := 2 + rand.Intn(8) // 2..9
+		a = b*q + r
+	} else {
+		// Staged ladder: small divisor → larger divisor and quotient.
+		divMax := 5
+		if ctx.KPOrdinal == 1 {
+			divMax = 5
+		} else if ctx.KPOrdinal == 2 {
+			divMax = 8
+		} else if ctx.KPOrdinal == 3 {
+			divMax = 12
+		} else if ctx.Difficulty >= 0.7 {
+			divMax = 12
+		} else if ctx.Difficulty >= 0.45 {
+			divMax = 8
+		}
+		b = rand.Intn(divMax-1) + 2
+		r = rand.Intn(b-1) + 1
+		a = b*(rand.Intn(divMax)+1) + r
 	}
-	b := rand.Intn(divMax-1) + 2
-	r := rand.Intn(b-1) + 1
-	a := b*(rand.Intn(divMax)+1) + r
 	return generator.Problem{
 		Question:    fmt.Sprintf("What is the remainder when %d is divided by %d?", a, b),
 		Answer:      strconv.Itoa(r),
