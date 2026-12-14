@@ -39,6 +39,8 @@ var (
 	gauntletRoundQRe        = regexp.MustCompile(`Round (\d[\d,]*) to the nearest (1000|100|10|thousand|hundred|ten)\b`)
 	gauntletLetterRe        = regexp.MustCompile(`[A-Za-z]`)
 	gauntletAllIntsRe       = regexp.MustCompile(`\b(\d+)\b`)
+	gauntletUnpairedRe      = regexp.MustCompile(`\bunpaired\b`)
+	gauntletPairWordRe      = regexp.MustCompile(`\b(?:pair|pairs|partner)\b`)
 )
 
 type gauntletMCItem struct {
@@ -214,9 +216,14 @@ func gauntletParseClockMinutes(s string) (mins int, validClock bool, looksClock 
 // across a deduplicated MC section pool:
 //  1. Numeric/currency rank lock (100% same sorted rank across >=4 numeric items
 //     or >=3 items in a single-item vs two-item money subgroup).
-//  2. Clock-time valid-rank lock after discarding impossible >=60 minutes
-//     (100% same valid rank across >=3 forward or >=3 backward items).
-//  3. Longest-prose lock (100% of >=2 prose items have strictly longest answer).
+//  2. Currency modal-cents -> modal-dollars -> lower-median rule (>=80% across
+//     >=4 currency items or 100% across >=3 single-item currency questions).
+//  3. Clock-time valid-rank lock after discarding impossible >=60 minutes
+//     (100% same valid rank across >=3 forward or >=3 backward items) and
+//     impossible-clock ±40 shortcut (>=80% across >=3 clock items).
+//  4. Longest-prose lock (100% of >=2 prose items have strictly longest answer)
+//     and parity-vocabulary cue lock (100% of >=3 prose items uniquely picked by
+//     "unpaired" / standalone "pair" / "pairs" / "partner").
 func gauntletCheckPoolShortcuts(poolName string, items []gauntletMCItem) error {
 	if len(items) < 2 {
 		return nil
@@ -227,11 +234,18 @@ func gauntletCheckPoolShortcuts(poolName string, items []gauntletMCItem) error {
 	moneyOneTotal := 0
 	moneyTwoRanks := map[int]int{}
 	moneyTwoTotal := 0
+	moneyModalHits := 0
+	moneyModalTotal := 0
+	moneyOneModalHits := 0
 	fwdTimeRanks := map[int]int{}
 	fwdTimeTotal := 0
 	bwdTimeRanks := map[int]int{}
 	bwdTimeTotal := 0
+	clockImp40Hits := 0
+	clockTotal := 0
 	proseLongest := 0
+	proseVocabHits := 0
+	proseVocabTotal := 0
 	proseTotal := 0
 
 	for _, it := range items {
@@ -270,6 +284,46 @@ func gauntletCheckPoolShortcuts(poolName string, items []gauntletMCItem) error {
 				numRanks[rank]++
 				numTotal++
 				if isCurrency {
+					centsCounts := map[int]int{}
+					dolCounts := map[int]int{}
+					centsVals := make([]int, 0, 4)
+					ansCents := int(math.Round(ansVal * 100))
+					for _, v := range vals {
+						cv := int(math.Round(v * 100))
+						centsVals = append(centsVals, cv)
+						centsCounts[cv%100]++
+						dolCounts[cv/100]++
+					}
+					maxC := 0
+					for _, c := range centsCounts {
+						if c > maxC {
+							maxC = c
+						}
+					}
+					var rem []int
+					for _, cv := range centsVals {
+						if centsCounts[cv%100] == maxC {
+							rem = append(rem, cv)
+						}
+					}
+					maxD := 0
+					for _, cv := range rem {
+						if dolCounts[cv/100] > maxD {
+							maxD = dolCounts[cv/100]
+						}
+					}
+					var rem2 []int
+					for _, cv := range rem {
+						if dolCounts[cv/100] == maxD {
+							rem2 = append(rem2, cv)
+						}
+					}
+					sort.Ints(rem2)
+					picked := rem2[(len(rem2)-1)/2]
+					moneyModalTotal++
+					if picked == ansCents {
+						moneyModalHits++
+					}
 					lowStem := strings.ToLower(it.Stem)
 					if strings.Contains(lowStem, " and a ") || strings.Contains(lowStem, " and ") {
 						moneyTwoRanks[rank]++
@@ -277,30 +331,58 @@ func gauntletCheckPoolShortcuts(poolName string, items []gauntletMCItem) error {
 					} else {
 						moneyOneRanks[rank]++
 						moneyOneTotal++
+						if picked == ansCents {
+							moneyOneModalHits++
+						}
 					}
 				}
 			}
 			continue
 		}
 
-		// 2. Check clock-time options (discard impossible >=60 min distractors).
+		// 2. Check clock-time options (valid-time rank AND impossible-clock ±40 rule).
 		validMins := make([]int, 0, 4)
 		ansMin := -1
+		ansCode := -1
 		allClock := true
+		var invCodes, allCodes []int
 		for _, txt := range it.Options {
 			m, valid, looks := gauntletParseClockMinutes(txt)
 			if !looks {
 				allClock = false
 				break
 			}
+			cm := gauntletClockChoiceRe.FindStringSubmatch(strings.TrimSpace(txt))
+			h, _ := strconv.Atoi(cm[1])
+			mi, _ := strconv.Atoi(cm[2])
+			code := h*100 + mi
+			allCodes = append(allCodes, code)
+			if strings.EqualFold(strings.TrimSpace(txt), strings.TrimSpace(it.Answer)) {
+				ansCode = code
+			}
 			if valid {
 				validMins = append(validMins, m)
 				if strings.EqualFold(strings.TrimSpace(txt), strings.TrimSpace(it.Answer)) {
 					ansMin = m
 				}
+			} else {
+				invCodes = append(invCodes, code)
 			}
 		}
 		if allClock && ansMin >= 0 && len(validMins) >= 3 {
+			clockTotal++
+			if len(invCodes) == 1 {
+				inv := invCodes[0]
+				var matches40 []int
+				for _, c := range allCodes {
+					if c != inv && (c-inv == 40 || inv-c == 40) {
+						matches40 = append(matches40, c)
+					}
+				}
+				if len(matches40) == 1 && matches40[0] == ansCode {
+					clockImp40Hits++
+				}
+			}
 			sort.Ints(validMins)
 			rank := -1
 			for idx, m := range validMins {
@@ -327,6 +409,7 @@ func gauntletCheckPoolShortcuts(poolName string, items []gauntletMCItem) error {
 		hasLetters := true
 		ansLen := len(strings.TrimSpace(it.Answer))
 		maxOtherLen := 0
+		var unpairedMatches, pairWordMatches []string
 		for _, txt := range it.Options {
 			tr := strings.TrimSpace(txt)
 			if !gauntletLetterRe.MatchString(tr) {
@@ -336,11 +419,30 @@ func gauntletCheckPoolShortcuts(poolName string, items []gauntletMCItem) error {
 			if !strings.EqualFold(tr, strings.TrimSpace(it.Answer)) && len(tr) > maxOtherLen {
 				maxOtherLen = len(tr)
 			}
+			lowTr := strings.ToLower(tr)
+			if gauntletUnpairedRe.MatchString(lowTr) {
+				unpairedMatches = append(unpairedMatches, tr)
+			}
+			if gauntletPairWordRe.MatchString(lowTr) {
+				pairWordMatches = append(pairWordMatches, tr)
+			}
 		}
 		if hasLetters && wordSum >= 16 {
 			proseTotal++
 			if ansLen > maxOtherLen {
 				proseLongest++
+			}
+			if len(unpairedMatches) > 0 || len(pairWordMatches) > 0 {
+				proseVocabTotal++
+				var picked string
+				if len(unpairedMatches) == 1 {
+					picked = unpairedMatches[0]
+				} else if len(unpairedMatches) == 0 && len(pairWordMatches) == 1 {
+					picked = pairWordMatches[0]
+				}
+				if picked != "" && strings.EqualFold(picked, strings.TrimSpace(it.Answer)) {
+					proseVocabHits++
+				}
 			}
 		}
 	}
@@ -358,6 +460,12 @@ func gauntletCheckPoolShortcuts(poolName string, items []gauntletMCItem) error {
 				return fmt.Errorf("%s pattern-hunter single-item money rank shortcut: rank %d won %d/%d items", poolName, rank, c, moneyOneTotal)
 			}
 		}
+		if moneyOneModalHits == moneyOneTotal {
+			return fmt.Errorf("%s pattern-hunter single-item currency modal-dollar/cents shortcut won %d/%d items", poolName, moneyOneModalHits, moneyOneTotal)
+		}
+	}
+	if moneyModalTotal >= 4 && float64(moneyModalHits)/float64(moneyModalTotal) >= 0.80 {
+		return fmt.Errorf("%s pattern-hunter currency modal-cents/dollars shortcut won %d/%d items", poolName, moneyModalHits, moneyModalTotal)
 	}
 	if moneyTwoTotal >= 3 {
 		for rank, c := range moneyTwoRanks {
@@ -365,6 +473,9 @@ func gauntletCheckPoolShortcuts(poolName string, items []gauntletMCItem) error {
 				return fmt.Errorf("%s pattern-hunter two-item money rank shortcut: rank %d won %d/%d items", poolName, rank, c, moneyTwoTotal)
 			}
 		}
+	}
+	if clockTotal >= 3 && float64(clockImp40Hits)/float64(clockTotal) >= 0.80 {
+		return fmt.Errorf("%s pattern-hunter impossible-clock ±40 shortcut won %d/%d items", poolName, clockImp40Hits, clockTotal)
 	}
 	if fwdTimeTotal >= 3 {
 		for rank, c := range fwdTimeRanks {
@@ -382,6 +493,9 @@ func gauntletCheckPoolShortcuts(poolName string, items []gauntletMCItem) error {
 	}
 	if proseTotal >= 2 && proseLongest == proseTotal {
 		return fmt.Errorf("%s pattern-hunter longest-prose shortcut: strictly longest won %d/%d items", poolName, proseLongest, proseTotal)
+	}
+	if proseVocabTotal >= 3 && proseVocabHits == proseVocabTotal {
+		return fmt.Errorf("%s pattern-hunter unique parity-vocabulary cue shortcut won %d/%d items", poolName, proseVocabHits, proseVocabTotal)
 	}
 	return nil
 }
@@ -834,6 +948,40 @@ func TestGrade4GauntletMutationSelfTest(t *testing.T) {
 	}
 	if err := gauntletCheckPoolShortcuts("orig-money.change", origMoneyPool); err == nil {
 		t.Fatalf("mutation 4c (original e1dbebf4 money.change rank shortcut) escaped gauntlet")
+	}
+
+	// Mutation 4d-4f: Exact three 961a2ea6 choice-only shortcut pools MUST fail.
+	revTimePool := []gauntletMCItem{
+		{Stem: "A ferry leaves at 1:35 p.m. and the ride lasts 45 minutes. What time does the ferry arrive?", Options: map[string]string{"A": "2:20 p.m.", "B": "1:80 p.m.", "C": "2:30 p.m.", "D": "2:45 p.m."}, Answer: "2:20 p.m."},
+		{Stem: "Music practice starts at 4:40 p.m. and lasts 35 minutes. What time does practice end?", Options: map[string]string{"A": "5:15 p.m.", "B": "4:75 p.m.", "C": "5:05 p.m.", "D": "5:25 p.m."}, Answer: "5:15 p.m."},
+		{Stem: "A trail walk starts at 9:50 a.m. and lasts 25 minutes. What time does the walk finish?", Options: map[string]string{"A": "10:15 a.m.", "B": "9:75 a.m.", "C": "9:25 a.m.", "D": "10:05 a.m."}, Answer: "10:15 a.m."},
+		{Stem: "A puzzle club ends at 4:15 p.m. after lasting 35 minutes. What time did the club start?", Options: map[string]string{"A": "3:40 p.m.", "B": "3:80 p.m.", "C": "4:50 p.m.", "D": "3:50 p.m."}, Answer: "3:40 p.m."},
+		{Stem: "A painting class finishes at 7:10 p.m. after lasting 40 minutes. What time did the class start?", Options: map[string]string{"A": "6:30 p.m.", "B": "6:70 p.m.", "C": "6:20 p.m.", "D": "6:40 p.m."}, Answer: "6:30 p.m."},
+		{Stem: "A boat race ends at 10:20 a.m. after lasting 45 minutes. What time did the race start?", Options: map[string]string{"A": "9:35 a.m.", "B": "9:75 a.m.", "C": "8:35 a.m.", "D": "9:25 a.m."}, Answer: "9:35 a.m."},
+	}
+	if err := gauntletCheckPoolShortcuts("961a2ea6-time.elapsed", revTimePool); err == nil {
+		t.Fatalf("mutation 4d (961a2ea6 impossible-clock ±40 shortcut) escaped gauntlet")
+	}
+
+	revMoneyPool := []gauntletMCItem{
+		{Stem: `A notebook costs \$2.35 and a pen costs \$1.40. Paid with a \$5.00 bill, how much change should be returned?`, Options: map[string]string{"A": `\$1.25`, "B": `\$0.25`, "C": `\$2.25`, "D": `\$3.75`}, Answer: `\$1.25`},
+		{Stem: `A compass costs \$6.45. Paid with a \$10.00 bill, how much change should be returned?`, Options: map[string]string{"A": `\$3.55`, "B": `\$0.55`, "C": `\$2.55`, "D": `\$3.45`}, Answer: `\$3.55`},
+		{Stem: `A lantern bulb costs \$3.80 and a battery costs \$2.50. Paid with a \$10.00 bill, how much change should be returned?`, Options: map[string]string{"A": `\$3.70`, "B": `\$2.70`, "C": `\$3.60`, "D": `\$6.30`}, Answer: `\$3.70`},
+		{Stem: `A sketchbook costs \$7.28. Paid with a \$10.00 bill, how much change should be returned?`, Options: map[string]string{"A": `\$2.72`, "B": `\$2.62`, "C": `\$2.82`, "D": `\$3.72`}, Answer: `\$2.72`},
+		{Stem: `A map costs \$4.60 and a pouch costs \$3.15. Paid with a \$10.00 bill, how much change should be returned?`, Options: map[string]string{"A": `\$2.25`, "B": `\$3.25`, "C": `\$5.40`, "D": `\$7.75`}, Answer: `\$2.25`},
+		{Stem: `A brass whistle costs \$14.35. Paid with a \$20.00 bill, how much change should be returned?`, Options: map[string]string{"A": `\$5.65`, "B": `\$4.65`, "C": `\$5.55`, "D": `\$6.65`}, Answer: `\$5.65`},
+	}
+	if err := gauntletCheckPoolShortcuts("961a2ea6-money.change", revMoneyPool); err == nil {
+		t.Fatalf("mutation 4e (961a2ea6 currency modal-cents/dollars shortcut) escaped gauntlet")
+	}
+
+	revEvenOddPool := []gauntletMCItem{
+		{Stem: "Without adding all the digits, is the sum 13 + 25 even or odd?", Options: map[string]string{"A": "Even, because the two leftovers pair up", "B": "Even, because every sum of two two-digit numbers is always even", "C": "Odd, because adding two odd numbers always stays odd", "D": "Odd, because both ones digits are odd"}, Answer: "Even, because the two leftovers pair up"},
+		{Stem: "Without adding all the digits, is the sum 14 + 26 even or odd?", Options: map[string]string{"A": "Even, because both split into pairs with 0 left over", "B": "Even, because every sum of two two-digit numbers is always even", "C": "Odd, because two even numbers combine into an odd number", "D": "Odd, because adding two even numbers creates one leftover single"}, Answer: "Even, because both split into pairs with 0 left over"},
+		{Stem: "Without adding all the digits, is the sum 14 + 25 even or odd?", Options: map[string]string{"A": "Odd, because one leftover has no partner", "B": "Odd, because every sum of two two-digit numbers is odd", "C": "Even, because an even number always turns any sum even", "D": "Even, because pairing the two addends always leaves 0 left over"}, Answer: "Odd, because one leftover has no partner"},
+	}
+	if err := gauntletCheckPoolShortcuts("961a2ea6-even_odd", revEvenOddPool); err == nil {
+		t.Fatalf("mutation 4f (961a2ea6 unique parity-vocabulary cue shortcut) escaped gauntlet")
 	}
 
 	// Mutation 5: Copier bypass (accepting unchanged 8/7 or unevaluated 5 + 3 * 4).

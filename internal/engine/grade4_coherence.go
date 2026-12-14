@@ -2,6 +2,7 @@ package engine
 
 import (
 	"fmt"
+	"math"
 	"math/big"
 	"regexp"
 	"strconv"
@@ -364,7 +365,7 @@ func (e *Engine) grade4GradeAnswer(conceptID, question, expectedAnswer, userAnsw
 			}
 			if !hasCentsSuffix && strings.Contains(dolStr, ".") {
 				if v, err := strconv.ParseFloat(dolStr, 64); err == nil {
-					if expInt, errE := strconv.Atoi(exp); errE == nil && int(v*100+0.5) == expInt {
+					if expInt, errE := strconv.Atoi(exp); errE == nil && math.Abs(v*100-float64(expInt)) < 1e-6 {
 						return grader.Result{Correct: false, Score: 0, Feedback: "That is the right change in dollars — convert dollars and cents to total cents (100 cents = $1.00)."}, true
 					}
 				}
