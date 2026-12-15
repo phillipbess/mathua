@@ -991,7 +991,7 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 					"Break a fraction into two or more same-denominator parts whose numerators sum to the original numerator",
 					"Find a missing fraction in a decomposition by subtracting the known numerators from the total numerator",
 				},
-				WorkedExample: "Any fraction can be **decomposed** (broken apart) in more than one way while keeping the same denominator:\n- Two parts (shown in the diagram): **$\\frac{5}{8} = \\frac{2}{8} + \\frac{3}{8}$** (since $2 + 3 = 5$).\n- Three parts: **$\\frac{5}{8} = \\frac{1}{8} + \\frac{1}{8} + \\frac{3}{8}$** (since $1 + 1 + 3 = 5$).\n- To solve **$\\frac{7}{8} = \\frac{2}{8} + \\frac{2}{8} + \\text{?}$**, add the known numerators ($2 + 2 = 4$), then find how many more eighths reach $7$: $7 - 4 = 3$, so the missing fraction is **$\\frac{3}{8}$**.",
+				WorkedExample: "You can **decompose** (break apart) **$\\frac{5}{8}$** into eighths in more than one way. The numerators must add to $5$:\n- Two parts (shown in the diagram): **$\\frac{5}{8} = \\frac{2}{8} + \\frac{3}{8}$** (since $2 + 3 = 5$).\n- Three parts: **$\\frac{5}{8} = \\frac{1}{8} + \\frac{1}{8} + \\frac{3}{8}$** (since $1 + 1 + 3 = 5$).\n- To solve **$\\frac{7}{8} = \\frac{2}{8} + \\frac{2}{8} + \\text{?}$**, add the known numerators ($2 + 2 = 4$), then find how many more eighths reach $7$: $7 - 4 = 3$, so the missing fraction is **$\\frac{3}{8}$**.",
 				Assets: []lessons.Asset{},
 			},
 			{
@@ -1085,7 +1085,7 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 			{
 				Label:       "Multiply any fraction by a whole number",
 				Section:     "Multiply any fraction by a whole number",
-				ThinkPrompt: "Three ferry lamps each hold 2/5 cup of oil. Why does 3 × 2/5 equal 6/5 instead of 6/15?",
+				ThinkPrompt: "Three ferry lamps each hold 2/5 cup of oil. Will three lamps need more than 1 full cup, and why does 3 × 2/5 stay in fifths instead of fifteenths?",
 				Subgoals: []string{
 					"Multiply the whole number by the numerator and keep the denominator unchanged",
 					"Write equivalent improper fractions, mixed numbers or whole numbers cleanly",

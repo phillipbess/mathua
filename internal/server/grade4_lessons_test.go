@@ -1308,6 +1308,12 @@ func TestGrade4SweepSliceBLessonsAndSVGs(t *testing.T) {
 			}
 		}
 	}
+	if addKP2 := grade4ReviewedLessons["frac.add.same"].KPs[1].WorkedExample; strings.Contains(addKP2, "Any fraction can be") || !strings.Contains(addKP2, "into eighths in more than one way. The numerators must add to $5$") {
+		t.Fatalf("frac.add.same KP 2 must avoid false 'Any fraction' decomposition claim: %q", addKP2)
+	}
+	if mulKP2 := grade4ReviewedLessons["frac.mult.whole"].KPs[1].ThinkPrompt; !strings.Contains(mulKP2, "more than 1 full cup") {
+		t.Fatalf("frac.mult.whole KP 2 ThinkPrompt should invite fresh estimate: %q", mulKP2)
+	}
 
 	// 2. Verify all 8 worked-example <-> diagram alignment bridges and 2-digit comparison KP 3.
 	for _, tc := range []struct {
