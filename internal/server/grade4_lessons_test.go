@@ -1208,3 +1208,76 @@ func TestGrade4Stage3AtlasSlice1Lessons(t *testing.T) {
 		}
 	}
 }
+
+func TestGrade4Stage3AtlasSlice2Lessons(t *testing.T) {
+	t.Setenv("MATHUA_GRADE4", "1")
+	h, _ := durableFixture(t, true)
+	h.app.grade4 = true
+	g := h.profile(t, true)
+	id, tok := g.ID, g.Token
+
+	for _, tc := range []struct {
+		cid     string
+		wantSVG string
+		prereqs []string
+	}{
+		{"arith.dec.add", "/diagrams/arithmetic/dec-tenths-hundredths-nightfall.svg", []string{"arith.dec.intro", "frac.basics.equivalent", "frac.add.same"}},
+		{"prealg.measure.convert", "/diagrams/arithmetic/measure-convert-nightfall.svg", []string{"arith.mult.double", "arith.place.thousands", "arith.time.elapsed", "arith.sub.zeros", "arith.add.four_digit"}},
+		{"stat.data.line_plot", "/diagrams/arithmetic/stat-line-plot-nightfall.svg", []string{"frac.basics.number_line", "frac.mixed.add", "frac.mixed.sub"}},
+		{"geo.basic.angle_measure", "/diagrams/arithmetic/geo-angle-measure-nightfall.svg", []string{"geo.basic.angles"}},
+	} {
+		req := httptest.NewRequest(http.MethodGet, "/api/lessons/"+tc.cid+"/kp", nil)
+		rec := httptest.NewRecorder()
+		h.mux.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("%s /kp status=%d body=%s", tc.cid, rec.Code, rec.Body.String())
+		}
+		var body struct {
+			ConceptID string `json:"concept_id"`
+			Diagram   string `json:"diagram"`
+			KPs       []struct {
+				ThinkPrompt   string `json:"think_prompt"`
+				WorkedExample string `json:"worked_example"`
+			} `json:"kps"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+			t.Fatal(err)
+		}
+		if len(body.KPs) != 3 || body.Diagram != tc.wantSVG {
+			t.Fatalf("%s expected 3 KPs and diagram %s, got %d KPs and %q", tc.cid, tc.wantSVG, len(body.KPs), body.Diagram)
+		}
+		for idx, kp := range body.KPs {
+			if strings.TrimSpace(kp.ThinkPrompt) == "" || strings.TrimSpace(kp.WorkedExample) == "" {
+				t.Fatalf("%s KP %d missing ThinkPrompt or WorkedExample", tc.cid, idx+1)
+			}
+		}
+
+		svgPath := filepath.Join("..", "..", "web", "next-app", "public", filepath.FromSlash(strings.TrimPrefix(body.Diagram, "/")))
+		raw, err := os.ReadFile(svgPath)
+		if err != nil {
+			t.Fatalf("missing SVG %s: %v", svgPath, err)
+		}
+		svg := string(raw)
+		if !strings.Contains(svg, "<title>") || !strings.Contains(svg, "<desc>") {
+			t.Fatalf("SVG %s missing <title> or <desc>", svgPath)
+		}
+		if strings.Contains(strings.ToLower(svg), "<script") || strings.Contains(strings.ToLower(svg), "<foreignobject") {
+			t.Fatalf("SVG %s contains unsafe element", svgPath)
+		}
+
+		// TOPIC_LOCKED before prerequisites are satisfied.
+		lockReq := httptest.NewRequest(http.MethodGet, "/api/lessons/"+tc.cid+"/practice?student_id="+id+"&count=1&kp_ordinal=1", nil)
+		lockReq.Header.Set("Authorization", "Bearer "+tok)
+		lockReq.Header.Set("X-Guest-Token", tok)
+		lockRec := httptest.NewRecorder()
+		h.mux.ServeHTTP(lockRec, lockReq)
+		if lockRec.Code != http.StatusForbidden {
+			t.Fatalf("%s expected 403 TOPIC_LOCKED before prereqs, got %d", tc.cid, lockRec.Code)
+		}
+		for _, pre := range tc.prereqs {
+			if !strings.Contains(lockRec.Body.String(), pre) {
+				t.Fatalf("%s TOPIC_LOCKED missing prerequisite %s: %s", tc.cid, pre, lockRec.Body.String())
+			}
+		}
+	}
+}

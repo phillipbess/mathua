@@ -19,6 +19,7 @@ import (
 	"github.com/chuma-beep/mathua/internal/generator/arithmetic"
 	"github.com/chuma-beep/mathua/internal/generator/geometry"
 	"github.com/chuma-beep/mathua/internal/generator/prealgebra"
+	"github.com/chuma-beep/mathua/internal/generator/statistics"
 	"github.com/chuma-beep/mathua/internal/storage"
 )
 
@@ -323,6 +324,100 @@ func vc2x2PureSolve(conceptID, rawQuestion string) (string, bool) {
 		c, _ := strconv.Atoi(m[2])
 		d := (9 - (a+c)%9) % 9
 		return strconv.Itoa(d), true
+	}
+
+	if conceptID == "arith.dec.add" {
+		fracRe := regexp.MustCompile(`(\d+)/(100|10)\b`)
+		if strings.Contains(low, "with denominator 100") {
+			if m := fracRe.FindStringSubmatch(low); m != nil && m[2] == "10" {
+				a, _ := strconv.Atoi(m[1])
+				return fmt.Sprintf("%d/100", a*10), true
+			}
+		}
+		if strings.Contains(low, "with denominator 10") && !strings.Contains(low, "with denominator 100") {
+			if m := fracRe.FindStringSubmatch(low); m != nil && m[2] == "100" {
+				a, _ := strconv.Atoi(m[1])
+				return fmt.Sprintf("%d/10", a/10), true
+			}
+		}
+		matches := fracRe.FindAllStringSubmatch(low, -1)
+		if len(matches) >= 2 {
+			sum := 0
+			for _, m := range matches[:2] {
+				v, _ := strconv.Atoi(m[1])
+				if m[2] == "10" {
+					sum += v * 10
+				} else {
+					sum += v
+				}
+			}
+			return fmt.Sprintf("%d/100", sum), true
+		}
+	}
+	if conceptID == "prealg.measure.convert" {
+		nums := vcNativeDigitsRe.FindAllString(low, -1)
+		factor := 0
+		switch {
+		case strings.Contains(low, "kilometers") || strings.Contains(low, " km ") || strings.Contains(low, "kilograms") || strings.Contains(low, " kg ") || strings.Contains(low, "liters") || strings.Contains(low, " l "):
+			factor = 1000
+		case strings.Contains(low, "centimeters") || strings.Contains(low, " cm"):
+			factor = 100
+		case strings.Contains(low, "ounces") || strings.Contains(low, " oz"):
+			factor = 16
+		case strings.Contains(low, "inches"):
+			factor = 12
+		case strings.Contains(low, "yards") || strings.Contains(low, " yd "):
+			factor = 3
+		case strings.Contains(low, "minutes") || strings.Contains(low, "seconds"):
+			factor = 60
+		}
+		if factor > 0 {
+			if strings.HasPrefix(low, "convert ") && len(nums) == 1 {
+				n, _ := strconv.Atoi(nums[0])
+				return strconv.Itoa(n * factor), true
+			}
+			if strings.HasPrefix(low, "convert ") && len(nums) == 2 {
+				n, _ := strconv.Atoi(nums[0])
+				extra, _ := strconv.Atoi(nums[1])
+				return strconv.Itoa(n*factor + extra), true
+			}
+			if (strings.HasPrefix(low, "the first ") || strings.HasPrefix(low, "first ")) && len(nums) == 3 {
+				// Identify which clause carries the larger unit (mixed unit).
+				sep := " and the second "
+				if !strings.Contains(low, sep) {
+					sep = " and second "
+				}
+				parts := strings.SplitN(low, sep, 2)
+				if len(parts) == 2 {
+					firstNums := vcNativeDigitsRe.FindAllString(parts[0], -1)
+					var mixedTotal, otherSmall int
+					if len(firstNums) == 2 {
+						a, _ := strconv.Atoi(nums[0])
+						b, _ := strconv.Atoi(nums[1])
+						c, _ := strconv.Atoi(nums[2])
+						mixedTotal, otherSmall = a*factor+b, c
+					} else {
+						a, _ := strconv.Atoi(nums[0])
+						b, _ := strconv.Atoi(nums[1])
+						c, _ := strconv.Atoi(nums[2])
+						otherSmall, mixedTotal = a, b*factor+c
+					}
+					if strings.Contains(low, "altogether") {
+						return strconv.Itoa(mixedTotal + otherSmall), true
+					}
+					diff := mixedTotal - otherSmall
+					if diff < 0 {
+						diff = -diff
+					}
+					return strconv.Itoa(diff), true
+				}
+			}
+		}
+	}
+	if conceptID == "stat.data.line_plot" {
+		if ans, ok := vc2x2SolveLinePlot(q); ok {
+			return ans, true
+		}
 	}
 
 	// Protractor & additive angle measure (KP 1, 2, 3).
@@ -941,8 +1036,10 @@ func vc2x2PureSolve(conceptID, rawQuestion string) (string, bool) {
 					return l, true
 				}
 			case strings.Contains(stem, "4 equal sides") && strings.Contains(stem, "4 right"):
-				if l, ok := pickOpt("square"); ok {
-					return l, true
+				for _, om := range vcNativeOptionRe.FindAllStringSubmatch(q, -1) {
+					if strings.ToLower(strings.TrimSpace(om[2])) == "square" {
+						return om[1], true
+					}
 				}
 			case strings.Contains(stem, "still equal") && strings.Contains(stem, "still 90"):
 				if l, ok := pickOpt("still a square"); ok {
@@ -2737,6 +2834,211 @@ func TestGrade4VCPureSolveOASlice1Exhaustive(t *testing.T) {
 					}
 				}
 				if !matched {
+					t.Fatalf("%s kp=%d seed=%d wrong pure solve: got %q want %q\n%s", cid, kp, i, ans, p.Answer, p.Question)
+				}
+			}
+		}
+	}
+}
+
+func vc2x2ParseFracInDen(s string, den int) (int, bool) {
+	s = strings.TrimSpace(s)
+	if strings.Contains(s, " ") && strings.Contains(s, "/") {
+		sp := strings.SplitN(s, " ", 2)
+		w, e1 := strconv.Atoi(strings.TrimSpace(sp[0]))
+		fp := strings.SplitN(strings.TrimSpace(sp[1]), "/", 2)
+		n, e2 := strconv.Atoi(strings.TrimSpace(fp[0]))
+		d, e3 := strconv.Atoi(strings.TrimSpace(fp[1]))
+		if e1 == nil && e2 == nil && e3 == nil && d > 0 {
+			return (w*d + n) * (den / d), true
+		}
+	}
+	if strings.Contains(s, "/") {
+		fp := strings.SplitN(s, "/", 2)
+		n, e1 := strconv.Atoi(strings.TrimSpace(fp[0]))
+		d, e2 := strconv.Atoi(strings.TrimSpace(fp[1]))
+		if e1 == nil && e2 == nil && d > 0 {
+			return n * (den / d), true
+		}
+	}
+	if w, err := strconv.Atoi(s); err == nil {
+		return w * den, true
+	}
+	return 0, false
+}
+
+func vc2x2FormatMixed(num, den int) string {
+	if num%den == 0 {
+		return strconv.Itoa(num / den)
+	}
+	a, b := num, den
+	for b != 0 {
+		a, b = b, a%b
+	}
+	rn, rd := num/a, den/a
+	if rn < rd {
+		return fmt.Sprintf("%d/%d", rn, rd)
+	}
+	return fmt.Sprintf("%d %d/%d", rn/rd, rn%rd, rd)
+}
+
+func vc2x2SolveLinePlot(q string) (string, bool) {
+	// Parse header: "Line plot (... by 1/<den>): <tick>: XX | ... . <question>"
+	denM := regexp.MustCompile(`by 1/(\d+)\):\s*([^.]+)\.\s*(.+)$`).FindStringSubmatch(q)
+	if denM == nil {
+		return "", false
+	}
+	den, _ := strconv.Atoi(denM[1])
+	entries := strings.Split(denM[2], "|")
+	ask := strings.ToLower(strings.TrimSpace(denM[3]))
+	type pt struct{ val, cnt int }
+	pts := make([]pt, 0, len(entries))
+	byVal := map[int]int{}
+	totalMarks := 0
+	for _, e := range entries {
+		kv := strings.SplitN(strings.TrimSpace(e), ":", 2)
+		if len(kv) != 2 {
+			continue
+		}
+		v, ok := vc2x2ParseFracInDen(kv[0], den)
+		if !ok {
+			continue
+		}
+		cnt := strings.Count(strings.TrimSpace(kv[1]), "X")
+		pts = append(pts, pt{v, cnt})
+		byVal[v] = cnt
+		totalMarks += cnt
+	}
+	if len(pts) == 0 {
+		return "", false
+	}
+	sort.Slice(pts, func(i, j int) bool { return pts[i].val < pts[j].val })
+	tokRe := regexp.MustCompile(`(\d+\s+\d+/\d+|\d+/\d+|\d+)\s+(?:inches|inch|feet|foot)`)
+
+	switch {
+	case strings.Contains(ask, "in all?"):
+		return strconv.Itoa(totalMarks), true
+	case strings.Contains(ask, "at least "):
+		m := tokRe.FindStringSubmatch(ask)
+		if m == nil {
+			return "", false
+		}
+		v, ok := vc2x2ParseFracInDen(m[1], den)
+		if !ok {
+			return "", false
+		}
+		sum := 0
+		for _, p := range pts {
+			if p.val >= v {
+				sum += p.cnt
+			}
+		}
+		return strconv.Itoa(sum), true
+	case strings.Contains(ask, "more than "):
+		m := tokRe.FindStringSubmatch(ask)
+		if m == nil {
+			return "", false
+		}
+		v, ok := vc2x2ParseFracInDen(m[1], den)
+		if !ok {
+			return "", false
+		}
+		sum := 0
+		for _, p := range pts {
+			if p.val > v {
+				sum += p.cnt
+			}
+		}
+		return strconv.Itoa(sum), true
+	case strings.Contains(ask, "less than "):
+		m := tokRe.FindStringSubmatch(ask)
+		if m == nil {
+			return "", false
+		}
+		v, ok := vc2x2ParseFracInDen(m[1], den)
+		if !ok {
+			return "", false
+		}
+		sum := 0
+		for _, p := range pts {
+			if p.val < v {
+				sum += p.cnt
+			}
+		}
+		return strconv.Itoa(sum), true
+	case strings.Contains(ask, "exactly "):
+		m := tokRe.FindStringSubmatch(ask)
+		if m == nil {
+			return "", false
+		}
+		v, ok := vc2x2ParseFracInDen(m[1], den)
+		if !ok {
+			return "", false
+		}
+		return strconv.Itoa(byVal[v]), true
+	case strings.Contains(ask, "difference between the longest and shortest"):
+		return vc2x2FormatMixed(pts[len(pts)-1].val-pts[0].val, den), true
+	case strings.Contains(ask, "combined length of the longest and shortest"):
+		return vc2x2FormatMixed(pts[len(pts)-1].val+pts[0].val, den), true
+	case strings.Contains(ask, "combined total length"):
+		ms := tokRe.FindAllStringSubmatch(ask, -1)
+		if len(ms) < 2 {
+			return "", false
+		}
+		v1, ok1 := vc2x2ParseFracInDen(ms[0][1], den)
+		v2, ok2 := vc2x2ParseFracInDen(ms[1][1], den)
+		if !ok1 || !ok2 {
+			return "", false
+		}
+		return vc2x2FormatMixed(v1*byVal[v1]+v2*byVal[v2], den), true
+	case strings.Contains(ask, "difference between the total length") || strings.Contains(ask, "how much longer is the total length"):
+		ms := tokRe.FindAllStringSubmatch(ask, -1)
+		if len(ms) < 2 {
+			return "", false
+		}
+		v1, ok1 := vc2x2ParseFracInDen(ms[0][1], den)
+		v2, ok2 := vc2x2ParseFracInDen(ms[1][1], den)
+		if !ok1 || !ok2 {
+			return "", false
+		}
+		diff := v1*byVal[v1] - v2*byVal[v2]
+		if diff < 0 {
+			diff = -diff
+		}
+		return vc2x2FormatMixed(diff, den), true
+	case strings.Contains(ask, "total length of all"):
+		m := tokRe.FindStringSubmatch(ask)
+		if m == nil {
+			return "", false
+		}
+		v, ok := vc2x2ParseFracInDen(m[1], den)
+		if !ok {
+			return "", false
+		}
+		return vc2x2FormatMixed(v*byVal[v], den), true
+	}
+	return "", false
+}
+
+func TestGrade4VCPureSolveSlice2Exhaustive(t *testing.T) {
+	t.Setenv("MATHUA_GRADE4", "1")
+	reg := generator.NewRegistry()
+	arithmetic.Register(reg)
+	prealgebra.Register(reg)
+	statistics.Register(reg)
+	geometry.Register(reg)
+	for _, cid := range []string{"arith.dec.add", "prealg.measure.convert", "stat.data.line_plot", "geo.basic.angle_measure"} {
+		for kp := 0; kp <= 3; kp++ {
+			for i := 0; i < 60; i++ {
+				p, err := reg.GenerateContext(cid, generator.GeneratorContext{Seed: int64(86000 + kp*1000 + i), KPOrdinal: kp, Grade4: true})
+				if err != nil {
+					t.Fatalf("%s kp=%d err=%v", cid, kp, err)
+				}
+				ans, ok := vc2x2PureSolve(cid, p.Question)
+				if !ok {
+					t.Fatalf("%s kp=%d seed=%d unsupported:\n%s", cid, kp, i, p.Question)
+				}
+				if !strings.EqualFold(ans, strings.TrimSpace(p.Answer)) {
 					t.Fatalf("%s kp=%d seed=%d wrong pure solve: got %q want %q\n%s", cid, kp, i, ans, p.Answer, p.Question)
 				}
 			}

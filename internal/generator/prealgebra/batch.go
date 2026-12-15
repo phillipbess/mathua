@@ -409,6 +409,9 @@ func (g *ineqGraphGen) Generate(ctx generator.GeneratorContext) generator.Proble
 type customaryConvertGen struct{}
 
 func (g *customaryConvertGen) Generate(ctx generator.GeneratorContext) generator.Problem {
+	if ctx.Grade4 {
+		return grade4MeasureConvert(ctx.KPOrdinal)
+	}
 	type conversion struct {
 		from, to string
 		factor   int

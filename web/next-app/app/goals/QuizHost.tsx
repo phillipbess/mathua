@@ -998,7 +998,7 @@ export default function QuizHost({ lesson, resume = false }: { lesson?: 'lantern
             const quizHasChoices = parseChoices(quizQuestion) !== null
             const quizCID = quizConceptId.current || ''
             const quizIsDivRemainder = familyActive && quizCID === 'arith.div.long' && /quotient and remainder/i.test(quizQuestion)
-            const familyWholeNumber = familyActive && !product && !quizHasChoices && !quizIsDivRemainder && answerFormat.inputMode === 'numeric' && !quizCID.startsWith('frac.') && !quizCID.startsWith('arith.dec.') && !quizCID.startsWith('arith.money.')
+            const familyWholeNumber = familyActive && !product && !quizHasChoices && !quizIsDivRemainder && answerFormat.inputMode === 'numeric' && !quizCID.startsWith('frac.') && !quizCID.startsWith('arith.dec.') && !quizCID.startsWith('arith.money.') && quizCID !== 'stat.data.line_plot'
             return (
             <>
               <div className={familyActive ? checkStyles.fieldSurface : undefined}>
@@ -1083,7 +1083,7 @@ export default function QuizHost({ lesson, resume = false }: { lesson?: 'lantern
               </div>
               <div className={familyActive ? checkStyles.utilityRow : 'mt-2 flex items-center justify-between gap-2'}>
                 <p className={familyActive ? checkStyles.hintText : 'font-mono text-[11px] text-mathua-muted'}>
-                  {product ? (practice ? 'Enter the total number of lights.' : 'Enter a number.') : familyActive && quizHasChoices ? 'Tap an option or type its letter.' : quizIsDivRemainder ? 'Write the quotient, the letter R and the remainder.' : familyActive && quizCID === 'frac.ops.compare' ? 'Enter > or <.' : familyActive && quizCID === 'frac.mixed.add' ? 'Write an exact whole as a whole number; otherwise write a mixed number.' : familyActive && quizCID === 'frac.mixed.sub' ? 'Write an exact whole as a whole number. Otherwise use a proper fraction below 1 or a mixed number above 1.' : familyWholeNumber ? 'Enter one whole number.' : answerFormat.hint}
+                  {product ? (practice ? 'Enter the total number of lights.' : 'Enter a number.') : familyActive && quizHasChoices ? 'Tap an option or type its letter.' : quizIsDivRemainder ? 'Write the quotient, the letter R and the remainder.' : familyActive && quizCID === 'frac.ops.compare' ? 'Enter > or <.' : familyActive && quizCID === 'arith.dec.add' ? 'Write your answer as a fraction.' : familyActive && quizCID === 'stat.data.line_plot' ? 'Enter a whole number for mark counts, or a fraction or mixed number for lengths.' : familyActive && quizCID === 'frac.mixed.add' ? 'Write an exact whole as a whole number; otherwise write a mixed number.' : familyActive && quizCID === 'frac.mixed.sub' ? 'Write an exact whole as a whole number. Otherwise use a proper fraction below 1 or a mixed number above 1.' : familyWholeNumber ? 'Enter one whole number.' : answerFormat.hint}
                 </p>
                 {!practice && (
                   <button

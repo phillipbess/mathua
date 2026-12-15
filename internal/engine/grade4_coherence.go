@@ -25,6 +25,7 @@ var (
 	g4MultPairRe         = regexp.MustCompile(`([\d,]+)\s*(?:x|×|\\times)\s*([\d,]+)`)
 	g4InterpNumsRe       = regexp.MustCompile(`(\d+)`)
 	g4CommaNumsRe        = regexp.MustCompile(`\d+(?:,\d{3})*`)
+	g4DigitsCommaRe      = regexp.MustCompile(`^\d+(?:,\d{3})*$`)
 	g4ArithOpRe          = regexp.MustCompile(`[+\-\x{2212}*\x{00d7}\x{00b7}/\x{00f7}^()]`)
 	g4MixedOpRe          = regexp.MustCompile(`[+\-\x{2212}*\x{00d7}\x{00b7}\x{00f7}^()]`)
 	g4MixedAndRe         = regexp.MustCompile(`(?i)^(-?\d+)\s+and\s+(\d+)\s*/\s*(\d+)$`)
@@ -204,6 +205,14 @@ func g4IsComparisonToken(s string) bool {
 	return false
 }
 
+// g4MixedRat computes w + n/d using arbitrary-precision big.Int so huge
+// user-typed whole parts can never wrap mod 2^64 to match a small answer.
+func g4MixedRat(w, n, d int64) *big.Rat {
+	num := new(big.Int).Mul(big.NewInt(w), big.NewInt(d))
+	num.Add(num, big.NewInt(n))
+	return new(big.Rat).SetFrac(num, big.NewInt(d))
+}
+
 // grade4GradeAnswer applies Grade 4 form-fidelity and choice-routing rules when
 // e.grade4 is enabled. It returns (result, true) when it handled grading, or
 // (zero, false) to fall through to Mathua's standard grader unchanged.
@@ -248,7 +257,8 @@ func (e *Engine) grade4GradeAnswer(conceptID, question, expectedAnswer, userAnsw
 		"arith.place.millions", "arith.round.thousands",
 		"arith.mult.triple", "arith.mult.area_model", "arith.mult.two_by_two",
 		"arith.div.long", "arith.div.partial_quotients",
-		"arith.word.comparison", "arith.word.multi_step", "prealg.func.rule":
+		"arith.word.comparison", "arith.word.multi_step", "prealg.func.rule",
+		"prealg.measure.convert", "geo.basic.angle_measure":
 		if g4ArithOpRe.MatchString(g4CleanMath(ans)) {
 			fb := "Finish the calculation to write one single number."
 			if conceptID == "arith.div.long" && strings.Contains(exp, " R ") {
@@ -338,7 +348,7 @@ func (e *Engine) grade4GradeAnswer(conceptID, question, expectedAnswer, userAnsw
 		}
 		return grader.Result{Correct: false, Score: 0, Feedback: "What changed on the bottom? Use the same factor on the top."}, true
 
-	case "frac.mixed.add", "frac.mixed.sub":
+	case "frac.mixed.add", "frac.mixed.sub", "stat.data.line_plot":
 		cleaned := g4CleanMath(ans)
 		if g4MixedOpRe.MatchString(cleaned) {
 			return grader.Result{
@@ -353,7 +363,7 @@ func (e *Engine) grade4GradeAnswer(conceptID, question, expectedAnswer, userAnsw
 		}
 		// Check raw mixed form first so unregrouped ("3 7/5", "3 5/5") and zero-part ("4 0/5", "0 3/5") get exact form cues.
 		if uw, un, ud, isRawMixed := g4ParseRawMixedNumber(cleaned); isRawMixed {
-			uRat := big.NewRat(uw*ud+un, ud)
+			uRat := g4MixedRat(uw, un, ud)
 			if un == 0 {
 				if uRat.Cmp(expRat) == 0 {
 					return grader.Result{
@@ -528,9 +538,120 @@ func (e *Engine) grade4GradeAnswer(conceptID, question, expectedAnswer, userAnsw
 			return grader.Result{Correct: false, Score: 0, Feedback: "Keep the whole number and write the tenths or hundredths as a fraction."}, true
 		}
 
+	case "arith.dec.add":
+		cleaned := g4CleanMath(ans)
+		if g4MixedOpRe.MatchString(cleaned) {
+			return grader.Result{
+				Correct:  false,
+				Score:    0,
+				Feedback: "Finish the calculation to write one single fraction.",
+			}, true
+		}
+		if strings.Contains(cleaned, ".") {
+			return grader.Result{
+				Correct:  false,
+				Score:    0,
+				Feedback: "Write your answer as a fraction, not a decimal.",
+			}, true
+		}
+		eNum, eDen, eOK := g4ParseSimpleFraction(exp)
+		if !eOK {
+			return grader.Result{}, false
+		}
+		// KP 1: equivalent tenths <-> hundredths requires the exact requested denominator.
+		if strings.Contains(question, "with denominator 100") || strings.Contains(question, "with denominator 10") {
+			uNum, uDen, uOK := g4ParseSimpleFraction(cleaned)
+			if uOK && uNum == eNum && uDen == eDen {
+				return grader.Result{Correct: true, Score: 1}, true
+			}
+			if uRat, ok := g4ParseRat(cleaned); ok && uRat.Cmp(big.NewRat(eNum, eDen)) == 0 {
+				return grader.Result{
+					Correct:  false,
+					Score:    0,
+					Feedback: fmt.Sprintf("The value matches, yet write the equivalent fraction with denominator %d.", eDen),
+				}, true
+			}
+			return grader.Result{Correct: false, Score: 0, Feedback: "Multiply or divide both numerator and denominator by 10 to reach the target denominator."}, true
+		}
+		// KP 2 & KP 3: accept any equivalent fraction (e.g. 34/100, 17/50, 115/100, 23/20)
+		// and valid proper mixed numbers (e.g. 1 15/100 or 1 3/20 when > 1), while rejecting
+		// unregrouped mixed forms like 1 115/100 or 0 34/100.
+		expRat := big.NewRat(eNum, eDen)
+		if uw, un, ud, isRawMixed := g4ParseRawMixedNumber(cleaned); isRawMixed {
+			uRat := g4MixedRat(uw, un, ud)
+			if uw == 0 || un == 0 || un >= ud {
+				if uRat.Cmp(expRat) == 0 {
+					return grader.Result{
+						Correct:  false,
+						Score:    0,
+						Feedback: "Write the sum as a clean fraction over 100 or a proper mixed number.",
+					}, true
+				}
+				return grader.Result{Correct: false, Score: 0, Feedback: "Rewrite tenths as hundredths first, then add the numerators over 100."}, true
+			}
+			if uRat.Cmp(expRat) == 0 {
+				return grader.Result{Correct: true, Score: 1}, true
+			}
+			return grader.Result{Correct: false, Score: 0, Feedback: "Rewrite tenths as hundredths first, then add the numerators over 100."}, true
+		}
+		if uNum, uDen, uOK := g4ParseSimpleFraction(cleaned); uOK {
+			if big.NewRat(uNum, uDen).Cmp(expRat) == 0 {
+				return grader.Result{Correct: true, Score: 1}, true
+			}
+		}
+		return grader.Result{Correct: false, Score: 0, Feedback: "Rewrite tenths as hundredths first, then add the numerators over 100."}, true
+
+	case "prealg.measure.convert":
+		cleaned := strings.TrimSpace(g4CleanMath(ans))
+		// Strip optional matching target unit only (explicit singular/plural/short suffixes; never accept wrong unit!).
+		type unitSpec struct {
+			targetWord string
+			suffixes   []string
+		}
+		unitSpecs := []unitSpec{
+			{"centimeters", []string{"centimeters", "centimeter", "cm"}},
+			{"milliliters", []string{"milliliters", "milliliter", "ml"}},
+			{"meters", []string{"meters", "meter", "m"}},
+			{"grams", []string{"grams", "gram", "g"}},
+			{"inches", []string{"inches", "inch", "in"}},
+			{"feet", []string{"feet", "foot", "ft"}},
+			{"ounces", []string{"ounces", "ounce", "oz"}},
+			{"minutes", []string{"minutes", "minute", "min"}},
+			{"seconds", []string{"seconds", "second", "sec"}},
+		}
+		lowQ := strings.ToLower(question)
+		lowAns := strings.ToLower(cleaned)
+		stripped := cleaned
+		for _, us := range unitSpecs {
+			if strings.Contains(lowQ, "to "+us.targetWord) || strings.Contains(lowQ, "in "+us.targetWord) || strings.Contains(lowQ, "many "+us.targetWord) {
+				for _, suf := range us.suffixes {
+					if strings.HasSuffix(lowAns, " "+suf) || strings.HasSuffix(lowAns, suf) {
+						cand := strings.TrimSpace(cleaned[:len(cleaned)-len(suf)])
+						if cand != "" && g4DigitsCommaRe.MatchString(cand) {
+							stripped = cand
+							break
+						}
+					}
+				}
+				break
+			}
+		}
+		// Validate thousands-comma placement BEFORE stripping commas so "2,05" / "2,0,5" / ",205," are rejected.
+		if !g4DigitsCommaRe.MatchString(stripped) {
+			return grader.Result{Correct: false, Score: 0, Feedback: "Enter one whole number (with optional matching unit)."}, true
+		}
+		noComma := strings.ReplaceAll(stripped, ",", "")
+		return e.gr.Grade(grader.GradingNumeric, exp, noComma), true
+
 	case "geo.basic.angle_measure":
-		cleaned := strings.TrimSpace(strings.TrimSuffix(strings.TrimSuffix(strings.TrimSuffix(g4CleanMath(ans), "degrees"), "degree"), "°"))
-		cleaned = strings.TrimSpace(cleaned)
+		cleaned := strings.TrimSpace(g4CleanMath(ans))
+		lowC := strings.ToLower(cleaned)
+		for _, suf := range []string{"degrees", "degree", "deg", "°"} {
+			if strings.HasSuffix(lowC, suf) {
+				cleaned = strings.TrimSpace(cleaned[:len(cleaned)-len(suf)])
+				lowC = strings.ToLower(cleaned)
+			}
+		}
 		if cleaned != ans && cleaned != "" {
 			return e.gr.Grade(grader.GradingNumeric, exp, cleaned), true
 		}
@@ -712,13 +833,14 @@ func (e *Engine) answerExplanation(id string, explanation string, result grader.
 			"arith.place.millions", "arith.round.thousands",
 			"arith.mult.triple", "arith.mult.area_model", "arith.mult.two_by_two",
 			"arith.div.partial_quotients",
-			"arith.word.comparison", "arith.word.multi_step", "prealg.func.rule":
+			"arith.word.comparison", "arith.word.multi_step", "prealg.func.rule",
+			"arith.dec.add", "prealg.measure.convert", "geo.basic.angle_measure":
 			return result.Feedback + "\n\n" + explanation
 		case "arith.div.long":
 			if result.Feedback != "Check the quotient and remainder." && !strings.HasPrefix(result.Feedback, "The remainder ") {
 				return result.Feedback + "\n\n" + explanation
 			}
-		case "frac.mixed.add", "frac.mixed.sub":
+		case "frac.mixed.add", "frac.mixed.sub", "stat.data.line_plot":
 			if result.Feedback != "Check the whole number and fraction parts." && result.Feedback != "Check the numerator and denominator." {
 				return result.Feedback + "\n\n" + explanation
 			}
@@ -1246,6 +1368,13 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 		return ""
 
 	case "geo.basic.angle_measure":
+		lowC := strings.ToLower(trimmedAns)
+		for _, suf := range []string{"degrees", "degree", "deg", "°"} {
+			if strings.HasSuffix(lowC, suf) {
+				trimmedAns = strings.TrimSpace(trimmedAns[:len(trimmedAns)-len(suf)])
+				lowC = strings.ToLower(trimmedAns)
+			}
+		}
 		if m := g4ProtractorRe.FindStringSubmatch(question); m != nil {
 			a, err1 := strconv.Atoi(m[1])
 			b, err2 := strconv.Atoi(m[2])
@@ -1260,6 +1389,28 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 				}
 				if sub == lo+hi {
 					return fmt.Sprintf("%d degrees is the sum of both scale marks. Find the turn between %d and %d degrees on the same scale.", sub, lo, hi)
+				}
+			}
+		}
+		if sub, err := strconv.Atoi(trimmedAns); err == nil {
+			nums := g4CommaNumsRe.FindAllString(question, -1)
+			lowQ := strings.ToLower(question)
+			if strings.Contains(lowQ, "sit side by side") && len(nums) >= 2 {
+				a, _ := strconv.Atoi(nums[0])
+				b, _ := strconv.Atoi(nums[1])
+				diff := a - b
+				if diff < 0 {
+					diff = -diff
+				}
+				if sub == diff && sub != a+b {
+					return "Side-by-side non-overlapping angles combine by adding, not subtracting."
+				}
+			}
+			if (strings.Contains(lowQ, "90-degree right angle") || strings.Contains(lowQ, "180-degree straight angle") || strings.Contains(lowQ, "combined angle measures") || strings.Contains(lowQ, "larger angle measuring")) && len(nums) >= 2 {
+				total, _ := strconv.Atoi(nums[0])
+				part, _ := strconv.Atoi(nums[1])
+				if sub == total+part {
+					return fmt.Sprintf("Both parts make up the whole %d-degree angle — subtract the known part (%d) from %d instead of adding.", total, part, total)
 				}
 			}
 		}
@@ -2028,6 +2179,177 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 			n, _ := strconv.Atoi(nums[len(nums)-1])
 			if sub == 9+5*(n-3) {
 				return "Square figures grow by larger jumps each time (+3, +5, +7, ...) — multiply the figure's rows by its columns."
+			}
+		}
+		return ""
+
+	case "arith.dec.add":
+		cleaned := g4CleanMath(trimmedAns)
+		uNum, uDen, uOK := g4ParseSimpleFraction(cleaned)
+		if !uOK {
+			return ""
+		}
+		lowQ := strings.ToLower(question)
+		if strings.Contains(lowQ, "with denominator 100") || strings.Contains(lowQ, "with denominator 10") {
+			nums := g4CommaNumsRe.FindAllString(question, -1)
+			if len(nums) >= 3 {
+				origNum, _ := strconv.ParseInt(nums[0], 10, 64)
+				origDen, _ := strconv.ParseInt(nums[1], 10, 64)
+				targetDen, _ := strconv.ParseInt(nums[2], 10, 64)
+				if uDen == targetDen && uNum == origNum {
+					return "You changed the denominator without scaling the numerator — multiply or divide BOTH top and bottom by 10."
+				}
+				if targetDen == 10 && origDen == 100 && uNum == origNum*10 {
+					return "Going from hundredths (100) to tenths (10) divides by 10 rather than multiplying by 10."
+				}
+				if targetDen == 100 && origDen == 10 && origNum > 0 && uDen == 10 {
+					return "Write the equivalent fraction with denominator 100 (multiply both top and bottom by 10)."
+				}
+			}
+			return ""
+		}
+		// KP 2 & KP 3 sum diagnoses: find the tenths numerator a and hundredths numerator b.
+		fracRe := regexp.MustCompile(`(\d+)/(100|10)\b`)
+		matches := fracRe.FindAllStringSubmatch(question, -1)
+		if len(matches) >= 2 {
+			var a, b int64
+			for _, m := range matches[:2] {
+				v, _ := strconv.ParseInt(m[1], 10, 64)
+				if m[2] == "10" {
+					a = v
+				} else {
+					b = v
+				}
+			}
+			if a > 0 && b > 0 {
+				if uNum == a+b && uDen == 110 {
+					return "You added both numerators and denominators straight across. Rewrite tenths as hundredths first, keeping denominator 100."
+				}
+				if uNum == a+b && uDen == 100 {
+					return fmt.Sprintf("Rewrite %d/10 as %d/100 before adding %d/100 — do not add %d and %d directly.", a, a*10, b, a, b)
+				}
+				if uNum == a+10*b && uDen == 100 {
+					return fmt.Sprintf("Only the tenths fraction (%d/10) multiplies by 10 — %d/100 is already in hundredths.", a, b)
+				}
+			}
+		}
+		return ""
+
+	case "prealg.measure.convert":
+		noUnit := strings.TrimSpace(g4CleanMath(trimmedAns))
+		for _, tok := range []string{"centimeters", "centimeter", "milliliters", "milliliter", "meters", "meter", "grams", "gram", "inches", "inch", "feet", "foot", "ounces", "ounce", "minutes", "minute", "seconds", "second", "cm", "ml", "m", "g", "in", "ft", "oz", "min", "sec"} {
+			if strings.HasSuffix(strings.ToLower(noUnit), tok) {
+				cand := strings.TrimSpace(noUnit[:len(noUnit)-len(tok)])
+				if g4DigitsCommaRe.MatchString(cand) {
+					noUnit = cand
+					break
+				}
+			}
+		}
+		sub, err := strconv.Atoi(strings.ReplaceAll(noUnit, ",", ""))
+		exp, errE := strconv.Atoi(strings.ReplaceAll(strings.TrimSpace(expected), ",", ""))
+		if err != nil || errE != nil {
+			return ""
+		}
+		nums := g4CommaNumsRe.FindAllString(question, -1)
+		lowQ := strings.ToLower(question)
+		factor := 0
+		switch {
+		case strings.Contains(lowQ, "kilometers") || strings.Contains(lowQ, " km ") || strings.Contains(lowQ, "kilograms") || strings.Contains(lowQ, " kg ") || strings.Contains(lowQ, "liters") || strings.Contains(lowQ, " l "):
+			factor = 1000
+		case strings.Contains(lowQ, "centimeters") || strings.Contains(lowQ, " cm"):
+			factor = 100
+		case strings.Contains(lowQ, "ounces") || strings.Contains(lowQ, " oz"):
+			factor = 16
+		case strings.Contains(lowQ, "inches"):
+			factor = 12
+		case strings.Contains(lowQ, "yards") || strings.Contains(lowQ, " yd "):
+			factor = 3
+		case strings.Contains(lowQ, "minutes") || strings.Contains(lowQ, "seconds"):
+			factor = 60
+		}
+		if strings.HasPrefix(lowQ, "convert ") && len(nums) == 2 && factor > 0 {
+			n, _ := strconv.Atoi(nums[0])
+			extra, _ := strconv.Atoi(nums[1])
+			concat, _ := strconv.Atoi(nums[0] + nums[1])
+			if factor == 60 && sub == n*100+extra {
+				return "Time uses groups of 60, not 100 — multiply by 60 first, then add the extra units."
+			}
+			if sub == n*factor {
+				return fmt.Sprintf("That converts the larger unit only (%d) — remember to add the extra %d.", n*factor, extra)
+			}
+			if sub == concat && concat != exp {
+				if factor == 100 || factor == 1000 {
+					return fmt.Sprintf("Watch the place-value zeros — convert %d first (%d x %d = %d), then add %d.", n, n, factor, n*factor, extra)
+				}
+				return fmt.Sprintf("Do not place the numbers side by side — convert %d first (%d x %d = %d), then add %d.", n, n, factor, n*factor, extra)
+			}
+			if factor == 1000 && sub == n*100+extra {
+				return "Check the conversion factor: 1,000 (not 100) smaller units make 1 larger unit."
+			}
+			if factor == 100 && sub == n*10+extra {
+				return "Check the conversion factor: 100 centimeters (not 10) make 1 meter."
+			}
+		}
+		if (strings.HasPrefix(lowQ, "the first ") || strings.HasPrefix(lowQ, "first ")) && len(nums) == 3 && factor > 0 {
+			a, _ := strconv.Atoi(nums[0])
+			b, _ := strconv.Atoi(nums[1])
+			c, _ := strconv.Atoi(nums[2])
+			m1, o1 := a*factor+b, c
+			m2, o2 := b*factor+c, a
+			diff1 := m1 - o1
+			if diff1 < 0 {
+				diff1 = -diff1
+			}
+			diff2 := m2 - o2
+			if diff2 < 0 {
+				diff2 = -diff2
+			}
+			if strings.Contains(lowQ, "altogether") {
+				if (m1+o1 == exp && sub == diff1) || (m2+o2 == exp && sub == diff2) {
+					return "The question asks for the combined total altogether — add after converting to the same unit."
+				}
+			} else if strings.Contains(lowQ, "than the smaller") {
+				if (diff1 == exp && sub == m1+o1) || (diff2 == exp && sub == m2+o2) {
+					return "The question asks how much larger one amount is than the other — subtract after converting to the same unit."
+				}
+			}
+		}
+		return ""
+
+	case "stat.data.line_plot":
+		lowQ := strings.ToLower(question)
+		cleaned := g4CleanMath(trimmedAns)
+		if strings.Contains(lowQ, "at least") || strings.Contains(lowQ, "more than") || strings.Contains(lowQ, "less than") {
+			sub, errS := strconv.Atoi(cleaned)
+			exp, errE := strconv.Atoi(strings.TrimSpace(expected))
+			if errS == nil && errE == nil && sub != exp {
+				if strings.Contains(lowQ, "at least") && sub < exp {
+					return "'At least' includes marks right on that value as well as every mark to its right."
+				}
+				if strings.Contains(lowQ, "more than") && sub > exp {
+					return "'More than' counts only marks strictly to the right — do not include marks right on that value."
+				}
+				if strings.Contains(lowQ, "less than") && sub > exp {
+					return "'Less than' counts only marks strictly to the left — do not include marks right on that value."
+				}
+			}
+			return ""
+		}
+		uRat, uOK := g4ParseRat(cleaned)
+		expRat, eOK := g4ParseRat(expected)
+		if uOK && eOK && uRat.Cmp(expRat) != 0 {
+			if strings.Contains(lowQ, "difference between the longest and shortest") && uRat.Cmp(expRat) > 0 {
+				return "Check the operation and endpoints: subtract the shortest plotted X-mark from the longest plotted X-mark (not the empty ends of the axis)."
+			}
+			if strings.Contains(lowQ, "combined length of the longest and shortest") && uRat.Cmp(expRat) < 0 {
+				return "The question asks for the combined length — add the shortest and longest plotted measurements."
+			}
+			if (strings.Contains(lowQ, "difference between the total length") || strings.Contains(lowQ, "how much longer is the total length")) && uRat.Cmp(expRat) > 0 {
+				return "This question asks for the difference between the two groups — subtract the smaller group total from the larger group total."
+			}
+			if strings.Contains(lowQ, "combined total length") && uRat.Cmp(expRat) < 0 {
+				return "This question asks for the combined total length — add both group totals together."
 			}
 		}
 		return ""

@@ -1809,3 +1809,266 @@ func TestGrade4Stage3AtlasSlice1OA(t *testing.T) {
 		t.Fatalf("flag-off prealg.func.rule changed: q=%q err=%v", pOffRule.Question, err)
 	}
 }
+
+func TestGrade4Stage3AtlasSlice2(t *testing.T) {
+	eng, reg := newGrade4TestEngine(t, true)
+
+	// 1. arith.dec.add (4.NF.5): KP 1 both directions (50/50), KP 2 both orders < 1, KP 3 mix <1 and >1.
+	toH, toT := 0, 0
+	tFirst, hFirst := 0, 0
+	overOne, underOne := 0, 0
+	for i := 0; i < 240; i++ {
+		p1, err := reg.GenerateContext("arith.dec.add", generator.GeneratorContext{Seed: int64(71000 + i), KPOrdinal: 1})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if p1.Facts["kind"] == "tenths_to_hundredths" {
+			toH++
+		} else if p1.Facts["kind"] == "hundredths_to_tenths" {
+			toT++
+		} else {
+			t.Fatalf("unexpected dec.add KP 1 kind: %+v", p1.Facts)
+		}
+		p2, err := reg.GenerateContext("arith.dec.add", generator.GeneratorContext{Seed: int64(72000 + i), KPOrdinal: 2})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if p2.Facts["order"] == "tenths_first" {
+			tFirst++
+		} else {
+			hFirst++
+		}
+		p3, err := reg.GenerateContext("arith.dec.add", generator.GeneratorContext{Seed: int64(73000 + i), KPOrdinal: 3})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if p3.Facts["over_one"] == "true" {
+			overOne++
+		} else {
+			underOne++
+		}
+	}
+	if toH < 85 || toT < 85 || tFirst < 85 || hFirst < 85 || overOne < 100 || underOne < 60 {
+		t.Fatalf("arith.dec.add balance failed: toH=%d toT=%d tFirst=%d hFirst=%d over=%d under=%d", toH, toT, tFirst, hFirst, overOne, underOne)
+	}
+
+	// Grading & diagnoses on arith.dec.add: exact denominator on KP 1, fraction/proper-mixed on KP 2-3, no decimals, no copier.
+	qDecKP1 := "Write 4/10 as an equivalent fraction with denominator 100."
+	if res := eng.GradeAnswerForQuestion("arith.dec.add", qDecKP1, "40/100", "4/10"); res.Correct {
+		t.Fatalf("dec.add KP 1 must reject unchanged 4/10: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("arith.dec.add", qDecKP1, "40/100", "0.40"); res.Correct {
+		t.Fatalf("dec.add KP 1 must reject decimal 0.40: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("arith.dec.add", qDecKP1, "40/100", "40/100"); !res.Correct {
+		t.Fatalf("dec.add KP 1 must accept 40/100: %+v", res)
+	}
+	qDecKP2 := "Add: 3/10 + 14/100. Write your answer as a fraction."
+	if res := eng.GradeAnswerForQuestion("arith.dec.add", qDecKP2, "44/100", "3/10 + 14/100"); res.Correct {
+		t.Fatalf("dec.add KP 2 must block unevaluated expression: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("arith.dec.add", qDecKP2, "44/100", "0.44"); res.Correct {
+		t.Fatalf("dec.add KP 2 must reject decimal: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("arith.dec.add", qDecKP2, "44/100", "11/25"); !res.Correct {
+		t.Fatalf("dec.add KP 2 must accept equivalent reduced fraction 11/25: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("arith.dec.add", qDecKP2, "44/100", "17/110"); res.Correct || !strings.Contains(res.Diagnosis, "straight across") {
+		t.Fatalf("dec.add KP 2 must diagnose straight-across 17/110: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("arith.dec.add", qDecKP2, "44/100", "17/100"); res.Correct || !strings.Contains(res.Diagnosis, "Rewrite 3/10 as 30/100") {
+		t.Fatalf("dec.add KP 2 must diagnose unscaled 17/100: %+v", res)
+	}
+	qDecKP3 := "Add: 7/10 + 45/100. Write your answer as a fraction."
+	if res := eng.GradeAnswerForQuestion("arith.dec.add", qDecKP3, "115/100", "1 15/100"); !res.Correct {
+		t.Fatalf("dec.add KP 3 must accept valid proper mixed 1 15/100: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("arith.dec.add", qDecKP3, "115/100", "1 115/100"); res.Correct {
+		t.Fatalf("dec.add KP 3 must reject unregrouped 1 115/100: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("arith.dec.add", qDecKP3, "115/100", "4611686018427387905 15/100"); res.Correct {
+		t.Fatalf("dec.add KP 3 must reject overflowing mixed whole without int64 wrap: %+v", res)
+	}
+
+	// 2. prealg.measure.convert (4.MD.1-2): balanced KP 1 x100/x1000 + double-zero extra on x1000,
+	//    KP 2 time + customary, KP 3 no Step-1 == final answer, comma/unit/base-60 grading & diagnoses.
+	mKinds := map[string]int{}
+	placeholderCount := 0
+	kp1Factor100, kp1Factor1000, kp1DoubleZero1000 := 0, 0, 0
+	for i := 0; i < 300; i++ {
+		for kp := 1; kp <= 3; kp++ {
+			p, err := reg.GenerateContext("prealg.measure.convert", generator.GeneratorContext{Seed: int64(74000 + kp*1000 + i), KPOrdinal: kp})
+			if err != nil {
+				t.Fatal(err)
+			}
+			mKinds[p.Facts["kind"]]++
+			if p.Facts["kind"] == "metric_mixed" {
+				ext, _ := strconv.Atoi(p.Facts["extra"])
+				fac, _ := strconv.Atoi(p.Facts["factor"])
+				if fac == 100 {
+					kp1Factor100++
+				} else if fac == 1000 {
+					kp1Factor1000++
+					if ext >= 2 && ext <= 9 {
+						kp1DoubleZero1000++
+					}
+				}
+				if (fac == 100 && ext < 10) || (fac == 1000 && ext < 100) {
+					placeholderCount++
+				}
+			}
+			if p.Facts["kind"] == "word_sub" {
+				mt, _ := strconv.Atoi(p.Facts["mixed_total"])
+				os, _ := strconv.Atoi(p.Facts["other"])
+				ansVal, _ := strconv.Atoi(p.Answer)
+				if mt <= 0 || os <= 0 || ansVal == mt || ansVal == os {
+					t.Fatalf("measure.convert word_sub answer coincided with Step-1 or given operand: ans=%d mt=%d os=%d q=%q", ansVal, mt, os, p.Question)
+				}
+			}
+		}
+	}
+	if mKinds["metric_direct"] < 50 || mKinds["metric_mixed"] < 150 || mKinds["cust_time_direct"] < 50 || mKinds["cust_time_mixed"] < 150 || mKinds["word_add"] < 100 || mKinds["word_sub"] < 100 || placeholderCount < 60 {
+		t.Fatalf("prealg.measure.convert balance failed: kinds=%v placeholders=%d", mKinds, placeholderCount)
+	}
+	if kp1Factor100 < 65 || kp1Factor1000 < 65 || kp1DoubleZero1000 < 10 {
+		t.Fatalf("prealg.measure.convert KP 1 must balance x100 vs x1000 and include 2..9 double-zero extras on x1000: f100=%d f1000=%d dz1000=%d",
+			kp1Factor100, kp1Factor1000, kp1DoubleZero1000)
+	}
+	qMeas := "Convert 2 m 5 cm to centimeters. (enter a number)"
+	if res := eng.GradeAnswerForQuestion("prealg.measure.convert", qMeas, "205", "2*100+5"); res.Correct {
+		t.Fatalf("measure.convert must block unevaluated expression: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("prealg.measure.convert", qMeas, "205", "2,05"); res.Correct {
+		t.Fatalf("measure.convert must reject malformed comma grouping 2,05: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("prealg.measure.convert", qMeas, "205", "205 cm"); !res.Correct {
+		t.Fatalf("measure.convert must accept matching target unit 205 cm: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("prealg.measure.convert", qMeas, "205", "205 m"); res.Correct {
+		t.Fatalf("measure.convert must reject wrong unit 205 m: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("prealg.measure.convert", qMeas, "205", "25"); res.Correct || !strings.Contains(res.Diagnosis, "place-value zeros") {
+		t.Fatalf("measure.convert must diagnose metric concatenation trap 25: %+v", res)
+	}
+	qMeasIn := "Convert 2 ft 5 in to inches. (enter a number)"
+	if res := eng.GradeAnswerForQuestion("prealg.measure.convert", qMeasIn, "29", "29 inch"); !res.Correct {
+		t.Fatalf("measure.convert must accept singular target unit 29 inch: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("prealg.measure.convert", qMeasIn, "29", "29 inche"); res.Correct {
+		t.Fatalf("measure.convert must reject malformed unit 29 inche: %+v", res)
+	}
+	qMeasTime := "Convert 3 hr 20 min to minutes. (enter a number)"
+	if res := eng.GradeAnswerForQuestion("prealg.measure.convert", qMeasTime, "200", "320"); res.Correct || !strings.Contains(res.Diagnosis, "60") || strings.Contains(res.Diagnosis, "place-value zeros") {
+		t.Fatalf("measure.convert must diagnose base-100 time error 320 with base-60 message (not place-value zeros): %+v", res)
+	}
+	qMeasLb := "Convert 3 lb 5 oz to ounces. (enter a number)"
+	if res := eng.GradeAnswerForQuestion("prealg.measure.convert", qMeasLb, "53", "35"); res.Correct || strings.Contains(res.Diagnosis, "place-value zeros") || !strings.Contains(res.Diagnosis, "16") {
+		t.Fatalf("measure.convert must diagnose customary concatenation 35 using factor 16 (not place-value zeros): %+v", res)
+	}
+
+	// 3. stat.data.line_plot (4.MD.4): all KP 1-3 kinds, uniform single denominator, no Step-1==final,
+	//    symmetric two_stack_diff order, singular unit grammar, mixed-number form cues.
+	lpKinds := map[string]int{}
+	twoStackFirstBigger, twoStackSecondBigger := 0, 0
+	for i := 0; i < 300; i++ {
+		for kp := 1; kp <= 3; kp++ {
+			p, err := reg.GenerateContext("stat.data.line_plot", generator.GeneratorContext{Seed: int64(77000 + kp*1000 + i), KPOrdinal: kp})
+			if err != nil {
+				t.Fatal(err)
+			}
+			lpKinds[p.Facts["kind"]]++
+			if !strings.HasPrefix(p.Question, "Line plot (") {
+				t.Fatalf("line_plot missing standard header: %q", p.Question)
+			}
+			if strings.Contains(p.Question, " 1 inches") || strings.Contains(p.Question, " 1 feet") || strings.Contains(p.Explanation, " 1 inches") || strings.Contains(p.Explanation, " 1 feet") {
+				t.Fatalf("line_plot produced ungrammatical plural unit for 1: q=%q expl=%q", p.Question, p.Explanation)
+			}
+			if p.Facts["kind"] == "two_stack_diff" {
+				if p.Facts["order"] == "first_bigger" {
+					twoStackFirstBigger++
+				} else if p.Facts["order"] == "second_bigger" {
+					twoStackSecondBigger++
+				}
+			}
+		}
+	}
+	for _, want := range []string{"count_at_least", "count_more_than", "count_less_than", "count_exact", "count_total", "range_diff", "range_sum", "stack_total", "two_stack_sum", "two_stack_diff"} {
+		if lpKinds[want] < 30 {
+			t.Fatalf("stat.data.line_plot under-represented kind %s: %v", want, lpKinds)
+		}
+	}
+	if twoStackFirstBigger < 15 || twoStackSecondBigger < 15 {
+		t.Fatalf("stat.data.line_plot two_stack_diff must balance first_bigger vs second_bigger order: first=%d second=%d",
+			twoStackFirstBigger, twoStackSecondBigger)
+	}
+	qLP := "Line plot (shell lengths in inches, scale 0 to 2 by 1/4): 1/4: XX | 3/4: X | 1 1/4: XXX | 1 3/4: XX. What is the difference between the longest and shortest shells, in inches?"
+	if res := eng.GradeAnswerForQuestion("stat.data.line_plot", qLP, "1 1/2", "1 3/4 - 1/4"); res.Correct {
+		t.Fatalf("line_plot must block unevaluated expression: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("stat.data.line_plot", qLP, "1 1/2", "1 2/4"); !res.Correct {
+		t.Fatalf("line_plot must accept equivalent unreduced proper mixed 1 2/4: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("stat.data.line_plot", qLP, "1 1/2", "1.5"); res.Correct {
+		t.Fatalf("line_plot must reject decimal 1.5: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("stat.data.line_plot", qLP, "1 1/2", "2"); res.Correct || !strings.Contains(res.Diagnosis, "subtract the shortest plotted") {
+		t.Fatalf("line_plot must diagnose range_diff overshoot: %+v", res)
+	}
+
+	// 4. geo.basic.angle_measure (4.MD.6-7): live copier bypass closed, case-insensitive degrees, KP 2 >=90 overlap & diagnoses.
+	qAngProt := "On a protractor, one ray of an angle points to 25 degrees and the other ray points to 110 degrees on the same scale. What is the measure of the angle, in degrees?"
+	if res := eng.GradeAnswerForQuestion("geo.basic.angle_measure", qAngProt, "85", "110 - 25"); res.Correct {
+		t.Fatalf("angle_measure must block unevaluated expression 110 - 25: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("geo.basic.angle_measure", qAngProt, "85", "85 DEG"); !res.Correct {
+		t.Fatalf("angle_measure must accept case-insensitive DEG suffix: %+v", res)
+	}
+	qAngAdd := "Two angles sit side by side without overlapping. One measures 105 degrees and the other measures 35 degrees. What is the measure of the combined angle, in degrees?"
+	if res := eng.GradeAnswerForQuestion("geo.basic.angle_measure", qAngAdd, "140", "70"); res.Correct || !strings.Contains(res.Diagnosis, "combine by adding") {
+		t.Fatalf("angle_measure KP 2 must diagnose subtracting instead of adding: %+v", res)
+	}
+	qAngSub := "A 90-degree right angle is split into two non-overlapping angles. One part measures 28 degrees. What is the measure of the other part, in degrees?"
+	if res := eng.GradeAnswerForQuestion("geo.basic.angle_measure", qAngSub, "62", "118"); res.Correct || !strings.Contains(res.Diagnosis, "subtract the known part") {
+		t.Fatalf("angle_measure KP 3 must diagnose adding instead of subtracting: %+v", res)
+	}
+	sawObtuseKP2 := 0
+	kp0Add, kp0Sub := 0, 0
+	for i := 0; i < 200; i++ {
+		p0, err := reg.GenerateContext("geo.basic.angle_measure", generator.GeneratorContext{Seed: int64(79000 + i), KPOrdinal: 0})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(strings.ToLower(p0.Question), "sit side by side") {
+			kp0Add++
+		} else {
+			kp0Sub++
+		}
+		p2, err := reg.GenerateContext("geo.basic.angle_measure", generator.GeneratorContext{Seed: int64(79500 + i), KPOrdinal: 2})
+		if err != nil {
+			t.Fatal(err)
+		}
+		a, _ := strconv.Atoi(p2.Facts["part_a"])
+		b, _ := strconv.Atoi(p2.Facts["part_b"])
+		if a >= 90 || b >= 90 {
+			sawObtuseKP2++
+		}
+	}
+	if sawObtuseKP2 < 40 || kp0Add < 55 || kp0Sub < 85 {
+		t.Fatalf("angle_measure KP 0/2 balance failed: obtuseKP2=%d kp0Add=%d kp0Sub=%d", sawObtuseKP2, kp0Add, kp0Sub)
+	}
+
+	// 5. Flag-off preservation for all 3 newly added concepts.
+	_, regOff := newGrade4TestEngine(t, false)
+	pOffDec, err := regOff.GenerateContext("arith.dec.add", generator.GeneratorContext{Seed: 8001, KPOrdinal: 1})
+	if err != nil || strings.Contains(pOffDec.Question, "with denominator") {
+		t.Fatalf("flag-off arith.dec.add leaked Grade 4: q=%q err=%v", pOffDec.Question, err)
+	}
+	pOffMeas, err := regOff.GenerateContext("prealg.measure.convert", generator.GeneratorContext{Seed: 8002, KPOrdinal: 1})
+	if err != nil || strings.Contains(pOffMeas.Question, "(enter a number)") {
+		t.Fatalf("flag-off prealg.measure.convert leaked Grade 4: q=%q err=%v", pOffMeas.Question, err)
+	}
+	pOffLP, err := regOff.GenerateContext("stat.data.line_plot", generator.GeneratorContext{Seed: 8003, KPOrdinal: 1})
+	if err != nil || strings.HasPrefix(pOffLP.Question, "Line plot (") {
+		t.Fatalf("flag-off stat.data.line_plot leaked Grade 4: q=%q err=%v", pOffLP.Question, err)
+	}
+}

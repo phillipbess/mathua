@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 460 306" role="img">
+  <title>Fractional line plot of shell lengths in fourths of an inch</title>
+  <desc>Number line from 0 to 2 inches marked by fourths with empty endpoints at 0 and 2. X-marks sit at 1/4 (two marks), 2/4 (one mark), 1 (three marks) and 1 3/4 (two marks), totaling 8 shells with spread 1 3/4 minus 1/4 equals 1 1/2 inches.</desc>
+  <rect width="460" height="306" rx="14" fill="#0d1221"/>
+  <rect x="12" y="12" width="436" height="282" rx="10" fill="#141b2d" stroke="#28354f" stroke-width="1.2"/>
+
+  <text x="230" y="37" text-anchor="middle" fill="#f1f5f9" font-size="14.5" font-weight="700" font-family="system-ui, -apple-system, sans-serif">Shell Lengths in Inches (0 to 2 by 1/4)</text>
+  <text x="230" y="56" text-anchor="middle" fill="#9bb6de" font-size="11.5" font-family="system-ui, -apple-system, sans-serif">Each X = 1 shell  •  8 shells total  •  Empty ends at 0 and 2</text>
+
+  <!-- Axis x=42 to x=418 (8 steps of 47px) at y=184 -->
+  <line x1="32" y1="184" x2="428" y2="184" stroke="#60a5fa" stroke-width="2.2"/>
+
+  <g stroke="#93c5fd" stroke-width="1.8">
+    <line x1="42" y1="176" x2="42" y2="192"/>
+    <line x1="89" y1="178" x2="89" y2="190"/>
+    <line x1="136" y1="178" x2="136" y2="190"/>
+    <line x1="183" y1="178" x2="183" y2="190"/>
+    <line x1="230" y1="176" x2="230" y2="192"/>
+    <line x1="277" y1="178" x2="277" y2="190"/>
+    <line x1="324" y1="178" x2="324" y2="190"/>
+    <line x1="371" y1="178" x2="371" y2="190"/>
+    <line x1="418" y1="176" x2="418" y2="192"/>
+  </g>
+
+  <!-- Tick labels (stacked mixed numbers for crisp spacing) -->
+  <g fill="#cbd5e1" font-family="ui-monospace, SFMono-Regular, monospace" font-size="11.5" text-anchor="middle" font-weight="600">
+    <text x="42" y="210">0</text>
+    <text x="89" y="210">1/4</text>
+    <text x="136" y="210">2/4</text>
+    <text x="183" y="210">3/4</text>
+    <text x="230" y="210" fill="#fde68a">1</text>
+    <text x="277" y="205">1</text>
+    <text x="277" y="220">1/4</text>
+    <text x="324" y="205">1</text>
+    <text x="324" y="220">2/4</text>
+    <text x="371" y="205">1</text>
+    <text x="371" y="220">3/4</text>
+    <text x="418" y="210">2</text>
+  </g>
+
+  <!-- X-marks: 1/4 (2), 2/4 (1), 1 (3), 1 3/4 (2) -->
+  <g fill="#fbbf24" font-family="system-ui, -apple-system, sans-serif" font-size="20" font-weight="800" text-anchor="middle">
+    <text x="89" y="168">X</text>
+    <text x="89" y="142">X</text>
+    <text x="136" y="168">X</text>
+    <text x="230" y="168">X</text>
+    <text x="230" y="142">X</text>
+    <text x="230" y="116">X</text>
+    <text x="371" y="168">X</text>
+    <text x="371" y="142">X</text>
+  </g>
+
+  <!-- Shortest & Longest callouts -->
+  <text x="89" y="88" text-anchor="middle" fill="#34d399" font-size="12" font-weight="700" font-family="system-ui, -apple-system, sans-serif">Shortest (1/4)</text>
+  <line x1="89" y1="95" x2="89" y2="120" stroke="#34d399" stroke-width="1.5" stroke-dasharray="3 3"/>
+  <text x="371" y="88" text-anchor="middle" fill="#34d399" font-size="12" font-weight="700" font-family="system-ui, -apple-system, sans-serif">Longest (1 3/4)</text>
+  <line x1="371" y1="95" x2="371" y2="120" stroke="#34d399" stroke-width="1.5" stroke-dasharray="3 3"/>
+
+  <!-- Summary pill -->
+  <rect x="26" y="236" width="408" height="44" rx="8" fill="#0d1221" stroke="#28354f" stroke-width="1"/>
+  <text x="230" y="254" text-anchor="middle" fill="#f1f5f9" font-size="12" font-weight="600" font-family="ui-monospace, SFMono-Regular, monospace">At least 1 in: 3 + 2 = 5 shells</text>
+  <text x="230" y="272" text-anchor="middle" fill="#8be6c4" font-size="12" font-weight="700" font-family="ui-monospace, SFMono-Regular, monospace">Spread: 1 3/4 − 1/4 = 1 1/2 in</text>
+</svg>

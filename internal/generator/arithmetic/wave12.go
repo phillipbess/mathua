@@ -108,6 +108,9 @@ func (g *w12Gen) Generate(ctx generator.GeneratorContext) generator.Problem {
 	case "dec_compare":
 		return w12DecCompare(kp, ctx.Grade4)
 	case "dec_add":
+		if ctx.Grade4 {
+			return grade4TenthsHundredths(ctx.KPOrdinal)
+		}
 		return w12DecAdd(kp)
 	case "money_total":
 		return w12MoneyTotal(kp)

@@ -25,6 +25,7 @@ import (
 	"github.com/chuma-beep/mathua/internal/generator/fractions"
 	"github.com/chuma-beep/mathua/internal/generator/geometry"
 	"github.com/chuma-beep/mathua/internal/generator/prealgebra"
+	"github.com/chuma-beep/mathua/internal/generator/statistics"
 	"github.com/chuma-beep/mathua/internal/lessons"
 	"github.com/chuma-beep/mathua/internal/mastery"
 	"github.com/chuma-beep/mathua/internal/planning"
@@ -45,6 +46,7 @@ func openVCHost(t *testing.T, dbPath string) *restartHost {
 	fractions.Register(reg)
 	geometry.Register(reg)
 	prealgebra.Register(reg)
+	statistics.Register(reg)
 	reg.SetGrade4(true)
 	loader, err := lessons.Load("../../data/lessons")
 	if err != nil {

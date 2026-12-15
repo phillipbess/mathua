@@ -1385,6 +1385,10 @@ func TestGrade4NightfallGauntlet(t *testing.T) {
 		{"arith.word.comparison", []int{1, 2, 3}, nil},
 		{"arith.word.multi_step", []int{1, 2, 3}, nil},
 		{"prealg.func.rule", []int{1, 2, 3}, nil},
+		// Stage 3 Atlas Slice 2: Tenths+Hundredths, Measurement Conversions & Fractional Line Plots (4.NF.5, 4.MD.1-2, 4.MD.4)
+		{"arith.dec.add", []int{1, 2, 3}, nil},
+		{"prealg.measure.convert", []int{1, 2, 3}, nil},
+		{"stat.data.line_plot", []int{1, 2, 3}, nil},
 	}
 
 	const seedsPerKP = 96
@@ -1486,8 +1490,8 @@ func TestGrade4NightfallGauntlet(t *testing.T) {
 			}
 		})
 	}
-	if len(targets) != 69 || totalSections != 129 {
-		t.Fatalf("expected 69 topics and 129 sections, got %d topics and %d sections", len(targets), totalSections)
+	if len(targets) != 72 || totalSections != 138 {
+		t.Fatalf("expected 72 topics and 138 sections, got %d topics and %d sections", len(targets), totalSections)
 	}
 
 	// Per-topic cross-section Memorizer checks: operand/number disjointness across KPs.

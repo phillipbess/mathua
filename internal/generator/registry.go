@@ -119,6 +119,9 @@ var grade4GeneratorExplanations = map[string]bool{
 	"arith.word.comparison":         true,
 	"arith.word.multi_step":         true,
 	"prealg.func.rule":              true,
+	"arith.dec.add":                 true,
+	"prealg.measure.convert":        true,
+	"stat.data.line_plot":           true,
 }
 
 func (r *Registry) explain(conceptID string, p Problem, grade4 bool) string {

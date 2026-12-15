@@ -217,6 +217,9 @@ func (g *barGraphGen) Generate(ctx generator.GeneratorContext) generator.Problem
 type linePlotGen struct{}
 
 func (g *linePlotGen) Generate(ctx generator.GeneratorContext) generator.Problem {
+	if ctx.Grade4 {
+		return grade4LinePlot(ctx.KPOrdinal)
+	}
 	scale := int(1 + ctx.Difficulty*5)
 	n := rand.Intn(3) + 4
 	xs := make([]int, n)

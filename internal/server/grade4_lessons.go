@@ -1232,18 +1232,20 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 		DiagramMaxHeight: 410,
 		KPs: []grade4LessonKP{
 			{
-				Label:   "Measure turns between two protractor scale marks",
-				Section: "Measure turns between two protractor scale marks",
+				Label:       "Measure turns between two protractor scale marks",
+				Section:     "Measure turns between two protractor scale marks",
+				ThinkPrompt: "One ray of an angle points to 30 degrees and the other ray points to 110 degrees on the same protractor scale. Is the angle 110 degrees, or smaller than 110 degrees? Why?",
 				Subgoals: []string{
 					"Check where both rays sit on the same protractor scale",
 					"Subtract the smaller scale mark from the larger mark in either order",
 				},
-				WorkedExample: "On a protractor, one ray of a star-compass angle points to **$20^\\circ$** and the second ray points to **$75^\\circ$** on the same scale. Is this angle $75^\\circ$?\n\nNo — reading $75^\\circ$ only works when the first ray starts at $0^\\circ$! Subtract the **smaller** scale mark from the **larger** scale mark on the same scale (whether you read $20^\\circ$ then $75^\\circ$, or $75^\\circ$ then $20^\\circ$):\n\n$$75^\\circ - 20^\\circ = 55^\\circ$$",
+				WorkedExample: "On a protractor, one ray of a star-compass angle points to **$20^\\circ$** and the second ray points to **$75^\\circ$** on the same scale. Is this angle $75^\\circ$?\n\nNo — reading $75^\\circ$ only works when the first ray starts at $0^\\circ$! You can align $0^\\circ$ with the first ray on the interactive protractor, or subtract the **smaller** scale mark from the **larger** scale mark on the same scale (whether you read $20^\\circ$ then $75^\\circ$, or $75^\\circ$ then $20^\\circ$):\n\n$$75^\\circ - 20^\\circ = 55^\\circ$$",
 				Assets:        []lessons.Asset{},
 			},
 			{
-				Label:   "Combine side-by-side non-overlapping angles",
-				Section: "Combine side-by-side non-overlapping angles",
+				Label:       "Combine side-by-side non-overlapping angles",
+				Section:     "Combine side-by-side non-overlapping angles",
+				ThinkPrompt: "Two non-overlapping angles measure 40 degrees and 65 degrees side by side. Will the combined angle be acute, right or obtuse?",
 				Subgoals: []string{
 					"Add non-overlapping adjacent angle parts to find the total turn",
 					"Check that the combined turn is larger than either individual part",
@@ -1252,8 +1254,9 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 				Assets:        []lessons.Asset{},
 			},
 			{
-				Label:   "Find a missing angle part by subtracting",
-				Section: "Find a missing angle part by subtracting",
+				Label:       "Find a missing angle part by subtracting",
+				Section:     "Find a missing angle part by subtracting",
+				ThinkPrompt: "A 180-degree straight angle is split into two non-overlapping parts, and one part measures 122 degrees. Should the missing part be acute or obtuse, and which operation finds it?",
 				Subgoals: []string{
 					"Identify the whole angle (90 degrees, 180 degrees or a given total)",
 					"Subtract the known part from the whole angle to find the missing part",
@@ -2163,6 +2166,130 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 					"Use repeating ones-digit cycles (add 5, 10, 15 or 20) to predict the ones digit of a far term",
 				},
 				WorkedExample: "Patterns often have **hidden features** not written directly in the rule:\n\n1. **Even and odd behavior:**\n   - Start at **$7$**, rule **'add $4$'** -> $7, 11, 15, 19...$ Adding an **even** step never changes even/odd, so **every number is odd**.\n   - Start at **$3$**, rule **'add $5$'** -> $3, 8, 13, 18...$ Adding an **odd** step makes the numbers **alternate** (switch back and forth): **odd, even, odd, even**.\n\n2. **Far-term ones-digit prediction (without listing 20 numbers!):**\n   - Start at **$14$**, rule **'add $5$'** -> $14, 19, 24, 29...$ Odd positions (1st, 3rd, 5th...) end in **$4$**; even positions (2nd, 4th, 6th...) end in **$9$**. Since **20 is even**, the 20th number ends in **$9$**!\n   - Start at **$18$**, rule **'add $10$'** -> $18, 28, 38...$ Adding $10$ (or $20$) adds $0$ to the ones place, so the **30th** number still ends in **$8$**.",
+				Assets: []lessons.Asset{},
+			},
+		},
+	},
+	// Stage 3 Atlas Slice 2: Tenths+Hundredths, Measurement Conversions & Fractional Line Plots (4.NF.5, 4.MD.1-2, 4.MD.4)
+	"arith.dec.add": {
+		ConceptID:        "arith.dec.add",
+		Diagram:          "/diagrams/arithmetic/dec-tenths-hundredths-nightfall.svg",
+		DiagramAlt:       "Left panel shows a 10-by-10 hundred-grid with 3 full tenths columns shaded blue equaling 30 hundredths (3/10 = 30/100). Right panel shows 70 shaded hundredths grouped into 7 full tenths columns (70/100 = 7/10).",
+		DiagramMaxHeight: 370,
+		KPs: []grade4LessonKP{
+			{
+				Label:       "Rewrite tenths as hundredths and hundredths as tenths",
+				Section:     "Rewrite tenths as hundredths and hundredths as tenths",
+				ThinkPrompt: "On a 10-by-10 hundred-grid, 5 full tenths columns are shaded. If you split each column into 10 tiny squares, did the shaded area grow bigger, or did only the piece size get smaller?",
+				Subgoals: []string{
+					"Multiply both numerator and denominator by 10 to rewrite tenths as hundredths",
+					"Divide both numerator and denominator by 10 to rewrite multiples of 10 hundredths as tenths",
+				},
+				WorkedExample: "Look at the two **$10 \\times 10$ hundred-grids** in the diagram:\n\n1. **Tenths to hundredths:** Each tenth column holds **$10$ hundredths squares**. Multiply both top and bottom by $10$:\n   $$\\frac{3}{10} = \\frac{3 \\times 10}{10 \\times 10} = \\mathbf{\\frac{30}{100}}$$\n2. **Hundredths back to tenths:** Every $10$ hundredths squares make **$1$ full tenth column**. Divide both top and bottom by $10$:\n   $$\\frac{70}{100} = \\frac{70 \\div 10}{100 \\div 10} = \\mathbf{\\frac{7}{10}}$$\n\nAlways check the target denominator first so you know whether to multiply by $10$ or divide by $10$.",
+				Assets: []lessons.Asset{},
+			},
+			{
+				Label:       "Add tenths and hundredths with sums less than 1",
+				Section:     "Add tenths and hundredths with sums less than 1",
+				ThinkPrompt: "Suppose you want to add 2/10 + 7/100. Why is the answer NOT 9/110 or 9/100?",
+				Subgoals: []string{
+					"Rewrite the tenths fraction over 100 before adding numerators",
+					"Keep denominator 100 regardless of which fraction comes first",
+				},
+				WorkedExample: "You cannot add tenths and hundredths directly because the pieces are **different sizes** (columns vs. tiny squares):\n\n1. **Single-digit hundredths ($\\frac{3}{10} + \\frac{4}{100}$):**\n   - Rewrite $\\frac{3}{10}$ as $\\frac{30}{100}$.\n   - Add the hundredths: $\\frac{30}{100} + \\frac{4}{100} = \\mathbf{\\frac{34}{100}}$ (not $\\frac{7}{110}$ and not $\\frac{7}{100}$!).\n2. **Hundredths first ($\\frac{25}{100} + \\frac{4}{10}$):**\n   - Only $\\frac{4}{10}$ changes: $\\frac{4}{10} = \\frac{40}{100}$.\n   - Add: $\\frac{25}{100} + \\frac{40}{100} = \\mathbf{\\frac{65}{100}}$.",
+				Assets: []lessons.Asset{},
+			},
+			{
+				Label:       "Add tenths and hundredths across 1 whole and in stories",
+				Section:     "Add tenths and hundredths across 1 whole and in stories",
+				ThinkPrompt: "Look at 6/10 + 55/100. Before calculating the exact numerator, will the sum be less than 1 whole or greater than 1 whole? How can you tell quickly?",
+				Subgoals: []string{
+					"Combine tenths and hundredths even when the sum crosses 100/100 (1 whole)",
+					"Apply tenths-plus-hundredths addition to measurement stories",
+				},
+				WorkedExample: "A rain gauge collects **$\\frac{7}{10}$ inch** of rain in the morning and **$\\frac{45}{100}$ inch** in the afternoon. How much rain fell altogether?\n\n1. **Rewrite tenths as hundredths:** $\\frac{7}{10} = \\frac{70}{100}$.\n2. **Add the numerators over $100$:** $\\frac{70}{100} + \\frac{45}{100} = \\mathbf{\\frac{115}{100}}$ inch.\n3. **Notice crossing $1$ whole:** Since $\\frac{100}{100} = 1$, $\\frac{115}{100}$ is the same as **$1\\frac{15}{100}$** — write your answer as a fraction (or proper mixed number), never as a decimal when a fraction is requested.",
+				Assets: []lessons.Asset{},
+			},
+		},
+	},
+	"prealg.measure.convert": {
+		ConceptID:        "prealg.measure.convert",
+		Diagram:          "/diagrams/arithmetic/measure-convert-nightfall.svg",
+		DiagramAlt:       "Top panel shows three 100-cm meter bars plus a 40-cm piece totaling 340 cm (3 m 40 cm = 340 cm). Bottom panel shows two 1,000-m kilometer bars plus a 50-m piece totaling 2,050 m with the placeholder zero highlighted.",
+		DiagramMaxHeight: 370,
+		KPs: []grade4LessonKP{
+			{
+				Label:       "Convert metric units (km, m, cm, kg, g, L and mL)",
+				Section:     "Convert metric units (km, m, cm, kg, g, L and mL)",
+				ThinkPrompt: "A rope measures 4 m 5 cm. Someone writes 45 cm by putting 4 and 5 side by side. Why is 45 cm way too small, and which digit is missing?",
+				Subgoals: []string{
+					"Use exact metric factors: 1 m = 100 cm, 1 km = 1,000 m, 1 kg = 1,000 g and 1 L = 1,000 mL",
+					"Keep placeholder zeros when adding extra smaller units (e.g., 2 km 50 m = 2,050 m)",
+				},
+				WorkedExample: "Metric units trade in clean groups of **$100$** or **$1,000$**:\n- **$1\\text{ m} = 100\\text{ cm}$** (length)\n- **$1\\text{ km} = 1,000\\text{ m}$** (distance), **$1\\text{ kg} = 1,000\\text{ g}$** (mass), **$1\\text{ L} = 1,000\\text{ mL}$** (liquid volume)\n\nFollow both bars in the diagram:\n1. **$3\\text{ m } 40\\text{ cm}$ to centimeters:** $3 \\times 100 = 300\\text{ cm}$, then $300 + 40 = \\mathbf{340\\text{ cm}}$.\n2. **Placeholder-zero check ($2\\text{ km } 50\\text{ m}$ to meters):** $2 \\times 1,000 = 2,000\\text{ m}$, then $2,000 + 50 = \\mathbf{2,050\\text{ m}}$ (keep the $0$ in the hundreds place — never mash digits into $250$!).",
+				Assets: []lessons.Asset{},
+			},
+			{
+				Label:       "Convert customary length, weight and time units",
+				Section:     "Convert customary length, weight and time units",
+				ThinkPrompt: "A supply bag weighs 3 lb 4 oz. Since 1 pound equals 16 ounces, is 3 lb 4 oz closer to 34 ounces or 52 ounces?",
+				Subgoals: []string{
+					"Use exact customary and time factors: 1 yd = 3 ft, 1 ft = 12 in, 1 lb = 16 oz, 1 hr = 60 min and 1 min = 60 sec",
+					"Multiply the larger unit first, then add any leftover smaller units",
+				},
+				WorkedExample: "Customary and time units do **not** use $100$ — check each exact trade:\n- **$1\\text{ yd} = 3\\text{ ft}$**, **$1\\text{ ft} = 12\\text{ in}$**, **$1\\text{ lb} = 16\\text{ oz}$**\n- **$1\\text{ hr} = 60\\text{ min}$**, **$1\\text{ min} = 60\\text{ sec}$**\n\n1. **$2\\text{ ft } 7\\text{ in}$ to inches:** $2 \\times 12 = 24\\text{ in}$, then $24 + 7 = \\mathbf{31\\text{ in}}$.\n2. **$3\\text{ hr } 20\\text{ min}$ to minutes:** $3 \\times 60 = 180\\text{ min}$, then $180 + 20 = \\mathbf{200\\text{ min}}$ (not $320$!).",
+				Assets: []lessons.Asset{},
+			},
+			{
+				Label:       "Compare and combine measurements in two steps",
+				Section:     "Compare and combine measurements in two steps",
+				ThinkPrompt: "One jug holds 2 L 50 mL and a second jug holds 1,800 mL. Before adding or subtracting, why must you rewrite 2 L 50 mL in milliliters first — and which jug holds more?",
+				Subgoals: []string{
+					"Convert mixed units into one matching smaller unit before comparing, adding or subtracting",
+					"Read whether the story asks for the combined amount altogether or how much larger one amount is",
+				},
+				WorkedExample: "A wooden plank measures **$2\\text{ m } 35\\text{ cm}$** and a second plank measures **$180\\text{ cm}$**.\n\n1. **Step 1 (match units first):** $2\\text{ m } 35\\text{ cm} = 2 \\times 100 + 35 = \\mathbf{235\\text{ cm}}$.\n2. **Step 2 (read the question!):**\n   - If asked how many centimeters **longer** the larger plank is: $235 - 180 = \\mathbf{55\\text{ cm}}$.\n   - If asked for their **combined** length **altogether**: $235 + 180 = \\mathbf{415\\text{ cm}}$.",
+				Assets: []lessons.Asset{},
+			},
+		},
+	},
+	"stat.data.line_plot": {
+		ConceptID:        "stat.data.line_plot",
+		Diagram:          "/diagrams/arithmetic/stat-line-plot-nightfall.svg",
+		DiagramAlt:       "A fractional line plot of shell lengths in inches from 0 to 2 by fourths, with empty 0 and 2 endpoints and X-marks stacked above 1/4 (2), 2/4 (1), 1 (3) and 1 3/4 (2), highlighting 8 shells total and the spread from 1/4 to 1 3/4.",
+		DiagramMaxHeight: 370,
+		KPs: []grade4LessonKP{
+			{
+				Label:       "Read and count marks on a fractional line plot",
+				Section:     "Read and count marks on a fractional line plot",
+				ThinkPrompt: "On a line plot of shell lengths, two X-marks sit right above 3/4 inch and three X-marks sit to the right of 3/4 inch. Does 'at least 3/4 inch' include the two marks right on 3/4 inch?",
+				Subgoals: []string{
+					"Read each X-mark as one measured item at the fraction tick directly underneath it",
+					"Distinguish 'at least' (includes the value) from 'more than' and 'less than' (strictly excludes it)",
+				},
+				WorkedExample: "Look at the **shell-length line plot** in the diagram (scale $0$ to $2$ inches by $\\frac{1}{4}$):\n- Each **X** stands for **$1$ shell** with that length: $2$ shells at $\\frac{1}{4}$, $1$ at $\\frac{2}{4}$, $3$ at $1$ and $2$ at $1\\frac{3}{4}$ (**$8$ shells in all**).\n- **At least $1$ inch** includes the $3$ marks right on $1$ plus the $2$ marks above $1$: $3 + 2 = \\mathbf{5}$ shells.\n- **More than $1$ inch** counts only marks strictly to the right of $1$: **$2$ shells**.\n- **Less than $1$ inch** counts only marks strictly to the left of $1$: $2 + 1 = \\mathbf{3}$ shells.",
+				Assets: []lessons.Asset{},
+			},
+			{
+				Label:       "Find the difference or sum of the longest and shortest marks",
+				Section:     "Find the difference or sum of the longest and shortest marks",
+				ThinkPrompt: "A line plot's axis runs from 0 to 2 inches, while the shortest plotted X-mark is at 2/8 inch and the longest is at 1 5/8 inches. Should you find the spread from 0 and 2, or from 2/8 and 1 5/8?",
+				Subgoals: []string{
+					"Locate the shortest and longest plotted X-marks (ignoring empty axis endpoints)",
+					"Subtract for the difference or add for the combined length, regrouping across 1 whole when needed",
+				},
+				WorkedExample: "On the diagram's line plot, the axis runs from $0$ to $2$, yet $0$ and $2$ have **no X-marks**!\n- The **shortest** plotted shell is at **$\\frac{1}{4}$ inch**.\n- The **longest** plotted shell is at **$1\\frac{3}{4}$ inches**.\n\n1. **Difference (spread):** $1\\frac{3}{4} - \\frac{1}{4} = 1\\frac{2}{4} = \\mathbf{1\\frac{1}{2}}$ inches.\n2. **Combined length of longest and shortest:** $1\\frac{3}{4} + \\frac{1}{4} = 1\\frac{4}{4} = \\mathbf{2}$ inches.",
+				Assets: []lessons.Asset{},
+			},
+			{
+				Label:       "Find total lengths and compare stacks on a line plot",
+				Section:     "Find total lengths and compare stacks on a line plot",
+				ThinkPrompt: "Three ribbon strips each measure 3/4 foot. If you lay all three strips end to end, is their total length less than 2 feet or greater than 2 feet?",
+				Subgoals: []string{
+					"Add every X-mark's fractional length inside a stack (repeated addition)",
+					"Combine or compare two stack totals carefully depending on what the question asks",
+				},
+				WorkedExample: "Each X-mark in a stack adds that tick's length once:\n\n1. **Total of one stack:** At **$1\\frac{3}{4}$ inches**, there are **$2$ X-marks**. Add $1\\frac{3}{4} + 1\\frac{3}{4} = 2\\frac{6}{4} = 3\\frac{2}{4} = \\mathbf{3\\frac{1}{2}}$ inches.\n2. **Compare two stacks:** At **$\\frac{1}{4}$ inch**, $2$ marks total $\\frac{1}{4} + \\frac{1}{4} = \\frac{2}{4}$ inch. How much longer is the $1\\frac{3}{4}$ stack than the $\\frac{1}{4}$ stack? $3\\frac{2}{4} - \\frac{2}{4} = \\mathbf{3}$ inches!",
 				Assets: []lessons.Asset{},
 			},
 		},

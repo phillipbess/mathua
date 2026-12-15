@@ -247,7 +247,10 @@ func grade4AngleTypesProblem(kp int) generator.Problem {
 // orders), KP 2 stays strictly on combining side-by-side angles, KP 3 stays
 // strictly on finding a missing angle part and KP 0 (Review/Quiz) mixes all.
 func grade4AngleMeasureProblem(kp int, diff float64) generator.Problem {
-	branch := rand.Intn(5)
+	// On KP 0 (Quiz/Review), balance addition (branch 1 = 40%) against subtraction
+	// (branch 0 protractor = 20%, branches 2-4 missing part = 40%) so blind always-subtract
+	// or max>=90 rules cannot manufacture credit.
+	var branch int
 	switch kp {
 	case 1:
 		branch = 0 // KP 1: protractor scale differences only.
@@ -255,6 +258,16 @@ func grade4AngleMeasureProblem(kp int, diff float64) generator.Problem {
 		branch = 1 // KP 2: combining non-overlapping angles only.
 	case 3:
 		branch = 2 + rand.Intn(3) // KP 3: missing angle part subtraction only.
+	default:
+		roll := rand.Intn(5)
+		switch roll {
+		case 0:
+			branch = 0 // 20% protractor
+		case 1, 2:
+			branch = 1 // 40% combining side-by-side angles
+		default:
+			branch = 2 + rand.Intn(3) // 40% missing-part subtraction
+		}
 	}
 	var p generator.Problem
 	switch branch {
@@ -287,12 +300,28 @@ func grade4AngleMeasureProblem(kp int, diff float64) generator.Problem {
 			},
 		}
 	case 1:
-		// Additive angle sum (4.MD.7): combine two non-overlapping adjacent angles (excluding worked 35 + 55).
-		a := (rand.Intn(12) + 4) * 5 // 20..75
-		b := (rand.Intn(12) + 5) * 5 // 25..80
-		for (a == 35 && b == 55) || (a == 55 && b == 35) || (a == 20 && b == 75) || (a == 75 && b == 20) {
-			a = (rand.Intn(12) + 4) * 5
-			b = (rand.Intn(12) + 5) * 5
+		// Additive angle sum (4.MD.7): combine two non-overlapping adjacent angles (excluding worked 35 + 55
+		// and ThinkPrompt 40 + 65). Keep multiples of 5 across BOTH acute+acute (50%) and obtuse+acute
+		// (50%, max >= 95) so neither max >= 90 nor mod-5 fingerprints addition on Quiz/Review.
+		var a, b int
+		for {
+			if rand.Intn(2) == 0 {
+				a = (19 + rand.Intn(9)) * 5 // 95..135 (obtuse first part, multiple of 5)
+				b = (4 + rand.Intn(7)) * 5  // 20..50 (acute second part, multiple of 5, total <= 175)
+				if a+b > 175 {
+					continue
+				}
+				if rand.Intn(2) == 0 {
+					a, b = b, a
+				}
+			} else {
+				a = (rand.Intn(12) + 4) * 5 // 20..75
+				b = (rand.Intn(12) + 5) * 5 // 25..80
+			}
+			if (a == 35 && b == 55) || (a == 55 && b == 35) || (a == 20 && b == 75) || (a == 75 && b == 20) || (a == 40 && b == 65) || (a == 65 && b == 40) {
+				continue
+			}
+			break
 		}
 		total := a + b
 		p = generator.Problem{
@@ -325,7 +354,7 @@ func grade4AngleMeasureProblem(kp int, diff float64) generator.Problem {
 	case 3:
 		// Split a 180-degree straight angle (4.MD.7).
 		a := 35 + rand.Intn(110) // 35..144
-		if a == 90 {
+		if a == 90 || a == 122 {
 			a = 65
 		}
 		missing := 180 - a
@@ -340,9 +369,19 @@ func grade4AngleMeasureProblem(kp int, diff float64) generator.Problem {
 			},
 		}
 	default:
-		// Split a general composite angle (4.MD.7).
-		total := (rand.Intn(13) + 20) * 5 // 100..160
-		part := (rand.Intn(10) + 5) * 5   // 25..70
+		// Split a general composite angle (4.MD.7): mix acute totals (< 90) and obtuse totals (>= 100)
+		// so max < 90 occurs in missing-part subtraction as well as addition.
+		var total, part int
+		if rand.Intn(2) == 0 {
+			total = (rand.Intn(5) + 13) * 5 // 65..85 (acute total)
+			part = (rand.Intn(6) + 4) * 5   // 20..45
+		} else {
+			total = (rand.Intn(13) + 20) * 5 // 100..160 (obtuse total)
+			part = (rand.Intn(10) + 5) * 5   // 25..70
+		}
+		if part >= total-15 || part*2 == total {
+			part = 25
+		}
 		if part*2 == total {
 			part += 5
 		}

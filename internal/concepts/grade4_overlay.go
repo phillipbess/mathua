@@ -13,7 +13,7 @@ const grade4LanternConceptID = "arith.mult.double"
 
 // grade4ReviewedTopics lists every non-Lantern reviewed Grade 4 concept in
 // pedagogical order. Together with arith.mult.double, this is the single source
-// of truth for the approved 71-concept Grade 4 scope.
+// of truth for the approved 74-concept Grade 4 scope.
 var grade4ReviewedTopics = []Grade4Topic{
 	// Batch 1: Lantern Observatory foundation and four-digit addition
 	{"arith.add.single", "Single-digit addition"},
@@ -93,6 +93,10 @@ var grade4ReviewedTopics = []Grade4Topic{
 	{"arith.word.comparison", "Multiplicative comparisons"},
 	{"arith.word.multi_step", "Multi-step word problems"},
 	{"prealg.func.rule", "Number and shape patterns"},
+	// Stage 3 Atlas Slice 2: Tenths+Hundredths, Measurement Conversions & Fractional Line Plots (4.NF.5, 4.MD.1-2, 4.MD.4)
+	{"arith.dec.add", "Tenths and hundredths fraction sums"},
+	{"prealg.measure.convert", "Convert measurement units (metric, customary and time)"},
+	{"stat.data.line_plot", "Fractional line plots (halves, fourths and eighths)"},
 }
 
 var grade4ApprovedTitles = func() map[string]string {
@@ -173,16 +177,31 @@ var grade4PrereqOverrides = map[string]grade4PrereqOverride{
 		keyPrerequisites: []string{"arith.mult.tables", "arith.factor.even_odd"},
 		encompasses:      []string{"arith.add.double", "arith.factor.even_odd"},
 	},
+	"arith.dec.add": {
+		prerequisites:    []string{"arith.dec.intro", "frac.basics.equivalent", "frac.add.same"},
+		keyPrerequisites: []string{"arith.dec.intro", "frac.basics.equivalent", "frac.add.same"},
+		encompasses:      []string{"arith.dec.intro", "frac.add.same"},
+	},
+	"prealg.measure.convert": {
+		prerequisites:    []string{"arith.mult.double", "arith.place.thousands", "arith.time.elapsed", "arith.sub.zeros", "arith.add.four_digit"},
+		keyPrerequisites: []string{"arith.mult.double", "arith.place.thousands", "arith.time.elapsed"},
+		encompasses:      []string{"arith.mult.double", "arith.time.elapsed"},
+	},
+	"stat.data.line_plot": {
+		prerequisites:    []string{"frac.basics.number_line", "frac.mixed.add", "frac.mixed.sub"},
+		keyPrerequisites: []string{"frac.basics.number_line", "frac.mixed.add", "frac.mixed.sub"},
+		encompasses:      []string{"frac.basics.number_line", "frac.mixed.add"},
+	},
 }
 
-// Grade4ReviewedTopics returns a fresh copy of the 70 reviewed non-Lantern Grade 4 topics.
+// Grade4ReviewedTopics returns a fresh copy of the 73 reviewed non-Lantern Grade 4 topics.
 func Grade4ReviewedTopics() []Grade4Topic {
 	out := make([]Grade4Topic, len(grade4ReviewedTopics))
 	copy(out, grade4ReviewedTopics)
 	return out
 }
 
-// IsGrade4Approved reports whether id belongs to the approved 71-concept Grade 4 scope.
+// IsGrade4Approved reports whether id belongs to the approved 74-concept Grade 4 scope.
 func IsGrade4Approved(id string) bool {
 	_, ok := grade4ApprovedTitles[id]
 	return ok
