@@ -224,7 +224,7 @@ function SubZerosTradingBench({
             type="button"
             disabled={disabled || th <= 0}
             onClick={() => { setTh(v => v - 1); setH(v => v + 10) }}
-            className="min-h-[36px] rounded border border-[#3a5482] bg-[#172744] px-2.5 font-mono text-[11px] text-[#dceaff] hover:border-[#9de9ff] disabled:opacity-40"
+            className="min-h-[44px] rounded border border-[#3a5482] bg-[#172744] px-2.5 font-mono text-[11px] text-[#dceaff] hover:border-[#9de9ff] disabled:opacity-40"
           >
             Trade 1 Th → 10 H
           </button>
@@ -233,7 +233,7 @@ function SubZerosTradingBench({
           type="button"
           disabled={disabled || h <= 0}
           onClick={() => { setH(v => v - 1); setT(v => v + 10) }}
-          className="min-h-[36px] rounded border border-[#3a5482] bg-[#172744] px-2.5 font-mono text-[11px] text-[#dceaff] hover:border-[#9de9ff] disabled:opacity-40"
+          className="min-h-[44px] rounded border border-[#3a5482] bg-[#172744] px-2.5 font-mono text-[11px] text-[#dceaff] hover:border-[#9de9ff] disabled:opacity-40"
         >
           Trade 1 H → 10 T
         </button>
@@ -241,7 +241,7 @@ function SubZerosTradingBench({
           type="button"
           disabled={disabled || t <= 0}
           onClick={() => { setT(v => v - 1); setO(v => v + 10) }}
-          className="min-h-[36px] rounded border border-[#3a5482] bg-[#172744] px-2.5 font-mono text-[11px] text-[#dceaff] hover:border-[#9de9ff] disabled:opacity-40"
+          className="min-h-[44px] rounded border border-[#3a5482] bg-[#172744] px-2.5 font-mono text-[11px] text-[#dceaff] hover:border-[#9de9ff] disabled:opacity-40"
         >
           Trade 1 T → 10 O
         </button>
@@ -250,7 +250,7 @@ function SubZerosTradingBench({
             type="button"
             disabled={disabled}
             onClick={reset}
-            className="min-h-[36px] rounded border border-[#3a5482] bg-transparent px-2.5 font-mono text-[11px] text-[#9bb6de] hover:text-[#fff9ec]"
+            className="min-h-[44px] rounded border border-[#3a5482] bg-transparent px-2.5 font-mono text-[11px] text-[#9bb6de] hover:text-[#fff9ec]"
           >
             Reset
           </button>
@@ -420,7 +420,7 @@ function RoundThousandsNumberLine({
                 aria-pressed={active}
                 data-testid={`round-region-${side}`}
                 onClick={() => setSelectedSide(side)}
-                className={`min-h-[36px] rounded border px-2.5 text-[11px] transition-colors disabled:opacity-40 ${
+                className={`min-h-[44px] rounded border px-2.5 text-[11px] transition-colors disabled:opacity-40 ${
                   active
                     ? 'border-[#ffd479] bg-[#2a3b61] text-[#fff9ec]'
                     : 'border-[#3a5482] bg-[#172744] text-[#dceaff] hover:border-[#9de9ff]'

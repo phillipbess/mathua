@@ -30,9 +30,15 @@ export function formatForQuestion(q: QuestionFormatFields): AnswerFormat {
 }
 
 export function formatForGradingType(gradingType?: string): AnswerFormat {
+  const family = process.env.MATHUA_GRADE4 === '1'
   switch (gradingType) {
     case 'numeric':
-      return { hint: 'Answer with a number, fraction or mixed number (e.g. 4 1/10)', inputMode: 'numeric' }
+      return {
+        hint: family
+          ? 'Answer with a number, fraction or mixed number.'
+          : 'Answer with a number, fraction or mixed number (e.g. 4 1/10)',
+        inputMode: 'numeric',
+      }
     case 'expression':
     case 'polynomial':
       return { hint: 'Answer as an expression', inputMode: 'text' }
@@ -45,7 +51,12 @@ export function formatForGradingType(gradingType?: string): AnswerFormat {
     case 'ordering':
       return { hint: 'Answer in order, separated by commas', inputMode: 'text' }
     case 'tuple':
-      return { hint: 'Separate values with commas in the order requested, e.g. 2, 3 or (2, 3)', inputMode: 'text' }
+      return {
+        hint: family
+          ? 'Separate values with commas in the order requested.'
+          : 'Separate values with commas in the order requested, e.g. 2, 3 or (2, 3)',
+        inputMode: 'text',
+      }
     case 'complex':
       return { hint: 'Answer as a + bi', inputMode: 'text' }
     default:

@@ -162,8 +162,10 @@ type Question struct {
 	Diagram     string          `json:"diagram,omitempty"`
 	// GradingType lets every answer host (study, review, quiz, diagnostic)
 	// show the right input hint/keyboard. Empty means "unknown".
-	GradingType    string                   `json:"grading_type,omitempty"`
-	KPOrdinal      int                      `json:"kp_ordinal,omitempty"`
+	GradingType     string                   `json:"grading_type,omitempty"`
+	AnswerHint      string                   `json:"answer_hint,omitempty"`
+	AnswerInputMode string                   `json:"answer_input_mode,omitempty"`
+	KPOrdinal       int                      `json:"kp_ordinal,omitempty"`
 	KnowledgePoint *concepts.KnowledgePoint `json:"knowledge_point,omitempty"`
 	ScaffoldActive bool                     `json:"scaffold_active,omitempty"`
 	ScaffoldStep   int                      `json:"scaffold_step,omitempty"`
@@ -1069,16 +1071,51 @@ func (e *Engine) NextReviewQuestion(sessionID, studentID string) (*Question, err
 	}
 	diagram := diagramForConcept(next.Concept.ID)
 
+	fmtSpec := e.AnswerFormatFor(next.Concept.ID)
 	return &Question{
-		ConceptID:   next.Concept.ID,
-		ConceptName: next.Concept.Label,
-		Question:    prob.Question,
-		GradingType: e.gradingTypeFor(next.Concept.ID),
-		IsReview:    true,
-		AttemptID:   as.attemptID,
-		Lesson:      lesson,
-		Diagram:     diagram,
+		ConceptID:       next.Concept.ID,
+		ConceptName:     next.Concept.Label,
+		Question:        prob.Question,
+		GradingType:     e.gradingTypeFor(next.Concept.ID),
+		AnswerHint:      fmtSpec.Hint,
+		AnswerInputMode: fmtSpec.InputMode,
+		IsReview:        true,
+		AttemptID:       as.attemptID,
+		Lesson:          lesson,
+		Diagram:         diagram,
 	}, nil
+}
+
+// AnswerFormatFor resolves the answer hint and mobile input mode for cid.
+// Under Grade 4 mode it strips numeric format examples that could accidentally
+// echo a real answer (for example, listing factors of 8 or a mixed fraction).
+func (e *Engine) AnswerFormatFor(cid string) generator.AnswerFormat {
+	gt := e.gradingTypeFor(cid)
+	var f generator.AnswerFormat
+	if e.registry != nil {
+		if gen, err := e.registry.Get(cid); err == nil {
+			f = generator.AnswerFormatFor(gen, gt)
+		} else {
+			f = generator.DefaultAnswerFormat(gt)
+		}
+	} else {
+		f = generator.DefaultAnswerFormat(gt)
+	}
+	if e.grade4 {
+		switch cid {
+		case "arith.factor.find":
+			f.Hint = "Numbers separated by commas."
+		default:
+			if idx := strings.Index(f.Hint, " (e.g."); idx > 0 {
+				f.Hint = strings.TrimSpace(f.Hint[:idx]) + "."
+			} else if idx := strings.Index(f.Hint, ", e.g."); idx > 0 {
+				f.Hint = strings.TrimSpace(f.Hint[:idx]) + "."
+			}
+			f.Hint = strings.ReplaceAll(f.Hint, ", or ", " or ")
+			f.Hint = strings.ReplaceAll(f.Hint, ", and ", " and ")
+		}
+	}
+	return f
 }
 
 var conceptDiagrams = map[string]string{
@@ -1599,14 +1636,20 @@ func (e *Engine) SubmitAnswer(sessionID, studentID, attemptID, answer string, el
 	halted := false
 	var remedial []string
 	if !gr.Correct {
-		demoted, _ := e.CheckProvisionalFallback(studentID, sessionFields.conceptID)
 		if as.missConceptID != sessionFields.conceptID {
 			as.missConceptID = sessionFields.conceptID
 			as.consecutiveMisses = 1
 		} else {
 			as.consecutiveMisses++
 		}
-		if as.consecutiveMisses >= 2 && !as.halted {
+		wasHalted := as.halted
+		var demoted []string
+		// In Grade 4 mode, wait for two consecutive misses before demoting provisional
+		// prerequisites so one isolated careless typo never locks a capable learner out.
+		if !e.grade4 || as.consecutiveMisses >= 2 {
+			demoted, _ = e.CheckProvisionalFallback(studentID, sessionFields.conceptID)
+		}
+		if as.consecutiveMisses >= 2 && !wasHalted {
 			halted = true
 			xp = 0
 			as.halted = true
@@ -2229,15 +2272,18 @@ func (e *Engine) submitAnswerWithTask(studentID, conceptID, answer, expected str
 	halted := false
 	var remedial []string
 	var demoted []string
-	if !gr.Correct {
-		demoted, _ = e.CheckProvisionalFallback(studentID, conceptID)
-		if len(demoted) > 0 {
-			halted = true
-		}
-	}
 	e.mu.Lock()
 	if !gr.Correct {
 		e.studyMisses[missKey]++
+		missCount := e.studyMisses[missKey]
+		if !e.grade4 || missCount >= 2 {
+			e.mu.Unlock()
+			demoted, _ = e.CheckProvisionalFallback(studentID, conceptID)
+			e.mu.Lock()
+			if len(demoted) > 0 {
+				halted = true
+			}
+		}
 		if e.studyMisses[missKey] >= 2 {
 			halted = true
 			xp = 0
@@ -4110,23 +4156,37 @@ func (e *Engine) GetCurrentQuestion(sessionID, studentID string) (*Question, err
 			activeKP = c.KnowledgePointByOrdinal(as.kpOrdinal)
 		}
 	}
+	fmtSpec := e.AnswerFormatFor(as.conceptID)
 	return &Question{
-		ConceptID:      as.conceptID,
-		ConceptName:    as.conceptName,
-		Question:       as.questionText,
-		GradingType:    e.gradingTypeFor(as.conceptID),
-		IsReview:       as.isReview,
-		AttemptID:      as.attemptID,
-		Lesson:         lesson,
-		Diagram:        diagramForConcept(as.conceptID),
-		KPOrdinal:      as.kpOrdinal,
-		KnowledgePoint: activeKP,
+		ConceptID:       as.conceptID,
+		ConceptName:     as.conceptName,
+		Question:        as.questionText,
+		GradingType:     e.gradingTypeFor(as.conceptID),
+		AnswerHint:      fmtSpec.Hint,
+		AnswerInputMode: fmtSpec.InputMode,
+		IsReview:        as.isReview,
+		AttemptID:       as.attemptID,
+		Lesson:          lesson,
+		Diagram:         diagramForConcept(as.conceptID),
+		KPOrdinal:       as.kpOrdinal,
+		KnowledgePoint:  activeKP,
 	}, nil
 }
 
 // Serve only the problem and its input format on a closed-book review.
 func (e *Engine) familyReviewQuestion(as *activeSession) *Question {
-	return &Question{ConceptID: as.conceptID, ConceptName: "Independent check", Question: as.questionText, GradingType: e.gradingTypeFor(as.conceptID), IsReview: true, AttemptID: as.attemptID, FamilyCheck: true}
+	fmtSpec := e.AnswerFormatFor(as.conceptID)
+	return &Question{
+		ConceptID:       as.conceptID,
+		ConceptName:     "Independent check",
+		Question:        as.questionText,
+		GradingType:     e.gradingTypeFor(as.conceptID),
+		AnswerHint:      fmtSpec.Hint,
+		AnswerInputMode: fmtSpec.InputMode,
+		IsReview:        true,
+		AttemptID:       as.attemptID,
+		FamilyCheck:     true,
+	}
 }
 
 func nowUTC() time.Time {

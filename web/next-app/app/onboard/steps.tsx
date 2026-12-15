@@ -413,7 +413,7 @@ export function DiagnosticStep({
           )}
           {!lastResult && !done && (
             <>
-              <ChoiceOptions question={question} value={answerInput} onPick={onInputChange} disabled={loading || interrupted} />
+              <ChoiceOptions question={question} value={answerInput} onPick={onInputChange} disabled={loading || interrupted} surface="paper" />
               <form
                 onSubmit={e => { e.preventDefault(); if (!interrupted) onSubmit() }}
                 className={nightfall.form}

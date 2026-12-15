@@ -334,8 +334,11 @@ func TestGrade4TopicCoverage(t *testing.T) {
 	if byID["arith.div.long"].Status != "untested" || byID["frac.mixed.add"].Status != "untested" || byID["frac.mixed.sub"].Status != "untested" {
 		t.Fatalf("slice 4 topic coverage entries missing: divLong=%+v mixedAdd=%+v mixedSub=%+v", byID["arith.div.long"], byID["frac.mixed.add"], byID["frac.mixed.sub"])
 	}
-	if len(got) != 70 {
-		t.Fatalf("expected 70 reviewed non-Lantern topics across Batches 1 to 6 plus Slice 3, Slice 4 and Atlas Slice 1 promotions, got %d", len(got))
+	if byID["arith.dec.add"].Status != "untested" || byID["prealg.measure.convert"].Status != "untested" || byID["stat.data.line_plot"].Status != "untested" {
+		t.Fatalf("atlas slice 2 topic coverage entries missing: decAdd=%+v convert=%+v linePlot=%+v", byID["arith.dec.add"], byID["prealg.measure.convert"], byID["stat.data.line_plot"])
+	}
+	if len(got) != 73 {
+		t.Fatalf("expected 73 reviewed non-Lantern topics across Batches 1 to 6 plus Slice 3, Slice 4, Atlas Slice 1 and Atlas Slice 2 promotions, got %d", len(got))
 	}
 }
 

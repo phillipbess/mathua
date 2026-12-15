@@ -60,10 +60,14 @@ func (e *Engine) studyEffectsFor(source, conceptID, attemptID string, correct, h
 		})
 		return effects
 	}
-	effects = append(effects, storage.StudyEffectInput{
-		Effect:      studyEffectProvisional,
-		PayloadJSON: studyEffectJSON(studyEffectPayload{ConceptID: conceptID}),
-	})
+	// In Grade 4 mode, wait for two consecutive misses (halted) before triggering
+	// provisional prerequisite demotion so one isolated typo never locks out a learner.
+	if !e.grade4 || halted {
+		effects = append(effects, storage.StudyEffectInput{
+			Effect:      studyEffectProvisional,
+			PayloadJSON: studyEffectJSON(studyEffectPayload{ConceptID: conceptID}),
+		})
+	}
 	if halted && len(remedial) > 0 {
 		effects = append(effects, storage.StudyEffectInput{
 			Effect:      studyEffectRemedial,

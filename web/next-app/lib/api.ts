@@ -126,6 +126,8 @@ export interface Question {
   }
   diagram?: string
   grading_type?: string
+  answer_hint?: string
+  answer_input_mode?: string
   scaffold_active?: boolean
   scaffold_step?: number
   scaffold_total?: number

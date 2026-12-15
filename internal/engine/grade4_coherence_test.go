@@ -1,6 +1,8 @@
 package engine_test
 
 import (
+	"fmt"
+	"os"
 	"path/filepath"
 	"regexp"
 	"strconv"
@@ -2140,5 +2142,311 @@ func TestGrade4Stage3AtlasSlice2(t *testing.T) {
 	pOffLP, err := regOff.GenerateContext("stat.data.line_plot", generator.GeneratorContext{Seed: 8003, KPOrdinal: 1})
 	if err != nil || strings.HasPrefix(pOffLP.Question, "Line plot (") {
 		t.Fatalf("flag-off stat.data.line_plot leaked Grade 4: q=%q err=%v", pOffLP.Question, err)
+	}
+}
+
+func TestGrade4SweepSliceAExperienceAndGrader(t *testing.T) {
+	eng, _ := newGrade4TestEngine(t, true)
+
+	// 1. Copier / decimal bypass closed on frac.add.same, frac.sub.same, frac.mult.whole and legacy bare-numeric ops.
+	if res := eng.GradeAnswerForQuestion("frac.add.same", "Add 2/8 + 3/8", "5/8", "2/8 + 3/8"); res.Correct {
+		t.Fatalf("frac.add.same must block unevaluated copier expression: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("frac.add.same", "Add 2/8 + 3/8", "5/8", "0.625"); res.Correct {
+		t.Fatalf("frac.add.same must reject decimal 0.625: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("frac.add.same", "Add 3/6 + 3/6", "1", "6/6"); !res.Correct {
+		t.Fatalf("frac.add.same must accept equivalent fraction 6/6: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("frac.sub.same", "Subtract 7/8 - 3/8", "1/2", "7/8 - 3/8"); res.Correct {
+		t.Fatalf("frac.sub.same must block unevaluated expression: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("frac.sub.same", "Subtract 7/8 - 3/8", "1/2", "4/8"); !res.Correct {
+		t.Fatalf("frac.sub.same must accept unreduced equivalent 4/8: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("frac.mult.whole", "Compute 3 x 2/5", "6/5", "3 * 2/5"); res.Correct {
+		t.Fatalf("frac.mult.whole must block unevaluated expression: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("frac.mult.whole", "Compute 3 x 2/5", "6/5", "1 1/5"); !res.Correct {
+		t.Fatalf("frac.mult.whole must accept equivalent proper mixed 1 1/5: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("arith.add.four_digit", "What is 1,234 + 2,345?", "3579", "1234 + 2345"); res.Correct {
+		t.Fatalf("arith.add.four_digit must block unevaluated expression: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("arith.mult.tables", "What is 6 x 7?", "42", "6 * 7"); res.Correct {
+		t.Fatalf("arith.mult.tables must block unevaluated expression: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("geo.quad.area", "Find the area of a 5 m by 8 m rectangle.", "40", "5 * 8"); res.Correct {
+		t.Fatalf("geo.quad.area must block unevaluated expression: %+v", res)
+	}
+
+	// 2. Unit suffix acceptance on stat.data.line_plot & prealg.measure.convert, MathLive degree symbol, frac.mixed.convert regroup cue.
+	qLP := "Line plot (shell lengths in inches, scale 0 to 2 by 1/4): 1/4: XX | 1 3/4: XX. What is the difference between the longest and shortest shells, in inches?"
+	if res := eng.GradeAnswerForQuestion("stat.data.line_plot", qLP, "1 1/2", "1 1/2 inches"); !res.Correct {
+		t.Fatalf("stat.data.line_plot must accept matching unit '1 1/2 inches': %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("stat.data.line_plot", qLP, "1 1/2", "3/2 in."); !res.Correct {
+		t.Fatalf("stat.data.line_plot must accept matching dotted unit '3/2 in.': %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("stat.data.line_plot", qLP, "1 1/2", "1.5 in."); res.Correct {
+		t.Fatalf("stat.data.line_plot must still reject decimal '1.5 in.': %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("prealg.measure.convert", "Convert 3 hr 20 min to minutes. (enter a number)", "200", "200 mins"); !res.Correct {
+		t.Fatalf("prealg.measure.convert must accept '200 mins': %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("prealg.measure.convert", "Convert 2 ft 7 in to inches. (enter a number)", "31", "31 in."); !res.Correct {
+		t.Fatalf("prealg.measure.convert must accept '31 in.': %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("geo.basic.angle_measure", "Use the protractor to measure the angle shown, in degrees. [protractor:25,70]", "45", `45^{\circ}`); !res.Correct {
+		t.Fatalf("geo.basic.angle_measure must accept MathLive 45^{\\circ}: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("frac.mixed.convert", "Convert 11/4 to a mixed number.", "2 3/4", "1 7/4"); res.Correct || !strings.Contains(res.Feedback, "regroup") || strings.Contains(res.Feedback, "whole(s)") {
+		t.Fatalf("frac.mixed.convert must give warm singular regrouping cue for 1 7/4: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("frac.mixed.convert", "Convert 11/4 to a mixed number.", "2 3/4", "11/4"); res.Correct || strings.Contains(res.Feedback, "2 3/4") {
+		t.Fatalf("frac.mixed.convert must not leak 2 3/4 example in feedback: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("arith.dec.intro", "Write 2.35 as a mixed number.", "2 35/100", "4611686018427387906 35/100"); res.Correct {
+		t.Fatalf("arith.dec.intro must reject int64 overflow mixed number: %+v", res)
+	}
+	// Additional copier-blocker coverage (flagship arith.mult.double + remaining Grade 4 numeric/fraction topics).
+	for _, tc := range []struct{ cid, q, exp, ans string }{
+		{"arith.mult.double", `24 \times 6 = ?`, "144", "24 * 6"},
+		{"arith.round.hundreds", "Round 382 to the nearest hundred.", "400", "300 + 100"},
+		{"arith.factor.multiple", "Find the smallest multiple of 6 that is at least 32.", "36", "6 * 6"},
+		{"frac.basics.parts", "What is the numerator of 3/5?", "3", "1 + 2"},
+		{"frac.basics.concept", "A bar is split into 4 equal parts, and 2 of them are filled. What fraction of the bar is filled?", "2/4", "1/4 + 1/4"},
+		{"frac.basics.concept", "A bar is split into 4 equal parts, and 2 of them are filled. What fraction of the bar is filled?", "2/4", "0.5"},
+	} {
+		if res := eng.GradeAnswerForQuestion(tc.cid, tc.q, tc.exp, tc.ans); res.Correct {
+			t.Fatalf("%s must reject copier/decimal %q: %+v", tc.cid, tc.ans, res)
+		}
+	}
+	if res := eng.GradeAnswerForQuestion("frac.basics.concept", "A bar is split into 4 equal parts, and 2 of them are filled. What fraction of the bar is filled?", "2/4", "1/2"); !res.Correct {
+		t.Fatalf("frac.basics.concept must accept equivalent fraction 1/2: %+v", res)
+	}
+
+	// 3. NextReviewQuestion + GetCurrentQuestion populate AnswerHint & AnswerInputMode,
+	//    and all 74 Grade 4 AnswerFormatFor hints have zero e.g. leaks and zero Oxford commas!
+	t.Setenv("MATHUA_GRADE4", "1")
+	dag, err := concepts.LoadDir(filepath.Join("..", "..", "data", "concepts"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, reg := newGrade4TestEngine(t, true)
+	store, err := storage.NewSQLiteStore(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	engRev := engine.New(store, dag, reg, nil, nil)
+	for _, topic := range concepts.Grade4ReviewedTopics() {
+		af := engRev.AnswerFormatFor(topic.ID)
+		if strings.Contains(af.Hint, "e.g.") || strings.Contains(af.Hint, ", or ") || strings.Contains(af.Hint, ", and ") {
+			t.Fatalf("Grade 4 AnswerFormatFor(%s) leaked example or Oxford comma: %+v", topic.ID, af)
+		}
+	}
+	stRev, err := store.CreateStudent("SweepSliceARev")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sid := stRev.ID
+	past := time.Now().Add(-48 * time.Hour)
+	due := time.Now().Add(-1 * time.Hour)
+	if err := store.UpsertProgress(&storage.ConceptProgress{
+		StudentID:      sid,
+		ConceptID:      "arith.factor.find",
+		Status:         "MASTERED",
+		Streak:         10,
+		Attempts:       10,
+		SM2EFactor:     2.5,
+		SM2Interval:    2,
+		SM2Repetitions: 1,
+		MasteredAt:     &past,
+		LastAttempted:  &past,
+		LastReviewed:   &past,
+		NextReviewDue:  &due,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	revSess, err := store.CreateSession(sid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	qRev, err := engRev.NextReviewQuestion(revSess.ID, sid)
+	if err != nil || qRev == nil {
+		t.Fatalf("NextReviewQuestion failed: q=%+v err=%v", qRev, err)
+	}
+	if qRev.ConceptID != "arith.factor.find" || qRev.AnswerInputMode != "text" || qRev.AnswerHint == "" || strings.Contains(qRev.AnswerHint, "e.g.") {
+		t.Fatalf("NextReviewQuestion must carry AnswerInputMode='text' and example-free AnswerHint for arith.factor.find: %+v", qRev)
+	}
+	qCur, err := engRev.GetCurrentQuestion(revSess.ID, sid)
+	if err != nil || qCur == nil || qCur.AnswerInputMode != "text" || qCur.AnswerHint != qRev.AnswerHint {
+		t.Fatalf("GetCurrentQuestion must preserve AnswerInputMode & AnswerHint on 409 recovery: %+v err=%v", qCur, err)
+	}
+
+	// 3b. answerExplanation surfaces "Finish the calculation" on newly copier-blocked concepts (e.g. arith.mult.tables).
+	engRev.SetStudyAnchor(sid, "arith.mult.tables", "42")
+	rCopier, err := engRev.SubmitStudyAnswer(sid, "arith.mult.tables", "6 * 7", 5.0, "What is 6 x 7?")
+	if err != nil || rCopier.Correct || !strings.Contains(rCopier.Explanation, "Finish the calculation") {
+		t.Fatalf("arith.mult.tables copier miss must surface 'Finish the calculation' in Explanation: %+v err=%v", rCopier, err)
+	}
+
+	// 4. Capable-but-careless provisional lockout protection across BOTH durable outbox
+	//    (SubmitStudyAnswerWithSubmission) AND session (SubmitAnswer) paths:
+	//    Under Grade 4, miss #1 preserves provisional prereqs; miss #2 demotes them AND populates Remedial.
+	//    Under flag-off, miss #1 still demotes (upstream parity).
+	for _, g4 := range []bool{true, false} {
+		if g4 {
+			t.Setenv("MATHUA_GRADE4", "1")
+		} else {
+			t.Setenv("MATHUA_GRADE4", "0")
+		}
+		dag2, err := concepts.LoadDir(filepath.Join("..", "..", "data", "concepts"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, reg2 := newGrade4TestEngine(t, g4)
+		st2, err := storage.NewSQLiteStore(":memory:")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer st2.Close()
+		e2 := engine.New(st2, dag2, reg2, nil, nil)
+		targetCID := "arith.add.carry"
+		c := dag2.Concept(targetCID)
+		if c == nil || len(c.Prerequisites) == 0 {
+			t.Fatalf("expected prereqs for %s", targetCID)
+		}
+		prereqCID := c.Prerequisites[0]
+
+		// 4a. Durable outbox path (SubmitStudyAnswerWithSubmission -> outbox.go:65).
+		stu, err := st2.CreateStudent("CarelessOutbox-" + strconv.FormatBool(g4))
+		if err != nil {
+			t.Fatal(err)
+		}
+		u := stu.ID
+		now := time.Now()
+		if err := st2.UpsertProgress(&storage.ConceptProgress{
+			StudentID:       u,
+			ConceptID:       prereqCID,
+			Status:          "PRACTICING",
+			IsProvisional:   true,
+			PlacementSeeded: true,
+			Streak:          2,
+			Attempts:        2,
+			SM2EFactor:      2.5,
+			LastAttempted:   &now,
+		}); err != nil {
+			t.Fatal(err)
+		}
+		e2.SetStudyAnchor(u, targetCID, "43")
+		r1, err := e2.SubmitStudyAnswerWithSubmission(u, targetCID, "42", 5.0, "28 + 15 = ?", "outbox-sub-1")
+		if err != nil || r1.Correct {
+			t.Fatalf("outbox g4=%v miss #1 unexpected: res=%+v err=%v", g4, r1, err)
+		}
+		_ = e2.ProcessStudyEffects(u, 20)
+		pAfter1, err := st2.GetProgress(u, prereqCID)
+		if err != nil || pAfter1 == nil {
+			t.Fatal(err)
+		}
+		if g4 && pAfter1.Status == "LEARNING" {
+			t.Fatalf("Grade 4 outbox miss #1 must NOT demote provisional prereq %s!", prereqCID)
+		}
+		if !g4 && pAfter1.Status != "LEARNING" {
+			t.Fatalf("Flag-off outbox miss #1 must preserve upstream provisional fallback on %s (got %s)", prereqCID, pAfter1.Status)
+		}
+		if g4 {
+			e2.SetStudyAnchor(u, targetCID, "53")
+			r2, err := e2.SubmitStudyAnswerWithSubmission(u, targetCID, "43", 5.0, "38 + 15 = ?", "outbox-sub-2")
+			if err != nil || r2.Correct || !r2.Halted {
+				t.Fatalf("Grade 4 outbox miss #2 must halt: res=%+v err=%v", r2, err)
+			}
+			_ = e2.ProcessStudyEffects(u, 20)
+			pAfter2, err := st2.GetProgress(u, prereqCID)
+			if err != nil || pAfter2 == nil || pAfter2.Status != "LEARNING" {
+				t.Fatalf("Grade 4 outbox miss #2 must demote provisional prereq %s to LEARNING, got %+v", prereqCID, pAfter2)
+			}
+		}
+
+		// 4b. Session SubmitAnswer path (engine.go:1646 wasHalted + miss #1 preserve / miss #2 demote + remedial).
+		//     Build a minimal 2-concept DAG (prereq -> target) so NextQuestion deterministically serves targetCID.
+		miniDir := t.TempDir()
+		miniJSON := fmt.Sprintf(`[
+			{"id":"%s","label":"Prereq","domain":"arithmetic","subdomain":"add","grading_type":"numeric","prerequisites":[],"mastery_threshold":{"streak":5,"avg_time_seconds":10}},
+			{"id":"%s","label":"Target","domain":"arithmetic","subdomain":"add","grading_type":"numeric","prerequisites":["%s"],"mastery_threshold":{"streak":5,"avg_time_seconds":10}}
+		]`, prereqCID, targetCID, prereqCID)
+		if err := os.WriteFile(filepath.Join(miniDir, "mini.json"), []byte(miniJSON), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		miniDAG, err := concepts.LoadDir(miniDir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		eSess := engine.New(st2, miniDAG, reg2, nil, nil)
+		stuS, err := st2.CreateStudent("CarelessSess-" + strconv.FormatBool(g4))
+		if err != nil {
+			t.Fatal(err)
+		}
+		uS := stuS.ID
+		if err := st2.UpsertProgress(&storage.ConceptProgress{
+			StudentID:       uS,
+			ConceptID:       prereqCID,
+			Status:          "MASTERED",
+			IsProvisional:   true,
+			PlacementSeeded: true,
+			Streak:          5,
+			Attempts:        5,
+			SM2EFactor:      2.5,
+			LastAttempted:   &now,
+			LastReviewed:    &now,
+		}); err != nil {
+			t.Fatal(err)
+		}
+		sess, err := st2.CreateSession(uS)
+		if err != nil {
+			t.Fatal(err)
+		}
+		q1, err := eSess.NextQuestion(sess.ID, uS)
+		if err != nil || q1 == nil || q1.ConceptID != targetCID {
+			t.Fatalf("NextQuestion #1 unexpected: q=%+v err=%v", q1, err)
+		}
+		sr1, err := eSess.SubmitAnswer(sess.ID, uS, q1.AttemptID, "999999", 5.0)
+		if err != nil || sr1.Correct {
+			t.Fatalf("session g4=%v miss #1 unexpected: res=%+v err=%v", g4, sr1, err)
+		}
+		ps1, err := st2.GetProgress(uS, prereqCID)
+		if err != nil || ps1 == nil {
+			t.Fatal(err)
+		}
+		if g4 && ps1.Status == "LEARNING" {
+			t.Fatalf("Grade 4 SubmitAnswer miss #1 must NOT demote provisional prereq %s!", prereqCID)
+		}
+		if !g4 && ps1.Status != "LEARNING" {
+			t.Fatalf("Flag-off SubmitAnswer miss #1 must demote provisional prereq %s (got %s)", prereqCID, ps1.Status)
+		}
+		if g4 {
+			q2, err := eSess.NextQuestion(sess.ID, uS)
+			if err != nil || q2 == nil || q2.ConceptID != targetCID {
+				t.Fatalf("NextQuestion #2 unexpected: q=%+v err=%v", q2, err)
+			}
+			sr2, err := eSess.SubmitAnswer(sess.ID, uS, q2.AttemptID, "999999", 5.0)
+			if err != nil || sr2.Correct || !sr2.Halted {
+				t.Fatalf("Grade 4 SubmitAnswer miss #2 must halt: res=%+v err=%v", sr2, err)
+			}
+			ps2, err := st2.GetProgress(uS, prereqCID)
+			if err != nil || ps2 == nil || ps2.Status != "LEARNING" {
+				t.Fatalf("Grade 4 SubmitAnswer miss #2 must demote provisional prereq %s to LEARNING, got %+v", prereqCID, ps2)
+			}
+			foundTarget := false
+			for _, id := range sr2.Remedial {
+				if id == targetCID {
+					foundTarget = true
+				}
+			}
+			if !foundTarget {
+				t.Fatalf("Grade 4 SubmitAnswer miss #2 must preserve halt remedial queue including %s, got %v", targetCID, sr2.Remedial)
+			}
+		}
 	}
 }

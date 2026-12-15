@@ -139,6 +139,9 @@ func g4CleanMath(s string) string {
 	s = strings.Trim(s, "$")
 	s = strings.ReplaceAll(s, `\ `, " ")
 	s = strings.ReplaceAll(s, `\,`, " ")
+	s = strings.ReplaceAll(s, `^{\circ}`, "°")
+	s = strings.ReplaceAll(s, `^\circ`, "°")
+	s = strings.ReplaceAll(s, `\circ`, "°")
 	s = g4LatexFracRe.ReplaceAllString(s, " $1/$2 ")
 	s = strings.Join(strings.Fields(s), " ")
 	return strings.TrimSpace(s)
@@ -304,14 +307,22 @@ func (e *Engine) grade4GradeAnswer(conceptID, question, expectedAnswer, userAnsw
 	// Block unevaluated arithmetic expressions (defeats numericGrader's evalExpression
 	// copier bypass where typing "5 + 3 * 4" or "68 - 25" verbatim earns credit).
 	switch conceptID {
-	case "arith.order_ops.basic", "arith.sub.single", "arith.sub.double", "arith.sub.zeros",
-		"arith.ops.making_ten", "arith.add.missing_addend", "arith.estimate.sum", "arith.time.elapsed",
+	case "arith.order_ops.basic", "arith.add.single", "arith.add.double", "arith.add.carry",
+		"arith.add.triple", "arith.add.four_digit", "arith.sub.single", "arith.sub.double",
+		"arith.sub.borrow", "arith.sub.zeros", "arith.ops.making_ten", "arith.ops.near_doubles",
+		"arith.ops.compensation", "arith.ops.doubling_halving", "arith.ops.fact_families",
+		"arith.add.missing_addend", "arith.estimate.sum", "arith.time.elapsed",
 		"arith.money.change", "arith.place.tens", "arith.place.hundreds", "arith.place.thousands",
-		"arith.place.millions", "arith.round.thousands",
+		"arith.place.millions", "arith.round.hundreds", "arith.round.thousands",
+		"arith.mult.concept", "arith.mult.2_5_10", "arith.mult.tables", "arith.mult.double",
 		"arith.mult.triple", "arith.mult.area_model", "arith.mult.two_by_two",
+		"arith.div.concept", "arith.div.basic", "arith.div.remainder", "arith.div.interpret_remainder",
 		"arith.div.long", "arith.div.partial_quotients",
+		"arith.factor.even_odd", "arith.factor.multiple", "arith.factor.prime",
+		"arith.factor.composite", "arith.factor.divisibility",
 		"arith.word.comparison", "arith.word.multi_step", "prealg.func.rule",
-		"prealg.measure.convert", "geo.basic.angle_measure":
+		"prealg.measure.convert", "frac.basics.parts", "geo.basic.angle_measure",
+		"geo.quad.perimeter", "geo.quad.area", "geo.transform.symmetry":
 		if g4ArithOpRe.MatchString(g4CleanMath(ans)) {
 			fb := "Finish the calculation to write one single number."
 			if conceptID == "arith.div.long" && strings.Contains(exp, " R ") {
@@ -588,6 +599,26 @@ func (e *Engine) grade4GradeAnswer(conceptID, question, expectedAnswer, userAnsw
 			}
 			return grader.Result{Correct: false, Score: 0, Feedback: "Count the matching X-marks and enter one whole number."}, true
 		}
+		// Strip optional matching length unit suffix ("inches", "inch", "in", "in.", "feet", "foot", "ft", "ft.")
+		// before decimal/rational parsing so "1 1/2 inches" and "3 ft." earn full credit.
+		var unitSuffixes []string
+		if strings.Contains(lowQ, "inches") || strings.Contains(lowQ, "inch") {
+			unitSuffixes = []string{"inches", "inch", "in.", "in"}
+		} else if strings.Contains(lowQ, "feet") || strings.Contains(lowQ, "foot") {
+			unitSuffixes = []string{"feet", "foot", "ft.", "ft"}
+		}
+		if len(unitSuffixes) > 0 {
+			lowCleaned := strings.ToLower(cleaned)
+			for _, suf := range unitSuffixes {
+				if strings.HasSuffix(lowCleaned, " "+suf) || strings.HasSuffix(lowCleaned, suf) {
+					cand := strings.TrimSpace(cleaned[:len(cleaned)-len(suf)])
+					if cand != "" {
+						cleaned = cand
+						break
+					}
+				}
+			}
+		}
 		// Length questions accept any mathematically equivalent whole (when exact), simple
 		// fraction (e.g. 11/2 or 22/4) or proper mixed number (e.g. 5 1/2 or 5 2/4),
 		// while rejecting decimals and unregrouped mixed forms (e.g. 4 3/2 or 0 3/4).
@@ -628,20 +659,83 @@ func (e *Engine) grade4GradeAnswer(conceptID, question, expectedAnswer, userAnsw
 		}
 		return grader.Result{Correct: false, Score: 0, Feedback: "Check the plotted values and fraction arithmetic."}, true
 
+	case "frac.add.same", "frac.sub.same", "frac.mult.whole", "frac.basics.concept":
+		cleaned := g4CleanMath(ans)
+		if g4MixedOpRe.MatchString(cleaned) {
+			return grader.Result{
+				Correct:  false,
+				Score:    0,
+				Feedback: "Finish the calculation to write one single fraction, mixed number or whole number.",
+			}, true
+		}
+		if strings.Contains(cleaned, ".") {
+			return grader.Result{
+				Correct:  false,
+				Score:    0,
+				Feedback: "Write your answer as a fraction, mixed number or whole number, not a decimal.",
+			}, true
+		}
+		expRat, expOK := g4ParseRat(exp)
+		if !expOK {
+			return grader.Result{}, false
+		}
+		if uw, un, ud, isRawMixed := g4ParseRawMixedNumber(cleaned); isRawMixed {
+			uRat := g4MixedRat(uw, un, ud)
+			if uw == 0 || un == 0 || un >= ud {
+				if uRat.Cmp(expRat) == 0 {
+					return grader.Result{
+						Correct:  false,
+						Score:    0,
+						Feedback: "Write the result cleanly as a whole number, simple fraction or proper mixed number.",
+					}, true
+				}
+				return grader.Result{Correct: false, Score: 0, Feedback: "Check the numerator and denominator."}, true
+			}
+			if uRat.Cmp(expRat) == 0 {
+				return grader.Result{Correct: true, Score: 1}, true
+			}
+			return grader.Result{Correct: false, Score: 0, Feedback: "Check the numerator and denominator."}, true
+		}
+		if uNum, uDen, isFrac := g4ParseSimpleFraction(cleaned); isFrac {
+			if big.NewRat(uNum, uDen).Cmp(expRat) == 0 {
+				return grader.Result{Correct: true, Score: 1}, true
+			}
+			return grader.Result{Correct: false, Score: 0, Feedback: "Check the numerator and denominator."}, true
+		}
+		if uInt, err := strconv.ParseInt(cleaned, 10, 64); err == nil {
+			if big.NewRat(uInt, 1).Cmp(expRat) == 0 {
+				return grader.Result{Correct: true, Score: 1}, true
+			}
+		}
+		return grader.Result{Correct: false, Score: 0, Feedback: "Check the numerator and denominator."}, true
+
 	case "frac.mixed.convert":
 		if ew, en, ed, isMixed := g4ParseMixedNumber(exp); isMixed {
-			expRat := big.NewRat(ew*ed+en, ed)
+			expRat := g4MixedRat(ew, en, ed)
 			if uw, un, ud, uMixed := g4ParseMixedNumber(ans); uMixed {
-				if big.NewRat(uw*ud+un, ud).Cmp(expRat) == 0 {
+				if g4MixedRat(uw, un, ud).Cmp(expRat) == 0 {
 					return grader.Result{Correct: true, Score: 1}, true
 				}
 				return grader.Result{Correct: false, Score: 0, Feedback: "Check the whole number and leftover fraction parts."}, true
+			}
+			if uw, un, ud, isRawMixed := g4ParseRawMixedNumber(ans); isRawMixed && un >= ud {
+				if g4MixedRat(uw, un, ud).Cmp(expRat) == 0 {
+					wholeWord := "extra wholes"
+					if un/ud == 1 {
+						wholeWord = "extra whole"
+					}
+					return grader.Result{
+						Correct:  false,
+						Score:    0,
+						Feedback: fmt.Sprintf("%d/%d is at least 1 whole — regroup the %s so the fraction part is smaller than 1.", un, ud, wholeWord),
+					}, true
+				}
 			}
 			if uRat, ok := g4ParseRat(ans); ok && uRat.Cmp(expRat) == 0 {
 				return grader.Result{
 					Correct:  false,
 					Score:    0,
-					Feedback: "That has the same value, yet it is not written as a mixed number. Write the whole number and the leftover proper fraction (for example, 2 3/4).",
+					Feedback: "That has the same value, yet it is not written as a mixed number. Write the whole number and the leftover proper fraction.",
 				}, true
 			}
 			return grader.Result{Correct: false, Score: 0, Feedback: "Divide the top by the bottom to write the whole number and the leftover fraction."}, true
@@ -666,9 +760,9 @@ func (e *Engine) grade4GradeAnswer(conceptID, question, expectedAnswer, userAnsw
 
 	case "arith.dec.intro":
 		if ew, en, ed, isMixed := g4ParseMixedNumber(exp); isMixed {
-			expRat := big.NewRat(ew*ed+en, ed)
+			expRat := g4MixedRat(ew, en, ed)
 			if uw, un, ud, uMixed := g4ParseMixedNumber(ans); uMixed {
-				if big.NewRat(uw*ud+un, ud).Cmp(expRat) == 0 {
+				if g4MixedRat(uw, un, ud).Cmp(expRat) == 0 {
 					return grader.Result{Correct: true, Score: 1}, true
 				}
 				return grader.Result{Correct: false, Score: 0, Feedback: "Check the whole part and the fraction part over 10 or 100."}, true
@@ -754,15 +848,15 @@ func (e *Engine) grade4GradeAnswer(conceptID, question, expectedAnswer, userAnsw
 			suffixes   []string
 		}
 		unitSpecs := []unitSpec{
-			{"centimeters", []string{"centimeters", "centimeter", "cm"}},
-			{"milliliters", []string{"milliliters", "milliliter", "ml"}},
-			{"meters", []string{"meters", "meter", "m"}},
-			{"grams", []string{"grams", "gram", "g"}},
-			{"inches", []string{"inches", "inch", "in"}},
-			{"feet", []string{"feet", "foot", "ft"}},
-			{"ounces", []string{"ounces", "ounce", "oz"}},
-			{"minutes", []string{"minutes", "minute", "min"}},
-			{"seconds", []string{"seconds", "second", "sec"}},
+			{"centimeters", []string{"centimeters", "centimeter", "cm.", "cm"}},
+			{"milliliters", []string{"milliliters", "milliliter", "ml.", "ml"}},
+			{"meters", []string{"meters", "meter", "m.", "m"}},
+			{"grams", []string{"grams", "gram", "g.", "g"}},
+			{"inches", []string{"inches", "inch", "in.", "in"}},
+			{"feet", []string{"feet", "foot", "ft.", "ft"}},
+			{"ounces", []string{"ounces", "ounce", "oz.", "oz"}},
+			{"minutes", []string{"minutes", "minute", "mins.", "mins", "min.", "min"}},
+			{"seconds", []string{"seconds", "second", "secs.", "secs", "sec.", "sec", "s.", "s"}},
 		}
 		lowQ := strings.ToLower(question)
 		lowAns := strings.ToLower(cleaned)
@@ -970,6 +1064,9 @@ func (e *Engine) answerExplanation(id string, explanation string, result grader.
 	if e.grade4 && !result.Correct && result.Feedback != "" && result.Feedback != explanation &&
 		result.Feedback != "Incorrect" && result.Feedback != "Incorrect choice" &&
 		!strings.HasPrefix(result.Feedback, "Mismatch at position ") && !strings.HasPrefix(result.Feedback, "Expected ") {
+		if strings.HasPrefix(result.Feedback, "Finish the calculation") {
+			return result.Feedback + "\n\n" + explanation
+		}
 		switch id {
 		case "frac.basics.equivalent", "frac.mixed.convert", "arith.dec.intro", "frac.basics.number_line",
 			"arith.place.expanded", "arith.compare.whole", "arith.order_ops.basic", "arith.sub.single", "arith.sub.double",
@@ -985,7 +1082,7 @@ func (e *Engine) answerExplanation(id string, explanation string, result grader.
 			if result.Feedback != "Check the quotient and remainder." && !strings.HasPrefix(result.Feedback, "The remainder ") {
 				return result.Feedback + "\n\n" + explanation
 			}
-		case "frac.mixed.add", "frac.mixed.sub":
+		case "frac.mixed.add", "frac.mixed.sub", "frac.add.same", "frac.sub.same", "frac.mult.whole", "frac.basics.concept":
 			if result.Feedback != "Check the whole number and fraction parts." && result.Feedback != "Check the numerator and denominator." {
 				return result.Feedback + "\n\n" + explanation
 			}

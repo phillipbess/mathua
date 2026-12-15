@@ -114,6 +114,16 @@ export default function QuizHost({ lesson, resume = false }: { lesson?: 'lantern
   const quizConceptId = useRef('')
   const quizGradingType = useRef('')
   const routineSubmitInFlight = useRef(false)
+  const pendingQuizDone = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  function clearPendingQuizDone() {
+    if (pendingQuizDone.current !== null) {
+      clearTimeout(pendingQuizDone.current)
+      pendingQuizDone.current = null
+    }
+  }
+
+  useEffect(() => clearPendingQuizDone, [])
 
   const [quizQuestion, setQuizQuestion] = useState('')
   const [quizConceptName, setQuizConceptName] = useState('')
@@ -254,6 +264,7 @@ export default function QuizHost({ lesson, resume = false }: { lesson?: 'lantern
 
   async function startQuiz(resumeOnly = false) {
     if (startInFlight.current) return
+    clearPendingQuizDone()
     startInFlight.current = true
     setPhase('loading')
     setLoading(true)
@@ -471,7 +482,13 @@ export default function QuizHost({ lesson, resume = false }: { lesson?: 'lantern
           setQuizDoneNext(null)
         }
         setFinished(true)
-        setTimeout(() => {
+        if (familyActive) {
+          setLoading(false)
+          return
+        }
+        clearPendingQuizDone()
+        pendingQuizDone.current = setTimeout(() => {
+          pendingQuizDone.current = null
           setPhase('done')
           setLoading(false)
         }, 800)
@@ -570,7 +587,13 @@ export default function QuizHost({ lesson, resume = false }: { lesson?: 'lantern
         }
         setFinished(true)
         if (!practice?.model) setQuizLastResult({ correct: false, feedback: 'Skipped, no XP awarded.', conceptId: quizConceptId.current, xp: 0 })
-        setTimeout(() => {
+        if (familyActive && !practice?.model) {
+          setLoading(false)
+          return
+        }
+        clearPendingQuizDone()
+        pendingQuizDone.current = setTimeout(() => {
+          pendingQuizDone.current = null
           setPhase('done')
           setLoading(false)
         }, 800)
@@ -599,6 +622,7 @@ export default function QuizHost({ lesson, resume = false }: { lesson?: 'lantern
   }
 
   function restartQuiz() {
+    clearPendingQuizDone()
     setQuizDoneNext(null)
     setSubmitError(null)
     setSkipCount(0)
@@ -608,6 +632,7 @@ export default function QuizHost({ lesson, resume = false }: { lesson?: 'lantern
   }
 
   function handleRoutineHeld() {
+    clearPendingQuizDone()
     cancelRoutineDraft()
     if (quizWorkId) {
       clearRoutineDraft(quizSessionId.current, quizWorkId)
@@ -978,7 +1003,30 @@ export default function QuizHost({ lesson, resume = false }: { lesson?: 'lantern
               onAnswerChange={handleRoutineAnswerChange}
             />
           )}
-          <ChoiceOptions question={quizQuestion} value={quizAnswerInput} onPick={handleRoutineAnswerChange} disabled={loading} />
+          <ChoiceOptions question={quizQuestion} value={quizAnswerInput} onPick={handleRoutineAnswerChange} disabled={loading || Boolean(quizLastResult)} surface={familyActive ? 'paper' : 'default'} />
+          {familyActive && !practice && !quizLastResult && quizConceptId.current === 'frac.ops.compare' && (
+            <div className="mb-3 flex justify-center gap-3" role="group" aria-label="Choose comparison symbol" data-testid="quiz-compare-buttons">
+              {(['<', '>'] as const).map(sym => {
+                const active = quizAnswerInput.trim() === sym
+                return (
+                  <button
+                    key={sym}
+                    type="button"
+                    disabled={loading}
+                    aria-pressed={active}
+                    onClick={() => handleRoutineAnswerChange(sym)}
+                    className={`min-h-[44px] min-w-[64px] rounded-xl border-2 px-5 font-mono text-lg font-bold transition-colors ${
+                      active
+                        ? 'border-[#132343] bg-[#132343] text-[#fff9ec]'
+                        : 'border-[#c6b99c] bg-[#fff9ec] text-[#132343] hover:border-[#132343]'
+                    }`}
+                  >
+                    {sym}
+                  </button>
+                )
+              })}
+            </div>
+          )}
           {note && <p role={uncertainSubmit ? 'alert' : 'status'} className={familyActive ? checkStyles.notice : 'mb-3'}>{note}</p>}
           {uncertainSubmit && quizWorkId && (
             <div className="mb-3">
@@ -1011,7 +1059,7 @@ export default function QuizHost({ lesson, resume = false }: { lesson?: 'lantern
             const quizCID = quizConceptId.current || ''
             const quizIsSlice2Interactive = familyActive && isSlice2InteractiveSubmission(quizCID, quizQuestion)
             const quizIsDivRemainder = familyActive && quizCID === 'arith.div.long' && /quotient and remainder/i.test(quizQuestion)
-            const familyWholeNumber = familyActive && !product && !quizHasChoices && !quizIsSlice2Interactive && !quizIsDivRemainder && answerFormat.inputMode === 'numeric' && !quizCID.startsWith('frac.') && !quizCID.startsWith('arith.dec.') && !quizCID.startsWith('arith.money.') && quizCID !== 'stat.data.line_plot'
+            const familyWholeNumber = familyActive && !product && !quizHasChoices && !quizIsSlice2Interactive && !quizIsDivRemainder && answerFormat.inputMode === 'numeric' && !quizCID.startsWith('frac.') && !quizCID.startsWith('arith.dec.') && quizCID !== 'stat.data.line_plot'
             return (
             <>
               <div className={familyActive ? checkStyles.fieldSurface : undefined}>
@@ -1100,7 +1148,7 @@ export default function QuizHost({ lesson, resume = false }: { lesson?: 'lantern
               </div>
               <div className={familyActive ? checkStyles.utilityRow : 'mt-2 flex items-center justify-between gap-2'}>
                 <p className={familyActive ? checkStyles.hintText : 'font-mono text-[11px] text-mathua-muted'}>
-                  {product ? (practice ? 'Enter the total number of lights.' : 'Enter a number.') : familyActive && quizHasChoices ? 'Tap an option or type its letter.' : quizIsSlice2Interactive && quizCID === 'stat.data.line_plot' ? 'Tap tick columns to place one X for each measurement, then press Check Answer.' : quizIsSlice2Interactive && quizCID === 'geo.basic.angle_measure' ? 'Align the yellow ray with the requested degree mark on the protractor, then press Check Answer.' : quizIsDivRemainder ? 'Write the quotient, the letter R and the remainder.' : familyActive && quizCID === 'frac.ops.compare' ? 'Enter > or <.' : familyActive && quizCID === 'arith.dec.add' ? 'Write your answer as a fraction.' : familyActive && quizCID === 'stat.data.line_plot' ? 'Enter a whole number for mark counts, or a fraction or mixed number for lengths.' : familyActive && quizCID === 'frac.mixed.add' ? 'Write an exact whole as a whole number; otherwise write a mixed number.' : familyActive && quizCID === 'frac.mixed.sub' ? 'Write an exact whole as a whole number. Otherwise use a proper fraction below 1 or a mixed number above 1.' : familyWholeNumber ? 'Enter one whole number.' : answerFormat.hint}
+                  {product ? (practice ? 'Enter the total number of lights.' : 'Enter a number.') : familyActive && quizHasChoices ? 'Tap an option or type its letter.' : quizIsSlice2Interactive && quizCID === 'stat.data.line_plot' ? 'Tap tick columns to place one X for each measurement, then press Check Answer.' : quizIsSlice2Interactive && quizCID === 'geo.basic.angle_measure' ? 'Align the yellow ray with the requested degree mark on the protractor, then press Check Answer.' : quizIsDivRemainder ? 'Write the quotient, the letter R and the remainder.' : familyActive && quizCID === 'frac.ops.compare' ? 'Tap < or > or type the symbol.' : familyActive && quizCID === 'arith.dec.add' ? 'Write your answer as a fraction.' : familyActive && quizCID === 'stat.data.line_plot' ? 'Enter a whole number for mark counts, or a fraction or mixed number for lengths.' : familyActive && quizCID === 'frac.mixed.add' ? 'Write an exact whole as a whole number; otherwise write a mixed number.' : familyActive && quizCID === 'frac.mixed.sub' ? 'Write an exact whole as a whole number. Otherwise use a proper fraction below 1 or a mixed number above 1.' : familyWholeNumber ? 'Enter one whole number.' : answerFormat.hint}
                 </p>
                 {!practice && (
                   <button
@@ -1199,9 +1247,22 @@ export default function QuizHost({ lesson, resume = false }: { lesson?: 'lantern
             </button>
           </div>
         ) : quizLastResult && finished ? (
-          <div className="mb-6 text-center text-mathua-muted text-xs font-mono">
-            Wrapping up…
-          </div>
+          familyActive ? (
+            <div className={checkStyles.nextWrap}>
+              <button
+                type="button"
+                ref={focusClearOfTabs}
+                onClick={() => setPhase('done')}
+                className={`clear-of-tabs ${checkStyles.primaryButton}`}
+              >
+                Continue →
+              </button>
+            </div>
+          ) : (
+            <div className="mb-6 text-center text-mathua-muted text-xs font-mono">
+              Wrapping up…
+            </div>
+          )
         ) : null}
       </div>
     </>

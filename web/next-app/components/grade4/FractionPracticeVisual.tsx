@@ -224,7 +224,7 @@ function NumberLinePractice({
                 aria-label={`tick ${k} of ${den}`}
                 aria-pressed={selected}
                 onClick={() => onChange(`${k}/${den}`)}
-                className={`min-h-[36px] min-w-[36px] rounded border px-2 font-mono text-xs transition-colors ${
+                className={`min-h-[44px] min-w-[44px] rounded border px-2 font-mono text-xs transition-colors ${
                   selected
                     ? 'border-[#ffd479] bg-[#ffd479] text-[#132343] font-bold'
                     : 'border-[#3a5482] bg-[#172744] text-[#dceaff] hover:border-[#9de9ff]'
@@ -399,7 +399,7 @@ function EquivalentStripPractice({
                 disabled={disabled || parts <= 1}
                 aria-label="Fewer equal parts"
                 onClick={() => updateStrip(parts - 1, shaded)}
-                className="min-h-[36px] min-w-[36px] rounded border border-[#3a5482] bg-[#172744] font-mono text-sm text-[#dceaff] disabled:opacity-40"
+                className="min-h-[44px] min-w-[44px] rounded border border-[#3a5482] bg-[#172744] font-mono text-sm text-[#dceaff] disabled:opacity-40"
               >
                 -
               </button>
@@ -408,7 +408,7 @@ function EquivalentStripPractice({
                 disabled={disabled || parts >= 24}
                 aria-label="More equal parts"
                 onClick={() => updateStrip(parts + 1, shaded)}
-                className="min-h-[36px] min-w-[36px] rounded border border-[#3a5482] bg-[#172744] font-mono text-sm text-[#dceaff] disabled:opacity-40"
+                className="min-h-[44px] min-w-[44px] rounded border border-[#3a5482] bg-[#172744] font-mono text-sm text-[#dceaff] disabled:opacity-40"
               >
                 +
               </button>
@@ -435,7 +435,7 @@ function EquivalentStripPractice({
                 disabled={disabled || shaded <= 0}
                 aria-label="Fewer shaded parts"
                 onClick={() => updateStrip(parts, shaded - 1)}
-                className="min-h-[36px] min-w-[36px] rounded border border-[#3a5482] bg-[#172744] font-mono text-sm text-[#dceaff] disabled:opacity-40"
+                className="min-h-[44px] min-w-[44px] rounded border border-[#3a5482] bg-[#172744] font-mono text-sm text-[#dceaff] disabled:opacity-40"
               >
                 -
               </button>
@@ -444,7 +444,7 @@ function EquivalentStripPractice({
                 disabled={disabled || shaded >= parts}
                 aria-label="More shaded parts"
                 onClick={() => updateStrip(parts, shaded + 1)}
-                className="min-h-[36px] min-w-[36px] rounded border border-[#3a5482] bg-[#172744] font-mono text-sm text-[#dceaff] disabled:opacity-40"
+                className="min-h-[44px] min-w-[44px] rounded border border-[#3a5482] bg-[#172744] font-mono text-sm text-[#dceaff] disabled:opacity-40"
               >
                 +
               </button>
@@ -576,7 +576,7 @@ function CompareFractionVisual({
                   disabled={disabled || shadedA <= 0}
                   aria-label="Fewer shaded parts on first bar"
                   onClick={() => setShadedA(Math.max(0, shadedA - 1))}
-                  className="min-h-[32px] min-w-[32px] rounded border border-[#3a5482] bg-[#172744] text-xs disabled:opacity-40"
+                  className="min-h-[44px] min-w-[44px] rounded border border-[#3a5482] bg-[#172744] text-xs disabled:opacity-40"
                 >
                   -
                 </button>
@@ -585,7 +585,7 @@ function CompareFractionVisual({
                   disabled={disabled || shadedA >= maxPiecesA}
                   aria-label="More shaded parts on first bar"
                   onClick={() => setShadedA(Math.min(maxPiecesA, shadedA + 1))}
-                  className="min-h-[32px] min-w-[32px] rounded border border-[#3a5482] bg-[#172744] text-xs disabled:opacity-40"
+                  className="min-h-[44px] min-w-[44px] rounded border border-[#3a5482] bg-[#172744] text-xs disabled:opacity-40"
                 >
                   +
                 </button>
@@ -597,7 +597,7 @@ function CompareFractionVisual({
                   disabled={disabled || shadedB <= 0}
                   aria-label="Fewer shaded parts on second bar"
                   onClick={() => setShadedB(Math.max(0, shadedB - 1))}
-                  className="min-h-[32px] min-w-[32px] rounded border border-[#3a5482] bg-[#172744] text-xs disabled:opacity-40"
+                  className="min-h-[44px] min-w-[44px] rounded border border-[#3a5482] bg-[#172744] text-xs disabled:opacity-40"
                 >
                   -
                 </button>
@@ -606,7 +606,7 @@ function CompareFractionVisual({
                   disabled={disabled || shadedB >= maxPiecesB}
                   aria-label="More shaded parts on second bar"
                   onClick={() => setShadedB(Math.min(maxPiecesB, shadedB + 1))}
-                  className="min-h-[32px] min-w-[32px] rounded border border-[#3a5482] bg-[#172744] text-xs disabled:opacity-40"
+                  className="min-h-[44px] min-w-[44px] rounded border border-[#3a5482] bg-[#172744] text-xs disabled:opacity-40"
                 >
                   +
                 </button>

@@ -122,7 +122,7 @@ function ComparisonBarWorkbench({
           disabled={disabled}
           onClick={() => setModel('equal')}
           aria-pressed={model === 'equal'}
-          className={`rounded border px-2.5 py-1.5 font-mono text-[11px] transition-colors ${
+          className={`min-h-[44px] rounded border px-2.5 py-1.5 font-mono text-[11px] transition-colors ${
             model === 'equal'
               ? 'border-[#fbbf24] bg-[#2a2210] text-[#fde68a]'
               : 'border-[#334155] bg-[#0d1428] text-[#cbd5e1] hover:border-[#60a5fa]'
@@ -135,7 +135,7 @@ function ComparisonBarWorkbench({
           disabled={disabled}
           onClick={() => setModel('add')}
           aria-pressed={model === 'add'}
-          className={`rounded border px-2.5 py-1.5 font-mono text-[11px] transition-colors ${
+          className={`min-h-[44px] rounded border px-2.5 py-1.5 font-mono text-[11px] transition-colors ${
             model === 'add'
               ? 'border-[#c084fc] bg-[#221433] text-[#e9d5ff]'
               : 'border-[#334155] bg-[#0d1428] text-[#cbd5e1] hover:border-[#60a5fa]'
@@ -170,7 +170,7 @@ function ComparisonBarWorkbench({
               type="button"
               disabled={disabled || bars <= 1}
               onClick={() => setBars(b => Math.max(1, b - 1))}
-              className="rounded border border-[#334155] bg-[#0d1428] px-2.5 py-1 font-mono text-xs text-[#e2e8f0] disabled:opacity-40"
+              className="min-h-[44px] rounded border border-[#334155] bg-[#0d1428] px-2.5 py-1 font-mono text-xs text-[#e2e8f0] disabled:opacity-40"
               aria-label="Remove one equal bar"
             >
               −1 bar
@@ -179,7 +179,7 @@ function ComparisonBarWorkbench({
               type="button"
               disabled={disabled || bars >= 10}
               onClick={() => setBars(b => Math.min(10, b + 1))}
-              className="rounded border border-[#334155] bg-[#0d1428] px-2.5 py-1 font-mono text-xs text-[#e2e8f0] disabled:opacity-40"
+              className="min-h-[44px] rounded border border-[#334155] bg-[#0d1428] px-2.5 py-1 font-mono text-xs text-[#e2e8f0] disabled:opacity-40"
               aria-label="Add one equal bar"
             >
               +1 bar
@@ -249,7 +249,7 @@ function MultiStepPlanWorkbench({
             value={step1}
             onChange={e => setStep1(e.target.value)}
             placeholder="First subtotal"
-            className="rounded border border-[#334155] bg-[#0b1224] px-2 py-1 font-mono text-xs text-[#f1f5f9] placeholder:text-[#64748b]"
+            className="min-h-[44px] rounded border border-[#334155] bg-[#0b1224] px-2 py-1 font-mono text-xs text-[#f1f5f9] placeholder:text-[#64748b]"
           />
         </label>
         <label className="flex flex-col gap-1 font-mono text-[11px] text-[#fde68a]">
@@ -260,7 +260,7 @@ function MultiStepPlanWorkbench({
             value={step2}
             onChange={e => setStep2(e.target.value)}
             placeholder="Next step"
-            className="rounded border border-[#334155] bg-[#0b1224] px-2 py-1 font-mono text-xs text-[#f1f5f9] placeholder:text-[#64748b]"
+            className="min-h-[44px] rounded border border-[#334155] bg-[#0b1224] px-2 py-1 font-mono text-xs text-[#f1f5f9] placeholder:text-[#64748b]"
           />
         </label>
         <label className="flex flex-col gap-1 font-mono text-[11px] text-[#8be6c4]">
@@ -271,7 +271,7 @@ function MultiStepPlanWorkbench({
             value={step3}
             onChange={e => setStep3(e.target.value)}
             placeholder="Final check"
-            className="rounded border border-[#334155] bg-[#0b1224] px-2 py-1 font-mono text-xs text-[#f1f5f9] placeholder:text-[#64748b]"
+            className="min-h-[44px] rounded border border-[#334155] bg-[#0b1224] px-2 py-1 font-mono text-xs text-[#f1f5f9] placeholder:text-[#64748b]"
           />
         </label>
       </div>
@@ -406,7 +406,7 @@ function PatternNumberWorkbench({
                   value={notes[pos] ?? ''}
                   onChange={e => setNotes(prev => ({ ...prev, [pos]: e.target.value }))}
                   placeholder="?"
-                  className="mt-1 w-full rounded border border-[#334155] bg-[#101930] px-1 py-0.5 text-center font-mono text-xs text-[#f1f5f9] placeholder:text-[#64748b]"
+                  className="mt-1 min-h-[44px] w-full rounded border border-[#334155] bg-[#101930] px-1 py-0.5 text-center font-mono text-xs text-[#f1f5f9] placeholder:text-[#64748b]"
                 />
               )}
             </div>

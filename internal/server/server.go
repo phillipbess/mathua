@@ -1076,13 +1076,7 @@ func (s *Server) gradingTypeOf(cid string) string {
 // is declared numeric, and a numeric keypad cannot produce any of them. The
 // generator's declaration wins; the grading type is only the fallback.
 func (s *Server) answerFormatOf(cid string) generator.AnswerFormat {
-	gt := s.gradingTypeOf(cid)
-	if reg := s.eng.GetGeneratorRegistry(); reg != nil {
-		if gen, err := reg.Get(cid); err == nil {
-			return generator.AnswerFormatFor(gen, gt)
-		}
-	}
-	return generator.DefaultAnswerFormat(gt)
+	return s.eng.AnswerFormatFor(cid)
 }
 
 // withAnswerFormat adds the hint and input mode to a question payload. Every

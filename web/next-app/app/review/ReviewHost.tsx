@@ -10,7 +10,7 @@ import SectionHeader from '../../components/SectionHeader'
 import BriefingCard, { REVIEW_BRIEFING } from '../../components/BriefingCard'
 import ReportButton from '../../components/ReportButton'
 import { getErrorStatus, startReviewSession, submitReviewAnswer } from '../../lib/api'
-import { formatForGradingType, type AnswerFormat } from '../../lib/answerFormat'
+import { formatForGradingType, formatForQuestion, type AnswerFormat } from '../../lib/answerFormat'
 import ChoiceOptions from '../../components/ChoiceOptions'
 import Slice2PracticeVisual, { isSlice2InteractiveSubmission } from '../../components/grade4/Slice2PracticeVisual'
 import { parseChoices, stemWithoutChoices } from '../../lib/choices'
@@ -70,6 +70,8 @@ export default function ReviewHost({ resume = false }: { resume?: boolean } = {}
     conceptName: string
     attemptId: string
     gradingType: string
+    answerHint?: string
+    answerInputMode?: string
     familyCheck: boolean
   } | null>(null)
 
@@ -111,7 +113,7 @@ export default function ReviewHost({ resume = false }: { resume?: boolean } = {}
       setFamilyCheck(Boolean(res.question.family_check))
       reviewAttemptId.current = res.question.attempt_id ?? ''
       reviewShownAt.current = Date.now()
-      setAnswerFormat(formatForGradingType(res.question.grading_type))
+      setAnswerFormat(formatForQuestion(res.question))
       reviewGradingType.current = res.question.grading_type ?? ''
       setReviewCount(1)
       setReviewAccuracy({ correct: 0, total: 0 })
@@ -203,6 +205,8 @@ export default function ReviewHost({ resume = false }: { resume?: boolean } = {}
           conceptName: data.next_question.concept_name,
           attemptId: data.next_question.attempt_id ?? '',
           gradingType: data.next_question.grading_type ?? '',
+          answerHint: data.next_question.answer_hint,
+          answerInputMode: data.next_question.answer_input_mode,
           familyCheck: Boolean(data.next_question.family_check),
         }
       }
@@ -232,6 +236,8 @@ export default function ReviewHost({ resume = false }: { resume?: boolean } = {}
     attemptId: string,
     gradingType: string,
     nextFamilyCheck: boolean,
+    answerHint?: string,
+    answerInputMode?: string,
   ) {
     setReviewQuestion(question)
     reviewConceptId.current = cid
@@ -243,7 +249,7 @@ export default function ReviewHost({ resume = false }: { resume?: boolean } = {}
     setValidationError('')
     setHeld(false)
     reviewAttemptId.current = attemptId
-    setAnswerFormat(formatForGradingType(gradingType))
+    setAnswerFormat(formatForQuestion({ grading_type: gradingType, answer_hint: answerHint, answer_input_mode: answerInputMode }))
     reviewGradingType.current = gradingType
     setReviewCount(prev => prev + 1)
     setReviewLastResult(null)
@@ -274,6 +280,8 @@ export default function ReviewHost({ resume = false }: { resume?: boolean } = {}
       staged.attemptId,
       staged.gradingType,
       staged.familyCheck,
+      staged.answerHint,
+      staged.answerInputMode,
     )
   }
 
@@ -480,8 +488,8 @@ export default function ReviewHost({ resume = false }: { resume?: boolean } = {}
   const reviewIsSlice2Interactive = isFamilyBuild && isSlice2InteractiveSubmission(reviewConceptId.current, reviewQuestion)
   const reviewIsDivRemainder = isFamilyBuild && reviewConceptId.current === 'arith.div.long' && /quotient and remainder/i.test(reviewQuestion)
   const activeInputMode = reviewIsDivRemainder ? 'text' : familyCheck ? 'numeric' : answerFormat.inputMode
-  const familyWholeNumber = familyCheck || (isFamilyBuild && !reviewHasChoices && !reviewIsSlice2Interactive && !reviewIsDivRemainder && activeInputMode === 'numeric' && !reviewConceptId.current.startsWith('frac.') && !reviewConceptId.current.startsWith('arith.dec.') && !reviewConceptId.current.startsWith('arith.money.') && reviewConceptId.current !== 'stat.data.line_plot')
-  const activeHint = reviewHasChoices ? 'Tap an option or type its letter.' : reviewIsSlice2Interactive && reviewConceptId.current === 'stat.data.line_plot' ? 'Tap tick columns to place one X for each measurement, then press Check Answer.' : reviewIsSlice2Interactive && reviewConceptId.current === 'geo.basic.angle_measure' ? 'Align the yellow ray with the requested degree mark on the protractor, then press Check Answer.' : reviewIsDivRemainder ? 'Write the quotient, the letter R and the remainder.' : isFamilyBuild && reviewConceptId.current === 'arith.dec.add' ? 'Write your answer as a fraction.' : isFamilyBuild && reviewConceptId.current === 'stat.data.line_plot' ? 'Enter a whole number for mark counts, or a fraction or mixed number for lengths.' : isFamilyBuild && reviewConceptId.current === 'frac.mixed.add' ? 'Write an exact whole as a whole number; otherwise write a mixed number.' : isFamilyBuild && reviewConceptId.current === 'frac.mixed.sub' ? 'Write an exact whole as a whole number. Otherwise use a proper fraction below 1 or a mixed number above 1.' : familyWholeNumber ? 'Enter one whole number.' : answerFormat.hint
+  const familyWholeNumber = familyCheck || (isFamilyBuild && !reviewHasChoices && !reviewIsSlice2Interactive && !reviewIsDivRemainder && activeInputMode === 'numeric' && !reviewConceptId.current.startsWith('frac.') && !reviewConceptId.current.startsWith('arith.dec.') && reviewConceptId.current !== 'stat.data.line_plot')
+  const activeHint = reviewHasChoices ? 'Tap an option or type its letter.' : reviewIsSlice2Interactive && reviewConceptId.current === 'stat.data.line_plot' ? 'Tap tick columns to place one X for each measurement, then press Check Answer.' : reviewIsSlice2Interactive && reviewConceptId.current === 'geo.basic.angle_measure' ? 'Align the yellow ray with the requested degree mark on the protractor, then press Check Answer.' : reviewIsDivRemainder ? 'Write the quotient, the letter R and the remainder.' : isFamilyBuild && reviewConceptId.current === 'frac.ops.compare' ? 'Tap < or > or type the symbol.' : isFamilyBuild && reviewConceptId.current === 'arith.dec.add' ? 'Write your answer as a fraction.' : isFamilyBuild && reviewConceptId.current === 'stat.data.line_plot' ? 'Enter a whole number for mark counts, or a fraction or mixed number for lengths.' : isFamilyBuild && reviewConceptId.current === 'frac.mixed.add' ? 'Write an exact whole as a whole number; otherwise write a mixed number.' : isFamilyBuild && reviewConceptId.current === 'frac.mixed.sub' ? 'Write an exact whole as a whole number. Otherwise use a proper fraction below 1 or a mixed number above 1.' : familyWholeNumber ? 'Enter one whole number.' : answerFormat.hint
 
   return (
     <>
@@ -490,7 +498,7 @@ export default function ReviewHost({ resume = false }: { resume?: boolean } = {}
         title={familyCheck ? 'Independent check' : reviewConceptName}
       />
       <div className="max-w-2xl mx-auto min-w-0 overflow-hidden px-2 sm:px-0">
-        {!familyCheck ? (
+        {!familyActive ? (
           <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-mono text-mathua-muted justify-center">
             <span className={reviewAccuracy.correct / Math.max(reviewAccuracy.total, 1) >= 0.7 ? 'text-mathua-green' : ''}>{reviewAccuracy.correct}/{reviewAccuracy.total} correct</span>
             {reviewXp !== 0 ? <span className={reviewXp > 0 ? 'text-yellow-400' : 'text-mathua-red'}>{reviewXp > 0 ? '+' : ''}{reviewXp} XP</span> : null}
@@ -501,50 +509,73 @@ export default function ReviewHost({ resume = false }: { resume?: boolean } = {}
             ) : null}
           </div>
         ) : null}
-        <div className={familyCheck
+        <div className={familyActive
           ? checkStyles.paper
           : `bg-mathua-surface border rounded-none p-4 sm:p-6 mb-6 transition-colors w-full max-w-full min-w-0 overflow-hidden ${reviewLastResult ? (reviewLastResult.correct ? 'border-mathua-green-faint' : 'border-mathua-red-faint') : 'border-mathua-border'}`}
         >
-          <div className={familyCheck
+          <div className={familyActive
             ? checkStyles.promptBox
             : 'bg-mathua-code border border-mathua-border rounded-none p-4 sm:p-6 text-center mb-4'}
           >
             <KatexContent
-              className={familyCheck
+              className={familyActive
                 ? checkStyles.promptText
                 : 'text-mathua-primary text-lg font-mono font-light whitespace-pre-wrap break-words'}
             >
               {stemWithoutChoices(reviewQuestion)}
             </KatexContent>
           </div>
-          {familyCheck && !reviewLastResult && reviewQuestion ? (
+          {familyActive && !reviewLastResult && reviewQuestion ? (
             <div className={checkStyles.toolsRow}>
               <ReadAloudButton text={stemWithoutChoices(reviewQuestion)} />
             </div>
           ) : null}
-          {isFamilyBuild && reviewQuestion && (
+          {isFamilyBuild && !reviewLastResult && reviewQuestion && (
             <Slice2PracticeVisual
               conceptId={reviewConceptId.current}
               question={reviewQuestion}
-              locked={Boolean(reviewLastResult)}
+              locked={false}
               disabled={loading}
               instrumentOnly={true}
               value={reviewAnswerInput}
               onAnswerChange={handleAnswerChange}
             />
           )}
-          <ChoiceOptions question={reviewQuestion} value={reviewAnswerInput} onPick={handleAnswerChange} disabled={loading} />
+          <ChoiceOptions question={reviewQuestion} value={reviewAnswerInput} onPick={handleAnswerChange} disabled={loading || Boolean(reviewLastResult)} surface={familyActive ? 'paper' : 'default'} />
+          {isFamilyBuild && !reviewLastResult && reviewConceptId.current === 'frac.ops.compare' && (
+            <div className="mb-3 flex justify-center gap-3" role="group" aria-label="Choose comparison symbol" data-testid="review-compare-buttons">
+              {(['<', '>'] as const).map(sym => {
+                const active = reviewAnswerInput.trim() === sym
+                return (
+                  <button
+                    key={sym}
+                    type="button"
+                    disabled={loading}
+                    aria-pressed={active}
+                    onClick={() => handleAnswerChange(sym)}
+                    className={`min-h-[44px] min-w-[64px] rounded-xl border-2 px-5 font-mono text-lg font-bold transition-colors ${
+                      active
+                        ? 'border-[#132343] bg-[#132343] text-[#fff9ec]'
+                        : 'border-[#c6b99c] bg-[#fff9ec] text-[#132343] hover:border-[#132343]'
+                    }`}
+                  >
+                    {sym}
+                  </button>
+                )
+              })}
+            </div>
+          )}
           {!reviewLastResult ? (
             <>
-              <div className={familyCheck ? checkStyles.fieldSurface : undefined}>
+              <div className={familyActive ? checkStyles.fieldSurface : undefined}>
               <form
                 onSubmit={e => { e.preventDefault(); void submitReviewFn() }}
-                className={familyCheck ? checkStyles.answerForm : 'flex flex-col sm:flex-row gap-3 min-w-0'}
+                className={familyActive ? checkStyles.answerForm : 'flex flex-col sm:flex-row gap-3 min-w-0'}
               >
                 {!reviewIsSlice2Interactive && (
                   <>
-                    <label htmlFor="review-answer" className={familyCheck ? checkStyles.scratchLabel : 'sr-only'}>
-                      {familyCheck ? 'Answer' : 'Your answer'}
+                    <label htmlFor="review-answer" className={familyActive ? checkStyles.scratchLabel : 'sr-only'}>
+                      {familyActive ? 'Answer' : 'Your answer'}
                     </label>
                     <MathAnswerInput
                       id="review-answer"
@@ -556,10 +587,10 @@ export default function ReviewHost({ resume = false }: { resume?: boolean } = {}
                       disabled={loading}
                       status={validationError ? 'incorrect' : reviewLastResult ? (reviewLastResult.correct ? 'correct' : 'incorrect') : 'default'}
                       nativeNumber={familyWholeNumber || reviewIsDivRemainder}
-                      showPalette={!familyCheck && !isFamilyBuild}
+                      showPalette={!familyActive}
                       inputMode={activeInputMode}
                       placeholder="Your answer..."
-                      className={familyCheck ? 'w-full' : 'sm:flex-1'}
+                      className={familyActive ? 'w-full' : 'sm:flex-1'}
                       focusRef={reviewInputRef}
                     />
                   </>
@@ -567,7 +598,7 @@ export default function ReviewHost({ resume = false }: { resume?: boolean } = {}
                 <button
                   type="submit"
                   disabled={!reviewAnswerInput.trim() || loading}
-                  className={familyCheck
+                  className={familyActive
                     ? checkStyles.primaryButton
                     : 'border border-mathua-blue text-mathua-blue hover:bg-mathua-blue-faint rounded-none h-12 px-6 font-medium text-sm disabled:opacity-50 shrink-0 w-auto self-end sm:self-auto'}
                 >
@@ -576,10 +607,10 @@ export default function ReviewHost({ resume = false }: { resume?: boolean } = {}
               </form>
               </div>
               {validationError ? (
-                <p role="alert" className={familyCheck ? `${checkStyles.notice} mt-2` : 'mt-2 font-mono text-xs text-mathua-red'}>{validationError}</p>
+                <p role="alert" className={familyActive ? `${checkStyles.notice} mt-2` : 'mt-2 font-mono text-xs text-mathua-red'}>{validationError}</p>
               ) : null}
               <div className="mt-2 flex items-center justify-between gap-2">
-                <p className={familyCheck ? checkStyles.hintText : 'font-mono text-[11px] text-mathua-muted'}>{activeHint}</p>
+                <p className={familyActive ? checkStyles.hintText : 'font-mono text-[11px] text-mathua-muted'}>{activeHint}</p>
               </div>
               {familyCheck && reviewAttemptId.current ? (
                 <div className="mt-3">
@@ -609,9 +640,9 @@ export default function ReviewHost({ resume = false }: { resume?: boolean } = {}
               </div>
             </>
           ) : (
-            <div className={familyCheck ? `${checkStyles.feedbackBox} ${reviewLastResult.correct ? checkStyles.feedbackCorrect : checkStyles.feedbackMissed}` : 'animate-fadeIn'}>
-              <p className={familyCheck ? checkStyles.feedbackHeading : `text-base font-medium mb-2 text-center ${reviewLastResult.correct ? 'text-mathua-green' : 'text-mathua-red'}`}>
-                {familyCheck
+            <div className={familyActive ? `${checkStyles.feedbackBox} ${reviewLastResult.correct ? checkStyles.feedbackCorrect : checkStyles.feedbackMissed}` : 'animate-fadeIn'}>
+              <p className={familyActive ? checkStyles.feedbackHeading : `text-base font-medium mb-2 text-center ${reviewLastResult.correct ? 'text-mathua-green' : 'text-mathua-red'}`}>
+                {familyActive
                   ? (reviewLastResult.correct ? 'Correct!' : 'Let’s look at this one')
                   : (reviewLastResult.correct ? '✓ Correct!' : '✗ Not quite')}
               </p>
@@ -620,18 +651,18 @@ export default function ReviewHost({ resume = false }: { resume?: boolean } = {}
                   ("Incorrect"), so showing it above the working is noise. Fall
                   back to it only when there is no explanation at all. */}
               {reviewLastResult.explanation ? (
-                <KatexContent className={familyCheck ? 'text-[#172843] text-base text-left whitespace-pre-wrap' : 'text-mathua-secondary text-sm text-left whitespace-pre-wrap'}>{reviewLastResult.explanation}</KatexContent>
+                <KatexContent className={familyActive ? 'text-[#172843] text-base text-left whitespace-pre-wrap' : 'text-mathua-secondary text-sm text-left whitespace-pre-wrap'}>{reviewLastResult.explanation}</KatexContent>
               ) : (
-                <KatexContent className={familyCheck ? 'text-[#172843] text-base' : 'text-mathua-secondary text-sm'}>{reviewLastResult.feedback}</KatexContent>
+                <KatexContent className={familyActive ? 'text-[#172843] text-base' : 'text-mathua-secondary text-sm'}>{reviewLastResult.feedback}</KatexContent>
               )}
               {/* Names the mistake when it is certain; empty otherwise. */}
               {reviewLastResult.diagnosis && (
-                <p className={familyCheck ? 'mt-2 text-sm text-[#36495e]' : 'mt-2 text-center font-mono text-[11px] text-mathua-muted'}>{reviewLastResult.diagnosis}</p>
+                <p className={familyActive ? 'mt-2 text-sm text-[#36495e]' : 'mt-2 text-center font-mono text-[11px] text-mathua-muted'}>{reviewLastResult.diagnosis}</p>
               )}
               {reviewNote ? (
-                <p className={familyCheck ? checkStyles.noteText : 'mt-3 text-sm text-mathua-primary text-left sm:text-center whitespace-pre-wrap break-words'}>{reviewNote}</p>
+                <p className={familyActive ? checkStyles.noteText : 'mt-3 text-sm text-mathua-primary text-left sm:text-center whitespace-pre-wrap break-words'}>{reviewNote}</p>
               ) : null}
-              {familyCheck && (
+              {familyActive && (
                 <div className={checkStyles.toolsRow}>
                   <ReadAloudButton text={[
                     reviewLastResult.explanation || reviewLastResult.feedback,
@@ -639,14 +670,14 @@ export default function ReviewHost({ resume = false }: { resume?: boolean } = {}
                   ].filter(Boolean).join(' ')} />
                 </div>
               )}
-              {reviewConcept && !familyCheck ? (
+              {reviewConcept && !familyActive ? (
                 <p className="mt-3 text-center">
-                  <Link href={`/learn?concept=${encodeURIComponent(reviewConcept)}`} className={familyCheck ? checkStyles.inlineAction : 'font-mono text-[11px] text-mathua-blue hover:underline'}>
+                  <Link href={`/learn?concept=${encodeURIComponent(reviewConcept)}`} className="font-mono text-[11px] text-mathua-blue hover:underline">
                     Read the lesson →
                   </Link>
                 </p>
               ) : null}
-              {!familyCheck && (
+              {!familyActive && (
                 <XPAdjustmentNote
                   adjustment={reviewLastResult.xpAdjustment}
                   note={reviewLastResult.xpNote}
@@ -669,7 +700,7 @@ export default function ReviewHost({ resume = false }: { resume?: boolean } = {}
             />
           </div>
         ) : reviewLastResult && (!finished || familyActive) ? (
-          <div className={familyCheck ? checkStyles.nextWrap : 'mb-6 text-center'}>
+          <div className={familyActive ? checkStyles.nextWrap : 'mb-6 text-center'}>
             <button
               type="button"
               ref={focusClearOfTabs}
