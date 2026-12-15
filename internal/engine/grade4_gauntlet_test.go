@@ -1341,12 +1341,12 @@ func TestGrade4NightfallGauntlet(t *testing.T) {
 		{"frac.basics.equivalent", []int{1}, nil},
 		{"frac.ops.benchmark", []int{1}, nil},
 		{"frac.ops.compare", []int{1}, nil},
-		{"frac.add.same", []int{1}, nil},
-		{"frac.sub.same", []int{1}, nil},
+		{"frac.add.same", []int{1, 2, 3}, nil},
+		{"frac.sub.same", []int{1, 2}, nil},
 		{"frac.mixed.convert", []int{1, 2}, nil},
 		{"frac.mixed.add", []int{1, 2}, map[int]bool{1: true, 2: true}},
 		{"frac.mixed.sub", []int{1, 2}, map[int]bool{1: true, 2: true}},
-		{"frac.mult.whole", []int{1}, nil},
+		{"frac.mult.whole", []int{1, 2, 3}, nil},
 		{"arith.dec.intro", []int{1}, nil},
 		{"arith.dec.compare", []int{1, 2, 3}, nil},
 		// Batch 4 geometry
@@ -1490,8 +1490,8 @@ func TestGrade4NightfallGauntlet(t *testing.T) {
 			}
 		})
 	}
-	if len(targets) != 72 || totalSections != 138 {
-		t.Fatalf("expected 72 topics and 138 sections, got %d topics and %d sections", len(targets), totalSections)
+	if len(targets) != 72 || totalSections != 143 {
+		t.Fatalf("expected 72 topics and 143 sections, got %d topics and %d sections", len(targets), totalSections)
 	}
 
 	// Per-topic cross-section Memorizer checks: operand/number disjointness across KPs.
@@ -1710,7 +1710,13 @@ func TestGrade4DistributionIntegrity(t *testing.T) {
 		maxTopPct  float64
 	}{
 		{"frac.sub.same", 1, 20, 20, 15, 25},
+		{"frac.sub.same", 2, 30, 5, 10, 25},
 		{"frac.add.same", 1, 20, 5, 25, 30},
+		{"frac.add.same", 2, 30, 5, 10, 25},
+		{"frac.add.same", 3, 30, 5, 20, 25},
+		{"frac.mult.whole", 1, 25, 5, 10, 25},
+		{"frac.mult.whole", 2, 30, 5, 10, 20},
+		{"frac.mult.whole", 3, 30, 5, 10, 20},
 		{"frac.basics.equivalent", 1, 20, 5, 5, 25},
 		{"frac.mixed.convert", 1, 30, 5, 5, 20},
 		{"frac.mixed.convert", 2, 30, 5, 5, 20},

@@ -35,7 +35,7 @@
 
   <!-- Bottom warning panel -->
   <rect x="16" y="198" width="428" height="72" rx="10" fill="#182742" stroke="#334c75" stroke-width="1.4"/>
-  <text x="230" y="219" text-anchor="middle" fill="#fca5a5" font-family="system-ui,sans-serif" font-size="10.5" font-weight="700">1 hour = 60 min (not 100): 2:45 to 3:20 is 35 min, not 75</text>
-  <text x="230" y="240" text-anchor="middle" fill="#cbd5e1" font-family="system-ui,sans-serif" font-size="10">Same hour? Subtract the minutes.</text>
-  <text x="230" y="257" text-anchor="middle" fill="#cbd5e1" font-family="system-ui,sans-serif" font-size="10">Crossing the hour? Count to :00 first.</text>
+  <text x="230" y="219" text-anchor="middle" fill="#fca5a5" font-family="system-ui,sans-serif" font-size="11" font-weight="700">1 hour = 60 min (not 100): 2:45 to 3:20 is 35 min, not 75</text>
+  <text x="230" y="240" text-anchor="middle" fill="#cbd5e1" font-family="system-ui,sans-serif" font-size="11">Same hour? Subtract the minutes.</text>
+  <text x="230" y="257" text-anchor="middle" fill="#cbd5e1" font-family="system-ui,sans-serif" font-size="11">Crossing the hour? Count to :00 first.</text>
 </svg>

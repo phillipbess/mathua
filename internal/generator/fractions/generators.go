@@ -399,44 +399,20 @@ func (g *fracToDecimalGen) Generate(ctx generator.GeneratorContext) generator.Pr
 type fracOpSameDenGen struct{ op string }
 
 func (g *fracOpSameDenGen) Generate(ctx generator.GeneratorContext) generator.Problem {
-	var den, a, b int
 	if ctx.Grade4 {
-		// Grade 4 (4.NF.3): standard denominators 4..12 with real non-trivial
-		// answers across all difficulties (eliminates 88.5% zeros on subtraction
-		// and 43% whole-1 spikes on addition at d=0).
-		dens := []int{4, 5, 6, 8, 10, 12}
-		if ctx.Difficulty >= 0.5 {
-			dens = []int{5, 6, 8, 10, 12}
-		}
-		den = dens[rand.Intn(len(dens))]
 		if g.op == "+" {
-			// Keep ~12% exact 1-whole boundary checks and ~88% proper-fraction sums.
-			if rand.Intn(8) == 0 {
-				a = rand.Intn(den-1) + 1
-				b = den - a
-			} else {
-				a = rand.Intn(den-2) + 1
-				b = rand.Intn(den-1-a) + 1
-			}
-		} else {
-			// Keep ~10% exact-zero boundary checks and ~90% positive differences.
-			if rand.Intn(10) == 0 {
-				a = rand.Intn(den-1) + 1
-				b = a
-			} else {
-				a = rand.Intn(den-2) + 2 // 2..den-1
-				b = rand.Intn(a-1) + 1   // 1..a-1 => a - b >= 1
-			}
+			return g.generateGrade4Add(ctx)
 		}
+		return g.generateGrade4Sub(ctx)
+	}
+	scale := int(1 + ctx.Difficulty*5)
+	den := rand.Intn(max(1, scale*2)) + 3
+	a := rand.Intn(max(1, den-2)) + 1
+	var b int
+	if g.op == "+" {
+		b = rand.Intn(den-a) + 1
 	} else {
-		scale := int(1 + ctx.Difficulty*5)
-		den = rand.Intn(max(1, scale*2)) + 3
-		a = rand.Intn(max(1, den-2)) + 1
-		if g.op == "+" {
-			b = rand.Intn(den-a) + 1
-		} else {
-			b = rand.Intn(a) + 1
-		}
+		b = rand.Intn(a) + 1
 	}
 	var result int
 	if g.op == "+" {
@@ -447,28 +423,340 @@ func (g *fracOpSameDenGen) Generate(ctx generator.GeneratorContext) generator.Pr
 	rn, rd := reduce(result, den)
 	ans := fmt.Sprintf("%d/%d", rn, rd)
 	expl := fmt.Sprintf("(%d %s %d)/%d = %d/%d", a, g.op, b, den, rn, rd)
-	if ctx.Grade4 {
-		verb := "Add"
-		if g.op == "-" {
-			verb = "Subtract"
-		}
-		if result == 0 {
-			ans = "0"
-			expl = fmt.Sprintf("Both fractions count equal parts of size 1/%d (the denominator %d tells how many equal parts make 1 whole). %s the numerators: %d %s %d = 0, leaving 0/%d = 0.", den, den, verb, a, g.op, b, den)
-		} else if result == den {
-			ans = "1"
-			expl = fmt.Sprintf("Both fractions count equal parts of size 1/%d (the denominator %d tells how many equal parts make 1 whole). %s the numerators: %d %s %d = %d, giving %d/%d = 1 whole.", den, den, verb, a, g.op, b, result, result, den)
-		} else if gDiv := mathutil.GCD(result, den); gDiv > 1 {
-			expl = fmt.Sprintf("Both fractions count equal parts of size 1/%d (the denominator %d tells how many equal parts make 1 whole). %s the numerators: %d %s %d = %d, giving %d/%d. Divide top and bottom by %d to simplify: %d/%d = %d/%d.", den, den, verb, a, g.op, b, result, result, den, gDiv, result, den, rn, rd)
-		} else {
-			expl = fmt.Sprintf("Both fractions count equal parts of size 1/%d (the denominator %d tells how many equal parts make 1 whole). %s the numerators: %d %s %d = %d, giving %d/%d.", den, den, verb, a, g.op, b, result, result, den)
-		}
-	}
 	return generator.Problem{
 		Question:    fmt.Sprintf("\\(\\frac{%d}{%d} %s \\frac{%d}{%d} =\\) ?", a, den, g.op, b, den),
 		Answer:      ans,
 		Explanation: expl,
 		Facts:       map[string]string{"a": strconv.Itoa(a), "b": strconv.Itoa(b), "den": strconv.Itoa(den), "op": g.op, "op_ing": opIng(g.op), "raw_num": strconv.Itoa(result), "raw_den": strconv.Itoa(den), "out_num": strconv.Itoa(rn), "out_den": strconv.Itoa(rd)},
+	}
+}
+
+func (g *fracOpSameDenGen) generateGrade4Add(ctx generator.GeneratorContext) generator.Problem {
+	dens := []int{4, 5, 6, 8, 10, 12}
+	if ctx.Difficulty >= 0.5 {
+		dens = []int{5, 6, 8, 10, 12}
+	}
+	mode := ctx.KPOrdinal
+	if mode < 1 || mode > 3 {
+		roll := rand.Intn(20)
+		switch {
+		case roll < 11:
+			mode = 1
+		case roll < 16:
+			mode = 2
+		default:
+			mode = 3
+		}
+	}
+
+	switch mode {
+	case 2:
+		// 4.NF.3b: Decompose a fraction into a sum of fractions with the same denominator
+		// in more than one way (50% 2-part decomposition, 50% 3-part decomposition).
+		var den, total, a, b, missing int
+		threePart := rand.Intn(2) == 1
+		for {
+			den = dens[rand.Intn(len(dens))]
+			if threePart {
+				if den < 5 {
+					continue
+				}
+				total = rand.Intn(den-3) + 4 // 4..den
+				a = rand.Intn(total-2) + 1
+				b = rand.Intn(total-a-1) + 1
+				missing = total - a - b
+				// Exclude all permutations of worked examples: 5/8 = 1/8 + 1/8 + 3/8 and 7/8 = 2/8 + 2/8 + 3/8.
+				if den == 8 && ((total == 5 && ((a == 1 && (b == 1 || b == 3)) || (a == 3 && b == 1))) ||
+					(total == 7 && ((a == 2 && (b == 2 || b == 3)) || (a == 3 && b == 2)))) {
+					continue
+				}
+			} else {
+				total = rand.Intn(den-2) + 3 // 3..den
+				a = rand.Intn(total-1) + 1
+				missing = total - a
+				// Exclude worked examples: 5/8 = 2/8 + 3/8, 6/8 = 2/8 + 4/8 and 7/8 = 3/8 + 4/8.
+				if den == 8 && ((total == 5 && (a == 2 || a == 3)) || (total == 6 && (a == 2 || a == 4)) || (total == 7 && (a == 3 || a == 4))) {
+					continue
+				}
+			}
+			break
+		}
+		rn, rd := reduce(missing, den)
+		ans := fmt.Sprintf("%d/%d", rn, rd)
+		if threePart {
+			q := fmt.Sprintf("Find the missing fraction in this decomposition: \\(\\frac{%d}{%d} = \\frac{%d}{%d} + \\frac{%d}{%d} + \\text{?}\\)", total, den, a, den, b, den)
+			expl := fmt.Sprintf("All parts have denominator %d. The known parts add to %d/%d + %d/%d = %d/%d, so the missing part is %d/%d - %d/%d = %d/%d.",
+				den, a, den, b, den, a+b, den, total, den, a+b, den, missing, den)
+			if gDiv := mathutil.GCD(missing, den); gDiv > 1 {
+				expl += fmt.Sprintf(" Simplified: %d/%d.", rn, rd)
+			}
+			return generator.Problem{
+				Question: q, Answer: ans, Explanation: expl, KPOrdinal: 2,
+				Facts: map[string]string{"kind": "decomp_3", "total": strconv.Itoa(total), "a": strconv.Itoa(a), "b": strconv.Itoa(b), "den": strconv.Itoa(den), "missing": strconv.Itoa(missing), "out_num": strconv.Itoa(rn), "out_den": strconv.Itoa(rd)},
+			}
+		}
+		q := fmt.Sprintf("Find the missing fraction that completes the decomposition: \\(\\frac{%d}{%d} = \\frac{%d}{%d} + \\text{?}\\)", total, den, a, den)
+		expl := fmt.Sprintf("Both sides count parts of size 1/%d. Since %d + %d = %d, the missing fraction is %d/%d.", den, a, missing, total, missing, den)
+		if gDiv := mathutil.GCD(missing, den); gDiv > 1 {
+			expl += fmt.Sprintf(" Simplified: %d/%d.", rn, rd)
+		}
+		return generator.Problem{
+			Question: q, Answer: ans, Explanation: expl, KPOrdinal: 2,
+			Facts: map[string]string{"kind": "decomp_2", "total": strconv.Itoa(total), "a": strconv.Itoa(a), "den": strconv.Itoa(den), "missing": strconv.Itoa(missing), "out_num": strconv.Itoa(rn), "out_den": strconv.Itoa(rd)},
+		}
+
+	case 3:
+		// 4.NF.3d: Same-denominator fraction word problems with 4 shared sceneries across
+		// BOTH join-total (55%) and missing-part (45%), unified nouns, overlapping operand ranges
+		// and 50/50 argument order in missing-part stories so word-blind guessing stays near baseline.
+		type fracStory struct {
+			joinFmt, missBigFirstFmt, missSmallFirstFmt, unit string
+		}
+		stories := []fracStory{
+			{
+				joinFmt:           "On a trail hike, you walk \\(\\frac{%d}{%d}\\) mile before lunch and \\(\\frac{%d}{%d}\\) mile after lunch. How many miles did you walk in all?",
+				missBigFirstFmt:   "A trail hike is \\(\\frac{%d}{%d}\\) mile long. You have already walked \\(\\frac{%d}{%d}\\) mile. How many more miles do you need to reach the end?",
+				missSmallFirstFmt: "You have already walked \\(\\frac{%d}{%d}\\) mile of a \\(\\frac{%d}{%d}\\) mile trail hike. How many more miles do you need to reach the end?",
+				unit:              "mile",
+			},
+			{
+				joinFmt:           "A harbor lantern uses \\(\\frac{%d}{%d}\\) cup of oil on Monday and \\(\\frac{%d}{%d}\\) cup of oil on Tuesday. How many cups of oil did it use in all?",
+				missBigFirstFmt:   "A harbor lantern holds \\(\\frac{%d}{%d}\\) cup of oil when ready. You have poured \\(\\frac{%d}{%d}\\) cup of oil so far. How many more cups of oil do you need to add?",
+				missSmallFirstFmt: "You have poured \\(\\frac{%d}{%d}\\) cup of oil into a harbor lantern that needs \\(\\frac{%d}{%d}\\) cup of oil when ready. How many more cups of oil do you need to add?",
+				unit:              "cup",
+			},
+			{
+				joinFmt:           "You join a \\(\\frac{%d}{%d}\\) yard strip of ribbon with a \\(\\frac{%d}{%d}\\) yard strip of ribbon. What is the combined length of ribbon in yards?",
+				missBigFirstFmt:   "A craft project needs \\(\\frac{%d}{%d}\\) yard of ribbon in all. You already have a \\(\\frac{%d}{%d}\\) yard strip of ribbon. How many more yards of ribbon do you need?",
+				missSmallFirstFmt: "You already have a \\(\\frac{%d}{%d}\\) yard strip of ribbon for a craft project that needs \\(\\frac{%d}{%d}\\) yard of ribbon in all. How many more yards of ribbon do you need?",
+				unit:              "yard",
+			},
+			{
+				joinFmt:           "A recipe combines \\(\\frac{%d}{%d}\\) cup of flour with another \\(\\frac{%d}{%d}\\) cup of flour. How many cups of flour is that altogether?",
+				missBigFirstFmt:   "A recipe needs \\(\\frac{%d}{%d}\\) cup of flour in all. You have scooped \\(\\frac{%d}{%d}\\) cup of flour so far. How many more cups of flour do you still need?",
+				missSmallFirstFmt: "You have scooped \\(\\frac{%d}{%d}\\) cup of flour for a recipe that needs \\(\\frac{%d}{%d}\\) cup of flour in all. How many more cups of flour do you still need?",
+				unit:              "cup",
+			},
+		}
+		st := stories[rand.Intn(len(stories))]
+		joinMode := rand.Intn(20) < 11
+		var den, a, b, result int
+		if joinMode {
+			for {
+				den = dens[rand.Intn(len(dens))]
+				// Allow sums below, equal to and above 1 whole (4.NF.3d) so a+b>den overlaps missing-part draws.
+				a = rand.Intn(den-1) + 1
+				b = rand.Intn(den-1) + 1
+				if a == b && rand.Intn(3) != 0 {
+					continue
+				}
+				if den == 8 && ((a == 2 && b == 3) || (a == 3 && b == 2) || (a == 2 && b == 4) || (a == 4 && b == 2) || (a == 3 && b == 4) || (a == 4 && b == 3)) {
+					continue
+				}
+				break
+			}
+			result = a + b
+			rn, rd := reduce(result, den)
+			ans := fmt.Sprintf("%d/%d", rn, rd)
+			expl := fmt.Sprintf("Combine the two parts with denominator %d: %d/%d + %d/%d = %d/%d.", den, a, den, b, den, result, den)
+			if result == den {
+				ans = "1"
+				expl = fmt.Sprintf("Combine the two parts with denominator %d: %d/%d + %d/%d = %d/%d = 1 whole %s.", den, a, den, b, den, result, den, st.unit)
+			} else if result > den {
+				w, rem := rn/rd, rn%rd
+				if rem == 0 {
+					ans = strconv.Itoa(w)
+					expl = fmt.Sprintf("Combine the two parts with denominator %d: %d/%d + %d/%d = %d/%d = %d.", den, a, den, b, den, result, den, w)
+				} else {
+					expl += fmt.Sprintf(" Equivalent forms: %d/%d or %d %d/%d.", rn, rd, w, rem, rd)
+				}
+			} else if gDiv := mathutil.GCD(result, den); gDiv > 1 {
+				expl += fmt.Sprintf(" Divide top and bottom by %d to simplify: %d/%d.", gDiv, rn, rd)
+			}
+			return generator.Problem{
+				Question: fmt.Sprintf(st.joinFmt, a, den, b, den), Answer: ans, Explanation: expl, KPOrdinal: 3,
+				Facts: map[string]string{"kind": "word_join", "a": strconv.Itoa(a), "b": strconv.Itoa(b), "den": strconv.Itoa(den), "out_num": strconv.Itoa(rn), "out_den": strconv.Itoa(rd)},
+			}
+		}
+		for {
+			den = dens[rand.Intn(len(dens))]
+			a = rand.Intn(den-2) + 2 // total: 2..den-1 (or den)
+			if rand.Intn(6) == 0 {
+				a = den
+			}
+			b = rand.Intn(a-1) + 1 // already: 1..a-1
+			if den == 8 && a == 7 && (b == 3 || b == 4) {
+				continue
+			}
+			break
+		}
+		result = a - b
+		rn, rd := reduce(result, den)
+		ans := fmt.Sprintf("%d/%d", rn, rd)
+		expl := fmt.Sprintf("You need to reach %d/%d and already have %d/%d. Find the missing part: %d/%d - %d/%d = %d/%d.", a, den, b, den, a, den, b, den, result, den)
+		if gDiv := mathutil.GCD(result, den); gDiv > 1 {
+			expl += fmt.Sprintf(" Simplified: %d/%d.", rn, rd)
+		}
+		q := fmt.Sprintf(st.missBigFirstFmt, a, den, b, den)
+		if rand.Intn(2) == 1 {
+			q = fmt.Sprintf(st.missSmallFirstFmt, b, den, a, den)
+		}
+		return generator.Problem{
+			Question: q, Answer: ans, Explanation: expl, KPOrdinal: 3,
+			Facts: map[string]string{"kind": "word_missing", "total": strconv.Itoa(a), "part": strconv.Itoa(b), "den": strconv.Itoa(den), "out_num": strconv.Itoa(rn), "out_den": strconv.Itoa(rd)},
+		}
+
+	default:
+		// KP 1 (4.NF.3a): Direct like-denominator addition (~12% exact-1 boundary, ~88% proper sums).
+		var den, a, b int
+		for {
+			den = dens[rand.Intn(len(dens))]
+			if rand.Intn(8) == 0 {
+				a = rand.Intn(den-1) + 1
+				b = den - a
+			} else {
+				a = rand.Intn(den-2) + 1
+				b = rand.Intn(den-1-a) + 1
+			}
+			// Exclude worked examples 2/8 + 3/8, 2/8 + 4/8 and 3/8 + 4/8.
+			if den == 8 && ((a == 2 && b == 3) || (a == 3 && b == 2) || (a == 2 && b == 4) || (a == 4 && b == 2) || (a == 3 && b == 4) || (a == 4 && b == 3)) {
+				continue
+			}
+			break
+		}
+		result := a + b
+		rn, rd := reduce(result, den)
+		ans := fmt.Sprintf("%d/%d", rn, rd)
+		var expl string
+		if result == den {
+			ans = "1"
+			expl = fmt.Sprintf("Both fractions count equal parts of size 1/%d (the denominator %d tells how many equal parts make 1 whole). Add the numerators: %d + %d = %d, giving %d/%d = 1 whole.", den, den, a, b, result, result, den)
+		} else if gDiv := mathutil.GCD(result, den); gDiv > 1 {
+			expl = fmt.Sprintf("Both fractions count equal parts of size 1/%d (the denominator %d tells how many equal parts make 1 whole). Add the numerators: %d + %d = %d, giving %d/%d. Divide top and bottom by %d to simplify: %d/%d = %d/%d.", den, den, a, b, result, result, den, gDiv, result, den, rn, rd)
+		} else {
+			expl = fmt.Sprintf("Both fractions count equal parts of size 1/%d (the denominator %d tells how many equal parts make 1 whole). Add the numerators: %d + %d = %d, giving %d/%d.", den, den, a, b, result, result, den)
+		}
+		return generator.Problem{
+			Question:    fmt.Sprintf("\\(\\frac{%d}{%d} + \\frac{%d}{%d} =\\) ?", a, den, b, den),
+			Answer:      ans,
+			Explanation: expl,
+			KPOrdinal:   1,
+			Facts:       map[string]string{"a": strconv.Itoa(a), "b": strconv.Itoa(b), "den": strconv.Itoa(den), "op": "+", "op_ing": "adding", "raw_num": strconv.Itoa(result), "raw_den": strconv.Itoa(den), "out_num": strconv.Itoa(rn), "out_den": strconv.Itoa(rd)},
+		}
+	}
+}
+
+func (g *fracOpSameDenGen) generateGrade4Sub(ctx generator.GeneratorContext) generator.Problem {
+	dens := []int{4, 5, 6, 8, 10, 12}
+	if ctx.Difficulty >= 0.5 {
+		dens = []int{5, 6, 8, 10, 12}
+	}
+	mode := ctx.KPOrdinal
+	if mode < 1 || mode > 2 {
+		if rand.Intn(10) < 7 {
+			mode = 1
+		} else {
+			mode = 2
+		}
+	}
+
+	if mode == 2 {
+		// 4.NF.3d: Same-denominator subtraction & comparison word problems on 4 shared sceneries.
+		type subStory struct {
+			takeFmt, cmpBigFirstFmt, cmpSmallFirstFmt string
+		}
+		stories := []subStory{
+			{
+				takeFmt:          "A lantern tank starts \\(\\frac{%d}{%d}\\) full and burns \\(\\frac{%d}{%d}\\) of a tank. What fraction of the tank is left?",
+				cmpBigFirstFmt:   "Two identical lantern tanks: Tank A is \\(\\frac{%d}{%d}\\) full and Tank B is \\(\\frac{%d}{%d}\\) full. How much fuller is Tank A than Tank B?",
+				cmpSmallFirstFmt: "Two identical lantern tanks: Tank A is \\(\\frac{%d}{%d}\\) full and Tank B is \\(\\frac{%d}{%d}\\) full. How much fuller is the fuller tank?",
+			},
+			{
+				takeFmt:          "A ribbon is \\(\\frac{%d}{%d}\\) yard long. You cut off \\(\\frac{%d}{%d}\\) yard for a bow. How many yards of ribbon are left?",
+				cmpBigFirstFmt:   "A blue ribbon is \\(\\frac{%d}{%d}\\) yard long and a red ribbon is \\(\\frac{%d}{%d}\\) yard long. How many yards longer is the blue ribbon?",
+				cmpSmallFirstFmt: "A blue ribbon is \\(\\frac{%d}{%d}\\) yard long and a red ribbon is \\(\\frac{%d}{%d}\\) yard long. How many yards longer is the longer ribbon?",
+			},
+			{
+				takeFmt:          "You have \\(\\frac{%d}{%d}\\) mile left on a trail and walk \\(\\frac{%d}{%d}\\) mile before stopping. How many miles remain?",
+				cmpBigFirstFmt:   "North Trail is \\(\\frac{%d}{%d}\\) mile long and South Trail is \\(\\frac{%d}{%d}\\) mile long. How many miles longer is North Trail?",
+				cmpSmallFirstFmt: "North Trail is \\(\\frac{%d}{%d}\\) mile long and South Trail is \\(\\frac{%d}{%d}\\) mile long. How many miles longer is the longer trail?",
+			},
+			{
+				takeFmt:          "A pitcher holds \\(\\frac{%d}{%d}\\) cup of broth. You pour out \\(\\frac{%d}{%d}\\) cup into a bowl. How many cups remain in the pitcher?",
+				cmpBigFirstFmt:   "Bowl A holds \\(\\frac{%d}{%d}\\) cup of soup and Bowl B holds \\(\\frac{%d}{%d}\\) cup of soup. How many more cups of soup does Bowl A hold?",
+				cmpSmallFirstFmt: "Bowl A holds \\(\\frac{%d}{%d}\\) cup of soup and Bowl B holds \\(\\frac{%d}{%d}\\) cup of soup. How many more cups of soup are in the bowl with more soup?",
+			},
+		}
+		st := stories[rand.Intn(len(stories))]
+		var den, a, b int
+		for {
+			den = dens[rand.Intn(len(dens))]
+			a = rand.Intn(den-2) + 2 // 2..den-1
+			b = rand.Intn(a-1) + 1   // 1..a-1
+			if den == 8 && a == 7 && b == 3 {
+				continue
+			}
+			break
+		}
+		result := a - b
+		rn, rd := reduce(result, den)
+		ans := fmt.Sprintf("%d/%d", rn, rd)
+		var q, kind string
+		switch rand.Intn(4) {
+		case 0, 1:
+			kind = "word_take"
+			q = fmt.Sprintf(st.takeFmt, a, den, b, den)
+		case 2:
+			kind = "word_cmp"
+			q = fmt.Sprintf(st.cmpBigFirstFmt, a, den, b, den)
+		default:
+			kind = "word_cmp_swap"
+			q = fmt.Sprintf(st.cmpSmallFirstFmt, b, den, a, den)
+		}
+		expl := fmt.Sprintf("Subtract the smaller numerator from the larger numerator while keeping denominator %d: %d/%d - %d/%d = %d/%d.", den, a, den, b, den, result, den)
+		if gDiv := mathutil.GCD(result, den); gDiv > 1 {
+			expl += fmt.Sprintf(" Divide top and bottom by %d to simplify: %d/%d.", gDiv, rn, rd)
+		}
+		return generator.Problem{
+			Question: q, Answer: ans, Explanation: expl, KPOrdinal: 2,
+			Facts: map[string]string{"kind": kind, "a": strconv.Itoa(a), "b": strconv.Itoa(b), "den": strconv.Itoa(den), "out_num": strconv.Itoa(rn), "out_den": strconv.Itoa(rd)},
+		}
+	}
+
+	// KP 1 (4.NF.3a): Direct like-denominator subtraction (~10% exact-0 boundary, ~90% positive).
+	var den, a, b int
+	for {
+		den = dens[rand.Intn(len(dens))]
+		if rand.Intn(10) == 0 {
+			a = rand.Intn(den-1) + 1
+			b = a
+		} else {
+			a = rand.Intn(den-2) + 2
+			b = rand.Intn(a-1) + 1
+		}
+		if den == 8 && a == 7 && b == 3 {
+			continue
+		}
+		break
+	}
+	result := a - b
+	rn, rd := reduce(result, den)
+	ans := fmt.Sprintf("%d/%d", rn, rd)
+	var expl string
+	if result == 0 {
+		ans = "0"
+		expl = fmt.Sprintf("Both fractions count equal parts of size 1/%d (the denominator %d tells how many equal parts make 1 whole). Subtract the numerators: %d - %d = 0, leaving 0/%d = 0.", den, den, a, b, den)
+	} else if gDiv := mathutil.GCD(result, den); gDiv > 1 {
+		expl = fmt.Sprintf("Both fractions count equal parts of size 1/%d (the denominator %d tells how many equal parts make 1 whole). Subtract the numerators: %d - %d = %d, giving %d/%d. Divide top and bottom by %d to simplify: %d/%d = %d/%d.", den, den, a, b, result, result, den, gDiv, result, den, rn, rd)
+	} else {
+		expl = fmt.Sprintf("Both fractions count equal parts of size 1/%d (the denominator %d tells how many equal parts make 1 whole). Subtract the numerators: %d - %d = %d, giving %d/%d.", den, den, a, b, result, result, den)
+	}
+	return generator.Problem{
+		Question:    fmt.Sprintf("\\(\\frac{%d}{%d} - \\frac{%d}{%d} =\\) ?", a, den, b, den),
+		Answer:      ans,
+		Explanation: expl,
+		KPOrdinal:   1,
+		Facts:       map[string]string{"a": strconv.Itoa(a), "b": strconv.Itoa(b), "den": strconv.Itoa(den), "op": "-", "op_ing": "subtracting", "raw_num": strconv.Itoa(result), "raw_den": strconv.Itoa(den), "out_num": strconv.Itoa(rn), "out_den": strconv.Itoa(rd)},
 	}
 }
 
@@ -574,6 +862,9 @@ func (g *fracWordGen) Generate(ctx generator.GeneratorContext) generator.Problem
 type fracMultGen struct{ wholeMul bool }
 
 func (g *fracMultGen) Generate(ctx generator.GeneratorContext) generator.Problem {
+	if g.wholeMul && ctx.Grade4 {
+		return g.generateGrade4WholeMul(ctx)
+	}
 	scale := int(1 + ctx.Difficulty*5)
 	if g.wholeMul {
 		whole := rand.Intn(max(2, scale*2)) + 2
@@ -606,6 +897,207 @@ func (g *fracMultGen) Generate(ctx generator.GeneratorContext) generator.Problem
 		Answer:      fmt.Sprintf("%d/%d", rn, rd),
 		Explanation: fmt.Sprintf("(%d x %d)/(%d x %d) = %d/%d", aNum, bNum, aDen, bDen, rn, rd),
 		Facts:       map[string]string{"a_num": strconv.Itoa(aNum), "a_den": strconv.Itoa(aDen), "b_num": strconv.Itoa(bNum), "b_den": strconv.Itoa(bDen), "raw_num": strconv.Itoa(aNum * bNum), "raw_den": strconv.Itoa(aDen * bDen), "out_num": strconv.Itoa(rn), "out_den": strconv.Itoa(rd)},
+	}
+}
+
+func (g *fracMultGen) generateGrade4WholeMul(ctx generator.GeneratorContext) generator.Problem {
+	dens := []int{3, 4, 5, 6, 8, 10, 12}
+	mode := ctx.KPOrdinal
+	if mode < 1 || mode > 3 {
+		roll := rand.Intn(20)
+		switch {
+		case roll < 6:
+			mode = 1
+		case roll < 15:
+			mode = 2
+		default:
+			mode = 3
+		}
+	}
+	isWorked := func(w, num, den int) bool {
+		return (w == 3 && num == 2 && den == 5) ||
+			(w == 4 && num == 1 && den == 2) ||
+			(w == 5 && num == 1 && den == 8) ||
+			(w == 4 && num == 2 && den == 3) ||
+			(w == 3 && num == 3 && den == 4) ||
+			(w == 6 && num == 2 && den == 3)
+	}
+
+	switch mode {
+	case 1:
+		// 4.NF.4a: Understand a/b as a multiple of 1/b (50% unit-fraction product w x 1/d,
+		// 50% unit-fraction decomposition n/d = ? x 1/d).
+		if rand.Intn(2) == 0 {
+			var den, n int
+			for {
+				den = dens[rand.Intn(len(dens))]
+				n = rand.Intn(8) + 2 // 2..9
+				if n == den || isWorked(n, 1, den) {
+					continue
+				}
+				break
+			}
+			var q string
+			switch rand.Intn(3) {
+			case 0:
+				q = fmt.Sprintf("What whole number replaces the question mark? \\(\\frac{%d}{%d} = \\text{?} \\times \\frac{1}{%d}\\)", n, den, den)
+			case 1:
+				q = fmt.Sprintf("What whole number replaces the question mark? \\(\\frac{%d}{%d} = \\frac{1}{%d} \\times \\text{?}\\)", n, den, den)
+			default:
+				q = fmt.Sprintf("What whole number replaces the question mark? \\(\\text{?} \\times \\frac{1}{%d} = \\frac{%d}{%d}\\)", den, n, den)
+			}
+			expl := fmt.Sprintf("%d/%d means %d equal copies of 1/%d, so %d/%d = %d × 1/%d.", n, den, n, den, n, den, n, den)
+			return generator.Problem{
+				Question: q, Answer: strconv.Itoa(n), Explanation: expl, KPOrdinal: 1,
+				Facts: map[string]string{"kind": "unit_decomp", "whole": strconv.Itoa(n), "num": "1", "den": strconv.Itoa(den)},
+			}
+		}
+		var whole, den int
+		for {
+			den = dens[rand.Intn(len(dens))]
+			whole = rand.Intn(8) + 2 // 2..9
+			if isWorked(whole, 1, den) {
+				continue
+			}
+			break
+		}
+		rn, rd := reduce(whole, den)
+		w, r, d := toMixed(rn, rd)
+		q := fmt.Sprintf("\\(%d \\times \\frac{1}{%d} =\\) ?", whole, den)
+		if rand.Intn(2) == 1 {
+			q = fmt.Sprintf("\\(\\frac{1}{%d} \\times %d =\\) ?", den, whole)
+		}
+		if r == 0 {
+			return generator.Problem{
+				Question:    q,
+				Answer:      strconv.Itoa(w),
+				Explanation: fmt.Sprintf("%d groups of 1/%d make %d/%d = %d.", whole, den, whole, den, w),
+				KPOrdinal:   1,
+				Facts:       map[string]string{"kind": "unit_mul", "whole": strconv.Itoa(whole), "num": "1", "den": strconv.Itoa(den), "out_num": strconv.Itoa(rn), "out_den": strconv.Itoa(rd), "whole_part": strconv.Itoa(w)},
+			}
+		}
+		expl := fmt.Sprintf("%d groups of 1/%d make %d/%d.", whole, den, whole, den)
+		if w > 0 {
+			expl += fmt.Sprintf(" Equivalent forms: %d/%d or %s.", rn, rd, mixStr(w, r, d))
+		} else if rn != whole {
+			expl += fmt.Sprintf(" Simplified: %d/%d.", rn, rd)
+		}
+		return generator.Problem{
+			Question: q, Answer: fmt.Sprintf("%d/%d", rn, rd), Explanation: expl, KPOrdinal: 1,
+			Facts: map[string]string{"kind": "unit_mul", "whole": strconv.Itoa(whole), "num": "1", "den": strconv.Itoa(den), "out_num": strconv.Itoa(rn), "out_den": strconv.Itoa(rd)},
+		}
+
+	case 3:
+		// 4.NF.4c: Word problems multiplying a fraction by a whole number across 4 shared sceneries.
+		type mulStory struct {
+			wFirstFmt, fFirstFmt, unit string
+		}
+		stories := []mulStory{
+			{
+				wFirstFmt: "Each of %d ferry lamps holds \\(\\frac{%d}{%d}\\) cup of oil. How many cups of oil do the lamps hold altogether?",
+				fFirstFmt: "One ferry lamp holds \\(\\frac{%d}{%d}\\) cup of oil. How many cups of oil do %d identical lamps hold altogether?",
+				unit:      "cup",
+			},
+			{
+				wFirstFmt: "A hiker completes %d laps around a \\(\\frac{%d}{%d}\\) mile loop. How many miles does the hiker walk in all?",
+				fFirstFmt: "One lap around a harbor loop is \\(\\frac{%d}{%d}\\) mile long. How many miles do %d full laps cover?",
+				unit:      "mile",
+			},
+			{
+				wFirstFmt: "You cut %d matching ribbon strips that are each \\(\\frac{%d}{%d}\\) yard long. What is the total length in yards?",
+				fFirstFmt: "Each banner tie uses \\(\\frac{%d}{%d}\\) yard of ribbon. How many yards of ribbon do %d ties need?",
+				unit:      "yard",
+			},
+			{
+				wFirstFmt: "A baker makes %d batches of muffins using \\(\\frac{%d}{%d}\\) cup of oats per batch. How many cups of oats are used in all?",
+				fFirstFmt: "One batch of muffins uses \\(\\frac{%d}{%d}\\) cup of oats. How many cups of oats do %d batches use?",
+				unit:      "cup",
+			},
+		}
+		st := stories[rand.Intn(len(stories))]
+		var whole, den, num int
+		for {
+			den = dens[rand.Intn(len(dens))]
+			whole = rand.Intn(7) + 2 // 2..8
+			num = rand.Intn(den-1) + 1
+			if isWorked(whole, num, den) {
+				continue
+			}
+			break
+		}
+		var q string
+		if rand.Intn(2) == 0 {
+			q = fmt.Sprintf(st.wFirstFmt, whole, num, den)
+		} else {
+			q = fmt.Sprintf(st.fFirstFmt, num, den, whole)
+		}
+		rn, rd := reduce(whole*num, den)
+		w, r, d := toMixed(rn, rd)
+		if r == 0 {
+			return generator.Problem{
+				Question:    q,
+				Answer:      strconv.Itoa(w),
+				Explanation: fmt.Sprintf("Multiply %d equal groups of %d/%d: (%d × %d)/%d = %d/%d = %d.", whole, num, den, whole, num, den, whole*num, den, w),
+				KPOrdinal:   3,
+				Facts:       map[string]string{"kind": "word_mul", "whole": strconv.Itoa(whole), "num": strconv.Itoa(num), "den": strconv.Itoa(den), "out_num": strconv.Itoa(rn), "out_den": strconv.Itoa(rd), "whole_part": strconv.Itoa(w)},
+			}
+		}
+		expl := fmt.Sprintf("Multiply %d equal groups of %d/%d: (%d × %d)/%d = %d/%d.", whole, num, den, whole, num, den, whole*num, den)
+		if w > 0 {
+			expl += fmt.Sprintf(" Equivalent forms: %d/%d or %s.", rn, rd, mixStr(w, r, d))
+		} else if rn != whole*num {
+			expl += fmt.Sprintf(" Simplified: %d/%d.", rn, rd)
+		}
+		return generator.Problem{
+			Question: q, Answer: fmt.Sprintf("%d/%d", rn, rd), Explanation: expl, KPOrdinal: 3,
+			Facts: map[string]string{"kind": "word_mul", "whole": strconv.Itoa(whole), "num": strconv.Itoa(num), "den": strconv.Itoa(den), "out_num": strconv.Itoa(rn), "out_den": strconv.Itoa(rd)},
+		}
+
+	default:
+		// KP 2 (4.NF.4b): Multiply any non-unit proper fraction by a whole number (~15% exact wholes).
+		var whole, den, num int
+		wantWhole := rand.Intn(7) == 0
+		for {
+			den = dens[rand.Intn(len(dens))]
+			whole = rand.Intn(8) + 2 // 2..9
+			num = rand.Intn(den-2) + 2 // 2..den-1 (non-unit!)
+			if isWorked(whole, num, den) {
+				continue
+			}
+			isExactWhole := (whole*num)%den == 0
+			if wantWhole && !isExactWhole {
+				continue
+			}
+			if !wantWhole && isExactWhole {
+				continue
+			}
+			break
+		}
+		rn, rd := reduce(whole*num, den)
+		w, r, d := toMixed(rn, rd)
+		q := fmt.Sprintf("\\(%d \\times \\frac{%d}{%d} =\\) ?", whole, num, den)
+		if rand.Intn(2) == 1 {
+			q = fmt.Sprintf("\\(\\frac{%d}{%d} \\times %d =\\) ?", num, den, whole)
+		}
+		if r == 0 {
+			return generator.Problem{
+				Question:    q,
+				Answer:      strconv.Itoa(w),
+				Explanation: fmt.Sprintf("Multiply the whole number by the numerator and keep denominator %d: (%d × %d)/%d = %d/%d = %d.", den, whole, num, den, whole*num, den, w),
+				KPOrdinal:   2,
+				Facts:       map[string]string{"kind": "nonunit_mul", "whole": strconv.Itoa(whole), "num": strconv.Itoa(num), "den": strconv.Itoa(den), "out_num": strconv.Itoa(rn), "out_den": strconv.Itoa(rd), "whole_part": strconv.Itoa(w)},
+			}
+		}
+		expl := fmt.Sprintf("Multiply the whole number by the numerator and keep denominator %d: (%d × %d)/%d = %d/%d.", den, whole, num, den, whole*num, den)
+		if w > 0 {
+			expl += fmt.Sprintf(" Equivalent forms: %d/%d or %s.", rn, rd, mixStr(w, r, d))
+		} else if rn != whole*num {
+			expl += fmt.Sprintf(" Simplified: %d/%d.", rn, rd)
+		}
+		return generator.Problem{
+			Question: q, Answer: fmt.Sprintf("%d/%d", rn, rd), Explanation: expl, KPOrdinal: 2,
+			Facts: map[string]string{"kind": "nonunit_mul", "whole": strconv.Itoa(whole), "num": strconv.Itoa(num), "den": strconv.Itoa(den), "out_num": strconv.Itoa(rn), "out_den": strconv.Itoa(rd)},
+		}
 	}
 }
 

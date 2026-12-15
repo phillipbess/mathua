@@ -34,7 +34,7 @@ func grade4WordComparison(kp int) generator.Problem {
 			return true
 		case (a == 35 && b == 5) || (a == 48 && b == 6) || (a == 45 && b == 5):
 			return true
-		case (a == 14 && b == 3) || (a == 12 && b == 3) || (a == 24 && b == 6):
+		case (a == 14 && b == 3) || (a == 12 && b == 3) || (a == 24 && b == 6) || (a == 84 && b == 6) || (a == 14 && b == 6):
 			return true
 		}
 		return false

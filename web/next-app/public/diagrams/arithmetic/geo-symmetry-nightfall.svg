@@ -39,7 +39,7 @@
   <line x1="341" y1="240" x2="341" y2="314" stroke="#f87171" stroke-width="2" stroke-dasharray="4,3"/>
   <circle cx="341" cy="277" r="8" fill="#141b2d"/>
   <text x="341" y="281" text-anchor="middle" fill="#f87171" font-size="12" font-weight="700" font-family="monospace">X</text>
-  <text x="341" y="336" text-anchor="middle" fill="#cbd5e1" font-size="10" font-family="monospace">Not rectangle/rhombus:</text>
+  <text x="341" y="336" text-anchor="middle" fill="#cbd5e1" font-size="11" font-family="monospace">Not rectangle/rhombus:</text>
   <text x="341" y="353" text-anchor="middle" fill="#f87171" font-size="11" font-family="monospace">no fold matches outline</text>
 
   <!-- Footer -->

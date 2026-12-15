@@ -2480,3 +2480,238 @@ func TestGrade4SweepSliceAExperienceAndGrader(t *testing.T) {
 		}
 	}
 }
+
+func TestGrade4SweepSliceBFractionsAndAlignment(t *testing.T) {
+	eng, reg := newGrade4TestEngine(t, true)
+
+	// 1. frac.add.same KP 1 (direct), KP 2 (4.NF.3b 2- and 3-part decomposition), KP 3 (4.NF.3d join + missing-part word problems).
+	kindsAdd := map[string]int{}
+	for kp := 1; kp <= 3; kp++ {
+		for i := 0; i < 120; i++ {
+			p, err := reg.GenerateContext("frac.add.same", generator.GeneratorContext{
+				Seed: int64(81000 + kp*1000 + i), Grade4: true, KPOrdinal: kp, Difficulty: 0.4,
+			})
+			if err != nil {
+				t.Fatalf("frac.add.same KP %d err: %v", kp, err)
+			}
+			if strings.Contains(p.Question, "%!(") {
+				t.Fatalf("frac.add.same KP %d format bug: %q", kp, p.Question)
+			}
+			if kp == 1 && (strings.Contains(p.Question, `\frac{2}{8} + \frac{3}{8}`) || strings.Contains(p.Question, `\frac{2}{8} + \frac{4}{8}`)) {
+				t.Fatalf("frac.add.same KP 1 echoed worked example: %q", p.Question)
+			}
+			if k := p.Facts["kind"]; k != "" {
+				kindsAdd[k]++
+			}
+			if res := eng.GradeAnswerForQuestion("frac.add.same", p.Question, p.Answer, p.Answer); !res.Correct {
+				t.Fatalf("frac.add.same KP %d self-grade failed: q=%q ans=%q res=%+v", kp, p.Question, p.Answer, res)
+			}
+		}
+	}
+	for _, wantKind := range []string{"decomp_2", "decomp_3", "word_join", "word_missing"} {
+		if kindsAdd[wantKind] < 20 {
+			t.Fatalf("frac.add.same missing balanced kind %q: %+v", wantKind, kindsAdd)
+		}
+	}
+
+	// 2. frac.sub.same KP 1 (direct) & KP 2 (4.NF.3d take-away + compare word problems).
+	kindsSub := map[string]int{}
+	for kp := 1; kp <= 2; kp++ {
+		for i := 0; i < 120; i++ {
+			p, err := reg.GenerateContext("frac.sub.same", generator.GeneratorContext{
+				Seed: int64(85000 + kp*1000 + i), Grade4: true, KPOrdinal: kp, Difficulty: 0.4,
+			})
+			if err != nil {
+				t.Fatalf("frac.sub.same KP %d err: %v", kp, err)
+			}
+			if strings.Contains(p.Question, "%!(") {
+				t.Fatalf("frac.sub.same KP %d format bug: %q", kp, p.Question)
+			}
+			if strings.Contains(p.Question, `\frac{7}{8}`) && strings.Contains(p.Question, `\frac{3}{8}`) {
+				t.Fatalf("frac.sub.same KP %d echoed worked example 7/8 and 3/8: %q", kp, p.Question)
+			}
+			if k := p.Facts["kind"]; k != "" {
+				kindsSub[k]++
+			}
+			if res := eng.GradeAnswerForQuestion("frac.sub.same", p.Question, p.Answer, p.Answer); !res.Correct {
+				t.Fatalf("frac.sub.same KP %d self-grade failed: q=%q ans=%q res=%+v", kp, p.Question, p.Answer, res)
+			}
+		}
+	}
+	for _, wantKind := range []string{"word_take", "word_cmp", "word_cmp_swap"} {
+		if kindsSub[wantKind] < 15 {
+			t.Fatalf("frac.sub.same missing balanced kind %q: %+v", wantKind, kindsSub)
+		}
+	}
+
+	// 3. frac.mult.whole KP 1 (4.NF.4a), KP 2 (4.NF.4b) and KP 3 (4.NF.4c) + worked-example exclusion + flag-off parity.
+	kindsMul := map[string]int{}
+	exactWholes := 0
+	for kp := 1; kp <= 3; kp++ {
+		for i := 0; i < 120; i++ {
+			p, err := reg.GenerateContext("frac.mult.whole", generator.GeneratorContext{
+				Seed: int64(88000 + kp*1000 + i), Grade4: true, KPOrdinal: kp, Difficulty: 0.5,
+			})
+			if err != nil {
+				t.Fatalf("frac.mult.whole KP %d err: %v", kp, err)
+			}
+			if strings.Contains(p.Question, "%!(") {
+				t.Fatalf("frac.mult.whole KP %d format bug: %q", kp, p.Question)
+			}
+			if k := p.Facts["kind"]; k != "" {
+				kindsMul[k]++
+			}
+			if kp == 2 && !strings.Contains(p.Answer, "/") {
+				exactWholes++
+			}
+			if res := eng.GradeAnswerForQuestion("frac.mult.whole", p.Question, p.Answer, p.Answer); !res.Correct {
+				t.Fatalf("frac.mult.whole KP %d self-grade failed: q=%q ans=%q res=%+v", kp, p.Question, p.Answer, res)
+			}
+		}
+	}
+	for _, wantKind := range []string{"unit_decomp", "unit_mul", "nonunit_mul", "word_mul"} {
+		if kindsMul[wantKind] < 20 {
+			t.Fatalf("frac.mult.whole missing balanced kind %q: %+v", wantKind, kindsMul)
+		}
+	}
+	if exactWholes < 5 || exactWholes > 40 {
+		t.Fatalf("frac.mult.whole KP 2 exact-whole count out of expected band (5..40): %d", exactWholes)
+	}
+
+	// 4. Optional matching unit suffixes accepted on fraction word problems; wrong units & lone $ rejected!
+	qMile := `On a trail hike, you walk \(\frac{2}{6}\) mile before lunch and \(\frac{3}{6}\) mile after lunch. How many miles did you walk in all?`
+	if res := eng.GradeAnswerForQuestion("frac.add.same", qMile, "5/6", "5/6 mile"); !res.Correct {
+		t.Fatalf("frac.add.same must accept matching unit '5/6 mile': %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("frac.add.same", qMile, "5/6", "5/6 cups"); res.Correct {
+		t.Fatalf("frac.add.same must reject mismatched unit '5/6 cups': %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("frac.add.same", qMile, "5/6", "$5/6"); res.Correct {
+		t.Fatalf("frac.add.same must reject lone currency sign '$5/6': %+v", res)
+	}
+	qTank := `A lantern tank starts \(\frac{5}{6}\) full and burns \(\frac{2}{6}\) of a tank. What fraction of the tank is left?`
+	if res := eng.GradeAnswerForQuestion("frac.sub.same", qTank, "1/2", "1/2 of the tank"); !res.Correct {
+		t.Fatalf("frac.sub.same must accept matching unit '1/2 of the tank': %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("frac.sub.same", qTank, "1/2", "1/2 of a tank"); !res.Correct {
+		t.Fatalf("frac.sub.same must accept matching unit '1/2 of a tank': %+v", res)
+	}
+	qCup := `Each of 4 ferry lamps holds \(\frac{2}{5}\) cup of oil. How many cups of oil do the lamps hold altogether?`
+	if res := eng.GradeAnswerForQuestion("frac.mult.whole", qCup, "8/5", "1 3/5 cups"); !res.Correct {
+		t.Fatalf("frac.mult.whole must accept equivalent mixed number with matching unit '1 3/5 cups': %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("frac.mult.whole", qCup, "8/5", "$8/5"); res.Correct {
+		t.Fatalf("frac.mult.whole must reject lone currency sign '$8/5': %+v", res)
+	}
+
+	// 5. Targeted misconception diagnoses on frac.add.same, frac.sub.same and frac.mult.whole (including unit-suffixed misses & equal-numerator subtraction).
+	if res := eng.GradeAnswerForQuestion("frac.add.same", `\(\frac{2}{6} + \frac{3}{6} =\) ?`, "5/6", "5/12"); res.Correct || !strings.Contains(res.Diagnosis, "denominator 6") {
+		t.Fatalf("frac.add.same must diagnose added denominators (5/12): %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("frac.add.same", qMile, "5/6", "5/12 miles"); res.Correct || !strings.Contains(res.Diagnosis, "denominator 6") {
+		t.Fatalf("frac.add.same must diagnose unit-suffixed miss ('5/12 miles'): %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("frac.add.same", `Find the missing fraction that completes the decomposition: \(\frac{7}{8} = \frac{3}{8} + \text{?}\)`, "1/2", "10/8"); res.Correct || !strings.Contains(res.Diagnosis, "missing part") {
+		t.Fatalf("frac.add.same KP 2 must diagnose added numerators on decomposition: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("frac.add.same", `Find the missing fraction in this decomposition: $\frac{8}{10} = \frac{1}{10} + \frac{6}{10} + \text{?}$`, "1/10", "7/10"); res.Correct || !strings.Contains(res.Diagnosis, "known parts add up to 7/10") {
+		t.Fatalf("frac.add.same KP 2 3-part decomposition must diagnose sum of known parts (7/10): %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("frac.add.same", `You have already walked \(\frac{2}{6}\) mile of a \(\frac{5}{6}\) mile trail hike. How many more miles do you need to reach the end?`, "1/2", "7/6 miles"); res.Correct || !strings.Contains(res.Diagnosis, "reach 5/6") {
+		t.Fatalf("frac.add.same KP 3 known-part-first miss must cite target 5/6: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("frac.sub.same", `\(\frac{5}{6} - \frac{2}{6} =\) ?`, "1/2", "7/6"); res.Correct || !strings.Contains(res.Diagnosis, "added the numerators") {
+		t.Fatalf("frac.sub.same must diagnose added numerators: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("frac.sub.same", `\(\frac{3}{8} - \frac{3}{8} =\) ?`, "0", "6/8"); res.Correct || strings.Contains(res.Diagnosis, "larger") || !strings.Contains(res.Diagnosis, "3 - 3 = 0") {
+		t.Fatalf("frac.sub.same equal-numerator miss must avoid saying larger/smaller: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("frac.sub.same", `A blue ribbon is \(\frac{5}{6}\) yard long and a red ribbon is \(\frac{2}{6}\) yard long. How many yards longer is the blue ribbon?`, "1/2", "7/6 yards"); res.Correct || !strings.Contains(res.Diagnosis, "added the numerators") {
+		t.Fatalf("frac.sub.same must diagnose unit-suffixed miss ('7/6 yards'): %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("frac.mult.whole", `\(4 \times \frac{2}{5} =\) ?`, "8/5", "8/20"); res.Correct || !strings.Contains(res.Diagnosis, "both top and bottom") {
+		t.Fatalf("frac.mult.whole must diagnose multiplying both top and bottom (8/20): %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("frac.mult.whole", qCup, "8/5", "8/20 cups"); res.Correct || !strings.Contains(res.Diagnosis, "both top and bottom") {
+		t.Fatalf("frac.mult.whole must diagnose unit-suffixed miss ('8/20 cups'): %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("frac.mult.whole", `\(4 \times \frac{2}{5} =\) ?`, "8/5", "6/5"); res.Correct || !strings.Contains(res.Diagnosis, "rather than adding") {
+		t.Fatalf("frac.mult.whole must diagnose adding whole + numerator (6/5): %+v", res)
+	}
+
+	// 5b. Word-blindness & anti-shortcut checks on frac.add.same KP 3 and frac.mult.whole KP 1.
+	wbFracRe := regexp.MustCompile(`\\frac\{(\d+)\}\{(\d+)\}`)
+	var wbHits, wbTotal, smallFirstMiss, joinAboveOne int
+	for i := 0; i < 1200; i++ {
+		p, err := reg.GenerateContext("frac.add.same", generator.GeneratorContext{Seed: int64(97000 + i), KPOrdinal: 3, Grade4: true, Difficulty: 0.45})
+		if err != nil {
+			t.Fatal(err)
+		}
+		frMatches := wbFracRe.FindAllStringSubmatch(p.Question, -1)
+		if len(frMatches) != 2 {
+			t.Fatalf("frac.add.same KP 3 expected 2 fractions: %q", p.Question)
+		}
+		x, _ := strconv.Atoi(frMatches[0][1])
+		d, _ := strconv.Atoi(frMatches[0][2])
+		y, _ := strconv.Atoi(frMatches[1][1])
+		if p.Facts["kind"] == "word_missing" && x < y {
+			smallFirstMiss++
+		}
+		if p.Facts["kind"] == "word_join" && x+y > d {
+			joinAboveOne++
+		}
+		// Seat 3's word-blind heuristic: if x <= y -> add; else if x+y > d -> sub; else -> add.
+		predKind := "word_join"
+		if x > y && x+y > d {
+			predKind = "word_missing"
+		}
+		if predKind == p.Facts["kind"] {
+			wbHits++
+		}
+		wbTotal++
+	}
+	if smallFirstMiss < 180 {
+		t.Fatalf("frac.add.same KP 3 word_missing must randomize known-part-first (~50%%), got %d", smallFirstMiss)
+	}
+	if joinAboveOne < 150 {
+		t.Fatalf("frac.add.same KP 3 word_join must include sums > 1 whole to overlap missing-part range, got %d", joinAboveOne)
+	}
+	if float64(wbHits)/float64(wbTotal) > 0.62 {
+		t.Fatalf("frac.add.same KP 3 word-blind accuracy too high: %.1f%% (%d/%d)", 100*float64(wbHits)/float64(wbTotal), wbHits, wbTotal)
+	}
+	var orientLHS, orientSwap, orientRHS int
+	for i := 0; i < 300; i++ {
+		p, err := reg.GenerateContext("frac.mult.whole", generator.GeneratorContext{Seed: int64(98500 + i), KPOrdinal: 1, Grade4: true, Difficulty: 0.4})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if p.Facts["kind"] == "unit_decomp" {
+			if !strings.Contains(p.Question, `\text{?}`) {
+				t.Fatalf("frac.mult.whole KP 1 must use \\text{?} for clean KaTeX spacing: %q", p.Question)
+			}
+			switch {
+			case strings.Contains(p.Question, `= \text{?} \times`):
+				orientLHS++
+			case strings.Contains(p.Question, `\times \text{?}`):
+				orientSwap++
+			case strings.Contains(p.Question, `\text{?} \times`):
+				orientRHS++
+			}
+		}
+	}
+	if orientLHS < 25 || orientSwap < 25 || orientRHS < 25 {
+		t.Fatalf("frac.mult.whole KP 1 unit_decomp must balance all 3 orientations, got lhs=%d swap=%d rhs=%d", orientLHS, orientSwap, orientRHS)
+	}
+
+	// 6. Flag-off parity: frac.mult.whole, frac.add.same and frac.sub.same keep original direct equations when Grade4=false.
+	_, regOff := newGrade4TestEngine(t, false)
+	for _, cid := range []string{"frac.add.same", "frac.sub.same", "frac.mult.whole"} {
+		pOff, err := regOff.GenerateContext(cid, generator.GeneratorContext{Seed: 42, Grade4: false, KPOrdinal: 2, Difficulty: 0.4})
+		if err != nil {
+			t.Fatalf("flag-off %s err: %v", cid, err)
+		}
+		if strings.Contains(pOff.Question, "decomposition") || strings.Contains(pOff.Question, "trail") || strings.Contains(pOff.Question, "ferry") {
+			t.Fatalf("flag-off %s leaked Grade 4 prompt: %q", cid, pOff.Question)
+		}
+	}
+}

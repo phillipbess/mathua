@@ -56,6 +56,7 @@ var (
 	g4RoundThousandsRe   = regexp.MustCompile(`Round ([\d,]+) to the nearest (1,?000)`)
 	g4PlaceDigitValRe    = regexp.MustCompile(`In the number ([\d,]+), what is the value of the digit (\d)\?`)
 	g4PlaceNamedValRe    = regexp.MustCompile(`In the number ([\d,]+), what is the value of the digit in the ([a-z-]+) place\?`)
+	g4StandaloneIntRe    = regexp.MustCompile(`\b(\d+)\b`)
 )
 
 func g4IsASCIIByteDigit(b byte) bool { return b >= '0' && b <= '9' }
@@ -672,6 +673,9 @@ func (e *Engine) grade4GradeAnswer(conceptID, question, expectedAnswer, userAnsw
 
 	case "frac.add.same", "frac.sub.same", "frac.mult.whole", "frac.basics.concept":
 		cleaned := g4CleanMath(ans)
+		if conceptID != "frac.basics.concept" {
+			cleaned = g4StripFracUnit(question, cleaned)
+		}
 		if g4MixedOpRe.MatchString(cleaned) {
 			return grader.Result{
 				Correct:  false,
@@ -1109,6 +1113,47 @@ func (e *Engine) answerExplanation(id string, explanation string, result grader.
 	return explanation
 }
 
+// g4StripFracUnit strips a single optional unit suffix matching a unit keyword
+// present in question (preserving lone currency signs and mismatched units).
+func g4StripFracUnit(question, cleaned string) string {
+	lowQ := strings.ToLower(question)
+	type fracUnitSpec struct {
+		keywords []string
+		suffixes []string
+	}
+	fracUnits := []fracUnitSpec{
+		{[]string{"mile", "miles"}, []string{"miles", "mile", "mi.", "mi"}},
+		{[]string{"cup", "cups"}, []string{"cups", "cup"}},
+		{[]string{"yard", "yards"}, []string{"yards", "yard", "yds.", "yds", "yd.", "yd"}},
+		{[]string{"tank", "tanks"}, []string{"of the tank", "of a tank", "tanks", "tank"}},
+		{[]string{"foot", "feet"}, []string{"feet", "foot", "ft.", "ft"}},
+		{[]string{"inch", "inches"}, []string{"inches", "inch", "in.", "in"}},
+	}
+	lowC := strings.ToLower(cleaned)
+	for _, us := range fracUnits {
+		matchedQ := false
+		for _, kw := range us.keywords {
+			if strings.Contains(lowQ, kw) {
+				matchedQ = true
+				break
+			}
+		}
+		if !matchedQ {
+			continue
+		}
+		for _, suf := range us.suffixes {
+			if strings.HasSuffix(lowC, " "+suf) || strings.HasSuffix(lowC, suf) {
+				cand := strings.TrimSpace(cleaned[:len(cleaned)-len(suf)])
+				if cand != "" {
+					return cand
+				}
+			}
+		}
+		break
+	}
+	return cleaned
+}
+
 // grade4Diagnose refines post-grading miss diagnosis when e.grade4 is enabled
 // so we never assert an unwarranted generic "counting error" on remainders.
 func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, expected, answer string) string {
@@ -1143,6 +1188,103 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 				}
 				if sub == exp-1 || sub == exp+1 {
 					return fmt.Sprintf("Start at %d and count back %d to check where you land.", a, b)
+				}
+			}
+		}
+		return ""
+
+	case "frac.add.same":
+		uNum, uDen, uOK := g4ParseSimpleFraction(g4StripFracUnit(question, trimmedAns))
+		if !uOK {
+			return ""
+		}
+		frMatches := g4LatexFracRe.FindAllStringSubmatch(question, -1)
+		if len(frMatches) == 2 {
+			a, _ := strconv.ParseInt(frMatches[0][1], 10, 64)
+			d1, _ := strconv.ParseInt(frMatches[0][2], 10, 64)
+			b, _ := strconv.ParseInt(frMatches[1][1], 10, 64)
+			d2, _ := strconv.ParseInt(frMatches[1][2], 10, 64)
+			if d1 == d2 && d1 > 0 {
+				if strings.Contains(question, "decomposition") || strings.Contains(question, "more ") {
+					target := a
+					if b > target {
+						target = b
+					}
+					if uDen == d1 && uNum == a+b {
+						return fmt.Sprintf("You added %d and %d instead of finding the missing part needed to reach %d/%d.", a, b, target, d1)
+					}
+					if uDen == 2*d1 && uNum == a+b {
+						return fmt.Sprintf("Keep denominator %d unchanged and find the missing part needed to reach %d/%d.", d1, target, d1)
+					}
+				} else if uDen == 2*d1 && uNum == a+b {
+					return fmt.Sprintf("Keep the denominator %d the same — adding %d + %d = %d shrinks every piece into smaller parts.", d1, d1, d1, 2*d1)
+				}
+			}
+		} else if len(frMatches) == 3 && strings.Contains(question, "decomposition") {
+			total, _ := strconv.ParseInt(frMatches[0][1], 10, 64)
+			d1, _ := strconv.ParseInt(frMatches[0][2], 10, 64)
+			p1, _ := strconv.ParseInt(frMatches[1][1], 10, 64)
+			d2, _ := strconv.ParseInt(frMatches[1][2], 10, 64)
+			p2, _ := strconv.ParseInt(frMatches[2][1], 10, 64)
+			d3, _ := strconv.ParseInt(frMatches[2][2], 10, 64)
+			if d1 > 0 && d1 == d2 && d2 == d3 {
+				if uDen == d1 && uNum == p1+p2 {
+					return fmt.Sprintf("Those known parts add up to %d/%d — now subtract from %d/%d to find the missing part.", p1+p2, d1, total, d1)
+				}
+				if uDen == d1 && uNum == total+p1+p2 {
+					return fmt.Sprintf("Subtract the known parts from %d/%d instead of adding every numerator together.", total, d1)
+				}
+				if uDen == 2*d1 || uDen == 3*d1 {
+					return fmt.Sprintf("Keep denominator %d unchanged and subtract the known parts from %d/%d.", d1, total, d1)
+				}
+			}
+		}
+		return ""
+
+	case "frac.sub.same":
+		uNum, uDen, uOK := g4ParseSimpleFraction(g4StripFracUnit(question, trimmedAns))
+		if !uOK {
+			return ""
+		}
+		frMatches := g4LatexFracRe.FindAllStringSubmatch(question, -1)
+		if len(frMatches) == 2 {
+			a, _ := strconv.ParseInt(frMatches[0][1], 10, 64)
+			d1, _ := strconv.ParseInt(frMatches[0][2], 10, 64)
+			b, _ := strconv.ParseInt(frMatches[1][1], 10, 64)
+			d2, _ := strconv.ParseInt(frMatches[1][2], 10, 64)
+			if d1 == d2 && d1 > 0 && uDen == d1 && uNum == a+b {
+				if a == b {
+					return fmt.Sprintf("You added the numerators (%d + %d = %d). Subtract the numerators instead: %d - %d = 0.", a, b, a+b, a, b)
+				}
+				return fmt.Sprintf("You added the numerators (%d + %d = %d). Subtract the smaller numerator from the larger one and keep denominator %d.", a, b, a+b, d1)
+			}
+		}
+		return ""
+
+	case "frac.mult.whole":
+		uNum, uDen, uOK := g4ParseSimpleFraction(g4StripFracUnit(question, trimmedAns))
+		if !uOK {
+			return ""
+		}
+		frMatches := g4LatexFracRe.FindAllStringSubmatch(question, -1)
+		if len(frMatches) == 1 {
+			a, _ := strconv.ParseInt(frMatches[0][1], 10, 64)
+			d, _ := strconv.ParseInt(frMatches[0][2], 10, 64)
+			// Find the standalone whole multiplier in the prompt.
+			cleanedQ := g4LatexFracRe.ReplaceAllString(question, " ")
+			var whole int64
+			for _, tok := range g4StandaloneIntRe.FindAllStringSubmatch(cleanedQ, -1) {
+				if v, err := strconv.ParseInt(tok[1], 10, 64); err == nil && v >= 2 && v <= 12 {
+					whole = v
+					break
+				}
+			}
+			if whole >= 2 && d > 0 {
+				if uNum == whole*a && uDen == whole*d {
+					return fmt.Sprintf("Multiplying both top and bottom by %d gives %d/%d = %d/%d (still just 1 group!). Multiply only the numerator by %d and keep denominator %d.", whole, uNum, uDen, a, d, whole, d)
+				}
+				if uDen == d && uNum == whole+a {
+					return fmt.Sprintf("Multiply %d × %d = %d (for %d equal groups) rather than adding %d + %d.", whole, a, whole*a, whole, whole, a)
 				}
 			}
 		}

@@ -1284,3 +1284,75 @@ func TestGrade4Stage3AtlasSlice2Lessons(t *testing.T) {
 		}
 	}
 }
+
+func TestGrade4SweepSliceBLessonsAndSVGs(t *testing.T) {
+	// 1. Verify upgraded fraction lessons have full ThinkPrompt + KP counts.
+	for _, tc := range []struct {
+		cid     string
+		wantKPs int
+	}{
+		{"frac.add.same", 3},
+		{"frac.sub.same", 2},
+		{"frac.mult.whole", 3},
+	} {
+		def, ok := grade4ReviewedLessons[tc.cid]
+		if !ok {
+			t.Fatalf("missing Grade 4 lesson %s", tc.cid)
+		}
+		if len(def.KPs) != tc.wantKPs {
+			t.Fatalf("%s expected %d KPs, got %d", tc.cid, tc.wantKPs, len(def.KPs))
+		}
+		for i, kp := range def.KPs {
+			if strings.TrimSpace(kp.ThinkPrompt) == "" || strings.TrimSpace(kp.WorkedExample) == "" {
+				t.Fatalf("%s KP %d missing ThinkPrompt or WorkedExample", tc.cid, i+1)
+			}
+		}
+	}
+
+	// 2. Verify all 8 worked-example <-> diagram alignment bridges and 2-digit comparison KP 3.
+	for _, tc := range []struct {
+		cid, needle string
+		kpIdx       int
+	}{
+		{"frac.mixed.add", `2\frac{3}{5} + 1\frac{4}{5}`, 0},
+		{"frac.mixed.sub", `4\frac{1}{5} - 1\frac{3}{5}`, 0},
+		{"arith.word.comparison", `$84$ crates`, 2},
+		{"arith.sub.zeros", `diagram for **$400 - 158$**`, 0},
+		{"arith.div.long", `2{,}418 \div 6 = 403`, 0},
+		{"arith.mult.triple", `2{,}305 \times 4 = 9{,}220`, 0},
+		{"arith.ops.compensation", `In the diagram`, 0},
+		{"arith.factor.multiple", `bottom panel of the diagram`, 0},
+		{"arith.round.thousands", `in the diagram`, 0},
+		{"frac.ops.compare", `in the diagram`, 0},
+	} {
+		def, ok := grade4ReviewedLessons[tc.cid]
+		if !ok || tc.kpIdx >= len(def.KPs) {
+			t.Fatalf("missing lesson/KP for %s[%d]", tc.cid, tc.kpIdx)
+		}
+		if !strings.Contains(def.KPs[tc.kpIdx].WorkedExample, tc.needle) {
+			t.Fatalf("%s KP %d missing diagram alignment needle %q", tc.cid, tc.kpIdx+1, tc.needle)
+		}
+	}
+	if strings.Contains(grade4ReviewedLessons["arith.word.comparison"].KPs[2].WorkedExample, "144") {
+		t.Fatalf("arith.word.comparison KP 3 still contains old 3-digit 144 worked example")
+	}
+
+	// 3. Verify every Nightfall SVG has min font-size >= 11.
+	matches, err := filepath.Glob(filepath.Join("..", "..", "web", "next-app", "public", "diagrams", "arithmetic", "*-nightfall.svg"))
+	if err != nil || len(matches) < 70 {
+		t.Fatalf("expected >=70 Nightfall SVGs, got %d (err=%v)", len(matches), err)
+	}
+	fsRe := regexp.MustCompile(`font-size="([0-9.]+)"`)
+	for _, path := range matches {
+		raw, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, m := range fsRe.FindAllStringSubmatch(string(raw), -1) {
+			v, err := strconv.ParseFloat(m[1], 64)
+			if err == nil && v < 11.0 {
+				t.Fatalf("SVG %s has tiny font-size=%q (< 11)", filepath.Base(path), m[1])
+			}
+		}
+	}
+}

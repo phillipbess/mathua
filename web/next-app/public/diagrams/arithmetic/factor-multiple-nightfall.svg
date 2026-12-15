@@ -27,13 +27,13 @@
   <polygon points="432,266 420,260 420,272" fill="#94a3b8"/>
   <!-- 4 equal +12 jump arcs (span 88px each) -->
   <path d="M 38 262 Q 82 224 126 262" fill="none" stroke="#fbbf24" stroke-width="2.2"/>
-  <text x="82" y="236" text-anchor="middle" fill="#fde68a" font-size="10" font-weight="700" font-family="monospace">1×12</text>
+  <text x="82" y="236" text-anchor="middle" fill="#fde68a" font-size="11" font-weight="700" font-family="monospace">1×12</text>
   <path d="M 126 262 Q 170 224 214 262" fill="none" stroke="#fbbf24" stroke-width="2.2"/>
-  <text x="170" y="236" text-anchor="middle" fill="#fde68a" font-size="10" font-weight="700" font-family="monospace">2×12</text>
+  <text x="170" y="236" text-anchor="middle" fill="#fde68a" font-size="11" font-weight="700" font-family="monospace">2×12</text>
   <path d="M 214 262 Q 258 224 302 262" fill="none" stroke="#fbbf24" stroke-width="2.2"/>
-  <text x="258" y="236" text-anchor="middle" fill="#fde68a" font-size="10" font-weight="700" font-family="monospace">3×12</text>
+  <text x="258" y="236" text-anchor="middle" fill="#fde68a" font-size="11" font-weight="700" font-family="monospace">3×12</text>
   <path d="M 302 262 Q 346 224 390 262" fill="none" stroke="#fbbf24" stroke-width="2.2"/>
-  <text x="346" y="236" text-anchor="middle" fill="#fde68a" font-size="10" font-weight="700" font-family="monospace">4×12</text>
+  <text x="346" y="236" text-anchor="middle" fill="#fde68a" font-size="11" font-weight="700" font-family="monospace">4×12</text>
   <!-- Dots & labels -->
   <circle cx="38" cy="266" r="4" fill="#94a3b8"/><text x="38" y="286" text-anchor="middle" fill="#94a3b8" font-size="11" font-family="monospace">0</text>
   <circle cx="126" cy="266" r="5.5" fill="#fbbf24"/><text x="126" y="286" text-anchor="middle" fill="#fbbf24" font-size="12" font-weight="700" font-family="monospace">12</text>
@@ -41,9 +41,9 @@
   <circle cx="302" cy="266" r="5.5" fill="#fbbf24"/><text x="302" y="286" text-anchor="middle" fill="#fbbf24" font-size="12" font-weight="700" font-family="monospace">36</text>
   <circle cx="390" cy="266" r="5.5" fill="#fbbf24"/><text x="390" y="286" text-anchor="middle" fill="#fbbf24" font-size="12" font-weight="700" font-family="monospace">48</text>
   <text x="418" y="286" text-anchor="middle" fill="#cbd5e1" font-size="12" font-family="monospace">...</text>
-  <text x="230" y="308" text-anchor="middle" fill="#cbd5e1" font-size="10.5" font-family="monospace">Positive multiples: 12, 24, 36, 48... (0 = 12 × 0 too)</text>
+  <text x="230" y="308" text-anchor="middle" fill="#cbd5e1" font-size="11" font-family="monospace">Positive multiples: 12, 24, 36, 48... (0 = 12 × 0 too)</text>
 
   <!-- Footer -->
   <rect x="14" y="328" width="432" height="22" rx="6" fill="#1e293b"/>
-  <text x="230" y="343" text-anchor="middle" fill="#f1f5f9" font-size="10" font-weight="700" font-family="monospace">Factors of N are ≤ N · Positive multiples of N are ≥ N</text>
+  <text x="230" y="343" text-anchor="middle" fill="#f1f5f9" font-size="11" font-weight="700" font-family="monospace">Factors of N are ≤ N · Positive multiples of N are ≥ N</text>
 </svg>

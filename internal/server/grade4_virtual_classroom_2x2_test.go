@@ -17,9 +17,11 @@ import (
 	"github.com/chuma-beep/mathua/internal/engine"
 	"github.com/chuma-beep/mathua/internal/generator"
 	"github.com/chuma-beep/mathua/internal/generator/arithmetic"
+	"github.com/chuma-beep/mathua/internal/generator/fractions"
 	"github.com/chuma-beep/mathua/internal/generator/geometry"
 	"github.com/chuma-beep/mathua/internal/generator/prealgebra"
 	"github.com/chuma-beep/mathua/internal/generator/statistics"
+	"github.com/chuma-beep/mathua/internal/grader"
 	"github.com/chuma-beep/mathua/internal/storage"
 )
 
@@ -499,18 +501,21 @@ func vc2x2PureSolve(conceptID, rawQuestion string) (string, bool) {
 		}
 	}
 
-	// Same-denominator fraction addition/subtraction ("\frac{a}{d} + \frac{b}{d}").
-	if m := vc2x2FracAddSub.FindStringSubmatch(q); m != nil {
-		an, e1 := strconv.Atoi(m[1])
-		ad, e2 := strconv.Atoi(m[2])
-		bn, e3 := strconv.Atoi(m[4])
-		bd, e4 := strconv.Atoi(m[5])
-		if e1 == nil && e2 == nil && e3 == nil && e4 == nil && ad > 0 && ad == bd {
-			num := an + bn
-			if m[3] == "-" || m[3] == "−" {
-				num = an - bn
+	// Same-denominator fraction addition/subtraction ("\frac{a}{d} + \frac{b}{d}"),
+	// excluding Sweep Slice B fraction topics handled below (which include decompositions & word problems).
+	if conceptID != "frac.add.same" && conceptID != "frac.sub.same" && !strings.Contains(low, "decomposition") {
+		if m := vc2x2FracAddSub.FindStringSubmatch(q); m != nil {
+			an, e1 := strconv.Atoi(m[1])
+			ad, e2 := strconv.Atoi(m[2])
+			bn, e3 := strconv.Atoi(m[4])
+			bd, e4 := strconv.Atoi(m[5])
+			if e1 == nil && e2 == nil && e3 == nil && e4 == nil && ad > 0 && ad == bd {
+				num := an + bn
+				if m[3] == "-" || m[3] == "−" {
+					num = an - bn
+				}
+				return fmt.Sprintf("%d/%d", num, ad), true
 			}
-			return fmt.Sprintf("%d/%d", num, ad), true
 		}
 	}
 
@@ -1459,6 +1464,90 @@ func vc2x2PureSolve(conceptID, rawQuestion string) (string, bool) {
 				}
 				if b > 0 && a%b == 0 {
 					return strconv.Itoa(a / b), true
+				}
+			}
+		}
+	}
+	if conceptID == "frac.add.same" || conceptID == "frac.sub.same" {
+		frMatches := vc2x2FracOneRe.FindAllStringSubmatch(rawQuestion, -1)
+		if len(frMatches) >= 2 {
+			d, errD := strconv.Atoi(frMatches[0][2])
+			allSameDen := errD == nil && d > 0
+			nums := make([]int, len(frMatches))
+			for i, fm := range frMatches {
+				n, e1 := strconv.Atoi(fm[1])
+				di, e2 := strconv.Atoi(fm[2])
+				if e1 != nil || e2 != nil || di != d {
+					allSameDen = false
+					break
+				}
+				nums[i] = n
+			}
+			if allSameDen {
+				var res int
+				switch {
+				case conceptID == "frac.add.same" && strings.Contains(low, "decomposition"):
+					res = nums[0]
+					for _, p := range nums[1:] {
+						res -= p
+					}
+				case conceptID == "frac.add.same" && strings.Contains(low, "more "):
+					// Missing-part word problem: total - known.
+					res = nums[0] - nums[1]
+					if res < 0 {
+						res = nums[1] - nums[0]
+					}
+				case conceptID == "frac.add.same":
+					res = nums[0] + nums[1]
+				default:
+					// frac.sub.same (direct, take-away or comparison): larger - smaller.
+					res = nums[0] - nums[1]
+					if res < 0 {
+						res = nums[1] - nums[0]
+					}
+				}
+				if res >= 0 {
+					if res == 0 {
+						return "0", true
+					}
+					if res%d == 0 {
+						return strconv.Itoa(res / d), true
+					}
+					return fmt.Sprintf("%d/%d", res, d), true
+				}
+			}
+		}
+	}
+	if conceptID == "frac.mult.whole" {
+		frMatches := vc2x2FracOneRe.FindAllStringSubmatch(rawQuestion, -1)
+		if len(frMatches) == 2 && (strings.Contains(low, "question mark") || strings.Contains(low, "missing whole number")) {
+			// Supports all 3 orientations: n/d = ? x 1/d, n/d = 1/d x ? and ? x 1/d = n/d.
+			n1, e1 := strconv.Atoi(frMatches[0][1])
+			d1, e2 := strconv.Atoi(frMatches[0][2])
+			n2, e3 := strconv.Atoi(frMatches[1][1])
+			d2, e4 := strconv.Atoi(frMatches[1][2])
+			if e1 == nil && e2 == nil && e3 == nil && e4 == nil && d1 == d2 {
+				if n2 == 1 && n1 > 0 {
+					return strconv.Itoa(n1), true
+				}
+				if n1 == 1 && n2 > 0 {
+					return strconv.Itoa(n2), true
+				}
+			}
+		}
+		if len(frMatches) == 1 {
+			n, e1 := strconv.Atoi(frMatches[0][1])
+			d, e2 := strconv.Atoi(frMatches[0][2])
+			stripped := vc2x2FracOneRe.ReplaceAllString(rawQuestion, " ")
+			ints := vcNativeDigitsRe.FindAllString(stripped, -1)
+			if e1 == nil && e2 == nil && d > 0 && len(ints) == 1 {
+				w, e3 := strconv.Atoi(ints[0])
+				if e3 == nil && w > 0 {
+					prod := w * n
+					if prod%d == 0 {
+						return strconv.Itoa(prod / d), true
+					}
+					return fmt.Sprintf("%d/%d", prod, d), true
 				}
 			}
 		}
@@ -3084,6 +3173,40 @@ func TestGrade4VCPureSolveSlice2Exhaustive(t *testing.T) {
 				}
 				if !strings.EqualFold(ans, strings.TrimSpace(p.Answer)) {
 					t.Fatalf("%s kp=%d seed=%d wrong pure solve: got %q want %q\n%s", cid, kp, i, ans, p.Answer, p.Question)
+				}
+			}
+		}
+	}
+}
+
+func TestGrade4VCPureSolveSweepSliceBExhaustive(t *testing.T) {
+	t.Setenv("MATHUA_GRADE4", "1")
+	reg := generator.NewRegistry()
+	fractions.Register(reg)
+	router := grader.NewRouter()
+	cases := []struct {
+		cid string
+		kps []int
+	}{
+		{"frac.add.same", []int{0, 1, 2, 3}},
+		{"frac.sub.same", []int{0, 1, 2}},
+		{"frac.mult.whole", []int{0, 1, 2, 3}},
+	}
+	for _, tc := range cases {
+		for _, kp := range tc.kps {
+			for i := 0; i < 400; i++ {
+				ctx := generator.GeneratorContext{Seed: int64(94000 + kp*1000 + i), Difficulty: 0.45, Grade4: true, KPOrdinal: kp}
+				q, err := reg.GenerateContext(tc.cid, ctx)
+				if err != nil {
+					t.Fatalf("%s kp=%d generate failed: %v", tc.cid, kp, err)
+				}
+				ans, ok := vc2x2PureSolve(tc.cid, q.Question)
+				if !ok {
+					t.Fatalf("%s kp=%d unsupported prompt: %q (expected %q)", tc.cid, kp, q.Question, q.Answer)
+				}
+				res := router.Grade(grader.GradingNumeric, q.Answer, ans)
+				if !res.Correct {
+					t.Fatalf("%s kp=%d mismatch prompt=%q solved=%q expected=%q", tc.cid, kp, q.Question, ans, q.Answer)
 				}
 			}
 		}

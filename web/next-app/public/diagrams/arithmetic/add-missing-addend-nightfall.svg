@@ -22,5 +22,5 @@
   <text x="347.3" y="201" text-anchor="middle" fill="#f8fafc" font-family="system-ui,sans-serif" font-size="13" font-weight="700">26</text>
   <text x="230" y="232" text-anchor="middle" fill="#cbd5e1" font-family="system-ui,sans-serif" font-size="11">Check by adding back: 42 + 26 = 68</text>
 
-  <text x="230" y="266" text-anchor="middle" fill="#94a3b8" font-family="system-ui,sans-serif" font-size="10.5" font-weight="600">Subtract the known part from the whole — never add them.</text>
+  <text x="230" y="266" text-anchor="middle" fill="#94a3b8" font-family="system-ui,sans-serif" font-size="11" font-weight="600">Subtract the known part from the whole — never add them.</text>
 </svg>

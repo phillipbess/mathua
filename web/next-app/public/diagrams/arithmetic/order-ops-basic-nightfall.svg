@@ -33,10 +33,10 @@
   </g>
   <text x="298" y="131" text-anchor="middle" fill="#fcd34d" font-family="system-ui,sans-serif" font-size="11" font-weight="700">4 crates of 2 = 8 (multiply first!)</text>
 
-  <text x="230" y="168" text-anchor="middle" fill="#cbd5e1" font-family="system-ui,sans-serif" font-size="10">Wrong: (3 + 4) × 2 = 14 treats 3 loose as 3 crates!</text>
+  <text x="230" y="168" text-anchor="middle" fill="#cbd5e1" font-family="system-ui,sans-serif" font-size="11">Wrong: (3 + 4) × 2 = 14 treats 3 loose as 3 crates!</text>
 
   <!-- Bottom panel: Subtraction example 20 - 3 x 4 -->
   <rect x="16" y="200" width="428" height="66" rx="10" fill="#182742" stroke="#334c75" stroke-width="1.4"/>
   <text x="230" y="222" text-anchor="middle" fill="#6ee7b7" font-family="system-ui,sans-serif" font-size="13" font-weight="700">Subtraction too: 20 − 3 × 4</text>
-  <text x="230" y="244" text-anchor="middle" fill="#f4efe6" font-family="system-ui,sans-serif" font-size="10.5">Multiply first (3 × 4 = 12), then subtract: 20 − 12 = 8</text>
+  <text x="230" y="244" text-anchor="middle" fill="#f4efe6" font-family="system-ui,sans-serif" font-size="11">Multiply first (3 × 4 = 12), then subtract: 20 − 12 = 8</text>
 </svg>

@@ -15,9 +15,9 @@
   <line x1="320" y1="96" x2="320" y2="104" stroke="#64748b" stroke-width="1.5"/>
   <line x1="410" y1="93" x2="410" y2="107" stroke="#94a3b8" stroke-width="2"/>
   <text x="50" y="124" text-anchor="middle" fill="#94a3b8" font-family="system-ui,sans-serif" font-size="11">300</text>
-  <text x="140" y="122" text-anchor="middle" fill="#64748b" font-family="system-ui,sans-serif" font-size="9.5">350</text>
+  <text x="140" y="122" text-anchor="middle" fill="#64748b" font-family="system-ui,sans-serif" font-size="11">350</text>
   <text x="230" y="126" text-anchor="middle" fill="#7dd3fc" font-family="system-ui,sans-serif" font-size="12" font-weight="700">400</text>
-  <text x="320" y="122" text-anchor="middle" fill="#64748b" font-family="system-ui,sans-serif" font-size="9.5">450</text>
+  <text x="320" y="122" text-anchor="middle" fill="#64748b" font-family="system-ui,sans-serif" font-size="11">450</text>
   <text x="410" y="124" text-anchor="middle" fill="#94a3b8" font-family="system-ui,sans-serif" font-size="11">500</text>
   <!-- 382 at x = 50 + 82*1.8 = 197.6; 419 at x = 50 + 119*1.8 = 264.2 -->
   <circle cx="197.6" cy="100" r="5" fill="#f59e0b"/>
@@ -39,10 +39,10 @@
   <line x1="338" y1="213" x2="338" y2="223" stroke="#64748b" stroke-width="1.5"/>
   <line x1="410" y1="209" x2="410" y2="227" stroke="#f59e0b" stroke-width="2.5"/>
   <text x="50" y="244" text-anchor="middle" fill="#6ee7b7" font-family="system-ui,sans-serif" font-size="12" font-weight="700">200</text>
-  <text x="122" y="242" text-anchor="middle" fill="#94a3b8" font-family="system-ui,sans-serif" font-size="10.5">300</text>
-  <text x="194" y="242" text-anchor="middle" fill="#94a3b8" font-family="system-ui,sans-serif" font-size="10.5">400</text>
-  <text x="266" y="242" text-anchor="middle" fill="#94a3b8" font-family="system-ui,sans-serif" font-size="10.5">500</text>
-  <text x="338" y="242" text-anchor="middle" fill="#94a3b8" font-family="system-ui,sans-serif" font-size="10.5">600</text>
+  <text x="122" y="242" text-anchor="middle" fill="#94a3b8" font-family="system-ui,sans-serif" font-size="11">300</text>
+  <text x="194" y="242" text-anchor="middle" fill="#94a3b8" font-family="system-ui,sans-serif" font-size="11">400</text>
+  <text x="266" y="242" text-anchor="middle" fill="#94a3b8" font-family="system-ui,sans-serif" font-size="11">500</text>
+  <text x="338" y="242" text-anchor="middle" fill="#94a3b8" font-family="system-ui,sans-serif" font-size="11">600</text>
   <text x="410" y="244" text-anchor="middle" fill="#fcd34d" font-family="system-ui,sans-serif" font-size="12" font-weight="700">700</text>
   <!-- 219 at x = 50 + 19*0.72 = 63.7; 684 at x = 50 + 484*0.72 = 398.5 -->
   <circle cx="63.7" cy="218" r="5" fill="#34d399"/>

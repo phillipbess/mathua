@@ -9,20 +9,20 @@
   <text x="28" y="64" fill="#60a5fa" font-size="12" font-weight="700" font-family="monospace">Ones-Digit Rules (every 10 = 2 × 5 already fits!)</text>
   <rect x="28" y="76" width="126" height="62" rx="8" fill="#1e293b" stroke="#60a5fa" stroke-width="1.6"/>
   <text x="91" y="96" text-anchor="middle" fill="#60a5fa" font-size="12" font-weight="700" font-family="monospace">By 2</text>
-  <text x="91" y="114" text-anchor="middle" fill="#f1f5f9" font-size="10.5" font-family="monospace">ends in</text>
-  <text x="91" y="129" text-anchor="middle" fill="#93c5fd" font-size="10.5" font-weight="700" font-family="monospace">0, 2, 4, 6, 8</text>
+  <text x="91" y="114" text-anchor="middle" fill="#f1f5f9" font-size="11" font-family="monospace">ends in</text>
+  <text x="91" y="129" text-anchor="middle" fill="#93c5fd" font-size="11" font-weight="700" font-family="monospace">0, 2, 4, 6, 8</text>
 
   <rect x="167" y="76" width="126" height="62" rx="8" fill="#1e293b" stroke="#34d399" stroke-width="1.6"/>
   <text x="230" y="96" text-anchor="middle" fill="#34d399" font-size="12" font-weight="700" font-family="monospace">By 5</text>
-  <text x="230" y="114" text-anchor="middle" fill="#f1f5f9" font-size="10.5" font-family="monospace">ends in</text>
+  <text x="230" y="114" text-anchor="middle" fill="#f1f5f9" font-size="11" font-family="monospace">ends in</text>
   <text x="230" y="129" text-anchor="middle" fill="#6ee7b7" font-size="11" font-weight="700" font-family="monospace">0 or 5</text>
 
   <rect x="306" y="76" width="126" height="62" rx="8" fill="#1e293b" stroke="#fbbf24" stroke-width="1.6"/>
   <text x="369" y="96" text-anchor="middle" fill="#fbbf24" font-size="12" font-weight="700" font-family="monospace">By 10</text>
-  <text x="369" y="114" text-anchor="middle" fill="#f1f5f9" font-size="10.5" font-family="monospace">ends in</text>
+  <text x="369" y="114" text-anchor="middle" fill="#f1f5f9" font-size="11" font-family="monospace">ends in</text>
   <text x="369" y="129" text-anchor="middle" fill="#fde68a" font-size="11" font-weight="700" font-family="monospace">0 only</text>
 
-  <text x="230" y="160" text-anchor="middle" fill="#cbd5e1" font-size="10" font-family="monospace">135 = 130 + 5: ends in 5, so ÷5 works (÷2 and ÷10 fail)</text>
+  <text x="230" y="160" text-anchor="middle" fill="#cbd5e1" font-size="11" font-family="monospace">135 = 130 + 5: ends in 5, so ÷5 works (÷2 and ÷10 fail)</text>
 
   <!-- Panel 2: Digit-Sum Gate (3, 9) and Combined Gate (6) -->
   <rect x="14" y="184" width="432" height="142" rx="10" fill="#141b2d" stroke="#28354f"/>
@@ -45,9 +45,9 @@
   <!-- Rule for 6 -->
   <rect x="28" y="268" width="404" height="44" rx="8" fill="#1e293b" stroke="#34d399" stroke-width="1.5"/>
   <text x="230" y="286" text-anchor="middle" fill="#34d399" font-size="11.5" font-weight="700" font-family="monospace">By 6: Must pass BOTH By 2 (even) AND By 3 (digit sum)</text>
-  <text x="230" y="303" text-anchor="middle" fill="#cbd5e1" font-size="10.5" font-family="monospace">234 is even AND 2+3+4 = 9 (multiple of 3) -> divisible by 6!</text>
+  <text x="230" y="303" text-anchor="middle" fill="#cbd5e1" font-size="11" font-family="monospace">234 is even &amp; 2+3+4 = 9 (÷3 works) -> ÷6 works!</text>
 
   <!-- Footer -->
   <rect x="14" y="336" width="432" height="22" rx="6" fill="#1e293b"/>
-  <text x="230" y="351" text-anchor="middle" fill="#f1f5f9" font-size="10" font-weight="700" font-family="monospace">Ones digit for 2, 5, 10 · Digit sum for 3 and 9</text>
+  <text x="230" y="351" text-anchor="middle" fill="#f1f5f9" font-size="11" font-weight="700" font-family="monospace">Ones digit for 2, 5, 10 · Digit sum for 3 and 9</text>
 </svg>

@@ -26,7 +26,7 @@
     <rect x="152" y="143" width="14" height="14" rx="2"/>
   </g>
   <text x="155" y="178" text-anchor="middle" fill="#fcd34d" font-family="system-ui,sans-serif" font-size="11" font-weight="600">7 ones = 7</text>
-  <text x="119" y="204" text-anchor="middle" fill="#cbd5e1" font-family="system-ui,sans-serif" font-size="10">4 tens (40) · 7 ones (7)</text>
+  <text x="119" y="204" text-anchor="middle" fill="#cbd5e1" font-family="system-ui,sans-serif" font-size="11">4 tens (40) · 7 ones (7)</text>
 
   <!-- Right panel: 74 = 7 ten-rods + 4 ones cubes -->
   <rect x="238" y="42" width="206" height="176" rx="10" fill="#132038" stroke="#2c4166" stroke-width="1.5"/>
@@ -50,9 +50,9 @@
     <rect x="386" y="143" width="14" height="14" rx="2"/>
   </g>
   <text x="398" y="178" text-anchor="middle" fill="#fcd34d" font-family="system-ui,sans-serif" font-size="11" font-weight="600">4 ones = 4</text>
-  <text x="341" y="204" text-anchor="middle" fill="#cbd5e1" font-family="system-ui,sans-serif" font-size="10">7 tens (70) · 4 ones (4)</text>
+  <text x="341" y="204" text-anchor="middle" fill="#cbd5e1" font-family="system-ui,sans-serif" font-size="11">7 tens (70) · 4 ones (4)</text>
 
   <!-- Footer trading note -->
   <rect x="16" y="230" width="428" height="36" rx="8" fill="#182742" stroke="#334c75" stroke-width="1"/>
-  <text x="230" y="252" text-anchor="middle" fill="#f4efe6" font-family="system-ui,sans-serif" font-size="10.5" font-weight="600">Trade 10 ones for 1 ten: 2 tens + 13 ones = 33</text>
+  <text x="230" y="252" text-anchor="middle" fill="#f4efe6" font-family="system-ui,sans-serif" font-size="11" font-weight="600">Trade 10 ones for 1 ten: 2 tens + 13 ones = 33</text>
 </svg>

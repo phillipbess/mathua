@@ -27,6 +27,6 @@
 
   <!-- Bottom check panel -->
   <rect x="16" y="202" width="428" height="64" rx="10" fill="#182742" stroke="#334c75" stroke-width="1.4"/>
-  <text x="230" y="224" text-anchor="middle" fill="#fcd34d" font-family="system-ui,sans-serif" font-size="10.5" font-weight="700">Check cents: 65¢ + 35¢ = 100¢ (not 65¢ + 45¢ = 110¢)</text>
-  <text x="230" y="246" text-anchor="middle" fill="#cbd5e1" font-family="system-ui,sans-serif" font-size="10.5">Verify by adding back: $3.65 + $1.35 = $5.00.</text>
+  <text x="230" y="224" text-anchor="middle" fill="#fcd34d" font-family="system-ui,sans-serif" font-size="11" font-weight="700">Check cents: 65¢ + 35¢ = 100¢ (not 65¢ + 45¢ = 110¢)</text>
+  <text x="230" y="246" text-anchor="middle" fill="#cbd5e1" font-family="system-ui,sans-serif" font-size="11">Verify by adding back: $3.65 + $1.35 = $5.00.</text>
 </svg>
