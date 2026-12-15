@@ -1434,8 +1434,11 @@ func TestGrade4Stage3AtlasSlice1OA(t *testing.T) {
 	//    exact 2-digit x 1-digit / 3-digit / 1-digit + altogether in KP 3, zero worked leaks.
 	compKP1Mult, compKP1Add := 0, 0
 	compKP2Div, compKP2Sub := 0, 0
+	compKP2JarMult, compKP2JarSub, compKP2BoxMult, compKP2BoxSub := 0, 0, 0, 0
+	compKP2LenDiv, compKP2LenSub, compKP2ThatIsDiv, compKP2ThatIsSub := 0, 0, 0, 0
 	compKP3Large, compKP3Total := 0, 0
-	for i := 0; i < 200; i++ {
+	compKP3TeamKinds := map[string]int{}
+	for i := 0; i < 300; i++ {
 		p1, err := reg.GenerateContext("arith.word.comparison", generator.GeneratorContext{Seed: int64(61000 + i), KPOrdinal: 1})
 		if err != nil {
 			t.Fatal(err)
@@ -1455,10 +1458,37 @@ func TestGrade4Stage3AtlasSlice1OA(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		isLenStory := strings.Contains(p2.Question, "blue ribbon") || strings.Contains(p2.Question, "wooden pier") ||
+			strings.Contains(p2.Question, "bridge rope") || strings.Contains(p2.Question, "stone wall")
+		hasThatIs := strings.Contains(p2.Question, "That is ")
 		if p2.Facts["kind"] == "add_diff" {
 			compKP2Sub++
+			if strings.HasPrefix(p2.Question, "Jar A") {
+				compKP2JarSub++
+			}
+			if strings.HasPrefix(p2.Question, "Box A") {
+				compKP2BoxSub++
+			}
+			if isLenStory {
+				compKP2LenSub++
+			}
+			if hasThatIs {
+				compKP2ThatIsSub++
+			}
 		} else {
 			compKP2Div++
+			if p2.Facts["kind"] == "find_mult" && strings.HasPrefix(p2.Question, "Jar A") {
+				compKP2JarMult++
+			}
+			if p2.Facts["kind"] == "find_mult" && strings.HasPrefix(p2.Question, "Box A") {
+				compKP2BoxMult++
+			}
+			if isLenStory {
+				compKP2LenDiv++
+			}
+			if hasThatIs {
+				compKP2ThatIsDiv++
+			}
 		}
 		if strings.Contains(p2.Question, "A oak") || strings.Contains(p2.Question, "a anchor") {
 			t.Fatalf("comparison KP 2 grammatical article error: %q", p2.Question)
@@ -1473,28 +1503,55 @@ func TestGrade4Stage3AtlasSlice1OA(t *testing.T) {
 		} else {
 			compKP3Large++
 		}
+		if strings.HasPrefix(p3.Question, "Team A") {
+			compKP3TeamKinds[p3.Facts["kind"]]++
+		}
 	}
-	if compKP1Mult < 70 || compKP1Add < 55 {
+	if compKP1Mult < 110 || compKP1Add < 80 {
 		t.Fatalf("comparison KP 1 must balance multiplicative vs additive contrast (blind mult must fail): mult=%d add=%d", compKP1Mult, compKP1Add)
 	}
-	if compKP2Div < 90 || compKP2Sub < 40 {
+	if compKP2Div < 140 || compKP2Sub < 65 {
 		t.Fatalf("comparison KP 2 must include additive contrast so big/small fails: div=%d sub=%d", compKP2Div, compKP2Sub)
 	}
-	if compKP3Large < 60 || compKP3Total < 60 {
-		t.Fatalf("comparison KP 3 must mix larger comparisons and altogether: large=%d total=%d", compKP3Large, compKP3Total)
+	if compKP2JarMult < 8 || compKP2JarSub < 8 || compKP2BoxMult < 8 || compKP2BoxSub < 8 {
+		t.Fatalf("comparison KP 2 must share Jar and Box across both divide and subtract (no scenery cue): jarMult=%d jarSub=%d boxMult=%d boxSub=%d",
+			compKP2JarMult, compKP2JarSub, compKP2BoxMult, compKP2BoxSub)
+	}
+	if compKP2LenDiv < 8 || compKP2LenSub < 8 || compKP2ThatIsDiv < 8 || compKP2ThatIsSub < 8 {
+		t.Fatalf("comparison KP 2 must share length stories and 'That is' phrasing across both divide and subtract: lenDiv=%d lenSub=%d thatIsDiv=%d thatIsSub=%d",
+			compKP2LenDiv, compKP2LenSub, compKP2ThatIsDiv, compKP2ThatIsSub)
+	}
+	if compKP3Large < 90 || compKP3Total < 90 || len(compKP3TeamKinds) < 3 {
+		t.Fatalf("comparison KP 3 must share scenery across all 3 operations: large=%d total=%d teamKinds=%v", compKP3Large, compKP3Total, compKP3TeamKinds)
 	}
 
-	// 2. arith.word.multi_step: 4 forms in KP 1, 3 forms in KP 2 (exact + round-up crates, dividend <= 99),
-	//    budget + cut-split in KP 3, escaped \$ in budget stems, $56 tolerated while copier blocked.
+	// 2. arith.word.multi_step: shared ferry/workshop scenery across mul_sub and mul_add,
+	//    shared budget/rope scenery in KP 3, subtotal-rounded budget estimate within $10 of exact.
 	msKinds := map[string]int{}
 	crateExact, crateRem := 0, 0
-	for i := 0; i < 240; i++ {
+	ferrySub, ferryAdd := 0, 0
+	for i := 0; i < 320; i++ {
 		for kp := 1; kp <= 3; kp++ {
 			p, err := reg.GenerateContext("arith.word.multi_step", generator.GeneratorContext{Seed: int64(64000 + kp*1000 + i), KPOrdinal: kp})
 			if err != nil {
 				t.Fatal(err)
 			}
 			msKinds[p.Facts["kind"]]++
+			if p.Facts["kind"] == "mul_sub" || p.Facts["kind"] == "mul_add" {
+				cVal, _ := strconv.Atoi(p.Facts["c"])
+				if cVal < 6 || cVal > 29 {
+					t.Fatalf("multi_step KP 1 %s c=%d outside shared [6,29] range: %q", p.Facts["kind"], cVal, p.Question)
+				}
+			}
+			if p.Facts["kind"] == "cut_split" && strings.Contains(strings.ToLower(p.Question), "jump line") {
+				t.Fatalf("multi_step KP 3 cut_split leaked unique 'jump line' cue: %q", p.Question)
+			}
+			if p.Facts["kind"] == "mul_sub" && strings.HasPrefix(p.Question, "A ferry") {
+				ferrySub++
+			}
+			if p.Facts["kind"] == "mul_add" && strings.HasPrefix(p.Question, "A ferry") {
+				ferryAdd++
+			}
 			if p.Facts["kind"] == "add_div_crates" {
 				if p.Facts["r"] == "0" {
 					crateExact++
@@ -1506,18 +1563,30 @@ func TestGrade4Stage3AtlasSlice1OA(t *testing.T) {
 				if !strings.Contains(p.Question, `\$`) {
 					t.Fatalf("budget_left must escape dollar signs for KaTeX: %q", p.Question)
 				}
-				if strings.Contains(p.Explanation, `\$-`) || strings.Contains(p.Explanation, `about \$0 should remain`) {
+				if strings.Contains(p.Explanation, `\$-`) || strings.Contains(p.Explanation, `leaving about \$0`) {
 					t.Fatalf("budget_left reasonableness estimate must stay >= $10: %q", p.Explanation)
+				}
+				ansInt, _ := strconv.Atoi(p.Answer)
+				estLeft, _ := strconv.Atoi(p.Facts["est_left"])
+				diff := estLeft - ansInt
+				if diff < 0 {
+					diff = -diff
+				}
+				if estLeft < 10 || diff > 10 {
+					t.Fatalf("budget_left subtotal-rounded estimate drifted (> $10 from exact): ans=%d estLeft=%d expl=%q", ansInt, estLeft, p.Explanation)
 				}
 			}
 		}
 	}
-	for _, want := range []string{"mul_sub", "mul_add", "add_mul", "two_mul_add", "add_div_crates", "sub_div_exact", "mul_div_exact", "budget_left", "cut_split"} {
-		if msKinds[want] < 25 {
+	for _, want := range []string{"mul_sub", "mul_add", "add_mul", "two_mul_add", "add_div_crates", "sub_div_exact", "mul_div_exact", "budget_left", "budget_split", "cut_split", "cut_left"} {
+		if msKinds[want] < 35 {
 			t.Fatalf("multi_step missing/under-represented kind %s: %v", want, msKinds)
 		}
 	}
-	if crateExact < 12 || crateRem < 30 {
+	if ferrySub < 12 || ferryAdd < 12 {
+		t.Fatalf("multi_step KP 1 must share ferry scenery across subtract and add: ferrySub=%d ferryAdd=%d", ferrySub, ferryAdd)
+	}
+	if crateExact < 15 || crateRem < 35 {
 		t.Fatalf("multi_step KP 2 crates must mix exact fits and leftovers: exact=%d rem=%d", crateExact, crateRem)
 	}
 
@@ -1567,9 +1636,25 @@ func TestGrade4Stage3AtlasSlice1OA(t *testing.T) {
 	if res := eng.GradeAnswerForQuestion("arith.word.comparison", qCompSub, "35", "6"); res.Correct || !strings.Contains(res.Diagnosis, "Divided instead of subtracting") {
 		t.Fatalf("comparison KP 2 must diagnose divided instead of subtracted: %+v", res)
 	}
-	qCompAll := "Team A collected 9 shells. Team B collected 4 times as many shells as Team A. How many shells did the two teams collect altogether? (enter a number)"
-	if res := eng.GradeAnswerForQuestion("arith.word.comparison", qCompAll, "45", "36"); res.Correct || !strings.Contains(res.Diagnosis, "both teams together") {
-		t.Fatalf("comparison KP 3 must diagnose forgetting first team on altogether: %+v", res)
+	qCompAll := "Team A collects 9 shells. Team B collects 4 times as many shells as Team A. How many shells do both teams collect altogether? (enter a number)"
+	if res := eng.GradeAnswerForQuestion("arith.word.comparison", qCompAll, "45", "36"); res.Correct || !strings.Contains(res.Diagnosis, "both groups together") {
+		t.Fatalf("comparison KP 3 must diagnose forgetting first group on altogether: %+v", res)
+	}
+	qCompSmallCont := "Jar A holds 42 shells. That is 6 times as many shells as Jar B holds. How many shells does Jar B hold? (enter a number)"
+	if res := eng.GradeAnswerForQuestion("arith.word.comparison", qCompSmallCont, "7", "252"); res.Correct || !strings.Contains(res.Diagnosis, "divide into equal parts") {
+		t.Fatalf("comparison KP 2 container find_smaller must diagnose multiplying instead of dividing: %+v", res)
+	}
+	qCompThatIsMore := "Jar A holds 42 shells. That is 6 more shells than Jar B holds. How many shells does Jar B hold? (enter a number)"
+	if res := eng.GradeAnswerForQuestion("arith.word.comparison", qCompThatIsMore, "36", "7"); res.Correct || !strings.Contains(res.Diagnosis, "Divided instead of subtracting") {
+		t.Fatalf("comparison KP 2 'That is ... more' must diagnose dividing instead of subtracting: %+v", res)
+	}
+	qFerrySub := "A ferry packs 5 crates with 10 life vests in each, then hands out 8 life vests. How many life vests remain? (enter a number)"
+	if res := eng.GradeAnswerForQuestion("arith.word.multi_step", qFerrySub, "42", "58"); res.Correct || !strings.Contains(res.Diagnosis, "decreases the Step 1 total") {
+		t.Fatalf("multi_step ferry subtract must diagnose adding instead of subtracting: %+v", res)
+	}
+	qFerryAdd := "A ferry packs 5 crates with 10 life vests in each, then receives 8 more life vests. How many life vests are there in all? (enter a number)"
+	if res := eng.GradeAnswerForQuestion("arith.word.multi_step", qFerryAdd, "58", "42"); res.Correct || !strings.Contains(res.Diagnosis, "increases the Step 1 total") {
+		t.Fatalf("multi_step ferry add must diagnose subtracting instead of adding: %+v", res)
 	}
 
 	qBudget := `A club budget has \$250. The club buys 3 helmets at \$22 each and 4 vests at \$16 each. How many dollars are left in the budget? (enter a number)`
@@ -1581,6 +1666,18 @@ func TestGrade4Stage3AtlasSlice1OA(t *testing.T) {
 	}
 	if res := eng.GradeAnswerForQuestion("arith.word.multi_step", qBudget, "120", "130"); res.Correct || !strings.Contains(res.Diagnosis, "total amount spent") {
 		t.Fatalf("multi_step budget must diagnose stopping at amount spent: %+v", res)
+	}
+	qBudgetSplit := `A club budget has \$160. The club buys 3 helmets at \$20 each and splits the rest equally among 5 vests. How many dollars can the club spend on each vest? (enter a number)`
+	if res := eng.GradeAnswerForQuestion("arith.word.multi_step", qBudgetSplit, "20", "100"); res.Correct || !strings.Contains(res.Diagnosis, "remaining budget after helmets") {
+		t.Fatalf("multi_step budget_split must diagnose stopping at remaining budget: %+v", res)
+	}
+	qCutSplit := "A trail crew has a 52-meter rope. The crew cuts off 3 pieces that are 4 meters long each and uses the remaining rope to cut 5 equal pieces. How many meters long is each remaining piece? (enter a number)"
+	if res := eng.GradeAnswerForQuestion("arith.word.multi_step", qCutSplit, "8", "40"); res.Correct || !strings.Contains(res.Diagnosis, "remaining rope after cutting") {
+		t.Fatalf("multi_step cut_split must diagnose stopping at remaining rope: %+v", res)
+	}
+	qCutLeft := "A trail crew has a 52-meter rope. The crew cuts off 3 pieces that are 4 meters long each and 4 pieces that are 5 meters long each. How many meters of rope are left? (enter a number)"
+	if res := eng.GradeAnswerForQuestion("arith.word.multi_step", qCutLeft, "20", "32"); res.Correct || !strings.Contains(res.Diagnosis, "total rope cut off") {
+		t.Fatalf("multi_step cut_left must diagnose stopping at total rope cut off: %+v", res)
 	}
 	qCrate := "Two boats bring 22 fish and 17 fish. Crew members pack 6 fish into each crate. How many crates are needed to pack ALL of the fish? (enter a number)"
 	if res := eng.GradeAnswerForQuestion("arith.word.multi_step", qCrate, "7", "6"); res.Correct || !strings.Contains(res.Diagnosis, "1 more crate is needed") {

@@ -88,16 +88,18 @@ func vc2x2PureSolve(conceptID, rawQuestion string) (string, bool) {
 			switch {
 			case strings.Contains(low, "altogether"):
 				return strconv.Itoa(n1 * (n2 + 1)), true
-			case strings.Contains(low, "how many times as many"):
+			case strings.Contains(low, "how many times as many") || strings.Contains(low, "how many times as long"):
 				if n2 > 0 {
 					return strconv.Itoa(n1 / n2), true
 				}
-			case strings.Contains(low, "how many more"):
+			case strings.Contains(low, "how many more") || (strings.Contains(low, "how many ") && strings.Contains(low, "longer than")):
 				return strconv.Itoa(n1 - n2), true
-			case strings.Contains(low, "that is") && (strings.Contains(low, "times as long") || strings.Contains(low, "times as heavy")):
+			case strings.Contains(low, "that is") && strings.Contains(low, "times as "):
 				if n2 > 0 {
 					return strconv.Itoa(n1 / n2), true
 				}
+			case strings.Contains(low, "that is") && (strings.Contains(low, "more ") || strings.Contains(low, "longer than")):
+				return strconv.Itoa(n1 - n2), true
 			case strings.Contains(low, "times as many") || strings.Contains(low, "times as long"):
 				return strconv.Itoa(n1 * n2), true
 			case strings.Contains(low, "more ") || strings.Contains(low, "longer than"):
@@ -108,12 +110,12 @@ func vc2x2PureSolve(conceptID, rawQuestion string) (string, bool) {
 	if conceptID == "arith.word.multi_step" {
 		nums := vcNativeDigitsRe.FindAllString(low, -1)
 		switch {
-		case strings.Contains(low, "life vests") && len(nums) >= 3:
+		case strings.Contains(low, "packs ") && strings.Contains(low, "remain?") && len(nums) >= 3:
 			a, _ := strconv.Atoi(nums[0])
 			b, _ := strconv.Atoi(nums[1])
 			c, _ := strconv.Atoi(nums[2])
 			return strconv.Itoa(a*b - c), true
-		case strings.Contains(low, "brass gears") && len(nums) >= 3:
+		case strings.Contains(low, "packs ") && strings.Contains(low, "are there in all?") && len(nums) >= 3:
 			a, _ := strconv.Atoi(nums[0])
 			b, _ := strconv.Atoi(nums[1])
 			c, _ := strconv.Atoi(nums[2])
@@ -158,14 +160,22 @@ func vc2x2PureSolve(conceptID, rawQuestion string) (string, bool) {
 			if c > 0 {
 				return strconv.Itoa((a * b) / c), true
 			}
-		case strings.Contains(low, "club budget") && len(nums) >= 5:
+		case strings.Contains(low, "dollars are left in the budget") && len(nums) >= 5:
 			budget, _ := strconv.Atoi(nums[0])
 			a, _ := strconv.Atoi(nums[1])
 			p, _ := strconv.Atoi(nums[2])
 			c, _ := strconv.Atoi(nums[3])
 			qPrice, _ := strconv.Atoi(nums[4])
 			return strconv.Itoa(budget - (a*p + c*qPrice)), true
-		case strings.Contains(low, "jump line") && len(nums) >= 4:
+		case strings.Contains(low, "spend on each vest") && len(nums) >= 4:
+			budget, _ := strconv.Atoi(nums[0])
+			a, _ := strconv.Atoi(nums[1])
+			p, _ := strconv.Atoi(nums[2])
+			c, _ := strconv.Atoi(nums[3])
+			if c > 0 {
+				return strconv.Itoa((budget - a*p) / c), true
+			}
+		case strings.Contains(low, "how many meters long is each remaining piece") && len(nums) >= 4:
 			t0, _ := strconv.Atoi(nums[0])
 			a, _ := strconv.Atoi(nums[1])
 			b, _ := strconv.Atoi(nums[2])
@@ -173,6 +183,13 @@ func vc2x2PureSolve(conceptID, rawQuestion string) (string, bool) {
 			if c > 0 {
 				return strconv.Itoa((t0 - a*b) / c), true
 			}
+		case strings.Contains(low, "meters of rope are left") && len(nums) >= 5:
+			t0, _ := strconv.Atoi(nums[0])
+			a, _ := strconv.Atoi(nums[1])
+			b, _ := strconv.Atoi(nums[2])
+			c, _ := strconv.Atoi(nums[3])
+			d, _ := strconv.Atoi(nums[4])
+			return strconv.Itoa(t0 - (a*b + c*d)), true
 		}
 	}
 	if conceptID == "prealg.func.rule" {

@@ -127,7 +127,23 @@ func grade4WordComparison(kp int) generator.Problem {
 				break
 			}
 		}
-		// 35% find multiplier, 30% find smaller, 35% additive "How many more?" contrast on divisible pair!
+		// Shared container AND length story pools across find_mult, find_smaller
+		// and add_diff (including 3-sentence "That is ..." additive contrasts) so
+		// no noun, unit or sentence count predicts divide vs. subtract.
+		containers := []string{"Jar", "Box", "Crate", "Shelf"}
+		items := []string{"shells", "blocks", "stickers", "marbles", "beads"}
+		cont := containers[rand.Intn(len(containers))]
+		item := items[rand.Intn(len(items))]
+		type lenStory struct{ big, small, unit string }
+		lens := []lenStory{
+			{"blue ribbon", "red ribbon", "inches"},
+			{"wooden pier", "footbridge", "feet"},
+			{"bridge rope", "dock rope", "meters"},
+			{"stone wall", "garden bench", "feet"},
+		}
+		ls := lens[rand.Intn(len(lens))]
+		useLength := rand.Intn(3) == 0
+		// 35% find multiplier, 30% find smaller, 35% additive contrast on divisible pair.
 		roll := rand.Intn(20)
 		var q, expl, kind string
 		var ans int
@@ -135,36 +151,61 @@ func grade4WordComparison(kp int) generator.Problem {
 		case roll < 7:
 			kind = "find_mult"
 			ans = k
-			items := []string{"shells", "blocks", "stickers", "marbles", "beads"}
-			item := items[rand.Intn(len(items))]
-			q = fmt.Sprintf("Jar A holds %d %s and Jar B holds %d %s. How many times as many %s does Jar A hold as Jar B? (enter a number)",
-				larger, item, smaller, item, item)
-			expl = fmt.Sprintf("Split %d into equal groups of %d: %d / %d = %d, so Jar A holds %d times as many %s as Jar B.",
-				larger, smaller, larger, smaller, ans, ans, item)
+			if useLength {
+				q = fmt.Sprintf("A %s is %d %s long and a %s is %d %s long. How many times as long is the %s as the %s? (enter a number)",
+					ls.big, larger, ls.unit, ls.small, smaller, ls.unit, ls.big, ls.small)
+				expl = fmt.Sprintf("Split %d into equal groups of %d: %d / %d = %d, so the %s is %d times as long as the %s.",
+					larger, smaller, larger, smaller, ans, ls.big, ans, ls.small)
+			} else {
+				q = fmt.Sprintf("%s A holds %d %s and %s B holds %d %s. How many times as many %s does %s A hold as %s B? (enter a number)",
+					cont, larger, item, cont, smaller, item, item, cont, cont)
+				expl = fmt.Sprintf("Split %d into equal groups of %d: %d / %d = %d, so %s A holds %d times as many %s as %s B.",
+					larger, smaller, larger, smaller, ans, cont, ans, item, cont)
+			}
 		case roll < 13:
 			kind = "find_smaller"
 			ans = smaller
-			type lenStory struct{ big, small, unit string }
-			lens := []lenStory{
-				{"blue ribbon", "red ribbon", "inches"},
-				{"wooden pier", "footbridge", "feet"},
-				{"bridge rope", "dock rope", "meters"},
-				{"stone wall", "garden bench", "feet"},
+			if useLength {
+				q = fmt.Sprintf("A %s is %d %s long. That is %d times as long as a %s. How long is the %s in %s? (enter a number)",
+					ls.big, larger, ls.unit, k, ls.small, ls.small, ls.unit)
+				expl = fmt.Sprintf("%d equals %d equal bars of the %s. Divide into %d equal parts: %d / %d = %d %s.",
+					larger, k, ls.small, k, larger, k, ans, ls.unit)
+			} else {
+				q = fmt.Sprintf("%s A holds %d %s. That is %d times as many %s as %s B holds. How many %s does %s B hold? (enter a number)",
+					cont, larger, item, k, item, cont, item, cont)
+				expl = fmt.Sprintf("%d equals %d equal bars of %s B. Divide into %d equal parts: %d / %d = %d %s.",
+					larger, k, cont, k, larger, k, ans, item)
 			}
-			ls := lens[rand.Intn(len(lens))]
-			q = fmt.Sprintf("A %s is %d %s long. That is %d times as long as a %s. How long is the %s in %s? (enter a number)",
-				ls.big, larger, ls.unit, k, ls.small, ls.small, ls.unit)
-			expl = fmt.Sprintf("%d equals %d equal bars of the %s. Divide into %d equal parts: %d / %d = %d %s.",
-				larger, k, ls.small, k, larger, k, ans, ls.unit)
 		default:
 			kind = "add_diff"
-			ans = larger - smaller
-			items := []string{"shells", "blocks", "coins", "marbles", "cards"}
-			item := items[rand.Intn(len(items))]
-			q = fmt.Sprintf("Box A holds %d %s and Box B holds %d %s. How many more %s does Box A hold than Box B? (enter a number)",
-				larger, item, smaller, item, item)
-			expl = fmt.Sprintf("'How many more' asks for the difference, not equal groups. Subtract: %d - %d = %d %s.",
-				larger, smaller, ans, item)
+			if rand.Intn(2) == 0 {
+				// 3-sentence "That is ..." additive contrast matching find_smaller's exact sentence pattern.
+				ans = larger - k
+				if useLength {
+					q = fmt.Sprintf("A %s is %d %s long. That is %d %s longer than a %s. How long is the %s in %s? (enter a number)",
+						ls.big, larger, ls.unit, k, ls.unit, ls.small, ls.small, ls.unit)
+					expl = fmt.Sprintf("'%d %s longer' means a difference of %d, not equal groups. Subtract: %d - %d = %d %s.",
+						k, ls.unit, k, larger, k, ans, ls.unit)
+				} else {
+					q = fmt.Sprintf("%s A holds %d %s. That is %d more %s than %s B holds. How many %s does %s B hold? (enter a number)",
+						cont, larger, item, k, item, cont, item, cont)
+					expl = fmt.Sprintf("'%d more' means a difference of %d, not equal groups. Subtract: %d - %d = %d %s.",
+						k, k, larger, k, ans, item)
+				}
+			} else {
+				ans = larger - smaller
+				if useLength {
+					q = fmt.Sprintf("A %s is %d %s long and a %s is %d %s long. How many %s longer than the %s is the %s? (enter a number)",
+						ls.big, larger, ls.unit, ls.small, smaller, ls.unit, ls.unit, ls.small, ls.big)
+					expl = fmt.Sprintf("'How many %s longer' asks for the difference, not equal groups. Subtract: %d - %d = %d %s.",
+						ls.unit, larger, smaller, ans, ls.unit)
+				} else {
+					q = fmt.Sprintf("%s A holds %d %s and %s B holds %d %s. How many more %s does %s A hold than %s B? (enter a number)",
+						cont, larger, item, cont, smaller, item, item, cont, cont)
+					expl = fmt.Sprintf("'How many more' asks for the difference, not equal groups. Subtract: %d - %d = %d %s.",
+						larger, smaller, ans, item)
+				}
+			}
 		}
 		f := map[string]string{
 			"kind":    kind,
@@ -178,6 +219,15 @@ func grade4WordComparison(kp int) generator.Problem {
 	default:
 		// KP 3: 50% larger-number multiplicative comparison (2-digit x 1-digit OR 3-digit / 1-digit exact),
 		// 50% two-step total-of-both ("altogether" = base * (k + 1)).
+		// Shared story pool across all three operations so scenery never predicts the operation.
+		type kp3Story struct{ nameA, nameB, plural, verbS, verb, item string }
+		stories := []kp3Story{
+			{"Team A", "Team B", "teams", "collects", "collect", "shells"},
+			{"Dock A", "Dock B", "docks", "stores", "store", "crates"},
+			{"Depot A", "Depot B", "depots", "packs", "pack", "lanterns"},
+			{"Shelf A", "Shelf B", "shelves", "holds", "hold", "maps"},
+		}
+		st := stories[rand.Intn(len(stories))]
 		roll := rand.Intn(4)
 		var q, expl, kind string
 		var ans, base, k, larger int
@@ -194,9 +244,9 @@ func grade4WordComparison(kp int) generator.Problem {
 			}
 			ans = base * k
 			larger = ans
-			q = fmt.Sprintf("The east dock stores %d crates. The west dock stores %d times as many crates as the east dock. How many crates does the west dock store? (enter a number)",
-				base, k)
-			expl = fmt.Sprintf("Make %d equal groups of %d: %d x %d = %d crates.", k, base, k, base, ans)
+			q = fmt.Sprintf("%s %s %d %s. %s %s %d times as many %s as %s. How many %s does %s %s? (enter a number)",
+				st.nameA, st.verbS, base, st.item, st.nameB, st.verbS, k, st.item, st.nameA, st.item, st.nameB, st.verb)
+			expl = fmt.Sprintf("Make %d equal groups of %d: %d x %d = %d %s.", k, base, k, base, ans, st.item)
 		case 1:
 			// 3-digit / 1-digit exact find smaller
 			kind = "large_div"
@@ -209,9 +259,9 @@ func grade4WordComparison(kp int) generator.Problem {
 				}
 			}
 			ans = base
-			q = fmt.Sprintf("A cargo ship weighs %d tons. That is %d times as heavy as a harbor tugboat. How many tons does the harbor tugboat weigh? (enter a number)",
-				larger, k)
-			expl = fmt.Sprintf("Split %d tons into %d equal groups: %d / %d = %d tons.", larger, k, larger, k, ans)
+			q = fmt.Sprintf("%s %s %d %s. That is %d times as many %s as %s %s. How many %s does %s %s? (enter a number)",
+				st.nameA, st.verbS, larger, st.item, k, st.item, st.nameB, st.verbS, st.item, st.nameB, st.verb)
+			expl = fmt.Sprintf("Split %d %s into %d equal groups: %d / %d = %d %s.", larger, st.item, k, larger, k, ans, st.item)
 		default:
 			// Two-step total-of-both ("altogether")
 			kind = "total_both"
@@ -224,12 +274,10 @@ func grade4WordComparison(kp int) generator.Problem {
 			}
 			larger = base * k
 			ans = base + larger
-			items := []string{"shells", "compasses", "maps", "beads", "lanterns"}
-			item := items[rand.Intn(len(items))]
-			q = fmt.Sprintf("Team A collected %d %s. Team B collected %d times as many %s as Team A. How many %s did the two teams collect altogether? (enter a number)",
-				base, item, k, item, item)
-			expl = fmt.Sprintf("First find Team B: %d x %d = %d %s. Then add both teams together: %d + %d = %d %s (that is %d equal bars of %d).",
-				k, base, larger, item, base, larger, ans, item, k+1, base)
+			q = fmt.Sprintf("%s %s %d %s. %s %s %d times as many %s as %s. How many %s do both %s %s altogether? (enter a number)",
+				st.nameA, st.verbS, base, st.item, st.nameB, st.verbS, k, st.item, st.nameA, st.item, st.plural, st.verb)
+			expl = fmt.Sprintf("First find %s: %d x %d = %d %s. Then add both %s together: %d + %d = %d %s (that is %d equal bars of %d).",
+				st.nameB, k, base, larger, st.item, st.plural, base, larger, ans, st.item, k+1, base)
 		}
 		f := map[string]string{
 			"kind":   kind,
@@ -253,38 +301,59 @@ func grade4MultiStepWord(kp int) generator.Problem {
 	switch mode {
 	case 1:
 		// 4 genuinely distinct two-step forms (~25% each), all 1-digit x 1- or 2-digit.
+		// Shared pack stories across mul_sub and mul_add so scenery never cues Step 2.
+		type packStory struct {
+			actor, container, item, subVerb, addVerb string
+		}
+		packStories := []packStory{
+			{"A ferry", "crates", "life vests", "hands out", "receives"},
+			{"A workshop", "trays", "brass gears", "uses", "receives"},
+			{"A harbor depot", "boxes", "signal lamps", "ships out", "receives"},
+		}
 		roll := rand.Intn(4)
 		switch roll {
 		case 0:
-			// a * b - c
+			// a * b - c (exact same (a, b, c) distribution as mul_add)
+			ps := packStories[rand.Intn(len(packStories))]
 			var a, b, c int
 			for {
 				a = w12R(3, 8)
 				b = w12R(7, 18)
-				c = w12R(5, a*b-6)
+				cMax := a*b - 6
+				if cMax > 29 {
+					cMax = 29
+				}
+				c = w12R(6, cMax)
 				if !(a == 4 && b == 12 && c == 9) && !(a == 5 && b == 14 && c == 12) {
 					break
 				}
 			}
 			step1 := a * b
 			ans := step1 - c
-			q := fmt.Sprintf("A ferry packs %d crates with %d life vests in each crate, then hands out %d life vests. How many life vests remain? (enter a number)", a, b, c)
-			expl := fmt.Sprintf("Step 1: %d x %d = %d life vests packed. Step 2: %d - %d = %d life vests remain. Reasonableness check: %d is smaller than %d.",
-				a, b, step1, step1, c, ans, ans, step1)
+			q := fmt.Sprintf("%s packs %d %s with %d %s in each, then %s %d %s. How many %s remain? (enter a number)",
+				ps.actor, a, ps.container, b, ps.item, ps.subVerb, c, ps.item, ps.item)
+			expl := fmt.Sprintf("Step 1: %d x %d = %d %s packed. Step 2: %d - %d = %d %s remain. Check: %d + %d = %d.",
+				a, b, step1, ps.item, step1, c, ans, ps.item, ans, c, step1)
 			return generator.Problem{
 				Question: q, Answer: strconv.Itoa(ans), Explanation: expl, KPOrdinal: mode,
 				Facts: map[string]string{"kind": "mul_sub", "a": strconv.Itoa(a), "b": strconv.Itoa(b), "c": strconv.Itoa(c), "step1": strconv.Itoa(step1), "answer": strconv.Itoa(ans)},
 			}
 		case 1:
-			// a * b + c
+			// a * b + c (exact same stories and (a, b, c) distribution as mul_sub!)
+			ps := packStories[rand.Intn(len(packStories))]
 			a := w12R(3, 8)
 			b := w12R(7, 18)
-			c := w12R(6, 29)
+			cMax := a*b - 6
+			if cMax > 29 {
+				cMax = 29
+			}
+			c := w12R(6, cMax)
 			step1 := a * b
 			ans := step1 + c
-			q := fmt.Sprintf("A workshop builds %d trays of %d brass gears each and already has %d loose gears in a bin. How many gears are there in all? (enter a number)", a, b, c)
-			expl := fmt.Sprintf("Step 1: %d x %d = %d gears on trays. Step 2: %d + %d = %d gears in all. Reasonableness check: %d is larger than %d.",
-				a, b, step1, step1, c, ans, ans, step1)
+			q := fmt.Sprintf("%s packs %d %s with %d %s in each, then %s %d more %s. How many %s are there in all? (enter a number)",
+				ps.actor, a, ps.container, b, ps.item, ps.addVerb, c, ps.item, ps.item)
+			expl := fmt.Sprintf("Step 1: %d x %d = %d %s packed. Step 2: %d + %d = %d %s in all. Check: %d - %d = %d.",
+				a, b, step1, ps.item, step1, c, ans, ps.item, ans, c, step1)
 			return generator.Problem{
 				Question: q, Answer: strconv.Itoa(ans), Explanation: expl, KPOrdinal: mode,
 				Facts: map[string]string{"kind": "mul_add", "a": strconv.Itoa(a), "b": strconv.Itoa(b), "c": strconv.Itoa(c), "step1": strconv.Itoa(step1), "answer": strconv.Itoa(ans)},
@@ -432,9 +501,14 @@ func grade4MultiStepWord(kp int) generator.Problem {
 		}
 
 	default:
-		// KP 3: 50% budget remaining B - (a*p + c*q), 50% cut-then-split (T - a*b) / c (exact, dividend <= 96).
-		if rand.Intn(2) == 0 {
-			var a, p, c, qPrice, spent, estSpent, budget, ans int
+		// KP 3: Two contrasting 3-step plans on BOTH club-budget scenery and trail-rope scenery
+		// so scenery never predicts subtract-both vs. subtract-then-divide.
+		// Budget estimates round the two subtotals to the nearest $10 so |estLeft - ans| <= $10 always.
+		roll := rand.Intn(4)
+		switch roll {
+		case 0:
+			// Budget remaining: B - (a*p + c*q)
+			var a, p, c, qPrice, sub1, sub2, spent, est1, est2, estSpent, budget, ans int
 			for {
 				a = w12R(2, 6)
 				c = w12R(2, 6)
@@ -446,9 +520,12 @@ func grade4MultiStepWord(kp int) generator.Problem {
 				if p == qPrice {
 					continue
 				}
-				spent = a*p + c*qPrice
-				estSpent = a*((p+5)/10*10) + c*((qPrice+5)/10*10)
-				// Pick a clean round budget (multiple of 50 or 100) cleanly above both exact and rounded spending.
+				sub1 = a * p
+				sub2 = c * qPrice
+				spent = sub1 + sub2
+				est1 = ((sub1 + 5) / 10) * 10
+				est2 = ((sub2 + 5) / 10) * 10
+				estSpent = est1 + est2
 				floorVal := spent
 				if estSpent > floorVal {
 					floorVal = estSpent
@@ -471,38 +548,102 @@ func grade4MultiStepWord(kp int) generator.Problem {
 			}
 			q := fmt.Sprintf("A club budget has \\$%d. The club buys %d helmets at \\$%d each and %d vests at \\$%d each. How many dollars are left in the budget? (enter a number)",
 				budget, a, p, c, qPrice)
-			expl := fmt.Sprintf("Step 1: %d x \\$%d = \\$%d for helmets. Step 2: %d x \\$%d = \\$%d for vests, so \\$%d + \\$%d = \\$%d spent. Step 3: \\$%d - \\$%d = \\$%d left. Reasonableness check: spending is close to \\$%d, so about \\$%d should remain.",
-				a, p, a*p, c, qPrice, c*qPrice, a*p, c*qPrice, spent, budget, spent, ans, estSpent, budget-estSpent)
+			expl := fmt.Sprintf("Step 1: %d x \\$%d = \\$%d for helmets. Step 2: %d x \\$%d = \\$%d for vests, so \\$%d + \\$%d = \\$%d spent. Step 3: \\$%d - \\$%d = \\$%d left. Reasonableness check: \\$%d is about \\$%d and \\$%d is about \\$%d, leaving about \\$%d. Check: \\$%d + \\$%d = \\$%d.",
+				a, p, sub1, c, qPrice, sub2, sub1, sub2, spent, budget, spent, ans, sub1, est1, sub2, est2, budget-estSpent, spent, ans, budget)
 			return generator.Problem{
 				Question: q, Answer: strconv.Itoa(ans), Explanation: expl, KPOrdinal: mode,
-				Facts: map[string]string{"kind": "budget_left", "budget": strconv.Itoa(budget), "a": strconv.Itoa(a), "p": strconv.Itoa(p), "c": strconv.Itoa(c), "q": strconv.Itoa(qPrice), "spent": strconv.Itoa(spent), "answer": strconv.Itoa(ans)},
+				Facts: map[string]string{"kind": "budget_left", "budget": strconv.Itoa(budget), "a": strconv.Itoa(a), "p": strconv.Itoa(p), "c": strconv.Itoa(c), "q": strconv.Itoa(qPrice), "spent": strconv.Itoa(spent), "est_left": strconv.Itoa(budget - estSpent), "answer": strconv.Itoa(ans)},
 			}
-		}
-		var a, b, c, qVal, rem, total int
-		for {
-			a = w12R(3, 7)
-			b = w12R(4, 9)
-			c = w12R(3, 8)
-			if c == a || c == b {
-				continue
+		case 1:
+			// Budget split: (B - a*p) / c (same club-budget scenery, exact dividend <= 96!)
+			var a, p, c, qVal, rem, budget int
+			for {
+				a = w12R(2, 6)
+				p = w12R(12, 26)
+				c = w12R(3, 8)
+				if c == a {
+					continue
+				}
+				qVal = w12R(6, 12)
+				rem = c * qVal
+				if rem > 96 {
+					continue
+				}
+				budget = a*p + rem
+				if budget >= 100 && budget <= 260 {
+					break
+				}
 			}
-			qVal = w12R(4, 11)
-			rem = c * qVal
-			if rem > 96 {
-				continue
+			q := fmt.Sprintf("A club budget has \\$%d. The club buys %d helmets at \\$%d each and splits the remaining dollars equally to buy %d vests. How many dollars can the club spend on each vest? (enter a number)",
+				budget, a, p, c)
+			expl := fmt.Sprintf("Step 1: %d x \\$%d = \\$%d for helmets. Step 2: \\$%d - \\$%d = \\$%d remaining. Step 3: \\$%d / %d = \\$%d per vest. Check: \\$%d + %d x \\$%d = \\$%d.",
+				a, p, a*p, budget, a*p, rem, rem, c, qVal, a*p, c, qVal, budget)
+			return generator.Problem{
+				Question: q, Answer: strconv.Itoa(qVal), Explanation: expl, KPOrdinal: mode,
+				Facts: map[string]string{"kind": "budget_split", "budget": strconv.Itoa(budget), "a": strconv.Itoa(a), "p": strconv.Itoa(p), "c": strconv.Itoa(c), "rem": strconv.Itoa(rem), "answer": strconv.Itoa(qVal)},
 			}
-			total = a*b + rem
-			if total <= 150 {
-				break
+		case 2:
+			// Rope cut then split: (T - a*b) / c (exact dividend <= 96)
+			var a, b, c, qVal, rem, total int
+			for {
+				a = w12R(3, 7)
+				b = w12R(4, 9)
+				c = w12R(3, 8)
+				if c == a || c == b {
+					continue
+				}
+				qVal = w12R(4, 11)
+				rem = c * qVal
+				if rem > 96 {
+					continue
+				}
+				total = a*b + rem
+				if total <= 150 {
+					break
+				}
 			}
-		}
-		q := fmt.Sprintf("A trail crew has %d meters of rope. The crew cuts %d pieces that are each %d meters long and uses the remaining rope to make %d equal jump lines. How many meters long is each jump line? (enter a number)",
-			total, a, b, c)
-		expl := fmt.Sprintf("Step 1: %d x %d = %d meters cut. Step 2: %d - %d = %d meters left. Step 3: %d / %d = %d meters per jump line. Reasonableness check: %d + %d x %d = %d meters.",
-			a, b, a*b, total, a*b, rem, rem, c, qVal, a*b, c, qVal, total)
-		return generator.Problem{
-			Question: q, Answer: strconv.Itoa(qVal), Explanation: expl, KPOrdinal: mode,
-			Facts: map[string]string{"kind": "cut_split", "total": strconv.Itoa(total), "a": strconv.Itoa(a), "b": strconv.Itoa(b), "c": strconv.Itoa(c), "rem": strconv.Itoa(rem), "answer": strconv.Itoa(qVal)},
+			q := fmt.Sprintf("A trail crew has %d meters of rope. The crew cuts %d pieces that are each %d meters long and uses the remaining rope to cut %d equal pieces. How many meters long is each remaining piece? (enter a number)",
+				total, a, b, c)
+			expl := fmt.Sprintf("Step 1: %d x %d = %d meters cut. Step 2: %d - %d = %d meters left. Step 3: %d / %d = %d meters per piece. Check: %d + %d x %d = %d meters.",
+				a, b, a*b, total, a*b, rem, rem, c, qVal, a*b, c, qVal, total)
+			return generator.Problem{
+				Question: q, Answer: strconv.Itoa(qVal), Explanation: expl, KPOrdinal: mode,
+				Facts: map[string]string{"kind": "cut_split", "total": strconv.Itoa(total), "a": strconv.Itoa(a), "b": strconv.Itoa(b), "c": strconv.Itoa(c), "rem": strconv.Itoa(rem), "answer": strconv.Itoa(qVal)},
+			}
+		default:
+			// Rope cut two sets, find remaining: T - (a*b + c*d) (same trail-rope scenery!)
+			var a, b, c, d, cut1, cut2, used, total, ans int
+			for {
+				a = w12R(3, 7)
+				c = w12R(2, 6)
+				if a == c {
+					continue
+				}
+				b = w12R(6, 14)
+				d = w12R(5, 13)
+				if b == d {
+					continue
+				}
+				cut1 = a * b
+				cut2 = c * d
+				used = cut1 + cut2
+				total = ((used / 20) + 1) * 20
+				if total-used < 10 {
+					total += 20
+				}
+				if total <= 200 {
+					ans = total - used
+					break
+				}
+			}
+			q := fmt.Sprintf("A trail crew has %d meters of rope. The crew cuts %d pieces that are each %d meters long and %d pieces that are each %d meters long. How many meters of rope are left? (enter a number)",
+				total, a, b, c, d)
+			expl := fmt.Sprintf("Step 1: %d x %d = %d meters in the first group. Step 2: %d x %d = %d meters in the second group, so %d + %d = %d meters cut. Step 3: %d - %d = %d meters left. Check: %d + %d = %d.",
+				a, b, cut1, c, d, cut2, cut1, cut2, used, total, used, ans, used, ans, total)
+			return generator.Problem{
+				Question: q, Answer: strconv.Itoa(ans), Explanation: expl, KPOrdinal: mode,
+				Facts: map[string]string{"kind": "cut_left", "total": strconv.Itoa(total), "a": strconv.Itoa(a), "b": strconv.Itoa(b), "c": strconv.Itoa(c), "d": strconv.Itoa(d), "used": strconv.Itoa(used), "answer": strconv.Itoa(ans)},
+			}
 		}
 	}
 }

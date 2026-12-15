@@ -1718,25 +1718,32 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 			switch {
 			case strings.Contains(lowQ, "altogether"):
 				if sub == n1*n2 {
-					return "That is only the larger team's amount — remember to add both teams together for the altogether total."
+					return "That is only the larger group's amount — remember to add both groups together for the altogether total."
 				}
 				if sub == n1+n2 {
-					return "Added instead of multiplying — 'times as many' means equal groups first, then add both teams together."
+					return "Added instead of multiplying — 'times as many' means equal groups first, then add both groups together."
 				}
-			case strings.Contains(lowQ, "how many times as many"):
+			case strings.Contains(lowQ, "how many times as many") || strings.Contains(lowQ, "how many times as long"):
 				if sub == n1-n2 {
-					return "Subtracted instead of dividing — 'how many times as many' asks how many equal groups fit, not the difference."
+					return "Subtracted instead of dividing — 'how many times as many/long' asks how many equal groups fit, not the difference."
 				}
-			case strings.Contains(lowQ, "how many more"):
+			case strings.Contains(lowQ, "how many more") || (strings.Contains(lowQ, "how many ") && strings.Contains(lowQ, "longer than")):
 				if n2 > 0 && n1%n2 == 0 && sub == n1/n2 {
-					return "Divided instead of subtracting — 'how many more' asks for the difference between the two amounts, not times as many."
+					return "Divided instead of subtracting — 'how many more/longer' asks for the difference between the two amounts, not times as many."
 				}
-			case strings.Contains(lowQ, "that is") && (strings.Contains(lowQ, "times as long") || strings.Contains(lowQ, "times as heavy")):
+			case strings.Contains(lowQ, "that is") && strings.Contains(lowQ, "times as "):
 				if sub == n1*n2 {
 					return "Check which item is smaller — the given amount is already the larger one, so divide into equal parts instead of multiplying."
 				}
 				if sub == n1-n2 {
-					return "Subtracted instead of dividing — 'times as long/heavy' compares equal groups, not a difference."
+					return "Subtracted instead of dividing — 'times as many/long' compares equal groups, not a difference."
+				}
+			case strings.Contains(lowQ, "that is") && (strings.Contains(lowQ, "more ") || strings.Contains(lowQ, "longer than")):
+				if n2 > 0 && n1%n2 == 0 && sub == n1/n2 {
+					return "Divided instead of subtracting — 'more/longer' compares by difference, not equal groups."
+				}
+				if sub == n1+n2 {
+					return "Check which item is smaller — the given amount is already the larger one, so subtract instead of adding."
 				}
 			case strings.Contains(lowQ, "times as many") || strings.Contains(lowQ, "times as long"):
 				if sub == n1+n2 {
@@ -1761,25 +1768,25 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 		nums := g4CommaNumsRe.FindAllString(question, -1)
 		lowQ := strings.ToLower(question)
 		switch {
-		case strings.Contains(lowQ, "life vests") && len(nums) >= 3:
+		case strings.Contains(lowQ, "packs ") && strings.Contains(lowQ, "remain?") && len(nums) >= 3:
 			a, _ := strconv.Atoi(nums[0])
 			b, _ := strconv.Atoi(nums[1])
 			c, _ := strconv.Atoi(nums[2])
 			if sub == a*b {
-				return "That finishes Step 1 (total vests packed), not the final question — now subtract the vests handed out."
+				return "That finishes Step 1 (total packed), not the final question — now subtract the items removed."
 			}
 			if sub == a*b+c {
-				return "Check Step 2: handing out vests decreases the Step 1 total rather than increasing it."
+				return "Check Step 2: removing items decreases the Step 1 total rather than increasing it."
 			}
-		case strings.Contains(lowQ, "brass gears") && len(nums) >= 3:
+		case strings.Contains(lowQ, "packs ") && strings.Contains(lowQ, "are there in all?") && len(nums) >= 3:
 			a, _ := strconv.Atoi(nums[0])
 			b, _ := strconv.Atoi(nums[1])
 			c, _ := strconv.Atoi(nums[2])
 			if sub == a*b {
-				return "That finishes Step 1 (gears on trays) — now add the loose gears in the bin."
+				return "That finishes Step 1 (total packed) — now add the extra items received."
 			}
 			if sub == a*b-c {
-				return "Check Step 2: combining the loose gears increases the Step 1 total rather than decreasing it."
+				return "Check Step 2: receiving more items increases the Step 1 total rather than decreasing it."
 			}
 		case strings.Contains(lowQ, "lantern kit") && len(nums) >= 3:
 			n0, _ := strconv.Atoi(nums[0])
@@ -1828,7 +1835,7 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 			if sub == a*b {
 				return "That finishes Step 1 (total markers) — now divide equally among the tables."
 			}
-		case strings.Contains(lowQ, "club budget") && len(nums) >= 5:
+		case strings.Contains(lowQ, "dollars are left in the budget") && len(nums) >= 5:
 			budget, _ := strconv.Atoi(nums[0])
 			a, _ := strconv.Atoi(nums[1])
 			p, _ := strconv.Atoi(nums[2])
@@ -1844,15 +1851,38 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 			if sub == budget-a*p || sub == budget-c*qPrice {
 				return "Remember to subtract BOTH purchases (helmets and vests) from the budget."
 			}
-		case strings.Contains(lowQ, "jump line") && len(nums) >= 4:
+		case strings.Contains(lowQ, "spend on each vest") && len(nums) >= 4:
+			budget, _ := strconv.Atoi(nums[0])
+			a, _ := strconv.Atoi(nums[1])
+			p, _ := strconv.Atoi(nums[2])
+			if sub == budget-a*p {
+				return "That is the remaining budget after helmets — now divide equally among the vests."
+			}
+			if sub == a*p {
+				return "That is only the cost of the helmets — subtract from the budget and then divide among the vests."
+			}
+		case strings.Contains(lowQ, "how many meters long is each remaining piece") && len(nums) >= 4:
 			total, _ := strconv.Atoi(nums[0])
 			a, _ := strconv.Atoi(nums[1])
 			b, _ := strconv.Atoi(nums[2])
 			if sub == total-a*b {
-				return "That is the remaining rope after cutting — now divide equally among the jump lines."
+				return "That is the remaining rope after cutting — now divide equally among the remaining pieces."
 			}
 			if sub == a*b {
-				return "That is only the length cut off in Step 1 — subtract from the total rope and then divide among the jump lines."
+				return "That is only the length cut off in Step 1 — subtract from the total rope and then divide among the remaining pieces."
+			}
+		case strings.Contains(lowQ, "meters of rope are left") && len(nums) >= 5:
+			total, _ := strconv.Atoi(nums[0])
+			a, _ := strconv.Atoi(nums[1])
+			b, _ := strconv.Atoi(nums[2])
+			c, _ := strconv.Atoi(nums[3])
+			d, _ := strconv.Atoi(nums[4])
+			used := a*b + c*d
+			if sub == used {
+				return "That is the total rope cut off — now subtract from the starting length to see how many meters are left."
+			}
+			if sub == total-a*b || sub == total-c*d {
+				return "Remember to subtract BOTH sets of cut pieces from the starting rope."
 			}
 		}
 		_ = exp
