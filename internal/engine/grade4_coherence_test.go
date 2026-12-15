@@ -1275,7 +1275,39 @@ func TestGrade4Stage3BridgeDivRemaindersAndReviewClock(t *testing.T) {
 		t.Fatalf("div.long KP 4 must reject copier expression with remainder cue: %+v", res)
 	}
 	if res := eng.GradeAnswerForQuestion("arith.div.long", qRem, "134 R 3", "133 R 7"); res.Correct || !strings.Contains(res.Feedback, "at least the divisor 4") || !strings.Contains(res.Diagnosis, "another group of 4") {
-		t.Fatalf("div.long KP 4 must diagnose remainder >= divisor: %+v", res)
+		t.Fatalf("div.long KP 4 must diagnose remainder >= divisor when uq*b+ur==a: %+v", res)
+	}
+	// Exact contrast: when uq*b+ur != a, never claim another group fits even if ur >= b.
+	qRem8035 := "Divide 8,035 by 8. Write the quotient and remainder using the letter R."
+	if res := eng.GradeAnswerForQuestion("arith.div.long", qRem8035, "1004 R 3", "1004 R 8"); res.Correct ||
+		strings.Contains(res.Feedback, "another group") || strings.Contains(res.Diagnosis, "another group") || strings.Contains(res.Diagnosis, "still fits") ||
+		!strings.Contains(res.Diagnosis, "1,004 groups of 8 use 8,032. How much is left from 8,035?") {
+		t.Fatalf("div.long KP 4 must NOT claim another group fits on 8,035 / 8 -> 1004 R 8: %+v", res)
+	}
+	qRem811 := "Divide 811 by 4. Write the quotient and remainder using the letter R."
+	if res := eng.GradeAnswerForQuestion("arith.div.long", qRem811, "202 R 3", "201 R 7"); res.Correct ||
+		!strings.Contains(res.Feedback, "another group of 4 still fits") || !strings.Contains(res.Diagnosis, "another group of 4 still fits") {
+		t.Fatalf("div.long KP 4 must confirm regrouping on 811 / 4 -> 201 R 7 (201*4+7=811): %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("arith.div.long", qRem811, "202 R 3", "202 R 4"); res.Correct ||
+		strings.Contains(res.Feedback, "another group") || strings.Contains(res.Diagnosis, "another group") ||
+		!strings.Contains(res.Diagnosis, "202 groups of 4 use 808. How much is left from 811?") {
+		t.Fatalf("div.long KP 4 must NOT claim another group fits on 811 / 4 -> 202 R 4: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("arith.div.long", qRem811, "202 R 3", "200 R 9"); res.Correct ||
+		strings.Contains(res.Feedback, "another group") || strings.Contains(res.Diagnosis, "another group") ||
+		!strings.Contains(res.Diagnosis, "200 x 4 + 9 = 809 against 811") {
+		t.Fatalf("div.long KP 4 must check recomposition without false regrouping on 811 / 4 -> 200 R 9: %+v", res)
+	}
+	// Overflow-safety regressions: oversized user quotients must never panic, wrap negative or falsely satisfy uq*b+ur==a.
+	for _, huge := range []string{"2305843009213693951 R 4", "3000000000000000000 R 4", "4611686018427388109 R 7"} {
+		res := eng.GradeAnswerForQuestion("arith.div.long", qRem811, "202 R 3", huge)
+		if res.Correct || strings.Contains(res.Feedback, "another group") || strings.Contains(res.Diagnosis, "another group") || strings.Contains(res.Diagnosis, "-") {
+			t.Fatalf("div.long KP 4 overflow guard failed on %q: %+v", huge, res)
+		}
+		if res.Diagnosis != "A remainder must be smaller than 4." {
+			t.Fatalf("div.long KP 4 expected safe remainder-size cue on overflow input %q, got %+v", huge, res)
+		}
 	}
 	if res := eng.GradeAnswerForQuestion("arith.div.long", qRem, "134 R 3", "134"); res.Correct || !strings.Contains(res.Feedback, "Include the remainder") || !strings.Contains(res.Diagnosis, "remainder") {
 		t.Fatalf("div.long KP 4 must diagnose omitted remainder: %+v", res)

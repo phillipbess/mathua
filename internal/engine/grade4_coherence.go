@@ -57,6 +57,52 @@ var (
 
 func g4IsASCIIByteDigit(b byte) bool { return b >= '0' && b <= '9' }
 
+// g4FmtInt formats an integer with thousands commas when abs(n) >= 1,000.
+// It converts to string first so math.MinInt never overflows or recurses.
+func g4FmtInt(n int) string {
+	s := strconv.Itoa(n)
+	neg := strings.HasPrefix(s, "-")
+	if neg {
+		s = s[1:]
+	}
+	if len(s) <= 3 {
+		if neg {
+			return "-" + s
+		}
+		return s
+	}
+	var out strings.Builder
+	if neg {
+		out.WriteByte('-')
+	}
+	rem := len(s) % 3
+	if rem > 0 {
+		out.WriteString(s[:rem])
+		if rem < len(s) {
+			out.WriteByte(',')
+		}
+	}
+	for i := rem; i < len(s); i += 3 {
+		if i > rem {
+			out.WriteByte(',')
+		}
+		out.WriteString(s[i : i+3])
+	}
+	return out.String()
+}
+
+// g4Recompose computes uq*b + ur for non-negative uq, ur and b > 0, returning
+// ok=false if the product or sum would overflow signed int.
+func g4Recompose(uq, b, ur int) (int, bool) {
+	if uq < 0 || ur < 0 || b <= 0 {
+		return 0, false
+	}
+	if uq > (math.MaxInt-ur)/b {
+		return 0, false
+	}
+	return uq*b + ur, true
+}
+
 // g4Strip4DigitThousands removes commas inside 4-digit thousands literals
 // (e.g. "4,000, 300, 5" -> "4000, 300, 5" and "1,042,4,603" -> "1042,4603")
 // while leaving list commas after multi-digit numbers ("4000,300,5") intact.
@@ -237,7 +283,7 @@ func (e *Engine) grade4GradeAnswer(conceptID, question, expectedAnswer, userAnsw
 					if uq == expQ && ur == expR {
 						return grader.Result{Correct: true, Score: 1}, true
 					}
-					if b > 0 && ur >= b && uq*b+ur == a {
+					if sum, ok := g4Recompose(uq, b, ur); ok && ur >= b && sum == a {
 						return grader.Result{
 							Correct:  false,
 							Score:    0,
@@ -1010,19 +1056,29 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 				uq, errQ := strconv.Atoi(strings.ReplaceAll(uM[1], ",", ""))
 				ur, errR := strconv.Atoi(uM[2])
 				if errQ == nil && errR == nil {
-					if ur >= b {
+					recomp, recompOK := g4Recompose(uq, b, ur)
+					if ur >= b && recompOK && recomp == a {
 						return fmt.Sprintf("The remainder %d is at least the divisor %d — another group of %d still fits!", ur, b, b)
 					}
 					expStr := strconv.Itoa(expQ)
-					if len(expStr) >= 3 && strings.Contains(expStr[1:len(expStr)-1], "0") {
+					if ur < b && recompOK && len(expStr) >= 3 && strings.Contains(expStr[1:len(expStr)-1], "0") {
 						colFull, _ := strconv.Atoi(strings.ReplaceAll(expStr, "0", ""))
 						colOne, _ := strconv.Atoi(strings.Replace(expStr, "0", "", 1))
 						if (colFull > 0 && colFull != expQ && uq == colFull) || (colOne > 0 && colOne != expQ && uq == colOne) {
-							return fmt.Sprintf("%d x %d + %d equals %d, not %d. Check whether a 0 belongs in the quotient when what is left is too small to make a full chunk in that place (like 10 groups of %d).", uq, b, ur, uq*b+ur, a, b)
+							return fmt.Sprintf("%d x %d + %d equals %d, not %d. Check whether a 0 belongs in the quotient when what is left is too small to make a full chunk in that place (like 10 groups of %d).", uq, b, ur, recomp, a, b)
 						}
 					}
 					if uq == expQ && ur != expR {
+						if ur >= b {
+							return fmt.Sprintf("%s groups of %d use %s. How much is left from %s? A remainder must be smaller than %d.", g4FmtInt(expQ), b, g4FmtInt(expQ*b), g4FmtInt(a), b)
+						}
 						return fmt.Sprintf("%d x %d equals %d, so subtract %d - %d to find the remainder.", expQ, b, expQ*b, a, expQ*b)
+					}
+					if ur >= b {
+						if !recompOK {
+							return fmt.Sprintf("A remainder must be smaller than %d.", b)
+						}
+						return fmt.Sprintf("Check %s x %d + %d = %s against %s — and remember a remainder must be smaller than %d.", g4FmtInt(uq), b, ur, g4FmtInt(recomp), g4FmtInt(a), b)
 					}
 				}
 				return ""

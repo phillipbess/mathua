@@ -15,6 +15,8 @@ import (
 	"time"
 
 	"github.com/chuma-beep/mathua/internal/engine"
+	"github.com/chuma-beep/mathua/internal/generator"
+	"github.com/chuma-beep/mathua/internal/generator/geometry"
 	"github.com/chuma-beep/mathua/internal/storage"
 )
 
@@ -588,16 +590,25 @@ func vc2x2PureSolve(conceptID, rawQuestion string) (string, bool) {
 			}
 		}
 		if conceptID == "geo.triangle.types" {
-			pickOpt := func(sub string) (string, bool) {
+			stem := strings.SplitN(low, "\n", 2)[0]
+			pickOpt := func(subs ...string) (string, bool) {
 				for _, om := range vcNativeOptionRe.FindAllStringSubmatch(q, -1) {
-					if strings.Contains(strings.ToLower(strings.TrimSpace(om[2])), sub) {
+					txt := strings.ToLower(strings.TrimSpace(om[2]))
+					ok := true
+					for _, sub := range subs {
+						if !strings.Contains(txt, sub) {
+							ok = false
+							break
+						}
+					}
+					if ok {
 						return om[1], true
 					}
 				}
 				return "", false
 			}
-			if strings.Contains(low, "by its angles") {
-				degs := vc2x2DegRe.FindAllStringSubmatch(low, -1)
+			if strings.Contains(stem, "by its angles") {
+				degs := vc2x2DegRe.FindAllStringSubmatch(stem, -1)
 				if len(degs) >= 3 {
 					maxA := 0
 					has90 := false
@@ -621,8 +632,7 @@ func vc2x2PureSolve(conceptID, rawQuestion string) (string, bool) {
 					}
 				}
 			}
-			if strings.Contains(low, "by its sides") || strings.Contains(low, "by side lengths") {
-				stem := strings.SplitN(low, "\na)", 2)[0]
+			if strings.Contains(stem, "by its sides") || strings.Contains(stem, "by side lengths") || strings.Contains(stem, "by its side lengths") {
 				nums := vcNativeDigitsRe.FindAllString(stem, -1)
 				if len(nums) >= 3 {
 					a, _ := strconv.Atoi(nums[0])
@@ -637,6 +647,61 @@ func vc2x2PureSolve(conceptID, rawQuestion string) (string, bool) {
 					if l, ok := pickOpt(want); ok {
 						return l, true
 					}
+				}
+			}
+			if strings.Contains(stem, "which pair of names") {
+				angleClass := ""
+				if degs := vc2x2DegRe.FindAllStringSubmatch(stem, -1); len(degs) >= 1 {
+					maxA := 0
+					has90 := false
+					for _, dm := range degs {
+						v, _ := strconv.Atoi(dm[1])
+						if v > maxA {
+							maxA = v
+						}
+						if v == 90 {
+							has90 = true
+						}
+					}
+					switch {
+					case has90:
+						angleClass = "right"
+					case maxA > 90:
+						angleClass = "obtuse"
+					default:
+						angleClass = "acute"
+					}
+				}
+				sideClass := ""
+				switch {
+				case strings.Contains(stem, "three equal sides"):
+					sideClass = "equilateral"
+				case strings.Contains(stem, "two equal sides"):
+					sideClass = "isosceles"
+				case strings.Contains(stem, "side lengths"):
+					tail := stem[strings.Index(stem, "side lengths"):]
+					nums := vcNativeDigitsRe.FindAllString(tail, -1)
+					if len(nums) >= 3 {
+						a, _ := strconv.Atoi(nums[0])
+						b, _ := strconv.Atoi(nums[1])
+						c, _ := strconv.Atoi(nums[2])
+						sideClass = "scalene"
+						if a == b && b == c {
+							sideClass = "equilateral"
+						} else if a == b || b == c || a == c {
+							sideClass = "isosceles"
+						}
+					}
+				}
+				if angleClass != "" && sideClass != "" {
+					if l, ok := pickOpt(angleClass, sideClass); ok {
+						return l, true
+					}
+				}
+			}
+			if strings.Contains(stem, "two right") && strings.Contains(stem, "angles") {
+				if l, ok := pickOpt("no", "cannot close"); ok {
+					return l, true
 				}
 			}
 		}
@@ -2383,5 +2448,45 @@ func TestGrade4VirtualClassroomWeek2Retention(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(outDir, "vc_week2_d12.json"), b, 0o600); err != nil {
 			t.Fatal(err)
 		}
+	}
+}
+
+func TestGrade4VCPureSolveTriangleTypesExhaustive(t *testing.T) {
+	t.Setenv("MATHUA_GRADE4", "1")
+	reg := generator.NewRegistry()
+	geometry.Register(reg)
+	// Exact prompt reproduced in QA on D12 Learner 3.
+	exactQ := "A triangle has side lengths 5 in, 8 in and 11 in. How is it classified by its side lengths?\nA) Isosceles triangle\nB) Scalene triangle\nC) Equilateral triangle\nD) Right triangle"
+	got, ok := vc2x2PureSolve("geo.triangle.types", exactQ)
+	if !ok || got != "B" {
+		t.Fatalf("expected B for exact QA triangle side-lengths prompt, got %q ok=%v", got, ok)
+	}
+	seenStems := make(map[string]bool)
+	for i := 0; i < 200; i++ {
+		p, err := reg.GenerateContext("geo.triangle.types", generator.GeneratorContext{Seed: int64(71000 + i), KPOrdinal: i % 3, Grade4: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		stem := strings.SplitN(p.Question, "\n", 2)[0]
+		seenStems[stem] = true
+		ans, ok := vc2x2PureSolve("geo.triangle.types", p.Question)
+		if !ok {
+			t.Fatalf("seed %d failed pure solve on geo.triangle.types: ok=false, want %q\n%s", i, p.Answer, p.Question)
+		}
+		matched := strings.EqualFold(ans, strings.TrimSpace(p.Answer))
+		if !matched {
+			for _, om := range vcNativeOptionRe.FindAllStringSubmatch(p.Question, -1) {
+				if strings.EqualFold(om[1], ans) && strings.EqualFold(strings.TrimSpace(om[2]), strings.TrimSpace(p.Answer)) {
+					matched = true
+					break
+				}
+			}
+		}
+		if !matched {
+			t.Fatalf("seed %d wrong pure solve on geo.triangle.types: got %q, want %q\n%s", i, ans, p.Answer, p.Question)
+		}
+	}
+	if len(seenStems) < 12 {
+		t.Fatalf("expected all 12 geo.triangle.types templates to be exercised, saw %d", len(seenStems))
 	}
 }
