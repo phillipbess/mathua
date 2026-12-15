@@ -2197,6 +2197,36 @@ func TestGrade4SweepSliceAExperienceAndGrader(t *testing.T) {
 	if res := eng.GradeAnswerForQuestion("prealg.measure.convert", "Convert 2 ft 7 in to inches. (enter a number)", "31", "31 in."); !res.Correct {
 		t.Fatalf("prealg.measure.convert must accept '31 in.': %+v", res)
 	}
+	// Lone currency sign on physical measurements must earn no credit, while bare numbers, matching units and paired math wrappers stay accepted.
+	for _, tc := range []struct {
+		cid, q, exp, ans string
+		want             bool
+	}{
+		{"prealg.measure.convert", "Convert 5 km 5 m to meters. (enter a number)", "5005", "$5005", false},
+		{"prealg.measure.convert", "Convert 5 km 5 m to meters. (enter a number)", "5005", "$5,005", false},
+		{"prealg.measure.convert", "Convert 5 km 5 m to meters. (enter a number)", "5005", "$5005 m", false},
+		{"prealg.measure.convert", "Convert 5 km 5 m to meters. (enter a number)", "5005", `\$5005`, false},
+		{"prealg.measure.convert", "Convert 5 km 5 m to meters. (enter a number)", "5005", "5005$", false},
+		{"prealg.measure.convert", "Convert 5 km 5 m to meters. (enter a number)", "5005", "$5005$$", false},
+		{"prealg.measure.convert", "Convert 5 km 5 m to meters. (enter a number)", "5005", "5005", true},
+		{"prealg.measure.convert", "Convert 5 km 5 m to meters. (enter a number)", "5005", "5005 meters", true},
+		{"prealg.measure.convert", "Convert 5 km 5 m to meters. (enter a number)", "5005", "$5005$", true},
+		{"prealg.measure.convert", "Convert 5 km 5 m to meters. (enter a number)", "5005", "$$5005$$", true},
+		{"prealg.measure.convert", "Convert 5 km 5 m to meters. (enter a number)", "5005", `\(5005\)`, true},
+		{"stat.data.line_plot", "The line plot shows ribbon lengths in inches. What is the total length in inches?", "5 1/2", "$5 1/2", false},
+		{"stat.data.line_plot", "The line plot shows ribbon lengths in inches. What is the total length in inches?", "5 1/2", "$5 1/2 inches", false},
+		{"stat.data.line_plot", "The line plot shows ribbon lengths in inches. What is the total length in inches?", "5 1/2", "$11/2", false},
+		{"stat.data.line_plot", "The line plot shows ribbon lengths in inches. What is the total length in inches?", "5 1/2", "$5 1/2$", true},
+		{"stat.data.line_plot", "The line plot shows ribbon lengths in inches. What is the total length in inches?", "5 1/2", `$\frac{11}{2}$`, true},
+		{"geo.basic.angle_measure", "Use the protractor to measure the angle shown, in degrees. [protractor:25,70]", "45", "$45", false},
+		{"geo.basic.angle_measure", "Use the protractor to measure the angle shown, in degrees. [protractor:25,70]", "45", "$45°", false},
+		{"geo.basic.angle_measure", "Use the protractor to measure the angle shown, in degrees. [protractor:25,70]", "45", `$45^{\circ}$`, true},
+	} {
+		res := eng.GradeAnswerForQuestion(tc.cid, tc.q, tc.exp, tc.ans)
+		if res.Correct != tc.want {
+			t.Fatalf("%s %q -> got correct=%v want %v (%+v)", tc.cid, tc.ans, res.Correct, tc.want, res)
+		}
+	}
 	if res := eng.GradeAnswerForQuestion("geo.basic.angle_measure", "Use the protractor to measure the angle shown, in degrees. [protractor:25,70]", "45", `45^{\circ}`); !res.Correct {
 		t.Fatalf("geo.basic.angle_measure must accept MathLive 45^{\\circ}: %+v", res)
 	}

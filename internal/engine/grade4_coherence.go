@@ -128,15 +128,26 @@ func g4Round100(n int) int {
 	return ((n + 50) / 100) * 100
 }
 
-// g4CleanMath strips outer math delimiters and normalizes MathLive \frac{a}{b}
-// into a/b so form checks work identically for typed text and MathLive output.
+// g4CleanMath strips paired outer math delimiters and normalizes MathLive
+// \frac{a}{b} into a/b so form checks work identically for typed text and
+// MathLive output without stripping an unpaired leading currency sign ("$5005").
 func g4CleanMath(s string) string {
 	s = strings.TrimSpace(s)
-	s = strings.TrimPrefix(s, `\(`)
-	s = strings.TrimSuffix(s, `\)`)
-	s = strings.TrimPrefix(s, `\[`)
-	s = strings.TrimSuffix(s, `\]`)
-	s = strings.Trim(s, "$")
+	for {
+		switch {
+		case len(s) >= 4 && strings.HasPrefix(s, "$$") && strings.HasSuffix(s, "$$"):
+			s = strings.TrimSpace(s[2 : len(s)-2])
+		case len(s) >= 2 && strings.HasPrefix(s, "$") && strings.HasSuffix(s, "$"):
+			s = strings.TrimSpace(s[1 : len(s)-1])
+		case len(s) >= 4 && strings.HasPrefix(s, `\(`) && strings.HasSuffix(s, `\)`):
+			s = strings.TrimSpace(s[2 : len(s)-2])
+		case len(s) >= 4 && strings.HasPrefix(s, `\[`) && strings.HasSuffix(s, `\]`):
+			s = strings.TrimSpace(s[2 : len(s)-2])
+		default:
+			goto unwrapped
+		}
+	}
+unwrapped:
 	s = strings.ReplaceAll(s, `\ `, " ")
 	s = strings.ReplaceAll(s, `\,`, " ")
 	s = strings.ReplaceAll(s, `^{\circ}`, "°")
