@@ -55,6 +55,21 @@ func grade4TopicItemKey(question string) string {
 	return strings.Join(fields, " ")
 }
 
+// grade4IsBinaryChoiceItem reports whether an independent item has only two
+// response options (for example Even/Odd, Yes/No or < vs >), where two lucky
+// answers happen 25% of the time by chance and require three fresh successes.
+func grade4IsBinaryChoiceItem(conceptID, question string) bool {
+	if conceptID == "arith.factor.even_odd" || conceptID == "frac.ops.compare" {
+		return true
+	}
+	opts := generator.ChoiceOptions(question)
+	if len(opts) == 2 {
+		return true
+	}
+	low := strings.ToLower(question)
+	return strings.Contains(low, "< or >") || strings.Contains(low, "even or odd") || strings.Contains(low, "yes or no")
+}
+
 func grade4TopicCoverage(history []storage.AttemptEntry, now time.Time) []reviewedTopicSummary {
 	out := make([]reviewedTopicSummary, 0, len(grade4ReviewedTopicOrder))
 	for _, topic := range grade4ReviewedTopicOrder {
@@ -126,6 +141,7 @@ func grade4TopicCoverage(history []storage.AttemptEntry, now time.Time) []review
 			recentStreak := len(indep) - streakStart
 			row.RecentStreak = recentStreak
 			freshInStreak := 0
+			freshNonBinary := 0
 			var earliestFresh time.Time
 			delayedFresh := false
 			for _, item := range indep[streakStart:] {
@@ -133,6 +149,9 @@ func grade4TopicCoverage(history []storage.AttemptEntry, now time.Time) []review
 					continue
 				}
 				freshInStreak++
+				if !grade4IsBinaryChoiceItem(topic.id, item.entry.Question) {
+					freshNonBinary++
+				}
 				ts := item.entry.Timestamp
 				if !ts.IsZero() {
 					if earliestFresh.IsZero() {
@@ -142,6 +161,13 @@ func grade4TopicCoverage(history []storage.AttemptEntry, now time.Time) []review
 					}
 				}
 			}
+			// Require either 2 fresh non-binary successes or 3 total fresh successes so
+			// two 50/50 guesses (or 1 non-binary + 1 lucky 50/50 guess on a mixed topic
+			// like frac.basics.concept) cannot manufacture "demonstrated" or "retained".
+			requiredFresh := 2
+			if freshNonBinary < 2 {
+				requiredFresh = 3
+			}
 			switch {
 			case !latest.Correct:
 				row.Status = "needs_check"
@@ -149,7 +175,7 @@ func grade4TopicCoverage(history []storage.AttemptEntry, now time.Time) []review
 				row.Status = "early_check"
 			case recentStreak < 2 || row.Correct*4 < row.Independent*3:
 				row.Status = "mixed"
-			case freshInStreak < 2:
+			case freshInStreak < requiredFresh:
 				row.Status = "limited"
 			case delayedFresh:
 				row.Status = "retained"
@@ -809,6 +835,17 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 					"Compute the exact quotient by place-value chunks and check by multiplying back",
 				},
 				WorkedExample: "Splitting **$1{,}525$ life jackets** equally across **$5$ boats** calls for division: **$1{,}525 \\div 5$**.\n- Estimate first: $300 \\times 5 = 1{,}500$, so each boat gets just over $300$ jackets.\n- Take out chunks: $300$ groups of $5$ ($1{,}500$) leaves $25$; $25 < 50$ gives **$0$ tens**; $5$ groups of $5$ ($25$) leaves $0$.\n- Total: $300 + 0 + 5 = \\mathbf{305}$ life jackets per boat (check: $305 \\times 5 = 1{,}525$).",
+				Assets: []lessons.Asset{},
+			},
+			{
+				Label:       "Divide three- and four-digit numbers with remainders",
+				Section:     "Divide three- and four-digit numbers with remainders",
+				ThinkPrompt: "In 1,219 ÷ 4, after taking out 1,200 (300 groups of 4), 19 remains. When dividing by 4, can the remainder ever be 4 or larger? What quotient and remainder do you expect?",
+				Subgoals: []string{
+					"Take out place-value chunks until what is left is smaller than the divisor",
+					"Write the quotient and remainder using R and check with quotient × divisor + remainder = dividend",
+				},
+				WorkedExample: "Use the same place-value chunks, then keep whatever is smaller than the divisor as the **remainder**:\n\n1. **Zero in the quotient with a remainder ($1{,}219 \\div 4$):**\n   - Hundreds: $300$ groups of $4$ ($1{,}200$), leaving $19$.\n   - Tens: $19 < 40$, so **$0$ tens**.\n   - Ones: $4$ groups of $4$ ($16$), leaving **$3$** ($3 < 4$, so no more full groups fit).\n   - Combine: **$304\\text{ R }3$** (check: $304 \\times 4 + 3 = 1{,}216 + 3 = 1{,}219$).\n\n2. **Three-digit dividend with a remainder ($539 \\div 4$):** $100 \\times 4 = 400$ (leaves $139$), $30 \\times 4 = 120$ (leaves $19$), $4 \\times 4 = 16$ (leaves $3 < 4$), giving **$134\\text{ R }3$** (check: $134 \\times 4 + 3 = 539$).",
 				Assets: []lessons.Asset{},
 			},
 		},

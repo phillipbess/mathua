@@ -191,7 +191,7 @@ func (s *Server) recoverQuizAnswer(sess *quiz.Session) (bool, error) {
 	if sess.Lantern != nil {
 		return false, s.serveLanternForm(sess)
 	}
-	if _, _, err := q.NextQuestion(sess); err != nil {
+	if _, _, err := s.nextDistinctQuizQuestion(q, sess); err != nil {
 		return false, err
 	}
 	rotateQuizWork(sess)

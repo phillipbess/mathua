@@ -1043,7 +1043,8 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
           const locked = qe.feedback !== null
           const blocked = qe.blockedPrerequisiteIds !== undefined
           const hasChoices = parseChoices(qe.q.question) !== null
-          const familyWholeNumber = family && !hasChoices && format.inputMode === 'numeric' && !conceptId.startsWith('frac.') && !conceptId.startsWith('arith.dec.') && !conceptId.startsWith('arith.money.')
+          const isDivRemainder = family && conceptId === 'arith.div.long' && /quotient and remainder/i.test(qe.q.question)
+          const familyWholeNumber = family && !hasChoices && !isDivRemainder && format.inputMode === 'numeric' && !conceptId.startsWith('frac.') && !conceptId.startsWith('arith.dec.') && !conceptId.startsWith('arith.money.')
           return (
             <div key={qe.key} ref={qe.key === lastEntryKey ? questionCardRef : undefined} className={`clear-of-tabs border bg-mathua-surface p-6 ${qe.feedback?.correct ? 'border-mathua-green-faint' : qe.feedback ? 'border-mathua-red-faint' : 'border-mathua-border'}`}>
               <KatexContent className="text-sm text-mathua-primary font-mono whitespace-pre-wrap">{stemWithoutChoices(qe.q.question)}</KatexContent>
@@ -1097,16 +1098,16 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
                     conceptId={conceptId}
                     disabled={qe.checking}
                     status={qe.feedback ? (qe.feedback.correct ? 'correct' : 'incorrect') : 'default'}
-                    nativeNumber={familyWholeNumber}
+                    nativeNumber={familyWholeNumber || isDivRemainder}
                     showPalette={!family}
-                    inputMode={format.inputMode}
+                    inputMode={isDivRemainder ? 'text' : format.inputMode}
                     placeholder="Your answer"
                     className="sm:flex-1"
                   />
                   <button type="submit" disabled={qe.checking || !qe.answer.trim()} className="border border-mathua-blue text-mathua-blue hover:bg-mathua-blue-faint px-6 h-12 text-sm font-mono disabled:opacity-50 w-auto self-end sm:self-auto shrink-0">Check</button>
                 </form>
               )}
-              {!locked && !blocked && <p className="mt-2 font-mono text-[11px] text-mathua-muted">{hasChoices ? 'Tap an option or type its letter.' : family && conceptId === 'frac.ops.compare' ? 'Enter > or <.' : family && conceptId === 'frac.mixed.add' ? 'Write an exact whole as a whole number; otherwise write a mixed number.' : family && conceptId === 'frac.mixed.sub' ? 'Write an exact whole as a whole number. Otherwise use a proper fraction below 1 or a mixed number above 1.' : familyWholeNumber ? 'Enter one whole number.' : format.hint}</p>}
+              {!locked && !blocked && <p className="mt-2 font-mono text-[11px] text-mathua-muted">{hasChoices ? 'Tap an option or type its letter.' : isDivRemainder ? 'Write the quotient, the letter R and the remainder.' : family && conceptId === 'frac.ops.compare' ? 'Enter > or <.' : family && conceptId === 'frac.mixed.add' ? 'Write an exact whole as a whole number; otherwise write a mixed number.' : family && conceptId === 'frac.mixed.sub' ? 'Write an exact whole as a whole number. Otherwise use a proper fraction below 1 or a mixed number above 1.' : familyWholeNumber ? 'Enter one whole number.' : format.hint}</p>}
               {!locked && qe.error && <p role="alert" className="mt-2 font-mono text-xs text-red-400">{qe.error}</p>}
               {blocked && (
                 <div>

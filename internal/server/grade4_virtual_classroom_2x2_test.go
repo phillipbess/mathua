@@ -57,6 +57,14 @@ var (
 	vc2x2TotalExprRe = regexp.MustCompile(`has (\d+) [a-z]+ [a-z]+ plus (\d+) [a-z]+ with (\d+) [a-z]+ in each`)
 	vc2x2TimeBackRe  = regexp.MustCompile(`(?:finishes|ends) at (\d{1,2}):(\d{2}) (a\.m\.|p\.m\.) after lasting (\d+) minutes`)
 	vc2x2TimeFwdRe   = regexp.MustCompile(`(?:starts|leaves|begins) at (\d{1,2}):(\d{2}) (a\.m\.|p\.m\.) and (?:the [a-z]+ )?lasts (\d+) minutes`)
+	vc2x2DivRemRe    = regexp.MustCompile(`divide\s+(\d+)\s+by\s+(\d+)\.\s+write the quotient and remainder`)
+	vc2x2DivByListRe = regexp.MustCompile(`how many of these numbers are divisible by (\d+):\s*([^?]+)\?`)
+	vc2x2Div9MidRe   = regexp.MustCompile(`three-digit number (\d)_(\d) is divisible by 9`)
+	vc2x2PlaceValRe  = regexp.MustCompile(`in the number (\d+) what is the value of the digit in the ([a-z-]+) place`)
+	vc2x2WholeMilRe  = regexp.MustCompile(`how many whole millions are in (\d+)`)
+	vc2x2ThousPerRe  = regexp.MustCompile(`in the number (\d+) how many thousands are shown in the thousands period`)
+	vc2x2EvenOddOpRe = regexp.MustCompile(`\bis\s+(?:the sum\s+)?(\d+)\s*([+x×])\s*(\d+)\s+even or odd\?`)
+	vc2x2ProtractRe  = regexp.MustCompile(`points to (\d+) degrees and the other ray points to (\d+) degrees`)
 )
 
 // vc2x2PureSolve extends vcPureSolve strictly from visible prompt text (zero
@@ -65,6 +73,102 @@ var (
 func vc2x2PureSolve(conceptID, rawQuestion string) (string, bool) {
 	q := strings.ReplaceAll(rawQuestion, ",", "")
 	low := strings.ToLower(strings.TrimSpace(q))
+
+	// 3- or 4-digit division with remainder ("Divide 539 by 4. Write the quotient and remainder...").
+	if m := vc2x2DivRemRe.FindStringSubmatch(low); m != nil {
+		a, e1 := strconv.Atoi(m[1])
+		b, e2 := strconv.Atoi(m[2])
+		if e1 == nil && e2 == nil && b > 0 && a%b != 0 {
+			return fmt.Sprintf("%d R %d", a/b, a%b), true
+		}
+	}
+
+	// Divisibility count ("How many of these numbers are divisible by K: ...?").
+	if m := vc2x2DivByListRe.FindStringSubmatch(low); m != nil {
+		d, errD := strconv.Atoi(m[1])
+		if errD == nil && d > 0 {
+			cnt := 0
+			for _, ns := range vcNativeDigitsRe.FindAllString(m[2], -1) {
+				if v, errV := strconv.Atoi(ns); errV == nil && v%d == 0 {
+					cnt++
+				}
+			}
+			return strconv.Itoa(cnt), true
+		}
+	}
+	if m := vc2x2Div9MidRe.FindStringSubmatch(low); m != nil {
+		a, _ := strconv.Atoi(m[1])
+		c, _ := strconv.Atoi(m[2])
+		d := (9 - (a+c)%9) % 9
+		return strconv.Itoa(d), true
+	}
+
+	// Protractor & additive angle measure (KP 1, 2, 3).
+	if m := vc2x2ProtractRe.FindStringSubmatch(low); m != nil {
+		a, e1 := strconv.Atoi(m[1])
+		b, e2 := strconv.Atoi(m[2])
+		if e1 == nil && e2 == nil {
+			diff := b - a
+			if diff < 0 {
+				diff = -diff
+			}
+			return strconv.Itoa(diff), true
+		}
+	}
+	if conceptID == "geo.basic.angle_measure" {
+		if strings.Contains(low, "combined angle") {
+			degs := vc2x2DegRe.FindAllStringSubmatch(low, -1)
+			if len(degs) >= 2 {
+				a, _ := strconv.Atoi(degs[0][1])
+				b, _ := strconv.Atoi(degs[1][1])
+				return strconv.Itoa(a + b), true
+			}
+		}
+		if strings.Contains(low, "other part") {
+			degs := vc2x2DegRe.FindAllStringSubmatch(low, -1)
+			if len(degs) >= 2 {
+				a, _ := strconv.Atoi(degs[0][1])
+				b, _ := strconv.Atoi(degs[1][1])
+				if b > a {
+					a, b = b, a
+				}
+				return strconv.Itoa(a - b), true
+			}
+			if len(degs) == 1 {
+				p, _ := strconv.Atoi(degs[0][1])
+				if strings.Contains(low, "straight") {
+					return strconv.Itoa(180 - p), true
+				}
+				if strings.Contains(low, "right") {
+					return strconv.Itoa(90 - p), true
+				}
+			}
+		}
+	}
+
+	// Place value to millions ("value of the digit in the <place> place", whole millions, thousands period).
+	if m := vc2x2PlaceValRe.FindStringSubmatch(low); m != nil {
+		n, errN := strconv.Atoi(m[1])
+		places := map[string]int{
+			"ones": 1, "tens": 10, "hundreds": 100, "thousands": 1000,
+			"ten-thousands": 10000, "hundred-thousands": 100000, "millions": 1000000,
+		}
+		if errN == nil {
+			if place, ok := places[m[2]]; ok {
+				return strconv.Itoa(((n / place) % 10) * place), true
+			}
+		}
+	}
+	if m := vc2x2WholeMilRe.FindStringSubmatch(low); m != nil {
+		if n, errN := strconv.Atoi(m[1]); errN == nil {
+			return strconv.Itoa(n / 1000000), true
+		}
+	}
+	if m := vc2x2ThousPerRe.FindStringSubmatch(low); m != nil {
+		if n, errN := strconv.Atoi(m[1]); errN == nil {
+			return strconv.Itoa((n / 1000) % 1000), true
+		}
+	}
 
 	// Same-denominator fraction addition/subtraction ("\frac{a}{d} + \frac{b}{d}").
 	if m := vc2x2FracAddSub.FindStringSubmatch(q); m != nil {
@@ -257,8 +361,9 @@ func vc2x2PureSolve(conceptID, rawQuestion string) (string, bool) {
 		}
 	}
 
-	// "How many of these numbers are prime: ..."
-	if strings.Contains(low, "how many of these numbers are prime") {
+	// "How many of these numbers are prime / composite: ..."
+	if strings.Contains(low, "how many of these numbers are prime") || strings.Contains(low, "how many of these numbers are composite") {
+		wantComp := strings.Contains(low, "composite")
 		nums := vcNativeDigitsRe.FindAllString(low, -1)
 		if len(nums) > 0 {
 			isPrime := func(n int) bool {
@@ -274,8 +379,14 @@ func vc2x2PureSolve(conceptID, rawQuestion string) (string, bool) {
 			}
 			cnt := 0
 			for _, ns := range nums {
-				if n, err := strconv.Atoi(ns); err == nil && isPrime(n) {
-					cnt++
+				if n, err := strconv.Atoi(ns); err == nil {
+					if wantComp {
+						if n > 1 && !isPrime(n) {
+							cnt++
+						}
+					} else if isPrime(n) {
+						cnt++
+					}
 				}
 			}
 			return strconv.Itoa(cnt), true
@@ -304,6 +415,25 @@ func vc2x2PureSolve(conceptID, rawQuestion string) (string, bool) {
 
 	// Multiple-choice helpers for factors, place-value tens and points/lines.
 	if strings.Contains(q, "\nA)") || strings.Contains(q, "\n\nA)") {
+		if m := vc2x2EvenOddOpRe.FindStringSubmatch(low); m != nil {
+			a, e1 := strconv.Atoi(m[1])
+			b, e2 := strconv.Atoi(m[3])
+			if e1 == nil && e2 == nil {
+				res := a + b
+				if m[2] == "x" || m[2] == "×" {
+					res = a * b
+				}
+				want := "even"
+				if res%2 != 0 {
+					want = "odd"
+				}
+				for _, om := range vcNativeOptionRe.FindAllStringSubmatch(q, -1) {
+					if strings.EqualFold(strings.TrimSpace(om[2]), want) {
+						return om[1], true
+					}
+				}
+			}
+		}
 		if m := vc2x2FacNotMulRe.FindStringSubmatch(low); m != nil {
 			n, err := strconv.Atoi(m[1])
 			if err == nil && n > 0 {
@@ -454,6 +584,201 @@ func vc2x2PureSolve(conceptID, rawQuestion string) (string, bool) {
 							return om[1], true
 						}
 					}
+				}
+			}
+		}
+		if conceptID == "geo.triangle.types" {
+			pickOpt := func(sub string) (string, bool) {
+				for _, om := range vcNativeOptionRe.FindAllStringSubmatch(q, -1) {
+					if strings.Contains(strings.ToLower(strings.TrimSpace(om[2])), sub) {
+						return om[1], true
+					}
+				}
+				return "", false
+			}
+			if strings.Contains(low, "by its angles") {
+				degs := vc2x2DegRe.FindAllStringSubmatch(low, -1)
+				if len(degs) >= 3 {
+					maxA := 0
+					has90 := false
+					for _, dm := range degs[:3] {
+						v, _ := strconv.Atoi(dm[1])
+						if v > maxA {
+							maxA = v
+						}
+						if v == 90 {
+							has90 = true
+						}
+					}
+					want := "acute"
+					if has90 {
+						want = "right"
+					} else if maxA > 90 {
+						want = "obtuse"
+					}
+					if l, ok := pickOpt(want); ok {
+						return l, true
+					}
+				}
+			}
+			if strings.Contains(low, "by its sides") || strings.Contains(low, "by side lengths") {
+				stem := strings.SplitN(low, "\na)", 2)[0]
+				nums := vcNativeDigitsRe.FindAllString(stem, -1)
+				if len(nums) >= 3 {
+					a, _ := strconv.Atoi(nums[0])
+					b, _ := strconv.Atoi(nums[1])
+					c, _ := strconv.Atoi(nums[2])
+					want := "scalene"
+					if a == b && b == c {
+						want = "equilateral"
+					} else if a == b || b == c || a == c {
+						want = "isosceles"
+					}
+					if l, ok := pickOpt(want); ok {
+						return l, true
+					}
+				}
+			}
+		}
+		if conceptID == "geo.quad.types" {
+			stem := strings.SplitN(low, "\n", 2)[0]
+			pickOpt := func(sub string) (string, bool) {
+				for _, om := range vcNativeOptionRe.FindAllStringSubmatch(q, -1) {
+					if strings.Contains(strings.ToLower(strings.TrimSpace(om[2])), sub) {
+						return om[1], true
+					}
+				}
+				return "", false
+			}
+			switch {
+			case strings.Contains(stem, "exactly one pair of parallel"):
+				if l, ok := pickOpt("trapezoid"); ok {
+					return l, true
+				}
+			case strings.Contains(stem, "4 equal sides") && strings.Contains(stem, "4 right"):
+				if l, ok := pickOpt("square"); ok {
+					return l, true
+				}
+			case strings.Contains(stem, "still equal") && strings.Contains(stem, "still 90"):
+				if l, ok := pickOpt("still a square"); ok {
+					return l, true
+				}
+			case strings.Contains(stem, "4 right angles") && strings.Contains(stem, "opposite sides"):
+				if l, ok := pickOpt("rectangle"); ok {
+					return l, true
+				}
+			case strings.Contains(stem, "4 equal sides") && strings.Contains(stem, "120"):
+				if l, ok := pickOpt("rhombus"); ok {
+					return l, true
+				}
+			case strings.Contains(stem, "two pairs of parallel sides") && strings.Contains(stem, "no right angles"):
+				if l, ok := pickOpt("parallelogram"); ok {
+					return l, true
+				}
+			case strings.Contains(stem, "about squares and rectangles"):
+				if l, ok := pickOpt("every square is also a rectangle"); ok {
+					return l, true
+				}
+			case strings.Contains(stem, "count as a rhombus"):
+				if l, ok := pickOpt("all four sides of a square have equal length"); ok {
+					return l, true
+				}
+			case strings.Contains(stem, "perpendicular adjacent sides"):
+				if l, ok := pickOpt("rectangle"); ok {
+					return l, true
+				}
+			case strings.Contains(stem, "shared by every rectangle"):
+				if l, ok := pickOpt("two pairs of parallel opposite sides"); ok {
+					return l, true
+				}
+			case strings.Contains(stem, "is every rectangle also a square"):
+				if l, ok := pickOpt("adjacent sides do not have to be equal"); ok {
+					return l, true
+				}
+			case strings.Contains(stem, "is every rhombus also a square"):
+				if l, ok := pickOpt("slanted angles"); ok {
+					return l, true
+				}
+			case strings.Contains(stem, "must its opposite sides still be parallel"):
+				if l, ok := pickOpt("belongs to the parallelogram family"); ok {
+					return l, true
+				}
+			}
+		}
+		if strings.Contains(low, "which number in this list is composite") {
+			isComp := func(n int) bool {
+				if n < 4 {
+					return false
+				}
+				for d := 2; d*d <= n; d++ {
+					if n%d == 0 {
+						return true
+					}
+				}
+				return false
+			}
+			for _, om := range vcNativeOptionRe.FindAllStringSubmatch(q, -1) {
+				if v, verr := strconv.Atoi(strings.TrimSpace(om[2])); verr == nil && isComp(v) {
+					return om[1], true
+				}
+			}
+		}
+		if strings.Contains(low, "only composite numbers") {
+			isComp := func(n int) bool {
+				if n < 4 {
+					return false
+				}
+				for d := 2; d*d <= n; d++ {
+					if n%d == 0 {
+						return true
+					}
+				}
+				return false
+			}
+			for _, om := range vcNativeOptionRe.FindAllStringSubmatch(q, -1) {
+				nums := vcNativeDigitsRe.FindAllString(om[2], -1)
+				if len(nums) >= 2 {
+					allComp := true
+					for _, ns := range nums {
+						if v, verr := strconv.Atoi(ns); verr != nil || !isComp(v) {
+							allComp = false
+							break
+						}
+					}
+					if allComp {
+						return om[1], true
+					}
+				}
+			}
+		}
+		if conceptID == "arith.factor.composite" && strings.Contains(low, "is ") && strings.Contains(low, "prime or composite") {
+			if nm := regexp.MustCompile(`is (\d+) prime or composite`).FindStringSubmatch(low); nm != nil {
+				n, _ := strconv.Atoi(nm[1])
+				for _, om := range vcNativeOptionRe.FindAllStringSubmatch(q, -1) {
+					ol := strings.ToLower(om[2])
+					if fm := regexp.MustCompile(`(\d+)\s*x\s*(\d+)`).FindStringSubmatch(ol); fm != nil {
+						f1, _ := strconv.Atoi(fm[1])
+						f2, _ := strconv.Atoi(fm[2])
+						if f1 > 1 && f2 > 1 && f1*f2 == n {
+							return om[1], true
+						}
+					}
+				}
+			}
+		}
+		if conceptID == "arith.factor.composite" && strings.Contains(low, "what does that prove") && strings.Contains(low, "larger than") {
+			for _, om := range vcNativeOptionRe.FindAllStringSubmatch(q, -1) {
+				ol := strings.ToLower(om[2])
+				if strings.Contains(ol, "is prime") && strings.Contains(ol, "only the factors") {
+					return om[1], true
+				}
+			}
+		}
+		if conceptID == "arith.factor.composite" && strings.Contains(low, "stop checking") {
+			for _, om := range vcNativeOptionRe.FindAllStringSubmatch(q, -1) {
+				ol := strings.ToLower(om[2])
+				if strings.Contains(ol, "prime") && strings.Contains(ol, "larger") {
+					return om[1], true
 				}
 			}
 		}
@@ -1089,6 +1414,7 @@ func vcStructuralMisconception(conceptID, question, correctAns string, careless 
 type vc2x2Config struct {
 	Code            string   `json:"code"`
 	Label           string   `json:"label"`
+	Days            int      `json:"days,omitempty"` // 0 defaults to 5 school days
 	MaxTasksPerDay  int      `json:"max_tasks_per_day"`
 	DailyItemBudget int      `json:"daily_item_budget"` // 0 = task-count capped only (Experiments A/C)
 	PlacementGoals  []string `json:"placement_goals"`
@@ -1102,7 +1428,7 @@ type vc2x2LearnerMetrics struct {
 	PostDiagItems               int            `json:"post_diag_items"`
 	TotalSubmittedItems         int            `json:"total_submitted_items"`
 	EarnedXP                    int            `json:"earned_xp"`
-	SubByDay                    [5]int         `json:"submissions_by_day"`
+	SubByDay                    []int          `json:"submissions_by_day"`
 	LessonsCompleted            int            `json:"lessons_completed"`
 	QuizzesCompleted            int            `json:"quizzes_completed"`
 	ReviewsCompleted            int            `json:"reviews_completed"`
@@ -1126,7 +1452,10 @@ type vc2x2LearnerMetrics struct {
 	ReportNextConsistent        bool           `json:"report_next_consistent"`
 	ReportZeroInflatedStatus    bool           `json:"report_zero_inflated_status"`
 	DemonstratedOrRetainedCount int            `json:"demonstrated_or_retained_count"`
+	RetainedCount               int            `json:"retained_count"`
 	ReportedDemonstrated        []string       `json:"reported_demonstrated_topics"`
+	ReportedRetained            []string       `json:"reported_retained_topics"`
+	MaxReviewDueDays            float64        `json:"max_review_due_days"`
 	WeeklyNext                  string         `json:"weekly_next"`
 }
 
@@ -1198,8 +1527,15 @@ func runVC2x2Experiment(t *testing.T, cfg vc2x2Config, outDir string) vc2x2Exper
 		ids[i] = restartIdentity{ID: id, Token: tok}
 	}
 
+	totalDays := cfg.Days
+	if totalDays <= 0 {
+		totalDays = 5
+	}
 	diagProbes := make([]int, len(specs))
-	subByDay := make([][5]int, len(specs))
+	subByDay := make([][]int, len(specs))
+	for i := range subByDay {
+		subByDay[i] = make([]int, totalDays)
+	}
 	totalPostDiagItems := make([]int, len(specs))
 	lessonsCompleted := make([]int, len(specs))
 	quizzesCompleted := make([]int, len(specs))
@@ -1411,8 +1747,8 @@ func runVC2x2Experiment(t *testing.T, cfg vc2x2Config, outDir string) vc2x2Exper
 				continue
 			}
 
-			// 2. Native Review session.
-			if famResume == "review" || nextKind == "review" {
+			// 2. Native Review session (defer if a saved quiz bookmark must resume first).
+			if famResume == "review" || (famResume == "" && nextKind == "review") {
 				if famWaiting {
 					break
 				}
@@ -1708,8 +2044,8 @@ func runVC2x2Experiment(t *testing.T, cfg vc2x2Config, outDir string) vc2x2Exper
 		}
 	}
 
-	// Simulate Days 1-5 with Day 2->3 SQLite server reboot.
-	for day := 1; day <= 5; day++ {
+	// Simulate Days 1..totalDays with Day 2->3 SQLite server reboot.
+	for day := 1; day <= totalDays; day++ {
 		for idx := range specs {
 			runOneDay(idx, day)
 		}
@@ -1720,7 +2056,7 @@ func runVC2x2Experiment(t *testing.T, cfg vc2x2Config, outDir string) vc2x2Exper
 			shiftHouseholdDays(t, dbPath, 24*time.Hour)
 			h = openVCHost(t, dbPath)
 			drainEffects()
-		} else if day < 5 {
+		} else if day < totalDays {
 			shiftHouseholdDays(t, dbPath, 24*time.Hour)
 		}
 	}
@@ -1798,9 +2134,20 @@ func runVC2x2Experiment(t *testing.T, cfg vc2x2Config, outDir string) vc2x2Exper
 		d, _ := body["diagnostics"].(map[string]any)
 		pList, _ := d["progress"].([]any)
 		masteredCount := 0
+		maxDueDays := 0.0
+		nowRef := time.Now().UTC()
 		for _, item := range pList {
-			if pm, ok := item.(map[string]any); ok && pm["status"] == "MASTERED" {
-				masteredCount++
+			if pm, ok := item.(map[string]any); ok {
+				if pm["status"] == "MASTERED" {
+					masteredCount++
+				}
+				if dueStr, ok := pm["next_review_due"].(string); ok && dueStr != "" {
+					if dueT, err := time.Parse(time.RFC3339, dueStr); err == nil {
+						if days := dueT.Sub(nowRef).Hours() / 24.0; days > maxDueDays {
+							maxDueDays = days
+						}
+					}
+				}
 			}
 		}
 		rec, _ := d["recommendation"].(map[string]any)
@@ -1820,7 +2167,7 @@ func runVC2x2Experiment(t *testing.T, cfg vc2x2Config, outDir string) vc2x2Exper
 		}
 
 		zeroInflated := true
-		var demoTopics []string
+		var demoTopics, retainedTopics []string
 		if topics, ok := body["topics"].([]any); ok {
 			for _, item := range topics {
 				tm, _ := item.(map[string]any)
@@ -1828,6 +2175,9 @@ func runVC2x2Experiment(t *testing.T, cfg vc2x2Config, outDir string) vc2x2Exper
 				cid, _ := tm["concept_id"].(string)
 				if stStr == "demonstrated" || stStr == "retained" {
 					demoTopics = append(demoTopics, cid)
+					if stStr == "retained" {
+						retainedTopics = append(retainedTopics, cid)
+					}
 					if indQuizRevByConcept[cid] == 0 {
 						zeroInflated = false
 					}
@@ -1835,6 +2185,7 @@ func runVC2x2Experiment(t *testing.T, cfg vc2x2Config, outDir string) vc2x2Exper
 			}
 		}
 		sort.Strings(demoTopics)
+		sort.Strings(retainedTopics)
 
 		var weakInst, weakUnreach []string
 		for wc := range sp.weaknesses {
@@ -1885,7 +2236,10 @@ func runVC2x2Experiment(t *testing.T, cfg vc2x2Config, outDir string) vc2x2Exper
 			ReportNextConsistent:        nextConsistent,
 			ReportZeroInflatedStatus:    zeroInflated,
 			DemonstratedOrRetainedCount: len(demoTopics),
+			RetainedCount:               len(retainedTopics),
 			ReportedDemonstrated:        demoTopics,
+			ReportedRetained:            retainedTopics,
+			MaxReviewDueDays:            maxDueDays,
 			WeeklyNext:                  wnext,
 		}
 	}
@@ -1967,6 +2321,67 @@ func TestGrade4VirtualClassroom2x2Experiments(t *testing.T) {
 			if m.Incomplete || m.UnsupportedCount > 0 {
 				t.Errorf("Exp %s %s incomplete (unsupported=%d): %q", res.Config.Code, m.Alias, m.UnsupportedCount, m.UnsupportedPrompts)
 			}
+			if m.MaxReviewDueDays > 45.0 {
+				t.Errorf("Exp %s %s review due clock exploded: maxDueDays=%.1f", res.Config.Code, m.Alias, m.MaxReviewDueDays)
+			}
+		}
+	}
+}
+
+// TestGrade4VirtualClassroomWeek2Retention runs the combined 4-domain Experiment D
+// profile over 12 simulated school days to verify:
+//   - Zero SM-2 review-clock explosions (every next_review_due stays within FSRS bounds)
+//   - Genuine "demonstrated" outcomes during Week 1-2 via interleaved closed-book checks
+//   - Genuine "retained" outcomes (>= 7 days apart) by Day 12 without relaxing thresholds.
+func TestGrade4VirtualClassroomWeek2Retention(t *testing.T) {
+	outDir := os.Getenv("VIRTUAL_CLASSROOM_WEEK2_OUT")
+	multiDomain := []string{"arith.mult.double", "arith.sub.zeros", "arith.round.thousands", "frac.ops.compare"}
+	cfg := vc2x2Config{
+		Code:            "D12",
+		Label:           "Week 1-2 Longitudinal (12 days, 18 post-diag items/day, 4-domain placement)",
+		Days:            12,
+		MaxTasksPerDay:  12,
+		DailyItemBudget: 18,
+		PlacementGoals:  multiDomain,
+	}
+	res := runVC2x2Experiment(t, cfg, outDir)
+	totalDemo := 0
+	totalRetained := 0
+	for _, m := range res.Learners {
+		t.Logf("  %s %s | incomplete=%v xp=%d lessons=%d quizzes=%d reviews=%d indAll=%d unseenOK=%d repeatPrompt=%d demoOrRet=%d (%v) retained=%d (%v) maxDueDays=%.1f unsup=%d",
+			cfg.Code, m.Alias, m.Incomplete, m.EarnedXP, m.LessonsCompleted, m.QuizzesCompleted, m.ReviewsCompleted,
+			m.IndependentChecks, m.UnseenCorrectIndChecks, m.RepeatedPromptIndChecks,
+			m.DemonstratedOrRetainedCount, m.ReportedDemonstrated, m.RetainedCount, m.ReportedRetained,
+			m.MaxReviewDueDays, m.UnsupportedCount)
+		if m.Incomplete || m.UnsupportedCount > 0 {
+			t.Errorf("%s %s incomplete (unsupported=%d): %q", cfg.Code, m.Alias, m.UnsupportedCount, m.UnsupportedPrompts)
+		}
+		if len(m.Detours) > 0 {
+			t.Errorf("%s %s detours: %v", cfg.Code, m.Alias, m.Detours)
+		}
+		if !m.ReportReopenExactParity || !m.ReportNextConsistent || !m.ReportZeroInflatedStatus {
+			t.Errorf("%s %s report failure: reopenParity=%v nextConsistent=%v zeroInflated=%v",
+				cfg.Code, m.Alias, m.ReportReopenExactParity, m.ReportNextConsistent, m.ReportZeroInflatedStatus)
+		}
+		if m.MaxReviewDueDays > 45.0 {
+			t.Errorf("%s %s review due clock exploded: maxDueDays=%.1f", cfg.Code, m.Alias, m.MaxReviewDueDays)
+		}
+		totalDemo += m.DemonstratedOrRetainedCount
+		totalRetained += m.RetainedCount
+	}
+	if totalDemo == 0 {
+		t.Fatalf("expected genuine demonstrated topics across 12-day Week 1-2 run, got 0")
+	}
+	if totalRetained == 0 {
+		t.Fatalf("expected genuine >=7d retained topics by Day 12, got 0")
+	}
+	if outDir != "" {
+		if err := os.MkdirAll(outDir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		b, _ := json.MarshalIndent(res, "", "  ")
+		if err := os.WriteFile(filepath.Join(outDir, "vc_week2_d12.json"), b, 0o600); err != nil {
+			t.Fatal(err)
 		}
 	}
 }

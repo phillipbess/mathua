@@ -2257,8 +2257,12 @@ func (s *Server) handleLessonConcept(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	kpOrdinal := 0
+	maxKP := 3
+	if s.grade4 {
+		maxKP = 6
+	}
 	if kp := r.URL.Query().Get("kp_ordinal"); kp != "" {
-		if v, err := strconv.Atoi(kp); err == nil && v >= 1 && v <= 3 {
+		if v, err := strconv.Atoi(kp); err == nil && v >= 1 && v <= maxKP {
 			kpOrdinal = v
 		}
 	}
@@ -4654,6 +4658,80 @@ func timedQuizFeedback(correct bool) string {
 // no XP, no mastery writes and no gate to satisfy, so it stays available. That
 // is the existing "guest unlimited retake" behaviour, not a bypass of an
 // identified learner's schedule.
+// grade4InterleaveQuizConcepts arranges a Grade 4 routine quiz of up to
+// quiz.QuizSize items so the top priority non-Lantern concepts receive a
+// second interleaved independent check (never back-to-back) while preserving
+// single-concept quizzes and keeping Lantern's product check single-slot.
+func grade4InterleaveQuizConcepts(picked []*concepts.Concept) []*concepts.Concept {
+	if len(picked) < 2 {
+		return picked
+	}
+	var repeatables []*concepts.Concept
+	for _, c := range picked {
+		if c.ID != quiz.LanternConcept && !quiz.UsesProductEvidence(c) {
+			repeatables = append(repeatables, c)
+		}
+	}
+	if len(repeatables) == 0 {
+		return picked
+	}
+	// Reserve room for up to 2 interleaved confirming checks inside QuizSize (5).
+	maxUnique := quiz.QuizSize
+	if len(picked) >= 3 && len(repeatables) >= 2 {
+		maxUnique = quiz.QuizSize - 2 // [C0, C1, C2, C0, C1]
+	} else if len(picked) >= 2 {
+		maxUnique = min(len(picked), quiz.QuizSize-1)
+	}
+	firstPass := picked
+	if len(firstPass) > maxUnique {
+		firstPass = firstPass[:maxUnique]
+	}
+	out := make([]*concepts.Concept, 0, quiz.QuizSize)
+	out = append(out, firstPass...)
+	for _, c := range firstPass {
+		if len(out) >= quiz.QuizSize {
+			break
+		}
+		if c.ID == quiz.LanternConcept || quiz.UsesProductEvidence(c) {
+			continue
+		}
+		// Never place the same concept back-to-back.
+		if out[len(out)-1].ID == c.ID {
+			continue
+		}
+		out = append(out, c)
+	}
+	return out
+}
+
+// nextDistinctQuizQuestion advances the quiz session and, in Grade 4 mode,
+// redraws up to 12 times if the generated prompt duplicates an earlier attempt
+// for the same concept so interleaved confirming checks are always fresh.
+func (s *Server) nextDistinctQuizQuestion(qEng *quiz.Engine, sess *quiz.Session) (*generator.Problem, string, error) {
+	prob, cid, err := qEng.NextQuestion(sess)
+	if err != nil || prob == nil || cid == "" || !s.grade4 || sess.StudentID == "" || cid == productConcept {
+		return prob, cid, err
+	}
+	seen := map[string]bool{}
+	if history, herr := s.repo.GetAttemptsForStudent(sess.StudentID); herr == nil {
+		for _, a := range history {
+			if a.ConceptID == cid && strings.TrimSpace(a.Question) != "" {
+				seen[grade4TopicItemKey(a.Question)] = true
+			}
+		}
+	}
+	key := grade4TopicItemKey(prob.Question)
+	for tries := 0; tries < 12 && key != "" && seen[key]; tries++ {
+		nextP, nextCID, nextErr := qEng.NextQuestion(sess)
+		if nextErr != nil || nextP == nil || nextCID != cid {
+			break
+		}
+		prob = nextP
+		key = grade4TopicItemKey(prob.Question)
+	}
+	return prob, cid, nil
+}
+
 func (s *Server) handleQuizSession(w http.ResponseWriter, r *http.Request) {
 	// Serialize the family quiz's clue, answer, resume and skip actions.
 	if s.grade4 {
@@ -4796,6 +4874,9 @@ func (s *Server) handleQuizSession(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	qEng := quiz.NewEngine(s.eng.GetDAG(), s.eng.GetGeneratorRegistry())
+	if s.grade4 && studentID != "" {
+		quizConcepts = grade4InterleaveQuizConcepts(quizConcepts)
+	}
 	sess := qEng.Start(quizConcepts)
 	sess.Product = product
 	// PR 1.4: per-concept 80% difficulty target from weakness map.
@@ -4808,7 +4889,7 @@ func (s *Server) handleQuizSession(w http.ResponseWriter, r *http.Request) {
 	sess.StudentID = studentID
 	// Generate before publishing so another request can never observe a
 	// half-built session with no pending question.
-	prob, cid, err := qEng.NextQuestion(sess)
+	prob, cid, err := s.nextDistinctQuizQuestion(qEng, sess)
 	if err != nil {
 		writeError(w, "failed to get quiz question", 500)
 		return
@@ -5110,7 +5191,7 @@ func (s *Server) handleQuizAnswer(w http.ResponseWriter, r *http.Request) {
 		writeAssessmentVerdict(w, verdict)
 		return
 	}
-	prob, cid, err := qEng.NextQuestion(sess)
+	prob, cid, err := s.nextDistinctQuizQuestion(qEng, sess)
 	if err != nil {
 		if durable {
 			s.forgetQuiz(sess)
@@ -5257,7 +5338,7 @@ func (s *Server) handleQuizSkip(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, map[string]interface{}{"done": true, "correct": false, "feedback": "Skipped, no XP awarded.", "xp": 0, "retake_available": s.quizRetakeAvailable(studentID)})
 		return
 	}
-	prob, cid, err := qEng.NextQuestion(sess)
+	prob, cid, err := s.nextDistinctQuizQuestion(qEng, sess)
 	if err != nil {
 		if durable {
 			s.forgetQuiz(sess)

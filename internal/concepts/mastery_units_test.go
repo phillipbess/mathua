@@ -54,6 +54,8 @@ func TestMasteryUnitDraft_CoversEveryConceptExactlyOnce(t *testing.T) {
 // declares. Regeneration at a different width therefore needs no code change, and a hand-edit
 // that quietly moves a concept is caught.
 func TestMasteryUnitFile_MatchesItsOwnDeclaredRule(t *testing.T) {
+	// data/mastery_units.json is generated against the upstream (flag-off) corpus.
+	t.Setenv("MATHUA_GRADE4", "0")
 	dag := testDAG(t)
 	path := filepath.Join("..", "..", MasteryUnitsPath)
 	mu, err := LoadMasteryUnits(path)
@@ -65,6 +67,20 @@ func TestMasteryUnitFile_MatchesItsOwnDeclaredRule(t *testing.T) {
 	}
 	for _, f := range Errors(ValidateMasteryUnits(dag, mu)) {
 		t.Errorf("%s: %s", f.Kind, f.Detail)
+	}
+}
+
+// Under MATHUA_GRADE4=1, the Grade 4 prerequisite overrides still produce a valid,
+// reproducible mastery-unit partition with zero schema or rule errors.
+func TestGrade4MasteryUnitDraft_IsValid(t *testing.T) {
+	t.Setenv("MATHUA_GRADE4", "1")
+	dag := testDAG(t)
+	mu, err := BuildMasteryUnitDraft(dag, 3)
+	if err != nil {
+		t.Fatalf("build Grade 4 mastery unit draft: %v", err)
+	}
+	for _, f := range Errors(ValidateMasteryUnits(dag, mu)) {
+		t.Errorf("Grade 4 draft finding %s: %s", f.Kind, f.Detail)
 	}
 }
 

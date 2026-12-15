@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/chuma-beep/mathua/internal/concepts"
 	"github.com/chuma-beep/mathua/internal/generator"
 	"github.com/chuma-beep/mathua/internal/generator/fractions"
 	"github.com/chuma-beep/mathua/internal/generator/geometry"
@@ -670,7 +671,7 @@ func TestGrade4Slice4DivisionAndMixedFlow(t *testing.T) {
 		cid     string
 		wantKPs int
 	}{
-		{"arith.div.long", 3},
+		{"arith.div.long", 4},
 		{"arith.div.partial_quotients", 3},
 		{"frac.mixed.add", 2},
 		{"frac.mixed.sub", 2},
@@ -704,6 +705,10 @@ func TestGrade4Slice4DivisionAndMixedFlow(t *testing.T) {
 		case "arith.div.long":
 			if !strings.Contains(body.KPs[1].ThinkPrompt, "3,216") || strings.Contains(sec1, "3,216") {
 				t.Fatalf("arith.div.long KP 2 ThinkPrompt spoiled or drifted: %q", body.KPs[1].ThinkPrompt)
+			}
+			prior123 := sec1 + "\n" + body.KPs[1].WorkedExample + "\n" + body.KPs[2].WorkedExample
+			if !strings.Contains(body.KPs[3].ThinkPrompt, "1,219") || strings.Contains(prior123, "1,219") {
+				t.Fatalf("arith.div.long KP 4 ThinkPrompt spoiled or drifted: %q", body.KPs[3].ThinkPrompt)
 			}
 		case "arith.div.partial_quotients":
 			if !strings.Contains(body.KPs[1].ThinkPrompt, "75") || strings.Contains(sec1, "75") || !strings.Contains(body.KPs[2].ThinkPrompt, "86") || strings.Contains(sec1, "86") {
@@ -799,6 +804,34 @@ func TestGrade4Slice4DivisionAndMixedFlow(t *testing.T) {
 		}
 	}
 
+	// 3b. kp_ordinal=4 on arith.div.long serves 100% remainder prompts over HTTP.
+	qRem := url.Values{}
+	qRem.Set("student_id", id)
+	qRem.Set("count", "3")
+	qRem.Set("kp_ordinal", "4")
+	qRem.Set("seed", "92")
+	remReq := httptest.NewRequest(http.MethodGet, "/api/lessons/arith.div.long/practice?"+qRem.Encode(), nil)
+	remReq.Header.Set("Authorization", "Bearer "+tok)
+	remReq.Header.Set("X-Guest-Token", tok)
+	remRec := httptest.NewRecorder()
+	h.mux.ServeHTTP(remRec, remReq)
+	if remRec.Code != http.StatusOK {
+		t.Fatalf("div.long kp=4 status=%d body=%s", remRec.Code, remRec.Body.String())
+	}
+	var remBody struct {
+		Questions []struct {
+			Question string `json:"question"`
+		} `json:"questions"`
+	}
+	if err := json.Unmarshal(remRec.Body.Bytes(), &remBody); err != nil || len(remBody.Questions) != 3 {
+		t.Fatalf("div.long kp=4 expected 3 remainder items, got %d err=%v", len(remBody.Questions), err)
+	}
+	for _, item := range remBody.Questions {
+		if !strings.Contains(item.Question, "letter R") {
+			t.Fatalf("div.long kp=4 HTTP served non-remainder prompt: %q", item.Question)
+		}
+	}
+
 	// 4. focus=borrow_whole on frac.mixed.sub KP 2 returns 100% n1 < n2 items.
 	qSub := url.Values{}
 	qSub.Set("student_id", id)
@@ -891,5 +924,225 @@ func TestGrade4Slice4DivisionAndMixedFlow(t *testing.T) {
 		if ab.Correct || !strings.Contains(ab.Explanation, tc.wantCue) {
 			t.Fatalf("%s copier cue %q missing from study/answer explanation: %+v", tc.cid, tc.wantCue, ab)
 		}
+	}
+}
+
+func TestGrade4Stage3BridgeBinaryEvidenceAndInterleavedQuiz(t *testing.T) {
+	// 1. Binary 2-choice concepts require 3 fresh independent successes to reach
+	// "demonstrated" or "retained" (2/2 stays "limited"). Non-binary still passes at 2/2.
+	now := time.Date(2026, time.December, 15, 16, 0, 0, 0, time.UTC)
+	history := []storage.AttemptEntry{
+		// even_odd: 2/2 fresh independent -> MUST stay "limited", NOT "demonstrated".
+		{ConceptID: "arith.factor.even_odd", Source: "quiz", Question: "Is 27 + 14 even or odd?\n\nA) Even\n\nB) Odd", Correct: true, Timestamp: now.Add(-10 * 24 * time.Hour)},
+		{ConceptID: "arith.factor.even_odd", Source: "review", Question: "Is 33 x 15 even or odd?\n\nA) Even\n\nB) Odd", Correct: true, Timestamp: now.Add(-1 * time.Hour)},
+		// frac.ops.compare: 3/3 fresh same-day -> "demonstrated".
+		{ConceptID: "frac.ops.compare", Source: "quiz", Question: `Compare \(\frac{2}{5}\) and \(\frac{2}{7}\) using < or >.`, Correct: true, Timestamp: now.Add(-3 * time.Hour)},
+		{ConceptID: "frac.ops.compare", Source: "quiz", Question: `Compare \(\frac{3}{8}\) and \(\frac{2}{5}\) using < or >.`, Correct: true, Timestamp: now.Add(-2 * time.Hour)},
+		{ConceptID: "frac.ops.compare", Source: "review", Question: `Compare \(\frac{5}{6}\) and \(\frac{7}{8}\) using < or >.`, Correct: true, Timestamp: now.Add(-1 * time.Hour)},
+		// arith.factor.prime with 2-option Yes/No prompts: 3/3 spanning 9 days -> "retained".
+		{ConceptID: "arith.factor.prime", Source: "quiz", Question: "Is 29 prime?\n\nA) Yes\n\nB) No", Correct: true, Timestamp: now.Add(-9 * 24 * time.Hour)},
+		{ConceptID: "arith.factor.prime", Source: "quiz", Question: "Is 31 prime?\n\nA) Yes\n\nB) No", Correct: true, Timestamp: now.Add(-4 * 24 * time.Hour)},
+		{ConceptID: "arith.factor.prime", Source: "review", Question: "Is 37 prime?\n\nA) Yes\n\nB) No", Correct: true, Timestamp: now.Add(-1 * time.Hour)},
+		// Mixed binary + non-binary topic (frac.basics.concept): 1 non-binary bar + 1 binary
+		// Yes/No plank 10 days apart MUST stay "limited" (cannot bypass via a 50/50 guess).
+		{ConceptID: "frac.basics.concept", Source: "quiz", Question: "A bar is divided into 5 equal parts and 3 parts are shaded. What fraction is shaded?", Correct: true, Timestamp: now.Add(-10 * 24 * time.Hour)},
+		{ConceptID: "frac.basics.concept", Source: "review", Question: "A wooden plank is cut into 4 unequal pieces and 1 piece is painted. Does that show 1/4?\n\nA) Yes\n\nB) No", Correct: true, Timestamp: now.Add(-1 * time.Hour)},
+		// Non-binary arith.add.triple: 2/2 fresh same-day -> still "demonstrated".
+		{ConceptID: "arith.add.triple", Source: "quiz", Question: "What is 234 + 345?", Correct: true, Timestamp: now.Add(-2 * time.Hour)},
+		{ConceptID: "arith.add.triple", Source: "quiz", Question: "What is 418 + 261?", Correct: true, Timestamp: now.Add(-1 * time.Hour)},
+	}
+	cov := grade4TopicCoverage(history, now)
+	byID := map[string]reviewedTopicSummary{}
+	for _, row := range cov {
+		byID[row.ConceptID] = row
+	}
+	if byID["arith.factor.even_odd"].Status != "limited" {
+		t.Fatalf("binary 2/2 even_odd must stay limited, got %+v", byID["arith.factor.even_odd"])
+	}
+	if byID["frac.basics.concept"].Status != "limited" {
+		t.Fatalf("mixed 1 non-binary + 1 binary Yes/No frac.basics.concept must stay limited, got %+v", byID["frac.basics.concept"])
+	}
+	if byID["frac.ops.compare"].Status != "demonstrated" {
+		t.Fatalf("binary 3/3 same-day frac.ops.compare expected demonstrated, got %+v", byID["frac.ops.compare"])
+	}
+	if byID["arith.factor.prime"].Status != "retained" {
+		t.Fatalf("binary 3/3 >=7d arith.factor.prime expected retained, got %+v", byID["arith.factor.prime"])
+	}
+	if byID["arith.add.triple"].Status != "demonstrated" {
+		t.Fatalf("non-binary 2/2 arith.add.triple expected demonstrated, got %+v", byID["arith.add.triple"])
+	}
+
+	// 2. Unit test grade4InterleaveQuizConcepts: never back-to-back, never duplicates Lantern,
+	// preserves 1-concept quizzes at length 1.
+	mkC := func(ids ...string) []*concepts.Concept {
+		out := make([]*concepts.Concept, len(ids))
+		for i, id := range ids {
+			c := &concepts.Concept{ID: id}
+			if id == productConcept {
+				c.Prerequisites = []string{"arith.mult.tables"}
+			}
+			out[i] = c
+		}
+		return out
+	}
+	idsOf := func(cs []*concepts.Concept) string {
+		out := make([]string, len(cs))
+		for i, c := range cs {
+			out[i] = c.ID
+		}
+		return strings.Join(out, ",")
+	}
+	if got := idsOf(grade4InterleaveQuizConcepts(mkC("arith.sub.zeros"))); got != "arith.sub.zeros" {
+		t.Fatalf("1-concept quiz must stay length 1, got %s", got)
+	}
+	if got := idsOf(grade4InterleaveQuizConcepts(mkC("arith.sub.zeros", "arith.add.carry"))); got != "arith.sub.zeros,arith.add.carry,arith.sub.zeros,arith.add.carry" {
+		t.Fatalf("2-concept interleaved quiz mismatch: got %s", got)
+	}
+	if got := idsOf(grade4InterleaveQuizConcepts(mkC("arith.sub.zeros", "arith.add.carry", "arith.round.thousands"))); got != "arith.sub.zeros,arith.add.carry,arith.round.thousands,arith.sub.zeros,arith.add.carry" {
+		t.Fatalf("3-concept interleaved quiz mismatch: got %s", got)
+	}
+	gotLantern := grade4InterleaveQuizConcepts(mkC(productConcept, "arith.sub.zeros", "arith.add.carry"))
+	lanternCount := 0
+	for i, c := range gotLantern {
+		if c.ID == productConcept {
+			lanternCount++
+		}
+		if i > 0 && gotLantern[i-1].ID == c.ID {
+			t.Fatalf("back-to-back duplicate %s in %s", c.ID, idsOf(gotLantern))
+		}
+	}
+	if lanternCount != 1 {
+		t.Fatalf("Lantern concept must never be duplicated in interleaved quiz, got %s", idsOf(gotLantern))
+	}
+
+	// 3. Live Grade 4 /api/quiz/session + /api/quiz/answer serves 2 distinct unseen items
+	// for the top priority concept (never back-to-back) and earns "demonstrated" in export.
+	h, _ := durableFixture(t, true)
+	h.app.grade4 = true
+	h.app.eng.GetGeneratorRegistry().SetGrade4(true)
+	g := h.profile(t, true)
+	id, tok := g.ID, g.Token
+	for _, cid := range []string{"arith.add.triple", "arith.mult.tables"} {
+		seedQuizLearned(t, h.db, id, cid, "PRACTICING", 0.6)
+	}
+	if err := h.db.AwardXP(id, 60, "test", "seed-interleaved-xp"); err != nil {
+		t.Fatal(err)
+	}
+	startReq := httptest.NewRequest(http.MethodPost, "/api/quiz/session", strings.NewReader(`{}`))
+	startReq.Header.Set("Content-Type", "application/json")
+	startReq.Header.Set("Authorization", "Bearer "+tok)
+	startReq.Header.Set("X-Guest-Token", tok)
+	startRec := httptest.NewRecorder()
+	h.mux.ServeHTTP(startRec, startReq)
+	if startRec.Code != http.StatusOK {
+		t.Fatalf("quiz start failed (%d): %s", startRec.Code, startRec.Body.String())
+	}
+	var qStart struct {
+		SessionID string `json:"session_id"`
+		Total     int    `json:"questions_total"`
+		ConceptID string `json:"concept_id"`
+		Question  string `json:"question"`
+		WorkID    string `json:"work_id"`
+	}
+	if err := json.Unmarshal(startRec.Body.Bytes(), &qStart); err != nil {
+		t.Fatal(err)
+	}
+	if qStart.Total != 4 {
+		t.Fatalf("expected interleaved 2-concept quiz length 4 in Grade 4 mode, got %d", qStart.Total)
+	}
+	seenPrompts := map[string]map[string]bool{}
+	var order []string
+	curCID, curQ, curWork := qStart.ConceptID, qStart.Question, qStart.WorkID
+	for step := 0; step < qStart.Total; step++ {
+		if step > 0 && order[step-1] == curCID {
+			t.Fatalf("back-to-back quiz concept %s in %v", curCID, order)
+		}
+		order = append(order, curCID)
+		if seenPrompts[curCID] == nil {
+			seenPrompts[curCID] = map[string]bool{}
+		}
+		if seenPrompts[curCID][curQ] {
+			t.Fatalf("interleaved quiz repeated identical prompt %q for %s", curQ, curCID)
+		}
+		seenPrompts[curCID][curQ] = true
+
+		ans, ok := vc2x2PureSolve(curCID, curQ)
+		if !ok {
+			t.Fatalf("could not solve quiz item %s: %q", curCID, curQ)
+		}
+		payload, _ := json.Marshal(map[string]any{
+			"session_id": qStart.SessionID,
+			"concept_id": curCID,
+			"work_id":    curWork,
+			"answer":     ans,
+			"elapsed":    4.0,
+		})
+		aReq := httptest.NewRequest(http.MethodPost, "/api/quiz/answer", strings.NewReader(string(payload)))
+		aReq.Header.Set("Content-Type", "application/json")
+		aReq.Header.Set("Authorization", "Bearer "+tok)
+		aReq.Header.Set("X-Guest-Token", tok)
+		aRec := httptest.NewRecorder()
+		h.mux.ServeHTTP(aRec, aReq)
+		if aRec.Code != http.StatusOK {
+			t.Fatalf("quiz answer step %d failed (%d): %s", step, aRec.Code, aRec.Body.String())
+		}
+		var aResp struct {
+			Correct   bool   `json:"correct"`
+			Done      bool   `json:"done"`
+			ConceptID string `json:"concept_id"`
+			Question  string `json:"question"`
+			WorkID    string `json:"work_id"`
+		}
+		if err := json.Unmarshal(aRec.Body.Bytes(), &aResp); err != nil {
+			t.Fatal(err)
+		}
+		if !aResp.Correct {
+			t.Fatalf("quiz answer step %d graded wrong: %s (%q) ans=%s", step, curCID, curQ, ans)
+		}
+		curCID, curQ, curWork = aResp.ConceptID, aResp.Question, aResp.WorkID
+	}
+	atts, err := h.db.GetAttemptsForStudent(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	afterCov := grade4TopicCoverage(atts, time.Now().UTC())
+	demoFound := 0
+	for _, row := range afterCov {
+		if (row.ConceptID == "arith.add.triple" || row.ConceptID == "arith.mult.tables") && row.Status == "demonstrated" {
+			demoFound++
+		}
+	}
+	if demoFound != 2 {
+		t.Fatalf("expected both interleaved non-binary concepts to reach demonstrated (2/2 unseen), got %d", demoFound)
+	}
+
+	// 4. Flag-off /api/quiz/session keeps upstream 1-item-per-concept length (2, not 4).
+	hOff, _ := durableFixture(t, true)
+	hOff.app.grade4 = false
+	gOff := hOff.profile(t, true)
+	offID, offTok := gOff.ID, gOff.Token
+	for _, cid := range []string{"arith.add.triple", "arith.mult.tables"} {
+		seedQuizLearned(t, hOff.db, offID, cid, "PRACTICING", 0.6)
+	}
+	if err := hOff.db.AwardXP(offID, 60, "test", "seed-flag-off-xp"); err != nil {
+		t.Fatal(err)
+	}
+	offReq := httptest.NewRequest(http.MethodPost, "/api/quiz/session", strings.NewReader(`{}`))
+	offReq.Header.Set("Content-Type", "application/json")
+	offReq.Header.Set("Authorization", "Bearer "+offTok)
+	offReq.Header.Set("X-Guest-Token", offTok)
+	offRec := httptest.NewRecorder()
+	hOff.mux.ServeHTTP(offRec, offReq)
+	if offRec.Code != http.StatusOK {
+		t.Fatalf("flag-off quiz start failed (%d): %s", offRec.Code, offRec.Body.String())
+	}
+	var offStart struct {
+		Total int `json:"questions_total"`
+	}
+	if err := json.Unmarshal(offRec.Body.Bytes(), &offStart); err != nil {
+		t.Fatal(err)
+	}
+	if offStart.Total != 2 {
+		t.Fatalf("flag-off 2-concept quiz must keep upstream length 2, got %d", offStart.Total)
 	}
 }

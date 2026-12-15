@@ -66,6 +66,49 @@ describe('DivisionMixedPracticeVisual', () => {
     expect(proof.textContent).toContain('106')
   })
 
+  it('supports arith.div.long remainder prompts with blank Remainder scratch box and post-Check proof', () => {
+    const q = 'Divide 539 by 4. Write the quotient and remainder using the letter R.'
+    expect(parseDivLongPrompt(q)).toEqual({
+      a: 539,
+      b: 4,
+      q: 134,
+      r: 3,
+      hasQuotientZero: false,
+      isFourDigit: false,
+    })
+
+    const { rerender } = render(
+      <DivisionMixedPracticeVisual
+        conceptId="arith.div.long"
+        question={q}
+        locked={false}
+        fadeReference={false}
+      />,
+    )
+    const wb = screen.getByTestId('div-long-workbench')
+    expect(wb.textContent).toContain('Remainder')
+    expect(wb.textContent).toContain('type the quotient and remainder in the answer box')
+    expect(wb.textContent).not.toContain('134')
+    expect(wb.textContent).not.toContain('R 3')
+    const remInput = screen.getByLabelText('Remainder scratch box') as HTMLInputElement
+    fireEvent.change(remInput, { target: { value: '3' } })
+    expect(remInput.value).toBe('3')
+    fireEvent.click(screen.getByRole('button', { name: 'Clear scratch' }))
+    expect(remInput.value).toBe('')
+
+    rerender(
+      <DivisionMixedPracticeVisual
+        conceptId="arith.div.long"
+        question={q}
+        locked={true}
+        fadeReference={false}
+      />,
+    )
+    const proof = screen.getByTestId('div-long-proof')
+    expect(proof.textContent).toContain('134 R 3')
+    expect(proof.textContent).toContain('check: 134 × 4 + 3 = 539')
+  })
+
   it('renders decision-neutral frac.mixed.sub bench on both no-borrow and borrow items without auto-filling rewritten numbers', () => {
     const { rerender } = render(
       <DivisionMixedPracticeVisual

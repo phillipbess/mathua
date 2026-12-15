@@ -1086,7 +1086,11 @@ func g4DivLongExcluded(a, b int) bool {
 		(a == 3216 && b == 4) ||
 		(a == 1525 && b == 5) ||
 		(a == 624 && b == 6) ||
-		(a == 4028 && b == 4)
+		(a == 4028 && b == 4) ||
+		(a == 539 && b == 4) ||
+		(a == 2421 && b == 6) ||
+		(a == 1219 && b == 4) ||
+		(a == 827 && b == 4)
 }
 
 func g4HasQuotientZero(q int) bool {
@@ -1247,12 +1251,193 @@ func g4DivLongExplanation(a, b, q int) string {
 		b, g4FormatIntComma(a), strings.Join(chunks, "; "), strings.Join(parts, " + "), g4FormatIntComma(q), g4FormatIntComma(q), b, g4FormatIntComma(a))
 }
 
+func g4DrawDivLongRemainderPair(fourDigit, wantZero bool) (int, int, int, int) {
+	for tries := 0; tries < 500; tries++ {
+		// Use divisors 3..9 so remainders vary across 1..b-1 instead of spiking on 1.
+		b := 3 + rand.Intn(7)
+		var q int
+		if !fourDigit {
+			if wantZero {
+				maxH := (999 - (b - 1)) / (b * 100)
+				if maxH < 1 {
+					continue
+				}
+				h := 1 + rand.Intn(maxH)
+				o := 1 + rand.Intn(9)
+				q = h*100 + o
+			} else {
+				minQ := (103 + b - 1) / b
+				if minQ < 21 {
+					minQ = 21
+				}
+				maxQ := (999 - (b - 1)) / b
+				if maxQ <= minQ {
+					continue
+				}
+				q = minQ + rand.Intn(maxQ-minQ+1)
+				if q%10 == 0 || g4HasQuotientZero(q) {
+					continue
+				}
+			}
+			r := 1 + rand.Intn(b-1)
+			a := b*q + r
+			if a >= 103 && a <= 999 && !g4DivLongExcluded(a, b) {
+				return a, b, q, r
+			}
+		} else {
+			want4Q := rand.Intn(2) == 0 && b <= 8
+			if wantZero {
+				if want4Q {
+					maxTh := (9999 - (b - 1)) / (b * 1000)
+					if maxTh < 1 {
+						want4Q = false
+					} else {
+						th := 1 + rand.Intn(maxTh)
+						o := 1 + rand.Intn(9)
+						switch rand.Intn(3) {
+						case 0:
+							t := 1 + rand.Intn(9)
+							q = th*1000 + t*10 + o
+						case 1:
+							h := 1 + rand.Intn(9)
+							q = th*1000 + h*100 + o
+						default:
+							q = th*1000 + o
+						}
+					}
+				}
+				if !want4Q {
+					minH := (1000 / (b * 100)) + 1
+					if b*minH*100 < 1000 {
+						minH++
+					}
+					if minH > 9 {
+						continue
+					}
+					h := minH + rand.Intn(9-minH+1)
+					o := 1 + rand.Intn(9)
+					q = h*100 + o
+				}
+			} else {
+				minQ := (1005 + b - 1) / b
+				maxQ := (9999 - (b - 1)) / b
+				if want4Q && maxQ >= 1111 {
+					lo := max(minQ, 1111)
+					q = lo + rand.Intn(maxQ-lo+1)
+				} else {
+					hi := min(maxQ, 999)
+					if hi <= minQ {
+						hi = maxQ
+					}
+					q = minQ + rand.Intn(hi-minQ+1)
+				}
+				if q%10 == 0 || g4HasQuotientZero(q) {
+					continue
+				}
+			}
+			r := 1 + rand.Intn(b-1)
+			a := b*q + r
+			if a >= 1005 && a <= 9999 && !g4DivLongExcluded(a, b) {
+				return a, b, q, r
+			}
+		}
+	}
+	if fourDigit {
+		if wantZero {
+			return 2124, 7, 303, 3
+		}
+		return 2549, 6, 424, 5
+	}
+	if wantZero {
+		return 419, 4, 104, 3
+	}
+	return 377, 3, 125, 2
+}
+
+func g4DivLongRemainderExplanation(a, b, q, r int) string {
+	var chunks []string
+	var parts []string
+	rem := a
+	if q >= 1000 {
+		th := (q / 1000) * 1000
+		if th > 0 {
+			used := th * b
+			rem -= used
+			chunks = append(chunks, fmt.Sprintf("%s groups of %d (%s), leaving %s", g4FormatIntComma(th), b, g4FormatIntComma(used), g4FormatIntComma(rem)))
+			parts = append(parts, g4FormatIntComma(th))
+		}
+	}
+	if q >= 100 {
+		h := ((q / 100) % 10) * 100
+		if h == 0 {
+			chunks = append(chunks, fmt.Sprintf("0 hundreds (since %d is smaller than 100 groups of %d)", rem, b))
+		} else {
+			used := h * b
+			rem -= used
+			chunks = append(chunks, fmt.Sprintf("%s groups of %d (%s), leaving %s", g4FormatIntComma(h), b, g4FormatIntComma(used), g4FormatIntComma(rem)))
+			parts = append(parts, g4FormatIntComma(h))
+		}
+	}
+	t := ((q / 10) % 10) * 10
+	if t == 0 && q >= 100 {
+		chunks = append(chunks, fmt.Sprintf("0 tens (since %d is smaller than 10 groups of %d)", rem, b))
+	} else if t > 0 {
+		used := t * b
+		rem -= used
+		chunks = append(chunks, fmt.Sprintf("%d groups of %d (%d), leaving %d", t, b, used, rem))
+		parts = append(parts, strconv.Itoa(t))
+	}
+	if o := q % 10; o > 0 {
+		used := o * b
+		rem -= used
+		groupWord := "groups"
+		if o == 1 {
+			groupWord = "group"
+		}
+		chunks = append(chunks, fmt.Sprintf("%d %s of %d (%d), leaving %d", o, groupWord, b, used, rem))
+		parts = append(parts, strconv.Itoa(o))
+	}
+	return fmt.Sprintf("Take out place-value chunks of %d from %s: %s. Because %d is smaller than %d, %d is the remainder. Combine the quotient parts: %s = %s, giving %s R %d (check: %s x %d + %d = %s).",
+		b, g4FormatIntComma(a), strings.Join(chunks, "; "), r, b, r, strings.Join(parts, " + "), g4FormatIntComma(q), g4FormatIntComma(q), r, g4FormatIntComma(q), b, r, g4FormatIntComma(a))
+}
+
 func grade4DivLongProblem(kp int) generator.Problem {
 	mode := kp
-	if mode < 1 || mode > 3 {
-		mode = 1 + rand.Intn(2) // KP 0 mixes 3-digit and 4-digit numeric items
+	if mode < 1 || mode > 4 {
+		// KP 0 mixes 35% 3-digit exact, 35% 4-digit exact and 30% 3/4-digit with remainders.
+		pick := rand.Intn(20)
+		switch {
+		case pick < 7:
+			mode = 1
+		case pick < 14:
+			mode = 2
+		default:
+			mode = 4
+		}
 	}
 	wantZero := rand.Intn(5) < 2 // 40% interior zero in quotient
+	if mode == 4 {
+		fourDigit := rand.Intn(2) == 0
+		a, b, q, r := g4DrawDivLongRemainderPair(fourDigit, wantZero)
+		hasZero := "false"
+		if g4HasQuotientZero(q) {
+			hasZero = "true"
+		}
+		return generator.Problem{
+			Question:    fmt.Sprintf("Divide %s by %d. Write the quotient and remainder using the letter R.", g4FormatIntComma(a), b),
+			Answer:      fmt.Sprintf("%d R %d", q, r),
+			Explanation: g4DivLongRemainderExplanation(a, b, q, r),
+			Facts: map[string]string{
+				"dividend":          strconv.Itoa(a),
+				"divisor":           strconv.Itoa(b),
+				"quotient":          strconv.Itoa(q),
+				"remainder":         strconv.Itoa(r),
+				"has_quotient_zero": hasZero,
+				"has_remainder":     "true",
+			},
+			KPOrdinal: kp,
+		}
+	}
 	fourDigit := mode == 2 || (mode == 3 && rand.Intn(2) == 0)
 	a, b, q := g4DrawDivLongPair(fourDigit, wantZero)
 	hasZero := "false"

@@ -475,10 +475,11 @@ export default function ReviewHost({ resume = false }: { resume?: boolean } = {}
     )
   }
 
-  const activeInputMode = familyCheck ? 'numeric' : answerFormat.inputMode
   const reviewHasChoices = parseChoices(reviewQuestion) !== null
-  const familyWholeNumber = familyCheck || (isFamilyBuild && !reviewHasChoices && activeInputMode === 'numeric' && !reviewConceptId.current.startsWith('frac.') && !reviewConceptId.current.startsWith('arith.dec.') && !reviewConceptId.current.startsWith('arith.money.'))
-  const activeHint = reviewHasChoices ? 'Tap an option or type its letter.' : isFamilyBuild && reviewConceptId.current === 'frac.mixed.add' ? 'Write an exact whole as a whole number; otherwise write a mixed number.' : isFamilyBuild && reviewConceptId.current === 'frac.mixed.sub' ? 'Write an exact whole as a whole number. Otherwise use a proper fraction below 1 or a mixed number above 1.' : familyWholeNumber ? 'Enter one whole number.' : answerFormat.hint
+  const reviewIsDivRemainder = isFamilyBuild && reviewConceptId.current === 'arith.div.long' && /quotient and remainder/i.test(reviewQuestion)
+  const activeInputMode = reviewIsDivRemainder ? 'text' : familyCheck ? 'numeric' : answerFormat.inputMode
+  const familyWholeNumber = familyCheck || (isFamilyBuild && !reviewHasChoices && !reviewIsDivRemainder && activeInputMode === 'numeric' && !reviewConceptId.current.startsWith('frac.') && !reviewConceptId.current.startsWith('arith.dec.') && !reviewConceptId.current.startsWith('arith.money.'))
+  const activeHint = reviewHasChoices ? 'Tap an option or type its letter.' : reviewIsDivRemainder ? 'Write the quotient, the letter R and the remainder.' : isFamilyBuild && reviewConceptId.current === 'frac.mixed.add' ? 'Write an exact whole as a whole number; otherwise write a mixed number.' : isFamilyBuild && reviewConceptId.current === 'frac.mixed.sub' ? 'Write an exact whole as a whole number. Otherwise use a proper fraction below 1 or a mixed number above 1.' : familyWholeNumber ? 'Enter one whole number.' : answerFormat.hint
 
   return (
     <>
@@ -539,7 +540,7 @@ export default function ReviewHost({ resume = false }: { resume?: boolean } = {}
                   conceptId={reviewConceptId.current}
                   disabled={loading}
                   status={validationError ? 'incorrect' : reviewLastResult ? (reviewLastResult.correct ? 'correct' : 'incorrect') : 'default'}
-                  nativeNumber={familyWholeNumber}
+                  nativeNumber={familyWholeNumber || reviewIsDivRemainder}
                   showPalette={!familyCheck && !isFamilyBuild}
                   inputMode={activeInputMode}
                   placeholder="Your answer..."

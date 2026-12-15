@@ -30,6 +30,8 @@ var (
 	g4MixedAndRe         = regexp.MustCompile(`(?i)^(-?\d+)\s+and\s+(\d+)\s*/\s*(\d+)$`)
 	g4MixedPairRe        = regexp.MustCompile(`(\d+)\s*\\frac\{(\d+)\}\{(\d+)\}\s*([+\-])\s*(\d+)\s*\\frac\{(\d+)\}\{(\d+)\}`)
 	g4DivPairRe          = regexp.MustCompile(`([\d,]+)\s*(?:÷|\\div|/)\s*([\d,]+)`)
+	g4DivByPairRe        = regexp.MustCompile(`(?i)divide\s+([\d,]+)\s+by\s+(\d+)`)
+	g4QuotRemRe          = regexp.MustCompile(`(?i)^\s*([\d,]+)\s*r\s*(\d+)\s*$`)
 	g4TimePairRe         = regexp.MustCompile(`(\d+):(\d{2})\s+(?:a\.m\.|p\.m\.).*?(\d+):(\d{2})\s+(?:a\.m\.|p\.m\.)`)
 	g4MoneyPairRe        = regexp.MustCompile(`\\?\$(\d+)\.(\d{2}).*?\\?\$(\d+)\.00`)
 	g4OrderAddRightRe    = regexp.MustCompile(`Evaluate:\s+(\d+)\s*\+\s*(\d+)\s*x\s*(\d+)`)
@@ -201,15 +203,72 @@ func (e *Engine) grade4GradeAnswer(conceptID, question, expectedAnswer, userAnsw
 		"arith.mult.triple", "arith.mult.area_model", "arith.mult.two_by_two",
 		"arith.div.long", "arith.div.partial_quotients":
 		if g4ArithOpRe.MatchString(g4CleanMath(ans)) {
+			fb := "Finish the calculation to write one single number."
+			if conceptID == "arith.div.long" && strings.Contains(exp, " R ") {
+				fb = "Finish the calculation to write the quotient and remainder using the letter R."
+			}
 			return grader.Result{
 				Correct:  false,
 				Score:    0,
-				Feedback: "Finish the calculation to write one single number.",
+				Feedback: fb,
 			}, true
 		}
 	}
 
 	switch conceptID {
+	case "arith.div.long":
+		if strings.Contains(exp, " R ") {
+			cleaned := g4CleanMath(ans)
+			expM := g4QuotRemRe.FindStringSubmatch(exp)
+			if expM == nil {
+				return grader.Result{}, false
+			}
+			expQ, _ := strconv.Atoi(strings.ReplaceAll(expM[1], ",", ""))
+			expR, _ := strconv.Atoi(expM[2])
+			var a, b int
+			if m := g4DivByPairRe.FindStringSubmatch(question); m != nil {
+				a, _ = strconv.Atoi(strings.ReplaceAll(m[1], ",", ""))
+				b, _ = strconv.Atoi(m[2])
+			}
+			if uM := g4QuotRemRe.FindStringSubmatch(cleaned); uM != nil {
+				uq, errQ := strconv.Atoi(strings.ReplaceAll(uM[1], ",", ""))
+				ur, errR := strconv.Atoi(uM[2])
+				if errQ == nil && errR == nil {
+					if uq == expQ && ur == expR {
+						return grader.Result{Correct: true, Score: 1}, true
+					}
+					if b > 0 && ur >= b && uq*b+ur == a {
+						return grader.Result{
+							Correct:  false,
+							Score:    0,
+							Feedback: fmt.Sprintf("The remainder %d is at least the divisor %d — another group of %d still fits!", ur, b, b),
+						}, true
+					}
+					return grader.Result{Correct: false, Score: 0, Feedback: "Check the quotient and remainder."}, true
+				}
+			}
+			if uInt, err := strconv.Atoi(strings.ReplaceAll(cleaned, ",", "")); err == nil {
+				if uInt == expQ {
+					return grader.Result{
+						Correct:  false,
+						Score:    0,
+						Feedback: "Include the remainder too: write the quotient, the letter R and the remainder.",
+					}, true
+				}
+				return grader.Result{
+					Correct:  false,
+					Score:    0,
+					Feedback: "Write both the quotient and the remainder using the letter R.",
+				}, true
+			}
+			return grader.Result{
+				Correct:  false,
+				Score:    0,
+				Feedback: "Write the quotient, the letter R and the remainder.",
+			}, true
+		}
+		return grader.Result{}, false
+
 	case "frac.basics.equivalent":
 		eNum, eDen, eOK := g4ParseSimpleFraction(exp)
 		if !eOK {
@@ -593,8 +652,12 @@ func (e *Engine) answerExplanation(id string, explanation string, result grader.
 			"arith.money.change", "arith.place.tens", "arith.place.hundreds", "arith.place.thousands",
 			"arith.place.millions", "arith.round.thousands",
 			"arith.mult.triple", "arith.mult.area_model", "arith.mult.two_by_two",
-			"arith.div.long", "arith.div.partial_quotients":
+			"arith.div.partial_quotients":
 			return result.Feedback + "\n\n" + explanation
+		case "arith.div.long":
+			if result.Feedback != "Check the quotient and remainder." && !strings.HasPrefix(result.Feedback, "The remainder ") {
+				return result.Feedback + "\n\n" + explanation
+			}
 		case "frac.mixed.add", "frac.mixed.sub":
 			if result.Feedback != "Check the whole number and fraction parts." && result.Feedback != "Check the numerator and denominator." {
 				return result.Feedback + "\n\n" + explanation
@@ -929,6 +992,46 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 		return ""
 
 	case "arith.div.long":
+		if strings.Contains(strings.TrimSpace(expected), " R ") {
+			expM := g4QuotRemRe.FindStringSubmatch(strings.TrimSpace(expected))
+			m := g4DivByPairRe.FindStringSubmatch(question)
+			if expM == nil || m == nil {
+				return ""
+			}
+			expQ, _ := strconv.Atoi(strings.ReplaceAll(expM[1], ",", ""))
+			expR, _ := strconv.Atoi(expM[2])
+			a, _ := strconv.Atoi(strings.ReplaceAll(m[1], ",", ""))
+			b, _ := strconv.Atoi(m[2])
+			if a < 100 || b < 2 || expQ*b+expR != a {
+				return ""
+			}
+			cleanAns := g4CleanMath(trimmedAns)
+			if uM := g4QuotRemRe.FindStringSubmatch(cleanAns); uM != nil {
+				uq, errQ := strconv.Atoi(strings.ReplaceAll(uM[1], ",", ""))
+				ur, errR := strconv.Atoi(uM[2])
+				if errQ == nil && errR == nil {
+					if ur >= b {
+						return fmt.Sprintf("The remainder %d is at least the divisor %d — another group of %d still fits!", ur, b, b)
+					}
+					expStr := strconv.Itoa(expQ)
+					if len(expStr) >= 3 && strings.Contains(expStr[1:len(expStr)-1], "0") {
+						colFull, _ := strconv.Atoi(strings.ReplaceAll(expStr, "0", ""))
+						colOne, _ := strconv.Atoi(strings.Replace(expStr, "0", "", 1))
+						if (colFull > 0 && colFull != expQ && uq == colFull) || (colOne > 0 && colOne != expQ && uq == colOne) {
+							return fmt.Sprintf("%d x %d + %d equals %d, not %d. Check whether a 0 belongs in the quotient when what is left is too small to make a full chunk in that place (like 10 groups of %d).", uq, b, ur, uq*b+ur, a, b)
+						}
+					}
+					if uq == expQ && ur != expR {
+						return fmt.Sprintf("%d x %d equals %d, so subtract %d - %d to find the remainder.", expQ, b, expQ*b, a, expQ*b)
+					}
+				}
+				return ""
+			}
+			if uInt, err := strconv.Atoi(strings.ReplaceAll(cleanAns, ",", "")); err == nil && uInt == expQ {
+				return fmt.Sprintf("%d x %d equals %d, not %d — find how much is left over and include the remainder using the letter R.", expQ, b, expQ*b, a)
+			}
+			return ""
+		}
 		sub, err := strconv.Atoi(strings.ReplaceAll(trimmedAns, ",", ""))
 		exp, errE := strconv.Atoi(strings.ReplaceAll(strings.TrimSpace(expected), ",", ""))
 		if err != nil || errE != nil {

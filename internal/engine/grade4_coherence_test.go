@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/chuma-beep/mathua/internal/concepts"
 	"github.com/chuma-beep/mathua/internal/engine"
@@ -1201,5 +1202,195 @@ func TestGrade4Slice4DivisionAndMixedFractions(t *testing.T) {
 		if strings.Contains(pAddOff.Question, "Write an exact whole") {
 			t.Fatalf("flag-off frac.mixed.add leaked Grade 4 format: %q", pAddOff.Question)
 		}
+	}
+}
+
+func TestGrade4Stage3BridgeDivRemaindersAndReviewClock(t *testing.T) {
+	eng, reg := newGrade4TestEngine(t, true)
+
+	// 1. arith.div.long KP 4 & KP 0 remainders: 3- and 4-digit dividends, divisors 3..9,
+	// 0 < r < b, ~40% interior quotient zeros, zero excluded worked pairs, zero numeric examples.
+	excluded := map[string]bool{
+		"539/4": true, "2421/6": true, "1219/4": true, "827/4": true,
+	}
+	kp4Three, kp4Four, kp4Zero, kp0Rem := 0, 0, 0, 0
+	for i := 0; i < 200; i++ {
+		p4, err := reg.GenerateContext("arith.div.long", generator.GeneratorContext{Seed: int64(51000 + i), KPOrdinal: 4})
+		if err != nil {
+			t.Fatal(err)
+		}
+		a, _ := strconv.Atoi(p4.Facts["dividend"])
+		b, _ := strconv.Atoi(p4.Facts["divisor"])
+		q, _ := strconv.Atoi(p4.Facts["quotient"])
+		r, _ := strconv.Atoi(p4.Facts["remainder"])
+		if a < 100 || a > 9999 || b < 3 || b > 9 || r <= 0 || r >= b || q*b+r != a {
+			t.Fatalf("div.long KP 4 invalid math: a=%d b=%d q=%d r=%d ans=%q", a, b, q, r, p4.Answer)
+		}
+		if excluded[strconv.Itoa(a)+"/"+strconv.Itoa(b)] {
+			t.Fatalf("div.long KP 4 repeated excluded worked/think pair %d/%d", a, b)
+		}
+		lowQ := strings.ToLower(p4.Question)
+		if strings.Contains(lowQ, "for example") || strings.Contains(lowQ, "e.g.") || strings.Contains(p4.Question, "134 R 3") {
+			t.Fatalf("div.long KP 4 leaked numeric example in prompt: %q", p4.Question)
+		}
+		if p4.Facts["has_quotient_zero"] == "true" {
+			kp4Zero++
+		}
+		if a < 1000 {
+			kp4Three++
+		} else {
+			kp4Four++
+		}
+
+		p0, err := reg.GenerateContext("arith.div.long", generator.GeneratorContext{Seed: int64(52000 + i), KPOrdinal: 0})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if p0.Facts["has_remainder"] == "true" {
+			kp0Rem++
+		}
+	}
+	if kp4Three < 60 || kp4Four < 60 {
+		t.Fatalf("div.long KP 4 should mix 3-digit and 4-digit dividends, got d3=%d d4=%d", kp4Three, kp4Four)
+	}
+	if kp4Zero < 50 {
+		t.Fatalf("div.long KP 4 expected ~40%% interior quotient zeros, got %d/200", kp4Zero)
+	}
+	if kp0Rem < 30 || kp0Rem > 90 {
+		t.Fatalf("div.long KP 0 expected ~30%% remainder items, got %d/200", kp0Rem)
+	}
+
+	// 2. Remainder form grading, copier rejection and targeted diagnoses.
+	qRem := "Divide 539 by 4. Write the quotient and remainder using the letter R."
+	for _, good := range []string{"134 R 3", "134 r 3", "134R3", "134  R  3"} {
+		if res := eng.GradeAnswerForQuestion("arith.div.long", qRem, "134 R 3", good); !res.Correct {
+			t.Fatalf("div.long KP 4 rejected valid %q: %+v", good, res)
+		}
+	}
+	qRem4 := "Divide 4,031 by 4. Write the quotient and remainder using the letter R."
+	if res := eng.GradeAnswerForQuestion("arith.div.long", qRem4, "1007 R 3", "1,007 R 3"); !res.Correct {
+		t.Fatalf("div.long KP 4 rejected comma-formatted 1,007 R 3: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("arith.div.long", qRem, "134 R 3", "539 / 4"); res.Correct || !strings.Contains(res.Feedback, "quotient and remainder using the letter R") {
+		t.Fatalf("div.long KP 4 must reject copier expression with remainder cue: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("arith.div.long", qRem, "134 R 3", "133 R 7"); res.Correct || !strings.Contains(res.Feedback, "at least the divisor 4") || !strings.Contains(res.Diagnosis, "another group of 4") {
+		t.Fatalf("div.long KP 4 must diagnose remainder >= divisor: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("arith.div.long", qRem, "134 R 3", "134"); res.Correct || !strings.Contains(res.Feedback, "Include the remainder") || !strings.Contains(res.Diagnosis, "remainder") {
+		t.Fatalf("div.long KP 4 must diagnose omitted remainder: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("arith.div.long", qRem, "134 R 3", "134 R 2"); res.Correct || !strings.Contains(res.Diagnosis, "134 x 4 equals 536") {
+		t.Fatalf("div.long KP 4 must diagnose wrong remainder: %+v", res)
+	}
+	qRemZero := "Divide 1,219 by 4. Write the quotient and remainder using the letter R."
+	if res := eng.GradeAnswerForQuestion("arith.div.long", qRemZero, "304 R 3", "34 R 3"); res.Correct || !strings.Contains(res.Diagnosis, "34 x 4 + 3 equals 139, not 1219") {
+		t.Fatalf("div.long KP 4 must diagnose dropped interior quotient zero: %+v", res)
+	}
+
+	// 3. Flag-off arith.div.long stays exact-only even when KP 4 is requested.
+	_, regOff := newGrade4TestEngine(t, false)
+	for i := 0; i < 20; i++ {
+		pOff, err := regOff.GenerateContext("arith.div.long", generator.GeneratorContext{Seed: int64(53000 + i), KPOrdinal: 4})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(pOff.Question, "letter R") || strings.Contains(pOff.Answer, "R") {
+			t.Fatalf("flag-off arith.div.long leaked Grade 4 remainder format: q=%q ans=%q", pOff.Question, pOff.Answer)
+		}
+	}
+
+	// 4. SM-2 review-clock explosion guard: in Grade 4 mode, repeated practice on an
+	// already-mastered concept must NOT compound SM2Interval or push NextReviewDue
+	// weeks/decades out, and Review #1 must follow FSRS (~3-15 days, never 45+ days).
+	t.Setenv("MATHUA_GRADE4", "1")
+	dag, err := concepts.LoadDir(filepath.Join("..", "..", "data", "concepts"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	store, err := storage.NewSQLiteStore(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	engClock := engine.New(store, dag, reg, nil, nil)
+
+	stClock, err := store.CreateStudent("ClockTest")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sid := stClock.ID
+	cid := "arith.add.four_digit"
+	engClock.SetStudyAnchor(sid, cid, "3579")
+	for i := 0; i < 6; i++ {
+		if _, err := engClock.SubmitStudyAnswer(sid, cid, "3579", 5.0, ""); err != nil {
+			t.Fatalf("initial mastery practice %d: %v", i, err)
+		}
+	}
+	pInit, err := store.GetProgress(sid, cid)
+	if err != nil || pInit == nil || pInit.Status != "MASTERED" || pInit.NextReviewDue == nil {
+		t.Fatalf("expected MASTERED with NextReviewDue after 6 practice attempts, got %+v err=%v", pInit, err)
+	}
+	initDue := *pInit.NextReviewDue
+	initDays := initDue.Sub(time.Now()).Hours() / 24.0
+	if initDays < 0.5 || initDays > 20 {
+		t.Fatalf("unexpected initial Grade 4 review interval: %.2f days (due=%s)", initDays, initDue)
+	}
+	for i := 0; i < 12; i++ {
+		if _, err := engClock.SubmitStudyAnswer(sid, cid, "3579", 5.0, ""); err != nil {
+			t.Fatalf("post-mastery practice %d: %v", i, err)
+		}
+	}
+	pAfterPractice, err := store.GetProgress(sid, cid)
+	if err != nil || pAfterPractice == nil || pAfterPractice.NextReviewDue == nil {
+		t.Fatalf("GetProgress after practice: %+v err=%v", pAfterPractice, err)
+	}
+	if pAfterPractice.SM2Repetitions != pInit.SM2Repetitions || pAfterPractice.SM2Interval != pInit.SM2Interval {
+		t.Fatalf("post-mastery practice compounded SM-2 state: init=(%d,%d) after=(%d,%d)",
+			pInit.SM2Repetitions, pInit.SM2Interval, pAfterPractice.SM2Repetitions, pAfterPractice.SM2Interval)
+	}
+	if !pAfterPractice.NextReviewDue.Equal(initDue) {
+		t.Fatalf("post-mastery practice shifted NextReviewDue from %s to %s", initDue, *pAfterPractice.NextReviewDue)
+	}
+	// Make the mastered concept due after 3 elapsed days and complete Review #1 via native review flow.
+	threeDaysAgo := time.Now().Add(-72 * time.Hour)
+	pastDue := time.Now().Add(-2 * time.Hour)
+	pAfterPractice.LastReviewed = &threeDaysAgo
+	pAfterPractice.NextReviewDue = &pastDue
+	if err := store.UpsertProgress(pAfterPractice); err != nil {
+		t.Fatal(err)
+	}
+	revSess, err := store.CreateSession(sid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	qRev, err := engClock.NextReviewQuestion(revSess.ID, sid)
+	if err != nil || qRev == nil {
+		t.Fatalf("NextReviewQuestion failed: q=%+v err=%v", qRev, err)
+	}
+	// Solve "What is A + B? ..." from qRev.Question independently.
+	parts := strings.Split(strings.ReplaceAll(qRev.Question, ",", ""), "+")
+	if len(parts) != 2 {
+		t.Fatalf("unexpected review prompt for %s: %q", cid, qRev.Question)
+	}
+	aStr := strings.Fields(parts[0])
+	bStr := strings.Fields(strings.Split(parts[1], "?")[0])
+	aVal, errA := strconv.Atoi(aStr[len(aStr)-1])
+	bVal, errB := strconv.Atoi(bStr[0])
+	if errA != nil || errB != nil {
+		t.Fatalf("could not parse review prompt %q", qRev.Question)
+	}
+	resRev, err := engClock.SubmitAnswer(revSess.ID, sid, qRev.AttemptID, strconv.Itoa(aVal+bVal), 5.0)
+	if err != nil || !resRev.Correct {
+		t.Fatalf("SubmitAnswer review #1 failed: res=%+v err=%v", resRev, err)
+	}
+	pAfterReview, err := store.GetProgress(sid, cid)
+	if err != nil || pAfterReview == nil || pAfterReview.NextReviewDue == nil {
+		t.Fatalf("GetProgress after review: %+v err=%v", pAfterReview, err)
+	}
+	revDays := pAfterReview.NextReviewDue.Sub(time.Now()).Hours() / 24.0
+	if revDays < 0.9 || revDays > 30.0 {
+		t.Fatalf("Grade 4 Review #1 interval exploded outside FSRS bounds: %.2f days (due=%s, sm2Int=%d, fsrsStab=%v)",
+			revDays, *pAfterReview.NextReviewDue, pAfterReview.SM2Interval, pAfterReview.FSRSStability)
 	}
 }

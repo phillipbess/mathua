@@ -6,6 +6,7 @@ export interface DivLongParsed {
   a: number
   b: number
   q: number
+  r: number
   isFourDigit: boolean
   hasQuotientZero: boolean
 }
@@ -24,16 +25,20 @@ function formatComma(n: number): string {
 }
 
 export function parseDivLongPrompt(question: string): DivLongParsed | null {
-  // Match direct 3- and 4-digit numeric division only (never word problems).
-  const m = question.match(/^\s*What is\s+([\d,]+)\s*(?:÷|\\div|\/)\s*(\d+)\?/i)
+  // Match direct 3- and 4-digit numeric division (exact or remainder) only — never word problems.
+  const m =
+    question.match(/^\s*What is\s+([\d,]+)\s*(?:÷|\\div|\/)\s*(\d+)\?/i) ??
+    question.match(/^\s*Divide\s+([\d,]+)\s+by\s+(\d+)\.\s*Write the quotient and remainder/i)
   if (!m) return null
   const a = Number(m[1].replace(/,/g, ''))
   const b = Number(m[2])
-  if (!Number.isFinite(a) || !Number.isFinite(b) || a < 100 || b < 2 || b > 9 || a % b !== 0) return null
-  const q = a / b
+  if (!Number.isFinite(a) || !Number.isFinite(b) || a < 100 || b < 2 || b > 9) return null
+  const q = Math.floor(a / b)
+  const r = a % b
+  if (/^\s*What is/i.test(question) && r !== 0) return null
   const qs = String(q)
   const hasQuotientZero = q >= 100 && qs[qs.length - 1] !== '0' && qs.slice(1, -1).includes('0')
-  return { a, b, q, isFourDigit: a >= 1000, hasQuotientZero }
+  return { a, b, q, r, isFourDigit: a >= 1000, hasQuotientZero }
 }
 
 export function parseMixedSubPrompt(question: string): MixedSubParsed | null {
@@ -53,6 +58,7 @@ function DivLongScratchpad({
   a,
   b,
   q,
+  r,
   isFourDigit,
   locked,
   disabled,
@@ -61,6 +67,7 @@ function DivLongScratchpad({
   a: number
   b: number
   q: number
+  r: number
   isFourDigit: boolean
   locked: boolean
   disabled?: boolean
@@ -128,7 +135,9 @@ function DivLongScratchpad({
           })}
         </div>
         <p className="mt-2 font-mono text-xs text-[#34d399]">
-          Quotient: {cols.map(c => formatComma(c.val)).join(' + ')} = {formatComma(q)}
+          {r > 0
+            ? `Quotient: ${cols.map(c => formatComma(c.val)).join(' + ')} = ${formatComma(q)}, remainder ${r} (${formatComma(q)} R ${r} · check: ${formatComma(q)} × ${b} + ${r} = ${formatComma(a)})`
+            : `Quotient: ${cols.map(c => formatComma(c.val)).join(' + ')} = ${formatComma(q)}`}
         </p>
       </div>
     )
@@ -147,6 +156,7 @@ function DivLongScratchpad({
         { key: 't', label: 'Tens' },
         { key: 'o', label: 'Ones' },
       ]
+  const allBoxes = r > 0 ? [...boxes, { key: 'rem', label: 'Remainder' }] : boxes
 
   return (
     <div className="mt-3 rounded-lg border border-[#314870] bg-[#101b35] p-3" data-testid="div-long-workbench">
@@ -163,8 +173,8 @@ function DivLongScratchpad({
           Clear scratch
         </button>
       </div>
-      <div className={`mt-2 grid gap-2 ${isFourDigit ? 'grid-cols-2 sm:grid-cols-4' : 'grid-cols-3'}`}>
-        {boxes.map(box => (
+      <div className={`mt-2 grid gap-2 ${allBoxes.length >= 4 ? 'grid-cols-2 sm:grid-cols-4' : 'grid-cols-3'}`}>
+        {allBoxes.map(box => (
           <label
             key={box.key}
             className="min-w-0 rounded border border-[#314870] bg-[#142347] p-2 text-center font-mono flex flex-col gap-1"
@@ -174,7 +184,7 @@ function DivLongScratchpad({
               type="text"
               inputMode="numeric"
               disabled={disabled}
-              aria-label={`${box.label} quotient chunk`}
+              aria-label={box.key === 'rem' ? 'Remainder scratch box' : `${box.label} quotient chunk`}
               value={scratch[box.key] ?? ''}
               onChange={e => setScratch(prev => ({ ...prev, [box.key]: e.target.value }))}
               placeholder="?"
@@ -184,7 +194,9 @@ function DivLongScratchpad({
         ))}
       </div>
       <p className="mt-2 font-mono text-[11px] text-[#9bb6de]">
-        Optional scratch boxes — type the final quotient in the answer box.
+        {r > 0
+          ? 'Optional scratch boxes — type the quotient and remainder in the answer box.'
+          : 'Optional scratch boxes — type the final quotient in the answer box.'}
       </p>
     </div>
   )
@@ -414,6 +426,7 @@ export default function DivisionMixedPracticeVisual({
         a={parsed.a}
         b={parsed.b}
         q={parsed.q}
+        r={parsed.r}
         isFourDigit={parsed.isFourDigit}
         locked={locked}
         disabled={disabled}

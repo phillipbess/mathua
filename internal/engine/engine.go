@@ -4373,6 +4373,8 @@ func (e *Engine) computeGradedAttempt(progress *storage.ConceptProgress, o grade
 		progress.Streak = 1
 	}
 
+	initialMastery := newStatus == mastery.StatusMastered && mastery.Status(oldStatus) != mastery.StatusMastered && oldStatus != "DECAYING"
+
 	// SM-2 update, PR 1.2 student model: scale interval by per-topic learningSpeed
 	// On a review of a mastered concept, each review is an individual spaced trial;
 	// streakMet is determined by correctness and response speed on the trial, not by
@@ -4395,10 +4397,16 @@ func (e *Engine) computeGradedAttempt(progress *storage.ConceptProgress, o grade
 	if ts, err := e.repo.GetTopicSpeed(o.studentID, o.conceptID); err == nil && ts != nil {
 		learningSpeed = ts.LearningSpeed
 	}
-	nextSM2 := scheduler.ComputeSM2WithSpeed(prevSM2, quality, learningSpeed)
-	progress.SM2Repetitions = nextSM2.Repetitions
-	progress.SM2EFactor = nextSM2.EFactor
-	progress.SM2Interval = nextSM2.Interval
+	// Under Grade 4, practice on an already-mastered concept must not compound
+	// SM-2 intervals into multi-month or multi-decade review lockouts; only a
+	// spaced-review answer or initial mastery transition advances the review clock.
+	nextSM2 := prevSM2
+	if !e.grade4 || o.review || initialMastery {
+		nextSM2 = scheduler.ComputeSM2WithSpeed(prevSM2, quality, learningSpeed)
+		progress.SM2Repetitions = nextSM2.Repetitions
+		progress.SM2EFactor = nextSM2.EFactor
+		progress.SM2Interval = nextSM2.Interval
+	}
 	// Compute updated per-topic speed from timeRatio + streak. The caller writes
 	// it, either beside the other quiz writes or inside the study transaction.
 	newSpeed := scheduler.UpdateLearningSpeed(learningSpeed, o.correct, progress.AvgResponseTime/o.timeThreshold, progress.Streak)
@@ -4410,8 +4418,6 @@ func (e *Engine) computeGradedAttempt(progress *storage.ConceptProgress, o grade
 		Repetitions:   nextSM2.Repetitions,
 		LearningSpeed: newSpeed,
 	}
-
-	initialMastery := newStatus == mastery.StatusMastered && mastery.Status(oldStatus) != mastery.StatusMastered && oldStatus != "DECAYING"
 
 	// FSRS is the spaced-review scheduler, not a per-answer activity meter.
 	// Practice, mastery checks and timed quizzes still produce mastery evidence
@@ -4477,7 +4483,9 @@ func (e *Engine) computeGradedAttempt(progress *storage.ConceptProgress, o grade
 		} else {
 			fsrsInterval := fsrsParams.Interval(nextStab)
 			reviewInterval := nextSM2.Interval
-			if fsrsInterval > reviewInterval {
+			if e.grade4 {
+				reviewInterval = fsrsInterval
+			} else if fsrsInterval > reviewInterval {
 				reviewInterval = fsrsInterval
 			}
 			if reviewInterval < 1 {

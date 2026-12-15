@@ -805,6 +805,13 @@ func gauntletSolveIndependent(conceptID, question string) (string, bool) {
 			}
 		}
 	case "arith.div.long":
+		if m := regexp.MustCompile(`(?i)Divide\s+(\d[\d,]*)\s+by\s+(\d[\d,]*)\.`).FindStringSubmatch(question); m != nil {
+			a, okA := gauntletParsePlainInt(m[1])
+			b, okB := gauntletParsePlainInt(m[2])
+			if okA && okB && b > 0 && a%b != 0 {
+				return fmt.Sprintf("%d R %d", a/b, a%b), true
+			}
+		}
 		if m := gauntletBinArithQRe.FindStringSubmatch(strings.TrimSpace(question)); m != nil {
 			a, okA := gauntletParsePlainInt(m[1])
 			b, okB := gauntletParsePlainInt(m[3])
@@ -909,6 +916,20 @@ func gauntletCheckIndependentMath(eng *engine.Engine, conceptID string, p genera
 		if wRes := eng.GradeAnswerForQuestion(conceptID, p.Question, p.Answer, wrong); wRes.Correct {
 			return true, fmt.Errorf("grader accepted wrong perturbation %q for prompt=%q key=%q", wrong, p.Question, p.Answer)
 		}
+	} else if parts := strings.Split(indepAns, " R "); len(parts) == 2 {
+		qVal, errQ := strconv.Atoi(parts[0])
+		rVal, errR := strconv.Atoi(parts[1])
+		if errQ == nil && errR == nil {
+			for _, wrong := range []string{
+				strconv.Itoa(qVal),
+				fmt.Sprintf("%d R %d", qVal+1, rVal),
+				fmt.Sprintf("%d R %d", qVal, rVal+1),
+			} {
+				if wRes := eng.GradeAnswerForQuestion(conceptID, p.Question, p.Answer, wrong); wRes.Correct {
+					return true, fmt.Errorf("grader accepted wrong remainder perturbation %q for prompt=%q key=%q", wrong, p.Question, p.Answer)
+				}
+			}
+		}
 	}
 	return true, nil
 }
@@ -958,6 +979,9 @@ func gauntletExtractCopierInput(conceptID, question string) string {
 			return a + " * " + b
 		}
 	case "arith.div.long":
+		if m := regexp.MustCompile(`(?i)Divide\s+(\d[\d,]*)\s+by\s+(\d[\d,]*)\.`).FindStringSubmatch(question); m != nil {
+			return strings.ReplaceAll(m[1], ",", "") + " / " + strings.ReplaceAll(m[2], ",", "")
+		}
 		if m := regexp.MustCompile(`(\d[\d,]*)\s*(?:÷|/)\s*(\d[\d,]*)`).FindStringSubmatch(question); m != nil {
 			return strings.ReplaceAll(m[1], ",", "") + " / " + strings.ReplaceAll(m[2], ",", "")
 		}
@@ -1280,7 +1304,7 @@ func TestGrade4GauntletMutationSelfTest(t *testing.T) {
 func TestGrade4NightfallGauntlet(t *testing.T) {
 	eng, reg := newGrade4TestEngine(t, true)
 
-	// Exact 1-to-1 section map matching internal/server/grade4_lessons.go (66 topics, 119 sections).
+	// Exact 1-to-1 section map matching internal/server/grade4_lessons.go (66 topics, 120 sections).
 	targets := []struct {
 		id              string
 		kps             []int
@@ -1302,7 +1326,7 @@ func TestGrade4NightfallGauntlet(t *testing.T) {
 		{"arith.div.remainder", []int{1}, nil},
 		{"arith.div.interpret_remainder", []int{1, 2}, nil},
 		{"arith.div.partial_quotients", []int{1, 2, 3}, nil},
-		{"arith.div.long", []int{1, 2, 3}, map[int]bool{1: true, 2: true, 3: true}},
+		{"arith.div.long", []int{1, 2, 3, 4}, map[int]bool{1: true, 2: true, 3: true, 4: true}},
 		{"arith.place.hundreds", []int{1}, nil},
 		{"arith.place.thousands", []int{1}, nil},
 		{"arith.place.millions", []int{1, 2, 3}, nil},
@@ -1359,7 +1383,7 @@ func TestGrade4NightfallGauntlet(t *testing.T) {
 		{"arith.money.change", []int{1, 2}, map[int]bool{1: true}},
 	}
 
-	const seedsPerKP = 48
+	const seedsPerKP = 96
 	totalSections := 0
 	for _, tc := range targets {
 		totalSections += len(tc.kps)
@@ -1458,8 +1482,8 @@ func TestGrade4NightfallGauntlet(t *testing.T) {
 			}
 		})
 	}
-	if len(targets) != 66 || totalSections != 119 {
-		t.Fatalf("expected 66 topics and 119 sections, got %d topics and %d sections", len(targets), totalSections)
+	if len(targets) != 66 || totalSections != 120 {
+		t.Fatalf("expected 66 topics and 120 sections, got %d topics and %d sections", len(targets), totalSections)
 	}
 
 	// Per-topic cross-section Memorizer checks: operand/number disjointness across KPs.
@@ -1695,6 +1719,7 @@ func TestGrade4DistributionIntegrity(t *testing.T) {
 		{"arith.div.long", 1, 120, 1, 1, 8},
 		{"arith.div.long", 2, 140, 1, 1, 8},
 		{"arith.div.long", 3, 140, 1, 1, 8},
+		{"arith.div.long", 4, 140, 1, 1, 8},
 		{"frac.mixed.add", 1, 80, 1, 1, 12},
 		{"frac.mixed.add", 2, 80, 1, 1, 12},
 		{"frac.mixed.sub", 1, 80, 1, 1, 12},
