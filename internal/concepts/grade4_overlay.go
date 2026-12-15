@@ -13,7 +13,7 @@ const grade4LanternConceptID = "arith.mult.double"
 
 // grade4ReviewedTopics lists every non-Lantern reviewed Grade 4 concept in
 // pedagogical order. Together with arith.mult.double, this is the single source
-// of truth for the approved 68-concept Grade 4 scope.
+// of truth for the approved 71-concept Grade 4 scope.
 var grade4ReviewedTopics = []Grade4Topic{
 	// Batch 1: Lantern Observatory foundation and four-digit addition
 	{"arith.add.single", "Single-digit addition"},
@@ -89,6 +89,10 @@ var grade4ReviewedTopics = []Grade4Topic{
 	{"arith.order_ops.basic", "Order of operations with multiplication"},
 	{"arith.time.elapsed", "Elapsed time across the hour"},
 	{"arith.money.change", "Counting up to make change"},
+	// Stage 3 Atlas Slice 1: Operations & Algebraic Thinking (4.OA.1-3, 4.OA.5)
+	{"arith.word.comparison", "Multiplicative comparisons"},
+	{"arith.word.multi_step", "Multi-step word problems"},
+	{"prealg.func.rule", "Number and shape patterns"},
 }
 
 var grade4ApprovedTitles = func() map[string]string {
@@ -154,16 +158,31 @@ var grade4PrereqOverrides = map[string]grade4PrereqOverride{
 		keyPrerequisites: []string{"frac.sub.same", "frac.mixed.add"},
 		encompasses:      []string{"frac.sub.same"},
 	},
+	"arith.word.comparison": {
+		prerequisites:    []string{"arith.mult.double", "arith.div.partial_quotients", "arith.sub.borrow"},
+		keyPrerequisites: []string{"arith.mult.double", "arith.div.partial_quotients"},
+		encompasses:      []string{"arith.mult.tables", "arith.div.basic"},
+	},
+	"arith.word.multi_step": {
+		prerequisites:    []string{"arith.mult.double", "arith.div.interpret_remainder", "arith.sub.zeros", "arith.add.triple"},
+		keyPrerequisites: []string{"arith.mult.double", "arith.div.interpret_remainder", "arith.sub.zeros"},
+		encompasses:      []string{"arith.div.interpret_remainder", "arith.sub.borrow"},
+	},
+	"prealg.func.rule": {
+		prerequisites:    []string{"arith.sub.borrow", "arith.mult.tables", "arith.mult.double", "arith.factor.even_odd"},
+		keyPrerequisites: []string{"arith.mult.tables", "arith.factor.even_odd"},
+		encompasses:      []string{"arith.add.double", "arith.factor.even_odd"},
+	},
 }
 
-// Grade4ReviewedTopics returns a fresh copy of the 67 reviewed non-Lantern Grade 4 topics.
+// Grade4ReviewedTopics returns a fresh copy of the 70 reviewed non-Lantern Grade 4 topics.
 func Grade4ReviewedTopics() []Grade4Topic {
 	out := make([]Grade4Topic, len(grade4ReviewedTopics))
 	copy(out, grade4ReviewedTopics)
 	return out
 }
 
-// IsGrade4Approved reports whether id belongs to the approved 68-concept Grade 4 scope.
+// IsGrade4Approved reports whether id belongs to the approved 71-concept Grade 4 scope.
 func IsGrade4Approved(id string) bool {
 	_, ok := grade4ApprovedTitles[id]
 	return ok

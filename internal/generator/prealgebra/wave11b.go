@@ -184,6 +184,9 @@ func (g *w11bFuncNotationGen) Generate(ctx generator.GeneratorContext) generator
 type w11bFuncRuleGen struct{}
 
 func (g *w11bFuncRuleGen) Generate(ctx generator.GeneratorContext) generator.Problem {
+	if ctx.Grade4 {
+		return grade4PatternRule(ctx.KPOrdinal)
+	}
 	return w11bClean(ctx, func(o int) generator.Problem {
 		facts := map[string]string{}
 		w11bI(facts, "x", 4)

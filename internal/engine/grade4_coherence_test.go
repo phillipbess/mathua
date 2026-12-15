@@ -1426,3 +1426,208 @@ func TestGrade4Stage3BridgeDivRemaindersAndReviewClock(t *testing.T) {
 			revDays, *pAfterReview.NextReviewDue, pAfterReview.SM2Interval, pAfterReview.FSRSStability)
 	}
 }
+
+func TestGrade4Stage3AtlasSlice1OA(t *testing.T) {
+	eng, reg := newGrade4TestEngine(t, true)
+
+	// 1. arith.word.comparison: balanced multiplicative vs additive contrast in KP 1 & KP 2,
+	//    exact 2-digit x 1-digit / 3-digit / 1-digit + altogether in KP 3, zero worked leaks.
+	compKP1Mult, compKP1Add := 0, 0
+	compKP2Div, compKP2Sub := 0, 0
+	compKP3Large, compKP3Total := 0, 0
+	for i := 0; i < 200; i++ {
+		p1, err := reg.GenerateContext("arith.word.comparison", generator.GeneratorContext{Seed: int64(61000 + i), KPOrdinal: 1})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(strings.ToLower(p1.Question), "times more than") {
+			t.Fatalf("ambiguous phrasing 'times more than': %q", p1.Question)
+		}
+		if p1.Facts["kind"] == "mult_larger" {
+			compKP1Mult++
+		} else if p1.Facts["kind"] == "add_larger" {
+			compKP1Add++
+		} else {
+			t.Fatalf("unexpected comparison KP 1 kind: %+v", p1.Facts)
+		}
+
+		p2, err := reg.GenerateContext("arith.word.comparison", generator.GeneratorContext{Seed: int64(62000 + i), KPOrdinal: 2})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if p2.Facts["kind"] == "add_diff" {
+			compKP2Sub++
+		} else {
+			compKP2Div++
+		}
+		if strings.Contains(p2.Question, "A oak") || strings.Contains(p2.Question, "a anchor") {
+			t.Fatalf("comparison KP 2 grammatical article error: %q", p2.Question)
+		}
+
+		p3, err := reg.GenerateContext("arith.word.comparison", generator.GeneratorContext{Seed: int64(63000 + i), KPOrdinal: 3})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if p3.Facts["kind"] == "total_both" {
+			compKP3Total++
+		} else {
+			compKP3Large++
+		}
+	}
+	if compKP1Mult < 70 || compKP1Add < 55 {
+		t.Fatalf("comparison KP 1 must balance multiplicative vs additive contrast (blind mult must fail): mult=%d add=%d", compKP1Mult, compKP1Add)
+	}
+	if compKP2Div < 90 || compKP2Sub < 40 {
+		t.Fatalf("comparison KP 2 must include additive contrast so big/small fails: div=%d sub=%d", compKP2Div, compKP2Sub)
+	}
+	if compKP3Large < 60 || compKP3Total < 60 {
+		t.Fatalf("comparison KP 3 must mix larger comparisons and altogether: large=%d total=%d", compKP3Large, compKP3Total)
+	}
+
+	// 2. arith.word.multi_step: 4 forms in KP 1, 3 forms in KP 2 (exact + round-up crates, dividend <= 99),
+	//    budget + cut-split in KP 3, escaped \$ in budget stems, $56 tolerated while copier blocked.
+	msKinds := map[string]int{}
+	crateExact, crateRem := 0, 0
+	for i := 0; i < 240; i++ {
+		for kp := 1; kp <= 3; kp++ {
+			p, err := reg.GenerateContext("arith.word.multi_step", generator.GeneratorContext{Seed: int64(64000 + kp*1000 + i), KPOrdinal: kp})
+			if err != nil {
+				t.Fatal(err)
+			}
+			msKinds[p.Facts["kind"]]++
+			if p.Facts["kind"] == "add_div_crates" {
+				if p.Facts["r"] == "0" {
+					crateExact++
+				} else {
+					crateRem++
+				}
+			}
+			if p.Facts["kind"] == "budget_left" {
+				if !strings.Contains(p.Question, `\$`) {
+					t.Fatalf("budget_left must escape dollar signs for KaTeX: %q", p.Question)
+				}
+				if strings.Contains(p.Explanation, `\$-`) || strings.Contains(p.Explanation, `about \$0 should remain`) {
+					t.Fatalf("budget_left reasonableness estimate must stay >= $10: %q", p.Explanation)
+				}
+			}
+		}
+	}
+	for _, want := range []string{"mul_sub", "mul_add", "add_mul", "two_mul_add", "add_div_crates", "sub_div_exact", "mul_div_exact", "budget_left", "cut_split"} {
+		if msKinds[want] < 25 {
+			t.Fatalf("multi_step missing/under-represented kind %s: %v", want, msKinds)
+		}
+	}
+	if crateExact < 12 || crateRem < 30 {
+		t.Fatalf("multi_step KP 2 crates must mix exact fits and leftovers: exact=%d rem=%d", crateExact, crateRem)
+	}
+
+	// 3. prealg.func.rule: all 3 KPs, 4-choice even/odd covers all 4 options ~25% each,
+	//    ones-digit uses add 5/10/15/20 with n >= 15, zero "parity" jargon.
+	eoOpts := map[string]int{}
+	onesCount := 0
+	for i := 0; i < 240; i++ {
+		p3, err := reg.GenerateContext("prealg.func.rule", generator.GeneratorContext{Seed: int64(68000 + i), KPOrdinal: 3})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(strings.ToLower(p3.Question+p3.Explanation), "parity") {
+			t.Fatalf("prealg.func.rule leaked 'parity' jargon: %q", p3.Question)
+		}
+		if p3.Facts["kind"] == "feature_even_odd" {
+			eoOpts[p3.Answer]++
+		} else if p3.Facts["kind"] == "feature_ones_digit" {
+			onesCount++
+			n, _ := strconv.Atoi(p3.Facts["n"])
+			step, _ := strconv.Atoi(p3.Facts["step"])
+			if n < 15 || (step != 5 && step != 10 && step != 15 && step != 20) {
+				t.Fatalf("ones_digit violated Gate 0 bounds (n>=15, step in {5,10,15,20}): %+v", p3.Facts)
+			}
+		} else {
+			t.Fatalf("unexpected pattern KP 3 kind: %+v", p3.Facts)
+		}
+	}
+	if len(eoOpts) != 4 || onesCount < 70 {
+		t.Fatalf("pattern KP 3 expected all 4 even/odd answers and >=70 ones_digit items, got eo=%v ones=%d", eoOpts, onesCount)
+	}
+	for opt, cnt := range eoOpts {
+		if cnt < 12 {
+			t.Fatalf("pattern KP 3 even/odd option %q under-represented: %d", opt, cnt)
+		}
+	}
+
+	// 4. Copier blocks, leading-$ acceptance and targeted misconception diagnoses.
+	qCompM := "Pier A has 7 lanterns. Pier B has 4 times as many lanterns as Pier A. How many lanterns does Pier B have? (enter a number)"
+	if res := eng.GradeAnswerForQuestion("arith.word.comparison", qCompM, "28", "7*4"); res.Correct || !strings.Contains(res.Feedback, "one single number") {
+		t.Fatalf("comparison must block unevaluated expression: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("arith.word.comparison", qCompM, "28", "11"); res.Correct || !strings.Contains(res.Diagnosis, "Added instead of multiplying") {
+		t.Fatalf("comparison must diagnose added instead of multiplied: %+v", res)
+	}
+	qCompSub := "Box A holds 42 shells and Box B holds 7 shells. How many more shells does Box A hold than Box B? (enter a number)"
+	if res := eng.GradeAnswerForQuestion("arith.word.comparison", qCompSub, "35", "6"); res.Correct || !strings.Contains(res.Diagnosis, "Divided instead of subtracting") {
+		t.Fatalf("comparison KP 2 must diagnose divided instead of subtracted: %+v", res)
+	}
+	qCompAll := "Team A collected 9 shells. Team B collected 4 times as many shells as Team A. How many shells did the two teams collect altogether? (enter a number)"
+	if res := eng.GradeAnswerForQuestion("arith.word.comparison", qCompAll, "45", "36"); res.Correct || !strings.Contains(res.Diagnosis, "both teams together") {
+		t.Fatalf("comparison KP 3 must diagnose forgetting first team on altogether: %+v", res)
+	}
+
+	qBudget := `A club budget has \$250. The club buys 3 helmets at \$22 each and 4 vests at \$16 each. How many dollars are left in the budget? (enter a number)`
+	if res := eng.GradeAnswerForQuestion("arith.word.multi_step", qBudget, "120", "$120"); !res.Correct {
+		t.Fatalf("multi_step must accept leading $ on dollar answer: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("arith.word.multi_step", qBudget, "120", "$250 - $130"); res.Correct {
+		t.Fatalf("multi_step must block unevaluated dollar expression: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("arith.word.multi_step", qBudget, "120", "130"); res.Correct || !strings.Contains(res.Diagnosis, "total amount spent") {
+		t.Fatalf("multi_step budget must diagnose stopping at amount spent: %+v", res)
+	}
+	qCrate := "Two boats bring 22 fish and 17 fish. Crew members pack 6 fish into each crate. How many crates are needed to pack ALL of the fish? (enter a number)"
+	if res := eng.GradeAnswerForQuestion("arith.word.multi_step", qCrate, "7", "6"); res.Correct || !strings.Contains(res.Diagnosis, "1 more crate is needed") {
+		t.Fatalf("multi_step crates must diagnose missing extra crate: %+v", res)
+	}
+
+	qPat := "A number pattern starts at 17 and follows the rule 'add 5'. What is the ones digit of the 28th number in the pattern? (enter a number)"
+	if res := eng.GradeAnswerForQuestion("prealg.func.rule", qPat, "2", "17+5"); res.Correct {
+		t.Fatalf("prealg.func.rule must block unevaluated expression: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("prealg.func.rule", qPat, "2", "7"); res.Correct || !strings.Contains(res.Diagnosis, "odd or even") {
+		t.Fatalf("prealg.func.rule ones_digit must diagnose opposite alternating digit: %+v", res)
+	}
+	qPatAdd := "A number pattern starts at 7 and follows the rule 'add 4'. The first three numbers are 7, 11, 15. What is the 6th number in the pattern? (enter a number)"
+	if res := eng.GradeAnswerForQuestion("prealg.func.rule", qPatAdd, "27", "19"); res.Correct || !strings.Contains(res.Diagnosis, "4th number") {
+		t.Fatalf("prealg.func.rule KP 1 add must diagnose stopping at 4th term: %+v", res)
+	}
+	qPatMul := "A number pattern starts at 4 and follows the rule 'multiply by 2'. The first three numbers are 4, 8, 16. What is the 5th number in the pattern? (enter a number)"
+	if res := eng.GradeAnswerForQuestion("prealg.func.rule", qPatMul, "64", "18"); res.Correct || !strings.Contains(res.Diagnosis, "multiplies each number by 2") {
+		t.Fatalf("prealg.func.rule KP 1 multiply must diagnose adding instead of multiplying: %+v", res)
+	}
+	qBorder := "A tile border starts with 5 squares in Figure 1 and adds 4 squares in each new figure: Figure 1 has 5 squares, Figure 2 has 9 squares and Figure 3 has 13 squares. How many squares are in Figure 6? (enter a number)"
+	if res := eng.GradeAnswerForQuestion("prealg.func.rule", qBorder, "25", "17"); res.Correct || !strings.Contains(res.Diagnosis, "Figure 4") {
+		t.Fatalf("tile border must diagnose actual Figure 4 (17): %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("prealg.func.rule", qBorder, "25", "8"); res.Correct || strings.Contains(res.Diagnosis, "Figure 4") {
+		t.Fatalf("tile border must NOT falsely diagnose t1+3 (8) as Figure 4: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("prealg.func.rule", qBorder, "25", "29"); res.Correct || !strings.Contains(res.Diagnosis, "Figure 1 already starts") {
+		t.Fatalf("tile border must diagnose off-by-1 figure (29 = exp+d): %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("prealg.func.rule", qBorder, "25", "24"); res.Correct || strings.Contains(res.Diagnosis, "Figure 1 already starts") {
+		t.Fatalf("tile border must NOT misdiagnose +-1 arithmetic slip (24) as figure-count error: %+v", res)
+	}
+
+	// 5. Flag-off preservation for all 3 concepts.
+	_, regOff := newGrade4TestEngine(t, false)
+	pOffComp, err := regOff.GenerateContext("arith.word.comparison", generator.GeneratorContext{Seed: 7001, KPOrdinal: 1})
+	if err != nil || !strings.Contains(pOffComp.Question, "One shelf holds") {
+		t.Fatalf("flag-off arith.word.comparison changed: q=%q err=%v", pOffComp.Question, err)
+	}
+	pOffMS, err := regOff.GenerateContext("arith.word.multi_step", generator.GeneratorContext{Seed: 7002, KPOrdinal: 2})
+	if err != nil || strings.Contains(pOffMS.Question, "to pack ALL") {
+		t.Fatalf("flag-off arith.word.multi_step leaked Grade 4 KP 2: q=%q err=%v", pOffMS.Question, err)
+	}
+	pOffRule, err := regOff.GenerateContext("prealg.func.rule", generator.GeneratorContext{Seed: 7003, KPOrdinal: 2})
+	if err != nil || !strings.Contains(pOffRule.Question, "linear rule") {
+		t.Fatalf("flag-off prealg.func.rule changed: q=%q err=%v", pOffRule.Question, err)
+	}
+}

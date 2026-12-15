@@ -16,7 +16,9 @@ import (
 
 	"github.com/chuma-beep/mathua/internal/engine"
 	"github.com/chuma-beep/mathua/internal/generator"
+	"github.com/chuma-beep/mathua/internal/generator/arithmetic"
 	"github.com/chuma-beep/mathua/internal/generator/geometry"
+	"github.com/chuma-beep/mathua/internal/generator/prealgebra"
 	"github.com/chuma-beep/mathua/internal/storage"
 )
 
@@ -52,6 +54,7 @@ var (
 	vc2x2OnlyMultRe  = regexp.MustCompile(`contains only multiples of (\d+)\?`)
 	vc2x2AddGivesRe  = regexp.MustCompile(`adding (\d+) to (\d+) gives what`)
 	vc2x2ElapsedRe   = regexp.MustCompile(`starts at (\d{1,2}):(\d{2}) (a\.m\.|p\.m\.) and ends at (\d{1,2}):(\d{2}) (a\.m\.|p\.m\.)`)
+	vc2x2OrdRe       = regexp.MustCompile(`(\d+)(?:st|nd|rd|th)`)
 	vc2x2DegRe       = regexp.MustCompile(`(?i)\b(\d+)(?:\s*(?:degrees?|°)|-degree)`)
 	vc2x2PlainFracRe = regexp.MustCompile(`\b(\d+)/(\d+)\b`)
 	vc2x2FirstCalcRe = regexp.MustCompile(`in the expression (\d+)\s*([+\-x×])\s*(\d+)\s*([+\-x×])\s*(\d+)`)
@@ -75,6 +78,178 @@ var (
 func vc2x2PureSolve(conceptID, rawQuestion string) (string, bool) {
 	q := strings.ReplaceAll(rawQuestion, ",", "")
 	low := strings.ToLower(strings.TrimSpace(q))
+
+	// Stage 3 Atlas Slice 1 pure stem solvers (arith.word.comparison, arith.word.multi_step, prealg.func.rule).
+	if conceptID == "arith.word.comparison" {
+		nums := vcNativeDigitsRe.FindAllString(low, -1)
+		if len(nums) >= 2 {
+			n1, _ := strconv.Atoi(nums[0])
+			n2, _ := strconv.Atoi(nums[1])
+			switch {
+			case strings.Contains(low, "altogether"):
+				return strconv.Itoa(n1 * (n2 + 1)), true
+			case strings.Contains(low, "how many times as many"):
+				if n2 > 0 {
+					return strconv.Itoa(n1 / n2), true
+				}
+			case strings.Contains(low, "how many more"):
+				return strconv.Itoa(n1 - n2), true
+			case strings.Contains(low, "that is") && (strings.Contains(low, "times as long") || strings.Contains(low, "times as heavy")):
+				if n2 > 0 {
+					return strconv.Itoa(n1 / n2), true
+				}
+			case strings.Contains(low, "times as many") || strings.Contains(low, "times as long"):
+				return strconv.Itoa(n1 * n2), true
+			case strings.Contains(low, "more ") || strings.Contains(low, "longer than"):
+				return strconv.Itoa(n1 + n2), true
+			}
+		}
+	}
+	if conceptID == "arith.word.multi_step" {
+		nums := vcNativeDigitsRe.FindAllString(low, -1)
+		switch {
+		case strings.Contains(low, "life vests") && len(nums) >= 3:
+			a, _ := strconv.Atoi(nums[0])
+			b, _ := strconv.Atoi(nums[1])
+			c, _ := strconv.Atoi(nums[2])
+			return strconv.Itoa(a*b - c), true
+		case strings.Contains(low, "brass gears") && len(nums) >= 3:
+			a, _ := strconv.Atoi(nums[0])
+			b, _ := strconv.Atoi(nums[1])
+			c, _ := strconv.Atoi(nums[2])
+			return strconv.Itoa(a*b + c), true
+		case strings.Contains(low, "lantern kit") && len(nums) >= 3:
+			n0, _ := strconv.Atoi(nums[0])
+			n1, _ := strconv.Atoi(nums[1])
+			n2, _ := strconv.Atoi(nums[2])
+			if strings.Contains(low, "builder assembles") {
+				return strconv.Itoa((n1 + n2) * n0), true
+			}
+			return strconv.Itoa((n0 + n1) * n2), true
+		case strings.Contains(low, "rope coils") && len(nums) >= 4:
+			a, _ := strconv.Atoi(nums[0])
+			b, _ := strconv.Atoi(nums[1])
+			c, _ := strconv.Atoi(nums[2])
+			d, _ := strconv.Atoi(nums[3])
+			return strconv.Itoa(a*b + c*d), true
+		case strings.Contains(low, "to pack all of the fish") && len(nums) >= 3:
+			a, _ := strconv.Atoi(nums[0])
+			b, _ := strconv.Atoi(nums[1])
+			c, _ := strconv.Atoi(nums[2])
+			if c > 0 {
+				total := a + b
+				ans := total / c
+				if total%c > 0 {
+					ans++
+				}
+				return strconv.Itoa(ans), true
+			}
+		case strings.Contains(low, "sets aside") && len(nums) >= 3:
+			t0, _ := strconv.Atoi(nums[0])
+			u, _ := strconv.Atoi(nums[1])
+			g, _ := strconv.Atoi(nums[2])
+			if g > 0 {
+				return strconv.Itoa((t0 - u) / g), true
+			}
+		case strings.Contains(low, "shares all the markers") && len(nums) >= 3:
+			a, _ := strconv.Atoi(nums[0])
+			b, _ := strconv.Atoi(nums[1])
+			c, _ := strconv.Atoi(nums[2])
+			if c > 0 {
+				return strconv.Itoa((a * b) / c), true
+			}
+		case strings.Contains(low, "club budget") && len(nums) >= 5:
+			budget, _ := strconv.Atoi(nums[0])
+			a, _ := strconv.Atoi(nums[1])
+			p, _ := strconv.Atoi(nums[2])
+			c, _ := strconv.Atoi(nums[3])
+			qPrice, _ := strconv.Atoi(nums[4])
+			return strconv.Itoa(budget - (a*p + c*qPrice)), true
+		case strings.Contains(low, "jump line") && len(nums) >= 4:
+			t0, _ := strconv.Atoi(nums[0])
+			a, _ := strconv.Atoi(nums[1])
+			b, _ := strconv.Atoi(nums[2])
+			c, _ := strconv.Atoi(nums[3])
+			if c > 0 {
+				return strconv.Itoa((t0 - a*b) / c), true
+			}
+		}
+	}
+	if conceptID == "prealg.func.rule" {
+		stem := strings.SplitN(low, "\n", 2)[0]
+		nums := vcNativeDigitsRe.FindAllString(stem, -1)
+		if vcNativeOptionRe.MatchString(q) && strings.Contains(stem, "rule 'add ") && len(nums) >= 2 {
+			s, _ := strconv.Atoi(nums[0])
+			d, _ := strconv.Atoi(nums[1])
+			want := "every number is even"
+			switch {
+			case s%2 == 1 && d%2 == 0:
+				want = "every number is odd"
+			case s%2 == 0 && d%2 == 0:
+				want = "every number is even"
+			case s%2 == 1 && d%2 == 1:
+				want = "alternate odd even odd even"
+			default:
+				want = "alternate even odd even odd"
+			}
+			for _, om := range vcNativeOptionRe.FindAllStringSubmatch(q, -1) {
+				if strings.Contains(strings.ToLower(strings.TrimSpace(om[2])), want) {
+					return om[1], true
+				}
+			}
+		}
+		switch {
+		case strings.Contains(stem, "ones digit") && len(nums) >= 2:
+			s, _ := strconv.Atoi(nums[0])
+			d, _ := strconv.Atoi(nums[1])
+			if om := vc2x2OrdRe.FindStringSubmatch(stem); om != nil {
+				n, _ := strconv.Atoi(om[1])
+				return strconv.Itoa((s + (n-1)*d) % 10), true
+			}
+		case strings.Contains(stem, "rule 'add ") && len(nums) >= 2:
+			s, _ := strconv.Atoi(nums[0])
+			d, _ := strconv.Atoi(nums[1])
+			if om := vc2x2OrdRe.FindStringSubmatch(stem); om != nil {
+				n, _ := strconv.Atoi(om[1])
+				return strconv.Itoa(s + (n-1)*d), true
+			}
+		case strings.Contains(stem, "rule 'subtract ") && len(nums) >= 2:
+			s, _ := strconv.Atoi(nums[0])
+			d, _ := strconv.Atoi(nums[1])
+			if om := vc2x2OrdRe.FindStringSubmatch(stem); om != nil {
+				n, _ := strconv.Atoi(om[1])
+				return strconv.Itoa(s - (n-1)*d), true
+			}
+		case strings.Contains(stem, "rule 'multiply by ") && len(nums) >= 2:
+			s, _ := strconv.Atoi(nums[0])
+			m, _ := strconv.Atoi(nums[1])
+			if om := vc2x2OrdRe.FindStringSubmatch(stem); om != nil {
+				n, _ := strconv.Atoi(om[1])
+				val := s
+				for k := 1; k < n; k++ {
+					val *= m
+				}
+				return strconv.Itoa(val), true
+			}
+		case strings.Contains(stem, "tile border") && len(nums) >= 9:
+			t1, _ := strconv.Atoi(nums[0])
+			d, _ := strconv.Atoi(nums[2])
+			n, _ := strconv.Atoi(nums[len(nums)-1])
+			return strconv.Itoa(t1 + (n-1)*d), true
+		case strings.Contains(stem, "permanent corner stars") && len(nums) >= 10:
+			b, _ := strconv.Atoi(nums[0])
+			r, _ := strconv.Atoi(nums[1])
+			n, _ := strconv.Atoi(nums[len(nums)-1])
+			return strconv.Itoa(b + r*n), true
+		case strings.Contains(stem, "1-by-1 square") && len(nums) >= 1:
+			n, _ := strconv.Atoi(nums[len(nums)-1])
+			return strconv.Itoa(n * n), true
+		case strings.Contains(stem, "tiles in every row") && len(nums) >= 2:
+			k, _ := strconv.Atoi(nums[0])
+			n, _ := strconv.Atoi(nums[len(nums)-1])
+			return strconv.Itoa(n * k), true
+		}
+	}
 
 	// 3- or 4-digit division with remainder ("Divide 539 by 4. Write the quotient and remainder...").
 	if m := vc2x2DivRemRe.FindStringSubmatch(low); m != nil {
@@ -2488,5 +2663,38 @@ func TestGrade4VCPureSolveTriangleTypesExhaustive(t *testing.T) {
 	}
 	if len(seenStems) < 12 {
 		t.Fatalf("expected all 12 geo.triangle.types templates to be exercised, saw %d", len(seenStems))
+	}
+}
+
+func TestGrade4VCPureSolveOASlice1Exhaustive(t *testing.T) {
+	t.Setenv("MATHUA_GRADE4", "1")
+	reg := generator.NewRegistry()
+	arithmetic.Register(reg)
+	prealgebra.Register(reg)
+	for _, cid := range []string{"arith.word.comparison", "arith.word.multi_step", "prealg.func.rule"} {
+		for kp := 0; kp <= 3; kp++ {
+			for i := 0; i < 60; i++ {
+				p, err := reg.GenerateContext(cid, generator.GeneratorContext{Seed: int64(82000 + kp*1000 + i), KPOrdinal: kp, Grade4: true})
+				if err != nil {
+					t.Fatalf("%s kp=%d err=%v", cid, kp, err)
+				}
+				ans, ok := vc2x2PureSolve(cid, p.Question)
+				if !ok {
+					t.Fatalf("%s kp=%d seed=%d unsupported:\n%s", cid, kp, i, p.Question)
+				}
+				matched := strings.EqualFold(ans, strings.TrimSpace(p.Answer))
+				if !matched {
+					for _, om := range vcNativeOptionRe.FindAllStringSubmatch(p.Question, -1) {
+						if strings.EqualFold(om[1], ans) && strings.EqualFold(strings.TrimSpace(om[2]), strings.TrimSpace(p.Answer)) {
+							matched = true
+							break
+						}
+					}
+				}
+				if !matched {
+					t.Fatalf("%s kp=%d seed=%d wrong pure solve: got %q want %q\n%s", cid, kp, i, ans, p.Answer, p.Question)
+				}
+			}
+		}
 	}
 }

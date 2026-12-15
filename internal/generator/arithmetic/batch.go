@@ -294,6 +294,9 @@ type multiStepContext struct {
 }
 
 func (g *multiStepWordGen) Generate(ctx generator.GeneratorContext) generator.Problem {
+	if ctx.Grade4 {
+		return grade4MultiStepWord(ctx.KPOrdinal)
+	}
 	contexts := []multiStepContext{
 		{"A shop", "pencils", "pencil", "boxes", "sells"},
 		{"A bakery", "muffins", "muffin", "trays", "sells"},

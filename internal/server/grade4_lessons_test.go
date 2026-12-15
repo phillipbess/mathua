@@ -334,8 +334,8 @@ func TestGrade4TopicCoverage(t *testing.T) {
 	if byID["arith.div.long"].Status != "untested" || byID["frac.mixed.add"].Status != "untested" || byID["frac.mixed.sub"].Status != "untested" {
 		t.Fatalf("slice 4 topic coverage entries missing: divLong=%+v mixedAdd=%+v mixedSub=%+v", byID["arith.div.long"], byID["frac.mixed.add"], byID["frac.mixed.sub"])
 	}
-	if len(got) != 67 {
-		t.Fatalf("expected 67 reviewed non-Lantern topics across Batches 1 to 6 plus Slice 3 and Slice 4 promotions, got %d", len(got))
+	if len(got) != 70 {
+		t.Fatalf("expected 70 reviewed non-Lantern topics across Batches 1 to 6 plus Slice 3, Slice 4 and Atlas Slice 1 promotions, got %d", len(got))
 	}
 }
 
@@ -1144,5 +1144,67 @@ func TestGrade4Stage3BridgeBinaryEvidenceAndInterleavedQuiz(t *testing.T) {
 	}
 	if offStart.Total != 2 {
 		t.Fatalf("flag-off 2-concept quiz must keep upstream length 2, got %d", offStart.Total)
+	}
+}
+
+func TestGrade4Stage3AtlasSlice1Lessons(t *testing.T) {
+	t.Setenv("MATHUA_GRADE4", "1")
+	h, _ := durableFixture(t, true)
+	h.app.grade4 = true
+	g := h.profile(t, true)
+	id, tok := g.ID, g.Token
+
+	for _, tc := range []struct {
+		cid     string
+		wantSVG string
+		prereqs []string
+	}{
+		{"arith.word.comparison", "/diagrams/arithmetic/word-comparison-nightfall.svg", []string{"arith.mult.double", "arith.div.partial_quotients"}},
+		{"arith.word.multi_step", "/diagrams/arithmetic/word-multi-step-nightfall.svg", []string{"arith.mult.double", "arith.div.interpret_remainder", "arith.sub.zeros"}},
+		{"prealg.func.rule", "/diagrams/arithmetic/pattern-rule-nightfall.svg", []string{"arith.sub.borrow", "arith.mult.double", "arith.factor.even_odd"}},
+	} {
+		req := httptest.NewRequest(http.MethodGet, "/api/lessons/"+tc.cid+"/kp", nil)
+		rec := httptest.NewRecorder()
+		h.mux.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("%s /kp status=%d body=%s", tc.cid, rec.Code, rec.Body.String())
+		}
+		var body struct {
+			ConceptID string `json:"concept_id"`
+			Diagram   string `json:"diagram"`
+			KPs       []struct {
+				ThinkPrompt   string `json:"think_prompt"`
+				WorkedExample string `json:"worked_example"`
+			} `json:"kps"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+			t.Fatal(err)
+		}
+		if len(body.KPs) != 3 || body.Diagram != tc.wantSVG {
+			t.Fatalf("%s expected 3 KPs and diagram %s, got %d KPs and %q", tc.cid, tc.wantSVG, len(body.KPs), body.Diagram)
+		}
+		for idx, kp := range body.KPs {
+			if strings.TrimSpace(kp.ThinkPrompt) == "" || strings.TrimSpace(kp.WorkedExample) == "" {
+				t.Fatalf("%s KP %d missing ThinkPrompt or WorkedExample", tc.cid, idx+1)
+			}
+			if strings.Contains(strings.ToLower(kp.ThinkPrompt+kp.WorkedExample), "parity") {
+				t.Fatalf("%s KP %d leaked 'parity' jargon", tc.cid, idx+1)
+			}
+		}
+
+		// TOPIC_LOCKED before prerequisites are satisfied.
+		lockReq := httptest.NewRequest(http.MethodGet, "/api/lessons/"+tc.cid+"/practice?student_id="+id+"&count=1&kp_ordinal=1", nil)
+		lockReq.Header.Set("Authorization", "Bearer "+tok)
+		lockReq.Header.Set("X-Guest-Token", tok)
+		lockRec := httptest.NewRecorder()
+		h.mux.ServeHTTP(lockRec, lockReq)
+		if lockRec.Code != http.StatusForbidden {
+			t.Fatalf("%s expected 403 TOPIC_LOCKED before prereqs, got %d", tc.cid, lockRec.Code)
+		}
+		for _, pre := range tc.prereqs {
+			if !strings.Contains(lockRec.Body.String(), pre) {
+				t.Fatalf("%s TOPIC_LOCKED missing prerequisite %s: %s", tc.cid, pre, lockRec.Body.String())
+			}
+		}
 	}
 }

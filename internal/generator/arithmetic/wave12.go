@@ -101,7 +101,10 @@ func (g *w12Gen) Generate(ctx generator.GeneratorContext) generator.Problem {
 	case "word_unit_rate":
 		return w12WordUnitRate(kp)
 	case "word_comparison":
-		return w12WordComparison(kp)
+		if ctx.Grade4 {
+			return w12WordComparison(ctx.KPOrdinal, true)
+		}
+		return w12WordComparison(kp, false)
 	case "dec_compare":
 		return w12DecCompare(kp, ctx.Grade4)
 	case "dec_add":
@@ -643,7 +646,13 @@ func w12WordUnitRate(kp int) generator.Problem {
 		strconv.Itoa(unit), fmt.Sprintf("Divide the total cost by the number of items: %d / %d = %d cents.", cost, n, unit), f)
 }
 
-func w12WordComparison(kp int) generator.Problem {
+func w12WordComparison(kp int, g4 bool) generator.Problem {
+	if g4 {
+		return grade4WordComparison(kp)
+	}
+	if kp < 1 || kp > 3 {
+		kp = 1 + rand.Intn(3)
+	}
 	var a, b int
 	switch kp {
 	case 1:

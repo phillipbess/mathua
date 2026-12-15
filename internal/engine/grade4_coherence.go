@@ -247,7 +247,8 @@ func (e *Engine) grade4GradeAnswer(conceptID, question, expectedAnswer, userAnsw
 		"arith.money.change", "arith.place.tens", "arith.place.hundreds", "arith.place.thousands",
 		"arith.place.millions", "arith.round.thousands",
 		"arith.mult.triple", "arith.mult.area_model", "arith.mult.two_by_two",
-		"arith.div.long", "arith.div.partial_quotients":
+		"arith.div.long", "arith.div.partial_quotients",
+		"arith.word.comparison", "arith.word.multi_step", "prealg.func.rule":
 		if g4ArithOpRe.MatchString(g4CleanMath(ans)) {
 			fb := "Finish the calculation to write one single number."
 			if conceptID == "arith.div.long" && strings.Contains(exp, " R ") {
@@ -659,6 +660,18 @@ func (e *Engine) grade4GradeAnswer(conceptID, question, expectedAnswer, userAnsw
 		}
 		return grader.Result{}, false
 
+	case "arith.word.multi_step":
+		cleanDol := strings.TrimSpace(ans)
+		cleanDol = strings.TrimPrefix(cleanDol, `\$`)
+		cleanDol = strings.TrimPrefix(cleanDol, "$")
+		cleanDol = strings.TrimSpace(g4Strip4DigitThousands(cleanDol))
+		if cleanDol != "" && cleanDol != ans {
+			if _, err := strconv.Atoi(cleanDol); err == nil {
+				return e.gr.Grade(grader.GradingNumeric, exp, cleanDol), true
+			}
+		}
+		return grader.Result{}, false
+
 	case "frac.basics.number_line":
 		if eNum, eDen, isFrac := g4ParseSimpleFraction(exp); isFrac {
 			expRat := big.NewRat(eNum, eDen)
@@ -698,7 +711,8 @@ func (e *Engine) answerExplanation(id string, explanation string, result grader.
 			"arith.money.change", "arith.place.tens", "arith.place.hundreds", "arith.place.thousands",
 			"arith.place.millions", "arith.round.thousands",
 			"arith.mult.triple", "arith.mult.area_model", "arith.mult.two_by_two",
-			"arith.div.partial_quotients":
+			"arith.div.partial_quotients",
+			"arith.word.comparison", "arith.word.multi_step", "prealg.func.rule":
 			return result.Feedback + "\n\n" + explanation
 		case "arith.div.long":
 			if result.Feedback != "Check the quotient and remainder." && !strings.HasPrefix(result.Feedback, "The remainder ") {
@@ -1686,6 +1700,242 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 						return fmt.Sprintf("Notice the hour changed from %d to %d — bridge to %d:00 first instead of subtracting only the minute digits.", sH, eH, eH)
 					}
 				}
+			}
+		}
+		return ""
+
+	case "arith.word.comparison":
+		sub, err := strconv.Atoi(strings.ReplaceAll(trimmedAns, ",", ""))
+		exp, errE := strconv.Atoi(strings.ReplaceAll(strings.TrimSpace(expected), ",", ""))
+		if err != nil || errE != nil {
+			return ""
+		}
+		nums := g4CommaNumsRe.FindAllString(question, -1)
+		if len(nums) >= 2 {
+			n1, _ := strconv.Atoi(strings.ReplaceAll(nums[0], ",", ""))
+			n2, _ := strconv.Atoi(strings.ReplaceAll(nums[1], ",", ""))
+			lowQ := strings.ToLower(question)
+			switch {
+			case strings.Contains(lowQ, "altogether"):
+				if sub == n1*n2 {
+					return "That is only the larger team's amount — remember to add both teams together for the altogether total."
+				}
+				if sub == n1+n2 {
+					return "Added instead of multiplying — 'times as many' means equal groups first, then add both teams together."
+				}
+			case strings.Contains(lowQ, "how many times as many"):
+				if sub == n1-n2 {
+					return "Subtracted instead of dividing — 'how many times as many' asks how many equal groups fit, not the difference."
+				}
+			case strings.Contains(lowQ, "how many more"):
+				if n2 > 0 && n1%n2 == 0 && sub == n1/n2 {
+					return "Divided instead of subtracting — 'how many more' asks for the difference between the two amounts, not times as many."
+				}
+			case strings.Contains(lowQ, "that is") && (strings.Contains(lowQ, "times as long") || strings.Contains(lowQ, "times as heavy")):
+				if sub == n1*n2 {
+					return "Check which item is smaller — the given amount is already the larger one, so divide into equal parts instead of multiplying."
+				}
+				if sub == n1-n2 {
+					return "Subtracted instead of dividing — 'times as long/heavy' compares equal groups, not a difference."
+				}
+			case strings.Contains(lowQ, "times as many") || strings.Contains(lowQ, "times as long"):
+				if sub == n1+n2 {
+					return "Added instead of multiplying — 'times as many/long' means equal groups, not adding on."
+				}
+			case strings.Contains(lowQ, "more ") || strings.Contains(lowQ, "longer than"):
+				if sub == n1*n2 {
+					return "Multiplied instead of adding — 'more/longer' adds on a single extra piece rather than making equal groups."
+				}
+			}
+		}
+		_ = exp
+		return ""
+
+	case "arith.word.multi_step":
+		cleanM := strings.TrimSpace(strings.TrimPrefix(strings.TrimPrefix(trimmedAns, `\$`), "$"))
+		sub, err := strconv.Atoi(strings.ReplaceAll(cleanM, ",", ""))
+		exp, errE := strconv.Atoi(strings.ReplaceAll(strings.TrimSpace(expected), ",", ""))
+		if err != nil || errE != nil {
+			return ""
+		}
+		nums := g4CommaNumsRe.FindAllString(question, -1)
+		lowQ := strings.ToLower(question)
+		switch {
+		case strings.Contains(lowQ, "life vests") && len(nums) >= 3:
+			a, _ := strconv.Atoi(nums[0])
+			b, _ := strconv.Atoi(nums[1])
+			c, _ := strconv.Atoi(nums[2])
+			if sub == a*b {
+				return "That finishes Step 1 (total vests packed), not the final question — now subtract the vests handed out."
+			}
+			if sub == a*b+c {
+				return "Check Step 2: handing out vests decreases the Step 1 total rather than increasing it."
+			}
+		case strings.Contains(lowQ, "brass gears") && len(nums) >= 3:
+			a, _ := strconv.Atoi(nums[0])
+			b, _ := strconv.Atoi(nums[1])
+			c, _ := strconv.Atoi(nums[2])
+			if sub == a*b {
+				return "That finishes Step 1 (gears on trays) — now add the loose gears in the bin."
+			}
+			if sub == a*b-c {
+				return "Check Step 2: combining the loose gears increases the Step 1 total rather than decreasing it."
+			}
+		case strings.Contains(lowQ, "lantern kit") && len(nums) >= 3:
+			n0, _ := strconv.Atoi(nums[0])
+			n1, _ := strconv.Atoi(nums[1])
+			n2, _ := strconv.Atoi(nums[2])
+			a, b, c := n0, n1, n2
+			if strings.Contains(lowQ, "builder assembles") {
+				c, a, b = n0, n1, n2
+			}
+			if sub == a+b {
+				return "That is the number of panes for 1 kit — now multiply by the number of kits."
+			}
+			if sub == a+b*c || sub == a*c+b {
+				return "Every kit needs BOTH top panes and side panes — add the panes in 1 kit first, then multiply by the number of kits."
+			}
+		case strings.Contains(lowQ, "to pack all of the fish") && len(nums) >= 3:
+			a, _ := strconv.Atoi(nums[0])
+			b, _ := strconv.Atoi(nums[1])
+			c, _ := strconv.Atoi(nums[2])
+			total := a + b
+			if sub == total {
+				return "That is the Step 1 total number of fish — now divide by the crate size to find how many crates are needed."
+			}
+			if c > 0 {
+				qVal, rem := total/c, total%c
+				if rem > 0 && sub == qVal {
+					return fmt.Sprintf("%d full crates hold %d fish, leaving %d still unpacked — 1 more crate is needed to hold ALL of the fish.", qVal, qVal*c, rem)
+				}
+				if rem == 0 && sub == qVal+1 {
+					return fmt.Sprintf("%d divides evenly by %d with 0 left over, so no extra crate is needed.", total, c)
+				}
+			}
+		case strings.Contains(lowQ, "sets aside") && len(nums) >= 3:
+			total, _ := strconv.Atoi(nums[0])
+			u, _ := strconv.Atoi(nums[1])
+			g, _ := strconv.Atoi(nums[2])
+			if sub == total-u {
+				return "That finishes Step 1 (rolls left to pack) — now divide equally among the baskets."
+			}
+			if g > 0 && total%g == 0 && sub == total/g {
+				return "Remember to subtract the rolls set aside for display before dividing among the baskets."
+			}
+		case strings.Contains(lowQ, "shares all the markers") && len(nums) >= 3:
+			a, _ := strconv.Atoi(nums[0])
+			b, _ := strconv.Atoi(nums[1])
+			if sub == a*b {
+				return "That finishes Step 1 (total markers) — now divide equally among the tables."
+			}
+		case strings.Contains(lowQ, "club budget") && len(nums) >= 5:
+			budget, _ := strconv.Atoi(nums[0])
+			a, _ := strconv.Atoi(nums[1])
+			p, _ := strconv.Atoi(nums[2])
+			c, _ := strconv.Atoi(nums[3])
+			qPrice, _ := strconv.Atoi(nums[4])
+			spent := a*p + c*qPrice
+			if sub == spent {
+				return "That is the total amount spent — now subtract the amount spent from the budget to see how many dollars are left."
+			}
+			if sub == budget+spent {
+				return "Check reasonableness: buying gear spends money from the budget, so less than the starting budget should remain."
+			}
+			if sub == budget-a*p || sub == budget-c*qPrice {
+				return "Remember to subtract BOTH purchases (helmets and vests) from the budget."
+			}
+		case strings.Contains(lowQ, "jump line") && len(nums) >= 4:
+			total, _ := strconv.Atoi(nums[0])
+			a, _ := strconv.Atoi(nums[1])
+			b, _ := strconv.Atoi(nums[2])
+			if sub == total-a*b {
+				return "That is the remaining rope after cutting — now divide equally among the jump lines."
+			}
+			if sub == a*b {
+				return "That is only the length cut off in Step 1 — subtract from the total rope and then divide among the jump lines."
+			}
+		}
+		_ = exp
+		return ""
+
+	case "prealg.func.rule":
+		if g4ChoiceBlockRe.MatchString(question) {
+			return ""
+		}
+		sub, err := strconv.Atoi(strings.ReplaceAll(trimmedAns, ",", ""))
+		exp, errE := strconv.Atoi(strings.ReplaceAll(strings.TrimSpace(expected), ",", ""))
+		if err != nil || errE != nil {
+			return ""
+		}
+		nums := g4CommaNumsRe.FindAllString(question, -1)
+		lowQ := strings.ToLower(question)
+		switch {
+		case strings.Contains(lowQ, "ones digit") && len(nums) >= 3:
+			s, _ := strconv.Atoi(nums[0])
+			d, _ := strconv.Atoi(nums[1])
+			if sub >= 10 {
+				return "The question asks for the ones digit only — a single digit from 0 to 9."
+			}
+			if d%10 == 5 && sub == (exp+5)%10 {
+				return "Check whether the target position is odd or even — odd positions keep the starting ones digit and even positions shift by 5."
+			}
+			if d%10 == 0 && sub != s%10 {
+				return fmt.Sprintf("Adding %d adds 0 to the ones place every step, so every term keeps the same ones digit as %d.", d, s)
+			}
+		case strings.Contains(lowQ, "rule 'add ") && len(nums) >= 6:
+			s, _ := strconv.Atoi(nums[0])
+			d, _ := strconv.Atoi(nums[1])
+			n, _ := strconv.Atoi(nums[5])
+			if n >= 5 && sub == s+3*d {
+				return "That is the 4th number in the pattern — keep applying the rule until you reach the requested position."
+			}
+			if sub == exp-d || sub == exp+d {
+				return "Count the positions carefully from the 1st number — check whether you stopped one step early or went one step too far."
+			}
+		case strings.Contains(lowQ, "rule 'subtract ") && len(nums) >= 6:
+			s, _ := strconv.Atoi(nums[0])
+			d, _ := strconv.Atoi(nums[1])
+			n, _ := strconv.Atoi(nums[5])
+			if n >= 5 && sub == s-3*d {
+				return "That is the 4th number in the pattern — keep subtracting until you reach the requested position."
+			}
+			if sub == exp-d || sub == exp+d {
+				return "Count the positions carefully from the 1st number — check whether you stopped one step early or went one step too far."
+			}
+		case strings.Contains(lowQ, "rule 'multiply by ") && len(nums) >= 6:
+			s, _ := strconv.Atoi(nums[0])
+			m, _ := strconv.Atoi(nums[1])
+			n, _ := strconv.Atoi(nums[5])
+			t3 := s * m * m
+			if sub == t3+m {
+				return fmt.Sprintf("This rule multiplies each number by %d rather than adding %d.", m, m)
+			}
+			if n == 5 && sub == t3*m {
+				return "That is the 4th number in the pattern — multiply one more time to reach the 5th number."
+			}
+		case strings.Contains(lowQ, "permanent corner stars") && len(nums) >= 9:
+			b, _ := strconv.Atoi(nums[0])
+			r, _ := strconv.Atoi(nums[1])
+			n, _ := strconv.Atoi(nums[len(nums)-1])
+			if sub == r*n {
+				return fmt.Sprintf("Remember the %d permanent corner stars that stay on every banner, plus %d panels of %d.", b, n, r)
+			}
+			if sub == b+4*r && n >= 5 {
+				return "That is Figure 4 — keep going until you reach the requested figure."
+			}
+		case strings.Contains(lowQ, "tile border") && len(nums) >= 10:
+			t1, _ := strconv.Atoi(nums[0])
+			d, _ := strconv.Atoi(nums[2])
+			if sub == t1+3*d {
+				return "That is Figure 4 — keep adding squares until you reach the requested figure."
+			}
+			if sub == exp-d || sub == exp+d {
+				return "Check the figure number carefully — Figure 1 already starts with the first count, so count the steps after Figure 1."
+			}
+		case strings.Contains(lowQ, "1-by-1 square"):
+			n, _ := strconv.Atoi(nums[len(nums)-1])
+			if sub == 9+5*(n-3) {
+				return "Square figures grow by larger jumps each time (+3, +5, +7, ...) — multiply the figure's rows by its columns."
 			}
 		}
 		return ""

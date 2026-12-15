@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 460 330" role="img">
+  <title>Two-step plan for 4 crates of 12 vests minus 9 handed out equals 39</title>
+  <desc>Step 1 shows 4 equal crate boxes of 12 life vests totaling 48 vests. Step 2 shows subtracting 9 handed-out vests from 48 to leave 39 vests, with a reasonableness check that 39 is less than 48.</desc>
+  <rect width="460" height="330" rx="14" fill="#0d1221"/>
+  <text x="230" y="28" text-anchor="middle" fill="#f1f5f9" font-size="15.5" font-weight="700" font-family="monospace">Two-Step Plan: 4 × 12 − 9 = 39</text>
+
+  <!-- Step 1 -->
+  <rect x="14" y="42" width="432" height="122" rx="10" fill="#141b2d" stroke="#28354f"/>
+  <text x="28" y="64" fill="#60a5fa" font-size="13.5" font-weight="700" font-family="monospace">Step 1 · Find total vests packed (4 crates of 12)</text>
+
+  <rect x="28" y="76" width="90" height="44" rx="6" fill="#60a5fa" fill-opacity="0.2" stroke="#60a5fa" stroke-width="2"/>
+  <text x="73" y="103" text-anchor="middle" fill="#f1f5f9" font-size="15" font-weight="700" font-family="monospace">12</text>
+  <rect x="128" y="76" width="90" height="44" rx="6" fill="#60a5fa" fill-opacity="0.2" stroke="#60a5fa" stroke-width="2"/>
+  <text x="173" y="103" text-anchor="middle" fill="#f1f5f9" font-size="15" font-weight="700" font-family="monospace">12</text>
+  <rect x="228" y="76" width="90" height="44" rx="6" fill="#60a5fa" fill-opacity="0.2" stroke="#60a5fa" stroke-width="2"/>
+  <text x="273" y="103" text-anchor="middle" fill="#f1f5f9" font-size="15" font-weight="700" font-family="monospace">12</text>
+  <rect x="328" y="76" width="90" height="44" rx="6" fill="#60a5fa" fill-opacity="0.2" stroke="#60a5fa" stroke-width="2"/>
+  <text x="373" y="103" text-anchor="middle" fill="#f1f5f9" font-size="15" font-weight="700" font-family="monospace">12</text>
+
+  <text x="230" y="148" text-anchor="middle" fill="#93c5fd" font-size="14" font-weight="700" font-family="monospace">Step 1 total: 4 × 12 = 48 vests</text>
+
+  <!-- Step 2 -->
+  <rect x="14" y="176" width="432" height="140" rx="10" fill="#141b2d" stroke="#28354f"/>
+  <text x="28" y="198" fill="#fbbf24" font-size="13.5" font-weight="700" font-family="monospace">Step 2 · Hand out 9 vests (48 − 9 = 39)</text>
+
+  <rect x="28" y="212" width="320" height="40" rx="6" fill="#34d399" fill-opacity="0.2" stroke="#34d399" stroke-width="2"/>
+  <text x="188" y="237" text-anchor="middle" fill="#6ee7b7" font-size="15" font-weight="700" font-family="monospace">39 remain</text>
+  <rect x="352" y="212" width="76" height="40" rx="6" fill="#f43f5e" fill-opacity="0.2" stroke="#f43f5e" stroke-width="2" stroke-dasharray="5 3"/>
+  <text x="390" y="237" text-anchor="middle" fill="#fda4af" font-size="14" font-weight="700" font-family="monospace">− 9</text>
+
+  <text x="230" y="280" text-anchor="middle" fill="#34d399" font-size="14.5" font-weight="700" font-family="monospace">Answer: 39 life vests remain</text>
+  <text x="230" y="304" text-anchor="middle" fill="#cbd5e1" font-size="13" font-family="monospace">Check: 48 − 9 ≈ 48 − 10 = 38 (39 is reasonable!)</text>
+</svg>

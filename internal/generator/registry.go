@@ -116,6 +116,9 @@ var grade4GeneratorExplanations = map[string]bool{
 	"geo.quad.perimeter":            true,
 	"geo.quad.area":                 true,
 	"geo.transform.symmetry":        true,
+	"arith.word.comparison":         true,
+	"arith.word.multi_step":         true,
+	"prealg.func.rule":              true,
 }
 
 func (r *Registry) explain(conceptID string, p Problem, grade4 bool) string {

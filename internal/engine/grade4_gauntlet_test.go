@@ -1381,6 +1381,10 @@ func TestGrade4NightfallGauntlet(t *testing.T) {
 		{"arith.order_ops.basic", []int{1, 2}, map[int]bool{1: true}},
 		{"arith.time.elapsed", []int{1, 2}, map[int]bool{1: true}},
 		{"arith.money.change", []int{1, 2}, map[int]bool{1: true}},
+		// Stage 3 Atlas Slice 1: Operations & Algebraic Thinking (4.OA.1-3, 4.OA.5)
+		{"arith.word.comparison", []int{1, 2, 3}, nil},
+		{"arith.word.multi_step", []int{1, 2, 3}, nil},
+		{"prealg.func.rule", []int{1, 2, 3}, nil},
 	}
 
 	const seedsPerKP = 96
@@ -1482,8 +1486,8 @@ func TestGrade4NightfallGauntlet(t *testing.T) {
 			}
 		})
 	}
-	if len(targets) != 66 || totalSections != 120 {
-		t.Fatalf("expected 66 topics and 120 sections, got %d topics and %d sections", len(targets), totalSections)
+	if len(targets) != 69 || totalSections != 129 {
+		t.Fatalf("expected 69 topics and 129 sections, got %d topics and %d sections", len(targets), totalSections)
 	}
 
 	// Per-topic cross-section Memorizer checks: operand/number disjointness across KPs.
@@ -1724,6 +1728,15 @@ func TestGrade4DistributionIntegrity(t *testing.T) {
 		{"frac.mixed.add", 2, 80, 1, 1, 12},
 		{"frac.mixed.sub", 1, 80, 1, 1, 12},
 		{"frac.mixed.sub", 2, 80, 1, 1, 12},
+		{"arith.word.comparison", 1, 100, 1, 1, 15},
+		{"arith.word.comparison", 2, 100, 1, 1, 20},
+		{"arith.word.comparison", 3, 120, 1, 1, 12},
+		{"arith.word.multi_step", 1, 120, 1, 1, 10},
+		{"arith.word.multi_step", 2, 100, 1, 1, 25},
+		{"arith.word.multi_step", 3, 120, 1, 1, 15},
+		{"prealg.func.rule", 1, 120, 1, 1, 12},
+		{"prealg.func.rule", 2, 60, 1, 1, 20},
+		{"prealg.func.rule", 3, 120, 12, 12, 22},
 	}
 	diffs := []float64{0.0, 0.3, 0.6, 1.0}
 	const N = 200

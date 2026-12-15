@@ -20,6 +20,7 @@ import FractionPracticeVisual, { parseComparePrompt } from './grade4/FractionPra
 import PlaceValuePracticeVisual, { parseRoundThousandsPrompt } from './grade4/PlaceValuePracticeVisual'
 import MultiplicationPracticeVisual, { parseMultTriplePrompt } from './grade4/MultiplicationPracticeVisual'
 import DivisionMixedPracticeVisual, { parseDivLongPrompt, parseMixedSubPrompt } from './grade4/DivisionMixedPracticeVisual'
+import OAPracticeVisual from './grade4/OAPracticeVisual'
 import { parseChoices, stemWithoutChoices } from '../lib/choices'
 import ConceptReference from './ConceptReference'
 import PrerequisitePanel from './PrerequisitePanel'
@@ -1076,6 +1077,13 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
                     fadeReference={consecutive >= 1}
                   />
                   <DivisionMixedPracticeVisual
+                    conceptId={conceptId}
+                    question={qe.q.question}
+                    locked={locked}
+                    disabled={blocked || qe.checking}
+                    fadeReference={consecutive >= 1}
+                  />
+                  <OAPracticeVisual
                     conceptId={conceptId}
                     question={qe.q.question}
                     locked={locked}

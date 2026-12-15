@@ -2043,6 +2043,130 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 			},
 		},
 	},
+	// Stage 3 Atlas Slice 1: Operations & Algebraic Thinking (4.OA.1-3, 4.OA.5)
+	"arith.word.comparison": {
+		ConceptID:        "arith.word.comparison",
+		Diagram:          "/diagrams/arithmetic/word-comparison-nightfall.svg",
+		DiagramAlt:       "Top panel compares Pier A with 1 bar of 6 lanterns against Pier B with 4 equal bars of 6 lanterns totaling 24. Bottom panel contrasts 4 more as one bar of 6 plus a smaller 4-lantern bar totaling 10.",
+		DiagramMaxHeight: 370,
+		KPs: []grade4LessonKP{
+			{
+				Label:       "Compare 'times as many' with 'more than'",
+				Section:     "Compare 'times as many' with 'more than'",
+				ThinkPrompt: "Pier C has 5 flags and Pier D has 3 times as many flags as Pier C. Should you add 3 to 5 or make 3 equal groups of 5? Which gives the bigger jump?",
+				Subgoals: []string{
+					"Model 'k times as many' with k equal-sized bars and multiply",
+					"Contrast 'k times as many' with 'k more than', which adds one extra piece",
+				},
+				WorkedExample: "Look at the diagram for **Pier A ($6$ lanterns)**:\n\n1. **Times as many (multiplicative):** Pier B has **$4$ times as many** lanterns as Pier A. Draw **$4$ equal bars of $6$**: $4 \\times 6 = \\mathbf{24}$ lanterns.\n2. **More than (additive contrast):** If another pier has **$4$ more** lanterns than Pier A, draw one bar of $6$ plus one extra piece of $4$: $6 + 4 = \\mathbf{10}$ lanterns.\n\nRead the relationship words first — even if the larger pier is mentioned first in the story, **'times as many/long'** makes equal bars while **'more/longer'** adds on.",
+				Assets: []lessons.Asset{},
+			},
+			{
+				Label:       "Find the multiplier, the smaller amount or the difference",
+				Section:     "Find the multiplier, the smaller amount or the difference",
+				ThinkPrompt: "A tall oak is 45 feet high, which is 5 times as tall as a pine sapling. Is the sapling taller or shorter than 45 feet? Which operation finds its height?",
+				Subgoals: []string{
+					"Divide to find how many times as many or to find the smaller equal bar",
+					"Subtract when the question asks 'how many more' instead of 'how many times as many'",
+				},
+				WorkedExample: "Ask two questions before you compute: **equal bars or difference?** And **which amount is larger?**\n\n1. **Find the multiplier:** Jar A holds **$35$ shells** and Jar B holds **$5$ shells**. How many **times as many** shells does Jar A hold? Split $35$ into groups of $5$: $35 \\div 5 = \\mathbf{7}$ times as many.\n2. **Find the smaller bar:** A blue rope is **$48$ cm** long, which is **$6$ times as long** as a red rope. The red rope is shorter, so split $48$ into $6$ equal bars: $48 \\div 6 = \\mathbf{8}$ cm.\n3. **Additive contrast:** If a question asks how many **more** shells Jar A holds than Jar B ($35$ vs. $5$), subtract: $35 - 5 = \\mathbf{30}$ more shells (not $7$!).",
+				Assets: []lessons.Asset{},
+			},
+			{
+				Label:       "Solve larger and two-step comparison problems",
+				Section:     "Solve larger and two-step comparison problems",
+				ThinkPrompt: "Shelf A holds 12 maps and Shelf B holds 3 times as many. If someone says the two shelves hold 36 maps altogether, which shelf did they forget to count?",
+				Subgoals: []string{
+					"Use 2-digit multiplication or 3-digit division for larger comparison stories",
+					"Combine both bars when a problem asks for the total altogether",
+				},
+				WorkedExample: "Two ways comparisons grow in Grade 4:\n\n1. **Total altogether:** Harbor Crate has **$14$ compasses** and Lighthouse Crate has **$3$ times as many**. Lighthouse Crate has $3 \\times 14 = 42$ compasses. Together, both crates hold $14 + 42 = \\mathbf{56}$ compasses (that is $1 + 3 = 4$ equal bars of $14$!).\n2. **Larger division comparison:** A cargo ship weighs **$144$ tons**, which is **$6$ times as heavy** as a tugboat. Split $144$ into $6$ equal parts: $120 \\div 6 = 20$ and $24 \\div 6 = 4$, so the tugboat weighs **$24$ tons** ($6 \\times 24 = 144$).",
+				Assets: []lessons.Asset{},
+			},
+		},
+	},
+	"arith.word.multi_step": {
+		ConceptID:        "arith.word.multi_step",
+		Diagram:          "/diagrams/arithmetic/word-multi-step-nightfall.svg",
+		DiagramAlt:       "Step 1 shows 4 equal crate boxes of 12 life vests totaling 48 vests. Step 2 shows subtracting 9 handed-out vests from 48 to leave 39 vests, with a reasonableness check that 39 is less than 48.",
+		DiagramMaxHeight: 370,
+		KPs: []grade4LessonKP{
+			{
+				Label:       "Plan and solve two-step multiplication and addition/subtraction stories",
+				Section:     "Plan and solve two-step multiplication and addition/subtraction stories",
+				ThinkPrompt: "A team packs 5 boxes of 14 badges and hands out 12 badges. Before calculating, should the remaining badges be close to 20, close to 60 or close to 80?",
+				Subgoals: []string{
+					"Write a Step 1 and Step 2 plan before computing",
+					"Check which numbers belong together first and test whether the answer is reasonable",
+				},
+				WorkedExample: "Follow the two-step strip in the diagram: a ferry packs **$4$ crates of $12$ life vests**, then hands out **$9$ vests**.\n1. **Step 1 (total packed):** $4 \\times 12 = \\mathbf{48}$ life vests.\n2. **Step 2 (take away handed out):** $48 - 9 = \\mathbf{39}$ life vests remain.\n3. **Reasonableness check:** $48 - 9$ is close to $48 - 10 = 38$, so $39$ makes sense (and stopping at $48$ forgets Step 2!).\n\nWatch which numbers pair first: if every kit uses **$6$ top panes and $5$ side panes**, find $1$ kit first ($6 + 5 = 11$) before multiplying by the number of kits!",
+				Assets: []lessons.Asset{},
+			},
+			{
+				Label:       "Solve two-step division and remainder stories",
+				Section:     "Solve two-step division and remainder stories",
+				ThinkPrompt: "Two classes collect 23 books and 19 books and place 8 books on each shelf. After dividing 42 by 8, you get 5 R 2. To hold ALL 42 books, do you need 5 shelves or 6 shelves?",
+				Subgoals: []string{
+					"Complete Step 1 (combine, take away or multiply) before dividing",
+					"Interpret remainders honestly: add 1 extra container only when leftovers remain",
+				},
+				WorkedExample: "Two boats bring **$29$ fish** and **$18$ fish**. Crew members pack **$6$ fish** into each crate. How many crates are needed to pack **ALL** of the fish?\n1. **Step 1 (combine):** $29 + 18 = \\mathbf{47}$ fish.\n2. **Step 2 (divide):** $47 \\div 6 = \\mathbf{7\\text{ R }5}$. Seven full crates hold $42$ fish, leaving $5$ unpacked, so **$1$ more crate** is needed: **$8$ crates**.\n\nCheck exact fits too: if the total had been $48$ fish, $48 \\div 6 = 8$ with **$0$ left over**, so no extra crate would be needed!",
+				Assets: []lessons.Asset{},
+			},
+			{
+				Label:       "Solve three-step budget and remaining-length stories",
+				Section:     "Solve three-step budget and remaining-length stories",
+				ThinkPrompt: "A club has \\$150 and buys 4 shirts at \\$18 each and 2 hats at \\$12 each. Estimate first: is the total spent closer to \\$50, \\$100 or \\$150? Will money be left over?",
+				Subgoals: []string{
+					"Track each intermediate quantity across Step 1, Step 2 and Step 3",
+					"Use a quick rounding estimate to verify the final answer makes sense",
+				},
+				WorkedExample: "A club budget has **\\$200**. The club buys **$3$ helmets at \\$28 each** and **$4$ vests at \\$15 each**. How many dollars are left?\n1. **Step 1 (helmets):** $3 \\times \\$28 = \\$84$.\n2. **Step 2 (vests & total spent):** $4 \\times \\$15 = \\$60$, so total spent is $\\$84 + \\$60 = \\mathbf{\\$144}$.\n3. **Step 3 (left in budget):** $\\$200 - \\$144 = \\mathbf{\\$56}$ left.\n4. **Reasonableness check:** $3 \\times \\$30 + 4 \\times \\$15 = \\$150$ spent leaves about $\\$50$ — very close to $\\$56$!",
+				Assets: []lessons.Asset{},
+			},
+		},
+	},
+	"prealg.func.rule": {
+		ConceptID:        "prealg.func.rule",
+		Diagram:          "/diagrams/arithmetic/pattern-rule-nightfall.svg",
+		DiagramAlt:       "Top panel shows the additive pattern starting at 4 with rule add 6 jumping 4, 10, 16, 22, 28 so the 5th number is 28. Bottom panel shows start at 2 multiply by 3 jumping 2, 6, 18, 54 so the 4th number is 54.",
+		DiagramMaxHeight: 370,
+		KPs: []grade4LessonKP{
+			{
+				Label:       "Follow a rule to extend a number pattern",
+				Section:     "Follow a rule to extend a number pattern",
+				ThinkPrompt: "A pattern starts at 5 with the rule 'add 4', giving 5, 9, 13 as the first three numbers. To reach the 5th number, do you add 4 once more or twice more?",
+				Subgoals: []string{
+					"Apply an add, subtract or multiply rule one step at a time",
+					"Track exact term positions (1st, 2nd, 3rd, 4th, 5th...) without stopping early",
+				},
+				WorkedExample: "Follow the jump strips in the diagram:\n\n1. **Add rule:** Start at **$4$**, rule **'add $6$'** -> $4, 10, 16, 22, \\mathbf{28}$. Counting from the 1st term ($4$), reaching the **5th** number takes $4$ jumps of $+6$: $4 + 4 \\times 6 = \\mathbf{28}$.\n2. **Subtract rule:** Start at **$65$**, rule **'subtract $7$'** -> $65, 58, 51, 44, \\mathbf{37}$ (the 5th number is $37$).\n3. **Multiply rule:** Start at **$2$**, rule **'multiply by $3$'** -> $2, 6, 18, \\mathbf{54}$ (multiply by $3$ each jump, never add $3$!).",
+				Assets: []lessons.Asset{},
+			},
+			{
+				Label:       "Predict later figures in growing shape and tile patterns",
+				Section:     "Predict later figures in growing shape and tile patterns",
+				ThinkPrompt: "A lantern banner has 1 permanent corner star plus 3 stars on every panel. Why does Figure 5 (5 panels) NOT have just 5 × 3 = 15 stars?",
+				Subgoals: []string{
+					"Separate constant starting tiles from the tiles added in each new figure",
+					"Distinguish equal-step linear growth from n-by-n square growth",
+				},
+				WorkedExample: "Look closely at **how the shape is built** in each figure:\n\n1. **Tile border:** Figure 1 starts with **$3$ squares** and adds **$2$ squares** each step ($3, 5, 7, 9, \\mathbf{11}$). Figure 5 has $3 + 4 \\times 2 = \\mathbf{11}$ squares.\n2. **Base + panels:** A banner has **$2$ permanent corner stars** plus **$4$ stars per panel** ($6, 10, 14...$). For Figure 5 ($5$ panels), count the corner stars plus $5$ panels: $2 + 5 \\times 4 = \\mathbf{22}$ stars.\n3. **Square figures:** Figure 1 is $1 \\times 1 = 1$ tile, Figure 2 is $2 \\times 2 = 4$ tiles, Figure 3 is $3 \\times 3 = 9$ tiles. Square figures grow by bigger jumps ($+3, +5, +7...$), so Figure 5 is $5 \\times 5 = \\mathbf{25}$ tiles!",
+				Assets: []lessons.Asset{},
+			},
+			{
+				Label:       "Spot hidden features: even/odd behavior and ones-digit cycles",
+				Section:     "Spot hidden features: even/odd behavior and ones-digit cycles",
+				ThinkPrompt: "A pattern starts at 6 and follows the rule 'add 3' (an odd step). After 6, is the 2nd number odd or even — and what happens on the 3rd and 4th numbers?",
+				Subgoals: []string{
+					"Explain why adding an even step keeps every term odd or every term even, while an odd step makes terms alternate",
+					"Use repeating ones-digit cycles (add 5, 10, 15 or 20) to predict the ones digit of a far term",
+				},
+				WorkedExample: "Patterns often have **hidden features** not written directly in the rule:\n\n1. **Even and odd behavior:**\n   - Start at **$7$**, rule **'add $4$'** -> $7, 11, 15, 19...$ Adding an **even** step never changes even/odd, so **every number is odd**.\n   - Start at **$3$**, rule **'add $5$'** -> $3, 8, 13, 18...$ Adding an **odd** step makes the numbers **alternate** (switch back and forth): **odd, even, odd, even**.\n\n2. **Far-term ones-digit prediction (without listing 20 numbers!):**\n   - Start at **$14$**, rule **'add $5$'** -> $14, 19, 24, 29...$ Odd positions (1st, 3rd, 5th...) end in **$4$**; even positions (2nd, 4th, 6th...) end in **$9$**. Since **20 is even**, the 20th number ends in **$9$**!\n   - Start at **$18$**, rule **'add $10$'** -> $18, 28, 38...$ Adding $10$ (or $20$) adds $0$ to the ones place, so the **30th** number still ends in **$8$**.",
+				Assets: []lessons.Asset{},
+			},
+		},
+	},
 }
 
 func grade4LessonSpecFor(conceptID string) (grade4LessonSpec, bool) {
