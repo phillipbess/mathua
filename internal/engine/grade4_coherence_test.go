@@ -2,6 +2,7 @@ package engine_test
 
 import (
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"testing"
@@ -1429,6 +1430,7 @@ func TestGrade4Stage3BridgeDivRemaindersAndReviewClock(t *testing.T) {
 
 func TestGrade4Stage3AtlasSlice1OA(t *testing.T) {
 	eng, reg := newGrade4TestEngine(t, true)
+	numRe := regexp.MustCompile(`\d+`)
 
 	// 1. arith.word.comparison: balanced multiplicative vs additive contrast in KP 1 & KP 2,
 	//    exact 2-digit x 1-digit / 3-digit / 1-digit + altogether in KP 3, zero worked leaks.
@@ -1438,6 +1440,7 @@ func TestGrade4Stage3AtlasSlice1OA(t *testing.T) {
 	compKP2LenDiv, compKP2LenSub, compKP2ThatIsDiv, compKP2ThatIsSub := 0, 0, 0, 0
 	compKP3Large, compKP3Total := 0, 0
 	compKP3TeamKinds := map[string]int{}
+	compKP3Kinds := map[string]int{}
 	for i := 0; i < 300; i++ {
 		p1, err := reg.GenerateContext("arith.word.comparison", generator.GeneratorContext{Seed: int64(61000 + i), KPOrdinal: 1})
 		if err != nil {
@@ -1506,6 +1509,14 @@ func TestGrade4Stage3AtlasSlice1OA(t *testing.T) {
 		if strings.HasPrefix(p3.Question, "Team A") {
 			compKP3TeamKinds[p3.Facts["kind"]]++
 		}
+		compKP3Kinds[p3.Facts["kind"]]++
+		if nums3 := numRe.FindAllString(p3.Question, -1); len(nums3) >= 2 {
+			first3, _ := strconv.Atoi(nums3[0])
+			k3, _ := strconv.Atoi(nums3[1])
+			if first3 < 24 || first3 > 96 || k3 < 3 || k3 > 6 || first3%k3 != 0 {
+				t.Fatalf("comparison KP 3 %s violated shared 2-digit divisible pool ([24,96], k in [3,6], n1%%k==0): %v %q", p3.Facts["kind"], nums3, p3.Question)
+			}
+		}
 	}
 	if compKP1Mult < 110 || compKP1Add < 80 {
 		t.Fatalf("comparison KP 1 must balance multiplicative vs additive contrast (blind mult must fail): mult=%d add=%d", compKP1Mult, compKP1Add)
@@ -1523,6 +1534,11 @@ func TestGrade4Stage3AtlasSlice1OA(t *testing.T) {
 	}
 	if compKP3Large < 90 || compKP3Total < 90 || len(compKP3TeamKinds) < 3 {
 		t.Fatalf("comparison KP 3 must share scenery across all 3 operations: large=%d total=%d teamKinds=%v", compKP3Large, compKP3Total, compKP3TeamKinds)
+	}
+	for _, k3 := range []string{"large_mult", "large_div", "total_both"} {
+		if compKP3Kinds[k3] < 45 {
+			t.Fatalf("comparison KP 3 under-represented kind %s: %v", k3, compKP3Kinds)
+		}
 	}
 
 	// 2. arith.word.multi_step: shared ferry/workshop scenery across mul_sub and mul_add,
@@ -1559,6 +1575,38 @@ func TestGrade4Stage3AtlasSlice1OA(t *testing.T) {
 					crateRem++
 				}
 			}
+			if p.Facts["kind"] == "budget_split" || p.Facts["kind"] == "budget_split_add" || p.Facts["kind"] == "cut_split" || p.Facts["kind"] == "cut_split_add" {
+				nums4 := numRe.FindAllString(p.Question, -1)
+				if len(nums4) != 4 {
+					t.Fatalf("multi_step KP 3 %s expected 4 numbers, got %d: %q", p.Facts["kind"], len(nums4), p.Question)
+				}
+				n0, _ := strconv.Atoi(nums4[0])
+				n1, _ := strconv.Atoi(nums4[1])
+				n2, _ := strconv.Atoi(nums4[2])
+				n3, _ := strconv.Atoi(nums4[3])
+				step1 := n1 * n2
+				if n0-step1 <= 0 || n0+step1 > 96 || (n0-step1)%n3 != 0 || (n0+step1)%n3 != 0 {
+					t.Fatalf("multi_step KP 3 %s must keep BOTH (A-B*C)/D and (A+B*C)/D exact 2-digit dividends (<=96): %v %q", p.Facts["kind"], nums4, p.Question)
+				}
+				if (n0-step1)/n3 == step1 || (n0+step1)/n3 == step1 {
+					t.Fatalf("multi_step KP 3 %s must prevent Step 1 (B*C) from equaling final quotient: %v %q", p.Facts["kind"], nums4, p.Question)
+				}
+			}
+			if p.Facts["kind"] == "budget_left" || p.Facts["kind"] == "budget_spent" || p.Facts["kind"] == "cut_left" || p.Facts["kind"] == "cut_used" {
+				nums5 := numRe.FindAllString(p.Question, -1)
+				if len(nums5) != 5 {
+					t.Fatalf("multi_step KP 3 %s expected 5 numbers, got %d: %q", p.Facts["kind"], len(nums5), p.Question)
+				}
+				n0, _ := strconv.Atoi(nums5[0])
+				n1, _ := strconv.Atoi(nums5[1])
+				n2, _ := strconv.Atoi(nums5[2])
+				n3, _ := strconv.Atoi(nums5[3])
+				n4, _ := strconv.Atoi(nums5[4])
+				sum5 := n1*n2 + n3*n4
+				if sum5 >= n0 || 2*sum5 == n0 {
+					t.Fatalf("multi_step KP 3 %s violated distinct left vs spent/used invariant: %v %q", p.Facts["kind"], nums5, p.Question)
+				}
+			}
 			if p.Facts["kind"] == "budget_left" {
 				if !strings.Contains(p.Question, `\$`) {
 					t.Fatalf("budget_left must escape dollar signs for KaTeX: %q", p.Question)
@@ -1578,9 +1626,14 @@ func TestGrade4Stage3AtlasSlice1OA(t *testing.T) {
 			}
 		}
 	}
-	for _, want := range []string{"mul_sub", "mul_add", "add_mul", "two_mul_add", "add_div_crates", "sub_div_exact", "mul_div_exact", "budget_left", "budget_split", "cut_split", "cut_left"} {
+	for _, want := range []string{"mul_sub", "mul_add", "add_mul", "two_mul_add", "add_div_crates", "sub_div_exact", "mul_div_exact"} {
 		if msKinds[want] < 35 {
-			t.Fatalf("multi_step missing/under-represented kind %s: %v", want, msKinds)
+			t.Fatalf("multi_step missing/under-represented KP 1-2 kind %s: %v", want, msKinds)
+		}
+	}
+	for _, want := range []string{"budget_left", "budget_spent", "budget_split", "budget_split_add", "cut_split", "cut_split_add", "cut_left", "cut_used"} {
+		if msKinds[want] < 18 {
+			t.Fatalf("multi_step missing/under-represented KP 3 kind %s: %v", want, msKinds)
 		}
 	}
 	if ferrySub < 12 || ferryAdd < 12 {
@@ -1667,17 +1720,45 @@ func TestGrade4Stage3AtlasSlice1OA(t *testing.T) {
 	if res := eng.GradeAnswerForQuestion("arith.word.multi_step", qBudget, "120", "130"); res.Correct || !strings.Contains(res.Diagnosis, "total amount spent") {
 		t.Fatalf("multi_step budget must diagnose stopping at amount spent: %+v", res)
 	}
-	qBudgetSplit := `A club budget has \$160. The club buys 3 helmets at \$20 each and splits the rest equally among 5 vests. How many dollars can the club spend on each vest? (enter a number)`
-	if res := eng.GradeAnswerForQuestion("arith.word.multi_step", qBudgetSplit, "20", "100"); res.Correct || !strings.Contains(res.Diagnosis, "remaining budget after helmets") {
+	qBudgetSpent := `A club budget has \$250. The club buys 3 helmets at \$22 each and 4 vests at \$16 each. How many dollars does the club spend altogether? (enter a number)`
+	if res := eng.GradeAnswerForQuestion("arith.word.multi_step", qBudgetSpent, "130", "120"); res.Correct || !strings.Contains(res.Diagnosis, "left in the budget") {
+		t.Fatalf("multi_step budget_spent must diagnose answering leftover instead of spent: %+v", res)
+	}
+	qBudgetSplit := `A club budget has \$120. The club buys 4 helmets at \$15 each and splits the remaining dollars equally to buy 5 vests. How many dollars can the club spend on each vest? (enter a number)`
+	if res := eng.GradeAnswerForQuestion("arith.word.multi_step", qBudgetSplit, "12", "60"); res.Correct || !strings.Contains(res.Diagnosis, "remaining budget after helmets") {
 		t.Fatalf("multi_step budget_split must diagnose stopping at remaining budget: %+v", res)
 	}
-	qCutSplit := "A trail crew has a 52-meter rope. The crew cuts off 3 pieces that are 4 meters long each and uses the remaining rope to cut 5 equal pieces. How many meters long is each remaining piece? (enter a number)"
-	if res := eng.GradeAnswerForQuestion("arith.word.multi_step", qCutSplit, "8", "40"); res.Correct || !strings.Contains(res.Diagnosis, "remaining rope after cutting") {
+	if res := eng.GradeAnswerForQuestion("arith.word.multi_step", qBudgetSplit, "12", "36"); res.Correct || !strings.Contains(res.Diagnosis, "spends money from the budget") {
+		t.Fatalf("multi_step budget_split must diagnose adding instead of subtracting: %+v", res)
+	}
+	qBudgetSplitAdd := `A club budget has \$120. The club returns 4 helmets for a refund of \$15 each and splits the whole budget equally to buy 5 vests. How many dollars can the club spend on each vest? (enter a number)`
+	if res := eng.GradeAnswerForQuestion("arith.word.multi_step", qBudgetSplitAdd, "36", "180"); res.Correct || !strings.Contains(res.Diagnosis, "total budget after the refund") {
+		t.Fatalf("multi_step budget_split_add must diagnose stopping at total budget: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("arith.word.multi_step", qBudgetSplitAdd, "36", "12"); res.Correct || !strings.Contains(res.Diagnosis, "adds money back") {
+		t.Fatalf("multi_step budget_split_add must diagnose subtracting instead of adding: %+v", res)
+	}
+	qCutSplit := "A trail crew has 60 meters of rope. The crew cuts off 3 pieces that are each 8 meters long and uses the remaining rope to cut 4 equal pieces. How many meters long is each remaining piece? (enter a number)"
+	if res := eng.GradeAnswerForQuestion("arith.word.multi_step", qCutSplit, "9", "36"); res.Correct || !strings.Contains(res.Diagnosis, "remaining rope after cutting") {
 		t.Fatalf("multi_step cut_split must diagnose stopping at remaining rope: %+v", res)
 	}
-	qCutLeft := "A trail crew has a 52-meter rope. The crew cuts off 3 pieces that are 4 meters long each and 4 pieces that are 5 meters long each. How many meters of rope are left? (enter a number)"
+	if res := eng.GradeAnswerForQuestion("arith.word.multi_step", qCutSplit, "9", "21"); res.Correct || !strings.Contains(res.Diagnosis, "takes length away") {
+		t.Fatalf("multi_step cut_split must diagnose adding instead of subtracting: %+v", res)
+	}
+	qCutSplitAdd := "A trail crew has 60 meters of rope. The crew joins 3 extra pieces that are each 8 meters long and splits the total rope into 4 equal pieces. How many meters long is each piece? (enter a number)"
+	if res := eng.GradeAnswerForQuestion("arith.word.multi_step", qCutSplitAdd, "21", "84"); res.Correct || !strings.Contains(res.Diagnosis, "total rope after joining") {
+		t.Fatalf("multi_step cut_split_add must diagnose stopping at total rope: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("arith.word.multi_step", qCutSplitAdd, "21", "9"); res.Correct || !strings.Contains(res.Diagnosis, "adds length to the starting rope") {
+		t.Fatalf("multi_step cut_split_add must diagnose subtracting instead of adding: %+v", res)
+	}
+	qCutLeft := "A trail crew has 52 meters of rope. The crew cuts 3 pieces that are each 4 meters long and 4 pieces that are each 5 meters long. How many meters of rope are left? (enter a number)"
 	if res := eng.GradeAnswerForQuestion("arith.word.multi_step", qCutLeft, "20", "32"); res.Correct || !strings.Contains(res.Diagnosis, "total rope cut off") {
 		t.Fatalf("multi_step cut_left must diagnose stopping at total rope cut off: %+v", res)
+	}
+	qCutUsed := "A trail crew has 52 meters of rope. The crew cuts 3 pieces that are each 4 meters long and 4 pieces that are each 5 meters long. How many meters of rope does the crew cut altogether? (enter a number)"
+	if res := eng.GradeAnswerForQuestion("arith.word.multi_step", qCutUsed, "32", "20"); res.Correct || !strings.Contains(res.Diagnosis, "rope left over") {
+		t.Fatalf("multi_step cut_used must diagnose answering leftover instead of cut altogether: %+v", res)
 	}
 	qCrate := "Two boats bring 22 fish and 17 fish. Crew members pack 6 fish into each crate. How many crates are needed to pack ALL of the fish? (enter a number)"
 	if res := eng.GradeAnswerForQuestion("arith.word.multi_step", qCrate, "7", "6"); res.Correct || !strings.Contains(res.Diagnosis, "1 more crate is needed") {

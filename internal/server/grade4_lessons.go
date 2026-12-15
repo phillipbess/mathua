@@ -2077,7 +2077,7 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 				Section:     "Solve larger and two-step comparison problems",
 				ThinkPrompt: "Shelf A holds 12 maps and Shelf B holds 3 times as many. If someone says the two shelves hold 36 maps altogether, which shelf did they forget to count?",
 				Subgoals: []string{
-					"Use 2-digit multiplication or 3-digit division for larger comparison stories",
+					"Use 2-digit multiplication or division for larger comparison stories",
 					"Combine both bars when a problem asks for the total altogether",
 				},
 				WorkedExample: "Two ways comparisons grow in Grade 4:\n\n1. **Total altogether:** Harbor Crate has **$14$ compasses** and Lighthouse Crate has **$3$ times as many**. Lighthouse Crate has $3 \\times 14 = 42$ compasses. Together, both crates hold $14 + 42 = \\mathbf{56}$ compasses (that is $1 + 3 = 4$ equal bars of $14$!).\n2. **Larger division comparison:** A cargo ship weighs **$144$ tons**, which is **$6$ times as heavy** as a tugboat. Split $144$ into $6$ equal parts: $120 \\div 6 = 20$ and $24 \\div 6 = 4$, so the tugboat weighs **$24$ tons** ($6 \\times 24 = 144$).",
@@ -2114,12 +2114,12 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 				Assets: []lessons.Asset{},
 			},
 			{
-				Label:       "Solve three-step budget and remaining-length stories",
-				Section:     "Solve three-step budget and remaining-length stories",
+				Label:       "Solve three-step budget and length stories",
+				Section:     "Solve three-step budget and length stories",
 				ThinkPrompt: "A club has \\$150 and buys 4 shirts at \\$18 each and 2 hats at \\$12 each. Estimate first: is the total spent closer to \\$50, \\$100 or \\$150? Will money be left over?",
 				Subgoals: []string{
 					"Track each intermediate quantity across Step 1, Step 2 and Step 3",
-					"Use a quick rounding estimate to verify the final answer makes sense",
+					"Read what the question asks (spent vs. left, add vs. subtract) and check reasonableness",
 				},
 				WorkedExample: "A club budget has **\\$200**. The club buys **$3$ helmets at \\$28 each** and **$4$ vests at \\$15 each**. How many dollars are left?\n1. **Step 1 (helmets):** $3 \\times \\$28 = \\$84$.\n2. **Step 2 (vests & total spent):** $4 \\times \\$15 = \\$60$, so total spent is $\\$84 + \\$60 = \\mathbf{\\$144}$.\n3. **Step 3 (left in budget):** $\\$200 - \\$144 = \\mathbf{\\$56}$ left.\n4. **Reasonableness check:** $3 \\times \\$30 + 4 \\times \\$15 = \\$150$ spent leaves about $\\$50$ — very close to $\\$56$!",
 				Assets: []lessons.Asset{},

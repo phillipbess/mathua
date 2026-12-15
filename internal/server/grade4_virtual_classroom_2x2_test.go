@@ -167,6 +167,20 @@ func vc2x2PureSolve(conceptID, rawQuestion string) (string, bool) {
 			c, _ := strconv.Atoi(nums[3])
 			qPrice, _ := strconv.Atoi(nums[4])
 			return strconv.Itoa(budget - (a*p + c*qPrice)), true
+		case strings.Contains(low, "dollars does the club spend altogether") && len(nums) >= 5:
+			a, _ := strconv.Atoi(nums[1])
+			p, _ := strconv.Atoi(nums[2])
+			c, _ := strconv.Atoi(nums[3])
+			qPrice, _ := strconv.Atoi(nums[4])
+			return strconv.Itoa(a*p + c*qPrice), true
+		case strings.Contains(low, "refund") && strings.Contains(low, "spend on each vest") && len(nums) >= 4:
+			budget, _ := strconv.Atoi(nums[0])
+			a, _ := strconv.Atoi(nums[1])
+			p, _ := strconv.Atoi(nums[2])
+			c, _ := strconv.Atoi(nums[3])
+			if c > 0 {
+				return strconv.Itoa((budget + a*p) / c), true
+			}
 		case strings.Contains(low, "spend on each vest") && len(nums) >= 4:
 			budget, _ := strconv.Atoi(nums[0])
 			a, _ := strconv.Atoi(nums[1])
@@ -183,6 +197,14 @@ func vc2x2PureSolve(conceptID, rawQuestion string) (string, bool) {
 			if c > 0 {
 				return strconv.Itoa((t0 - a*b) / c), true
 			}
+		case strings.Contains(low, "joins ") && strings.Contains(low, "how many meters long is each piece") && len(nums) >= 4:
+			t0, _ := strconv.Atoi(nums[0])
+			a, _ := strconv.Atoi(nums[1])
+			b, _ := strconv.Atoi(nums[2])
+			c, _ := strconv.Atoi(nums[3])
+			if c > 0 {
+				return strconv.Itoa((t0 + a*b) / c), true
+			}
 		case strings.Contains(low, "meters of rope are left") && len(nums) >= 5:
 			t0, _ := strconv.Atoi(nums[0])
 			a, _ := strconv.Atoi(nums[1])
@@ -190,6 +212,12 @@ func vc2x2PureSolve(conceptID, rawQuestion string) (string, bool) {
 			c, _ := strconv.Atoi(nums[3])
 			d, _ := strconv.Atoi(nums[4])
 			return strconv.Itoa(t0 - (a*b + c*d)), true
+		case strings.Contains(low, "meters of rope does the crew cut altogether") && len(nums) >= 5:
+			a, _ := strconv.Atoi(nums[1])
+			b, _ := strconv.Atoi(nums[2])
+			c, _ := strconv.Atoi(nums[3])
+			d, _ := strconv.Atoi(nums[4])
+			return strconv.Itoa(a*b + c*d), true
 		}
 	}
 	if conceptID == "prealg.func.rule" {

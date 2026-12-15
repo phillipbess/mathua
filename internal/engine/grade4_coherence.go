@@ -1851,25 +1851,74 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 			if sub == budget-a*p || sub == budget-c*qPrice {
 				return "Remember to subtract BOTH purchases (helmets and vests) from the budget."
 			}
+		case strings.Contains(lowQ, "dollars does the club spend altogether") && len(nums) >= 5:
+			budget, _ := strconv.Atoi(nums[0])
+			a, _ := strconv.Atoi(nums[1])
+			p, _ := strconv.Atoi(nums[2])
+			c, _ := strconv.Atoi(nums[3])
+			qPrice, _ := strconv.Atoi(nums[4])
+			spent := a*p + c*qPrice
+			if sub == budget-spent {
+				return "That is the amount left in the budget — the question asks how many dollars the club spends altogether."
+			}
+			if sub == a*p || sub == c*qPrice {
+				return "Remember to add BOTH purchases (helmets and vests) to find the total spent altogether."
+			}
+		case strings.Contains(lowQ, "refund") && strings.Contains(lowQ, "spend on each vest") && len(nums) >= 4:
+			budget, _ := strconv.Atoi(nums[0])
+			a, _ := strconv.Atoi(nums[1])
+			p, _ := strconv.Atoi(nums[2])
+			c, _ := strconv.Atoi(nums[3])
+			if sub == budget+a*p {
+				return "That is the total budget after the refund — now divide equally among the vests."
+			}
+			if sub == a*p {
+				return "That is only the refund amount — add it to the starting budget and then divide among the vests."
+			}
+			if c > 0 && sub == (budget-a*p)/c {
+				return "A refund adds money back into the budget rather than subtracting from it."
+			}
 		case strings.Contains(lowQ, "spend on each vest") && len(nums) >= 4:
 			budget, _ := strconv.Atoi(nums[0])
 			a, _ := strconv.Atoi(nums[1])
 			p, _ := strconv.Atoi(nums[2])
+			c, _ := strconv.Atoi(nums[3])
 			if sub == budget-a*p {
 				return "That is the remaining budget after helmets — now divide equally among the vests."
 			}
 			if sub == a*p {
 				return "That is only the cost of the helmets — subtract from the budget and then divide among the vests."
 			}
+			if c > 0 && sub == (budget+a*p)/c {
+				return "Buying helmets spends money from the budget rather than adding to it."
+			}
 		case strings.Contains(lowQ, "how many meters long is each remaining piece") && len(nums) >= 4:
 			total, _ := strconv.Atoi(nums[0])
 			a, _ := strconv.Atoi(nums[1])
 			b, _ := strconv.Atoi(nums[2])
+			c, _ := strconv.Atoi(nums[3])
 			if sub == total-a*b {
 				return "That is the remaining rope after cutting — now divide equally among the remaining pieces."
 			}
 			if sub == a*b {
 				return "That is only the length cut off in Step 1 — subtract from the total rope and then divide among the remaining pieces."
+			}
+			if c > 0 && sub == (total+a*b)/c {
+				return "Cutting off rope takes length away from the starting rope rather than adding to it."
+			}
+		case strings.Contains(lowQ, "joins ") && strings.Contains(lowQ, "how many meters long is each piece") && len(nums) >= 4:
+			total, _ := strconv.Atoi(nums[0])
+			a, _ := strconv.Atoi(nums[1])
+			b, _ := strconv.Atoi(nums[2])
+			c, _ := strconv.Atoi(nums[3])
+			if sub == total+a*b {
+				return "That is the total rope after joining the extra pieces — now divide equally among the pieces."
+			}
+			if sub == a*b {
+				return "That is only the added rope length — add it to the starting rope and then divide equally."
+			}
+			if c > 0 && sub == (total-a*b)/c {
+				return "Joining extra pieces adds length to the starting rope rather than subtracting from it."
 			}
 		case strings.Contains(lowQ, "meters of rope are left") && len(nums) >= 5:
 			total, _ := strconv.Atoi(nums[0])
@@ -1883,6 +1932,19 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 			}
 			if sub == total-a*b || sub == total-c*d {
 				return "Remember to subtract BOTH sets of cut pieces from the starting rope."
+			}
+		case strings.Contains(lowQ, "meters of rope does the crew cut altogether") && len(nums) >= 5:
+			total, _ := strconv.Atoi(nums[0])
+			a, _ := strconv.Atoi(nums[1])
+			b, _ := strconv.Atoi(nums[2])
+			c, _ := strconv.Atoi(nums[3])
+			d, _ := strconv.Atoi(nums[4])
+			used := a*b + c*d
+			if sub == total-used {
+				return "That is the rope left over — the question asks how many meters the crew cuts altogether."
+			}
+			if sub == a*b || sub == c*d {
+				return "Remember to add BOTH sets of cut pieces to find the total rope cut altogether."
 			}
 		}
 		_ = exp
