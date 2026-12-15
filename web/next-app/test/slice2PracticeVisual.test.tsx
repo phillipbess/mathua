@@ -1,38 +1,101 @@
 import { fireEvent, render, screen } from '@testing-library/react'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import Slice2PracticeVisual, {
+  isSlice2InteractiveSubmission,
   parseAngleMeasurePrompt,
   parseLinePlotPrompt,
 } from '../components/grade4/Slice2PracticeVisual'
+import { stemWithoutChoices } from '../lib/choices'
 
 describe('Slice2PracticeVisual', () => {
-  it('starts hundred-grid neutral at 0/100 and toggles tenths, hundredths and 2nd whole without leaking', () => {
-    render(
+  it('shades hundred-grid without printing computed conversions or sums before Check, and defers readout until locked', () => {
+    const { rerender } = render(
+      <Slice2PracticeVisual
+        conceptId="arith.dec.add"
+        question="Write 8/10 as an equivalent fraction with denominator 100."
+        locked={false}
+      />,
+    )
+    const wb = screen.getByTestId('slice2-grid-workbench')
+    for (let i = 0; i < 8; i++) {
+      fireEvent.click(screen.getByRole('button', { name: '+1 tenth' }))
+    }
+    // Computed conversion (80/100) must NEVER appear before Check!
+    expect(wb.textContent).not.toContain('80/100')
+    expect(wb.textContent).not.toContain('80')
+    expect(wb.innerHTML).not.toContain('80')
+
+    // After feedback (locked), computed check may appear.
+    rerender(
+      <Slice2PracticeVisual
+        conceptId="arith.dec.add"
+        question="Write 8/10 as an equivalent fraction with denominator 100."
+        locked={true}
+      />,
+    )
+    expect(screen.getByTestId('slice2-grid-proof').textContent).toContain('80/100')
+  })
+
+  it('clamps 2nd-whole shading back to 100/100 on Hide 2nd whole and returns null in instrumentOnly mode', () => {
+    const { container } = render(
+      <Slice2PracticeVisual
+        conceptId="arith.dec.add"
+        question="Add: 7/10 + 45/100. Write your answer as a fraction."
+        locked={false}
+        instrumentOnly={true}
+      />,
+    )
+    expect(container.firstChild).toBeNull()
+
+    const { rerender } = render(
       <Slice2PracticeVisual
         conceptId="arith.dec.add"
         question="Add: 7/10 + 45/100. Write your answer as a fraction."
         locked={false}
       />,
     )
-    expect(screen.getByTestId('slice2-grid-readout').textContent).toContain('0/100')
-    expect(screen.getByTestId('slice2-grid-workbench').textContent).not.toContain('115')
-    fireEvent.click(screen.getByRole('button', { name: '+1 tenth' }))
-    fireEvent.click(screen.getByRole('button', { name: '+1 hundredth' }))
-    expect(screen.getByTestId('slice2-grid-readout').textContent).toContain('11/100')
     fireEvent.click(screen.getByTestId('slice2-grid-second-whole'))
-    expect(screen.getByRole('button', { name: 'Hide 2nd whole' })).toBeTruthy()
-    for (let i = 0; i < 10; i++) {
+    for (let i = 0; i < 11; i++) {
       fireEvent.click(screen.getByRole('button', { name: '+1 tenth' }))
     }
-    expect(screen.getByTestId('slice2-grid-readout').textContent).toContain('111/100')
+    expect(screen.getByTestId('slice2-grid-workbench').textContent).not.toContain('110/100')
     fireEvent.click(screen.getByTestId('slice2-grid-second-whole'))
-    expect(screen.getByTestId('slice2-grid-readout').textContent).toContain('100/100')
+    rerender(
+      <Slice2PracticeVisual
+        conceptId="arith.dec.add"
+        question="Add: 7/10 + 45/100. Write your answer as a fraction."
+        locked={true}
+      />,
+    )
+    expect(screen.getByTestId('slice2-grid-proof').textContent).toContain('100/100')
   })
 
-  it('parses fractional line plots and inspects one column at a time while staying visible on fade', () => {
+  it('builds a fractional line plot interactively from raw measurements and submits tick counts', () => {
+    const q = 'Make a line plot (shell lengths in inches, scale 0 to 2 by 1/4) for these 5 measurements: 1/4, 1 1/4, 1/4, 2/4, 1 1/4. Place one X above the matching tick for each measurement.'
+    expect(isSlice2InteractiveSubmission('stat.data.line_plot', q)).toBe(true)
+    const onAnswer = vi.fn()
+    render(
+      <Slice2PracticeVisual
+        conceptId="stat.data.line_plot"
+        question={q}
+        locked={false}
+        onAnswerChange={onAnswer}
+      />,
+    )
+    fireEvent.click(screen.getByTestId('lineplot-build-col-1'))
+    fireEvent.click(screen.getByTestId('lineplot-build-col-1'))
+    fireEvent.click(screen.getByTestId('lineplot-build-col-2'))
+    fireEvent.click(screen.getByTestId('lineplot-build-col-5'))
+    fireEvent.click(screen.getByTestId('lineplot-build-col-5'))
+    expect(onAnswer).toHaveBeenLastCalledWith('1/4:2, 2/4:1, 1 1/4:2')
+    fireEvent.click(screen.getByRole('button', { name: 'Remove 1 X' }))
+    expect(onAnswer).toHaveBeenLastCalledWith('1/4:2, 2/4:1, 1 1/4:1')
+  })
+
+  it('parses fractional line plots for reading and keeps workbench visible on fade', () => {
     const q = 'Line plot (shell lengths in inches, scale 0 to 2 by 1/4): 1/4: XX | 3/4: X | 1 1/4: XXX | 1 3/4: XX. What is the difference between the longest and shortest shells, in inches?'
     const parsed = parseLinePlotPrompt(q)
-    expect(parsed?.den).toBe(4)
+    expect(parsed?.mode).toBe('read')
     expect(parsed?.ticks.length).toBe(9)
     render(
       <Slice2PracticeVisual
@@ -48,8 +111,9 @@ describe('Slice2PracticeVisual', () => {
     expect(screen.getByTestId('slice2-lineplot-readout').textContent).toContain('1 1/4 inches — 3 X-marks')
   })
 
-  it('rotates interactive protractor without ever printing the subtracted angle difference', () => {
-    const q = 'On a protractor, one ray of an angle points to 25 degrees and the other ray points to 110 degrees on the same scale. What is the measure of the angle, in degrees?'
+  it('renders unlabeled protractor rays without revealing ray angles in stem, aria-label or text', () => {
+    const q = 'Use the protractor to measure the angle shown, in degrees. [protractor:25,110]'
+    expect(stemWithoutChoices(q)).toBe('Use the protractor to measure the angle shown, in degrees.')
     const parsed = parseAngleMeasurePrompt(q)
     expect(parsed).toEqual({ mode: 'protractor', a: 25, b: 110 })
     render(
@@ -57,19 +121,65 @@ describe('Slice2PracticeVisual', () => {
         conceptId="geo.basic.angle_measure"
         question={q}
         locked={false}
+        instrumentOnly={true}
       />,
     )
-    expect(screen.getByTestId('slice2-protractor-rotation').textContent).toContain('0°')
-    expect(screen.getByTestId('slice2-protractor-workbench').textContent).not.toContain('85')
+    const wb = screen.getByTestId('slice2-protractor-workbench')
+    expect(wb.textContent).not.toContain('25')
+    expect(wb.textContent).not.toContain('110')
+    expect(wb.textContent).not.toContain('85')
+    expect(wb.innerHTML).not.toContain('25 degrees')
+    expect(wb.innerHTML).not.toContain('110 degrees')
     fireEvent.click(screen.getByRole('button', { name: '+15°' }))
     fireEvent.click(screen.getByRole('button', { name: '+5°' }))
-    fireEvent.click(screen.getByRole('button', { name: '+5°' }))
-    expect(screen.getByTestId('slice2-protractor-rotation').textContent).toContain('25°')
-    expect(screen.getByTestId('slice2-protractor-workbench').textContent).not.toContain('85')
+    expect(wb.textContent).not.toContain('rotated to:')
+    const { container: lockedInst } = render(
+      <Slice2PracticeVisual
+        conceptId="geo.basic.angle_measure"
+        question={q}
+        locked={true}
+        instrumentOnly={true}
+      />,
+    )
+    expect(lockedInst.firstChild).toBeNull()
   })
 
-  it('renders proportional wedge sketch for KP 3 missing angle without leaking the missing part', () => {
+  it('sketches an angle interactively without printing the movable ray degree before Check', () => {
+    const q = 'Use the protractor to sketch an angle of 115 degrees.'
+    expect(isSlice2InteractiveSubmission('geo.basic.angle_measure', q)).toBe(true)
+    const onAnswer = vi.fn()
+    render(
+      <Slice2PracticeVisual
+        conceptId="geo.basic.angle_measure"
+        question={q}
+        locked={false}
+        instrumentOnly={true}
+        onAnswerChange={onAnswer}
+      />,
+    )
+    const wb = screen.getByTestId('slice2-protractor-sketch')
+    expect(onAnswer).not.toHaveBeenCalled()
+    expect(wb.textContent).not.toContain('20°')
+    // Starts at 20 deg for obtuse target 115; move +15 deg six times (+90 -> 110) and +5 -> 115
+    for (let i = 0; i < 6; i++) {
+      fireEvent.click(screen.getByRole('button', { name: '+15°' }))
+    }
+    fireEvent.click(screen.getByRole('button', { name: '+5°' }))
+    expect(wb.textContent).not.toContain('115°')
+    expect(onAnswer).toHaveBeenLastCalledWith('115')
+  })
+
+  it('hides KP 2/3 wedge hints in instrumentOnly mode while rendering them in practice', () => {
     const q = 'A 90-degree right angle is split into two non-overlapping angles. One part measures 28 degrees. What is the measure of the other part, in degrees?'
+    const { container } = render(
+      <Slice2PracticeVisual
+        conceptId="geo.basic.angle_measure"
+        question={q}
+        locked={false}
+        instrumentOnly={true}
+      />,
+    )
+    expect(container.firstChild).toBeNull()
     render(
       <Slice2PracticeVisual
         conceptId="geo.basic.angle_measure"

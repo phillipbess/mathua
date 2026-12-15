@@ -82,7 +82,7 @@ func TestGrade4GeometryGeneratorsAndFlagOff(t *testing.T) {
 	}
 
 	// 3. geo.basic.angle_measure: non-zero protractor (both ray orders) and additive angles, zero copied examples.
-	sawProtractorFwd, sawProtractorRev, sawAdd, sawSplit := false, false, false, false
+	sawProtractorMeasure, sawProtractorSketch, sawAdd, sawSplit := false, false, false, false
 	for i := 0; i < 160; i++ {
 		p, err := reg.GenerateContext("geo.basic.angle_measure", generator.GeneratorContext{Difficulty: 0.5, Seed: int64(300 + i)})
 		if err != nil {
@@ -104,12 +104,14 @@ func TestGrade4GeometryGeneratorsAndFlagOff(t *testing.T) {
 		if err != nil || ans <= 0 || ans >= 180 {
 			t.Fatalf("invalid angle_measure answer %q for %q", p.Answer, p.Question)
 		}
-		if strings.Contains(lower, "protractor") {
-			if strings.Index(p.Question, p.Facts["start"]+" degrees") < strings.Index(p.Question, p.Facts["end"]+" degrees") {
-				sawProtractorFwd = true
-			} else {
-				sawProtractorRev = true
+		if strings.Contains(lower, "measure the angle shown") {
+			if strings.Contains(lower, "points to ") {
+				t.Fatalf("angle_measure unlabeled protractor must not print ray readings in prose: %q", p.Question)
 			}
+			sawProtractorMeasure = true
+		}
+		if strings.Contains(lower, "sketch an angle") {
+			sawProtractorSketch = true
 		}
 		if strings.Contains(lower, "combined angle") {
 			sawAdd = true
@@ -118,8 +120,8 @@ func TestGrade4GeometryGeneratorsAndFlagOff(t *testing.T) {
 			sawSplit = true
 		}
 	}
-	if !sawProtractorFwd || !sawProtractorRev || !sawAdd || !sawSplit {
-		t.Fatalf("angle_measure missing variants: fwd=%v rev=%v add=%v split=%v", sawProtractorFwd, sawProtractorRev, sawAdd, sawSplit)
+	if !sawProtractorMeasure || !sawProtractorSketch || !sawAdd || !sawSplit {
+		t.Fatalf("angle_measure missing variants: measure=%v sketch=%v add=%v split=%v", sawProtractorMeasure, sawProtractorSketch, sawAdd, sawSplit)
 	}
 
 	// 4. geo.triangle.types: covers right triangles and sides without impossible 6,6,9+100 triangle.

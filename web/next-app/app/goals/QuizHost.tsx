@@ -34,6 +34,7 @@ import {
 } from './useQuizDraft'
 import { formatForGradingType, formatForQuestion, type AnswerFormat, type QuestionFormatFields } from '../../lib/answerFormat'
 import ChoiceOptions from '../../components/ChoiceOptions'
+import Slice2PracticeVisual, { isSlice2InteractiveSubmission } from '../../components/grade4/Slice2PracticeVisual'
 import { parseChoices, stemWithoutChoices } from '../../lib/choices'
 import SubmitErrorBlock, {
   MAX_SKIPS,
@@ -966,6 +967,17 @@ export default function QuizHost({ lesson, resume = false }: { lesson?: 'lantern
               <ReadAloudButton text={stemWithoutChoices(quizQuestion)} />
             </div>
           )}
+          {familyActive && !practice && !quizLastResult && quizQuestion && (
+            <Slice2PracticeVisual
+              conceptId={quizConceptId.current || ''}
+              question={quizQuestion}
+              locked={false}
+              disabled={loading}
+              instrumentOnly={true}
+              value={quizAnswerInput}
+              onAnswerChange={handleRoutineAnswerChange}
+            />
+          )}
           <ChoiceOptions question={quizQuestion} value={quizAnswerInput} onPick={handleRoutineAnswerChange} disabled={loading} />
           {note && <p role={uncertainSubmit ? 'alert' : 'status'} className={familyActive ? checkStyles.notice : 'mb-3'}>{note}</p>}
           {uncertainSubmit && quizWorkId && (
@@ -997,8 +1009,9 @@ export default function QuizHost({ lesson, resume = false }: { lesson?: 'lantern
           ) : !quizLastResult ? (() => {
             const quizHasChoices = parseChoices(quizQuestion) !== null
             const quizCID = quizConceptId.current || ''
+            const quizIsSlice2Interactive = familyActive && isSlice2InteractiveSubmission(quizCID, quizQuestion)
             const quizIsDivRemainder = familyActive && quizCID === 'arith.div.long' && /quotient and remainder/i.test(quizQuestion)
-            const familyWholeNumber = familyActive && !product && !quizHasChoices && !quizIsDivRemainder && answerFormat.inputMode === 'numeric' && !quizCID.startsWith('frac.') && !quizCID.startsWith('arith.dec.') && !quizCID.startsWith('arith.money.') && quizCID !== 'stat.data.line_plot'
+            const familyWholeNumber = familyActive && !product && !quizHasChoices && !quizIsSlice2Interactive && !quizIsDivRemainder && answerFormat.inputMode === 'numeric' && !quizCID.startsWith('frac.') && !quizCID.startsWith('arith.dec.') && !quizCID.startsWith('arith.money.') && quizCID !== 'stat.data.line_plot'
             return (
             <>
               <div className={familyActive ? checkStyles.fieldSurface : undefined}>
@@ -1006,25 +1019,29 @@ export default function QuizHost({ lesson, resume = false }: { lesson?: 'lantern
                 onSubmit={e => { e.preventDefault(); void submitQuizAnswerFn(false) }}
                 className={familyActive ? checkStyles.answerForm : 'flex flex-col sm:flex-row gap-3 min-w-0'}
               >
-                <label htmlFor="quiz-answer" className={familyActive ? checkStyles.scratchLabel : 'sr-only'}>
-                  {product && practice ? 'Total lights' : familyActive ? 'Answer' : 'Your answer'}
-                </label>
-                <MathAnswerInput
-                  id="quiz-answer"
-                  value={quizAnswerInput}
-                  onChange={handleRoutineAnswerChange}
-                  onSubmit={() => void submitQuizAnswerFn(false)}
-                  gradingType={quizGradingType.current}
-                  conceptId={quizConceptId.current}
-                  disabled={loading}
-                  status={quizLastResult ? (quizLastResult.correct ? 'correct' : 'incorrect') : 'default'}
-                  nativeNumber={product || familyWholeNumber || quizIsDivRemainder}
-                  showPalette={!product && !familyActive}
-                  inputMode={quizIsDivRemainder ? 'text' : product || familyWholeNumber ? 'numeric' : answerFormat.inputMode}
-                  placeholder="Your answer..."
-                  className={familyActive ? 'w-full' : 'sm:flex-1'}
-                  focusRef={quizInputRef}
-                />
+                {!quizIsSlice2Interactive && (
+                  <>
+                    <label htmlFor="quiz-answer" className={familyActive ? checkStyles.scratchLabel : 'sr-only'}>
+                      {product && practice ? 'Total lights' : familyActive ? 'Answer' : 'Your answer'}
+                    </label>
+                    <MathAnswerInput
+                      id="quiz-answer"
+                      value={quizAnswerInput}
+                      onChange={handleRoutineAnswerChange}
+                      onSubmit={() => void submitQuizAnswerFn(false)}
+                      gradingType={quizGradingType.current}
+                      conceptId={quizConceptId.current}
+                      disabled={loading}
+                      status={quizLastResult ? (quizLastResult.correct ? 'correct' : 'incorrect') : 'default'}
+                      nativeNumber={product || familyWholeNumber || quizIsDivRemainder}
+                      showPalette={!product && !familyActive}
+                      inputMode={quizIsDivRemainder ? 'text' : product || familyWholeNumber ? 'numeric' : answerFormat.inputMode}
+                      placeholder="Your answer..."
+                      className={familyActive ? 'w-full' : 'sm:flex-1'}
+                      focusRef={quizInputRef}
+                    />
+                  </>
+                )}
                 <button
                   type="submit"
                   disabled={!quizAnswerInput.trim() || routineActionsLocked}
@@ -1083,7 +1100,7 @@ export default function QuizHost({ lesson, resume = false }: { lesson?: 'lantern
               </div>
               <div className={familyActive ? checkStyles.utilityRow : 'mt-2 flex items-center justify-between gap-2'}>
                 <p className={familyActive ? checkStyles.hintText : 'font-mono text-[11px] text-mathua-muted'}>
-                  {product ? (practice ? 'Enter the total number of lights.' : 'Enter a number.') : familyActive && quizHasChoices ? 'Tap an option or type its letter.' : quizIsDivRemainder ? 'Write the quotient, the letter R and the remainder.' : familyActive && quizCID === 'frac.ops.compare' ? 'Enter > or <.' : familyActive && quizCID === 'arith.dec.add' ? 'Write your answer as a fraction.' : familyActive && quizCID === 'stat.data.line_plot' ? 'Enter a whole number for mark counts, or a fraction or mixed number for lengths.' : familyActive && quizCID === 'frac.mixed.add' ? 'Write an exact whole as a whole number; otherwise write a mixed number.' : familyActive && quizCID === 'frac.mixed.sub' ? 'Write an exact whole as a whole number. Otherwise use a proper fraction below 1 or a mixed number above 1.' : familyWholeNumber ? 'Enter one whole number.' : answerFormat.hint}
+                  {product ? (practice ? 'Enter the total number of lights.' : 'Enter a number.') : familyActive && quizHasChoices ? 'Tap an option or type its letter.' : quizIsSlice2Interactive && quizCID === 'stat.data.line_plot' ? 'Tap tick columns to place one X for each measurement, then press Check Answer.' : quizIsSlice2Interactive && quizCID === 'geo.basic.angle_measure' ? 'Align the yellow ray with the requested degree mark on the protractor, then press Check Answer.' : quizIsDivRemainder ? 'Write the quotient, the letter R and the remainder.' : familyActive && quizCID === 'frac.ops.compare' ? 'Enter > or <.' : familyActive && quizCID === 'arith.dec.add' ? 'Write your answer as a fraction.' : familyActive && quizCID === 'stat.data.line_plot' ? 'Enter a whole number for mark counts, or a fraction or mixed number for lengths.' : familyActive && quizCID === 'frac.mixed.add' ? 'Write an exact whole as a whole number; otherwise write a mixed number.' : familyActive && quizCID === 'frac.mixed.sub' ? 'Write an exact whole as a whole number. Otherwise use a proper fraction below 1 or a mixed number above 1.' : familyWholeNumber ? 'Enter one whole number.' : answerFormat.hint}
                 </p>
                 {!practice && (
                   <button

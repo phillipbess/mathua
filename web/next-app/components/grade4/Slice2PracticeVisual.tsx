@@ -3,6 +3,7 @@
 import { useState, type ReactElement } from 'react'
 
 export interface ParsedLinePlot {
+  mode: 'read' | 'build'
   subject: string
   unit: string
   den: number
@@ -12,10 +13,11 @@ export interface ParsedLinePlot {
 }
 
 export interface ParsedAnglePrompt {
-  mode: 'protractor' | 'combine' | 'missing'
+  mode: 'protractor' | 'sketch' | 'combine' | 'missing'
   a: number
   b: number
   whole?: number
+  target?: number
 }
 
 function parseFracToNum(raw: string, den: number): number | null {
@@ -46,6 +48,26 @@ function formatTickNum(n: number, den: number): string {
 }
 
 export function parseLinePlotPrompt(question: string): ParsedLinePlot | null {
+  const buildM = question.match(
+    /^Make a line plot \((.+?) in ([a-z]+), scale (\d+) to (\d+) by 1\/(\d+)\)\s+for these \d+ measurements:/i,
+  )
+  if (buildM) {
+    const subject = buildM[1].trim()
+    const unit = buildM[2].trim()
+    const loWhole = Number(buildM[3])
+    const hiWhole = Number(buildM[4])
+    const den = Number(buildM[5])
+    if (!den || hiWhole <= loWhole) return null
+    const loNum = loWhole * den
+    const hiNum = hiWhole * den
+    const ticks: { num: number; label: string; count: number }[] = []
+    for (let n = loNum; n <= hiNum; n++) {
+      ticks.push({ num: n, label: formatTickNum(n, den), count: 0 })
+    }
+    if (ticks.length > 9) return null
+    return { mode: 'build', subject, unit, den, loNum, hiNum, ticks }
+  }
+
   const m = question.match(
     /^Line plot \((.+?) in ([a-z]+), scale (\d+) to (\d+) by 1\/(\d+)\):\s*([^.]+)\./i,
   )
@@ -72,11 +94,30 @@ export function parseLinePlotPrompt(question: string): ParsedLinePlot | null {
     ticks.push({ num: n, label: formatTickNum(n, den), count: countMap.get(n) ?? 0 })
   }
   if (ticks.length > 9) return null
-  return { subject, unit, den, loNum, hiNum, ticks }
+  return { mode: 'read', subject, unit, den, loNum, hiNum, ticks }
 }
 
 export function parseAngleMeasurePrompt(question: string): ParsedAnglePrompt | null {
+  const tag = question.match(/\[protractor:(\d+),(\d+)\]/i)
+  if (tag) {
+    const first = Number(tag[1])
+    const second = Number(tag[2])
+    return {
+      mode: 'protractor',
+      a: Math.min(first, second),
+      b: Math.max(first, second),
+    }
+  }
   const low = question.toLowerCase()
+  const sketch = low.match(/sketch an angle of (\d+) degrees/)
+  if (sketch) {
+    return {
+      mode: 'sketch',
+      a: 0,
+      b: 0,
+      target: Number(sketch[1]),
+    }
+  }
   const prot = low.match(/points to (\d+) degrees and the other ray points to (\d+) degrees/)
   if (prot) {
     const first = Number(prot[1])
@@ -108,6 +149,19 @@ export function parseAngleMeasurePrompt(question: string): ParsedAnglePrompt | n
     }
   }
   return null
+}
+
+// True when the interactive visual itself captures the learner's response
+// (making a line plot or sketching an angle on the protractor), so the text
+// box is hidden and the learner must use the instrument before pressing Check.
+export function isSlice2InteractiveSubmission(conceptId: string, question: string): boolean {
+  if (conceptId === 'stat.data.line_plot') {
+    return /^Make a line plot \(/i.test(question)
+  }
+  if (conceptId === 'geo.basic.angle_measure') {
+    return /sketch an angle of \d+ degrees/i.test(question)
+  }
+  return false
 }
 
 function HundredGridSVG({ shadedTenths, shadedHundredths, label }: {
@@ -164,7 +218,8 @@ function HundredGridWorkbench({ question, locked, disabled, fadeReference }: {
   disabled?: boolean
   fadeReference?: boolean
 }) {
-  // Neutral initial state (0 shaded) so the workbench never solves or hints the answer.
+  // Neutral initial state (0 shaded); computed numerals are deferred until feedback (locked)
+  // so the grid never prints converted fractions or sums before Check.
   const [tenths, setTenths] = useState(0)
   const [hundredths, setHundredths] = useState(0)
   const [showSecondWhole, setShowSecondWhole] = useState(false)
@@ -187,7 +242,9 @@ function HundredGridWorkbench({ question, locked, disabled, fadeReference }: {
     return (
       <div className="mt-3 rounded-lg border border-[#2c4a40] bg-[#0e201c] p-3" data-testid="slice2-grid-proof">
         <p className="font-mono text-[11px] text-[#8be6c4]">
-          Hundred-grid check: 1 tenth column = 10 hundredths squares (keep denominator 100 when combining tenths and hundredths).
+          {totalShaded > 0
+            ? `Hundred-grid check: your sketch shaded ${tenths} ${tenths === 1 ? 'tenth' : 'tenths'} (${tenths * 10}/100) + ${hundredths}/100 = ${totalShaded}/100.`
+            : 'Hundred-grid check: 1 tenth column = 10 hundredths squares (keep denominator 100 when combining tenths and hundredths).'}
         </p>
       </div>
     )
@@ -234,19 +291,19 @@ function HundredGridWorkbench({ question, locked, disabled, fadeReference }: {
         <HundredGridSVG
           shadedTenths={firstTenths}
           shadedHundredths={firstHundredths}
-          label={`First hundred-grid with ${firstTenths} tenth columns and ${firstHundredths} hundredth squares shaded`}
+          label="First 10-by-10 hundred-grid sketch"
         />
         {showSecondWhole && (
           <HundredGridSVG
             shadedTenths={secondTenths}
             shadedHundredths={secondHundredths}
-            label={`Second hundred-grid with ${secondTenths} tenth columns and ${secondHundredths} hundredth squares shaded`}
+            label="Second 10-by-10 hundred-grid sketch"
           />
         )}
       </div>
 
-      <p className="mt-2 text-center font-mono text-[11px] text-[#cbd5e1]" data-testid="slice2-grid-readout">
-        Shaded: {tenths} {tenths === 1 ? 'tenth' : 'tenths'} ({tenths * 10}/100) + {hundredths}/100 = {totalShaded}/100
+      <p className="mt-2 text-center font-mono text-[11px] text-[#9bb6de]" data-testid="slice2-grid-caption">
+        Shade blue tenth columns or amber hundredth squares, then count your shaded total.
       </p>
 
       <div className="mt-2 flex flex-wrap justify-center gap-1.5">
@@ -291,6 +348,195 @@ function HundredGridWorkbench({ question, locked, disabled, fadeReference }: {
           Clear
         </button>
       </div>
+    </div>
+  )
+}
+
+function serializePlotCounts(ticks: { num: number; label: string }[], counts: Record<number, number>): string {
+  const parts: string[] = []
+  for (const t of ticks) {
+    const c = counts[t.num] ?? 0
+    if (c > 0) parts.push(`${t.label}:${c}`)
+  }
+  return parts.join(', ')
+}
+
+function hydratePlotCounts(value: string | undefined, den: number): Record<number, number> {
+  const out: Record<number, number> = {}
+  if (!value) return out
+  for (const part of value.split(',')) {
+    const kv = part.split(':')
+    if (kv.length !== 2) continue
+    const num = parseFracToNum(kv[0], den)
+    const cnt = Number(kv[1].trim())
+    if (num !== null && Number.isInteger(cnt) && cnt > 0) {
+      out[num] = Math.min(4, cnt)
+    }
+  }
+  return out
+}
+
+function LinePlotBuilder({ parsed, value, onAnswerChange, locked, disabled }: {
+  parsed: ParsedLinePlot
+  value?: string
+  onAnswerChange?: (val: string) => void
+  locked: boolean
+  disabled?: boolean
+}) {
+  const [counts, setCounts] = useState<Record<number, number>>(() => hydratePlotCounts(value, parsed.den))
+  const [selectedTick, setSelectedTick] = useState<number | null>(null)
+  const count = parsed.ticks.length
+  const padX = 24
+  const width = 340
+  const stepX = count > 1 ? (width - padX * 2) / (count - 1) : 0
+  const axisY = 128
+  const interactive = !locked && !disabled
+
+  const updateCounts = (next: Record<number, number>) => {
+    setCounts(next)
+    onAnswerChange?.(serializePlotCounts(parsed.ticks, next))
+  }
+
+  const addMark = (tickNum: number) => {
+    if (!interactive) return
+    setSelectedTick(tickNum)
+    const cur = counts[tickNum] ?? 0
+    if (cur >= 4) return
+    updateCounts({ ...counts, [tickNum]: cur + 1 })
+  }
+
+  const removeMark = () => {
+    if (!interactive || selectedTick === null) return
+    const cur = counts[selectedTick] ?? 0
+    if (cur <= 0) return
+    const next = { ...counts, [selectedTick]: cur - 1 }
+    if (next[selectedTick] === 0) delete next[selectedTick]
+    updateCounts(next)
+  }
+
+  const clearPlot = () => {
+    if (!interactive) return
+    setSelectedTick(null)
+    updateCounts({})
+  }
+
+  const totalPlaced = Object.values(counts).reduce((acc, c) => acc + c, 0)
+  const activeTick = selectedTick !== null ? parsed.ticks.find(t => t.num === selectedTick) ?? null : null
+  const activeCount = selectedTick !== null ? (counts[selectedTick] ?? 0) : 0
+
+  return (
+    <div className="mt-3 rounded-lg border border-[#314870] bg-[#101b35] p-3" data-testid="slice2-lineplot-builder">
+      <p className="font-mono text-[11px] uppercase tracking-wider text-[#9bb6de]">
+        {parsed.subject} ({parsed.unit}) — tap a tick column to place an X
+      </p>
+
+      <div className="mt-2 flex justify-center">
+        <svg
+          viewBox="0 0 340 168"
+          className="w-full max-w-[340px]"
+          role="img"
+          aria-label={`Interactive line plot builder for ${parsed.subject} in ${parsed.unit}`}
+        >
+          <rect x={0} y={0} width={340} height={168} rx={8} fill="#0b1328" />
+          <line x1={padX - 8} y1={axisY} x2={width - padX + 8} y2={axisY} stroke="#60a5fa" strokeWidth={2} />
+
+          {parsed.ticks.map((t, idx) => {
+            const cx = padX + idx * stepX
+            const isSel = selectedTick === t.num
+            const marks = counts[t.num] ?? 0
+            const parts = t.label.split(' ')
+            const hasMixed = parts.length === 2
+            return (
+              <g
+                key={t.num}
+                role="button"
+                tabIndex={interactive ? 0 : -1}
+                aria-label={`Add X at ${t.label} ${parsed.unit}`}
+                onClick={() => addMark(t.num)}
+                onKeyDown={e => {
+                  if (interactive && (e.key === 'Enter' || e.key === ' ')) {
+                    e.preventDefault()
+                    addMark(t.num)
+                  }
+                }}
+                style={{ cursor: interactive ? 'pointer' : 'default' }}
+                data-testid={`lineplot-build-col-${t.num}`}
+              >
+                <rect
+                  x={cx - stepX / 2 + 1}
+                  y={10}
+                  width={Math.max(24, stepX - 2)}
+                  height={152}
+                  rx={4}
+                  fill={isSel ? 'rgba(96, 165, 250, 0.16)' : 'transparent'}
+                  stroke={isSel ? '#60a5fa' : 'transparent'}
+                  strokeWidth={1}
+                />
+                <line x1={cx} y1={axisY - 5} x2={cx} y2={axisY + 5} stroke="#93c5fd" strokeWidth={1.6} />
+                {Array.from({ length: marks }, (_, k) => (
+                  <text
+                    key={k}
+                    x={cx}
+                    y={axisY - 14 - k * 24}
+                    textAnchor="middle"
+                    fill={isSel ? '#fde68a' : '#fbbf24'}
+                    fontSize={18}
+                    fontWeight={800}
+                    fontFamily="system-ui, sans-serif"
+                  >
+                    X
+                  </text>
+                ))}
+                {hasMixed ? (
+                  <g fill={isSel ? '#fde68a' : '#cbd5e1'} fontFamily="ui-monospace, monospace" fontSize={10} textAnchor="middle">
+                    <text x={cx} y={axisY + 18}>{parts[0]}</text>
+                    <text x={cx} y={axisY + 30}>{parts[1]}</text>
+                  </g>
+                ) : (
+                  <text
+                    x={cx}
+                    y={axisY + 21}
+                    textAnchor="middle"
+                    fill={isSel ? '#fde68a' : '#cbd5e1'}
+                    fontFamily="ui-monospace, monospace"
+                    fontSize={10}
+                  >
+                    {t.label}
+                  </text>
+                )}
+              </g>
+            )
+          })}
+        </svg>
+      </div>
+
+      {interactive && (
+        <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+          <p className="font-mono text-[11px] text-[#cbd5e1]" data-testid="slice2-lineplot-build-status">
+            {activeTick
+              ? `Column ${activeTick.label}: ${activeCount} ${activeCount === 1 ? 'X' : 'Xs'} (${totalPlaced} total placed)`
+              : `Placed ${totalPlaced} ${totalPlaced === 1 ? 'X' : 'Xs'} — tap any tick column to add an X.`}
+          </p>
+          <div className="flex flex-wrap gap-1.5">
+            <button
+              type="button"
+              disabled={activeCount <= 0}
+              onClick={removeMark}
+              className="min-h-[44px] rounded border border-[#334155] bg-[#0d1428] px-2.5 font-mono text-[11px] text-[#cbd5e1] disabled:opacity-40"
+            >
+              Remove 1 X
+            </button>
+            <button
+              type="button"
+              disabled={totalPlaced === 0}
+              onClick={clearPlot}
+              className="min-h-[44px] rounded border border-[#334155] bg-[#0d1428] px-2.5 font-mono text-[11px] text-[#94a3b8] disabled:opacity-40"
+            >
+              Clear plot
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   )
 }
@@ -422,13 +668,163 @@ function polarPoint(cx: number, cy: number, r: number, degCCW: number): { x: num
   }
 }
 
-function ProtractorWorkbench({ parsed, locked, disabled, fadeReference }: {
+function buildProtractorTicks(cx: number, cy: number, protR: number, rot: number): ReactElement[] {
+  const ticks: ReactElement[] = []
+  for (let d = 0; d <= 180; d += 5) {
+    const worldDeg = d + rot
+    const isMajor = d % 10 === 0
+    const innerR = isMajor ? protR - 12 : protR - 6
+    const p1 = polarPoint(cx, cy, innerR, worldDeg)
+    const p2 = polarPoint(cx, cy, protR, worldDeg)
+    ticks.push(
+      <line
+        key={`t-${d}`}
+        x1={p1.x}
+        y1={p1.y}
+        x2={p2.x}
+        y2={p2.y}
+        stroke={isMajor ? '#93c5fd' : '#476594'}
+        strokeWidth={isMajor ? 1.4 : 0.9}
+      />,
+    )
+    if (d % 20 === 0) {
+      const labelDeg = d === 0 ? worldDeg + 8 : d === 180 ? worldDeg - 8 : worldDeg
+      const lp = polarPoint(cx, cy, protR - 22, labelDeg)
+      ticks.push(
+        <text
+          key={`l-${d}`}
+          x={lp.x}
+          y={lp.y + 3.5}
+          textAnchor="middle"
+          fill="#cbd5e1"
+          fontFamily="ui-monospace, monospace"
+          fontSize={9.5}
+          fontWeight={600}
+        >
+          {d}
+        </text>,
+      )
+    }
+  }
+  return ticks
+}
+
+function ProtractorSketchWorkbench({ target, value, onAnswerChange, locked, disabled }: {
+  target: number
+  value?: string
+  onAnswerChange?: (val: string) => void
+  locked: boolean
+  disabled?: boolean
+}) {
+  // Start movable ray on the opposite side of 90 deg so the learner cannot count
+  // clicks from 0 deg and must visually read the protractor tick marks.
+  const initialStart = target >= 90 ? 20 : 140
+  const parsedVal = value && /^\d+$/.test(value.trim()) ? Number(value.trim()) : null
+  const [rayDeg, setRayDeg] = useState<number>(parsedVal ?? initialStart)
+  const [moved, setMoved] = useState<boolean>(parsedVal !== null)
+
+  const cx = 170
+  const cy = 156
+  const protR = 104
+  const rayR = 118
+  const baseStart = polarPoint(cx, cy, protR, 0)
+  const baseEnd = polarPoint(cx, cy, protR, 180)
+  const arcPath = `M ${baseStart.x} ${baseStart.y} A ${protR} ${protR} 0 0 0 ${baseEnd.x} ${baseEnd.y} Z`
+  const pFixed = polarPoint(cx, cy, rayR, 0)
+  const pMove = polarPoint(cx, cy, rayR, rayDeg)
+  const ticks = buildProtractorTicks(cx, cy, protR, 0)
+
+  const setAngle = (next: number) => {
+    const clamped = Math.max(5, Math.min(175, Math.round(next / 5) * 5))
+    setRayDeg(clamped)
+    setMoved(true)
+    onAnswerChange?.(String(clamped))
+  }
+
+  return (
+    <div className="mt-3 rounded-lg border border-[#314870] bg-[#101b35] p-3" data-testid="slice2-protractor-sketch">
+      <p className="font-mono text-[11px] uppercase tracking-wider text-[#9bb6de]">
+        Sketch on the protractor — align the yellow ray with the requested degree mark
+      </p>
+
+      <div className="mt-2 flex justify-center">
+        <svg
+          viewBox="0 0 340 192"
+          className="w-full max-w-[340px]"
+          role="img"
+          aria-label="Interactive protractor for sketching an angle with one fixed ray at 0 degrees and one movable yellow ray"
+        >
+          <rect x={0} y={0} width={340} height={192} rx={8} fill="#0b1328" />
+          <path d={arcPath} fill="rgba(59, 130, 246, 0.14)" stroke="#60a5fa" strokeWidth={1.6} />
+          {ticks}
+          {/* Fixed 0-degree ray */}
+          <line x1={cx} y1={cy} x2={pFixed.x} y2={pFixed.y} stroke="#38bdf8" strokeWidth={3} strokeLinecap="round" />
+          {/* Movable ray */}
+          <line x1={cx} y1={cy} x2={pMove.x} y2={pMove.y} stroke="#fbbf24" strokeWidth={3.2} strokeLinecap="round" />
+          <circle cx={cx} cy={cy} r={4.5} fill="#fde68a" />
+        </svg>
+      </div>
+
+      {locked ? (
+        <p className="mt-2 text-center font-mono text-[11px] text-[#8be6c4]" data-testid="slice2-sketch-proof">
+          Sketched ray position: {rayDeg}°
+        </p>
+      ) : (
+        <>
+          <p className="mt-1 text-center font-mono text-[11px] text-[#9bb6de]" data-testid="slice2-sketch-caption">
+            {moved
+              ? 'Read the protractor tick directly under the yellow ray, then press Check.'
+              : 'Move the yellow ray along the protractor scale to sketch the angle.'}
+          </p>
+
+          <div className="mt-2 flex items-center gap-2">
+            <label htmlFor="protractor-sketch-slider" className="sr-only">Move yellow ray on protractor</label>
+            <input
+              id="protractor-sketch-slider"
+              type="range"
+              min={5}
+              max={175}
+              step={5}
+              value={rayDeg}
+              aria-valuetext="Movable ray adjusted on protractor"
+              disabled={disabled}
+              onChange={e => setAngle(Number(e.target.value))}
+              aria-label="Move yellow ray on protractor"
+              className="w-full accent-[#fbbf24]"
+            />
+          </div>
+
+          <div className="mt-2 flex flex-wrap justify-center gap-1.5">
+            {[-15, -5, 5, 15].map(delta => (
+              <button
+                key={delta}
+                type="button"
+                disabled={disabled || rayDeg + delta < 5 || rayDeg + delta > 175}
+                onClick={() => setAngle(rayDeg + delta)}
+                className="min-h-[44px] min-w-[48px] rounded border border-[#334155] bg-[#0d1428] px-2 font-mono text-[11px] text-[#cbd5e1] hover:border-[#fbbf24] disabled:opacity-40"
+              >
+                {delta > 0 ? `+${delta}°` : `${delta}°`}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+    </div>
+  )
+}
+
+function ProtractorWorkbench({ parsed, locked, disabled, fadeReference, instrumentOnly }: {
   parsed: ParsedAnglePrompt
   locked: boolean
   disabled?: boolean
   fadeReference?: boolean
+  instrumentOnly?: boolean
 }) {
   const [rot, setRot] = useState(0)
+
+  if (parsed.mode !== 'protractor' && instrumentOnly) {
+    return null
+  }
 
   if (!locked && fadeReference && parsed.mode !== 'protractor') {
     return (
@@ -441,6 +837,7 @@ function ProtractorWorkbench({ parsed, locked, disabled, fadeReference }: {
   }
 
   if (locked) {
+    if (instrumentOnly) return null
     return (
       <div className="mt-3 rounded-lg border border-[#2c4a40] bg-[#0e201c] p-3" data-testid="slice2-angle-proof">
         <p className="font-mono text-[11px] text-[#8be6c4]">
@@ -462,45 +859,7 @@ function ProtractorWorkbench({ parsed, locked, disabled, fadeReference }: {
     const pA = polarPoint(cx, cy, rayR, parsed.a)
     const pB = polarPoint(cx, cy, rayR, parsed.b)
     const protR = 104
-
-    // Build rotatable semicircular protractor ticks (0..180 every 5 deg)
-    const ticks: ReactElement[] = []
-    for (let d = 0; d <= 180; d += 5) {
-      const worldDeg = d + rot
-      const isMajor = d % 10 === 0
-      const innerR = isMajor ? protR - 12 : protR - 6
-      const p1 = polarPoint(cx, cy, innerR, worldDeg)
-      const p2 = polarPoint(cx, cy, protR, worldDeg)
-      ticks.push(
-        <line
-          key={`t-${d}`}
-          x1={p1.x}
-          y1={p1.y}
-          x2={p2.x}
-          y2={p2.y}
-          stroke={isMajor ? '#93c5fd' : '#476594'}
-          strokeWidth={isMajor ? 1.4 : 0.9}
-        />,
-      )
-      if (d % 20 === 0) {
-        const labelDeg = d === 0 ? worldDeg + 8 : d === 180 ? worldDeg - 8 : worldDeg
-        const lp = polarPoint(cx, cy, protR - 22, labelDeg)
-        ticks.push(
-          <text
-            key={`l-${d}`}
-            x={lp.x}
-            y={lp.y + 3.5}
-            textAnchor="middle"
-            fill="#cbd5e1"
-            fontFamily="ui-monospace, monospace"
-            fontSize={9.5}
-            fontWeight={600}
-          >
-            {d}
-          </text>,
-        )
-      }
-    }
+    const ticks = buildProtractorTicks(cx, cy, protR, rot)
 
     const baseStart = polarPoint(cx, cy, protR, rot)
     const baseEnd = polarPoint(cx, cy, protR, rot + 180)
@@ -509,7 +868,7 @@ function ProtractorWorkbench({ parsed, locked, disabled, fadeReference }: {
     return (
       <div className="mt-3 rounded-lg border border-[#314870] bg-[#101b35] p-3" data-testid="slice2-protractor-workbench">
         <p className="font-mono text-[11px] uppercase tracking-wider text-[#9bb6de]">
-          Interactive protractor — rotate 0° to align with a ray or read both scale marks
+          Interactive protractor — align 0° with a ray or read both scale marks
         </p>
 
         <div className="mt-2 flex justify-center">
@@ -517,25 +876,20 @@ function ProtractorWorkbench({ parsed, locked, disabled, fadeReference }: {
             viewBox="0 0 340 252"
             className="w-full max-w-[340px]"
             role="img"
-            aria-label={`Interactive protractor showing two fixed angle rays at ${parsed.a} degrees and ${parsed.b} degrees, protractor baseline rotated to ${rot} degrees`}
+            aria-label="Interactive protractor showing two unlabeled angle rays to measure"
           >
             <rect x={0} y={0} width={340} height={252} rx={8} fill="#0b1328" />
-            {/* Fixed base reference line */}
             <line x1={26} y1={cy} x2={314} y2={cy} stroke="#1f3154" strokeWidth={1} strokeDasharray="3 3" />
-
-            {/* Semi-transparent rotatable protractor */}
             <path d={arcPath} fill="rgba(59, 130, 246, 0.14)" stroke="#60a5fa" strokeWidth={1.6} />
             {ticks}
-
-            {/* Fixed angle rays */}
             <line x1={cx} y1={cy} x2={pA.x} y2={pA.y} stroke="#fbbf24" strokeWidth={3} strokeLinecap="round" />
             <line x1={cx} y1={cy} x2={pB.x} y2={pB.y} stroke="#fbbf24" strokeWidth={3} strokeLinecap="round" />
             <circle cx={cx} cy={cy} r={4.5} fill="#fde68a" />
           </svg>
         </div>
 
-        <p className="mt-1 text-center font-mono text-[11px] text-[#cbd5e1]" data-testid="slice2-protractor-rotation">
-          Protractor 0° mark rotated to: {rot}°
+        <p className="mt-1 text-center font-mono text-[11px] text-[#9bb6de]" data-testid="slice2-protractor-caption">
+          Rotate the protractor to line up 0° with the first ray on the right (so both rays sit inside the scale), then read the other ray on the scale.
         </p>
 
         <div className="mt-2 flex items-center gap-2">
@@ -547,6 +901,7 @@ function ProtractorWorkbench({ parsed, locked, disabled, fadeReference }: {
             max={180}
             step={5}
             value={rot}
+            aria-valuetext="Protractor rotated"
             disabled={disabled}
             onChange={e => setRot(Number(e.target.value))}
             aria-label="Rotate protractor"
@@ -633,16 +988,24 @@ export default function Slice2PracticeVisual({
   locked,
   disabled,
   fadeReference,
+  instrumentOnly,
+  value,
+  onAnswerChange,
 }: {
   conceptId: string
   question: string
   locked: boolean
   disabled?: boolean
   fadeReference?: boolean
+  instrumentOnly?: boolean
+  value?: string
+  onAnswerChange?: (val: string) => void
 }) {
   if (conceptId === 'arith.dec.add') {
+    if (instrumentOnly) return null
     return (
       <HundredGridWorkbench
+        key={question}
         question={question}
         locked={locked}
         disabled={disabled}
@@ -653,17 +1016,43 @@ export default function Slice2PracticeVisual({
   if (conceptId === 'stat.data.line_plot') {
     const parsed = parseLinePlotPrompt(question)
     if (!parsed) return null
-    return <LinePlotWorkbench parsed={parsed} disabled={disabled} />
+    if (parsed.mode === 'build') {
+      return (
+        <LinePlotBuilder
+          key={question}
+          parsed={parsed}
+          value={value}
+          onAnswerChange={onAnswerChange}
+          locked={locked}
+          disabled={disabled}
+        />
+      )
+    }
+    return <LinePlotWorkbench key={question} parsed={parsed} disabled={disabled} />
   }
   if (conceptId === 'geo.basic.angle_measure') {
     const parsed = parseAngleMeasurePrompt(question)
     if (!parsed) return null
+    if (parsed.mode === 'sketch' && parsed.target !== undefined) {
+      return (
+        <ProtractorSketchWorkbench
+          key={question}
+          target={parsed.target}
+          value={value}
+          onAnswerChange={onAnswerChange}
+          locked={locked}
+          disabled={disabled}
+        />
+      )
+    }
     return (
       <ProtractorWorkbench
+        key={question}
         parsed={parsed}
         locked={locked}
         disabled={disabled}
         fadeReference={fadeReference}
+        instrumentOnly={instrumentOnly}
       />
     )
   }

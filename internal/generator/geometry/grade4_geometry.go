@@ -253,26 +253,35 @@ func grade4AngleMeasureProblem(kp int, diff float64) generator.Problem {
 	var branch int
 	switch kp {
 	case 1:
-		branch = 0 // KP 1: protractor scale differences only.
+		// KP 1 (4.MD.6): 50% read unlabeled rays on the protractor, 50% sketch a requested angle.
+		if rand.Intn(2) == 0 {
+			branch = 0
+		} else {
+			branch = 5
+		}
 	case 2:
 		branch = 1 // KP 2: combining non-overlapping angles only.
 	case 3:
 		branch = 2 + rand.Intn(3) // KP 3: missing angle part subtraction only.
 	default:
-		roll := rand.Intn(5)
-		switch roll {
-		case 0:
-			branch = 0 // 20% protractor
-		case 1, 2:
-			branch = 1 // 40% combining side-by-side angles
+		roll := rand.Intn(20)
+		switch {
+		case roll < 3:
+			branch = 0 // 15% unlabeled protractor reading
+		case roll < 6:
+			branch = 5 // 15% interactive angle sketching
+		case roll < 13:
+			branch = 1 // 35% combining side-by-side angles
 		default:
-			branch = 2 + rand.Intn(3) // 40% missing-part subtraction
+			branch = 2 + rand.Intn(3) // 35% missing-part subtraction
 		}
 	}
 	var p generator.Problem
 	switch branch {
 	case 0:
-		// Non-zero protractor start with randomized ray order (larger-first or smaller-first).
+		// Unlabeled protractor reading (4.MD.6): learner must visually align/read both rays
+		// on the interactive protractor (the trailing [protractor:a,b] spec is stripped from
+		// visible text and ReadAloud across all hosts).
 		starts := []int{15, 20, 25, 30, 35, 40, 45, 50, 60}
 		deltas := []int{25, 30, 35, 40, 45, 50, 55, 65, 75, 85, 95}
 		if diff > 0.6 {
@@ -280,22 +289,39 @@ func grade4AngleMeasureProblem(kp int, diff float64) generator.Problem {
 		}
 		a := starts[rand.Intn(len(starts))]
 		delta := deltas[rand.Intn(len(deltas))]
-		for a+delta > 175 || delta == a || (a == 20 && delta == 55) {
+		for a+delta > 175 || delta == a || (a == 20 && delta == 55) || (a == 30 && delta == 80) {
 			a = starts[rand.Intn(len(starts))]
 			delta = deltas[rand.Intn(len(deltas))]
 		}
 		b := a + delta
-		first, second := a, b
-		if rand.Intn(2) == 0 {
-			first, second = b, a
-		}
 		p = generator.Problem{
-			Question:    fmt.Sprintf("On a protractor, one ray of an angle points to %d degrees and the other ray points to %d degrees on the same scale. What is the measure of the angle, in degrees?", first, second),
+			Question:    fmt.Sprintf("Use the protractor to measure the angle shown, in degrees. [protractor:%d,%d]", a, b),
 			Answer:      strconv.Itoa(delta),
-			Explanation: fmt.Sprintf("Subtract the smaller scale mark from the larger mark on the same scale: %d - %d = %d degrees.", b, a, delta),
+			Explanation: fmt.Sprintf("Align 0 degrees with the first ray (at %d degrees) or subtract the smaller scale mark from the larger mark on the same scale: %d - %d = %d degrees.", a, b, a, delta),
 			Facts: map[string]string{
+				"kind":  "measure_protractor",
 				"start": strconv.Itoa(a),
 				"end":   strconv.Itoa(b),
+				"angle": strconv.Itoa(delta),
+			},
+		}
+	case 5:
+		// Interactive angle sketching (4.MD.6): fixed ray at 0 degrees, learner rotates the
+		// movable yellow ray to match the requested degree mark on the protractor scale.
+		acute := []int{25, 30, 35, 40, 45, 50, 60, 65, 70, 75, 80, 85}
+		obtuse := []int{95, 100, 105, 110, 115, 120, 125, 130, 135, 140, 145, 150, 155, 160, 165}
+		var delta int
+		if rand.Intn(2) == 0 {
+			delta = acute[rand.Intn(len(acute))]
+		} else {
+			delta = obtuse[rand.Intn(len(obtuse))]
+		}
+		p = generator.Problem{
+			Question:    fmt.Sprintf("Use the protractor to sketch an angle of %d degrees.", delta),
+			Answer:      strconv.Itoa(delta),
+			Explanation: fmt.Sprintf("Keep the fixed ray on 0 degrees and rotate the movable yellow ray along the same scale to the %d-degree mark.", delta),
+			Facts: map[string]string{
+				"kind":  "sketch_protractor",
 				"angle": strconv.Itoa(delta),
 			},
 		}
@@ -379,7 +405,7 @@ func grade4AngleMeasureProblem(kp int, diff float64) generator.Problem {
 			total = (rand.Intn(13) + 20) * 5 // 100..160 (obtuse total)
 			part = (rand.Intn(10) + 5) * 5   // 25..70
 		}
-		if part >= total-15 || part*2 == total {
+		if part >= total-15 || part*2 == total || (total == 75 && (part == 20 || part == 55)) {
 			part = 25
 		}
 		if part*2 == total {

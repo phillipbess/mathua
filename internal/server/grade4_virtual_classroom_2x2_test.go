@@ -415,7 +415,7 @@ func vc2x2PureSolve(conceptID, rawQuestion string) (string, bool) {
 		}
 	}
 	if conceptID == "stat.data.line_plot" {
-		if ans, ok := vc2x2SolveLinePlot(q); ok {
+		if ans, ok := vc2x2SolveLinePlot(rawQuestion); ok {
 			return ans, true
 		}
 	}
@@ -433,6 +433,18 @@ func vc2x2PureSolve(conceptID, rawQuestion string) (string, bool) {
 		}
 	}
 	if conceptID == "geo.basic.angle_measure" {
+		if m := regexp.MustCompile(`\[protractor:(\d+),(\d+)\]`).FindStringSubmatch(rawQuestion); m != nil {
+			a, _ := strconv.Atoi(m[1])
+			b, _ := strconv.Atoi(m[2])
+			diff := b - a
+			if diff < 0 {
+				diff = -diff
+			}
+			return strconv.Itoa(diff), true
+		}
+		if m := regexp.MustCompile(`sketch an angle of (\d+) degrees`).FindStringSubmatch(low); m != nil {
+			return m[1], true
+		}
 		if strings.Contains(low, "combined angle") {
 			degs := vc2x2DegRe.FindAllStringSubmatch(low, -1)
 			if len(degs) >= 2 {
@@ -2883,6 +2895,38 @@ func vc2x2FormatMixed(num, den int) string {
 }
 
 func vc2x2SolveLinePlot(q string) (string, bool) {
+	// Handle plot construction: "Make a line plot (... by 1/<den>) for these N measurements: a, b, ... . ..."
+	if buildM := regexp.MustCompile(`^Make a line plot \([^)]*by 1/(\d+)\) for these \d+ measurements:\s*([^.]+)\.`).FindStringSubmatch(q); buildM != nil {
+		den, _ := strconv.Atoi(buildM[1])
+		counts := map[int]int{}
+		for _, tok := range strings.Split(buildM[2], ",") {
+			if v, ok := vc2x2ParseFracInDen(strings.TrimSpace(tok), den); ok {
+				counts[v]++
+			}
+		}
+		if len(counts) == 0 {
+			return "", false
+		}
+		keys := make([]int, 0, len(counts))
+		for k := range counts {
+			keys = append(keys, k)
+		}
+		sort.Ints(keys)
+		parts := make([]string, 0, len(keys))
+		for _, k := range keys {
+			var lbl string
+			switch {
+			case k%den == 0:
+				lbl = strconv.Itoa(k / den)
+			case k < den:
+				lbl = fmt.Sprintf("%d/%d", k, den)
+			default:
+				lbl = fmt.Sprintf("%d %d/%d", k/den, k%den, den)
+			}
+			parts = append(parts, fmt.Sprintf("%s:%d", lbl, counts[k]))
+		}
+		return strings.Join(parts, ", "), true
+	}
 	// Parse header: "Line plot (... by 1/<den>): <tick>: XX | ... . <question>"
 	denM := regexp.MustCompile(`by 1/(\d+)\):\s*([^.]+)\.\s*(.+)$`).FindStringSubmatch(q)
 	if denM == nil {

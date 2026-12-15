@@ -1232,14 +1232,14 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 		DiagramMaxHeight: 410,
 		KPs: []grade4LessonKP{
 			{
-				Label:       "Measure turns between two protractor scale marks",
-				Section:     "Measure turns between two protractor scale marks",
+				Label:       "Measure and sketch angles on a protractor",
+				Section:     "Measure and sketch angles on a protractor",
 				ThinkPrompt: "One ray of an angle points to 30 degrees and the other ray points to 110 degrees on the same protractor scale. Is the angle 110 degrees, or smaller than 110 degrees? Why?",
 				Subgoals: []string{
-					"Check where both rays sit on the same protractor scale",
-					"Subtract the smaller scale mark from the larger mark in either order",
+					"Align 0 degrees with one ray or subtract the smaller scale mark from the larger mark on the same scale",
+					"When sketching an angle from 0 degrees, check whether the target is acute (less than 90 degrees) or obtuse (greater than 90 degrees) so you read the right side of the scale",
 				},
-				WorkedExample: "On a protractor, one ray of a star-compass angle points to **$20^\\circ$** and the second ray points to **$75^\\circ$** on the same scale. Is this angle $75^\\circ$?\n\nNo — reading $75^\\circ$ only works when the first ray starts at $0^\\circ$! You can align $0^\\circ$ with the first ray on the interactive protractor, or subtract the **smaller** scale mark from the **larger** scale mark on the same scale (whether you read $20^\\circ$ then $75^\\circ$, or $75^\\circ$ then $20^\\circ$):\n\n$$75^\\circ - 20^\\circ = 55^\\circ$$",
+				WorkedExample: "Look at the star-compass protractor in the diagram: one ray points to **$20^\\circ$** and the second ray points to **$75^\\circ$** on the same scale. Is this angle $75^\\circ$?\n\nNo — reading $75^\\circ$ directly only works when the first ray starts at $0^\\circ$! You can rotate the protractor so $0^\\circ$ lines up with the first ray, or subtract the **smaller** scale mark from the **larger** scale mark on the same scale:\n\n$$75^\\circ - 20^\\circ = 55^\\circ$$\n\nTo **sketch** a requested angle from a fixed $0^\\circ$ ray, follow the same scale starting from $0^\\circ$ (checking acute $< 90^\\circ$ vs. obtuse $> 90^\\circ$) until the movable ray points directly to the target tick mark.",
 				Assets:        []lessons.Asset{},
 			},
 			{
@@ -2260,14 +2260,14 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 		DiagramMaxHeight: 370,
 		KPs: []grade4LessonKP{
 			{
-				Label:       "Read and count marks on a fractional line plot",
-				Section:     "Read and count marks on a fractional line plot",
+				Label:       "Build and read marks on a fractional line plot",
+				Section:     "Build and read marks on a fractional line plot",
 				ThinkPrompt: "On a line plot of shell lengths, two X-marks sit right above 3/4 inch and three X-marks sit to the right of 3/4 inch. Does 'at least 3/4 inch' include the two marks right on 3/4 inch?",
 				Subgoals: []string{
-					"Read each X-mark as one measured item at the fraction tick directly underneath it",
+					"Build a line plot from a measurement list by placing one X-mark above the matching fraction tick for each item",
 					"Distinguish 'at least' (includes the value) from 'more than' and 'less than' (strictly excludes it)",
 				},
-				WorkedExample: "Look at the **shell-length line plot** in the diagram (scale $0$ to $2$ inches by $\\frac{1}{4}$):\n- Each **X** stands for **$1$ shell** with that length: $2$ shells at $\\frac{1}{4}$, $1$ at $\\frac{2}{4}$, $3$ at $1$ and $2$ at $1\\frac{3}{4}$ (**$8$ shells in all**).\n- **At least $1$ inch** includes the $3$ marks right on $1$ plus the $2$ marks above $1$: $3 + 2 = \\mathbf{5}$ shells.\n- **More than $1$ inch** counts only marks strictly to the right of $1$: **$2$ shells**.\n- **Less than $1$ inch** counts only marks strictly to the left of $1$: $2 + 1 = \\mathbf{3}$ shells.",
+				WorkedExample: "Look at the **shell-length line plot** in the diagram (scale $0$ to $2$ inches by $\\frac{1}{4}$):\n- To **build** the plot from a list of measurements, place **one X** above the matching fraction tick for each measurement: $2$ shells at $\\frac{1}{4}$, $1$ at $\\frac{2}{4}$, $3$ at $1$ and $2$ at $1\\frac{3}{4}$ (**$8$ shells in all**).\n- **At least $1$ inch** includes the $3$ marks right on $1$ plus the $2$ marks above $1$: $3 + 2 = \\mathbf{5}$ shells.\n- **More than $1$ inch** counts only marks strictly to the right of $1$: **$2$ shells**.\n- **Less than $1$ inch** counts only marks strictly to the left of $1$: $2 + 1 = \\mathbf{3}$ shells.",
 				Assets: []lessons.Asset{},
 			},
 			{

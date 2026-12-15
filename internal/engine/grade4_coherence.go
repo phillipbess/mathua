@@ -21,6 +21,8 @@ var (
 	g4RectMissingPerimRe = regexp.MustCompile(`perimeter of (\d+) meters and a length of (\d+) meters`)
 	g4SquareSideRe       = regexp.MustCompile(`side length of (\d+) (?:feet|meters)`)
 	g4ProtractorRe       = regexp.MustCompile(`points to (\d+) degrees and the other ray points to (\d+) degrees`)
+	g4ProtractorTagRe    = regexp.MustCompile(`\[protractor:(\d+),(\d+)\]`)
+	g4SketchAngleRe      = regexp.MustCompile(`(?i)sketch an angle of (\d+) degrees`)
 	g4AddPairRe          = regexp.MustCompile(`(\d+)\s*\+\s*(\d+)`)
 	g4MultPairRe         = regexp.MustCompile(`([\d,]+)\s*(?:x|×|\\times)\s*([\d,]+)`)
 	g4InterpNumsRe       = regexp.MustCompile(`(\d+)`)
@@ -185,7 +187,7 @@ func g4ParseMixedNumber(s string) (whole, num, den int64, ok bool) {
 func g4ParseRat(s string) (*big.Rat, bool) {
 	c := g4CleanMath(s)
 	if w, n, d, ok := g4ParseMixedNumber(c); ok {
-		return big.NewRat(w*d+n, d), true
+		return g4MixedRat(w, n, d), true
 	}
 	if n, d, ok := g4ParseSimpleFraction(c); ok {
 		return big.NewRat(n, d), true
@@ -211,6 +213,57 @@ func g4MixedRat(w, n, d int64) *big.Rat {
 	num := new(big.Int).Mul(big.NewInt(w), big.NewInt(d))
 	num.Add(num, big.NewInt(n))
 	return new(big.Rat).SetFrac(num, big.NewInt(d))
+}
+
+// g4ParseLinePlotCounts parses a line-plot frequency answer such as
+// "1/4:3, 1 1/4:2, 1 3/4:1" (or "1/4: XXX | 1 1/4: XX") into a canonical
+// rational-key -> positive count map so equivalent ticks (e.g. 2/4 and 1/2)
+// and any tick order match honestly.
+func g4ParseLinePlotCounts(raw string) (map[string]int, bool) {
+	s := strings.TrimSpace(raw)
+	if s == "" {
+		return nil, false
+	}
+	sep := ","
+	if strings.Contains(s, "|") {
+		sep = "|"
+	}
+	parts := strings.Split(s, sep)
+	out := make(map[string]int, len(parts))
+	for _, part := range parts {
+		part = strings.TrimSpace(part)
+		if part == "" {
+			continue
+		}
+		kv := strings.Split(part, ":")
+		if len(kv) != 2 {
+			return nil, false
+		}
+		tickRat, ok := g4ParseRat(g4CleanMath(strings.TrimSpace(kv[0])))
+		if !ok || tickRat.Sign() < 0 {
+			return nil, false
+		}
+		valStr := strings.TrimSpace(kv[1])
+		var cnt int
+		if valStr != "" && strings.Trim(strings.ToUpper(valStr), "X ") == "" {
+			cnt = strings.Count(strings.ToUpper(valStr), "X")
+		} else {
+			v, err := strconv.Atoi(valStr)
+			if err != nil || v < 0 {
+				return nil, false
+			}
+			cnt = v
+		}
+		if cnt == 0 {
+			continue
+		}
+		key := tickRat.RatString()
+		if _, dup := out[key]; dup {
+			return nil, false
+		}
+		out[key] = cnt
+	}
+	return out, true
 }
 
 // grade4GradeAnswer applies Grade 4 form-fidelity and choice-routing rules when
@@ -348,7 +401,7 @@ func (e *Engine) grade4GradeAnswer(conceptID, question, expectedAnswer, userAnsw
 		}
 		return grader.Result{Correct: false, Score: 0, Feedback: "What changed on the bottom? Use the same factor on the top."}, true
 
-	case "frac.mixed.add", "frac.mixed.sub", "stat.data.line_plot":
+	case "frac.mixed.add", "frac.mixed.sub":
 		cleaned := g4CleanMath(ans)
 		if g4MixedOpRe.MatchString(cleaned) {
 			return grader.Result{
@@ -482,6 +535,98 @@ func (e *Engine) grade4GradeAnswer(conceptID, question, expectedAnswer, userAnsw
 			}
 		}
 		return grader.Result{Correct: false, Score: 0, Feedback: "Check the whole number and fraction parts."}, true
+
+	case "stat.data.line_plot":
+		lowQ := strings.ToLower(question)
+		if strings.HasPrefix(lowQ, "make a line plot (") {
+			expCounts, expOK := g4ParseLinePlotCounts(exp)
+			if !expOK {
+				return grader.Result{}, false
+			}
+			userCounts, userOK := g4ParseLinePlotCounts(ans)
+			if !userOK || len(userCounts) == 0 {
+				return grader.Result{
+					Correct:  false,
+					Score:    0,
+					Feedback: "Place X-marks on the line plot for every measurement in the list.",
+				}, true
+			}
+			if len(userCounts) == len(expCounts) {
+				allMatch := true
+				for k, v := range expCounts {
+					if userCounts[k] != v {
+						allMatch = false
+						break
+					}
+				}
+				if allMatch {
+					return grader.Result{Correct: true, Score: 1}, true
+				}
+			}
+			return grader.Result{
+				Correct:  false,
+				Score:    0,
+				Feedback: "Check that each measurement in the list has one matching X-mark above its tick.",
+			}, true
+		}
+		cleaned := g4CleanMath(ans)
+		if g4MixedOpRe.MatchString(cleaned) {
+			return grader.Result{
+				Correct:  false,
+				Score:    0,
+				Feedback: "Finish the calculation to write one single number, fraction or mixed number.",
+			}, true
+		}
+		expRat, expOK := g4ParseRat(exp)
+		if !expOK {
+			return grader.Result{}, false
+		}
+		// Mark-count questions ("How many ...") accept whole integers only.
+		if strings.Contains(lowQ, "how many ") && expRat.IsInt() {
+			if uInt, err := strconv.ParseInt(cleaned, 10, 64); err == nil && big.NewRat(uInt, 1).Cmp(expRat) == 0 {
+				return grader.Result{Correct: true, Score: 1}, true
+			}
+			return grader.Result{Correct: false, Score: 0, Feedback: "Count the matching X-marks and enter one whole number."}, true
+		}
+		// Length questions accept any mathematically equivalent whole (when exact), simple
+		// fraction (e.g. 11/2 or 22/4) or proper mixed number (e.g. 5 1/2 or 5 2/4),
+		// while rejecting decimals and unregrouped mixed forms (e.g. 4 3/2 or 0 3/4).
+		if strings.Contains(cleaned, ".") {
+			return grader.Result{
+				Correct:  false,
+				Score:    0,
+				Feedback: "Write the length as a whole number, fraction or mixed number, not a decimal.",
+			}, true
+		}
+		if uw, un, ud, isRawMixed := g4ParseRawMixedNumber(cleaned); isRawMixed {
+			uRat := g4MixedRat(uw, un, ud)
+			if uw == 0 || un == 0 || un >= ud {
+				if uRat.Cmp(expRat) == 0 {
+					return grader.Result{
+						Correct:  false,
+						Score:    0,
+						Feedback: "Write the length cleanly as a whole number, simple fraction or proper mixed number.",
+					}, true
+				}
+				return grader.Result{Correct: false, Score: 0, Feedback: "Check the whole number and fraction parts."}, true
+			}
+			if uRat.Cmp(expRat) == 0 {
+				return grader.Result{Correct: true, Score: 1}, true
+			}
+			return grader.Result{Correct: false, Score: 0, Feedback: "Check the whole number and fraction parts."}, true
+		}
+		if uNum, uDen, isFrac := g4ParseSimpleFraction(cleaned); isFrac {
+			if big.NewRat(uNum, uDen).Cmp(expRat) == 0 {
+				return grader.Result{Correct: true, Score: 1}, true
+			}
+			return grader.Result{Correct: false, Score: 0, Feedback: "Check the plotted values and fraction arithmetic."}, true
+		}
+		if uInt, err := strconv.ParseInt(cleaned, 10, 64); err == nil {
+			if big.NewRat(uInt, 1).Cmp(expRat) == 0 {
+				return grader.Result{Correct: true, Score: 1}, true
+			}
+		}
+		return grader.Result{Correct: false, Score: 0, Feedback: "Check the plotted values and fraction arithmetic."}, true
 
 	case "frac.mixed.convert":
 		if ew, en, ed, isMixed := g4ParseMixedNumber(exp); isMixed {
@@ -840,8 +985,15 @@ func (e *Engine) answerExplanation(id string, explanation string, result grader.
 			if result.Feedback != "Check the quotient and remainder." && !strings.HasPrefix(result.Feedback, "The remainder ") {
 				return result.Feedback + "\n\n" + explanation
 			}
-		case "frac.mixed.add", "frac.mixed.sub", "stat.data.line_plot":
+		case "frac.mixed.add", "frac.mixed.sub":
 			if result.Feedback != "Check the whole number and fraction parts." && result.Feedback != "Check the numerator and denominator." {
+				return result.Feedback + "\n\n" + explanation
+			}
+		case "stat.data.line_plot":
+			if result.Feedback != "Check the whole number and fraction parts." &&
+				result.Feedback != "Check the plotted values and fraction arithmetic." &&
+				result.Feedback != "Count the matching X-marks and enter one whole number." &&
+				result.Feedback != "Check that each measurement in the list has one matching X-mark above its tick." {
 				return result.Feedback + "\n\n" + explanation
 			}
 		}
@@ -1373,6 +1525,43 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 			if strings.HasSuffix(lowC, suf) {
 				trimmedAns = strings.TrimSpace(trimmedAns[:len(trimmedAns)-len(suf)])
 				lowC = strings.ToLower(trimmedAns)
+			}
+		}
+		if m := g4ProtractorTagRe.FindStringSubmatch(question); m != nil {
+			a, err1 := strconv.Atoi(m[1])
+			b, err2 := strconv.Atoi(m[2])
+			sub, err3 := strconv.Atoi(trimmedAns)
+			if err1 == nil && err2 == nil && err3 == nil {
+				lo, hi := a, b
+				if lo > hi {
+					lo, hi = hi, lo
+				}
+				delta := hi - lo
+				if sub == hi {
+					return fmt.Sprintf("%d degrees is where the farther ray sits when 0 degrees is flat. Align 0 degrees with one ray or find the turn between both rays.", hi)
+				}
+				if sub == lo+hi {
+					return fmt.Sprintf("%d degrees is the sum of both scale marks. Find the turn between the two rays on the same scale.", sub)
+				}
+				if sub == 180-delta && sub != delta {
+					return fmt.Sprintf("%d degrees is the turn on the opposite side of the 180-degree protractor. Check whether this angle is acute (less than 90 degrees) or obtuse (greater than 90 degrees).", sub)
+				}
+			}
+		}
+		if m := g4SketchAngleRe.FindStringSubmatch(question); m != nil {
+			target, err1 := strconv.Atoi(m[1])
+			sub, err2 := strconv.Atoi(trimmedAns)
+			if err1 == nil && err2 == nil && sub != target {
+				if sub == 180-target {
+					return fmt.Sprintf("You sketched %d degrees — check whether a %d-degree angle is acute (less than 90 degrees) or obtuse (greater than 90 degrees) and read from 0 degrees along the fixed ray.", sub, target)
+				}
+				diff := target - sub
+				if diff < 0 {
+					diff = -diff
+				}
+				if diff <= 15 {
+					return fmt.Sprintf("Your sketched ray is at %d degrees — adjust by %d degrees to land directly on the %d-degree mark.", sub, diff, target)
+				}
 			}
 		}
 		if m := g4ProtractorRe.FindStringSubmatch(question); m != nil {
@@ -2319,6 +2508,28 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 
 	case "stat.data.line_plot":
 		lowQ := strings.ToLower(question)
+		if strings.HasPrefix(lowQ, "make a line plot (") {
+			expCounts, expOK := g4ParseLinePlotCounts(expected)
+			userCounts, userOK := g4ParseLinePlotCounts(trimmedAns)
+			if expOK && userOK {
+				expTot, userTot := 0, 0
+				for _, v := range expCounts {
+					expTot += v
+				}
+				for _, v := range userCounts {
+					userTot += v
+				}
+				if userTot != expTot {
+					markWord := "X-marks"
+					if userTot == 1 {
+						markWord = "X-mark"
+					}
+					return fmt.Sprintf("You placed %d %s, but there are %d measurements in the list. Place one X for every measurement.", userTot, markWord, expTot)
+				}
+				return fmt.Sprintf("You placed all %d X-marks, yet at least one stack height does not match the list — count how many times each value appears.", expTot)
+			}
+			return ""
+		}
 		cleaned := g4CleanMath(trimmedAns)
 		if strings.Contains(lowQ, "at least") || strings.Contains(lowQ, "more than") || strings.Contains(lowQ, "less than") {
 			sub, errS := strconv.Atoi(cleaned)

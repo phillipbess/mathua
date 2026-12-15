@@ -2,7 +2,9 @@ package server
 
 import (
 	"fmt"
+	"regexp"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/chuma-beep/mathua/internal/quiz"
@@ -46,9 +48,15 @@ type weeklyEvidence struct {
 	Offline       string                         `json:"offline"`
 }
 
+var parentProtractorTagRe = regexp.MustCompile(`\s*\[protractor:(\d+),(\d+)\]\s*$`)
+
 func parentQuestion(q string) string {
 	if r, w, ok := quiz.LanternFactors(q); ok {
 		return fmt.Sprintf("What is %d × %d?", r, w)
+	}
+	if m := parentProtractorTagRe.FindStringSubmatch(q); m != nil {
+		base := strings.TrimSpace(parentProtractorTagRe.ReplaceAllString(q, ""))
+		return fmt.Sprintf("%s (rays at %s° and %s°)", base, m[1], m[2])
 	}
 	return q
 }

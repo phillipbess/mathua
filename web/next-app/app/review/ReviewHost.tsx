@@ -12,6 +12,7 @@ import ReportButton from '../../components/ReportButton'
 import { getErrorStatus, startReviewSession, submitReviewAnswer } from '../../lib/api'
 import { formatForGradingType, type AnswerFormat } from '../../lib/answerFormat'
 import ChoiceOptions from '../../components/ChoiceOptions'
+import Slice2PracticeVisual, { isSlice2InteractiveSubmission } from '../../components/grade4/Slice2PracticeVisual'
 import { parseChoices, stemWithoutChoices } from '../../lib/choices'
 import SubmitErrorBlock, { toSubmitError, type SubmitError } from '../../components/SubmitErrorBlock'
 import XPAdjustmentNote from '../../components/XPAdjustmentNote'
@@ -476,10 +477,11 @@ export default function ReviewHost({ resume = false }: { resume?: boolean } = {}
   }
 
   const reviewHasChoices = parseChoices(reviewQuestion) !== null
+  const reviewIsSlice2Interactive = isFamilyBuild && isSlice2InteractiveSubmission(reviewConceptId.current, reviewQuestion)
   const reviewIsDivRemainder = isFamilyBuild && reviewConceptId.current === 'arith.div.long' && /quotient and remainder/i.test(reviewQuestion)
   const activeInputMode = reviewIsDivRemainder ? 'text' : familyCheck ? 'numeric' : answerFormat.inputMode
-  const familyWholeNumber = familyCheck || (isFamilyBuild && !reviewHasChoices && !reviewIsDivRemainder && activeInputMode === 'numeric' && !reviewConceptId.current.startsWith('frac.') && !reviewConceptId.current.startsWith('arith.dec.') && !reviewConceptId.current.startsWith('arith.money.') && reviewConceptId.current !== 'stat.data.line_plot')
-  const activeHint = reviewHasChoices ? 'Tap an option or type its letter.' : reviewIsDivRemainder ? 'Write the quotient, the letter R and the remainder.' : isFamilyBuild && reviewConceptId.current === 'arith.dec.add' ? 'Write your answer as a fraction.' : isFamilyBuild && reviewConceptId.current === 'stat.data.line_plot' ? 'Enter a whole number for mark counts, or a fraction or mixed number for lengths.' : isFamilyBuild && reviewConceptId.current === 'frac.mixed.add' ? 'Write an exact whole as a whole number; otherwise write a mixed number.' : isFamilyBuild && reviewConceptId.current === 'frac.mixed.sub' ? 'Write an exact whole as a whole number. Otherwise use a proper fraction below 1 or a mixed number above 1.' : familyWholeNumber ? 'Enter one whole number.' : answerFormat.hint
+  const familyWholeNumber = familyCheck || (isFamilyBuild && !reviewHasChoices && !reviewIsSlice2Interactive && !reviewIsDivRemainder && activeInputMode === 'numeric' && !reviewConceptId.current.startsWith('frac.') && !reviewConceptId.current.startsWith('arith.dec.') && !reviewConceptId.current.startsWith('arith.money.') && reviewConceptId.current !== 'stat.data.line_plot')
+  const activeHint = reviewHasChoices ? 'Tap an option or type its letter.' : reviewIsSlice2Interactive && reviewConceptId.current === 'stat.data.line_plot' ? 'Tap tick columns to place one X for each measurement, then press Check Answer.' : reviewIsSlice2Interactive && reviewConceptId.current === 'geo.basic.angle_measure' ? 'Align the yellow ray with the requested degree mark on the protractor, then press Check Answer.' : reviewIsDivRemainder ? 'Write the quotient, the letter R and the remainder.' : isFamilyBuild && reviewConceptId.current === 'arith.dec.add' ? 'Write your answer as a fraction.' : isFamilyBuild && reviewConceptId.current === 'stat.data.line_plot' ? 'Enter a whole number for mark counts, or a fraction or mixed number for lengths.' : isFamilyBuild && reviewConceptId.current === 'frac.mixed.add' ? 'Write an exact whole as a whole number; otherwise write a mixed number.' : isFamilyBuild && reviewConceptId.current === 'frac.mixed.sub' ? 'Write an exact whole as a whole number. Otherwise use a proper fraction below 1 or a mixed number above 1.' : familyWholeNumber ? 'Enter one whole number.' : answerFormat.hint
 
   return (
     <>
@@ -520,6 +522,17 @@ export default function ReviewHost({ resume = false }: { resume?: boolean } = {}
               <ReadAloudButton text={stemWithoutChoices(reviewQuestion)} />
             </div>
           ) : null}
+          {isFamilyBuild && reviewQuestion && (
+            <Slice2PracticeVisual
+              conceptId={reviewConceptId.current}
+              question={reviewQuestion}
+              locked={Boolean(reviewLastResult)}
+              disabled={loading}
+              instrumentOnly={true}
+              value={reviewAnswerInput}
+              onAnswerChange={handleAnswerChange}
+            />
+          )}
           <ChoiceOptions question={reviewQuestion} value={reviewAnswerInput} onPick={handleAnswerChange} disabled={loading} />
           {!reviewLastResult ? (
             <>
@@ -528,25 +541,29 @@ export default function ReviewHost({ resume = false }: { resume?: boolean } = {}
                 onSubmit={e => { e.preventDefault(); void submitReviewFn() }}
                 className={familyCheck ? checkStyles.answerForm : 'flex flex-col sm:flex-row gap-3 min-w-0'}
               >
-                <label htmlFor="review-answer" className={familyCheck ? checkStyles.scratchLabel : 'sr-only'}>
-                  {familyCheck ? 'Answer' : 'Your answer'}
-                </label>
-                <MathAnswerInput
-                  id="review-answer"
-                  value={reviewAnswerInput}
-                  onChange={handleAnswerChange}
-                  onSubmit={() => void submitReviewFn()}
-                  gradingType={reviewGradingType.current}
-                  conceptId={reviewConceptId.current}
-                  disabled={loading}
-                  status={validationError ? 'incorrect' : reviewLastResult ? (reviewLastResult.correct ? 'correct' : 'incorrect') : 'default'}
-                  nativeNumber={familyWholeNumber || reviewIsDivRemainder}
-                  showPalette={!familyCheck && !isFamilyBuild}
-                  inputMode={activeInputMode}
-                  placeholder="Your answer..."
-                  className={familyCheck ? 'w-full' : 'sm:flex-1'}
-                  focusRef={reviewInputRef}
-                />
+                {!reviewIsSlice2Interactive && (
+                  <>
+                    <label htmlFor="review-answer" className={familyCheck ? checkStyles.scratchLabel : 'sr-only'}>
+                      {familyCheck ? 'Answer' : 'Your answer'}
+                    </label>
+                    <MathAnswerInput
+                      id="review-answer"
+                      value={reviewAnswerInput}
+                      onChange={handleAnswerChange}
+                      onSubmit={() => void submitReviewFn()}
+                      gradingType={reviewGradingType.current}
+                      conceptId={reviewConceptId.current}
+                      disabled={loading}
+                      status={validationError ? 'incorrect' : reviewLastResult ? (reviewLastResult.correct ? 'correct' : 'incorrect') : 'default'}
+                      nativeNumber={familyWholeNumber || reviewIsDivRemainder}
+                      showPalette={!familyCheck && !isFamilyBuild}
+                      inputMode={activeInputMode}
+                      placeholder="Your answer..."
+                      className={familyCheck ? 'w-full' : 'sm:flex-1'}
+                      focusRef={reviewInputRef}
+                    />
+                  </>
+                )}
                 <button
                   type="submit"
                   disabled={!reviewAnswerInput.trim() || loading}

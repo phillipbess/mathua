@@ -52,6 +52,13 @@ func formatGrade4Unit(n, den int, plural string) string {
 	return plural
 }
 
+func formatGrade4Noun(n int, plural string) string {
+	if n == 1 && strings.HasSuffix(plural, "s") {
+		return strings.TrimSuffix(plural, "s")
+	}
+	return plural
+}
+
 func formatGrade4StepResult(n, den int, ans string) string {
 	raw := formatGrade4Tick(n, den)
 	if raw == ans {
@@ -184,8 +191,64 @@ func grade4LinePlot(kp int) generator.Problem {
 
 	switch mode {
 	case 1:
-		// KP 1: Read and count X-marks across 5 balanced contrasts so wording always decides:
-		// at least V (>=), more than V (>), less than V (<), exactly V (==), in all (total).
+		// KP 1: 40% make a line plot from raw unsorted measurements (4.MD.4 construction),
+		// 60% read and count X-marks across 5 balanced contrasts (>=, >, <, ==, total).
+		if rand.Intn(5) < 2 {
+			s := sampleGrade4LinePlot(true, false)
+			// Keep 3 or 4 ticks and strictly 5..7 total measurements with at least one
+			// repeated value so plotting is engaging, compact on mobile and never copies
+			// the worked example.
+			maxTicks := 3 + rand.Intn(2)
+			ticks := append([]int(nil), s.ticks...)
+			if len(ticks) > maxTicks {
+				ticks = ticks[:maxTicks]
+			}
+			counts := make(map[int]int, len(ticks))
+			for _, t := range ticks {
+				counts[t] = 1
+			}
+			targetTotal := 5 + rand.Intn(3) // 5, 6 or 7 measurements
+			for total := len(ticks); total < targetTotal; total++ {
+				// Pick a tick with count < 3 so stack heights stay in 1..3.
+				pick := rand.Intn(len(ticks))
+				for tries := 0; tries < len(ticks) && counts[ticks[pick]] >= 3; tries++ {
+					pick = (pick + 1) % len(ticks)
+				}
+				counts[ticks[pick]]++
+			}
+			// Exclude exact worked example (0..2 by 1/4: 1/4:2, 2/4:1, 1:3, 1 3/4:2)
+			// without changing targetTotal (stays in 5..7).
+			if s.den == 4 && len(ticks) == 4 && ticks[0] == 1 && ticks[1] == 2 && ticks[2] == 4 && ticks[3] == 7 &&
+				counts[1] == 2 && counts[2] == 1 && counts[4] == 3 {
+				counts[2] = 2
+				counts[4] = 2
+			}
+			raw := make([]string, 0, targetTotal)
+			ansParts := make([]string, 0, len(ticks))
+			for _, t := range ticks {
+				lbl := formatGrade4Tick(t, s.den)
+				c := counts[t]
+				ansParts = append(ansParts, fmt.Sprintf("%s:%d", lbl, c))
+				for k := 0; k < c; k++ {
+					raw = append(raw, lbl)
+				}
+			}
+			rand.Shuffle(len(raw), func(i, j int) { raw[i], raw[j] = raw[j], raw[i] })
+			ans := strings.Join(ansParts, ", ")
+			q := fmt.Sprintf("Make a line plot (%s in %s, scale %s to %s by 1/%d) for these %d measurements: %s. Place one X above the matching tick for each measurement.",
+				s.subject, s.unit,
+				formatGrade4Tick(s.loNum, s.den),
+				formatGrade4Tick(s.hiNum, s.den),
+				s.den, len(raw), strings.Join(raw, ", "))
+			expl := fmt.Sprintf("Count how many times each measurement appears in the list and stack that many X-marks above its tick: %s.", ans)
+			return generator.Problem{
+				Question: q, Answer: ans, Explanation: expl, KPOrdinal: mode,
+				Facts: map[string]string{
+					"kind": "build_plot", "den": strconv.Itoa(s.den),
+					"total_marks": strconv.Itoa(len(raw)), "answer": ans,
+				},
+			}
+		}
 		s := sampleGrade4LinePlot(true, false)
 		// Pick an interior plotted tick V (always >= 1 X-mark, never min or max) so
 		// >= V, > V and < V all produce non-trivial, distinct counts.
@@ -207,7 +270,7 @@ func grade4LinePlot(kp int) generator.Problem {
 				}
 			}
 			q = fmt.Sprintf("%s How many %s measure at least %s %s? (enter a number)", hdr, s.noun, vStr, vUnit)
-			expl = fmt.Sprintf("'At least %s' includes %s and every mark to its right. Counting all X-marks at or above %s gives %d %s.", vStr, vStr, vStr, ans, s.noun)
+			expl = fmt.Sprintf("'At least %s' includes %s and every mark to its right. Counting all X-marks at or above %s gives %d %s.", vStr, vStr, vStr, ans, formatGrade4Noun(ans, s.noun))
 		case 1:
 			kind = "count_more_than"
 			for _, t := range s.ticks {
@@ -216,7 +279,7 @@ func grade4LinePlot(kp int) generator.Problem {
 				}
 			}
 			q = fmt.Sprintf("%s How many %s measure more than %s %s? (enter a number)", hdr, s.noun, vStr, vUnit)
-			expl = fmt.Sprintf("'More than %s' counts only marks strictly to the right of %s (do not include %s itself). That gives %d %s.", vStr, vStr, vStr, ans, s.noun)
+			expl = fmt.Sprintf("'More than %s' counts only marks strictly to the right of %s (do not include %s itself). That gives %d %s.", vStr, vStr, vStr, ans, formatGrade4Noun(ans, s.noun))
 		case 2:
 			kind = "count_less_than"
 			for _, t := range s.ticks {
@@ -225,17 +288,21 @@ func grade4LinePlot(kp int) generator.Problem {
 				}
 			}
 			q = fmt.Sprintf("%s How many %s measure less than %s %s? (enter a number)", hdr, s.noun, vStr, vUnit)
-			expl = fmt.Sprintf("'Less than %s' counts only marks strictly to the left of %s (do not include %s itself). That gives %d %s.", vStr, vStr, vStr, ans, s.noun)
+			expl = fmt.Sprintf("'Less than %s' counts only marks strictly to the left of %s (do not include %s itself). That gives %d %s.", vStr, vStr, vStr, ans, formatGrade4Noun(ans, s.noun))
 		case 3:
 			kind = "count_exact"
 			ans = s.counts[v]
+			verb := "are"
+			if ans == 1 {
+				verb = "is"
+			}
 			q = fmt.Sprintf("%s How many %s measure exactly %s %s? (enter a number)", hdr, s.noun, vStr, vUnit)
-			expl = fmt.Sprintf("Count the X-marks stacked directly above %s on the line plot: there are %d %s.", vStr, ans, s.noun)
+			expl = fmt.Sprintf("Count the X-marks stacked directly above %s on the line plot: there %s %d %s.", vStr, verb, ans, formatGrade4Noun(ans, s.noun))
 		default:
 			kind = "count_total"
 			ans = s.totalMark
 			q = fmt.Sprintf("%s How many %s are shown on the line plot in all? (enter a number)", hdr, s.noun)
-			expl = fmt.Sprintf("Add the number of X-marks above every tick on the line plot to get %d %s in all.", ans, s.noun)
+			expl = fmt.Sprintf("Add the number of X-marks above every tick on the line plot to get %d %s in all.", ans, formatGrade4Noun(ans, s.noun))
 		}
 		return generator.Problem{
 			Question: q, Answer: strconv.Itoa(ans), Explanation: expl, KPOrdinal: mode,

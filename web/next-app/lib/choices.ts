@@ -48,8 +48,11 @@ export function optionMathText(text: string): string {
 // and once as a tap target (report #232). Only the rendered stem loses the
 // list. The full question is still passed to the grader and to the report
 // button, because the letter is resolved against the text the server served.
+const VISUAL_TAG_RE = /\s*\[protractor:\d+,\d+\]\s*$/
+
 export function stemWithoutChoices(question: string): string {
-  if (!parseChoices(question)) return question
-  const cut = question.search(/\n\n[A-E]\)\s/)
-  return cut === -1 ? question : question.slice(0, cut).trimEnd()
+  const noTag = question.replace(VISUAL_TAG_RE, '')
+  if (!parseChoices(noTag)) return noTag
+  const cut = noTag.search(/\n\n[A-E]\)\s/)
+  return cut === -1 ? noTag : noTag.slice(0, cut).trimEnd()
 }

@@ -21,7 +21,7 @@ import PlaceValuePracticeVisual, { parseRoundThousandsPrompt } from './grade4/Pl
 import MultiplicationPracticeVisual, { parseMultTriplePrompt } from './grade4/MultiplicationPracticeVisual'
 import DivisionMixedPracticeVisual, { parseDivLongPrompt, parseMixedSubPrompt } from './grade4/DivisionMixedPracticeVisual'
 import OAPracticeVisual from './grade4/OAPracticeVisual'
-import Slice2PracticeVisual from './grade4/Slice2PracticeVisual'
+import Slice2PracticeVisual, { isSlice2InteractiveSubmission } from './grade4/Slice2PracticeVisual'
 import { parseChoices, stemWithoutChoices } from '../lib/choices'
 import ConceptReference from './ConceptReference'
 import PrerequisitePanel from './PrerequisitePanel'
@@ -1045,8 +1045,9 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
           const locked = qe.feedback !== null
           const blocked = qe.blockedPrerequisiteIds !== undefined
           const hasChoices = parseChoices(qe.q.question) !== null
+          const isSlice2Interactive = family && isSlice2InteractiveSubmission(conceptId, qe.q.question)
           const isDivRemainder = family && conceptId === 'arith.div.long' && /quotient and remainder/i.test(qe.q.question)
-          const familyWholeNumber = family && !hasChoices && !isDivRemainder && format.inputMode === 'numeric' && !conceptId.startsWith('frac.') && !conceptId.startsWith('arith.dec.') && !conceptId.startsWith('arith.money.') && conceptId !== 'stat.data.line_plot'
+          const familyWholeNumber = family && !hasChoices && !isSlice2Interactive && !isDivRemainder && format.inputMode === 'numeric' && !conceptId.startsWith('frac.') && !conceptId.startsWith('arith.dec.') && !conceptId.startsWith('arith.money.') && conceptId !== 'stat.data.line_plot'
           return (
             <div key={qe.key} ref={qe.key === lastEntryKey ? questionCardRef : undefined} className={`clear-of-tabs border bg-mathua-surface p-6 ${qe.feedback?.correct ? 'border-mathua-green-faint' : qe.feedback ? 'border-mathua-red-faint' : 'border-mathua-border'}`}>
               <KatexContent className="text-sm text-mathua-primary font-mono whitespace-pre-wrap">{stemWithoutChoices(qe.q.question)}</KatexContent>
@@ -1097,33 +1098,39 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
                     locked={locked}
                     disabled={blocked || qe.checking}
                     fadeReference={consecutive >= 1}
+                    value={qe.answer}
+                    onAnswerChange={v => setEntry(qe.key, { answer: v })}
                   />
                 </>
               )}
               <ChoiceOptions question={qe.q.question} value={qe.answer} onPick={v => setEntry(qe.key, { answer: v })} disabled={locked || blocked || qe.checking} />
               {!locked && !blocked && (
                 <form ref={qe.key === lastEntryKey ? answerFormRef : undefined} onSubmit={ev => { ev.preventDefault(); handleCheck(qe.key) }} className="clear-of-tabs mt-3 flex flex-col sm:flex-row gap-2">
-                  <label htmlFor={`learn-answer-${qe.key}`} className="sr-only">Your answer</label>
-                  <MathAnswerInput
-                    id={`learn-answer-${qe.key}`}
-                    focusRef={qe.key === lastEntryKey ? answerFocusRef : undefined}
-                    value={qe.answer}
-                    onChange={v => setEntry(qe.key, { answer: v })}
-                    onSubmit={() => handleCheck(qe.key)}
-                    gradingType={conceptGradingType}
-                    conceptId={conceptId}
-                    disabled={qe.checking}
-                    status={qe.feedback ? (qe.feedback.correct ? 'correct' : 'incorrect') : 'default'}
-                    nativeNumber={familyWholeNumber || isDivRemainder}
-                    showPalette={!family}
-                    inputMode={isDivRemainder ? 'text' : format.inputMode}
-                    placeholder="Your answer"
-                    className="sm:flex-1"
-                  />
+                  {!isSlice2Interactive && (
+                    <>
+                      <label htmlFor={`learn-answer-${qe.key}`} className="sr-only">Your answer</label>
+                      <MathAnswerInput
+                        id={`learn-answer-${qe.key}`}
+                        focusRef={qe.key === lastEntryKey ? answerFocusRef : undefined}
+                        value={qe.answer}
+                        onChange={v => setEntry(qe.key, { answer: v })}
+                        onSubmit={() => handleCheck(qe.key)}
+                        gradingType={conceptGradingType}
+                        conceptId={conceptId}
+                        disabled={qe.checking}
+                        status={qe.feedback ? (qe.feedback.correct ? 'correct' : 'incorrect') : 'default'}
+                        nativeNumber={familyWholeNumber || isDivRemainder}
+                        showPalette={!family}
+                        inputMode={isDivRemainder ? 'text' : format.inputMode}
+                        placeholder="Your answer"
+                        className="sm:flex-1"
+                      />
+                    </>
+                  )}
                   <button type="submit" disabled={qe.checking || !qe.answer.trim()} className="border border-mathua-blue text-mathua-blue hover:bg-mathua-blue-faint px-6 h-12 text-sm font-mono disabled:opacity-50 w-auto self-end sm:self-auto shrink-0">Check</button>
                 </form>
               )}
-              {!locked && !blocked && <p className="mt-2 font-mono text-[11px] text-mathua-muted">{hasChoices ? 'Tap an option or type its letter.' : isDivRemainder ? 'Write the quotient, the letter R and the remainder.' : family && conceptId === 'frac.ops.compare' ? 'Enter > or <.' : family && conceptId === 'arith.dec.add' ? 'Write your answer as a fraction.' : family && conceptId === 'stat.data.line_plot' ? 'Enter a whole number for mark counts, or a fraction or mixed number for lengths.' : family && conceptId === 'frac.mixed.add' ? 'Write an exact whole as a whole number; otherwise write a mixed number.' : family && conceptId === 'frac.mixed.sub' ? 'Write an exact whole as a whole number. Otherwise use a proper fraction below 1 or a mixed number above 1.' : familyWholeNumber ? 'Enter one whole number.' : format.hint}</p>}
+              {!locked && !blocked && <p className="mt-2 font-mono text-[11px] text-mathua-muted">{hasChoices ? 'Tap an option or type its letter.' : isSlice2Interactive && conceptId === 'stat.data.line_plot' ? 'Tap tick columns to place one X for each measurement, then press Check.' : isSlice2Interactive && conceptId === 'geo.basic.angle_measure' ? 'Align the yellow ray with the requested degree mark on the protractor, then press Check.' : isDivRemainder ? 'Write the quotient, the letter R and the remainder.' : family && conceptId === 'frac.ops.compare' ? 'Enter > or <.' : family && conceptId === 'arith.dec.add' ? 'Write your answer as a fraction.' : family && conceptId === 'stat.data.line_plot' ? 'Enter a whole number for mark counts, or a fraction or mixed number for lengths.' : family && conceptId === 'frac.mixed.add' ? 'Write an exact whole as a whole number; otherwise write a mixed number.' : family && conceptId === 'frac.mixed.sub' ? 'Write an exact whole as a whole number. Otherwise use a proper fraction below 1 or a mixed number above 1.' : familyWholeNumber ? 'Enter one whole number.' : format.hint}</p>}
               {!locked && qe.error && <p role="alert" className="mt-2 font-mono text-xs text-red-400">{qe.error}</p>}
               {blocked && (
                 <div>

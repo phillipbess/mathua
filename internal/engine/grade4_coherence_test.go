@@ -1970,18 +1970,24 @@ func TestGrade4Stage3AtlasSlice2(t *testing.T) {
 	//    symmetric two_stack_diff order, singular unit grammar, mixed-number form cues.
 	lpKinds := map[string]int{}
 	twoStackFirstBigger, twoStackSecondBigger := 0, 0
-	for i := 0; i < 300; i++ {
+	for i := 0; i < 360; i++ {
 		for kp := 1; kp <= 3; kp++ {
 			p, err := reg.GenerateContext("stat.data.line_plot", generator.GeneratorContext{Seed: int64(77000 + kp*1000 + i), KPOrdinal: kp})
 			if err != nil {
 				t.Fatal(err)
 			}
 			lpKinds[p.Facts["kind"]]++
-			if !strings.HasPrefix(p.Question, "Line plot (") {
+			if !strings.HasPrefix(p.Question, "Line plot (") && !strings.HasPrefix(p.Question, "Make a line plot (") {
 				t.Fatalf("line_plot missing standard header: %q", p.Question)
 			}
 			if strings.Contains(p.Question, " 1 inches") || strings.Contains(p.Question, " 1 feet") || strings.Contains(p.Explanation, " 1 inches") || strings.Contains(p.Explanation, " 1 feet") {
 				t.Fatalf("line_plot produced ungrammatical plural unit for 1: q=%q expl=%q", p.Question, p.Explanation)
+			}
+			if p.Facts["kind"] == "build_plot" {
+				tm, _ := strconv.Atoi(p.Facts["total_marks"])
+				if tm < 5 || tm > 7 {
+					t.Fatalf("line_plot build_plot total_marks=%d outside [5,7]: %q", tm, p.Question)
+				}
 			}
 			if p.Facts["kind"] == "two_stack_diff" {
 				if p.Facts["order"] == "first_bigger" {
@@ -1992,8 +1998,8 @@ func TestGrade4Stage3AtlasSlice2(t *testing.T) {
 			}
 		}
 	}
-	for _, want := range []string{"count_at_least", "count_more_than", "count_less_than", "count_exact", "count_total", "range_diff", "range_sum", "stack_total", "two_stack_sum", "two_stack_diff"} {
-		if lpKinds[want] < 30 {
+	for _, want := range []string{"build_plot", "count_at_least", "count_more_than", "count_less_than", "count_exact", "count_total", "range_diff", "range_sum", "stack_total", "two_stack_sum", "two_stack_diff"} {
+		if lpKinds[want] < 25 {
 			t.Fatalf("stat.data.line_plot under-represented kind %s: %v", want, lpKinds)
 		}
 	}
@@ -2008,20 +2014,62 @@ func TestGrade4Stage3AtlasSlice2(t *testing.T) {
 	if res := eng.GradeAnswerForQuestion("stat.data.line_plot", qLP, "1 1/2", "1 2/4"); !res.Correct {
 		t.Fatalf("line_plot must accept equivalent unreduced proper mixed 1 2/4: %+v", res)
 	}
+	if res := eng.GradeAnswerForQuestion("stat.data.line_plot", qLP, "5 1/2", "11/2"); !res.Correct {
+		t.Fatalf("line_plot must accept equivalent improper fraction 11/2 for 5 1/2: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("stat.data.line_plot", qLP, "5 1/2", "22/4"); !res.Correct {
+		t.Fatalf("line_plot must accept equivalent unreduced improper fraction 22/4 for 5 1/2: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("stat.data.line_plot", qLP, "5 1/2", "4 3/2"); res.Correct {
+		t.Fatalf("line_plot must reject unregrouped mixed 4 3/2: %+v", res)
+	}
 	if res := eng.GradeAnswerForQuestion("stat.data.line_plot", qLP, "1 1/2", "1.5"); res.Correct {
 		t.Fatalf("line_plot must reject decimal 1.5: %+v", res)
 	}
 	if res := eng.GradeAnswerForQuestion("stat.data.line_plot", qLP, "1 1/2", "2"); res.Correct || !strings.Contains(res.Diagnosis, "subtract the shortest plotted") {
 		t.Fatalf("line_plot must diagnose range_diff overshoot: %+v", res)
 	}
+	qLPBuild := "Make a line plot (shell lengths in inches, scale 0 to 2 by 1/4) for these 5 measurements: 1/2, 1/4, 1 1/4, 1/4, 1 1/4. Place one X above the matching tick for each measurement."
+	if res := eng.GradeAnswerForQuestion("stat.data.line_plot", qLPBuild, "1/4:2, 2/4:1, 1 1/4:2", "1 1/4:2, 1/2:1, 1/4:2"); !res.Correct {
+		t.Fatalf("line_plot build_plot must accept reordered equivalent fractions (1/2 == 2/4): %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("stat.data.line_plot", qLPBuild, "1/4:2, 2/4:1, 1 1/4:2", "1/4:2, 2/4:1, 4611686018427387905 1/4:2"); res.Correct {
+		t.Fatalf("line_plot build_plot must reject int64-overflowing mixed tick: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("stat.data.line_plot", qLPBuild, "1/4:2, 2/4:1, 1 1/4:2", "1/4:1"); res.Correct || !strings.Contains(res.Diagnosis, "1 X-mark,") {
+		t.Fatalf("line_plot build_plot must use singular 1 X-mark when user placed 1: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("stat.data.line_plot", qLPBuild, "1/4:2, 2/4:1, 1 1/4:2", "1/4:2, 2/4:1, 1 1/4:1"); res.Correct || !strings.Contains(res.Diagnosis, "4 X-marks") {
+		t.Fatalf("line_plot build_plot must diagnose wrong total mark count: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("stat.data.line_plot", qLPBuild, "1/4:2, 2/4:1, 1 1/4:2", "1/4:3, 2/4:1, 1 1/4:1"); res.Correct || !strings.Contains(res.Diagnosis, "stack height") {
+		t.Fatalf("line_plot build_plot must diagnose wrong stack heights when total matches: %+v", res)
+	}
 
-	// 4. geo.basic.angle_measure (4.MD.6-7): live copier bypass closed, case-insensitive degrees, KP 2 >=90 overlap & diagnoses.
-	qAngProt := "On a protractor, one ray of an angle points to 25 degrees and the other ray points to 110 degrees on the same scale. What is the measure of the angle, in degrees?"
+	// 4. geo.basic.angle_measure (4.MD.6-7): unlabeled protractor + interactive angle sketching,
+	//    live copier bypass closed, case-insensitive degrees, KP 2 >=90 overlap & diagnoses.
+	qAngProt := "Use the protractor to measure the angle shown, in degrees. [protractor:25,110]"
 	if res := eng.GradeAnswerForQuestion("geo.basic.angle_measure", qAngProt, "85", "110 - 25"); res.Correct {
 		t.Fatalf("angle_measure must block unevaluated expression 110 - 25: %+v", res)
 	}
 	if res := eng.GradeAnswerForQuestion("geo.basic.angle_measure", qAngProt, "85", "85 DEG"); !res.Correct {
 		t.Fatalf("angle_measure must accept case-insensitive DEG suffix: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("geo.basic.angle_measure", qAngProt, "85", "110"); res.Correct || !strings.Contains(res.Diagnosis, "farther ray") {
+		t.Fatalf("angle_measure unlabeled protractor must diagnose reading farther ray 110: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("geo.basic.angle_measure", qAngProt, "85", "95"); res.Correct || !strings.Contains(res.Diagnosis, "opposite side of the 180-degree protractor") {
+		t.Fatalf("angle_measure unlabeled protractor must diagnose opposite-side wrong-scale 95: %+v", res)
+	}
+	qAngSketch := "Use the protractor to sketch an angle of 115 degrees."
+	if res := eng.GradeAnswerForQuestion("geo.basic.angle_measure", qAngSketch, "115", "115"); !res.Correct {
+		t.Fatalf("angle_measure sketch must accept exact 115: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("geo.basic.angle_measure", qAngSketch, "115", "65"); res.Correct || !strings.Contains(res.Diagnosis, "acute") {
+		t.Fatalf("angle_measure sketch must diagnose supplementary 65 for 115: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("geo.basic.angle_measure", qAngSketch, "115", "120"); res.Correct || !strings.Contains(res.Diagnosis, "adjust by 5 degrees") {
+		t.Fatalf("angle_measure sketch must diagnose near-miss 120 for 115: %+v", res)
 	}
 	qAngAdd := "Two angles sit side by side without overlapping. One measures 105 degrees and the other measures 35 degrees. What is the measure of the combined angle, in degrees?"
 	if res := eng.GradeAnswerForQuestion("geo.basic.angle_measure", qAngAdd, "140", "70"); res.Correct || !strings.Contains(res.Diagnosis, "combine by adding") {
@@ -2032,15 +2080,36 @@ func TestGrade4Stage3AtlasSlice2(t *testing.T) {
 		t.Fatalf("angle_measure KP 3 must diagnose adding instead of subtracting: %+v", res)
 	}
 	sawObtuseKP2 := 0
-	kp0Add, kp0Sub := 0, 0
-	for i := 0; i < 200; i++ {
+	kp1Meas, kp1Sketch := 0, 0
+	kp0Add, kp0Sub, kp0Meas, kp0Sketch := 0, 0, 0, 0
+	for i := 0; i < 240; i++ {
+		p1, err := reg.GenerateContext("geo.basic.angle_measure", generator.GeneratorContext{Seed: int64(78500 + i), KPOrdinal: 1})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if p1.Facts["kind"] == "measure_protractor" {
+			kp1Meas++
+			if strings.Contains(p1.Question, "points to ") {
+				t.Fatalf("angle_measure KP 1 measure_protractor must NOT reveal ray readings in prose: %q", p1.Question)
+			}
+		} else if p1.Facts["kind"] == "sketch_protractor" {
+			kp1Sketch++
+		} else {
+			t.Fatalf("unexpected angle_measure KP 1 kind: %+v", p1.Facts)
+		}
 		p0, err := reg.GenerateContext("geo.basic.angle_measure", generator.GeneratorContext{Seed: int64(79000 + i), KPOrdinal: 0})
 		if err != nil {
 			t.Fatal(err)
 		}
-		if strings.Contains(strings.ToLower(p0.Question), "sit side by side") {
+		low0 := strings.ToLower(p0.Question)
+		switch {
+		case strings.Contains(low0, "sit side by side"):
 			kp0Add++
-		} else {
+		case strings.Contains(low0, "measure the angle shown"):
+			kp0Meas++
+		case strings.Contains(low0, "sketch an angle"):
+			kp0Sketch++
+		default:
 			kp0Sub++
 		}
 		p2, err := reg.GenerateContext("geo.basic.angle_measure", generator.GeneratorContext{Seed: int64(79500 + i), KPOrdinal: 2})
@@ -2053,8 +2122,9 @@ func TestGrade4Stage3AtlasSlice2(t *testing.T) {
 			sawObtuseKP2++
 		}
 	}
-	if sawObtuseKP2 < 40 || kp0Add < 55 || kp0Sub < 85 {
-		t.Fatalf("angle_measure KP 0/2 balance failed: obtuseKP2=%d kp0Add=%d kp0Sub=%d", sawObtuseKP2, kp0Add, kp0Sub)
+	if kp1Meas < 85 || kp1Sketch < 85 || sawObtuseKP2 < 50 || kp0Add < 55 || kp0Sub < 55 || kp0Meas < 15 || kp0Sketch < 15 {
+		t.Fatalf("angle_measure balance failed: kp1Meas=%d kp1Sketch=%d obtuseKP2=%d kp0Add=%d kp0Sub=%d kp0Meas=%d kp0Sketch=%d",
+			kp1Meas, kp1Sketch, sawObtuseKP2, kp0Add, kp0Sub, kp0Meas, kp0Sketch)
 	}
 
 	// 5. Flag-off preservation for all 3 newly added concepts.
