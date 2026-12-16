@@ -128,3 +128,52 @@ func TestGrade4PlacementFocus(t *testing.T) {
 		}
 	}
 }
+
+func TestGrade4CappedMultiGoalPlacementFocus(t *testing.T) {
+	d, err := concepts.Build([]concepts.Concept{
+		{ID: "arith.mult.concept", Label: "Equal groups", Domain: "arithmetic", Subdomain: "mult", MasteryThreshold: concepts.MasteryThreshold{Streak: 3, AvgTimeSeconds: 10}},
+		{ID: "arith.mult.tables", Label: "Multiplication tables", Domain: "arithmetic", Subdomain: "mult", Prerequisites: []string{"arith.mult.concept"}, MasteryThreshold: concepts.MasteryThreshold{Streak: 3, AvgTimeSeconds: 10}},
+		{ID: "arith.mult.double", Label: "Two-digit multiplication", Domain: "arithmetic", Subdomain: "mult", Prerequisites: []string{"arith.mult.tables"}, MasteryThreshold: concepts.MasteryThreshold{Streak: 3, AvgTimeSeconds: 10}},
+		{ID: "arith.sub.zeros", Label: "Subtract across zeros", Domain: "arithmetic", Subdomain: "sub", MasteryThreshold: concepts.MasteryThreshold{Streak: 3, AvgTimeSeconds: 10}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	reg := generator.NewRegistry()
+	gen := new(probeContext)
+	for _, c := range d.Order() {
+		if err := reg.Register(c.ID, gen); err != nil {
+			t.Fatal(err)
+		}
+	}
+	eng := NewEngine(d, reg)
+
+	// Capped multi-goal family placement retains PlacementGoal="arith.mult.double" across encode/decode.
+	s := eng.StartWithPathFocus(d.Order(), []string{"arith.mult.double", "arith.sub.zeros"})
+	s.ID = "capped-multi-focus"
+	s.SetMaxQuestions(20)
+	data, err := s.Encode()
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err = eng.Decode(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if q, _, err := eng.NextQuestion(s); err != nil || q == nil {
+		t.Fatalf("first probe: %v %v", q, err)
+	}
+	if gen.ctx.PlacementGoal != "arith.mult.double" {
+		t.Fatalf("capped multi-goal PlacementGoal = %q, want arith.mult.double", gen.ctx.PlacementGoal)
+	}
+
+	// Uncapped multi-goal placement preserves native empty PlacementGoal.
+	s2 := eng.StartWithPathFocus(d.Order(), []string{"arith.mult.double", "arith.sub.zeros"})
+	s2.ID = "uncapped-multi-focus"
+	if q, _, err := eng.NextQuestion(s2); err != nil || q == nil {
+		t.Fatalf("uncapped probe: %v %v", q, err)
+	}
+	if gen.ctx.PlacementGoal != "" {
+		t.Fatalf("uncapped multi-goal PlacementGoal = %q, want empty", gen.ctx.PlacementGoal)
+	}
+}

@@ -216,9 +216,9 @@ type Snapshot struct {
 	Focus        map[string]bool `json:"focus,omitempty"`
 	MaxQuestions int             `json:"max_questions,omitempty"`
 	TotalAsked   int             `json:"total_asked"`
-	RetryUsed  bool            `json:"retry_used"`
-	Theta      float64         `json:"theta,omitempty"`
-	SE         float64         `json:"se,omitempty"`
+	RetryUsed    bool            `json:"retry_used"`
+	Theta        float64         `json:"theta,omitempty"`
+	SE           float64         `json:"se,omitempty"`
 }
 
 // Encode renders the session for storage. The lock is held across marshaling,
@@ -816,6 +816,8 @@ func (e *Engine) NextQuestion(s *Session) (*generator.Problem, string, error) {
 		for goal := range s.focus {
 			ctx.PlacementGoal = goal
 		}
+	} else if s.maxQuestions > 0 && s.focus["arith.mult.double"] {
+		ctx.PlacementGoal = "arith.mult.double"
 	}
 	p, err := e.registry.GenerateContext(cid, ctx)
 	if err != nil {

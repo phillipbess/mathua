@@ -1718,10 +1718,10 @@ func TestGrade4HoldRepairsAndFourDigitDiagnosis(t *testing.T) {
 	reg := generator.NewRegistry()
 	genall.Register(reg)
 
-	// 1. Doubling and halving KP 1 must have exact 2x2 factor symmetry so hiding
-	// the stem leaks zero positional or frequency cues across all 62 eligible pairs.
-	pairRe := regexp.MustCompile(`^(\d+)\s*x\s*(\d+)$`)
+	// 1. Doubling and halving KP 1 must use direct numeric missing-factor prompts
+	// (no multiple-choice option scanning or trailing-zero shortcuts) across all 62 pairs.
 	seenDH := map[string]bool{}
+	halveAsked, doubleAsked := 0, 0
 	for i := 0; i < 600; i++ {
 		p, err := reg.GenerateContext("arith.ops.doubling_halving", generator.GeneratorContext{
 			Difficulty: 0.5, Seed: int64(81000 + i), KPOrdinal: 1, Grade4: true,
@@ -1729,41 +1729,33 @@ func TestGrade4HoldRepairsAndFourDigitDiagnosis(t *testing.T) {
 		if err != nil {
 			t.Fatalf("doubling_halving kp1: %v", err)
 		}
+		if opts := generator.ChoiceOptions(p.Question); len(opts) != 0 {
+			t.Fatalf("doubling_halving KP 1 must not expose MC options, got %q", p.Question)
+		}
 		seenDH[generator.QuestionStem(p.Question)] = true
-		opts := generator.ChoiceOptions(p.Question)
-		if len(opts) != 4 {
-			t.Fatalf("expected 4 choices, got %d in %q", len(opts), p.Question)
+		if strings.Contains(p.Question, "you halve ") {
+			halveAsked++
+		} else if strings.Contains(p.Question, "you double ") {
+			doubleAsked++
+		} else {
+			t.Fatalf("unexpected doubling_halving KP 1 prompt: %q", p.Question)
 		}
-		firstCounts := map[string]int{}
-		secondCounts := map[string]int{}
-		prods := map[int]bool{}
-		for _, opt := range opts {
-			m := pairRe.FindStringSubmatch(strings.TrimSpace(opt))
-			if m == nil {
-				t.Fatalf("unexpected option %q in %q", opt, p.Question)
-			}
-			firstCounts[m[1]]++
-			secondCounts[m[2]]++
-			a, _ := strconv.Atoi(m[1])
-			b, _ := strconv.Atoi(m[2])
-			prods[a*b] = true
+		a, _ := strconv.Atoi(p.Facts["a"])
+		b, _ := strconv.Atoi(p.Facts["b"])
+		ans, err := strconv.Atoi(p.Answer)
+		wantAns := b * 2
+		if strings.Contains(p.Question, "you double ") {
+			wantAns = a / 2
 		}
-		if len(prods) != 4 {
-			t.Fatalf("duplicate option product in %q", p.Question)
-		}
-		for f, c := range firstCounts {
-			if c != 2 {
-				t.Fatalf("first factor %s appears %d times (want 2) in %q", f, c, p.Question)
-			}
-		}
-		for f, c := range secondCounts {
-			if c != 2 {
-				t.Fatalf("second factor %s appears %d times (want 2) in %q", f, c, p.Question)
-			}
+		if err != nil || ans != wantAns {
+			t.Fatalf("doubling_halving KP 1 invalid answer %q (want %d) for (%d,%d): %q", p.Answer, wantAns, a, b, p.Question)
 		}
 	}
 	if len(seenDH) < 55 {
 		t.Fatalf("expected >=55 distinct doubling_halving KP 1 pairs, got %d", len(seenDH))
+	}
+	if halveAsked == 0 || doubleAsked == 0 {
+		t.Fatalf("expected both halve and double prompts, got halve=%d double=%d", halveAsked, doubleAsked)
 	}
 
 	// 2. Symmetry KP 2 block capital letters must share one uniform prefix across
@@ -1832,6 +1824,7 @@ func TestGrade4HoldRepairsAndFourDigitDiagnosis(t *testing.T) {
 		"What is 3,763 + 777?":   {Answer: "4540", Explanation: "3,763 + 777 = 4,540."},
 		"What is 2,326 + 1,437?": {Answer: "3763", Explanation: "2,326 + 1,437 = 3,763."},
 		"What is 6,500 + 5,500?": {Answer: "12000", Explanation: "6,500 + 5,500 = 12,000."},
+		"Round each number to the nearest hundred. About how much is 1299 + 1201 altogether? (enter a number)": {Answer: "2500", Explanation: "1299 rounds to 1300 and 1201 rounds to 1200. Add 1300 + 1200 = 2500."},
 	})
 	res, err := h.app.eng.SubmitStudyAnswer(id, "arith.add.four_digit", "4430", 5, "What is 3,763 + 777?")
 	if err != nil {
@@ -1856,5 +1849,12 @@ func TestGrade4HoldRepairsAndFourDigitDiagnosis(t *testing.T) {
 	}
 	if strings.Contains(resTenK.Diagnosis, "trade 0") || !strings.Contains(resTenK.Diagnosis, "ten-thousands") {
 		t.Fatalf("expected clean ten-thousands trade diagnosis for 6500+5500->2000, got %q", resTenK.Diagnosis)
+	}
+	resEst, err := h.app.eng.SubmitStudyAnswer(id, "arith.add.four_digit", "2400", 5, "Round each number to the nearest hundred. About how much is 1299 + 1201 altogether? (enter a number)")
+	if err != nil {
+		t.Fatalf("SubmitStudyAnswer (estimation coincidence): %v", err)
+	}
+	if !strings.Contains(resEst.Diagnosis, "1,300") || !strings.Contains(resEst.Diagnosis, "1,200") || strings.Contains(strings.ToLower(resEst.Diagnosis), "trade") || strings.Contains(strings.ToLower(resEst.Diagnosis), "tens") {
+		t.Fatalf("estimation 1299+1201->2400 must coach rounding 1,300 + 1,200 without tens/trade coaching, got %q", resEst.Diagnosis)
 	}
 }

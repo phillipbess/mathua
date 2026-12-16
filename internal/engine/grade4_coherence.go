@@ -1409,6 +1409,19 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 		if strings.Contains(lowQ, "columns need a trade") || strings.Contains(lowQ, "how many columns") || strings.Contains(lowQ, "columns require") {
 			return "Check ones, tens and hundreds from right to left — remember to add any traded 1 into the very next column."
 		}
+		if strings.Contains(lowQ, "round each") || strings.Contains(lowQ, "about how much") || strings.Contains(lowQ, "estimate") {
+			if m := g4AddCommaPairRe.FindStringSubmatch(question); m != nil {
+				a, e1 := strconv.Atoi(strings.ReplaceAll(m[1], ",", ""))
+				b, e2 := strconv.Atoi(strings.ReplaceAll(m[2], ",", ""))
+				if e1 == nil && e2 == nil {
+					estA := ((a + 50) / 100) * 100
+					estB := ((b + 50) / 100) * 100
+					return fmt.Sprintf("Round each number to the nearest hundred first: %s rounds to %s and %s rounds to %s, then add %s + %s.",
+						g4FmtInt(a), g4FmtInt(estA), g4FmtInt(b), g4FmtInt(estB), g4FmtInt(estA), g4FmtInt(estB))
+				}
+			}
+			return "Round each four-digit number to the nearest hundred first, then add the rounded hundreds."
+		}
 		sub, err := strconv.Atoi(strings.ReplaceAll(trimmedAns, ",", ""))
 		exp, errE := strconv.Atoi(strings.ReplaceAll(strings.TrimSpace(expected), ",", ""))
 		if err == nil && errE == nil && sub != exp {

@@ -19,31 +19,32 @@ import (
 )
 
 var (
-	vcNativeAddSubRe  = regexp.MustCompile(`(\d+)\s*(\+|plus|−|-|minus)\s*(\d+)`)
-	vcNativeMulDivRe  = regexp.MustCompile(`(\d+)\s*(×|x|\\times|times|÷|/|\\div|divided by)\s*(\d+)`)
-	vcNativeEqGrpRe   = regexp.MustCompile(`(\d+)\s+(?:equal\s+)?(?:groups|rows|trays|boxes|bags|baskets|packs)\s+of\s+(\d+)`)
-	vcNativeEachRe    = regexp.MustCompile(`(\d+)\s+(?:trays|boxes|rows|groups|bags|packs|shelves|tables|crates)\s+(?:hold|holds|with|have|has|of)\s+(\d+)`)
-	vcNativeThreeAdd  = regexp.MustCompile(`(\d+)\s*\+\s*(\d+)\s*\+\s*(\d+)`)
-	vcNativeMissing   = regexp.MustCompile(`(\d+)\s*\+\s*(?:__+|\?|_)\s*=\s*(\d+)|(?:__+|\?|_)\s*\+\s*(\d+)\s*=\s*(\d+)`)
-	vcNativeMissSub   = regexp.MustCompile(`(\d+)\s*(?:−|-|minus)\s*(?:__+|\?|_|\ba number\b)\s*(?:=|equals)\s*(\d+)`)
-	vcNativeDigitsRe  = regexp.MustCompile(`\b\d+\b`)
-	vcNativePlaceVal  = regexp.MustCompile(`digit\s+(\d+)\s+in\s+(\d+)|in\s+(?:the\s+number\s+)?(\d+),?\s+what\s+is\s+the\s+value\s+of\s+(?:the\s+digit\s+)?(\d+)`)
-	vcNativeRoundRe   = regexp.MustCompile(`round\s+(\d+)\s+to\s+the\s+nearest\s+(ten|hundred|thousand|10|100|1000)`)
-	vcNativeEstTwoRe  = regexp.MustCompile(`round\s+each\s+number\s+to\s+the\s+nearest\s+(ten|hundred|thousand|10|100|1000).*?(\d+)\s*(\+|-|−|×|x)\s*(\d+)`)
-	vcNativeTradeCnt  = regexp.MustCompile(`how\s+many\s+(?:times|trades|regroupings|columns).*?(\d+)\s*\+\s*(\d+)|(\d+)\s*\+\s*(\d+).*?how\s+many\s+(?:times|trades|regroupings|columns)`)
-	vcNativeShareRe   = regexp.MustCompile(`(\d+)\s+\w+\s+(?:shared|split|divided|placed|packed)\s+equally\s+(?:among|into|between)\s+(\d+)`)
-	vcNativeFactorsRe = regexp.MustCompile(`list\s+all\s+factors\s+of\s+(\d+)`)
-	vcNativeSquareRe  = regexp.MustCompile(`what\s+is\s+(\d+)\^2`)
-	vcNativeTriangRe  = regexp.MustCompile(`(\d+)(?:st|nd|rd|th)\s+triangular\s+number`)
-	vcNativeShareMC   = regexp.MustCompile(`(\d+)\s+(\w+)\s+shared\s+equally\s+among\s+(\d+)\s+(\w+)`)
-	vcNativeGroupMC   = regexp.MustCompile(`(\d+)\s+(\w+)\.\s+we\s+put\s+(\d+)\s+\w+\s+in\s+each\s+(\w+)`)
-	vcNativeFactorMC  = regexp.MustCompile(`which\s+list\s+shows\s+all\s+factors\s+of\s+(\d+)`)
-	vcNativeFacPairMC = regexp.MustCompile(`factor\s+pair\s+of\s+(\d+)`)
-	vcNativeNotFacMC  = regexp.MustCompile(`which\s+number\s+is\s+not\s+a\s+factor\s+of\s+(\d+)`)
-	vcNativeNextTenRe = regexp.MustCompile(`add\s+to\s+(\d+)\s+to\s+reach\s+the\s+next\s+ten`)
-	vcNativeNearDblRe = regexp.MustCompile(`how\s+much\s+more\s+than\s+the\s+double\s+(\d+)\s*\+\s*(\d+)\s+is\s+(\d+)\s*\+\s*(\d+)`)
-	vcNativeEqProdRe  = regexp.MustCompile(`(\d+)\s*(?:×|x)\s*(\d+)\s*=\s*(?:(\d+)\s*(?:×|x)\s*__+|__+\s*(?:×|x)\s*(\d+))`)
-	vcNativeOptionRe  = regexp.MustCompile(`(?m)^([A-D])\)\s*(.+)$`)
+	vcNativeAddSubRe    = regexp.MustCompile(`(\d+)\s*(\+|plus|−|-|minus)\s*(\d+)`)
+	vcNativeMulDivRe    = regexp.MustCompile(`(\d+)\s*(×|x|\\times|times|÷|/|\\div|divided by)\s*(\d+)`)
+	vcNativeEqGrpRe     = regexp.MustCompile(`(\d+)\s+(?:equal\s+)?(?:groups|rows|trays|boxes|bags|baskets|packs)\s+of\s+(\d+)`)
+	vcNativeEachRe      = regexp.MustCompile(`(\d+)\s+(?:trays|boxes|rows|groups|bags|packs|shelves|tables|crates)\s+(?:hold|holds|with|have|has|of)\s+(\d+)`)
+	vcNativeThreeAdd    = regexp.MustCompile(`(\d+)\s*\+\s*(\d+)\s*\+\s*(\d+)`)
+	vcNativeMissing     = regexp.MustCompile(`(\d+)\s*\+\s*(?:__+|\?|_)\s*=\s*(\d+)|(?:__+|\?|_)\s*\+\s*(\d+)\s*=\s*(\d+)`)
+	vcNativeMissSub     = regexp.MustCompile(`(\d+)\s*(?:−|-|minus)\s*(?:__+|\?|_|\ba number\b)\s*(?:=|equals)\s*(\d+)`)
+	vcNativeDigitsRe    = regexp.MustCompile(`\b\d+\b`)
+	vcNativePlaceVal    = regexp.MustCompile(`digit\s+(\d+)\s+in\s+(\d+)|in\s+(?:the\s+number\s+)?(\d+),?\s+what\s+is\s+the\s+value\s+of\s+(?:the\s+digit\s+)?(\d+)`)
+	vcNativeRoundRe     = regexp.MustCompile(`round\s+(\d+)\s+to\s+the\s+nearest\s+(ten|hundred|thousand|10|100|1000)`)
+	vcNativeEstTwoRe    = regexp.MustCompile(`round\s+each\s+number\s+to\s+the\s+nearest\s+(ten|hundred|thousand|10|100|1000).*?(\d+)\s*(\+|-|−|×|x)\s*(\d+)`)
+	vcNativeTradeCnt    = regexp.MustCompile(`how\s+many\s+(?:times|trades|regroupings|columns).*?(\d+)\s*\+\s*(\d+)|(\d+)\s*\+\s*(\d+).*?how\s+many\s+(?:times|trades|regroupings|columns)`)
+	vcNativeShareRe     = regexp.MustCompile(`(\d+)\s+\w+\s+(?:shared|split|divided|placed|packed)\s+equally\s+(?:among|into|between)\s+(\d+)`)
+	vcNativeFactorsRe   = regexp.MustCompile(`list\s+all\s+factors\s+of\s+(\d+)`)
+	vcNativeSquareRe    = regexp.MustCompile(`what\s+is\s+(\d+)\^2`)
+	vcNativeTriangRe    = regexp.MustCompile(`(\d+)(?:st|nd|rd|th)\s+triangular\s+number`)
+	vcNativeShareMC     = regexp.MustCompile(`(\d+)\s+(\w+)\s+shared\s+equally\s+among\s+(\d+)\s+(\w+)`)
+	vcNativeGroupMC     = regexp.MustCompile(`(\d+)\s+(\w+)\.\s+we\s+put\s+(\d+)\s+\w+\s+in\s+each\s+(\w+)`)
+	vcNativeFactorMC    = regexp.MustCompile(`which\s+list\s+shows\s+all\s+factors\s+of\s+(\d+)`)
+	vcNativeFacPairMC   = regexp.MustCompile(`factor\s+pair\s+of\s+(\d+)`)
+	vcNativeNotFacMC    = regexp.MustCompile(`which\s+number\s+is\s+not\s+a\s+factor\s+of\s+(\d+)`)
+	vcNativeNextTenRe   = regexp.MustCompile(`add\s+to\s+(\d+)\s+to\s+reach\s+the\s+next\s+ten`)
+	vcNativeNearDblRe   = regexp.MustCompile(`how\s+much\s+more\s+than\s+the\s+double\s+(\d+)\s*\+\s*(\d+)\s+is\s+(\d+)\s*\+\s*(\d+)`)
+	vcNativeEqProdRe    = regexp.MustCompile(`(\d+)\s*(?:×|x)\s*(\d+)\s*=\s*(?:(\d+)\s*(?:×|x)\s*__+|__+\s*(?:×|x)\s*(\d+))`)
+	vcNativeDHReplaceRe = regexp.MustCompile(`replace\s+(\d+)\?`)
+	vcNativeOptionRe    = regexp.MustCompile(`(?m)^([A-D])\)\s*(.+)$`)
 )
 
 // vcPureSolve solves Grade 4 prompts strictly from the visible question text
@@ -163,6 +164,23 @@ func vcPureSolve(conceptID, rawQuestion string) (string, bool) {
 			}
 		}
 		return "", false
+	}
+
+	// Doubling and halving KP 1 direct numeric missing-factor ("To keep the product of A x B unchanged, you halve/double X to Y. What number should replace Z?").
+	// Note: commas are stripped from q above, so match "unchanged you halve " / "unchanged you double ".
+	if strings.Contains(low, "unchanged you halve ") && strings.Contains(low, "replace ") {
+		if m := vcNativeDHReplaceRe.FindStringSubmatch(low); m != nil {
+			if z, err := strconv.Atoi(m[1]); err == nil {
+				return strconv.Itoa(z * 2), true
+			}
+		}
+	}
+	if strings.Contains(low, "unchanged you double ") && strings.Contains(low, "replace ") {
+		if m := vcNativeDHReplaceRe.FindStringSubmatch(low); m != nil {
+			if z, err := strconv.Atoi(m[1]); err == nil && z%2 == 0 {
+				return strconv.Itoa(z / 2), true
+			}
+		}
 	}
 
 	// Equal-grouping numeric division ("We have N items. We put K items in each row. How many rows do we need?").
@@ -627,21 +645,21 @@ func vcNativeSolveLanternStep(step, prompt string, rows, width int) (string, boo
 }
 
 type vcNativeAction struct {
-	Day            int    `json:"day"`
-	Step           int    `json:"step"`
-	NextKind       string `json:"next_kind"`
-	NextConcept    string `json:"next_concept,omitempty"`
-	NextReason     string `json:"next_reason,omitempty"`
-	FamilyResume   string `json:"family_resume,omitempty"`
-	FamilyHref     string `json:"family_href,omitempty"`
-	Endpoint       string `json:"endpoint"`
-	ConceptID      string `json:"concept_id,omitempty"`
-	Question       string `json:"question,omitempty"`
-	Submitted      string `json:"submitted,omitempty"`
-	Correct        bool   `json:"correct"`
-	Unsupported    bool   `json:"unsupported_independent_solve,omitempty"`
-	MatchesNext    bool   `json:"matches_api_next"`
-	Note           string `json:"note,omitempty"`
+	Day          int    `json:"day"`
+	Step         int    `json:"step"`
+	NextKind     string `json:"next_kind"`
+	NextConcept  string `json:"next_concept,omitempty"`
+	NextReason   string `json:"next_reason,omitempty"`
+	FamilyResume string `json:"family_resume,omitempty"`
+	FamilyHref   string `json:"family_href,omitempty"`
+	Endpoint     string `json:"endpoint"`
+	ConceptID    string `json:"concept_id,omitempty"`
+	Question     string `json:"question,omitempty"`
+	Submitted    string `json:"submitted,omitempty"`
+	Correct      bool   `json:"correct"`
+	Unsupported  bool   `json:"unsupported_independent_solve,omitempty"`
+	MatchesNext  bool   `json:"matches_api_next"`
+	Note         string `json:"note,omitempty"`
 }
 
 type vcHonestObsItem struct {
@@ -653,32 +671,32 @@ type vcHonestObsItem struct {
 }
 
 type vcNativeLearnerReport struct {
-	Alias                string            `json:"alias"`
-	Profile              string            `json:"profile"`
-	StudentID            string            `json:"student_id"`
-	DaysRoutedNext       int               `json:"days_routed_to_api_next"`
-	DaysAttemptedNext    int               `json:"days_attempted_api_next"`
-	DaysCompletedTask    int               `json:"days_completed_task"`
-	DaysTotal            int               `json:"days_total"`
-	SubmissionsByDay     [5]int            `json:"submissions_by_day"`
-	LessonsCompleted     int               `json:"lessons_completed"`
-	QuizzesCompleted     int               `json:"quizzes_completed"`
-	ReviewsCompleted     int               `json:"reviews_completed"`
-	IndependentSubmitted int               `json:"independent_checks_submitted"`
-	UnsupportedCount     int               `json:"unsupported_independent_solve_count"`
-	DirectProgressWrites int               `json:"direct_progress_writes"`
-	DirectAttemptWrites  int               `json:"direct_attempt_writes"`
-	XPBeforeReboot       int               `json:"xp_before_reboot"`
-	XPAfterReboot        int               `json:"xp_after_reboot"`
-	AttemptsBeforeReboot int               `json:"attempts_before_reboot"`
-	AttemptsAfterReboot  int               `json:"attempts_after_reboot"`
-	ObservedDetours      []string          `json:"observed_detours"`
-	UnmetGoals           []string          `json:"unmet_goals"`
-	Actions              []vcNativeAction  `json:"actions"`
-	ReconstructedDays    []string          `json:"reconstructed_from_export"`
-	ReportedTopics       map[string]any    `json:"reported_topics"`
-	WeeklyNext           string            `json:"weekly_next"`
-	ExportPrimary        map[string]any    `json:"export_recommendation_primary"`
+	Alias                string           `json:"alias"`
+	Profile              string           `json:"profile"`
+	StudentID            string           `json:"student_id"`
+	DaysRoutedNext       int              `json:"days_routed_to_api_next"`
+	DaysAttemptedNext    int              `json:"days_attempted_api_next"`
+	DaysCompletedTask    int              `json:"days_completed_task"`
+	DaysTotal            int              `json:"days_total"`
+	SubmissionsByDay     [5]int           `json:"submissions_by_day"`
+	LessonsCompleted     int              `json:"lessons_completed"`
+	QuizzesCompleted     int              `json:"quizzes_completed"`
+	ReviewsCompleted     int              `json:"reviews_completed"`
+	IndependentSubmitted int              `json:"independent_checks_submitted"`
+	UnsupportedCount     int              `json:"unsupported_independent_solve_count"`
+	DirectProgressWrites int              `json:"direct_progress_writes"`
+	DirectAttemptWrites  int              `json:"direct_attempt_writes"`
+	XPBeforeReboot       int              `json:"xp_before_reboot"`
+	XPAfterReboot        int              `json:"xp_after_reboot"`
+	AttemptsBeforeReboot int              `json:"attempts_before_reboot"`
+	AttemptsAfterReboot  int              `json:"attempts_after_reboot"`
+	ObservedDetours      []string         `json:"observed_detours"`
+	UnmetGoals           []string         `json:"unmet_goals"`
+	Actions              []vcNativeAction `json:"actions"`
+	ReconstructedDays    []string         `json:"reconstructed_from_export"`
+	ReportedTopics       map[string]any   `json:"reported_topics"`
+	WeeklyNext           string           `json:"weekly_next"`
+	ExportPrimary        map[string]any   `json:"export_recommendation_primary"`
 }
 
 // vcNativeLearnerPolicy determines authentic misconception behavior purely from
