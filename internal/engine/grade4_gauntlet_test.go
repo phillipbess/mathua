@@ -2162,3 +2162,165 @@ func TestGrade4MCShortcutIntegrity(t *testing.T) {
 		t.Fatalf("course-wide MC shortcut leaks detected:\n%s", strings.Join(failures, "\n"))
 	}
 }
+
+// TestGrade4Step3ExcellenceRecovery verifies targeted, non-leaking diagnoses
+// for the final 5 Grade 4 topics (bringing misconception recovery to 73/73)
+// plus MATHUA_GRADE4=0 flag-off parity through the real engine grading path.
+func TestGrade4Step3ExcellenceRecovery(t *testing.T) {
+	engOn, _ := newGrade4TestEngine(t, true)
+	engOff, _ := newGrade4TestEngine(t, false)
+	cases := []struct {
+		name      string
+		conceptID string
+		question  string
+		expected  string
+		answer    string
+		wantSub   string
+		forbidSub string
+	}{
+		{
+			name:      "benchmark exact half counted as less",
+			conceptID: "frac.ops.benchmark",
+			question:  "How many of these fractions are less than 1/2? 1/3, 3/6, 5/8",
+			expected:  "1",
+			answer:    "2",
+			wantSub:   "3/6",
+			forbidSub: "the answer is 1",
+		},
+		{
+			name:      "benchmark complement counted",
+			conceptID: "frac.ops.benchmark",
+			question:  "How many of these fractions are less than 1/2? 1/3, 5/8, 3/5",
+			expected:  "1",
+			answer:    "2",
+			wantSub:   "less than 1/2 or greater than 1/2",
+			forbidSub: "the answer is 1",
+		},
+		{
+			name:      "points_lines ray chosen by letter",
+			conceptID: "geo.basic.points_lines",
+			question:  "A bridge plank starts at post A and ends at post B.\n\nA) Ray\n\nB) Line segment\n\nC) Line\n\nD) Point",
+			expected:  "Line segment",
+			answer:    "A",
+			wantSub:   "1 endpoint",
+			forbidSub: "line segment",
+		},
+		{
+			name:      "angles 91 degree confused as right",
+			conceptID: "geo.basic.angles",
+			question:  "A sailboat turns 91 degrees.\n\nA) Right angle\n\nB) Obtuse angle\n\nC) Acute angle\n\nD) Straight angle",
+			expected:  "Obtuse angle",
+			answer:    "A",
+			wantSub:   "exact 90-degree",
+			forbidSub: "obtuse",
+		},
+		{
+			name:      "angles ray length misconception",
+			conceptID: "geo.basic.angles",
+			question:  "A spotlight opens to 40 degrees and stretches twice as far.\n\nA) Stays at 40 degrees\n\nB) Grows to 80 degrees\n\nC) Drops to 20 degrees\n\nD) Turns to 60 degrees",
+			expected:  "Stays at 40 degrees",
+			answer:    "B",
+			wantSub:   "never changes the amount of turn",
+			forbidSub: "40 degrees",
+		},
+		{
+			name:      "triangle scalene confused as isosceles",
+			conceptID: "geo.triangle.types",
+			question:  "A triangle has side lengths 5 cm, 8 cm and 11 cm.\n\nA) Isosceles triangle\n\nB) Scalene triangle\n\nC) Equilateral triangle\n\nD) Right triangle",
+			expected:  "Scalene triangle",
+			answer:    "A",
+			wantSub:   "two equal sides",
+			forbidSub: "scalene",
+		},
+		{
+			name:      "quad rectangle confused as square",
+			conceptID: "geo.quad.types",
+			question:  "A figure has 4 right angles with sides 8 m and 5 m.\n\nA) Square\n\nB) Rectangle\n\nC) Rhombus\n\nD) Trapezoid",
+			expected:  "Rectangle",
+			answer:    "A",
+			wantSub:   "4 equal sides and 4 right",
+			forbidSub: "rectangle",
+		},
+		{
+			name:      "points_lines endpoint comparison non-leak",
+			conceptID: "geo.basic.points_lines",
+			question:  "Compare ray CD and line segment CD. How do their endpoints differ?\n\nA) A ray has 1 endpoint and a segment has 2 endpoints\n\nB) A ray has 2 endpoints and a segment has 0 endpoints\n\nC) A ray has 1 endpoint and a segment has 0 endpoints\n\nD) A ray has 2 endpoints and a segment has 2 endpoints",
+			expected:  "A ray has 1 endpoint and a segment has 2 endpoints",
+			answer:    "B",
+			wantSub:   "stopping dot",
+			forbidSub: "2 endpoints",
+		},
+		{
+			name:      "angles both open to plural distractor",
+			conceptID: "geo.basic.angles",
+			question:  "Angle A and Angle B both open to 40 degrees, but Angle B's rays are three times as long.\n\nA) Both open to 40 degrees\n\nB) Both open to 80 degrees\n\nC) Angle A opens to 20 degrees\n\nD) Angle B opens to 60 degrees",
+			expected:  "Both open to 40 degrees",
+			answer:    "B",
+			wantSub:   "never changes the amount of turn",
+			forbidSub: "40 degrees",
+		},
+		{
+			name:      "triangle combined diagnoses wrong angle half",
+			conceptID: "geo.triangle.types",
+			question:  "A triangle has three equal 8 cm sides and three 60-degree angles.\n\nA) Acute equilateral triangle\n\nB) Right equilateral triangle\n\nC) Acute scalene triangle\n\nD) Right scalene triangle",
+			expected:  "Acute equilateral triangle",
+			answer:    "B",
+			wantSub:   "exact 90-degree corner",
+			forbidSub: "acute",
+		},
+		{
+			name:      "quad hierarchy why-square-is-rectangle non-leak",
+			conceptID: "geo.quad.types",
+			question:  "Why does every square also count as a rectangle?\n\nA) All four corners are 90 degrees\n\nB) All four sides of a rectangle are equal\n\nC) A rectangle has only one parallel pair\n\nD) A square has slanted acute corners",
+			expected:  "All four corners are 90 degrees",
+			answer:    "B",
+			wantSub:   "counterexample sketch",
+			forbidSub: "90-degree",
+		},
+		{
+			name:      "quad non-square rhombus does not trigger square leak",
+			conceptID: "geo.quad.types",
+			question:  "A quadrilateral has 4 equal sides and at least one 90-degree angle. What must it be?\n\nA) Square\n\nB) Non-square rhombus\n\nC) Non-square rectangle\n\nD) Trapezoid",
+			expected:  "Square",
+			answer:    "B",
+			wantSub:   "rule out that non-square option",
+			forbidSub: "a square requires",
+		},
+		{
+			name:      "quad trapezoid right-angle question non-leak",
+			conceptID: "geo.quad.types",
+			question:  "Can a trapezoid have a right angle?\n\nA) Yes, one leg can meet both bases at 90 degrees\n\nB) No, trapezoids can never contain a right angle\n\nC) Yes, every trapezoid has four right angles\n\nD) No, any right angle turns it into a square",
+			expected:  "Yes, one leg can meet both bases at 90 degrees",
+			answer:    "B",
+			wantSub:   "what corner angles are possible",
+			forbidSub: "square corner",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			res := engOn.GradeAnswerForQuestion(tc.conceptID, tc.question, tc.expected, tc.answer)
+			if res.Correct {
+				t.Fatalf("expected wrong answer to be marked incorrect for %s", tc.conceptID)
+			}
+			got := res.Diagnosis
+			if got == "" {
+				t.Fatalf("expected targeted diagnosis for %s, got empty", tc.conceptID)
+			}
+			low := strings.ToLower(got)
+			if !strings.Contains(low, strings.ToLower(tc.wantSub)) {
+				t.Fatalf("diagnosis %q missing expected cue %q", got, tc.wantSub)
+			}
+			if tc.forbidSub != "" && strings.Contains(low, strings.ToLower(tc.forbidSub)) {
+				t.Fatalf("diagnosis %q leaked forbidden answer text %q", got, tc.forbidSub)
+			}
+			resOff := engOff.GradeAnswerForQuestion(tc.conceptID, tc.question, tc.expected, tc.answer)
+			if strings.Contains(strings.ToLower(resOff.Diagnosis), strings.ToLower(tc.wantSub)) {
+				t.Fatalf("flag-off leaked Grade 4 diagnosis %q for %s", resOff.Diagnosis, tc.conceptID)
+			}
+		})
+	}
+	resBlank := engOn.GradeAnswerForQuestion("geo.basic.angles", "Q?\n\nA) Right angle\n\nB) Obtuse angle", "B", "")
+	if resBlank.Diagnosis != "" {
+		t.Fatalf("expected empty diagnosis on blank submission, got %q", resBlank.Diagnosis)
+	}
+}

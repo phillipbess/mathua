@@ -2152,3 +2152,33 @@ func TestGrade4FactorMultipleKP2Integrity(t *testing.T) {
 		t.Fatalf("expected balanced relationship order: total=%d prodFirst=%d facFirst=%d", relCount, relProdFirst, relFacFirst)
 	}
 }
+
+func TestGrade4Step3Tier1ThinkPrompts(t *testing.T) {
+	upgraded := []string{
+		"arith.add.carry", "arith.sub.borrow", "arith.div.concept",
+		"arith.div.remainder", "arith.div.interpret_remainder", "frac.ops.benchmark",
+		"frac.mixed.convert", "arith.dec.intro", "arith.dec.compare",
+		"geo.quad.perimeter", "geo.quad.area", "arith.factor.prime",
+		"arith.order_ops.basic",
+	}
+	for _, cid := range upgraded {
+		spec, ok := grade4ReviewedLessons[cid]
+		if !ok {
+			t.Fatalf("missing Grade 4 lesson spec for %s", cid)
+		}
+		if len(spec.KPs) == 0 {
+			t.Fatalf("empty KPs for %s", cid)
+		}
+		if strings.TrimSpace(spec.KPs[0].ThinkPrompt) == "" {
+			t.Fatalf("expected non-empty ThinkPrompt on %s KP 1", cid)
+		}
+		for i, kp := range spec.KPs {
+			if kp.ThinkPrompt == "" {
+				continue
+			}
+			if strings.Contains(kp.ThinkPrompt, "\u2014") {
+				t.Fatalf("%s KP %d ThinkPrompt contains em dash: %q", cid, i+1, kp.ThinkPrompt)
+			}
+		}
+	}
+}

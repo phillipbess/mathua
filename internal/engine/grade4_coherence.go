@@ -14,6 +14,8 @@ import (
 var (
 	g4LatexFracRe        = regexp.MustCompile(`\\(?:d|t)?frac\{(-?\d+)\}\{(-?\d+)\}`)
 	g4PlainFracRe        = regexp.MustCompile(`^(-?\d+)\s*/\s*(\d+)$`)
+	g4PlainFracGlobalRe  = regexp.MustCompile(`\b(\d+)\s*/\s*(\d+)\b`)
+	g4ChoiceOptLineRe    = regexp.MustCompile(`(?m)^([A-D])\)\s*(.+)$`)
 	g4MixedRe            = regexp.MustCompile(`^(-?\d+)\s+(\d+)\s*/\s*(\d+)$`)
 	g4ChoiceBlockRe      = regexp.MustCompile(`\n\nA\)\s+`)
 	g4DivRemainderRe     = regexp.MustCompile(`divided by (\d+)`)
@@ -1157,6 +1159,24 @@ func g4StripFracUnit(question, cleaned string) string {
 		break
 	}
 	return cleaned
+}
+
+// g4ChoiceText resolves a submitted multiple-choice letter (A-D) or text answer
+// to the lowercase option text inside question, returning "" on empty input.
+func g4ChoiceText(question, ans string) string {
+	raw := strings.TrimSpace(ans)
+	if raw == "" {
+		return ""
+	}
+	letter := strings.ToUpper(strings.TrimRight(raw, ")."))
+	if len(letter) == 1 && letter[0] >= 'A' && letter[0] <= 'D' {
+		for _, m := range g4ChoiceOptLineRe.FindAllStringSubmatch(question, -1) {
+			if m[1] == letter {
+				return strings.ToLower(strings.TrimSpace(m[2]))
+			}
+		}
+	}
+	return strings.ToLower(raw)
 }
 
 // grade4Diagnose refines post-grading miss diagnosis when e.grade4 is enabled
@@ -2887,6 +2907,202 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 			}
 		}
 		return ""
+
+	case "frac.ops.benchmark":
+		if g4ChoiceBlockRe.MatchString(question) {
+			return ""
+		}
+		sub, errS := strconv.Atoi(g4CleanMath(trimmedAns))
+		exp, errE := strconv.Atoi(strings.TrimSpace(expected))
+		if errS == nil && errE == nil && sub != exp {
+			lowQ := strings.ToLower(question)
+			wantLess := strings.Contains(lowQ, "less than")
+			matches := g4PlainFracGlobalRe.FindAllStringSubmatch(question, -1)
+			var exactHalves []string
+			lessCnt, greaterCnt := 0, 0
+			for _, m := range matches {
+				n, _ := strconv.Atoi(m[1])
+				d, _ := strconv.Atoi(m[2])
+				if n == 1 && d == 2 {
+					continue
+				}
+				if d <= 0 {
+					continue
+				}
+				switch {
+				case 2*n < d:
+					lessCnt++
+				case 2*n > d:
+					greaterCnt++
+				default:
+					exactHalves = append(exactHalves, fmt.Sprintf("%d/%d", n, d))
+				}
+			}
+			if len(exactHalves) > 0 && sub == exp+len(exactHalves) {
+				return fmt.Sprintf("Check %s carefully: doubling the numerator equals the denominator, so it equals 1/2 (neither less than 1/2 nor greater than 1/2).", exactHalves[0])
+			}
+			compCnt := greaterCnt
+			if !wantLess {
+				compCnt = lessCnt
+			}
+			if sub == compCnt && compCnt != exp {
+				return "Check whether the question asks for fractions less than 1/2 or greater than 1/2. Double each numerator and compare it with the denominator."
+			}
+			return "To test each fraction against 1/2, double the numerator and compare it with the denominator: smaller means less than 1/2, equal means 1/2 and larger means greater than 1/2."
+		}
+		return ""
+
+	case "geo.basic.points_lines":
+		chosen := g4ChoiceText(question, trimmedAns)
+		if chosen == "" {
+			return ""
+		}
+		if strings.HasPrefix(chosen, "yes,") || strings.HasPrefix(chosen, "no,") {
+			return "Test the claim with a quick sketch: check whether two crossing lines must form a square corner or whether two parallel lines can ever meet."
+		}
+		switch {
+		case strings.Contains(chosen, "endpoint"):
+			return "Check each figure's ends carefully: an arrow keeps going forever (not an endpoint), while each stopping dot counts as 1 endpoint."
+		case strings.Contains(chosen, "line segment"):
+			return "A line segment stops at 2 fixed endpoints and has a definite length. Check how many endpoints and arrows this figure has."
+		case chosen == "ray" || strings.Contains(chosen, "non-crossing ray") || strings.Contains(chosen, "non-touching ray") || strings.Contains(chosen, "opposite non-touching") || strings.Contains(chosen, "opposite ray"):
+			return "A ray starts at 1 endpoint and extends forever in one direction. Check how the endpoints or crossing lines behave here."
+		case chosen == "line":
+			return "A line has 0 endpoints and continues straight forever in both opposite directions."
+		case chosen == "point":
+			return "A point names one exact location with zero length and zero width."
+		case strings.Contains(chosen, "parallel"):
+			return "Parallel lines stay the same distance apart and never cross. Check whether these lines meet or form corners."
+		case strings.Contains(chosen, "perpendicular"):
+			return "Perpendicular lines must meet at an exact 90-degree square corner. Check the angle where these lines cross."
+		case strings.Contains(chosen, "intersecting") || strings.Contains(chosen, "slanted crossing"):
+			return "Check the angle where the lines meet. If they form a 90-degree square corner, use the more specific name; if they never meet, they do not intersect."
+		}
+		return ""
+
+	case "geo.basic.angles":
+		chosen := g4ChoiceText(question, trimmedAns)
+		if chosen == "" {
+			return ""
+		}
+		switch {
+		case strings.Contains(chosen, "drops to") || strings.Contains(chosen, "grows to") || strings.Contains(chosen, "turns to") || strings.Contains(chosen, "opens to") || strings.Contains(chosen, "open to"):
+			return "Lengthening or shortening the rays never changes the amount of turn between them. An angle keeps the same degree measure."
+		case strings.Contains(chosen, "acute"):
+			return "An acute angle must be strictly less than a 90-degree square corner. Compare this turn carefully to 90 degrees."
+		case strings.Contains(chosen, "right"):
+			return "A right angle is an exact 90-degree quarter turn. Even 1 degree smaller or larger is not a right angle."
+		case strings.Contains(chosen, "obtuse"):
+			return "An obtuse angle sits strictly between 90 degrees and 180 degrees. Compare this turn with both 90 degrees and a flat 180-degree half turn."
+		case strings.Contains(chosen, "straight"):
+			return "A straight angle is an exact 180-degree half turn lying completely flat."
+		}
+		return ""
+
+	case "geo.triangle.types":
+		chosen := g4ChoiceText(question, trimmedAns)
+		if chosen == "" {
+			return ""
+		}
+		if strings.HasPrefix(chosen, "yes,") || strings.HasPrefix(chosen, "no,") || strings.Contains(chosen, "remaining angle") {
+			return "A triangle's three interior angles always add to 180 degrees. Check whether those angle sizes can fit inside 180 degrees."
+		}
+		triAngleKind := func(s string) string {
+			switch {
+			case strings.Contains(s, "right"):
+				return "right"
+			case strings.Contains(s, "acute"):
+				return "acute"
+			case strings.Contains(s, "obtuse"):
+				return "obtuse"
+			}
+			return ""
+		}
+		triSideKind := func(s string) string {
+			switch {
+			case strings.Contains(s, "equilateral"):
+				return "equilateral"
+			case strings.Contains(s, "isosceles"):
+				return "isosceles"
+			case strings.Contains(s, "scalene"):
+				return "scalene"
+			}
+			return ""
+		}
+		diagTriAngle := func(kind string) string {
+			switch kind {
+			case "right":
+				return "A right triangle requires one exact 90-degree corner. Check the angle measures given in the problem."
+			case "acute":
+				return "An acute triangle requires all three angles to be strictly less than 90 degrees. Check the largest angle."
+			case "obtuse":
+				return "An obtuse triangle requires one angle strictly greater than 90 degrees. Check whether any angle passes 90 degrees."
+			}
+			return ""
+		}
+		diagTriSide := func(kind string) string {
+			switch kind {
+			case "equilateral":
+				return "An equilateral triangle requires all 3 sides to have the exact same length and all 3 angles to measure 60 degrees."
+			case "isosceles":
+				return "An isosceles triangle has two equal sides. Check how many side lengths match."
+			case "scalene":
+				return "A scalene triangle has three unequal side lengths. Check whether any two sides are equal."
+			}
+			return ""
+		}
+		cAng, cSide := triAngleKind(chosen), triSideKind(chosen)
+		if cAng != "" && cSide != "" {
+			expText := g4ChoiceText(question, expected)
+			eAng, eSide := triAngleKind(expText), triSideKind(expText)
+			if cSide == eSide && cAng != eAng {
+				return diagTriAngle(cAng)
+			}
+			if cAng == eAng && cSide != eSide {
+				return diagTriSide(cSide)
+			}
+			return "Check both parts of the name separately: compare the largest angle to 90 degrees, then count how many side lengths are equal."
+		}
+		if cSide != "" {
+			return diagTriSide(cSide)
+		}
+		if cAng != "" {
+			return diagTriAngle(cAng)
+		}
+		return ""
+
+	case "geo.quad.types":
+		chosen := g4ChoiceText(question, trimmedAns)
+		if chosen == "" {
+			return ""
+		}
+		lowQ := strings.ToLower(question)
+		if strings.Contains(lowQ, "can a trapezoid") {
+			return "Test with a quick sketch: keep one pair of parallel sides and see what corner angles are possible when the other two sides are not parallel."
+		}
+		if strings.Contains(lowQ, "why does every") ||
+			strings.Contains(lowQ, "always true") ||
+			strings.Contains(lowQ, "always has") ||
+			strings.Contains(lowQ, "property is shared") ||
+			strings.Contains(lowQ, "counterexample") ||
+			strings.Contains(lowQ, "which statement") ||
+			strings.Contains(lowQ, "true about every") {
+			return "Test the statement with a quick counterexample sketch: compare the side lengths, the four corner angles and the number of parallel side pairs."
+		}
+		switch {
+		case strings.Contains(chosen, "non-square"):
+			return "Check whether the given side lengths and angles rule out that non-square option by testing both side equality and corner angles."
+		case strings.Contains(chosen, "square"):
+			return "A square requires both 4 equal sides and 4 right (90-degree) corners. Check whether both rules hold."
+		case strings.Contains(chosen, "rectangle"):
+			return "A rectangle requires 4 right (90-degree) corners. Check whether all four corners are 90 degrees and whether a more specific name fits."
+		case strings.Contains(chosen, "rhombus"):
+			return "A rhombus requires all 4 sides to have equal length. Check the side lengths and whether the corners are 90 degrees."
+		case strings.Contains(chosen, "trapezoid"):
+			return "Count the pairs of parallel sides carefully. Shapes with two parallel pairs differ from shapes with only one parallel pair."
+		default:
+			return "Check all three quadrilateral properties (parallel pairs, equal side lengths and 90-degree corners). Rotating a figure never changes its shape name."
+		}
 
 	case "arith.money.change":
 		if g4ChoiceBlockRe.MatchString(question) {
