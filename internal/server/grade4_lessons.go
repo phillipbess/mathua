@@ -1603,7 +1603,7 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 					"Define a prime number as having exactly two distinct factors: 1 and itself",
 					"Test odd numbers for hidden factor pairs instead of assuming odd means prime",
 				},
-				ThinkPrompt:   "Both 17 and 21 are odd numbers. Can either one be arranged into equal rows with at least 2 rows and 2 dots per row?",
+				ThinkPrompt:   "Can you use all 17 dots to make at least 2 equal rows with at least 2 dots in each? What about 21?",
 				WorkedExample: "Both **$13$** and **$15$** are odd numbers — can you arrange the dots in equal rows with **at least $2$ rows and at least $2$ dots in each row**, using every dot?\n\nLook at the top two cards:\n- **$13$** only forms one row of $13$ or one column of $13$ — it has **exactly $2$ distinct factors** ($1$ and $13$), so **$13$ is prime**.\n- **$15$** is odd, yet it packs neatly into a **$3 \\times 5$** rectangle — it has $4$ factors ($1, 3, 5, 15$), so **$15$ is composite**, not prime!",
 				Assets:        []lessons.Asset{},
 			},

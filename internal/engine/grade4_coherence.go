@@ -2957,26 +2957,34 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 		if chosen == "" {
 			return ""
 		}
+		lowQ := strings.ToLower(question)
+		if strings.Contains(lowQ, "which pair of edges") {
+			return "Trace both edges on the rectangle. Do they share a square corner or stay across from each other without meeting?"
+		}
 		if strings.HasPrefix(chosen, "yes,") || strings.HasPrefix(chosen, "no,") {
 			return "Test the claim with a quick sketch: check whether two crossing lines must form a square corner or whether two parallel lines can ever meet."
 		}
+		isPairQ := strings.Contains(lowQ, "how are ") || strings.Contains(lowQ, "what kind of lines") || strings.Contains(lowQ, "how does ")
 		switch {
 		case strings.Contains(chosen, "endpoint"):
 			return "Check each figure's ends carefully: an arrow keeps going forever (not an endpoint), while each stopping dot counts as 1 endpoint."
 		case strings.Contains(chosen, "line segment"):
 			return "A line segment stops at 2 fixed endpoints and has a definite length. Check how many endpoints and arrows this figure has."
 		case chosen == "ray" || strings.Contains(chosen, "non-crossing ray") || strings.Contains(chosen, "non-touching ray") || strings.Contains(chosen, "opposite non-touching") || strings.Contains(chosen, "opposite ray"):
-			return "A ray starts at 1 endpoint and extends forever in one direction. Check how the endpoints or crossing lines behave here."
+			if isPairQ {
+				return "Check whether the prompt describes two lines or segments rather than rays, then test whether they stay equally spaced, cross at a 90-degree corner or cross at a slanted angle."
+			}
+			return "A ray starts at 1 endpoint and extends forever in one direction. Check how many endpoints and arrows this figure has."
 		case chosen == "line":
 			return "A line has 0 endpoints and continues straight forever in both opposite directions."
 		case chosen == "point":
 			return "A point names one exact location with zero length and zero width."
 		case strings.Contains(chosen, "parallel"):
-			return "Parallel lines stay the same distance apart and never cross. Check whether these lines meet or form corners."
+			return "Parallel lines stay the same distance apart and never cross. Check whether these lines meet at a point or stay equally spaced."
 		case strings.Contains(chosen, "perpendicular"):
-			return "Perpendicular lines must meet at an exact 90-degree square corner. Check the angle where these lines cross."
+			return "Perpendicular lines must meet at a 90-degree square corner. First check whether these lines ever meet, and if they do, check whether the corner is 90 degrees."
 		case strings.Contains(chosen, "intersecting") || strings.Contains(chosen, "slanted crossing"):
-			return "Check the angle where the lines meet. If they form a 90-degree square corner, use the more specific name; if they never meet, they do not intersect."
+			return "Intersecting lines must cross at a point. First check whether these lines ever meet, and if they do, check whether they form a 90-degree square corner."
 		}
 		return ""
 
@@ -3007,6 +3015,9 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 		if strings.HasPrefix(chosen, "yes,") || strings.HasPrefix(chosen, "no,") || strings.Contains(chosen, "remaining angle") {
 			return "A triangle's three interior angles always add to 180 degrees. Check whether those angle sizes can fit inside 180 degrees."
 		}
+		lowQ := strings.ToLower(question)
+		sideOnly := strings.Contains(lowQ, "by its side lengths")
+		angleOnly := strings.Contains(lowQ, "by its angles")
 		triAngleKind := func(s string) string {
 			switch {
 			case strings.Contains(s, "right"):
@@ -3043,15 +3054,31 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 		diagTriSide := func(kind string) string {
 			switch kind {
 			case "equilateral":
-				return "An equilateral triangle requires all 3 sides to have the exact same length and all 3 angles to measure 60 degrees."
+				return "An equilateral triangle requires all 3 sides to have the exact same length. Count how many side lengths match."
 			case "isosceles":
-				return "An isosceles triangle has two equal sides. Check how many side lengths match."
+				return "An isosceles triangle has two equal sides. Count how many side lengths match."
 			case "scalene":
 				return "A scalene triangle has three unequal side lengths. Check whether any two sides are equal."
 			}
 			return ""
 		}
 		cAng, cSide := triAngleKind(chosen), triSideKind(chosen)
+		if sideOnly {
+			if cAng != "" && cSide == "" {
+				return "Right, acute and obtuse describe corner angles. This question asks about side lengths. How many side lengths match?"
+			}
+			if cSide != "" {
+				return diagTriSide(cSide)
+			}
+		}
+		if angleOnly {
+			if cSide != "" && cAng == "" {
+				return "Equilateral, isosceles and scalene describe side lengths. This question asks about angles. Compare the largest angle to 90 degrees."
+			}
+			if cAng != "" {
+				return diagTriAngle(cAng)
+			}
+		}
 		if cAng != "" && cSide != "" {
 			expText := g4ChoiceText(question, expected)
 			eAng, eSide := triAngleKind(expText), triSideKind(expText)
@@ -3080,14 +3107,21 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 		if strings.Contains(lowQ, "can a trapezoid") {
 			return "Test with a quick sketch: keep one pair of parallel sides and see what corner angles are possible when the other two sides are not parallel."
 		}
-		if strings.Contains(lowQ, "why does every") ||
+		if strings.HasPrefix(chosen, "yes,") ||
+			strings.HasPrefix(chosen, "no,") ||
+			strings.Contains(lowQ, "why does every") ||
 			strings.Contains(lowQ, "always true") ||
 			strings.Contains(lowQ, "always has") ||
 			strings.Contains(lowQ, "property is shared") ||
 			strings.Contains(lowQ, "counterexample") ||
 			strings.Contains(lowQ, "which statement") ||
-			strings.Contains(lowQ, "true about every") {
+			strings.Contains(lowQ, "true for every") ||
+			strings.Contains(lowQ, "always fits") ||
+			strings.Contains(lowQ, "belongs to both") {
 			return "Test the statement with a quick counterexample sketch: compare the side lengths, the four corner angles and the number of parallel side pairs."
+		}
+		if strings.Contains(lowQ, "one pair of parallel") || strings.Contains(lowQ, "not parallel") {
+			return "Count the pairs of parallel sides given here. Check whether the shape you chose requires two parallel pairs or only one."
 		}
 		switch {
 		case strings.Contains(chosen, "non-square"):
