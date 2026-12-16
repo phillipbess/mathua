@@ -57,45 +57,85 @@ func grade4PlaceTensProblem(kp int) generator.Problem {
 		}
 	}
 
-	items := []g4ArithChoice{
-		{
-			stem:        "How does the value of the digit 6 in 63 compare with the value of the digit 6 in 36?",
-			correct:     "In 63 it is worth 60; in 36 it is worth 6",
-			distractors: [3]string{"In 63 it is worth 6; in 36 it is worth 60", "Both 6s have the exact same place value of 6", "In 63 the 6 is worth 63 and in 36 the 6 is worth 36"},
-			explanation: "Place determines value: in 63 the 6 is in the tens place (6 tens = 60), whereas in 36 the 6 is in the ones place (6 ones = 6).",
-		},
-		{
-			stem:        "Which number has 5 tens and 2 ones?",
-			correct:     "52",
-			distractors: [3]string{"25", "7", "50"},
-			explanation: "5 tens equals 50 and 2 ones equals 2, so 50 + 2 = 52 (whereas 25 has 2 tens and 5 ones).",
-		},
-		{
-			stem:        "What number equals 3 tens and 14 ones?",
-			correct:     "44",
-			distractors: [3]string{"34", "134", "314"},
-			explanation: "Trade 10 of the 14 ones for 1 extra ten: 3 tens + 1 ten + 4 ones = 4 tens and 4 ones = 44.",
-		},
-		{
-			stem:        "What number equals 4 tens and 18 ones?",
-			correct:     "58",
-			distractors: [3]string{"418", "22", "48"},
-			explanation: "Trade 10 of the 18 ones for 1 extra ten: 4 tens + 1 ten + 8 ones = 5 tens and 8 ones = 58.",
-		},
-		{
-			stem:        "What does the 0 in 60 tell you?",
-			correct:     "There are 6 tens and 0 ones, keeping 6 in the tens place",
-			distractors: [3]string{"There are 0 tens and 6 ones, so the number is just 6", "You can drop the 0 and keep the same value because 0 means nothing", "There are 60 single tens bundled together inside the number"},
-			explanation: "The 0 holds the ones place (0 ones) so the 6 sits in the tens place with value 60.",
-		},
-		{
-			stem:        "Which number is made from 2 tens and 9 ones?",
-			correct:     "29",
-			distractors: [3]string{"92", "209", "290"},
-			explanation: "2 tens equals 20 and 9 ones equals 9, giving 20 + 9 = 29 (whereas 92 has 9 tens and 2 ones).",
-		},
+	// KP 2: parameterized 3-mode generator (>120 distinct stems, rank-balanced
+	// numbers and matched-length statements with zero length or min/max giveaways).
+	switch rand.Intn(3) {
+	case 0:
+		// Trade 10 ones into an extra ten: "What number equals T tens and (10+O) ones?"
+		t := 2 + rand.Intn(6) // 2..7
+		o := 1 + rand.Intn(9) // 1..9
+		ans := (t+1)*10 + o
+		// Rank-balanced distractors around ans:
+		// smaller: t*10+o (forgot trade), (t-1)*10+o; larger: (t+2)*10+o, t*100+10+o (concatenated).
+		var dVals [3]int
+		switch rand.Intn(4) {
+		case 0: // ans smallest among 1 smaller? Actually use 3 larger so ans is rank 0
+			dVals = [3]int{(t+2)*10 + o, (t+3)*10 + o, t*100 + 10 + o}
+		case 1: // rank 1 (1 smaller, 2 larger)
+			dVals = [3]int{t*10 + o, (t+2)*10 + o, t*100 + 10 + o}
+		case 2: // rank 2 (2 smaller, 1 larger)
+			dVals = [3]int{(t-1)*10 + o, t*10 + o, t*100 + 10 + o}
+		default: // rank 3 (3 smaller)
+			dVals = [3]int{(t-1)*10 + o, t*10 + o, t + 10 + o}
+		}
+		return makeG4ArithChoice(kp, g4ArithChoice{
+			stem:        fmt.Sprintf("What number equals %d tens and %d ones?", t, 10+o),
+			correct:     strconv.Itoa(ans),
+			distractors: [3]string{strconv.Itoa(dVals[0]), strconv.Itoa(dVals[1]), strconv.Itoa(dVals[2])},
+			explanation: fmt.Sprintf("Trade 10 of the %d ones for 1 extra ten: %d tens + 1 ten + %d ones = %d tens and %d ones = %d.", 10+o, t, o, t+1, o, ans),
+		})
+	case 1:
+		// Compose tens and ones: "Which number has T tens and O ones?"
+		var t, o int
+		for {
+			t = 2 + rand.Intn(7) // 2..8
+			o = 1 + rand.Intn(9) // 1..9
+			if t != o && !(t == 4 && o == 7) && !(t == 7 && o == 4) {
+				break
+			}
+		}
+		ans := t*10 + o
+		rev := o*10 + t
+		used := map[int]bool{ans: true, rev: true}
+		dVals := []int{rev}
+		// Pick two extra plausible distractors balancing ranks below and above ans.
+		cands := []int{t + o, t * 10, (t-1)*10 + o, (t+1)*10 + o, t*100 + o}
+		rand.Shuffle(len(cands), func(i, j int) { cands[i], cands[j] = cands[j], cands[i] })
+		for _, v := range cands {
+			if v > 0 && !used[v] && len(dVals) < 3 {
+				used[v] = true
+				dVals = append(dVals, v)
+			}
+		}
+		return makeG4ArithChoice(kp, g4ArithChoice{
+			stem:        fmt.Sprintf("Which number has %d tens and %d ones?", t, o),
+			correct:     strconv.Itoa(ans),
+			distractors: [3]string{strconv.Itoa(dVals[0]), strconv.Itoa(dVals[1]), strconv.Itoa(dVals[2])},
+			explanation: fmt.Sprintf("%d tens equals %d and %d ones equals %d, so %d + %d = %d (whereas %d has %d tens and %d ones).", t, t*10, o, o, t*10, o, ans, rev, o, t),
+		})
+	default:
+		// Compare the same digit in two reversed 2-digit numbers with equal-length options.
+		var d, a int
+		for {
+			d = 2 + rand.Intn(8) // 2..9
+			a = 1 + rand.Intn(9) // 1..9
+			if d != a && !(d == 4 && a == 7) && !(d == 7 && a == 4) {
+				break
+			}
+		}
+		n1 := d*10 + a
+		n2 := a*10 + d
+		return makeG4ArithChoice(kp, g4ArithChoice{
+			stem:    fmt.Sprintf("How does the value of the digit %d in %d compare with the value of the digit %d in %d?", d, n1, d, n2),
+			correct: fmt.Sprintf("In %d it is worth %d; in %d it is worth %d", n1, d*10, n2, d),
+			distractors: [3]string{
+				fmt.Sprintf("In %d it is worth %d; in %d it is worth %d", n1, d, n2, d*10),
+				fmt.Sprintf("In %d it is worth %d; in %d it is worth %d", n1, d*10, n2, a*10),
+				fmt.Sprintf("In %d it is worth %d; in %d it is worth %d", n1, d, n2, d),
+			},
+			explanation: fmt.Sprintf("Place determines value: in %d the %d sits in the tens place (%d tens = %d), whereas in %d the %d sits in the ones place (%d ones = %d).", n1, d, d, d*10, n2, d, d, d),
+		})
 	}
-	return makeG4ArithChoice(kp, items[rand.Intn(len(items))])
 }
 
 // grade4PlaceExpandedProblem serves Grade 4 (4.NBT.2) expanded form split by KP:
@@ -769,45 +809,120 @@ func grade4OrderOpsBasicProblem(kp int) generator.Problem {
 		return arithProb(kp, q, strconv.Itoa(res), expl)
 	}
 
-	items := []g4ArithChoice{
-		{
-			stem:        "A studio has 5 loose lanterns plus 4 crates with 6 lanterns in each crate. Which expression matches the total?",
-			correct:     "5 + 4 x 6",
-			distractors: [3]string{"(5 + 4) x 6", "5 x 4 + 6", "5 + 4 + 6"},
-			explanation: "The 4 crates hold 4 x 6 = 24 lanterns, and adding the 5 loose lanterns gives 5 + 4 x 6 = 29.",
-		},
-		{
-			stem:        "In the expression 7 + 5 x 3, which calculation must you do first?",
-			correct:     "Multiply 5 x 3 = 15, then add 7 to get 22",
-			distractors: [3]string{"Add 7 + 5 = 12, then multiply by 3 to get 36", "Add 7 + 3 = 10, then multiply by 5 to get 50", "Multiply 7 x 3 = 21, then add 5 to get 26"},
-			explanation: "Multiplication builds 5 groups of 3 (15) before the 7 loose ones are added: 7 + 15 = 22.",
-		},
-		{
-			stem:        "A baker starts with 38 muffins and packs 3 boxes of 6 muffins each. Which expression gives how many muffins are left?",
-			correct:     "38 - 3 x 6",
-			distractors: [3]string{"(38 - 3) x 6", "38 + 3 x 6", "38 - 3 - 6"},
-			explanation: "First find how many muffins were packed (3 x 6 = 18), then subtract from 38: 38 - 3 x 6 = 20.",
-		},
-		{
-			stem:        "In the expression 6 x 4 + 9, which calculation must you do first?",
-			correct:     "Multiply 6 x 4 = 24, then add 9 to get 33",
-			distractors: [3]string{"Multiply 4 x 9 = 36, then add 6 to get 42", "Add 4 + 9 = 13, then multiply by 6 to get 78", "Add 6 + 9 = 15, then multiply by 4 to get 60"},
-			explanation: "Always multiply equal groups first even when multiplication is on the left: 6 x 4 = 24, then 24 + 9 = 33.",
-		},
-		{
-			stem:        "Why does 2 + 5 x 4 equal 22 instead of 28?",
-			correct:     "Because 5 x 4 = 20 counts the 5 groups of 4 first, then adds the 2 loose ones",
-			distractors: [3]string{"Because you always start from the right side on every expression", "Because 2 + 5 = 7 and 7 x 4 = 22", "Because addition can never come before multiplication in any story"},
-			explanation: "Only the 5 is multiplied by 4 (5 x 4 = 20). Adding 2 + 5 first wrongly multiplies the 2 loose ones by 4 as well.",
-		},
-		{
-			stem:        "In the expression 29 - 2 x 4, which calculation must you do first?",
-			correct:     "Multiply 2 x 4 = 8, then subtract from 29 to get 21",
-			distractors: [3]string{"Subtract 29 - 2 = 27, then multiply by 4 to get 108", "Subtract 29 - 4 = 25, then multiply by 2 to get 50", "Multiply 29 x 4 = 116, then subtract 2"},
-			explanation: "Find the equal groups first (2 x 4 = 8), then subtract from 29: 29 - 8 = 21.",
-		},
+	// KP 2: parameterized 3-mode generator (>150 distinct stems, zero word-overlap
+	// or length giveaways across stories and first-step expressions).
+	switch rand.Intn(3) {
+	case 0:
+		// Equal-groups join story -> match expression.
+		type joinScene struct{ place, item, box string }
+		scenes := []joinScene{
+			{"A studio", "lanterns", "crates"},
+			{"A craft table", "beads", "trays"},
+			{"A bakery", "rolls", "baskets"},
+			{"A garden shed", "bulbs", "packs"},
+			{"A classroom", "markers", "boxes"},
+		}
+		sc := scenes[rand.Intn(len(scenes))]
+		var a, b, c int
+		for {
+			a = 3 + rand.Intn(9) // 3..11
+			b = 2 + rand.Intn(6) // 2..7
+			c = 3 + rand.Intn(6) // 3..8
+			if a != b && b != c && a != c && !(a == 3 && b == 4 && c == 2) {
+				break
+			}
+		}
+		return makeG4ArithChoice(kp, g4ArithChoice{
+			stem:    fmt.Sprintf("%s has %d loose %s plus %d %s with %d %s in each. Which expression matches the total?", sc.place, a, sc.item, b, sc.box, c, sc.item),
+			correct: fmt.Sprintf("%d + %d x %d", a, b, c),
+			distractors: [3]string{
+				fmt.Sprintf("(%d + %d) x %d", a, b, c),
+				fmt.Sprintf("%d x %d + %d", a, b, c),
+				fmt.Sprintf("%d + %d + %d", a, b, c),
+			},
+			explanation: fmt.Sprintf("The %d %s hold %d x %d = %d %s, and adding the %d loose %s gives %d + %d x %d = %d.", b, sc.box, b, c, b*c, sc.item, a, sc.item, a, b, c, a+b*c),
+		})
+	case 1:
+		// Equal-groups take-away story -> match expression.
+		type takeScene struct{ actor, item, box string }
+		scenes := []takeScene{
+			{"A baker", "muffins", "boxes"},
+			{"A librarian", "books", "shelves"},
+			{"A farmer", "apples", "baskets"},
+			{"A painter", "tiles", "trays"},
+			{"A scout", "badges", "packs"},
+		}
+		sc := scenes[rand.Intn(len(scenes))]
+		var d, b, c int
+		for {
+			b = 2 + rand.Intn(5) // 2..6
+			c = 3 + rand.Intn(6) // 3..8
+			if b == c {
+				continue
+			}
+			d = b*c + 5 + rand.Intn(22)
+			if d != b && d != c {
+				break
+			}
+		}
+		return makeG4ArithChoice(kp, g4ArithChoice{
+			stem:    fmt.Sprintf("%s starts with %d %s and packs %d %s of %d %s each. Which expression gives how many %s are left?", sc.actor, d, sc.item, b, sc.box, c, sc.item, sc.item),
+			correct: fmt.Sprintf("%d - %d x %d", d, b, c),
+			distractors: [3]string{
+				fmt.Sprintf("(%d - %d) x %d", d, b, c),
+				fmt.Sprintf("%d + %d x %d", d, b, c),
+				fmt.Sprintf("%d - %d - %d", d, b, c),
+			},
+			explanation: fmt.Sprintf("First find how many %s were packed (%d x %d = %d), then subtract from %d: %d - %d x %d = %d.", sc.item, b, c, b*c, d, d, b, c, d-b*c),
+		})
+	default:
+		// First-step identification with crisp, equal-length calculation choices (zero overlap/length leak).
+		var a, b, c int
+		for {
+			a = 3 + rand.Intn(10) // 3..12
+			b = 2 + rand.Intn(7)  // 2..8
+			c = 2 + rand.Intn(7)  // 2..8
+			if a != b && b != c && a != c {
+				break
+			}
+		}
+		switch rand.Intn(3) {
+		case 0: // a + b x c
+			return makeG4ArithChoice(kp, g4ArithChoice{
+				stem:    fmt.Sprintf("In the expression %d + %d x %d, which calculation must you do first?", a, b, c),
+				correct: fmt.Sprintf("Multiply %d x %d = %d", b, c, b*c),
+				distractors: [3]string{
+					fmt.Sprintf("Add %d + %d = %d", a, b, a+b),
+					fmt.Sprintf("Add %d + %d = %d", a, c, a+c),
+					fmt.Sprintf("Multiply %d x %d = %d", a, c, a*c),
+				},
+				explanation: fmt.Sprintf("Multiply the equal groups first: %d x %d = %d, then add %d to get %d.", b, c, b*c, a, a+b*c),
+			})
+		case 1: // a x b + c
+			return makeG4ArithChoice(kp, g4ArithChoice{
+				stem:    fmt.Sprintf("In the expression %d x %d + %d, which calculation must you do first?", a, b, c),
+				correct: fmt.Sprintf("Multiply %d x %d = %d", a, b, a*b),
+				distractors: [3]string{
+					fmt.Sprintf("Add %d + %d = %d", b, c, b+c),
+					fmt.Sprintf("Add %d + %d = %d", a, c, a+c),
+					fmt.Sprintf("Multiply %d x %d = %d", b, c, b*c),
+				},
+				explanation: fmt.Sprintf("Always multiply equal groups first: %d x %d = %d, then add %d to get %d.", a, b, a*b, c, a*b+c),
+			})
+		default: // d - b x c
+			d := b*c + 6 + rand.Intn(20)
+			return makeG4ArithChoice(kp, g4ArithChoice{
+				stem:    fmt.Sprintf("In the expression %d - %d x %d, which calculation must you do first?", d, b, c),
+				correct: fmt.Sprintf("Multiply %d x %d = %d", b, c, b*c),
+				distractors: [3]string{
+					fmt.Sprintf("Subtract %d - %d = %d", d, b, d-b),
+					fmt.Sprintf("Subtract %d - %d = %d", d, c, d-c),
+					fmt.Sprintf("Multiply %d x %d = %d", d, c, d*c),
+				},
+				explanation: fmt.Sprintf("Find the equal groups first (%d x %d = %d), then subtract from %d to get %d.", b, c, b*c, d, d-b*c),
+			})
+		}
 	}
-	return makeG4ArithChoice(kp, items[rand.Intn(len(items))])
 }
 
 // grade4TimeElapsedProblem serves Grade 4 (4.MD.2) elapsed time split by KP:
@@ -870,45 +985,97 @@ func grade4TimeElapsedProblem(kp int) generator.Problem {
 		}
 	}
 
-	items := []g4ArithChoice{
-		{
-			stem:        "A ferry leaves at 1:35 p.m. and the ride lasts 45 minutes. What time does the ferry arrive?",
-			correct:     "2:20 p.m.",
-			distractors: [3]string{"2:10 p.m.", "2:45 p.m.", "3:10 p.m."},
-			explanation: "Bridge 25 minutes from 1:35 p.m. to 2:00 p.m., then add the remaining 20 minutes (45 - 25 = 20) to reach 2:20 p.m.",
-		},
-		{
-			stem:        "Music practice starts at 4:40 p.m. and lasts 35 minutes. What time does practice end?",
-			correct:     "5:15 p.m.",
-			distractors: [3]string{"4:05 p.m.", "5:05 p.m.", "5:25 p.m."},
-			explanation: "Bridge 20 minutes from 4:40 p.m. to 5:00 p.m., then add the remaining 15 minutes (35 - 20 = 15) to reach 5:15 p.m.",
-		},
-		{
-			stem:        "A trail walk starts at 9:50 a.m. and lasts 25 minutes. What time does the walk finish?",
-			correct:     "10:15 a.m.",
-			distractors: [3]string{"9:25 a.m.", "9:35 a.m.", "10:05 a.m."},
-			explanation: "Bridge 10 minutes from 9:50 a.m. to 10:00 a.m., then add the remaining 15 minutes (25 - 10 = 15) to reach 10:15 a.m.",
-		},
-		{
-			stem:        "A puzzle club ends at 4:15 p.m. after lasting 35 minutes. What time did the club start?",
-			correct:     "3:40 p.m.",
-			distractors: [3]string{"3:50 p.m.", "4:40 p.m.", "4:50 p.m."},
-			explanation: "Count back 15 minutes from 4:15 p.m. to 4:00 p.m., then count back the remaining 20 minutes (35 - 15 = 20) from 60 to 3:40 p.m.",
-		},
-		{
-			stem:        "A painting class finishes at 7:10 p.m. after lasting 40 minutes. What time did the class start?",
-			correct:     "6:30 p.m.",
-			distractors: [3]string{"6:20 p.m.", "6:50 p.m.", "7:50 p.m."},
-			explanation: "Count back 10 minutes from 7:10 p.m. to 7:00 p.m., then count back the remaining 30 minutes (40 - 10 = 30) from 60 to 6:30 p.m.",
-		},
-		{
-			stem:        "A boat race ends at 10:20 a.m. after lasting 45 minutes. What time did the race start?",
-			correct:     "9:35 a.m.",
-			distractors: [3]string{"8:25 a.m.", "8:35 a.m.", "9:25 a.m."},
-			explanation: "Count back 20 minutes from 10:20 a.m. to 10:00 a.m., then count back the remaining 25 minutes (45 - 20 = 25) from 60 to 9:35 a.m.",
-		},
+	// KP 2: parameterized forward and backward clock-time problems across an hour
+	// boundary (>150 distinct stems, balanced distractors above and below target).
+	fmtClock := func(totMin int, mer string) string {
+		h := totMin / 60
+		m := totMin % 60
+		return fmt.Sprintf("%d:%02d %s", h, m, mer)
 	}
-	return makeG4ArithChoice(kp, items[rand.Intn(len(items))])
+	mer := "p.m."
+	if rand.Intn(2) == 0 {
+		mer = "a.m."
+	}
+	if rand.Intn(2) == 0 {
+		// Forward across hour boundary.
+		scenes := []struct{ name, verb string }{
+			{"A ferry ride", "arrive"},
+			{"Music practice", "end"},
+			{"A trail walk", "finish"},
+			{"An art workshop", "end"},
+			{"A science club", "finish"},
+		}
+		sc := scenes[rand.Intn(len(scenes))]
+		var sH, sM, dur int
+		for {
+			sH = 1 + rand.Intn(9)     // 1..9 -> end in 2..10
+			sM = 30 + rand.Intn(6)*5  // 30..55
+			dur = 20 + rand.Intn(7)*5 // 20..50
+			if sM+dur >= 65 && sM+dur <= 95 && !(sH == 2 && sM == 45 && dur == 35) {
+				break
+			}
+		}
+		startTot := sH*60 + sM
+		ansTot := startTot + dur
+		toHour := 60 - sM
+		rem := dur - toHour
+		// Generate 3 distinct plausible clock distractors spanning below and above ansTot.
+		offsets := []int{-15, -10, -5, 5, 10, 15, 20, -20}
+		rand.Shuffle(len(offsets), func(i, j int) { offsets[i], offsets[j] = offsets[j], offsets[i] })
+		used := map[int]bool{ansTot: true, startTot: true}
+		dTots := make([]int, 0, 3)
+		for _, off := range offsets {
+			v := ansTot + off
+			if v >= 60 && v < 12*60 && !used[v] {
+				used[v] = true
+				dTots = append(dTots, v)
+				if len(dTots) == 3 {
+					break
+				}
+			}
+		}
+		return makeG4ArithChoice(kp, g4ArithChoice{
+			stem:        fmt.Sprintf("%s starts at %s and lasts %d minutes. What time does it %s?", sc.name, fmtClock(startTot, mer), dur, sc.verb),
+			correct:     fmtClock(ansTot, mer),
+			distractors: [3]string{fmtClock(dTots[0], mer), fmtClock(dTots[1], mer), fmtClock(dTots[2], mer)},
+			explanation: fmt.Sprintf("Bridge %d minutes from %s to %d:00 %s, then add the remaining %d minutes (%d - %d = %d) to reach %s.", toHour, fmtClock(startTot, mer), sH+1, mer, rem, dur, toHour, rem, fmtClock(ansTot, mer)),
+		})
+	}
+	// Backward across hour boundary (find start time).
+	scenes := []string{"A puzzle club", "A painting class", "A boat race", "A chess match", "A library tour"}
+	sc := scenes[rand.Intn(len(scenes))]
+	var eH, eM, dur int
+	for {
+		eH = 2 + rand.Intn(9)     // 2..10 -> start in 1..9
+		eM = 5 + rand.Intn(5)*5   // 5..25
+		dur = 25 + rand.Intn(6)*5 // 25..50
+		if dur > eM && dur-eM <= 45 && !(eH == 3 && eM == 20 && dur == 35) {
+			break
+		}
+	}
+	endTot := eH*60 + eM
+	ansTot := endTot - dur
+	rem := dur - eM
+	offsets := []int{-20, -15, -10, -5, 5, 10, 15, 20}
+	rand.Shuffle(len(offsets), func(i, j int) { offsets[i], offsets[j] = offsets[j], offsets[i] })
+	used := map[int]bool{ansTot: true, endTot: true}
+	dTots := make([]int, 0, 3)
+	for _, off := range offsets {
+		v := ansTot + off
+		if v >= 60 && v < 12*60 && !used[v] {
+			used[v] = true
+			dTots = append(dTots, v)
+			if len(dTots) == 3 {
+				break
+			}
+		}
+	}
+	return makeG4ArithChoice(kp, g4ArithChoice{
+		stem:        fmt.Sprintf("%s ends at %s after lasting %d minutes. What time did it start?", sc, fmtClock(endTot, mer), dur),
+		correct:     fmtClock(ansTot, mer),
+		distractors: [3]string{fmtClock(dTots[0], mer), fmtClock(dTots[1], mer), fmtClock(dTots[2], mer)},
+		explanation: fmt.Sprintf("Count back %d minutes from %s to %d:00 %s, then count back the remaining %d minutes (%d - %d = %d) from 60 to %s.", eM, fmtClock(endTot, mer), eH, mer, rem, dur, eM, rem, fmtClock(ansTot, mer)),
+	})
 }
 
 // grade4MoneyChangeProblem serves Grade 4 (4.MD.2) making change split by KP:
@@ -960,43 +1127,90 @@ func grade4MoneyChangeProblem(kp int) generator.Problem {
 		}
 	}
 
-	items := []g4ArithChoice{
-		{
-			stem:        "A notebook costs \\$5.35 and a pen costs \\$3.40. Paid with a \\$10.00 bill, how much change should be returned?",
-			correct:     `\$1.25`,
-			distractors: [3]string{`\$2.25`, `\$3.25`, `\$3.70`},
-			explanation: "First add both items: \\$5.35 + \\$3.40 = \\$8.75. Count up to \\$10.00: +25 cents to \\$9.00, then +\\$1.00 to \\$10.00, giving \\$1.25.",
-		},
-		{
-			stem:        "A compass costs \\$6.45. Paid with a \\$10.00 bill, how much change should be returned?",
-			correct:     `\$3.55`,
-			distractors: [3]string{`\$2.45`, `\$2.55`, `\$3.45`},
-			explanation: "Count up from \\$6.45: +55 cents reaches \\$7.00 (45 + 55 = 100), then +\\$3.00 reaches \\$10.00, giving \\$3.55.",
-		},
-		{
-			stem:        "A lantern bulb costs \\$3.80 and a battery costs \\$2.50. Paid with a \\$10.00 bill, how much change should be returned?",
-			correct:     `\$3.70`,
-			distractors: [3]string{`\$1.25`, `\$2.25`, `\$3.25`},
-			explanation: "Add both items first: \\$3.80 + \\$2.50 = \\$6.30. Count up to \\$10.00: +70 cents reaches \\$7.00, then +\\$3.00 reaches \\$10.00, giving \\$3.70.",
-		},
-		{
-			stem:        "A sketchbook costs \\$7.28. Paid with a \\$10.00 bill, how much change should be returned?",
-			correct:     `\$2.72`,
-			distractors: [3]string{`\$2.82`, `\$3.72`, `\$3.82`},
-			explanation: "Count up from \\$7.28: +72 cents reaches \\$8.00 (28 + 72 = 100), then +\\$2.00 reaches \\$10.00, giving \\$2.72.",
-		},
-		{
-			stem:        "A map costs \\$4.60 and a pouch costs \\$3.15. Paid with a \\$10.00 bill, how much change should be returned?",
-			correct:     `\$2.25`,
-			distractors: [3]string{`\$1.25`, `\$3.25`, `\$3.70`},
-			explanation: "Add both items first: \\$4.60 + \\$3.15 = \\$7.75. Count up to \\$10.00: +25 cents reaches \\$8.00, then +\\$2.00 reaches \\$10.00, giving \\$2.25.",
-		},
-		{
-			stem:        "A brass whistle costs \\$14.35. Paid with a \\$20.00 bill, how much change should be returned?",
-			correct:     `\$5.65`,
-			distractors: [3]string{`\$4.65`, `\$6.35`, `\$6.65`},
-			explanation: "Count up from \\$14.35: +65 cents reaches \\$15.00 (35 + 65 = 100), then +\\$5.00 reaches \\$20.00, giving \\$5.65.",
-		},
+	// KP 2: parameterized single-item and two-item dollar-and-cents change (>150
+	// distinct stems, rank-balanced distractors so min/max shortcuts fail).
+	fmtMoney := func(cents int) string {
+		return fmt.Sprintf(`\$%d.%02d`, cents/100, cents%100)
 	}
-	return makeG4ArithChoice(kp, items[rand.Intn(len(items))])
+	pickDistractors := func(change, billCents int) [3]string {
+		// Build plausible error offsets both below and above change, then balance rank 0..3.
+		cands := []int{change - 100, change + 100, change - 10, change + 10, change - 110, change + 110, change - 90, change + 90}
+		var below, above []int
+		for _, v := range cands {
+			if v > 15 && v < billCents && v != change {
+				if v < change {
+					below = append(below, v)
+				} else {
+					above = append(above, v)
+				}
+			}
+		}
+		rand.Shuffle(len(below), func(i, j int) { below[i], below[j] = below[j], below[i] })
+		rand.Shuffle(len(above), func(i, j int) { above[i], above[j] = above[j], above[i] })
+		maxRank := min(3, len(below))
+		minRank := max(0, 3-len(above))
+		rank := minRank
+		if maxRank > minRank {
+			rank = minRank + rand.Intn(maxRank-minRank+1)
+		}
+		dVals := append(append([]int{}, below[:rank]...), above[:3-rank]...)
+		return [3]string{fmtMoney(dVals[0]), fmtMoney(dVals[1]), fmtMoney(dVals[2])}
+	}
+	if rand.Intn(2) == 0 {
+		// Single-item purchase with $10.00 or $20.00 bill.
+		goods := []string{"A compass", "A sketchbook", "A brass whistle", "A lantern kit", "A canvas pack", "A field journal"}
+		item := goods[rand.Intn(len(goods))]
+		bill := 10
+		if rand.Intn(2) == 0 {
+			bill = 20
+		}
+		centsPool := []int{15, 22, 28, 35, 42, 45, 58, 62, 68, 72, 78, 84, 85}
+		pCen := centsPool[rand.Intn(len(centsPool))]
+		pDol := 3 + rand.Intn(bill-5) // leaves at least $1.15 change and $3+ price
+		price := pDol*100 + pCen
+		change := bill*100 - price
+		toNext := 100 - pCen
+		nextDol := pDol + 1
+		extraDol := bill - nextDol
+		return makeG4ArithChoice(kp, g4ArithChoice{
+			stem:        fmt.Sprintf("%s costs %s. Paid with a %s bill, how much change should be returned?", item, fmtMoney(price), fmtMoney(bill*100)),
+			correct:     fmtMoney(change),
+			distractors: pickDistractors(change, bill*100),
+			explanation: fmt.Sprintf("Count up from %s: +%d cents reaches %s, then +%s reaches %s, giving %s.", fmtMoney(price), toNext, fmtMoney(nextDol*100), fmtMoney(extraDol*100), fmtMoney(bill*100), fmtMoney(change)),
+		})
+	}
+	// Two-item combined purchase with $10.00 or $20.00 bill.
+	pairs := [][2]string{
+		{"A notebook", "a pen"},
+		{"A lantern bulb", "a battery"},
+		{"A map", "a pouch"},
+		{"A brush", "a paint tin"},
+		{"A rope coil", "a hook"},
+	}
+	pr := pairs[rand.Intn(len(pairs))]
+	bill := 10
+	if rand.Intn(2) == 0 {
+		bill = 20
+	}
+	c5 := []int{15, 20, 25, 30, 35, 40, 45, 55, 60, 65, 70, 75, 80, 85}
+	var p1, p2, total, change int
+	for {
+		maxD := bill/2 - 1
+		p1 = (1+rand.Intn(maxD))*100 + c5[rand.Intn(len(c5))]
+		p2 = (1+rand.Intn(maxD))*100 + c5[rand.Intn(len(c5))]
+		total = p1 + p2
+		change = bill*100 - total
+		if change >= 120 && total%100 != 0 {
+			break
+		}
+	}
+	toNext := 100 - (total % 100)
+	nextDol := total/100 + 1
+	extraDol := bill - nextDol
+	return makeG4ArithChoice(kp, g4ArithChoice{
+		stem:        fmt.Sprintf("%s costs %s and %s costs %s. Paid with a %s bill, how much change should be returned?", pr[0], fmtMoney(p1), pr[1], fmtMoney(p2), fmtMoney(bill*100)),
+		correct:     fmtMoney(change),
+		distractors: pickDistractors(change, bill*100),
+		explanation: fmt.Sprintf("Add both items first: %s + %s = %s. Count up to %s: +%d cents reaches %s, then +%s gives %s.", fmtMoney(p1), fmtMoney(p2), fmtMoney(total), fmtMoney(bill*100), toNext, fmtMoney(nextDol*100), fmtMoney(extraDol*100), fmtMoney(change)),
+	})
 }

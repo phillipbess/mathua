@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chuma-beep/mathua/internal/concepts"
 	"github.com/chuma-beep/mathua/internal/engine"
 	"github.com/chuma-beep/mathua/internal/generator"
 	"github.com/chuma-beep/mathua/internal/grader"
@@ -999,13 +1000,13 @@ func gauntletExtractCopierInput(conceptID, question string) string {
 
 // TestGrade4GauntletMutationSelfTest proves every Nightfall Gauntlet gate
 // passes on valid controls AND fails on genuinely injected defects:
-//   1. Changed mathematical answer key (independent math check)
-//   2. Duplicate MC choice & duplicate correct option
-//   3. Gendered pronoun wording
-//   4. Three original e1dbebf4 rank and prose-length shortcut pools
-//   5. Copier bypass (fraction & unevaluated arithmetic expression)
-//   6. Pattern Hunter prefix imbalance, 1-vs-3 leading word & letter bias
-//   7. Reversed-pair cross-section overlap & MC off-by-one misfire
+//  1. Changed mathematical answer key (independent math check)
+//  2. Duplicate MC choice & duplicate correct option
+//  3. Gendered pronoun wording
+//  4. Three original e1dbebf4 rank and prose-length shortcut pools
+//  5. Copier bypass (fraction & unevaluated arithmetic expression)
+//  6. Pattern Hunter prefix imbalance, 1-vs-3 leading word & letter bias
+//  7. Reversed-pair cross-section overlap & MC off-by-one misfire
 func TestGrade4GauntletMutationSelfTest(t *testing.T) {
 	eng, reg := newGrade4TestEngine(t, true)
 
@@ -1624,9 +1625,23 @@ func TestGrade4NightfallGauntlet(t *testing.T) {
 	}
 	assertSharedOptionSet("arith.factor.even_odd", 2, 2, nil)
 	assertSharedOptionSet("arith.factor.even_odd", 3, 2, nil)
-	assertSharedOptionSet("arith.money.change", 2, 3, func(q string) bool {
-		return strings.Contains(strings.ToLower(q), " and a ")
-	})
+	// arith.money.change KP 2 now uses a parameterized single- and two-item
+	// generator with rank-balanced dollar distractors (>150 distinct stems).
+	{
+		twoItemKeys := map[string]bool{}
+		for i := 0; i < 80; i++ {
+			p, err := reg.GenerateContext("arith.money.change", generator.GeneratorContext{Seed: int64(98300 + i), KPOrdinal: 2})
+			if err != nil {
+				t.Fatalf("arith.money.change kp2: %v", err)
+			}
+			if strings.Contains(strings.ToLower(p.Question), " and a ") {
+				twoItemKeys[strings.TrimSpace(p.Answer)] = true
+			}
+		}
+		if len(twoItemKeys) < 10 {
+			t.Fatalf("arith.money.change KP 2 two-item pool expected >= 10 distinct answers, got %d", len(twoItemKeys))
+		}
+	}
 
 	// Explicit operation-contrast check: identical odd+odd vs odd*odd operand
 	// parities must require opposite predictions (Even vs Odd).
@@ -1749,7 +1764,7 @@ func TestGrade4DistributionIntegrity(t *testing.T) {
 		{"prealg.func.rule", 3, 120, 12, 12, 22},
 	}
 	diffs := []float64{0.0, 0.3, 0.6, 1.0}
-	const N = 200
+	const N = 400
 	for _, sp := range specs {
 		t.Run(fmt.Sprintf("%s/kp%d", sp.id, sp.kp), func(t *testing.T) {
 			for _, d := range diffs {
@@ -1765,7 +1780,7 @@ func TestGrade4DistributionIntegrity(t *testing.T) {
 						t.Fatalf("d=%.1f generate: %v", d, err)
 					}
 					ans = append(ans, p.Answer)
-					qSet[strings.SplitN(p.Question, "\n\nA)", 2)[0]] = true
+					qSet[generator.QuestionStem(p.Question)] = true
 				}
 				if err := gauntletCheckDistribution(
 					fmt.Sprintf("%s kp=%d d=%.1f", sp.id, sp.kp, d),
@@ -1775,5 +1790,186 @@ func TestGrade4DistributionIntegrity(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// TestGrade4MCShortcutIntegrity audits EVERY multiple-choice section across all
+// approved Grade 4 concepts against blind question-ignoring shortcuts (longest
+// option, shortest option, highest shared-word overlap and smallest/largest
+// numeric option) so answer-choice giveaways cannot regress anywhere in the
+// course.
+func TestGrade4MCShortcutIntegrity(t *testing.T) {
+	eng, reg := newGrade4TestEngine(t, true)
+	dag := eng.GetDAG()
+	tokenize := func(s string) map[string]bool {
+		out := map[string]bool{}
+		for _, f := range strings.Fields(strings.ToLower(s)) {
+			w := strings.Trim(f, ".,?!:;()[]\"'$\\")
+			if len(w) > 0 {
+				out[w] = true
+			}
+		}
+		return out
+	}
+	parsePureNum := func(s string) (float64, bool) {
+		clean := strings.TrimSpace(strings.ReplaceAll(strings.ReplaceAll(s, ",", ""), `\$`, ""))
+		clean = strings.TrimPrefix(clean, "$")
+		v, err := strconv.ParseFloat(clean, 64)
+		return v, err == nil
+	}
+
+	const draws = 400
+	letters := [4]string{"A", "B", "C", "D"}
+	var failures []string
+	for _, c := range dag.Order() {
+		if !concepts.IsGrade4Approved(c.ID) {
+			continue
+		}
+		for kp := 0; kp <= 4; kp++ {
+			mcCount := 0
+			longHit, shortHit, overlapHit := 0, 0, 0
+			numMC, minNumHit, maxNumHit := 0, 0, 0
+			stems := map[string]bool{}
+			for i := 0; i < draws; i++ {
+				p, err := reg.GenerateContext(c.ID, generator.GeneratorContext{
+					Seed:       int64(920000 + kp*5000 + i),
+					KPOrdinal:  kp,
+					Difficulty: 0.5,
+					Grade4:     true,
+				})
+				if err != nil {
+					continue
+				}
+				optMap := generator.ChoiceOptions(p.Question)
+				if len(optMap) != 4 {
+					continue
+				}
+				var texts [4]string
+				okAll := true
+				for idx, ltr := range letters {
+					txt, ok := optMap[ltr]
+					if !ok {
+						okAll = false
+						break
+					}
+					texts[idx] = strings.TrimSpace(txt)
+				}
+				if !okAll {
+					continue
+				}
+				mcCount++
+				stems[generator.QuestionStem(p.Question)] = true
+				correctIdx := -1
+				want := strings.TrimSpace(p.Answer)
+				for idx, ltr := range letters {
+					if strings.EqualFold(texts[idx], want) || strings.EqualFold(ltr, want) {
+						correctIdx = idx
+						break
+					}
+				}
+				if correctIdx < 0 {
+					t.Errorf("%s KP %d: answer %q did not match any MC choice in %q", c.ID, kp, p.Answer, p.Question)
+					continue
+				}
+				// Longest / shortest (skip if all 4 tie).
+				bestL, bestS := 0, 0
+				minLen, maxLen := len(texts[0]), len(texts[0])
+				for idx := 1; idx < 4; idx++ {
+					l := len(texts[idx])
+					if l > maxLen {
+						maxLen = l
+						bestL = idx
+					}
+					if l < minLen {
+						minLen = l
+						bestS = idx
+					}
+				}
+				if maxLen > minLen {
+					if bestL == correctIdx {
+						longHit++
+					}
+					if bestS == correctIdx {
+						shortHit++
+					}
+				}
+				// Shared-word overlap with the other 3 options.
+				toks := make([]map[string]bool, 4)
+				for idx := 0; idx < 4; idx++ {
+					toks[idx] = tokenize(texts[idx])
+				}
+				bestOv, maxOv, minOv := 0, -1, 1<<30
+				for idx := 0; idx < 4; idx++ {
+					score := 0
+					for w := range toks[idx] {
+						for j := 0; j < 4; j++ {
+							if j != idx && toks[j][w] {
+								score++
+							}
+						}
+					}
+					if score > maxOv {
+						maxOv = score
+						bestOv = idx
+					}
+					if score < minOv {
+						minOv = score
+					}
+				}
+				if maxOv > minOv && bestOv == correctIdx {
+					overlapHit++
+				}
+				// Pure-number min/max check.
+				vals := make([]float64, 4)
+				allNum := true
+				for idx := 0; idx < 4; idx++ {
+					v, ok := parsePureNum(texts[idx])
+					if !ok {
+						allNum = false
+						break
+					}
+					vals[idx] = v
+				}
+				if allNum {
+					numMC++
+					minI, maxI := 0, 0
+					for idx := 1; idx < 4; idx++ {
+						if vals[idx] < vals[minI] {
+							minI = idx
+						}
+						if vals[idx] > vals[maxI] {
+							maxI = idx
+						}
+					}
+					if minI == correctIdx {
+						minNumHit++
+					}
+					if maxI == correctIdx {
+						maxNumHit++
+					}
+				}
+			}
+			if mcCount < 40 {
+				continue
+			}
+			longPct := float64(longHit) * 100 / float64(mcCount)
+			shortPct := float64(shortHit) * 100 / float64(mcCount)
+			ovPct := float64(overlapHit) * 100 / float64(mcCount)
+			if longPct > 42 || shortPct > 42 || ovPct > 42 {
+				failures = append(failures, fmt.Sprintf("%s kp=%d (mc=%d stems=%d): long=%.1f%% short=%.1f%% overlap=%.1f%%",
+					c.ID, kp, mcCount, len(stems), longPct, shortPct, ovPct))
+			}
+			if numMC >= 20 {
+				minPct := float64(minNumHit) * 100 / float64(numMC)
+				maxPct := float64(maxNumHit) * 100 / float64(numMC)
+				if minPct > 45 || maxPct > 45 {
+					failures = append(failures, fmt.Sprintf("%s kp=%d (numMC=%d stems=%d): minNum=%.1f%% maxNum=%.1f%%",
+						c.ID, kp, numMC, len(stems), minPct, maxPct))
+				}
+			}
+		}
+	}
+	if len(failures) > 0 {
+		t.Fatalf("course-wide MC shortcut leaks detected:\n%s", strings.Join(failures, "\n"))
 	}
 }

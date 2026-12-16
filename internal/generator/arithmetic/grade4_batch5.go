@@ -3,6 +3,7 @@ package arithmetic
 import (
 	"fmt"
 	"math/rand"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -416,45 +417,132 @@ func grade4FactorMultipleProblem(kp int) generator.Problem {
 			fmt.Sprintf("Skip-count by %d: %d x %d = %d (still below %d), and the next multiple is %d x %d = %d.", m, m, k, below, n, m, k+1, next))
 	}
 
-	items := []g4ArithChoice{
-		{
-			stem:        "Since 7 x 4 = 28, which statement correctly describes 28 and 7?",
-			correct:     "28 is a multiple of 7, and 7 is a factor of 28",
-			distractors: [3]string{"7 is a multiple of 28, and 28 is a factor of 7", "Both 7 and 28 are factors of 7", "28 is a factor of 7 because 28 is larger"},
-			explanation: "Factors divide evenly into a number (7 divides 28), while multiples come from skip-counting by a number (28 = 7 x 4 is a multiple of 7).",
-		},
-		{
-			stem:        "Which number is a multiple of 8?",
-			correct:     "56",
-			distractors: [3]string{"4", "2", "52"},
-			explanation: "Skip-counting by 8 reaches 8 x 7 = 56. 2 and 4 are factors of 8 (smaller than 8), and 52 is not divisible by 8.",
-		},
-		{
-			stem:        "Which number is a factor of 30 rather than a multiple of 30?",
-			correct:     "6",
-			distractors: [3]string{"60", "90", "120"},
-			explanation: "6 fits evenly inside 30 (6 x 5 = 30), making 6 a factor of 30. 60, 90 and 120 are multiples of 30.",
-		},
-		{
-			stem:        "Is 9 a multiple of 9?",
-			correct:     "Yes, because 9 x 1 = 9 is the very first positive multiple of 9",
-			distractors: [3]string{"Yes, because every odd number is a multiple of 9", "No, because a multiple must always be strictly larger than 9", "No, because 9 is only a factor of 9 and never a multiple"},
-			explanation: "Every nonzero whole number is both a factor and the first positive multiple of itself (9 x 1 = 9). Zero is also a multiple because 9 x 0 = 0.",
-		},
-		{
-			stem:        "Which list contains ONLY multiples of 9?",
-			correct:     "18, 27, 45, 63",
-			distractors: [3]string{"1, 3, 9", "9, 18, 29, 36", "3, 9, 18, 27"},
-			explanation: "18 = 9 x 2, 27 = 9 x 3, 45 = 9 x 5 and 63 = 9 x 7. Notice 1 and 3 are factors of 9, not multiples of 9.",
-		},
-		{
-			stem:        "Why does 6 have only a few factors yet endless positive multiples?",
-			correct:     "Factors of 6 must stay at or below 6, while positive multiples of 6 keep skip-counting upward forever",
-			distractors: [3]string{"Because 6 is an even number", "Factors can be larger than 6 while positive multiples stop at 60", "Every number actually has the same count of factors and positive multiples"},
-			explanation: "Factors divide evenly into 6 (only 1, 2, 3 and 6), whereas positive multiples (6, 12, 18, 24...) continue without end (and 0 = 6 x 0 is also a multiple).",
-		},
+	// KP 2: parameterized 4-mode generator (>150 distinct stems, balanced lengths
+	// and balanced numeric ranks so neither longest/shortest nor min/max shortcuts work).
+	switch rand.Intn(4) {
+	case 0:
+		// Which number is a multiple of m? Distractors span both below and above ans evenly.
+		m := 4 + rand.Intn(9) // 4..12
+		k := 3 + rand.Intn(8) // 3..10
+		ans := m * k
+		rank := rand.Intn(4) // 0=smallest .. 3=largest
+		used := map[int]bool{ans: true}
+		below := make([]int, 0, rank)
+		above := make([]int, 0, 3-rank)
+		for guard := 0; len(below) < rank && guard < 120; guard++ {
+			v := 2 + rand.Intn(max(2, ans-2))
+			if v%m != 0 && !used[v] {
+				used[v] = true
+				below = append(below, v)
+			}
+		}
+		for guard := 0; len(above) < 3-rank && guard < 120; guard++ {
+			v := ans + 1 + rand.Intn(24)
+			if v%m != 0 && !used[v] {
+				used[v] = true
+				above = append(above, v)
+			}
+		}
+		dVals := append(below, above...)
+		for v := ans + 1; len(dVals) < 3; v++ {
+			if v%m != 0 && !used[v] {
+				used[v] = true
+				dVals = append(dVals, v)
+			}
+		}
+		return makeG4ArithChoice(kp, g4ArithChoice{
+			stem:        fmt.Sprintf("Which number is a multiple of %d?", m),
+			correct:     strconv.Itoa(ans),
+			distractors: [3]string{strconv.Itoa(dVals[0]), strconv.Itoa(dVals[1]), strconv.Itoa(dVals[2])},
+			explanation: fmt.Sprintf("Skip-counting by %d reaches %d x %d = %d. None of the other choices divides evenly by %d.", m, m, k, ans, m),
+		})
+	case 1:
+		// Which number is a factor of N? Mix smaller non-factors and larger non-factors/multiples across all 4 ranks.
+		targets := []int{24, 28, 30, 32, 36, 40, 42, 45, 48, 54, 56, 60, 63, 64, 72}
+		n := targets[rand.Intn(len(targets))]
+		var facs []int
+		for d := 3; d <= n/2; d++ {
+			if n%d == 0 {
+				facs = append(facs, d)
+			}
+		}
+		ans := facs[rand.Intn(len(facs))]
+		// Pick target rank 0..3 when enough smaller non-factors exist.
+		var smallNonFac []int
+		for v := 2; v < ans; v++ {
+			if n%v != 0 {
+				smallNonFac = append(smallNonFac, v)
+			}
+		}
+		maxRank := min(3, len(smallNonFac))
+		rank := rand.Intn(maxRank + 1)
+		rand.Shuffle(len(smallNonFac), func(i, j int) { smallNonFac[i], smallNonFac[j] = smallNonFac[j], smallNonFac[i] })
+		used := map[int]bool{ans: true}
+		dVals := make([]int, 0, 3)
+		for i := 0; i < rank; i++ {
+			used[smallNonFac[i]] = true
+			dVals = append(dVals, smallNonFac[i])
+		}
+		for guard := 0; len(dVals) < 3 && guard < 120; guard++ {
+			v := ans + 1 + rand.Intn(n)
+			if n%v != 0 && !used[v] {
+				used[v] = true
+				dVals = append(dVals, v)
+			}
+		}
+		for v := n + 1; len(dVals) < 3; v++ {
+			if n%v != 0 && !used[v] {
+				used[v] = true
+				dVals = append(dVals, v)
+			}
+		}
+		return makeG4ArithChoice(kp, g4ArithChoice{
+			stem:        fmt.Sprintf("Which number is a factor of %d?", n),
+			correct:     strconv.Itoa(ans),
+			distractors: [3]string{strconv.Itoa(dVals[0]), strconv.Itoa(dVals[1]), strconv.Itoa(dVals[2])},
+			explanation: fmt.Sprintf("%d fits evenly inside %d (%d x %d = %d), so %d is a factor of %d.", ans, n, ans, n/ans, n, ans, n),
+		})
+	case 2:
+		// Which list contains ONLY multiples of m? Four disjoint-shifted 4-number lists
+		// so no option wins by sharing the most numbers with the other options.
+		m := 4 + rand.Intn(8) // 4..11
+		base := 2 + rand.Intn(4)
+		c1, c2, c3, c4 := m*base, m*(base+2), m*(base+4), m*(base+6)
+		off1 := 1 + rand.Intn(m-1)
+		off2 := 1 + rand.Intn(m-1)
+		off3 := 1 + rand.Intn(m-1)
+		d1 := fmt.Sprintf("%d, %d, %d, %d", m*(base+1), m*(base+2)+off1, m*(base+5), m*(base+7))
+		d2 := fmt.Sprintf("%d, %d, %d, %d", m*(base+1)+off2, m*(base+3), m*(base+5), m*(base+8))
+		d3 := fmt.Sprintf("%d, %d, %d, %d", m*base, m*(base+3), m*(base+6)+off3, m*(base+7))
+		return makeG4ArithChoice(kp, g4ArithChoice{
+			stem:        fmt.Sprintf("Which list contains ONLY multiples of %d?", m),
+			correct:     fmt.Sprintf("%d, %d, %d, %d", c1, c2, c3, c4),
+			distractors: [3]string{d1, d2, d3},
+			explanation: fmt.Sprintf("%d = %d x %d, %d = %d x %d, %d = %d x %d and %d = %d x %d. Each other list contains a number not divisible by %d.",
+				c1, m, base, c2, m, base+2, c3, m, base+4, c4, m, base+6, m),
+		})
+	default:
+		// Balanced factor-vs-multiple relationship statements with matched character counts.
+		var a, b int
+		for {
+			a = 3 + rand.Intn(7) // 3..9
+			b = 3 + rand.Intn(7) // 3..9
+			if a != b && a%b != 0 && b%a != 0 {
+				break
+			}
+		}
+		prod := a * b
+		return makeG4ArithChoice(kp, g4ArithChoice{
+			stem:    fmt.Sprintf("Since %d x %d = %d, which statement correctly describes %d and %d?", a, b, prod, prod, a),
+			correct: fmt.Sprintf("%d is a multiple of %d and %d is a factor of %d", prod, a, a, prod),
+			distractors: [3]string{
+				fmt.Sprintf("%d is a multiple of %d and %d is a factor of %d", a, prod, prod, a),
+				fmt.Sprintf("%d is a factor of %d and %d is a multiple of %d", prod, b, b, prod),
+				fmt.Sprintf("%d is a multiple of %d and %d is a factor of %d", a, b, b, a),
+			},
+			explanation: fmt.Sprintf("Factors divide evenly into a number (%d divides %d), while multiples come from skip-counting (%d = %d x %d is a multiple of %d).", a, prod, prod, a, b, a),
+		})
 	}
-	return makeG4ArithChoice(kp, items[rand.Intn(len(items))])
 }
 
 func g4ExplainPrimeOrComposite(n int) (isPrime bool, note string) {
@@ -515,45 +603,130 @@ func grade4PrimeProblem(kp int) generator.Problem {
 			fmt.Sprintf("A prime number has exactly 2 distinct factors (1 and itself). %s Total prime numbers: %d.", strings.Join(notes, " "), wantPrimes))
 	}
 
-	items := []g4ArithChoice{
-		{
+	// KP 2: parameterized 4-mode generator (>150 distinct stems, rank-balanced
+	// numbers and length-balanced explanations so neither maxNum nor longest-option works).
+	allPrimes := []int{2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53, 59, 61, 67, 71, 73}
+	oddComps := []int{9, 15, 21, 25, 27, 33, 35, 39, 45, 49, 51, 55, 57, 63, 65, 69, 75, 77, 81, 85, 87, 91}
+	switch rand.Intn(4) {
+	case 0:
+		// Which number in this list is prime? Balance target across all 4 sorted ranks (0..3).
+		rank := rand.Intn(4)
+		nonPrimes := append([]int{1}, oddComps...)
+		var pVal int
+		var below, above []int
+		for guard := 0; guard < 120; guard++ {
+			pVal = allPrimes[2+rand.Intn(len(allPrimes)-2)] // 5..73
+			below, above = below[:0], above[:0]
+			for _, np := range nonPrimes {
+				if np < pVal {
+					below = append(below, np)
+				} else if np > pVal {
+					above = append(above, np)
+				}
+			}
+			if len(below) >= rank && len(above) >= 3-rank {
+				break
+			}
+		}
+		rand.Shuffle(len(below), func(i, j int) { below[i], below[j] = below[j], below[i] })
+		rand.Shuffle(len(above), func(i, j int) { above[i], above[j] = above[j], above[i] })
+		dVals := append(append([]int{}, below[:rank]...), above[:3-rank]...)
+		all4 := append([]int{pVal}, dVals...)
+		sort.Ints(all4)
+		_, pNote := g4ExplainPrimeOrComposite(pVal)
+		_, d0Note := g4ExplainPrimeOrComposite(dVals[0])
+		_, d1Note := g4ExplainPrimeOrComposite(dVals[1])
+		_, d2Note := g4ExplainPrimeOrComposite(dVals[2])
+		return makeG4ArithChoice(kp, g4ArithChoice{
+			stem:        fmt.Sprintf("Which number in this list is prime: %d, %d, %d or %d?", all4[0], all4[1], all4[2], all4[3]),
+			correct:     strconv.Itoa(pVal),
+			distractors: [3]string{strconv.Itoa(dVals[0]), strconv.Itoa(dVals[1]), strconv.Itoa(dVals[2])},
+			explanation: fmt.Sprintf("%s %s %s %s", pNote, d0Note, d1Note, d2Note),
+		})
+	case 1:
+		// Which list contains ONLY prime numbers? Four equal-format 3-number lists.
+		ps := append([]int(nil), allPrimes[:16]...)
+		rand.Shuffle(len(ps), func(i, j int) { ps[i], ps[j] = ps[j], ps[i] })
+		cList := []int{ps[0], ps[1], ps[2]}
+		sort.Ints(cList)
+		oc := append([]int(nil), oddComps[:12]...)
+		rand.Shuffle(len(oc), func(i, j int) { oc[i], oc[j] = oc[j], oc[i] })
+		d1 := []int{1, ps[3], ps[4]}
+		d2 := []int{ps[5], oc[0], ps[6]}
+		d3 := []int{ps[7], oc[1], ps[8]}
+		sort.Ints(d1)
+		sort.Ints(d2)
+		sort.Ints(d3)
+		fmt3 := func(s []int) string { return fmt.Sprintf("%d, %d, %d", s[0], s[1], s[2]) }
+		return makeG4ArithChoice(kp, g4ArithChoice{
 			stem:        "Which list contains ONLY prime numbers?",
-			correct:     "2, 11, 19",
-			distractors: [3]string{"1, 3, 5", "2, 9, 17", "5, 11, 21"},
-			explanation: "2, 11 and 19 each have exactly two distinct factors. In the other lists, 1 is neither prime nor composite, 9 = 3 x 3 and 21 = 3 x 7.",
-		},
-		{
-			stem:        "A surveyor writes four sets of whole numbers. Which set contains ONLY prime numbers?",
-			correct:     "7, 23, 31",
-			distractors: [3]string{"1, 7, 11", "7, 21, 31", "17, 27, 37"},
-			explanation: "7, 23 and 31 each have only 1 and themselves as factors. 1 has only one factor, 21 = 3 x 7 and 27 = 3 x 9.",
-		},
-		{
+			correct:     fmt3(cList),
+			distractors: [3]string{fmt3(d1), fmt3(d2), fmt3(d3)},
+			explanation: fmt.Sprintf("%s each have exactly two distinct factors. In the other lists, 1 is neither prime nor composite, and %d and %d are composite.", fmt3(cList), oc[0], oc[1]),
+		})
+	case 2:
+		// Which set contains ZERO prime numbers? Four equal-format 3-number lists (includes 2 as even-prime trap).
+		oc := append([]int(nil), oddComps[:14]...)
+		rand.Shuffle(len(oc), func(i, j int) { oc[i], oc[j] = oc[j], oc[i] })
+		cList := []int{1, oc[0], oc[1]}
+		sort.Ints(cList)
+		pTrap := allPrimes[3+rand.Intn(10)]
+		pTrap2 := allPrimes[3+rand.Intn(10)]
+		for pTrap2 == pTrap {
+			pTrap2 = allPrimes[3+rand.Intn(10)]
+		}
+		d1 := []int{2, oc[2], oc[3]}
+		d2 := []int{1, pTrap, oc[4]}
+		d3 := []int{oc[5], pTrap2, oc[6]}
+		sort.Ints(d1)
+		sort.Ints(d2)
+		sort.Ints(d3)
+		fmt3 := func(s []int) string { return fmt.Sprintf("%d, %d, %d", s[0], s[1], s[2]) }
+		return makeG4ArithChoice(kp, g4ArithChoice{
 			stem:        "Which set contains ZERO prime numbers?",
-			correct:     "1, 9, 25",
-			distractors: [3]string{"2, 9, 25", "1, 19, 25", "4, 11, 25"},
-			explanation: "1 is neither prime nor composite, 9 = 3 x 3 and 25 = 5 x 5, so 1, 9, 25 has zero primes. In the other sets, 2, 19 and 11 are prime.",
-		},
-		{
-			stem:        "Which number in this list is prime: 1, 27, 33 or 37?",
-			correct:     "37",
-			distractors: [3]string{"1", "27", "33"},
-			explanation: "37 has only 1 and 37 as factors. 1 has only one factor (neither prime nor composite), 27 = 3 x 9 and 33 = 3 x 11.",
-		},
-		{
-			stem:        "Why is 27 NOT a prime number even though it is odd?",
-			correct:     "Because 27 = 3 x 9, so it has four factors",
-			distractors: [3]string{"Because 27 is larger than 20", "Because 27 ends in 7", "Actually 27 IS prime because all odd numbers are prime"},
-			explanation: "Being odd does not guarantee a number is prime. Because 27 = 3 x 9, it has four factors and is composite.",
-		},
-		{
-			stem:        "Why is 51 NOT a prime number?",
-			correct:     "Because 51 = 3 x 17, so it has four factors",
-			distractors: [3]string{"Because 51 ends in 1", "Because no number above 50 is prime", "Actually 51 IS prime because 2 and 5 do not divide it"},
-			explanation: "Break 51 into friendly multiples of 3: 30 + 21 = 3 x 10 + 3 x 7 = 3 x 17. Having factors 1, 3, 17 and 51 makes 51 composite.",
-		},
+			correct:     fmt3(cList),
+			distractors: [3]string{fmt3(d1), fmt3(d2), fmt3(d3)},
+			explanation: fmt.Sprintf("1 is neither prime nor composite, and %d and %d are composite, so %s has zero primes. In the other sets, 2, %d and %d are prime.", oc[0], oc[1], fmt3(cList), pTrap, pTrap2),
+		})
+	default:
+		// Why is N NOT a prime number? Parallel equal-length factorization proofs (must check multiplication).
+		type oddFact struct {
+			n, a, b  int
+			f1a, f1b int
+			f2a, f2b int
+		}
+		pool := []oddFact{
+			{21, 3, 7, 4, 5, 2, 11},
+			{27, 3, 9, 4, 7, 6, 4},
+			{33, 3, 11, 4, 8, 5, 7},
+			{35, 5, 7, 4, 9, 3, 12},
+			{39, 3, 13, 4, 9, 5, 8},
+			{45, 5, 9, 6, 7, 4, 11},
+			{49, 7, 7, 6, 8, 5, 9},
+			{51, 3, 17, 7, 7, 6, 8},
+			{55, 5, 11, 7, 8, 6, 9},
+			{57, 3, 19, 7, 8, 6, 9},
+			{63, 7, 9, 6, 11, 5, 12},
+			{65, 5, 13, 7, 9, 8, 8},
+			{69, 3, 23, 7, 10, 8, 9},
+			{77, 7, 11, 8, 9, 6, 13},
+			{81, 9, 9, 7, 11, 8, 10},
+			{85, 5, 17, 7, 12, 9, 9},
+			{87, 3, 29, 7, 12, 8, 11},
+			{91, 7, 13, 8, 11, 9, 10},
+		}
+		it := pool[rand.Intn(len(pool))]
+		return makeG4ArithChoice(kp, g4ArithChoice{
+			stem:    fmt.Sprintf("Why is %d NOT a prime number even though it is odd?", it.n),
+			correct: fmt.Sprintf("Because %d = %d x %d, giving more than two factors", it.n, it.a, it.b),
+			distractors: [3]string{
+				fmt.Sprintf("Because %d = %d x %d, giving more than two factors", it.n, it.f1a, it.f1b),
+				fmt.Sprintf("Because %d = %d x %d, giving more than two factors", it.n, it.f2a, it.f2b),
+				fmt.Sprintf("Because %d has only the two factors 1 and %d", it.n, it.n),
+			},
+			explanation: fmt.Sprintf("Check the multiplication: %d x %d = %d, so %d has factors beyond 1 and itself and is composite.", it.a, it.b, it.n, it.n),
+		})
 	}
-	return makeG4ArithChoice(kp, items[rand.Intn(len(items))])
 }
 
 // grade4CompositeProblem serves Grade 4 (4.OA.4) composite identification split
@@ -605,45 +778,171 @@ func grade4CompositeProblem(kp int) generator.Problem {
 			fmt.Sprintf("A composite number has more than 2 factors (it splits into a x b with both > 1). %s Total composite numbers: %d.", strings.Join(notes, " "), wantComps))
 	}
 
-	items := []g4ArithChoice{
-		{
-			stem:        "35 is not divisible by 2 or 3. Is 35 prime or composite?",
-			correct:     "Composite, because 35 = 5 x 7",
-			distractors: [3]string{"Composite, because every number larger than 30 is composite", "Prime, because neither 2 nor 3 divides it", "Prime, because it is an odd number"},
-			explanation: "Always keep checking past 2 and 3. Because 35 = 5 x 7, it has four factors (1, 5, 7 and 35), so it is composite.",
-		},
-		{
-			stem:        "77 is not divisible by 2, 3 or 5. Is 77 prime or composite?",
-			correct:     "Composite, because 77 = 7 x 11",
-			distractors: [3]string{"Composite, because both digits are equal", "Prime, because 2, 3 and 5 all fail", "Prime, because 7 is a prime digit"},
-			explanation: "Checking only 2, 3 and 5 is not enough for numbers past 48. Testing 7 reveals 77 = 7 x 11, so 77 is composite.",
-		},
-		{
-			stem:        "57 is odd and does not end in 5. Is 57 prime or composite?",
-			correct:     "Composite, because 57 = 30 + 27 = 3 x 19",
-			distractors: [3]string{"Composite, because every number ending in 7 is composite", "Prime, because it is odd and does not end in 5", "Prime, because 7 does not divide 57"},
-			explanation: "Split 57 into friendly multiples of 3: 30 + 27 = 3 x 10 + 3 x 9 = 3 x 19, proving 57 has four factors and is composite.",
-		},
-		{
-			stem:        "37 is not divisible by 2, 3 or 5, and 7 x 7 = 49 is larger than 37. What does that prove?",
-			correct:     "37 is prime, with only the factors 1 and 37",
-			distractors: [3]string{"37 is prime only because it ends in 7", "37 is composite because 7 x 7 is larger", "37 is composite until tested against 11 and 13"},
-			explanation: "If 37 had any factor pair other than 1 x 37, the smaller factor would be 6 or less. Since 2, 3 and 5 all fail, 37 is prime.",
-		},
-		{
+	// KP 2: parameterized 4-mode generator (>150 distinct stems, balanced ranks
+	// and balanced prime/composite verdicts so size and length shortcuts fail).
+	allPrimes := []int{2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53, 59, 61, 67, 71, 73, 79, 83, 89, 97}
+	oddComps := []int{9, 15, 21, 25, 27, 33, 35, 39, 45, 49, 51, 55, 57, 63, 65, 69, 75, 77, 81, 85, 87, 91}
+	switch rand.Intn(4) {
+	case 0:
+		// Which number in this list is composite? Balance composite across all 4 sorted ranks (0..3).
+		rank := rand.Intn(4)
+		nonComps := append([]int{1}, allPrimes...)
+		var cVal int
+		var below, above []int
+		for guard := 0; guard < 120; guard++ {
+			cVal = oddComps[rand.Intn(len(oddComps))]
+			below, above = below[:0], above[:0]
+			for _, nc := range nonComps {
+				if nc < cVal {
+					below = append(below, nc)
+				} else if nc > cVal {
+					above = append(above, nc)
+				}
+			}
+			if len(below) >= rank && len(above) >= 3-rank {
+				break
+			}
+		}
+		rand.Shuffle(len(below), func(i, j int) { below[i], below[j] = below[j], below[i] })
+		rand.Shuffle(len(above), func(i, j int) { above[i], above[j] = above[j], above[i] })
+		dVals := append(append([]int{}, below[:rank]...), above[:3-rank]...)
+		all4 := append([]int{cVal}, dVals...)
+		sort.Ints(all4)
+		_, cNote := g4ExplainPrimeOrComposite(cVal)
+		_, d0Note := g4ExplainPrimeOrComposite(dVals[0])
+		_, d1Note := g4ExplainPrimeOrComposite(dVals[1])
+		_, d2Note := g4ExplainPrimeOrComposite(dVals[2])
+		return makeG4ArithChoice(kp, g4ArithChoice{
+			stem:        fmt.Sprintf("Which number in this list is composite: %d, %d, %d or %d?", all4[0], all4[1], all4[2], all4[3]),
+			correct:     strconv.Itoa(cVal),
+			distractors: [3]string{strconv.Itoa(dVals[0]), strconv.Itoa(dVals[1]), strconv.Itoa(dVals[2])},
+			explanation: fmt.Sprintf("%s %s %s %s", cNote, d0Note, d1Note, d2Note),
+		})
+	case 1:
+		// Which list contains ONLY composite numbers? Four equal-format 3-number lists.
+		cs := append([]int(nil), oddComps...)
+		rand.Shuffle(len(cs), func(i, j int) { cs[i], cs[j] = cs[j], cs[i] })
+		cList := []int{cs[0], cs[1], cs[2]}
+		sort.Ints(cList)
+		pTrap := allPrimes[6+rand.Intn(12)]
+		d1 := []int{1, cs[3], cs[4]}
+		d2 := []int{2, cs[5], cs[6]}
+		d3 := []int{cs[7], pTrap, cs[8]}
+		sort.Ints(d1)
+		sort.Ints(d2)
+		sort.Ints(d3)
+		fmt3 := func(s []int) string { return fmt.Sprintf("%d, %d, %d", s[0], s[1], s[2]) }
+		return makeG4ArithChoice(kp, g4ArithChoice{
 			stem:        "Which list contains ONLY composite numbers?",
-			correct:     "25, 33, 51",
-			distractors: [3]string{"1, 25, 33", "25, 31, 51", "2, 25, 33"},
-			explanation: "25 = 5 x 5, 33 = 3 x 11 and 51 = 3 x 17 are all composite. 1 is neither prime nor composite, 31 is prime and 2 is prime.",
-		},
-		{
-			stem:        "Which number in this list is composite: 1, 2, 31 or 63?",
-			correct:     "63",
-			distractors: [3]string{"1", "2", "31"},
-			explanation: "63 = 7 x 9 has more than two factors, so 63 is composite. 1 is neither prime nor composite, and 2 and 31 are prime.",
-		},
+			correct:     fmt3(cList),
+			distractors: [3]string{fmt3(d1), fmt3(d2), fmt3(d3)},
+			explanation: fmt.Sprintf("Every number in %s splits into factors greater than 1. In the other lists, 1 is neither prime nor composite, and 2 and %d are prime.", fmt3(cList), pTrap),
+		})
+	case 2:
+		// Balanced 50% composite / 50% prime: "N is not divisible by 2 or 3. Is N prime or composite?"
+		if rand.Intn(2) == 0 {
+			type compCase struct {
+				n, a, b  int
+				f1a, f1b int
+			}
+			pool := []compCase{
+				{25, 5, 5, 4, 6},
+				{35, 5, 7, 4, 9},
+				{49, 7, 7, 6, 8},
+				{55, 5, 11, 7, 8},
+				{65, 5, 13, 7, 9},
+				{77, 7, 11, 8, 9},
+				{85, 5, 17, 9, 9},
+				{91, 7, 13, 8, 11},
+				{95, 5, 19, 8, 12},
+			}
+			it := pool[rand.Intn(len(pool))]
+			return makeG4ArithChoice(kp, g4ArithChoice{
+				stem:    fmt.Sprintf("%d is not divisible by 2 or 3. Is %d prime or composite?", it.n, it.n),
+				correct: fmt.Sprintf("Composite, because %d = %d x %d", it.n, it.a, it.b),
+				distractors: [3]string{
+					fmt.Sprintf("Composite, because %d = %d x %d", it.n, it.f1a, it.f1b),
+					fmt.Sprintf("Prime, because %d has only 1 and %d", it.n, it.n),
+					fmt.Sprintf("Prime, because 2 and 3 miss %d", it.n),
+				},
+				explanation: fmt.Sprintf("Keep checking factors past 2 and 3: %d = %d x %d, so %d has more than two factors and is composite.", it.n, it.a, it.b, it.n),
+			})
+		}
+		type primeCase struct {
+			n        int
+			f1a, f1b int
+			f2a, f2b int
+		}
+		pool := []primeCase{
+			{29, 4, 7, 3, 9},
+			{31, 4, 8, 5, 6},
+			{37, 5, 7, 4, 9},
+			{41, 6, 7, 5, 8},
+			{43, 6, 7, 5, 9},
+			{47, 6, 8, 5, 9},
+			{53, 7, 7, 6, 9},
+			{59, 7, 8, 6, 10},
+			{61, 7, 9, 6, 10},
+			{67, 7, 9, 8, 8},
+			{71, 7, 10, 8, 9},
+			{73, 8, 9, 7, 10},
+			{79, 8, 10, 7, 11},
+			{83, 9, 9, 7, 12},
+			{89, 9, 10, 8, 11},
+		}
+		it := pool[rand.Intn(len(pool))]
+		return makeG4ArithChoice(kp, g4ArithChoice{
+			stem:    fmt.Sprintf("%d is not divisible by 2 or 3. Is %d prime or composite?", it.n, it.n),
+			correct: fmt.Sprintf("Prime, because %d has only 1 and %d", it.n, it.n),
+			distractors: [3]string{
+				fmt.Sprintf("Composite, because %d = %d x %d", it.n, it.f1a, it.f1b),
+				fmt.Sprintf("Composite, because %d = %d x %d", it.n, it.f2a, it.f2b),
+				fmt.Sprintf("Prime, because every odd number like %d is prime", it.n),
+			},
+			explanation: fmt.Sprintf("Testing primes up to where d x d exceeds %d finds no divisor, so %d has only 1 and %d as factors and is prime.", it.n, it.n, it.n),
+		})
+	default:
+		// Which factor pair proves N is composite? Four equal-format "a x b" choices.
+		type pairCase struct {
+			n, a, b  int
+			d1a, d1b int
+			d2a, d2b int
+			d3a, d3b int
+		}
+		pool := []pairCase{
+			{27, 3, 9, 4, 7, 5, 5, 6, 4},
+			{33, 3, 11, 4, 8, 5, 7, 6, 5},
+			{35, 5, 7, 4, 9, 6, 6, 3, 12},
+			{39, 3, 13, 5, 8, 4, 10, 6, 6},
+			{45, 5, 9, 6, 7, 4, 11, 5, 8},
+			{49, 7, 7, 6, 8, 5, 10, 4, 12},
+			{51, 3, 17, 7, 7, 6, 8, 4, 13},
+			{55, 5, 11, 7, 8, 6, 9, 4, 14},
+			{57, 3, 19, 7, 8, 6, 9, 5, 11},
+			{63, 7, 9, 6, 10, 8, 8, 5, 13},
+			{65, 5, 13, 7, 9, 8, 8, 6, 11},
+			{69, 3, 23, 7, 10, 8, 9, 6, 11},
+			{75, 5, 15, 7, 11, 8, 9, 6, 12},
+			{77, 7, 11, 8, 9, 6, 13, 7, 10},
+			{81, 9, 9, 7, 11, 8, 10, 6, 13},
+			{85, 5, 17, 7, 12, 9, 9, 8, 11},
+			{87, 3, 29, 7, 12, 8, 11, 9, 10},
+			{91, 7, 13, 8, 11, 9, 10, 6, 15},
+			{93, 3, 31, 7, 13, 8, 12, 9, 10},
+			{95, 5, 19, 7, 13, 8, 12, 9, 11},
+		}
+		it := pool[rand.Intn(len(pool))]
+		return makeG4ArithChoice(kp, g4ArithChoice{
+			stem:    fmt.Sprintf("Which factor pair proves that %d is a composite number?", it.n),
+			correct: fmt.Sprintf("%d x %d", it.a, it.b),
+			distractors: [3]string{
+				fmt.Sprintf("%d x %d", it.d1a, it.d1b),
+				fmt.Sprintf("%d x %d", it.d2a, it.d2b),
+				fmt.Sprintf("%d x %d", it.d3a, it.d3b),
+			},
+			explanation: fmt.Sprintf("%d x %d = %d uses two whole numbers greater than 1, proving %d is composite.", it.a, it.b, it.n, it.n),
+		})
 	}
-	return makeG4ArithChoice(kp, items[rand.Intn(len(items))])
 }
 
 // grade4DivisibilityProblem serves Grade 4 divisibility rules split by KP:

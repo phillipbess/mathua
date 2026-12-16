@@ -1006,10 +1006,12 @@ func vc2x2PureSolve(conceptID, rawQuestion string) (string, bool) {
 				}
 				sideClass := ""
 				switch {
-				case strings.Contains(stem, "three equal sides"):
+				case strings.Contains(stem, "three equal"):
 					sideClass = "equilateral"
-				case strings.Contains(stem, "two equal sides"):
+				case strings.Contains(stem, "two equal"):
 					sideClass = "isosceles"
+				case strings.Contains(stem, "three unequal") || strings.Contains(stem, "no equal sides"):
+					sideClass = "scalene"
 				case strings.Contains(stem, "side lengths"):
 					tail := stem[strings.Index(stem, "side lengths"):]
 					nums := vcNativeDigitsRe.FindAllString(tail, -1)
@@ -1032,7 +1034,25 @@ func vc2x2PureSolve(conceptID, rawQuestion string) (string, bool) {
 				}
 			}
 			if strings.Contains(stem, "two right") && strings.Contains(stem, "angles") {
+				if l, ok := pickOpt("no", "never meet"); ok {
+					return l, true
+				}
 				if l, ok := pickOpt("no", "cannot close"); ok {
+					return l, true
+				}
+			}
+			if strings.Contains(stem, "two obtuse angles") {
+				if l, ok := pickOpt("no", "past 180"); ok {
+					return l, true
+				}
+			}
+			if strings.Contains(stem, "can an equilateral triangle ever have a 90-degree") {
+				if l, ok := pickOpt("no", "60-degree"); ok {
+					return l, true
+				}
+			}
+			if strings.Contains(stem, "one 90-degree right angle") && strings.Contains(stem, "other two angles") {
+				if l, ok := pickOpt("acute"); ok {
 					return l, true
 				}
 			}
@@ -1047,43 +1067,69 @@ func vc2x2PureSolve(conceptID, rawQuestion string) (string, bool) {
 				}
 				return "", false
 			}
-			switch {
-			case strings.Contains(stem, "exactly one pair of parallel"):
-				if l, ok := pickOpt("trapezoid"); ok {
-					return l, true
-				}
-			case strings.Contains(stem, "4 equal sides") && strings.Contains(stem, "4 right"):
+			pickExact := func(want string) (string, bool) {
 				for _, om := range vcNativeOptionRe.FindAllStringSubmatch(q, -1) {
-					if strings.ToLower(strings.TrimSpace(om[2])) == "square" {
+					if strings.ToLower(strings.TrimSpace(om[2])) == want {
 						return om[1], true
 					}
 				}
-			case strings.Contains(stem, "still equal") && strings.Contains(stem, "still 90"):
+				return "", false
+			}
+			switch {
+			case strings.Contains(stem, "exactly one pair of parallel") || (strings.Contains(stem, "parallel top and bottom bases") && strings.Contains(stem, "not parallel")):
+				if l, ok := pickExact("trapezoid"); ok {
+					return l, true
+				}
+			case strings.Contains(stem, "4 equal sides") && strings.Contains(stem, "4 right"):
+				if l, ok := pickExact("square"); ok {
+					return l, true
+				}
+			case strings.Contains(stem, "tilt at 45 degrees") || (strings.Contains(stem, "still equal") && strings.Contains(stem, "still 90")):
 				if l, ok := pickOpt("still a square"); ok {
 					return l, true
 				}
 			case strings.Contains(stem, "4 right angles") && strings.Contains(stem, "opposite sides"):
-				if l, ok := pickOpt("rectangle"); ok {
+				if l, ok := pickExact("rectangle"); ok {
 					return l, true
 				}
-			case strings.Contains(stem, "4 equal sides") && strings.Contains(stem, "120"):
-				if l, ok := pickOpt("rhombus"); ok {
+			case strings.Contains(stem, "4 equal sides") && strings.Contains(stem, "opposite sides parallel"):
+				if l, ok := pickExact("rhombus"); ok {
 					return l, true
 				}
 			case strings.Contains(stem, "two pairs of parallel sides") && strings.Contains(stem, "no right angles"):
-				if l, ok := pickOpt("parallelogram"); ok {
+				if l, ok := pickExact("parallelogram"); ok {
 					return l, true
 				}
 			case strings.Contains(stem, "about squares and rectangles"):
 				if l, ok := pickOpt("every square is also a rectangle"); ok {
 					return l, true
 				}
+			case strings.Contains(stem, "about squares and rhombuses"):
+				if l, ok := pickOpt("every square is also a rhombus"); ok {
+					return l, true
+				}
+			case strings.Contains(stem, "about rectangles and parallelograms"):
+				if l, ok := pickOpt("every rectangle is a parallelogram"); ok {
+					return l, true
+				}
+			case strings.Contains(stem, "about rhombuses and parallelograms"):
+				if l, ok := pickOpt("every rhombus is a parallelogram"); ok {
+					return l, true
+				}
 			case strings.Contains(stem, "count as a rhombus"):
-				if l, ok := pickOpt("all four sides of a square have equal length"); ok {
+				if l, ok := pickOpt("all four sides of a square"); ok {
+					return l, true
+				}
+			case strings.Contains(stem, "count as a rectangle"):
+				if l, ok := pickOpt("all four corners of a square are 90"); ok {
 					return l, true
 				}
 			case strings.Contains(stem, "perpendicular adjacent sides"):
-				if l, ok := pickOpt("rectangle"); ok {
+				if l, ok := pickExact("rectangle"); ok {
+					return l, true
+				}
+			case strings.Contains(stem, "always has four equal side lengths"):
+				if l, ok := pickExact("rhombus"); ok {
 					return l, true
 				}
 			case strings.Contains(stem, "shared by every rectangle"):
@@ -1091,15 +1137,66 @@ func vc2x2PureSolve(conceptID, rawQuestion string) (string, bool) {
 					return l, true
 				}
 			case strings.Contains(stem, "is every rectangle also a square"):
-				if l, ok := pickOpt("adjacent sides do not have to be equal"); ok {
+				if l, ok := pickOpt("adjacent sides"); ok {
 					return l, true
 				}
 			case strings.Contains(stem, "is every rhombus also a square"):
 				if l, ok := pickOpt("slanted angles"); ok {
 					return l, true
 				}
-			case strings.Contains(stem, "must its opposite sides still be parallel"):
+			case strings.Contains(stem, "is every parallelogram also a rectangle"):
+				if l, ok := pickOpt("corners need not be 90"); ok {
+					return l, true
+				}
+			case strings.Contains(stem, "is every parallelogram also a rhombus"):
+				if l, ok := pickOpt("adjacent sides"); ok {
+					return l, true
+				}
+			case strings.Contains(stem, "must its opposite sides"):
+				if l, ok := pickOpt("every rhombus has two parallel"); ok {
+					return l, true
+				}
 				if l, ok := pickOpt("belongs to the parallelogram family"); ok {
+					return l, true
+				}
+			case strings.Contains(stem, "both the rectangle family and the rhombus family"):
+				if l, ok := pickExact("square"); ok {
+					return l, true
+				}
+			case strings.Contains(stem, "not every rectangle is a square"):
+				if l, ok := pickOpt("9 cm by 4 cm rectangle"); ok {
+					return l, true
+				}
+			case strings.Contains(stem, "not every rhombus is a square"):
+				if l, ok := pickOpt("60- and 120-degree"); ok {
+					return l, true
+				}
+			case strings.Contains(stem, "not every parallelogram is a rectangle"):
+				if l, ok := pickOpt("70-degree angles"); ok {
+					return l, true
+				}
+			case strings.Contains(stem, "trapezoid differ from a parallelogram"):
+				if l, ok := pickOpt("trapezoid has 1 parallel pair"); ok {
+					return l, true
+				}
+			case strings.Contains(stem, "four 90-degree angles. which name always fits"):
+				if l, ok := pickExact("rectangle"); ok {
+					return l, true
+				}
+			case strings.Contains(stem, "every rectangle") && strings.Contains(stem, "not every rhombus"):
+				if l, ok := pickOpt("four 90-degree right angles"); ok {
+					return l, true
+				}
+			case strings.Contains(stem, "every rhombus") && strings.Contains(stem, "not every rectangle"):
+				if l, ok := pickOpt("four equal side lengths"); ok {
+					return l, true
+				}
+			case strings.Contains(stem, "can a trapezoid have a right angle"):
+				if l, ok := pickOpt("one leg can meet both bases"); ok {
+					return l, true
+				}
+			case strings.Contains(stem, "four equal sides and at least one 90-degree"):
+				if l, ok := pickExact("square"); ok {
 					return l, true
 				}
 			}
@@ -1152,6 +1249,32 @@ func vc2x2PureSolve(conceptID, rawQuestion string) (string, bool) {
 		}
 		if conceptID == "arith.factor.composite" && strings.Contains(low, "is ") && strings.Contains(low, "prime or composite") {
 			if nm := regexp.MustCompile(`is (\d+) prime or composite`).FindStringSubmatch(low); nm != nil {
+				n, _ := strconv.Atoi(nm[1])
+				isP := n >= 2
+				for d := 2; d*d <= n; d++ {
+					if n%d == 0 {
+						isP = false
+						break
+					}
+				}
+				for _, om := range vcNativeOptionRe.FindAllStringSubmatch(q, -1) {
+					ol := strings.ToLower(om[2])
+					if isP {
+						if strings.HasPrefix(strings.TrimSpace(ol), "prime") && strings.Contains(ol, fmt.Sprintf("only 1 and %d", n)) {
+							return om[1], true
+						}
+					} else if fm := regexp.MustCompile(`(\d+)\s*x\s*(\d+)`).FindStringSubmatch(ol); fm != nil {
+						f1, _ := strconv.Atoi(fm[1])
+						f2, _ := strconv.Atoi(fm[2])
+						if f1 > 1 && f2 > 1 && f1*f2 == n {
+							return om[1], true
+						}
+					}
+				}
+			}
+		}
+		if conceptID == "arith.factor.composite" && strings.Contains(low, "factor pair proves") {
+			if nm := regexp.MustCompile(`proves that (\d+) is a composite`).FindStringSubmatch(low); nm != nil {
 				n, _ := strconv.Atoi(nm[1])
 				for _, om := range vcNativeOptionRe.FindAllStringSubmatch(q, -1) {
 					ol := strings.ToLower(om[2])
@@ -1318,7 +1441,7 @@ func vc2x2PureSolve(conceptID, rawQuestion string) (string, bool) {
 					if strings.Contains(ol, wantDeg) &&
 						(strings.Contains(ol, "same measure") || strings.Contains(ol, "still ") ||
 							strings.Contains(ol, "stays ") || strings.Contains(ol, "both corners measure") ||
-							strings.Contains(ol, "remains ")) &&
+							strings.Contains(ol, "both open to") || strings.Contains(ol, "remains ")) &&
 						!strings.Contains(ol, "smaller") && !strings.Contains(ol, "larger") &&
 						!strings.Contains(ol, "shrinks") && !strings.Contains(ol, "doubles") {
 						return om[1], true
@@ -1327,34 +1450,42 @@ func vc2x2PureSolve(conceptID, rawQuestion string) (string, bool) {
 			}
 		}
 		if conceptID == "geo.basic.points_lines" {
+			stemLow := strings.SplitN(low, "\n", 2)[0]
 			for _, om := range vcNativeOptionRe.FindAllStringSubmatch(q, -1) {
 				ol := strings.ToLower(om[2])
-				if (strings.Contains(low, "90-degree") || strings.Contains(low, "square corner")) && strings.Contains(ol, "perpendicular") && !strings.Contains(ol, "not perpendicular") {
+				if (strings.Contains(stemLow, "90-degree") || strings.Contains(stemLow, "square corner") || strings.Contains(stemLow, "sides of a square meet")) && strings.Contains(ol, "perpendicular") && !strings.Contains(ol, "not perpendicular") {
 					return om[1], true
 				}
-				if strings.Contains(low, "are they perpendicular") && !strings.Contains(low, "90") && strings.Contains(ol, "not perpendicular") {
+				if strings.Contains(stemLow, "cross like an x") && !strings.Contains(stemLow, "90-degree") && strings.Contains(ol, "not perpendicular") {
 					return om[1], true
 				}
-				if strings.Contains(low, "tilt slightly toward") && strings.Contains(ol, "extending the lines makes them cross") {
+				if strings.Contains(stemLow, "are they perpendicular") && !strings.Contains(stemLow, "90") && (strings.Contains(ol, "not perpendicular") || strings.Contains(ol, "must form 90-degree")) {
 					return om[1], true
 				}
-				if strings.Contains(low, "rectangular") && strings.Contains(low, "parallel") && strings.Contains(ol, "top edge") && strings.Contains(ol, "bottom edge") {
+				if strings.Contains(stemLow, "tilt") && (strings.Contains(stemLow, "toward") || strings.Contains(stemLow, "closer")) && (strings.Contains(ol, "cross") || strings.Contains(ol, "meet")) && !strings.Contains(ol, "never") {
 					return om[1], true
 				}
-				if strings.Contains(low, "same distance apart") && strings.Contains(low, "never cross") && strings.Contains(ol, "parallel lines") {
+				if strings.Contains(stemLow, "rectangular") && strings.Contains(stemLow, "parallel") && strings.Contains(ol, "top edge") && strings.Contains(ol, "bottom edge") {
+					return om[1], true
+				}
+				if strings.Contains(stemLow, "rectangular") && strings.Contains(stemLow, "perpendicular") && ((strings.Contains(ol, "top edge") || strings.Contains(ol, "bottom edge")) && (strings.Contains(ol, "left edge") || strings.Contains(ol, "right edge"))) {
+					return om[1], true
+				}
+				if (strings.Contains(stemLow, "same distance apart") || strings.Contains(stemLow, "equal distance apart") || strings.Contains(stemLow, "feet apart") || strings.Contains(stemLow, "never meet even when extended") || strings.Contains(stemLow, "never cross when extended")) && strings.Contains(ol, "parallel") {
 					return om[1], true
 				}
 			}
 		}
-		if conceptID == "geo.basic.points_lines" && (strings.Contains(low, "which figure") || strings.Contains(low, "models this")) {
+		if conceptID == "geo.basic.points_lines" && (strings.Contains(low, "which figure") || strings.Contains(low, "which geometric figure") || strings.Contains(low, "which basic geometric figure") || strings.Contains(low, "which of these figures") || strings.Contains(low, "models this")) {
+			stemLow := strings.SplitN(low, "\n", 2)[0]
 			want := ""
-			if strings.Contains(low, "never stops on either side") || strings.Contains(low, "arrows pointing past both") || strings.Contains(low, "forever in both directions") {
+			if strings.Contains(stemLow, "never stops on either side") || strings.Contains(stemLow, "arrows pointing past both") || strings.Contains(stemLow, "forever in both directions") || strings.Contains(stemLow, "forever past both") || strings.Contains(stemLow, "arrowheads on both") || strings.Contains(stemLow, "0 endpoints") || strings.Contains(stemLow, "in either direction") {
 				want = "line"
-			} else if strings.Contains(low, "without stopping") || strings.Contains(low, "one endpoint") {
+			} else if strings.Contains(stemLow, "without stopping") || strings.Contains(stemLow, "one endpoint") || strings.Contains(stemLow, "one direction") || strings.Contains(stemLow, "arrow only past") || strings.Contains(stemLow, "without ending") || strings.Contains(stemLow, "arrow at one end") {
 				want = "ray"
-			} else if strings.Contains(low, "starts at") && strings.Contains(low, "ends at") {
+			} else if (strings.Contains(stemLow, "starts at") && strings.Contains(stemLow, "ends at")) || strings.Contains(stemLow, "stops at both") || strings.Contains(stemLow, "connects corner") || (strings.Contains(stemLow, "begins at") && strings.Contains(stemLow, "stops at")) || strings.Contains(stemLow, "without sticking out past either") || strings.Contains(stemLow, "definite length") {
 				want = "line segment"
-			} else if strings.Contains(low, "exact location") || strings.Contains(low, "single spot") {
+			} else if strings.Contains(stemLow, "exact location") || strings.Contains(stemLow, "single spot") || strings.Contains(stemLow, "exact corner") || strings.Contains(stemLow, "exact center") || strings.Contains(stemLow, "labeled vertex") || strings.Contains(stemLow, "zero length") {
 				want = "point"
 			}
 			if want != "" {
@@ -1422,7 +1553,9 @@ func vc2x2PureSolve(conceptID, rawQuestion string) (string, bool) {
 			for _, om := range vcNativeOptionRe.FindAllStringSubmatch(q, -1) {
 				ol := strings.ToLower(om[2])
 				if (strings.Contains(ol, "beam has 1 endpoint") && strings.Contains(ol, "plank has 2 endpoints")) ||
-					(strings.Contains(ol, "ray has 1 endpoint") && strings.Contains(ol, "line segment has 2 endpoints")) {
+					(strings.Contains(ol, "ray has 1 endpoint") && strings.Contains(ol, "segment has 2 endpoints")) ||
+					(strings.Contains(ol, "line has 0 endpoints") && strings.Contains(ol, "ray has 1 endpoint")) ||
+					(strings.Contains(ol, "line has 0 endpoints") && strings.Contains(ol, "segment has 2 endpoints")) {
 					return om[1], true
 				}
 			}
@@ -1572,10 +1705,13 @@ func vc2x2PureSolve(conceptID, rawQuestion string) (string, bool) {
 					return l, true
 				}
 			case strings.Contains(stem, "rhombus") && !strings.Contains(stem, "neither a rectangle"):
-				if l, ok := pickSym("diagonal connecting two opposite corners"); ok {
+				if l, ok := pickSym("diagonal"); ok {
 					return l, true
 				}
 			case strings.Contains(stem, "exactly two equal sides"):
+				if l, ok := pickSym("corner between"); ok {
+					return l, true
+				}
 				if l, ok := pickSym("between the two"); ok {
 					return l, true
 				}
@@ -1584,10 +1720,13 @@ func vc2x2PureSolve(conceptID, rawQuestion string) (string, bool) {
 					return l, true
 				}
 			case strings.Contains(stem, "capital letter t"):
-				if l, ok := pickSym("center of the stem to the midpoint of the crossbar"); ok {
+				if l, ok := pickSym("center of the stem", "crossbar"); ok {
 					return l, true
 				}
 			case strings.Contains(stem, "capital letter v"):
+				if l, ok := pickSym("halfway between the two arms"); ok {
+					return l, true
+				}
 				if l, ok := pickSym("point between its arms"); ok {
 					return l, true
 				}
@@ -1600,22 +1739,34 @@ func vc2x2PureSolve(conceptID, rawQuestion string) (string, bool) {
 					return l, true
 				}
 			case strings.Contains(stem, "capital letter y"):
-				if l, ok := pickSym("along the stem and halfway"); ok {
+				if l, ok := pickSym("along the stem", "halfway"); ok {
 					return l, true
 				}
 			case strings.Contains(stem, "capital letter c"):
+				if l, ok := pickSym("back curve midpoint"); ok {
+					return l, true
+				}
 				if l, ok := pickSym("midpoint of the curved back"); ok {
 					return l, true
 				}
 			case strings.Contains(stem, "capital letter d"):
+				if l, ok := pickSym("spine midpoint"); ok {
+					return l, true
+				}
 				if l, ok := pickSym("midpoint of the straight spine"); ok {
 					return l, true
 				}
 			case strings.Contains(stem, "capital letter e"):
+				if l, ok := pickSym("middle bar"); ok {
+					return l, true
+				}
 				if l, ok := pickSym("along the center bar"); ok {
 					return l, true
 				}
 			case strings.Contains(stem, "capital letter u"):
+				if l, ok := pickSym("curve midpoint"); ok {
+					return l, true
+				}
 				if l, ok := pickSym("midpoint of the curved bend"); ok {
 					return l, true
 				}
@@ -1624,11 +1775,13 @@ func vc2x2PureSolve(conceptID, rawQuestion string) (string, bool) {
 			switch {
 			case strings.Contains(low, "equilateral triangle"):
 				return "3", true
+			case strings.Contains(low, "plus sign") || strings.Contains(low, "four-leaf clover"):
+				return "4", true
 			case strings.Contains(low, "square") && !strings.Contains(low, "non-square"):
 				return "4", true
-			case strings.Contains(low, "regular pentagon"):
+			case strings.Contains(low, "regular pentagon") || strings.Contains(low, "five-pointed star"):
 				return "5", true
-			case strings.Contains(low, "regular hexagon"):
+			case strings.Contains(low, "regular hexagon") || strings.Contains(low, "six-pointed star"):
 				return "6", true
 			case strings.Contains(low, "regular heptagon"):
 				return "7", true
@@ -1642,17 +1795,17 @@ func vc2x2PureSolve(conceptID, rawQuestion string) (string, bool) {
 				return "11", true
 			case strings.Contains(low, "regular dodecagon"):
 				return "12", true
-			case strings.Contains(low, "non-square rectangle") || strings.Contains(low, "non-square rhombus"):
+			case strings.Contains(low, "non-square rectangle") || strings.Contains(low, "non-square rhombus") || strings.Contains(low, "bowtie outline") || strings.Contains(low, "stadium shape") || strings.Contains(low, "oval outline"):
 				return "2", true
-			case strings.Contains(low, "isosceles triangle") || strings.Contains(low, "isosceles trapezoid") || strings.Contains(low, "kite"):
+			case strings.Contains(low, "isosceles triangle") || strings.Contains(low, "isosceles trapezoid") || strings.Contains(low, "kite") || strings.Contains(low, "semicircle") || strings.Contains(low, "arrow sign") || strings.Contains(low, "heart outline") || strings.Contains(low, "crescent moon") || strings.Contains(low, "teardrop outline"):
 				return "1", true
-			case strings.Contains(low, "scalene triangle") || strings.Contains(low, "parallelogram"):
+			case strings.Contains(low, "scalene triangle") || strings.Contains(low, "parallelogram") || strings.Contains(low, "pinwheel outline"):
 				return "0", true
 			case strings.Contains(low, "letter h") || strings.Contains(low, "letter i") || strings.Contains(low, "letter x") || strings.Contains(low, "letter o"):
 				return "2", true
-			case strings.Contains(low, "letter a") || strings.Contains(low, "letter b") || strings.Contains(low, "letter c") || strings.Contains(low, "letter d") || strings.Contains(low, "letter e") || strings.Contains(low, "letter m") || strings.Contains(low, "letter t") || strings.Contains(low, "letter u") || strings.Contains(low, "letter v") || strings.Contains(low, "letter w") || strings.Contains(low, "letter y"):
+			case strings.Contains(low, "letter a") || strings.Contains(low, "letter b") || strings.Contains(low, "letter c") || strings.Contains(low, "letter d") || strings.Contains(low, "letter e") || strings.Contains(low, "letter k") || strings.Contains(low, "letter m") || strings.Contains(low, "letter t") || strings.Contains(low, "letter u") || strings.Contains(low, "letter v") || strings.Contains(low, "letter w") || strings.Contains(low, "letter y"):
 				return "1", true
-			case strings.Contains(low, "letter n") || strings.Contains(low, "letter z") || strings.Contains(low, "letter f") || strings.Contains(low, "letter s") || strings.Contains(low, "letter p") || strings.Contains(low, "letter r") || strings.Contains(low, "letter l") || strings.Contains(low, "letter j") || strings.Contains(low, "letter g"):
+			case strings.Contains(low, "letter n") || strings.Contains(low, "letter z") || strings.Contains(low, "letter f") || strings.Contains(low, "letter s") || strings.Contains(low, "letter p") || strings.Contains(low, "letter q") || strings.Contains(low, "letter r") || strings.Contains(low, "letter l") || strings.Contains(low, "letter j") || strings.Contains(low, "letter g"):
 				return "0", true
 			}
 		}
@@ -2229,23 +2382,23 @@ type vc2x2Config struct {
 }
 
 type vc2x2LearnerMetrics struct {
-	Alias                       string         `json:"alias"`
-	Profile                     string         `json:"profile"`
-	Incomplete                  bool           `json:"incomplete"`
-	DiagProbes                  int            `json:"diag_probes"`
-	PostDiagItems               int            `json:"post_diag_items"`
-	TotalSubmittedItems         int            `json:"total_submitted_items"`
-	EarnedXP                    int            `json:"earned_xp"`
-	SubByDay                    []int          `json:"submissions_by_day"`
-	LessonsCompleted            int            `json:"lessons_completed"`
-	QuizzesCompleted            int            `json:"quizzes_completed"`
-	ReviewsCompleted            int            `json:"reviews_completed"`
-	PostHolidayLessonsCompleted int            `json:"post_holiday_lessons_completed,omitempty"`
-	PostHolidayReviewsCompleted int            `json:"post_holiday_reviews_completed,omitempty"`
-	CarelessSlipsTriggered      int            `json:"careless_slips_triggered,omitempty"`
-	IndependentChecks           int            `json:"independent_checks_total"`
-	UnseenCorrectIndChecks      int            `json:"unseen_correct_ind_checks"`
-	RepeatedPromptIndChecks     int            `json:"repeated_prompt_ind_checks"`
+	Alias                         string         `json:"alias"`
+	Profile                       string         `json:"profile"`
+	Incomplete                    bool           `json:"incomplete"`
+	DiagProbes                    int            `json:"diag_probes"`
+	PostDiagItems                 int            `json:"post_diag_items"`
+	TotalSubmittedItems           int            `json:"total_submitted_items"`
+	EarnedXP                      int            `json:"earned_xp"`
+	SubByDay                      []int          `json:"submissions_by_day"`
+	LessonsCompleted              int            `json:"lessons_completed"`
+	QuizzesCompleted              int            `json:"quizzes_completed"`
+	ReviewsCompleted              int            `json:"reviews_completed"`
+	PostHolidayLessonsCompleted   int            `json:"post_holiday_lessons_completed,omitempty"`
+	PostHolidayReviewsCompleted   int            `json:"post_holiday_reviews_completed,omitempty"`
+	CarelessSlipsTriggered        int            `json:"careless_slips_triggered,omitempty"`
+	IndependentChecks             int            `json:"independent_checks_total"`
+	UnseenCorrectIndChecks        int            `json:"unseen_correct_ind_checks"`
+	RepeatedPromptIndChecks       int            `json:"repeated_prompt_ind_checks"`
 	FirstUsefulTask               string         `json:"first_useful_task,omitempty"`
 	FirstIndDay                   int            `json:"first_ind_day"`
 	FirstIndItem                  int            `json:"first_ind_item"`
@@ -2253,24 +2406,24 @@ type vc2x2LearnerMetrics struct {
 	ConsecutiveRepeatAfterPerfect int            `json:"consecutive_repeat_after_perfect"`
 	RepeatedConcepts              map[string]int `json:"repeat_after_perfect_by_concept"`
 	WeaknessErrorCounts           map[string]int `json:"weakness_error_counts,omitempty"`
-	KnownMaterialItems          int            `json:"known_material_items"`
-	WeaknessesInstructed        []string       `json:"weaknesses_instructed"`
-	WeaknessesUnreached         []string       `json:"weaknesses_unreached"`
-	UnseenCorrectAfterInst      int            `json:"unseen_correct_ind_after_instruction"`
-	TargetSkillUnseenIndChecks  map[string]int `json:"target_skill_unseen_ind_checks"`
-	MasteredConceptsCount       int            `json:"mastered_concepts_count"`
-	UnsupportedCount            int            `json:"unsupported_count"`
-	UnsupportedPrompts          []string       `json:"unsupported_prompts,omitempty"`
-	Detours                     []string       `json:"detours"`
-	ReportReopenExactParity     bool           `json:"report_reopen_exact_parity"`
-	ReportNextConsistent        bool           `json:"report_next_consistent"`
-	ReportZeroInflatedStatus    bool           `json:"report_zero_inflated_status"`
-	DemonstratedOrRetainedCount int            `json:"demonstrated_or_retained_count"`
-	RetainedCount               int            `json:"retained_count"`
-	ReportedDemonstrated        []string       `json:"reported_demonstrated_topics"`
-	ReportedRetained            []string       `json:"reported_retained_topics"`
-	MaxReviewDueDays            float64        `json:"max_review_due_days"`
-	WeeklyNext                  string         `json:"weekly_next"`
+	KnownMaterialItems            int            `json:"known_material_items"`
+	WeaknessesInstructed          []string       `json:"weaknesses_instructed"`
+	WeaknessesUnreached           []string       `json:"weaknesses_unreached"`
+	UnseenCorrectAfterInst        int            `json:"unseen_correct_ind_after_instruction"`
+	TargetSkillUnseenIndChecks    map[string]int `json:"target_skill_unseen_ind_checks"`
+	MasteredConceptsCount         int            `json:"mastered_concepts_count"`
+	UnsupportedCount              int            `json:"unsupported_count"`
+	UnsupportedPrompts            []string       `json:"unsupported_prompts,omitempty"`
+	Detours                       []string       `json:"detours"`
+	ReportReopenExactParity       bool           `json:"report_reopen_exact_parity"`
+	ReportNextConsistent          bool           `json:"report_next_consistent"`
+	ReportZeroInflatedStatus      bool           `json:"report_zero_inflated_status"`
+	DemonstratedOrRetainedCount   int            `json:"demonstrated_or_retained_count"`
+	RetainedCount                 int            `json:"retained_count"`
+	ReportedDemonstrated          []string       `json:"reported_demonstrated_topics"`
+	ReportedRetained              []string       `json:"reported_retained_topics"`
+	MaxReviewDueDays              float64        `json:"max_review_due_days"`
+	WeeklyNext                    string         `json:"weekly_next"`
 }
 
 type vc2x2ExperimentResult struct {
@@ -3175,23 +3328,23 @@ func runVC2x2Experiment(t *testing.T, cfg vc2x2Config, outDir string) vc2x2Exper
 		sort.Strings(detList)
 
 		metrics[idx] = vc2x2LearnerMetrics{
-			Alias:                       sp.alias,
-			Profile:                     sp.profile,
-			Incomplete:                  unsupportedCount[idx] > 0,
-			DiagProbes:                  diagProbes[idx],
-			PostDiagItems:               totalPostDiagItems[idx],
-			TotalSubmittedItems:         diagProbes[idx] + totalPostDiagItems[idx],
-			EarnedXP:                    xp,
-			SubByDay:                    subByDay[idx],
-			LessonsCompleted:            lessonsCompleted[idx],
-			QuizzesCompleted:            quizzesCompleted[idx],
-			ReviewsCompleted:            reviewsCompleted[idx],
-			PostHolidayLessonsCompleted: postHolidayLessons[idx],
-			PostHolidayReviewsCompleted: postHolidayReviews[idx],
-			CarelessSlipsTriggered:      carelessSlipsTriggered[idx],
-			IndependentChecks:           indChecks[idx],
-			UnseenCorrectIndChecks:      unseenCorrectInd[idx],
-			RepeatedPromptIndChecks:     repeatedPromptInd[idx],
+			Alias:                         sp.alias,
+			Profile:                       sp.profile,
+			Incomplete:                    unsupportedCount[idx] > 0,
+			DiagProbes:                    diagProbes[idx],
+			PostDiagItems:                 totalPostDiagItems[idx],
+			TotalSubmittedItems:           diagProbes[idx] + totalPostDiagItems[idx],
+			EarnedXP:                      xp,
+			SubByDay:                      subByDay[idx],
+			LessonsCompleted:              lessonsCompleted[idx],
+			QuizzesCompleted:              quizzesCompleted[idx],
+			ReviewsCompleted:              reviewsCompleted[idx],
+			PostHolidayLessonsCompleted:   postHolidayLessons[idx],
+			PostHolidayReviewsCompleted:   postHolidayReviews[idx],
+			CarelessSlipsTriggered:        carelessSlipsTriggered[idx],
+			IndependentChecks:             indChecks[idx],
+			UnseenCorrectIndChecks:        unseenCorrectInd[idx],
+			RepeatedPromptIndChecks:       repeatedPromptInd[idx],
 			FirstUsefulTask:               firstUsefulTask[idx],
 			FirstIndDay:                   firstIndDay[idx],
 			FirstIndItem:                  firstIndItem[idx],
@@ -3199,24 +3352,24 @@ func runVC2x2Experiment(t *testing.T, cfg vc2x2Config, outDir string) vc2x2Exper
 			ConsecutiveRepeatAfterPerfect: consecutiveRepeatAfterPerfect[idx],
 			RepeatedConcepts:              repeatedByConcept[idx],
 			WeaknessErrorCounts:           missCounts[idx],
-			KnownMaterialItems:          knownMaterialItems[idx],
-			WeaknessesInstructed:        weakInst,
-			WeaknessesUnreached:         weakUnreach,
-			UnseenCorrectAfterInst:      unseenCorrectAfterInst[idx],
-			TargetSkillUnseenIndChecks:  targetSkillUnseenInd[idx],
-			MasteredConceptsCount:       masteredCount,
-			UnsupportedCount:            unsupportedCount[idx],
-			UnsupportedPrompts:          unsupportedPrompts[idx],
-			Detours:                     detList,
-			ReportReopenExactParity:     reopenExactParity,
-			ReportNextConsistent:        nextConsistent,
-			ReportZeroInflatedStatus:    zeroInflated,
-			DemonstratedOrRetainedCount: len(demoTopics),
-			RetainedCount:               len(retainedTopics),
-			ReportedDemonstrated:        demoTopics,
-			ReportedRetained:            retainedTopics,
-			MaxReviewDueDays:            maxDueDays,
-			WeeklyNext:                  wnext,
+			KnownMaterialItems:            knownMaterialItems[idx],
+			WeaknessesInstructed:          weakInst,
+			WeaknessesUnreached:           weakUnreach,
+			UnseenCorrectAfterInst:        unseenCorrectAfterInst[idx],
+			TargetSkillUnseenIndChecks:    targetSkillUnseenInd[idx],
+			MasteredConceptsCount:         masteredCount,
+			UnsupportedCount:              unsupportedCount[idx],
+			UnsupportedPrompts:            unsupportedPrompts[idx],
+			Detours:                       detList,
+			ReportReopenExactParity:       reopenExactParity,
+			ReportNextConsistent:          nextConsistent,
+			ReportZeroInflatedStatus:      zeroInflated,
+			DemonstratedOrRetainedCount:   len(demoTopics),
+			RetainedCount:                 len(retainedTopics),
+			ReportedDemonstrated:          demoTopics,
+			ReportedRetained:              retainedTopics,
+			MaxReviewDueDays:              maxDueDays,
+			WeeklyNext:                    wnext,
 		}
 	}
 
@@ -3862,6 +4015,10 @@ func TestGrade4VCPureSolveUpperGrade4Exhaustive(t *testing.T) {
 		{"arith.dec.compare", []int{0, 1, 2}, grader.GradingComparison},
 		{"geo.quad.perimeter", []int{0, 1}, grader.GradingNumeric},
 		{"geo.quad.area", []int{0, 1, 2}, grader.GradingNumeric},
+		{"geo.basic.points_lines", []int{0, 1, 2}, grader.GradingMultipleChoice},
+		{"geo.basic.angles", []int{0, 1, 2}, grader.GradingMultipleChoice},
+		{"geo.quad.types", []int{0, 1, 2}, grader.GradingMultipleChoice},
+		{"geo.triangle.types", []int{0, 1, 2}, grader.GradingMultipleChoice},
 		{"geo.transform.symmetry", []int{0, 1, 2}, grader.GradingMultipleChoice},
 		{"frac.mixed.convert", []int{0, 1, 2}, grader.GradingNumeric},
 		{"arith.div.remainder", []int{0, 1}, grader.GradingNumeric},
@@ -3869,6 +4026,13 @@ func TestGrade4VCPureSolveUpperGrade4Exhaustive(t *testing.T) {
 		{"arith.div.partial_quotients", []int{0, 1, 2, 3}, grader.GradingNumeric},
 		{"arith.div.long", []int{0, 1, 2, 4}, grader.GradingNumeric},
 		{"arith.ops.fact_families", []int{0, 1, 2}, grader.GradingNumeric},
+		{"arith.factor.multiple", []int{0, 1, 2}, grader.GradingMultipleChoice},
+		{"arith.factor.prime", []int{0, 1, 2}, grader.GradingMultipleChoice},
+		{"arith.factor.composite", []int{0, 1, 2}, grader.GradingMultipleChoice},
+		{"arith.order_ops.basic", []int{0, 1, 2}, grader.GradingNumeric},
+		{"arith.place.tens", []int{0, 1, 2}, grader.GradingNumeric},
+		{"arith.time.elapsed", []int{0, 1, 2}, grader.GradingNumeric},
+		{"arith.div.concept", []int{0, 1, 2}, grader.GradingNumeric},
 		{"arith.money.change", []int{0, 1, 2}, grader.GradingNumeric},
 	}
 	for _, tc := range cases {
@@ -3888,7 +4052,8 @@ func TestGrade4VCPureSolveUpperGrade4Exhaustive(t *testing.T) {
 				if strings.Contains(q.Question, "\nA)") || strings.Contains(q.Question, "\n\nA)") {
 					gt = grader.GradingMultipleChoice
 					// Map MC letter ("A".."D") to option text when generator stores text as Answer (matching engine.GradeAnswerForQuestion).
-					if len(ans) == 1 && len(q.Answer) > 1 {
+					upperAns := strings.ToUpper(strings.TrimSpace(q.Answer))
+					if len(ans) == 1 && upperAns != "A" && upperAns != "B" && upperAns != "C" && upperAns != "D" {
 						for _, om := range vcNativeOptionRe.FindAllStringSubmatch(q.Question, -1) {
 							if strings.EqualFold(om[1], ans) {
 								gradeAns = strings.TrimSpace(om[2])

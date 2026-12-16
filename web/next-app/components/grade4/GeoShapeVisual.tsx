@@ -12,6 +12,22 @@ type GeoFigure =
   | { kind: 'trapezoid'; showParallel?: boolean }
   | { kind: 'isosceles_triangle'; leg?: number; base?: number }
   | { kind: 'scalene_triangle' }
+  | { kind: 'exact_triangle'; angles?: [number, number, number]; sides?: [number, number, number]; rotatedLeft?: boolean }
+  | { kind: 'angle_turn'; deg: number }
+  | { kind: 'plus_sign' }
+  | { kind: 'five_star' }
+  | { kind: 'six_star' }
+  | { kind: 'semicircle' }
+  | { kind: 'arrow_right' }
+  | { kind: 'heart' }
+  | { kind: 'clover4' }
+  | { kind: 'crescent' }
+  | { kind: 'bowtie' }
+  | { kind: 'stadium' }
+  | { kind: 'teardrop' }
+  | { kind: 'oval' }
+  | { kind: 'pinwheel' }
+  | { kind: 'right_isosceles' }
   | { kind: 'kite' }
   | { kind: 'letter'; ch: string }
 
@@ -68,6 +84,20 @@ function parseSymmetryFigure(question: string): GeoFigure | null {
   }
   if (low.includes('trapezoid')) return { kind: 'trapezoid' }
   if (low.includes('kite')) return { kind: 'kite' }
+  if (low.includes('plus sign')) return { kind: 'plus_sign' }
+  if (low.includes('five-pointed star')) return { kind: 'five_star' }
+  if (low.includes('six-pointed star')) return { kind: 'six_star' }
+  if (low.includes('semicircle') && !low.includes('stadium')) return { kind: 'semicircle' }
+  if (low.includes('arrow sign')) return { kind: 'arrow_right' }
+  if (low.includes('heart outline')) return { kind: 'heart' }
+  if (low.includes('four-leaf clover')) return { kind: 'clover4' }
+  if (low.includes('crescent moon')) return { kind: 'crescent' }
+  if (low.includes('bowtie outline')) return { kind: 'bowtie' }
+  if (low.includes('stadium shape')) return { kind: 'stadium' }
+  if (low.includes('teardrop outline')) return { kind: 'teardrop' }
+  if (low.includes('oval outline')) return { kind: 'oval' }
+  if (low.includes('pinwheel outline')) return { kind: 'pinwheel' }
+  if (low.includes('right isosceles triangle')) return { kind: 'right_isosceles' }
   if (low.includes('scalene triangle')) return { kind: 'scalene_triangle' }
   if (low.includes('isosceles triangle') || low.includes('exactly two equal sides')) {
     const tri = stem.match(/(\d+)\s*cm,\s*(\d+)\s*cm\s+and\s+(\d+)\s*cm/i)
@@ -109,7 +139,7 @@ function parseQuadFigure(question: string): GeoFigure | null {
   if ((low.includes('four equal') || low.includes('4 equal')) && (low.includes('four right') || low.includes('4 right') || low.includes('90-degree'))) {
     return { kind: 'square', showMarks: true }
   }
-  if ((low.includes('four equal') || low.includes('4 equal')) && (low.includes('no right') || low.includes('slanted') || low.includes('60') || low.includes('70'))) {
+  if ((low.includes('four equal') || low.includes('4 equal')) && (low.includes('no right') || low.includes('slanted') || parseAcuteAngle(stem) !== undefined)) {
     return { kind: 'rhombus', acuteDeg: parseAcuteAngle(stem), showMarks: true }
   }
   if ((low.includes('four right') || low.includes('4 right') || low.includes('90-degree')) && !low.includes('equal sides')) {
@@ -287,6 +317,9 @@ function renderBlockLetter(ch: string): ReactElement {
     case 'J':
       body = <path {...round} d="M 164 38 L 164 114 C 164 144 120 146 108 122" />
       break
+    case 'K':
+      body = <g {...round}><line x1="108" y1="38" x2="108" y2="142" /><line x1="108" y1="90" x2="174" y2="38" /><line x1="108" y1="90" x2="174" y2="142" /></g>
+      break
     case 'L':
       body = <path {...common} d="M 110 38 L 110 142 L 174 142" />
       break
@@ -301,6 +334,9 @@ function renderBlockLetter(ch: string): ReactElement {
       break
     case 'P':
       body = <g {...round}><line x1="108" y1="38" x2="108" y2="142" /><path d="M 108 38 L 148 38 C 176 38 176 92 148 92 L 108 92" /></g>
+      break
+    case 'Q':
+      body = <g {...round}><ellipse cx="140" cy="90" rx="34" ry="52" fill="none" stroke={stroke} strokeWidth={sw} /><line x1="154" y1="118" x2="180" y2="144" /></g>
       break
     case 'R':
       body = <g {...round}><line x1="108" y1="38" x2="108" y2="142" /><path d="M 108 38 L 148 38 C 174 38 174 90 148 90 L 108 90" /><line x1="142" y1="90" x2="176" y2="142" /></g>
@@ -335,6 +371,123 @@ function renderBlockLetter(ch: string): ReactElement {
   return body
 }
 
+function parseTriangleFigure(question: string): GeoFigure | null {
+  const stem = question.split(/\n/)[0] || question
+  const low = stem.toLowerCase()
+  if (low.includes('can a triangle') || low.includes('can an equilateral') || low.includes('what must be true')) {
+    return null
+  }
+  const sideM = stem.match(/(?:side lengths|unequal sides\s*\()\s*(\d+)\s*(?:cm|m|in|ft),\s*(\d+)\s*(?:cm|m|in|ft)\s+and\s+(\d+)\s*(?:cm|m|in|ft)/i)
+  if (sideM) {
+    const a = Number(sideM[1])
+    const b = Number(sideM[2])
+    const c = Number(sideM[3])
+    if (a + b > c && a + c > b && b + c > a) {
+      return { kind: 'exact_triangle', sides: [a, b, c] }
+    }
+  }
+  const ang3 = stem.match(/angles(?:\s+measuring|\s+of)\s+(\d+)(?:\s*degrees)?,\s*(\d+)(?:\s*degrees)?\s+and\s+(\d+)\s*degrees/i)
+  if (ang3) {
+    const a = Number(ang3[1])
+    const b = Number(ang3[2])
+    const c = Number(ang3[3])
+    if (a > 0 && b > 0 && c > 0 && a + b + c === 180) {
+      return { kind: 'exact_triangle', angles: [a, b, c] }
+    }
+  }
+  const rotM = stem.match(/90-degree corner points toward the left.*?(\d+)\s*degrees\s+and\s+(\d+)\s*degrees/i)
+  if (rotM) {
+    return { kind: 'exact_triangle', angles: [90, Number(rotM[1]), Number(rotM[2])], rotatedLeft: true }
+  }
+  if (/three equal\s+\d+\s*(?:cm|m|in|ft)\s+sides/i.test(stem)) {
+    return { kind: 'exact_triangle', angles: [60, 60, 60] }
+  }
+  const isoAng = stem.match(/two equal sides and one\s+(?:angle measuring\s+)?(\d+)(?:-degree|\s*degrees)/i)
+  if (isoAng) {
+    const apex = Number(isoAng[1])
+    if (apex > 0 && apex < 180) {
+      const baseAng = (180 - apex) / 2
+      return { kind: 'exact_triangle', angles: [apex, baseAng, baseAng] }
+    }
+  }
+  return null
+}
+
+function parseAngleFigure(question: string): GeoFigure | null {
+  const stem = question.split(/\n/)[0] || question
+  const low = stem.toLowerCase()
+  if (!low.includes('what type of angle')) return null
+  const degM = stem.match(/\b(\d{1,3})(?:-degree|\s*degrees?)\b/i)
+  if (degM) {
+    const d = Number(degM[1])
+    if (d > 0 && d <= 180) return { kind: 'angle_turn', deg: d }
+  }
+  if (low.includes('quarter turn') || low.includes('one quarter of a full turn')) return { kind: 'angle_turn', deg: 90 }
+  if (low.includes('half turn')) return { kind: 'angle_turn', deg: 180 }
+  return null
+}
+
+function buildExactTrianglePoints(
+  angles?: [number, number, number],
+  sides?: [number, number, number],
+  rotatedLeft?: boolean,
+): string {
+  // Compute triangle side lengths (a, b, c) where c sits along the base.
+  let a = 1
+  let b = 1
+  let c = 1
+  if (sides) {
+    const sorted = [...sides].sort((x, y) => x - y)
+    a = sorted[0]
+    b = sorted[1]
+    c = sorted[2]
+  } else if (angles) {
+    const rad = angles.map(d => (d * Math.PI) / 180)
+    const raw = [Math.sin(rad[0]), Math.sin(rad[1]), Math.sin(rad[2])].sort((x, y) => x - y)
+    a = raw[0]
+    b = raw[1]
+    c = raw[2]
+  }
+  // Place vertex A at (0,0), vertex B at (c,0), vertex C at (x, -y) using law of cosines.
+  const cosA = Math.max(-0.99, Math.min(0.99, (b * b + c * c - a * a) / (2 * b * c)))
+  const sinA = Math.sqrt(Math.max(0.01, 1 - cosA * cosA))
+  let pts: [number, number][] = [
+    [0, 0],
+    [c, 0],
+    [b * cosA, -b * sinA],
+  ]
+  if (rotatedLeft) {
+    // Rotate -90 deg (counter-clockwise in SVG y-down coords) so the 90-deg vertex C points clearly toward the left.
+    const th = -Math.PI / 2
+    pts = pts.map(([x, y]) => [x * Math.cos(th) - y * Math.sin(th), x * Math.sin(th) + y * Math.cos(th)])
+  }
+  const xs = pts.map(p => p[0])
+  const ys = pts.map(p => p[1])
+  const minX = Math.min(...xs)
+  const maxX = Math.max(...xs)
+  const minY = Math.min(...ys)
+  const maxY = Math.max(...ys)
+  const spanX = Math.max(0.01, maxX - minX)
+  const spanY = Math.max(0.01, maxY - minY)
+  const scale = Math.min(184 / spanX, 118 / spanY)
+  const w = spanX * scale
+  const h = spanY * scale
+  const ox = (280 - w) / 2 - minX * scale
+  const oy = (180 - h) / 2 - minY * scale
+  return pts.map(([x, y]) => `${(ox + x * scale).toFixed(1)},${(oy + y * scale).toFixed(1)}`).join(' ')
+}
+
+function starPolygonPoints(cx: number, cy: number, outerR: number, innerR: number, points = 5): string {
+  const pts: string[] = []
+  const total = points * 2
+  for (let i = 0; i < total; i++) {
+    const r = i % 2 === 0 ? outerR : innerR
+    const angle = -Math.PI / 2 + (i * Math.PI) / points
+    pts.push(`${(cx + r * Math.cos(angle)).toFixed(1)},${(cy + r * Math.sin(angle)).toFixed(1)}`)
+  }
+  return pts.join(' ')
+}
+
 export default function GeoShapeVisual({
   conceptId,
   question,
@@ -346,7 +499,11 @@ export default function GeoShapeVisual({
     ? parseSymmetryFigure(question)
     : conceptId === 'geo.quad.types'
       ? parseQuadFigure(question)
-      : null
+      : conceptId === 'geo.triangle.types'
+        ? parseTriangleFigure(question)
+        : conceptId === 'geo.basic.angles'
+          ? parseAngleFigure(question)
+          : null
   if (!figure) return null
 
   const fill = 'rgba(96, 165, 250, 0.18)'
@@ -511,6 +668,205 @@ export default function GeoShapeVisual({
         <polygon points="104,34 222,140 58,140" fill={fill} stroke={stroke} strokeWidth={3} strokeLinejoin="round" />
       )
       ariaLabel = 'Triangle with three unequal sides'
+      break
+    case 'exact_triangle':
+      shapeEl = (
+        <polygon
+          points={buildExactTrianglePoints(figure.angles, figure.sides, figure.rotatedLeft)}
+          fill={fill}
+          stroke={stroke}
+          strokeWidth={3}
+          strokeLinejoin="round"
+        />
+      )
+      ariaLabel = 'Triangle with three straight sides'
+      break
+    case 'angle_turn': {
+      const vx = figure.deg >= 120 ? 140 : 96
+      const vy = 132
+      const rLen = 92
+      const rad = (figure.deg * Math.PI) / 180
+      const x2 = vx + rLen * Math.cos(rad)
+      const y2 = vy - rLen * Math.sin(rad)
+      const arcR = 30
+      const ax2 = vx + arcR * Math.cos(rad)
+      const ay2 = vy - arcR * Math.sin(rad)
+      const largeArc = figure.deg > 180 ? 1 : 0
+      shapeEl = (
+        <g>
+          <path
+            d={`M ${(vx + arcR).toFixed(1)} ${vy} A ${arcR} ${arcR} 0 ${largeArc} 0 ${ax2.toFixed(1)} ${ay2.toFixed(1)}`}
+            fill="none"
+            stroke={mark}
+            strokeWidth={2.5}
+          />
+          <line x1={vx} y1={vy} x2={vx + rLen} y2={vy} stroke={stroke} strokeWidth={3.5} strokeLinecap="round" />
+          <line x1={vx} y1={vy} x2={x2.toFixed(1)} y2={y2.toFixed(1)} stroke={stroke} strokeWidth={3.5} strokeLinecap="round" />
+          <circle cx={vx} cy={vy} r={4.5} fill={mark} />
+        </g>
+      )
+      ariaLabel = 'Two rays meeting at a vertex to show an angle opening'
+      break
+    }
+    case 'plus_sign':
+      shapeEl = (
+        <polygon
+          points="120,32 160,32 160,70 198,70 198,110 160,110 160,148 120,148 120,110 82,110 82,70 120,70"
+          fill={fill}
+          stroke={stroke}
+          strokeWidth={3}
+          strokeLinejoin="round"
+        />
+      )
+      ariaLabel = 'Plus sign with four equal square arms'
+      break
+    case 'five_star':
+      shapeEl = (
+        <polygon
+          points={starPolygonPoints(140, 94, 62, 25, 5)}
+          fill={fill}
+          stroke={stroke}
+          strokeWidth={3}
+          strokeLinejoin="round"
+        />
+      )
+      ariaLabel = 'Regular five-pointed star'
+      break
+    case 'six_star':
+      shapeEl = (
+        <polygon
+          points={starPolygonPoints(140, 90, 62, 32, 6)}
+          fill={fill}
+          stroke={stroke}
+          strokeWidth={3}
+          strokeLinejoin="round"
+        />
+      )
+      ariaLabel = 'Regular six-pointed star'
+      break
+    case 'semicircle':
+      shapeEl = (
+        <path d="M 76 122 A 64 64 0 0 1 204 122 Z" fill={fill} stroke={stroke} strokeWidth={3} strokeLinejoin="round" />
+      )
+      ariaLabel = 'Semicircle outline'
+      break
+    case 'arrow_right':
+      shapeEl = (
+        <polygon
+          points="64,72 152,72 152,46 218,90 152,134 152,108 64,108"
+          fill={fill}
+          stroke={stroke}
+          strokeWidth={3}
+          strokeLinejoin="round"
+        />
+      )
+      ariaLabel = 'Right-pointing arrow sign'
+      break
+    case 'heart':
+      shapeEl = (
+        <path
+          d="M 140 144 C 140 144 76 106 76 68 C 76 46 94 34 112 34 C 126 34 136 44 140 54 C 144 44 154 34 168 34 C 186 34 204 46 204 68 C 204 106 140 144 140 144 Z"
+          fill={fill}
+          stroke={stroke}
+          strokeWidth={3}
+          strokeLinejoin="round"
+        />
+      )
+      ariaLabel = 'Heart outline with two matching rounded lobes'
+      break
+    case 'clover4':
+      shapeEl = (
+        <g fill={fill} stroke={stroke} strokeWidth={3}>
+          <circle cx="140" cy="58" r="24" />
+          <circle cx="140" cy="122" r="24" />
+          <circle cx="108" cy="90" r="24" />
+          <circle cx="172" cy="90" r="24" />
+        </g>
+      )
+      ariaLabel = 'Four-leaf clover outline with four identical equally spaced leaves'
+      break
+    case 'crescent':
+      shapeEl = (
+        <path
+          d="M 164 38 A 56 56 0 1 0 164 142 A 54 54 0 1 1 164 38 Z"
+          fill={fill}
+          stroke={stroke}
+          strokeWidth={3}
+          strokeLinejoin="round"
+        />
+      )
+      ariaLabel = 'Crescent moon outline with two matching pointed tips'
+      break
+    case 'bowtie':
+      shapeEl = (
+        <polygon
+          points="72,44 140,90 208,44 208,136 140,90 72,136"
+          fill={fill}
+          stroke={stroke}
+          strokeWidth={3}
+          strokeLinejoin="round"
+        />
+      )
+      ariaLabel = 'Bowtie outline with two matching triangles meeting at the center'
+      break
+    case 'stadium':
+      shapeEl = (
+        <rect
+          x="64"
+          y="54"
+          width="152"
+          height="72"
+          rx="36"
+          ry="36"
+          fill={fill}
+          stroke={stroke}
+          strokeWidth={3}
+        />
+      )
+      ariaLabel = 'Stadium outline with two equal straight sides and matching semicircles'
+      break
+    case 'teardrop':
+      shapeEl = (
+        <path
+          d="M 140 32 C 140 32 184 82 184 112 A 44 44 0 1 1 96 112 C 96 82 140 32 140 32 Z"
+          fill={fill}
+          stroke={stroke}
+          strokeWidth={3}
+          strokeLinejoin="round"
+        />
+      )
+      ariaLabel = 'Teardrop outline with one rounded curve and a centered top tip'
+      break
+    case 'oval':
+      shapeEl = (
+        <ellipse
+          cx="140"
+          cy="90"
+          rx="76"
+          ry="44"
+          fill={fill}
+          stroke={stroke}
+          strokeWidth={3}
+        />
+      )
+      ariaLabel = 'Smooth oval outline longer than it is wide'
+      break
+    case 'pinwheel':
+      shapeEl = (
+        <g fill={fill} stroke={stroke} strokeWidth={3} strokeLinejoin="round">
+          <path d="M 140 90 Q 140 42 182 48 Q 162 72 140 90 Z" />
+          <path d="M 140 90 Q 188 90 182 132 Q 158 112 140 90 Z" />
+          <path d="M 140 90 Q 140 138 98 132 Q 118 108 140 90 Z" />
+          <path d="M 140 90 Q 92 90 98 48 Q 122 68 140 90 Z" />
+        </g>
+      )
+      ariaLabel = 'Pinwheel outline with four curved blades turning in the same direction'
+      break
+    case 'right_isosceles':
+      shapeEl = (
+        <polygon points="88,142 88,42 188,142" fill={fill} stroke={stroke} strokeWidth={3} strokeLinejoin="round" />
+      )
+      ariaLabel = 'Triangle with two equal perpendicular legs'
       break
     case 'kite':
       shapeEl = (

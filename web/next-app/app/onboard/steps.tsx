@@ -13,7 +13,7 @@ import Loading from '../../components/Loading'
 import type { DiagnosticProgress, GoalPlanRes } from '../../lib/api'
 import type { AnswerFormat } from '../../lib/answerFormat'
 import ChoiceOptions from '../../components/ChoiceOptions'
-import { stemWithoutChoices } from '../../lib/choices'
+import { parseChoices, stemWithoutChoices } from '../../lib/choices'
 import { domainLabels, type DomainInfo } from './domains'
 import { MathAnswerInput, type MathFocusHandle } from '@/components/math/MathInput'
 import { classifyFailure } from '../../lib/failure'
@@ -398,6 +398,16 @@ export function DiagnosticStep({
   if (family) {
     const failure = submitError && classifyFailure(submitError)
     const interrupted = failure?.retryable && failure.kind !== 'throttled'
+    const hasChoices = (parseChoices(question)?.length ?? 0) > 0
+    const isComparePrompt = conceptId === 'frac.ops.compare' || /\(enter\s*>\s*or\s*<\)/i.test(question)
+    const effectiveInputMode: 'numeric' | 'text' | 'decimal' =
+      hasChoices || isComparePrompt ? 'text' : (answerFormat.inputMode || 'numeric')
+    const effectiveHint = hasChoices
+      ? 'Tap an option or type its letter.'
+      : isComparePrompt
+        ? 'Tap < or > or type the symbol.'
+        : (answerFormat.hint || 'Enter one whole number.')
+    const usePlainInput = hasChoices || isComparePrompt || effectiveInputMode === 'numeric'
     const count = progress && progress.probe_budget >= shownNumber
       ? `Question ${shownNumber} of up to ${progress.probe_budget}`
       : `Question ${shownNumber}`
@@ -414,6 +424,25 @@ export function DiagnosticStep({
           {!lastResult && !done && (
             <>
               <ChoiceOptions question={question} value={answerInput} onPick={onInputChange} disabled={loading || interrupted} surface="paper" />
+              {isComparePrompt && !hasChoices && (
+                <div className="mb-3 flex justify-center gap-3" role="group" aria-label="Comparison symbols">
+                  {(['<', '>'] as const).map(sym => (
+                    <button
+                      key={sym}
+                      type="button"
+                      disabled={loading || interrupted}
+                      onClick={() => onInputChange(sym)}
+                      className={`min-h-[44px] min-w-[64px] rounded-xl border px-4 text-lg font-bold transition ${
+                        answerInput.trim() === sym
+                          ? 'border-[#1d3557] bg-[#1d3557] text-[#fff9ec]'
+                          : 'border-[#c8b99c] bg-white text-[#1d2d44] hover:border-[#1d3557]'
+                      }`}
+                    >
+                      {sym}
+                    </button>
+                  ))}
+                </div>
+              )}
               <form
                 onSubmit={e => { e.preventDefault(); if (!interrupted) onSubmit() }}
                 className={nightfall.form}
@@ -427,9 +456,9 @@ export function DiagnosticStep({
                   conceptId={conceptId}
                   disabled={loading || interrupted}
                   status="default"
-                  nativeNumber
+                  nativeNumber={usePlainInput}
                   showPalette={false}
-                  inputMode="numeric"
+                  inputMode={effectiveInputMode}
                   placeholder="Your answer..."
                   focusRef={inputRef}
                 />
@@ -454,7 +483,7 @@ export function DiagnosticStep({
                     {loading ? 'Moving on…' : "I don't know"}
                   </button>
                   <div className={nightfall.hintRow}>
-                    <p className={nightfall.hint}>Enter one whole number.</p>
+                    <p className={nightfall.hint}>{effectiveHint}</p>
                   </div>
                   <div className={nightfall.actionRow}>
                     {skipsLeft > 0 ? (

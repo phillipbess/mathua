@@ -310,12 +310,12 @@ func TestGrade4GeometryKPIsolationAndFreshness(t *testing.T) {
 			t.Fatalf("geo.basic.angles KP 1 leaked ray-length item: %q", p1.Question)
 		}
 	}
-	rayBatch, err := reg.BatchGenerateContext("geo.basic.angles", 5, generator.GeneratorContext{Difficulty: 0.5, Seed: 1350, KPOrdinal: 2})
+	rayBatch, err := reg.BatchGenerateContext("geo.basic.angles", 15, generator.GeneratorContext{Difficulty: 0.5, Seed: 1350, KPOrdinal: 2})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(rayBatch) != 5 {
-		t.Fatalf("geo.basic.angles KP 2 expected 5 distinct ray-length items, got %d", len(rayBatch))
+	if len(rayBatch) != 15 {
+		t.Fatalf("geo.basic.angles KP 2 expected 15 distinct ray-length items, got %d", len(rayBatch))
 	}
 	seenAngleStems := map[string]bool{}
 	sawShorten := false
@@ -325,7 +325,7 @@ func TestGrade4GeometryKPIsolationAndFreshness(t *testing.T) {
 			t.Fatalf("geo.basic.angles KP 2 batch repeated stem with shuffled choices: %q", stem)
 		}
 		seenAngleStems[stem] = true
-		if strings.Contains(stem, "65-degree") && strings.Contains(stem, "shortens both arms") {
+		if strings.Contains(stem, "shortens both arms") {
 			sawShorten = true
 		}
 		if strings.Contains(strings.ToLower(stem), "what type of angle") {
@@ -333,7 +333,7 @@ func TestGrade4GeometryKPIsolationAndFreshness(t *testing.T) {
 		}
 	}
 	if !sawShorten {
-		t.Fatalf("geo.basic.angles KP 2 missing 65-degree shortening variant")
+		t.Fatalf("geo.basic.angles KP 2 missing arm-shortening invariance variant")
 	}
 	turnBatch, err := reg.BatchGenerateContext("geo.basic.angles", 6, generator.GeneratorContext{Difficulty: 0.5, Seed: 1360, KPOrdinal: 1})
 	if err != nil {

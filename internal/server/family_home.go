@@ -13,13 +13,23 @@ import (
 
 const grade4LessonBookmark = "grade4_lesson_progress"
 
+type grade4PendingQuestion struct {
+	Question        string `json:"question"`
+	AnswerHint      string `json:"answer_hint,omitempty"`
+	AnswerInputMode string `json:"answer_input_mode,omitempty"`
+	GradingType     string `json:"grading_type,omitempty"`
+	KPOrdinal       int    `json:"kp_ordinal,omitempty"`
+}
+
 type grade4LessonBookmarkState struct {
-	ConceptID   string `json:"concept_id"`
-	KPIndex     int    `json:"kp_index"`
-	Consecutive int    `json:"consecutive"`
-	Answered    int    `json:"answered"`
-	Correct     int    `json:"correct"`
-	UpdatedAt   string `json:"updated_at,omitempty"`
+	ConceptID       string                 `json:"concept_id"`
+	KPIndex         int                    `json:"kp_index"`
+	Consecutive     int                    `json:"consecutive"`
+	Answered        int                    `json:"answered"`
+	Correct         int                    `json:"correct"`
+	PendingQuestion *grade4PendingQuestion `json:"pending_question,omitempty"`
+	Draft           string                 `json:"draft,omitempty"`
+	UpdatedAt       string                 `json:"updated_at,omitempty"`
 }
 
 func (s *Server) loadGrade4LessonState(id string) (*grade4LessonBookmarkState, error) {
@@ -31,7 +41,8 @@ func (s *Server) loadGrade4LessonState(id string) (*grade4LessonBookmarkState, e
 	if err := json.Unmarshal([]byte(raw), &st); err != nil {
 		return nil, nil
 	}
-	if st.ConceptID == "" || st.ConceptID == productConcept || (st.KPIndex <= 0 && st.Answered <= 0) {
+	hasPending := st.PendingQuestion != nil && strings.TrimSpace(st.PendingQuestion.Question) != ""
+	if st.ConceptID == "" || st.ConceptID == productConcept || (st.KPIndex <= 0 && st.Answered <= 0 && !hasPending) {
 		return nil, nil
 	}
 	return &st, nil
@@ -83,7 +94,21 @@ func (s *Server) handleGrade4LessonState(w http.ResponseWriter, r *http.Request)
 		if req.Correct > req.Answered {
 			req.Correct = req.Answered
 		}
-		if req.KPIndex == 0 && req.Answered == 0 {
+		if req.PendingQuestion != nil {
+			req.PendingQuestion.Question = strings.TrimSpace(req.PendingQuestion.Question)
+			if req.PendingQuestion.Question == "" {
+				req.PendingQuestion = nil
+			} else if len(req.PendingQuestion.Question) > 4000 {
+				req.PendingQuestion.Question = req.PendingQuestion.Question[:4000]
+			}
+		}
+		if len(req.Draft) > 200 {
+			req.Draft = req.Draft[:200]
+		}
+		if req.PendingQuestion == nil {
+			req.Draft = ""
+		}
+		if req.KPIndex == 0 && req.Answered == 0 && req.PendingQuestion == nil {
 			writeJSON(w, map[string]any{"saved": false})
 			return
 		}
@@ -244,7 +269,7 @@ func (s *Server) homeFor(id string, head *scheduler.Recommendation) (familyHome,
 	if view.Resume == "" && (head.Kind == scheduler.KindLearn || head.Reason != scheduler.ReasonPrerequisite) {
 		if st, err := s.loadGrade4LessonState(id); err != nil {
 			return view, err
-		} else if st != nil {
+		} else if st != nil && (st.KPIndex > 0 || st.Answered > 0) {
 			el, err := s.eng.EligibilityFor(id, st.ConceptID)
 			if err != nil {
 				return view, err

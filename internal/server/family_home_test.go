@@ -198,20 +198,22 @@ func TestGrade4LessonStateBookmarkResumeAndPriority(t *testing.T) {
 		t.Fatalf("expected inactive lesson state before saving, got %v", got)
 	}
 
-	// Save Section 2 progress on Four-digit addition.
-	saved := decodeBody(familyRequest(t, h, a, "POST", "/api/study/lesson-state", `{"concept_id":"arith.add.four_digit","kp_index":1,"consecutive":0,"answered":3,"correct":2}`, 200))
+	// Save Section 2 progress on Four-digit addition including exact pending question and typed draft.
+	saved := decodeBody(familyRequest(t, h, a, "POST", "/api/study/lesson-state", `{"concept_id":"arith.add.four_digit","kp_index":1,"consecutive":0,"answered":3,"correct":2,"pending_question":{"question":"In 3,381 + 2,757, how many columns need a trade?","answer_hint":"Enter one whole number.","answer_input_mode":"numeric","kp_ordinal":2},"draft":"3"}`, 200))
 	if !lanternBool(saved, "saved") {
 		t.Fatalf("expected saved=true, got %v", saved)
 	}
 
-	// Survives server restart and surfaces on /api/next as Resume.
+	// Survives server restart with exact pending question and draft intact, and surfaces on /api/next as Resume without leaking draft/question.
 	h = reboot()
 	reloaded := decodeBody(familyRequest(t, h, a, "GET", "/api/study/lesson-state?concept=arith.add.four_digit", "", 200))
 	if !lanternBool(reloaded, "active") {
 		t.Fatalf("expected active state after reboot, got %v", reloaded)
 	}
 	stMap := lanternMapField(reloaded, "state")
-	if lanternString(stMap, "concept_id") != "arith.add.four_digit" || int(stMap["kp_index"].(float64)) != 1 {
+	pqMap := lanternMapField(stMap, "pending_question")
+	if lanternString(stMap, "concept_id") != "arith.add.four_digit" || int(stMap["kp_index"].(float64)) != 1 ||
+		lanternString(pqMap, "question") != "In 3,381 + 2,757, how many columns need a trade?" || lanternString(stMap, "draft") != "3" {
 		t.Fatalf("unexpected restored state: %v", stMap)
 	}
 

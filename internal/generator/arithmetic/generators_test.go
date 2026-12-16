@@ -579,7 +579,7 @@ func TestGrade4DivConceptDualMeanings(t *testing.T) {
 			}
 			seenKind[p.Facts["kind"]]++
 			if p.Facts["kind"] == "unit" {
-				want := strconv.Itoa(groups) + " rows"
+				want := strconv.Itoa(groups) + " rows of lights"
 				if p.Answer != want || !strings.Contains(p.Question, "\n\nA) ") {
 					t.Fatalf("KP2 unit item mismatch: ans=%q want=%q q=%q", p.Answer, want, p.Question)
 				}

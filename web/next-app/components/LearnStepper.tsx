@@ -112,6 +112,15 @@ function localLessonKey(conceptId: string): string {
   return owner ? `${FAMILY_LESSON_STATE_PREFIX}${owner}:${conceptId}` : ''
 }
 
+function sanitizePendingQuestion(q?: PracticeQuestion | null): PracticeQuestion | undefined {
+  if (!q || typeof q.question !== 'string' || !q.question.trim()) return undefined
+  return {
+    question: q.question,
+    answer_hint: q.answer_hint,
+    answer_input_mode: q.answer_input_mode,
+  }
+}
+
 function readLocalLessonState(conceptId: string): Grade4LessonState | null {
   const key = localLessonKey(conceptId)
   if (!key) return null
@@ -124,8 +133,18 @@ function readLocalLessonState(conceptId: string): Grade4LessonState | null {
     const answered = typeof parsed.answered === 'number' && parsed.answered >= 0 ? parsed.answered : 0
     const correct = typeof parsed.correct === 'number' && parsed.correct >= 0 ? Math.min(parsed.correct, answered) : 0
     const consecutive = typeof parsed.consecutive === 'number' && parsed.consecutive >= 0 ? parsed.consecutive : 0
-    if (kpIndex === 0 && answered === 0) return null
-    return { concept_id: conceptId, kp_index: kpIndex, consecutive, answered, correct }
+    const pendingQuestion = sanitizePendingQuestion(parsed.pending_question)
+    const draft = pendingQuestion && typeof parsed.draft === 'string' ? parsed.draft.slice(0, 200) : ''
+    if (kpIndex === 0 && answered === 0 && !pendingQuestion) return null
+    return {
+      concept_id: conceptId,
+      kp_index: kpIndex,
+      consecutive,
+      answered,
+      correct,
+      pending_question: pendingQuestion,
+      draft: draft || undefined,
+    }
   } catch {
     return null
   }
@@ -190,6 +209,9 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
   const [correctCount, setCorrectCount] = useState(0)
   const answeredRef = useRef(0)
   const correctRef = useRef(0)
+  const consecutiveRef = useRef(0)
+  const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const dirtyStateRef = useRef<Grade4LessonState | null>(null)
   // Plain-language progress reading, computed server-side by mastery.EvidenceBand from
   // the same evidence the ladder decides on. The client used to compute its own score
   // and its own bands here; see test/masteryAuthority.test.ts.
@@ -330,9 +352,31 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
         if (
           candidate &&
           candidate.concept_id === conceptId &&
-          (candidate.kp_index > 0 || candidate.answered > 0) &&
+          (candidate.kp_index > 0 || candidate.answered > 0 || Boolean(candidate.pending_question?.question)) &&
           candidate.kp_index < totalKps
         ) {
+          // If the server returned counts without a draft/question yet (e.g. an
+          // instant F5 while a debounced draft save was in flight), merge any
+          // matching local draft for the exact same pending question.
+          const localSnap = readLocalLessonState(conceptId)
+          if (
+            localSnap &&
+            localSnap.kp_index === candidate.kp_index &&
+            localSnap.answered === candidate.answered &&
+            localSnap.correct === candidate.correct
+          ) {
+            if (!candidate.pending_question && localSnap.pending_question) {
+              candidate = { ...candidate, pending_question: localSnap.pending_question, draft: localSnap.draft }
+            } else if (
+              candidate.pending_question &&
+              localSnap.pending_question &&
+              candidate.pending_question.question === localSnap.pending_question.question &&
+              !candidate.draft &&
+              localSnap.draft
+            ) {
+              candidate = { ...candidate, draft: localSnap.draft }
+            }
+          }
           resumed = candidate
           writeLocalLessonState(candidate)
         }
@@ -345,8 +389,11 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
         lantern: conceptId === 'arith.mult.double' ? (lanternWall ? 'wall' : true) : undefined,
       })
       if (pr.lantern) { setLantern(pr.lantern); return }
-      seenRef.current = pr.questions.map(q => q.question)
-      const first = pr.questions[0]
+      const savedPending = resumed ? sanitizePendingQuestion(resumed.pending_question) : undefined
+      const first = savedPending ?? pr.questions[0]
+      seenRef.current = savedPending
+        ? [savedPending.question, ...pr.questions.map(q => q.question)]
+        : pr.questions.map(q => q.question)
       if (first?.answer_hint) {
         setServedFormat({ hint: first.answer_hint, inputMode: first.answer_input_mode === 'numeric' ? 'numeric' : 'text' })
       }
@@ -354,14 +401,31 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
         practiceStartedRef.current = true
         setKpIndex(resumed.kp_index)
         setConsecutive(resumed.consecutive)
+        consecutiveRef.current = resumed.consecutive
         setAnsweredCount(resumed.answered)
         setCorrectCount(resumed.correct)
         answeredRef.current = resumed.answered
         correctRef.current = resumed.correct
-        setBuffer(pr.questions.slice(1))
+        const remainingBuffer = savedPending
+          ? pr.questions.filter(q => q.question !== savedPending.question)
+          : pr.questions.slice(1)
+        setBuffer(remainingBuffer)
+        const restoredDraft = savedPending ? (resumed.draft ?? '') : ''
+        if (!savedPending) {
+          const synced: Grade4LessonState = {
+            concept_id: conceptId,
+            kp_index: resumed.kp_index,
+            consecutive: resumed.consecutive,
+            answered: resumed.answered,
+            correct: resumed.correct,
+            pending_question: sanitizePendingQuestion(first),
+          }
+          writeLocalLessonState(synced)
+          void saveLessonState(synced)
+        }
         setEntries([
           { key: nextKey(), kind: 'kpdiv', kpIndex: resumed.kp_index },
-          { key: nextKey(), kind: 'q', kpIndex: resumed.kp_index, q: first, answer: '', checking: false, servedAt: Date.now(), feedback: null },
+          { key: nextKey(), kind: 'q', kpIndex: resumed.kp_index, q: first, answer: restoredDraft, checking: false, servedAt: Date.now(), feedback: null },
         ])
         return
       }
@@ -374,13 +438,61 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
     }
   }, [conceptId, lanternWall])
 
+  const clearPendingSaveTimer = useCallback(() => {
+    if (saveTimerRef.current !== null) {
+      clearTimeout(saveTimerRef.current)
+      saveTimerRef.current = null
+    }
+    dirtyStateRef.current = null
+  }, [])
+
+  const persistLessonState = useCallback((state: Grade4LessonState, immediate: boolean) => {
+    if (process.env.MATHUA_GRADE4 !== '1' || conceptId === 'arith.mult.double') return
+    writeLocalLessonState(state)
+    if (immediate) {
+      clearPendingSaveTimer()
+      void saveLessonState(state)
+      return
+    }
+    dirtyStateRef.current = state
+    if (saveTimerRef.current !== null) clearTimeout(saveTimerRef.current)
+    saveTimerRef.current = setTimeout(() => {
+      saveTimerRef.current = null
+      const latest = dirtyStateRef.current
+      dirtyStateRef.current = null
+      if (latest) void saveLessonState(latest)
+    }, 250)
+  }, [clearPendingSaveTimer, conceptId])
+
   useEffect(() => {
+    const flushDraft = () => {
+      if (dirtyStateRef.current) {
+        const latest = dirtyStateRef.current
+        clearPendingSaveTimer()
+        void saveLessonState(latest, { keepalive: true })
+      }
+    }
+    const onVis = () => {
+      if (document.visibilityState === 'hidden') flushDraft()
+    }
+    window.addEventListener('pagehide', flushDraft)
+    document.addEventListener('visibilitychange', onVis)
+    return () => {
+      window.removeEventListener('pagehide', flushDraft)
+      document.removeEventListener('visibilitychange', onVis)
+      flushDraft()
+    }
+  }, [clearPendingSaveTimer])
+
+  useEffect(() => {
+    clearPendingSaveTimer()
     setEntries([])
     setKpIndex(0)
     setAnsweredCount(0)
     setCorrectCount(0)
     answeredRef.current = 0
     correctRef.current = 0
+    consecutiveRef.current = 0
     setDifficulty(0.4)
     setConsecutive(0)
     setMisses(0)
@@ -390,11 +502,12 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
     setNextSettled(false)
     nextFetchedRef.current = false
     load()
-  }, [load])
+  }, [clearPendingSaveTimer, load])
 
   // Deliberate same-concept restart with fresh variants. Rendered as the
   // secondary action on the done card, never a silent fallback.
   const practiceAgain = useCallback(() => {
+    clearPendingSaveTimer()
     if (process.env.MATHUA_GRADE4 === '1' && conceptId !== 'arith.mult.double') {
       clearLocalLessonState(conceptId)
       void clearLessonState(conceptId)
@@ -405,6 +518,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
     setCorrectCount(0)
     answeredRef.current = 0
     correctRef.current = 0
+    consecutiveRef.current = 0
     setDifficulty(0.4)
     setConsecutive(0)
     setMisses(0)
@@ -415,7 +529,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
     setNextLoading(false)
     nextFetchedRef.current = false
     void load(true)
-  }, [conceptId, load])
+  }, [clearPendingSaveTimer, conceptId, load])
 
   // Re-fetch the ranked head on entering done or when re-entering a mastered concept:
   // navigation waits for the Continue click (deterministic for e2e).
@@ -527,10 +641,32 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
       return
     }
     const entry: QEntry = { key: nextKey(), kind: 'q', kpIndex, q, answer: '', checking: false, servedAt: Date.now(), feedback: null }
+    persistLessonState({
+      concept_id: conceptId,
+      kp_index: kpIndex,
+      consecutive: consecutiveRef.current,
+      answered: answeredRef.current,
+      correct: correctRef.current,
+      pending_question: sanitizePendingQuestion(q),
+    }, true)
     setEntries(prev => [...prev, entry])
   }
 
   function setEntry(key: number, patch: Partial<QEntry>) {
+    if (patch.answer !== undefined) {
+      const target = entries.find(e => e.key === key && e.kind === 'q') as QEntry | undefined
+      if (target && !target.feedback && !target.checking && target.blockedPrerequisiteIds === undefined) {
+        persistLessonState({
+          concept_id: conceptId,
+          kp_index: target.kpIndex,
+          consecutive: consecutiveRef.current,
+          answered: answeredRef.current,
+          correct: correctRef.current,
+          pending_question: sanitizePendingQuestion(target.q),
+          draft: patch.answer.slice(0, 200) || undefined,
+        }, false)
+      }
+    }
     setEntries(prev => prev.map(e => (e.key === key && e.kind === 'q' ? { ...e, ...patch } : e)))
   }
 
@@ -546,6 +682,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
       ? 'This topic ran out of new questions, so the section ended here.'
       : undefined
     if (from.kpIndex + 1 >= total) {
+      clearPendingSaveTimer()
       if (family && conceptId !== 'arith.mult.double') {
         clearLocalLessonState(conceptId)
         void clearLessonState(conceptId)
@@ -558,6 +695,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
     practiceEpochRef.current = epoch
     setKpIndex(ni)
     setConsecutive(0)
+    consecutiveRef.current = 0
     setMisses(0)
     setDifficulty(0.4)
     // The old buffer belongs to the previous worked example. Fetch the new section
@@ -575,22 +713,20 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
     setBuffer(rest)
     setEntries(prev => [...prev, { key: nextKey(), kind: 'kpdiv', kpIndex: ni }])
     if (nq) {
-      if (family && conceptId !== 'arith.mult.double') {
-        const nextState: Grade4LessonState = {
-          concept_id: conceptId,
-          kp_index: ni,
-          consecutive: 0,
-          answered: answeredRef.current,
-          correct: correctRef.current,
-        }
-        writeLocalLessonState(nextState)
-        void saveLessonState(nextState)
-      }
+      persistLessonState({
+        concept_id: conceptId,
+        kp_index: ni,
+        consecutive: 0,
+        answered: answeredRef.current,
+        correct: correctRef.current,
+        pending_question: sanitizePendingQuestion(nq),
+      }, true)
       setEntries(prev => [
         ...prev,
         { key: nextKey(), kind: 'q', kpIndex: ni, q: nq, answer: '', checking: false, servedAt: Date.now(), feedback: null },
       ])
     } else {
+      clearPendingSaveTimer()
       if (family && conceptId !== 'arith.mult.double') {
         clearLocalLessonState(conceptId)
         void clearLessonState(conceptId)
@@ -623,6 +759,14 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
   async function continueInSection(from: QEntry, diff: number, focus?: string) {
     const nq = await takeNext(diff, focus)
     if (nq) {
+      persistLessonState({
+        concept_id: conceptId,
+        kp_index: from.kpIndex,
+        consecutive: consecutiveRef.current,
+        answered: answeredRef.current,
+        correct: correctRef.current,
+        pending_question: sanitizePendingQuestion(nq),
+      }, true)
       setEntries(prev => [
         ...prev,
         { key: nextKey(), kind: 'q', kpIndex: from.kpIndex, q: nq, answer: '', checking: false, servedAt: Date.now(), feedback: null },
@@ -635,6 +779,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
   async function handleCheck(key: number) {
     const entry = entries.find(e => e.key === key && e.kind === 'q') as QEntry | undefined
     if (!entry || !entry.answer.trim() || entry.checking || entry.feedback || entry.blockedPrerequisiteIds !== undefined) return
+    clearPendingSaveTimer()
     setEntry(key, { checking: true, error: '' })
     const elapsed = Math.max(0.5, (Date.now() - entry.servedAt) / 1000)
     try {
@@ -650,19 +795,22 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
       setAnsweredCount(nextAnswered)
       if (res.correct) setCorrectCount(nextCorrect)
       if (res.evidence_band) setBand(res.evidence_band)
+      const nextConsecVal = res.correct ? consecutive + 1 : 0
+      consecutiveRef.current = nextConsecVal
       if (family && conceptId !== 'arith.mult.double') {
-        const nextConsec = res.correct ? consecutive + 1 : 0
-        const willAdvance = res.correct && nextConsec >= REQUIRED_IN_A_ROW
+        const willAdvance = res.correct && nextConsecVal >= REQUIRED_IN_A_ROW
         const total = Math.max(kps.length, 1)
         if (willAdvance && entry.kpIndex + 1 >= total) {
+          clearPendingSaveTimer()
           clearLocalLessonState(conceptId)
           void clearLessonState(conceptId)
         } else {
+          // Clear pending_question and draft atomically on grade so refreshing
+          // during the 350ms transition never resurrects or double-counts it.
           const savedState: Grade4LessonState = willAdvance
             ? { concept_id: conceptId, kp_index: entry.kpIndex + 1, consecutive: 0, answered: nextAnswered, correct: nextCorrect }
-            : { concept_id: conceptId, kp_index: entry.kpIndex, consecutive: nextConsec, answered: nextAnswered, correct: nextCorrect }
-          writeLocalLessonState(savedState)
-          void saveLessonState(savedState)
+            : { concept_id: conceptId, kp_index: entry.kpIndex, consecutive: nextConsecVal, answered: nextAnswered, correct: nextCorrect }
+          persistLessonState(savedState, true)
         }
       }
       if (res.correct) {
@@ -740,6 +888,14 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
             // Safety net only: note + easier question below, prereq links.
             const nq = await takeNext(Math.max(0.3, nextDiff - 0.1), retryFocus)
             if (nq) {
+              persistLessonState({
+                concept_id: conceptId,
+                kp_index: entry.kpIndex,
+                consecutive: 0,
+                answered: answeredRef.current,
+                correct: correctRef.current,
+                pending_question: sanitizePendingQuestion(nq),
+              }, true)
               setEntries(prev => [
                 ...prev,
                 { key: nextKey(), kind: 'halt' },
@@ -783,6 +939,16 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
             seenRef.current = [...seenRef.current, fresh[0].question].slice(-20)
             setEntry(key, { q: fresh[0], answer: '', servedAt: Date.now(), error: 'That question could not be graded. Here is a fresh one. Enter your answer and press Check.' })
             setBuffer(prev => [...prev, ...fresh.slice(1)].slice(0, 6))
+            if (family && conceptId !== 'arith.mult.double') {
+              persistLessonState({
+                concept_id: conceptId,
+                kp_index: entry.kpIndex,
+                consecutive: consecutiveRef.current,
+                answered: answeredRef.current,
+                correct: correctRef.current,
+                pending_question: sanitizePendingQuestion(fresh[0]),
+              }, true)
+            }
             return
           }
         } catch {

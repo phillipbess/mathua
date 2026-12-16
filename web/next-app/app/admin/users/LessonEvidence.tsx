@@ -656,33 +656,73 @@ export default function LessonEvidence({ student, parentToken }: { student: stri
               )}
             </div>
           )}
-          {family && topics.some(t => t.status !== 'untested') && (
-            <div data-report-block="" className="border-l-2 border-mathua-border pl-3 space-y-1 min-w-0 break-words">
-              <h2 data-report-text="h2">Reviewed Grade 4 topics</h2>
-              <p data-report-text="">Placement checks are provisional. Practice guides instruction. Fresh independent answers on different problems establish demonstration; retention requires a fresh independent check at least a week later with no misses in between.</p>
-              {topics.map(t => {
-                const details: string[] = []
-                if (t.independent > 0) {
-                  details.push(`${t.correct} of ${t.independent} independent`)
-                  if (t.practice > 0) details.push(`${t.practice} practice`)
-                  if (t.status === 'mixed' && (t.recent_streak ?? 0) >= 2) {
-                    details.push(`latest ${t.recent_streak} correct`)
-                  }
-                } else if (t.practice > 0) {
-                  details.push(`${t.practice} practice`)
-                } else if (t.placement > 0) {
-                  details.push(`${t.placement} placement`)
+          {family && topics.some(t => t.status !== 'untested') && (() => {
+            const areaFor = (cid: string): string => {
+              if (cid.startsWith('geo.')) return 'Geometry'
+              if (cid.startsWith('frac.') || cid.startsWith('arith.dec.')) return 'Fractions and decimals'
+              if (cid.startsWith('arith.place.') || cid.startsWith('arith.round.') || cid.startsWith('arith.compare.')) return 'Place value and rounding'
+              if (cid.startsWith('arith.mult.') || cid.startsWith('arith.div.') || cid.startsWith('arith.factor.')) return 'Multiplication, division and factors'
+              if (cid.startsWith('arith.add.') || cid.startsWith('arith.sub.') || cid.startsWith('arith.estimate.') || cid.startsWith('arith.ops.')) return 'Addition, subtraction and strategies'
+              return 'Problem solving, measurement and patterns'
+            }
+            const areaOrder = [
+              'Addition, subtraction and strategies',
+              'Multiplication, division and factors',
+              'Place value and rounding',
+              'Fractions and decimals',
+              'Problem solving, measurement and patterns',
+              'Geometry',
+            ]
+            const activeTopics = topics.filter(t => t.status !== 'untested')
+            const untestedTopics = topics.filter(t => t.status === 'untested')
+            const renderTopicLine = (t: ReviewedTopic) => {
+              const details: string[] = []
+              if (t.independent > 0) {
+                details.push(`${t.correct} of ${t.independent} independent`)
+                if (t.practice > 0) details.push(`${t.practice} practice`)
+                if (t.status === 'mixed' && (t.recent_streak ?? 0) >= 2) {
+                  details.push(`latest ${t.recent_streak} correct`)
                 }
-                return (
-                  <p key={t.concept_id} data-report-text="">
-                    {t.title} · {topicStatusLabel[t.status]}
-                    {details.length > 0 ? ` (${details.join(' · ')})` : ''}
-                    {(t.timestamp || t.date) ? ` · ${formatDisplayDate(t.timestamp ?? t.date)}` : ''}
-                  </p>
-                )
-              })}
-            </div>
-          )}
+              } else if (t.practice > 0) {
+                details.push(`${t.practice} practice`)
+              } else if (t.placement > 0) {
+                details.push(`${t.placement} placement`)
+              }
+              return (
+                <p key={t.concept_id} data-report-text="">
+                  {t.title} · {topicStatusLabel[t.status]}
+                  {details.length > 0 ? ` (${details.join(' · ')})` : ''}
+                  {(t.timestamp || t.date) ? ` · ${formatDisplayDate(t.timestamp ?? t.date)}` : ''}
+                </p>
+              )
+            }
+            return (
+              <div data-report-block="" className="border-l-2 border-mathua-border pl-3 space-y-2 min-w-0 break-words">
+                <h2 data-report-text="h2">Reviewed Grade 4 topics</h2>
+                <p data-report-text="">Placement checks are provisional. Practice guides instruction. Fresh independent answers on different problems establish demonstration; retention requires a fresh independent check at least a week later with no misses in between.</p>
+                {areaOrder.map(area => {
+                  const group = activeTopics.filter(t => areaFor(t.concept_id) === area)
+                  if (group.length === 0) return null
+                  return (
+                    <div key={area} data-report-block="" className="space-y-1 pt-1">
+                      <h3 data-report-text="h3" className="font-semibold text-xs uppercase tracking-wide text-mathua-secondary">{area}</h3>
+                      {group.map(renderTopicLine)}
+                    </div>
+                  )
+                })}
+                {untestedTopics.length > 0 && (
+                  <details className="pt-1">
+                    <summary className="cursor-pointer text-xs text-mathua-secondary">
+                      Not checked yet ({untestedTopics.length} {untestedTopics.length === 1 ? 'topic' : 'topics'})
+                    </summary>
+                    <div data-report-block="" className="mt-1 space-y-1 pl-2">
+                      {untestedTopics.map(renderTopicLine)}
+                    </div>
+                  </details>
+                )}
+              </div>
+            )
+          })()}
           {family && <div data-report-block="">
             <h2 data-report-text="h2">Two-digit multiplication (The Lantern Observatory) · Quiz evidence</h2>
             <p data-report-text="">Each skill shows the latest independent quiz answer and the counts for all quizzes in this lesson. Review results appear separately.</p>

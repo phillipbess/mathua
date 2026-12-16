@@ -2917,5 +2917,8 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 		}
 		return ""
 	}
+	if g4ChoiceBlockRe.MatchString(question) {
+		return ""
+	}
 	return grader.Diagnose(gradingType, expected, answer)
 }

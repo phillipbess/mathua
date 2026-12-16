@@ -1057,7 +1057,12 @@ export default function Slice2PracticeVisual({
       />
     )
   }
-  if (conceptId === 'geo.transform.symmetry' || conceptId === 'geo.quad.types') {
+  if (
+    conceptId === 'geo.transform.symmetry' ||
+    conceptId === 'geo.quad.types' ||
+    conceptId === 'geo.triangle.types' ||
+    conceptId === 'geo.basic.angles'
+  ) {
     return <GeoShapeVisual key={question} conceptId={conceptId} question={question} />
   }
   return null

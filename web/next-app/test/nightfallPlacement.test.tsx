@@ -463,6 +463,44 @@ describe('Nightfall Grade 4 starting check on /onboard', () => {
     expect(screen.queryByRole('heading', { name: "You're ready to start" })).toBeNull()
   })
 
+  it('matches the answer hint and quick symbol buttons for fraction comparison prompts in placement', async () => {
+    vi.mocked(api.startGoalDiagnostic).mockResolvedValueOnce({
+      session_id: 'fam-cmp-hint',
+      concept_id: 'frac.ops.compare',
+      concept_name: 'Compare fractions',
+      question: 'Compare 3/8 and 2/5. Enter < or >.',
+      grading_type: 'exact',
+      done: false,
+      progress: { answered: 0, estimated_total: 8, min_total: 4, max_total: 20, probe_budget: 20, done: false },
+    })
+    vi.mocked(api.submitGoalAnswer).mockResolvedValueOnce({
+      concept_id: 'arith.add.single',
+      concept_name: 'Single-digit addition',
+      question: '4 + 5 = ?',
+      grading_type: 'numeric',
+      done: false,
+      correct: true,
+      feedback: 'Correct!',
+      progress: { answered: 1, estimated_total: 8, min_total: 4, max_total: 20, probe_budget: 20, done: false },
+    })
+
+    render(<OnboardPage />)
+    fireEvent.click(screen.getByRole('button', { name: 'Begin' }))
+    expect(await screen.findByText('Compare 3/8 and 2/5. Enter < or >.')).toBeInTheDocument()
+    expect(screen.queryByText('Enter one whole number.')).toBeNull()
+    expect(screen.getByText('Tap < or > or type the symbol.')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: '<' }))
+    expect(await findAnswerField()).toHaveValue('<')
+    fireEvent.click(screen.getByRole('button', { name: 'Check answer' }))
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Next →' }))
+    expect(await screen.findByText('4 + 5 = ?')).toBeInTheDocument()
+    expect(api.submitGoalAnswer).toHaveBeenCalledWith('fam-cmp-hint', 'frac.ops.compare', '<', expect.any(Number), false)
+    expect(screen.getByText(/Answer with a number/i)).toBeInTheDocument()
+    expect(screen.queryByRole('group', { name: 'Comparison symbols' })).toBeNull()
+  })
+
   it('keeps generic Mathua onboard unchanged when MATHUA_GRADE4 is not 1', async () => {
     process.env.MATHUA_GRADE4 = '0'
     render(<OnboardPage />)

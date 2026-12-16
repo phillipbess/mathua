@@ -84,7 +84,7 @@ afterEach(() => {
 })
 
 describe('Nightfall LearnStepper resume and UX', () => {
-  it('resumes directly at Section 2 on reload when saved lesson state exists', async () => {
+  it('resumes directly at Section 2 with exact pending problem and typed draft intact', async () => {
     vi.mocked(api.getLessonState).mockResolvedValue({
       authoritative: true,
       state: {
@@ -93,6 +93,12 @@ describe('Nightfall LearnStepper resume and UX', () => {
         consecutive: 0,
         answered: 3,
         correct: 2,
+        pending_question: {
+          question: 'In 3,381 + 2,757, how many columns need a trade?',
+          answer_hint: 'Enter one whole number.',
+          answer_input_mode: 'numeric',
+        },
+        draft: '3',
       },
     })
     vi.mocked(api.getLessonPractice).mockResolvedValue({
@@ -105,7 +111,11 @@ describe('Nightfall LearnStepper resume and UX', () => {
 
     expect(await screen.findByText('Section 2 of 3')).toBeInTheDocument()
     expect(screen.getByText(/2\/3 correct/)).toBeInTheDocument()
-    expect(screen.getByText(/3,493 \+ 2,028/)).toBeInTheDocument()
+    // Exact pending question restored (not replaced by fresh 3,493 + 2,028) and draft pre-filled!
+    expect(screen.getByText(/3,381 \+ 2,757/)).toBeInTheDocument()
+    expect(screen.queryByText(/3,493 \+ 2,028/)).toBeNull()
+    const input = screen.getByLabelText('Your answer') as HTMLInputElement
+    expect(input.value).toBe('3')
     expect(screen.queryByRole('button', { name: 'Try it →' })).toBeNull()
     expect(api.getLessonPractice).toHaveBeenCalledWith(
       'arith.add.four_digit',

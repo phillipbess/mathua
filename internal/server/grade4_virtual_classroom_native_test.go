@@ -87,7 +87,7 @@ func vcPureSolve(conceptID, rawQuestion string) (string, bool) {
 				want := fmt.Sprintf("%d %s", tot/per, unit)
 				for _, om := range vcNativeOptionRe.FindAllStringSubmatch(q, -1) {
 					optLow := strings.ToLower(strings.TrimSpace(om[2]))
-					if (optLow == want || optLow == want+"s") && !strings.Contains(optLow, "per") {
+					if (optLow == want || optLow == want+"s" || strings.HasPrefix(optLow, want+" of ") || strings.HasPrefix(optLow, want+"s of ")) && !strings.Contains(optLow, "per") {
 						return om[1], true
 					}
 				}

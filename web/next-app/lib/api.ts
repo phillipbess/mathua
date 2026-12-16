@@ -1492,6 +1492,8 @@ export interface Grade4LessonState {
   consecutive: number
   answered: number
   correct: number
+  pending_question?: PracticeQuestion
+  draft?: string
   updated_at?: string
 }
 
@@ -1514,13 +1516,14 @@ export async function getLessonState(conceptId: string): Promise<Grade4LessonSta
   }
 }
 
-export async function saveLessonState(state: Grade4LessonState): Promise<void> {
+export async function saveLessonState(state: Grade4LessonState, opts?: { keepalive?: boolean }): Promise<void> {
   try {
     await authedFetch(`${API_BASE}/api/study/lesson-state`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(state),
       cache: 'no-store',
+      keepalive: opts?.keepalive,
       timeoutMs: 5000,
     })
   } catch {

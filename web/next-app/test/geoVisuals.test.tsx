@@ -95,4 +95,66 @@ describe('Grade 4 geometry visuals (4.G symmetry and quadrilaterals)', () => {
     // At 60/120 degrees, horizontal diagonal / vertical diagonal = sqrt(3) (~1.732)
     expect(diagHoriz / diagVert).toBeCloseTo(Math.sqrt(3), 1)
   })
+
+  it('renders exact law-of-sines triangles, angle turns and new Grade 4 symmetry shapes without spoilers', () => {
+    const { rerender } = render(
+      <Slice2PracticeVisual
+        conceptId="geo.triangle.types"
+        question="A triangle has side lengths 5 cm, 5 cm and 8 cm. How is it classified by its side lengths?"
+        locked={false}
+      />,
+    )
+    const tri = screen.getByTestId('geo-shape-visual')
+    expect(tri.querySelector('polygon')).toBeTruthy()
+    expect(tri.textContent).toBe('')
+    expect(tri.querySelector('svg')?.getAttribute('aria-label')?.toLowerCase()).not.toContain('isosceles')
+
+    rerender(
+      <Slice2PracticeVisual
+        conceptId="geo.basic.angles"
+        question="An angle measures 135 degrees. What type of angle is it?"
+        locked={false}
+      />,
+    )
+    const ang = screen.getByTestId('geo-shape-visual')
+    expect(ang.querySelectorAll('line').length).toBe(2)
+    expect(ang.textContent).toBe('')
+    expect(ang.querySelector('svg')?.getAttribute('aria-label')?.toLowerCase()).not.toContain('obtuse')
+
+    rerender(
+      <Slice2PracticeVisual
+        conceptId="geo.transform.symmetry"
+        question="How many lines of symmetry does a regular six-pointed star with six identical equally spaced points have?"
+        locked={false}
+      />,
+    )
+    expect(screen.getByTestId('geo-shape-visual').querySelector('polygon')).toBeTruthy()
+
+    rerender(
+      <Slice2PracticeVisual
+        conceptId="geo.transform.symmetry"
+        question="How many lines of symmetry does a pinwheel outline with four curved blades all turning the same way have?"
+        locked={false}
+      />,
+    )
+    expect(screen.getByTestId('geo-shape-visual').querySelectorAll('path').length).toBe(4)
+
+    rerender(
+      <Slice2PracticeVisual
+        conceptId="geo.triangle.types"
+        question="A triangle is rotated so its 90-degree corner points toward the left, with the other two angles measuring 35 degrees and 55 degrees. How is it classified by its angles?"
+        locked={false}
+      />,
+    )
+    const rotPoly = screen.getByTestId('geo-shape-visual').querySelector('polygon')!
+    const rotPts = rotPoly.getAttribute('points')!.trim().split(/\s+/).map(p => p.split(',').map(Number) as [number, number])
+    // Vertex 2 (index 2) is the 90-degree corner; it must sit strictly at the leftmost x coordinate.
+    expect(rotPts[2][0]).toBeLessThan(rotPts[0][0])
+    expect(rotPts[2][0]).toBeLessThan(rotPts[1][0])
+    // Verify the angle at vertex 2 is 90 degrees (dot product ~ 0).
+    const vA = [rotPts[0][0] - rotPts[2][0], rotPts[0][1] - rotPts[2][1]]
+    const vB = [rotPts[1][0] - rotPts[2][0], rotPts[1][1] - rotPts[2][1]]
+    const cosCorner = (vA[0] * vB[0] + vA[1] * vB[1]) / (Math.hypot(vA[0], vA[1]) * Math.hypot(vB[0], vB[1]))
+    expect(Math.abs(cosCorner)).toBeLessThan(0.05)
+  })
 })

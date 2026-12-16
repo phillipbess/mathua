@@ -1781,8 +1781,8 @@ func TestGrade4HoldRepairsAndFourDigitDiagnosis(t *testing.T) {
 			t.Fatalf("symmetry KP 2 letter stem leaks 'symmetric': %q", stem)
 		}
 	}
-	if len(seenLetters) != 22 {
-		t.Fatalf("expected all 22 block capital letter stems, got %d", len(seenLetters))
+	if len(seenLetters) != 26 {
+		t.Fatalf("expected all 26 block capital letter stems, got %d", len(seenLetters))
 	}
 
 	// 3. Report rows must preserve exact RFC3339 timestamps alongside UTC Date

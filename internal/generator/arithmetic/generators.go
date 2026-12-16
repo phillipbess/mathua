@@ -904,25 +904,41 @@ func (g *divConceptGen) Generate(ctx generator.GeneratorContext) generator.Probl
 			if grouping {
 				meaning = "grouping"
 				unit = "rows"
-				ans = fmt.Sprintf("%d rows", groups)
+				ans = fmt.Sprintf("%d rows of lights", groups)
 				qStem = fmt.Sprintf("We have %d lights. We put %d lights in each row. What does %d ÷ %d = %d count?", total, per, total, per, groups)
-				opts = []string{
-					fmt.Sprintf("%d rows", groups),
-					fmt.Sprintf("%d lights per row", groups),
-					fmt.Sprintf("%d extra lights", groups),
-					fmt.Sprintf("%d total lights", groups),
+				extraOpt := fmt.Sprintf("%d extra lights", groups)
+				if rand.Intn(2) == 0 {
+					extraOpt = fmt.Sprintf("%d leftover lights", groups)
 				}
-				expl = fmt.Sprintf("We already know there are %d lights in each row, so %d ÷ %d = %d counts %d rows.", per, total, per, groups, groups)
+				totalOpt := fmt.Sprintf("%d total lights", groups)
+				if rand.Intn(2) == 0 {
+					totalOpt = fmt.Sprintf("%d lights in total", groups)
+				}
+				opts = []string{
+					fmt.Sprintf("%d rows of lights", groups),
+					fmt.Sprintf("%d lights per row", groups),
+					extraOpt,
+					totalOpt,
+				}
+				expl = fmt.Sprintf("We already know there are %d lights in each row, so %d ÷ %d = %d counts %d rows of lights.", per, total, per, groups, groups)
 			} else {
 				meaning = "sharing"
 				unit = "lights per row"
 				ans = fmt.Sprintf("%d lights per row", per)
 				qStem = fmt.Sprintf("We have %d lights shared equally among %d rows. What does %d ÷ %d = %d count?", total, groups, total, groups, per)
+				extraOpt := fmt.Sprintf("%d extra lights", per)
+				if rand.Intn(2) == 0 {
+					extraOpt = fmt.Sprintf("%d leftover lights", per)
+				}
+				totalOpt := fmt.Sprintf("%d total lights", per)
+				if rand.Intn(2) == 0 {
+					totalOpt = fmt.Sprintf("%d lights in total", per)
+				}
 				opts = []string{
 					fmt.Sprintf("%d lights per row", per),
-					fmt.Sprintf("%d rows", per),
-					fmt.Sprintf("%d extra lights", per),
-					fmt.Sprintf("%d total lights", per),
+					fmt.Sprintf("%d rows of lights", per),
+					extraOpt,
+					totalOpt,
 				}
 				expl = fmt.Sprintf("We already know there are %d equal rows, so %d ÷ %d = %d counts %d lights per row.", groups, total, groups, per, per)
 			}
