@@ -682,13 +682,14 @@ func grade4FactorMultipleProblem(kp int) generator.Problem {
 		})
 	default:
 		// Strict 2x2 factor-vs-multiple relationship grid ({multiple, factor} x {multiple, factor})
-		// holding the exact same number order across all 4 options while flipping stem order 50/50
-		// so neither number-order copying nor largest-first reveals the key without knowing the words.
+		// holding identical number order across all 4 options, matching 2-digit width on both
+		// compared numbers (10 <= a < prod <= 99) and flipping stem order 50/50 so neither digit
+		// width, character-masked length nor number order reveals the key without knowing the words.
 		var a, b int
 		for {
-			a = 3 + rand.Intn(7) // 3..9
-			b = 3 + rand.Intn(7) // 3..9
-			if a != b && a%b != 0 && b%a != 0 {
+			a = 10 + rand.Intn(23) // 10..32
+			b = 2 + rand.Intn(8)   // 2..9
+			if a*b <= 99 {
 				break
 			}
 		}

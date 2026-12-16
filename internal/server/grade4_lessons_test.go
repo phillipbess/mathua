@@ -2107,6 +2107,9 @@ func TestGrade4FactorMultipleKP2Integrity(t *testing.T) {
 			}
 			s3, _ := strconv.Atoi(stemNums[3])
 			s4, _ := strconv.Atoi(stemNums[4])
+			if len(stemNums[3]) != len(stemNums[4]) || len(stemNums[3]) != 2 {
+				t.Fatalf("relationship subjects must share 2-digit width to prevent masked-length cues: %q and %q in %q", stemNums[3], stemNums[4], stem)
+			}
 			wantOrder := strings.Join([]string{stemNums[3], stemNums[4], stemNums[4], stemNums[3]}, ",")
 			for _, txt := range opts {
 				ons := numRe.FindAllString(txt, -1)
