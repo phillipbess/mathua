@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/chuma-beep/mathua/internal/concepts"
+	"github.com/chuma-beep/mathua/internal/diagnostic"
 	"github.com/chuma-beep/mathua/internal/engine"
 	"github.com/chuma-beep/mathua/internal/generator"
 	"github.com/chuma-beep/mathua/internal/generator/all"
@@ -2845,5 +2846,105 @@ func TestGrade4PlacementSeededSkipGuard(t *testing.T) {
 	}
 	if recOff.Primary == nil || recOff.Primary.ConceptID != "arith.add.single" {
 		t.Fatalf("flag-off RecommendNext must keep placement-seeded arith.add.single eligible, got primary=%+v alts=%+v", recOff.Primary, recOff.Alternatives)
+	}
+}
+
+// TestGrade4ApplyGoalResultsConflictingProbes verifies that conflicting diagnostic
+// evidence on one concept (e.g. a miss on 83 x 8 followed by a fast pass on 20 x 3)
+// cannot overwrite the miss to low-weakness PRACTICING in Grade 4 mode, while all-fast
+// passes remain placement-cleared and flag-off preserves upstream behavior.
+func TestGrade4ApplyGoalResultsConflictingProbes(t *testing.T) {
+	runCase := func(g4 bool, attempts []diagnostic.Attempt) (*storage.ConceptProgress, *engine.Engine, *storage.SQLiteStore, string) {
+		if g4 {
+			t.Setenv("MATHUA_GRADE4", "1")
+		} else {
+			t.Setenv("MATHUA_GRADE4", "0")
+		}
+		dag, err := concepts.LoadDir(filepath.Join("..", "..", "data", "concepts"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, reg := newGrade4TestEngine(t, g4)
+		st, err := storage.NewSQLiteStore(":memory:")
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { st.Close() })
+		eng := engine.New(st, dag, reg, nil, nil)
+		stu, err := st.CreateStudent("g4-diag-conflict")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := st.SetDiagnosticCompleted(stu.ID); err != nil {
+			t.Fatal(err)
+		}
+		sess := &diagnostic.Session{Attempts: attempts}
+		if err := eng.ApplyGoalResults(stu.ID, sess); err != nil {
+			t.Fatalf("ApplyGoalResults: %v", err)
+		}
+		prog, err := st.GetProgress(stu.ID, "arith.mult.double")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return prog, eng, st, stu.ID
+	}
+
+	// 1. Exact QA blocker: miss (83 x 8 -> 643) then fast pass (20 x 3 -> 60).
+	missThenPass := []diagnostic.Attempt{
+		{ConceptID: "arith.mult.double", Correct: false, Fast: false},
+		{ConceptID: "arith.mult.double", Correct: true, Fast: true},
+	}
+	p1, eng1, _, sid1 := runCase(true, missThenPass)
+	if p1 == nil || p1.Status != "LEARNING" || p1.WeaknessScore < 0.2 {
+		t.Fatalf("miss-then-fast-pass must land in LEARNING with weakness>=0.2, got %+v", p1)
+	}
+	// ApplyDiagnosticReport must not promote a weakness>=0.2 row back to PRACTICING.
+	if err := eng1.ApplyDiagnosticReport(sid1, &diagnostic.DiagnosticReport{
+		ConditionallyCompleted: []string{"arith.mult.double"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	p1After, err := eng1.GetProgress(sid1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if row := p1After["arith.mult.double"]; row == nil || row.Status != "LEARNING" || row.WeaknessScore < 0.2 {
+		t.Fatalf("ApplyDiagnosticReport must not promote weakness>=0.2 to PRACTICING, got %+v", row)
+	}
+
+	// 2. Reverse order: fast pass then miss must match identical LEARNING / 0.35 state.
+	passThenMiss := []diagnostic.Attempt{
+		{ConceptID: "arith.mult.double", Correct: true, Fast: true},
+		{ConceptID: "arith.mult.double", Correct: false, Fast: false},
+	}
+	p2, _, _, _ := runCase(true, passThenMiss)
+	if p2 == nil || p2.Status != "LEARNING" || p2.WeaknessScore < 0.2 {
+		t.Fatalf("fast-pass-then-miss must land in LEARNING with weakness>=0.2, got %+v", p2)
+	}
+
+	// 3. Fluent control: 2/2 fast passes stay PRACTICING / 0.1 so placementSkip works.
+	allFast := []diagnostic.Attempt{
+		{ConceptID: "arith.mult.double", Correct: true, Fast: true},
+		{ConceptID: "arith.mult.double", Correct: true, Fast: true},
+	}
+	p3, _, _, _ := runCase(true, allFast)
+	if p3 == nil || p3.Status != "PRACTICING" || p3.WeaknessScore >= 0.2 {
+		t.Fatalf("all-fast passes must stay PRACTICING / <0.2, got %+v", p3)
+	}
+
+	// 4. All-miss control stays UNSEEN / 0.8.
+	allMiss := []diagnostic.Attempt{
+		{ConceptID: "arith.mult.double", Correct: false, Fast: false},
+		{ConceptID: "arith.mult.double", Correct: false, Fast: false},
+	}
+	p4, _, _, _ := runCase(true, allMiss)
+	if p4 == nil || p4.Status != "UNSEEN" || p4.WeaknessScore < 0.8 {
+		t.Fatalf("all-miss probes must stay UNSEEN / 0.8, got %+v", p4)
+	}
+
+	// 5. Flag-off parity: MATHUA_GRADE4=0 preserves upstream last-attempt behavior.
+	pOff, _, _, _ := runCase(false, missThenPass)
+	if pOff == nil || pOff.Status != "PRACTICING" || pOff.WeaknessScore >= 0.2 {
+		t.Fatalf("flag-off ApplyGoalResults must preserve upstream behavior, got %+v", pOff)
 	}
 }

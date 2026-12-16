@@ -166,10 +166,10 @@ type Question struct {
 	AnswerHint      string                   `json:"answer_hint,omitempty"`
 	AnswerInputMode string                   `json:"answer_input_mode,omitempty"`
 	KPOrdinal       int                      `json:"kp_ordinal,omitempty"`
-	KnowledgePoint *concepts.KnowledgePoint `json:"knowledge_point,omitempty"`
-	ScaffoldActive bool                     `json:"scaffold_active,omitempty"`
-	ScaffoldStep   int                      `json:"scaffold_step,omitempty"`
-	ScaffoldTotal  int                      `json:"scaffold_total,omitempty"`
+	KnowledgePoint  *concepts.KnowledgePoint `json:"knowledge_point,omitempty"`
+	ScaffoldActive  bool                     `json:"scaffold_active,omitempty"`
+	ScaffoldStep    int                      `json:"scaffold_step,omitempty"`
+	ScaffoldTotal   int                      `json:"scaffold_total,omitempty"`
 }
 
 type AnswerResult struct {
@@ -3354,46 +3354,114 @@ func (e *Engine) ApplyGoalResults(studentID string, session *diagnostic.Session)
 		attempted[att.ConceptID] = true
 	}
 	now := time.Now().UTC()
-	for _, att := range attempts {
-		// The diagnostic seeds placement; it must not destroy existing mastery.
-		// UpsertProgressBatch overwrites every column, so load the current row
-		// and only seed concepts that are still unseen. A concept the student
-		// has already started/advanced is left completely untouched.
-		existing, err := e.repo.GetProgress(studentID, att.ConceptID)
-		if err != nil {
-			return fmt.Errorf("load diagnostic progress %s: %w", att.ConceptID, err)
+	if e.grade4 {
+		type diagAgg struct {
+			hasMiss     bool
+			hasPass     bool
+			allFastPass bool
 		}
-		if existing == nil {
-			existing = &storage.ConceptProgress{
-				StudentID:  studentID,
-				ConceptID:  att.ConceptID,
-				SM2EFactor: 2.5,
+		order := make([]string, 0, len(attempts))
+		byConcept := make(map[string]*diagAgg, len(attempts))
+		for _, att := range attempts {
+			agg, ok := byConcept[att.ConceptID]
+			if !ok {
+				agg = &diagAgg{allFastPass: true}
+				byConcept[att.ConceptID] = agg
+				order = append(order, att.ConceptID)
 			}
-		} else if existing.Status != string(mastery.StatusUnseen) && existing.Status != "" {
-			continue
+			if att.Correct {
+				agg.hasPass = true
+				if !att.Fast {
+					agg.allFastPass = false
+				}
+			} else {
+				agg.hasMiss = true
+				agg.allFastPass = false
+			}
 		}
-		status := string(mastery.StatusUnseen)
-		weakness := 1.0
-		if att.Correct && att.Fast {
-			status = string(mastery.StatusPracticing)
-			weakness = 0.1
-		} else if att.Correct {
-			status = string(mastery.StatusLearning)
-			weakness = 0.3
-		} else {
-			weakness = 0.8
+		for _, cid := range order {
+			existing, err := e.repo.GetProgress(studentID, cid)
+			if err != nil {
+				return fmt.Errorf("load diagnostic progress %s: %w", cid, err)
+			}
+			if existing == nil {
+				existing = &storage.ConceptProgress{
+					StudentID:  studentID,
+					ConceptID:  cid,
+					SM2EFactor: 2.5,
+				}
+			} else if existing.Status != string(mastery.StatusUnseen) && existing.Status != "" {
+				continue
+			}
+			agg := byConcept[cid]
+			status := string(mastery.StatusUnseen)
+			weakness := 0.8
+			switch {
+			case agg.hasMiss && agg.hasPass:
+				// Conflicting diagnostic probes on one concept (e.g. a miss on a
+				// nonzero-ones item followed by a fast pass on a zero-ones item)
+				// must never be overwritten to low-weakness PRACTICING. Keep it
+				// in LEARNING with weakness >= 0.2 so native follow-up surfaces it.
+				status = string(mastery.StatusLearning)
+				weakness = 0.35
+			case agg.hasMiss:
+				status = string(mastery.StatusUnseen)
+				weakness = 0.8
+			case agg.allFastPass:
+				status = string(mastery.StatusPracticing)
+				weakness = 0.1
+			default:
+				status = string(mastery.StatusLearning)
+				weakness = 0.3
+			}
+			existing.Status = status
+			existing.WeaknessScore = weakness
+			existing.PlacementSeeded = true
+			existing.LastAttempted = &now
+			batch = append(batch, existing)
 		}
-		existing.Status = status
-		existing.WeaknessScore = weakness
-		// Placement is reachability, not evidence: the row records that the
-		// diagnostic established this concept as the learner's frontier, so its
-		// successors may be started. It is never MASTERED here, never counts as
-		// mastery, and never affects XP, the quiz gate or review (ADR-008,
-		// ADR-050). LastAttempted is stamped so the concept is a resumable
-		// candidate rather than an untouched one.
-		existing.PlacementSeeded = true
-		existing.LastAttempted = &now
-		batch = append(batch, existing)
+	} else {
+		for _, att := range attempts {
+			// The diagnostic seeds placement; it must not destroy existing mastery.
+			// UpsertProgressBatch overwrites every column, so load the current row
+			// and only seed concepts that are still unseen. A concept the student
+			// has already started/advanced is left completely untouched.
+			existing, err := e.repo.GetProgress(studentID, att.ConceptID)
+			if err != nil {
+				return fmt.Errorf("load diagnostic progress %s: %w", att.ConceptID, err)
+			}
+			if existing == nil {
+				existing = &storage.ConceptProgress{
+					StudentID:  studentID,
+					ConceptID:  att.ConceptID,
+					SM2EFactor: 2.5,
+				}
+			} else if existing.Status != string(mastery.StatusUnseen) && existing.Status != "" {
+				continue
+			}
+			status := string(mastery.StatusUnseen)
+			weakness := 1.0
+			if att.Correct && att.Fast {
+				status = string(mastery.StatusPracticing)
+				weakness = 0.1
+			} else if att.Correct {
+				status = string(mastery.StatusLearning)
+				weakness = 0.3
+			} else {
+				weakness = 0.8
+			}
+			existing.Status = status
+			existing.WeaknessScore = weakness
+			// Placement is reachability, not evidence: the row records that the
+			// diagnostic established this concept as the learner's frontier, so its
+			// successors may be started. It is never MASTERED here, never counts as
+			// mastery, and never affects XP, the quiz gate or review (ADR-008,
+			// ADR-050). LastAttempted is stamped so the concept is a resumable
+			// candidate rather than an untouched one.
+			existing.PlacementSeeded = true
+			existing.LastAttempted = &now
+			batch = append(batch, existing)
+		}
 	}
 	// The diagnostic samples 25 to 45 questions from a prerequisite closure that
 	// can hold hundreds of concepts, so many foundations are never probed. An
@@ -3525,7 +3593,9 @@ func (e *Engine) ApplyDiagnosticReport(studentID string, report *diagnostic.Diag
 				continue
 			}
 			existing.IsProvisional = true
-			existing.Status = string(mastery.StatusPracticing)
+			if !e.grade4 || existing.WeaknessScore < 0.2 {
+				existing.Status = string(mastery.StatusPracticing)
+			}
 			existing.PlacementSeeded = true
 			if existing.LastAttempted == nil {
 				existing.LastAttempted = &now

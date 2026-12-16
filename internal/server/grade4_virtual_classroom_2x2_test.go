@@ -2944,7 +2944,7 @@ func runVC2x2Experiment(t *testing.T, cfg vc2x2Config, outDir string) vc2x2Exper
 			}
 			h.db.Close()
 			h = nil
-			shiftHouseholdDays(t, dbPath, time.Duration(gap)*24*time.Hour)
+			shiftHouseholdDays(t, dbPath, time.Duration(gap+1)*24*time.Hour)
 			h = openVCHost(t, dbPath)
 			drainEffects()
 		} else if day < totalDays {
@@ -3340,6 +3340,9 @@ func TestGrade4VirtualClassroomMonth1Certification(t *testing.T) {
 		}
 		if m.Alias == "Learner 4" && (m.CarelessSlipsTriggered < 15 || m.KnownMaterialItems > 0) {
 			t.Errorf("%s %s capable-but-careless check failed: slips=%d known=%d", cfg.Code, m.Alias, m.CarelessSlipsTriggered, m.KnownMaterialItems)
+		}
+		if (m.Alias == "Learner 2" || m.Alias == "Learner 3") && len(m.WeaknessesUnreached) > 0 {
+			t.Errorf("%s %s left diagnosed weakness unreached: %v", cfg.Code, m.Alias, m.WeaknessesUnreached)
 		}
 	}
 	if outDir != "" {

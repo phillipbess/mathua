@@ -14,10 +14,12 @@ import (
 	"time"
 
 	"github.com/chuma-beep/mathua/internal/concepts"
+	"github.com/chuma-beep/mathua/internal/diagnostic"
 	"github.com/chuma-beep/mathua/internal/generator"
 	"github.com/chuma-beep/mathua/internal/generator/fractions"
 	"github.com/chuma-beep/mathua/internal/generator/geometry"
 	"github.com/chuma-beep/mathua/internal/lessons"
+	"github.com/chuma-beep/mathua/internal/quiz"
 	"github.com/chuma-beep/mathua/internal/scheduler"
 	"github.com/chuma-beep/mathua/internal/storage"
 )
@@ -1485,4 +1487,150 @@ func TestGrade4EndStateAndPostMissRetention(t *testing.T) {
 	if pIncomplete.Badge == "Grade 4 course complete" || strings.Contains(pIncomplete.Detail, "cleared") {
 		t.Fatalf("unmastered Attempts>0 row must not claim course complete: %+v", pIncomplete)
 	}
+}
+
+// TestGrade4ConflictingPlacementFollowUp reproduces the exact 24b08bac QA blocker:
+// a learner answers 83 x 8 -> 643 (missing ones multiplication) then 20 x 3 -> 60
+// in placement, and verifies BOTH native follow-up outcomes:
+//   - Slip branch: immediate fresh nonzero-ones lesson check (no compulsory reteaching)
+//     permits progress once solved.
+//   - Repeated misconception branch: missing the nonzero-ones check with the same
+//     shortcut (4 x 20 + 3 = 83 for 4 x 23) surfaces targeted guided support.
+func TestGrade4ConflictingPlacementFollowUp(t *testing.T) {
+	setupConflicting := func(t *testing.T) (*Server, *http.ServeMux, string, string) {
+		t.Helper()
+		s, mux, token, id := lessonFixture(t)
+		// Reset arith.mult.double and its prerequisite chain to UNSEEN so ApplyGoalResults
+		// seeds realistic placement: prerequisites passed fast, while arith.mult.double
+		// had conflicting evidence (83 x 8 -> 643 miss, then 20 x 3 -> 60 fast pass).
+		prereqIDs := []string{
+			"arith.add.single", "arith.add.double", "arith.add.carry", "arith.place.tens",
+			"arith.mult.concept", "arith.mult.2_5_10", "arith.mult.tables",
+		}
+		for _, cid := range append(append([]string{}, prereqIDs...), productConcept) {
+			if err := s.repo.UpsertProgress(&storage.ConceptProgress{
+				StudentID: id, ConceptID: cid, Status: "UNSEEN", SM2EFactor: 2.5,
+			}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		now := time.Now().UTC()
+		diagSessRec, err := s.repo.CreateSession(id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, a := range []storage.AttemptEntry{
+			{SessionID: diagSessRec.ID, StudentID: id, ConceptID: productConcept, Question: "What is 83 × 8?", Expected: "664", Answer: "643", Correct: false, Source: "diagnostic", Timestamp: now},
+			{SessionID: diagSessRec.ID, StudentID: id, ConceptID: productConcept, Question: "What is 20 × 3?", Expected: "60", Answer: "60", Correct: true, Source: "diagnostic", Timestamp: now},
+		} {
+			if _, err := s.repo.RecordAttempt(a); err != nil {
+				t.Fatal(err)
+			}
+		}
+		diagAttempts := make([]diagnostic.Attempt, 0, len(prereqIDs)+2)
+		for _, cid := range prereqIDs {
+			diagAttempts = append(diagAttempts, diagnostic.Attempt{ConceptID: cid, Correct: true, Fast: true})
+		}
+		diagAttempts = append(diagAttempts,
+			diagnostic.Attempt{ConceptID: productConcept, Correct: false, Fast: false},
+			diagnostic.Attempt{ConceptID: productConcept, Correct: true, Fast: true},
+		)
+		if err := s.eng.ApplyGoalResults(id, &diagnostic.Session{Attempts: diagAttempts}); err != nil {
+			t.Fatalf("ApplyGoalResults: %v", err)
+		}
+		return s, mux, token, id
+	}
+
+	// Branch A: slip -> immediate fresh nonzero-ones check succeeds without compulsory reteaching.
+	t.Run("slip-clears-without-compulsory-reteach", func(t *testing.T) {
+		s, mux, token, id := setupConflicting(t)
+		rec, err := s.studyNext(id, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if rec.Primary == nil || rec.Primary.ConceptID != productConcept {
+			t.Fatalf("conflicting placement must surface %s next, got %+v", productConcept, rec.Primary)
+		}
+		// Visible "Take lesson check" must be immediately available without forced reteaching.
+		forms, err := s.availableLanternForms(id)
+		if err != nil || len(forms) == 0 {
+			t.Fatalf("expected immediate fresh Lantern check after conflicting placement, forms=%v err=%v", forms, err)
+		}
+		if forms[0].Dimension != quiz.Calculation || forms[0].Width%10 == 0 {
+			t.Fatalf("first follow-up form must test nonzero ones, got %+v", forms[0])
+		}
+		res := openLessonCheck(t, mux, token)
+		item := lanternMapField(res, "lesson")
+		prompt, _ := item["prompt"].(string)
+		rows, width, ok := quiz.LanternProduct(prompt)
+		if !ok || width%10 == 0 {
+			t.Fatalf("served calculation check must test nonzero ones, got %q", prompt)
+		}
+		// Solve all 3 independent dimensions cleanly without entering guided reteaching.
+		res = answerLesson(t, mux, token, res, strconv.Itoa(rows*width))
+		if lanternBool(res, "done") {
+			t.Fatalf("expected reasoning and application dimensions next: %v", res)
+		}
+		choice, counts := fiveRowsChoice(t, res)
+		res = quizPost(t, mux, "/api/quiz/answer", lessonRequest(t, res, "", choice, counts...), token)
+		item = lanternMapField(res, "lesson")
+		appPrompt, _ := item["prompt"].(string)
+		var appAns string
+		for _, f := range quiz.LanternForms {
+			if f.Prompt() == appPrompt {
+				appAns = strconv.Itoa(f.Rows * f.Width)
+				break
+			}
+		}
+		if appAns == "" {
+			t.Fatalf("unmatched application prompt %q", appPrompt)
+		}
+		res = answerLesson(t, mux, token, res, appAns)
+		if !lanternBool(res, "done") {
+			t.Fatalf("expected clean completion after fresh nonzero-ones check, got %v", res)
+		}
+		attempts, err := s.repo.GetAttemptsForStudent(id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !quiz.EvidenceForLantern(attempts).Complete() {
+			t.Fatalf("expected complete Lantern evidence after passing fresh check")
+		}
+		nextRec, err := s.studyNext(id, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if nextRec.Primary != nil && nextRec.Primary.ConceptID == productConcept {
+			t.Fatalf("after passing fresh check, learner must advance past %s, got %+v", productConcept, nextRec.Primary)
+		}
+	})
+
+	// Branch B: repeated structural miss (forgetting to multiply ones) surfaces targeted support.
+	t.Run("repeated-misconception-surfaces-targeted-support", func(t *testing.T) {
+		_, mux, token, _ := setupConflicting(t)
+		res := openLessonCheck(t, mux, token)
+		item := lanternMapField(res, "lesson")
+		prompt, _ := item["prompt"].(string)
+		rows, width, ok := quiz.LanternProduct(prompt)
+		if !ok || width%10 == 0 {
+			t.Fatalf("served calculation check must test nonzero ones, got %q", prompt)
+		}
+		// Apply the exact same misconception: multiply tens only and add raw ones (e.g. 4 x 20 + 3 = 83).
+		wrongOnes := rows*(width/10*10) + (width % 10)
+		miss := answerLesson(t, mux, token, res, strconv.Itoa(wrongOnes))
+		if lanternBool(miss, "correct") {
+			t.Fatalf("misconception answer %d for %q must be rejected", wrongOnes, prompt)
+		}
+		lesson := lanternMapField(miss, "lesson")
+		if lesson == nil {
+			t.Fatalf("expected guided practice response after repeated miss: %v", miss)
+		}
+		if phase, _ := lesson["phase"].(string); phase != "practice" {
+			t.Fatalf("expected phase=practice targeted support after repeated miss, got %q (%v)", phase, lesson)
+		}
+		guidance, _ := lesson["guidance"].(string)
+		if !strings.Contains(guidance, strconv.Itoa(width/10*10)) || !strings.Contains(guidance, strconv.Itoa(width%10)) {
+			t.Fatalf("expected targeted tens/ones guidance naming %d and %d, got %q", width/10*10, width%10, guidance)
+		}
+	})
 }
