@@ -46,7 +46,12 @@ import {
 } from './steps'
 import nightfall from './Nightfall.module.css'
 
-const FAMILY_GOAL_CONCEPTS = ['arith.mult.double']
+const FAMILY_GOAL_CONCEPTS = [
+  'arith.mult.double',
+  'arith.sub.zeros',
+  'arith.round.thousands',
+  'frac.ops.compare',
+]
 const FAMILY_STORAGE_PREFIX = 'mathua_family_placement:'
 
 type Step = 'welcome' | 'diagnostic' | 'results'

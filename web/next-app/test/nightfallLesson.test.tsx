@@ -259,11 +259,18 @@ describe('Nightfall LightArray, Observatory, Replay and Scratch surface', () => 
     expect(screen.queryByRole('button', { name: /Scratch work/ })).toBeNull()
     fam.unmount()
 
-    // Unflagged generic review stays untouched (no Scratch or Read aloud).
-    render(<ReviewHost />)
-    fireEvent.click(screen.getByRole('button', { name: /Start review/ }))
-    expect(await screen.findByText('3 + 4 = ?')).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: /Scratch work/ })).toBeNull()
-    expect(screen.queryByRole('button', { name: 'Read aloud' })).toBeNull()
+    // Unflagged generic review stays untouched (no Scratch or Read aloud when MATHUA_GRADE4=0).
+    const prevFlag = process.env.MATHUA_GRADE4
+    try {
+      process.env.MATHUA_GRADE4 = '0'
+      render(<ReviewHost />)
+      fireEvent.click(screen.getByRole('button', { name: /Start review/ }))
+      expect(await screen.findByText('3 + 4 = ?')).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: /Scratch work/ })).toBeNull()
+      expect(screen.queryByRole('button', { name: 'Read aloud' })).toBeNull()
+    } finally {
+      if (prevFlag === undefined) delete process.env.MATHUA_GRADE4
+      else process.env.MATHUA_GRADE4 = prevFlag
+    }
   })
 })

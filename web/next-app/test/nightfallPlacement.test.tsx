@@ -237,7 +237,12 @@ describe('Nightfall Grade 4 starting check on /onboard', () => {
 
     expect(await screen.findByText('4 + 5 = ?')).toBeInTheDocument()
     expect(auth.ensureGuestToken).toHaveBeenCalledTimes(1)
-    expect(api.startGoalDiagnostic).toHaveBeenCalledWith(['arith.mult.double'])
+    expect(api.startGoalDiagnostic).toHaveBeenCalledWith([
+      'arith.mult.double',
+      'arith.sub.zeros',
+      'arith.round.thousands',
+      'frac.ops.compare',
+    ])
     expect(api.startGoalDiagnosticName).not.toHaveBeenCalled()
 
     // Observatory only on welcome; no method prompt, no concept-name heading, no score counter.

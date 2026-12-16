@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import QuizHost from '../app/goals/QuizHost'
 import { startQuizSession, submitQuizAnswer } from '../lib/api'
@@ -97,8 +97,16 @@ async function finishQuiz(retakeAvailable: boolean) {
 }
 
 describe('QuizHost completion lifecycle', () => {
+  const origGrade4 = process.env.MATHUA_GRADE4
+
   beforeEach(() => {
     vi.clearAllMocks()
+    process.env.MATHUA_GRADE4 = '0'
+  })
+
+  afterEach(() => {
+    if (origGrade4 === undefined) delete process.env.MATHUA_GRADE4
+    else process.env.MATHUA_GRADE4 = origGrade4
   })
 
   it('does not offer a retake when the server says the gate is spent', async () => {

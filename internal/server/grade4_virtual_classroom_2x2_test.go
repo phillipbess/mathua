@@ -1568,7 +1568,7 @@ func vc2x2PureSolve(conceptID, rawQuestion string) (string, bool) {
 			}
 			switch {
 			case strings.Contains(stem, "rectangle") && !strings.Contains(stem, "neither a rectangle"):
-				if l, ok := pickSym("midpoints of the two 10 cm sides"); ok {
+				if l, ok := pickSym("midpoints of the two"); ok {
 					return l, true
 				}
 			case strings.Contains(stem, "rhombus") && !strings.Contains(stem, "neither a rectangle"):
@@ -1576,7 +1576,7 @@ func vc2x2PureSolve(conceptID, rawQuestion string) (string, bool) {
 					return l, true
 				}
 			case strings.Contains(stem, "exactly two equal sides"):
-				if l, ok := pickSym("between the two 7 cm sides"); ok {
+				if l, ok := pickSym("between the two"); ok {
 					return l, true
 				}
 			case strings.Contains(stem, "parallelogram"):
@@ -1587,22 +1587,72 @@ func vc2x2PureSolve(conceptID, rawQuestion string) (string, bool) {
 				if l, ok := pickSym("center of the stem to the midpoint of the crossbar"); ok {
 					return l, true
 				}
+			case strings.Contains(stem, "capital letter v"):
+				if l, ok := pickSym("point between its arms"); ok {
+					return l, true
+				}
+			case strings.Contains(stem, "capital letter m"):
+				if l, ok := pickSym("center valley"); ok {
+					return l, true
+				}
+			case strings.Contains(stem, "capital letter w"):
+				if l, ok := pickSym("center peak"); ok {
+					return l, true
+				}
+			case strings.Contains(stem, "capital letter y"):
+				if l, ok := pickSym("along the stem and halfway"); ok {
+					return l, true
+				}
+			case strings.Contains(stem, "capital letter c"):
+				if l, ok := pickSym("midpoint of the curved back"); ok {
+					return l, true
+				}
+			case strings.Contains(stem, "capital letter d"):
+				if l, ok := pickSym("midpoint of the straight spine"); ok {
+					return l, true
+				}
+			case strings.Contains(stem, "capital letter e"):
+				if l, ok := pickSym("along the center bar"); ok {
+					return l, true
+				}
+			case strings.Contains(stem, "capital letter u"):
+				if l, ok := pickSym("midpoint of the curved bend"); ok {
+					return l, true
+				}
 			}
 		} else {
 			switch {
+			case strings.Contains(low, "equilateral triangle"):
+				return "3", true
+			case strings.Contains(low, "square") && !strings.Contains(low, "non-square"):
+				return "4", true
+			case strings.Contains(low, "regular pentagon"):
+				return "5", true
 			case strings.Contains(low, "regular hexagon"):
 				return "6", true
 			case strings.Contains(low, "regular heptagon"):
 				return "7", true
 			case strings.Contains(low, "regular octagon"):
 				return "8", true
+			case strings.Contains(low, "regular nonagon"):
+				return "9", true
 			case strings.Contains(low, "regular decagon"):
 				return "10", true
-			case strings.Contains(low, "letter h") || strings.Contains(low, "letter i"):
+			case strings.Contains(low, "regular hendecagon"):
+				return "11", true
+			case strings.Contains(low, "regular dodecagon"):
+				return "12", true
+			case strings.Contains(low, "non-square rectangle") || strings.Contains(low, "non-square rhombus"):
 				return "2", true
-			case strings.Contains(low, "letter m") || strings.Contains(low, "letter w"):
+			case strings.Contains(low, "isosceles triangle") || strings.Contains(low, "isosceles trapezoid") || strings.Contains(low, "kite"):
 				return "1", true
-			case strings.Contains(low, "letter n") || strings.Contains(low, "letter z") || strings.Contains(low, "letter f") || strings.Contains(low, "letter s") || strings.Contains(low, "letter p") || strings.Contains(low, "letter r") || strings.Contains(low, "letter l"):
+			case strings.Contains(low, "scalene triangle") || strings.Contains(low, "parallelogram"):
+				return "0", true
+			case strings.Contains(low, "letter h") || strings.Contains(low, "letter i") || strings.Contains(low, "letter x") || strings.Contains(low, "letter o"):
+				return "2", true
+			case strings.Contains(low, "letter a") || strings.Contains(low, "letter b") || strings.Contains(low, "letter c") || strings.Contains(low, "letter d") || strings.Contains(low, "letter e") || strings.Contains(low, "letter m") || strings.Contains(low, "letter t") || strings.Contains(low, "letter u") || strings.Contains(low, "letter v") || strings.Contains(low, "letter w") || strings.Contains(low, "letter y"):
+				return "1", true
+			case strings.Contains(low, "letter n") || strings.Contains(low, "letter z") || strings.Contains(low, "letter f") || strings.Contains(low, "letter s") || strings.Contains(low, "letter p") || strings.Contains(low, "letter r") || strings.Contains(low, "letter l") || strings.Contains(low, "letter j") || strings.Contains(low, "letter g"):
 				return "0", true
 			}
 		}
@@ -2196,10 +2246,13 @@ type vc2x2LearnerMetrics struct {
 	IndependentChecks           int            `json:"independent_checks_total"`
 	UnseenCorrectIndChecks      int            `json:"unseen_correct_ind_checks"`
 	RepeatedPromptIndChecks     int            `json:"repeated_prompt_ind_checks"`
-	FirstIndDay                 int            `json:"first_ind_day"`
-	FirstIndItem                int            `json:"first_ind_item"`
-	RepeatAfterPerfectFriction  int            `json:"repeat_after_perfect_friction"`
-	RepeatedConcepts            map[string]int `json:"repeat_after_perfect_by_concept"`
+	FirstUsefulTask               string         `json:"first_useful_task,omitempty"`
+	FirstIndDay                   int            `json:"first_ind_day"`
+	FirstIndItem                  int            `json:"first_ind_item"`
+	RepeatAfterPerfectFriction    int            `json:"repeat_after_perfect_friction"`
+	ConsecutiveRepeatAfterPerfect int            `json:"consecutive_repeat_after_perfect"`
+	RepeatedConcepts              map[string]int `json:"repeat_after_perfect_by_concept"`
+	WeaknessErrorCounts           map[string]int `json:"weakness_error_counts,omitempty"`
 	KnownMaterialItems          int            `json:"known_material_items"`
 	WeaknessesInstructed        []string       `json:"weaknesses_instructed"`
 	WeaknessesUnreached         []string       `json:"weaknesses_unreached"`
@@ -2318,9 +2371,13 @@ func runVC2x2Experiment(t *testing.T, cfg vc2x2Config, outDir string) vc2x2Exper
 	indChecks := make([]int, len(specs))
 	unseenCorrectInd := make([]int, len(specs))
 	repeatedPromptInd := make([]int, len(specs))
+	firstUsefulTask := make([]string, len(specs))
 	firstIndDay := make([]int, len(specs))
 	firstIndItem := make([]int, len(specs))
 	repeatedAfterPerfect := make([]int, len(specs))
+	consecutiveRepeatAfterPerfect := make([]int, len(specs))
+	lastTaskKind := make([]string, len(specs))
+	lastTaskCID := make([]string, len(specs))
 	repeatedByConcept := make([]map[string]int, len(specs))
 	lastSittingPerfect := make([]map[string]bool, len(specs))
 	knownMaterialItems := make([]int, len(specs))
@@ -2392,16 +2449,10 @@ func runVC2x2Experiment(t *testing.T, cfg vc2x2Config, outDir string) vc2x2Exper
 			return "", false
 		}
 		limit := 2
-		maxDay := 2
-		if cid == "arith.mult.tables" {
+		if cid == "arith.mult.tables" || cid == "arith.mult.double" {
 			limit = 1
-			maxDay = 3
 		}
-		if cid == "arith.mult.double" {
-			limit = 1
-			maxDay = 1
-		}
-		if day <= maxDay && missCounts[idx][cid] < limit {
+		if missCounts[idx][cid] < limit {
 			if wrong, ok := vcStructuralMisconception(cid, q, correctAns, false); ok {
 				missCounts[idx][cid]++
 				return wrong, true
@@ -2490,12 +2541,15 @@ func runVC2x2Experiment(t *testing.T, cfg vc2x2Config, outDir string) vc2x2Exper
 						unsupportedCount[idx]++
 						unsupportedPrompts[idx] = append(unsupportedPrompts[idx], fmt.Sprintf("diag %s: %s", cid, question))
 						ans = "0"
-					} else if sp.weaknesses[cid] {
+					} else if sp.weaknesses[cid] || (cid == "arith.sub.zeros" && sp.weaknesses["arith.sub.borrow"]) {
 						// Strictly structural misconception only — never fall back to careless n-1
 						// on a prompt that does not trigger the misconception (e.g. no-carry 15 + 21).
+						// A learner who cannot borrow in two-digit subtraction (arith.sub.borrow)
+						// cannot coherently ace four-digit borrowing across zeros either.
 						if wrong, trig := vcStructuralMisconception(cid, question, ans, false); trig {
 							ans = wrong
 							wantMiss = true
+							missCounts[idx][cid]++
 						}
 					}
 					payload, _ := json.Marshal(map[string]any{
@@ -2531,8 +2585,14 @@ func runVC2x2Experiment(t *testing.T, cfg vc2x2Config, outDir string) vc2x2Exper
 				continue
 			}
 
+			if nextID != "diagnostic" && famResume != "placement" && firstUsefulTask[idx] == "" {
+				firstUsefulTask[idx] = fmt.Sprintf("%s:%s", nextKind, nextCID)
+			}
+
 			// 2. Native Review session (defer if a saved quiz bookmark must resume first).
 			if famResume == "review" || (famResume == "" && nextKind == "review") {
+				lastTaskKind[idx] = "review"
+				lastTaskCID[idx] = ""
 				if famWaiting {
 					break
 				}
@@ -2595,6 +2655,8 @@ func runVC2x2Experiment(t *testing.T, cfg vc2x2Config, outDir string) vc2x2Exper
 
 			// 3. Native Mastery Check / Quiz session (including Lantern lesson check).
 			if famResume == "quiz" || famResume == "lesson" || famResume == "followup" || nextKind == "mastery_check" {
+				lastTaskKind[idx] = "quiz"
+				lastTaskCID[idx] = ""
 				body := `{}`
 				isLanternQuiz := famResume == "lesson" || famResume == "followup" || strings.Contains(famHref, "lesson=lantern") || strings.Contains(famHref, "mode=lantern")
 				if isLanternQuiz {
@@ -2696,7 +2758,12 @@ func runVC2x2Experiment(t *testing.T, cfg vc2x2Config, outDir string) vc2x2Exper
 				if lastSittingPerfect[idx][productConcept] {
 					repeatedAfterPerfect[idx]++
 					repeatedByConcept[idx][productConcept]++
+					if (lastTaskKind[idx] == "learn" || lastTaskKind[idx] == "practice") && lastTaskCID[idx] == productConcept {
+						consecutiveRepeatAfterPerfect[idx]++
+					}
 				}
+				lastTaskKind[idx] = nextKind
+				lastTaskCID[idx] = productConcept
 				sittingHadMiss := false
 				lanternDone := false
 				lanternAssessmentHref := ""
@@ -2824,7 +2891,12 @@ func runVC2x2Experiment(t *testing.T, cfg vc2x2Config, outDir string) vc2x2Exper
 				if lastSittingPerfect[idx][nextCID] {
 					repeatedAfterPerfect[idx]++
 					repeatedByConcept[idx][nextCID]++
+					if (lastTaskKind[idx] == "learn" || lastTaskKind[idx] == "practice") && lastTaskCID[idx] == nextCID {
+						consecutiveRepeatAfterPerfect[idx]++
+					}
 				}
+				lastTaskKind[idx] = nextKind
+				lastTaskCID[idx] = nextCID
 				c, kpBody, _ := vcHTTP(t, h.mux, st.Token, http.MethodGet, "/api/lessons/"+url.PathEscape(nextCID)+"/kp", "")
 				totalKPs := 1
 				if c == 200 {
@@ -3044,6 +3116,10 @@ func runVC2x2Experiment(t *testing.T, cfg vc2x2Config, outDir string) vc2x2Exper
 		rec, _ := d["recommendation"].(map[string]any)
 		prim, _ := rec["primary"].(map[string]any)
 		reopenExactParity := wnext == preNext[idx] && postProgSnap == preProgSnap[idx] && postTopicSnap == preTopicSnap[idx]
+		if !reopenExactParity {
+			t.Logf("  %s %s reopenParity diff: nextEq=%v (pre=%q post=%q) progEq=%v topicEq=%v",
+				cfg.Code, sp.alias, wnext == preNext[idx], preNext[idx], wnext, postProgSnap == preProgSnap[idx], postTopicSnap == preTopicSnap[idx])
+		}
 		nextConsistent := false
 		if wnext != "" {
 			if strings.Contains(wnext, "Resume the saved check") {
@@ -3116,10 +3192,13 @@ func runVC2x2Experiment(t *testing.T, cfg vc2x2Config, outDir string) vc2x2Exper
 			IndependentChecks:           indChecks[idx],
 			UnseenCorrectIndChecks:      unseenCorrectInd[idx],
 			RepeatedPromptIndChecks:     repeatedPromptInd[idx],
-			FirstIndDay:                 firstIndDay[idx],
-			FirstIndItem:                firstIndItem[idx],
-			RepeatAfterPerfectFriction:  repeatedAfterPerfect[idx],
-			RepeatedConcepts:            repeatedByConcept[idx],
+			FirstUsefulTask:               firstUsefulTask[idx],
+			FirstIndDay:                   firstIndDay[idx],
+			FirstIndItem:                  firstIndItem[idx],
+			RepeatAfterPerfectFriction:    repeatedAfterPerfect[idx],
+			ConsecutiveRepeatAfterPerfect: consecutiveRepeatAfterPerfect[idx],
+			RepeatedConcepts:              repeatedByConcept[idx],
+			WeaknessErrorCounts:           missCounts[idx],
 			KnownMaterialItems:          knownMaterialItems[idx],
 			WeaknessesInstructed:        weakInst,
 			WeaknessesUnreached:         weakUnreach,
@@ -3303,13 +3382,18 @@ func TestGrade4VirtualClassroomMonth1Certification(t *testing.T) {
 	}
 	res := runVC2x2Experiment(t, cfg, outDir)
 	for _, m := range res.Learners {
-		t.Logf("  %s %s | incomplete=%v xp=%d mastered=%d lessons=%d(postHol=%d) quizzes=%d reviews=%d(postHol=%d) indAll=%d unseenOK=%d repeatPrompt=%d slips=%d friction100=%d demoOrRet=%d retained=%d (%v) maxDueDays=%.1f unsup=%d",
-			cfg.Code, m.Alias, m.Incomplete, m.EarnedXP, m.MasteredConceptsCount,
+		day1 := 0
+		if len(m.SubByDay) > 0 {
+			day1 = m.SubByDay[0]
+		}
+		t.Logf("  %s %s | incomplete=%v diag=%d day1=%d first=%s known=%d xp=%d mastered=%d lessons=%d(postHol=%d) quizzes=%d reviews=%d(postHol=%d) indAll=%d unseenOK=%d repeatPrompt=%d slips=%d friction100=%d(consec=%d) weakErr=%v targetInd=%v demoOrRet=%d retained=%d maxDueDays=%.1f unsup=%d",
+			cfg.Code, m.Alias, m.Incomplete, m.DiagProbes, day1, m.FirstUsefulTask, m.KnownMaterialItems, m.EarnedXP, m.MasteredConceptsCount,
 			m.LessonsCompleted, m.PostHolidayLessonsCompleted, m.QuizzesCompleted,
 			m.ReviewsCompleted, m.PostHolidayReviewsCompleted,
 			m.IndependentChecks, m.UnseenCorrectIndChecks, m.RepeatedPromptIndChecks,
-			m.CarelessSlipsTriggered, m.RepeatAfterPerfectFriction,
-			m.DemonstratedOrRetainedCount, m.RetainedCount, m.ReportedRetained,
+			m.CarelessSlipsTriggered, m.RepeatAfterPerfectFriction, m.ConsecutiveRepeatAfterPerfect,
+			m.WeaknessErrorCounts, m.TargetSkillUnseenIndChecks,
+			m.DemonstratedOrRetainedCount, m.RetainedCount,
 			m.MaxReviewDueDays, m.UnsupportedCount)
 		if m.Incomplete || m.UnsupportedCount > 0 {
 			t.Errorf("%s %s incomplete (unsupported=%d): %q", cfg.Code, m.Alias, m.UnsupportedCount, m.UnsupportedPrompts)

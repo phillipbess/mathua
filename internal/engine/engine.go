@@ -3323,6 +3323,12 @@ func (e *Engine) StartGoalDiagnostic(studentID string, conceptIDs []string) (*di
 	// prerequisite closure. Passing the selection as the focus keeps the first
 	// probes inside the chosen areas.
 	session := e.diag.StartWithPathFocus(path.Concepts, conceptIDs)
+	if e.grade4 {
+		// Grade 4 family starting check uses a 20-question ceiling with native
+		// early exit when all chosen anchors settle cleanly, keeping Day 1 humane
+		// while preserving full 4-domain placement reachability.
+		session.SetMaxQuestions(20)
+	}
 	if session.State == diagnostic.StateDone || len(path.Concepts) == 0 {
 		return session, nil, nil
 	}
@@ -3494,6 +3500,16 @@ func (e *Engine) ApplyGoalResults(studentID string, session *diagnostic.Session)
 		}
 		existing.Status = string(mastery.StatusUnseen)
 		existing.PlacementSeeded = true
+		if e.grade4 && session.Belief(cid) >= 0.6 {
+			// In Grade 4 compact placement, unprobed prerequisites whose belief
+			// propagated above the known threshold from passed descendants start
+			// as provisional PRACTICING so fluent learners jump straight to the
+			// Grade 4 frontier while later struggle still demotes them cleanly.
+			existing.Status = string(mastery.StatusPracticing)
+			existing.IsProvisional = true
+			existing.WeaknessScore = 0.1
+			existing.LastAttempted = &now
+		}
 		batch = append(batch, existing)
 	}
 	if err := e.repo.UpsertProgressBatch(batch); err != nil {

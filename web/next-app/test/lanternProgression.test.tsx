@@ -212,6 +212,7 @@ describe('Progression stretch step, quiz terminal CTA and parent decision view',
     fireEvent.click(screen.getByRole('button', { name: /start quiz/i }))
     fireEvent.change(await screen.findByLabelText('Your answer'), { target: { value: '150' } })
     fireEvent.click(screen.getByRole('button', { name: /check answer/i }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Continue →' }))
 
     const cta = await screen.findByRole('link', { name: 'Try a new wall' }, { timeout: 3000 })
     expect(cta).toHaveAttribute('href', '/learn?concept=arith.mult.double')
@@ -252,6 +253,7 @@ describe('Progression stretch step, quiz terminal CTA and parent decision view',
     fireEvent.click(screen.getByRole('button', { name: /start quiz/i }))
     fireEvent.change(await screen.findByLabelText('Your answer'), { target: { value: '150' } })
     fireEvent.click(screen.getByRole('button', { name: /check answer/i }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Continue →' }))
 
     const fallback = await screen.findByRole('link', { name: 'Keep learning →' }, { timeout: 3000 })
     expect(fallback).toHaveAttribute('href', '/learn')

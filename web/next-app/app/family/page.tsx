@@ -82,7 +82,7 @@ function Parent() {
       <p>Parent access</p>
       {visit && <button type="button" onClick={lock}>Lock</button>}
     </div>
-    <h1 id="parent-title">The Lantern Observatory</h1>
+    <h1 id="parent-title">Nightfall · Grade 4 Learning Report</h1>
     {visit ? <>
       <p>Only the current learner’s work is shown. Leaving this screen locks the report.</p>
       <div className={styles.report}>

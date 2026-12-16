@@ -16,6 +16,7 @@ import (
 	"github.com/chuma-beep/mathua/internal/concepts"
 	"github.com/chuma-beep/mathua/internal/diagnostic"
 	"github.com/chuma-beep/mathua/internal/generator"
+	genall "github.com/chuma-beep/mathua/internal/generator/all"
 	"github.com/chuma-beep/mathua/internal/generator/fractions"
 	"github.com/chuma-beep/mathua/internal/generator/geometry"
 	"github.com/chuma-beep/mathua/internal/lessons"
@@ -1633,4 +1634,81 @@ func TestGrade4ConflictingPlacementFollowUp(t *testing.T) {
 			t.Fatalf("expected targeted tens/ones guidance naming %d and %d, got %q", width/10*10, width%10, guidance)
 		}
 	})
+}
+
+func TestGrade4NarrowAnswerGuardAndExpandedPools(t *testing.T) {
+	// 1. Narrow-answer formats (near_doubles KP 2 gap 1|2 and add.four_digit KP 2 trade count)
+	// must be classified as narrow/binary so 2 lucky guesses stay "limited" and 3 fresh pass.
+	if !grade4IsBinaryChoiceItem("arith.ops.near_doubles", "How much more than the double \\(9 + 9\\) is \\(9 + 10\\)? (enter a number)") {
+		t.Fatal("expected near_doubles KP 2 gap prompt to require 3 fresh independent checks")
+	}
+	if grade4IsBinaryChoiceItem("arith.ops.near_doubles", "What is \\(9 + 10\\)? (enter a number)") {
+		t.Fatal("ordinary near_doubles sum should remain standard non-binary")
+	}
+	if !grade4IsBinaryChoiceItem("arith.add.four_digit", "In 2,418 + 1,355, how many columns need a trade? (enter a number)") {
+		t.Fatal("expected add.four_digit trade-count prompt to require 3 fresh independent checks")
+	}
+	if grade4IsBinaryChoiceItem("arith.add.four_digit", "What is 2,418 + 1,355?") {
+		t.Fatal("ordinary add.four_digit sum should remain standard non-binary")
+	}
+
+	base := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
+	twoNarrow := []storage.AttemptEntry{
+		{ConceptID: "arith.ops.near_doubles", Question: "How much more than the double \\(9 + 9\\) is \\(9 + 10\\)? (enter a number)", Correct: true, Source: "quiz", Timestamp: base},
+		{ConceptID: "arith.ops.near_doubles", Question: "How much more than the double \\(11 + 11\\) is \\(11 + 13\\)? (enter a number)", Correct: true, Source: "review", Timestamp: base.Add(24 * time.Hour)},
+	}
+	for _, row := range grade4TopicCoverage(twoNarrow, base.Add(48*time.Hour)) {
+		if row.ConceptID == "arith.ops.near_doubles" && row.Status != "limited" {
+			t.Fatalf("2 narrow near_doubles checks must stay limited, got %q", row.Status)
+		}
+	}
+	threeNarrow := append(twoNarrow, storage.AttemptEntry{
+		ConceptID: "arith.ops.near_doubles", Question: "How much more than the double \\(14 + 14\\) is \\(14 + 15\\)? (enter a number)", Correct: true, Source: "review", Timestamp: base.Add(48 * time.Hour),
+	})
+	for _, row := range grade4TopicCoverage(threeNarrow, base.Add(72*time.Hour)) {
+		if row.ConceptID == "arith.ops.near_doubles" && row.Status != "demonstrated" {
+			t.Fatalf("3 fresh narrow near_doubles checks must reach demonstrated, got %q", row.Status)
+		}
+	}
+
+	// 2. Measure all 5 previously tiny pools across 400 draws per section and verify meaningful variety.
+	reg := generator.NewRegistry()
+	genall.Register(reg)
+	type poolTarget struct {
+		cid     string
+		kp      int
+		minUniq int
+	}
+	targets := []poolTarget{
+		{"arith.ops.doubling_halving", 1, 45},
+		{"arith.ops.doubling_halving", 2, 45},
+		{"arith.ops.doubling_halving", 3, 45},
+		{"arith.ops.making_ten", 1, 70},
+		{"arith.ops.making_ten", 2, 90},
+		{"arith.ops.making_ten", 3, 90},
+		{"geo.transform.symmetry", 1, 90},
+		{"geo.transform.symmetry", 2, 90},
+		{"arith.dec.add", 1, 70},
+		{"arith.factor.find", 1, 60},
+		{"arith.factor.find", 2, 70},
+	}
+	for _, tc := range targets {
+		seen := map[string]bool{}
+		for i := 0; i < 400; i++ {
+			p, err := reg.GenerateContext(tc.cid, generator.GeneratorContext{
+				Difficulty: 0.5,
+				Seed:       int64(71000 + tc.kp*1000 + i),
+				KPOrdinal:  tc.kp,
+				Grade4:     true,
+			})
+			if err != nil {
+				t.Fatalf("%s kp=%d generate: %v", tc.cid, tc.kp, err)
+			}
+			seen[generator.QuestionStem(p.Question)] = true
+		}
+		t.Logf("pool variety: %s KP %d -> %d distinct stems in 400 draws", tc.cid, tc.kp, len(seen))
+		if len(seen) < tc.minUniq {
+			t.Errorf("%s KP %d distinct stems = %d, want >= %d", tc.cid, tc.kp, len(seen), tc.minUniq)
+		}
+	}
 }

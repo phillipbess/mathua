@@ -219,7 +219,7 @@ describe('Private parent access', () => {
     await tabs('owner')
     fireEvent.click(await screen.findByRole('button', { name: 'Open learning report' }))
     await waitFor(() => expect(request).toHaveBeenCalledTimes(2))
-    await screen.findByRole('region', { name: 'Lantern lesson progress' })
+    await screen.findByRole('region', { name: 'Grade 4 learning progress' })
     const [, init] = request.mock.calls[1]
     expect(new Headers(init?.headers).get('Authorization')).toBe('Bearer parent_bearer')
     expect(init?.withoutSession).toBe(true)
@@ -234,7 +234,7 @@ describe('Private parent access', () => {
     const area = within(screen.getByRole('main'))
     expect(await area.findByLabelText('Password')).toHaveValue('')
     expect(area.queryByRole('button', { name: 'Lock' })).toBeNull()
-    expect(area.queryByRole('region', { name: 'Lantern lesson progress' })).toBeNull()
+    expect(area.queryByRole('region', { name: 'Grade 4 learning progress' })).toBeNull()
     expect(localStorage.getItem('mathua_guest_token')).toBe('local_bearer')
   })
 })

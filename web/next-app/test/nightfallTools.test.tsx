@@ -410,6 +410,9 @@ describe('Family QuizHost and ReviewHost calm intros, paper contrast and /learn 
     fireEvent.change(answerInput, { target: { value: '150' } })
     fireEvent.click(screen.getByRole('button', { name: 'Check Answer' }))
 
+    expect(await screen.findByText('✓ Correct!')).toBeInTheDocument()
+    fireEvent.click(await screen.findByRole('button', { name: 'Continue →' }))
+
     expect(await screen.findByRole('heading', { name: 'Check complete' }, { timeout: 3000 })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Keep learning →' })).toHaveAttribute('href', '/learn')
     expect(screen.queryByRole('link', { name: /Back to Profile/i })).toBeNull()

@@ -32,7 +32,7 @@ async function open(data: unknown) {
   fetchReport.mockResolvedValueOnce(Response.json(data))
   const view = render(report())
   fireEvent.click(screen.getByRole('button', { name: 'Open learning report' }))
-  await screen.findByRole('region', { name: 'Lantern lesson progress' })
+  await screen.findByRole('region', { name: 'Grade 4 learning progress' })
   return view
 }
 
@@ -63,8 +63,10 @@ describe('local learning report', () => {
   it('distinguishes the last quiz from a later miss and a different next task', async () => {
     await open(owner)
     const overview = screen.getByRole('region', { name: 'Learning summary' })
+    expect(overview).toHaveTextContent('Grade 4 Mathematics Course')
     expect(overview).toHaveTextContent('Two-digit multiplication')
-    expect(overview).toHaveTextContent(/2026-12-06.*2026-12-13.*UTC/)
+    expect(overview).toHaveTextContent(/Dec 6, 2026.*Dec 13, 2026/)
+    expect(overview).not.toHaveTextContent(/\bUTC\b/)
     expect(overview).toHaveTextContent(/learner solved a calculation independently/i)
     expect(overview).toHaveTextContent(/missed the later calculation/)
     expect(overview).toHaveTextContent(recent.next)
@@ -73,7 +75,7 @@ describe('local learning report', () => {
     expect(screen.getByText('What is 25 × 6?')).not.toBeVisible()
     fireEvent.click(screen.getByRole('button', { name: 'Show supporting work' }))
     expect(screen.getByText('What is 25 × 6?')).toBeVisible()
-    expect(screen.getByText(/2026-12-01/)).toBeVisible()
+    expect(screen.getByText('Quiz · Dec 1, 2026')).toBeVisible()
     expect(screen.getByText('First response · 150')).toBeVisible()
     expect(screen.getByText(/127 · Missed on first try/)).toBeVisible()
     expect(screen.getByText('6 rows of 42 lights?')).toBeVisible()
@@ -162,7 +164,7 @@ describe('local learning report', () => {
       latest: { ...recent.retention.latest, date: '2026-11-29' } } }
     await open({ ...owner, dimensions: [{ ...check, date: undefined }], weekly: week })
     const area = screen.getByRole('region', { name: 'Learning summary' })
-    expect(area).toHaveTextContent('No independent checks in this period.')
+    expect(area).toHaveTextContent('No independent checks in Two-digit multiplication during this period.')
     expect(area).toHaveTextContent('Latest calculation review · Nov 29, 2026')
     expect(area).toHaveTextContent('Missed on first try · Outside this count')
     expect(area).not.toHaveTextContent(/Quiz · (Included|Outside)|Invalid Date/)
@@ -207,7 +209,7 @@ describe('local learning report', () => {
     expect(file).toContain("default-src 'none'")
     expect(file).not.toMatch(/my private note|adult-secret|private-learner|42 lights|Owner controls|Pause lessons|Next question/)
     const text = doc.body.textContent!
-    for (const field of ['Two-digit multiplication','2026-12-13', 'What is 25 × 6?', 'First response · 150',
+    for (const field of ['Grade 4 Mathematics Course', 'Two-digit multiplication', 'Dec 13, 2026', 'What is 25 × 6?', 'First response · 150',
       'What is 27 × 6?', '127 · Missed on first try', recent.next, recent.ask, '2 < 3. <img src="bad">']) {
       expect(text).toContain(field)
     }
@@ -240,10 +242,12 @@ describe('local learning report', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Download report' }))
     await waitFor(() => expect(click).toHaveBeenCalledTimes(1))
     const html = await readBlob(createObjectURL.mock.calls[0][0])
-    expect(html).toContain('Times tables 1 to 12 · Demonstrated independently (6 of 8 independent) · 2026-12-13 UTC')
-    expect(html).toContain('Subtracting across zeros · Mixed results · needs consistent checks (3 of 5 independent · 3 practice · latest 3 correct) · 2026-12-13 UTC')
-    expect(html).toContain('Basic division facts · Limited evidence · needs fresh problems (2 of 2 independent) · 2026-12-13 UTC')
-    expect(html).toContain('Multiplying by 2, 5 and 10 · Retained across a week or more (3 of 3 independent) · 2026-12-13 UTC')
+    expect(html).toContain('Times tables 1 to 12 · Demonstrated independently (6 of 8 independent) · Dec 13, 2026')
+    expect(html).toContain('Subtracting across zeros · Mixed results · needs consistent checks (3 of 5 independent · 3 practice · latest 3 correct) · Dec 13, 2026')
+    expect(html).toContain('Basic division facts · Limited evidence · needs fresh problems (2 of 2 independent) · Dec 13, 2026')
+    expect(html).toContain('Multiplying by 2, 5 and 10 · Retained across a week or more (3 of 3 independent) · Dec 13, 2026')
+    expect(html).not.toContain('Other reviewed Grade 4 topics')
+    expect(html).not.toContain('UTC')
     fetchReport.mockResolvedValueOnce(Response.json({
       ...payload,
       decision: { reason: payload.decision.reason, assisted: false },
@@ -275,17 +279,20 @@ describe('local learning report', () => {
     }
     await open(payload)
     const area = screen.getByRole('region', { name: 'Learning summary' })
-    expect(area).toHaveTextContent('No independent checks in The Lantern Observatory (Two-digit multiplication) during this period.')
-    expect(area).toHaveTextContent('The Lantern Observatory lesson (Two-digit multiplication) has not been checked independently yet.')
-    expect(area).toHaveTextContent('2 other reviewed Grade 4 topics have independent checks below.')
-    expect(area).toHaveTextContent('Other reviewed Grade 4 topics demonstrated: Place value to hundreds (3/3).')
-    expect(area).toHaveTextContent('Other reviewed Grade 4 topics needing checks: Subtracting across zeros — mixed results · needs consistent checks (3/5, latest 3 correct).')
+    expect(area).toHaveTextContent('Grade 4 Mathematics Course')
+    expect(area).toHaveTextContent('1 demonstrated · 1 needing attention')
+    expect(area).toHaveTextContent('2 reviewed Grade 4 topics have independent checks on record.')
+    expect(area).toHaveTextContent('Demonstrated independently: Place value to hundreds (3/3).')
+    expect(area).toHaveTextContent('Needs attention: Subtracting across zeros — mixed results · needs consistent checks (3/5, latest 3 correct).')
+    expect(area).toHaveTextContent('Two-digit multiplication (The Lantern Observatory) has not been checked independently yet.')
+    expect(area).toHaveTextContent('No independent checks in Two-digit multiplication during this period.')
     expect(area).not.toHaveTextContent(recent.ask)
     fetchReport.mockResolvedValueOnce(Response.json(payload))
     fireEvent.click(screen.getByRole('button', { name: 'Download report' }))
     await waitFor(() => expect(click).toHaveBeenCalledTimes(1))
     const html = await readBlob(createObjectURL.mock.calls[0][0])
-    expect(html).toContain('Other reviewed Grade 4 topics demonstrated: Place value to hundreds (3/3).')
+    expect(html).toContain('Grade 4 Mathematics Course')
+    expect(html).toContain('Demonstrated independently: Place value to hundreds (3/3).')
     expect(html).not.toContain(recent.ask)
   })
 

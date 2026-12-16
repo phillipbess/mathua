@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/react'
 import QuizHost from '../app/goals/QuizHost'
 import { startQuizSession } from '../lib/api'
@@ -30,8 +30,16 @@ vi.mock('../components/math/MathInput', () => ({ MathAnswerInput: () => <input /
 // is picked, so "No questions available" was almost never a true statement:
 // it was what a network error, a 500 or an expired token looked like.
 describe('QuizHost failure state', () => {
+  const origGrade4 = process.env.MATHUA_GRADE4
+
   beforeEach(() => {
     vi.mocked(startQuizSession).mockReset()
+    process.env.MATHUA_GRADE4 = '0'
+  })
+
+  afterEach(() => {
+    if (origGrade4 === undefined) delete process.env.MATHUA_GRADE4
+    else process.env.MATHUA_GRADE4 = origGrade4
   })
 
   it('reports a failed start instead of claiming there are no questions', async () => {

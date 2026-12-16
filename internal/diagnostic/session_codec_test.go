@@ -173,3 +173,54 @@ func TestEngine_FrontierAndKnowledgeConfidence(t *testing.T) {
 		t.Error("modifying returned confidence map mutated internal session state")
 	}
 }
+
+func TestSession_MaxQuestionsEarlyExitAndCodec(t *testing.T) {
+	d := testDAG(t)
+	reg := mustRegistry(t)
+	eng := NewEngine(d, reg)
+
+	order := eng.Start().order
+
+	// Default (MaxQuestions == 0) preserves native maxTotalQuestions = 45.
+	sDefault := eng.StartWithPathFocus(order, []string{"b"})
+	if prog := eng.Progress(sDefault); prog.MaxTotal != maxTotalQuestions {
+		t.Fatalf("default MaxTotal = %d, want %d", prog.MaxTotal, maxTotalQuestions)
+	}
+
+	// Lower cap persists across Encode/Decode and clamps Progress.
+	s := eng.StartWithPathFocus(order, []string{"b"})
+	s.ID = "sess-cap-20"
+	s.SetMaxQuestions(20)
+	if prog := eng.Progress(s); prog.MaxTotal != 20 || prog.ProbeBudget > 20 {
+		t.Fatalf("capped Progress = %+v, want MaxTotal=20 and ProbeBudget<=20", prog)
+	}
+	raw, err := s.Encode()
+	if err != nil {
+		t.Fatalf("encode: %v", err)
+	}
+	restored, err := eng.Decode(raw)
+	if err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if prog := eng.Progress(restored); prog.MaxTotal != 20 {
+		t.Fatalf("restored MaxTotal = %d, want 20", prog.MaxTotal)
+	}
+
+	// Clean passes on all focus concepts with propagated belief >= 0.6 exit early.
+	for i := 0; i < 20 && !eng.IsComplete(restored); i++ {
+		_, cid, err := eng.NextQuestion(restored)
+		if err != nil || cid == "" {
+			break
+		}
+		eng.RecordAnswer(restored, cid, true, true)
+	}
+	if !eng.IsComplete(restored) {
+		t.Fatal("expected capped session to complete")
+	}
+	if len(restored.Attempts) >= 20 {
+		t.Fatalf("expected early exit before 20 probes when focus settles cleanly, got %d", len(restored.Attempts))
+	}
+	if restored.Belief("a") < 0.6 {
+		t.Fatalf("expected ancestor belief to propagate >= 0.6, got %.2f", restored.Belief("a"))
+	}
+}

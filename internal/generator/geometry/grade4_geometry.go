@@ -794,112 +794,241 @@ func grade4SymmetryProblem(kp int) generator.Problem {
 		wantFold = false
 	}
 	if wantFold {
-		foldChoices := []g4ChoiceItem{
-			{
-				stem:        "A rectangle is 10 cm long and 4 cm wide. Which fold line makes the entire outline land directly on top of itself?",
-				correct:     "A line joining the midpoints of the two 10 cm sides",
-				distractors: [3]string{"A diagonal from one corner to the opposite corner", "A line from one corner to the midpoint of a 10 cm side", "A line parallel to the 10 cm sides located 1 cm from one edge"},
-				explanation: "A non-square rectangle folds onto its entire outline only across the two lines joining midpoints of opposite sides. A diagonal leaves corners overhanging.",
-			},
-			{
-				stem:        "A rhombus has four 6 cm sides and angles of 70 and 110 degrees. Which fold line is a line of symmetry?",
-				correct:     "A diagonal connecting two opposite corners",
-				distractors: [3]string{"A line joining the midpoints of two opposite sides", "A fold through just one 70-degree corner and a side midpoint", "No fold line makes the entire outline coincide"},
+		switch rand.Intn(5) {
+		case 0:
+			// Parameterized non-square rectangles (excludes worked 6 x 3).
+			var l, w int
+			for {
+				l = 7 + rand.Intn(16) // 7..22
+				w = 3 + rand.Intn(9)  // 3..11
+				if l > w+1 && !(l == 6 && w == 3) {
+					break
+				}
+			}
+			p := makeG4Choice(g4ChoiceItem{
+				stem:    fmt.Sprintf("A rectangle is %d cm long and %d cm wide. Which fold line makes the entire outline land directly on top of itself?", l, w),
+				correct: fmt.Sprintf("A line joining the midpoints of the two %d cm sides", l),
+				distractors: [3]string{
+					"A diagonal from one corner to the opposite corner",
+					fmt.Sprintf("A line from one corner to the midpoint of a %d cm side", l),
+					fmt.Sprintf("A line parallel to the %d cm sides located 1 cm from one edge", l),
+				},
+				explanation: fmt.Sprintf("A non-square %d cm by %d cm rectangle folds onto its entire outline only across the two lines joining midpoints of opposite sides. A diagonal leaves corners overhanging.", l, w),
+			})
+			p.KPOrdinal = kp
+			return p
+		case 1:
+			// Parameterized non-square rhombuses (excludes worked 60/120).
+			side := 4 + rand.Intn(14) // 4..17
+			angles := [][2]int{{50, 130}, {55, 125}, {65, 115}, {70, 110}, {75, 105}, {80, 100}}
+			ang := angles[rand.Intn(len(angles))]
+			p := makeG4Choice(g4ChoiceItem{
+				stem:    fmt.Sprintf("A rhombus has four %d cm sides and angles of %d and %d degrees. Which fold line is a line of symmetry?", side, ang[0], ang[1]),
+				correct: "A diagonal connecting two opposite corners",
+				distractors: [3]string{
+					"A line joining the midpoints of two opposite sides",
+					fmt.Sprintf("A fold through just one %d-degree corner and a side midpoint", ang[0]),
+					"No fold line makes the entire outline coincide",
+				},
 				explanation: "Because all four sides of a rhombus are equal, folding along either diagonal places the equal sides and opposite corners directly on top of each other.",
-			},
-			{
-				stem:        "A triangle has side lengths 7 cm, 7 cm and 4 cm (exactly two equal sides). Which fold line makes the entire outline coincide?",
-				correct:     "The fold from the corner between the two 7 cm sides to the midpoint of the 4 cm side",
-				distractors: [3]string{"The fold from a corner on the 4 cm side to the midpoint of a 7 cm side", "A fold parallel to the 4 cm side halfway across", "No fold line makes the entire outline coincide"},
-				explanation: "Folding from the vertex between the two equal 7 cm sides to the midpoint of the 4 cm side lands each 7 cm edge directly onto the other.",
-			},
-			{
-				stem:        "A parallelogram has side lengths 9 cm, 5 cm, 9 cm and 5 cm with angles 70 and 110 degrees (neither a rectangle nor a rhombus). Which fold line makes the entire outline coincide?",
-				correct:     "None — every fold leaves parts of the outline overhanging",
-				distractors: [3]string{"A line joining the midpoints of the two 9 cm sides", "Folding along the diagonal connecting the two 70-degree corners", "A line joining the midpoints of the two 5 cm sides"},
+			})
+			p.KPOrdinal = kp
+			return p
+		case 2:
+			// Parameterized isosceles triangles (excludes worked 5, 5, 8).
+			var s, b int
+			for {
+				s = 5 + rand.Intn(13) // 5..17
+				b = 3 + rand.Intn(12) // 3..14
+				if b != s && b < 2*s-1 && !(s == 5 && b == 8) {
+					break
+				}
+			}
+			p := makeG4Choice(g4ChoiceItem{
+				stem:    fmt.Sprintf("A triangle has side lengths %d cm, %d cm and %d cm (exactly two equal sides). Which fold line makes the entire outline coincide?", s, s, b),
+				correct: fmt.Sprintf("The fold from the corner between the two %d cm sides to the midpoint of the %d cm side", s, b),
+				distractors: [3]string{
+					fmt.Sprintf("The fold from a corner on the %d cm side to the midpoint of a %d cm side", b, s),
+					fmt.Sprintf("A fold parallel to the %d cm side halfway across", b),
+					"No fold line makes the entire outline coincide",
+				},
+				explanation: fmt.Sprintf("Folding from the vertex between the two equal %d cm sides to the midpoint of the %d cm side lands each %d cm edge directly onto the other.", s, b, s),
+			})
+			p.KPOrdinal = kp
+			return p
+		case 3:
+			// Parameterized slanted parallelograms (neither rectangle nor rhombus; excludes worked 8, 5).
+			var l, w int
+			for {
+				l = 7 + rand.Intn(15) // 7..21
+				w = 3 + rand.Intn(9)  // 3..11
+				if l > w+1 && !(l == 8 && w == 5) {
+					break
+				}
+			}
+			angles := [][2]int{{55, 125}, {60, 120}, {65, 115}, {70, 110}, {75, 105}}
+			ang := angles[rand.Intn(len(angles))]
+			p := makeG4Choice(g4ChoiceItem{
+				stem:    fmt.Sprintf("A parallelogram has side lengths %d cm, %d cm, %d cm and %d cm with angles %d and %d degrees (neither a rectangle nor a rhombus). Which fold line makes the entire outline coincide?", l, w, l, w, ang[0], ang[1]),
+				correct: "None — every fold leaves parts of the outline overhanging",
+				distractors: [3]string{
+					fmt.Sprintf("A line joining the midpoints of the two %d cm sides", l),
+					fmt.Sprintf("Folding along the diagonal connecting the two %d-degree corners", ang[0]),
+					fmt.Sprintf("A line joining the midpoints of the two %d cm sides", w),
+				},
 				explanation: "Because adjacent sides have different lengths and the corners are slanted, neither midlines nor diagonals land the entire outline onto itself.",
-			},
-			{
-				stem:        "Which fold line is a line of symmetry for a symmetric block capital letter T?",
-				correct:     "A line running straight down the center of the stem to the midpoint of the crossbar",
-				distractors: [3]string{"A line cutting across the stem halfway along its length", "A diagonal from one tip of the crossbar to the foot of the stem", "Two lines: one down the stem and one across the stem"},
-				explanation: "Folding down the center of the stem to the midpoint of the crossbar matches the entire outline of T, regardless of how the page is rotated.",
-			},
+			})
+			p.KPOrdinal = kp
+			return p
+		default:
+			// Symmetric block capital letters with clean fold-line descriptions.
+			letterFolds := []g4ChoiceItem{
+				{
+					stem:        "Which fold line is a line of symmetry for the symmetric block capital letter T?",
+					correct:     "A line running straight down the center of the stem to the midpoint of the crossbar",
+					distractors: [3]string{"A line cutting across the stem halfway along its length", "A diagonal from one tip of the crossbar to the foot of the stem", "Two lines: one down the stem and one across the stem"},
+					explanation: "Folding down the center of the stem to the midpoint of the crossbar matches the entire outline of T, regardless of how the page is rotated.",
+				},
+				{
+					stem:        "Which fold line is a line of symmetry for the symmetric block capital letter V?",
+					correct:     "A line through the point between its arms and the midpoint of the open gap",
+					distractors: [3]string{"A line cutting across both arms halfway from the point to the tips", "A line running along one of the slanted arms", "No fold line makes the outline of V coincide"},
+					explanation: "Folding through the corner between the two equal arms maps one arm directly onto the other, regardless of how the page is turned.",
+				},
+				{
+					stem:        "Which fold line is a line of symmetry for the symmetric block capital letter M?",
+					correct:     "A line straight through the center valley halfway between the two outer legs",
+					distractors: [3]string{"A line cutting halfway across the two outer legs", "A diagonal from one outer corner to the opposite foot", "No fold line makes the outline of M coincide"},
+					explanation: "Folding through the center valley between the two equal outer legs lands one half directly onto the other.",
+				},
+				{
+					stem:        "Which fold line is a line of symmetry for the symmetric block capital letter W?",
+					correct:     "A line straight through the center peak halfway between the two outer arms",
+					distractors: [3]string{"A line cutting halfway across both outer arms", "A line running along one outer arm", "No fold line makes the outline of W coincide"},
+					explanation: "Folding through the center peak halfway between the two equal arms maps the two halves onto each other.",
+				},
+				{
+					stem:        "Which fold line is a line of symmetry for the symmetric block capital letter Y?",
+					correct:     "A line running along the stem and halfway between the two equal branches",
+					distractors: [3]string{"A line cutting across the joint where the branches meet the stem", "A line continuing straight along one branch", "No fold line makes the outline of Y coincide"},
+					explanation: "Folding along the stem halfway between the two equal branches lands one branch directly onto the other.",
+				},
+				{
+					stem:        "Which fold line is a line of symmetry for the symmetric block capital letter C?",
+					correct:     "A line through the midpoint of the curved back and the middle of the open gap",
+					distractors: [3]string{"A line cutting halfway across both curved ends", "A diagonal from one open tip across the back", "No fold line makes the outline of C coincide"},
+					explanation: "Folding through the midpoint of the curved back and the open gap lands the two halves of C directly onto each other.",
+				},
+				{
+					stem:        "Which fold line is a line of symmetry for the symmetric block capital letter D?",
+					correct:     "A line from the midpoint of the straight spine across the midpoint of the curved arc",
+					distractors: [3]string{"A line parallel to the straight spine halfway across the shape", "A diagonal from one end of the spine across the curve", "No fold line makes the outline of D coincide"},
+					explanation: "Folding from the midpoint of the spine across the midpoint of the curve matches the two halves of D.",
+				},
+				{
+					stem:        "Which fold line is a line of symmetry for the symmetric block capital letter E?",
+					correct:     "A line running along the center bar from the midpoint of the spine",
+					distractors: [3]string{"A line cutting halfway across all three parallel bars", "A diagonal from one outer bar tip to the opposite spine corner", "No fold line makes the outline of E coincide"},
+					explanation: "Folding along the centered middle bar maps the two outer bars onto each other so the entire outline of E coincides.",
+				},
+				{
+					stem:        "Which fold line is a line of symmetry for the symmetric block capital letter U?",
+					correct:     "A line through the midpoint of the curved bend halfway between the two parallel walls",
+					distractors: [3]string{"A line cutting halfway across both parallel walls", "A diagonal from one wall tip across the curved bend", "No fold line makes the outline of U coincide"},
+					explanation: "Folding through the midpoint of the curved bend halfway between the two equal walls lands one half of U onto the other.",
+				},
+			}
+			p := makeG4Choice(letterFolds[rand.Intn(len(letterFolds))])
+			p.KPOrdinal = kp
+			return p
 		}
-		p := makeG4Choice(foldChoices[rand.Intn(len(foldChoices))])
-		p.KPOrdinal = kp
-		return p
 	}
 
-	shapes := []struct {
+	// KP 2 (and mixed KP 0): wide parameterized regular-polygon, isosceles-trapezoid and
+	// block-letter pool (>200 distinct items) excluding KP 1/diagram/worked shapes, keeping
+	// zero-line answers under 20% and pairing cleanly with GeoShapeVisual SVG figures.
+	type symCountSpec struct {
 		prompt string
 		lines  int
 		why    string
-	}{
-		{
-			prompt: "How many lines of symmetry does a regular hexagon (6 equal sides and 6 equal angles) have?",
-			lines:  6,
-			why:    "A regular hexagon has 6 lines of symmetry: 3 connecting opposite corners and 3 connecting midpoints of opposite sides.",
-		},
-		{
-			prompt: "How many lines of symmetry does a regular heptagon (7 equal sides and 7 equal angles) have?",
-			lines:  7,
-			why:    "A regular heptagon has 7 lines of symmetry, one from each of its 7 corners to the midpoint of the opposite side.",
-		},
-		{
-			prompt: "How many lines of symmetry does a regular octagon (8 equal sides and 8 equal angles) have?",
-			lines:  8,
-			why:    "A regular octagon has 8 lines of symmetry: 4 connecting opposite corners and 4 connecting midpoints of opposite sides.",
-		},
-		{
-			prompt: "How many lines of symmetry does a regular decagon (10 equal sides and 10 equal angles) have?",
-			lines:  10,
-			why:    "A regular decagon has 10 lines of symmetry: 5 connecting opposite corners and 5 connecting midpoints of opposite sides.",
-		},
-		{
-			prompt: "How many lines of symmetry does a block capital letter H with two equal side bars and a crossbar centered halfway between their ends have?",
-			lines:  2,
-			why:    "With equal side bars and a centered crossbar, H has 2 lines of symmetry: one through the middle of the crossbar and one along the crossbar itself.",
-		},
-		{
-			prompt: "How many lines of symmetry does a block capital letter I with two equal end bars centered on its stem have?",
-			lines:  2,
-			why:    "With equal centered end bars, I has 2 lines of symmetry: one along the center of its stem and one cutting across the middle of the stem.",
-		},
-		{
-			prompt: "How many lines of symmetry does a block capital letter M with two equal outer legs and a center valley halfway between them have?",
-			lines:  1,
-			why:    "A symmetric capital letter M has 1 line of symmetry through the center valley between its two equal legs.",
-		},
-		{
-			prompt: "How many lines of symmetry does a block capital letter W with two equal outer arms and a center peak halfway between them have?",
-			lines:  1,
-			why:    "A symmetric capital letter W has 1 line of symmetry through its center peak between its two equal outer arms.",
-		},
-		{
-			prompt: "How many lines of symmetry does the block capital letter N have?",
-			lines:  0,
-			why:    "Folding the letter N along any line sends the diagonal bar to the wrong side, so no fold matches the entire outline (0 lines).",
-		},
-		{
-			prompt: "How many lines of symmetry does the block capital letter Z have?",
-			lines:  0,
-			why:    "Folding the letter Z across any line sends its top and bottom bars to the wrong sides, so it has 0 lines of symmetry.",
-		},
-		{
-			prompt: "How many lines of symmetry does the block capital letter F have?",
-			lines:  0,
-			why:    "Because the two arms of F stick out on only one side and sit near one end, no fold matches the entire outline (0 lines).",
-		},
 	}
-	s := shapes[rand.Intn(len(shapes))]
+	var spec symCountSpec
+	roll := rand.Intn(100)
+	switch {
+	case roll < 44:
+		// Regular polygons (n = 6..12, varied side lengths 3..18 cm; excludes worked pentagon and bare square/equilateral).
+		regs := []struct {
+			name string
+			n    int
+			why  string
+		}{
+			{"regular hexagon", 6, "A regular hexagon has 6 lines of symmetry: 3 connecting opposite corners and 3 connecting midpoints of opposite sides."},
+			{"regular heptagon", 7, "A regular heptagon has 7 lines of symmetry, one from each of its 7 corners to the midpoint of the opposite side."},
+			{"regular octagon", 8, "A regular octagon has 8 lines of symmetry: 4 connecting opposite corners and 4 connecting midpoints of opposite sides."},
+			{"regular nonagon", 9, "A regular nonagon has 9 lines of symmetry, one from each of its 9 corners to the midpoint of the opposite side."},
+			{"regular decagon", 10, "A regular decagon has 10 lines of symmetry: 5 connecting opposite corners and 5 connecting midpoints of opposite sides."},
+			{"regular hendecagon", 11, "A regular hendecagon has 11 lines of symmetry, one from each of its 11 corners to the midpoint of the opposite side."},
+			{"regular dodecagon", 12, "A regular dodecagon has 12 lines of symmetry: 6 connecting opposite corners and 6 connecting midpoints of opposite sides."},
+		}
+		r := regs[rand.Intn(len(regs))]
+		side := 3 + rand.Intn(16) // 3..18 cm
+		spec = symCountSpec{
+			prompt: fmt.Sprintf("How many lines of symmetry does a %s (%d equal %d cm sides and %d equal angles) have?", r.name, r.n, side, r.n),
+			lines:  r.n,
+			why:    r.why,
+		}
+	case roll < 64:
+		// Isosceles trapezoids (1 line connecting midpoints of the parallel bases).
+		// Enforce 2*leg > bot - top strictly so every trapezoid has positive height.
+		top := 4 + rand.Intn(9)               // 4..12
+		diff := 4 + rand.Intn(9)              // 4..12
+		bot := top + diff                     // top+4 .. top+12
+		leg := diff/2 + 2 + rand.Intn(8)      // guarantees 2*leg >= diff + 3 > diff
+		spec = symCountSpec{
+			prompt: fmt.Sprintf("How many lines of symmetry does an isosceles trapezoid with parallel bases %d cm and %d cm and two equal %d cm legs have?", top, bot, leg),
+			lines:  1,
+			why:    "An isosceles trapezoid has 1 line of symmetry joining the midpoints of its two parallel bases.",
+		}
+	case roll < 84:
+		// Symmetric block capital letters (1 or 2 lines; excludes worked A and S; rotation-safe wording).
+		letters := []symCountSpec{
+			{"How many lines of symmetry does a block capital letter H with two equal side bars and a crossbar centered halfway between their ends have?", 2, "With equal side bars and a centered crossbar, H has 2 lines of symmetry: one through the middle of the crossbar and one along the crossbar itself."},
+			{"How many lines of symmetry does a block capital letter I with two equal end bars centered on its stem have?", 2, "With equal centered end bars, I has 2 lines of symmetry: one along the center of its stem and one cutting across the middle of the stem."},
+			{"How many lines of symmetry does a tall block capital letter X (taller than it is wide, with two equal bars crossing at their midpoints, not at right angles) have?", 2, "Because the tall X is taller than it is wide and its equal bars do not cross at right angles, folding along a bar misses the tips; only the 2 lines bisecting the acute and obtuse angles at the center match the whole outline."},
+			{"How many lines of symmetry does an oval block capital letter O (taller than it is wide) have?", 2, "An oval block letter O has 2 lines of symmetry: one along its longer center axis and one across its shorter center axis."},
+			{"How many lines of symmetry does a symmetric block capital letter B with two equal rounded loops have?", 1, "A symmetric block letter B with two equal loops has 1 line of symmetry running from the midpoint of its spine between the two loops."},
+			{"How many lines of symmetry does a symmetric block capital letter C have?", 1, "A symmetric block letter C has 1 line of symmetry cutting through the midpoint of its curved back and open gap."},
+			{"How many lines of symmetry does a symmetric block capital letter D have?", 1, "A symmetric block letter D has 1 line of symmetry from the midpoint of its straight spine to the midpoint of its curve."},
+			{"How many lines of symmetry does a symmetric block capital letter E with equal outer bars and a centered middle bar have?", 1, "A symmetric block letter E has 1 line of symmetry running straight along its centered middle bar."},
+			{"How many lines of symmetry does a block capital letter M with two equal outer legs and a center valley halfway between them have?", 1, "A symmetric capital letter M has 1 line of symmetry through the center valley between its two equal legs."},
+			{"How many lines of symmetry does a symmetric block capital letter T with a centered crossbar have?", 1, "A symmetric block letter T has 1 line of symmetry running along the center of its stem to the midpoint of its crossbar."},
+			{"How many lines of symmetry does a symmetric block capital letter U with two equal upright walls have?", 1, "A symmetric block letter U has 1 line of symmetry through the midpoint of its bottom curve halfway between its upright walls."},
+			{"How many lines of symmetry does a symmetric block capital letter V with two equal slanted arms have?", 1, "A symmetric block letter V has 1 line of symmetry through its vertex halfway between its two equal arms."},
+			{"How many lines of symmetry does a block capital letter W with two equal outer arms and a center peak halfway between them have?", 1, "A symmetric capital letter W has 1 line of symmetry through its center peak between its two equal outer arms."},
+			{"How many lines of symmetry does a symmetric block capital letter Y with two equal upper branches have?", 1, "A symmetric block letter Y has 1 line of symmetry along its stem halfway between its two equal upper branches."},
+		}
+		spec = letters[rand.Intn(len(letters))]
+	default:
+		// Asymmetric block capital letters (~16% total; 0 lines of symmetry).
+		asym := []symCountSpec{
+			{"How many lines of symmetry does the block capital letter N have?", 0, "Folding the letter N along any line sends its diagonal bar to the wrong side, so it has 0 lines of symmetry."},
+			{"How many lines of symmetry does the block capital letter Z have?", 0, "Folding the letter Z across any line sends its top and bottom bars to the wrong sides, so it has 0 lines of symmetry."},
+			{"How many lines of symmetry does the block capital letter F have?", 0, "Because the two arms of F stick out on only one side and sit near one end, no fold matches the entire outline (0 lines)."},
+			{"How many lines of symmetry does the block capital letter L have?", 0, "Because the foot of L sticks out from only one end of its stem, no fold matches the entire outline (0 lines)."},
+			{"How many lines of symmetry does the block capital letter P have?", 0, "Because the loop of P sits only at one end and one side of its stem, no fold matches the entire outline (0 lines)."},
+			{"How many lines of symmetry does the block capital letter R have?", 0, "Because the top loop and slanted leg are not mirror images across any line, R has 0 lines of symmetry."},
+			{"How many lines of symmetry does the block capital letter J have?", 0, "Because the hook of J curves toward only one side, no fold matches the entire outline (0 lines)."},
+			{"How many lines of symmetry does the block capital letter G have?", 0, "Because the inner bar sits on only one side of the opening, no fold matches the entire outline of G (0 lines)."},
+		}
+		spec = asym[rand.Intn(len(asym))]
+	}
 	return generator.Problem{
-		Question:    s.prompt,
-		Answer:      strconv.Itoa(s.lines),
-		Explanation: s.why,
+		Question:    spec.prompt,
+		Answer:      strconv.Itoa(spec.lines),
+		Explanation: spec.why,
 		Facts: map[string]string{
-			"lines":  strconv.Itoa(s.lines),
-			"answer": strconv.Itoa(s.lines),
+			"lines":  strconv.Itoa(spec.lines),
+			"answer": strconv.Itoa(spec.lines),
 		},
 		KPOrdinal: kp,
 	}

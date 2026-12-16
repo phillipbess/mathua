@@ -92,6 +92,8 @@ type Session struct {
 	// concepts are probed first, so a run started from abstract algebra opens on
 	// abstract algebra instead of on the arithmetic beneath it.
 	focus map[string]bool
+	// maxQuestions optionally lowers the session probe ceiling (0 uses native maxTotalQuestions).
+	maxQuestions int
 	// retryUsed marks that the pending question's "silly mistake" retry was
 	// consumed; reset whenever NextQuestion serves a new problem.
 	retryUsed bool
@@ -211,8 +213,9 @@ type Snapshot struct {
 	// Focus survives a restart with the rest of the model. Without it a resumed
 	// run would fall back to probing the foundations first, which is the
 	// behaviour the focus exists to avoid.
-	Focus      map[string]bool `json:"focus,omitempty"`
-	TotalAsked int             `json:"total_asked"`
+	Focus        map[string]bool `json:"focus,omitempty"`
+	MaxQuestions int             `json:"max_questions,omitempty"`
+	TotalAsked   int             `json:"total_asked"`
 	RetryUsed  bool            `json:"retry_used"`
 	Theta      float64         `json:"theta,omitempty"`
 	SE         float64         `json:"se,omitempty"`
@@ -258,6 +261,7 @@ func (s *Session) Encode() ([]byte, error) {
 		DoneSet:           s.doneSet,
 		SupplementalCount: s.supplementalCount,
 		Focus:             s.focus,
+		MaxQuestions:      s.maxQuestions,
 		TotalAsked:        s.totalAsked,
 		RetryUsed:         s.retryUsed,
 		Theta:             s.theta,
@@ -306,6 +310,7 @@ func (e *Engine) Decode(data []byte) (*Session, error) {
 		prevProblem:       snap.PrevProblem,
 		prevConceptID:     snap.PrevConceptID,
 		focus:             snap.Focus,
+		maxQuestions:      snap.MaxQuestions,
 		prevConceptName:   snap.PrevConceptName,
 		beliefs:           orZero(snap.Beliefs),
 		confidence:        orZero(snap.Confidence),
@@ -1176,8 +1181,36 @@ func (e *Engine) supplementalDiagnostic(s *Session) string {
 	return ""
 }
 
+// SetMaxQuestions sets an optional lower probe ceiling for this session
+// (values <= 0 or >= maxTotalQuestions leave the native ceiling unchanged).
+func (s *Session) SetMaxQuestions(limit int) {
+	s.Lock()
+	defer s.Unlock()
+	if limit > 0 && limit < maxTotalQuestions {
+		s.maxQuestions = limit
+	} else {
+		s.maxQuestions = 0
+	}
+}
+
+func (s *Session) maxLimit() int {
+	if s.maxQuestions > 0 && s.maxQuestions < maxTotalQuestions {
+		return s.maxQuestions
+	}
+	return maxTotalQuestions
+}
+
+func (s *Session) minLimit() int {
+	maxQ := s.maxLimit()
+	if s.maxQuestions > 0 && minTotalQuestions > maxQ {
+		return maxQ
+	}
+	return minTotalQuestions
+}
+
 func (s *Session) shouldStop() bool {
-	if s.totalAsked >= maxTotalQuestions {
+	maxQ := s.maxLimit()
+	if s.totalAsked >= maxQ {
 		return true
 	}
 	cover := s.compressedCoverSafe()
@@ -1188,8 +1221,42 @@ func (s *Session) shouldStop() bool {
 			break
 		}
 	}
-	if coverDone && s.totalAsked >= minTotalQuestions {
+	if coverDone && s.totalAsked >= s.minLimit() {
 		return true
+	}
+	// When a lower probe ceiling is active and every learner-chosen focus concept
+	// has settled cleanly with strong belief across the entire cover (no misses
+	// anywhere and every covered concept propagated above beliefThreshold), exit
+	// early rather than asking redundant foundation probes.
+	if s.maxQuestions > 0 && len(s.focus) > 0 {
+		allFocusSettled := true
+		for fid := range s.focus {
+			if !s.doneSet[fid] || s.beliefs[fid] < 0.75 {
+				allFocusSettled = false
+				break
+			}
+		}
+		if allFocusSettled {
+			noMisses := true
+			for _, att := range s.Attempts {
+				if !att.Correct {
+					noMisses = false
+					break
+				}
+			}
+			allCoverKnown := noMisses
+			if allCoverKnown {
+				for _, c := range cover {
+					if s.beliefs[c.ID] < beliefThreshold {
+						allCoverKnown = false
+						break
+					}
+				}
+			}
+			if allCoverKnown {
+				return true
+			}
+		}
 	}
 	return false
 }
@@ -1234,20 +1301,22 @@ func (e *Engine) Progress(s *Session) Progress {
 			coverDone++
 		}
 	}
+	maxQ := s.maxLimit()
+	minQ := s.minLimit()
 	remaining := len(cover) - coverDone
 	est := answered + remaining
-	if est < minTotalQuestions {
-		est = minTotalQuestions
+	if est < minQ {
+		est = minQ
 	}
-	if est > maxTotalQuestions {
-		est = maxTotalQuestions
+	if est > maxQ {
+		est = maxQ
 	}
 	if est < answered {
 		est = answered
 	}
 	budget := 2 * len(cover)
-	if budget > maxTotalQuestions {
-		budget = maxTotalQuestions
+	if budget > maxQ {
+		budget = maxQ
 	}
 	if s.State == StateDone {
 		budget = answered
@@ -1255,8 +1324,8 @@ func (e *Engine) Progress(s *Session) Progress {
 	return Progress{
 		Answered:       answered,
 		EstimatedTotal: est,
-		MinTotal:       minTotalQuestions,
-		MaxTotal:       maxTotalQuestions,
+		MinTotal:       minQ,
+		MaxTotal:       maxQ,
 		ProbeBudget:    budget,
 		Done:           s.State == StateDone,
 	}
@@ -1266,6 +1335,13 @@ func (e *Engine) Progress(s *Session) Progress {
 // (caller must hold s.Lock).
 func (s *Session) compressedCoverSafeLocked() []*concepts.Concept {
 	return s.compressedCoverSafe()
+}
+
+// Belief returns the current belief (0-1) for conceptID (lock-safe).
+func (s *Session) Belief(conceptID string) float64 {
+	s.Lock()
+	defer s.Unlock()
+	return s.beliefs[conceptID]
 }
 
 // FrontierEstimate returns the highest order index whose belief is known.

@@ -110,11 +110,15 @@ export function completeHistory(items?: Dimension[], weekly?: Weekly | null): we
       && (row.attempts === 0 ? row.status === 'unknown' : ['demonstrated', 'missed'].includes(row.status)))
 }
 
-function displayDay(value?: string) {
+export function localDay(value?: string) {
   if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return ''
-  const day = new Date(value)
+  const day = new Date(value + 'T00:00:00Z')
   if (!Number.isFinite(day.getTime()) || day.toISOString().slice(0, 10) !== value) return ''
   return day.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' })
+}
+
+function displayDay(value?: string) {
+  return localDay(value)
 }
 
 function membership(included?: boolean) {
@@ -177,6 +181,19 @@ export function sameSnapshot(items: Dimension[], weekly: Weekly, decision: Decis
 
 export function utcStamp(raw: string) {
   return new Date(raw).toISOString().slice(0, 16).replace('T', ' ')
+}
+
+export function localStamp(raw: string) {
+  const dt = new Date(raw)
+  if (!Number.isFinite(dt.getTime())) return raw
+  return new Intl.DateTimeFormat('en-US', {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+    timeZoneName: 'short',
+  }).format(dt)
 }
 
 // Create a standalone document with no scripts, external assets, form

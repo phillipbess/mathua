@@ -520,8 +520,20 @@ func grade4MakingTenProblem(kp int) generator.Problem {
 	}
 	switch mode {
 	case 1:
-		// Disjoint Pool A (tens digits 0, 1, 4; excludes worked 8 and 28).
-		poolA := []int{6, 7, 9, 16, 17, 18, 19, 46, 47, 48, 49}
+		// Disjoint Pool A: tens = 0 or tens % 3 == 1 up to 79 (ones 6..9, excludes worked 8 and 28) -> 111 distinct items.
+		var poolA []int
+		for tens := 0; tens <= 79; tens++ {
+			if tens != 0 && tens%3 != 1 {
+				continue
+			}
+			for ones := 6; ones <= 9; ones++ {
+				v := tens*10 + ones
+				if v == 8 || v == 28 {
+					continue
+				}
+				poolA = append(poolA, v)
+			}
+		}
 		a := poolA[rand.Intn(len(poolA))]
 		need := 10 - (a % 10)
 		nextTen := a + need
@@ -533,10 +545,22 @@ func grade4MakingTenProblem(kp int) generator.Problem {
 			KPOrdinal:   kp,
 		}
 	case 2:
-		// Disjoint Pool B (tens digits 2, 5; b > need and leftover != need; excludes worked 28; balanced leftovers 1..6).
-		poolB := [][2]int{
-			{29, 4}, {26, 9}, {27, 7}, {26, 7}, {27, 5},
-			{59, 7}, {58, 8}, {57, 4}, {56, 9}, {59, 3},
+		// Disjoint Pool B: tens % 3 == 2 up to 29 (ones 6..9, b > need and leftover != need, excludes worked 28) -> 180+ distinct items.
+		var poolB [][2]int
+		for tens := 2; tens <= 29; tens += 3 {
+			for ones := 6; ones <= 9; ones++ {
+				a := tens*10 + ones
+				if a == 28 {
+					continue
+				}
+				need := 10 - ones
+				for b := need + 1; b <= 9; b++ {
+					if b-need == need {
+						continue
+					}
+					poolB = append(poolB, [2]int{a, b})
+				}
+			}
 		}
 		pair := poolB[rand.Intn(len(poolB))]
 		a, b := pair[0], pair[1]
@@ -551,10 +575,16 @@ func grade4MakingTenProblem(kp int) generator.Problem {
 			KPOrdinal:   kp,
 		}
 	default:
-		// Disjoint Pool C (tens digits 3, 6; zero overlap with Pool A, Pool B or worked 8+7/28+7; balanced sums).
-		poolC := [][2]int{
-			{39, 5}, {38, 8}, {37, 6}, {36, 9}, {38, 9},
-			{69, 4}, {68, 6}, {67, 5}, {66, 8}, {67, 9},
+		// Disjoint Pool C: tens % 3 == 0 from 3 to 30 (ones 6..9, b > need) -> 200+ distinct items.
+		var poolC [][2]int
+		for tens := 3; tens <= 30; tens += 3 {
+			for ones := 6; ones <= 9; ones++ {
+				a := tens*10 + ones
+				need := 10 - ones
+				for b := need + 1; b <= 9; b++ {
+					poolC = append(poolC, [2]int{a, b})
+				}
+			}
 		}
 		pair := poolC[rand.Intn(len(poolC))]
 		a, b := pair[0], pair[1]

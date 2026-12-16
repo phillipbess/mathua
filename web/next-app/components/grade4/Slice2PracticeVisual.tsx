@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, type ReactElement } from 'react'
+import GeoShapeVisual from './GeoShapeVisual'
 
 export interface ParsedLinePlot {
   mode: 'read' | 'build'
@@ -1055,6 +1056,9 @@ export default function Slice2PracticeVisual({
         instrumentOnly={instrumentOnly}
       />
     )
+  }
+  if (conceptId === 'geo.transform.symmetry' || conceptId === 'geo.quad.types') {
+    return <GeoShapeVisual key={question} conceptId={conceptId} question={question} />
   }
   return null
 }

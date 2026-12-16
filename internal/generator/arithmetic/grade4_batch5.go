@@ -194,8 +194,15 @@ func grade4FactorFindProblem(kp int) generator.Problem {
 		mode = 1 + rand.Intn(2)
 	}
 	if mode == 1 {
-		// Curated Grade 4 numbers excluding worked 24 and 18 (and 20, 36, 42, 45 reserved for KP 2).
-		pool := []int{12, 14, 15, 16, 21, 22, 25, 26, 27, 28, 30, 32, 33, 35, 40, 48}
+		// Full Grade 4 (4.OA.4) range 10..100 excluding worked 18 and 24 (and KP 2 fixed 20, 36, 42, 45).
+		var pool []int
+		for n := 10; n <= 100; n++ {
+			switch n {
+			case 18, 20, 24, 36, 42, 45:
+				continue
+			}
+			pool = append(pool, n)
+		}
 		n := pool[rand.Intn(len(pool))]
 		var factors []int
 		var pairs []string
@@ -264,7 +271,105 @@ func grade4FactorFindProblem(kp int) generator.Problem {
 			explanation: "6 x 9 = 54 with no remainder, whereas 4 x 14 = 56, 7 x 8 = 56 and 5 x 11 = 55.",
 		},
 	}
-	return makeG4ArithChoice(kp, items[rand.Intn(len(items))])
+	if rand.Intn(10) < 3 {
+		return makeG4ArithChoice(kp, items[rand.Intn(len(items))])
+	}
+	// Programmatic Grade 4 (4.OA.4) factor-pair and non-factor checks across 16..96.
+	composites := []int{
+		16, 20, 21, 22, 26, 27, 28, 30, 32, 33, 34, 35, 36, 38, 39, 40, 42, 44, 45, 46, 48,
+		49, 50, 51, 52, 54, 55, 56, 57, 58, 60, 62, 63, 64, 65, 66, 68, 69, 70, 72, 74, 75,
+		76, 77, 78, 80, 81, 82, 84, 85, 86, 87, 88, 90, 91, 92, 93, 94, 95, 96,
+	}
+	n := composites[rand.Intn(len(composites))]
+	var properFactors []int
+	var nonFactors []int
+	for d := 2; d <= n/2 && d <= 24; d++ {
+		if n%d == 0 {
+			properFactors = append(properFactors, d)
+		} else {
+			nonFactors = append(nonFactors, d)
+		}
+	}
+	if len(properFactors) >= 3 && len(nonFactors) >= 1 && rand.Intn(2) == 0 {
+		nf := nonFactors[rand.Intn(len(nonFactors))]
+		perm := rand.Perm(len(properFactors))
+		f1, f2, f3 := properFactors[perm[0]], properFactors[perm[1]], properFactors[perm[2]]
+		rem := n % nf
+		return makeG4ArithChoice(kp, g4ArithChoice{
+			stem:        fmt.Sprintf("Which number is NOT a factor of %d?", n),
+			correct:     strconv.Itoa(nf),
+			distractors: [3]string{strconv.Itoa(f1), strconv.Itoa(f2), strconv.Itoa(f3)},
+			explanation: fmt.Sprintf("%d, %d and %d divide %d evenly with no remainder, while %d / %d leaves a remainder of %d, so %d is not a factor of %d.", f1, f2, f3, n, n, nf, rem, nf, n),
+		})
+	}
+	a := properFactors[rand.Intn(len(properFactors))]
+	b := n / a
+	if a > b {
+		a, b = b, a
+	}
+	var badPairs [3]string
+	used := map[string]bool{fmt.Sprintf("%d and %d", a, b): true}
+	usedFirst := map[int]int{a: 1}
+	idx := 0
+	// Seed one plausible distractor sharing the exact same first factor `a`
+	// so no 1-vs-3 leading-number pattern giveaway can ever occur.
+	for _, delta := range []int{1, -1, 2, -2} {
+		db := b + delta
+		if db >= 2 && a*db != n {
+			cand := fmt.Sprintf("%d and %d", a, db)
+			if !used[cand] {
+				used[cand] = true
+				usedFirst[a]++
+				badPairs[idx] = cand
+				idx++
+				break
+			}
+		}
+	}
+	for tries := 0; tries < 120 && idx < 3; tries++ {
+		da := 2 + rand.Intn(12)
+		db := 2 + rand.Intn(16)
+		if da > db {
+			da, db = db, da
+		}
+		if da*db == n || da*db < n-12 || da*db > n+12 || usedFirst[da] >= 2 {
+			continue
+		}
+		cand := fmt.Sprintf("%d and %d", da, db)
+		if used[cand] {
+			continue
+		}
+		used[cand] = true
+		usedFirst[da]++
+		badPairs[idx] = cand
+		idx++
+	}
+	for fallbackA := 2; idx < 3 && fallbackA <= 20; fallbackA++ {
+		if fallbackA == a || usedFirst[fallbackA] >= 2 {
+			continue
+		}
+		fb := n/fallbackA + 1
+		if fallbackA*fb == n {
+			fb++
+		}
+		da, db := fallbackA, fb
+		if da > db {
+			da, db = db, da
+		}
+		cand := fmt.Sprintf("%d and %d", da, db)
+		if !used[cand] {
+			used[cand] = true
+			usedFirst[da]++
+			badPairs[idx] = cand
+			idx++
+		}
+	}
+	return makeG4ArithChoice(kp, g4ArithChoice{
+		stem:        fmt.Sprintf("Which pair is a factor pair of %d?", n),
+		correct:     fmt.Sprintf("%d and %d", a, b),
+		distractors: badPairs,
+		explanation: fmt.Sprintf("%d x %d = %d with no remainder, so %d and %d form a factor pair of %d.", a, b, n, a, b, n),
+	})
 }
 
 // grade4FactorMultipleProblem serves Grade 4 (4.OA.4) multiples split by KP:
@@ -789,78 +894,78 @@ func grade4DoublingHalvingProblem(kp int) generator.Problem {
 	if mode < 1 || mode > 3 {
 		mode = 1 + rand.Intn(3)
 	}
-	if mode == 1 {
-		// Disjoint Set A: 16x25, 14x5, 18x15, 24x25, 28x5, 16x35.
-		items := []g4ArithChoice{
-			{
-				stem:        "Which expression has the exact same product as 16 x 25 by halving one factor and doubling the other?",
-				correct:     "8 x 50",
-				distractors: [3]string{"32 x 50", "8 x 12", "14 x 27"},
-				explanation: "Halving 16 gives 8 and doubling 25 gives 50, keeping the product identical: 16 x 25 = 8 x 50 = 400. Doubling both (32 x 50) makes it four times as large.",
-			},
-			{
-				stem:        "Which expression has the exact same product as 14 x 5 by halving one factor and doubling the other?",
-				correct:     "7 x 10",
-				distractors: [3]string{"28 x 10", "7 x 2", "12 x 7"},
-				explanation: "Halve 14 to 7 and double 5 to 10: 14 x 5 = 7 x 10 = 70.",
-			},
-			{
-				stem:        "Which expression has the exact same product as 18 x 15 by halving one factor and doubling the other?",
-				correct:     "9 x 30",
-				distractors: [3]string{"36 x 30", "9 x 7", "16 x 17"},
-				explanation: "Halve 18 to 9 and double 15 to 30: 18 x 15 = 9 x 30 = 270.",
-			},
-			{
-				stem:        "Which expression has the exact same product as 24 x 25 by halving one factor and doubling the other?",
-				correct:     "12 x 50",
-				distractors: [3]string{"48 x 50", "12 x 12", "22 x 27"},
-				explanation: "Halving 24 gives 12 and doubling 25 gives 50: 24 x 25 = 12 x 50 = 600.",
-			},
-			{
-				stem:        "Which expression has the exact same product as 28 x 5 by halving one factor and doubling the other?",
-				correct:     "14 x 10",
-				distractors: [3]string{"56 x 10", "14 x 2", "26 x 7"},
-				explanation: "Halve 28 to 14 and double 5 to 10: 28 x 5 = 14 x 10 = 140.",
-			},
-			{
-				stem:        "Which expression has the exact same product as 16 x 35 by halving one factor and doubling the other?",
-				correct:     "8 x 70",
-				distractors: [3]string{"32 x 70", "8 x 17", "14 x 37"},
-				explanation: "Halve 16 to 8 and double 35 to 70: 16 x 35 = 8 x 70 = 560.",
-			},
+	// Build three strictly disjoint pools of (evenF, fiveF) pairs across Grade 4
+	// mental-math range (evenF in 12..96, fiveF in {5, 15, 25, 35, 45}), excluding
+	// worked 12 x 25 so KP 1, KP 2 and KP 3 never reuse a pair.
+	type dhPair struct {
+		evenF, fiveF int
+		idx          int
+	}
+	fives := []int{5, 15, 25, 35, 45}
+	var setA, setB, setC []dhPair
+	isPinnedA := func(e, f int) bool {
+		return (e == 16 && f == 25) || (e == 14 && f == 5) || (e == 18 && f == 15) ||
+			(e == 24 && f == 25) || (e == 28 && f == 5) || (e == 16 && f == 35)
+	}
+	pairIdx := 0
+	for evenF := 12; evenF <= 96; evenF += 2 {
+		if evenF%10 == 0 {
+			continue
 		}
-		return makeG4ArithChoice(kp, items[rand.Intn(len(items))])
+		for _, fiveF := range fives {
+			if evenF == 12 && fiveF == 25 {
+				continue
+			}
+			p := dhPair{evenF: evenF, fiveF: fiveF, idx: pairIdx}
+			if isPinnedA(evenF, fiveF) {
+				setA = append(setA, p)
+				pairIdx++
+				continue
+			}
+			switch pairIdx % 3 {
+			case 0:
+				setA = append(setA, p)
+			case 1:
+				setB = append(setB, p)
+			default:
+				setC = append(setC, p)
+			}
+			pairIdx++
+		}
+	}
+
+	if mode == 1 {
+		p := setA[rand.Intn(len(setA))]
+		evenF, fiveF := p.evenF, p.fiveF
+		h, d := evenF/2, fiveF*2
+		prod := evenF * fiveF
+		item := g4ArithChoice{
+			stem:    fmt.Sprintf("Which expression has the exact same product as %d x %d by halving one factor and doubling the other?", evenF, fiveF),
+			correct: fmt.Sprintf("%d x %d", h, d),
+			distractors: [3]string{
+				fmt.Sprintf("%d x %d", evenF*2, d),
+				fmt.Sprintf("%d x %d", h, fiveF/2),
+				fmt.Sprintf("%d x %d", evenF-2, fiveF+2),
+			},
+			explanation: fmt.Sprintf("Halving %d gives %d and doubling %d gives %d, keeping the product identical: %d x %d = %d x %d = %d. Doubling both (%d x %d) makes it four times as large.",
+				evenF, h, fiveF, d, evenF, fiveF, h, d, prod, evenF*2, d),
+		}
+		return makeG4ArithChoice(kp, item)
 	}
 	if mode == 2 {
-		// Disjoint Set B (zero overlap with Set A, Set C or worked 12x25).
-		// Each pair has a fixed factor order and blank side so stem dedup prevents
-		// retrying the exact same pair with the blank flipped or factors swapped.
-		type dhBlankSpec struct {
-			evenF, fiveF int
-			flipOrder    bool
-			askHalved    bool
-		}
-		pairsB := []dhBlankSpec{
-			{16, 5, false, true},
-			{18, 5, true, false},
-			{24, 5, false, false},
-			{14, 15, true, true},
-			{24, 15, false, true},
-			{28, 25, true, false},
-			{32, 25, false, true},
-			{12, 35, true, false},
-		}
-		spec := pairsB[rand.Intn(len(pairsB))]
-		evenF, fiveF := spec.evenF, spec.fiveF
+		p := setB[rand.Intn(len(setB))]
+		evenF, fiveF := p.evenF, p.fiveF
+		flipOrder := (p.idx/3)%2 == 1
+		askHalved := (p.idx/6)%2 == 0
 		left, right := evenF, fiveF
-		if spec.flipOrder {
+		if flipOrder {
 			left, right = fiveF, evenF
 		}
 		h1, d1 := evenF/2, fiveF*2
 		prod := evenF * fiveF
 		var q string
 		var ans int
-		if spec.askHalved {
+		if askHalved {
 			ans = h1
 			q = fmt.Sprintf("Without changing the product, %d x %d = ___ x %d. What number goes in the blank? (enter a number)", left, right, d1)
 		} else {
@@ -876,22 +981,11 @@ func grade4DoublingHalvingProblem(kp int) generator.Problem {
 		}
 	}
 
-	// Disjoint Set C (zero overlap with Set A, Set B or worked 12x25).
-	// Fixed factor order per pair guarantees stem dedup blocks swapped-factor retries.
-	type dhComputeSpec struct {
-		evenF, fiveF int
-		flipOrder    bool
-	}
-	pairsC := []dhComputeSpec{
-		{22, 5, false}, {26, 5, true}, {36, 5, false},
-		{16, 15, true}, {22, 15, false},
-		{36, 25, true},
-		{14, 35, false}, {18, 35, true},
-	}
-	spec := pairsC[rand.Intn(len(pairsC))]
-	evenF, fiveF := spec.evenF, spec.fiveF
+	p := setC[rand.Intn(len(setC))]
+	evenF, fiveF := p.evenF, p.fiveF
+	flipOrder := (p.idx/3)%2 == 1
 	left, right := evenF, fiveF
-	if spec.flipOrder {
+	if flipOrder {
 		left, right = fiveF, evenF
 	}
 	h1, d1 := evenF/2, fiveF*2

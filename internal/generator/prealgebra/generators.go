@@ -712,10 +712,14 @@ func (g *ratioSimplifyGen) Generate(ctx generator.GeneratorContext) generator.Pr
 type ratioProportionGen struct{}
 
 func (g *ratioProportionGen) Generate(ctx generator.GeneratorContext) generator.Problem {
+	intn := rand.Intn
+	if ctx.Seed != 0 {
+		intn = rand.New(rand.NewSource(ctx.Seed)).Intn
+	}
 	scale := int(1 + ctx.Difficulty*5)
-	a := rand.Intn(max(1, scale*2)) + 1
-	b := rand.Intn(max(1, scale)) + 2
-	mult := rand.Intn(max(1, scale/2+1)) + 2
+	a := intn(max(1, scale*2)) + 1
+	b := intn(max(1, scale)) + 2
+	mult := intn(max(1, scale/2+1)) + 2
 	x := a * mult
 	c := b * mult
 	ac := a * c

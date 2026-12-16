@@ -67,6 +67,12 @@ func grade4IsBinaryChoiceItem(conceptID, question string) bool {
 		return true
 	}
 	low := strings.ToLower(question)
+	if conceptID == "arith.ops.near_doubles" && strings.Contains(low, "how much more than the double") {
+		return true
+	}
+	if conceptID == "arith.add.four_digit" && (strings.Contains(low, "columns need a trade") || strings.Contains(low, "how many columns") || strings.Contains(low, "columns require")) {
+		return true
+	}
 	return strings.Contains(low, "< or >") || strings.Contains(low, "even or odd") || strings.Contains(low, "yes or no")
 }
 
@@ -836,7 +842,7 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 					"Divide a three-digit number by one digit using place-value chunks and estimate how many digits the answer will have",
 					"Record 0 in any place value that is too small to make a full chunk",
 				},
-				WorkedExample: "Use place-value chunks to divide three-digit numbers cleanly:\n\n1. **All nonzero digits ($536 \\div 4$):** $100 \\times 4 = 400$, so the quotient is above $100$ (near $130$, not $13$!).\n   - Hundreds: $100$ groups of $4$ ($400$), leaving $536 - 400 = 136$.\n   - Tens: $30$ groups of $4$ ($120$), leaving $136 - 120 = 16$.\n   - Ones: $4$ groups of $4$ ($16$), leaving $0$.\n   - Combine: $100 + 30 + 4 = \\mathbf{134}$ (check: $134 \\times 4 = 536$).\n\n2. **Zero in the quotient ($428 \\div 4$):**\n   - Hundreds: $100$ groups of $4$ ($400$), leaving $28$.\n   - Tens: $28$ is smaller than $10 \\times 4 = 40$, so there are **$0$ tens**!\n   - Ones: $7$ groups of $4$ ($28$), leaving $0$.\n   - Combine: $100 + 0 + 7 = \\mathbf{107}$ (watch out: dropping the $0$ gives $17$, and $17 \\times 4 = 68$, not $428$!).\n\nIn Section 2, the diagram uses these exact same place-value chunks on the four-digit problem **$2{,}418 \\div 6 = 403$**.",
+				WorkedExample: "The diagram shows how place-value chunking breaks **$2{,}418 \\div 6$** into $400$ groups ($2{,}400$), $0$ tens and $3$ ones ($18$) to reach **$403$**. Use that exact same place-value chunking on three-digit numbers:\n\n1. **All nonzero digits ($536 \\div 4$):** $100 \\times 4 = 400$, so the quotient is above $100$ (near $130$, not $13$!).\n   - Hundreds: $100$ groups of $4$ ($400$), leaving $536 - 400 = 136$.\n   - Tens: $30$ groups of $4$ ($120$), leaving $136 - 120 = 16$.\n   - Ones: $4$ groups of $4$ ($16$), leaving $0$.\n   - Combine: $100 + 30 + 4 = \\mathbf{134}$ (check: $134 \\times 4 = 536$).\n\n2. **Zero in the quotient ($428 \\div 4$):**\n   - Hundreds: $100$ groups of $4$ ($400$), leaving $28$.\n   - Tens: $28$ is smaller than $10 \\times 4 = 40$, so there are **$0$ tens**!\n   - Ones: $7$ groups of $4$ ($28$), leaving $0$.\n   - Combine: $100 + 0 + 7 = \\mathbf{107}$ (watch out: dropping the $0$ gives $17$, and $17 \\times 4 = 68$, not $428$!).",
 				Assets: []lessons.Asset{},
 			},
 			{
@@ -1672,7 +1678,7 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 					"Split the three-digit factor into hundreds, tens and ones",
 					"Multiply every place-value part by the one-digit factor and combine all partial products",
 				},
-				WorkedExample: "Extend the exact same Lantern split from two parts to **three** parts:\n\n1. **All nonzero digits ($346 \\times 4$):** Split $346 = 300 + 40 + 6$.\n   - $300 \\times 4 = 1{,}200$\n   - $40 \\times 4 = 160$\n   - $6 \\times 4 = 24$\n   - Add all three: $1{,}200 + 160 + 24 = \\mathbf{1{,}384}$.\n\n2. **Interior zero ($408 \\times 6$):** The $0$ holds the tens place so the $4$ still means **$400$**, not $40$!\n   - $400 \\times 6 = 2{,}400$\n   - $0 \\times 6 = 0$\n   - $8 \\times 6 = 48$ (those $4$ tens fill the empty tens column!)\n   - Total: $2{,}400 + 0 + 48 = \\mathbf{2{,}448}$.\n\nIn Section 2, the diagram extends this exact split to four digits with **$2{,}305 \\times 4 = 9{,}220$**.",
+				WorkedExample: "The diagram shows our place-value strip on **$2{,}305 \\times 4 = 9{,}220$**, where every digit keeps its own column (including the $0$ tens). Start with **three** columns on three-digit numbers:\n\n1. **All nonzero digits ($346 \\times 4$):** Split $346 = 300 + 40 + 6$.\n   - $300 \\times 4 = 1{,}200$\n   - $40 \\times 4 = 160$\n   - $6 \\times 4 = 24$\n   - Add all three: $1{,}200 + 160 + 24 = \\mathbf{1{,}384}$.\n\n2. **Interior zero ($408 \\times 6$):** Just like the $0$ tens column in the diagram, the $0$ holds the tens place so the $4$ still means **$400$**, not $40$!\n   - $400 \\times 6 = 2{,}400$\n   - $0 \\times 6 = 0$\n   - $8 \\times 6 = 48$ (those $4$ tens fill the empty tens column!)\n   - Total: $2{,}400 + 0 + 48 = \\mathbf{2{,}448}$.",
 				Assets: []lessons.Asset{},
 			},
 			{

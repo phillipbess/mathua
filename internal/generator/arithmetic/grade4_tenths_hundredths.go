@@ -23,10 +23,17 @@ func grade4TenthsHundredths(kp int) generator.Problem {
 
 	switch mode {
 	case 1:
-		// 50/50 tenths -> hundredths vs. hundredths -> tenths on the same digit range 1..9.
+		// 50/50 tenths -> hundredths vs. hundredths -> tenths across proper (1..9) and
+		// non-whole improper tenths (11..59, skipping multiples of 10) -> 104 distinct items.
 		// Exclude worked examples (3/10 -> 30/100 and 70/100 -> 7/10) and ThinkPrompt (5/10, 80/100).
 		if rand.Intn(2) == 0 {
-			choices := []int{1, 2, 4, 6, 7, 8, 9}
+			var choices []int
+			for a := 1; a <= 59; a++ {
+				if a%10 == 0 || a == 3 || a == 5 {
+					continue
+				}
+				choices = append(choices, a)
+			}
 			a := choices[rand.Intn(len(choices))]
 			q := fmt.Sprintf("Write %d/10 as an equivalent fraction with denominator 100.", a)
 			ans := fmt.Sprintf("%d/100", a*10)
@@ -39,7 +46,13 @@ func grade4TenthsHundredths(kp int) generator.Problem {
 				},
 			}
 		}
-		choices := []int{1, 2, 3, 4, 5, 6, 9}
+		var choices []int
+		for a := 1; a <= 59; a++ {
+			if a%10 == 0 || a == 7 || a == 8 {
+				continue
+			}
+			choices = append(choices, a)
+		}
 		a := choices[rand.Intn(len(choices))]
 		q := fmt.Sprintf("Write %d/100 as an equivalent fraction with denominator 10.", a*10)
 		ans := fmt.Sprintf("%d/10", a)

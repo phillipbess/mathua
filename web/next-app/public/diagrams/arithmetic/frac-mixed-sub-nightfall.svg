@@ -39,5 +39,5 @@
   <text x="230" y="284" text-anchor="middle" fill="#34d399" font-size="15" font-weight="700" font-family="system-ui, sans-serif">2. Subtract wholes and fifths</text>
   <text x="230" y="318" text-anchor="middle" fill="#e2e8f0" font-size="14.5" font-family="system-ui, sans-serif">Wholes: 3 − 1 = 2 · Fifths: 6/5 − 3/5 = 3/5</text>
   <text x="230" y="354" text-anchor="middle" fill="#6ee7b7" font-size="18" font-weight="700" font-family="system-ui, sans-serif">4 1/5 − 1 3/5 = 2 3/5</text>
-  <text x="230" y="384" text-anchor="middle" fill="#cbd5e1" font-size="14" font-family="system-ui, sans-serif">Trade 1 whole for equal parts (tenths: 10)</text>
+  <text x="230" y="384" text-anchor="middle" fill="#cbd5e1" font-size="15" font-family="system-ui, sans-serif">Trade 1 whole for 5 fifths</text>
 </svg>

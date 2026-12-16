@@ -5,7 +5,7 @@ import { API_BASE } from '../../../lib/api'
 import { authedFetch } from '../../../lib/auth'
 
 import {
-  completeHistory, overview, readableCopy, sameSnapshot, utcStamp,
+  completeHistory, localDay, localStamp, overview, readableCopy, sameSnapshot,
   type Decision, type Dimension, type DimensionKey, type EvidenceResponse,
   type Example, type OwnerControls, type ReviewedTopic, type Weekly, type WeeklyRetention,
 } from '../../family/learningReport'
@@ -125,7 +125,8 @@ function ExampleRecord({ heading, example, family }: { heading: string; example:
   if (!question) return null
   const first = formatFirstResponse(example.first)
   const retry = formatFirstResponse(example.correction)
-  const date = example.date?.trim()
+  const rawDate = example.date?.trim()
+  const date = family && rawDate ? (localDay(rawDate) || rawDate) : rawDate
   const sourceText = formatExampleSource(example, family)
   const metaText = date ? `${sourceText} · ${date}` : sourceText
   const isPractice = example.source === 'practice'
@@ -430,10 +431,18 @@ export default function LessonEvidence({ student, parentToken }: { student: stri
   )
 
   const reviewedTopicsWithChecks = topics.filter(t => t.independent > 0).length
-  const otherDemonstrated = topics.filter(t => t.status === 'demonstrated' || t.status === 'retained')
-  const otherEarly = topics.filter(t => t.status === 'early_check')
-  const otherNeedsCheck = topics.filter(
-    t => t.status === 'needs_check' || t.status === 'mixed' || t.status === 'limited' || t.status === 'practiced',
+  const courseRetained = topics.filter(t => t.status === 'retained')
+  const courseDemonstrated = topics.filter(t => t.status === 'demonstrated')
+  const courseEarly = topics.filter(t => t.status === 'early_check')
+  const courseGaps = topics.filter(t => t.status === 'needs_check' || t.status === 'mixed')
+  const courseUncertain = topics.filter(t => t.status === 'limited' || t.status === 'practiced' || t.status === 'placement')
+  const lanternHasStrength = Boolean(
+    items?.some(item => item.status === 'demonstrated' && item.attempts > 0)
+    || (weekly?.retention.latest?.correct && !weekly.retention.latest.assisted),
+  )
+  const lanternHasGap = Boolean(
+    items?.some(item => item.status === 'missed' && item.attempts > 0)
+    || weekly?.retention.state === 'needs_check',
   )
   const lanternUntouched = Boolean(
     weekly
@@ -451,9 +460,29 @@ export default function LessonEvidence({ student, parentToken }: { student: stri
       }
     } else if (t.practice > 0) {
       parts.push(`${t.practice} practice`)
+    } else if (t.placement > 0) {
+      parts.push(`${t.placement} placement`)
     }
     return parts.length > 0 ? `${t.title} (${parts.join(', ')})` : t.title
   }).join(', ')
+  const formatTopicWithStatus = (list: ReviewedTopic[]) => list.map(t => {
+    const detail = t.independent > 0
+      ? ` (${t.correct}/${t.independent}${t.status === 'mixed' && (t.recent_streak ?? 0) >= 2 ? `, latest ${t.recent_streak} correct` : ''})`
+      : t.practice > 0
+        ? ` (${t.practice} practice)`
+        : t.placement > 0
+          ? ` (${t.placement} placement)`
+          : ''
+    return `${t.title} — ${topicStatusLabel[t.status].toLowerCase()}${detail}`
+  }).join('; ')
+  const formatDisplayDate = (raw?: string) => (raw ? (localDay(raw) || raw) : '')
+  const overviewParts: string[] = []
+  if (courseRetained.length > 0) overviewParts.push(`${courseRetained.length} retained`)
+  if (courseDemonstrated.length > 0) overviewParts.push(`${courseDemonstrated.length} demonstrated`)
+  if (courseGaps.length > 0) overviewParts.push(`${courseGaps.length} needing attention`)
+  if (courseEarly.length + courseUncertain.length > 0) {
+    overviewParts.push(`${courseEarly.length + courseUncertain.length} in progress or uncertain`)
+  }
   return <div className="mt-2 text-sm min-w-0">
     <button type="button" className="report-no-print min-h-11 text-mathua-blue underline underline-offset-4"
       disabled={busy} aria-expanded={!!items} onClick={toggle}>
@@ -462,8 +491,8 @@ export default function LessonEvidence({ student, parentToken }: { student: stri
         : (items ? 'Hide lesson progress' : 'View lesson progress')}
     </button>
     {error && <p role="alert">Could not open this private record. Try again.</p>}
-    {items && <section aria-label="Lantern lesson progress" className="space-y-3 break-words w-full max-w-md min-w-0 whitespace-normal">
-      <div ref={panel} data-report-panel={family && ready ? 'multiplication' : undefined}>
+    {items && <section aria-label={family ? 'Grade 4 learning progress' : 'Lantern lesson progress'} className="space-y-3 break-words w-full max-w-md min-w-0 whitespace-normal">
+      <div ref={panel} data-report-panel={family && ready ? 'grade4-course' : undefined}>
         {family && !ready && (
           <p role="alert">The learning history is incomplete. Reopen the report to check for missing results.</p>
         )}
@@ -471,61 +500,83 @@ export default function LessonEvidence({ student, parentToken }: { student: stri
           <>
             <div role="region" aria-label="Learning summary" data-learning-summary="">
               <div data-report-block="" data-scope="">
-                <p data-report-text="">Nightfall · Learning report</p>
-                <h2 data-report-text="h1">Two-digit multiplication</h2>
-                <p data-report-text="">One lesson · {utcStamp(weekly.window_start)} to {utcStamp(weekly.as_of)} UTC</p>
-                <p data-report-text="" data-generated="">Generated {utcStamp(weekly.as_of)} UTC · The Lantern Observatory</p>
+                <p data-report-text="">Nightfall · Grade 4 Learning Report</p>
+                <h2 data-report-text="h1">Grade 4 Mathematics Course</h2>
+                <p data-report-text="">74 reviewed Grade 4 topics · {localStamp(weekly.window_start)} to {localStamp(weekly.as_of)}</p>
+                <p data-report-text="" data-generated="">Generated {localStamp(weekly.as_of)}</p>
               </div>
               <div data-report-block="" data-counts="">
-                <h3 data-report-text="h2">Last 7 days</h3>
+                <h3 data-report-text="h2">Course overview</h3>
                 {weekly.future_answers && <p data-report-text="">Some answers are dated after this report. They are saved and left out of these results. Check the device clock.</p>}
-                <p data-report-text="">{weekly.independent
-                  ? weekly.correct + ' of ' + weekly.independent + ' correct independently'
-                  : reviewedTopicsWithChecks > 0
-                    ? 'No independent checks in The Lantern Observatory (Two-digit multiplication) during this period.'
-                    : 'No independent checks in this period.'}</p>
-                {weekly.independent === 0 && reviewedTopicsWithChecks > 0 && (
-                  <p data-report-text="">{reviewedTopicsWithChecks} other reviewed Grade 4 {reviewedTopicsWithChecks === 1 ? 'topic has' : 'topics have'} independent checks below.</p>
+                {overviewParts.length > 0 ? (
+                  <p data-report-text="">{overviewParts.join(' · ')}</p>
+                ) : reviewedTopicsWithChecks === 0 && weekly.independent === 0 ? (
+                  <p data-report-text="">No independent checks on record across the Grade 4 course yet.</p>
+                ) : null}
+                {reviewedTopicsWithChecks > 0 && (
+                  <p data-report-text="">{reviewedTopicsWithChecks} reviewed Grade 4 {reviewedTopicsWithChecks === 1 ? 'topic has' : 'topics have'} independent checks on record.</p>
                 )}
-                {(weekly.independent > 0 || weeklyPracticeOnly) && <p data-report-text="">
-                  {weekly.helped} with a clue · {weekly.corrections} corrected
-                </p>}
               </div>
               <div data-report-block="">
-                <h3 data-report-text="h3">What the learner showed</h3>
-                {summary.quizLabel && <p data-report-text="" className="font-semibold">{summary.quizLabel}</p>}
-                <p data-report-text="">{lanternUntouched && reviewedTopicsWithChecks > 0
-                  ? 'The Lantern Observatory lesson (Two-digit multiplication) has not been checked independently yet.'
-                  : summary.skill}</p>
-                {otherDemonstrated.length > 0 && (
-                  <p data-report-text="">Other reviewed Grade 4 topics demonstrated: {formatTopicSummary(otherDemonstrated)}.</p>
+                <h3 data-report-text="h3">Strengths across the course</h3>
+                {courseRetained.length > 0 && (
+                  <p data-report-text="">Retained across a week or more: {formatTopicSummary(courseRetained)}.</p>
                 )}
-                {otherEarly.length > 0 && (
-                  <p data-report-text="">Early check (1 correct so far): {formatTopicSummary(otherEarly)}.</p>
+                {courseDemonstrated.length > 0 && (
+                  <p data-report-text="">Demonstrated independently: {formatTopicSummary(courseDemonstrated)}.</p>
                 )}
-                {summary.reviewLabel && <p data-report-text="" className="font-semibold">{summary.reviewLabel}</p>}
-                {summary.reviewOutcome && <p data-report-text="">{summary.reviewOutcome}</p>}
+                {lanternHasStrength && (
+                  <>
+                    {summary.quizLabel && <p data-report-text="" className="font-semibold">Two-digit multiplication · {summary.quizLabel}</p>}
+                    <p data-report-text="">Two-digit multiplication: {summary.skill}</p>
+                    {summary.reviewLabel && <p data-report-text="" className="font-semibold">{summary.reviewLabel}</p>}
+                    {summary.reviewOutcome && <p data-report-text="">{summary.reviewOutcome}</p>}
+                  </>
+                )}
+                {courseRetained.length === 0 && courseDemonstrated.length === 0 && !lanternHasStrength && (
+                  <p data-report-text="">There is not enough independent evidence across the Grade 4 course yet to mark a strength.</p>
+                )}
               </div>
               <div data-report-block="">
-                <h3 data-report-text="h3">What still needs checking</h3>
-                <p data-report-text="">{lanternUntouched && (otherNeedsCheck.length > 0 || reviewedTopicsWithChecks > 0)
-                  ? 'The Lantern Observatory lesson (Two-digit multiplication) still needs an independent answer.'
-                  : summary.priority}</p>
-                {otherNeedsCheck.length > 0 && (
-                  <p data-report-text="">Other reviewed Grade 4 topics needing checks: {otherNeedsCheck.map(t => {
-                    const detail = t.independent > 0
-                      ? ` (${t.correct}/${t.independent}${t.status === 'mixed' && (t.recent_streak ?? 0) >= 2 ? `, latest ${t.recent_streak} correct` : ''})`
-                      : t.practice > 0 ? ` (${t.practice} practice)` : ''
-                    return `${t.title} — ${topicStatusLabel[t.status].toLowerCase()}${detail}`
-                  }).join('; ')}.</p>
+                <h3 data-report-text="h3">Gaps and uncertainty</h3>
+                {courseGaps.length > 0 && (
+                  <p data-report-text="">Needs attention: {formatTopicWithStatus(courseGaps)}.</p>
                 )}
-                {weekly.retention.summary !== summary.priority && <p data-report-text="">{weekly.retention.summary}</p>}
-                {weeklyNextDue && <p data-report-text="">Review due · {weeklyNextDue} UTC</p>}
+                {courseEarly.length > 0 && (
+                  <p data-report-text="">Early checks (1 correct so far — not yet demonstrated): {formatTopicSummary(courseEarly)}.</p>
+                )}
+                {courseUncertain.length > 0 && (
+                  <p data-report-text="">Still uncertain or practiced only: {formatTopicWithStatus(courseUncertain)}.</p>
+                )}
+                {lanternHasGap ? (
+                  <>
+                    <p data-report-text="">{summary.priority}</p>
+                    {!lanternHasStrength && summary.reviewLabel && <p data-report-text="" className="font-semibold">{summary.reviewLabel}</p>}
+                    {!lanternHasStrength && summary.reviewOutcome && <p data-report-text="">{summary.reviewOutcome}</p>}
+                  </>
+                ) : lanternUntouched && hasOtherTopicActivity ? (
+                  <p data-report-text="">Two-digit multiplication (The Lantern Observatory) has not been checked independently yet.</p>
+                ) : !lanternHasStrength && courseGaps.length === 0 && courseEarly.length === 0 && courseUncertain.length === 0 ? (
+                  <p data-report-text="">{summary.priority}</p>
+                ) : null}
+                {weeklyNextDue && <p data-report-text="">Next scheduled review · {formatDisplayDate(weeklyNextDue)}</p>}
               </div>
               <div data-report-block="" data-next="">
                 <h3 data-report-text="h3">Next from Mathua</h3>
                 <p data-report-text="">{weeklyNext || 'The next assignment is unavailable. Reopen the report to check again.'}</p>
                 {decision && !controls?.paused_until && !pauseChanged && <p data-report-text="">{decision.reason}</p>}
+              </div>
+              <div data-report-block="">
+                <h3 data-report-text="h3">Two-digit multiplication (The Lantern Observatory) · Last 7 days</h3>
+                <p data-report-text="">{weekly.independent
+                  ? weekly.correct + ' of ' + weekly.independent + ' correct independently'
+                  : 'No independent checks in Two-digit multiplication during this period.'}</p>
+                {(weekly.independent > 0 || weeklyPracticeOnly) && <p data-report-text="">
+                  {weekly.helped} with a clue · {weekly.corrections} corrected
+                </p>}
+                {!lanternUntouched && weekly.retention.summary && weekly.retention.summary !== summary.priority && (
+                  <p data-report-text="">{weekly.retention.summary}</p>
+                )}
               </div>
               {weeklyAsk && !(lanternUntouched && hasOtherTopicActivity) && <div data-report-block="">
                 <h3 data-report-text="h3">Ask at home</h3>
@@ -605,8 +656,35 @@ export default function LessonEvidence({ student, parentToken }: { student: stri
               )}
             </div>
           )}
+          {family && topics.some(t => t.status !== 'untested') && (
+            <div data-report-block="" className="border-l-2 border-mathua-border pl-3 space-y-1 min-w-0 break-words">
+              <h2 data-report-text="h2">Reviewed Grade 4 topics</h2>
+              <p data-report-text="">Placement checks are provisional. Practice guides instruction. Fresh independent answers on different problems establish demonstration; retention requires a fresh independent check at least a week later with no misses in between.</p>
+              {topics.map(t => {
+                const details: string[] = []
+                if (t.independent > 0) {
+                  details.push(`${t.correct} of ${t.independent} independent`)
+                  if (t.practice > 0) details.push(`${t.practice} practice`)
+                  if (t.status === 'mixed' && (t.recent_streak ?? 0) >= 2) {
+                    details.push(`latest ${t.recent_streak} correct`)
+                  }
+                } else if (t.practice > 0) {
+                  details.push(`${t.practice} practice`)
+                } else if (t.placement > 0) {
+                  details.push(`${t.placement} placement`)
+                }
+                return (
+                  <p key={t.concept_id} data-report-text="">
+                    {t.title} · {topicStatusLabel[t.status]}
+                    {details.length > 0 ? ` (${details.join(' · ')})` : ''}
+                    {t.date ? ` · ${formatDisplayDate(t.date)}` : ''}
+                  </p>
+                )
+              })}
+            </div>
+          )}
           {family && <div data-report-block="">
-            <h2 data-report-text="h2">Quiz evidence across this lesson</h2>
+            <h2 data-report-text="h2">Two-digit multiplication (The Lantern Observatory) · Quiz evidence</h2>
             <p data-report-text="">Each skill shows the latest independent quiz answer and the counts for all quizzes in this lesson. Review results appear separately.</p>
           </div>}
           {!family && hasDelayedCheck && items.length > 0 && (
@@ -628,38 +706,11 @@ export default function LessonEvidence({ student, parentToken }: { student: stri
               <h3 data-report-text="h3" className="font-semibold">{label[item.dimension] ?? item.dimension} · {statusText}</h3>
               <p data-report-text="">{item.attempts} independent · {item.helped} with a clue · {item.corrections} corrected</p>
               {practiceOnly && <p data-report-text="" className="text-mathua-secondary">{family ? 'An independent answer is still needed.' : 'Practice or helped work only; not an independent pass yet.'}</p>}
-              {family && item.date && <p data-report-text="">Quiz · {item.date} UTC</p>}
+              {family && item.date && <p data-report-text="">Quiz · {formatDisplayDate(item.date)}</p>}
               {item.question && <blockquote data-report-text="blockquote">{item.question}</blockquote>}
               {first && item.question && <p data-report-text="">First response · {first}</p>}
             </div>
           })}
-          {family && topics.some(t => t.status !== 'untested') && (
-            <div data-report-block="" className="border-l-2 border-mathua-border pl-3 space-y-1 min-w-0 break-words">
-              <h2 data-report-text="h2">Other reviewed Grade 4 topics</h2>
-              <p data-report-text="">Placement checks are provisional. Practice guides instruction. Fresh independent answers on different problems establish demonstration; retention requires a fresh independent check at least a week later with no misses in between.</p>
-              {topics.map(t => {
-                const details: string[] = []
-                if (t.independent > 0) {
-                  details.push(`${t.correct} of ${t.independent} independent`)
-                  if (t.practice > 0) details.push(`${t.practice} practice`)
-                  if (t.status === 'mixed' && (t.recent_streak ?? 0) >= 2) {
-                    details.push(`latest ${t.recent_streak} correct`)
-                  }
-                } else if (t.practice > 0) {
-                  details.push(`${t.practice} practice`)
-                } else if (t.placement > 0) {
-                  details.push(`${t.placement} placement`)
-                }
-                return (
-                  <p key={t.concept_id} data-report-text="">
-                    {t.title} · {topicStatusLabel[t.status]}
-                    {details.length > 0 ? ` (${details.join(' · ')})` : ''}
-                    {t.date ? ` · ${t.date} UTC` : ''}
-                  </p>
-                )
-              })}
-            </div>
-          )}
         </div>}
       </div>
       {controlNotice && <p role="status" aria-live="polite" className="report-no-print text-mathua-green">{controlNotice}</p>}
