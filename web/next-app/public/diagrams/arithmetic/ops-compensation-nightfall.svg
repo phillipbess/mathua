@@ -42,5 +42,5 @@
   <!-- Summary footer -->
   <rect x="20" y="230" width="420" height="64" rx="10" fill="#101b35"/>
   <text x="230" y="256" text-anchor="middle" fill="#fff9ec" font-family="system-ui, sans-serif" font-size="16" font-weight="700">47 + 9 = 47 + 10 − 1 = 57 − 1 = 56</text>
-  <text x="230" y="280" text-anchor="middle" fill="#d7e3f5" font-family="system-ui, sans-serif" font-size="13">For + 8: 47 + 10 − 2 = 57 − 2 = 55</text>
+  <text x="230" y="280" text-anchor="middle" fill="#d7e3f5" font-family="system-ui, sans-serif" font-size="13.5">For + 8: 47 + 10 − 2 = 57 − 2 = 55</text>
 </svg>

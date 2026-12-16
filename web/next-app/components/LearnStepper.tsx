@@ -768,7 +768,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
 
   return (
     <div className="max-w-2xl mx-auto">
-      <div className={`${family ? '' : 'sticky top-0 z-10 '}bg-mathua-bg backdrop-blur py-2 mb-4 flex items-center gap-2 font-mono text-[11px] text-mathua-muted border-b border-mathua-border`}>
+      <div className={family ? 'py-2 mb-4 flex flex-wrap items-center gap-2 text-[13px] font-medium text-[#c5d6f2] border-b border-[#2b4269]' : 'sticky top-0 z-10 bg-mathua-bg backdrop-blur py-2 mb-4 flex items-center gap-2 font-mono text-[11px] text-mathua-muted border-b border-mathua-border'}>
         <span>Section {Math.min(kpIndex + 1, Math.max(kps.length, 1))} of {Math.max(kps.length, 1)}</span>
         {totalAnswered > 0 && <span>· {totalCorrect}/{totalAnswered} correct</span>}
         {!family && totalXP !== 0 && <span className={totalXP > 0 ? 'text-yellow-400' : 'text-mathua-red'}>· {totalXP > 0 ? '+' : ''}{totalXP} XP</span>}
@@ -851,18 +851,18 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
             const explanationRevealed = !hasThinkPrompt || Boolean(revealedIntroKeys[e.key])
             const revealId = `think-reveal-${e.key}`
             return (
-              <div key={e.key} className="border border-mathua-border bg-mathua-surface p-6">
-                <p className="font-mono text-[11px] uppercase tracking-wider text-mathua-muted">{ikp?.label || 'Learn'}</p>
+              <div key={e.key} className={family ? 'rounded-2xl border border-[#324a76] bg-mathua-surface p-4 sm:p-6 shadow-[0_10px_28px_rgba(6,12,28,0.28)]' : 'border border-mathua-border bg-mathua-surface p-6'}>
+                <p className={family ? 'text-xs font-semibold uppercase tracking-wider text-[#9ec5ff]' : 'font-mono text-[11px] uppercase tracking-wider text-mathua-muted'}>{ikp?.label || 'Learn'}</p>
                 {hasThinkPrompt && ikp?.think_prompt && (
-                  <div className="mt-3 rounded-lg border border-[#3a5482] bg-[#12213f] p-4" data-testid="think-before-reveal">
-                    <p className="font-mono text-[11px] uppercase tracking-wider text-[#ffd479]">Think first</p>
-                    <KatexContent className="mt-2 text-sm text-mathua-primary whitespace-pre-wrap">{ikp.think_prompt}</KatexContent>
+                  <div className="mt-3 rounded-xl border border-[#4a6494] bg-[#111f3b] p-4" data-testid="think-before-reveal">
+                    <p className="text-xs font-semibold uppercase tracking-wider text-[#ffd479]">Think first</p>
+                    <KatexContent className="mt-2 text-[16px] leading-[1.6] text-[#fff9ec] whitespace-pre-wrap">{ikp.think_prompt}</KatexContent>
                     <button
                       type="button"
                       aria-expanded={explanationRevealed}
                       aria-controls={revealId}
                       onClick={() => setRevealedIntroKeys(prev => ({ ...prev, [e.key]: !prev[e.key] }))}
-                      className="mt-3 border border-[#ffd479] text-[#ffd479] hover:bg-[#ffd479]/10 px-4 py-2 font-mono text-xs min-h-[44px]"
+                      className="mt-3 rounded-xl border border-[#ffd479] bg-[#1a2c4f] text-[#ffd479] hover:bg-[#ffd479]/15 px-4 py-2 text-sm font-semibold min-h-[44px]"
                     >
                       {explanationRevealed ? 'Hide explanation' : 'Show why →'}
                     </button>
@@ -870,7 +870,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
                 )}
                 {explanationRevealed && (
                   <div id={revealId}>
-                    <KatexContent className="mt-3 text-sm text-mathua-primary whitespace-pre-wrap">{ikp?.worked_example || 'Worked example unavailable, start practicing instead.'}</KatexContent>
+                    <KatexContent className={family ? 'mt-4 text-[16px] leading-[1.65] text-[#fff9ec] whitespace-pre-wrap' : 'mt-3 text-sm text-mathua-primary whitespace-pre-wrap'}>{ikp?.worked_example || 'Worked example unavailable, start practicing instead.'}</KatexContent>
                     {/* Figures for this knowledge point, plus the concept's own diagram. The
                         worked example is text lifted out of the lesson body, so its figures do
                         not come with it; selecting them per knowledge point is what keeps the
@@ -899,10 +899,10 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
                     support. Derived from the feed, which is append-only, so no state to keep
                     in sync and no way for the two to disagree. */}
                 {ikp?.subgoals && ikp.subgoals.length > 0 && answeredSections.has(e.kpIndex) && (
-                  <details className="mt-3">
-                    <summary className="font-mono text-[11px] text-mathua-muted cursor-pointer hover:text-mathua-blue">Steps ({ikp.subgoals.length})</summary>
-                    <ol className="mt-2 space-y-1.5">
-                      {ikp.subgoals.map((s, i) => <li key={i} className="font-mono text-xs text-mathua-secondary">Step {i + 1}: <KatexContent>{s}</KatexContent></li>)}
+                  <details className={family ? 'mt-4' : 'mt-3'}>
+                    <summary className={family ? 'text-sm font-medium text-[#c5d6f2] cursor-pointer hover:text-[#ffd479] py-1' : 'font-mono text-[11px] text-mathua-muted cursor-pointer hover:text-mathua-blue'}>Steps ({ikp.subgoals.length})</summary>
+                    <ol className={family ? 'mt-2 space-y-2' : 'mt-2 space-y-1.5'}>
+                      {ikp.subgoals.map((s, i) => <li key={i} className={family ? 'text-[14.5px] leading-[1.55] text-[#dce7fa]' : 'font-mono text-xs text-mathua-secondary'}>Step {i + 1}: <KatexContent className={family ? '[&_p]:inline [&_p]:m-0' : undefined}>{s}</KatexContent></li>)}
                     </ol>
                   </details>
                 )}
@@ -914,14 +914,14 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
                     pair), so the label must not invite bypassing it. */}
                 <div className="mt-5 flex flex-wrap items-center gap-3">
                   {!practiceStarted && (
-                    <button type="button" onClick={startPracticing} disabled={startingPractice} className="border border-mathua-blue text-mathua-blue hover:bg-mathua-blue-faint px-6 py-2.5 font-mono text-xs min-h-[44px] disabled:opacity-50">
+                    <button type="button" onClick={startPracticing} disabled={startingPractice} className={family ? 'rounded-xl bg-[#ffd479] text-[#101b35] hover:bg-[#ffe19c] px-6 py-2.5 text-[15px] font-semibold min-h-[46px] disabled:opacity-50' : 'border border-mathua-blue text-mathua-blue hover:bg-mathua-blue-faint px-6 py-2.5 font-mono text-xs min-h-[44px] disabled:opacity-50'}>
                       {isMastered ? 'Practice again →' : 'Next →'}
                     </button>
                   )}
                   {isMastered && canContinue && nextShelf && (
                     <Link
                       href={nextShelf.next.href}
-                      className="border border-mathua-border text-mathua-secondary hover:border-mathua-blue hover:text-mathua-blue px-6 py-2.5 font-mono text-xs min-h-[44px] inline-flex items-center"
+                      className={family ? 'rounded-xl border border-[#4a6494] bg-[#1a2c4f] text-[#fff9ec] hover:border-[#ffd479] hover:text-[#ffd479] px-5 py-2.5 text-[15px] font-medium min-h-[46px] inline-flex items-center' : 'border border-mathua-border text-mathua-secondary hover:border-mathua-blue hover:text-mathua-blue px-6 py-2.5 font-mono text-xs min-h-[44px] inline-flex items-center'}
                     >
                       Continue to Next Concept →
                     </Link>
@@ -933,19 +933,19 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
           if (e.kind === 'kpdiv') {
             const ikp = kps[e.kpIndex]
             return (
-              <div key={e.key} className="border-t-2 border-mathua-blue pt-4 space-y-3">
+              <div key={e.key} className={family ? 'border-t border-[#3b578a] pt-5 space-y-3' : 'border-t-2 border-mathua-blue pt-4 space-y-3'}>
                 {family && ikp?.think_prompt && (
                   <div
                     data-testid="think-before-reveal"
-                    className="border border-[#ffd479]/50 bg-[#141b2d] p-4 rounded-sm"
+                    className="rounded-xl border border-[#ffd479]/55 bg-[#12213f] p-4"
                   >
-                    <p className="font-mono text-[11px] uppercase tracking-wider text-[#ffd479]">Think first — predict before you look</p>
-                    <KatexContent className="mt-2 text-sm text-mathua-primary whitespace-pre-wrap">{ikp.think_prompt}</KatexContent>
+                    <p className="text-xs font-semibold uppercase tracking-wider text-[#ffd479]">Think first — predict before you look</p>
+                    <KatexContent className="mt-2 text-[16px] leading-[1.6] text-[#fff9ec] whitespace-pre-wrap">{ikp.think_prompt}</KatexContent>
                   </div>
                 )}
-                <details>
-                  <summary className="font-mono text-[11px] uppercase tracking-wider text-mathua-blue cursor-pointer">Next: {ikp?.label || `Knowledge point ${e.kpIndex + 1}`} (worked example)</summary>
-                  <KatexContent className="mt-2 text-sm text-mathua-primary whitespace-pre-wrap">{ikp?.worked_example || ''}</KatexContent>
+                <details className={family ? 'rounded-xl border border-[#324a76] bg-mathua-surface px-4 py-3' : undefined}>
+                  <summary className={family ? 'text-sm font-semibold text-[#9ec5ff] cursor-pointer py-1' : 'font-mono text-[11px] uppercase tracking-wider text-mathua-blue cursor-pointer'}>Next: {ikp?.label || `Knowledge point ${e.kpIndex + 1}`} (worked example)</summary>
+                  <KatexContent className={family ? 'mt-3 text-[16px] leading-[1.65] text-[#fff9ec] whitespace-pre-wrap' : 'mt-2 text-sm text-mathua-primary whitespace-pre-wrap'}>{ikp?.worked_example || ''}</KatexContent>
                   <LessonAssets assets={ikp?.assets} />
                 </details>
               </div>
@@ -1048,9 +1048,32 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
           const isSlice2Interactive = family && isSlice2InteractiveSubmission(conceptId, qe.q.question)
           const isDivRemainder = family && conceptId === 'arith.div.long' && /quotient and remainder/i.test(qe.q.question)
           const familyWholeNumber = family && !hasChoices && !isSlice2Interactive && !isDivRemainder && format.inputMode === 'numeric' && !conceptId.startsWith('frac.') && !conceptId.startsWith('arith.dec.') && conceptId !== 'stat.data.line_plot'
+          const practiceHint = hasChoices
+            ? 'Tap an option or type its letter.'
+            : isSlice2Interactive && conceptId === 'stat.data.line_plot'
+              ? 'Tap tick columns to place one X for each measurement, then press Check.'
+              : isSlice2Interactive && conceptId === 'geo.basic.angle_measure'
+                ? 'Align the yellow ray with the requested degree mark on the protractor, then press Check.'
+                : isDivRemainder
+                  ? 'Write the quotient, the letter R and the remainder.'
+                  : family && conceptId === 'frac.ops.compare'
+                    ? 'Tap < or > or type the symbol.'
+                    : family && conceptId === 'arith.dec.add'
+                      ? 'Write your answer as a fraction.'
+                      : family && conceptId === 'stat.data.line_plot'
+                        ? 'Enter a whole number for mark counts, or a fraction or mixed number for lengths.'
+                        : family && conceptId === 'frac.mixed.add'
+                          ? 'Write an exact whole as a whole number; otherwise write a mixed number.'
+                          : family && conceptId === 'frac.mixed.sub'
+                            ? 'Write an exact whole as a whole number. Otherwise use a proper fraction below 1 or a mixed number above 1.'
+                            : familyWholeNumber
+                              ? 'Enter one whole number.'
+                              : format.hint
+          const promptStem = stemWithoutChoices(qe.q.question)
+          const showPracticeHint = Boolean(practiceHint) && !(family && promptStem.toLowerCase().includes(practiceHint.toLowerCase()))
           return (
-            <div key={qe.key} ref={qe.key === lastEntryKey ? questionCardRef : undefined} className={`clear-of-tabs border bg-mathua-surface p-6 ${qe.feedback?.correct ? 'border-mathua-green-faint' : qe.feedback ? 'border-mathua-red-faint' : 'border-mathua-border'}`}>
-              <KatexContent className="text-sm text-mathua-primary font-mono whitespace-pre-wrap">{stemWithoutChoices(qe.q.question)}</KatexContent>
+            <div key={qe.key} ref={qe.key === lastEntryKey ? questionCardRef : undefined} className={family ? `clear-of-tabs rounded-2xl border bg-mathua-surface p-4 sm:p-6 shadow-[0_10px_28px_rgba(6,12,28,0.28)] ${qe.feedback?.correct ? 'border-[#34d399]/65' : qe.feedback ? 'border-[#f87171]/65' : 'border-[#324a76]'}` : `clear-of-tabs border bg-mathua-surface p-6 ${qe.feedback?.correct ? 'border-mathua-green-faint' : qe.feedback ? 'border-mathua-red-faint' : 'border-mathua-border'}`}>
+              <KatexContent className={family ? 'text-[16.5px] leading-[1.6] text-[#fff9ec] whitespace-pre-wrap' : 'text-sm text-mathua-primary font-mono whitespace-pre-wrap'}>{promptStem}</KatexContent>
               {family && (
                 <>
                   <FractionPracticeVisual
@@ -1127,14 +1150,14 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
                       />
                     </>
                   )}
-                  <button type="submit" disabled={qe.checking || !qe.answer.trim()} className="border border-mathua-blue text-mathua-blue hover:bg-mathua-blue-faint px-6 h-12 text-sm font-mono disabled:opacity-50 w-auto self-end sm:self-auto shrink-0">Check</button>
+                  <button type="submit" disabled={qe.checking || !qe.answer.trim()} className={family ? 'rounded-xl bg-[#ffd479] text-[#101b35] hover:bg-[#ffe19c] px-6 h-12 text-[15px] font-semibold disabled:opacity-45 w-auto self-end sm:self-auto shrink-0' : 'border border-mathua-blue text-mathua-blue hover:bg-mathua-blue-faint px-6 h-12 text-sm font-mono disabled:opacity-50 w-auto self-end sm:self-auto shrink-0'}>Check</button>
                 </form>
               )}
-              {!locked && !blocked && <p className="mt-2 font-mono text-[11px] text-mathua-muted">{hasChoices ? 'Tap an option or type its letter.' : isSlice2Interactive && conceptId === 'stat.data.line_plot' ? 'Tap tick columns to place one X for each measurement, then press Check.' : isSlice2Interactive && conceptId === 'geo.basic.angle_measure' ? 'Align the yellow ray with the requested degree mark on the protractor, then press Check.' : isDivRemainder ? 'Write the quotient, the letter R and the remainder.' : family && conceptId === 'frac.ops.compare' ? 'Tap < or > or type the symbol.' : family && conceptId === 'arith.dec.add' ? 'Write your answer as a fraction.' : family && conceptId === 'stat.data.line_plot' ? 'Enter a whole number for mark counts, or a fraction or mixed number for lengths.' : family && conceptId === 'frac.mixed.add' ? 'Write an exact whole as a whole number; otherwise write a mixed number.' : family && conceptId === 'frac.mixed.sub' ? 'Write an exact whole as a whole number. Otherwise use a proper fraction below 1 or a mixed number above 1.' : familyWholeNumber ? 'Enter one whole number.' : format.hint}</p>}
-              {!locked && qe.error && <p role="alert" className="mt-2 font-mono text-xs text-red-400">{qe.error}</p>}
+              {!locked && !blocked && showPracticeHint && <p className={family ? 'mt-2.5 text-[13.5px] leading-[1.5] text-[#c5d6f2]' : 'mt-2 font-mono text-[11px] text-mathua-muted'}>{practiceHint}</p>}
+              {!locked && qe.error && <p role="alert" className={family ? 'mt-2 text-sm text-red-300 font-medium' : 'mt-2 font-mono text-xs text-red-400'}>{qe.error}</p>}
               {blocked && (
                 <div>
-                  <p className="mt-2 font-mono text-xs text-mathua-secondary">Your answer: {qe.answer}</p>
+                  <p className={family ? 'mt-2 text-sm text-[#dce7fa]' : 'mt-2 font-mono text-xs text-mathua-secondary'}>Your answer: {qe.answer}</p>
                   <PrerequisitePanel
                     heading="Review prerequisites to continue"
                     intro="Study the prerequisites below, then use their practice action. Return here when you are ready."
@@ -1146,27 +1169,29 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
                     }))}
                     returnStack={prereqStack}
                   />
-                  <button type="button" onClick={practiceAgain} className="mt-3 border border-mathua-border px-4 py-2 font-mono text-xs text-mathua-secondary hover:text-mathua-blue">Restart lesson</button>
+                  <button type="button" onClick={practiceAgain} className={family ? 'mt-3 rounded-xl border border-[#4a6494] bg-[#1a2c4f] px-4 py-2 text-sm font-medium text-[#fff9ec] hover:border-[#ffd479]' : 'mt-3 border border-mathua-border px-4 py-2 font-mono text-xs text-mathua-secondary hover:text-mathua-blue'}>Restart lesson</button>
                 </div>
               )}
-              <div className="mt-2 flex justify-end">
-                <ReportButton
-                  key={`learn-${qe.key}`}
-                  conceptId={conceptId}
-                  kind="question"
-                  question={qe.q.question}
-                  source="practice"
-                  answerGiven={qe.answer}
-                  gradingType={conceptGradingType}
-                  answerHint={format.hint}
-                  answerInputMode={format.inputMode}
-                />
-              </div>
+              {!family && (
+                <div className="mt-2 flex justify-end">
+                  <ReportButton
+                    key={`learn-${qe.key}`}
+                    conceptId={conceptId}
+                    kind="question"
+                    question={qe.q.question}
+                    source="practice"
+                    answerGiven={qe.answer}
+                    gradingType={conceptGradingType}
+                    answerHint={format.hint}
+                    answerInputMode={format.inputMode}
+                  />
+                </div>
+              )}
               {locked && qe.feedback && (
-                <div className="mt-3">
-                  <p className={`font-mono text-xs ${qe.feedback.correct ? 'text-green-400' : 'text-red-400'}`}>
+                <div className={family ? `mt-4 rounded-xl border p-4 ${qe.feedback.correct ? 'border-[#34d399]/50 bg-[#0f2b2a]/70' : 'border-[#f87171]/50 bg-[#2d1724]/70'}` : 'mt-3'}>
+                  <p className={family ? `text-[15px] font-semibold ${qe.feedback.correct ? 'text-[#6ee7b7]' : 'text-[#fca5a5]'}` : `font-mono text-xs ${qe.feedback.correct ? 'text-green-400' : 'text-red-400'}`}>
                     {qe.feedback.correct ? `✓ ${qe.feedback.xp ? `+${qe.feedback.xp} XP` : 'Correct'}` : '✗ Not quite.'}{' '}
-                    <span className="text-mathua-muted">you answered “{qe.answer}”</span>
+                    <span className={family ? 'font-normal text-[#d8e3fa]' : 'text-mathua-muted'}>you answered “{qe.answer}”</span>
                   </p>
                   <XPAdjustmentNote
                     adjustment={qe.feedback.xpAdjustment}
@@ -1174,14 +1199,25 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
                     source={qe.feedback.xpSource}
                     className="mt-2"
                   />
-                  <p className="mt-1.5 font-mono text-xs text-mathua-primary">
-                    Answer:{' '}
-                    {/^\s*(?:[<>]=?|=)\s*$/.test(qe.feedback.expected) ? (
-                      <span>{qe.feedback.expected.trim()}</span>
-                    ) : (
-                      <KatexContent>{qe.feedback.expected}</KatexContent>
-                    )}
-                  </p>
+                  {family ? (
+                    <div className="mt-2 inline-flex flex-wrap items-baseline gap-1.5 text-[15.5px] font-semibold text-[#fff9ec]">
+                      <span>Answer:</span>
+                      {/^\s*(?:[<>]=?|=)\s*$/.test(qe.feedback.expected) ? (
+                        <span>{qe.feedback.expected.trim()}</span>
+                      ) : (
+                        <KatexContent className="[&_p]:inline [&_p]:m-0">{qe.feedback.expected}</KatexContent>
+                      )}
+                    </div>
+                  ) : (
+                    <p className="mt-1.5 font-mono text-xs text-mathua-primary">
+                      Answer:{' '}
+                      {/^\s*(?:[<>]=?|=)\s*$/.test(qe.feedback.expected) ? (
+                        <span>{qe.feedback.expected.trim()}</span>
+                      ) : (
+                        <KatexContent>{qe.feedback.expected}</KatexContent>
+                      )}
+                    </p>
+                  )}
                   {/* The explanation is the solution for *this* instance, shown
                       on both verdicts: a correct answer still needs the
                       reasoning that made it right. Guarded on a non-empty
@@ -1191,16 +1227,31 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
                       a description of what happened, never a hint about what
                       to do, and it is empty far more often than not. */}
                   {qe.feedback.diagnosis && (
-                    <p data-diagnosis className="mt-2 font-mono text-[11px] text-mathua-muted">{qe.feedback.diagnosis}</p>
+                    <p data-diagnosis className={family ? 'mt-2.5 text-[15px] leading-[1.55] font-medium text-[#ffe19c]' : 'mt-2 font-mono text-[11px] text-mathua-muted'}>{qe.feedback.diagnosis}</p>
                   )}
                   {qe.feedback.text && (
-                    <div className="mt-1.5">
-                      <p className="font-mono text-[11px] uppercase tracking-wider text-mathua-muted">
+                    <div className={family ? 'mt-2.5' : 'mt-1.5'}>
+                      <p className={family ? 'text-xs font-semibold uppercase tracking-wider text-[#9ec5ff]' : 'font-mono text-[11px] uppercase tracking-wider text-mathua-muted'}>
                         {qe.feedback.correct ? 'Why' : 'How'}
                       </p>
-                      <KatexContent className="mt-1 text-xs font-mono text-mathua-secondary whitespace-pre-wrap">{qe.feedback.text}</KatexContent>
+                      <KatexContent className={family ? 'mt-1 text-[15px] leading-[1.6] text-[#e6eefc] whitespace-pre-wrap' : 'mt-1 text-xs font-mono text-mathua-secondary whitespace-pre-wrap'}>{qe.feedback.text}</KatexContent>
                     </div>
                   )}
+                </div>
+              )}
+              {family && (
+                <div className="mt-2 flex justify-end text-[#bbcae7]">
+                  <ReportButton
+                    key={`learn-${qe.key}`}
+                    conceptId={conceptId}
+                    kind="question"
+                    question={qe.q.question}
+                    source="practice"
+                    answerGiven={qe.answer}
+                    gradingType={conceptGradingType}
+                    answerHint={format.hint}
+                    answerInputMode={format.inputMode}
+                  />
                 </div>
               )}
             </div>

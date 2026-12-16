@@ -14,7 +14,7 @@
     <rect x="70" y="82" width="12" height="78" rx="2"/>
     <rect x="88" y="82" width="12" height="78" rx="2"/>
   </g>
-  <text x="67" y="178" text-anchor="middle" fill="#7dd3fc" font-family="system-ui,sans-serif" font-size="11" font-weight="600">4 tens = 40</text>
+  <text x="67" y="178" text-anchor="middle" fill="#7dd3fc" font-family="system-ui,sans-serif" font-size="13.5" font-weight="600">4 tens = 40</text>
   <!-- 7 ones cubes (4 in col 1, 3 in col 2) -->
   <g fill="#f59e0b" stroke="#78350f" stroke-width="1">
     <rect x="132" y="86" width="14" height="14" rx="2"/>
@@ -25,8 +25,8 @@
     <rect x="152" y="124" width="14" height="14" rx="2"/>
     <rect x="152" y="143" width="14" height="14" rx="2"/>
   </g>
-  <text x="155" y="178" text-anchor="middle" fill="#fcd34d" font-family="system-ui,sans-serif" font-size="11" font-weight="600">7 ones = 7</text>
-  <text x="119" y="204" text-anchor="middle" fill="#cbd5e1" font-family="system-ui,sans-serif" font-size="11">4 tens (40) · 7 ones (7)</text>
+  <text x="155" y="178" text-anchor="middle" fill="#fcd34d" font-family="system-ui,sans-serif" font-size="13.5" font-weight="600">7 ones = 7</text>
+  <text x="119" y="204" text-anchor="middle" fill="#cbd5e1" font-family="system-ui,sans-serif" font-size="13.5">4 tens (40) · 7 ones (7)</text>
 
   <!-- Right panel: 74 = 7 ten-rods + 4 ones cubes -->
   <rect x="238" y="42" width="206" height="176" rx="10" fill="#132038" stroke="#2c4166" stroke-width="1.5"/>
@@ -41,7 +41,7 @@
     <rect x="327" y="82" width="11" height="78" rx="2"/>
     <rect x="342" y="82" width="11" height="78" rx="2"/>
   </g>
-  <text x="303" y="178" text-anchor="middle" fill="#6ee7b7" font-family="system-ui,sans-serif" font-size="11" font-weight="600">7 tens = 70</text>
+  <text x="303" y="178" text-anchor="middle" fill="#6ee7b7" font-family="system-ui,sans-serif" font-size="13.5" font-weight="600">7 tens = 70</text>
   <!-- 4 ones cubes -->
   <g fill="#f59e0b" stroke="#78350f" stroke-width="1">
     <rect x="386" y="86" width="14" height="14" rx="2"/>
@@ -49,10 +49,10 @@
     <rect x="386" y="124" width="14" height="14" rx="2"/>
     <rect x="386" y="143" width="14" height="14" rx="2"/>
   </g>
-  <text x="398" y="178" text-anchor="middle" fill="#fcd34d" font-family="system-ui,sans-serif" font-size="11" font-weight="600">4 ones = 4</text>
-  <text x="341" y="204" text-anchor="middle" fill="#cbd5e1" font-family="system-ui,sans-serif" font-size="11">7 tens (70) · 4 ones (4)</text>
+  <text x="398" y="178" text-anchor="middle" fill="#fcd34d" font-family="system-ui,sans-serif" font-size="13.5" font-weight="600">4 ones = 4</text>
+  <text x="341" y="204" text-anchor="middle" fill="#cbd5e1" font-family="system-ui,sans-serif" font-size="13.5">7 tens (70) · 4 ones (4)</text>
 
   <!-- Footer trading note -->
   <rect x="16" y="230" width="428" height="36" rx="8" fill="#182742" stroke="#334c75" stroke-width="1"/>
-  <text x="230" y="252" text-anchor="middle" fill="#f4efe6" font-family="system-ui,sans-serif" font-size="11" font-weight="600">Trade 10 ones for 1 ten: 2 tens + 13 ones = 33</text>
+  <text x="230" y="252" text-anchor="middle" fill="#f4efe6" font-family="system-ui,sans-serif" font-size="13.5" font-weight="600">Trade 10 ones for 1 ten: 2 tens + 13 ones = 33</text>
 </svg>

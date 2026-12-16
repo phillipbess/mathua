@@ -21,7 +21,7 @@
     <line x1="44" y1="186" x2="184" y2="186"/><line x1="44" y1="200" x2="184" y2="200"/><line x1="44" y1="214" x2="184" y2="214"/>
   </g>
   <rect x="44" y="88" width="140" height="140" fill="none" stroke="#9de9ff" stroke-width="2"/>
-  <text x="114" y="250" text-anchor="middle" fill="#9de9ff" font-family="system-ui, sans-serif" font-size="13" font-weight="700">40 hundredths</text>
+  <text x="114" y="250" text-anchor="middle" fill="#9de9ff" font-family="system-ui, sans-serif" font-size="13.5" font-weight="700">40 hundredths</text>
 
   <!-- Center > badge -->
   <text x="230" y="172" text-anchor="middle" fill="#78e6df" font-family="system-ui, sans-serif" font-size="38" font-weight="700">&gt;</text>
@@ -39,10 +39,10 @@
     <line x1="276" y1="186" x2="416" y2="186"/><line x1="276" y1="200" x2="416" y2="200"/><line x1="276" y1="214" x2="416" y2="214"/>
   </g>
   <rect x="276" y="88" width="140" height="140" fill="none" stroke="#ffd479" stroke-width="2"/>
-  <text x="346" y="250" text-anchor="middle" fill="#ffd479" font-family="system-ui, sans-serif" font-size="13" font-weight="700">38 hundredths</text>
+  <text x="346" y="250" text-anchor="middle" fill="#ffd479" font-family="system-ui, sans-serif" font-size="13.5" font-weight="700">38 hundredths</text>
 
   <!-- Footer -->
   <rect x="20" y="278" width="420" height="66" rx="10" fill="#101b35"/>
   <text x="230" y="304" text-anchor="middle" fill="#fff9ec" font-family="system-ui, sans-serif" font-size="14" font-weight="700">0.4 = 0.40 (40/100)  &gt;  0.38 (38/100)</text>
-  <text x="230" y="328" text-anchor="middle" fill="#78e6df" font-family="system-ui, sans-serif" font-size="13" font-weight="600">Difference: 40 − 38 = 2 hundredths</text>
+  <text x="230" y="328" text-anchor="middle" fill="#78e6df" font-family="system-ui, sans-serif" font-size="13.5" font-weight="600">Difference: 40 − 38 = 2 hundredths</text>
 </svg>

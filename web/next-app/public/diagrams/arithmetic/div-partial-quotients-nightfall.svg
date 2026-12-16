@@ -11,14 +11,14 @@
   <!-- Bar total width = 392 (4 px per unit): 60 -> 240, 36 -> 144, 2 -> 8 -->
   <rect x="34" y="92" width="240" height="44" rx="8" fill="#9de9ff" fill-opacity="0.24" stroke="#9de9ff" stroke-width="2"/>
   <text x="154" y="112" text-anchor="middle" fill="#fff9ec" font-family="system-ui, sans-serif" font-size="15" font-weight="700">10 × 6 = 60</text>
-  <text x="154" y="129" text-anchor="middle" fill="#9de9ff" font-family="system-ui, sans-serif" font-size="12">10 groups</text>
+  <text x="154" y="129" text-anchor="middle" fill="#9de9ff" font-family="system-ui, sans-serif" font-size="13.5">10 groups</text>
 
   <rect x="278" y="92" width="136" height="44" rx="8" fill="#78e6df" fill-opacity="0.24" stroke="#78e6df" stroke-width="2"/>
   <text x="346" y="112" text-anchor="middle" fill="#fff9ec" font-family="system-ui, sans-serif" font-size="15" font-weight="700">6 × 6 = 36</text>
-  <text x="346" y="129" text-anchor="middle" fill="#78e6df" font-family="system-ui, sans-serif" font-size="12">6 groups</text>
+  <text x="346" y="129" text-anchor="middle" fill="#78e6df" font-family="system-ui, sans-serif" font-size="13.5">6 groups</text>
 
   <rect x="418" y="92" width="12" height="44" rx="4" fill="#ffd479"/>
-  <text x="416" y="150" text-anchor="end" fill="#ffd479" font-family="system-ui, sans-serif" font-size="13" font-weight="700">+ 2 left over</text>
+  <text x="416" y="150" text-anchor="end" fill="#ffd479" font-family="system-ui, sans-serif" font-size="13.5" font-weight="700">+ 2 left over</text>
 
   <!-- Subtraction ladder panel -->
   <rect x="20" y="170" width="420" height="162" rx="12" fill="#101b35" stroke="#2c446e" stroke-width="1.5"/>
@@ -35,5 +35,5 @@
   <text x="148" y="298" text-anchor="middle" fill="#ffd479" font-family="system-ui, sans-serif" font-size="16" font-weight="700">Remainder: 2  (2 &lt; 6)</text>
   <text x="342" y="298" text-anchor="middle" fill="#fff9ec" font-family="system-ui, sans-serif" font-size="18" font-weight="700">16 groups</text>
 
-  <text x="230" y="322" text-anchor="middle" fill="#d7e3f5" font-family="system-ui, sans-serif" font-size="13">Check: 6 × 16 = 96 and 96 + 2 = 98</text>
+  <text x="230" y="322" text-anchor="middle" fill="#d7e3f5" font-family="system-ui, sans-serif" font-size="13.5">Check: 6 × 16 = 96 and 96 + 2 = 98</text>
 </svg>

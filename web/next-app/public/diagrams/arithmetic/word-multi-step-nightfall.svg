@@ -29,5 +29,5 @@
   <text x="390" y="237" text-anchor="middle" fill="#fda4af" font-size="14" font-weight="700" font-family="monospace">− 9</text>
 
   <text x="230" y="280" text-anchor="middle" fill="#34d399" font-size="14.5" font-weight="700" font-family="monospace">Answer: 39 life vests remain</text>
-  <text x="230" y="304" text-anchor="middle" fill="#cbd5e1" font-size="13" font-family="monospace">Check: 48 − 9 ≈ 48 − 10 = 38 (39 is reasonable!)</text>
+  <text x="230" y="304" text-anchor="middle" fill="#cbd5e1" font-size="13.5" font-family="system-ui, sans-serif">Check: 48 − 9 ≈ 48 − 10 = 38 (39 is reasonable!)</text>
 </svg>

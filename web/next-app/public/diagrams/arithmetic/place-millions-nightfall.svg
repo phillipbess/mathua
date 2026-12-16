@@ -7,10 +7,10 @@
   <!-- Millions period -->
   <rect x="20" y="54" width="84" height="176" rx="12" fill="#101b35" stroke="#ffd479" stroke-width="2"/>
   <text x="62" y="78" text-anchor="middle" fill="#ffd479" font-family="system-ui, sans-serif" font-size="14" font-weight="700">Millions</text>
-  <text x="62" y="106" text-anchor="middle" fill="#d7e3f5" font-family="system-ui, sans-serif" font-size="12">M</text>
+  <text x="62" y="106" text-anchor="middle" fill="#d7e3f5" font-family="system-ui, sans-serif" font-size="13.5">M</text>
   <text x="62" y="152" text-anchor="middle" fill="#fff9ec" font-family="system-ui, sans-serif" font-size="36" font-weight="700">3</text>
-  <text x="62" y="192" text-anchor="middle" fill="#ffd479" font-family="system-ui, sans-serif" font-size="13" font-weight="700">3 million</text>
-  <text x="62" y="214" text-anchor="middle" fill="#d7e3f5" font-family="system-ui, sans-serif" font-size="12">3,000,000</text>
+  <text x="62" y="192" text-anchor="middle" fill="#ffd479" font-family="system-ui, sans-serif" font-size="13.5" font-weight="700">3 million</text>
+  <text x="62" y="214" text-anchor="middle" fill="#d7e3f5" font-family="system-ui, sans-serif" font-size="13.5">3,000,000</text>
 
   <!-- Comma 1 -->
   <text x="114" y="160" text-anchor="middle" fill="#ffd479" font-family="system-ui, sans-serif" font-size="30" font-weight="700">,</text>
@@ -18,14 +18,14 @@
   <!-- Thousands period -->
   <rect x="124" y="54" width="152" height="176" rx="12" fill="#101b35" stroke="#9de9ff" stroke-width="2"/>
   <text x="200" y="78" text-anchor="middle" fill="#9de9ff" font-family="system-ui, sans-serif" font-size="14" font-weight="700">Thousands</text>
-  <text x="150" y="106" text-anchor="middle" fill="#d7e3f5" font-family="system-ui, sans-serif" font-size="12">HTh</text>
-  <text x="200" y="106" text-anchor="middle" fill="#d7e3f5" font-family="system-ui, sans-serif" font-size="12">TTh</text>
-  <text x="250" y="106" text-anchor="middle" fill="#d7e3f5" font-family="system-ui, sans-serif" font-size="12">Th</text>
+  <text x="150" y="106" text-anchor="middle" fill="#d7e3f5" font-family="system-ui, sans-serif" font-size="13.5">HTh</text>
+  <text x="200" y="106" text-anchor="middle" fill="#d7e3f5" font-family="system-ui, sans-serif" font-size="13.5">TTh</text>
+  <text x="250" y="106" text-anchor="middle" fill="#d7e3f5" font-family="system-ui, sans-serif" font-size="13.5">Th</text>
   <text x="150" y="152" text-anchor="middle" fill="#fff9ec" font-family="system-ui, sans-serif" font-size="36" font-weight="700">4</text>
   <text x="200" y="152" text-anchor="middle" fill="#fff9ec" font-family="system-ui, sans-serif" font-size="36" font-weight="700">2</text>
   <text x="250" y="152" text-anchor="middle" fill="#fff9ec" font-family="system-ui, sans-serif" font-size="36" font-weight="700">5</text>
-  <text x="200" y="192" text-anchor="middle" fill="#9de9ff" font-family="system-ui, sans-serif" font-size="13" font-weight="700">425 thousand</text>
-  <text x="200" y="214" text-anchor="middle" fill="#d7e3f5" font-family="system-ui, sans-serif" font-size="12">425,000</text>
+  <text x="200" y="192" text-anchor="middle" fill="#9de9ff" font-family="system-ui, sans-serif" font-size="13.5" font-weight="700">425 thousand</text>
+  <text x="200" y="214" text-anchor="middle" fill="#d7e3f5" font-family="system-ui, sans-serif" font-size="13.5">425,000</text>
 
   <!-- Comma 2 -->
   <text x="286" y="160" text-anchor="middle" fill="#9de9ff" font-family="system-ui, sans-serif" font-size="30" font-weight="700">,</text>
@@ -33,17 +33,17 @@
   <!-- Ones period -->
   <rect x="296" y="54" width="144" height="176" rx="12" fill="#101b35" stroke="#78e6df" stroke-width="1.8"/>
   <text x="368" y="78" text-anchor="middle" fill="#78e6df" font-family="system-ui, sans-serif" font-size="14" font-weight="700">Ones</text>
-  <text x="322" y="106" text-anchor="middle" fill="#d7e3f5" font-family="system-ui, sans-serif" font-size="12">H</text>
-  <text x="368" y="106" text-anchor="middle" fill="#d7e3f5" font-family="system-ui, sans-serif" font-size="12">T</text>
-  <text x="414" y="106" text-anchor="middle" fill="#d7e3f5" font-family="system-ui, sans-serif" font-size="12">O</text>
+  <text x="322" y="106" text-anchor="middle" fill="#d7e3f5" font-family="system-ui, sans-serif" font-size="13.5">H</text>
+  <text x="368" y="106" text-anchor="middle" fill="#d7e3f5" font-family="system-ui, sans-serif" font-size="13.5">T</text>
+  <text x="414" y="106" text-anchor="middle" fill="#d7e3f5" font-family="system-ui, sans-serif" font-size="13.5">O</text>
   <text x="322" y="152" text-anchor="middle" fill="#fff9ec" font-family="system-ui, sans-serif" font-size="36" font-weight="700">6</text>
   <text x="368" y="152" text-anchor="middle" fill="#fff9ec" font-family="system-ui, sans-serif" font-size="36" font-weight="700">1</text>
   <text x="414" y="152" text-anchor="middle" fill="#fff9ec" font-family="system-ui, sans-serif" font-size="36" font-weight="700">8</text>
-  <text x="368" y="192" text-anchor="middle" fill="#78e6df" font-family="system-ui, sans-serif" font-size="13" font-weight="700">618 ones</text>
-  <text x="368" y="214" text-anchor="middle" fill="#d7e3f5" font-family="system-ui, sans-serif" font-size="12">600 + 10 + 8</text>
+  <text x="368" y="192" text-anchor="middle" fill="#78e6df" font-family="system-ui, sans-serif" font-size="13.5" font-weight="700">618 ones</text>
+  <text x="368" y="214" text-anchor="middle" fill="#d7e3f5" font-family="system-ui, sans-serif" font-size="13.5">600 + 10 + 8</text>
 
   <!-- Footer -->
   <rect x="20" y="246" width="420" height="74" rx="10" fill="#101b35"/>
   <text x="230" y="274" text-anchor="middle" fill="#fff9ec" font-family="system-ui, sans-serif" font-size="15" font-weight="700">Group digits in threes from the right</text>
-  <text x="230" y="300" text-anchor="middle" fill="#d7e3f5" font-family="system-ui, sans-serif" font-size="13">Digit 4 in HTh: 4 × 100,000 = 400,000</text>
+  <text x="230" y="300" text-anchor="middle" fill="#d7e3f5" font-family="system-ui, sans-serif" font-size="13.5">Digit 4 in HTh: 4 × 100,000 = 400,000</text>
 </svg>

@@ -31,5 +31,5 @@
   <!-- Footer -->
   <rect x="20" y="250" width="420" height="64" rx="10" fill="#101b35"/>
   <text x="230" y="276" text-anchor="middle" fill="#fff9ec" font-family="system-ui, sans-serif" font-size="15" font-weight="700">2/8 + 3/8 = (2 + 3)/8 = 5/8</text>
-  <text x="230" y="299" text-anchor="middle" fill="#d7e3f5" font-family="system-ui, sans-serif" font-size="13">Add numerators · Keep the denominator 8</text>
+  <text x="230" y="299" text-anchor="middle" fill="#d7e3f5" font-family="system-ui, sans-serif" font-size="13.5">Add numerators · Keep the denominator 8</text>
 </svg>

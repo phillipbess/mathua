@@ -7,11 +7,11 @@
   <!-- Left panel: Partitive sharing (6 rows -> 4 lights per row) -->
   <rect x="20" y="52" width="202" height="232" rx="12" fill="#101b35" stroke="#9de9ff" stroke-width="1.8"/>
   <text x="121" y="76" text-anchor="middle" fill="#9de9ff" font-family="system-ui, sans-serif" font-size="15" font-weight="700">Sharing into 6 rows</text>
-  <text x="121" y="96" text-anchor="middle" fill="#d7e3f5" font-family="system-ui, sans-serif" font-size="13">How many in each row?</text>
+  <text x="121" y="96" text-anchor="middle" fill="#d7e3f5" font-family="system-ui, sans-serif" font-size="13.5">How many in each row?</text>
 
   <!-- 6 rows x 4 blue circles = 24 -->
-  <text x="46" y="168" text-anchor="middle" fill="#9de9ff" font-family="system-ui, sans-serif" font-size="13" font-weight="700">6</text>
-  <text x="46" y="184" text-anchor="middle" fill="#9de9ff" font-family="system-ui, sans-serif" font-size="12">rows</text>
+  <text x="46" y="168" text-anchor="middle" fill="#9de9ff" font-family="system-ui, sans-serif" font-size="13.5" font-weight="700">6</text>
+  <text x="46" y="184" text-anchor="middle" fill="#9de9ff" font-family="system-ui, sans-serif" font-size="13.5">rows</text>
   <circle cx="88" cy="116" r="7" fill="#9de9ff"/><circle cx="116" cy="116" r="7" fill="#9de9ff"/><circle cx="144" cy="116" r="7" fill="#9de9ff"/><circle cx="172" cy="116" r="7" fill="#9de9ff"/>
   <circle cx="88" cy="138" r="7" fill="#9de9ff"/><circle cx="116" cy="138" r="7" fill="#9de9ff"/><circle cx="144" cy="138" r="7" fill="#9de9ff"/><circle cx="172" cy="138" r="7" fill="#9de9ff"/>
   <circle cx="88" cy="160" r="7" fill="#9de9ff"/><circle cx="116" cy="160" r="7" fill="#9de9ff"/><circle cx="144" cy="160" r="7" fill="#9de9ff"/><circle cx="172" cy="160" r="7" fill="#9de9ff"/>
@@ -20,12 +20,12 @@
   <circle cx="88" cy="226" r="7" fill="#9de9ff"/><circle cx="116" cy="226" r="7" fill="#9de9ff"/><circle cx="144" cy="226" r="7" fill="#9de9ff"/><circle cx="172" cy="226" r="7" fill="#9de9ff"/>
 
   <text x="121" y="256" text-anchor="middle" fill="#fff9ec" font-family="system-ui, sans-serif" font-size="15" font-weight="700">4 lights per row</text>
-  <text x="121" y="274" text-anchor="middle" fill="#9de9ff" font-family="system-ui, sans-serif" font-size="13">24 ÷ 6 = 4 per row</text>
+  <text x="121" y="274" text-anchor="middle" fill="#9de9ff" font-family="system-ui, sans-serif" font-size="13.5">24 ÷ 6 = 4 per row</text>
 
   <!-- Right panel: Quotitive grouping (6 per row -> 4 rows) -->
   <rect x="238" y="52" width="202" height="232" rx="12" fill="#101b35" stroke="#ffd479" stroke-width="1.8"/>
   <text x="339" y="76" text-anchor="middle" fill="#ffd479" font-family="system-ui, sans-serif" font-size="15" font-weight="700">Grouping 6 per row</text>
-  <text x="339" y="96" text-anchor="middle" fill="#d7e3f5" font-family="system-ui, sans-serif" font-size="13">How many rows do we need?</text>
+  <text x="339" y="96" text-anchor="middle" fill="#d7e3f5" font-family="system-ui, sans-serif" font-size="13.5">How many rows do we need?</text>
 
   <!-- 4 rows x 6 amber diamonds = 24 -->
   <polygon points="274,118 281,125 274,132 267,125" fill="#ffd479"/>
@@ -57,7 +57,7 @@
   <polygon points="404,208 411,215 404,222 397,215" fill="#ffd479"/>
 
   <text x="339" y="256" text-anchor="middle" fill="#fff9ec" font-family="system-ui, sans-serif" font-size="16" font-weight="700">4 rows</text>
-  <text x="339" y="274" text-anchor="middle" fill="#ffd479" font-family="system-ui, sans-serif" font-size="13">24 ÷ 6 = 4 rows</text>
+  <text x="339" y="274" text-anchor="middle" fill="#ffd479" font-family="system-ui, sans-serif" font-size="13.5">24 ÷ 6 = 4 rows</text>
 
   <!-- Footer -->
   <rect x="20" y="296" width="420" height="40" rx="10" fill="#101b35"/>

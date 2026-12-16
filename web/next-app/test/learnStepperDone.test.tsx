@@ -910,7 +910,7 @@ describe('LearnStepper question handoff', () => {
       render(<LearnStepper conceptId={cmpId} />)
       fireEvent.click(await screen.findByRole('button', { name: 'Next →' }))
       await screen.findByTestId('fraction-compare-workbench')
-      expect(screen.getByText('Enter > or <.')).toBeTruthy()
+      expect(screen.getByText('Tap < or > or type the symbol.')).toBeTruthy()
 
       // Choose the larger-denominator misconception (< on 2/5 vs 2/6) and submit.
       fireEvent.click(screen.getByRole('button', { name: '2/5 is less than 2/6' }))

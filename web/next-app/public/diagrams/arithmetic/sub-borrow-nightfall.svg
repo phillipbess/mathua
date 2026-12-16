@@ -7,8 +7,8 @@
   <!-- Left panel: no trade -->
   <rect x="20" y="52" width="202" height="218" rx="12" fill="#101b35" stroke="#2c446e" stroke-width="1.5"/>
   <text x="121" y="78" text-anchor="middle" fill="#78e6df" font-family="system-ui, sans-serif" font-size="15" font-weight="700">No trade needed</text>
-  <text x="100" y="102" text-anchor="middle" fill="#9fb6d8" font-family="system-ui, sans-serif" font-size="13">T</text>
-  <text x="148" y="102" text-anchor="middle" fill="#9fb6d8" font-family="system-ui, sans-serif" font-size="13">O</text>
+  <text x="100" y="102" text-anchor="middle" fill="#9fb6d8" font-family="system-ui, sans-serif" font-size="13.5">T</text>
+  <text x="148" y="102" text-anchor="middle" fill="#9fb6d8" font-family="system-ui, sans-serif" font-size="13.5">O</text>
   <text x="100" y="150" text-anchor="middle" fill="#fff9ec" font-family="system-ui, sans-serif" font-size="30" font-weight="700">5</text>
   <text x="148" y="150" text-anchor="middle" fill="#fff9ec" font-family="system-ui, sans-serif" font-size="30" font-weight="700">8</text>
   <text x="64" y="186" text-anchor="middle" fill="#9de9ff" font-family="system-ui, sans-serif" font-size="26" font-weight="700">−</text>
@@ -17,7 +17,7 @@
   <line x1="56" y1="198" x2="176" y2="198" stroke="#9de9ff" stroke-width="2.5"/>
   <text x="100" y="232" text-anchor="middle" fill="#78e6df" font-family="system-ui, sans-serif" font-size="30" font-weight="700">3</text>
   <text x="148" y="232" text-anchor="middle" fill="#78e6df" font-family="system-ui, sans-serif" font-size="30" font-weight="700">5</text>
-  <text x="121" y="256" text-anchor="middle" fill="#d7e3f5" font-family="system-ui, sans-serif" font-size="13">8 ≥ 3, subtract directly</text>
+  <text x="121" y="256" text-anchor="middle" fill="#d7e3f5" font-family="system-ui, sans-serif" font-size="13.5">8 ≥ 3, subtract directly</text>
 
   <!-- Right panel: trade 1 ten for 10 ones -->
   <rect x="238" y="52" width="202" height="218" rx="12" fill="#101b35" stroke="#ffd479" stroke-width="2"/>
@@ -38,7 +38,7 @@
   <line x1="274" y1="198" x2="394" y2="198" stroke="#ffd479" stroke-width="2.5"/>
   <text x="319" y="232" text-anchor="middle" fill="#ffd479" font-family="system-ui, sans-serif" font-size="30" font-weight="700">2</text>
   <text x="367" y="232" text-anchor="middle" fill="#ffd479" font-family="system-ui, sans-serif" font-size="30" font-weight="700">5</text>
-  <text x="339" y="256" text-anchor="middle" fill="#d7e3f5" font-family="system-ui, sans-serif" font-size="13">12 − 7 = 5 · 4 − 2 = 2</text>
+  <text x="339" y="256" text-anchor="middle" fill="#d7e3f5" font-family="system-ui, sans-serif" font-size="13.5">12 − 7 = 5 · 4 − 2 = 2</text>
 
   <!-- Footer check -->
   <rect x="20" y="284" width="420" height="40" rx="10" fill="#101b35"/>

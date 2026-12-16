@@ -8,7 +8,7 @@
   <rect x="20" y="52" width="256" height="186" rx="12" fill="#101b35" stroke="#2c446e" stroke-width="1.5"/>
   <text x="164" y="76" text-anchor="middle" fill="#ffd479" font-family="system-ui, sans-serif" font-size="15" font-weight="700">7 in each row</text>
   <text x="44" y="160" text-anchor="middle" fill="#9de9ff" font-family="system-ui, sans-serif" font-size="14" font-weight="700">6</text>
-  <text x="44" y="176" text-anchor="middle" fill="#9de9ff" font-family="system-ui, sans-serif" font-size="12">rows</text>
+  <text x="44" y="176" text-anchor="middle" fill="#9de9ff" font-family="system-ui, sans-serif" font-size="13.5">rows</text>
 
   <!-- 6 rows (y=98,120,142,164,186,208) x 7 cols (x=80,108,136,164,192,220,248) -->
   <circle cx="80" cy="98" r="7" fill="#9de9ff"/><circle cx="108" cy="98" r="7" fill="#9de9ff"/><circle cx="136" cy="98" r="7" fill="#9de9ff"/><circle cx="164" cy="98" r="7" fill="#9de9ff"/><circle cx="192" cy="98" r="7" fill="#9de9ff"/><circle cx="220" cy="98" r="7" fill="#9de9ff"/><circle cx="248" cy="98" r="7" fill="#9de9ff"/>

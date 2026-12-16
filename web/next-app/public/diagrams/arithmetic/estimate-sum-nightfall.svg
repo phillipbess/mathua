@@ -6,7 +6,7 @@
 
   <!-- Top panel: Sum 382 + 419 -> 400 + 400 = 800 (scale 300..500 -> x=50..410, 1.8 px/unit) -->
   <rect x="16" y="40" width="428" height="106" rx="10" fill="#132038" stroke="#2c4166" stroke-width="1.5"/>
-  <text x="230" y="60" text-anchor="middle" fill="#7dd3fc" font-family="system-ui,sans-serif" font-size="12.5" font-weight="700">Estimate 382 + 419 -> 400 + 400 = 800</text>
+  <text x="230" y="60" text-anchor="middle" fill="#7dd3fc" font-family="system-ui,sans-serif" font-size="13.5" font-weight="700">Estimate 382 + 419 -> 400 + 400 = 800</text>
   <line x1="50" y1="100" x2="410" y2="100" stroke="#64748b" stroke-width="2"/>
   <!-- Ticks at 300 (50), 350 (140), 400 (230), 450 (320), 500 (410) -->
   <line x1="50" y1="93" x2="50" y2="107" stroke="#94a3b8" stroke-width="2"/>
@@ -14,22 +14,22 @@
   <line x1="230" y1="91" x2="230" y2="109" stroke="#38bdf8" stroke-width="2.5"/>
   <line x1="320" y1="96" x2="320" y2="104" stroke="#64748b" stroke-width="1.5"/>
   <line x1="410" y1="93" x2="410" y2="107" stroke="#94a3b8" stroke-width="2"/>
-  <text x="50" y="124" text-anchor="middle" fill="#94a3b8" font-family="system-ui,sans-serif" font-size="11">300</text>
-  <text x="140" y="122" text-anchor="middle" fill="#64748b" font-family="system-ui,sans-serif" font-size="11">350</text>
-  <text x="230" y="126" text-anchor="middle" fill="#7dd3fc" font-family="system-ui,sans-serif" font-size="12" font-weight="700">400</text>
-  <text x="320" y="122" text-anchor="middle" fill="#64748b" font-family="system-ui,sans-serif" font-size="11">450</text>
-  <text x="410" y="124" text-anchor="middle" fill="#94a3b8" font-family="system-ui,sans-serif" font-size="11">500</text>
+  <text x="50" y="124" text-anchor="middle" fill="#94a3b8" font-family="system-ui,sans-serif" font-size="13.5">300</text>
+  <text x="140" y="122" text-anchor="middle" fill="#64748b" font-family="system-ui,sans-serif" font-size="13.5">350</text>
+  <text x="230" y="126" text-anchor="middle" fill="#7dd3fc" font-family="system-ui,sans-serif" font-size="13.5" font-weight="700">400</text>
+  <text x="320" y="122" text-anchor="middle" fill="#64748b" font-family="system-ui,sans-serif" font-size="13.5">450</text>
+  <text x="410" y="124" text-anchor="middle" fill="#94a3b8" font-family="system-ui,sans-serif" font-size="13.5">500</text>
   <!-- 382 at x = 50 + 82*1.8 = 197.6; 419 at x = 50 + 119*1.8 = 264.2 -->
   <circle cx="197.6" cy="100" r="5" fill="#f59e0b"/>
   <path d="M197.6 92 Q213 78 226 92" fill="none" stroke="#f59e0b" stroke-width="1.6"/>
-  <text x="182" y="84" text-anchor="middle" fill="#fcd34d" font-family="system-ui,sans-serif" font-size="11" font-weight="700">382</text>
+  <text x="182" y="84" text-anchor="middle" fill="#fcd34d" font-family="system-ui,sans-serif" font-size="13.5" font-weight="700">382</text>
   <circle cx="264.2" cy="100" r="5" fill="#34d399"/>
   <path d="M264.2 92 Q249 78 234 92" fill="none" stroke="#34d399" stroke-width="1.6"/>
-  <text x="280" y="84" text-anchor="middle" fill="#6ee7b7" font-family="system-ui,sans-serif" font-size="11" font-weight="700">419</text>
+  <text x="280" y="84" text-anchor="middle" fill="#6ee7b7" font-family="system-ui,sans-serif" font-size="13.5" font-weight="700">419</text>
 
   <!-- Bottom panel: Diff 684 - 219 -> 700 - 200 = 500 (scale 200..700 -> x=50..410, 0.72 px/unit) -->
   <rect x="16" y="158" width="428" height="108" rx="10" fill="#132038" stroke="#2c4166" stroke-width="1.5"/>
-  <text x="230" y="178" text-anchor="middle" fill="#6ee7b7" font-family="system-ui,sans-serif" font-size="12.5" font-weight="700">Estimate 684 − 219 -> 700 − 200 = 500</text>
+  <text x="230" y="178" text-anchor="middle" fill="#6ee7b7" font-family="system-ui,sans-serif" font-size="13.5" font-weight="700">Estimate 684 − 219 -> 700 − 200 = 500</text>
   <line x1="50" y1="218" x2="410" y2="218" stroke="#64748b" stroke-width="2"/>
   <!-- Ticks at 200 (50), 300 (122), 400 (194), 500 (266), 600 (338), 700 (410) -->
   <line x1="50" y1="209" x2="50" y2="227" stroke="#34d399" stroke-width="2.5"/>
@@ -38,15 +38,15 @@
   <line x1="266" y1="213" x2="266" y2="223" stroke="#64748b" stroke-width="1.5"/>
   <line x1="338" y1="213" x2="338" y2="223" stroke="#64748b" stroke-width="1.5"/>
   <line x1="410" y1="209" x2="410" y2="227" stroke="#f59e0b" stroke-width="2.5"/>
-  <text x="50" y="244" text-anchor="middle" fill="#6ee7b7" font-family="system-ui,sans-serif" font-size="12" font-weight="700">200</text>
-  <text x="122" y="242" text-anchor="middle" fill="#94a3b8" font-family="system-ui,sans-serif" font-size="11">300</text>
-  <text x="194" y="242" text-anchor="middle" fill="#94a3b8" font-family="system-ui,sans-serif" font-size="11">400</text>
-  <text x="266" y="242" text-anchor="middle" fill="#94a3b8" font-family="system-ui,sans-serif" font-size="11">500</text>
-  <text x="338" y="242" text-anchor="middle" fill="#94a3b8" font-family="system-ui,sans-serif" font-size="11">600</text>
-  <text x="410" y="244" text-anchor="middle" fill="#fcd34d" font-family="system-ui,sans-serif" font-size="12" font-weight="700">700</text>
+  <text x="50" y="244" text-anchor="middle" fill="#6ee7b7" font-family="system-ui,sans-serif" font-size="13.5" font-weight="700">200</text>
+  <text x="122" y="242" text-anchor="middle" fill="#94a3b8" font-family="system-ui,sans-serif" font-size="13.5">300</text>
+  <text x="194" y="242" text-anchor="middle" fill="#94a3b8" font-family="system-ui,sans-serif" font-size="13.5">400</text>
+  <text x="266" y="242" text-anchor="middle" fill="#94a3b8" font-family="system-ui,sans-serif" font-size="13.5">500</text>
+  <text x="338" y="242" text-anchor="middle" fill="#94a3b8" font-family="system-ui,sans-serif" font-size="13.5">600</text>
+  <text x="410" y="244" text-anchor="middle" fill="#fcd34d" font-family="system-ui,sans-serif" font-size="13.5" font-weight="700">700</text>
   <!-- 219 at x = 50 + 19*0.72 = 63.7; 684 at x = 50 + 484*0.72 = 398.5 -->
   <circle cx="63.7" cy="218" r="5" fill="#34d399"/>
-  <text x="82" y="203" text-anchor="middle" fill="#6ee7b7" font-family="system-ui,sans-serif" font-size="11" font-weight="700">219 -> 200</text>
+  <text x="82" y="203" text-anchor="middle" fill="#6ee7b7" font-family="system-ui,sans-serif" font-size="13.5" font-weight="700">219 -> 200</text>
   <circle cx="398.5" cy="218" r="5" fill="#f59e0b"/>
-  <text x="372" y="203" text-anchor="middle" fill="#fcd34d" font-family="system-ui,sans-serif" font-size="11" font-weight="700">684 -> 700</text>
+  <text x="372" y="203" text-anchor="middle" fill="#fcd34d" font-family="system-ui,sans-serif" font-size="13.5" font-weight="700">684 -> 700</text>
 </svg>

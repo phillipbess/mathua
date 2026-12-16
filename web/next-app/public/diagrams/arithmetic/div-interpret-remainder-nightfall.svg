@@ -37,12 +37,12 @@
   <rect x="20" y="188" width="202" height="142" rx="12" fill="#101b35" stroke="#9de9ff" stroke-width="1.8"/>
   <text x="121" y="214" text-anchor="middle" fill="#9de9ff" font-family="system-ui, sans-serif" font-size="15" font-weight="700">Full boats only?</text>
   <text x="121" y="262" text-anchor="middle" fill="#fff9ec" font-family="system-ui, sans-serif" font-size="40" font-weight="700">6</text>
-  <text x="121" y="292" text-anchor="middle" fill="#d7e3f5" font-family="system-ui, sans-serif" font-size="13">Complete boats only</text>
-  <text x="121" y="312" text-anchor="middle" fill="#9de9ff" font-family="system-ui, sans-serif" font-size="13">Keep quotient: 6</text>
+  <text x="121" y="292" text-anchor="middle" fill="#d7e3f5" font-family="system-ui, sans-serif" font-size="13.5">Complete boats only</text>
+  <text x="121" y="312" text-anchor="middle" fill="#9de9ff" font-family="system-ui, sans-serif" font-size="13.5">Keep quotient: 6</text>
 
   <rect x="238" y="188" width="202" height="142" rx="12" fill="#101b35" stroke="#ffd479" stroke-width="1.8"/>
   <text x="339" y="214" text-anchor="middle" fill="#ffd479" font-family="system-ui, sans-serif" font-size="15" font-weight="700">Boats for everyone?</text>
   <text x="339" y="262" text-anchor="middle" fill="#fff9ec" font-family="system-ui, sans-serif" font-size="40" font-weight="700">7</text>
-  <text x="339" y="292" text-anchor="middle" fill="#d7e3f5" font-family="system-ui, sans-serif" font-size="13">5 waiting need 1 boat</text>
-  <text x="339" y="312" text-anchor="middle" fill="#ffd479" font-family="system-ui, sans-serif" font-size="13">Round up: 6 + 1 = 7</text>
+  <text x="339" y="292" text-anchor="middle" fill="#d7e3f5" font-family="system-ui, sans-serif" font-size="13.5">5 waiting need 1 boat</text>
+  <text x="339" y="312" text-anchor="middle" fill="#ffd479" font-family="system-ui, sans-serif" font-size="13.5">Round up: 6 + 1 = 7</text>
 </svg>

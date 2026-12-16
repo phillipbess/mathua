@@ -1346,7 +1346,7 @@ func TestGrade4SweepSliceBLessonsAndSVGs(t *testing.T) {
 		t.Fatalf("arith.word.comparison KP 3 still contains old 3-digit 144 worked example")
 	}
 
-	// 3. Verify every Nightfall SVG has min font-size >= 11.
+	// 3. Verify every Nightfall SVG has min font-size >= 13.5.
 	matches, err := filepath.Glob(filepath.Join("..", "..", "web", "next-app", "public", "diagrams", "arithmetic", "*-nightfall.svg"))
 	if err != nil || len(matches) < 70 {
 		t.Fatalf("expected >=70 Nightfall SVGs, got %d (err=%v)", len(matches), err)
@@ -1359,8 +1359,8 @@ func TestGrade4SweepSliceBLessonsAndSVGs(t *testing.T) {
 		}
 		for _, m := range fsRe.FindAllStringSubmatch(string(raw), -1) {
 			v, err := strconv.ParseFloat(m[1], 64)
-			if err == nil && v < 11.0 {
-				t.Fatalf("SVG %s has tiny font-size=%q (< 11)", filepath.Base(path), m[1])
+			if err == nil && v < 13.5 {
+				t.Fatalf("SVG %s has tiny font-size=%q (< 13.5)", filepath.Base(path), m[1])
 			}
 		}
 	}

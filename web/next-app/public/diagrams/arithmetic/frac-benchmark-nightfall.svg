@@ -37,6 +37,6 @@
 
   <!-- Footer -->
   <rect x="20" y="250" width="420" height="64" rx="10" fill="#101b35"/>
-  <text x="230" y="275" text-anchor="middle" fill="#fff9ec" font-family="system-ui, sans-serif" font-size="13" font-weight="700">Compare 2 × numerator with denominator</text>
-  <text x="230" y="298" text-anchor="middle" fill="#d7e3f5" font-family="system-ui, sans-serif" font-size="12">3/8: 6 &lt; 8 (&lt; 1/2) · 5/8: 10 &gt; 8 (&gt; 1/2)</text>
+  <text x="230" y="275" text-anchor="middle" fill="#fff9ec" font-family="system-ui, sans-serif" font-size="13.5" font-weight="700">Compare 2 × numerator with denominator</text>
+  <text x="230" y="298" text-anchor="middle" fill="#d7e3f5" font-family="system-ui, sans-serif" font-size="13.5">3/8: 6 &lt; 8 (&lt; 1/2) · 5/8: 10 &gt; 8 (&gt; 1/2)</text>
 </svg>

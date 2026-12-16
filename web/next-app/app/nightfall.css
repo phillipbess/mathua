@@ -48,8 +48,30 @@ html[data-nightfall] :focus-visible {
 html[data-nightfall] .nightfall-study {
   margin-inline: auto;
   width: min(100%, 860px);
-  padding: clamp(8px, 2svh, 26px) clamp(10px, 3vw, 26px) max(48px, env(safe-area-inset-bottom));
-  overflow-wrap: anywhere;
+  padding: clamp(8px, 2svh, 24px) clamp(8px, 2.5vw, 24px) max(48px, env(safe-area-inset-bottom));
+  overflow-wrap: break-word;
+}
+html[data-nightfall] .lesson-diagram {
+  background: transparent;
+  border: none;
+  padding: 0;
+}
+html[data-nightfall] .lesson-diagram svg {
+  width: 100%;
+  max-width: 540px;
+  max-height: none;
+  height: auto;
+}
+html[data-nightfall] .lesson-diagram text {
+  font-family: var(--font-space-grotesk), system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+}
+/* Scale KaTeX uniformly so stacked fractions stay crisp with calibrated vertical bar spacing. */
+html[data-nightfall] .katex {
+  font-size: 1.18em;
+  line-height: 1.45;
+}
+html[data-nightfall] .katex .mfrac .frac-line {
+  border-bottom-width: 0.06em;
 }
 html[data-nightfall] .nightfall-study :where(a[href], button) { min-height: 44px; }
 html[data-nightfall] .nightfall-study :where(input:not([type=checkbox]):not([type=radio]),textarea) { font-size: max(1rem, 16px); }

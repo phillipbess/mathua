@@ -14,7 +14,7 @@
   <rect x="82" y="88" width="22" height="34" fill="#172744" stroke="#6c84ad" stroke-width="1.4"/>
   <rect x="104" y="88" width="22" height="34" fill="#172744" stroke="#6c84ad" stroke-width="1.4"/>
   <rect x="126" y="88" width="22" height="34" fill="#172744" stroke="#6c84ad" stroke-width="1.4"/>
-  <text x="93" y="138" text-anchor="middle" fill="#9de9ff" font-family="system-ui, sans-serif" font-size="13" font-weight="700">2/5</text>
+  <text x="93" y="138" text-anchor="middle" fill="#9de9ff" font-family="system-ui, sans-serif" font-size="13.5" font-weight="700">2/5</text>
 
   <text x="162" y="110" text-anchor="middle" fill="#fff9ec" font-family="system-ui, sans-serif" font-size="16" font-weight="700">+</text>
 
@@ -24,7 +24,7 @@
   <rect x="219" y="88" width="22" height="34" fill="#172744" stroke="#6c84ad" stroke-width="1.4"/>
   <rect x="241" y="88" width="22" height="34" fill="#172744" stroke="#6c84ad" stroke-width="1.4"/>
   <rect x="263" y="88" width="22" height="34" fill="#172744" stroke="#6c84ad" stroke-width="1.4"/>
-  <text x="230" y="138" text-anchor="middle" fill="#9de9ff" font-family="system-ui, sans-serif" font-size="13" font-weight="700">2/5</text>
+  <text x="230" y="138" text-anchor="middle" fill="#9de9ff" font-family="system-ui, sans-serif" font-size="13.5" font-weight="700">2/5</text>
 
   <text x="299" y="110" text-anchor="middle" fill="#fff9ec" font-family="system-ui, sans-serif" font-size="16" font-weight="700">+</text>
 
@@ -34,7 +34,7 @@
   <rect x="356" y="88" width="22" height="34" fill="#172744" stroke="#6c84ad" stroke-width="1.4"/>
   <rect x="378" y="88" width="22" height="34" fill="#172744" stroke="#6c84ad" stroke-width="1.4"/>
   <rect x="400" y="88" width="22" height="34" fill="#172744" stroke="#6c84ad" stroke-width="1.4"/>
-  <text x="367" y="138" text-anchor="middle" fill="#9de9ff" font-family="system-ui, sans-serif" font-size="13" font-weight="700">2/5</text>
+  <text x="367" y="138" text-anchor="middle" fill="#9de9ff" font-family="system-ui, sans-serif" font-size="13.5" font-weight="700">2/5</text>
 
   <!-- Combined row: 5/5 + 1/5 = 6/5 -->
   <text x="230" y="168" text-anchor="middle" fill="#ffd479" font-family="system-ui, sans-serif" font-size="14" font-weight="700">Put together: 6 fifths (6/5 = 1 1/5)</text>
@@ -43,17 +43,17 @@
   <rect x="114" y="180" width="32" height="38" fill="#ffd479" fill-opacity="0.32" stroke="#ffd479" stroke-width="1.8"/>
   <rect x="146" y="180" width="32" height="38" fill="#ffd479" fill-opacity="0.32" stroke="#ffd479" stroke-width="1.8"/>
   <rect x="178" y="180" width="32" height="38" fill="#ffd479" fill-opacity="0.32" stroke="#ffd479" stroke-width="1.8"/>
-  <text x="130" y="236" text-anchor="middle" fill="#ffd479" font-family="system-ui, sans-serif" font-size="13" font-weight="700">5/5 = 1</text>
+  <text x="130" y="236" text-anchor="middle" fill="#ffd479" font-family="system-ui, sans-serif" font-size="13.5" font-weight="700">5/5 = 1</text>
 
   <rect x="250" y="180" width="32" height="38" fill="#ffd479" fill-opacity="0.32" stroke="#ffd479" stroke-width="1.8"/>
   <rect x="282" y="180" width="32" height="38" fill="#172744" stroke="#6c84ad" stroke-width="1.6"/>
   <rect x="314" y="180" width="32" height="38" fill="#172744" stroke="#6c84ad" stroke-width="1.6"/>
   <rect x="346" y="180" width="32" height="38" fill="#172744" stroke="#6c84ad" stroke-width="1.6"/>
   <rect x="378" y="180" width="32" height="38" fill="#172744" stroke="#6c84ad" stroke-width="1.6"/>
-  <text x="330" y="236" text-anchor="middle" fill="#d7e3f5" font-family="system-ui, sans-serif" font-size="13">1/5</text>
+  <text x="330" y="236" text-anchor="middle" fill="#d7e3f5" font-family="system-ui, sans-serif" font-size="13.5">1/5</text>
 
   <!-- Footer -->
   <rect x="20" y="260" width="420" height="64" rx="10" fill="#101b35"/>
   <text x="230" y="286" text-anchor="middle" fill="#fff9ec" font-family="system-ui, sans-serif" font-size="15" font-weight="700">3 × 2/5 = (3 × 2)/5 = 6/5</text>
-  <text x="230" y="309" text-anchor="middle" fill="#d7e3f5" font-family="system-ui, sans-serif" font-size="13">Multiply whole by numerator · Keep 5</text>
+  <text x="230" y="309" text-anchor="middle" fill="#d7e3f5" font-family="system-ui, sans-serif" font-size="13.5">Multiply whole by numerator · Keep 5</text>
 </svg>

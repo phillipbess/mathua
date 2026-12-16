@@ -6,47 +6,47 @@
 
   <!-- Card 1: Point -->
   <rect x="14" y="42" width="210" height="96" rx="10" fill="#141b2d" stroke="#28354f"/>
-  <text x="26" y="62" fill="#93c5fd" font-size="12" font-weight="700" font-family="monospace">Point A</text>
+  <text x="26" y="62" fill="#93c5fd" font-size="13.5" font-weight="700" font-family="system-ui, sans-serif">Point A</text>
   <circle cx="119" cy="92" r="6" fill="#fbbf24"/>
-  <text x="134" y="96" fill="#f1f5f9" font-size="13" font-weight="700" font-family="monospace">A</text>
-  <text x="119" y="126" text-anchor="middle" fill="#cbd5e1" font-size="11" font-family="monospace">Exact spot, no size</text>
+  <text x="134" y="96" fill="#f1f5f9" font-size="13.5" font-weight="700" font-family="system-ui, sans-serif">A</text>
+  <text x="119" y="126" text-anchor="middle" fill="#cbd5e1" font-size="13.5" font-family="system-ui, sans-serif">Exact spot, no size</text>
 
   <!-- Card 2: Line Segment -->
   <rect x="236" y="42" width="210" height="96" rx="10" fill="#141b2d" stroke="#28354f"/>
-  <text x="248" y="62" fill="#93c5fd" font-size="12" font-weight="700" font-family="monospace">Line Segment AB</text>
+  <text x="248" y="62" fill="#93c5fd" font-size="13.5" font-weight="700" font-family="system-ui, sans-serif">Line Segment AB</text>
   <line x1="286" y1="92" x2="396" y2="92" stroke="#60a5fa" stroke-width="3.5"/>
   <circle cx="286" cy="92" r="5" fill="#fbbf24"/>
   <circle cx="396" cy="92" r="5" fill="#fbbf24"/>
-  <text x="286" y="81" text-anchor="middle" fill="#f1f5f9" font-size="12" font-weight="700" font-family="monospace">A</text>
-  <text x="396" y="81" text-anchor="middle" fill="#f1f5f9" font-size="12" font-weight="700" font-family="monospace">B</text>
-  <text x="341" y="126" text-anchor="middle" fill="#cbd5e1" font-size="11" font-family="monospace">2 endpoints, fixed</text>
+  <text x="286" y="81" text-anchor="middle" fill="#f1f5f9" font-size="13.5" font-weight="700" font-family="system-ui, sans-serif">A</text>
+  <text x="396" y="81" text-anchor="middle" fill="#f1f5f9" font-size="13.5" font-weight="700" font-family="system-ui, sans-serif">B</text>
+  <text x="341" y="126" text-anchor="middle" fill="#cbd5e1" font-size="13.5" font-family="system-ui, sans-serif">2 endpoints, fixed</text>
 
   <!-- Card 3: Ray -->
   <rect x="14" y="148" width="210" height="96" rx="10" fill="#141b2d" stroke="#28354f"/>
-  <text x="26" y="168" fill="#93c5fd" font-size="12" font-weight="700" font-family="monospace">Ray AB</text>
+  <text x="26" y="168" fill="#93c5fd" font-size="13.5" font-weight="700" font-family="system-ui, sans-serif">Ray AB</text>
   <line x1="60" y1="198" x2="180" y2="198" stroke="#60a5fa" stroke-width="3.5"/>
   <polygon points="188,198 174,191 174,205" fill="#60a5fa"/>
   <circle cx="60" cy="198" r="5" fill="#fbbf24"/>
   <circle cx="130" cy="198" r="4" fill="#93c5fd"/>
-  <text x="60" y="187" text-anchor="middle" fill="#f1f5f9" font-size="12" font-weight="700" font-family="monospace">A</text>
-  <text x="130" y="187" text-anchor="middle" fill="#f1f5f9" font-size="12" font-weight="700" font-family="monospace">B</text>
-  <text x="119" y="232" text-anchor="middle" fill="#cbd5e1" font-size="11" font-family="monospace">1 endpoint, 1 way</text>
+  <text x="60" y="187" text-anchor="middle" fill="#f1f5f9" font-size="13.5" font-weight="700" font-family="system-ui, sans-serif">A</text>
+  <text x="130" y="187" text-anchor="middle" fill="#f1f5f9" font-size="13.5" font-weight="700" font-family="system-ui, sans-serif">B</text>
+  <text x="119" y="232" text-anchor="middle" fill="#cbd5e1" font-size="13.5" font-family="system-ui, sans-serif">1 endpoint, 1 way</text>
 
   <!-- Card 4: Line -->
   <rect x="236" y="148" width="210" height="96" rx="10" fill="#141b2d" stroke="#28354f"/>
-  <text x="248" y="168" fill="#93c5fd" font-size="12" font-weight="700" font-family="monospace">Line AB</text>
+  <text x="248" y="168" fill="#93c5fd" font-size="13.5" font-weight="700" font-family="system-ui, sans-serif">Line AB</text>
   <line x1="274" y1="198" x2="408" y2="198" stroke="#60a5fa" stroke-width="3.5"/>
   <polygon points="266,198 280,191 280,205" fill="#60a5fa"/>
   <polygon points="416,198 402,191 402,205" fill="#60a5fa"/>
   <circle cx="312" cy="198" r="4" fill="#fbbf24"/>
   <circle cx="370" cy="198" r="4" fill="#fbbf24"/>
-  <text x="312" y="187" text-anchor="middle" fill="#f1f5f9" font-size="12" font-weight="700" font-family="monospace">A</text>
-  <text x="370" y="187" text-anchor="middle" fill="#f1f5f9" font-size="12" font-weight="700" font-family="monospace">B</text>
-  <text x="341" y="232" text-anchor="middle" fill="#cbd5e1" font-size="11" font-family="monospace">0 endpoints, both ways</text>
+  <text x="312" y="187" text-anchor="middle" fill="#f1f5f9" font-size="13.5" font-weight="700" font-family="system-ui, sans-serif">A</text>
+  <text x="370" y="187" text-anchor="middle" fill="#f1f5f9" font-size="13.5" font-weight="700" font-family="system-ui, sans-serif">B</text>
+  <text x="341" y="232" text-anchor="middle" fill="#cbd5e1" font-size="13.5" font-family="system-ui, sans-serif">0 endpoints, both ways</text>
 
   <!-- Bottom Left: Parallel -->
   <rect x="14" y="256" width="210" height="120" rx="10" fill="#141b2d" stroke="#28354f"/>
-  <text x="26" y="277" fill="#34d399" font-size="12" font-weight="700" font-family="monospace">Parallel Lines</text>
+  <text x="26" y="277" fill="#34d399" font-size="13.5" font-weight="700" font-family="system-ui, sans-serif">Parallel Lines</text>
   <line x1="42" y1="302" x2="196" y2="302" stroke="#60a5fa" stroke-width="3"/>
   <polygon points="34,302 46,296 46,308" fill="#60a5fa"/>
   <polygon points="204,302 192,296 192,308" fill="#60a5fa"/>
@@ -57,11 +57,11 @@
   <polyline points="112,330 122,336 112,342" fill="none" stroke="#34d399" stroke-width="2.2"/>
   <line x1="72" y1="305" x2="72" y2="333" stroke="#94a3b8" stroke-width="1.5" stroke-dasharray="3,2"/>
   <line x1="164" y1="305" x2="164" y2="333" stroke="#94a3b8" stroke-width="1.5" stroke-dasharray="3,2"/>
-  <text x="119" y="364" text-anchor="middle" fill="#cbd5e1" font-size="11" font-family="monospace">Same gap, never cross</text>
+  <text x="119" y="364" text-anchor="middle" fill="#cbd5e1" font-size="13.5" font-family="system-ui, sans-serif">Same gap, never cross</text>
 
   <!-- Bottom Right: Perpendicular -->
   <rect x="236" y="256" width="210" height="120" rx="10" fill="#141b2d" stroke="#28354f"/>
-  <text x="248" y="277" fill="#fbbf24" font-size="12" font-weight="700" font-family="monospace">Perpendicular Lines</text>
+  <text x="248" y="277" fill="#fbbf24" font-size="13.5" font-weight="700" font-family="system-ui, sans-serif">Perpendicular Lines</text>
   <line x1="274" y1="322" x2="408" y2="322" stroke="#60a5fa" stroke-width="3"/>
   <polygon points="266,322 278,316 278,328" fill="#60a5fa"/>
   <polygon points="416,322 404,316 404,328" fill="#60a5fa"/>
@@ -69,6 +69,6 @@
   <polygon points="341,281 335,293 347,293" fill="#fbbf24"/>
   <polygon points="341,355 335,343 347,343" fill="#fbbf24"/>
   <rect x="341" y="308" width="14" height="14" fill="none" stroke="#34d399" stroke-width="2.2"/>
-  <text x="364" y="313" fill="#34d399" font-size="11" font-weight="700" font-family="monospace">90°</text>
-  <text x="341" y="368" text-anchor="middle" fill="#cbd5e1" font-size="11" font-family="monospace">Cross at 90° corner</text>
+  <text x="364" y="313" fill="#34d399" font-size="13.5" font-weight="700" font-family="system-ui, sans-serif">90°</text>
+  <text x="341" y="368" text-anchor="middle" fill="#cbd5e1" font-size="13.5" font-family="system-ui, sans-serif">Cross at 90° corner</text>
 </svg>

@@ -6,33 +6,33 @@
 
   <!-- Top panel: 8 + 7 = 8 + 2 + 5 = 15 (48 px per unit: 8->62, 10->158, 15->398) -->
   <rect x="16" y="42" width="428" height="100" rx="10" fill="#132038" stroke="#2c4166" stroke-width="1.5"/>
-  <text x="230" y="61" text-anchor="middle" fill="#7dd3fc" font-family="system-ui,sans-serif" font-size="12.5" font-weight="700">Single-Digit Bridge: 8 + 7 = 10 + 5 = 15</text>
+  <text x="230" y="61" text-anchor="middle" fill="#7dd3fc" font-family="system-ui,sans-serif" font-size="13.5" font-weight="700">Single-Digit Bridge: 8 + 7 = 10 + 5 = 15</text>
   <line x1="48" y1="108" x2="414" y2="108" stroke="#64748b" stroke-width="2"/>
   <circle cx="62" cy="108" r="5" fill="#94a3b8"/>
   <circle cx="158" cy="108" r="6" fill="#38bdf8"/>
   <circle cx="398" cy="108" r="6" fill="#34d399"/>
   <path d="M62 102 Q110 68 156 102" fill="none" stroke="#38bdf8" stroke-width="2.2"/>
-  <text x="110" y="80" text-anchor="middle" fill="#7dd3fc" font-family="system-ui,sans-serif" font-size="11.5" font-weight="700">+2</text>
+  <text x="110" y="80" text-anchor="middle" fill="#7dd3fc" font-family="system-ui,sans-serif" font-size="13.5" font-weight="700">+2</text>
   <path d="M160 102 Q279 62 396 102" fill="none" stroke="#f59e0b" stroke-width="2.2"/>
-  <text x="279" y="76" text-anchor="middle" fill="#fcd34d" font-family="system-ui,sans-serif" font-size="11.5" font-weight="700">+5 (leftover)</text>
-  <text x="62" y="130" text-anchor="middle" fill="#e2e8f0" font-family="system-ui,sans-serif" font-size="12" font-weight="700">8</text>
-  <text x="158" y="130" text-anchor="middle" fill="#7dd3fc" font-family="system-ui,sans-serif" font-size="12" font-weight="700">10</text>
-  <text x="398" y="130" text-anchor="middle" fill="#6ee7b7" font-family="system-ui,sans-serif" font-size="12" font-weight="700">15</text>
+  <text x="279" y="76" text-anchor="middle" fill="#fcd34d" font-family="system-ui,sans-serif" font-size="13.5" font-weight="700">+5 (leftover)</text>
+  <text x="62" y="130" text-anchor="middle" fill="#e2e8f0" font-family="system-ui,sans-serif" font-size="13.5" font-weight="700">8</text>
+  <text x="158" y="130" text-anchor="middle" fill="#7dd3fc" font-family="system-ui,sans-serif" font-size="13.5" font-weight="700">10</text>
+  <text x="398" y="130" text-anchor="middle" fill="#6ee7b7" font-family="system-ui,sans-serif" font-size="13.5" font-weight="700">15</text>
 
   <!-- Bottom panel: 28 + 7 = 30 + 5 = 35 (same 48 px/unit scale: 28->62, 30->158, 35->398) -->
   <rect x="16" y="154" width="428" height="100" rx="10" fill="#132038" stroke="#2c4166" stroke-width="1.5"/>
-  <text x="230" y="173" text-anchor="middle" fill="#6ee7b7" font-family="system-ui,sans-serif" font-size="12.5" font-weight="700">Next-Ten Bridge: 28 + 7 = 30 + 5 = 35</text>
+  <text x="230" y="173" text-anchor="middle" fill="#6ee7b7" font-family="system-ui,sans-serif" font-size="13.5" font-weight="700">Next-Ten Bridge: 28 + 7 = 30 + 5 = 35</text>
   <line x1="48" y1="220" x2="414" y2="220" stroke="#64748b" stroke-width="2"/>
   <circle cx="62" cy="220" r="5" fill="#94a3b8"/>
   <circle cx="158" cy="220" r="6" fill="#38bdf8"/>
   <circle cx="398" cy="220" r="6" fill="#34d399"/>
   <path d="M62 214 Q110 180 156 214" fill="none" stroke="#38bdf8" stroke-width="2.2"/>
-  <text x="110" y="192" text-anchor="middle" fill="#7dd3fc" font-family="system-ui,sans-serif" font-size="11.5" font-weight="700">+2 to 30</text>
+  <text x="110" y="192" text-anchor="middle" fill="#7dd3fc" font-family="system-ui,sans-serif" font-size="13.5" font-weight="700">+2 to 30</text>
   <path d="M160 214 Q279 174 396 214" fill="none" stroke="#f59e0b" stroke-width="2.2"/>
-  <text x="279" y="188" text-anchor="middle" fill="#fcd34d" font-family="system-ui,sans-serif" font-size="11.5" font-weight="700">+5 (leftover)</text>
-  <text x="62" y="242" text-anchor="middle" fill="#e2e8f0" font-family="system-ui,sans-serif" font-size="12" font-weight="700">28</text>
-  <text x="158" y="242" text-anchor="middle" fill="#7dd3fc" font-family="system-ui,sans-serif" font-size="12" font-weight="700">30</text>
-  <text x="398" y="242" text-anchor="middle" fill="#6ee7b7" font-family="system-ui,sans-serif" font-size="12" font-weight="700">35</text>
+  <text x="279" y="188" text-anchor="middle" fill="#fcd34d" font-family="system-ui,sans-serif" font-size="13.5" font-weight="700">+5 (leftover)</text>
+  <text x="62" y="242" text-anchor="middle" fill="#e2e8f0" font-family="system-ui,sans-serif" font-size="13.5" font-weight="700">28</text>
+  <text x="158" y="242" text-anchor="middle" fill="#7dd3fc" font-family="system-ui,sans-serif" font-size="13.5" font-weight="700">30</text>
+  <text x="398" y="242" text-anchor="middle" fill="#6ee7b7" font-family="system-ui,sans-serif" font-size="13.5" font-weight="700">35</text>
 
-  <text x="230" y="271" text-anchor="middle" fill="#94a3b8" font-family="system-ui,sans-serif" font-size="11">Same ones partner (8 + 2 = 10) bridges ANY ten (28 + 2 = 30).</text>
+  <text x="230" y="271" text-anchor="middle" fill="#94a3b8" font-family="system-ui,sans-serif" font-size="13.5">Same ones partner (8 + 2 = 10) bridges ANY ten (28 + 2 = 30).</text>
 </svg>

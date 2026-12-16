@@ -43,15 +43,19 @@
 }
 .parent input { border: 1.5px solid #7d8da2; width: 100%; color: #172843; background: white; }
 .parent :is(button,a) { font-weight: 600; color: #174f77; }
-.parent button { background: #f0e7d1; }
-.parent form button { background: #13294e; color: #fff9ec; }
-.parent form button:disabled { background: #526179; }
+.parent button {
+  background: #f0e7d1;
+  border: 1px solid #d5cab2;
+  text-decoration: none;
+}
+.parent form button { background: #13294e; border-color: #13294e; color: #fff9ec; }
+.parent form button:disabled { background: #526179; border-color: #526179; }
 .parent a { display: inline-block; margin-top: 12px; text-decoration: underline; text-underline-offset: 4px; }
 .parent [role=alert] { color: #8a341a; }
 .report section { width: 100%; max-width: 100%; margin-top: 18px; font-size: 1rem; line-height: 1.55; }
 .report :is(p,div,span,li,label) { color: #213856; font-family: inherit; font-size: inherit; }
 .report :is(ol,ul) { padding-left: 10px; }
-.report button { white-space: normal; }
+.report button { white-space: normal; text-decoration: none; }
 @media (max-width: 420px) {
   .parent { margin-top: 4px; padding: 17px; }
   .parent :is(input,button,a) { padding: 10px; }
