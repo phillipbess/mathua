@@ -113,19 +113,36 @@ func grade4TopicCoverage(history []storage.AttemptEntry, now time.Time) []review
 				return false
 			})
 			type indepItem struct {
-				entry storage.AttemptEntry
-				fresh bool
+				entry  storage.AttemptEntry
+				fresh  bool
+				allIdx int
 			}
 			seen := make(map[string]bool)
 			indep := make([]indepItem, 0, row.Independent)
-			for _, a := range all {
+			lastAnyMissIdx := -1
+			var lastIndepMissTS time.Time
+			qualIndep := 0
+			qualCorrect := 0
+			for idx, a := range all {
 				key := grade4TopicItemKey(a.Question)
 				fresh := key != "" && !seen[key]
 				if key != "" {
 					seen[key] = true
 				}
+				if !a.Correct && (a.Source == "quiz" || a.Source == "review" || a.Source == "practice") {
+					lastAnyMissIdx = idx
+					if a.Source == "quiz" || a.Source == "review" {
+						lastIndepMissTS = a.Timestamp
+					}
+				}
 				if a.Source == "quiz" || a.Source == "review" {
-					indep = append(indep, indepItem{entry: a, fresh: fresh})
+					indep = append(indep, indepItem{entry: a, fresh: fresh, allIdx: idx})
+					if !a.Correct {
+						qualIndep++
+					} else if fresh {
+						qualIndep++
+						qualCorrect++
+					}
 				}
 			}
 			latest := indep[len(indep)-1].entry
@@ -133,7 +150,8 @@ func grade4TopicCoverage(history []storage.AttemptEntry, now time.Time) []review
 				row.Date = latest.Timestamp.UTC().Format(time.DateOnly)
 			}
 			// Measure only the unbroken trailing streak after any miss.
-			// Same-day recovery, repeated items and unrecorded prompts cannot prove retention.
+			// Same-day recovery, repeated items, unrecorded prompts, pre-practice-miss
+			// passes and partial passes inside a failed quiz sitting cannot prove retention.
 			streakStart := len(indep)
 			for streakStart > 0 && indep[streakStart-1].entry.Correct {
 				streakStart--
@@ -145,6 +163,9 @@ func grade4TopicCoverage(history []storage.AttemptEntry, now time.Time) []review
 			var earliestFresh time.Time
 			delayedFresh := false
 			for _, item := range indep[streakStart:] {
+				if item.allIdx <= lastAnyMissIdx {
+					continue
+				}
 				if !item.fresh {
 					continue
 				}
@@ -153,7 +174,10 @@ func grade4TopicCoverage(history []storage.AttemptEntry, now time.Time) []review
 					freshNonBinary++
 				}
 				ts := item.entry.Timestamp
-				if !ts.IsZero() {
+				// A partial pass in the exact same failed quiz sitting (within 10 minutes
+				// of an independent miss) cannot anchor a 7-day retention window.
+				sameFailedSitting := !lastIndepMissTS.IsZero() && !ts.IsZero() && ts.Sub(lastIndepMissTS) <= 10*time.Minute
+				if !ts.IsZero() && !sameFailedSitting {
 					if earliestFresh.IsZero() {
 						earliestFresh = ts
 					} else if ts.Sub(earliestFresh) >= 7*24*time.Hour {
@@ -173,7 +197,7 @@ func grade4TopicCoverage(history []storage.AttemptEntry, now time.Time) []review
 				row.Status = "needs_check"
 			case row.Independent == 1:
 				row.Status = "early_check"
-			case recentStreak < 2 || row.Correct*4 < row.Independent*3:
+			case recentStreak < 2 || row.Correct*4 < row.Independent*3 || (qualIndep > 0 && qualCorrect*4 < qualIndep*3):
 				row.Status = "mixed"
 			case freshInStreak < requiredFresh:
 				row.Status = "limited"

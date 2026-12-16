@@ -18,6 +18,7 @@ import (
 	"github.com/chuma-beep/mathua/internal/generator/fractions"
 	"github.com/chuma-beep/mathua/internal/generator/geometry"
 	"github.com/chuma-beep/mathua/internal/lessons"
+	"github.com/chuma-beep/mathua/internal/scheduler"
 	"github.com/chuma-beep/mathua/internal/storage"
 )
 
@@ -1360,5 +1361,128 @@ func TestGrade4SweepSliceBLessonsAndSVGs(t *testing.T) {
 				t.Fatalf("SVG %s has tiny font-size=%q (< 11)", filepath.Base(path), m[1])
 			}
 		}
+	}
+}
+
+func TestGrade4EndStateAndPostMissRetention(t *testing.T) {
+	// 1. Exact Seat 2 blind-audit counterexample: failed 1/2 quiz (11-22), later practice miss (12-05),
+	//    1 fresh review (12-07) + 1 recycled practice MC stem (12-13) MUST NOT claim "retained".
+	day := func(d int) time.Time {
+		return time.Date(2026, 11, 12, 12, 0, 0, 0, time.UTC).Add(time.Duration(d) * 24 * time.Hour)
+	}
+	nowRef := day(40)
+	findTopic := func(rows []reviewedTopicSummary, cid string) reviewedTopicSummary {
+		for _, r := range rows {
+			if r.ConceptID == cid {
+				return r
+			}
+		}
+		t.Fatalf("missing topic %s", cid)
+		return reviewedTopicSummary{}
+	}
+	mcStem := "In the expression 7 + 5 x 3, which calculation must you do first?\n\nA) 5 x 3\n\nB) 7 + 5"
+	mcStemShuffled := "In the expression 7 + 5 x 3, which calculation must you do first?\n\nA) 7 + 5\n\nB) 5 x 3"
+	rowsL4 := grade4TopicCoverage([]storage.AttemptEntry{
+		{ID: 1, ConceptID: "arith.order_ops.basic", Source: "quiz", Correct: false, Timestamp: day(10), Question: "Evaluate: 57 - 3 x 2"},
+		{ID: 2, ConceptID: "arith.order_ops.basic", Source: "quiz", Correct: true, Timestamp: day(10), Question: "Which expression matches 5 plus 4 crates of 6?"},
+		{ID: 3, ConceptID: "arith.order_ops.basic", Source: "practice", Correct: false, Timestamp: day(23), Question: "Evaluate: 6 x 7 - 2"},
+		{ID: 4, ConceptID: "arith.order_ops.basic", Source: "practice", Correct: true, Timestamp: day(24), Question: mcStem},
+		{ID: 5, ConceptID: "arith.order_ops.basic", Source: "review", Correct: true, Timestamp: day(25), Question: "Evaluate: 15 + 7 x 4"},
+		{ID: 6, ConceptID: "arith.order_ops.basic", Source: "review", Correct: true, Timestamp: day(31), Question: mcStemShuffled},
+	}, nowRef)
+	if got := findTopic(rowsL4, "arith.order_ops.basic"); got.Status == "retained" || got.Status == "demonstrated" {
+		t.Fatalf("intervening practice miss + recycled stem must not claim retained/demonstrated, got %+v", got)
+	}
+
+	// 2. Same-sitting failed quiz guard (even without later practice miss): partial pass inside a
+	//    failed quiz (same timestamp as quiz miss) cannot anchor a 7-day retention window.
+	rowsSameQuiz := grade4TopicCoverage([]storage.AttemptEntry{
+		{ID: 1, ConceptID: "arith.order_ops.basic", Source: "quiz", Correct: true, Timestamp: day(1), Question: "Evaluate: 2 + 3 x 4"},
+		{ID: 2, ConceptID: "arith.order_ops.basic", Source: "quiz", Correct: true, Timestamp: day(2), Question: "Evaluate: 3 + 4 x 5"},
+		{ID: 3, ConceptID: "arith.order_ops.basic", Source: "quiz", Correct: false, Timestamp: day(10), Question: "Evaluate: 57 - 3 x 2"},
+		{ID: 4, ConceptID: "arith.order_ops.basic", Source: "quiz", Correct: true, Timestamp: day(10), Question: "Evaluate: 12 + 3 x 5"},
+		{ID: 5, ConceptID: "arith.order_ops.basic", Source: "review", Correct: true, Timestamp: day(25), Question: "Evaluate: 15 + 7 x 4"},
+	}, nowRef)
+	if got := findTopic(rowsSameQuiz, "arith.order_ops.basic"); got.Status == "retained" {
+		t.Fatalf("partial pass in same failed quiz sitting must not anchor retained, got %+v", got)
+	}
+
+	// 3. Positive control: practice miss followed by 2 fresh independent successes >= 7 days apart -> retained.
+	rowsPos := grade4TopicCoverage([]storage.AttemptEntry{
+		{ID: 1, ConceptID: "arith.sub.zeros", Source: "practice", Correct: false, Timestamp: day(1), Question: "300 - 145 = ?"},
+		{ID: 2, ConceptID: "arith.sub.zeros", Source: "quiz", Correct: true, Timestamp: day(4), Question: "400 - 172 = ?"},
+		{ID: 3, ConceptID: "arith.sub.zeros", Source: "review", Correct: true, Timestamp: day(12), Question: "500 - 238 = ?"},
+	}, nowRef)
+	if got := findTopic(rowsPos, "arith.sub.zeros"); got.Status != "retained" {
+		t.Fatalf("two fresh delayed successes strictly after practice miss should be retained, got %+v", got)
+	}
+
+	// 3b. Recycled-stem accuracy inflation guard (Seat 2 cert2 counterexample):
+	//     5 fresh passes + 2 misses (71.4% fresh) diluted by 2 recycled-stem passes to 7/9 (77.8% raw)
+	//     MUST report "mixed", not "demonstrated".
+	rowsRecycledAcc := grade4TopicCoverage([]storage.AttemptEntry{
+		{ID: 1, ConceptID: "arith.time.elapsed", Source: "practice", Correct: true, Timestamp: day(6), Question: "Music practice starts at 4:40 p.m. and lasts 35 minutes. When does it end?"},
+		{ID: 2, ConceptID: "arith.time.elapsed", Source: "quiz", Correct: true, Timestamp: day(9), Question: "A boat race ends at 10:20 a.m. after lasting 45 minutes. When did it start?"},
+		{ID: 3, ConceptID: "arith.time.elapsed", Source: "quiz", Correct: true, Timestamp: day(9), Question: "A workshop session starts at 9:25 a.m. and ends at 9:50 a.m. How long?"},
+		{ID: 4, ConceptID: "arith.time.elapsed", Source: "review", Correct: false, Timestamp: day(10), Question: "A workshop session starts at 5:40 p.m. and ends at 6:10 p.m. How long?"},
+		{ID: 5, ConceptID: "arith.time.elapsed", Source: "review", Correct: true, Timestamp: day(10), Question: "A workshop session starts at 6:45 a.m. and ends at 7:05 a.m. How long?"},
+		{ID: 6, ConceptID: "arith.time.elapsed", Source: "review", Correct: true, Timestamp: day(11), Question: "Music practice starts at 4:40 p.m. and lasts 35 minutes. When does it end?"},
+		{ID: 7, ConceptID: "arith.time.elapsed", Source: "review", Correct: true, Timestamp: day(22), Question: "A boat race ends at 10:20 a.m. after lasting 45 minutes. When did it start?"},
+		{ID: 8, ConceptID: "arith.time.elapsed", Source: "review", Correct: false, Timestamp: day(33), Question: "A workshop session starts at 5:35 a.m. and ends at 6:20 a.m. How long?"},
+		{ID: 9, ConceptID: "arith.time.elapsed", Source: "review", Correct: true, Timestamp: day(33), Question: "A workshop session starts at 10:30 a.m. and ends at 11:15 a.m. How long?"},
+		{ID: 10, ConceptID: "arith.time.elapsed", Source: "review", Correct: true, Timestamp: day(34), Question: "A workshop session starts at 2:50 p.m. and ends at 3:20 p.m. How long?"},
+	}, nowRef)
+	if got := findTopic(rowsRecycledAcc, "arith.time.elapsed"); got.Status != "mixed" {
+		t.Fatalf("recycled passes must not inflate 5/7 (71.4%%) fresh accuracy above 75%%, want mixed got %+v", got)
+	}
+
+	// 4. refineGrade4EndState: "mastered" vs "cleared" vs non-inflation on Attempts > 0 unmastered row.
+	h := openVCHost(t, filepath.Join(t.TempDir(), "endstate.db"))
+	defer h.db.Close()
+	st, err := h.db.CreateStudent("endstate-learner")
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC()
+	allApproved := append([]string{productConcept}, func() []string {
+		ids := make([]string, 0, len(grade4ReviewedTopicOrder))
+		for _, tp := range grade4ReviewedTopicOrder {
+			ids = append(ids, tp.id)
+		}
+		return ids
+	}()...)
+	for _, cid := range allApproved {
+		if err := h.db.UpsertProgress(&storage.ConceptProgress{
+			StudentID: st.ID, ConceptID: cid, Status: "MASTERED", Streak: 10, Attempts: 10, SM2EFactor: 2.5, MasteredAt: &now, LastAttempted: &now,
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	pMastered := &scheduler.Recommendation{ID: "graph"}
+	h.app.refineGrade4EndState(st.ID, pMastered, "")
+	if pMastered.Badge != "Grade 4 course complete" || !strings.Contains(pMastered.Detail, "is mastered.") {
+		t.Fatalf("all-mastered end state mismatch: %+v", pMastered)
+	}
+	// Replace one topic with healthy placement-cleared (Attempts==0, PRACTICING, weakness 0) -> "cleared", NOT "mastered".
+	if err := h.db.UpsertProgress(&storage.ConceptProgress{
+		StudentID: st.ID, ConceptID: "arith.add.single", Status: "PRACTICING", PlacementSeeded: true, IsProvisional: true, Streak: 0, Attempts: 0, SM2EFactor: 2.5, LastAttempted: &now,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	pCleared := &scheduler.Recommendation{ID: "graph"}
+	h.app.refineGrade4EndState(st.ID, pCleared, "")
+	if pCleared.Badge != "Grade 4 course complete" || !strings.Contains(pCleared.Detail, "is cleared.") || strings.Contains(pCleared.Detail, "mastered") {
+		t.Fatalf("placement-cleared end state must say cleared (not mastered): %+v", pCleared)
+	}
+	// Replace that topic with failed-then-practiced (PlacementSeeded=true, Attempts=3, PRACTICING) -> MUST NOT claim course complete.
+	if err := h.db.UpsertProgress(&storage.ConceptProgress{
+		StudentID: st.ID, ConceptID: "arith.add.single", Status: "PRACTICING", PlacementSeeded: true, Streak: 3, Attempts: 3, WeaknessScore: 0.1, SM2EFactor: 2.5, LastAttempted: &now,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	pIncomplete := &scheduler.Recommendation{ID: "graph"}
+	h.app.refineGrade4EndState(st.ID, pIncomplete, "")
+	if pIncomplete.Badge == "Grade 4 course complete" || strings.Contains(pIncomplete.Detail, "cleared") {
+		t.Fatalf("unmastered Attempts>0 row must not claim course complete: %+v", pIncomplete)
 	}
 }

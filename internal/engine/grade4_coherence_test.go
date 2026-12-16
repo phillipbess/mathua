@@ -2715,3 +2715,135 @@ func TestGrade4SweepSliceBFractionsAndAlignment(t *testing.T) {
 		}
 	}
 }
+
+// TestGrade4PlacementSeededSkipGuard verifies that healthy placement-seeded
+// PRACTICING concepts do not pull fluent learners backwards into already-passed
+// prerequisites while unmastered Grade 4 frontier work remains, while demoted
+// or weak prerequisites immediately return for remediation and flag-off parity holds.
+func TestGrade4PlacementSeededSkipGuard(t *testing.T) {
+	setup := func(g4 bool) (*engine.Engine, *storage.SQLiteStore) {
+		if g4 {
+			t.Setenv("MATHUA_GRADE4", "1")
+		} else {
+			t.Setenv("MATHUA_GRADE4", "0")
+		}
+		dag, err := concepts.LoadDir(filepath.Join("..", "..", "data", "concepts"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, reg := newGrade4TestEngine(t, g4)
+		st, err := storage.NewSQLiteStore(":memory:")
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { st.Close() })
+		return engine.New(st, dag, reg, nil, nil), st
+	}
+
+	engOn, repoOn := setup(true)
+	stOn, err := repoOn.CreateStudent("g4-placement-skip-on")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := repoOn.SetDiagnosticCompleted(stOn.ID); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC()
+	yesterday := now.Add(-24 * time.Hour)
+	// 1. Healthy placement-cleared row (Attempts==0, PRACTICING, WeaknessScore<0.2) is skipped despite having highest priority (yesterday).
+	for _, cp := range []*storage.ConceptProgress{
+		{StudentID: stOn.ID, ConceptID: "arith.add.single", Status: "PRACTICING", PlacementSeeded: true, IsProvisional: true, Streak: 0, Attempts: 0, SM2EFactor: 2.5, LastAttempted: &yesterday},
+		{StudentID: stOn.ID, ConceptID: "arith.add.double", Status: "PRACTICING", PlacementSeeded: false, Streak: 2, Attempts: 2, SM2EFactor: 2.5, LastAttempted: &now},
+	} {
+		if err := repoOn.UpsertProgress(cp); err != nil {
+			t.Fatal(err)
+		}
+	}
+	rec, err := engOn.RecommendNext(stOn.ID, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rec.Primary == nil || rec.Primary.ConceptID == "arith.add.single" {
+		t.Fatalf("Grade 4 must not pull fluent learner back into healthy placement-cleared arith.add.single, got %+v", rec.Primary)
+	}
+	// 2. Negative check: PlacementSeeded with Attempts > 0 (e.g. failed diagnostic then partially practiced) MUST NOT be skipped.
+	if err := repoOn.UpsertProgress(&storage.ConceptProgress{
+		StudentID: stOn.ID, ConceptID: "arith.add.single", Status: "PRACTICING", PlacementSeeded: true, IsProvisional: false, WeaknessScore: 0.12, Streak: 3, Attempts: 3, SM2EFactor: 2.5, LastAttempted: &yesterday,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	recPracticed, err := engOn.RecommendNext(stOn.ID, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if recPracticed.Primary == nil || recPracticed.Primary.ConceptID != "arith.add.single" {
+		t.Fatalf("PlacementSeeded concept with Attempts > 0 must remain eligible and win primary, got primary=%+v alts=%+v", recPracticed.Primary, recPracticed.Alternatives)
+	}
+	// 3. Negative check: WeaknessScore >= 0.2 on Attempts==0 MUST NOT be skipped.
+	if err := repoOn.UpsertProgress(&storage.ConceptProgress{
+		StudentID: stOn.ID, ConceptID: "arith.add.single", Status: "PRACTICING", PlacementSeeded: true, IsProvisional: true, WeaknessScore: 0.35, Streak: 0, Attempts: 0, SM2EFactor: 2.5, LastAttempted: &yesterday,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	recWeak, err := engOn.RecommendNext(stOn.ID, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if recWeak.Primary == nil || recWeak.Primary.ConceptID != "arith.add.single" {
+		t.Fatalf("weak placement-seeded concept (weakness>=0.2) must remain eligible, got %+v", recWeak.Primary)
+	}
+	// 4. Negative check: Status=LEARNING (demoted prerequisite) MUST trigger immediate remediation.
+	if err := repoOn.UpsertProgress(&storage.ConceptProgress{
+		StudentID: stOn.ID, ConceptID: "arith.add.single", Status: "LEARNING", PlacementSeeded: true, IsProvisional: true, WeaknessScore: 0.6, Streak: 0, Attempts: 0, SM2EFactor: 2.5, LastAttempted: &yesterday,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	recDemoted, err := engOn.RecommendNext(stOn.ID, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if recDemoted.Primary == nil || recDemoted.Primary.ConceptID != "arith.add.single" {
+		t.Fatalf("demoted placement-seeded prerequisite must immediately trigger remediation, got %+v", recDemoted.Primary)
+	}
+	// 5. Negative check: Remedial queue membership overrides placementSkip even at Attempts==0, PRACTICING, weakness 0.
+	if err := repoOn.UpsertProgress(&storage.ConceptProgress{
+		StudentID: stOn.ID, ConceptID: "arith.add.single", Status: "PRACTICING", PlacementSeeded: true, IsProvisional: true, WeaknessScore: 0.0, Streak: 0, Attempts: 0, SM2EFactor: 2.5, LastAttempted: &yesterday,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := repoOn.EnqueueRemedial(stOn.ID, "arith.add.single"); err != nil {
+		t.Fatal(err)
+	}
+	recRem, err := engOn.RecommendNext(stOn.ID, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if recRem.Primary == nil || recRem.Primary.ConceptID != "arith.add.single" {
+		t.Fatalf("remedial-queued placement concept must remain eligible, got %+v", recRem.Primary)
+	}
+
+	// 6. Flag-off parity: identical state with MATHUA_GRADE4=0 preserves upstream behavior without Grade 4 placementSkip.
+	engOff, repoOff := setup(false)
+	stOff, err := repoOff.CreateStudent("g4-placement-skip-off")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := repoOff.SetDiagnosticCompleted(stOff.ID); err != nil {
+		t.Fatal(err)
+	}
+	for _, cp := range []*storage.ConceptProgress{
+		{StudentID: stOff.ID, ConceptID: "arith.add.single", Status: "PRACTICING", PlacementSeeded: true, IsProvisional: true, Streak: 0, Attempts: 0, SM2EFactor: 2.5, LastAttempted: &yesterday},
+		{StudentID: stOff.ID, ConceptID: "arith.add.double", Status: "PRACTICING", PlacementSeeded: false, Streak: 2, Attempts: 2, SM2EFactor: 2.5, LastAttempted: &now},
+	} {
+		if err := repoOff.UpsertProgress(cp); err != nil {
+			t.Fatal(err)
+		}
+	}
+	recOff, err := engOff.RecommendNext(stOff.ID, nil)
+	if err != nil {
+		t.Fatalf("flag-off RecommendNext failed: %v", err)
+	}
+	if recOff.Primary == nil || recOff.Primary.ConceptID != "arith.add.single" {
+		t.Fatalf("flag-off RecommendNext must keep placement-seeded arith.add.single eligible, got primary=%+v alts=%+v", recOff.Primary, recOff.Alternatives)
+	}
+}

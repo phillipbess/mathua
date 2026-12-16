@@ -1468,6 +1468,278 @@ func vc2x2PureSolve(conceptID, rawQuestion string) (string, bool) {
 			}
 		}
 	}
+	if conceptID == "arith.dec.intro" {
+		if m := regexp.MustCompile(`write\s+(\d+)\.(\d+)\s+as a mixed number`).FindStringSubmatch(low); m != nil {
+			w := m[1]
+			fracDigits := m[2]
+			den := 10
+			if len(fracDigits) == 2 {
+				den = 100
+			}
+			num, err := strconv.Atoi(fracDigits)
+			if err == nil {
+				return fmt.Sprintf("%s %d/%d", w, num, den), true
+			}
+		}
+	}
+	if conceptID == "arith.dec.compare" {
+		stem := strings.SplitN(low, "\n", 2)[0]
+		decs := regexp.MustCompile(`\d+\.\d+`).FindAllString(stem, -1)
+		if len(decs) >= 2 {
+			a, e1 := strconv.ParseFloat(decs[0], 64)
+			b, e2 := strconv.ParseFloat(decs[1], 64)
+			if e1 == nil && e2 == nil {
+				sym := "="
+				if a-b > 1e-9 {
+					sym = ">"
+				} else if a-b < -1e-9 {
+					sym = "<"
+				}
+				if strings.Contains(q, "\nA)") || strings.Contains(q, "\n\nA)") {
+					for _, om := range vcNativeOptionRe.FindAllStringSubmatch(q, -1) {
+						if strings.Contains(om[2], "("+sym+")") {
+							return om[1], true
+						}
+					}
+				}
+				return sym, true
+			}
+		}
+	}
+	if conceptID == "geo.quad.perimeter" {
+		nums := vcNativeDigitsRe.FindAllString(low, -1)
+		switch {
+		case strings.Contains(low, "square") && len(nums) >= 1:
+			s, _ := strconv.Atoi(nums[0])
+			return strconv.Itoa(4 * s), true
+		case strings.Contains(low, "what is its width") && len(nums) >= 2:
+			p, _ := strconv.Atoi(nums[0])
+			l, _ := strconv.Atoi(nums[1])
+			return strconv.Itoa((p - 2*l) / 2), true
+		case strings.Contains(low, "rectangular") && len(nums) >= 2:
+			l, _ := strconv.Atoi(nums[0])
+			w, _ := strconv.Atoi(nums[1])
+			return strconv.Itoa(2 * (l + w)), true
+		case strings.Contains(low, "side lengths") && len(nums) >= 3:
+			sum := 0
+			for _, ns := range nums {
+				v, _ := strconv.Atoi(ns)
+				sum += v
+			}
+			return strconv.Itoa(sum), true
+		}
+	}
+	if conceptID == "geo.quad.area" {
+		nums := vcNativeDigitsRe.FindAllString(low, -1)
+		switch {
+		case strings.Contains(low, "square") && strings.Contains(low, "side length") && len(nums) >= 1:
+			s, _ := strconv.Atoi(nums[0])
+			return strconv.Itoa(s * s), true
+		case strings.Contains(low, "what is its width") && len(nums) >= 2:
+			area, _ := strconv.Atoi(nums[0])
+			l, _ := strconv.Atoi(nums[1])
+			if l > 0 {
+				return strconv.Itoa(area / l), true
+			}
+		case strings.Contains(low, "rectangular") && len(nums) >= 2:
+			l, _ := strconv.Atoi(nums[0])
+			w, _ := strconv.Atoi(nums[1])
+			return strconv.Itoa(l * w), true
+		}
+	}
+	if conceptID == "geo.transform.symmetry" {
+		if strings.Contains(q, "\nA)") || strings.Contains(q, "\n\nA)") {
+			stem := strings.SplitN(low, "\n", 2)[0]
+			pickSym := func(subs ...string) (string, bool) {
+				for _, om := range vcNativeOptionRe.FindAllStringSubmatch(q, -1) {
+					ol := strings.ToLower(om[2])
+					ok := true
+					for _, sub := range subs {
+						if !strings.Contains(ol, sub) {
+							ok = false
+							break
+						}
+					}
+					if ok {
+						return om[1], true
+					}
+				}
+				return "", false
+			}
+			switch {
+			case strings.Contains(stem, "rectangle") && !strings.Contains(stem, "neither a rectangle"):
+				if l, ok := pickSym("midpoints of the two 10 cm sides"); ok {
+					return l, true
+				}
+			case strings.Contains(stem, "rhombus") && !strings.Contains(stem, "neither a rectangle"):
+				if l, ok := pickSym("diagonal connecting two opposite corners"); ok {
+					return l, true
+				}
+			case strings.Contains(stem, "exactly two equal sides"):
+				if l, ok := pickSym("between the two 7 cm sides"); ok {
+					return l, true
+				}
+			case strings.Contains(stem, "parallelogram"):
+				if l, ok := pickSym("none"); ok {
+					return l, true
+				}
+			case strings.Contains(stem, "capital letter t"):
+				if l, ok := pickSym("center of the stem to the midpoint of the crossbar"); ok {
+					return l, true
+				}
+			}
+		} else {
+			switch {
+			case strings.Contains(low, "regular hexagon"):
+				return "6", true
+			case strings.Contains(low, "regular heptagon"):
+				return "7", true
+			case strings.Contains(low, "regular octagon"):
+				return "8", true
+			case strings.Contains(low, "regular decagon"):
+				return "10", true
+			case strings.Contains(low, "letter h") || strings.Contains(low, "letter i"):
+				return "2", true
+			case strings.Contains(low, "letter m") || strings.Contains(low, "letter w"):
+				return "1", true
+			case strings.Contains(low, "letter n") || strings.Contains(low, "letter z") || strings.Contains(low, "letter f") || strings.Contains(low, "letter s") || strings.Contains(low, "letter p") || strings.Contains(low, "letter r") || strings.Contains(low, "letter l"):
+				return "0", true
+			}
+		}
+	}
+	if conceptID == "frac.mixed.convert" {
+		if m := regexp.MustCompile(`(\d+)\s*\\frac\{(\d+)\}\{(\d+)\}`).FindStringSubmatch(rawQuestion); m != nil && strings.Contains(low, "improper") {
+			w, _ := strconv.Atoi(m[1])
+			n, _ := strconv.Atoi(m[2])
+			d, _ := strconv.Atoi(m[3])
+			if d > 0 {
+				return fmt.Sprintf("%d/%d", w*d+n, d), true
+			}
+		}
+		if m := vc2x2FracOneRe.FindStringSubmatch(rawQuestion); m != nil && strings.Contains(low, "mixed number") {
+			n, _ := strconv.Atoi(m[1])
+			d, _ := strconv.Atoi(m[2])
+			if d > 0 {
+				return fmt.Sprintf("%d %d/%d", n/d, n%d, d), true
+			}
+		}
+	}
+	if conceptID == "arith.div.remainder" {
+		nums := vcNativeDigitsRe.FindAllString(low, -1)
+		if len(nums) >= 2 {
+			a, _ := strconv.Atoi(nums[0])
+			b, _ := strconv.Atoi(nums[1])
+			if b > 0 {
+				return strconv.Itoa(a % b), true
+			}
+		}
+	}
+	if conceptID == "arith.div.interpret_remainder" {
+		nums := vcNativeDigitsRe.FindAllString(low, -1)
+		if len(nums) >= 2 {
+			total, _ := strconv.Atoi(nums[0])
+			per, _ := strconv.Atoi(nums[1])
+			if per > 0 {
+				if strings.Contains(low, "needed to hold all") {
+					return strconv.Itoa((total + per - 1) / per), true
+				}
+				return strconv.Itoa(total / per), true
+			}
+		}
+	}
+	if conceptID == "arith.div.partial_quotients" {
+		nums := vcNativeDigitsRe.FindAllString(low, -1)
+		if strings.Contains(low, "left to divide") && len(nums) >= 4 {
+			dividend, _ := strconv.Atoi(nums[0])
+			chunk, _ := strconv.Atoi(nums[3])
+			return strconv.Itoa(dividend - chunk), true
+		}
+		if len(nums) >= 2 {
+			dividend, _ := strconv.Atoi(nums[0])
+			divisor, _ := strconv.Atoi(nums[1])
+			if divisor > 0 {
+				if strings.Contains(low, "remainder") {
+					return strconv.Itoa(dividend % divisor), true
+				}
+				return strconv.Itoa(dividend / divisor), true
+			}
+		}
+	}
+	if conceptID == "arith.div.long" {
+		cleanComma := strings.ReplaceAll(low, ",", "")
+		nums := vcNativeDigitsRe.FindAllString(cleanComma, -1)
+		if len(nums) >= 2 {
+			a, _ := strconv.Atoi(nums[0])
+			b, _ := strconv.Atoi(nums[1])
+			if b > 0 {
+				if strings.Contains(low, "using the letter r") {
+					return fmt.Sprintf("%d R %d", a/b, a%b), true
+				}
+				return strconv.Itoa(a / b), true
+			}
+		}
+	}
+	if conceptID == "arith.ops.fact_families" {
+		if strings.Contains(q, "\nA)") || strings.Contains(q, "\n\nA)") {
+			stem := strings.SplitN(low, "\n", 2)[0]
+			nums := vcNativeDigitsRe.FindAllString(stem, -1)
+			if len(nums) >= 3 {
+				a, _ := strconv.Atoi(nums[0])
+				b, _ := strconv.Atoi(nums[1])
+				prod, _ := strconv.Atoi(nums[2])
+				for _, om := range vcNativeOptionRe.FindAllStringSubmatch(q, -1) {
+					onums := vcNativeDigitsRe.FindAllString(om[2], -1)
+					if len(onums) == 3 {
+						x, _ := strconv.Atoi(onums[0])
+						y, _ := strconv.Atoi(onums[1])
+						z, _ := strconv.Atoi(onums[2])
+						if strings.Contains(om[2], "÷") {
+							if x == prod && ((y == a && z == b) || (y == b && z == a)) {
+								return om[1], true
+							}
+						} else if (x == b && y == a && z == prod) || (x == a && y == b && z == prod) {
+							return om[1], true
+						}
+					}
+				}
+			}
+		} else {
+			nums := vcNativeDigitsRe.FindAllString(low, -1)
+			if len(nums) >= 2 {
+				prod, _ := strconv.Atoi(nums[0])
+				f, _ := strconv.Atoi(nums[1])
+				if f > 0 && prod%f == 0 {
+					return strconv.Itoa(prod / f), true
+				}
+			}
+		}
+	}
+	if conceptID == "arith.money.change" {
+		stem := strings.SplitN(rawQuestion, "\n", 2)[0]
+		dollarMatches := regexp.MustCompile(`\$(\d+)\.(\d{2})`).FindAllStringSubmatch(stem, -1)
+		if len(dollarMatches) >= 2 {
+			toCents := func(m []string) int {
+				d, _ := strconv.Atoi(m[1])
+				c, _ := strconv.Atoi(m[2])
+				return d*100 + c
+			}
+			paid := toCents(dollarMatches[len(dollarMatches)-1])
+			cost := 0
+			for i := 0; i < len(dollarMatches)-1; i++ {
+				cost += toCents(dollarMatches[i])
+			}
+			change := paid - cost
+			if strings.Contains(low, "in cents") {
+				return strconv.Itoa(change), true
+			}
+			want := fmt.Sprintf("$%d.%02d", change/100, change%100)
+			for _, om := range vcNativeOptionRe.FindAllStringSubmatch(q, -1) {
+				if strings.Contains(strings.ReplaceAll(om[2], `\$`, "$"), want) {
+					return om[1], true
+				}
+			}
+		}
+	}
 	if conceptID == "frac.add.same" || conceptID == "frac.sub.same" {
 		frMatches := vc2x2FracOneRe.FindAllStringSubmatch(rawQuestion, -1)
 		if len(frMatches) >= 2 {
@@ -1895,12 +2167,15 @@ func vcStructuralMisconception(conceptID, question, correctAns string, careless 
 }
 
 type vc2x2Config struct {
-	Code            string   `json:"code"`
-	Label           string   `json:"label"`
-	Days            int      `json:"days,omitempty"` // 0 defaults to 5 school days
-	MaxTasksPerDay  int      `json:"max_tasks_per_day"`
-	DailyItemBudget int      `json:"daily_item_budget"` // 0 = task-count capped only (Experiments A/C)
-	PlacementGoals  []string `json:"placement_goals"`
+	Code                   string   `json:"code"`
+	Label                  string   `json:"label"`
+	Days                   int      `json:"days,omitempty"` // 0 defaults to 5 school days
+	HolidayAfterDay        int      `json:"holiday_after_day,omitempty"`
+	HolidayGapDays         int      `json:"holiday_gap_days,omitempty"`
+	IncludeCarelessProfile bool     `json:"include_careless_profile,omitempty"`
+	MaxTasksPerDay         int      `json:"max_tasks_per_day"`
+	DailyItemBudget        int      `json:"daily_item_budget"` // 0 = task-count capped only (Experiments A/C)
+	PlacementGoals         []string `json:"placement_goals"`
 }
 
 type vc2x2LearnerMetrics struct {
@@ -1915,6 +2190,9 @@ type vc2x2LearnerMetrics struct {
 	LessonsCompleted            int            `json:"lessons_completed"`
 	QuizzesCompleted            int            `json:"quizzes_completed"`
 	ReviewsCompleted            int            `json:"reviews_completed"`
+	PostHolidayLessonsCompleted int            `json:"post_holiday_lessons_completed,omitempty"`
+	PostHolidayReviewsCompleted int            `json:"post_holiday_reviews_completed,omitempty"`
+	CarelessSlipsTriggered      int            `json:"careless_slips_triggered,omitempty"`
 	IndependentChecks           int            `json:"independent_checks_total"`
 	UnseenCorrectIndChecks      int            `json:"unseen_correct_ind_checks"`
 	RepeatedPromptIndChecks     int            `json:"repeated_prompt_ind_checks"`
@@ -1975,10 +2253,11 @@ func runVC2x2Experiment(t *testing.T, cfg vc2x2Config, outDir string) vc2x2Exper
 	}
 
 	type learnerSpec struct {
-		alias      string
-		profile    string
-		weaknesses map[string]bool
-		carelessD2 bool
+		alias            string
+		profile          string
+		weaknesses       map[string]bool
+		carelessD2       bool
+		carelessEveryNth int
 	}
 	specs := []learnerSpec{
 		{
@@ -1997,6 +2276,14 @@ func runVC2x2Experiment(t *testing.T, cfg vc2x2Config, outDir string) vc2x2Exper
 			profile:    "Student C — Developing (prerequisite gaps in arith.add.carry, arith.mult.concept, arith.mult.tables, arith.mult.double, arith.sub.borrow)",
 			weaknesses: map[string]bool{"arith.add.carry": true, "arith.mult.concept": true, "arith.mult.tables": true, "arith.mult.double": true, "arith.sub.borrow": true},
 		},
+	}
+	if cfg.IncludeCarelessProfile {
+		specs = append(specs, learnerSpec{
+			alias:            "Learner 4",
+			profile:          "Student D: Capable but Careless (on-level fluency with isolated single-item typos)",
+			weaknesses:       map[string]bool{},
+			carelessEveryNth: 14,
+		})
 	}
 
 	ids := make([]restartIdentity, len(specs))
@@ -2023,6 +2310,11 @@ func runVC2x2Experiment(t *testing.T, cfg vc2x2Config, outDir string) vc2x2Exper
 	lessonsCompleted := make([]int, len(specs))
 	quizzesCompleted := make([]int, len(specs))
 	reviewsCompleted := make([]int, len(specs))
+	postHolidayLessons := make([]int, len(specs))
+	postHolidayReviews := make([]int, len(specs))
+	carelessSlipsTriggered := make([]int, len(specs))
+	lastCarelessConcept := make([]string, len(specs))
+	lastCarelessAtItem := make([]int, len(specs))
 	indChecks := make([]int, len(specs))
 	unseenCorrectInd := make([]int, len(specs))
 	repeatedPromptInd := make([]int, len(specs))
@@ -2084,6 +2376,15 @@ func runVC2x2Experiment(t *testing.T, cfg vc2x2Config, outDir string) vc2x2Exper
 		if sp.carelessD2 && day == 2 && !carelessUsed[idx] {
 			if wrong, ok := vcStructuralMisconception(cid, q, correctAns, true); ok {
 				carelessUsed[idx] = true
+				carelessSlipsTriggered[idx]++
+				return wrong, true
+			}
+		}
+		if sp.carelessEveryNth > 0 && day >= 2 && totalPostDiagItems[idx]-lastCarelessAtItem[idx] >= sp.carelessEveryNth && cid != lastCarelessConcept[idx] {
+			if wrong, ok := vcStructuralMisconception(cid, q, correctAns, true); ok {
+				lastCarelessConcept[idx] = cid
+				lastCarelessAtItem[idx] = totalPostDiagItems[idx]
+				carelessSlipsTriggered[idx]++
 				return wrong, true
 			}
 		}
@@ -2285,14 +2586,18 @@ func runVC2x2Experiment(t *testing.T, cfg vc2x2Config, outDir string) vc2x2Exper
 				drainEffects()
 				if doneAny {
 					reviewsCompleted[idx]++
+					if cfg.HolidayAfterDay > 0 && day > cfg.HolidayAfterDay {
+						postHolidayReviews[idx]++
+					}
 				}
 				continue
 			}
 
-			// 3. Native Mastery Check / Quiz session.
+			// 3. Native Mastery Check / Quiz session (including Lantern lesson check).
 			if famResume == "quiz" || famResume == "lesson" || famResume == "followup" || nextKind == "mastery_check" {
 				body := `{}`
-				if famResume == "lesson" || famResume == "followup" || strings.Contains(famHref, "mode=lantern") {
+				isLanternQuiz := famResume == "lesson" || famResume == "followup" || strings.Contains(famHref, "lesson=lantern") || strings.Contains(famHref, "mode=lantern")
+				if isLanternQuiz {
 					body = `{"purpose":"lantern"}`
 				}
 				c, qStart, qRaw := vcHTTP(t, h.mux, st.Token, http.MethodPost, "/api/quiz/session", body)
@@ -2304,12 +2609,43 @@ func runVC2x2Experiment(t *testing.T, cfg vc2x2Config, outDir string) vc2x2Exper
 				question, _ := qStart["question"].(string)
 				workID, _ := qStart["work_id"].(string)
 				quizDone := false
-				for item := 0; item < 12 && cid != ""; item++ {
-					if lanternObj, ok := qStart["lantern"].(map[string]any); ok && lanternObj != nil {
-						if mode, _ := lanternObj["kind"].(string); mode == "reasoning" {
+				for item := 0; item < 12; item++ {
+					if lessonObj, ok := qStart["lesson"].(map[string]any); ok && lessonObj != nil {
+						itemID, _ := lessonObj["item_id"].(string)
+						prompt, _ := lessonObj["prompt"].(string)
+						rowsF, _ := lessonObj["rows"].(float64)
+						widthF, _ := lessonObj["width"].(float64)
+						ans, choice, counts, solved := vc2x2SolveLanternLessonQuizItem(lessonObj, prompt, int(rowsF), int(widthF))
+						if !solved {
 							unsupportedCount[idx]++
+							unsupportedPrompts[idx] = append(unsupportedPrompts[idx], fmt.Sprintf("lantern-quiz %s: %s", itemID, prompt))
 							break
 						}
+						payload, _ := json.Marshal(map[string]any{
+							"session_id": qsid, "concept_id": productConcept, "item_id": itemID,
+							"question": prompt, "answer": ans, "choice": choice, "counts": counts, "elapsed": 6.0,
+						})
+						c, resp, raw := vcHTTP(t, h.mux, st.Token, http.MethodPost, "/api/quiz/answer", string(payload))
+						if c != 200 {
+							t.Fatalf("%s %s lantern quiz answer failed (%d): %s", cfg.Code, sp.alias, c, raw)
+						}
+						subByDay[idx][day-1]++
+						dayPostDiagItems++
+						totalPostDiagItems[idx]++
+						correct, _ := resp["correct"].(bool)
+						if !correct {
+							t.Fatalf("%s %s lantern quiz mismatch (%s): ans=%s choice=%s counts=%v resp=%s", cfg.Code, sp.alias, prompt, ans, choice, counts, raw)
+						}
+						recordIndCheck(idx, day, productConcept, prompt, correct)
+						if done, _ := resp["done"].(bool); done {
+							quizDone = true
+							break
+						}
+						qStart = resp
+						continue
+					}
+					if cid == "" {
+						break
 					}
 					ans, ok := vc2x2PureSolve(cid, question)
 					if !ok {
@@ -2363,6 +2699,7 @@ func runVC2x2Experiment(t *testing.T, cfg vc2x2Config, outDir string) vc2x2Exper
 				}
 				sittingHadMiss := false
 				lanternDone := false
+				lanternAssessmentHref := ""
 				for lTurn := 0; lTurn < 12; lTurn++ {
 					c, lBody, lRaw := vcHTTP(t, h.mux, st.Token, http.MethodGet, "/api/lessons/"+productConcept+"/practice?lantern=1", "")
 					if c != 200 {
@@ -2377,6 +2714,9 @@ func runVC2x2Experiment(t *testing.T, cfg vc2x2Config, outDir string) vc2x2Exper
 					widthF, _ := lantern["width"].(float64)
 					revF, _ := lantern["revision"].(float64)
 					promptStr, _ := lantern["prompt"].(string)
+					if href, _ := lantern["assessment_href"].(string); href != "" {
+						lanternAssessmentHref = href
+					}
 					if lStep == "" || lStep == "done" || lStep == "wall23-done" || lStep == "context-done" || lStep == "transfer-done" || lStep == "stretch-done" || lStep == "pause" {
 						lanternDone = true
 						break
@@ -2418,7 +2758,62 @@ func runVC2x2Experiment(t *testing.T, cfg vc2x2Config, outDir string) vc2x2Exper
 				}
 				if lanternDone {
 					lessonsCompleted[idx]++
+					if cfg.HolidayAfterDay > 0 && day > cfg.HolidayAfterDay {
+						postHolidayLessons[idx]++
+					}
 					lastSittingPerfect[idx][productConcept] = !sittingHadMiss
+					// Follow the visible "Take lesson check" button on the completed Lantern page
+					// so learners who just finished Lantern practice can demonstrate arith.mult.double
+					// independently and unlock downstream Grade 4 multiplication & division topics.
+					if lanternAssessmentHref != "" {
+						c, qStart, qRaw := vcHTTP(t, h.mux, st.Token, http.MethodPost, "/api/quiz/session", `{"purpose":"lantern"}`)
+						if c == 200 {
+							qsid, _ := qStart["session_id"].(string)
+							lQuizDone := false
+							for item := 0; item < 6; item++ {
+								lessonObj, _ := qStart["lesson"].(map[string]any)
+								if lessonObj == nil {
+									break
+								}
+								itemID, _ := lessonObj["item_id"].(string)
+								prompt, _ := lessonObj["prompt"].(string)
+								rowsF, _ := lessonObj["rows"].(float64)
+								widthF, _ := lessonObj["width"].(float64)
+								ans, choice, counts, solved := vc2x2SolveLanternLessonQuizItem(lessonObj, prompt, int(rowsF), int(widthF))
+								if !solved {
+									unsupportedCount[idx]++
+									unsupportedPrompts[idx] = append(unsupportedPrompts[idx], fmt.Sprintf("lantern-quiz %s: %s", itemID, prompt))
+									break
+								}
+								payload, _ := json.Marshal(map[string]any{
+									"session_id": qsid, "concept_id": productConcept, "item_id": itemID,
+									"question": prompt, "answer": ans, "choice": choice, "counts": counts, "elapsed": 6.0,
+								})
+								c, resp, raw := vcHTTP(t, h.mux, st.Token, http.MethodPost, "/api/quiz/answer", string(payload))
+								if c != 200 {
+									t.Fatalf("%s %s lantern quiz answer failed (%d): %s", cfg.Code, sp.alias, c, raw)
+								}
+								subByDay[idx][day-1]++
+								dayPostDiagItems++
+								totalPostDiagItems[idx]++
+								correct, _ := resp["correct"].(bool)
+								if !correct {
+									t.Fatalf("%s %s lantern quiz mismatch (%s): ans=%s choice=%s counts=%v resp=%s", cfg.Code, sp.alias, prompt, ans, choice, counts, raw)
+								}
+								recordIndCheck(idx, day, productConcept, prompt, correct)
+								if done, _ := resp["done"].(bool); done {
+									lQuizDone = true
+									break
+								}
+								qStart = resp
+							}
+							if lQuizDone {
+								quizzesCompleted[idx]++
+							}
+						} else if c != 409 {
+							t.Fatalf("%s %s lantern lesson check open failed (%d): %s", cfg.Code, sp.alias, c, qRaw)
+						}
+					}
 				}
 				drainEffects()
 				continue
@@ -2516,6 +2911,9 @@ func runVC2x2Experiment(t *testing.T, cfg vc2x2Config, outDir string) vc2x2Exper
 				drainEffects()
 				if lessonComplete {
 					lessonsCompleted[idx]++
+					if cfg.HolidayAfterDay > 0 && day > cfg.HolidayAfterDay {
+						postHolidayLessons[idx]++
+					}
 					lastSittingPerfect[idx][nextCID] = !sittingHadMiss
 				} else if stoppedUnsup {
 					break
@@ -2537,6 +2935,16 @@ func runVC2x2Experiment(t *testing.T, cfg vc2x2Config, outDir string) vc2x2Exper
 			h.db.Close()
 			h = nil
 			shiftHouseholdDays(t, dbPath, 24*time.Hour)
+			h = openVCHost(t, dbPath)
+			drainEffects()
+		} else if cfg.HolidayAfterDay > 0 && day == cfg.HolidayAfterDay && day < totalDays {
+			gap := cfg.HolidayGapDays
+			if gap <= 0 {
+				gap = 10
+			}
+			h.db.Close()
+			h = nil
+			shiftHouseholdDays(t, dbPath, time.Duration(gap)*24*time.Hour)
 			h = openVCHost(t, dbPath)
 			drainEffects()
 		} else if day < totalDays {
@@ -2641,11 +3049,14 @@ func runVC2x2Experiment(t *testing.T, cfg vc2x2Config, outDir string) vc2x2Exper
 			if strings.Contains(wnext, "Resume the saved check") {
 				nextConsistent = prim == nil
 			} else if prim != nil {
+				pID, _ := prim["id"].(string)
+				pCID, _ := prim["concept_id"].(string)
 				pTitle, _ := prim["concept_title"].(string)
 				pKind, _ := prim["kind"].(string)
 				nextConsistent = (pTitle != "" && strings.Contains(wnext, pTitle)) ||
 					(pKind == "review" && strings.Contains(strings.ToLower(wnext), "review")) ||
-					(pKind == "mastery_check" && strings.Contains(strings.ToLower(wnext), "check"))
+					(pKind == "mastery_check" && strings.Contains(strings.ToLower(wnext), "check")) ||
+					((pID == "graph" || (pCID == "" && pTitle == "")) && (strings.Contains(wnext, "Nothing else is ready right now") || strings.Contains(wnext, "Every approved Grade 4 topic is")))
 			}
 		}
 
@@ -2699,6 +3110,9 @@ func runVC2x2Experiment(t *testing.T, cfg vc2x2Config, outDir string) vc2x2Exper
 			LessonsCompleted:            lessonsCompleted[idx],
 			QuizzesCompleted:            quizzesCompleted[idx],
 			ReviewsCompleted:            reviewsCompleted[idx],
+			PostHolidayLessonsCompleted: postHolidayLessons[idx],
+			PostHolidayReviewsCompleted: postHolidayReviews[idx],
+			CarelessSlipsTriggered:      carelessSlipsTriggered[idx],
 			IndependentChecks:           indChecks[idx],
 			UnseenCorrectIndChecks:      unseenCorrectInd[idx],
 			RepeatedPromptIndChecks:     repeatedPromptInd[idx],
@@ -2864,6 +3278,76 @@ func TestGrade4VirtualClassroomWeek2Retention(t *testing.T) {
 		}
 		b, _ := json.MarshalIndent(res, "", "  ")
 		if err := os.WriteFile(filepath.Join(outDir, "vc_week2_d12.json"), b, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// TestGrade4VirtualClassroomMonth1Certification exercises Month 1 (25 school days),
+// a 10-day simulated holiday/absence interruption (after Day 12 -> 35-day calendar span)
+// and extended course progression across all 4 learner profiles (Advanced, On-level,
+// Developing and Capable-but-Careless) against the unmodified native Mathua engine.
+func TestGrade4VirtualClassroomMonth1Certification(t *testing.T) {
+	outDir := os.Getenv("VIRTUAL_CLASSROOM_MONTH1_OUT")
+	multiDomain := []string{"arith.mult.double", "arith.sub.zeros", "arith.round.thousands", "frac.ops.compare"}
+	cfg := vc2x2Config{
+		Code:                   "M25",
+		Label:                  "Month 1 Longitudinal + 10-Day Holiday (25 school days / 35 calendar days, 4 profiles)",
+		Days:                   25,
+		HolidayAfterDay:        12,
+		HolidayGapDays:         10,
+		IncludeCarelessProfile: true,
+		MaxTasksPerDay:         12,
+		DailyItemBudget:        18,
+		PlacementGoals:         multiDomain,
+	}
+	res := runVC2x2Experiment(t, cfg, outDir)
+	for _, m := range res.Learners {
+		t.Logf("  %s %s | incomplete=%v xp=%d mastered=%d lessons=%d(postHol=%d) quizzes=%d reviews=%d(postHol=%d) indAll=%d unseenOK=%d repeatPrompt=%d slips=%d friction100=%d demoOrRet=%d retained=%d (%v) maxDueDays=%.1f unsup=%d",
+			cfg.Code, m.Alias, m.Incomplete, m.EarnedXP, m.MasteredConceptsCount,
+			m.LessonsCompleted, m.PostHolidayLessonsCompleted, m.QuizzesCompleted,
+			m.ReviewsCompleted, m.PostHolidayReviewsCompleted,
+			m.IndependentChecks, m.UnseenCorrectIndChecks, m.RepeatedPromptIndChecks,
+			m.CarelessSlipsTriggered, m.RepeatAfterPerfectFriction,
+			m.DemonstratedOrRetainedCount, m.RetainedCount, m.ReportedRetained,
+			m.MaxReviewDueDays, m.UnsupportedCount)
+		if m.Incomplete || m.UnsupportedCount > 0 {
+			t.Errorf("%s %s incomplete (unsupported=%d): %q", cfg.Code, m.Alias, m.UnsupportedCount, m.UnsupportedPrompts)
+		}
+		if len(m.Detours) > 0 {
+			t.Errorf("%s %s detours: %v", cfg.Code, m.Alias, m.Detours)
+		}
+		if !m.ReportReopenExactParity || !m.ReportNextConsistent || !m.ReportZeroInflatedStatus {
+			t.Errorf("%s %s report failure: reopenParity=%v nextConsistent=%v zeroInflated=%v",
+				cfg.Code, m.Alias, m.ReportReopenExactParity, m.ReportNextConsistent, m.ReportZeroInflatedStatus)
+		}
+		if m.MaxReviewDueDays > 60.0 {
+			t.Errorf("%s %s review due clock exploded: maxDueDays=%.1f", cfg.Code, m.Alias, m.MaxReviewDueDays)
+		}
+		if m.RetainedCount < 8 || m.DemonstratedOrRetainedCount < 20 {
+			t.Errorf("%s %s insufficient longitudinal retention/demonstration: demo=%d retained=%d",
+				cfg.Code, m.Alias, m.DemonstratedOrRetainedCount, m.RetainedCount)
+		}
+		if m.PostHolidayReviewsCompleted < 5 || m.PostHolidayLessonsCompleted < 15 {
+			t.Errorf("%s %s poor post-holiday recovery: postHolReviews=%d postHolLessons=%d",
+				cfg.Code, m.Alias, m.PostHolidayReviewsCompleted, m.PostHolidayLessonsCompleted)
+		}
+		if m.MasteredConceptsCount < 40 {
+			t.Errorf("%s %s insufficient Month 1 course progression: mastered=%d", cfg.Code, m.Alias, m.MasteredConceptsCount)
+		}
+		if m.Alias == "Learner 1" && m.KnownMaterialItems > 0 {
+			t.Errorf("%s %s wasted items on already-passed placement prerequisites: known=%d", cfg.Code, m.Alias, m.KnownMaterialItems)
+		}
+		if m.Alias == "Learner 4" && (m.CarelessSlipsTriggered < 15 || m.KnownMaterialItems > 0) {
+			t.Errorf("%s %s capable-but-careless check failed: slips=%d known=%d", cfg.Code, m.Alias, m.CarelessSlipsTriggered, m.KnownMaterialItems)
+		}
+	}
+	if outDir != "" {
+		if err := os.MkdirAll(outDir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		b, _ := json.MarshalIndent(res, "", "  ")
+		if err := os.WriteFile(filepath.Join(outDir, "vc_month1_m25.json"), b, 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -3205,6 +3689,136 @@ func TestGrade4VCPureSolveSweepSliceBExhaustive(t *testing.T) {
 					t.Fatalf("%s kp=%d unsupported prompt: %q (expected %q)", tc.cid, kp, q.Question, q.Answer)
 				}
 				res := router.Grade(grader.GradingNumeric, q.Answer, ans)
+				if !res.Correct {
+					t.Fatalf("%s kp=%d mismatch prompt=%q solved=%q expected=%q", tc.cid, kp, q.Question, ans, q.Answer)
+				}
+			}
+		}
+	}
+}
+
+// vc2x2SolveLanternLessonQuizItem solves a Lantern 3-dimension lesson check item
+// strictly from its visible JSON fields (rows, width, prompt, options) without
+// inspecting any server-side answer key.
+func vc2x2SolveLanternLessonQuizItem(lessonObj map[string]any, prompt string, rows, width int) (string, string, []string, bool) {
+	if opts, ok := lessonObj["options"].([]any); ok && len(opts) > 0 {
+		if rows <= 0 || width <= 0 {
+			nums := vcNativeDigitsRe.FindAllString(prompt, -1)
+			if len(nums) >= 2 {
+				a, _ := strconv.Atoi(nums[0])
+				b, _ := strconv.Atoi(nums[1])
+				if a > b {
+					width, rows = a, b
+				} else {
+					rows, width = a, b
+				}
+			}
+		}
+		if rows > 0 && width > 10 {
+			tens := (width / 10) * 10
+			ones := width % 10
+			t1a := fmt.Sprintf("%d × %d", rows, tens)
+			t1b := fmt.Sprintf("%d × %d", tens, rows)
+			t2a := fmt.Sprintf("%d × %d", rows, ones)
+			t2b := fmt.Sprintf("%d × %d", ones, rows)
+			for _, rawOpt := range opts {
+				om, ok := rawOpt.(map[string]any)
+				if !ok {
+					continue
+				}
+				terms, _ := om["terms"].([]any)
+				var counts []string
+				for _, tr := range terms {
+					ts, _ := tr.(string)
+					switch ts {
+					case t1a, t1b:
+						counts = append(counts, strconv.Itoa(rows*tens))
+					case t2a, t2b:
+						counts = append(counts, strconv.Itoa(rows*ones))
+					}
+				}
+				if len(counts) == 2 {
+					id, _ := om["id"].(string)
+					return "", id, counts, true
+				}
+			}
+		}
+		return "", "", nil, false
+	}
+	if rows > 0 && width > 0 {
+		return strconv.Itoa(rows * width), "", nil, true
+	}
+	nums := vcNativeDigitsRe.FindAllString(prompt, -1)
+	if len(nums) >= 2 {
+		a, e1 := strconv.Atoi(nums[0])
+		b, e2 := strconv.Atoi(nums[1])
+		if e1 == nil && e2 == nil {
+			return strconv.Itoa(a * b), "", nil, true
+		}
+	}
+	return "", "", nil, false
+}
+
+func TestGrade4VCPureSolveUpperGrade4Exhaustive(t *testing.T) {
+	t.Setenv("MATHUA_GRADE4", "1")
+	reg := generator.NewRegistry()
+	arithmetic.Register(reg)
+	fractions.Register(reg)
+	geometry.Register(reg)
+	router := grader.NewRouter()
+	cases := []struct {
+		cid string
+		kps []int
+		gt  grader.GradingType
+	}{
+		{"arith.dec.intro", []int{0, 1}, grader.GradingNumeric},
+		{"arith.dec.compare", []int{0, 1, 2}, grader.GradingComparison},
+		{"geo.quad.perimeter", []int{0, 1}, grader.GradingNumeric},
+		{"geo.quad.area", []int{0, 1, 2}, grader.GradingNumeric},
+		{"geo.transform.symmetry", []int{0, 1, 2}, grader.GradingMultipleChoice},
+		{"frac.mixed.convert", []int{0, 1, 2}, grader.GradingNumeric},
+		{"arith.div.remainder", []int{0, 1}, grader.GradingNumeric},
+		{"arith.div.interpret_remainder", []int{0, 1, 2}, grader.GradingNumeric},
+		{"arith.div.partial_quotients", []int{0, 1, 2, 3}, grader.GradingNumeric},
+		{"arith.div.long", []int{0, 1, 2, 4}, grader.GradingNumeric},
+		{"arith.ops.fact_families", []int{0, 1, 2}, grader.GradingNumeric},
+		{"arith.money.change", []int{0, 1, 2}, grader.GradingNumeric},
+	}
+	for _, tc := range cases {
+		for _, kp := range tc.kps {
+			for i := 0; i < 120; i++ {
+				ctx := generator.GeneratorContext{Seed: int64(99000 + kp*1000 + i), Difficulty: 0.45, Grade4: true, KPOrdinal: kp}
+				q, err := reg.GenerateContext(tc.cid, ctx)
+				if err != nil {
+					t.Fatalf("%s kp=%d generate failed: %v", tc.cid, kp, err)
+				}
+				ans, ok := vc2x2PureSolve(tc.cid, q.Question)
+				if !ok {
+					t.Fatalf("%s kp=%d unsupported prompt: %q (expected %q)", tc.cid, kp, q.Question, q.Answer)
+				}
+				gt := tc.gt
+				gradeAns := ans
+				if strings.Contains(q.Question, "\nA)") || strings.Contains(q.Question, "\n\nA)") {
+					gt = grader.GradingMultipleChoice
+					// Map MC letter ("A".."D") to option text when generator stores text as Answer (matching engine.GradeAnswerForQuestion).
+					if len(ans) == 1 && len(q.Answer) > 1 {
+						for _, om := range vcNativeOptionRe.FindAllStringSubmatch(q.Question, -1) {
+							if strings.EqualFold(om[1], ans) {
+								gradeAns = strings.TrimSpace(om[2])
+								break
+							}
+						}
+					}
+				} else if tc.cid == "geo.transform.symmetry" {
+					gt = grader.GradingNumeric
+				}
+				if tc.cid == "arith.div.long" && strings.Contains(q.Answer, " R ") {
+					if !strings.EqualFold(strings.TrimSpace(ans), strings.TrimSpace(q.Answer)) {
+						t.Fatalf("%s kp=%d mismatch prompt=%q solved=%q expected=%q", tc.cid, kp, q.Question, ans, q.Answer)
+					}
+					continue
+				}
+				res := router.Grade(gt, q.Answer, gradeAns)
 				if !res.Correct {
 					t.Fatalf("%s kp=%d mismatch prompt=%q solved=%q expected=%q", tc.cid, kp, q.Question, ans, q.Answer)
 				}

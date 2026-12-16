@@ -452,11 +452,29 @@ func (e *Engine) recommendNext(studentID string, exclude []string, dueCount func
 	}
 
 	effectiveExclude := exclude
+	var placementSkip []string
 	if e.grade4 && concepts.HasGrade4Catalog(e.dag) {
 		offGrade := concepts.Grade4ExcludedIDs(e.dag)
-		effectiveExclude = make([]string, 0, len(exclude)+len(offGrade))
+		remSet := make(map[string]bool, len(remQueue))
+		for _, cid := range remQueue {
+			remSet[cid] = true
+		}
+		// Placement-seeded PRACTICING concepts with Attempts==0 and no active weakness
+		// were cleared by the diagnostic and satisfy their children for reachability.
+		// Keep them out of routine Learn recommendations while unmastered Grade 4
+		// frontier work remains, so fluent learners advance instead of repeating
+		// already-known prerequisites. Diagnostic-failed or demoted concepts that
+		// have been practiced (Attempts>0), have Status=LEARNING, WeaknessScore>=0.2
+		// or sit in remQueue remain immediately eligible.
+		for cid, p := range progress {
+			if p != nil && p.PlacementSeeded && p.Attempts == 0 && p.Status == string(mastery.StatusPracticing) && p.WeaknessScore < 0.2 && !remSet[cid] {
+				placementSkip = append(placementSkip, cid)
+			}
+		}
+		effectiveExclude = make([]string, 0, len(exclude)+len(offGrade)+len(placementSkip))
 		effectiveExclude = append(effectiveExclude, exclude...)
 		effectiveExclude = append(effectiveExclude, offGrade...)
+		effectiveExclude = append(effectiveExclude, placementSkip...)
 		if len(remQueue) > 0 {
 			filtered := make([]string, 0, len(remQueue))
 			for _, cid := range remQueue {
@@ -468,7 +486,7 @@ func (e *Engine) recommendNext(studentID string, exclude []string, dueCount func
 		}
 	}
 
-	return scheduler.New(e.dag).Recommend(scheduler.RecommendInput{
+	req := scheduler.RecommendInput{
 		Snapshots:           snapshots,
 		Now:                 time.Now(),
 		Weakness:            weakness,
@@ -483,7 +501,10 @@ func (e *Engine) recommendNext(studentID string, exclude []string, dueCount func
 		LastConceptID:       lastConceptID,
 		ServedToday:         servedToday,
 		ServedPerDay:        servedPerDayCap,
-	}), nil
+	}
+	// When no eligible non-placement concepts remain, scheduler.Recommend returns its
+	// "graph" sentinel card, which server.studyChoice refines via refineGrade4EndState.
+	return scheduler.New(e.dag).Recommend(req), nil
 }
 
 func daysSinceReview(t *time.Time) float64 {

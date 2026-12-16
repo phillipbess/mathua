@@ -107,14 +107,25 @@ func (s *Server) refineGrade4EndState(id string, primary *scheduler.Recommendati
 		if progress, err := s.eng.GetProgress(id); err == nil {
 			approvedCount := len(concepts.Grade4ReviewedTopics()) + 1
 			masteredInScope := 0
+			placementCleared := 0
 			for cid, p := range progress {
-				if p != nil && concepts.IsGrade4Approved(cid) && mastery.Status(p.Status) == mastery.StatusMastered {
+				if p == nil || !concepts.IsGrade4Approved(cid) {
+					continue
+				}
+				if mastery.Status(p.Status) == mastery.StatusMastered {
 					masteredInScope++
+				} else if p.PlacementSeeded && p.Attempts == 0 && mastery.Status(p.Status) == mastery.StatusPracticing && p.WeaknessScore < 0.2 {
+					placementCleared++
 				}
 			}
 			if masteredInScope >= approvedCount {
 				primary.Badge = "Grade 4 course complete"
 				primary.Detail = "Every approved Grade 4 topic is mastered. Come back when spaced reviews are due."
+				return
+			}
+			if masteredInScope+placementCleared >= approvedCount {
+				primary.Badge = "Grade 4 course complete"
+				primary.Detail = "Every approved Grade 4 topic is cleared. Come back when spaced reviews are due."
 				return
 			}
 		}
