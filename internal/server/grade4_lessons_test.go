@@ -2008,3 +2008,144 @@ func TestGrade4B7A1HoldRepairs(t *testing.T) {
 		t.Fatalf("expected balanced arith.place.tens digit-comparison directions, got tensFirst=%d onesFirst=%d", dirTensFirst, dirOnesFirst)
 	}
 }
+
+func TestGrade4FactorMultipleKP2Integrity(t *testing.T) {
+	reg := generator.NewRegistry()
+	genall.Register(reg)
+
+	numRe := regexp.MustCompile(`\d+`)
+	rankCounts := [4]int{}
+	firstRankCounts := [4]int{}
+	listCount, evenKeyCount, evenDistCount := 0, 0, 0
+	relCount, relProdFirst, relFacFirst := 0, 0, 0
+
+	for i := 0; i < 800; i++ {
+		p, err := reg.GenerateContext("arith.factor.multiple", generator.GeneratorContext{
+			Difficulty: 0.5, Seed: int64(85000 + i), KPOrdinal: 2, Grade4: true,
+		})
+		if err != nil {
+			t.Fatalf("factor.multiple kp2: %v", err)
+		}
+		opts := generator.ChoiceOptions(p.Question)
+		if len(opts) != 4 {
+			t.Fatalf("expected 4 choices, got %d in %q", len(opts), p.Question)
+		}
+		uniqOpts := map[string]bool{}
+		for _, txt := range opts {
+			uniqOpts[strings.TrimSpace(txt)] = true
+		}
+		if len(uniqOpts) != 4 {
+			t.Fatalf("duplicate option texts in %q", p.Question)
+		}
+		stem := generator.QuestionStem(p.Question)
+		if strings.Contains(stem, "ONLY multiples of") {
+			listCount++
+			mStr := numRe.FindString(stem)
+			mVal, _ := strconv.Atoi(mStr)
+			var firsts, lasts []int
+			keyFirst, keyLast, keyHits := -1, -1, 0
+			for _, txt := range opts {
+				if strings.Contains(txt, "-") {
+					t.Fatalf("negative sign in multiple list option %q", txt)
+				}
+				ns := numRe.FindAllString(txt, -1)
+				if len(ns) != 4 {
+					t.Fatalf("expected 4 numbers in list option %q", txt)
+				}
+				vals := [4]int{}
+				for k := 0; k < 4; k++ {
+					vals[k], _ = strconv.Atoi(ns[k])
+				}
+				if !(vals[0] >= 10 && vals[0] < vals[1] && vals[1] < vals[2] && vals[2] < vals[3]) {
+					t.Fatalf("list option not >=10 and strictly ascending: %q", txt)
+				}
+				isEven := (vals[1]-vals[0] == vals[2]-vals[1]) && (vals[2]-vals[1] == vals[3]-vals[2])
+				isKey := strings.EqualFold(strings.TrimSpace(txt), strings.TrimSpace(p.Answer))
+				allDiv := vals[0]%mVal == 0 && vals[1]%mVal == 0 && vals[2]%mVal == 0 && vals[3]%mVal == 0
+				if isKey {
+					keyHits++
+					if !allDiv {
+						t.Fatalf("key list not all multiples of %d: %q", mVal, txt)
+					}
+					keyFirst, keyLast = vals[0], vals[3]
+					if isEven {
+						evenKeyCount++
+					}
+				} else {
+					if allDiv {
+						t.Fatalf("distractor list accidentally all multiples of %d: %q", mVal, txt)
+					}
+					if isEven {
+						evenDistCount++
+					}
+				}
+				firsts = append(firsts, vals[0])
+				lasts = append(lasts, vals[3])
+			}
+			if keyHits != 1 {
+				t.Fatalf("expected exactly 1 key hit, got %d in %q", keyHits, p.Question)
+			}
+			smallerLast := 0
+			for _, v := range lasts {
+				if v < keyLast {
+					smallerLast++
+				}
+			}
+			rankCounts[smallerLast]++
+			smallerFirst := 0
+			for _, v := range firsts {
+				if v < keyFirst {
+					smallerFirst++
+				}
+			}
+			firstRankCounts[smallerFirst]++
+		} else if strings.Contains(stem, "which statement correctly describes") {
+			relCount++
+			stemNums := numRe.FindAllString(stem, -1)
+			if len(stemNums) < 5 {
+				t.Fatalf("unexpected relationship stem: %q", stem)
+			}
+			s3, _ := strconv.Atoi(stemNums[3])
+			s4, _ := strconv.Atoi(stemNums[4])
+			wantOrder := strings.Join([]string{stemNums[3], stemNums[4], stemNums[4], stemNums[3]}, ",")
+			for _, txt := range opts {
+				ons := numRe.FindAllString(txt, -1)
+				if len(ons) != 4 || strings.Join(ons, ",") != wantOrder {
+					t.Fatalf("relationship option broke uniform number order (want %s): %q in %q", wantOrder, txt, p.Question)
+				}
+			}
+			if strings.Contains(strings.ToLower(p.Answer), stemNums[3]+" is a multiple of "+stemNums[4]) {
+				if !(s3 > s4 && s3%s4 == 0) {
+					t.Fatalf("multiple claim mathematically wrong: %q", p.Answer)
+				}
+				relProdFirst++
+			} else if strings.Contains(strings.ToLower(p.Answer), stemNums[3]+" is a factor of "+stemNums[4]) {
+				if !(s3 < s4 && s4%s3 == 0) {
+					t.Fatalf("factor claim mathematically wrong: %q", p.Answer)
+				}
+				relFacFirst++
+			} else {
+				t.Fatalf("unexpected relationship answer: %q", p.Answer)
+			}
+		}
+	}
+	if listCount < 120 {
+		t.Fatalf("expected >= 120 multiple-list draws, got %d", listCount)
+	}
+	for r, cnt := range rankCounts {
+		if cnt < 15 {
+			t.Fatalf("multiple-list key final-value rank %d under-represented: %v", r, rankCounts)
+		}
+	}
+	for r, cnt := range firstRankCounts {
+		if cnt < 15 {
+			t.Fatalf("multiple-list key first-value rank %d under-represented: %v", r, firstRankCounts)
+		}
+	}
+	if evenKeyCount < 15 || evenKeyCount > listCount/2 || evenDistCount < 30 {
+		t.Fatalf("expected both evenly-spaced and unevenly-spaced keys plus evenly-spaced distractors: evenKey=%d evenDist=%d listCount=%d", evenKeyCount, evenDistCount, listCount)
+	}
+	if relCount < 120 || relProdFirst < 35 || relFacFirst < 35 {
+		t.Fatalf("expected balanced relationship order: total=%d prodFirst=%d facFirst=%d", relCount, relProdFirst, relFacFirst)
+	}
+}

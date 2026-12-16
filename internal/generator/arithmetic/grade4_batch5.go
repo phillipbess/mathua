@@ -512,26 +512,178 @@ func grade4FactorMultipleProblem(kp int) generator.Problem {
 			explanation: fmt.Sprintf("%d fits evenly inside %d (%d x %d = %d), so %d is a factor of %d.", ans, n, ans, n/ans, n, ans, n),
 		})
 	case 2:
-		// Which list contains ONLY multiples of m? Four disjoint-shifted 4-number lists
-		// so no option wins by sharing the most numbers with the other options.
+		// Which list contains ONLY multiples of m? Match span, starting window (>= 10),
+		// final-value rank (0..3) and equal-spacing probability (25% on key and each
+		// distractor) so rank, spacing, gap size and digit width carry no blind shortcut.
 		m := 4 + rand.Intn(8) // 4..11
-		base := 2 + rand.Intn(4)
-		c1, c2, c3, c4 := m*base, m*(base+2), m*(base+4), m*(base+6)
-		off1 := 1 + rand.Intn(m-1)
-		off2 := 1 + rand.Intn(m-1)
-		off3 := 1 + rand.Intn(m-1)
-		d1 := fmt.Sprintf("%d, %d, %d, %d", m*(base+1), m*(base+2)+off1, m*(base+5), m*(base+7))
-		d2 := fmt.Sprintf("%d, %d, %d, %d", m*(base+1)+off2, m*(base+3), m*(base+5), m*(base+8))
-		d3 := fmt.Sprintf("%d, %d, %d, %d", m*base, m*(base+3), m*(base+6)+off3, m*(base+7))
+		minFirstK := (10 + m - 1) / m
+		minK4 := minFirstK + 8
+		k4Span := 4
+		if m == 7 {
+			k4Span = 3
+		}
+		k4 := minK4 + rand.Intn(k4Span)
+		pickGapSet := func(end int) [4]int {
+			switch rand.Intn(4) {
+			case 0:
+				return [4]int{end - 6, end - 4, end - 2, end} // evenly spaced (25%)
+			case 1:
+				return [4]int{end - 5, end - 4, end - 2, end}
+			case 2:
+				return [4]int{end - 5, end - 3, end - 2, end}
+			default:
+				return [4]int{end - 6, end - 5, end - 3, end}
+			}
+		}
+		ks := pickGapSet(k4)
+		keyNums := [4]int{m * ks[0], m * ks[1], m * ks[2], m * ks[3]}
+		keySet := map[int]bool{keyNums[0]: true, keyNums[1]: true, keyNums[2]: true, keyNums[3]: true}
+		c4 := keyNums[3]
+
+		// Decide how many distractors end strictly below c4 (0..3) and shuffle which slot is below.
+		rank := rand.Intn(4)
+		below := [3]bool{}
+		for i := 0; i < rank; i++ {
+			below[i] = true
+		}
+		rand.Shuffle(3, func(i, j int) { below[i], below[j] = below[j], below[i] })
+
+		fmtList := func(a [4]int) string {
+			return fmt.Sprintf("%d, %d, %d, %d", a[0], a[1], a[2], a[3])
+		}
+		usedLists := map[string]bool{fmtList(keyNums): true}
+		distFirstCounts := map[int]int{}
+		distLastCounts := map[int]int{}
+		var dStrs [3]string
+
+		buildEvenWrongStep := func(wantBelow bool) ([4]int, bool) {
+			for guard := 0; guard < 80; guard++ {
+				step := 2*m + 1
+				if rand.Intn(2) == 0 {
+					step = 2*m - 1
+				}
+				var last int
+				if wantBelow {
+					last = c4 - 1 - rand.Intn(2*m)
+				} else {
+					last = c4 + 1 + rand.Intn(2*m)
+				}
+				cand := [4]int{last - 3*step, last - 2*step, last - step, last}
+				if cand[0] < 10 {
+					continue
+				}
+				if (cand[0] != keyNums[0] && distFirstCounts[cand[0]] >= 2) ||
+					(cand[3] != keyNums[3] && distLastCounts[cand[3]] >= 2) {
+					continue
+				}
+				allMult := cand[0]%m == 0 && cand[1]%m == 0 && cand[2]%m == 0 && cand[3]%m == 0
+				if !allMult && !usedLists[fmtList(cand)] {
+					return cand, true
+				}
+			}
+			return [4]int{}, false
+		}
+
+		// Unevenly-spaced near-multiple lists (3 multiples + 1 near-miss) using the same
+		// gap templates as the key so span, first-number rank and digit widths align.
+		buildNearList := func(wantBelow bool) [4]int {
+			for guard := 0; guard < 200; guard++ {
+				var endK int
+				if wantBelow {
+					endK = k4 - 1 - rand.Intn(2) // k4-2 .. k4-1
+				} else {
+					endK = k4 + 1 + rand.Intn(2) // k4+1 .. k4+2
+				}
+				picked := pickGapSet(endK)
+				cand := [4]int{m * picked[0], m * picked[1], m * picked[2], m * picked[3]}
+				badIdx := rand.Intn(4)
+				off := 1 + rand.Intn(m-1)
+				if rand.Intn(2) == 0 {
+					cand[badIdx] += off
+				} else {
+					cand[badIdx] -= off
+				}
+				if cand[0] < 10 || !(cand[0] < cand[1] && cand[1] < cand[2] && cand[2] < cand[3]) {
+					continue
+				}
+				if wantBelow && cand[3] >= c4 {
+					continue
+				}
+				if !wantBelow && cand[3] <= c4 {
+					continue
+				}
+				if (cand[0] != keyNums[0] && distFirstCounts[cand[0]] >= 2) ||
+					(cand[3] != keyNums[3] && distLastCounts[cand[3]] >= 2) {
+					continue
+				}
+				shared := 0
+				for _, v := range cand {
+					if keySet[v] {
+						shared++
+					}
+				}
+				if shared > 1 && guard < 140 {
+					continue
+				}
+				if !usedLists[fmtList(cand)] {
+					return cand
+				}
+			}
+			// Deterministic safe fallback respecting wantBelow, cand[0] >= 10 and uniqueness.
+			for shift := 1; shift <= 12; shift++ {
+				var cand [4]int
+				if wantBelow {
+					last := c4 - shift
+					if last%m == 0 {
+						last--
+					}
+					cand = [4]int{last - 6*m, last - 4*m, last - 2*m, last}
+				} else {
+					last := c4 + shift
+					if last%m == 0 {
+						last++
+					}
+					cand = [4]int{last - 6*m, last - 4*m, last - 2*m, last}
+				}
+				if cand[0] >= 10 && !usedLists[fmtList(cand)] &&
+					!(cand[0] != keyNums[0] && distFirstCounts[cand[0]] >= 2) &&
+					!(cand[3] != keyNums[3] && distLastCounts[cand[3]] >= 2) {
+					return cand
+				}
+			}
+			if wantBelow {
+				return [4]int{c4 - 6*m - 1, c4 - 4*m - 1, c4 - 2*m - 1, c4 - 1}
+			}
+			return [4]int{c4 - 6*m + 1, c4 - 4*m + 1, c4 - 2*m + 1, c4 + 1}
+		}
+
+		for di := 0; di <= 2; di++ {
+			if rand.Intn(4) == 0 {
+				if cand, ok := buildEvenWrongStep(below[di]); ok {
+					usedLists[fmtList(cand)] = true
+					distFirstCounts[cand[0]]++
+					distLastCounts[cand[3]]++
+					dStrs[di] = fmtList(cand)
+					continue
+				}
+			}
+			cand := buildNearList(below[di])
+			usedLists[fmtList(cand)] = true
+			distFirstCounts[cand[0]]++
+			distLastCounts[cand[3]]++
+			dStrs[di] = fmtList(cand)
+		}
 		return makeG4ArithChoice(kp, g4ArithChoice{
 			stem:        fmt.Sprintf("Which list contains ONLY multiples of %d?", m),
-			correct:     fmt.Sprintf("%d, %d, %d, %d", c1, c2, c3, c4),
-			distractors: [3]string{d1, d2, d3},
+			correct:     fmtList(keyNums),
+			distractors: dStrs,
 			explanation: fmt.Sprintf("%d = %d x %d, %d = %d x %d, %d = %d x %d and %d = %d x %d. Each other list contains a number not divisible by %d.",
-				c1, m, base, c2, m, base+2, c3, m, base+4, c4, m, base+6, m),
+				keyNums[0], m, ks[0], keyNums[1], m, ks[1], keyNums[2], m, ks[2], keyNums[3], m, ks[3], m),
 		})
 	default:
-		// Balanced factor-vs-multiple relationship statements with matched character counts.
+		// Strict 2x2 factor-vs-multiple relationship grid ({multiple, factor} x {multiple, factor})
+		// holding the exact same number order across all 4 options while flipping stem order 50/50
+		// so neither number-order copying nor largest-first reveals the key without knowing the words.
 		var a, b int
 		for {
 			a = 3 + rand.Intn(7) // 3..9
@@ -541,14 +693,20 @@ func grade4FactorMultipleProblem(kp int) generator.Problem {
 			}
 		}
 		prod := a * b
+		first, second := prod, a
+		correct := fmt.Sprintf("%d is a multiple of %d and %d is a factor of %d", first, second, second, first)
+		d1 := fmt.Sprintf("%d is a factor of %d and %d is a multiple of %d", first, second, second, first)
+		if rand.Intn(2) == 0 {
+			first, second = a, prod
+			correct = fmt.Sprintf("%d is a factor of %d and %d is a multiple of %d", first, second, second, first)
+			d1 = fmt.Sprintf("%d is a multiple of %d and %d is a factor of %d", first, second, second, first)
+		}
+		d2 := fmt.Sprintf("%d is a multiple of %d and %d is a multiple of %d", first, second, second, first)
+		d3 := fmt.Sprintf("%d is a factor of %d and %d is a factor of %d", first, second, second, first)
 		return makeG4ArithChoice(kp, g4ArithChoice{
-			stem:    fmt.Sprintf("Since %d x %d = %d, which statement correctly describes %d and %d?", a, b, prod, prod, a),
-			correct: fmt.Sprintf("%d is a multiple of %d and %d is a factor of %d", prod, a, a, prod),
-			distractors: [3]string{
-				fmt.Sprintf("%d is a multiple of %d and %d is a factor of %d", a, prod, prod, a),
-				fmt.Sprintf("%d is a factor of %d and %d is a multiple of %d", prod, b, b, prod),
-				fmt.Sprintf("%d is a multiple of %d and %d is a factor of %d", a, b, b, a),
-			},
+			stem:        fmt.Sprintf("Since %d x %d = %d, which statement correctly describes %d and %d?", a, b, prod, first, second),
+			correct:     correct,
+			distractors: [3]string{d1, d2, d3},
 			explanation: fmt.Sprintf("Factors divide evenly into a number (%d divides %d), while multiples come from skip-counting (%d = %d x %d is a multiple of %d).", a, prod, prod, a, b, a),
 		})
 	}

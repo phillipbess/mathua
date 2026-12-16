@@ -1395,10 +1395,15 @@ func vc2x2PureSolve(conceptID, rawQuestion string) (string, bool) {
 			}
 		}
 		if m := vc2x2SinceProdRe.FindStringSubmatch(low); m != nil {
-			p, f := m[4], m[5]
-			want := fmt.Sprintf("%s is a multiple of %s and %s is a factor of %s", p, f, f, p)
+			x, y := m[4], m[5]
+			xi, _ := strconv.Atoi(x)
+			yi, _ := strconv.Atoi(y)
+			want := fmt.Sprintf("%s is a multiple of %s and %s is a factor of %s", x, y, y, x)
+			if xi < yi {
+				want = fmt.Sprintf("%s is a factor of %s and %s is a multiple of %s", x, y, y, x)
+			}
 			for _, om := range vcNativeOptionRe.FindAllStringSubmatch(q, -1) {
-				if strings.Contains(strings.ToLower(strings.ReplaceAll(om[2], ",", "")), want) {
+				if strings.EqualFold(strings.TrimSpace(om[2]), want) {
 					return om[1], true
 				}
 			}
