@@ -296,6 +296,51 @@ describe('local learning report', () => {
     expect(html).not.toContain(recent.ask)
   })
 
+  it('localizes topic, quiz and review dates from saved RFC3339 instants in both UI and HTML export', async () => {
+    const { createObjectURL, click } = mockSave()
+    const instant = '2026-12-04T03:12:11Z'
+    const expectedLocalDay = new Date(instant).toLocaleDateString('en-US', {
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric',
+    })
+    const payload = {
+      ...owner,
+      dimensions: [{ ...check, date: '2026-12-04', timestamp: instant }, pending],
+      weekly: {
+        ...recent,
+        retention: {
+          ...recent.retention,
+          latest: { ...recent.retention.latest, date: '2026-12-04', timestamp: instant },
+        },
+      },
+      topics: [
+        {
+          concept_id: 'arith.sub.zeros',
+          title: 'Subtracting across zeros',
+          status: 'demonstrated',
+          independent: 3,
+          correct: 3,
+          recent_streak: 3,
+          practice: 2,
+          placement: 0,
+          date: '2026-12-04',
+          timestamp: instant,
+        },
+      ],
+    }
+    await open(payload)
+    fireEvent.click(screen.getByRole('button', { name: 'Show supporting work' }))
+    expect(screen.getByText(new RegExp(`Subtracting across zeros.*${expectedLocalDay}`))).toBeVisible()
+    expect(screen.getByText(`Quiz · ${expectedLocalDay}`)).toBeVisible()
+    fetchReport.mockResolvedValueOnce(Response.json({ ...payload, decision: { reason: payload.decision.reason, assisted: false } }))
+    fireEvent.click(screen.getByRole('button', { name: 'Download report' }))
+    await waitFor(() => expect(click).toHaveBeenCalledTimes(1))
+    const html = await readBlob(createObjectURL.mock.calls[0][0])
+    expect(html).toContain(`Subtracting across zeros · Demonstrated independently (3 of 3 independent · 2 practice) · ${expectedLocalDay}`)
+    expect(html).toContain(`Quiz · ${expectedLocalDay}`)
+  })
+
   it('never completes an export after the report locks', async () => {
     const { click } = mockSave()
     const view = await open(owner)

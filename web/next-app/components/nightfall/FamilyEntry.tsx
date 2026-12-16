@@ -49,8 +49,17 @@ function describe({ primary, family }: RecommendationRes): Card {
     return {
       label: 'Grade 4 mathematics',
       title: resume ? 'Back to your check' : 'Find your starting point',
-      detail: resume ? 'Pick up your starting check where you left off.' : 'About 16 questions, one at a time. Your answers help us choose what to practice. You can pause anytime.',
+      detail: resume ? 'Pick up your starting check where you left off.' : 'Up to 20 short questions, one at a time. Your answers help us choose what to practice. You can pause anytime.',
       action: resume ? 'Resume' : 'Start the check',
+      href: resume ? href : '/onboard?autostart=1',
+    }
+  }
+  if (resume === 'study') {
+    return {
+      label: 'Welcome back · Lesson',
+      title: family?.title || primary.conceptTitle || 'Your lesson',
+      detail: 'Your place is saved. Carry on where you left off.',
+      action: 'Resume',
       href,
     }
   }

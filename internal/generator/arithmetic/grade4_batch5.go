@@ -939,16 +939,33 @@ func grade4DoublingHalvingProblem(kp int) generator.Problem {
 		evenF, fiveF := p.evenF, p.fiveF
 		h, d := evenF/2, fiveF*2
 		prod := evenF * fiveF
+		flipOrder := p.idx%2 == 1
+		// Build a 2x2 factor-symmetric option set {h, 2*evenF} x {d, fiveF} and
+		// alternate factor order across half the items so hiding the stem reveals
+		// zero positional, frequency or min/max cue while each distractor reflects
+		// a real doubling/halving misconception.
+		stemA, stemB := evenF, fiveF
+		cA, cB := h, d
+		d1A, d1B := evenF*2, d
+		d2A, d2B := h, fiveF
+		d3A, d3B := evenF*2, fiveF
+		if flipOrder {
+			stemA, stemB = fiveF, evenF
+			cA, cB = d, h
+			d1A, d1B = d, evenF*2
+			d2A, d2B = fiveF, h
+			d3A, d3B = fiveF, evenF*2
+		}
 		item := g4ArithChoice{
-			stem:    fmt.Sprintf("Which expression has the exact same product as %d x %d by halving one factor and doubling the other?", evenF, fiveF),
-			correct: fmt.Sprintf("%d x %d", h, d),
+			stem:    fmt.Sprintf("Which expression has the exact same product as %d x %d by halving one factor and doubling the other?", stemA, stemB),
+			correct: fmt.Sprintf("%d x %d", cA, cB),
 			distractors: [3]string{
-				fmt.Sprintf("%d x %d", evenF*2, d),
-				fmt.Sprintf("%d x %d", h, fiveF/2),
-				fmt.Sprintf("%d x %d", evenF-2, fiveF+2),
+				fmt.Sprintf("%d x %d", d1A, d1B),
+				fmt.Sprintf("%d x %d", d2A, d2B),
+				fmt.Sprintf("%d x %d", d3A, d3B),
 			},
-			explanation: fmt.Sprintf("Halving %d gives %d and doubling %d gives %d, keeping the product identical: %d x %d = %d x %d = %d. Doubling both (%d x %d) makes it four times as large.",
-				evenF, h, fiveF, d, evenF, fiveF, h, d, prod, evenF*2, d),
+			explanation: fmt.Sprintf("Halving %d gives %d and doubling %d gives %d, keeping the product identical: %d x %d = %d x %d = %d. Halving only one factor (%d x %d) cuts the product in half, while doubling both (%d x %d) makes it four times as large.",
+				evenF, h, fiveF, d, stemA, stemB, cA, cB, prod, d2A, d2B, d1A, d1B),
 		}
 		return makeG4ArithChoice(kp, item)
 	}

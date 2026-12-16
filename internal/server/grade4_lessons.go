@@ -22,6 +22,7 @@ type reviewedTopicSummary struct {
 	Practice     int    `json:"practice"`
 	Placement    int    `json:"placement"`
 	Date         string `json:"date,omitempty"`
+	Timestamp    string `json:"timestamp,omitempty"`
 }
 
 var grade4ReviewedTopicOrder = func() []struct {
@@ -154,6 +155,7 @@ func grade4TopicCoverage(history []storage.AttemptEntry, now time.Time) []review
 			latest := indep[len(indep)-1].entry
 			if !latest.Timestamp.IsZero() {
 				row.Date = latest.Timestamp.UTC().Format(time.DateOnly)
+				row.Timestamp = latest.Timestamp.UTC().Format(time.RFC3339)
 			}
 			// Measure only the unbroken trailing streak after any miss.
 			// Same-day recovery, repeated items, unrecorded prompts, pre-practice-miss
@@ -216,11 +218,13 @@ func grade4TopicCoverage(history []storage.AttemptEntry, now time.Time) []review
 			row.Status = "practiced"
 			if !latestAny.IsZero() {
 				row.Date = latestAny.UTC().Format(time.DateOnly)
+				row.Timestamp = latestAny.UTC().Format(time.RFC3339)
 			}
 		} else if row.Placement > 0 {
 			row.Status = "placement"
 			if !latestAny.IsZero() {
 				row.Date = latestAny.UTC().Format(time.DateOnly)
+				row.Timestamp = latestAny.UTC().Format(time.RFC3339)
 			}
 		}
 		out = append(out, row)
@@ -265,14 +269,15 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 		DiagramMaxHeight: 410,
 		KPs: []grade4LessonKP{
 			{
-				Label:   "Add four-digit numbers by place value",
-				Section: "Add four-digit numbers by place value",
+				Label:       "Add four-digit numbers by place value",
+				Section:     "Add four-digit numbers by place value",
+				ThinkPrompt: "Before adding 2,648 + 1,527, will the total sit closer to 3,000 or 4,000? Look at the ones (8 + 7) and hundreds (6 + 5) — which columns will need a trade?",
 				Subgoals: []string{
 					"Line up ones, tens, hundreds and thousands",
 					"Trade 10 of any place for 1 of the next place to the left",
 					"Check that the sum is close to a quick estimate",
 				},
-				WorkedExample: "The Counting House logs 2,648 brass pins in the morning and 1,527 more in the afternoon. How many brass pins are there altogether?\n\nLine up the places and add from right to left:\n- **Ones:** $8 + 7 = 15$. Write $5$ ones and trade $10$ ones for $1$ ten.\n- **Tens:** $4 + 2 + 1 = 7$ tens ($70$). No trade needed.\n- **Hundreds:** $6 + 5 = 11$ hundreds. Write $1$ hundred and trade $10$ hundreds for $1$ thousand.\n- **Thousands:** $2 + 1 + 1 = 4$ thousands ($4{,}000$). If you have $11$ thousands, trade $10$ for $1$ ten-thousand and keep $1$ thousand.\n\nSo $2{,}648 + 1{,}527 = 4{,}175$ brass pins.\n\n**Quick check:** $2{,}600 + 1{,}500 = 4{,}100$, which is close to $4{,}175$.",
+				WorkedExample: "Follow the place-value chart above for **$2{,}648 + 1{,}527$** from right to left:\n- **Ones:** $8 + 7 = 15$. Write $5$ and trade $10$ ones for $1$ ten.\n- **Tens:** $4 + 2 + 1 = 7$ tens. No trade needed.\n- **Hundreds:** $6 + 5 = 11$. Write $1$ and trade $10$ hundreds for $1$ thousand.\n- **Thousands:** $2 + 1 + 1 = 4$ thousands.\n\nTotal: **$2{,}648 + 1{,}527 = 4{,}175$**.\n\n**Quick check:** $2{,}600 + 1{,}500 = 4{,}100$, right next to $4{,}175$.",
 				Assets:        []lessons.Asset{},
 			},
 			{
@@ -842,7 +847,7 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 					"Divide a three-digit number by one digit using place-value chunks and estimate how many digits the answer will have",
 					"Record 0 in any place value that is too small to make a full chunk",
 				},
-				WorkedExample: "The diagram shows how place-value chunking breaks **$2{,}418 \\div 6$** into $400$ groups ($2{,}400$), $0$ tens and $3$ ones ($18$) to reach **$403$**. Use that exact same place-value chunking on three-digit numbers:\n\n1. **All nonzero digits ($536 \\div 4$):** $100 \\times 4 = 400$, so the quotient is above $100$ (near $130$, not $13$!).\n   - Hundreds: $100$ groups of $4$ ($400$), leaving $536 - 400 = 136$.\n   - Tens: $30$ groups of $4$ ($120$), leaving $136 - 120 = 16$.\n   - Ones: $4$ groups of $4$ ($16$), leaving $0$.\n   - Combine: $100 + 30 + 4 = \\mathbf{134}$ (check: $134 \\times 4 = 536$).\n\n2. **Zero in the quotient ($428 \\div 4$):**\n   - Hundreds: $100$ groups of $4$ ($400$), leaving $28$.\n   - Tens: $28$ is smaller than $10 \\times 4 = 40$, so there are **$0$ tens**!\n   - Ones: $7$ groups of $4$ ($28$), leaving $0$.\n   - Combine: $100 + 0 + 7 = \\mathbf{107}$ (watch out: dropping the $0$ gives $17$, and $17 \\times 4 = 68$, not $428$!).",
+				WorkedExample: "The diagram shows how place-value chunking solves **$2{,}418 \\div 6 = 403$** by breaking it into $400$ groups ($2{,}400$), $0$ tens and $3$ ones ($18$). Use that exact same place-value chunking on three-digit numbers:\n\n1. **All nonzero digits ($536 \\div 4$):** $100 \\times 4 = 400$, so the quotient is above $100$ (near $130$, not $13$!).\n   - Hundreds: $100$ groups of $4$ ($400$), leaving $536 - 400 = 136$.\n   - Tens: $30$ groups of $4$ ($120$), leaving $136 - 120 = 16$.\n   - Ones: $4$ groups of $4$ ($16$), leaving $0$.\n   - Combine: $100 + 30 + 4 = \\mathbf{134}$ (check: $134 \\times 4 = 536$).\n\n2. **Zero in the quotient ($428 \\div 4$):**\n   - Hundreds: $100$ groups of $4$ ($400$), leaving $28$.\n   - Tens: $28$ is smaller than $10 \\times 4 = 40$, so there are **$0$ tens**!\n   - Ones: $7$ groups of $4$ ($28$), leaving $0$.\n   - Combine: $100 + 0 + 7 = \\mathbf{107}$ (watch out: dropping the $0$ gives $17$, and $17 \\times 4 = 68$, not $428$!).",
 				Assets: []lessons.Asset{},
 			},
 			{

@@ -6,14 +6,25 @@ type GeoFigure =
   | { kind: 'regular'; sides: number }
   | { kind: 'rectangle'; showRightAngles?: boolean }
   | { kind: 'square'; rotated?: boolean; showMarks?: boolean }
-  | { kind: 'rhombus'; showMarks?: boolean }
-  | { kind: 'parallelogram'; showMarks?: boolean }
-  | { kind: 'isosceles_trapezoid' }
+  | { kind: 'rhombus'; acuteDeg?: number; showMarks?: boolean }
+  | { kind: 'parallelogram'; longSide?: number; shortSide?: number; acuteDeg?: number; showMarks?: boolean }
+  | { kind: 'isosceles_trapezoid'; top?: number; bot?: number; leg?: number }
   | { kind: 'trapezoid'; showParallel?: boolean }
-  | { kind: 'isosceles_triangle' }
+  | { kind: 'isosceles_triangle'; leg?: number; base?: number }
   | { kind: 'scalene_triangle' }
   | { kind: 'kite' }
   | { kind: 'letter'; ch: string }
+
+function parseAcuteAngle(stem: string): number | undefined {
+  // Matches "angles of 60, 120, 60 and 120 degrees" or "angles of 55 and 125 degrees" or "angles 70 and 110 degrees"
+  const m = stem.match(/angles(?:\s+of)?\s+(\d+)\s*(?:,|and)\s*(\d+)/i)
+  if (!m) return undefined
+  const a = Number(m[1])
+  const b = Number(m[2])
+  const acute = Math.min(a, b)
+  if (Number.isFinite(acute) && acute >= 25 && acute < 90) return acute
+  return undefined
+}
 
 function parseSymmetryFigure(question: string): GeoFigure | null {
   const stem = question.split(/\n/)[0] || question
@@ -37,15 +48,40 @@ function parseSymmetryFigure(question: string): GeoFigure | null {
   if (low.includes('regular dodecagon')) return { kind: 'regular', sides: 12 }
 
   // Quadrilaterals & triangles (order matters: check parallelogram/neither before rectangle/rhombus)
-  if (low.includes('parallelogram')) return { kind: 'parallelogram' }
-  if (low.includes('isosceles trapezoid')) return { kind: 'isosceles_trapezoid' }
+  if (low.includes('parallelogram')) {
+    const sides = stem.match(/(\d+)\s*(?:cm|m),\s*(\d+)\s*(?:cm|m)/i)
+    const s1 = sides ? Number(sides[1]) : undefined
+    const s2 = sides ? Number(sides[2]) : undefined
+    return {
+      kind: 'parallelogram',
+      longSide: s1 && s2 ? Math.max(s1, s2) : undefined,
+      shortSide: s1 && s2 ? Math.min(s1, s2) : undefined,
+      acuteDeg: parseAcuteAngle(stem),
+    }
+  }
+  if (low.includes('isosceles trapezoid')) {
+    const trap = stem.match(/bases\s+(\d+)\s*cm\s+and\s+(\d+)\s*cm\s+and\s+two\s+equal\s+(\d+)\s*cm\s+legs/i)
+    if (trap) {
+      return { kind: 'isosceles_trapezoid', top: Number(trap[1]), bot: Number(trap[2]), leg: Number(trap[3]) }
+    }
+    return { kind: 'isosceles_trapezoid' }
+  }
   if (low.includes('trapezoid')) return { kind: 'trapezoid' }
   if (low.includes('kite')) return { kind: 'kite' }
   if (low.includes('scalene triangle')) return { kind: 'scalene_triangle' }
   if (low.includes('isosceles triangle') || low.includes('exactly two equal sides')) {
+    const tri = stem.match(/(\d+)\s*cm,\s*(\d+)\s*cm\s+and\s+(\d+)\s*cm/i)
+    if (tri) {
+      const a = Number(tri[1])
+      const b = Number(tri[2])
+      const c = Number(tri[3])
+      if (a === b) return { kind: 'isosceles_triangle', leg: a, base: c }
+      if (a === c) return { kind: 'isosceles_triangle', leg: a, base: b }
+      if (b === c) return { kind: 'isosceles_triangle', leg: b, base: a }
+    }
     return { kind: 'isosceles_triangle' }
   }
-  if (low.includes('rhombus')) return { kind: 'rhombus' }
+  if (low.includes('rhombus')) return { kind: 'rhombus', acuteDeg: parseAcuteAngle(stem) }
   if (low.includes('rectangle')) return { kind: 'rectangle' }
   if (low.includes('square') && !low.includes('non-square')) return { kind: 'square' }
   return null
@@ -74,15 +110,129 @@ function parseQuadFigure(question: string): GeoFigure | null {
     return { kind: 'square', showMarks: true }
   }
   if ((low.includes('four equal') || low.includes('4 equal')) && (low.includes('no right') || low.includes('slanted') || low.includes('60') || low.includes('70'))) {
-    return { kind: 'rhombus', showMarks: true }
+    return { kind: 'rhombus', acuteDeg: parseAcuteAngle(stem), showMarks: true }
   }
   if ((low.includes('four right') || low.includes('4 right') || low.includes('90-degree')) && !low.includes('equal sides')) {
     return { kind: 'rectangle', showRightAngles: true }
   }
   if (low.includes('two pairs of parallel') && (low.includes('no right') || low.includes('not equal') || low.includes('slanted') || low.includes('different'))) {
-    return { kind: 'parallelogram', showMarks: true }
+    const sides = stem.match(/(\d+)\s*(?:cm|m),\s*(\d+)\s*(?:cm|m)/i)
+    const s1 = sides ? Number(sides[1]) : undefined
+    const s2 = sides ? Number(sides[2]) : undefined
+    return {
+      kind: 'parallelogram',
+      longSide: s1 && s2 ? Math.max(s1, s2) : undefined,
+      shortSide: s1 && s2 ? Math.min(s1, s2) : undefined,
+      acuteDeg: parseAcuteAngle(stem),
+      showMarks: true,
+    }
   }
   return null
+}
+
+function fmtPt(x: number, y: number): string {
+  return `${x.toFixed(1)},${y.toFixed(1)}`
+}
+
+function buildRhombusGeometry(acuteDeg = 60) {
+  const rad = (acuteDeg * Math.PI) / 180
+  const halfRad = rad / 2
+  const side = Math.min(96 / Math.cos(halfRad), 60 / Math.sin(halfRad))
+  const rx = side * Math.cos(halfRad)
+  const ry = side * Math.sin(halfRad)
+  const cx = 140
+  const cy = 90
+  const verts: Array<[number, number]> = [
+    [cx, cy - ry],
+    [cx + rx, cy],
+    [cx, cy + ry],
+    [cx - rx, cy],
+  ]
+  const ticks = verts.map((a, i) => {
+    const b = verts[(i + 1) % 4]
+    const mx = (a[0] + b[0]) / 2
+    const my = (a[1] + b[1]) / 2
+    const dx = b[0] - a[0]
+    const dy = b[1] - a[1]
+    const len = Math.hypot(dx, dy) || 1
+    const nx = (-dy / len) * 6
+    const ny = (dx / len) * 6
+    return { x1: mx - nx, y1: my - ny, x2: mx + nx, y2: my + ny }
+  })
+  return {
+    points: verts.map(([x, y]) => fmtPt(x, y)).join(' '),
+    ticks,
+  }
+}
+
+function buildParallelogramGeometry(longSide = 8, shortSide = 5, acuteDeg = 65) {
+  const rad = (acuteDeg * Math.PI) / 180
+  const dx = shortSide * Math.cos(rad)
+  const dy = shortSide * Math.sin(rad)
+  const totalW = longSide + dx
+  const scale = Math.min(184 / totalW, 96 / dy)
+  const wDraw = longSide * scale
+  const dxDraw = dx * scale
+  const hDraw = dy * scale
+  const x0 = 140 - (wDraw + dxDraw) / 2
+  const yTop = 90 - hDraw / 2
+  const yBot = 90 + hDraw / 2
+  const verts: Array<[number, number]> = [
+    [x0 + dxDraw, yTop],
+    [x0 + dxDraw + wDraw, yTop],
+    [x0 + wDraw, yBot],
+    [x0, yBot],
+  ]
+  return {
+    points: verts.map(([x, y]) => fmtPt(x, y)).join(' '),
+    verts,
+  }
+}
+
+function buildIsoscelesTriangleGeometry(leg?: number, base?: number) {
+  const hasDims = leg !== undefined && base !== undefined && leg > 0 && base > 0 && 2 * leg > base
+  const s = hasDims ? leg : 10
+  const b = hasDims ? base : 7
+  const h = Math.sqrt(s * s - (b / 2) * (b / 2))
+  const scale = Math.min(200 / b, 124 / h)
+  const halfW = (b * scale) / 2
+  const drawH = h * scale
+  const cx = 140
+  const yTop = 90 - drawH / 2
+  const yBot = 90 + drawH / 2
+  const points = [
+    fmtPt(cx, yTop),
+    fmtPt(cx + halfW, yBot),
+    fmtPt(cx - halfW, yBot),
+  ].join(' ')
+  const apexSqDiff = b * b - 2 * s * s
+  const apexKind = apexSqDiff > 0 ? 'obtuse' : apexSqDiff === 0 ? 'right' : 'acute'
+  const baseRel = b > s ? 'wider' : 'narrower'
+  const ariaLabel = hasDims
+    ? `Triangle with two equal ${s} cm sides and a ${baseRel} ${b} cm base (${apexKind} top angle)`
+    : 'Triangle with two equal sides'
+  return { points, ariaLabel }
+}
+
+function buildIsoscelesTrapezoidPoints(top = 6, bot = 12, leg = 6): string {
+  const halfDiff = (bot - top) / 2
+  if (top <= 0 || bot <= top || leg <= halfDiff) {
+    return '94,44 186,44 222,136 58,136'
+  }
+  const h = Math.sqrt(leg * leg - halfDiff * halfDiff)
+  const scale = Math.min(184 / bot, 108 / h)
+  const halfTop = (top * scale) / 2
+  const halfBot = (bot * scale) / 2
+  const drawH = h * scale
+  const cx = 140
+  const yTop = 90 - drawH / 2
+  const yBot = 90 + drawH / 2
+  return [
+    fmtPt(cx - halfTop, yTop),
+    fmtPt(cx + halfTop, yTop),
+    fmtPt(cx + halfBot, yBot),
+    fmtPt(cx - halfBot, yBot),
+  ].join(' ')
 }
 
 function regularPolygonPoints(n: number, cx: number, cy: number, r: number): string {
@@ -271,48 +421,69 @@ export default function GeoShapeVisual({
       )
       ariaLabel = figure.rotated ? 'Tilted four-sided figure with equal sides and right-angle marks' : 'Four-sided figure with equal sides and right corners'
       break
-    case 'rhombus':
+    case 'rhombus': {
+      const acute = figure.acuteDeg ?? 60
+      const geom = buildRhombusGeometry(acute)
       shapeEl = (
         <g>
-          <polygon points="140,30 218,90 140,150 62,90" fill={fill} stroke={stroke} strokeWidth={3} strokeLinejoin="round" />
+          <polygon points={geom.points} fill={fill} stroke={stroke} strokeWidth={3} strokeLinejoin="round" />
           {figure.showMarks && (
             <g stroke={mark} strokeWidth={2}>
-              <line x1="97" y1="54" x2="105" y2="66" />
-              <line x1="183" y1="54" x2="175" y2="66" />
-              <line x1="97" y1="126" x2="105" y2="114" />
-              <line x1="183" y1="126" x2="175" y2="114" />
+              {geom.ticks.map((tk, idx) => (
+                <line key={idx} x1={tk.x1.toFixed(1)} y1={tk.y1.toFixed(1)} x2={tk.x2.toFixed(1)} y2={tk.y2.toFixed(1)} />
+              ))}
             </g>
           )}
         </g>
       )
-      ariaLabel = 'Slanted four-sided figure with four equal sides'
+      ariaLabel = `Slanted four-sided figure with four equal sides and ${acute}-degree and ${180 - acute}-degree angles`
       break
-    case 'parallelogram':
+    }
+    case 'parallelogram': {
+      const geom = buildParallelogramGeometry(figure.longSide, figure.shortSide, figure.acuteDeg)
+      const [tl, tr, br, bl] = geom.verts
+      const topMidX = (tl[0] + tr[0]) / 2
+      const botMidX = (bl[0] + br[0]) / 2
+      const leftMid = [(tl[0] + bl[0]) / 2, (tl[1] + bl[1]) / 2]
+      const rightMid = [(tr[0] + br[0]) / 2, (tr[1] + br[1]) / 2]
+      const angleRad = Math.atan2(tl[1] - bl[1], tl[0] - bl[0])
+      const chevron = (mx: number, my: number, dirRad: number, offset = 0) => {
+        const cx = mx + Math.cos(dirRad) * offset
+        const cy = my + Math.sin(dirRad) * offset
+        const back = 7
+        const spread = 0.65
+        const x1 = cx - back * Math.cos(dirRad - spread)
+        const y1 = cy - back * Math.sin(dirRad - spread)
+        const x2 = cx - back * Math.cos(dirRad + spread)
+        const y2 = cy - back * Math.sin(dirRad + spread)
+        return `M ${x1.toFixed(1)} ${y1.toFixed(1)} L ${cx.toFixed(1)} ${cy.toFixed(1)} L ${x2.toFixed(1)} ${y2.toFixed(1)}`
+      }
       shapeEl = (
         <g>
-          <polygon points="84,46 226,46 196,134 54,134" fill={fill} stroke={stroke} strokeWidth={3} strokeLinejoin="round" />
+          <polygon points={geom.points} fill={fill} stroke={stroke} strokeWidth={3} strokeLinejoin="round" />
           {figure.showMarks && (
             <g fill="none" stroke={mark} strokeWidth={2}>
-              {/* Single arrows on horizontal parallel pair */}
-              <path d="M 150 40 L 158 46 L 150 52" />
-              <path d="M 120 128 L 128 134 L 120 140" />
-              {/* Double arrows on slanted parallel pair */}
-              <path d="M 65 86 L 71 80 L 75 88" />
-              <path d="M 62 95 L 68 89 L 72 97" />
-              <path d="M 207 86 L 213 80 L 217 88" />
-              <path d="M 204 95 L 210 89 L 214 97" />
+              <path d={chevron(topMidX + 4, tl[1], 0)} />
+              <path d={chevron(botMidX + 4, bl[1], 0)} />
+              <path d={chevron(leftMid[0], leftMid[1], angleRad, -4)} />
+              <path d={chevron(leftMid[0], leftMid[1], angleRad, 4)} />
+              <path d={chevron(rightMid[0], rightMid[1], angleRad, -4)} />
+              <path d={chevron(rightMid[0], rightMid[1], angleRad, 4)} />
             </g>
           )}
         </g>
       )
       ariaLabel = 'Slanted four-sided figure with two pairs of parallel opposite sides of different lengths'
       break
-    case 'isosceles_trapezoid':
+    }
+    case 'isosceles_trapezoid': {
+      const pts = buildIsoscelesTrapezoidPoints(figure.top, figure.bot, figure.leg)
       shapeEl = (
-        <polygon points="94,44 186,44 222,136 58,136" fill={fill} stroke={stroke} strokeWidth={3} strokeLinejoin="round" />
+        <polygon points={pts} fill={fill} stroke={stroke} strokeWidth={3} strokeLinejoin="round" />
       )
       ariaLabel = 'Four-sided figure with two parallel horizontal bases and two equal slanted legs'
       break
+    }
     case 'trapezoid':
       shapeEl = (
         <g>
@@ -327,12 +498,14 @@ export default function GeoShapeVisual({
       )
       ariaLabel = 'Four-sided figure with one pair of parallel horizontal sides'
       break
-    case 'isosceles_triangle':
+    case 'isosceles_triangle': {
+      const tri = buildIsoscelesTriangleGeometry(figure.leg, figure.base)
       shapeEl = (
-        <polygon points="140,24 188,150 92,150" fill={fill} stroke={stroke} strokeWidth={3} strokeLinejoin="round" />
+        <polygon points={tri.points} fill={fill} stroke={stroke} strokeWidth={3} strokeLinejoin="round" />
       )
-      ariaLabel = 'Triangle with two equal slanted sides and a narrower base'
+      ariaLabel = tri.ariaLabel
       break
+    }
     case 'scalene_triangle':
       shapeEl = (
         <polygon points="104,34 222,140 58,140" fill={fill} stroke={stroke} strokeWidth={3} strokeLinejoin="round" />

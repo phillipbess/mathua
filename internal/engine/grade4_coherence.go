@@ -24,6 +24,7 @@ var (
 	g4ProtractorTagRe    = regexp.MustCompile(`\[protractor:(\d+),(\d+)\]`)
 	g4SketchAngleRe      = regexp.MustCompile(`(?i)sketch an angle of (\d+) degrees`)
 	g4AddPairRe          = regexp.MustCompile(`(\d+)\s*\+\s*(\d+)`)
+	g4AddCommaPairRe     = regexp.MustCompile(`([\d,]+)\s*\+\s*([\d,]+)`)
 	g4MultPairRe         = regexp.MustCompile(`([\d,]+)\s*(?:x|×|\\times)\s*([\d,]+)`)
 	g4InterpNumsRe       = regexp.MustCompile(`(\d+)`)
 	g4CommaNumsRe        = regexp.MustCompile(`\d+(?:,\d{3})*`)
@@ -335,7 +336,11 @@ func (e *Engine) grade4GradeAnswer(conceptID, question, expectedAnswer, userAnsw
 		"arith.word.comparison", "arith.word.multi_step", "prealg.func.rule",
 		"prealg.measure.convert", "frac.basics.parts", "geo.basic.angle_measure",
 		"geo.quad.perimeter", "geo.quad.area", "geo.transform.symmetry":
-		if g4ArithOpRe.MatchString(g4CleanMath(ans)) {
+		cleaned := g4CleanMath(ans)
+		if strings.HasPrefix(cleaned, "+") && len(cleaned) > 1 && g4IsASCIIByteDigit(cleaned[1]) {
+			cleaned = cleaned[1:]
+		}
+		if g4ArithOpRe.MatchString(cleaned) {
 			fb := "Finish the calculation to write one single number."
 			if conceptID == "arith.div.long" && strings.Contains(exp, " R ") {
 				fb = "Finish the calculation to write the quotient and remainder using the letter R."
@@ -1398,6 +1403,61 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 		default:
 			return ""
 		}
+
+	case "arith.add.four_digit":
+		lowQ := strings.ToLower(question)
+		if strings.Contains(lowQ, "columns need a trade") || strings.Contains(lowQ, "how many columns") || strings.Contains(lowQ, "columns require") {
+			return "Check ones, tens and hundreds from right to left — remember to add any traded 1 into the very next column."
+		}
+		sub, err := strconv.Atoi(strings.ReplaceAll(trimmedAns, ",", ""))
+		exp, errE := strconv.Atoi(strings.ReplaceAll(strings.TrimSpace(expected), ",", ""))
+		if err == nil && errE == nil && sub != exp {
+			var a, b int
+			if m := g4AddCommaPairRe.FindStringSubmatch(question); m != nil {
+				a, _ = strconv.Atoi(strings.ReplaceAll(m[1], ",", ""))
+				b, _ = strconv.Atoi(strings.ReplaceAll(m[2], ",", ""))
+			}
+			if a > 0 && b > 0 && a+b == exp {
+				placeNames := []string{"ones", "tens", "hundreds", "thousands", "ten-thousands"}
+				nextPlace := []string{"ten", "hundred", "thousand", "ten-thousand", "hundred-thousand"}
+				carry := 0
+				pa, pb, pe, ps := a, b, exp, sub
+				for col := 0; col < 5; col++ {
+					da, db := pa%10, pb%10
+					de, ds := pe%10, ps%10
+					colSum := da + db + carry
+					if ds != de {
+						if col == 4 && da == 0 && db == 0 && carry == 1 {
+							return "Check the ten-thousands place: the thousands traded 1 ten-thousand."
+						}
+						if carry == 1 && (da+db)%10 == ds {
+							if colSum >= 10 {
+								return fmt.Sprintf("Check the %s column: the %s traded 1, so add %d + %d + 1 = %d (write %d and trade 1 %s).",
+									placeNames[col], placeNames[col-1], da, db, colSum, colSum%10, nextPlace[col])
+							}
+							return fmt.Sprintf("Check the %s column: the %s traded 1, so add %d + %d + 1 = %d.",
+								placeNames[col], placeNames[col-1], da, db, colSum)
+						}
+						if colSum >= 10 {
+							if carry == 1 {
+								return fmt.Sprintf("Check the %s column: %d + %d + 1 traded makes %d (write %d and trade 1 %s).",
+									placeNames[col], da, db, colSum, colSum%10, nextPlace[col])
+							}
+							return fmt.Sprintf("Check the %s column: %d + %d = %d (write %d and trade 1 %s).",
+								placeNames[col], da, db, colSum, colSum%10, nextPlace[col])
+						}
+						if carry == 1 {
+							return fmt.Sprintf("Check the %s column including the traded 1 from the %s: %d + %d + 1 = %d.",
+								placeNames[col], placeNames[col-1], da, db, colSum)
+						}
+						return fmt.Sprintf("Check the %s column: %d + %d = %d.", placeNames[col], da, db, colSum)
+					}
+					carry = colSum / 10
+					pa, pb, pe, ps = pa/10, pb/10, pe/10, ps/10
+				}
+			}
+		}
+		return ""
 
 	case "arith.add.triple":
 		sub, err := strconv.Atoi(trimmedAns)

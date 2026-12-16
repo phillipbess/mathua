@@ -20,6 +20,7 @@ type lanternDimensionNote struct {
 	Corrections int                   `json:"corrections"`
 	Question    string                `json:"question,omitempty"`
 	Date        string                `json:"date,omitempty"`
+	Timestamp   string                `json:"timestamp,omitempty"`
 	First       string                `json:"first,omitempty"`
 }
 
@@ -69,6 +70,7 @@ func lanternNotesAt(history []storage.AttemptEntry, seen []lanternExposure, now 
 			note.First = latest.Answer
 			if !latest.Timestamp.IsZero() {
 				note.Date = latest.Timestamp.UTC().Format(time.DateOnly)
+				note.Timestamp = latest.Timestamp.UTC().Format(time.RFC3339)
 			}
 			note.Status = "missed"
 			if latest.Correct {

@@ -15,6 +15,7 @@ import (
 
 	"github.com/chuma-beep/mathua/internal/concepts"
 	"github.com/chuma-beep/mathua/internal/diagnostic"
+	"github.com/chuma-beep/mathua/internal/engine"
 	"github.com/chuma-beep/mathua/internal/generator"
 	genall "github.com/chuma-beep/mathua/internal/generator/all"
 	"github.com/chuma-beep/mathua/internal/generator/fractions"
@@ -1710,5 +1711,150 @@ func TestGrade4NarrowAnswerGuardAndExpandedPools(t *testing.T) {
 		if len(seen) < tc.minUniq {
 			t.Errorf("%s KP %d distinct stems = %d, want >= %d", tc.cid, tc.kp, len(seen), tc.minUniq)
 		}
+	}
+}
+
+func TestGrade4HoldRepairsAndFourDigitDiagnosis(t *testing.T) {
+	reg := generator.NewRegistry()
+	genall.Register(reg)
+
+	// 1. Doubling and halving KP 1 must have exact 2x2 factor symmetry so hiding
+	// the stem leaks zero positional or frequency cues across all 62 eligible pairs.
+	pairRe := regexp.MustCompile(`^(\d+)\s*x\s*(\d+)$`)
+	seenDH := map[string]bool{}
+	for i := 0; i < 600; i++ {
+		p, err := reg.GenerateContext("arith.ops.doubling_halving", generator.GeneratorContext{
+			Difficulty: 0.5, Seed: int64(81000 + i), KPOrdinal: 1, Grade4: true,
+		})
+		if err != nil {
+			t.Fatalf("doubling_halving kp1: %v", err)
+		}
+		seenDH[generator.QuestionStem(p.Question)] = true
+		opts := generator.ChoiceOptions(p.Question)
+		if len(opts) != 4 {
+			t.Fatalf("expected 4 choices, got %d in %q", len(opts), p.Question)
+		}
+		firstCounts := map[string]int{}
+		secondCounts := map[string]int{}
+		prods := map[int]bool{}
+		for _, opt := range opts {
+			m := pairRe.FindStringSubmatch(strings.TrimSpace(opt))
+			if m == nil {
+				t.Fatalf("unexpected option %q in %q", opt, p.Question)
+			}
+			firstCounts[m[1]]++
+			secondCounts[m[2]]++
+			a, _ := strconv.Atoi(m[1])
+			b, _ := strconv.Atoi(m[2])
+			prods[a*b] = true
+		}
+		if len(prods) != 4 {
+			t.Fatalf("duplicate option product in %q", p.Question)
+		}
+		for f, c := range firstCounts {
+			if c != 2 {
+				t.Fatalf("first factor %s appears %d times (want 2) in %q", f, c, p.Question)
+			}
+		}
+		for f, c := range secondCounts {
+			if c != 2 {
+				t.Fatalf("second factor %s appears %d times (want 2) in %q", f, c, p.Question)
+			}
+		}
+	}
+	if len(seenDH) < 55 {
+		t.Fatalf("expected >=55 distinct doubling_halving KP 1 pairs, got %d", len(seenDH))
+	}
+
+	// 2. Symmetry KP 2 block capital letters must share one uniform prefix across
+	// both positive-line and zero-line letters with no "symmetric" wording clue.
+	const wantPrefix = "How many lines of symmetry does the block capital letter "
+	seenLetters := map[string]bool{}
+	for i := 0; i < 1200; i++ {
+		p, err := reg.GenerateContext("geo.transform.symmetry", generator.GeneratorContext{
+			Difficulty: 0.5, Seed: int64(91000 + i), KPOrdinal: 2, Grade4: true,
+		})
+		if err != nil {
+			t.Fatalf("symmetry kp2: %v", err)
+		}
+		stem := generator.QuestionStem(p.Question)
+		if !strings.Contains(stem, "capital letter") {
+			continue
+		}
+		seenLetters[stem] = true
+		if !strings.HasPrefix(stem, wantPrefix) {
+			t.Fatalf("symmetry KP 2 letter stem lacks uniform prefix: %q", stem)
+		}
+		if strings.Contains(strings.ToLower(stem), "symmetric") {
+			t.Fatalf("symmetry KP 2 letter stem leaks 'symmetric': %q", stem)
+		}
+	}
+	if len(seenLetters) != 22 {
+		t.Fatalf("expected all 22 block capital letter stems, got %d", len(seenLetters))
+	}
+
+	// 3. Report rows must preserve exact RFC3339 timestamps alongside UTC Date
+	// so the browser localizes late-evening instants (e.g. 2026-12-04T03:12:11Z -> Dec 3 EST).
+	instant := time.Date(2026, 12, 4, 3, 12, 11, 0, time.UTC)
+	history := []storage.AttemptEntry{
+		{ConceptID: "arith.sub.zeros", Question: "What is 4,005 minus 1,638?", Answer: "2367", Correct: true, Source: "quiz", Timestamp: instant},
+		{ConceptID: productConcept, Question: "6 × 25 = ?", Answer: "150", Correct: true, Source: "quiz", Timestamp: instant},
+	}
+	cov := grade4TopicCoverage(history, instant.Add(time.Hour))
+	foundSub := false
+	for _, row := range cov {
+		if row.ConceptID == "arith.sub.zeros" {
+			foundSub = true
+			if row.Timestamp != "2026-12-04T03:12:11Z" || row.Date != "2026-12-04" {
+				t.Fatalf("arith.sub.zeros timestamp/date = (%q, %q), want (2026-12-04T03:12:11Z, 2026-12-04)", row.Timestamp, row.Date)
+			}
+		}
+	}
+	if !foundSub {
+		t.Fatal("missing arith.sub.zeros row")
+	}
+	notes := lanternNotesAt(history, nil, instant.Add(time.Hour))
+	if len(notes) == 0 || notes[0].Timestamp != "2026-12-04T03:12:11Z" {
+		t.Fatalf("expected lantern note RFC3339 timestamp, got %+v", notes)
+	}
+	ex := weeklyAttempt(history[1])
+	if ex.Timestamp != "2026-12-04T03:12:11Z" {
+		t.Fatalf("expected weeklyAttempt RFC3339 timestamp, got %+v", ex)
+	}
+
+	// 4. Four-digit addition miss (4430 for 3763 + 777) must highlight the missed tens trade.
+	h, _ := durableFixture(t, true)
+	_, id := quizGuest(t, h.mux)
+	if err := h.db.UpsertProgress(&storage.ConceptProgress{StudentID: id, ConceptID: "arith.add.triple", Status: "MASTERED"}); err != nil {
+		t.Fatal(err)
+	}
+	h.app.eng.SetStudyAnchorBatch(id, "arith.add.four_digit", map[string]engine.Anchor{
+		"What is 3,763 + 777?":   {Answer: "4540", Explanation: "3,763 + 777 = 4,540."},
+		"What is 2,326 + 1,437?": {Answer: "3763", Explanation: "2,326 + 1,437 = 3,763."},
+		"What is 6,500 + 5,500?": {Answer: "12000", Explanation: "6,500 + 5,500 = 12,000."},
+	})
+	res, err := h.app.eng.SubmitStudyAnswer(id, "arith.add.four_digit", "4430", 5, "What is 3,763 + 777?")
+	if err != nil {
+		t.Fatalf("SubmitStudyAnswer: %v", err)
+	}
+	if res.Correct {
+		t.Fatalf("expected 4430 incorrect for 3763 + 777")
+	}
+	if !strings.Contains(res.Diagnosis, "tens column") || !strings.Contains(res.Diagnosis, "6 + 7 + 1 = 14") || strings.Contains(res.Diagnosis, "trade 0") {
+		t.Fatalf("expected tens trade diagnosis without 'trade 0', got %q", res.Diagnosis)
+	}
+	resNoCarry, err := h.app.eng.SubmitStudyAnswer(id, "arith.add.four_digit", "3753", 5, "What is 2,326 + 1,437?")
+	if err != nil {
+		t.Fatalf("SubmitStudyAnswer (no carry): %v", err)
+	}
+	if strings.Contains(resNoCarry.Diagnosis, "trade 0") || !strings.Contains(resNoCarry.Diagnosis, "2 + 3 + 1 = 6") {
+		t.Fatalf("expected clean no-trade-0 diagnosis for 2326+1437->3753, got %q", resNoCarry.Diagnosis)
+	}
+	resTenK, err := h.app.eng.SubmitStudyAnswer(id, "arith.add.four_digit", "2000", 5, "What is 6,500 + 5,500?")
+	if err != nil {
+		t.Fatalf("SubmitStudyAnswer (ten-thousands): %v", err)
+	}
+	if strings.Contains(resTenK.Diagnosis, "trade 0") || !strings.Contains(resTenK.Diagnosis, "ten-thousands") {
+		t.Fatalf("expected clean ten-thousands trade diagnosis for 6500+5500->2000, got %q", resTenK.Diagnosis)
 	}
 }

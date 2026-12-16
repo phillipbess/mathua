@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/chuma-beep/mathua/internal/scheduler"
+	"github.com/chuma-beep/mathua/internal/storage"
 )
 
 func grade4Home(t *testing.T, h *restartHost, who restartIdentity) (familyHome, *scheduler.Recommendation) {
@@ -168,5 +169,78 @@ func TestGrade4Placement(t *testing.T) {
 	t.Logf("%d questions then %s", n, head.Action.Href)
 	if _, ok, err := h.db.DiagnosticCompletedAt(b.ID); ok || err != nil {
 		t.Fatal(ok, err)
+	}
+}
+
+func TestGrade4LessonStateBookmarkResumeAndPriority(t *testing.T) {
+	h, reboot := durableFixture(t, true)
+	a := h.profile(t, true)
+	seedLanternFacts(t, h.app, a.ID)
+
+	// Mark arith.add.triple mastered so arith.add.four_digit is eligible.
+	if err := h.db.UpsertProgress(&storage.ConceptProgress{
+		StudentID: a.ID, ConceptID: "arith.add.triple", Status: "MASTERED",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	decodeBody := func(raw string) map[string]any {
+		t.Helper()
+		var out map[string]any
+		if err := json.Unmarshal([]byte(raw), &out); err != nil {
+			t.Fatalf("unmarshal %q: %v", raw, err)
+		}
+		return out
+	}
+
+	// Empty initially.
+	got := decodeBody(familyRequest(t, h, a, "GET", "/api/study/lesson-state?concept=arith.add.four_digit", "", 200))
+	if lanternBool(got, "active") {
+		t.Fatalf("expected inactive lesson state before saving, got %v", got)
+	}
+
+	// Save Section 2 progress on Four-digit addition.
+	saved := decodeBody(familyRequest(t, h, a, "POST", "/api/study/lesson-state", `{"concept_id":"arith.add.four_digit","kp_index":1,"consecutive":0,"answered":3,"correct":2}`, 200))
+	if !lanternBool(saved, "saved") {
+		t.Fatalf("expected saved=true, got %v", saved)
+	}
+
+	// Survives server restart and surfaces on /api/next as Resume.
+	h = reboot()
+	reloaded := decodeBody(familyRequest(t, h, a, "GET", "/api/study/lesson-state?concept=arith.add.four_digit", "", 200))
+	if !lanternBool(reloaded, "active") {
+		t.Fatalf("expected active state after reboot, got %v", reloaded)
+	}
+	stMap := lanternMapField(reloaded, "state")
+	if lanternString(stMap, "concept_id") != "arith.add.four_digit" || int(stMap["kp_index"].(float64)) != 1 {
+		t.Fatalf("unexpected restored state: %v", stMap)
+	}
+
+	view, _ := grade4Home(t, h, a)
+	if view.Resume != "study" || view.Href != "/learn?concept=arith.add.four_digit" || view.Title != "Four-digit addition" {
+		t.Fatalf("expected Home to resume active Four-digit addition lesson, got %+v", view)
+	}
+
+	// Pause still takes priority over an active lesson bookmark.
+	pause := time.Now().UTC().Add(48 * time.Hour).Format(time.DateOnly)
+	if err := h.db.UpdateSettings(a.ID, fmt.Sprintf(`{"pause_until":%q}`, pause)); err != nil {
+		t.Fatal(err)
+	}
+	pausedView, pausedHead := grade4Home(t, h, a)
+	if pausedHead.ID != "paused" || pausedView.Resume != "" {
+		t.Fatalf("pause must take priority over lesson resume: head=%+v view=%+v", pausedHead, pausedView)
+	}
+	if err := h.db.UpdateSettings(a.ID, `{}`); err != nil {
+		t.Fatal(err)
+	}
+
+	// Deleting the bookmark on lesson completion clears Resume cleanly.
+	familyRequest(t, h, a, "DELETE", "/api/study/lesson-state?concept=arith.add.four_digit", "", 200)
+	afterClear := decodeBody(familyRequest(t, h, a, "GET", "/api/study/lesson-state?concept=arith.add.four_digit", "", 200))
+	if lanternBool(afterClear, "active") {
+		t.Fatalf("expected bookmark cleared after DELETE, got %v", afterClear)
+	}
+	clearedView, _ := grade4Home(t, h, a)
+	if clearedView.Resume == "study" {
+		t.Fatalf("expected study resume cleared after DELETE, got %+v", clearedView)
 	}
 }

@@ -1,12 +1,117 @@
 package server
 
 import (
+	"encoding/json"
 	"errors"
 	"net/http"
+	"strings"
+	"time"
 
 	"github.com/chuma-beep/mathua/internal/quiz"
 	"github.com/chuma-beep/mathua/internal/scheduler"
 )
+
+const grade4LessonBookmark = "grade4_lesson_progress"
+
+type grade4LessonBookmarkState struct {
+	ConceptID   string `json:"concept_id"`
+	KPIndex     int    `json:"kp_index"`
+	Consecutive int    `json:"consecutive"`
+	Answered    int    `json:"answered"`
+	Correct     int    `json:"correct"`
+	UpdatedAt   string `json:"updated_at,omitempty"`
+}
+
+func (s *Server) loadGrade4LessonState(id string) (*grade4LessonBookmarkState, error) {
+	raw, _, found, err := s.repo.GetServerSession(grade4LessonBookmark, id)
+	if err != nil || !found || strings.TrimSpace(raw) == "" {
+		return nil, err
+	}
+	var st grade4LessonBookmarkState
+	if err := json.Unmarshal([]byte(raw), &st); err != nil {
+		return nil, nil
+	}
+	if st.ConceptID == "" || st.ConceptID == productConcept || (st.KPIndex <= 0 && st.Answered <= 0) {
+		return nil, nil
+	}
+	return &st, nil
+}
+
+func (s *Server) handleGrade4LessonState(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "private, no-store")
+	id, _ := r.Context().Value(authStudentKey{}).(string)
+	if id == "" {
+		writeError(w, "unauthorized", http.StatusUnauthorized)
+		return
+	}
+	switch r.Method {
+	case http.MethodGet:
+		st, err := s.loadGrade4LessonState(id)
+		if err != nil {
+			writeError(w, "Could not load saved lesson position.", http.StatusInternalServerError)
+			return
+		}
+		wantConcept := strings.TrimSpace(r.URL.Query().Get("concept"))
+		if st == nil || (wantConcept != "" && st.ConceptID != wantConcept) {
+			writeJSON(w, map[string]any{"active": false})
+			return
+		}
+		writeJSON(w, map[string]any{"active": true, "state": st})
+	case http.MethodPost:
+		var req grade4LessonBookmarkState
+		if decodeJSON(w, r, &req) != nil {
+			writeError(w, "Invalid lesson state.", http.StatusBadRequest)
+			return
+		}
+		req.ConceptID = strings.TrimSpace(req.ConceptID)
+		if req.ConceptID == "" || req.ConceptID == productConcept || s.eng.GetDAG().Concept(req.ConceptID) == nil {
+			writeError(w, "Unknown lesson.", http.StatusBadRequest)
+			return
+		}
+		if req.KPIndex < 0 {
+			req.KPIndex = 0
+		}
+		if req.Consecutive < 0 {
+			req.Consecutive = 0
+		}
+		if req.Answered < 0 {
+			req.Answered = 0
+		}
+		if req.Correct < 0 {
+			req.Correct = 0
+		}
+		if req.Correct > req.Answered {
+			req.Correct = req.Answered
+		}
+		if req.KPIndex == 0 && req.Answered == 0 {
+			writeJSON(w, map[string]any{"saved": false})
+			return
+		}
+		req.UpdatedAt = time.Now().UTC().Format(time.RFC3339)
+		raw, err := json.Marshal(req)
+		if err != nil {
+			writeError(w, "Could not encode lesson state.", http.StatusInternalServerError)
+			return
+		}
+		if err := s.repo.UpsertServerSession(grade4LessonBookmark, id, string(raw), ""); err != nil {
+			writeError(w, "Could not save lesson state.", http.StatusInternalServerError)
+			return
+		}
+		writeJSON(w, map[string]any{"saved": true, "state": req})
+	case http.MethodDelete:
+		wantConcept := strings.TrimSpace(r.URL.Query().Get("concept"))
+		if wantConcept != "" {
+			if st, err := s.loadGrade4LessonState(id); err == nil && st != nil && st.ConceptID != wantConcept {
+				writeJSON(w, map[string]any{"cleared": false})
+				return
+			}
+		}
+		_ = s.repo.DeleteServerSession(grade4LessonBookmark, id)
+		writeJSON(w, map[string]any{"cleared": true})
+	default:
+		writeError(w, "method not allowed", http.StatusMethodNotAllowed)
+	}
+}
 
 // Require the same authenticated learner on every placement operation.
 // Keep duplicate Begin clicks and a late answer from racing /goal/plan.
@@ -33,6 +138,7 @@ func (s *Server) familyPlacementID(id string) (string, error) {
 type familyHome struct {
 	Resume  string `json:"resume,omitempty"`
 	Href    string `json:"href,omitempty"`
+	Title   string `json:"title,omitempty"`
 	Lit     bool   `json:"lit,omitempty"`
 	Waiting bool   `json:"waiting,omitempty"`
 	Guided  bool   `json:"guided,omitempty"`
@@ -132,6 +238,25 @@ func (s *Server) homeFor(id string, head *scheduler.Recommendation) (familyHome,
 			}
 			if el.Eligible && el.State != "mastered" && el.State != "due_for_review" {
 				view.Resume, view.Href = "practice", productLearnHref
+			}
+		}
+	}
+	if view.Resume == "" && (head.Kind == scheduler.KindLearn || head.Reason != scheduler.ReasonPrerequisite) {
+		if st, err := s.loadGrade4LessonState(id); err != nil {
+			return view, err
+		} else if st != nil {
+			el, err := s.eng.EligibilityFor(id, st.ConceptID)
+			if err != nil {
+				return view, err
+			}
+			if el.Eligible && el.State != "mastered" && el.State != "due_for_review" {
+				view.Resume = "study"
+				view.Href = "/learn?concept=" + st.ConceptID
+				if c := s.eng.GetDAG().Concept(st.ConceptID); c != nil {
+					view.Title = c.Label
+				}
+			} else {
+				_ = s.repo.DeleteServerSession(grade4LessonBookmark, id)
 			}
 		}
 	}

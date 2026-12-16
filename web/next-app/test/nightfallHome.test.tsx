@@ -195,6 +195,31 @@ describe('Nightfall home', () => {
     expect(screen.getByRole('heading')).toHaveTextContent('Try a fresh lantern check')
     expect(screen.queryByText(/unscored practice/i)).toBeNull()
   })
+
+  it('resumes an unfinished Grade 4 lesson by title and autostart-links a fresh starting check', async () => {
+    next.mockResolvedValueOnce({
+      ...queue,
+      primary: { ...primary, conceptId: 'arith.div.concept', conceptTitle: 'Division as sharing and grouping', action: { type: 'learn', href: '/learn?concept=arith.div.concept' } },
+      family: { resume: 'study', href: '/learn?concept=arith.add.four_digit', title: 'Four-digit addition' },
+    })
+    const first = show()
+    const link = await screen.findByRole('link', { name: 'Resume' })
+    expect(link).toHaveAttribute('href', '/learn?concept=arith.add.four_digit')
+    expect(screen.getByText('Welcome back · Lesson')).toBeInTheDocument()
+    expect(screen.getByRole('heading')).toHaveTextContent('Four-digit addition')
+    expect(screen.queryByText('Division as sharing and grouping')).toBeNull()
+    first.unmount()
+
+    next.mockResolvedValueOnce({
+      ...queue,
+      primary: { ...primary, id: 'diagnostic', conceptId: '', conceptTitle: 'Diagnostic', action: { type: 'learn', href: '/onboard' } },
+      family: {},
+    })
+    show()
+    const startCheck = await screen.findByRole('link', { name: 'Start the check' })
+    expect(startCheck).toHaveAttribute('href', '/onboard?autostart=1')
+    expect(screen.getByText(/Up to 20 short questions/i)).toBeInTheDocument()
+  })
 })
 
 describe('Private parent access', () => {

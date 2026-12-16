@@ -239,6 +239,7 @@ export default function OnboardPage() {
   const [resumeApplied, setResumeApplied] = useState(false)
   const familyOwnerRef = useRef('')
   const serverDoneRef = useRef(false)
+  const autoStartRef = useRef(false)
 
   const [domains, setDomains] = useState<DomainInfo[]>([])
 
@@ -289,6 +290,7 @@ export default function OnboardPage() {
   const [plan, setPlan] = useState<GoalPlanRes | null>(null)
 
   const resumeOnEntry = useEffectEvent((sid: string) => { void resumeDiagnostic(sid) })
+  const autoStartOnEntry = useEffectEvent(() => { void startDiagnostic() })
   useEffect(() => {
     if (!mounted) return
     if (isFamily) {
@@ -299,6 +301,12 @@ export default function OnboardPage() {
       setDemo(false)
       if (stored.step === 'diagnostic' && stored.sid) {
         resumeOnEntry(stored.sid)
+        return
+      }
+      const wantsAutoStart = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('autostart') === '1'
+      if (wantsAutoStart && !stored.sid && !autoStartRef.current) {
+        autoStartRef.current = true
+        autoStartOnEntry()
       }
       return
     }

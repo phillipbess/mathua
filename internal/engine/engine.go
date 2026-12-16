@@ -3523,12 +3523,20 @@ func (e *Engine) ApplyGoalResults(studentID string, session *diagnostic.Session)
 			}
 		}
 	}
-	// Set active path to the diagnostic's concept set for focused practice
+	// Set active path to the diagnostic's concept set for focused practice.
+	// In Grade 4 compact placement, include the seeded prerequisite closure so
+	// recommendations before and after a server restart see the exact same
+	// persisted frontier.
 	if len(session.Attempts) > 0 {
 		e.mu.Lock()
 		pathSet := make(map[string]bool)
 		for _, att := range session.Attempts {
 			pathSet[att.ConceptID] = true
+		}
+		if e.grade4 {
+			for _, cid := range e.prerequisiteClosure(attempted) {
+				pathSet[cid] = true
+			}
 		}
 		e.activePath[studentID] = pathSet
 		e.mu.Unlock()

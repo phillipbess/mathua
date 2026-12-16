@@ -25,9 +25,9 @@ import Slice2PracticeVisual, { isSlice2InteractiveSubmission } from './grade4/Sl
 import { parseChoices, stemWithoutChoices } from '../lib/choices'
 import ConceptReference from './ConceptReference'
 import PrerequisitePanel from './PrerequisitePanel'
-import { getLessonKPs, getLessonPractice, getLessonReadiness, submitStudyAnswer, getProgress, getErrorStatus, getTopicLockedPrerequisites, type EligibilityPrereq, type KpInfo, type PracticeQuestion, type ReadinessRes, type ConceptProgress } from '../lib/api'
+import { getLessonKPs, getLessonPractice, getLessonReadiness, submitStudyAnswer, getProgress, getErrorStatus, getTopicLockedPrerequisites, getLessonState, saveLessonState, clearLessonState, type EligibilityPrereq, type Grade4LessonState, type KpInfo, type PracticeQuestion, type ReadinessRes, type ConceptProgress } from '../lib/api'
 import ReportButton from './ReportButton'
-import { getUserInfo } from '../lib/auth'
+import { getGuestId, getToken, getUserInfo } from '../lib/auth'
 import { upcomingLocked, hrefConceptId, type Shelf, type LockedSuccessor } from '../lib/nextUp'
 import { backTarget, learnConceptPath, pushReturn, studyConceptPath, withReturnStack, type ReturnEntry } from '../lib/learnReturn'
 import { fetchShelf } from '../lib/recommendations'
@@ -96,6 +96,57 @@ function prereqStateFromStatus(status: string | undefined): string {
 // (Practice again + Back to Profile) renders instead of a stale spinner.
 const SHELF_TIMEOUT_MS = 8000
 
+const FAMILY_LESSON_STATE_PREFIX = 'mathua_g4_lesson_state:'
+
+function familyLessonOwner(): string {
+  try {
+    if (getToken()) return getUserInfo()?.student_id?.trim() || ''
+    return getGuestId()?.trim() || ''
+  } catch {
+    return ''
+  }
+}
+
+function localLessonKey(conceptId: string): string {
+  const owner = familyLessonOwner()
+  return owner ? `${FAMILY_LESSON_STATE_PREFIX}${owner}:${conceptId}` : ''
+}
+
+function readLocalLessonState(conceptId: string): Grade4LessonState | null {
+  const key = localLessonKey(conceptId)
+  if (!key) return null
+  try {
+    const raw = localStorage.getItem(key)
+    if (!raw) return null
+    const parsed = JSON.parse(raw) as Partial<Grade4LessonState>
+    if (parsed.concept_id !== conceptId) return null
+    const kpIndex = typeof parsed.kp_index === 'number' && parsed.kp_index >= 0 ? parsed.kp_index : 0
+    const answered = typeof parsed.answered === 'number' && parsed.answered >= 0 ? parsed.answered : 0
+    const correct = typeof parsed.correct === 'number' && parsed.correct >= 0 ? Math.min(parsed.correct, answered) : 0
+    const consecutive = typeof parsed.consecutive === 'number' && parsed.consecutive >= 0 ? parsed.consecutive : 0
+    if (kpIndex === 0 && answered === 0) return null
+    return { concept_id: conceptId, kp_index: kpIndex, consecutive, answered, correct }
+  } catch {
+    return null
+  }
+}
+
+function writeLocalLessonState(state: Grade4LessonState): void {
+  const key = localLessonKey(state.concept_id)
+  if (!key) return
+  try {
+    localStorage.setItem(key, JSON.stringify(state))
+  } catch { /* storage unavailable */ }
+}
+
+function clearLocalLessonState(conceptId: string): void {
+  const key = localLessonKey(conceptId)
+  if (!key) return
+  try {
+    localStorage.removeItem(key)
+  } catch { /* storage unavailable */ }
+}
+
 const FAMILY_TABLES_DIAGRAM = {
   src: '/diagrams/arithmetic/mult-2-5-10-nightfall.svg',
   alt: 'Start at 0 on each number line. Ten jumps of 2 land on 2, 4, 6, 8, 10, 12, 14, 16, 18 and 20. Four jumps of 5 land on 5, 10, 15 and 20. Two jumps of 10 land on 10 and 20.',
@@ -137,6 +188,8 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
   // Two numbers rather than an array because nothing else needed the answers themselves.
   const [answeredCount, setAnsweredCount] = useState(0)
   const [correctCount, setCorrectCount] = useState(0)
+  const answeredRef = useRef(0)
+  const correctRef = useRef(0)
   // Plain-language progress reading, computed server-side by mastery.EvidenceBand from
   // the same evidence the ladder decides on. The client used to compute its own score
   // and its own bands here; see test/masteryAuthority.test.ts.
@@ -240,7 +293,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
     return answerable
   }, [conceptId])
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (skipResume = false) => {
     practiceEpochRef.current += 1
     practiceStartedRef.current = false
     setStartingPractice(false)
@@ -260,19 +313,59 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
         setIneligible(readyRes)
         return
       }
+      const isFamilyMode = process.env.MATHUA_GRADE4 === '1'
+      const totalKps = Math.max((kpRes.kps ?? []).length, 1)
+      let resumed: Grade4LessonState | null = null
+      if (!skipResume && isFamilyMode && conceptId !== 'arith.mult.double' && readyRes.state !== 'mastered') {
+        const serverRes = await getLessonState(conceptId)
+        let candidate: Grade4LessonState | null = null
+        if (serverRes.authoritative) {
+          candidate = serverRes.state
+          if (!candidate) {
+            clearLocalLessonState(conceptId)
+          }
+        } else {
+          candidate = readLocalLessonState(conceptId)
+        }
+        if (
+          candidate &&
+          candidate.concept_id === conceptId &&
+          (candidate.kp_index > 0 || candidate.answered > 0) &&
+          candidate.kp_index < totalKps
+        ) {
+          resumed = candidate
+          writeLocalLessonState(candidate)
+        }
+      }
+      const startKp = resumed ? resumed.kp_index : 0
       const pr = await getLessonPractice(conceptId, 3, {
         seed: Date.now() % 100000,
         difficulty: 0.4,
-        kp_ordinal: 1,
+        kp_ordinal: startKp + 1,
         lantern: conceptId === 'arith.mult.double' ? (lanternWall ? 'wall' : true) : undefined,
       })
       if (pr.lantern) { setLantern(pr.lantern); return }
       seenRef.current = pr.questions.map(q => q.question)
-      setBuffer(pr.questions)
       const first = pr.questions[0]
       if (first?.answer_hint) {
         setServedFormat({ hint: first.answer_hint, inputMode: first.answer_input_mode === 'numeric' ? 'numeric' : 'text' })
       }
+      if (resumed && first) {
+        practiceStartedRef.current = true
+        setKpIndex(resumed.kp_index)
+        setConsecutive(resumed.consecutive)
+        setAnsweredCount(resumed.answered)
+        setCorrectCount(resumed.correct)
+        answeredRef.current = resumed.answered
+        correctRef.current = resumed.correct
+        setBuffer(pr.questions.slice(1))
+        setEntries([
+          { key: nextKey(), kind: 'kpdiv', kpIndex: resumed.kp_index },
+          { key: nextKey(), kind: 'q', kpIndex: resumed.kp_index, q: first, answer: '', checking: false, servedAt: Date.now(), feedback: null },
+        ])
+        return
+      }
+      setBuffer(pr.questions)
       setEntries([{ key: nextKey(), kind: 'intro', kpIndex: 0 }])
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Failed to load lesson')
@@ -286,6 +379,8 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
     setKpIndex(0)
     setAnsweredCount(0)
     setCorrectCount(0)
+    answeredRef.current = 0
+    correctRef.current = 0
     setDifficulty(0.4)
     setConsecutive(0)
     setMisses(0)
@@ -300,10 +395,16 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
   // Deliberate same-concept restart with fresh variants. Rendered as the
   // secondary action on the done card, never a silent fallback.
   const practiceAgain = useCallback(() => {
+    if (process.env.MATHUA_GRADE4 === '1' && conceptId !== 'arith.mult.double') {
+      clearLocalLessonState(conceptId)
+      void clearLessonState(conceptId)
+    }
     setEntries([])
     setKpIndex(0)
     setAnsweredCount(0)
     setCorrectCount(0)
+    answeredRef.current = 0
+    correctRef.current = 0
     setDifficulty(0.4)
     setConsecutive(0)
     setMisses(0)
@@ -313,8 +414,8 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
     setNextShelf(null)
     setNextLoading(false)
     nextFetchedRef.current = false
-    load()
-  }, [load])
+    void load(true)
+  }, [conceptId, load])
 
   // Re-fetch the ranked head on entering done or when re-entering a mastered concept:
   // navigation waits for the Continue click (deterministic for e2e).
@@ -445,6 +546,10 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
       ? 'This topic ran out of new questions, so the section ended here.'
       : undefined
     if (from.kpIndex + 1 >= total) {
+      if (family && conceptId !== 'arith.mult.double') {
+        clearLocalLessonState(conceptId)
+        void clearLessonState(conceptId)
+      }
       setEntries(prev => [...prev, { key: nextKey(), kind: 'done', note }])
       return
     }
@@ -470,11 +575,26 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
     setBuffer(rest)
     setEntries(prev => [...prev, { key: nextKey(), kind: 'kpdiv', kpIndex: ni }])
     if (nq) {
+      if (family && conceptId !== 'arith.mult.double') {
+        const nextState: Grade4LessonState = {
+          concept_id: conceptId,
+          kp_index: ni,
+          consecutive: 0,
+          answered: answeredRef.current,
+          correct: correctRef.current,
+        }
+        writeLocalLessonState(nextState)
+        void saveLessonState(nextState)
+      }
       setEntries(prev => [
         ...prev,
         { key: nextKey(), kind: 'q', kpIndex: ni, q: nq, answer: '', checking: false, servedAt: Date.now(), feedback: null },
       ])
     } else {
+      if (family && conceptId !== 'arith.mult.double') {
+        clearLocalLessonState(conceptId)
+        void clearLessonState(conceptId)
+      }
       setEntries(prev => [
         ...prev,
         {
@@ -523,9 +643,28 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
         setEntry(key, { error: 'The grader is temporarily unavailable. Your answer is kept. Press Check to retry.' })
         return
       }
-      setAnsweredCount(n => n + 1)
-      if (res.correct) setCorrectCount(n => n + 1)
+      const nextAnswered = answeredRef.current + 1
+      const nextCorrect = correctRef.current + (res.correct ? 1 : 0)
+      answeredRef.current = nextAnswered
+      correctRef.current = nextCorrect
+      setAnsweredCount(nextAnswered)
+      if (res.correct) setCorrectCount(nextCorrect)
       if (res.evidence_band) setBand(res.evidence_band)
+      if (family && conceptId !== 'arith.mult.double') {
+        const nextConsec = res.correct ? consecutive + 1 : 0
+        const willAdvance = res.correct && nextConsec >= REQUIRED_IN_A_ROW
+        const total = Math.max(kps.length, 1)
+        if (willAdvance && entry.kpIndex + 1 >= total) {
+          clearLocalLessonState(conceptId)
+          void clearLessonState(conceptId)
+        } else {
+          const savedState: Grade4LessonState = willAdvance
+            ? { concept_id: conceptId, kp_index: entry.kpIndex + 1, consecutive: 0, answered: nextAnswered, correct: nextCorrect }
+            : { concept_id: conceptId, kp_index: entry.kpIndex, consecutive: nextConsec, answered: nextAnswered, correct: nextCorrect }
+          writeLocalLessonState(savedState)
+          void saveLessonState(savedState)
+        }
+      }
       if (res.correct) {
         const next = consecutive + 1
         const nextDiff = Math.min(1.0, difficulty + 0.15)
@@ -870,24 +1009,48 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
                 )}
                 {explanationRevealed && (
                   <div id={revealId}>
-                    <KatexContent className={family ? 'mt-4 text-[16px] leading-[1.65] text-[#fff9ec] whitespace-pre-wrap' : 'mt-3 text-sm text-mathua-primary whitespace-pre-wrap'}>{ikp?.worked_example || 'Worked example unavailable, start practicing instead.'}</KatexContent>
-                    {/* Figures for this knowledge point, plus the concept's own diagram. The
-                        worked example is text lifted out of the lesson body, so its figures do
-                        not come with it; selecting them per knowledge point is what keeps the
-                        shorter surface shorter without discarding instruction. */}
-                    {ikp?.visual ? (
-                      <VisualFigure visual={ikp.visual} />
+                    {family ? (
+                      <>
+                        {ikp?.visual ? (
+                          <VisualFigure visual={ikp.visual} />
+                        ) : (
+                          <>
+                            <LessonAssets assets={ikp?.assets} />
+                            {diagram && (
+                              <figure className="mt-4">
+                                <LessonDiagram
+                                  src={diagramAlt ? diagram : (familyTablesDiagram ? FAMILY_TABLES_DIAGRAM.src : diagram)}
+                                  alt={diagramAlt ?? (familyTablesDiagram ? FAMILY_TABLES_DIAGRAM.alt : `Diagram for ${ikp?.label || 'this topic'}`)}
+                                  maxHeight={diagramMaxHeight ?? (familyTablesDiagram ? FAMILY_TABLES_DIAGRAM.maxHeight : undefined)}
+                                />
+                              </figure>
+                            )}
+                          </>
+                        )}
+                        <KatexContent className="mt-4 text-[16px] leading-[1.65] text-[#fff9ec] whitespace-pre-wrap">{ikp?.worked_example || 'Worked example unavailable, start practicing instead.'}</KatexContent>
+                      </>
                     ) : (
                       <>
-                        <LessonAssets assets={ikp?.assets} />
-                        {diagram && (
-                          <figure className="mt-4">
-                            <LessonDiagram
-                              src={diagramAlt ? diagram : (familyTablesDiagram ? FAMILY_TABLES_DIAGRAM.src : diagram)}
-                              alt={diagramAlt ?? (familyTablesDiagram ? FAMILY_TABLES_DIAGRAM.alt : `Diagram for ${ikp?.label || 'this topic'}`)}
-                              maxHeight={diagramMaxHeight ?? (familyTablesDiagram ? FAMILY_TABLES_DIAGRAM.maxHeight : undefined)}
-                            />
-                          </figure>
+                        <KatexContent className="mt-3 text-sm text-mathua-primary whitespace-pre-wrap">{ikp?.worked_example || 'Worked example unavailable, start practicing instead.'}</KatexContent>
+                        {/* Figures for this knowledge point, plus the concept's own diagram. The
+                            worked example is text lifted out of the lesson body, so its figures do
+                            not come with it; selecting them per knowledge point is what keeps the
+                            shorter surface shorter without discarding instruction. */}
+                        {ikp?.visual ? (
+                          <VisualFigure visual={ikp.visual} />
+                        ) : (
+                          <>
+                            <LessonAssets assets={ikp?.assets} />
+                            {diagram && (
+                              <figure className="mt-4">
+                                <LessonDiagram
+                                  src={diagramAlt ? diagram : (familyTablesDiagram ? FAMILY_TABLES_DIAGRAM.src : diagram)}
+                                  alt={diagramAlt ?? (familyTablesDiagram ? FAMILY_TABLES_DIAGRAM.alt : `Diagram for ${ikp?.label || 'this topic'}`)}
+                                  maxHeight={diagramMaxHeight ?? (familyTablesDiagram ? FAMILY_TABLES_DIAGRAM.maxHeight : undefined)}
+                                />
+                              </figure>
+                            )}
+                          </>
                         )}
                       </>
                     )}
@@ -915,7 +1078,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
                 <div className="mt-5 flex flex-wrap items-center gap-3">
                   {!practiceStarted && (
                     <button type="button" onClick={startPracticing} disabled={startingPractice} className={family ? 'rounded-xl bg-[#ffd479] text-[#101b35] hover:bg-[#ffe19c] px-6 py-2.5 text-[15px] font-semibold min-h-[46px] disabled:opacity-50' : 'border border-mathua-blue text-mathua-blue hover:bg-mathua-blue-faint px-6 py-2.5 font-mono text-xs min-h-[44px] disabled:opacity-50'}>
-                      {isMastered ? 'Practice again →' : 'Next →'}
+                      {isMastered ? 'Practice again →' : family && hasThinkPrompt && !explanationRevealed ? 'Try it →' : 'Next →'}
                     </button>
                   )}
                   {isMastered && canContinue && nextShelf && (
@@ -945,6 +1108,15 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
                 )}
                 <details className={family ? 'rounded-xl border border-[#324a76] bg-mathua-surface px-4 py-3' : undefined}>
                   <summary className={family ? 'text-sm font-semibold text-[#9ec5ff] cursor-pointer py-1' : 'font-mono text-[11px] uppercase tracking-wider text-mathua-blue cursor-pointer'}>Next: {ikp?.label || `Knowledge point ${e.kpIndex + 1}`} (worked example)</summary>
+                  {family && e.kpIndex === 0 && diagram && !ikp?.visual && (
+                    <figure className="mt-3">
+                      <LessonDiagram
+                        src={diagramAlt ? diagram : (familyTablesDiagram ? FAMILY_TABLES_DIAGRAM.src : diagram)}
+                        alt={diagramAlt ?? (familyTablesDiagram ? FAMILY_TABLES_DIAGRAM.alt : `Diagram for ${ikp?.label || 'this topic'}`)}
+                        maxHeight={diagramMaxHeight ?? (familyTablesDiagram ? FAMILY_TABLES_DIAGRAM.maxHeight : undefined)}
+                      />
+                    </figure>
+                  )}
                   <KatexContent className={family ? 'mt-3 text-[16px] leading-[1.65] text-[#fff9ec] whitespace-pre-wrap' : 'mt-2 text-sm text-mathua-primary whitespace-pre-wrap'}>{ikp?.worked_example || ''}</KatexContent>
                   <LessonAssets assets={ikp?.assets} />
                 </details>
@@ -1128,27 +1300,49 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
               )}
               <ChoiceOptions question={qe.q.question} value={qe.answer} onPick={v => setEntry(qe.key, { answer: v })} disabled={locked || blocked || qe.checking} />
               {!locked && !blocked && (
-                <form ref={qe.key === lastEntryKey ? answerFormRef : undefined} onSubmit={ev => { ev.preventDefault(); handleCheck(qe.key) }} className="clear-of-tabs mt-3 flex flex-col sm:flex-row gap-2">
+                <form ref={qe.key === lastEntryKey ? answerFormRef : undefined} onSubmit={ev => { ev.preventDefault(); handleCheck(qe.key) }} className={family && hasChoices && !isSlice2Interactive ? 'clear-of-tabs mt-3 flex flex-row items-center justify-between gap-3' : 'clear-of-tabs mt-3 flex flex-col sm:flex-row gap-2'}>
                   {!isSlice2Interactive && (
-                    <>
-                      <label htmlFor={`learn-answer-${qe.key}`} className="sr-only">Your answer</label>
-                      <MathAnswerInput
-                        id={`learn-answer-${qe.key}`}
-                        focusRef={qe.key === lastEntryKey ? answerFocusRef : undefined}
-                        value={qe.answer}
-                        onChange={v => setEntry(qe.key, { answer: v })}
-                        onSubmit={() => handleCheck(qe.key)}
-                        gradingType={conceptGradingType}
-                        conceptId={conceptId}
-                        disabled={qe.checking}
-                        status={qe.feedback ? (qe.feedback.correct ? 'correct' : 'incorrect') : 'default'}
-                        nativeNumber={familyWholeNumber || isDivRemainder}
-                        showPalette={!family}
-                        inputMode={isDivRemainder ? 'text' : format.inputMode}
-                        placeholder="Your answer"
-                        className="sm:flex-1"
-                      />
-                    </>
+                    family && hasChoices ? (
+                      <div className="flex items-center gap-2">
+                        <label htmlFor={`learn-answer-${qe.key}`} className="text-[13.5px] font-medium text-[#c5d6f2]">
+                          Choice
+                        </label>
+                        <input
+                          id={`learn-answer-${qe.key}`}
+                          type="text"
+                          inputMode="text"
+                          autoComplete="off"
+                          autoCapitalize="characters"
+                          maxLength={4}
+                          aria-label="Your answer"
+                          placeholder="A–D"
+                          disabled={qe.checking}
+                          value={qe.answer}
+                          onChange={ev => setEntry(qe.key, { answer: ev.target.value })}
+                          className="w-20 h-12 rounded-xl border border-[#3c5684] bg-[#0e1a33] px-3 text-center text-[15px] font-semibold uppercase text-[#fff9ec] placeholder:text-[#7f97be] focus:border-[#ffd479] focus:outline-none disabled:opacity-50"
+                        />
+                      </div>
+                    ) : (
+                      <>
+                        <label htmlFor={`learn-answer-${qe.key}`} className="sr-only">Your answer</label>
+                        <MathAnswerInput
+                          id={`learn-answer-${qe.key}`}
+                          focusRef={qe.key === lastEntryKey ? answerFocusRef : undefined}
+                          value={qe.answer}
+                          onChange={v => setEntry(qe.key, { answer: v })}
+                          onSubmit={() => handleCheck(qe.key)}
+                          gradingType={conceptGradingType}
+                          conceptId={conceptId}
+                          disabled={qe.checking}
+                          status={qe.feedback ? (qe.feedback.correct ? 'correct' : 'incorrect') : 'default'}
+                          nativeNumber={familyWholeNumber || isDivRemainder}
+                          showPalette={!family}
+                          inputMode={isDivRemainder ? 'text' : format.inputMode}
+                          placeholder="Your answer"
+                          className="sm:flex-1"
+                        />
+                      </>
+                    )
                   )}
                   <button type="submit" disabled={qe.checking || !qe.answer.trim()} className={family ? 'rounded-xl bg-[#ffd479] text-[#101b35] hover:bg-[#ffe19c] px-6 h-12 text-[15px] font-semibold disabled:opacity-45 w-auto self-end sm:self-auto shrink-0' : 'border border-mathua-blue text-mathua-blue hover:bg-mathua-blue-faint px-6 h-12 text-sm font-mono disabled:opacity-50 w-auto self-end sm:self-auto shrink-0'}>Check</button>
                 </form>

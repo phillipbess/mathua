@@ -125,7 +125,7 @@ function ExampleRecord({ heading, example, family }: { heading: string; example:
   if (!question) return null
   const first = formatFirstResponse(example.first)
   const retry = formatFirstResponse(example.correction)
-  const rawDate = example.date?.trim()
+  const rawDate = (family ? example.timestamp?.trim() : '') || example.date?.trim()
   const date = family && rawDate ? (localDay(rawDate) || rawDate) : rawDate
   const sourceText = formatExampleSource(example, family)
   const metaText = date ? `${sourceText} · ${date}` : sourceText
@@ -677,7 +677,7 @@ export default function LessonEvidence({ student, parentToken }: { student: stri
                   <p key={t.concept_id} data-report-text="">
                     {t.title} · {topicStatusLabel[t.status]}
                     {details.length > 0 ? ` (${details.join(' · ')})` : ''}
-                    {t.date ? ` · ${formatDisplayDate(t.date)}` : ''}
+                    {(t.timestamp || t.date) ? ` · ${formatDisplayDate(t.timestamp ?? t.date)}` : ''}
                   </p>
                 )
               })}
@@ -706,7 +706,7 @@ export default function LessonEvidence({ student, parentToken }: { student: stri
               <h3 data-report-text="h3" className="font-semibold">{label[item.dimension] ?? item.dimension} · {statusText}</h3>
               <p data-report-text="">{item.attempts} independent · {item.helped} with a clue · {item.corrections} corrected</p>
               {practiceOnly && <p data-report-text="" className="text-mathua-secondary">{family ? 'An independent answer is still needed.' : 'Practice or helped work only; not an independent pass yet.'}</p>}
-              {family && item.date && <p data-report-text="">Quiz · {formatDisplayDate(item.date)}</p>}
+              {family && (item.timestamp || item.date) && <p data-report-text="">Quiz · {formatDisplayDate(item.timestamp ?? item.date)}</p>}
               {item.question && <blockquote data-report-text="blockquote">{item.question}</blockquote>}
               {first && item.question && <p data-report-text="">First response · {first}</p>}
             </div>

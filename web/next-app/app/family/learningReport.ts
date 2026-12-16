@@ -7,6 +7,7 @@ export type Dimension = {
   helped: number
   corrections: number
   date?: string
+  timestamp?: string
   question?: string
   first?: string
 }
@@ -26,6 +27,7 @@ export type Example = {
   correction?: string
   source: 'quiz' | 'review' | 'practice'
   date?: string
+  timestamp?: string
 }
 
 export type WeeklyRetention = {
@@ -65,6 +67,7 @@ export type ReviewedTopic = {
   practice: number
   placement: number
   date?: string
+  timestamp?: string
 }
 
 export type OwnerControls = {
@@ -111,10 +114,18 @@ export function completeHistory(items?: Dimension[], weekly?: Weekly | null): we
 }
 
 export function localDay(value?: string) {
-  if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return ''
-  const day = new Date(value + 'T00:00:00Z')
-  if (!Number.isFinite(day.getTime()) || day.toISOString().slice(0, 10) !== value) return ''
-  return day.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' })
+  if (!value) return ''
+  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    const day = new Date(value + 'T00:00:00Z')
+    if (!Number.isFinite(day.getTime()) || day.toISOString().slice(0, 10) !== value) return ''
+    return day.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' })
+  }
+  if (/^\d{4}-\d{2}-\d{2}T/.test(value)) {
+    const instant = new Date(value)
+    if (!Number.isFinite(instant.getTime())) return ''
+    return instant.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
+  }
+  return ''
 }
 
 function displayDay(value?: string) {
@@ -133,10 +144,10 @@ export function overview(items: Dimension[], weekly: Weekly) {
   const untried = items.find(item => !item.attempts)
   const later = weekly.retention
   // A day is for display only. Mathua counts at the saved instant.
-  const date = displayDay(yes?.date)
+  const date = displayDay(yes?.timestamp ?? yes?.date)
   const quizLabel = yes ? 'Quiz' + membership(date ? weekly.quiz_in_window?.[yes.dimension] : undefined) : ''
   const review = later.latest
-  const reviewDay = displayDay(review?.date)
+  const reviewDay = displayDay(review?.timestamp ?? review?.date)
   const reviewLabel = review ? 'Latest calculation review' + (reviewDay ? ' · ' + reviewDay : '') : ''
   const reviewCounted = typeof later.in_window === 'number' && count(later.in_window) ? later.in_window > 0 : undefined
   const reviewOutcome = typeof review?.correct === 'boolean' && !review.assisted

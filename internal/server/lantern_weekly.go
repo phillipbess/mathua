@@ -20,6 +20,7 @@ type weeklyExample struct {
 	Correction string `json:"correction,omitempty"`
 	Source     string `json:"source"`
 	Date       string `json:"date,omitempty"`
+	Timestamp  string `json:"timestamp,omitempty"`
 }
 type delayedResult struct {
 	Checks   int            `json:"checks"`
@@ -61,7 +62,12 @@ func parentQuestion(q string) string {
 	return q
 }
 func weeklyAttempt(a storage.AttemptEntry) *weeklyExample {
-	return &weeklyExample{Question: parentQuestion(a.Question), First: a.Answer, Correct: &a.Correct, Source: a.Source, Date: a.Timestamp.UTC().Format(time.DateOnly)}
+	ex := &weeklyExample{Question: parentQuestion(a.Question), First: a.Answer, Correct: &a.Correct, Source: a.Source}
+	if !a.Timestamp.IsZero() {
+		ex.Date = a.Timestamp.UTC().Format(time.DateOnly)
+		ex.Timestamp = a.Timestamp.UTC().Format(time.RFC3339)
+	}
+	return ex
 }
 
 // Only the specific calculation checked independently can be described as
@@ -108,7 +114,8 @@ func summarizeLantern(history []storage.AttemptEntry, seen []lanternExposure, no
 		}
 		if x.Clue != nil && recent(time.Unix(0, x.HelpedAt)) {
 			out.Helped++
-			guided = &weeklyExample{Question: parentQuestion(x.Question), Source: "practice", Assisted: true, Correction: x.Correction, Date: time.Unix(0, x.HelpedAt).UTC().Format(time.DateOnly)}
+			ht := time.Unix(0, x.HelpedAt).UTC()
+			guided = &weeklyExample{Question: parentQuestion(x.Question), Source: "practice", Assisted: true, Correction: x.Correction, Date: ht.Format(time.DateOnly), Timestamp: ht.Format(time.RFC3339)}
 		}
 		if x.Correction != "" && x.Clue == nil && recent(time.Unix(0, x.CorrectedAt)) {
 			out.Corrections++

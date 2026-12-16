@@ -884,55 +884,55 @@ func grade4SymmetryProblem(kp int) generator.Problem {
 			// Symmetric block capital letters with clean fold-line descriptions.
 			letterFolds := []g4ChoiceItem{
 				{
-					stem:        "Which fold line is a line of symmetry for the symmetric block capital letter T?",
+					stem:        "Which fold line is a line of symmetry for the block capital letter T?",
 					correct:     "A line running straight down the center of the stem to the midpoint of the crossbar",
 					distractors: [3]string{"A line cutting across the stem halfway along its length", "A diagonal from one tip of the crossbar to the foot of the stem", "Two lines: one down the stem and one across the stem"},
 					explanation: "Folding down the center of the stem to the midpoint of the crossbar matches the entire outline of T, regardless of how the page is rotated.",
 				},
 				{
-					stem:        "Which fold line is a line of symmetry for the symmetric block capital letter V?",
+					stem:        "Which fold line is a line of symmetry for the block capital letter V?",
 					correct:     "A line through the point between its arms and the midpoint of the open gap",
 					distractors: [3]string{"A line cutting across both arms halfway from the point to the tips", "A line running along one of the slanted arms", "No fold line makes the outline of V coincide"},
 					explanation: "Folding through the corner between the two equal arms maps one arm directly onto the other, regardless of how the page is turned.",
 				},
 				{
-					stem:        "Which fold line is a line of symmetry for the symmetric block capital letter M?",
+					stem:        "Which fold line is a line of symmetry for the block capital letter M?",
 					correct:     "A line straight through the center valley halfway between the two outer legs",
 					distractors: [3]string{"A line cutting halfway across the two outer legs", "A diagonal from one outer corner to the opposite foot", "No fold line makes the outline of M coincide"},
 					explanation: "Folding through the center valley between the two equal outer legs lands one half directly onto the other.",
 				},
 				{
-					stem:        "Which fold line is a line of symmetry for the symmetric block capital letter W?",
+					stem:        "Which fold line is a line of symmetry for the block capital letter W?",
 					correct:     "A line straight through the center peak halfway between the two outer arms",
 					distractors: [3]string{"A line cutting halfway across both outer arms", "A line running along one outer arm", "No fold line makes the outline of W coincide"},
 					explanation: "Folding through the center peak halfway between the two equal arms maps the two halves onto each other.",
 				},
 				{
-					stem:        "Which fold line is a line of symmetry for the symmetric block capital letter Y?",
+					stem:        "Which fold line is a line of symmetry for the block capital letter Y?",
 					correct:     "A line running along the stem and halfway between the two equal branches",
 					distractors: [3]string{"A line cutting across the joint where the branches meet the stem", "A line continuing straight along one branch", "No fold line makes the outline of Y coincide"},
 					explanation: "Folding along the stem halfway between the two equal branches lands one branch directly onto the other.",
 				},
 				{
-					stem:        "Which fold line is a line of symmetry for the symmetric block capital letter C?",
+					stem:        "Which fold line is a line of symmetry for the block capital letter C?",
 					correct:     "A line through the midpoint of the curved back and the middle of the open gap",
 					distractors: [3]string{"A line cutting halfway across both curved ends", "A diagonal from one open tip across the back", "No fold line makes the outline of C coincide"},
 					explanation: "Folding through the midpoint of the curved back and the open gap lands the two halves of C directly onto each other.",
 				},
 				{
-					stem:        "Which fold line is a line of symmetry for the symmetric block capital letter D?",
+					stem:        "Which fold line is a line of symmetry for the block capital letter D?",
 					correct:     "A line from the midpoint of the straight spine across the midpoint of the curved arc",
 					distractors: [3]string{"A line parallel to the straight spine halfway across the shape", "A diagonal from one end of the spine across the curve", "No fold line makes the outline of D coincide"},
 					explanation: "Folding from the midpoint of the spine across the midpoint of the curve matches the two halves of D.",
 				},
 				{
-					stem:        "Which fold line is a line of symmetry for the symmetric block capital letter E?",
+					stem:        "Which fold line is a line of symmetry for the block capital letter E?",
 					correct:     "A line running along the center bar from the midpoint of the spine",
 					distractors: [3]string{"A line cutting halfway across all three parallel bars", "A diagonal from one outer bar tip to the opposite spine corner", "No fold line makes the outline of E coincide"},
 					explanation: "Folding along the centered middle bar maps the two outer bars onto each other so the entire outline of E coincides.",
 				},
 				{
-					stem:        "Which fold line is a line of symmetry for the symmetric block capital letter U?",
+					stem:        "Which fold line is a line of symmetry for the block capital letter U?",
 					correct:     "A line through the midpoint of the curved bend halfway between the two parallel walls",
 					distractors: [3]string{"A line cutting halfway across both parallel walls", "A diagonal from one wall tip across the curved bend", "No fold line makes the outline of U coincide"},
 					explanation: "Folding through the midpoint of the curved bend halfway between the two equal walls lands one half of U onto the other.",
@@ -990,22 +990,24 @@ func grade4SymmetryProblem(kp int) generator.Problem {
 			why:    "An isosceles trapezoid has 1 line of symmetry joining the midpoints of its two parallel bases.",
 		}
 	case roll < 84:
-		// Symmetric block capital letters (1 or 2 lines; excludes worked A and S; rotation-safe wording).
+		// Block capital letters with 1 or 2 lines of symmetry (excludes worked A and S).
+		// Use uniform "the block capital letter" phrasing across both positive and zero-line
+		// stems and avoid "symmetric" so stem wording never cues the answer.
 		letters := []symCountSpec{
-			{"How many lines of symmetry does a block capital letter H with two equal side bars and a crossbar centered halfway between their ends have?", 2, "With equal side bars and a centered crossbar, H has 2 lines of symmetry: one through the middle of the crossbar and one along the crossbar itself."},
-			{"How many lines of symmetry does a block capital letter I with two equal end bars centered on its stem have?", 2, "With equal centered end bars, I has 2 lines of symmetry: one along the center of its stem and one cutting across the middle of the stem."},
-			{"How many lines of symmetry does a tall block capital letter X (taller than it is wide, with two equal bars crossing at their midpoints, not at right angles) have?", 2, "Because the tall X is taller than it is wide and its equal bars do not cross at right angles, folding along a bar misses the tips; only the 2 lines bisecting the acute and obtuse angles at the center match the whole outline."},
-			{"How many lines of symmetry does an oval block capital letter O (taller than it is wide) have?", 2, "An oval block letter O has 2 lines of symmetry: one along its longer center axis and one across its shorter center axis."},
-			{"How many lines of symmetry does a symmetric block capital letter B with two equal rounded loops have?", 1, "A symmetric block letter B with two equal loops has 1 line of symmetry running from the midpoint of its spine between the two loops."},
-			{"How many lines of symmetry does a symmetric block capital letter C have?", 1, "A symmetric block letter C has 1 line of symmetry cutting through the midpoint of its curved back and open gap."},
-			{"How many lines of symmetry does a symmetric block capital letter D have?", 1, "A symmetric block letter D has 1 line of symmetry from the midpoint of its straight spine to the midpoint of its curve."},
-			{"How many lines of symmetry does a symmetric block capital letter E with equal outer bars and a centered middle bar have?", 1, "A symmetric block letter E has 1 line of symmetry running straight along its centered middle bar."},
-			{"How many lines of symmetry does a block capital letter M with two equal outer legs and a center valley halfway between them have?", 1, "A symmetric capital letter M has 1 line of symmetry through the center valley between its two equal legs."},
-			{"How many lines of symmetry does a symmetric block capital letter T with a centered crossbar have?", 1, "A symmetric block letter T has 1 line of symmetry running along the center of its stem to the midpoint of its crossbar."},
-			{"How many lines of symmetry does a symmetric block capital letter U with two equal upright walls have?", 1, "A symmetric block letter U has 1 line of symmetry through the midpoint of its bottom curve halfway between its upright walls."},
-			{"How many lines of symmetry does a symmetric block capital letter V with two equal slanted arms have?", 1, "A symmetric block letter V has 1 line of symmetry through its vertex halfway between its two equal arms."},
-			{"How many lines of symmetry does a block capital letter W with two equal outer arms and a center peak halfway between them have?", 1, "A symmetric capital letter W has 1 line of symmetry through its center peak between its two equal outer arms."},
-			{"How many lines of symmetry does a symmetric block capital letter Y with two equal upper branches have?", 1, "A symmetric block letter Y has 1 line of symmetry along its stem halfway between its two equal upper branches."},
+			{"How many lines of symmetry does the block capital letter H with two equal side bars and a crossbar centered halfway between their ends have?", 2, "With equal side bars and a centered crossbar, H has 2 lines of symmetry: one through the middle of the crossbar and one along the crossbar itself."},
+			{"How many lines of symmetry does the block capital letter I with two equal end bars centered on its stem have?", 2, "With equal centered end bars, I has 2 lines of symmetry: one along the center of its stem and one cutting across the middle of the stem."},
+			{"How many lines of symmetry does the block capital letter X (taller than it is wide, with two equal bars crossing at their midpoints, not at right angles) have?", 2, "Because the tall X is taller than it is wide and its equal bars do not cross at right angles, folding along a bar misses the tips; only the 2 lines bisecting the acute and obtuse angles at the center match the whole outline."},
+			{"How many lines of symmetry does the block capital letter O (drawn as an oval taller than it is wide) have?", 2, "An oval block letter O has 2 lines of symmetry: one along its longer center axis and one across its shorter center axis."},
+			{"How many lines of symmetry does the block capital letter B with two equal rounded loops have?", 1, "A block letter B with two equal loops has 1 line of symmetry running from the midpoint of its spine between the two loops."},
+			{"How many lines of symmetry does the block capital letter C have?", 1, "A block letter C has 1 line of symmetry cutting through the midpoint of its curved back and open gap."},
+			{"How many lines of symmetry does the block capital letter D have?", 1, "A block letter D has 1 line of symmetry from the midpoint of its straight spine to the midpoint of its curve."},
+			{"How many lines of symmetry does the block capital letter E with equal outer bars and a centered middle bar have?", 1, "A block letter E with equal outer bars and a centered middle bar has 1 line of symmetry running straight along its centered middle bar."},
+			{"How many lines of symmetry does the block capital letter M with two equal outer legs and a center valley halfway between them have?", 1, "A block letter M with equal outer legs has 1 line of symmetry through the center valley between its two equal legs."},
+			{"How many lines of symmetry does the block capital letter T with a centered crossbar have?", 1, "A block letter T with a centered crossbar has 1 line of symmetry running along the center of its stem to the midpoint of its crossbar."},
+			{"How many lines of symmetry does the block capital letter U with two equal upright walls have?", 1, "A block letter U with equal upright walls has 1 line of symmetry through the midpoint of its bottom curve halfway between its upright walls."},
+			{"How many lines of symmetry does the block capital letter V with two equal slanted arms have?", 1, "A block letter V with equal slanted arms has 1 line of symmetry through its vertex halfway between its two equal arms."},
+			{"How many lines of symmetry does the block capital letter W with two equal outer arms and a center peak halfway between them have?", 1, "A block letter W with equal outer arms has 1 line of symmetry through its center peak between its two equal outer arms."},
+			{"How many lines of symmetry does the block capital letter Y with two equal upper branches have?", 1, "A block letter Y with equal upper branches has 1 line of symmetry along its stem halfway between its two equal upper branches."},
 		}
 		spec = letters[rand.Intn(len(letters))]
 	default:

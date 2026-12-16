@@ -1474,8 +1474,9 @@ export interface Recommendation {
  */
 export interface RecommendationRes {
   family?: {
-    resume?: 'practice' | 'lesson' | 'quiz' | 'review' | 'placement' | 'followup'
+    resume?: 'practice' | 'study' | 'lesson' | 'quiz' | 'review' | 'placement' | 'followup'
     href?: string
+    title?: string
     lit?: boolean
     waiting?: boolean
     guided?: boolean
@@ -1483,6 +1484,61 @@ export interface RecommendationRes {
   primary: Recommendation | null
   alternatives: Recommendation[]
   generatedAt: string
+}
+
+export interface Grade4LessonState {
+  concept_id: string
+  kp_index: number
+  consecutive: number
+  answered: number
+  correct: number
+  updated_at?: string
+}
+
+export interface Grade4LessonStateResult {
+  authoritative: boolean
+  state: Grade4LessonState | null
+}
+
+export async function getLessonState(conceptId: string): Promise<Grade4LessonStateResult> {
+  try {
+    const res = await authedFetch(`${API_BASE}/api/study/lesson-state?concept=${encodeURIComponent(conceptId)}`, {
+      cache: 'no-store',
+      timeoutMs: 5000,
+    })
+    if (!res.ok) return { authoritative: false, state: null }
+    const data = (await res.json()) as { active?: boolean; state?: Grade4LessonState }
+    return { authoritative: true, state: data.active && data.state ? data.state : null }
+  } catch {
+    return { authoritative: false, state: null }
+  }
+}
+
+export async function saveLessonState(state: Grade4LessonState): Promise<void> {
+  try {
+    await authedFetch(`${API_BASE}/api/study/lesson-state`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(state),
+      cache: 'no-store',
+      timeoutMs: 5000,
+    })
+  } catch {
+    // Local fallback preserves continuity if the network blips.
+  }
+}
+
+export async function clearLessonState(conceptId?: string): Promise<void> {
+  try {
+    const qs = conceptId ? `?concept=${encodeURIComponent(conceptId)}` : ''
+    await authedFetch(`${API_BASE}/api/study/lesson-state${qs}`, {
+      method: 'DELETE',
+      cache: 'no-store',
+      timeoutMs: 5000,
+    })
+  } catch {
+    // Non-blocking cleanup.
+  }
 }
 
 /**
