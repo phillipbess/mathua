@@ -133,7 +133,7 @@ function parseQuadFigure(question: string): GeoFigure | null {
   if (low.includes('hung from one corner') || low.includes('45 degrees')) {
     return { kind: 'square', rotated: true, showMarks: true }
   }
-  if (low.includes('exactly one pair of parallel')) {
+  if (low.includes('exactly one pair of parallel') || (low.includes('parallel top and bottom bases') && low.includes('not parallel'))) {
     return { kind: 'trapezoid', showParallel: true }
   }
   if ((low.includes('four equal') || low.includes('4 equal')) && (low.includes('four right') || low.includes('4 right') || low.includes('90-degree'))) {
@@ -408,6 +408,18 @@ function parseTriangleFigure(question: string): GeoFigure | null {
     if (apex > 0 && apex < 180) {
       const baseAng = (180 - apex) / 2
       return { kind: 'exact_triangle', angles: [apex, baseAng, baseAng] }
+    }
+  }
+  const scalAng = stem.match(/three unequal sides and one\s+(\d+)(?:-degree|\s*degrees)/i)
+  if (scalAng) {
+    const big = Number(scalAng[1])
+    if (big > 90 && big < 170) {
+      const rem = 180 - big
+      const a = Math.max(10, Math.round(rem * 0.38))
+      const b = rem - a
+      if (a !== b && a > 0 && b > 0) {
+        return { kind: 'exact_triangle', angles: [big, a, b] }
+      }
     }
   }
   return null

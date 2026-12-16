@@ -269,7 +269,7 @@ func (s *Server) homeFor(id string, head *scheduler.Recommendation) (familyHome,
 	if view.Resume == "" && (head.Kind == scheduler.KindLearn || head.Reason != scheduler.ReasonPrerequisite) {
 		if st, err := s.loadGrade4LessonState(id); err != nil {
 			return view, err
-		} else if st != nil && (st.KPIndex > 0 || st.Answered > 0) {
+		} else if st != nil && (st.KPIndex > 0 || st.Answered > 0 || strings.TrimSpace(st.Draft) != "") {
 			el, err := s.eng.EligibilityFor(id, st.ConceptID)
 			if err != nil {
 				return view, err

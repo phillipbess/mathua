@@ -156,5 +156,23 @@ describe('Grade 4 geometry visuals (4.G symmetry and quadrilaterals)', () => {
     const vB = [rotPts[1][0] - rotPts[2][0], rotPts[1][1] - rotPts[2][1]]
     const cosCorner = (vA[0] * vB[0] + vA[1] * vB[1]) / (Math.hypot(vA[0], vA[1]) * Math.hypot(vB[0], vB[1]))
     expect(Math.abs(cosCorner)).toBeLessThan(0.05)
+
+    rerender(
+      <Slice2PracticeVisual
+        conceptId="geo.quad.types"
+        question="A four-sided tile has parallel top and bottom bases (6 cm and 12 cm) while its left and right sides slant inward so they are not parallel. What is its most specific name?"
+        locked={false}
+      />,
+    )
+    expect(screen.getByTestId('geo-shape-visual').querySelector('polygon')).toBeTruthy()
+
+    rerender(
+      <Slice2PracticeVisual
+        conceptId="geo.triangle.types"
+        question="A triangle has three unequal sides and one 118-degree angle. Which pair of names fits it?"
+        locked={false}
+      />,
+    )
+    expect(screen.getByTestId('geo-shape-visual').querySelector('polygon')).toBeTruthy()
   })
 })

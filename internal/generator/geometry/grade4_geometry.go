@@ -162,19 +162,19 @@ func grade4PointsLinesProblem(kp int) generator.Problem {
 		{
 			stem:        "Compare ray CD and line segment CD. How do their endpoints differ?",
 			correct:     "A ray has 1 endpoint and a segment has 2 endpoints",
-			distractors: [3]string{"A ray has 2 endpoints and a segment has 1 endpoint", "A ray has 0 endpoints and a segment has 1 endpoint", "A ray has 2 endpoints and a segment has 0 endpoints"},
+			distractors: [3]string{"A ray has 1 endpoint and a segment has 0 endpoints", "A ray has 2 endpoints and a segment has 2 endpoints", "A ray has 2 endpoints and a segment has 0 endpoints"},
 			explanation: "Count the endpoints: a line has 0, a ray has 1 and a line segment has 2.",
 		},
 		{
 			stem:        "Compare line AB and ray AB. How do their endpoints differ?",
 			correct:     "A line has 0 endpoints and a ray has 1 endpoint",
-			distractors: [3]string{"A line has 1 endpoint and a ray has 0 endpoints", "A line has 2 endpoints and a ray has 1 endpoint", "A line has 0 endpoints and a ray has 2 endpoints"},
+			distractors: [3]string{"A line has 0 endpoints and a ray has 2 endpoints", "A line has 2 endpoints and a ray has 1 endpoint", "A line has 2 endpoints and a ray has 2 endpoints"},
 			explanation: "A line goes on forever both ways (0 endpoints), while a ray starts at 1 endpoint.",
 		},
 		{
 			stem:        "Compare line EF and line segment EF. How do their endpoints differ?",
 			correct:     "A line has 0 endpoints and a segment has 2 endpoints",
-			distractors: [3]string{"A line has 2 endpoints and a segment has 0 endpoints", "A line has 1 endpoint and a segment has 2 endpoints", "A line has 0 endpoints and a segment has 1 endpoint"},
+			distractors: [3]string{"A line has 0 endpoints and a segment has 1 endpoint", "A line has 1 endpoint and a segment has 2 endpoints", "A line has 1 endpoint and a segment has 1 endpoint"},
 			explanation: "A line has 0 endpoints and extends forever both ways, whereas a line segment stops at 2 endpoints.",
 		},
 		{
@@ -186,7 +186,7 @@ func grade4PointsLinesProblem(kp int) generator.Problem {
 		{
 			stem:        "A lighthouse beam starts at one bulb and shines straight out to sea, while a wooden plank stretches between two harbor posts. Which statement correctly compares their endpoints?",
 			correct:     "The beam has 1 endpoint and the plank has 2 endpoints",
-			distractors: [3]string{"The beam has 2 endpoints and the plank has 1 endpoint", "The beam has 0 endpoints and the plank has 2 endpoints", "The beam has 1 endpoint and the plank has 0 endpoints"},
+			distractors: [3]string{"The beam has 1 endpoint and the plank has 0 endpoints", "The beam has 0 endpoints and the plank has 2 endpoints", "The beam has 0 endpoints and the plank has 0 endpoints"},
 			explanation: "The beam models a ray (1 starting endpoint at the bulb), while the plank between two posts models a line segment (2 endpoints).",
 		},
 		{
@@ -900,66 +900,69 @@ func grade4TriangleTypesProblem() generator.Problem {
 			})
 		}
 	case 2:
-		// Combined angle + side classification pairs.
+		// Combined angle + side classification pairs. Every item uses exact,
+		// mutually consistent measurements and a strict 2x2 Cartesian option
+		// grid ({Angle1, Angle2} x {Side1, Side2}) so covering the stem leaves
+		// zero positional or word-repetition signal.
 		combos := []g4ChoiceItem{
 			{
 				stem:        "A triangle has side lengths 9 ft, 12 ft and 15 ft, with one 90-degree angle. Which pair of names describes it accurately?",
 				correct:     "Right scalene triangle",
-				distractors: [3]string{"Right equilateral triangle", "Acute isosceles triangle", "Obtuse scalene triangle"},
+				distractors: [3]string{"Right isosceles triangle", "Acute scalene triangle", "Acute isosceles triangle"},
 				explanation: "Its one 90-degree angle makes it a right triangle, and its three unequal sides (9, 12 and 15) make it scalene.",
 			},
 			{
 				stem:        "A triangle has side lengths 3 cm, 4 cm and 5 cm, with one 90-degree corner. Which pair of names describes it accurately?",
 				correct:     "Right scalene triangle",
-				distractors: [3]string{"Right isosceles triangle", "Acute scalene triangle", "Obtuse scalene triangle"},
+				distractors: [3]string{"Right isosceles triangle", "Obtuse scalene triangle", "Obtuse isosceles triangle"},
 				explanation: "The 90-degree corner makes it right and the three unequal sides (3, 4 and 5) make it scalene.",
 			},
 			{
 				stem:        "A triangle has two equal sides and one angle measuring 100 degrees. Which pair of names fits it?",
 				correct:     "Obtuse isosceles triangle",
-				distractors: [3]string{"Right isosceles triangle", "Acute equilateral triangle", "Obtuse scalene triangle"},
+				distractors: [3]string{"Obtuse scalene triangle", "Acute isosceles triangle", "Acute scalene triangle"},
 				explanation: "The 100-degree angle makes it obtuse and the two equal sides make it isosceles.",
 			},
 			{
 				stem:        "A triangle has two equal sides and angles of 90 degrees, 45 degrees and 45 degrees. Which pair of names fits it?",
 				correct:     "Right isosceles triangle",
-				distractors: [3]string{"Right scalene triangle", "Acute isosceles triangle", "Obtuse isosceles triangle"},
+				distractors: [3]string{"Right scalene triangle", "Acute isosceles triangle", "Acute scalene triangle"},
 				explanation: "Its 90-degree corner makes it right and its two equal sides make it isosceles.",
 			},
 			{
-				stem:        "A triangle has two equal 7 cm sides, a 5 cm base and angles of 69, 69 and 42 degrees. Which pair of names fits it?",
+				stem:        "A triangle has two equal sides and angles of 68 degrees, 68 degrees and 44 degrees. Which pair of names fits it?",
 				correct:     "Acute isosceles triangle",
-				distractors: [3]string{"Right isosceles triangle", "Obtuse isosceles triangle", "Acute scalene triangle"},
+				distractors: [3]string{"Acute scalene triangle", "Obtuse isosceles triangle", "Obtuse scalene triangle"},
 				explanation: "All three angles are less than 90 degrees (acute) and two sides are equal (isosceles).",
 			},
 			{
-				stem:        "A triangle has three unequal sides (6 cm, 9 cm and 13 cm) and one 118-degree angle. Which pair of names fits it?",
+				stem:        "A triangle has three unequal sides and one 118-degree angle. Which pair of names fits it?",
 				correct:     "Obtuse scalene triangle",
-				distractors: [3]string{"Acute scalene triangle", "Obtuse isosceles triangle", "Right scalene triangle"},
+				distractors: [3]string{"Obtuse isosceles triangle", "Right scalene triangle", "Right isosceles triangle"},
 				explanation: "The 118-degree angle makes it obtuse and three unequal sides make it scalene.",
 			},
 			{
 				stem:        "A triangle has three equal 8 cm sides and three 60-degree angles. Which pair of names describes it?",
 				correct:     "Acute equilateral triangle",
-				distractors: [3]string{"Right equilateral triangle", "Obtuse equilateral triangle", "Acute scalene triangle"},
+				distractors: [3]string{"Acute scalene triangle", "Right equilateral triangle", "Right scalene triangle"},
 				explanation: "Three 60-degree angles make it acute and three equal sides make it equilateral.",
 			},
 			{
 				stem:        "A triangle has side lengths 5 m, 12 m and 13 m, with one 90-degree angle. Which pair of names fits it?",
 				correct:     "Right scalene triangle",
-				distractors: [3]string{"Right isosceles triangle", "Obtuse scalene triangle", "Acute scalene triangle"},
+				distractors: [3]string{"Right isosceles triangle", "Obtuse scalene triangle", "Obtuse isosceles triangle"},
 				explanation: "One 90-degree angle makes it right and three different side lengths (5, 12 and 13) make it scalene.",
 			},
 			{
 				stem:        "A triangle has two equal sides and one 124-degree angle. Which pair of names fits it?",
 				correct:     "Obtuse isosceles triangle",
-				distractors: [3]string{"Obtuse scalene triangle", "Right isosceles triangle", "Acute isosceles triangle"},
+				distractors: [3]string{"Obtuse scalene triangle", "Right isosceles triangle", "Right scalene triangle"},
 				explanation: "One angle over 90 degrees makes it obtuse and two equal sides make it isosceles.",
 			},
 			{
-				stem:        "A triangle has three unequal sides (7 in, 8 in and 9 in) and angles of 48, 59 and 73 degrees. Which pair of names fits it?",
+				stem:        "A triangle has three unequal sides and angles of 48 degrees, 59 degrees and 73 degrees. Which pair of names fits it?",
 				correct:     "Acute scalene triangle",
-				distractors: [3]string{"Acute isosceles triangle", "Right scalene triangle", "Obtuse scalene triangle"},
+				distractors: [3]string{"Acute isosceles triangle", "Right scalene triangle", "Right isosceles triangle"},
 				explanation: "All three angles are less than 90 degrees (acute) and all three sides have different lengths (scalene).",
 			},
 		}
@@ -1081,25 +1084,25 @@ func grade4QuadTypesProblem(kp int) generator.Problem {
 		{
 			stem:        "Which statement about squares and rectangles is always true?",
 			correct:     "Every square is also a rectangle",
-			distractors: [3]string{"Every rectangle is also a square", "No square is ever a rectangle", "No rectangle has parallel sides"},
+			distractors: [3]string{"Every rectangle is also a square", "No square is ever a rectangle", "No rectangle is ever a square"},
 			explanation: "A rectangle requires four right angles. Every square has four right angles, so every square is a special rectangle.",
 		},
 		{
 			stem:        "Which statement about squares and rhombuses is always true?",
 			correct:     "Every square is also a rhombus",
-			distractors: [3]string{"Every rhombus is also a square", "No square is ever a rhombus", "No rhombus has parallel sides"},
+			distractors: [3]string{"Every rhombus is also a square", "No square is ever a rhombus", "No rhombus is ever a square"},
 			explanation: "A rhombus requires four equal sides. Every square has four equal sides, so every square is also a rhombus.",
 		},
 		{
 			stem:        "Which statement about rectangles and parallelograms is always true?",
 			correct:     "Every rectangle is a parallelogram",
-			distractors: [3]string{"Every parallelogram is a rectangle", "No rectangle is a parallelogram", "Every trapezoid is a parallelogram"},
+			distractors: [3]string{"Every parallelogram is a rectangle", "No rectangle is a parallelogram", "No parallelogram is a rectangle"},
 			explanation: "Every rectangle has two pairs of parallel opposite sides, so every rectangle belongs to the parallelogram family.",
 		},
 		{
 			stem:        "Which statement about rhombuses and parallelograms is always true?",
 			correct:     "Every rhombus is a parallelogram",
-			distractors: [3]string{"Every parallelogram is a rhombus", "No rhombus is a parallelogram", "Every trapezoid is a rhombus"},
+			distractors: [3]string{"Every parallelogram is a rhombus", "No rhombus is a parallelogram", "No parallelogram is a rhombus"},
 			explanation: "Every rhombus has two pairs of parallel opposite sides, so every rhombus is a parallelogram.",
 		},
 		{

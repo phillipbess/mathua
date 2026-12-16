@@ -866,37 +866,75 @@ func vc2x2PureSolve(conceptID, rawQuestion string) (string, bool) {
 				}
 			}
 		}
-		if m := vc2x2FirstCalcRe.FindStringSubmatch(low); m != nil && strings.Contains(low, "do first") {
-			mulA, mulB := m[1], m[3]
-			if m[4] == "x" || m[4] == "×" {
-				mulA, mulB = m[3], m[5]
+		if conceptID == "arith.order_ops.basic" && strings.Contains(low, "do first") {
+			stemLow := strings.SplitN(low, "\n", 2)[0]
+			if pm := regexp.MustCompile(`\((\d+)\s*([+\-])\s*(\d+)\)`).FindStringSubmatch(stemLow); pm != nil {
+				opWord := "add"
+				if pm[2] == "-" {
+					opWord = "subtract"
+				}
+				want := fmt.Sprintf("%s %s %s %s", opWord, pm[1], pm[2], pm[3])
+				for _, om := range vcNativeOptionRe.FindAllStringSubmatch(q, -1) {
+					if strings.Contains(strings.ToLower(om[2]), want) {
+						return om[1], true
+					}
+				}
 			}
-			want1 := fmt.Sprintf("multiply %s x %s", mulA, mulB)
-			want2 := fmt.Sprintf("multiply %s × %s", mulA, mulB)
-			for _, om := range vcNativeOptionRe.FindAllStringSubmatch(q, -1) {
-				ol := strings.ToLower(om[2])
-				if strings.Contains(ol, want1) || strings.Contains(ol, want2) {
-					return om[1], true
+			if m := vc2x2FirstCalcRe.FindStringSubmatch(stemLow); m != nil {
+				mulA, mulB := m[1], m[3]
+				if m[4] == "x" || m[4] == "×" {
+					mulA, mulB = m[3], m[5]
+				}
+				want1 := fmt.Sprintf("multiply %s x %s", mulA, mulB)
+				want2 := fmt.Sprintf("multiply %s × %s", mulA, mulB)
+				for _, om := range vcNativeOptionRe.FindAllStringSubmatch(q, -1) {
+					ol := strings.ToLower(om[2])
+					if strings.Contains(ol, want1) || strings.Contains(ol, want2) {
+						return om[1], true
+					}
 				}
 			}
 		}
-		if m := vc2x2TotalExprRe.FindStringSubmatch(low); m != nil && strings.Contains(low, "which expression") {
-			want1 := fmt.Sprintf("%s + %s x %s", m[1], m[2], m[3])
-			want2 := fmt.Sprintf("%s + %s × %s", m[1], m[2], m[3])
-			for _, om := range vcNativeOptionRe.FindAllStringSubmatch(q, -1) {
-				ol := strings.ToLower(strings.TrimSpace(om[2]))
-				if ol == want1 || ol == want2 {
-					return om[1], true
+		if conceptID == "arith.order_ops.basic" && strings.Contains(low, "which expression") {
+			stemLow := strings.SplitN(low, "\n", 2)[0]
+			nums := vcNativeDigitsRe.FindAllString(stemLow, -1)
+			pickExpr := func(want string) (string, bool) {
+				for _, om := range vcNativeOptionRe.FindAllStringSubmatch(q, -1) {
+					ol := strings.ToLower(strings.TrimSpace(strings.ReplaceAll(om[2], "×", "x")))
+					if ol == want {
+						return om[1], true
+					}
 				}
+				return "", false
 			}
-		}
-		if m := vc2x2LeftExprRe.FindStringSubmatch(low); m != nil && strings.Contains(low, "which expression") {
-			want1 := fmt.Sprintf("%s - %s x %s", m[1], m[2], m[3])
-			want2 := fmt.Sprintf("%s - %s × %s", m[1], m[2], m[3])
-			for _, om := range vcNativeOptionRe.FindAllStringSubmatch(q, -1) {
-				ol := strings.ToLower(strings.TrimSpace(om[2]))
-				if ol == want1 || ol == want2 {
-					return om[1], true
+			if len(nums) >= 3 {
+				switch {
+				case strings.Contains(stemLow, "loose ") && strings.Contains(stemLow, "in each"):
+					if strings.Index(stemLow, "loose ") < strings.Index(stemLow, "in each") {
+						if l, ok := pickExpr(fmt.Sprintf("%s + %s x %s", nums[0], nums[1], nums[2])); ok {
+							return l, true
+						}
+					} else {
+						if l, ok := pickExpr(fmt.Sprintf("%s x %s + %s", nums[0], nums[1], nums[2])); ok {
+							return l, true
+						}
+					}
+				case strings.Contains(stemLow, "in every one"):
+					if l, ok := pickExpr(fmt.Sprintf("(%s + %s) x %s", nums[1], nums[2], nums[0])); ok {
+						return l, true
+					}
+				case strings.Contains(stemLow, "and packs ") && strings.Contains(stemLow, "each"):
+					if l, ok := pickExpr(fmt.Sprintf("%s - %s x %s", nums[0], nums[1], nums[2])); ok {
+						return l, true
+					}
+				case (strings.Contains(stemLow, "prepares ") && strings.Contains(stemLow, "removed")) || (strings.Contains(stemLow, "sets up ") && strings.Contains(stemLow, "taken out")):
+					if l, ok := pickExpr(fmt.Sprintf("(%s - %s) x %s", nums[1], nums[2], nums[0])); ok {
+						return l, true
+					}
+				case strings.Contains(stemLow, "brings in ") && strings.Contains(stemLow, "each"):
+					if l, ok := pickExpr(fmt.Sprintf("%s + %s x %s", nums[0], nums[1], nums[2])); ok {
+						return l, true
+					}
 				}
 			}
 		}

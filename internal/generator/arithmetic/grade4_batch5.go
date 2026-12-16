@@ -308,61 +308,61 @@ func grade4FactorFindProblem(kp int) generator.Problem {
 	if a > b {
 		a, b = b, a
 	}
-	var badPairs [3]string
-	used := map[string]bool{fmt.Sprintf("%d and %d", a, b): true}
-	usedFirst := map[int]int{a: 1}
-	idx := 0
-	// Seed one plausible distractor sharing the exact same first factor `a`
-	// so no 1-vs-3 leading-number pattern giveaway can ever occur.
-	for _, delta := range []int{1, -1, 2, -2} {
-		db := b + delta
-		if db >= 2 && a*db != n {
-			cand := fmt.Sprintf("%d and %d", a, db)
-			if !used[cand] {
-				used[cand] = true
-				usedFirst[a]++
-				badPairs[idx] = cand
-				idx++
-				break
+	// Build a strict 2x2 Cartesian pair grid ({a, a2} x {b, b2}) where only a*b == n,
+	// with independently randomized offset signs so (a, b) is NOT biased toward (min, min),
+	// and rejecting commutative duplicates (e.g. "7 and 8" vs "8 and 7" when a == b).
+	daList := []int{1, -1, 2, -2, 3}
+	if rand.Intn(2) == 0 {
+		daList = []int{-1, 1, -2, 2, 3}
+	}
+	dbList := []int{1, -1, 2, -2, 3}
+	if rand.Intn(2) == 0 {
+		dbList = []int{-1, 1, -2, 2, 3}
+	}
+	var a2, b2 int
+	for _, da := range daList {
+		candA := a + da
+		if candA < 2 || candA == a {
+			continue
+		}
+		for _, db := range dbList {
+			candB := b + db
+			if candB < 2 || candB == b || candA*b == n || a*candB == n || candA*candB == n {
+				continue
 			}
+			// Prevent unordered commutative duplicates across the 4 pairs (a,b), (a,candB), (candA,b), (candA,candB).
+			if (a == b && candA == candB) || (candA == b && candB == a) || (a == candB && candA == b) {
+				continue
+			}
+			a2, b2 = candA, candB
+			break
+		}
+		if a2 > 0 {
+			break
 		}
 	}
-	for tries := 0; tries < 120 && idx < 3; tries++ {
-		da := 2 + rand.Intn(12)
-		db := 2 + rand.Intn(16)
-		if da > db {
-			da, db = db, da
+	var badPairs [3]string
+	if a2 > 0 && b2 > 0 {
+		badPairs = [3]string{
+			fmt.Sprintf("%d and %d", a, b2),
+			fmt.Sprintf("%d and %d", a2, b),
+			fmt.Sprintf("%d and %d", a2, b2),
 		}
-		if da*db == n || da*db < n-12 || da*db > n+12 || usedFirst[da] >= 2 {
-			continue
-		}
-		cand := fmt.Sprintf("%d and %d", da, db)
-		if used[cand] {
-			continue
-		}
-		used[cand] = true
-		usedFirst[da]++
-		badPairs[idx] = cand
-		idx++
-	}
-	for fallbackA := 2; idx < 3 && fallbackA <= 20; fallbackA++ {
-		if fallbackA == a || usedFirst[fallbackA] >= 2 {
-			continue
-		}
-		fb := n/fallbackA + 1
-		if fallbackA*fb == n {
-			fb++
-		}
-		da, db := fallbackA, fb
-		if da > db {
-			da, db = db, da
-		}
-		cand := fmt.Sprintf("%d and %d", da, db)
-		if !used[cand] {
-			used[cand] = true
-			usedFirst[da]++
-			badPairs[idx] = cand
-			idx++
+	} else {
+		used := map[string]bool{fmt.Sprintf("%d and %d", a, b): true}
+		idx := 0
+		for fa := 2; idx < 3 && fa <= 20; fa++ {
+			for fb := fa; idx < 3 && fb <= 24; fb++ {
+				if fa*fb == n {
+					continue
+				}
+				cand := fmt.Sprintf("%d and %d", fa, fb)
+				if !used[cand] {
+					used[cand] = true
+					badPairs[idx] = cand
+					idx++
+				}
+			}
 		}
 	}
 	return makeG4ArithChoice(kp, g4ArithChoice{
@@ -863,7 +863,7 @@ func grade4CompositeProblem(kp int) generator.Problem {
 				distractors: [3]string{
 					fmt.Sprintf("Composite, because %d = %d x %d", it.n, it.f1a, it.f1b),
 					fmt.Sprintf("Prime, because %d has only 1 and %d", it.n, it.n),
-					fmt.Sprintf("Prime, because 2 and 3 miss %d", it.n),
+					fmt.Sprintf("Prime, because 2 and 3 do not divide %d", it.n),
 				},
 				explanation: fmt.Sprintf("Keep checking factors past 2 and 3: %d = %d x %d, so %d has more than two factors and is composite.", it.n, it.a, it.b, it.n),
 			})
@@ -891,15 +891,19 @@ func grade4CompositeProblem(kp int) generator.Problem {
 			{89, 9, 10, 8, 11},
 		}
 		it := pool[rand.Intn(len(pool))]
+		stop := 2
+		for stop*stop <= it.n {
+			stop++
+		}
 		return makeG4ArithChoice(kp, g4ArithChoice{
 			stem:    fmt.Sprintf("%d is not divisible by 2 or 3. Is %d prime or composite?", it.n, it.n),
 			correct: fmt.Sprintf("Prime, because %d has only 1 and %d", it.n, it.n),
 			distractors: [3]string{
 				fmt.Sprintf("Composite, because %d = %d x %d", it.n, it.f1a, it.f1b),
 				fmt.Sprintf("Composite, because %d = %d x %d", it.n, it.f2a, it.f2b),
-				fmt.Sprintf("Prime, because every odd number like %d is prime", it.n),
+				fmt.Sprintf("Prime, because 2 and 3 do not divide %d", it.n),
 			},
-			explanation: fmt.Sprintf("Testing primes up to where d x d exceeds %d finds no divisor, so %d has only 1 and %d as factors and is prime.", it.n, it.n, it.n),
+			explanation: fmt.Sprintf("Checking factors from 2 up to %d finds none that divide %d evenly. The next pair would start at %d x %d = %d, which is already bigger than %d, so %d has only 1 and %d as factors and is prime.", stop-1, it.n, stop, stop, stop*stop, it.n, it.n, it.n),
 		})
 	default:
 		// Which factor pair proves N is composite? Four equal-format "a x b" choices.

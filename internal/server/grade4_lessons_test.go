@@ -1688,7 +1688,9 @@ func TestGrade4NarrowAnswerGuardAndExpandedPools(t *testing.T) {
 		{"arith.ops.making_ten", 2, 90},
 		{"arith.ops.making_ten", 3, 90},
 		{"geo.transform.symmetry", 1, 90},
-		{"geo.transform.symmetry", 2, 90},
+		// KP 2 intentionally replaced fake cm side-length swaps with 43 authentic,
+		// unworked Grade 4 shapes and all 26 block capital letters A-Z.
+		{"geo.transform.symmetry", 2, 40},
 		{"arith.dec.add", 1, 70},
 		{"arith.factor.find", 1, 60},
 		{"arith.factor.find", 2, 70},

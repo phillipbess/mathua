@@ -114,7 +114,9 @@ func grade4PlaceTensProblem(kp int) generator.Problem {
 			explanation: fmt.Sprintf("%d tens equals %d and %d ones equals %d, so %d + %d = %d (whereas %d has %d tens and %d ones).", t, t*10, o, o, t*10, o, ans, rev, o, t),
 		})
 	default:
-		// Compare the same digit in two reversed 2-digit numbers with equal-length options.
+		// Compare the same digit in two reversed 2-digit numbers with a symmetric
+		// 2x2 option grid ({d*10, d} x {d*10, d}) and 50/50 order flip so neither
+		// digit-length pattern nor position reveals the key without reading the stem.
 		var d, a int
 		for {
 			d = 2 + rand.Intn(8) // 2..9
@@ -125,15 +127,22 @@ func grade4PlaceTensProblem(kp int) generator.Problem {
 		}
 		n1 := d*10 + a
 		n2 := a*10 + d
+		v1, v2 := d*10, d
+		p1, p2 := "tens", "ones"
+		if rand.Intn(2) == 0 {
+			n1, n2 = n2, n1
+			v1, v2 = d, d*10
+			p1, p2 = "ones", "tens"
+		}
 		return makeG4ArithChoice(kp, g4ArithChoice{
 			stem:    fmt.Sprintf("How does the value of the digit %d in %d compare with the value of the digit %d in %d?", d, n1, d, n2),
-			correct: fmt.Sprintf("In %d it is worth %d; in %d it is worth %d", n1, d*10, n2, d),
+			correct: fmt.Sprintf("In %d it is worth %d; in %d it is worth %d", n1, v1, n2, v2),
 			distractors: [3]string{
-				fmt.Sprintf("In %d it is worth %d; in %d it is worth %d", n1, d, n2, d*10),
-				fmt.Sprintf("In %d it is worth %d; in %d it is worth %d", n1, d*10, n2, a*10),
+				fmt.Sprintf("In %d it is worth %d; in %d it is worth %d", n1, v2, n2, v1),
+				fmt.Sprintf("In %d it is worth %d; in %d it is worth %d", n1, d*10, n2, d*10),
 				fmt.Sprintf("In %d it is worth %d; in %d it is worth %d", n1, d, n2, d),
 			},
-			explanation: fmt.Sprintf("Place determines value: in %d the %d sits in the tens place (%d tens = %d), whereas in %d the %d sits in the ones place (%d ones = %d).", n1, d, d, d*10, n2, d, d, d),
+			explanation: fmt.Sprintf("Place determines value: in %d the %d sits in the %s place (%d), whereas in %d the %d sits in the %s place (%d).", n1, d, p1, v1, n2, d, p2, v2),
 		})
 	}
 }
@@ -809,11 +818,13 @@ func grade4OrderOpsBasicProblem(kp int) generator.Problem {
 		return arithProb(kp, q, strconv.Itoa(res), expl)
 	}
 
-	// KP 2: parameterized 3-mode generator (>150 distinct stems, zero word-overlap
-	// or length giveaways across stories and first-step expressions).
+	// KP 2: parameterized 3-mode generator (>150 distinct stems) with neutral
+	// multi-target option families so every option shape is a genuine answer
+	// across matched stories and 2x2 first-step grids (zero structural shortcuts).
 	switch rand.Intn(3) {
 	case 0:
-		// Equal-groups join story -> match expression.
+		// Join-family stories sharing the exact same 2-vs-2 expression family across all 4 targets:
+		// a + b x c, a x b + c, (a + b) x c and (a + c) x b.
 		type joinScene struct{ place, item, box string }
 		scenes := []joinScene{
 			{"A studio", "lanterns", "crates"},
@@ -832,18 +843,43 @@ func grade4OrderOpsBasicProblem(kp int) generator.Problem {
 				break
 			}
 		}
-		return makeG4ArithChoice(kp, g4ArithChoice{
-			stem:    fmt.Sprintf("%s has %d loose %s plus %d %s with %d %s in each. Which expression matches the total?", sc.place, a, sc.item, b, sc.box, c, sc.item),
-			correct: fmt.Sprintf("%d + %d x %d", a, b, c),
-			distractors: [3]string{
-				fmt.Sprintf("(%d + %d) x %d", a, b, c),
-				fmt.Sprintf("%d x %d + %d", a, b, c),
-				fmt.Sprintf("%d + %d + %d", a, b, c),
-			},
-			explanation: fmt.Sprintf("The %d %s hold %d x %d = %d %s, and adding the %d loose %s gives %d + %d x %d = %d.", b, sc.box, b, c, b*c, sc.item, a, sc.item, a, b, c, a+b*c),
-		})
+		eAddMul := fmt.Sprintf("%d + %d x %d", a, b, c)
+		eMulAdd := fmt.Sprintf("%d x %d + %d", a, b, c)
+		eParenAB := fmt.Sprintf("(%d + %d) x %d", a, b, c)
+		eParenAC := fmt.Sprintf("(%d + %d) x %d", a, c, b)
+		switch rand.Intn(4) {
+		case 0:
+			return makeG4ArithChoice(kp, g4ArithChoice{
+				stem:        fmt.Sprintf("%s has %d loose %s plus %d %s with %d %s in each. Which expression matches the total?", sc.place, a, sc.item, b, sc.box, c, sc.item),
+				correct:     eAddMul,
+				distractors: [3]string{eMulAdd, eParenAB, eParenAC},
+				explanation: fmt.Sprintf("The %d %s hold %d x %d = %d %s, and adding the %d loose %s gives %s = %d.", b, sc.box, b, c, b*c, sc.item, a, sc.item, eAddMul, a+b*c),
+			})
+		case 1:
+			return makeG4ArithChoice(kp, g4ArithChoice{
+				stem:        fmt.Sprintf("%s packs %d %s, putting %d large %s and %d small %s in every one. Which expression matches the total?", sc.place, c, sc.box, a, sc.item, b, sc.item),
+				correct:     eParenAB,
+				distractors: [3]string{eAddMul, eMulAdd, eParenAC},
+				explanation: fmt.Sprintf("Each of the %d %s holds (%d + %d) = %d %s, so %d equal groups give %s = %d.", c, sc.box, a, b, a+b, sc.item, c, eParenAB, (a+b)*c),
+			})
+		case 2:
+			return makeG4ArithChoice(kp, g4ArithChoice{
+				stem:        fmt.Sprintf("%s has %d %s with %d %s in each, plus %d loose %s. Which expression matches the total?", sc.place, a, sc.box, b, sc.item, c, sc.item),
+				correct:     eMulAdd,
+				distractors: [3]string{eAddMul, eParenAB, eParenAC},
+				explanation: fmt.Sprintf("The %d %s hold %d x %d = %d %s, and adding the %d loose %s gives %s = %d.", a, sc.box, a, b, a*b, sc.item, c, sc.item, eMulAdd, a*b+c),
+			})
+		default:
+			return makeG4ArithChoice(kp, g4ArithChoice{
+				stem:        fmt.Sprintf("%s fills %d %s, placing %d plain %s and %d special %s in every one. Which expression matches the total?", sc.place, b, sc.box, a, sc.item, c, sc.item),
+				correct:     eParenAC,
+				distractors: [3]string{eAddMul, eMulAdd, eParenAB},
+				explanation: fmt.Sprintf("Each of the %d %s holds (%d + %d) = %d %s, so %d equal groups give %s = %d.", b, sc.box, a, c, a+c, sc.item, b, eParenAC, (a+c)*b),
+			})
+		}
 	case 1:
-		// Equal-groups take-away story -> match expression.
+		// Take-away / comparison stories sharing the exact same 2-vs-2 expression family across all 4 targets:
+		// d - b x c, d + b x c, (d - b) x c and (d - c) x b.
 		type takeScene struct{ actor, item, box string }
 		scenes := []takeScene{
 			{"A baker", "muffins", "boxes"},
@@ -865,61 +901,131 @@ func grade4OrderOpsBasicProblem(kp int) generator.Problem {
 				break
 			}
 		}
-		return makeG4ArithChoice(kp, g4ArithChoice{
-			stem:    fmt.Sprintf("%s starts with %d %s and packs %d %s of %d %s each. Which expression gives how many %s are left?", sc.actor, d, sc.item, b, sc.box, c, sc.item, sc.item),
-			correct: fmt.Sprintf("%d - %d x %d", d, b, c),
-			distractors: [3]string{
-				fmt.Sprintf("(%d - %d) x %d", d, b, c),
-				fmt.Sprintf("%d + %d x %d", d, b, c),
-				fmt.Sprintf("%d - %d - %d", d, b, c),
-			},
-			explanation: fmt.Sprintf("First find how many %s were packed (%d x %d = %d), then subtract from %d: %d - %d x %d = %d.", sc.item, b, c, b*c, d, d, b, c, d-b*c),
-		})
+		eSubMul := fmt.Sprintf("%d - %d x %d", d, b, c)
+		eAddMul := fmt.Sprintf("%d + %d x %d", d, b, c)
+		eParenDB := fmt.Sprintf("(%d - %d) x %d", d, b, c)
+		eParenDC := fmt.Sprintf("(%d - %d) x %d", d, c, b)
+		switch rand.Intn(4) {
+		case 0:
+			return makeG4ArithChoice(kp, g4ArithChoice{
+				stem:        fmt.Sprintf("%s starts with %d %s and packs %d %s of %d %s each. Which expression gives how many %s are left?", sc.actor, d, sc.item, b, sc.box, c, sc.item, sc.item),
+				correct:     eSubMul,
+				distractors: [3]string{eAddMul, eParenDB, eParenDC},
+				explanation: fmt.Sprintf("First find how many %s were packed (%d x %d = %d), then subtract from %d: %s = %d.", sc.item, b, c, b*c, d, eSubMul, d-b*c),
+			})
+		case 1:
+			return makeG4ArithChoice(kp, g4ArithChoice{
+				stem:        fmt.Sprintf("%s prepares %d %s. Each starts with %d %s and has %d %s removed. Which expression gives the total %s remaining across all %s?", sc.actor, c, sc.box, d, sc.item, b, sc.item, sc.item, sc.box),
+				correct:     eParenDB,
+				distractors: [3]string{eSubMul, eAddMul, eParenDC},
+				explanation: fmt.Sprintf("Each of the %d %s keeps (%d - %d) = %d %s, so across all %d %s that is %s = %d.", c, sc.box, d, b, d-b, sc.item, c, sc.box, eParenDB, (d-b)*c),
+			})
+		case 2:
+			return makeG4ArithChoice(kp, g4ArithChoice{
+				stem:        fmt.Sprintf("%s starts with %d %s and brings in %d more %s of %d %s each. Which expression gives the total %s now?", sc.actor, d, sc.item, b, sc.box, c, sc.item, sc.item),
+				correct:     eAddMul,
+				distractors: [3]string{eSubMul, eParenDB, eParenDC},
+				explanation: fmt.Sprintf("The new %s add %d x %d = %d %s to the starting %d, giving %s = %d.", sc.box, b, c, b*c, sc.item, d, eAddMul, d+b*c),
+			})
+		default:
+			return makeG4ArithChoice(kp, g4ArithChoice{
+				stem:        fmt.Sprintf("%s sets up %d %s. Each starts with %d %s and has %d %s taken out. Which expression gives the total %s left across all %s?", sc.actor, b, sc.box, d, sc.item, c, sc.item, sc.item, sc.box),
+				correct:     eParenDC,
+				distractors: [3]string{eSubMul, eAddMul, eParenDB},
+				explanation: fmt.Sprintf("Each of the %d %s keeps (%d - %d) = %d %s, so across all %d %s that is %s = %d.", b, sc.box, d, c, d-c, sc.item, b, sc.box, eParenDC, (d-c)*b),
+			})
+		}
 	default:
-		// First-step identification with crisp, equal-length calculation choices (zero overlap/length leak).
-		var a, b, c int
+		// First-step identification with strict 2x2 Cartesian grids ({pair1, pair2} x {op1, op2})
+		// where every single option in the grid is the true answer for one of the 4 expressions.
+		if rand.Intn(2) == 0 {
+			var a, b, c int
+			for {
+				a = 3 + rand.Intn(9) // 3..11
+				b = 2 + rand.Intn(7) // 2..8
+				c = 2 + rand.Intn(7) // 2..8
+				if a != b && b != c && a != c {
+					break
+				}
+			}
+			mAB := fmt.Sprintf("Multiply %d x %d = %d", a, b, a*b)
+			mBC := fmt.Sprintf("Multiply %d x %d = %d", b, c, b*c)
+			aAB := fmt.Sprintf("Add %d + %d = %d", a, b, a+b)
+			aBC := fmt.Sprintf("Add %d + %d = %d", b, c, b+c)
+			switch rand.Intn(4) {
+			case 0: // a + b x c -> Multiply b x c
+				return makeG4ArithChoice(kp, g4ArithChoice{
+					stem:        fmt.Sprintf("In the expression %d + %d x %d, which calculation must you do first?", a, b, c),
+					correct:     mBC,
+					distractors: [3]string{mAB, aAB, aBC},
+					explanation: fmt.Sprintf("Without parentheses, multiply equal groups first: %d x %d = %d, then add %d to get %d.", b, c, b*c, a, a+b*c),
+				})
+			case 1: // (a + b) x c -> Add a + b
+				return makeG4ArithChoice(kp, g4ArithChoice{
+					stem:        fmt.Sprintf("In the expression (%d + %d) x %d, which calculation must you do first?", a, b, c),
+					correct:     aAB,
+					distractors: [3]string{mAB, mBC, aBC},
+					explanation: fmt.Sprintf("Parentheses group %d + %d = %d first, and then you multiply by %d to get %d.", a, b, a+b, c, (a+b)*c),
+				})
+			case 2: // a x b + c -> Multiply a x b
+				return makeG4ArithChoice(kp, g4ArithChoice{
+					stem:        fmt.Sprintf("In the expression %d x %d + %d, which calculation must you do first?", a, b, c),
+					correct:     mAB,
+					distractors: [3]string{mBC, aAB, aBC},
+					explanation: fmt.Sprintf("Without parentheses, multiply equal groups first: %d x %d = %d, then add %d to get %d.", a, b, a*b, c, a*b+c),
+				})
+			default: // a x (b + c) -> Add b + c
+				return makeG4ArithChoice(kp, g4ArithChoice{
+					stem:        fmt.Sprintf("In the expression %d x (%d + %d), which calculation must you do first?", a, b, c),
+					correct:     aBC,
+					distractors: [3]string{mAB, mBC, aAB},
+					explanation: fmt.Sprintf("Parentheses group %d + %d = %d first, and then you multiply %d x %d = %d.", b, c, b+c, a, b+c, a*(b+c)),
+				})
+			}
+		}
+		// Subtraction/multiplication 2x2 grid: {pairs (d,b), (b,c)} x {Multiply, Subtract},
+		// with d > b > c >= 2 so every subtraction is strictly positive.
+		var d, b, c int
 		for {
-			a = 3 + rand.Intn(10) // 3..12
-			b = 2 + rand.Intn(7)  // 2..8
-			c = 2 + rand.Intn(7)  // 2..8
-			if a != b && b != c && a != c {
+			c = 2 + rand.Intn(4) // 2..5
+			b = c + 2 + rand.Intn(4)
+			d = b*c + 4 + rand.Intn(14)
+			if d > b && b > c && d < 60 {
 				break
 			}
 		}
-		switch rand.Intn(3) {
-		case 0: // a + b x c
+		mDB := fmt.Sprintf("Multiply %d x %d = %d", d, b, d*b)
+		mBC := fmt.Sprintf("Multiply %d x %d = %d", b, c, b*c)
+		sDB := fmt.Sprintf("Subtract %d - %d = %d", d, b, d-b)
+		sBC := fmt.Sprintf("Subtract %d - %d = %d", b, c, b-c)
+		switch rand.Intn(4) {
+		case 0: // d - b x c -> Multiply b x c
 			return makeG4ArithChoice(kp, g4ArithChoice{
-				stem:    fmt.Sprintf("In the expression %d + %d x %d, which calculation must you do first?", a, b, c),
-				correct: fmt.Sprintf("Multiply %d x %d = %d", b, c, b*c),
-				distractors: [3]string{
-					fmt.Sprintf("Add %d + %d = %d", a, b, a+b),
-					fmt.Sprintf("Add %d + %d = %d", a, c, a+c),
-					fmt.Sprintf("Multiply %d x %d = %d", a, c, a*c),
-				},
-				explanation: fmt.Sprintf("Multiply the equal groups first: %d x %d = %d, then add %d to get %d.", b, c, b*c, a, a+b*c),
+				stem:        fmt.Sprintf("In the expression %d - %d x %d, which calculation must you do first?", d, b, c),
+				correct:     mBC,
+				distractors: [3]string{mDB, sDB, sBC},
+				explanation: fmt.Sprintf("Without parentheses, multiply equal groups first (%d x %d = %d), then subtract from %d to get %d.", b, c, b*c, d, d-b*c),
 			})
-		case 1: // a x b + c
+		case 1: // (d - b) x c -> Subtract d - b
 			return makeG4ArithChoice(kp, g4ArithChoice{
-				stem:    fmt.Sprintf("In the expression %d x %d + %d, which calculation must you do first?", a, b, c),
-				correct: fmt.Sprintf("Multiply %d x %d = %d", a, b, a*b),
-				distractors: [3]string{
-					fmt.Sprintf("Add %d + %d = %d", b, c, b+c),
-					fmt.Sprintf("Add %d + %d = %d", a, c, a+c),
-					fmt.Sprintf("Multiply %d x %d = %d", b, c, b*c),
-				},
-				explanation: fmt.Sprintf("Always multiply equal groups first: %d x %d = %d, then add %d to get %d.", a, b, a*b, c, a*b+c),
+				stem:        fmt.Sprintf("In the expression (%d - %d) x %d, which calculation must you do first?", d, b, c),
+				correct:     sDB,
+				distractors: [3]string{mDB, mBC, sBC},
+				explanation: fmt.Sprintf("Parentheses group %d - %d = %d first, and then you multiply by %d to get %d.", d, b, d-b, c, (d-b)*c),
 			})
-		default: // d - b x c
-			d := b*c + 6 + rand.Intn(20)
+		case 2: // d x b - c -> Multiply d x b
 			return makeG4ArithChoice(kp, g4ArithChoice{
-				stem:    fmt.Sprintf("In the expression %d - %d x %d, which calculation must you do first?", d, b, c),
-				correct: fmt.Sprintf("Multiply %d x %d = %d", b, c, b*c),
-				distractors: [3]string{
-					fmt.Sprintf("Subtract %d - %d = %d", d, b, d-b),
-					fmt.Sprintf("Subtract %d - %d = %d", d, c, d-c),
-					fmt.Sprintf("Multiply %d x %d = %d", d, c, d*c),
-				},
-				explanation: fmt.Sprintf("Find the equal groups first (%d x %d = %d), then subtract from %d to get %d.", b, c, b*c, d, d-b*c),
+				stem:        fmt.Sprintf("In the expression %d x %d - %d, which calculation must you do first?", d, b, c),
+				correct:     mDB,
+				distractors: [3]string{mBC, sDB, sBC},
+				explanation: fmt.Sprintf("Without parentheses, multiply %d x %d = %d first, then subtract %d to get %d.", d, b, d*b, c, d*b-c),
+			})
+		default: // d x (b - c) -> Subtract b - c
+			return makeG4ArithChoice(kp, g4ArithChoice{
+				stem:        fmt.Sprintf("In the expression %d x (%d - %d), which calculation must you do first?", d, b, c),
+				correct:     sBC,
+				distractors: [3]string{mDB, mBC, sDB},
+				explanation: fmt.Sprintf("Parentheses group %d - %d = %d first, and then you multiply %d x %d = %d.", b, c, b-c, d, b-c, d*(b-c)),
 			})
 		}
 	}

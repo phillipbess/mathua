@@ -1818,6 +1818,19 @@ func TestGrade4MCShortcutIntegrity(t *testing.T) {
 		return v, err == nil
 	}
 
+	numBucketRe := regexp.MustCompile(`\d+`)
+	exprOptRe := regexp.MustCompile(`^[\d\s+\-x×÷*/()]+$`)
+	structSig := func(s string) string {
+		// Replace each integer with its digit-width bucket (D1, D2, D3...) so
+		// structural shape cues (e.g. expression forms or reversed digit-width
+		// comparisons) are visible independent of specific numbers.
+		return numBucketRe.ReplaceAllStringFunc(strings.ToLower(strings.TrimSpace(s)), func(tok string) string {
+			return fmt.Sprintf("D%d", len(tok))
+		})
+	}
+	stripDigits := func(s string) string {
+		return numBucketRe.ReplaceAllString(strings.ToLower(strings.TrimSpace(s)), "#")
+	}
 	const draws = 400
 	letters := [4]string{"A", "B", "C", "D"}
 	var failures []string
@@ -1829,6 +1842,13 @@ func TestGrade4MCShortcutIntegrity(t *testing.T) {
 			mcCount := 0
 			longHit, shortHit, overlapHit := 0, 0, 0
 			numMC, minNumHit, maxNumHit := 0, 0, 0
+			posIntCount, posIntHit := 0, 0
+			pairGridCount, pairMinMinHit, pairMaxMaxHit := 0, 0, 0
+			type sigStat struct {
+				total int
+				hits  map[string]int
+			}
+			sigFamilies := map[string]*sigStat{}
 			stems := map[string]bool{}
 			for i := 0; i < draws; i++ {
 				p, err := reg.GenerateContext(c.ID, generator.GeneratorContext{
@@ -1919,6 +1939,141 @@ func TestGrade4MCShortcutIntegrity(t *testing.T) {
 				if maxOv > minOv && bestOv == correctIdx {
 					overlapHit++
 				}
+				// Positional word-intersection check: if exactly ONE option has
+				// every word repeated at the same word index in another option
+				// (like Right scalene vs Right equilateral / Acute isosceles / Obtuse scalene),
+				// track how often that unique intersection is the key.
+				words := make([][]string, 4)
+				minWords := 1 << 30
+				for idx := 0; idx < 4; idx++ {
+					words[idx] = strings.Fields(strings.ToLower(texts[idx]))
+					if len(words[idx]) < minWords {
+						minWords = len(words[idx])
+					}
+				}
+				if minWords >= 2 {
+					allRepeated := make([]int, 0, 4)
+					for idx := 0; idx < 4; idx++ {
+						if len(words[idx]) != len(words[0]) {
+							allRepeated = nil
+							break
+						}
+						okRep := true
+						for pos, w := range words[idx] {
+							foundOther := false
+							for j := 0; j < 4; j++ {
+								if j != idx && pos < len(words[j]) && words[j][pos] == w {
+									foundOther = true
+									break
+								}
+							}
+							if !foundOther {
+								okRep = false
+								break
+							}
+						}
+						if okRep {
+							allRepeated = append(allRepeated, idx)
+						}
+					}
+					if len(allRepeated) == 1 {
+						posIntCount++
+						if allRepeated[0] == correctIdx {
+							posIntHit++
+						}
+					}
+				}
+				// Structural-shape unique-key detector: for pure arithmetic expression
+				// choice sets or identical-prose templates differing only in digit widths,
+				// flag any structural signature that appears UNIQUELY on the key (count == 1
+				// among the 4 options) and wins > 60% of a template family blind to the stem.
+				sigs := make([]string, 4)
+				sigCounts := map[string]int{}
+				allExpr := true
+				baseTemplate := stripDigits(texts[0])
+				sameProseTemplate := true
+				for idx := 0; idx < 4; idx++ {
+					sigs[idx] = structSig(texts[idx])
+					sigCounts[sigs[idx]]++
+					if !exprOptRe.MatchString(strings.TrimSpace(texts[idx])) {
+						allExpr = false
+					}
+					if stripDigits(texts[idx]) != baseTemplate {
+						sameProseTemplate = false
+					}
+				}
+				if len(sigCounts) >= 2 && (allExpr || sameProseTemplate) && numBucketRe.MatchString(texts[correctIdx]) {
+					sortedSigs := append([]string(nil), sigs...)
+					sort.Strings(sortedSigs)
+					famKey := strings.Join(sortedSigs, " || ")
+					st := sigFamilies[famKey]
+					if st == nil {
+						st = &sigStat{hits: map[string]int{}}
+						sigFamilies[famKey] = st
+					}
+					st.total++
+					if sigCounts[sigs[correctIdx]] == 1 {
+						st.hits[sigs[correctIdx]]++
+					}
+				}
+				// 2-number pair grid (min, min) / (max, max) corner-bias detector (catches
+				// deterministic {a, a+1} x {b, b+1} factor-pair shortcuts).
+				var p1, p2 [4]int
+				allTwoNums := true
+				for idx := 0; idx < 4; idx++ {
+					ns := numBucketRe.FindAllString(texts[idx], -1)
+					if len(ns) != 2 {
+						allTwoNums = false
+						break
+					}
+					v1, e1 := strconv.Atoi(ns[0])
+					v2, e2 := strconv.Atoi(ns[1])
+					if e1 != nil || e2 != nil {
+						allTwoNums = false
+						break
+					}
+					p1[idx], p2[idx] = v1, v2
+				}
+				if allTwoNums {
+					min1, max1, min2, max2 := p1[0], p1[0], p2[0], p2[0]
+					for idx := 1; idx < 4; idx++ {
+						if p1[idx] < min1 {
+							min1 = p1[idx]
+						}
+						if p1[idx] > max1 {
+							max1 = p1[idx]
+						}
+						if p2[idx] < min2 {
+							min2 = p2[idx]
+						}
+						if p2[idx] > max2 {
+							max2 = p2[idx]
+						}
+					}
+					if min1 < max1 && min2 < max2 {
+						mmIdx, xxIdx := -1, -1
+						mmCnt, xxCnt := 0, 0
+						for idx := 0; idx < 4; idx++ {
+							if p1[idx] == min1 && p2[idx] == min2 {
+								mmIdx = idx
+								mmCnt++
+							}
+							if p1[idx] == max1 && p2[idx] == max2 {
+								xxIdx = idx
+								xxCnt++
+							}
+						}
+						if mmCnt == 1 && xxCnt == 1 {
+							pairGridCount++
+							if mmIdx == correctIdx {
+								pairMinMinHit++
+							}
+							if xxIdx == correctIdx {
+								pairMaxMaxHit++
+							}
+						}
+					}
+				}
 				// Pure-number min/max check.
 				vals := make([]float64, 4)
 				allNum := true
@@ -1965,6 +2120,37 @@ func TestGrade4MCShortcutIntegrity(t *testing.T) {
 				if minPct > 45 || maxPct > 45 {
 					failures = append(failures, fmt.Sprintf("%s kp=%d (numMC=%d stems=%d): minNum=%.1f%% maxNum=%.1f%%",
 						c.ID, kp, numMC, len(stems), minPct, maxPct))
+				}
+			}
+			if posIntCount >= 15 {
+				posPct := float64(posIntHit) * 100 / float64(posIntCount)
+				if posPct > 55 {
+					failures = append(failures, fmt.Sprintf("%s kp=%d (posInt=%d): uniquePosIntersection=%.1f%%",
+						c.ID, kp, posIntCount, posPct))
+				}
+			}
+			if pairGridCount >= 20 {
+				mmPct := float64(pairMinMinHit) * 100 / float64(pairGridCount)
+				xxPct := float64(pairMaxMaxHit) * 100 / float64(pairGridCount)
+				if mmPct > 55 || xxPct > 55 {
+					failures = append(failures, fmt.Sprintf("%s kp=%d (pairGrid=%d): minMin=%.1f%% maxMax=%.1f%%",
+						c.ID, kp, pairGridCount, mmPct, xxPct))
+				}
+			}
+			for famKey, st := range sigFamilies {
+				if st.total < 20 {
+					continue
+				}
+				bestSig, bestCnt := "", 0
+				for sig, cnt := range st.hits {
+					if cnt > bestCnt {
+						bestSig, bestCnt = sig, cnt
+					}
+				}
+				sigPct := float64(bestCnt) * 100 / float64(st.total)
+				if sigPct > 60 {
+					failures = append(failures, fmt.Sprintf("%s kp=%d (sigFam=%d): uniqueStructuralKey=%.1f%% (%q in %q)",
+						c.ID, kp, st.total, sigPct, bestSig, famKey))
 				}
 			}
 		}
