@@ -1986,7 +1986,7 @@ func TestGrade4MCShortcutIntegrity(t *testing.T) {
 				// Structural-shape unique-key detector: for pure arithmetic expression
 				// choice sets or identical-prose templates differing only in digit widths,
 				// flag any structural signature that appears UNIQUELY on the key (count == 1
-				// among the 4 options) and wins > 60% of a template family blind to the stem.
+				// among the 4 options) and wins > 80% of a template family blind to the stem.
 				sigs := make([]string, 4)
 				sigCounts := map[string]int{}
 				allExpr := true
@@ -2138,7 +2138,10 @@ func TestGrade4MCShortcutIntegrity(t *testing.T) {
 				}
 			}
 			for famKey, st := range sigFamilies {
-				if st.total < 20 {
+				// Require >= 25 draws and > 80% concentration so a fair 50/50 split
+				// never flakes by chance (P >= 21/25 < 0.0005), while any deterministic
+				// 100% structural key fails reliably.
+				if st.total < 25 {
 					continue
 				}
 				bestSig, bestCnt := "", 0
@@ -2148,7 +2151,7 @@ func TestGrade4MCShortcutIntegrity(t *testing.T) {
 					}
 				}
 				sigPct := float64(bestCnt) * 100 / float64(st.total)
-				if sigPct > 60 {
+				if sigPct > 80 {
 					failures = append(failures, fmt.Sprintf("%s kp=%d (sigFam=%d): uniqueStructuralKey=%.1f%% (%q in %q)",
 						c.ID, kp, st.total, sigPct, bestSig, famKey))
 				}

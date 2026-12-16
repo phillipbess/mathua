@@ -1860,3 +1860,151 @@ func TestGrade4HoldRepairsAndFourDigitDiagnosis(t *testing.T) {
 		t.Fatalf("estimation 1299+1201->2400 must coach rounding 1,300 + 1,200 without tens/trade coaching, got %q", resEst.Diagnosis)
 	}
 }
+
+func TestGrade4B7A1HoldRepairs(t *testing.T) {
+	reg := generator.NewRegistry()
+	genall.Register(reg)
+
+	// 1A. Order-of-operations KP 2 lesson must model BOTH when parentheses do NOT belong
+	// and when parentheses DO belong using the lantern crate contrast.
+	lesson, ok := grade4ReviewedLessons["arith.order_ops.basic"]
+	if !ok || len(lesson.KPs) < 2 {
+		t.Fatalf("missing arith.order_ops.basic KP 2 lesson")
+	}
+	ex2 := lesson.KPs[1].WorkedExample
+	if !strings.Contains(ex2, "20 - 3 \\times 4") || !strings.Contains(ex2, "(20 - 4) \\times 3 = 48") {
+		t.Fatalf("arith.order_ops.basic KP 2 worked example missing both sides of lantern contrast: %q", ex2)
+	}
+
+	// 1B. Order-of-operations KP 2 story expression choices must never share an equal total value.
+	evalSimple := func(expr string) (int, bool) {
+		e := strings.TrimSpace(strings.ReplaceAll(expr, "×", "x"))
+		if m := regexp.MustCompile(`^\((\d+)\s*([+\-])\s*(\d+)\)\s*x\s*(\d+)$`).FindStringSubmatch(e); m != nil {
+			a, _ := strconv.Atoi(m[1])
+			b, _ := strconv.Atoi(m[3])
+			c, _ := strconv.Atoi(m[4])
+			if m[2] == "+" {
+				return (a + b) * c, true
+			}
+			return (a - b) * c, true
+		}
+		if m := regexp.MustCompile(`^(\d+)\s*([+\-])\s*(\d+)\s*x\s*(\d+)$`).FindStringSubmatch(e); m != nil {
+			a, _ := strconv.Atoi(m[1])
+			b, _ := strconv.Atoi(m[3])
+			c, _ := strconv.Atoi(m[4])
+			if m[2] == "+" {
+				return a + b*c, true
+			}
+			return a - b*c, true
+		}
+		if m := regexp.MustCompile(`^(\d+)\s*x\s*(\d+)\s*\+\s*(\d+)$`).FindStringSubmatch(e); m != nil {
+			a, _ := strconv.Atoi(m[1])
+			b, _ := strconv.Atoi(m[2])
+			c, _ := strconv.Atoi(m[3])
+			return a*b + c, true
+		}
+		return 0, false
+	}
+	storySeen := 0
+	for i := 0; i < 600; i++ {
+		p, err := reg.GenerateContext("arith.order_ops.basic", generator.GeneratorContext{
+			Difficulty: 0.5, Seed: int64(82000 + i), KPOrdinal: 2, Grade4: true,
+		})
+		if err != nil {
+			t.Fatalf("order_ops kp2: %v", err)
+		}
+		if !strings.Contains(strings.ToLower(p.Question), "which expression") {
+			continue
+		}
+		storySeen++
+		opts := generator.ChoiceOptions(p.Question)
+		if len(opts) != 4 {
+			t.Fatalf("order_ops KP 2 expected 4 choices, got %d in %q", len(opts), p.Question)
+		}
+		vals := map[int]string{}
+		for _, txt := range opts {
+			v, ok := evalSimple(txt)
+			if !ok {
+				t.Fatalf("could not evaluate order_ops story option %q in %q", txt, p.Question)
+			}
+			if prev, dup := vals[v]; dup {
+				t.Fatalf("order_ops KP 2 equal-value collision (%d) between %q and %q in %q", v, prev, txt, p.Question)
+			}
+			vals[v] = txt
+		}
+	}
+	if storySeen < 200 {
+		t.Fatalf("expected >= 200 order_ops story draws, got %d", storySeen)
+	}
+
+	// 2. Triangle classification: largest angle appears across positions 0, 1 and 2,
+	// and all 3 side-length classes share one uniform question suffix.
+	maxPos := [3]int{}
+	sideSuffixes := map[string]bool{}
+	degRe := regexp.MustCompile(`measuring (\d+) degrees, (\d+) degrees and (\d+) degrees`)
+	for i := 0; i < 600; i++ {
+		p, err := reg.GenerateContext("geo.triangle.types", generator.GeneratorContext{
+			Difficulty: 0.5, Seed: int64(83000 + i), KPOrdinal: 1, Grade4: true,
+		})
+		if err != nil {
+			t.Fatalf("triangle kp1: %v", err)
+		}
+		stem := generator.QuestionStem(p.Question)
+		if m := degRe.FindStringSubmatch(stem); m != nil {
+			a, _ := strconv.Atoi(m[1])
+			b, _ := strconv.Atoi(m[2])
+			c, _ := strconv.Atoi(m[3])
+			idx := 0
+			if b >= a && b >= c {
+				idx = 1
+			} else if c >= a && c >= b {
+				idx = 2
+			}
+			maxPos[idx]++
+		}
+		if strings.Contains(stem, "side lengths") && !strings.Contains(stem, "Which pair") {
+			dot := strings.Index(stem, ". ")
+			if dot > 0 {
+				sideSuffixes[stem[dot+2:]] = true
+			}
+		}
+	}
+	for pos, cnt := range maxPos {
+		if cnt < 15 {
+			t.Fatalf("triangle angle classification largest-angle position %d under-represented: %v", pos, maxPos)
+		}
+	}
+	if len(sideSuffixes) != 1 {
+		t.Fatalf("expected uniform side-length question suffix across equilateral/isosceles/scalene, got %v", sideSuffixes)
+	}
+
+	// 3. Exact VC pure-solver match on "worth 5" vs "worth 50" (must pick D, not A).
+	q51 := "How does the value of the digit 5 in 51 compare with the value of the digit 5 in 15?\n\nA) In 51 it is worth 50; in 15 it is worth 50\n\nB) In 51 it is worth 5; in 15 it is worth 50\n\nC) In 51 it is worth 5; in 15 it is worth 5\n\nD) In 51 it is worth 50; in 15 it is worth 5"
+	if got, ok := vc2x2PureSolve("arith.place.tens", q51); !ok || got != "D" {
+		t.Fatalf("vc2x2PureSolve(arith.place.tens, 51 vs 15) = (%q, %v), want (\"D\", true)", got, ok)
+	}
+	// Verify both tens->ones and ones->tens directions occur cleanly across 300 KP 2 draws.
+	dirTensFirst, dirOnesFirst := 0, 0
+	for i := 0; i < 300; i++ {
+		p, err := reg.GenerateContext("arith.place.tens", generator.GeneratorContext{
+			Difficulty: 0.5, Seed: int64(84000 + i), KPOrdinal: 2, Grade4: true,
+		})
+		if err != nil {
+			t.Fatalf("place.tens kp2: %v", err)
+		}
+		if !strings.Contains(p.Question, "How does the value of the digit") {
+			continue
+		}
+		m := regexp.MustCompile(`worth (\d+);.*worth (\d+)`).FindStringSubmatch(p.Answer)
+		if m != nil {
+			if len(m[1]) == 2 && len(m[2]) == 1 {
+				dirTensFirst++
+			} else if len(m[1]) == 1 && len(m[2]) == 2 {
+				dirOnesFirst++
+			}
+		}
+	}
+	if dirTensFirst < 25 || dirOnesFirst < 25 {
+		t.Fatalf("expected balanced arith.place.tens digit-comparison directions, got tensFirst=%d onesFirst=%d", dirTensFirst, dirOnesFirst)
+	}
+}

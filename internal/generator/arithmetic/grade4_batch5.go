@@ -461,8 +461,17 @@ func grade4FactorMultipleProblem(kp int) generator.Problem {
 		targets := []int{24, 28, 30, 32, 36, 40, 42, 45, 48, 54, 56, 60, 63, 64, 72}
 		n := targets[rand.Intn(len(targets))]
 		var facs []int
-		for d := 3; d <= n/2; d++ {
-			if n%d == 0 {
+		for d := 5; d <= n/2; d++ {
+			if n%d != 0 {
+				continue
+			}
+			snf := 0
+			for v := 2; v < d; v++ {
+				if n%v != 0 {
+					snf++
+				}
+			}
+			if snf >= 2 {
 				facs = append(facs, d)
 			}
 		}

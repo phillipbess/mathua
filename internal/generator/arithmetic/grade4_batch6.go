@@ -839,7 +839,13 @@ func grade4OrderOpsBasicProblem(kp int) generator.Problem {
 			a = 3 + rand.Intn(9) // 3..11
 			b = 2 + rand.Intn(6) // 2..7
 			c = 3 + rand.Intn(6) // 3..8
-			if a != b && b != c && a != c && !(a == 3 && b == 4 && c == 2) {
+			if a == b || b == c || a == c || (a == 3 && b == 4 && c == 2) {
+				continue
+			}
+			// Require all 4 expression choices to evaluate to strictly distinct totals
+			// so no distractor can accidentally tie the correct expression's value.
+			v1, v2, v3, v4 := a+b*c, a*b+c, (a+b)*c, (a+c)*b
+			if v1 != v2 && v1 != v3 && v1 != v4 && v2 != v3 && v2 != v4 && v3 != v4 {
 				break
 			}
 		}
@@ -897,7 +903,12 @@ func grade4OrderOpsBasicProblem(kp int) generator.Problem {
 				continue
 			}
 			d = b*c + 5 + rand.Intn(22)
-			if d != b && d != c {
+			if d == b || d == c {
+				continue
+			}
+			// Require all 4 expression choices to evaluate to strictly distinct totals.
+			v1, v2, v3, v4 := d-b*c, d+b*c, (d-b)*c, (d-c)*b
+			if v1 != v2 && v1 != v3 && v1 != v4 && v2 != v3 && v2 != v4 && v3 != v4 {
 				break
 			}
 		}

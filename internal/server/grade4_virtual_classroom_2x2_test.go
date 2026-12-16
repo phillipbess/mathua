@@ -1159,7 +1159,7 @@ func vc2x2PureSolve(conceptID, rawQuestion string) (string, bool) {
 					return l, true
 				}
 			case strings.Contains(stem, "count as a rectangle"):
-				if l, ok := pickOpt("all four corners of a square are 90"); ok {
+				if l, ok := pickOpt("all four corners are 90"); ok {
 					return l, true
 				}
 			case strings.Contains(stem, "perpendicular adjacent sides"):
@@ -1171,7 +1171,7 @@ func vc2x2PureSolve(conceptID, rawQuestion string) (string, bool) {
 					return l, true
 				}
 			case strings.Contains(stem, "shared by every rectangle"):
-				if l, ok := pickOpt("two pairs of parallel opposite sides"); ok {
+				if l, ok := pickOpt("two pairs of parallel"); ok {
 					return l, true
 				}
 			case strings.Contains(stem, "is every rectangle also a square"):
@@ -1191,7 +1191,7 @@ func vc2x2PureSolve(conceptID, rawQuestion string) (string, bool) {
 					return l, true
 				}
 			case strings.Contains(stem, "must its opposite sides"):
-				if l, ok := pickOpt("every rhombus has two parallel"); ok {
+				if l, ok := pickOpt("every rhombus has parallel"); ok {
 					return l, true
 				}
 				if l, ok := pickOpt("belongs to the parallelogram family"); ok {
@@ -1581,7 +1581,7 @@ func vc2x2PureSolve(conceptID, rawQuestion string) (string, bool) {
 			if v1 >= 0 && v2 >= 0 {
 				want := fmt.Sprintf("in %s it is worth %d; in %s it is worth %d", n1, v1, n2, v2)
 				for _, om := range vcNativeOptionRe.FindAllStringSubmatch(q, -1) {
-					if strings.Contains(strings.ToLower(om[2]), want) {
+					if strings.EqualFold(strings.TrimSpace(om[2]), want) {
 						return om[1], true
 					}
 				}
@@ -1739,7 +1739,7 @@ func vc2x2PureSolve(conceptID, rawQuestion string) (string, bool) {
 			}
 			switch {
 			case strings.Contains(stem, "rectangle") && !strings.Contains(stem, "neither a rectangle"):
-				if l, ok := pickSym("midpoints of the two"); ok {
+				if l, ok := pickSym("midpoints of"); ok {
 					return l, true
 				}
 			case strings.Contains(stem, "rhombus") && !strings.Contains(stem, "neither a rectangle"):

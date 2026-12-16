@@ -280,25 +280,25 @@ func grade4PointsLinesProblem(kp int) generator.Problem {
 				{
 					stem:        "Two straight dock rails stay the exact same distance apart and never cross, even if extended forever. What kind of lines are they?",
 					correct:     "Parallel lines",
-					distractors: [3]string{"Perpendicular lines", "Slanted crossing lines", "Shared-endpoint rays"},
+					distractors: [3]string{"Perpendicular lines", "Slanted crossing lines", "Opposite rays"},
 					explanation: "Parallel lines stay an equal distance apart everywhere and never meet, no matter how far you extend them.",
 				},
 				{
 					stem:        "Two straight train tracks stay 4 feet apart for miles without ever meeting. What kind of lines model the tracks?",
 					correct:     "Parallel lines",
-					distractors: [3]string{"Perpendicular lines", "Slanted crossing lines", "Shared-endpoint rays"},
+					distractors: [3]string{"Perpendicular lines", "Slanted crossing lines", "Opposite rays"},
 					explanation: "Straight lines in the same plane that remain the same distance apart and never cross are parallel.",
 				},
 				{
 					stem:        "In the block capital letter H, the left post and right post stay the exact same distance apart and never cross. How are they related?",
 					correct:     "Parallel segments",
-					distractors: [3]string{"Perpendicular segments", "Slanted crossing lines", "Shared-endpoint rays"},
+					distractors: [3]string{"Perpendicular segments", "Slanted crossing lines", "Opposite rays"},
 					explanation: "Two straight upright bars that stay the same distance apart lie on parallel lines.",
 				},
 				{
 					stem:        "In the block capital letter E, the top horizontal bar and bottom horizontal bar stay equal distance apart. How are they related?",
 					correct:     "Parallel segments",
-					distractors: [3]string{"Perpendicular segments", "Slanted crossing lines", "Shared-endpoint rays"},
+					distractors: [3]string{"Perpendicular segments", "Slanted crossing lines", "Opposite rays"},
 					explanation: "The top and bottom bars of E stay equally spaced and never cross, so they are parallel.",
 				},
 				{
@@ -310,19 +310,19 @@ func grade4PointsLinesProblem(kp int) generator.Problem {
 				{
 					stem:        "On a rectangular window frame, the left side and right side stay the same distance apart from top to bottom. How are they related?",
 					correct:     "Parallel segments",
-					distractors: [3]string{"Perpendicular segments", "Slanted crossing lines", "Shared-endpoint rays"},
+					distractors: [3]string{"Perpendicular segments", "Slanted crossing lines", "Opposite rays"},
 					explanation: "Opposite sides of a rectangle are always parallel.",
 				},
 				{
 					stem:        "Two painted lane stripes on a straight road stay 10 feet apart and never cross. What kind of lines model the stripes?",
 					correct:     "Parallel lines",
-					distractors: [3]string{"Perpendicular lines", "Slanted crossing lines", "Shared-endpoint rays"},
+					distractors: [3]string{"Perpendicular lines", "Slanted crossing lines", "Opposite rays"},
 					explanation: "Straight lines keeping a constant distance apart without crossing are parallel.",
 				},
 				{
 					stem:        "In a trapezoid, the top base and bottom base never meet even when extended both ways. How are those two bases related?",
 					correct:     "Parallel segments",
-					distractors: [3]string{"Perpendicular segments", "Slanted crossing lines", "Shared-endpoint rays"},
+					distractors: [3]string{"Perpendicular segments", "Slanted crossing lines", "Opposite rays"},
 					explanation: "The two bases of a trapezoid stay equal distance apart and never cross, so they are parallel.",
 				},
 			}
@@ -351,13 +351,13 @@ func grade4PointsLinesProblem(kp int) generator.Problem {
 				{
 					stem:        "In the block capital letter Z, the top bar and bottom bar never cross when extended. How are those two bars related?",
 					correct:     "Parallel segments",
-					distractors: [3]string{"Perpendicular segments", "Slanted crossing lines", "Shared-endpoint rays"},
+					distractors: [3]string{"Perpendicular segments", "Slanted crossing lines", "Opposite rays"},
 					explanation: "The top and bottom horizontal bars of Z stay the same distance apart and are parallel.",
 				},
 				{
 					stem:        "In the block capital letter N, the left upright bar and right upright bar stay equal distance apart. How are they related?",
 					correct:     "Parallel segments",
-					distractors: [3]string{"Perpendicular segments", "Slanted crossing lines", "Shared-endpoint rays"},
+					distractors: [3]string{"Perpendicular segments", "Slanted crossing lines", "Opposite rays"},
 					explanation: "The two upright bars of N stay equally spaced and never meet, so they are parallel.",
 				},
 				{
@@ -857,9 +857,14 @@ func grade4TriangleTypesProblem() generator.Problem {
 			}
 		}
 		dists[2] = "Equilateral triangle"
-		stem := fmt.Sprintf("A triangle has angles measuring %d degrees, %d degrees and %d degrees. How is it classified by its angles?", tr.a, tr.b, tr.c)
+		var stem string
 		if tr.a == 90 && tr.b == 35 {
 			stem = "A triangle is rotated so its 90-degree corner points toward the left, with the other two angles measuring 35 degrees and 55 degrees. How is it classified by its angles?"
+		} else {
+			// Shuffle angle order so the first listed angle never predicts the class on its own.
+			angs := [3]int{tr.a, tr.b, tr.c}
+			rand.Shuffle(3, func(i, j int) { angs[i], angs[j] = angs[j], angs[i] })
+			stem = fmt.Sprintf("A triangle has angles measuring %d degrees, %d degrees and %d degrees. How is it classified by its angles?", angs[0], angs[1], angs[2])
 		}
 		return makeG4Choice(g4ChoiceItem{
 			stem:        stem,
@@ -875,7 +880,7 @@ func grade4TriangleTypesProblem() generator.Problem {
 		case 0: // Equilateral
 			s := 4 + rand.Intn(12) // 4..15
 			return makeG4Choice(g4ChoiceItem{
-				stem:        fmt.Sprintf("A triangle has side lengths %d %s, %d %s and %d %s. What is its most specific name by side lengths?", s, u, s, u, s, u),
+				stem:        fmt.Sprintf("A triangle has side lengths %d %s, %d %s and %d %s. What is its most specific name by its side lengths?", s, u, s, u, s, u),
 				correct:     "Equilateral triangle",
 				distractors: [3]string{"Isosceles triangle", "Scalene triangle", "Right triangle"},
 				explanation: fmt.Sprintf("All three sides have the exact same length (%d %s), so its most specific side name is an equilateral triangle.", s, u),
@@ -883,8 +888,10 @@ func grade4TriangleTypesProblem() generator.Problem {
 		case 1: // Isosceles (2 equal sides, 1 different, valid triangle)
 			pairs := [][2]int{{5, 8}, {6, 9}, {7, 10}, {8, 5}, {9, 6}, {10, 7}, {7, 4}, {11, 8}, {12, 9}, {6, 10}}
 			pr := pairs[rand.Intn(len(pairs))]
+			sides := [3]int{pr[0], pr[0], pr[1]}
+			rand.Shuffle(3, func(i, j int) { sides[i], sides[j] = sides[j], sides[i] })
 			return makeG4Choice(g4ChoiceItem{
-				stem:        fmt.Sprintf("A triangle has side lengths %d %s, %d %s and %d %s. What is its most specific name by side lengths?", pr[0], u, pr[0], u, pr[1], u),
+				stem:        fmt.Sprintf("A triangle has side lengths %d %s, %d %s and %d %s. What is its most specific name by its side lengths?", sides[0], u, sides[1], u, sides[2], u),
 				correct:     "Isosceles triangle",
 				distractors: [3]string{"Equilateral triangle", "Scalene triangle", "Right triangle"},
 				explanation: fmt.Sprintf("Two sides are equal (%d %s and %d %s) while the third side is different (%d %s), so it is an isosceles triangle.", pr[0], u, pr[0], u, pr[1], u),
@@ -892,8 +899,10 @@ func grade4TriangleTypesProblem() generator.Problem {
 		default: // Scalene (all 3 unequal, valid triangle)
 			trips := [][3]int{{5, 8, 11}, {4, 7, 9}, {6, 9, 13}, {5, 7, 10}, {7, 10, 14}, {4, 5, 7}, {6, 8, 11}, {8, 11, 15}, {9, 12, 16}, {5, 9, 12}}
 			tr := trips[rand.Intn(len(trips))]
+			sides := [3]int{tr[0], tr[1], tr[2]}
+			rand.Shuffle(3, func(i, j int) { sides[i], sides[j] = sides[j], sides[i] })
 			return makeG4Choice(g4ChoiceItem{
-				stem:        fmt.Sprintf("A triangle has side lengths %d %s, %d %s and %d %s. How is it classified by its side lengths?", tr[0], u, tr[1], u, tr[2], u),
+				stem:        fmt.Sprintf("A triangle has side lengths %d %s, %d %s and %d %s. What is its most specific name by its side lengths?", sides[0], u, sides[1], u, sides[2], u),
 				correct:     "Scalene triangle",
 				distractors: [3]string{"Isosceles triangle", "Equilateral triangle", "Right triangle"},
 				explanation: fmt.Sprintf("All three sides have different lengths (%d, %d and %d %s), so it is a scalene triangle.", tr[0], tr[1], tr[2], u),
@@ -1113,7 +1122,7 @@ func grade4QuadTypesProblem(kp int) generator.Problem {
 		},
 		{
 			stem:        "Why does every square also count as a rectangle?",
-			correct:     "All four corners of a square are 90 degrees",
+			correct:     "All four corners are 90 degrees",
 			distractors: [3]string{"All four sides of a rectangle are equal", "A rectangle has only one parallel pair", "A square has two slanted acute corners"},
 			explanation: "A rectangle is defined by four 90-degree right angles. Every square has four right angles, so every square is a rectangle.",
 		},
@@ -1131,7 +1140,7 @@ func grade4QuadTypesProblem(kp int) generator.Problem {
 		},
 		{
 			stem:        "Which property is shared by EVERY rectangle, rhombus and square?",
-			correct:     "Two pairs of parallel opposite sides",
+			correct:     "Two pairs of parallel sides",
 			distractors: [3]string{"Four 90-degree square right angles", "Four sides of the exact same length", "Only one pair of parallel sides"},
 			explanation: "Rectangles, rhombuses and squares are all parallelograms, so every one has two pairs of parallel opposite sides.",
 		},
@@ -1161,7 +1170,7 @@ func grade4QuadTypesProblem(kp int) generator.Problem {
 		},
 		{
 			stem:        "A four-sided figure has four equal sides and no right angles. Must its opposite sides be parallel?",
-			correct:     "Yes, every rhombus has two parallel pairs",
+			correct:     "Yes, every rhombus has parallel pairs",
 			distractors: [3]string{"No, only 90-degree shapes are parallel", "No, it has only one parallel pair", "Yes, only when tilted at 45 degrees"},
 			explanation: "Four equal sides define a rhombus, and every rhombus has two pairs of parallel opposite sides.",
 		},
@@ -1174,19 +1183,19 @@ func grade4QuadTypesProblem(kp int) generator.Problem {
 		{
 			stem:        "Which counterexample proves that not every rectangle is a square?",
 			correct:     "A 9 cm by 4 cm rectangle with right angles",
-			distractors: [3]string{"A 6 cm by 6 cm square with right angles", "A 5 cm rhombus with 60-degree corners", "A trapezoid with one parallel side pair"},
+			distractors: [3]string{"A 6 cm by 6 cm square with four right angles", "A 5 cm rhombus with 60-degree corners", "A trapezoid with one parallel side pair"},
 			explanation: "A 9 cm by 4 cm rectangle has four right angles yet unequal adjacent sides, proving not every rectangle is a square.",
 		},
 		{
 			stem:        "Which counterexample proves that not every rhombus is a square?",
 			correct:     "A 5 cm rhombus with 60- and 120-degree angles",
-			distractors: [3]string{"A 5 cm square with four 90-degree angles", "A 9 cm by 4 cm rectangle with right angles", "A triangle with three equal 5 cm sides"},
+			distractors: [3]string{"A 5 cm square with four 90-degree right angles", "A 9 cm by 4 cm rectangle with four right angles", "A triangle with three equal 5 cm side lengths"},
 			explanation: "A rhombus with 60-degree and 120-degree angles has four equal sides yet no right angles, proving not every rhombus is a square.",
 		},
 		{
 			stem:        "Which counterexample proves that not every parallelogram is a rectangle?",
 			correct:     "An 8 m by 5 m parallelogram with 70-degree angles",
-			distractors: [3]string{"An 8 m by 5 m rectangle with 90-degree angles", "A 6 m by 6 m square with 90-degree angles", "A trapezoid with exactly one parallel pair"},
+			distractors: [3]string{"An 8 m by 5 m rectangle with four 90-degree angles", "A 6 m by 6 m square with four 90-degree corners", "A trapezoid with exactly one pair of parallel sides"},
 			explanation: "A parallelogram with 70-degree and 110-degree angles has two parallel pairs yet no right angles, so it is not a rectangle.",
 		},
 		{
@@ -1445,9 +1454,9 @@ func grade4SymmetryProblem(kp int) generator.Problem {
 			}
 			p := makeG4Choice(g4ChoiceItem{
 				stem:    fmt.Sprintf("A rectangle is %d cm long and %d cm wide. Which fold line makes the entire outline land directly on top of itself?", l, w),
-				correct: fmt.Sprintf("A line joining midpoints of the two %d cm sides", l),
+				correct: fmt.Sprintf("A line joining the midpoints of both %d cm sides", l),
 				distractors: [3]string{
-					fmt.Sprintf("A diagonal joining opposite corners across %d cm", l),
+					"A diagonal joining two opposite corners",
 					fmt.Sprintf("A line from one corner to a %d cm side midpoint", l),
 					fmt.Sprintf("A line parallel to the %d cm sides near one edge", l),
 				},
@@ -1466,7 +1475,7 @@ func grade4SymmetryProblem(kp int) generator.Problem {
 				distractors: [3]string{
 					"A midline connecting two opposite side centers",
 					fmt.Sprintf("A slant from one %d-degree corner to a midpoint", ang[0]),
-					"None — every fold leaves parts overhanging",
+					"None — no fold matches the whole outline",
 				},
 				explanation: "Because all four sides of a rhombus are equal, folding along either diagonal places the equal sides and opposite corners directly on top of each other.",
 			})
