@@ -175,17 +175,19 @@ func (s *Server) familyRecordWithDiag(id string, owner bool) (map[string]any, []
 }
 
 type diagnosticMeta struct {
-	SchemaVersion       string `json:"schema_version"`
-	Grade4Enabled       bool   `json:"grade4_enabled"`
-	ExportedAt          string `json:"exported_at"`
-	ReviewedTopicsCount int    `json:"reviewed_topics_count"`
-	BuildRevision       string `json:"build_revision,omitempty"`
-	ContentRevision     string `json:"content_revision,omitempty"`
-	RetentionLimit      int    `json:"retention_limit,omitempty"`
-	RetainedEvents      int    `json:"retained_events"`
-	TotalEventsRecorded int    `json:"total_events_recorded"`
-	EvictedEvents       int    `json:"evicted_events"`
-	RetainedSince       string `json:"retained_since,omitempty"`
+	SchemaVersion           string `json:"schema_version"`
+	Grade4Enabled           bool   `json:"grade4_enabled"`
+	ExportedAt              string `json:"exported_at"`
+	ReviewedTopicsCount     int    `json:"reviewed_topics_count"`
+	BuildRevision           string `json:"build_revision,omitempty"`
+	ContentRevision         string `json:"content_revision,omitempty"`
+	RetentionLimit          int    `json:"retention_limit,omitempty"`
+	LifecycleRetentionLimit int    `json:"lifecycle_retention_limit,omitempty"`
+	RetainedEvents          int    `json:"retained_events"`
+	TotalEventsRecorded     int    `json:"total_events_recorded"`
+	EvictedEvents           int    `json:"evicted_events"`
+	EvictedLifecycleEvents  int    `json:"evicted_lifecycle_events,omitempty"`
+	RetainedSince           string `json:"retained_since,omitempty"`
 }
 
 type diagnosticRecChoice struct {
@@ -236,6 +238,7 @@ type diagnosticAttemptRow struct {
 	FirstVerdict     string   `json:"first_verdict,omitempty"`
 	FeedbackIncluded string   `json:"feedback_included,omitempty"`
 	HelpStatus       string   `json:"help_status,omitempty"`
+	InterventionKind string   `json:"intervention_kind,omitempty"`
 }
 
 type diagnosticExposureRow struct {
@@ -275,9 +278,10 @@ func (s *Server) familyDiagnostics(id string, history []storage.AttemptEntry, se
 			Grade4Enabled:       s.grade4,
 			ExportedAt:          now.UTC().Format(time.RFC3339),
 			ReviewedTopicsCount: len(grade4ReviewedTopicOrder),
-			BuildRevision:       grade4BuildRev,
-			ContentRevision:     s.grade4ContentRevision(),
-			RetentionLimit:      grade4OwnerDiagMaxEvents,
+			BuildRevision:           grade4BuildRev,
+			ContentRevision:         s.grade4ContentRevision(),
+			RetentionLimit:          grade4OwnerDiagMaxEvents,
+			LifecycleRetentionLimit: grade4OwnerDiagMaxLifecycle,
 		},
 		Progress: make([]diagnosticProgressRow, 0, len(progressMap)),
 		Attempts: make([]diagnosticAttemptRow, 0, len(history)),
@@ -364,14 +368,27 @@ func (s *Server) familyDiagnostics(id string, history []storage.AttemptEntry, se
 	bundle.Meta.RetainedEvents = len(diagEvents)
 	bundle.Meta.TotalEventsRecorded = diagLog.TotalEventsRecorded
 	bundle.Meta.EvictedEvents = diagLog.EvictedEvents
+	bundle.Meta.EvictedLifecycleEvents = diagLog.EvictedLifecycleEvents
 	var retainedSinceTS time.Time
 	for _, ev := range diagEvents {
-		if ev.Timestamp == "" {
+		if !isEssentialDiagEvent(ev.EventType) || ev.Timestamp == "" {
 			continue
 		}
 		if parsed, err := time.Parse(time.RFC3339, ev.Timestamp); err == nil {
 			if retainedSinceTS.IsZero() || parsed.Before(retainedSinceTS) {
 				retainedSinceTS = parsed
+			}
+		}
+	}
+	if retainedSinceTS.IsZero() {
+		for _, ev := range diagEvents {
+			if ev.Timestamp == "" {
+				continue
+			}
+			if parsed, err := time.Parse(time.RFC3339, ev.Timestamp); err == nil {
+				if retainedSinceTS.IsZero() || parsed.Before(retainedSinceTS) {
+					retainedSinceTS = parsed
+				}
 			}
 		}
 	}
@@ -421,6 +438,9 @@ func (s *Server) familyDiagnostics(id string, history []storage.AttemptEntry, se
 				row.FirstVerdict = ev.FirstVerdict
 				row.FeedbackIncluded = ev.FeedbackIncluded
 				row.HelpStatus = ev.HelpStatus
+				if ev.InterventionKind != "" {
+					row.InterventionKind = ev.InterventionKind
+				}
 				linked = true
 			}
 		}

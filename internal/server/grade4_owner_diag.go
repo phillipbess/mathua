@@ -17,11 +17,24 @@ import (
 
 const (
 	grade4OwnerDiagKey = "grade4_owner_diag"
-	// Bounded ring window (600 events ~= 2-3 school weeks of starts + attempts)
-	// balances multi-week pilot provenance against compact per-answer JSON writes
-	// while durable graded attempts remain permanent in the attempts table.
-	grade4OwnerDiagMaxEvents = 600
+	// Two-lane bounded retention inside a single server_sessions key:
+	//   - Essential lane (attempt_recorded, placement_probe): 800 events so a
+	//     full 4-week pilot (~500-600 attempts + placement probes) retains 100%
+	//     of scored-attempt transitions without eviction.
+	//   - Lifecycle lane (task_started, task_resumed, practice_batch_served,
+	//     placement_started): 200 events bounded separately so optional lifecycle
+	//     events never evict scored attempts or placement probes.
+	grade4OwnerDiagMaxEvents    = 800
+	grade4OwnerDiagMaxLifecycle = 200
 )
+
+type grade4ServedRec struct {
+	ServedAt  time.Time
+	Kind      string
+	ConceptID string
+	Reason    string
+	Detail    string
+}
 
 var (
 	grade4BuildRev = func() string {
@@ -141,32 +154,92 @@ type grade4DiagEvent struct {
 	ItemRef               string `json:"item_ref,omitempty"`
 	AttemptRef            string `json:"attempt_ref,omitempty"`
 	SessionRef            string `json:"session_ref,omitempty"`
-	RecommendedKind       string `json:"recommended_kind,omitempty"`
-	RecommendedID         string `json:"recommended_concept_id,omitempty"`
-	RecommendedWhy        string `json:"recommended_reason,omitempty"`
-	StartedKind           string `json:"started_kind,omitempty"`
-	MatchedRecommendation *bool  `json:"matched_recommendation,omitempty"`
-	FirstVerdict          string `json:"first_verdict,omitempty"`
-	BeforeStatus          string `json:"before_status,omitempty"`
-	AfterStatus           string `json:"after_status,omitempty"`
-	BeforeDue             string `json:"before_due,omitempty"`
-	AfterDue              string `json:"after_due,omitempty"`
-	FeedbackIncluded      string `json:"feedback_included,omitempty"`
-	HelpStatus            string `json:"help_status,omitempty"`
-	PlacementProbe        int    `json:"placement_probe,omitempty"`
-	PlacementBudget       int    `json:"placement_budget,omitempty"`
-	PlacementGoals        int    `json:"placement_goals,omitempty"`
-	PlacementNextConcept  string `json:"placement_next_concept_id,omitempty"`
-	PlacementExitReason   string `json:"placement_exit_reason,omitempty"`
-	PlacementFrontier     string `json:"placement_frontier_label,omitempty"`
-	BuildRevision         string `json:"build_revision"`
-	ContentRevision       string `json:"content_revision"`
+	RecommendedKind       string   `json:"recommended_kind,omitempty"`
+	RecommendedID         string   `json:"recommended_concept_id,omitempty"`
+	RecommendedWhy        string   `json:"recommended_reason,omitempty"`
+	StartedKind           string   `json:"started_kind,omitempty"`
+	SelectionOrigin       string   `json:"selection_origin,omitempty"`
+	RelevantPrereq        string   `json:"relevant_prereq,omitempty"`
+	MatchedRecommendation *bool    `json:"matched_recommendation,omitempty"`
+	FirstVerdict          string   `json:"first_verdict,omitempty"`
+	Difficulty            *float64 `json:"difficulty,omitempty"`
+	BeforeStatus          string   `json:"before_status,omitempty"`
+	AfterStatus           string   `json:"after_status,omitempty"`
+	BeforeDue             string   `json:"before_due,omitempty"`
+	AfterDue              string   `json:"after_due,omitempty"`
+	FeedbackIncluded      string   `json:"feedback_included,omitempty"`
+	HelpStatus            string   `json:"help_status,omitempty"`
+	InterventionKind      string   `json:"intervention_kind,omitempty"`
+	PlacementProbe        int      `json:"placement_probe,omitempty"`
+	PlacementBudget       int      `json:"placement_budget,omitempty"`
+	PlacementGoals        int      `json:"placement_goals,omitempty"`
+	PlacementNextConcept  string   `json:"placement_next_concept_id,omitempty"`
+	PlacementExitReason   string   `json:"placement_exit_reason,omitempty"`
+	PlacementFrontier     string   `json:"placement_frontier_label,omitempty"`
+	BuildRevision         string   `json:"build_revision"`
+	ContentRevision       string   `json:"content_revision"`
 }
 
 type grade4OwnerDiagLog struct {
-	TotalEventsRecorded int               `json:"total_events_recorded,omitempty"`
-	EvictedEvents       int               `json:"evicted_events,omitempty"`
-	Events              []grade4DiagEvent `json:"events"`
+	TotalEventsRecorded    int               `json:"total_events_recorded,omitempty"`
+	EvictedEvents          int               `json:"evicted_events,omitempty"`
+	EvictedLifecycleEvents int               `json:"evicted_lifecycle_events,omitempty"`
+	Events                 []grade4DiagEvent `json:"events"`
+}
+
+func isEssentialDiagEvent(eventType string) bool {
+	return eventType == "attempt_recorded" || eventType == "placement_probe"
+}
+
+func grade4InterventionKind(correct, scaffoldActive bool, diagnosis, explanation, feedback string) string {
+	if scaffoldActive {
+		return "clue_scaffold"
+	}
+	if !correct {
+		if strings.TrimSpace(diagnosis) != "" {
+			return "misconception_diagnosis"
+		}
+		if strings.TrimSpace(explanation) != "" || strings.TrimSpace(feedback) != "" {
+			return "worked_explanation"
+		}
+	}
+	return "none"
+}
+
+func (s *Server) cacheGrade4ServedRec(studentID string, primary *scheduler.Recommendation) {
+	if !s.grade4 || studentID == "" {
+		return
+	}
+	s.grade4LessonMu.Lock()
+	if primary == nil {
+		delete(s.grade4LastServedRec, studentID)
+		s.grade4LessonMu.Unlock()
+		return
+	}
+	if s.grade4LastServedRec == nil {
+		s.grade4LastServedRec = make(map[string]grade4ServedRec)
+	}
+	s.grade4LastServedRec[studentID] = grade4ServedRec{
+		ServedAt:  time.Now().UTC(),
+		Kind:      string(primary.Kind),
+		ConceptID: primary.ConceptID,
+		Reason:    string(primary.Reason),
+		Detail:    primary.Detail,
+	}
+	s.grade4LessonMu.Unlock()
+}
+
+func (s *Server) lookupGrade4ServedRec(studentID string) (grade4ServedRec, bool) {
+	if studentID == "" {
+		return grade4ServedRec{}, false
+	}
+	s.grade4LessonMu.Lock()
+	rec, ok := s.grade4LastServedRec[studentID]
+	s.grade4LessonMu.Unlock()
+	if !ok || time.Since(rec.ServedAt) > 30*time.Minute {
+		return grade4ServedRec{}, false
+	}
+	return rec, true
 }
 
 func grade4OpaqueID(scope, studentID, value string) string {
@@ -221,7 +294,7 @@ func (s *Server) loadGrade4DiagLog(studentID string) grade4OwnerDiagLog {
 	if err := json.Unmarshal([]byte(raw), &logData); err != nil {
 		return grade4OwnerDiagLog{}
 	}
-	if minTotal := len(logData.Events) + logData.EvictedEvents; logData.TotalEventsRecorded < minTotal {
+	if minTotal := len(logData.Events) + logData.EvictedEvents + logData.EvictedLifecycleEvents; logData.TotalEventsRecorded < minTotal {
 		logData.TotalEventsRecorded = minTotal
 	}
 	return logData
@@ -247,6 +320,26 @@ func (s *Server) appendGrade4DiagEvent(studentID string, ev grade4DiagEvent) {
 	s.grade4LessonMu.Lock()
 	defer s.grade4LessonMu.Unlock()
 	logData := s.loadGrade4DiagLog(studentID)
+
+	// Phase 1 redundancy elimination: repeated practice_batch_served fetches
+	// during the same uninterrupted concept sitting add no new routing signal
+	// and previously consumed ~40% of the diagnostic history. Skip them cleanly.
+	if ev.EventType == "practice_batch_served" {
+		for i := len(logData.Events) - 1; i >= 0; i-- {
+			prev := logData.Events[i]
+			if isEssentialDiagEvent(prev.EventType) {
+				if prev.ConceptID != ev.ConceptID || prev.Source != "practice" {
+					break
+				}
+				continue
+			}
+			if prev.EventType == "practice_batch_served" && prev.ConceptID == ev.ConceptID && prev.Source == ev.Source {
+				return
+			}
+			break
+		}
+	}
+
 	replaced := false
 	for i := range logData.Events {
 		if logData.Events[i].EventID == ev.EventID {
@@ -258,10 +351,35 @@ func (s *Server) appendGrade4DiagEvent(studentID string, ev grade4DiagEvent) {
 	if !replaced {
 		logData.Events = append(logData.Events, ev)
 		logData.TotalEventsRecorded++
-		if len(logData.Events) > grade4OwnerDiagMaxEvents {
-			trimmed := len(logData.Events) - grade4OwnerDiagMaxEvents
-			logData.EvictedEvents += trimmed
-			logData.Events = logData.Events[trimmed:]
+		// Enforce separate bounds per lane so optional lifecycle events never
+		// evict essential scored attempts or placement probes.
+		essentialCount, lifecycleCount := 0, 0
+		for _, e := range logData.Events {
+			if isEssentialDiagEvent(e.EventType) {
+				essentialCount++
+			} else {
+				lifecycleCount++
+			}
+		}
+		if essentialCount > grade4OwnerDiagMaxEvents || lifecycleCount > grade4OwnerDiagMaxLifecycle {
+			dropEss := max(0, essentialCount-grade4OwnerDiagMaxEvents)
+			dropLife := max(0, lifecycleCount-grade4OwnerDiagMaxLifecycle)
+			trimmed := make([]grade4DiagEvent, 0, len(logData.Events)-dropEss-dropLife)
+			for _, e := range logData.Events {
+				if isEssentialDiagEvent(e.EventType) {
+					if dropEss > 0 {
+						dropEss--
+						logData.EvictedEvents++
+						continue
+					}
+				} else if dropLife > 0 {
+					dropLife--
+					logData.EvictedLifecycleEvents++
+					continue
+				}
+				trimmed = append(trimmed, e)
+			}
+			logData.Events = trimmed
 		}
 	}
 	raw, err := json.Marshal(logData)
@@ -272,8 +390,10 @@ func (s *Server) appendGrade4DiagEvent(studentID string, ev grade4DiagEvent) {
 }
 
 // recordGrade4TaskLifecycle records a server-observable task start, resume or
-// practice batch serve event. Resumes keep their own event type and ID so they
-// never overwrite the original start event or run a fresh recommendation lookup.
+// practice sitting start. It attributes the recommendation served by /api/next
+// (falling back to RecommendNextReadOnly only when no cached recommendation is
+// present) so we avoid redundant scheduler calls and keep routing provenance
+// faithful to what was offered.
 func (s *Server) recordGrade4TaskLifecycle(studentID, eventType, source, startedKind, conceptID, sessionKey, question string, resumed bool) {
 	if !s.grade4 || studentID == "" {
 		return
@@ -288,15 +408,45 @@ func (s *Server) recordGrade4TaskLifecycle(studentID, eventType, source, started
 		SessionRef:  grade4OpaqueID("sess", studentID, sessionKey),
 		StartedKind: startedKind,
 	}
-	if !resumed {
-		if rec, err := s.studyChoice(studentID, nil, s.eng.RecommendNextReadOnly); err == nil && rec.Primary != nil {
-			ev.RecommendedKind = string(rec.Primary.Kind)
-			ev.RecommendedID = rec.Primary.ConceptID
-			ev.RecommendedWhy = string(rec.Primary.Reason)
-			matched := (startedKind == "review" && rec.Primary.Kind == scheduler.KindReview) ||
-				(startedKind == "quiz" && rec.Primary.Kind == scheduler.KindMasteryCheck) ||
-				(startedKind == "practice" && (rec.Primary.Kind == scheduler.KindLearn || rec.Primary.Kind == scheduler.KindPractice) && rec.Primary.ConceptID != "" && conceptID != "" && rec.Primary.ConceptID == conceptID)
+	if conceptID != "" {
+		if bp, berr := s.repo.GetProgress(studentID, conceptID); berr == nil {
+			ev.BeforeStatus, ev.BeforeDue = grade4ProgressSnapshot(bp)
+		}
+	}
+	if resumed {
+		ev.SelectionOrigin = "resumed"
+	} else {
+		var recKind, recID, recWhy string
+		if cached, ok := s.lookupGrade4ServedRec(studentID); ok {
+			recKind, recID, recWhy = cached.Kind, cached.ConceptID, cached.Reason
+		} else if rec, err := s.studyChoice(studentID, nil, s.eng.RecommendNextReadOnly); err == nil && rec.Primary != nil {
+			recKind = string(rec.Primary.Kind)
+			recID = rec.Primary.ConceptID
+			recWhy = string(rec.Primary.Reason)
+		}
+		if recKind != "" {
+			ev.RecommendedKind = recKind
+			ev.RecommendedID = recID
+			ev.RecommendedWhy = recWhy
+			matched := (startedKind == "review" && recKind == string(scheduler.KindReview)) ||
+				(startedKind == "quiz" && recKind == string(scheduler.KindMasteryCheck)) ||
+				(startedKind == "practice" && (recKind == string(scheduler.KindLearn) || recKind == string(scheduler.KindPractice)) && recID != "" && conceptID != "" && recID == conceptID)
 			ev.MatchedRecommendation = &matched
+			switch {
+			case !matched:
+				ev.SelectionOrigin = "learner_selected"
+			case startedKind == "review":
+				ev.SelectionOrigin = "scheduled_review"
+			case recWhy == "prerequisite" || recWhy == "remediation" || recWhy == "weakness":
+				ev.SelectionOrigin = "prerequisite_recovery"
+				ev.RelevantPrereq = conceptID
+			case recWhy == "diagnostic" || recWhy == "placement":
+				ev.SelectionOrigin = "placement_driven"
+			default:
+				ev.SelectionOrigin = "recommended"
+			}
+		} else {
+			ev.SelectionOrigin = "learner_selected"
 		}
 	}
 	s.appendGrade4DiagEvent(studentID, ev)
@@ -304,13 +454,14 @@ func (s *Server) recordGrade4TaskLifecycle(studentID, eventType, source, started
 
 // recordGrade4AttemptDiag records an authoritative attempt write linked by the
 // exact durable attempts.id (as an opaque AttemptRef), with server-observable
-// feedback_included and help_status labels.
+// feedback_included, help_status and intervention_kind labels.
 func (s *Server) recordGrade4AttemptDiag(
 	studentID, source, conceptID, sessionKey, attemptKey, question string,
 	attemptRowID int64,
 	beforeStatus, beforeDue, afterStatus, afterDue string,
 	correct, ungraded, isRetry, feedbackIncluded bool,
-	helpStatus string,
+	helpStatus, interventionKind string,
+	difficulty *float64,
 ) {
 	if !s.grade4 || studentID == "" || conceptID == "" || attemptRowID <= 0 {
 		return
@@ -331,6 +482,9 @@ func (s *Server) recordGrade4AttemptDiag(
 	if helpStatus == "" {
 		helpStatus = "none"
 	}
+	if interventionKind == "" {
+		interventionKind = "none"
+	}
 	itemRef := grade4ItemRef(studentID, conceptID, question)
 	attRef := grade4AttemptRef(studentID, attemptRowID)
 	dedupeKey := source + "|" + conceptID + "|" + sessionKey + "|" + attemptKey + "|" + attRef
@@ -343,12 +497,14 @@ func (s *Server) recordGrade4AttemptDiag(
 		AttemptRef:       attRef,
 		SessionRef:       grade4OpaqueID("sess", studentID, sessionKey),
 		FirstVerdict:     verdict,
+		Difficulty:       difficulty,
 		BeforeStatus:     beforeStatus,
 		AfterStatus:      afterStatus,
 		BeforeDue:        beforeDue,
 		AfterDue:         afterDue,
 		FeedbackIncluded: fb,
 		HelpStatus:       helpStatus,
+		InterventionKind: interventionKind,
 	})
 }
 

@@ -628,7 +628,7 @@ export default function LessonEvidence({ student, parentToken }: { student: stri
                         const patternQuestions = t.observed_pattern_questions ?? 1
                         bits.push(patternQuestions >= 2
                           ? `observed across ${patternQuestions} questions — ${t.observed_pattern}`
-                          : `latest miss note (applies to 1 question; one question cannot confirm a pattern) — ${t.observed_pattern}`)
+                          : `coaching note for 1 missed question (one question cannot confirm a pattern) — ${t.observed_pattern}`)
                       }
                       if (t.blocked_by && t.blocked_by.length > 0) {
                         bits.push(`builds on ${t.blocked_by.join(', ')}`)

@@ -3,6 +3,7 @@ package server
 import (
 	"fmt"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/chuma-beep/mathua/internal/generator/arithmetic"
@@ -213,11 +214,34 @@ func (s *Server) answerLanternAssessment(w http.ResponseWriter, sess *quiz.Sessi
 			writeError(w, "Give the question a moment and try again.", 400)
 			return
 		}
+		beforeStatus, beforeDue := "UNSEEN", ""
+		if s.grade4 && sess.StudentID != "" {
+			if bp, berr := s.repo.GetProgress(sess.StudentID, productConcept); berr == nil {
+				beforeStatus, beforeDue = grade4ProgressSnapshot(bp)
+			}
+		}
 		result, err := s.eng.SubmitLanternCheck(sess.StudentID, c.ItemID, question, expected, answer, elapsed)
 		if err != nil || result == nil || result.Ungraded {
 			s.forgetQuiz(sess)
 			writeError(w, "Could not save your answer. Please try again.", 503)
 			return
+		}
+		if s.grade4 && sess.StudentID != "" && !result.Replayed && result.AttemptRowID > 0 {
+			afterStatus, afterDue := beforeStatus, beforeDue
+			if ap, aerr := s.repo.GetProgress(sess.StudentID, productConcept); aerr == nil {
+				afterStatus, afterDue = grade4ProgressSnapshot(ap)
+			}
+			lanternFeedback := result.Feedback
+			if !result.Correct && strings.TrimSpace(lanternFeedback) == "" {
+				lanternFeedback = "Let’s work through this one together."
+			}
+			fbIncluded := !result.Correct || strings.TrimSpace(result.Feedback) != "" || strings.TrimSpace(result.Diagnosis) != "" || strings.TrimSpace(result.Explanation) != ""
+			intervention := grade4InterventionKind(result.Correct, false, result.Diagnosis, result.Explanation, lanternFeedback)
+			s.recordGrade4AttemptDiag(
+				sess.StudentID, "quiz", productConcept, sess.ID, c.ItemID, question,
+				result.AttemptRowID, beforeStatus, beforeDue, afterStatus, afterDue,
+				result.Correct, result.Ungraded, false, fbIncluded, "none", intervention, nil,
+			)
 		}
 		q.RecordAnswer(sess, productConcept, result.Correct)
 		if !result.Correct {

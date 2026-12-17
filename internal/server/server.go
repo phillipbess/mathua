@@ -160,8 +160,9 @@ type Server struct {
 	grade4            bool
 	grade4QuizMu      sync.Mutex
 	grade4PlacementMu sync.Mutex
-	grade4LessonMu    sync.Mutex
-	lanternMu         sync.Mutex
+	grade4LessonMu      sync.Mutex
+	grade4LastServedRec map[string]grade4ServedRec
+	lanternMu           sync.Mutex
 	eng               *engine.Engine
 	repo              storage.Repository
 	auth              *auth.AuthService
@@ -408,6 +409,9 @@ func (s *Server) dropStudentLiveSessions(studentID string) {
 		if err := s.repo.DeleteServerSession(storage.QuizBookmark, studentID); err != nil {
 			log.Printf("warning: clear active family quiz: %v", err)
 		}
+		s.grade4LessonMu.Lock()
+		delete(s.grade4LastServedRec, studentID)
+		s.grade4LessonMu.Unlock()
 	}
 	s.mu.Lock()
 	for id, sess := range s.diagSessions {
@@ -2837,6 +2841,9 @@ func (s *Server) handleNext(w http.ResponseWriter, r *http.Request) {
 	}
 	studentID, _ := r.Context().Value(authStudentKey{}).(string)
 	if studentID != "" && paused(studentID, s.repo) {
+		if s.grade4 {
+			s.cacheGrade4ServedRec(studentID, nil)
+		}
 		// A paused learner's reviews are hidden, so a recommendation that sends them to
 		// /review would contradict the pause.
 		writeJSON(w, s.eng.RecommendPaused(studentID))
@@ -2864,6 +2871,7 @@ func (s *Server) handleNext(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if s.grade4 && studentID != "" && len(exclude) == 0 {
+		s.cacheGrade4ServedRec(studentID, resp.Primary)
 		s.writeFamilyHome(w, studentID, resp)
 		return
 	}
@@ -3115,10 +3123,11 @@ func (s *Server) handleReviewsAnswer(w http.ResponseWriter, r *http.Request) {
 			afterStatus, afterDue = grade4ProgressSnapshot(ap)
 		}
 		fbIncluded := strings.TrimSpace(result.Feedback) != "" || strings.TrimSpace(result.Diagnosis) != "" || strings.TrimSpace(result.Explanation) != ""
+		intervention := grade4InterventionKind(result.Correct, false, result.Diagnosis, result.Explanation, result.Feedback)
 		s.recordGrade4AttemptDiag(
 			studentID, "review", reviewConceptID, req.SessionID, req.AttemptID, reviewQuestionText,
 			result.AttemptRowID, beforeStatus, beforeDue, afterStatus, afterDue,
-			result.Correct, result.Ungraded, false, fbIncluded, "none",
+			result.Correct, result.Ungraded, false, fbIncluded, "none", intervention, nil,
 		)
 	}
 	if familyCheck {
@@ -3729,10 +3738,11 @@ func (s *Server) handleStudyAnswer(w http.ResponseWriter, r *http.Request) {
 			if res.ScaffoldActive {
 				helpStatus = "scaffold_included"
 			}
+			intervention := grade4InterventionKind(res.Correct, res.ScaffoldActive, res.Diagnosis, res.Explanation, res.Feedback)
 			s.recordGrade4AttemptDiag(
 				studentID, "practice", req.ConceptID, "practice|"+req.ConceptID, req.SubmissionID, req.Question,
 				res.AttemptRowID, beforeStatus, beforeDue, afterStatus, afterDue,
-				res.Correct, res.Ungraded, isStudyRetry, fbIncluded, helpStatus,
+				res.Correct, res.Ungraded, isStudyRetry, fbIncluded, helpStatus, intervention, nil,
 			)
 		}
 		w.Header().Set("Content-Type", "application/json")
@@ -3749,10 +3759,11 @@ func (s *Server) handleStudyAnswer(w http.ResponseWriter, r *http.Request) {
 		if res.ScaffoldActive {
 			helpStatus = "scaffold_included"
 		}
+		intervention := grade4InterventionKind(res.Correct, res.ScaffoldActive, res.Diagnosis, res.Explanation, res.Feedback)
 		s.recordGrade4AttemptDiag(
 			studentID, "practice", req.ConceptID, "practice|"+req.ConceptID, req.SubmissionID, req.Question,
 			res.AttemptRowID, beforeStatus, beforeDue, afterStatus, afterDue,
-			res.Correct, res.Ungraded, isStudyRetry, fbIncluded, helpStatus,
+			res.Correct, res.Ungraded, isStudyRetry, fbIncluded, helpStatus, intervention, nil,
 		)
 	}
 	writeJSON(w, map[string]interface{}{
@@ -5280,10 +5291,11 @@ func (s *Server) handleQuizAnswer(w http.ResponseWriter, r *http.Request) {
 					attemptKey = fmt.Sprintf("%s|%d", sess.ID, len(sess.Attempts))
 				}
 				fbIncluded := strings.TrimSpace(feedback) != "" || strings.TrimSpace(gr.Diagnosis) != "" || strings.TrimSpace(explanation) != ""
+				intervention := grade4InterventionKind(gr.Correct, false, gr.Diagnosis, explanation, feedback)
 				s.recordGrade4AttemptDiag(
 					studentID, "quiz", req.ConceptID, sess.ID, attemptKey, sess.LastProblem.Question,
 					res.AttemptRowID, beforeStatus, beforeDue, afterStatus, afterDue,
-					gr.Correct, res.Ungraded, false, fbIncluded, "none",
+					gr.Correct, res.Ungraded, false, fbIncluded, "none", intervention, sess.LastProblem.Difficulty,
 				)
 			}
 		}

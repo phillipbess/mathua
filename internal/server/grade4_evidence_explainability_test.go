@@ -626,7 +626,7 @@ func TestGrade4Step3ReadOnlyExportSummariesThreeJourneys(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	h.app.recordGrade4AttemptDiag(legLearner.ID, "practice", "arith.add.single", sLeg.ID, "repeat-t1", sameQ, row2ID, "PRACTICING", "", "PRACTICING", "", true, false, true, true, "none")
+	h.app.recordGrade4AttemptDiag(legLearner.ID, "practice", "arith.add.single", sLeg.ID, "repeat-t1", sameQ, row2ID, "PRACTICING", "", "PRACTICING", "", true, false, true, true, "none", "none", nil)
 	var legEnv exportPayloadEnvelope
 	if err := json.Unmarshal(exportJSON(legLearner.ID), &legEnv); err != nil {
 		t.Fatal(err)
@@ -1132,5 +1132,154 @@ func TestGrade4STierInsightsExportAndStance(t *testing.T) {
 	}
 	if envPlace.Diagnostics.LinkedAttempts != 1 || envPlace.Diagnostics.UnknownProvenanceAttempts != 0 {
 		t.Fatalf("placement attempt must link cleanly by AttemptRef: linked=%d unknown=%d", envPlace.Diagnostics.LinkedAttempts, envPlace.Diagnostics.UnknownProvenanceAttempts)
+	}
+}
+
+// TestGrade4STierObservabilityPhases1to4 verifies the S-Tier Observability sprint:
+//   - Phase 1: repeated practice_batch_served fetches in one sitting deduplicate,
+//     and lifecycle overflow (>200) never evicts essential attempt/placement events.
+//   - Phase 2: /api/next caches served recommendation so task starts attribute
+//     selection_origin (recommended vs learner_selected vs scheduled_review vs resumed).
+//   - Phase 3 & 4: export summary reconstructs routing_history, recovery_history
+//     (delayed recovery vs continued difficulty), practice_burden and instructional_friction.
+func TestGrade4STierObservabilityPhases1to4(t *testing.T) {
+	t.Setenv("MATHUA_GRADE4", "1")
+	h, _ := durableFixture(t, true)
+	_, ownerTok, u := createExplainabilityOwnerAndLearner(t, h, "obsowner1", "Observability Synthetic")
+
+	// Phase 1A: 10 repeated practice_batch_served calls on the same concept sitting -> 1 stored event.
+	for i := 0; i < 10; i++ {
+		h.app.recordGrade4TaskLifecycle(u.ID, "practice_batch_served", "practice", "practice", "arith.add.single", "practice|arith.add.single", fmt.Sprintf("What is %d + 1?", i), false)
+	}
+	evsAfterBatch := h.app.loadGrade4DiagEvents(u.ID)
+	batchCount := 0
+	for _, ev := range evsAfterBatch {
+		if ev.EventType == "practice_batch_served" {
+			batchCount++
+		}
+	}
+	if batchCount != 1 {
+		t.Fatalf("expected repeated practice_batch_served in one sitting to dedupe to 1 event, got %d", batchCount)
+	}
+
+	// Phase 1B: 220 distinct lifecycle events must evict only lifecycle events,
+	// never evicting an earlier essential attempt_recorded event.
+	now := time.Now().UTC().Truncate(time.Second)
+	sess, err := h.db.CreateSession(u.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	row1, err := h.db.RecordAttempt(storage.AttemptEntry{
+		SessionID: sess.ID, StudentID: u.ID, ConceptID: "frac.ops.compare",
+		Question: `Compare: \(\frac{4}{10} \_\_ \frac{45}{100}\) (enter <, = or >)`,
+		Answer: "=", Expected: "<", Correct: false, ElapsedSeconds: 6, Source: "quiz",
+		Timestamp: now.Add(-12 * 24 * time.Hour),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.app.recordGrade4AttemptDiag(u.ID, "quiz", "frac.ops.compare", sess.ID, "k1", `Compare: \(\frac{4}{10} \_\_ \frac{45}{100}\) (enter <, = or >)`, row1, "PRACTICING", "", "PRACTICING", "", false, false, false, true, "none", "misconception_diagnosis", nil)
+	for i := 0; i < grade4OwnerDiagMaxLifecycle+15; i++ {
+		h.app.appendGrade4DiagEvent(u.ID, grade4DiagEvent{
+			EventID:         grade4OpaqueID("ev", u.ID, fmt.Sprintf("life-%d", i)),
+			EventType:       "task_started",
+			Source:          "quiz",
+			ConceptID:       "arith.add.single",
+			StartedKind:     "quiz",
+			SelectionOrigin: "recommended",
+			Timestamp:       now.Add(-time.Duration(grade4OwnerDiagMaxLifecycle+20-i) * time.Second).Format(time.RFC3339),
+		})
+	}
+	logNow := h.app.loadGrade4DiagLog(u.ID)
+	if logNow.EvictedEvents != 0 || logNow.EvictedLifecycleEvents == 0 {
+		t.Fatalf("lifecycle overflow must evict only lifecycle lane, not essential attempts: evicted=%d evictedLifecycle=%d", logNow.EvictedEvents, logNow.EvictedLifecycleEvents)
+	}
+
+	// Phase 2: /api/next caches served rec; starting a different concept attributes learner_selected (bypassed).
+	nCode, _, nRaw := vcHTTP(t, h.mux, u.Token, http.MethodGet, "/api/next", "")
+	if nCode != 200 {
+		t.Fatalf("/api/next failed (%d): %s", nCode, nRaw)
+	}
+	h.app.recordGrade4TaskLifecycle(u.ID, "task_started", "practice", "practice", "geo.basic.angles", "bypass-sess", "Angle check", false)
+
+	// Phase 3 & 4: Add guided retry + fresh independent pass + delayed independent pass (10 days later)
+	// on frac.ops.compare -> followed_by_delayed_recovery; continued difficulty on arith.sub.zeros;
+	// plus a placement diagnostic miss on arith.add.carry -> independent pass -> verifies placement source_group
+	// and diagnostic initial miss recovery tracking with explicit intervention_kind="none".
+	for idx, a := range []struct {
+		cid, q, ans, exp, src, interv string
+		ok                            bool
+		ts                            time.Time
+	}{
+		{"frac.ops.compare", `Compare: \(\frac{3}{10} \_\_ \frac{35}{100}\) (enter <, = or >)`, "<", "<", "practice", "none", true, now.Add(-12*24*time.Hour + 5*time.Minute)},
+		{"frac.ops.compare", `Compare: \(\frac{7}{10} \_\_ \frac{65}{100}\) (enter <, = or >)`, ">", ">", "quiz", "none", true, now.Add(-11 * 24 * time.Hour)},
+		{"frac.ops.compare", `Compare: \(\frac{6}{10} \_\_ \frac{60}{100}\) (enter <, = or >)`, "=", "=", "review", "none", true, now.Add(-1 * time.Hour)},
+		{"arith.sub.zeros", "400 - 125 = ?", "325", "275", "quiz", "misconception_diagnosis", false, now.Add(-2 * time.Hour)},
+		{"arith.sub.zeros", "500 - 238 = ?", "372", "262", "review", "misconception_diagnosis", false, now.Add(-30 * time.Minute)},
+		{"arith.add.four_digit", "1400 + 2125 = ?", "3425", "3525", "diagnostic", "none", false, now.Add(-10 * 24 * time.Hour)},
+		{"arith.add.four_digit", "2500 + 1238 = ?", "3738", "3738", "quiz", "none", true, now.Add(-9 * 24 * time.Hour)},
+	} {
+		rid, err := h.db.RecordAttempt(storage.AttemptEntry{
+			SessionID: sess.ID, StudentID: u.ID, ConceptID: a.cid,
+			Question: a.q, Answer: a.ans, Expected: a.exp, Correct: a.ok,
+			ElapsedSeconds: 6, Source: a.src, Timestamp: a.ts,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		h.app.recordGrade4AttemptDiag(u.ID, a.src, a.cid, sess.ID, fmt.Sprintf("obs-%d", idx), a.q, rid, "PRACTICING", "", "PRACTICING", "", a.ok, false, false, !a.ok && a.src != "diagnostic", "none", a.interv, nil)
+	}
+
+	eCode, _, eRaw := vcHTTP(t, h.mux, ownerTok, http.MethodPost, "/api/admin/lantern/controls",
+		fmt.Sprintf(`{"student_id":%q,"action":"export"}`, u.ID))
+	if eCode != 200 {
+		t.Fatalf("export failed (%d): %s", eCode, eRaw)
+	}
+	for _, forbidden := range []string{"password", "student_id", "expected", "token", "session_id"} {
+		if strings.Contains(strings.ToLower(eRaw), forbidden) {
+			t.Fatalf("observability export leaked forbidden keyword %q", forbidden)
+		}
+	}
+	var env exportPayloadEnvelope
+	if err := json.Unmarshal([]byte(eRaw), &env); err != nil {
+		t.Fatal(err)
+	}
+	if env.Diagnostics.LinkedAttempts != 8 || env.Diagnostics.OutsideRetainedWindowAttempts != 0 || env.Diagnostics.UnknownProvenanceAttempts != 0 {
+		t.Fatalf("expected 100%% linked attempts (8/8) despite lifecycle overflow, got linked=%d outside=%d unknown=%d",
+			env.Diagnostics.LinkedAttempts, env.Diagnostics.OutsideRetainedWindowAttempts, env.Diagnostics.UnknownProvenanceAttempts)
+	}
+	if env.Summary == nil {
+		t.Fatalf("expected live summary on owner export")
+	}
+	if env.Summary.RoutingHistory.TotalDecisions == 0 || env.Summary.RoutingHistory.BypassedCount < 1 {
+		t.Fatalf("expected routing_history with bypassed learner_selected decision, got %+v", env.Summary.RoutingHistory)
+	}
+	recByCID := map[string]Grade4RecoverySequence{}
+	for _, seq := range env.Summary.RecoveryHistory {
+		recByCID[seq.ConceptID] = seq
+	}
+	if s := recByCID["frac.ops.compare"]; s.SequenceOutcome != "followed_by_delayed_recovery" || s.InterventionKind != "misconception_diagnosis" || !s.DelayedRecovery || s.GuidedRetryCorrect != 1 {
+		t.Fatalf("expected frac.ops.compare followed_by_delayed_recovery sequence, got %+v", s)
+	}
+	if s := recByCID["arith.sub.zeros"]; s.SequenceOutcome != "followed_by_continued_difficulty" || !s.ContinuedDifficulty {
+		t.Fatalf("expected arith.sub.zeros followed_by_continued_difficulty sequence, got %+v", s)
+	}
+	if s := recByCID["arith.add.four_digit"]; s.InitialMissSource != "diagnostic" || s.InterventionKind != "none" || s.SequenceOutcome != "followed_by_independent_recovery" {
+		t.Fatalf("expected diagnostic miss on arith.add.four_digit with explicit intervention none and independent recovery, got %+v", s)
+	}
+	sawPlacementGroup := false
+	for _, mg := range env.Summary.RecurringMisconceptions {
+		if mg.ConceptID == "arith.add.four_digit" {
+			if mg.SourceGroup != "placement" {
+				t.Fatalf("placement diagnostic miss must have source_group=placement, got %+v", mg)
+			}
+			sawPlacementGroup = true
+		}
+	}
+	if !sawPlacementGroup {
+		t.Fatalf("expected placement diagnostic misconception group for arith.add.four_digit, got %+v", env.Summary.RecurringMisconceptions)
+	}
+	if env.Summary.InstructionalFriction.Count < 1 || env.Summary.InstructionalFriction.Denominator < 3 {
+		t.Fatalf("expected instructional_friction flagging arith.sub.zeros with denominator >= 3, got %+v", env.Summary.InstructionalFriction)
 	}
 }

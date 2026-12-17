@@ -336,8 +336,9 @@ describe('Grade 4 Evidence Explainability (Step 1)', () => {
     // Course overview must reconcile cleanly with strand totals (1 retained + 1 needing attention + 18 not reached yet = 20).
     expect(summary).toHaveTextContent(/1 retained · 1 needing attention · 18 not reached yet/)
     // Per-pattern distinct count = 1 must not attribute the note to all 2 distinct missed questions.
-    expect(summary).toHaveTextContent(/applies to 1 question; one question cannot confirm a pattern/)
+    expect(summary).toHaveTextContent(/coaching note for 1 missed question \(one question cannot confirm a pattern\)/)
     expect(summary).not.toHaveTextContent(/observed across 2 questions/)
+    expect(summary).not.toHaveTextContent(/latest miss note/)
     expect(screen.getByTestId('parent-stance')).toHaveTextContent(/3-minute home check/)
     expect(screen.getByTestId('course-weekly-movement')).toHaveTextContent(/2 of 4 independent checks correct across 2 active topics · 3 practice/)
     expect(screen.getByTestId('course-weekly-movement')).toHaveTextContent(/Confirmed retained this week: Equivalent fractions/)
@@ -360,7 +361,8 @@ describe('Grade 4 Evidence Explainability (Step 1)', () => {
     expect(html).toContain('Course activity · Last 7 days')
     expect(html).toContain('Recent missed examples across Grade 4 topics')
     expect(html).toContain('Compare 4/10 and 45/100')
-    expect(html).toContain('applies to 1 question; one question cannot confirm a pattern')
+    expect(html).toContain('coaching note for 1 missed question (one question cannot confirm a pattern)')
     expect(html).not.toContain('observed across 2 questions')
+    expect(html).not.toContain('latest miss note')
   })
 })
