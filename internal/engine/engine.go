@@ -1664,12 +1664,16 @@ func (e *Engine) SubmitAnswer(sessionID, studentID, attemptID, answer string, el
 		if as.consecutiveMisses >= 2 && !wasHalted {
 			halted = true
 			xp = 0
+			e.mu.Lock()
 			as.halted = true
 			as.remedialDifficulty = 0.3
+			e.mu.Unlock()
 			c := e.dag.Concept(sessionFields.conceptID)
 			if c != nil {
 				if len(c.Variants) > 0 {
+					e.mu.Lock()
 					as.remedialDifficulty = c.Variants[0].Difficulty
+					e.mu.Unlock()
 				}
 				var targets []string
 				if kp := c.KnowledgePointByOrdinal(sessionFields.kpOrdinal); kp != nil {
@@ -1682,20 +1686,25 @@ func (e *Engine) SubmitAnswer(sessionID, studentID, attemptID, answer string, el
 				if len(targets) == 0 {
 					targets = e.resolveRemedialPrerequisites(studentID, sessionFields.conceptID)
 				}
+				targets = e.filterGrade4RemedialTargets(studentID, targets)
 				if len(targets) > 0 {
-					for _, t := range targets {
-						as.remedialQueue = append(as.remedialQueue, t)
-						remedial = append(remedial, t)
-					}
+					e.mu.Lock()
+					as.remedialQueue = append(as.remedialQueue, targets...)
+					e.mu.Unlock()
+					remedial = append(remedial, targets...)
 					_ = e.repo.EnqueueRemedial(studentID, targets...)
 				}
 			}
+			e.mu.Lock()
 			as.remedialQueue = append(as.remedialQueue, sessionFields.conceptID)
+			e.mu.Unlock()
 			remedial = append(remedial, sessionFields.conceptID)
 		}
 		if len(demoted) > 0 {
 			halted = true
+			e.mu.Lock()
 			as.halted = true
+			e.mu.Unlock()
 			var mergedRemedial []string
 			seenRemedial := make(map[string]bool)
 			for _, id := range demoted {
@@ -1716,10 +1725,14 @@ func (e *Engine) SubmitAnswer(sessionID, studentID, attemptID, answer string, el
 		as.consecutiveMisses = 0
 		as.missConceptID = ""
 		_ = e.repo.RemoveRemedial(studentID, sessionFields.conceptID)
-		// Remedial recovery: clear the halt once the queue is drained.
+		// Remedial recovery: prune this concept from in-memory session queues
+		// and clear the halt once the queue is drained.
+		e.mu.Lock()
+		e.removeRemedialFromMemoryLocked(studentID, sessionFields.conceptID)
 		if as.halted && len(as.remedialQueue) == 0 {
 			as.halted = false
 		}
+		e.mu.Unlock()
 	}
 
 	// PR 1.5: negative XP for rapid unreflective guessing, elapsed <2s incorrect twice consecutively.
@@ -2308,7 +2321,7 @@ func (e *Engine) submitAnswerWithTask(studentID, conceptID, answer, expected str
 			xp = 0
 			c := e.dag.Concept(conceptID)
 			if c != nil {
-				targets := e.resolveRemedialPrerequisites(studentID, conceptID)
+				targets := e.filterGrade4RemedialTargets(studentID, e.resolveRemedialPrerequisites(studentID, conceptID))
 				if len(targets) > 0 {
 					_ = e.repo.EnqueueRemedial(studentID, targets...)
 					remedial = append(remedial, targets...)
@@ -2338,6 +2351,7 @@ func (e *Engine) submitAnswerWithTask(studentID, conceptID, answer, expected str
 		delete(e.studyMisses, missKey)
 		delete(e.studyRush, missKey)
 		_ = e.repo.RemoveRemedial(studentID, conceptID)
+		e.removeRemedialFromMemoryLocked(studentID, conceptID)
 	}
 	e.mu.Unlock()
 	if xp != 0 {
@@ -2492,7 +2506,7 @@ func (e *Engine) commitStudyAnswer(studentID, conceptID, submissionID, answer st
 			halted = true
 			xp = 0
 			if c := e.dag.Concept(conceptID); c != nil {
-				targets := e.resolveRemedialPrerequisites(studentID, conceptID)
+				targets := e.filterGrade4RemedialTargets(studentID, e.resolveRemedialPrerequisites(studentID, conceptID))
 				remedial = append(remedial, targets...)
 				remedial = append(remedial, conceptID)
 			}
@@ -2633,6 +2647,7 @@ func (e *Engine) commitStudyAnswer(studentID, conceptID, submissionID, answer st
 	} else {
 		delete(e.studyMisses, missKey)
 		delete(e.studyRush, missKey)
+		e.removeRemedialFromMemoryLocked(studentID, conceptID)
 	}
 	e.mu.Unlock()
 
@@ -2983,6 +2998,45 @@ func (e *Engine) RemedialQueue(studentID string) []string {
 // ClearRemedial drains the remedial queue for a student.
 func (e *Engine) ClearRemedial(studentID string) {
 	_ = e.repo.ClearRemedialQueue(studentID)
+	e.mu.Lock()
+	delete(e.quizRemedial, studentID)
+	for _, as := range e.sessions {
+		if as.studentID == studentID {
+			as.remedialQueue = nil
+			as.halted = false
+		}
+	}
+	e.mu.Unlock()
+}
+
+func (e *Engine) removeRemedialFromMemory(studentID, conceptID string) {
+	if studentID == "" || conceptID == "" {
+		return
+	}
+	e.mu.Lock()
+	e.removeRemedialFromMemoryLocked(studentID, conceptID)
+	e.mu.Unlock()
+}
+
+func (e *Engine) removeRemedialFromMemoryLocked(studentID, conceptID string) {
+	// Only prune in-memory active session remedial queues and halt flags.
+	// Leave e.quizRemedial untouched so routine quiz queues remain intact until
+	// drained by ClearQuizRemedial / ClearRemedial.
+	for _, as := range e.sessions {
+		if as.studentID != studentID || len(as.remedialQueue) == 0 {
+			continue
+		}
+		filtered := make([]string, 0, len(as.remedialQueue))
+		for _, id := range as.remedialQueue {
+			if id != conceptID {
+				filtered = append(filtered, id)
+			}
+		}
+		as.remedialQueue = filtered
+		if len(as.remedialQueue) == 0 {
+			as.halted = false
+		}
+	}
 }
 
 // EnqueueRemedial queues concepts for targeted remediation.
@@ -2997,6 +3051,23 @@ func (e *Engine) EnqueueRemedial(studentID string, conceptIDs ...string) {
 		return
 	}
 	_ = e.repo.EnqueueRemedial(studentID, valid...)
+}
+
+func (e *Engine) filterGrade4RemedialTargets(studentID string, targets []string) []string {
+	if !e.grade4 || len(targets) == 0 {
+		return targets
+	}
+	now := time.Now().UTC()
+	out := make([]string, 0, len(targets))
+	for _, tid := range targets {
+		p, err := e.repo.GetProgress(studentID, tid)
+		if err == nil && p != nil && p.Status == string(mastery.StatusMastered) && p.WeaknessScore < 0.35 &&
+			p.LastAttempted != nil && now.Sub(*p.LastAttempted) < 14*24*time.Hour {
+			continue
+		}
+		out = append(out, tid)
+	}
+	return out
 }
 
 // resolveRemedialPrerequisites identifies target concepts to enqueue when a student halts.

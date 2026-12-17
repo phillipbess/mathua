@@ -170,6 +170,7 @@ func (e *Engine) applyStudyEffect(effect storage.StudyAnswerEffect) error {
 		}
 		return e.repo.EnqueueRemedial(effect.StudentID, p.ConceptIDs...)
 	case studyEffectRemoveRemedial:
+		e.removeRemedialFromMemory(effect.StudentID, p.ConceptID)
 		return e.repo.RemoveRemedial(effect.StudentID, p.ConceptID)
 	default:
 		return fmt.Errorf("unknown study effect %q", effect.Effect)

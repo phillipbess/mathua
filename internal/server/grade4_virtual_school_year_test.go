@@ -238,6 +238,12 @@ type vsyLearnerReport struct {
 	MaxDailyPostPlacementItems      int             `json:"max_daily_post_placement_items"`
 	PlacementProbes                 int             `json:"placement_probes"`
 	TotalPostPlacementItems         int             `json:"total_post_placement_items"`
+	StandardPracticeSubmissions     int             `json:"standard_practice_submissions"`
+	QuizSubmissions                 int             `json:"quiz_submissions"`
+	ReviewSubmissions               int             `json:"review_submissions"`
+	LanternGuidedSteps              int             `json:"lantern_guided_steps"`
+	ExpectedDurableAttempts         int             `json:"expected_durable_attempts"`
+	UnreconciledAttemptDelta        int             `json:"unreconciled_attempt_delta"`
 	GuidedPracticeItems             int             `json:"guided_practice_items"`
 	IndependentItems                int             `json:"independent_items"`
 	LessonsCompleted                int             `json:"lessons_completed"`
@@ -262,8 +268,9 @@ type vsyLearnerReport struct {
 	FinalUnknownProvenanceAttempts  int             `json:"final_unknown_provenance_attempts"`
 	FinalEvictedEssential           int             `json:"final_evicted_essential_events"`
 	FinalEvictedLifecycle           int             `json:"final_evicted_lifecycle_events"`
-	WeeklySnapshotUniqueAttemptRefs int             `json:"weekly_snapshot_unique_attempt_refs"`
-	WeeklySnapshotCoverageRatio     float64         `json:"weekly_snapshot_coverage_ratio"`
+	WeeklySnapshotUniqueAttemptRefs int             `json:"weekly_snapshot_linked_attempt_refs"`
+	WeeklySnapshotMissedLinkedRefs  int             `json:"weekly_snapshot_missed_linked_refs"`
+	WeeklySnapshotCoverageRatio     float64         `json:"weekly_snapshot_linked_coverage_ratio"`
 	FinalStatusCounts               map[string]int  `json:"final_status_counts"`
 	FinalJourneyStages              map[string]int  `json:"final_journey_stages"`
 	FinalTransferCounts             map[string]int  `json:"final_transfer_counts"`
@@ -442,7 +449,7 @@ func runVSYProfile(t *testing.T, sp vsyLearnerProfile, scheduledDays int, includ
 	calDay := 0
 
 	// Deduplicated archive across weekly exports to track complete year coverage.
-	weeklySeenAttemptRefs := map[string]bool{}
+	weeklyLinkedAttemptRefs := map[string]bool{}
 
 	exportAndCapture := func(label string, day int, saveFullPath string) *exportPayloadEnvelope {
 		c, _, raw := vcHTTP(t, h.mux, ownerTok, http.MethodPost, "/api/admin/lantern/controls",
@@ -464,8 +471,8 @@ func runVSYProfile(t *testing.T, sp vsyLearnerProfile, scheduledDays int, includ
 		report.ExportBytesFinal = len(raw)
 		if env.Diagnostics != nil {
 			for _, a := range env.Diagnostics.Attempts {
-				if a.AttemptRef != "" {
-					weeklySeenAttemptRefs[a.AttemptRef] = true
+				if a.AttemptRef != "" && a.Provenance == "recorded" && a.EventID != "" {
+					weeklyLinkedAttemptRefs[a.AttemptRef] = true
 				}
 			}
 		}
@@ -592,7 +599,7 @@ func runVSYProfile(t *testing.T, sp vsyLearnerProfile, scheduledDays int, includ
 		} else {
 			// Measure due reviews before running Day 181 natural return.
 			if dc, dBody, _ := vcHTTP(t, h.mux, st.Token, http.MethodGet, "/api/reviews/due", ""); dc == 200 {
-				if cnt, ok := dBody["due_count"].(float64); ok {
+				if cnt, ok := dBody["count"].(float64); ok {
 					report.ReturnDay30DueBefore = int(cnt)
 				}
 			}
@@ -750,6 +757,7 @@ func runVSYProfile(t *testing.T, sp vsyLearnerProfile, scheduledDays int, includ
 					}
 					dayPostItems++
 					report.TotalPostPlacementItems++
+					report.ReviewSubmissions++
 					report.IndependentItems++
 					lastAttemptCalDay[rcid] = calDay
 					resObj, _ := resp["result"].(map[string]any)
@@ -825,6 +833,7 @@ func runVSYProfile(t *testing.T, sp vsyLearnerProfile, scheduledDays int, includ
 						}
 						dayPostItems++
 						report.TotalPostPlacementItems++
+						report.QuizSubmissions++
 						report.IndependentItems++
 						lastAttemptCalDay[productConcept] = calDay
 						correct, _ := resp["correct"].(bool)
@@ -866,6 +875,7 @@ func runVSYProfile(t *testing.T, sp vsyLearnerProfile, scheduledDays int, includ
 					}
 					dayPostItems++
 					report.TotalPostPlacementItems++
+					report.QuizSubmissions++
 					report.IndependentItems++
 					lastAttemptCalDay[cid] = calDay
 					correct, _ := resp["correct"].(bool)
@@ -950,6 +960,7 @@ func runVSYProfile(t *testing.T, sp vsyLearnerProfile, scheduledDays int, includ
 					}
 					dayPostItems++
 					report.TotalPostPlacementItems++
+					report.LanternGuidedSteps++
 					report.GuidedPracticeItems++
 					lastAttemptCalDay[productConcept] = calDay
 					correct, _ := resp["correct"].(bool)
@@ -990,6 +1001,7 @@ func runVSYProfile(t *testing.T, sp vsyLearnerProfile, scheduledDays int, includ
 								}
 								dayPostItems++
 								report.TotalPostPlacementItems++
+								report.QuizSubmissions++
 								report.IndependentItems++
 								lastAttemptCalDay[productConcept] = calDay
 								if correct, _ := resp["correct"].(bool); !correct {
@@ -1080,6 +1092,7 @@ func runVSYProfile(t *testing.T, sp vsyLearnerProfile, scheduledDays int, includ
 						}
 						dayPostItems++
 						report.TotalPostPlacementItems++
+						report.StandardPracticeSubmissions++
 						report.GuidedPracticeItems++
 						lastAttemptCalDay[nextCID] = calDay
 						correct, _ := resp["correct"].(bool)
@@ -1226,9 +1239,14 @@ func runVSYProfile(t *testing.T, sp vsyLearnerProfile, scheduledDays int, includ
 		report.Detours = append(report.Detours, d)
 	}
 	sort.Strings(report.Detours)
-	report.WeeklySnapshotUniqueAttemptRefs = len(weeklySeenAttemptRefs)
+	report.ExpectedDurableAttempts = report.PlacementProbes + report.StandardPracticeSubmissions + report.QuizSubmissions + report.ReviewSubmissions
+	report.UnreconciledAttemptDelta = report.ExpectedDurableAttempts - report.FinalTotalAttempts
+	report.WeeklySnapshotUniqueAttemptRefs = len(weeklyLinkedAttemptRefs)
 	if report.FinalTotalAttempts > 0 {
-		report.WeeklySnapshotCoverageRatio = float64(len(weeklySeenAttemptRefs)) / float64(report.FinalTotalAttempts)
+		report.WeeklySnapshotCoverageRatio = float64(len(weeklyLinkedAttemptRefs)) / float64(report.FinalTotalAttempts)
+		if missing := report.FinalTotalAttempts - len(weeklyLinkedAttemptRefs); missing > 0 {
+			report.WeeklySnapshotMissedLinkedRefs = missing
+		}
 	}
 	report.RuntimeSeconds = time.Since(started).Seconds()
 	return report
@@ -1457,14 +1475,18 @@ func TestGrade4VirtualSchoolYearRun(t *testing.T) {
 		}
 		rep := runVSYProfile(t, sp, 180, true, outDir)
 		reports = append(reports, rep)
-		t.Logf("VSY %s | attended=%d/180 idle=%d items=%d(diag=%d guided=%d indep=%d) lessons=%d quizzes=%d reviews=%d(postWin=%d) ret30=%d(due=%d first=%s) linked=%d/%d(out=%d unk=%d evEss=%d evLife=%d wkCov=%.1f%%) unsup=%d err=%d dupRef=%d dur=%.1fs",
+		t.Logf("VSY %s | attended=%d/180 idle=%d items=%d(diag=%d stdPrac=%d quiz=%d rev=%d lanternSteps=%d delta=%d) lessons=%d quizzes=%d reviews=%d(postWin=%d) ret30=%d(due=%d first=%s) linked=%d/%d(out=%d unk=%d evEss=%d evLife=%d wkLinked=%.1f%% miss=%d) unsup=%d err=%d dupRef=%d dur=%.1fs",
 			rep.Code, rep.AttendedDays, rep.IdleOrCompleteDays, rep.TotalPostPlacementItems,
-			rep.PlacementProbes, rep.GuidedPracticeItems, rep.IndependentItems,
+			rep.PlacementProbes, rep.StandardPracticeSubmissions, rep.QuizSubmissions, rep.ReviewSubmissions, rep.LanternGuidedSteps, rep.UnreconciledAttemptDelta,
 			rep.LessonsCompleted, rep.QuizzesCompleted, rep.ReviewsCompleted, rep.PostWinterBreakReviews,
 			rep.ReturnDay30Items, rep.ReturnDay30DueBefore, rep.ReturnDay30FirstTask,
 			rep.FinalLinkedAttempts, rep.FinalTotalAttempts, rep.FinalOutsideWindowAttempts, rep.FinalUnknownProvenanceAttempts,
-			rep.FinalEvictedEssential, rep.FinalEvictedLifecycle, rep.WeeklySnapshotCoverageRatio*100,
+			rep.FinalEvictedEssential, rep.FinalEvictedLifecycle, rep.WeeklySnapshotCoverageRatio*100, rep.WeeklySnapshotMissedLinkedRefs,
 			rep.UnsupportedCount, rep.TransportErrors, rep.DuplicateAttemptRefCount, rep.RuntimeSeconds)
+		if rep.UnreconciledAttemptDelta != 0 {
+			t.Errorf("%s unreconciled durable attempt delta=%d (expected=%d durable=%d lanternSteps=%d)",
+				rep.Code, rep.UnreconciledAttemptDelta, rep.ExpectedDurableAttempts, rep.FinalTotalAttempts, rep.LanternGuidedSteps)
+		}
 		if rep.DuplicateAttemptRefCount > 0 {
 			t.Errorf("%s produced %d duplicate attempt refs", rep.Code, rep.DuplicateAttemptRefCount)
 		}

@@ -1636,3 +1636,184 @@ func TestGrade4OwnerReport203f91dcReturns(t *testing.T) {
 		}
 	}
 }
+
+// TestGrade4VSYRepairsAndEvictionBoundary covers the post-Virtual-School-Year
+// server repairs and Codex's exact eviction cutoff audit:
+//  1. 4 consecutive guided-practice misses on geo.quad.area produce non-empty
+//     observed_diagnosis and escalate parent stance to home_check (explicitly
+//     labeled as guided practice, clearing back to hands_off on recovery).
+//  2. Same-second evicted attempt (ID < minRetainedAttemptID) is classified
+//     outside_retained_window, while a same-second genuinely missing attempt
+//     (ID > minRetainedAttemptID) stays conservatively unknown.
+//  3. RecurringMisconceptions normalizes numeric examples so 4 hundreds-column
+//     misses with different digits aggregate into one group (count=4, items=4).
+func TestGrade4VSYRepairsAndEvictionBoundary(t *testing.T) {
+	t.Setenv("MATHUA_GRADE4", "1")
+	h, _ := durableFixture(t, true)
+	_, ownerTok, u := createExplainabilityOwnerAndLearner(t, h, "vsyrepairsowner", "VSY Repairs Synthetic")
+	_, _, uEvict := createExplainabilityOwnerAndLearner(t, h, "vsyevictowner", "VSY Evict Boundary")
+
+	sess, err := h.db.CreateSession(u.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC().Truncate(time.Second).Add(-2 * time.Minute)
+
+	// 1. Four consecutive guided-practice misses on geo.quad.area -> home_check + diagnosis.
+	areaPrompts := []struct{ q, wrong, exp string }{
+		{"A rectangular floor is 7 meters long and 4 meters wide. What is its area, in square meters?", "29", "28"},
+		{"A rectangular floor is 8 meters long and 5 meters wide. What is its area, in square meters?", "41", "40"},
+		{"A rectangular rug has an area of 48 square feet and a length of 8 feet. What is its width, in feet?", "7", "6"},
+		{"A square tile patio has a side length of 6 feet. What is its area, in square feet?", "37", "36"},
+	}
+	for i, ap := range areaPrompts {
+		rid, rerr := h.db.RecordAttempt(storage.AttemptEntry{
+			SessionID: sess.ID, StudentID: u.ID, ConceptID: "geo.quad.area",
+			Question: ap.q, Answer: ap.wrong, Expected: ap.exp, Correct: false,
+			ElapsedSeconds: 8, Source: "practice", Timestamp: now.Add(-time.Duration(10-i) * time.Minute),
+		})
+		if rerr != nil {
+			t.Fatal(rerr)
+		}
+		h.app.recordGrade4AttemptDiag(u.ID, "practice", "geo.quad.area", sess.ID, fmt.Sprintf("area-%d", i), ap.q, rid, "LEARNING", "", "LEARNING", "", false, false, false, true, "none", "misconception_diagnosis", nil)
+	}
+
+	// 3. Four hundreds-column addition misses with different numbers -> 1 normalized misconception group.
+	addMisses := []struct{ q, wrong, exp string }{
+		{"2,341 + 1,422 = ?", "3,663", "3,763"},
+		{"3,215 + 2,531 = ?", "5,646", "5,746"},
+		{"4,128 + 1,641 = ?", "5,669", "5,769"},
+		{"5,234 + 3,412 = ?", "8,546", "8,646"},
+	}
+	for i, am := range addMisses {
+		rid, rerr := h.db.RecordAttempt(storage.AttemptEntry{
+			SessionID: sess.ID, StudentID: u.ID, ConceptID: "arith.add.four_digit",
+			Question: am.q, Answer: am.wrong, Expected: am.exp, Correct: false,
+			ElapsedSeconds: 9, Source: "practice", Timestamp: now.Add(-time.Duration(20-i) * time.Minute),
+		})
+		if rerr != nil {
+			t.Fatal(rerr)
+		}
+		h.app.recordGrade4AttemptDiag(u.ID, "practice", "arith.add.four_digit", sess.ID, fmt.Sprintf("add-%d", i), am.q, rid, "LEARNING", "", "LEARNING", "", false, false, false, true, "none", "misconception_diagnosis", nil)
+	}
+
+	exportFor := func(studentID string) ([]byte, exportPayloadEnvelope) {
+		c, _, raw := vcHTTP(t, h.mux, ownerTok, http.MethodPost, "/api/admin/lantern/controls",
+			fmt.Sprintf(`{"student_id":%q,"action":"export"}`, studentID))
+		if c != 200 {
+			t.Fatalf("export failed (%d): %s", c, raw)
+		}
+		var env exportPayloadEnvelope
+		if err := json.Unmarshal([]byte(raw), &env); err != nil {
+			t.Fatal(err)
+		}
+		return []byte(raw), env
+	}
+
+	rawBefore, envBefore := exportFor(u.ID)
+	if envBefore.Stance == nil || envBefore.Stance.Mode != "home_check" {
+		t.Fatalf("expected parent stance home_check after 4 consecutive guided-practice misses, got %+v", envBefore.Stance)
+	}
+	if !strings.Contains(strings.ToLower(envBefore.Stance.Reason), "guided-practice") {
+		t.Fatalf("expected guided-practice escalation wording (not claiming independent failure), got %q", envBefore.Stance.Reason)
+	}
+	diagSeen := 0
+	for _, a := range envBefore.Diagnostics.Attempts {
+		if a.ConceptID == "geo.quad.area" && strings.TrimSpace(a.ObservedDiagnosis) != "" {
+			diagSeen++
+		}
+	}
+	if diagSeen != len(areaPrompts) {
+		t.Fatalf("expected observed_diagnosis on all %d geo.quad.area misses, got %d", len(areaPrompts), diagSeen)
+	}
+
+	sumBefore, err := SummarizeGrade4Export(rawBefore)
+	if err != nil {
+		t.Fatal(err)
+	}
+	addGroups := 0
+	for _, rm := range sumBefore.RecurringMisconceptions {
+		if rm.ConceptID == "arith.add.four_digit" {
+			addGroups++
+			if rm.Count != 4 || rm.DistinctItems != 4 {
+				t.Fatalf("expected normalized hundreds-column group count=4 distinct=4, got %+v", rm)
+			}
+		}
+	}
+	if addGroups != 1 {
+		t.Fatalf("expected 1 aggregated arith.add.four_digit misconception group, got %d (%+v)", addGroups, sumBefore.RecurringMisconceptions)
+	}
+
+	// Recovery on both topics clears the guided-practice home_check escalation.
+	for _, rec := range []struct{ cid, q, ans string }{
+		{"geo.quad.area", "Find the area of a rectangle with length 6 cm and width 5 cm.", "30"},
+		{"arith.add.four_digit", "1,234 + 2,345 = ?", "3,579"},
+	} {
+		if _, err := h.db.RecordAttempt(storage.AttemptEntry{
+			SessionID: sess.ID, StudentID: u.ID, ConceptID: rec.cid,
+			Question: rec.q, Answer: rec.ans, Expected: rec.ans, Correct: true,
+			ElapsedSeconds: 7, Source: "practice", Timestamp: now.Add(time.Minute),
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	_, envAfter := exportFor(u.ID)
+	if envAfter.Stance != nil && envAfter.Stance.Mode == "home_check" {
+		t.Fatalf("expected home_check to clear after guided-practice recovery, got %+v", envAfter.Stance)
+	}
+
+	// 2. Exact eviction cutoff boundary:
+	//    Evicted attempt #5 shares the EXACT SAME timestamp second as earliest
+	//    retained attempt #6 (retained_since) -> must be outside_retained_window.
+	//    Unlinked attempt added AFTER #6 sharing the EXACT SAME timestamp second
+	//    as retained_since -> must stay conservatively unknown.
+	sessE, err := h.db.CreateSession(uEvict.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cutoffTS := now.Add(-1 * time.Hour)
+	const totalBoundary = grade4OwnerDiagMaxEvents + 5
+	for i := 0; i < totalBoundary; i++ {
+		// Indices 0..4 get evicted; index 5 is earliest retained. Make index 4
+		// (last evicted) and index 5 (first retained) share exact cutoffTS.
+		ts := cutoffTS.Add(time.Duration(i-5) * time.Second)
+		if i == 4 || i == 5 {
+			ts = cutoffTS
+		}
+		q := fmt.Sprintf("Compute %d + 2", i)
+		rid, rerr := h.db.RecordAttempt(storage.AttemptEntry{
+			SessionID: sessE.ID, StudentID: uEvict.ID, ConceptID: "arith.add.single",
+			Question: q, Answer: fmt.Sprintf("%d", i+2), Expected: fmt.Sprintf("%d", i+2),
+			Correct: true, ElapsedSeconds: 3, Source: "practice", Timestamp: ts,
+		})
+		if rerr != nil {
+			t.Fatal(rerr)
+		}
+		h.app.appendGrade4DiagEvent(uEvict.ID, grade4DiagEvent{
+			EventID:          grade4OpaqueID("ev", uEvict.ID, fmt.Sprintf("bnd-%d", i)),
+			EventType:        "attempt_recorded",
+			Timestamp:        ts.Format(time.RFC3339),
+			Source:           "practice",
+			ConceptID:        "arith.add.single",
+			ItemRef:          grade4ItemRef(uEvict.ID, "arith.add.single", q),
+			AttemptRef:       grade4AttemptRef(uEvict.ID, rid),
+			FirstVerdict:     "correct",
+			FeedbackIncluded: "included",
+			HelpStatus:       "none",
+		})
+	}
+	// Insert one genuinely unlinked attempt AFTER the cutoff with exact cutoffTS.
+	if _, err := h.db.RecordAttempt(storage.AttemptEntry{
+		SessionID: sessE.ID, StudentID: uEvict.ID, ConceptID: "arith.add.single",
+		Question: "Genuinely unlinked same-second check", Answer: "9", Expected: "9",
+		Correct: true, ElapsedSeconds: 3, Source: "practice", Timestamp: cutoffTS,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	_, envE := exportFor(uEvict.ID)
+	dE := envE.Diagnostics
+	if dE.LinkedAttempts != grade4OwnerDiagMaxEvents || dE.OutsideRetainedWindowAttempts != 5 || dE.UnknownProvenanceAttempts != 1 {
+		t.Fatalf("exact cutoff boundary mismatch: linked=%d(want %d) outside=%d(want 5) unknown=%d(want 1)",
+			dE.LinkedAttempts, grade4OwnerDiagMaxEvents, dE.OutsideRetainedWindowAttempts, dE.UnknownProvenanceAttempts)
+	}
+}

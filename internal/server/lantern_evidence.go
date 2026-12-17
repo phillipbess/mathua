@@ -223,20 +223,20 @@ type diagnosticProgressRow struct {
 }
 
 type diagnosticAttemptRow struct {
-	ConceptID        string   `json:"concept_id"`
-	Source           string   `json:"source"`
-	Timestamp        string   `json:"timestamp"`
-	Question         string   `json:"question"`
-	Answer           string   `json:"answer"`
-	Correct          bool     `json:"correct"`
-	ElapsedSeconds   float64  `json:"elapsed_seconds"`
-	Difficulty       *float64 `json:"difficulty,omitempty"`
-	Explanation      string   `json:"explanation,omitempty"`
-	ItemRef          string   `json:"item_ref,omitempty"`
-	AttemptRef       string   `json:"attempt_ref,omitempty"`
-	EventID          string   `json:"event_id,omitempty"`
-	Provenance       string   `json:"provenance,omitempty"`
-	FirstVerdict     string   `json:"first_verdict,omitempty"`
+	ConceptID         string   `json:"concept_id"`
+	Source            string   `json:"source"`
+	Timestamp         string   `json:"timestamp"`
+	Question          string   `json:"question"`
+	Answer            string   `json:"answer"`
+	Correct           bool     `json:"correct"`
+	ElapsedSeconds    float64  `json:"elapsed_seconds"`
+	Difficulty        *float64 `json:"difficulty,omitempty"`
+	Explanation       string   `json:"explanation,omitempty"`
+	ItemRef           string   `json:"item_ref,omitempty"`
+	AttemptRef        string   `json:"attempt_ref,omitempty"`
+	EventID           string   `json:"event_id,omitempty"`
+	Provenance        string   `json:"provenance,omitempty"`
+	FirstVerdict      string   `json:"first_verdict,omitempty"`
 	FeedbackIncluded  string   `json:"feedback_included,omitempty"`
 	HelpStatus        string   `json:"help_status,omitempty"`
 	InterventionKind  string   `json:"intervention_kind,omitempty"`
@@ -276,10 +276,10 @@ func (s *Server) familyDiagnostics(id string, history []storage.AttemptEntry, se
 	}
 	bundle := &familyDiagnosticBundle{
 		Meta: diagnosticMeta{
-			SchemaVersion:       "nightfall.diagnostic.v1",
-			Grade4Enabled:       s.grade4,
-			ExportedAt:          now.UTC().Format(time.RFC3339),
-			ReviewedTopicsCount: len(grade4ReviewedTopicOrder),
+			SchemaVersion:           "nightfall.diagnostic.v1",
+			Grade4Enabled:           s.grade4,
+			ExportedAt:              now.UTC().Format(time.RFC3339),
+			ReviewedTopicsCount:     len(grade4ReviewedTopicOrder),
 			BuildRevision:           grade4BuildRev,
 			ContentRevision:         s.grade4ContentRevision(),
 			RetentionLimit:          grade4OwnerDiagMaxEvents,
@@ -400,12 +400,24 @@ func (s *Server) familyDiagnostics(id string, history []storage.AttemptEntry, se
 	// Match recorded attempt_recorded events strictly by unambiguous durable
 	// AttemptRef (derived from attempts.id). Never match by nearest timestamp,
 	// answer value or FIFO order. Mark unlinked rows "outside_retained_window"
-	// only when eviction actually occurred AND the attempt timestamp strictly
-	// predates the retained window start; all other unlinked rows stay "unknown".
+	// only when eviction actually occurred AND durable attempt order (or strict
+	// timestamp fallback when IDs are absent) proves the row predates the
+	// earliest retained event; all other unlinked rows stay "unknown".
 	evByAttemptRef := make(map[string]grade4DiagEvent, len(diagEvents))
 	for _, ev := range diagEvents {
 		if (ev.EventType == "attempt_recorded" || ev.EventType == "placement_probe") && ev.AttemptRef != "" {
 			evByAttemptRef[ev.AttemptRef] = ev
+		}
+	}
+	var minRetainedAttemptID int64
+	for _, a := range filtered {
+		if a.ID <= 0 {
+			continue
+		}
+		if ev, ok := evByAttemptRef[grade4AttemptRef(id, a.ID)]; ok && ev.ConceptID == a.ConceptID && ev.Source == a.Source {
+			if minRetainedAttemptID == 0 || a.ID < minRetainedAttemptID {
+				minRetainedAttemptID = a.ID
+			}
 		}
 	}
 	var diagDAG *concepts.DAG
@@ -456,9 +468,11 @@ func (s *Server) familyDiagnostics(id string, history []storage.AttemptEntry, se
 			}
 		}
 		bundle.TotalAttempts++
+		outsideByID := a.ID > 0 && minRetainedAttemptID > 0 && a.ID < minRetainedAttemptID && (retainedSinceTS.IsZero() || a.Timestamp.IsZero() || !a.Timestamp.Truncate(time.Second).After(retainedSinceTS))
+		outsideByTS := (a.ID <= 0 || minRetainedAttemptID <= 0) && !retainedSinceTS.IsZero() && !a.Timestamp.IsZero() && a.Timestamp.Before(retainedSinceTS)
 		if linked {
 			bundle.LinkedAttempts++
-		} else if diagLog.EvictedEvents > 0 && !retainedSinceTS.IsZero() && !a.Timestamp.IsZero() && a.Timestamp.Before(retainedSinceTS) {
+		} else if diagLog.EvictedEvents > 0 && (outsideByID || outsideByTS) {
 			row.Provenance = "outside_retained_window"
 			bundle.OutsideRetainedWindowAttempts++
 		} else {

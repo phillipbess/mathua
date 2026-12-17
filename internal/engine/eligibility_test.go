@@ -1,12 +1,15 @@
 package engine
 
 import (
+	"fmt"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/chuma-beep/mathua/internal/concepts"
 	"github.com/chuma-beep/mathua/internal/diagnostic"
 	"github.com/chuma-beep/mathua/internal/generator"
+	"github.com/chuma-beep/mathua/internal/grader"
 	"github.com/chuma-beep/mathua/internal/scheduler"
 	"github.com/chuma-beep/mathua/internal/storage"
 )
@@ -343,5 +346,294 @@ func TestGrade4PlacementPrerequisites(t *testing.T) {
 				t.Fatalf("eligibility = %+v, want %v", next, tc.want)
 			}
 		})
+	}
+}
+
+// TestRemedialQueueClearsInMemoryWithoutRestart reproduces the VSY6 infinite
+// prerequisite loop where CheckProvisionalFallback halted an in-memory session
+// with a demoted prerequisite, and later mastering that prerequisite cleared
+// SQLite remedial_queue via studyEffectRemoveRemedial without clearing
+// as.remedialQueue / as.halted until restart.
+func TestRemedialQueueClearsInMemoryWithoutRestart(t *testing.T) {
+	e := chainEngine(t)
+	st, err := e.CreateStudent("vsy6-remedial-clear")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Seed a as provisional PRACTICING via diagnostic report (mirroring placement fallback).
+	if err := e.ApplyDiagnosticReport(st.ID, &diagnostic.DiagnosticReport{
+		ConditionallyCompleted: []string{"Concept A"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	// Create an active in-memory session for this student on b.
+	sess, err := e.repo.CreateSession(st.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.mu.Lock()
+	e.sessions[sess.ID] = &activeSession{studentID: st.ID, conceptID: "b"}
+	e.mu.Unlock()
+	// Demote provisional prerequisite a: sets in-memory as.halted=true and as.remedialQueue=["a"].
+	demoted, err := e.CheckProvisionalFallback(st.ID, "b")
+	if err != nil || len(demoted) != 1 || demoted[0] != "a" {
+		t.Fatalf("expected demoted [a], got %v (%v)", demoted, err)
+	}
+	// Before mastery, legitimate remediation MUST still surface prerequisite a.
+	recBefore, err := e.RecommendNext(st.ID, nil)
+	if err != nil || recBefore.Primary == nil || recBefore.Primary.ConceptID != "a" || recBefore.Primary.Reason != scheduler.ReasonPrerequisite {
+		t.Fatalf("expected legitimate prerequisite remediation for a before mastery, got %+v (%v)", recBefore, err)
+	}
+
+	// Master a and apply studyEffectRemoveRemedial WITHOUT restarting engine.
+	now := time.Now().UTC()
+	if err := e.repo.UpsertProgress(&storage.ConceptProgress{
+		StudentID:     st.ID,
+		ConceptID:     "a",
+		Status:        "MASTERED",
+		Streak:        3,
+		Attempts:      3,
+		WeaknessScore: 0.0,
+		MasteredAt:    &now,
+		LastAttempted: &now,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.applyStudyEffect(storage.StudyAnswerEffect{
+		StudentID:   st.ID,
+		Effect:      studyEffectRemoveRemedial,
+		PayloadJSON: studyEffectJSON(studyEffectPayload{ConceptID: "a"}),
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	// In-memory session queue and halted flag must both be cleared immediately.
+	e.mu.Lock()
+	as := e.sessions[sess.ID]
+	halted := as != nil && as.halted
+	remLen := 0
+	if as != nil {
+		remLen = len(as.remedialQueue)
+	}
+	e.mu.Unlock()
+	if halted || remLen != 0 {
+		t.Fatalf("expected in-memory remedial queue cleared after studyEffectRemoveRemedial, got halted=%v len=%d", halted, remLen)
+	}
+
+	// RecommendNext must advance past mastered a rather than looping on ReasonPrerequisite.
+	recAfter, err := e.RecommendNext(st.ID, nil)
+	if err != nil || recAfter.Primary == nil {
+		t.Fatalf("RecommendNext after remediation failed: %+v (%v)", recAfter, err)
+	}
+	if recAfter.Primary.ConceptID == "a" && recAfter.Primary.Reason == scheduler.ReasonPrerequisite {
+		t.Fatalf("infinite remedial loop persisted after mastering a: %+v", recAfter.Primary)
+	}
+}
+
+// TestGrade4RetryCooldownAndPersistentStallDemotion verifies VSY8 protections
+// behind MATHUA_GRADE4=1:
+//   - 4 consecutive trailing practice misses today cools down the stuck concept
+//     for the rest of today so other Grade 4 lessons/reviews advance.
+//   - 8 consecutive trailing practice misses across >= 2 distinct days demotes
+//     the concept out of Priority-200 remedial queue so reviews stay unblocked.
+//   - grade4Diagnose provides rectangle and square area multiplication coaching.
+func TestGrade4RetryCooldownAndPersistentStallDemotion(t *testing.T) {
+	t.Setenv("MATHUA_GRADE4", "1")
+	d, err := concepts.Build([]concepts.Concept{
+		{ID: "geo.quad.area", Label: "Area of Rectangles", Domain: "geo", GradingType: "numeric",
+			MasteryThreshold: concepts.MasteryThreshold{Streak: 3, AvgTimeSeconds: 60}},
+		{ID: "arith.add.double", Label: "Two-Digit Addition", Domain: "arith", GradingType: "numeric",
+			MasteryThreshold: concepts.MasteryThreshold{Streak: 3, AvgTimeSeconds: 60}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	store, err := storage.NewSQLiteStore(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	reg := generator.NewRegistry()
+	reg.Register("geo.quad.area", &testGen{answer: "42"})
+	reg.Register("arith.add.double", &testGen{answer: "55"})
+	e := New(store, d, reg, nil, nil)
+	st, err := e.CreateStudent("vsy8-stall-check")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sess, err := store.CreateSession(st.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC()
+	// Put geo.quad.area in remedial_queue (Priority 200) and LEARNING.
+	if err := store.UpsertProgress(&storage.ConceptProgress{
+		StudentID: st.ID, ConceptID: "geo.quad.area", Status: "LEARNING", WeaknessScore: 0.9, LastAttempted: &now,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.EnqueueRemedial(st.ID, "geo.quad.area"); err != nil {
+		t.Fatal(err)
+	}
+
+	// 1. Four consecutive practice misses today trigger daily retry cooldown.
+	for i := 0; i < 4; i++ {
+		if _, err := store.RecordAttempt(storage.AttemptEntry{
+			SessionID: sess.ID, StudentID: st.ID, ConceptID: "geo.quad.area",
+			Question: fmt.Sprintf("Find the area of a rectangle with length %d and width 4.", 5+i),
+			Answer:   fmt.Sprintf("%d", 5+i+4), Expected: fmt.Sprintf("%d", (5+i)*4),
+			Correct: false, ElapsedSeconds: 8, Source: "practice", Timestamp: now.Add(-time.Duration(4-i) * time.Minute),
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	recCooldown, err := e.RecommendNext(st.ID, nil)
+	if err != nil || recCooldown.Primary == nil {
+		t.Fatalf("RecommendNext during daily cooldown failed: %+v (%v)", recCooldown, err)
+	}
+	if recCooldown.Primary.ConceptID == "geo.quad.area" {
+		t.Fatalf("expected daily cooldown after 4 consecutive misses today, still got geo.quad.area: %+v", recCooldown.Primary)
+	}
+
+	// 2. Next day: 8 consecutive misses across 2 distinct days (4 yesterday + 4 two days ago,
+	//    0 today) must still demote geo.quad.area out of Priority-200 remedial queue so a due
+	//    review on arith.add.double is NOT starved.
+	store2, err := storage.NewSQLiteStore(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store2.Close()
+	e2 := New(store2, d, reg, nil, nil)
+	st2, err := e2.CreateStudent("vsy8-persistent-stall")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sess2, err := store2.CreateSession(st2.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pastDue := now.Add(-24 * time.Hour)
+	if err := store2.UpsertProgress(&storage.ConceptProgress{
+		StudentID: st2.ID, ConceptID: "geo.quad.area", Status: "LEARNING", WeaknessScore: 0.9, LastAttempted: &pastDue,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := store2.EnqueueRemedial(st2.ID, "geo.quad.area"); err != nil {
+		t.Fatal(err)
+	}
+	if err := store2.UpsertProgress(&storage.ConceptProgress{
+		StudentID: st2.ID, ConceptID: "arith.add.double", Status: "MASTERED", Streak: 3, Attempts: 4,
+		MasteredAt: &pastDue, NextReviewDue: &pastDue, LastAttempted: &pastDue,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for dayBack := 2; dayBack >= 1; dayBack-- {
+		for i := 0; i < 4; i++ {
+			ts := now.Add(-time.Duration(dayBack)*24*time.Hour + time.Duration(i)*time.Minute)
+			if _, err := store2.RecordAttempt(storage.AttemptEntry{
+				SessionID: sess2.ID, StudentID: st2.ID, ConceptID: "geo.quad.area",
+				Question: fmt.Sprintf("Find the area of a rectangle with length %d and width %d.", 4+dayBack, 3+i),
+				Answer:   "10", Expected: "24", Correct: false, ElapsedSeconds: 8, Source: "practice", Timestamp: ts,
+			}); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	recDemoted, err := e2.RecommendNext(st2.ID, nil)
+	if err != nil || recDemoted.Primary == nil {
+		t.Fatalf("RecommendNext under persistent stall failed: %+v (%v)", recDemoted, err)
+	}
+	if recDemoted.Primary.Kind != scheduler.KindReview {
+		t.Fatalf("expected persistent stall to demote Priority-200 remedial so due review runs first, got %+v", recDemoted.Primary)
+	}
+
+	// 3. geo.quad.area diagnosis covers rectangle, square and missing-width wrong answers.
+	rectDiag := grade4Diagnose("geo.quad.area", "A rectangular floor is 7 meters long and 4 meters wide. What is its area, in square meters?", grader.GradingNumeric, "28", "29")
+	if !strings.Contains(rectDiag, "7 x 4") {
+		t.Fatalf("expected rectangle area coaching diagnosis, got %q", rectDiag)
+	}
+	sqDiag := grade4Diagnose("geo.quad.area", "A square tile patio has a side length of 6 feet. What is its area, in square feet?", grader.GradingNumeric, "36", "37")
+	if !strings.Contains(sqDiag, "6 x 6") {
+		t.Fatalf("expected square area coaching diagnosis, got %q", sqDiag)
+	}
+	missWDiag := grade4Diagnose("geo.quad.area", "A rectangular rug has an area of 48 square feet and a length of 8 feet. What is its width, in feet?", grader.GradingNumeric, "6", "7")
+	if !strings.Contains(missWDiag, "divide 48 by 8") {
+		t.Fatalf("expected missing-width area coaching diagnosis, got %q", missWDiag)
+	}
+
+	// 4. filterGrade4RemedialTargets skips recently-mastered prerequisites (<14d,
+	//    low weakness) to prevent parent-child ping-pong, while retaining rusty
+	//    (>=14d) or unmastered prerequisites.
+	recentTS := now.Add(-2 * 24 * time.Hour)
+	if err := store2.UpsertProgress(&storage.ConceptProgress{
+		StudentID: st2.ID, ConceptID: "arith.add.double", Status: "MASTERED", Streak: 4, Attempts: 5,
+		WeaknessScore: 0.0, MasteredAt: &recentTS, LastAttempted: &recentTS,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if got := e2.filterGrade4RemedialTargets(st2.ID, []string{"arith.add.double", "geo.quad.area"}); len(got) != 1 || got[0] != "geo.quad.area" {
+		t.Fatalf("expected recently-mastered prereq skipped and unmastered kept, got %v", got)
+	}
+	rustyTS := now.Add(-20 * 24 * time.Hour)
+	if err := store2.UpsertProgress(&storage.ConceptProgress{
+		StudentID: st2.ID, ConceptID: "arith.add.double", Status: "MASTERED", Streak: 4, Attempts: 5,
+		WeaknessScore: 0.0, MasteredAt: &rustyTS, LastAttempted: &rustyTS,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if got := e2.filterGrade4RemedialTargets(st2.ID, []string{"arith.add.double"}); len(got) != 1 || got[0] != "arith.add.double" {
+		t.Fatalf("expected rusty (>=14d) mastered prereq still eligible for remediation, got %v", got)
+	}
+
+	// 5. Production idempotent path (SubmitStudyAnswerWithSubmission + ProcessStudyEffects):
+	//    recently mastered prerequisite a must NOT be re-enqueued into SQLite remedial_queue
+	//    when child b misses 2x, and a correct answer on b clears in-memory as.remedialQueue
+	//    immediately even before draining the outbox.
+	eChain := chainEngine(t)
+	st3, err := eChain.CreateStudent("vsy8-idempotent-study")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := eChain.repo.UpsertProgress(&storage.ConceptProgress{
+		StudentID: st3.ID, ConceptID: "a", Status: "MASTERED", Streak: 4, Attempts: 5,
+		WeaknessScore: 0.0, MasteredAt: &recentTS, LastAttempted: &recentTS,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for i := 1; i <= 2; i++ {
+		eChain.SetStudyAnchor(st3.ID, "b", "42")
+		if _, err := eChain.SubmitStudyAnswerWithSubmission(st3.ID, "b", "0", 6.0, "test prompt", fmt.Sprintf("sub-miss-%d", i)); err != nil {
+			t.Fatalf("SubmitStudyAnswerWithSubmission miss %d: %v", i, err)
+		}
+	}
+	if err := eChain.ProcessStudyEffects(st3.ID, 20); err != nil {
+		t.Fatalf("ProcessStudyEffects: %v", err)
+	}
+	remAfterMiss, err := eChain.repo.GetRemedialQueue(st3.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, cid := range remAfterMiss {
+		if cid == "a" {
+			t.Fatalf("recently mastered prerequisite a must not be re-enqueued via SubmitStudyAnswerWithSubmission, got %v", remAfterMiss)
+		}
+	}
+	sess3, err := eChain.repo.CreateSession(st3.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	eChain.mu.Lock()
+	eChain.sessions[sess3.ID] = &activeSession{studentID: st3.ID, conceptID: "b", halted: true, remedialQueue: []string{"b"}}
+	eChain.mu.Unlock()
+	eChain.SetStudyAnchor(st3.ID, "b", "42")
+	if _, err := eChain.SubmitStudyAnswerWithSubmission(st3.ID, "b", "42", 6.0, "test prompt", "sub-recover"); err != nil {
+		t.Fatalf("SubmitStudyAnswerWithSubmission recovery: %v", err)
+	}
+	eChain.mu.Lock()
+	as3 := eChain.sessions[sess3.ID]
+	stillHalted := as3 != nil && (as3.halted || len(as3.remedialQueue) > 0)
+	eChain.mu.Unlock()
+	if stillHalted {
+		t.Fatalf("expected commitStudyAnswer recovery to clear in-memory remedialQueue/halted immediately")
 	}
 }

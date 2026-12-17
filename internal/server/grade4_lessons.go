@@ -23,32 +23,34 @@ type topicMissExample struct {
 }
 
 type reviewedTopicSummary struct {
-	ConceptID         string             `json:"concept_id"`
-	Title             string             `json:"title"`
-	Strand            string             `json:"strand,omitempty"`
-	Status            string             `json:"status"`
-	Independent       int                `json:"independent"`
-	Correct           int                `json:"correct"`
-	RecentStreak      int                `json:"recent_streak,omitempty"`
-	SameDayRecovery   bool               `json:"same_day_recovery,omitempty"`
-	Practice          int                `json:"practice"`
-	Placement         int                `json:"placement"`
-	Date              string             `json:"date,omitempty"`
-	Timestamp         string             `json:"timestamp,omitempty"`
-	MissCount                int                `json:"miss_count,omitempty"`
-	DistinctMissCount        int                `json:"distinct_miss_count,omitempty"`
-	UnresolvedIndepDistinct  int                `json:"unresolved_indep_distinct,omitempty"`
-	ObservedPattern          string             `json:"observed_pattern,omitempty"`
-	ObservedPatternQuestions int                `json:"observed_pattern_questions,omitempty"`
-	RecentMisses             []topicMissExample `json:"recent_misses,omitempty"`
-	BlockedBy         []string           `json:"blocked_by,omitempty"`
-	NextReviewDue     string             `json:"next_review_due,omitempty"`
-	RecallState       string             `json:"recall_state,omitempty"`
-	PlacementSeeded   bool               `json:"placement_seeded,omitempty"`
-	IsProvisional     bool               `json:"is_provisional,omitempty"`
-	DontKnowCount     int                `json:"dont_know_count,omitempty"`
-	RushedMissCount   int                `json:"rushed_miss_count,omitempty"`
-	AvgResponseSec    float64            `json:"avg_response_sec,omitempty"`
+	ConceptID                  string             `json:"concept_id"`
+	Title                      string             `json:"title"`
+	Strand                     string             `json:"strand,omitempty"`
+	Status                     string             `json:"status"`
+	Independent                int                `json:"independent"`
+	Correct                    int                `json:"correct"`
+	RecentStreak               int                `json:"recent_streak,omitempty"`
+	SameDayRecovery            bool               `json:"same_day_recovery,omitempty"`
+	Practice                   int                `json:"practice"`
+	Placement                  int                `json:"placement"`
+	Date                       string             `json:"date,omitempty"`
+	Timestamp                  string             `json:"timestamp,omitempty"`
+	MissCount                  int                `json:"miss_count,omitempty"`
+	DistinctMissCount          int                `json:"distinct_miss_count,omitempty"`
+	UnresolvedIndepDistinct    int                `json:"unresolved_indep_distinct,omitempty"`
+	UnresolvedPracticeConsec   int                `json:"unresolved_practice_consec,omitempty"`
+	UnresolvedPracticeDistinct int                `json:"unresolved_practice_distinct,omitempty"`
+	ObservedPattern            string             `json:"observed_pattern,omitempty"`
+	ObservedPatternQuestions   int                `json:"observed_pattern_questions,omitempty"`
+	RecentMisses               []topicMissExample `json:"recent_misses,omitempty"`
+	BlockedBy                  []string           `json:"blocked_by,omitempty"`
+	NextReviewDue              string             `json:"next_review_due,omitempty"`
+	RecallState                string             `json:"recall_state,omitempty"`
+	PlacementSeeded            bool               `json:"placement_seeded,omitempty"`
+	IsProvisional              bool               `json:"is_provisional,omitempty"`
+	DontKnowCount              int                `json:"dont_know_count,omitempty"`
+	RushedMissCount            int                `json:"rushed_miss_count,omitempty"`
+	AvgResponseSec             float64            `json:"avg_response_sec,omitempty"`
 }
 
 var grade4ReviewedTopicOrder = func() []struct {

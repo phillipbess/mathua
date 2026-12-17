@@ -21,6 +21,7 @@ var (
 	g4DivRemainderRe     = regexp.MustCompile(`divided by (\d+)`)
 	g4RectPerimRe        = regexp.MustCompile(`(\d+) meters long and (\d+) meters wide`)
 	g4RectMissingPerimRe = regexp.MustCompile(`perimeter of (\d+) meters and a length of (\d+) meters`)
+	g4RectAreaMissingRe  = regexp.MustCompile(`an area of (\d+) square (?:feet|meters) and a length of (\d+) (?:feet|meters)`)
 	g4SquareSideRe       = regexp.MustCompile(`side length of (\d+) (?:feet|meters)`)
 	g4ProtractorRe       = regexp.MustCompile(`points to (\d+) degrees and the other ray points to (\d+) degrees`)
 	g4ProtractorTagRe    = regexp.MustCompile(`\[protractor:(\d+),(\d+)\]`)
@@ -2077,11 +2078,24 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 				if sub == l+w && sub != l*w {
 					return fmt.Sprintf("%d is the sum of one length and one width. How many square tiles fill %d rows of %d?", sub, w, l)
 				}
+				if sub != l*w {
+					return fmt.Sprintf("Area counts all the square tiles covering the inside: %d rows of %d tiles (%d x %d). Recheck that multiplication.", w, l, l, w)
+				}
 			}
 			if m := g4SquareSideRe.FindStringSubmatch(question); m != nil {
 				s, _ := strconv.Atoi(m[1])
 				if sub == 4*s && sub != s*s {
 					return fmt.Sprintf("%d is the perimeter around the outside of a %d-foot square. Area counts the square tiles covering the inside.", sub, s)
+				}
+				if sub != s*s {
+					return fmt.Sprintf("Area of a %d-by-%d square counts %d rows of %d square tiles (%d x %d). Recheck that multiplication.", s, s, s, s, s, s)
+				}
+			}
+			if m := g4RectAreaMissingRe.FindStringSubmatch(question); m != nil {
+				areaVal, _ := strconv.Atoi(m[1])
+				l, _ := strconv.Atoi(m[2])
+				if l > 0 && sub != areaVal/l {
+					return fmt.Sprintf("Since length x width = area, divide %d by %d to find the missing width.", areaVal, l)
 				}
 			}
 			if m := g4LShapeRe.FindStringSubmatch(question); m != nil {

@@ -3,6 +3,7 @@ package engine
 import (
 	"fmt"
 	"log"
+	"sort"
 	"strings"
 	"time"
 
@@ -372,6 +373,9 @@ func (e *Engine) recommendNext(studentID string, exclude []string, dueCount func
 						}
 					}
 					if isRemedialTarget {
+						if p, ok := progress[cid]; ok && p != nil && p.Status == string(mastery.StatusMastered) && p.WeaknessScore < 0.35 {
+							continue
+						}
 						found := false
 						for _, existing := range remQueue {
 							if existing == cid {
@@ -434,9 +438,50 @@ func (e *Engine) recommendNext(studentID string, exclude []string, dueCount func
 	// behaviour rather than failing the recommendation, because a missing cap degrades variety
 	// while a failed recommendation hides the next card entirely.
 	servedToday := map[string]int{}
+	practiceMissesToday := map[string]int{}
+	consecPracticeMisses := map[string]int{}
+	consecPracticeMissDays := map[string]map[string]bool{}
+	lastPracticeMissAt := map[string]time.Time{}
 	if attempts, err := e.repo.GetAttemptsForStudent(studentID); err == nil {
-		dayStart := time.Now().UTC().Truncate(24 * time.Hour)
+		sort.SliceStable(attempts, func(i, j int) bool {
+			if !attempts[i].Timestamp.Equal(attempts[j].Timestamp) {
+				return attempts[i].Timestamp.Before(attempts[j].Timestamp)
+			}
+			return attempts[i].ID < attempts[j].ID
+		})
+		dayStart := now.Truncate(24 * time.Hour)
 		for _, a := range attempts {
+			if a.Source == "practice" {
+				if a.Correct {
+					consecPracticeMisses[a.ConceptID] = 0
+					delete(consecPracticeMissDays, a.ConceptID)
+					delete(lastPracticeMissAt, a.ConceptID)
+					if !a.Timestamp.UTC().Before(dayStart) {
+						practiceMissesToday[a.ConceptID] = 0
+					}
+				} else {
+					consecPracticeMisses[a.ConceptID]++
+					if !a.Timestamp.IsZero() {
+						if consecPracticeMissDays[a.ConceptID] == nil {
+							consecPracticeMissDays[a.ConceptID] = map[string]bool{}
+						}
+						consecPracticeMissDays[a.ConceptID][a.Timestamp.UTC().Format("2006-01-02")] = true
+						if a.Timestamp.UTC().After(lastPracticeMissAt[a.ConceptID]) {
+							lastPracticeMissAt[a.ConceptID] = a.Timestamp.UTC()
+						}
+					}
+					if !a.Timestamp.UTC().Before(dayStart) {
+						practiceMissesToday[a.ConceptID]++
+					}
+				}
+			} else if (a.Source == "quiz" || a.Source == "review") && a.Correct {
+				consecPracticeMisses[a.ConceptID] = 0
+				delete(consecPracticeMissDays, a.ConceptID)
+				delete(lastPracticeMissAt, a.ConceptID)
+				if !a.Timestamp.UTC().Before(dayStart) {
+					practiceMissesToday[a.ConceptID] = 0
+				}
+			}
 			if a.Timestamp.UTC().Before(dayStart) {
 				continue
 			}
@@ -453,36 +498,77 @@ func (e *Engine) recommendNext(studentID string, exclude []string, dueCount func
 
 	effectiveExclude := exclude
 	var placementSkip []string
-	if e.grade4 && concepts.HasGrade4Catalog(e.dag) {
-		offGrade := concepts.Grade4ExcludedIDs(e.dag)
-		remSet := make(map[string]bool, len(remQueue))
-		for _, cid := range remQueue {
-			remSet[cid] = true
-		}
-		// Placement-seeded PRACTICING concepts with Attempts==0 and no active weakness
-		// were cleared by the diagnostic and satisfy their children for reachability.
-		// Keep them out of routine Learn recommendations while unmastered Grade 4
-		// frontier work remains, so fluent learners advance instead of repeating
-		// already-known prerequisites. Diagnostic-failed or demoted concepts that
-		// have been practiced (Attempts>0), have Status=LEARNING, WeaknessScore>=0.2
-		// or sit in remQueue remain immediately eligible.
-		for cid, p := range progress {
-			if p != nil && p.PlacementSeeded && p.Attempts == 0 && p.Status == string(mastery.StatusPracticing) && p.WeaknessScore < 0.2 && !remSet[cid] {
-				placementSkip = append(placementSkip, cid)
+	if e.grade4 {
+		// Daily retry circuit breaker and persistent-stall Priority-200 demotion:
+		// If a learner already missed >= 4 consecutive practice items on a concept
+		// today without recovery, cool it down for the rest of today so reviews and
+		// other Grade 4 lessons stay unblocked instead of trapping them in a retry
+		// loop. If consecutive practice misses reach >= 8 across >= 2 calendar days,
+		// drop it from Priority-200 remediation so it competes at normal priority
+		// while surfacing for parent home_check instead of starving the curriculum.
+		dailyCooldown := map[string]bool{}
+		for cid, missesToday := range practiceMissesToday {
+			if missesToday >= 4 {
+				dailyCooldown[cid] = true
 			}
 		}
-		effectiveExclude = make([]string, 0, len(exclude)+len(offGrade)+len(placementSkip))
-		effectiveExclude = append(effectiveExclude, exclude...)
-		effectiveExclude = append(effectiveExclude, offGrade...)
-		effectiveExclude = append(effectiveExclude, placementSkip...)
+		persistentStall := map[string]bool{}
+		stallCooldown := map[string]bool{}
+		for cid, totalMisses := range consecPracticeMisses {
+			if totalMisses >= 8 && len(consecPracticeMissDays[cid]) >= 2 {
+				persistentStall[cid] = true
+				if lastAt := lastPracticeMissAt[cid]; !lastAt.IsZero() && now.Sub(lastAt) < 7*24*time.Hour {
+					stallCooldown[cid] = true
+				}
+			}
+		}
+		hasG4Catalog := concepts.HasGrade4Catalog(e.dag)
 		if len(remQueue) > 0 {
 			filtered := make([]string, 0, len(remQueue))
 			for _, cid := range remQueue {
-				if concepts.IsGrade4Approved(cid) {
-					filtered = append(filtered, cid)
+				if hasG4Catalog && !concepts.IsGrade4Approved(cid) {
+					continue
 				}
+				if dailyCooldown[cid] || persistentStall[cid] {
+					continue
+				}
+				filtered = append(filtered, cid)
 			}
 			remQueue = filtered
+		}
+		var offGrade []string
+		if hasG4Catalog {
+			offGrade = concepts.Grade4ExcludedIDs(e.dag)
+			remSet := make(map[string]bool, len(remQueue))
+			for _, cid := range remQueue {
+				remSet[cid] = true
+			}
+			// Placement-seeded PRACTICING concepts with Attempts==0 and no active weakness
+			// were cleared by the diagnostic and satisfy their children for reachability.
+			// Keep them out of routine Learn recommendations while unmastered Grade 4
+			// frontier work remains, so fluent learners advance instead of repeating
+			// already-known prerequisites. Diagnostic-failed or demoted concepts that
+			// have been practiced (Attempts>0), have Status=LEARNING, WeaknessScore>=0.2
+			// or sit in remQueue remain immediately eligible.
+			for cid, p := range progress {
+				if p != nil && p.PlacementSeeded && p.Attempts == 0 && p.Status == string(mastery.StatusPracticing) && p.WeaknessScore < 0.2 && !remSet[cid] {
+					placementSkip = append(placementSkip, cid)
+				}
+			}
+		}
+		if len(offGrade) > 0 || len(placementSkip) > 0 || len(dailyCooldown) > 0 || len(stallCooldown) > 0 {
+			effectiveExclude = make([]string, 0, len(exclude)+len(offGrade)+len(placementSkip)+len(dailyCooldown)+len(stallCooldown))
+			effectiveExclude = append(effectiveExclude, exclude...)
+			effectiveExclude = append(effectiveExclude, offGrade...)
+			effectiveExclude = append(effectiveExclude, placementSkip...)
+			for cid := range dailyCooldown {
+				effectiveExclude = append(effectiveExclude, cid)
+			}
+			for cid := range stallCooldown {
+				if !dailyCooldown[cid] {
+					effectiveExclude = append(effectiveExclude, cid)
+				}
+			}
 		}
 	}
 

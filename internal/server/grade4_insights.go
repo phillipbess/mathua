@@ -177,6 +177,7 @@ func (s *Server) buildGrade4Insights(
 	weekStart := now.Add(-7 * 24 * time.Hour)
 	missesByConcept := make(map[string][]storage.AttemptEntry)
 	indepByConcept := make(map[string][]storage.AttemptEntry)
+	practiceByConcept := make(map[string][]storage.AttemptEntry)
 	weekIndep := 0
 	weekCorrect := 0
 	weekPractice := 0
@@ -204,6 +205,8 @@ func (s *Server) buildGrade4Insights(
 		}
 		if a.Source == "quiz" || a.Source == "review" {
 			indepByConcept[a.ConceptID] = append(indepByConcept[a.ConceptID], a)
+		} else if a.Source == "practice" {
+			practiceByConcept[a.ConceptID] = append(practiceByConcept[a.ConceptID], a)
 		}
 		if !a.Correct && (a.Source == "quiz" || a.Source == "review" || a.Source == "practice") {
 			missesByConcept[a.ConceptID] = append(missesByConcept[a.ConceptID], a)
@@ -380,6 +383,39 @@ func (s *Server) buildGrade4Insights(
 			t.UnresolvedIndepDistinct = len(unresolvedKeys)
 		}
 
+		// Compute trailing consecutive guided-practice misses (cleared by any
+		// subsequent correct practice, quiz or review attempt) so genuinely
+		// stuck multi-question practice loops surface for parent home_check
+		// without confusing guided struggles with independent quiz misses.
+		if pRows := practiceByConcept[t.ConceptID]; len(pRows) > 0 && t.Status != "demonstrated" && t.Status != "retained" {
+			combined := make([]storage.AttemptEntry, 0, len(pRows)+len(indepByConcept[t.ConceptID]))
+			combined = append(combined, pRows...)
+			combined = append(combined, indepByConcept[t.ConceptID]...)
+			sort.SliceStable(combined, func(a, b int) bool {
+				if !combined[a].Timestamp.Equal(combined[b].Timestamp) {
+					return combined[a].Timestamp.Before(combined[b].Timestamp)
+				}
+				return combined[a].ID < combined[b].ID
+			})
+			consecPracticeMiss := 0
+			practiceMissKeys := make(map[string]bool)
+			for _, row := range combined {
+				if row.Correct {
+					consecPracticeMiss = 0
+					clear(practiceMissKeys)
+					continue
+				}
+				if row.Source == "practice" {
+					consecPracticeMiss++
+					if k := grade4TopicItemKey(row.Question); k != "" {
+						practiceMissKeys[k] = true
+					}
+				}
+			}
+			t.UnresolvedPracticeConsec = consecPracticeMiss
+			t.UnresolvedPracticeDistinct = len(practiceMissKeys)
+		}
+
 		// Enrich misses and deterministic error patterns ONLY on topics with misses.
 		if misses := missesByConcept[t.ConceptID]; len(misses) > 0 {
 			sort.SliceStable(misses, func(a, b int) bool {
@@ -403,23 +439,27 @@ func (s *Server) buildGrade4Insights(
 					rushed++
 				}
 				pat := ""
-				if t.Status == "needs_check" || t.Status == "mixed" {
+				if t.Status == "needs_check" || t.Status == "mixed" || (t.UnresolvedPracticeConsec >= 4 && t.UnresolvedPracticeDistinct >= 2) {
 					pat = grade4DiagnoseAttempt(dag, m)
 					if pat != "" {
-						patternCounts[pat]++
-						if patternDistinctItems[pat] == nil {
-							patternDistinctItems[pat] = make(map[string]bool)
+						patKey := grade4PromptTemplateKey(pat)
+						if patKey == "" {
+							patKey = pat
+						}
+						patternCounts[patKey]++
+						if patternDistinctItems[patKey] == nil {
+							patternDistinctItems[patKey] = make(map[string]bool)
 						}
 						if itemKey != "" {
-							patternDistinctItems[pat][itemKey] = true
+							patternDistinctItems[patKey][itemKey] = true
 						}
-						dCount := len(patternDistinctItems[pat])
+						dCount := len(patternDistinctItems[patKey])
 						if dCount == 0 {
 							dCount = 1
 						}
-						if dCount > bestPatternDistinct || (dCount == bestPatternDistinct && patternCounts[pat] > bestPatternCount) {
+						if dCount > bestPatternDistinct || (dCount == bestPatternDistinct && patternCounts[patKey] > bestPatternCount) {
 							bestPatternDistinct = dCount
-							bestPatternCount = patternCounts[pat]
+							bestPatternCount = patternCounts[patKey]
 							bestPattern = pat
 						}
 					}
@@ -488,22 +528,29 @@ func buildGrade4ParentStance(
 ) *grade4ParentStance {
 	// Identify the highest-priority genuinely stuck topic strictly from current
 	// unresolved independent misses (>= 2 distinct unresolved quiz/review items
-	// with no subsequent 2-in-a-row independent recovery).
+	// with no subsequent 2-in-a-row independent recovery), or secondarily a
+	// persistent guided-practice stall (>= 4 consecutive practice misses across
+	// >= 2 distinct questions without recovery).
 	var stuck *reviewedTopicSummary
+	var stuckPractice *reviewedTopicSummary
 	var freshMiss *reviewedTopicSummary
 	for i := range topics {
 		t := &topics[i]
-		if t.Status != "needs_check" && t.Status != "mixed" {
-			continue
-		}
-		isStuck := (t.Status == "needs_check" || t.RecentStreak < 2) && t.UnresolvedIndepDistinct >= 2
-		if isStuck {
-			if stuck == nil || t.UnresolvedIndepDistinct > stuck.UnresolvedIndepDistinct || (t.UnresolvedIndepDistinct == stuck.UnresolvedIndepDistinct && t.Timestamp > stuck.Timestamp) {
-				stuck = t
+		if t.Status == "needs_check" || t.Status == "mixed" {
+			isStuck := (t.Status == "needs_check" || t.RecentStreak < 2) && t.UnresolvedIndepDistinct >= 2
+			if isStuck {
+				if stuck == nil || t.UnresolvedIndepDistinct > stuck.UnresolvedIndepDistinct || (t.UnresolvedIndepDistinct == stuck.UnresolvedIndepDistinct && t.Timestamp > stuck.Timestamp) {
+					stuck = t
+				}
+			} else if t.Status == "needs_check" || t.RecentStreak < 2 {
+				if freshMiss == nil || t.Timestamp > freshMiss.Timestamp {
+					freshMiss = t
+				}
 			}
-		} else if t.Status == "needs_check" || t.RecentStreak < 2 {
-			if freshMiss == nil || t.Timestamp > freshMiss.Timestamp {
-				freshMiss = t
+		}
+		if t.UnresolvedPracticeConsec >= 4 && t.UnresolvedPracticeDistinct >= 2 {
+			if stuckPractice == nil || t.UnresolvedPracticeConsec > stuckPractice.UnresolvedPracticeConsec || (t.UnresolvedPracticeConsec == stuckPractice.UnresolvedPracticeConsec && t.Timestamp > stuckPractice.Timestamp) {
+				stuckPractice = t
 			}
 		}
 	}
@@ -546,6 +593,23 @@ func buildGrade4ParentStance(
 			Reason:         reason,
 			FocusConceptID: stuck.ConceptID,
 			FocusTitle:     stuck.Title,
+			Ask:            ask,
+			Offline:        offline,
+		}
+	}
+
+	if stuckPractice != nil {
+		ask, offline := promptForConcept(stuckPractice.ConceptID, stuckPractice.Title, stuckPractice.ObservedPattern)
+		reason := fmt.Sprintf("%s has %d consecutive guided-practice misses across %d different questions without recovery yet.", stuckPractice.Title, stuckPractice.UnresolvedPracticeConsec, stuckPractice.UnresolvedPracticeDistinct)
+		if len(stuckPractice.BlockedBy) > 0 {
+			reason += fmt.Sprintf(" Building %s first will unblock it.", strings.Join(stuckPractice.BlockedBy, " and "))
+		}
+		return &grade4ParentStance{
+			Mode:           "home_check",
+			Headline:       "3-minute home check",
+			Reason:         reason,
+			FocusConceptID: stuckPractice.ConceptID,
+			FocusTitle:     stuckPractice.Title,
 			Ask:            ask,
 			Offline:        offline,
 		}

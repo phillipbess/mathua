@@ -533,9 +533,10 @@ func summarizeGrade4ExportData(
 			pat   string
 		}
 		type mAgg struct {
-			items map[string]bool
-			refs  []Grade4SummaryRef
-			count int
+			display string
+			items   map[string]bool
+			refs    []Grade4SummaryRef
+			count   int
 		}
 		aggs := make(map[mKey]*mAgg)
 		usedExportDiag := false
@@ -555,10 +556,14 @@ func summarizeGrade4ExportData(
 			default:
 				continue
 			}
-			k := mKey{cid: a.ConceptID, group: group, pat: a.ObservedDiagnosis}
+			normPat := grade4PromptTemplateKey(a.ObservedDiagnosis)
+			if normPat == "" {
+				normPat = a.ObservedDiagnosis
+			}
+			k := mKey{cid: a.ConceptID, group: group, pat: normPat}
 			agg := aggs[k]
 			if agg == nil {
-				agg = &mAgg{items: make(map[string]bool)}
+				agg = &mAgg{display: a.ObservedDiagnosis, items: make(map[string]bool)}
 				aggs[k] = agg
 			}
 			agg.count++
@@ -615,10 +620,14 @@ func summarizeGrade4ExportData(
 				if pat == "" {
 					continue
 				}
-				k := mKey{cid: a.ConceptID, group: group, pat: pat}
+				normPat := grade4PromptTemplateKey(pat)
+				if normPat == "" {
+					normPat = pat
+				}
+				k := mKey{cid: a.ConceptID, group: group, pat: normPat}
 				agg := aggs[k]
 				if agg == nil {
-					agg = &mAgg{items: make(map[string]bool)}
+					agg = &mAgg{display: pat, items: make(map[string]bool)}
 					aggs[k] = agg
 				}
 				agg.count++
@@ -645,7 +654,7 @@ func summarizeGrade4ExportData(
 				groups = append(groups, Grade4MisconceptionGroup{
 					ConceptID:     k.cid,
 					SourceGroup:   k.group,
-					Pattern:       k.pat,
+					Pattern:       agg.display,
 					Count:         agg.count,
 					DistinctItems: len(agg.items),
 					Records:       agg.refs,
