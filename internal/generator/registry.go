@@ -48,6 +48,14 @@ func (r *Registry) SetGrade4(enabled bool) {
 	r.mu.Unlock()
 }
 
+// IsGrade4 reports whether Grade 4 family generation is active on this registry.
+func (r *Registry) IsGrade4() bool {
+	r.mu.RLock()
+	enabled := r.grade4
+	r.mu.RUnlock()
+	return enabled
+}
+
 // explain assembles the explanation for a served problem: a corpus schema
 // interpolated with the instance's facts where one exists, otherwise the
 // generator's own Explanation. Interpolation happens before canonicalisation so

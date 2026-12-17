@@ -1341,7 +1341,7 @@ func TestGrade4NightfallGauntlet(t *testing.T) {
 		{"frac.basics.number_line", []int{1}, nil},
 		{"frac.basics.equivalent", []int{1}, nil},
 		{"frac.ops.benchmark", []int{1}, nil},
-		{"frac.ops.compare", []int{1}, nil},
+		{"frac.ops.compare", []int{1, 2}, nil},
 		{"frac.add.same", []int{1, 2, 3}, nil},
 		{"frac.sub.same", []int{1, 2}, nil},
 		{"frac.mixed.convert", []int{1, 2}, nil},
@@ -1389,7 +1389,7 @@ func TestGrade4NightfallGauntlet(t *testing.T) {
 		// Stage 3 Atlas Slice 2: Tenths+Hundredths, Measurement Conversions & Fractional Line Plots (4.NF.5, 4.MD.1-2, 4.MD.4)
 		{"arith.dec.add", []int{1, 2, 3}, nil},
 		{"prealg.measure.convert", []int{1, 2, 3}, nil},
-		{"stat.data.line_plot", []int{1, 2, 3}, nil},
+		{"stat.data.line_plot", []int{1, 2, 3, 4}, nil},
 	}
 
 	const seedsPerKP = 96
@@ -1491,8 +1491,8 @@ func TestGrade4NightfallGauntlet(t *testing.T) {
 			}
 		})
 	}
-	if len(targets) != 72 || totalSections != 143 {
-		t.Fatalf("expected 72 topics and 143 sections, got %d topics and %d sections", len(targets), totalSections)
+	if len(targets) != 72 || totalSections != 145 {
+		t.Fatalf("expected 72 topics and 145 sections, got %d topics and %d sections", len(targets), totalSections)
 	}
 
 	// Per-topic cross-section Memorizer checks: operand/number disjointness across KPs.

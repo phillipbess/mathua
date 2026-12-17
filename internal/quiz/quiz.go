@@ -1,6 +1,7 @@
 package quiz
 
 import (
+	"math/rand"
 	"sort"
 	"sync"
 	"time"
@@ -99,7 +100,14 @@ func (e *Engine) NextQuestion(s *Session) (*generator.Problem, string, error) {
 		p.Difficulty = &difficulty
 	} else {
 		var err error
-		p, err = e.registry.Generate(c.ID, difficulty)
+		if e.registry.IsGrade4() && c.ID == "frac.ops.compare" {
+			p, err = e.registry.GenerateContext(c.ID, generator.GeneratorContext{
+				Difficulty: difficulty,
+				KPOrdinal:  1 + rand.Intn(2),
+			})
+		} else {
+			p, err = e.registry.Generate(c.ID, difficulty)
+		}
 		if err != nil {
 			return nil, "", err
 		}

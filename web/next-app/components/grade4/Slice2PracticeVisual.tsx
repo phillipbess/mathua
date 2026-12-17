@@ -48,16 +48,41 @@ function formatTickNum(n: number, den: number): string {
   return `${Math.floor(n / den)} ${n % den}/${den}`
 }
 
+export interface ParsedScaledBarGraph {
+  title: string
+  step: number
+  bars: { label: string; value: number }[]
+}
+
+export function parseScaledBarGraphPrompt(question: string): ParsedScaledBarGraph | null {
+  const m = question.match(/^Scaled bar graph \((.+?), scale by (\d+)\):\s*([^.]+)\./i)
+  if (!m) return null
+  const title = m[1].trim()
+  const step = Number(m[2])
+  if (!Number.isFinite(step) || step <= 0) return null
+  const bars: { label: string; value: number }[] = []
+  for (const part of m[3].split('|')) {
+    const kv = part.split(':')
+    if (kv.length !== 2) continue
+    const label = kv[0].trim()
+    const value = Number(kv[1].trim())
+    if (!label || !Number.isFinite(value) || value < 0) continue
+    bars.push({ label, value })
+  }
+  if (bars.length < 2) return null
+  return { title, step, bars }
+}
+
 export function parseLinePlotPrompt(question: string): ParsedLinePlot | null {
   const buildM = question.match(
-    /^Make a line plot \((.+?) in ([a-z]+), scale (\d+) to (\d+) by 1\/(\d+)\)\s+for these \d+ measurements:/i,
+    /^Make a line plot \((.+?) in ([a-z]+), scale (\d+) to (\d+) by (?:1\/(\d+)|1)\)\s+for these \d+ (?:measurements|survey observations):/i,
   )
   if (buildM) {
     const subject = buildM[1].trim()
     const unit = buildM[2].trim()
     const loWhole = Number(buildM[3])
     const hiWhole = Number(buildM[4])
-    const den = Number(buildM[5])
+    const den = buildM[5] ? Number(buildM[5]) : 1
     if (!den || hiWhole <= loWhole) return null
     const loNum = loWhole * den
     const hiNum = hiWhole * den
@@ -983,6 +1008,68 @@ function ProtractorWorkbench({ parsed, locked, disabled, fadeReference, instrume
   )
 }
 
+function ScaledBarGraphVisual({ parsed }: { parsed: ParsedScaledBarGraph }) {
+  const maxVal = Math.max(...parsed.bars.map(b => b.value), parsed.step * 2)
+  const topTick = Math.ceil(maxVal / parsed.step) * parsed.step
+  const width = 340
+  const height = 196
+  const left = 44
+  const right = 324
+  const top = 18
+  const bottom = 158
+  const plotW = right - left
+  const plotH = bottom - top
+  const gridTicks: number[] = []
+  for (let v = 0; v <= topTick; v += parsed.step) {
+    gridTicks.push(v)
+  }
+  const slotW = plotW / parsed.bars.length
+  const barW = Math.min(44, slotW * 0.56)
+
+  return (
+    <div className="mt-3 rounded-lg border border-[#314870] bg-[#101b35] p-3" data-testid="slice2-scaled-bar-graph">
+      <p className="font-mono text-[11px] uppercase tracking-wider text-[#9bb6de]">
+        {`${parsed.title} (scale by ${parsed.step})`}
+      </p>
+      <div className="mt-2 flex justify-center">
+        <svg
+          viewBox={`0 0 ${width} ${height}`}
+          className="w-full max-w-[340px]"
+          role="img"
+          aria-label={`Scaled bar graph of ${parsed.title} with scale by ${parsed.step}: ${parsed.bars.map(b => `${b.label} ${b.value}`).join(', ')}`}
+        >
+          <rect x={0} y={0} width={width} height={height} rx={8} fill="#0b1328" />
+          {gridTicks.map(v => {
+            const y = bottom - (v / topTick) * plotH
+            return (
+              <g key={v}>
+                <line x1={left} y1={y} x2={right} y2={y} stroke={v === 0 ? '#60a5fa' : '#243a63'} strokeWidth={v === 0 ? 1.8 : 1} />
+                <text x={left - 8} y={y + 4} textAnchor="end" fill="#cbd5e1" fontSize="10.5" fontFamily="ui-monospace, monospace">
+                  {v}
+                </text>
+              </g>
+            )
+          })}
+          <line x1={left} y1={top} x2={left} y2={bottom} stroke="#60a5fa" strokeWidth={1.8} />
+          {parsed.bars.map((bar, idx) => {
+            const cx = left + slotW * idx + slotW / 2
+            const bh = (bar.value / topTick) * plotH
+            const y = bottom - bh
+            return (
+              <g key={bar.label}>
+                <rect x={cx - barW / 2} y={y} width={barW} height={bh} rx={3} fill="rgba(96, 165, 250, 0.58)" stroke="#9de9ff" strokeWidth={1.5} />
+                <text x={cx} y={bottom + 18} textAnchor="middle" fill="#fff9ec" fontSize="11" fontWeight="600" fontFamily="ui-monospace, monospace">
+                  {bar.label}
+                </text>
+              </g>
+            )
+          })}
+        </svg>
+      </div>
+    </div>
+  )
+}
+
 export default function Slice2PracticeVisual({
   conceptId,
   question,
@@ -1015,6 +1102,10 @@ export default function Slice2PracticeVisual({
     )
   }
   if (conceptId === 'stat.data.line_plot') {
+    const barParsed = parseScaledBarGraphPrompt(question)
+    if (barParsed) {
+      return <ScaledBarGraphVisual key={question} parsed={barParsed} />
+    }
     const parsed = parseLinePlotPrompt(question)
     if (!parsed) return null
     if (parsed.mode === 'build') {
@@ -1061,7 +1152,8 @@ export default function Slice2PracticeVisual({
     conceptId === 'geo.transform.symmetry' ||
     conceptId === 'geo.quad.types' ||
     conceptId === 'geo.triangle.types' ||
-    conceptId === 'geo.basic.angles'
+    conceptId === 'geo.basic.angles' ||
+    conceptId === 'geo.quad.area'
   ) {
     return <GeoShapeVisual key={question} conceptId={conceptId} question={question} />
   }

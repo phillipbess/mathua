@@ -254,3 +254,16 @@ func noteForApplied(d xppolicy.Decision, applied int) (int, string, string) {
 	}
 	return 0, "", ""
 }
+
+// studentNoteForApplied applies Grade 4 presentation hygiene on top of
+// noteForApplied: when a prior legacy rush penalty fired earlier in the same
+// task, do not carry that stale warning onto a subsequent correct answer that
+// incurred no new XP adjustment.
+func (e *Engine) studentNoteForApplied(d xppolicy.Decision, applied int, correct bool) (int, string, string, string) {
+	adj, note, reason := noteForApplied(d, applied)
+	src := string(d.Source)
+	if e.grade4 && correct && adj == 0 && reason == string(xppolicy.ReasonLegacyPenalty) {
+		return 0, "", "", ""
+	}
+	return adj, note, reason, src
+}

@@ -296,12 +296,16 @@ func (g *fracSimplifyGen) Generate(ctx generator.GeneratorContext) generator.Pro
 type fracCompareGen struct{}
 
 func (g *fracCompareGen) Generate(ctx generator.GeneratorContext) generator.Problem {
+	if ctx.Grade4 && ctx.KPOrdinal == 2 {
+		return grade4FracCompareReasoningProblem()
+	}
 	var aNum, aDen, bNum, bDen int
 	if ctx.Grade4 {
-		// Grade 4 (4.NF.2): compare two proper fractions with different
+		// Grade 4 (NC.4.NF.2): compare two proper fractions with different
 		// denominators so retries stay on cross-denominator reasoning rather
-		// than dropping to trivial same-denominator integer comparisons, and
-		// never repeat the worked-example pairs (1/3 vs 1/4, 2/3 vs 3/4).
+		// than dropping to trivial same-denominator integer comparisons,
+		// include ~12% genuine equivalent pairs (=) alongside < and > and
+		// never repeat the worked-example pairs (1/3 vs 1/4, 2/3 vs 3/4, 2/4 vs 3/6).
 		dens := []int{2, 3, 4, 5, 6, 8}
 		if ctx.Difficulty >= 0.5 {
 			dens = []int{3, 4, 5, 6, 8, 10, 12}
@@ -310,20 +314,50 @@ func (g *fracCompareGen) Generate(ctx generator.GeneratorContext) generator.Prob
 			return (an == 1 && ad == 3 && bn == 1 && bd == 4) ||
 				(an == 1 && ad == 4 && bn == 1 && bd == 3) ||
 				(an == 2 && ad == 3 && bn == 3 && bd == 4) ||
-				(an == 3 && ad == 4 && bn == 2 && bd == 3)
+				(an == 3 && ad == 4 && bn == 2 && bd == 3) ||
+				(an == 2 && ad == 4 && bn == 3 && bd == 6) ||
+				(an == 3 && ad == 6 && bn == 2 && bd == 4)
 		}
-		for {
-			aDen = dens[rand.Intn(len(dens))]
-			bDen = dens[rand.Intn(len(dens))]
-			if aDen == bDen {
-				continue
+		if rand.Intn(25) < 3 {
+			// Draw a genuine cross-denominator proper equivalent pair (=).
+			type fracPair struct{ an, ad, bn, bd int }
+			var eqPairs []fracPair
+			for _, ad := range dens {
+				for _, bd := range dens {
+					if ad == bd {
+						continue
+					}
+					for an := 1; an < ad; an++ {
+						if (an*bd)%ad != 0 {
+							continue
+						}
+						bn := (an * bd) / ad
+						if bn <= 0 || bn >= bd || isWorkedComparePair(an, ad, bn, bd) {
+							continue
+						}
+						eqPairs = append(eqPairs, fracPair{an, ad, bn, bd})
+					}
+				}
 			}
-			aNum = rand.Intn(aDen-1) + 1
-			bNum = rand.Intn(bDen-1) + 1
-			if aNum*bDen == bNum*aDen || isWorkedComparePair(aNum, aDen, bNum, bDen) {
-				continue
+			if len(eqPairs) > 0 {
+				pick := eqPairs[rand.Intn(len(eqPairs))]
+				aNum, aDen, bNum, bDen = pick.an, pick.ad, pick.bn, pick.bd
 			}
-			break
+		}
+		if aDen == 0 {
+			for {
+				aDen = dens[rand.Intn(len(dens))]
+				bDen = dens[rand.Intn(len(dens))]
+				if aDen == bDen {
+					continue
+				}
+				aNum = rand.Intn(aDen-1) + 1
+				bNum = rand.Intn(bDen-1) + 1
+				if aNum*bDen == bNum*aDen || isWorkedComparePair(aNum, aDen, bNum, bDen) {
+					continue
+				}
+				break
+			}
 		}
 	} else {
 		scale := int(1 + ctx.Difficulty*5)
@@ -338,12 +372,20 @@ func (g *fracCompareGen) Generate(ctx generator.GeneratorContext) generator.Prob
 	av := float64(aNum) / float64(aDen)
 	bv := float64(bNum) / float64(bDen)
 	ans := ">"
-	if bv > av {
+	if aNum*bDen == bNum*aDen {
+		ans = "="
+	} else if bv > av {
 		ans = "<"
 	}
 	expl := fmt.Sprintf("%d/%d = %.3f, %d/%d = %.3f, so %d/%d %s %d/%d", aNum, aDen, av, bNum, bDen, bv, aNum, aDen, ans, bNum, bDen)
 	if ctx.Grade4 {
 		switch {
+		case ans == "=" && 2*aNum == aDen:
+			expl = fmt.Sprintf("Both fractions equal 1/2 of the same whole (%d is half of %d and %d is half of %d), so %d/%d = %d/%d.", aNum, aDen, bNum, bDen, aNum, aDen, bNum, bDen)
+		case ans == "=":
+			cm := lcm(aDen, bDen)
+			aS := aNum * (cm / aDen)
+			expl = fmt.Sprintf("Rewrite with common denominator %d: both %d/%d and %d/%d equal %d/%d on the same whole, so %d/%d = %d/%d.", cm, aNum, aDen, bNum, bDen, aS, cm, aNum, aDen, bNum, bDen)
 		case aNum < aDen && bNum >= bDen:
 			expl = fmt.Sprintf("Use 1 whole as a benchmark: %d/%d is less than 1 while %d/%d is at least 1, so %d/%d < %d/%d.", aNum, aDen, bNum, bDen, aNum, aDen, bNum, bDen)
 		case aNum >= aDen && bNum < bDen:
@@ -367,8 +409,12 @@ func (g *fracCompareGen) Generate(ctx generator.GeneratorContext) generator.Prob
 			expl = fmt.Sprintf("Rewrite with common denominator %d: %d/%d = %d/%d and %d/%d = %d/%d. Since %d %s %d, %d/%d %s %d/%d.", cm, aNum, aDen, aS, cm, bNum, bDen, bS, cm, aS, ans, bS, aNum, aDen, ans, bNum, bDen)
 		}
 	}
+	prompt := fmt.Sprintf("Compare: \\(\\frac{%d}{%d} \\_\\_ \\frac{%d}{%d}\\) (enter > or <)", aNum, aDen, bNum, bDen)
+	if ctx.Grade4 {
+		prompt = fmt.Sprintf("Compare: \\(\\frac{%d}{%d} \\_\\_ \\frac{%d}{%d}\\) (enter <, = or >)", aNum, aDen, bNum, bDen)
+	}
 	return generator.Problem{
-		Question:    fmt.Sprintf("Compare: \\(\\frac{%d}{%d} \\_\\_ \\frac{%d}{%d}\\) (enter > or <)", aNum, aDen, bNum, bDen),
+		Question:    prompt,
 		Answer:      ans,
 		Explanation: expl,
 		Facts:       map[string]string{"a_num": strconv.Itoa(aNum), "a_den": strconv.Itoa(aDen), "a_val": fmt.Sprintf("%.3f", av), "b_num": strconv.Itoa(bNum), "b_den": strconv.Itoa(bDen), "b_val": fmt.Sprintf("%.3f", bv), "op": ans},

@@ -50,6 +50,7 @@ export function parseEquivalentPrompt(question: string): SimpleFrac | null {
 }
 
 export function parseComparePrompt(question: string): { a: SimpleFrac; b: SimpleFrac } | null {
+  if (/\nA\)\s/.test(question)) return null
   const matches = [...question.matchAll(/\\(?:d|t)?frac\{(\d+)\}\{(\d+)\}/g)]
   if (matches.length < 2) return null
   const a = { num: Number(matches[0][1]), den: Number(matches[0][2]) }
@@ -544,7 +545,7 @@ function CompareFractionVisual({
         {canShowWorkbench && (
           <div className="mb-3" data-testid="fraction-compare-workbench">
             <p className="font-mono text-[11px] text-[#cfe4ff]">
-              Shade both equal-whole bars to compare their lengths or missing pieces, then choose &lt; or &gt;.
+              Shade both equal-whole bars to compare their lengths or missing pieces, then choose &lt;, = or &gt;.
             </p>
             <svg
               viewBox={`0 0 ${W} ${H}`}
@@ -617,6 +618,7 @@ function CompareFractionVisual({
         <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Choose comparison symbol">
           {([
             { sym: '<', label: `${a.num}/${a.den} is less than ${b.num}/${b.den}` },
+            { sym: '=', label: `${a.num}/${a.den} equals ${b.num}/${b.den}` },
             { sym: '>', label: `${a.num}/${a.den} is greater than ${b.num}/${b.den}` },
           ] as const).map(opt => {
             const active = trimmed === opt.sym

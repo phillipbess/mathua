@@ -1,0 +1,521 @@
+package fractions
+
+import (
+	"fmt"
+	"math/rand"
+	"strconv"
+
+	"github.com/chuma-beep/mathua/internal/generator"
+)
+
+type g4CompareChoice struct {
+	stem        string
+	correct     string
+	distractors [3]string
+	explanation string
+	facts       map[string]string
+}
+
+func buildG4CompareMC(item g4CompareChoice) generator.Problem {
+	opts := []string{item.correct, item.distractors[0], item.distractors[1], item.distractors[2]}
+	perm := rand.Perm(4)
+	shuffled := make([]string, 4)
+	correctIdx := 0
+	for i, src := range perm {
+		shuffled[i] = opts[src]
+		if src == 0 {
+			correctIdx = i
+		}
+	}
+	letters := [4]string{"A", "B", "C", "D"}
+	q := fmt.Sprintf("%s\n\nA) %s\nB) %s\nC) %s\nD) %s",
+		item.stem, shuffled[0], shuffled[1], shuffled[2], shuffled[3])
+	facts := map[string]string{"answer_letter": letters[correctIdx]}
+	for k, v := range item.facts {
+		facts[k] = v
+	}
+	return generator.Problem{
+		Question:    q,
+		Answer:      shuffled[correctIdx],
+		Explanation: item.explanation,
+		KPOrdinal:   2,
+		Facts:       facts,
+	}
+}
+
+type g4CompareReasonSpec struct {
+	aNum, aDen int
+	bNum, bDen int
+	sym        string
+	correct    string
+	badSameSym string
+	wrong1     string
+	wrong2     string
+	expl       string
+}
+
+// g4CompareReasonPool covers 24 distinct fraction pairs (8 =, 8 <, 8 >) where
+// every question has a strict 2-vs-2 symbol split across the four options:
+// two options carry the true comparison symbol (one with valid reasoning, one
+// with flawed reasoning) and two carry a false symbol. This separates correct
+// symbol selection from supported mathematical justification.
+var g4CompareReasonPool = []g4CompareReasonSpec{
+	// 8 equal pairs (4 paired with >, 4 paired with <; including uncued 3/6 = 5/10).
+	{
+		// #1: correct strictly longest (c > b)
+		aNum: 3, aDen: 6, bNum: 5, bDen: 10, sym: "=",
+		correct:    "3/6 = 5/10 because both fractions equal 1/2 of the same whole",
+		badSameSym: "3/6 = 5/10 because 3 + 2 equals 5 and 6 + 4 equals 10",
+		wrong1:     "3/6 > 5/10 because sixths are larger pieces than tenths",
+		wrong2:     "3/6 > 5/10 because 6 minus 3 is less than 10 minus 5",
+		expl:       "On the same whole, 3 is half of 6 and 5 is half of 10, so 3/6 = 1/2 = 5/10.",
+	},
+	{
+		// #2: correct middle, c > b
+		aNum: 4, aDen: 8, bNum: 5, bDen: 10, sym: "=",
+		correct:    "4/8 = 5/10 because both fractions equal 1/2 of the whole",
+		badSameSym: "4/8 = 5/10 because 4 + 1 equals 5 and 8 + 2 equals 10",
+		wrong1:     "4/8 < 5/10 because 5 and 10 are both larger than 4 and 8",
+		wrong2:     "4/8 < 5/10 because ten shaded tenths beat eight eighths",
+		expl:       "On the same whole, 4 is half of 8 and 5 is half of 10, so 4/8 = 1/2 = 5/10.",
+	},
+	{
+		// #3: correct strictly longest (c > b)
+		aNum: 3, aDen: 6, bNum: 6, bDen: 12, sym: "=",
+		correct:    "3/6 = 6/12 because multiplying both 3 and 6 by 2 makes 6/12",
+		badSameSym: "3/6 = 6/12 because 6 minus 3 is half of 12 minus 6",
+		wrong1:     "3/6 < 6/12 because 6 and 12 are larger than 3 and 6",
+		wrong2:     "3/6 < 6/12 because twelve parts hold more than six",
+		expl:       "Cutting each sixth into 2 equal parts doubles both numerator and denominator: 3/6 = 6/12 (both equal 1/2).",
+	},
+	{
+		// #4: correct middle, c < b
+		aNum: 2, aDen: 3, bNum: 8, bDen: 12, sym: "=",
+		correct:    "2/3 = 8/12 because multiplying 2 and 3 by 4 gives 8/12",
+		badSameSym: "2/3 = 8/12 because adding 6 to 2 and 9 to 3 keeps value equal",
+		wrong1:     "2/3 < 8/12 because 8 and 12 are larger than 2 and 3",
+		wrong2:     "2/3 < 8/12 because eight shaded parts beat two parts",
+		expl:       "Splitting each third into 4 equal pieces gives 4 times as many parts: (2 x 4)/(3 x 4) = 8/12.",
+	},
+	{
+		// #5: correct strictly shortest (c < b)
+		aNum: 3, aDen: 4, bNum: 9, bDen: 12, sym: "=",
+		correct:    "3/4 = 9/12 because multiplying 3 and 4 by 3 gives 9/12",
+		badSameSym: "3/4 = 9/12 because adding 6 to 3 and 8 to 4 keeps value equal",
+		wrong1:     "3/4 > 9/12 because fourths are larger pieces than twelfths",
+		wrong2:     "3/4 > 9/12 because 3/4 is only 1 piece away from 1 whole",
+		expl:       "Splitting each fourth into 3 equal pieces gives (3 x 3)/(4 x 3) = 9/12 on the same whole.",
+	},
+	{
+		// #6: correct middle, c > b
+		aNum: 2, aDen: 5, bNum: 4, bDen: 10, sym: "=",
+		correct:    "2/5 = 4/10 because multiplying 2 and 5 by 2 gives 4/10",
+		badSameSym: "2/5 = 4/10 because both numerators are even numbers",
+		wrong1:     "2/5 < 4/10 because 4 and 10 are both larger than 2 and 5",
+		wrong2:     "2/5 < 4/10 because tenths have more total parts than fifths",
+		expl:       "Cutting each fifth in half doubles both numerator and denominator: (2 x 2)/(5 x 2) = 4/10.",
+	},
+	{
+		// #7: correct middle, c < b
+		aNum: 3, aDen: 5, bNum: 6, bDen: 10, sym: "=",
+		correct:    "3/5 = 6/10 because multiplying 3 and 5 by 2 gives 6/10",
+		badSameSym: "3/5 = 6/10 because adding 3 to 3 and 5 to 5 keeps value equal",
+		wrong1:     "3/5 > 6/10 because fifths are bigger than tenths",
+		wrong2:     "3/5 > 6/10 because 3/5 has fewer unshaded parts than 6/10",
+		expl:       "Splitting each fifth into 2 equal parts gives (3 x 2)/(5 x 2) = 6/10 on the same whole.",
+	},
+	{
+		// #8: correct strictly shortest (c < b)
+		aNum: 3, aDen: 4, bNum: 6, bDen: 8, sym: "=",
+		correct:    "3/4 = 6/8 because multiplying 3 and 4 by 2 gives 6/8",
+		badSameSym: "3/4 = 6/8 because adding 3 to 3 and 4 to 4 keeps value equal",
+		wrong1:     "3/4 > 6/8 because fourths are larger pieces than eighths",
+		wrong2:     "3/4 > 6/8 because 3/4 needs only 1 piece to make 1 whole",
+		expl:       "Cutting each fourth in half gives twice as many pieces: (3 x 2)/(4 x 2) = 6/8.",
+	},
+
+	// 8 less-than pairs (4 paired with >, 4 paired with =), strict NC.4.NF.2 denominators.
+	{
+		// #9: correct strictly longest (c > b)
+		aNum: 3, aDen: 8, bNum: 2, bDen: 3, sym: "<",
+		correct:    "3/8 < 2/3 because 3/8 is under 1/2 and 2/3 is over 1/2",
+		badSameSym: "3/8 < 2/3 because 3 + 2 is less than 8 + 3",
+		wrong1:     "3/8 > 2/3 because 3 and 8 are bigger than 2 and 3",
+		wrong2:     "3/8 > 2/3 because eight parts beat three parts",
+		expl:       "Use 1/2 as a benchmark: 3/8 < 4/8 = 1/2 while 2/3 = 4/6 > 3/6 = 1/2, so 3/8 < 2/3.",
+	},
+	{
+		// #10: correct middle, c > b
+		aNum: 2, aDen: 5, bNum: 5, bDen: 8, sym: "<",
+		correct:    "2/5 < 5/8 because 2/5 is under 1/2 and 5/8 is over 1/2",
+		badSameSym: "2/5 < 5/8 because 2 + 5 is less than 5 + 8",
+		wrong1:     "2/5 = 5/8 because adding 3 to both 2 and 5 gives 5/8",
+		wrong2:     "2/5 = 5/8 because both fractions sit 3 parts from 1 whole",
+		expl:       "Use 1/2 as a benchmark: 2/5 < 1/2 (since 2 x 2 = 4 < 5) while 5/8 > 1/2 (since 2 x 5 = 10 > 8), so 2/5 < 5/8.",
+	},
+	{
+		// #11: correct middle, c < b
+		aNum: 3, aDen: 10, bNum: 4, bDen: 6, sym: "<",
+		correct:    "3/10 < 4/6 because 3/10 is under 1/2 and 4/6 is over 1/2",
+		badSameSym: "3/10 < 4/6 because 3 is smaller than 4 regardless of part size",
+		wrong1:     "3/10 > 4/6 because tenths have more parts than sixths",
+		wrong2:     "3/10 > 4/6 because 10 minus 3 beats 6 minus 4",
+		expl:       "Use 1/2 as a benchmark: 3/10 < 5/10 = 1/2 while 4/6 > 3/6 = 1/2, so 3/10 < 4/6.",
+	},
+	{
+		// #12: correct strictly longest (c > b)
+		aNum: 3, aDen: 8, bNum: 3, bDen: 5, sym: "<",
+		correct:    "3/8 < 3/5 because both take 3 parts and eighths are smaller",
+		badSameSym: "3/8 < 3/5 because 3 plus 8 is more than 3 plus 5",
+		wrong1:     "3/8 > 3/5 because 8 is larger than 5 on bottom",
+		wrong2:     "3/8 > 3/5 because eight parts beat five parts",
+		expl:       "Both fractions have 3 pieces, and cutting the same whole into 8 parts makes smaller pieces than 5 parts, so 3/8 < 3/5.",
+	},
+	{
+		// #13: correct middle, c < b
+		aNum: 2, aDen: 8, bNum: 2, bDen: 5, sym: "<",
+		correct:    "2/8 < 2/5 because both take 2 parts and eighths are smaller",
+		badSameSym: "2/8 < 2/5 because 8 minus 2 leaves a bigger gap than 5 minus 2",
+		wrong1:     "2/8 = 2/5 because both fractions shade 2 pieces",
+		wrong2:     "2/8 = 2/5 because equal numerators make them equal",
+		expl:       "Both fractions take 2 pieces, and eighths are smaller pieces than fifths on the same whole, so 2/8 < 2/5.",
+	},
+	{
+		// #14: correct strictly shortest (c < b)
+		aNum: 5, aDen: 12, bNum: 2, bDen: 3, sym: "<",
+		correct:    "5/12 < 2/3 because 2/3 equals 8/12 which is over 5/12",
+		badSameSym: "5/12 < 2/3 because adding 5 and 12 beats adding 2 and 3",
+		wrong1:     "5/12 > 2/3 because 5 and 12 are both larger than 2 and 3",
+		wrong2:     "5/12 > 2/3 because five shaded parts beat two shaded parts",
+		expl:       "Rewrite 2/3 in twelfths: 2/3 = 8/12. Since 5/12 < 8/12, we have 5/12 < 2/3.",
+	},
+	{
+		// #15: correct middle, c > b
+		aNum: 4, aDen: 10, bNum: 3, bDen: 5, sym: "<",
+		correct:    "4/10 < 3/5 because 3/5 equals 6/10 which is over 4/10",
+		badSameSym: "4/10 < 3/5 because 4 + 10 is greater than 3 + 5",
+		wrong1:     "4/10 = 3/5 because both fractions sit one piece away from 1/2",
+		wrong2:     "4/10 = 3/5 because 4/10 has one more on top than 3/5",
+		expl:       "Rewrite 3/5 in tenths: 3/5 = 6/10. Since 4/10 < 6/10, we have 4/10 < 3/5.",
+	},
+	{
+		// #16: correct strictly shortest (c < b)
+		aNum: 5, aDen: 8, bNum: 3, bDen: 4, sym: "<",
+		correct:    "5/8 < 3/4 because 3/4 equals 6/8 which is over 5/8",
+		badSameSym: "5/8 < 3/4 because 5 plus 8 is larger than 3 plus 4",
+		wrong1:     "5/8 = 3/4 because both fractions are close to 1 whole",
+		wrong2:     "5/8 = 3/4 because adding 2 to 3 and 4 to 4 gives 5/8",
+		expl:       "Rewrite 3/4 in eighths: 3/4 = 6/8. Since 5/8 < 6/8, we have 5/8 < 3/4.",
+	},
+
+	// 8 greater-than pairs (4 paired with <, 4 paired with =), strict NC.4.NF.2 denominators.
+	{
+		// #17: correct middle, c < b
+		aNum: 5, aDen: 8, bNum: 2, bDen: 5, sym: ">",
+		correct:    "5/8 > 2/5 because 5/8 is over 1/2 and 2/5 is under 1/2",
+		badSameSym: "5/8 > 2/5 because 8 is larger than 5 in the denominators",
+		wrong1:     "5/8 = 2/5 because subtracting 3 from 5 and 8 gives 2/5",
+		wrong2:     "5/8 = 2/5 because both are 3 parts short of 1 whole",
+		expl:       "Use 1/2 as a benchmark: 5/8 > 4/8 = 1/2 while 2/5 < 1/2, so 5/8 > 2/5.",
+	},
+	{
+		// #18: correct strictly shortest (c < b)
+		aNum: 3, aDen: 5, bNum: 4, bDen: 10, sym: ">",
+		correct:    "3/5 > 4/10 because 3/5 equals 6/10 which is over 4/10",
+		badSameSym: "3/5 > 4/10 because fifths beat tenths for every numerator",
+		wrong1:     "3/5 < 4/10 because 4 and 10 are both larger than 3 and 5",
+		wrong2:     "3/5 < 4/10 because 4/10 has more shaded parts than 3/5",
+		expl:       "Rewrite 3/5 in tenths: 3/5 = 6/10. Since 6/10 > 4/10, we have 3/5 > 4/10.",
+	},
+	{
+		// #19: correct strictly longest (c > b)
+		aNum: 5, aDen: 8, bNum: 5, bDen: 12, sym: ">",
+		correct:    "5/8 > 5/12 because both take 5 parts and eighths are larger",
+		badSameSym: "5/8 > 5/12 because 5 + 8 is less than 5 + 12",
+		wrong1:     "5/8 < 5/12 because 12 is bigger than 8 on bottom",
+		wrong2:     "5/8 < 5/12 because twelve parts beat eight parts",
+		expl:       "Both fractions have 5 pieces, and eighths are larger pieces than twelfths on the same whole, so 5/8 > 5/12.",
+	},
+	{
+		// #20: correct middle, c > b
+		aNum: 5, aDen: 6, bNum: 5, bDen: 8, sym: ">",
+		correct:    "5/6 > 5/8 because both take 5 parts and sixths are larger",
+		badSameSym: "5/6 > 5/8 because 5 + 6 is less than 5 + 8",
+		wrong1:     "5/6 = 5/8 because both fractions shade 5 equal pieces of a whole",
+		wrong2:     "5/6 = 5/8 because equal numerators make two fractions equal",
+		expl:       "Both fractions take 5 pieces, and sixths are larger pieces than eighths, so 5/6 > 5/8.",
+	},
+	{
+		// #21: correct middle, c < b
+		aNum: 3, aDen: 4, bNum: 7, bDen: 12, sym: ">",
+		correct:    "3/4 > 7/12 because 3/4 equals 9/12 which is over 7/12",
+		badSameSym: "3/4 > 7/12 because fourths beat twelfths for every numerator",
+		wrong1:     "3/4 < 7/12 because 7 and 12 are larger than 3 and 4",
+		wrong2:     "3/4 < 7/12 because 7/12 has more shaded pieces than 3/4",
+		expl:       "Rewrite 3/4 in twelfths: 3/4 = 9/12. Since 9/12 > 7/12, we have 3/4 > 7/12.",
+	},
+	{
+		// #22: correct middle, c > b
+		aNum: 5, aDen: 6, bNum: 7, bDen: 12, sym: ">",
+		correct:    "5/6 > 7/12 because 5/6 equals 10/12 which is over 7/12",
+		badSameSym: "5/6 > 7/12 because 5 + 6 is less than 7 + 12",
+		wrong1:     "5/6 = 7/12 because adding 2 to 5 and 6 to 6 gives 7/12",
+		wrong2:     "5/6 = 7/12 because both fractions lie well past 1/2 on the line",
+		expl:       "Rewrite 5/6 in twelfths: 5/6 = 10/12. Since 10/12 > 7/12, we have 5/6 > 7/12.",
+	},
+	{
+		// #23: correct strictly longest (c > b)
+		aNum: 7, aDen: 10, bNum: 1, bDen: 3, sym: ">",
+		correct:    "7/10 > 1/3 because 7/10 is over 1/2 and 1/3 is under 1/2",
+		badSameSym: "7/10 > 1/3 because 10 is larger than 3 on bottom",
+		wrong1:     "7/10 = 1/3 because 10 minus 7 is near 3 minus 1",
+		wrong2:     "7/10 = 1/3 because both sit close to an endpoint",
+		expl:       "Use 1/2 as a benchmark: 7/10 > 5/10 = 1/2 while 1/3 < 1/2, so 7/10 > 1/3.",
+	},
+	{
+		// #24: correct strictly shortest (c < b)
+		aNum: 4, aDen: 6, bNum: 3, bDen: 8, sym: ">",
+		correct:    "4/6 > 3/8 because 4/6 is over 1/2 and 3/8 is under 1/2",
+		badSameSym: "4/6 > 3/8 because 4 is bigger than 3 regardless of part size",
+		wrong1:     "4/6 < 3/8 because 8 is a larger denominator than 6 parts",
+		wrong2:     "4/6 < 3/8 because eighths have more total parts than sixths",
+		expl:       "Use 1/2 as a benchmark: 4/6 > 3/6 = 1/2 while 3/8 < 4/8 = 1/2, so 4/6 > 3/8.",
+	},
+}
+
+type g4WholeSizeSpec struct {
+	stem    string
+	nameA   string
+	nameB   string
+	outcome string // "a", "b", "equal", "unknown"
+	expl    string
+}
+
+// g4WholeSizePool covers 32 scenarios split evenly (8 each) across all four
+// outcomes: unknown whole sizes (cannot compare actual amounts from fraction
+// symbols alone) vs known different whole sizes where A > B, B > A or A = B.
+var g4WholeSizePool = []g4WholeSizeSpec{
+	// 8 unknown whole sizes (including equivalent and unequal fractions; avoids worked pizza example).
+	{
+		stem:    "Maya ate 2/3 of a fruit tart and Noah ate 3/5 of a different fruit tart. The tart sizes are not given. Who ate the larger amount of tart?",
+		nameA:   "Maya", nameB: "Noah", outcome: "unknown",
+		expl: "Without knowing the sizes of the two fruit tarts, 3/5 of a large tart could be more than 2/3 of a tiny tart. We cannot tell without knowing both whole sizes.",
+	},
+	{
+		stem:    "Eli drank 2/3 of a water bottle and Tessa drank 1/2 of a different water bottle. The bottle sizes are unknown. Who drank the larger amount?",
+		nameA:   "Eli", nameB: "Tessa", outcome: "unknown",
+		expl: "Fractions compare actual amounts directly only when they refer to the same-size whole. Because the two bottle sizes are unknown, we cannot tell who drank more.",
+	},
+	{
+		stem:    "Jada painted 3/6 of one wooden fence and Leo painted 5/10 of another wooden fence. The fence lengths are not given. Who painted the larger length?",
+		nameA:   "Jada", nameB: "Leo", outcome: "unknown",
+		expl: "Even though 3/6 = 5/10 = 1/2 on the same whole, the two fences might have different lengths. Without knowing both fence lengths, we cannot tell.",
+	},
+	{
+		stem:    "Sam read 1/4 of a chapter book and Nora read 3/4 of a different chapter book. The page counts are not given. Who read more pages?",
+		nameA:   "Sam", nameB: "Nora", outcome: "unknown",
+		expl: "One fourth of a 400-page book (100 pages) is more than three fourths of an 80-page book (60 pages). Without knowing both whole sizes, we cannot tell.",
+	},
+	{
+		stem:    "Priya used 2/5 of a bag of trail mix and Owen used 4/5 of a different bag of trail mix. The bag weights are unknown. Who used more trail mix?",
+		nameA:   "Priya", nameB: "Owen", outcome: "unknown",
+		expl: "Comparing 2/5 and 4/5 works only when both bags are the same weight. Because the bag weights are unknown, we cannot tell who used more.",
+	},
+	{
+		stem:    "Ava mowed 1/2 of one yard and Caleb mowed 2/4 of a different yard. The yard areas are not given. Who mowed the larger area?",
+		nameA:   "Ava", nameB: "Caleb", outcome: "unknown",
+		expl: "Both fractions equal 1/2, yet one yard could be much larger than the other. We cannot tell without knowing both whole sizes.",
+	},
+	{
+		stem:    "Mateo cut 5/8 of a ribbon roll and Chloe cut 3/8 of a different ribbon roll. The roll lengths are not given. Who cut the longer piece?",
+		nameA:   "Mateo", nameB: "Chloe", outcome: "unknown",
+		expl: "Five eighths is greater than three eighths only on equal-length rolls. Because the two roll lengths are unknown, we cannot tell.",
+	},
+	{
+		stem:    "Zoe filled 4/6 of a pitcher and Liam filled 2/3 of another pitcher. The pitcher sizes are not given. Who poured more water?",
+		nameA:   "Zoe", nameB: "Liam", outcome: "unknown",
+		expl: "Although 4/6 and 2/3 are equivalent fractions, the two pitchers may hold different amounts. We cannot tell without knowing both whole sizes.",
+	},
+
+	// 8 known different wholes where first person has the larger actual amount.
+	{
+		stem:    "Maya cut 1/2 of an 8-inch ribbon and Noah cut 1/4 of a 12-inch ribbon. Who has the larger amount of ribbon?",
+		nameA:   "Maya", nameB: "Noah", outcome: "a",
+		expl: "Both whole sizes are known: Maya cut 1/2 of 8 = 4 inches and Noah cut 1/4 of 12 = 3 inches. Since 4 > 3, Maya has the larger amount.",
+	},
+	{
+		stem:    "Eli walked 1/3 of an 18-mile trail and Tessa walked 1/2 of a 10-mile trail. Who walked the larger distance?",
+		nameA:   "Eli", nameB: "Tessa", outcome: "a",
+		expl: "Even though 1/3 < 1/2, the wholes are known: Eli walked 1/3 of 18 = 6 miles and Tessa walked 1/2 of 10 = 5 miles. Since 6 > 5, Eli walked farther.",
+	},
+	{
+		stem:    "Jada used 1/4 of a 20-foot rope and Leo used 2/3 of a 6-foot rope. Who used the larger length of rope?",
+		nameA:   "Jada", nameB: "Leo", outcome: "a",
+		expl: "Find each actual length: Jada used 1/4 of 20 = 5 feet and Leo used 2/3 of 6 = 4 feet. Since 5 > 4, Jada used the larger length.",
+	},
+	{
+		stem:    "Sam read 3/4 of a 12-page booklet and Nora read 1/2 of a 16-page booklet. Who read the larger number of pages?",
+		nameA:   "Sam", nameB: "Nora", outcome: "a",
+		expl: "Find each actual count: Sam read 3/4 of 12 = 9 pages and Nora read 1/2 of 16 = 8 pages. Since 9 > 8, Sam read more pages.",
+	},
+	{
+		stem:    "Priya poured 2/5 of a 25-cup cooler and Owen poured 3/4 of a 12-cup jug. Who poured the larger amount?",
+		nameA:   "Priya", nameB: "Owen", outcome: "a",
+		expl: "Find each actual amount: Priya poured 2/5 of 25 = 10 cups and Owen poured 3/4 of 12 = 9 cups. Since 10 > 9, Priya poured more.",
+	},
+	{
+		stem:    "Ava painted 1/2 of a 14-foot wall and Caleb painted 3/4 of an 8-foot wall. Who painted the larger length?",
+		nameA:   "Ava", nameB: "Caleb", outcome: "a",
+		expl: "Find each actual length: Ava painted 1/2 of 14 = 7 feet and Caleb painted 3/4 of 8 = 6 feet. Since 7 > 6, Ava painted more.",
+	},
+	{
+		stem:    "Mateo picked 2/3 of a 15-pound crate and Chloe picked 3/4 of a 12-pound crate. Who picked the larger weight?",
+		nameA:   "Mateo", nameB: "Chloe", outcome: "a",
+		expl: "Find each actual weight: Mateo picked 2/3 of 15 = 10 pounds and Chloe picked 3/4 of 12 = 9 pounds. Since 10 > 9, Mateo picked more.",
+	},
+	{
+		stem:    "Zoe watered 1/5 of a 30-foot garden bed and Liam watered 1/2 of a 10-foot garden bed. Who watered the larger length?",
+		nameA:   "Zoe", nameB: "Liam", outcome: "a",
+		expl: "Find each actual length: Zoe watered 1/5 of 30 = 6 feet and Liam watered 1/2 of 10 = 5 feet. Since 6 > 5, Zoe watered more.",
+	},
+
+	// 8 known different wholes where second person has the larger actual amount.
+	{
+		stem:    "Maya cut 1/2 of a 10-inch ribbon and Noah cut 1/3 of an 18-inch ribbon. Who has the larger amount of ribbon?",
+		nameA:   "Maya", nameB: "Noah", outcome: "b",
+		expl: "Both whole sizes are known: Maya cut 1/2 of 10 = 5 inches and Noah cut 1/3 of 18 = 6 inches. Since 6 > 5, Noah has the larger amount.",
+	},
+	{
+		stem:    "Eli walked 3/4 of an 8-mile trail and Tessa walked 1/2 of a 14-mile trail. Who walked the larger distance?",
+		nameA:   "Eli", nameB: "Tessa", outcome: "b",
+		expl: "Find each actual distance: Eli walked 3/4 of 8 = 6 miles and Tessa walked 1/2 of 14 = 7 miles. Since 7 > 6, Tessa walked farther.",
+	},
+	{
+		stem:    "Jada used 2/3 of a 9-foot rope and Leo used 1/2 of a 16-foot rope. Who used the larger length of rope?",
+		nameA:   "Jada", nameB: "Leo", outcome: "b",
+		expl: "Find each actual length: Jada used 2/3 of 9 = 6 feet and Leo used 1/2 of 16 = 8 feet. Since 8 > 6, Leo used more.",
+	},
+	{
+		stem:    "Sam read 3/5 of a 10-page booklet and Nora read 1/4 of a 28-page booklet. Who read the larger number of pages?",
+		nameA:   "Sam", nameB: "Nora", outcome: "b",
+		expl: "Find each actual count: Sam read 3/5 of 10 = 6 pages and Nora read 1/4 of 28 = 7 pages. Since 7 > 6, Nora read more.",
+	},
+	{
+		stem:    "Priya poured 3/4 of an 8-cup jug and Owen poured 2/5 of a 20-cup cooler. Who poured the larger amount?",
+		nameA:   "Priya", nameB: "Owen", outcome: "b",
+		expl: "Find each actual amount: Priya poured 3/4 of 8 = 6 cups and Owen poured 2/5 of 20 = 8 cups. Since 8 > 6, Owen poured more.",
+	},
+	{
+		stem:    "Ava painted 2/3 of a 6-foot wall and Caleb painted 1/4 of a 20-foot wall. Who painted the larger length?",
+		nameA:   "Ava", nameB: "Caleb", outcome: "b",
+		expl: "Find each actual length: Ava painted 2/3 of 6 = 4 feet and Caleb painted 1/4 of 20 = 5 feet. Since 5 > 4, Caleb painted more.",
+	},
+	{
+		stem:    "Mateo picked 3/4 of a 12-pound crate and Chloe picked 2/3 of an 18-pound crate. Who picked the larger weight?",
+		nameA:   "Mateo", nameB: "Chloe", outcome: "b",
+		expl: "Find each actual weight: Mateo picked 3/4 of 12 = 9 pounds and Chloe picked 2/3 of 18 = 12 pounds. Since 12 > 9, Chloe picked more.",
+	},
+	{
+		stem:    "Zoe watered 1/2 of an 8-foot garden bed and Liam watered 1/4 of a 24-foot garden bed. Who watered the larger length?",
+		nameA:   "Zoe", nameB: "Liam", outcome: "b",
+		expl: "Find each actual length: Zoe watered 1/2 of 8 = 4 feet and Liam watered 1/4 of 24 = 6 feet. Since 6 > 4, Liam watered more.",
+	},
+
+	// 8 known different wholes where both actual amounts are equal.
+	{
+		stem:    "Maya cut 1/2 of a 6-inch ribbon and Noah cut 1/4 of a 12-inch ribbon. Who has the larger amount of ribbon?",
+		nameA:   "Maya", nameB: "Noah", outcome: "equal",
+		expl: "Find each actual length: Maya cut 1/2 of 6 = 3 inches and Noah cut 1/4 of 12 = 3 inches. Both amounts are equal.",
+	},
+	{
+		stem:    "Eli walked 2/3 of a 9-mile trail and Tessa walked 1/2 of a 12-mile trail. Who walked the larger distance?",
+		nameA:   "Eli", nameB: "Tessa", outcome: "equal",
+		expl: "Find each actual distance: Eli walked 2/3 of 9 = 6 miles and Tessa walked 1/2 of 12 = 6 miles. Both amounts are equal.",
+	},
+	{
+		stem:    "Jada used 3/4 of an 8-foot rope and Leo used 1/2 of a 12-foot rope. Who used the larger length of rope?",
+		nameA:   "Jada", nameB: "Leo", outcome: "equal",
+		expl: "Find each actual length: Jada used 3/4 of 8 = 6 feet and Leo used 1/2 of 12 = 6 feet. Both amounts are equal.",
+	},
+	{
+		stem:    "Sam read 1/3 of a 12-page booklet and Nora read 1/4 of a 16-page booklet. Who read the larger number of pages?",
+		nameA:   "Sam", nameB: "Nora", outcome: "equal",
+		expl: "Find each actual count: Sam read 1/3 of 12 = 4 pages and Nora read 1/4 of 16 = 4 pages. Both amounts are equal.",
+	},
+	{
+		stem:    "Priya poured 2/5 of a 15-cup cooler and Owen poured 3/4 of an 8-cup jug. Who poured the larger amount?",
+		nameA:   "Priya", nameB: "Owen", outcome: "equal",
+		expl: "Find each actual amount: Priya poured 2/5 of 15 = 6 cups and Owen poured 3/4 of 8 = 6 cups. Both amounts are equal.",
+	},
+	{
+		stem:    "Ava painted 1/2 of a 10-foot wall and Caleb painted 1/4 of a 20-foot wall. Who painted the larger length?",
+		nameA:   "Ava", nameB: "Caleb", outcome: "equal",
+		expl: "Find each actual length: Ava painted 1/2 of 10 = 5 feet and Caleb painted 1/4 of 20 = 5 feet. Both amounts are equal.",
+	},
+	{
+		stem:    "Mateo picked 3/5 of a 15-pound crate and Chloe picked 3/4 of a 12-pound crate. Who picked the larger weight?",
+		nameA:   "Mateo", nameB: "Chloe", outcome: "equal",
+		expl: "Find each actual weight: Mateo picked 3/5 of 15 = 9 pounds and Chloe picked 3/4 of 12 = 9 pounds. Both amounts are equal.",
+	},
+	{
+		stem:    "Zoe watered 1/3 of an 18-foot garden bed and Liam watered 2/5 of a 15-foot garden bed. Who watered the larger length?",
+		nameA:   "Zoe", nameB: "Liam", outcome: "equal",
+		expl: "Find each actual length: Zoe watered 1/3 of 18 = 6 feet and Liam watered 2/5 of 15 = 6 feet. Both amounts are equal.",
+	},
+}
+
+// grade4FracCompareReasoningProblem generates KP 2 problems for frac.ops.compare
+// (NC.4.NF.2): uncued equality/order justification (50%) and whole-size reasoning
+// distinguishing unknown wholes from known different wholes (50%).
+func grade4FracCompareReasoningProblem() generator.Problem {
+	if rand.Intn(2) == 0 {
+		sp := g4CompareReasonPool[rand.Intn(len(g4CompareReasonPool))]
+		stem := fmt.Sprintf("On the same whole, which statement gives a valid reason comparing \\(\\frac{%d}{%d}\\) and \\(\\frac{%d}{%d}\\)?",
+			sp.aNum, sp.aDen, sp.bNum, sp.bDen)
+		return buildG4CompareMC(g4CompareChoice{
+			stem:        stem,
+			correct:     sp.correct,
+			distractors: [3]string{sp.badSameSym, sp.wrong1, sp.wrong2},
+			explanation: sp.expl,
+			facts: map[string]string{
+				"kind":  "compare_reason",
+				"a_num": strconv.Itoa(sp.aNum),
+				"a_den": strconv.Itoa(sp.aDen),
+				"b_num": strconv.Itoa(sp.bNum),
+				"b_den": strconv.Itoa(sp.bDen),
+				"op":    sp.sym,
+			},
+		})
+	}
+	ws := g4WholeSizePool[rand.Intn(len(g4WholeSizePool))]
+	optA := fmt.Sprintf("%s has the larger amount", ws.nameA)
+	optB := fmt.Sprintf("%s has the larger amount", ws.nameB)
+	optEq := "Both amounts are equal"
+	optUnk := "Cannot tell without knowing both whole sizes"
+	var correct string
+	var dists [3]string
+	switch ws.outcome {
+	case "a":
+		correct = optA
+		dists = [3]string{optB, optEq, optUnk}
+	case "b":
+		correct = optB
+		dists = [3]string{optA, optEq, optUnk}
+	case "equal":
+		correct = optEq
+		dists = [3]string{optA, optB, optUnk}
+	default:
+		correct = optUnk
+		dists = [3]string{optA, optB, optEq}
+	}
+	return buildG4CompareMC(g4CompareChoice{
+		stem:        ws.stem,
+		correct:     correct,
+		distractors: dists,
+		explanation: ws.expl,
+		facts: map[string]string{
+			"kind":    "whole_size",
+			"outcome": ws.outcome,
+		},
+	})
+}

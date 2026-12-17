@@ -399,13 +399,13 @@ export function DiagnosticStep({
     const failure = submitError && classifyFailure(submitError)
     const interrupted = failure?.retryable && failure.kind !== 'throttled'
     const hasChoices = (parseChoices(question)?.length ?? 0) > 0
-    const isComparePrompt = conceptId === 'frac.ops.compare' || /\(enter\s*>\s*or\s*<\)/i.test(question)
+    const isComparePrompt = conceptId === 'frac.ops.compare' || /\(enter\s*(?:>\s*or\s*<|<,\s*=\s*or\s*>)\)/i.test(question)
     const effectiveInputMode: 'numeric' | 'text' | 'decimal' =
       hasChoices || isComparePrompt ? 'text' : (answerFormat.inputMode || 'numeric')
     const effectiveHint = hasChoices
       ? 'Tap an option or type its letter.'
       : isComparePrompt
-        ? 'Tap < or > or type the symbol.'
+        ? (/<,\s*=\s*or\s*>/i.test(question) ? 'Tap <, = or > or type the symbol.' : 'Tap < or > or type the symbol.')
         : (answerFormat.hint || 'Enter one whole number.')
     const usePlainInput = hasChoices || isComparePrompt || effectiveInputMode === 'numeric'
     const count = progress && progress.probe_budget >= shownNumber
@@ -426,7 +426,7 @@ export function DiagnosticStep({
               <ChoiceOptions question={question} value={answerInput} onPick={onInputChange} disabled={loading || interrupted} surface="paper" />
               {isComparePrompt && !hasChoices && (
                 <div className="mb-3 flex justify-center gap-3" role="group" aria-label="Comparison symbols">
-                  {(['<', '>'] as const).map(sym => (
+                  {(['<', '=', '>'] as const).map(sym => (
                     <button
                       key={sym}
                       type="button"

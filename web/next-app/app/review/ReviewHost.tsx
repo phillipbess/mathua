@@ -53,6 +53,7 @@ export default function ReviewHost({ resume = false }: { resume?: boolean } = {}
   const [reviewAnswerInput, setReviewAnswerInput] = useState('')
   const [reviewLastResult, setReviewLastResult] = useState<{ correct: boolean; feedback: string; explanation?: string; diagnosis?: string; xp?: number; xpAdjustment?: number; xpNote?: string; xpSource?: string } | null>(null)
   const [reviewAccuracy, setReviewAccuracy] = useState({ correct: 0, total: 0 })
+  const [reviewOutcomes, setReviewOutcomes] = useState<Array<{ conceptId: string; conceptName: string; correct: boolean }>>([])
   const [reviewXp, setReviewXp] = useState(0)
   const [reviewAnswerXp, setReviewAnswerXp] = useState(0)
   const [reviewAdjustment, setReviewAdjustment] = useState(0)
@@ -117,6 +118,7 @@ export default function ReviewHost({ resume = false }: { resume?: boolean } = {}
       reviewGradingType.current = res.question.grading_type ?? ''
       setReviewCount(1)
       setReviewAccuracy({ correct: 0, total: 0 })
+      setReviewOutcomes([])
       setReviewXp(0)
       setReviewAnswerXp(0)
       setReviewAdjustment(0)
@@ -174,6 +176,7 @@ export default function ReviewHost({ resume = false }: { resume?: boolean } = {}
       const xpAdjustment = data.result?.xp_adjustment ?? 0
       const nextNote = typeof data.review_note === 'string' ? data.review_note.trim() : ''
       setReviewAccuracy(prev => ({ correct: prev.correct + (correct ? 1 : 0), total: prev.total + 1 }))
+      setReviewOutcomes(prev => [...prev, { conceptId: reviewConceptId.current, conceptName: reviewConceptName || reviewConceptId.current, correct }])
       setReviewXp(prev => prev + xp + xpAdjustment)
       setReviewAnswerXp(prev => prev + xp)
       setReviewAdjustment(prev => prev + xpAdjustment)
@@ -359,6 +362,25 @@ export default function ReviewHost({ resume = false }: { resume?: boolean } = {}
       )
     }
     if (!empty && familyActive) {
+      const outcomeMap = new Map<string, { name: string; missed: boolean }>()
+      for (const item of reviewOutcomes) {
+        const key = item.conceptId || item.conceptName
+        const prev = outcomeMap.get(key)
+        if (!prev) {
+          outcomeMap.set(key, { name: item.conceptName, missed: !item.correct })
+        } else if (!item.correct) {
+          prev.missed = true
+        }
+      }
+      const stayedSharp: string[] = []
+      const needsLook: string[] = []
+      for (const entry of outcomeMap.values()) {
+        if (entry.missed) {
+          needsLook.push(entry.name)
+        } else {
+          stayedSharp.push(entry.name)
+        }
+      }
       return (
         <section className={checkStyles.card} aria-label="Review complete">
           <div className={checkStyles.scene}>
@@ -368,6 +390,30 @@ export default function ReviewHost({ resume = false }: { resume?: boolean } = {}
             <div className={checkStyles.kicker}>Review complete</div>
             <h2 className={checkStyles.title}>Check complete</h2>
             {reviewNote ? <p className={checkStyles.noteText}>{reviewNote}</p> : null}
+            {(stayedSharp.length > 0 || needsLook.length > 0) && (
+              <div className="mt-4 rounded-xl border border-[#d6c9ae] bg-[#f8f3e6] p-3.5 text-left text-[#1d2d44]" data-testid="review-outcome-summary">
+                {stayedSharp.length > 0 && (
+                  <div className={needsLook.length > 0 ? 'mb-3' : undefined}>
+                    <div className="text-xs font-semibold uppercase tracking-wide text-[#1f6f54]">Stayed sharp</div>
+                    <ul className="mt-1 space-y-1 text-sm">
+                      {stayedSharp.map(name => (
+                        <li key={`sharp-${name}`}>• {name}</li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+                {needsLook.length > 0 && (
+                  <div>
+                    <div className="text-xs font-semibold uppercase tracking-wide text-[#9a3412]">Needs another look</div>
+                    <ul className="mt-1 space-y-1 text-sm">
+                      {needsLook.map(name => (
+                        <li key={`look-${name}`}>• {name}</li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+              </div>
+            )}
             <div className="mt-4">
               <Link href="/learn" className={checkStyles.primaryButton}>Continue learning</Link>
             </div>
@@ -489,7 +535,7 @@ export default function ReviewHost({ resume = false }: { resume?: boolean } = {}
   const reviewIsDivRemainder = isFamilyBuild && reviewConceptId.current === 'arith.div.long' && /quotient and remainder/i.test(reviewQuestion)
   const activeInputMode = reviewIsDivRemainder ? 'text' : familyCheck ? 'numeric' : answerFormat.inputMode
   const familyWholeNumber = familyCheck || (isFamilyBuild && !reviewHasChoices && !reviewIsSlice2Interactive && !reviewIsDivRemainder && activeInputMode === 'numeric' && !reviewConceptId.current.startsWith('frac.') && !reviewConceptId.current.startsWith('arith.dec.') && reviewConceptId.current !== 'stat.data.line_plot')
-  const activeHint = reviewHasChoices ? 'Tap an option or type its letter.' : reviewIsSlice2Interactive && reviewConceptId.current === 'stat.data.line_plot' ? 'Tap tick columns to place one X for each measurement, then press Check Answer.' : reviewIsSlice2Interactive && reviewConceptId.current === 'geo.basic.angle_measure' ? 'Align the yellow ray with the requested degree mark on the protractor, then press Check Answer.' : reviewIsDivRemainder ? 'Write the quotient, the letter R and the remainder.' : isFamilyBuild && reviewConceptId.current === 'frac.ops.compare' ? 'Tap < or > or type the symbol.' : isFamilyBuild && reviewConceptId.current === 'arith.dec.add' ? 'Write your answer as a fraction.' : isFamilyBuild && reviewConceptId.current === 'stat.data.line_plot' ? 'Enter a whole number for mark counts, or a fraction or mixed number for lengths.' : isFamilyBuild && reviewConceptId.current === 'frac.mixed.add' ? 'Write an exact whole as a whole number; otherwise write a mixed number.' : isFamilyBuild && reviewConceptId.current === 'frac.mixed.sub' ? 'Write an exact whole as a whole number. Otherwise use a proper fraction below 1 or a mixed number above 1.' : familyWholeNumber ? 'Enter one whole number.' : answerFormat.hint
+  const activeHint = reviewHasChoices ? 'Tap an option or type its letter.' : reviewIsSlice2Interactive && reviewConceptId.current === 'stat.data.line_plot' ? 'Tap tick columns to place one X for each measurement, then press Check Answer.' : reviewIsSlice2Interactive && reviewConceptId.current === 'geo.basic.angle_measure' ? 'Align the yellow ray with the requested degree mark on the protractor, then press Check Answer.' : reviewIsDivRemainder ? 'Write the quotient, the letter R and the remainder.' : isFamilyBuild && reviewConceptId.current === 'frac.ops.compare' ? (/<,\s*=\s*or\s*>/i.test(reviewQuestion) ? 'Tap <, = or > or type the symbol.' : 'Tap < or > or type the symbol.') : isFamilyBuild && reviewConceptId.current === 'arith.dec.add' ? 'Write your answer as a fraction.' : isFamilyBuild && reviewConceptId.current === 'stat.data.line_plot' ? (/^Scaled bar graph \(/i.test(reviewQuestion) ? 'Read the scaled bar graph and enter one whole number.' : 'Enter a whole number for mark counts, or a fraction or mixed number for lengths.') : isFamilyBuild && reviewConceptId.current === 'frac.mixed.add' ? 'Write an exact whole as a whole number; otherwise write a mixed number.' : isFamilyBuild && reviewConceptId.current === 'frac.mixed.sub' ? 'Write an exact whole as a whole number. Otherwise use a proper fraction below 1 or a mixed number above 1.' : familyWholeNumber ? 'Enter one whole number.' : answerFormat.hint
 
   return (
     <>
@@ -542,9 +588,9 @@ export default function ReviewHost({ resume = false }: { resume?: boolean } = {}
             />
           )}
           <ChoiceOptions question={reviewQuestion} value={reviewAnswerInput} onPick={handleAnswerChange} disabled={loading || Boolean(reviewLastResult)} surface={familyActive ? 'paper' : 'default'} />
-          {isFamilyBuild && !reviewLastResult && reviewConceptId.current === 'frac.ops.compare' && (
+          {isFamilyBuild && !reviewLastResult && !reviewHasChoices && reviewConceptId.current === 'frac.ops.compare' && (
             <div className="mb-3 flex justify-center gap-3" role="group" aria-label="Choose comparison symbol" data-testid="review-compare-buttons">
-              {(['<', '>'] as const).map(sym => {
+              {(['<', '=', '>'] as const).map(sym => {
                 const active = reviewAnswerInput.trim() === sym
                 return (
                   <button

@@ -180,13 +180,16 @@ func (s lpSample) header() string {
 		strings.Join(parts, " | "))
 }
 
-// grade4LinePlot serves Grade 4 (4.MD.4) fractional line plots (halves, fourths
-// and eighths) behind ctx.Grade4. Every plot uses one uniform denominator (1/4
-// or 1/8) so arithmetic stays 100% honest to frac.mixed.add and frac.mixed.sub.
+// grade4LinePlot serves Grade 4 (4.MD.4 / NC.4.MD.4) fractional line plots
+// (KP 1–3, halves, fourths and eighths) and whole-number survey design,
+// observation collection and scaled bar graph interpretation (KP 4) behind ctx.Grade4.
 func grade4LinePlot(kp int) generator.Problem {
 	mode := kp
-	if mode < 1 || mode > 3 {
-		mode = 1 + rand.Intn(3)
+	if mode < 1 || mode > 4 {
+		mode = 1 + rand.Intn(4)
+	}
+	if mode == 4 {
+		return grade4WholeNumberDataProblem(mode)
 	}
 
 	switch mode {

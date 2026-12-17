@@ -60,6 +60,7 @@ var (
 	g4PlaceDigitValRe    = regexp.MustCompile(`In the number ([\d,]+), what is the value of the digit (\d)\?`)
 	g4PlaceNamedValRe    = regexp.MustCompile(`In the number ([\d,]+), what is the value of the digit in the ([a-z-]+) place\?`)
 	g4StandaloneIntRe    = regexp.MustCompile(`\b(\d+)\b`)
+	g4LShapeRe           = regexp.MustCompile(`top width of (\d+) feet, a left height of (\d+) feet, a bottom width of (\d+) feet and a right height of (\d+) feet`)
 )
 
 func g4IsASCIIByteDigit(b byte) bool { return b >= '0' && b <= '9' }
@@ -611,12 +612,16 @@ func (e *Engine) grade4GradeAnswer(conceptID, question, expectedAnswer, userAnsw
 		if !expOK {
 			return grader.Result{}, false
 		}
-		// Mark-count questions ("How many ...") accept whole integers only.
+		// Whole-number count questions ("How many ...") accept whole integers only.
 		if strings.Contains(lowQ, "how many ") && expRat.IsInt() {
 			if uInt, err := strconv.ParseInt(cleaned, 10, 64); err == nil && big.NewRat(uInt, 1).Cmp(expRat) == 0 {
 				return grader.Result{Correct: true, Score: 1}, true
 			}
-			return grader.Result{Correct: false, Score: 0, Feedback: "Count the matching X-marks and enter one whole number."}, true
+			fb := "Count the matching X-marks and enter one whole number."
+			if strings.HasPrefix(lowQ, "scaled bar graph (") {
+				fb = "Check the bar graph scale and enter one whole number."
+			}
+			return grader.Result{Correct: false, Score: 0, Feedback: fb}, true
 		}
 		// Strip optional matching length unit suffix ("inches", "inch", "in", "in.", "feet", "foot", "ft", "ft.")
 		// before decimal/rational parsing so "1 1/2 inches" and "3 ft." earn full credit.
@@ -1385,7 +1390,17 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 		return ""
 
 	case "frac.ops.compare":
-		if trimmedAns != "<" && trimmedAns != ">" {
+		if g4ChoiceBlockRe.MatchString(question) {
+			lowQ := strings.ToLower(question)
+			if strings.Contains(lowQ, "not given") || strings.Contains(lowQ, "unknown") || strings.Contains(lowQ, "neither ") {
+				return "Fractions compare actual amounts directly only when they refer to the same-size whole. Without knowing both whole sizes, we cannot tell which amount is larger."
+			}
+			if strings.Contains(lowQ, "valid reason comparing") {
+				return "Check both the comparison symbol and the mathematical reason — adding numbers to top and bottom or looking only at denominators does not prove equivalence."
+			}
+			return "Find each actual amount from its own whole size first, then compare those two measurements."
+		}
+		if trimmedAns != "<" && trimmedAns != ">" && trimmedAns != "=" {
 			return ""
 		}
 		m := g4FracComparePairRe.FindStringSubmatch(question)
@@ -1400,12 +1415,14 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 			return ""
 		}
 		switch {
+		case aNum*bDen == bNum*aDen:
+			return fmt.Sprintf("%d/%d and %d/%d cover the exact same part of the same whole. Rewrite them with a common denominator or compare both to 1/2 — they are equal (=).", aNum, aDen, bNum, bDen)
 		case aNum == bNum && aDen != bDen:
 			pieceWord := "pieces"
 			if aNum == 1 {
 				pieceWord = "piece"
 			}
-			return fmt.Sprintf("Both fractions take %d %s. Cutting the same whole into more equal parts makes each piece smaller, so compare piece sizes before choosing < or >.", aNum, pieceWord)
+			return fmt.Sprintf("Both fractions take %d %s. Cutting the same whole into more equal parts makes each piece smaller, so compare piece sizes before choosing <, = or >.", aNum, pieceWord)
 		case aDen == bDen && aNum != bNum:
 			return fmt.Sprintf("Both fractions have the same denominator (%d), so each piece is the same size. Compare %d and %d directly.", aDen, aNum, bNum)
 		case aNum < aDen && bNum >= bDen:
@@ -1420,6 +1437,8 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 				rel = "equals 1 whole"
 			}
 			return fmt.Sprintf("Compare against 1 whole: %d/%d %s while %d/%d is less than 1 whole.", aNum, aDen, rel, bNum, bDen)
+		case trimmedAns == "=":
+			return fmt.Sprintf("%d/%d and %d/%d are not equal on the same whole — rewrite them with a common denominator or compare both to 1/2.", aNum, aDen, bNum, bDen)
 		default:
 			return ""
 		}
@@ -1998,6 +2017,24 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 				if sub == 4*s && sub != s*s {
 					return fmt.Sprintf("%d is the perimeter around the outside of a %d-foot square. Area counts the square tiles covering the inside.", sub, s)
 				}
+			}
+			if m := g4LShapeRe.FindStringSubmatch(question); m != nil {
+				topW, _ := strconv.Atoi(m[1])
+				leftH, _ := strconv.Atoi(m[2])
+				botW, _ := strconv.Atoi(m[3])
+				rightH, _ := strconv.Atoi(m[4])
+				if sub == botW*leftH {
+					return fmt.Sprintf("That multiplies the full outer box (%d x %d = %d), which counts the empty corner. Split the L-shape into two smaller rectangles (%d x %d and %d x %d) and add their areas.", botW, leftH, sub, topW, leftH, botW-topW, rightH)
+				}
+				if sub == topW+leftH+botW+rightH {
+					return "Adding edge lengths finds distance around the outside, not area. Split the L-shape into two rectangles and add their areas."
+				}
+			}
+			if strings.Contains(strings.ToLower(question), "both have a perimeter of") {
+				return "Find each garden's area separately (length x width), then subtract the smaller area from the larger area."
+			}
+			if strings.Contains(strings.ToLower(question), "both have an area of") {
+				return "Find each patio's perimeter separately (2 x (length + width)), then subtract the smaller perimeter from the larger perimeter."
 			}
 		}
 		return ""
@@ -2851,6 +2888,18 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 
 	case "stat.data.line_plot":
 		lowQ := strings.ToLower(question)
+		if g4ChoiceBlockRe.MatchString(question) {
+			if strings.Contains(lowQ, "numerical data") {
+				return "Numerical data comes from counting or measuring with numbers. Look for the question whose answers are numbers rather than categories or words."
+			}
+			if strings.Contains(lowQ, "categorical data") {
+				return "Categorical data sorts answers into named groups or labels. Look for the question whose answers are words or categories rather than counts or measurements."
+			}
+			return ""
+		}
+		if strings.HasPrefix(lowQ, "scaled bar graph (") {
+			return "Check the bar graph scale first, read the exact height of each named bar, then add or subtract carefully."
+		}
 		if strings.HasPrefix(lowQ, "make a line plot (") {
 			expCounts, expOK := g4ParseLinePlotCounts(expected)
 			userCounts, userOK := g4ParseLinePlotCounts(trimmedAns)

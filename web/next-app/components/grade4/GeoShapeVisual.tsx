@@ -30,6 +30,8 @@ type GeoFigure =
   | { kind: 'right_isosceles' }
   | { kind: 'kite' }
   | { kind: 'letter'; ch: string }
+  | { kind: 'l_shape'; topW: number; leftH: number; botW: number; rightH: number }
+  | { kind: 'compare_rects'; labelA: string; l1: number; w1: number; labelB: string; l2: number; w2: number; unit: string }
 
 function parseAcuteAngle(stem: string): number | undefined {
   // Matches "angles of 60, 120, 60 and 120 degrees" or "angles of 55 and 125 degrees" or "angles 70 and 110 degrees"
@@ -425,6 +427,37 @@ function parseTriangleFigure(question: string): GeoFigure | null {
   return null
 }
 
+function parseAreaFigure(question: string): GeoFigure | null {
+  const stem = question.split(/\n/)[0] || question
+  const lM = stem.match(
+    /top width of (\d+) feet, a left height of (\d+) feet, a bottom width of (\d+) feet and a right height of (\d+) feet/i,
+  )
+  if (lM) {
+    const topW = Number(lM[1])
+    const leftH = Number(lM[2])
+    const botW = Number(lM[3])
+    const rightH = Number(lM[4])
+    if (topW > 0 && leftH > rightH && rightH > 0 && botW > topW) {
+      return { kind: 'l_shape', topW, leftH, botW, rightH }
+    }
+  }
+  const cmpM = stem.match(
+    /(Garden|Patio) A is (\d+)\s*(m|ft) by (\d+)\s*(?:m|ft) and (?:Garden|Patio) B is (\d+)\s*(?:m|ft) by (\d+)\s*(?:m|ft)/i,
+  )
+  if (cmpM) {
+    const kindWord = cmpM[1]
+    const l1 = Number(cmpM[2])
+    const unit = cmpM[3]
+    const w1 = Number(cmpM[4])
+    const l2 = Number(cmpM[5])
+    const w2 = Number(cmpM[6])
+    if (l1 > 0 && w1 > 0 && l2 > 0 && w2 > 0) {
+      return { kind: 'compare_rects', labelA: `${kindWord} A`, l1, w1, labelB: `${kindWord} B`, l2, w2, unit }
+    }
+  }
+  return null
+}
+
 function parseAngleFigure(question: string): GeoFigure | null {
   const stem = question.split(/\n/)[0] || question
   const low = stem.toLowerCase()
@@ -515,7 +548,9 @@ export default function GeoShapeVisual({
         ? parseTriangleFigure(question)
         : conceptId === 'geo.basic.angles'
           ? parseAngleFigure(question)
-          : null
+          : conceptId === 'geo.quad.area'
+            ? parseAreaFigure(question)
+            : null
   if (!figure) return null
 
   const fill = 'rgba(96, 165, 250, 0.18)'
@@ -890,6 +925,65 @@ export default function GeoShapeVisual({
       shapeEl = renderBlockLetter(figure.ch)
       ariaLabel = `Block capital letter ${figure.ch}`
       break
+    case 'l_shape': {
+      const maxW = 166
+      const maxH = 104
+      const scale = Math.min(maxW / figure.botW, maxH / figure.leftH)
+      const pw = figure.botW * scale
+      const ph = figure.leftH * scale
+      const tw = figure.topW * scale
+      const rh = figure.rightH * scale
+      const x0 = 140 - pw / 2
+      const y0 = 90 - ph / 2
+      const stepY = y0 + (ph - rh)
+      const pts = [
+        `${x0.toFixed(1)},${y0.toFixed(1)}`,
+        `${(x0 + tw).toFixed(1)},${y0.toFixed(1)}`,
+        `${(x0 + tw).toFixed(1)},${stepY.toFixed(1)}`,
+        `${(x0 + pw).toFixed(1)},${stepY.toFixed(1)}`,
+        `${(x0 + pw).toFixed(1)},${(y0 + ph).toFixed(1)}`,
+        `${x0.toFixed(1)},${(y0 + ph).toFixed(1)}`,
+      ].join(' ')
+      shapeEl = (
+        <g>
+          <polygon points={pts} fill={fill} stroke={stroke} strokeWidth={2.8} strokeLinejoin="miter" />
+          <path d={`M ${x0} ${y0 + ph - 10} L ${x0 + 10} ${y0 + ph - 10} L ${x0 + 10} ${y0 + ph}`} fill="none" stroke={mark} strokeWidth={1.6} />
+          <text x={x0 + tw / 2} y={y0 - 8} textAnchor="middle" fill="#fff9ec" fontSize="11" fontWeight="700" fontFamily="ui-monospace, monospace">{`${figure.topW} ft`}</text>
+          <text x={x0 - 8} y={y0 + ph / 2 + 4} textAnchor="end" fill="#fff9ec" fontSize="11" fontWeight="700" fontFamily="ui-monospace, monospace">{`${figure.leftH} ft`}</text>
+          <text x={x0 + pw / 2} y={y0 + ph + 16} textAnchor="middle" fill="#fff9ec" fontSize="11" fontWeight="700" fontFamily="ui-monospace, monospace">{`${figure.botW} ft`}</text>
+          <text x={x0 + pw + 8} y={stepY + rh / 2 + 4} textAnchor="start" fill="#fff9ec" fontSize="11" fontWeight="700" fontFamily="ui-monospace, monospace">{`${figure.rightH} ft`}</text>
+        </g>
+      )
+      ariaLabel = `L-shaped figure with top width ${figure.topW} feet, left height ${figure.leftH} feet, bottom width ${figure.botW} feet and right height ${figure.rightH} feet`
+      break
+    }
+    case 'compare_rects': {
+      const maxDim = Math.max(figure.l1, figure.w1, figure.l2, figure.w2)
+      const scale = Math.min(66 / maxDim, 64 / Math.max(figure.w1, figure.w2))
+      const rw1 = figure.l1 * scale
+      const rh1 = figure.w1 * scale
+      const rw2 = figure.l2 * scale
+      const rh2 = figure.w2 * scale
+      const x1 = 80 - rw1 / 2
+      const y1 = 96 - rh1 / 2
+      const x2 = 200 - rw2 / 2
+      const y2 = 96 - rh2 / 2
+      shapeEl = (
+        <g>
+          <text x="80" y="24" textAnchor="middle" fill={mark} fontSize="11" fontWeight="700" fontFamily="ui-monospace, monospace">{figure.labelA}</text>
+          <rect x={x1} y={y1} width={rw1} height={rh1} fill={fill} stroke={stroke} strokeWidth={2.5} />
+          <text x={80} y={y1 + rh1 + 15} textAnchor="middle" fill="#fff9ec" fontSize="10.5" fontWeight="700" fontFamily="ui-monospace, monospace">{`${figure.l1} ${figure.unit}`}</text>
+          <text x={x1 - 5} y={y1 + rh1 / 2 + 4} textAnchor="end" fill="#fff9ec" fontSize="10.5" fontWeight="700" fontFamily="ui-monospace, monospace">{`${figure.w1} ${figure.unit}`}</text>
+
+          <text x="200" y="24" textAnchor="middle" fill="#7ee7c4" fontSize="11" fontWeight="700" fontFamily="ui-monospace, monospace">{figure.labelB}</text>
+          <rect x={x2} y={y2} width={rw2} height={rh2} fill="rgba(126, 231, 196, 0.16)" stroke="#7ee7c4" strokeWidth={2.5} />
+          <text x={200} y={y2 + rh2 + 15} textAnchor="middle" fill="#fff9ec" fontSize="10.5" fontWeight="700" fontFamily="ui-monospace, monospace">{`${figure.l2} ${figure.unit}`}</text>
+          <text x={x2 + rw2 + 5} y={y2 + rh2 / 2 + 4} textAnchor="start" fill="#fff9ec" fontSize="10.5" fontWeight="700" fontFamily="ui-monospace, monospace">{`${figure.w2} ${figure.unit}`}</text>
+        </g>
+      )
+      ariaLabel = `Two rectangles side by side: ${figure.labelA} measuring ${figure.l1} by ${figure.w1} ${figure.unit} and ${figure.labelB} measuring ${figure.l2} by ${figure.w2} ${figure.unit}`
+      break
+    }
   }
 
   return (

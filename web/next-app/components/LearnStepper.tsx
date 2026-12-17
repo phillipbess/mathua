@@ -1527,11 +1527,13 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
                 : isDivRemainder
                   ? 'Write the quotient, the letter R and the remainder.'
                   : family && conceptId === 'frac.ops.compare'
-                    ? 'Tap < or > or type the symbol.'
+                    ? (/<,\s*=\s*or\s*>/i.test(qe.q.question) ? 'Tap <, = or > or type the symbol.' : 'Tap < or > or type the symbol.')
                     : family && conceptId === 'arith.dec.add'
                       ? 'Write your answer as a fraction.'
                       : family && conceptId === 'stat.data.line_plot'
-                        ? 'Enter a whole number for mark counts, or a fraction or mixed number for lengths.'
+                        ? (/^Scaled bar graph \(/i.test(qe.q.question)
+                          ? 'Read the scaled bar graph and enter one whole number.'
+                          : 'Enter a whole number for mark counts, or a fraction or mixed number for lengths.')
                         : family && conceptId === 'frac.mixed.add'
                           ? 'Write an exact whole as a whole number; otherwise write a mixed number.'
                           : family && conceptId === 'frac.mixed.sub'

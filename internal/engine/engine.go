@@ -1018,6 +1018,13 @@ func (e *Engine) NextReviewQuestion(sessionID, studentID string) (*Question, err
 	attemptID := newAttemptID()
 	seedBase := hashSeed(studentID + "|" + next.Concept.ID + "|" + attemptID)
 	ctx := generator.GeneratorContext{Difficulty: difficulty, Seed: seedBase}
+	if e.grade4 && next.Concept.ID == "frac.ops.compare" {
+		kp := int(seedBase & 1)
+		if kp < 0 {
+			kp = -kp
+		}
+		ctx.KPOrdinal = 1 + kp
+	}
 	familyCheck := e.grade4 && quiz.UsesProductEvidence(next.Concept)
 	var prob generator.Problem
 	if familyCheck {
@@ -1865,8 +1872,7 @@ func (e *Engine) SubmitAnswer(sessionID, studentID, attemptID, answer string, el
 		At:            effortNow,
 	}, 0)
 	effortApplied := effortAssess.apply(e)
-	xpAdjustment, xpNote, xpReasonCode := noteForApplied(effortAssess.decision, effortApplied)
-	xpSource := string(effortAssess.decision.Source)
+	xpAdjustment, xpNote, xpReasonCode, xpSource := e.studentNoteForApplied(effortAssess.decision, effortApplied, gr.Correct)
 
 	e.mu.Lock()
 	// Re-acquire to update session counters and clear the answered question.
@@ -2368,8 +2374,7 @@ func (e *Engine) submitAnswerWithTask(studentID, conceptID, answer, expected str
 		At:            effortNow,
 	}, 0)
 	effortApplied := effortAssess.apply(e)
-	xpAdjustment, xpNote, xpReasonCode := noteForApplied(effortAssess.decision, effortApplied)
-	xpSource := string(effortAssess.decision.Source)
+	xpAdjustment, xpNote, xpReasonCode, xpSource := e.studentNoteForApplied(effortAssess.decision, effortApplied, gr.Correct)
 	var resKPOrdinal int
 	var resKPAdvanced bool
 	if sm := e.GetKPState(studentID, conceptID); sm != nil {
@@ -2528,8 +2533,7 @@ func (e *Engine) commitStudyAnswer(studentID, conceptID, submissionID, answer st
 		adjustmentReason = effortAssess.decision.LedgerReason()
 		adjustmentEventKey = "accountability:" + effortAssess.signal.TaskKind + ":" + effortAssess.signal.TaskID
 	}
-	xpAdjustment, xpNote, xpReasonCode := noteForApplied(effortAssess.decision, effortAssess.decision.Amount)
-	xpSource := string(effortAssess.decision.Source)
+	xpAdjustment, xpNote, xpReasonCode, xpSource := e.studentNoteForApplied(effortAssess.decision, effortAssess.decision.Amount, gr.Correct)
 
 	res := &AnswerResult{
 		Correct:        gr.Correct,
@@ -2554,11 +2558,11 @@ func (e *Engine) commitStudyAnswer(studentID, conceptID, submissionID, answer st
 	var responseJSONForAdjustment func(applied int) string
 	if effortAssess.enabled {
 		responseJSONForAdjustment = func(applied int) string {
-			xpAdjustment, xpNote, xpReasonCode := noteForApplied(effortAssess.decision, applied)
+			xpAdjustment, xpNote, xpReasonCode, xpSource := e.studentNoteForApplied(effortAssess.decision, applied, gr.Correct)
 			res.XPAdjustment = xpAdjustment
 			res.XPNote = xpNote
 			res.XPReasonCode = xpReasonCode
-			res.XPSource = string(effortAssess.decision.Source)
+			res.XPSource = xpSource
 			return studyAnswerResponseJSON(res)
 		}
 	}
@@ -2594,8 +2598,7 @@ func (e *Engine) commitStudyAnswer(studentID, conceptID, submissionID, answer st
 	e.publishKPState(kpUpdate)
 	if effortAssess.enabled {
 		applied := outcome.AppliedAdjustment
-		res.XPAdjustment, res.XPNote, res.XPReasonCode = noteForApplied(effortAssess.decision, applied)
-		res.XPSource = string(effortAssess.decision.Source)
+		res.XPAdjustment, res.XPNote, res.XPReasonCode, res.XPSource = e.studentNoteForApplied(effortAssess.decision, applied, gr.Correct)
 		if outcome.Replayed {
 			e.accountabilityStats.recordReplayPrevented()
 		} else {

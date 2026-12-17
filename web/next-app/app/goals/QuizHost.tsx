@@ -1004,9 +1004,9 @@ export default function QuizHost({ lesson, resume = false }: { lesson?: 'lantern
             />
           )}
           <ChoiceOptions question={quizQuestion} value={quizAnswerInput} onPick={handleRoutineAnswerChange} disabled={loading || Boolean(quizLastResult)} surface={familyActive ? 'paper' : 'default'} />
-          {familyActive && !practice && !quizLastResult && quizConceptId.current === 'frac.ops.compare' && (
+          {familyActive && !practice && !quizLastResult && parseChoices(quizQuestion) === null && quizConceptId.current === 'frac.ops.compare' && (
             <div className="mb-3 flex justify-center gap-3" role="group" aria-label="Choose comparison symbol" data-testid="quiz-compare-buttons">
-              {(['<', '>'] as const).map(sym => {
+              {(['<', '=', '>'] as const).map(sym => {
                 const active = quizAnswerInput.trim() === sym
                 return (
                   <button
@@ -1148,7 +1148,7 @@ export default function QuizHost({ lesson, resume = false }: { lesson?: 'lantern
               </div>
               <div className={familyActive ? checkStyles.utilityRow : 'mt-2 flex items-center justify-between gap-2'}>
                 <p className={familyActive ? checkStyles.hintText : 'font-mono text-[11px] text-mathua-muted'}>
-                  {product ? (practice ? 'Enter the total number of lights.' : 'Enter a number.') : familyActive && quizHasChoices ? 'Tap an option or type its letter.' : quizIsSlice2Interactive && quizCID === 'stat.data.line_plot' ? 'Tap tick columns to place one X for each measurement, then press Check Answer.' : quizIsSlice2Interactive && quizCID === 'geo.basic.angle_measure' ? 'Align the yellow ray with the requested degree mark on the protractor, then press Check Answer.' : quizIsDivRemainder ? 'Write the quotient, the letter R and the remainder.' : familyActive && quizCID === 'frac.ops.compare' ? 'Tap < or > or type the symbol.' : familyActive && quizCID === 'arith.dec.add' ? 'Write your answer as a fraction.' : familyActive && quizCID === 'stat.data.line_plot' ? 'Enter a whole number for mark counts, or a fraction or mixed number for lengths.' : familyActive && quizCID === 'frac.mixed.add' ? 'Write an exact whole as a whole number; otherwise write a mixed number.' : familyActive && quizCID === 'frac.mixed.sub' ? 'Write an exact whole as a whole number. Otherwise use a proper fraction below 1 or a mixed number above 1.' : familyWholeNumber ? 'Enter one whole number.' : answerFormat.hint}
+                  {product ? (practice ? 'Enter the total number of lights.' : 'Enter a number.') : familyActive && quizHasChoices ? 'Tap an option or type its letter.' : quizIsSlice2Interactive && quizCID === 'stat.data.line_plot' ? 'Tap tick columns to place one X for each measurement, then press Check Answer.' : quizIsSlice2Interactive && quizCID === 'geo.basic.angle_measure' ? 'Align the yellow ray with the requested degree mark on the protractor, then press Check Answer.' : quizIsDivRemainder ? 'Write the quotient, the letter R and the remainder.' : familyActive && quizCID === 'frac.ops.compare' ? (/<,\s*=\s*or\s*>/i.test(quizQuestion) ? 'Tap <, = or > or type the symbol.' : 'Tap < or > or type the symbol.') : familyActive && quizCID === 'arith.dec.add' ? 'Write your answer as a fraction.' : familyActive && quizCID === 'stat.data.line_plot' ? (/^Scaled bar graph \(/i.test(quizQuestion) ? 'Read the scaled bar graph and enter one whole number.' : 'Enter a whole number for mark counts, or a fraction or mixed number for lengths.') : familyActive && quizCID === 'frac.mixed.add' ? 'Write an exact whole as a whole number; otherwise write a mixed number.' : familyActive && quizCID === 'frac.mixed.sub' ? 'Write an exact whole as a whole number. Otherwise use a proper fraction below 1 or a mixed number above 1.' : familyWholeNumber ? 'Enter one whole number.' : answerFormat.hint}
                 </p>
                 {!practice && (
                   <button

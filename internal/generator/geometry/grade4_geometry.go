@@ -1352,16 +1352,18 @@ func grade4QuadPerimProblem(diff float64) generator.Problem {
 	}
 }
 
-// grade4QuadAreaProblem serves Grade 4 (4.MD.3) rectangle and square area
-// problems split by KP: KP 1 stays strictly on direct area (length x width and
-// s x s), KP 2 stays strictly on missing width (area / length) and KP 0 mixes both.
+// grade4QuadAreaProblem serves Grade 4 (NC.4.MD.3) rectangle, square,
+// rectilinear L-shape and fixed-perimeter/fixed-area problems split by KP:
+// KP 1 stays strictly on direct area (length x width and s x s), KP 2 covers
+// missing side, rectilinear L-shape area and fixed-perimeter/fixed-area
+// contrasts and KP 0 mixes all five branches.
 func grade4QuadAreaProblem(kp int, diff float64) generator.Problem {
-	branch := rand.Intn(3)
+	branch := rand.Intn(5)
 	switch kp {
 	case 1:
 		branch = rand.Intn(2) // KP 1: direct rectangle or square area only.
 	case 2:
-		branch = 2 // KP 2: missing side from area and length only.
+		branch = 2 + rand.Intn(3) // KP 2: missing side, rectilinear L-shape, fixed-P/A contrast.
 	}
 	var p generator.Problem
 	switch branch {
@@ -1401,7 +1403,7 @@ func grade4QuadAreaProblem(kp int, diff float64) generator.Problem {
 				"shape": "square", "base": strconv.Itoa(s), "height": strconv.Itoa(s), "area": strconv.Itoa(area),
 			},
 		}
-	default:
+	case 2:
 		// Missing width from area and length (4.MD.3), keeping l > w and excluding worked A=56, L=8.
 		l := 5 + rand.Intn(8) // 5..12
 		w := 3 + rand.Intn(7) // 3..9
@@ -1422,6 +1424,116 @@ func grade4QuadAreaProblem(kp int, diff float64) generator.Problem {
 			Facts: map[string]string{
 				"shape": "rectangle", "base": strconv.Itoa(l), "height": strconv.Itoa(w), "area": strconv.Itoa(area),
 			},
+		}
+	case 3:
+		// Rectilinear L-shape area (NC.4.MD.3): decompose into two non-overlapping rectangles.
+		// Exclude worked example (top=4, left=7, bottom=9, right=3).
+		var topW, wingW, rightH, stepH, leftH, botW int
+		for {
+			topW = 3 + rand.Intn(5)  // 3..7
+			wingW = 3 + rand.Intn(5) // 3..7
+			rightH = 2 + rand.Intn(4) // 2..5
+			stepH = 2 + rand.Intn(4)  // 2..5
+			leftH = rightH + stepH
+			botW = topW + wingW
+			if leftH <= 10 && botW <= 13 && !(topW == 4 && leftH == 7 && botW == 9 && rightH == 3) {
+				break
+			}
+		}
+		leftArea := topW * leftH
+		rightArea := wingW * rightH
+		area := leftArea + rightArea
+		p = generator.Problem{
+			Question:    fmt.Sprintf("An L-shaped patio has a top width of %d feet, a left height of %d feet, a bottom width of %d feet and a right height of %d feet (all corners are right angles). What is its total area, in square feet?", topW, leftH, botW, rightH),
+			Answer:      strconv.Itoa(area),
+			Explanation: fmt.Sprintf("Split the L-shape into two rectangles: a left rectangle (%d x %d = %d sq ft) and a right wing of width %d - %d = %d ft and height %d ft (%d x %d = %d sq ft). Add them: %d + %d = %d square feet.", topW, leftH, leftArea, botW, topW, wingW, rightH, wingW, rightH, rightArea, leftArea, rightArea, area),
+			Facts: map[string]string{
+				"shape": "l_shape", "top_w": strconv.Itoa(topW), "left_h": strconv.Itoa(leftH),
+				"bot_w": strconv.Itoa(botW), "right_h": strconv.Itoa(rightH), "area": strconv.Itoa(area),
+			},
+		}
+	default:
+		// Fixed-perimeter/varying-area (50%) and fixed-area/varying-perimeter (50%) contrasts (NC.4.MD.3).
+		if rand.Intn(2) == 0 {
+			// Fixed perimeter (exclude halfP=8 which is worked 4x4 vs 6x2).
+			halfPs := []int{10, 11, 12, 13, 14, 15, 16}
+			halfP := halfPs[rand.Intn(len(halfPs))]
+			var pairs [][2]int
+			for w := 2; w <= halfP/2; w++ {
+				l := halfP - w
+				pairs = append(pairs, [2]int{l, w})
+			}
+			rand.Shuffle(len(pairs), func(i, j int) { pairs[i], pairs[j] = pairs[j], pairs[i] })
+			a, b := pairs[0], pairs[1]
+			areaA, areaB := a[0]*a[1], b[0]*b[1]
+			diffArea := areaA - areaB
+			if diffArea < 0 {
+				diffArea = -diffArea
+			}
+			bigArea, smallArea := areaA, areaB
+			if bigArea < smallArea {
+				bigArea, smallArea = smallArea, bigArea
+			}
+			perim := 2 * halfP
+			p = generator.Problem{
+				Question:    fmt.Sprintf("Two rectangular gardens both have a perimeter of %d meters. Garden A is %d m by %d m and Garden B is %d m by %d m. How many more square meters does the larger garden cover?", perim, a[0], a[1], b[0], b[1]),
+				Answer:      strconv.Itoa(diffArea),
+				Explanation: fmt.Sprintf("Same perimeter does not mean same area: Garden A covers %d x %d = %d sq m and Garden B covers %d x %d = %d sq m. Subtract: %d - %d = %d more square meters.", a[0], a[1], areaA, b[0], b[1], areaB, bigArea, smallArea, diffArea),
+				Facts: map[string]string{
+					"shape": "fixed_perimeter", "perimeter": strconv.Itoa(perim),
+					"l1": strconv.Itoa(a[0]), "w1": strconv.Itoa(a[1]),
+					"l2": strconv.Itoa(b[0]), "w2": strconv.Itoa(b[1]),
+					"diff": strconv.Itoa(diffArea),
+				},
+			}
+		} else {
+			// Fixed area, different perimeters (exclude worked A=24 with 6x4 vs 8x3).
+			type fixedAreaSpec struct {
+				area int
+				p1   [2]int
+				p2   [2]int
+			}
+			specs := []fixedAreaSpec{
+				{12, [2]int{4, 3}, [2]int{6, 2}},
+				{16, [2]int{4, 4}, [2]int{8, 2}},
+				{18, [2]int{6, 3}, [2]int{9, 2}},
+				{20, [2]int{5, 4}, [2]int{10, 2}},
+				{24, [2]int{6, 4}, [2]int{12, 2}},
+				{24, [2]int{8, 3}, [2]int{12, 2}},
+				{30, [2]int{6, 5}, [2]int{10, 3}},
+				{30, [2]int{6, 5}, [2]int{15, 2}},
+				{32, [2]int{8, 4}, [2]int{16, 2}},
+				{36, [2]int{6, 6}, [2]int{9, 4}},
+				{36, [2]int{6, 6}, [2]int{12, 3}},
+				{36, [2]int{9, 4}, [2]int{12, 3}},
+				{40, [2]int{8, 5}, [2]int{10, 4}},
+				{40, [2]int{8, 5}, [2]int{20, 2}},
+				{48, [2]int{8, 6}, [2]int{12, 4}},
+				{48, [2]int{8, 6}, [2]int{16, 3}},
+			}
+			sp := specs[rand.Intn(len(specs))]
+			a, b := sp.p1, sp.p2
+			if rand.Intn(2) == 0 {
+				a, b = b, a
+			}
+			perimA := 2 * (a[0] + a[1])
+			perimB := 2 * (b[0] + b[1])
+			bigP, smallP := perimA, perimB
+			if bigP < smallP {
+				bigP, smallP = smallP, bigP
+			}
+			diffP := bigP - smallP
+			p = generator.Problem{
+				Question:    fmt.Sprintf("Two rectangular patios both have an area of %d square feet. Patio A is %d ft by %d ft and Patio B is %d ft by %d ft. How many more feet of perimeter does the longer-border patio have?", sp.area, a[0], a[1], b[0], b[1]),
+				Answer:      strconv.Itoa(diffP),
+				Explanation: fmt.Sprintf("Same area does not mean same perimeter: Patio A has perimeter 2 x (%d + %d) = %d ft and Patio B has perimeter 2 x (%d + %d) = %d ft. Subtract: %d - %d = %d more feet.", a[0], a[1], perimA, b[0], b[1], perimB, bigP, smallP, diffP),
+				Facts: map[string]string{
+					"shape": "fixed_area", "area": strconv.Itoa(sp.area),
+					"l1": strconv.Itoa(a[0]), "w1": strconv.Itoa(a[1]),
+					"l2": strconv.Itoa(b[0]), "w2": strconv.Itoa(b[1]),
+					"diff": strconv.Itoa(diffP),
+				},
+			}
 		}
 	}
 	p.KPOrdinal = kp

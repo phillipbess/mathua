@@ -1708,6 +1708,32 @@ func vc2x2PureSolve(conceptID, rawQuestion string) (string, bool) {
 	if conceptID == "geo.quad.area" {
 		nums := vcNativeDigitsRe.FindAllString(low, -1)
 		switch {
+		case strings.Contains(low, "l-shaped") && len(nums) >= 4:
+			topW, _ := strconv.Atoi(nums[0])
+			leftH, _ := strconv.Atoi(nums[1])
+			botW, _ := strconv.Atoi(nums[2])
+			rightH, _ := strconv.Atoi(nums[3])
+			return strconv.Itoa(topW*leftH + (botW-topW)*rightH), true
+		case strings.Contains(low, "both have a perimeter of") && len(nums) >= 5:
+			l1, _ := strconv.Atoi(nums[1])
+			w1, _ := strconv.Atoi(nums[2])
+			l2, _ := strconv.Atoi(nums[3])
+			w2, _ := strconv.Atoi(nums[4])
+			d := l1*w1 - l2*w2
+			if d < 0 {
+				d = -d
+			}
+			return strconv.Itoa(d), true
+		case strings.Contains(low, "both have an area of") && len(nums) >= 5:
+			l1, _ := strconv.Atoi(nums[1])
+			w1, _ := strconv.Atoi(nums[2])
+			l2, _ := strconv.Atoi(nums[3])
+			w2, _ := strconv.Atoi(nums[4])
+			d := 2*(l1+w1) - 2*(l2+w2)
+			if d < 0 {
+				d = -d
+			}
+			return strconv.Itoa(d), true
 		case strings.Contains(low, "square") && strings.Contains(low, "side length") && len(nums) >= 1:
 			s, _ := strconv.Atoi(nums[0])
 			return strconv.Itoa(s * s), true
@@ -2117,7 +2143,61 @@ func vc2x2PureSolve(conceptID, rawQuestion string) (string, bool) {
 		return ans, true
 	}
 
-	// Fraction comparison ("Compare: \frac{a}{b} \_\_ \frac{c}{d} (enter > or <)").
+	// Fraction comparison KP 2 MC: valid reasoning & whole-size dependence.
+	if conceptID == "frac.ops.compare" && vcNativeOptionRe.MatchString(q) {
+		stem := strings.SplitN(low, "\n", 2)[0]
+		opts := vcNativeOptionRe.FindAllStringSubmatch(q, -1)
+		if strings.Contains(stem, "not given") || strings.Contains(stem, "unknown") || strings.Contains(stem, "neither ") {
+			for _, om := range opts {
+				if strings.Contains(strings.ToLower(om[2]), "cannot tell") {
+					return strings.TrimSpace(om[2]), true
+				}
+			}
+		}
+		if strings.Contains(stem, "valid reason comparing") {
+			for _, om := range opts {
+				ol := strings.ToLower(om[2])
+				if strings.Contains(ol, "both fractions equal 1/2") ||
+					strings.Contains(ol, "multiplying ") ||
+					strings.Contains(ol, "is under 1/2 and") ||
+					strings.Contains(ol, "is over 1/2 and") ||
+					strings.Contains(ol, "which is over ") ||
+					(strings.Contains(ol, "both take ") && (strings.Contains(ol, "are smaller") || strings.Contains(ol, "are larger"))) {
+					return strings.TrimSpace(om[2]), true
+				}
+			}
+		}
+		// Known different wholes: "<NameA> ... n1/d1 of a(n) W1-... and <NameB> ... n2/d2 of a(n) W2-..."
+		wsRe := regexp.MustCompile(`^([a-z]+)\b.*?(\d+)/(\d+) of an? (\d+)-.*? and ([a-z]+)\b.*?(\d+)/(\d+) of an? (\d+)-`)
+		if wm := wsRe.FindStringSubmatch(stem); wm != nil {
+			nameA := wm[1]
+			n1, _ := strconv.Atoi(wm[2])
+			d1, _ := strconv.Atoi(wm[3])
+			w1, _ := strconv.Atoi(wm[4])
+			nameB := wm[5]
+			n2, _ := strconv.Atoi(wm[6])
+			d2, _ := strconv.Atoi(wm[7])
+			w2, _ := strconv.Atoi(wm[8])
+			if d1 > 0 && d2 > 0 {
+				aAmt := (n1 * w1) / d1
+				bAmt := (n2 * w2) / d2
+				for _, om := range opts {
+					ol := strings.ToLower(om[2])
+					if aAmt > bAmt && strings.HasPrefix(ol, nameA+" ") {
+						return strings.TrimSpace(om[2]), true
+					}
+					if bAmt > aAmt && strings.HasPrefix(ol, nameB+" ") {
+						return strings.TrimSpace(om[2]), true
+					}
+					if aAmt == bAmt && strings.Contains(ol, "both amounts are equal") {
+						return strings.TrimSpace(om[2]), true
+					}
+				}
+			}
+		}
+	}
+
+	// Fraction comparison ("Compare: \frac{a}{b} \_\_ \frac{c}{d} (enter <, = or >)").
 	if m := vc2x2FracPairRe.FindStringSubmatch(q); m != nil {
 		an, e1 := strconv.Atoi(m[1])
 		ad, e2 := strconv.Atoi(m[2])
@@ -2447,6 +2527,10 @@ type vc2x2LearnerMetrics struct {
 	FirstIndItem                  int            `json:"first_ind_item"`
 	RepeatAfterPerfectFriction    int            `json:"repeat_after_perfect_friction"`
 	ConsecutiveRepeatAfterPerfect int            `json:"consecutive_repeat_after_perfect"`
+	FrictionSameDay               int            `json:"friction_same_day"`
+	FrictionSpacedDays            int            `json:"friction_spaced_days"`
+	FrictionAlreadyMastered       int            `json:"friction_already_mastered"`
+	FrictionBuildingMastery       int            `json:"friction_building_mastery"`
 	RepeatedConcepts              map[string]int `json:"repeat_after_perfect_by_concept"`
 	WeaknessErrorCounts           map[string]int `json:"weakness_error_counts,omitempty"`
 	KnownMaterialItems            int            `json:"known_material_items"`
@@ -2572,10 +2656,15 @@ func runVC2x2Experiment(t *testing.T, cfg vc2x2Config, outDir string) vc2x2Exper
 	firstIndItem := make([]int, len(specs))
 	repeatedAfterPerfect := make([]int, len(specs))
 	consecutiveRepeatAfterPerfect := make([]int, len(specs))
+	frictionSameDay := make([]int, len(specs))
+	frictionSpacedDays := make([]int, len(specs))
+	frictionAlreadyMastered := make([]int, len(specs))
+	frictionBuildingMastery := make([]int, len(specs))
 	lastTaskKind := make([]string, len(specs))
 	lastTaskCID := make([]string, len(specs))
 	repeatedByConcept := make([]map[string]int, len(specs))
 	lastSittingPerfect := make([]map[string]bool, len(specs))
+	lastSittingDay := make([]map[string]int, len(specs))
 	knownMaterialItems := make([]int, len(specs))
 	instructedConcepts := make([]map[string]bool, len(specs))
 	unseenCorrectAfterInst := make([]int, len(specs))
@@ -2592,6 +2681,7 @@ func runVC2x2Experiment(t *testing.T, cfg vc2x2Config, outDir string) vc2x2Exper
 	for i := range specs {
 		repeatedByConcept[i] = map[string]int{}
 		lastSittingPerfect[i] = map[string]bool{}
+		lastSittingDay[i] = map[string]int{}
 		instructedConcepts[i] = map[string]bool{}
 		targetSkillUnseenInd[i] = map[string]int{}
 		for wc := range specs[i].weaknesses {
@@ -2954,10 +3044,21 @@ func runVC2x2Experiment(t *testing.T, cfg vc2x2Config, outDir string) vc2x2Exper
 				if lastSittingPerfect[idx][productConcept] {
 					repeatedAfterPerfect[idx]++
 					repeatedByConcept[idx][productConcept]++
+					if lastSittingDay[idx][productConcept] == day {
+						frictionSameDay[idx]++
+					} else {
+						frictionSpacedDays[idx]++
+					}
+					if p, err := h.db.GetProgress(st.ID, productConcept); err == nil && p != nil && p.Status == "mastered" {
+						frictionAlreadyMastered[idx]++
+					} else {
+						frictionBuildingMastery[idx]++
+					}
 					if (lastTaskKind[idx] == "learn" || lastTaskKind[idx] == "practice") && lastTaskCID[idx] == productConcept {
 						consecutiveRepeatAfterPerfect[idx]++
 					}
 				}
+				lastSittingDay[idx][productConcept] = day
 				lastTaskKind[idx] = nextKind
 				lastTaskCID[idx] = productConcept
 				sittingHadMiss := false
@@ -3087,10 +3188,21 @@ func runVC2x2Experiment(t *testing.T, cfg vc2x2Config, outDir string) vc2x2Exper
 				if lastSittingPerfect[idx][nextCID] {
 					repeatedAfterPerfect[idx]++
 					repeatedByConcept[idx][nextCID]++
+					if lastSittingDay[idx][nextCID] == day {
+						frictionSameDay[idx]++
+					} else {
+						frictionSpacedDays[idx]++
+					}
+					if p, err := h.db.GetProgress(st.ID, nextCID); err == nil && p != nil && p.Status == "mastered" {
+						frictionAlreadyMastered[idx]++
+					} else {
+						frictionBuildingMastery[idx]++
+					}
 					if (lastTaskKind[idx] == "learn" || lastTaskKind[idx] == "practice") && lastTaskCID[idx] == nextCID {
 						consecutiveRepeatAfterPerfect[idx]++
 					}
 				}
+				lastSittingDay[idx][nextCID] = day
 				lastTaskKind[idx] = nextKind
 				lastTaskCID[idx] = nextCID
 				c, kpBody, _ := vcHTTP(t, h.mux, st.Token, http.MethodGet, "/api/lessons/"+url.PathEscape(nextCID)+"/kp", "")
@@ -3393,6 +3505,10 @@ func runVC2x2Experiment(t *testing.T, cfg vc2x2Config, outDir string) vc2x2Exper
 			FirstIndItem:                  firstIndItem[idx],
 			RepeatAfterPerfectFriction:    repeatedAfterPerfect[idx],
 			ConsecutiveRepeatAfterPerfect: consecutiveRepeatAfterPerfect[idx],
+			FrictionSameDay:               frictionSameDay[idx],
+			FrictionSpacedDays:            frictionSpacedDays[idx],
+			FrictionAlreadyMastered:       frictionAlreadyMastered[idx],
+			FrictionBuildingMastery:       frictionBuildingMastery[idx],
 			RepeatedConcepts:              repeatedByConcept[idx],
 			WeaknessErrorCounts:           missCounts[idx],
 			KnownMaterialItems:            knownMaterialItems[idx],
@@ -3582,12 +3698,13 @@ func TestGrade4VirtualClassroomMonth1Certification(t *testing.T) {
 		if len(m.SubByDay) > 0 {
 			day1 = m.SubByDay[0]
 		}
-		t.Logf("  %s %s | incomplete=%v diag=%d day1=%d first=%s known=%d xp=%d mastered=%d lessons=%d(postHol=%d) quizzes=%d reviews=%d(postHol=%d) indAll=%d unseenOK=%d repeatPrompt=%d slips=%d friction100=%d(consec=%d) weakErr=%v targetInd=%v demoOrRet=%d retained=%d maxDueDays=%.1f unsup=%d",
+		t.Logf("  %s %s | incomplete=%v diag=%d day1=%d first=%s known=%d xp=%d mastered=%d lessons=%d(postHol=%d) quizzes=%d reviews=%d(postHol=%d) indAll=%d unseenOK=%d repeatPrompt=%d slips=%d friction100=%d(consec=%d sameDay=%d spaced=%d mastered=%d building=%d) weakErr=%v targetInd=%v demoOrRet=%d retained=%d maxDueDays=%.1f unsup=%d",
 			cfg.Code, m.Alias, m.Incomplete, m.DiagProbes, day1, m.FirstUsefulTask, m.KnownMaterialItems, m.EarnedXP, m.MasteredConceptsCount,
 			m.LessonsCompleted, m.PostHolidayLessonsCompleted, m.QuizzesCompleted,
 			m.ReviewsCompleted, m.PostHolidayReviewsCompleted,
 			m.IndependentChecks, m.UnseenCorrectIndChecks, m.RepeatedPromptIndChecks,
 			m.CarelessSlipsTriggered, m.RepeatAfterPerfectFriction, m.ConsecutiveRepeatAfterPerfect,
+			m.FrictionSameDay, m.FrictionSpacedDays, m.FrictionAlreadyMastered, m.FrictionBuildingMastery,
 			m.WeaknessErrorCounts, m.TargetSkillUnseenIndChecks,
 			m.DemonstratedOrRetainedCount, m.RetainedCount,
 			m.MaxReviewDueDays, m.UnsupportedCount)
@@ -3751,9 +3868,79 @@ func vc2x2FormatMixed(num, den int) string {
 }
 
 func vc2x2SolveLinePlot(q string) (string, bool) {
-	// Handle plot construction: "Make a line plot (... by 1/<den>) for these N measurements: a, b, ... . ..."
-	if buildM := regexp.MustCompile(`^Make a line plot \([^)]*by 1/(\d+)\) for these \d+ measurements:\s*([^.]+)\.`).FindStringSubmatch(q); buildM != nil {
-		den, _ := strconv.Atoi(buildM[1])
+	// Handle KP 4 survey numerical vs categorical MC questions.
+	if vcNativeOptionRe.MatchString(q) {
+		lowStem := strings.ToLower(strings.SplitN(q, "\n", 2)[0])
+		wantNum := strings.Contains(lowStem, "numerical data")
+		wantCat := strings.Contains(lowStem, "categorical data")
+		if wantNum || wantCat {
+			isNumericalOpt := func(s string) bool {
+				l := strings.ToLower(s)
+				for _, kw := range []string{
+					"number of", "minutes", "hours", "height in", "weight in", "distance in",
+					"jump-rope count", "temperature in", "page count", "cost in cents",
+					"ounces", "mass in grams", "length in ", "age in years", "ticket price",
+					"width in inches",
+				} {
+					if strings.Contains(l, kw) {
+						return true
+					}
+				}
+				return false
+			}
+			for _, om := range vcNativeOptionRe.FindAllStringSubmatch(q, -1) {
+				num := isNumericalOpt(om[2])
+				if (wantNum && num) || (wantCat && !num) {
+					return strings.TrimSpace(om[2]), true
+				}
+			}
+		}
+	}
+	// Handle KP 4 scaled bar graph prompts.
+	if bm := regexp.MustCompile(`^Scaled bar graph \([^)]+\):\s*([^.]+)\.\s*(.+)$`).FindStringSubmatch(q); bm != nil {
+		vals := map[string]int{}
+		total := 0
+		for _, part := range strings.Split(bm[1], "|") {
+			kv := strings.SplitN(part, ":", 2)
+			if len(kv) != 2 {
+				continue
+			}
+			k := strings.TrimSpace(kv[0])
+			v, err := strconv.Atoi(strings.TrimSpace(kv[1]))
+			if err == nil {
+				vals[k] = v
+				total += v
+			}
+		}
+		tail := bm[2]
+		if strings.Contains(strings.ToLower(tail), "in all?") {
+			return strconv.Itoa(total), true
+		}
+		if dm := regexp.MustCompile(`in ([^?]+?) than in ([^?]+)\?`).FindStringSubmatch(tail); dm != nil {
+			v1, ok1 := vals[strings.TrimSpace(dm[1])]
+			v2, ok2 := vals[strings.TrimSpace(dm[2])]
+			if ok1 && ok2 {
+				d := v1 - v2
+				if d < 0 {
+					d = -d
+				}
+				return strconv.Itoa(d), true
+			}
+		}
+		if cm := regexp.MustCompile(`in ([^?]+?) and ([^?]+?) combined\?`).FindStringSubmatch(tail); cm != nil {
+			v1, ok1 := vals[strings.TrimSpace(cm[1])]
+			v2, ok2 := vals[strings.TrimSpace(cm[2])]
+			if ok1 && ok2 {
+				return strconv.Itoa(v1 + v2), true
+			}
+		}
+	}
+	// Handle plot construction: "Make a line plot (... by 1/<den> or by 1) for these N measurements/survey observations: a, b, ... ."
+	if buildM := regexp.MustCompile(`^Make a line plot \([^)]*by (?:1/(\d+)|1)\) for these \d+ (?:measurements|survey observations):\s*([^.]+)\.`).FindStringSubmatch(q); buildM != nil {
+		den := 1
+		if buildM[1] != "" {
+			den, _ = strconv.Atoi(buildM[1])
+		}
 		counts := map[int]int{}
 		for _, tok := range strings.Split(buildM[2], ",") {
 			if v, ok := vc2x2ParseFracInDen(strings.TrimSpace(tok), den); ok {
