@@ -121,20 +121,39 @@ function sanitizePendingQuestion(q?: PracticeQuestion | null): PracticeQuestion 
   }
 }
 
-function readLocalLessonState(conceptId: string): Grade4LessonState | null {
+interface LocalGrade4LessonState extends Grade4LessonState {
+  local_dirty?: boolean
+}
+
+function toServerLessonState(state: Grade4LessonState): Grade4LessonState {
+  const pendingQuestion = sanitizePendingQuestion(state.pending_question)
+  const draft = pendingQuestion && typeof state.draft === 'string' ? state.draft.slice(0, 200) : ''
+  return {
+    concept_id: state.concept_id,
+    kp_index: state.kp_index,
+    consecutive: state.consecutive,
+    answered: state.answered,
+    correct: state.correct,
+    pending_question: pendingQuestion,
+    draft: draft || undefined,
+  }
+}
+
+function readLocalLessonState(conceptId: string): LocalGrade4LessonState | null {
   const key = localLessonKey(conceptId)
   if (!key) return null
   try {
     const raw = localStorage.getItem(key)
     if (!raw) return null
-    const parsed = JSON.parse(raw) as Partial<Grade4LessonState>
+    const parsed = JSON.parse(raw) as Partial<LocalGrade4LessonState>
     if (parsed.concept_id !== conceptId) return null
     const kpIndex = typeof parsed.kp_index === 'number' && parsed.kp_index >= 0 ? parsed.kp_index : 0
     const answered = typeof parsed.answered === 'number' && parsed.answered >= 0 ? parsed.answered : 0
     const correct = typeof parsed.correct === 'number' && parsed.correct >= 0 ? Math.min(parsed.correct, answered) : 0
     const consecutive = typeof parsed.consecutive === 'number' && parsed.consecutive >= 0 ? parsed.consecutive : 0
     const pendingQuestion = sanitizePendingQuestion(parsed.pending_question)
-    const draft = pendingQuestion && typeof parsed.draft === 'string' ? parsed.draft.slice(0, 200) : ''
+    const hasDraft = pendingQuestion !== undefined && typeof parsed.draft === 'string'
+    const draft = hasDraft ? (parsed.draft as string).slice(0, 200) : undefined
     if (kpIndex === 0 && answered === 0 && !pendingQuestion) return null
     return {
       concept_id: conceptId,
@@ -143,18 +162,30 @@ function readLocalLessonState(conceptId: string): Grade4LessonState | null {
       answered,
       correct,
       pending_question: pendingQuestion,
-      draft: draft || undefined,
+      draft,
+      local_dirty: parsed.local_dirty === true,
     }
   } catch {
     return null
   }
 }
 
-function writeLocalLessonState(state: Grade4LessonState): void {
+function writeLocalLessonState(state: Grade4LessonState, localDirty = false): void {
   const key = localLessonKey(state.concept_id)
   if (!key) return
   try {
-    localStorage.setItem(key, JSON.stringify(state))
+    const pendingQuestion = sanitizePendingQuestion(state.pending_question)
+    const payload: LocalGrade4LessonState = {
+      concept_id: state.concept_id,
+      kp_index: state.kp_index,
+      consecutive: state.consecutive,
+      answered: state.answered,
+      correct: state.correct,
+      pending_question: pendingQuestion,
+      draft: pendingQuestion && typeof state.draft === 'string' ? state.draft.slice(0, 200) : undefined,
+      local_dirty: localDirty || undefined,
+    }
+    localStorage.setItem(key, JSON.stringify(payload))
   } catch { /* storage unavailable */ }
 }
 
@@ -212,6 +243,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
   const consecutiveRef = useRef(0)
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const dirtyStateRef = useRef<Grade4LessonState | null>(null)
+  const saveSeqRef = useRef(0)
   // Plain-language progress reading, computed server-side by mastery.EvidenceBand from
   // the same evidence the ladder decides on. The client used to compute its own score
   // and its own bands here; see test/masteryAuthority.test.ts.
@@ -355,10 +387,11 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
           (candidate.kp_index > 0 || candidate.answered > 0 || Boolean(candidate.pending_question?.question)) &&
           candidate.kp_index < totalKps
         ) {
-          // If the server returned counts without a draft/question yet (e.g. an
-          // instant F5 while a debounced draft save was in flight), merge any
-          // matching local draft for the exact same pending question.
+          // If a local edit or clear was written right before a refresh while a
+          // debounced save was still pending, let the newer local draft (including
+          // an explicit empty clear) win over stale server draft text and sync it.
           const localSnap = readLocalLessonState(conceptId)
+          let needsCatchUpSync = false
           if (
             localSnap &&
             localSnap.kp_index === candidate.kp_index &&
@@ -366,19 +399,43 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
             localSnap.correct === candidate.correct
           ) {
             if (!candidate.pending_question && localSnap.pending_question) {
-              candidate = { ...candidate, pending_question: localSnap.pending_question, draft: localSnap.draft }
+              candidate = {
+                ...candidate,
+                pending_question: localSnap.pending_question,
+                draft: localSnap.draft || undefined,
+              }
+              needsCatchUpSync = localSnap.local_dirty === true
             } else if (
               candidate.pending_question &&
               localSnap.pending_question &&
-              candidate.pending_question.question === localSnap.pending_question.question &&
-              !candidate.draft &&
-              localSnap.draft
+              candidate.pending_question.question === localSnap.pending_question.question
             ) {
-              candidate = { ...candidate, draft: localSnap.draft }
+              if (localSnap.local_dirty) {
+                const nextDraft = typeof localSnap.draft === 'string' ? localSnap.draft : ''
+                if (nextDraft !== (candidate.draft ?? '')) {
+                  candidate = { ...candidate, draft: nextDraft || undefined }
+                  needsCatchUpSync = true
+                }
+              } else if (!candidate.draft && localSnap.draft) {
+                candidate = { ...candidate, draft: localSnap.draft }
+              }
             }
           }
           resumed = candidate
-          writeLocalLessonState(candidate)
+          if (needsCatchUpSync) {
+            const synced = toServerLessonState(candidate)
+            writeLocalLessonState({ ...candidate, draft: candidate.draft ?? '' }, true)
+            const seq = ++saveSeqRef.current
+            void saveLessonState(synced).then(ok => {
+              if (ok && saveSeqRef.current === seq) writeLocalLessonState(synced, false)
+            }).catch(() => {})
+          } else {
+            const preserveDirty = !serverRes.authoritative && Boolean(localSnap?.local_dirty)
+            writeLocalLessonState(
+              preserveDirty ? { ...candidate, draft: candidate.draft ?? '' } : candidate,
+              preserveDirty,
+            )
+          }
         }
       }
       const startKp = resumed ? resumed.kp_index : 0
@@ -439,6 +496,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
   }, [conceptId, lanternWall])
 
   const clearPendingSaveTimer = useCallback(() => {
+    saveSeqRef.current += 1
     if (saveTimerRef.current !== null) {
       clearTimeout(saveTimerRef.current)
       saveTimerRef.current = null
@@ -448,19 +506,26 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
 
   const persistLessonState = useCallback((state: Grade4LessonState, immediate: boolean) => {
     if (process.env.MATHUA_GRADE4 !== '1' || conceptId === 'arith.mult.double') return
-    writeLocalLessonState(state)
+    const serverState = toServerLessonState(state)
     if (immediate) {
       clearPendingSaveTimer()
-      void saveLessonState(state)
+      writeLocalLessonState(serverState, false)
+      void saveLessonState(serverState)
       return
     }
-    dirtyStateRef.current = state
+    const seq = ++saveSeqRef.current
+    writeLocalLessonState({ ...state, draft: typeof state.draft === 'string' ? state.draft.slice(0, 200) : '' }, true)
+    dirtyStateRef.current = serverState
     if (saveTimerRef.current !== null) clearTimeout(saveTimerRef.current)
     saveTimerRef.current = setTimeout(() => {
       saveTimerRef.current = null
       const latest = dirtyStateRef.current
       dirtyStateRef.current = null
-      if (latest) void saveLessonState(latest)
+      if (latest) {
+        void saveLessonState(latest).then(ok => {
+          if (ok && saveSeqRef.current === seq) writeLocalLessonState(latest, false)
+        }).catch(() => {})
+      }
     }, 250)
   }, [clearPendingSaveTimer, conceptId])
 
@@ -663,7 +728,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
           answered: answeredRef.current,
           correct: correctRef.current,
           pending_question: sanitizePendingQuestion(target.q),
-          draft: patch.answer.slice(0, 200) || undefined,
+          draft: patch.answer.slice(0, 200),
         }, false)
       }
     }

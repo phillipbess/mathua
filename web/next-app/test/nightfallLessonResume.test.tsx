@@ -74,7 +74,7 @@ beforeEach(() => {
   vi.mocked(auth.getGuestId).mockReturnValue('stu-1')
   vi.mocked(api.getLessonKPs).mockResolvedValue(kpsPayload as never)
   vi.mocked(api.getLessonReadiness).mockResolvedValue({ eligible: true, state: 'unlocked', prerequisites: [] } as never)
-  vi.mocked(api.saveLessonState).mockResolvedValue(undefined)
+  vi.mocked(api.saveLessonState).mockResolvedValue(true)
   vi.mocked(api.clearLessonState).mockResolvedValue(undefined)
 })
 
@@ -180,5 +180,175 @@ describe('Nightfall LearnStepper resume and UX', () => {
     render(<LearnStepper conceptId="arith.add.four_digit" />)
     expect(await screen.findByRole('button', { name: 'Next →' })).toBeInTheDocument()
     await waitFor(() => expect(api.getLessonState).not.toHaveBeenCalled())
+  })
+
+  it('keeps a newer draft edit (1 -> 10) over stale server draft text on immediate refresh', async () => {
+    const savedState = {
+      concept_id: 'arith.add.four_digit',
+      kp_index: 1,
+      consecutive: 0,
+      answered: 3,
+      correct: 2,
+      pending_question: {
+        question: 'In 3,381 + 2,757, how many columns need a trade?',
+        answer_hint: 'Enter one whole number.',
+        answer_input_mode: 'numeric' as const,
+      },
+      draft: '1',
+    }
+    vi.mocked(api.getLessonState).mockResolvedValue({ authoritative: true, state: savedState })
+    vi.mocked(api.getLessonPractice).mockResolvedValue({
+      questions: [{ question: 'In 3,493 + 2,028, how many columns need a trade?', answer_hint: 'Enter one whole number.', answer_input_mode: 'numeric' }],
+    } as never)
+
+    const first = render(<LearnStepper conceptId="arith.add.four_digit" />)
+    const input1 = (await screen.findByLabelText('Your answer')) as HTMLInputElement
+    expect(input1.value).toBe('1')
+
+    // Change 1 -> 10 and unmount immediately before the 250ms debounce fires.
+    fireEvent.change(input1, { target: { value: '10' } })
+    expect(input1.value).toBe('10')
+    first.unmount()
+
+    // Reload mounts while the server still returns the older saved draft "1".
+    vi.mocked(api.saveLessonState).mockClear()
+    render(<LearnStepper conceptId="arith.add.four_digit" />)
+    const input2 = (await screen.findByLabelText('Your answer')) as HTMLInputElement
+    expect(screen.getByText(/3,381 \+ 2,757/)).toBeInTheDocument()
+    expect(input2.value).toBe('10')
+    await waitFor(() =>
+      expect(api.saveLessonState).toHaveBeenCalledWith(expect.objectContaining({ draft: '10' })),
+    )
+  })
+
+  it('keeps an explicitly cleared draft (1 -> empty) over stale server draft text on immediate refresh', async () => {
+    const savedState = {
+      concept_id: 'arith.add.four_digit',
+      kp_index: 1,
+      consecutive: 0,
+      answered: 3,
+      correct: 2,
+      pending_question: {
+        question: 'In 3,381 + 2,757, how many columns need a trade?',
+        answer_hint: 'Enter one whole number.',
+        answer_input_mode: 'numeric' as const,
+      },
+      draft: '1',
+    }
+    vi.mocked(api.getLessonState).mockResolvedValue({ authoritative: true, state: savedState })
+    vi.mocked(api.getLessonPractice).mockResolvedValue({
+      questions: [{ question: 'In 3,493 + 2,028, how many columns need a trade?', answer_hint: 'Enter one whole number.', answer_input_mode: 'numeric' }],
+    } as never)
+
+    const first = render(<LearnStepper conceptId="arith.add.four_digit" />)
+    const input1 = (await screen.findByLabelText('Your answer')) as HTMLInputElement
+    expect(input1.value).toBe('1')
+
+    // Clear saved draft "1" -> "" and refresh immediately before debounce fires.
+    fireEvent.change(input1, { target: { value: '' } })
+    expect(input1.value).toBe('')
+    first.unmount()
+
+    // Reload mounts while the server still returns stale draft "1".
+    vi.mocked(api.saveLessonState).mockClear()
+    render(<LearnStepper conceptId="arith.add.four_digit" />)
+    const input2 = (await screen.findByLabelText('Your answer')) as HTMLInputElement
+    expect(screen.getByText(/3,381 \+ 2,757/)).toBeInTheDocument()
+    expect(input2.value).toBe('')
+    await waitFor(() =>
+      expect(api.saveLessonState).toHaveBeenCalledWith(expect.objectContaining({ draft: undefined })),
+    )
+  })
+
+  it('preserves local_dirty across failed saves and offline non-authoritative reloads until server confirms', async () => {
+    const staleServer = {
+      concept_id: 'arith.add.four_digit',
+      kp_index: 1,
+      consecutive: 0,
+      answered: 3,
+      correct: 2,
+      pending_question: {
+        question: 'In 3,381 + 2,757, how many columns need a trade?',
+        answer_hint: 'Enter one whole number.',
+        answer_input_mode: 'numeric' as const,
+      },
+      draft: '1',
+    }
+    vi.mocked(api.getLessonState).mockResolvedValue({ authoritative: true, state: staleServer })
+    vi.mocked(api.getLessonPractice).mockResolvedValue({
+      questions: [{ question: 'In 3,493 + 2,028, how many columns need a trade?', answer_hint: 'Enter one whole number.', answer_input_mode: 'numeric' }],
+    } as never)
+    vi.mocked(api.saveLessonState).mockResolvedValue(false)
+
+    const first = render(<LearnStepper conceptId="arith.add.four_digit" />)
+    const input1 = (await screen.findByLabelText('Your answer')) as HTMLInputElement
+    fireEvent.change(input1, { target: { value: '10' } })
+    await waitFor(() => expect(api.saveLessonState).toHaveBeenCalledWith(expect.objectContaining({ draft: '10' })))
+    first.unmount()
+
+    // Offline reload (non-authoritative) must NOT wipe local_dirty.
+    vi.mocked(api.getLessonState).mockResolvedValue({ authoritative: false, state: null })
+    const offline = render(<LearnStepper conceptId="arith.add.four_digit" />)
+    const inputOffline = (await screen.findByLabelText('Your answer')) as HTMLInputElement
+    expect(inputOffline.value).toBe('10')
+    offline.unmount()
+
+    // Later authoritative reload returns stale server "1": "10" must still win and sync.
+    vi.mocked(api.getLessonState).mockResolvedValue({ authoritative: true, state: staleServer })
+    vi.mocked(api.saveLessonState).mockResolvedValue(true)
+    vi.mocked(api.saveLessonState).mockClear()
+    render(<LearnStepper conceptId="arith.add.four_digit" />)
+    const inputOnline = (await screen.findByLabelText('Your answer')) as HTMLInputElement
+    expect(inputOnline.value).toBe('10')
+    await waitFor(() =>
+      expect(api.saveLessonState).toHaveBeenCalledWith(expect.objectContaining({ draft: '10' })),
+    )
+  })
+
+  it('does not resurrect cleared localStorage when an in-flight catch-up save resolves after completion', async () => {
+    const finalSectionState = {
+      concept_id: 'arith.add.four_digit',
+      kp_index: 2,
+      consecutive: 1,
+      answered: 5,
+      correct: 5,
+      pending_question: {
+        question: 'Estimate 2,100 + 1,200.',
+        answer_hint: 'Enter one whole number.',
+        answer_input_mode: 'numeric' as const,
+      },
+      draft: '1',
+    }
+    localStorage.setItem(
+      'mathua_g4_lesson_state:stu-1:arith.add.four_digit',
+      JSON.stringify({ ...finalSectionState, draft: '3300', local_dirty: true }),
+    )
+    let resolveCatchUp!: (ok: boolean) => void
+    const catchUpPromise = new Promise<boolean>(resolve => { resolveCatchUp = resolve })
+    vi.mocked(api.getLessonState).mockResolvedValue({ authoritative: true, state: finalSectionState })
+    vi.mocked(api.getLessonPractice).mockResolvedValue({
+      questions: [{ question: 'Estimate 4,100 + 2,200.' }],
+    } as never)
+    vi.mocked(api.saveLessonState).mockReturnValueOnce(catchUpPromise)
+    vi.mocked(api.submitStudyAnswer).mockResolvedValue({
+      correct: true,
+      explanation: 'Good estimate.',
+      xp_earned: 1,
+      streak: 2,
+    } as never)
+
+    render(<LearnStepper conceptId="arith.add.four_digit" />)
+    const input = (await screen.findByLabelText('Your answer')) as HTMLInputElement
+    expect(input.value).toBe('3300')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Check' }))
+    expect(await screen.findByText('You finished this set.')).toBeInTheDocument()
+    expect(localStorage.getItem('mathua_g4_lesson_state:stu-1:arith.add.four_digit')).toBeNull()
+
+    // In-flight catch-up save now resolves late: localStorage must stay cleared.
+    resolveCatchUp(true)
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(localStorage.getItem('mathua_g4_lesson_state:stu-1:arith.add.four_digit')).toBeNull()
   })
 })

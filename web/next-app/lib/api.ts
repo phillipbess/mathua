@@ -1516,9 +1516,9 @@ export async function getLessonState(conceptId: string): Promise<Grade4LessonSta
   }
 }
 
-export async function saveLessonState(state: Grade4LessonState, opts?: { keepalive?: boolean }): Promise<void> {
+export async function saveLessonState(state: Grade4LessonState, opts?: { keepalive?: boolean }): Promise<boolean> {
   try {
-    await authedFetch(`${API_BASE}/api/study/lesson-state`, {
+    const res = await authedFetch(`${API_BASE}/api/study/lesson-state`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(state),
@@ -1526,8 +1526,10 @@ export async function saveLessonState(state: Grade4LessonState, opts?: { keepali
       keepalive: opts?.keepalive,
       timeoutMs: 5000,
     })
+    return res.ok
   } catch {
     // Local fallback preserves continuity if the network blips.
+    return false
   }
 }
 
