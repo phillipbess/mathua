@@ -539,7 +539,8 @@ export default function LessonEvidence({ student, parentToken }: { student: stri
   } else {
     if (courseRetained.length > 0) overviewParts.push(`${courseRetained.length} retained`)
     if (courseDemonstrated.length > 0) overviewParts.push(`${courseDemonstrated.length} demonstrated`)
-    if (courseGaps.length > 0) overviewParts.push(`${courseGaps.length} needing attention`)
+    const fallbackAttention = courseGaps.length + (lanternHasGap ? 1 : 0)
+    if (fallbackAttention > 0) overviewParts.push(`${fallbackAttention} needing attention`)
     if (courseEarly.length + courseUncertain.length > 0) {
       overviewParts.push(`${courseEarly.length + courseUncertain.length} in progress or uncertain`)
     }

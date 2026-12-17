@@ -1150,7 +1150,7 @@ func (g *fracMultGen) generateGrade4WholeMul(ctx generator.GeneratorContext) gen
 		wantWhole := rand.Intn(7) == 0
 		for {
 			den = dens[rand.Intn(len(dens))]
-			whole = rand.Intn(8) + 2 // 2..9
+			whole = rand.Intn(8) + 2   // 2..9
 			num = rand.Intn(den-2) + 2 // 2..den-1 (non-unit!)
 			if isWorked(whole, num, den) {
 				continue

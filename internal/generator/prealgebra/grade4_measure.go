@@ -12,11 +12,16 @@ import (
 // conversions (metric, customary and time) behind ctx.Grade4.
 //
 // KP 1: Metric larger-to-smaller (km->m, m->cm, kg->g, L->mL), direct + mixed-unit
-//       including placeholder-zero traps (e.g. 2 m 5 cm = 205 cm, 3 km 45 m = 3045 m).
+//
+//	including placeholder-zero traps (e.g. 2 m 5 cm = 205 cm, 3 km 45 m = 3045 m).
+//
 // KP 2: Customary & time larger-to-smaller (ft->in, yd->ft, lb->oz, hr->min, min->sec),
-//       direct + mixed-unit with single-digit multiplier (honest to arith.mult.double).
+//
+//	direct + mixed-unit with single-digit multiplier (honest to arith.mult.double).
+//
 // KP 3: Two-step measurement word problems (4.MD.2) with identical setups contrasting
-//       add ("altogether") vs. subtract ("longer / heavier / more") and randomized order.
+//
+//	add ("altogether") vs. subtract ("longer / heavier / more") and randomized order.
 func grade4MeasureConvert(kp int) generator.Problem {
 	mode := kp
 	if mode < 1 || mode > 3 {
@@ -192,10 +197,10 @@ func grade4MeasureConvert(kp int) generator.Problem {
 		// Sample unit, mixed quantity, single-unit quantity and presentation order ONCE BEFORE
 		// flipping 50/50 between add ("altogether") and subtract ("longer/heavier/more").
 		pool := []unitPair{
-			metricUnits[0], // km / m
-			metricUnits[1], // m / cm
-			metricUnits[2], // kg / g
-			metricUnits[3], // L / mL
+			metricUnits[0],   // km / m
+			metricUnits[1],   // m / cm
+			metricUnits[2],   // kg / g
+			metricUnits[3],   // L / mL
 			custTimeUnits[0], // ft / in
 			custTimeUnits[2], // lb / oz
 			custTimeUnits[3], // hr / min

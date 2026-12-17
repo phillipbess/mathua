@@ -146,14 +146,14 @@ func computeGrade4ContentRevision(buildRev string, lessonDigest []byte, dag *con
 // rendering, learner reading or UI click origin, and never stores raw learner
 // IDs, raw session IDs, raw DB row IDs, raw answers, answer keys or tokens.
 type grade4DiagEvent struct {
-	EventID               string `json:"event_id"`
-	EventType             string `json:"event_type"`
-	Timestamp             string `json:"timestamp"`
-	Source                string `json:"source"`
-	ConceptID             string `json:"concept_id"`
-	ItemRef               string `json:"item_ref,omitempty"`
-	AttemptRef            string `json:"attempt_ref,omitempty"`
-	SessionRef            string `json:"session_ref,omitempty"`
+	EventID               string   `json:"event_id"`
+	EventType             string   `json:"event_type"`
+	Timestamp             string   `json:"timestamp"`
+	Source                string   `json:"source"`
+	ConceptID             string   `json:"concept_id"`
+	ItemRef               string   `json:"item_ref,omitempty"`
+	AttemptRef            string   `json:"attempt_ref,omitempty"`
+	SessionRef            string   `json:"session_ref,omitempty"`
 	RecommendedKind       string   `json:"recommended_kind,omitempty"`
 	RecommendedID         string   `json:"recommended_concept_id,omitempty"`
 	RecommendedWhy        string   `json:"recommended_reason,omitempty"`

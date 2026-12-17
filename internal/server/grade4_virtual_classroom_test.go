@@ -261,25 +261,25 @@ func vcWrongAnswer(conceptID, question, correctAns string) string {
 }
 
 type vcStepLog struct {
-	Day          int    `json:"day"`
-	Phase        string `json:"phase"`
-	Endpoint     string `json:"endpoint"`
-	RecKind      string `json:"rec_kind,omitempty"`
-	RecConcept   string `json:"rec_concept,omitempty"`
-	RecReason    string `json:"rec_reason,omitempty"`
-	ConceptID    string `json:"concept_id,omitempty"`
-	Question     string `json:"question,omitempty"`
-	Submitted    string `json:"submitted,omitempty"`
-	Expected     string `json:"expected,omitempty"`
-	Correct      bool   `json:"correct"`
-	Feedback     string `json:"feedback,omitempty"`
-	Note         string `json:"note,omitempty"`
+	Day        int    `json:"day"`
+	Phase      string `json:"phase"`
+	Endpoint   string `json:"endpoint"`
+	RecKind    string `json:"rec_kind,omitempty"`
+	RecConcept string `json:"rec_concept,omitempty"`
+	RecReason  string `json:"rec_reason,omitempty"`
+	ConceptID  string `json:"concept_id,omitempty"`
+	Question   string `json:"question,omitempty"`
+	Submitted  string `json:"submitted,omitempty"`
+	Expected   string `json:"expected,omitempty"`
+	Correct    bool   `json:"correct"`
+	Feedback   string `json:"feedback,omitempty"`
+	Note       string `json:"note,omitempty"`
 }
 
 type vcObsCheck struct {
-	Question     string `json:"question"`
-	Answerable   bool   `json:"answerable_from_current_export"`
-	CurrentGap   string `json:"current_gap"`
+	Question   string `json:"question"`
+	Answerable bool   `json:"answerable_from_current_export"`
+	CurrentGap string `json:"current_gap"`
 }
 
 type vcStudentSummary struct {

@@ -12,7 +12,9 @@ import (
 // and adding fractions with denominators 10 and 100 behind ctx.Grade4.
 //
 // KP 1: Rewrite tenths as hundredths AND hundredths as tenths (50/50 contrast
-//       so blind x10 fails; requires full equivalent fraction with exact target denominator).
+//
+//	so blind x10 fails; requires full equivalent fraction with exact target denominator).
+//
 // KP 2: Add tenths + hundredths with sum < 1 (randomized order, single- and two-digit hundredths).
 // KP 3: Add tenths + hundredths across 1 whole (mix of sum < 1 and sum > 1, bare + story).
 func grade4TenthsHundredths(kp int) generator.Problem {

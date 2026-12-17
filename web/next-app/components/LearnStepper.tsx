@@ -1813,7 +1813,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
                 <div className={family ? `mt-4 rounded-xl border p-4 ${qe.feedback.correct ? 'border-[#34d399]/50 bg-[#0f2b2a]/70' : 'border-[#f87171]/50 bg-[#2d1724]/70'}` : 'mt-3'}>
                   <p className={family ? `text-[15px] font-semibold ${qe.feedback.correct ? 'text-[#6ee7b7]' : 'text-[#fca5a5]'}` : `font-mono text-xs ${qe.feedback.correct ? 'text-green-400' : 'text-red-400'}`}>
                     {qe.feedback.correct ? `✓ ${qe.feedback.xp ? `+${qe.feedback.xp} XP` : 'Correct'}` : '✗ Not quite.'}{' '}
-                    <span className={family ? 'font-normal text-[#d8e3fa]' : 'text-mathua-muted'}>you answered “{qe.answer}”</span>
+                    <span className={family ? 'font-normal text-[#d8e3fa]' : 'text-mathua-muted'}>{family ? 'You answered' : 'you answered'} “{qe.answer}”</span>
                   </p>
                   <XPAdjustmentNote
                     adjustment={qe.feedback.xpAdjustment}

@@ -47,6 +47,17 @@ function mockSave() {
   return { createObjectURL, revokeObjectURL, click }
 }
 
+function expectedLocalStamp(raw: string): string {
+  return new Intl.DateTimeFormat('en-US', {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+    timeZoneName: 'short',
+  }).format(new Date(raw))
+}
+
 function readBlob(blob: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader()
@@ -65,8 +76,18 @@ describe('local learning report', () => {
     const overview = screen.getByRole('region', { name: 'Learning summary' })
     expect(overview).toHaveTextContent('Grade 4 Mathematics Course')
     expect(overview).toHaveTextContent('Two-digit multiplication')
+    const expectedStart = expectedLocalStamp(recent.window_start)
+    const expectedAsOf = expectedLocalStamp(recent.as_of)
     expect(overview).toHaveTextContent(/Dec 6, 2026.*Dec 13, 2026/)
-    expect(overview).not.toHaveTextContent(/\bUTC\b/)
+    expect(overview).toHaveTextContent(expectedStart)
+    expect(overview).toHaveTextContent(expectedAsOf)
+    expect(overview).not.toHaveTextContent('2026-12-13T13:10:00Z')
+    expect(overview).not.toHaveTextContent('2026-12-13 13:10')
+    if (!/\bUTC\b/.test(expectedAsOf)) {
+      expect(overview).not.toHaveTextContent(/\bUTC\b/)
+    }
+    expect(overview).toHaveTextContent('1 needing attention')
+    expect(screen.getByTestId('course-overview-attention')).toHaveTextContent('Needs attention now (1)')
     expect(overview).toHaveTextContent(/learner solved a calculation independently/i)
     expect(overview).toHaveTextContent(/missed the later calculation/)
     expect(overview).toHaveTextContent(recent.next)
@@ -246,8 +267,16 @@ describe('local learning report', () => {
     expect(html).toContain('Subtracting across zeros · Mixed results · needs consistent checks (3 of 5 independent · 3 practice · latest 3 correct) · Dec 13, 2026')
     expect(html).toContain('Basic division facts · Limited evidence · needs fresh problems (2 of 2 independent) · Dec 13, 2026')
     expect(html).toContain('Multiplying by 2, 5 and 10 · Retained across a week or more (3 of 3 independent) · Dec 13, 2026')
+    const expectedAsOf = expectedLocalStamp(recent.as_of)
     expect(html).not.toContain('Other reviewed Grade 4 topics')
-    expect(html).not.toContain('UTC')
+    expect(html).toContain('2 needing attention')
+    expect(html).toContain('Needs attention now (2)')
+    expect(html).toContain(expectedAsOf)
+    expect(html).not.toContain('2026-12-13T13:10:00Z')
+    expect(html).not.toContain('2026-12-13 13:10')
+    if (!/\bUTC\b/.test(expectedAsOf)) {
+      expect(html).not.toContain('UTC')
+    }
     fetchReport.mockResolvedValueOnce(Response.json({
       ...payload,
       decision: { reason: payload.decision.reason, assisted: false },

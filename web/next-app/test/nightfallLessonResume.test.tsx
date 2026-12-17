@@ -632,6 +632,7 @@ describe('Nightfall LearnStepper resume and UX', () => {
 
     const altLink = await screen.findByRole('link', { name: 'Continue with Perimeter of rectangles and squares' })
     expect(altLink).toHaveAttribute('href', '/learn?concept=geo.quad.perimeter')
+    expect(screen.getByText('You answered “3000”')).toBeTruthy()
     expect(api.saveLessonState).toHaveBeenCalledWith(
       expect.objectContaining({
         concept_id: 'arith.round.thousands',
