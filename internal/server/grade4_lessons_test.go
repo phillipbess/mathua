@@ -2302,4 +2302,114 @@ func TestGrade4HonestCompletionCopy(t *testing.T) {
 	if b5 != "Practice complete for now" {
 		t.Fatalf("lapsed half-repaired placement row falsely claimed completion: badge=%q detail=%q", b5, d5)
 	}
+
+	// 6. 57/74 holding engine MASTERED credit where 2 topics currently need a fresh check
+	//    (frac.basics.equivalent and geo.basic.points_lines) must NOT say "57 of 74 Grade 4
+	//    topics are mastered" without explicitly separating course credit and naming both skills.
+	st6, err := s.eng.CreateStudent("complete-57-with-2-needs-check")
+	if err != nil {
+		t.Fatalf("CreateStudent st6: %v", err)
+	}
+	sess6, err := s.repo.CreateSession(st6.ID)
+	if err != nil {
+		t.Fatalf("CreateSession st6: %v", err)
+	}
+	for _, cid := range approved {
+		var p *storage.ConceptProgress
+		if cid == "arith.mult.double" || !concepts.IsGrade4Core(cid) {
+			p = &storage.ConceptProgress{StudentID: st6.ID, ConceptID: cid, Status: "PRACTICING", PlacementSeeded: true, WeaknessScore: 0.1, LastAttempted: &now}
+		} else {
+			p = &storage.ConceptProgress{StudentID: st6.ID, ConceptID: cid, Status: "MASTERED", Streak: 3, Attempts: 4, MasteredAt: &now, LastAttempted: &now, NextReviewDue: &future}
+		}
+		if err := s.repo.UpsertProgress(p); err != nil {
+			t.Fatalf("UpsertProgress st6/%s: %v", cid, err)
+		}
+	}
+	for _, att := range []storage.AttemptEntry{
+		{SessionID: sess6.ID, StudentID: st6.ID, ConceptID: "frac.basics.equivalent", Source: "review", Question: "Which fraction equals 2/3?", Answer: "1/2", Expected: "4/6", Correct: false, Timestamp: now.Add(-2 * time.Hour)},
+		{SessionID: sess6.ID, StudentID: st6.ID, ConceptID: "geo.basic.points_lines", Source: "review", Question: "Which figure has 1 endpoint?", Answer: "Line", Expected: "Ray", Correct: false, Timestamp: now.Add(-1 * time.Hour)},
+	} {
+		if _, err := s.repo.RecordAttempt(att); err != nil {
+			t.Fatalf("RecordAttempt st6: %v", err)
+		}
+	}
+	rec6 := &scheduler.Recommendation{ID: "graph", Badge: "All caught up", Detail: "placeholder"}
+	s.refineGrade4EndState(st6.ID, rec6, "")
+	if rec6.Badge != "Assigned Grade 4 path complete for now" {
+		t.Fatalf("st6 badge=%q, want Assigned Grade 4 path complete for now", rec6.Badge)
+	}
+	if strings.Contains(rec6.Detail, "topics are mastered") {
+		t.Fatalf("st6 must separate course credit from needs-check evidence: %q", rec6.Detail)
+	}
+	if !strings.Contains(rec6.Detail, "hold course credit, though 2 currently need a fresh check (Equivalent fractions; Points, lines, rays and segments)") {
+		t.Fatalf("st6 detail missing explicit 2 needs-check skills: %q", rec6.Detail)
+	}
+
+	// 7. 74/74 engine MASTERED credit where arith.mult.double (Lantern) currently has a missed check
+	//    must NOT say "Every approved Grade 4 topic is mastered" and must name Two-digit multiplication.
+	st7, err := s.eng.CreateStudent("complete-74-with-lantern-needs-check")
+	if err != nil {
+		t.Fatalf("CreateStudent st7: %v", err)
+	}
+	sess7, err := s.repo.CreateSession(st7.ID)
+	if err != nil {
+		t.Fatalf("CreateSession st7: %v", err)
+	}
+	for _, cid := range approved {
+		if err := s.repo.UpsertProgress(&storage.ConceptProgress{
+			StudentID: st7.ID, ConceptID: cid, Status: "MASTERED", Streak: 3, Attempts: 4, MasteredAt: &now, LastAttempted: &now, NextReviewDue: &future,
+		}); err != nil {
+			t.Fatalf("UpsertProgress st7/%s: %v", cid, err)
+		}
+	}
+	if _, err := s.repo.RecordAttempt(storage.AttemptEntry{
+		SessionID: sess7.ID, StudentID: st7.ID, ConceptID: productConcept, Source: "quiz",
+		Question: "6 × 24 = ?", Answer: "120", Expected: "144", Correct: false, Timestamp: now.Add(-1 * time.Hour),
+	}); err != nil {
+		t.Fatalf("RecordAttempt st7 lantern: %v", err)
+	}
+	rec7 := &scheduler.Recommendation{ID: "graph", Badge: "All caught up", Detail: "placeholder"}
+	s.refineGrade4EndState(st7.ID, rec7, "")
+	if rec7.Badge != "Grade 4 course complete" ||
+		strings.Contains(rec7.Detail, "Every approved Grade 4 topic is mastered") ||
+		!strings.Contains(rec7.Detail, "1 topic currently needs a fresh check (Two-digit multiplication)") {
+		t.Fatalf("st7 detail failed Lantern parity: badge=%q detail=%q", rec7.Badge, rec7.Detail)
+	}
+
+	// 8. Default branch (all core mastered, foundations on placement) with 4 needs-check skills
+	//    must use +1 more truncation and must NOT say "All core Grade 4 topics are mastered".
+	st8, err := s.eng.CreateStudent("complete-58-with-4-needs-check")
+	if err != nil {
+		t.Fatalf("CreateStudent st8: %v", err)
+	}
+	sess8, err := s.repo.CreateSession(st8.ID)
+	if err != nil {
+		t.Fatalf("CreateSession st8: %v", err)
+	}
+	for _, cid := range approved {
+		var p *storage.ConceptProgress
+		if !concepts.IsGrade4Core(cid) {
+			p = &storage.ConceptProgress{StudentID: st8.ID, ConceptID: cid, Status: "PRACTICING", PlacementSeeded: true, WeaknessScore: 0.1, LastAttempted: &now}
+		} else {
+			p = &storage.ConceptProgress{StudentID: st8.ID, ConceptID: cid, Status: "MASTERED", Streak: 3, Attempts: 4, MasteredAt: &now, LastAttempted: &now, NextReviewDue: &future}
+		}
+		if err := s.repo.UpsertProgress(p); err != nil {
+			t.Fatalf("UpsertProgress st8/%s: %v", cid, err)
+		}
+	}
+	for _, cid := range []string{"arith.place.thousands", "arith.round.thousands", "frac.basics.equivalent", "geo.basic.points_lines"} {
+		if _, err := s.repo.RecordAttempt(storage.AttemptEntry{
+			SessionID: sess8.ID, StudentID: st8.ID, ConceptID: cid, Source: "review",
+			Question: "Check " + cid, Answer: "0", Expected: "1", Correct: false, Timestamp: now.Add(-1 * time.Hour),
+		}); err != nil {
+			t.Fatalf("RecordAttempt st8 %s: %v", cid, err)
+		}
+	}
+	rec8 := &scheduler.Recommendation{ID: "graph", Badge: "All caught up", Detail: "placeholder"}
+	s.refineGrade4EndState(st8.ID, rec8, "")
+	if strings.Contains(rec8.Detail, "All core Grade 4 topics are mastered") ||
+		!strings.Contains(rec8.Detail, "though 4 currently need a fresh check") ||
+		!strings.Contains(rec8.Detail, "+1 more") {
+		t.Fatalf("st8 detail failed 4-skill truncation check: %q", rec8.Detail)
+	}
 }

@@ -2,11 +2,14 @@ package server
 
 import (
 	"fmt"
+	"strings"
+	"time"
 
 	"github.com/chuma-beep/mathua/internal/concepts"
 	"github.com/chuma-beep/mathua/internal/mastery"
 	"github.com/chuma-beep/mathua/internal/quiz"
 	"github.com/chuma-beep/mathua/internal/scheduler"
+	"github.com/chuma-beep/mathua/internal/storage"
 )
 
 // A completed practice screen cannot teach the same wall again. Reuse the
@@ -132,70 +135,17 @@ func (s *Server) refineGrade4EndState(id string, primary *scheduler.Recommendati
 				}
 			}
 			if masteredInScope >= approvedCount {
+				needing := s.grade4MasteredNeedingCheck(id, progress)
 				primary.Badge = "Grade 4 course complete"
-				primary.Detail = "Every approved Grade 4 topic is mastered. Spaced reviews will keep them sharp, and moving beyond Grade 4 is a parent decision (later catalog topics have not been through this Grade 4 review)."
+				primary.Detail = formatGrade4CompleteDetail(approvedCount, needing)
 				return
 			}
 			if masteredInScope+placementCoreScheduled+placementCorePlacementOnly+placementFoundations >= approvedCount {
+				needing := s.grade4MasteredNeedingCheck(id, progress)
 				primary.Badge = "Assigned Grade 4 path complete for now"
-				plural := func(n int, singular, pluralWord string) string {
-					if n == 1 {
-						return fmt.Sprintf("%d %s", n, singular)
-					}
-					return fmt.Sprintf("%d %s", n, pluralWord)
-				}
-				verbIs := func(n int) string {
-					if n == 1 {
-						return "is"
-					}
-					return "are"
-				}
-				verbRests := func(n int) string {
-					if n == 1 {
-						return "rests"
-					}
-					return "rest"
-				}
-				const g5Note = "Spaced reviews will keep mastered skills sharp, and moving beyond Grade 4 is a parent decision (later catalog topics have not been through this Grade 4 review)."
-				switch {
-				case placementCoreScheduled > 0:
-					parts := fmt.Sprintf("%d of %d Grade 4 topics are mastered. %s from the starting check %s scheduled for light spaced confirmation",
-						masteredInScope, approvedCount, plural(placementCoreScheduled, "core skill", "core skills"), verbIs(placementCoreScheduled))
-					if placementCorePlacementOnly > 0 && placementFoundations > 0 {
-						primary.Detail = fmt.Sprintf("%s; %s and %s rest on placement.",
-							parts,
-							plural(placementCorePlacementOnly, "other core skill", "other core skills"),
-							plural(placementFoundations, "earlier foundation", "earlier foundations"))
-					} else if placementCorePlacementOnly > 0 {
-						primary.Detail = fmt.Sprintf("%s; %s %s on placement.",
-							parts, plural(placementCorePlacementOnly, "other core skill", "other core skills"), verbRests(placementCorePlacementOnly))
-					} else if placementFoundations > 0 {
-						primary.Detail = fmt.Sprintf("%s and %s %s on placement.",
-							parts, plural(placementFoundations, "earlier foundation", "earlier foundations"), verbRests(placementFoundations))
-					} else {
-						primary.Detail = parts + "."
-					}
-				case placementCorePlacementOnly > 0:
-					if placementFoundations > 0 {
-						primary.Detail = fmt.Sprintf("%d of %d Grade 4 topics are mastered (%s and %s rest on placement). %s",
-							masteredInScope, approvedCount,
-							plural(placementCorePlacementOnly, "core skill", "core skills"),
-							plural(placementFoundations, "earlier foundation", "earlier foundations"),
-							g5Note)
-					} else {
-						primary.Detail = fmt.Sprintf("%d of %d Grade 4 topics are mastered (%s %s on placement). %s",
-							masteredInScope, approvedCount,
-							plural(placementCorePlacementOnly, "core skill", "core skills"),
-							verbRests(placementCorePlacementOnly),
-							g5Note)
-					}
-				default:
-					primary.Detail = fmt.Sprintf("All core Grade 4 topics are mastered (%d of %d mastered; %s %s on placement). %s",
-						masteredInScope, approvedCount,
-						plural(placementFoundations, "earlier foundation", "earlier foundations"),
-						verbRests(placementFoundations),
-						g5Note)
-				}
+				primary.Detail = formatGrade4AssignedPathDetail(
+					masteredInScope, approvedCount, placementCoreScheduled, placementCorePlacementOnly, placementFoundations, needing,
+				)
 				return
 			}
 		}
@@ -206,5 +156,134 @@ func (s *Server) refineGrade4EndState(id string, primary *scheduler.Recommendati
 	primary.Detail = "There isn’t another task ready yet. You can take a break."
 	if lanternStep == "pause" {
 		primary.Badge = "A good place to pause"
+	}
+}
+
+// grade4MasteredNeedingCheck returns titles of approved Grade 4 topics (including
+// arith.mult.double / Lantern) that hold engine MASTERED credit yet currently
+// show needs_check or mixed independent evidence.
+func (s *Server) grade4MasteredNeedingCheck(id string, progress map[string]*storage.ConceptProgress) []string {
+	if s.repo == nil {
+		return nil
+	}
+	attempts, err := s.repo.GetAttemptsForStudent(id)
+	if err != nil || len(attempts) == 0 {
+		return nil
+	}
+	now := time.Now().UTC()
+	var titles []string
+	if lp := progress[productConcept]; lp != nil && mastery.Status(lp.Status) == mastery.StatusMastered {
+		seen, _ := s.lanternSeen(id)
+		lanternNeeds := summarizeLantern(attempts, seen, now).Retention.State == "needs_check"
+		if !lanternNeeds {
+			for _, note := range lanternNotesAt(attempts, seen, now) {
+				if note.Status == "missed" {
+					lanternNeeds = true
+					break
+				}
+			}
+		}
+		if lanternNeeds {
+			title := "Two-digit multiplication"
+			if dag := s.eng.GetDAG(); dag != nil {
+				if c := dag.Concept(productConcept); c != nil && strings.TrimSpace(c.Label) != "" {
+					title = c.Label
+				}
+			}
+			titles = append(titles, title)
+		}
+	}
+	for _, t := range grade4TopicCoverage(attempts, now) {
+		if t.Status != "needs_check" && t.Status != "mixed" {
+			continue
+		}
+		if p := progress[t.ConceptID]; p != nil && mastery.Status(p.Status) == mastery.StatusMastered {
+			titles = append(titles, t.Title)
+		}
+	}
+	return titles
+}
+
+func formatGrade4NeedList(titles []string) string {
+	if len(titles) <= 3 {
+		return strings.Join(titles, "; ")
+	}
+	return fmt.Sprintf("%s +%d more", strings.Join(titles[:3], "; "), len(titles)-3)
+}
+
+func grade4Plural(n int, singular, pluralWord string) string {
+	if n == 1 {
+		return fmt.Sprintf("%d %s", n, singular)
+	}
+	return fmt.Sprintf("%d %s", n, pluralWord)
+}
+
+func grade4Verb(n int, singular, pluralWord string) string {
+	if n == 1 {
+		return singular
+	}
+	return pluralWord
+}
+
+func formatGrade4CompleteDetail(approvedCount int, needing []string) string {
+	if len(needing) > 0 {
+		return fmt.Sprintf("All %d Grade 4 topics hold course credit, though %s currently %s a fresh check (%s). Spaced reviews will recheck what needs another look, and moving beyond Grade 4 is a parent decision (later catalog topics have not been through this Grade 4 review).",
+			approvedCount,
+			grade4Plural(len(needing), "topic", "topics"),
+			grade4Verb(len(needing), "needs", "need"),
+			formatGrade4NeedList(needing))
+	}
+	return "Every approved Grade 4 topic is mastered. Spaced reviews will keep them sharp, and moving beyond Grade 4 is a parent decision (later catalog topics have not been through this Grade 4 review)."
+}
+
+func formatGrade4AssignedPathDetail(masteredInScope, approvedCount, coreScheduled, corePlacementOnly, foundations int, needing []string) string {
+	const g5Note = "Spaced reviews will keep mastered skills sharp, and moving beyond Grade 4 is a parent decision (later catalog topics have not been through this Grade 4 review)."
+	const g5RecheckNote = "Spaced reviews will recheck what needs another look, and moving beyond Grade 4 is a parent decision (later catalog topics have not been through this Grade 4 review)."
+	creditLead := fmt.Sprintf("%d of %d Grade 4 topics are mastered", masteredInScope, approvedCount)
+	endNote := g5Note
+	if len(needing) > 0 {
+		creditLead = fmt.Sprintf("%d of %d Grade 4 topics hold course credit, though %d currently %s a fresh check (%s)",
+			masteredInScope, approvedCount, len(needing), grade4Verb(len(needing), "needs", "need"), formatGrade4NeedList(needing))
+		endNote = g5RecheckNote
+	}
+	switch {
+	case coreScheduled > 0:
+		parts := fmt.Sprintf("%s. %s from the starting check %s scheduled for light spaced confirmation",
+			creditLead, grade4Plural(coreScheduled, "core skill", "core skills"), grade4Verb(coreScheduled, "is", "are"))
+		if corePlacementOnly > 0 && foundations > 0 {
+			return fmt.Sprintf("%s; %s and %s rest on placement.",
+				parts, grade4Plural(corePlacementOnly, "other core skill", "other core skills"), grade4Plural(foundations, "earlier foundation", "earlier foundations"))
+		}
+		if corePlacementOnly > 0 {
+			return fmt.Sprintf("%s; %s %s on placement.",
+				parts, grade4Plural(corePlacementOnly, "other core skill", "other core skills"), grade4Verb(corePlacementOnly, "rests", "rest"))
+		}
+		if foundations > 0 {
+			return fmt.Sprintf("%s and %s %s on placement.",
+				parts, grade4Plural(foundations, "earlier foundation", "earlier foundations"), grade4Verb(foundations, "rests", "rest"))
+		}
+		return parts + "."
+	case corePlacementOnly > 0:
+		if len(needing) > 0 {
+			if foundations > 0 {
+				return fmt.Sprintf("%s; %s and %s rest on placement. %s",
+					creditLead, grade4Plural(corePlacementOnly, "core skill", "core skills"), grade4Plural(foundations, "earlier foundation", "earlier foundations"), endNote)
+			}
+			return fmt.Sprintf("%s; %s %s on placement. %s",
+				creditLead, grade4Plural(corePlacementOnly, "core skill", "core skills"), grade4Verb(corePlacementOnly, "rests", "rest"), endNote)
+		}
+		if foundations > 0 {
+			return fmt.Sprintf("%s (%s and %s rest on placement). %s",
+				creditLead, grade4Plural(corePlacementOnly, "core skill", "core skills"), grade4Plural(foundations, "earlier foundation", "earlier foundations"), endNote)
+		}
+		return fmt.Sprintf("%s (%s %s on placement). %s",
+			creditLead, grade4Plural(corePlacementOnly, "core skill", "core skills"), grade4Verb(corePlacementOnly, "rests", "rest"), endNote)
+	default:
+		if len(needing) > 0 {
+			return fmt.Sprintf("%s; %s %s on placement. %s",
+				creditLead, grade4Plural(foundations, "earlier foundation", "earlier foundations"), grade4Verb(foundations, "rests", "rest"), endNote)
+		}
+		return fmt.Sprintf("All core Grade 4 topics are mastered (%d of %d mastered; %s %s on placement). %s",
+			masteredInScope, approvedCount, grade4Plural(foundations, "earlier foundation", "earlier foundations"), grade4Verb(foundations, "rests", "rest"), endNote)
 	}
 }

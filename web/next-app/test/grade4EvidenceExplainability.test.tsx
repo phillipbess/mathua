@@ -365,4 +365,185 @@ describe('Grade 4 Evidence Explainability (Step 1)', () => {
     expect(html).not.toContain('observed across 2 questions')
     expect(html).not.toContain('latest miss note')
   })
+
+  it('surfaces needs-attention skills at the top of Course overview and ahead of a long retained list on screen and in HTML', async () => {
+    const createObjectURL = vi.fn((_blob: Blob) => 'blob:test-57')
+    const revokeObjectURL = vi.fn()
+    Object.defineProperty(URL, 'createObjectURL', { value: createObjectURL, configurable: true })
+    Object.defineProperty(URL, 'revokeObjectURL', { value: revokeObjectURL, configurable: true })
+
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+    const retainedTopics = Array.from({ length: 55 }, (_, i) => ({
+      concept_id: `retained.topic.${i + 1}`,
+      title: `Retained skill ${i + 1}`,
+      strand: 'Number and place value',
+      status: 'retained',
+      independent: 8,
+      correct: 8,
+      practice: 0,
+      placement: 0,
+      date: '2026-12-10',
+    }))
+    const payload = {
+      dimensions: [
+        { dimension: 'calculation', status: 'unknown', attempts: 0, helped: 0, corrections: 0 },
+      ],
+      weekly: {
+        window_start: '2026-12-09T12:00:00Z',
+        as_of: '2026-12-16T12:00:00Z',
+        independent: 0,
+        correct: 0,
+        helped: 0,
+        corrections: 0,
+        retention: { state: 'waiting', summary: 'There is no delayed result on record yet.' },
+        next: '57 of 74 Grade 4 topics hold course credit, though 2 currently need a fresh check (Equivalent fractions, Points, lines, rays and segments); 1 core skill and 16 earlier foundations rest on placement.',
+      },
+      topics: [
+        ...retainedTopics,
+        {
+          concept_id: 'frac.basics.equivalent',
+          title: 'Equivalent fractions',
+          strand: 'Fractions and decimals',
+          status: 'needs_check',
+          independent: 8,
+          correct: 7,
+          practice: 0,
+          placement: 0,
+          date: '2026-12-15',
+        },
+        {
+          concept_id: 'geo.basic.points_lines',
+          title: 'Points, lines, rays and segments',
+          strand: 'Geometry',
+          status: 'mixed',
+          independent: 8,
+          correct: 6,
+          practice: 0,
+          placement: 0,
+          date: '2026-12-15',
+        },
+      ],
+      strands: [
+        { strand: 'Number and place value', total: 55, retained: 55, demonstrated: 0, needs_attention: 0, practiced: 0, not_reached: 0 },
+        { strand: 'Fractions and decimals', total: 10, retained: 0, demonstrated: 0, needs_attention: 1, practiced: 0, not_reached: 9 },
+        { strand: 'Geometry', total: 9, retained: 0, demonstrated: 0, needs_attention: 1, practiced: 0, not_reached: 8 },
+      ],
+      controls: { paused_until: '', placement_clearable: false },
+    }
+    vi.mocked(authedFetch).mockResolvedValueOnce(Response.json(payload))
+
+    render(<LessonEvidence student="adv-57" parentToken="owner-tok" />)
+    fireEvent.click(screen.getByRole('button', { name: 'Open learning report' }))
+    const summary = await screen.findByRole('region', { name: 'Learning summary' })
+
+    // Top Course overview block names both skills immediately before the 55-topic strengths list.
+    const topAttention = screen.getByTestId('course-overview-attention')
+    expect(topAttention).toHaveTextContent('Needs attention now (2): Equivalent fractions')
+    expect(topAttention).toHaveTextContent('Points, lines, rays and segments')
+
+    // Gaps and uncertainty appears BEFORE Strengths across the course in DOM order.
+    const headings = Array.from(summary.querySelectorAll('h3')).map(h => h.textContent)
+    expect(headings.indexOf('Gaps and uncertainty')).toBeGreaterThan(-1)
+    expect(headings.indexOf('Strengths across the course')).toBeGreaterThan(-1)
+    expect(headings.indexOf('Gaps and uncertainty')).toBeLessThan(headings.indexOf('Strengths across the course'))
+
+    // Downloaded HTML preserves the top needs-attention callout and Gaps-before-Strengths order.
+    vi.mocked(authedFetch).mockResolvedValueOnce(Response.json(payload))
+    fireEvent.click(screen.getByRole('button', { name: 'Download report' }))
+    await waitFor(() => expect(createObjectURL).toHaveBeenCalledTimes(1))
+    const html = await readBlob(createObjectURL.mock.calls[0][0])
+    expect(html).toContain('Needs attention now (2): Equivalent fractions')
+    expect(html).toContain('hold course credit, though 2 currently need a fresh check')
+    expect(html.indexOf('Needs attention now (2):')).toBeLessThan(html.indexOf('By math strand'))
+    expect(html.indexOf('Gaps and uncertainty')).toBeLessThan(html.indexOf('Strengths across the course'))
+  })
+
+  it('keeps Lantern needs-attention parity with Course overview counts and preserves Strengths-first order when zero gaps exist', async () => {
+    // 1. Lantern gap + 1 courseGap => overview shows 2 needing attention AND Needs attention now (2).
+    const mixedPayload = {
+      dimensions: [
+        { dimension: 'calculation', status: 'missed', attempts: 2, helped: 0, corrections: 0 },
+      ],
+      weekly: {
+        window_start: '2026-12-09T12:00:00Z',
+        as_of: '2026-12-16T12:00:00Z',
+        independent: 2,
+        correct: 1,
+        helped: 0,
+        corrections: 0,
+        retention: { state: 'needs_check', summary: 'Last delayed check missed.' },
+        next: 'Review Two-digit multiplication.',
+      },
+      topics: [
+        {
+          concept_id: 'frac.basics.equivalent',
+          title: 'Equivalent fractions',
+          strand: 'Fractions and decimals',
+          status: 'needs_check',
+          independent: 4,
+          correct: 3,
+          practice: 0,
+          placement: 0,
+          date: '2026-12-15',
+        },
+      ],
+      strands: [
+        { strand: 'Multiplication and division', total: 10, retained: 9, demonstrated: 0, needs_attention: 1, practiced: 0, not_reached: 0 },
+        { strand: 'Fractions and decimals', total: 10, retained: 9, demonstrated: 0, needs_attention: 1, practiced: 0, not_reached: 0 },
+      ],
+      controls: { paused_until: '', placement_clearable: false },
+    }
+    vi.mocked(authedFetch).mockResolvedValueOnce(Response.json(mixedPayload))
+    const first = render(<LessonEvidence student="lantern-mix" parentToken="owner-tok" />)
+    fireEvent.click(screen.getByRole('button', { name: 'Open learning report' }))
+    await screen.findByRole('region', { name: 'Learning summary' })
+    const attn1 = screen.getByTestId('course-overview-attention')
+    expect(attn1).toHaveTextContent('Needs attention now (2): Two-digit multiplication (needs a fresh check); Equivalent fractions')
+    first.unmount()
+
+    // 2. Lantern gap alone (0 courseGaps) still surfaces Needs attention now (1) at top of Course overview.
+    const lanternOnlyPayload = {
+      ...mixedPayload,
+      topics: [
+        {
+          concept_id: 'frac.basics.equivalent',
+          title: 'Equivalent fractions',
+          strand: 'Fractions and decimals',
+          status: 'retained',
+          independent: 4,
+          correct: 4,
+          practice: 0,
+          placement: 0,
+          date: '2026-12-15',
+        },
+      ],
+      strands: [
+        { strand: 'Multiplication and division', total: 10, retained: 9, demonstrated: 0, needs_attention: 1, practiced: 0, not_reached: 0 },
+        { strand: 'Fractions and decimals', total: 10, retained: 10, demonstrated: 0, needs_attention: 0, practiced: 0, not_reached: 0 },
+      ],
+    }
+    vi.mocked(authedFetch).mockResolvedValueOnce(Response.json(lanternOnlyPayload))
+    const second = render(<LessonEvidence student="lantern-only" parentToken="owner-tok" />)
+    fireEvent.click(screen.getByRole('button', { name: 'Open learning report' }))
+    await screen.findByRole('region', { name: 'Learning summary' })
+    expect(screen.getByTestId('course-overview-attention')).toHaveTextContent('Needs attention now (1): Two-digit multiplication (needs a fresh check).')
+    second.unmount()
+
+    // 3. Zero gaps keeps Strengths across the course ahead of Gaps and uncertainty.
+    const cleanPayload = {
+      ...lanternOnlyPayload,
+      dimensions: [{ dimension: 'calculation', status: 'demonstrated', attempts: 2, helped: 0, corrections: 0 }],
+      weekly: { ...lanternOnlyPayload.weekly, retention: { state: 'waiting', summary: 'No delayed check yet.' } },
+      strands: [
+        { strand: 'Multiplication and division', total: 10, retained: 10, demonstrated: 0, needs_attention: 0, practiced: 0, not_reached: 0 },
+      ],
+    }
+    vi.mocked(authedFetch).mockResolvedValueOnce(Response.json(cleanPayload))
+    render(<LessonEvidence student="clean-0-gaps" parentToken="owner-tok" />)
+    fireEvent.click(screen.getByRole('button', { name: 'Open learning report' }))
+    const cleanSummary = await screen.findByRole('region', { name: 'Learning summary' })
+    expect(screen.queryByTestId('course-overview-attention')).toBeNull()
+    const cleanHeadings = Array.from(cleanSummary.querySelectorAll('h3')).map(h => h.textContent)
+    expect(cleanHeadings.indexOf('Strengths across the course')).toBeLessThan(cleanHeadings.indexOf('Gaps and uncertainty'))
+  })
 })

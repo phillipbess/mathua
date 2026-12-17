@@ -578,6 +578,17 @@ export default function LessonEvidence({ student, parentToken }: { student: stri
                 ) : reviewedTopicsWithChecks === 0 && weekly.independent === 0 ? (
                   <p data-report-text="">No independent checks on record across the Grade 4 course yet.</p>
                 ) : null}
+                {(courseGaps.length > 0 || lanternHasGap) && (() => {
+                  const attentionCount = courseGaps.length + (lanternHasGap ? 1 : 0)
+                  const attentionParts: string[] = []
+                  if (lanternHasGap) attentionParts.push('Two-digit multiplication (needs a fresh check)')
+                  if (courseGaps.length > 0) attentionParts.push(formatTopicWithStatus(courseGaps))
+                  return (
+                    <p data-report-text="" data-testid="course-overview-attention" className="font-semibold">
+                      Needs attention now ({attentionCount}): {attentionParts.join('; ')}.
+                    </p>
+                  )
+                })()}
                 {reviewedTopicsWithChecks > 0 && (
                   <p data-report-text="">{reviewedTopicsWithChecks} reviewed Grade 4 {reviewedTopicsWithChecks === 1 ? 'topic has' : 'topics have'} independent checks on record.</p>
                 )}
@@ -590,72 +601,81 @@ export default function LessonEvidence({ student, parentToken }: { student: stri
                   ))}
                 </div>
               )}
-              <div data-report-block="">
-                <h3 data-report-text="h3">Strengths across the course</h3>
-                {courseRetained.length > 0 && (
-                  <p data-report-text="">Retained across a week or more: {formatTopicSummary(courseRetained)}.</p>
-                )}
-                {courseDemonstrated.length > 0 && (
-                  <p data-report-text="">Demonstrated independently: {formatTopicSummary(courseDemonstrated)}.</p>
-                )}
-                {latestStrengthDay && (
-                  <p data-report-text="">Latest independent strength check · {latestStrengthDay}.</p>
-                )}
-                {courseSameDayRecovery.length > 0 && (
-                  <p data-report-text="">Same-day recovery (delayed check still needed): {formatTopicSummary(courseSameDayRecovery)}.</p>
-                )}
-                {lanternHasStrength && (
-                  <>
-                    {summary.quizLabel && <p data-report-text="" className="font-semibold">Two-digit multiplication · {summary.quizLabel}</p>}
-                    <p data-report-text="">Two-digit multiplication: {summary.skill}</p>
-                    {summary.reviewLabel && <p data-report-text="" className="font-semibold">{summary.reviewLabel}</p>}
-                    {summary.reviewOutcome && <p data-report-text="">{summary.reviewOutcome}</p>}
-                  </>
-                )}
-                {courseRetained.length === 0 && courseDemonstrated.length === 0 && !lanternHasStrength && (
-                  <p data-report-text="">There is not enough independent evidence across the Grade 4 course yet to mark a strength.</p>
-                )}
-              </div>
-              <div data-report-block="">
-                <h3 data-report-text="h3">Gaps and uncertainty</h3>
-                {courseGaps.length > 0 && (
-                  <>
-                    <p data-report-text="">Needs attention: {formatTopicWithStatus(courseGaps)}.</p>
-                    {latestGapDay && <p data-report-text="">Latest support check · {latestGapDay}.</p>}
-                    {gapsWithDetails.slice(0, 3).map(t => {
-                      const bits: string[] = []
-                      if (t.observed_pattern) {
-                        const patternQuestions = t.observed_pattern_questions ?? 1
-                        bits.push(patternQuestions >= 2
-                          ? `observed across ${patternQuestions} questions — ${t.observed_pattern}`
-                          : `coaching note for 1 missed question (one question cannot confirm a pattern) — ${t.observed_pattern}`)
-                      }
-                      if (t.blocked_by && t.blocked_by.length > 0) {
-                        bits.push(`builds on ${t.blocked_by.join(', ')}`)
-                      }
-                      return <p key={t.concept_id} data-report-text="">{t.title}: {bits.join(' · ')}</p>
-                    })}
-                  </>
-                )}
-                {courseEarly.length > 0 && (
-                  <p data-report-text="">Early checks (1 correct so far — not yet demonstrated): {formatTopicSummary(courseEarly)}.</p>
-                )}
-                {courseUncertain.length > 0 && (
-                  <p data-report-text="">Still uncertain or practiced only: {formatTopicWithStatus(courseUncertain)}.</p>
-                )}
-                {lanternHasGap ? (
-                  <>
-                    <p data-report-text="">{summary.priority}</p>
-                    {!lanternHasStrength && summary.reviewLabel && <p data-report-text="" className="font-semibold">{summary.reviewLabel}</p>}
-                    {!lanternHasStrength && summary.reviewOutcome && <p data-report-text="">{summary.reviewOutcome}</p>}
-                  </>
-                ) : lanternUntouched && hasOtherTopicActivity ? (
-                  <p data-report-text="">Two-digit multiplication (The Lantern Observatory) has not been checked independently yet.</p>
-                ) : !lanternHasStrength && courseGaps.length === 0 && courseEarly.length === 0 && courseUncertain.length === 0 ? (
-                  <p data-report-text="">{summary.priority}</p>
-                ) : null}
-                {weeklyNextDue && <p data-report-text="">Next scheduled review · {formatDisplayDate(weeklyNextDue)}</p>}
-              </div>
+              {(() => {
+                const gapsBlock = (
+                  <div key="gaps" data-report-block="">
+                    <h3 data-report-text="h3">Gaps and uncertainty</h3>
+                    {courseGaps.length > 0 && (
+                      <>
+                        <p data-report-text="">Needs attention: {formatTopicWithStatus(courseGaps)}.</p>
+                        {latestGapDay && <p data-report-text="">Latest support check · {latestGapDay}.</p>}
+                        {gapsWithDetails.slice(0, 3).map(t => {
+                          const bits: string[] = []
+                          if (t.observed_pattern) {
+                            const patternQuestions = t.observed_pattern_questions ?? 1
+                            bits.push(patternQuestions >= 2
+                              ? `observed across ${patternQuestions} questions — ${t.observed_pattern}`
+                              : `coaching note for 1 missed question (one question cannot confirm a pattern) — ${t.observed_pattern}`)
+                          }
+                          if (t.blocked_by && t.blocked_by.length > 0) {
+                            bits.push(`builds on ${t.blocked_by.join(', ')}`)
+                          }
+                          return <p key={t.concept_id} data-report-text="">{t.title}: {bits.join(' · ')}</p>
+                        })}
+                      </>
+                    )}
+                    {courseEarly.length > 0 && (
+                      <p data-report-text="">Early checks (1 correct so far — not yet demonstrated): {formatTopicSummary(courseEarly)}.</p>
+                    )}
+                    {courseUncertain.length > 0 && (
+                      <p data-report-text="">Still uncertain or practiced only: {formatTopicWithStatus(courseUncertain)}.</p>
+                    )}
+                    {lanternHasGap ? (
+                      <>
+                        <p data-report-text="">{summary.priority}</p>
+                        {!lanternHasStrength && summary.reviewLabel && <p data-report-text="" className="font-semibold">{summary.reviewLabel}</p>}
+                        {!lanternHasStrength && summary.reviewOutcome && <p data-report-text="">{summary.reviewOutcome}</p>}
+                      </>
+                    ) : lanternUntouched && hasOtherTopicActivity ? (
+                      <p data-report-text="">Two-digit multiplication (The Lantern Observatory) has not been checked independently yet.</p>
+                    ) : !lanternHasStrength && courseGaps.length === 0 && courseEarly.length === 0 && courseUncertain.length === 0 ? (
+                      <p data-report-text="">{summary.priority}</p>
+                    ) : null}
+                    {weeklyNextDue && <p data-report-text="">Next scheduled review · {formatDisplayDate(weeklyNextDue)}</p>}
+                  </div>
+                )
+                const strengthsBlock = (
+                  <div key="strengths" data-report-block="">
+                    <h3 data-report-text="h3">Strengths across the course</h3>
+                    {courseRetained.length > 0 && (
+                      <p data-report-text="">Retained across a week or more: {formatTopicSummary(courseRetained)}.</p>
+                    )}
+                    {courseDemonstrated.length > 0 && (
+                      <p data-report-text="">Demonstrated independently: {formatTopicSummary(courseDemonstrated)}.</p>
+                    )}
+                    {latestStrengthDay && (
+                      <p data-report-text="">Latest independent strength check · {latestStrengthDay}.</p>
+                    )}
+                    {courseSameDayRecovery.length > 0 && (
+                      <p data-report-text="">Same-day recovery (delayed check still needed): {formatTopicSummary(courseSameDayRecovery)}.</p>
+                    )}
+                    {lanternHasStrength && (
+                      <>
+                        {summary.quizLabel && <p data-report-text="" className="font-semibold">Two-digit multiplication · {summary.quizLabel}</p>}
+                        <p data-report-text="">Two-digit multiplication: {summary.skill}</p>
+                        {summary.reviewLabel && <p data-report-text="" className="font-semibold">{summary.reviewLabel}</p>}
+                        {summary.reviewOutcome && <p data-report-text="">{summary.reviewOutcome}</p>}
+                      </>
+                    )}
+                    {courseRetained.length === 0 && courseDemonstrated.length === 0 && !lanternHasStrength && (
+                      <p data-report-text="">There is not enough independent evidence across the Grade 4 course yet to mark a strength.</p>
+                    )}
+                  </div>
+                )
+                return courseGaps.length > 0 || lanternHasGap
+                  ? [gapsBlock, strengthsBlock]
+                  : [strengthsBlock, gapsBlock]
+              })()}
               <div data-report-block="" data-next="">
                 <h3 data-report-text="h3">Next from Mathua</h3>
                 <p data-report-text="">{weeklyNext || 'The next assignment is unavailable. Reopen the report to check again.'}</p>
