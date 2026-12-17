@@ -1537,7 +1537,9 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
               >
                 <p className="text-base font-semibold">Good place to take a short break</p>
                 <p className="mt-2 text-sm text-[#fff9ec]/90">
-                  Your progress on this lesson is saved. Switch to another topic for now and come back fresh later.
+                  {e.nextHref
+                    ? 'Your progress on this lesson is saved. Switch to another topic for now and come back fresh later.'
+                    : 'Your progress on this lesson is saved. Take a break for now and come back fresh later.'}
                 </p>
                 <div className="mt-4 flex flex-wrap gap-3">
                   {e.nextHref && e.nextLabel && (

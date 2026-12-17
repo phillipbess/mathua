@@ -108,6 +108,46 @@ var grade4ApprovedTitles = func() map[string]string {
 	return m
 }()
 
+// grade4FoundationPrereqs lists Grade 1-3 foundation prerequisites included in
+// the 74-concept Grade 4 scope for repair when needed, but intentionally
+// excluded from delayed placement confirmation for advanced learners unless a
+// later miss points back to them.
+var grade4FoundationPrereqs = map[string]bool{
+	"arith.add.single":         true,
+	"arith.sub.single":         true,
+	"arith.add.double":         true,
+	"arith.add.carry":          true,
+	"arith.add.triple":         true,
+	"arith.sub.double":         true,
+	"arith.sub.borrow":         true,
+	"arith.place.tens":         true,
+	"arith.place.hundreds":     true,
+	"arith.round.hundreds":     true,
+	"arith.ops.making_ten":     true,
+	"arith.ops.near_doubles":   true,
+	"arith.ops.compensation":   true,
+	"arith.add.missing_addend": true,
+	"arith.mult.concept":       true,
+	"arith.mult.2_5_10":        true,
+	"arith.mult.tables":        true,
+	"arith.div.concept":        true,
+	"arith.div.basic":          true,
+	"arith.ops.fact_families":  true,
+	"arith.factor.even_odd":    true,
+	"frac.basics.concept":      true,
+	"frac.basics.parts":        true,
+	"frac.basics.number_line":  true,
+	"arith.time.elapsed":       true,
+	"arith.money.change":       true,
+}
+
+// IsGrade4Core reports whether conceptID is a core fourth-grade standard
+// (within the 74 approved Grade 4 concepts and not an earlier Grade 1-3
+// foundation prerequisite).
+func IsGrade4Core(conceptID string) bool {
+	return IsGrade4Approved(conceptID) && !grade4FoundationPrereqs[conceptID]
+}
+
 type grade4PrereqOverride struct {
 	prerequisites    []string
 	keyPrerequisites []string

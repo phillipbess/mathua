@@ -29,10 +29,17 @@ function describe({ primary, family }: RecommendationRes): Card {
   }
   const resume = family?.resume
   const href = resume ? family?.href : primary.action?.href
-  if (!resume && (primary.id === 'graph' || family?.waiting)) return {
-    label: 'The Lantern Observatory',
-    title: 'A good place to stop',
-    detail: family?.waiting ? 'Your next check needs a new question. Your earlier work is saved.' : 'There’s nothing due right now. Come back another day.',
+  if (!resume && (primary.id === 'graph' || family?.waiting)) {
+    const isCourseEnd = !family?.waiting && (primary.badge === 'Grade 4 course complete' || primary.badge === 'Assigned Grade 4 path complete for now')
+    return {
+      label: isCourseEnd ? 'Grade 4 mathematics' : 'The Lantern Observatory',
+      title: isCourseEnd ? primary.badge : 'A good place to stop',
+      detail: family?.waiting
+        ? 'Your next check needs a new question. Your earlier work is saved.'
+        : isCourseEnd && primary.detail
+          ? primary.detail
+          : 'There’s nothing due right now. Come back another day.',
+    }
   }
   if (!href || !/^\/(learn|onboard|goals|review)(\?|$)/.test(href)) return unavailable
   if (resume === 'followup') {

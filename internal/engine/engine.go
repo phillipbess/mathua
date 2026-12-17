@@ -2576,7 +2576,7 @@ func (e *Engine) commitStudyAnswer(studentID, conceptID, submissionID, answer st
 
 	cooldownActive := false
 	if e.grade4 && ga.source == "practice" && !gr.Correct {
-		cooldownActive = e.isGrade4ConceptCooledDownWithExtra(studentID, conceptID, &attemptEntry, effortNow)
+		cooldownActive = e.isGrade4ConceptCooledDownWithExtra(studentID, conceptID, &attemptEntry, effortNow.In(time.Local))
 	}
 	res := &AnswerResult{
 		Correct:        gr.Correct,
@@ -3616,6 +3616,33 @@ func (e *Engine) ApplyGoalResults(studentID string, session *diagnostic.Session)
 			existing.LastAttempted = &now
 		}
 		batch = append(batch, existing)
+	}
+	if e.grade4 {
+		// Schedule lightweight delayed confirmation reviews (staggered 14..28 days
+		// out) for placement-seeded CORE Grade 4 skills (never Grade 1-3 foundations).
+		// This preserves Day 1-14 acceleration and existing mastery thresholds while
+		// ensuring core Grade 4 skills receive independent review confirmation.
+		var corePending []*storage.ConceptProgress
+		for _, p := range batch {
+			if p == nil || !p.PlacementSeeded || p.Attempts != 0 || p.Status != string(mastery.StatusPracticing) || p.WeaknessScore >= 0.2 {
+				continue
+			}
+			// Lantern multiplication (arith.mult.double) uses product-fact review
+			// evidence (quiz.ReviewProduct) rather than generic review prompts, so
+			// never stamp a generic NextReviewDue on a placement-seeded Lantern row.
+			if !concepts.IsGrade4Core(p.ConceptID) || p.ConceptID == quiz.LanternConcept || p.NextReviewDue != nil {
+				continue
+			}
+			corePending = append(corePending, p)
+		}
+		sort.Slice(corePending, func(i, j int) bool {
+			return corePending[i].ConceptID < corePending[j].ConceptID
+		})
+		for i, p := range corePending {
+			delayDays := 14 + (i % 15)
+			due := now.AddDate(0, 0, delayDays)
+			p.NextReviewDue = &due
+		}
 	}
 	if err := e.repo.UpsertProgressBatch(batch); err != nil {
 		return fmt.Errorf("save diagnostic progress: %w", err)
@@ -4736,9 +4763,17 @@ func (e *Engine) computeGradedAttempt(progress *storage.ConceptProgress, o grade
 		progress.LastReviewed = &reviewedAt
 
 		if !o.correct {
-			// A lapse belongs in front of the learner now, not after a full
-			// interval. This is the only miss that moves the review date.
-			progress.NextReviewDue = &reviewedAt
+			if e.grade4 && progress.PlacementSeeded && newStatus != mastery.StatusMastered {
+				// A missed confirmation review on a placement-seeded non-mastered
+				// skill exits delayed confirmation and routes through normal Learn
+				// repair until genuinely mastered (never snapping back into a 0-day
+				// review loop after one practice answer).
+				progress.NextReviewDue = nil
+			} else {
+				// A lapse belongs in front of the learner now, not after a full
+				// interval. This is the only miss that moves the review date.
+				progress.NextReviewDue = &reviewedAt
+			}
 		} else {
 			fsrsInterval := fsrsParams.Interval(nextStab)
 			reviewInterval := nextSM2.Interval

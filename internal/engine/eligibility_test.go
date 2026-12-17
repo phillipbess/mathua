@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	_ "time/tzdata"
 
 	"github.com/chuma-beep/mathua/internal/concepts"
 	"github.com/chuma-beep/mathua/internal/diagnostic"
@@ -635,5 +636,320 @@ func TestGrade4RetryCooldownAndPersistentStallDemotion(t *testing.T) {
 	eChain.mu.Unlock()
 	if stillHalted {
 		t.Fatalf("expected commitStudyAnswer recovery to clear in-memory remedialQueue/halted immediately")
+	}
+}
+
+// TestGrade4PracticeCooldownLocalDayDSTAndMidnight verifies Data's US Eastern
+// evening boundary repro (18:52-19:06 EST spanning 00:00 UTC), local midnight
+// rollover, 23h spring-forward DST, 25h fall-back DST and 7-day stall expiry.
+func TestGrade4PracticeCooldownLocalDayDSTAndMidnight(t *testing.T) {
+	est := time.FixedZone("EST", -5*3600)
+	mkMisses := func(times ...time.Time) []storage.AttemptEntry {
+		out := make([]storage.AttemptEntry, 0, len(times))
+		for i, ts := range times {
+			out = append(out, storage.AttemptEntry{
+				ID: int64(i + 1), ConceptID: "geo.quad.area", Source: "practice",
+				Correct: false, Timestamp: ts.UTC(),
+			})
+		}
+		return out
+	}
+
+	// 1. US Eastern winter evening spanning 00:00 UTC: 18:52, 18:57, 19:02, 19:06 EST.
+	//    All four are on local date 2026-01-15 -> MUST trigger dailyCooldown,
+	//    and MUST NOT falsely count as 2 calendar days for persistentStall.
+	eve := mkMisses(
+		time.Date(2026, 1, 15, 18, 52, 0, 0, est),
+		time.Date(2026, 1, 15, 18, 57, 0, 0, est),
+		time.Date(2026, 1, 15, 19, 2, 0, 0, est),
+		time.Date(2026, 1, 15, 19, 6, 0, 0, est),
+	)
+	nowEve := time.Date(2026, 1, 15, 19, 6, 30, 0, est)
+	daily, stall, stallCool := grade4PracticeCooldowns(eve, nowEve)
+	if !daily["geo.quad.area"] {
+		t.Fatalf("expected Eastern evening misses spanning 00:00 UTC to trigger dailyCooldown")
+	}
+	if stall["geo.quad.area"] || stallCool["geo.quad.area"] {
+		t.Fatalf("4 single-evening misses must not trigger multi-day persistentStall")
+	}
+
+	// 2. Local midnight rollover: 2 misses at 23:52/23:57 + 2 at 00:02/00:06 next day
+	//    must NOT trigger 4-in-a-day cooldown; 4 before + 4 after midnight MUST trigger
+	//    both dailyCooldown and 2-day persistentStall.
+	splitMidnight := mkMisses(
+		time.Date(2026, 1, 15, 23, 52, 0, 0, est),
+		time.Date(2026, 1, 15, 23, 57, 0, 0, est),
+		time.Date(2026, 1, 16, 0, 2, 0, 0, est),
+		time.Date(2026, 1, 16, 0, 6, 0, 0, est),
+	)
+	dMid, sMid, _ := grade4PracticeCooldowns(splitMidnight, time.Date(2026, 1, 16, 0, 7, 0, 0, est))
+	if dMid["geo.quad.area"] || sMid["geo.quad.area"] {
+		t.Fatalf("2+2 misses across local midnight must not trigger daily or persistent stall")
+	}
+	eightAcrossMidnight := mkMisses(
+		time.Date(2026, 1, 15, 23, 40, 0, 0, est),
+		time.Date(2026, 1, 15, 23, 45, 0, 0, est),
+		time.Date(2026, 1, 15, 23, 50, 0, 0, est),
+		time.Date(2026, 1, 15, 23, 55, 0, 0, est),
+		time.Date(2026, 1, 16, 0, 5, 0, 0, est),
+		time.Date(2026, 1, 16, 0, 10, 0, 0, est),
+		time.Date(2026, 1, 16, 0, 15, 0, 0, est),
+		time.Date(2026, 1, 16, 0, 20, 0, 0, est),
+	)
+	d8, s8, sc8 := grade4PracticeCooldowns(eightAcrossMidnight, time.Date(2026, 1, 16, 0, 25, 0, 0, est))
+	if !d8["geo.quad.area"] || !s8["geo.quad.area"] || !sc8["geo.quad.area"] {
+		t.Fatalf("expected 4+4 misses across local midnight to trigger daily+persistent+stallCooldown, got d=%v s=%v sc=%v",
+			d8["geo.quad.area"], s8["geo.quad.area"], sc8["geo.quad.area"])
+	}
+	// 8 days later (holiday/week gap): stallCooldown expires so learner gets a gentle recheck.
+	dLate, sLate, scLate := grade4PracticeCooldowns(eightAcrossMidnight, time.Date(2026, 1, 24, 10, 0, 0, 0, est))
+	if dLate["geo.quad.area"] || !sLate["geo.quad.area"] || scLate["geo.quad.area"] {
+		t.Fatalf("expected stallCooldown expired after 8d gap while persistentStall remains, got d=%v s=%v sc=%v",
+			dLate["geo.quad.area"], sLate["geo.quad.area"], scLate["geo.quad.area"])
+	}
+
+	// 3. DST spring-forward (23h day) and fall-back (25h day) in America/New_York
+	//    (time/tzdata is embedded in test binary so this runs on Windows and Linux).
+	ny, err := time.LoadLocation("America/New_York")
+	if err != nil {
+		t.Fatalf("load America/New_York tzdata: %v", err)
+	}
+	spring := mkMisses(
+		time.Date(2026, 3, 8, 1, 30, 0, 0, ny),
+		time.Date(2026, 3, 8, 1, 50, 0, 0, ny),
+		time.Date(2026, 3, 8, 3, 10, 0, 0, ny),
+		time.Date(2026, 3, 8, 3, 30, 0, 0, ny),
+	)
+	dSpring, _, _ := grade4PracticeCooldowns(spring, time.Date(2026, 3, 8, 22, 0, 0, 0, ny))
+	if !dSpring["geo.quad.area"] {
+		t.Fatalf("expected 4 misses on 23h DST spring-forward day to trigger dailyCooldown")
+	}
+	fall := mkMisses(
+		time.Date(2026, 11, 1, 0, 30, 0, 0, ny),
+		time.Date(2026, 11, 1, 1, 30, 0, 0, ny),
+		time.Date(2026, 11, 1, 1, 30, 0, 0, ny).Add(time.Hour), // second 1:30 AM (EST)
+		time.Date(2026, 11, 1, 23, 30, 0, 0, ny),
+	)
+	dFall, _, _ := grade4PracticeCooldowns(fall, time.Date(2026, 11, 1, 23, 45, 0, 0, ny))
+	if !dFall["geo.quad.area"] {
+		t.Fatalf("expected 4 misses across 25h DST fall-back day to trigger dailyCooldown")
+	}
+}
+
+// TestGrade4PlacementCoreDelayedConfirmationAndMasteryIntegrity verifies that
+// placement-seeded core Grade 4 skills receive staggered delayed native FSRS
+// confirmation reviews (+14..+28d), Grade 1-3 foundations are left untouched,
+// Day 1 acceleration stays clear, a single confirmation review preserves
+// existing mastery thresholds (does not prematurely award MASTERED) and a miss
+// routes into normal remediation without any new assessment type.
+func TestGrade4PlacementCoreDelayedConfirmationAndMasteryIntegrity(t *testing.T) {
+	t.Setenv("MATHUA_GRADE4", "1")
+	d, err := concepts.Build([]concepts.Concept{
+		{ID: "arith.sub.single", Label: "Single-Digit Subtraction", Domain: "arith", GradingType: "numeric",
+			MasteryThreshold: concepts.MasteryThreshold{Streak: 3, AvgTimeSeconds: 60}},
+		{ID: "arith.add.double", Label: "Two-Digit Addition", Domain: "arith", GradingType: "numeric",
+			MasteryThreshold: concepts.MasteryThreshold{Streak: 3, AvgTimeSeconds: 60}},
+		{ID: "arith.mult.tables", Label: "Multiplication Facts", Domain: "arith", GradingType: "numeric",
+			MasteryThreshold: concepts.MasteryThreshold{Streak: 3, AvgTimeSeconds: 60}},
+		{ID: "arith.mult.double", Label: "Two-Digit Multiplication", Domain: "arith", GradingType: "numeric",
+			MasteryThreshold: concepts.MasteryThreshold{Streak: 3, AvgTimeSeconds: 60}},
+		{ID: "arith.place.thousands", Label: "Place Value to Thousands", Domain: "arith", GradingType: "numeric",
+			MasteryThreshold: concepts.MasteryThreshold{Streak: 3, AvgTimeSeconds: 60}},
+		{ID: "arith.round.thousands", Label: "Rounding to Thousands", Domain: "arith", GradingType: "numeric",
+			MasteryThreshold: concepts.MasteryThreshold{Streak: 3, AvgTimeSeconds: 60}},
+		{ID: "arith.sub.zeros", Label: "Subtracting Across Zeros", Domain: "arith", GradingType: "numeric",
+			MasteryThreshold: concepts.MasteryThreshold{Streak: 3, AvgTimeSeconds: 60}},
+		{ID: "frac.basics.equivalent", Label: "Equivalent Fractions", Domain: "frac", GradingType: "numeric",
+			MasteryThreshold: concepts.MasteryThreshold{Streak: 3, AvgTimeSeconds: 60}},
+		{ID: "frac.ops.compare", Label: "Comparing Fractions", Domain: "frac", GradingType: "numeric",
+			MasteryThreshold: concepts.MasteryThreshold{Streak: 3, AvgTimeSeconds: 60}},
+	})
+	if err != nil {
+		t.Fatalf("concepts.Build: %v", err)
+	}
+	store, err := storage.NewSQLiteStore(":memory:")
+	if err != nil {
+		t.Fatalf("NewSQLiteStore: %v", err)
+	}
+	t.Cleanup(func() { _ = store.Close() })
+	reg := generator.NewRegistry()
+	for _, cid := range []string{
+		"arith.sub.single", "arith.add.double", "arith.mult.tables", "arith.mult.double",
+		"arith.place.thousands", "arith.round.thousands", "arith.sub.zeros",
+		"frac.basics.equivalent", "frac.ops.compare",
+	} {
+		reg.Register(cid, &testGen{answer: "42"})
+	}
+	eng := New(store, d, reg, nil, nil)
+	st, err := eng.CreateStudent("g4-core-confirm")
+	if err != nil {
+		t.Fatalf("CreateStudent: %v", err)
+	}
+
+	// Simulate placement passing a frontier that seeds both Grade 1-3 foundations
+	// and core Grade 4 skills.
+	baseNow := time.Now().UTC()
+	diagSess := &diagnostic.Session{
+		StudentID: st.ID,
+		Attempts: []diagnostic.Attempt{
+			{ConceptID: "arith.sub.single", Correct: true, Fast: true},
+			{ConceptID: "arith.add.double", Correct: true, Fast: true},
+			{ConceptID: "arith.mult.tables", Correct: true, Fast: true},
+			{ConceptID: "arith.mult.double", Correct: true, Fast: true},
+			{ConceptID: "arith.place.thousands", Correct: true, Fast: true},
+			{ConceptID: "arith.round.thousands", Correct: true, Fast: true},
+			{ConceptID: "arith.sub.zeros", Correct: true, Fast: true},
+			{ConceptID: "frac.basics.equivalent", Correct: true, Fast: true},
+			{ConceptID: "frac.ops.compare", Correct: true, Fast: true},
+		},
+	}
+	if err := eng.ApplyGoalResults(st.ID, diagSess); err != nil {
+		t.Fatalf("ApplyGoalResults: %v", err)
+	}
+
+	progMap, err := store.GetAllProgress(st.ID)
+	if err != nil {
+		t.Fatalf("GetAllProgress: %v", err)
+	}
+	coreChecks := []string{
+		"arith.place.thousands",
+		"arith.round.thousands",
+		"arith.sub.zeros",
+		"frac.basics.equivalent",
+		"frac.ops.compare",
+	}
+	for _, cid := range coreChecks {
+		p := progMap[cid]
+		if p == nil || !p.PlacementSeeded || p.Status != "PRACTICING" {
+			t.Fatalf("expected placement PRACTICING row for core %s, got %+v", cid, p)
+		}
+		if p.NextReviewDue == nil {
+			t.Fatalf("expected delayed NextReviewDue on placement-seeded core Grade 4 skill %s", cid)
+		}
+		deltaDays := p.NextReviewDue.Sub(baseNow).Hours() / 24.0
+		if deltaDays < 13.5 || deltaDays > 28.5 {
+			t.Fatalf("core skill %s NextReviewDue delta = %.2fd, want within [14d, 28d]", cid, deltaDays)
+		}
+	}
+	for _, cid := range []string{"arith.add.double", "arith.mult.tables", "arith.mult.double"} {
+		p := progMap[cid]
+		if p == nil || !p.PlacementSeeded {
+			t.Fatalf("expected placement row for %s, got %+v", cid, p)
+		}
+		if p.NextReviewDue != nil {
+			t.Fatalf("foundation/Lantern skill %s must NOT receive generic confirmation review, got NextReviewDue=%v", cid, *p.NextReviewDue)
+		}
+	}
+
+	// Day 1: zero due reviews (aggressive acceleration preserved).
+	if dueNow, err := eng.ReviewsDue(st.ID); err != nil || dueNow != 0 {
+		t.Fatalf("expected 0 due reviews on Day 1, got %d (err=%v)", dueNow, err)
+	}
+
+	// Simulate 20 days later: one core skill becomes due via native FSRS.
+	pastDue := baseNow.Add(-2 * time.Hour)
+	roundRow := progMap["arith.round.thousands"]
+	roundRow.NextReviewDue = &pastDue
+	if err := store.UpsertProgress(roundRow); err != nil {
+		t.Fatalf("UpsertProgress pastDue: %v", err)
+	}
+	if dueLater, err := eng.ReviewsDue(st.ID); err != nil || dueLater != 1 {
+		t.Fatalf("expected 1 due confirmation review, got %d (err=%v)", dueLater, err)
+	}
+	// A single correct confirmation review records real evidence without prematurely awarding MASTERED.
+	if _, _, _, _, err := eng.computeGradedAttempt(roundRow, gradedAttempt{
+		studentID: st.ID, conceptID: "arith.round.thousands",
+		requiredStreak: 3, timeThreshold: 60, elapsed: 5.0, correct: true, review: true,
+	}); err != nil {
+		t.Fatalf("computeGradedAttempt correct: %v", err)
+	}
+	if err := store.UpsertProgress(roundRow); err != nil {
+		t.Fatalf("UpsertProgress after correct review: %v", err)
+	}
+	if roundRow.Status == "MASTERED" {
+		t.Fatalf("single confirmation review must NOT prematurely award MASTERED: %+v", roundRow)
+	}
+	if roundRow.Attempts != 1 || roundRow.NextReviewDue == nil || !roundRow.NextReviewDue.After(baseNow) {
+		t.Fatalf("expected 1 recorded attempt and future FSRS review date, got %+v", roundRow)
+	}
+	// Confirmed healthy row stays skipped from Learn (not dragged into a new lesson).
+	recAfterOK, err := eng.RecommendNext(st.ID, nil)
+	if err != nil {
+		t.Fatalf("RecommendNext after ok confirmation: %v", err)
+	}
+	if recAfterOK.Primary != nil && recAfterOK.Primary.ConceptID == "arith.round.thousands" {
+		t.Fatalf("confirmed healthy placement skill must not be re-assigned as a Learn lesson: %+v", recAfterOK.Primary)
+	}
+
+	// A miss on another due core skill (frac.ops.compare) raises WeaknessScore >= 0.2 so it routes into repair.
+	cmpRow := progMap["frac.ops.compare"]
+	cmpRow.NextReviewDue = &pastDue
+	if err := store.UpsertProgress(cmpRow); err != nil {
+		t.Fatalf("UpsertProgress cmp pastDue: %v", err)
+	}
+	if _, _, _, _, err := eng.computeGradedAttempt(cmpRow, gradedAttempt{
+		studentID: st.ID, conceptID: "frac.ops.compare",
+		requiredStreak: 3, timeThreshold: 60, elapsed: 8.0, correct: false, review: true,
+	}); err != nil {
+		t.Fatalf("computeGradedAttempt miss: %v", err)
+	}
+	if err := store.UpsertProgress(cmpRow); err != nil {
+		t.Fatalf("UpsertProgress after miss: %v", err)
+	}
+	if cmpRow.WeaknessScore < 0.2 {
+		t.Fatalf("expected missed confirmation review to elevate WeaknessScore >= 0.2 for repair, got %.2f", cmpRow.WeaknessScore)
+	}
+	if cmpRow.NextReviewDue != nil {
+		t.Fatalf("missed confirmation review on placement-seeded non-mastered skill must clear NextReviewDue, got %v", *cmpRow.NextReviewDue)
+	}
+	// After 1 correct practice answer (WeaknessScore drops below 0.2 while Status stays PRACTICING),
+	// the skill must stay in Learn repair (neither snapped back into placementSkip nor popped into a 0-day review loop).
+	if _, _, _, _, err := eng.computeGradedAttempt(cmpRow, gradedAttempt{
+		studentID: st.ID, conceptID: "frac.ops.compare",
+		requiredStreak: 3, timeThreshold: 60, elapsed: 6.0, correct: true, review: false,
+	}); err != nil {
+		t.Fatalf("computeGradedAttempt single practice recovery: %v", err)
+	}
+	if err := store.UpsertProgress(cmpRow); err != nil {
+		t.Fatalf("UpsertProgress after single practice recovery: %v", err)
+	}
+	if cmpRow.WeaknessScore >= 0.2 {
+		t.Fatalf("expected single practice answer to lower WeaknessScore < 0.2, got %.2f", cmpRow.WeaknessScore)
+	}
+	if dueAfterPractice, err := eng.ReviewsDue(st.ID); err != nil || dueAfterPractice != 0 {
+		t.Fatalf("half-repaired placement skill must NOT pop back into 0-day review loop, got due=%d err=%v", dueAfterPractice, err)
+	}
+	recRepair, err := eng.RecommendNext(st.ID, nil)
+	if err != nil {
+		t.Fatalf("RecommendNext during Learn repair: %v", err)
+	}
+	if recRepair.Primary == nil || recRepair.Primary.ConceptID != "frac.ops.compare" || recRepair.Primary.Kind == scheduler.KindReview {
+		t.Fatalf("half-repaired placement skill must remain routed to Learn repair, got %+v", recRepair.Primary)
+	}
+
+	// Flag OFF parity: MATHUA_GRADE4=0 must not stamp NextReviewDue on placement rows.
+	t.Setenv("MATHUA_GRADE4", "0")
+	storeOff, err := storage.NewSQLiteStore(":memory:")
+	if err != nil {
+		t.Fatalf("NewSQLiteStore off: %v", err)
+	}
+	t.Cleanup(func() { _ = storeOff.Close() })
+	engOff := New(storeOff, d, reg, nil, nil)
+	stOff, err := engOff.CreateStudent("off-parity")
+	if err != nil {
+		t.Fatalf("CreateStudent off: %v", err)
+	}
+	if err := engOff.ApplyGoalResults(stOff.ID, &diagnostic.Session{
+		StudentID: stOff.ID,
+		Attempts:  []diagnostic.Attempt{{ConceptID: "arith.round.thousands", Correct: true, Fast: true}},
+	}); err != nil {
+		t.Fatalf("ApplyGoalResults off: %v", err)
+	}
+	pOff, err := storeOff.GetProgress(stOff.ID, "arith.round.thousands")
+	if err != nil || pOff == nil {
+		t.Fatalf("GetProgress off: %v", err)
+	}
+	if pOff.NextReviewDue != nil {
+		t.Fatalf("flag-off ApplyGoalResults must not stamp NextReviewDue, got %v", *pOff.NextReviewDue)
 	}
 }

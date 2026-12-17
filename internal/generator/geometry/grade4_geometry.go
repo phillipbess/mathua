@@ -195,6 +195,42 @@ func grade4PointsLinesProblem(kp int) generator.Problem {
 			distractors: [3]string{"Line segment", "Line", "Point"},
 			explanation: "A ray starts at 1 endpoint and extends straight forever in one direction.",
 		},
+		{
+			stem:        "A straight sidewalk slab begins at seam M and stops at seam N with a definite length of 6 feet. Which figure models that edge?",
+			correct:     "Line segment",
+			distractors: [3]string{"Line", "Ray", "Point"},
+			explanation: "A straight path with 2 endpoints and a definite length is a line segment.",
+		},
+		{
+			stem:        "A searchlight cone's center path starts at the lamp bulb and goes straight into the sky in one direction without stopping. Which figure models it?",
+			correct:     "Ray",
+			distractors: [3]string{"Line segment", "Line", "Point"},
+			explanation: "One starting endpoint extending straight in one direction without stopping defines a ray.",
+		},
+		{
+			stem:        "A straight reference axis on a map carries arrowheads on both opposite sides so it never stops in either direction. Which figure is drawn?",
+			correct:     "Line",
+			distractors: [3]string{"Line segment", "Ray", "Point"},
+			explanation: "Arrowheads on both ends mean 0 endpoints and endless extension in both directions, which defines a line.",
+		},
+		{
+			stem:        "A straight number line extends forever past both mark A and mark B with 0 endpoints. Which basic geometric figure is it?",
+			correct:     "Line",
+			distractors: [3]string{"Line segment", "Ray", "Point"},
+			explanation: "A straight path with 0 endpoints going forever in both directions is a line.",
+		},
+		{
+			stem:        "A tiny dot marked H on a trail map shows the exact location of a flagpole with zero length. Which geometric figure is H?",
+			correct:     "Point",
+			distractors: [3]string{"Line segment", "Ray", "Line"},
+			explanation: "One exact location with zero length and zero width is a point.",
+		},
+		{
+			stem:        "Where two walls meet at a corner, a single spot labeled W marks that exact corner. Which basic geometric figure is W?",
+			correct:     "Point",
+			distractors: [3]string{"Line segment", "Ray", "Line"},
+			explanation: "An exact corner location with no length or width is a point.",
+		},
 	}
 
 	// KP 2: parallel, perpendicular and intersecting pairs (>30 authentic items
@@ -559,52 +595,64 @@ func grade4AngleTypesProblem(kp int) generator.Problem {
 	}
 
 	buildRayLength := func() g4ChoiceItem {
-		// Parameterized ray-length invariance across 14 angles x 3 transformations (>35 distinct items)
-		// with matched-length numeric choices so longest-option shortcuts fail.
-		degs := []int{24, 30, 36, 42, 48, 54, 60, 65, 72, 80, 90, 104, 110, 126, 140}
+		// Parameterized angle-size reasoning mixing ray-length invariance (2 cases)
+		// and genuine turn changes (2 cases) with uniform "%d degrees" choices and
+		// balanced numeric ranks (1, 2, 3, 4) so neither stem-copying nor odd-one-out works.
+		degs := []int{24, 30, 36, 42, 48, 54, 60, 68, 72, 80, 90, 104, 110, 126, 140}
+		deltas := []int{10, 14, 16}
 		d := degs[rand.Intn(len(degs))]
+		delta := deltas[rand.Intn(len(deltas))]
 		half := d / 2
 		dbl := d * 2
 		if dbl > 350 {
 			dbl = d + 30
 		}
-		other := d + 20
-		if d >= 90 {
-			other = d - 20
-		}
-		switch rand.Intn(3) {
+		wider := d + delta
+		narrower := d - delta
+		switch rand.Intn(4) {
 		case 0:
 			return g4ChoiceItem{
 				stem:    fmt.Sprintf("A sailor draws a %d-degree angle on a chart, then shortens both arms without turning them. What is the angle's measure now?", d),
-				correct: fmt.Sprintf("Stays at %d degrees", d),
+				correct: fmt.Sprintf("%d degrees", d),
 				distractors: [3]string{
-					fmt.Sprintf("Drops to %d degrees", half),
-					fmt.Sprintf("Grows to %d degrees", dbl),
-					fmt.Sprintf("Turns to %d degrees", other),
+					fmt.Sprintf("%d degrees", half),
+					fmt.Sprintf("%d degrees", wider),
+					fmt.Sprintf("%d degrees", dbl),
 				},
-				explanation: fmt.Sprintf("Shortening the rays does not change the amount of turn between them, so the angle stays exactly %d degrees.", d),
+				explanation: fmt.Sprintf("Shortening the rays does not change the amount of turn between them, so the angle stays %d degrees.", d),
 			}
 		case 1:
 			return g4ChoiceItem{
-				stem:    fmt.Sprintf("A spotlight opens to a %d-degree angle and stretches twice as far across the harbor. What is the angle's measure now?", d),
-				correct: fmt.Sprintf("Stays at %d degrees", d),
+				stem:    fmt.Sprintf("A spotlight opens to a %d-degree angle and its rays stretch twice as far across the harbor without turning. What is the angle's measure now?", d),
+				correct: fmt.Sprintf("%d degrees", d),
 				distractors: [3]string{
-					fmt.Sprintf("Grows to %d degrees", dbl),
-					fmt.Sprintf("Drops to %d degrees", half),
-					fmt.Sprintf("Turns to %d degrees", other),
+					fmt.Sprintf("%d degrees", half),
+					fmt.Sprintf("%d degrees", narrower),
+					fmt.Sprintf("%d degrees", dbl),
 				},
 				explanation: fmt.Sprintf("An angle measures only the turn between its two rays, never how far they reach. It stays %d degrees.", d),
 			}
+		case 2:
+			return g4ChoiceItem{
+				stem:    fmt.Sprintf("A weather vane opens to a %d-degree angle, then one ray turns %d degrees wider away from the other ray. What is the angle's measure now?", d, delta),
+				correct: fmt.Sprintf("%d degrees", wider),
+				distractors: [3]string{
+					fmt.Sprintf("%d degrees", half),
+					fmt.Sprintf("%d degrees", narrower),
+					fmt.Sprintf("%d degrees", d),
+				},
+				explanation: fmt.Sprintf("Turning one ray wider increases the opening between the rays: %d + %d = %d degrees.", d, delta, wider),
+			}
 		default:
 			return g4ChoiceItem{
-				stem:    fmt.Sprintf("Angle A and Angle B both open to %d degrees, but Angle B's rays are three times as long. Which statement is true?", d),
-				correct: fmt.Sprintf("Both open to %d degrees", d),
+				stem:    fmt.Sprintf("A folding hinge opens to a %d-degree angle, then one arm turns %d degrees closer toward the other arm. What is the angle's measure now?", d, delta),
+				correct: fmt.Sprintf("%d degrees", narrower),
 				distractors: [3]string{
-					fmt.Sprintf("Both open to %d degrees", dbl),
-					fmt.Sprintf("Angle A opens to %d degrees", half),
-					fmt.Sprintf("Angle B opens to %d degrees", other),
+					fmt.Sprintf("%d degrees", d),
+					fmt.Sprintf("%d degrees", wider),
+					fmt.Sprintf("%d degrees", dbl),
 				},
-				explanation: fmt.Sprintf("Ray length never changes angle size. Both angles have the exact same %d-degree opening.", d),
+				explanation: fmt.Sprintf("Turning one arm closer decreases the opening between the rays: %d - %d = %d degrees.", d, delta, narrower),
 			}
 		}
 	}
@@ -1087,7 +1135,7 @@ func grade4QuadTypesProblem(kp int) generator.Problem {
 		}
 	}
 
-	// KP 2: shared traits, hierarchy and counterexamples (24 distinct items with
+	// KP 2: shared traits, hierarchy and counterexamples (32 distinct items with
 	// tightly balanced option lengths so longest/shortest shortcuts fail).
 	hierarchy := []g4ChoiceItem{
 		{
@@ -1233,6 +1281,54 @@ func grade4QuadTypesProblem(kp int) generator.Problem {
 			correct:     "Square",
 			distractors: [3]string{"Trapezoid", "Non-square rhombus", "Non-square rectangle"},
 			explanation: "Four equal sides make it a rhombus (opposite angles equal, adjacent angles summing to 180 degrees), so one 90-degree corner forces all four corners to be 90 degrees: a square.",
+		},
+		{
+			stem:        "Which statement about squares and parallelograms is always true?",
+			correct:     "Every square is a parallelogram",
+			distractors: [3]string{"Every parallelogram is a square", "No square is a parallelogram", "No parallelogram is a square"},
+			explanation: "Every square has two pairs of parallel opposite sides, so every square is a parallelogram.",
+		},
+		{
+			stem:        "Why is every rectangle also a parallelogram?",
+			correct:     "Both opposite side pairs are parallel",
+			distractors: [3]string{"All four sides have the same length", "Only one opposite side pair is parallel", "All four corners are tilted acute angles"},
+			explanation: "Because four 90-degree corners force opposite sides to stay the same distance apart, every rectangle has two pairs of parallel sides.",
+		},
+		{
+			stem:        "Which counterexample proves that not every parallelogram is a rhombus?",
+			correct:     "A 9 cm by 4 cm parallelogram with 60-degree angles",
+			distractors: [3]string{"A 7 cm by 7 cm square with four 90-degree angles", "A 6 cm by 6 cm rhombus with 60-degree angles", "A trapezoid with exactly one parallel side pair"},
+			explanation: "A 9 cm by 4 cm parallelogram has unequal adjacent sides, so it is not a rhombus.",
+		},
+		{
+			stem:        "A quadrilateral has four 90-degree corners and adjacent sides of 7 m and 7 m. Which name is MOST specific?",
+			correct:     "Square",
+			distractors: [3]string{"Trapezoid", "Parallelogram", "Rectangle"},
+			explanation: "Four 90-degree angles and four equal 7 m sides make it a rectangle, a rhombus and a parallelogram, with square as the most specific name.",
+		},
+		{
+			stem:        "Can a quadrilateral be BOTH a trapezoid (exact-one-pair definition) AND a parallelogram?",
+			correct:     "No, 1 parallel pair cannot also be 2 pairs",
+			distractors: [3]string{"Yes, every square is both at the same time", "Yes, whenever two sides have equal length", "No, because parallelograms have right angles"},
+			explanation: "A trapezoid has exactly 1 pair of parallel sides while a parallelogram has 2 pairs, so no shape can have both counts at once.",
+		},
+		{
+			stem:        "Which property is guaranteed for EVERY parallelogram?",
+			correct:     "Opposite sides are equal and parallel",
+			distractors: [3]string{"All four corners measure 90 degrees", "All four sides have the exact same length", "Only one pair of sides is parallel"},
+			explanation: "Every parallelogram has two pairs of parallel opposite sides that are equal in length, even when its angles are slanted.",
+		},
+		{
+			stem:        "A parallelogram has one 90-degree corner. What must its other three corners be?",
+			correct:     "All three must also be 90 degrees",
+			distractors: [3]string{"Two must be acute and one must be obtuse", "One must be 90 degrees and two slanted", "All three can be any angle under 180"},
+			explanation: "In a parallelogram, opposite angles are equal and adjacent angles add to 180 degrees, so one 90-degree corner makes all four corners 90 degrees.",
+		},
+		{
+			stem:        "What extra condition turns any rhombus into a square?",
+			correct:     "Give it four 90-degree right angles",
+			distractors: [3]string{"Give it four sides of equal length", "Make two opposite sides stay parallel", "Give it only one parallel side pair"},
+			explanation: "A rhombus already has four equal sides and two parallel pairs; adding four 90-degree corners makes it a square.",
 		},
 	}
 
@@ -1430,8 +1526,8 @@ func grade4QuadAreaProblem(kp int, diff float64) generator.Problem {
 		// Exclude worked example (top=4, left=7, bottom=9, right=3).
 		var topW, wingW, rightH, stepH, leftH, botW int
 		for {
-			topW = 3 + rand.Intn(5)  // 3..7
-			wingW = 3 + rand.Intn(5) // 3..7
+			topW = 3 + rand.Intn(5)   // 3..7
+			wingW = 3 + rand.Intn(5)  // 3..7
 			rightH = 2 + rand.Intn(4) // 2..5
 			stepH = 2 + rand.Intn(4)  // 2..5
 			leftH = rightH + stepH
@@ -1758,11 +1854,27 @@ func grade4SymmetryProblem(kp int) generator.Problem {
 		{"How many lines of symmetry does the block capital letter Q (an oval taller than it is wide with a short tail on its lower-right side) have?", 0, "Because the tail sits on only one corner of the tall oval, no fold maps the tail onto itself while keeping the oval aligned (0 lines)."},
 		{"How many lines of symmetry does the block capital letter S (drawn with two curves turning in opposite directions) have?", 0, "Folding S across any straight line flips its two opposite curves the wrong way, so it has 0 lines of symmetry."},
 	}
+	var oneLineShapes, twoLineShapes, multiLineShapes []symCountSpec
+	for _, s := range positiveShapes {
+		switch s.lines {
+		case 1:
+			oneLineShapes = append(oneLineShapes, s)
+		case 2:
+			twoLineShapes = append(twoLineShapes, s)
+		default:
+			multiLineShapes = append(multiLineShapes, s)
+		}
+	}
 	var spec symCountSpec
-	if rand.Intn(100) < 16 {
+	switch rand.Intn(4) {
+	case 0:
 		spec = zeroShapes[rand.Intn(len(zeroShapes))]
-	} else {
-		spec = positiveShapes[rand.Intn(len(positiveShapes))]
+	case 1:
+		spec = oneLineShapes[rand.Intn(len(oneLineShapes))]
+	case 2:
+		spec = twoLineShapes[rand.Intn(len(twoLineShapes))]
+	default:
+		spec = multiLineShapes[rand.Intn(len(multiLineShapes))]
 	}
 	return generator.Problem{
 		Question:    spec.prompt,

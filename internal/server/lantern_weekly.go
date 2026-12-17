@@ -34,16 +34,16 @@ type delayedResult struct {
 }
 
 type weeklyEvidence struct {
-	FutureAnswers bool                           `json:"future_answers,omitempty"`
-	QuizInWindow  map[quiz.LanternDimension]bool `json:"quiz_in_window"`
-	WindowStart   string                         `json:"window_start"`
-	AsOf          string                         `json:"as_of"`
-	Independent   int                            `json:"independent"`
-	Correct       int                            `json:"correct"`
-	Helped        int                            `json:"helped"`
-	Corrections   int                            `json:"corrections"`
-	Example       *weeklyExample                 `json:"example,omitempty"`
-	Method        string                         `json:"method,omitempty"`
+	FutureAnswers   bool                           `json:"future_answers,omitempty"`
+	QuizInWindow    map[quiz.LanternDimension]bool `json:"quiz_in_window"`
+	WindowStart     string                         `json:"window_start"`
+	AsOf            string                         `json:"as_of"`
+	Independent     int                            `json:"independent"`
+	Correct         int                            `json:"correct"`
+	Helped          int                            `json:"helped"`
+	Corrections     int                            `json:"corrections"`
+	Example         *weeklyExample                 `json:"example,omitempty"`
+	Method          string                         `json:"method,omitempty"`
 	Retention       delayedResult                  `json:"retention"`
 	Next            string                         `json:"next"`
 	NextReason      string                         `json:"next_reason,omitempty"`
@@ -308,7 +308,7 @@ func (s *Server) lanternWeeklyWithRec(id string, h []storage.AttemptEntry, seen 
 	switch {
 	case pick == nil || pick.ID == "graph":
 		out.Next = "Nothing else is ready right now. The work is saved."
-		if pick != nil && pick.Badge == "Grade 4 course complete" && pick.Detail != "" {
+		if pick != nil && (pick.Badge == "Grade 4 course complete" || pick.Badge == "Assigned Grade 4 path complete for now") && pick.Detail != "" {
 			out.Next = pick.Detail
 		}
 	case pick.ID == "diagnostic":

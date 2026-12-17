@@ -539,6 +539,8 @@ describe('Nightfall LearnStepper resume and UX', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Check' }))
 
     expect(await screen.findByText('Good place to take a short break')).toBeInTheDocument()
+    expect(screen.getByText('Your progress on this lesson is saved. Take a break for now and come back fresh later.')).toBeInTheDocument()
+    expect(screen.queryByText(/Switch to another topic/i)).not.toBeInTheDocument()
     expect(screen.queryByRole('link', { name: 'Start review' })).not.toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Back to Learn' })).toHaveAttribute('href', '/learn')
   })

@@ -3122,8 +3122,15 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 		if chosen == "" {
 			return ""
 		}
+		lowQ := strings.ToLower(question)
 		switch {
-		case strings.Contains(chosen, "drops to") || strings.Contains(chosen, "grows to") || strings.Contains(chosen, "turns to") || strings.Contains(chosen, "opens to") || strings.Contains(chosen, "open to"):
+		case strings.Contains(chosen, "degrees") || strings.Contains(chosen, "drops to") || strings.Contains(chosen, "grows to") || strings.Contains(chosen, "turns to") || strings.Contains(chosen, "opens to") || strings.Contains(chosen, "open to"):
+			if strings.Contains(lowQ, "wider") {
+				return "Turning one ray wider increases the opening between the rays. Add the extra turn to the starting angle measure."
+			}
+			if strings.Contains(lowQ, "closer") {
+				return "Turning one arm closer decreases the opening between the rays. Subtract the turn from the starting angle measure."
+			}
 			return "Lengthening or shortening the rays never changes the amount of turn between them. An angle keeps the same degree measure."
 		case strings.Contains(chosen, "acute"):
 			return "An acute angle must be strictly less than a 90-degree square corner. Compare this turn carefully to 90 degrees."
@@ -3239,9 +3246,13 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 		if strings.HasPrefix(chosen, "yes,") ||
 			strings.HasPrefix(chosen, "no,") ||
 			strings.Contains(lowQ, "why does every") ||
+			strings.Contains(lowQ, "why is every") ||
 			strings.Contains(lowQ, "always true") ||
 			strings.Contains(lowQ, "always has") ||
 			strings.Contains(lowQ, "property is shared") ||
+			strings.Contains(lowQ, "guaranteed for every") ||
+			strings.Contains(lowQ, "other three corners") ||
+			strings.Contains(lowQ, "turns any rhombus") ||
 			strings.Contains(lowQ, "counterexample") ||
 			strings.Contains(lowQ, "which statement") ||
 			strings.Contains(lowQ, "true for every") ||

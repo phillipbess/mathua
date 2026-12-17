@@ -1515,9 +1515,10 @@ func grade4FactFamiliesProblem(kp int) generator.Problem {
 			fmt.Sprintf("Because %d x %d = %d, the related division %d ÷ %d = %d gives the missing factor %d.", a, b, prod, prod, a, b, b))
 	}
 
-	// Curated products with >= 2 distinct non-equal factor pairs (excluding worked 48 = 6x8).
-	// Fixed canonical order per pair mixes smaller-first and larger-first while
-	// ensuring stem dedup never retries the same fact family with reversed factors.
+	// Curated products with >= 2 distinct non-equal factor pairs (56 stems,
+	// excluding worked 48 = 6x8). Every choice set uses exact 2-vs-2 operator
+	// (2 x, 2 ÷) and token symmetry so odd-one-out shortcuts fail while keeping
+	// >= 2 divisions starting with prod.
 	type ffGroup struct {
 		prod  int
 		pairs [][2]int
@@ -1527,11 +1528,23 @@ func grade4FactFamiliesProblem(kp int) generator.Problem {
 		{18, [][2]int{{6, 3}, {2, 9}}},
 		{20, [][2]int{{4, 5}, {10, 2}}},
 		{24, [][2]int{{3, 8}, {6, 4}, {2, 12}}},
-		{30, [][2]int{{5, 6}, {10, 3}}},
-		{36, [][2]int{{9, 4}, {3, 12}}},
-		{40, [][2]int{{5, 8}, {10, 4}}},
-		{60, [][2]int{{12, 5}, {6, 10}}},
-		{72, [][2]int{{8, 9}, {12, 6}}},
+		{28, [][2]int{{4, 7}, {14, 2}}},
+		{30, [][2]int{{5, 6}, {10, 3}, {2, 15}}},
+		{32, [][2]int{{4, 8}, {16, 2}}},
+		{36, [][2]int{{9, 4}, {3, 12}, {18, 2}}},
+		{40, [][2]int{{5, 8}, {10, 4}, {2, 20}}},
+		{42, [][2]int{{6, 7}, {14, 3}, {2, 21}}},
+		{45, [][2]int{{5, 9}, {15, 3}}},
+		{48, [][2]int{{4, 12}, {3, 16}, {2, 24}}},
+		{54, [][2]int{{6, 9}, {18, 3}}},
+		{56, [][2]int{{7, 8}, {14, 4}}},
+		{60, [][2]int{{12, 5}, {6, 10}, {4, 15}, {3, 20}}},
+		{64, [][2]int{{4, 16}, {2, 32}}},
+		{72, [][2]int{{8, 9}, {12, 6}, {4, 18}, {3, 24}}},
+		{80, [][2]int{{8, 10}, {16, 5}, {4, 20}}},
+		{84, [][2]int{{7, 12}, {6, 14}, {4, 21}}},
+		{90, [][2]int{{9, 10}, {6, 15}, {5, 18}}},
+		{96, [][2]int{{8, 12}, {6, 16}, {4, 24}}},
 	}
 	grp := groups[rand.Intn(len(groups))]
 	idx := rand.Intn(len(grp.pairs))
@@ -1550,22 +1563,22 @@ func grade4FactFamiliesProblem(kp int) generator.Problem {
 		correct = fmt.Sprintf("%d ÷ %d = %d", prod, a, b)
 		distractors = [3]string{
 			fmt.Sprintf("%d ÷ %d = %d", prod, c, d),
+			fmt.Sprintf("%d x %d = %d", a, prod, b),
 			fmt.Sprintf("%d x %d = %d", c, d, prod),
-			fmt.Sprintf("%d ÷ %d = %d", a, prod, b),
 		}
 	case 1:
 		correct = fmt.Sprintf("%d ÷ %d = %d", prod, b, a)
 		distractors = [3]string{
-			fmt.Sprintf("%d ÷ %d = %d", prod, c, d),
-			fmt.Sprintf("%d x %d = %d", c, d, prod),
-			fmt.Sprintf("%d ÷ %d = %d", b, prod, a),
+			fmt.Sprintf("%d ÷ %d = %d", prod, d, c),
+			fmt.Sprintf("%d x %d = %d", b, prod, a),
+			fmt.Sprintf("%d x %d = %d", d, c, prod),
 		}
 	default:
 		correct = fmt.Sprintf("%d x %d = %d", b, a, prod)
 		distractors = [3]string{
-			fmt.Sprintf("%d ÷ %d = %d", prod, c, d),
-			fmt.Sprintf("%d ÷ %d = %d", prod, d, c),
 			fmt.Sprintf("%d x %d = %d", c, d, prod),
+			fmt.Sprintf("%d ÷ %d = %d", prod, a, d),
+			fmt.Sprintf("%d ÷ %d = %d", prod, c, b),
 		}
 	}
 	return makeG4ArithChoice(kp, g4ArithChoice{

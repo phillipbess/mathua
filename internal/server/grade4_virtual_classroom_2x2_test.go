@@ -1237,6 +1237,38 @@ func vc2x2PureSolve(conceptID, rawQuestion string) (string, bool) {
 				if l, ok := pickExact("square"); ok {
 					return l, true
 				}
+			case strings.Contains(stem, "about squares and parallelograms"):
+				if l, ok := pickOpt("every square is a parallelogram"); ok {
+					return l, true
+				}
+			case strings.Contains(stem, "why is every rectangle also a parallelogram"):
+				if l, ok := pickOpt("both opposite side pairs are parallel"); ok {
+					return l, true
+				}
+			case strings.Contains(stem, "not every parallelogram is a rhombus"):
+				if l, ok := pickOpt("9 cm by 4 cm parallelogram"); ok {
+					return l, true
+				}
+			case strings.Contains(stem, "adjacent sides of 7 m and 7 m"):
+				if l, ok := pickExact("square"); ok {
+					return l, true
+				}
+			case strings.Contains(stem, "both a trapezoid") && strings.Contains(stem, "parallelogram"):
+				if l, ok := pickOpt("1 parallel pair cannot also be 2 pairs"); ok {
+					return l, true
+				}
+			case strings.Contains(stem, "guaranteed for every parallelogram"):
+				if l, ok := pickOpt("opposite sides are equal and parallel"); ok {
+					return l, true
+				}
+			case strings.Contains(stem, "parallelogram has one 90-degree corner"):
+				if l, ok := pickOpt("all three must also be 90 degrees"); ok {
+					return l, true
+				}
+			case strings.Contains(stem, "turns any rhombus into a square"):
+				if l, ok := pickOpt("four 90-degree right angles"); ok {
+					return l, true
+				}
 			}
 		}
 		if strings.Contains(low, "which number in this list is composite") {
@@ -1477,17 +1509,33 @@ func vc2x2PureSolve(conceptID, rawQuestion string) (string, bool) {
 					}
 				}
 			} else if m := vc2x2DegRe.FindStringSubmatch(q); m != nil {
-				// Ray-length invariance: changing ray length preserves the angle measure.
-				wantDeg := m[1] + " degrees"
-				for _, om := range vcNativeOptionRe.FindAllStringSubmatch(q, -1) {
-					ol := strings.ToLower(om[2])
-					if strings.Contains(ol, wantDeg) &&
-						(strings.Contains(ol, "same measure") || strings.Contains(ol, "still ") ||
-							strings.Contains(ol, "stays ") || strings.Contains(ol, "both corners measure") ||
-							strings.Contains(ol, "both open to") || strings.Contains(ol, "remains ")) &&
-						!strings.Contains(ol, "smaller") && !strings.Contains(ol, "larger") &&
-						!strings.Contains(ol, "shrinks") && !strings.Contains(ol, "doubles") {
-						return om[1], true
+				// Angle-size reasoning: ray-length invariance keeps d; wider adds delta; closer subtracts delta.
+				baseDeg, err := strconv.Atoi(m[1])
+				if err == nil {
+					wantVal := baseDeg
+					if tm := regexp.MustCompile(`turns\s+(\d+)\s+degrees\s+(wider|closer)`).FindStringSubmatch(low); tm != nil {
+						if delta, derr := strconv.Atoi(tm[1]); derr == nil {
+							if tm[2] == "wider" {
+								wantVal = baseDeg + delta
+							} else {
+								wantVal = baseDeg - delta
+							}
+						}
+					}
+					wantDeg := fmt.Sprintf("%d degrees", wantVal)
+					for _, om := range vcNativeOptionRe.FindAllStringSubmatch(q, -1) {
+						ol := strings.ToLower(strings.TrimSpace(om[2]))
+						if ol == wantDeg {
+							return om[1], true
+						}
+						if strings.Contains(ol, wantDeg) &&
+							(strings.Contains(ol, "same measure") || strings.Contains(ol, "still ") ||
+								strings.Contains(ol, "stays ") || strings.Contains(ol, "both corners measure") ||
+								strings.Contains(ol, "both open to") || strings.Contains(ol, "remains ")) &&
+							!strings.Contains(ol, "smaller") && !strings.Contains(ol, "larger") &&
+							!strings.Contains(ol, "shrinks") && !strings.Contains(ol, "doubles") {
+							return om[1], true
+						}
 					}
 				}
 			}
@@ -3470,7 +3518,7 @@ func runVC2x2Experiment(t *testing.T, cfg vc2x2Config, outDir string) vc2x2Exper
 				nextConsistent = (pTitle != "" && strings.Contains(wnext, pTitle)) ||
 					(pKind == "review" && strings.Contains(strings.ToLower(wnext), "review")) ||
 					(pKind == "mastery_check" && strings.Contains(strings.ToLower(wnext), "check")) ||
-					((pID == "graph" || (pCID == "" && pTitle == "")) && (strings.Contains(wnext, "Nothing else is ready right now") || strings.Contains(wnext, "Every approved Grade 4 topic is")))
+					((pID == "graph" || (pCID == "" && pTitle == "")) && (strings.Contains(wnext, "Nothing else is ready right now") || strings.Contains(wnext, "Every approved Grade 4 topic is") || strings.Contains(wnext, "Grade 4 topics are mastered")))
 			}
 		}
 

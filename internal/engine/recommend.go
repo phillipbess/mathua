@@ -467,7 +467,7 @@ func (e *Engine) recommendNext(studentID string, exclude []string, dueCount func
 		// loop. If consecutive practice misses reach >= 8 across >= 2 calendar days,
 		// drop it from Priority-200 remediation and apply a 7-day automatic backoff
 		// while surfacing for parent home_check instead of starving the curriculum.
-		dailyCooldown, persistentStall, stallCooldown := grade4PracticeCooldowns(allAttempts, now)
+		dailyCooldown, persistentStall, stallCooldown := grade4PracticeCooldowns(allAttempts, time.Now())
 		hasG4Catalog := concepts.HasGrade4Catalog(e.dag)
 		if len(remQueue) > 0 {
 			filtered := make([]string, 0, len(remQueue))
@@ -497,7 +497,8 @@ func (e *Engine) recommendNext(studentID string, exclude []string, dueCount func
 			// have been practiced (Attempts>0), have Status=LEARNING, WeaknessScore>=0.2
 			// or sit in remQueue remain immediately eligible.
 			for cid, p := range progress {
-				if p != nil && p.PlacementSeeded && p.Attempts == 0 && p.Status == string(mastery.StatusPracticing) && p.WeaknessScore < 0.2 && !remSet[cid] {
+				if p != nil && p.PlacementSeeded && p.Status == string(mastery.StatusPracticing) && p.WeaknessScore < 0.2 && !remSet[cid] &&
+					(p.Attempts == 0 || (p.LastReviewed != nil && p.NextReviewDue != nil && p.NextReviewDue.After(*p.LastReviewed))) {
 					placementSkip = append(placementSkip, cid)
 				}
 			}
@@ -540,9 +541,12 @@ func (e *Engine) recommendNext(studentID string, exclude []string, dueCount func
 }
 
 // grade4PracticeCooldowns computes the Grade 4 daily retry cooldown (>= 4
-// consecutive trailing practice misses today) and persistent-stall 7-day
-// cooldown (>= 8 consecutive trailing practice misses across >= 2 calendar
-// days) from chronologically ordered durable attempts.
+// consecutive trailing practice misses on the learner's current local calendar
+// day) and persistent-stall 7-day cooldown (>= 8 consecutive trailing practice
+// misses across >= 2 local calendar days) from chronologically ordered durable
+// attempts. Calendar-day boundaries use time.Date in now.Location() rather than
+// UTC Truncate(24*time.Hour), so evening US sessions crossing 00:00 UTC and
+// 23h/25h DST transitions stay on the correct local day.
 func grade4PracticeCooldowns(attempts []storage.AttemptEntry, now time.Time) (dailyCooldown, persistentStall, stallCooldown map[string]bool) {
 	sorted := make([]storage.AttemptEntry, len(attempts))
 	copy(sorted, attempts)
@@ -552,18 +556,25 @@ func grade4PracticeCooldowns(attempts []storage.AttemptEntry, now time.Time) (da
 		}
 		return sorted[i].ID < sorted[j].ID
 	})
-	dayStart := now.UTC().Truncate(24 * time.Hour)
+	loc := now.Location()
+	if loc == nil {
+		loc = time.Local
+	}
+	localNow := now.In(loc)
+	y, m, d := localNow.Date()
+	dayStart := time.Date(y, m, d, 0, 0, 0, 0, loc)
 	practiceMissesToday := map[string]int{}
 	consecPracticeMisses := map[string]int{}
 	consecPracticeMissDays := map[string]map[string]bool{}
 	lastPracticeMissAt := map[string]time.Time{}
 	for _, a := range sorted {
+		localTS := a.Timestamp.In(loc)
 		if a.Source == "practice" {
 			if a.Correct {
 				consecPracticeMisses[a.ConceptID] = 0
 				delete(consecPracticeMissDays, a.ConceptID)
 				delete(lastPracticeMissAt, a.ConceptID)
-				if !a.Timestamp.UTC().Before(dayStart) {
+				if !a.Timestamp.IsZero() && !localTS.Before(dayStart) {
 					practiceMissesToday[a.ConceptID] = 0
 				}
 			} else {
@@ -572,20 +583,20 @@ func grade4PracticeCooldowns(attempts []storage.AttemptEntry, now time.Time) (da
 					if consecPracticeMissDays[a.ConceptID] == nil {
 						consecPracticeMissDays[a.ConceptID] = map[string]bool{}
 					}
-					consecPracticeMissDays[a.ConceptID][a.Timestamp.UTC().Format("2006-01-02")] = true
+					consecPracticeMissDays[a.ConceptID][localTS.Format("2006-01-02")] = true
 					if a.Timestamp.UTC().After(lastPracticeMissAt[a.ConceptID]) {
 						lastPracticeMissAt[a.ConceptID] = a.Timestamp.UTC()
 					}
-				}
-				if !a.Timestamp.UTC().Before(dayStart) {
-					practiceMissesToday[a.ConceptID]++
+					if !localTS.Before(dayStart) {
+						practiceMissesToday[a.ConceptID]++
+					}
 				}
 			}
 		} else if (a.Source == "quiz" || a.Source == "review") && a.Correct {
 			consecPracticeMisses[a.ConceptID] = 0
 			delete(consecPracticeMissDays, a.ConceptID)
 			delete(lastPracticeMissAt, a.ConceptID)
-			if !a.Timestamp.UTC().Before(dayStart) {
+			if !a.Timestamp.IsZero() && !localTS.Before(dayStart) {
 				practiceMissesToday[a.ConceptID] = 0
 			}
 		}
@@ -613,7 +624,7 @@ func grade4PracticeCooldowns(attempts []storage.AttemptEntry, now time.Time) (da
 // daily retry cooldown or persistent-stall 7-day backoff for studentID.
 // Always returns false when Grade 4 mode is off.
 func (e *Engine) IsGrade4ConceptCooledDown(studentID, conceptID string) bool {
-	return e.isGrade4ConceptCooledDownWithExtra(studentID, conceptID, nil, time.Now().UTC())
+	return e.isGrade4ConceptCooledDownWithExtra(studentID, conceptID, nil, time.Now())
 }
 
 func (e *Engine) isGrade4ConceptCooledDownWithExtra(studentID, conceptID string, extra *storage.AttemptEntry, now time.Time) bool {

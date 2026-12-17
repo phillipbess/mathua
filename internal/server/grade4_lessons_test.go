@@ -1475,18 +1475,36 @@ func TestGrade4EndStateAndPostMissRetention(t *testing.T) {
 	if pMastered.Badge != "Grade 4 course complete" || !strings.Contains(pMastered.Detail, "is mastered.") {
 		t.Fatalf("all-mastered end state mismatch: %+v", pMastered)
 	}
-	// Replace one topic with healthy placement-cleared (Attempts==0, PRACTICING, weakness 0) -> "cleared", NOT "mastered".
+	// Replace one Grade 1-3 foundation with placement-inferred -> "Assigned Grade 4 path complete for now"
+	// stating exact mastered vs earlier foundations on placement (never falsely calling all topics "cleared").
 	if err := h.db.UpsertProgress(&storage.ConceptProgress{
 		StudentID: st.ID, ConceptID: "arith.add.single", Status: "PRACTICING", PlacementSeeded: true, IsProvisional: true, Streak: 0, Attempts: 0, SM2EFactor: 2.5, LastAttempted: &now,
 	}); err != nil {
 		t.Fatal(err)
 	}
-	pCleared := &scheduler.Recommendation{ID: "graph"}
-	h.app.refineGrade4EndState(st.ID, pCleared, "")
-	if pCleared.Badge != "Grade 4 course complete" || !strings.Contains(pCleared.Detail, "is cleared.") || strings.Contains(pCleared.Detail, "mastered") {
-		t.Fatalf("placement-cleared end state must say cleared (not mastered): %+v", pCleared)
+	pCoreDone := &scheduler.Recommendation{ID: "graph"}
+	h.app.refineGrade4EndState(st.ID, pCoreDone, "")
+	if pCoreDone.Badge != "Assigned Grade 4 path complete for now" || !strings.Contains(pCoreDone.Detail, "earlier foundation") || !strings.Contains(pCoreDone.Detail, "parent decision") {
+		t.Fatalf("all-core-mastered + foundation-placement end state mismatch: %+v", pCoreDone)
 	}
-	// Replace that topic with failed-then-practiced (PlacementSeeded=true, Attempts=3, PRACTICING) -> MUST NOT claim course complete.
+	// Replace one core Grade 4 skill with placement-inferred pending confirmation -> states core pending count.
+	futureDue := now.AddDate(0, 0, 14)
+	if err := h.db.UpsertProgress(&storage.ConceptProgress{
+		StudentID: st.ID, ConceptID: "arith.round.thousands", Status: "PRACTICING", PlacementSeeded: true, IsProvisional: true, Streak: 0, Attempts: 0, SM2EFactor: 2.5, LastAttempted: &now, NextReviewDue: &futureDue,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	pCorePending := &scheduler.Recommendation{ID: "graph"}
+	h.app.refineGrade4EndState(st.ID, pCorePending, "")
+	if pCorePending.Badge != "Assigned Grade 4 path complete for now" || !strings.Contains(pCorePending.Detail, "1 core skill from the starting check") {
+		t.Fatalf("core-pending-confirmation end state mismatch: %+v", pCorePending)
+	}
+	// Restore core topic and replace foundation with failed-then-practiced (Attempts=3, no LastReviewed) -> MUST NOT claim course/path complete.
+	if err := h.db.UpsertProgress(&storage.ConceptProgress{
+		StudentID: st.ID, ConceptID: "arith.round.thousands", Status: "MASTERED", Streak: 10, Attempts: 10, SM2EFactor: 2.5, MasteredAt: &now, LastAttempted: &now,
+	}); err != nil {
+		t.Fatal(err)
+	}
 	if err := h.db.UpsertProgress(&storage.ConceptProgress{
 		StudentID: st.ID, ConceptID: "arith.add.single", Status: "PRACTICING", PlacementSeeded: true, Streak: 3, Attempts: 3, WeaknessScore: 0.1, SM2EFactor: 2.5, LastAttempted: &now,
 	}); err != nil {
@@ -1494,8 +1512,8 @@ func TestGrade4EndStateAndPostMissRetention(t *testing.T) {
 	}
 	pIncomplete := &scheduler.Recommendation{ID: "graph"}
 	h.app.refineGrade4EndState(st.ID, pIncomplete, "")
-	if pIncomplete.Badge == "Grade 4 course complete" || strings.Contains(pIncomplete.Detail, "cleared") {
-		t.Fatalf("unmastered Attempts>0 row must not claim course complete: %+v", pIncomplete)
+	if pIncomplete.Badge == "Grade 4 course complete" || pIncomplete.Badge == "Assigned Grade 4 path complete for now" {
+		t.Fatalf("unmastered Attempts>0 row must not claim course or path complete: %+v", pIncomplete)
 	}
 }
 
@@ -2188,5 +2206,97 @@ func TestGrade4Step3Tier1ThinkPrompts(t *testing.T) {
 				t.Fatalf("%s KP %d ThinkPrompt contains em dash: %q", cid, i+1, kp.ThinkPrompt)
 			}
 		}
+	}
+}
+
+func TestGrade4HonestCompletionCopy(t *testing.T) {
+	t.Setenv("MATHUA_GRADE4", "1")
+	h, _ := durableFixture(t, true)
+	s := h.app
+	s.grade4 = true
+	dag := s.eng.GetDAG()
+	var approved []string
+	for _, c := range dag.Order() {
+		if concepts.IsGrade4Approved(c.ID) {
+			approved = append(approved, c.ID)
+		}
+	}
+	now := time.Now().UTC()
+	future := now.AddDate(0, 0, 20)
+
+	seedAndCheck := func(name string, configure func(cid string) *storage.ConceptProgress) (string, string) {
+		t.Helper()
+		st, err := s.eng.CreateStudent(name)
+		if err != nil {
+			t.Fatalf("CreateStudent %s: %v", name, err)
+		}
+		for _, cid := range approved {
+			p := configure(cid)
+			p.StudentID = st.ID
+			p.ConceptID = cid
+			if err := s.repo.UpsertProgress(p); err != nil {
+				t.Fatalf("UpsertProgress %s/%s: %v", name, cid, err)
+			}
+		}
+		rec := &scheduler.Recommendation{ID: "graph", Badge: "All caught up", Detail: "placeholder"}
+		s.refineGrade4EndState(st.ID, rec, "")
+		return rec.Badge, rec.Detail
+	}
+
+	// 1. All 74 mastered -> Grade 4 course complete + Grade 5 parent-decision notice.
+	b1, d1 := seedAndCheck("complete-all-74", func(cid string) *storage.ConceptProgress {
+		return &storage.ConceptProgress{Status: "MASTERED", Streak: 3, Attempts: 4, MasteredAt: &now, LastAttempted: &now, NextReviewDue: &future}
+	})
+	if b1 != "Grade 4 course complete" || !strings.Contains(d1, "parent decision") {
+		t.Fatalf("all-mastered got badge=%q detail=%q", b1, d1)
+	}
+
+	// 2. Placement-seeded core skills scheduled for confirmation + Grade 1-3 foundations.
+	b2, d2 := seedAndCheck("complete-core-scheduled", func(cid string) *storage.ConceptProgress {
+		if cid == "arith.round.thousands" || cid == "frac.ops.compare" {
+			return &storage.ConceptProgress{Status: "PRACTICING", PlacementSeeded: true, WeaknessScore: 0.1, NextReviewDue: &future, LastAttempted: &now}
+		}
+		if !concepts.IsGrade4Core(cid) {
+			return &storage.ConceptProgress{Status: "PRACTICING", PlacementSeeded: true, WeaknessScore: 0.1, LastAttempted: &now}
+		}
+		return &storage.ConceptProgress{Status: "MASTERED", Streak: 3, Attempts: 4, MasteredAt: &now, LastAttempted: &now, NextReviewDue: &future}
+	})
+	if b2 != "Assigned Grade 4 path complete for now" || !strings.Contains(d2, "2 core skills from the starting check are scheduled") || strings.Contains(d2, "All core Grade 4 topics are mastered") {
+		t.Fatalf("core-scheduled got badge=%q detail=%q", b2, d2)
+	}
+
+	// 3. Placement-only Lantern core (arith.mult.double, NextReviewDue=nil) + foundations:
+	//    must NOT falsely claim "All core Grade 4 topics are mastered".
+	b3, d3 := seedAndCheck("complete-lantern-placement", func(cid string) *storage.ConceptProgress {
+		if cid == "arith.mult.double" || !concepts.IsGrade4Core(cid) {
+			return &storage.ConceptProgress{Status: "PRACTICING", PlacementSeeded: true, WeaknessScore: 0.1, LastAttempted: &now}
+		}
+		return &storage.ConceptProgress{Status: "MASTERED", Streak: 3, Attempts: 4, MasteredAt: &now, LastAttempted: &now, NextReviewDue: &future}
+	})
+	if b3 != "Assigned Grade 4 path complete for now" || strings.Contains(d3, "All core Grade 4 topics are mastered") || !strings.Contains(d3, "1 core skill and ") || !strings.Contains(d3, "parent decision") {
+		t.Fatalf("lantern-placement got badge=%q detail=%q", b3, d3)
+	}
+
+	// 4. All core Grade 4 topics genuinely mastered; only Grade 1-3 foundations rest on placement.
+	b4, d4 := seedAndCheck("complete-all-core-mastered", func(cid string) *storage.ConceptProgress {
+		if !concepts.IsGrade4Core(cid) {
+			return &storage.ConceptProgress{Status: "PRACTICING", PlacementSeeded: true, WeaknessScore: 0.1, LastAttempted: &now}
+		}
+		return &storage.ConceptProgress{Status: "MASTERED", Streak: 3, Attempts: 4, MasteredAt: &now, LastAttempted: &now, NextReviewDue: &future}
+	})
+	if b4 != "Assigned Grade 4 path complete for now" || !strings.Contains(d4, "All core Grade 4 topics are mastered") || !strings.Contains(d4, "parent decision") {
+		t.Fatalf("all-core-mastered got badge=%q detail=%q", b4, d4)
+	}
+
+	// 5. A lapsed half-repaired confirmation row (Attempts>0, NextReviewDue==nil or <=LastReviewed)
+	//    must NOT falsely report course or assigned-path completion.
+	b5, d5 := seedAndCheck("incomplete-lapsed-confirm", func(cid string) *storage.ConceptProgress {
+		if cid == "frac.ops.compare" {
+			return &storage.ConceptProgress{Status: "PRACTICING", PlacementSeeded: true, Attempts: 2, WeaknessScore: 0.1, LastReviewed: &now, NextReviewDue: &now, LastAttempted: &now}
+		}
+		return &storage.ConceptProgress{Status: "MASTERED", Streak: 3, Attempts: 4, MasteredAt: &now, LastAttempted: &now, NextReviewDue: &future}
+	})
+	if b5 != "Practice complete for now" {
+		t.Fatalf("lapsed half-repaired placement row falsely claimed completion: badge=%q detail=%q", b5, d5)
 	}
 }

@@ -220,6 +220,46 @@ describe('Nightfall home', () => {
     expect(startCheck).toHaveAttribute('href', '/onboard?autostart=1')
     expect(screen.getByText(/Up to 20 short questions/i)).toBeInTheDocument()
   })
+
+  it('shows honest Grade 4 completion copy when graph fallback reports course end and suppresses it while waiting', async () => {
+    const completeDetail =
+      '57 of 74 Grade 4 topics are mastered (1 core skill and 16 earlier foundations rest on placement). Spaced reviews will keep mastered skills sharp, and moving beyond Grade 4 is a parent decision (later catalog topics have not been through this Grade 4 review).'
+    next.mockResolvedValueOnce({
+      ...queue,
+      primary: {
+        ...primary,
+        id: 'graph',
+        conceptId: '',
+        conceptTitle: '',
+        badge: 'Assigned Grade 4 path complete for now',
+        detail: completeDetail,
+        action: { type: 'learn', href: '/graph' },
+      },
+      family: {},
+    })
+    const first = show()
+    expect(await screen.findByText('Assigned Grade 4 path complete for now')).toBeInTheDocument()
+    expect(screen.getByText(completeDetail)).toBeInTheDocument()
+    first.unmount()
+
+    next.mockResolvedValueOnce({
+      ...queue,
+      primary: {
+        ...primary,
+        id: 'graph',
+        conceptId: '',
+        conceptTitle: '',
+        badge: 'Grade 4 course complete',
+        detail: 'Every approved Grade 4 topic is mastered.',
+        action: { type: 'learn', href: '/graph' },
+      },
+      family: { waiting: true },
+    })
+    show()
+    expect(await screen.findByText('A good place to stop')).toBeInTheDocument()
+    expect(screen.getByText('Your next check needs a new question. Your earlier work is saved.')).toBeInTheDocument()
+    expect(screen.queryByText('Grade 4 course complete')).toBeNull()
+  })
 })
 
 describe('Private parent access', () => {

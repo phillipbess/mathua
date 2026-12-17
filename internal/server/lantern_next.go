@@ -1,6 +1,8 @@
 package server
 
 import (
+	"fmt"
+
 	"github.com/chuma-beep/mathua/internal/concepts"
 	"github.com/chuma-beep/mathua/internal/mastery"
 	"github.com/chuma-beep/mathua/internal/quiz"
@@ -107,25 +109,93 @@ func (s *Server) refineGrade4EndState(id string, primary *scheduler.Recommendati
 		if progress, err := s.eng.GetProgress(id); err == nil {
 			approvedCount := len(concepts.Grade4ReviewedTopics()) + 1
 			masteredInScope := 0
-			placementCleared := 0
+			placementCoreScheduled := 0
+			placementCorePlacementOnly := 0
+			placementFoundations := 0
 			for cid, p := range progress {
 				if p == nil || !concepts.IsGrade4Approved(cid) {
 					continue
 				}
 				if mastery.Status(p.Status) == mastery.StatusMastered {
 					masteredInScope++
-				} else if p.PlacementSeeded && p.Attempts == 0 && mastery.Status(p.Status) == mastery.StatusPracticing && p.WeaknessScore < 0.2 {
-					placementCleared++
+				} else if p.PlacementSeeded && mastery.Status(p.Status) == mastery.StatusPracticing && p.WeaknessScore < 0.2 &&
+					(p.Attempts == 0 || (p.LastReviewed != nil && p.NextReviewDue != nil && p.NextReviewDue.After(*p.LastReviewed))) {
+					if concepts.IsGrade4Core(cid) {
+						if p.NextReviewDue != nil {
+							placementCoreScheduled++
+						} else {
+							placementCorePlacementOnly++
+						}
+					} else {
+						placementFoundations++
+					}
 				}
 			}
 			if masteredInScope >= approvedCount {
 				primary.Badge = "Grade 4 course complete"
-				primary.Detail = "Every approved Grade 4 topic is mastered. Come back when spaced reviews are due."
+				primary.Detail = "Every approved Grade 4 topic is mastered. Spaced reviews will keep them sharp, and moving beyond Grade 4 is a parent decision (later catalog topics have not been through this Grade 4 review)."
 				return
 			}
-			if masteredInScope+placementCleared >= approvedCount {
-				primary.Badge = "Grade 4 course complete"
-				primary.Detail = "Every approved Grade 4 topic is cleared. Come back when spaced reviews are due."
+			if masteredInScope+placementCoreScheduled+placementCorePlacementOnly+placementFoundations >= approvedCount {
+				primary.Badge = "Assigned Grade 4 path complete for now"
+				plural := func(n int, singular, pluralWord string) string {
+					if n == 1 {
+						return fmt.Sprintf("%d %s", n, singular)
+					}
+					return fmt.Sprintf("%d %s", n, pluralWord)
+				}
+				verbIs := func(n int) string {
+					if n == 1 {
+						return "is"
+					}
+					return "are"
+				}
+				verbRests := func(n int) string {
+					if n == 1 {
+						return "rests"
+					}
+					return "rest"
+				}
+				const g5Note = "Spaced reviews will keep mastered skills sharp, and moving beyond Grade 4 is a parent decision (later catalog topics have not been through this Grade 4 review)."
+				switch {
+				case placementCoreScheduled > 0:
+					parts := fmt.Sprintf("%d of %d Grade 4 topics are mastered. %s from the starting check %s scheduled for light spaced confirmation",
+						masteredInScope, approvedCount, plural(placementCoreScheduled, "core skill", "core skills"), verbIs(placementCoreScheduled))
+					if placementCorePlacementOnly > 0 && placementFoundations > 0 {
+						primary.Detail = fmt.Sprintf("%s; %s and %s rest on placement.",
+							parts,
+							plural(placementCorePlacementOnly, "other core skill", "other core skills"),
+							plural(placementFoundations, "earlier foundation", "earlier foundations"))
+					} else if placementCorePlacementOnly > 0 {
+						primary.Detail = fmt.Sprintf("%s; %s %s on placement.",
+							parts, plural(placementCorePlacementOnly, "other core skill", "other core skills"), verbRests(placementCorePlacementOnly))
+					} else if placementFoundations > 0 {
+						primary.Detail = fmt.Sprintf("%s and %s %s on placement.",
+							parts, plural(placementFoundations, "earlier foundation", "earlier foundations"), verbRests(placementFoundations))
+					} else {
+						primary.Detail = parts + "."
+					}
+				case placementCorePlacementOnly > 0:
+					if placementFoundations > 0 {
+						primary.Detail = fmt.Sprintf("%d of %d Grade 4 topics are mastered (%s and %s rest on placement). %s",
+							masteredInScope, approvedCount,
+							plural(placementCorePlacementOnly, "core skill", "core skills"),
+							plural(placementFoundations, "earlier foundation", "earlier foundations"),
+							g5Note)
+					} else {
+						primary.Detail = fmt.Sprintf("%d of %d Grade 4 topics are mastered (%s %s on placement). %s",
+							masteredInScope, approvedCount,
+							plural(placementCorePlacementOnly, "core skill", "core skills"),
+							verbRests(placementCorePlacementOnly),
+							g5Note)
+					}
+				default:
+					primary.Detail = fmt.Sprintf("All core Grade 4 topics are mastered (%d of %d mastered; %s %s on placement). %s",
+						masteredInScope, approvedCount,
+						plural(placementFoundations, "earlier foundation", "earlier foundations"),
+						verbRests(placementFoundations),
+						g5Note)
+				}
 				return
 			}
 		}

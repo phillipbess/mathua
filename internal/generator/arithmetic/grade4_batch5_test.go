@@ -372,6 +372,32 @@ func TestGrade4Batch5GeneratorsAndKPIsolation(t *testing.T) {
 		if prodDivCount < 2 {
 			t.Fatalf("fact_families KP 2 must include >=2 divisions starting with product %s to defeat shortcut, got %d: %q", prodStr, prodDivCount, p2.Question)
 		}
+		mulCount, divCount := 0, 0
+		for _, o := range opts2 {
+			if strings.Contains(o, " x ") {
+				mulCount++
+			}
+			if strings.Contains(o, " ÷ ") {
+				divCount++
+			}
+		}
+		if mulCount != 2 || divCount != 2 {
+			t.Fatalf("fact_families KP 2 must keep exact 2x2 operator symmetry, got mul=%d div=%d: %q", mulCount, divCount, p2.Question)
+		}
+	}
+	seenFF := map[string]bool{}
+	for i := 0; i < 400; i++ {
+		p2, err := reg.GenerateContext("arith.ops.fact_families", generator.GeneratorContext{Seed: int64(72000 + i), KPOrdinal: 2, Grade4: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(p2.Question, "6 x 8 = 48") || strings.Contains(p2.Question, "8 x 6 = 48") {
+			t.Fatalf("fact_families KP 2 echoed worked 6x8=48: %q", p2.Question)
+		}
+		seenFF[generator.QuestionStem(p2.Question)] = true
+	}
+	if len(seenFF) < 45 {
+		t.Fatalf("fact_families KP 2 distinct stems = %d, want >= 45", len(seenFF))
 	}
 
 	// Flag-off parity: upstream generators keep original behavior when Grade4 is false.

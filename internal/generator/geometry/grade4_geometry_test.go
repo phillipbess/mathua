@@ -1,6 +1,7 @@
 package geometry
 
 import (
+	"fmt"
 	"strconv"
 	"strings"
 	"testing"
@@ -467,5 +468,110 @@ func TestGrade4GeometryKPIsolationAndFreshness(t *testing.T) {
 		if strings.Contains(p2.Question, "letter H") && !strings.Contains(p2.Question, "centered halfway between their ends") {
 			t.Fatalf("symmetry KP 2 letter H must specify equal side bars and centered crossbar: %q", p2.Question)
 		}
+	}
+}
+
+// TestGrade4RC1PoolSizesShortcutsAndSymmetryBalance verifies the final RC-1
+// geometry content upgrades: >=30 distinct stems for points_lines KP 1 and
+// quad.types KP 2, uniform "%d degrees" turn-vs-invariance angle items with
+// balanced numeric ranks and balanced symmetry KP 2 answer counts ("1" <= 35%).
+func TestGrade4RC1PoolSizesShortcutsAndSymmetryBalance(t *testing.T) {
+	t.Setenv("MATHUA_GRADE4", "1")
+	reg := generator.NewRegistry()
+	Register(reg)
+	reg.SetGrade4(true)
+
+	// 1. Pool sizes >= 30 for geo.basic.points_lines KP 1 and geo.quad.types KP 2.
+	for _, tc := range []struct {
+		id     string
+		kp     int
+		minLen int
+	}{
+		{"geo.basic.points_lines", 1, 32},
+		{"geo.quad.types", 2, 30},
+	} {
+		seen := map[string]bool{}
+		for i := 0; i < 400; i++ {
+			p, err := reg.GenerateContext(tc.id, generator.GeneratorContext{Difficulty: 0.5, Seed: int64(31000 + i), KPOrdinal: tc.kp, Grade4: true})
+			if err != nil {
+				t.Fatalf("%s kp=%d: %v", tc.id, tc.kp, err)
+			}
+			seen[generator.QuestionStem(p.Question)] = true
+		}
+		if len(seen) < tc.minLen {
+			t.Fatalf("%s KP %d distinct stems = %d, want >= %d", tc.id, tc.kp, len(seen), tc.minLen)
+		}
+	}
+
+	// 2. geo.basic.angles KP 2: uniform "%d degrees" options, both invariance and
+	//    turn-change items, zero "Stays at" cue and balanced numeric ranks (1..4).
+	rankCounts := [4]int{}
+	sawInvariance, sawWider, sawCloser := 0, 0, 0
+	for i := 0; i < 400; i++ {
+		p, err := reg.GenerateContext("geo.basic.angles", generator.GeneratorContext{Difficulty: 0.5, Seed: int64(32000 + i), KPOrdinal: 2, Grade4: true})
+		if err != nil {
+			t.Fatalf("angles kp2: %v", err)
+		}
+		if strings.Contains(p.Question, "Stays at") || strings.Contains(p.Question, "Both open to") {
+			t.Fatalf("angles KP 2 still exposes wording shortcut: %q", p.Question)
+		}
+		opts := generator.ChoiceOptions(p.Question)
+		if len(opts) != 4 {
+			t.Fatalf("angles KP 2 expected 4 options, got %d: %q", len(opts), p.Question)
+		}
+		vals := make([]int, 0, 4)
+		ansVal := -1
+		for letter, opt := range opts {
+			var v int
+			if _, err := fmt.Sscanf(opt, "%d degrees", &v); err != nil || fmt.Sprintf("%d degrees", v) != opt {
+				t.Fatalf("angles KP 2 option %q does not match uniform '%%d degrees' format", opt)
+			}
+			vals = append(vals, v)
+			if opt == p.Answer || letter == p.Answer {
+				ansVal = v
+			}
+		}
+		if ansVal < 0 {
+			t.Fatalf("angles KP 2 answer %q not matched in options %v", p.Answer, opts)
+		}
+		rank := 0
+		for _, v := range vals {
+			if v < ansVal {
+				rank++
+			}
+		}
+		rankCounts[rank]++
+		switch {
+		case strings.Contains(p.Question, "turns ") && strings.Contains(p.Question, "wider"):
+			sawWider++
+		case strings.Contains(p.Question, "turns ") && strings.Contains(p.Question, "closer"):
+			sawCloser++
+		default:
+			sawInvariance++
+		}
+	}
+	if sawInvariance < 120 || sawWider < 60 || sawCloser < 60 {
+		t.Fatalf("angles KP 2 unbalanced invariance/turn mix: inv=%d wider=%d closer=%d", sawInvariance, sawWider, sawCloser)
+	}
+	for r, c := range rankCounts {
+		if c < 60 || c > 150 {
+			t.Fatalf("angles KP 2 numeric rank %d unbalanced: %d/400 (all=%v)", r+1, c, rankCounts)
+		}
+	}
+
+	// 3. geo.transform.symmetry KP 2: "1" answer share <= 35% (balanced across 0, 1, 2, 4+).
+	symCounts := map[string]int{}
+	for i := 0; i < 400; i++ {
+		p, err := reg.GenerateContext("geo.transform.symmetry", generator.GeneratorContext{Difficulty: 0.5, Seed: int64(33000 + i), KPOrdinal: 2, Grade4: true})
+		if err != nil {
+			t.Fatalf("symmetry kp2: %v", err)
+		}
+		symCounts[p.Answer]++
+	}
+	if symCounts["1"] > 140 {
+		t.Fatalf("symmetry KP 2 answer '1' still skewed: %d/400 (counts=%v)", symCounts["1"], symCounts)
+	}
+	if symCounts["0"] < 60 || symCounts["2"] < 60 {
+		t.Fatalf("symmetry KP 2 missing 0/2 bucket balance: counts=%v", symCounts)
 	}
 }

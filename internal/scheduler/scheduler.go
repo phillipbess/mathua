@@ -348,6 +348,14 @@ func effectiveState(snap *ConceptSnapshot, now time.Time) (mastery.Status, bool)
 		return mastery.StatusUnseen, false
 	}
 	if snap.Status != mastery.StatusMastered {
+		// Grade 4 placement-seeded core skills carry a delayed NextReviewDue so
+		// native spaced review can confirm them without blocking acceleration or
+		// awarding premature mastery. Ordinary non-placement rows keep NextReviewDue nil.
+		if snap.Status == mastery.StatusPracticing && snap.Placement && snap.WeaknessScore < 0.2 &&
+			snap.NextReviewDue != nil && !snap.NextReviewDue.After(now) &&
+			(snap.LastReviewed.IsZero() || snap.NextReviewDue.After(snap.LastReviewed)) {
+			return snap.Status, true
+		}
 		return snap.Status, false
 	}
 	// The four timestamps are ranked in one place so the graph's decay status
