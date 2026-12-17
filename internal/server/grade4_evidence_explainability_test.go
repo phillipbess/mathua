@@ -1174,7 +1174,7 @@ func TestGrade4STierObservabilityPhases1to4(t *testing.T) {
 	row1, err := h.db.RecordAttempt(storage.AttemptEntry{
 		SessionID: sess.ID, StudentID: u.ID, ConceptID: "frac.ops.compare",
 		Question: `Compare: \(\frac{4}{10} \_\_ \frac{45}{100}\) (enter <, = or >)`,
-		Answer: "=", Expected: "<", Correct: false, ElapsedSeconds: 6, Source: "quiz",
+		Answer:   "=", Expected: "<", Correct: false, ElapsedSeconds: 6, Source: "quiz",
 		Timestamp: now.Add(-12 * 24 * time.Hour),
 	})
 	if err != nil {
@@ -1400,7 +1400,7 @@ func TestGrade4P0ReturnsAndP1LearningIntelligence(t *testing.T) {
 	// 2. Return 1B + Transfer: arith.sub.zeros has miss -> fresh pass -> relapse miss
 	// -> two genuinely different fresh independent passes > 8 days apart.
 	// -> Must clear ContinuedDifficulty, record RelapseCount=1, award DelayedRecovery
-	//    and verified_different_template transfer!
+	//    and prompt_variation_unverified!
 	addAttempt("arith.sub.zeros", "400 - 125 = ?", "375", "275", "Trade 1 hundred", "diagnostic", "none", false, false, now.Add(-20*24*time.Hour))
 	addAttempt("arith.sub.zeros", "500 - 140 = ?", "360", "360", "", "quiz", "none", true, false, now.Add(-18*24*time.Hour))
 	addAttempt("arith.sub.zeros", "600 - 235 = ?", "465", "365", "Trade across zeros", "review", "misconception_diagnosis", false, true, now.Add(-15*24*time.Hour))
@@ -1479,7 +1479,7 @@ func TestGrade4P0ReturnsAndP1LearningIntelligence(t *testing.T) {
 		for _, j := range sum.LearningJourneys {
 			jMap[j.ConceptID] = j
 		}
-		if j := jMap["arith.sub.zeros"]; j.PlacementOrigin != "tested_gap" || j.TransferEvidence != "verified_different_template" || j.DelayedRetention != "retained" || j.JourneyStage != "delayed_retention" {
+		if j := jMap["arith.sub.zeros"]; j.PlacementOrigin != "tested_gap" || j.TransferEvidence != "prompt_variation_unverified" || j.DelayedRetention != "retained" || j.JourneyStage != "delayed_retention" {
 			t.Fatalf("%s: unexpected arith.sub.zeros learning journey: %+v", label, j)
 		}
 		if j := jMap["frac.ops.compare"]; j.DelayedRetention != "unverified" || j.TransferEvidence != "unverified" || !strings.Contains(j.GapDiagnosis, "3/10") {
@@ -1505,6 +1505,134 @@ func TestGrade4P0ReturnsAndP1LearningIntelligence(t *testing.T) {
 		}
 		if ea.EvidenceStateBreakdown["no_opportunity"] < 1 || ea.EvidenceStateBreakdown["unresolved_difficulty"] < 1 || ea.EvidenceStateBreakdown["verified_progress"] < 1 {
 			t.Fatalf("%s: expected distinct verified_progress, unresolved_difficulty and no_opportunity states, got %+v", label, ea.EvidenceStateBreakdown)
+		}
+	}
+}
+
+// TestGrade4OwnerReport203f91dcReturns locks down all three 203f91dc QA returns:
+//  1. First-ever miss on a delayed review >= 7d after earlier independent passes
+//     must report delayed_retention="lapsed" and journey_stage="delayed_lapse".
+//  2. Trailing punctuation ("111 + 111 = ?" vs "112 + 111 = ?.") and thousands
+//     separators ("8,841 x 2" vs "404 x 6") must not fabricate prompt variation
+//     or transfer.
+//  3. MissedIndependentCheckOpportunities must cite the last CORRECT guided
+//     attempt (never a subsequent miss), and independent_fresh_success journeys
+//     must always include their supporting quiz/review refs even after 4+ practices.
+func TestGrade4OwnerReport203f91dcReturns(t *testing.T) {
+	if a, b := grade4PromptTemplateKey("111 + 111 = ?"), grade4PromptTemplateKey("112 + 111 = ?."); a != b {
+		t.Fatalf("punctuation must not split template keys: %q vs %q", a, b)
+	}
+	if a, b := grade4PromptTemplateKey("Compute 8,841 × 2"), grade4PromptTemplateKey("Compute 404 × 6"); a != b {
+		t.Fatalf("thousands commas must not split template keys: %q vs %q", a, b)
+	}
+
+	t.Setenv("MATHUA_GRADE4", "1")
+	h, _ := durableFixture(t, true)
+	_, ownerTok, u := createExplainabilityOwnerAndLearner(t, h, "owner_203f", "ReturnCheckLearner")
+	sess, err := h.db.CreateSession(u.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC().Truncate(time.Second)
+	addRow := func(cid, q, ans, exp, src string, ok bool, ts time.Time) int64 {
+		t.Helper()
+		rid, rerr := h.db.RecordAttempt(storage.AttemptEntry{
+			SessionID: sess.ID, StudentID: u.ID, ConceptID: cid,
+			Question: q, Answer: ans, Expected: exp, Correct: ok,
+			ElapsedSeconds: 6, Source: src, Timestamp: ts,
+		})
+		if rerr != nil {
+			t.Fatal(rerr)
+		}
+		h.app.recordGrade4AttemptDiag(u.ID, src, cid, sess.ID, fmt.Sprintf("r-%d", rid), q, rid, "PRACTICING", "", "PRACTICING", "", ok, false, false, false, "none", "none", nil)
+		return rid
+	}
+
+	// Return 1: two independent passes on separate days, then first-ever miss 9 days later.
+	addRow("arith.add.double", "25 + 17 = ?", "42", "42", "quiz", true, now.Add(-12*24*time.Hour))
+	addRow("arith.add.double", "23 + 18 = ?", "41", "41", "quiz", true, now.Add(-10*24*time.Hour))
+	addRow("arith.add.double", "24 + 16 = ?", "39", "40", "review", false, now.Add(-1*24*time.Hour))
+
+	// Return 2: thousands separator and trailing punctuation must stay same template.
+	addRow("arith.mult.triple", "Compute 8,841 × 2", "17682", "17682", "quiz", true, now.Add(-8*24*time.Hour))
+	addRow("arith.mult.triple", "Compute 404 × 6.", "2424", "2424", "quiz", true, now.Add(-6*24*time.Hour))
+
+	// Return 3a: 4 correct guided angle items followed by a 5th miss (130 deg).
+	var fourthCorrectID int64
+	for i := 0; i < 4; i++ {
+		fourthCorrectID = addRow("geo.basic.angles", fmt.Sprintf("What kind of angle measures %d degrees?", 20+i*10), "acute", "acute", "practice", true, now.Add(-4*24*time.Hour+time.Duration(i)*time.Minute))
+	}
+	fifthMissID := addRow("geo.basic.angles", "What kind of angle measures 130 degrees?", "acute", "obtuse", "practice", false, now.Add(-4*24*time.Hour+5*time.Minute))
+
+	// Return 3b: 5 guided practice passes followed by 2 independent review passes.
+	for i := 0; i < 5; i++ {
+		addRow("arith.add.missing_addend", fmt.Sprintf("%d + __ = %d", 10+i, 25+i), "15", "15", "practice", true, now.Add(-11*24*time.Hour+time.Duration(i)*time.Minute))
+	}
+	addRow("arith.add.missing_addend", "18 + __ = 35", "17", "17", "review", true, now.Add(-9*24*time.Hour))
+	addRow("arith.add.missing_addend", "22 + __ = 49", "27", "27", "review", true, now.Add(-1*24*time.Hour))
+
+	eCode, _, eRaw := vcHTTP(t, h.mux, ownerTok, http.MethodPost, "/api/admin/lantern/controls",
+		fmt.Sprintf(`{"student_id":%q,"action":"export"}`, u.ID))
+	if eCode != 200 {
+		t.Fatalf("export failed (%d): %s", eCode, eRaw)
+	}
+	sum, err := SummarizeGrade4Export([]byte(eRaw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	jMap := map[string]Grade4LearningJourney{}
+	for _, j := range sum.LearningJourneys {
+		jMap[j.ConceptID] = j
+	}
+	// Assert Return 1 (including both prior fresh independent pass and delayed miss citations)
+	if j := jMap["arith.add.double"]; j.DelayedRetention != "lapsed" || j.JourneyStage != "delayed_lapse" {
+		t.Fatalf("first-ever miss 9d after independent passes must be delayed_lapse/lapsed, got %+v", j)
+	} else {
+		hasPrior, hasMiss := false, false
+		for _, r := range j.EvidenceRefs {
+			if r.Detail == "prior_fresh_independent_pass" {
+				hasPrior = true
+			}
+			if r.Detail == "initial_miss" {
+				hasMiss = true
+			}
+		}
+		if !hasPrior || !hasMiss {
+			t.Fatalf("delayed_lapse journey must cite both prior_fresh_independent_pass and initial_miss, got %+v", j.EvidenceRefs)
+		}
+	}
+	// Assert Return 2
+	if j := jMap["arith.mult.triple"]; j.TransferEvidence != "same_template_only" || j.JourneyStage == "independent_transfer" {
+		t.Fatalf("thousands commas / punctuation must not earn transfer or prompt variation, got %+v", j)
+	}
+	// Assert Return 3a: missed check ref must point to 4th correct attempt, never 5th miss
+	fourthRef := grade4AttemptRef(u.ID, fourthCorrectID)
+	fifthRef := grade4AttemptRef(u.ID, fifthMissID)
+	foundAngleOpp := false
+	for _, r := range sum.EfficiencyAudit.MissedIndependentCheckOpportunities.Records {
+		if r.ConceptID == "geo.basic.angles" {
+			foundAngleOpp = true
+			if r.AttemptRef == fifthRef || r.AttemptRef != fourthRef {
+				t.Fatalf("missed independent check ref must cite 4th correct (%s), never 5th miss (%s), got %+v", fourthRef, fifthRef, r)
+			}
+		}
+	}
+	if !foundAngleOpp {
+		t.Fatalf("expected geo.basic.angles in missed_independent_check_opportunities")
+	}
+	// Assert Return 3b: independent_fresh_success journey must include quiz/review ref in evidence_refs
+	if j := jMap["arith.add.missing_addend"]; !j.IndependentFreshSuccess {
+		t.Fatalf("expected arith.add.missing_addend independent_fresh_success, got %+v", j)
+	} else {
+		hasIndepRef := false
+		for _, r := range j.EvidenceRefs {
+			if r.Source == "quiz" || r.Source == "review" {
+				hasIndepRef = true
+				break
+			}
+		}
+		if !hasIndepRef {
+			t.Fatalf("independent_fresh_success journey must include supporting quiz/review ref in evidence_refs, got %+v", j.EvidenceRefs)
 		}
 	}
 }

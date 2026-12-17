@@ -110,7 +110,7 @@ type Grade4RecoverySequence struct {
 }
 
 // Grade4LearningJourney traces one concept from placement/first gap through
-// supported practice, fresh independent checks, different-template transfer
+// supported practice, fresh independent checks, prompt-surface variation
 // and delayed retention, keeping no_opportunity, unknown and unverified
 // distinct from learner difficulty.
 type Grade4LearningJourney struct {
@@ -125,9 +125,9 @@ type Grade4LearningJourney struct {
 	SupportedCount            int                `json:"supported_count"`
 	IndependentFreshSuccess   bool               `json:"independent_fresh_success"`
 	FreshIndependentCount     int                `json:"fresh_independent_count"`
-	TransferEvidence          string             `json:"transfer_evidence"` // verified_different_template, verified_cross_surface_same_template, same_template_only, no_opportunity, unverified
+	TransferEvidence          string             `json:"transfer_evidence"` // prompt_variation_unverified, cross_surface_same_template, same_template_only, no_opportunity, unverified
 	DelayedRetention          string             `json:"delayed_retention"` // retained, lapsed, no_opportunity, unverified
-	JourneyStage              string             `json:"journey_stage"`     // delayed_retention, independent_transfer, independent_fresh, supported_only, unresolved_gap, unverified_evidence, no_gap_demonstrated, no_opportunity
+	JourneyStage              string             `json:"journey_stage"`     // delayed_retention, delayed_lapse, independent_fresh, supported_only, unresolved_gap, unverified_evidence, no_gap_demonstrated, no_opportunity
 	TimeToSupportAttempts     int                `json:"time_to_support_attempts,omitempty"`
 	TimeToAdvancementAttempts int                `json:"time_to_advancement_attempts,omitempty"`
 	EvidenceRefs              []Grade4SummaryRef `json:"evidence_refs,omitempty"`
@@ -914,24 +914,26 @@ func summarizeGrade4ExportData(
 		}
 
 		// Track practice-without-independent-check opportunity signal.
+		// Always cite the latest CORRECT guided practice attempt so a later miss
+		// is never mislabeled as guided_success_without_independent_check.
 		guidedCorrectTotal := 0
 		indepTotal := 0
 		hasPractice := false
-		var lastPracticeRef Grade4SummaryRef
+		var lastGuidedCorrectRef Grade4SummaryRef
 		for _, a := range rows {
 			if a.Source == "practice" {
 				hasPractice = true
 				if a.Correct {
 					guidedCorrectTotal++
-				}
-				lastPracticeRef = Grade4SummaryRef{
-					ConceptID:  cid,
-					EventID:    a.EventID,
-					AttemptRef: a.AttemptRef,
-					ItemRef:    a.ItemRef,
-					Source:     a.Source,
-					Timestamp:  a.Timestamp,
-					Detail:     "guided_success_without_independent_check",
+					lastGuidedCorrectRef = Grade4SummaryRef{
+						ConceptID:  cid,
+						EventID:    a.EventID,
+						AttemptRef: a.AttemptRef,
+						ItemRef:    a.ItemRef,
+						Source:     a.Source,
+						Timestamp:  a.Timestamp,
+						Detail:     "guided_success_without_independent_check",
+					}
 				}
 			} else if a.Source == "quiz" || a.Source == "review" {
 				indepTotal++
@@ -939,12 +941,12 @@ func summarizeGrade4ExportData(
 		}
 		if hasPractice {
 			practicedConcepts++
-			if guidedCorrectTotal >= 4 && indepTotal == 0 {
+			if guidedCorrectTotal >= 4 && indepTotal == 0 && lastGuidedCorrectRef.ConceptID != "" {
 				out.EfficiencyAudit.MissedIndependentCheckOpportunities.Count++
 				if len(out.EfficiencyAudit.MissedIndependentCheckOpportunities.Records) < 25 {
 					out.EfficiencyAudit.MissedIndependentCheckOpportunities.Records = append(
 						out.EfficiencyAudit.MissedIndependentCheckOpportunities.Records,
-						lastPracticeRef,
+						lastGuidedCorrectRef,
 					)
 				}
 			}
@@ -959,20 +961,45 @@ func summarizeGrade4ExportData(
 			}
 		}
 
-		// Evaluate concept-wide independent freshness, transfer and delayed retention.
-		// Track ALL previously seen ItemRefs across every prior attempt (guided, diagnostic,
-		// quiz, review) so repeating an exact prompt is NEVER promoted to fresh recovery.
+		// Evaluate concept-wide independent freshness, prompt variation and delayed
+		// retention. Track ALL previously seen ItemRefs across every prior attempt
+		// (guided, diagnostic, quiz, review) AND any pre-miss independent passes so
+		// a first-ever miss on a delayed review >= 7 days later is recorded as a
+		// failed delayed check (delayed_retention: "lapsed") rather than no_opportunity.
 		priorSeenItems := make(map[string]bool)
+		var preMissFirstFreshPass time.Time
+		var preMissFirstFreshRef Grade4SummaryRef
 		if firstMissIdx >= 0 {
-			for i := 0; i <= firstMissIdx; i++ {
-				if rows[i].ItemRef != "" {
-					priorSeenItems[rows[i].ItemRef] = true
+			for i := 0; i < firstMissIdx; i++ {
+				pre := rows[i]
+				isPreFresh := pre.ItemRef != "" && !priorSeenItems[pre.ItemRef]
+				if pre.ItemRef != "" {
+					priorSeenItems[pre.ItemRef] = true
 				}
+				if (pre.Source == "quiz" || pre.Source == "review") && pre.Correct && isPreFresh && preMissFirstFreshPass.IsZero() {
+					if pts, err := time.Parse(time.RFC3339, pre.Timestamp); err == nil {
+						preMissFirstFreshPass = pts
+						preMissFirstFreshRef = Grade4SummaryRef{
+							ConceptID:  cid,
+							EventID:    pre.EventID,
+							AttemptRef: pre.AttemptRef,
+							ItemRef:    pre.ItemRef,
+							Source:     pre.Source,
+							Timestamp:  pre.Timestamp,
+							Detail:     "prior_fresh_independent_pass",
+						}
+					}
+				}
+			}
+			if rows[firstMissIdx].ItemRef != "" {
+				priorSeenItems[rows[firstMissIdx].ItemRef] = true
 			}
 		}
 
 		if firstMissIdx < 0 {
 			// No gap observed on this concept; still record LearningJourney accurately.
+			// Prioritize fresh independent pass refs over earlier practice refs so
+			// independent_fresh_success journeys always include supporting quiz/review refs.
 			freshIndep := 0
 			unverifiedIndep := 0
 			freshTemplates := make(map[string]bool)
@@ -982,18 +1009,20 @@ func summarizeGrade4ExportData(
 			var firstFreshRef Grade4SummaryRef
 			delayedRetained := false
 			delayedUnverified := false
-			journeyRefs := make([]Grade4SummaryRef, 0, 4)
+			freshRefs := make([]Grade4SummaryRef, 0, 3)
+			unverifiedRefs := make([]Grade4SummaryRef, 0, 2)
+			practiceOrDiagRefs := make([]Grade4SummaryRef, 0, 4)
 			for idx, a := range rows {
 				if a.Source == "practice" || a.Source == "diagnostic" {
 					if a.ItemRef != "" {
 						priorSeenItems[a.ItemRef] = true
 					}
-					if len(journeyRefs) < 4 {
+					if len(practiceOrDiagRefs) < 4 {
 						detail := "guided_practice_pass"
 						if a.Source == "diagnostic" {
 							detail = "placement_pass"
 						}
-						journeyRefs = append(journeyRefs, Grade4SummaryRef{
+						practiceOrDiagRefs = append(practiceOrDiagRefs, Grade4SummaryRef{
 							ConceptID:  cid,
 							EventID:    a.EventID,
 							AttemptRef: a.AttemptRef,
@@ -1033,21 +1062,26 @@ func summarizeGrade4ExportData(
 							firstFreshAttemptIdx = idx + 1
 							firstFreshRef = ref
 						}
+						isDelayed := false
 						if firstFreshTS.IsZero() {
 							firstFreshTS = lts
 						} else if !lts.IsZero() && lts.Sub(firstFreshTS) >= 7*24*time.Hour {
 							delayedRetained = true
+							isDelayed = true
+							ref.Detail = "delayed_fresh_independent_pass"
 						}
-						if len(journeyRefs) < 4 {
-							journeyRefs = append(journeyRefs, ref)
+						if len(freshRefs) < 3 {
+							freshRefs = append(freshRefs, ref)
+						} else if isDelayed {
+							freshRefs[len(freshRefs)-1] = ref
 						}
 					} else {
 						unverifiedIndep++
 						if !firstFreshTS.IsZero() && !lts.IsZero() && lts.Sub(firstFreshTS) >= 7*24*time.Hour {
 							delayedUnverified = true
 						}
-						if len(journeyRefs) < 4 {
-							journeyRefs = append(journeyRefs, Grade4SummaryRef{
+						if len(unverifiedRefs) < 2 {
+							unverifiedRefs = append(unverifiedRefs, Grade4SummaryRef{
 								ConceptID:  cid,
 								EventID:    a.EventID,
 								AttemptRef: a.AttemptRef,
@@ -1060,6 +1094,35 @@ func summarizeGrade4ExportData(
 					}
 				}
 			}
+			journeyRefs := make([]Grade4SummaryRef, 0, 4)
+			if len(freshRefs) > 0 {
+				if len(practiceOrDiagRefs) > 0 {
+					journeyRefs = append(journeyRefs, practiceOrDiagRefs[0])
+				}
+				for _, r := range freshRefs {
+					if len(journeyRefs) < 4 {
+						journeyRefs = append(journeyRefs, r)
+					}
+				}
+				for _, r := range unverifiedRefs {
+					if len(journeyRefs) < 4 {
+						journeyRefs = append(journeyRefs, r)
+					}
+				}
+			} else if len(unverifiedRefs) > 0 {
+				for _, r := range unverifiedRefs {
+					if len(journeyRefs) < 4 {
+						journeyRefs = append(journeyRefs, r)
+					}
+				}
+				for _, r := range practiceOrDiagRefs {
+					if len(journeyRefs) < 4 {
+						journeyRefs = append(journeyRefs, r)
+					}
+				}
+			} else {
+				journeyRefs = append(journeyRefs, practiceOrDiagRefs...)
+			}
 			transfer := classifyGrade4Transfer(freshIndep, len(freshTemplates), len(freshSurfaces), unverifiedIndep)
 			delayed := "no_opportunity"
 			if delayedRetained {
@@ -1071,9 +1134,6 @@ func summarizeGrade4ExportData(
 			switch {
 			case delayed == "retained":
 				stage = "delayed_retention"
-				evidenceStates["verified_progress"]++
-			case transfer == "verified_different_template":
-				stage = "independent_transfer"
 				evidenceStates["verified_progress"]++
 			case freshIndep > 0:
 				stage = "no_gap_demonstrated"
@@ -1132,6 +1192,21 @@ func summarizeGrade4ExportData(
 			observedErr = "unknown"
 		}
 
+		initRecords := make([]Grade4SummaryRef, 0, 8)
+		delayedLapsed := false
+		if !preMissFirstFreshPass.IsZero() && !missTS.IsZero() && (m.Source == "quiz" || m.Source == "review") && missTS.Sub(preMissFirstFreshPass) >= 7*24*time.Hour {
+			delayedLapsed = true
+			initRecords = append(initRecords, preMissFirstFreshRef)
+		}
+		initRecords = append(initRecords, Grade4SummaryRef{
+			ConceptID:  cid,
+			EventID:    m.EventID,
+			AttemptRef: m.AttemptRef,
+			ItemRef:    m.ItemRef,
+			Source:     m.Source,
+			Timestamp:  m.Timestamp,
+			Detail:     "initial_miss",
+		})
 		seq := Grade4RecoverySequence{
 			ConceptID:         cid,
 			InitialMissSource: m.Source,
@@ -1139,15 +1214,7 @@ func summarizeGrade4ExportData(
 			InitialMissRef:    m.AttemptRef,
 			ObservedError:     observedErr,
 			InterventionKind:  intervention,
-			Records: []Grade4SummaryRef{{
-				ConceptID:  cid,
-				EventID:    m.EventID,
-				AttemptRef: m.AttemptRef,
-				ItemRef:    m.ItemRef,
-				Source:     m.Source,
-				Timestamp:  m.Timestamp,
-				Detail:     "initial_miss",
-			}},
+			Records:           initRecords,
 		}
 
 		// Track both full chronology AND current post-latest-miss episode so:
@@ -1165,9 +1232,8 @@ func summarizeGrade4ExportData(
 		episodeFreshSurfaces := make(map[string]bool)
 		episodeRepeatedPasses := 0
 		episodeUnverifiedPasses := 0
-		delayedLapsed := false
 		delayedUnverified := false
-		hadAnyIndepPass := false
+		hadAnyIndepPass := !preMissFirstFreshPass.IsZero()
 		postMissCount := 0
 		scaffoldCount := 0
 		if m.HelpStatus == "scaffold_included" || m.HelpStatus == "clue_requested" {
@@ -1299,16 +1365,21 @@ func summarizeGrade4ExportData(
 					episodeDelayedPass = true
 					delayedLapsed = false
 				}
+				freshPassRef := Grade4SummaryRef{
+					ConceptID:  cid,
+					EventID:    later.EventID,
+					AttemptRef: later.AttemptRef,
+					ItemRef:    later.ItemRef,
+					Source:     later.Source,
+					Timestamp:  later.Timestamp,
+					Detail:     "fresh_independent_pass",
+				}
 				if len(seq.Records) < 8 {
-					seq.Records = append(seq.Records, Grade4SummaryRef{
-						ConceptID:  cid,
-						EventID:    later.EventID,
-						AttemptRef: later.AttemptRef,
-						ItemRef:    later.ItemRef,
-						Source:     later.Source,
-						Timestamp:  later.Timestamp,
-						Detail:     "fresh_independent_pass",
-					})
+					seq.Records = append(seq.Records, freshPassRef)
+				} else {
+					// Preserve latest fresh independent pass inside the capped ref slice
+					// so independent_fresh_success journeys always cite supporting evidence.
+					seq.Records[len(seq.Records)-1] = freshPassRef
 				}
 			} else if isUnknownItem {
 				seq.UnverifiedPasses++
@@ -1436,14 +1507,14 @@ func summarizeGrade4ExportData(
 		case delayed == "retained":
 			stage = "delayed_retention"
 			evidenceStates["verified_progress"]++
-		case transfer == "verified_different_template" && seq.IndependentRecovery:
-			stage = "independent_transfer"
-			evidenceStates["verified_progress"]++
 		case seq.IndependentRecovery:
 			stage = "independent_fresh"
 			evidenceStates["verified_progress"]++
 		case seq.ContinuedDifficulty:
 			stage = "unresolved_gap"
+			evidenceStates["unresolved_difficulty"]++
+		case delayed == "lapsed":
+			stage = "delayed_lapse"
 			evidenceStates["unresolved_difficulty"]++
 		case seq.SequenceOutcome == "unverified_followup":
 			stage = "unverified_evidence"
@@ -1546,21 +1617,30 @@ func isDeliveredInstructionalIntervention(m diagnosticAttemptRow, eventByID map[
 	return kind == "misconception_diagnosis" || kind == "worked_explanation" || kind == "coaching_feedback" || kind == "clue_scaffold"
 }
 
+// grade4PromptTemplateKey normalizes numbers (including thousands commas and
+// decimals) and strips cosmetic punctuation so formatting differences such as
+// "8,841 x 2" vs "404 x 6" or trailing periods never fabricate prompt variation.
 func grade4PromptTemplateKey(question string) string {
 	trimmed := strings.TrimSpace(strings.ToLower(question))
 	if trimmed == "" {
 		return ""
 	}
+	runes := []rune(trimmed)
 	var b strings.Builder
 	inNum := false
 	lastSpace := false
-	for _, r := range trimmed {
+	for i := 0; i < len(runes); i++ {
+		r := runes[i]
 		if unicode.IsDigit(r) {
 			if !inNum {
 				b.WriteByte('#')
 				inNum = true
 				lastSpace = false
 			}
+			continue
+		}
+		// Keep thousands commas and decimal points inside a single numeric token.
+		if inNum && (r == ',' || r == '.') && i+1 < len(runes) && unicode.IsDigit(runes[i+1]) {
 			continue
 		}
 		inNum = false
@@ -1571,19 +1651,25 @@ func grade4PromptTemplateKey(question string) string {
 			}
 			continue
 		}
+		// Ignore cosmetic punctuation so trailing "?" vs "?." never splits a template.
+		if r == '.' || r == '?' || r == '!' || r == ',' || r == ':' || r == ';' {
+			continue
+		}
 		lastSpace = false
 		b.WriteRune(r)
 	}
 	return strings.TrimSpace(b.String())
 }
 
+// classifyGrade4Transfer reports observable prompt-surface variation strictly
+// without claiming mathematical transfer from wording or punctuation alone.
 func classifyGrade4Transfer(freshCount, distinctTemplates, distinctSurfaces, unverifiedCount int) string {
 	if freshCount >= 2 {
 		if distinctTemplates >= 2 {
-			return "verified_different_template"
+			return "prompt_variation_unverified"
 		}
 		if distinctSurfaces >= 2 {
-			return "verified_cross_surface_same_template"
+			return "cross_surface_same_template"
 		}
 		return "same_template_only"
 	}
