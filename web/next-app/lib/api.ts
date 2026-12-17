@@ -1684,6 +1684,12 @@ export interface StudyAnswerRes {
 	 * from reading as a strong result.
 	 */
 	evidence_band?: string
+	/**
+	 * True when Grade 4 retry cooldown is active for this concept after
+	 * repeated consecutive misses, signaling the lesson to offer a break and
+	 * the next scheduled alternative while preserving the saved bookmark.
+	 */
+	cooldown_active?: boolean
 }
 
 interface StudyAnswerBody {

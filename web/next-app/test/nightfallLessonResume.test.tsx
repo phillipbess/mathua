@@ -17,6 +17,7 @@ vi.mock('../lib/api', async importOriginal => {
     getLessonKPs: vi.fn(),
     getLessonReadiness: vi.fn(),
     getLessonPractice: vi.fn(),
+    getNext: vi.fn(),
     submitStudyAnswer: vi.fn(),
     getLessonState: vi.fn(),
     saveLessonState: vi.fn(),
@@ -404,5 +405,238 @@ describe('Nightfall LearnStepper resume and UX', () => {
     )
     const savedCall = vi.mocked(api.saveLessonState).mock.calls.find(([arg]) => arg.draft === '3')?.[0]
     expect(savedCall?.client_seq).toBeGreaterThan(20)
+  })
+
+  it('offers scheduled alternative from /api/next on cooldown_active while preserving the bookmark', async () => {
+    vi.mocked(api.getLessonState).mockResolvedValue({ authoritative: true, state: null })
+    vi.mocked(api.getLessonPractice).mockResolvedValue({
+      questions: [
+        { question: 'A square tile patio has a side length of 6 feet. What is its area, in square feet?', answer_hint: 'Enter one whole number.', answer_input_mode: 'numeric' },
+        { question: 'A rectangular floor is 7 meters long and 4 meters wide. What is its area, in square meters?', answer_hint: 'Enter one whole number.', answer_input_mode: 'numeric' },
+      ],
+    } as never)
+    vi.mocked(api.submitStudyAnswer).mockResolvedValue({
+      correct: false,
+      explanation: 'Multiply length by width.',
+      diagnosis: 'Area of a 6-by-6 square counts 6 rows of 6 square tiles (6 x 6). Recheck that multiplication.',
+      expected_answer: '36',
+      xp: 0,
+      streak: 0,
+      cooldown_active: true,
+    } as never)
+    vi.mocked(api.getNext).mockResolvedValue({
+      primary: {
+        id: 'geo.quad.perimeter',
+        conceptId: 'geo.quad.perimeter',
+        conceptTitle: 'Perimeter of rectangles and squares',
+        kind: 'learn',
+        reason: 'new',
+        priority: 100,
+        action: { type: 'learn', href: '/learn?concept=geo.quad.perimeter' },
+        badge: 'New',
+        detail: 'Next scheduled lesson',
+        cta: 'Start',
+      },
+      family: { resume: '', href: '' },
+      alternatives: [],
+      generatedAt: new Date().toISOString(),
+    } as never)
+
+    render(<LearnStepper conceptId="geo.quad.area" />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Try it →' }))
+    const input = (await screen.findByLabelText('Your answer')) as HTMLInputElement
+    fireEvent.change(input, { target: { value: '12' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Check' }))
+
+    const altLink = await screen.findByRole('link', { name: 'Continue with Perimeter of rectangles and squares' })
+    expect(altLink).toHaveAttribute('href', '/learn?concept=geo.quad.perimeter')
+    expect(screen.getByRole('link', { name: 'Back to Learn' })).toHaveAttribute('href', '/learn')
+    expect(screen.queryByText(/smaller step/i)).not.toBeInTheDocument()
+    // Bookmark preserved with fresh pending question and never cleared.
+    expect(api.clearLessonState).not.toHaveBeenCalled()
+    expect(api.saveLessonState).toHaveBeenCalledWith(
+      expect.objectContaining({
+        concept_id: 'geo.quad.area',
+        pending_question: expect.objectContaining({
+          question: 'A rectangular floor is 7 meters long and 4 meters wide. What is its area, in square meters?',
+        }),
+      }),
+    )
+    // No 5th question input rendered after cooldown card.
+    expect(screen.queryAllByLabelText('Your answer')).toHaveLength(0)
+  })
+
+  it('uses honest guide-check wording instead of promising a smaller step after three misses', async () => {
+    vi.mocked(api.getLessonState).mockResolvedValue({ authoritative: true, state: null })
+    vi.mocked(api.getLessonPractice).mockResolvedValue({
+      questions: [
+        { question: 'Question 1', answer_hint: 'Enter one whole number.', answer_input_mode: 'numeric' },
+        { question: 'Question 2', answer_hint: 'Enter one whole number.', answer_input_mode: 'numeric' },
+        { question: 'Question 3', answer_hint: 'Enter one whole number.', answer_input_mode: 'numeric' },
+        { question: 'Question 4', answer_hint: 'Enter one whole number.', answer_input_mode: 'numeric' },
+      ],
+    } as never)
+    vi.mocked(api.submitStudyAnswer).mockResolvedValue({
+      correct: false,
+      explanation: 'Check the guide.',
+      expected_answer: '24',
+      xp: 0,
+      streak: 0,
+    } as never)
+
+    render(<LearnStepper conceptId="geo.quad.area" />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Try it →' }))
+    for (let i = 0; i < 3; i++) {
+      const inputs = await screen.findAllByLabelText('Your answer')
+      const activeInput = inputs[inputs.length - 1]
+      fireEvent.change(activeInput, { target: { value: '1' } })
+      const checks = screen.getAllByRole('button', { name: 'Check' })
+      fireEvent.click(checks[checks.length - 1])
+      await screen.findByText(`Question ${i + 2}`)
+    }
+    expect(screen.getByText('Let’s pause, check the guide above and try a fresh problem below.')).toBeInTheDocument()
+    expect(screen.queryByText(/smaller step/i)).not.toBeInTheDocument()
+  })
+
+  it('suppresses the cooldown alternative link when /api/next reports family.waiting=true', async () => {
+    vi.mocked(api.getLessonState).mockResolvedValue({ authoritative: true, state: null })
+    vi.mocked(api.getLessonPractice).mockResolvedValue({
+      questions: [
+        { question: 'Area Q1', answer_hint: 'Enter one whole number.', answer_input_mode: 'numeric' },
+        { question: 'Area Q2', answer_hint: 'Enter one whole number.', answer_input_mode: 'numeric' },
+      ],
+    } as never)
+    vi.mocked(api.submitStudyAnswer).mockResolvedValue({
+      correct: false,
+      explanation: 'Multiply length by width.',
+      expected_answer: '36',
+      xp: 0,
+      streak: 0,
+      cooldown_active: true,
+    } as never)
+    vi.mocked(api.getNext).mockResolvedValue({
+      primary: {
+        id: 'review',
+        conceptId: 'arith.mult.double',
+        conceptTitle: 'Two-digit multiplication',
+        kind: 'review',
+        reason: 'review_due',
+        priority: 150,
+        action: { type: 'review', href: '/review' },
+        badge: 'Review',
+        detail: 'Review due',
+        cta: 'Review',
+      },
+      family: { resume: '', href: '', waiting: true },
+      alternatives: [],
+      generatedAt: new Date().toISOString(),
+    } as never)
+
+    render(<LearnStepper conceptId="geo.quad.area" />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Try it →' }))
+    const input = (await screen.findByLabelText('Your answer')) as HTMLInputElement
+    fireEvent.change(input, { target: { value: '12' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Check' }))
+
+    expect(await screen.findByText('Good place to take a short break')).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Start review' })).not.toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Back to Learn' })).toHaveAttribute('href', '/learn')
+  })
+
+  it('matches cooldown alternative label strictly to family.resume when resume differs from primary', async () => {
+    vi.mocked(api.getLessonState).mockResolvedValue({ authoritative: true, state: null })
+    vi.mocked(api.getLessonPractice).mockResolvedValue({
+      questions: [
+        { question: 'Area Q1', answer_hint: 'Enter one whole number.', answer_input_mode: 'numeric' },
+        { question: 'Area Q2', answer_hint: 'Enter one whole number.', answer_input_mode: 'numeric' },
+      ],
+    } as never)
+    vi.mocked(api.submitStudyAnswer).mockResolvedValue({
+      correct: false,
+      explanation: 'Multiply length by width.',
+      expected_answer: '36',
+      xp: 0,
+      streak: 0,
+      cooldown_active: true,
+    } as never)
+    vi.mocked(api.getNext).mockResolvedValue({
+      primary: {
+        id: 'geo.quad.perimeter',
+        conceptId: 'geo.quad.perimeter',
+        conceptTitle: 'Perimeter of rectangles and squares',
+        kind: 'learn',
+        reason: 'new',
+        priority: 100,
+        action: { type: 'learn', href: '/learn?concept=geo.quad.perimeter' },
+        badge: 'New',
+        detail: 'Next scheduled lesson',
+        cta: 'Start',
+      },
+      family: { resume: 'practice', href: '/learn?concept=arith.mult.double' },
+      alternatives: [],
+      generatedAt: new Date().toISOString(),
+    } as never)
+
+    render(<LearnStepper conceptId="geo.quad.area" />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Try it →' }))
+    const input = (await screen.findByLabelText('Your answer')) as HTMLInputElement
+    fireEvent.change(input, { target: { value: '12' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Check' }))
+
+    const lanternLink = await screen.findByRole('link', { name: 'Continue with The Lantern Observatory' })
+    expect(lanternLink).toHaveAttribute('href', '/learn?concept=arith.mult.double')
+    expect(screen.queryByRole('link', { name: /Perimeter/i })).not.toBeInTheDocument()
+  })
+
+  it('still renders cooldown card and saves bookmark when retryFocus triggers a practiceEpoch bump', async () => {
+    vi.mocked(api.getLessonState).mockResolvedValue({ authoritative: true, state: null })
+    vi.mocked(api.getLessonPractice).mockResolvedValue({
+      questions: [
+        { question: 'Round 3,500 to the nearest thousand.', answer_hint: 'Enter one whole number.', answer_input_mode: 'numeric' },
+        { question: 'Round 4,500 to the nearest thousand.', answer_hint: 'Enter one whole number.', answer_input_mode: 'numeric' },
+      ],
+    } as never)
+    vi.mocked(api.submitStudyAnswer).mockResolvedValue({
+      correct: false,
+      explanation: 'At the midpoint 500, round up to the next thousand.',
+      expected_answer: '4000',
+      xp: 0,
+      streak: 0,
+      cooldown_active: true,
+    } as never)
+    vi.mocked(api.getNext).mockResolvedValue({
+      primary: {
+        id: 'geo.quad.perimeter',
+        conceptId: 'geo.quad.perimeter',
+        conceptTitle: 'Perimeter of rectangles and squares',
+        kind: 'learn',
+        reason: 'new',
+        priority: 100,
+        action: { type: 'learn', href: '/learn?concept=geo.quad.perimeter' },
+        badge: 'New',
+        detail: 'Next scheduled lesson',
+        cta: 'Start',
+      },
+      family: { resume: '', href: '' },
+      alternatives: [],
+      generatedAt: new Date().toISOString(),
+    } as never)
+
+    render(<LearnStepper conceptId="arith.round.thousands" />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Try it →' }))
+    const input = (await screen.findByLabelText('Your answer')) as HTMLInputElement
+    fireEvent.change(input, { target: { value: '3000' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Check' }))
+
+    const altLink = await screen.findByRole('link', { name: 'Continue with Perimeter of rectangles and squares' })
+    expect(altLink).toHaveAttribute('href', '/learn?concept=geo.quad.perimeter')
+    expect(api.saveLessonState).toHaveBeenCalledWith(
+      expect.objectContaining({
+        concept_id: 'arith.round.thousands',
+        pending_question: expect.objectContaining({
+          question: 'Round 3,500 to the nearest thousand.',
+        }),
+      }),
+    )
   })
 })

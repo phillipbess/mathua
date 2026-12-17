@@ -459,7 +459,7 @@ func (s *Server) homeFor(id string, head *scheduler.Recommendation) (familyHome,
 			if err != nil {
 				return view, err
 			}
-			if el.Eligible && el.State != "mastered" && el.State != "due_for_review" {
+			if el.Eligible && el.State != "mastered" && el.State != "due_for_review" && !s.eng.IsGrade4ConceptCooledDown(id, productConcept) {
 				view.Resume, view.Href = "practice", productLearnHref
 			}
 		}
@@ -476,10 +476,15 @@ func (s *Server) homeFor(id string, head *scheduler.Recommendation) (familyHome,
 				return view, err
 			}
 			if el.Eligible && el.State != "mastered" && el.State != "due_for_review" {
-				view.Resume = "study"
-				view.Href = "/learn?concept=" + st.ConceptID
-				if c := s.eng.GetDAG().Concept(st.ConceptID); c != nil {
-					view.Title = c.Label
+				// Respect engine cooldown: let Next up offer the scheduled
+				// alternative instead of trapping the learner on a cooled
+				// bookmark, while keeping the saved bookmark intact in storage.
+				if !s.eng.IsGrade4ConceptCooledDown(id, st.ConceptID) {
+					view.Resume = "study"
+					view.Href = "/learn?concept=" + st.ConceptID
+					if c := s.eng.GetDAG().Concept(st.ConceptID); c != nil {
+						view.Title = c.Label
+					}
 				}
 			} else {
 				s.grade4LessonMu.Lock()

@@ -438,50 +438,11 @@ func (e *Engine) recommendNext(studentID string, exclude []string, dueCount func
 	// behaviour rather than failing the recommendation, because a missing cap degrades variety
 	// while a failed recommendation hides the next card entirely.
 	servedToday := map[string]int{}
-	practiceMissesToday := map[string]int{}
-	consecPracticeMisses := map[string]int{}
-	consecPracticeMissDays := map[string]map[string]bool{}
-	lastPracticeMissAt := map[string]time.Time{}
+	var allAttempts []storage.AttemptEntry
 	if attempts, err := e.repo.GetAttemptsForStudent(studentID); err == nil {
-		sort.SliceStable(attempts, func(i, j int) bool {
-			if !attempts[i].Timestamp.Equal(attempts[j].Timestamp) {
-				return attempts[i].Timestamp.Before(attempts[j].Timestamp)
-			}
-			return attempts[i].ID < attempts[j].ID
-		})
+		allAttempts = attempts
 		dayStart := now.Truncate(24 * time.Hour)
 		for _, a := range attempts {
-			if a.Source == "practice" {
-				if a.Correct {
-					consecPracticeMisses[a.ConceptID] = 0
-					delete(consecPracticeMissDays, a.ConceptID)
-					delete(lastPracticeMissAt, a.ConceptID)
-					if !a.Timestamp.UTC().Before(dayStart) {
-						practiceMissesToday[a.ConceptID] = 0
-					}
-				} else {
-					consecPracticeMisses[a.ConceptID]++
-					if !a.Timestamp.IsZero() {
-						if consecPracticeMissDays[a.ConceptID] == nil {
-							consecPracticeMissDays[a.ConceptID] = map[string]bool{}
-						}
-						consecPracticeMissDays[a.ConceptID][a.Timestamp.UTC().Format("2006-01-02")] = true
-						if a.Timestamp.UTC().After(lastPracticeMissAt[a.ConceptID]) {
-							lastPracticeMissAt[a.ConceptID] = a.Timestamp.UTC()
-						}
-					}
-					if !a.Timestamp.UTC().Before(dayStart) {
-						practiceMissesToday[a.ConceptID]++
-					}
-				}
-			} else if (a.Source == "quiz" || a.Source == "review") && a.Correct {
-				consecPracticeMisses[a.ConceptID] = 0
-				delete(consecPracticeMissDays, a.ConceptID)
-				delete(lastPracticeMissAt, a.ConceptID)
-				if !a.Timestamp.UTC().Before(dayStart) {
-					practiceMissesToday[a.ConceptID] = 0
-				}
-			}
 			if a.Timestamp.UTC().Before(dayStart) {
 				continue
 			}
@@ -504,24 +465,9 @@ func (e *Engine) recommendNext(studentID string, exclude []string, dueCount func
 		// today without recovery, cool it down for the rest of today so reviews and
 		// other Grade 4 lessons stay unblocked instead of trapping them in a retry
 		// loop. If consecutive practice misses reach >= 8 across >= 2 calendar days,
-		// drop it from Priority-200 remediation so it competes at normal priority
+		// drop it from Priority-200 remediation and apply a 7-day automatic backoff
 		// while surfacing for parent home_check instead of starving the curriculum.
-		dailyCooldown := map[string]bool{}
-		for cid, missesToday := range practiceMissesToday {
-			if missesToday >= 4 {
-				dailyCooldown[cid] = true
-			}
-		}
-		persistentStall := map[string]bool{}
-		stallCooldown := map[string]bool{}
-		for cid, totalMisses := range consecPracticeMisses {
-			if totalMisses >= 8 && len(consecPracticeMissDays[cid]) >= 2 {
-				persistentStall[cid] = true
-				if lastAt := lastPracticeMissAt[cid]; !lastAt.IsZero() && now.Sub(lastAt) < 7*24*time.Hour {
-					stallCooldown[cid] = true
-				}
-			}
-		}
+		dailyCooldown, persistentStall, stallCooldown := grade4PracticeCooldowns(allAttempts, now)
 		hasG4Catalog := concepts.HasGrade4Catalog(e.dag)
 		if len(remQueue) > 0 {
 			filtered := make([]string, 0, len(remQueue))
@@ -591,6 +537,111 @@ func (e *Engine) recommendNext(studentID string, exclude []string, dueCount func
 	// When no eligible non-placement concepts remain, scheduler.Recommend returns its
 	// "graph" sentinel card, which server.studyChoice refines via refineGrade4EndState.
 	return scheduler.New(e.dag).Recommend(req), nil
+}
+
+// grade4PracticeCooldowns computes the Grade 4 daily retry cooldown (>= 4
+// consecutive trailing practice misses today) and persistent-stall 7-day
+// cooldown (>= 8 consecutive trailing practice misses across >= 2 calendar
+// days) from chronologically ordered durable attempts.
+func grade4PracticeCooldowns(attempts []storage.AttemptEntry, now time.Time) (dailyCooldown, persistentStall, stallCooldown map[string]bool) {
+	sorted := make([]storage.AttemptEntry, len(attempts))
+	copy(sorted, attempts)
+	sort.SliceStable(sorted, func(i, j int) bool {
+		if !sorted[i].Timestamp.Equal(sorted[j].Timestamp) {
+			return sorted[i].Timestamp.Before(sorted[j].Timestamp)
+		}
+		return sorted[i].ID < sorted[j].ID
+	})
+	dayStart := now.UTC().Truncate(24 * time.Hour)
+	practiceMissesToday := map[string]int{}
+	consecPracticeMisses := map[string]int{}
+	consecPracticeMissDays := map[string]map[string]bool{}
+	lastPracticeMissAt := map[string]time.Time{}
+	for _, a := range sorted {
+		if a.Source == "practice" {
+			if a.Correct {
+				consecPracticeMisses[a.ConceptID] = 0
+				delete(consecPracticeMissDays, a.ConceptID)
+				delete(lastPracticeMissAt, a.ConceptID)
+				if !a.Timestamp.UTC().Before(dayStart) {
+					practiceMissesToday[a.ConceptID] = 0
+				}
+			} else {
+				consecPracticeMisses[a.ConceptID]++
+				if !a.Timestamp.IsZero() {
+					if consecPracticeMissDays[a.ConceptID] == nil {
+						consecPracticeMissDays[a.ConceptID] = map[string]bool{}
+					}
+					consecPracticeMissDays[a.ConceptID][a.Timestamp.UTC().Format("2006-01-02")] = true
+					if a.Timestamp.UTC().After(lastPracticeMissAt[a.ConceptID]) {
+						lastPracticeMissAt[a.ConceptID] = a.Timestamp.UTC()
+					}
+				}
+				if !a.Timestamp.UTC().Before(dayStart) {
+					practiceMissesToday[a.ConceptID]++
+				}
+			}
+		} else if (a.Source == "quiz" || a.Source == "review") && a.Correct {
+			consecPracticeMisses[a.ConceptID] = 0
+			delete(consecPracticeMissDays, a.ConceptID)
+			delete(lastPracticeMissAt, a.ConceptID)
+			if !a.Timestamp.UTC().Before(dayStart) {
+				practiceMissesToday[a.ConceptID] = 0
+			}
+		}
+	}
+	dailyCooldown = map[string]bool{}
+	for cid, missesToday := range practiceMissesToday {
+		if missesToday >= 4 {
+			dailyCooldown[cid] = true
+		}
+	}
+	persistentStall = map[string]bool{}
+	stallCooldown = map[string]bool{}
+	for cid, totalMisses := range consecPracticeMisses {
+		if totalMisses >= 8 && len(consecPracticeMissDays[cid]) >= 2 {
+			persistentStall[cid] = true
+			if lastAt := lastPracticeMissAt[cid]; !lastAt.IsZero() && now.UTC().Sub(lastAt) < 7*24*time.Hour {
+				stallCooldown[cid] = true
+			}
+		}
+	}
+	return dailyCooldown, persistentStall, stallCooldown
+}
+
+// IsGrade4ConceptCooledDown reports whether conceptID is currently on Grade 4
+// daily retry cooldown or persistent-stall 7-day backoff for studentID.
+// Always returns false when Grade 4 mode is off.
+func (e *Engine) IsGrade4ConceptCooledDown(studentID, conceptID string) bool {
+	return e.isGrade4ConceptCooledDownWithExtra(studentID, conceptID, nil, time.Now().UTC())
+}
+
+func (e *Engine) isGrade4ConceptCooledDownWithExtra(studentID, conceptID string, extra *storage.AttemptEntry, now time.Time) bool {
+	if !e.grade4 || studentID == "" || conceptID == "" {
+		return false
+	}
+	attempts, err := e.repo.GetAttemptsForStudent(studentID)
+	if err != nil {
+		return false
+	}
+	if extra != nil {
+		var maxID int64
+		for _, a := range attempts {
+			if a.ID > maxID {
+				maxID = a.ID
+			}
+		}
+		ex := *extra
+		if ex.Timestamp.IsZero() && !now.IsZero() {
+			ex.Timestamp = now.UTC()
+		}
+		if ex.ID <= maxID {
+			ex.ID = maxID + 1
+		}
+		attempts = append(attempts, ex)
+	}
+	dailyCooldown, _, stallCooldown := grade4PracticeCooldowns(attempts, now)
+	return dailyCooldown[conceptID] || stallCooldown[conceptID]
 }
 
 func daysSinceReview(t *time.Time) float64 {

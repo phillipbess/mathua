@@ -476,3 +476,101 @@ func TestGrade4LessonStateCrossLessonOrderingAndSwitch(t *testing.T) {
 		t.Fatalf("expected Addition Home Resume untouched by other-concept DELETE, got %+v", viewStillAdd)
 	}
 }
+
+// TestGrade4CooledLessonBookmarkYieldsToScheduledAlternative verifies the
+// 422c3eb4 Edge cooldown handoff:
+//   - Before 4 misses today, POST /api/study/answer does NOT set cooldown_active
+//     and Home Resume still points to the saved study bookmark.
+//   - On the 4th consecutive miss today, POST /api/study/answer returns
+//     cooldown_active=true, GET /api/next surfaces the scheduled alternative
+//     (family.resume=="", primary!=geo.quad.area) AND the saved geo.quad.area
+//     bookmark remains preserved in storage for later return.
+func TestGrade4CooledLessonBookmarkYieldsToScheduledAlternative(t *testing.T) {
+	h, _ := durableFixture(t, true)
+	a := h.profile(t, true)
+	seedLanternFacts(t, h.app, a.ID)
+	now := time.Now().UTC()
+	for _, cid := range []string{"geo.quad.types", "arith.mult.double", "arith.add.triple", "arith.mult.single"} {
+		if err := h.db.UpsertProgress(&storage.ConceptProgress{
+			StudentID: a.ID, ConceptID: cid, Status: "MASTERED", Streak: 4, Attempts: 4,
+			MasteredAt: &now, LastAttempted: &now,
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	decodeBody := func(raw string) map[string]any {
+		t.Helper()
+		var out map[string]any
+		if err := json.Unmarshal([]byte(raw), &out); err != nil {
+			t.Fatalf("unmarshal %q: %v", raw, err)
+		}
+		return out
+	}
+
+	// Save an active bookmark on geo.quad.area.
+	saved := decodeBody(familyRequest(t, h, a, "POST", "/api/study/lesson-state",
+		`{"concept_id":"geo.quad.area","kp_index":0,"consecutive":0,"answered":1,"correct":0,"client_seq":1,"pending_question":{"question":"A rectangular floor is 7 meters long and 4 meters wide. What is its area, in square meters?","answer_hint":"Enter one whole number.","answer_input_mode":"numeric"},"draft":""}`, 200))
+	if !lanternBool(saved, "saved") {
+		t.Fatalf("expected area bookmark save to succeed, got %v", saved)
+	}
+
+	submitArea := func(subID, q, expected, answer string) map[string]any {
+		t.Helper()
+		h.app.eng.SetStudyAnchor(a.ID, "geo.quad.area", expected)
+		body, _ := json.Marshal(map[string]any{
+			"concept_id": "geo.quad.area", "answer": answer, "elapsed": 6.0,
+			"question": q, "submission_id": subID,
+		})
+		return decodeBody(familyRequest(t, h, a, "POST", "/api/study/answer", string(body), 200))
+	}
+
+	// Misses 1..3: cooldown_active stays false and Home Resume still offers Area.
+	for i := 1; i <= 3; i++ {
+		q := fmt.Sprintf("A rectangular floor is %d meters long and 4 meters wide. What is its area, in square meters?", 5+i)
+		exp := fmt.Sprintf("%d", (5+i)*4)
+		resp := submitArea(fmt.Sprintf("area-miss-%d", i), q, exp, "999")
+		if lanternBool(resp, "cooldown_active") {
+			t.Fatalf("miss %d must not activate cooldown yet: %v", i, resp)
+		}
+	}
+	viewBefore, _ := grade4Home(t, h, a)
+	if viewBefore.Resume != "study" || viewBefore.Href != "/learn?concept=geo.quad.area" {
+		t.Fatalf("expected ordinary Home Resume on Area before 4th miss, got %+v", viewBefore)
+	}
+
+	// Miss 4: cooldown_active flips true, Home Next up yields to scheduled alternative
+	// and the saved geo.quad.area bookmark stays preserved in storage.
+	resp4 := submitArea("area-miss-4", "A square tile patio has a side length of 6 feet. What is its area, in square feet?", "36", "999")
+	if !lanternBool(resp4, "cooldown_active") {
+		t.Fatalf("expected cooldown_active=true on 4th consecutive miss today, got %v", resp4)
+	}
+	nextRaw := familyRequest(t, h, a, "GET", "/api/next", "", 200)
+	nextBody := decodeBody(nextRaw)
+	primary := lanternMapField(nextBody, "primary")
+	familyObj := lanternMapField(nextBody, "family")
+	if lanternString(primary, "conceptId") == "geo.quad.area" {
+		t.Fatalf("expected /api/next primary to move off cooled geo.quad.area, got %v", primary)
+	}
+	if lanternString(familyObj, "resume") == "study" && lanternString(familyObj, "href") == "/learn?concept=geo.quad.area" {
+		t.Fatalf("expected /api/next family.resume to yield when bookmark is cooled down, got %v", familyObj)
+	}
+	// Bookmark must still be preserved when revisited directly.
+	reloaded := decodeBody(familyRequest(t, h, a, "GET", "/api/study/lesson-state?concept=geo.quad.area", "", 200))
+	if !lanternBool(reloaded, "active") {
+		t.Fatalf("expected cooled geo.quad.area bookmark preserved in storage, got %v", reloaded)
+	}
+	pq := lanternMapField(lanternMapField(reloaded, "state"), "pending_question")
+	if lanternString(pq, "question") != "A rectangular floor is 7 meters long and 4 meters wide. What is its area, in square meters?" {
+		t.Fatalf("expected preserved pending_question in cooled bookmark, got %v", reloaded)
+	}
+
+	// Recovery clears cooldown and restores ordinary Home Resume.
+	respRecover := submitArea("area-recover", "A square tile patio has a side length of 5 feet. What is its area, in square feet?", "25", "25")
+	if lanternBool(respRecover, "cooldown_active") {
+		t.Fatalf("expected cooldown_active=false on recovery, got %v", respRecover)
+	}
+	viewRecovered, _ := grade4Home(t, h, a)
+	if viewRecovered.Resume != "study" || viewRecovered.Href != "/learn?concept=geo.quad.area" {
+		t.Fatalf("expected ordinary Home Resume restored after recovery, got %+v", viewRecovered)
+	}
+}

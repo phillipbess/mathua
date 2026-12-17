@@ -25,7 +25,7 @@ import Slice2PracticeVisual, { isSlice2InteractiveSubmission } from './grade4/Sl
 import { parseChoices, stemWithoutChoices } from '../lib/choices'
 import ConceptReference from './ConceptReference'
 import PrerequisitePanel from './PrerequisitePanel'
-import { getLessonKPs, getLessonPractice, getLessonReadiness, submitStudyAnswer, getProgress, getErrorStatus, getTopicLockedPrerequisites, getLessonState, saveLessonState, clearLessonState, type EligibilityPrereq, type Grade4LessonState, type KpInfo, type PracticeQuestion, type ReadinessRes, type ConceptProgress } from '../lib/api'
+import { getLessonKPs, getLessonPractice, getLessonReadiness, getNext, submitStudyAnswer, getProgress, getErrorStatus, getTopicLockedPrerequisites, getLessonState, saveLessonState, clearLessonState, type EligibilityPrereq, type Grade4LessonState, type KpInfo, type PracticeQuestion, type ReadinessRes, type ConceptProgress } from '../lib/api'
 import ReportButton from './ReportButton'
 import { getGuestId, getToken, getUserInfo } from '../lib/auth'
 import { upcomingLocked, hrefConceptId, type Shelf, type LockedSuccessor } from '../lib/nextUp'
@@ -59,6 +59,7 @@ type Entry =
   | QEntry
   | { key: number; kind: 'kpdiv'; kpIndex: number }
   | { key: number; kind: 'halt' }
+  | { key: number; kind: 'cooldown'; nextHref?: string; nextLabel?: string }
   | { key: number; kind: 'done'; note?: string }
 
 interface Props {
@@ -314,6 +315,10 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
   const nextFetchedRef = useRef(false)
   const seenRef = useRef<string[]>([])
   const practiceEpochRef = useRef(0)
+  // Incremented only on lesson load/reset and unmount (never on retryFocus
+  // refetches inside takeNext) so post-answer cooldown callbacks survive
+  // focused retries while still aborting across concept switches or unmounts.
+  const lessonSessionEpochRef = useRef(0)
   const bottomRef = useRef<HTMLDivElement>(null)
   const questionCardRef = useRef<HTMLDivElement>(null)
   const answerFormRef = useRef<HTMLFormElement>(null)
@@ -345,6 +350,10 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
     setRevealedIntroKeys({})
   }, [conceptId])
 
+  useEffect(() => () => {
+    lessonSessionEpochRef.current += 1
+  }, [])
+
   useEffect(() => {
     reduceMotion.current = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
   }, [])
@@ -352,7 +361,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
   // Follow new cards after they mount, never answer edits or feedback updates.
   useEffect(() => {
     const options: ScrollIntoViewOptions = { behavior: reduceMotion.current ? 'auto' : 'smooth', block: 'nearest' }
-    if (lastEntryKind === 'done') {
+    if (lastEntryKind === 'done' || lastEntryKind === 'cooldown') {
       bottomRef.current?.scrollIntoView(options)
       return
     }
@@ -395,6 +404,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
 
   const load = useCallback(async (skipResume = false) => {
     practiceEpochRef.current += 1
+    lessonSessionEpochRef.current += 1
     practiceStartedRef.current = false
     setStartingPractice(false)
     setLoading(true)
@@ -1015,7 +1025,87 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
                   : mixedSubItem && mixedSubItem.needsBorrow
                     ? 'borrow_whole'
                     : undefined
+        const submitSession = lessonSessionEpochRef.current
         appendAfter(350, async () => {
+          if (lessonSessionEpochRef.current !== submitSession) return
+          if (family && res.cooldown_active) {
+            // Engine cooldown is active for this concept: preserve the saved
+            // bookmark with a fresh pending question and surface the scheduled
+            // alternative from /api/next instead of appending endless retries.
+            const nq = await takeNext(Math.max(0.3, nextDiff - 0.1), retryFocus)
+            if (lessonSessionEpochRef.current !== submitSession) return
+            if (nq) {
+              persistLessonState({
+                concept_id: conceptId,
+                kp_index: entry.kpIndex,
+                consecutive: 0,
+                answered: nextAnswered,
+                correct: nextCorrect,
+                pending_question: sanitizePendingQuestion(nq),
+              }, true)
+            }
+            let nextHref: string | undefined
+            let nextLabel: string | undefined
+            try {
+              const nextRes = await getNext()
+              if (lessonSessionEpochRef.current !== submitSession) return
+              const resume = nextRes.family?.resume
+              const suppressed =
+                !resume &&
+                (!nextRes.primary ||
+                  nextRes.primary.id === 'graph' ||
+                  nextRes.primary.id === 'paused' ||
+                  Boolean(nextRes.family?.waiting))
+              const candidate = suppressed
+                ? undefined
+                : resume
+                  ? nextRes.family?.href
+                  : nextRes.primary?.action?.href
+              if (
+                candidate &&
+                /^\/(learn|onboard|goals|review)(\?|$)/.test(candidate) &&
+                hrefConceptId(candidate) !== conceptId
+              ) {
+                nextHref = candidate
+                if (resume) {
+                  if (resume === 'review') {
+                    nextLabel = 'Start review'
+                  } else if (resume === 'quiz' || resume === 'lesson' || resume === 'followup') {
+                    nextLabel = 'Resume check'
+                  } else if (resume === 'placement') {
+                    nextLabel = 'Resume placement check'
+                  } else if (resume === 'practice') {
+                    nextLabel = 'Continue with The Lantern Observatory'
+                  } else {
+                    nextLabel = nextRes.family?.title
+                      ? `Continue with ${nextRes.family.title}`
+                      : 'Continue your lesson'
+                  }
+                } else {
+                  const p = nextRes.primary
+                  if (p?.kind === 'review') {
+                    nextLabel = 'Start review'
+                  } else if (p?.kind === 'mastery_check') {
+                    nextLabel = 'Start check'
+                  } else if (candidate === '/onboard') {
+                    nextLabel = 'Start placement check'
+                  } else if (p?.conceptId === 'arith.mult.double') {
+                    nextLabel = 'Continue with The Lantern Observatory'
+                  } else if (p?.conceptTitle) {
+                    nextLabel = `Continue with ${p.conceptTitle}`
+                  } else {
+                    nextLabel = 'Continue with next topic'
+                  }
+                }
+              }
+            } catch {
+              // Fall back cleanly to Back to Learn if /api/next is unreachable.
+            }
+            if (lessonSessionEpochRef.current !== submitSession) return
+            setEntries(prev => [...prev, { key: nextKey(), kind: 'cooldown', nextHref, nextLabel }])
+            setMisses(0)
+            return
+          }
           if (m >= 3) {
             // Safety net only: note + easier question below, prereq links.
             const nq = await takeNext(Math.max(0.3, nextDiff - 0.1), retryFocus)
@@ -1422,7 +1512,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
             )
           }
           if (e.kind === 'halt') {
-            if (family) return <p key={e.key}>Let’s try a smaller step below.</p>
+            if (family) return <p key={e.key}>Let’s pause, check the guide above and try a fresh problem below.</p>
             return (
               <div key={e.key} className="border border-mathua-red-faint bg-mathua-surface p-5">
                 <p className="font-mono text-xs text-red-400">Stepping down a level, easier question below.</p>
@@ -1436,6 +1526,42 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
                   <Link href="/profile" className="border border-mathua-border px-4 py-2 font-mono text-[11px] text-mathua-secondary hover:border-mathua-blue hover:text-mathua-blue inline-flex items-center">Other task →</Link>
                 </div>
               </div>
+            )
+          }
+          if (e.kind === 'cooldown') {
+            return (
+              <section
+                key={e.key}
+                role="status"
+                className="mt-4 rounded-2xl border border-[#ffcd79]/40 bg-[#1a294d]/90 p-5 text-[#fff9ec]"
+              >
+                <p className="text-base font-semibold">Good place to take a short break</p>
+                <p className="mt-2 text-sm text-[#fff9ec]/90">
+                  Your progress on this lesson is saved. Switch to another topic for now and come back fresh later.
+                </p>
+                <div className="mt-4 flex flex-wrap gap-3">
+                  {e.nextHref && e.nextLabel && (
+                    <Link
+                      href={e.nextHref}
+                      prefetch={false}
+                      className="inline-flex items-center min-h-[44px] rounded-xl bg-[#ffcd79] px-5 py-2 font-semibold text-[#101b35]"
+                    >
+                      {e.nextLabel}
+                    </Link>
+                  )}
+                  <Link
+                    href="/learn"
+                    prefetch={false}
+                    className={
+                      e.nextHref
+                        ? 'inline-flex items-center min-h-[44px] rounded-xl border border-[#ffcd79]/50 px-5 py-2 font-semibold text-[#fff9ec]'
+                        : 'inline-flex items-center min-h-[44px] rounded-xl bg-[#ffcd79] px-5 py-2 font-semibold text-[#101b35]'
+                    }
+                  >
+                    Back to Learn
+                  </Link>
+                </div>
+              </section>
             )
           }
           if (e.kind === 'done') {

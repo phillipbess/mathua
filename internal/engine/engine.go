@@ -182,6 +182,7 @@ type AnswerResult struct {
 	XP             int            `json:"xp"`
 	ExpectedAnswer string         `json:"expected_answer"`
 	Halted         bool           `json:"halted,omitempty"`
+	CooldownActive bool           `json:"cooldown_active,omitempty"`
 	Remedial       []string       `json:"remedial,omitempty"`
 	KPOrdinal      int            `json:"kp_ordinal,omitempty"`
 	KPAdvanced     bool           `json:"kp_advanced,omitempty"`
@@ -2411,6 +2412,11 @@ func (e *Engine) submitAnswerWithTask(studentID, conceptID, answer, expected str
 		}
 	}
 
+	cooldownActive := false
+	if e.grade4 && ga.source == "practice" && !gr.Correct {
+		cooldownActive = e.IsGrade4ConceptCooledDown(studentID, conceptID)
+	}
+
 	return &AnswerResult{
 		Correct:        gr.Correct,
 		Feedback:       gr.Feedback,
@@ -2425,6 +2431,7 @@ func (e *Engine) submitAnswerWithTask(studentID, conceptID, answer, expected str
 		XP:             xp,
 		ExpectedAnswer: expected,
 		Halted:         halted,
+		CooldownActive: cooldownActive,
 		Remedial:       remedial,
 		KPOrdinal:      resKPOrdinal,
 		KPAdvanced:     resKPAdvanced,
@@ -2459,7 +2466,7 @@ func studySubmissionHash(studentID, conceptID, answer string, elapsed float64, q
 }
 
 func studyAnswerResponseJSON(res *AnswerResult) string {
-	b, err := json.Marshal(map[string]interface{}{
+	payload := map[string]interface{}{
 		"correct":         res.Correct,
 		"feedback":        res.Feedback,
 		"diagnosis":       res.Diagnosis,
@@ -2477,7 +2484,11 @@ func studyAnswerResponseJSON(res *AnswerResult) string {
 		"xp_note":         res.XPNote,
 		"xp_reason_code":  res.XPReasonCode,
 		"xp_source":       res.XPSource,
-	})
+	}
+	if res.CooldownActive {
+		payload["cooldown_active"] = true
+	}
+	b, err := json.Marshal(payload)
 	if err != nil {
 		return ""
 	}
@@ -2563,6 +2574,10 @@ func (e *Engine) commitStudyAnswer(studentID, conceptID, submissionID, answer st
 	}
 	xpAdjustment, xpNote, xpReasonCode, xpSource := e.studentNoteForApplied(effortAssess.decision, effortAssess.decision.Amount, gr.Correct)
 
+	cooldownActive := false
+	if e.grade4 && ga.source == "practice" && !gr.Correct {
+		cooldownActive = e.isGrade4ConceptCooledDownWithExtra(studentID, conceptID, &attemptEntry, effortNow)
+	}
 	res := &AnswerResult{
 		Correct:        gr.Correct,
 		Feedback:       gr.Feedback,
@@ -2576,6 +2591,7 @@ func (e *Engine) commitStudyAnswer(studentID, conceptID, submissionID, answer st
 		XP:             xp,
 		ExpectedAnswer: attemptEntry.Expected,
 		Halted:         halted,
+		CooldownActive: cooldownActive,
 		Remedial:       remedial,
 		XPAdjustment:   xpAdjustment,
 		XPNote:         xpNote,

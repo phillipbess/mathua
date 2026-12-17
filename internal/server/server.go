@@ -157,19 +157,19 @@ func cors(next http.HandlerFunc) http.HandlerFunc {
 }
 
 type Server struct {
-	grade4            bool
-	grade4QuizMu      sync.Mutex
-	grade4PlacementMu sync.Mutex
+	grade4              bool
+	grade4QuizMu        sync.Mutex
+	grade4PlacementMu   sync.Mutex
 	grade4LessonMu      sync.Mutex
 	grade4LastServedRec map[string]grade4ServedRec
 	lanternMu           sync.Mutex
-	eng               *engine.Engine
-	repo              storage.Repository
-	auth              *auth.AuthService
-	diagSessions      map[string]*diagnostic.Session
-	diagCreated       map[string]time.Time
-	quizSessions      map[string]*quiz.Session
-	quizCreated       map[string]time.Time
+	eng                 *engine.Engine
+	repo                storage.Repository
+	auth                *auth.AuthService
+	diagSessions        map[string]*diagnostic.Session
+	diagCreated         map[string]time.Time
+	quizSessions        map[string]*quiz.Session
+	quizCreated         map[string]time.Time
 	// Admin triage sessions live in server_sessions (kind "admin"), not in
 	// memory: logins survive restarts and work behind a second replica.
 	// Diag/quiz sessions stay in memory by design (Fix 6): short-lived
@@ -3766,7 +3766,7 @@ func (s *Server) handleStudyAnswer(w http.ResponseWriter, r *http.Request) {
 			res.Correct, res.Ungraded, isStudyRetry, fbIncluded, helpStatus, intervention, nil,
 		)
 	}
-	writeJSON(w, map[string]interface{}{
+	studyPayload := map[string]interface{}{
 		"correct":         res.Correct,
 		"feedback":        res.Feedback,
 		"diagnosis":       res.Diagnosis,
@@ -3784,7 +3784,11 @@ func (s *Server) handleStudyAnswer(w http.ResponseWriter, r *http.Request) {
 		"scaffold_active": res.ScaffoldActive,
 		"scaffold_step":   res.ScaffoldStep,
 		"scaffold_total":  res.ScaffoldTotal,
-	})
+	}
+	if res.CooldownActive {
+		studyPayload["cooldown_active"] = true
+	}
+	writeJSON(w, studyPayload)
 }
 
 type authStudentKey struct{}
