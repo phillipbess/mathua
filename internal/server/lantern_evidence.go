@@ -168,6 +168,10 @@ type diagnosticMeta struct {
 	BuildRevision       string `json:"build_revision,omitempty"`
 	ContentRevision     string `json:"content_revision,omitempty"`
 	RetentionLimit      int    `json:"retention_limit,omitempty"`
+	RetainedEvents      int    `json:"retained_events"`
+	TotalEventsRecorded int    `json:"total_events_recorded"`
+	EvictedEvents       int    `json:"evicted_events"`
+	RetainedSince       string `json:"retained_since,omitempty"`
 }
 
 type diagnosticRecChoice struct {
@@ -228,13 +232,17 @@ type diagnosticExposureRow struct {
 }
 
 type familyDiagnosticBundle struct {
-	Meta                  diagnosticMeta            `json:"meta"`
-	Recommendation        *diagnosticRecommendation `json:"recommendation,omitempty"`
-	Progress              []diagnosticProgressRow   `json:"progress"`
-	Attempts              []diagnosticAttemptRow    `json:"attempts"`
-	Exposures             []diagnosticExposureRow   `json:"exposures,omitempty"`
-	Events                []grade4DiagEvent         `json:"events,omitempty"`
-	LegacyUnknownAttempts int                       `json:"legacy_unknown_attempts,omitempty"`
+	Meta                          diagnosticMeta            `json:"meta"`
+	Recommendation                *diagnosticRecommendation `json:"recommendation,omitempty"`
+	Progress                      []diagnosticProgressRow   `json:"progress"`
+	Attempts                      []diagnosticAttemptRow    `json:"attempts"`
+	Exposures                     []diagnosticExposureRow   `json:"exposures,omitempty"`
+	Events                        []grade4DiagEvent         `json:"events,omitempty"`
+	TotalAttempts                 int                       `json:"total_attempts"`
+	LinkedAttempts                int                       `json:"linked_attempts"`
+	OutsideRetainedWindowAttempts int                       `json:"outside_retained_window_attempts,omitempty"`
+	UnknownProvenanceAttempts     int                       `json:"unknown_provenance_attempts,omitempty"`
+	LegacyUnknownAttempts         int                       `json:"legacy_unknown_attempts,omitempty"`
 }
 
 // familyDiagnostics builds a privacy-safe, read-only reconstruction bundle for
@@ -334,13 +342,33 @@ func (s *Server) familyDiagnostics(id string, history []storage.AttemptEntry, se
 		}
 		return false
 	})
-	diagEvents := s.loadGrade4DiagEvents(id)
+	diagLog := s.loadGrade4DiagLog(id)
+	diagEvents := diagLog.Events
 	if len(diagEvents) > 0 {
 		bundle.Events = diagEvents
 	}
+	bundle.Meta.RetainedEvents = len(diagEvents)
+	bundle.Meta.TotalEventsRecorded = diagLog.TotalEventsRecorded
+	bundle.Meta.EvictedEvents = diagLog.EvictedEvents
+	var retainedSinceTS time.Time
+	for _, ev := range diagEvents {
+		if ev.Timestamp == "" {
+			continue
+		}
+		if parsed, err := time.Parse(time.RFC3339, ev.Timestamp); err == nil {
+			if retainedSinceTS.IsZero() || parsed.Before(retainedSinceTS) {
+				retainedSinceTS = parsed
+			}
+		}
+	}
+	if !retainedSinceTS.IsZero() {
+		bundle.Meta.RetainedSince = retainedSinceTS.UTC().Format(time.RFC3339)
+	}
 	// Match recorded attempt_recorded events strictly by unambiguous durable
 	// AttemptRef (derived from attempts.id). Never match by nearest timestamp,
-	// answer value or FIFO order; unlinked rows stay explicitly "unknown".
+	// answer value or FIFO order. Mark unlinked rows "outside_retained_window"
+	// only when eviction actually occurred AND the attempt timestamp strictly
+	// predates the retained window start; all other unlinked rows stay "unknown".
 	evByAttemptRef := make(map[string]grade4DiagEvent, len(diagEvents))
 	for _, ev := range diagEvents {
 		if ev.EventType == "attempt_recorded" && ev.AttemptRef != "" {
@@ -371,6 +399,7 @@ func (s *Server) familyDiagnostics(id string, history []storage.AttemptEntry, se
 			FeedbackIncluded: "unknown",
 			HelpStatus:       "unknown",
 		}
+		linked := false
 		if attRef != "" {
 			if ev, ok := evByAttemptRef[attRef]; ok && ev.ConceptID == a.ConceptID && ev.Source == a.Source {
 				row.EventID = ev.EventID
@@ -378,10 +407,17 @@ func (s *Server) familyDiagnostics(id string, history []storage.AttemptEntry, se
 				row.FirstVerdict = ev.FirstVerdict
 				row.FeedbackIncluded = ev.FeedbackIncluded
 				row.HelpStatus = ev.HelpStatus
-			} else {
-				bundle.LegacyUnknownAttempts++
+				linked = true
 			}
+		}
+		bundle.TotalAttempts++
+		if linked {
+			bundle.LinkedAttempts++
+		} else if diagLog.EvictedEvents > 0 && !retainedSinceTS.IsZero() && !a.Timestamp.IsZero() && a.Timestamp.Before(retainedSinceTS) {
+			row.Provenance = "outside_retained_window"
+			bundle.OutsideRetainedWindowAttempts++
 		} else {
+			bundle.UnknownProvenanceAttempts++
 			bundle.LegacyUnknownAttempts++
 		}
 		bundle.Attempts = append(bundle.Attempts, row)

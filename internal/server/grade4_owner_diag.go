@@ -155,7 +155,9 @@ type grade4DiagEvent struct {
 }
 
 type grade4OwnerDiagLog struct {
-	Events []grade4DiagEvent `json:"events"`
+	TotalEventsRecorded int               `json:"total_events_recorded,omitempty"`
+	EvictedEvents       int               `json:"evicted_events,omitempty"`
+	Events              []grade4DiagEvent `json:"events"`
 }
 
 func grade4OpaqueID(scope, studentID, value string) string {
@@ -198,19 +200,26 @@ func grade4ProgressSnapshot(p *storage.ConceptProgress) (status string, due stri
 	return status, due
 }
 
-func (s *Server) loadGrade4DiagEvents(studentID string) []grade4DiagEvent {
+func (s *Server) loadGrade4DiagLog(studentID string) grade4OwnerDiagLog {
 	if !s.grade4 || studentID == "" {
-		return nil
+		return grade4OwnerDiagLog{}
 	}
 	raw, _, found, err := s.repo.GetServerSession(grade4OwnerDiagKey, studentID)
 	if err != nil || !found || strings.TrimSpace(raw) == "" {
-		return nil
+		return grade4OwnerDiagLog{}
 	}
 	var logData grade4OwnerDiagLog
 	if err := json.Unmarshal([]byte(raw), &logData); err != nil {
-		return nil
+		return grade4OwnerDiagLog{}
 	}
-	return logData.Events
+	if minTotal := len(logData.Events) + logData.EvictedEvents; logData.TotalEventsRecorded < minTotal {
+		logData.TotalEventsRecorded = minTotal
+	}
+	return logData
+}
+
+func (s *Server) loadGrade4DiagEvents(studentID string) []grade4DiagEvent {
+	return s.loadGrade4DiagLog(studentID).Events
 }
 
 func (s *Server) appendGrade4DiagEvent(studentID string, ev grade4DiagEvent) {
@@ -228,22 +237,25 @@ func (s *Server) appendGrade4DiagEvent(studentID string, ev grade4DiagEvent) {
 	}
 	s.grade4LessonMu.Lock()
 	defer s.grade4LessonMu.Unlock()
-	events := s.loadGrade4DiagEvents(studentID)
+	logData := s.loadGrade4DiagLog(studentID)
 	replaced := false
-	for i := range events {
-		if events[i].EventID == ev.EventID {
-			events[i] = ev
+	for i := range logData.Events {
+		if logData.Events[i].EventID == ev.EventID {
+			logData.Events[i] = ev
 			replaced = true
 			break
 		}
 	}
 	if !replaced {
-		events = append(events, ev)
-		if len(events) > grade4OwnerDiagMaxEvents {
-			events = events[len(events)-grade4OwnerDiagMaxEvents:]
+		logData.Events = append(logData.Events, ev)
+		logData.TotalEventsRecorded++
+		if len(logData.Events) > grade4OwnerDiagMaxEvents {
+			trimmed := len(logData.Events) - grade4OwnerDiagMaxEvents
+			logData.EvictedEvents += trimmed
+			logData.Events = logData.Events[trimmed:]
 		}
 	}
-	raw, err := json.Marshal(grade4OwnerDiagLog{Events: events})
+	raw, err := json.Marshal(logData)
 	if err != nil {
 		return
 	}

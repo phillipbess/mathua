@@ -1227,12 +1227,13 @@ func TestGrade4Stage3AtlasSlice2Lessons(t *testing.T) {
 	for _, tc := range []struct {
 		cid     string
 		wantSVG string
+		wantKPs int
 		prereqs []string
 	}{
-		{"arith.dec.add", "/diagrams/arithmetic/dec-tenths-hundredths-nightfall.svg", []string{"arith.dec.intro", "frac.basics.equivalent", "frac.add.same"}},
-		{"prealg.measure.convert", "/diagrams/arithmetic/measure-convert-nightfall.svg", []string{"arith.mult.double", "arith.place.thousands", "arith.time.elapsed", "arith.sub.zeros", "arith.add.four_digit"}},
-		{"stat.data.line_plot", "/diagrams/arithmetic/stat-line-plot-nightfall.svg", []string{"frac.basics.number_line", "frac.mixed.add", "frac.mixed.sub"}},
-		{"geo.basic.angle_measure", "/diagrams/arithmetic/geo-angle-measure-nightfall.svg", []string{"geo.basic.angles"}},
+		{"arith.dec.add", "/diagrams/arithmetic/dec-tenths-hundredths-nightfall.svg", 3, []string{"arith.dec.intro", "frac.basics.equivalent", "frac.add.same"}},
+		{"prealg.measure.convert", "/diagrams/arithmetic/measure-convert-nightfall.svg", 3, []string{"arith.mult.double", "arith.place.thousands", "arith.time.elapsed", "arith.sub.zeros", "arith.add.four_digit"}},
+		{"stat.data.line_plot", "/diagrams/arithmetic/stat-line-plot-nightfall.svg", 4, []string{"frac.basics.number_line", "frac.mixed.add", "frac.mixed.sub"}},
+		{"geo.basic.angle_measure", "/diagrams/arithmetic/geo-angle-measure-nightfall.svg", 3, []string{"geo.basic.angles"}},
 	} {
 		req := httptest.NewRequest(http.MethodGet, "/api/lessons/"+tc.cid+"/kp", nil)
 		rec := httptest.NewRecorder()
@@ -1244,6 +1245,7 @@ func TestGrade4Stage3AtlasSlice2Lessons(t *testing.T) {
 			ConceptID string `json:"concept_id"`
 			Diagram   string `json:"diagram"`
 			KPs       []struct {
+				Label         string `json:"label"`
 				ThinkPrompt   string `json:"think_prompt"`
 				WorkedExample string `json:"worked_example"`
 			} `json:"kps"`
@@ -1251,12 +1253,18 @@ func TestGrade4Stage3AtlasSlice2Lessons(t *testing.T) {
 		if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
 			t.Fatal(err)
 		}
-		if len(body.KPs) != 3 || body.Diagram != tc.wantSVG {
-			t.Fatalf("%s expected 3 KPs and diagram %s, got %d KPs and %q", tc.cid, tc.wantSVG, len(body.KPs), body.Diagram)
+		if len(body.KPs) != tc.wantKPs || body.Diagram != tc.wantSVG {
+			t.Fatalf("%s expected %d KPs and diagram %s, got %d KPs and %q", tc.cid, tc.wantKPs, tc.wantSVG, len(body.KPs), body.Diagram)
 		}
 		for idx, kp := range body.KPs {
 			if strings.TrimSpace(kp.ThinkPrompt) == "" || strings.TrimSpace(kp.WorkedExample) == "" {
 				t.Fatalf("%s KP %d missing ThinkPrompt or WorkedExample", tc.cid, idx+1)
+			}
+		}
+		if tc.cid == "stat.data.line_plot" {
+			kp4 := strings.ToLower(body.KPs[3].Label + " " + body.KPs[3].ThinkPrompt + " " + body.KPs[3].WorkedExample)
+			if !strings.Contains(kp4, "categorical") && !strings.Contains(kp4, "numerical") && !strings.Contains(kp4, "bar graph") {
+				t.Fatalf("stat.data.line_plot KP 4 should cover NC.4.MD.4 whole-number data / survey / bar graph, got %+v", body.KPs[3])
 			}
 		}
 

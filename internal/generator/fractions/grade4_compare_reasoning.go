@@ -54,11 +54,12 @@ type g4CompareReasonSpec struct {
 	expl       string
 }
 
-// g4CompareReasonPool covers 24 distinct fraction pairs (8 =, 8 <, 8 >) where
-// every question has a strict 2-vs-2 symbol split across the four options:
-// two options carry the true comparison symbol (one with valid reasoning, one
-// with flawed reasoning) and two carry a false symbol. This separates correct
-// symbol selection from supported mathematical justification.
+// g4CompareReasonPool covers 28 distinct fraction pairs (10 =, 9 <, 9 >) across
+// all NC.4.NF.2 denominators (including 100) where every question has a strict
+// 2-vs-2 symbol split across the four options: two options carry the true
+// comparison symbol (one with valid reasoning, one with flawed reasoning) and
+// two carry a false symbol. This separates correct symbol selection from
+// supported mathematical justification.
 var g4CompareReasonPool = []g4CompareReasonSpec{
 	// 8 equal pairs (4 paired with >, 4 paired with <; including uncued 3/6 = 5/10).
 	// Every distractor is mathematically false (no valid repeated-addition or
@@ -223,9 +224,9 @@ var g4CompareReasonPool = []g4CompareReasonSpec{
 		expl:       "Use 1/2 as a benchmark: 5/8 > 4/8 = 1/2 while 2/5 < 1/2, so 5/8 > 2/5.",
 	},
 	{
-		// #18: correct strictly shortest (c < b)
+		// #18: correct strictly longest (c > b)
 		aNum: 3, aDen: 5, bNum: 4, bDen: 10, sym: ">",
-		correct:    "3/5 > 4/10 because 3/5 equals 6/10 over 4/10",
+		correct:    "3/5 > 4/10 because 3/5 equals 6/10 which is greater than 4/10",
 		badSameSym: "3/5 > 4/10 because fifths beat tenths for every numerator",
 		wrong1:     "3/5 < 4/10 because 3/5 equals 3/10 which is under 4/10",
 		wrong2:     "3/5 < 4/10 because 3/5 rewrites as 3/10 below 4/10",
@@ -250,9 +251,9 @@ var g4CompareReasonPool = []g4CompareReasonSpec{
 		expl:       "Both fractions take 5 pieces, and sixths are larger pieces than eighths, so 5/6 > 5/8.",
 	},
 	{
-		// #21: correct middle, c < b
+		// #21: correct strictly longest (c > b)
 		aNum: 3, aDen: 4, bNum: 7, bDen: 12, sym: ">",
-		correct:    "3/4 > 7/12 because 3/4 rewrites as 9/12 over 7/12",
+		correct:    "3/4 > 7/12 because 3/4 rewrites as 9/12 which is greater than 7/12",
 		badSameSym: "3/4 > 7/12 because fourths beat twelfths for every numerator",
 		wrong1:     "3/4 < 7/12 because 3/4 equals 6/12 which is under 7/12",
 		wrong2:     "3/4 < 7/12 because 3/4 becomes 6/12 below 7/12",
@@ -284,6 +285,43 @@ var g4CompareReasonPool = []g4CompareReasonSpec{
 		wrong1:     "4/6 < 3/8 because 4/6 is under 1/2 while 3/8 is over 1/2",
 		wrong2:     "4/6 < 3/8 because 4/6 is below half while 3/8 is above half",
 		expl:       "Use 1/2 as a benchmark: 4/6 > 3/6 = 1/2 while 3/8 < 4/8 = 1/2, so 4/6 > 3/8.",
+	},
+	// 4 denominator-100 pairs (2 =, 1 <, 1 >) completing NC.4.NF.2 coverage.
+	{
+		// #25: correct middle, c > b
+		aNum: 3, aDen: 10, bNum: 30, bDen: 100, sym: "=",
+		correct:    "3/10 = 30/100 because 3 tenths equals 30 hundredths on the same whole",
+		badSameSym: "3/10 = 30/100 because both denominators are multiples of 10",
+		wrong1:     "3/10 < 30/100 because 30 hundredths is over 1/2 while 3 tenths is under 1/2",
+		wrong2:     "3/10 < 30/100 because cutting into hundredths makes the shaded amount bigger",
+		expl:       "Cutting each tenth into 10 equal parts multiplies both numerator and denominator by 10: 3/10 = 30/100.",
+	},
+	{
+		// #26: correct strictly shortest (c < b)
+		aNum: 6, aDen: 10, bNum: 60, bDen: 100, sym: "=",
+		correct:    "6/10 = 60/100 because multiplying 6 and 10 by 10 makes 60/100",
+		badSameSym: "6/10 = 60/100 because cutting each tenth keeps part size equal",
+		wrong1:     "6/10 > 60/100 because splitting tenths into hundredths lowers the value",
+		wrong2:     "6/10 > 60/100 because 6/10 is over 1/2 while 60/100 is below half",
+		expl:       "Multiplying numerator and denominator by 10 rewrites tenths as hundredths: (6 x 10)/(10 x 10) = 60/100.",
+	},
+	{
+		// #27: correct middle, c < b
+		aNum: 4, aDen: 10, bNum: 45, bDen: 100, sym: "<",
+		correct:    "4/10 < 45/100 because 4/10 equals 40/100 below 45/100",
+		badSameSym: "4/10 < 45/100 because 4 is smaller than 45 regardless of piece size",
+		wrong1:     "4/10 > 45/100 because tenths beat hundredths for every numerator",
+		wrong2:     "4/10 > 45/100 because 4/10 equals 50/100 above 45/100",
+		expl:       "Rewrite 4/10 in hundredths: 4/10 = 40/100. Since 40/100 < 45/100, we have 4/10 < 45/100.",
+	},
+	{
+		// #28: correct strictly longest (c > b)
+		aNum: 7, aDen: 10, bNum: 65, bDen: 100, sym: ">",
+		correct:    "7/10 > 65/100 because 7/10 equals 70/100 which is greater than 65/100",
+		badSameSym: "7/10 > 65/100 because tenths beat hundredths for every numerator",
+		wrong1:     "7/10 = 65/100 because multiplying 7 and 10 by 10 gives 65/100",
+		wrong2:     "7/10 = 65/100 because both fractions lie past 1/2 on the number line",
+		expl:       "Rewrite 7/10 in hundredths: 7/10 = 70/100. Since 70/100 > 65/100, we have 7/10 > 65/100.",
 	},
 }
 

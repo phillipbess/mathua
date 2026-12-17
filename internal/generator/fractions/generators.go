@@ -318,7 +318,52 @@ func (g *fracCompareGen) Generate(ctx generator.GeneratorContext) generator.Prob
 				(an == 2 && ad == 4 && bn == 3 && bd == 6) ||
 				(an == 3 && ad == 6 && bn == 2 && bd == 4)
 		}
-		if rand.Intn(25) < 3 {
+		if ctx.Difficulty >= 0.5 && rand.Intn(100) < 18 {
+			// NC.4.NF.2 denominator 100 paired with tenths or friendly benchmarks
+			// (2, 4, 5, 10) across <, = and > without messy high-LCD combinations.
+			type fracPair struct{ an, ad, bn, bd int }
+			if rand.Intn(4) == 0 {
+				eq100 := []fracPair{
+					{1, 10, 10, 100}, {2, 10, 20, 100}, {3, 10, 30, 100},
+					{4, 10, 40, 100}, {5, 10, 50, 100}, {6, 10, 60, 100},
+					{7, 10, 70, 100}, {8, 10, 80, 100}, {9, 10, 90, 100},
+					{1, 2, 50, 100}, {1, 4, 25, 100}, {3, 4, 75, 100},
+					{1, 5, 20, 100}, {2, 5, 40, 100}, {3, 5, 60, 100}, {4, 5, 80, 100},
+				}
+				pick := eq100[rand.Intn(len(eq100))]
+				if rand.Intn(2) == 0 {
+					aNum, aDen, bNum, bDen = pick.an, pick.ad, pick.bn, pick.bd
+				} else {
+					aNum, aDen, bNum, bDen = pick.bn, pick.bd, pick.an, pick.ad
+				}
+			} else {
+				var baseNum, baseDen int
+				if rand.Intn(3) == 0 {
+					benchmarks := [][2]int{{1, 2}, {1, 4}, {3, 4}, {1, 5}, {2, 5}, {3, 5}, {4, 5}}
+					bm := benchmarks[rand.Intn(len(benchmarks))]
+					baseNum, baseDen = bm[0], bm[1]
+				} else {
+					baseDen = 10
+					baseNum = rand.Intn(9) + 1
+				}
+				eqH := (baseNum * 100) / baseDen
+				offsets := []int{-15, -12, -10, -5, 5, 10, 12, 15}
+				var hCands []int
+				for _, off := range offsets {
+					h := eqH + off
+					if h >= 5 && h <= 95 && h != eqH {
+						hCands = append(hCands, h)
+					}
+				}
+				h := hCands[rand.Intn(len(hCands))]
+				if rand.Intn(2) == 0 {
+					aNum, aDen, bNum, bDen = baseNum, baseDen, h, 100
+				} else {
+					aNum, aDen, bNum, bDen = h, 100, baseNum, baseDen
+				}
+			}
+		}
+		if aDen == 0 && rand.Intn(25) < 3 {
 			// Draw a genuine cross-denominator proper equivalent pair (=).
 			type fracPair struct{ an, ad, bn, bd int }
 			var eqPairs []fracPair

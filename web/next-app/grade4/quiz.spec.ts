@@ -64,6 +64,9 @@ test('the same total without a clue earns one independent quiz result', async ({
   await expect(page.locator('#quiz-answer')).toHaveValue('25×6')
   await page.locator('#quiz-answer').fill('150')
   await page.getByRole('button', { name: /Check Answer/i }).tap()
+  const cont = page.getByRole('button', { name: /^Continue/ })
+  await expect(cont).toBeVisible()
+  await cont.tap()
   await expect(page.getByText('1/1 correct')).toBeVisible()
   await expect(page.getByRole('link', { name: /Keep learning/ })).toBeVisible()
 })
@@ -275,9 +278,9 @@ test('Learn 6 x 23 practice wall repairs 123 across reload without scoring', asy
   await page.screenshot({ path: 'test-results/repair-123-next.png' })
 
   // This fixture has no placement. The family home must keep the actual
-  // diagnostic first and avoid turning the alternatives into a subject menu.
-  expect(primaryHref).toBe(primary.action.href)
-  expect(primaryHref).toBe('/onboard')
+  // diagnostic first (with autostart) and avoid turning the alternatives into a subject menu.
+  expect(primary.action.href).toBe('/onboard')
+  expect(primaryHref).toBe('/onboard?autostart=1')
   await expect(nextUp.getByRole('link')).toHaveCount(1)
   // Separately reopen the same native practice route to verify reentry.
   const practice = alternatives.find((r: { conceptId: string }) => r.conceptId === 'arith.mult.double')

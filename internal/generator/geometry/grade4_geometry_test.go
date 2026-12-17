@@ -406,22 +406,40 @@ func TestGrade4GeometryKPIsolationAndFreshness(t *testing.T) {
 		seenQuadStems[stem] = true
 	}
 
-	// 5. geo.quad.area: KP 1 strictly direct area, KP 2 strictly missing width.
-	for i := 0; i < 60; i++ {
+	// 5. geo.quad.area: KP 1 strictly direct area, KP 2 covers missing-width,
+	// L-shape rectilinear area and fixed-perimeter/fixed-area contrasts (NC.4.MD.3).
+	sawMissingWidth := 0
+	sawLShape := 0
+	sawFixedPerimeter := 0
+	sawFixedArea := 0
+	for i := 0; i < 120; i++ {
 		p1, err := reg.GenerateContext("geo.quad.area", generator.GeneratorContext{Difficulty: 0.5, Seed: int64(1800 + i), KPOrdinal: 1})
 		if err != nil {
 			t.Fatal(err)
 		}
-		if strings.Contains(p1.Question, "What is its width") {
-			t.Fatalf("quad.area KP 1 leaked missing-width decision: %q", p1.Question)
+		if strings.Contains(p1.Question, "What is its width") || p1.Facts["shape"] == "l_shape" || p1.Facts["shape"] == "fixed_perimeter" || p1.Facts["shape"] == "fixed_area" {
+			t.Fatalf("quad.area KP 1 leaked KP 2 decision: %q (facts=%v)", p1.Question, p1.Facts)
 		}
 		p2, err := reg.GenerateContext("geo.quad.area", generator.GeneratorContext{Difficulty: 0.5, Seed: int64(1900 + i), KPOrdinal: 2})
 		if err != nil {
 			t.Fatal(err)
 		}
-		if !strings.Contains(p2.Question, "What is its width") {
-			t.Fatalf("quad.area KP 2 leaked direct-area decision: %q", p2.Question)
+		switch {
+		case strings.Contains(p2.Question, "What is its width"):
+			sawMissingWidth++
+		case p2.Facts["shape"] == "l_shape" && strings.Contains(p2.Question, "L-shaped"):
+			sawLShape++
+		case p2.Facts["shape"] == "fixed_perimeter" && strings.Contains(p2.Question, "perimeter"):
+			sawFixedPerimeter++
+		case p2.Facts["shape"] == "fixed_area" && strings.Contains(p2.Question, "area"):
+			sawFixedArea++
+		default:
+			t.Fatalf("quad.area KP 2 emitted unexpected family: %q (facts=%v)", p2.Question, p2.Facts)
 		}
+	}
+	if sawMissingWidth == 0 || sawLShape == 0 || sawFixedPerimeter == 0 || sawFixedArea == 0 {
+		t.Fatalf("quad.area KP 2 missing expected NC.4.MD.3 family: missingWidth=%d lShape=%d fixedPerim=%d fixedArea=%d",
+			sawMissingWidth, sawLShape, sawFixedPerimeter, sawFixedArea)
 	}
 
 	// 6. geo.transform.symmetry: KP 1 strictly candidate folds, KP 2 strictly fresh unpictured counts (no diagram/worked echoes or unbridged kites).

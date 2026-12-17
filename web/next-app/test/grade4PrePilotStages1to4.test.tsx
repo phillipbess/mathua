@@ -199,4 +199,32 @@ describe('Grade 4 Pre-Pilot Stages 1-4 UI', () => {
     expect(screen.getByText(/Tap an option or type its letter/i)).toBeTruthy()
     expect(screen.queryByText(/Tap < or >/i)).toBeNull()
   })
+
+  it('NC.4.NF.2 denominator 100 compare renders proportional tenths-tick bar without 100 crammed boxes', () => {
+    const q100 = 'Compare: \\(\\frac{3}{10} \\_\\_ \\frac{30}{100}\\) (enter <, = or >)'
+    const { rerender } = render(
+      <FractionPracticeVisual
+        conceptId="frac.ops.compare"
+        question={q100}
+        value=""
+        onChange={() => {}}
+        locked={false}
+      />
+    )
+    expect(screen.queryByTestId('fraction-compare-workbench')).toBeNull()
+    expect(screen.getByText(/equal-whole bars appear after you check/i)).toBeTruthy()
+
+    rerender(
+      <FractionPracticeVisual
+        conceptId="frac.ops.compare"
+        question={q100}
+        value="="
+        onChange={() => {}}
+        locked={true}
+      />
+    )
+    const propBar = screen.getByTestId('fraction-proportional-bar-100')
+    expect(propBar.querySelectorAll('rect').length).toBe(2)
+    expect(propBar.querySelectorAll('line').length).toBe(9)
+  })
 })

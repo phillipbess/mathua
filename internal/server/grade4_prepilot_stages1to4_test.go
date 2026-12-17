@@ -30,9 +30,10 @@ func TestGrade4CompareEqualityReasoningAndWholeSizes(t *testing.T) {
 	fractions.Register(reg)
 	reg.SetGrade4(true)
 
-	// 1. KP 1: <, =, > including 3/6 = 5/10 at diff >= 0.5.
+	// 1. KP 1: <, =, > including 3/6 = 5/10 and denominator 100 pairs at diff >= 0.5.
 	eqCount, ltCount, gtCount := 0, 0, 0
 	saw36vs510 := false
+	sawDen100KP1 := map[string]int{}
 	for i := 0; i < 2000; i++ {
 		p, err := reg.GenerateContext("frac.ops.compare", generator.GeneratorContext{
 			Difficulty: 0.6,
@@ -44,6 +45,9 @@ func TestGrade4CompareEqualityReasoningAndWholeSizes(t *testing.T) {
 		}
 		if !strings.Contains(p.Question, "(enter <, = or >)") {
 			t.Fatalf("expected updated Grade 4 prompt hint, got %q", p.Question)
+		}
+		if p.Facts["a_den"] == "100" || p.Facts["b_den"] == "100" {
+			sawDen100KP1[p.Answer]++
 		}
 		switch p.Answer {
 		case "=":
@@ -65,6 +69,9 @@ func TestGrade4CompareEqualityReasoningAndWholeSizes(t *testing.T) {
 	}
 	if !saw36vs510 {
 		t.Fatalf("expected uncued 3/6 = 5/10 pair in high-diff KP 1 pool")
+	}
+	if sawDen100KP1["="] == 0 || sawDen100KP1["<"] == 0 || sawDen100KP1[">"] == 0 {
+		t.Fatalf("expected NC.4.NF.2 denominator 100 across <, = and > in KP 1, got %v", sawDen100KP1)
 	}
 
 	// 2. KP 2: uncued justification (strict 2-vs-2 symbol split) + unknown vs known wholes.
@@ -130,16 +137,17 @@ func TestGrade4CompareEqualityReasoningAndWholeSizes(t *testing.T) {
 	}
 	// Regression for teacher Return #1 + adversarial lexical audit:
 	// 1) Neither the teacher cue nor ANY single word/punctuation token may uniquely
-	//    select the key across the bank (or be inverted into 0/24 keys).
-	// 2) vc2x2PureSolve must solve all 24/24 compare_reason items accurately.
+	//    select the key across the bank (or be inverted into 0/28 keys).
+	// 2) vc2x2PureSolve must solve all 28/28 compare_reason items accurately (including den 100).
 	teacherCueRe := regexp.MustCompile(`(?i)multiplying|both take|(?:equal|under|over)[^,\n]*/`)
 	wordRe := regexp.MustCompile(`[a-z]+`)
 	seenReasonStems := map[string]bool{}
+	seenDen100Reason := 0
 	cueUniqueKeyWins := 0
 	cueKeyHits := 0
 	keyTokHits := map[string]int{}
 	distTokHits := map[string]int{}
-	for i := 0; i < 800 && len(seenReasonStems) < 24; i++ {
+	for i := 0; i < 1200 && len(seenReasonStems) < 28; i++ {
 		p, err := reg.GenerateContext("frac.ops.compare", generator.GeneratorContext{
 			Difficulty: 0.6,
 			Seed:       int64(94000 + i),
@@ -153,6 +161,9 @@ func TestGrade4CompareEqualityReasoningAndWholeSizes(t *testing.T) {
 			continue
 		}
 		seenReasonStems[key] = true
+		if p.Facts["a_den"] == "100" || p.Facts["b_den"] == "100" {
+			seenDen100Reason++
+		}
 		solved, ok := vc2x2PureSolve("frac.ops.compare", p.Question)
 		if !ok || solved != p.Answer {
 			t.Fatalf("vc2x2PureSolve mismatch on compare_reason %s: got %q (ok=%v) want %q", key, solved, ok, p.Answer)
@@ -188,18 +199,21 @@ func TestGrade4CompareEqualityReasoningAndWholeSizes(t *testing.T) {
 			cueUniqueKeyWins++
 		}
 	}
-	if len(seenReasonStems) != 24 {
-		t.Fatalf("expected all 24 compare_reason pairs, saw %d", len(seenReasonStems))
+	if len(seenReasonStems) != 28 {
+		t.Fatalf("expected all 28 compare_reason pairs, saw %d", len(seenReasonStems))
 	}
-	if cueUniqueKeyWins > 6 {
-		t.Fatalf("teacher wording shortcut uniquely selected key on %d/24 reason sets (want <= 6)", cueUniqueKeyWins)
+	if seenDen100Reason != 4 {
+		t.Fatalf("expected 4 denominator-100 compare_reason pairs, saw %d", seenDen100Reason)
+	}
+	if cueUniqueKeyWins > 7 {
+		t.Fatalf("teacher wording shortcut uniquely selected key on %d/28 reason sets (want <= 7)", cueUniqueKeyWins)
 	}
 	if cueKeyHits < 6 {
-		t.Fatalf("vocabulary should be shared rather than inverted: teacher cue hit only %d/24 keys", cueKeyHits)
+		t.Fatalf("vocabulary should be shared rather than inverted: teacher cue hit only %d/28 keys", cueKeyHits)
 	}
 	for w, kh := range keyTokHits {
 		if kh >= 3 && distTokHits[w] == 0 {
-			t.Fatalf("key-only lexical cue %q appears in %d/24 keys and 0/72 distractors", w, kh)
+			t.Fatalf("key-only lexical cue %q appears in %d/28 keys and 0/84 distractors", w, kh)
 		}
 	}
 	for _, want := range []string{"unknown", "a", "b", "equal"} {

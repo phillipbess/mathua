@@ -32,6 +32,9 @@ test('a clue keeps the same demand and a fresh answer earns one result', async (
   await page.screenshot({ path: 'test-results/progression-peer-390.png' })
   await page.locator('#quiz-answer').fill('162')
   await check.tap()
+  const cont = page.getByRole('button', { name: /^Continue/ })
+  await expect(cont).toBeVisible()
+  await cont.tap()
   await expect(page.getByText(/Quiz complete/i).first()).toBeVisible()
 })
 
@@ -44,6 +47,9 @@ test('the same answer alone can lead to one new tens demand', async ({ page }) =
   // A faster correct answer can move the native scheduler to a new concept.
   await expect.poll(() => Date.now() - started, { timeout: 23_000 }).toBeGreaterThan(17_000)
   await page.getByRole('button', { name: /Check Answer/i }).tap()
+  const cont = page.getByRole('button', { name: /^Continue/ })
+  await expect(cont).toBeVisible()
+  await cont.tap()
   const next = page.getByRole('link', { name: 'Try the next wall' })
   await expect(next).toBeVisible()
   await page.screenshot({ path: 'test-results/progression-next-390.png' })

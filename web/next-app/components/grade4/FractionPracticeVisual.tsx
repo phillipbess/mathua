@@ -651,8 +651,57 @@ function CompareFractionVisual({
   }
 
   const renderScaledRow = (frac: SimpleFrac, y: number, fill: string) => {
-    const segW = WHOLE_W / frac.den
     const totalPieces = maxWholes * frac.den
+    if (frac.den > 16) {
+      const filledW = Math.max(0, Math.min(TOTAL_W, (frac.num / frac.den) * WHOLE_W))
+      const ticks = frac.den % 10 === 0 ? maxWholes * 10 : maxWholes * 4
+      const tickStep = TOTAL_W / ticks
+      return (
+        <g data-testid={`fraction-proportional-bar-${frac.den}`}>
+          <text x={LEFT} y={y - 6} fontSize="11" fontWeight="700" fill={fill}>
+            {`${frac.num}/${frac.den}`}
+          </text>
+          <rect
+            x={LEFT}
+            y={y}
+            width={TOTAL_W}
+            height={BAR_H}
+            rx={2}
+            fill="#1b2e52"
+            stroke="#0d172e"
+            strokeWidth="1"
+          />
+          {filledW > 0 && (
+            <rect
+              x={LEFT}
+              y={y}
+              width={filledW}
+              height={BAR_H}
+              rx={2}
+              fill={fill}
+              stroke="#0d172e"
+              strokeWidth="1"
+            />
+          )}
+          {Array.from({ length: ticks - 1 }, (_, idx) => {
+            const tx = LEFT + (idx + 1) * tickStep
+            return (
+              <line
+                key={idx}
+                x1={tx}
+                y1={y}
+                x2={tx}
+                y2={y + BAR_H}
+                stroke="#0d172e"
+                strokeWidth="1"
+                strokeOpacity="0.65"
+              />
+            )
+          })}
+        </g>
+      )
+    }
+    const segW = WHOLE_W / frac.den
     return (
       <g>
         <text x={LEFT} y={y - 6} fontSize="11" fontWeight="700" fill={fill}>

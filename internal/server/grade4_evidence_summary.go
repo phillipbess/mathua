@@ -38,19 +38,35 @@ type Grade4CoverageSummary struct {
 	NeedsCheck         int `json:"needs_check"`
 }
 
+// Grade4DiagnosticCoverage keeps historical attempt linkage counts separate
+// from retained event detail so ring eviction is never conflated with missing
+// or legacy records.
+type Grade4DiagnosticCoverage struct {
+	TotalAttempts                 int    `json:"total_attempts"`
+	LinkedAttempts                int    `json:"linked_attempts"`
+	OutsideRetainedWindowAttempts int    `json:"outside_retained_window_attempts"`
+	UnknownProvenanceAttempts     int    `json:"unknown_provenance_attempts"`
+	RetentionLimit                int    `json:"retention_limit,omitempty"`
+	RetainedEvents                int    `json:"retained_events"`
+	TotalEventsRecorded           int    `json:"total_events_recorded"`
+	EvictedEvents                 int    `json:"evicted_events"`
+	RetainedSince                 string `json:"retained_since,omitempty"`
+}
+
 // Grade4ExportSummary is a read-only summary of strictly observable counts
 // derived solely from an existing owner JSON export payload. It never reads
 // database tables, scheduler internals or simulator private truth and never
 // infers causes or creates rankings or dashboards.
 type Grade4ExportSummary struct {
-	SchemaVersion             string                `json:"schema_version"`
-	ExportedAt                string                `json:"exported_at,omitempty"`
-	Coverage                  Grade4CoverageSummary `json:"coverage"`
-	MultipleErrorTopics       Grade4MetricCount     `json:"multiple_error_topics"`
-	UnresolvedOrPrereqSignals Grade4MetricCount     `json:"unresolved_or_prereq_signals"`
-	PracticeWhileMastered     Grade4MetricCount     `json:"practice_while_mastered"`
-	DelayedIndependentChecks  Grade4MetricCount     `json:"delayed_independent_checks"`
-	LegacyUnknownAttempts     int                   `json:"legacy_unknown_attempts"`
+	SchemaVersion             string                   `json:"schema_version"`
+	ExportedAt                string                   `json:"exported_at,omitempty"`
+	Coverage                  Grade4CoverageSummary    `json:"coverage"`
+	DiagnosticCoverage        Grade4DiagnosticCoverage `json:"diagnostic_coverage"`
+	MultipleErrorTopics       Grade4MetricCount        `json:"multiple_error_topics"`
+	UnresolvedOrPrereqSignals Grade4MetricCount        `json:"unresolved_or_prereq_signals"`
+	PracticeWhileMastered     Grade4MetricCount        `json:"practice_while_mastered"`
+	DelayedIndependentChecks  Grade4MetricCount        `json:"delayed_independent_checks"`
+	LegacyUnknownAttempts     int                      `json:"legacy_unknown_attempts"`
 }
 
 type exportPayloadEnvelope struct {
@@ -70,10 +86,53 @@ func SummarizeGrade4Export(exportJSON []byte) (*Grade4ExportSummary, error) {
 		return nil, fmt.Errorf("owner export missing diagnostics bundle")
 	}
 	diag := env.Diagnostics
+	totalAttempts := diag.TotalAttempts
+	linkedAttempts := diag.LinkedAttempts
+	outsideAttempts := diag.OutsideRetainedWindowAttempts
+	unknownAttempts := diag.UnknownProvenanceAttempts
+	if totalAttempts == 0 && len(diag.Attempts) > 0 {
+		// Backward compatibility for legacy owner export JSONs written before
+		// total_attempts/linked_attempts existed: derive exact counts from attempt rows.
+		totalAttempts = len(diag.Attempts)
+		linkedAttempts = 0
+		outsideAttempts = 0
+		unknownAttempts = 0
+		for _, a := range diag.Attempts {
+			switch a.Provenance {
+			case "recorded":
+				linkedAttempts++
+			case "outside_retained_window":
+				outsideAttempts++
+			default:
+				unknownAttempts++
+			}
+		}
+	} else if unknownAttempts == 0 && diag.LegacyUnknownAttempts > 0 {
+		unknownAttempts = diag.LegacyUnknownAttempts
+	}
+	retainedEvents := diag.Meta.RetainedEvents
+	if retainedEvents == 0 && len(diag.Events) > 0 {
+		retainedEvents = len(diag.Events)
+	}
+	totalRecorded := diag.Meta.TotalEventsRecorded
+	if totalRecorded < retainedEvents+diag.Meta.EvictedEvents {
+		totalRecorded = retainedEvents + diag.Meta.EvictedEvents
+	}
 	out := &Grade4ExportSummary{
 		SchemaVersion:         diag.Meta.SchemaVersion,
 		ExportedAt:            diag.Meta.ExportedAt,
-		LegacyUnknownAttempts: diag.LegacyUnknownAttempts,
+		LegacyUnknownAttempts: unknownAttempts,
+		DiagnosticCoverage: Grade4DiagnosticCoverage{
+			TotalAttempts:                 totalAttempts,
+			LinkedAttempts:                linkedAttempts,
+			OutsideRetainedWindowAttempts: outsideAttempts,
+			UnknownProvenanceAttempts:     unknownAttempts,
+			RetentionLimit:                diag.Meta.RetentionLimit,
+			RetainedEvents:                retainedEvents,
+			TotalEventsRecorded:           totalRecorded,
+			EvictedEvents:                 diag.Meta.EvictedEvents,
+			RetainedSince:                 diag.Meta.RetainedSince,
+		},
 		Coverage: Grade4CoverageSummary{
 			Denominator: len(env.Topics),
 		},

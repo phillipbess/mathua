@@ -696,3 +696,184 @@ func TestGrade4ContentRevisionDeterministicAcrossLaunches(t *testing.T) {
 		t.Fatalf("expected lesson content change to update content_revision (%s)", base)
 	}
 }
+
+// TestGrade4DiagnosticRetentionWindowAndCoverage verifies honest diagnostic
+// coverage metadata when ring eviction occurs:
+//   - Evicted attempts strictly predating retained_since are classified
+//     "outside_retained_window" (never conflated into unknown/legacy).
+//   - Unrecorded attempts inside the retained window (including same-second
+//     ties at retained_since) stay conservatively "unknown".
+//   - When no eviction occurred (evicted_events == 0), unlinked historical rows
+//     stay "unknown" (never called outside_retained_window).
+//   - LinkedAttempts + OutsideRetainedWindowAttempts + UnknownProvenanceAttempts
+//     equals TotalAttempts, and SummarizeGrade4Export reports all counts from JSON.
+func TestGrade4DiagnosticRetentionWindowAndCoverage(t *testing.T) {
+	t.Setenv("MATHUA_GRADE4", "1")
+	h, _ := durableFixture(t, true)
+	_, ownerTok, u := createExplainabilityOwnerAndLearner(t, h, "retowner1", "Retention Synthetic")
+	_, _, uNoEvict := createExplainabilityOwnerAndLearner(t, h, "retowner2", "No Evict Synthetic")
+
+	exportJSON := func(studentID string) []byte {
+		code, _, raw := vcHTTP(t, h.mux, ownerTok, http.MethodPost, "/api/admin/lantern/controls",
+			fmt.Sprintf(`{"student_id":%q,"action":"export"}`, studentID))
+		if code != 200 {
+			t.Fatalf("export failed (%d): %s", code, raw)
+		}
+		return []byte(raw)
+	}
+
+	baseTS := time.Now().UTC().Truncate(time.Second).Add(-2 * time.Hour)
+	sess, err := h.db.CreateSession(u.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Record 210 attempts + matching diag events (causes 10 evictions with limit 200).
+	const totalLogged = grade4OwnerDiagMaxEvents + 10
+	for i := 0; i < totalLogged; i++ {
+		ts := baseTS.Add(time.Duration(i) * time.Second)
+		q := fmt.Sprintf("What is %d + 1?", i)
+		rowID, err := h.db.RecordAttempt(storage.AttemptEntry{
+			SessionID: sess.ID, StudentID: u.ID, ConceptID: "arith.add.single",
+			Question: q, Answer: fmt.Sprintf("%d", i+1), Correct: true,
+			ElapsedSeconds: 3, Source: "practice", Timestamp: ts,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		attRef := grade4AttemptRef(u.ID, rowID)
+		h.app.appendGrade4DiagEvent(u.ID, grade4DiagEvent{
+			EventID:          grade4OpaqueID("ev", u.ID, fmt.Sprintf("ret-%d", i)),
+			EventType:        "attempt_recorded",
+			Timestamp:        ts.Format(time.RFC3339),
+			Source:           "practice",
+			ConceptID:        "arith.add.single",
+			ItemRef:          grade4ItemRef(u.ID, "arith.add.single", q),
+			AttemptRef:       attRef,
+			FirstVerdict:     "correct",
+			FeedbackIncluded: "included",
+			HelpStatus:       "none",
+		})
+	}
+	// Add two unlinked attempts inside the retained window:
+	// 1) exact same second as earliest retained event (index 10 -> baseTS + 10s),
+	// 2) strictly inside the retained window (baseTS + 150s).
+	retainedStart := baseTS.Add(10 * time.Second)
+	for _, ts := range []time.Time{retainedStart, baseTS.Add(150 * time.Second)} {
+		if _, err := h.db.RecordAttempt(storage.AttemptEntry{
+			SessionID: sess.ID, StudentID: u.ID, ConceptID: "arith.add.single",
+			Question: "Unlinked check", Answer: "5", Correct: true,
+			ElapsedSeconds: 3, Source: "practice", Timestamp: ts,
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	raw := exportJSON(u.ID)
+	var env exportPayloadEnvelope
+	if err := json.Unmarshal(raw, &env); err != nil {
+		t.Fatal(err)
+	}
+	d := env.Diagnostics
+	if d.Meta.RetentionLimit != grade4OwnerDiagMaxEvents || d.Meta.RetainedEvents != grade4OwnerDiagMaxEvents {
+		t.Fatalf("unexpected retention window metadata: %+v", d.Meta)
+	}
+	if d.Meta.TotalEventsRecorded != totalLogged || d.Meta.EvictedEvents != 10 {
+		t.Fatalf("expected total_events_recorded=%d evicted_events=10, got %+v", totalLogged, d.Meta)
+	}
+	if d.Meta.RetainedSince != retainedStart.Format(time.RFC3339) {
+		t.Fatalf("expected retained_since=%s, got %q", retainedStart.Format(time.RFC3339), d.Meta.RetainedSince)
+	}
+	wantTotal := totalLogged + 2
+	if d.TotalAttempts != wantTotal || d.LinkedAttempts != grade4OwnerDiagMaxEvents || d.OutsideRetainedWindowAttempts != 10 || d.UnknownProvenanceAttempts != 2 || d.LegacyUnknownAttempts != 2 {
+		t.Fatalf("unexpected coverage split: total=%d linked=%d outside=%d unknown=%d legacy=%d",
+			d.TotalAttempts, d.LinkedAttempts, d.OutsideRetainedWindowAttempts, d.UnknownProvenanceAttempts, d.LegacyUnknownAttempts)
+	}
+	if d.LinkedAttempts+d.OutsideRetainedWindowAttempts+d.UnknownProvenanceAttempts != d.TotalAttempts {
+		t.Fatalf("coverage sum mismatch: %+v", d)
+	}
+	provCounts := map[string]int{}
+	for _, a := range d.Attempts {
+		provCounts[a.Provenance]++
+	}
+	if provCounts["recorded"] != grade4OwnerDiagMaxEvents || provCounts["outside_retained_window"] != 10 || provCounts["unknown"] != 2 {
+		t.Fatalf("unexpected per-attempt provenance counts: %v", provCounts)
+	}
+	sum, err := SummarizeGrade4Export(raw)
+	if err != nil {
+		t.Fatalf("SummarizeGrade4Export failed: %v", err)
+	}
+	if sum.DiagnosticCoverage.LinkedAttempts != grade4OwnerDiagMaxEvents ||
+		sum.DiagnosticCoverage.TotalAttempts != wantTotal ||
+		sum.DiagnosticCoverage.OutsideRetainedWindowAttempts != 10 ||
+		sum.DiagnosticCoverage.UnknownProvenanceAttempts != 2 ||
+		sum.DiagnosticCoverage.EvictedEvents != 10 ||
+		sum.DiagnosticCoverage.RetainedSince != retainedStart.Format(time.RFC3339) ||
+		sum.LegacyUnknownAttempts != 2 {
+		t.Fatalf("summary diagnostic coverage mismatch: %+v (legacy=%d)", sum.DiagnosticCoverage, sum.LegacyUnknownAttempts)
+	}
+
+	// Second learner with zero eviction: old unlinked attempt predating the sole
+	// retained event must stay "unknown" (never falsely labeled outside_retained_window).
+	sess2, err := h.db.CreateSession(uNoEvict.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.db.RecordAttempt(storage.AttemptEntry{
+		SessionID: sess2.ID, StudentID: uNoEvict.ID, ConceptID: "arith.add.single",
+		Question: "Old unlinked", Answer: "2", Correct: true,
+		ElapsedSeconds: 2, Source: "quiz", Timestamp: baseTS.Add(-24 * time.Hour),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	rowNew, err := h.db.RecordAttempt(storage.AttemptEntry{
+		SessionID: sess2.ID, StudentID: uNoEvict.ID, ConceptID: "arith.add.single",
+		Question: "Fresh linked", Answer: "3", Correct: true,
+		ElapsedSeconds: 2, Source: "quiz", Timestamp: baseTS,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.app.appendGrade4DiagEvent(uNoEvict.ID, grade4DiagEvent{
+		EventID:          grade4OpaqueID("ev", uNoEvict.ID, "noevict-1"),
+		EventType:        "attempt_recorded",
+		Timestamp:        baseTS.Format(time.RFC3339),
+		Source:           "quiz",
+		ConceptID:        "arith.add.single",
+		ItemRef:          grade4ItemRef(uNoEvict.ID, "arith.add.single", "Fresh linked"),
+		AttemptRef:       grade4AttemptRef(uNoEvict.ID, rowNew),
+		FirstVerdict:     "correct",
+		FeedbackIncluded: "included",
+		HelpStatus:       "none",
+	})
+	var env2 exportPayloadEnvelope
+	if err := json.Unmarshal(exportJSON(uNoEvict.ID), &env2); err != nil {
+		t.Fatal(err)
+	}
+	if env2.Diagnostics.Meta.EvictedEvents != 0 || env2.Diagnostics.OutsideRetainedWindowAttempts != 0 || env2.Diagnostics.UnknownProvenanceAttempts != 1 || env2.Diagnostics.LinkedAttempts != 1 {
+		t.Fatalf("zero-eviction learner must keep unlinked attempt unknown, got meta=%+v total=%d linked=%d outside=%d unknown=%d",
+			env2.Diagnostics.Meta, env2.Diagnostics.TotalAttempts, env2.Diagnostics.LinkedAttempts,
+			env2.Diagnostics.OutsideRetainedWindowAttempts, env2.Diagnostics.UnknownProvenanceAttempts)
+	}
+
+	// Legacy export JSON without total_attempts/linked_attempts must still
+	// derive exact linked vs unknown counts from attempt provenance rows.
+	legacyExportJSON, _ := json.Marshal(exportPayloadEnvelope{
+		Diagnostics: &familyDiagnosticBundle{
+			Meta: diagnosticMeta{SchemaVersion: "nightfall.diagnostic.v1", ExportedAt: baseTS.Format(time.RFC3339)},
+			Attempts: []diagnosticAttemptRow{
+				{ConceptID: "arith.add.single", Source: "quiz", Timestamp: baseTS.Format(time.RFC3339), Correct: true, Provenance: "recorded"},
+				{ConceptID: "arith.add.single", Source: "quiz", Timestamp: baseTS.Format(time.RFC3339), Correct: true, Provenance: "recorded"},
+				{ConceptID: "arith.add.single", Source: "quiz", Timestamp: baseTS.Format(time.RFC3339), Correct: false, Provenance: "unknown"},
+			},
+			LegacyUnknownAttempts: 1,
+		},
+	})
+	sumLeg, err := SummarizeGrade4Export(legacyExportJSON)
+	if err != nil {
+		t.Fatalf("SummarizeGrade4Export(legacy) failed: %v", err)
+	}
+	if sumLeg.DiagnosticCoverage.TotalAttempts != 3 || sumLeg.DiagnosticCoverage.LinkedAttempts != 2 || sumLeg.DiagnosticCoverage.UnknownProvenanceAttempts != 1 || sumLeg.DiagnosticCoverage.OutsideRetainedWindowAttempts != 0 {
+		t.Fatalf("legacy export coverage mismatch: %+v", sumLeg.DiagnosticCoverage)
+	}
+}
