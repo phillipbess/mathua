@@ -524,6 +524,12 @@ func TestGrade4RC1PoolSizesShortcutsAndSymmetryBalance(t *testing.T) {
 		if strings.Contains(p.Question, "45-degree") {
 			t.Fatalf("angles KP 2 echoed worked 45-degree example: %q", p.Question)
 		}
+		lowerAE := strings.ToLower(p.Question + " " + p.Explanation)
+		for _, badRayPhrase := range []string{"shortening the rays", "extends both rays", "extending the rays", "rays stretch"} {
+			if strings.Contains(lowerAE, badRayPhrase) {
+				t.Fatalf("angles KP 2 contradicted infinite rays with %q: %s | %s", badRayPhrase, p.Question, p.Explanation)
+			}
+		}
 		opts := generator.ChoiceOptions(p.Question)
 		if len(opts) != 4 {
 			t.Fatalf("angles KP 2 expected 4 options, got %d: %q", len(opts), p.Question)

@@ -198,6 +198,9 @@ func TestGrade4Batch1Lessons(t *testing.T) {
 				if !strings.Contains(svg, `x2="59.3" y2="239.2"`) || strings.Contains(svg, `x2="54" y2="242"`) {
 					t.Fatalf("geo-angles SVG obtuse ray must match 130.00 degrees, not 134.03 degrees")
 				}
+				if strings.Contains(strings.ToLower(svg), "ray length") {
+					t.Fatalf("geo-angles SVG footer must not contradict infinite rays with 'ray length'")
+				}
 			}
 			if tc.id == "geo.quad.types" {
 				if strings.Contains(svg, "Every square is a rectangle") {

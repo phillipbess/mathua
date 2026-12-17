@@ -3131,7 +3131,10 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 			if strings.Contains(lowQ, "closer") {
 				return "Turning one arm closer decreases the opening between the rays. Subtract the turn from the starting angle measure."
 			}
-			return "Lengthening or shortening the rays never changes the amount of turn between them. An angle keeps the same degree measure."
+			if strings.Contains(lowQ, "spotlight") || strings.Contains(lowQ, "beam") {
+				return "How far a beam shines never changes the amount of turn between the two rays. An angle keeps the same degree measure."
+			}
+			return "Drawing longer or shorter arms never changes the amount of turn between the rays. An angle keeps the same degree measure."
 		case strings.Contains(chosen, "acute"):
 			return "An acute angle must be strictly less than a 90-degree square corner. Compare this turn carefully to 90 degrees."
 		case strings.Contains(chosen, "right"):

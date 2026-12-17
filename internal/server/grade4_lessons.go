@@ -1372,13 +1372,13 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 				Assets:        []lessons.Asset{},
 			},
 			{
-				Label:   "Separate angle turn from ray length",
-				Section: "Separate angle turn from ray length",
+				Label:   "Separate angle turn from drawn arm length",
+				Section: "Separate angle turn from drawn arm length",
 				Subgoals: []string{
-					"See an angle as the amount of turn, never the length of its rays",
-					"Recognize that stretching or shortening arms without turning leaves the angle identical",
+					"See an angle as the amount of turn, never how long its arms are drawn",
+					"Recognize that drawing longer or shorter arms without turning keeps the angle identical",
 				},
-				WorkedExample: "Suppose two $45^\\circ$ angles sit side by side, and you stretch the second angle's rays twice as long. Did the second angle grow to $90^\\circ$?\n\n**No!** An angle measures the **amount of turn** between its two rays, never how long or short the rays are drawn. Stretching or shortening the arms without rotating them keeps the angle at **$45^\\circ$**.",
+				WorkedExample: "Suppose two $45^\\circ$ angles sit side by side, and you draw the second angle's arms twice as long without changing their directions. Did the second angle grow to $90^\\circ$?\n\n**No!** A ray extends forever in one direction, and an angle measures only the **amount of turn** between its two rays, never how long or short the marks are drawn on the page. Drawing longer or shorter arms without turning them keeps the angle at **$45^\\circ$**.",
 				Assets:        []lessons.Asset{},
 			},
 		},

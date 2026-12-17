@@ -625,20 +625,20 @@ func grade4AngleTypesProblem(kp int) generator.Problem {
 			pick := [3]int{0, 1, 3}
 			ansIdx = pick[mode]
 			d := vals[ansIdx]
-			stem = fmt.Sprintf("A sailor draws a %d-degree angle on a chart, then shortens both arms without turning them. What is the angle's measure now?", d)
-			explanation = fmt.Sprintf("Shortening the rays does not change the amount of turn between them, so the angle stays %d degrees.", d)
+			stem = fmt.Sprintf("A sailor draws a %d-degree angle on a chart, then shortens both arms of the drawing without turning them. What is the angle's measure now?", d)
+			explanation = fmt.Sprintf("The drawn arms are shorter, but the rays still point the same way, so the angle stays %d degrees.", d)
 		case 3, 4, 5:
 			pick := [3]int{0, 2, 3}
 			ansIdx = pick[mode-3]
 			d := vals[ansIdx]
-			stem = fmt.Sprintf("A spotlight opens to a %d-degree angle and its rays stretch twice as far across the harbor without turning. What is the angle's measure now?", d)
-			explanation = fmt.Sprintf("An angle measures only the turn between its two rays, never how far they reach. It stays %d degrees.", d)
+			stem = fmt.Sprintf("A spotlight beam opens to a %d-degree angle and shines twice as far across the harbor without turning. What is the angle's measure now?", d)
+			explanation = fmt.Sprintf("The beam reaches farther, but the two rays still point the same way, so the angle stays %d degrees.", d)
 		case 6, 7:
 			pick := [2]int{0, 3}
 			ansIdx = pick[mode-6]
 			d := vals[ansIdx]
-			stem = fmt.Sprintf("A surveyor draws a %d-degree angle on a map, then extends both rays three times as long without turning them. What is the angle's measure now?", d)
-			explanation = fmt.Sprintf("Extending the rays changes their length, not the opening between them. The angle stays %d degrees.", d)
+			stem = fmt.Sprintf("A surveyor draws a %d-degree angle on a map, then makes both drawn marks three times as long without changing their directions. What is the angle's measure now?", d)
+			explanation = fmt.Sprintf("The drawn marks are longer, but the rays still point the same way, so the angle stays %d degrees.", d)
 		case 8, 9, 10, 11:
 			// Mix +s and +2s wider turns: (0->1), (0->2), (1->2), (1->3).
 			widerSpecs := [4][2]int{{0, 1}, {0, 2}, {1, 2}, {1, 3}}

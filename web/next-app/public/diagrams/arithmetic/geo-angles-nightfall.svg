@@ -55,5 +55,5 @@
 
   <!-- Footer -->
   <rect x="14" y="354" width="432" height="26" rx="6" fill="#1e293b"/>
-  <text x="230" y="371" text-anchor="middle" fill="#f1f5f9" font-size="13.5" font-weight="700" font-family="system-ui, sans-serif">Turn size decides, not ray length!</text>
+  <text x="230" y="371" text-anchor="middle" fill="#f1f5f9" font-size="13.5" font-weight="700" font-family="system-ui, sans-serif">Turn size decides, not drawn arm length!</text>
 </svg>
