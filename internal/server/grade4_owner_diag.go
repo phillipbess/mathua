@@ -191,6 +191,38 @@ func isEssentialDiagEvent(eventType string) bool {
 	return eventType == "attempt_recorded" || eventType == "placement_probe"
 }
 
+var bareGrade4FeedbackTokens = map[string]bool{
+	"correct":        true,
+	"correct!":       true,
+	"incorrect":      true,
+	"incorrect.":     true,
+	"not quite":      true,
+	"not quite.":     true,
+	"try again":      true,
+	"try again.":     true,
+	"nice job":       true,
+	"nice job!":      true,
+	"good job":       true,
+	"good job!":      true,
+	"well done":      true,
+	"well done!":     true,
+	"not equivalent": true,
+}
+
+func isSubstantiveGrade4Feedback(feedback string) bool {
+	trimmed := strings.TrimSpace(feedback)
+	if trimmed == "" {
+		return false
+	}
+	if assessmentGraderTokens[trimmed] {
+		return false
+	}
+	if bareGrade4FeedbackTokens[strings.ToLower(trimmed)] {
+		return false
+	}
+	return true
+}
+
 func grade4InterventionKind(correct, scaffoldActive bool, diagnosis, explanation, feedback string) string {
 	if scaffoldActive {
 		return "clue_scaffold"
@@ -199,8 +231,11 @@ func grade4InterventionKind(correct, scaffoldActive bool, diagnosis, explanation
 		if strings.TrimSpace(diagnosis) != "" {
 			return "misconception_diagnosis"
 		}
-		if strings.TrimSpace(explanation) != "" || strings.TrimSpace(feedback) != "" {
+		if strings.TrimSpace(explanation) != "" {
 			return "worked_explanation"
+		}
+		if isSubstantiveGrade4Feedback(feedback) {
+			return "coaching_feedback"
 		}
 	}
 	return "none"
@@ -390,10 +425,10 @@ func (s *Server) appendGrade4DiagEvent(studentID string, ev grade4DiagEvent) {
 }
 
 // recordGrade4TaskLifecycle records a server-observable task start, resume or
-// practice sitting start. It attributes the recommendation served by /api/next
-// (falling back to RecommendNextReadOnly only when no cached recommendation is
-// present) so we avoid redundant scheduler calls and keep routing provenance
-// faithful to what was offered.
+// practice sitting start. It attributes ONLY a recommendation actually served
+// by /api/next in this session; on cache miss (direct URL start, restart or
+// expired cache) it leaves recommendation attribution unknown rather than
+// re-running the scheduler and fabricating an observed choice or bypass.
 func (s *Server) recordGrade4TaskLifecycle(studentID, eventType, source, startedKind, conceptID, sessionKey, question string, resumed bool) {
 	if !s.grade4 || studentID == "" {
 		return
@@ -415,39 +450,32 @@ func (s *Server) recordGrade4TaskLifecycle(studentID, eventType, source, started
 	}
 	if resumed {
 		ev.SelectionOrigin = "resumed"
-	} else {
-		var recKind, recID, recWhy string
-		if cached, ok := s.lookupGrade4ServedRec(studentID); ok {
-			recKind, recID, recWhy = cached.Kind, cached.ConceptID, cached.Reason
-		} else if rec, err := s.studyChoice(studentID, nil, s.eng.RecommendNextReadOnly); err == nil && rec.Primary != nil {
-			recKind = string(rec.Primary.Kind)
-			recID = rec.Primary.ConceptID
-			recWhy = string(rec.Primary.Reason)
-		}
-		if recKind != "" {
-			ev.RecommendedKind = recKind
-			ev.RecommendedID = recID
-			ev.RecommendedWhy = recWhy
-			matched := (startedKind == "review" && recKind == string(scheduler.KindReview)) ||
-				(startedKind == "quiz" && recKind == string(scheduler.KindMasteryCheck)) ||
-				(startedKind == "practice" && (recKind == string(scheduler.KindLearn) || recKind == string(scheduler.KindPractice)) && recID != "" && conceptID != "" && recID == conceptID)
-			ev.MatchedRecommendation = &matched
-			switch {
-			case !matched:
-				ev.SelectionOrigin = "learner_selected"
-			case startedKind == "review":
-				ev.SelectionOrigin = "scheduled_review"
-			case recWhy == "prerequisite" || recWhy == "remediation" || recWhy == "weakness":
-				ev.SelectionOrigin = "prerequisite_recovery"
-				ev.RelevantPrereq = conceptID
-			case recWhy == "diagnostic" || recWhy == "placement":
-				ev.SelectionOrigin = "placement_driven"
-			default:
-				ev.SelectionOrigin = "recommended"
-			}
-		} else {
+	} else if cached, ok := s.lookupGrade4ServedRec(studentID); ok && cached.Kind != "" {
+		recKind, recID, recWhy := cached.Kind, cached.ConceptID, cached.Reason
+		ev.RecommendedKind = recKind
+		ev.RecommendedID = recID
+		ev.RecommendedWhy = recWhy
+		quizMatches := startedKind == "quiz" && recKind == string(scheduler.KindMasteryCheck) &&
+			(recID == "" || conceptID == "" || recID == conceptID)
+		matched := (startedKind == "review" && recKind == string(scheduler.KindReview)) ||
+			quizMatches ||
+			(startedKind == "practice" && (recKind == string(scheduler.KindLearn) || recKind == string(scheduler.KindPractice)) && recID != "" && conceptID != "" && recID == conceptID)
+		ev.MatchedRecommendation = &matched
+		switch {
+		case !matched:
 			ev.SelectionOrigin = "learner_selected"
+		case startedKind == "review":
+			ev.SelectionOrigin = "scheduled_review"
+		case recWhy == "prerequisite" || recWhy == "remediation" || recWhy == "weakness":
+			ev.SelectionOrigin = "prerequisite_recovery"
+			ev.RelevantPrereq = conceptID
+		case recWhy == "diagnostic" || recWhy == "placement":
+			ev.SelectionOrigin = "placement_driven"
+		default:
+			ev.SelectionOrigin = "recommended"
 		}
+	} else {
+		ev.SelectionOrigin = "unknown"
 	}
 	s.appendGrade4DiagEvent(studentID, ev)
 }

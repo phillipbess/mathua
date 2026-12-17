@@ -3,7 +3,6 @@ package server
 import (
 	"fmt"
 	"net/http"
-	"strings"
 	"time"
 
 	"github.com/chuma-beep/mathua/internal/generator/arithmetic"
@@ -231,12 +230,15 @@ func (s *Server) answerLanternAssessment(w http.ResponseWriter, sess *quiz.Sessi
 			if ap, aerr := s.repo.GetProgress(sess.StudentID, productConcept); aerr == nil {
 				afterStatus, afterDue = grade4ProgressSnapshot(ap)
 			}
-			lanternFeedback := result.Feedback
-			if !result.Correct && strings.TrimSpace(lanternFeedback) == "" {
-				lanternFeedback = "Let’s work through this one together."
+			// Reflect strictly what answerLanternAssessment / writeLanternQuestion
+			// sends on the wire: on a miss it opens guided correction with coaching
+			// guidance ("Let’s work through this one together."); on a correct answer
+			// it sends no instructional feedback or diagnosis.
+			fbIncluded := !result.Correct
+			intervention := "none"
+			if !result.Correct {
+				intervention = "coaching_feedback"
 			}
-			fbIncluded := !result.Correct || strings.TrimSpace(result.Feedback) != "" || strings.TrimSpace(result.Diagnosis) != "" || strings.TrimSpace(result.Explanation) != ""
-			intervention := grade4InterventionKind(result.Correct, false, result.Diagnosis, result.Explanation, lanternFeedback)
 			s.recordGrade4AttemptDiag(
 				sess.StudentID, "quiz", productConcept, sess.ID, c.ItemID, question,
 				result.AttemptRowID, beforeStatus, beforeDue, afterStatus, afterDue,

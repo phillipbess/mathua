@@ -5,6 +5,7 @@ import (
 	"sort"
 	"time"
 
+	"github.com/chuma-beep/mathua/internal/concepts"
 	"github.com/chuma-beep/mathua/internal/quiz"
 	"github.com/chuma-beep/mathua/internal/scheduler"
 	"github.com/chuma-beep/mathua/internal/storage"
@@ -236,9 +237,10 @@ type diagnosticAttemptRow struct {
 	EventID          string   `json:"event_id,omitempty"`
 	Provenance       string   `json:"provenance,omitempty"`
 	FirstVerdict     string   `json:"first_verdict,omitempty"`
-	FeedbackIncluded string   `json:"feedback_included,omitempty"`
-	HelpStatus       string   `json:"help_status,omitempty"`
-	InterventionKind string   `json:"intervention_kind,omitempty"`
+	FeedbackIncluded  string   `json:"feedback_included,omitempty"`
+	HelpStatus        string   `json:"help_status,omitempty"`
+	InterventionKind  string   `json:"intervention_kind,omitempty"`
+	ObservedDiagnosis string   `json:"observed_diagnosis,omitempty"`
 }
 
 type diagnosticExposureRow struct {
@@ -406,6 +408,10 @@ func (s *Server) familyDiagnostics(id string, history []storage.AttemptEntry, se
 			evByAttemptRef[ev.AttemptRef] = ev
 		}
 	}
+	var diagDAG *concepts.DAG
+	if s.eng != nil {
+		diagDAG = s.eng.GetDAG()
+	}
 	for _, a := range filtered {
 		ts := ""
 		if !a.Timestamp.IsZero() {
@@ -413,22 +419,27 @@ func (s *Server) familyDiagnostics(id string, history []storage.AttemptEntry, se
 		}
 		itemRef := grade4ItemRef(id, a.ConceptID, a.Question)
 		attRef := grade4AttemptRef(id, a.ID)
+		obsDiag := ""
+		if !a.Correct {
+			obsDiag = grade4DiagnoseAttempt(diagDAG, a)
+		}
 		row := diagnosticAttemptRow{
-			ConceptID:        a.ConceptID,
-			Source:           a.Source,
-			Timestamp:        ts,
-			Question:         parentQuestion(a.Question),
-			Answer:           a.Answer,
-			Correct:          a.Correct,
-			ElapsedSeconds:   a.ElapsedSeconds,
-			Difficulty:       a.Difficulty,
-			Explanation:      a.Explanation,
-			ItemRef:          itemRef,
-			AttemptRef:       attRef,
-			Provenance:       "unknown",
-			FirstVerdict:     "unknown",
-			FeedbackIncluded: "unknown",
-			HelpStatus:       "unknown",
+			ConceptID:         a.ConceptID,
+			Source:            a.Source,
+			Timestamp:         ts,
+			Question:          parentQuestion(a.Question),
+			Answer:            a.Answer,
+			Correct:           a.Correct,
+			ElapsedSeconds:    a.ElapsedSeconds,
+			Difficulty:        a.Difficulty,
+			Explanation:       a.Explanation,
+			ItemRef:           itemRef,
+			AttemptRef:        attRef,
+			Provenance:        "unknown",
+			FirstVerdict:      "unknown",
+			FeedbackIncluded:  "unknown",
+			HelpStatus:        "unknown",
+			ObservedDiagnosis: obsDiag,
 		}
 		linked := false
 		if attRef != "" {

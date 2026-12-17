@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -1281,5 +1283,228 @@ func TestGrade4STierObservabilityPhases1to4(t *testing.T) {
 	}
 	if env.Summary.InstructionalFriction.Count < 1 || env.Summary.InstructionalFriction.Denominator < 3 {
 		t.Fatalf("expected instructional_friction flagging arith.sub.zeros with denominator >= 3, got %+v", env.Summary.InstructionalFriction)
+	}
+}
+
+// TestGrade4P0ReturnsAndP1LearningIntelligence verifies all four 558e3a53 QA
+// returns (recovery item freshness and post-miss re-evaluation, exact
+// AttemptRef diagnosis parity across live and offline SummarizeGrade4Export,
+// post-filter quiz feedback/intervention truthfulness and cache-miss unknown
+// routing) plus P1 Learning Journeys and Learner Efficiency Audit signals.
+func TestGrade4P0ReturnsAndP1LearningIntelligence(t *testing.T) {
+	// Return 3a: bare verdict tokens never become worked_explanation.
+	for _, bare := range []string{"Not quite.", "Not quite", "Incorrect", "Incorrect choice", "Try again.", "Correct!"} {
+		if got := grade4InterventionKind(false, false, "", "", bare); got != "none" {
+			t.Fatalf("bare feedback %q must map to intervention_kind=none, got %q", bare, got)
+		}
+		if isSubstantiveGrade4Feedback(bare) {
+			t.Fatalf("bare feedback %q must not be classified as substantive", bare)
+		}
+	}
+	if got := grade4InterventionKind(false, false, "", "Step 1: trade 1 ten for 10 ones.", "Not quite."); got != "worked_explanation" {
+		t.Fatalf("substantive explanation must map to worked_explanation, got %q", got)
+	}
+	if got := grade4InterventionKind(false, false, "", "", "Compare the denominator sizes first."); got != "coaching_feedback" {
+		t.Fatalf("substantive coaching feedback must map to coaching_feedback, got %q", got)
+	}
+
+	t.Setenv("MATHUA_GRADE4", "1")
+	h, _ := durableFixture(t, true)
+	u := h.profile(t, true)
+
+	// Return 4: task start on cache miss (without /api/next) must stay unknown,
+	// never fabricating a served recommendation or learner bypass.
+	h.app.cacheGrade4ServedRec(u.ID, nil)
+	h.app.recordGrade4TaskLifecycle(u.ID, "task_started", "practice", "practice", "arith.add.four_digit", "direct-url-sess", "1200 + 3400 = ?", false)
+	evAfterMiss := h.app.loadGrade4DiagEvents(u.ID)
+	if len(evAfterMiss) == 0 {
+		t.Fatalf("expected direct-start lifecycle event")
+	}
+	lastEv := evAfterMiss[len(evAfterMiss)-1]
+	if lastEv.SelectionOrigin != "unknown" || lastEv.RecommendedKind != "" || lastEv.MatchedRecommendation != nil {
+		t.Fatalf("cache miss must remain unknown without fabricated recommendation/match, got %+v", lastEv)
+	}
+
+	// Return 3b: real closed-book quiz miss filters out diagnosis/explanation on
+	// the wire, so recorded quiz diagnostics must mark feedback_included=none and
+	// intervention_kind=none rather than claiming instructional delivery.
+	seedQuizLearned(t, h.db, u.ID, "arith.add.four_digit", string(mastery.StatusPracticing), 0.5)
+	if err := h.db.AwardXP(u.ID, 150, "test", "seed"); err != nil {
+		t.Fatal(err)
+	}
+	qCode, qBody, qRaw := vcHTTP(t, h.mux, u.Token, http.MethodPost, "/api/quiz/session", `{}`)
+	if qCode != 200 {
+		t.Fatalf("quiz session start failed (%d): %s", qCode, qRaw)
+	}
+	qSessID, _ := qBody["session_id"].(string)
+	qConceptID, _ := qBody["concept_id"].(string)
+	aCode, aBody, aRaw := vcHTTP(t, h.mux, u.Token, http.MethodPost, "/api/quiz/answer",
+		fmt.Sprintf(`{"session_id":%q,"concept_id":%q,"answer":"-999999","elapsed":6}`, qSessID, qConceptID))
+	if aCode != 200 {
+		t.Fatalf("quiz wrong answer failed (%d): %s", aCode, aRaw)
+	}
+	if _, hasExpl := aBody["explanation"]; hasExpl {
+		t.Fatalf("closed-book quiz response must withhold explanation, got %s", aRaw)
+	}
+	sawQuizEvent := false
+	for _, ev := range h.app.loadGrade4DiagEvents(u.ID) {
+		if ev.EventType == "attempt_recorded" && ev.Source == "quiz" && ev.ConceptID == qConceptID {
+			sawQuizEvent = true
+			if ev.FeedbackIncluded != "none" || ev.InterventionKind != "none" {
+				t.Fatalf("filtered closed-book quiz miss must record feedback_included=none and intervention_kind=none, got fb=%q interv=%q", ev.FeedbackIncluded, ev.InterventionKind)
+			}
+		}
+	}
+	if !sawQuizEvent {
+		t.Fatalf("expected recorded attempt_recorded event for closed-book quiz miss")
+	}
+
+	// Now build a held-out synthetic learner covering all P0 returns and P1 signals.
+	_, ownerTok2, u2 := createExplainabilityOwnerAndLearner(t, h, "owner_heldout", "HeldOutProfile")
+	sess, err := h.db.CreateSession(u2.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC().Truncate(time.Second)
+
+	// Record one direct cache-miss start and one served-recommendation start.
+	h.app.cacheGrade4ServedRec(u2.ID, nil)
+	h.app.recordGrade4TaskLifecycle(u2.ID, "task_started", "practice", "practice", "frac.ops.compare", "cache-miss-s1", "q", false)
+	_, _, _ = vcHTTP(t, h.mux, u2.Token, http.MethodGet, "/api/next", "")
+	h.app.recordGrade4TaskLifecycle(u2.ID, "task_started", "practice", "practice", "geo.basic.angles", "bypass-s2", "q", false)
+
+	addAttempt := func(cid, q, ans, exp, expl, src, interv string, ok, fbInc bool, ts time.Time) {
+		t.Helper()
+		rid, rerr := h.db.RecordAttempt(storage.AttemptEntry{
+			SessionID: sess.ID, StudentID: u2.ID, ConceptID: cid,
+			Question: q, Answer: ans, Expected: exp, Explanation: expl, Correct: ok,
+			ElapsedSeconds: 7, Source: src, Timestamp: ts,
+		})
+		if rerr != nil {
+			t.Fatal(rerr)
+		}
+		h.app.recordGrade4AttemptDiag(u2.ID, src, cid, sess.ID, fmt.Sprintf("%s-%d", cid, rid), q, rid, "PRACTICING", "", "PRACTICING", "", ok, false, false, fbInc, "none", interv, nil)
+	}
+
+	// 1. Return 1A + Return 2: frac.ops.compare starts with 3/10 = 30/100 equality
+	// miss, then two later 4/10 vs 45/100 misses (different diagnosis!), then
+	// passes 7/10 vs 65/100 TWICE (exact repeat 10 days later).
+	// -> Initial ObservedError MUST stay 3/10 equality in BOTH live and offline summary!
+	// -> Repeat 7/10 vs 65/100 MUST NOT award DelayedRecovery!
+	addAttempt("frac.ops.compare", `Compare: \(\frac{3}{10} \_\_ \frac{30}{100}\) (enter <, = or >)`, "<", "=", "3/10 = 30/100", "quiz", "none", false, false, now.Add(-15*24*time.Hour))
+	addAttempt("frac.ops.compare", `Compare: \(\frac{4}{10} \_\_ \frac{45}{100}\) (enter <, = or >)`, ">", "<", "4/10 = 40/100", "practice", "misconception_diagnosis", false, true, now.Add(-14*24*time.Hour))
+	addAttempt("frac.ops.compare", `Compare: \(\frac{4}{10} \_\_ \frac{45}{100}\) (enter <, = or >)`, ">", "<", "4/10 = 40/100", "practice", "misconception_diagnosis", false, true, now.Add(-14*24*time.Hour+2*time.Minute))
+	addAttempt("frac.ops.compare", `Compare: \(\frac{7}{10} \_\_ \frac{65}{100}\) (enter <, = or >)`, ">", ">", "", "quiz", "none", true, false, now.Add(-12*24*time.Hour))
+	addAttempt("frac.ops.compare", `Compare: \(\frac{7}{10} \_\_ \frac{65}{100}\) (enter <, = or >)`, ">", ">", "", "review", "none", true, false, now.Add(-1*24*time.Hour))
+
+	// 2. Return 1B + Transfer: arith.sub.zeros has miss -> fresh pass -> relapse miss
+	// -> two genuinely different fresh independent passes > 8 days apart.
+	// -> Must clear ContinuedDifficulty, record RelapseCount=1, award DelayedRecovery
+	//    and verified_different_template transfer!
+	addAttempt("arith.sub.zeros", "400 - 125 = ?", "375", "275", "Trade 1 hundred", "diagnostic", "none", false, false, now.Add(-20*24*time.Hour))
+	addAttempt("arith.sub.zeros", "500 - 140 = ?", "360", "360", "", "quiz", "none", true, false, now.Add(-18*24*time.Hour))
+	addAttempt("arith.sub.zeros", "600 - 235 = ?", "465", "365", "Trade across zeros", "review", "misconception_diagnosis", false, true, now.Add(-15*24*time.Hour))
+	addAttempt("arith.sub.zeros", "700 - 248 = ?", "452", "452", "", "quiz", "none", true, false, now.Add(-12*24*time.Hour))
+	addAttempt("arith.sub.zeros", "A library had 800 books and lent 364. How many remain?", "436", "436", "", "review", "none", true, false, now.Add(-2*24*time.Hour))
+
+	// 3. Repeated unsuccessful explanation + overload day (4 consecutive misses on one day)
+	// on arith.add.four_digit.
+	addAttempt("arith.add.four_digit", "1400 + 2125 = ?", "3425", "3525", "Check hundreds", "practice", "misconception_diagnosis", false, true, now.Add(-3*24*time.Hour))
+	addAttempt("arith.add.four_digit", "2500 + 1238 = ?", "3638", "3738", "Check hundreds", "practice", "misconception_diagnosis", false, true, now.Add(-3*24*time.Hour+2*time.Minute))
+	addAttempt("arith.add.four_digit", "3100 + 1450 = ?", "4450", "4550", "Check hundreds", "practice", "worked_explanation", false, true, now.Add(-3*24*time.Hour+4*time.Minute))
+	addAttempt("arith.add.four_digit", "4200 + 1310 = ?", "5410", "5510", "Check hundreds", "practice", "worked_explanation", false, true, now.Add(-3*24*time.Hour+6*time.Minute))
+
+	// 4. Missed independent check opportunity: 4 guided practice passes, 0 quiz/review.
+	for i := 0; i < 4; i++ {
+		addAttempt("geo.basic.angles", fmt.Sprintf("What kind of angle measures %d degrees?", 20+i*10), "acute", "acute", "", "practice", "none", true, false, now.Add(-5*24*time.Hour+time.Duration(i)*time.Minute))
+	}
+
+	eCode, _, eRaw := vcHTTP(t, h.mux, ownerTok2, http.MethodPost, "/api/admin/lantern/controls",
+		fmt.Sprintf(`{"student_id":%q,"action":"export"}`, u2.ID))
+	if eCode != 200 {
+		t.Fatalf("held-out export failed (%d): %s", eCode, eRaw)
+	}
+	for _, forbidden := range []string{"password", "student_id", "expected", "token", "session_id"} {
+		if strings.Contains(strings.ToLower(eRaw), forbidden) {
+			t.Fatalf("held-out export leaked forbidden keyword %q", forbidden)
+		}
+	}
+	if outPath := os.Getenv("GRADE4_BLIND_EXPORT_OUT"); outPath != "" {
+		if mkErr := os.MkdirAll(filepath.Dir(outPath), 0o755); mkErr == nil {
+			_ = os.WriteFile(outPath, []byte(eRaw), 0o600)
+		}
+	}
+
+	var env exportPayloadEnvelope
+	if err := json.Unmarshal([]byte(eRaw), &env); err != nil {
+		t.Fatal(err)
+	}
+	recomputed, err := SummarizeGrade4Export([]byte(eRaw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if env.Summary == nil {
+		t.Fatalf("expected live summary on export")
+	}
+
+	// Verify live and offline SummarizeGrade4Export agree on initial diagnosis,
+	// recovery outcomes, routing unknown origin, journeys and efficiency audit.
+	for label, sum := range map[string]*Grade4ExportSummary{"live": env.Summary, "offline": recomputed} {
+		if sum.RoutingHistory.UnknownOriginCount < 1 {
+			t.Fatalf("%s: expected unknown_origin_count >= 1 for cache-miss start, got %+v", label, sum.RoutingHistory)
+		}
+		recMap := map[string]Grade4RecoverySequence{}
+		for _, r := range sum.RecoveryHistory {
+			recMap[r.ConceptID] = r
+		}
+		// Return 1A + Return 2 + Return 3 (stored explanation on closed-book quiz miss != delivered)
+		cmp := recMap["frac.ops.compare"]
+		if !strings.Contains(cmp.ObservedError, "3/10") || strings.Contains(cmp.ObservedError, "4/10") {
+			t.Fatalf("%s: initial frac.ops.compare ObservedError must remain exact 3/10 equality diagnosis, got %q", label, cmp.ObservedError)
+		}
+		if cmp.InterventionKind != "none" {
+			t.Fatalf("%s: closed-book quiz miss with stored explanation but fbIncluded=false must keep intervention_kind=none, got %q", label, cmp.InterventionKind)
+		}
+		if cmp.DelayedRecovery || cmp.RepeatedItemPasses != 1 || cmp.SequenceOutcome == "followed_by_delayed_recovery" {
+			t.Fatalf("%s: repeated 7/10 vs 65/100 must NOT earn delayed recovery, got %+v", label, cmp)
+		}
+		// Return 1B
+		sub := recMap["arith.sub.zeros"]
+		if !sub.DelayedRecovery || sub.ContinuedDifficulty || sub.RelapseCount != 1 || sub.SequenceOutcome != "followed_by_delayed_recovery" {
+			t.Fatalf("%s: post-relapse 2 fresh passes >8d apart must clear continued difficulty and earn delayed recovery, got %+v", label, sub)
+		}
+
+		// P1 LearningJourneys
+		jMap := map[string]Grade4LearningJourney{}
+		for _, j := range sum.LearningJourneys {
+			jMap[j.ConceptID] = j
+		}
+		if j := jMap["arith.sub.zeros"]; j.PlacementOrigin != "tested_gap" || j.TransferEvidence != "verified_different_template" || j.DelayedRetention != "retained" || j.JourneyStage != "delayed_retention" {
+			t.Fatalf("%s: unexpected arith.sub.zeros learning journey: %+v", label, j)
+		}
+		if j := jMap["frac.ops.compare"]; j.DelayedRetention != "unverified" || j.TransferEvidence != "unverified" || !strings.Contains(j.GapDiagnosis, "3/10") {
+			t.Fatalf("%s: unexpected frac.ops.compare learning journey: %+v", label, j)
+		}
+		if j := jMap["geo.basic.angles"]; j.JourneyStage != "supported_only" || j.TransferEvidence != "no_opportunity" || j.DelayedRetention != "no_opportunity" || j.TimeToAdvancementAttempts != 0 || len(j.EvidenceRefs) == 0 {
+			t.Fatalf("%s: geo.basic.angles must separate no_opportunity from difficulty with 0 advancement attempts and evidence refs, got %+v", label, j)
+		}
+		if sum.DelayedIndependentChecks.Count != 1 {
+			t.Fatalf("%s: repeated delayed item must NOT be counted in delayed_independent_checks (expected 1 for arith.sub.zeros only), got %+v", label, sum.DelayedIndependentChecks)
+		}
+
+		// P1 EfficiencyAudit
+		ea := sum.EfficiencyAudit
+		if ea.RepeatedUnsuccessfulExplanations.Count < 1 || ea.RepeatedUnsuccessfulExplanations.Denominator < 1 {
+			t.Fatalf("%s: expected repeated_unsuccessful_explanations >= 1 (arith.add.four_digit), got %+v", label, ea.RepeatedUnsuccessfulExplanations)
+		}
+		if ea.OverloadSignals.Count < 1 || ea.OverloadSignals.Denominator < 1 {
+			t.Fatalf("%s: expected overload_signals >= 1 for 4 consecutive misses in one day, got %+v", label, ea.OverloadSignals)
+		}
+		if ea.MissedIndependentCheckOpportunities.Count < 1 || ea.MissedIndependentCheckOpportunities.Denominator < 1 {
+			t.Fatalf("%s: expected missed_independent_check_opportunities >= 1 (geo.basic.angles), got %+v", label, ea.MissedIndependentCheckOpportunities)
+		}
+		if ea.EvidenceStateBreakdown["no_opportunity"] < 1 || ea.EvidenceStateBreakdown["unresolved_difficulty"] < 1 || ea.EvidenceStateBreakdown["verified_progress"] < 1 {
+			t.Fatalf("%s: expected distinct verified_progress, unresolved_difficulty and no_opportunity states, got %+v", label, ea.EvidenceStateBreakdown)
+		}
 	}
 }

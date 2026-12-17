@@ -3122,7 +3122,7 @@ func (s *Server) handleReviewsAnswer(w http.ResponseWriter, r *http.Request) {
 		if ap, aerr := s.repo.GetProgress(studentID, reviewConceptID); aerr == nil {
 			afterStatus, afterDue = grade4ProgressSnapshot(ap)
 		}
-		fbIncluded := strings.TrimSpace(result.Feedback) != "" || strings.TrimSpace(result.Diagnosis) != "" || strings.TrimSpace(result.Explanation) != ""
+		fbIncluded := strings.TrimSpace(result.Diagnosis) != "" || strings.TrimSpace(result.Explanation) != "" || isSubstantiveGrade4Feedback(result.Feedback)
 		intervention := grade4InterventionKind(result.Correct, false, result.Diagnosis, result.Explanation, result.Feedback)
 		s.recordGrade4AttemptDiag(
 			studentID, "review", reviewConceptID, req.SessionID, req.AttemptID, reviewQuestionText,
@@ -3733,7 +3733,7 @@ func (s *Server) handleStudyAnswer(w http.ResponseWriter, r *http.Request) {
 			if ap, aerr := s.repo.GetProgress(studentID, req.ConceptID); aerr == nil {
 				afterStatus, afterDue = grade4ProgressSnapshot(ap)
 			}
-			fbIncluded := strings.TrimSpace(res.Feedback) != "" || strings.TrimSpace(res.Diagnosis) != "" || strings.TrimSpace(res.Explanation) != ""
+			fbIncluded := strings.TrimSpace(res.Diagnosis) != "" || strings.TrimSpace(res.Explanation) != "" || isSubstantiveGrade4Feedback(res.Feedback)
 			helpStatus := "none"
 			if res.ScaffoldActive {
 				helpStatus = "scaffold_included"
@@ -3754,7 +3754,7 @@ func (s *Server) handleStudyAnswer(w http.ResponseWriter, r *http.Request) {
 		if ap, aerr := s.repo.GetProgress(studentID, req.ConceptID); aerr == nil {
 			afterStatus, afterDue = grade4ProgressSnapshot(ap)
 		}
-		fbIncluded := strings.TrimSpace(res.Feedback) != "" || strings.TrimSpace(res.Diagnosis) != "" || strings.TrimSpace(res.Explanation) != ""
+		fbIncluded := strings.TrimSpace(res.Diagnosis) != "" || strings.TrimSpace(res.Explanation) != "" || isSubstantiveGrade4Feedback(res.Feedback)
 		helpStatus := "none"
 		if res.ScaffoldActive {
 			helpStatus = "scaffold_included"
@@ -5235,6 +5235,13 @@ func (s *Server) handleQuizAnswer(w http.ResponseWriter, r *http.Request) {
 	var remedial []string
 	var xpAdjustment int
 	var xpNote, xpReasonCode, xpSource string
+	var recordQuizDiag func(filtered map[string]interface{})
+	quizDiagRecorded := false
+	defer func() {
+		if recordQuizDiag != nil && !quizDiagRecorded {
+			recordQuizDiag(nil)
+		}
+	}()
 	if studentID != "" {
 		var beforeStatus, beforeDue string
 		if s.grade4 {
@@ -5290,13 +5297,32 @@ func (s *Server) handleQuizAnswer(w http.ResponseWriter, r *http.Request) {
 				if attemptKey == "" {
 					attemptKey = fmt.Sprintf("%s|%d", sess.ID, len(sess.Attempts))
 				}
-				fbIncluded := strings.TrimSpace(feedback) != "" || strings.TrimSpace(gr.Diagnosis) != "" || strings.TrimSpace(explanation) != ""
-				intervention := grade4InterventionKind(gr.Correct, false, gr.Diagnosis, explanation, feedback)
-				s.recordGrade4AttemptDiag(
-					studentID, "quiz", req.ConceptID, sess.ID, attemptKey, sess.LastProblem.Question,
-					res.AttemptRowID, beforeStatus, beforeDue, afterStatus, afterDue,
-					gr.Correct, res.Ungraded, false, fbIncluded, "none", intervention, sess.LastProblem.Difficulty,
-				)
+				diagConceptID := req.ConceptID
+				diagSessID := sess.ID
+				diagQuestion := sess.LastProblem.Question
+				diagAttemptRowID := res.AttemptRowID
+				diagCorrect := gr.Correct
+				diagUngraded := res.Ungraded
+				diagDiff := sess.LastProblem.Difficulty
+				recordQuizDiag = func(filtered map[string]interface{}) {
+					if quizDiagRecorded {
+						return
+					}
+					quizDiagRecorded = true
+					var safeDiag, safeExpl, safeFb string
+					if filtered != nil {
+						safeDiag, _ = filtered["diagnosis"].(string)
+						safeExpl, _ = filtered["explanation"].(string)
+						safeFb, _ = filtered["feedback"].(string)
+					}
+					fbIncluded := strings.TrimSpace(safeDiag) != "" || strings.TrimSpace(safeExpl) != "" || isSubstantiveGrade4Feedback(safeFb)
+					intervention := grade4InterventionKind(diagCorrect, false, safeDiag, safeExpl, safeFb)
+					s.recordGrade4AttemptDiag(
+						studentID, "quiz", diagConceptID, diagSessID, attemptKey, diagQuestion,
+						diagAttemptRowID, beforeStatus, beforeDue, afterStatus, afterDue,
+						diagCorrect, diagUngraded, false, fbIncluded, "none", intervention, diagDiff,
+					)
+				}
 			}
 		}
 	}
@@ -5329,7 +5355,11 @@ func (s *Server) handleQuizAnswer(w http.ResponseWriter, r *http.Request) {
 				}
 			}
 		}
-		writeAssessmentVerdict(w, verdict)
+		safe := filterAssessmentVerdict(verdict)
+		if recordQuizDiag != nil {
+			recordQuizDiag(safe)
+		}
+		writeJSON(w, safe)
 		return
 	}
 	prob, cid, err := s.nextDistinctQuizQuestion(qEng, sess)
@@ -5375,7 +5405,11 @@ func (s *Server) handleQuizAnswer(w http.ResponseWriter, r *http.Request) {
 	if durable {
 		nextPayload["work_id"] = sess.WorkID
 	}
-	writeAssessmentVerdict(w, nextPayload)
+	safe := filterAssessmentVerdict(nextPayload)
+	if recordQuizDiag != nil {
+		recordQuizDiag(safe)
+	}
+	writeJSON(w, safe)
 }
 
 // POST /api/quiz/skip, escape hatch for unanswerable quiz questions.
@@ -5660,7 +5694,7 @@ var assessmentGraderTokens = map[string]bool{
 // explanation cannot be inspected in devtools, cannot be found by a test that
 // greps the response body, and cannot be read off a `undefined` field by a
 // client that guesses the key. There is nothing there to leak.
-func writeAssessmentVerdict(w http.ResponseWriter, verdict map[string]interface{}) {
+func filterAssessmentVerdict(verdict map[string]interface{}) map[string]interface{} {
 	safe := make(map[string]interface{}, len(verdict))
 	for key, value := range verdict {
 		if !assessmentVerdictKeys[key] {
@@ -5679,7 +5713,11 @@ func writeAssessmentVerdict(w http.ResponseWriter, verdict map[string]interface{
 		}
 		safe[key] = value
 	}
-	writeJSON(w, safe)
+	return safe
+}
+
+func writeAssessmentVerdict(w http.ResponseWriter, verdict map[string]interface{}) {
+	writeJSON(w, filterAssessmentVerdict(verdict))
 }
 
 func writeError(w http.ResponseWriter, msg string, code int) {

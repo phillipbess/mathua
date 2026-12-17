@@ -4,7 +4,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"sort"
+	"strings"
 	"time"
+	"unicode"
 
 	"github.com/chuma-beep/mathua/internal/concepts"
 	"github.com/chuma-beep/mathua/internal/storage"
@@ -75,12 +77,13 @@ type Grade4RoutingDecision struct {
 
 // Grade4RoutingSummary aggregates attributable task-selection decisions.
 type Grade4RoutingSummary struct {
-	TotalDecisions int                     `json:"total_decisions"`
-	FollowedCount  int                     `json:"followed_count"`
-	BypassedCount  int                     `json:"bypassed_count"`
-	ResumedCount   int                     `json:"resumed_count"`
-	ByOrigin       map[string]int          `json:"by_origin,omitempty"`
-	Decisions      []Grade4RoutingDecision `json:"decisions,omitempty"`
+	TotalDecisions     int                     `json:"total_decisions"`
+	FollowedCount      int                     `json:"followed_count"`
+	BypassedCount      int                     `json:"bypassed_count"`
+	ResumedCount       int                     `json:"resumed_count"`
+	UnknownOriginCount int                     `json:"unknown_origin_count"`
+	ByOrigin           map[string]int          `json:"by_origin,omitempty"`
+	Decisions          []Grade4RoutingDecision `json:"decisions,omitempty"`
 }
 
 // Grade4RecoverySequence reconstructs the observable learning sequence after a
@@ -90,16 +93,70 @@ type Grade4RecoverySequence struct {
 	ConceptID           string             `json:"concept_id"`
 	InitialMissSource   string             `json:"initial_miss_source"`
 	InitialMissAt       string             `json:"initial_miss_at,omitempty"`
+	InitialMissRef      string             `json:"initial_miss_ref,omitempty"`
 	ObservedError       string             `json:"observed_error,omitempty"`
 	InterventionKind    string             `json:"intervention_kind,omitempty"`
 	GuidedRetries       int                `json:"guided_retries"`
 	GuidedRetryCorrect  int                `json:"guided_retry_correct"`
+	RelapseCount        int                `json:"relapse_count,omitempty"`
+	RepeatedItemPasses  int                `json:"repeated_item_passes,omitempty"`
+	UnverifiedPasses    int                `json:"unverified_passes,omitempty"`
 	ImmediateRecovery   bool               `json:"immediate_recovery"`
 	IndependentRecovery bool               `json:"independent_recovery"`
 	DelayedRecovery     bool               `json:"delayed_recovery"`
 	ContinuedDifficulty bool               `json:"continued_difficulty"`
 	SequenceOutcome     string             `json:"sequence_outcome"`
 	Records             []Grade4SummaryRef `json:"records,omitempty"`
+}
+
+// Grade4LearningJourney traces one concept from placement/first gap through
+// supported practice, fresh independent checks, different-template transfer
+// and delayed retention, keeping no_opportunity, unknown and unverified
+// distinct from learner difficulty.
+type Grade4LearningJourney struct {
+	ConceptID                 string             `json:"concept_id"`
+	Status                    string             `json:"status"`
+	PlacementOrigin           string             `json:"placement_origin"` // tested_gap, tested_known, seeded_known, not_tested
+	GapObserved               bool               `json:"gap_observed"`
+	GapSource                 string             `json:"gap_source,omitempty"`
+	GapAt                     string             `json:"gap_at,omitempty"`
+	GapDiagnosis              string             `json:"gap_diagnosis,omitempty"`
+	SupportedSuccess          bool               `json:"supported_success"`
+	SupportedCount            int                `json:"supported_count"`
+	IndependentFreshSuccess   bool               `json:"independent_fresh_success"`
+	FreshIndependentCount     int                `json:"fresh_independent_count"`
+	TransferEvidence          string             `json:"transfer_evidence"` // verified_different_template, verified_cross_surface_same_template, same_template_only, no_opportunity, unverified
+	DelayedRetention          string             `json:"delayed_retention"` // retained, lapsed, no_opportunity, unverified
+	JourneyStage              string             `json:"journey_stage"`     // delayed_retention, independent_transfer, independent_fresh, supported_only, unresolved_gap, unverified_evidence, no_gap_demonstrated, no_opportunity
+	TimeToSupportAttempts     int                `json:"time_to_support_attempts,omitempty"`
+	TimeToAdvancementAttempts int                `json:"time_to_advancement_attempts,omitempty"`
+	EvidenceRefs              []Grade4SummaryRef `json:"evidence_refs,omitempty"`
+}
+
+// Grade4EfficiencyDistribution summarizes observable attempt counts to a
+// milestone without conflating no_opportunity or unresolved topics with zero.
+type Grade4EfficiencyDistribution struct {
+	ReachedCount        int                `json:"reached_count"`
+	Denominator         int                `json:"denominator"`
+	MedianAttempts      int                `json:"median_attempts,omitempty"`
+	MaxAttempts         int                `json:"max_attempts,omitempty"`
+	NoOpportunityCount  int                `json:"no_opportunity_count,omitempty"`
+	UnresolvedCount     int                `json:"unresolved_count,omitempty"`
+	HighEffortThreshold int                `json:"high_effort_threshold,omitempty"`
+	HighEffortCount     int                `json:"high_effort_count,omitempty"`
+	Records             []Grade4SummaryRef `json:"records,omitempty"`
+}
+
+// Grade4EfficiencyAudit surfaces observable instructional and learner
+// efficiency signals strictly from existing owner export records.
+type Grade4EfficiencyAudit struct {
+	RepeatedUnsuccessfulExplanations    Grade4MetricCount            `json:"repeated_unsuccessful_explanations"`
+	TimeToSupport                       Grade4EfficiencyDistribution `json:"time_to_support"`
+	TimeToAdvancement                   Grade4EfficiencyDistribution `json:"time_to_advancement"`
+	PossibleRedundancy                  Grade4MetricCount            `json:"possible_redundancy"`
+	OverloadSignals                     Grade4MetricCount            `json:"overload_signals"`
+	MissedIndependentCheckOpportunities Grade4MetricCount            `json:"missed_independent_check_opportunities"`
+	EvidenceStateBreakdown              map[string]int               `json:"evidence_state_breakdown"`
 }
 
 // Grade4PracticeBurden measures practice volume against existing mastery,
@@ -113,10 +170,10 @@ type Grade4PracticeBurden struct {
 }
 
 // Grade4MisconceptionGroup summarizes recurring deterministic diagnosis patterns
-// strictly partitioned by independent (quiz/review) vs guided (practice/diagnostic) source.
+// strictly partitioned by independent (quiz/review), guided (practice) and placement (diagnostic) source.
 type Grade4MisconceptionGroup struct {
 	ConceptID     string             `json:"concept_id"`
-	SourceGroup   string             `json:"source_group"` // "independent" or "guided"
+	SourceGroup   string             `json:"source_group"` // "independent", "guided" or "placement"
 	Pattern       string             `json:"pattern"`
 	Count         int                `json:"count"`
 	DistinctItems int                `json:"distinct_items"`
@@ -136,6 +193,8 @@ type Grade4ExportSummary struct {
 	DiagnosticCoverage        Grade4DiagnosticCoverage   `json:"diagnostic_coverage"`
 	RoutingHistory            Grade4RoutingSummary       `json:"routing_history"`
 	RecoveryHistory           []Grade4RecoverySequence   `json:"recovery_history,omitempty"`
+	LearningJourneys          []Grade4LearningJourney    `json:"learning_journeys,omitempty"`
+	EfficiencyAudit           Grade4EfficiencyAudit      `json:"efficiency_audit"`
 	PracticeBurden            Grade4PracticeBurden       `json:"practice_burden"`
 	InstructionalFriction     Grade4MetricCount          `json:"instructional_friction"`
 	MultipleErrorTopics       Grade4MetricCount          `json:"multiple_error_topics"`
@@ -286,6 +345,7 @@ func summarizeGrade4ExportData(
 	practiceAttempts := 0
 	indepAttempts := 0
 	earliestIndepCorrect := make(map[string]time.Time)
+	seenDelayedItems := make(map[string]map[string]bool)
 
 	attempts := append([]diagnosticAttemptRow(nil), diag.Attempts...)
 	sort.SliceStable(attempts, func(i, j int) bool {
@@ -341,27 +401,53 @@ func summarizeGrade4ExportData(
 			indepAttempts++
 			if !ts.IsZero() {
 				if prev, ok := earliestIndepCorrect[a.ConceptID]; ok && ts.Sub(prev) >= 7*24*time.Hour {
-					out.DelayedIndependentChecks.Count++
-					detail := "delayed_independent_pass"
+					isFreshDelayed := a.ItemRef != "" && !seenDelayedItems[a.ConceptID][a.ItemRef]
 					if !a.Correct {
-						detail = "delayed_independent_miss"
+						out.DelayedIndependentChecks.Count++
+						out.DelayedIndependentChecks.Records = append(out.DelayedIndependentChecks.Records, Grade4SummaryRef{
+							ConceptID:  a.ConceptID,
+							EventID:    a.EventID,
+							AttemptRef: a.AttemptRef,
+							ItemRef:    a.ItemRef,
+							Source:     a.Source,
+							Timestamp:  a.Timestamp,
+							Detail:     "delayed_independent_miss",
+						})
+					} else if isFreshDelayed {
+						out.DelayedIndependentChecks.Count++
+						out.DelayedIndependentChecks.Records = append(out.DelayedIndependentChecks.Records, Grade4SummaryRef{
+							ConceptID:  a.ConceptID,
+							EventID:    a.EventID,
+							AttemptRef: a.AttemptRef,
+							ItemRef:    a.ItemRef,
+							Source:     a.Source,
+							Timestamp:  a.Timestamp,
+							Detail:     "delayed_independent_pass",
+						})
+					} else {
+						out.DelayedIndependentChecks.Records = append(out.DelayedIndependentChecks.Records, Grade4SummaryRef{
+							ConceptID:  a.ConceptID,
+							EventID:    a.EventID,
+							AttemptRef: a.AttemptRef,
+							ItemRef:    a.ItemRef,
+							Source:     a.Source,
+							Timestamp:  a.Timestamp,
+							Detail:     "delayed_independent_repeat_unverified",
+						})
 					}
-					out.DelayedIndependentChecks.Records = append(out.DelayedIndependentChecks.Records, Grade4SummaryRef{
-						ConceptID:  a.ConceptID,
-						EventID:    a.EventID,
-						AttemptRef: a.AttemptRef,
-						ItemRef:    a.ItemRef,
-						Source:     a.Source,
-						Timestamp:  a.Timestamp,
-						Detail:     detail,
-					})
 				}
-				if a.Correct {
+				if a.Correct && a.ItemRef != "" && !seenDelayedItems[a.ConceptID][a.ItemRef] {
 					if prev, ok := earliestIndepCorrect[a.ConceptID]; !ok || ts.Before(prev) {
 						earliestIndepCorrect[a.ConceptID] = ts
 					}
 				}
 			}
+		}
+		if a.ItemRef != "" {
+			if seenDelayedItems[a.ConceptID] == nil {
+				seenDelayedItems[a.ConceptID] = make(map[string]bool)
+			}
+			seenDelayedItems[a.ConceptID][a.ItemRef] = true
 		}
 	}
 
@@ -435,17 +521,12 @@ func summarizeGrade4ExportData(
 	}
 	out.UnresolvedOrPrereqSignals.Denominator = len(signalUniverse)
 
-	// 4. Recurring deterministic misconception patterns strictly partitioned by
-	// independent (quiz/review) vs guided (practice/diagnostic) source.
-	if len(history) > 0 {
-		exportedCutoff := cutoff
-		hasCutoff := !cutoff.IsZero()
-		wholeSecondCutoff := false
-		if !hasCutoff && diag.Meta.ExportedAt != "" {
-			if parsed, err := time.Parse(time.RFC3339, diag.Meta.ExportedAt); err == nil {
-				exportedCutoff, hasCutoff, wholeSecondCutoff = parsed, true, true
-			}
-		}
+	// 4. Deterministic recurring misconceptions partitioned strictly by
+	// independent (quiz/review), guided (practice) and placement (diagnostic).
+	// Derived directly from exact per-attempt ObservedDiagnosis (falling back
+	// to raw history only for legacy exports that predate ObservedDiagnosis) so
+	// live export and offline SummarizeGrade4Export always agree.
+	{
 		type mKey struct {
 			cid   string
 			group string
@@ -457,18 +538,12 @@ func summarizeGrade4ExportData(
 			count int
 		}
 		aggs := make(map[mKey]*mAgg)
-		for _, a := range history {
-			if a.Correct {
+		usedExportDiag := false
+		for _, a := range attempts {
+			if a.Correct || a.ObservedDiagnosis == "" {
 				continue
 			}
-			if hasCutoff {
-				if wholeSecondCutoff && a.Timestamp.Truncate(time.Second).After(exportedCutoff) {
-					continue
-				}
-				if !wholeSecondCutoff && a.Timestamp.After(exportedCutoff) {
-					continue
-				}
-			}
+			usedExportDiag = true
 			group := ""
 			switch a.Source {
 			case "quiz", "review":
@@ -480,57 +555,116 @@ func summarizeGrade4ExportData(
 			default:
 				continue
 			}
-			pat := grade4DiagnoseAttempt(dag, a)
-			if pat == "" {
-				continue
-			}
-			k := mKey{cid: a.ConceptID, group: group, pat: pat}
+			k := mKey{cid: a.ConceptID, group: group, pat: a.ObservedDiagnosis}
 			agg := aggs[k]
 			if agg == nil {
 				agg = &mAgg{items: make(map[string]bool)}
 				aggs[k] = agg
 			}
 			agg.count++
-			if ik := grade4TopicItemKey(a.Question); ik != "" {
+			if a.ItemRef != "" {
+				agg.items[a.ItemRef] = true
+			} else if ik := grade4TopicItemKey(a.Question); ik != "" {
 				agg.items[ik] = true
 			}
 			if len(agg.refs) < 5 {
-				ts := ""
-				if !a.Timestamp.IsZero() {
-					ts = a.Timestamp.UTC().Format(time.RFC3339)
-				}
 				agg.refs = append(agg.refs, Grade4SummaryRef{
-					ConceptID: a.ConceptID,
-					Source:    a.Source,
-					Timestamp: ts,
-					Detail:    group + "_diagnosis",
+					ConceptID:  a.ConceptID,
+					EventID:    a.EventID,
+					AttemptRef: a.AttemptRef,
+					ItemRef:    a.ItemRef,
+					Source:     a.Source,
+					Timestamp:  a.Timestamp,
+					Detail:     group + "_diagnosis",
 				})
 			}
 		}
-		groups := make([]Grade4MisconceptionGroup, 0, len(aggs))
-		for k, agg := range aggs {
-			groups = append(groups, Grade4MisconceptionGroup{
-				ConceptID:     k.cid,
-				SourceGroup:   k.group,
-				Pattern:       k.pat,
-				Count:         agg.count,
-				DistinctItems: len(agg.items),
-				Records:       agg.refs,
-			})
+		if !usedExportDiag && len(history) > 0 {
+			exportedCutoff := cutoff
+			hasCutoff := !cutoff.IsZero()
+			wholeSecondCutoff := false
+			if !hasCutoff && diag.Meta.ExportedAt != "" {
+				if parsed, err := time.Parse(time.RFC3339, diag.Meta.ExportedAt); err == nil {
+					exportedCutoff, hasCutoff, wholeSecondCutoff = parsed, true, true
+				}
+			}
+			for _, a := range history {
+				if a.Correct {
+					continue
+				}
+				if hasCutoff {
+					if wholeSecondCutoff && a.Timestamp.Truncate(time.Second).After(exportedCutoff) {
+						continue
+					}
+					if !wholeSecondCutoff && a.Timestamp.After(exportedCutoff) {
+						continue
+					}
+				}
+				group := ""
+				switch a.Source {
+				case "quiz", "review":
+					group = "independent"
+				case "practice":
+					group = "guided"
+				case "diagnostic":
+					group = "placement"
+				default:
+					continue
+				}
+				pat := grade4DiagnoseAttempt(dag, a)
+				if pat == "" {
+					continue
+				}
+				k := mKey{cid: a.ConceptID, group: group, pat: pat}
+				agg := aggs[k]
+				if agg == nil {
+					agg = &mAgg{items: make(map[string]bool)}
+					aggs[k] = agg
+				}
+				agg.count++
+				if ik := grade4TopicItemKey(a.Question); ik != "" {
+					agg.items[ik] = true
+				}
+				if len(agg.refs) < 5 {
+					ts := ""
+					if !a.Timestamp.IsZero() {
+						ts = a.Timestamp.UTC().Format(time.RFC3339)
+					}
+					agg.refs = append(agg.refs, Grade4SummaryRef{
+						ConceptID: a.ConceptID,
+						Source:    a.Source,
+						Timestamp: ts,
+						Detail:    group + "_diagnosis",
+					})
+				}
+			}
 		}
-		sort.Slice(groups, func(i, j int) bool {
-			if groups[i].Count != groups[j].Count {
-				return groups[i].Count > groups[j].Count
+		if len(aggs) > 0 {
+			groups := make([]Grade4MisconceptionGroup, 0, len(aggs))
+			for k, agg := range aggs {
+				groups = append(groups, Grade4MisconceptionGroup{
+					ConceptID:     k.cid,
+					SourceGroup:   k.group,
+					Pattern:       k.pat,
+					Count:         agg.count,
+					DistinctItems: len(agg.items),
+					Records:       agg.refs,
+				})
 			}
-			if groups[i].ConceptID != groups[j].ConceptID {
-				return groups[i].ConceptID < groups[j].ConceptID
-			}
-			if groups[i].SourceGroup != groups[j].SourceGroup {
-				return groups[i].SourceGroup < groups[j].SourceGroup
-			}
-			return groups[i].Pattern < groups[j].Pattern
-		})
-		out.RecurringMisconceptions = groups
+			sort.Slice(groups, func(i, j int) bool {
+				if groups[i].Count != groups[j].Count {
+					return groups[i].Count > groups[j].Count
+				}
+				if groups[i].ConceptID != groups[j].ConceptID {
+					return groups[i].ConceptID < groups[j].ConceptID
+				}
+				if groups[i].SourceGroup != groups[j].SourceGroup {
+					return groups[i].SourceGroup < groups[j].SourceGroup
+				}
+				return groups[i].Pattern < groups[j].Pattern
+			})
+			out.RecurringMisconceptions = groups
+		}
 	}
 
 	out.PracticeWhileMastered.Denominator = practiceAttempts
@@ -560,9 +694,12 @@ func summarizeGrade4ExportData(
 		}
 		out.RoutingHistory.TotalDecisions++
 		routingByOrigin[origin]++
-		if origin == "resumed" {
+		switch {
+		case origin == "resumed":
 			out.RoutingHistory.ResumedCount++
-		} else if ev.MatchedRecommendation != nil {
+		case origin == "unknown":
+			out.RoutingHistory.UnknownOriginCount++
+		case ev.MatchedRecommendation != nil:
 			if *ev.MatchedRecommendation {
 				out.RoutingHistory.FollowedCount++
 			} else {
@@ -586,56 +723,123 @@ func summarizeGrade4ExportData(
 		out.RoutingHistory.ByOrigin = routingByOrigin
 	}
 
-	// 6. Phase 3 & 4 Recovery Sequences, Practice Burden and Instructional Friction.
-	// Reconstructed purely from chronological attempts + linked events + topic
-	// observed patterns without private simulator state or causal claims.
-	topicPatternByCID := make(map[string]string, len(topics))
-	for _, t := range topics {
-		if t.ObservedPattern != "" {
-			topicPatternByCID[t.ConceptID] = t.ObservedPattern
-		}
-	}
-	// Map per-concept deterministic diagnoses from history when available.
-	diagByAttemptRef := make(map[string]string)
-	if len(history) > 0 {
-		for _, a := range history {
-			if a.Correct || a.ID <= 0 {
-				continue
-			}
-			if pat := grade4DiagnoseAttempt(dag, a); pat != "" {
-				diagByAttemptRef[fmt.Sprintf("%s|%s|%s", a.ConceptID, a.Source, a.Timestamp.UTC().Format(time.RFC3339))] = pat
-			}
-		}
-	}
+	// 6. Phase 3 & 4 Recovery Sequences, P1 Learning Journeys, Practice Burden,
+	// Instructional Friction and Learner Efficiency Audit.
+	// Reconstructed purely from chronological attempts + linked events using
+	// exact per-attempt ObservedDiagnosis and ItemRef freshness without private
+	// simulator state or causal claims.
 	attemptsByConcept := make(map[string][]diagnosticAttemptRow)
 	seenPracticeStem := make(map[string]bool)
 	hadPriorMiss := make(map[string]bool)
+	dayTotalAttempts := make(map[string]int)
+	dayConceptConsecMiss := make(map[string]int)
+	dayOverloadFlagged := make(map[string]Grade4SummaryRef)
 	out.PracticeBurden.TotalPractice = practiceAttempts
 	out.PracticeBurden.PracticeWhileMastered = out.PracticeWhileMastered.Count
+	redundancyRefs := make([]Grade4SummaryRef, 0)
+	redundancySeen := make(map[string]bool)
+	for _, r := range out.PracticeWhileMastered.Records {
+		k := r.AttemptRef + "|" + r.Timestamp
+		if !redundancySeen[k] {
+			redundancySeen[k] = true
+			if len(redundancyRefs) < 25 {
+				redundancyRefs = append(redundancyRefs, r)
+			}
+		}
+	}
+	redundancyCount := out.PracticeWhileMastered.Count
 	for _, a := range attempts {
 		attemptsByConcept[a.ConceptID] = append(attemptsByConcept[a.ConceptID], a)
 		if !a.Correct {
 			hadPriorMiss[a.ConceptID] = true
 		}
-		if a.Source == "practice" {
-			if p, ok := progressByConcept[a.ConceptID]; ok && p.PlacementSeeded && !hadPriorMiss[a.ConceptID] {
-				out.PracticeBurden.PracticeOnPlacementKnown++
-				if len(out.PracticeBurden.Records) < 25 {
-					out.PracticeBurden.Records = append(out.PracticeBurden.Records, Grade4SummaryRef{
+		dayKey := ""
+		if len(a.Timestamp) >= 10 {
+			dayKey = a.Timestamp[:10]
+		}
+		if dayKey != "" {
+			dayTotalAttempts[dayKey]++
+			dcKey := dayKey + "|" + a.ConceptID
+			if !a.Correct {
+				dayConceptConsecMiss[dcKey]++
+				if dayConceptConsecMiss[dcKey] >= 4 {
+					if _, exists := dayOverloadFlagged[dayKey]; !exists {
+						dayOverloadFlagged[dayKey] = Grade4SummaryRef{
+							ConceptID:  a.ConceptID,
+							EventID:    a.EventID,
+							AttemptRef: a.AttemptRef,
+							ItemRef:    a.ItemRef,
+							Source:     a.Source,
+							Timestamp:  a.Timestamp,
+							Detail:     "four_plus_consecutive_misses_in_day",
+						}
+					}
+				}
+			} else {
+				dayConceptConsecMiss[dcKey] = 0
+			}
+			if dayTotalAttempts[dayKey] > 35 {
+				if _, exists := dayOverloadFlagged[dayKey]; !exists {
+					dayOverloadFlagged[dayKey] = Grade4SummaryRef{
 						ConceptID:  a.ConceptID,
 						EventID:    a.EventID,
 						AttemptRef: a.AttemptRef,
 						ItemRef:    a.ItemRef,
 						Source:     a.Source,
 						Timestamp:  a.Timestamp,
-						Detail:     "practice_on_placement_seeded_without_miss",
-					})
+						Detail:     "high_daily_attempt_volume_over_35",
+					}
+				}
+			}
+		}
+		if a.Source == "practice" {
+			attRedKey := a.AttemptRef + "|" + a.Timestamp
+			countedRedundant := redundancySeen[attRedKey]
+			if ev, ok := eventByID[a.EventID]; ok && ev.BeforeStatus == "MASTERED" {
+				countedRedundant = true
+			}
+			if p, ok := progressByConcept[a.ConceptID]; ok && p.PlacementSeeded && !hadPriorMiss[a.ConceptID] {
+				out.PracticeBurden.PracticeOnPlacementKnown++
+				ref := Grade4SummaryRef{
+					ConceptID:  a.ConceptID,
+					EventID:    a.EventID,
+					AttemptRef: a.AttemptRef,
+					ItemRef:    a.ItemRef,
+					Source:     a.Source,
+					Timestamp:  a.Timestamp,
+					Detail:     "practice_on_placement_seeded_without_miss",
+				}
+				if len(out.PracticeBurden.Records) < 25 {
+					out.PracticeBurden.Records = append(out.PracticeBurden.Records, ref)
+				}
+				if !countedRedundant {
+					countedRedundant = true
+					redundancySeen[attRedKey] = true
+					redundancyCount++
+					if len(redundancyRefs) < 25 {
+						redundancyRefs = append(redundancyRefs, ref)
+					}
 				}
 			}
 			stemKey := a.ConceptID + "|" + a.ItemRef
 			if a.ItemRef != "" {
 				if seenPracticeStem[stemKey] {
 					out.PracticeBurden.RepeatedStemPractice++
+					if !countedRedundant {
+						redundancySeen[attRedKey] = true
+						redundancyCount++
+						if len(redundancyRefs) < 25 {
+							redundancyRefs = append(redundancyRefs, Grade4SummaryRef{
+								ConceptID:  a.ConceptID,
+								EventID:    a.EventID,
+								AttemptRef: a.AttemptRef,
+								ItemRef:    a.ItemRef,
+								Source:     a.Source,
+								Timestamp:  a.Timestamp,
+								Detail:     "repeated_practice_item",
+							})
+						}
+					}
 				} else {
 					seenPracticeStem[stemKey] = true
 				}
@@ -643,15 +847,110 @@ func summarizeGrade4ExportData(
 		}
 	}
 
-	seqCIDs := make([]string, 0, len(attemptsByConcept))
+	// Collect all concepts that have either attempts or progress snapshots.
+	allConceptSet := make(map[string]bool, len(attemptsByConcept)+len(progressByConcept))
 	for cid := range attemptsByConcept {
+		allConceptSet[cid] = true
+	}
+	for cid, p := range progressByConcept {
+		if p.PlacementSeeded || p.Attempts > 0 || p.Status != "UNSEEN" {
+			allConceptSet[cid] = true
+		}
+	}
+	seqCIDs := make([]string, 0, len(allConceptSet))
+	for cid := range allConceptSet {
 		seqCIDs = append(seqCIDs, cid)
 	}
 	sort.Strings(seqCIDs)
 
 	frictionDenominator := 0
+	deliveredInterventionTopics := 0
+	practicedConcepts := 0
+	supportAttemptCounts := make([]int, 0)
+	supportGapDenom := 0
+	supportNoOpp := 0
+	supportUnresolved := 0
+	advancementAttemptCounts := make([]int, 0)
+	advancementDenom := 0
+	advancementNoOpp := 0
+	advancementUnresolved := 0
+	const highEffortThreshold = 10
+	evidenceStates := map[string]int{
+		"verified_progress":     0,
+		"unresolved_difficulty": 0,
+		"no_opportunity":        0,
+		"unverified":            0,
+		"unknown":               0,
+	}
+
 	for _, cid := range seqCIDs {
 		rows := attemptsByConcept[cid]
+		prog, hasProg := progressByConcept[cid]
+		status := "UNSEEN"
+		if hasProg && prog.Status != "" {
+			status = prog.Status
+		}
+
+		// Determine placement origin strictly from recorded diagnostic attempts and progress snapshot.
+		placementOrigin := "not_tested"
+		hasDiagPass := false
+		hasDiagMiss := false
+		for _, a := range rows {
+			if a.Source == "diagnostic" {
+				if a.Correct {
+					hasDiagPass = true
+				} else {
+					hasDiagMiss = true
+				}
+			}
+		}
+		switch {
+		case hasDiagMiss:
+			placementOrigin = "tested_gap"
+		case hasDiagPass:
+			placementOrigin = "tested_known"
+		case hasProg && prog.PlacementSeeded:
+			placementOrigin = "seeded_known"
+		}
+
+		// Track practice-without-independent-check opportunity signal.
+		guidedCorrectTotal := 0
+		indepTotal := 0
+		hasPractice := false
+		var lastPracticeRef Grade4SummaryRef
+		for _, a := range rows {
+			if a.Source == "practice" {
+				hasPractice = true
+				if a.Correct {
+					guidedCorrectTotal++
+				}
+				lastPracticeRef = Grade4SummaryRef{
+					ConceptID:  cid,
+					EventID:    a.EventID,
+					AttemptRef: a.AttemptRef,
+					ItemRef:    a.ItemRef,
+					Source:     a.Source,
+					Timestamp:  a.Timestamp,
+					Detail:     "guided_success_without_independent_check",
+				}
+			} else if a.Source == "quiz" || a.Source == "review" {
+				indepTotal++
+			}
+		}
+		if hasPractice {
+			practicedConcepts++
+			if guidedCorrectTotal >= 4 && indepTotal == 0 {
+				out.EfficiencyAudit.MissedIndependentCheckOpportunities.Count++
+				if len(out.EfficiencyAudit.MissedIndependentCheckOpportunities.Records) < 25 {
+					out.EfficiencyAudit.MissedIndependentCheckOpportunities.Records = append(
+						out.EfficiencyAudit.MissedIndependentCheckOpportunities.Records,
+						lastPracticeRef,
+					)
+				}
+			}
+		}
+
+		// Find first miss across all observed sources (diagnostic, practice, quiz, review).
 		firstMissIdx := -1
 		for idx, a := range rows {
 			if !a.Correct && (a.Source == "quiz" || a.Source == "review" || a.Source == "practice" || a.Source == "diagnostic") {
@@ -659,32 +958,185 @@ func summarizeGrade4ExportData(
 				break
 			}
 		}
-		if firstMissIdx < 0 {
-			continue
-		}
-		frictionDenominator++
-		m := rows[firstMissIdx]
-		missTS, _ := time.Parse(time.RFC3339, m.Timestamp)
-		intervention := m.InterventionKind
-		if intervention == "" || (intervention == "none" && m.Provenance != "recorded") {
-			if ev, ok := eventByID[m.EventID]; ok && ev.InterventionKind != "" {
-				intervention = ev.InterventionKind
-			} else if m.FeedbackIncluded == "included" || m.Explanation != "" {
-				intervention = "explanation_delivered"
-			} else if m.Provenance == "recorded" {
-				intervention = "none"
-			} else {
-				intervention = "unknown"
+
+		// Evaluate concept-wide independent freshness, transfer and delayed retention.
+		// Track ALL previously seen ItemRefs across every prior attempt (guided, diagnostic,
+		// quiz, review) so repeating an exact prompt is NEVER promoted to fresh recovery.
+		priorSeenItems := make(map[string]bool)
+		if firstMissIdx >= 0 {
+			for i := 0; i <= firstMissIdx; i++ {
+				if rows[i].ItemRef != "" {
+					priorSeenItems[rows[i].ItemRef] = true
+				}
 			}
 		}
-		observedErr := diagByAttemptRef[fmt.Sprintf("%s|%s|%s", m.ConceptID, m.Source, m.Timestamp)]
-		if observedErr == "" {
-			observedErr = topicPatternByCID[cid]
+
+		if firstMissIdx < 0 {
+			// No gap observed on this concept; still record LearningJourney accurately.
+			freshIndep := 0
+			unverifiedIndep := 0
+			freshTemplates := make(map[string]bool)
+			freshSurfaces := make(map[string]bool)
+			var firstFreshTS time.Time
+			firstFreshAttemptIdx := 0
+			var firstFreshRef Grade4SummaryRef
+			delayedRetained := false
+			delayedUnverified := false
+			journeyRefs := make([]Grade4SummaryRef, 0, 4)
+			for idx, a := range rows {
+				if a.Source == "practice" || a.Source == "diagnostic" {
+					if a.ItemRef != "" {
+						priorSeenItems[a.ItemRef] = true
+					}
+					if len(journeyRefs) < 4 {
+						detail := "guided_practice_pass"
+						if a.Source == "diagnostic" {
+							detail = "placement_pass"
+						}
+						journeyRefs = append(journeyRefs, Grade4SummaryRef{
+							ConceptID:  cid,
+							EventID:    a.EventID,
+							AttemptRef: a.AttemptRef,
+							ItemRef:    a.ItemRef,
+							Source:     a.Source,
+							Timestamp:  a.Timestamp,
+							Detail:     detail,
+						})
+					}
+					continue
+				}
+				if a.Source != "quiz" && a.Source != "review" {
+					continue
+				}
+				lts, _ := time.Parse(time.RFC3339, a.Timestamp)
+				isFresh := a.ItemRef != "" && !priorSeenItems[a.ItemRef]
+				if a.ItemRef != "" {
+					priorSeenItems[a.ItemRef] = true
+				}
+				if a.Correct {
+					if isFresh {
+						freshIndep++
+						freshSurfaces[a.Source] = true
+						if tk := grade4PromptTemplateKey(a.Question); tk != "" {
+							freshTemplates[tk] = true
+						}
+						ref := Grade4SummaryRef{
+							ConceptID:  cid,
+							EventID:    a.EventID,
+							AttemptRef: a.AttemptRef,
+							ItemRef:    a.ItemRef,
+							Source:     a.Source,
+							Timestamp:  a.Timestamp,
+							Detail:     "fresh_independent_pass",
+						}
+						if firstFreshAttemptIdx == 0 {
+							firstFreshAttemptIdx = idx + 1
+							firstFreshRef = ref
+						}
+						if firstFreshTS.IsZero() {
+							firstFreshTS = lts
+						} else if !lts.IsZero() && lts.Sub(firstFreshTS) >= 7*24*time.Hour {
+							delayedRetained = true
+						}
+						if len(journeyRefs) < 4 {
+							journeyRefs = append(journeyRefs, ref)
+						}
+					} else {
+						unverifiedIndep++
+						if !firstFreshTS.IsZero() && !lts.IsZero() && lts.Sub(firstFreshTS) >= 7*24*time.Hour {
+							delayedUnverified = true
+						}
+						if len(journeyRefs) < 4 {
+							journeyRefs = append(journeyRefs, Grade4SummaryRef{
+								ConceptID:  cid,
+								EventID:    a.EventID,
+								AttemptRef: a.AttemptRef,
+								ItemRef:    a.ItemRef,
+								Source:     a.Source,
+								Timestamp:  a.Timestamp,
+								Detail:     "unverified_independent_pass",
+							})
+						}
+					}
+				}
+			}
+			transfer := classifyGrade4Transfer(freshIndep, len(freshTemplates), len(freshSurfaces), unverifiedIndep)
+			delayed := "no_opportunity"
+			if delayedRetained {
+				delayed = "retained"
+			} else if delayedUnverified {
+				delayed = "unverified"
+			}
+			stage := "no_opportunity"
+			switch {
+			case delayed == "retained":
+				stage = "delayed_retention"
+				evidenceStates["verified_progress"]++
+			case transfer == "verified_different_template":
+				stage = "independent_transfer"
+				evidenceStates["verified_progress"]++
+			case freshIndep > 0:
+				stage = "no_gap_demonstrated"
+				evidenceStates["verified_progress"]++
+			case unverifiedIndep > 0:
+				stage = "unverified_evidence"
+				evidenceStates["unverified"]++
+			default:
+				if guidedCorrectTotal > 0 {
+					stage = "supported_only"
+				}
+				evidenceStates["no_opportunity"]++
+			}
+			if len(rows) > 0 {
+				advancementDenom++
+				if firstFreshAttemptIdx > 0 {
+					advancementAttemptCounts = append(advancementAttemptCounts, firstFreshAttemptIdx)
+					if firstFreshAttemptIdx >= highEffortThreshold {
+						out.EfficiencyAudit.TimeToAdvancement.HighEffortCount++
+						if len(out.EfficiencyAudit.TimeToAdvancement.Records) < 15 {
+							firstFreshRef.Detail = fmt.Sprintf("high_effort_advancement_%d_attempts", firstFreshAttemptIdx)
+							out.EfficiencyAudit.TimeToAdvancement.Records = append(out.EfficiencyAudit.TimeToAdvancement.Records, firstFreshRef)
+						}
+					}
+				} else {
+					advancementNoOpp++
+				}
+			}
+			out.LearningJourneys = append(out.LearningJourneys, Grade4LearningJourney{
+				ConceptID:                 cid,
+				Status:                    status,
+				PlacementOrigin:           placementOrigin,
+				GapObserved:               false,
+				SupportedSuccess:          guidedCorrectTotal > 0,
+				SupportedCount:            guidedCorrectTotal,
+				IndependentFreshSuccess:   freshIndep > 0,
+				FreshIndependentCount:     freshIndep,
+				TransferEvidence:          transfer,
+				DelayedRetention:          delayed,
+				JourneyStage:              stage,
+				TimeToAdvancementAttempts: firstFreshAttemptIdx,
+				EvidenceRefs:              journeyRefs,
+			})
+			continue
 		}
+
+		// Concept has at least one observed miss: build BOTH exact RecoverySequence and LearningJourney.
+		frictionDenominator++
+		supportGapDenom++
+		advancementDenom++
+		m := rows[firstMissIdx]
+		missTS, _ := time.Parse(time.RFC3339, m.Timestamp)
+		intervention := grade4ResolvedIntervention(m, eventByID)
+		observedErr := m.ObservedDiagnosis
+		if observedErr == "" {
+			observedErr = "unknown"
+		}
+
 		seq := Grade4RecoverySequence{
 			ConceptID:         cid,
 			InitialMissSource: m.Source,
 			InitialMissAt:     m.Timestamp,
+			InitialMissRef:    m.AttemptRef,
 			ObservedError:     observedErr,
 			InterventionKind:  intervention,
 			Records: []Grade4SummaryRef{{
@@ -697,40 +1149,118 @@ func summarizeGrade4ExportData(
 				Detail:     "initial_miss",
 			}},
 		}
-		seenMissItems := map[string]bool{}
-		if m.ItemRef != "" {
-			seenMissItems[m.ItemRef] = true
-		}
-		var earliestFreshPass time.Time
-		interveningMissAfterPass := false
+
+		// Track both full chronology AND current post-latest-miss episode so:
+		// 1) repeating an already-seen prompt NEVER counts as fresh recovery;
+		// 2) a new independent miss resets the recovery episode while preserving
+		//    relapse count and earlier records;
+		// 3) passing two fresh unseen items >= 7d apart AFTER the latest miss
+		//    clears continued difficulty and earns followed_by_delayed_recovery.
+		latestMissTS := missTS
+		var episodeFirstFreshPass time.Time
+		episodeFreshPasses := 0
+		episodeImmediatePass := false
+		episodeDelayedPass := false
+		episodeFreshTemplates := make(map[string]bool)
+		episodeFreshSurfaces := make(map[string]bool)
+		episodeRepeatedPasses := 0
+		episodeUnverifiedPasses := 0
+		delayedLapsed := false
+		delayedUnverified := false
+		hadAnyIndepPass := false
 		postMissCount := 0
 		scaffoldCount := 0
 		if m.HelpStatus == "scaffold_included" || m.HelpStatus == "clue_requested" {
 			scaffoldCount++
 		}
+		deliveredInterventionSeen := isDeliveredInstructionalIntervention(m, eventByID)
+		missesAfterDeliveredIntervention := 0
+		var firstDeliveredInterventionRef Grade4SummaryRef
+		if deliveredInterventionSeen {
+			firstDeliveredInterventionRef = Grade4SummaryRef{
+				ConceptID:  cid,
+				EventID:    m.EventID,
+				AttemptRef: m.AttemptRef,
+				ItemRef:    m.ItemRef,
+				Source:     m.Source,
+				Timestamp:  m.Timestamp,
+				Detail:     "delivered_" + intervention,
+			}
+		}
+
+		timeToSupport := 0
+		timeToAdvancement := 0
+		postGapAttempts := 0
 		for _, later := range rows[firstMissIdx+1:] {
+			postGapAttempts++
 			lts, _ := time.Parse(time.RFC3339, later.Timestamp)
 			if later.HelpStatus == "scaffold_included" || later.HelpStatus == "clue_requested" {
 				scaffoldCount++
 			}
+			if !later.Correct && deliveredInterventionSeen {
+				missesAfterDeliveredIntervention++
+			}
+			if !later.Correct && !deliveredInterventionSeen && isDeliveredInstructionalIntervention(later, eventByID) {
+				deliveredInterventionSeen = true
+				firstDeliveredInterventionRef = Grade4SummaryRef{
+					ConceptID:  cid,
+					EventID:    later.EventID,
+					AttemptRef: later.AttemptRef,
+					ItemRef:    later.ItemRef,
+					Source:     later.Source,
+					Timestamp:  later.Timestamp,
+					Detail:     "delivered_" + grade4ResolvedIntervention(later, eventByID),
+				}
+			}
+
 			if later.Source == "practice" {
+				if later.ItemRef != "" {
+					priorSeenItems[later.ItemRef] = true
+				}
 				seq.GuidedRetries++
 				if later.Correct {
 					seq.GuidedRetryCorrect++
+					if timeToSupport == 0 {
+						timeToSupport = postGapAttempts
+					}
 				} else {
 					postMissCount++
+				}
+				continue
+			}
+			if later.Source == "diagnostic" {
+				if later.ItemRef != "" {
+					priorSeenItems[later.ItemRef] = true
 				}
 				continue
 			}
 			if later.Source != "quiz" && later.Source != "review" {
 				continue
 			}
+
 			if !later.Correct {
-				postMissCount++
-				if !earliestFreshPass.IsZero() {
-					interveningMissAfterPass = true
+				if later.ItemRef != "" {
+					priorSeenItems[later.ItemRef] = true
 				}
-				if len(seq.Records) < 6 {
+				postMissCount++
+				if hadAnyIndepPass || episodeFreshPasses > 0 {
+					seq.RelapseCount++
+					if !episodeFirstFreshPass.IsZero() && !lts.IsZero() && lts.Sub(episodeFirstFreshPass) >= 7*24*time.Hour {
+						delayedLapsed = true
+					}
+				}
+				// Re-evaluate recovery episode starting from this new independent miss.
+				latestMissTS = lts
+				episodeFirstFreshPass = time.Time{}
+				episodeFreshPasses = 0
+				episodeImmediatePass = false
+				episodeDelayedPass = false
+				episodeFreshTemplates = make(map[string]bool)
+				episodeFreshSurfaces = make(map[string]bool)
+				episodeRepeatedPasses = 0
+				episodeUnverifiedPasses = 0
+				delayedUnverified = false
+				if len(seq.Records) < 8 {
 					seq.Records = append(seq.Records, Grade4SummaryRef{
 						ConceptID:  cid,
 						EventID:    later.EventID,
@@ -743,19 +1273,33 @@ func summarizeGrade4ExportData(
 				}
 				continue
 			}
-			// Independent pass after miss.
-			fresh := later.ItemRef == "" || !seenMissItems[later.ItemRef]
-			if !missTS.IsZero() && !lts.IsZero() && lts.Sub(missTS) < 24*time.Hour && fresh {
-				seq.ImmediateRecovery = true
+
+			// Independent pass after miss: strictly verify ItemRef is non-empty AND unseen!
+			isUnknownItem := later.ItemRef == ""
+			isFresh := !isUnknownItem && !priorSeenItems[later.ItemRef]
+			if !isUnknownItem {
+				priorSeenItems[later.ItemRef] = true
 			}
-			if fresh {
-				seq.IndependentRecovery = true
-				if earliestFreshPass.IsZero() {
-					earliestFreshPass = lts
-				} else if !interveningMissAfterPass && !lts.IsZero() && lts.Sub(earliestFreshPass) >= 7*24*time.Hour {
-					seq.DelayedRecovery = true
+			if isFresh {
+				hadAnyIndepPass = true
+				episodeFreshPasses++
+				episodeFreshSurfaces[later.Source] = true
+				if tk := grade4PromptTemplateKey(later.Question); tk != "" {
+					episodeFreshTemplates[tk] = true
 				}
-				if len(seq.Records) < 6 {
+				if timeToAdvancement == 0 {
+					timeToAdvancement = postGapAttempts
+				}
+				if !latestMissTS.IsZero() && !lts.IsZero() && lts.Sub(latestMissTS) < 24*time.Hour {
+					episodeImmediatePass = true
+				}
+				if episodeFirstFreshPass.IsZero() {
+					episodeFirstFreshPass = lts
+				} else if !lts.IsZero() && lts.Sub(episodeFirstFreshPass) >= 7*24*time.Hour {
+					episodeDelayedPass = true
+					delayedLapsed = false
+				}
+				if len(seq.Records) < 8 {
 					seq.Records = append(seq.Records, Grade4SummaryRef{
 						ConceptID:  cid,
 						EventID:    later.EventID,
@@ -766,13 +1310,51 @@ func summarizeGrade4ExportData(
 						Detail:     "fresh_independent_pass",
 					})
 				}
+			} else if isUnknownItem {
+				seq.UnverifiedPasses++
+				episodeUnverifiedPasses++
+				if !episodeFirstFreshPass.IsZero() && !lts.IsZero() && lts.Sub(episodeFirstFreshPass) >= 7*24*time.Hour {
+					delayedUnverified = true
+				}
+				if len(seq.Records) < 8 {
+					seq.Records = append(seq.Records, Grade4SummaryRef{
+						ConceptID:  cid,
+						EventID:    later.EventID,
+						AttemptRef: later.AttemptRef,
+						ItemRef:    later.ItemRef,
+						Source:     later.Source,
+						Timestamp:  later.Timestamp,
+						Detail:     "unverified_unknown_item_pass",
+					})
+				}
+			} else {
+				seq.RepeatedItemPasses++
+				episodeRepeatedPasses++
+				if !episodeFirstFreshPass.IsZero() && !lts.IsZero() && lts.Sub(episodeFirstFreshPass) >= 7*24*time.Hour {
+					delayedUnverified = true
+				}
+				if len(seq.Records) < 8 {
+					seq.Records = append(seq.Records, Grade4SummaryRef{
+						ConceptID:  cid,
+						EventID:    later.EventID,
+						AttemptRef: later.AttemptRef,
+						ItemRef:    later.ItemRef,
+						Source:     later.Source,
+						Timestamp:  later.Timestamp,
+						Detail:     "repeated_item_independent_pass",
+					})
+				}
 			}
 		}
-		seq.ContinuedDifficulty = postMissCount > 0 && (!seq.IndependentRecovery || interveningMissAfterPass)
+
+		seq.IndependentRecovery = episodeFreshPasses >= 1
+		seq.ImmediateRecovery = episodeImmediatePass
+		seq.DelayedRecovery = episodeDelayedPass
+		seq.ContinuedDifficulty = postMissCount > 0 && !seq.IndependentRecovery
 		switch {
-		case seq.DelayedRecovery && !interveningMissAfterPass:
+		case seq.DelayedRecovery:
 			seq.SequenceOutcome = "followed_by_delayed_recovery"
-		case seq.IndependentRecovery && !interveningMissAfterPass:
+		case seq.IndependentRecovery:
 			if seq.ImmediateRecovery {
 				seq.SequenceOutcome = "followed_by_immediate_recovery"
 			} else {
@@ -780,6 +1362,8 @@ func summarizeGrade4ExportData(
 			}
 		case seq.ContinuedDifficulty:
 			seq.SequenceOutcome = "followed_by_continued_difficulty"
+		case episodeUnverifiedPasses > 0 || episodeRepeatedPasses > 0:
+			seq.SequenceOutcome = "unverified_followup"
 		default:
 			seq.SequenceOutcome = "insufficient_followup"
 		}
@@ -795,7 +1379,237 @@ func summarizeGrade4ExportData(
 				Detail:     seq.SequenceOutcome,
 			})
 		}
+
+		if deliveredInterventionSeen {
+			deliveredInterventionTopics++
+			if missesAfterDeliveredIntervention >= 2 {
+				out.EfficiencyAudit.RepeatedUnsuccessfulExplanations.Count++
+				if len(out.EfficiencyAudit.RepeatedUnsuccessfulExplanations.Records) < 25 {
+					out.EfficiencyAudit.RepeatedUnsuccessfulExplanations.Records = append(
+						out.EfficiencyAudit.RepeatedUnsuccessfulExplanations.Records,
+						firstDeliveredInterventionRef,
+					)
+				}
+			}
+		}
+
+		// Efficiency distributions: TimeToSupport and TimeToAdvancement.
+		if timeToSupport > 0 {
+			supportAttemptCounts = append(supportAttemptCounts, timeToSupport)
+		} else if postMissCount > 0 {
+			supportUnresolved++
+		} else {
+			supportNoOpp++
+		}
+		if timeToAdvancement > 0 && seq.IndependentRecovery {
+			advancementAttemptCounts = append(advancementAttemptCounts, timeToAdvancement)
+			if timeToAdvancement >= highEffortThreshold {
+				out.EfficiencyAudit.TimeToAdvancement.HighEffortCount++
+				if len(out.EfficiencyAudit.TimeToAdvancement.Records) < 15 {
+					out.EfficiencyAudit.TimeToAdvancement.Records = append(out.EfficiencyAudit.TimeToAdvancement.Records, Grade4SummaryRef{
+						ConceptID:  cid,
+						AttemptRef: m.AttemptRef,
+						Timestamp:  m.Timestamp,
+						Detail:     fmt.Sprintf("high_effort_advancement_%d_attempts", timeToAdvancement),
+					})
+				}
+			}
+		} else if seq.ContinuedDifficulty {
+			advancementUnresolved++
+		} else {
+			advancementNoOpp++
+		}
+
+		// LearningJourney stage and evidence breakdown.
+		transfer := classifyGrade4Transfer(episodeFreshPasses, len(episodeFreshTemplates), len(episodeFreshSurfaces), episodeUnverifiedPasses+episodeRepeatedPasses)
+		delayed := "no_opportunity"
+		switch {
+		case seq.DelayedRecovery:
+			delayed = "retained"
+		case delayedLapsed:
+			delayed = "lapsed"
+		case delayedUnverified:
+			delayed = "unverified"
+		}
+		stage := "unresolved_gap"
+		switch {
+		case delayed == "retained":
+			stage = "delayed_retention"
+			evidenceStates["verified_progress"]++
+		case transfer == "verified_different_template" && seq.IndependentRecovery:
+			stage = "independent_transfer"
+			evidenceStates["verified_progress"]++
+		case seq.IndependentRecovery:
+			stage = "independent_fresh"
+			evidenceStates["verified_progress"]++
+		case seq.ContinuedDifficulty:
+			stage = "unresolved_gap"
+			evidenceStates["unresolved_difficulty"]++
+		case seq.SequenceOutcome == "unverified_followup":
+			stage = "unverified_evidence"
+			evidenceStates["unverified"]++
+		case seq.GuidedRetryCorrect > 0:
+			stage = "supported_only"
+			evidenceStates["no_opportunity"]++
+		default:
+			if m.Provenance == "unknown" {
+				evidenceStates["unknown"]++
+			} else {
+				evidenceStates["no_opportunity"]++
+			}
+			stage = "no_opportunity"
+		}
+
+		journeyAdvAttempts := 0
+		if seq.IndependentRecovery {
+			journeyAdvAttempts = timeToAdvancement
+		}
+
+		out.LearningJourneys = append(out.LearningJourneys, Grade4LearningJourney{
+			ConceptID:                 cid,
+			Status:                    status,
+			PlacementOrigin:           placementOrigin,
+			GapObserved:               true,
+			GapSource:                 m.Source,
+			GapAt:                     m.Timestamp,
+			GapDiagnosis:              observedErr,
+			SupportedSuccess:          seq.GuidedRetryCorrect > 0,
+			SupportedCount:            seq.GuidedRetryCorrect,
+			IndependentFreshSuccess:   seq.IndependentRecovery,
+			FreshIndependentCount:     episodeFreshPasses,
+			TransferEvidence:          transfer,
+			DelayedRetention:          delayed,
+			JourneyStage:              stage,
+			TimeToSupportAttempts:     timeToSupport,
+			TimeToAdvancementAttempts: journeyAdvAttempts,
+			EvidenceRefs:              seq.Records,
+		})
 	}
 	out.InstructionalFriction.Denominator = frictionDenominator
+
+	// Finalize P1 Efficiency Audit metrics with exact denominators.
+	out.EfficiencyAudit.RepeatedUnsuccessfulExplanations.Denominator = deliveredInterventionTopics
+	out.EfficiencyAudit.PossibleRedundancy = Grade4MetricCount{
+		Count:       redundancyCount,
+		Denominator: practiceAttempts,
+		Records:     redundancyRefs,
+	}
+	out.EfficiencyAudit.MissedIndependentCheckOpportunities.Denominator = practicedConcepts
+	out.EfficiencyAudit.OverloadSignals.Denominator = len(dayTotalAttempts)
+	overloadDays := make([]string, 0, len(dayOverloadFlagged))
+	for d := range dayOverloadFlagged {
+		overloadDays = append(overloadDays, d)
+	}
+	sort.Strings(overloadDays)
+	out.EfficiencyAudit.OverloadSignals.Count = len(overloadDays)
+	for _, d := range overloadDays {
+		if len(out.EfficiencyAudit.OverloadSignals.Records) < 25 {
+			out.EfficiencyAudit.OverloadSignals.Records = append(out.EfficiencyAudit.OverloadSignals.Records, dayOverloadFlagged[d])
+		}
+	}
+	out.EfficiencyAudit.TimeToSupport = finalizeEfficiencyDistribution(supportAttemptCounts, supportGapDenom, supportNoOpp, supportUnresolved, 0, 0, nil)
+	out.EfficiencyAudit.TimeToAdvancement = finalizeEfficiencyDistribution(
+		advancementAttemptCounts,
+		advancementDenom,
+		advancementNoOpp,
+		advancementUnresolved,
+		highEffortThreshold,
+		out.EfficiencyAudit.TimeToAdvancement.HighEffortCount,
+		out.EfficiencyAudit.TimeToAdvancement.Records,
+	)
+	out.EfficiencyAudit.EvidenceStateBreakdown = evidenceStates
+
 	return out
+}
+
+func grade4ResolvedIntervention(m diagnosticAttemptRow, eventByID map[string]grade4DiagEvent) string {
+	intervention := m.InterventionKind
+	if intervention == "" || (intervention == "none" && m.Provenance != "recorded") {
+		if ev, ok := eventByID[m.EventID]; ok && ev.InterventionKind != "" {
+			intervention = ev.InterventionKind
+		} else if m.FeedbackIncluded == "included" {
+			intervention = "coaching_feedback"
+		} else if m.Provenance == "recorded" {
+			intervention = "none"
+		} else {
+			intervention = "unknown"
+		}
+	}
+	return intervention
+}
+
+func isDeliveredInstructionalIntervention(m diagnosticAttemptRow, eventByID map[string]grade4DiagEvent) bool {
+	if m.FeedbackIncluded != "included" && m.HelpStatus != "scaffold_included" && m.HelpStatus != "clue_requested" {
+		return false
+	}
+	kind := grade4ResolvedIntervention(m, eventByID)
+	return kind == "misconception_diagnosis" || kind == "worked_explanation" || kind == "coaching_feedback" || kind == "clue_scaffold"
+}
+
+func grade4PromptTemplateKey(question string) string {
+	trimmed := strings.TrimSpace(strings.ToLower(question))
+	if trimmed == "" {
+		return ""
+	}
+	var b strings.Builder
+	inNum := false
+	lastSpace := false
+	for _, r := range trimmed {
+		if unicode.IsDigit(r) {
+			if !inNum {
+				b.WriteByte('#')
+				inNum = true
+				lastSpace = false
+			}
+			continue
+		}
+		inNum = false
+		if unicode.IsSpace(r) {
+			if !lastSpace {
+				b.WriteByte(' ')
+				lastSpace = true
+			}
+			continue
+		}
+		lastSpace = false
+		b.WriteRune(r)
+	}
+	return strings.TrimSpace(b.String())
+}
+
+func classifyGrade4Transfer(freshCount, distinctTemplates, distinctSurfaces, unverifiedCount int) string {
+	if freshCount >= 2 {
+		if distinctTemplates >= 2 {
+			return "verified_different_template"
+		}
+		if distinctSurfaces >= 2 {
+			return "verified_cross_surface_same_template"
+		}
+		return "same_template_only"
+	}
+	if unverifiedCount > 0 && (freshCount == 0 || freshCount+unverifiedCount >= 2) {
+		return "unverified"
+	}
+	return "no_opportunity"
+}
+
+func finalizeEfficiencyDistribution(counts []int, denom, noOpp, unresolved, highThresh, highCount int, recs []Grade4SummaryRef) Grade4EfficiencyDistribution {
+	dist := Grade4EfficiencyDistribution{
+		ReachedCount:        len(counts),
+		Denominator:         denom,
+		NoOpportunityCount:  noOpp,
+		UnresolvedCount:     unresolved,
+		HighEffortThreshold: highThresh,
+		HighEffortCount:     highCount,
+		Records:             recs,
+	}
+	if len(counts) == 0 {
+		return dist
+	}
+	sorted := make([]int, len(counts))
+	copy(sorted, counts)
+	sort.Ints(sorted)
+	dist.MedianAttempts = sorted[len(sorted)/2]
+	dist.MaxAttempts = sorted[len(sorted)-1]
+	return dist
 }
