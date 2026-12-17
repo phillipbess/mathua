@@ -1,0 +1,539 @@
+package server
+
+import (
+	"fmt"
+	"math"
+	"regexp"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/chuma-beep/mathua/internal/concepts"
+	"github.com/chuma-beep/mathua/internal/engine"
+	"github.com/chuma-beep/mathua/internal/fsrs"
+	"github.com/chuma-beep/mathua/internal/grader"
+	"github.com/chuma-beep/mathua/internal/scheduler"
+	"github.com/chuma-beep/mathua/internal/storage"
+)
+
+type grade4StrandSummary struct {
+	Strand         string `json:"strand"`
+	Total          int    `json:"total"`
+	Retained       int    `json:"retained"`
+	Demonstrated   int    `json:"demonstrated"`
+	Practiced      int    `json:"practiced"`
+	NeedsAttention int    `json:"needs_attention"`
+	NotReached     int    `json:"not_reached"`
+}
+
+type grade4CourseWeekly struct {
+	WindowStart          string   `json:"window_start"`
+	AsOf                 string   `json:"as_of"`
+	Independent          int      `json:"independent"`
+	Correct              int      `json:"correct"`
+	ActiveTopics         int      `json:"active_topics"`
+	PracticeItems        int      `json:"practice_items"`
+	ConfirmedRetained    []string `json:"confirmed_retained,omitempty"`
+	NewlyDemonstrated    []string `json:"newly_demonstrated,omitempty"`
+	NewOrUnresolvedNeeds []string `json:"new_or_unresolved_needs,omitempty"`
+	PracticedNeedsCheck  []string `json:"practiced_needs_check,omitempty"`
+}
+
+type grade4ParentStance struct {
+	Mode           string `json:"mode"` // "hands_off" or "home_check"
+	Headline       string `json:"headline"`
+	Reason         string `json:"reason"`
+	FocusConceptID string `json:"focus_concept_id,omitempty"`
+	FocusTitle     string `json:"focus_title,omitempty"`
+	Ask            string `json:"ask"`
+	Offline        string `json:"offline"`
+}
+
+var grade4StrandOrder = []string{
+	"Number and place value",
+	"Addition and subtraction",
+	"Multiplication, division and factors",
+	"Fractions and decimals",
+	"Geometry",
+	"Measurement, data and patterns",
+}
+
+// grade4StrandFor maps every approved Grade 4 concept onto one of the six
+// parent-readable strands, grounded in the concept's native DAG domain first.
+func grade4StrandFor(dag *concepts.DAG, cid string) string {
+	domain := ""
+	if dag != nil {
+		if c := dag.Concept(cid); c != nil {
+			domain = strings.ToLower(strings.TrimSpace(c.Domain))
+		}
+	}
+	switch cid {
+	case "arith.word.comparison", "arith.ops.fact_families", "arith.ops.doubling_halving", "arith.order_ops.basic":
+		return "Multiplication, division and factors"
+	case "arith.estimate.sum":
+		return "Addition and subtraction"
+	case "arith.word.multi_step":
+		return "Measurement, data and patterns"
+	}
+	switch {
+	case strings.HasPrefix(cid, "stat.") || strings.HasPrefix(cid, "prealg.") || strings.HasPrefix(cid, "arith.time.") || strings.HasPrefix(cid, "arith.money.") || domain == "statistics" || domain == "prealgebra":
+		return "Measurement, data and patterns"
+	case strings.HasPrefix(cid, "geo.") || domain == "geometry":
+		return "Geometry"
+	case strings.HasPrefix(cid, "frac.") || strings.HasPrefix(cid, "arith.dec.") || domain == "fractions":
+		return "Fractions and decimals"
+	case strings.HasPrefix(cid, "arith.mult.") || strings.HasPrefix(cid, "arith.div.") || strings.HasPrefix(cid, "arith.factor."):
+		return "Multiplication, division and factors"
+	case strings.HasPrefix(cid, "arith.add.") || strings.HasPrefix(cid, "arith.sub.") || strings.HasPrefix(cid, "arith.ops.") || strings.HasPrefix(cid, "arith.estimate."):
+		return "Addition and subtraction"
+	default:
+		return "Number and place value"
+	}
+}
+
+var (
+	parentLatexFracRe = regexp.MustCompile(`\\frac\{([^{}]+)\}\{([^{}]+)\}`)
+	parentLatexWrapRe = regexp.MustCompile(`\\\(|\\\)|\$`)
+)
+
+func cleanParentMathText(raw string) string {
+	const dollarSentinel = "\x00USD\x00"
+	s := strings.ReplaceAll(raw, `\$`, dollarSentinel)
+	s = parentLatexFracRe.ReplaceAllString(s, "$1/$2")
+	s = strings.ReplaceAll(s, `\times`, "×")
+	s = strings.ReplaceAll(s, `\div`, "÷")
+	s = strings.ReplaceAll(s, `\_`, "_")
+	s = strings.ReplaceAll(s, `^\circ`, "°")
+	s = parentLatexWrapRe.ReplaceAllString(s, "")
+	s = strings.ReplaceAll(s, dollarSentinel, "$")
+	return strings.Join(strings.Fields(s), " ")
+}
+
+func compactParentStem(q string) string {
+	cleaned := parentQuestion(q)
+	if idx := strings.Index(cleaned, "\n\nA)"); idx > 0 {
+		cleaned = strings.TrimSpace(cleaned[:idx])
+	} else if idx := strings.Index(cleaned, "\nA)"); idx > 0 {
+		cleaned = strings.TrimSpace(cleaned[:idx])
+	}
+	cleaned = cleanParentMathText(cleaned)
+	if len(cleaned) > 180 {
+		cleaned = strings.TrimSpace(cleaned[:177]) + "..."
+	}
+	return cleaned
+}
+
+func grade4DiagnoseAttempt(dag *concepts.DAG, a storage.AttemptEntry) string {
+	if a.Correct {
+		return ""
+	}
+	gt := grader.GradingNumeric
+	if dag != nil {
+		if c := dag.Concept(a.ConceptID); c != nil && c.GradingType != "" {
+			gt = grader.GradingType(c.GradingType)
+		}
+	}
+	diag := strings.TrimSpace(engine.Grade4Diagnose(a.ConceptID, a.Question, gt, a.Expected, a.Answer))
+	// Guard export hygiene: never surface answer-key wording in parent summaries.
+	if strings.Contains(strings.ToLower(diag), "expected") {
+		return ""
+	}
+	return diag
+}
+
+// buildGrade4Insights enriches reviewedTopicSummary rows in place and computes
+// course-wide 6-strand coverage, 7-day movement and dynamic parent stance in
+// O(len(history) + 74) memory passes using already-fetched storage snapshots.
+func (s *Server) buildGrade4Insights(
+	id string,
+	history []storage.AttemptEntry,
+	notes []lanternDimensionNote,
+	weekly weeklyEvidence,
+	progressMap map[string]*storage.ConceptProgress,
+	snaps map[string]*scheduler.ConceptSnapshot,
+	rec *scheduler.RecommendationResponse,
+	topics []reviewedTopicSummary,
+	now time.Time,
+) ([]grade4StrandSummary, *grade4CourseWeekly, *grade4ParentStance) {
+	var dag *concepts.DAG
+	if s.eng != nil {
+		dag = s.eng.GetDAG()
+	}
+
+	// Single indexed query for recent effort signals (dont_know counts) when supported.
+	dontKnowByConcept := make(map[string]int)
+	if es, ok := s.repo.(storage.EffortStore); ok && id != "" {
+		if sigs, err := es.EffortSignalsSince(id, now.Add(-30*24*time.Hour), 500); err == nil {
+			for _, sig := range sigs {
+				if sig.DontKnow && !sig.CreatedAt.After(now) {
+					dontKnowByConcept[sig.ConceptID]++
+				}
+			}
+		}
+	}
+
+	// Single O(N) pass over history for misses, rushed attempts and 7-day activity.
+	weekStart := now.Add(-7 * 24 * time.Hour)
+	missesByConcept := make(map[string][]storage.AttemptEntry)
+	weekIndep := 0
+	weekCorrect := 0
+	weekPractice := 0
+	weekActiveSet := make(map[string]bool)
+	priorHistory := make([]storage.AttemptEntry, 0, len(history))
+
+	for i := range history {
+		a := history[i]
+		if a.Timestamp.After(now) {
+			continue
+		}
+		if !a.Timestamp.After(weekStart) {
+			priorHistory = append(priorHistory, a)
+		} else if concepts.IsGrade4Approved(a.ConceptID) {
+			weekActiveSet[a.ConceptID] = true
+			switch a.Source {
+			case "quiz", "review":
+				weekIndep++
+				if a.Correct {
+					weekCorrect++
+				}
+			case "practice":
+				weekPractice++
+			}
+		}
+		if !a.Correct && (a.Source == "quiz" || a.Source == "review" || a.Source == "practice") {
+			missesByConcept[a.ConceptID] = append(missesByConcept[a.ConceptID], a)
+		}
+	}
+
+	// Compute 7-day status baseline in O(N) memory (zero DB calls).
+	prevByConcept := make(map[string]string, len(grade4ReviewedTopicOrder))
+	for _, pt := range grade4TopicCoverage(priorHistory, weekStart) {
+		prevByConcept[pt.ConceptID] = pt.Status
+	}
+
+	fsrsParams := fsrs.DefaultParameters()
+	strandBuckets := make(map[string]*grade4StrandSummary, len(grade4StrandOrder))
+	for _, name := range grade4StrandOrder {
+		strandBuckets[name] = &grade4StrandSummary{Strand: name}
+	}
+
+	courseWeekly := &grade4CourseWeekly{
+		WindowStart:   weekStart.UTC().Format(time.RFC3339),
+		AsOf:          now.UTC().Format(time.RFC3339),
+		Independent:   weekIndep,
+		Correct:       weekCorrect,
+		ActiveTopics:  len(weekActiveSet),
+		PracticeItems: weekPractice,
+	}
+
+	recordStrand := func(strand, status string) {
+		b := strandBuckets[strand]
+		if b == nil {
+			b = strandBuckets[grade4StrandOrder[0]]
+		}
+		b.Total++
+		switch status {
+		case "retained":
+			b.Retained++
+		case "demonstrated":
+			b.Demonstrated++
+		case "needs_check", "mixed":
+			b.NeedsAttention++
+		case "untested":
+			b.NotReached++
+		default:
+			b.Practiced++
+		}
+	}
+
+	// Count the Lantern product concept inside its native Multiplication strand
+	// so the 6-strand map accounts for all 74 approved Grade 4 concepts.
+	lanternStatus := "untested"
+	switch {
+	case weekly.Retention.State == "retained":
+		lanternStatus = "retained"
+	case weekly.Retention.State == "needs_check":
+		lanternStatus = "needs_check"
+	default:
+		hasDemo, hasMiss, hasActivity := false, false, false
+		for _, n := range notes {
+			if n.Status == "missed" {
+				hasMiss = true
+			} else if n.Status == "demonstrated" {
+				hasDemo = true
+			}
+			if n.Attempts+n.Helped+n.Corrections > 0 {
+				hasActivity = true
+			}
+		}
+		switch {
+		case hasMiss:
+			lanternStatus = "needs_check"
+		case hasDemo:
+			lanternStatus = "demonstrated"
+		case hasActivity:
+			lanternStatus = "practiced"
+		}
+	}
+	recordStrand(grade4StrandFor(dag, productConcept), lanternStatus)
+
+	titleFor := func(cid string) string {
+		if dag != nil {
+			if c := dag.Concept(cid); c != nil && strings.TrimSpace(c.Label) != "" {
+				return c.Label
+			}
+		}
+		return cid
+	}
+
+	for i := range topics {
+		t := &topics[i]
+		t.Strand = grade4StrandFor(dag, t.ConceptID)
+		recordStrand(t.Strand, t.Status)
+		if dk := dontKnowByConcept[t.ConceptID]; dk > 0 {
+			t.DontKnowCount = dk
+		}
+
+		if cp := progressMap[t.ConceptID]; cp != nil {
+			t.PlacementSeeded = cp.PlacementSeeded
+			t.IsProvisional = cp.IsProvisional
+			if cp.AvgResponseTime > 0 {
+				t.AvgResponseSec = math.Round(cp.AvgResponseTime*10) / 10
+			}
+			if cp.NextReviewDue != nil && !cp.NextReviewDue.IsZero() {
+				t.NextReviewDue = cp.NextReviewDue.UTC().Format(time.RFC3339)
+				if t.Status == "demonstrated" || t.Status == "retained" || cp.Status == "MASTERED" {
+					switch {
+					case !cp.NextReviewDue.After(now):
+						t.RecallState = "due"
+					case cp.NextReviewDue.Sub(now) <= 3*24*time.Hour:
+						t.RecallState = "soon"
+					default:
+						if cp.FSRSStability != nil && *cp.FSRSStability > 0 && cp.LastReviewed != nil && !cp.LastReviewed.IsZero() {
+							elapsedDays := now.Sub(*cp.LastReviewed).Hours() / 24.0
+							if fsrsParams.Retrievability(elapsedDays, *cp.FSRSStability) < 0.85 {
+								t.RecallState = "soon"
+							} else {
+								t.RecallState = "steady"
+							}
+						} else {
+							t.RecallState = "steady"
+						}
+					}
+				}
+			}
+		}
+
+		// Blocking prerequisites from already-fetched snapshots (zero DB queries).
+		if dag != nil && snaps != nil && (t.Status == "untested" || t.Status == "needs_check" || t.Status == "mixed") {
+			if c := dag.Concept(t.ConceptID); c != nil {
+				elig := scheduler.EligibilityOf(snaps, now, c)
+				if len(elig.Missing) > 0 {
+					blocked := make([]string, 0, len(elig.Missing))
+					for _, mid := range elig.Missing {
+						blocked = append(blocked, titleFor(mid))
+					}
+					t.BlockedBy = blocked
+				}
+			}
+		}
+
+		// Enrich misses and deterministic error patterns ONLY on topics with misses.
+		if misses := missesByConcept[t.ConceptID]; len(misses) > 0 {
+			sort.SliceStable(misses, func(a, b int) bool {
+				return misses[a].Timestamp.After(misses[b].Timestamp)
+			})
+			distinctKeys := make(map[string]bool, len(misses))
+			patternCounts := make(map[string]int)
+			bestPattern := ""
+			bestPatternCount := 0
+			rushed := 0
+			examples := make([]topicMissExample, 0, 3)
+			for _, m := range misses {
+				if k := grade4TopicItemKey(m.Question); k != "" {
+					distinctKeys[k] = true
+				}
+				isRushed := m.ElapsedSeconds > 0 && m.ElapsedSeconds < 4
+				if isRushed {
+					rushed++
+				}
+				pat := ""
+				if t.Status == "needs_check" || t.Status == "mixed" {
+					pat = grade4DiagnoseAttempt(dag, m)
+					if pat != "" {
+						patternCounts[pat]++
+						if patternCounts[pat] > bestPatternCount {
+							bestPatternCount = patternCounts[pat]
+							bestPattern = pat
+						}
+					}
+					if len(examples) < 3 {
+						ex := topicMissExample{
+							Question: compactParentStem(m.Question),
+							Answer:   m.Answer,
+							Source:   m.Source,
+							Pattern:  pat,
+							Rushed:   isRushed,
+						}
+						if !m.Timestamp.IsZero() {
+							ex.Date = m.Timestamp.UTC().Format(time.DateOnly)
+							ex.Timestamp = m.Timestamp.UTC().Format(time.RFC3339)
+						}
+						examples = append(examples, ex)
+					}
+				}
+			}
+			t.MissCount = len(misses)
+			t.DistinctMissCount = len(distinctKeys)
+			t.RushedMissCount = rushed
+			if bestPattern != "" {
+				t.ObservedPattern = bestPattern
+			}
+			if len(examples) > 0 {
+				t.RecentMisses = examples
+			}
+		}
+
+		// Course-wide 7-day movement delta.
+		prev := prevByConcept[t.ConceptID]
+		if weekActiveSet[t.ConceptID] {
+			switch t.Status {
+			case "retained":
+				if prev != "retained" {
+					courseWeekly.ConfirmedRetained = append(courseWeekly.ConfirmedRetained, t.Title)
+				}
+			case "demonstrated":
+				if prev != "demonstrated" && prev != "retained" {
+					courseWeekly.NewlyDemonstrated = append(courseWeekly.NewlyDemonstrated, t.Title)
+				}
+			case "needs_check", "mixed":
+				courseWeekly.NewOrUnresolvedNeeds = append(courseWeekly.NewOrUnresolvedNeeds, t.Title)
+			case "practiced":
+				courseWeekly.PracticedNeedsCheck = append(courseWeekly.PracticedNeedsCheck, t.Title)
+			}
+		}
+	}
+
+	strands := make([]grade4StrandSummary, 0, len(grade4StrandOrder))
+	for _, name := range grade4StrandOrder {
+		strands = append(strands, *strandBuckets[name])
+	}
+
+	stance := buildGrade4ParentStance(topics, weekly, rec, dag)
+	return strands, courseWeekly, stance
+}
+
+func buildGrade4ParentStance(
+	topics []reviewedTopicSummary,
+	weekly weeklyEvidence,
+	rec *scheduler.RecommendationResponse,
+	dag *concepts.DAG,
+) *grade4ParentStance {
+	// Identify the highest-priority genuinely stuck topic (>= 2 distinct misses
+	// or mixed/needs_check with multiple misses or blocking prerequisites).
+	var stuck *reviewedTopicSummary
+	var freshMiss *reviewedTopicSummary
+	for i := range topics {
+		t := &topics[i]
+		if t.Status != "needs_check" && t.Status != "mixed" {
+			continue
+		}
+		isStuck := t.DistinctMissCount >= 2 || t.MissCount >= 2
+		if isStuck {
+			if stuck == nil || t.MissCount > stuck.MissCount || (t.MissCount == stuck.MissCount && t.Timestamp > stuck.Timestamp) {
+				stuck = t
+			}
+		} else if freshMiss == nil || t.Timestamp > freshMiss.Timestamp {
+			freshMiss = t
+		}
+	}
+
+	promptForConcept := func(cid, title, pattern string) (ask, offline string) {
+		if cid == productConcept || cid == "" {
+			return weekly.Ask, weekly.Offline
+		}
+		if spec, ok := grade4LessonSpecFor(cid); ok {
+			if len(spec.KPs) > 0 && strings.TrimSpace(spec.KPs[0].ThinkPrompt) != "" {
+				ask = cleanParentMathText(spec.KPs[0].ThinkPrompt)
+			}
+			if strings.TrimSpace(spec.DiagramAlt) != "" {
+				offline = fmt.Sprintf("Sketch a quick picture for %s (%s) and ask the learner to talk through one example out loud.", title, strings.TrimSuffix(cleanParentMathText(spec.DiagramAlt), "."))
+			}
+		}
+		if ask == "" {
+			if pattern != "" {
+				ask = fmt.Sprintf("Ask the learner to walk through one %s problem out loud and check this step: %s", strings.ToLower(title), pattern)
+			} else {
+				ask = fmt.Sprintf("Ask the learner to explain how they would solve one %s question step by step.", strings.ToLower(title))
+			}
+		}
+		if offline == "" {
+			offline = fmt.Sprintf("Try one short paper-and-pencil example of %s together and have the learner check whether the answer makes sense.", strings.ToLower(title))
+		}
+		return ask, offline
+	}
+
+	if stuck != nil {
+		ask, offline := promptForConcept(stuck.ConceptID, stuck.Title, stuck.ObservedPattern)
+		qCount := max(1, stuck.DistinctMissCount)
+		qWord := "questions"
+		if qCount == 1 {
+			qWord = "question"
+		}
+		reason := fmt.Sprintf("%s has %d misses across %d different %s.", stuck.Title, stuck.MissCount, qCount, qWord)
+		if len(stuck.BlockedBy) > 0 {
+			reason += fmt.Sprintf(" Building %s first will unblock it.", strings.Join(stuck.BlockedBy, " and "))
+		}
+		return &grade4ParentStance{
+			Mode:           "home_check",
+			Headline:       "3-minute home check",
+			Reason:         reason,
+			FocusConceptID: stuck.ConceptID,
+			FocusTitle:     stuck.Title,
+			Ask:            ask,
+			Offline:        offline,
+		}
+	}
+
+	focusCID := productConcept
+	focusTitle := "Two-digit multiplication"
+	if freshMiss != nil {
+		focusCID = freshMiss.ConceptID
+		focusTitle = freshMiss.Title
+		ask, offline := promptForConcept(focusCID, focusTitle, freshMiss.ObservedPattern)
+		return &grade4ParentStance{
+			Mode:           "hands_off",
+			Headline:       "Let Mathua handle it",
+			Reason:         fmt.Sprintf("%s has a single recent miss; one miss cannot confirm a pattern and Mathua will follow up automatically.", focusTitle),
+			FocusConceptID: focusCID,
+			FocusTitle:     focusTitle,
+			Ask:            ask,
+			Offline:        offline,
+		}
+	}
+
+	if rec != nil && rec.Primary != nil && rec.Primary.ConceptID != "" {
+		focusCID = rec.Primary.ConceptID
+		if rec.Primary.ConceptTitle != "" {
+			focusTitle = rec.Primary.ConceptTitle
+		} else if dag != nil {
+			if c := dag.Concept(focusCID); c != nil {
+				focusTitle = c.Label
+			}
+		}
+	}
+	ask, offline := promptForConcept(focusCID, focusTitle, "")
+	reason := "No stuck topics right now. Let Mathua guide the next step and check back after a few sessions."
+	if weekly.DueReviewCount > 0 {
+		reason = fmt.Sprintf("%d spaced review(s) are queued automatically to check long-term memory. No parent step-in needed.", weekly.DueReviewCount)
+	}
+	return &grade4ParentStance{
+		Mode:           "hands_off",
+		Headline:       "Let Mathua handle it",
+		Reason:         reason,
+		FocusConceptID: focusCID,
+		FocusTitle:     focusTitle,
+		Ask:            ask,
+		Offline:        offline,
+	}
+}

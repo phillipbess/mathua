@@ -146,7 +146,21 @@ func (s *Server) familyRecordWithDiag(id string, owner bool) (map[string]any, []
 	if err != nil {
 		return nil, nil, nil, nil, time.Time{}, err
 	}
-	body := map[string]any{"dimensions": notes, "weekly": weekly, "topics": grade4TopicCoverage(history, now)}
+	topics := grade4TopicCoverage(history, now)
+	progressMap, _ := s.repo.GetAllProgress(id)
+	var snaps map[string]*scheduler.ConceptSnapshot
+	if s.eng != nil {
+		snaps, _ = s.eng.LearnerSnapshots(id)
+	}
+	strands, courseWeekly, stance := s.buildGrade4Insights(id, history, notes, weekly, progressMap, snaps, rec, topics, now)
+	body := map[string]any{
+		"dimensions":    notes,
+		"weekly":        weekly,
+		"topics":        topics,
+		"strands":       strands,
+		"course_weekly": courseWeekly,
+		"stance":        stance,
+	}
 	if decision != nil {
 		body["decision"] = decision
 	}

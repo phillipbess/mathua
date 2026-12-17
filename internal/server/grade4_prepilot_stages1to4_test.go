@@ -233,6 +233,19 @@ func TestGrade4CompareEqualityReasoningAndWholeSizes(t *testing.T) {
 	if res := h.app.eng.GradeAnswerForQuestion("frac.ops.compare", qEq, "=", ">"); res.Correct || !strings.Contains(res.Diagnosis, "equal (=)") {
 		t.Fatalf("expected equality diagnosis when missing 3/6 = 5/10, got %+v", res)
 	}
+	// Teacher Return on 24e33bc6: hundredths pairs on the same side of 1/2 must
+	// give the decisive hundredths conversion, never suggest comparing to 1/2.
+	qEq100 := `Compare: \(\frac{3}{10} \_\_ \frac{30}{100}\) (enter <, = or >)`
+	if res := h.app.eng.GradeAnswerForQuestion("frac.ops.compare", qEq100, "=", "<"); res.Correct || !strings.Contains(res.Diagnosis, "30/100") || strings.Contains(res.Diagnosis, "1/2") {
+		t.Fatalf("expected hundredths equality diagnosis without 1/2 on 3/10 vs 30/100, got %+v", res)
+	}
+	qLt100 := `Compare: \(\frac{4}{10} \_\_ \frac{45}{100}\) (enter <, = or >)`
+	for _, wrong := range []string{"=", ">"} {
+		res := h.app.eng.GradeAnswerForQuestion("frac.ops.compare", qLt100, "<", wrong)
+		if res.Correct || !strings.Contains(res.Diagnosis, "40/100") || strings.Contains(res.Diagnosis, "1/2") {
+			t.Fatalf("expected hundredths conversion diagnosis without 1/2 on 4/10 vs 45/100 (ans=%s), got %+v", wrong, res)
+		}
+	}
 	// Reject flawed reasoning carrying the right symbol (=).
 	qReason := "On the same whole, which statement gives a valid reason comparing \\(\\frac{3}{6}\\) and \\(\\frac{5}{10}\\)?\n\n" +
 		"A) 3/6 = 5/10 because both fractions equal 1/2 of the same whole\n\n" +

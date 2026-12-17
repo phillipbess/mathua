@@ -235,4 +235,124 @@ describe('Grade 4 Evidence Explainability (Step 1)', () => {
     expect(html).not.toContain('ev_secret_owner')
     expect(html).not.toContain('nightfall.diagnostic.v1')
   })
+
+  it('renders S-tier strand map, 7-day course movement, mistake examples, parent stance and hides empty Lantern clutter', async () => {
+    const createObjectURL = vi.fn((_blob: Blob) => 'blob:stier')
+    vi.stubGlobal('URL', class extends URL {
+      static createObjectURL = createObjectURL
+      static revokeObjectURL = vi.fn()
+    })
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+
+    const payload = {
+      controls: {},
+      dimensions: [
+        { dimension: 'calculation', status: 'unknown', attempts: 0, helped: 0, corrections: 0 },
+      ],
+      weekly: {
+        window_start: '2026-12-10T15:00:00Z',
+        as_of: '2026-12-17T15:00:00Z',
+        independent: 0,
+        correct: 0,
+        helped: 0,
+        corrections: 0,
+        retention: { state: 'waiting', summary: 'There is no delayed result on record yet.' },
+        next: 'Practice “Compare fractions” to strengthen a skill needed for the next step.',
+        next_reason: 'Strengthening this skill supports upcoming Grade 4 topics.',
+        ask: 'How could you show why your answer counts every group?',
+        offline: 'Arrange small objects in equal rows.',
+      },
+      strands: [
+        { strand: 'Fractions and decimals', total: 12, retained: 1, demonstrated: 0, practiced: 0, needs_attention: 1, not_reached: 10 },
+        { strand: 'Geometry', total: 8, retained: 0, demonstrated: 0, practiced: 0, needs_attention: 0, not_reached: 8 },
+      ],
+      course_weekly: {
+        window_start: '2026-12-10T15:00:00Z',
+        as_of: '2026-12-17T15:00:00Z',
+        independent: 4,
+        correct: 2,
+        active_topics: 2,
+        practice_items: 3,
+        confirmed_retained: ['Equivalent fractions'],
+        new_or_unresolved_needs: ['Compare fractions'],
+      },
+      stance: {
+        mode: 'home_check',
+        headline: '3-minute home check',
+        reason: 'Compare fractions has 2 misses across 2 different questions.',
+        focus_concept_id: 'frac.ops.compare',
+        focus_title: 'Compare fractions',
+        ask: 'How can rewriting 4/10 in hundredths help compare it to 45/100?',
+        offline: 'Draw two equal bars and shade 4/10 and 45/100.',
+      },
+      topics: [
+        {
+          concept_id: 'frac.basics.equivalent',
+          title: 'Equivalent fractions',
+          strand: 'Fractions and decimals',
+          status: 'retained',
+          independent: 2,
+          correct: 2,
+          practice: 0,
+          placement: 0,
+          timestamp: '2026-12-17T15:00:00Z',
+        },
+        {
+          concept_id: 'frac.ops.compare',
+          title: 'Compare fractions',
+          strand: 'Fractions and decimals',
+          status: 'needs_check',
+          independent: 2,
+          correct: 0,
+          practice: 1,
+          placement: 0,
+          miss_count: 2,
+          distinct_miss_count: 2,
+          observed_pattern: 'Rewrite 4/10 in hundredths: 4/10 = 40/100, and 40/100 is less than 45/100.',
+          blocked_by: ['Equivalent fractions'],
+          recent_misses: [
+            {
+              question: 'Compare 4/10 and 45/100',
+              answer: '=',
+              source: 'quiz',
+              timestamp: '2026-12-17T14:00:00Z',
+              pattern: 'Rewrite 4/10 in hundredths: 4/10 = 40/100, and 40/100 is less than 45/100.',
+              rushed: true,
+            },
+          ],
+          timestamp: '2026-12-17T14:00:00Z',
+        },
+      ],
+    }
+
+    vi.mocked(authedFetch).mockResolvedValueOnce(Response.json(payload))
+    render(<LessonEvidence student="stier-1" parentToken="owner-tok" />)
+    fireEvent.click(screen.getByRole('button', { name: 'Open learning report' }))
+    const summary = await screen.findByRole('region', { name: 'Learning summary' })
+
+    expect(screen.getByTestId('course-strand-map')).toHaveTextContent(/Fractions and decimals: 1 retained · 1 needs attention · 10 not reached yet/)
+    expect(screen.getByTestId('course-strand-map')).toHaveTextContent(/Geometry: 8 not reached yet/)
+    expect(screen.getByTestId('parent-stance')).toHaveTextContent(/3-minute home check/)
+    expect(screen.getByTestId('course-weekly-movement')).toHaveTextContent(/2 of 4 independent checks correct across 2 active topics · 3 practice/)
+    expect(screen.getByTestId('course-weekly-movement')).toHaveTextContent(/Confirmed retained this week: Equivalent fractions/)
+    expect(summary).toHaveTextContent(/Ask at home · Compare fractions/)
+    expect(summary).toHaveTextContent(/rewriting 4\/10 in hundredths/i)
+    expect(summary).not.toHaveTextContent(/equal rows/i)
+    expect(summary).not.toHaveTextContent(/No independent checks in Two-digit multiplication during this period/)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Show supporting work' }))
+    expect(screen.getByTestId('topic-miss-examples')).toHaveTextContent(/Compare 4\/10 and 45\/100/)
+    expect(screen.getByTestId('topic-miss-examples')).toHaveTextContent(/Fast reply \(< 4s\)/)
+    expect(screen.queryByText(/Calculation · Not checked yet/)).toBeNull()
+
+    vi.mocked(authedFetch).mockResolvedValueOnce(Response.json(payload))
+    fireEvent.click(screen.getByRole('button', { name: 'Download report' }))
+    await waitFor(() => expect(createObjectURL).toHaveBeenCalledTimes(1))
+    const html = await readBlob(createObjectURL.mock.calls[0][0])
+    expect(html).toContain('By math strand')
+    expect(html).toContain('Parent stance · 3-minute home check')
+    expect(html).toContain('Course activity · Last 7 days')
+    expect(html).toContain('Recent missed examples across Grade 4 topics')
+    expect(html).toContain('Compare 4/10 and 45/100')
+  })
 })

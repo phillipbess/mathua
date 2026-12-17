@@ -877,3 +877,151 @@ func TestGrade4DiagnosticRetentionWindowAndCoverage(t *testing.T) {
 		t.Fatalf("legacy export coverage mismatch: %+v", sumLeg.DiagnosticCoverage)
 	}
 }
+
+// TestGrade4STierInsightsExportAndStance verifies all 4 S-tier insight pillars:
+//   - Pillar 1: deterministic mistake examples + observed patterns + independent/guided
+//     misconception grouping on live owner export without leaking answer-key wording.
+//   - Pillar 2: course-wide 7-day movement (retained, demonstrated, active gaps).
+//   - Pillar 3: 6-strand course map totaling all 74 approved Grade 4 topics + blocked_by.
+//   - Pillar 4: dynamic ParentStance (home_check on stuck topic vs hands_off on single slip)
+//     and live summary attached directly to POST /api/admin/lantern/controls action=export.
+func TestGrade4STierInsightsExportAndStance(t *testing.T) {
+	t.Setenv("MATHUA_GRADE4", "1")
+	h, _ := durableFixture(t, true)
+	_, ownerTok, stuckU := createExplainabilityOwnerAndLearner(t, h, "stierowner1", "S-Tier Stuck")
+	_, _, freshU := createExplainabilityOwnerAndLearner(t, h, "stierowner2", "S-Tier Single Slip")
+
+	now := time.Now().UTC()
+	tenDaysAgo := now.Add(-10 * 24 * time.Hour)
+	twoHoursAgo := now.Add(-2 * time.Hour)
+
+	sess, err := h.db.CreateSession(stuckU.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, a := range []storage.AttemptEntry{
+		// Confirmed retained this week on arith.add.single (10d ago + today).
+		{SessionID: sess.ID, StudentID: stuckU.ID, ConceptID: "arith.add.single", Question: "What is 2 + 5?", Answer: "7", Expected: "7", Correct: true, ElapsedSeconds: 4, Source: "quiz", Timestamp: tenDaysAgo},
+		{SessionID: sess.ID, StudentID: stuckU.ID, ConceptID: "arith.add.single", Question: "What is 3 + 6?", Answer: "9", Expected: "9", Correct: true, ElapsedSeconds: 4, Source: "review", Timestamp: twoHoursAgo},
+		// Stuck on frac.ops.compare across 2 distinct hundredths misses (independent) + 1 practice miss (guided).
+		{SessionID: sess.ID, StudentID: stuckU.ID, ConceptID: "frac.ops.compare", Question: `Compare: \(\frac{4}{10} \_\_ \frac{45}{100}\) (enter <, = or >)`, Answer: "=", Expected: "<", Correct: false, ElapsedSeconds: 2.5, Source: "quiz", Timestamp: twoHoursAgo},
+		{SessionID: sess.ID, StudentID: stuckU.ID, ConceptID: "frac.ops.compare", Question: `Compare: \(\frac{3}{10} \_\_ \frac{30}{100}\) (enter <, = or >)`, Answer: "<", Expected: "=", Correct: false, ElapsedSeconds: 8, Source: "review", Timestamp: twoHoursAgo.Add(5 * time.Minute)},
+		{SessionID: sess.ID, StudentID: stuckU.ID, ConceptID: "frac.ops.compare", Question: `Compare: \(\frac{4}{10} \_\_ \frac{45}{100}\) (enter <, = or >)`, Answer: ">", Expected: "<", Correct: false, ElapsedSeconds: 9, Source: "practice", Timestamp: twoHoursAgo.Add(10 * time.Minute)},
+	} {
+		if _, err := h.db.RecordAttempt(a); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	code, _, raw := vcHTTP(t, h.mux, ownerTok, http.MethodPost, "/api/admin/lantern/controls",
+		fmt.Sprintf(`{"student_id":%q,"action":"export"}`, stuckU.ID))
+	if code != 200 {
+		t.Fatalf("export failed (%d): %s", code, raw)
+	}
+	for _, forbidden := range []string{"password", "student_id", "expected", "token", "session_id"} {
+		if strings.Contains(strings.ToLower(raw), forbidden) {
+			t.Fatalf("export JSON leaked forbidden keyword %q", forbidden)
+		}
+	}
+	var env exportPayloadEnvelope
+	if err := json.Unmarshal([]byte(raw), &env); err != nil {
+		t.Fatal(err)
+	}
+	// Pillar 3: 6 strands summing to all 74 Grade 4 concepts.
+	if len(env.Strands) != 6 {
+		t.Fatalf("expected 6 strands, got %d", len(env.Strands))
+	}
+	strandTotal := 0
+	for _, st := range env.Strands {
+		strandTotal += st.Total
+	}
+	if strandTotal != len(grade4ReviewedTopicOrder)+1 {
+		t.Fatalf("strand totals %d must equal all %d approved Grade 4 topics", strandTotal, len(grade4ReviewedTopicOrder)+1)
+	}
+	// Pillar 1: frac.ops.compare surfaces recent misses, rushed count and hundredths pattern without 1/2.
+	var cmpTopic *reviewedTopicSummary
+	for i := range env.Topics {
+		if env.Topics[i].ConceptID == "frac.ops.compare" {
+			cmpTopic = &env.Topics[i]
+			break
+		}
+	}
+	if cmpTopic == nil || cmpTopic.MissCount != 3 || cmpTopic.DistinctMissCount != 2 || cmpTopic.RushedMissCount != 1 {
+		t.Fatalf("unexpected frac.ops.compare miss enrichment: %+v", cmpTopic)
+	}
+	if len(cmpTopic.RecentMisses) != 3 || !strings.Contains(cmpTopic.ObservedPattern, "100") || strings.Contains(cmpTopic.ObservedPattern, "1/2") {
+		t.Fatalf("expected hundredths pattern without 1/2 and 3 recent misses, got %+v", cmpTopic)
+	}
+	// Pillar 2: course-wide 7-day movement captures retained + active gap.
+	if env.CourseWeekly == nil || env.CourseWeekly.Independent != 3 || env.CourseWeekly.Correct != 1 || env.CourseWeekly.ActiveTopics != 2 {
+		t.Fatalf("unexpected course_weekly: %+v", env.CourseWeekly)
+	}
+	if len(env.CourseWeekly.ConfirmedRetained) != 1 || len(env.CourseWeekly.NewOrUnresolvedNeeds) != 1 {
+		t.Fatalf("expected 1 confirmed retained and 1 active gap this week, got %+v", env.CourseWeekly)
+	}
+	// Pillar 4: dynamic home_check stance targeting frac.ops.compare + live export summary.
+	if env.Stance == nil || env.Stance.Mode != "home_check" || env.Stance.FocusConceptID != "frac.ops.compare" {
+		t.Fatalf("expected home_check stance on frac.ops.compare, got %+v", env.Stance)
+	}
+	if strings.Contains(strings.ToLower(env.Stance.Offline), "equal rows") {
+		t.Fatalf("stance offline prompt must be topic-aware, not hardcoded Lantern rows: %q", env.Stance.Offline)
+	}
+	for _, txt := range []string{env.Stance.Ask, env.Stance.Offline, cmpTopic.RecentMisses[0].Question} {
+		if strings.Contains(txt, "$") || strings.Contains(txt, `\frac`) {
+			t.Fatalf("parent plain text must not leak raw LaTeX: %q", txt)
+		}
+	}
+	if env.Summary == nil || len(env.Summary.RecurringMisconceptions) < 2 || len(env.Summary.Strands) != 6 || env.Summary.WeeklyDelta == nil {
+		t.Fatalf("expected live export summary with partitioned misconceptions, strands and weekly delta: %+v", env.Summary)
+	}
+	seenGroups := map[string]bool{}
+	for _, mg := range env.Summary.RecurringMisconceptions {
+		seenGroups[mg.SourceGroup] = true
+	}
+	if !seenGroups["independent"] || !seenGroups["guided"] {
+		t.Fatalf("expected recurring_misconceptions strictly partitioned into independent and guided, got %+v", env.Summary.RecurringMisconceptions)
+	}
+
+	// Single isolated miss learner must receive hands_off stance.
+	sess2, err := h.db.CreateSession(freshU.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.db.RecordAttempt(storage.AttemptEntry{
+		SessionID: sess2.ID, StudentID: freshU.ID, ConceptID: "frac.ops.compare",
+		Question: `Compare: \(\frac{4}{10} \_\_ \frac{45}{100}\) (enter <, = or >)`, Answer: "=", Expected: "<",
+		Correct: false, ElapsedSeconds: 7, Source: "quiz", Timestamp: twoHoursAgo,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	code2, _, raw2 := vcHTTP(t, h.mux, ownerTok, http.MethodPost, "/api/admin/lantern/evidence",
+		fmt.Sprintf(`{"student_id":%q}`, freshU.ID))
+	if code2 != 200 {
+		t.Fatalf("evidence fetch failed (%d): %s", code2, raw2)
+	}
+	var env2 exportPayloadEnvelope
+	if err := json.Unmarshal([]byte(raw2), &env2); err != nil {
+		t.Fatal(err)
+	}
+	if env2.Stance == nil || env2.Stance.Mode != "hands_off" || !strings.Contains(env2.Stance.Reason, "cannot confirm a pattern") {
+		t.Fatalf("single isolated miss must keep hands_off stance without overclaiming a pattern, got %+v", env2.Stance)
+	}
+
+	// Verify strand classification for edge concepts and escaped currency cleanup.
+	dag := h.app.eng.GetDAG()
+	for cid, wantStrand := range map[string]string{
+		"arith.word.comparison":      "Multiplication, division and factors",
+		"arith.ops.fact_families":    "Multiplication, division and factors",
+		"arith.ops.doubling_halving": "Multiplication, division and factors",
+		"arith.order_ops.basic":      "Multiplication, division and factors",
+		"arith.estimate.sum":         "Addition and subtraction",
+		"arith.word.multi_step":      "Measurement, data and patterns",
+	} {
+		if got := grade4StrandFor(dag, cid); got != wantStrand {
+			t.Fatalf("grade4StrandFor(%s) = %q, want %q", cid, got, wantStrand)
+		}
+	}
+	if got := cleanParentMathText(`Change from \$10.00 after spending \$4.25 is $\frac{23}{4}$ or $5.75$`); got != "Change from $10.00 after spending $4.25 is 23/4 or 5.75" {
+		t.Fatalf("cleanParentMathText corrupted currency or LaTeX: %q", got)
+	}
+}

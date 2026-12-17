@@ -61,9 +61,20 @@ export type Weekly = {
   offline: string
 }
 
+export type TopicMissExample = {
+  question: string
+  answer: string
+  source: string
+  date?: string
+  timestamp?: string
+  pattern?: string
+  rushed?: boolean
+}
+
 export type ReviewedTopic = {
   concept_id: string
   title: string
+  strand?: string
   status: 'untested' | 'placement' | 'practiced' | 'early_check' | 'mixed' | 'limited' | 'demonstrated' | 'retained' | 'needs_check'
   independent: number
   correct: number
@@ -73,6 +84,51 @@ export type ReviewedTopic = {
   placement: number
   date?: string
   timestamp?: string
+  miss_count?: number
+  distinct_miss_count?: number
+  observed_pattern?: string
+  recent_misses?: TopicMissExample[]
+  blocked_by?: string[]
+  next_review_due?: string
+  recall_state?: 'due' | 'soon' | 'steady'
+  placement_seeded?: boolean
+  is_provisional?: boolean
+  dont_know_count?: number
+  rushed_miss_count?: number
+  avg_response_sec?: number
+}
+
+export type StrandSummary = {
+  strand: string
+  total: number
+  retained: number
+  demonstrated: number
+  practiced: number
+  needs_attention: number
+  not_reached: number
+}
+
+export type CourseWeekly = {
+  window_start: string
+  as_of: string
+  independent: number
+  correct: number
+  active_topics: number
+  practice_items: number
+  confirmed_retained?: string[]
+  newly_demonstrated?: string[]
+  new_or_unresolved_needs?: string[]
+  practiced_needs_check?: string[]
+}
+
+export type ParentStance = {
+  mode: 'hands_off' | 'home_check'
+  headline: string
+  reason: string
+  focus_concept_id?: string
+  focus_title?: string
+  ask: string
+  offline: string
 }
 
 export type OwnerControls = {
@@ -85,6 +141,9 @@ export type EvidenceResponse = {
   decision?: Decision
   weekly?: Weekly
   topics?: ReviewedTopic[]
+  strands?: StrandSummary[]
+  course_weekly?: CourseWeekly
+  stance?: ParentStance
   controls?: OwnerControls
 }
 
@@ -185,14 +244,27 @@ export function overview(items: Dimension[], weekly: Weekly) {
 // Only allow one already displayed snapshot to leave the application. The
 // rolling window clock will move between reads. Any changed fact requires
 // reopening the report. The decision's pending question is private.
-export function sameSnapshot(items: Dimension[], weekly: Weekly, decision: Decision | null, fresh: EvidenceResponse, topics: ReviewedTopic[] = []) {
+export function sameSnapshot(
+  items: Dimension[],
+  weekly: Weekly,
+  decision: Decision | null,
+  fresh: EvidenceResponse,
+  topics: ReviewedTopic[] = [],
+  strands: StrandSummary[] = [],
+  courseWeekly: CourseWeekly | null = null,
+  stance: ParentStance | null = null,
+) {
   if (!fresh.controls || !completeHistory(fresh.dimensions, fresh.weekly)) return false
   const facts = (w: Weekly) => ({ ...w, window_start: undefined, as_of: undefined })
+  const cwFacts = (c?: CourseWeekly | null) => (c ? { ...c, window_start: undefined, as_of: undefined } : null)
   return JSON.stringify(items) === JSON.stringify(fresh.dimensions)
     && JSON.stringify(facts(weekly)) === JSON.stringify(facts(fresh.weekly))
     && (decision?.reason ?? '') === (fresh.decision?.reason ?? '')
     && Boolean(decision?.assisted) === Boolean(fresh.decision?.assisted)
     && JSON.stringify(topics) === JSON.stringify(fresh.topics ?? [])
+    && JSON.stringify(strands) === JSON.stringify(fresh.strands ?? [])
+    && JSON.stringify(cwFacts(courseWeekly)) === JSON.stringify(cwFacts(fresh.course_weekly))
+    && JSON.stringify(stance ?? null) === JSON.stringify(fresh.stance ?? null)
 }
 
 export function utcStamp(raw: string) {

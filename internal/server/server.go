@@ -5256,7 +5256,7 @@ func (s *Server) handleQuizAnswer(w http.ResponseWriter, r *http.Request) {
 				if attemptKey == "" {
 					attemptKey = fmt.Sprintf("%s|%d", sess.ID, len(sess.Attempts))
 				}
-				fbIncluded := strings.TrimSpace(feedback) != ""
+				fbIncluded := strings.TrimSpace(feedback) != "" || strings.TrimSpace(gr.Diagnosis) != "" || strings.TrimSpace(explanation) != ""
 				s.recordGrade4AttemptDiag(
 					studentID, "quiz", req.ConceptID, sess.ID, attemptKey, sess.LastProblem.Question,
 					res.AttemptRowID, beforeStatus, beforeDue, afterStatus, afterDue,

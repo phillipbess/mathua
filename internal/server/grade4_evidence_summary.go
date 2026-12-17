@@ -5,6 +5,9 @@ import (
 	"fmt"
 	"sort"
 	"time"
+
+	"github.com/chuma-beep/mathua/internal/concepts"
+	"github.com/chuma-beep/mathua/internal/storage"
 )
 
 // Grade4SummaryRef points back to an existing record inside the owner export
@@ -53,26 +56,44 @@ type Grade4DiagnosticCoverage struct {
 	RetainedSince                 string `json:"retained_since,omitempty"`
 }
 
+// Grade4MisconceptionGroup summarizes recurring deterministic diagnosis patterns
+// strictly partitioned by independent (quiz/review) vs guided (practice/diagnostic) source.
+type Grade4MisconceptionGroup struct {
+	ConceptID     string             `json:"concept_id"`
+	SourceGroup   string             `json:"source_group"` // "independent" or "guided"
+	Pattern       string             `json:"pattern"`
+	Count         int                `json:"count"`
+	DistinctItems int                `json:"distinct_items"`
+	Records       []Grade4SummaryRef `json:"records,omitempty"`
+}
+
 // Grade4ExportSummary is a read-only summary of strictly observable counts
 // derived solely from an existing owner JSON export payload. It never reads
 // database tables, scheduler internals or simulator private truth and never
 // infers causes or creates rankings or dashboards.
 type Grade4ExportSummary struct {
-	SchemaVersion             string                   `json:"schema_version"`
-	ExportedAt                string                   `json:"exported_at,omitempty"`
-	Coverage                  Grade4CoverageSummary    `json:"coverage"`
-	DiagnosticCoverage        Grade4DiagnosticCoverage `json:"diagnostic_coverage"`
-	MultipleErrorTopics       Grade4MetricCount        `json:"multiple_error_topics"`
-	UnresolvedOrPrereqSignals Grade4MetricCount        `json:"unresolved_or_prereq_signals"`
-	PracticeWhileMastered     Grade4MetricCount        `json:"practice_while_mastered"`
-	DelayedIndependentChecks  Grade4MetricCount        `json:"delayed_independent_checks"`
-	LegacyUnknownAttempts     int                      `json:"legacy_unknown_attempts"`
+	SchemaVersion             string                     `json:"schema_version"`
+	ExportedAt                string                     `json:"exported_at,omitempty"`
+	Coverage                  Grade4CoverageSummary      `json:"coverage"`
+	Strands                   []grade4StrandSummary      `json:"strands,omitempty"`
+	WeeklyDelta               *grade4CourseWeekly        `json:"weekly_delta,omitempty"`
+	DiagnosticCoverage        Grade4DiagnosticCoverage   `json:"diagnostic_coverage"`
+	MultipleErrorTopics       Grade4MetricCount          `json:"multiple_error_topics"`
+	RecurringMisconceptions   []Grade4MisconceptionGroup `json:"recurring_misconceptions,omitempty"`
+	UnresolvedOrPrereqSignals Grade4MetricCount          `json:"unresolved_or_prereq_signals"`
+	PracticeWhileMastered     Grade4MetricCount          `json:"practice_while_mastered"`
+	DelayedIndependentChecks  Grade4MetricCount          `json:"delayed_independent_checks"`
+	LegacyUnknownAttempts     int                        `json:"legacy_unknown_attempts"`
 }
 
 type exportPayloadEnvelope struct {
-	Weekly      *weeklyEvidence         `json:"weekly"`
-	Topics      []reviewedTopicSummary  `json:"topics"`
-	Diagnostics *familyDiagnosticBundle `json:"diagnostics"`
+	Weekly       *weeklyEvidence         `json:"weekly"`
+	Topics       []reviewedTopicSummary  `json:"topics"`
+	Strands      []grade4StrandSummary   `json:"strands,omitempty"`
+	CourseWeekly *grade4CourseWeekly     `json:"course_weekly,omitempty"`
+	Stance       *grade4ParentStance     `json:"stance,omitempty"`
+	Diagnostics  *familyDiagnosticBundle `json:"diagnostics"`
+	Summary      *Grade4ExportSummary    `json:"summary,omitempty"`
 }
 
 // SummarizeGrade4Export computes strictly observable read-only signal counts
@@ -85,7 +106,25 @@ func SummarizeGrade4Export(exportJSON []byte) (*Grade4ExportSummary, error) {
 	if env.Diagnostics == nil {
 		return nil, fmt.Errorf("owner export missing diagnostics bundle")
 	}
-	diag := env.Diagnostics
+	out := summarizeGrade4ExportData(env.Topics, env.Diagnostics, env.Strands, env.CourseWeekly, nil, nil, time.Time{})
+	if out != nil && len(out.RecurringMisconceptions) == 0 && env.Summary != nil && len(env.Summary.RecurringMisconceptions) > 0 {
+		out.RecurringMisconceptions = env.Summary.RecurringMisconceptions
+	}
+	return out, nil
+}
+
+func summarizeGrade4ExportData(
+	topics []reviewedTopicSummary,
+	diag *familyDiagnosticBundle,
+	strands []grade4StrandSummary,
+	courseWeekly *grade4CourseWeekly,
+	history []storage.AttemptEntry,
+	dag *concepts.DAG,
+	cutoff time.Time,
+) *Grade4ExportSummary {
+	if diag == nil {
+		return nil
+	}
 	totalAttempts := diag.TotalAttempts
 	linkedAttempts := diag.LinkedAttempts
 	outsideAttempts := diag.OutsideRetainedWindowAttempts
@@ -121,6 +160,8 @@ func SummarizeGrade4Export(exportJSON []byte) (*Grade4ExportSummary, error) {
 	out := &Grade4ExportSummary{
 		SchemaVersion:         diag.Meta.SchemaVersion,
 		ExportedAt:            diag.Meta.ExportedAt,
+		Strands:               strands,
+		WeeklyDelta:           courseWeekly,
 		LegacyUnknownAttempts: unknownAttempts,
 		DiagnosticCoverage: Grade4DiagnosticCoverage{
 			TotalAttempts:                 totalAttempts,
@@ -134,12 +175,12 @@ func SummarizeGrade4Export(exportJSON []byte) (*Grade4ExportSummary, error) {
 			RetainedSince:                 diag.Meta.RetainedSince,
 		},
 		Coverage: Grade4CoverageSummary{
-			Denominator: len(env.Topics),
+			Denominator: len(topics),
 		},
 	}
 
 	// 1. Coverage breakdown across reviewed topics from the export itself.
-	for _, t := range env.Topics {
+	for _, t := range topics {
 		switch t.Status {
 		case "untested":
 			out.Coverage.NotReached++
@@ -318,7 +359,7 @@ func SummarizeGrade4Export(exportJSON []byte) (*Grade4ExportSummary, error) {
 			})
 		}
 	}
-	for _, t := range env.Topics {
+	for _, t := range topics {
 		if (t.Status == "needs_check" || t.Status == "mixed") && !signalSeen[t.ConceptID] {
 			signalUniverse[t.ConceptID] = true
 			signalSeen[t.ConceptID] = true
@@ -332,7 +373,100 @@ func SummarizeGrade4Export(exportJSON []byte) (*Grade4ExportSummary, error) {
 	}
 	out.UnresolvedOrPrereqSignals.Denominator = len(signalUniverse)
 
+	// 4. Recurring deterministic misconception patterns strictly partitioned by
+	// independent (quiz/review) vs guided (practice/diagnostic) source.
+	if len(history) > 0 {
+		exportedCutoff := cutoff
+		hasCutoff := !cutoff.IsZero()
+		wholeSecondCutoff := false
+		if !hasCutoff && diag.Meta.ExportedAt != "" {
+			if parsed, err := time.Parse(time.RFC3339, diag.Meta.ExportedAt); err == nil {
+				exportedCutoff, hasCutoff, wholeSecondCutoff = parsed, true, true
+			}
+		}
+		type mKey struct {
+			cid   string
+			group string
+			pat   string
+		}
+		type mAgg struct {
+			items map[string]bool
+			refs  []Grade4SummaryRef
+			count int
+		}
+		aggs := make(map[mKey]*mAgg)
+		for _, a := range history {
+			if a.Correct {
+				continue
+			}
+			if hasCutoff {
+				if wholeSecondCutoff && a.Timestamp.Truncate(time.Second).After(exportedCutoff) {
+					continue
+				}
+				if !wholeSecondCutoff && a.Timestamp.After(exportedCutoff) {
+					continue
+				}
+			}
+			group := "guided"
+			if a.Source == "quiz" || a.Source == "review" {
+				group = "independent"
+			} else if a.Source != "practice" && a.Source != "diagnostic" {
+				continue
+			}
+			pat := grade4DiagnoseAttempt(dag, a)
+			if pat == "" {
+				continue
+			}
+			k := mKey{cid: a.ConceptID, group: group, pat: pat}
+			agg := aggs[k]
+			if agg == nil {
+				agg = &mAgg{items: make(map[string]bool)}
+				aggs[k] = agg
+			}
+			agg.count++
+			if ik := grade4TopicItemKey(a.Question); ik != "" {
+				agg.items[ik] = true
+			}
+			if len(agg.refs) < 5 {
+				ts := ""
+				if !a.Timestamp.IsZero() {
+					ts = a.Timestamp.UTC().Format(time.RFC3339)
+				}
+				agg.refs = append(agg.refs, Grade4SummaryRef{
+					ConceptID: a.ConceptID,
+					Source:    a.Source,
+					Timestamp: ts,
+					Detail:    group + "_diagnosis",
+				})
+			}
+		}
+		groups := make([]Grade4MisconceptionGroup, 0, len(aggs))
+		for k, agg := range aggs {
+			groups = append(groups, Grade4MisconceptionGroup{
+				ConceptID:     k.cid,
+				SourceGroup:   k.group,
+				Pattern:       k.pat,
+				Count:         agg.count,
+				DistinctItems: len(agg.items),
+				Records:       agg.refs,
+			})
+		}
+		sort.Slice(groups, func(i, j int) bool {
+			if groups[i].Count != groups[j].Count {
+				return groups[i].Count > groups[j].Count
+			}
+			if groups[i].ConceptID != groups[j].ConceptID {
+				return groups[i].ConceptID < groups[j].ConceptID
+			}
+			if groups[i].SourceGroup != groups[j].SourceGroup {
+				return groups[i].SourceGroup < groups[j].SourceGroup
+			}
+			return groups[i].Pattern < groups[j].Pattern
+		})
+		out.RecurringMisconceptions = groups
+	}
+
 	out.PracticeWhileMastered.Denominator = practiceAttempts
 	out.DelayedIndependentChecks.Denominator = indepAttempts
-	return out, nil
+	return out
 }

@@ -1184,6 +1184,14 @@ func g4ChoiceText(question, ans string) string {
 	return strings.ToLower(raw)
 }
 
+// Grade4Diagnose deterministically classifies a Grade 4 miss from the stored
+// concept, question, grading type, expected answer and learner submission.
+// Pure and read-only so parent reports and owner exports can derive mistake
+// patterns on demand without duplicating diagnosis strings in storage.
+func Grade4Diagnose(conceptID, question string, gradingType grader.GradingType, expected, answer string) string {
+	return grade4Diagnose(conceptID, question, gradingType, expected, answer)
+}
+
 // grade4Diagnose refines post-grading miss diagnosis when e.grade4 is enabled
 // so we never assert an unwarranted generic "counting error" on remainders.
 func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, expected, answer string) string {
@@ -1414,9 +1422,56 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 		if aDen <= 0 || bDen <= 0 {
 			return ""
 		}
+		gcd := func(x, y int64) int64 {
+			for y != 0 {
+				x, y = y, x%y
+			}
+			if x == 0 {
+				return 1
+			}
+			return x
+		}
+		lcmDen := (aDen / gcd(aDen, bDen)) * bDen
+		aScaled := aNum * (lcmDen / aDen)
+		bScaled := bNum * (lcmDen / bDen)
+		straddlesHalf := (aNum*2 < aDen && bNum*2 >= bDen) ||
+			(aNum*2 > aDen && bNum*2 <= bDen) ||
+			(bNum*2 < bDen && aNum*2 >= aDen) ||
+			(bNum*2 > bDen && aNum*2 <= aDen)
+		hundredthsHint := func(equal bool) string {
+			if aDen == 100 && bDen > 0 && 100%bDen == 0 {
+				bH := bNum * (100 / bDen)
+				if equal {
+					return fmt.Sprintf("%d/%d and %d/%d cover the exact same part of the same whole: rewriting %d/%d in hundredths gives %d/100, so %d/100 = %d/100 — they are equal (=).", aNum, aDen, bNum, bDen, bNum, bDen, bH, aNum, bH)
+				}
+				cmp := "less than"
+				if aNum > bH {
+					cmp = "greater than"
+				}
+				return fmt.Sprintf("Rewrite %d/%d in hundredths: %d/%d = %d/100, and %d/100 is %s %d/100.", bNum, bDen, bNum, bDen, bH, aNum, cmp, bH)
+			}
+			if bDen == 100 && aDen > 0 && 100%aDen == 0 {
+				aH := aNum * (100 / aDen)
+				if equal {
+					return fmt.Sprintf("%d/%d and %d/%d cover the exact same part of the same whole: rewriting %d/%d in hundredths gives %d/100, so %d/100 = %d/100 — they are equal (=).", aNum, aDen, bNum, bDen, aNum, aDen, aH, aH, bNum)
+				}
+				cmp := "less than"
+				if aH > bNum {
+					cmp = "greater than"
+				}
+				return fmt.Sprintf("Rewrite %d/%d in hundredths: %d/%d = %d/100, and %d/100 is %s %d/100.", aNum, aDen, aNum, aDen, aH, aH, cmp, bNum)
+			}
+			return ""
+		}
 		switch {
 		case aNum*bDen == bNum*aDen:
-			return fmt.Sprintf("%d/%d and %d/%d cover the exact same part of the same whole. Rewrite them with a common denominator or compare both to 1/2 — they are equal (=).", aNum, aDen, bNum, bDen)
+			if h := hundredthsHint(true); h != "" {
+				return h
+			}
+			if aNum*2 == aDen && bNum*2 == bDen {
+				return fmt.Sprintf("%d/%d and %d/%d both equal 1/2 of the same whole — they are equal (=).", aNum, aDen, bNum, bDen)
+			}
+			return fmt.Sprintf("%d/%d and %d/%d cover the exact same part of the same whole: rewriting both with denominator %d gives %d/%d = %d/%d — they are equal (=).", aNum, aDen, bNum, bDen, lcmDen, aScaled, lcmDen, bScaled, lcmDen)
 		case aNum == bNum && aDen != bDen:
 			pieceWord := "pieces"
 			if aNum == 1 {
@@ -1437,10 +1492,21 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 				rel = "equals 1 whole"
 			}
 			return fmt.Sprintf("Compare against 1 whole: %d/%d %s while %d/%d is less than 1 whole.", aNum, aDen, rel, bNum, bDen)
+		case aDen == 100 || bDen == 100:
+			if h := hundredthsHint(false); h != "" {
+				return h
+			}
+			return fmt.Sprintf("Rewrite %d/%d and %d/%d with a common denominator (%d/%d vs %d/%d) to compare them.", aNum, aDen, bNum, bDen, aScaled, lcmDen, bScaled, lcmDen)
 		case trimmedAns == "=":
-			return fmt.Sprintf("%d/%d and %d/%d are not equal on the same whole — rewrite them with a common denominator or compare both to 1/2.", aNum, aDen, bNum, bDen)
+			if straddlesHalf {
+				return fmt.Sprintf("%d/%d and %d/%d are not equal on the same whole — compare both to 1/2.", aNum, aDen, bNum, bDen)
+			}
+			return fmt.Sprintf("%d/%d and %d/%d are not equal on the same whole — rewrite both with denominator %d (%d/%d vs %d/%d) to compare.", aNum, aDen, bNum, bDen, lcmDen, aScaled, lcmDen, bScaled, lcmDen)
 		default:
-			return ""
+			if straddlesHalf {
+				return fmt.Sprintf("Compare both fractions to 1/2 on the same whole to order %d/%d and %d/%d.", aNum, aDen, bNum, bDen)
+			}
+			return fmt.Sprintf("Rewrite %d/%d and %d/%d with denominator %d (%d/%d vs %d/%d) to compare.", aNum, aDen, bNum, bDen, lcmDen, aScaled, lcmDen, bScaled, lcmDen)
 		}
 
 	case "arith.add.four_digit":

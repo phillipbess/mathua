@@ -16,8 +16,11 @@ import (
 )
 
 const (
-	grade4OwnerDiagKey       = "grade4_owner_diag"
-	grade4OwnerDiagMaxEvents = 200
+	grade4OwnerDiagKey = "grade4_owner_diag"
+	// Bounded ring window (600 events ~= 2-3 school weeks of starts + attempts)
+	// balances multi-week pilot provenance against compact per-answer JSON writes
+	// while durable graded attempts remain permanent in the attempts table.
+	grade4OwnerDiagMaxEvents = 600
 )
 
 var (

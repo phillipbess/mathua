@@ -6,8 +6,9 @@ import { authedFetch } from '../../../lib/auth'
 
 import {
   completeHistory, localDay, localStamp, overview, readableCopy, sameSnapshot,
-  type Decision, type Dimension, type DimensionKey, type EvidenceResponse,
-  type Example, type OwnerControls, type ReviewedTopic, type Weekly, type WeeklyRetention,
+  type CourseWeekly, type Decision, type Dimension, type DimensionKey, type EvidenceResponse,
+  type Example, type OwnerControls, type ParentStance, type ReviewedTopic, type StrandSummary,
+  type Weekly, type WeeklyRetention,
 } from '../../family/learningReport'
 
 type ControlAction = 'pause' | 'resume' | 'clear_placement' | 'export'
@@ -184,6 +185,9 @@ export default function LessonEvidence({ student, parentToken }: { student: stri
   const [decision, setDecision] = useState<Decision | null>(null)
   const [weekly, setWeekly] = useState<Weekly | null>(null)
   const [topics, setTopics] = useState<ReviewedTopic[]>([])
+  const [strands, setStrands] = useState<StrandSummary[]>([])
+  const [courseWeekly, setCourseWeekly] = useState<CourseWeekly | null>(null)
+  const [stance, setStance] = useState<ParentStance | null>(null)
   const [controls, setControls] = useState<OwnerControls | null>(null)
   const [initialPaused, setInitialPaused] = useState(false)
   const [pauseChanged, setPauseChanged] = useState(false)
@@ -206,6 +210,9 @@ export default function LessonEvidence({ student, parentToken }: { student: stri
     setDecision(null)
     setWeekly(null)
     setTopics([])
+    setStrands([])
+    setCourseWeekly(null)
+    setStance(null)
     setControls(null)
     setInitialPaused(false)
     setPauseChanged(false)
@@ -230,6 +237,9 @@ export default function LessonEvidence({ student, parentToken }: { student: stri
       setDecision(null)
       setWeekly(null)
       setTopics([])
+      setStrands([])
+      setCourseWeekly(null)
+      setStance(null)
       setControls(null)
       setInitialPaused(false)
       setPauseChanged(false)
@@ -273,6 +283,9 @@ export default function LessonEvidence({ student, parentToken }: { student: stri
       }
       setWeekly(parseWeekly(data.weekly))
       setTopics(Array.isArray(data.topics) ? data.topics : [])
+      setStrands(Array.isArray(data.strands) ? data.strands : [])
+      setCourseWeekly(data.course_weekly ?? null)
+      setStance(data.stance ?? null)
       const parsedControls = parseControls(data.controls)
       setControls(parsedControls)
       setInitialPaused(Boolean(parsedControls?.paused_until))
@@ -288,6 +301,9 @@ export default function LessonEvidence({ student, parentToken }: { student: stri
       setDecision(null)
       setWeekly(null)
       setTopics([])
+      setStrands([])
+      setCourseWeekly(null)
+      setStance(null)
       setControls(null)
       setInitialPaused(false)
       setPauseChanged(false)
@@ -340,7 +356,7 @@ export default function LessonEvidence({ student, parentToken }: { student: stri
 
       if (action === 'export') {
         const readable = format !== 'json'
-        if (readable && (!parentToken || !panel.current || !weekly || !sameSnapshot(items, weekly, decision, payload, topics))) {
+        if (readable && (!parentToken || !panel.current || !weekly || !sameSnapshot(items, weekly, decision, payload, topics, strands, courseWeekly, stance))) {
           setControlError('The report has changed. Close and reopen it before saving.')
           return
         }
@@ -418,8 +434,8 @@ export default function LessonEvidence({ student, parentToken }: { student: stri
       weeklyNext = 'Lessons, quizzes and reviews have resumed. Saved work stays intact; reopen lesson progress to refresh the next step.'
     }
   }
-  const weeklyAsk = weekly?.ask?.trim() ?? ''
-  const weeklyOffline = weekly?.offline?.trim() ?? ''
+  const weeklyAsk = (stance?.ask?.trim() || weekly?.ask?.trim() || '')
+  const weeklyOffline = (stance?.offline?.trim() || weekly?.offline?.trim() || '')
   const duplicateRecentExample = Boolean(weekly && sameExample(weekly.example, weekly.retention.latest))
   const showRecentExample = Boolean(weekly?.example && !duplicateRecentExample)
   const hasDelayedCheck = Boolean(weekly?.retention.latest && weekly.retention.latest.question.trim())
@@ -451,6 +467,18 @@ export default function LessonEvidence({ student, parentToken }: { student: stri
     && items?.every(item => item.attempts === 0 && item.helped === 0 && item.corrections === 0),
   )
   const hasOtherTopicActivity = topics.some(t => t.status !== 'untested')
+  const showStrandMap = strands.length > 0 && (hasOtherTopicActivity || !lanternUntouched)
+  const formatStrandLine = (s: StrandSummary) => {
+    const parts: string[] = []
+    if (s.retained > 0) parts.push(`${s.retained} retained`)
+    if (s.demonstrated > 0) parts.push(`${s.demonstrated} demonstrated`)
+    if (s.needs_attention > 0) parts.push(`${s.needs_attention} needs attention`)
+    if (s.practiced > 0) parts.push(`${s.practiced} in progress`)
+    if (s.not_reached > 0) parts.push(`${s.not_reached} not reached yet`)
+    return parts.length > 0 ? `${s.strand}: ${parts.join(' · ')}` : `${s.strand}: 0 topics`
+  }
+  const gapsWithDetails = courseGaps.filter(t => Boolean(t.observed_pattern || (t.blocked_by && t.blocked_by.length > 0)))
+  const gapsWithExamples = courseGaps.filter(t => (t.recent_misses?.length ?? 0) > 0)
   const formatDisplayDate = (raw?: string) => (raw ? (localDay(raw) || raw) : '')
   const latestDatedDay = (list: ReviewedTopic[]) => {
     let best = ''
@@ -541,6 +569,14 @@ export default function LessonEvidence({ student, parentToken }: { student: stri
                   <p data-report-text="">{reviewedTopicsWithChecks} reviewed Grade 4 {reviewedTopicsWithChecks === 1 ? 'topic has' : 'topics have'} independent checks on record.</p>
                 )}
               </div>
+              {showStrandMap && (
+                <div data-report-block="" data-testid="course-strand-map">
+                  <h3 data-report-text="h3">By math strand</h3>
+                  {strands.map(s => (
+                    <p key={s.strand} data-report-text="">{formatStrandLine(s)}</p>
+                  ))}
+                </div>
+              )}
               <div data-report-block="">
                 <h3 data-report-text="h3">Strengths across the course</h3>
                 {courseRetained.length > 0 && (
@@ -573,6 +609,18 @@ export default function LessonEvidence({ student, parentToken }: { student: stri
                   <>
                     <p data-report-text="">Needs attention: {formatTopicWithStatus(courseGaps)}.</p>
                     {latestGapDay && <p data-report-text="">Latest support check · {latestGapDay}.</p>}
+                    {gapsWithDetails.slice(0, 3).map(t => {
+                      const bits: string[] = []
+                      if (t.observed_pattern) {
+                        bits.push((t.distinct_miss_count ?? 0) >= 2
+                          ? `observed across ${t.distinct_miss_count} questions — ${t.observed_pattern}`
+                          : `latest miss note (one miss cannot confirm a pattern) — ${t.observed_pattern}`)
+                      }
+                      if (t.blocked_by && t.blocked_by.length > 0) {
+                        bits.push(`builds on ${t.blocked_by.join(', ')}`)
+                      }
+                      return <p key={t.concept_id} data-report-text="">{t.title}: {bits.join(' · ')}</p>
+                    })}
                   </>
                 )}
                 {courseEarly.length > 0 && (
@@ -609,20 +657,52 @@ export default function LessonEvidence({ student, parentToken }: { student: stri
                   </p>
                 )}
               </div>
-              <div data-report-block="">
-                <h3 data-report-text="h3">Two-digit multiplication (The Lantern Observatory) · Last 7 days</h3>
-                <p data-report-text="">{weekly.independent
-                  ? weekly.correct + ' of ' + weekly.independent + ' correct independently'
-                  : 'No independent checks in Two-digit multiplication during this period.'}</p>
-                {(weekly.independent > 0 || weeklyPracticeOnly) && <p data-report-text="">
-                  {weekly.helped} with a clue · {weekly.corrections} corrected
-                </p>}
-                {!lanternUntouched && weekly.retention.summary && weekly.retention.summary !== summary.priority && (
-                  <p data-report-text="">{weekly.retention.summary}</p>
-                )}
-              </div>
-              {weeklyAsk && !(lanternUntouched && hasOtherTopicActivity) && <div data-report-block="">
-                <h3 data-report-text="h3">Ask at home</h3>
+              {!controls?.paused_until && !pauseChanged && stance && (
+                <div data-report-block="" data-testid="parent-stance">
+                  <h3 data-report-text="h3">Parent stance · {stance.headline}</h3>
+                  <p data-report-text="">{stance.reason}</p>
+                </div>
+              )}
+              {courseWeekly && hasOtherTopicActivity && (
+                <div data-report-block="" data-testid="course-weekly-movement">
+                  <h3 data-report-text="h3">Course activity · Last 7 days</h3>
+                  <p data-report-text="">
+                    {courseWeekly.independent > 0
+                      ? `${courseWeekly.correct} of ${courseWeekly.independent} independent checks correct across ${courseWeekly.active_topics} active ${courseWeekly.active_topics === 1 ? 'topic' : 'topics'}${courseWeekly.practice_items > 0 ? ` · ${courseWeekly.practice_items} practice` : ''}.`
+                      : courseWeekly.practice_items > 0
+                        ? `${courseWeekly.practice_items} practice ${courseWeekly.practice_items === 1 ? 'item' : 'items'} across ${courseWeekly.active_topics} ${courseWeekly.active_topics === 1 ? 'topic' : 'topics'} · no independent checks in this period yet.`
+                        : 'No course activity in the last 7 days.'}
+                  </p>
+                  {courseWeekly.confirmed_retained && courseWeekly.confirmed_retained.length > 0 && (
+                    <p data-report-text="">Confirmed retained this week: {courseWeekly.confirmed_retained.join(', ')}.</p>
+                  )}
+                  {courseWeekly.newly_demonstrated && courseWeekly.newly_demonstrated.length > 0 && (
+                    <p data-report-text="">Newly demonstrated this week: {courseWeekly.newly_demonstrated.join(', ')}.</p>
+                  )}
+                  {courseWeekly.new_or_unresolved_needs && courseWeekly.new_or_unresolved_needs.length > 0 && (
+                    <p data-report-text="">Active gaps this week: {courseWeekly.new_or_unresolved_needs.join(', ')}.</p>
+                  )}
+                  {courseWeekly.practiced_needs_check && courseWeekly.practiced_needs_check.length > 0 && (
+                    <p data-report-text="">Practiced (needs independent check): {courseWeekly.practiced_needs_check.join(', ')}.</p>
+                  )}
+                </div>
+              )}
+              {!(courseWeekly && lanternUntouched && hasOtherTopicActivity) && (
+                <div data-report-block="">
+                  <h3 data-report-text="h3">Two-digit multiplication (The Lantern Observatory) · Last 7 days</h3>
+                  <p data-report-text="">{weekly.independent
+                    ? weekly.correct + ' of ' + weekly.independent + ' correct independently'
+                    : 'No independent checks in Two-digit multiplication during this period.'}</p>
+                  {(weekly.independent > 0 || weeklyPracticeOnly) && <p data-report-text="">
+                    {weekly.helped} with a clue · {weekly.corrections} corrected
+                  </p>}
+                  {!lanternUntouched && weekly.retention.summary && weekly.retention.summary !== summary.priority && (
+                    <p data-report-text="">{weekly.retention.summary}</p>
+                  )}
+                </div>
+              )}
+              {weeklyAsk && (Boolean(stance) || !(lanternUntouched && hasOtherTopicActivity)) && <div data-report-block="">
+                <h3 data-report-text="h3">Ask at home{stance?.focus_title ? ` · ${stance.focus_title}` : ''}</h3>
                 <p data-report-text="">{weeklyAsk}</p>
                 {weeklyOffline && <p data-report-text="">{weeklyOffline}</p>}
               </div>}
@@ -699,22 +779,49 @@ export default function LessonEvidence({ student, parentToken }: { student: stri
               )}
             </div>
           )}
+          {family && gapsWithExamples.length > 0 && (
+            <div data-report-block="" data-testid="topic-miss-examples" className="border-l-2 border-mathua-border pl-3 space-y-2 min-w-0 break-words">
+              <h2 data-report-text="h2">Recent missed examples across Grade 4 topics</h2>
+              {gapsWithExamples.slice(0, 4).map(t => (
+                <div key={t.concept_id} data-report-block="" className="space-y-1">
+                  <h3 data-report-text="h3" className="font-semibold">{t.title}</h3>
+                  {(t.recent_misses ?? []).map((m, idx) => (
+                    <div key={`${t.concept_id}-${idx}`} data-report-block="" className="space-y-0.5 pl-2">
+                      <blockquote data-report-text="blockquote">{m.question}</blockquote>
+                      <p data-report-text="">
+                        Response · {m.answer || '(blank)'} · {m.source === 'review' ? 'Review' : m.source === 'practice' ? 'Practice' : 'Quiz'}
+                        {(m.timestamp || m.date) ? ` · ${formatDisplayDate(m.timestamp ?? m.date)}` : ''}
+                        {m.rushed ? ' · Fast reply (< 4s)' : ''}
+                      </p>
+                      {m.pattern && <p data-report-text="">Coaching note · {m.pattern}</p>}
+                    </div>
+                  ))}
+                </div>
+              ))}
+            </div>
+          )}
           {family && topics.some(t => t.status !== 'untested') && (() => {
-            const areaFor = (cid: string): string => {
+            const areaFor = (t: ReviewedTopic): string => {
+              if (t.strand) return t.strand
+              const cid = t.concept_id
+              if (cid === 'arith.word.comparison' || cid === 'arith.ops.fact_families' || cid === 'arith.ops.doubling_halving' || cid === 'arith.order_ops.basic') {
+                return 'Multiplication, division and factors'
+              }
+              if (cid === 'arith.word.multi_step') return 'Measurement, data and patterns'
               if (cid.startsWith('geo.')) return 'Geometry'
               if (cid.startsWith('frac.') || cid.startsWith('arith.dec.')) return 'Fractions and decimals'
-              if (cid.startsWith('arith.place.') || cid.startsWith('arith.round.') || cid.startsWith('arith.compare.')) return 'Place value and rounding'
+              if (cid.startsWith('arith.place.') || cid.startsWith('arith.round.') || cid.startsWith('arith.compare.')) return 'Number and place value'
               if (cid.startsWith('arith.mult.') || cid.startsWith('arith.div.') || cid.startsWith('arith.factor.')) return 'Multiplication, division and factors'
-              if (cid.startsWith('arith.add.') || cid.startsWith('arith.sub.') || cid.startsWith('arith.estimate.') || cid.startsWith('arith.ops.')) return 'Addition, subtraction and strategies'
-              return 'Problem solving, measurement and patterns'
+              if (cid.startsWith('arith.add.') || cid.startsWith('arith.sub.') || cid.startsWith('arith.estimate.') || cid.startsWith('arith.ops.')) return 'Addition and subtraction'
+              return 'Measurement, data and patterns'
             }
             const areaOrder = [
-              'Addition, subtraction and strategies',
+              'Number and place value',
+              'Addition and subtraction',
               'Multiplication, division and factors',
-              'Place value and rounding',
               'Fractions and decimals',
-              'Problem solving, measurement and patterns',
               'Geometry',
+              'Measurement, data and patterns',
             ]
             const activeTopics = topics.filter(t => t.status !== 'untested')
             const untestedTopics = topics.filter(t => t.status === 'untested')
@@ -734,6 +841,17 @@ export default function LessonEvidence({ student, parentToken }: { student: stri
               } else if (t.placement > 0) {
                 details.push(`${t.placement} placement`)
               }
+              if (t.recall_state === 'due') {
+                details.push('review due now')
+              } else if (t.recall_state === 'soon' && t.next_review_due) {
+                details.push(`review soon · ${formatDisplayDate(t.next_review_due)}`)
+              }
+              if (t.blocked_by && t.blocked_by.length > 0 && t.status !== 'untested') {
+                details.push(`builds on ${t.blocked_by.join(', ')}`)
+              }
+              if ((t.dont_know_count ?? 0) > 0) {
+                details.push(`${t.dont_know_count} skipped ("I don't know")`)
+              }
               return (
                 <p key={t.concept_id} data-report-text="">
                   {t.title} · {topicStatusLabel[t.status]}
@@ -747,7 +865,7 @@ export default function LessonEvidence({ student, parentToken }: { student: stri
                 <h2 data-report-text="h2">Reviewed Grade 4 topics</h2>
                 <p data-report-text="">Placement checks are provisional. Practice guides instruction. Fresh independent answers on different problems establish demonstration; retention requires a fresh independent check at least a week later with no misses in between.</p>
                 {areaOrder.map(area => {
-                  const group = activeTopics.filter(t => areaFor(t.concept_id) === area)
+                  const group = activeTopics.filter(t => areaFor(t) === area)
                   if (group.length === 0) return null
                   return (
                     <div key={area} data-report-block="" className="space-y-1 pt-1">
@@ -769,6 +887,7 @@ export default function LessonEvidence({ student, parentToken }: { student: stri
               </div>
             )
           })()}
+          {(!family || !(lanternUntouched && hasOtherTopicActivity)) && <>
           {family && <div data-report-block="">
             <h2 data-report-text="h2">Two-digit multiplication (The Lantern Observatory) · Quiz evidence</h2>
             <p data-report-text="">Each skill shows the latest independent quiz answer and the counts for all quizzes in this lesson. Review results appear separately.</p>
@@ -797,6 +916,7 @@ export default function LessonEvidence({ student, parentToken }: { student: stri
               {first && item.question && <p data-report-text="">First response · {first}</p>}
             </div>
           })}
+          </>}
         </div>}
       </div>
       {controlNotice && <p role="status" aria-live="polite" className="report-no-print text-mathua-green">{controlNotice}</p>}

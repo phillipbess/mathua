@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/chuma-beep/mathua/internal/concepts"
 	"github.com/chuma-beep/mathua/internal/storage"
 )
 
@@ -84,6 +85,16 @@ func (s *Server) handleLanternControls(w http.ResponseWriter, r *http.Request) {
 		}
 		if diag, err := s.familyDiagnostics(req.ID, history, seen, rec, now); err == nil && diag != nil {
 			body["diagnostics"] = diag
+			topics, _ := body["topics"].([]reviewedTopicSummary)
+			strands, _ := body["strands"].([]grade4StrandSummary)
+			courseWeekly, _ := body["course_weekly"].(*grade4CourseWeekly)
+			var dag *concepts.DAG
+			if s.eng != nil {
+				dag = s.eng.GetDAG()
+			}
+			if sum := summarizeGrade4ExportData(topics, diag, strands, courseWeekly, history, dag, now); sum != nil {
+				body["summary"] = sum
+			}
 		}
 		// Export the learning record only. Account details, answer keys,
 		// learner identifiers and upcoming decision prompts never leave storage.

@@ -12,18 +12,41 @@ import (
 	"github.com/chuma-beep/mathua/internal/storage"
 )
 
+type topicMissExample struct {
+	Question  string `json:"question"`
+	Answer    string `json:"answer"`
+	Source    string `json:"source"`
+	Date      string `json:"date,omitempty"`
+	Timestamp string `json:"timestamp,omitempty"`
+	Pattern   string `json:"pattern,omitempty"`
+	Rushed    bool   `json:"rushed,omitempty"`
+}
+
 type reviewedTopicSummary struct {
-	ConceptID       string `json:"concept_id"`
-	Title           string `json:"title"`
-	Status          string `json:"status"`
-	Independent     int    `json:"independent"`
-	Correct         int    `json:"correct"`
-	RecentStreak    int    `json:"recent_streak,omitempty"`
-	SameDayRecovery bool   `json:"same_day_recovery,omitempty"`
-	Practice        int    `json:"practice"`
-	Placement       int    `json:"placement"`
-	Date            string `json:"date,omitempty"`
-	Timestamp       string `json:"timestamp,omitempty"`
+	ConceptID         string             `json:"concept_id"`
+	Title             string             `json:"title"`
+	Strand            string             `json:"strand,omitempty"`
+	Status            string             `json:"status"`
+	Independent       int                `json:"independent"`
+	Correct           int                `json:"correct"`
+	RecentStreak      int                `json:"recent_streak,omitempty"`
+	SameDayRecovery   bool               `json:"same_day_recovery,omitempty"`
+	Practice          int                `json:"practice"`
+	Placement         int                `json:"placement"`
+	Date              string             `json:"date,omitempty"`
+	Timestamp         string             `json:"timestamp,omitempty"`
+	MissCount         int                `json:"miss_count,omitempty"`
+	DistinctMissCount int                `json:"distinct_miss_count,omitempty"`
+	ObservedPattern   string             `json:"observed_pattern,omitempty"`
+	RecentMisses      []topicMissExample `json:"recent_misses,omitempty"`
+	BlockedBy         []string           `json:"blocked_by,omitempty"`
+	NextReviewDue     string             `json:"next_review_due,omitempty"`
+	RecallState       string             `json:"recall_state,omitempty"`
+	PlacementSeeded   bool               `json:"placement_seeded,omitempty"`
+	IsProvisional     bool               `json:"is_provisional,omitempty"`
+	DontKnowCount     int                `json:"dont_know_count,omitempty"`
+	RushedMissCount   int                `json:"rushed_miss_count,omitempty"`
+	AvgResponseSec    float64            `json:"avg_response_sec,omitempty"`
 }
 
 var grade4ReviewedTopicOrder = func() []struct {
@@ -79,16 +102,21 @@ func grade4IsBinaryChoiceItem(conceptID, question string) bool {
 }
 
 func grade4TopicCoverage(history []storage.AttemptEntry, now time.Time) []reviewedTopicSummary {
+	// Pre-bucket attempts once in O(N) instead of scanning history per topic.
+	byConcept := make(map[string][]storage.AttemptEntry, len(grade4ReviewedTopicOrder))
+	for i := range history {
+		a := history[i]
+		if a.Timestamp.After(now) {
+			continue
+		}
+		byConcept[a.ConceptID] = append(byConcept[a.ConceptID], a)
+	}
 	out := make([]reviewedTopicSummary, 0, len(grade4ReviewedTopicOrder))
 	for _, topic := range grade4ReviewedTopicOrder {
 		row := reviewedTopicSummary{ConceptID: topic.id, Title: topic.title, Status: "untested"}
 		var all []storage.AttemptEntry
 		var latestAny time.Time
-		for i := range history {
-			a := history[i]
-			if a.ConceptID != topic.id || a.Timestamp.After(now) {
-				continue
-			}
+		for _, a := range byConcept[topic.id] {
 			if (a.Source == "quiz" || a.Source == "review") && a.Correct && !engine.Grade4IndependentEvidenceQualifies(topic.id, a.Question) {
 				// Preserve stored history untouched, but do not credit a non-carrying
 				// contrast item as independent carrying evidence.

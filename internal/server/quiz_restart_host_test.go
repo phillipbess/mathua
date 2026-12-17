@@ -13,6 +13,10 @@ import (
 	"github.com/chuma-beep/mathua/internal/engine"
 	"github.com/chuma-beep/mathua/internal/generator"
 	"github.com/chuma-beep/mathua/internal/generator/arithmetic"
+	"github.com/chuma-beep/mathua/internal/generator/fractions"
+	"github.com/chuma-beep/mathua/internal/generator/geometry"
+	"github.com/chuma-beep/mathua/internal/generator/prealgebra"
+	"github.com/chuma-beep/mathua/internal/generator/statistics"
 	"github.com/chuma-beep/mathua/internal/lessons"
 	"github.com/chuma-beep/mathua/internal/mastery"
 	"github.com/chuma-beep/mathua/internal/planning"
@@ -39,6 +43,11 @@ func openHostWithLessons(t *testing.T, file string, full bool, loader *lessons.L
 	if full {
 		d, err = concepts.LoadDir("../../data/concepts")
 		arithmetic.Register(reg)
+		fractions.Register(reg)
+		geometry.Register(reg)
+		prealgebra.Register(reg)
+		statistics.Register(reg)
+		reg.SetGrade4(true)
 	} else {
 		d, err = concepts.Build([]concepts.Concept{{ID: productID, Label: "Multiplication", Domain: "arith", GradingType: "numeric", MasteryThreshold: concepts.MasteryThreshold{Streak: 3, AvgTimeSeconds: 60}}})
 		reg.Register(productID, &fixedProduct{})
