@@ -1513,7 +1513,7 @@ export async function getLessonState(conceptId: string): Promise<Grade4LessonSta
     if (!res.ok) return { authoritative: false, state: null }
     const data = (await res.json()) as { active?: boolean; state?: Grade4LessonState; client_seq?: number }
     const state = data.active && data.state ? data.state : null
-    const clientSeq = state?.client_seq ?? (typeof data.client_seq === 'number' ? data.client_seq : undefined)
+    const clientSeq = Math.max(state?.client_seq ?? 0, typeof data.client_seq === 'number' ? data.client_seq : 0) || undefined
     return { authoritative: true, state, clientSeq }
   } catch {
     return { authoritative: false, state: null }

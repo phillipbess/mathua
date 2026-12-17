@@ -35,25 +35,89 @@ type grade4LessonBookmarkState struct {
 	UpdatedAt       string                 `json:"updated_at,omitempty"`
 }
 
-func (s *Server) loadGrade4LessonRecord(id string) (*grade4LessonBookmarkState, error) {
+type grade4LessonStore struct {
+	ActiveConcept string                                `json:"active_concept,omitempty"`
+	MaxSeq        int64                                 `json:"max_seq,omitempty"`
+	Concepts      map[string]*grade4LessonBookmarkState `json:"concepts,omitempty"`
+}
+
+func isActiveGrade4Bookmark(st *grade4LessonBookmarkState) bool {
+	if st == nil || st.Cleared || st.ConceptID == "" || st.ConceptID == productConcept {
+		return false
+	}
+	hasPending := st.PendingQuestion != nil && strings.TrimSpace(st.PendingQuestion.Question) != ""
+	return st.KPIndex > 0 || st.Answered > 0 || hasPending
+}
+
+func (s *Server) loadGrade4LessonStore(id string) (*grade4LessonStore, error) {
 	raw, _, found, err := s.repo.GetServerSession(grade4LessonBookmark, id)
 	if err != nil || !found || strings.TrimSpace(raw) == "" {
-		return nil, err
+		return &grade4LessonStore{Concepts: map[string]*grade4LessonBookmarkState{}}, err
 	}
-	var st grade4LessonBookmarkState
-	if err := json.Unmarshal([]byte(raw), &st); err != nil {
-		return nil, nil
+	var store grade4LessonStore
+	if err := json.Unmarshal([]byte(raw), &store); err == nil && (len(store.Concepts) > 0 || store.ActiveConcept != "" || store.MaxSeq > 0) {
+		if store.Concepts == nil {
+			store.Concepts = map[string]*grade4LessonBookmarkState{}
+		}
+		return &store, nil
 	}
-	return &st, nil
+	// Backwards-compatible migration from legacy single-bookmark JSON row.
+	var legacy grade4LessonBookmarkState
+	if err := json.Unmarshal([]byte(raw), &legacy); err != nil || legacy.ConceptID == "" {
+		return &grade4LessonStore{Concepts: map[string]*grade4LessonBookmarkState{}}, nil
+	}
+	out := &grade4LessonStore{
+		MaxSeq:   legacy.ClientSeq,
+		Concepts: map[string]*grade4LessonBookmarkState{legacy.ConceptID: &legacy},
+	}
+	if isActiveGrade4Bookmark(&legacy) {
+		out.ActiveConcept = legacy.ConceptID
+	}
+	return out, nil
+}
+
+func (s *Server) saveGrade4LessonStore(id string, store *grade4LessonStore) error {
+	if store == nil || (store.ActiveConcept == "" && store.MaxSeq == 0 && len(store.Concepts) == 0) {
+		return s.repo.DeleteServerSession(grade4LessonBookmark, id)
+	}
+	// Keep the per-learner JSON row bounded even across long multi-month sessions.
+	for len(store.Concepts) > 24 {
+		victim := ""
+		var victimSeq int64 = -1
+		var victimUpdated string
+		for cid, rec := range store.Concepts {
+			if cid == store.ActiveConcept {
+				continue
+			}
+			seq := int64(0)
+			upd := ""
+			if rec != nil {
+				seq = rec.ClientSeq
+				upd = rec.UpdatedAt
+			}
+			if victim == "" || seq < victimSeq || (seq == victimSeq && upd < victimUpdated) {
+				victim, victimSeq, victimUpdated = cid, seq, upd
+			}
+		}
+		if victim == "" {
+			break
+		}
+		delete(store.Concepts, victim)
+	}
+	raw, err := json.Marshal(store)
+	if err != nil {
+		return err
+	}
+	return s.repo.UpsertServerSession(grade4LessonBookmark, id, string(raw), "")
 }
 
 func (s *Server) loadGrade4LessonState(id string) (*grade4LessonBookmarkState, error) {
-	st, err := s.loadGrade4LessonRecord(id)
-	if err != nil || st == nil || st.Cleared {
+	store, err := s.loadGrade4LessonStore(id)
+	if err != nil || store == nil || store.ActiveConcept == "" {
 		return nil, err
 	}
-	hasPending := st.PendingQuestion != nil && strings.TrimSpace(st.PendingQuestion.Question) != ""
-	if st.ConceptID == "" || st.ConceptID == productConcept || (st.KPIndex <= 0 && st.Answered <= 0 && !hasPending) {
+	st := store.Concepts[store.ActiveConcept]
+	if !isActiveGrade4Bookmark(st) {
 		return nil, nil
 	}
 	return st, nil
@@ -70,26 +134,35 @@ func (s *Server) handleGrade4LessonState(w http.ResponseWriter, r *http.Request)
 	defer s.grade4LessonMu.Unlock()
 	switch r.Method {
 	case http.MethodGet:
-		rec, err := s.loadGrade4LessonRecord(id)
+		store, err := s.loadGrade4LessonStore(id)
 		if err != nil {
 			writeError(w, "Could not load saved lesson position.", http.StatusInternalServerError)
 			return
 		}
 		wantConcept := strings.TrimSpace(r.URL.Query().Get("concept"))
-		if rec == nil || rec.Cleared {
+		var rec *grade4LessonBookmarkState
+		if wantConcept != "" {
+			rec = store.Concepts[wantConcept]
+		} else if store.ActiveConcept != "" {
+			rec = store.Concepts[store.ActiveConcept]
+		}
+		seqHint := store.MaxSeq
+		if rec != nil && rec.ClientSeq > seqHint {
+			seqHint = rec.ClientSeq
+		}
+		if !isActiveGrade4Bookmark(rec) {
 			resp := map[string]any{"active": false}
-			if rec != nil && rec.ClientSeq > 0 && (wantConcept == "" || rec.ConceptID == wantConcept) {
-				resp["client_seq"] = rec.ClientSeq
+			if seqHint > 0 {
+				resp["client_seq"] = seqHint
 			}
 			writeJSON(w, resp)
 			return
 		}
-		hasPending := rec.PendingQuestion != nil && strings.TrimSpace(rec.PendingQuestion.Question) != ""
-		if rec.ConceptID == "" || rec.ConceptID == productConcept || (rec.KPIndex <= 0 && rec.Answered <= 0 && !hasPending) || (wantConcept != "" && rec.ConceptID != wantConcept) {
-			writeJSON(w, map[string]any{"active": false})
-			return
+		resp := map[string]any{"active": true, "state": rec}
+		if seqHint > 0 {
+			resp["client_seq"] = seqHint
 		}
-		writeJSON(w, map[string]any{"active": true, "state": rec})
+		writeJSON(w, resp)
 	case http.MethodPost:
 		var req grade4LessonBookmarkState
 		if decodeJSON(w, r, &req) != nil {
@@ -137,12 +210,25 @@ func (s *Server) handleGrade4LessonState(w http.ResponseWriter, r *http.Request)
 			writeJSON(w, map[string]any{"saved": false})
 			return
 		}
-		prev, err := s.loadGrade4LessonRecord(id)
+		store, err := s.loadGrade4LessonStore(id)
 		if err != nil {
 			writeError(w, "Could not load saved lesson position.", http.StatusInternalServerError)
 			return
 		}
-		if prev != nil && prev.ConceptID == req.ConceptID {
+		prev := store.Concepts[req.ConceptID]
+		// Cross-lesson guard: a delayed save from another tab/lesson with a
+		// non-newer sequence cannot overwrite a newer active lesson or resurrect
+		// an abandoned lesson after a newer clear (even when ActiveConcept == "").
+		if store.ActiveConcept != req.ConceptID &&
+			req.ClientSeq > 0 && store.MaxSeq > 0 && req.ClientSeq <= store.MaxSeq {
+			resp := map[string]any{"saved": false, "stale": true}
+			if store.ActiveConcept != "" && store.Concepts[store.ActiveConcept] != nil {
+				resp["state"] = store.Concepts[store.ActiveConcept]
+			}
+			writeJSON(w, resp)
+			return
+		}
+		if prev != nil {
 			if prev.Cleared {
 				if req.ClientSeq > 0 && prev.ClientSeq > 0 && req.ClientSeq <= prev.ClientSeq {
 					writeJSON(w, map[string]any{"saved": false, "stale": true})
@@ -164,12 +250,15 @@ func (s *Server) handleGrade4LessonState(w http.ResponseWriter, r *http.Request)
 		}
 		req.Cleared = false
 		req.UpdatedAt = time.Now().UTC().Format(time.RFC3339)
-		raw, err := json.Marshal(req)
-		if err != nil {
-			writeError(w, "Could not encode lesson state.", http.StatusInternalServerError)
-			return
+		savedRec := req
+		store.Concepts[req.ConceptID] = &savedRec
+		if req.ClientSeq > store.MaxSeq {
+			store.MaxSeq = req.ClientSeq
 		}
-		if err := s.repo.UpsertServerSession(grade4LessonBookmark, id, string(raw), ""); err != nil {
+		if req.ClientSeq > 0 || store.MaxSeq == 0 || store.ActiveConcept == "" || store.ActiveConcept == req.ConceptID {
+			store.ActiveConcept = req.ConceptID
+		}
+		if err := s.saveGrade4LessonStore(id, store); err != nil {
 			writeError(w, "Could not save lesson state.", http.StatusInternalServerError)
 			return
 		}
@@ -182,37 +271,59 @@ func (s *Server) handleGrade4LessonState(w http.ResponseWriter, r *http.Request)
 				reqSeq = parsed
 			}
 		}
-		prev, _ := s.loadGrade4LessonRecord(id)
-		if wantConcept != "" && prev != nil && !prev.Cleared && prev.ConceptID != wantConcept {
-			writeJSON(w, map[string]any{"cleared": false})
+		store, err := s.loadGrade4LessonStore(id)
+		if err != nil {
+			writeError(w, "Could not load saved lesson position.", http.StatusInternalServerError)
 			return
 		}
 		tombConcept := wantConcept
-		if tombConcept == "" && prev != nil {
-			tombConcept = prev.ConceptID
+		if tombConcept == "" {
+			tombConcept = store.ActiveConcept
 		}
-		if reqSeq > 0 && prev != nil && !prev.Cleared && prev.ConceptID == tombConcept && reqSeq < prev.ClientSeq {
+		if tombConcept == "" {
+			if reqSeq == 0 && store.MaxSeq == 0 && len(store.Concepts) == 0 {
+				_ = s.repo.DeleteServerSession(grade4LessonBookmark, id)
+			}
+			writeJSON(w, map[string]any{"cleared": true})
+			return
+		}
+		prev := store.Concepts[tombConcept]
+		if wantConcept != "" && prev == nil {
+			if reqSeq == 0 {
+				if store.ActiveConcept != "" && store.ActiveConcept != wantConcept {
+					writeJSON(w, map[string]any{"cleared": false})
+					return
+				}
+			} else if wantConcept == productConcept || s.eng.GetDAG().Concept(wantConcept) == nil {
+				writeJSON(w, map[string]any{"cleared": false})
+				return
+			}
+		}
+		if reqSeq > 0 && prev != nil && !prev.Cleared && reqSeq < prev.ClientSeq {
 			writeJSON(w, map[string]any{"cleared": false, "stale": true})
 			return
 		}
 		tombSeq := reqSeq
-		if prev != nil && prev.ConceptID == tombConcept && prev.ClientSeq > tombSeq {
+		if prev != nil && prev.ClientSeq > tombSeq {
 			tombSeq = prev.ClientSeq
 		}
-		if tombSeq > 0 && tombConcept != "" {
-			tomb := grade4LessonBookmarkState{
+		if tombSeq > 0 {
+			store.Concepts[tombConcept] = &grade4LessonBookmarkState{
 				ConceptID: tombConcept,
 				ClientSeq: tombSeq,
 				Cleared:   true,
 				UpdatedAt: time.Now().UTC().Format(time.RFC3339),
 			}
-			if raw, merr := json.Marshal(tomb); merr == nil {
-				_ = s.repo.UpsertServerSession(grade4LessonBookmark, id, string(raw), "")
-				writeJSON(w, map[string]any{"cleared": true})
-				return
+			if tombSeq > store.MaxSeq {
+				store.MaxSeq = tombSeq
 			}
+		} else {
+			delete(store.Concepts, tombConcept)
 		}
-		_ = s.repo.DeleteServerSession(grade4LessonBookmark, id)
+		if store.ActiveConcept == tombConcept {
+			store.ActiveConcept = ""
+		}
+		_ = s.saveGrade4LessonStore(id, store)
 		writeJSON(w, map[string]any{"cleared": true})
 	default:
 		writeError(w, "method not allowed", http.StatusMethodNotAllowed)
@@ -366,20 +477,27 @@ func (s *Server) homeFor(id string, head *scheduler.Recommendation) (familyHome,
 				}
 			} else {
 				s.grade4LessonMu.Lock()
-				cur, curErr := s.loadGrade4LessonRecord(id)
-				if curErr == nil && cur != nil && !cur.Cleared && cur.ConceptID == st.ConceptID {
-					if cur.ClientSeq > 0 {
-						tomb := grade4LessonBookmarkState{
-							ConceptID: cur.ConceptID,
-							ClientSeq: cur.ClientSeq,
-							Cleared:   true,
-							UpdatedAt: time.Now().UTC().Format(time.RFC3339),
+				store, storeErr := s.loadGrade4LessonStore(id)
+				if storeErr == nil && store != nil {
+					cur := store.Concepts[st.ConceptID]
+					if cur != nil && !cur.Cleared {
+						if cur.ClientSeq > 0 {
+							store.Concepts[st.ConceptID] = &grade4LessonBookmarkState{
+								ConceptID: st.ConceptID,
+								ClientSeq: cur.ClientSeq,
+								Cleared:   true,
+								UpdatedAt: time.Now().UTC().Format(time.RFC3339),
+							}
+							if cur.ClientSeq > store.MaxSeq {
+								store.MaxSeq = cur.ClientSeq
+							}
+						} else {
+							delete(store.Concepts, st.ConceptID)
 						}
-						if raw, merr := json.Marshal(tomb); merr == nil {
-							_ = s.repo.UpsertServerSession(grade4LessonBookmark, id, string(raw), "")
+						if store.ActiveConcept == st.ConceptID {
+							store.ActiveConcept = ""
 						}
-					} else {
-						_ = s.repo.DeleteServerSession(grade4LessonBookmark, id)
+						_ = s.saveGrade4LessonStore(id, store)
 					}
 				}
 				s.grade4LessonMu.Unlock()

@@ -364,3 +364,115 @@ func TestGrade4LessonStateRejectsStaleOutOfOrderSave(t *testing.T) {
 		t.Fatalf("expected delayed seq 10 blocked by homeFor tombstone, got %v", resurrectMastered)
 	}
 }
+
+// TestGrade4LessonStateCrossLessonOrderingAndSwitch reproduces the two-tab
+// cross-lesson rollback (held Doubling/Halving draft 999 POST arriving after
+// Addition saved 2320 + 7865 with draft 7), verifies Addition and Home Resume
+// survive both equal-seq and older-seq arrivals and confirms deliberate switches.
+func TestGrade4LessonStateCrossLessonOrderingAndSwitch(t *testing.T) {
+	h, reboot := durableFixture(t, true)
+	a := h.profile(t, true)
+	seedLanternFacts(t, h.app, a.ID)
+	if err := h.db.UpsertProgress(&storage.ConceptProgress{
+		StudentID: a.ID, ConceptID: "arith.add.triple", Status: "MASTERED",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	decodeBody := func(raw string) map[string]any {
+		t.Helper()
+		var out map[string]any
+		if err := json.Unmarshal([]byte(raw), &out); err != nil {
+			t.Fatalf("unmarshal %q: %v", raw, err)
+		}
+		return out
+	}
+
+	// Tab 2 (Addition) saves 2320 + 7865 with draft "7" at seq 4.
+	addSaved := decodeBody(familyRequest(t, h, a, "POST", "/api/study/lesson-state",
+		`{"concept_id":"arith.add.four_digit","kp_index":0,"consecutive":0,"answered":0,"correct":0,"client_seq":4,"pending_question":{"question":"What is 2,320 + 7,865?","answer_hint":"Enter one whole number.","answer_input_mode":"numeric"},"draft":"7"}`, 200))
+	if !lanternBool(addSaved, "saved") {
+		t.Fatalf("expected Addition save to succeed, got %v", addSaved)
+	}
+
+	// Tab 1 (Doubling/Halving) delivers held older POST with draft "999" at equal seq 4 AND older seq 3.
+	for _, seq := range []int{4, 3} {
+		held := decodeBody(familyRequest(t, h, a, "POST", "/api/study/lesson-state",
+			fmt.Sprintf(`{"concept_id":"arith.ops.doubling_halving","kp_index":0,"consecutive":0,"answered":0,"correct":0,"client_seq":%d,"pending_question":{"question":"Double 25 to 50. What is half of 44?"},"draft":"999"}`, seq), 200))
+		if lanternBool(held, "saved") || !lanternBool(held, "stale") {
+			t.Fatalf("expected cross-lesson delayed POST seq=%d rejected as stale, got %v", seq, held)
+		}
+	}
+
+	// Refresh Addition after reboot: prompt 2,320 + 7,865 and draft "7" MUST survive, and Home Resume stays on Addition.
+	h = reboot()
+	addReload := decodeBody(familyRequest(t, h, a, "GET", "/api/study/lesson-state?concept=arith.add.four_digit", "", 200))
+	if !lanternBool(addReload, "active") {
+		t.Fatalf("expected Addition bookmark still active after held cross-lesson POST, got %v", addReload)
+	}
+	stAdd := lanternMapField(addReload, "state")
+	pqAdd := lanternMapField(stAdd, "pending_question")
+	if lanternString(pqAdd, "question") != "What is 2,320 + 7,865?" || lanternString(stAdd, "draft") != "7" {
+		t.Fatalf("Addition prompt/draft clobbered by cross-lesson POST: %v", stAdd)
+	}
+	viewAdd, _ := grade4Home(t, h, a)
+	if viewAdd.Resume != "study" || viewAdd.Href != "/learn?concept=arith.add.four_digit" {
+		t.Fatalf("expected Home Resume to stay on Addition, got %+v", viewAdd)
+	}
+
+	// Deliberate switch to Doubling/Halving: GET returns learner-wide client_seq=4 so Tab seeds 5.
+	dhGet := decodeBody(familyRequest(t, h, a, "GET", "/api/study/lesson-state?concept=arith.ops.doubling_halving", "", 200))
+	if int(dhGet["client_seq"].(float64)) != 4 {
+		t.Fatalf("expected learner-wide client_seq=4 on inactive cross-lesson GET, got %v", dhGet)
+	}
+	dhSwitch := decodeBody(familyRequest(t, h, a, "POST", "/api/study/lesson-state",
+		`{"concept_id":"arith.ops.doubling_halving","kp_index":0,"consecutive":0,"answered":0,"correct":0,"client_seq":5,"pending_question":{"question":"Double 45 to 90. What is half of 26?"},"draft":"13"}`, 200))
+	if !lanternBool(dhSwitch, "saved") {
+		t.Fatalf("expected deliberate switch to Doubling/Halving (seq 5) to succeed, got %v", dhSwitch)
+	}
+	// Home Resume switches to Doubling/Halving while Addition's own saved prompt/draft stays intact if revisited.
+	viewDH, _ := grade4Home(t, h, a)
+	if viewDH.Resume != "study" || viewDH.Href != "/learn?concept=arith.ops.doubling_halving" {
+		t.Fatalf("expected Home Resume to switch to Doubling/Halving, got %+v", viewDH)
+	}
+	addStillThere := decodeBody(familyRequest(t, h, a, "GET", "/api/study/lesson-state?concept=arith.add.four_digit", "", 200))
+	if !lanternBool(addStillThere, "active") || lanternString(lanternMapField(addStillThere, "state"), "draft") != "7" {
+		t.Fatalf("expected Addition per-concept bookmark preserved after switching to Doubling/Halving, got %v", addStillThere)
+	}
+	if int(addStillThere["client_seq"].(float64)) != 5 {
+		t.Fatalf("expected learner-wide client_seq=5 on active Addition GET, got %v", addStillThere)
+	}
+
+	// Completing Doubling/Halving (DELETE seq 6) clears ActiveConcept and bumps MaxSeq=6;
+	// a delayed older Addition POST (seq 4) must NOT resurrect Addition onto Home Resume.
+	familyRequest(t, h, a, "DELETE", "/api/study/lesson-state?concept=arith.ops.doubling_halving&client_seq=6", "", 200)
+	abandoned := decodeBody(familyRequest(t, h, a, "POST", "/api/study/lesson-state",
+		`{"concept_id":"arith.add.four_digit","kp_index":0,"consecutive":0,"answered":0,"correct":0,"client_seq":4,"pending_question":{"question":"What is 2,320 + 7,865?"},"draft":"7"}`, 200))
+	if lanternBool(abandoned, "saved") || !lanternBool(abandoned, "stale") {
+		t.Fatalf("expected delayed Addition seq 4 rejected after newer clear MaxSeq=6, got %v", abandoned)
+	}
+	viewCleared, _ := grade4Home(t, h, a)
+	if viewCleared.Resume == "study" {
+		t.Fatalf("expected Home Resume cleared after Doubling/Halving completion, got %+v", viewCleared)
+	}
+
+	// Sequenced DELETE on an unstored concept (arith.round.thousands, seq 9) while Addition is re-activated (seq 7)
+	// must record a tombstone blocking a delayed seq 8 pre-clear POST without disturbing Addition.
+	reAdd := decodeBody(familyRequest(t, h, a, "POST", "/api/study/lesson-state",
+		`{"concept_id":"arith.add.four_digit","kp_index":0,"consecutive":0,"answered":0,"correct":0,"client_seq":7,"pending_question":{"question":"What is 2,320 + 7,865?"},"draft":"70"}`, 200))
+	if !lanternBool(reAdd, "saved") {
+		t.Fatalf("expected deliberate return to Addition at seq 7 to succeed, got %v", reAdd)
+	}
+	tombOther := decodeBody(familyRequest(t, h, a, "DELETE", "/api/study/lesson-state?concept=arith.round.thousands&client_seq=9", "", 200))
+	if !lanternBool(tombOther, "cleared") {
+		t.Fatalf("expected sequenced DELETE for unstored valid concept to record tombstone, got %v", tombOther)
+	}
+	delayedRound := decodeBody(familyRequest(t, h, a, "POST", "/api/study/lesson-state",
+		`{"concept_id":"arith.round.thousands","kp_index":0,"consecutive":0,"answered":0,"correct":0,"client_seq":8,"pending_question":{"question":"Round 4,500 to nearest thousand."},"draft":"5000"}`, 200))
+	if lanternBool(delayedRound, "saved") || !lanternBool(delayedRound, "stale") {
+		t.Fatalf("expected delayed round seq 8 blocked by tombstone seq 9, got %v", delayedRound)
+	}
+	viewStillAdd, _ := grade4Home(t, h, a)
+	if viewStillAdd.Resume != "study" || viewStillAdd.Href != "/learn?concept=arith.add.four_digit" {
+		t.Fatalf("expected Addition Home Resume untouched by other-concept DELETE, got %+v", viewStillAdd)
+	}
+}

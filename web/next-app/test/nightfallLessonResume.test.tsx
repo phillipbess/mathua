@@ -180,6 +180,7 @@ describe('Nightfall LearnStepper resume and UX', () => {
     render(<LearnStepper conceptId="arith.add.four_digit" />)
     expect(await screen.findByRole('button', { name: 'Next →' })).toBeInTheDocument()
     await waitFor(() => expect(api.getLessonState).not.toHaveBeenCalled())
+    expect(localStorage.getItem('mathua_g4_lesson_seq:stu-1')).toBeNull()
   })
 
   it('keeps a newer draft edit (1 -> 10) over stale server draft text on immediate refresh', async () => {
@@ -350,5 +351,58 @@ describe('Nightfall LearnStepper resume and UX', () => {
     await Promise.resolve()
     await Promise.resolve()
     expect(localStorage.getItem('mathua_g4_lesson_state:stu-1:arith.add.four_digit')).toBeNull()
+  })
+
+  it('assigns strictly higher learner-wide client_seq when a second tab edits another lesson', async () => {
+    localStorage.setItem('mathua_g4_lesson_seq:stu-1', '4')
+    vi.mocked(api.getLessonState).mockResolvedValue({ authoritative: true, state: null, clientSeq: 4 })
+    vi.mocked(api.getLessonPractice).mockResolvedValue({
+      questions: [{ question: 'What is 2,320 + 7,865?', answer_hint: 'Enter one whole number.', answer_input_mode: 'numeric' }],
+    } as never)
+
+    render(<LearnStepper conceptId="arith.add.four_digit" />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Try it →' }))
+    const input = (await screen.findByLabelText('Your answer')) as HTMLInputElement
+    fireEvent.change(input, { target: { value: '7' } })
+
+    await waitFor(() =>
+      expect(api.saveLessonState).toHaveBeenCalledWith(expect.objectContaining({ draft: '7' })),
+    )
+    const calls = vi.mocked(api.saveLessonState).mock.calls
+    const draftCall = calls.find(([arg]) => arg.draft === '7')?.[0]
+    expect(draftCall?.client_seq).toBeGreaterThan(4)
+  })
+
+  it('seeds learner-wide client_seq from top-level server client_seq when switching back to an older active lesson', async () => {
+    vi.mocked(api.getLessonState).mockResolvedValue({
+      authoritative: true,
+      clientSeq: 20,
+      state: {
+        concept_id: 'arith.add.four_digit',
+        kp_index: 1,
+        consecutive: 0,
+        answered: 3,
+        correct: 2,
+        client_seq: 4,
+        pending_question: {
+          question: 'In 3,381 + 2,757, how many columns need a trade?',
+          answer_hint: 'Enter one whole number.',
+          answer_input_mode: 'numeric' as const,
+        },
+        draft: '2',
+      },
+    })
+    vi.mocked(api.getLessonPractice).mockResolvedValue({
+      questions: [{ question: 'In 3,493 + 2,028, how many columns need a trade?' }],
+    } as never)
+
+    render(<LearnStepper conceptId="arith.add.four_digit" />)
+    const input = (await screen.findByLabelText('Your answer')) as HTMLInputElement
+    fireEvent.change(input, { target: { value: '3' } })
+    await waitFor(() =>
+      expect(api.saveLessonState).toHaveBeenCalledWith(expect.objectContaining({ draft: '3' })),
+    )
+    const savedCall = vi.mocked(api.saveLessonState).mock.calls.find(([arg]) => arg.draft === '3')?.[0]
+    expect(savedCall?.client_seq).toBeGreaterThan(20)
   })
 })

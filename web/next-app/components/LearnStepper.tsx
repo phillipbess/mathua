@@ -97,6 +97,7 @@ function prereqStateFromStatus(status: string | undefined): string {
 const SHELF_TIMEOUT_MS = 8000
 
 const FAMILY_LESSON_STATE_PREFIX = 'mathua_g4_lesson_state:'
+const FAMILY_LESSON_SEQ_PREFIX = 'mathua_g4_lesson_seq:'
 
 function familyLessonOwner(): string {
   try {
@@ -110,6 +111,45 @@ function familyLessonOwner(): string {
 function localLessonKey(conceptId: string): string {
   const owner = familyLessonOwner()
   return owner ? `${FAMILY_LESSON_STATE_PREFIX}${owner}:${conceptId}` : ''
+}
+
+function localLessonSeqKey(): string {
+  const owner = familyLessonOwner()
+  return owner ? `${FAMILY_LESSON_SEQ_PREFIX}${owner}` : ''
+}
+
+function readSharedLessonSeq(): number {
+  const key = localLessonSeqKey()
+  if (!key) return 0
+  try {
+    const raw = localStorage.getItem(key)
+    const parsed = raw ? Number.parseInt(raw, 10) : 0
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : 0
+  } catch {
+    return 0
+  }
+}
+
+function syncSharedLessonSeq(minValue: number): number {
+  const next = Math.max(readSharedLessonSeq(), Number.isFinite(minValue) && minValue > 0 ? Math.floor(minValue) : 0)
+  const key = localLessonSeqKey()
+  if (key && next > 0) {
+    try {
+      localStorage.setItem(key, String(next))
+    } catch { /* storage unavailable */ }
+  }
+  return next
+}
+
+function nextSharedLessonSeq(localCurrent: number): number {
+  const next = Math.max(readSharedLessonSeq(), Number.isFinite(localCurrent) && localCurrent > 0 ? Math.floor(localCurrent) : 0) + 1
+  const key = localLessonSeqKey()
+  if (key) {
+    try {
+      localStorage.setItem(key, String(next))
+    } catch { /* storage unavailable */ }
+  }
+  return next
 }
 
 function sanitizePendingQuestion(q?: PracticeQuestion | null): PracticeQuestion | undefined {
@@ -379,12 +419,12 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
       if (!skipResume && isFamilyMode && conceptId !== 'arith.mult.double' && readyRes.state !== 'mastered') {
         const localBefore = readLocalLessonState(conceptId)
         const serverRes = await getLessonState(conceptId)
-        saveSeqRef.current = Math.max(
+        saveSeqRef.current = syncSharedLessonSeq(Math.max(
           saveSeqRef.current,
           localBefore?.client_seq ?? 0,
           serverRes.clientSeq ?? 0,
           serverRes.state?.client_seq ?? 0,
-        )
+        ))
         let candidate: Grade4LessonState | null = null
         if (serverRes.authoritative) {
           candidate = serverRes.state
@@ -436,7 +476,8 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
           }
           resumed = candidate
           if (needsCatchUpSync) {
-            const seq = ++saveSeqRef.current
+            const seq = nextSharedLessonSeq(saveSeqRef.current)
+            saveSeqRef.current = seq
             const synced = toServerLessonState({ ...candidate, client_seq: seq })
             writeLocalLessonState({ ...candidate, draft: candidate.draft ?? '', client_seq: seq }, true)
             void saveLessonState(synced).then(ok => {
@@ -484,7 +525,8 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
         setBuffer(remainingBuffer)
         const restoredDraft = savedPending ? (resumed.draft ?? '') : ''
         if (!savedPending) {
-          const seq = ++saveSeqRef.current
+          const seq = nextSharedLessonSeq(saveSeqRef.current)
+          saveSeqRef.current = seq
           const synced: Grade4LessonState = {
             concept_id: conceptId,
             kp_index: resumed.kp_index,
@@ -513,25 +555,31 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
   }, [conceptId, lanternWall])
 
   const clearPendingSaveTimer = useCallback(() => {
-    saveSeqRef.current += 1
+    if (process.env.MATHUA_GRADE4 === '1' && conceptId !== 'arith.mult.double') {
+      saveSeqRef.current = nextSharedLessonSeq(saveSeqRef.current)
+    } else {
+      saveSeqRef.current += 1
+    }
     if (saveTimerRef.current !== null) {
       clearTimeout(saveTimerRef.current)
       saveTimerRef.current = null
     }
     dirtyStateRef.current = null
-  }, [])
+  }, [conceptId])
 
   const persistLessonState = useCallback((state: Grade4LessonState, immediate: boolean) => {
     if (process.env.MATHUA_GRADE4 !== '1' || conceptId === 'arith.mult.double') return
     if (immediate) {
       clearPendingSaveTimer()
-      const seq = ++saveSeqRef.current
+      const seq = nextSharedLessonSeq(saveSeqRef.current)
+      saveSeqRef.current = seq
       const serverState = toServerLessonState({ ...state, client_seq: seq })
       writeLocalLessonState(serverState, false)
       void saveLessonState(serverState)
       return
     }
-    const seq = ++saveSeqRef.current
+    const seq = nextSharedLessonSeq(saveSeqRef.current)
+    saveSeqRef.current = seq
     const serverState = toServerLessonState({ ...state, client_seq: seq })
     writeLocalLessonState({ ...state, draft: typeof state.draft === 'string' ? state.draft.slice(0, 200) : '', client_seq: seq }, true)
     dirtyStateRef.current = serverState
