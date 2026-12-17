@@ -269,7 +269,7 @@ func grade4WholeNumberDataProblem(kp int) generator.Problem {
 		letters := [4]string{"A", "B", "C", "D"}
 		stem := fmt.Sprintf("A fourth-grade class is planning a survey about %s. Which survey question will collect %s data?",
 			sp.topic, sp.wantKind)
-		q := fmt.Sprintf("%s\n\nA) %s\nB) %s\nC) %s\nD) %s",
+		q := fmt.Sprintf("%s\n\nA) %s\n\nB) %s\n\nC) %s\n\nD) %s",
 			stem, shuffled[0], shuffled[1], shuffled[2], shuffled[3])
 		return generator.Problem{
 			Question:    q,

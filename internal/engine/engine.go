@@ -198,6 +198,11 @@ type AnswerResult struct {
 	// is not part of the normal AnswerResult payload; the server writes it raw
 	// so a replayed retry is byte-identical to the original response.
 	ResponseJSON string `json:"-"`
+	// AttemptRowID is the durable attempts.id row written by this submission
+	// (0 if nothing was written or on replay) and Replayed reports an idempotent
+	// replay so callers never log duplicate diagnostics or guess row identity.
+	AttemptRowID int64 `json:"-"`
+	Replayed     bool  `json:"-"`
 	// EvidenceScore is the authoritative mastery evidence score for this concept after
 	// this answer, 0..1, from internal/mastery.BuildEvidence.
 	//
@@ -1745,6 +1750,8 @@ func (e *Engine) SubmitAnswer(sessionID, studentID, attemptID, answer string, el
 		Difficulty:     difficultyOrNil(sessionFields.questionDifficulty),
 	}
 
+	var recordedAttemptRowID int64
+	var reviewReplayed bool
 	if sessionFields.isReview {
 		if store, ok := e.repo.(storage.ReviewSubmissionStore); ok {
 			after := reviewBefore
@@ -1774,6 +1781,8 @@ func (e *Engine) SubmitAnswer(sessionID, studentID, attemptID, answer string, el
 			if err != nil {
 				return nil, fmt.Errorf("commit review: %w", err)
 			}
+			recordedAttemptRowID = outcome.AttemptID
+			reviewReplayed = outcome.Replayed
 			if outcome.Replayed {
 				log.Printf("warning: review submission %s replayed without a second write", after.AttemptID)
 			} else {
@@ -1791,6 +1800,7 @@ func (e *Engine) SubmitAnswer(sessionID, studentID, attemptID, answer string, el
 			if err != nil {
 				return nil, fmt.Errorf("record attempt: %w", err)
 			}
+			recordedAttemptRowID = xpAttemptID
 			if eventStore, ok := e.repo.(storage.ReviewEventStore); ok {
 				after := reviewBefore
 				after.ReviewedAt = nowUTC()
@@ -1824,6 +1834,7 @@ func (e *Engine) SubmitAnswer(sessionID, studentID, attemptID, answer string, el
 		if err != nil {
 			return nil, fmt.Errorf("record attempt: %w", err)
 		}
+		recordedAttemptRowID = xpAttemptID
 		if xp != 0 {
 			if err := e.repo.AwardXP(studentID, xp, "study", fmt.Sprintf("attempt:%d", xpAttemptID)); err != nil {
 				log.Printf("warning: failed to add XP for student %s: %v", studentID, err)
@@ -1973,6 +1984,8 @@ func (e *Engine) SubmitAnswer(sessionID, studentID, attemptID, answer string, el
 		NewStatus:      newStatus,
 		EvidenceScore:  evidence.Score,
 		EvidenceBand:   mastery.EvidenceBand(evidence),
+		AttemptRowID:   recordedAttemptRowID,
+		Replayed:       reviewReplayed,
 		Explanation:    explanation,
 		Streak:         progress.Streak,
 		RequiredStreak: sessionFields.requiredStreak,
@@ -2391,6 +2404,7 @@ func (e *Engine) submitAnswerWithTask(studentID, conceptID, answer, expected str
 		NewStatus:      newStatus,
 		EvidenceScore:  evidence.Score,
 		EvidenceBand:   mastery.EvidenceBand(evidence),
+		AttemptRowID:   xpAttemptID,
 		Explanation:    explanation,
 		Streak:         progress.Streak,
 		RequiredStreak: requiredStreak,
@@ -2590,7 +2604,7 @@ func (e *Engine) commitStudyAnswer(studentID, conceptID, submissionID, answer st
 		return nil, err
 	}
 	if outcome.Replayed {
-		return &AnswerResult{ResponseJSON: outcome.ResponseJSON}, nil
+		return &AnswerResult{ResponseJSON: outcome.ResponseJSON, AttemptRowID: outcome.AttemptID, Replayed: true}, nil
 	}
 	// Publish the new KP state only after the answer row committed. On replay
 	// the stored winner already published it, so a stale retry must not overwrite
@@ -2627,6 +2641,7 @@ func (e *Engine) commitStudyAnswer(studentID, conceptID, submissionID, answer st
 	// credit allocation or remedial bookkeeping before it returns.
 
 	res.ResponseJSON = outcome.ResponseJSON
+	res.AttemptRowID = outcome.AttemptID
 	return res, nil
 }
 

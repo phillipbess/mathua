@@ -212,11 +212,12 @@ type diagnosticAttemptRow struct {
 	Difficulty       *float64 `json:"difficulty,omitempty"`
 	Explanation      string   `json:"explanation,omitempty"`
 	ItemRef          string   `json:"item_ref,omitempty"`
+	AttemptRef       string   `json:"attempt_ref,omitempty"`
 	EventID          string   `json:"event_id,omitempty"`
 	Provenance       string   `json:"provenance,omitempty"`
 	FirstVerdict     string   `json:"first_verdict,omitempty"`
-	FeedbackRendered string   `json:"feedback_rendered,omitempty"`
-	HelpRendered     string   `json:"help_rendered,omitempty"`
+	FeedbackIncluded string   `json:"feedback_included,omitempty"`
+	HelpStatus       string   `json:"help_status,omitempty"`
 }
 
 type diagnosticExposureRow struct {
@@ -253,7 +254,7 @@ func (s *Server) familyDiagnostics(id string, history []storage.AttemptEntry, se
 			ExportedAt:          now.UTC().Format(time.RFC3339),
 			ReviewedTopicsCount: len(grade4ReviewedTopicOrder),
 			BuildRevision:       grade4BuildRev,
-			ContentRevision:     grade4ContentRev,
+			ContentRevision:     s.grade4ContentRevision(),
 			RetentionLimit:      grade4OwnerDiagMaxEvents,
 		},
 		Progress: make([]diagnosticProgressRow, 0, len(progressMap)),
@@ -337,26 +338,14 @@ func (s *Server) familyDiagnostics(id string, history []storage.AttemptEntry, se
 	if len(diagEvents) > 0 {
 		bundle.Events = diagEvents
 	}
-	// Match recorded attempt_recorded events to saved attempt rows by concept,
-	// source, opaque item_ref and tight timestamp proximity so newer events can
-	// never be misattributed onto legacy or evicted attempts.
-	type matchKey struct{ conceptID, source, itemRef string }
-	type indexedEvent struct {
-		ev   grade4DiagEvent
-		ts   time.Time
-		used bool
-	}
-	evBuckets := make(map[matchKey][]*indexedEvent, len(diagEvents))
+	// Match recorded attempt_recorded events strictly by unambiguous durable
+	// AttemptRef (derived from attempts.id). Never match by nearest timestamp,
+	// answer value or FIFO order; unlinked rows stay explicitly "unknown".
+	evByAttemptRef := make(map[string]grade4DiagEvent, len(diagEvents))
 	for _, ev := range diagEvents {
-		if ev.EventType != "attempt_recorded" {
-			continue
+		if ev.EventType == "attempt_recorded" && ev.AttemptRef != "" {
+			evByAttemptRef[ev.AttemptRef] = ev
 		}
-		evTS, err := time.Parse(time.RFC3339, ev.Timestamp)
-		if err != nil {
-			continue
-		}
-		k := matchKey{conceptID: ev.ConceptID, source: ev.Source, itemRef: ev.ItemRef}
-		evBuckets[k] = append(evBuckets[k], &indexedEvent{ev: ev, ts: evTS})
 	}
 	for _, a := range filtered {
 		ts := ""
@@ -364,6 +353,7 @@ func (s *Server) familyDiagnostics(id string, history []storage.AttemptEntry, se
 			ts = a.Timestamp.UTC().Format(time.RFC3339)
 		}
 		itemRef := grade4ItemRef(id, a.ConceptID, a.Question)
+		attRef := grade4AttemptRef(id, a.ID)
 		row := diagnosticAttemptRow{
 			ConceptID:        a.ConceptID,
 			Source:           a.Source,
@@ -375,36 +365,22 @@ func (s *Server) familyDiagnostics(id string, history []storage.AttemptEntry, se
 			Difficulty:       a.Difficulty,
 			Explanation:      a.Explanation,
 			ItemRef:          itemRef,
+			AttemptRef:       attRef,
 			Provenance:       "unknown",
 			FirstVerdict:     "unknown",
-			FeedbackRendered: "unknown",
-			HelpRendered:     "unknown",
+			FeedbackIncluded: "unknown",
+			HelpStatus:       "unknown",
 		}
-		k := matchKey{conceptID: a.ConceptID, source: a.Source, itemRef: itemRef}
-		var best *indexedEvent
-		bestDelta := 31 * time.Second
-		if !a.Timestamp.IsZero() {
-			for _, cand := range evBuckets[k] {
-				if cand.used {
-					continue
-				}
-				d := a.Timestamp.UTC().Sub(cand.ts)
-				if d < 0 {
-					d = -d
-				}
-				if d <= 30*time.Second && d < bestDelta {
-					best = cand
-					bestDelta = d
-				}
+		if attRef != "" {
+			if ev, ok := evByAttemptRef[attRef]; ok && ev.ConceptID == a.ConceptID && ev.Source == a.Source {
+				row.EventID = ev.EventID
+				row.Provenance = "recorded"
+				row.FirstVerdict = ev.FirstVerdict
+				row.FeedbackIncluded = ev.FeedbackIncluded
+				row.HelpStatus = ev.HelpStatus
+			} else {
+				bundle.LegacyUnknownAttempts++
 			}
-		}
-		if best != nil {
-			best.used = true
-			row.EventID = best.ev.EventID
-			row.Provenance = "recorded"
-			row.FirstVerdict = best.ev.FirstVerdict
-			row.FeedbackRendered = best.ev.FeedbackRendered
-			row.HelpRendered = best.ev.HelpRendered
 		} else {
 			bundle.LegacyUnknownAttempts++
 		}

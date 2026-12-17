@@ -2485,12 +2485,12 @@ func (s *Server) handleLessonConcept(w http.ResponseWriter, r *http.Request) {
 	if studentID, _ := r.Context().Value(authStudentKey{}).(string); s.ownsStudentID(r, studentID) {
 		s.eng.SetStudyAnchorBatch(studentID, conceptID, qa)
 		if s.grade4 && len(problems) > 0 {
-			s.recordGrade4TaskStart(studentID, "practice", "practice", conceptID, "practice|"+conceptID, problems[0].Question, false)
+			s.recordGrade4TaskLifecycle(studentID, "practice_batch_served", "practice", "practice", conceptID, "practice|"+conceptID, problems[0].Question, false)
 		}
 	} else if sid := r.URL.Query().Get("student_id"); s.ownsStudentID(r, sid) {
 		s.eng.SetStudyAnchorBatch(sid, conceptID, qa)
 		if s.grade4 && len(problems) > 0 {
-			s.recordGrade4TaskStart(sid, "practice", "practice", conceptID, "practice|"+conceptID, problems[0].Question, false)
+			s.recordGrade4TaskLifecycle(sid, "practice_batch_served", "practice", "practice", conceptID, "practice|"+conceptID, problems[0].Question, false)
 		}
 	}
 	questions := make([]qInfo, len(problems))
@@ -3017,7 +3017,7 @@ func (s *Server) handleReviewsSession(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if s.grade4 && q != nil {
-		s.recordGrade4TaskStart(studentID, "review", "review", q.ConceptID, sess.ID, q.Question, false)
+		s.recordGrade4TaskLifecycle(studentID, "task_started", "review", "review", q.ConceptID, sess.ID, q.Question, false)
 	}
 	writeJSON(w, startSessionRes{StudentID: studentID, SessionID: sess.ID, Question: q})
 }
@@ -3086,16 +3086,16 @@ func (s *Server) handleReviewsAnswer(w http.ResponseWriter, r *http.Request) {
 		writeError(w, "failed to submit answer", 500)
 		return
 	}
-	if s.grade4 && reviewConceptID != "" {
+	if s.grade4 && reviewConceptID != "" && result != nil && !result.Replayed && result.AttemptRowID > 0 {
 		afterStatus, afterDue := beforeStatus, beforeDue
 		if ap, aerr := s.repo.GetProgress(studentID, reviewConceptID); aerr == nil {
 			afterStatus, afterDue = grade4ProgressSnapshot(ap)
 		}
-		fbRendered := result != nil && (strings.TrimSpace(result.Feedback) != "" || strings.TrimSpace(result.Diagnosis) != "" || strings.TrimSpace(result.Explanation) != "")
+		fbIncluded := strings.TrimSpace(result.Feedback) != "" || strings.TrimSpace(result.Diagnosis) != "" || strings.TrimSpace(result.Explanation) != ""
 		s.recordGrade4AttemptDiag(
 			studentID, "review", reviewConceptID, req.SessionID, req.AttemptID, reviewQuestionText,
-			beforeStatus, beforeDue, afterStatus, afterDue,
-			result != nil && result.Correct, result != nil && result.Ungraded, false, fbRendered, false,
+			result.AttemptRowID, beforeStatus, beforeDue, afterStatus, afterDue,
+			result.Correct, result.Ungraded, false, fbIncluded, "none",
 		)
 	}
 	if familyCheck {
@@ -3696,20 +3696,40 @@ func (s *Server) handleStudyAnswer(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if res.ResponseJSON != "" {
+		if s.grade4 && studentID != "" && !res.Replayed && res.AttemptRowID > 0 {
+			afterStatus, afterDue := beforeStatus, beforeDue
+			if ap, aerr := s.repo.GetProgress(studentID, req.ConceptID); aerr == nil {
+				afterStatus, afterDue = grade4ProgressSnapshot(ap)
+			}
+			fbIncluded := strings.TrimSpace(res.Feedback) != "" || strings.TrimSpace(res.Diagnosis) != "" || strings.TrimSpace(res.Explanation) != ""
+			helpStatus := "none"
+			if res.ScaffoldActive {
+				helpStatus = "scaffold_included"
+			}
+			s.recordGrade4AttemptDiag(
+				studentID, "practice", req.ConceptID, "practice|"+req.ConceptID, req.SubmissionID, req.Question,
+				res.AttemptRowID, beforeStatus, beforeDue, afterStatus, afterDue,
+				res.Correct, res.Ungraded, isStudyRetry, fbIncluded, helpStatus,
+			)
+		}
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte(res.ResponseJSON))
 		return
 	}
-	if s.grade4 && studentID != "" {
+	if s.grade4 && studentID != "" && !res.Replayed && res.AttemptRowID > 0 {
 		afterStatus, afterDue := beforeStatus, beforeDue
 		if ap, aerr := s.repo.GetProgress(studentID, req.ConceptID); aerr == nil {
 			afterStatus, afterDue = grade4ProgressSnapshot(ap)
 		}
-		fbRendered := strings.TrimSpace(res.Feedback) != "" || strings.TrimSpace(res.Diagnosis) != "" || strings.TrimSpace(res.Explanation) != ""
+		fbIncluded := strings.TrimSpace(res.Feedback) != "" || strings.TrimSpace(res.Diagnosis) != "" || strings.TrimSpace(res.Explanation) != ""
+		helpStatus := "none"
+		if res.ScaffoldActive {
+			helpStatus = "scaffold_included"
+		}
 		s.recordGrade4AttemptDiag(
 			studentID, "practice", req.ConceptID, "practice|"+req.ConceptID, req.SubmissionID, req.Question,
-			beforeStatus, beforeDue, afterStatus, afterDue,
-			res.Correct, res.Ungraded, isStudyRetry, fbRendered, res.ScaffoldActive,
+			res.AttemptRowID, beforeStatus, beforeDue, afterStatus, afterDue,
+			res.Correct, res.Ungraded, isStudyRetry, fbIncluded, helpStatus,
 		)
 	}
 	writeJSON(w, map[string]interface{}{
@@ -4982,7 +5002,7 @@ func (s *Server) handleQuizSession(w http.ResponseWriter, r *http.Request) {
 	s.quizCreated[sess.ID] = time.Now()
 	s.mu.Unlock()
 	if s.grade4 && studentID != "" && prob != nil {
-		s.recordGrade4TaskStart(studentID, "quiz", "quiz", cid, sess.ID, prob.Question, false)
+		s.recordGrade4TaskLifecycle(studentID, "task_started", "quiz", "quiz", cid, sess.ID, prob.Question, false)
 	}
 	s.writeQuizSessionStart(w, sess, studentID)
 }
@@ -5227,7 +5247,7 @@ func (s *Server) handleQuizAnswer(w http.ResponseWriter, r *http.Request) {
 			newStatus = string(res.NewStatus)
 			// Immediate remedial on a quiz miss.
 			remedial = res.Remedial
-			if s.grade4 {
+			if s.grade4 && !res.Replayed && res.AttemptRowID > 0 {
 				afterStatus, afterDue := beforeStatus, beforeDue
 				if ap, aerr := s.repo.GetProgress(studentID, req.ConceptID); aerr == nil {
 					afterStatus, afterDue = grade4ProgressSnapshot(ap)
@@ -5236,11 +5256,11 @@ func (s *Server) handleQuizAnswer(w http.ResponseWriter, r *http.Request) {
 				if attemptKey == "" {
 					attemptKey = fmt.Sprintf("%s|%d", sess.ID, len(sess.Attempts))
 				}
-				fbRendered := strings.TrimSpace(feedback) != ""
+				fbIncluded := strings.TrimSpace(feedback) != ""
 				s.recordGrade4AttemptDiag(
 					studentID, "quiz", req.ConceptID, sess.ID, attemptKey, sess.LastProblem.Question,
-					beforeStatus, beforeDue, afterStatus, afterDue,
-					gr.Correct, res.Ungraded, false, fbRendered, false,
+					res.AttemptRowID, beforeStatus, beforeDue, afterStatus, afterDue,
+					gr.Correct, res.Ungraded, false, fbIncluded, "none",
 				)
 			}
 		}

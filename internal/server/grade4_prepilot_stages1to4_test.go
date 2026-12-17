@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -83,6 +84,11 @@ func TestGrade4CompareEqualityReasoningAndWholeSizes(t *testing.T) {
 		if len(opts) != 4 {
 			t.Fatalf("expected 4 MC options in KP 2, got %d:\n%s", len(opts), p.Question)
 		}
+		for _, sep := range []string{"\n\nA) ", "\n\nB) ", "\n\nC) ", "\n\nD) "} {
+			if !strings.Contains(p.Question, sep) {
+				t.Fatalf("KP 2 MC prompt missing double-newline separator %q:\n%s", sep, p.Question)
+			}
+		}
 		switch p.Facts["kind"] {
 		case "compare_reason":
 			reasonCount++
@@ -122,6 +128,80 @@ func TestGrade4CompareEqualityReasoningAndWholeSizes(t *testing.T) {
 	if !sawReason36 {
 		t.Fatalf("expected uncued 3/6 = 5/10 reasoning prompt in KP 2")
 	}
+	// Regression for teacher Return #1 + adversarial lexical audit:
+	// 1) Neither the teacher cue nor ANY single word/punctuation token may uniquely
+	//    select the key across the bank (or be inverted into 0/24 keys).
+	// 2) vc2x2PureSolve must solve all 24/24 compare_reason items accurately.
+	teacherCueRe := regexp.MustCompile(`(?i)multiplying|both take|(?:equal|under|over)[^,\n]*/`)
+	wordRe := regexp.MustCompile(`[a-z]+`)
+	seenReasonStems := map[string]bool{}
+	cueUniqueKeyWins := 0
+	cueKeyHits := 0
+	keyTokHits := map[string]int{}
+	distTokHits := map[string]int{}
+	for i := 0; i < 800 && len(seenReasonStems) < 24; i++ {
+		p, err := reg.GenerateContext("frac.ops.compare", generator.GeneratorContext{
+			Difficulty: 0.6,
+			Seed:       int64(94000 + i),
+			KPOrdinal:  2,
+		})
+		if err != nil || p.Facts["kind"] != "compare_reason" {
+			continue
+		}
+		key := p.Facts["a_num"] + "/" + p.Facts["a_den"] + "|" + p.Facts["b_num"] + "/" + p.Facts["b_den"]
+		if seenReasonStems[key] {
+			continue
+		}
+		seenReasonStems[key] = true
+		solved, ok := vc2x2PureSolve("frac.ops.compare", p.Question)
+		if !ok || solved != p.Answer {
+			t.Fatalf("vc2x2PureSolve mismatch on compare_reason %s: got %q (ok=%v) want %q", key, solved, ok, p.Answer)
+		}
+		opts := generator.ChoiceOptions(p.Question)
+		var matched []string
+		for _, o := range opts {
+			if strings.Contains(o, ",") {
+				t.Fatalf("compare_reason option must not use key-only comma cue: %q", o)
+			}
+			isKey := o == p.Answer
+			if teacherCueRe.MatchString(o) {
+				matched = append(matched, o)
+				if isKey {
+					cueKeyHits++
+				}
+			}
+			uniqWords := map[string]bool{}
+			for _, w := range wordRe.FindAllString(strings.ToLower(o), -1) {
+				if len(w) >= 3 {
+					uniqWords[w] = true
+				}
+			}
+			for w := range uniqWords {
+				if isKey {
+					keyTokHits[w]++
+				} else {
+					distTokHits[w]++
+				}
+			}
+		}
+		if len(matched) == 1 && matched[0] == p.Answer {
+			cueUniqueKeyWins++
+		}
+	}
+	if len(seenReasonStems) != 24 {
+		t.Fatalf("expected all 24 compare_reason pairs, saw %d", len(seenReasonStems))
+	}
+	if cueUniqueKeyWins > 6 {
+		t.Fatalf("teacher wording shortcut uniquely selected key on %d/24 reason sets (want <= 6)", cueUniqueKeyWins)
+	}
+	if cueKeyHits < 6 {
+		t.Fatalf("vocabulary should be shared rather than inverted: teacher cue hit only %d/24 keys", cueKeyHits)
+	}
+	for w, kh := range keyTokHits {
+		if kh >= 3 && distTokHits[w] == 0 {
+			t.Fatalf("key-only lexical cue %q appears in %d/24 keys and 0/72 distractors", w, kh)
+		}
+	}
 	for _, want := range []string{"unknown", "a", "b", "equal"} {
 		if wholeOutcomes[want] < 15 {
 			t.Fatalf("under-represented whole_size outcome %q: %v", want, wholeOutcomes)
@@ -141,10 +221,10 @@ func TestGrade4CompareEqualityReasoningAndWholeSizes(t *testing.T) {
 	}
 	// Reject flawed reasoning carrying the right symbol (=).
 	qReason := "On the same whole, which statement gives a valid reason comparing \\(\\frac{3}{6}\\) and \\(\\frac{5}{10}\\)?\n\n" +
-		"A) 3/6 = 5/10 because both fractions equal 1/2 of the same whole\n" +
-		"B) 3/6 = 5/10 because adding 2 to 3 and 4 to 6 keeps fractions equal\n" +
-		"C) 3/6 > 5/10 because sixths are larger pieces than tenths\n" +
-		"D) 3/6 > 5/10 because 6 minus 3 is smaller than 10 minus 5"
+		"A) 3/6 = 5/10 because both fractions equal 1/2 of the same whole\n\n" +
+		"B) 3/6 = 5/10 because each fraction lies under 1/2 of the whole\n\n" +
+		"C) 3/6 > 5/10 because sixths are bigger pieces than tenths\n\n" +
+		"D) 3/6 > 5/10 because 3/6 is over 1/2 while 5/10 is below half"
 	if res := h.app.eng.GradeAnswerForQuestion("frac.ops.compare", qReason, "3/6 = 5/10 because both fractions equal 1/2 of the same whole", "B"); res.Correct {
 		t.Fatalf("must reject flawed reasoning even when symbol = matches: %+v", res)
 	}
@@ -256,6 +336,11 @@ func TestGrade4AreaAndWholeNumberDataNCAlignment(t *testing.T) {
 		if p.Facts["kind"] == "survey_numerical" || p.Facts["kind"] == "survey_categorical" {
 			if strings.Contains(strings.ToLower(p.Question), "how many") {
 				t.Fatalf("survey item must not use 'How many' cue:\n%s", p.Question)
+			}
+			for _, sep := range []string{"\n\nA) ", "\n\nB) ", "\n\nC) ", "\n\nD) "} {
+				if !strings.Contains(p.Question, sep) {
+					t.Fatalf("survey MC prompt missing double-newline separator %q:\n%s", sep, p.Question)
+				}
 			}
 		}
 	}

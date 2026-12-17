@@ -239,15 +239,23 @@ func TestGrade4Step1And2MixedReviewInterruptReconcileAndDiagnostics(t *testing.T
 		}
 	}
 
-	// Count resume task_started events: two reloads of the exact same pending turn must dedupe to 1!
+	// Count task_resumed events: two reloads of the exact same pending turn must dedupe to 1
+	// without overwriting the original task_started event!
+	startEventCount := 0
 	resumeEventCount := 0
 	for _, ev := range h.app.loadGrade4DiagEvents(u.ID) {
-		if ev.EventType == "task_started" && ev.Navigation == "resume" {
+		if ev.EventType == "task_started" {
+			startEventCount++
+		}
+		if ev.EventType == "task_resumed" {
 			resumeEventCount++
+			if ev.RecommendedKind != "" || ev.MatchedRecommendation != nil {
+				t.Fatalf("task_resumed must not invent a fresh recommendation: %+v", ev)
+			}
 		}
 	}
-	if resumeEventCount != 1 {
-		t.Fatalf("expected 1 deduped resume event across 2 reloads, got %d", resumeEventCount)
+	if startEventCount != 1 || resumeEventCount != 1 {
+		t.Fatalf("expected 1 preserved task_started and 1 deduped task_resumed across 2 reloads, got start=%d resume=%d", startEventCount, resumeEventCount)
 	}
 
 	// 3. Finish second item (pass fractions, miss geometry).
@@ -360,7 +368,7 @@ func TestGrade4Step1And2MixedReviewInterruptReconcileAndDiagnostics(t *testing.T
 	for _, rawEv := range events {
 		m, _ := rawEv.(map[string]any)
 		if m["event_type"] == "attempt_recorded" && m["concept_id"] == "geo.basic.points_lines" {
-			if m["before_status"] != "MASTERED" || m["first_verdict"] != "incorrect" || m["feedback_rendered"] != "rendered" {
+			if m["before_status"] != "MASTERED" || m["first_verdict"] != "incorrect" || m["feedback_included"] != "included" || m["attempt_ref"] == "" {
 				t.Fatalf("unexpected geometry miss attempt event: %v", m)
 			}
 			sawAttemptWithBeforeAfter = true
@@ -473,14 +481,14 @@ func TestGrade4Step3ReadOnlyExportSummariesThreeJourneys(t *testing.T) {
 	if sumReady.Coverage.Denominator != len(grade4ReviewedTopicOrder) {
 		t.Fatalf("ready coverage denominator=%d want %d", sumReady.Coverage.Denominator, len(grade4ReviewedTopicOrder))
 	}
-	if sumReady.Coverage.DelayedRetained < 1 || sumReady.DelayedChecks.Count < 1 {
+	if sumReady.Coverage.DelayedRetained < 1 || sumReady.DelayedIndependentChecks.Count < 1 {
 		t.Fatalf("ready journey expected delayed retained & delayed check, got %+v", sumReady)
 	}
-	if sumReady.RedundantWork.Count < 1 {
-		t.Fatalf("ready journey expected redundant practice detection while mastered, got %+v", sumReady.RedundantWork)
+	if sumReady.PracticeWhileMastered.Count < 1 {
+		t.Fatalf("ready journey expected practice_while_mastered signal, got %+v", sumReady.PracticeWhileMastered)
 	}
-	if sumReady.RepeatedMisconceptions.Count != 0 {
-		t.Fatalf("ready journey expected 0 repeated misconceptions, got %+v", sumReady.RepeatedMisconceptions)
+	if sumReady.MultipleErrorTopics.Count != 0 {
+		t.Fatalf("ready journey expected 0 multiple_error_topics, got %+v", sumReady.MultipleErrorTopics)
 	}
 
 	// --- Journey 2: Recovery learner (2 distinct misses on geo.basic.points_lines + delayed check on frac.ops.compare) ---
@@ -503,13 +511,13 @@ func TestGrade4Step3ReadOnlyExportSummariesThreeJourneys(t *testing.T) {
 	if err != nil {
 		t.Fatalf("SummarizeGrade4Export(recovery) failed: %v", err)
 	}
-	if sumRec.RepeatedMisconceptions.Count != 1 || len(sumRec.RepeatedMisconceptions.Records) != 2 {
-		t.Fatalf("recovery journey expected 1 repeated misconception with 2 supporting refs, got %+v", sumRec.RepeatedMisconceptions)
+	if sumRec.MultipleErrorTopics.Count != 1 || len(sumRec.MultipleErrorTopics.Records) != 2 {
+		t.Fatalf("recovery journey expected 1 multiple-error topic with 2 supporting refs, got %+v", sumRec.MultipleErrorTopics)
 	}
-	if sumRec.Stalls.Count < 1 {
-		t.Fatalf("recovery journey expected unresolved stall on geo.basic.points_lines, got %+v", sumRec.Stalls)
+	if sumRec.UnresolvedOrPrereqSignals.Count < 1 {
+		t.Fatalf("recovery journey expected unresolved signal on geo.basic.points_lines, got %+v", sumRec.UnresolvedOrPrereqSignals)
 	}
-	if sumRec.DelayedChecks.Count < 1 || sumRec.Coverage.DelayedRetained < 1 {
+	if sumRec.DelayedIndependentChecks.Count < 1 || sumRec.Coverage.DelayedRetained < 1 {
 		t.Fatalf("recovery journey expected delayed check on frac.ops.compare, got %+v", sumRec)
 	}
 
@@ -569,7 +577,7 @@ func TestGrade4Step3ReadOnlyExportSummariesThreeJourneys(t *testing.T) {
 	if err != nil {
 		t.Fatalf("SummarizeGrade4Export(stall) failed: %v", err)
 	}
-	if sumStall.DelayedChecks.Count < 1 || sumStall.Coverage.Denominator != len(grade4ReviewedTopicOrder) {
+	if sumStall.DelayedIndependentChecks.Count < 1 || sumStall.Coverage.Denominator != len(grade4ReviewedTopicOrder) {
 		t.Fatalf("stall journey summary unexpected: %+v", sumStall)
 	}
 	// Verify export summary never duplicates raw prompt text or answers.
@@ -594,39 +602,45 @@ func TestGrade4Step3ReadOnlyExportSummariesThreeJourneys(t *testing.T) {
 		}
 	}
 
-	// Blocker 3: timestamp-bounded matching prevents newer event from hijacking a 10-day-old legacy attempt.
-	legLearner := createGuest("Legacy Collide")
+	// Return 3 exact collision regression: missing-event attempt at t and recorded
+	// repeat at t+1s on the exact same concept/source/question must NEVER let t steal
+	// t+1s's event. Only exact durable AttemptRef links provenance="recorded".
+	legLearner := createGuest("Collision Check")
 	sLeg, err := h.db.CreateSession(legLearner.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
 	sameQ := "What is 3 + 4?"
+	t0 := now.Add(-2 * time.Second)
+	t1 := now.Add(-1 * time.Second)
 	if _, err := h.db.RecordAttempt(storage.AttemptEntry{
 		SessionID: sLeg.ID, StudentID: legLearner.ID, ConceptID: "arith.add.single",
-		Question: sameQ, Answer: "7", Correct: true, ElapsedSeconds: 4, Source: "practice", Timestamp: tenDaysAgo,
+		Question: sameQ, Answer: "7", Correct: true, ElapsedSeconds: 4, Source: "practice", Timestamp: t0,
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := h.db.RecordAttempt(storage.AttemptEntry{
+	row2ID, err := h.db.RecordAttempt(storage.AttemptEntry{
 		SessionID: sLeg.ID, StudentID: legLearner.ID, ConceptID: "arith.add.single",
-		Question: sameQ, Answer: "7", Correct: true, ElapsedSeconds: 4, Source: "practice", Timestamp: now,
-	}); err != nil {
+		Question: sameQ, Answer: "7", Correct: true, ElapsedSeconds: 4, Source: "practice", Timestamp: t1,
+	})
+	if err != nil {
 		t.Fatal(err)
 	}
-	h.app.recordGrade4AttemptDiag(legLearner.ID, "practice", "arith.add.single", sLeg.ID, "today-only", sameQ, "PRACTICING", "", "PRACTICING", "", true, false, false, true, false)
+	h.app.recordGrade4AttemptDiag(legLearner.ID, "practice", "arith.add.single", sLeg.ID, "repeat-t1", sameQ, row2ID, "PRACTICING", "", "PRACTICING", "", true, false, true, true, "none")
 	var legEnv exportPayloadEnvelope
 	if err := json.Unmarshal(exportJSON(legLearner.ID), &legEnv); err != nil {
 		t.Fatal(err)
 	}
 	if len(legEnv.Diagnostics.Attempts) != 2 {
-		t.Fatalf("expected 2 attempts for legacy collide learner, got %d", len(legEnv.Diagnostics.Attempts))
+		t.Fatalf("expected 2 attempts for t/t+1s collision learner, got %d", len(legEnv.Diagnostics.Attempts))
 	}
 	if legEnv.Diagnostics.Attempts[0].Provenance != "unknown" || legEnv.Diagnostics.Attempts[1].Provenance != "recorded" {
-		t.Fatalf("expected legacy attempt=unknown and today attempt=recorded, got %+v", legEnv.Diagnostics.Attempts)
+		t.Fatalf("missing-event attempt at t must remain unknown while t+1s repeat links via AttemptRef: %+v", legEnv.Diagnostics.Attempts)
 	}
 
-	// Blocker 4 & 5: remedial practice with BeforeStatus=PRACTICING despite historical MasteredAt
-	// must NOT be counted as RedundantWork, and Stalls.Count must never exceed Stalls.Denominator.
+	// Return 4 & 5: remedial practice with BeforeStatus=PRACTICING despite historical MasteredAt
+	// must NOT be flagged under PracticeWhileMastered, and UnresolvedOrPrereqSignals.Count must never exceed Denominator.
+	matchedTrue := true
 	edgeJSON, _ := json.Marshal(exportPayloadEnvelope{
 		Topics: []reviewedTopicSummary{
 			{ConceptID: "arith.sub.zeros", Title: "Subtracting across zeros", Status: "needs_check", Independent: 1, Correct: 0},
@@ -637,7 +651,7 @@ func TestGrade4Step3ReadOnlyExportSummariesThreeJourneys(t *testing.T) {
 				{ConceptID: "arith.sub.zeros", Status: "PRACTICING", MasteredAt: tenDaysAgo.Format(time.RFC3339)},
 			},
 			Events: []grade4DiagEvent{
-				{EventID: "ev_start_prereq", EventType: "task_started", ConceptID: "arith.sub.borrow", RecommendedWhy: "prerequisite", Timestamp: now.Format(time.RFC3339)},
+				{EventID: "ev_start_prereq", EventType: "practice_batch_served", ConceptID: "arith.sub.borrow", RecommendedWhy: "prerequisite", MatchedRecommendation: &matchedTrue, Timestamp: now.Format(time.RFC3339)},
 				{EventID: "ev_rem_prac", EventType: "attempt_recorded", ConceptID: "arith.sub.zeros", Source: "practice", BeforeStatus: "PRACTICING", AfterStatus: "PRACTICING", Timestamp: now.Format(time.RFC3339)},
 			},
 			Attempts: []diagnosticAttemptRow{
@@ -649,10 +663,10 @@ func TestGrade4Step3ReadOnlyExportSummariesThreeJourneys(t *testing.T) {
 	if err != nil {
 		t.Fatalf("SummarizeGrade4Export(edge) failed: %v", err)
 	}
-	if sumEdge.RedundantWork.Count != 0 {
-		t.Fatalf("remedial practice while BeforeStatus=PRACTICING must not be marked redundant, got %+v", sumEdge.RedundantWork)
+	if sumEdge.PracticeWhileMastered.Count != 0 {
+		t.Fatalf("remedial practice while BeforeStatus=PRACTICING must not be flagged, got %+v", sumEdge.PracticeWhileMastered)
 	}
-	if sumEdge.Stalls.Count > sumEdge.Stalls.Denominator || sumEdge.Stalls.Denominator == 0 {
-		t.Fatalf("Stalls Count (%d) must not exceed Denominator (%d)", sumEdge.Stalls.Count, sumEdge.Stalls.Denominator)
+	if sumEdge.UnresolvedOrPrereqSignals.Count > sumEdge.UnresolvedOrPrereqSignals.Denominator || sumEdge.UnresolvedOrPrereqSignals.Denominator == 0 {
+		t.Fatalf("UnresolvedOrPrereqSignals Count (%d) must not exceed Denominator (%d)", sumEdge.UnresolvedOrPrereqSignals.Count, sumEdge.UnresolvedOrPrereqSignals.Denominator)
 	}
 }

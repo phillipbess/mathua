@@ -28,7 +28,7 @@ func buildG4CompareMC(item g4CompareChoice) generator.Problem {
 		}
 	}
 	letters := [4]string{"A", "B", "C", "D"}
-	q := fmt.Sprintf("%s\n\nA) %s\nB) %s\nC) %s\nD) %s",
+	q := fmt.Sprintf("%s\n\nA) %s\n\nB) %s\n\nC) %s\n\nD) %s",
 		item.stem, shuffled[0], shuffled[1], shuffled[2], shuffled[3])
 	facts := map[string]string{"answer_letter": letters[correctIdx]}
 	for k, v := range item.facts {
@@ -61,76 +61,80 @@ type g4CompareReasonSpec struct {
 // symbol selection from supported mathematical justification.
 var g4CompareReasonPool = []g4CompareReasonSpec{
 	// 8 equal pairs (4 paired with >, 4 paired with <; including uncued 3/6 = 5/10).
+	// Every distractor is mathematically false (no valid repeated-addition or
+	// mediant scaling), no option uses commas and core vocabulary (both, each,
+	// 1/2, half, under, over, below, past, multiplying, cutting, splitting,
+	// equals) is shared across both keys and distractors.
 	{
 		// #1: correct strictly longest (c > b)
 		aNum: 3, aDen: 6, bNum: 5, bDen: 10, sym: "=",
 		correct:    "3/6 = 5/10 because both fractions equal 1/2 of the same whole",
-		badSameSym: "3/6 = 5/10 because 3 + 2 equals 5 and 6 + 4 equals 10",
-		wrong1:     "3/6 > 5/10 because sixths are larger pieces than tenths",
-		wrong2:     "3/6 > 5/10 because 6 minus 3 is less than 10 minus 5",
+		badSameSym: "3/6 = 5/10 because each fraction lies under 1/2 of the whole",
+		wrong1:     "3/6 > 5/10 because sixths are bigger pieces than tenths",
+		wrong2:     "3/6 > 5/10 because 3/6 is over 1/2 while 5/10 is below half",
 		expl:       "On the same whole, 3 is half of 6 and 5 is half of 10, so 3/6 = 1/2 = 5/10.",
 	},
 	{
 		// #2: correct middle, c > b
 		aNum: 4, aDen: 8, bNum: 5, bDen: 10, sym: "=",
-		correct:    "4/8 = 5/10 because both fractions equal 1/2 of the whole",
-		badSameSym: "4/8 = 5/10 because 4 + 1 equals 5 and 8 + 2 equals 10",
-		wrong1:     "4/8 < 5/10 because 5 and 10 are both larger than 4 and 8",
-		wrong2:     "4/8 < 5/10 because ten shaded tenths beat eight eighths",
+		correct:    "4/8 = 5/10 because each fraction equals half of the whole",
+		badSameSym: "4/8 = 5/10 because adding 1 on top and 2 below always works",
+		wrong1:     "4/8 < 5/10 because each part of 5/10 beats each part of 4/8",
+		wrong2:     "4/8 < 5/10 because 4/8 is below half and 5/10 is past half",
 		expl:       "On the same whole, 4 is half of 8 and 5 is half of 10, so 4/8 = 1/2 = 5/10.",
 	},
 	{
 		// #3: correct strictly longest (c > b)
 		aNum: 3, aDen: 6, bNum: 6, bDen: 12, sym: "=",
 		correct:    "3/6 = 6/12 because multiplying both 3 and 6 by 2 makes 6/12",
-		badSameSym: "3/6 = 6/12 because 6 minus 3 is half of 12 minus 6",
-		wrong1:     "3/6 < 6/12 because 6 and 12 are larger than 3 and 6",
-		wrong2:     "3/6 < 6/12 because twelve parts hold more than six",
+		badSameSym: "3/6 = 6/12 because cutting each sixth keeps part size equal",
+		wrong1:     "3/6 < 6/12 because multiplying by 2 doubles the shaded amount",
+		wrong2:     "3/6 < 6/12 because splitting into twelve parts adds more value",
 		expl:       "Cutting each sixth into 2 equal parts doubles both numerator and denominator: 3/6 = 6/12 (both equal 1/2).",
 	},
 	{
 		// #4: correct middle, c < b
 		aNum: 2, aDen: 3, bNum: 8, bDen: 12, sym: "=",
-		correct:    "2/3 = 8/12 because multiplying 2 and 3 by 4 gives 8/12",
-		badSameSym: "2/3 = 8/12 because adding 6 to 2 and 9 to 3 keeps value equal",
-		wrong1:     "2/3 < 8/12 because 8 and 12 are larger than 2 and 3",
-		wrong2:     "2/3 < 8/12 because eight shaded parts beat two parts",
+		correct:    "2/3 = 8/12 because splitting each third into 4 equal parts makes 8/12",
+		badSameSym: "2/3 = 8/12 because adding 6 to both 2 and 3 keeps value equal",
+		wrong1:     "2/3 < 8/12 because multiplying by 4 makes a fraction 4 times bigger",
+		wrong2:     "2/3 < 8/12 because splitting into twelfths makes each part larger",
 		expl:       "Splitting each third into 4 equal pieces gives 4 times as many parts: (2 x 4)/(3 x 4) = 8/12.",
 	},
 	{
 		// #5: correct strictly shortest (c < b)
 		aNum: 3, aDen: 4, bNum: 9, bDen: 12, sym: "=",
-		correct:    "3/4 = 9/12 because multiplying 3 and 4 by 3 gives 9/12",
-		badSameSym: "3/4 = 9/12 because adding 6 to 3 and 8 to 4 keeps value equal",
-		wrong1:     "3/4 > 9/12 because fourths are larger pieces than twelfths",
-		wrong2:     "3/4 > 9/12 because 3/4 is only 1 piece away from 1 whole",
+		correct:    "3/4 = 9/12 because multiplying 3 and 4 by 3 makes 9/12",
+		badSameSym: "3/4 = 9/12 because each fraction sits 1 piece under 1 whole",
+		wrong1:     "3/4 > 9/12 because cutting into twelfths shrinks the total amount",
+		wrong2:     "3/4 > 9/12 because fourths are larger pieces than twelfths",
 		expl:       "Splitting each fourth into 3 equal pieces gives (3 x 3)/(4 x 3) = 9/12 on the same whole.",
 	},
 	{
 		// #6: correct middle, c > b
 		aNum: 2, aDen: 5, bNum: 4, bDen: 10, sym: "=",
-		correct:    "2/5 = 4/10 because multiplying 2 and 5 by 2 gives 4/10",
-		badSameSym: "2/5 = 4/10 because both numerators are even numbers",
-		wrong1:     "2/5 < 4/10 because 4 and 10 are both larger than 2 and 5",
-		wrong2:     "2/5 < 4/10 because tenths have more total parts than fifths",
+		correct:    "2/5 = 4/10 because cutting each fifth into 2 equal parts makes 4/10",
+		badSameSym: "2/5 = 4/10 because multiplying only the top keeps the value equal",
+		wrong1:     "2/5 < 4/10 because 4/10 is past half while 2/5 is below half",
+		wrong2:     "2/5 < 4/10 because cutting into tenths makes the whole amount double",
 		expl:       "Cutting each fifth in half doubles both numerator and denominator: (2 x 2)/(5 x 2) = 4/10.",
 	},
 	{
 		// #7: correct middle, c < b
 		aNum: 3, aDen: 5, bNum: 6, bDen: 10, sym: "=",
-		correct:    "3/5 = 6/10 because multiplying 3 and 5 by 2 gives 6/10",
-		badSameSym: "3/5 = 6/10 because adding 3 to 3 and 5 to 5 keeps value equal",
-		wrong1:     "3/5 > 6/10 because fifths are bigger than tenths",
-		wrong2:     "3/5 > 6/10 because 3/5 has fewer unshaded parts than 6/10",
+		correct:    "3/5 = 6/10 because splitting each fifth into 2 equal parts gives 6/10",
+		badSameSym: "3/5 = 6/10 because both fractions leave 3 pieces unshaded in 1 whole",
+		wrong1:     "3/5 > 6/10 because 3/5 is above half while 6/10 is below half",
+		wrong2:     "3/5 > 6/10 because cutting each fifth into tenths loses shaded area",
 		expl:       "Splitting each fifth into 2 equal parts gives (3 x 2)/(5 x 2) = 6/10 on the same whole.",
 	},
 	{
 		// #8: correct strictly shortest (c < b)
 		aNum: 3, aDen: 4, bNum: 6, bDen: 8, sym: "=",
-		correct:    "3/4 = 6/8 because multiplying 3 and 4 by 2 gives 6/8",
-		badSameSym: "3/4 = 6/8 because adding 3 to 3 and 4 to 4 keeps value equal",
-		wrong1:     "3/4 > 6/8 because fourths are larger pieces than eighths",
-		wrong2:     "3/4 > 6/8 because 3/4 needs only 1 piece to make 1 whole",
+		correct:    "3/4 = 6/8 because multiplying 3 and 4 by 2 makes 6/8",
+		badSameSym: "3/4 = 6/8 because both denominators are multiples of 4",
+		wrong1:     "3/4 > 6/8 because splitting fourths into eighths lowers the value",
+		wrong2:     "3/4 > 6/8 because 3/4 equals 6/8 plus two extra eighths",
 		expl:       "Cutting each fourth in half gives twice as many pieces: (3 x 2)/(4 x 2) = 6/8.",
 	},
 
@@ -140,26 +144,26 @@ var g4CompareReasonPool = []g4CompareReasonSpec{
 		aNum: 3, aDen: 8, bNum: 2, bDen: 3, sym: "<",
 		correct:    "3/8 < 2/3 because 3/8 is under 1/2 and 2/3 is over 1/2",
 		badSameSym: "3/8 < 2/3 because 3 + 2 is less than 8 + 3",
-		wrong1:     "3/8 > 2/3 because 3 and 8 are bigger than 2 and 3",
-		wrong2:     "3/8 > 2/3 because eight parts beat three parts",
+		wrong1:     "3/8 > 2/3 because 3/8 is over 1/2 and 2/3 is under 1/2",
+		wrong2:     "3/8 > 2/3 because each eighth beats each third",
 		expl:       "Use 1/2 as a benchmark: 3/8 < 4/8 = 1/2 while 2/3 = 4/6 > 3/6 = 1/2, so 3/8 < 2/3.",
 	},
 	{
 		// #10: correct middle, c > b
 		aNum: 2, aDen: 5, bNum: 5, bDen: 8, sym: "<",
-		correct:    "2/5 < 5/8 because 2/5 is under 1/2 and 5/8 is over 1/2",
-		badSameSym: "2/5 < 5/8 because 2 + 5 is less than 5 + 8",
-		wrong1:     "2/5 = 5/8 because adding 3 to both 2 and 5 gives 5/8",
-		wrong2:     "2/5 = 5/8 because both fractions sit 3 parts from 1 whole",
+		correct:    "2/5 < 5/8 because 2/5 is below half and 5/8 is past half",
+		badSameSym: "2/5 < 5/8 because 2 + 5 is smaller than 5 + 8",
+		wrong1:     "2/5 = 5/8 because multiplying 2 and 5 by 2 gives 5/8",
+		wrong2:     "2/5 = 5/8 because each fraction sits 3 parts under 1 whole",
 		expl:       "Use 1/2 as a benchmark: 2/5 < 1/2 (since 2 x 2 = 4 < 5) while 5/8 > 1/2 (since 2 x 5 = 10 > 8), so 2/5 < 5/8.",
 	},
 	{
 		// #11: correct middle, c < b
 		aNum: 3, aDen: 10, bNum: 4, bDen: 6, sym: "<",
-		correct:    "3/10 < 4/6 because 3/10 is under 1/2 and 4/6 is over 1/2",
-		badSameSym: "3/10 < 4/6 because 3 is smaller than 4 regardless of part size",
-		wrong1:     "3/10 > 4/6 because tenths have more parts than sixths",
-		wrong2:     "3/10 > 4/6 because 10 minus 3 beats 6 minus 4",
+		correct:    "3/10 < 4/6 because 3/10 is under 1/2 while 4/6 is over 1/2",
+		badSameSym: "3/10 < 4/6 because 3 is smaller than 4 regardless of piece size",
+		wrong1:     "3/10 > 4/6 because 3/10 is past half while 4/6 is below half",
+		wrong2:     "3/10 > 4/6 because each tenth is bigger than each sixth",
 		expl:       "Use 1/2 as a benchmark: 3/10 < 5/10 = 1/2 while 4/6 > 3/6 = 1/2, so 3/10 < 4/6.",
 	},
 	{
@@ -167,26 +171,26 @@ var g4CompareReasonPool = []g4CompareReasonSpec{
 		aNum: 3, aDen: 8, bNum: 3, bDen: 5, sym: "<",
 		correct:    "3/8 < 3/5 because both take 3 parts and eighths are smaller",
 		badSameSym: "3/8 < 3/5 because 3 plus 8 is more than 3 plus 5",
-		wrong1:     "3/8 > 3/5 because 8 is larger than 5 on bottom",
-		wrong2:     "3/8 > 3/5 because eight parts beat five parts",
+		wrong1:     "3/8 > 3/5 because both take 3 parts and 8 is larger than 5",
+		wrong2:     "3/8 > 3/5 because each eighth beats each fifth in size",
 		expl:       "Both fractions have 3 pieces, and cutting the same whole into 8 parts makes smaller pieces than 5 parts, so 3/8 < 3/5.",
 	},
 	{
 		// #13: correct middle, c < b
 		aNum: 2, aDen: 8, bNum: 2, bDen: 5, sym: "<",
-		correct:    "2/8 < 2/5 because both take 2 parts and eighths are smaller",
+		correct:    "2/8 < 2/5 because each takes 2 parts and eighths are smaller",
 		badSameSym: "2/8 < 2/5 because 8 minus 2 leaves a bigger gap than 5 minus 2",
-		wrong1:     "2/8 = 2/5 because both fractions shade 2 pieces",
-		wrong2:     "2/8 = 2/5 because equal numerators make them equal",
+		wrong1:     "2/8 = 2/5 because both take 2 pieces from the same whole",
+		wrong2:     "2/8 = 2/5 because each has numerator 2 so both values match",
 		expl:       "Both fractions take 2 pieces, and eighths are smaller pieces than fifths on the same whole, so 2/8 < 2/5.",
 	},
 	{
 		// #14: correct strictly shortest (c < b)
 		aNum: 5, aDen: 12, bNum: 2, bDen: 3, sym: "<",
-		correct:    "5/12 < 2/3 because 2/3 equals 8/12 which is over 5/12",
+		correct:    "5/12 < 2/3 because 2/3 equals 8/12 above 5/12",
 		badSameSym: "5/12 < 2/3 because adding 5 and 12 beats adding 2 and 3",
-		wrong1:     "5/12 > 2/3 because 5 and 12 are both larger than 2 and 3",
-		wrong2:     "5/12 > 2/3 because five shaded parts beat two shaded parts",
+		wrong1:     "5/12 > 2/3 because 2/3 equals 4/12 which is under 5/12",
+		wrong2:     "5/12 > 2/3 because 2/3 rewrites as 4/12 below 5/12",
 		expl:       "Rewrite 2/3 in twelfths: 2/3 = 8/12. Since 5/12 < 8/12, we have 5/12 < 2/3.",
 	},
 	{
@@ -194,17 +198,17 @@ var g4CompareReasonPool = []g4CompareReasonSpec{
 		aNum: 4, aDen: 10, bNum: 3, bDen: 5, sym: "<",
 		correct:    "4/10 < 3/5 because 3/5 equals 6/10 which is over 4/10",
 		badSameSym: "4/10 < 3/5 because 4 + 10 is greater than 3 + 5",
-		wrong1:     "4/10 = 3/5 because both fractions sit one piece away from 1/2",
-		wrong2:     "4/10 = 3/5 because 4/10 has one more on top than 3/5",
+		wrong1:     "4/10 = 3/5 because 3/5 equals 4/10 on the same whole",
+		wrong2:     "4/10 = 3/5 because each fraction sits one piece from half",
 		expl:       "Rewrite 3/5 in tenths: 3/5 = 6/10. Since 4/10 < 6/10, we have 4/10 < 3/5.",
 	},
 	{
 		// #16: correct strictly shortest (c < b)
 		aNum: 5, aDen: 8, bNum: 3, bDen: 4, sym: "<",
-		correct:    "5/8 < 3/4 because 3/4 equals 6/8 which is over 5/8",
+		correct:    "5/8 < 3/4 because 3/4 equals 6/8 above 5/8",
 		badSameSym: "5/8 < 3/4 because 5 plus 8 is larger than 3 plus 4",
-		wrong1:     "5/8 = 3/4 because both fractions are close to 1 whole",
-		wrong2:     "5/8 = 3/4 because adding 2 to 3 and 4 to 4 gives 5/8",
+		wrong1:     "5/8 = 3/4 because 3/4 equals 5/8 when cut into eighths",
+		wrong2:     "5/8 = 3/4 because 3/4 matches 5/8 on the same whole",
 		expl:       "Rewrite 3/4 in eighths: 3/4 = 6/8. Since 5/8 < 6/8, we have 5/8 < 3/4.",
 	},
 
@@ -212,19 +216,19 @@ var g4CompareReasonPool = []g4CompareReasonSpec{
 	{
 		// #17: correct middle, c < b
 		aNum: 5, aDen: 8, bNum: 2, bDen: 5, sym: ">",
-		correct:    "5/8 > 2/5 because 5/8 is over 1/2 and 2/5 is under 1/2",
+		correct:    "5/8 > 2/5 because 5/8 is over 1/2 while 2/5 is under 1/2",
 		badSameSym: "5/8 > 2/5 because 8 is larger than 5 in the denominators",
-		wrong1:     "5/8 = 2/5 because subtracting 3 from 5 and 8 gives 2/5",
-		wrong2:     "5/8 = 2/5 because both are 3 parts short of 1 whole",
+		wrong1:     "5/8 = 2/5 because both sit above 1/2 on the same whole",
+		wrong2:     "5/8 = 2/5 because subtracting 3 from 5 and 8 gives 2/5",
 		expl:       "Use 1/2 as a benchmark: 5/8 > 4/8 = 1/2 while 2/5 < 1/2, so 5/8 > 2/5.",
 	},
 	{
 		// #18: correct strictly shortest (c < b)
 		aNum: 3, aDen: 5, bNum: 4, bDen: 10, sym: ">",
-		correct:    "3/5 > 4/10 because 3/5 equals 6/10 which is over 4/10",
+		correct:    "3/5 > 4/10 because 3/5 equals 6/10 over 4/10",
 		badSameSym: "3/5 > 4/10 because fifths beat tenths for every numerator",
-		wrong1:     "3/5 < 4/10 because 4 and 10 are both larger than 3 and 5",
-		wrong2:     "3/5 < 4/10 because 4/10 has more shaded parts than 3/5",
+		wrong1:     "3/5 < 4/10 because 3/5 equals 3/10 which is under 4/10",
+		wrong2:     "3/5 < 4/10 because 3/5 rewrites as 3/10 below 4/10",
 		expl:       "Rewrite 3/5 in tenths: 3/5 = 6/10. Since 6/10 > 4/10, we have 3/5 > 4/10.",
 	},
 	{
@@ -232,53 +236,53 @@ var g4CompareReasonPool = []g4CompareReasonSpec{
 		aNum: 5, aDen: 8, bNum: 5, bDen: 12, sym: ">",
 		correct:    "5/8 > 5/12 because both take 5 parts and eighths are larger",
 		badSameSym: "5/8 > 5/12 because 5 + 8 is less than 5 + 12",
-		wrong1:     "5/8 < 5/12 because 12 is bigger than 8 on bottom",
-		wrong2:     "5/8 < 5/12 because twelve parts beat eight parts",
+		wrong1:     "5/8 < 5/12 because both take 5 parts and 12 beats 8",
+		wrong2:     "5/8 < 5/12 because each twelfth is larger than each eighth",
 		expl:       "Both fractions have 5 pieces, and eighths are larger pieces than twelfths on the same whole, so 5/8 > 5/12.",
 	},
 	{
 		// #20: correct middle, c > b
 		aNum: 5, aDen: 6, bNum: 5, bDen: 8, sym: ">",
-		correct:    "5/6 > 5/8 because both take 5 parts and sixths are larger",
+		correct:    "5/6 > 5/8 because each takes 5 parts and sixths are larger",
 		badSameSym: "5/6 > 5/8 because 5 + 6 is less than 5 + 8",
-		wrong1:     "5/6 = 5/8 because both fractions shade 5 equal pieces of a whole",
-		wrong2:     "5/6 = 5/8 because equal numerators make two fractions equal",
+		wrong1:     "5/6 = 5/8 because both take 5 pieces of the same whole",
+		wrong2:     "5/6 = 5/8 because each takes 5 parts so both are equal",
 		expl:       "Both fractions take 5 pieces, and sixths are larger pieces than eighths, so 5/6 > 5/8.",
 	},
 	{
 		// #21: correct middle, c < b
 		aNum: 3, aDen: 4, bNum: 7, bDen: 12, sym: ">",
-		correct:    "3/4 > 7/12 because 3/4 equals 9/12 which is over 7/12",
+		correct:    "3/4 > 7/12 because 3/4 rewrites as 9/12 over 7/12",
 		badSameSym: "3/4 > 7/12 because fourths beat twelfths for every numerator",
-		wrong1:     "3/4 < 7/12 because 7 and 12 are larger than 3 and 4",
-		wrong2:     "3/4 < 7/12 because 7/12 has more shaded pieces than 3/4",
+		wrong1:     "3/4 < 7/12 because 3/4 equals 6/12 which is under 7/12",
+		wrong2:     "3/4 < 7/12 because 3/4 becomes 6/12 below 7/12",
 		expl:       "Rewrite 3/4 in twelfths: 3/4 = 9/12. Since 9/12 > 7/12, we have 3/4 > 7/12.",
 	},
 	{
 		// #22: correct middle, c > b
 		aNum: 5, aDen: 6, bNum: 7, bDen: 12, sym: ">",
-		correct:    "5/6 > 7/12 because 5/6 equals 10/12 which is over 7/12",
+		correct:    "5/6 > 7/12 because 5/6 matches 10/12 above 7/12",
 		badSameSym: "5/6 > 7/12 because 5 + 6 is less than 7 + 12",
-		wrong1:     "5/6 = 7/12 because adding 2 to 5 and 6 to 6 gives 7/12",
-		wrong2:     "5/6 = 7/12 because both fractions lie well past 1/2 on the line",
+		wrong1:     "5/6 = 7/12 because multiplying 5 and 6 by 2 gives 7/12",
+		wrong2:     "5/6 = 7/12 because both fractions lie past 1/2 on the line",
 		expl:       "Rewrite 5/6 in twelfths: 5/6 = 10/12. Since 10/12 > 7/12, we have 5/6 > 7/12.",
 	},
 	{
 		// #23: correct strictly longest (c > b)
 		aNum: 7, aDen: 10, bNum: 1, bDen: 3, sym: ">",
-		correct:    "7/10 > 1/3 because 7/10 is over 1/2 and 1/3 is under 1/2",
+		correct:    "7/10 > 1/3 because 7/10 is above 1/2 and 1/3 is below 1/2",
 		badSameSym: "7/10 > 1/3 because 10 is larger than 3 on bottom",
-		wrong1:     "7/10 = 1/3 because 10 minus 7 is near 3 minus 1",
-		wrong2:     "7/10 = 1/3 because both sit close to an endpoint",
+		wrong1:     "7/10 = 1/3 because both sit under 1/2 on the number line",
+		wrong2:     "7/10 = 1/3 because both sit above half on the number line",
 		expl:       "Use 1/2 as a benchmark: 7/10 > 5/10 = 1/2 while 1/3 < 1/2, so 7/10 > 1/3.",
 	},
 	{
 		// #24: correct strictly shortest (c < b)
 		aNum: 4, aDen: 6, bNum: 3, bDen: 8, sym: ">",
-		correct:    "4/6 > 3/8 because 4/6 is over 1/2 and 3/8 is under 1/2",
+		correct:    "4/6 > 3/8 because 4/6 is past half and 3/8 is below half",
 		badSameSym: "4/6 > 3/8 because 4 is bigger than 3 regardless of part size",
-		wrong1:     "4/6 < 3/8 because 8 is a larger denominator than 6 parts",
-		wrong2:     "4/6 < 3/8 because eighths have more total parts than sixths",
+		wrong1:     "4/6 < 3/8 because 4/6 is under 1/2 while 3/8 is over 1/2",
+		wrong2:     "4/6 < 3/8 because 4/6 is below half while 3/8 is above half",
 		expl:       "Use 1/2 as a benchmark: 4/6 > 3/6 = 1/2 while 3/8 < 4/8 = 1/2, so 4/6 > 3/8.",
 	},
 }

@@ -10,15 +10,16 @@ import (
 // Grade4SummaryRef points back to an existing record inside the owner export
 // without duplicating prompt text, answers or private simulator state.
 type Grade4SummaryRef struct {
-	ConceptID string `json:"concept_id"`
-	EventID   string `json:"event_id,omitempty"`
-	ItemRef   string `json:"item_ref,omitempty"`
-	Source    string `json:"source,omitempty"`
-	Timestamp string `json:"timestamp,omitempty"`
-	Detail    string `json:"detail,omitempty"`
+	ConceptID  string `json:"concept_id"`
+	EventID    string `json:"event_id,omitempty"`
+	AttemptRef string `json:"attempt_ref,omitempty"`
+	ItemRef    string `json:"item_ref,omitempty"`
+	Source     string `json:"source,omitempty"`
+	Timestamp  string `json:"timestamp,omitempty"`
+	Detail     string `json:"detail,omitempty"`
 }
 
-// Grade4MetricCount pairs a numerator, denominator and supporting export refs.
+// Grade4MetricCount pairs an observable numerator, denominator and supporting export refs.
 type Grade4MetricCount struct {
 	Count       int                `json:"count"`
 	Denominator int                `json:"denominator"`
@@ -37,18 +38,19 @@ type Grade4CoverageSummary struct {
 	NeedsCheck         int `json:"needs_check"`
 }
 
-// Grade4ExportSummary is a read-only analytical summary derived solely from an
-// existing owner JSON export payload. It never reads database tables, scheduler
-// internals or simulator private truth and never creates rankings or dashboards.
+// Grade4ExportSummary is a read-only summary of strictly observable counts
+// derived solely from an existing owner JSON export payload. It never reads
+// database tables, scheduler internals or simulator private truth and never
+// infers causes or creates rankings or dashboards.
 type Grade4ExportSummary struct {
-	SchemaVersion          string                `json:"schema_version"`
-	ExportedAt             string                `json:"exported_at,omitempty"`
-	Coverage               Grade4CoverageSummary `json:"coverage"`
-	RepeatedMisconceptions Grade4MetricCount     `json:"repeated_misconceptions"`
-	Stalls                 Grade4MetricCount     `json:"stalls"`
-	RedundantWork          Grade4MetricCount     `json:"redundant_work"`
-	DelayedChecks          Grade4MetricCount     `json:"delayed_checks"`
-	LegacyUnknownAttempts  int                   `json:"legacy_unknown_attempts"`
+	SchemaVersion             string                `json:"schema_version"`
+	ExportedAt                string                `json:"exported_at,omitempty"`
+	Coverage                  Grade4CoverageSummary `json:"coverage"`
+	MultipleErrorTopics       Grade4MetricCount     `json:"multiple_error_topics"`
+	UnresolvedOrPrereqSignals Grade4MetricCount     `json:"unresolved_or_prereq_signals"`
+	PracticeWhileMastered     Grade4MetricCount     `json:"practice_while_mastered"`
+	DelayedIndependentChecks  Grade4MetricCount     `json:"delayed_independent_checks"`
+	LegacyUnknownAttempts     int                   `json:"legacy_unknown_attempts"`
 }
 
 type exportPayloadEnvelope struct {
@@ -57,8 +59,8 @@ type exportPayloadEnvelope struct {
 	Diagnostics *familyDiagnosticBundle `json:"diagnostics"`
 }
 
-// SummarizeGrade4Export computes a read-only summary purely from the JSON bytes
-// of an existing owner export (POST /api/admin/lantern/controls action="export").
+// SummarizeGrade4Export computes strictly observable read-only signal counts
+// purely from the JSON bytes of an existing owner export.
 func SummarizeGrade4Export(exportJSON []byte) (*Grade4ExportSummary, error) {
 	var env exportPayloadEnvelope
 	if err := json.Unmarshal(exportJSON, &env); err != nil {
@@ -123,7 +125,6 @@ func SummarizeGrade4Export(exportJSON []byte) (*Grade4ExportSummary, error) {
 	indepAttempts := 0
 	earliestIndepCorrect := make(map[string]time.Time)
 
-	// Ensure chronological order using only exported timestamps.
 	attempts := append([]diagnosticAttemptRow(nil), diag.Attempts...)
 	sort.SliceStable(attempts, func(i, j int) bool {
 		return attempts[i].Timestamp < attempts[j].Timestamp
@@ -146,31 +147,31 @@ func SummarizeGrade4Export(exportJSON []byte) (*Grade4ExportSummary, error) {
 		}
 		if a.Source == "practice" {
 			practiceAttempts++
-			redundant := false
+			whileMastered := false
 			detail := ""
 			if ev, ok := eventByID[a.EventID]; ok {
 				// Authoritative event recorded before-status at write time: remedial
-				// practice after demotion (BeforeStatus == PRACTICING) is never redundant
-				// even though Mathua preserves historical MasteredAt.
+				// practice after demotion (BeforeStatus == PRACTICING) is never flagged.
 				if ev.BeforeStatus == "MASTERED" {
-					redundant = true
-					detail = "practice_while_mastered"
+					whileMastered = true
+					detail = "practice_before_status_mastered"
 				}
 			} else if p, ok := progressByConcept[a.ConceptID]; ok && p.Status == "MASTERED" {
 				if mt, ok := masteredAt[a.ConceptID]; ok && !ts.IsZero() && ts.After(mt) {
-					redundant = true
-					detail = "practice_after_mastered_at"
+					whileMastered = true
+					detail = "legacy_practice_after_mastered_at"
 				}
 			}
-			if redundant {
-				out.RedundantWork.Count++
-				out.RedundantWork.Records = append(out.RedundantWork.Records, Grade4SummaryRef{
-					ConceptID: a.ConceptID,
-					EventID:   a.EventID,
-					ItemRef:   a.ItemRef,
-					Source:    a.Source,
-					Timestamp: a.Timestamp,
-					Detail:    detail,
+			if whileMastered {
+				out.PracticeWhileMastered.Count++
+				out.PracticeWhileMastered.Records = append(out.PracticeWhileMastered.Records, Grade4SummaryRef{
+					ConceptID:  a.ConceptID,
+					EventID:    a.EventID,
+					AttemptRef: a.AttemptRef,
+					ItemRef:    a.ItemRef,
+					Source:     a.Source,
+					Timestamp:  a.Timestamp,
+					Detail:     detail,
 				})
 			}
 		}
@@ -178,18 +179,19 @@ func SummarizeGrade4Export(exportJSON []byte) (*Grade4ExportSummary, error) {
 			indepAttempts++
 			if !ts.IsZero() {
 				if prev, ok := earliestIndepCorrect[a.ConceptID]; ok && ts.Sub(prev) >= 7*24*time.Hour {
-					out.DelayedChecks.Count++
-					detail := "delayed_review_pass"
+					out.DelayedIndependentChecks.Count++
+					detail := "delayed_independent_pass"
 					if !a.Correct {
-						detail = "delayed_review_miss"
+						detail = "delayed_independent_miss"
 					}
-					out.DelayedChecks.Records = append(out.DelayedChecks.Records, Grade4SummaryRef{
-						ConceptID: a.ConceptID,
-						EventID:   a.EventID,
-						ItemRef:   a.ItemRef,
-						Source:    a.Source,
-						Timestamp: a.Timestamp,
-						Detail:    detail,
+					out.DelayedIndependentChecks.Records = append(out.DelayedIndependentChecks.Records, Grade4SummaryRef{
+						ConceptID:  a.ConceptID,
+						EventID:    a.EventID,
+						AttemptRef: a.AttemptRef,
+						ItemRef:    a.ItemRef,
+						Source:     a.Source,
+						Timestamp:  a.Timestamp,
+						Detail:     detail,
 					})
 				}
 				if a.Correct {
@@ -201,8 +203,9 @@ func SummarizeGrade4Export(exportJSON []byte) (*Grade4ExportSummary, error) {
 		}
 	}
 
-	// 2. Repeated misconceptions: concepts with >= 2 distinct incorrect items.
-	out.RepeatedMisconceptions.Denominator = len(attemptedConcepts)
+	// 2. Multiple-error topics: strictly observable count of concepts with >= 2
+	// distinct incorrect items (does not assert a single underlying misconception).
+	out.MultipleErrorTopics.Denominator = len(attemptedConcepts)
 	cids := make([]string, 0, len(distinctMissItems))
 	for cid := range distinctMissItems {
 		cids = append(cids, cid)
@@ -213,64 +216,64 @@ func SummarizeGrade4Export(exportJSON []byte) (*Grade4ExportSummary, error) {
 		if len(byItem) < 2 {
 			continue
 		}
-		out.RepeatedMisconceptions.Count++
-		// Attach supporting refs sorted by timestamp.
+		out.MultipleErrorTopics.Count++
 		refs := make([]Grade4SummaryRef, 0, len(byItem))
 		for _, a := range byItem {
 			refs = append(refs, Grade4SummaryRef{
-				ConceptID: a.ConceptID,
-				EventID:   a.EventID,
-				ItemRef:   a.ItemRef,
-				Source:    a.Source,
-				Timestamp: a.Timestamp,
-				Detail:    "distinct_incorrect_item",
+				ConceptID:  a.ConceptID,
+				EventID:    a.EventID,
+				AttemptRef: a.AttemptRef,
+				ItemRef:    a.ItemRef,
+				Source:     a.Source,
+				Timestamp:  a.Timestamp,
+				Detail:     "distinct_incorrect_item",
 			})
 		}
 		sort.Slice(refs, func(i, j int) bool { return refs[i].Timestamp < refs[j].Timestamp })
-		out.RepeatedMisconceptions.Records = append(out.RepeatedMisconceptions.Records, refs...)
+		out.MultipleErrorTopics.Records = append(out.MultipleErrorTopics.Records, refs...)
 	}
 
-	// 3. Stalls: concepts actively started/recommended as prerequisites or
-	// still needing attention without reaching mastery. Scope the denominator
-	// over the full union of attempted, started and stalled concepts so
-	// Count never exceeds Denominator.
-	stallsUniverse := make(map[string]bool, len(attemptedConcepts))
+	// 3. Unresolved or prerequisite-recommended signals: observable review
+	// signals without claiming a learner stalled or clicked a recommendation.
+	signalUniverse := make(map[string]bool, len(attemptedConcepts))
 	for cid := range attemptedConcepts {
-		stallsUniverse[cid] = true
+		signalUniverse[cid] = true
 	}
-	stalledSeen := make(map[string]bool)
+	signalSeen := make(map[string]bool)
 	for _, ev := range diag.Events {
-		if ev.EventType == "task_started" && ev.ConceptID != "" {
-			stallsUniverse[ev.ConceptID] = true
+		if (ev.EventType == "task_started" || ev.EventType == "practice_batch_served") && ev.ConceptID != "" {
+			signalUniverse[ev.ConceptID] = true
 		}
-		if ev.EventType == "task_started" && ev.RecommendedWhy == "prerequisite" && ev.ConceptID != "" && !stalledSeen[ev.ConceptID] {
-			stalledSeen[ev.ConceptID] = true
-			out.Stalls.Count++
-			out.Stalls.Records = append(out.Stalls.Records, Grade4SummaryRef{
+		if (ev.EventType == "task_started" || ev.EventType == "practice_batch_served") &&
+			ev.RecommendedWhy == "prerequisite" && ev.MatchedRecommendation != nil && *ev.MatchedRecommendation &&
+			ev.ConceptID != "" && !signalSeen[ev.ConceptID] {
+			signalSeen[ev.ConceptID] = true
+			out.UnresolvedOrPrereqSignals.Count++
+			out.UnresolvedOrPrereqSignals.Records = append(out.UnresolvedOrPrereqSignals.Records, Grade4SummaryRef{
 				ConceptID: ev.ConceptID,
 				EventID:   ev.EventID,
 				ItemRef:   ev.ItemRef,
 				Source:    ev.Source,
 				Timestamp: ev.Timestamp,
-				Detail:    "prerequisite_routing_repair",
+				Detail:    "prerequisite_recommended_at_request",
 			})
 		}
 	}
 	for _, t := range env.Topics {
-		if (t.Status == "needs_check" || t.Status == "mixed") && !stalledSeen[t.ConceptID] {
-			stallsUniverse[t.ConceptID] = true
-			stalledSeen[t.ConceptID] = true
-			out.Stalls.Count++
-			out.Stalls.Records = append(out.Stalls.Records, Grade4SummaryRef{
+		if (t.Status == "needs_check" || t.Status == "mixed") && !signalSeen[t.ConceptID] {
+			signalUniverse[t.ConceptID] = true
+			signalSeen[t.ConceptID] = true
+			out.UnresolvedOrPrereqSignals.Count++
+			out.UnresolvedOrPrereqSignals.Records = append(out.UnresolvedOrPrereqSignals.Records, Grade4SummaryRef{
 				ConceptID: t.ConceptID,
 				Timestamp: t.Timestamp,
 				Detail:    "unresolved_" + t.Status,
 			})
 		}
 	}
-	out.Stalls.Denominator = len(stallsUniverse)
+	out.UnresolvedOrPrereqSignals.Denominator = len(signalUniverse)
 
-	out.RedundantWork.Denominator = practiceAttempts
-	out.DelayedChecks.Denominator = indepAttempts
+	out.PracticeWhileMastered.Denominator = practiceAttempts
+	out.DelayedIndependentChecks.Denominator = indepAttempts
 	return out, nil
 }

@@ -49,9 +49,12 @@ export function optionMathText(text: string): string {
 // list. The full question is still passed to the grader and to the report
 // button, because the letter is resolved against the text the server served.
 const VISUAL_TAG_RE = /\s*\[protractor:\d+,\d+\]\s*$/
+const SCALED_BAR_DATA_RE = /^(Scaled bar graph \([^)]+\)):\s*[^.]+\./i
 
 export function stemWithoutChoices(question: string): string {
-  const noTag = question.replace(VISUAL_TAG_RE, '')
+  const noTag = question
+    .replace(VISUAL_TAG_RE, '')
+    .replace(SCALED_BAR_DATA_RE, '$1. Use the graph below.')
   if (!parseChoices(noTag)) return noTag
   const cut = noTag.search(/\n\n[A-E]\)\s/)
   return cut === -1 ? noTag : noTag.slice(0, cut).trimEnd()

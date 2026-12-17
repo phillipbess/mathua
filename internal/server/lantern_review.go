@@ -125,7 +125,7 @@ func (s *Server) resumeFamilyReview(w http.ResponseWriter, id string) bool {
 			writeError(w, "Your check needs to reopen.", 409)
 			return true
 		}
-		s.recordGrade4TaskStart(id, "review", "review", q.ConceptID, x.ReviewSession, q.Question, true)
+		s.recordGrade4TaskLifecycle(id, "task_resumed", "review", "review", q.ConceptID, x.ReviewSession, q.Question, true)
 		writeJSON(w, startSessionRes{
 			StudentID:      id,
 			SessionID:      x.ReviewSession,
@@ -147,7 +147,7 @@ func (s *Server) resumeFamilyReview(w http.ResponseWriter, id string) bool {
 		s.clearGrade4ActiveReview(id)
 		return false
 	}
-	s.recordGrade4TaskStart(id, "review", "review", q.ConceptID, ref.SessionID, q.Question, true)
+	s.recordGrade4TaskLifecycle(id, "task_resumed", "review", "review", q.ConceptID, ref.SessionID, q.Question, true)
 	writeJSON(w, startSessionRes{
 		StudentID:      id,
 		SessionID:      ref.SessionID,

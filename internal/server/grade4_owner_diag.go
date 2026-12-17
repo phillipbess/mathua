@@ -5,9 +5,12 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"runtime/debug"
+	"strconv"
 	"strings"
+	"sync"
 	"time"
 
+	"github.com/chuma-beep/mathua/internal/generator"
 	"github.com/chuma-beep/mathua/internal/scheduler"
 	"github.com/chuma-beep/mathua/internal/storage"
 )
@@ -28,44 +31,113 @@ var (
 		}
 		return "local"
 	}()
-	grade4ContentRev = func() string {
+	grade4LessonContentDigest = func() []byte {
 		h := sha256.New()
-		h.Write([]byte("grade4-content-v1:"))
+		h.Write([]byte("grade4-content-v3:"))
 		h.Write([]byte(productConcept))
 		for _, t := range grade4ReviewedTopicOrder {
 			h.Write([]byte("|"))
 			h.Write([]byte(t.id))
+			h.Write([]byte(":"))
+			h.Write([]byte(t.title))
+			if spec, ok := grade4LessonSpecFor(t.id); ok {
+				h.Write([]byte("|diag="))
+				h.Write([]byte(spec.Diagram))
+				h.Write([]byte("|alt="))
+				h.Write([]byte(spec.DiagramAlt))
+				for _, kp := range spec.KPs {
+					h.Write([]byte("|kp="))
+					h.Write([]byte(kp.Label))
+					h.Write([]byte("|"))
+					h.Write([]byte(kp.Section))
+					h.Write([]byte("|"))
+					h.Write([]byte(kp.ThinkPrompt))
+					h.Write([]byte("|"))
+					h.Write([]byte(kp.WorkedExample))
+					for _, sg := range kp.Subgoals {
+						h.Write([]byte("|sg="))
+						h.Write([]byte(sg))
+					}
+				}
+			}
 		}
-		return "g4-" + hex.EncodeToString(h.Sum(nil))[:10]
+		return h.Sum(nil)
 	}()
+	grade4ContentRevMu    sync.Mutex
+	grade4ContentRevCache = map[*generator.Registry]string{}
 )
 
-// grade4DiagEvent records one privacy-safe, owner-only transition event on
-// authoritative task start or authoritative attempt write (never on polling).
-// Raw learner IDs, raw session IDs, raw answers, answer keys and tokens are
-// never stored here.
+// grade4ContentRevision hashes the approved Grade 4 catalog, authored lesson
+// specs (including diagrams and alt text) and fixed-seed generator outputs so
+// editing either a lesson or a generated question bank changes the revision.
+func (s *Server) grade4ContentRevision() string {
+	reg := s.eng.GetGeneratorRegistry()
+	grade4ContentRevMu.Lock()
+	if cached, ok := grade4ContentRevCache[reg]; ok {
+		grade4ContentRevMu.Unlock()
+		return cached
+	}
+	grade4ContentRevMu.Unlock()
+
+	h := sha256.New()
+	h.Write(grade4LessonContentDigest)
+	if reg != nil {
+		for idx, t := range grade4ReviewedTopicOrder {
+			for kp := 1; kp <= 4; kp++ {
+				p, err := reg.GenerateContext(t.id, generator.GeneratorContext{
+					Difficulty: 0.6,
+					Seed:       int64(700001 + idx*17 + kp),
+					KPOrdinal:  kp,
+				})
+				if err != nil {
+					continue
+				}
+				h.Write([]byte("|gen="))
+				h.Write([]byte(t.id))
+				h.Write([]byte(":"))
+				h.Write([]byte(strconv.Itoa(kp)))
+				h.Write([]byte(":"))
+				h.Write([]byte(p.Question))
+				h.Write([]byte("=>"))
+				h.Write([]byte(p.Answer))
+			}
+		}
+	}
+	rev := "g4-" + hex.EncodeToString(h.Sum(nil))[:10]
+	grade4ContentRevMu.Lock()
+	grade4ContentRevCache[reg] = rev
+	grade4ContentRevMu.Unlock()
+	return rev
+}
+
+// grade4DiagEvent records one privacy-safe, owner-only server transition event
+// on authoritative task lifecycle or attempt writes (never on polling).
+// Labels strictly reflect server-observable facts: it never claims browser
+// rendering, learner reading or UI click origin, and never stores raw learner
+// IDs, raw session IDs, raw DB row IDs, raw answers, answer keys or tokens.
 type grade4DiagEvent struct {
-	EventID          string `json:"event_id"`
-	EventType        string `json:"event_type"`
-	Timestamp        string `json:"timestamp"`
-	Source           string `json:"source"`
-	Navigation       string `json:"navigation,omitempty"`
-	ConceptID        string `json:"concept_id"`
-	ItemRef          string `json:"item_ref,omitempty"`
-	SessionRef       string `json:"session_ref,omitempty"`
-	RecommendedKind  string `json:"recommended_kind,omitempty"`
-	RecommendedID    string `json:"recommended_concept_id,omitempty"`
-	RecommendedWhy   string `json:"recommended_reason,omitempty"`
-	StartedKind      string `json:"started_kind,omitempty"`
-	FirstVerdict     string `json:"first_verdict,omitempty"`
-	BeforeStatus     string `json:"before_status,omitempty"`
-	AfterStatus      string `json:"after_status,omitempty"`
-	BeforeDue        string `json:"before_due,omitempty"`
-	AfterDue         string `json:"after_due,omitempty"`
-	FeedbackRendered string `json:"feedback_rendered,omitempty"`
-	HelpRendered     string `json:"help_rendered,omitempty"`
-	BuildRevision    string `json:"build_revision"`
-	ContentRevision  string `json:"content_revision"`
+	EventID               string `json:"event_id"`
+	EventType             string `json:"event_type"`
+	Timestamp             string `json:"timestamp"`
+	Source                string `json:"source"`
+	ConceptID             string `json:"concept_id"`
+	ItemRef               string `json:"item_ref,omitempty"`
+	AttemptRef            string `json:"attempt_ref,omitempty"`
+	SessionRef            string `json:"session_ref,omitempty"`
+	RecommendedKind       string `json:"recommended_kind,omitempty"`
+	RecommendedID         string `json:"recommended_concept_id,omitempty"`
+	RecommendedWhy        string `json:"recommended_reason,omitempty"`
+	StartedKind           string `json:"started_kind,omitempty"`
+	MatchedRecommendation *bool  `json:"matched_recommendation,omitempty"`
+	FirstVerdict          string `json:"first_verdict,omitempty"`
+	BeforeStatus          string `json:"before_status,omitempty"`
+	AfterStatus           string `json:"after_status,omitempty"`
+	BeforeDue             string `json:"before_due,omitempty"`
+	AfterDue              string `json:"after_due,omitempty"`
+	FeedbackIncluded      string `json:"feedback_included,omitempty"`
+	HelpStatus            string `json:"help_status,omitempty"`
+	BuildRevision         string `json:"build_revision"`
+	ContentRevision       string `json:"content_revision"`
 }
 
 type grade4OwnerDiagLog struct {
@@ -78,6 +150,13 @@ func grade4OpaqueID(scope, studentID, value string) string {
 	}
 	sum := sha256.Sum256([]byte("g4-opaque:" + scope + ":" + studentID + ":" + value))
 	return scope + "_" + hex.EncodeToString(sum[:])[:12]
+}
+
+func grade4AttemptRef(studentID string, rowID int64) string {
+	if rowID <= 0 || studentID == "" {
+		return ""
+	}
+	return grade4OpaqueID("att", studentID, strconv.FormatInt(rowID, 10))
 }
 
 func grade4ItemRef(studentID, conceptID, question string) string {
@@ -131,7 +210,7 @@ func (s *Server) appendGrade4DiagEvent(studentID string, ev grade4DiagEvent) {
 		ev.BuildRevision = grade4BuildRev
 	}
 	if ev.ContentRevision == "" {
-		ev.ContentRevision = grade4ContentRev
+		ev.ContentRevision = s.grade4ContentRevision()
 	}
 	s.grade4LessonMu.Lock()
 	defer s.grade4LessonMu.Unlock()
@@ -157,57 +236,48 @@ func (s *Server) appendGrade4DiagEvent(studentID string, ev grade4DiagEvent) {
 	_ = s.repo.UpsertServerSession(grade4OwnerDiagKey, studentID, string(raw), "")
 }
 
-// recordGrade4TaskStart captures the selection-time recommendation alongside
-// the task actually started, deduped by opaque key so reloads never spam logs.
-func (s *Server) recordGrade4TaskStart(studentID, source, startedKind, conceptID, sessionKey, question string, resumed bool) {
+// recordGrade4TaskLifecycle records a server-observable task start, resume or
+// practice batch serve event. Resumes keep their own event type and ID so they
+// never overwrite the original start event or run a fresh recommendation lookup.
+func (s *Server) recordGrade4TaskLifecycle(studentID, eventType, source, startedKind, conceptID, sessionKey, question string, resumed bool) {
 	if !s.grade4 || studentID == "" {
 		return
 	}
-	var recKind, recID, recReason string
-	if rec, err := s.studyChoice(studentID, nil, s.eng.RecommendNextReadOnly); err == nil && rec.Primary != nil {
-		recKind = string(rec.Primary.Kind)
-		recID = rec.Primary.ConceptID
-		recReason = string(rec.Primary.Reason)
-	}
-	nav := "unknown"
-	switch {
-	case resumed:
-		nav = "resume"
-	case recKind != "" && startedKind == "review" && recKind == string(scheduler.KindReview):
-		nav = "recommended"
-	case recKind != "" && startedKind == "quiz" && recKind == string(scheduler.KindMasteryCheck):
-		nav = "recommended"
-	case recID != "" && conceptID != "" && recID == conceptID:
-		nav = "recommended"
-	case conceptID != "" || startedKind != "":
-		nav = "direct"
-	}
 	itemRef := grade4ItemRef(studentID, conceptID, question)
-	dedupeSeed := source + "|" + startedKind + "|" + conceptID + "|" + sessionKey + "|" + itemRef
-	s.appendGrade4DiagEvent(studentID, grade4DiagEvent{
-		EventID:         grade4OpaqueID("ev", studentID, "start|"+dedupeSeed),
-		EventType:       "task_started",
-		Source:          source,
-		Navigation:      nav,
-		ConceptID:       conceptID,
-		ItemRef:         itemRef,
-		SessionRef:      grade4OpaqueID("sess", studentID, sessionKey),
-		RecommendedKind: recKind,
-		RecommendedID:   recID,
-		RecommendedWhy:  recReason,
-		StartedKind:     startedKind,
-	})
+	ev := grade4DiagEvent{
+		EventID:     grade4OpaqueID("ev", studentID, eventType+"|"+source+"|"+startedKind+"|"+conceptID+"|"+sessionKey+"|"+itemRef),
+		EventType:   eventType,
+		Source:      source,
+		ConceptID:   conceptID,
+		ItemRef:     itemRef,
+		SessionRef:  grade4OpaqueID("sess", studentID, sessionKey),
+		StartedKind: startedKind,
+	}
+	if !resumed {
+		if rec, err := s.studyChoice(studentID, nil, s.eng.RecommendNextReadOnly); err == nil && rec.Primary != nil {
+			ev.RecommendedKind = string(rec.Primary.Kind)
+			ev.RecommendedID = rec.Primary.ConceptID
+			ev.RecommendedWhy = string(rec.Primary.Reason)
+			matched := (startedKind == "review" && rec.Primary.Kind == scheduler.KindReview) ||
+				(startedKind == "quiz" && rec.Primary.Kind == scheduler.KindMasteryCheck) ||
+				(startedKind == "practice" && (rec.Primary.Kind == scheduler.KindLearn || rec.Primary.Kind == scheduler.KindPractice) && rec.Primary.ConceptID != "" && conceptID != "" && rec.Primary.ConceptID == conceptID)
+			ev.MatchedRecommendation = &matched
+		}
+	}
+	s.appendGrade4DiagEvent(studentID, ev)
 }
 
-// recordGrade4AttemptDiag records an authoritative attempt write with before
-// and after mastery/due snapshots, observable feedback/help flags and deduped
-// opaque IDs. Never stores raw answers or infers whether feedback was read.
+// recordGrade4AttemptDiag records an authoritative attempt write linked by the
+// exact durable attempts.id (as an opaque AttemptRef), with server-observable
+// feedback_included and help_status labels.
 func (s *Server) recordGrade4AttemptDiag(
 	studentID, source, conceptID, sessionKey, attemptKey, question string,
+	attemptRowID int64,
 	beforeStatus, beforeDue, afterStatus, afterDue string,
-	correct, ungraded, isRetry, feedbackRendered, helpRendered bool,
+	correct, ungraded, isRetry, feedbackIncluded bool,
+	helpStatus string,
 ) {
-	if !s.grade4 || studentID == "" || conceptID == "" {
+	if !s.grade4 || studentID == "" || conceptID == "" || attemptRowID <= 0 {
 		return
 	}
 	verdict := "incorrect"
@@ -220,28 +290,29 @@ func (s *Server) recordGrade4AttemptDiag(
 		verdict = "correct"
 	}
 	fb := "none"
-	if feedbackRendered {
-		fb = "rendered"
+	if feedbackIncluded {
+		fb = "included"
 	}
-	hlp := "none"
-	if helpRendered {
-		hlp = "rendered"
+	if helpStatus == "" {
+		helpStatus = "none"
 	}
 	itemRef := grade4ItemRef(studentID, conceptID, question)
-	dedupeKey := source + "|" + conceptID + "|" + sessionKey + "|" + attemptKey + "|" + itemRef
+	attRef := grade4AttemptRef(studentID, attemptRowID)
+	dedupeKey := source + "|" + conceptID + "|" + sessionKey + "|" + attemptKey + "|" + attRef
 	s.appendGrade4DiagEvent(studentID, grade4DiagEvent{
 		EventID:          grade4OpaqueID("ev", studentID, "attempt|"+dedupeKey),
 		EventType:        "attempt_recorded",
 		Source:           source,
 		ConceptID:        conceptID,
 		ItemRef:          itemRef,
+		AttemptRef:       attRef,
 		SessionRef:       grade4OpaqueID("sess", studentID, sessionKey),
 		FirstVerdict:     verdict,
 		BeforeStatus:     beforeStatus,
 		AfterStatus:      afterStatus,
 		BeforeDue:        beforeDue,
 		AfterDue:         afterDue,
-		FeedbackRendered: fb,
-		HelpRendered:     hlp,
+		FeedbackIncluded: fb,
+		HelpStatus:       helpStatus,
 	})
 }

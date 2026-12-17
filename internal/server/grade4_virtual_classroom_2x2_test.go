@@ -2155,15 +2155,45 @@ func vc2x2PureSolve(conceptID, rawQuestion string) (string, bool) {
 			}
 		}
 		if strings.Contains(stem, "valid reason comparing") {
-			for _, om := range opts {
-				ol := strings.ToLower(om[2])
-				if strings.Contains(ol, "both fractions equal 1/2") ||
-					strings.Contains(ol, "multiplying ") ||
-					strings.Contains(ol, "is under 1/2 and") ||
-					strings.Contains(ol, "is over 1/2 and") ||
-					strings.Contains(ol, "which is over ") ||
-					(strings.Contains(ol, "both take ") && (strings.Contains(ol, "are smaller") || strings.Contains(ol, "are larger"))) {
-					return strings.TrimSpace(om[2]), true
+			// Evaluate the two fractions mathematically: filter to the true comparison
+			// symbol first, then reject flawed arithmetic/misconception justifications.
+			fracRe := regexp.MustCompile(`\\frac\{(\d+)\}\{(\d+)\}`)
+			fms := fracRe.FindAllStringSubmatch(q, 2)
+			if len(fms) == 2 {
+				n1, _ := strconv.Atoi(fms[0][1])
+				d1, _ := strconv.Atoi(fms[0][2])
+				n2, _ := strconv.Atoi(fms[1][1])
+				d2, _ := strconv.Atoi(fms[1][2])
+				wantSym := "="
+				if n1*d2 < n2*d1 {
+					wantSym = "<"
+				} else if n1*d2 > n2*d1 {
+					wantSym = ">"
+				}
+				prefix := fmt.Sprintf("%d/%d %s %d/%d because ", n1, d1, wantSym, n2, d2)
+				flawedClues := []string{
+					" + ", " plus ", "adding ", "minus ", "multiples of",
+					"only the top", "keeps part size equal", "1 piece under 1 whole",
+					"leave 3 pieces", "lies under 1/2", "regardless of",
+					"for every numerator", "on bottom", "in the denominators",
+				}
+				for _, om := range opts {
+					txt := strings.TrimSpace(om[2])
+					ol := strings.ToLower(txt)
+					if !strings.HasPrefix(ol, prefix) {
+						continue
+					}
+					reason := strings.TrimPrefix(ol, prefix)
+					isFlawed := false
+					for _, clue := range flawedClues {
+						if strings.Contains(reason, clue) {
+							isFlawed = true
+							break
+						}
+					}
+					if !isFlawed {
+						return txt, true
+					}
 				}
 			}
 		}

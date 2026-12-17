@@ -4,6 +4,7 @@ import FractionPracticeVisual, { parseComparePrompt } from '../components/grade4
 import Slice2PracticeVisual, { parseLinePlotPrompt, parseScaledBarGraphPrompt, isSlice2InteractiveSubmission } from '../components/grade4/Slice2PracticeVisual'
 import ReviewHost from '../app/review/ReviewHost'
 import { startReviewSession, submitReviewAnswer } from '../lib/api'
+import { parseChoices, stemWithoutChoices } from '../lib/choices'
 import { findAnswerField, typeAnswer } from './helpers/answerInput'
 
 vi.mock('../lib/api', async (importOriginal) => {
@@ -39,11 +40,12 @@ describe('Grade 4 Pre-Pilot Stages 1-4 UI', () => {
 
     const mcPrompt =
       'On the same whole, which statement gives a valid reason comparing \\(\\frac{3}{6}\\) and \\(\\frac{5}{10}\\)?\n\n' +
-      'A) 3/6 = 5/10 because both fractions equal 1/2 of the same whole\n' +
-      'B) 3/6 = 5/10 because adding 2 to 3 and 4 to 6 keeps fractions equal\n' +
-      'C) 3/6 > 5/10 because sixths are larger pieces than tenths\n' +
-      'D) 3/6 > 5/10 because 6 minus 3 is smaller than 10 minus 5'
+      'A) 3/6 = 5/10 because each fraction is half of the same whole\n\n' +
+      'B) 3/6 = 5/10 because both fractions lie under 1/2 of a whole\n\n' +
+      'C) 3/6 > 5/10 because sixths are bigger pieces than tenths\n\n' +
+      'D) 3/6 > 5/10 because 3/6 is over 1/2 while 5/10 is under 1/2'
     expect(parseComparePrompt(mcPrompt)).toBeNull()
+    expect(parseChoices(mcPrompt)?.length).toBe(4)
   })
 
   it('Stage 2: renders L-shape and comparison rectangle SVGs for geo.quad.area without spoilers', () => {
@@ -87,6 +89,11 @@ describe('Grade 4 Pre-Pilot Stages 1-4 UI', () => {
 
     const barQ = 'Scaled bar graph (books read by fourth graders, scale by 2): Mon: 6 | Tue: 10 | Wed: 4 | Thu: 12. How many more books are in Thu than in Wed?'
     expect(parseScaledBarGraphPrompt(barQ)?.bars.length).toBe(4)
+    // Visual display stem must hide inline bar values so learners read the scale from the SVG.
+    const visibleBarStem = stemWithoutChoices(barQ)
+    expect(visibleBarStem).not.toContain('Mon: 6')
+    expect(visibleBarStem).not.toContain('Thu: 12')
+    expect(visibleBarStem).toContain('Use the graph below.')
     rerender(<Slice2PracticeVisual conceptId="stat.data.line_plot" question={barQ} locked={false} />)
     const barVis = screen.getByTestId('slice2-scaled-bar-graph')
     expect(barVis.querySelectorAll('rect').length).toBeGreaterThanOrEqual(5)
@@ -165,5 +172,31 @@ describe('Grade 4 Pre-Pilot Stages 1-4 UI', () => {
     expect(summary.textContent).toContain('Compare fractions: which is larger')
     expect(summary.textContent).toContain('Needs another look')
     expect(summary.textContent).toContain('Points, lines and rays')
+  })
+
+  it('Return 2 regression: frac.ops.compare whole-size A-D prompt renders letter controls without symbol buttons or symbol hint', async () => {
+    const wholeSizeQ =
+      'Ava painted 1/2 of a 10-foot wall and Caleb painted 1/4 of a 20-foot wall. Who painted a greater length?\n\n' +
+      'A) Ava painted more\n\n' +
+      'B) Caleb painted more\n\n' +
+      'C) Cannot tell without knowing both whole sizes\n\n' +
+      'D) Both amounts are equal'
+    vi.mocked(startReviewSession).mockResolvedValue({
+      student_id: 's1',
+      session_id: 'r-whole',
+      question: {
+        concept_id: 'frac.ops.compare',
+        concept_name: 'Comparing fractions',
+        question: wholeSizeQ,
+        is_review: true,
+        attempt_id: 'a-whole',
+      },
+    })
+    render(<ReviewHost />)
+    fireEvent.click(screen.getByRole('button', { name: /Start review/i }))
+    expect(await screen.findByRole('button', { name: /Both amounts are equal/i })).toBeTruthy()
+    expect(screen.queryByTestId('review-compare-buttons')).toBeNull()
+    expect(screen.getByText(/Tap an option or type its letter/i)).toBeTruthy()
+    expect(screen.queryByText(/Tap < or >/i)).toBeNull()
   })
 })
