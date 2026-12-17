@@ -1203,6 +1203,9 @@ func (s *Server) handleGoalDiagnosticStart(w http.ResponseWriter, r *http.Reques
 		writeJSON(w, map[string]interface{}{"session_id": session.ID, "done": true, "progress": prog})
 		return
 	}
+	if s.grade4 && studentID != "" {
+		s.recordGrade4PlacementStart(studentID, session.ID, question.ConceptID, question.Question, len(req.ConceptIDs), prog.ProbeBudget)
+	}
 	writeJSON(w, s.placementQuestion(session, map[string]interface{}{
 		"session_id":   session.ID,
 		"student_id":   studentID,
@@ -1331,13 +1334,14 @@ func (s *Server) handleGoalDiagnosticAnswer(w http.ResponseWriter, r *http.Reque
 	session.Lock()
 	diagStudentID := session.StudentID
 	session.Unlock()
+	var attemptRowID int64
 	if diagStudentID != "" {
 		// Ephemeral diagnostic UUIDs have no sessions row; ensure one so
 		// the attempts FK holds. Best-effort throughout: recording must
 		// never fail the graded answer.
 		if err := s.repo.EnsureSession(req.SessionID, diagStudentID); err != nil {
 			log.Printf("handleGoalDiagnosticAnswer: ensure session failed for %s: %v", diagStudentID, err)
-		} else if _, err := s.repo.RecordAttempt(storage.AttemptEntry{
+		} else if rowID, err := s.repo.RecordAttempt(storage.AttemptEntry{
 			SessionID:      req.SessionID,
 			StudentID:      diagStudentID,
 			ConceptID:      req.ConceptID,
@@ -1352,6 +1356,8 @@ func (s *Server) handleGoalDiagnosticAnswer(w http.ResponseWriter, r *http.Reque
 			Difficulty:     servedDifficulty,
 		}); err != nil {
 			log.Printf("handleGoalDiagnosticAnswer: record attempt failed for %s: %v", diagStudentID, err)
+		} else {
+			attemptRowID = rowID
 		}
 	}
 	if s.eng.IsDiagnosticComplete(session) {
@@ -1361,6 +1367,13 @@ func (s *Server) handleGoalDiagnosticAnswer(w http.ResponseWriter, r *http.Reque
 		s.persistDiagnosticSession(session)
 		report := s.eng.DiagnosticReport(session)
 		prog := s.eng.DiagnosticProgress(session)
+		if s.grade4 && diagStudentID != "" {
+			frontierLabel := ""
+			if report != nil {
+				frontierLabel = report.FrontierLabel
+			}
+			s.recordGrade4PlacementProbe(diagStudentID, req.SessionID, answerKey, req.ConceptID, questionText, attemptRowID, req.DontKnow, correct, prog.Answered, prog.ProbeBudget, "", "complete", frontierLabel)
+		}
 		verdict := map[string]interface{}{
 			"done":     true,
 			"correct":  correct,
@@ -1386,6 +1399,13 @@ func (s *Server) handleGoalDiagnosticAnswer(w http.ResponseWriter, r *http.Reque
 		s.persistDiagnosticSession(session)
 		report := s.eng.DiagnosticReport(session)
 		prog := s.eng.DiagnosticProgress(session)
+		if s.grade4 && diagStudentID != "" {
+			frontierLabel := ""
+			if report != nil {
+				frontierLabel = report.FrontierLabel
+			}
+			s.recordGrade4PlacementProbe(diagStudentID, req.SessionID, answerKey, req.ConceptID, questionText, attemptRowID, req.DontKnow, correct, prog.Answered, prog.ProbeBudget, "", "cover_exhausted", frontierLabel)
+		}
 		verdict := map[string]interface{}{
 			"done":     true,
 			"correct":  correct,
@@ -1411,6 +1431,9 @@ func (s *Server) handleGoalDiagnosticAnswer(w http.ResponseWriter, r *http.Reque
 	// next question is staged. A crash after this line costs nothing.
 	s.persistDiagnosticSession(session)
 	prog := s.eng.DiagnosticProgress(session)
+	if s.grade4 && diagStudentID != "" {
+		s.recordGrade4PlacementProbe(diagStudentID, req.SessionID, answerKey, req.ConceptID, questionText, attemptRowID, req.DontKnow, correct, prog.Answered, prog.ProbeBudget, cid, "", "")
+	}
 	verdict := s.placementQuestion(session, map[string]interface{}{
 		"done":            false,
 		"correct":         correct,

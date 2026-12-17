@@ -525,14 +525,27 @@ export default function LessonEvidence({ student, parentToken }: { student: stri
   const latestGapDay = latestDatedDay(courseGaps)
   const courseNotReachedCount = topics.filter(t => t.status === 'untested').length
   const overviewParts: string[] = []
-  if (courseRetained.length > 0) overviewParts.push(`${courseRetained.length} retained`)
-  if (courseDemonstrated.length > 0) overviewParts.push(`${courseDemonstrated.length} demonstrated`)
-  if (courseGaps.length > 0) overviewParts.push(`${courseGaps.length} needing attention`)
-  if (courseEarly.length + courseUncertain.length > 0) {
-    overviewParts.push(`${courseEarly.length + courseUncertain.length} in progress or uncertain`)
-  }
-  if (hasOtherTopicActivity && courseNotReachedCount > 0) {
-    overviewParts.push(`${courseNotReachedCount} not reached yet`)
+  if (showStrandMap) {
+    const totalRetained = strands.reduce((sum, s) => sum + s.retained, 0)
+    const totalDemonstrated = strands.reduce((sum, s) => sum + s.demonstrated, 0)
+    const totalNeedsAttention = strands.reduce((sum, s) => sum + s.needs_attention, 0)
+    const totalInProgress = strands.reduce((sum, s) => sum + s.practiced, 0)
+    const totalNotReached = strands.reduce((sum, s) => sum + s.not_reached, 0)
+    if (totalRetained > 0) overviewParts.push(`${totalRetained} retained`)
+    if (totalDemonstrated > 0) overviewParts.push(`${totalDemonstrated} demonstrated`)
+    if (totalNeedsAttention > 0) overviewParts.push(`${totalNeedsAttention} needing attention`)
+    if (totalInProgress > 0) overviewParts.push(`${totalInProgress} in progress or uncertain`)
+    if (totalNotReached > 0) overviewParts.push(`${totalNotReached} not reached yet`)
+  } else {
+    if (courseRetained.length > 0) overviewParts.push(`${courseRetained.length} retained`)
+    if (courseDemonstrated.length > 0) overviewParts.push(`${courseDemonstrated.length} demonstrated`)
+    if (courseGaps.length > 0) overviewParts.push(`${courseGaps.length} needing attention`)
+    if (courseEarly.length + courseUncertain.length > 0) {
+      overviewParts.push(`${courseEarly.length + courseUncertain.length} in progress or uncertain`)
+    }
+    if (hasOtherTopicActivity && courseNotReachedCount > 0) {
+      overviewParts.push(`${courseNotReachedCount} not reached yet`)
+    }
   }
   return <div className="mt-2 text-sm min-w-0">
     <button type="button" className="report-no-print min-h-11 text-mathua-blue underline underline-offset-4"
@@ -612,9 +625,10 @@ export default function LessonEvidence({ student, parentToken }: { student: stri
                     {gapsWithDetails.slice(0, 3).map(t => {
                       const bits: string[] = []
                       if (t.observed_pattern) {
-                        bits.push((t.distinct_miss_count ?? 0) >= 2
-                          ? `observed across ${t.distinct_miss_count} questions — ${t.observed_pattern}`
-                          : `latest miss note (one miss cannot confirm a pattern) — ${t.observed_pattern}`)
+                        const patternQuestions = t.observed_pattern_questions ?? 1
+                        bits.push(patternQuestions >= 2
+                          ? `observed across ${patternQuestions} questions — ${t.observed_pattern}`
+                          : `latest miss note (applies to 1 question; one question cannot confirm a pattern) — ${t.observed_pattern}`)
                       }
                       if (t.blocked_by && t.blocked_by.length > 0) {
                         bits.push(`builds on ${t.blocked_by.join(', ')}`)

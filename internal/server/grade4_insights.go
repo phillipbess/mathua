@@ -172,9 +172,11 @@ func (s *Server) buildGrade4Insights(
 		}
 	}
 
-	// Single O(N) pass over history for misses, rushed attempts and 7-day activity.
+	// Single O(N) pass over history for misses, chronological independent attempts
+	// and 7-day activity.
 	weekStart := now.Add(-7 * 24 * time.Hour)
 	missesByConcept := make(map[string][]storage.AttemptEntry)
+	indepByConcept := make(map[string][]storage.AttemptEntry)
 	weekIndep := 0
 	weekCorrect := 0
 	weekPractice := 0
@@ -199,6 +201,9 @@ func (s *Server) buildGrade4Insights(
 			case "practice":
 				weekPractice++
 			}
+		}
+		if a.Source == "quiz" || a.Source == "review" {
+			indepByConcept[a.ConceptID] = append(indepByConcept[a.ConceptID], a)
 		}
 		if !a.Correct && (a.Source == "quiz" || a.Source == "review" || a.Source == "practice") {
 			missesByConcept[a.ConceptID] = append(missesByConcept[a.ConceptID], a)
@@ -248,32 +253,40 @@ func (s *Server) buildGrade4Insights(
 
 	// Count the Lantern product concept inside its native Multiplication strand
 	// so the 6-strand map accounts for all 74 approved Grade 4 concepts.
+	// Never promote a single partial dimension (for example calculation alone)
+	// to whole-topic demonstrated: require all three core dimensions
+	// (calculation, reasoning and application) demonstrated for full status.
 	lanternStatus := "untested"
+	coreDims := map[string]string{
+		"calculation": "unknown",
+		"reasoning":   "unknown",
+		"application": "unknown",
+	}
+	hasMiss, hasActivity := false, false
+	for _, n := range notes {
+		dim := string(n.Dimension)
+		if _, isCore := coreDims[dim]; isCore {
+			coreDims[dim] = n.Status
+		}
+		if n.Status == "missed" {
+			hasMiss = true
+		}
+		if n.Attempts+n.Helped+n.Corrections > 0 {
+			hasActivity = true
+		}
+	}
+	allCoreDemo := coreDims["calculation"] == "demonstrated" &&
+		coreDims["reasoning"] == "demonstrated" &&
+		coreDims["application"] == "demonstrated"
 	switch {
-	case weekly.Retention.State == "retained":
-		lanternStatus = "retained"
-	case weekly.Retention.State == "needs_check":
+	case weekly.Retention.State == "needs_check" || hasMiss:
 		lanternStatus = "needs_check"
-	default:
-		hasDemo, hasMiss, hasActivity := false, false, false
-		for _, n := range notes {
-			if n.Status == "missed" {
-				hasMiss = true
-			} else if n.Status == "demonstrated" {
-				hasDemo = true
-			}
-			if n.Attempts+n.Helped+n.Corrections > 0 {
-				hasActivity = true
-			}
-		}
-		switch {
-		case hasMiss:
-			lanternStatus = "needs_check"
-		case hasDemo:
-			lanternStatus = "demonstrated"
-		case hasActivity:
-			lanternStatus = "practiced"
-		}
+	case weekly.Retention.State == "retained" && allCoreDemo:
+		lanternStatus = "retained"
+	case allCoreDemo:
+		lanternStatus = "demonstrated"
+	case hasActivity || weekly.Retention.State != "waiting":
+		lanternStatus = "early_check"
 	}
 	recordStrand(grade4StrandFor(dag, productConcept), lanternStatus)
 
@@ -338,6 +351,35 @@ func (s *Server) buildGrade4Insights(
 			}
 		}
 
+		// Compute current unresolved independent misses (quiz/review misses after
+		// any recovered streak of 2+ consecutive independent successes). Historical
+		// misses superseded by recovery, repeats of a single question or old guided
+		// practice never qualify as current persistent difficulty.
+		if indepRows := indepByConcept[t.ConceptID]; len(indepRows) > 0 && (t.Status == "needs_check" || (t.Status == "mixed" && t.RecentStreak < 2)) {
+			sort.SliceStable(indepRows, func(a, b int) bool {
+				if !indepRows[a].Timestamp.Equal(indepRows[b].Timestamp) {
+					return indepRows[a].Timestamp.Before(indepRows[b].Timestamp)
+				}
+				return indepRows[a].ID < indepRows[b].ID
+			})
+			unresolvedKeys := make(map[string]bool)
+			consecPass := 0
+			for _, row := range indepRows {
+				if row.Correct {
+					consecPass++
+					if consecPass >= 2 {
+						clear(unresolvedKeys)
+					}
+					continue
+				}
+				consecPass = 0
+				if k := grade4TopicItemKey(row.Question); k != "" {
+					unresolvedKeys[k] = true
+				}
+			}
+			t.UnresolvedIndepDistinct = len(unresolvedKeys)
+		}
+
 		// Enrich misses and deterministic error patterns ONLY on topics with misses.
 		if misses := missesByConcept[t.ConceptID]; len(misses) > 0 {
 			sort.SliceStable(misses, func(a, b int) bool {
@@ -345,13 +387,16 @@ func (s *Server) buildGrade4Insights(
 			})
 			distinctKeys := make(map[string]bool, len(misses))
 			patternCounts := make(map[string]int)
+			patternDistinctItems := make(map[string]map[string]bool)
 			bestPattern := ""
+			bestPatternDistinct := 0
 			bestPatternCount := 0
 			rushed := 0
 			examples := make([]topicMissExample, 0, 3)
 			for _, m := range misses {
-				if k := grade4TopicItemKey(m.Question); k != "" {
-					distinctKeys[k] = true
+				itemKey := grade4TopicItemKey(m.Question)
+				if itemKey != "" {
+					distinctKeys[itemKey] = true
 				}
 				isRushed := m.ElapsedSeconds > 0 && m.ElapsedSeconds < 4
 				if isRushed {
@@ -362,7 +407,18 @@ func (s *Server) buildGrade4Insights(
 					pat = grade4DiagnoseAttempt(dag, m)
 					if pat != "" {
 						patternCounts[pat]++
-						if patternCounts[pat] > bestPatternCount {
+						if patternDistinctItems[pat] == nil {
+							patternDistinctItems[pat] = make(map[string]bool)
+						}
+						if itemKey != "" {
+							patternDistinctItems[pat][itemKey] = true
+						}
+						dCount := len(patternDistinctItems[pat])
+						if dCount == 0 {
+							dCount = 1
+						}
+						if dCount > bestPatternDistinct || (dCount == bestPatternDistinct && patternCounts[pat] > bestPatternCount) {
+							bestPatternDistinct = dCount
 							bestPatternCount = patternCounts[pat]
 							bestPattern = pat
 						}
@@ -388,6 +444,7 @@ func (s *Server) buildGrade4Insights(
 			t.RushedMissCount = rushed
 			if bestPattern != "" {
 				t.ObservedPattern = bestPattern
+				t.ObservedPatternQuestions = bestPatternDistinct
 			}
 			if len(examples) > 0 {
 				t.RecentMisses = examples
@@ -429,8 +486,9 @@ func buildGrade4ParentStance(
 	rec *scheduler.RecommendationResponse,
 	dag *concepts.DAG,
 ) *grade4ParentStance {
-	// Identify the highest-priority genuinely stuck topic (>= 2 distinct misses
-	// or mixed/needs_check with multiple misses or blocking prerequisites).
+	// Identify the highest-priority genuinely stuck topic strictly from current
+	// unresolved independent misses (>= 2 distinct unresolved quiz/review items
+	// with no subsequent 2-in-a-row independent recovery).
 	var stuck *reviewedTopicSummary
 	var freshMiss *reviewedTopicSummary
 	for i := range topics {
@@ -438,13 +496,15 @@ func buildGrade4ParentStance(
 		if t.Status != "needs_check" && t.Status != "mixed" {
 			continue
 		}
-		isStuck := t.DistinctMissCount >= 2 || t.MissCount >= 2
+		isStuck := (t.Status == "needs_check" || t.RecentStreak < 2) && t.UnresolvedIndepDistinct >= 2
 		if isStuck {
-			if stuck == nil || t.MissCount > stuck.MissCount || (t.MissCount == stuck.MissCount && t.Timestamp > stuck.Timestamp) {
+			if stuck == nil || t.UnresolvedIndepDistinct > stuck.UnresolvedIndepDistinct || (t.UnresolvedIndepDistinct == stuck.UnresolvedIndepDistinct && t.Timestamp > stuck.Timestamp) {
 				stuck = t
 			}
-		} else if freshMiss == nil || t.Timestamp > freshMiss.Timestamp {
-			freshMiss = t
+		} else if t.Status == "needs_check" || t.RecentStreak < 2 {
+			if freshMiss == nil || t.Timestamp > freshMiss.Timestamp {
+				freshMiss = t
+			}
 		}
 	}
 
@@ -475,12 +535,8 @@ func buildGrade4ParentStance(
 
 	if stuck != nil {
 		ask, offline := promptForConcept(stuck.ConceptID, stuck.Title, stuck.ObservedPattern)
-		qCount := max(1, stuck.DistinctMissCount)
-		qWord := "questions"
-		if qCount == 1 {
-			qWord = "question"
-		}
-		reason := fmt.Sprintf("%s has %d misses across %d different %s.", stuck.Title, stuck.MissCount, qCount, qWord)
+		qCount := max(2, stuck.UnresolvedIndepDistinct)
+		reason := fmt.Sprintf("%s has %d unresolved independent misses on different questions.", stuck.Title, qCount)
 		if len(stuck.BlockedBy) > 0 {
 			reason += fmt.Sprintf(" Building %s first will unblock it.", strings.Join(stuck.BlockedBy, " and "))
 		}
@@ -504,7 +560,7 @@ func buildGrade4ParentStance(
 		return &grade4ParentStance{
 			Mode:           "hands_off",
 			Headline:       "Let Mathua handle it",
-			Reason:         fmt.Sprintf("%s has a single recent miss; one miss cannot confirm a pattern and Mathua will follow up automatically.", focusTitle),
+			Reason:         fmt.Sprintf("%s does not show a repeated independent pattern yet; one miss cannot confirm a pattern. A later independent check can confirm whether more practice is needed.", focusTitle),
 			FocusConceptID: focusCID,
 			FocusTitle:     focusTitle,
 			Ask:            ask,
@@ -523,9 +579,9 @@ func buildGrade4ParentStance(
 		}
 	}
 	ask, offline := promptForConcept(focusCID, focusTitle, "")
-	reason := "No stuck topics right now. Let Mathua guide the next step and check back after a few sessions."
+	reason := "No unresolved multi-question gaps right now. Let Mathua guide the next step and check back after a few sessions."
 	if weekly.DueReviewCount > 0 {
-		reason = fmt.Sprintf("%d spaced review(s) are queued automatically to check long-term memory. No parent step-in needed.", weekly.DueReviewCount)
+		reason = fmt.Sprintf("%d spaced review(s) are currently due in Mathua's queue. No parent step-in needed.", weekly.DueReviewCount)
 	}
 	return &grade4ParentStance{
 		Mode:           "hands_off",

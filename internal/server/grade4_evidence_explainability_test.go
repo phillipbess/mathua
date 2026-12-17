@@ -946,8 +946,11 @@ func TestGrade4STierInsightsExportAndStance(t *testing.T) {
 			break
 		}
 	}
-	if cmpTopic == nil || cmpTopic.MissCount != 3 || cmpTopic.DistinctMissCount != 2 || cmpTopic.RushedMissCount != 1 {
+	if cmpTopic == nil || cmpTopic.MissCount != 3 || cmpTopic.DistinctMissCount != 2 || cmpTopic.UnresolvedIndepDistinct != 2 || cmpTopic.RushedMissCount != 1 {
 		t.Fatalf("unexpected frac.ops.compare miss enrichment: %+v", cmpTopic)
+	}
+	if cmpTopic.ObservedPatternQuestions != 1 {
+		t.Fatalf("expected ObservedPatternQuestions=1 since the two distinct questions have different diagnoses, got %d (%q)", cmpTopic.ObservedPatternQuestions, cmpTopic.ObservedPattern)
 	}
 	if len(cmpTopic.RecentMisses) != 3 || !strings.Contains(cmpTopic.ObservedPattern, "100") || strings.Contains(cmpTopic.ObservedPattern, "1/2") {
 		t.Fatalf("expected hundredths pattern without 1/2 and 3 recent misses, got %+v", cmpTopic)
@@ -1023,5 +1026,111 @@ func TestGrade4STierInsightsExportAndStance(t *testing.T) {
 	}
 	if got := cleanParentMathText(`Change from \$10.00 after spending \$4.25 is $\frac{23}{4}$ or $5.75$`); got != "Change from $10.00 after spending $4.25 is 23/4 or 5.75" {
 		t.Fatalf("cleanParentMathText corrupted currency or LaTeX: %q", got)
+	}
+
+	// Return 1 regression: partial Lantern (only calculation demonstrated) must
+	// count as in-progress (practiced), never promoting 1 calculation to whole-topic demonstrated.
+	_, _, partialLantern := createExplainabilityOwnerAndLearner(t, h, "stierowner3", "Partial Lantern")
+	sessPL, err := h.db.CreateSession(partialLantern.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.db.RecordAttempt(storage.AttemptEntry{
+		SessionID: sessPL.ID, StudentID: partialLantern.ID, ConceptID: productConcept,
+		Question: "6 × 25 = ?", Answer: "150", Expected: "150", Correct: true, ElapsedSeconds: 8, Source: "quiz", Timestamp: twoHoursAgo,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	codePL, _, rawPL := vcHTTP(t, h.mux, ownerTok, http.MethodPost, "/api/admin/lantern/evidence",
+		fmt.Sprintf(`{"student_id":%q}`, partialLantern.ID))
+	if codePL != 200 {
+		t.Fatalf("partial lantern evidence failed (%d): %s", codePL, rawPL)
+	}
+	var envPL exportPayloadEnvelope
+	if err := json.Unmarshal([]byte(rawPL), &envPL); err != nil {
+		t.Fatal(err)
+	}
+	for _, st := range envPL.Strands {
+		if st.Strand == "Multiplication, division and factors" {
+			if st.Demonstrated != 0 || st.Practiced != 1 {
+				t.Fatalf("partial Lantern calculation must count as in-progress (practiced=1, demonstrated=0), got %+v", st)
+			}
+		}
+	}
+
+	// Return 3 regression: historical practice + quiz misses superseded by 3 later
+	// independent successes (M25 Learner 4 near_doubles pattern) must stay hands_off.
+	_, _, recoveredU := createExplainabilityOwnerAndLearner(t, h, "stierowner4", "Recovered Learner")
+	sessRec, err := h.db.CreateSession(recoveredU.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, a := range []storage.AttemptEntry{
+		{SessionID: sessRec.ID, StudentID: recoveredU.ID, ConceptID: "arith.ops.near_doubles", Question: "6 + 7 = ?", Answer: "12", Expected: "13", Correct: false, ElapsedSeconds: 5, Source: "practice", Timestamp: now.Add(-28 * 24 * time.Hour)},
+		{SessionID: sessRec.ID, StudentID: recoveredU.ID, ConceptID: "arith.ops.near_doubles", Question: "7 + 8 = ?", Answer: "14", Expected: "15", Correct: false, ElapsedSeconds: 5, Source: "quiz", Timestamp: now.Add(-26 * 24 * time.Hour)},
+		{SessionID: sessRec.ID, StudentID: recoveredU.ID, ConceptID: "arith.ops.near_doubles", Question: "8 + 9 = ?", Answer: "17", Expected: "17", Correct: true, ElapsedSeconds: 4, Source: "quiz", Timestamp: now.Add(-20 * 24 * time.Hour)},
+		{SessionID: sessRec.ID, StudentID: recoveredU.ID, ConceptID: "arith.ops.near_doubles", Question: "5 + 6 = ?", Answer: "11", Expected: "11", Correct: true, ElapsedSeconds: 4, Source: "review", Timestamp: now.Add(-10 * 24 * time.Hour)},
+		{SessionID: sessRec.ID, StudentID: recoveredU.ID, ConceptID: "arith.ops.near_doubles", Question: "4 + 5 = ?", Answer: "9", Expected: "9", Correct: true, ElapsedSeconds: 4, Source: "review", Timestamp: twoHoursAgo},
+	} {
+		if _, err := h.db.RecordAttempt(a); err != nil {
+			t.Fatal(err)
+		}
+	}
+	codeRec, _, rawRec := vcHTTP(t, h.mux, ownerTok, http.MethodPost, "/api/admin/lantern/evidence",
+		fmt.Sprintf(`{"student_id":%q}`, recoveredU.ID))
+	if codeRec != 200 {
+		t.Fatalf("recovered evidence failed (%d): %s", codeRec, rawRec)
+	}
+	var envRec exportPayloadEnvelope
+	if err := json.Unmarshal([]byte(rawRec), &envRec); err != nil {
+		t.Fatal(err)
+	}
+	if envRec.Stance == nil || envRec.Stance.Mode != "hands_off" {
+		t.Fatalf("recovered near_doubles must stay hands_off, got %+v", envRec.Stance)
+	}
+	if strings.Contains(strings.ToLower(envRec.Stance.Reason), "automatically") {
+		t.Fatalf("hands_off reason must not promise unverified automatic follow-up: %q", envRec.Stance.Reason)
+	}
+
+	// Under-the-hood placement frontier trace: start diagnostic, answer one probe
+	// via I don't know and confirm placement_started + placement_probe trace events
+	// link directly to diagnostics.attempts by exact AttemptRef.
+	_, _, placeU := createExplainabilityOwnerAndLearner(t, h, "stierowner5", "Placement Trace")
+	pCode, pBody, pRaw := vcHTTP(t, h.mux, placeU.Token, http.MethodPost, "/api/goal/diagnostic",
+		`{"concept_ids":["arith.mult.double","arith.sub.zeros","arith.round.thousands","frac.ops.compare"]}`)
+	if pCode != 200 {
+		t.Fatalf("placement start failed (%d): %s", pCode, pRaw)
+	}
+	diagSID, _ := pBody["session_id"].(string)
+	diagCID, _ := pBody["concept_id"].(string)
+	diagWorkID, _ := pBody["work_id"].(string)
+	aCode, _, aRaw := vcHTTP(t, h.mux, placeU.Token, http.MethodPost, "/api/goal/diagnostic/answer",
+		fmt.Sprintf(`{"session_id":%q,"concept_id":%q,"work_id":%q,"answer":"","elapsed":3,"dont_know":true}`, diagSID, diagCID, diagWorkID))
+	if aCode != 200 {
+		t.Fatalf("placement answer failed (%d): %s", aCode, aRaw)
+	}
+	eCode, _, eRaw := vcHTTP(t, h.mux, ownerTok, http.MethodPost, "/api/admin/lantern/controls",
+		fmt.Sprintf(`{"student_id":%q,"action":"export"}`, placeU.ID))
+	if eCode != 200 {
+		t.Fatalf("placement export failed (%d): %s", eCode, eRaw)
+	}
+	var envPlace exportPayloadEnvelope
+	if err := json.Unmarshal([]byte(eRaw), &envPlace); err != nil {
+		t.Fatal(err)
+	}
+	sawStart, sawProbe := false, false
+	for _, ev := range envPlace.Diagnostics.Events {
+		if ev.EventType == "placement_started" && ev.PlacementBudget > 0 && ev.PlacementGoals == 4 {
+			sawStart = true
+		}
+		if ev.EventType == "placement_probe" && ev.FirstVerdict == "dont_know" && ev.AttemptRef != "" && (ev.PlacementNextConcept != "" || ev.PlacementExitReason != "") {
+			sawProbe = true
+		}
+	}
+	if !sawStart || !sawProbe {
+		t.Fatalf("expected placement_started and placement_probe frontier trace events, got %+v", envPlace.Diagnostics.Events)
+	}
+	if envPlace.Diagnostics.LinkedAttempts != 1 || envPlace.Diagnostics.UnknownProvenanceAttempts != 0 {
+		t.Fatalf("placement attempt must link cleanly by AttemptRef: linked=%d unknown=%d", envPlace.Diagnostics.LinkedAttempts, envPlace.Diagnostics.UnknownProvenanceAttempts)
 	}
 }

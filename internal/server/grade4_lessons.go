@@ -35,10 +35,12 @@ type reviewedTopicSummary struct {
 	Placement         int                `json:"placement"`
 	Date              string             `json:"date,omitempty"`
 	Timestamp         string             `json:"timestamp,omitempty"`
-	MissCount         int                `json:"miss_count,omitempty"`
-	DistinctMissCount int                `json:"distinct_miss_count,omitempty"`
-	ObservedPattern   string             `json:"observed_pattern,omitempty"`
-	RecentMisses      []topicMissExample `json:"recent_misses,omitempty"`
+	MissCount                int                `json:"miss_count,omitempty"`
+	DistinctMissCount        int                `json:"distinct_miss_count,omitempty"`
+	UnresolvedIndepDistinct  int                `json:"unresolved_indep_distinct,omitempty"`
+	ObservedPattern          string             `json:"observed_pattern,omitempty"`
+	ObservedPatternQuestions int                `json:"observed_pattern_questions,omitempty"`
+	RecentMisses             []topicMissExample `json:"recent_misses,omitempty"`
 	BlockedBy         []string           `json:"blocked_by,omitempty"`
 	NextReviewDue     string             `json:"next_review_due,omitempty"`
 	RecallState       string             `json:"recall_state,omitempty"`

@@ -86,7 +86,9 @@ export type ReviewedTopic = {
   timestamp?: string
   miss_count?: number
   distinct_miss_count?: number
+  unresolved_indep_distinct?: number
   observed_pattern?: string
+  observed_pattern_questions?: number
   recent_misses?: TopicMissExample[]
   blocked_by?: string[]
   next_review_due?: string

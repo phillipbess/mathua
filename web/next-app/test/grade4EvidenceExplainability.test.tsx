@@ -309,6 +309,7 @@ describe('Grade 4 Evidence Explainability (Step 1)', () => {
           miss_count: 2,
           distinct_miss_count: 2,
           observed_pattern: 'Rewrite 4/10 in hundredths: 4/10 = 40/100, and 40/100 is less than 45/100.',
+          observed_pattern_questions: 1,
           blocked_by: ['Equivalent fractions'],
           recent_misses: [
             {
@@ -332,6 +333,11 @@ describe('Grade 4 Evidence Explainability (Step 1)', () => {
 
     expect(screen.getByTestId('course-strand-map')).toHaveTextContent(/Fractions and decimals: 1 retained · 1 needs attention · 10 not reached yet/)
     expect(screen.getByTestId('course-strand-map')).toHaveTextContent(/Geometry: 8 not reached yet/)
+    // Course overview must reconcile cleanly with strand totals (1 retained + 1 needing attention + 18 not reached yet = 20).
+    expect(summary).toHaveTextContent(/1 retained · 1 needing attention · 18 not reached yet/)
+    // Per-pattern distinct count = 1 must not attribute the note to all 2 distinct missed questions.
+    expect(summary).toHaveTextContent(/applies to 1 question; one question cannot confirm a pattern/)
+    expect(summary).not.toHaveTextContent(/observed across 2 questions/)
     expect(screen.getByTestId('parent-stance')).toHaveTextContent(/3-minute home check/)
     expect(screen.getByTestId('course-weekly-movement')).toHaveTextContent(/2 of 4 independent checks correct across 2 active topics · 3 practice/)
     expect(screen.getByTestId('course-weekly-movement')).toHaveTextContent(/Confirmed retained this week: Equivalent fractions/)
@@ -354,5 +360,7 @@ describe('Grade 4 Evidence Explainability (Step 1)', () => {
     expect(html).toContain('Course activity · Last 7 days')
     expect(html).toContain('Recent missed examples across Grade 4 topics')
     expect(html).toContain('Compare 4/10 and 45/100')
+    expect(html).toContain('applies to 1 question; one question cannot confirm a pattern')
+    expect(html).not.toContain('observed across 2 questions')
   })
 })

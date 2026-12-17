@@ -385,7 +385,7 @@ func (s *Server) familyDiagnostics(id string, history []storage.AttemptEntry, se
 	// predates the retained window start; all other unlinked rows stay "unknown".
 	evByAttemptRef := make(map[string]grade4DiagEvent, len(diagEvents))
 	for _, ev := range diagEvents {
-		if ev.EventType == "attempt_recorded" && ev.AttemptRef != "" {
+		if (ev.EventType == "attempt_recorded" || ev.EventType == "placement_probe") && ev.AttemptRef != "" {
 			evByAttemptRef[ev.AttemptRef] = ev
 		}
 	}

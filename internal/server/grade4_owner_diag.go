@@ -153,6 +153,12 @@ type grade4DiagEvent struct {
 	AfterDue              string `json:"after_due,omitempty"`
 	FeedbackIncluded      string `json:"feedback_included,omitempty"`
 	HelpStatus            string `json:"help_status,omitempty"`
+	PlacementProbe        int    `json:"placement_probe,omitempty"`
+	PlacementBudget       int    `json:"placement_budget,omitempty"`
+	PlacementGoals        int    `json:"placement_goals,omitempty"`
+	PlacementNextConcept  string `json:"placement_next_concept_id,omitempty"`
+	PlacementExitReason   string `json:"placement_exit_reason,omitempty"`
+	PlacementFrontier     string `json:"placement_frontier_label,omitempty"`
 	BuildRevision         string `json:"build_revision"`
 	ContentRevision       string `json:"content_revision"`
 }
@@ -343,5 +349,67 @@ func (s *Server) recordGrade4AttemptDiag(
 		AfterDue:         afterDue,
 		FeedbackIncluded: fb,
 		HelpStatus:       helpStatus,
+	})
+}
+
+// recordGrade4PlacementStart records the opening probe of a Grade 4 placement
+// session so owner exports can trace the placement frontier path without raw
+// learner answers, IDs or answer keys.
+func (s *Server) recordGrade4PlacementStart(studentID, sessionID, conceptID, question string, goalCount, budget int) {
+	if !s.grade4 || studentID == "" || sessionID == "" || conceptID == "" {
+		return
+	}
+	itemRef := grade4ItemRef(studentID, conceptID, question)
+	s.appendGrade4DiagEvent(studentID, grade4DiagEvent{
+		EventID:         grade4OpaqueID("ev", studentID, "placement_start|"+sessionID+"|"+conceptID),
+		EventType:       "placement_started",
+		Source:          "diagnostic",
+		ConceptID:       conceptID,
+		ItemRef:         itemRef,
+		SessionRef:      grade4OpaqueID("sess", studentID, sessionID),
+		StartedKind:     "diagnostic",
+		PlacementProbe:  1,
+		PlacementBudget: budget,
+		PlacementGoals:  goalCount,
+	})
+}
+
+// recordGrade4PlacementProbe records one graded placement step linked by exact
+// AttemptRef, capturing the next selected frontier concept or exit reason.
+func (s *Server) recordGrade4PlacementProbe(
+	studentID, sessionID, probeKey, conceptID, question string,
+	attemptRowID int64,
+	dontKnow, correct bool,
+	probeNum, budget int,
+	nextConceptID, exitReason, frontierLabel string,
+) {
+	if !s.grade4 || studentID == "" || sessionID == "" || conceptID == "" {
+		return
+	}
+	verdict := "incorrect"
+	if dontKnow {
+		verdict = "dont_know"
+	} else if correct {
+		verdict = "correct"
+	}
+	itemRef := grade4ItemRef(studentID, conceptID, question)
+	attRef := grade4AttemptRef(studentID, attemptRowID)
+	dedupeKey := sessionID + "|" + probeKey + "|" + attRef
+	s.appendGrade4DiagEvent(studentID, grade4DiagEvent{
+		EventID:              grade4OpaqueID("ev", studentID, "placement_probe|"+dedupeKey),
+		EventType:            "placement_probe",
+		Source:               "diagnostic",
+		ConceptID:            conceptID,
+		ItemRef:              itemRef,
+		AttemptRef:           attRef,
+		SessionRef:           grade4OpaqueID("sess", studentID, sessionID),
+		FirstVerdict:         verdict,
+		FeedbackIncluded:     "none",
+		HelpStatus:           "none",
+		PlacementProbe:       probeNum,
+		PlacementBudget:      budget,
+		PlacementNextConcept: nextConceptID,
+		PlacementExitReason:  exitReason,
+		PlacementFrontier:    frontierLabel,
 	})
 }
