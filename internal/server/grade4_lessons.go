@@ -13,16 +13,17 @@ import (
 )
 
 type reviewedTopicSummary struct {
-	ConceptID    string `json:"concept_id"`
-	Title        string `json:"title"`
-	Status       string `json:"status"`
-	Independent  int    `json:"independent"`
-	Correct      int    `json:"correct"`
-	RecentStreak int    `json:"recent_streak,omitempty"`
-	Practice     int    `json:"practice"`
-	Placement    int    `json:"placement"`
-	Date         string `json:"date,omitempty"`
-	Timestamp    string `json:"timestamp,omitempty"`
+	ConceptID       string `json:"concept_id"`
+	Title           string `json:"title"`
+	Status          string `json:"status"`
+	Independent     int    `json:"independent"`
+	Correct         int    `json:"correct"`
+	RecentStreak    int    `json:"recent_streak,omitempty"`
+	SameDayRecovery bool   `json:"same_day_recovery,omitempty"`
+	Practice        int    `json:"practice"`
+	Placement       int    `json:"placement"`
+	Date            string `json:"date,omitempty"`
+	Timestamp       string `json:"timestamp,omitempty"`
 }
 
 var grade4ReviewedTopicOrder = func() []struct {
@@ -127,6 +128,7 @@ func grade4TopicCoverage(history []storage.AttemptEntry, now time.Time) []review
 			seen := make(map[string]bool)
 			indep := make([]indepItem, 0, row.Independent)
 			lastAnyMissIdx := -1
+			var lastAnyMissTS time.Time
 			var lastIndepMissTS time.Time
 			qualIndep := 0
 			qualCorrect := 0
@@ -138,6 +140,9 @@ func grade4TopicCoverage(history []storage.AttemptEntry, now time.Time) []review
 				}
 				if !a.Correct && (a.Source == "quiz" || a.Source == "review" || a.Source == "practice") {
 					lastAnyMissIdx = idx
+					if !a.Timestamp.IsZero() {
+						lastAnyMissTS = a.Timestamp
+					}
 					if a.Source == "quiz" || a.Source == "review" {
 						lastIndepMissTS = a.Timestamp
 					}
@@ -213,6 +218,12 @@ func grade4TopicCoverage(history []storage.AttemptEntry, now time.Time) []review
 				row.Status = "retained"
 			default:
 				row.Status = "demonstrated"
+			}
+			if latest.Correct && lastAnyMissIdx >= 0 && indep[len(indep)-1].allIdx > lastAnyMissIdx && !delayedFresh && recentStreak >= 2 && freshInStreak >= requiredFresh && !lastAnyMissTS.IsZero() && !latest.Timestamp.IsZero() {
+				delta := latest.Timestamp.Sub(lastAnyMissTS)
+				if delta >= 0 && delta < 24*time.Hour {
+					row.SameDayRecovery = true
+				}
 			}
 		} else if row.Practice > 0 {
 			row.Status = "practiced"

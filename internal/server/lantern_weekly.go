@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/chuma-beep/mathua/internal/concepts"
 	"github.com/chuma-beep/mathua/internal/quiz"
 	"github.com/chuma-beep/mathua/internal/scheduler"
 	"github.com/chuma-beep/mathua/internal/storage"
@@ -43,10 +44,14 @@ type weeklyEvidence struct {
 	Corrections   int                            `json:"corrections"`
 	Example       *weeklyExample                 `json:"example,omitempty"`
 	Method        string                         `json:"method,omitempty"`
-	Retention     delayedResult                  `json:"retention"`
-	Next          string                         `json:"next"`
-	Ask           string                         `json:"ask"`
-	Offline       string                         `json:"offline"`
+	Retention       delayedResult                  `json:"retention"`
+	Next            string                         `json:"next"`
+	NextReason      string                         `json:"next_reason,omitempty"`
+	DueReviewCount  int                            `json:"due_review_count,omitempty"`
+	DueReviewTitles []string                       `json:"due_review_titles,omitempty"`
+	PartialHistory  bool                           `json:"partial_history,omitempty"`
+	Ask             string                         `json:"ask"`
+	Offline         string                         `json:"offline"`
 }
 
 var parentProtractorTagRe = regexp.MustCompile(`\s*\[protractor:(\d+),(\d+)\]\s*$`)
@@ -226,6 +231,42 @@ func (s *Server) lanternWeeklyWithRec(id string, h []storage.AttemptEntry, seen 
 	if p != nil && p.NextReviewDue != nil && !p.NextReviewDue.IsZero() {
 		out.Retention.NextDue = p.NextReviewDue.UTC().Format(time.DateOnly)
 	}
+	if s.grade4 {
+		// Reuses the native read-only snapshot + scheduler eligibility definition
+		// so due-review status and partial-history reporting never diverge from
+		// what the scheduler itself sees.
+		if allProgress, perr := s.repo.GetAllProgress(id); perr == nil {
+			attemptCounts := make(map[string]int, len(h))
+			for _, a := range h {
+				if !a.Timestamp.After(now) {
+					attemptCounts[a.ConceptID]++
+				}
+			}
+			for cid, cp := range allProgress {
+				if cp == nil || !concepts.IsGrade4Approved(cid) {
+					continue
+				}
+				if (cp.Attempts > 0 || (cp.Status == "MASTERED" && !cp.PlacementSeeded)) && attemptCounts[cid] == 0 {
+					out.PartialHistory = true
+					break
+				}
+			}
+		}
+		if snaps, serr := s.eng.LearnerSnapshots(id); serr == nil {
+			dag := s.eng.GetDAG()
+			for _, c := range dag.Order() {
+				if !concepts.IsGrade4Approved(c.ID) {
+					continue
+				}
+				if scheduler.EligibilityOf(snaps, now, c).State == scheduler.StateDueForReview {
+					out.DueReviewCount++
+					if len(out.DueReviewTitles) < 5 {
+						out.DueReviewTitles = append(out.DueReviewTitles, c.Label)
+					}
+				}
+			}
+		}
+	}
 	page, err := s.productPageFor(id, h)
 	if err != nil {
 		return out, nil, err
@@ -292,12 +333,32 @@ func (s *Server) lanternWeeklyWithRec(id string, h []storage.AttemptEntry, seen 
 		}
 	case pick.Kind == scheduler.KindReview:
 		out.Next = "Review “" + pick.ConceptTitle + "” to check what the learner remembers after time away."
+		if pick.Detail != "" {
+			out.NextReason = pick.Detail
+		} else {
+			out.NextReason = "Scheduled spaced review is due in the Grade 4 queue."
+		}
 	case pick.Kind == scheduler.KindMasteryCheck:
 		out.Next = "An independent quiz is ready to check the skills the learner has practiced."
+		if pick.Detail != "" {
+			out.NextReason = pick.Detail
+		} else {
+			out.NextReason = "Practiced skills are ready for an independent check."
+		}
 	case pick.Kind == scheduler.KindPractice:
 		out.Next = "Practice “" + pick.ConceptTitle + "” to strengthen a skill needed for the next step."
+		if pick.Detail != "" {
+			out.NextReason = pick.Detail
+		} else {
+			out.NextReason = "Strengthening this skill supports upcoming Grade 4 topics."
+		}
 	default:
 		out.Next = "Learn “" + pick.ConceptTitle + "” because the skills it builds on are ready."
+		if pick.Detail != "" {
+			out.NextReason = pick.Detail
+		} else {
+			out.NextReason = "Prerequisites for this topic are ready."
+		}
 	}
 	// A specific lesson gap can remain open when another native task
 	// takes priority. Keep the two facts separate in the parent record.

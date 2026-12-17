@@ -416,6 +416,12 @@ func (s *Server) homeFor(id string, head *scheduler.Recommendation) (familyHome,
 		view.Resume, view.Href = "review", "/review?resume=1"
 		return view, nil
 	}
+	if pendingG4, err := s.pendingGrade4Review(id); err != nil {
+		return view, err
+	} else if pendingG4 != nil {
+		view.Resume, view.Href = "review", "/review?resume=1"
+		return view, nil
+	}
 	if sid, err := s.familyPlacementID(id); err != nil {
 		return view, err
 	} else if sid != "" {

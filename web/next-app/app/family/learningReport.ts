@@ -53,6 +53,10 @@ export type Weekly = {
   method?: string
   retention: WeeklyRetention
   next: string
+  next_reason?: string
+  due_review_count?: number
+  due_review_titles?: string[]
+  partial_history?: boolean
   ask: string
   offline: string
 }
@@ -64,6 +68,7 @@ export type ReviewedTopic = {
   independent: number
   correct: number
   recent_streak?: number
+  same_day_recovery?: boolean
   practice: number
   placement: number
   date?: string

@@ -1,0 +1,658 @@
+package server
+
+import (
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/chuma-beep/mathua/internal/generator/fractions"
+	"github.com/chuma-beep/mathua/internal/generator/geometry"
+	"github.com/chuma-beep/mathua/internal/mastery"
+	"github.com/chuma-beep/mathua/internal/storage"
+)
+
+func createExplainabilityOwnerAndLearner(t *testing.T, h *restartHost, ownerUser, learnerName string) (ownerID, ownerTok string, learner restartIdentity) {
+	t.Helper()
+	code, ownBody, ownRaw := vcHTTP(t, h.mux, "", http.MethodPost, "/api/auth/signup",
+		fmt.Sprintf(`{"username":%q,"email":%q,"password":"PreviewPass123!Aa","name":"Parent"}`, ownerUser, ownerUser+"@local.test"))
+	if code != 200 {
+		t.Fatalf("owner signup failed (%d): %s", code, ownRaw)
+	}
+	ownerID, _ = ownBody["student_id"].(string)
+	ownerTok, _ = ownBody["token"].(string)
+	if err := h.db.SetStudentRole(ownerID, storage.RoleOwner); err != nil {
+		t.Fatal(err)
+	}
+	code, gBody, gRaw := vcHTTP(t, h.mux, "", http.MethodPost, "/api/auth/guest", fmt.Sprintf(`{"name":%q}`, learnerName))
+	if code != 200 {
+		t.Fatalf("guest create failed (%d): %s", code, gRaw)
+	}
+	tok, _ := gBody["token"].(string)
+	id, _ := gBody["student_id"].(string)
+	return ownerID, ownerTok, restartIdentity{ID: id, Token: tok}
+}
+
+// TestGrade4Step1And2MixedReviewInterruptReconcileAndDiagnostics exercises:
+//   - Step 1: mixed review (fraction delayed success + geometry miss), interrupt
+//     after first answer, reload via /api/next + /api/reviews/session?resume=1,
+//     finish and reconcile attempt rows, live recommendation, parent evidence
+//     screen and owner JSON export (including partial history & same-day recovery).
+//   - Step 2: owner-only diagnostics provenance (selection vs started vs snapshot,
+//     zero polling logs, dedupe on reload, before/after mastery & due, observable
+//     feedback_rendered, legacy unknown provenance, privacy and deletion hygiene).
+func TestGrade4Step1And2MixedReviewInterruptReconcileAndDiagnostics(t *testing.T) {
+	t.Setenv("MATHUA_GRADE4", "1")
+	h, _ := durableFixture(t, true)
+	fractions.Register(h.app.eng.GetGeneratorRegistry())
+	geometry.Register(h.app.eng.GetGeneratorRegistry())
+	ownerID, ownerTok, u := createExplainabilityOwnerAndLearner(t, h, "expowner1", "Synthetic Learner 1")
+
+	now := time.Now().UTC()
+	tenDaysAgo := now.Add(-10 * 24 * time.Hour)
+
+	// Seed two due Grade 4 skills: frac.ops.compare reviewed 20 days ago (higher urgency)
+	// so it is deterministically served first, followed by geo.basic.points_lines (10 days ago),
+	// plus prior legacy independent attempts from 10 days ago.
+	twentyDaysAgo := now.Add(-20 * 24 * time.Hour)
+	fracDue := now.Add(-72 * time.Hour)
+	geoDue := now.Add(-1 * time.Hour)
+	for _, seed := range []struct {
+		cid          string
+		lastReviewed time.Time
+		due          time.Time
+		questions    [][2]string
+	}{
+		{
+			"frac.ops.compare", twentyDaysAgo, fracDue, [][2]string{
+				{"Compare: \\(\\frac{1}{4} \\_\\_ \\frac{3}{4}\\) (enter <, = or >)", "<"},
+				{"Compare: \\(\\frac{5}{8} \\_\\_ \\frac{3}{8}\\) (enter <, = or >)", ">"},
+			},
+		},
+		{
+			"geo.basic.points_lines", tenDaysAgo, geoDue, [][2]string{
+				{"Which figure extends forever in both directions?\n\nA) Line\nB) Ray\nC) Line segment\nD) Point", "A"},
+			},
+		},
+	} {
+		lr := seed.lastReviewed
+		if err := h.db.UpsertProgress(&storage.ConceptProgress{
+			StudentID:     u.ID,
+			ConceptID:     seed.cid,
+			Status:        string(mastery.StatusMastered),
+			Streak:        3,
+			BestStreak:    3,
+			Attempts:      3,
+			SM2EFactor:    2.5,
+			MasteredAt:    &lr,
+			LastAttempted: &lr,
+			LastReviewed:  &lr,
+			NextReviewDue: &seed.due,
+		}); err != nil {
+			t.Fatal(err)
+		}
+		// Seed prior independent attempts 10 days ago (legacy: no diag event!).
+		sess, err := h.db.CreateSession(u.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for idx, qa := range seed.questions {
+			if _, err := h.db.RecordAttempt(storage.AttemptEntry{
+				SessionID:      sess.ID,
+				StudentID:      u.ID,
+				ConceptID:      seed.cid,
+				Question:       qa[0],
+				Answer:         qa[1],
+				Correct:        true,
+				ElapsedSeconds: 6,
+				Source:         "quiz",
+				Timestamp:      tenDaysAgo.Add(time.Duration(idx) * time.Minute),
+			}); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	// Seed a third concept with a same-day miss followed by two fresh independent passes
+	// to verify same_day_recovery tagging, plus a fourth concept with missing attempt rows
+	// to verify honest partial_history reporting.
+	sSame, err := h.db.CreateSession(u.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, a := range []storage.AttemptEntry{
+		{SessionID: sSame.ID, StudentID: u.ID, ConceptID: "arith.add.single", Question: "What is 4 + 5?", Answer: "8", Correct: false, ElapsedSeconds: 5, Source: "quiz", Timestamp: now.Add(-3 * time.Hour)},
+		{SessionID: sSame.ID, StudentID: u.ID, ConceptID: "arith.add.single", Question: "What is 6 + 3?", Answer: "9", Correct: true, ElapsedSeconds: 5, Source: "quiz", Timestamp: now.Add(-2 * time.Hour)},
+		{SessionID: sSame.ID, StudentID: u.ID, ConceptID: "arith.add.single", Question: "What is 7 + 2?", Answer: "9", Correct: true, ElapsedSeconds: 5, Source: "quiz", Timestamp: now.Add(-1 * time.Hour)},
+	} {
+		if _, err := h.db.RecordAttempt(a); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Partial history: progress row claims 2 attempts on arith.sub.single with zero attempt rows.
+	if err := h.db.UpsertProgress(&storage.ConceptProgress{
+		StudentID: u.ID, ConceptID: "arith.sub.single", Status: string(mastery.StatusPracticing),
+		Attempts: 2, Streak: 1, SM2EFactor: 2.5,
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	// Polling /api/next multiple times must NOT create diagnostic polling logs.
+	for i := 0; i < 4; i++ {
+		code, _, raw := vcHTTP(t, h.mux, u.Token, http.MethodGet, "/api/next", "")
+		if code != 200 {
+			t.Fatalf("/api/next poll %d failed (%d): %s", i, code, raw)
+		}
+	}
+	if evs := h.app.loadGrade4DiagEvents(u.ID); len(evs) != 0 {
+		t.Fatalf("polling /api/next must not write diagnostic events, got %d", len(evs))
+	}
+
+	// 1. Start mixed review: expects frac.ops.compare first.
+	code, startBody, startRaw := vcHTTP(t, h.mux, u.Token, http.MethodPost, "/api/reviews/session", "")
+	if code != 200 {
+		t.Fatalf("start review failed (%d): %s", code, startRaw)
+	}
+	sessID, _ := startBody["session_id"].(string)
+	q1, _ := startBody["question"].(map[string]any)
+	if q1 == nil {
+		t.Fatalf("expected review question 1, got %s", startRaw)
+	}
+	q1CID, _ := q1["concept_id"].(string)
+	q1Text, _ := q1["question"].(string)
+	q1AttemptID, _ := q1["attempt_id"].(string)
+
+	// Solve whichever skill arrived first: pass fractions, miss geometry!
+	answerFor := func(cid, qText string, wantCorrect bool) string {
+		if wantCorrect {
+			ans, ok := vc2x2PureSolve(cid, qText)
+			if !ok {
+				t.Fatalf("pure solve failed for %s: %q", cid, qText)
+			}
+			return ans
+		}
+		// Guaranteed wrong response for geometry MC or numeric.
+		if strings.Contains(qText, "\nA)") {
+			correct, ok := vc2x2PureSolve(cid, qText)
+			if ok {
+				for _, opt := range []string{"A", "B", "C", "D"} {
+					if !strings.EqualFold(opt, correct) {
+						return opt
+					}
+				}
+			}
+		}
+		return "99999"
+	}
+
+	q1WantCorrect := q1CID == "frac.ops.compare"
+	ans1 := answerFor(q1CID, q1Text, q1WantCorrect)
+	code, ans1Body, ans1Raw := vcHTTP(t, h.mux, u.Token, http.MethodPost, "/api/reviews/answer",
+		fmt.Sprintf(`{"session_id":%q,"attempt_id":%q,"answer":%q,"elapsed":6}`, sessID, q1AttemptID, ans1))
+	if code != 200 {
+		t.Fatalf("submit review 1 failed (%d): %s", code, ans1Raw)
+	}
+	if done, _ := ans1Body["done"].(bool); done {
+		t.Fatalf("expected second due skill after answer 1, got done=true: %s", ans1Raw)
+	}
+	q2Staged, _ := ans1Body["next_question"].(map[string]any)
+	if q2Staged == nil {
+		t.Fatalf("expected next_question for second due skill, got %s", ans1Raw)
+	}
+	q2ExpectedPrompt, _ := q2Staged["question"].(string)
+	q2ExpectedAttempt, _ := q2Staged["attempt_id"].(string)
+
+	// 2. Interrupt after first answer: /api/next must advertise Resume -> /review?resume=1.
+	code, homeBody, homeRaw := vcHTTP(t, h.mux, u.Token, http.MethodGet, "/api/next", "")
+	if code != 200 {
+		t.Fatalf("/api/next after interrupt failed (%d): %s", code, homeRaw)
+	}
+	fam, _ := homeBody["family"].(map[string]any)
+	if fam == nil || fam["resume"] != "review" || fam["href"] != "/review?resume=1" {
+		t.Fatalf("expected family resume=review href=/review?resume=1, got %v (%s)", fam, homeRaw)
+	}
+
+	// Simulate two reloads back-to-back: exact pending prompt & restored item-1 outcome survive,
+	// and diagnostic events dedupe cleanly!
+	var resumedBody map[string]any
+	for reload := 0; reload < 2; reload++ {
+		var rRaw string
+		code, resumedBody, rRaw = vcHTTP(t, h.mux, u.Token, http.MethodPost, "/api/reviews/session?resume=1", "")
+		if code != 200 {
+			t.Fatalf("reload %d resume review failed (%d): %s", reload, code, rRaw)
+		}
+		if resumedBody["session_id"] != sessID {
+			t.Fatalf("reload %d session_id mismatch: got %v want %s", reload, resumedBody["session_id"], sessID)
+		}
+		rq, _ := resumedBody["question"].(map[string]any)
+		if rq == nil || rq["question"] != q2ExpectedPrompt || rq["attempt_id"] != q2ExpectedAttempt {
+			t.Fatalf("reload %d pending review question changed: got %v want %q (%s)", reload, rq, q2ExpectedPrompt, q2ExpectedAttempt)
+		}
+		outcomes, _ := resumedBody["review_outcomes"].([]any)
+		if len(outcomes) != 1 {
+			t.Fatalf("reload %d expected 1 restored outcome, got %v", reload, outcomes)
+		}
+		firstOut, _ := outcomes[0].(map[string]any)
+		if firstOut["concept_id"] != q1CID || firstOut["correct"] != q1WantCorrect {
+			t.Fatalf("reload %d wrong restored outcome: %v", reload, firstOut)
+		}
+	}
+
+	// Count resume task_started events: two reloads of the exact same pending turn must dedupe to 1!
+	resumeEventCount := 0
+	for _, ev := range h.app.loadGrade4DiagEvents(u.ID) {
+		if ev.EventType == "task_started" && ev.Navigation == "resume" {
+			resumeEventCount++
+		}
+	}
+	if resumeEventCount != 1 {
+		t.Fatalf("expected 1 deduped resume event across 2 reloads, got %d", resumeEventCount)
+	}
+
+	// 3. Finish second item (pass fractions, miss geometry).
+	q2, _ := resumedBody["question"].(map[string]any)
+	q2CID, _ := q2["concept_id"].(string)
+	q2Text, _ := q2["question"].(string)
+	q2AttemptID, _ := q2["attempt_id"].(string)
+	if q1CID == q2CID {
+		t.Fatalf("expected two distinct review concepts, both were %s", q1CID)
+	}
+	q2WantCorrect := q2CID == "frac.ops.compare"
+	ans2 := answerFor(q2CID, q2Text, q2WantCorrect)
+	code, ans2Body, ans2Raw := vcHTTP(t, h.mux, u.Token, http.MethodPost, "/api/reviews/answer",
+		fmt.Sprintf(`{"session_id":%q,"attempt_id":%q,"answer":%q,"elapsed":7}`, sessID, q2AttemptID, ans2))
+	if code != 200 {
+		t.Fatalf("submit review 2 failed (%d): %s", code, ans2Raw)
+	}
+	if done, _ := ans2Body["done"].(bool); !done {
+		t.Fatalf("expected done=true after 2nd review answer, got %s", ans2Raw)
+	}
+	finalOutcomes, _ := ans2Body["review_outcomes"].([]any)
+	if len(finalOutcomes) != 2 {
+		t.Fatalf("expected 2 authoritative review_outcomes on finish after reload, got %v", finalOutcomes)
+	}
+	gotOutcomes := map[string]bool{}
+	for _, item := range finalOutcomes {
+		m, _ := item.(map[string]any)
+		cid, _ := m["concept_id"].(string)
+		okVal, _ := m["correct"].(bool)
+		gotOutcomes[cid] = okVal
+	}
+	if !gotOutcomes["frac.ops.compare"] || gotOutcomes["geo.basic.points_lines"] {
+		t.Fatalf("expected frac.ops.compare=true and geo.basic.points_lines=false, got %v", gotOutcomes)
+	}
+
+	// 4. Reconcile parent screen (/api/admin/lantern/evidence) and owner export (/api/admin/lantern/controls).
+	// Non-owner must be denied 403 on owner export.
+	code, _, _ = vcHTTP(t, h.mux, u.Token, http.MethodPost, "/api/admin/lantern/controls",
+		fmt.Sprintf(`{"student_id":%q,"action":"export"}`, u.ID))
+	if code != http.StatusForbidden {
+		t.Fatalf("expected 403 for learner calling owner export, got %d", code)
+	}
+
+	code, evBody, evRaw := vcHTTP(t, h.mux, ownerTok, http.MethodPost, "/api/admin/lantern/evidence",
+		fmt.Sprintf(`{"student_id":%q}`, u.ID))
+	if code != 200 {
+		t.Fatalf("parent evidence failed (%d): %s", code, evRaw)
+	}
+	// Parent screen must NEVER carry raw owner diagnostics.
+	if _, leaked := evBody["diagnostics"]; leaked {
+		t.Fatalf("parent evidence screen must not include raw diagnostics bundle")
+	}
+	weekly, _ := evBody["weekly"].(map[string]any)
+	if weekly == nil {
+		t.Fatalf("missing weekly in parent evidence: %s", evRaw)
+	}
+	if partial, _ := weekly["partial_history"].(bool); !partial {
+		t.Fatalf("expected partial_history=true for concept with missing attempt rows, got %v", weekly["partial_history"])
+	}
+	if nextStr, _ := weekly["next"].(string); strings.TrimSpace(nextStr) == "" {
+		t.Fatalf("expected non-empty weekly.next in parent evidence")
+	}
+
+	topicMap := map[string]map[string]any{}
+	if list, ok := evBody["topics"].([]any); ok {
+		for _, item := range list {
+			if m, ok := item.(map[string]any); ok {
+				cid, _ := m["concept_id"].(string)
+				topicMap[cid] = m
+			}
+		}
+	}
+	if topicMap["frac.ops.compare"]["status"] != "retained" {
+		t.Fatalf("expected frac.ops.compare=retained after 10-day delayed review pass, got %v", topicMap["frac.ops.compare"])
+	}
+	if topicMap["geo.basic.points_lines"]["status"] != "needs_check" {
+		t.Fatalf("expected geo.basic.points_lines=needs_check after review miss, got %v", topicMap["geo.basic.points_lines"])
+	}
+	if sdr, _ := topicMap["arith.add.single"]["same_day_recovery"].(bool); !sdr {
+		t.Fatalf("expected arith.add.single same_day_recovery=true, got %v", topicMap["arith.add.single"])
+	}
+
+	// Owner JSON export must match parent screen AND contain full Step 2 diagnostics.
+	code, expBody, expRaw := vcHTTP(t, h.mux, ownerTok, http.MethodPost, "/api/admin/lantern/controls",
+		fmt.Sprintf(`{"student_id":%q,"action":"export"}`, u.ID))
+	if code != 200 {
+		t.Fatalf("owner export failed (%d): %s", code, expRaw)
+	}
+	for _, forbidden := range []string{u.ID, ownerID, ownerTok, u.Token, sessID, q1AttemptID, q2AttemptID, `"expected"`} {
+		if strings.Contains(expRaw, forbidden) {
+			t.Fatalf("owner export leaked forbidden identifier/secret %q", forbidden)
+		}
+	}
+	diag, _ := expBody["diagnostics"].(map[string]any)
+	if diag == nil {
+		t.Fatalf("expected diagnostics bundle in owner export")
+	}
+	meta, _ := diag["meta"].(map[string]any)
+	if meta["schema_version"] != "nightfall.diagnostic.v1" || meta["content_revision"] == "" || meta["build_revision"] == "" {
+		t.Fatalf("incomplete diagnostics.meta: %v", meta)
+	}
+	if leg, _ := diag["legacy_unknown_attempts"].(float64); leg < 2 {
+		t.Fatalf("expected >= 2 legacy attempts explicitly flagged unknown, got %v", leg)
+	}
+	events, _ := diag["events"].([]any)
+	if len(events) < 4 {
+		t.Fatalf("expected >= 4 diagnostic events (start, attempt1, resume, attempt2), got %d", len(events))
+	}
+	sawAttemptWithBeforeAfter := false
+	for _, rawEv := range events {
+		m, _ := rawEv.(map[string]any)
+		if m["event_type"] == "attempt_recorded" && m["concept_id"] == "geo.basic.points_lines" {
+			if m["before_status"] != "MASTERED" || m["first_verdict"] != "incorrect" || m["feedback_rendered"] != "rendered" {
+				t.Fatalf("unexpected geometry miss attempt event: %v", m)
+			}
+			sawAttemptWithBeforeAfter = true
+		}
+	}
+	if !sawAttemptWithBeforeAfter {
+		t.Fatalf("missing attempt_recorded event with before/after status for geo.basic.points_lines: %v", events)
+	}
+
+	// 5. Deletion hygiene: ResetProgress removes grade4_owner_diag and grade4_review_active.
+	if err := h.db.ResetProgress(u.ID); err != nil {
+		t.Fatalf("ResetProgress failed: %v", err)
+	}
+	if rem := h.app.loadGrade4DiagEvents(u.ID); len(rem) != 0 {
+		t.Fatalf("ResetProgress must clear owner diagnostics, still found %d", len(rem))
+	}
+}
+
+// TestGrade4Step3ReadOnlyExportSummariesThreeJourneys verifies Step 3:
+// Pure read-only summaries derived solely from serialized owner JSON exports
+// (zero simulator private truth) across three distinct synthetic journeys:
+// ready (+ delayed review), recovery (repeated misses + delayed check) and
+// prerequisite-stall (frac.basics.equivalent -> frac.ops.compare unlock + delayed check).
+func TestGrade4Step3ReadOnlyExportSummariesThreeJourneys(t *testing.T) {
+	t.Setenv("MATHUA_GRADE4", "1")
+	h, _ := durableFixture(t, true)
+	fractions.Register(h.app.eng.GetGeneratorRegistry())
+	geometry.Register(h.app.eng.GetGeneratorRegistry())
+	_, ownerTok, readyLearner := createExplainabilityOwnerAndLearner(t, h, "expowner3", "Ready Learner")
+
+	createGuest := func(name string) restartIdentity {
+		code, body, raw := vcHTTP(t, h.mux, "", http.MethodPost, "/api/auth/guest", fmt.Sprintf(`{"name":%q}`, name))
+		if code != 200 {
+			t.Fatalf("guest create %s failed (%d): %s", name, code, raw)
+		}
+		tok, _ := body["token"].(string)
+		id, _ := body["student_id"].(string)
+		return restartIdentity{ID: id, Token: tok}
+	}
+	recoveryLearner := createGuest("Recovery Learner")
+	stallLearner := createGuest("Stall Learner")
+
+	now := time.Now().UTC()
+	tenDaysAgo := now.Add(-10 * 24 * time.Hour)
+	duePast := now.Add(-1 * time.Hour)
+
+	exportJSON := func(sid string) []byte {
+		code, _, raw := vcHTTP(t, h.mux, ownerTok, http.MethodPost, "/api/admin/lantern/controls",
+			fmt.Sprintf(`{"student_id":%q,"action":"export"}`, sid))
+		if code != 200 {
+			t.Fatalf("export for %s failed (%d): %s", sid, code, raw)
+		}
+		return []byte(raw)
+	}
+
+	// --- Journey 1: Ready learner with delayed review pass + one redundant practice while mastered ---
+	if err := h.db.UpsertProgress(&storage.ConceptProgress{
+		StudentID: readyLearner.ID, ConceptID: "arith.add.single", Status: string(mastery.StatusMastered),
+		Streak: 3, BestStreak: 3, Attempts: 3, SM2EFactor: 2.5,
+		MasteredAt: &tenDaysAgo, LastAttempted: &tenDaysAgo, LastReviewed: &tenDaysAgo, NextReviewDue: &duePast,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	sR, err := h.db.CreateSession(readyLearner.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.db.RecordAttempt(storage.AttemptEntry{
+		SessionID: sR.ID, StudentID: readyLearner.ID, ConceptID: "arith.add.single",
+		Question: "What is 2 + 3?", Answer: "5", Correct: true, ElapsedSeconds: 4, Source: "quiz", Timestamp: tenDaysAgo,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	// Complete delayed review via real API.
+	code, sb, sraw := vcHTTP(t, h.mux, readyLearner.Token, http.MethodPost, "/api/reviews/session", "")
+	if code != 200 {
+		t.Fatalf("ready review start failed: %s", sraw)
+	}
+	rq, _ := sb["question"].(map[string]any)
+	rAns, ok := vc2x2PureSolve(rq["concept_id"].(string), rq["question"].(string))
+	if !ok {
+		t.Fatalf("solve failed for %v", rq)
+	}
+	code, _, araw := vcHTTP(t, h.mux, readyLearner.Token, http.MethodPost, "/api/reviews/answer",
+		fmt.Sprintf(`{"session_id":%q,"attempt_id":%q,"answer":%q,"elapsed":6}`, sb["session_id"], rq["attempt_id"], rAns))
+	if code != 200 {
+		t.Fatalf("ready review answer failed: %s", araw)
+	}
+	// Do one redundant practice item on the already-mastered skill.
+	code, pb, praw := vcHTTP(t, h.mux, readyLearner.Token, http.MethodGet, "/api/lessons/arith.add.single/practice?count=1&kp_ordinal=1", "")
+	if code != 200 {
+		t.Fatalf("ready practice fetch failed: %s", praw)
+	}
+	pqs, _ := pb["questions"].([]any)
+	pq0, _ := pqs[0].(map[string]any)
+	pAns, ok := vc2x2PureSolve("arith.add.single", pq0["question"].(string))
+	if !ok {
+		t.Fatalf("solve practice failed: %v", pq0)
+	}
+	code, _, araw = vcHTTP(t, h.mux, readyLearner.Token, http.MethodPost, "/api/study/answer",
+		fmt.Sprintf(`{"concept_id":"arith.add.single","question":%q,"answer":%q,"elapsed":5,"submission_id":"ready-red-1"}`, pq0["question"], pAns))
+	if code != 200 {
+		t.Fatalf("ready practice answer failed: %s", araw)
+	}
+
+	sumReady, err := SummarizeGrade4Export(exportJSON(readyLearner.ID))
+	if err != nil {
+		t.Fatalf("SummarizeGrade4Export(ready) failed: %v", err)
+	}
+	if sumReady.Coverage.Denominator != len(grade4ReviewedTopicOrder) {
+		t.Fatalf("ready coverage denominator=%d want %d", sumReady.Coverage.Denominator, len(grade4ReviewedTopicOrder))
+	}
+	if sumReady.Coverage.DelayedRetained < 1 || sumReady.DelayedChecks.Count < 1 {
+		t.Fatalf("ready journey expected delayed retained & delayed check, got %+v", sumReady)
+	}
+	if sumReady.RedundantWork.Count < 1 {
+		t.Fatalf("ready journey expected redundant practice detection while mastered, got %+v", sumReady.RedundantWork)
+	}
+	if sumReady.RepeatedMisconceptions.Count != 0 {
+		t.Fatalf("ready journey expected 0 repeated misconceptions, got %+v", sumReady.RepeatedMisconceptions)
+	}
+
+	// --- Journey 2: Recovery learner (2 distinct misses on geo.basic.points_lines + delayed check on frac.ops.compare) ---
+	sRec, err := h.db.CreateSession(recoveryLearner.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, a := range []storage.AttemptEntry{
+		{SessionID: sRec.ID, StudentID: recoveryLearner.ID, ConceptID: "geo.basic.points_lines", Question: "Which figure has two endpoints?", Answer: "Ray", Correct: false, ElapsedSeconds: 6, Source: "quiz", Timestamp: tenDaysAgo},
+		{SessionID: sRec.ID, StudentID: recoveryLearner.ID, ConceptID: "geo.basic.points_lines", Question: "Which figure has one endpoint and goes forever one way?", Answer: "Line", Correct: false, ElapsedSeconds: 6, Source: "review", Timestamp: now.Add(-2 * time.Hour)},
+		{SessionID: sRec.ID, StudentID: recoveryLearner.ID, ConceptID: "frac.ops.compare", Question: "Compare 1/3 and 2/3", Answer: "<", Correct: true, ElapsedSeconds: 6, Source: "quiz", Timestamp: tenDaysAgo},
+		{SessionID: sRec.ID, StudentID: recoveryLearner.ID, ConceptID: "frac.ops.compare", Question: "Compare 5/8 and 3/8", Answer: ">", Correct: true, ElapsedSeconds: 6, Source: "quiz", Timestamp: tenDaysAgo.Add(2 * time.Minute)},
+		{SessionID: sRec.ID, StudentID: recoveryLearner.ID, ConceptID: "frac.ops.compare", Question: "Compare 3/6 and 5/10", Answer: "=", Correct: true, ElapsedSeconds: 6, Source: "review", Timestamp: now.Add(-1 * time.Hour)},
+	} {
+		if _, err := h.db.RecordAttempt(a); err != nil {
+			t.Fatal(err)
+		}
+	}
+	sumRec, err := SummarizeGrade4Export(exportJSON(recoveryLearner.ID))
+	if err != nil {
+		t.Fatalf("SummarizeGrade4Export(recovery) failed: %v", err)
+	}
+	if sumRec.RepeatedMisconceptions.Count != 1 || len(sumRec.RepeatedMisconceptions.Records) != 2 {
+		t.Fatalf("recovery journey expected 1 repeated misconception with 2 supporting refs, got %+v", sumRec.RepeatedMisconceptions)
+	}
+	if sumRec.Stalls.Count < 1 {
+		t.Fatalf("recovery journey expected unresolved stall on geo.basic.points_lines, got %+v", sumRec.Stalls)
+	}
+	if sumRec.DelayedChecks.Count < 1 || sumRec.Coverage.DelayedRetained < 1 {
+		t.Fatalf("recovery journey expected delayed check on frac.ops.compare, got %+v", sumRec)
+	}
+
+	// --- Journey 3: Prerequisite-stall learner (frac.basics.equivalent blocks frac.ops.compare, repaired & unlocked) ---
+	for _, pre := range []string{
+		"arith.add.single", "arith.sub.single", "arith.mult.concept", "arith.div.concept",
+		"arith.mult.tables", "frac.basics.parts", "frac.basics.concept", "frac.basics.number_line",
+	} {
+		if err := h.db.UpsertProgress(&storage.ConceptProgress{
+			StudentID: stallLearner.ID, ConceptID: pre, Status: string(mastery.StatusMastered),
+			Streak: 5, Attempts: 5, SM2EFactor: 2.5, MasteredAt: &tenDaysAgo,
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := h.db.UpsertProgress(&storage.ConceptProgress{
+		StudentID: stallLearner.ID, ConceptID: "frac.basics.equivalent", Status: string(mastery.StatusPracticing),
+		Streak: 0, Attempts: 1, SM2EFactor: 2.1,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	// Verify frac.ops.compare is locked before prerequisite repair.
+	code, _, _ = vcHTTP(t, h.mux, stallLearner.Token, http.MethodGet, "/api/lessons/frac.ops.compare/practice?count=1&kp_ordinal=1", "")
+	if code != http.StatusForbidden {
+		t.Fatalf("expected 403 locked for frac.ops.compare, got %d", code)
+	}
+	// Practice prerequisite frac.basics.equivalent via real API (captures task_started + attempt_recorded events).
+	code, epb, epraw := vcHTTP(t, h.mux, stallLearner.Token, http.MethodGet, "/api/lessons/frac.basics.equivalent/practice?count=1&kp_ordinal=1", "")
+	if code != 200 {
+		t.Fatalf("stall prerequisite practice fetch failed: %s", epraw)
+	}
+	epqs, _ := epb["questions"].([]any)
+	epq0, _ := epqs[0].(map[string]any)
+	epAns, ok := vc2x2PureSolve("frac.basics.equivalent", epq0["question"].(string))
+	if !ok {
+		t.Fatalf("solve equiv failed: %v", epq0)
+	}
+	code, _, eparaw := vcHTTP(t, h.mux, stallLearner.Token, http.MethodPost, "/api/study/answer",
+		fmt.Sprintf(`{"concept_id":"frac.basics.equivalent","question":%q,"answer":%q,"elapsed":6,"submission_id":"stall-equiv-1"}`, epq0["question"], epAns))
+	if code != 200 {
+		t.Fatalf("stall prerequisite answer failed: %s", eparaw)
+	}
+	// Record delayed independent evidence on frac.basics.equivalent to confirm delayed check tracking too.
+	sStall, err := h.db.CreateSession(stallLearner.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, a := range []storage.AttemptEntry{
+		{SessionID: sStall.ID, StudentID: stallLearner.ID, ConceptID: "frac.basics.equivalent", Question: "Which fraction equals 1/2?", Answer: "2/4", Correct: true, ElapsedSeconds: 6, Source: "quiz", Timestamp: tenDaysAgo},
+		{SessionID: sStall.ID, StudentID: stallLearner.ID, ConceptID: "frac.basics.equivalent", Question: "Which fraction equals 2/3?", Answer: "4/6", Correct: true, ElapsedSeconds: 6, Source: "review", Timestamp: now.Add(-1 * time.Hour)},
+	} {
+		if _, err := h.db.RecordAttempt(a); err != nil {
+			t.Fatal(err)
+		}
+	}
+	sumStall, err := SummarizeGrade4Export(exportJSON(stallLearner.ID))
+	if err != nil {
+		t.Fatalf("SummarizeGrade4Export(stall) failed: %v", err)
+	}
+	if sumStall.DelayedChecks.Count < 1 || sumStall.Coverage.Denominator != len(grade4ReviewedTopicOrder) {
+		t.Fatalf("stall journey summary unexpected: %+v", sumStall)
+	}
+	// Verify export summary never duplicates raw prompt text or answers.
+	sumBytes, _ := json.Marshal(sumStall)
+	if strings.Contains(string(sumBytes), epq0["question"].(string)) {
+		t.Fatalf("read-only summary must reference opaque IDs rather than duplicating raw prompts")
+	}
+
+	// --- Regression edge cases (review blockers 2-5) ---
+	// Blocker 2: miss AFTER pass (negative delta) and unrecovered 1/5 must NOT set SameDayRecovery.
+	histB2 := []storage.AttemptEntry{
+		{ConceptID: "arith.mult.tables", Question: "What is 6 x 7?", Answer: "42", Correct: true, Source: "quiz", Timestamp: now.Add(-48 * time.Hour)},
+		{ConceptID: "arith.mult.tables", Question: "What is 8 x 7?", Answer: "54", Correct: false, Source: "practice", Timestamp: now.Add(-1 * time.Hour)},
+		{ConceptID: "arith.div.concept", Question: "What is 12 / 3?", Answer: "5", Correct: false, Source: "quiz", Timestamp: now.Add(-3 * time.Hour)},
+		{ConceptID: "arith.div.concept", Question: "What is 15 / 3?", Answer: "6", Correct: false, Source: "quiz", Timestamp: now.Add(-2 * time.Hour)},
+		{ConceptID: "arith.div.concept", Question: "What is 18 / 3?", Answer: "6", Correct: true, Source: "quiz", Timestamp: now.Add(-1 * time.Hour)},
+	}
+	covB2 := grade4TopicCoverage(histB2, now)
+	for _, row := range covB2 {
+		if (row.ConceptID == "arith.mult.tables" || row.ConceptID == "arith.div.concept") && row.SameDayRecovery {
+			t.Fatalf("concept %s must not be marked same_day_recovery: %+v", row.ConceptID, row)
+		}
+	}
+
+	// Blocker 3: timestamp-bounded matching prevents newer event from hijacking a 10-day-old legacy attempt.
+	legLearner := createGuest("Legacy Collide")
+	sLeg, err := h.db.CreateSession(legLearner.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sameQ := "What is 3 + 4?"
+	if _, err := h.db.RecordAttempt(storage.AttemptEntry{
+		SessionID: sLeg.ID, StudentID: legLearner.ID, ConceptID: "arith.add.single",
+		Question: sameQ, Answer: "7", Correct: true, ElapsedSeconds: 4, Source: "practice", Timestamp: tenDaysAgo,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.db.RecordAttempt(storage.AttemptEntry{
+		SessionID: sLeg.ID, StudentID: legLearner.ID, ConceptID: "arith.add.single",
+		Question: sameQ, Answer: "7", Correct: true, ElapsedSeconds: 4, Source: "practice", Timestamp: now,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	h.app.recordGrade4AttemptDiag(legLearner.ID, "practice", "arith.add.single", sLeg.ID, "today-only", sameQ, "PRACTICING", "", "PRACTICING", "", true, false, false, true, false)
+	var legEnv exportPayloadEnvelope
+	if err := json.Unmarshal(exportJSON(legLearner.ID), &legEnv); err != nil {
+		t.Fatal(err)
+	}
+	if len(legEnv.Diagnostics.Attempts) != 2 {
+		t.Fatalf("expected 2 attempts for legacy collide learner, got %d", len(legEnv.Diagnostics.Attempts))
+	}
+	if legEnv.Diagnostics.Attempts[0].Provenance != "unknown" || legEnv.Diagnostics.Attempts[1].Provenance != "recorded" {
+		t.Fatalf("expected legacy attempt=unknown and today attempt=recorded, got %+v", legEnv.Diagnostics.Attempts)
+	}
+
+	// Blocker 4 & 5: remedial practice with BeforeStatus=PRACTICING despite historical MasteredAt
+	// must NOT be counted as RedundantWork, and Stalls.Count must never exceed Stalls.Denominator.
+	edgeJSON, _ := json.Marshal(exportPayloadEnvelope{
+		Topics: []reviewedTopicSummary{
+			{ConceptID: "arith.sub.zeros", Title: "Subtracting across zeros", Status: "needs_check", Independent: 1, Correct: 0},
+		},
+		Diagnostics: &familyDiagnosticBundle{
+			Meta: diagnosticMeta{SchemaVersion: "nightfall.diagnostic.v1", ExportedAt: now.Format(time.RFC3339)},
+			Progress: []diagnosticProgressRow{
+				{ConceptID: "arith.sub.zeros", Status: "PRACTICING", MasteredAt: tenDaysAgo.Format(time.RFC3339)},
+			},
+			Events: []grade4DiagEvent{
+				{EventID: "ev_start_prereq", EventType: "task_started", ConceptID: "arith.sub.borrow", RecommendedWhy: "prerequisite", Timestamp: now.Format(time.RFC3339)},
+				{EventID: "ev_rem_prac", EventType: "attempt_recorded", ConceptID: "arith.sub.zeros", Source: "practice", BeforeStatus: "PRACTICING", AfterStatus: "PRACTICING", Timestamp: now.Format(time.RFC3339)},
+			},
+			Attempts: []diagnosticAttemptRow{
+				{ConceptID: "arith.sub.zeros", Source: "practice", Timestamp: now.Format(time.RFC3339), Question: "400 - 125", Answer: "275", Correct: true, EventID: "ev_rem_prac", Provenance: "recorded"},
+			},
+		},
+	})
+	sumEdge, err := SummarizeGrade4Export(edgeJSON)
+	if err != nil {
+		t.Fatalf("SummarizeGrade4Export(edge) failed: %v", err)
+	}
+	if sumEdge.RedundantWork.Count != 0 {
+		t.Fatalf("remedial practice while BeforeStatus=PRACTICING must not be marked redundant, got %+v", sumEdge.RedundantWork)
+	}
+	if sumEdge.Stalls.Count > sumEdge.Stalls.Denominator || sumEdge.Stalls.Denominator == 0 {
+		t.Fatalf("Stalls Count (%d) must not exceed Denominator (%d)", sumEdge.Stalls.Count, sumEdge.Stalls.Denominator)
+	}
+}

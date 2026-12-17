@@ -106,11 +106,18 @@ const LessonsResSchema = z.object({
   lessons: z.record(z.string(), z.array(LessonInfoSchema)),
 })
 
+export interface ReviewOutcomeItem {
+  concept_id: string
+  concept_name: string
+  correct: boolean
+}
+
 export interface StartSessionRes {
   student_id: string
   session_id: string
   question: Question | null
   review_note?: string
+  review_outcomes?: ReviewOutcomeItem[]
 }
 
 export interface Question {
@@ -139,6 +146,7 @@ export interface AnswerRes {
   next_question: Question | null
   done: boolean
   review_note?: string
+  review_outcomes?: ReviewOutcomeItem[]
 }
 
 export interface AnswerResult {

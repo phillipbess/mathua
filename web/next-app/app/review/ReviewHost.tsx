@@ -116,9 +116,21 @@ export default function ReviewHost({ resume = false }: { resume?: boolean } = {}
       reviewShownAt.current = Date.now()
       setAnswerFormat(formatForQuestion(res.question))
       reviewGradingType.current = res.question.grading_type ?? ''
-      setReviewCount(1)
-      setReviewAccuracy({ correct: 0, total: 0 })
-      setReviewOutcomes([])
+      const restoredOutcomes = Array.isArray(res.review_outcomes)
+        ? res.review_outcomes
+            .filter(item => item && typeof item.correct === 'boolean')
+            .map(item => ({
+              conceptId: item.concept_id,
+              conceptName: item.concept_name || item.concept_id,
+              correct: item.correct,
+            }))
+        : []
+      setReviewCount(restoredOutcomes.length + 1)
+      setReviewAccuracy({
+        correct: restoredOutcomes.filter(item => item.correct).length,
+        total: restoredOutcomes.length,
+      })
+      setReviewOutcomes(restoredOutcomes)
       setReviewXp(0)
       setReviewAnswerXp(0)
       setReviewAdjustment(0)
@@ -163,20 +175,37 @@ export default function ReviewHost({ resume = false }: { resume?: boolean } = {}
     try {
       const elapsed = Math.max(0.5, (Date.now() - (reviewShownAt.current ?? Date.now())) / 1000)
       const data = await submitReviewAnswer(reviewSessionId.current, answer, elapsed, reviewAttemptId.current)
-      // Grader unavailable: never counts as a miss; ask the student to retry.
-      if (data.result?.ungraded) {
+      // Grader unavailable or missing verdict: never treat as wrong; ask the learner to retry.
+      if (!data.result || data.result.ungraded || typeof data.result.correct !== 'boolean') {
         setReviewNote('')
         setSubmitError({ message: 'Grading is temporarily unavailable, please try again.' })
         setLoading(false)
         return
       }
-      const correct = data.result?.correct || false
-      const feedback = data.result?.feedback || (correct ? 'Correct!' : 'Not quite.')
-      const xp = data.result?.xp ?? 0
-      const xpAdjustment = data.result?.xp_adjustment ?? 0
+      const correct = data.result.correct
+      const feedback = data.result.feedback || (correct ? 'Correct!' : 'Not quite.')
+      const xp = data.result.xp ?? 0
+      const xpAdjustment = data.result.xp_adjustment ?? 0
       const nextNote = typeof data.review_note === 'string' ? data.review_note.trim() : ''
-      setReviewAccuracy(prev => ({ correct: prev.correct + (correct ? 1 : 0), total: prev.total + 1 }))
-      setReviewOutcomes(prev => [...prev, { conceptId: reviewConceptId.current, conceptName: reviewConceptName || reviewConceptId.current, correct }])
+      const authoritative = Array.isArray(data.review_outcomes)
+        ? data.review_outcomes
+            .filter(item => item && typeof item.correct === 'boolean')
+            .map(item => ({
+              conceptId: item.concept_id,
+              conceptName: item.concept_name || item.concept_id,
+              correct: item.correct,
+            }))
+        : []
+      if (authoritative.length > 0) {
+        setReviewOutcomes(authoritative)
+        setReviewAccuracy({
+          correct: authoritative.filter(item => item.correct).length,
+          total: authoritative.length,
+        })
+      } else {
+        setReviewAccuracy(prev => ({ correct: prev.correct + (correct ? 1 : 0), total: prev.total + 1 }))
+        setReviewOutcomes(prev => [...prev, { conceptId: reviewConceptId.current, conceptName: reviewConceptName || reviewConceptId.current, correct }])
+      }
       setReviewXp(prev => prev + xp + xpAdjustment)
       setReviewAnswerXp(prev => prev + xp)
       setReviewAdjustment(prev => prev + xpAdjustment)
@@ -412,6 +441,9 @@ export default function ReviewHost({ resume = false }: { resume?: boolean } = {}
                     </ul>
                   </div>
                 )}
+                <p className="mt-2.5 text-xs text-[#4b5b6b]">
+                  Results from this review session. Learn picks your highest-priority next task, which may be a different skill.
+                </p>
               </div>
             )}
             <div className="mt-4">

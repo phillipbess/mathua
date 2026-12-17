@@ -165,6 +165,9 @@ type diagnosticMeta struct {
 	Grade4Enabled       bool   `json:"grade4_enabled"`
 	ExportedAt          string `json:"exported_at"`
 	ReviewedTopicsCount int    `json:"reviewed_topics_count"`
+	BuildRevision       string `json:"build_revision,omitempty"`
+	ContentRevision     string `json:"content_revision,omitempty"`
+	RetentionLimit      int    `json:"retention_limit,omitempty"`
 }
 
 type diagnosticRecChoice struct {
@@ -199,15 +202,21 @@ type diagnosticProgressRow struct {
 }
 
 type diagnosticAttemptRow struct {
-	ConceptID      string   `json:"concept_id"`
-	Source         string   `json:"source"`
-	Timestamp      string   `json:"timestamp"`
-	Question       string   `json:"question"`
-	Answer         string   `json:"answer"`
-	Correct        bool     `json:"correct"`
-	ElapsedSeconds float64  `json:"elapsed_seconds"`
-	Difficulty     *float64 `json:"difficulty,omitempty"`
-	Explanation    string   `json:"explanation,omitempty"`
+	ConceptID        string   `json:"concept_id"`
+	Source           string   `json:"source"`
+	Timestamp        string   `json:"timestamp"`
+	Question         string   `json:"question"`
+	Answer           string   `json:"answer"`
+	Correct          bool     `json:"correct"`
+	ElapsedSeconds   float64  `json:"elapsed_seconds"`
+	Difficulty       *float64 `json:"difficulty,omitempty"`
+	Explanation      string   `json:"explanation,omitempty"`
+	ItemRef          string   `json:"item_ref,omitempty"`
+	EventID          string   `json:"event_id,omitempty"`
+	Provenance       string   `json:"provenance,omitempty"`
+	FirstVerdict     string   `json:"first_verdict,omitempty"`
+	FeedbackRendered string   `json:"feedback_rendered,omitempty"`
+	HelpRendered     string   `json:"help_rendered,omitempty"`
 }
 
 type diagnosticExposureRow struct {
@@ -218,11 +227,13 @@ type diagnosticExposureRow struct {
 }
 
 type familyDiagnosticBundle struct {
-	Meta           diagnosticMeta            `json:"meta"`
-	Recommendation *diagnosticRecommendation `json:"recommendation,omitempty"`
-	Progress       []diagnosticProgressRow   `json:"progress"`
-	Attempts       []diagnosticAttemptRow    `json:"attempts"`
-	Exposures      []diagnosticExposureRow   `json:"exposures,omitempty"`
+	Meta                  diagnosticMeta            `json:"meta"`
+	Recommendation        *diagnosticRecommendation `json:"recommendation,omitempty"`
+	Progress              []diagnosticProgressRow   `json:"progress"`
+	Attempts              []diagnosticAttemptRow    `json:"attempts"`
+	Exposures             []diagnosticExposureRow   `json:"exposures,omitempty"`
+	Events                []grade4DiagEvent         `json:"events,omitempty"`
+	LegacyUnknownAttempts int                       `json:"legacy_unknown_attempts,omitempty"`
 }
 
 // familyDiagnostics builds a privacy-safe, read-only reconstruction bundle for
@@ -241,6 +252,9 @@ func (s *Server) familyDiagnostics(id string, history []storage.AttemptEntry, se
 			Grade4Enabled:       s.grade4,
 			ExportedAt:          now.UTC().Format(time.RFC3339),
 			ReviewedTopicsCount: len(grade4ReviewedTopicOrder),
+			BuildRevision:       grade4BuildRev,
+			ContentRevision:     grade4ContentRev,
+			RetentionLimit:      grade4OwnerDiagMaxEvents,
 		},
 		Progress: make([]diagnosticProgressRow, 0, len(progressMap)),
 		Attempts: make([]diagnosticAttemptRow, 0, len(history)),
@@ -319,22 +333,82 @@ func (s *Server) familyDiagnostics(id string, history []storage.AttemptEntry, se
 		}
 		return false
 	})
+	diagEvents := s.loadGrade4DiagEvents(id)
+	if len(diagEvents) > 0 {
+		bundle.Events = diagEvents
+	}
+	// Match recorded attempt_recorded events to saved attempt rows by concept,
+	// source, opaque item_ref and tight timestamp proximity so newer events can
+	// never be misattributed onto legacy or evicted attempts.
+	type matchKey struct{ conceptID, source, itemRef string }
+	type indexedEvent struct {
+		ev   grade4DiagEvent
+		ts   time.Time
+		used bool
+	}
+	evBuckets := make(map[matchKey][]*indexedEvent, len(diagEvents))
+	for _, ev := range diagEvents {
+		if ev.EventType != "attempt_recorded" {
+			continue
+		}
+		evTS, err := time.Parse(time.RFC3339, ev.Timestamp)
+		if err != nil {
+			continue
+		}
+		k := matchKey{conceptID: ev.ConceptID, source: ev.Source, itemRef: ev.ItemRef}
+		evBuckets[k] = append(evBuckets[k], &indexedEvent{ev: ev, ts: evTS})
+	}
 	for _, a := range filtered {
 		ts := ""
 		if !a.Timestamp.IsZero() {
 			ts = a.Timestamp.UTC().Format(time.RFC3339)
 		}
-		bundle.Attempts = append(bundle.Attempts, diagnosticAttemptRow{
-			ConceptID:      a.ConceptID,
-			Source:         a.Source,
-			Timestamp:      ts,
-			Question:       parentQuestion(a.Question),
-			Answer:         a.Answer,
-			Correct:        a.Correct,
-			ElapsedSeconds: a.ElapsedSeconds,
-			Difficulty:     a.Difficulty,
-			Explanation:    a.Explanation,
-		})
+		itemRef := grade4ItemRef(id, a.ConceptID, a.Question)
+		row := diagnosticAttemptRow{
+			ConceptID:        a.ConceptID,
+			Source:           a.Source,
+			Timestamp:        ts,
+			Question:         parentQuestion(a.Question),
+			Answer:           a.Answer,
+			Correct:          a.Correct,
+			ElapsedSeconds:   a.ElapsedSeconds,
+			Difficulty:       a.Difficulty,
+			Explanation:      a.Explanation,
+			ItemRef:          itemRef,
+			Provenance:       "unknown",
+			FirstVerdict:     "unknown",
+			FeedbackRendered: "unknown",
+			HelpRendered:     "unknown",
+		}
+		k := matchKey{conceptID: a.ConceptID, source: a.Source, itemRef: itemRef}
+		var best *indexedEvent
+		bestDelta := 31 * time.Second
+		if !a.Timestamp.IsZero() {
+			for _, cand := range evBuckets[k] {
+				if cand.used {
+					continue
+				}
+				d := a.Timestamp.UTC().Sub(cand.ts)
+				if d < 0 {
+					d = -d
+				}
+				if d <= 30*time.Second && d < bestDelta {
+					best = cand
+					bestDelta = d
+				}
+			}
+		}
+		if best != nil {
+			best.used = true
+			row.EventID = best.ev.EventID
+			row.Provenance = "recorded"
+			row.FirstVerdict = best.ev.FirstVerdict
+			row.FeedbackRendered = best.ev.FeedbackRendered
+			row.HelpRendered = best.ev.HelpRendered
+		} else {
+			bundle.LegacyUnknownAttempts++
+		}
+		bundle.Attempts = append(bundle.Attempts, row)
 	}
 	nowNS := now.UnixNano()
 	for _, ex := range seen {

@@ -451,6 +451,23 @@ export default function LessonEvidence({ student, parentToken }: { student: stri
     && items?.every(item => item.attempts === 0 && item.helped === 0 && item.corrections === 0),
   )
   const hasOtherTopicActivity = topics.some(t => t.status !== 'untested')
+  const formatDisplayDate = (raw?: string) => (raw ? (localDay(raw) || raw) : '')
+  const latestDatedDay = (list: ReviewedTopic[]) => {
+    let best = ''
+    let bestMs = -Infinity
+    for (const t of list) {
+      const raw = t.timestamp ?? t.date
+      if (!raw) continue
+      const ms = Date.parse(raw)
+      if (Number.isFinite(ms) && ms > bestMs) {
+        bestMs = ms
+        best = raw
+      } else if (!best) {
+        best = raw
+      }
+    }
+    return formatDisplayDate(best)
+  }
   const formatTopicSummary = (list: ReviewedTopic[]) => list.map(t => {
     const parts: string[] = []
     if (t.independent > 0) {
@@ -475,13 +492,19 @@ export default function LessonEvidence({ student, parentToken }: { student: stri
           : ''
     return `${t.title} — ${topicStatusLabel[t.status].toLowerCase()}${detail}`
   }).join('; ')
-  const formatDisplayDate = (raw?: string) => (raw ? (localDay(raw) || raw) : '')
+  const courseSameDayRecovery = topics.filter(t => t.same_day_recovery && (t.recent_streak ?? 0) >= 2 && t.status !== 'needs_check' && t.status !== 'mixed' && t.status !== 'early_check')
+  const latestStrengthDay = latestDatedDay([...courseRetained, ...courseDemonstrated])
+  const latestGapDay = latestDatedDay(courseGaps)
+  const courseNotReachedCount = topics.filter(t => t.status === 'untested').length
   const overviewParts: string[] = []
   if (courseRetained.length > 0) overviewParts.push(`${courseRetained.length} retained`)
   if (courseDemonstrated.length > 0) overviewParts.push(`${courseDemonstrated.length} demonstrated`)
   if (courseGaps.length > 0) overviewParts.push(`${courseGaps.length} needing attention`)
   if (courseEarly.length + courseUncertain.length > 0) {
     overviewParts.push(`${courseEarly.length + courseUncertain.length} in progress or uncertain`)
+  }
+  if (hasOtherTopicActivity && courseNotReachedCount > 0) {
+    overviewParts.push(`${courseNotReachedCount} not reached yet`)
   }
   return <div className="mt-2 text-sm min-w-0">
     <button type="button" className="report-no-print min-h-11 text-mathua-blue underline underline-offset-4"
@@ -508,6 +531,7 @@ export default function LessonEvidence({ student, parentToken }: { student: stri
               <div data-report-block="" data-counts="">
                 <h3 data-report-text="h2">Course overview</h3>
                 {weekly.future_answers && <p data-report-text="">Some answers are dated after this report. They are saved and left out of these results. Check the device clock.</p>}
+                {weekly.partial_history && <p data-report-text="">Partial record: some earlier attempt details are unavailable in this history. Counts reflect recorded items only.</p>}
                 {overviewParts.length > 0 ? (
                   <p data-report-text="">{overviewParts.join(' · ')}</p>
                 ) : reviewedTopicsWithChecks === 0 && weekly.independent === 0 ? (
@@ -525,6 +549,12 @@ export default function LessonEvidence({ student, parentToken }: { student: stri
                 {courseDemonstrated.length > 0 && (
                   <p data-report-text="">Demonstrated independently: {formatTopicSummary(courseDemonstrated)}.</p>
                 )}
+                {latestStrengthDay && (
+                  <p data-report-text="">Latest independent strength check · {latestStrengthDay}.</p>
+                )}
+                {courseSameDayRecovery.length > 0 && (
+                  <p data-report-text="">Same-day recovery (delayed check still needed): {formatTopicSummary(courseSameDayRecovery)}.</p>
+                )}
                 {lanternHasStrength && (
                   <>
                     {summary.quizLabel && <p data-report-text="" className="font-semibold">Two-digit multiplication · {summary.quizLabel}</p>}
@@ -540,7 +570,10 @@ export default function LessonEvidence({ student, parentToken }: { student: stri
               <div data-report-block="">
                 <h3 data-report-text="h3">Gaps and uncertainty</h3>
                 {courseGaps.length > 0 && (
-                  <p data-report-text="">Needs attention: {formatTopicWithStatus(courseGaps)}.</p>
+                  <>
+                    <p data-report-text="">Needs attention: {formatTopicWithStatus(courseGaps)}.</p>
+                    {latestGapDay && <p data-report-text="">Latest support check · {latestGapDay}.</p>}
+                  </>
                 )}
                 {courseEarly.length > 0 && (
                   <p data-report-text="">Early checks (1 correct so far — not yet demonstrated): {formatTopicSummary(courseEarly)}.</p>
@@ -564,7 +597,17 @@ export default function LessonEvidence({ student, parentToken }: { student: stri
               <div data-report-block="" data-next="">
                 <h3 data-report-text="h3">Next from Mathua</h3>
                 <p data-report-text="">{weeklyNext || 'The next assignment is unavailable. Reopen the report to check again.'}</p>
-                {decision && !controls?.paused_until && !pauseChanged && <p data-report-text="">{decision.reason}</p>}
+                {!controls?.paused_until && !pauseChanged && (weekly.next_reason || decision?.reason) && (
+                  <p data-report-text="">{weekly.next_reason || decision?.reason}</p>
+                )}
+                {!controls?.paused_until && !pauseChanged && (weekly.due_review_count ?? 0) > 0 && (
+                  <p data-report-text="">
+                    Due for review right now: {weekly.due_review_count} {weekly.due_review_count === 1 ? 'skill' : 'skills'}
+                    {weekly.due_review_titles && weekly.due_review_titles.length > 0
+                      ? ` (${weekly.due_review_titles.join(', ')}${(weekly.due_review_count ?? 0) > weekly.due_review_titles.length ? ` +${(weekly.due_review_count ?? 0) - weekly.due_review_titles.length} more` : ''})`
+                      : ''}. Mathua chooses the highest-priority task next, which may be a different skill.
+                  </p>
+                )}
               </div>
               <div data-report-block="">
                 <h3 data-report-text="h3">Two-digit multiplication (The Lantern Observatory) · Last 7 days</h3>
@@ -682,6 +725,9 @@ export default function LessonEvidence({ student, parentToken }: { student: stri
                 if (t.practice > 0) details.push(`${t.practice} practice`)
                 if (t.status === 'mixed' && (t.recent_streak ?? 0) >= 2) {
                   details.push(`latest ${t.recent_streak} correct`)
+                }
+                if (t.same_day_recovery) {
+                  details.push('same-day recovery · delayed check still needed')
                 }
               } else if (t.practice > 0) {
                 details.push(`${t.practice} practice`)

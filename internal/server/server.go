@@ -2484,8 +2484,14 @@ func (s *Server) handleLessonConcept(w http.ResponseWriter, r *http.Request) {
 	}
 	if studentID, _ := r.Context().Value(authStudentKey{}).(string); s.ownsStudentID(r, studentID) {
 		s.eng.SetStudyAnchorBatch(studentID, conceptID, qa)
+		if s.grade4 && len(problems) > 0 {
+			s.recordGrade4TaskStart(studentID, "practice", "practice", conceptID, "practice|"+conceptID, problems[0].Question, false)
+		}
 	} else if sid := r.URL.Query().Get("student_id"); s.ownsStudentID(r, sid) {
 		s.eng.SetStudyAnchorBatch(sid, conceptID, qa)
+		if s.grade4 && len(problems) > 0 {
+			s.recordGrade4TaskStart(sid, "practice", "practice", conceptID, "practice|"+conceptID, problems[0].Question, false)
+		}
 	}
 	questions := make([]qInfo, len(problems))
 	for i, p := range problems {
@@ -2944,10 +2950,11 @@ func paused(studentID string, repo storage.Repository) bool {
 // that used to live here. Those routes are gone; the review handlers still use
 // them, so the shapes stay and the comments now say so.
 type startSessionRes struct {
-	ReviewNote string           `json:"review_note,omitempty"`
-	StudentID  string           `json:"student_id"`
-	SessionID  string           `json:"session_id"`
-	Question   *engine.Question `json:"question"`
+	ReviewNote     string              `json:"review_note,omitempty"`
+	StudentID      string              `json:"student_id"`
+	SessionID      string              `json:"session_id"`
+	Question       *engine.Question    `json:"question"`
+	ReviewOutcomes []reviewOutcomeItem `json:"review_outcomes,omitempty"`
 }
 
 type answerReq struct {
@@ -2957,10 +2964,11 @@ type answerReq struct {
 	Elapsed   float64 `json:"elapsed"`
 }
 type answerRes struct {
-	ReviewNote   string               `json:"review_note,omitempty"`
-	Result       *engine.AnswerResult `json:"result"`
-	NextQuestion *engine.Question     `json:"next_question"`
-	Done         bool                 `json:"done"`
+	ReviewNote     string               `json:"review_note,omitempty"`
+	Result         *engine.AnswerResult `json:"result"`
+	NextQuestion   *engine.Question     `json:"next_question"`
+	Done           bool                 `json:"done"`
+	ReviewOutcomes []reviewOutcomeItem  `json:"review_outcomes,omitempty"`
 }
 
 // POST /api/reviews/session, creates a review-only session
@@ -3008,6 +3016,9 @@ func (s *Server) handleReviewsSession(w http.ResponseWriter, r *http.Request) {
 		writeError(w, "Could not save the review question.", 500)
 		return
 	}
+	if s.grade4 && q != nil {
+		s.recordGrade4TaskStart(studentID, "review", "review", q.ConceptID, sess.ID, q.Question, false)
+	}
 	writeJSON(w, startSessionRes{StudentID: studentID, SessionID: sess.ID, Question: q})
 }
 
@@ -3046,6 +3057,7 @@ func (s *Server) handleReviewsAnswer(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	familyCheck := false
+	var reviewConceptID, reviewQuestionText, beforeStatus, beforeDue string
 	if s.grade4 {
 		s.grade4QuizMu.Lock()
 		defer s.grade4QuizMu.Unlock()
@@ -3055,6 +3067,11 @@ func (s *Server) handleReviewsAnswer(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		familyCheck = q.FamilyCheck
+		reviewConceptID = q.ConceptID
+		reviewQuestionText = q.Question
+		if bp, berr := s.repo.GetProgress(studentID, reviewConceptID); berr == nil {
+			beforeStatus, beforeDue = grade4ProgressSnapshot(bp)
+		}
 		if familyCheck && !validLanternCount(req.Answer) {
 			invalidLessonInput(w, false)
 			return
@@ -3069,6 +3086,18 @@ func (s *Server) handleReviewsAnswer(w http.ResponseWriter, r *http.Request) {
 		writeError(w, "failed to submit answer", 500)
 		return
 	}
+	if s.grade4 && reviewConceptID != "" {
+		afterStatus, afterDue := beforeStatus, beforeDue
+		if ap, aerr := s.repo.GetProgress(studentID, reviewConceptID); aerr == nil {
+			afterStatus, afterDue = grade4ProgressSnapshot(ap)
+		}
+		fbRendered := result != nil && (strings.TrimSpace(result.Feedback) != "" || strings.TrimSpace(result.Diagnosis) != "" || strings.TrimSpace(result.Explanation) != "")
+		s.recordGrade4AttemptDiag(
+			studentID, "review", reviewConceptID, req.SessionID, req.AttemptID, reviewQuestionText,
+			beforeStatus, beforeDue, afterStatus, afterDue,
+			result != nil && result.Correct, result != nil && result.Ungraded, false, fbRendered, false,
+		)
+	}
 	if familyCheck {
 		if err := s.clearReviewScratch(studentID, req.AttemptID); err != nil {
 			log.Print("could not clear an inactive review draft")
@@ -3078,14 +3107,15 @@ func (s *Server) handleReviewsAnswer(w http.ResponseWriter, r *http.Request) {
 	if errors.Is(err, engine.ErrNoFreshReview) {
 		// The first answer is saved. A missing follow-up is not a
 		// graded completion and cannot trigger a performance award.
-		writeJSON(w, answerRes{Result: result, Done: true, ReviewNote: waitForFreshReview})
+		s.clearGrade4ActiveReview(studentID)
+		writeJSON(w, answerRes{Result: result, Done: true, ReviewNote: waitForFreshReview, ReviewOutcomes: s.reviewSessionOutcomes(studentID, req.SessionID)})
 		return
 	}
 	if err != nil {
 		// A failed next-question lookup is not a completed review. Do not
 		// finalize and do not tell the client it is done.
 		log.Printf("handleReviewsAnswer: NextReviewQuestion failed for session %s: %v (returning result without next question)", req.SessionID, err)
-		writeJSON(w, answerRes{Result: result, NextQuestion: nil, Done: false})
+		writeJSON(w, answerRes{Result: result, NextQuestion: nil, Done: false, ReviewOutcomes: s.reviewSessionOutcomes(studentID, req.SessionID)})
 		return
 	}
 	if next == nil {
@@ -3117,7 +3147,13 @@ func (s *Server) handleReviewsAnswer(w http.ResponseWriter, r *http.Request) {
 			note = "That was a tricky one. Your earlier work is saved."
 		}
 	}
-	writeJSON(w, answerRes{Result: result, NextQuestion: next, Done: next == nil, ReviewNote: note})
+	writeJSON(w, answerRes{
+		Result:         result,
+		NextQuestion:   next,
+		Done:           next == nil,
+		ReviewNote:     note,
+		ReviewOutcomes: s.reviewSessionOutcomes(studentID, req.SessionID),
+	})
 }
 
 // GET /api/courses
@@ -3610,6 +3646,23 @@ func (s *Server) handleStudyAnswer(w http.ResponseWriter, r *http.Request) {
 		writeTopicLocked(w, el)
 		return
 	}
+	var beforeStatus, beforeDue string
+	var isStudyRetry bool
+	if s.grade4 && studentID != "" {
+		if bp, berr := s.repo.GetProgress(studentID, req.ConceptID); berr == nil {
+			beforeStatus, beforeDue = grade4ProgressSnapshot(bp)
+		}
+		if prevAttempts, aerr := s.repo.GetAttemptsForStudent(studentID); aerr == nil {
+			curKey := grade4TopicItemKey(req.Question)
+			for i := len(prevAttempts) - 1; i >= 0; i-- {
+				pa := prevAttempts[i]
+				if pa.ConceptID == req.ConceptID && pa.Source == "practice" && curKey != "" && grade4TopicItemKey(pa.Question) == curKey {
+					isStudyRetry = true
+					break
+				}
+			}
+		}
+	}
 	var res *engine.AnswerResult
 	var err error
 	res, err = s.eng.SubmitStudyAnswerWithSubmission(studentID, req.ConceptID, req.Answer, req.Elapsed, req.Question, req.SubmissionID)
@@ -3646,6 +3699,18 @@ func (s *Server) handleStudyAnswer(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte(res.ResponseJSON))
 		return
+	}
+	if s.grade4 && studentID != "" {
+		afterStatus, afterDue := beforeStatus, beforeDue
+		if ap, aerr := s.repo.GetProgress(studentID, req.ConceptID); aerr == nil {
+			afterStatus, afterDue = grade4ProgressSnapshot(ap)
+		}
+		fbRendered := strings.TrimSpace(res.Feedback) != "" || strings.TrimSpace(res.Diagnosis) != "" || strings.TrimSpace(res.Explanation) != ""
+		s.recordGrade4AttemptDiag(
+			studentID, "practice", req.ConceptID, "practice|"+req.ConceptID, req.SubmissionID, req.Question,
+			beforeStatus, beforeDue, afterStatus, afterDue,
+			res.Correct, res.Ungraded, isStudyRetry, fbRendered, res.ScaffoldActive,
+		)
 	}
 	writeJSON(w, map[string]interface{}{
 		"correct":         res.Correct,
@@ -4916,6 +4981,9 @@ func (s *Server) handleQuizSession(w http.ResponseWriter, r *http.Request) {
 	s.quizSessions[sess.ID] = sess
 	s.quizCreated[sess.ID] = time.Now()
 	s.mu.Unlock()
+	if s.grade4 && studentID != "" && prob != nil {
+		s.recordGrade4TaskStart(studentID, "quiz", "quiz", cid, sess.ID, prob.Question, false)
+	}
 	s.writeQuizSessionStart(w, sess, studentID)
 }
 
@@ -5114,6 +5182,12 @@ func (s *Server) handleQuizAnswer(w http.ResponseWriter, r *http.Request) {
 	var xpAdjustment int
 	var xpNote, xpReasonCode, xpSource string
 	if studentID != "" {
+		var beforeStatus, beforeDue string
+		if s.grade4 {
+			if bp, berr := s.repo.GetProgress(studentID, req.ConceptID); berr == nil {
+				beforeStatus, beforeDue = grade4ProgressSnapshot(bp)
+			}
+		}
 		var res *engine.AnswerResult
 		var err error
 		// The difficulty comes off the problem that was served, which quiz.NextQuestion
@@ -5153,6 +5227,22 @@ func (s *Server) handleQuizAnswer(w http.ResponseWriter, r *http.Request) {
 			newStatus = string(res.NewStatus)
 			// Immediate remedial on a quiz miss.
 			remedial = res.Remedial
+			if s.grade4 {
+				afterStatus, afterDue := beforeStatus, beforeDue
+				if ap, aerr := s.repo.GetProgress(studentID, req.ConceptID); aerr == nil {
+					afterStatus, afterDue = grade4ProgressSnapshot(ap)
+				}
+				attemptKey := sess.WorkID
+				if attemptKey == "" {
+					attemptKey = fmt.Sprintf("%s|%d", sess.ID, len(sess.Attempts))
+				}
+				fbRendered := strings.TrimSpace(feedback) != ""
+				s.recordGrade4AttemptDiag(
+					studentID, "quiz", req.ConceptID, sess.ID, attemptKey, sess.LastProblem.Question,
+					beforeStatus, beforeDue, afterStatus, afterDue,
+					gr.Correct, res.Ungraded, false, fbRendered, false,
+				)
+			}
 		}
 	}
 	if qEng.IsComplete(sess) {
