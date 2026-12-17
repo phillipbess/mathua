@@ -1494,12 +1494,14 @@ export interface Grade4LessonState {
   correct: number
   pending_question?: PracticeQuestion
   draft?: string
+  client_seq?: number
   updated_at?: string
 }
 
 export interface Grade4LessonStateResult {
   authoritative: boolean
   state: Grade4LessonState | null
+  clientSeq?: number
 }
 
 export async function getLessonState(conceptId: string): Promise<Grade4LessonStateResult> {
@@ -1509,8 +1511,10 @@ export async function getLessonState(conceptId: string): Promise<Grade4LessonSta
       timeoutMs: 5000,
     })
     if (!res.ok) return { authoritative: false, state: null }
-    const data = (await res.json()) as { active?: boolean; state?: Grade4LessonState }
-    return { authoritative: true, state: data.active && data.state ? data.state : null }
+    const data = (await res.json()) as { active?: boolean; state?: Grade4LessonState; client_seq?: number }
+    const state = data.active && data.state ? data.state : null
+    const clientSeq = state?.client_seq ?? (typeof data.client_seq === 'number' ? data.client_seq : undefined)
+    return { authoritative: true, state, clientSeq }
   } catch {
     return { authoritative: false, state: null }
   }
@@ -1526,16 +1530,24 @@ export async function saveLessonState(state: Grade4LessonState, opts?: { keepali
       keepalive: opts?.keepalive,
       timeoutMs: 5000,
     })
-    return res.ok
+    if (!res.ok) return false
+    try {
+      const data = (await res.json()) as { saved?: boolean }
+      if (typeof data.saved === 'boolean') return data.saved
+    } catch { /* empty body fallback */ }
+    return true
   } catch {
     // Local fallback preserves continuity if the network blips.
     return false
   }
 }
 
-export async function clearLessonState(conceptId?: string): Promise<void> {
+export async function clearLessonState(conceptId?: string, clientSeq?: number): Promise<void> {
   try {
-    const qs = conceptId ? `?concept=${encodeURIComponent(conceptId)}` : ''
+    const params = new URLSearchParams()
+    if (conceptId) params.set('concept', conceptId)
+    if (clientSeq && clientSeq > 0) params.set('client_seq', String(clientSeq))
+    const qs = params.toString() ? `?${params.toString()}` : ''
     await authedFetch(`${API_BASE}/api/study/lesson-state${qs}`, {
       method: 'DELETE',
       cache: 'no-store',

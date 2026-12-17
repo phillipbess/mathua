@@ -128,6 +128,7 @@ interface LocalGrade4LessonState extends Grade4LessonState {
 function toServerLessonState(state: Grade4LessonState): Grade4LessonState {
   const pendingQuestion = sanitizePendingQuestion(state.pending_question)
   const draft = pendingQuestion && typeof state.draft === 'string' ? state.draft.slice(0, 200) : ''
+  const clientSeq = typeof state.client_seq === 'number' && state.client_seq > 0 ? Math.floor(state.client_seq) : undefined
   return {
     concept_id: state.concept_id,
     kp_index: state.kp_index,
@@ -136,6 +137,7 @@ function toServerLessonState(state: Grade4LessonState): Grade4LessonState {
     correct: state.correct,
     pending_question: pendingQuestion,
     draft: draft || undefined,
+    client_seq: clientSeq,
   }
 }
 
@@ -154,6 +156,7 @@ function readLocalLessonState(conceptId: string): LocalGrade4LessonState | null 
     const pendingQuestion = sanitizePendingQuestion(parsed.pending_question)
     const hasDraft = pendingQuestion !== undefined && typeof parsed.draft === 'string'
     const draft = hasDraft ? (parsed.draft as string).slice(0, 200) : undefined
+    const clientSeq = typeof parsed.client_seq === 'number' && parsed.client_seq > 0 ? Math.floor(parsed.client_seq) : undefined
     if (kpIndex === 0 && answered === 0 && !pendingQuestion) return null
     return {
       concept_id: conceptId,
@@ -163,6 +166,7 @@ function readLocalLessonState(conceptId: string): LocalGrade4LessonState | null 
       correct,
       pending_question: pendingQuestion,
       draft,
+      client_seq: clientSeq,
       local_dirty: parsed.local_dirty === true,
     }
   } catch {
@@ -175,6 +179,7 @@ function writeLocalLessonState(state: Grade4LessonState, localDirty = false): vo
   if (!key) return
   try {
     const pendingQuestion = sanitizePendingQuestion(state.pending_question)
+    const clientSeq = typeof state.client_seq === 'number' && state.client_seq > 0 ? Math.floor(state.client_seq) : undefined
     const payload: LocalGrade4LessonState = {
       concept_id: state.concept_id,
       kp_index: state.kp_index,
@@ -183,6 +188,7 @@ function writeLocalLessonState(state: Grade4LessonState, localDirty = false): vo
       correct: state.correct,
       pending_question: pendingQuestion,
       draft: pendingQuestion && typeof state.draft === 'string' ? state.draft.slice(0, 200) : undefined,
+      client_seq: clientSeq,
       local_dirty: localDirty || undefined,
     }
     localStorage.setItem(key, JSON.stringify(payload))
@@ -371,7 +377,14 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
       const totalKps = Math.max((kpRes.kps ?? []).length, 1)
       let resumed: Grade4LessonState | null = null
       if (!skipResume && isFamilyMode && conceptId !== 'arith.mult.double' && readyRes.state !== 'mastered') {
+        const localBefore = readLocalLessonState(conceptId)
         const serverRes = await getLessonState(conceptId)
+        saveSeqRef.current = Math.max(
+          saveSeqRef.current,
+          localBefore?.client_seq ?? 0,
+          serverRes.clientSeq ?? 0,
+          serverRes.state?.client_seq ?? 0,
+        )
         let candidate: Grade4LessonState | null = null
         if (serverRes.authoritative) {
           candidate = serverRes.state
@@ -379,7 +392,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
             clearLocalLessonState(conceptId)
           }
         } else {
-          candidate = readLocalLessonState(conceptId)
+          candidate = localBefore
         }
         if (
           candidate &&
@@ -423,16 +436,18 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
           }
           resumed = candidate
           if (needsCatchUpSync) {
-            const synced = toServerLessonState(candidate)
-            writeLocalLessonState({ ...candidate, draft: candidate.draft ?? '' }, true)
             const seq = ++saveSeqRef.current
+            const synced = toServerLessonState({ ...candidate, client_seq: seq })
+            writeLocalLessonState({ ...candidate, draft: candidate.draft ?? '', client_seq: seq }, true)
             void saveLessonState(synced).then(ok => {
               if (ok && saveSeqRef.current === seq) writeLocalLessonState(synced, false)
             }).catch(() => {})
           } else {
             const preserveDirty = !serverRes.authoritative && Boolean(localSnap?.local_dirty)
             writeLocalLessonState(
-              preserveDirty ? { ...candidate, draft: candidate.draft ?? '' } : candidate,
+              preserveDirty
+                ? { ...candidate, draft: candidate.draft ?? '', client_seq: saveSeqRef.current || undefined }
+                : { ...candidate, client_seq: saveSeqRef.current || undefined },
               preserveDirty,
             )
           }
@@ -469,6 +484,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
         setBuffer(remainingBuffer)
         const restoredDraft = savedPending ? (resumed.draft ?? '') : ''
         if (!savedPending) {
+          const seq = ++saveSeqRef.current
           const synced: Grade4LessonState = {
             concept_id: conceptId,
             kp_index: resumed.kp_index,
@@ -476,6 +492,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
             answered: resumed.answered,
             correct: resumed.correct,
             pending_question: sanitizePendingQuestion(first),
+            client_seq: seq,
           }
           writeLocalLessonState(synced)
           void saveLessonState(synced)
@@ -506,15 +523,17 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
 
   const persistLessonState = useCallback((state: Grade4LessonState, immediate: boolean) => {
     if (process.env.MATHUA_GRADE4 !== '1' || conceptId === 'arith.mult.double') return
-    const serverState = toServerLessonState(state)
     if (immediate) {
       clearPendingSaveTimer()
+      const seq = ++saveSeqRef.current
+      const serverState = toServerLessonState({ ...state, client_seq: seq })
       writeLocalLessonState(serverState, false)
       void saveLessonState(serverState)
       return
     }
     const seq = ++saveSeqRef.current
-    writeLocalLessonState({ ...state, draft: typeof state.draft === 'string' ? state.draft.slice(0, 200) : '' }, true)
+    const serverState = toServerLessonState({ ...state, client_seq: seq })
+    writeLocalLessonState({ ...state, draft: typeof state.draft === 'string' ? state.draft.slice(0, 200) : '', client_seq: seq }, true)
     dirtyStateRef.current = serverState
     if (saveTimerRef.current !== null) clearTimeout(saveTimerRef.current)
     saveTimerRef.current = setTimeout(() => {
@@ -575,7 +594,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
     clearPendingSaveTimer()
     if (process.env.MATHUA_GRADE4 === '1' && conceptId !== 'arith.mult.double') {
       clearLocalLessonState(conceptId)
-      void clearLessonState(conceptId)
+      void clearLessonState(conceptId, saveSeqRef.current)
     }
     setEntries([])
     setKpIndex(0)
@@ -750,7 +769,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
       clearPendingSaveTimer()
       if (family && conceptId !== 'arith.mult.double') {
         clearLocalLessonState(conceptId)
-        void clearLessonState(conceptId)
+        void clearLessonState(conceptId, saveSeqRef.current)
       }
       setEntries(prev => [...prev, { key: nextKey(), kind: 'done', note }])
       return
@@ -794,7 +813,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
       clearPendingSaveTimer()
       if (family && conceptId !== 'arith.mult.double') {
         clearLocalLessonState(conceptId)
-        void clearLessonState(conceptId)
+        void clearLessonState(conceptId, saveSeqRef.current)
       }
       setEntries(prev => [
         ...prev,
@@ -868,7 +887,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
         if (willAdvance && entry.kpIndex + 1 >= total) {
           clearPendingSaveTimer()
           clearLocalLessonState(conceptId)
-          void clearLessonState(conceptId)
+          void clearLessonState(conceptId, saveSeqRef.current)
         } else {
           // Clear pending_question and draft atomically on grade so refreshing
           // during the 350ms transition never resurrects or double-counts it.

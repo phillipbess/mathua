@@ -246,3 +246,121 @@ func TestGrade4LessonStateBookmarkResumeAndPriority(t *testing.T) {
 		t.Fatalf("expected study resume cleared after DELETE, got %+v", clearedView)
 	}
 }
+
+// TestGrade4LessonStateRejectsStaleOutOfOrderSave verifies that a delayed older
+// draft save arriving after a newer lesson position (3/3 -> late 2/2) or after
+// a deliberate Practice again clear never rolls back or resurrects the bookmark.
+func TestGrade4LessonStateRejectsStaleOutOfOrderSave(t *testing.T) {
+	h, reboot := durableFixture(t, true)
+	a := h.profile(t, true)
+	decodeBody := func(raw string) map[string]any {
+		t.Helper()
+		var out map[string]any
+		if err := json.Unmarshal([]byte(raw), &out); err != nil {
+			t.Fatalf("unmarshal %q: %v", raw, err)
+		}
+		return out
+	}
+
+	// 1. Newer 3/3 next-problem save lands first.
+	newer := decodeBody(familyRequest(t, h, a, "POST", "/api/study/lesson-state",
+		`{"concept_id":"arith.ops.doubling_halving","kp_index":1,"consecutive":1,"answered":3,"correct":3,"client_seq":6,"pending_question":{"question":"Double 45 to 90. What is half of 26?","answer_hint":"Enter one whole number.","answer_input_mode":"numeric"}}`, 200))
+	if !lanternBool(newer, "saved") {
+		t.Fatalf("expected newer 3/3 save to succeed, got %v", newer)
+	}
+
+	// 2. Delayed older 2/2 draft save arrives late (both with and without client_seq).
+	for _, body := range []string{
+		`{"concept_id":"arith.ops.doubling_halving","kp_index":1,"consecutive":0,"answered":2,"correct":2,"client_seq":5,"pending_question":{"question":"Double 25 to 50. What is half of 44?","answer_hint":"Enter one whole number.","answer_input_mode":"numeric"},"draft":"22"}`,
+		`{"concept_id":"arith.ops.doubling_halving","kp_index":1,"consecutive":0,"answered":2,"correct":2,"pending_question":{"question":"Double 25 to 50. What is half of 44?","answer_hint":"Enter one whole number.","answer_input_mode":"numeric"},"draft":"22"}`,
+	} {
+		late := decodeBody(familyRequest(t, h, a, "POST", "/api/study/lesson-state", body, 200))
+		if lanternBool(late, "saved") || !lanternBool(late, "stale") {
+			t.Fatalf("expected delayed 2/2 save rejected as stale, got %v", late)
+		}
+	}
+
+	// Reboot and confirm 3/3 + next blank problem survived untouched.
+	h = reboot()
+	reloaded := decodeBody(familyRequest(t, h, a, "GET", "/api/study/lesson-state?concept=arith.ops.doubling_halving", "", 200))
+	if !lanternBool(reloaded, "active") {
+		t.Fatalf("expected active 3/3 bookmark after reboot, got %v", reloaded)
+	}
+	st := lanternMapField(reloaded, "state")
+	pq := lanternMapField(st, "pending_question")
+	if int(st["answered"].(float64)) != 3 || int(st["correct"].(float64)) != 3 ||
+		lanternString(pq, "question") != "Double 45 to 90. What is half of 26?" || lanternString(st, "draft") != "" {
+		t.Fatalf("delayed 2/2 rolled back 3/3 state: %v", st)
+	}
+
+	// 3. Same-position out-of-order drafts: seq 8 ("13") beats delayed seq 7 ("1").
+	newerDraft := decodeBody(familyRequest(t, h, a, "POST", "/api/study/lesson-state",
+		`{"concept_id":"arith.ops.doubling_halving","kp_index":1,"consecutive":1,"answered":3,"correct":3,"client_seq":8,"pending_question":{"question":"Double 45 to 90. What is half of 26?","answer_hint":"Enter one whole number.","answer_input_mode":"numeric"},"draft":"13"}`, 200))
+	if !lanternBool(newerDraft, "saved") {
+		t.Fatalf("expected seq 8 draft save to succeed, got %v", newerDraft)
+	}
+	staleDraft := decodeBody(familyRequest(t, h, a, "POST", "/api/study/lesson-state",
+		`{"concept_id":"arith.ops.doubling_halving","kp_index":1,"consecutive":1,"answered":3,"correct":3,"client_seq":7,"pending_question":{"question":"Double 45 to 90. What is half of 26?","answer_hint":"Enter one whole number.","answer_input_mode":"numeric"},"draft":"1"}`, 200))
+	if lanternBool(staleDraft, "saved") || !lanternBool(staleDraft, "stale") {
+		t.Fatalf("expected seq 7 out-of-order draft rejected as stale, got %v", staleDraft)
+	}
+
+	// 4. Deliberate Practice again (DELETE with seq 9) blocks pre-clear late save (seq 8)
+	// while permitting a fresh 0/0 restart (seq 10).
+	familyRequest(t, h, a, "DELETE", "/api/study/lesson-state?concept=arith.ops.doubling_halving&client_seq=9", "", 200)
+	afterDel := decodeBody(familyRequest(t, h, a, "GET", "/api/study/lesson-state?concept=arith.ops.doubling_halving", "", 200))
+	if lanternBool(afterDel, "active") {
+		t.Fatalf("expected inactive bookmark after Practice again DELETE, got %v", afterDel)
+	}
+	resurrect := decodeBody(familyRequest(t, h, a, "POST", "/api/study/lesson-state",
+		`{"concept_id":"arith.ops.doubling_halving","kp_index":1,"consecutive":1,"answered":3,"correct":3,"client_seq":8,"pending_question":{"question":"Double 45 to 90. What is half of 26?"},"draft":"13"}`, 200))
+	if lanternBool(resurrect, "saved") || !lanternBool(resurrect, "stale") {
+		t.Fatalf("expected pre-clear seq 8 blocked after DELETE seq 9, got %v", resurrect)
+	}
+	restarted := decodeBody(familyRequest(t, h, a, "POST", "/api/study/lesson-state",
+		`{"concept_id":"arith.ops.doubling_halving","kp_index":0,"consecutive":0,"answered":0,"correct":0,"client_seq":10,"pending_question":{"question":"Double 15 to 30. What is half of 18?"}}`, 200))
+	if !lanternBool(restarted, "saved") {
+		t.Fatalf("expected deliberate Practice again fresh 0/0 save to succeed, got %v", restarted)
+	}
+	afterRestart := decodeBody(familyRequest(t, h, a, "GET", "/api/study/lesson-state?concept=arith.ops.doubling_halving", "", 200))
+	if !lanternBool(afterRestart, "active") {
+		t.Fatalf("expected active bookmark after Practice again restart, got %v", afterRestart)
+	}
+	stRestart := lanternMapField(afterRestart, "state")
+	if int(stRestart["kp_index"].(float64)) != 0 || int(stRestart["answered"].(float64)) != 0 {
+		t.Fatalf("expected 0/0 after Practice again restart, got %v", stRestart)
+	}
+
+	// 5. Delayed DELETE from before the restart (seq 9) cannot wipe newer active seq 10.
+	staleDel := decodeBody(familyRequest(t, h, a, "DELETE", "/api/study/lesson-state?concept=arith.ops.doubling_halving&client_seq=9", "", 200))
+	if lanternBool(staleDel, "cleared") || !lanternBool(staleDel, "stale") {
+		t.Fatalf("expected stale DELETE seq 9 rejected against active seq 10, got %v", staleDel)
+	}
+	stillActive := decodeBody(familyRequest(t, h, a, "GET", "/api/study/lesson-state?concept=arith.ops.doubling_halving", "", 200))
+	if !lanternBool(stillActive, "active") {
+		t.Fatalf("stale DELETE wiped active seq 10 bookmark: %v", stillActive)
+	}
+
+	// 6. Auto-clear in homeFor on a mastered concept writes a tombstone preserving client_seq
+	// so a delayed pre-mastery POST cannot resurrect the mastered bookmark.
+	withDraft := decodeBody(familyRequest(t, h, a, "POST", "/api/study/lesson-state",
+		`{"concept_id":"arith.ops.doubling_halving","kp_index":0,"consecutive":0,"answered":0,"correct":0,"client_seq":11,"pending_question":{"question":"Double 15 to 30. What is half of 18?"},"draft":"9"}`, 200))
+	if !lanternBool(withDraft, "saved") {
+		t.Fatalf("expected seq 11 draft save before mastery, got %v", withDraft)
+	}
+	seedLanternFacts(t, h.app, a.ID)
+	if err := h.db.UpsertProgress(&storage.ConceptProgress{
+		StudentID: a.ID, ConceptID: "arith.ops.doubling_halving", Status: "MASTERED",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	homeView, _ := grade4Home(t, h, a)
+	if homeView.Resume == "study" {
+		t.Fatalf("expected mastered concept bookmark auto-cleared on /api/next, got %+v", homeView)
+	}
+	resurrectMastered := decodeBody(familyRequest(t, h, a, "POST", "/api/study/lesson-state",
+		`{"concept_id":"arith.ops.doubling_halving","kp_index":0,"consecutive":0,"answered":0,"correct":0,"client_seq":10,"pending_question":{"question":"Double 15 to 30. What is half of 18?"},"draft":"9"}`, 200))
+	if lanternBool(resurrectMastered, "saved") || !lanternBool(resurrectMastered, "stale") {
+		t.Fatalf("expected delayed seq 10 blocked by homeFor tombstone, got %v", resurrectMastered)
+	}
+}

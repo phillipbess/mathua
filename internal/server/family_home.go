@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -29,10 +30,12 @@ type grade4LessonBookmarkState struct {
 	Correct         int                    `json:"correct"`
 	PendingQuestion *grade4PendingQuestion `json:"pending_question,omitempty"`
 	Draft           string                 `json:"draft,omitempty"`
+	ClientSeq       int64                  `json:"client_seq,omitempty"`
+	Cleared         bool                   `json:"cleared,omitempty"`
 	UpdatedAt       string                 `json:"updated_at,omitempty"`
 }
 
-func (s *Server) loadGrade4LessonState(id string) (*grade4LessonBookmarkState, error) {
+func (s *Server) loadGrade4LessonRecord(id string) (*grade4LessonBookmarkState, error) {
 	raw, _, found, err := s.repo.GetServerSession(grade4LessonBookmark, id)
 	if err != nil || !found || strings.TrimSpace(raw) == "" {
 		return nil, err
@@ -41,11 +44,19 @@ func (s *Server) loadGrade4LessonState(id string) (*grade4LessonBookmarkState, e
 	if err := json.Unmarshal([]byte(raw), &st); err != nil {
 		return nil, nil
 	}
+	return &st, nil
+}
+
+func (s *Server) loadGrade4LessonState(id string) (*grade4LessonBookmarkState, error) {
+	st, err := s.loadGrade4LessonRecord(id)
+	if err != nil || st == nil || st.Cleared {
+		return nil, err
+	}
 	hasPending := st.PendingQuestion != nil && strings.TrimSpace(st.PendingQuestion.Question) != ""
 	if st.ConceptID == "" || st.ConceptID == productConcept || (st.KPIndex <= 0 && st.Answered <= 0 && !hasPending) {
 		return nil, nil
 	}
-	return &st, nil
+	return st, nil
 }
 
 func (s *Server) handleGrade4LessonState(w http.ResponseWriter, r *http.Request) {
@@ -55,19 +66,30 @@ func (s *Server) handleGrade4LessonState(w http.ResponseWriter, r *http.Request)
 		writeError(w, "unauthorized", http.StatusUnauthorized)
 		return
 	}
+	s.grade4LessonMu.Lock()
+	defer s.grade4LessonMu.Unlock()
 	switch r.Method {
 	case http.MethodGet:
-		st, err := s.loadGrade4LessonState(id)
+		rec, err := s.loadGrade4LessonRecord(id)
 		if err != nil {
 			writeError(w, "Could not load saved lesson position.", http.StatusInternalServerError)
 			return
 		}
 		wantConcept := strings.TrimSpace(r.URL.Query().Get("concept"))
-		if st == nil || (wantConcept != "" && st.ConceptID != wantConcept) {
+		if rec == nil || rec.Cleared {
+			resp := map[string]any{"active": false}
+			if rec != nil && rec.ClientSeq > 0 && (wantConcept == "" || rec.ConceptID == wantConcept) {
+				resp["client_seq"] = rec.ClientSeq
+			}
+			writeJSON(w, resp)
+			return
+		}
+		hasPending := rec.PendingQuestion != nil && strings.TrimSpace(rec.PendingQuestion.Question) != ""
+		if rec.ConceptID == "" || rec.ConceptID == productConcept || (rec.KPIndex <= 0 && rec.Answered <= 0 && !hasPending) || (wantConcept != "" && rec.ConceptID != wantConcept) {
 			writeJSON(w, map[string]any{"active": false})
 			return
 		}
-		writeJSON(w, map[string]any{"active": true, "state": st})
+		writeJSON(w, map[string]any{"active": true, "state": rec})
 	case http.MethodPost:
 		var req grade4LessonBookmarkState
 		if decodeJSON(w, r, &req) != nil {
@@ -94,6 +116,9 @@ func (s *Server) handleGrade4LessonState(w http.ResponseWriter, r *http.Request)
 		if req.Correct > req.Answered {
 			req.Correct = req.Answered
 		}
+		if req.ClientSeq < 0 {
+			req.ClientSeq = 0
+		}
 		if req.PendingQuestion != nil {
 			req.PendingQuestion.Question = strings.TrimSpace(req.PendingQuestion.Question)
 			if req.PendingQuestion.Question == "" {
@@ -112,6 +137,32 @@ func (s *Server) handleGrade4LessonState(w http.ResponseWriter, r *http.Request)
 			writeJSON(w, map[string]any{"saved": false})
 			return
 		}
+		prev, err := s.loadGrade4LessonRecord(id)
+		if err != nil {
+			writeError(w, "Could not load saved lesson position.", http.StatusInternalServerError)
+			return
+		}
+		if prev != nil && prev.ConceptID == req.ConceptID {
+			if prev.Cleared {
+				if req.ClientSeq > 0 && prev.ClientSeq > 0 && req.ClientSeq <= prev.ClientSeq {
+					writeJSON(w, map[string]any{"saved": false, "stale": true})
+					return
+				}
+			} else {
+				posRegressed := req.KPIndex < prev.KPIndex ||
+					(req.KPIndex == prev.KPIndex && req.Answered < prev.Answered) ||
+					(req.KPIndex == prev.KPIndex && req.Answered == prev.Answered && req.Correct < prev.Correct)
+				seqRegressed := req.ClientSeq > 0 && prev.ClientSeq > 0 && req.ClientSeq < prev.ClientSeq
+				if posRegressed || seqRegressed {
+					writeJSON(w, map[string]any{"saved": false, "stale": true, "state": prev})
+					return
+				}
+			}
+			if req.ClientSeq == 0 && prev.ClientSeq > 0 {
+				req.ClientSeq = prev.ClientSeq
+			}
+		}
+		req.Cleared = false
 		req.UpdatedAt = time.Now().UTC().Format(time.RFC3339)
 		raw, err := json.Marshal(req)
 		if err != nil {
@@ -125,9 +176,39 @@ func (s *Server) handleGrade4LessonState(w http.ResponseWriter, r *http.Request)
 		writeJSON(w, map[string]any{"saved": true, "state": req})
 	case http.MethodDelete:
 		wantConcept := strings.TrimSpace(r.URL.Query().Get("concept"))
-		if wantConcept != "" {
-			if st, err := s.loadGrade4LessonState(id); err == nil && st != nil && st.ConceptID != wantConcept {
-				writeJSON(w, map[string]any{"cleared": false})
+		var reqSeq int64
+		if rawSeq := strings.TrimSpace(r.URL.Query().Get("client_seq")); rawSeq != "" {
+			if parsed, perr := strconv.ParseInt(rawSeq, 10, 64); perr == nil && parsed > 0 {
+				reqSeq = parsed
+			}
+		}
+		prev, _ := s.loadGrade4LessonRecord(id)
+		if wantConcept != "" && prev != nil && !prev.Cleared && prev.ConceptID != wantConcept {
+			writeJSON(w, map[string]any{"cleared": false})
+			return
+		}
+		tombConcept := wantConcept
+		if tombConcept == "" && prev != nil {
+			tombConcept = prev.ConceptID
+		}
+		if reqSeq > 0 && prev != nil && !prev.Cleared && prev.ConceptID == tombConcept && reqSeq < prev.ClientSeq {
+			writeJSON(w, map[string]any{"cleared": false, "stale": true})
+			return
+		}
+		tombSeq := reqSeq
+		if prev != nil && prev.ConceptID == tombConcept && prev.ClientSeq > tombSeq {
+			tombSeq = prev.ClientSeq
+		}
+		if tombSeq > 0 && tombConcept != "" {
+			tomb := grade4LessonBookmarkState{
+				ConceptID: tombConcept,
+				ClientSeq: tombSeq,
+				Cleared:   true,
+				UpdatedAt: time.Now().UTC().Format(time.RFC3339),
+			}
+			if raw, merr := json.Marshal(tomb); merr == nil {
+				_ = s.repo.UpsertServerSession(grade4LessonBookmark, id, string(raw), "")
+				writeJSON(w, map[string]any{"cleared": true})
 				return
 			}
 		}
@@ -267,7 +348,10 @@ func (s *Server) homeFor(id string, head *scheduler.Recommendation) (familyHome,
 		}
 	}
 	if view.Resume == "" && (head.Kind == scheduler.KindLearn || head.Reason != scheduler.ReasonPrerequisite) {
-		if st, err := s.loadGrade4LessonState(id); err != nil {
+		s.grade4LessonMu.Lock()
+		st, err := s.loadGrade4LessonState(id)
+		s.grade4LessonMu.Unlock()
+		if err != nil {
 			return view, err
 		} else if st != nil && (st.KPIndex > 0 || st.Answered > 0 || strings.TrimSpace(st.Draft) != "") {
 			el, err := s.eng.EligibilityFor(id, st.ConceptID)
@@ -281,7 +365,24 @@ func (s *Server) homeFor(id string, head *scheduler.Recommendation) (familyHome,
 					view.Title = c.Label
 				}
 			} else {
-				_ = s.repo.DeleteServerSession(grade4LessonBookmark, id)
+				s.grade4LessonMu.Lock()
+				cur, curErr := s.loadGrade4LessonRecord(id)
+				if curErr == nil && cur != nil && !cur.Cleared && cur.ConceptID == st.ConceptID {
+					if cur.ClientSeq > 0 {
+						tomb := grade4LessonBookmarkState{
+							ConceptID: cur.ConceptID,
+							ClientSeq: cur.ClientSeq,
+							Cleared:   true,
+							UpdatedAt: time.Now().UTC().Format(time.RFC3339),
+						}
+						if raw, merr := json.Marshal(tomb); merr == nil {
+							_ = s.repo.UpsertServerSession(grade4LessonBookmark, id, string(raw), "")
+						}
+					} else {
+						_ = s.repo.DeleteServerSession(grade4LessonBookmark, id)
+					}
+				}
+				s.grade4LessonMu.Unlock()
 			}
 		}
 	}

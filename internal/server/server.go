@@ -160,6 +160,7 @@ type Server struct {
 	grade4            bool
 	grade4QuizMu      sync.Mutex
 	grade4PlacementMu sync.Mutex
+	grade4LessonMu    sync.Mutex
 	lanternMu         sync.Mutex
 	eng               *engine.Engine
 	repo              storage.Repository
