@@ -670,3 +670,29 @@ func TestGrade4Step3ReadOnlyExportSummariesThreeJourneys(t *testing.T) {
 		t.Fatalf("UnresolvedOrPrereqSignals Count (%d) must not exceed Denominator (%d)", sumEdge.UnresolvedOrPrereqSignals.Count, sumEdge.UnresolvedOrPrereqSignals.Denominator)
 	}
 }
+
+// TestGrade4ContentRevisionDeterministicAcrossLaunches verifies that unchanged
+// builds and content always emit the exact same content_revision across fresh
+// server instances (independent of RNG), while build or content edits change it.
+func TestGrade4ContentRevisionDeterministicAcrossLaunches(t *testing.T) {
+	t.Setenv("MATHUA_GRADE4", "1")
+	h1, _ := durableFixture(t, true)
+	h2, _ := durableFixture(t, true)
+	h3, _ := durableFixture(t, true)
+	r1 := h1.app.grade4ContentRevision()
+	r2 := h2.app.grade4ContentRevision()
+	r3 := h3.app.grade4ContentRevision()
+	if r1 == "" || r1 != r2 || r2 != r3 {
+		t.Fatalf("content_revision must be identical across clean server launches: %q, %q, %q", r1, r2, r3)
+	}
+	dag := h1.app.eng.GetDAG()
+	base := computeGrade4ContentRevision("abc12345", grade4LessonContentDigest, dag)
+	diffBuild := computeGrade4ContentRevision("def67890", grade4LessonContentDigest, dag)
+	diffLesson := computeGrade4ContentRevision("abc12345", append(append([]byte(nil), grade4LessonContentDigest...), 'x'), dag)
+	if base == diffBuild {
+		t.Fatalf("expected build revision change to update content_revision (%s)", base)
+	}
+	if base == diffLesson {
+		t.Fatalf("expected lesson content change to update content_revision (%s)", base)
+	}
+}

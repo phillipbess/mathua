@@ -10,7 +10,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/chuma-beep/mathua/internal/generator"
+	"github.com/chuma-beep/mathua/internal/concepts"
 	"github.com/chuma-beep/mathua/internal/scheduler"
 	"github.com/chuma-beep/mathua/internal/storage"
 )
@@ -22,18 +22,26 @@ const (
 
 var (
 	grade4BuildRev = func() string {
+		rev := "unknown"
+		dirty := false
 		if info, ok := debug.ReadBuildInfo(); ok {
 			for _, s := range info.Settings {
 				if s.Key == "vcs.revision" && len(s.Value) >= 8 {
-					return s.Value[:8]
+					rev = s.Value[:8]
+				}
+				if s.Key == "vcs.modified" && s.Value == "true" {
+					dirty = true
 				}
 			}
 		}
-		return "local"
+		if dirty && rev != "unknown" {
+			return rev + "-dirty"
+		}
+		return rev
 	}()
 	grade4LessonContentDigest = func() []byte {
 		h := sha256.New()
-		h.Write([]byte("grade4-content-v3:"))
+		h.Write([]byte("grade4-content-v4:"))
 		h.Write([]byte(productConcept))
 		for _, t := range grade4ReviewedTopicOrder {
 			h.Write([]byte("|"))
@@ -64,50 +72,56 @@ var (
 		return h.Sum(nil)
 	}()
 	grade4ContentRevMu    sync.Mutex
-	grade4ContentRevCache = map[*generator.Registry]string{}
+	grade4ContentRevCache = map[*concepts.DAG]string{}
 )
 
-// grade4ContentRevision hashes the approved Grade 4 catalog, authored lesson
-// specs (including diagrams and alt text) and fixed-seed generator outputs so
-// editing either a lesson or a generated question bank changes the revision.
+// grade4ContentRevision computes a deterministic revision strictly from the
+// compiled build identity, authored Grade 4 lesson catalog and loaded concept
+// definitions. It never draws from a random generator so unchanged builds
+// always emit the exact same revision across clean restarts.
 func (s *Server) grade4ContentRevision() string {
-	reg := s.eng.GetGeneratorRegistry()
+	var dag *concepts.DAG
+	if s.eng != nil {
+		dag = s.eng.GetDAG()
+	}
 	grade4ContentRevMu.Lock()
-	if cached, ok := grade4ContentRevCache[reg]; ok {
+	if cached, ok := grade4ContentRevCache[dag]; ok {
 		grade4ContentRevMu.Unlock()
 		return cached
 	}
 	grade4ContentRevMu.Unlock()
 
+	rev := computeGrade4ContentRevision(grade4BuildRev, grade4LessonContentDigest, dag)
+	grade4ContentRevMu.Lock()
+	grade4ContentRevCache[dag] = rev
+	grade4ContentRevMu.Unlock()
+	return rev
+}
+
+func computeGrade4ContentRevision(buildRev string, lessonDigest []byte, dag *concepts.DAG) string {
 	h := sha256.New()
-	h.Write(grade4LessonContentDigest)
-	if reg != nil {
-		for idx, t := range grade4ReviewedTopicOrder {
-			for kp := 1; kp <= 4; kp++ {
-				p, err := reg.GenerateContext(t.id, generator.GeneratorContext{
-					Difficulty: 0.6,
-					Seed:       int64(700001 + idx*17 + kp),
-					KPOrdinal:  kp,
-				})
-				if err != nil {
-					continue
-				}
-				h.Write([]byte("|gen="))
-				h.Write([]byte(t.id))
-				h.Write([]byte(":"))
-				h.Write([]byte(strconv.Itoa(kp)))
-				h.Write([]byte(":"))
-				h.Write([]byte(p.Question))
-				h.Write([]byte("=>"))
-				h.Write([]byte(p.Answer))
+	h.Write([]byte("build="))
+	h.Write([]byte(buildRev))
+	h.Write([]byte("|lessons="))
+	h.Write(lessonDigest)
+	if dag != nil {
+		ids := make([]string, 0, len(grade4ReviewedTopicOrder)+1)
+		ids = append(ids, productConcept)
+		for _, t := range grade4ReviewedTopicOrder {
+			ids = append(ids, t.id)
+		}
+		for _, cid := range ids {
+			c := dag.Concept(cid)
+			if c == nil {
+				continue
+			}
+			if raw, err := json.Marshal(c); err == nil {
+				h.Write([]byte("|concept="))
+				h.Write(raw)
 			}
 		}
 	}
-	rev := "g4-" + hex.EncodeToString(h.Sum(nil))[:10]
-	grade4ContentRevMu.Lock()
-	grade4ContentRevCache[reg] = rev
-	grade4ContentRevMu.Unlock()
-	return rev
+	return "g4-" + hex.EncodeToString(h.Sum(nil))[:10]
 }
 
 // grade4DiagEvent records one privacy-safe, owner-only server transition event
