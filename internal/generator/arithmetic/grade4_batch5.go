@@ -1515,77 +1515,68 @@ func grade4FactFamiliesProblem(kp int) generator.Problem {
 			fmt.Sprintf("Because %d x %d = %d, the related division %d ÷ %d = %d gives the missing factor %d.", a, b, prod, prod, a, b, b))
 	}
 
-	// Curated products with >= 2 distinct non-equal factor pairs (56 stems,
-	// excluding worked 48 = 6x8). Every choice set uses exact 2-vs-2 operator
-	// (2 x, 2 ÷) and token symmetry so odd-one-out shortcuts fail while keeping
-	// >= 2 divisions starting with prod.
+	// Curated Grade 4 products with >= 4 distinct non-equal factor pairs
+	// (66 canonical pairs, excluding worked 48 = 6x8). Every 4-choice option set
+	// contains 4 mathematically true equations from 4 disjoint factor pairs of the
+	// same product (2 divisions starting with prod and 2 multiplications ending
+	// with prod), and any of the 4 options can be the unique key depending on the
+	// stem, making stem-blind shortcuts provably 25% random guessing.
 	type ffGroup struct {
 		prod  int
 		pairs [][2]int
 	}
 	groups := []ffGroup{
-		{12, [][2]int{{3, 4}, {6, 2}}},
-		{18, [][2]int{{6, 3}, {2, 9}}},
-		{20, [][2]int{{4, 5}, {10, 2}}},
-		{24, [][2]int{{3, 8}, {6, 4}, {2, 12}}},
-		{28, [][2]int{{4, 7}, {14, 2}}},
-		{30, [][2]int{{5, 6}, {10, 3}, {2, 15}}},
-		{32, [][2]int{{4, 8}, {16, 2}}},
-		{36, [][2]int{{9, 4}, {3, 12}, {18, 2}}},
-		{40, [][2]int{{5, 8}, {10, 4}, {2, 20}}},
-		{42, [][2]int{{6, 7}, {14, 3}, {2, 21}}},
-		{45, [][2]int{{5, 9}, {15, 3}}},
-		{48, [][2]int{{4, 12}, {3, 16}, {2, 24}}},
-		{54, [][2]int{{6, 9}, {18, 3}}},
-		{56, [][2]int{{7, 8}, {14, 4}}},
-		{60, [][2]int{{12, 5}, {6, 10}, {4, 15}, {3, 20}}},
-		{64, [][2]int{{4, 16}, {2, 32}}},
-		{72, [][2]int{{8, 9}, {12, 6}, {4, 18}, {3, 24}}},
-		{80, [][2]int{{8, 10}, {16, 5}, {4, 20}}},
-		{84, [][2]int{{7, 12}, {6, 14}, {4, 21}}},
-		{90, [][2]int{{9, 10}, {6, 15}, {5, 18}}},
-		{96, [][2]int{{8, 12}, {6, 16}, {4, 24}}},
+		{60, [][2]int{{2, 30}, {3, 20}, {4, 15}, {5, 12}, {6, 10}}},
+		{72, [][2]int{{2, 36}, {3, 24}, {4, 18}, {6, 12}, {8, 9}}},
+		{80, [][2]int{{2, 40}, {4, 20}, {5, 16}, {8, 10}}},
+		{84, [][2]int{{2, 42}, {3, 28}, {4, 21}, {6, 14}, {7, 12}}},
+		{90, [][2]int{{2, 45}, {3, 30}, {5, 18}, {6, 15}, {9, 10}}},
+		{96, [][2]int{{2, 48}, {3, 32}, {4, 24}, {6, 16}, {8, 12}}},
+		{108, [][2]int{{2, 54}, {3, 36}, {4, 27}, {6, 18}, {9, 12}}},
+		{112, [][2]int{{2, 56}, {4, 28}, {7, 16}, {8, 14}}},
+		{120, [][2]int{{2, 60}, {3, 40}, {4, 30}, {5, 24}, {6, 20}, {8, 15}, {10, 12}}},
+		{126, [][2]int{{2, 63}, {3, 42}, {6, 21}, {7, 18}, {9, 14}}},
+		{132, [][2]int{{2, 66}, {3, 44}, {4, 33}, {6, 22}, {11, 12}}},
+		{140, [][2]int{{2, 70}, {4, 35}, {5, 28}, {7, 20}, {10, 14}}},
+		{144, [][2]int{{2, 72}, {3, 48}, {4, 36}, {6, 24}, {8, 18}, {9, 16}}},
 	}
 	grp := groups[rand.Intn(len(groups))]
-	idx := rand.Intn(len(grp.pairs))
-	altIdx := (idx + 1 + rand.Intn(len(grp.pairs)-1)) % len(grp.pairs)
-	a, b := grp.pairs[idx][0], grp.pairs[idx][1]
-	c, d := grp.pairs[altIdx][0], grp.pairs[altIdx][1]
-	if rand.Intn(2) == 0 {
-		c, d = d, c
+	perm := rand.Perm(len(grp.pairs))
+	chosen := [4][2]int{
+		grp.pairs[perm[0]],
+		grp.pairs[perm[1]],
+		grp.pairs[perm[2]],
+		grp.pairs[perm[3]],
+	}
+	for i := range chosen {
+		if rand.Intn(2) == 0 {
+			chosen[i][0], chosen[i][1] = chosen[i][1], chosen[i][0]
+		}
 	}
 	prod := grp.prod
-
-	var correct string
+	opts := [4]string{
+		fmt.Sprintf("%d ÷ %d = %d", prod, chosen[0][0], chosen[0][1]),
+		fmt.Sprintf("%d ÷ %d = %d", prod, chosen[1][0], chosen[1][1]),
+		fmt.Sprintf("%d x %d = %d", chosen[2][1], chosen[2][0], prod),
+		fmt.Sprintf("%d x %d = %d", chosen[3][1], chosen[3][0], prod),
+	}
+	target := rand.Intn(4)
+	a, b := chosen[target][0], chosen[target][1]
+	correct := opts[target]
 	var distractors [3]string
-	switch rand.Intn(3) {
-	case 0:
-		correct = fmt.Sprintf("%d ÷ %d = %d", prod, a, b)
-		distractors = [3]string{
-			fmt.Sprintf("%d ÷ %d = %d", prod, c, d),
-			fmt.Sprintf("%d x %d = %d", a, prod, b),
-			fmt.Sprintf("%d x %d = %d", c, d, prod),
+	di := 0
+	for i := 0; i < 4; i++ {
+		if i == target {
+			continue
 		}
-	case 1:
-		correct = fmt.Sprintf("%d ÷ %d = %d", prod, b, a)
-		distractors = [3]string{
-			fmt.Sprintf("%d ÷ %d = %d", prod, d, c),
-			fmt.Sprintf("%d x %d = %d", b, prod, a),
-			fmt.Sprintf("%d x %d = %d", d, c, prod),
-		}
-	default:
-		correct = fmt.Sprintf("%d x %d = %d", b, a, prod)
-		distractors = [3]string{
-			fmt.Sprintf("%d x %d = %d", c, d, prod),
-			fmt.Sprintf("%d ÷ %d = %d", prod, a, d),
-			fmt.Sprintf("%d ÷ %d = %d", prod, c, b),
-		}
+		distractors[di] = opts[i]
+		di++
 	}
 	return makeG4ArithChoice(kp, g4ArithChoice{
 		stem:        fmt.Sprintf("The equation %d x %d = %d belongs to a fact family. Which other equation belongs to the EXACT same fact family?", a, b, prod),
 		correct:     correct,
 		distractors: distractors,
-		explanation: fmt.Sprintf("The four equations in this fact family use only %d, %d and %d with multiplication and division: %d x %d = %d, %d x %d = %d, %d ÷ %d = %d and %d ÷ %d = %d. Equations using %d and %d belong to a different fact family.",
-			a, b, prod, a, b, prod, b, a, prod, prod, a, b, prod, b, a, c, d),
+		explanation: fmt.Sprintf("The four equations in this fact family use only %d, %d and %d with multiplication and division: %d x %d = %d, %d x %d = %d, %d ÷ %d = %d and %d ÷ %d = %d. The other true equations use different factor pairs of %d and belong to different fact families.",
+			a, b, prod, a, b, prod, b, a, prod, prod, a, b, prod, b, a, prod),
 	})
 }

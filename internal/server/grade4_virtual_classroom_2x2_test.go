@@ -2753,6 +2753,7 @@ func runVC2x2Experiment(t *testing.T, cfg vc2x2Config, outDir string) vc2x2Exper
 	detours := make([]map[string]bool, len(specs))
 	missCounts := make([]map[string]int, len(specs))
 	placementKnown := make([]map[string]bool, len(specs))
+	placementChallenged := make([]map[string]bool, len(specs))
 	seenExclude := make([]map[string][]string, len(specs))
 	carelessUsed := make([]bool, len(specs))
 
@@ -2769,6 +2770,7 @@ func runVC2x2Experiment(t *testing.T, cfg vc2x2Config, outDir string) vc2x2Exper
 		detours[i] = map[string]bool{}
 		missCounts[i] = map[string]int{}
 		placementKnown[i] = map[string]bool{}
+		placementChallenged[i] = map[string]bool{}
 		seenExclude[i] = map[string][]string{}
 	}
 
@@ -2828,6 +2830,12 @@ func runVC2x2Experiment(t *testing.T, cfg vc2x2Config, outDir string) vc2x2Exper
 	recordIndCheck := func(idx, day int, cid, q string, correct bool) {
 		if cid == "arith.add.carry" && !engine.Grade4IndependentEvidenceQualifies(cid, q) {
 			t.Errorf("%s Learner %d day %d independent %s check did not require carrying: %q", cfg.Code, idx+1, day, cid, q)
+		}
+		if !correct {
+			// Subsequent independent miss (delayed review or quiz) provides
+			// chronological contrary evidence so later practice is justified
+			// repair rather than wasted practice on an unchallenged placement pass.
+			placementChallenged[idx][cid] = true
 		}
 		indChecks[idx]++
 		if firstIndDay[idx] == 0 {
@@ -3344,7 +3352,7 @@ func runVC2x2Experiment(t *testing.T, cfg vc2x2Config, outDir string) vc2x2Exper
 						subByDay[idx][day-1]++
 						dayPostDiagItems++
 						totalPostDiagItems[idx]++
-						if placementKnown[idx][nextCID] {
+						if isUnchallengedPlacementPractice(placementKnown[idx][nextCID], placementChallenged[idx][nextCID]) {
 							knownMaterialItems[idx]++
 						}
 						correct, _ := resp["correct"].(bool)
@@ -3828,6 +3836,25 @@ func TestGrade4VirtualClassroomMonth1Certification(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(outDir, "vc_month1_m25.json"), b, 0o600); err != nil {
 			t.Fatal(err)
 		}
+	}
+}
+
+func isUnchallengedPlacementPractice(placementKnown, placementChallenged bool) bool {
+	return placementKnown && !placementChallenged
+}
+
+func TestGrade4M25PlacementWasteVsPostMissRepair(t *testing.T) {
+	// 1. Practice on an unchallenged placement-passed concept MUST still count as waste.
+	if !isUnchallengedPlacementPractice(true, false) {
+		t.Fatalf("expected unchallenged placement pass to count as wasted practice")
+	}
+	// 2. Practice AFTER a chronological independent miss on a placement-passed concept is justified repair.
+	if isUnchallengedPlacementPractice(true, true) {
+		t.Fatalf("expected post-miss repair on placement-passed concept NOT to count as waste")
+	}
+	// 3. Practice on a concept not passed in placement is never placement waste.
+	if isUnchallengedPlacementPractice(false, false) || isUnchallengedPlacementPractice(false, true) {
+		t.Fatalf("expected non-placement concept NOT to count as placement waste")
 	}
 }
 

@@ -1,6 +1,8 @@
 package arithmetic
 
 import (
+	"fmt"
+	"sort"
 	"strconv"
 	"strings"
 	"testing"
@@ -386,7 +388,8 @@ func TestGrade4Batch5GeneratorsAndKPIsolation(t *testing.T) {
 		}
 	}
 	seenFF := map[string]bool{}
-	for i := 0; i < 400; i++ {
+	ffByOptSet := map[string]map[string]bool{}
+	for i := 0; i < 600; i++ {
 		p2, err := reg.GenerateContext("arith.ops.fact_families", generator.GeneratorContext{Seed: int64(72000 + i), KPOrdinal: 2, Grade4: true})
 		if err != nil {
 			t.Fatal(err)
@@ -395,9 +398,83 @@ func TestGrade4Batch5GeneratorsAndKPIsolation(t *testing.T) {
 			t.Fatalf("fact_families KP 2 echoed worked 6x8=48: %q", p2.Question)
 		}
 		seenFF[generator.QuestionStem(p2.Question)] = true
+		opts := generator.ChoiceOptions(p2.Question)
+		var sortedOpts []string
+		// Verify all 4 choices are mathematically true equations from 4 disjoint factor pairs
+		// (closing the stem-blind multiplication/division result-matching shortcut completely).
+		seenPairs := map[string]bool{}
+		var mulResults, divResults []int
+		var mulFirsts []int
+		for _, o := range opts {
+			sortedOpts = append(sortedOpts, o)
+			var x, y, z int
+			if n, _ := fmt.Sscanf(o, "%d ÷ %d = %d", &x, &y, &z); n == 3 {
+				if y == 0 || y*z != x {
+					t.Fatalf("fact_families KP 2 non-true division option %q in %q", o, p2.Question)
+				}
+				lo, hi := y, z
+				if lo > hi {
+					lo, hi = hi, lo
+				}
+				pk := fmt.Sprintf("%d,%d", lo, hi)
+				if seenPairs[pk] {
+					t.Fatalf("fact_families KP 2 reused factor pair %s across options in %q", pk, p2.Question)
+				}
+				seenPairs[pk] = true
+				divResults = append(divResults, z)
+			} else if n, _ := fmt.Sscanf(o, "%d x %d = %d", &x, &y, &z); n == 3 {
+				if x*y != z {
+					t.Fatalf("fact_families KP 2 non-true multiplication option %q in %q", o, p2.Question)
+				}
+				lo, hi := x, y
+				if lo > hi {
+					lo, hi = hi, lo
+				}
+				pk := fmt.Sprintf("%d,%d", lo, hi)
+				if seenPairs[pk] {
+					t.Fatalf("fact_families KP 2 reused factor pair %s across options in %q", pk, p2.Question)
+				}
+				seenPairs[pk] = true
+				mulResults = append(mulResults, z)
+				mulFirsts = append(mulFirsts, x)
+			} else {
+				t.Fatalf("fact_families KP 2 unparseable option %q", o)
+			}
+		}
+		for _, dr := range divResults {
+			for _, mr := range mulResults {
+				if dr == mr {
+					t.Fatalf("fact_families KP 2 division result matched multiplication result in %q", p2.Question)
+				}
+			}
+			for _, mf := range mulFirsts {
+				if dr == mf {
+					t.Fatalf("fact_families KP 2 division result matched multiplication first factor in %q", p2.Question)
+				}
+			}
+		}
+		sort.Strings(sortedOpts)
+		key := strings.Join(sortedOpts, " | ")
+		if ffByOptSet[key] == nil {
+			ffByOptSet[key] = map[string]bool{}
+		}
+		ansText := opts[p2.Answer]
+		if ansText == "" {
+			ansText = p2.Answer
+		}
+		ffByOptSet[key][ansText] = true
 	}
 	if len(seenFF) < 45 {
 		t.Fatalf("fact_families KP 2 distinct stems = %d, want >= 45", len(seenFF))
+	}
+	multiKeySets := 0
+	for _, ansSet := range ffByOptSet {
+		if len(ansSet) >= 2 {
+			multiKeySets++
+		}
+	}
+	if multiKeySets == 0 {
+		t.Fatalf("expected identical fact_families KP 2 option sets to map to multiple keys across stems")
 	}
 
 	// Flag-off parity: upstream generators keep original behavior when Grade4 is false.

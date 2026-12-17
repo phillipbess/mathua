@@ -2,6 +2,7 @@ package geometry
 
 import (
 	"fmt"
+	"sort"
 	"strconv"
 	"strings"
 	"testing"
@@ -503,17 +504,25 @@ func TestGrade4RC1PoolSizesShortcutsAndSymmetryBalance(t *testing.T) {
 		}
 	}
 
-	// 2. geo.basic.angles KP 2: uniform "%d degrees" options, both invariance and
-	//    turn-change items, zero "Stays at" cue and balanced numeric ranks (1..4).
+	// 2. geo.basic.angles KP 2: uniform "%d degrees" options, equally-spaced
+	//    shared option sets across invariance and wider/closer turns, zero worked
+	//    45-degree echo, balanced ranks (1..4) and defeated wider=max / closer=min
+	//    and stem-blind doubling/spacing shortcuts.
 	rankCounts := [4]int{}
 	sawInvariance, sawWider, sawCloser := 0, 0, 0
-	for i := 0; i < 400; i++ {
+	widerMaxHits, closerMinHits := 0, 0
+	widerNextAboveHits, closerNextBelowHits := 0, 0
+	optSetKeys := map[string]map[int]bool{}
+	for i := 0; i < 600; i++ {
 		p, err := reg.GenerateContext("geo.basic.angles", generator.GeneratorContext{Difficulty: 0.5, Seed: int64(32000 + i), KPOrdinal: 2, Grade4: true})
 		if err != nil {
 			t.Fatalf("angles kp2: %v", err)
 		}
 		if strings.Contains(p.Question, "Stays at") || strings.Contains(p.Question, "Both open to") {
 			t.Fatalf("angles KP 2 still exposes wording shortcut: %q", p.Question)
+		}
+		if strings.Contains(p.Question, "45-degree") {
+			t.Fatalf("angles KP 2 echoed worked 45-degree example: %q", p.Question)
 		}
 		opts := generator.ChoiceOptions(p.Question)
 		if len(opts) != 4 {
@@ -534,6 +543,17 @@ func TestGrade4RC1PoolSizesShortcutsAndSymmetryBalance(t *testing.T) {
 		if ansVal < 0 {
 			t.Fatalf("angles KP 2 answer %q not matched in options %v", p.Answer, opts)
 		}
+		sorted := append([]int(nil), vals...)
+		sort.Ints(sorted)
+		step := sorted[1] - sorted[0]
+		if step <= 0 || sorted[2]-sorted[1] != step || sorted[3]-sorted[2] != step {
+			t.Fatalf("angles KP 2 options %v must be equally spaced to defeat doubling/spacing cues", sorted)
+		}
+		setKey := fmt.Sprintf("%d,%d,%d,%d", sorted[0], sorted[1], sorted[2], sorted[3])
+		if optSetKeys[setKey] == nil {
+			optSetKeys[setKey] = map[int]bool{}
+		}
+		optSetKeys[setKey][ansVal] = true
 		rank := 0
 		for _, v := range vals {
 			if v < ansVal {
@@ -541,22 +561,62 @@ func TestGrade4RC1PoolSizesShortcutsAndSymmetryBalance(t *testing.T) {
 			}
 		}
 		rankCounts[rank]++
+		var startDeg int
+		if idx := strings.Index(p.Question, "-degree"); idx > 0 {
+			prefix := p.Question[:idx]
+			if sp := strings.LastIndex(prefix, " "); sp >= 0 {
+				startDeg, _ = strconv.Atoi(prefix[sp+1:])
+			}
+		}
 		switch {
 		case strings.Contains(p.Question, "turns ") && strings.Contains(p.Question, "wider"):
 			sawWider++
+			if rank == 3 {
+				widerMaxHits++
+			}
+			if ansVal == startDeg+step {
+				widerNextAboveHits++
+			}
 		case strings.Contains(p.Question, "turns ") && strings.Contains(p.Question, "closer"):
 			sawCloser++
+			if rank == 0 {
+				closerMinHits++
+			}
+			if ansVal == startDeg-step {
+				closerNextBelowHits++
+			}
 		default:
 			sawInvariance++
 		}
 	}
-	if sawInvariance < 120 || sawWider < 60 || sawCloser < 60 {
+	if sawInvariance < 220 || sawWider < 100 || sawCloser < 100 {
 		t.Fatalf("angles KP 2 unbalanced invariance/turn mix: inv=%d wider=%d closer=%d", sawInvariance, sawWider, sawCloser)
 	}
 	for r, c := range rankCounts {
-		if c < 60 || c > 150 {
-			t.Fatalf("angles KP 2 numeric rank %d unbalanced: %d/400 (all=%v)", r+1, c, rankCounts)
+		if c < 100 || c > 210 {
+			t.Fatalf("angles KP 2 numeric rank %d unbalanced: %d/600 (all=%v)", r+1, c, rankCounts)
 		}
+	}
+	if widerMaxHits*100 > sawWider*40 {
+		t.Fatalf("angles KP 2 wider=max shortcut still too high: %d/%d", widerMaxHits, sawWider)
+	}
+	if closerMinHits*100 > sawCloser*40 {
+		t.Fatalf("angles KP 2 closer=min shortcut still too high: %d/%d", closerMinHits, sawCloser)
+	}
+	if widerNextAboveHits*100 > sawWider*65 {
+		t.Fatalf("angles KP 2 wider=next-above shortcut still too high: %d/%d", widerNextAboveHits, sawWider)
+	}
+	if closerNextBelowHits*100 > sawCloser*65 {
+		t.Fatalf("angles KP 2 closer=next-below shortcut still too high: %d/%d", closerNextBelowHits, sawCloser)
+	}
+	setsWithAll4Keys := 0
+	for _, ks := range optSetKeys {
+		if len(ks) == 4 {
+			setsWithAll4Keys++
+		}
+	}
+	if setsWithAll4Keys < 10 {
+		t.Fatalf("expected shared angle option sets to map to all 4 keys across stems, got only %d sets", setsWithAll4Keys)
 	}
 
 	// 3. geo.transform.symmetry KP 2: "1" answer share <= 35% (balanced across 0, 1, 2, 4+).

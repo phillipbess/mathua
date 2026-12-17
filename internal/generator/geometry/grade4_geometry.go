@@ -214,7 +214,7 @@ func grade4PointsLinesProblem(kp int) generator.Problem {
 			explanation: "Arrowheads on both ends mean 0 endpoints and endless extension in both directions, which defines a line.",
 		},
 		{
-			stem:        "A straight number line extends forever past both mark A and mark B with 0 endpoints. Which basic geometric figure is it?",
+			stem:        "A straight rail path extends forever past both mark A and mark B with 0 endpoints. Which basic geometric figure is it?",
 			correct:     "Line",
 			distractors: [3]string{"Line segment", "Ray", "Point"},
 			explanation: "A straight path with 0 endpoints going forever in both directions is a line.",
@@ -595,65 +595,85 @@ func grade4AngleTypesProblem(kp int) generator.Problem {
 	}
 
 	buildRayLength := func() g4ChoiceItem {
-		// Parameterized angle-size reasoning mixing ray-length invariance (2 cases)
-		// and genuine turn changes (2 cases) with uniform "%d degrees" choices and
-		// balanced numeric ranks (1, 2, 3, 4) so neither stem-copying nor odd-one-out works.
-		degs := []int{24, 30, 36, 42, 48, 54, 60, 68, 72, 80, 90, 104, 110, 126, 140}
-		deltas := []int{10, 14, 16}
-		d := degs[rand.Intn(len(degs))]
-		delta := deltas[rand.Intn(len(deltas))]
-		half := d / 2
-		dbl := d * 2
-		if dbl > 350 {
-			dbl = d + 30
+		// Shared equally-spaced 4-option sets (17 sets x 16 balanced stems = 272
+		// items, excluding worked 45 degrees). Every option set supports all four
+		// ranks equally (4/16 = 25% each) across ray-length invariance and mixed
+		// +s/+2s wider and -s/-2s closer turns, defeating stem-blind cues,
+		// wider=max/closer=min and adjacent next-above/next-below shortcuts.
+		type angleSet struct {
+			v0   int
+			step int
 		}
-		wider := d + delta
-		narrower := d - delta
-		switch rand.Intn(4) {
-		case 0:
-			return g4ChoiceItem{
-				stem:    fmt.Sprintf("A sailor draws a %d-degree angle on a chart, then shortens both arms without turning them. What is the angle's measure now?", d),
-				correct: fmt.Sprintf("%d degrees", d),
-				distractors: [3]string{
-					fmt.Sprintf("%d degrees", half),
-					fmt.Sprintf("%d degrees", wider),
-					fmt.Sprintf("%d degrees", dbl),
-				},
-				explanation: fmt.Sprintf("Shortening the rays does not change the amount of turn between them, so the angle stays %d degrees.", d),
-			}
-		case 1:
-			return g4ChoiceItem{
-				stem:    fmt.Sprintf("A spotlight opens to a %d-degree angle and its rays stretch twice as far across the harbor without turning. What is the angle's measure now?", d),
-				correct: fmt.Sprintf("%d degrees", d),
-				distractors: [3]string{
-					fmt.Sprintf("%d degrees", half),
-					fmt.Sprintf("%d degrees", narrower),
-					fmt.Sprintf("%d degrees", dbl),
-				},
-				explanation: fmt.Sprintf("An angle measures only the turn between its two rays, never how far they reach. It stays %d degrees.", d),
-			}
-		case 2:
-			return g4ChoiceItem{
-				stem:    fmt.Sprintf("A weather vane opens to a %d-degree angle, then one ray turns %d degrees wider away from the other ray. What is the angle's measure now?", d, delta),
-				correct: fmt.Sprintf("%d degrees", wider),
-				distractors: [3]string{
-					fmt.Sprintf("%d degrees", half),
-					fmt.Sprintf("%d degrees", narrower),
-					fmt.Sprintf("%d degrees", d),
-				},
-				explanation: fmt.Sprintf("Turning one ray wider increases the opening between the rays: %d + %d = %d degrees.", d, delta, wider),
-			}
+		sets := []angleSet{
+			{24, 12}, {28, 12}, {32, 12}, {36, 12}, {50, 12}, {56, 12},
+			{64, 12}, {72, 12}, {80, 12}, {96, 12}, {26, 14}, {34, 14},
+			{52, 14}, {68, 16}, {84, 16}, {100, 16}, {112, 16},
+		}
+		chosen := sets[rand.Intn(len(sets))]
+		vals := [4]int{
+			chosen.v0,
+			chosen.v0 + chosen.step,
+			chosen.v0 + 2*chosen.step,
+			chosen.v0 + 3*chosen.step,
+		}
+		s := chosen.step
+		mode := rand.Intn(16)
+		var ansIdx int
+		var stem, explanation string
+		switch mode {
+		case 0, 1, 2:
+			pick := [3]int{0, 1, 3}
+			ansIdx = pick[mode]
+			d := vals[ansIdx]
+			stem = fmt.Sprintf("A sailor draws a %d-degree angle on a chart, then shortens both arms without turning them. What is the angle's measure now?", d)
+			explanation = fmt.Sprintf("Shortening the rays does not change the amount of turn between them, so the angle stays %d degrees.", d)
+		case 3, 4, 5:
+			pick := [3]int{0, 2, 3}
+			ansIdx = pick[mode-3]
+			d := vals[ansIdx]
+			stem = fmt.Sprintf("A spotlight opens to a %d-degree angle and its rays stretch twice as far across the harbor without turning. What is the angle's measure now?", d)
+			explanation = fmt.Sprintf("An angle measures only the turn between its two rays, never how far they reach. It stays %d degrees.", d)
+		case 6, 7:
+			pick := [2]int{0, 3}
+			ansIdx = pick[mode-6]
+			d := vals[ansIdx]
+			stem = fmt.Sprintf("A surveyor draws a %d-degree angle on a map, then extends both rays three times as long without turning them. What is the angle's measure now?", d)
+			explanation = fmt.Sprintf("Extending the rays changes their length, not the opening between them. The angle stays %d degrees.", d)
+		case 8, 9, 10, 11:
+			// Mix +s and +2s wider turns: (0->1), (0->2), (1->2), (1->3).
+			widerSpecs := [4][2]int{{0, 1}, {0, 2}, {1, 2}, {1, 3}}
+			startIdx := widerSpecs[mode-8][0]
+			ansIdx = widerSpecs[mode-8][1]
+			startDeg := vals[startIdx]
+			endDeg := vals[ansIdx]
+			turn := (ansIdx - startIdx) * s
+			stem = fmt.Sprintf("A weather vane opens to a %d-degree angle, then one ray turns %d degrees wider away from the other ray. What is the angle's measure now?", startDeg, turn)
+			explanation = fmt.Sprintf("Turning one ray wider increases the opening between the rays: %d + %d = %d degrees.", startDeg, turn, endDeg)
 		default:
-			return g4ChoiceItem{
-				stem:    fmt.Sprintf("A folding hinge opens to a %d-degree angle, then one arm turns %d degrees closer toward the other arm. What is the angle's measure now?", d, delta),
-				correct: fmt.Sprintf("%d degrees", narrower),
-				distractors: [3]string{
-					fmt.Sprintf("%d degrees", d),
-					fmt.Sprintf("%d degrees", wider),
-					fmt.Sprintf("%d degrees", dbl),
-				},
-				explanation: fmt.Sprintf("Turning one arm closer decreases the opening between the rays: %d - %d = %d degrees.", d, delta, narrower),
+			// Mix -s and -2s closer turns: (2->0), (2->1), (3->1), (3->2).
+			closerSpecs := [4][2]int{{2, 0}, {2, 1}, {3, 1}, {3, 2}}
+			startIdx := closerSpecs[mode-12][0]
+			ansIdx = closerSpecs[mode-12][1]
+			startDeg := vals[startIdx]
+			endDeg := vals[ansIdx]
+			turn := (startIdx - ansIdx) * s
+			stem = fmt.Sprintf("A folding hinge opens to a %d-degree angle, then one arm turns %d degrees closer toward the other arm. What is the angle's measure now?", startDeg, turn)
+			explanation = fmt.Sprintf("Turning one arm closer decreases the opening between the rays: %d - %d = %d degrees.", startDeg, turn, endDeg)
+		}
+		var distractors [3]string
+		di := 0
+		for i := 0; i < 4; i++ {
+			if i == ansIdx {
+				continue
 			}
+			distractors[di] = fmt.Sprintf("%d degrees", vals[i])
+			di++
+		}
+		return g4ChoiceItem{
+			stem:        stem,
+			correct:     fmt.Sprintf("%d degrees", vals[ansIdx]),
+			distractors: distractors,
+			explanation: explanation,
 		}
 	}
 
