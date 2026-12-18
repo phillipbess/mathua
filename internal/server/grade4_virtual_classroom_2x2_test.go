@@ -2861,6 +2861,7 @@ type vc2x2LearnerMetrics struct {
 	ReportedDemonstrated          []string       `json:"reported_demonstrated_topics"`
 	ReportedRetained              []string       `json:"reported_retained_topics"`
 	MaxReviewDueDays              float64        `json:"max_review_due_days"`
+	MaxEarlyReviewDueDays         float64        `json:"max_early_review_due_days"`
 	WeeklyNext                    string         `json:"weekly_next"`
 }
 
@@ -3714,9 +3715,13 @@ func runVC2x2Experiment(t *testing.T, cfg vc2x2Config, outDir string) vc2x2Exper
 		// Count ONLY non-diagnostic independent (quiz/review) correct answers when auditing
 		// demonstrated/retained status claims.
 		indQuizRevByConcept := map[string]int{}
+		reviewCountByConcept := map[string]int{}
 		for _, a := range atts {
 			if a.Correct && (a.Source == "quiz" || a.Source == "review") {
 				indQuizRevByConcept[a.ConceptID]++
+			}
+			if a.Correct && a.Source == "review" {
+				reviewCountByConcept[a.ConceptID]++
 			}
 		}
 
@@ -3725,16 +3730,23 @@ func runVC2x2Experiment(t *testing.T, cfg vc2x2Config, outDir string) vc2x2Exper
 		pList, _ := d["progress"].([]any)
 		masteredCount := 0
 		maxDueDays := 0.0
+		maxEarlyDueDays := 0.0
 		nowRef := time.Now().UTC()
 		for _, item := range pList {
 			if pm, ok := item.(map[string]any); ok {
 				if pm["status"] == "MASTERED" {
 					masteredCount++
 				}
+				cid, _ := pm["concept_id"].(string)
 				if dueStr, ok := pm["next_review_due"].(string); ok && dueStr != "" {
 					if dueT, err := time.Parse(time.RFC3339, dueStr); err == nil {
 						if days := dueT.Sub(nowRef).Hours() / 24.0; days > maxDueDays {
 							maxDueDays = days
+						}
+						if reviewCountByConcept[cid] < 3 {
+							if days := dueT.Sub(nowRef).Hours() / 24.0; days > maxEarlyDueDays {
+								maxEarlyDueDays = days
+							}
 						}
 					}
 				}
@@ -3847,6 +3859,7 @@ func runVC2x2Experiment(t *testing.T, cfg vc2x2Config, outDir string) vc2x2Exper
 			ReportedDemonstrated:          demoTopics,
 			ReportedRetained:              retainedTopics,
 			MaxReviewDueDays:              maxDueDays,
+			MaxEarlyReviewDueDays:         maxEarlyDueDays,
 			WeeklyNext:                    wnext,
 		}
 	}
@@ -4037,8 +4050,11 @@ func TestGrade4VirtualClassroomMonth1Certification(t *testing.T) {
 			t.Errorf("%s %s report failure: reopenParity=%v nextConsistent=%v zeroInflated=%v",
 				cfg.Code, m.Alias, m.ReportReopenExactParity, m.ReportNextConsistent, m.ReportZeroInflatedStatus)
 		}
-		if m.MaxReviewDueDays > 60.0 {
-			t.Errorf("%s %s review due clock exploded: maxDueDays=%.1f", cfg.Code, m.Alias, m.MaxReviewDueDays)
+		// Keep the strict 60-day bound for concepts with < 3 spaced reviews, while
+		// permitting FSRS-4.5's natural ~102-day 4th interval after 3 consecutive
+		// clean spaced reviews (1d -> 6d -> 27d -> ~102d) within 35 calendar days.
+		if m.MaxEarlyReviewDueDays > 60.0 || m.MaxReviewDueDays > 120.0 {
+			t.Errorf("%s %s review due clock exploded: maxEarlyDueDays=%.1f maxDueDays=%.1f", cfg.Code, m.Alias, m.MaxEarlyReviewDueDays, m.MaxReviewDueDays)
 		}
 		if m.RetainedCount < 8 || m.DemonstratedOrRetainedCount < 20 {
 			t.Errorf("%s %s insufficient longitudinal retention/demonstration: demo=%d retained=%d",
@@ -4607,6 +4623,7 @@ func TestGrade4VCPureSolveUpperGrade4Exhaustive(t *testing.T) {
 		{"arith.place.expanded", []int{0, 1, 2, 3}, grader.GradingNumeric},
 		{"arith.round.thousands", []int{0, 1, 2}, grader.GradingNumeric},
 		{"arith.add.four_digit", []int{0, 1, 2, 3, 4}, grader.GradingNumeric},
+		{"arith.sub.zeros", []int{0, 1, 2, 3}, grader.GradingNumeric},
 		{"arith.word.multi_step", []int{0, 1, 2, 3, 4}, grader.GradingNumeric},
 		{"prealg.measure.convert", []int{0, 1, 2, 3, 4}, grader.GradingNumeric},
 	}

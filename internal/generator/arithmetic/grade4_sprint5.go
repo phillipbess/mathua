@@ -309,10 +309,94 @@ func g4RoundAnyPlaceKP2(kp int) generator.Problem {
 	}
 }
 
-// g4MultiDigitAddSubMillionKP4 serves Grade 4 (4.NBT.4) fluent multi-digit
-// addition and subtraction up to 1,000,000 (5- and 6-digit operands with
-// comma formatting and multi-column trading, including subtracting across zeros).
-func g4MultiDigitAddSubMillionKP4(kp int) generator.Problem {
+// g4ExplainAddColumnSteps formats column-by-column addition with explicit
+// regrouping trades from ones through hundred-thousands.
+func g4ExplainAddColumnSteps(a, b int) string {
+	places := [6]string{"ones", "tens", "hundreds", "thousands", "ten-thousands", "hundred-thousands"}
+	sing := [6]string{"one", "ten", "hundred", "thousand", "ten-thousand", "hundred-thousand"}
+	sum := a + b
+	maxVal := sum
+	cols := 0
+	for v := maxVal; v > 0 && cols < 6; v /= 10 {
+		cols++
+	}
+	var steps []string
+	carry := 0
+	for c := 0; c < cols; c++ {
+		p := 1
+		for k := 0; k < c; k++ {
+			p *= 10
+		}
+		da, db := (a/p)%10, (b/p)%10
+		s := da + db + carry
+		var part string
+		if s >= 10 && c+1 < 6 {
+			if carry > 0 {
+				part = fmt.Sprintf("%s %d + %d + 1 = %d (write %d, trade 1 %s)", places[c], da, db, s, s%10, sing[c+1])
+			} else {
+				part = fmt.Sprintf("%s %d + %d = %d (write %d, trade 1 %s)", places[c], da, db, s, s%10, sing[c+1])
+			}
+			carry = 1
+		} else {
+			if carry > 0 {
+				part = fmt.Sprintf("%s %d + %d + 1 = %d", places[c], da, db, s)
+			} else {
+				part = fmt.Sprintf("%s %d + %d = %d", places[c], da, db, s)
+			}
+			carry = 0
+		}
+		steps = append(steps, part)
+	}
+	estA := ((a + 500) / 1000) * 1000
+	estB := ((b + 500) / 1000) * 1000
+	return fmt.Sprintf("Add column by column from right to left: %s. Exact sum: %s (close to %s + %s = %s).",
+		strings.Join(steps, "; "), g4FormatIntComma(sum), g4FormatIntComma(estA), g4FormatIntComma(estB), g4FormatIntComma(estA+estB))
+}
+
+// g4ExplainSubColumnSteps formats exact column-by-column subtraction and
+// zero-chain regrouping trades from ones through hundred-thousands.
+func g4ExplainSubColumnSteps(a, b int) string {
+	places := [6]string{"ones", "tens", "hundreds", "thousands", "ten-thousands", "hundred-thousands"}
+	sing := [6]string{"one", "ten", "hundred", "thousand", "ten-thousand", "hundred-thousand"}
+	var top, bot [6]int
+	cols := 0
+	for va, vb := a, b; va > 0 && cols < 6; va, vb, cols = va/10, vb/10, cols+1 {
+		top[cols] = va % 10
+		bot[cols] = vb % 10
+	}
+	var steps []string
+	for c := 0; c < cols; c++ {
+		var tradeNote string
+		if top[c] < bot[c] {
+			donor := c + 1
+			for donor < cols && top[donor] == 0 {
+				donor++
+			}
+			top[donor]--
+			if donor == c+1 {
+				tradeNote = fmt.Sprintf("trade 1 %s for 10 %s (leaving %s), ", sing[donor], places[c], g4Plural(top[donor], sing[donor], places[donor]))
+			} else {
+				var chain []string
+				chain = append(chain, fmt.Sprintf("trade 1 %s for 10 %s (leaving %s)", sing[donor], places[donor-1], g4Plural(top[donor], sing[donor], places[donor])))
+				for k := donor - 1; k > c; k-- {
+					top[k] = 9
+					chain = append(chain, fmt.Sprintf("trade 1 %s for 10 %s (leaving 9 %s)", sing[k], places[k-1], places[k]))
+				}
+				tradeNote = strings.Join(chain, " and ") + ", "
+			}
+			top[c] += 10
+		}
+		steps = append(steps, fmt.Sprintf("%s%s %d - %d = %d", tradeNote, places[c], top[c], bot[c], top[c]-bot[c]))
+	}
+	diff := a - b
+	return fmt.Sprintf("Subtract column by column from right to left: %s. Exact difference: %s. Check: %s + %s = %s.",
+		strings.Join(steps, "; "), g4FormatIntComma(diff), g4FormatIntComma(diff), g4FormatIntComma(b), g4FormatIntComma(a))
+}
+
+// g4MultiDigitAddMillionKP4 serves Grade 4 (4.NBT.4) fluent 5- and 6-digit
+// addition up to 1,000,000 inside arith.add.four_digit KP 4 with explicit
+// column-by-column trading explanations.
+func g4MultiDigitAddMillionKP4(kp int) generator.Problem {
 	countAddTrades := func(a, b int) int {
 		trades, carry := 0, 0
 		for p := 1; p <= 100000; p *= 10 {
@@ -326,6 +410,49 @@ func g4MultiDigitAddSubMillionKP4(kp int) generator.Problem {
 		}
 		return trades
 	}
+	sixDigit := rand.Intn(2) == 0
+	var a, b int
+	for {
+		if sixDigit {
+			a = 115000 + rand.Intn(470000)
+			b = 115000 + rand.Intn(390000)
+		} else {
+			a = 12500 + rand.Intn(75000)
+			b = 12500 + rand.Intn(75000)
+		}
+		if a+b <= 999999 && countAddTrades(a, b) >= 2 && !(a == 245680 && b == 138475) && !(a == 138475 && b == 245680) {
+			break
+		}
+	}
+	sum := a + b
+	return generator.Problem{
+		Question:    fmt.Sprintf("What is %s + %s? (enter a number)", g4FormatIntComma(a), g4FormatIntComma(b)),
+		Answer:      strconv.Itoa(sum),
+		Explanation: g4ExplainAddColumnSteps(a, b),
+		Facts:       map[string]string{"kind": "add_million", "a": strconv.Itoa(a), "b": strconv.Itoa(b), "answer": strconv.Itoa(sum)},
+		KPOrdinal:   kp,
+	}
+}
+
+// g4SubCrossesInternalZero reports whether subtracting b from a requires an
+// actual borrow through at least one internal zero digit in a (some power
+// p = 10, 100, ... < a where (a/p)%10 == 0 and a%p < b%p).
+func g4SubCrossesInternalZero(a, b int) bool {
+	if a <= b || b <= 0 {
+		return false
+	}
+	for p := 10; p < a; p *= 10 {
+		if (a/p)%10 == 0 && a%p < b%p {
+			return true
+		}
+	}
+	return false
+}
+
+// g4MultiDigitSubMillionKP3 serves Grade 4 (4.NBT.4) fluent 5- and 6-digit
+// subtraction across zeros up to 1,000,000 inside arith.sub.zeros KP 3 and
+// KP 0 with explicit column-by-column trading steps and same-skill retries.
+func g4MultiDigitSubMillionKP3(kp int) generator.Problem {
 	countSubTrades := func(a, b int) int {
 		trades, borrow := 0, 0
 		for p := 1; p <= 100000; p *= 10 {
@@ -340,68 +467,41 @@ func g4MultiDigitAddSubMillionKP4(kp int) generator.Problem {
 		}
 		return trades
 	}
-	if rand.Intn(2) == 0 {
-		// 5- and 6-digit addition within 1,000,000 with >= 2 trades.
-		sixDigit := rand.Intn(2) == 0
-		var a, b int
-		for {
-			if sixDigit {
-				a = 115000 + rand.Intn(470000)
-				b = 115000 + rand.Intn(390000)
-			} else {
-				a = 12500 + rand.Intn(75000)
-				b = 12500 + rand.Intn(75000)
-			}
-			if a+b <= 999999 && countAddTrades(a, b) >= 2 && !(a == 245680 && b == 138475) && !(a == 138475 && b == 245680) {
-				break
-			}
-		}
-		sum := a + b
-		aFmt, bFmt, sFmt := g4FormatIntComma(a), g4FormatIntComma(b), g4FormatIntComma(sum)
-		estA := ((a + 500) / 1000) * 1000
-		estB := ((b + 500) / 1000) * 1000
-		expl := fmt.Sprintf("Line up matching places from ones to hundred-thousands and trade 10 for 1 whenever a column reaches 10 or more (%d column trades): %s + %s = %s (close to the thousands estimate %s + %s = %s).",
-			countAddTrades(a, b), aFmt, bFmt, sFmt, g4FormatIntComma(estA), g4FormatIntComma(estB), g4FormatIntComma(estA+estB))
-		return generator.Problem{
-			Question:    fmt.Sprintf("What is %s + %s? (enter a number)", aFmt, bFmt),
-			Answer:      strconv.Itoa(sum),
-			Explanation: expl,
-			Facts:       map[string]string{"kind": "add_million", "a": strconv.Itoa(a), "b": strconv.Itoa(b), "answer": strconv.Itoa(sum)},
-			KPOrdinal:   kp,
-		}
-	}
-	// 5- and 6-digit subtraction within 1,000,000 (~40% across interior zeros).
-	acrossZeros := rand.Intn(5) < 2
 	sixDigit := rand.Intn(2) == 0
 	var a, b int
 	for {
-		if acrossZeros {
-			if sixDigit {
+		if sixDigit {
+			switch rand.Intn(4) {
+			case 0:
 				a = (2+rand.Intn(7))*100000 + (1+rand.Intn(8))*1000 + (1+rand.Intn(8))*100 // e.g. 502,400
-				b = 115000 + rand.Intn(a-150000)
-			} else {
-				a = (3+rand.Intn(6))*10000 + (1+rand.Intn(8))*100 // e.g. 40,500
-				b = 11500 + rand.Intn(a-15000)
+			case 1:
+				a = (2+rand.Intn(7))*100000 + (1+rand.Intn(8))*100 + rand.Intn(90) // e.g. 400,305
+			case 2:
+				a = (2+rand.Intn(7))*100000 + (1+rand.Intn(8))*10000 + (1+rand.Intn(8))*100 + (1 + rand.Intn(6)) // e.g. 430,204
+			default:
+				a = (2+rand.Intn(7))*100000 + (1+rand.Intn(8))*10000 + (1 + rand.Intn(45)) // e.g. 540,023
 			}
-		} else if sixDigit {
-			a = 250000 + rand.Intn(700000)
-			b = 110000 + rand.Intn(a-140000)
+			b = 115000 + rand.Intn(a-150000)
 		} else {
-			a = 35000 + rand.Intn(62000)
-			b = 12000 + rand.Intn(a-15000)
+			switch rand.Intn(3) {
+			case 0:
+				a = (3+rand.Intn(6))*10000 + (1+rand.Intn(8))*100 // e.g. 40,500
+			case 1:
+				a = (3+rand.Intn(6))*10000 + (1 + rand.Intn(45)) // e.g. 60,024
+			default:
+				a = (3+rand.Intn(6))*10000 + (1+rand.Intn(8))*1000 + rand.Intn(45) // e.g. 74,032
+			}
+			b = 11500 + rand.Intn(a-15000)
 		}
-		if a > b && countSubTrades(a, b) >= 2 && !(a == 502400 && b == 168735) {
+		if a > b && g4SubCrossesInternalZero(a, b) && countSubTrades(a, b) >= 2 && !(a == 502400 && b == 168735) {
 			break
 		}
 	}
 	diff := a - b
-	aFmt, bFmt, dFmt := g4FormatIntComma(a), g4FormatIntComma(b), g4FormatIntComma(diff)
-	expl := fmt.Sprintf("Line up matching places from right to left and trade across columns (%d trades needed): %s - %s = %s. Check by adding back: %s + %s = %s.",
-		countSubTrades(a, b), aFmt, bFmt, dFmt, dFmt, bFmt, aFmt)
 	return generator.Problem{
-		Question:    fmt.Sprintf("What is %s - %s? (enter a number)", aFmt, bFmt),
+		Question:    fmt.Sprintf("What is %s minus %s? (enter a number)", g4FormatIntComma(a), g4FormatIntComma(b)),
 		Answer:      strconv.Itoa(diff),
-		Explanation: expl,
+		Explanation: g4ExplainSubColumnSteps(a, b),
 		Facts:       map[string]string{"kind": "sub_million", "a": strconv.Itoa(a), "b": strconv.Itoa(b), "answer": strconv.Itoa(diff)},
 		KPOrdinal:   kp,
 	}

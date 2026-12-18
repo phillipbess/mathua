@@ -1388,10 +1388,10 @@ func TestGrade4Stage2Slice2PlaceValueAndSubZeros(t *testing.T) {
 		wantKPs int
 	}{
 		{"arith.place.hundreds", 1},
-		{"arith.place.thousands", 1},
+		{"arith.place.thousands", 2},
 		{"arith.place.millions", 3},
-		{"arith.round.thousands", 1},
-		{"arith.sub.zeros", 2},
+		{"arith.round.thousands", 2},
+		{"arith.sub.zeros", 3},
 	} {
 		req := httptest.NewRequest(http.MethodGet, "/api/lessons/"+tc.cid+"/kp", nil)
 		req.Header.Set("Authorization", "Bearer "+u.Token)

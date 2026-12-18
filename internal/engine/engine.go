@@ -4034,27 +4034,55 @@ func (e *Engine) quizCandidateWeakness(studentID string, progress map[string]*st
 	return out
 }
 
-var grade4CarryAddRe = regexp.MustCompile(`(\d+)\s*\+\s*(\d+)`)
+var (
+	grade4CarryAddRe = regexp.MustCompile(`(\d+)\s*\+\s*(\d+)`)
+	grade4SubNumRe   = regexp.MustCompile(`\d{1,3}(?:,\d{3})+|\d+`)
+)
+
+func grade4SubCrossesInternalZero(a, b int) bool {
+	if a <= b || b <= 0 {
+		return false
+	}
+	for p := 10; p < a; p *= 10 {
+		if (a/p)%10 == 0 && a%p < b%p {
+			return true
+		}
+	}
+	return false
+}
 
 // Grade4IndependentEvidenceQualifies reports whether a saved quiz or review
 // attempt satisfies the concept's core mathematical requirement for independent
 // credit. In particular, arith.add.carry requires an actual ones-column carry
-// (onesA + onesB >= 10), so a no-trade contrast item (such as 15 + 22) cannot
-// retire an unverified carry miss or earn carrying credit on the parent report.
+// (onesA + onesB >= 10), and arith.sub.zeros requires an actual borrow through
+// an internal zero (some power p of 10 with (a/p)%10 == 0 and a%p < b%p).
 func Grade4IndependentEvidenceQualifies(conceptID, question string) bool {
-	if conceptID != "arith.add.carry" {
+	switch conceptID {
+	case "arith.add.carry":
+		m := grade4CarryAddRe.FindStringSubmatch(question)
+		if len(m) != 3 {
+			return false
+		}
+		a, err1 := strconv.Atoi(m[1])
+		b, err2 := strconv.Atoi(m[2])
+		if err1 != nil || err2 != nil {
+			return false
+		}
+		return a%10+b%10 >= 10
+	case "arith.sub.zeros":
+		nums := grade4SubNumRe.FindAllString(question, -1)
+		if len(nums) != 2 {
+			return false
+		}
+		a, err1 := strconv.Atoi(strings.ReplaceAll(nums[0], ",", ""))
+		b, err2 := strconv.Atoi(strings.ReplaceAll(nums[1], ",", ""))
+		if err1 != nil || err2 != nil {
+			return false
+		}
+		return grade4SubCrossesInternalZero(a, b)
+	default:
 		return true
 	}
-	m := grade4CarryAddRe.FindStringSubmatch(question)
-	if len(m) != 3 {
-		return false
-	}
-	a, err1 := strconv.Atoi(m[1])
-	b, err2 := strconv.Atoi(m[2])
-	if err1 != nil || err2 != nil {
-		return false
-	}
-	return a%10+b%10 >= 10
 }
 
 // recentQuizConcepts returns the concepts from the latest quiz-sized window of

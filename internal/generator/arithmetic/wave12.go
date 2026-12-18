@@ -218,11 +218,14 @@ func w12AddFour(kp int, g4 bool, diff float64) generator.Problem {
 				(x == 4875 && y == 2348) || (x == 2348 && y == 4875)
 		}
 		// Keep each KP strictly on one decision (KP 1 exact 4-digit sum, KP 2 trade count,
-		// KP 3 rounded-hundreds estimate, KP 4 5- and 6-digit add/sub up to 1,000,000).
-		// Independent review/quiz (kp == 0) assesses KP 1 exact four-digit addition.
+		// KP 3 rounded-hundreds estimate, KP 4 5- and 6-digit addition up to 1,000,000).
+		// Independent review/quiz (kp == 0) assesses exact addition across both 4-digit and 5-/6-digit sums.
 		mode := kp
 		if mode == 4 {
-			return g4MultiDigitAddSubMillionKP4(4)
+			return g4MultiDigitAddMillionKP4(4)
+		}
+		if mode == 0 && rand.Intn(4) == 0 {
+			return g4MultiDigitAddMillionKP4(1)
 		}
 		if mode < 1 || mode > 3 {
 			mode = 1

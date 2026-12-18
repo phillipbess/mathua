@@ -105,8 +105,161 @@ func grade4IsBinaryChoiceItem(conceptID, question string) bool {
 	return strings.Contains(low, "< or >") || strings.Contains(low, "even or odd") || strings.Contains(low, "yes or no")
 }
 
+type grade4TopicEval struct {
+	Status          string
+	Independent     int
+	Correct         int
+	Placement       int
+	Practice        int
+	RecentStreak    int
+	SameDayRecovery bool
+	Date            string
+	Timestamp       string
+}
+
+// grade4FilterTopicAttempts drops non-qualifying independent passes, counts
+// source buckets and sorts the retained attempts chronologically.
+func grade4FilterTopicAttempts(conceptID string, raw []storage.AttemptEntry) ([]storage.AttemptEntry, grade4TopicEval, time.Time) {
+	ev := grade4TopicEval{Status: "untested"}
+	all := make([]storage.AttemptEntry, 0, len(raw))
+	var latestAny time.Time
+	for _, a := range raw {
+		if (a.Source == "quiz" || a.Source == "review") && a.Correct && !engine.Grade4IndependentEvidenceQualifies(conceptID, a.Question) {
+			continue
+		}
+		all = append(all, a)
+		if a.Timestamp.After(latestAny) {
+			latestAny = a.Timestamp
+		}
+		switch a.Source {
+		case "quiz", "review":
+			ev.Independent++
+			if a.Correct {
+				ev.Correct++
+			}
+		case "diagnostic":
+			ev.Placement++
+		case "practice":
+			ev.Practice++
+		}
+	}
+	sort.SliceStable(all, func(i, j int) bool {
+		if !all[i].Timestamp.Equal(all[j].Timestamp) {
+			return all[i].Timestamp.Before(all[j].Timestamp)
+		}
+		return all[i].ID > 0 && all[j].ID > 0 && all[i].ID < all[j].ID
+	})
+	return all, ev, latestAny
+}
+
+// grade4EvaluateTopicAttempts evaluates one topic's attempt history under the
+// canonical Grade 4 independent-evidence and retention rules. Shared by parent
+// coverage and Living Night Sky star progression so first earning agrees 100%.
+func grade4EvaluateTopicAttempts(conceptID string, raw []storage.AttemptEntry) grade4TopicEval {
+	all, ev, latestAny := grade4FilterTopicAttempts(conceptID, raw)
+	if ev.Independent == 0 {
+		if ev.Practice > 0 {
+			ev.Status = "practiced"
+		} else if ev.Placement > 0 {
+			ev.Status = "placement"
+		}
+		if ev.Status != "untested" && !latestAny.IsZero() {
+			ev.Date = latestAny.UTC().Format(time.DateOnly)
+			ev.Timestamp = latestAny.UTC().Format(time.RFC3339)
+		}
+		return ev
+	}
+	type indepItem struct {
+		entry  storage.AttemptEntry
+		fresh  bool
+		allIdx int
+	}
+	seen := make(map[string]bool)
+	indep := make([]indepItem, 0, ev.Independent)
+	lastAnyMissIdx, qualIndep, qualCorrect := -1, 0, 0
+	var lastAnyMissTS, lastIndepMissTS time.Time
+	for idx, a := range all {
+		key := grade4TopicItemKey(a.Question)
+		fresh := key != "" && !seen[key]
+		if key != "" {
+			seen[key] = true
+		}
+		if !a.Correct && (a.Source == "quiz" || a.Source == "review" || a.Source == "practice") {
+			lastAnyMissIdx = idx
+			if !a.Timestamp.IsZero() {
+				lastAnyMissTS = a.Timestamp
+			}
+			if a.Source == "quiz" || a.Source == "review" {
+				lastIndepMissTS = a.Timestamp
+			}
+		}
+		if a.Source == "quiz" || a.Source == "review" {
+			indep = append(indep, indepItem{entry: a, fresh: fresh, allIdx: idx})
+			if !a.Correct {
+				qualIndep++
+			} else if fresh {
+				qualIndep++
+				qualCorrect++
+			}
+		}
+	}
+	latest := indep[len(indep)-1].entry
+	if !latest.Timestamp.IsZero() {
+		ev.Date = latest.Timestamp.UTC().Format(time.DateOnly)
+		ev.Timestamp = latest.Timestamp.UTC().Format(time.RFC3339)
+	}
+	streakStart := len(indep)
+	for streakStart > 0 && indep[streakStart-1].entry.Correct {
+		streakStart--
+	}
+	ev.RecentStreak = len(indep) - streakStart
+	freshInStreak, freshNonBinary, delayedFresh := 0, 0, false
+	var earliestFresh time.Time
+	for _, item := range indep[streakStart:] {
+		if item.allIdx <= lastAnyMissIdx || !item.fresh {
+			continue
+		}
+		freshInStreak++
+		if !grade4IsBinaryChoiceItem(conceptID, item.entry.Question) {
+			freshNonBinary++
+		}
+		ts := item.entry.Timestamp
+		sameFailedSitting := !lastIndepMissTS.IsZero() && !ts.IsZero() && ts.Sub(lastIndepMissTS) <= 10*time.Minute
+		if !ts.IsZero() && !sameFailedSitting {
+			if earliestFresh.IsZero() {
+				earliestFresh = ts
+			} else if ts.Sub(earliestFresh) >= 7*24*time.Hour {
+				delayedFresh = true
+			}
+		}
+	}
+	requiredFresh := 2
+	if freshNonBinary < 2 {
+		requiredFresh = 3
+	}
+	switch {
+	case !latest.Correct:
+		ev.Status = "needs_check"
+	case ev.Independent == 1:
+		ev.Status = "early_check"
+	case ev.RecentStreak < 2 || ev.Correct*4 < ev.Independent*3 || (qualIndep > 0 && qualCorrect*4 < qualIndep*3):
+		ev.Status = "mixed"
+	case freshInStreak < requiredFresh:
+		ev.Status = "limited"
+	case delayedFresh:
+		ev.Status = "retained"
+	default:
+		ev.Status = "demonstrated"
+	}
+	if latest.Correct && lastAnyMissIdx >= 0 && indep[len(indep)-1].allIdx > lastAnyMissIdx && !delayedFresh && ev.RecentStreak >= 2 && freshInStreak >= requiredFresh && !lastAnyMissTS.IsZero() && !latest.Timestamp.IsZero() {
+		if delta := latest.Timestamp.Sub(lastAnyMissTS); delta >= 0 && delta < 24*time.Hour {
+			ev.SameDayRecovery = true
+		}
+	}
+	return ev
+}
+
 func grade4TopicCoverage(history []storage.AttemptEntry, now time.Time) []reviewedTopicSummary {
-	// Pre-bucket attempts once in O(N) instead of scanning history per topic.
 	byConcept := make(map[string][]storage.AttemptEntry, len(grade4ReviewedTopicOrder))
 	for i := range history {
 		a := history[i]
@@ -117,160 +270,12 @@ func grade4TopicCoverage(history []storage.AttemptEntry, now time.Time) []review
 	}
 	out := make([]reviewedTopicSummary, 0, len(grade4ReviewedTopicOrder))
 	for _, topic := range grade4ReviewedTopicOrder {
-		row := reviewedTopicSummary{ConceptID: topic.id, Title: topic.title, Status: "untested"}
-		var all []storage.AttemptEntry
-		var latestAny time.Time
-		for _, a := range byConcept[topic.id] {
-			if (a.Source == "quiz" || a.Source == "review") && a.Correct && !engine.Grade4IndependentEvidenceQualifies(topic.id, a.Question) {
-				// Preserve stored history untouched, but do not credit a non-carrying
-				// contrast item as independent carrying evidence.
-				continue
-			}
-			all = append(all, a)
-			if a.Timestamp.After(latestAny) {
-				latestAny = a.Timestamp
-			}
-			switch a.Source {
-			case "quiz", "review":
-				row.Independent++
-				if a.Correct {
-					row.Correct++
-				}
-			case "diagnostic":
-				row.Placement++
-			case "practice":
-				row.Practice++
-			}
-		}
-		if row.Independent > 0 {
-			sort.SliceStable(all, func(i, j int) bool {
-				if !all[i].Timestamp.Equal(all[j].Timestamp) {
-					return all[i].Timestamp.Before(all[j].Timestamp)
-				}
-				if all[i].ID > 0 && all[j].ID > 0 && all[i].ID != all[j].ID {
-					return all[i].ID < all[j].ID
-				}
-				return false
-			})
-			type indepItem struct {
-				entry  storage.AttemptEntry
-				fresh  bool
-				allIdx int
-			}
-			seen := make(map[string]bool)
-			indep := make([]indepItem, 0, row.Independent)
-			lastAnyMissIdx := -1
-			var lastAnyMissTS time.Time
-			var lastIndepMissTS time.Time
-			qualIndep := 0
-			qualCorrect := 0
-			for idx, a := range all {
-				key := grade4TopicItemKey(a.Question)
-				fresh := key != "" && !seen[key]
-				if key != "" {
-					seen[key] = true
-				}
-				if !a.Correct && (a.Source == "quiz" || a.Source == "review" || a.Source == "practice") {
-					lastAnyMissIdx = idx
-					if !a.Timestamp.IsZero() {
-						lastAnyMissTS = a.Timestamp
-					}
-					if a.Source == "quiz" || a.Source == "review" {
-						lastIndepMissTS = a.Timestamp
-					}
-				}
-				if a.Source == "quiz" || a.Source == "review" {
-					indep = append(indep, indepItem{entry: a, fresh: fresh, allIdx: idx})
-					if !a.Correct {
-						qualIndep++
-					} else if fresh {
-						qualIndep++
-						qualCorrect++
-					}
-				}
-			}
-			latest := indep[len(indep)-1].entry
-			if !latest.Timestamp.IsZero() {
-				row.Date = latest.Timestamp.UTC().Format(time.DateOnly)
-				row.Timestamp = latest.Timestamp.UTC().Format(time.RFC3339)
-			}
-			// Measure only the unbroken trailing streak after any miss.
-			// Same-day recovery, repeated items, unrecorded prompts, pre-practice-miss
-			// passes and partial passes inside a failed quiz sitting cannot prove retention.
-			streakStart := len(indep)
-			for streakStart > 0 && indep[streakStart-1].entry.Correct {
-				streakStart--
-			}
-			recentStreak := len(indep) - streakStart
-			row.RecentStreak = recentStreak
-			freshInStreak := 0
-			freshNonBinary := 0
-			var earliestFresh time.Time
-			delayedFresh := false
-			for _, item := range indep[streakStart:] {
-				if item.allIdx <= lastAnyMissIdx {
-					continue
-				}
-				if !item.fresh {
-					continue
-				}
-				freshInStreak++
-				if !grade4IsBinaryChoiceItem(topic.id, item.entry.Question) {
-					freshNonBinary++
-				}
-				ts := item.entry.Timestamp
-				// A partial pass in the exact same failed quiz sitting (within 10 minutes
-				// of an independent miss) cannot anchor a 7-day retention window.
-				sameFailedSitting := !lastIndepMissTS.IsZero() && !ts.IsZero() && ts.Sub(lastIndepMissTS) <= 10*time.Minute
-				if !ts.IsZero() && !sameFailedSitting {
-					if earliestFresh.IsZero() {
-						earliestFresh = ts
-					} else if ts.Sub(earliestFresh) >= 7*24*time.Hour {
-						delayedFresh = true
-					}
-				}
-			}
-			// Require either 2 fresh non-binary successes or 3 total fresh successes so
-			// two 50/50 guesses (or 1 non-binary + 1 lucky 50/50 guess on a mixed topic
-			// like frac.basics.concept) cannot manufacture "demonstrated" or "retained".
-			requiredFresh := 2
-			if freshNonBinary < 2 {
-				requiredFresh = 3
-			}
-			switch {
-			case !latest.Correct:
-				row.Status = "needs_check"
-			case row.Independent == 1:
-				row.Status = "early_check"
-			case recentStreak < 2 || row.Correct*4 < row.Independent*3 || (qualIndep > 0 && qualCorrect*4 < qualIndep*3):
-				row.Status = "mixed"
-			case freshInStreak < requiredFresh:
-				row.Status = "limited"
-			case delayedFresh:
-				row.Status = "retained"
-			default:
-				row.Status = "demonstrated"
-			}
-			if latest.Correct && lastAnyMissIdx >= 0 && indep[len(indep)-1].allIdx > lastAnyMissIdx && !delayedFresh && recentStreak >= 2 && freshInStreak >= requiredFresh && !lastAnyMissTS.IsZero() && !latest.Timestamp.IsZero() {
-				delta := latest.Timestamp.Sub(lastAnyMissTS)
-				if delta >= 0 && delta < 24*time.Hour {
-					row.SameDayRecovery = true
-				}
-			}
-		} else if row.Practice > 0 {
-			row.Status = "practiced"
-			if !latestAny.IsZero() {
-				row.Date = latestAny.UTC().Format(time.DateOnly)
-				row.Timestamp = latestAny.UTC().Format(time.RFC3339)
-			}
-		} else if row.Placement > 0 {
-			row.Status = "placement"
-			if !latestAny.IsZero() {
-				row.Date = latestAny.UTC().Format(time.DateOnly)
-				row.Timestamp = latestAny.UTC().Format(time.RFC3339)
-			}
-		}
-		out = append(out, row)
+		ev := grade4EvaluateTopicAttempts(topic.id, byConcept[topic.id])
+		out = append(out, reviewedTopicSummary{
+			ConceptID: topic.id, Title: topic.title, Independent: ev.Independent, Correct: ev.Correct,
+			Placement: ev.Placement, Practice: ev.Practice, RecentStreak: ev.RecentStreak,
+			SameDayRecovery: ev.SameDayRecovery, Status: ev.Status, Date: ev.Date, Timestamp: ev.Timestamp,
+		})
 	}
 	return out
 }
@@ -344,15 +349,15 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 				Assets:        []lessons.Asset{},
 			},
 			{
-				Label:       "Add and subtract multi-digit numbers up to 1,000,000",
-				Section:     "Add and subtract multi-digit numbers up to 1,000,000",
+				Label:       "Add multi-digit numbers up to 1,000,000",
+				Section:     "Add multi-digit numbers up to 1,000,000",
 				ThinkPrompt: "Before adding 245,680 + 138,475, estimate to the nearest ten-thousand: should the total sit closer to 380,000 or 480,000?",
 				Subgoals: []string{
 					"Line up matching places from ones to hundred-thousands",
-					"Trade 10 of any place for 1 of the next place left when adding or trade right across zeros when subtracting",
-					"Check every subtraction by adding the difference back to the smaller number",
+					"Trade 10 of any place for 1 of the next place to the left whenever a column reaches 10 or more",
+					"Check that the exact sum sits close to a quick thousands estimate",
 				},
-				WorkedExample: "The exact same place-value trading works all the way up to **$1{,}000{,}000$**:\n- **Addition ($245{,}680 + 138{,}475$):** Work right to left from ones to hundred-thousands, trading whenever a column reaches $10$ or more: **$384{,}155$**.\n- **Subtraction across zeros ($502{,}400 - 168{,}735$):** Trade from the next nonzero column whenever a top digit is too small: **$333{,}665$**.\n- **Check:** $333{,}665 + 168{,}735 = 502{,}400$.",
+				WorkedExample: "The exact same place-value trading works all the way up to **$1{,}000{,}000$**. Follow **$245{,}680 + 138{,}475$** right to left:\n- **Ones:** $0 + 5 = 5$.\n- **Tens:** $8 + 7 = 15$ (write $5$, trade $1$ hundred).\n- **Hundreds:** $6 + 4 + 1 = 11$ (write $1$, trade $1$ thousand).\n- **Thousands:** $5 + 8 + 1 = 14$ (write $4$, trade $1$ ten-thousand).\n- **Ten-thousands:** $4 + 3 + 1 = 8$.\n- **Hundred-thousands:** $2 + 1 = 3$.\n\nTotal: **$245{,}680 + 138{,}475 = 384{,}155$** (close to $246{,}000 + 138{,}000 = 384{,}000$).",
 				Assets:        []lessons.Asset{},
 			},
 		},
@@ -701,6 +706,18 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 				},
 				ThinkPrompt:   "If $400$ minus a missing number equals $242$, should you add or subtract $400$ and $242$ to find the missing part?",
 				WorkedExample: "Subtract the known part from the whole: $400 - 242 = 158$.\n\n**Check:** $242 + 158 = 400$.",
+				Assets:        []lessons.Asset{},
+			},
+			{
+				Label:       "Subtract multi-digit numbers up to 1,000,000 across zeros",
+				Section:     "Subtract multi-digit numbers up to 1,000,000 across zeros",
+				ThinkPrompt: "In 502,400 - 168,735, the ones and tens digits are both 0. After trading 1 hundred for 10 tens and 1 ten for 10 ones, how many tens stay behind to subtract 3 tens from?",
+				Subgoals: []string{
+					"Trade across zeros one column at a time so each middle zero leaves 9 behind",
+					"Track every reduced column carefully from ones through hundred-thousands",
+					"Check every subtraction by adding the difference back to the smaller number",
+				},
+				WorkedExample: "Follow every column trade in **$502{,}400 - 168{,}735$** from right to left:\n- **Ones & tens (across zero):** Trade $1$ hundred ($4 \\to 3$) for $10$ tens, then trade $1$ ten ($10 \\to 9$) for $10$ ones. Ones: $10 - 5 = \\mathbf{5}$. Tens: $9 - 3 = \\mathbf{6}$.\n- **Hundreds:** $3 < 7$, so trade $1$ thousand ($2 \\to 1$) for $10$ hundreds: $13 - 7 = \\mathbf{6}$.\n- **Thousands & ten-thousands (across zero):** $1 < 8$ and ten-thousands is $0$, so trade $1$ hundred-thousand ($5 \\to 4$) for $10$ ten-thousands, then trade $1$ ten-thousand ($10 \\to 9$) for $10$ thousands: $11 - 8 = \\mathbf{3}$ thousands and $9 - 6 = \\mathbf{3}$ ten-thousands.\n- **Hundred-thousands:** $4 - 1 = \\mathbf{3}$.\n\nResult: **$502{,}400 - 168{,}735 = 333{,}665$** (**Check:** $333{,}665 + 168{,}735 = 502{,}400$).",
 				Assets:        []lessons.Asset{},
 			},
 		},
@@ -1428,12 +1445,13 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 			{
 				Label:       "Connect degrees to fractions of a 360-degree circle",
 				Section:     "Connect degrees to fractions of a 360-degree circle",
-				ThinkPrompt: "A full circle is split into 360 tiny one-degree turns. If a spinner makes 1/6 of a full circle, how many one-degree turns did it sweep?",
+				ThinkPrompt: "A full circle is split into 360 tiny one-degree turns. How can finding 1/12 of 360 first help you find how many degrees are in 5/12 of a circle?",
 				Subgoals: []string{
 					"Know that a 1-degree angle is 1/360 of a full circle",
-					"Convert between simple fractions of a full circle and their degree measures",
+					"Find a unit fraction of 360 degrees by dividing, then multiply by the numerator for non-unit fractions",
+					"Convert degree turns back into fractions of a full 360-degree circle",
 				},
-				WorkedExample: "A complete circle holds **$360$** equal one-degree turns, so each **$1^\\circ$** angle is **$\\frac{1}{360}$** of a full turn:\n- **Fraction to degrees:** $\\frac{1}{6}$ of a full circle is $360 \\div 6 = \\mathbf{60^\\circ}$ ($60$ one-degree angles).\n- **Degrees to fraction:** $60$ one-degree turns out of $360$ equals $\\frac{60}{360} = \\mathbf{\\frac{1}{6}}$ of a full circle. Check other landmarks too: $\\frac{1}{4}$ is $90^\\circ$, $\\frac{1}{2}$ is $180^\\circ$ and $\\frac{3}{4}$ is $270^\\circ$.",
+				WorkedExample: "A complete circle holds **$360$** equal one-degree turns, so each **$1^\\circ$** angle is **$\\frac{1}{360}$** of a full turn:\n- **Unit fraction to degrees:** $\\frac{1}{6}$ of a full circle is $360 \\div 6 = \\mathbf{60^\\circ}$ ($60$ one-degree angles).\n- **Non-unit fraction to degrees ($\\frac{5}{12}$ of a circle):** Use **two steps**:\n  1. Find one twelfth first: $360 \\div 12 = \\mathbf{30^\\circ}$.\n  2. Multiply by $5$ for five twelfths: $5 \\times 30^\\circ = \\mathbf{150^\\circ}$.\n- **Degrees back to a fraction:** $60$ one-degree turns is $\\frac{60}{360} = \\mathbf{\\frac{1}{6}}$ of a full circle, and $150$ one-degree turns holds $150 \\div 30 = 5$ twelfths, so $\\frac{150}{360} = \\mathbf{\\frac{5}{12}}$ of a full circle.",
 				Assets:        []lessons.Asset{},
 			},
 		},
@@ -2360,12 +2378,12 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 				Assets:        []lessons.Asset{},
 			},
 			{
-				Label:       "Write equations with a letter for the unknown",
-				Section:     "Write equations with a letter for the unknown",
+				Label:       "Match stories to equations with a letter for the unknown",
+				Section:     "Match stories to equations with a letter for the unknown",
 				ThinkPrompt: "A ferry packs 4 crates of 12 vests and hands out 9 vests. If n stands for the vests left, why does 4 x 12 - 9 = n match the story instead of (4 + 12) x 9 = n?",
 				Subgoals: []string{
 					"Use a letter such as n, m or k to stand for the unknown quantity",
-					"Match the exact grouping and operations of the story before solving for the letter",
+					"Choose the equation that matches the exact grouping and operations of the story",
 				},
 				WorkedExample: "A letter like **$n$** simply holds the spot for the answer you want to find:\n- **Equal groups then take away:** $4$ crates of $12$ vests minus $9$ handed out writes as **$4 \\times 12 - 9 = n$**, so $n = 48 - 9 = \\mathbf{39}$.\n- **Combine inside each group first:** If each of $4$ crates holds $12$ large vests and $9$ small vests, parentheses show the sum inside one crate first: **$(12 + 9) \\times 4 = n$**, so $n = 21 \\times 4 = \\mathbf{84}$.",
 				Assets:        []lessons.Asset{},

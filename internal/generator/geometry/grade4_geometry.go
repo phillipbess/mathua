@@ -705,15 +705,17 @@ func grade4AngleTypesProblem(kp int) generator.Problem {
 // across all 4 sorted positions so min/max shortcuts fail cleanly.
 func grade4AnglesCircleTurn() g4ChoiceItem {
 	type turnPair struct {
-		frac string
-		deg  int
+		num, den, deg int
 	}
-	// Exclude worked example (1/6 = 60 degrees) from both targets and distractors.
+	// Exclude worked examples (1/6 = 60 degrees and 5/12 = 150 degrees) from
+	// both targets and distractors.
 	pool := []turnPair{
-		{"1/12", 30}, {"1/10", 36}, {"1/9", 40}, {"1/8", 45},
-		{"1/5", 72}, {"1/4", 90}, {"1/3", 120},
-		{"3/8", 135}, {"5/12", 150}, {"1/2", 180}, {"2/3", 240}, {"3/4", 270},
+		{1, 12, 30}, {1, 10, 36}, {1, 9, 40}, {1, 8, 45},
+		{1, 5, 72}, {1, 4, 90}, {1, 3, 120}, {3, 8, 135},
+		{2, 5, 144}, {1, 2, 180}, {7, 12, 210}, {3, 5, 216},
+		{5, 8, 225}, {2, 3, 240}, {3, 4, 270},
 	}
+	fmtFrac := func(tp turnPair) string { return fmt.Sprintf("%d/%d", tp.num, tp.den) }
 	rank := rand.Intn(4)
 	targetIdx := rank + rand.Intn(len(pool)-3)
 	below := make([]int, 0, targetIdx)
@@ -728,31 +730,47 @@ func grade4AnglesCircleTurn() g4ChoiceItem {
 	rand.Shuffle(len(above), func(i, j int) { above[i], above[j] = above[j], above[i] })
 	dIdxs := append(append([]int{}, below[:rank]...), above[:3-rank]...)
 	tp := pool[targetIdx]
+	unitDeg := 360 / tp.den
 	if rand.Intn(2) == 0 {
 		objects := []string{"A compass needle", "A lighthouse beacon", "A spinner arrow", "A clock dial hand", "A ship rudder wheel"}
 		obj := objects[rand.Intn(len(objects))]
+		var expl string
+		if tp.num == 1 {
+			expl = fmt.Sprintf("A full circle has 360 degrees. Divide 360 by %d to find 1/%d of a full turn: 360 / %d = %d degrees.", tp.den, tp.den, tp.den, tp.deg)
+		} else {
+			expl = fmt.Sprintf("Step 1: Find 1/%d of a 360-degree circle: 360 / %d = %d degrees. Step 2: Multiply by %d for %d/%d of a turn: %d x %d = %d degrees.",
+				tp.den, tp.den, unitDeg, tp.num, tp.num, tp.den, tp.num, unitDeg, tp.deg)
+		}
 		return g4ChoiceItem{
-			stem:    fmt.Sprintf("%s turns through %s of a full 360-degree circle. How many degrees did it turn?", obj, tp.frac),
+			stem:    fmt.Sprintf("%s turns through %s of a full 360-degree circle. How many degrees did it turn?", obj, fmtFrac(tp)),
 			correct: fmt.Sprintf("%d degrees", tp.deg),
 			distractors: [3]string{
 				fmt.Sprintf("%d degrees", pool[dIdxs[0]].deg),
 				fmt.Sprintf("%d degrees", pool[dIdxs[1]].deg),
 				fmt.Sprintf("%d degrees", pool[dIdxs[2]].deg),
 			},
-			explanation: fmt.Sprintf("A full circle has 360 one-degree turns, and %s of 360 degrees equals %d degrees.", tp.frac, tp.deg),
+			explanation: expl,
 		}
 	}
 	objects := []string{"An angle", "A harbor radar beam", "A weather vane", "A spotlight beam", "A telescope mount"}
 	obj := objects[rand.Intn(len(objects))]
+	var expl string
+	if tp.num == 1 {
+		expl = fmt.Sprintf("%d one-degree angles out of 360 equals %d/360. Because 360 / %d = %d, that turn is 1/%d of a full circle.",
+			tp.deg, tp.deg, tp.deg, tp.den, tp.den)
+	} else {
+		expl = fmt.Sprintf("Step 1: 1/%d of a 360-degree circle is 360 / %d = %d degrees. Step 2: Count how many %d-degree pieces fit in %d degrees: %d / %d = %d, so %d/360 = %d/%d of a full circle.",
+			tp.den, tp.den, unitDeg, unitDeg, tp.deg, tp.deg, unitDeg, tp.num, tp.deg, tp.num, tp.den)
+	}
 	return g4ChoiceItem{
 		stem:    fmt.Sprintf("%s turns through %d one-degree angles (each is 1/360 of a full circle). What fraction of a full circle is that turn?", obj, tp.deg),
-		correct: fmt.Sprintf("%s of a full circle", tp.frac),
+		correct: fmt.Sprintf("%s of a full circle", fmtFrac(tp)),
 		distractors: [3]string{
-			fmt.Sprintf("%s of a full circle", pool[dIdxs[0]].frac),
-			fmt.Sprintf("%s of a full circle", pool[dIdxs[1]].frac),
-			fmt.Sprintf("%s of a full circle", pool[dIdxs[2]].frac),
+			fmt.Sprintf("%s of a full circle", fmtFrac(pool[dIdxs[0]])),
+			fmt.Sprintf("%s of a full circle", fmtFrac(pool[dIdxs[1]])),
+			fmt.Sprintf("%s of a full circle", fmtFrac(pool[dIdxs[2]])),
 		},
-		explanation: fmt.Sprintf("%d one-degree angles out of 360 equals %d/360 = %s of a full circle.", tp.deg, tp.deg, tp.frac),
+		explanation: expl,
 	}
 }
 

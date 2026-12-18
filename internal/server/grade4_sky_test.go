@@ -10,6 +10,7 @@ import (
 
 	"github.com/chuma-beep/mathua/internal/concepts"
 	"github.com/chuma-beep/mathua/internal/mastery"
+	"github.com/chuma-beep/mathua/internal/quiz"
 	"github.com/chuma-beep/mathua/internal/storage"
 )
 
@@ -35,7 +36,7 @@ func TestGrade4SkyRouteGatingAndIsolation(t *testing.T) {
 		t.Fatalf("CreateSession: %v", err)
 	}
 	base := time.Now().Add(-10 * 24 * time.Hour)
-	for i, q := range []string{"1200 + 2300 = ?", "1400 + 2500 = ?"} {
+	for i, q := range []string{"28 + 37 = ?", "49 + 36 = ?"} {
 		if _, err := h.app.repo.RecordAttempt(storage.AttemptEntry{
 			SessionID: sessA.ID,
 			StudentID: a.ID,
@@ -90,12 +91,12 @@ func TestGrade4SkyPermanentStarsComebackAndMilestones(t *testing.T) {
 	history := []storage.AttemptEntry{
 		// Placement-only skill stays "charted" (never inflated to starlit).
 		{ConceptID: "arith.round.thousands", Question: "Round 4,300", Correct: true, Source: "diagnostic", Timestamp: d1},
-		// Skill demonstrated independently, retained 12 days later, THEN missed later:
-		// earned golden star MUST remain permanent (never extinguished).
-		{ConceptID: "arith.add.carry", Question: "1200 + 2300 = ?", Correct: true, Source: "quiz", Timestamp: d1},
-		{ConceptID: "arith.add.carry", Question: "1400 + 2500 = ?", Correct: true, Source: "quiz", Timestamp: d1.Add(time.Minute)},
-		{ConceptID: "arith.add.carry", Question: "3100 + 1800 = ?", Correct: true, Source: "review", Timestamp: d3},
-		{ConceptID: "arith.add.carry", Question: "4200 + 3900 = ?", Correct: false, Source: "review", Timestamp: d3.Add(2 * time.Hour)},
+		// Skill demonstrated independently (real carrying pairs), retained 12 days later,
+		// THEN missed later: earned golden star MUST remain permanent (never extinguished).
+		{ConceptID: "arith.add.carry", Question: "28 + 37 = ?", Correct: true, Source: "quiz", Timestamp: d1},
+		{ConceptID: "arith.add.carry", Question: "49 + 36 = ?", Correct: true, Source: "quiz", Timestamp: d1.Add(time.Minute)},
+		{ConceptID: "arith.add.carry", Question: "58 + 27 = ?", Correct: true, Source: "review", Timestamp: d3},
+		{ConceptID: "arith.add.carry", Question: "67 + 19 = ?", Correct: false, Source: "review", Timestamp: d3.Add(2 * time.Hour)},
 		// Same-question retry after miss must NOT award The Comeback.
 		{ConceptID: "arith.sub.zeros", Question: "4000 - 125 = ?", Correct: false, Source: "practice", Timestamp: d2},
 		{ConceptID: "arith.sub.zeros", Question: "4000 - 125 = ?", Correct: true, Source: "quiz", Timestamp: d2.Add(time.Minute)},
@@ -142,6 +143,7 @@ func TestGrade4SkyPermanentStarsComebackAndMilestones(t *testing.T) {
 		history = append(history,
 			storage.AttemptEntry{ConceptID: topic.id, Question: topic.id + " q1", Correct: true, Source: "quiz", Timestamp: d2},
 			storage.AttemptEntry{ConceptID: topic.id, Question: topic.id + " q2", Correct: true, Source: "quiz", Timestamp: d2.Add(time.Minute)},
+			storage.AttemptEntry{ConceptID: topic.id, Question: topic.id + " q3", Correct: true, Source: "quiz", Timestamp: d2.Add(2 * time.Minute)},
 		)
 	}
 	// Also light remaining core skills in Fractions and decimals (arith.dec.*) so The Prism completes.
@@ -152,6 +154,7 @@ func TestGrade4SkyPermanentStarsComebackAndMilestones(t *testing.T) {
 		history = append(history,
 			storage.AttemptEntry{ConceptID: topic.id, Question: topic.id + " q1", Correct: true, Source: "quiz", Timestamp: d2},
 			storage.AttemptEntry{ConceptID: topic.id, Question: topic.id + " q2", Correct: true, Source: "quiz", Timestamp: d2.Add(time.Minute)},
+			storage.AttemptEntry{ConceptID: topic.id, Question: topic.id + " q3", Correct: true, Source: "quiz", Timestamp: d2.Add(2 * time.Minute)},
 		)
 	}
 
@@ -219,9 +222,9 @@ func TestGrade4SkyHonestTiersAndUppercaseMasteryStatus(t *testing.T) {
 		{ConceptID: "arith.sub.zeros", Question: "5000 - 245 = ?", Correct: true, Source: "quiz", Timestamp: d1},
 		{ConceptID: "arith.sub.zeros", Question: "5000 - 245 = ?", Correct: true, Source: "quiz", Timestamp: d1.Add(2 * time.Minute)},
 		// A later quiz (not review) 10 days later after starlit must NOT earn golden or star_keeper.
-		{ConceptID: "arith.add.carry", Question: "1200 + 2300 = ?", Correct: true, Source: "quiz", Timestamp: d1},
-		{ConceptID: "arith.add.carry", Question: "1400 + 2500 = ?", Correct: true, Source: "quiz", Timestamp: d1.Add(time.Minute)},
-		{ConceptID: "arith.add.carry", Question: "3100 + 1800 = ?", Correct: true, Source: "quiz", Timestamp: d2},
+		{ConceptID: "arith.add.carry", Question: "28 + 37 = ?", Correct: true, Source: "quiz", Timestamp: d1},
+		{ConceptID: "arith.add.carry", Question: "49 + 36 = ?", Correct: true, Source: "quiz", Timestamp: d1.Add(time.Minute)},
+		{ConceptID: "arith.add.carry", Question: "58 + 27 = ?", Correct: true, Source: "quiz", Timestamp: d2},
 	}
 
 	sky := projectGrade4Sky(dag, history, nil, progress, now)
@@ -251,5 +254,216 @@ func TestGrade4SkyHonestTiersAndUppercaseMasteryStatus(t *testing.T) {
 		if a.ID == "star_keeper" && a.Earned {
 			t.Fatalf("late quiz (non-review) must not earn star_keeper: %+v", a)
 		}
+	}
+}
+
+func TestGrade4SkyRetentionParityWithParent(t *testing.T) {
+	h, _ := durableFixture(t, true)
+	dag := h.app.eng.GetDAG()
+	now := time.Date(2026, 12, 17, 15, 0, 0, 0, time.UTC)
+
+	parentStatus := func(cid string, rows []storage.AttemptEntry) string {
+		for _, row := range grade4TopicCoverage(rows, now) {
+			if row.ConceptID == cid {
+				return row.Status
+			}
+		}
+		return ""
+	}
+	skyFor := func(rows []storage.AttemptEntry) (map[string]grade4SkyStar, map[string]grade4SkyAchievement) {
+		sky := projectGrade4Sky(dag, rows, nil, map[string]*storage.ConceptProgress{}, now)
+		stars := make(map[string]grade4SkyStar, len(sky.Stars))
+		for _, st := range sky.Stars {
+			stars[st.ConceptID] = st
+		}
+		ach := make(map[string]grade4SkyAchievement, len(sky.Achievements))
+		for _, a := range sky.Achievements {
+			ach[a.ID] = a
+		}
+		return stars, ach
+	}
+
+	// Case 1 (REVIEW.md Return 1 exact repro): quiz day -10 correct, review day -6 MISSED,
+	// fresh review day -1 correct. Parent is mixed; Sky must NOT award golden or star_keeper.
+	histMiss := []storage.AttemptEntry{
+		{ID: 1, ConceptID: "arith.add.four_digit", Question: "What is 1278 + 2746? (enter a number)", Correct: true, Source: "quiz", Timestamp: now.Add(-10 * 24 * time.Hour)},
+		{ID: 2, ConceptID: "arith.add.four_digit", Question: "What is 1278 + 2747? (enter a number)", Correct: false, Source: "review", Timestamp: now.Add(-6 * 24 * time.Hour)},
+		{ID: 3, ConceptID: "arith.add.four_digit", Question: "What is 1278 + 2748? (enter a number)", Correct: true, Source: "review", Timestamp: now.Add(-24 * time.Hour)},
+	}
+	if ps := parentStatus("arith.add.four_digit", histMiss); ps != "mixed" {
+		t.Fatalf("case 1 parent status = %q, want mixed", ps)
+	}
+	stars1, ach1 := skyFor(histMiss)
+	if stars1["arith.add.four_digit"].Tier != "charted" || ach1["star_keeper"].Earned {
+		t.Fatalf("case 1 intervening miss must not earn starlit/golden/star_keeper: star=%+v keeper=%+v", stars1["arith.add.four_digit"], ach1["star_keeper"])
+	}
+
+	// Case 2 (Clean control): remove the miss -> parent retained, Sky golden + star_keeper.
+	histClean := []storage.AttemptEntry{histMiss[0], histMiss[2]}
+	if ps := parentStatus("arith.add.four_digit", histClean); ps != "retained" {
+		t.Fatalf("case 2 clean control parent status = %q, want retained", ps)
+	}
+	stars2, ach2 := skyFor(histClean)
+	if stars2["arith.add.four_digit"].Tier != "golden" || !ach2["star_keeper"].Earned {
+		t.Fatalf("case 2 clean control must earn golden + star_keeper: star=%+v keeper=%+v", stars2["arith.add.four_digit"], ach2["star_keeper"])
+	}
+
+	// Case 3 (Preserves genuinely earned past gold through a later slip):
+	histCleanThenSlip := append(append([]storage.AttemptEntry{}, histClean...), storage.AttemptEntry{
+		ID: 4, ConceptID: "arith.add.four_digit", Question: "What is 1278 + 2749? (enter a number)", Correct: false, Source: "review", Timestamp: now.Add(-2 * time.Hour),
+	})
+	if ps := parentStatus("arith.add.four_digit", histCleanThenSlip); ps != "needs_check" {
+		t.Fatalf("case 3 later slip parent status = %q, want needs_check", ps)
+	}
+	stars3, ach3 := skyFor(histCleanThenSlip)
+	if stars3["arith.add.four_digit"].Tier != "golden" || !ach3["star_keeper"].Earned {
+		t.Fatalf("case 3 genuinely earned past gold must stay permanent: star=%+v keeper=%+v", stars3["arith.add.four_digit"], ach3["star_keeper"])
+	}
+
+	// Case 4 (Practiced first stem 12 days ago before quiz/review, no miss):
+	// Parent is limited; Sky must NOT award golden or starlit.
+	histPracticedFirst := []storage.AttemptEntry{
+		{ID: 1, ConceptID: "arith.add.four_digit", Question: "What is 1278 + 2746? (enter a number)", Correct: true, Source: "practice", Timestamp: now.Add(-12 * 24 * time.Hour)},
+		{ID: 2, ConceptID: "arith.add.four_digit", Question: "What is 1278 + 2746? (enter a number)", Correct: true, Source: "quiz", Timestamp: now.Add(-10 * 24 * time.Hour)},
+		{ID: 3, ConceptID: "arith.add.four_digit", Question: "What is 1278 + 2748? (enter a number)", Correct: true, Source: "review", Timestamp: now.Add(-24 * time.Hour)},
+	}
+	if ps := parentStatus("arith.add.four_digit", histPracticedFirst); ps != "limited" {
+		t.Fatalf("case 4 practiced-first parent status = %q, want limited", ps)
+	}
+	stars4, ach4 := skyFor(histPracticedFirst)
+	if stars4["arith.add.four_digit"].Tier != "charted" || ach4["star_keeper"].Earned {
+		t.Fatalf("case 4 practiced-first stem must not earn golden/starlit: star=%+v keeper=%+v", stars4["arith.add.four_digit"], ach4["star_keeper"])
+	}
+
+	// Case 5 (Two binary checks 10 days apart): parent limited; Sky must NOT award golden/starlit.
+	// Adding a 3rd fresh binary review reaches retained in both parent and Sky.
+	histTwoBinary := []storage.AttemptEntry{
+		{ID: 1, ConceptID: "arith.factor.even_odd", Question: "Is 44 even or odd?\n\nA) Even\n\nB) Odd", Correct: true, Source: "quiz", Timestamp: now.Add(-10 * 24 * time.Hour)},
+		{ID: 2, ConceptID: "arith.factor.even_odd", Question: "Is 57 even or odd?\n\nA) Even\n\nB) Odd", Correct: true, Source: "review", Timestamp: now.Add(-24 * time.Hour)},
+	}
+	if ps := parentStatus("arith.factor.even_odd", histTwoBinary); ps != "limited" {
+		t.Fatalf("case 5 two-binary parent status = %q, want limited", ps)
+	}
+	stars5, ach5 := skyFor(histTwoBinary)
+	if stars5["arith.factor.even_odd"].Tier != "charted" || ach5["star_keeper"].Earned {
+		t.Fatalf("case 5 two binary checks must not earn golden/starlit: star=%+v keeper=%+v", stars5["arith.factor.even_odd"], ach5["star_keeper"])
+	}
+	histThreeBinary := append(append([]storage.AttemptEntry{}, histTwoBinary...), storage.AttemptEntry{
+		ID: 3, ConceptID: "arith.factor.even_odd", Question: "Is 68 even or odd?\n\nA) Even\n\nB) Odd", Correct: true, Source: "review", Timestamp: now.Add(-2 * time.Hour),
+	})
+	if ps := parentStatus("arith.factor.even_odd", histThreeBinary); ps != "retained" {
+		t.Fatalf("case 5b three-binary parent status = %q, want retained", ps)
+	}
+	stars5b, ach5b := skyFor(histThreeBinary)
+	if stars5b["arith.factor.even_odd"].Tier != "golden" || !ach5b["star_keeper"].Earned {
+		t.Fatalf("case 5b three fresh binary checks across >=7d should earn golden + star_keeper: star=%+v keeper=%+v", stars5b["arith.factor.even_odd"], ach5b["star_keeper"])
+	}
+
+	// Case 6 (Non-qualifying carry review after late quiz must NOT promote starlit -> golden):
+	histNonCarryRev := []storage.AttemptEntry{
+		{ID: 1, ConceptID: "arith.add.carry", Question: "28 + 37 = ?", Correct: true, Source: "quiz", Timestamp: now.Add(-11 * 24 * time.Hour)},
+		{ID: 2, ConceptID: "arith.add.carry", Question: "49 + 36 = ?", Correct: true, Source: "quiz", Timestamp: now.Add(-24 * time.Hour)},
+		{ID: 3, ConceptID: "arith.add.carry", Question: "1200 + 2300 = ?", Correct: true, Source: "review", Timestamp: now.Add(-2 * time.Hour)},
+	}
+	stars6, ach6 := skyFor(histNonCarryRev)
+	if stars6["arith.add.carry"].Tier != "starlit" || ach6["star_keeper"].Earned {
+		t.Fatalf("case 6 non-carrying review must stay starlit without star_keeper: star=%+v keeper=%+v", stars6["arith.add.carry"], ach6["star_keeper"])
+	}
+
+	// Case 7 (Repeated review stem after late quiz must NOT promote starlit -> golden):
+	histRepeatRev := []storage.AttemptEntry{
+		{ID: 1, ConceptID: "arith.add.four_digit", Question: "What is 1278 + 2746? (enter a number)", Correct: true, Source: "quiz", Timestamp: now.Add(-11 * 24 * time.Hour)},
+		{ID: 2, ConceptID: "arith.add.four_digit", Question: "What is 1278 + 2748? (enter a number)", Correct: true, Source: "quiz", Timestamp: now.Add(-24 * time.Hour)},
+		{ID: 3, ConceptID: "arith.add.four_digit", Question: "What is 1278 + 2746? (enter a number)", Correct: true, Source: "review", Timestamp: now.Add(-23 * time.Hour)},
+	}
+	stars7, ach7 := skyFor(histRepeatRev)
+	if stars7["arith.add.four_digit"].Tier != "starlit" || ach7["star_keeper"].Earned {
+		t.Fatalf("case 7 repeated review stem must stay starlit without star_keeper: star=%+v keeper=%+v", stars7["arith.add.four_digit"], ach7["star_keeper"])
+	}
+
+	// Case 8 (Non-crossing arith.sub.zeros review must NOT promote starlit -> golden):
+	histNonCrossSub := []storage.AttemptEntry{
+		{ID: 1, ConceptID: "arith.sub.zeros", Question: "What is 208,600 minus 169,258? (enter a number)", Correct: true, Source: "quiz", Timestamp: now.Add(-11 * 24 * time.Hour)},
+		{ID: 2, ConceptID: "arith.sub.zeros", Question: "What is 502,400 minus 168,736? (enter a number)", Correct: true, Source: "quiz", Timestamp: now.Add(-24 * time.Hour)},
+		{ID: 3, ConceptID: "arith.sub.zeros", Question: "What is 205,200 minus 130,530? (enter a number)", Correct: true, Source: "review", Timestamp: now.Add(-2 * time.Hour)},
+	}
+	stars8, ach8 := skyFor(histNonCrossSub)
+	if stars8["arith.sub.zeros"].Tier != "starlit" || ach8["star_keeper"].Earned {
+		t.Fatalf("case 8 non-crossing subtraction review must stay starlit without star_keeper: star=%+v keeper=%+v", stars8["arith.sub.zeros"], ach8["star_keeper"])
+	}
+
+	// Case 9 (Lantern arith.mult.double parity): intervening miss blocks premature gold;
+	// clean delayed review earns permanent gold preserved through a later slip.
+	var reasonPrompt, appPrompt string
+	for _, f := range quiz.LanternForms {
+		if f.Dimension == quiz.Reasoning && reasonPrompt == "" {
+			reasonPrompt = f.Prompt()
+		}
+		if f.Dimension == quiz.Application && appPrompt == "" {
+			appPrompt = f.Prompt()
+		}
+	}
+	if reasonPrompt == "" || appPrompt == "" {
+		t.Fatalf("missing Lantern reasoning/application forms")
+	}
+	histLanternBase := []storage.AttemptEntry{
+		{ID: 1, SessionID: "q-1", ConceptID: productConcept, Question: "6 × 24 = ?", Correct: true, Source: "quiz", Timestamp: now.Add(-10 * 24 * time.Hour)},
+		{ID: 2, SessionID: "q-1", ConceptID: productConcept, Question: reasonPrompt, Correct: true, Source: "quiz", Timestamp: now.Add(-10*24*time.Hour + time.Minute)},
+		{ID: 3, SessionID: "q-1", ConceptID: productConcept, Question: appPrompt, Correct: true, Source: "quiz", Timestamp: now.Add(-10*24*time.Hour + 2*time.Minute)},
+	}
+	seenLanternMiss := []lanternExposure{
+		{ReviewSession: "r-1", Question: "7 × 26 = ?"},
+		{ReviewSession: "r-2", Question: "8 × 29 = ?"},
+	}
+	histLanternMiss := append(append([]storage.AttemptEntry{}, histLanternBase...),
+		storage.AttemptEntry{ID: 4, SessionID: "r-1", ConceptID: productConcept, Question: "7 × 26 = ?", Correct: false, Source: "review", Timestamp: now.Add(-5 * 24 * time.Hour)},
+		storage.AttemptEntry{ID: 5, SessionID: "r-2", ConceptID: productConcept, Question: "8 × 29 = ?", Correct: true, Source: "review", Timestamp: now.Add(-24 * time.Hour)},
+	)
+	if got := summarizeLantern(histLanternMiss, seenLanternMiss, now).Retention.State; got != "waiting" {
+		t.Fatalf("case 9a Lantern parent retention after intervening miss = %q, want waiting", got)
+	}
+	sky9a := projectGrade4Sky(dag, histLanternMiss, seenLanternMiss, map[string]*storage.ConceptProgress{}, now)
+	var star9a grade4SkyStar
+	var keeper9a grade4SkyAchievement
+	for _, st := range sky9a.Stars {
+		if st.ConceptID == productConcept {
+			star9a = st
+		}
+	}
+	for _, a := range sky9a.Achievements {
+		if a.ID == "star_keeper" {
+			keeper9a = a
+		}
+	}
+	if star9a.Tier != "starlit" || keeper9a.Earned {
+		t.Fatalf("case 9a Lantern intervening miss must stay starlit without gold: star=%+v keeper=%+v", star9a, keeper9a)
+	}
+
+	seenLanternClean := []lanternExposure{
+		{ReviewSession: "r-2", Question: "8 × 29 = ?"},
+		{ReviewSession: "r-3", Question: "9 × 27 = ?"},
+	}
+	histLanternCleanThenSlip := append(append([]storage.AttemptEntry{}, histLanternBase...),
+		storage.AttemptEntry{ID: 4, SessionID: "r-2", ConceptID: productConcept, Question: "8 × 29 = ?", Correct: true, Source: "review", Timestamp: now.Add(-24 * time.Hour)},
+		storage.AttemptEntry{ID: 5, SessionID: "r-3", ConceptID: productConcept, Question: "9 × 27 = ?", Correct: false, Source: "review", Timestamp: now.Add(-2 * time.Hour)},
+	)
+	if got := summarizeLantern(histLanternCleanThenSlip, seenLanternClean, now).Retention.State; got != "needs_check" {
+		t.Fatalf("case 9b Lantern parent retention after later slip = %q, want needs_check", got)
+	}
+	sky9b := projectGrade4Sky(dag, histLanternCleanThenSlip, seenLanternClean, map[string]*storage.ConceptProgress{}, now)
+	var star9b grade4SkyStar
+	var keeper9b grade4SkyAchievement
+	for _, st := range sky9b.Stars {
+		if st.ConceptID == productConcept {
+			star9b = st
+		}
+	}
+	for _, a := range sky9b.Achievements {
+		if a.ID == "star_keeper" {
+			keeper9b = a
+		}
+	}
+	if star9b.Tier != "golden" || !keeper9b.Earned {
+		t.Fatalf("case 9b Lantern genuinely earned gold must stay permanent through later slip: star=%+v keeper=%+v", star9b, keeper9b)
 	}
 }

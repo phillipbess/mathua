@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/chuma-beep/mathua/internal/concepts"
+	"github.com/chuma-beep/mathua/internal/engine"
 	"github.com/chuma-beep/mathua/internal/mastery"
 	"github.com/chuma-beep/mathua/internal/quiz"
 	"github.com/chuma-beep/mathua/internal/storage"
@@ -144,38 +145,34 @@ func (s *Server) buildGrade4Sky(studentID string, now time.Time) (*grade4SkyResp
 	return projectGrade4Sky(dag, history, seen, progressMap, now), nil
 }
 
-func evaluatePermanentStar(rows []storage.AttemptEntry, prog *storage.ConceptProgress) (tier string, firstLit time.Time, goldenAt time.Time) {
-	var firstIndepPass time.Time
-	distinctIndepCorrect := make(map[string]bool)
-	seenBefore := make(map[string]bool)
-	indepCorrectCount := 0
-	hasStem := false
-	hasActivity := false
+func evaluatePermanentStar(conceptID string, rows []storage.AttemptEntry, prog *storage.ConceptProgress) (tier string, firstLit time.Time, goldenAt time.Time) {
+	hasActivity := len(rows) > 0
+	seen := make(map[string]bool)
 
-	for _, a := range rows {
-		hasActivity = true
-		stem := skyNormalizeStem(a.Question)
-		isIndep := a.Source == "quiz" || a.Source == "review"
-		if isIndep && a.Correct {
-			indepCorrectCount++
-			isFreshStem := stem != "" && !seenBefore[stem]
-			if stem != "" {
-				hasStem = true
-				distinctIndepCorrect[stem] = true
-			}
-			if firstIndepPass.IsZero() {
-				firstIndepPass = a.Timestamp
-			}
-			earnedLit := len(distinctIndepCorrect) >= 2 || (!hasStem && indepCorrectCount >= 2)
-			if firstLit.IsZero() && earnedLit {
-				firstLit = a.Timestamp
-			}
-			if goldenAt.IsZero() && !firstLit.IsZero() && a.Source == "review" && a.Timestamp.Sub(firstIndepPass) >= 7*24*time.Hour && (isFreshStem || !hasStem) {
-				goldenAt = a.Timestamp
-			}
+	// Evaluate chronological prefixes using the exact parent evidence rules
+	// (qualification, stem freshness across practice/quiz/review, unbroken
+	// streak, binary-item 3-fresh floor and 7-day window). Once genuinely
+	// earned, starlit and golden are permanent and never dimmed by later slips.
+	for i, a := range rows {
+		key := grade4TopicItemKey(a.Question)
+		fresh := key != "" && !seen[key]
+		isIndepPass := (a.Source == "quiz" || a.Source == "review") && a.Correct
+		qualifies := !isIndepPass || engine.Grade4IndependentEvidenceQualifies(conceptID, a.Question)
+		if key != "" && qualifies {
+			seen[key] = true
 		}
-		if stem != "" {
-			seenBefore[stem] = true
+		if !isIndepPass || !qualifies {
+			continue
+		}
+		ev := grade4EvaluateTopicAttempts(conceptID, rows[:i+1])
+		if firstLit.IsZero() && (ev.Status == "demonstrated" || ev.Status == "retained") {
+			firstLit = a.Timestamp
+		}
+		if goldenAt.IsZero() && !firstLit.IsZero() && a.Source == "review" && fresh && ev.Status == "retained" {
+			goldenAt = a.Timestamp
+		}
+		if !goldenAt.IsZero() {
+			break
 		}
 	}
 
@@ -193,16 +190,12 @@ func evaluatePermanentStar(rows []storage.AttemptEntry, prog *storage.ConceptPro
 
 func evaluatePermanentLanternStar(rows []storage.AttemptEntry, seen []lanternExposure, prog *storage.ConceptProgress) (tier string, firstLit time.Time, goldenAt time.Time) {
 	corePassed := map[quiz.LanternDimension]bool{}
-	var firstIndepPass time.Time
 	hasActivity := len(seen) > 0
 
-	for _, a := range rows {
+	for i, a := range rows {
 		hasActivity = true
 		if (a.Source != "quiz" && a.Source != "review") || !a.Correct {
 			continue
-		}
-		if firstIndepPass.IsZero() {
-			firstIndepPass = a.Timestamp
 		}
 		dim := quiz.LanternSkill(a.Question)
 		if dim == quiz.Calculation || dim == quiz.Reasoning || dim == quiz.Application {
@@ -211,8 +204,17 @@ func evaluatePermanentLanternStar(rows []storage.AttemptEntry, seen []lanternExp
 		if firstLit.IsZero() && corePassed[quiz.Calculation] && corePassed[quiz.Reasoning] && corePassed[quiz.Application] {
 			firstLit = a.Timestamp
 		}
-		if goldenAt.IsZero() && !firstLit.IsZero() && a.Source == "review" && a.Timestamp.Sub(firstIndepPass) >= 7*24*time.Hour {
-			goldenAt = a.Timestamp
+		if goldenAt.IsZero() && !firstLit.IsZero() && a.Source == "review" {
+			asOf := a.Timestamp
+			if asOf.IsZero() {
+				asOf = time.Now().UTC()
+			}
+			if summarizeLantern(rows[:i+1], seen, asOf).Retention.State == "retained" {
+				goldenAt = a.Timestamp
+			}
+		}
+		if !goldenAt.IsZero() {
+			break
 		}
 	}
 
@@ -294,7 +296,10 @@ func groupSkyAttempts(history []storage.AttemptEntry, now time.Time) (map[string
 		ordered = append(ordered, a)
 	}
 	sort.SliceStable(ordered, func(i, j int) bool {
-		return ordered[i].Timestamp.Before(ordered[j].Timestamp)
+		if !ordered[i].Timestamp.Equal(ordered[j].Timestamp) {
+			return ordered[i].Timestamp.Before(ordered[j].Timestamp)
+		}
+		return ordered[i].ID > 0 && ordered[j].ID > 0 && ordered[i].ID < ordered[j].ID
 	})
 	byConcept := make(map[string][]storage.AttemptEntry, len(grade4ReviewedTopicOrder)+1)
 	activeDays := make(map[string]time.Time)
@@ -334,7 +339,7 @@ func rollUpSkyStars(
 		if cid == productConcept {
 			tier, litAt, goldAt = evaluatePermanentLanternStar(rows, seen, progressMap[cid])
 		} else {
-			tier, litAt, goldAt = evaluatePermanentStar(rows, progressMap[cid])
+			tier, litAt, goldAt = evaluatePermanentStar(cid, rows, progressMap[cid])
 		}
 		isCore := concepts.IsGrade4Core(cid)
 		star := grade4SkyStar{

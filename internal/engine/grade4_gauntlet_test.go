@@ -757,6 +757,14 @@ func gauntletSolveIndependent(conceptID, question string) (string, bool) {
 				return strconv.Itoa(a - b), true
 			}
 		}
+	case "arith.sub.zeros":
+		if m := regexp.MustCompile(`^What is (\d[\d,]*)\s*(?:minus|-|−)\s*(\d[\d,]*)\?`).FindStringSubmatch(question); m != nil {
+			a, okA := gauntletParsePlainInt(m[1])
+			b, okB := gauntletParsePlainInt(m[2])
+			if okA && okB {
+				return strconv.Itoa(a - b), true
+			}
+		}
 	case "arith.place.thousands":
 		if m := regexp.MustCompile(`Compare the two (\d)s in (\d[\d,]*)\.`).FindStringSubmatch(question); m != nil {
 			d := m[1][0]
@@ -1026,7 +1034,7 @@ func gauntletSolveIndependent(conceptID, question string) (string, bool) {
 			}
 		}
 	case "arith.add.single", "arith.add.double", "arith.add.carry", "arith.add.triple",
-		"arith.mult.tables", "arith.mult.2_5_10", "arith.sub.borrow", "arith.sub.zeros",
+		"arith.mult.tables", "arith.mult.2_5_10", "arith.sub.borrow",
 		"arith.div.basic":
 		if m := gauntletBinArithQRe.FindStringSubmatch(strings.TrimSpace(question)); m != nil {
 			a, okA := gauntletParsePlainInt(m[1])
@@ -1482,7 +1490,7 @@ func TestGrade4NightfallGauntlet(t *testing.T) {
 		{"arith.mult.2_5_10", []int{1}, nil},
 		{"arith.mult.tables", []int{1}, nil},
 		{"arith.sub.borrow", []int{1}, nil},
-		{"arith.sub.zeros", []int{1, 2}, nil},
+		{"arith.sub.zeros", []int{1, 2, 3}, map[int]bool{3: true}},
 		{"arith.div.concept", []int{1, 2}, nil},
 		{"arith.div.basic", []int{1}, nil},
 		{"arith.div.remainder", []int{1}, nil},
@@ -1652,8 +1660,8 @@ func TestGrade4NightfallGauntlet(t *testing.T) {
 			}
 		})
 	}
-	if len(targets) != 72 || totalSections != 153 {
-		t.Fatalf("expected 72 topics and 153 sections, got %d topics and %d sections", len(targets), totalSections)
+	if len(targets) != 72 || totalSections != 154 {
+		t.Fatalf("expected 72 topics and 154 sections, got %d topics and %d sections", len(targets), totalSections)
 	}
 
 	// Per-topic cross-section Memorizer checks: operand/number disjointness across KPs.

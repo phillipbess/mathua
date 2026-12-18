@@ -54,10 +54,11 @@ var (
 	g4FracEquivMultRe    = regexp.MustCompile(`\\(?:d|t)?frac\{(\d+)\}\{(\d+)\}.*?multiplying numerator and denominator by (\d+)`)
 	g4FracEquivDenRe     = regexp.MustCompile(`\\(?:d|t)?frac\{(\d+)\}\{(\d+)\}.*?denominator (\d+)`)
 	g4FracComparePairRe  = regexp.MustCompile(`\\(?:d|t)?frac\{(\d+)\}\{(\d+)\}.*?\\(?:d|t)?frac\{(\d+)\}\{(\d+)\}`)
-	g4SubZerosDirectRe   = regexp.MustCompile(`What is ([\d,]+) minus ([\d,]+)\?`)
+	g4SubZerosDirectRe   = regexp.MustCompile(`What is ([\d,]+)\s*(?:minus|-|−)\s*([\d,]+)\?`)
 	g4SubZerosMissingRe  = regexp.MustCompile(`^([\d,]+) minus a number equals ([\d,]+)\.`)
 	g4SubZerosWordRe     = regexp.MustCompile(`goal of ([\d,]+) dollars and has raised ([\d,]+) dollars`)
 	g4RoundThousandsRe   = regexp.MustCompile(`Round ([\d,]+) to the nearest (1,?000)\b`)
+	g4OneDegAnglesRe     = regexp.MustCompile(`turns through (\d+) one-degree angles`)
 	g4PlaceDigitValRe    = regexp.MustCompile(`In the number ([\d,]+), what is the value of the digit (\d)\?`)
 	g4PlaceNamedValRe    = regexp.MustCompile(`In the number ([\d,]+), what is the value of the digit in the ([a-z-]+) place\?`)
 	g4StandaloneIntRe    = regexp.MustCompile(`\b(\d+)\b`)
@@ -1099,7 +1100,7 @@ func (e *Engine) grade4GradeAnswer(conceptID, question, expectedAnswer, userAnsw
 		}
 		return e.gr.Grade(grader.GradingNumeric, exp, g4StripGroupedCommas(cleaned)), true
 
-	case "arith.add.four_digit", "arith.round.thousands", "arith.place.thousands":
+	case "arith.add.four_digit", "arith.sub.zeros", "arith.round.thousands", "arith.place.thousands":
 		cleaned := g4CleanMath(ans)
 		if strings.Contains(cleaned, ",") {
 			if g4GroupedCommaIntRe.MatchString(cleaned) {
@@ -2288,44 +2289,46 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 			}
 			return fmt.Sprintf("If you added %d and %d, notice the question asks for %d minus %d. Subtract %d from %d instead.", a, b, a, b, b, a)
 		}
-		// Flip-digits trap: subtracting smaller digit from larger in each column without trading.
+		// Flip-digits trap (3- and 4-digit across zeros): subtracting smaller digit from larger without trading.
 		absDiff := func(x, y int) int {
 			if x >= y {
 				return x - y
 			}
 			return y - x
 		}
-		flipAns := absDiff(a/1000, b/1000)*1000 + absDiff((a/100)%10, (b/100)%10)*100 + absDiff((a/10)%10, (b/10)%10)*10 + absDiff(a%10, b%10)
-		if sub == flipAns && flipAns != exp {
-			if a%10 < b%10 {
-				unit := "ones"
-				if a%10 == 1 {
-					unit = "one"
+		if a < 10000 {
+			flipAns := absDiff(a/1000, b/1000)*1000 + absDiff((a/100)%10, (b/100)%10)*100 + absDiff((a/10)%10, (b/10)%10)*10 + absDiff(a%10, b%10)
+			if sub == flipAns && flipAns != exp {
+				if a%10 < b%10 {
+					unit := "ones"
+					if a%10 == 1 {
+						unit = "one"
+					}
+					return fmt.Sprintf("Can %d %s cover %d? If you reversed the digits in a column, trade across the zeros first so the top digit is big enough.", a%10, unit, b%10)
 				}
-				return fmt.Sprintf("Can %d %s cover %d? If you reversed the digits in a column, trade across the zeros first so the top digit is big enough.", a%10, unit, b%10)
-			}
-			if (a/10)%10 < (b/10)%10 {
-				tTop := (a / 10) % 10
-				unit := "tens"
-				if tTop == 1 {
-					unit = "ten"
+				if (a/10)%10 < (b/10)%10 {
+					tTop := (a / 10) % 10
+					unit := "tens"
+					if tTop == 1 {
+						unit = "ten"
+					}
+					return fmt.Sprintf("Can %d %s cover %d? If you reversed the digits in a column, trade across the zeros first so the top digit is big enough.", tTop, unit, (b/10)%10)
 				}
-				return fmt.Sprintf("Can %d %s cover %d? If you reversed the digits in a column, trade across the zeros first so the top digit is big enough.", tTop, unit, (b/10)%10)
+				return "Check each column from the right. If you reversed the digits in a column, trade across the zeros first so the top digit is big enough."
 			}
-			return "Check each column from the right. If you reversed the digits in a column, trade across the zeros first so the top digit is big enough."
+			// Forgot to reduce the leading place after trading (off by +100 on 3-digit or +1,000 on 4-digit).
+			if a >= 1000 && sub == exp+1000 {
+				return "Your answer is 1,000 too high. Check whether you reduced the thousands digit by 1 after trading 1 thousand into the hundreds."
+			}
+			if a < 1000 && sub == exp+100 {
+				return "Your answer is 100 too high. Check whether you reduced the hundreds digit by 1 after trading 1 hundred into the tens."
+			}
+			// Left a middle zero as 10 instead of 9 after passing 1 to the right.
+			if sub == exp+10 || (a >= 1000 && (sub == exp+100 || sub == exp+110)) {
+				return "Watch the middle zero: after trading into a zero column to make 10 and trading 1 to the column on its right, 9 stays behind, not 10."
+			}
 		}
-		// Forgot to reduce the leading place after trading (off by +100 on 3-digit or +1,000 on 4-digit).
-		if a >= 1000 && sub == exp+1000 {
-			return "Your answer is 1,000 too high. Check whether you reduced the thousands digit by 1 after trading 1 thousand into the hundreds."
-		}
-		if a < 1000 && sub == exp+100 {
-			return "Your answer is 100 too high. Check whether you reduced the hundreds digit by 1 after trading 1 hundred into the tens."
-		}
-		// Left a middle zero as 10 instead of 9 after passing 1 to the right.
-		if sub == exp+10 || (a >= 1000 && (sub == exp+100 || sub == exp+110)) {
-			return "Watch the middle zero: after trading into a zero column to make 10 and trading 1 to the column on its right, 9 stays behind, not 10."
-		}
-		return ""
+		return g4DiagnoseMultiDigitSub(a, b, sub)
 
 	case "arith.round.thousands":
 		subStr := strings.ReplaceAll(trimmedAns, ",", "")
@@ -3257,10 +3260,30 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 	case "geo.basic.angles":
 		lowQ := strings.ToLower(question)
 		if strings.Contains(lowQ, "full 360-degree circle") {
-			return "A full circle has 360 degrees. Split 360 into equal parts by the denominator, then count the numerator parts."
+			if fm := g4PlainFracGlobalRe.FindStringSubmatch(question); fm != nil {
+				num, e1 := strconv.Atoi(fm[1])
+				den, e2 := strconv.Atoi(fm[2])
+				if e1 == nil && e2 == nil && den > 0 && 360%den == 0 {
+					unitDeg := 360 / den
+					if num > 1 {
+						chosen := g4ChoiceText(question, trimmedAns)
+						if chosen == fmt.Sprintf("%d degrees", unitDeg) || strings.TrimSpace(trimmedAns) == strconv.Itoa(unitDeg) {
+							return fmt.Sprintf("%d degrees is only 1/%d of a full circle (360 / %d = %d). For %d/%d of a circle, multiply that one-part turn by %d.", unitDeg, den, den, unitDeg, num, den, num)
+						}
+						return fmt.Sprintf("Use two steps: first find 1/%d of a full circle (360 / %d = %d degrees), then multiply by %d for %d/%d of a full circle.", den, den, unitDeg, num, num, den)
+					}
+					return fmt.Sprintf("A full circle has 360 degrees. Divide 360 by %d to find 1/%d of a full circle.", den, den)
+				}
+			}
+			return "A full circle has 360 degrees. Split 360 into equal parts by the denominator, then multiply by the numerator."
 		}
 		if strings.Contains(lowQ, "one-degree angles") {
-			return "Each one-degree angle is 1/360 of a full circle. Compare the turn count to 360 to find the matching fraction of a full circle."
+			if m := g4OneDegAnglesRe.FindStringSubmatch(lowQ); m != nil {
+				if deg, err := strconv.Atoi(m[1]); err == nil && deg > 0 {
+					return fmt.Sprintf("Compare %d degrees to a full 360-degree circle (%d/360). Test a fraction by dividing 360 by its denominator to find one part, then multiplying by the numerator to see whether it reaches %d degrees.", deg, deg, deg)
+				}
+			}
+			return "Each one-degree angle is 1/360 of a full circle. Divide 360 by each choice's denominator to find one part, then multiply by its numerator."
 		}
 		chosen := g4ChoiceText(question, trimmedAns)
 		if chosen == "" {
@@ -3586,4 +3609,77 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 		return ""
 	}
 	return grader.Diagnose(gradingType, expected, answer)
+}
+
+// g4DiagnoseMultiDigitSub pinpoints the rightmost mismatched column in a
+// multi-digit subtraction a - b and explains the exact regrouping/zero-chain
+// trade in that column without revealing the full final difference.
+func g4DiagnoseMultiDigitSub(a, b, sub int) string {
+	exp := a - b
+	if a <= b || exp <= 0 || sub == exp {
+		return ""
+	}
+	places := [6]string{"ones", "tens", "hundreds", "thousands", "ten-thousands", "hundred-thousands"}
+	sing := [6]string{"one", "ten", "hundred", "thousand", "ten-thousand", "hundred-thousand"}
+	plural := func(n int, s, p string) string {
+		if n == 1 {
+			return fmt.Sprintf("1 %s", s)
+		}
+		return fmt.Sprintf("%d %s", n, p)
+	}
+	var origTop, top, bot [6]int
+	cols := 0
+	for va, vb := a, b; va > 0 && cols < 6; va, vb, cols = va/10, vb/10, cols+1 {
+		origTop[cols] = va % 10
+		top[cols] = va % 10
+		bot[cols] = vb % 10
+	}
+	var zeroChain [6]bool
+	var borrowedInto [6]bool
+	var lentRight [6]bool
+	for c := 0; c < cols; c++ {
+		if top[c] < bot[c] {
+			donor := c + 1
+			for donor < cols && top[donor] == 0 {
+				donor++
+			}
+			if donor >= cols {
+				return ""
+			}
+			top[donor]--
+			lentRight[donor] = true
+			for k := donor - 1; k > c; k-- {
+				top[k] = 9
+				zeroChain[k] = true
+			}
+			top[c] += 10
+			borrowedInto[c] = true
+		}
+	}
+	p := 1
+	for c := 0; c < cols; c++ {
+		wantD := (exp / p) % 10
+		gotD := (sub / p) % 10
+		if gotD != wantD {
+			if zeroChain[c] && c > 0 && c+1 < cols {
+				return fmt.Sprintf("Check the %s column: trading 1 %s gave 10 %s, and trading 1 %s to the %s left 9 %s (not 10). Subtract 9 - %d = %s.",
+					places[c], sing[c+1], places[c], sing[c], places[c-1], places[c], bot[c], plural(wantD, sing[c], places[c]))
+			}
+			if borrowedInto[c] && lentRight[c] && c > 0 && c+1 < cols {
+				return fmt.Sprintf("Check the %s column: you traded 1 %s to the %s (%d -> %d), then traded 1 %s for 10 %s, giving %d %s to subtract %d from (%d - %d = %d).",
+					places[c], sing[c], places[c-1], origTop[c], origTop[c]-1, sing[c+1], places[c], top[c], places[c], bot[c], top[c], bot[c], wantD)
+			}
+			if borrowedInto[c] && c+1 < cols {
+				return fmt.Sprintf("Check the %s column: after trading 1 %s for 10 %s, you have %d %s to subtract %d from (%d - %d = %d).",
+					places[c], sing[c+1], places[c], top[c], places[c], bot[c], top[c], bot[c], wantD)
+			}
+			if lentRight[c] && c > 0 {
+				return fmt.Sprintf("Check the %s column: after trading 1 %s to the %s, %s stayed behind. Subtract %d - %d = %d.",
+					places[c], sing[c], places[c-1], plural(top[c], sing[c], places[c]), top[c], bot[c], wantD)
+			}
+			return fmt.Sprintf("Check the %s column: subtract %d - %d = %d.", places[c], top[c], bot[c], wantD)
+		}
+		p *= 10
+	}
+	return ""
 }

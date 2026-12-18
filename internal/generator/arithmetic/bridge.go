@@ -179,12 +179,30 @@ func (g *arithBridgeGen) Generate(ctx generator.GeneratorContext) generator.Prob
 						continue
 					}
 				}
-				if b > 0 && b < a {
+				if b > 0 && b < a && g4SubCrossesInternalZero(a, b) && g4SubCrossesInternalZero(a, a-b) {
 					return a, b
 				}
 			}
 		}
 		if g4 {
+			if ctx.KPOrdinal == 3 {
+				return g4MultiDigitSubMillionKP3(3)
+			}
+			if ctx.KPOrdinal == 0 {
+				// Independent review/quiz mixes 3-/4-digit across zeros, missing part,
+				// fundraiser story and 5-/6-digit subtraction up to 1,000,000.
+				r := rand.Intn(10)
+				switch {
+				case r < 4:
+					o = 1
+				case r < 6:
+					o = 2
+				case r < 7:
+					o = 4 // fundraiser word problem
+				default:
+					return g4MultiDigitSubMillionKP3(3)
+				}
+			}
 			switch o {
 			case 1:
 				a, b := drawG4SubZeros()

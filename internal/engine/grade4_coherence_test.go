@@ -3389,28 +3389,118 @@ func TestGrade4Sprint5StandardsReconciliation(t *testing.T) {
 		t.Fatalf("round.thousands KP 2 must accept grouped comma answer 550,000: %+v", res)
 	}
 
-	// 4. 4.NBT.4: arith.add.four_digit KP 4 covers 5- and 6-digit add and subtract up to 1,000,000.
-	sawAddMil, sawSubMil := false, false
+	// 4. 4.NBT.4: arith.add.four_digit KP 4 is strictly 5-/6-digit addition (and sampled at KP 0),
+	//    while arith.sub.zeros KP 3 is strictly 5-/6-digit subtraction across zeros (and sampled at KP 0).
+	sawAddKP0Large := false
 	for i := 0; i < 60; i++ {
 		p, err := reg.GenerateContext("arith.add.four_digit", generator.GeneratorContext{Difficulty: 0.8, Seed: int64(54000 + i), KPOrdinal: 4})
 		if err != nil {
 			t.Fatal(err)
 		}
-		if p.Facts["kind"] == "add_million" {
-			sawAddMil = true
+		if p.Facts["kind"] != "add_million" || !strings.Contains(p.Question, " + ") {
+			t.Fatalf("add.four_digit KP 4 must stay strictly addition (same-skill retry): %q (%+v)", p.Question, p.Facts)
 		}
-		if p.Facts["kind"] == "sub_million" {
-			sawSubMil = true
+		if !strings.Contains(p.Explanation, "ones ") || !strings.Contains(p.Explanation, "tens ") {
+			t.Fatalf("add.four_digit KP 4 missing column-by-column explanation: %q", p.Explanation)
 		}
 		if res := eng.GradeAnswerForQuestion("arith.add.four_digit", p.Question, p.Answer, p.Answer); !res.Correct {
 			t.Fatalf("add.four_digit KP 4 rejected key %q: %+v", p.Answer, res)
 		}
+		p0, err := reg.GenerateContext("arith.add.four_digit", generator.GeneratorContext{Difficulty: 0.5, Seed: int64(54200 + i), KPOrdinal: 0})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if p0.Facts["kind"] == "add_million" {
+			sawAddKP0Large = true
+		}
 	}
-	if !sawAddMil || !sawSubMil {
-		t.Fatalf("4.NBT.4 missing add or sub up to 1,000,000: add=%v sub=%v", sawAddMil, sawSubMil)
+	if !sawAddKP0Large {
+		t.Fatalf("arith.add.four_digit KP 0 never served 5-/6-digit addition in independent quiz/review")
+	}
+	sawSubKP0Large := false
+	for i := 0; i < 1000; i++ {
+		p, err := reg.GenerateContext("arith.sub.zeros", generator.GeneratorContext{Difficulty: 0.8, Seed: int64(54400 + i), KPOrdinal: 3})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if p.Facts["kind"] != "sub_million" || !strings.Contains(p.Question, " minus ") {
+			t.Fatalf("arith.sub.zeros KP 3 must stay strictly subtraction (same-skill retry): %q (%+v)", p.Question, p.Facts)
+		}
+		if !engine.Grade4IndependentEvidenceQualifies("arith.sub.zeros", p.Question) {
+			t.Fatalf("arith.sub.zeros KP 3 drew item without an internal-zero borrow: %q (%+v)", p.Question, p.Facts)
+		}
+		if i < 60 {
+			if !strings.Contains(p.Explanation, "ones ") || !strings.Contains(p.Explanation, "trade 1 ") {
+				t.Fatalf("arith.sub.zeros KP 3 missing column-by-column trading explanation: %q", p.Explanation)
+			}
+			if res := eng.GradeAnswerForQuestion("arith.sub.zeros", p.Question, p.Answer, p.Answer); !res.Correct {
+				t.Fatalf("arith.sub.zeros KP 3 rejected key %q: %+v", p.Answer, res)
+			}
+		}
+		p0, err := reg.GenerateContext("arith.sub.zeros", generator.GeneratorContext{Difficulty: 0.8, Seed: int64(56000 + i), KPOrdinal: 0})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !engine.Grade4IndependentEvidenceQualifies("arith.sub.zeros", p0.Question) {
+			t.Fatalf("arith.sub.zeros KP 0 drew item without an internal-zero borrow: %q (%+v)", p0.Question, p0.Facts)
+		}
+		if p0.Facts["kind"] == "sub_million" {
+			sawSubKP0Large = true
+		}
+	}
+	if !sawSubKP0Large {
+		t.Fatalf("arith.sub.zeros KP 0 never served 5-/6-digit subtraction in independent quiz/review")
+	}
+	// Across-zero qualification must reject non-crossing counterexamples (including zero-containing non-crossers)
+	// and accept true internal-zero borrows across direct, missing-part and word prompts.
+	for _, rejectQ := range []string{
+		"What is 71,271 minus 54,128? (enter a number)",
+		"What is 661,417 minus 271,803? (enter a number)",
+		"What is 205,200 minus 130,530? (enter a number)",
+		"500 - 140 = ?",
+	} {
+		if engine.Grade4IndependentEvidenceQualifies("arith.sub.zeros", rejectQ) {
+			t.Fatalf("Grade4IndependentEvidenceQualifies(arith.sub.zeros) must reject non-crossing %q", rejectQ)
+		}
+	}
+	for _, acceptQ := range []string{
+		"What is 208,600 minus 169,258? (enter a number)",
+		"What is 502,400 minus 168,736? (enter a number)",
+		"What is 4,005 minus 1,638? (enter a number)",
+		"4,005 minus a number equals 2,367. What is the number? (enter a number)",
+		"A fundraiser has a goal of 4,005 dollars and has raised 1,638 dollars. How many dollars are still needed? (enter a number)",
+	} {
+		if !engine.Grade4IndependentEvidenceQualifies("arith.sub.zeros", acceptQ) {
+			t.Fatalf("Grade4IndependentEvidenceQualifies(arith.sub.zeros) must accept crossing %q", acceptQ)
+		}
 	}
 	if res := eng.GradeAnswerForQuestion("arith.add.four_digit", "What is 245,680 + 138,475? (enter a number)", "384155", "384,155"); !res.Correct {
 		t.Fatalf("add.four_digit KP 4 must accept grouped comma answer 384,155: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("arith.sub.zeros", "What is 208,600 minus 169,258? (enter a number)", "39342", "39,342"); !res.Correct {
+		t.Fatalf("sub.zeros KP 3 must accept grouped comma answer 39,342: %+v", res)
+	}
+	// Exact QA Return 2 counterexample: 208,600 - 169,258 with 39,352 must explain the tens zero-trade error.
+	resSubMiss := eng.GradeAnswerForQuestion("arith.sub.zeros", "What is 208,600 minus 169,258? (enter a number)", "39342", "39,352")
+	if resSubMiss.Correct || !strings.Contains(resSubMiss.Diagnosis, "tens column") || !strings.Contains(resSubMiss.Diagnosis, "9 tens") || !strings.Contains(resSubMiss.Diagnosis, "9 - 5 = 4") {
+		t.Fatalf("sub.zeros KP 3 missed exact tens zero-trade diagnosis for 208,600 - 169,258 -> 39,352: %+v", resSubMiss)
+	}
+	// Singular grammar checks (wantD == 1 in zeroChain, top[c] == 1 in lentRight) and dual lend+borrow column.
+	resSingZero := eng.GradeAnswerForQuestion("arith.sub.zeros", "What is 500,000 minus 188,888? (enter a number)", "311112", "311,122")
+	if resSingZero.Correct || !strings.Contains(resSingZero.Diagnosis, "9 - 8 = 1 ten.") || strings.Contains(resSingZero.Diagnosis, "1 tens") {
+		t.Fatalf("sub.zeros singular zero-chain grammar failed: %+v", resSingZero)
+	}
+	resSingLent := eng.GradeAnswerForQuestion("arith.sub.zeros", "What is 208,600 minus 109,258? (enter a number)", "99342", "199,342")
+	if resSingLent.Correct || !strings.Contains(resSingLent.Diagnosis, "1 hundred-thousand stayed behind") || strings.Contains(resSingLent.Diagnosis, "1 hundred-thousands") {
+		t.Fatalf("sub.zeros singular lent-right grammar failed: %+v", resSingLent)
+	}
+	resDualTrade := eng.GradeAnswerForQuestion("arith.sub.zeros", "What is 502,400 minus 168,736? (enter a number)", "333664", "333,764")
+	if resDualTrade.Correct || !strings.Contains(resDualTrade.Diagnosis, "4 -> 3") || !strings.Contains(resDualTrade.Diagnosis, "13 - 7 = 6") {
+		t.Fatalf("sub.zeros dual lend+borrow diagnosis failed: %+v", resDualTrade)
+	}
+	resAuditSub := eng.GradeAnswerForQuestion("arith.sub.zeros", "What is 502,400 minus 168,736? (enter a number)", "333664", "333,674")
+	if resAuditSub.Correct || !strings.Contains(resAuditSub.Diagnosis, "9 tens") || !strings.Contains(resAuditSub.Diagnosis, "9 - 3 = 6") {
+		t.Fatalf("sub.zeros tens-trade diagnosis for 502,400 - 168,736 -> 333,674 failed: %+v", resAuditSub)
 	}
 
 	// 5. 4.OA.3: arith.word.multi_step KP 4 represents stories with letter-unknown equations (4 balanced choices).
@@ -3436,9 +3526,10 @@ func TestGrade4Sprint5StandardsReconciliation(t *testing.T) {
 		t.Fatalf("4.OA.3 letter-unknown equations did not vary letters: %v", seenLetters)
 	}
 
-	// 6. 4.MD.5: geo.basic.angles KP 3 connects fractions of a 360-degree circle and 1/360 unit turns.
-	sawFracToDeg, sawDegToFrac := false, false
-	for i := 0; i < 60; i++ {
+	// 6. 4.MD.5: geo.basic.angles KP 3 connects fractions of a 360-degree circle and 1/360 unit turns,
+	//    explicitly modeling Step 1 + Step 2 on non-unit fractions in both forward and reverse directions.
+	sawFracToDeg, sawDegToFrac, sawNonUnitFwd, sawNonUnitRev := false, false, false, false
+	for i := 0; i < 90; i++ {
 		p, err := reg.GenerateContext("geo.basic.angles", generator.GeneratorContext{Difficulty: 0.5, Seed: int64(56000 + i), KPOrdinal: 3})
 		if err != nil {
 			t.Fatal(err)
@@ -3448,16 +3539,22 @@ func TestGrade4Sprint5StandardsReconciliation(t *testing.T) {
 		}
 		if strings.Contains(p.Question, "full 360-degree circle") {
 			sawFracToDeg = true
+			if strings.Contains(p.Explanation, "Step 2:") {
+				sawNonUnitFwd = true
+			}
 		}
 		if strings.Contains(p.Question, "1/360 of a full circle") {
 			sawDegToFrac = true
+			if strings.Contains(p.Explanation, "Step 2:") {
+				sawNonUnitRev = true
+			}
 		}
 		if res := eng.GradeAnswerForQuestion("geo.basic.angles", p.Question, p.Answer, p.Answer); !res.Correct {
 			t.Fatalf("geo.basic.angles KP 3 rejected key %q: %+v", p.Answer, res)
 		}
 	}
-	if !sawFracToDeg || !sawDegToFrac {
-		t.Fatalf("4.MD.5 missing circle-turn direction: fracToDeg=%v degToFrac=%v", sawFracToDeg, sawDegToFrac)
+	if !sawFracToDeg || !sawDegToFrac || !sawNonUnitFwd || !sawNonUnitRev {
+		t.Fatalf("4.MD.5 missing circle-turn or two-step non-unit coverage: fwd=%v rev=%v nonUnitFwd=%v nonUnitRev=%v", sawFracToDeg, sawDegToFrac, sawNonUnitFwd, sawNonUnitRev)
 	}
 
 	// 7. 4.MD.1: prealg.measure.convert KP 4 serves forward and reverse conversion tables.
@@ -3493,6 +3590,13 @@ func TestGrade4Sprint5StandardsReconciliation(t *testing.T) {
 	resCircle := eng.GradeAnswerForQuestion("geo.basic.angles", qCircle, "90 degrees", "C")
 	if resCircle.Correct || strings.Contains(strings.ToLower(resCircle.Diagnosis), "arms") || !strings.Contains(resCircle.Diagnosis, "360") {
 		t.Fatalf("geo.basic.angles KP 3 live diagnosis mismatch: %+v", resCircle)
+	}
+	// Exact QA Return 3 counterexample: 5/12 of a 360-degree circle with 30 degrees chosen
+	// must model the two-step reasoning (360 / 12 = 30, then multiply by 5) without leaking 150.
+	qNonUnit := "A spinner arrow turns through 5/12 of a full 360-degree circle. How many degrees did it turn?\n\nA) 30 degrees\n\nB) 90 degrees\n\nC) 150 degrees\n\nD) 210 degrees"
+	resNonUnit := eng.GradeAnswerForQuestion("geo.basic.angles", qNonUnit, "150 degrees", "A")
+	if resNonUnit.Correct || !strings.Contains(resNonUnit.Diagnosis, "360 / 12 = 30") || !strings.Contains(resNonUnit.Diagnosis, "multiply") || strings.Contains(resNonUnit.Diagnosis, "150") {
+		t.Fatalf("geo.basic.angles KP 3 non-unit 5/12 miss diagnosis mismatch: %+v", resNonUnit)
 	}
 	qPVRatio := "Compare the two 6s in 6,624. How many times as great is the value of the 6 on the left as the value of the 6 on the right? (enter a number)"
 	diagPV := engine.Grade4Diagnose("arith.place.thousands", qPVRatio, "numeric", "10", "100")
