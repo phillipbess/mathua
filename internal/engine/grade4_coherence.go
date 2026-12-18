@@ -57,8 +57,13 @@ var (
 	g4SubZerosDirectRe   = regexp.MustCompile(`What is ([\d,]+)\s*(?:minus|-|−)\s*([\d,]+)\?`)
 	g4SubZerosMissingRe  = regexp.MustCompile(`^([\d,]+) minus a number equals ([\d,]+)\.`)
 	g4SubZerosWordRe     = regexp.MustCompile(`goal of ([\d,]+) dollars and has raised ([\d,]+) dollars`)
-	g4RoundThousandsRe   = regexp.MustCompile(`Round ([\d,]+) to the nearest (1,?000)\b`)
+	g4RoundAnyRe         = regexp.MustCompile(`Round ([\d,]+) to the nearest ([\d,]+)\b`)
 	g4OneDegAnglesRe     = regexp.MustCompile(`turns through (\d+) one-degree angles`)
+	g4TableUnitRe        = regexp.MustCompile(`\?\s+([a-z]+)\b`)
+	g4TableRowForwardRe  = regexp.MustCompile(`\|\s*(\d+)\s+[a-zA-Z]+\s*=\s*\?\s+[a-zA-Z]+`)
+	g4TableRowReverseRe  = regexp.MustCompile(`\|\s*\?\s+[a-zA-Z]+\s*=\s*([\d,]+)\s+[a-zA-Z]+`)
+	g4DecLineTenthsRe    = regexp.MustCompile(`from (\d+) to (\d+) is split into 10 equal tenths\. Which decimal sits at tick (\d+) past (\d+)`)
+	g4DecLineHundRe      = regexp.MustCompile(`from (\d+)\.(\d) to (\d+)\.(\d) is split into 10 equal hundredths steps\. Which decimal sits (\d+) steps? past (\d+)\.(\d)`)
 	g4PlaceDigitValRe    = regexp.MustCompile(`In the number ([\d,]+), what is the value of the digit (\d)\?`)
 	g4PlaceNamedValRe    = regexp.MustCompile(`In the number ([\d,]+), what is the value of the digit in the ([a-z-]+) place\?`)
 	g4StandaloneIntRe    = regexp.MustCompile(`\b(\d+)\b`)
@@ -994,7 +999,7 @@ func (e *Engine) grade4GradeAnswer(conceptID, question, expectedAnswer, userAnsw
 		lowAns := strings.ToLower(cleaned)
 		stripped := cleaned
 		tableUnit := ""
-		if tm := regexp.MustCompile(`\?\s+([a-z]+)\b`).FindStringSubmatch(lowQ); tm != nil {
+		if tm := g4TableUnitRe.FindStringSubmatch(lowQ); tm != nil {
 			tableUnit = tm[1]
 		}
 		for _, us := range unitSpecs {
@@ -2331,45 +2336,7 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 		return g4DiagnoseMultiDigitSub(a, b, sub)
 
 	case "arith.round.thousands":
-		subStr := strings.ReplaceAll(trimmedAns, ",", "")
-		expStr := strings.ReplaceAll(strings.TrimSpace(expected), ",", "")
-		sub, errS := strconv.Atoi(subStr)
-		exp, errE := strconv.Atoi(expStr)
-		if errS != nil || errE != nil {
-			return ""
-		}
-		m := g4RoundThousandsRe.FindStringSubmatch(question)
-		if m == nil {
-			return ""
-		}
-		n, errN := strconv.Atoi(strings.ReplaceAll(m[1], ",", ""))
-		if errN != nil || n < 1000 {
-			return ""
-		}
-		lo := (n / 1000) * 1000
-		hi := lo + 1000
-		mid := lo + 500
-		rem := n % 1000
-		if rem == 500 && sub == lo {
-			return fmt.Sprintf("%d sits right at the midpoint %d between %d and %d. By the midpoint rule, round up to %d.", n, mid, lo, hi, hi)
-		}
-		if rem > 500 && sub == lo {
-			return fmt.Sprintf("%d is past the midpoint %d (closer to %d than %d), so round up to %d.", n, mid, hi, lo, hi)
-		}
-		if rem < 500 && sub == hi {
-			return fmt.Sprintf("%d is below the midpoint %d (closer to %d than %d), so round down to %d.", n, mid, lo, hi, lo)
-		}
-		if sub > 0 && n >= 10000 && sub == exp%10000 && sub != exp {
-			dropLo := lo % 10000
-			dropHi := dropLo + 1000
-			return fmt.Sprintf("Keep the ten-thousands digit when rounding %d: it sits between %d and %d, not between %d and %d.", n, lo, hi, dropLo, dropHi)
-		}
-		nearestHundred := ((n + 50) / 100) * 100
-		if sub == nearestHundred && nearestHundred != exp && nearestHundred != n {
-			hundredsDigit := (n / 100) % 10
-			return fmt.Sprintf("%d rounds to the nearest hundred. To round to the nearest 1,000 (%d or %d), compare the hundreds digit (%d) with 5 or compare %d with the midpoint %d.", sub, lo, hi, hundredsDigit, n, mid)
-		}
-		return ""
+		return g4DiagnoseRoundAnyPlace(question, expected, trimmedAns)
 
 	case "arith.place.hundreds", "arith.place.thousands", "arith.place.millions":
 		subStr := strings.ReplaceAll(trimmedAns, ",", "")
@@ -2379,11 +2346,17 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 		if errS != nil || errE != nil {
 			return ""
 		}
-		if strings.Contains(question, "How many whole millions") && sub == exp*1000000 && exp > 0 {
-			return fmt.Sprintf("The question asks how many whole millions, not the expanded value. Write just the count %d.", exp)
+		if strings.Contains(question, "How many whole millions") {
+			if sub == exp*1000000 && exp > 0 {
+				return fmt.Sprintf("The question asks how many whole millions, not the expanded value. Write just the count %d.", exp)
+			}
+			return "Read only the digits in the millions period (to the left of the first comma) to count how many whole millions are shown."
 		}
-		if strings.Contains(question, "how many thousands are shown in the thousands period") && sub == exp*1000 && exp > 0 {
-			return fmt.Sprintf("The question asks how many thousands are shown in the middle period. Write just the count %d.", exp)
+		if strings.Contains(question, "how many thousands are shown in the thousands period") {
+			if sub == exp*1000 && exp > 0 {
+				return fmt.Sprintf("The question asks how many thousands are shown in the middle period. Write just the count %d.", exp)
+			}
+			return "Read the three-digit group in the middle thousands period (between the two commas) to count the thousands shown there."
 		}
 		if m := g4PlaceDigitValRe.FindStringSubmatch(question); m != nil {
 			d, _ := strconv.Atoi(m[2])
@@ -2442,9 +2415,27 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 			return ""
 		}
 		if expInt, errE := strconv.Atoi(strings.TrimSpace(expected)); errE == nil {
-			noZero := strings.ReplaceAll(strconv.Itoa(expInt), "0", "")
-			if strings.TrimSpace(g4StripGroupedCommas(trimmedAns)) == noZero && noZero != strconv.Itoa(expInt) {
+			expDigits := strconv.Itoa(expInt)
+			rawNoSep := strings.NewReplacer(",", "", " ", "").Replace(strings.TrimSpace(trimmedAns))
+			allDigits := len(rawNoSep) > 0
+			for _, r := range rawNoSep {
+				if r < '0' || r > '9' {
+					allDigits = false
+					break
+				}
+			}
+			noZero := strings.ReplaceAll(expDigits, "0", "")
+			if allDigits && rawNoSep == noZero && noZero != expDigits {
 				return "Check for an empty place column: put 0 in every missing place so each digit stays in its true column."
+			}
+			if strings.Contains(strings.ToLower(question), "in standard form using digits") {
+				if allDigits && len(rawNoSep) < len(expDigits) {
+					return "Check for a missing placeholder 0: each three-digit period needs all three places (hundreds, tens and ones) filled."
+				}
+				if allDigits && len(rawNoSep) > len(expDigits) {
+					return "Put each digit in its own place column instead of writing extra zeros between words (each period holds three digits)."
+				}
+				return "Split the number words at the word thousand into two three-digit periods, putting 0 in any empty place."
 			}
 		}
 		return ""
@@ -2692,6 +2683,9 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 		return ""
 
 	case "arith.word.multi_step":
+		if g4ChoiceBlockRe.MatchString(question) {
+			return g4DiagnoseMultiStepEquation(question, expected, trimmedAns)
+		}
 		cleanM := strings.TrimSpace(strings.TrimPrefix(strings.TrimPrefix(trimmedAns, `\$`), "$"))
 		sub, err := strconv.Atoi(strings.ReplaceAll(cleanM, ",", ""))
 		exp, errE := strconv.Atoi(strings.ReplaceAll(strings.TrimSpace(expected), ",", ""))
@@ -2701,6 +2695,18 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 		nums := g4CommaNumsRe.FindAllString(question, -1)
 		lowQ := strings.ToLower(question)
 		switch {
+		case strings.Contains(lowQ, "harbor store sells") && len(nums) >= 4:
+			a, _ := strconv.Atoi(nums[0])
+			b, _ := strconv.Atoi(nums[1])
+			c, _ := strconv.Atoi(nums[2])
+			d, _ := strconv.Atoi(nums[3])
+			if sub == a*b || sub == c*d {
+				return "That finds only one group of coils. Multiply the packs and the boxes separately, then add both products together."
+			}
+			if sub == a+b+c+d {
+				return "Each pack and each box holds equal groups, so multiply inside each group first before adding the two totals."
+			}
+			return "Use three steps: multiply packs by coils per pack, multiply boxes by coils per box, then add both products."
 		case strings.Contains(lowQ, "packs ") && strings.Contains(lowQ, "remain?") && len(nums) >= 3:
 			a, _ := strconv.Atoi(nums[0])
 			b, _ := strconv.Atoi(nums[1])
@@ -3018,8 +3024,8 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 		return ""
 
 	case "prealg.measure.convert":
-		noUnit := strings.TrimSpace(g4CleanMath(trimmedAns))
-		for _, tok := range []string{"centimeters", "centimeter", "milliliters", "milliliter", "meters", "meter", "grams", "gram", "inches", "inch", "feet", "foot", "ounces", "ounce", "minutes", "minute", "seconds", "second", "cm", "ml", "m", "g", "in", "ft", "oz", "min", "sec"} {
+		noUnit := strings.TrimRight(strings.TrimSpace(g4CleanMath(trimmedAns)), ".")
+		for _, tok := range []string{"kilometers", "kilometer", "centimeters", "centimeter", "milliliters", "milliliter", "kilograms", "kilogram", "liters", "liter", "meters", "meter", "grams", "gram", "inches", "inch", "yards", "yard", "feet", "foot", "pounds", "pound", "ounces", "ounce", "hours", "hour", "minutes", "minute", "seconds", "second", "mins", "secs", "yds", "lbs", "hrs", "km", "cm", "ml", "kg", "yd", "ft", "lb", "oz", "hr", "min", "sec", "in", "m", "g", "l", "s"} {
 			if strings.HasSuffix(strings.ToLower(noUnit), tok) {
 				cand := strings.TrimSpace(noUnit[:len(noUnit)-len(tok)])
 				if g4DigitsCommaRe.MatchString(cand) {
@@ -3049,6 +3055,25 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 			factor = 3
 		case strings.Contains(lowQ, "minutes") || strings.Contains(lowQ, "seconds"):
 			factor = 60
+		}
+		if strings.HasPrefix(lowQ, "complete this conversion table") && factor > 0 {
+			return g4DiagnoseMeasureTable(question, factor, sub)
+		}
+		if strings.HasPrefix(lowQ, "convert ") && len(nums) == 1 && factor > 0 {
+			n, _ := strconv.Atoi(strings.ReplaceAll(nums[0], ",", ""))
+			if sub == n+factor {
+				return fmt.Sprintf("Convert larger units to smaller units by multiplying (%d x %d), not adding.", n, factor)
+			}
+			if factor == 60 && sub == n*100 {
+				return fmt.Sprintf("Time uses groups of 60, not 100. Multiply %d by 60.", n)
+			}
+			if factor == 1000 && sub == n*100 {
+				return "Check the conversion factor: 1,000 (not 100) smaller units make 1 larger unit."
+			}
+			if factor == 100 && sub == n*10 {
+				return "Check the conversion factor: 100 centimeters (not 10) make 1 meter."
+			}
+			return fmt.Sprintf("Each 1 larger unit holds %d smaller units, so multiply %d by %d.", factor, n, factor)
 		}
 		if strings.HasPrefix(lowQ, "convert ") && len(nums) == 2 && factor > 0 {
 			n, _ := strconv.Atoi(nums[0])
@@ -3508,7 +3533,7 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 				}
 			}
 		}
-		return ""
+		return g4DiagnoseDecIntroNumberLine(question, expected, cleaned)
 
 	case "arith.mult.double":
 		if m := g4MultPairRe.FindStringSubmatch(question); m != nil {
@@ -3680,6 +3705,190 @@ func g4DiagnoseMultiDigitSub(a, b, sub int) string {
 			return fmt.Sprintf("Check the %s column: subtract %d - %d = %d.", places[c], top[c], bot[c], wantD)
 		}
 		p *= 10
+	}
+	return ""
+}
+
+// g4DiagnoseRoundAnyPlace diagnoses rounding misses across nearest 10, 100,
+// 1,000, 10,000 and 100,000 for arith.round.thousands KP 1 and KP 2.
+func g4DiagnoseRoundAnyPlace(question, expected, trimmedAns string) string {
+	subStr := strings.ReplaceAll(trimmedAns, ",", "")
+	expStr := strings.ReplaceAll(strings.TrimSpace(expected), ",", "")
+	sub, errS := strconv.Atoi(subStr)
+	exp, errE := strconv.Atoi(expStr)
+	if errS != nil || errE != nil {
+		return ""
+	}
+	m := g4RoundAnyRe.FindStringSubmatch(question)
+	if m == nil {
+		return ""
+	}
+	n, errN := strconv.Atoi(strings.ReplaceAll(m[1], ",", ""))
+	to, errT := strconv.Atoi(strings.ReplaceAll(m[2], ",", ""))
+	if errN != nil || errT != nil || to < 10 || n < to {
+		return ""
+	}
+	lo := (n / to) * to
+	hi := lo + to
+	mid := lo + to/2
+	rem := n % to
+	if rem == to/2 && sub == lo {
+		return fmt.Sprintf("%d sits right at the midpoint %d between %d and %d. By the midpoint rule, round up to %d.", n, mid, lo, hi, hi)
+	}
+	if rem > to/2 && sub == lo {
+		return fmt.Sprintf("%d is past the midpoint %d (closer to %d than %d), so round up to %d.", n, mid, hi, lo, hi)
+	}
+	if rem < to/2 && sub == hi {
+		return fmt.Sprintf("%d is below the midpoint %d (closer to %d than %d), so round down to %d.", n, mid, lo, hi, lo)
+	}
+	if sub > 0 && n >= to*10 && sub == exp%(to*10) && sub != exp {
+		dropLo := lo % (to * 10)
+		dropHi := dropLo + to
+		if to == 1000 {
+			return fmt.Sprintf("Keep the ten-thousands digit when rounding %d: it sits between %d and %d, not between %d and %d.", n, lo, hi, dropLo, dropHi)
+		}
+		return fmt.Sprintf("Keep the higher place-value digits when rounding %d: it sits between %d and %d, not between %d and %d.", n, lo, hi, dropLo, dropHi)
+	}
+	if to == 1000 {
+		nearestHundred := ((n + 50) / 100) * 100
+		if sub == nearestHundred && nearestHundred != exp && nearestHundred != n {
+			hundredsDigit := (n / 100) % 10
+			return fmt.Sprintf("%d rounds to the nearest hundred. To round to the nearest 1,000 (%d or %d), compare the hundreds digit (%d) with 5 or compare %d with the midpoint %d.", sub, lo, hi, hundredsDigit, n, mid)
+		}
+		return ""
+	}
+	if smaller := to / 10; smaller >= 10 {
+		nearestSmaller := ((n + smaller/2) / smaller) * smaller
+		if sub == nearestSmaller && nearestSmaller != exp && nearestSmaller != n {
+			return fmt.Sprintf("%d rounds to the nearest %d instead of the nearest %d. Compare %d with the midpoint %d between %d and %d.", sub, smaller, to, n, mid, lo, hi)
+		}
+	}
+	if larger := to * 10; larger <= 1000000 {
+		nearestLarger := ((n + larger/2) / larger) * larger
+		if nearestLarger > 0 && sub == nearestLarger && nearestLarger != exp && nearestLarger != n {
+			return fmt.Sprintf("%d rounds to the nearest %d instead of the nearest %d. Compare %d with the midpoint %d between %d and %d.", sub, larger, to, n, mid, lo, hi)
+		}
+	}
+	return fmt.Sprintf("Find the two multiples of %d around %d (%d and %d), then compare %d with the midpoint %d.", to, n, lo, hi, n, mid)
+}
+
+// g4DiagnoseMultiStepEquation coaches letter-unknown equation-matching misses
+// in arith.word.multi_step KP 4 without revealing the answer key.
+func g4DiagnoseMultiStepEquation(question, expected, trimmedAns string) string {
+	chosen := strings.ToLower(g4ChoiceText(question, trimmedAns))
+	expChoice := strings.ToLower(strings.TrimSpace(expected))
+	if chosen == "" {
+		return "Match each step of the story in order: decide whether the groups are multiplied first or whether two numbers belong together inside every group."
+	}
+	expParen := strings.Contains(expChoice, "(")
+	gotParen := strings.Contains(chosen, "(")
+	if expParen && !gotParen {
+		return "Read the story carefully: every single box or tray holds both parts (or loses the same amount), so group the addition or subtraction in parentheses before multiplying."
+	}
+	if !expParen && gotParen {
+		return "Parentheses apply that change to every group. Here, multiply the equal groups first and then add or subtract the separate amount once."
+	}
+	if expParen && gotParen {
+		return "Check which two numbers belong inside one single box or tray: put those two inside the parentheses, then multiply by the number of boxes or trays."
+	}
+	if strings.Contains(expChoice, "-") && strings.Contains(chosen, "+") {
+		return "Check Step 2: shipping out or giving away items reduces the amount, so use subtraction (-) instead of addition (+)."
+	}
+	if strings.Contains(expChoice, "+") && strings.Contains(chosen, "-") {
+		return "Check Step 2: receiving or bringing in extra items increases the amount, so use addition (+) instead of subtraction (-)."
+	}
+	return "Match each number and operation to what happens in the story: check which numbers form equal groups and whether the second step adds or subtracts."
+}
+
+// g4DiagnoseMeasureTable coaches forward and reverse conversion-table misses
+// in prealg.measure.convert KP 4.
+func g4DiagnoseMeasureTable(question string, factor, sub int) string {
+	if fm := g4TableRowForwardRe.FindStringSubmatch(question); fm != nil {
+		target, _ := strconv.Atoi(fm[1])
+		if target > 0 {
+			if sub == target+factor {
+				return fmt.Sprintf("A conversion table multiplies by the same unit rule in every row, not adds (%d groups of %d).", target, factor)
+			}
+			if factor == 60 && sub == target*100 {
+				return fmt.Sprintf("Time uses groups of 60, not 100. Multiply %d by 60.", target)
+			}
+			if factor == 1000 && sub == target*100 {
+				return "Check the table rule: each larger unit equals 1,000 smaller units, not 100."
+			}
+			if factor == 100 && sub == target*10 {
+				return "Check the table rule: each larger unit equals 100 smaller units, not 10."
+			}
+			return fmt.Sprintf("Find the 1-unit rule in the table (multiply by %d), then multiply %d by %d.", factor, target, factor)
+		}
+	}
+	if rm := g4TableRowReverseRe.FindStringSubmatch(question); rm != nil {
+		targetSmall, _ := strconv.Atoi(strings.ReplaceAll(rm[1], ",", ""))
+		if targetSmall > 0 {
+			if sub == targetSmall*factor || sub > targetSmall {
+				return fmt.Sprintf("You are converting from the smaller unit back to the larger unit, so divide %d by %d instead of multiplying.", targetSmall, factor)
+			}
+			return fmt.Sprintf("Use the table rule (%d smaller units for each 1 larger unit) in reverse: divide %d by %d.", factor, targetSmall, factor)
+		}
+	}
+	return fmt.Sprintf("Use the table rule: multiply by %d going from larger to smaller units, or divide by %d going back to larger units.", factor, factor)
+}
+
+// g4DiagnoseDecIntroNumberLine coaches KP 2 decimal number-line misses and
+// general KP 1 fraction/mixed-to-decimal misses in arith.dec.intro.
+func g4DiagnoseDecIntroNumberLine(question, expected, cleaned string) string {
+	plural := func(n int, s, p string) string {
+		if n == 1 {
+			return fmt.Sprintf("1 %s", s)
+		}
+		return fmt.Sprintf("%d %s", n, p)
+	}
+	subVal, errS := strconv.ParseFloat(cleaned, 64)
+	validSub := errS == nil && !math.IsNaN(subVal) && !math.IsInf(subVal, 0)
+	if m := g4DecLineTenthsRe.FindStringSubmatch(question); m != nil {
+		whole, _ := strconv.Atoi(m[1])
+		nextW, _ := strconv.Atoi(m[2])
+		t, _ := strconv.Atoi(m[3])
+		if validSub {
+			subWhole := int(math.Floor(subVal + 1e-9))
+			if math.Abs(subVal-float64(t)) < 1e-9 && t > 0 {
+				return fmt.Sprintf("Tick %d is %s past %d, not %s. Write it with a decimal point after %d.", t, plural(t, "tenth", "tenths"), whole, plural(t, "whole unit", "whole units"), whole)
+			}
+			if whole > 0 && subWhole == 0 {
+				return fmt.Sprintf("This number line starts at %d, not 0. Keep %d before the decimal point and put %d in the tenths place.", whole, whole, t)
+			}
+		}
+		return fmt.Sprintf("Each tick between %d and %d adds 0.1 (one tenth). Start at %d and count %s forward.", whole, nextW, whole, plural(t, "tenth", "tenths"))
+	}
+	if m := g4DecLineHundRe.FindStringSubmatch(question); m != nil {
+		whole, _ := strconv.Atoi(m[1])
+		t, _ := strconv.Atoi(m[2])
+		nextT, _ := strconv.Atoi(m[4])
+		h, _ := strconv.Atoi(m[5])
+		if validSub {
+			subWhole := int(math.Floor(subVal + 1e-9))
+			if whole > 0 && subWhole == 0 {
+				return fmt.Sprintf("This number line runs from %d.%d to %d.%d. Keep the whole number %d before the decimal point.", whole, t, whole, nextT, whole)
+			}
+			if math.Abs(subVal-(float64(whole)+float64(t+h)/10.0)) < 1e-9 {
+				return fmt.Sprintf("Each step between %d.%d and %d.%d is 1 hundredth (0.01), not 1 tenth (0.1). Keep %d in the tenths place and put %d in the hundredths place.", whole, t, whole, nextT, t, h)
+			}
+			if math.Abs(subVal-float64(h)) < 1e-9 && h > 0 && h != whole {
+				return fmt.Sprintf("Moving %s past %d.%d changes the hundredths place, not whole units. Keep %d before the decimal point.", plural(h, "hundredth step", "hundredths steps"), whole, t, whole)
+			}
+		}
+		return fmt.Sprintf("Think of %d.%d as %d.%d0, then count %s forward in the hundredths place.", whole, t, whole, t, plural(h, "hundredth step", "hundredths steps"))
+	}
+	if strings.Contains(expected, ".") && !strings.Contains(cleaned, "/") && validSub {
+		if expVal, errE := strconv.ParseFloat(strings.TrimSpace(expected), 64); errE == nil {
+			expWhole := int(math.Floor(expVal + 1e-9))
+			subWhole := int(math.Floor(subVal + 1e-9))
+			if expWhole > 0 && subWhole == 0 {
+				return fmt.Sprintf("Keep the whole number %d before the decimal point, then write the fraction part after the decimal point.", expWhole)
+			}
+			if expWhole == 0 && subWhole > 0 {
+				return "This fraction is less than 1 whole, so put 0 before the decimal point and write the fraction part in the tenths or hundredths places."
+			}
+		}
 	}
 	return ""
 }

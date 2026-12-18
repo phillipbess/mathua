@@ -1258,7 +1258,8 @@ func grade4AreaModelProblem(kp int) generator.Problem {
 
 // grade4TwoByTwoProblem serves Grade 4 (4.NBT.5) two-digit by two-digit
 // multiplication split strictly by KP: KP 1 direct exact product, KP 2 word
-// exact product, KP 3 rounded-tens word estimate and KP 0 mixes all three.
+// exact product, KP 3 rounded-tens word estimate and KP 0 mixes direct and
+// word exact products.
 func grade4TwoByTwoProblem(kp int) generator.Problem {
 	mode := kp
 	if mode < 1 || mode > 3 {

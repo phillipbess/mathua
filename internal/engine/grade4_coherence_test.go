@@ -3630,3 +3630,165 @@ func TestGrade4Sprint5StandardsReconciliation(t *testing.T) {
 		t.Fatalf("flag-off prealg.measure.convert leaked KP 4: q=%q err=%v", pOff.Question, err)
 	}
 }
+
+func TestGrade4InstructionalEngineAuditKP0Delivery(t *testing.T) {
+	_, reg := newGrade4TestEngine(t, true)
+	_, regOff := newGrade4TestEngine(t, false)
+
+	// 1. KP 0 independent delivery unmasking across frac.ops.compare, arith.mult.triple and arith.div.long.
+	cmpKP1, cmpKP2 := 0, 0
+	for i := 0; i < 200; i++ {
+		p, err := reg.GenerateContext("frac.ops.compare", generator.GeneratorContext{Difficulty: 0.6, Seed: int64(61000 + i), KPOrdinal: 0})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(p.Question, "\n\nA) ") {
+			cmpKP2++
+		} else {
+			cmpKP1++
+		}
+	}
+	if cmpKP1 < 100 || cmpKP2 < 30 {
+		t.Fatalf("frac.ops.compare KP 0 must deliver both symbolic comparisons and KP 2 reasoning, got kp1=%d kp2=%d", cmpKP1, cmpKP2)
+	}
+	for i := 0; i < 40; i++ {
+		pOff, err := regOff.GenerateContext("frac.ops.compare", generator.GeneratorContext{Difficulty: 0.6, Seed: int64(61500 + i), KPOrdinal: 0})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(pOff.Question, "\n\nA) ") {
+			t.Fatalf("flag-off frac.ops.compare KP 0 leaked Grade 4 KP 2 reasoning: %q", pOff.Question)
+		}
+	}
+
+	mulWord, mulDirect := 0, 0
+	for i := 0; i < 200; i++ {
+		p, err := reg.GenerateContext("arith.mult.triple", generator.GeneratorContext{Difficulty: 0.6, Seed: int64(62000 + i), KPOrdinal: 0})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.HasPrefix(p.Question, "What is ") {
+			mulDirect++
+		} else {
+			mulWord++
+		}
+	}
+	if mulDirect < 100 || mulWord < 25 {
+		t.Fatalf("arith.mult.triple KP 0 must mix direct and KP 3 word problems, got direct=%d word=%d", mulDirect, mulWord)
+	}
+
+	divWord, divRem, divDirect := 0, 0, 0
+	for i := 0; i < 200; i++ {
+		p, err := reg.GenerateContext("arith.div.long", generator.GeneratorContext{Difficulty: 0.6, Seed: int64(63000 + i), KPOrdinal: 0})
+		if err != nil {
+			t.Fatal(err)
+		}
+		switch {
+		case p.Facts["has_remainder"] == "true":
+			divRem++
+		case strings.HasPrefix(p.Question, "Divide ") || strings.HasPrefix(p.Question, "What is "):
+			divDirect++
+		default:
+			divWord++
+		}
+	}
+	if divDirect < 60 || divWord < 20 || divRem < 30 || divRem > 90 {
+		t.Fatalf("arith.div.long KP 0 must mix direct, KP 3 word and KP 4 remainder items, got direct=%d word=%d rem=%d", divDirect, divWord, divRem)
+	}
+}
+
+func TestGrade4InstructionalEngineAuditDiagnoses(t *testing.T) {
+	eng, _ := newGrade4TestEngine(t, true)
+
+	// 1. arith.round.thousands KP 2 diagnoses across nearest 10, 100, 10,000 and 100,000.
+	roundCases := []struct {
+		q, exp, ans, wantSub string
+	}{
+		{"Round 4,355 to the nearest 10. (enter a number)", "4360", "4350", "midpoint 4355"},
+		{"Round 28,430 to the nearest 100. (enter a number)", "28400", "28500", "below the midpoint"},
+		{"Round 348,260 to the nearest 10,000. (enter a number)", "350000", "348000", "nearest 1000 instead of the nearest 10000"},
+		{"Round 672,400 to the nearest 100,000. (enter a number)", "700000", "600000", "past the midpoint"},
+		{"Round 342,600 to the nearest 100,000. (enter a number)", "300000", "0", "midpoint 350000"},
+	}
+	for _, tc := range roundCases {
+		res := eng.GradeAnswerForQuestion("arith.round.thousands", tc.q, tc.exp, tc.ans)
+		if res.Correct || !strings.Contains(res.Diagnosis, tc.wantSub) || strings.Contains(res.Diagnosis, "nearest 1000000") {
+			t.Fatalf("round KP 2 diagnosis mismatch for %q (%s): got %+v, want %q", tc.q, tc.ans, res, tc.wantSub)
+		}
+	}
+
+	// 2. arith.word.multi_step KP 4 equation-matching and KP 1 two_mul_add diagnoses.
+	qEqParen := "A bakery fills 7 trays, placing 4 large rolls and 3 small rolls in every one. Let n be the total number of rolls. Which equation finds n?\n\nA) 4 x 7 - 3 = n\n\nB) 4 x 7 + 3 = n\n\nC) (4 + 3) x 7 = n\n\nD) (4 + 7) x 3 = n"
+	if res := eng.GradeAnswerForQuestion("arith.word.multi_step", qEqParen, "(4 + 3) x 7 = n", "B"); res.Correct || !strings.Contains(strings.ToLower(res.Diagnosis), "parentheses") {
+		t.Fatalf("word.multi_step KP 4 missing parentheses diagnosis: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("arith.word.multi_step", qEqParen, "(4 + 3) x 7 = n", "D"); res.Correct || !strings.Contains(strings.ToLower(res.Diagnosis), "one single box or tray") {
+		t.Fatalf("word.multi_step KP 4 wrong parenthesized pair diagnosis: %+v", res)
+	}
+	qEqSign := "A bakery packs 4 trays with 7 rolls in each, then ships out 3 rolls. Let n be the number of rolls left. Which equation finds n?\n\nA) 4 x 7 - 3 = n\n\nB) 4 x 7 + 3 = n\n\nC) (4 + 3) x 7 = n\n\nD) (4 + 7) x 3 = n"
+	if res := eng.GradeAnswerForQuestion("arith.word.multi_step", qEqSign, "4 x 7 - 3 = n", "B"); res.Correct || !strings.Contains(strings.ToLower(res.Diagnosis), "subtraction") {
+		t.Fatalf("word.multi_step KP 4 sign flip diagnosis: %+v", res)
+	}
+	qTwoMul := "A harbor store sells 4 packs of 6 rope coils and 3 boxes of 5 rope coils. How many rope coils were sold in all? (enter a number)"
+	if res := eng.GradeAnswerForQuestion("arith.word.multi_step", qTwoMul, "39", "24"); res.Correct || !strings.Contains(strings.ToLower(res.Diagnosis), "only one group") {
+		t.Fatalf("word.multi_step KP 1 two_mul_add diagnosis: %+v", res)
+	}
+
+	// 3. prealg.measure.convert KP 4 conversion table (forward & reverse) and direct single-unit diagnoses.
+	qTblFwd := "Complete this conversion table for hours and minutes: 1 hr = 60 min | 2 hr = 120 min | 3 hr = 180 min | 5 hr = ? min. What number replaces ? (enter a number)"
+	if res := eng.GradeAnswerForQuestion("prealg.measure.convert", qTblFwd, "300", "65"); res.Correct || !strings.Contains(strings.ToLower(res.Diagnosis), "multiplies") {
+		t.Fatalf("measure.convert KP 4 forward add-trap diagnosis: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("prealg.measure.convert", qTblFwd, "300", "500"); res.Correct || !strings.Contains(res.Diagnosis, "60, not 100") {
+		t.Fatalf("measure.convert KP 4 forward 60-vs-100 diagnosis: %+v", res)
+	}
+	qTblRev := "Complete this conversion table for hours and minutes: 1 hr = 60 min | 2 hr = 120 min | 3 hr = 180 min | ? hr = 300 min. What number replaces ? (enter a number)"
+	if res := eng.GradeAnswerForQuestion("prealg.measure.convert", qTblRev, "5", "18000 hrs"); res.Correct || !strings.Contains(strings.ToLower(res.Diagnosis), "divide 300 by 60") {
+		t.Fatalf("measure.convert KP 4 reverse multiply-trap diagnosis: %+v", res)
+	}
+	qDirect := "Convert 4 meters to centimeters. (enter a number)"
+	if res := eng.GradeAnswerForQuestion("prealg.measure.convert", qDirect, "400", "40"); res.Correct || !strings.Contains(res.Diagnosis, "100 centimeters") {
+		t.Fatalf("measure.convert KP 1 direct single-unit diagnosis: %+v", res)
+	}
+
+	// 4. arith.place.expanded KP 3 (including comma/space/word inputs) and arith.place.millions KP 2/3 non-shadowing.
+	qWordForm := "Write this number in standard form using digits: three hundred five thousand, seventy-four. (enter a number)"
+	for _, dropAns := range []string{"30574", "305,74", "305, 74"} {
+		if res := eng.GradeAnswerForQuestion("arith.place.expanded", qWordForm, "305074", dropAns); res.Correct || !strings.Contains(res.Diagnosis, "placeholder 0") {
+			t.Fatalf("place.expanded KP 3 partial-zero drop diagnosis failed for %q: %+v", dropAns, res)
+		}
+	}
+	if res := eng.GradeAnswerForQuestion("arith.place.expanded", qWordForm, "305074", "3050074"); res.Correct || !strings.Contains(res.Diagnosis, "extra zeros") {
+		t.Fatalf("place.expanded KP 3 extra-zero diagnosis: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("arith.place.expanded", qWordForm, "305074", "three hundred"); res.Correct || strings.Contains(res.Diagnosis, "extra zeros") || !strings.Contains(res.Diagnosis, "two three-digit periods") {
+		t.Fatalf("place.expanded KP 3 non-digit input must not claim extra zeros: %+v", res)
+	}
+	qMill := "How many whole millions are in 4,500,000? (enter a number)"
+	if res := eng.GradeAnswerForQuestion("arith.place.millions", qMill, "4", "40"); res.Correct || strings.Contains(res.Diagnosis, "one place-value column") || !strings.Contains(res.Diagnosis, "millions period") {
+		t.Fatalf("place.millions KP 2 must not be shadowed by KP 1 column message: %+v", res)
+	}
+
+	// 5. arith.dec.intro KP 2 number-line diagnoses (singular/plural, whole vs tenth confusion).
+	qTenthsOne := "A number line from 0 to 1 is split into 10 equal tenths. Which decimal sits at tick 1 past 0?"
+	if res := eng.GradeAnswerForQuestion("arith.dec.intro", qTenthsOne, "0.1", "1"); res.Correct || !strings.Contains(res.Diagnosis, "1 tenth past 0, not 1 whole unit.") || strings.Contains(res.Diagnosis, "1 tenths") {
+		t.Fatalf("dec.intro KP 2 singular tenths diagnosis: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("arith.dec.intro", qTenthsOne, "0.1", "0.2"); res.Correct || !strings.Contains(res.Diagnosis, "count 1 tenth forward") || strings.Contains(res.Diagnosis, "1 tenths") {
+		t.Fatalf("dec.intro KP 2 singular tenths fallback grammar: %+v", res)
+	}
+	qHundLine := "A number line from 1.3 to 1.4 is split into 10 equal hundredths steps. Which decimal sits 4 steps past 1.3?"
+	if res := eng.GradeAnswerForQuestion("arith.dec.intro", qHundLine, "1.34", "0.34"); res.Correct || !strings.Contains(res.Diagnosis, "whole number 1") {
+		t.Fatalf("dec.intro KP 2 hundredths dropped-whole diagnosis: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("arith.dec.intro", qHundLine, "1.34", "1.7"); res.Correct || !strings.Contains(res.Diagnosis, "1 hundredth (0.01)") {
+		t.Fatalf("dec.intro KP 2 hundredths added-to-tenths diagnosis: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("arith.dec.intro", qHundLine, "1.34", "4"); res.Correct || !strings.Contains(res.Diagnosis, "not whole units") {
+		t.Fatalf("dec.intro KP 2 hundredths bare whole-unit diagnosis: %+v", res)
+	}
+	qHundOne := "A number line from 1.3 to 1.4 is split into 10 equal hundredths steps. Which decimal sits 1 step past 1.3?"
+	if res := eng.GradeAnswerForQuestion("arith.dec.intro", qHundOne, "1.31", "1.35"); res.Correct || !strings.Contains(res.Diagnosis, "1 hundredth step") || strings.Contains(res.Diagnosis, "1 hundredths") {
+		t.Fatalf("dec.intro KP 2 singular hundredth step grammar: %+v", res)
+	}
+}

@@ -300,7 +300,7 @@ func (g *fracSimplifyGen) Generate(ctx generator.GeneratorContext) generator.Pro
 type fracCompareGen struct{}
 
 func (g *fracCompareGen) Generate(ctx generator.GeneratorContext) generator.Problem {
-	if ctx.Grade4 && ctx.KPOrdinal == 2 {
+	if ctx.Grade4 && (ctx.KPOrdinal == 2 || (ctx.KPOrdinal == 0 && rand.Intn(10) < 3)) {
 		return grade4FracCompareReasoningProblem()
 	}
 	var aNum, aDen, bNum, bDen int

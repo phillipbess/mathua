@@ -858,11 +858,19 @@ func g4DrawFourDigitFactor(wantZero bool) int {
 //   - KP 1: 3-digit x 1-digit (~40% interior zero, e.g. 308 x 6)
 //   - KP 2: 4-digit x 1-digit (~40% interior zero across X,0YZ / X,Y0Z / X,00Z)
 //   - KP 3: 3- and 4-digit x 1-digit equal-groups word problems with varied factor order
-//   - KP 0 (Quiz/Review/Diagnostic): 50/50 3-digit and 4-digit numeric items (~40% interior zero)
+//   - KP 0 (Quiz/Review/Diagnostic): 40% direct 3-digit, 35% direct 4-digit and 25% word problems (~40% interior zero)
 func grade4MultTripleProblem(kp int) generator.Problem {
 	mode := kp
 	if mode < 1 || mode > 3 {
-		mode = 1 + rand.Intn(2) // KP 0 mixes direct 3-digit and 4-digit numeric items
+		pick := rand.Intn(20)
+		switch {
+		case pick < 8:
+			mode = 1
+		case pick < 15:
+			mode = 2
+		default:
+			mode = 3
+		}
 	}
 	wantZero := rand.Intn(5) < 2 // 40% interior zero so focus=interior_zero always finds fresh draws
 	var a, b int
@@ -1501,13 +1509,15 @@ func g4DivLongRemainderExplanation(a, b, q, r int) string {
 func grade4DivLongProblem(kp int) generator.Problem {
 	mode := kp
 	if mode < 1 || mode > 4 {
-		// KP 0 mixes 35% 3-digit exact, 35% 4-digit exact and 30% 3/4-digit with remainders.
+		// KP 0 mixes 25% 3-digit exact, 25% 4-digit exact, 20% word problems and 30% remainders.
 		pick := rand.Intn(20)
 		switch {
-		case pick < 7:
+		case pick < 5:
 			mode = 1
-		case pick < 14:
+		case pick < 10:
 			mode = 2
+		case pick < 14:
+			mode = 3
 		default:
 			mode = 4
 		}
