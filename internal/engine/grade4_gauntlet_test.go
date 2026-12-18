@@ -949,8 +949,18 @@ func gauntletExtractCopierInput(conceptID, question string) string {
 			return m[1] + "/" + m[2]
 		}
 	case "arith.dec.intro":
-		if m := gauntletDecNumRe.FindStringSubmatch(question); m != nil {
-			return m[1]
+		if strings.Contains(question, "as a decimal") {
+			if m := gauntletMixedFrac.FindStringSubmatch(question); m != nil {
+				return m[1] + " " + m[2] + "/" + m[3]
+			}
+			if m := gauntletLatexFrac.FindStringSubmatch(question); m != nil {
+				return m[1] + "/" + m[2]
+			}
+		}
+		if strings.Contains(question, "as a fraction") || strings.Contains(question, "as a mixed number") {
+			if m := gauntletDecNumRe.FindStringSubmatch(question); m != nil {
+				return m[1]
+			}
 		}
 	case "arith.place.expanded":
 		if strings.Contains(question, "nonzero place values") {
@@ -1348,7 +1358,7 @@ func TestGrade4NightfallGauntlet(t *testing.T) {
 		{"frac.mixed.add", []int{1, 2}, map[int]bool{1: true, 2: true}},
 		{"frac.mixed.sub", []int{1, 2}, map[int]bool{1: true, 2: true}},
 		{"frac.mult.whole", []int{1, 2, 3}, nil},
-		{"arith.dec.intro", []int{1}, nil},
+		{"arith.dec.intro", []int{1, 2}, nil},
 		{"arith.dec.compare", []int{1, 2, 3}, nil},
 		// Batch 4 geometry
 		{"geo.basic.points_lines", []int{1, 2}, nil},
@@ -1491,8 +1501,8 @@ func TestGrade4NightfallGauntlet(t *testing.T) {
 			}
 		})
 	}
-	if len(targets) != 72 || totalSections != 145 {
-		t.Fatalf("expected 72 topics and 145 sections, got %d topics and %d sections", len(targets), totalSections)
+	if len(targets) != 72 || totalSections != 146 {
+		t.Fatalf("expected 72 topics and 146 sections, got %d topics and %d sections", len(targets), totalSections)
 	}
 
 	// Per-topic cross-section Memorizer checks: operand/number disjointness across KPs.

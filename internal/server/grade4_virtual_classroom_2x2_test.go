@@ -1705,6 +1705,47 @@ func vc2x2PureSolve(conceptID, rawQuestion string) (string, bool) {
 				return fmt.Sprintf("%s %d/%d", w, num, den), true
 			}
 		}
+		if m := regexp.MustCompile(`write\s+0\.(\d+)\s+as a fraction`).FindStringSubmatch(low); m != nil {
+			fracDigits := m[1]
+			den := 10
+			if len(fracDigits) == 2 {
+				den = 100
+			}
+			num, err := strconv.Atoi(fracDigits)
+			if err == nil {
+				return fmt.Sprintf("%d/%d", num, den), true
+			}
+		}
+		if m := regexp.MustCompile(`write\s+(?:\\\(|[$])\s*(\d+)\s*\\frac\{(\d+)\}\{(\d+)\}\s*(?:\\\)|[$])\s+as a decimal`).FindStringSubmatch(low); m != nil {
+			w, _ := strconv.Atoi(m[1])
+			num, _ := strconv.Atoi(m[2])
+			den, _ := strconv.Atoi(m[3])
+			if den == 100 {
+				return fmt.Sprintf("%d.%02d", w, num), true
+			}
+			return fmt.Sprintf("%d.%d", w, num), true
+		}
+		if m := regexp.MustCompile(`write\s+(?:\\\(|[$])\s*\\frac\{(\d+)\}\{(\d+)\}\s*(?:\\\)|[$])\s+as a decimal`).FindStringSubmatch(low); m != nil {
+			num, _ := strconv.Atoi(m[1])
+			den, _ := strconv.Atoi(m[2])
+			if den == 100 {
+				return fmt.Sprintf("0.%02d", num), true
+			}
+			return fmt.Sprintf("0.%d", num), true
+		}
+		if m := regexp.MustCompile(`tick\s+(\d+)\s+past\s+(\d+)\?`).FindStringSubmatch(low); m != nil {
+			return fmt.Sprintf("%s.%s", m[2], m[1]), true
+		}
+		if m := regexp.MustCompile(`(\d+)\s+steps?\s+past\s+(\d+)\.(\d+)\?`).FindStringSubmatch(low); m != nil {
+			return fmt.Sprintf("%s.%s%s", m[2], m[3], m[1]), true
+		}
+		if m := regexp.MustCompile(`how many hundredths equal 0\.(\d+)\?`).FindStringSubmatch(low); m != nil {
+			t, _ := strconv.Atoi(m[1])
+			return strconv.Itoa(t * 10), true
+		}
+		if m := regexp.MustCompile(`how many tenths equal 0\.(\d+)0\?`).FindStringSubmatch(low); m != nil {
+			return m[1], true
+		}
 	}
 	if conceptID == "arith.dec.compare" {
 		stem := strings.SplitN(low, "\n", 2)[0]
@@ -2049,7 +2090,7 @@ func vc2x2PureSolve(conceptID, rawQuestion string) (string, bool) {
 				cost += toCents(dollarMatches[i])
 			}
 			change := paid - cost
-			if strings.Contains(low, "in cents") {
+			if strings.Contains(low, "in cents") || strings.Contains(low, "in total cents") {
 				return strconv.Itoa(change), true
 			}
 			want := fmt.Sprintf("$%d.%02d", change/100, change%100)
@@ -4346,7 +4387,7 @@ func TestGrade4VCPureSolveUpperGrade4Exhaustive(t *testing.T) {
 		kps []int
 		gt  grader.GradingType
 	}{
-		{"arith.dec.intro", []int{0, 1}, grader.GradingNumeric},
+		{"arith.dec.intro", []int{0, 1, 2}, grader.GradingNumeric},
 		{"arith.dec.compare", []int{0, 1, 2}, grader.GradingComparison},
 		{"geo.quad.perimeter", []int{0, 1}, grader.GradingNumeric},
 		{"geo.quad.area", []int{0, 1, 2}, grader.GradingNumeric},

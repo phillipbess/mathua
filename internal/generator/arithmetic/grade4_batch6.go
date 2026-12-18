@@ -1236,7 +1236,7 @@ func grade4MoneyChangeProblem(kp int) generator.Problem {
 				pDol, pCen, toNextDollar, nextDollar, extraDollars, extraDollars*100, bill, toNextDollar, extraDollars*100, change)
 		}
 		return generator.Problem{
-			Question:    fmt.Sprintf("An item costs \\$%d.%02d and is paid for with a \\$%d.00 bill. What is the change in cents? (enter a number)", pDol, pCen, bill),
+			Question:    fmt.Sprintf("An item costs \\$%d.%02d and is paid for with a \\$%d.00 bill. What is the change in total cents? (enter a whole number of cents)", pDol, pCen, bill),
 			Answer:      strconv.Itoa(change),
 			Explanation: expl,
 			Facts:       map[string]string{"price": strconv.Itoa(priceCents), "paid": strconv.Itoa(bill * 100), "change": strconv.Itoa(change), "answer": strconv.Itoa(change)},

@@ -337,10 +337,20 @@ func (g *subBorrowGen) Generate(ctx generator.GeneratorContext) generator.Proble
 	}
 	a := tensA*10 + onesA
 	b := tensB*10 + onesB
+	expl := fmt.Sprintf("%d - %d = %d (borrowing required)", a, b, a-b)
+	if ctx.Grade4 {
+		onesAfter := onesA + 10
+		onesDiff := onesAfter - onesB
+		tensLeft := tensA - 1 - tensB
+		expl = fmt.Sprintf(
+			"Compare the ones: %d is less than %d, so trade 1 ten from %s for 10 ones. Now the ones column has %d + 10 = %d, and %d - %d = %d. Tens left: %d - 1 - %d = %d. Putting tens and ones together gives %d - %d = %d.",
+			onesA, onesB, g4Plural(tensA, "ten", "tens"), onesA, onesAfter, onesAfter, onesB, onesDiff, tensA, tensB, tensLeft, a, b, a-b,
+		)
+	}
 	return generator.Problem{
 		Question:    fmt.Sprintf("\\(%d - %d = ?\\)", a, b),
 		Answer:      fmt.Sprintf("%d", a-b),
-		Explanation: fmt.Sprintf("%d - %d = %d (borrowing required)", a, b, a-b),
+		Explanation: expl,
 		Facts:       map[string]string{"a": strconv.Itoa(a), "b": strconv.Itoa(b), "diff": strconv.Itoa(a - b), "tens_a": strconv.Itoa(tensA), "ones_a": strconv.Itoa(onesA), "tens_b": strconv.Itoa(tensB), "ones_b": strconv.Itoa(onesB), "ones_after_borrow": strconv.Itoa(onesA + 10), "ones_diff": strconv.Itoa(onesA + 10 - onesB), "tens_left": strconv.Itoa(tensA - 1 - tensB)},
 	}
 }
@@ -637,21 +647,45 @@ type multGen struct {
 	minB, maxB int
 }
 
+func g4MultDoubleExplanation(a, b int) string {
+	total := a * b
+	tens := (a / 10) * 10
+	ones := a % 10
+	if ones == 0 {
+		return fmt.Sprintf("%d is %s with 0 extra ones. Multiply %d x %d = %d.", a, g4Plural(a/10, "ten", "tens"), a, b, total)
+	}
+	tensProd := tens * b
+	onesProd := ones * b
+	return fmt.Sprintf("Break %d into %d + %d. Multiply each part by %d: %d x %d = %d and %d x %d = %d. Add the two parts: %d + %d = %d.",
+		a, tens, ones, b, tens, b, tensProd, ones, b, onesProd, tensProd, onesProd, total)
+}
+
 func (g *multGen) Generate(ctx generator.GeneratorContext) generator.Problem {
 	if g.minA == 10 && lanternPlacement(ctx) {
 		// Sample the opening two-digit skill without using a basic fact,
 		// a worked wall or one of the lesson assessment forms.
+		var a, b int
 		if ctx.Difficulty > 0.5 {
-			return MultiplicationProblem(25+rand.Intn(3), 7+rand.Intn(3))
+			a, b = 25+rand.Intn(3), 7+rand.Intn(3)
+		} else {
+			a, b = 21+rand.Intn(2), 2+rand.Intn(4)
 		}
-		return MultiplicationProblem(21+rand.Intn(2), 2+rand.Intn(4))
+		p := MultiplicationProblem(a, b)
+		if ctx.Grade4 {
+			p.Explanation = g4MultDoubleExplanation(a, b)
+		}
+		return p
 	}
 	if ctx.Grade4 && g.minA == 100 && g.maxA == 999 {
 		return grade4MultTripleProblem(ctx.KPOrdinal)
 	}
 	a := rand.Intn(g.maxA-g.minA+1) + g.minA
 	b := rand.Intn(g.maxB-g.minB+1) + g.minB
-	return MultiplicationProblem(a, b)
+	p := MultiplicationProblem(a, b)
+	if ctx.Grade4 && g.minA == 10 && g.maxA == 99 {
+		p.Explanation = g4MultDoubleExplanation(a, b)
+	}
+	return p
 }
 
 func g4FormatIntComma(n int) string {
@@ -1984,35 +2018,194 @@ func (g *orderOpsGen) Generate(ctx generator.GeneratorContext) generator.Problem
 
 type decIntroGen struct{}
 
-func (g *decIntroGen) Generate(ctx generator.GeneratorContext) generator.Problem {
-	scale := int(1 + ctx.Difficulty*5)
-	ones := rand.Intn(max(1, scale)) + 1
-	if ctx.Grade4 && rand.Intn(2) == 1 {
-		// Sample hundredths (non-multiple of 10 so the hundredths digit is nonzero).
-		hh := rand.Intn(99) + 1
-		if hh%10 == 0 {
-			hh++
+func generateGrade4DecIntroKP2() generator.Problem {
+	switch rand.Intn(3) {
+	case 0:
+		// Tenths number line (0 to 1 or whole to whole+1), excluding worked 0.7.
+		var whole, t int
+		for {
+			whole = 0
+			if rand.Intn(2) == 1 {
+				whole = 1 + rand.Intn(4)
+			}
+			t = 1 + rand.Intn(9)
+			if !(whole == 0 && t == 7) {
+				break
+			}
+		}
+		ans := fmt.Sprintf("%d.%d", whole, t)
+		return generator.Problem{
+			Question:    fmt.Sprintf("A number line from %d to %d is split into 10 equal tenths. Which decimal sits at tick %d past %d?", whole, whole+1, t, whole),
+			Answer:      ans,
+			Explanation: fmt.Sprintf("Each tick between %d and %d is 1/10 (0.1). Counting %s past %d lands at %s.", whole, whole+1, g4Plural(t, "tenth", "tenths"), whole, ans),
+			Facts:       map[string]string{"kind": "number_line_tenths", "whole": strconv.Itoa(whole), "tenths": strconv.Itoa(t)},
+			KPOrdinal:   2,
+		}
+	case 1:
+		// Hundredths number line between consecutive tenths, excluding worked 0.65.
+		var whole, t, h int
+		for {
+			whole = 0
+			if rand.Intn(3) == 0 {
+				whole = 1 + rand.Intn(3)
+			}
+			t = rand.Intn(9) // 0..8 so next tenth is t+1 <= 9
+			h = 1 + rand.Intn(9)
+			if !(whole == 0 && t == 6 && h == 5) {
+				break
+			}
+		}
+		ans := fmt.Sprintf("%d.%d%d", whole, t, h)
+		return generator.Problem{
+			Question:    fmt.Sprintf("A number line from %d.%d to %d.%d is split into 10 equal hundredths steps. Which decimal sits %s past %d.%d?", whole, t, whole, t+1, g4Plural(h, "step", "steps"), whole, t),
+			Answer:      ans,
+			Explanation: fmt.Sprintf("Each step between %d.%d (%d.%d0) and %d.%d (%d.%d0) is 1/100 (0.01). Moving %s past %d.%d0 lands at %s.", whole, t, whole, t, whole, t+1, whole, t+1, g4Plural(h, "hundredth", "hundredths"), whole, t, ans),
+			Facts:       map[string]string{"kind": "number_line_hundredths", "whole": strconv.Itoa(whole), "tenths": strconv.Itoa(t), "hundredths": strconv.Itoa(h)},
+			KPOrdinal:   2,
+		}
+	default:
+		// Place-value equivalence between tenths and hundredths, excluding worked 0.6 = 0.60.
+		t := 1 + rand.Intn(9)
+		for t == 6 {
+			t = 1 + rand.Intn(9)
+		}
+		if rand.Intn(2) == 0 {
+			return generator.Problem{
+				Question:    fmt.Sprintf("How many hundredths equal 0.%d? (enter a number)", t),
+				Answer:      strconv.Itoa(t * 10),
+				Explanation: fmt.Sprintf("Each tenth equals 10 hundredths, so 0.%d = %d/10 = %d/100 = 0.%d0, which is %d hundredths.", t, t, t*10, t, t*10),
+				Facts:       map[string]string{"kind": "equiv_hundredths", "tenths": strconv.Itoa(t), "hundredths": strconv.Itoa(t * 10)},
+				KPOrdinal:   2,
+			}
 		}
 		return generator.Problem{
-			Question:    fmt.Sprintf("Write %d.%02d as a mixed number.", ones, hh),
-			Answer:      fmt.Sprintf("%d %d/100", ones, hh),
-			Explanation: fmt.Sprintf("Keep the whole number %d. Write the part after the point over %d to show hundredths. %d.%02d = %d %d/100.", ones, 100, ones, hh, ones, hh),
-			Facts:       map[string]string{"ones": strconv.Itoa(ones), "hundredths": strconv.Itoa(hh)},
+			Question:    fmt.Sprintf("How many tenths equal 0.%d0? (enter a number)", t),
+			Answer:      strconv.Itoa(t),
+			Explanation: fmt.Sprintf("Every 10 hundredths make 1 tenth, so 0.%d0 = %d/100 = %d/10 = 0.%d, which is %s.", t, t*10, t, t, g4Plural(t, "tenth", "tenths")),
+			Facts:       map[string]string{"kind": "equiv_tenths", "tenths": strconv.Itoa(t), "hundredths": strconv.Itoa(t * 10)},
+			KPOrdinal:   2,
 		}
 	}
+}
+
+func generateGrade4DecIntro(ctx generator.GeneratorContext) generator.Problem {
+	kp := ctx.KPOrdinal
+	if kp < 1 || kp > 2 {
+		if rand.Intn(10) < 6 {
+			kp = 1
+		} else {
+			kp = 2
+		}
+	}
+	if kp == 2 {
+		return generateGrade4DecIntroKP2()
+	}
+
+	// KP 1: Bidirectional tenths/hundredths conversions across decimals < 1 and >= 1.
+	drawFracPart := func(avoidWorkedSubOne bool) (num, den int, decPart string) {
+		for {
+			roll := rand.Intn(10)
+			switch {
+			case roll < 4:
+				t := 1 + rand.Intn(9)
+				num, den, decPart = t, 10, strconv.Itoa(t)
+			case roll < 7:
+				h := 1 + rand.Intn(9)
+				num, den, decPart = h, 100, fmt.Sprintf("0%d", h)
+			default:
+				h := 11 + rand.Intn(89)
+				if h%10 == 0 {
+					h++
+				}
+				num, den, decPart = h, 100, fmt.Sprintf("%02d", h)
+			}
+			if avoidWorkedSubOne && ((den == 10 && num == 3) || (den == 100 && (num == 7 || num == 43))) {
+				continue
+			}
+			return num, den, decPart
+		}
+	}
+
+	switch rand.Intn(4) {
+	case 0:
+		// Decimal < 1 -> fraction (excluding worked 0.43, 0.07, 0.3).
+		num, den, decPart := drawFracPart(true)
+		unitPhrase := g4Plural(num, "tenth", "tenths")
+		if den == 100 {
+			unitPhrase = g4Plural(num, "hundredth", "hundredths")
+		}
+		expl := fmt.Sprintf("There are 0 wholes and %s, so 0.%s = %d/%d.", unitPhrase, decPart, num, den)
+		if den == 100 && num < 10 {
+			expl = fmt.Sprintf("The 0 in the tenths place means 0 tenths and %s, so 0.%s = %d/100 (not %d/10).", unitPhrase, decPart, num, num)
+		}
+		return generator.Problem{
+			Question:    fmt.Sprintf("Write 0.%s as a fraction.", decPart),
+			Answer:      fmt.Sprintf("%d/%d", num, den),
+			Explanation: expl,
+			Facts:       map[string]string{"kind": "dec_to_frac", "num": strconv.Itoa(num), "den": strconv.Itoa(den)},
+			KPOrdinal:   1,
+		}
+	case 1:
+		// Fraction < 1 -> decimal (excluding worked 7/100, 3/10, 43/100).
+		num, den, decPart := drawFracPart(true)
+		expl := fmt.Sprintf("%d/%d has 0 wholes and %s, so it is written 0.%s.", num, den, g4Plural(num, "tenth", "tenths"), decPart)
+		if den == 100 {
+			expl = fmt.Sprintf("%d/100 is %s (%s and %s), so it is written 0.%s.", num, g4Plural(num, "hundredth", "hundredths"), g4Plural(num/10, "tenth", "tenths"), g4Plural(num%10, "hundredth", "hundredths"), decPart)
+		}
+		return generator.Problem{
+			Question:    fmt.Sprintf("Write \\(\\frac{%d}{%d}\\) as a decimal.", num, den),
+			Answer:      fmt.Sprintf("0.%s", decPart),
+			Explanation: expl,
+			Facts:       map[string]string{"kind": "frac_to_dec", "num": strconv.Itoa(num), "den": strconv.Itoa(den)},
+			KPOrdinal:   1,
+		}
+	case 2:
+		// Mixed number -> decimal (excluding worked 2.3, 2.37, 2.07).
+		ones := 1 + rand.Intn(5)
+		num, den, decPart := drawFracPart(false)
+		for ones == 2 && ((den == 10 && num == 3) || (den == 100 && (num == 37 || num == 7))) {
+			ones = 1 + rand.Intn(5)
+		}
+		expl := fmt.Sprintf("Keep the whole number %d before the decimal point and write %d/%d as .%s: %d %d/%d = %d.%s.", ones, num, den, decPart, ones, num, den, ones, decPart)
+		return generator.Problem{
+			Question:    fmt.Sprintf("Write \\(%d \\frac{%d}{%d}\\) as a decimal.", ones, num, den),
+			Answer:      fmt.Sprintf("%d.%s", ones, decPart),
+			Explanation: expl,
+			Facts:       map[string]string{"kind": "mixed_to_dec", "ones": strconv.Itoa(ones), "num": strconv.Itoa(num), "den": strconv.Itoa(den)},
+			KPOrdinal:   1,
+		}
+	default:
+		// Decimal >= 1 -> mixed number (excluding worked 2.3, 2.37, 2.07).
+		ones := 1 + rand.Intn(5)
+		num, den, decPart := drawFracPart(false)
+		for ones == 2 && ((den == 10 && num == 3) || (den == 100 && (num == 37 || num == 7))) {
+			ones = 1 + rand.Intn(5)
+		}
+		place := "tenths"
+		if den == 100 {
+			place = "hundredths"
+		}
+		return generator.Problem{
+			Question:    fmt.Sprintf("Write %d.%s as a mixed number.", ones, decPart),
+			Answer:      fmt.Sprintf("%d %d/%d", ones, num, den),
+			Explanation: fmt.Sprintf("Keep the whole number %d. Write the part after the point over %d to show %s. %d.%s = %d %d/%d.", ones, den, place, ones, decPart, ones, num, den),
+			Facts:       map[string]string{"kind": "dec_to_mixed", "ones": strconv.Itoa(ones), place: strconv.Itoa(num)},
+			KPOrdinal:   1,
+		}
+	}
+}
+
+func (g *decIntroGen) Generate(ctx generator.GeneratorContext) generator.Problem {
+	if ctx.Grade4 {
+		return generateGrade4DecIntro(ctx)
+	}
+	scale := int(1 + ctx.Difficulty*5)
+	ones := rand.Intn(max(1, scale)) + 1
 	// Tenths digit is never zero: a mixed number needs a real fractional
 	// part ("Write 2.0 as a mixed number" with answer "2 0/10" is degenerate).
 	tenths := rand.Intn(max(1, scale*2)) + 1
 	if tenths > 9 {
 		tenths = 9
-	}
-	if ctx.Grade4 {
-		return generator.Problem{
-			Question:    fmt.Sprintf("Write %d.%d as a mixed number.", ones, tenths),
-			Answer:      fmt.Sprintf("%d %d/10", ones, tenths),
-			Explanation: fmt.Sprintf("Keep the whole number %d. Write the part after the point over %d to show tenths. %d.%d = %d %d/10.", ones, 10, ones, tenths, ones, tenths),
-			Facts:       map[string]string{"ones": strconv.Itoa(ones), "tenths": strconv.Itoa(tenths)},
-		}
 	}
 	return generator.Problem{
 		Question:    fmt.Sprintf("Write %d.%d as a mixed number.", ones, tenths),

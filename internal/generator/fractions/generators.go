@@ -572,28 +572,21 @@ func (g *fracOpSameDenGen) generateGrade4Add(ctx generator.GeneratorContext) gen
 			}
 			break
 		}
-		rn, rd := reduce(missing, den)
-		ans := fmt.Sprintf("%d/%d", rn, rd)
+		ans := fmt.Sprintf("%d/%d", missing, den)
 		if threePart {
 			q := fmt.Sprintf("Find the missing fraction in this decomposition: \\(\\frac{%d}{%d} = \\frac{%d}{%d} + \\frac{%d}{%d} + \\text{?}\\)", total, den, a, den, b, den)
 			expl := fmt.Sprintf("All parts have denominator %d. The known parts add to %d/%d + %d/%d = %d/%d, so the missing part is %d/%d - %d/%d = %d/%d.",
 				den, a, den, b, den, a+b, den, total, den, a+b, den, missing, den)
-			if gDiv := mathutil.GCD(missing, den); gDiv > 1 {
-				expl += fmt.Sprintf(" Simplified: %d/%d.", rn, rd)
-			}
 			return generator.Problem{
 				Question: q, Answer: ans, Explanation: expl, KPOrdinal: 2,
-				Facts: map[string]string{"kind": "decomp_3", "total": strconv.Itoa(total), "a": strconv.Itoa(a), "b": strconv.Itoa(b), "den": strconv.Itoa(den), "missing": strconv.Itoa(missing), "out_num": strconv.Itoa(rn), "out_den": strconv.Itoa(rd)},
+				Facts: map[string]string{"kind": "decomp_3", "total": strconv.Itoa(total), "a": strconv.Itoa(a), "b": strconv.Itoa(b), "den": strconv.Itoa(den), "missing": strconv.Itoa(missing), "out_num": strconv.Itoa(missing), "out_den": strconv.Itoa(den)},
 			}
 		}
 		q := fmt.Sprintf("Find the missing fraction that completes the decomposition: \\(\\frac{%d}{%d} = \\frac{%d}{%d} + \\text{?}\\)", total, den, a, den)
 		expl := fmt.Sprintf("Both sides count parts of size 1/%d. Since %d + %d = %d, the missing fraction is %d/%d.", den, a, missing, total, missing, den)
-		if gDiv := mathutil.GCD(missing, den); gDiv > 1 {
-			expl += fmt.Sprintf(" Simplified: %d/%d.", rn, rd)
-		}
 		return generator.Problem{
 			Question: q, Answer: ans, Explanation: expl, KPOrdinal: 2,
-			Facts: map[string]string{"kind": "decomp_2", "total": strconv.Itoa(total), "a": strconv.Itoa(a), "den": strconv.Itoa(den), "missing": strconv.Itoa(missing), "out_num": strconv.Itoa(rn), "out_den": strconv.Itoa(rd)},
+			Facts: map[string]string{"kind": "decomp_2", "total": strconv.Itoa(total), "a": strconv.Itoa(a), "den": strconv.Itoa(den), "missing": strconv.Itoa(missing), "out_num": strconv.Itoa(missing), "out_den": strconv.Itoa(den)},
 		}
 
 	case 3:
@@ -647,26 +640,23 @@ func (g *fracOpSameDenGen) generateGrade4Add(ctx generator.GeneratorContext) gen
 				break
 			}
 			result = a + b
-			rn, rd := reduce(result, den)
-			ans := fmt.Sprintf("%d/%d", rn, rd)
+			ans := fmt.Sprintf("%d/%d", result, den)
 			expl := fmt.Sprintf("Combine the two parts with denominator %d: %d/%d + %d/%d = %d/%d.", den, a, den, b, den, result, den)
 			if result == den {
 				ans = "1"
 				expl = fmt.Sprintf("Combine the two parts with denominator %d: %d/%d + %d/%d = %d/%d = 1 whole %s.", den, a, den, b, den, result, den, st.unit)
 			} else if result > den {
-				w, rem := rn/rd, rn%rd
+				w, rem := result/den, result%den
 				if rem == 0 {
 					ans = strconv.Itoa(w)
 					expl = fmt.Sprintf("Combine the two parts with denominator %d: %d/%d + %d/%d = %d/%d = %d.", den, a, den, b, den, result, den, w)
 				} else {
-					expl += fmt.Sprintf(" Equivalent forms: %d/%d or %d %d/%d.", rn, rd, w, rem, rd)
+					expl += fmt.Sprintf(" That also equals %d %d/%d.", w, rem, den)
 				}
-			} else if gDiv := mathutil.GCD(result, den); gDiv > 1 {
-				expl += fmt.Sprintf(" Divide top and bottom by %d to simplify: %d/%d.", gDiv, rn, rd)
 			}
 			return generator.Problem{
 				Question: fmt.Sprintf(st.joinFmt, a, den, b, den), Answer: ans, Explanation: expl, KPOrdinal: 3,
-				Facts: map[string]string{"kind": "word_join", "a": strconv.Itoa(a), "b": strconv.Itoa(b), "den": strconv.Itoa(den), "out_num": strconv.Itoa(rn), "out_den": strconv.Itoa(rd)},
+				Facts: map[string]string{"kind": "word_join", "a": strconv.Itoa(a), "b": strconv.Itoa(b), "den": strconv.Itoa(den), "out_num": strconv.Itoa(result), "out_den": strconv.Itoa(den)},
 			}
 		}
 		for {
@@ -682,19 +672,15 @@ func (g *fracOpSameDenGen) generateGrade4Add(ctx generator.GeneratorContext) gen
 			break
 		}
 		result = a - b
-		rn, rd := reduce(result, den)
-		ans := fmt.Sprintf("%d/%d", rn, rd)
+		ans := fmt.Sprintf("%d/%d", result, den)
 		expl := fmt.Sprintf("You need to reach %d/%d and already have %d/%d. Find the missing part: %d/%d - %d/%d = %d/%d.", a, den, b, den, a, den, b, den, result, den)
-		if gDiv := mathutil.GCD(result, den); gDiv > 1 {
-			expl += fmt.Sprintf(" Simplified: %d/%d.", rn, rd)
-		}
 		q := fmt.Sprintf(st.missBigFirstFmt, a, den, b, den)
 		if rand.Intn(2) == 1 {
 			q = fmt.Sprintf(st.missSmallFirstFmt, b, den, a, den)
 		}
 		return generator.Problem{
 			Question: q, Answer: ans, Explanation: expl, KPOrdinal: 3,
-			Facts: map[string]string{"kind": "word_missing", "total": strconv.Itoa(a), "part": strconv.Itoa(b), "den": strconv.Itoa(den), "out_num": strconv.Itoa(rn), "out_den": strconv.Itoa(rd)},
+			Facts: map[string]string{"kind": "word_missing", "total": strconv.Itoa(a), "part": strconv.Itoa(b), "den": strconv.Itoa(den), "out_num": strconv.Itoa(result), "out_den": strconv.Itoa(den)},
 		}
 
 	default:
@@ -716,14 +702,11 @@ func (g *fracOpSameDenGen) generateGrade4Add(ctx generator.GeneratorContext) gen
 			break
 		}
 		result := a + b
-		rn, rd := reduce(result, den)
-		ans := fmt.Sprintf("%d/%d", rn, rd)
+		ans := fmt.Sprintf("%d/%d", result, den)
 		var expl string
 		if result == den {
 			ans = "1"
 			expl = fmt.Sprintf("Both fractions count equal parts of size 1/%d (the denominator %d tells how many equal parts make 1 whole). Add the numerators: %d + %d = %d, giving %d/%d = 1 whole.", den, den, a, b, result, result, den)
-		} else if gDiv := mathutil.GCD(result, den); gDiv > 1 {
-			expl = fmt.Sprintf("Both fractions count equal parts of size 1/%d (the denominator %d tells how many equal parts make 1 whole). Add the numerators: %d + %d = %d, giving %d/%d. Divide top and bottom by %d to simplify: %d/%d = %d/%d.", den, den, a, b, result, result, den, gDiv, result, den, rn, rd)
 		} else {
 			expl = fmt.Sprintf("Both fractions count equal parts of size 1/%d (the denominator %d tells how many equal parts make 1 whole). Add the numerators: %d + %d = %d, giving %d/%d.", den, den, a, b, result, result, den)
 		}
@@ -732,7 +715,7 @@ func (g *fracOpSameDenGen) generateGrade4Add(ctx generator.GeneratorContext) gen
 			Answer:      ans,
 			Explanation: expl,
 			KPOrdinal:   1,
-			Facts:       map[string]string{"a": strconv.Itoa(a), "b": strconv.Itoa(b), "den": strconv.Itoa(den), "op": "+", "op_ing": "adding", "raw_num": strconv.Itoa(result), "raw_den": strconv.Itoa(den), "out_num": strconv.Itoa(rn), "out_den": strconv.Itoa(rd)},
+			Facts:       map[string]string{"a": strconv.Itoa(a), "b": strconv.Itoa(b), "den": strconv.Itoa(den), "op": "+", "op_ing": "adding", "raw_num": strconv.Itoa(result), "raw_den": strconv.Itoa(den), "out_num": strconv.Itoa(result), "out_den": strconv.Itoa(den)},
 		}
 	}
 }
@@ -790,8 +773,7 @@ func (g *fracOpSameDenGen) generateGrade4Sub(ctx generator.GeneratorContext) gen
 			break
 		}
 		result := a - b
-		rn, rd := reduce(result, den)
-		ans := fmt.Sprintf("%d/%d", rn, rd)
+		ans := fmt.Sprintf("%d/%d", result, den)
 		var q, kind string
 		switch rand.Intn(4) {
 		case 0, 1:
@@ -805,12 +787,9 @@ func (g *fracOpSameDenGen) generateGrade4Sub(ctx generator.GeneratorContext) gen
 			q = fmt.Sprintf(st.cmpSmallFirstFmt, b, den, a, den)
 		}
 		expl := fmt.Sprintf("Subtract the smaller numerator from the larger numerator while keeping denominator %d: %d/%d - %d/%d = %d/%d.", den, a, den, b, den, result, den)
-		if gDiv := mathutil.GCD(result, den); gDiv > 1 {
-			expl += fmt.Sprintf(" Divide top and bottom by %d to simplify: %d/%d.", gDiv, rn, rd)
-		}
 		return generator.Problem{
 			Question: q, Answer: ans, Explanation: expl, KPOrdinal: 2,
-			Facts: map[string]string{"kind": kind, "a": strconv.Itoa(a), "b": strconv.Itoa(b), "den": strconv.Itoa(den), "out_num": strconv.Itoa(rn), "out_den": strconv.Itoa(rd)},
+			Facts: map[string]string{"kind": kind, "a": strconv.Itoa(a), "b": strconv.Itoa(b), "den": strconv.Itoa(den), "out_num": strconv.Itoa(result), "out_den": strconv.Itoa(den)},
 		}
 	}
 
@@ -831,14 +810,11 @@ func (g *fracOpSameDenGen) generateGrade4Sub(ctx generator.GeneratorContext) gen
 		break
 	}
 	result := a - b
-	rn, rd := reduce(result, den)
-	ans := fmt.Sprintf("%d/%d", rn, rd)
+	ans := fmt.Sprintf("%d/%d", result, den)
 	var expl string
 	if result == 0 {
 		ans = "0"
 		expl = fmt.Sprintf("Both fractions count equal parts of size 1/%d (the denominator %d tells how many equal parts make 1 whole). Subtract the numerators: %d - %d = 0, leaving 0/%d = 0.", den, den, a, b, den)
-	} else if gDiv := mathutil.GCD(result, den); gDiv > 1 {
-		expl = fmt.Sprintf("Both fractions count equal parts of size 1/%d (the denominator %d tells how many equal parts make 1 whole). Subtract the numerators: %d - %d = %d, giving %d/%d. Divide top and bottom by %d to simplify: %d/%d = %d/%d.", den, den, a, b, result, result, den, gDiv, result, den, rn, rd)
 	} else {
 		expl = fmt.Sprintf("Both fractions count equal parts of size 1/%d (the denominator %d tells how many equal parts make 1 whole). Subtract the numerators: %d - %d = %d, giving %d/%d.", den, den, a, b, result, result, den)
 	}
@@ -847,7 +823,7 @@ func (g *fracOpSameDenGen) generateGrade4Sub(ctx generator.GeneratorContext) gen
 		Answer:      ans,
 		Explanation: expl,
 		KPOrdinal:   1,
-		Facts:       map[string]string{"a": strconv.Itoa(a), "b": strconv.Itoa(b), "den": strconv.Itoa(den), "op": "-", "op_ing": "subtracting", "raw_num": strconv.Itoa(result), "raw_den": strconv.Itoa(den), "out_num": strconv.Itoa(rn), "out_den": strconv.Itoa(rd)},
+		Facts:       map[string]string{"a": strconv.Itoa(a), "b": strconv.Itoa(b), "den": strconv.Itoa(den), "op": "-", "op_ing": "subtracting", "raw_num": strconv.Itoa(result), "raw_den": strconv.Itoa(den), "out_num": strconv.Itoa(result), "out_den": strconv.Itoa(den)},
 	}
 }
 
@@ -1052,30 +1028,27 @@ func (g *fracMultGen) generateGrade4WholeMul(ctx generator.GeneratorContext) gen
 			}
 			break
 		}
-		rn, rd := reduce(whole, den)
-		w, r, d := toMixed(rn, rd)
+		w, rem := whole/den, whole%den
 		q := fmt.Sprintf("\\(%d \\times \\frac{1}{%d} =\\) ?", whole, den)
 		if rand.Intn(2) == 1 {
 			q = fmt.Sprintf("\\(\\frac{1}{%d} \\times %d =\\) ?", den, whole)
 		}
-		if r == 0 {
+		if rem == 0 {
 			return generator.Problem{
 				Question:    q,
 				Answer:      strconv.Itoa(w),
 				Explanation: fmt.Sprintf("%d groups of 1/%d make %d/%d = %d.", whole, den, whole, den, w),
 				KPOrdinal:   1,
-				Facts:       map[string]string{"kind": "unit_mul", "whole": strconv.Itoa(whole), "num": "1", "den": strconv.Itoa(den), "out_num": strconv.Itoa(rn), "out_den": strconv.Itoa(rd), "whole_part": strconv.Itoa(w)},
+				Facts:       map[string]string{"kind": "unit_mul", "whole": strconv.Itoa(whole), "num": "1", "den": strconv.Itoa(den), "out_num": strconv.Itoa(whole), "out_den": strconv.Itoa(den), "whole_part": strconv.Itoa(w)},
 			}
 		}
 		expl := fmt.Sprintf("%d groups of 1/%d make %d/%d.", whole, den, whole, den)
 		if w > 0 {
-			expl += fmt.Sprintf(" Equivalent forms: %d/%d or %s.", rn, rd, mixStr(w, r, d))
-		} else if rn != whole {
-			expl += fmt.Sprintf(" Simplified: %d/%d.", rn, rd)
+			expl += fmt.Sprintf(" That also equals %s.", mixStr(w, rem, den))
 		}
 		return generator.Problem{
-			Question: q, Answer: fmt.Sprintf("%d/%d", rn, rd), Explanation: expl, KPOrdinal: 1,
-			Facts: map[string]string{"kind": "unit_mul", "whole": strconv.Itoa(whole), "num": "1", "den": strconv.Itoa(den), "out_num": strconv.Itoa(rn), "out_den": strconv.Itoa(rd)},
+			Question: q, Answer: fmt.Sprintf("%d/%d", whole, den), Explanation: expl, KPOrdinal: 1,
+			Facts: map[string]string{"kind": "unit_mul", "whole": strconv.Itoa(whole), "num": "1", "den": strconv.Itoa(den), "out_num": strconv.Itoa(whole), "out_den": strconv.Itoa(den)},
 		}
 
 	case 3:
@@ -1122,26 +1095,24 @@ func (g *fracMultGen) generateGrade4WholeMul(ctx generator.GeneratorContext) gen
 		} else {
 			q = fmt.Sprintf(st.fFirstFmt, num, den, whole)
 		}
-		rn, rd := reduce(whole*num, den)
-		w, r, d := toMixed(rn, rd)
-		if r == 0 {
+		rawNum := whole * num
+		w, rem := rawNum/den, rawNum%den
+		if rem == 0 {
 			return generator.Problem{
 				Question:    q,
 				Answer:      strconv.Itoa(w),
-				Explanation: fmt.Sprintf("Multiply %d equal groups of %d/%d: (%d × %d)/%d = %d/%d = %d.", whole, num, den, whole, num, den, whole*num, den, w),
+				Explanation: fmt.Sprintf("Multiply %d equal groups of %d/%d: (%d × %d)/%d = %d/%d = %d.", whole, num, den, whole, num, den, rawNum, den, w),
 				KPOrdinal:   3,
-				Facts:       map[string]string{"kind": "word_mul", "whole": strconv.Itoa(whole), "num": strconv.Itoa(num), "den": strconv.Itoa(den), "out_num": strconv.Itoa(rn), "out_den": strconv.Itoa(rd), "whole_part": strconv.Itoa(w)},
+				Facts:       map[string]string{"kind": "word_mul", "whole": strconv.Itoa(whole), "num": strconv.Itoa(num), "den": strconv.Itoa(den), "out_num": strconv.Itoa(rawNum), "out_den": strconv.Itoa(den), "whole_part": strconv.Itoa(w)},
 			}
 		}
-		expl := fmt.Sprintf("Multiply %d equal groups of %d/%d: (%d × %d)/%d = %d/%d.", whole, num, den, whole, num, den, whole*num, den)
+		expl := fmt.Sprintf("Multiply %d equal groups of %d/%d: (%d × %d)/%d = %d/%d.", whole, num, den, whole, num, den, rawNum, den)
 		if w > 0 {
-			expl += fmt.Sprintf(" Equivalent forms: %d/%d or %s.", rn, rd, mixStr(w, r, d))
-		} else if rn != whole*num {
-			expl += fmt.Sprintf(" Simplified: %d/%d.", rn, rd)
+			expl += fmt.Sprintf(" That also equals %s.", mixStr(w, rem, den))
 		}
 		return generator.Problem{
-			Question: q, Answer: fmt.Sprintf("%d/%d", rn, rd), Explanation: expl, KPOrdinal: 3,
-			Facts: map[string]string{"kind": "word_mul", "whole": strconv.Itoa(whole), "num": strconv.Itoa(num), "den": strconv.Itoa(den), "out_num": strconv.Itoa(rn), "out_den": strconv.Itoa(rd)},
+			Question: q, Answer: fmt.Sprintf("%d/%d", rawNum, den), Explanation: expl, KPOrdinal: 3,
+			Facts: map[string]string{"kind": "word_mul", "whole": strconv.Itoa(whole), "num": strconv.Itoa(num), "den": strconv.Itoa(den), "out_num": strconv.Itoa(rawNum), "out_den": strconv.Itoa(den)},
 		}
 
 	default:
@@ -1164,30 +1135,28 @@ func (g *fracMultGen) generateGrade4WholeMul(ctx generator.GeneratorContext) gen
 			}
 			break
 		}
-		rn, rd := reduce(whole*num, den)
-		w, r, d := toMixed(rn, rd)
+		rawNum := whole * num
+		w, rem := rawNum/den, rawNum%den
 		q := fmt.Sprintf("\\(%d \\times \\frac{%d}{%d} =\\) ?", whole, num, den)
 		if rand.Intn(2) == 1 {
 			q = fmt.Sprintf("\\(\\frac{%d}{%d} \\times %d =\\) ?", num, den, whole)
 		}
-		if r == 0 {
+		if rem == 0 {
 			return generator.Problem{
 				Question:    q,
 				Answer:      strconv.Itoa(w),
-				Explanation: fmt.Sprintf("Multiply the whole number by the numerator and keep denominator %d: (%d × %d)/%d = %d/%d = %d.", den, whole, num, den, whole*num, den, w),
+				Explanation: fmt.Sprintf("Multiply the whole number by the numerator and keep denominator %d: (%d × %d)/%d = %d/%d = %d.", den, whole, num, den, rawNum, den, w),
 				KPOrdinal:   2,
-				Facts:       map[string]string{"kind": "nonunit_mul", "whole": strconv.Itoa(whole), "num": strconv.Itoa(num), "den": strconv.Itoa(den), "out_num": strconv.Itoa(rn), "out_den": strconv.Itoa(rd), "whole_part": strconv.Itoa(w)},
+				Facts:       map[string]string{"kind": "nonunit_mul", "whole": strconv.Itoa(whole), "num": strconv.Itoa(num), "den": strconv.Itoa(den), "out_num": strconv.Itoa(rawNum), "out_den": strconv.Itoa(den), "whole_part": strconv.Itoa(w)},
 			}
 		}
-		expl := fmt.Sprintf("Multiply the whole number by the numerator and keep denominator %d: (%d × %d)/%d = %d/%d.", den, whole, num, den, whole*num, den)
+		expl := fmt.Sprintf("Multiply the whole number by the numerator and keep denominator %d: (%d × %d)/%d = %d/%d.", den, whole, num, den, rawNum, den)
 		if w > 0 {
-			expl += fmt.Sprintf(" Equivalent forms: %d/%d or %s.", rn, rd, mixStr(w, r, d))
-		} else if rn != whole*num {
-			expl += fmt.Sprintf(" Simplified: %d/%d.", rn, rd)
+			expl += fmt.Sprintf(" That also equals %s.", mixStr(w, rem, den))
 		}
 		return generator.Problem{
-			Question: q, Answer: fmt.Sprintf("%d/%d", rn, rd), Explanation: expl, KPOrdinal: 2,
-			Facts: map[string]string{"kind": "nonunit_mul", "whole": strconv.Itoa(whole), "num": strconv.Itoa(num), "den": strconv.Itoa(den), "out_num": strconv.Itoa(rn), "out_den": strconv.Itoa(rd)},
+			Question: q, Answer: fmt.Sprintf("%d/%d", rawNum, den), Explanation: expl, KPOrdinal: 2,
+			Facts: map[string]string{"kind": "nonunit_mul", "whole": strconv.Itoa(whole), "num": strconv.Itoa(num), "den": strconv.Itoa(den), "out_num": strconv.Itoa(rawNum), "out_den": strconv.Itoa(den)},
 		}
 	}
 }
@@ -1426,28 +1395,14 @@ func grade4MixedOpProblem(op string, kp int) generator.Problem {
 		carry := fracSum / den
 		rawRem := fracSum % den
 		whole := w1 + w2 + carry
-		r, d := 0, den
-		reduceGCD := 1
-		if rawRem > 0 {
-			reduceGCD = mathutil.GCD(rawRem, den)
-			r, d = reduce(rawRem, den)
-		}
-		answer, answerTex := formatMixedAnswer(whole, r, d)
+		answer, answerTex := formatMixedAnswer(whole, rawRem, den)
 		var expl string
 		if carry == 0 {
-			if reduceGCD > 1 {
-				expl = fmt.Sprintf("Add the wholes (%d + %d = %d) and keep the denominator %d while adding the numerators (%d/%d + %d/%d = %d/%d). Combine to get %d %d/%d (simplified: %s).",
-					w1, w2, w1+w2, den, n1, den, n2, den, fracSum, den, whole, rawRem, den, answer)
-			} else {
-				expl = fmt.Sprintf("Add the wholes (%d + %d = %d) and keep the denominator %d while adding the numerators (%d/%d + %d/%d = %d/%d). Together that makes %s.",
-					w1, w2, w1+w2, den, n1, den, n2, den, fracSum, den, answer)
-			}
+			expl = fmt.Sprintf("Add the wholes (%d + %d = %d) and keep the denominator %d while adding the numerators (%d/%d + %d/%d = %d/%d). Together that makes %s.",
+				w1, w2, w1+w2, den, n1, den, n2, den, fracSum, den, answer)
 		} else if rawRem == 0 {
 			expl = fmt.Sprintf("Add the wholes (%d + %d = %d) and add the like-denominator fractions (%d/%d + %d/%d = %d/%d). Since %d/%d equals 1 whole, combine %d + 1 = %d.",
 				w1, w2, w1+w2, n1, den, n2, den, fracSum, den, den, den, w1+w2, whole)
-		} else if reduceGCD > 1 {
-			expl = fmt.Sprintf("Add the wholes (%d + %d = %d) and add the fractions (%d/%d + %d/%d = %d/%d). Trade %d/%d for 1 whole (%d/%d = 1 %d/%d), then combine: %d + 1 %d/%d = %d %d/%d (simplified: %s).",
-				w1, w2, w1+w2, n1, den, n2, den, fracSum, den, den, den, fracSum, den, rawRem, den, w1+w2, rawRem, den, whole, rawRem, den, answer)
 		} else {
 			expl = fmt.Sprintf("Add the wholes (%d + %d = %d) and add the fractions (%d/%d + %d/%d = %d/%d). Trade %d/%d for 1 whole (%d/%d = 1 %d/%d), then combine: %d + 1 %d/%d = %s.",
 				w1, w2, w1+w2, n1, den, n2, den, fracSum, den, den, den, fracSum, den, rawRem, den, w1+w2, rawRem, den, answer)
@@ -1457,7 +1412,7 @@ func grade4MixedOpProblem(op string, kp int) generator.Problem {
 			"w2": strconv.Itoa(w2), "n2": strconv.Itoa(n2),
 			"den": strconv.Itoa(den), "op": "+",
 			"whole": strconv.Itoa(whole), "raw_rem": strconv.Itoa(rawRem),
-			"rem": strconv.Itoa(r), "rem_den": strconv.Itoa(d),
+			"rem": strconv.Itoa(rawRem), "rem_den": strconv.Itoa(den),
 			"answer_tex":    answerTex,
 			"needs_regroup": strconv.FormatBool(carry > 0),
 		}
@@ -1511,21 +1466,12 @@ func grade4MixedOpProblem(op string, kp int) generator.Problem {
 		whole = (w1 - 1) - w2
 		rawRem = (n1 + den) - n2
 	}
-	r, d := 0, den
-	reduceGCD := 1
-	if rawRem > 0 {
-		reduceGCD = mathutil.GCD(rawRem, den)
-		r, d = reduce(rawRem, den)
-	}
-	answer, answerTex := formatMixedAnswer(whole, r, d)
+	answer, answerTex := formatMixedAnswer(whole, rawRem, den)
 	var expl string
 	if !borrow {
 		if rawRem == 0 {
 			expl = fmt.Sprintf("Subtract the fractions (%d/%d - %d/%d = 0) and subtract the wholes (%d - %d = %d), leaving %d.",
 				n1, den, n2, den, w1, w2, whole, whole)
-		} else if reduceGCD > 1 {
-			expl = fmt.Sprintf("Since %d/%d >= %d/%d, subtract the fractions (%d/%d - %d/%d = %d/%d) and subtract the wholes (%d - %d = %d). That gives %d %d/%d (simplified: %s).",
-				n1, den, n2, den, n1, den, n2, den, rawRem, den, w1, w2, whole, whole, rawRem, den, answer)
 		} else {
 			expl = fmt.Sprintf("Since %d/%d >= %d/%d, subtract the fractions (%d/%d - %d/%d = %d/%d) and subtract the wholes (%d - %d = %d). Together that leaves %s.",
 				n1, den, n2, den, n1, den, n2, den, rawRem, den, w1, w2, whole, answer)
@@ -1534,16 +1480,8 @@ func grade4MixedOpProblem(op string, kp int) generator.Problem {
 		tradedW := w1 - 1
 		tradedN := n1 + den
 		if whole == 0 {
-			if reduceGCD > 1 {
-				expl = fmt.Sprintf("Because %d/%d < %d/%d, trade 1 whole from %s for %d/%d: %d %d/%d becomes %d %d/%d. Subtract the wholes (%d - %d = 0) and fractions (%d/%d - %d/%d = %d/%d, simplified: %s).",
-					n1, den, n2, den, g4WholeWord(w1), den, den, w1, n1, den, tradedW, tradedN, den, tradedW, w2, tradedN, den, n2, den, rawRem, den, answer)
-			} else {
-				expl = fmt.Sprintf("Because %d/%d < %d/%d, trade 1 whole from %s for %d/%d: %d %d/%d becomes %d %d/%d. Subtract the wholes (%d - %d = 0) and fractions (%d/%d - %d/%d = %s).",
-					n1, den, n2, den, g4WholeWord(w1), den, den, w1, n1, den, tradedW, tradedN, den, tradedW, w2, tradedN, den, n2, den, answer)
-			}
-		} else if reduceGCD > 1 {
-			expl = fmt.Sprintf("Because %d/%d < %d/%d, trade 1 whole from %s for %d/%d: %d %d/%d becomes %d %d/%d. Subtract the wholes (%d - %d = %d) and fractions (%d/%d - %d/%d = %d/%d) to get %d %d/%d (simplified: %s).",
-				n1, den, n2, den, g4WholeWord(w1), den, den, w1, n1, den, tradedW, tradedN, den, tradedW, w2, whole, tradedN, den, n2, den, rawRem, den, whole, rawRem, den, answer)
+			expl = fmt.Sprintf("Because %d/%d < %d/%d, trade 1 whole from %s for %d/%d: %d %d/%d becomes %d %d/%d. Subtract the wholes (%d - %d = 0) and fractions (%d/%d - %d/%d = %s).",
+				n1, den, n2, den, g4WholeWord(w1), den, den, w1, n1, den, tradedW, tradedN, den, tradedW, w2, tradedN, den, n2, den, answer)
 		} else {
 			expl = fmt.Sprintf("Because %d/%d < %d/%d, trade 1 whole from %s for %d/%d: %d %d/%d becomes %d %d/%d. Subtract the wholes (%d - %d = %d) and fractions (%d/%d - %d/%d = %d/%d), leaving %s.",
 				n1, den, n2, den, g4WholeWord(w1), den, den, w1, n1, den, tradedW, tradedN, den, tradedW, w2, whole, tradedN, den, n2, den, rawRem, den, answer)
@@ -1554,7 +1492,7 @@ func grade4MixedOpProblem(op string, kp int) generator.Problem {
 		"w2": strconv.Itoa(w2), "n2": strconv.Itoa(n2),
 		"den": strconv.Itoa(den), "op": "-",
 		"whole": strconv.Itoa(whole), "raw_rem": strconv.Itoa(rawRem),
-		"rem": strconv.Itoa(r), "rem_den": strconv.Itoa(d),
+		"rem": strconv.Itoa(rawRem), "rem_den": strconv.Itoa(den),
 		"answer_tex":   answerTex,
 		"needs_borrow": strconv.FormatBool(borrow),
 	}

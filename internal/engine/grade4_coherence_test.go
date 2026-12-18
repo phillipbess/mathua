@@ -2948,3 +2948,181 @@ func TestGrade4ApplyGoalResultsConflictingProbes(t *testing.T) {
 		t.Fatalf("flag-off ApplyGoalResults must preserve upstream behavior, got %+v", pOff)
 	}
 }
+
+func TestGrade4Sprint1FeedbackPartialProductsFractionsAndMoney(t *testing.T) {
+	eng, reg := newGrade4TestEngine(t, true)
+	_, regOff := newGrade4TestEngine(t, false)
+
+	// 1. arith.mult.double: real partial-product steps, tens-only for multiples of 10,
+	//    and targeted misconception diagnosis for 64 x 8.
+	sawNonZeroOnes, sawMultipleOf10 := false, false
+	for i := 0; i < 80; i++ {
+		p, err := reg.GenerateContext("arith.mult.double", generator.GeneratorContext{Difficulty: 0.4, Seed: int64(9100 + i)})
+		if err != nil {
+			t.Fatalf("arith.mult.double gen %d: %v", i, err)
+		}
+		if strings.Contains(p.Explanation, "Split ") && !strings.Contains(p.Explanation, "=") {
+			t.Fatalf("arith.mult.double still served hollow explanation: %q", p.Explanation)
+		}
+		a, _ := strconv.Atoi(p.Facts["a"])
+		b, _ := strconv.Atoi(p.Facts["b"])
+		if a%10 == 0 {
+			sawMultipleOf10 = true
+			if strings.Contains(strings.ToLower(p.Explanation), "tens and ones") {
+				t.Fatalf("multiple-of-10 explanation falsely said tens and ones: a=%d b=%d %q", a, b, p.Explanation)
+			}
+		} else {
+			sawNonZeroOnes = true
+			tensProd := strconv.Itoa((a / 10 * 10) * b)
+			onesProd := strconv.Itoa((a % 10) * b)
+			if !strings.Contains(p.Explanation, tensProd) || !strings.Contains(p.Explanation, onesProd) {
+				t.Fatalf("arith.mult.double missing partial products %s and %s: %q", tensProd, onesProd, p.Explanation)
+			}
+		}
+	}
+	if !sawNonZeroOnes || !sawMultipleOf10 {
+		t.Fatalf("expected both non-zero ones (%v) and multiples of 10 (%v)", sawNonZeroOnes, sawMultipleOf10)
+	}
+	for _, tc := range []struct {
+		ans  string
+		want string
+	}{
+		{"484", "instead of multiplying 4 x 8 = 32"},
+		{"480", "only the tens part"},
+		{"32", "only the ones part"},
+		{"80", "stands for 60 (tens), not 6"},
+	} {
+		res := eng.GradeAnswerForQuestion("arith.mult.double", `\(64 \times 8 = ?\)`, "512", tc.ans)
+		if res.Correct || !strings.Contains(res.Diagnosis, tc.want) {
+			t.Fatalf("arith.mult.double diagnosis for %s: got %q, want %q", tc.ans, res.Diagnosis, tc.want)
+		}
+	}
+	// Tens-trade diagnosis must NOT fire when onesProd < 10 (21 x 3), and MUST catch dropped 8-ten trade (29 x 9 -> 181).
+	if res := eng.GradeAnswerForQuestion("arith.mult.double", `\(21 \times 3 = ?\)`, "63", "53"); res.Correct || strings.Contains(res.Diagnosis, "tens trade") {
+		t.Fatalf("21 x 3 (no tens trade) falsely claimed tens trade: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("arith.mult.double", `\(29 \times 9 = ?\)`, "261", "181"); res.Correct || !strings.Contains(res.Diagnosis, "tens trade") {
+		t.Fatalf("29 x 9 dropped 8-ten trade (181) missed tens-trade diagnosis: %+v", res)
+	}
+
+	// 2. arith.sub.borrow: Grade 4 uses trade vocabulary (zero "lending"/"borrowing"); flag-off preserved.
+	for i := 0; i < 20; i++ {
+		p, err := reg.GenerateContext("arith.sub.borrow", generator.GeneratorContext{Difficulty: 0.4, Seed: int64(9200 + i)})
+		if err != nil {
+			t.Fatalf("arith.sub.borrow gen %d: %v", i, err)
+		}
+		low := strings.ToLower(p.Explanation)
+		if strings.Contains(low, "lending") || strings.Contains(low, "borrow") || !strings.Contains(low, "trade 1 ten") {
+			t.Fatalf("arith.sub.borrow Grade 4 vocabulary mismatch: %q", p.Explanation)
+		}
+	}
+	pSubOff, err := regOff.GenerateContext("arith.sub.borrow", generator.GeneratorContext{Difficulty: 0.4, Seed: 9200})
+	if err != nil || !strings.Contains(strings.ToLower(pSubOff.Explanation), "borrow") {
+		t.Fatalf("flag-off arith.sub.borrow changed unexpectedly: %v %+v", err, pSubOff)
+	}
+
+	// 3. arith.money.change: $2.15 and 2.15 surface coaching directly in Diagnosis (not Feedback alone).
+	qMoney := `An item costs \$17.85 and is paid for with a \$20.00 bill. What is the change in total cents? (enter a whole number of cents)`
+	for _, ans := range []string{"$2.15", "2.15", `\$2.15`} {
+		res := eng.GradeAnswerForQuestion("arith.money.change", qMoney, "215", ans)
+		if res.Correct || !strings.Contains(res.Diagnosis, "right change in dollars") || !strings.Contains(res.Diagnosis, "total cents") {
+			t.Fatalf("arith.money.change diagnosis for %q missing dollar-to-cents note: %+v", ans, res)
+		}
+	}
+
+	// 4. Grade 4 fractions lead with unsimplified denominator form while still accepting simplified equivalents.
+	for _, cid := range []string{"frac.add.same", "frac.sub.same", "frac.mult.whole", "frac.mixed.add", "frac.mixed.sub"} {
+		for i := 0; i < 25; i++ {
+			p, err := reg.GenerateContext(cid, generator.GeneratorContext{Difficulty: 0.5, Seed: int64(9300 + i)})
+			if err != nil {
+				t.Fatalf("%s gen %d: %v", cid, i, err)
+			}
+			low := strings.ToLower(p.Explanation)
+			if strings.Contains(low, "simplified:") || strings.Contains(low, "to simplify") {
+				t.Fatalf("%s Grade 4 explanation still forces simplification: %q", cid, p.Explanation)
+			}
+		}
+	}
+	if res := eng.GradeAnswerForQuestion("frac.mult.whole", `\(8 \times \frac{1}{10} =\) ?`, "8/10", "4/5"); !res.Correct {
+		t.Fatalf("frac.mult.whole must still accept equivalent simplified 4/5 for 8/10: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("frac.mixed.sub", `Subtract the mixed numbers \(5 \frac{5}{10} - 3 \frac{1}{10}\).`, "2 4/10", "2 2/5"); !res.Correct {
+		t.Fatalf("frac.mixed.sub must still accept equivalent simplified 2 2/5 for 2 4/10: %+v", res)
+	}
+}
+
+func TestGrade4Sprint2DecimalConceptualDepth(t *testing.T) {
+	eng, reg := newGrade4TestEngine(t, true)
+	_, regOff := newGrade4TestEngine(t, false)
+
+	// Verify all 6 Grade 4 4.NF.6 representations appear across KP 1, KP 2 and mixed KP 0.
+	seenKinds := map[string]bool{}
+	sawSubOne, sawZeroTenths := false, false
+	for _, kp := range []int{1, 2, 0} {
+		for i := 0; i < 60; i++ {
+			p, err := reg.GenerateContext("arith.dec.intro", generator.GeneratorContext{Difficulty: 0.5, Seed: int64(9400 + kp*100 + i), KPOrdinal: kp})
+			if err != nil {
+				t.Fatalf("arith.dec.intro kp=%d i=%d: %v", kp, i, err)
+			}
+			seenKinds[p.Facts["kind"]] = true
+			if strings.Contains(p.Question, "0.") || strings.HasPrefix(p.Answer, "0.") {
+				sawSubOne = true
+			}
+			if strings.Contains(p.Question, "0.0") || strings.Contains(p.Answer, "0.0") {
+				sawZeroTenths = true
+			}
+		}
+	}
+	for _, wantKind := range []string{"dec_to_frac", "frac_to_dec", "mixed_to_dec", "dec_to_mixed", "number_line_tenths", "number_line_hundredths", "equiv_hundredths", "equiv_tenths"} {
+		if !seenKinds[wantKind] {
+			t.Fatalf("arith.dec.intro missing 4.NF.6 representation kind %q (seen=%v)", wantKind, seenKinds)
+		}
+	}
+	if !sawSubOne || !sawZeroTenths {
+		t.Fatalf("arith.dec.intro must sample <1 decimals (%v) and 0.0x hundredths (%v)", sawSubOne, sawZeroTenths)
+	}
+
+	// Bidirectional grading + misconception diagnosis.
+	if res := eng.GradeAnswerForQuestion("arith.dec.intro", "Write 0.07 as a fraction.", "7/100", "7/100"); !res.Correct {
+		t.Fatalf("expected 7/100 accepted: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("arith.dec.intro", "Write 0.07 as a fraction.", "7/100", "0.07"); res.Correct {
+		t.Fatalf("expected decimal echo 0.07 rejected: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("arith.dec.intro", "Write 0.07 as a fraction.", "7/100", "7/10"); res.Correct || !strings.Contains(res.Diagnosis, "denominator is 100") {
+		t.Fatalf("expected 7/10 for 0.07 diagnosed: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("arith.dec.intro", `Write \(\frac{7}{100}\) as a decimal.`, "0.07", ".07"); !res.Correct {
+		t.Fatalf("expected .07 accepted as 0.07: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("arith.dec.intro", `Write \(\frac{7}{100}\) as a decimal.`, "0.07", "7/100"); res.Correct {
+		t.Fatalf("expected fraction echo 7/100 rejected: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("arith.dec.intro", `Write \(\frac{7}{100}\) as a decimal.`, "0.07", "0.7"); res.Correct || !strings.Contains(res.Diagnosis, "Put a 0 in the tenths place") {
+		t.Fatalf("expected 0.7 for 0.07 diagnosed: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("arith.dec.intro", "How many hundredths equal 0.6? (enter a number)", "60", "6"); res.Correct || !strings.Contains(res.Diagnosis, "60 hundredths") {
+		t.Fatalf("expected 6 for 60 hundredths diagnosed: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("arith.dec.intro", "How many hundredths equal 0.6? (enter a number)", "60", "60 hundredths"); !res.Correct {
+		t.Fatalf("expected '60 hundredths' accepted: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("arith.dec.intro", "How many hundredths equal 0.6? (enter a number)", "60", "60 tenths"); res.Correct {
+		t.Fatalf("mismatched unit '60 tenths' must be rejected for hundredths question: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("arith.dec.intro", "How many tenths equal 0.60? (enter a number)", "6", "6 hundredths"); res.Correct {
+		t.Fatalf("mismatched unit '6 hundredths' must be rejected for tenths question: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("arith.dec.intro", "How many tenths equal 0.60? (enter a number)", "6", "60"); res.Correct || !strings.Contains(res.Diagnosis, "6 tenths") {
+		t.Fatalf("expected 60 for 6 tenths diagnosed: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("arith.dec.intro", "Write 2.07 as a mixed number.", "2 7/100", "2 7/10"); res.Correct || !strings.Contains(res.Diagnosis, "7/100, not 7/10") {
+		t.Fatalf("expected 2 7/10 for 2.07 diagnosed: %+v", res)
+	}
+
+	// Flag-off parity preserved.
+	pOff, err := regOff.GenerateContext("arith.dec.intro", generator.GeneratorContext{Difficulty: 0.5, Seed: 9400})
+	if err != nil || !strings.Contains(pOff.Question, "as a mixed number.") {
+		t.Fatalf("flag-off arith.dec.intro changed unexpectedly: %v %+v", err, pOff)
+	}
+}

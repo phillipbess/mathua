@@ -787,15 +787,16 @@ func (e *Engine) grade4GradeAnswer(conceptID, question, expectedAnswer, userAnsw
 		}
 
 	case "arith.dec.intro":
+		cleaned := g4CleanMath(ans)
 		if ew, en, ed, isMixed := g4ParseMixedNumber(exp); isMixed {
 			expRat := g4MixedRat(ew, en, ed)
-			if uw, un, ud, uMixed := g4ParseMixedNumber(ans); uMixed {
+			if uw, un, ud, uMixed := g4ParseMixedNumber(cleaned); uMixed {
 				if g4MixedRat(uw, un, ud).Cmp(expRat) == 0 {
 					return grader.Result{Correct: true, Score: 1}, true
 				}
 				return grader.Result{Correct: false, Score: 0, Feedback: "Check the whole part and the fraction part over 10 or 100."}, true
 			}
-			if uRat, ok := g4ParseRat(ans); ok && uRat.Cmp(expRat) == 0 {
+			if uRat, ok := g4ParseRat(cleaned); ok && uRat.Cmp(expRat) == 0 {
 				return grader.Result{
 					Correct:  false,
 					Score:    0,
@@ -804,6 +805,78 @@ func (e *Engine) grade4GradeAnswer(conceptID, question, expectedAnswer, userAnsw
 			}
 			return grader.Result{Correct: false, Score: 0, Feedback: "Keep the whole number and write the tenths or hundredths as a fraction."}, true
 		}
+		if eNum, eDen, isFrac := g4ParseSimpleFraction(exp); isFrac {
+			expRat := big.NewRat(eNum, eDen)
+			if uNum, uDen, uFrac := g4ParseSimpleFraction(cleaned); uFrac {
+				if big.NewRat(uNum, uDen).Cmp(expRat) == 0 {
+					return grader.Result{Correct: true, Score: 1}, true
+				}
+				return grader.Result{Correct: false, Score: 0, Feedback: "Check the numerator and denominator (use 10 for tenths and 100 for hundredths)."}, true
+			}
+			if uRat, ok := g4ParseRat(cleaned); ok && uRat.Cmp(expRat) == 0 {
+				return grader.Result{
+					Correct:  false,
+					Score:    0,
+					Feedback: "That has the same value, yet it is not written as a fraction. Write the decimal part over 10 or 100.",
+				}, true
+			}
+			return grader.Result{Correct: false, Score: 0, Feedback: "Write the decimal as a fraction over 10 or 100."}, true
+		}
+		if strings.Contains(exp, ".") {
+			expRat, expOK := g4ParseRat(exp)
+			if !expOK {
+				return grader.Result{}, false
+			}
+			if strings.Contains(cleaned, "/") {
+				return grader.Result{Correct: false, Score: 0, Feedback: "Write this value as a decimal using a decimal point (for example, 0.07 or 2.3)."}, true
+			}
+			if g4MixedOpRe.MatchString(cleaned) {
+				return grader.Result{Correct: false, Score: 0, Feedback: "Write one single decimal number."}, true
+			}
+			decAns := cleaned
+			if strings.HasPrefix(decAns, ".") {
+				decAns = "0" + decAns
+			}
+			if uRat, ok := g4ParseRat(decAns); ok && !strings.Contains(decAns, "/") {
+				if uRat.Cmp(expRat) == 0 {
+					return grader.Result{Correct: true, Score: 1}, true
+				}
+				return grader.Result{Correct: false, Score: 0, Feedback: "Check each place value: the first place after the decimal point is tenths and the second is hundredths."}, true
+			}
+			return grader.Result{Correct: false, Score: 0, Feedback: "Write your answer as a decimal number."}, true
+		}
+		// Whole-number place-value equivalence prompts ("How many hundredths equal 0.6?").
+		lowQ := strings.ToLower(question)
+		lowUnit := strings.ToLower(cleaned)
+		wantHundredths := strings.Contains(lowQ, "how many hundredths")
+		wantTenths := strings.Contains(lowQ, "how many tenths")
+		for _, suf := range []string{"hundredths", "hundredth"} {
+			if strings.HasSuffix(lowUnit, suf) {
+				if wantTenths {
+					return grader.Result{Correct: false, Score: 0, Feedback: "The question asks for tenths, not hundredths."}, true
+				}
+				if wantHundredths {
+					cleaned = strings.TrimSpace(cleaned[:len(cleaned)-len(suf)])
+				}
+				break
+			}
+		}
+		lowUnit = strings.ToLower(cleaned)
+		for _, suf := range []string{"tenths", "tenth"} {
+			if strings.HasSuffix(lowUnit, suf) {
+				if wantHundredths {
+					return grader.Result{Correct: false, Score: 0, Feedback: "The question asks for hundredths, not tenths."}, true
+				}
+				if wantTenths {
+					cleaned = strings.TrimSpace(cleaned[:len(cleaned)-len(suf)])
+				}
+				break
+			}
+		}
+		if cleaned != "" && cleaned != ans {
+			return e.gr.Grade(grader.GradingNumeric, exp, cleaned), true
+		}
+		return grader.Result{}, false
 
 	case "arith.dec.add":
 		cleaned := g4CleanMath(ans)
@@ -1029,7 +1102,7 @@ func (e *Engine) grade4GradeAnswer(conceptID, question, expectedAnswer, userAnsw
 			if !hasCentsSuffix && strings.Contains(dolStr, ".") {
 				if v, err := strconv.ParseFloat(dolStr, 64); err == nil {
 					if expInt, errE := strconv.Atoi(exp); errE == nil && math.Abs(v*100-float64(expInt)) < 1e-6 {
-						return grader.Result{Correct: false, Score: 0, Feedback: "That is the right change in dollars — convert dollars and cents to total cents (100 cents = $1.00)."}, true
+						return grader.Result{Correct: false, Score: 0, Feedback: "That is the right change in dollars. Convert dollars and cents to total cents (100 cents = $1.00)."}, true
 					}
 				}
 			}
@@ -3281,9 +3354,138 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 			return "Check all three quadrilateral properties (parallel pairs, equal side lengths and 90-degree corners). Rotating a figure never changes its shape name."
 		}
 
+	case "arith.dec.intro":
+		cleaned := g4CleanMath(trimmedAns)
+		pluralUnit := func(n int, sing, plur string) string {
+			if n == 1 {
+				return fmt.Sprintf("1 %s", sing)
+			}
+			return fmt.Sprintf("%d %s", n, plur)
+		}
+		if strings.Contains(expected, ".") && !strings.Contains(cleaned, "/") {
+			if expVal, errE := strconv.ParseFloat(strings.TrimSpace(expected), 64); errE == nil {
+				if subVal, errS := strconv.ParseFloat(cleaned, 64); errS == nil {
+					// Catch 0.7 for 0.07 (or 2.7 for 2.07) placeholder-zero error.
+					expWhole := int(math.Floor(expVal + 1e-9))
+					expCents := int(math.Round((expVal - float64(expWhole)) * 100))
+					subWhole := int(math.Floor(subVal + 1e-9))
+					subCents := int(math.Round((subVal - float64(subWhole)) * 100))
+					if expWhole == subWhole && expCents > 0 && expCents < 10 && subCents == expCents*10 {
+						return fmt.Sprintf("%s has %s (%s), not %s. Put a 0 in the tenths place: %s.", cleaned, pluralUnit(expCents, "tenth", "tenths"), pluralUnit(expCents*10, "hundredth", "hundredths"), pluralUnit(expCents, "hundredth", "hundredths"), expected)
+					}
+					if expWhole == subWhole && expCents >= 10 && expCents%10 == 0 && subCents == expCents/10 {
+						return fmt.Sprintf("%s has %s, not %s (%s). Put %d in the tenths place: %s.", cleaned, pluralUnit(subCents, "hundredth", "hundredths"), pluralUnit(expCents/10, "tenth", "tenths"), pluralUnit(expCents, "hundredth", "hundredths"), expCents/10, expected)
+					}
+				}
+			}
+		}
+		if ew, en, ed, eMixed := g4ParseMixedNumber(expected); eMixed {
+			if uw, un, ud, uMixed := g4ParseMixedNumber(cleaned); uMixed && ew == uw && un == en {
+				if ed == 100 && ud == 10 && en < 10 {
+					return fmt.Sprintf("%d.0%d has 0 tenths and %s, so the fraction part is %d/100, not %d/10.", ew, en, pluralUnit(int(en), "hundredth", "hundredths"), en, en)
+				}
+				if ed == 10 && ud == 100 {
+					return fmt.Sprintf("%d.%d has %d in the tenths place, so the fraction part is %d/10, not %d/100.", ew, en, en, en, en)
+				}
+			}
+		}
+		if eNum, eDen, eFrac := g4ParseSimpleFraction(expected); eFrac {
+			if uNum, uDen, uFrac := g4ParseSimpleFraction(cleaned); uFrac {
+				if eDen == 100 && uDen == 10 && uNum == eNum && eNum < 10 {
+					return fmt.Sprintf("0.0%d has 0 tenths and %s, so the denominator is 100 (%d/100), not 10.", eNum, pluralUnit(int(eNum), "hundredth", "hundredths"), eNum)
+				}
+				if eDen == 10 && uDen == 100 && uNum == eNum {
+					return fmt.Sprintf("0.%d has %d in the tenths place, so the denominator is 10 (%d/10), not 100.", eNum, eNum, eNum)
+				}
+			}
+		}
+		if strings.Contains(question, "How many hundredths equal 0.") {
+			numPart := strings.TrimSpace(strings.TrimSuffix(strings.TrimSuffix(strings.ToLower(cleaned), "hundredths"), "hundredth"))
+			if sub, err := strconv.Atoi(numPart); err == nil {
+				if exp, errE := strconv.Atoi(strings.TrimSpace(expected)); errE == nil && exp == sub*10 {
+					return fmt.Sprintf("0.%d is %s, and each tenth holds 10 hundredths, so %s equal %d hundredths.", sub, pluralUnit(sub, "tenth", "tenths"), pluralUnit(sub, "tenth", "tenths"), exp)
+				}
+			}
+		}
+		if strings.Contains(question, "How many tenths equal 0.") {
+			numPart := strings.TrimSpace(strings.TrimSuffix(strings.TrimSuffix(strings.ToLower(cleaned), "tenths"), "tenth"))
+			if sub, err := strconv.Atoi(numPart); err == nil {
+				if exp, errE := strconv.Atoi(strings.TrimSpace(expected)); errE == nil && sub == exp*10 {
+					return fmt.Sprintf("0.%d0 is %d hundredths, and every 10 hundredths make 1 tenth, so %d hundredths equal %s.", exp, sub, sub, pluralUnit(exp, "tenth", "tenths"))
+				}
+			}
+		}
+		return ""
+
+	case "arith.mult.double":
+		if m := g4MultPairRe.FindStringSubmatch(question); m != nil {
+			a, errA := strconv.Atoi(m[1])
+			b, errB := strconv.Atoi(m[2])
+			sub, errS := strconv.Atoi(strings.TrimSpace(g4CleanMath(trimmedAns)))
+			if errA == nil && errB == nil && errS == nil && a >= 10 && a <= 99 && b >= 2 && b <= 9 {
+				tens := (a / 10) * 10
+				ones := a % 10
+				tensProd := tens * b
+				onesProd := ones * b
+				total := a * b
+				if ones > 0 {
+					if sub == tensProd+ones {
+						return fmt.Sprintf("You multiplied the tens (%d x %d = %d), then added %d instead of multiplying %d x %d = %d.", tens, b, tensProd, ones, ones, b, onesProd)
+					}
+					if sub == tensProd {
+						return fmt.Sprintf("%d is only the tens part (%d x %d). Remember to add the ones part (%d x %d = %d).", sub, tens, b, ones, b, onesProd)
+					}
+					if sub == onesProd {
+						return fmt.Sprintf("%d is only the ones part (%d x %d). Remember to add the tens part (%d x %d = %d).", sub, ones, b, tens, b, tensProd)
+					}
+					if sub == (a/10)*b+onesProd {
+						return fmt.Sprintf("The %d in %d stands for %d (tens), not %d. Multiply %d x %d = %d, then add %d x %d = %d.", a/10, a, tens, a/10, tens, b, tensProd, ones, b, onesProd)
+					}
+					diff := sub - total
+					if diff < 0 {
+						diff = -diff
+					}
+					if onesProd >= 10 && (sub == tensProd+(onesProd%10) || (diff > 0 && diff%10 == 0 && diff <= (onesProd/10)*10)) {
+						return fmt.Sprintf("Check the tens trade when adding the two parts: %d + %d = %d.", tensProd, onesProd, total)
+					}
+					return fmt.Sprintf("Break %d into %d + %d, multiply each part by %d (%d x %d = %d and %d x %d = %d), then add the two parts.", a, tens, ones, b, tens, b, tensProd, ones, b, onesProd)
+				}
+				tensWord := fmt.Sprintf("%d tens", a/10)
+				if a/10 == 1 {
+					tensWord = "1 ten"
+				}
+				return fmt.Sprintf("%d is %s, so multiply %d x %d = %d tens (%d).", a, tensWord, a/10, b, (a/10)*b, total)
+			}
+		}
+		return ""
+
 	case "arith.money.change":
 		if g4ChoiceBlockRe.MatchString(question) {
 			return ""
+		}
+		rawTrim := strings.TrimSpace(trimmedAns)
+		hasDollarPrefix := strings.HasPrefix(rawTrim, `\$`) || (strings.HasPrefix(rawTrim, "$") && !strings.HasSuffix(rawTrim, "$"))
+		if hasDollarPrefix || strings.Contains(rawTrim, ".") {
+			dolStr := strings.TrimSpace(strings.TrimPrefix(strings.TrimPrefix(rawTrim, `\$`), "$"))
+			lowDol := strings.ToLower(dolStr)
+			hasCentsSuffix := false
+			for _, suf := range []string{"dollars", "dollar", "cents", "cent", "¢"} {
+				if strings.HasSuffix(lowDol, suf) {
+					if suf == "cents" || suf == "cent" || suf == "¢" {
+						hasCentsSuffix = true
+					}
+					dolStr = strings.TrimSpace(dolStr[:len(dolStr)-len(suf)])
+					break
+				}
+			}
+			if !hasCentsSuffix && strings.Contains(dolStr, ".") {
+				if v, err := strconv.ParseFloat(dolStr, 64); err == nil {
+					if expInt, errE := strconv.Atoi(strings.TrimSpace(expected)); errE == nil && math.Abs(v*100-float64(expInt)) < 1e-6 {
+						return "That is the right change in dollars. Convert dollars and cents to total cents (100 cents = $1.00)."
+					}
+				}
+			}
+			return "Write the change as a whole number of cents without a dollar sign (100 cents = $1.00)."
 		}
 		cleanCents := strings.TrimSpace(strings.TrimSuffix(strings.TrimSuffix(strings.TrimSuffix(strings.ToLower(trimmedAns), "cents"), "cent"), "¢"))
 		sub, err := strconv.Atoi(strings.TrimSpace(cleanCents))
@@ -3295,7 +3497,7 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 				bill, _ := strconv.Atoi(m[3])
 				priceCents := pDol*100 + pCen
 				if sub == exp+100 {
-					return fmt.Sprintf("%d cents is $1.00 too high — counting up from $%d.%02d to $%d.00 already used one of the dollars from the $%d.00 bill.", sub, pDol, pCen, pDol+1, bill)
+					return fmt.Sprintf("%d cents is $1.00 too high: counting up from $%d.%02d to $%d.00 already used one of the dollars from the $%d.00 bill.", sub, pDol, pCen, pDol+1, bill)
 				}
 				if sub == bill*100+priceCents {
 					return fmt.Sprintf("%d adds the price and the bill together. Count up from $%d.%02d to $%d.00 to find the change.", sub, pDol, pCen, bill)

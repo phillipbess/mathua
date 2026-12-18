@@ -2413,3 +2413,45 @@ func TestGrade4HonestCompletionCopy(t *testing.T) {
 		t.Fatalf("st8 detail failed 4-skill truncation check: %q", rec8.Detail)
 	}
 }
+
+func TestGrade4LanternLessonKPFallbackAvoidsAdultTextbook(t *testing.T) {
+	spec, ok := grade4LessonSpecFor("arith.mult.double")
+	if !ok || len(spec.KPs) == 0 {
+		t.Fatalf("grade4LessonSpecFor(arith.mult.double) missing Grade 4 fallback spec")
+	}
+	kp := spec.KPs[0]
+	if !strings.Contains(kp.WorkedExample, "6 \\times 23") || !strings.Contains(kp.WorkedExample, "120") || !strings.Contains(kp.WorkedExample, "18") {
+		t.Fatalf("arith.mult.double KP fallback missing partial-product worked example: %q", kp.WorkedExample)
+	}
+	if strings.Contains(strings.ToLower(kp.WorkedExample), "parentheses") || strings.Contains(strings.ToLower(kp.WorkedExample), "blue counters") {
+		t.Fatalf("arith.mult.double KP fallback leaked adult OpenStax prose: %q", kp.WorkedExample)
+	}
+	// Preserve 73 reviewed lessons + 1 Lantern = 74 approved topics invariant.
+	if len(grade4ReviewedLessons) != 73 {
+		t.Fatalf("grade4ReviewedLessons len = %d, want 73", len(grade4ReviewedLessons))
+	}
+	// Grade 4 fraction lessons must not teach unintroduced "Simplify the result" steps.
+	for _, cid := range []string{"frac.add.same", "frac.sub.same"} {
+		for _, sub := range grade4ReviewedLessons[cid].KPs {
+			for _, g := range sub.Subgoals {
+				if strings.Contains(strings.ToLower(g), "simplify") {
+					t.Fatalf("%s subgoal still teaches unintroduced simplification: %q", cid, g)
+				}
+			}
+		}
+	}
+	// Live HTTP check on GET /api/lessons/arith.mult.double/kp (flag-on serves Grade 4 spec, flag-off untouched).
+	hOn, _ := durableFixture(t, true)
+	recOn := httptest.NewRecorder()
+	hOn.mux.ServeHTTP(recOn, httptest.NewRequest(http.MethodGet, "/api/lessons/arith.mult.double/kp", nil))
+	if recOn.Code != http.StatusOK || !strings.Contains(recOn.Body.String(), "partial products") || strings.Contains(strings.ToLower(recOn.Body.String()), "blue counters") {
+		t.Fatalf("flag-on /api/lessons/arith.mult.double/kp failed: code=%d body=%s", recOn.Code, recOn.Body.String())
+	}
+	hOff, _ := durableFixture(t, false)
+	hOff.app.grade4 = false
+	recOff := httptest.NewRecorder()
+	hOff.mux.ServeHTTP(recOff, httptest.NewRequest(http.MethodGet, "/api/lessons/arith.mult.double/kp", nil))
+	if strings.Contains(recOff.Body.String(), "Multiply a 2-digit number by a 1-digit number using partial products") || (recOff.Code != http.StatusOK && recOff.Code != http.StatusServiceUnavailable) {
+		t.Fatalf("flag-off /api/lessons/arith.mult.double/kp leaked Grade 4 fallback: code=%d body=%s", recOff.Code, recOff.Body.String())
+	}
+}

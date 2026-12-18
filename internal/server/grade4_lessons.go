@@ -1073,9 +1073,8 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 				Subgoals: []string{
 					"Add the numerators to count the total parts",
 					"Keep the same denominator because the part size did not change",
-					"Simplify the result if top and bottom share a common factor",
 				},
-				WorkedExample: "Look at the 8-part bar in the diagram: $\\frac{5}{16}$ is LESS than half even though $2$ eighths $+ 3$ eighths is over half! Adding the denominators shrank every piece from eighths into tiny sixteenths.\n\nJust like $2$ apples $+ 3$ apples $= 5$ apples, $2$ eighths $+ 3$ eighths $= 5$ eighths:\n\n$$\\frac{2}{8} + \\frac{3}{8} = \\frac{2 + 3}{8} = \\frac{5}{8}$$\n\nKeep the denominator **$8$** when you add. For example, $\\frac{2}{8} + \\frac{4}{8} = \\frac{6}{8} = \\frac{3}{4}$ after dividing top and bottom by $2$.",
+				WorkedExample: "Look at the 8-part bar in the diagram: $\\frac{5}{16}$ is LESS than half even though $2$ eighths $+ 3$ eighths is over half! Adding the denominators shrank every piece from eighths into tiny sixteenths.\n\nJust like $2$ apples $+ 3$ apples $= 5$ apples, $2$ eighths $+ 3$ eighths $= 5$ eighths:\n\n$$\\frac{2}{8} + \\frac{3}{8} = \\frac{2 + 3}{8} = \\frac{5}{8}$$\n\nKeep the denominator **$8$** when you add. For example, $\\frac{2}{8} + \\frac{4}{8} = \\frac{6}{8}$ (which is also equivalent to $\\frac{3}{4}$).",
 				Assets:        []lessons.Asset{},
 			},
 			{
@@ -1097,7 +1096,7 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 					"Decide whether the story combines two parts or asks for a missing part to reach a total",
 					"Add or find the missing numerator while keeping the denominator unchanged",
 				},
-				WorkedExample: "Read whether the story joins two parts or fills the gap to a total:\n1. **Combine two parts:** Walking $\\frac{2}{8}$ mile before lunch and $\\frac{3}{8}$ mile after lunch gives $\\frac{2}{8} + \\frac{3}{8} = \\mathbf{\\frac{5}{8}}$ mile in all.\n2. **Reach a target (missing part):** On a $\\frac{7}{8}$-mile trail after walking $\\frac{3}{8}$ mile, the remaining gap is $\\frac{7}{8} - \\frac{3}{8} = \\frac{4}{8} = \\mathbf{\\frac{1}{2}}$ mile (check: $\\frac{3}{8} + \\frac{4}{8} = \\frac{7}{8}$!).",
+				WorkedExample: "Read whether the story joins two parts or fills the gap to a total:\n1. **Combine two parts:** Walking $\\frac{2}{8}$ mile before lunch and $\\frac{3}{8}$ mile after lunch gives $\\frac{2}{8} + \\frac{3}{8} = \\mathbf{\\frac{5}{8}}$ mile in all.\n2. **Reach a target (missing part):** On a $\\frac{7}{8}$-mile trail after walking $\\frac{3}{8}$ mile, the remaining gap is $\\frac{7}{8} - \\frac{3}{8} = \\mathbf{\\frac{4}{8}}$ mile (also equivalent to $\\frac{1}{2}$ mile; check: $\\frac{3}{8} + \\frac{4}{8} = \\frac{7}{8}$!).",
 				Assets:        []lessons.Asset{},
 			},
 		},
@@ -1114,9 +1113,9 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 				ThinkPrompt: "A lantern tank starts 7/8 full and burns 3/8 of a tank. If someone subtracts denominators too (8 − 8 = 0), they get 4/0. Why must the 8 stay untouched?",
 				Subgoals: []string{
 					"Subtract the numerators while keeping the denominator the same",
-					"Simplify the fraction when numerator and denominator share a common factor",
+					"Check that the answer makes sense on the same-size equal parts",
 				},
-				WorkedExample: "Look at the 8-part bar in the diagram: the denominator $8$ names the **unit size** (eighths), not how many pieces remain. Crossing out $3$ eighths from $7$ eighths leaves $4$ eighths:\n\n$$\\frac{7}{8} - \\frac{3}{8} = \\frac{4}{8} = \\frac{1}{2}$$\n\nDividing top and bottom by $4$ shows $\\frac{4}{8}$ is exactly half the tank.",
+				WorkedExample: "Look at the 8-part bar in the diagram: the denominator $8$ names the **unit size** (eighths), not how many pieces remain. Crossing out $3$ eighths from $7$ eighths leaves $4$ eighths:\n\n$$\\frac{7}{8} - \\frac{3}{8} = \\frac{4}{8}$$\n\nYou can leave the answer as $\\frac{4}{8}$ (or note it is equivalent to $\\frac{1}{2}$ of the tank).",
 				Assets:        []lessons.Asset{},
 			},
 			{
@@ -1125,9 +1124,9 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 				ThinkPrompt: "Ribbon A is 3/8 yard long and Ribbon B is 7/8 yard long. Which ribbon is longer, and how do you find how much longer it is?",
 				Subgoals: []string{
 					"Identify the starting or larger fraction before subtracting",
-					"Subtract the numerators, keep the denominator and simplify when possible",
+					"Subtract the numerators and keep the denominator the same",
 				},
-				WorkedExample: "Both take-away and comparison stories use subtraction on the same whole:\n1. **Take away:** Starting with $\\frac{7}{8}$ tank and burning $\\frac{3}{8}$ tank leaves $\\frac{7}{8} - \\frac{3}{8} = \\frac{4}{8} = \\mathbf{\\frac{1}{2}}$ tank.\n2. **Compare two lengths:** Between $\\frac{3}{8}$ yard and $\\frac{7}{8}$ yard, put the **larger** fraction first: $\\frac{7}{8} - \\frac{3}{8} = \\frac{4}{8} = \\mathbf{\\frac{1}{2}}$ yard longer.",
+				WorkedExample: "Both take-away and comparison stories use subtraction on the same whole:\n1. **Take away:** Starting with $\\frac{7}{8}$ tank and burning $\\frac{3}{8}$ tank leaves $\\frac{7}{8} - \\frac{3}{8} = \\mathbf{\\frac{4}{8}}$ tank (also equivalent to $\\frac{1}{2}$).\n2. **Compare two lengths:** Between $\\frac{3}{8}$ yard and $\\frac{7}{8}$ yard, put the **larger** fraction first: $\\frac{7}{8} - \\frac{3}{8} = \\mathbf{\\frac{4}{8}}$ yard longer.",
 				Assets:        []lessons.Asset{},
 			},
 		},
@@ -1270,15 +1269,26 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 		DiagramMaxHeight: 360,
 		KPs: []grade4LessonKP{
 			{
-				Label:   "Connect tenths and hundredths decimals to fractions",
-				Section: "Connect tenths and hundredths decimals to fractions",
+				Label:   "Connect decimals and fractions in both directions",
+				Section: "Connect decimals and fractions in both directions",
 				Subgoals: []string{
-					"Read the first place after the decimal point as tenths (1/10)",
-					"Read the second place after the decimal point as hundredths (1/100)",
-					"Rewrite a decimal such as 2.3 as the mixed number 2 3/10",
+					"Read the first place after the decimal point as tenths (1/10) and the second as hundredths (1/100)",
+					"Convert both ways between decimals (such as 0.07 or 2.3) and fractions or mixed numbers (7/100 or 2 3/10)",
+					"Keep placeholder zeros so 7/100 becomes 0.07 rather than 0.7",
 				},
-				ThinkPrompt:   "Compare 1.4 and 1.04 before reading the steps. Why does the single zero between the decimal point and 4 change the fraction denominator?",
-				WorkedExample: "A rain gauge at the pier reads **$2.3$** inches. Is the dot just separating $2$ and $3$, or does it change what $3$ is worth?\n\nIt changes everything! Each place to the right of the decimal point divides the unit by $10$:\n- **$0.1 = \\frac{1}{10}$** (one tenth; $10$ tenths make $1$ whole).\n- **$0.01 = \\frac{1}{100}$** (one hundredth; $100$ hundredths make $1$ whole).\n\nTo write a decimal as a mixed number, keep the whole number and write the decimal part over $10$ or $100$:\n- **$2.3 = 2\\frac{3}{10}$** (typed `2 3/10`).\n- **$2.37 = 2\\frac{37}{100}$** (typed `2 37/100`) and **$2.07 = 2\\frac{7}{100}$** (typed `2 7/100`).",
+				ThinkPrompt:   "Compare 0.4 and 0.04 before reading the steps. Why does the single zero between the decimal point and 4 change the fraction denominator?",
+				WorkedExample: "A rain gauge at the pier reads **$2.3$** inches. Each place to the right of the decimal point splits the unit into $10$ smaller equal parts:\n- **$0.1 = \\frac{1}{10}$** (one tenth) and **$0.01 = \\frac{1}{100}$** (one hundredth).\n- **Decimal to fraction or mixed number:** $0.43 = \\frac{43}{100}$, $0.07 = \\frac{7}{100}$, $2.3 = 2\\frac{3}{10}$ and $2.37 = 2\\frac{37}{100}$.\n- **Fraction or mixed number to decimal:** $\\frac{7}{100} = 0.07$ ($0$ tenths and $7$ hundredths), $\\frac{3}{10} = 0.3$ and $2\\frac{7}{100} = 2.07$.",
+				Assets:        []lessons.Asset{},
+			},
+			{
+				Label:   "Locate decimals on a number line and rename tenths as hundredths",
+				Section: "Locate decimals on a number line and rename tenths as hundredths",
+				Subgoals: []string{
+					"Find a decimal on a number line divided into 10 equal tenths or 10 equal hundredths steps",
+					"Explain why 0.6 equals 0.60 because 6 tenths equal 60 hundredths",
+				},
+				ThinkPrompt:   "On a number line zoomed in between 0.6 and 0.7 with 10 equal steps, what decimal sits halfway at step 5?",
+				WorkedExample: "Zooming in on a number line shows how tenths and hundredths fit together:\n- Between $0$ and $1$, $10$ equal steps mark tenths: step $7$ is **$0.7$** ($\\frac{7}{10}$).\n- Between $0.6$ ($0.60$) and $0.7$ ($0.70$), $10$ equal steps mark hundredths: step $5$ past $0.6$ is **$0.65$**.\n- Because each tenth holds $10$ hundredths, **$0.6 = \\frac{6}{10} = \\frac{60}{100} = 0.60$** ($60$ hundredths).",
 				Assets:        []lessons.Asset{},
 			},
 		},
@@ -2473,7 +2483,30 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 	},
 }
 
+var grade4LanternFallbackLesson = grade4LessonSpec{
+	ConceptID:        "arith.mult.double",
+	Diagram:          "/diagrams/arithmetic/mult-area-model-nightfall.svg",
+	DiagramAlt:       "An area model splitting a two-digit number into tens and ones so each part is multiplied by the one-digit factor and added together.",
+	DiagramMaxHeight: 350,
+	KPs: []grade4LessonKP{
+		{
+			Label:       "Multiply a 2-digit number by a 1-digit number using partial products",
+			Section:     "Multiply a 2-digit number by a 1-digit number using partial products",
+			ThinkPrompt: "To find 6 × 23, someone splits 23 into 20 + 3, finds 6 × 20 = 120 and then adds 3 to get 123. What part did they forget to multiply by 6?",
+			Subgoals: []string{
+				"Break the two-digit number into its tens and ones",
+				"Multiply BOTH the tens part and the ones part by the one-digit number, then add the two partial products",
+			},
+			WorkedExample: "For **$6 \\times 23$**, break $23$ into **$20 + 3$** and multiply **each** part by $6$:\n- Tens part: $6 \\times 20 = 120$ ($12$ tens, not $12$ ones!)\n- Ones part: $6 \\times 3 = 18$\n- Add the two parts: $120 + 18 = \\mathbf{138}$.\n\nWhen the ones digit is $0$ (like $50 \\times 6$), multiply the tens directly: $5\\text{ tens} \\times 6 = 30\\text{ tens} = 300$.",
+			Assets:        []lessons.Asset{},
+		},
+	},
+}
+
 func grade4LessonSpecFor(conceptID string) (grade4LessonSpec, bool) {
+	if conceptID == "arith.mult.double" {
+		return grade4LanternFallbackLesson, true
+	}
 	spec, ok := grade4ReviewedLessons[conceptID]
 	return spec, ok
 }
