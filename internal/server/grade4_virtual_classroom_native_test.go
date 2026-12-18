@@ -28,7 +28,7 @@ var (
 	vcNativeMissSub     = regexp.MustCompile(`(\d+)\s*(?:−|-|minus)\s*(?:__+|\?|_|\ba number\b)\s*(?:=|equals)\s*(\d+)`)
 	vcNativeDigitsRe    = regexp.MustCompile(`\b\d+\b`)
 	vcNativePlaceVal    = regexp.MustCompile(`digit\s+(\d+)\s+in\s+(\d+)|in\s+(?:the\s+number\s+)?(\d+),?\s+what\s+is\s+the\s+value\s+of\s+(?:the\s+digit\s+)?(\d+)`)
-	vcNativeRoundRe     = regexp.MustCompile(`round\s+(\d+)\s+to\s+the\s+nearest\s+(ten|hundred|thousand|10|100|1000)`)
+	vcNativeRoundRe     = regexp.MustCompile(`round\s+(\d+)\s+to\s+the\s+nearest\s+(100000|10000|1000|100|10|thousand|hundred|ten)`)
 	vcNativeEstTwoRe    = regexp.MustCompile(`round\s+each\s+number\s+to\s+the\s+nearest\s+(ten|hundred|thousand|10|100|1000).*?(\d+)\s*(\+|-|−|×|x)\s*(\d+)`)
 	vcNativeTradeCnt    = regexp.MustCompile(`how\s+many\s+(?:times|trades|regroupings|columns).*?(\d+)\s*\+\s*(\d+)|(\d+)\s*\+\s*(\d+).*?how\s+many\s+(?:times|trades|regroupings|columns)`)
 	vcNativeShareRe     = regexp.MustCompile(`(\d+)\s+\w+\s+(?:shared|split|divided|placed|packed)\s+equally\s+(?:among|into|between)\s+(\d+)`)
@@ -353,6 +353,10 @@ func vcPureSolve(conceptID, rawQuestion string) (string, bool) {
 				unit = 100
 			case "thousand", "1000":
 				unit = 1000
+			case "10000":
+				unit = 10000
+			case "100000":
+				unit = 100000
 			}
 			return strconv.Itoa(int(math.Floor(float64(n)/float64(unit)+0.5)) * unit), true
 		}

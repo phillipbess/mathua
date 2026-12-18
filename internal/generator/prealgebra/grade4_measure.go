@@ -24,8 +24,8 @@ import (
 //	add ("altogether") vs. subtract ("longer / heavier / more") and randomized order.
 func grade4MeasureConvert(kp int) generator.Problem {
 	mode := kp
-	if mode < 1 || mode > 3 {
-		mode = 1 + rand.Intn(3)
+	if mode < 1 || mode > 4 {
+		mode = 1 + rand.Intn(4)
 	}
 
 	type unitPair struct {
@@ -189,6 +189,54 @@ func grade4MeasureConvert(kp int) generator.Problem {
 				"kind": "cust_time_mixed", "big": strconv.Itoa(n), "extra": strconv.Itoa(extra),
 				"factor": strconv.Itoa(u.factor), "from": u.bigShort, "to": u.smallShort,
 				"answer": strconv.Itoa(ans),
+			},
+		}
+
+	case 4:
+		// KP 4 (4.MD.1): Measurement conversion tables across metric, customary and time.
+		// Mixes forward lookup (60%: N big = ? small) and reverse lookup (40%: ? big = M small).
+		allUnits := append(append([]unitPair{}, metricUnits...), custTimeUnits...)
+		u := allUnits[rand.Intn(len(allUnits))]
+		anchors := [][3]int{{1, 2, 3}, {2, 4, 6}, {1, 3, 5}}
+		rowSet := anchors[rand.Intn(len(anchors))]
+		var target int
+		for {
+			target = 4 + rand.Intn(6) // 4..9
+			if target == rowSet[0] || target == rowSet[1] || target == rowSet[2] {
+				continue
+			}
+			if u.bigShort == "ft" && (target == 5 || target == 6) {
+				continue // worked examples (5 ft = 60 in and 6 ft = 72 in)
+			}
+			break
+		}
+		targetSmall := target * u.factor
+		tbl := fmt.Sprintf("%d %s = %d %s | %d %s = %d %s | %d %s = %d %s",
+			rowSet[0], u.bigShort, rowSet[0]*u.factor, u.smallShort,
+			rowSet[1], u.bigShort, rowSet[1]*u.factor, u.smallShort,
+			rowSet[2], u.bigShort, rowSet[2]*u.factor, u.smallShort)
+		if rand.Intn(10) < 6 {
+			q := fmt.Sprintf("Complete this conversion table for %s and %s: %s | %d %s = ? %s. What number replaces ? (enter a number)",
+				u.bigLabel, u.smallLabel, tbl, target, u.bigShort, u.smallShort)
+			expl := fmt.Sprintf("Each 1 %s equals %d %s in the table, so %d %s = %d x %d = %d %s.",
+				u.bigShort, u.factor, u.smallLabel, target, u.bigShort, target, u.factor, targetSmall, u.smallShort)
+			return generator.Problem{
+				Question: q, Answer: strconv.Itoa(targetSmall), Explanation: expl, KPOrdinal: mode,
+				Facts: map[string]string{
+					"kind": "table_forward", "big": strconv.Itoa(target), "factor": strconv.Itoa(u.factor),
+					"from": u.bigShort, "to": u.smallShort, "answer": strconv.Itoa(targetSmall),
+				},
+			}
+		}
+		q := fmt.Sprintf("Complete this conversion table for %s and %s: %s | ? %s = %d %s. What number replaces ? (enter a number)",
+			u.bigLabel, u.smallLabel, tbl, u.bigShort, targetSmall, u.smallShort)
+		expl := fmt.Sprintf("Each 1 %s equals %d %s in the table, so divide %d by %d: %d / %d = %d %s.",
+			u.bigShort, u.factor, u.smallLabel, targetSmall, u.factor, targetSmall, u.factor, target, u.bigShort)
+		return generator.Problem{
+			Question: q, Answer: strconv.Itoa(target), Explanation: expl, KPOrdinal: mode,
+			Facts: map[string]string{
+				"kind": "table_reverse", "big": strconv.Itoa(target), "factor": strconv.Itoa(u.factor),
+				"from": u.bigShort, "to": u.smallShort, "answer": strconv.Itoa(target),
 			},
 		}
 

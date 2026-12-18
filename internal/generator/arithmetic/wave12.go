@@ -60,8 +60,8 @@ func (g *w12Gen) Generate(ctx generator.GeneratorContext) generator.Problem {
 	case "add_three":
 		return w12AddThree(kp)
 	case "add_four":
-		if ctx.Grade4 && ctx.KPOrdinal == 0 {
-			return w12AddFour(0, true, ctx.Difficulty)
+		if ctx.Grade4 && (ctx.KPOrdinal == 0 || ctx.KPOrdinal == 4) {
+			return w12AddFour(ctx.KPOrdinal, true, ctx.Difficulty)
 		}
 		return w12AddFour(kp, ctx.Grade4, ctx.Difficulty)
 	case "add_regroup":
@@ -217,10 +217,13 @@ func w12AddFour(kp int, g4 bool, diff float64) generator.Problem {
 			return (x == 2648 && y == 1527) || (x == 1527 && y == 2648) ||
 				(x == 4875 && y == 2348) || (x == 2348 && y == 4875)
 		}
-		// Keep each KP strictly on one decision (KP 1 exact sum, KP 2 trade count,
-		// KP 3 rounded-hundreds estimate). Independent review/quiz (kp == 0) always
-		// assesses exact four-digit addition rather than estimation alone.
+		// Keep each KP strictly on one decision (KP 1 exact 4-digit sum, KP 2 trade count,
+		// KP 3 rounded-hundreds estimate, KP 4 5- and 6-digit add/sub up to 1,000,000).
+		// Independent review/quiz (kp == 0) assesses KP 1 exact four-digit addition.
 		mode := kp
+		if mode == 4 {
+			return g4MultiDigitAddSubMillionKP4(4)
+		}
 		if mode < 1 || mode > 3 {
 			mode = 1
 		}

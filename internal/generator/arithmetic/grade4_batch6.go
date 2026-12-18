@@ -153,8 +153,11 @@ func grade4PlaceTensProblem(kp int) generator.Problem {
 // into a single whole number and KP 0 mixes both.
 func grade4PlaceExpandedProblem(kp int) generator.Problem {
 	mode := kp
-	if mode < 1 || mode > 2 {
-		mode = 1 + rand.Intn(2)
+	if mode < 1 || mode > 3 {
+		mode = 1 + rand.Intn(3)
+	}
+	if mode == 3 {
+		return g4PlaceExpandedWordsKP3(3)
 	}
 	// Partition thousands digit by KP (KP 1 odd: 1,3,5,7,9; KP 2 even: 2,4,6,8)
 	// so KP 1 and KP 2 share zero 4-digit numbers.

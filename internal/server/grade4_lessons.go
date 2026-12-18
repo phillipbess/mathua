@@ -343,6 +343,18 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 				WorkedExample: "Without adding every digit of $4{,}875 + 2{,}348$, should the sum sit closer to $6{,}000$ or $7{,}200$?\n\nRound each addend to the nearest hundred first:\n- $4{,}875$ is closer to **$4{,}900$** ($75 \\ge 50$ rounds up).\n- $2{,}348$ is closer to **$2{,}300$** ($48 < 50$ rounds down).\n\nAdd the rounded hundreds: **$4{,}900 + 2{,}300 = 7{,}200$**, which sits right next to the exact sum $7{,}223$!",
 				Assets:        []lessons.Asset{},
 			},
+			{
+				Label:       "Add and subtract multi-digit numbers up to 1,000,000",
+				Section:     "Add and subtract multi-digit numbers up to 1,000,000",
+				ThinkPrompt: "Before adding 245,680 + 138,475, estimate to the nearest ten-thousand: should the total sit closer to 380,000 or 480,000?",
+				Subgoals: []string{
+					"Line up matching places from ones to hundred-thousands",
+					"Trade 10 of any place for 1 of the next place left when adding or trade right across zeros when subtracting",
+					"Check every subtraction by adding the difference back to the smaller number",
+				},
+				WorkedExample: "The exact same place-value trading works all the way up to **$1{,}000{,}000$**:\n- **Addition ($245{,}680 + 138{,}475$):** Work right to left from ones to hundred-thousands, trading whenever a column reaches $10$ or more: **$384{,}155$**.\n- **Subtraction across zeros ($502{,}400 - 168{,}735$):** Trade from the next nonzero column whenever a top digit is too small: **$333{,}665$**.\n- **Check:** $333{,}665 + 168{,}735 = 502{,}400$.",
+				Assets:        []lessons.Asset{},
+			},
 		},
 	},
 	"arith.add.single": {
@@ -537,6 +549,17 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 				WorkedExample: "Each place to the left is worth **$10$ times** as much as the place to its right:\n- **Thousands:** digit $4$ has value $4 \\times 1{,}000 = 4{,}000$.\n- **Hundreds:** digit $3$ has value $3 \\times 100 = 300$.\n- **Tens:** digit $8$ has value $8 \\times 10 = 80$.\n- **Ones:** digit $2$ has value $2 \\times 1 = 2$.\n\nSo $4{,}382 = 4{,}000 + 300 + 80 + 2$. Always locate which place a digit sits in before finding its value.",
 				Assets:        []lessons.Asset{},
 			},
+			{
+				Label:       "Compare digits using the 10-times place-value rule",
+				Section:     "Compare digits using the 10-times place-value rule",
+				ThinkPrompt: "In 4,472, the same digit 4 appears twice side by side. How many times as great is the 4 in the thousands place as the 4 in the hundreds place?",
+				Subgoals: []string{
+					"Count how many place steps separate the same digit in one or two numbers",
+					"Multiply by 10 for each step to the left (1 step is 10 times, 2 steps is 100 times)",
+				},
+				WorkedExample: "Every single step left in a base-ten number multiplies a digit's value by **$10$**:\n- In **$4{,}472$**, the left $4$ is worth **$4{,}000$** and the right $4$ is worth **$400$**. One step left means $4{,}000$ is **$10$ times** as great as $400$.\n- Between **$7{,}352$** ($7{,}000$) and **$1{,}748$** ($700$), the $7$ moves $1$ step left, so its value is **$10$ times** as great. Moving $2$ steps left (thousands vs tens) makes it **$100$ times** as great.",
+				Assets:        []lessons.Asset{},
+			},
 		},
 	},
 	"arith.place.millions": {
@@ -616,6 +639,17 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 				},
 				ThinkPrompt:   "A cargo ship carries $24{,}680$ pounds of gear. Which two thousands sit on either side of $24{,}680$ — and which one is closer?",
 				WorkedExample: "$24{,}680$ sits between **$24{,}000$** and **$25{,}000$**, with midpoint **$24{,}500$**. Because $24{,}680$ is above $24{,}500$ (its hundreds digit $6$ is $5$ or greater), it rounds up to **$25{,}000$**.\n\nLook at the number line in the diagram between $4{,}000$ and $5{,}000$ (midpoint **$4{,}500$**):\n- $4{,}320$ sits below $4{,}500$ in the diagram (hundreds digit $3 < 5$), so $4{,}320$ rounds down to **$4{,}000$**.\n- $4{,}680$ sits above $4{,}500$ in the diagram (hundreds digit $6 \\ge 5$), so $4{,}680$ rounds up to **$5{,}000$**.\n- Right at the midpoint $4{,}500$, the tie rule rounds up to **$5{,}000$**.",
+				Assets:        []lessons.Asset{},
+			},
+			{
+				Label:       "Round multi-digit numbers to any place up to 100,000",
+				Section:     "Round multi-digit numbers to any place up to 100,000",
+				ThinkPrompt: "If you round 548,260 to the nearest 10,000 instead of the nearest 1,000, which digit decides whether it rounds up or down?",
+				Subgoals: []string{
+					"Find the two neighboring multiples of the named place (10, 100, 1,000, 10,000 or 100,000)",
+					"Check the digit directly to the right of the rounding place and replace every smaller place with 0",
+				},
+				WorkedExample: "The same midpoint rule works for **any** place up to $100{,}000$:\n- **Nearest $10{,}000$ ($548{,}260$):** It sits between $540{,}000$ and $550{,}000$ (midpoint $545{,}000$). Its thousands digit $8 \\ge 5$, so it rounds up to **$550{,}000$**.\n- **Nearest $100$ with carry ($49{,}962$):** It sits between $49{,}900$ and $50{,}000$ (midpoint $49{,}950$). Because $62 > 50$, rounding up rolls over into **$50{,}000$**.",
 				Assets:        []lessons.Asset{},
 			},
 		},
@@ -1391,6 +1425,17 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 				WorkedExample: "Suppose two $45^\\circ$ angles sit side by side, and you draw the second angle's arms twice as long without changing their directions. Did the second angle grow to $90^\\circ$?\n\n**No!** A ray extends forever in one direction, and an angle measures only the **amount of turn** between its two rays, never how long or short the marks are drawn on the page. Drawing longer or shorter arms without turning them keeps the angle at **$45^\\circ$**.",
 				Assets:        []lessons.Asset{},
 			},
+			{
+				Label:       "Connect degrees to fractions of a 360-degree circle",
+				Section:     "Connect degrees to fractions of a 360-degree circle",
+				ThinkPrompt: "A full circle is split into 360 tiny one-degree turns. If a spinner makes 1/6 of a full circle, how many one-degree turns did it sweep?",
+				Subgoals: []string{
+					"Know that a 1-degree angle is 1/360 of a full circle",
+					"Convert between simple fractions of a full circle and their degree measures",
+				},
+				WorkedExample: "A complete circle holds **$360$** equal one-degree turns, so each **$1^\\circ$** angle is **$\\frac{1}{360}$** of a full turn:\n- **Fraction to degrees:** $\\frac{1}{6}$ of a full circle is $360 \\div 6 = \\mathbf{60^\\circ}$ ($60$ one-degree angles).\n- **Degrees to fraction:** $60$ one-degree turns out of $360$ equals $\\frac{60}{360} = \\mathbf{\\frac{1}{6}}$ of a full circle. Check other landmarks too: $\\frac{1}{4}$ is $90^\\circ$, $\\frac{1}{2}$ is $180^\\circ$ and $\\frac{3}{4}$ is $270^\\circ$.",
+				Assets:        []lessons.Asset{},
+			},
 		},
 	},
 	"geo.basic.angle_measure": {
@@ -1984,6 +2029,17 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 				WorkedExample: "What single number equals **$6{,}000 + 40 + 8$** — why is **$648$** wrong?\n\nDrop each value into its column:\n- Thousands: **$6$**\n- Hundreds: **empty -> write $0$!**\n- Tens: **$4$**\n- Ones: **$8$**\n\nKeeping the $0$ placeholder gives **$6{,}048$** (if you drop the $0$, $6$ shrinks from $6{,}000$ to $600$!).",
 				Assets:        []lessons.Asset{},
 			},
+			{
+				Label:       "Read and write multi-digit numbers from words",
+				Section:     "Read and write multi-digit numbers from words",
+				ThinkPrompt: "When you write 'forty-two thousand, three hundred eight' in digits, why does a 0 belong in the tens place?",
+				Subgoals: []string{
+					"Split word names at the word 'thousand' into the thousands period and ones period",
+					"Fill all three digits of the ones period, writing 0 in any unnamed place",
+				},
+				WorkedExample: "Break number names at the comma after **thousand**:\n- **Forty-two thousand, three hundred eight:** thousands period is **$42$** and ones period is **$308$** ($0$ tens), giving **$42{,}308$**.\n- **Three hundred five thousand, seventy-four:** thousands period is **$305$** and ones period is **$074$** ($0$ hundreds), giving **$305{,}074$**.",
+				Assets:        []lessons.Asset{},
+			},
 		},
 	},
 	"arith.compare.whole": {
@@ -2303,6 +2359,17 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 				WorkedExample: "A club budget has **\\$200**. The club buys **$3$ helmets at \\$28 each** and **$4$ vests at \\$15 each**. How many dollars are left?\n1. **Step 1 (helmets):** $3 \\times \\$28 = \\$84$.\n2. **Step 2 (vests & total spent):** $4 \\times \\$15 = \\$60$, so total spent is $\\$84 + \\$60 = \\mathbf{\\$144}$.\n3. **Step 3 (left in budget):** $\\$200 - \\$144 = \\mathbf{\\$56}$ left.\n4. **Reasonableness check:** $3 \\times \\$30 + 4 \\times \\$15 = \\$150$ spent leaves about $\\$50$ — very close to $\\$56$!",
 				Assets:        []lessons.Asset{},
 			},
+			{
+				Label:       "Write equations with a letter for the unknown",
+				Section:     "Write equations with a letter for the unknown",
+				ThinkPrompt: "A ferry packs 4 crates of 12 vests and hands out 9 vests. If n stands for the vests left, why does 4 x 12 - 9 = n match the story instead of (4 + 12) x 9 = n?",
+				Subgoals: []string{
+					"Use a letter such as n, m or k to stand for the unknown quantity",
+					"Match the exact grouping and operations of the story before solving for the letter",
+				},
+				WorkedExample: "A letter like **$n$** simply holds the spot for the answer you want to find:\n- **Equal groups then take away:** $4$ crates of $12$ vests minus $9$ handed out writes as **$4 \\times 12 - 9 = n$**, so $n = 48 - 9 = \\mathbf{39}$.\n- **Combine inside each group first:** If each of $4$ crates holds $12$ large vests and $9$ small vests, parentheses show the sum inside one crate first: **$(12 + 9) \\times 4 = n$**, so $n = 21 \\times 4 = \\mathbf{84}$.",
+				Assets:        []lessons.Asset{},
+			},
 		},
 	},
 	"prealg.func.rule": {
@@ -2425,6 +2492,17 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 					"Read whether the story asks for the combined amount altogether or how much larger one amount is",
 				},
 				WorkedExample: "A wooden plank measures **$2\\text{ m } 35\\text{ cm}$** and a second plank measures **$180\\text{ cm}$**.\n\n1. **Step 1 (match units first):** $2\\text{ m } 35\\text{ cm} = 2 \\times 100 + 35 = \\mathbf{235\\text{ cm}}$.\n2. **Step 2 (read the question!):**\n   - If asked how many centimeters **longer** the larger plank is: $235 - 180 = \\mathbf{55\\text{ cm}}$.\n   - If asked for their **combined** length **altogether**: $235 + 180 = \\mathbf{415\\text{ cm}}$.",
+				Assets:        []lessons.Asset{},
+			},
+			{
+				Label:       "Complete measurement conversion tables",
+				Section:     "Complete measurement conversion tables",
+				ThinkPrompt: "In a conversion table showing 1 ft = 12 in, 2 ft = 24 in and 3 ft = 36 in, what rule turns any number of feet into inches?",
+				Subgoals: []string{
+					"Spot the constant multiplication rule from the filled rows of a conversion table",
+					"Multiply to find the smaller unit or divide to find the missing larger unit",
+				},
+				WorkedExample: "A conversion table lists equivalent pairs side by side:\n- **Feet to inches:** $1\\text{ ft} = 12\\text{ in}$, $2\\text{ ft} = 24\\text{ in}$, $3\\text{ ft} = 36\\text{ in}$. The rule is **multiply feet by $12$**.\n- **Forward row ($5\\text{ ft} = ?\\text{ in}$):** $5 \\times 12 = \\mathbf{60\\text{ in}}$.\n- **Reverse row ($?\\text{ ft} = 72\\text{ in}$):** Divide by $12$: $72 \\div 12 = \\mathbf{6\\text{ ft}}$.",
 				Assets:        []lessons.Asset{},
 			},
 		},

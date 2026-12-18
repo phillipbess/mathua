@@ -288,8 +288,11 @@ func grade4WordComparison(kp int) generator.Problem {
 // unknowns with reasonableness checks behind ctx.Grade4.
 func grade4MultiStepWord(kp int) generator.Problem {
 	mode := kp
-	if mode < 1 || mode > 3 {
-		mode = 1 + rand.Intn(3)
+	if mode < 1 || mode > 4 {
+		mode = 1 + rand.Intn(4)
+	}
+	if mode == 4 {
+		return g4MultiStepLetterEquationKP4(4)
 	}
 	switch mode {
 	case 1:

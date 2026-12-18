@@ -37,7 +37,7 @@ var (
 	gauntletTimeKP1QRe      = regexp.MustCompile(`starts at (\d{1,2}):(\d{2})\s+(a\.m\.|p\.m\.) and ends at (\d{1,2}):(\d{2})\s+(a\.m\.|p\.m\.)`)
 	gauntletMoneyKP1QRe     = regexp.MustCompile(`costs \\\$(\d+)\.(\d{2}) and is paid for with a \\\$(\d+)\.00 bill`)
 	gauntletBinArithQRe     = regexp.MustCompile(`^(?:What is |Compute |Calculate |Find )?(\d[\d,]*)\s*([+\-x×÷/]|\\times|\\div)\s*(\d[\d,]*)\??`)
-	gauntletRoundQRe        = regexp.MustCompile(`Round (\d[\d,]*) to the nearest (1,000|1000|100|10|thousand|hundred|ten)\b`)
+	gauntletRoundQRe        = regexp.MustCompile(`Round (\d[\d,]*) to the nearest (100,000|100000|10,000|10000|1,000|1000|100|10|thousand|hundred|ten)\b`)
 	gauntletLetterRe        = regexp.MustCompile(`[A-Za-z]`)
 	gauntletAllIntsRe       = regexp.MustCompile(`\b(\d+)\b`)
 	gauntletUnpairedRe      = regexp.MustCompile(`\bunpaired\b`)
@@ -593,6 +593,45 @@ func gauntletEvalSimpleSum(expr string) (int, bool) {
 	return total, len(parts) >= 1
 }
 
+// gauntletParseWordsInt independently parses English number words up to 999,999
+// (e.g. "forty-two thousand, three hundred eight" -> 42308).
+func gauntletParseWordsInt(raw string) (int, bool) {
+	wordVals := map[string]int{
+		"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9,
+		"ten": 10, "eleven": 11, "twelve": 12, "thirteen": 13, "fourteen": 14, "fifteen": 15,
+		"sixteen": 16, "seventeen": 17, "eighteen": 18, "nineteen": 19,
+		"twenty": 20, "thirty": 30, "forty": 40, "fifty": 50, "sixty": 60, "seventy": 70, "eighty": 80, "ninety": 90,
+	}
+	cleaned := strings.NewReplacer(",", " ", "-", " ").Replace(strings.ToLower(strings.TrimSpace(raw)))
+	tokens := strings.Fields(cleaned)
+	if len(tokens) == 0 {
+		return 0, false
+	}
+	total, current := 0, 0
+	for _, tok := range tokens {
+		switch tok {
+		case "hundred":
+			if current == 0 {
+				return 0, false
+			}
+			current *= 100
+		case "thousand":
+			if current == 0 {
+				return 0, false
+			}
+			total += current * 1000
+			current = 0
+		default:
+			v, ok := wordVals[tok]
+			if !ok {
+				return 0, false
+			}
+			current += v
+		}
+	}
+	return total + current, true
+}
+
 // gauntletSolveIndependent independently computes the expected mathematical
 // answer directly from the visible question string without reading p.Answer or
 // p.Facts. Returns (answer, true) when the question format is independently
@@ -696,6 +735,81 @@ func gauntletSolveIndependent(conceptID, question string) (string, bool) {
 					if total, ok := gauntletEvalSimpleSum(question[i+6 : j]); ok {
 						return strconv.Itoa(total), true
 					}
+				}
+			}
+		}
+		if strings.HasPrefix(question, "Write this number in standard form using digits: ") {
+			body := strings.TrimPrefix(question, "Write this number in standard form using digits: ")
+			if end := strings.Index(body, "."); end > 0 {
+				if val, ok := gauntletParseWordsInt(body[:end]); ok {
+					return strconv.Itoa(val), true
+				}
+			}
+		}
+	case "arith.add.four_digit":
+		if m := regexp.MustCompile(`^What is (\d[\d,]*)\s*([+\-])\s*(\d[\d,]*)\?`).FindStringSubmatch(question); m != nil {
+			a, okA := gauntletParsePlainInt(m[1])
+			b, okB := gauntletParsePlainInt(m[3])
+			if okA && okB {
+				if m[2] == "+" {
+					return strconv.Itoa(a + b), true
+				}
+				return strconv.Itoa(a - b), true
+			}
+		}
+	case "arith.place.thousands":
+		if m := regexp.MustCompile(`Compare the two (\d)s in (\d[\d,]*)\.`).FindStringSubmatch(question); m != nil {
+			d := m[1][0]
+			raw := strings.ReplaceAll(m[2], ",", "")
+			first := strings.IndexByte(raw, d)
+			last := strings.LastIndexByte(raw, d)
+			if first >= 0 && last > first {
+				ratio := 1
+				for i := 0; i < last-first; i++ {
+					ratio *= 10
+				}
+				return strconv.Itoa(ratio), true
+			}
+		}
+		if m := regexp.MustCompile(`Compare the digit (\d) in (\d[\d,]*) and in (\d[\d,]*)\.`).FindStringSubmatch(question); m != nil {
+			d := m[1][0]
+			r1 := strings.ReplaceAll(m[2], ",", "")
+			r2 := strings.ReplaceAll(m[3], ",", "")
+			i1 := strings.IndexByte(r1, d)
+			i2 := strings.IndexByte(r2, d)
+			if i1 >= 0 && i2 >= 0 {
+				p1 := len(r1) - 1 - i1
+				p2 := len(r2) - 1 - i2
+				if p1 > p2 {
+					ratio := 1
+					for i := 0; i < p1-p2; i++ {
+						ratio *= 10
+					}
+					return strconv.Itoa(ratio), true
+				}
+			}
+		}
+		if m := regexp.MustCompile(`has value (\d[\d,]*)\. What is the value of a digit \d that is 10 times as great\?`).FindStringSubmatch(question); m != nil {
+			if cur, ok := gauntletParsePlainInt(m[1]); ok {
+				return strconv.Itoa(cur * 10), true
+			}
+		}
+	case "prealg.measure.convert":
+		if strings.HasPrefix(question, "Complete this conversion table for ") {
+			if m := regexp.MustCompile(`(\d+)\s+[A-Za-z]+\s*=\s*(\d+)\s+[A-Za-z]+\s*\|.*\|\s*(\d+)\s+[A-Za-z]+\s*=\s*\?`).FindStringSubmatch(question); m != nil {
+				a, _ := strconv.Atoi(m[1])
+				b, _ := strconv.Atoi(m[2])
+				tBig, _ := strconv.Atoi(m[3])
+				if a > 0 && b%a == 0 {
+					return strconv.Itoa(tBig * (b / a)), true
+				}
+			}
+			if m := regexp.MustCompile(`(\d+)\s+[A-Za-z]+\s*=\s*(\d+)\s+[A-Za-z]+\s*\|.*\|\s*\?\s+[A-Za-z]+\s*=\s*(\d+)`).FindStringSubmatch(question); m != nil {
+				a, _ := strconv.Atoi(m[1])
+				b, _ := strconv.Atoi(m[2])
+				tSmall, _ := strconv.Atoi(m[3])
+				if a > 0 && b%a == 0 && tSmall%(b/a) == 0 {
+					return strconv.Itoa(tSmall / (b / a)), true
 				}
 			}
 		}
@@ -830,6 +944,10 @@ func gauntletSolveIndependent(conceptID, question string) (string, bool) {
 			if ok {
 				unit := 100
 				switch m[2] {
+				case "100,000", "100000":
+					unit = 100000
+				case "10,000", "10000":
+					unit = 10000
 				case "1,000", "1000", "thousand":
 					unit = 1000
 				case "10", "ten":
@@ -1359,7 +1477,7 @@ func TestGrade4NightfallGauntlet(t *testing.T) {
 		{"arith.add.double", []int{1}, nil},
 		{"arith.add.carry", []int{1}, nil},
 		{"arith.add.triple", []int{1}, nil},
-		{"arith.add.four_digit", []int{1, 2, 3}, nil},
+		{"arith.add.four_digit", []int{1, 2, 3, 4}, map[int]bool{4: true}},
 		{"arith.mult.concept", []int{1}, nil},
 		{"arith.mult.2_5_10", []int{1}, nil},
 		{"arith.mult.tables", []int{1}, nil},
@@ -1372,10 +1490,10 @@ func TestGrade4NightfallGauntlet(t *testing.T) {
 		{"arith.div.partial_quotients", []int{1, 2, 3}, nil},
 		{"arith.div.long", []int{1, 2, 3, 4}, map[int]bool{1: true, 2: true, 3: true, 4: true}},
 		{"arith.place.hundreds", []int{1}, nil},
-		{"arith.place.thousands", []int{1}, nil},
+		{"arith.place.thousands", []int{1, 2}, map[int]bool{2: true}},
 		{"arith.place.millions", []int{1, 2, 3}, nil},
 		{"arith.round.hundreds", []int{1}, map[int]bool{1: true}},
-		{"arith.round.thousands", []int{1}, map[int]bool{1: true}},
+		{"arith.round.thousands", []int{1, 2}, map[int]bool{1: true, 2: true}},
 		{"arith.ops.near_doubles", []int{1, 2}, nil},
 		{"arith.ops.compensation", []int{1, 2, 3}, nil},
 		// Batch 3 fractions & decimals
@@ -1395,7 +1513,7 @@ func TestGrade4NightfallGauntlet(t *testing.T) {
 		{"arith.dec.compare", []int{1, 2, 3}, nil},
 		// Batch 4 geometry
 		{"geo.basic.points_lines", []int{1, 2}, nil},
-		{"geo.basic.angles", []int{1, 2}, nil},
+		{"geo.basic.angles", []int{1, 2, 3}, nil},
 		{"geo.basic.angle_measure", []int{1, 2, 3}, nil},
 		{"geo.quad.types", []int{1, 2}, nil},
 		{"geo.triangle.types", []int{1}, nil},
@@ -1416,7 +1534,7 @@ func TestGrade4NightfallGauntlet(t *testing.T) {
 		{"arith.ops.fact_families", []int{1, 2}, nil},
 		// Batch 6 Counting House & Surveyor's Trail Finale (100% independent math on all 17 directly solvable Batch 6 KPs)
 		{"arith.place.tens", []int{1, 2}, map[int]bool{1: true}},
-		{"arith.place.expanded", []int{1, 2}, map[int]bool{1: true, 2: true}},
+		{"arith.place.expanded", []int{1, 2, 3}, map[int]bool{1: true, 2: true, 3: true}},
 		{"arith.compare.whole", []int{1, 2}, map[int]bool{1: true, 2: true}},
 		{"arith.estimate.sum", []int{1, 2}, map[int]bool{1: true, 2: true}},
 		{"arith.add.missing_addend", []int{1, 2}, map[int]bool{1: true, 2: true}},
@@ -1427,11 +1545,11 @@ func TestGrade4NightfallGauntlet(t *testing.T) {
 		{"arith.money.change", []int{1, 2}, map[int]bool{1: true}},
 		// Stage 3 Atlas Slice 1: Operations & Algebraic Thinking (4.OA.1-3, 4.OA.5)
 		{"arith.word.comparison", []int{1, 2, 3}, nil},
-		{"arith.word.multi_step", []int{1, 2, 3}, nil},
+		{"arith.word.multi_step", []int{1, 2, 3, 4}, nil},
 		{"prealg.func.rule", []int{1, 2, 3}, nil},
 		// Stage 3 Atlas Slice 2: Tenths+Hundredths, Measurement Conversions & Fractional Line Plots (4.NF.5, 4.MD.1-2, 4.MD.4)
 		{"arith.dec.add", []int{1, 2, 3}, nil},
-		{"prealg.measure.convert", []int{1, 2, 3}, nil},
+		{"prealg.measure.convert", []int{1, 2, 3, 4}, map[int]bool{4: true}},
 		{"stat.data.line_plot", []int{1, 2, 3, 4}, nil},
 	}
 
@@ -1534,8 +1652,8 @@ func TestGrade4NightfallGauntlet(t *testing.T) {
 			}
 		})
 	}
-	if len(targets) != 72 || totalSections != 146 {
-		t.Fatalf("expected 72 topics and 146 sections, got %d topics and %d sections", len(targets), totalSections)
+	if len(targets) != 72 || totalSections != 153 {
+		t.Fatalf("expected 72 topics and 153 sections, got %d topics and %d sections", len(targets), totalSections)
 	}
 
 	// Per-topic cross-section Memorizer checks: operand/number disjointness across KPs.

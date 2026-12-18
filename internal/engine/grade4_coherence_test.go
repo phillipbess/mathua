@@ -3315,3 +3315,214 @@ func TestGrade4Sprint4GradeLevelAccessibilityAndAuthoringPolish(t *testing.T) {
 		}
 	}
 }
+
+func TestGrade4Sprint5StandardsReconciliation(t *testing.T) {
+	eng, reg := newGrade4TestEngine(t, true)
+
+	// 1. 4.NBT.1: arith.place.thousands KP 2 covers 10x/100x/1000x ratios and 10x values.
+	seenRatios := map[string]bool{}
+	seenTenVal := false
+	for i := 0; i < 60; i++ {
+		p, err := reg.GenerateContext("arith.place.thousands", generator.GeneratorContext{Difficulty: 0.5, Seed: int64(51000 + i), KPOrdinal: 2})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if p.Facts["kind"] == "pv_ten_times_val" {
+			seenTenVal = true
+		} else {
+			seenRatios[p.Answer] = true
+		}
+		if res := eng.GradeAnswerForQuestion("arith.place.thousands", p.Question, p.Answer, p.Answer); !res.Correct {
+			t.Fatalf("place.thousands KP 2 key failed: %q -> %q (%+v)", p.Question, p.Answer, res)
+		}
+	}
+	if !seenRatios["10"] || !seenRatios["100"] || !seenTenVal {
+		t.Fatalf("4.NBT.1 missing variety: ratios=%v tenVal=%v", seenRatios, seenTenVal)
+	}
+
+	// 2. 4.NBT.2: arith.place.expanded KP 3 writes 4-6 digit words to standard form, accepts commas and diagnoses dropped zeros.
+	sawZero := false
+	for i := 0; i < 40; i++ {
+		p, err := reg.GenerateContext("arith.place.expanded", generator.GeneratorContext{Difficulty: 0.5, Seed: int64(52000 + i), KPOrdinal: 3})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.HasPrefix(p.Question, "Write this number in standard form using digits:") {
+			t.Fatalf("place.expanded KP 3 unexpected stem: %q", p.Question)
+		}
+		if res := eng.GradeAnswerForQuestion("arith.place.expanded", p.Question, p.Answer, p.Answer); !res.Correct {
+			t.Fatalf("place.expanded KP 3 rejected key %q: %+v", p.Answer, res)
+		}
+		if strings.Contains(p.Answer, "0") {
+			sawZero = true
+			noZero := strings.ReplaceAll(p.Answer, "0", "")
+			if res := eng.GradeAnswerForQuestion("arith.place.expanded", p.Question, p.Answer, noZero); res.Correct || !strings.Contains(strings.ToLower(res.Diagnosis), "0") {
+				t.Fatalf("place.expanded KP 3 missed dropped-zero diagnosis on %q -> %q: %+v", p.Answer, noZero, res)
+			}
+		}
+	}
+	if !sawZero {
+		t.Fatalf("place.expanded KP 3 never sampled interior placeholder zero")
+	}
+	if res := eng.GradeAnswerForQuestion("arith.place.expanded", "Write this number in standard form using digits: forty-two thousand, three hundred eight. (enter a number)", "42308", "42,308"); !res.Correct {
+		t.Fatalf("place.expanded KP 3 must accept grouped comma answer 42,308: %+v", res)
+	}
+
+	// 3. 4.NBT.3: arith.round.thousands KP 2 rounds up to 999,999 across all 5 places (10..100,000).
+	seenPlaces := map[string]bool{}
+	for i := 0; i < 80; i++ {
+		p, err := reg.GenerateContext("arith.round.thousands", generator.GeneratorContext{Difficulty: 0.5, Seed: int64(53000 + i), KPOrdinal: 2})
+		if err != nil {
+			t.Fatal(err)
+		}
+		seenPlaces[p.Facts["to"]] = true
+		if res := eng.GradeAnswerForQuestion("arith.round.thousands", p.Question, p.Answer, p.Answer); !res.Correct {
+			t.Fatalf("round.thousands KP 2 rejected key %q: %+v", p.Answer, res)
+		}
+	}
+	for _, place := range []string{"10", "100", "1000", "10000", "100000"} {
+		if !seenPlaces[place] {
+			t.Fatalf("4.NBT.3 missing target rounding place %s: %v", place, seenPlaces)
+		}
+	}
+	if res := eng.GradeAnswerForQuestion("arith.round.thousands", "Round 548,260 to the nearest 10,000. (enter a number)", "550000", "550,000"); !res.Correct {
+		t.Fatalf("round.thousands KP 2 must accept grouped comma answer 550,000: %+v", res)
+	}
+
+	// 4. 4.NBT.4: arith.add.four_digit KP 4 covers 5- and 6-digit add and subtract up to 1,000,000.
+	sawAddMil, sawSubMil := false, false
+	for i := 0; i < 60; i++ {
+		p, err := reg.GenerateContext("arith.add.four_digit", generator.GeneratorContext{Difficulty: 0.8, Seed: int64(54000 + i), KPOrdinal: 4})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if p.Facts["kind"] == "add_million" {
+			sawAddMil = true
+		}
+		if p.Facts["kind"] == "sub_million" {
+			sawSubMil = true
+		}
+		if res := eng.GradeAnswerForQuestion("arith.add.four_digit", p.Question, p.Answer, p.Answer); !res.Correct {
+			t.Fatalf("add.four_digit KP 4 rejected key %q: %+v", p.Answer, res)
+		}
+	}
+	if !sawAddMil || !sawSubMil {
+		t.Fatalf("4.NBT.4 missing add or sub up to 1,000,000: add=%v sub=%v", sawAddMil, sawSubMil)
+	}
+	if res := eng.GradeAnswerForQuestion("arith.add.four_digit", "What is 245,680 + 138,475? (enter a number)", "384155", "384,155"); !res.Correct {
+		t.Fatalf("add.four_digit KP 4 must accept grouped comma answer 384,155: %+v", res)
+	}
+
+	// 5. 4.OA.3: arith.word.multi_step KP 4 represents stories with letter-unknown equations (4 balanced choices).
+	seenLetters := map[string]bool{}
+	for i := 0; i < 60; i++ {
+		p, err := reg.GenerateContext("arith.word.multi_step", generator.GeneratorContext{Difficulty: 0.5, Seed: int64(55000 + i), KPOrdinal: 4})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(generator.ChoiceOptions(p.Question)) != 4 {
+			t.Fatalf("word.multi_step KP 4 expected 4 MC choices: %q", p.Question)
+		}
+		for _, L := range []string{"= n", "= m", "= k", "= p"} {
+			if strings.HasSuffix(p.Answer, L) {
+				seenLetters[L] = true
+			}
+		}
+		if res := eng.GradeAnswerForQuestion("arith.word.multi_step", p.Question, p.Answer, p.Answer); !res.Correct {
+			t.Fatalf("word.multi_step KP 4 rejected key %q: %+v", p.Answer, res)
+		}
+	}
+	if len(seenLetters) < 3 {
+		t.Fatalf("4.OA.3 letter-unknown equations did not vary letters: %v", seenLetters)
+	}
+
+	// 6. 4.MD.5: geo.basic.angles KP 3 connects fractions of a 360-degree circle and 1/360 unit turns.
+	sawFracToDeg, sawDegToFrac := false, false
+	for i := 0; i < 60; i++ {
+		p, err := reg.GenerateContext("geo.basic.angles", generator.GeneratorContext{Difficulty: 0.5, Seed: int64(56000 + i), KPOrdinal: 3})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(generator.ChoiceOptions(p.Question)) != 4 {
+			t.Fatalf("geo.basic.angles KP 3 expected 4 choices: %q", p.Question)
+		}
+		if strings.Contains(p.Question, "full 360-degree circle") {
+			sawFracToDeg = true
+		}
+		if strings.Contains(p.Question, "1/360 of a full circle") {
+			sawDegToFrac = true
+		}
+		if res := eng.GradeAnswerForQuestion("geo.basic.angles", p.Question, p.Answer, p.Answer); !res.Correct {
+			t.Fatalf("geo.basic.angles KP 3 rejected key %q: %+v", p.Answer, res)
+		}
+	}
+	if !sawFracToDeg || !sawDegToFrac {
+		t.Fatalf("4.MD.5 missing circle-turn direction: fracToDeg=%v degToFrac=%v", sawFracToDeg, sawDegToFrac)
+	}
+
+	// 7. 4.MD.1: prealg.measure.convert KP 4 serves forward and reverse conversion tables.
+	sawFwd, sawRev := false, false
+	for i := 0; i < 60; i++ {
+		p, err := reg.GenerateContext("prealg.measure.convert", generator.GeneratorContext{Difficulty: 0.5, Seed: int64(57000 + i), KPOrdinal: 4})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if p.Facts["kind"] == "table_forward" {
+			sawFwd = true
+		}
+		if p.Facts["kind"] == "table_reverse" {
+			sawRev = true
+		}
+		if res := eng.GradeAnswerForQuestion("prealg.measure.convert", p.Question, p.Answer, p.Answer); !res.Correct {
+			t.Fatalf("prealg.measure.convert KP 4 rejected key %q: %+v", p.Answer, res)
+		}
+	}
+	if !sawFwd || !sawRev {
+		t.Fatalf("4.MD.1 missing table direction: fwd=%v rev=%v", sawFwd, sawRev)
+	}
+
+	// 8. Regression checks for Sprint 5 review findings:
+	//    - geo.basic.angles KP 3 must NEVER fire KP 2 ray-length diagnosis.
+	//    - arith.place.thousands KP 2 must NEVER fire KP 1 "places to the right" diagnosis and rejects "0,010".
+	//    - prealg.measure.convert KP 4 accepts matching optional units ("84 in", "7 ft") and excludes worked 5 ft & 6 ft.
+	qCircle := "A compass needle turns through 1/4 of a full 360-degree circle. How many degrees did it turn?\n\nA) 45 degrees\n\nB) 90 degrees\n\nC) 120 degrees\n\nD) 180 degrees"
+	diagCircle := engine.Grade4Diagnose("geo.basic.angles", qCircle, "multiple_choice", "90 degrees", "C")
+	if strings.Contains(strings.ToLower(diagCircle), "arms") || !strings.Contains(diagCircle, "360") {
+		t.Fatalf("geo.basic.angles KP 3 fired wrong diagnosis via Grade4Diagnose: %q", diagCircle)
+	}
+	resCircle := eng.GradeAnswerForQuestion("geo.basic.angles", qCircle, "90 degrees", "C")
+	if resCircle.Correct || strings.Contains(strings.ToLower(resCircle.Diagnosis), "arms") || !strings.Contains(resCircle.Diagnosis, "360") {
+		t.Fatalf("geo.basic.angles KP 3 live diagnosis mismatch: %+v", resCircle)
+	}
+	qPVRatio := "Compare the two 6s in 6,624. How many times as great is the value of the 6 on the left as the value of the 6 on the right? (enter a number)"
+	diagPV := engine.Grade4Diagnose("arith.place.thousands", qPVRatio, "numeric", "10", "100")
+	if strings.Contains(strings.ToLower(diagPV), "places to the right") || !strings.Contains(strings.ToLower(diagPV), "steps") {
+		t.Fatalf("arith.place.thousands KP 2 fired wrong KP 1 diagnosis: %q", diagPV)
+	}
+	if res := eng.GradeAnswerForQuestion("arith.place.thousands", qPVRatio, "10", "0,010"); res.Correct {
+		t.Fatalf("arith.place.thousands must reject malformed leading-zero comma '0,010': %+v", res)
+	}
+	qTblFwd := "Complete this conversion table for feet and inches: 1 ft = 12 in | 2 ft = 24 in | 3 ft = 36 in | 7 ft = ? in. What number replaces ? (enter a number)"
+	if res := eng.GradeAnswerForQuestion("prealg.measure.convert", qTblFwd, "84", "84 in"); !res.Correct {
+		t.Fatalf("prealg.measure.convert KP 4 forward must accept matching optional unit '84 in': %+v", res)
+	}
+	qTblRev := "Complete this conversion table for feet and inches: 1 ft = 12 in | 2 ft = 24 in | 3 ft = 36 in | ? ft = 84 in. What number replaces ? (enter a number)"
+	if res := eng.GradeAnswerForQuestion("prealg.measure.convert", qTblRev, "7", "7 ft"); !res.Correct {
+		t.Fatalf("prealg.measure.convert KP 4 reverse must accept matching optional unit '7 ft': %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("prealg.measure.convert", qTblRev, "7", "7 in"); res.Correct {
+		t.Fatalf("prealg.measure.convert KP 4 reverse must reject wrong unit '7 in': %+v", res)
+	}
+
+	// 9. Flag-off (MATHUA_GRADE4=0) parity: none of the new Grade 4 KPs leak when disabled.
+	_, regOff := newGrade4TestEngine(t, false)
+	if pOff, err := regOff.GenerateContext("arith.place.expanded", generator.GeneratorContext{Seed: 58001, KPOrdinal: 3}); err != nil || strings.Contains(pOff.Question, "standard form using digits") {
+		t.Fatalf("flag-off arith.place.expanded leaked KP 3: q=%q err=%v", pOff.Question, err)
+	}
+	if pOff, err := regOff.GenerateContext("arith.round.thousands", generator.GeneratorContext{Seed: 58002, KPOrdinal: 2}); err != nil || !strings.Contains(pOff.Question, "nearest 1000") {
+		t.Fatalf("flag-off arith.round.thousands leaked KP 2: q=%q err=%v", pOff.Question, err)
+	}
+	if pOff, err := regOff.GenerateContext("prealg.measure.convert", generator.GeneratorContext{Seed: 58003, KPOrdinal: 4}); err != nil || strings.Contains(pOff.Question, "conversion table") {
+		t.Fatalf("flag-off prealg.measure.convert leaked KP 4: q=%q err=%v", pOff.Question, err)
+	}
+}

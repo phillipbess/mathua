@@ -403,6 +403,9 @@ func (g *placeValueGen) Generate(ctx generator.GeneratorContext) generator.Probl
 				Facts:       map[string]string{"n": strconv.Itoa(n), "digit": strconv.Itoa(d), "place_unit": strconv.Itoa(u), "value": strconv.Itoa(val), "label": name},
 			}
 		}
+		if ctx.KPOrdinal == 2 || (ctx.KPOrdinal == 0 && rand.Intn(10) < 4) {
+			return g4PlaceThousandsKP2(2)
+		}
 		n := digits[0]*1000 + digits[1]*100 + digits[2]*10 + digits[3]
 		if n == 4382 {
 			n = 6519
@@ -469,6 +472,9 @@ func (g *roundGen) Generate(ctx generator.GeneratorContext) generator.Problem {
 		to = 1
 	}
 	if ctx.Grade4 && to == 1000 {
+		if ctx.KPOrdinal == 2 || (ctx.KPOrdinal == 0 && rand.Intn(5) < 2) {
+			return g4RoundAnyPlaceKP2(2)
+		}
 		// Grade 4 (4.NBT.3): round 4-digit and 5-digit numbers to the nearest 1,000,
 		// including exact midpoint ties (XX,500 ~12%) and boundary crossings (e.g. 19,640 -> 20,000),
 		// excluding worked examples (4,320, 4,680, 4,500 and 24,680).

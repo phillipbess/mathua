@@ -683,16 +683,77 @@ func grade4AngleTypesProblem(kp int) generator.Problem {
 		item = buildTurn()
 	case 2:
 		item = buildRayLength()
+	case 3:
+		item = grade4AnglesCircleTurn()
 	default:
-		if rand.Intn(2) == 0 {
+		r := rand.Intn(4)
+		if r < 2 {
 			item = buildTurn()
-		} else {
+		} else if r == 2 {
 			item = buildRayLength()
+		} else {
+			item = grade4AnglesCircleTurn()
 		}
 	}
 	p := makeG4Choice(item)
 	p.KPOrdinal = kp
 	return p
+}
+
+// grade4AnglesCircleTurn serves Grade 4 (4.MD.5) angles as fractional turns of
+// a 360-degree circle and as counts of 1/360 one-degree unit turns, rank-balanced
+// across all 4 sorted positions so min/max shortcuts fail cleanly.
+func grade4AnglesCircleTurn() g4ChoiceItem {
+	type turnPair struct {
+		frac string
+		deg  int
+	}
+	// Exclude worked example (1/6 = 60 degrees) from both targets and distractors.
+	pool := []turnPair{
+		{"1/12", 30}, {"1/10", 36}, {"1/9", 40}, {"1/8", 45},
+		{"1/5", 72}, {"1/4", 90}, {"1/3", 120},
+		{"3/8", 135}, {"5/12", 150}, {"1/2", 180}, {"2/3", 240}, {"3/4", 270},
+	}
+	rank := rand.Intn(4)
+	targetIdx := rank + rand.Intn(len(pool)-3)
+	below := make([]int, 0, targetIdx)
+	for i := 0; i < targetIdx; i++ {
+		below = append(below, i)
+	}
+	above := make([]int, 0, len(pool)-1-targetIdx)
+	for i := targetIdx + 1; i < len(pool); i++ {
+		above = append(above, i)
+	}
+	rand.Shuffle(len(below), func(i, j int) { below[i], below[j] = below[j], below[i] })
+	rand.Shuffle(len(above), func(i, j int) { above[i], above[j] = above[j], above[i] })
+	dIdxs := append(append([]int{}, below[:rank]...), above[:3-rank]...)
+	tp := pool[targetIdx]
+	if rand.Intn(2) == 0 {
+		objects := []string{"A compass needle", "A lighthouse beacon", "A spinner arrow", "A clock dial hand", "A ship rudder wheel"}
+		obj := objects[rand.Intn(len(objects))]
+		return g4ChoiceItem{
+			stem:    fmt.Sprintf("%s turns through %s of a full 360-degree circle. How many degrees did it turn?", obj, tp.frac),
+			correct: fmt.Sprintf("%d degrees", tp.deg),
+			distractors: [3]string{
+				fmt.Sprintf("%d degrees", pool[dIdxs[0]].deg),
+				fmt.Sprintf("%d degrees", pool[dIdxs[1]].deg),
+				fmt.Sprintf("%d degrees", pool[dIdxs[2]].deg),
+			},
+			explanation: fmt.Sprintf("A full circle has 360 one-degree turns, and %s of 360 degrees equals %d degrees.", tp.frac, tp.deg),
+		}
+	}
+	objects := []string{"An angle", "A harbor radar beam", "A weather vane", "A spotlight beam", "A telescope mount"}
+	obj := objects[rand.Intn(len(objects))]
+	return g4ChoiceItem{
+		stem:    fmt.Sprintf("%s turns through %d one-degree angles (each is 1/360 of a full circle). What fraction of a full circle is that turn?", obj, tp.deg),
+		correct: fmt.Sprintf("%s of a full circle", tp.frac),
+		distractors: [3]string{
+			fmt.Sprintf("%s of a full circle", pool[dIdxs[0]].frac),
+			fmt.Sprintf("%s of a full circle", pool[dIdxs[1]].frac),
+			fmt.Sprintf("%s of a full circle", pool[dIdxs[2]].frac),
+		},
+		explanation: fmt.Sprintf("%d one-degree angles out of 360 equals %d/360 = %s of a full circle.", tp.deg, tp.deg, tp.frac),
+	}
 }
 
 // grade4AngleMeasureProblem serves Grade 4 (4.MD.5-7) numeric angle problems

@@ -57,7 +57,7 @@ var (
 	g4SubZerosDirectRe   = regexp.MustCompile(`What is ([\d,]+) minus ([\d,]+)\?`)
 	g4SubZerosMissingRe  = regexp.MustCompile(`^([\d,]+) minus a number equals ([\d,]+)\.`)
 	g4SubZerosWordRe     = regexp.MustCompile(`goal of ([\d,]+) dollars and has raised ([\d,]+) dollars`)
-	g4RoundThousandsRe   = regexp.MustCompile(`Round ([\d,]+) to the nearest (1,?000)`)
+	g4RoundThousandsRe   = regexp.MustCompile(`Round ([\d,]+) to the nearest (1,?000)\b`)
 	g4PlaceDigitValRe    = regexp.MustCompile(`In the number ([\d,]+), what is the value of the digit (\d)\?`)
 	g4PlaceNamedValRe    = regexp.MustCompile(`In the number ([\d,]+), what is the value of the digit in the ([a-z-]+) place\?`)
 	g4StandaloneIntRe    = regexp.MustCompile(`\b(\d+)\b`)
@@ -110,6 +110,19 @@ func g4Recompose(uq, b, ur int) (int, bool) {
 		return 0, false
 	}
 	return uq*b + ur, true
+}
+
+var g4GroupedCommaIntRe = regexp.MustCompile(`^[1-9]\d{0,2}(?:,\d{3})+$`)
+
+// g4StripGroupedCommas removes valid thousands separators from a single whole-number
+// answer (e.g. "42,308" -> "42308", "550,000" -> "550000") without altering lists
+// or malformed comma placements.
+func g4StripGroupedCommas(s string) string {
+	trimmed := strings.TrimSpace(s)
+	if g4GroupedCommaIntRe.MatchString(trimmed) {
+		return strings.ReplaceAll(trimmed, ",", "")
+	}
+	return g4Strip4DigitThousands(s)
 }
 
 // g4Strip4DigitThousands removes commas inside 4-digit thousands literals
@@ -956,24 +969,41 @@ func (e *Engine) grade4GradeAnswer(conceptID, question, expectedAnswer, userAnsw
 		// Strip optional matching target unit only (explicit singular/plural/short suffixes; never accept wrong unit!).
 		type unitSpec struct {
 			targetWord string
+			shortTok   string
 			suffixes   []string
 		}
 		unitSpecs := []unitSpec{
-			{"centimeters", []string{"centimeters", "centimeter", "cm.", "cm"}},
-			{"milliliters", []string{"milliliters", "milliliter", "ml.", "ml"}},
-			{"meters", []string{"meters", "meter", "m.", "m"}},
-			{"grams", []string{"grams", "gram", "g.", "g"}},
-			{"inches", []string{"inches", "inch", "in.", "in"}},
-			{"feet", []string{"feet", "foot", "ft.", "ft"}},
-			{"ounces", []string{"ounces", "ounce", "oz.", "oz"}},
-			{"minutes", []string{"minutes", "minute", "mins.", "mins", "min.", "min"}},
-			{"seconds", []string{"seconds", "second", "secs.", "secs", "sec.", "sec", "s.", "s"}},
+			{"kilometers", "km", []string{"kilometers", "kilometer", "km.", "km"}},
+			{"centimeters", "cm", []string{"centimeters", "centimeter", "cm.", "cm"}},
+			{"milliliters", "ml", []string{"milliliters", "milliliter", "ml.", "ml"}},
+			{"kilograms", "kg", []string{"kilograms", "kilogram", "kg.", "kg"}},
+			{"liters", "l", []string{"liters", "liter", "l.", "l"}},
+			{"meters", "m", []string{"meters", "meter", "m.", "m"}},
+			{"grams", "g", []string{"grams", "gram", "g.", "g"}},
+			{"inches", "in", []string{"inches", "inch", "in.", "in"}},
+			{"yards", "yd", []string{"yards", "yard", "yds.", "yds", "yd.", "yd"}},
+			{"feet", "ft", []string{"feet", "foot", "ft.", "ft"}},
+			{"pounds", "lb", []string{"pounds", "pound", "lbs.", "lbs", "lb.", "lb"}},
+			{"ounces", "oz", []string{"ounces", "ounce", "oz.", "oz"}},
+			{"hours", "hr", []string{"hours", "hour", "hrs.", "hrs", "hr.", "hr"}},
+			{"minutes", "min", []string{"minutes", "minute", "mins.", "mins", "min.", "min"}},
+			{"seconds", "sec", []string{"seconds", "second", "secs.", "secs", "sec.", "sec", "s.", "s"}},
 		}
 		lowQ := strings.ToLower(question)
 		lowAns := strings.ToLower(cleaned)
 		stripped := cleaned
+		tableUnit := ""
+		if tm := regexp.MustCompile(`\?\s+([a-z]+)\b`).FindStringSubmatch(lowQ); tm != nil {
+			tableUnit = tm[1]
+		}
 		for _, us := range unitSpecs {
-			if strings.Contains(lowQ, "to "+us.targetWord) || strings.Contains(lowQ, "in "+us.targetWord) || strings.Contains(lowQ, "many "+us.targetWord) {
+			matchedTarget := false
+			if tableUnit != "" {
+				matchedTarget = tableUnit == us.shortTok
+			} else {
+				matchedTarget = strings.Contains(lowQ, "to "+us.targetWord) || strings.Contains(lowQ, "in "+us.targetWord) || strings.Contains(lowQ, "many "+us.targetWord)
+			}
+			if matchedTarget {
 				for _, suf := range us.suffixes {
 					if strings.HasSuffix(lowAns, " "+suf) || strings.HasSuffix(lowAns, suf) {
 						cand := strings.TrimSpace(cleaned[:len(cleaned)-len(suf)])
@@ -1063,11 +1093,21 @@ func (e *Engine) grade4GradeAnswer(conceptID, question, expectedAnswer, userAnsw
 			}
 			return grader.Result{Correct: false, Score: 0, Feedback: "Split every nonzero place separately (thousands, hundreds, tens and ones), largest first."}, true
 		}
-		// KP 2: Recombine expanded sum into one single whole number (reject unevaluated "+").
+		// KP 2 & KP 3: Recombine expanded sum or word form into one whole number (reject unevaluated "+").
 		if g4ArithOpRe.MatchString(cleaned) {
 			return grader.Result{Correct: false, Score: 0, Feedback: "Finish adding the place values to write one single whole number."}, true
 		}
-		return e.gr.Grade(grader.GradingNumeric, exp, g4Strip4DigitThousands(cleaned)), true
+		return e.gr.Grade(grader.GradingNumeric, exp, g4StripGroupedCommas(cleaned)), true
+
+	case "arith.add.four_digit", "arith.round.thousands", "arith.place.thousands":
+		cleaned := g4CleanMath(ans)
+		if strings.Contains(cleaned, ",") {
+			if g4GroupedCommaIntRe.MatchString(cleaned) {
+				return e.gr.Grade(grader.GradingNumeric, exp, strings.ReplaceAll(cleaned, ",", "")), true
+			}
+			return grader.Result{Correct: false, Score: 0, Feedback: "Check your comma placement (group digits in threes from the right without leading zeros)."}, true
+		}
+		return grader.Result{}, false
 
 	case "arith.compare.whole":
 		// KP 2: Order 3 whole numbers least to greatest; strip 4-digit thousands
@@ -1620,11 +1660,11 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 				b, _ = strconv.Atoi(strings.ReplaceAll(m[2], ",", ""))
 			}
 			if a > 0 && b > 0 && a+b == exp {
-				placeNames := []string{"ones", "tens", "hundreds", "thousands", "ten-thousands"}
-				nextPlace := []string{"ten", "hundred", "thousand", "ten-thousand", "hundred-thousand"}
+				placeNames := []string{"ones", "tens", "hundreds", "thousands", "ten-thousands", "hundred-thousands"}
+				nextPlace := []string{"ten", "hundred", "thousand", "ten-thousand", "hundred-thousand", "million"}
 				carry := 0
 				pa, pb, pe, ps := a, b, exp, sub
-				for col := 0; col < 5; col++ {
+				for col := 0; col < 6; col++ {
 					da, db := pa%10, pb%10
 					de, ds := pe%10, ps%10
 					colSum := da + db + carry
@@ -2359,6 +2399,13 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 				}
 			}
 		}
+		lowQ := strings.ToLower(question)
+		if strings.Contains(lowQ, "how many times as great") {
+			return "Count how many place-value steps separate the two positions of that digit: each step left multiplies the value by 10 (1 step is 10, 2 steps is 100, 3 steps is 1,000)."
+		}
+		if strings.Contains(lowQ, "that is 10 times as great") {
+			return "To find a value 10 times as great, multiply the given digit value by 10 (move it one place to the left)."
+		}
 		if (exp >= 10 && sub == exp/10) || (exp > 0 && sub == exp*10) {
 			return "Your answer is off by one place-value column (a factor of 10). Count the places to the right of the digit carefully."
 		}
@@ -2393,7 +2440,7 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 		}
 		if expInt, errE := strconv.Atoi(strings.TrimSpace(expected)); errE == nil {
 			noZero := strings.ReplaceAll(strconv.Itoa(expInt), "0", "")
-			if strings.TrimSpace(g4Strip4DigitThousands(trimmedAns)) == noZero && noZero != strconv.Itoa(expInt) {
+			if strings.TrimSpace(g4StripGroupedCommas(trimmedAns)) == noZero && noZero != strconv.Itoa(expInt) {
 				return "Check for an empty place column: put 0 in every missing place so each digit stays in its true column."
 			}
 		}
@@ -3208,11 +3255,17 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 		return ""
 
 	case "geo.basic.angles":
+		lowQ := strings.ToLower(question)
+		if strings.Contains(lowQ, "full 360-degree circle") {
+			return "A full circle has 360 degrees. Split 360 into equal parts by the denominator, then count the numerator parts."
+		}
+		if strings.Contains(lowQ, "one-degree angles") {
+			return "Each one-degree angle is 1/360 of a full circle. Compare the turn count to 360 to find the matching fraction of a full circle."
+		}
 		chosen := g4ChoiceText(question, trimmedAns)
 		if chosen == "" {
 			return ""
 		}
-		lowQ := strings.ToLower(question)
 		switch {
 		case strings.Contains(chosen, "degrees") || strings.Contains(chosen, "drops to") || strings.Contains(chosen, "grows to") || strings.Contains(chosen, "turns to") || strings.Contains(chosen, "opens to") || strings.Contains(chosen, "open to"):
 			if strings.Contains(lowQ, "wider") {

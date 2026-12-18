@@ -111,6 +111,49 @@ func vc2x2PureSolve(conceptID, rawQuestion string) (string, bool) {
 		}
 	}
 	if conceptID == "arith.word.multi_step" {
+		if strings.Contains(q, "\nA)") || strings.Contains(q, "\n\nA)") {
+			stemLow := strings.SplitN(low, "\n", 2)[0]
+			nums := vcNativeDigitsRe.FindAllString(stemLow, -1)
+			lm := regexp.MustCompile(`let ([a-z]) be`).FindStringSubmatch(stemLow)
+			pickEq := func(want string) (string, bool) {
+				for _, om := range vcNativeOptionRe.FindAllStringSubmatch(q, -1) {
+					ol := strings.ToLower(strings.TrimSpace(strings.ReplaceAll(om[2], "×", "x")))
+					if ol == want {
+						return om[1], true
+					}
+				}
+				return "", false
+			}
+			if lm != nil && len(nums) >= 3 {
+				L := lm[1]
+				switch {
+				case strings.Contains(stemLow, "ships out"):
+					if l, ok := pickEq(fmt.Sprintf("%s x %s - %s = %s", nums[0], nums[1], nums[2], L)); ok {
+						return l, true
+					}
+				case strings.Contains(stemLow, "receives"):
+					if l, ok := pickEq(fmt.Sprintf("%s x %s + %s = %s", nums[0], nums[1], nums[2], L)); ok {
+						return l, true
+					}
+				case strings.Contains(stemLow, "in every one"):
+					if l, ok := pickEq(fmt.Sprintf("(%s + %s) x %s = %s", nums[1], nums[2], nums[0], L)); ok {
+						return l, true
+					}
+				case strings.Contains(stemLow, "gives away"):
+					if l, ok := pickEq(fmt.Sprintf("%s - %s x %s = %s", nums[0], nums[1], nums[2], L)); ok {
+						return l, true
+					}
+				case strings.Contains(stemLow, "brings in"):
+					if l, ok := pickEq(fmt.Sprintf("%s + %s x %s = %s", nums[0], nums[1], nums[2], L)); ok {
+						return l, true
+					}
+				case strings.Contains(stemLow, "removed") || strings.Contains(stemLow, "taken out"):
+					if l, ok := pickEq(fmt.Sprintf("(%s - %s) x %s = %s", nums[1], nums[2], nums[0], L)); ok {
+						return l, true
+					}
+				}
+			}
+		}
 		nums := vcNativeDigitsRe.FindAllString(low, -1)
 		switch {
 		case strings.Contains(low, "packs ") && strings.Contains(low, "remain?") && len(nums) >= 3:
@@ -388,6 +431,24 @@ func vc2x2PureSolve(conceptID, rawQuestion string) (string, bool) {
 		}
 	}
 	if conceptID == "prealg.measure.convert" {
+		if strings.HasPrefix(low, "complete this conversion table for ") {
+			if m := regexp.MustCompile(`(\d+)\s+[a-z]+\s*=\s*(\d+)\s+[a-z]+\s*\|.*\|\s*(\d+)\s+[a-z]+\s*=\s*\?`).FindStringSubmatch(low); m != nil {
+				a, _ := strconv.Atoi(m[1])
+				b, _ := strconv.Atoi(m[2])
+				tBig, _ := strconv.Atoi(m[3])
+				if a > 0 && b%a == 0 {
+					return strconv.Itoa(tBig * (b / a)), true
+				}
+			}
+			if m := regexp.MustCompile(`(\d+)\s+[a-z]+\s*=\s*(\d+)\s+[a-z]+\s*\|.*\|\s*\?\s+[a-z]+\s*=\s*(\d+)`).FindStringSubmatch(low); m != nil {
+				a, _ := strconv.Atoi(m[1])
+				b, _ := strconv.Atoi(m[2])
+				tSmall, _ := strconv.Atoi(m[3])
+				if a > 0 && b%a == 0 && tSmall%(b/a) == 0 {
+					return strconv.Itoa(tSmall / (b / a)), true
+				}
+			}
+		}
 		nums := vcNativeDigitsRe.FindAllString(low, -1)
 		factor := 0
 		switch {
@@ -632,6 +693,72 @@ func vc2x2PureSolve(conceptID, rawQuestion string) (string, bool) {
 		}
 		if len(parts) > 0 {
 			return strings.Join(parts, ", "), true
+		}
+	}
+	if conceptID == "arith.place.thousands" {
+		if m := regexp.MustCompile(`compare the two (\d)s in (\d+)\.`).FindStringSubmatch(low); m != nil {
+			d := m[1][0]
+			first := strings.IndexByte(m[2], d)
+			last := strings.LastIndexByte(m[2], d)
+			if first >= 0 && last > first {
+				ratio := 1
+				for i := 0; i < last-first; i++ {
+					ratio *= 10
+				}
+				return strconv.Itoa(ratio), true
+			}
+		}
+		if m := regexp.MustCompile(`compare the digit (\d) in (\d+) and in (\d+)\.`).FindStringSubmatch(low); m != nil {
+			d := m[1][0]
+			i1 := strings.IndexByte(m[2], d)
+			i2 := strings.IndexByte(m[3], d)
+			if i1 >= 0 && i2 >= 0 {
+				p1 := len(m[2]) - 1 - i1
+				p2 := len(m[3]) - 1 - i2
+				if p1 > p2 {
+					ratio := 1
+					for i := 0; i < p1-p2; i++ {
+						ratio *= 10
+					}
+					return strconv.Itoa(ratio), true
+				}
+			}
+		}
+		if m := regexp.MustCompile(`has value (\d+)\. what is the value of a digit \d that is 10 times as great\?`).FindStringSubmatch(low); m != nil {
+			if cur, err := strconv.Atoi(m[1]); err == nil {
+				return strconv.Itoa(cur * 10), true
+			}
+		}
+	}
+	if conceptID == "arith.place.expanded" && strings.HasPrefix(low, "write this number in standard form using digits: ") {
+		body := strings.TrimPrefix(low, "write this number in standard form using digits: ")
+		if end := strings.Index(body, "."); end > 0 {
+			wordVals := map[string]int{
+				"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9,
+				"ten": 10, "eleven": 11, "twelve": 12, "thirteen": 13, "fourteen": 14, "fifteen": 15,
+				"sixteen": 16, "seventeen": 17, "eighteen": 18, "nineteen": 19,
+				"twenty": 20, "thirty": 30, "forty": 40, "fifty": 50, "sixty": 60, "seventy": 70, "eighty": 80, "ninety": 90,
+			}
+			cleaned := strings.NewReplacer(",", " ", "-", " ").Replace(body[:end])
+			total, current, okWords := 0, 0, true
+			for _, tok := range strings.Fields(cleaned) {
+				switch tok {
+				case "hundred":
+					current *= 100
+				case "thousand":
+					total += current * 1000
+					current = 0
+				default:
+					v, ok := wordVals[tok]
+					if !ok {
+						okWords = false
+					}
+					current += v
+				}
+			}
+			if okWords && total+current > 0 {
+				return strconv.Itoa(total + current), true
+			}
 		}
 	}
 	if conceptID == "arith.place.expanded" && (strings.Contains(low, "standard") || strings.Contains(low, "single whole number")) {
@@ -1520,6 +1647,32 @@ func vc2x2PureSolve(conceptID, rawQuestion string) (string, bool) {
 			}
 		}
 		if conceptID == "geo.basic.angles" {
+			if m := regexp.MustCompile(`turns through (\d+)/(\d+) of a full 360-degree circle`).FindStringSubmatch(low); m != nil {
+				num, _ := strconv.Atoi(m[1])
+				den, _ := strconv.Atoi(m[2])
+				if den > 0 && (360*num)%den == 0 {
+					want := fmt.Sprintf("%d degrees", 360*num/den)
+					for _, om := range vcNativeOptionRe.FindAllStringSubmatch(q, -1) {
+						if strings.EqualFold(strings.TrimSpace(om[2]), want) {
+							return om[1], true
+						}
+					}
+				}
+			}
+			if m := regexp.MustCompile(`turns through (\d+) one-degree angles`).FindStringSubmatch(low); m != nil {
+				deg, _ := strconv.Atoi(m[1])
+				if deg > 0 {
+					for _, om := range vcNativeOptionRe.FindAllStringSubmatch(q, -1) {
+						if fm := regexp.MustCompile(`^(\d+)/(\d+)\s+of a full circle`).FindStringSubmatch(strings.ToLower(strings.TrimSpace(om[2]))); fm != nil {
+							num, _ := strconv.Atoi(fm[1])
+							den, _ := strconv.Atoi(fm[2])
+							if den > 0 && num*360 == deg*den {
+								return om[1], true
+							}
+						}
+					}
+				}
+			}
 			if strings.Contains(low, "type of angle") {
 				want := ""
 				if m := vc2x2DegRe.FindStringSubmatch(q); m != nil {
@@ -4420,6 +4573,7 @@ func TestGrade4VCPureSolveUpperGrade4Exhaustive(t *testing.T) {
 	arithmetic.Register(reg)
 	fractions.Register(reg)
 	geometry.Register(reg)
+	prealgebra.Register(reg)
 	router := grader.NewRouter()
 	cases := []struct {
 		cid string
@@ -4431,7 +4585,7 @@ func TestGrade4VCPureSolveUpperGrade4Exhaustive(t *testing.T) {
 		{"geo.quad.perimeter", []int{0, 1}, grader.GradingNumeric},
 		{"geo.quad.area", []int{0, 1, 2}, grader.GradingNumeric},
 		{"geo.basic.points_lines", []int{0, 1, 2}, grader.GradingMultipleChoice},
-		{"geo.basic.angles", []int{0, 1, 2}, grader.GradingMultipleChoice},
+		{"geo.basic.angles", []int{0, 1, 2, 3}, grader.GradingMultipleChoice},
 		{"geo.quad.types", []int{0, 1, 2}, grader.GradingMultipleChoice},
 		{"geo.triangle.types", []int{0, 1, 2}, grader.GradingMultipleChoice},
 		{"geo.transform.symmetry", []int{0, 1, 2}, grader.GradingMultipleChoice},
@@ -4449,6 +4603,12 @@ func TestGrade4VCPureSolveUpperGrade4Exhaustive(t *testing.T) {
 		{"arith.time.elapsed", []int{0, 1, 2}, grader.GradingNumeric},
 		{"arith.div.concept", []int{0, 1, 2}, grader.GradingNumeric},
 		{"arith.money.change", []int{0, 1, 2}, grader.GradingNumeric},
+		{"arith.place.thousands", []int{0, 1, 2}, grader.GradingNumeric},
+		{"arith.place.expanded", []int{0, 1, 2, 3}, grader.GradingNumeric},
+		{"arith.round.thousands", []int{0, 1, 2}, grader.GradingNumeric},
+		{"arith.add.four_digit", []int{0, 1, 2, 3, 4}, grader.GradingNumeric},
+		{"arith.word.multi_step", []int{0, 1, 2, 3, 4}, grader.GradingNumeric},
+		{"prealg.measure.convert", []int{0, 1, 2, 3, 4}, grader.GradingNumeric},
 	}
 	for _, tc := range cases {
 		for _, kp := range tc.kps {
