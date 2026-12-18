@@ -2403,9 +2403,14 @@ func (s *Server) handleLessonConcept(w http.ResponseWriter, r *http.Request) {
 			focus = reqFocus
 			kpOrdinal = 3
 		}
+	} else if s.grade4 && conceptID == "frac.basics.number_line" && r.URL.Query().Get("focus") == "left_of_1" {
+		focus = "left_of_1"
+	} else if s.grade4 && conceptID == "arith.div.interpret_remainder" && r.URL.Query().Get("focus") == "exact_fit" {
+		focus = "exact_fit"
+		kpOrdinal = 2
 	}
 	var problems []generator.Problem
-	if focus == "same_numerator" || focus == "midpoint_tie" || focus == "interior_zero" || focus == "quotient_zero" || focus == "borrow_whole" || focus == "non_unit_circle_turn" || focus == "non_unit_circle_turn_reverse" {
+	if focus != "" {
 		// Targeted recovery after a missed misconception case: draw from the
 		// native generator until we have count fresh matching variants.
 		matched := make([]generator.Problem, 0, count)
@@ -2422,34 +2427,8 @@ func (s *Server) handleLessonConcept(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			for _, p := range batch {
-				if focus == "same_numerator" {
-					if p.Facts["a_num"] == "" || p.Facts["a_num"] != p.Facts["b_num"] || p.Facts["a_den"] == p.Facts["b_den"] {
-						continue
-					}
-				} else if focus == "midpoint_tie" {
-					if p.Facts["remainder"] != "500" {
-						continue
-					}
-				} else if focus == "interior_zero" {
-					if p.Facts["has_interior_zero"] != "true" {
-						continue
-					}
-				} else if focus == "quotient_zero" {
-					if p.Facts["has_quotient_zero"] != "true" {
-						continue
-					}
-				} else if focus == "borrow_whole" {
-					if p.Facts["needs_borrow"] != "true" {
-						continue
-					}
-				} else if focus == "non_unit_circle_turn" {
-					if p.Facts["non_unit"] != "true" || p.Facts["direction"] != "forward" {
-						continue
-					}
-				} else if focus == "non_unit_circle_turn_reverse" {
-					if p.Facts["non_unit"] != "true" || p.Facts["direction"] != "reverse" {
-						continue
-					}
+				if !g4MatchesRetryFocus(focus, p) {
+					continue
 				}
 				stem := generator.QuestionStem(p.Question)
 				dedupKey := stem
@@ -2550,6 +2529,37 @@ func (s *Server) handleLessonConcept(w http.ResponseWriter, r *http.Request) {
 		questions[i] = qInfo{Question: p.Question, Source: "generator", AnswerHint: qFormat.Hint, AnswerInputMode: qFormat.InputMode, KPOrdinal: qOrdinal}
 	}
 	writeJSON(w, map[string]interface{}{"questions": questions, "concept_id": conceptID})
+}
+
+// g4MatchesRetryFocus filters generated candidates for Grade 4 targeted
+// misconception retries so a missed facet retries the same mathematical decision.
+func g4MatchesRetryFocus(focus string, p generator.Problem) bool {
+	switch focus {
+	case "same_numerator":
+		return p.Facts["a_num"] != "" && p.Facts["a_num"] == p.Facts["b_num"] && p.Facts["a_den"] != p.Facts["b_den"]
+	case "midpoint_tie":
+		if toVal, err := strconv.Atoi(p.Facts["to"]); err == nil && toVal >= 10 {
+			remVal, errR := strconv.Atoi(p.Facts["remainder"])
+			return errR == nil && remVal == toVal/2
+		}
+		return p.Facts["remainder"] == "500"
+	case "interior_zero":
+		return p.Facts["has_interior_zero"] == "true"
+	case "quotient_zero":
+		return p.Facts["has_quotient_zero"] == "true"
+	case "borrow_whole":
+		return p.Facts["needs_borrow"] == "true"
+	case "non_unit_circle_turn":
+		return p.Facts["non_unit"] == "true" && p.Facts["direction"] == "forward"
+	case "non_unit_circle_turn_reverse":
+		return p.Facts["non_unit"] == "true" && p.Facts["direction"] == "reverse"
+	case "left_of_1":
+		return p.Facts["direction"] == "left_of_one"
+	case "exact_fit":
+		return p.Facts["mode"] == "needed" && p.Facts["remainder"] == "0"
+	default:
+		return true
+	}
 }
 
 // g4CircleTurnExcluded checks whether a circle-turn retry repeats the same

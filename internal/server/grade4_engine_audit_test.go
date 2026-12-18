@@ -463,3 +463,311 @@ func auditJourneyFluentFastTrackControls(t *testing.T) {
 		t.Fatalf("repeated unresolved weakness should escalate to home_check, got %+v", stanceWeak)
 	}
 }
+
+// TestGrade4Step3RetryFocusEndpoints verifies the three newly closed priority
+// same-skill retry focuses (midpoint_tie across KP 2 rounding places, left_of_1
+// on frac.basics.number_line and exact_fit on arith.div.interpret_remainder).
+func TestGrade4Step3RetryFocusEndpoints(t *testing.T) {
+	dbPath := filepath.Join(t.TempDir(), "audit-focus.db")
+	h := openRestartHost(t, dbPath, true)
+	t.Cleanup(func() { h.db.Close() })
+	who := h.profile(t, true)
+	dag := h.app.eng.GetDAG()
+	seen := map[string]bool{}
+	var unlock func(string)
+	unlock = func(cid string) {
+		for _, p := range dag.PrereqsOf(cid) {
+			if seen[p.ID] {
+				continue
+			}
+			seen[p.ID] = true
+			unlock(p.ID)
+			seedQuizLearned(t, h.db, who.ID, p.ID, string(mastery.StatusMastered), 0)
+		}
+	}
+	for _, target := range []string{"arith.round.thousands", "frac.basics.number_line", "arith.div.interpret_remainder"} {
+		unlock(target)
+	}
+
+	// 1. arith.round.thousands KP 2 midpoint_tie across all 5 rounding places.
+	roundRe := regexp.MustCompile(`Round ([\d,]+) to the nearest ([\d,]+)`)
+	rBody := auditDecodeMap(t, familyRequest(t, h, who, http.MethodGet, "/api/lessons/arith.round.thousands/practice?kp_ordinal=2&focus=midpoint_tie&count=4", "", http.StatusOK))
+	rItems, _ := rBody["questions"].([]any)
+	if len(rItems) < 3 {
+		t.Fatalf("expected >=3 midpoint_tie retries on KP 2, got %v", rBody)
+	}
+	for _, raw := range rItems {
+		q, _ := raw.(map[string]any)["question"].(string)
+		m := roundRe.FindStringSubmatch(q)
+		if m == nil {
+			t.Fatalf("midpoint_tie returned non-rounding prompt: %q", q)
+		}
+		n, _ := strconv.Atoi(strings.ReplaceAll(m[1], ",", ""))
+		to, _ := strconv.Atoi(strings.ReplaceAll(m[2], ",", ""))
+		if to < 10 || n%to != to/2 {
+			t.Fatalf("midpoint_tie KP 2 returned non-midpoint %d nearest %d: %q", n, to, q)
+		}
+	}
+
+	// 2. frac.basics.number_line left_of_1.
+	nlBody := auditDecodeMap(t, familyRequest(t, h, who, http.MethodGet, "/api/lessons/frac.basics.number_line/practice?focus=left_of_1&count=3", "", http.StatusOK))
+	nlItems, _ := nlBody["questions"].([]any)
+	if len(nlItems) < 2 {
+		t.Fatalf("expected >=2 left_of_1 retries, got %v", nlBody)
+	}
+	for _, raw := range nlItems {
+		q, _ := raw.(map[string]any)["question"].(string)
+		if !strings.Contains(strings.ToLower(q), "to the left of 1") {
+			t.Fatalf("left_of_1 returned non-left-of-1 prompt: %q", q)
+		}
+	}
+
+	// 3. arith.div.interpret_remainder KP 2 exact_fit (remainder == 0 on "needed").
+	numRe := regexp.MustCompile(`\d+`)
+	remBody := auditDecodeMap(t, familyRequest(t, h, who, http.MethodGet, "/api/lessons/arith.div.interpret_remainder/practice?focus=exact_fit&count=3", "", http.StatusOK))
+	remItems, _ := remBody["questions"].([]any)
+	if len(remItems) < 2 {
+		t.Fatalf("expected >=2 exact_fit retries, got %v", remBody)
+	}
+	for _, raw := range remItems {
+		q, _ := raw.(map[string]any)["question"].(string)
+		nums := numRe.FindAllString(q, -1)
+		if !strings.Contains(strings.ToLower(q), "needed to hold all") || len(nums) < 2 {
+			t.Fatalf("exact_fit returned wrong prompt: %q", q)
+		}
+		tot, _ := strconv.Atoi(nums[0])
+		per, _ := strconv.Atoi(nums[1])
+		if per <= 0 || tot%per != 0 {
+			t.Fatalf("exact_fit returned non-exact division %d/%d: %q", tot, per, q)
+		}
+	}
+}
+
+func openUnthrottledRestartHost(t *testing.T, dbPath string) *restartHost {
+	t.Helper()
+	h := openRestartHost(t, dbPath, true)
+	h.app.writeLimiter = newRateLimiter(100000, 100000, time.Second, "")
+	mux := http.NewServeMux()
+	h.app.Register(mux)
+	h.mux = mux
+	return h
+}
+
+func auditStep3DriveTask(t *testing.T, h *restartHost, dbPath string, who restartIdentity, weakCID string, interrupted *bool, sawFeedback *bool, sawGuidedNoIndCredit *bool) (*restartHost, string) {
+	t.Helper()
+	next := auditDecodeMap(t, familyRequest(t, h, who, http.MethodGet, "/api/next", "", http.StatusOK))
+	prim, _ := next["primary"].(map[string]any)
+	fam, _ := next["family"].(map[string]any)
+	kind, _ := prim["kind"].(string)
+	cid, _ := prim["conceptId"].(string)
+	resume, _ := fam["resume"].(string)
+
+	if resume == "review" || (resume == "" && kind == "review") {
+		rStart := auditDecodeMap(t, familyRequest(t, h, who, http.MethodPost, "/api/reviews/session", `{}`, http.StatusOK))
+		rsid, _ := rStart["session_id"].(string)
+		qObj, _ := rStart["question"].(map[string]any)
+		for step := 0; step < 8 && qObj != nil; step++ {
+			rCID, _ := qObj["concept_id"].(string)
+			rText, _ := qObj["question"].(string)
+			attID, _ := qObj["attempt_id"].(string)
+			ans, ok := vc2x2PureSolve(rCID, rText)
+			if !ok {
+				t.Fatalf("pure solve review (%s): %q", rCID, rText)
+			}
+			body, _ := json.Marshal(map[string]any{"session_id": rsid, "attempt_id": attID, "answer": ans, "elapsed": 5.0})
+			rResp := auditDecodeMap(t, familyRequest(t, h, who, http.MethodPost, "/api/reviews/answer", string(body), http.StatusOK))
+			if done, _ := rResp["done"].(bool); done {
+				break
+			}
+			qObj, _ = rResp["next_question"].(map[string]any)
+		}
+		return h, "review"
+	}
+	if resume == "quiz" || (resume == "" && kind == "mastery_check") {
+		qStart := auditDecodeMap(t, familyRequest(t, h, who, http.MethodPost, "/api/quiz/session", `{}`, http.StatusOK))
+		qsid, _ := qStart["session_id"].(string)
+		qCID, _ := qStart["concept_id"].(string)
+		qText, _ := qStart["question"].(string)
+		qWork, _ := qStart["work_id"].(string)
+		for step := 0; step < 12 && qCID != ""; step++ {
+			ans, ok := vc2x2PureSolve(qCID, qText)
+			if !ok {
+				t.Fatalf("pure solve quiz (%s): %q", qCID, qText)
+			}
+			body, _ := json.Marshal(map[string]any{"session_id": qsid, "concept_id": qCID, "work_id": qWork, "answer": ans, "elapsed": 5.0})
+			qResp := auditDecodeMap(t, familyRequest(t, h, who, http.MethodPost, "/api/quiz/answer", string(body), http.StatusOK))
+			if done, _ := qResp["done"].(bool); done {
+				break
+			}
+			qCID, _ = qResp["concept_id"].(string)
+			qText, _ = qResp["question"].(string)
+			qWork, _ = qResp["work_id"].(string)
+		}
+		return h, "quiz"
+	}
+	if cid == "" {
+		return h, "idle"
+	}
+	if cid == productConcept {
+		lBody, _ := json.Marshal(map[string]any{"step": "done", "prompt": "complete"})
+		familyRequest(t, h, who, http.MethodPost, "/api/study/lantern", string(lBody), http.StatusOK)
+		return h, "lantern"
+	}
+	prac := auditDecodeMap(t, familyRequest(t, h, who, http.MethodGet, fmt.Sprintf("/api/lessons/%s/practice?count=6", cid), "", http.StatusOK))
+	items, _ := prac["questions"].([]any)
+	for i, raw := range items {
+		q, _ := raw.(map[string]any)["question"].(string)
+		ans, ok := vc2x2PureSolve(cid, q)
+		if !ok {
+			t.Fatalf("pure solve practice (%s): %q", cid, q)
+		}
+		if cid == weakCID && !*interrupted {
+			if wrong, trig := vcStructuralMisconception(cid, q, ans, false); trig {
+				pMiss, _ := json.Marshal(map[string]any{"concept_id": cid, "question": q, "answer": wrong, "elapsed": 7.0, "submission_id": newUUID()})
+				mResp := auditDecodeMap(t, familyRequest(t, h, who, http.MethodPost, "/api/study/answer", string(pMiss), http.StatusOK))
+				if diag, _ := mResp["diagnosis"].(string); diag != "" {
+					*sawFeedback = true
+				}
+				if i+1 < len(items) {
+					nextQ, _ := items[i+1].(map[string]any)["question"].(string)
+					stBody, _ := json.Marshal(map[string]any{
+						"concept_id": cid, "kp_index": 0, "consecutive": 0, "answered": 1, "correct": 0,
+						"pending_question": map[string]any{"question": nextQ}, "draft": "123",
+					})
+					familyRequest(t, h, who, http.MethodPost, "/api/study/lesson-state", string(stBody), http.StatusOK)
+					h.db.Close()
+					h = openUnthrottledRestartHost(t, dbPath)
+					t.Cleanup(func() { h.db.Close() })
+					resumed := auditDecodeMap(t, familyRequest(t, h, who, http.MethodGet, "/api/study/lesson-state?concept_id="+cid, "", http.StatusOK))
+					stObj, _ := resumed["state"].(map[string]any)
+					pq, _ := stObj["pending_question"].(map[string]any)
+					if pq == nil || pq["question"] != nextQ || stObj["draft"] != "123" {
+						t.Fatalf("unseeded interruption restart lost pending retry: %v", resumed)
+					}
+					*interrupted = true
+					// Refresh server study anchors after restart (matching client resume fetch).
+					return h, "interrupted:" + cid
+				}
+			}
+		}
+		pBody, _ := json.Marshal(map[string]any{"concept_id": cid, "question": q, "answer": ans, "elapsed": 5.0, "submission_id": newUUID()})
+		familyRequest(t, h, who, http.MethodPost, "/api/study/answer", string(pBody), http.StatusOK)
+		if cid == weakCID && *interrupted && !*sawGuidedNoIndCredit {
+			row := auditTopicRow(t, h, who.ID, weakCID, time.Now().UTC().Add(time.Minute))
+			stars, _ := auditSkyMaps(t, h, who)
+			if row.Status == "demonstrated" || row.Status == "retained" || stars[weakCID].Tier == "starlit" || stars[weakCID].Tier == "golden" {
+				t.Fatalf("assisted/guided practice must never earn independent credit: row=%+v star=%+v", row, stars[weakCID])
+			}
+			*sawGuidedNoIndCredit = true
+		}
+	}
+	return h, "practice:" + cid
+}
+
+// TestGrade4Step3ContinuousMilestoneVerification runs a completely unseeded
+// brand-new guest (zero pre-seeded progress, zero AwardXP, zero outcome
+// injection) through native CAT placement, a persistent across-zero weakness,
+// real mid-lesson server-restart interruption, guided credit isolation, native
+// quizzes, simulated day shifts, delayed reviews and owner-export reconciliation.
+func TestGrade4Step3ContinuousMilestoneVerification(t *testing.T) {
+	dbPath := filepath.Join(t.TempDir(), "audit-step3-continuous.db")
+	h := openUnthrottledRestartHost(t, dbPath)
+	defer func() { h.db.Close() }()
+
+	_, ownerTok, who := createExplainabilityOwnerAndLearner(t, h, "auditstep3owner", "Continuous Learner")
+	const weakCID = "arith.sub.zeros"
+
+	// 1. Real native CAT placement with zero pre-seeded state; miss arith.sub.zeros structurally.
+	dStart := auditDecodeMap(t, familyRequest(t, h, who, http.MethodPost, "/api/goal/diagnostic",
+		`{"concept_ids":["arith.mult.double","arith.sub.zeros","arith.round.thousands","frac.ops.compare"]}`, http.StatusOK))
+	dsid, _ := dStart["session_id"].(string)
+	dCID, _ := dStart["concept_id"].(string)
+	dQ, _ := dStart["question"].(string)
+	dWork, _ := dStart["work_id"].(string)
+	for probe := 0; probe < 30 && dCID != ""; probe++ {
+		ans, ok := vc2x2PureSolve(dCID, dQ)
+		if !ok {
+			t.Fatalf("pure solve CAT (%s): %q", dCID, dQ)
+		}
+		if dCID == weakCID {
+			if wrong, trig := vcStructuralMisconception(dCID, dQ, ans, false); trig {
+				ans = wrong
+			}
+		}
+		body, _ := json.Marshal(map[string]any{"session_id": dsid, "concept_id": dCID, "work_id": dWork, "answer": ans, "elapsed": 4.0})
+		resp := auditDecodeMap(t, familyRequest(t, h, who, http.MethodPost, "/api/goal/diagnostic/answer", string(body), http.StatusOK))
+		if done, _ := resp["done"].(bool); done {
+			break
+		}
+		dCID, _ = resp["concept_id"].(string)
+		dQ, _ = resp["question"].(string)
+		dWork, _ = resp["work_id"].(string)
+	}
+	familyRequest(t, h, who, http.MethodPost, "/api/goal/plan", fmt.Sprintf(`{"session_id":%q}`, dsid), http.StatusOK)
+
+	// 2. Drive purely via native /api/next across simulated days (advance time only).
+	interrupted, sawFeedback, sawGuidedNoIndCredit := false, false, false
+	quizzes, reviews := 0, 0
+	for day := 1; day <= 18; day++ {
+		for task := 0; task < 5; task++ {
+			var kind string
+			h, kind = auditStep3DriveTask(t, h, dbPath, who, weakCID, &interrupted, &sawFeedback, &sawGuidedNoIndCredit)
+			if kind == "quiz" {
+				quizzes++
+			} else if kind == "review" {
+				reviews++
+			} else if kind == "idle" {
+				break
+			}
+		}
+		vsyShiftHouseholdDaysStrict(t, h, dbPath, 24*time.Hour)
+	}
+	if !interrupted || !sawFeedback || !sawGuidedNoIndCredit {
+		t.Fatalf("continuous profile did not complete interruption/feedback/guided-credit checks: interrupted=%v fb=%v noCredit=%v",
+			interrupted, sawFeedback, sawGuidedNoIndCredit)
+	}
+	if quizzes == 0 || reviews == 0 {
+		t.Fatalf("continuous unseeded profile did not naturally reach both quizzes (%d) and delayed reviews (%d)", quizzes, reviews)
+	}
+
+	// 3. Reconcile real owner JSON export & Living Night Sky: 0 unknown provenance,
+	//    unreviewed skills stay honest (not inflated to retained).
+	expCode, _, expRaw := vcHTTP(t, h.mux, ownerTok, http.MethodPost, "/api/admin/lantern/controls",
+		fmt.Sprintf(`{"student_id":%q,"action":"export"}`, who.ID))
+	if expCode != http.StatusOK {
+		t.Fatalf("continuous owner export failed (%d): %s", expCode, expRaw)
+	}
+	expSummary, err := SummarizeGrade4Export([]byte(expRaw))
+	if err != nil {
+		t.Fatalf("SummarizeGrade4Export failed: %v", err)
+	}
+	if expSummary.DiagnosticCoverage.LinkedAttempts == 0 || expSummary.DiagnosticCoverage.UnknownProvenanceAttempts != 0 {
+		t.Fatalf("continuous export summary coverage invalid: %+v", expSummary.DiagnosticCoverage)
+	}
+	row := auditTopicRow(t, h, who.ID, weakCID, time.Now().UTC().Add(time.Minute))
+	stars, _ := auditSkyMaps(t, h, who)
+	if row.Status != "demonstrated" && row.Status != "retained" {
+		t.Fatalf("expected unseeded learner to recover %s to independent demonstrated/retained, got %+v", weakCID, row)
+	}
+	if stars[weakCID].Tier != "starlit" && stars[weakCID].Tier != "golden" {
+		t.Fatalf("expected Sky tier for recovered %s to be starlit or golden, got %+v", weakCID, stars[weakCID])
+	}
+	// Verify untouched/unreviewed skills stay honest (never inflated to retained or golden).
+	hist, _ := h.app.repo.GetAttemptsForStudent(who.ID)
+	attByCID := make(map[string]int)
+	for _, a := range hist {
+		attByCID[a.ConceptID]++
+	}
+	checkedHonest := 0
+	for cid, star := range stars {
+		if attByCID[cid] == 0 {
+			if star.Tier == "starlit" || star.Tier == "golden" {
+				t.Fatalf("unattempted skill %s must not inflate to %s on Sky", cid, star.Tier)
+			}
+			checkedHonest++
+		}
+	}
+	if checkedHonest == 0 {
+		t.Fatalf("expected unattempted skills to verify honest non-inflated Sky status")
+	}
+}

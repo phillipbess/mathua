@@ -1090,6 +1090,15 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
         const multTripleItem = family && conceptId === 'arith.mult.triple' ? parseMultTriplePrompt(entry.q.question) : null
         const divLongItem = family && conceptId === 'arith.div.long' ? parseDivLongPrompt(entry.q.question) : null
         const mixedSubItem = family && conceptId === 'frac.mixed.sub' ? parseMixedSubPrompt(entry.q.question) : null
+        const roundMidpointTie = (() => {
+          if (!family || conceptId !== 'arith.round.thousands') return false
+          if (roundItem && roundItem.n % 1000 === 500) return true
+          const m = entry.q.question.match(/Round ([\d,]+) to the nearest ([\d,]+)/i)
+          if (!m) return false
+          const n = Number(m[1].replace(/,/g, ''))
+          const to = Number(m[2].replace(/,/g, ''))
+          return Number.isFinite(n) && Number.isFinite(to) && to >= 10 && n % to === to / 2
+        })()
         const angleCircleFocus = (() => {
           if (!family || conceptId !== 'geo.basic.angles') return undefined
           const fwd = entry.q.question.match(/turns through (\d+)\/(\d+) of a full 360-degree circle/i)
@@ -1101,10 +1110,25 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
           }
           return undefined
         })()
+        const extraFacetFocus = (() => {
+          if (!family) return undefined
+          if (conceptId === 'frac.basics.number_line' && /to the left of 1/i.test(entry.q.question)) {
+            return 'left_of_1'
+          }
+          if (conceptId === 'arith.div.interpret_remainder' && /are needed to hold all/i.test(entry.q.question)) {
+            const nums = entry.q.question.match(/\d+/g)
+            if (nums && nums.length >= 2) {
+              const total = Number(nums[0])
+              const per = Number(nums[1])
+              if (per > 0 && total % per === 0) return 'exact_fit'
+            }
+          }
+          return undefined
+        })()
         const retryFocus =
           cmpPair && cmpPair.a.num === cmpPair.b.num && cmpPair.a.den !== cmpPair.b.den
             ? 'same_numerator'
-            : roundItem && roundItem.n % 1000 === 500
+            : roundMidpointTie
               ? 'midpoint_tie'
               : multTripleItem && multTripleItem.hasInteriorZero
                 ? 'interior_zero'
@@ -1112,7 +1136,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
                   ? 'quotient_zero'
                   : mixedSubItem && mixedSubItem.needsBorrow
                     ? 'borrow_whole'
-                    : angleCircleFocus
+                    : angleCircleFocus ?? extraFacetFocus
         const submitSession = lessonSessionEpochRef.current
         appendAfter(350, async () => {
           if (lessonSessionEpochRef.current !== submitSession) return

@@ -1094,10 +1094,10 @@ func TestGrade4Slice4DivisionAndMixedFractions(t *testing.T) {
 	if res := eng.GradeAnswerForQuestion("frac.mixed.sub", qSub, "2 3/5", "4 1/5 - 1 3/5"); res.Correct {
 		t.Fatalf("frac.mixed.sub must reject unevaluated copier expression")
 	}
-	if res := eng.GradeAnswerForQuestion("frac.mixed.sub", qSub, "2 3/5", "3 2/5"); res.Correct || !strings.Contains(res.Diagnosis, "reversed the fraction parts") {
-		t.Fatalf("frac.mixed.sub missing flipped-fraction diagnosis: %+v", res)
+	if res := eng.GradeAnswerForQuestion("frac.mixed.sub", qSub, "2 3/5", "3 2/5"); res.Correct || !strings.Contains(res.Diagnosis, "Trade 1 whole for 5/5 first so 4 1/5 becomes 3 6/5") || strings.Contains(strings.ToLower(res.Diagnosis), "if you reversed") {
+		t.Fatalf("frac.mixed.sub missing regrouping diagnosis: %+v", res)
 	}
-	if res := eng.GradeAnswerForQuestion("frac.mixed.sub", qSub, "2 3/5", "3 3/5"); res.Correct || !strings.Contains(res.Diagnosis, "reduced 4 wholes to 3 wholes") {
+	if res := eng.GradeAnswerForQuestion("frac.mixed.sub", qSub, "2 3/5", "3 3/5"); res.Correct || !strings.Contains(res.Diagnosis, "4 wholes is reduced to 3 wholes") {
 		t.Fatalf("frac.mixed.sub missing unreduced-whole diagnosis: %+v", res)
 	}
 	if res := eng.GradeAnswerForQuestion("frac.mixed.sub", qSub, "2 3/5", "2 8/5"); res.Correct || !strings.Contains(res.Diagnosis, "not 10/5") || strings.Contains(res.Feedback, "trade 5/5") {
@@ -1125,7 +1125,7 @@ func TestGrade4Slice4DivisionAndMixedFractions(t *testing.T) {
 	}
 	// Singular whole word check on 2 1/5 - 1 3/5 -> 1 3/5 (reduced 2 wholes to 1 whole)
 	qSubSing := `Subtract the mixed numbers \(2 \frac{1}{5} - 1 \frac{3}{5}\). Write your answer as a mixed number, fraction or whole number (for example 2 3/5).`
-	if res := eng.GradeAnswerForQuestion("frac.mixed.sub", qSubSing, "3/5", "1 3/5"); res.Correct || !strings.Contains(res.Diagnosis, "reduced 2 wholes to 1 whole") {
+	if res := eng.GradeAnswerForQuestion("frac.mixed.sub", qSubSing, "3/5", "1 3/5"); res.Correct || !strings.Contains(res.Diagnosis, "2 wholes is reduced to 1 whole") {
 		t.Fatalf("frac.mixed.sub singular whole diagnosis mismatch: %+v", res)
 	}
 
@@ -1685,12 +1685,12 @@ func TestGrade4Stage3AtlasSlice1OA(t *testing.T) {
 	if res := eng.GradeAnswerForQuestion("arith.word.comparison", qCompM, "28", "7*4"); res.Correct || !strings.Contains(res.Feedback, "one single number") {
 		t.Fatalf("comparison must block unevaluated expression: %+v", res)
 	}
-	if res := eng.GradeAnswerForQuestion("arith.word.comparison", qCompM, "28", "11"); res.Correct || !strings.Contains(res.Diagnosis, "Added instead of multiplying") {
-		t.Fatalf("comparison must diagnose added instead of multiplied: %+v", res)
+	if res := eng.GradeAnswerForQuestion("arith.word.comparison", qCompM, "28", "11"); res.Correct || !strings.Contains(res.Diagnosis, "11 is 7 + 4") || !strings.Contains(res.Diagnosis, "equal groups (multiply)") || strings.Contains(strings.ToLower(res.Diagnosis), "added instead of") {
+		t.Fatalf("comparison must coach equal groups without inferred intent: %+v", res)
 	}
 	qCompSub := "Box A holds 42 shells and Box B holds 7 shells. How many more shells does Box A hold than Box B? (enter a number)"
-	if res := eng.GradeAnswerForQuestion("arith.word.comparison", qCompSub, "35", "6"); res.Correct || !strings.Contains(res.Diagnosis, "Divided instead of subtracting") {
-		t.Fatalf("comparison KP 2 must diagnose divided instead of subtracted: %+v", res)
+	if res := eng.GradeAnswerForQuestion("arith.word.comparison", qCompSub, "35", "6"); res.Correct || !strings.Contains(res.Diagnosis, "6 is 42 / 7") || !strings.Contains(res.Diagnosis, "difference") || strings.Contains(strings.ToLower(res.Diagnosis), "divided instead of") {
+		t.Fatalf("comparison KP 2 must coach difference without inferred intent: %+v", res)
 	}
 	qCompAll := "Team A collects 9 shells. Team B collects 4 times as many shells as Team A. How many shells do both teams collect altogether? (enter a number)"
 	if res := eng.GradeAnswerForQuestion("arith.word.comparison", qCompAll, "45", "36"); res.Correct || !strings.Contains(res.Diagnosis, "both groups together") {
@@ -1701,8 +1701,8 @@ func TestGrade4Stage3AtlasSlice1OA(t *testing.T) {
 		t.Fatalf("comparison KP 2 container find_smaller must diagnose multiplying instead of dividing: %+v", res)
 	}
 	qCompThatIsMore := "Jar A holds 42 shells. That is 6 more shells than Jar B holds. How many shells does Jar B hold? (enter a number)"
-	if res := eng.GradeAnswerForQuestion("arith.word.comparison", qCompThatIsMore, "36", "7"); res.Correct || !strings.Contains(res.Diagnosis, "Divided instead of subtracting") {
-		t.Fatalf("comparison KP 2 'That is ... more' must diagnose dividing instead of subtracting: %+v", res)
+	if res := eng.GradeAnswerForQuestion("arith.word.comparison", qCompThatIsMore, "36", "7"); res.Correct || !strings.Contains(res.Diagnosis, "7 is 42 / 6") || !strings.Contains(res.Diagnosis, "difference") || strings.Contains(strings.ToLower(res.Diagnosis), "divided instead of") {
+		t.Fatalf("comparison KP 2 'That is ... more' must coach difference without inferred intent: %+v", res)
 	}
 	qFerrySub := "A ferry packs 5 crates with 10 life vests in each, then hands out 8 life vests. How many life vests remain? (enter a number)"
 	if res := eng.GradeAnswerForQuestion("arith.word.multi_step", qFerrySub, "42", "58"); res.Correct || !strings.Contains(res.Diagnosis, "decreases the Step 1 total") {
@@ -1876,11 +1876,11 @@ func TestGrade4Stage3AtlasSlice2(t *testing.T) {
 	if res := eng.GradeAnswerForQuestion("arith.dec.add", qDecKP2, "44/100", "11/25"); !res.Correct {
 		t.Fatalf("dec.add KP 2 must accept equivalent reduced fraction 11/25: %+v", res)
 	}
-	if res := eng.GradeAnswerForQuestion("arith.dec.add", qDecKP2, "44/100", "17/110"); res.Correct || !strings.Contains(res.Diagnosis, "straight across") {
-		t.Fatalf("dec.add KP 2 must diagnose straight-across 17/110: %+v", res)
+	if res := eng.GradeAnswerForQuestion("arith.dec.add", qDecKP2, "44/100", "17/110"); res.Correct || !strings.Contains(res.Diagnosis, "Tenths and hundredths are different-sized pieces") || !strings.Contains(res.Diagnosis, "How many hundredths equal 3 tenths?") || strings.Contains(strings.ToLower(res.Diagnosis), "you added") {
+		t.Fatalf("dec.add KP 2 must coach tenths/hundredths pieces without inferred intent on 17/110: %+v", res)
 	}
-	if res := eng.GradeAnswerForQuestion("arith.dec.add", qDecKP2, "44/100", "17/100"); res.Correct || !strings.Contains(res.Diagnosis, "Rewrite 3/10 as 30/100") {
-		t.Fatalf("dec.add KP 2 must diagnose unscaled 17/100: %+v", res)
+	if res := eng.GradeAnswerForQuestion("arith.dec.add", qDecKP2, "44/100", "17/100"); res.Correct || !strings.Contains(res.Diagnosis, "Rewrite 3/10 as 30/100") || strings.Contains(strings.ToLower(res.Diagnosis), "you added") {
+		t.Fatalf("dec.add KP 2 must diagnose unscaled 17/100 without inferred intent: %+v", res)
 	}
 	qDecKP3 := "Add: 7/10 + 45/100. Write your answer as a fraction."
 	if res := eng.GradeAnswerForQuestion("arith.dec.add", qDecKP3, "115/100", "1 15/100"); !res.Correct {
@@ -2621,14 +2621,14 @@ func TestGrade4SweepSliceBFractionsAndAlignment(t *testing.T) {
 	if res := eng.GradeAnswerForQuestion("frac.add.same", `You have already walked \(\frac{2}{6}\) mile of a \(\frac{5}{6}\) mile trail hike. How many more miles do you need to reach the end?`, "1/2", "7/6 miles"); res.Correct || !strings.Contains(res.Diagnosis, "reach 5/6") {
 		t.Fatalf("frac.add.same KP 3 known-part-first miss must cite target 5/6: %+v", res)
 	}
-	if res := eng.GradeAnswerForQuestion("frac.sub.same", `\(\frac{5}{6} - \frac{2}{6} =\) ?`, "1/2", "7/6"); res.Correct || !strings.Contains(res.Diagnosis, "added the numerators") {
-		t.Fatalf("frac.sub.same must diagnose added numerators: %+v", res)
+	if res := eng.GradeAnswerForQuestion("frac.sub.same", `\(\frac{5}{6} - \frac{2}{6} =\) ?`, "1/2", "7/6"); res.Correct || !strings.Contains(res.Diagnosis, "7/6 is the sum (5 + 2 = 7)") || strings.Contains(strings.ToLower(res.Diagnosis), "you added") {
+		t.Fatalf("frac.sub.same must coach sum-vs-difference without inferred intent: %+v", res)
 	}
 	if res := eng.GradeAnswerForQuestion("frac.sub.same", `\(\frac{3}{8} - \frac{3}{8} =\) ?`, "0", "6/8"); res.Correct || strings.Contains(res.Diagnosis, "larger") || !strings.Contains(res.Diagnosis, "3 - 3 = 0") {
 		t.Fatalf("frac.sub.same equal-numerator miss must avoid saying larger/smaller: %+v", res)
 	}
-	if res := eng.GradeAnswerForQuestion("frac.sub.same", `A blue ribbon is \(\frac{5}{6}\) yard long and a red ribbon is \(\frac{2}{6}\) yard long. How many yards longer is the blue ribbon?`, "1/2", "7/6 yards"); res.Correct || !strings.Contains(res.Diagnosis, "added the numerators") {
-		t.Fatalf("frac.sub.same must diagnose unit-suffixed miss ('7/6 yards'): %+v", res)
+	if res := eng.GradeAnswerForQuestion("frac.sub.same", `A blue ribbon is \(\frac{5}{6}\) yard long and a red ribbon is \(\frac{2}{6}\) yard long. How many yards longer is the blue ribbon?`, "1/2", "7/6 yards"); res.Correct || !strings.Contains(res.Diagnosis, "7/6 is the sum (5 + 2 = 7)") || strings.Contains(strings.ToLower(res.Diagnosis), "you added") {
+		t.Fatalf("frac.sub.same must coach unit-suffixed miss ('7/6 yards') without inferred intent: %+v", res)
 	}
 	if res := eng.GradeAnswerForQuestion("frac.mult.whole", `\(4 \times \frac{2}{5} =\) ?`, "8/5", "8/20"); res.Correct || !strings.Contains(res.Diagnosis, "both top and bottom") {
 		t.Fatalf("frac.mult.whole must diagnose multiplying both top and bottom (8/20): %+v", res)
@@ -3835,5 +3835,208 @@ func TestGrade4InstructionalEngineAuditDiagnoses(t *testing.T) {
 	qHundOne := "A number line from 1.3 to 1.4 is split into 10 equal hundredths steps. Which decimal sits 1 step past 1.3?"
 	if res := eng.GradeAnswerForQuestion("arith.dec.intro", qHundOne, "1.31", "1.35"); res.Correct || !strings.Contains(res.Diagnosis, "1 hundredth step") || strings.Contains(res.Diagnosis, "1 hundredths") {
 		t.Fatalf("dec.intro KP 2 singular hundredth step grammar: %+v", res)
+	}
+}
+
+func assertNoInferredIntent(t *testing.T, label, diag string) {
+	t.Helper()
+	low := strings.ToLower(diag)
+	for _, banned := range []string{
+		"you added", "you multiplied", "you changed", "you forgot",
+		"you sketched", "you traded", "you are converting",
+		"added instead of", "subtracted instead of", "divided instead of", "multiplied instead of",
+	} {
+		if strings.Contains(low, banned) {
+			t.Fatalf("%s diagnosis asserted inferred intent (%q): %q", label, banned, diag)
+		}
+	}
+}
+
+// TestGrade4Step2RuleAuditSymmetricBoundaries verifies the Step 2 whole-course
+// feedback rule audit under Core Tenet 11: graded value first, valid equivalents,
+// true target errors, inverse directions, unrelated same-shape counterexamples,
+// mixed/ambiguous collisions and zero inferred-intent language.
+func TestGrade4Step2RuleAuditSymmetricBoundaries(t *testing.T) {
+	eng, _ := newGrade4TestEngine(t, true)
+	t.Run("FractionsAndPlaceValue", func(t *testing.T) { testStep2FractionsAndPlaceValue(t, eng) })
+	t.Run("MultDivAndReasoning", func(t *testing.T) { testStep2MultDivAndReasoning(t, eng) })
+	t.Run("GeometryAddAndDecimals", func(t *testing.T) { testStep2GeometryAndDecimals(t, eng) })
+}
+
+func testStep2FractionsAndPlaceValue(t *testing.T, eng *engine.Engine) {
+	// 1. arith.dec.add (Data acceptance contrast on 3/10 + 14/100 + KP 1 sibling).
+	qDec := "Add: 3/10 + 14/100. Write your answer as a fraction."
+	for _, okAns := range []string{"44/100", "11/25"} {
+		if res := eng.GradeAnswerForQuestion("arith.dec.add", qDec, "44/100", okAns); !res.Correct {
+			t.Fatalf("dec.add must accept valid equivalent %q: %+v", okAns, res)
+		}
+	}
+	if res := eng.GradeAnswerForQuestion("arith.dec.add", qDec, "44/100", "0.44"); res.Correct || !strings.Contains(strings.ToLower(res.Diagnosis), "fraction") || !strings.Contains(strings.ToLower(res.Feedback), "fraction") {
+		t.Fatalf("dec.add decimal form 0.44 must surface fraction guidance in both feedback and diagnosis: %+v", res)
+	}
+	for _, wrongDen110 := range []string{"17/110", "18/110"} {
+		res := eng.GradeAnswerForQuestion("arith.dec.add", qDec, "44/100", wrongDen110)
+		if res.Correct || !strings.Contains(res.Diagnosis, "Tenths and hundredths are different-sized pieces") || !strings.Contains(res.Diagnosis, "How many hundredths equal 3 tenths?") {
+			t.Fatalf("dec.add %s expected non-attributing tenths/hundredths guidance: %+v", wrongDen110, res)
+		}
+		assertNoInferredIntent(t, "dec.add "+wrongDen110, res.Diagnosis)
+	}
+	if res := eng.GradeAnswerForQuestion("arith.dec.add", "Add: 4/10 + 1/100. Write your answer as a fraction.", "41/100", "5/110"); res.Correct || !strings.Contains(res.Diagnosis, "How many hundredths equal 4 tenths?") {
+		t.Fatalf("dec.add 4/10 + 1/100 -> 5/110 guidance: %+v", res)
+	} else {
+		assertNoInferredIntent(t, "dec.add 5/110", res.Diagnosis)
+	}
+	qDecKP1 := "Write 4/10 as an equivalent fraction with denominator 100."
+	if res := eng.GradeAnswerForQuestion("arith.dec.add", qDecKP1, "40/100", "4/100"); res.Correct || !strings.Contains(res.Diagnosis, "numerator stayed 4") {
+		t.Fatalf("dec.add KP 1 unscaled numerator diagnosis: %+v", res)
+	} else {
+		assertNoInferredIntent(t, "dec.add KP1", res.Diagnosis)
+	}
+
+	// 2. frac.mixed.sub collision guard (2*(n2-n1) == d) + unambiguous sibling.
+	qMixCol := `Subtract the mixed numbers \(4 \frac{1}{6} - 1 \frac{4}{6}\).`
+	if res := eng.GradeAnswerForQuestion("frac.mixed.sub", qMixCol, "2 3/6", "2 1/2"); !res.Correct {
+		t.Fatalf("frac.mixed.sub must accept equivalent 2 1/2: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("frac.mixed.sub", qMixCol, "2 3/6", "3 3/6"); res.Correct || !strings.Contains(res.Diagnosis, "leaving 3 wholes") || strings.Contains(strings.ToLower(res.Diagnosis), "if you reversed") {
+		t.Fatalf("frac.mixed.sub ambiguous 4 1/6 - 1 4/6 -> 3 3/6 must give neutral regrouping cue: %+v", res)
+	}
+
+	// 3. frac.basics.parts: form cue on "3/4", swap cue on "4", zero false off-by-one on "2".
+	qParts := `In the fraction \(\frac{3}{4}\), what is the numerator?`
+	if res := eng.GradeAnswerForQuestion("frac.basics.parts", qParts, "3", "3"); !res.Correct {
+		t.Fatalf("frac.basics.parts must accept 3: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("frac.basics.parts", qParts, "3", "3/4"); res.Correct || strings.Contains(res.Feedback, "Finish the calculation") || !strings.Contains(res.Feedback, "single whole number") {
+		t.Fatalf("frac.basics.parts 3/4 must not claim Finish the calculation: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("frac.basics.parts", "What is the numerator of 3/5?", "3", "1 + 2"); res.Correct || !strings.Contains(res.Feedback, "Finish the calculation") {
+		t.Fatalf("frac.basics.parts arithmetic expression 1 + 2 must keep Finish the calculation cue: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("frac.basics.parts", "What is the numerator of 3/5?", "3", "5"); res.Correct || !strings.Contains(res.Diagnosis, "5 is the denominator") {
+		t.Fatalf("frac.basics.parts plain-text fraction prompt 3/5 -> 5 must coach denominator vs numerator: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("frac.basics.parts", qParts, "3", "4"); res.Correct || !strings.Contains(res.Diagnosis, "4 is the denominator") || strings.Contains(strings.ToLower(res.Diagnosis), "off by one") {
+		t.Fatalf("frac.basics.parts 4 must coach denominator vs numerator (never off by one): %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("frac.basics.parts", qParts, "3", "2"); res.Correct || strings.Contains(strings.ToLower(res.Diagnosis), "off by one") {
+		t.Fatalf("frac.basics.parts 2 must not fall through to off-by-one: %+v", res)
+	}
+
+	// 4. frac.add.same / frac.sub.same observable wording + arith.place.expanded spacing + arith.round.thousands 6-digit.
+	if res := eng.GradeAnswerForQuestion("frac.add.same", `Complete the decomposition: \(\frac{5}{8} = \frac{2}{8} + \text{?}\)`, "3/8", "7/8"); res.Correct || !strings.Contains(res.Diagnosis, "7/8 is the sum") {
+		t.Fatalf("frac.add.same observable diagnosis: %+v", res)
+	} else {
+		assertNoInferredIntent(t, "frac.add.same", res.Diagnosis)
+	}
+	if res := eng.GradeAnswerForQuestion("frac.sub.same", `Subtract: \(\frac{5}{8} - \frac{2}{8}\)`, "3/8", "7/8"); res.Correct || !strings.Contains(res.Diagnosis, "7/8 is the sum") {
+		t.Fatalf("frac.sub.same observable diagnosis: %+v", res)
+	} else {
+		assertNoInferredIntent(t, "frac.sub.same", res.Diagnosis)
+	}
+	qExpSpace := "Write this number in standard form using digits: three hundred five thousand, seventy-four. (enter a number)"
+	if res := eng.GradeAnswerForQuestion("arith.place.expanded", qExpSpace, "305074", "305, 074"); res.Correct || !strings.Contains(res.Diagnosis, "commas and spacing") || strings.Contains(res.Diagnosis, "305") {
+		t.Fatalf("place.expanded matching digits with bad spacing must give spacing cue without leak: %+v", res)
+	}
+	qRound6 := "Round 234,600 to the nearest 1,000. (enter a number)"
+	if res := eng.GradeAnswerForQuestion("arith.round.thousands", qRound6, "235000", "5000"); res.Correct || strings.Contains(res.Diagnosis, "ten-thousands digit") || !strings.Contains(res.Diagnosis, "higher place-value digits") {
+		t.Fatalf("round.thousands 6-digit dropped prefix must not say ten-thousands digit only: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("arith.place.thousands", "What is the value of the digit 5 in 5,200? (enter a number)", "5000", "500"); res.Correct || !strings.Contains(res.Diagnosis, "factor of 10") {
+		t.Fatalf("place.thousands factor of 10 valid case: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("arith.place.thousands", "What is the value of the digit 5 in 15? (enter a number)", "15", "1"); res.Correct || strings.Contains(res.Diagnosis, "factor of 10") {
+		t.Fatalf("place.thousands non-multiple-of-10 must not trigger factor of 10 via truncation: %+v", res)
+	}
+}
+
+func testStep2MultDivAndReasoning(t *testing.T, eng *engine.Engine) {
+	// 1. arith.mult.double: Lantern 1-digit-first operand order + carry collision guard.
+	if res := eng.GradeAnswerForQuestion("arith.mult.double", "4 × 23 = ?", "92", "83"); res.Correct || !strings.Contains(res.Diagnosis, "instead of multiplying 3 x 4 = 12") {
+		t.Fatalf("mult.double Lantern 4 x 23 -> 83 must hit diagnosis: %+v", res)
+	} else {
+		assertNoInferredIntent(t, "mult.double 4x23", res.Diagnosis)
+	}
+	if res := eng.GradeAnswerForQuestion("arith.mult.double", `\(25 \times 3 = ?\)`, "75", "65"); res.Correct || !strings.Contains(res.Diagnosis, "traded tens") || strings.Contains(res.Diagnosis, "instead of multiplying") {
+		t.Fatalf("mult.double 25 x 3 -> 65 carry collision must not claim added instead of multiplying: %+v", res)
+	} else {
+		assertNoInferredIntent(t, "mult.double 25x3", res.Diagnosis)
+	}
+	if res := eng.GradeAnswerForQuestion("arith.mult.double", `\(24 \times 6 = ?\)`, "144", "124"); res.Correct || !strings.Contains(res.Diagnosis, "traded tens") {
+		t.Fatalf("mult.double 24 x 6 -> 124 carry collision guard: %+v", res)
+	}
+
+	// 2. arith.mult.two_by_two / area_model corner-vs-tens-zero collision (14 x 15 -> 120).
+	if res := eng.GradeAnswerForQuestion("arith.mult.two_by_two", "What is 14 x 15? (enter a number)", "210", "120"); res.Correct || !strings.Contains(res.Diagnosis, "four partial products") || !strings.Contains(res.Diagnosis, "tens times tens make hundreds") {
+		t.Fatalf("mult.two_by_two 14 x 15 -> 120 collision must cover both tens x tens and cross-boxes: %+v", res)
+	}
+
+	// 3. arith.word.multi_step integer-division exact-divisibility guard.
+	qVest := "A club has a $100 budget. It buys 4 helmets at $7 each and spends the rest equally on 3 vests. How many dollars can it spend on each vest? (enter a number)"
+	if res := eng.GradeAnswerForQuestion("arith.word.multi_step", qVest, "24", "42"); res.Correct || strings.Contains(strings.ToLower(res.Diagnosis), "adding to it") {
+		t.Fatalf("word.multi_step non-divisible (100+28)/3=42 must not emit false sign cue: %+v", res)
+	}
+	qRefund := "A club has a $25 budget. It gets a refund for 4 helmets at $7 each and spends the rest equally on 3 vests. How many dollars can it spend on each vest? (enter a number)"
+	if res := eng.GradeAnswerForQuestion("arith.word.multi_step", qRefund, "17", "0"); res.Correct || strings.Contains(strings.ToLower(res.Diagnosis), "subtracting from it") {
+		t.Fatalf("word.multi_step truncated 0 must not emit false refund sign cue: %+v", res)
+	}
+
+	// 4. prealg.measure.convert reverse table: exact multiplying vs general sub > targetSmall.
+	qRevTbl := "Complete this conversion table for meters and centimeters: 1 m = 100 cm | 2 m = 200 cm | 3 m = 300 cm | ? m = 400 cm. What number replaces ? (enter a number)"
+	if res := eng.GradeAnswerForQuestion("prealg.measure.convert", qRevTbl, "4", "40000"); res.Correct || !strings.Contains(res.Diagnosis, "40000 equals 400 x 100") || !strings.Contains(res.Diagnosis, "divide 400 by 100") {
+		t.Fatalf("measure.convert reverse exact multiply 40000: %+v", res)
+	} else {
+		assertNoInferredIntent(t, "measure.convert 40000", res.Diagnosis)
+	}
+	if res := eng.GradeAnswerForQuestion("prealg.measure.convert", qRevTbl, "4", "500"); res.Correct || strings.Contains(strings.ToLower(res.Diagnosis), "multiplying") || !strings.Contains(res.Diagnosis, "divide 400 by 100") {
+		t.Fatalf("measure.convert reverse unrelated 500 must not claim multiplying: %+v", res)
+	} else {
+		assertNoInferredIntent(t, "measure.convert 500", res.Diagnosis)
+	}
+
+	// 5. arith.div.long remainder valid, remainder >= divisor and missing remainder.
+	qDivRem := "Divide 417 by 4. Write the quotient and remainder (for example 12 R 3)."
+	if res := eng.GradeAnswerForQuestion("arith.div.long", qDivRem, "104 R 1", "104 R 1"); !res.Correct {
+		t.Fatalf("div.long must accept 104 R 1: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("arith.div.long", qDivRem, "104 R 1", "103 R 5"); res.Correct || !strings.Contains(res.Diagnosis, "at least the divisor 4") {
+		t.Fatalf("div.long remainder >= divisor diagnosis: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("arith.div.long", qDivRem, "104 R 1", "14 R 1"); res.Correct || !strings.Contains(res.Diagnosis, "0 belongs in the quotient") {
+		t.Fatalf("div.long dropped quotient zero diagnosis: %+v", res)
+	}
+}
+
+func testStep2GeometryAndDecimals(t *testing.T, eng *engine.Engine) {
+	// 1. arith.add.four_digit extra leading digit must not say "0 + 0 = 0".
+	qAdd4 := "What is 4,235 + 3,142? (enter a number)"
+	if res := eng.GradeAnswerForQuestion("arith.add.four_digit", qAdd4, "7377", "17377"); res.Correct || strings.Contains(res.Diagnosis, "0 + 0 = 0") || !strings.Contains(res.Diagnosis, "did not trade") {
+		t.Fatalf("add.four_digit extra leading digit 17377 must not say 0 + 0 = 0: %+v", res)
+	}
+
+	// 2. geo.triangle.types equilateral 90-degree question must not give off-topic two-right-angles cue.
+	qTriEq := "Can an equilateral triangle ever have a 90-degree right angle?\n\nA) Yes, an equilateral triangle can have one 90-degree corner\n\nB) No, three equal sides make three equal acute corners\n\nC) Yes, if all three sides are 90 cm long\n\nD) No, equilateral triangles have four sides"
+	if res := eng.GradeAnswerForQuestion("geo.triangle.types", qTriEq, "No, three equal sides make three equal acute corners", "A"); res.Correct || strings.Contains(res.Diagnosis, "two 90-degree corners") || !strings.Contains(res.Diagnosis, "equilateral triangle") {
+		t.Fatalf("geo.triangle.types equilateral 90-degree miss gave off-topic cue: %+v", res)
+	}
+
+	// 3. arith.dec.intro 3-decimal rounding collision (0.704 for 7/100) + nextW number line.
+	qDecHund := `Write \(\frac{7}{100}\) as a decimal.`
+	if res := eng.GradeAnswerForQuestion("arith.dec.intro", qDecHund, "0.07", "0.704"); res.Correct || strings.Contains(res.Diagnosis, "has 7 tenths") {
+		t.Fatalf("dec.intro 0.704 must not falsely claim 7 tenths via rounding collision: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("arith.dec.intro", qDecHund, "0.07", "0.7"); res.Correct || !strings.Contains(res.Diagnosis, "has 7 tenths") {
+		t.Fatalf("dec.intro exact 0.7 must still fire tenths-vs-hundredths cue: %+v", res)
+	}
+	qDecWrap := "A number line from 1.9 to 2.0 is split into 10 equal hundredths steps. Which decimal sits 4 steps past 1.9?"
+	if res := eng.GradeAnswerForQuestion("arith.dec.intro", qDecWrap, "1.94", "0.94"); res.Correct || !strings.Contains(res.Diagnosis, "1.9 to 2.0") || strings.Contains(res.Diagnosis, "1.9 to 1.0") {
+		t.Fatalf("dec.intro number line 1.9 to 2.0 must use nextW=2: %+v", res)
+	}
+
+	// 4. geo.basic.angle_measure observable sketch phrasing.
+	if res := eng.GradeAnswerForQuestion("geo.basic.angle_measure", "Sketch an angle of 60 degrees on the protractor.", "60", "120"); res.Correct || !strings.Contains(res.Diagnosis, "The sketched ray sits at 120 degrees") {
+		t.Fatalf("geo.basic.angle_measure observable sketch diagnosis: %+v", res)
+	} else {
+		assertNoInferredIntent(t, "geo.basic.angle_measure", res.Diagnosis)
 	}
 }

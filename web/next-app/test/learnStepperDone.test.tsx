@@ -1234,4 +1234,101 @@ describe('LearnStepper question handoff', () => {
       vi.unstubAllEnvs()
     }
   })
+
+  it('requests focus=midpoint_tie on KP 2 nearest-10,000 ties, left_of_1 on number lines and exact_fit on interpret_remainder', async () => {
+    vi.stubEnv('MATHUA_GRADE4', '1')
+    try {
+      // 1. arith.round.thousands KP 2 nearest-10,000 midpoint tie
+      vi.mocked(getLessonKPs).mockResolvedValueOnce({
+        concept_id: 'arith.round.thousands',
+        kps: [{ label: 'Round to any place', section: 'Round to any place', subgoals: [], worked_example: 'Ex', assets: [] }],
+      })
+      vi.mocked(getLessonPractice)
+        .mockResolvedValueOnce({
+          concept_id: 'arith.round.thousands',
+          questions: [
+            { question: 'Round 25,000 to the nearest 10,000. (enter a number)', answer_hint: '' },
+            { question: 'Round 21,200 to the nearest 10,000. (enter a number)', answer_hint: '' },
+            { question: 'Round 42,100 to the nearest 10,000. (enter a number)', answer_hint: '' },
+          ],
+        })
+        .mockResolvedValueOnce({
+          concept_id: 'arith.round.thousands',
+          questions: [{ question: 'Round 65,000 to the nearest 10,000. (enter a number)', answer_hint: '' }],
+        })
+      vi.mocked(submitStudyAnswer).mockResolvedValueOnce({
+        correct: false, feedback: '', expected_answer: '30000', explanation: 'Midpoint rounds up.', diagnosis: 'Midpoint rule.', xp: 0,
+      })
+      const r1 = render(<LearnStepper conceptId="arith.round.thousands" />)
+      fireEvent.click(await screen.findByRole('button', { name: 'Next →' }))
+      await screen.findByText(/Round 25,000 to the nearest 10,000/)
+      await answerCurrent('20000')
+      await waitFor(() => {
+        expect(vi.mocked(getLessonPractice).mock.calls.some(([cid, c, o]) => cid === 'arith.round.thousands' && c === 1 && o?.focus === 'midpoint_tie')).toBe(true)
+      }, { timeout: 4000 })
+      r1.unmount()
+
+      // 2. frac.basics.number_line left_of_1
+      vi.mocked(getLessonKPs).mockResolvedValueOnce({
+        concept_id: 'frac.basics.number_line',
+        kps: [{ label: 'Number line', section: 'Number line', subgoals: [], worked_example: 'Ex', assets: [] }],
+      })
+      vi.mocked(getLessonPractice)
+        .mockResolvedValueOnce({
+          concept_id: 'frac.basics.number_line',
+          questions: [
+            { question: 'A number line from 0 to 1 is split into 6 equal jumps. A point sits 1 jump to the left of 1. What fraction names this point?', answer_hint: '' },
+            { question: 'A number line from 0 to 1 is split into 5 equal jumps. A point sits 2 jumps to the right of 0. What fraction names this point?', answer_hint: '' },
+            { question: 'A number line from 0 to 1 is split into 8 equal jumps. A point sits 3 jumps to the right of 0. What fraction names this point?', answer_hint: '' },
+          ],
+        })
+        .mockResolvedValueOnce({
+          concept_id: 'frac.basics.number_line',
+          questions: [{ question: 'A number line from 0 to 1 is split into 8 equal jumps. A point sits 2 jumps to the left of 1. What fraction names this point?', answer_hint: '' }],
+        })
+      vi.mocked(submitStudyAnswer).mockResolvedValueOnce({
+        correct: false, feedback: '', expected_answer: '5/6', explanation: '6/6 - 1/6 = 5/6.', diagnosis: 'Step left from 1.', xp: 0,
+      })
+      const r2 = render(<LearnStepper conceptId="frac.basics.number_line" />)
+      fireEvent.click(await screen.findByRole('button', { name: 'Next →' }))
+      await screen.findByText(/1 jump to the left of 1/)
+      await answerCurrent('1/6')
+      await waitFor(() => {
+        expect(vi.mocked(getLessonPractice).mock.calls.some(([cid, c, o]) => cid === 'frac.basics.number_line' && c === 1 && o?.focus === 'left_of_1')).toBe(true)
+      }, { timeout: 4000 })
+      r2.unmount()
+
+      // 3. arith.div.interpret_remainder exact_fit
+      vi.mocked(getLessonKPs).mockResolvedValueOnce({
+        concept_id: 'arith.div.interpret_remainder',
+        kps: [{ label: 'Needed', section: 'Needed', subgoals: [], worked_example: 'Ex', assets: [] }],
+      })
+      vi.mocked(getLessonPractice)
+        .mockResolvedValueOnce({
+          concept_id: 'arith.div.interpret_remainder',
+          questions: [
+            { question: 'You have 24 cookies. Each bag holds 6 cookies. How many bags are needed to hold all of them?', answer_hint: '' },
+            { question: 'You have 25 cookies. Each bag holds 6 cookies. How many bags are needed to hold all of them?', answer_hint: '' },
+            { question: 'You have 29 cookies. Each bag holds 6 cookies. How many bags are needed to hold all of them?', answer_hint: '' },
+          ],
+        })
+        .mockResolvedValueOnce({
+          concept_id: 'arith.div.interpret_remainder',
+          questions: [{ question: 'You have 35 marbles. Each jar holds 5 marbles. How many jars are needed to hold all of them?', answer_hint: '' }],
+        })
+      vi.mocked(submitStudyAnswer).mockResolvedValueOnce({
+        correct: false, feedback: '', expected_answer: '4', explanation: '24 / 6 = 4 with 0 left over.', diagnosis: 'Exact fit needs no extra bag.', xp: 0,
+      })
+      const r3 = render(<LearnStepper conceptId="arith.div.interpret_remainder" />)
+      fireEvent.click(await screen.findByRole('button', { name: 'Next →' }))
+      await screen.findByText(/You have 24 cookies/)
+      await answerCurrent('5')
+      await waitFor(() => {
+        expect(vi.mocked(getLessonPractice).mock.calls.some(([cid, c, o]) => cid === 'arith.div.interpret_remainder' && c === 1 && o?.focus === 'exact_fit')).toBe(true)
+      }, { timeout: 4000 })
+      r3.unmount()
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
 })

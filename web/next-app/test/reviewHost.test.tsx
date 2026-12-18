@@ -118,4 +118,63 @@ describe('ReviewHost', () => {
     expect(screen.getByText(/The server did not record this answer/)).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Restart review' })).toBeTruthy()
   })
+
+  it('displays and reads aloud non-attributing tenths/hundredths guidance on a missed family review', async () => {
+    vi.stubEnv('MATHUA_GRADE4', '1')
+    const speak = vi.fn()
+    class FakeUtterance {
+      text: string
+      lang = ''
+      rate = 1
+      voice: unknown = null
+      onend: (() => void) | null = null
+      onerror: (() => void) | null = null
+      constructor(t: string) { this.text = t }
+    }
+    vi.stubGlobal('SpeechSynthesisUtterance', FakeUtterance)
+    vi.stubGlobal('speechSynthesis', {
+      speak, cancel: vi.fn(), getVoices: () => [{ localService: true, lang: 'en-US' }],
+    })
+    try {
+      const qDec = {
+        concept_id: 'arith.dec.add',
+        concept_name: 'Add tenths and hundredths',
+        question: 'Add: 3/10 + 14/100. Write your answer as a fraction.',
+        is_review: true,
+        attempt_id: 'dec-1',
+      }
+      vi.mocked(startReviewSession).mockResolvedValueOnce({ student_id: 's1', session_id: 'r-dec', question: qDec })
+      vi.mocked(submitReviewAnswer).mockResolvedValueOnce({
+        result: {
+          ...result(false, 0),
+          explanation: 'Rewrite 3/10 as 30/100, then add 30/100 + 14/100 = 44/100.',
+          diagnosis: 'Tenths and hundredths are different-sized pieces. How many hundredths equal 3 tenths? Rewrite 3/10 as hundredths before adding, keeping denominator 100.',
+          expected_answer: '44/100',
+        },
+        next_question: null,
+        done: true,
+        review_note: 'That was a tricky one. Your earlier work is saved.',
+      })
+
+      render(<ReviewHost />)
+      fireEvent.click(screen.getByRole('button', { name: /Start review/ }))
+      await screen.findByText(/3\/10 \+ 14\/100/)
+
+      typeAnswer(await findAnswerField(), '17/110')
+      fireEvent.click(screen.getByRole('button', { name: 'Check Answer' }))
+
+      expect(await screen.findByText('Let’s look at this one')).toBeTruthy()
+      expect(screen.queryByText(/✗/)).toBeNull()
+      expect(screen.getByText(/Tenths and hundredths are different-sized pieces/)).toBeTruthy()
+      expect(screen.queryByText(/You added/i)).toBeNull()
+
+      const readButtons = screen.getAllByRole('button', { name: 'Read aloud' })
+      fireEvent.click(readButtons[readButtons.length - 1])
+      const spoken = (speak.mock.calls.at(-1)?.[0] as FakeUtterance | undefined)?.text ?? ''
+      expect(spoken).toContain('Tenths and hundredths are different-sized pieces')
+      expect(spoken).not.toMatch(/You added/i)
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
 })
