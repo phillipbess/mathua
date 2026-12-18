@@ -1,0 +1,422 @@
+package engine_test
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/chuma-beep/mathua/internal/engine"
+)
+
+type sentinelDefectCatalog struct {
+	SchemaVersion int                  `json:"schema_version"`
+	Defects       []sentinelDefectItem `json:"defects"`
+}
+
+type sentinelDefectItem struct {
+	ID                   string                  `json:"id"`
+	Family               string                  `json:"family"`
+	Severity             string                  `json:"severity"`
+	Concept              string                  `json:"concept"`
+	Tenet                int                     `json:"tenet"`
+	Title                string                  `json:"title"`
+	ReplayLevel          string                  `json:"replay_level"`
+	TargetField          string                  `json:"target_field"`
+	Question             string                  `json:"question"`
+	Expected             string                  `json:"expected"`
+	Submitted            string                  `json:"submitted"`
+	ExpectCorrect        bool                    `json:"expect_correct"`
+	ExpectEmptyDiagnosis bool                    `json:"expect_empty_diagnosis"`
+	ForbiddenSubstrings  []string                `json:"forbidden_substrings"`
+	RequiredSubstrings   []string                `json:"required_substrings"`
+	ValidEquivalents     []string                `json:"valid_equivalents"`
+	Siblings             []sentinelDefectSibling `json:"siblings"`
+}
+
+type sentinelDefectSibling struct {
+	Label                string   `json:"label"`
+	Concept              string   `json:"concept"`
+	Question             string   `json:"question"`
+	Expected             string   `json:"expected"`
+	Submitted            string   `json:"submitted"`
+	ExpectCorrect        bool     `json:"expect_correct"`
+	ExpectEmptyDiagnosis bool     `json:"expect_empty_diagnosis"`
+	ForbiddenSubstrings  []string `json:"forbidden_substrings"`
+	RequiredSubstrings   []string `json:"required_substrings"`
+}
+
+type sentinelCase struct {
+	ID                   string
+	ConceptID            string
+	Question             string
+	Expected             string
+	Submitted            string
+	Field                string
+	ExpectCorrect        bool
+	ExpectEmptyDiagnosis bool
+	Required             []string
+	Forbidden            []string
+}
+
+type sentinelFlightArtifact struct {
+	SchemaVersion        int            `json:"schema_version"`
+	CaptureID            string         `json:"capture_id"`
+	CapturedAtUTC        string         `json:"captured_at_utc"`
+	Environment          map[string]any `json:"environment"`
+	DefectID             string         `json:"defect_id"`
+	ConceptID            string         `json:"concept_id"`
+	Question             string         `json:"question"`
+	Expected             string         `json:"expected"`
+	Submitted            string         `json:"submitted"`
+	TargetField          string         `json:"target_field"`
+	ExpectCorrect        bool           `json:"expect_correct"`
+	ExpectEmptyDiagnosis bool           `json:"expect_empty_diagnosis,omitempty"`
+	ActualCorrect        bool           `json:"actual_correct"`
+	ActualDiagnosis      string         `json:"actual_diagnosis"`
+	ActualFeedback       string         `json:"actual_feedback"`
+	RequiredSubstrings   []string       `json:"required_substrings,omitempty"`
+	ForbiddenSubstrings  []string       `json:"forbidden_substrings,omitempty"`
+	FailureReason        string         `json:"failure_reason"`
+	ReplayCommand        string         `json:"replay_command"`
+}
+
+var sentinelCaptureSeq atomic.Uint64
+
+func sentinelBannedIntentPhrase(diag string) string {
+	low := strings.ToLower(diag)
+	for _, banned := range []string{
+		"you added", "you multiplied", "you changed", "you forgot",
+		"you sketched", "you traded", "you are converting",
+		"added instead of", "subtracted instead of", "divided instead of", "multiplied instead of",
+	} {
+		if strings.Contains(low, banned) {
+			return banned
+		}
+	}
+	return ""
+}
+
+func recordGrade4FlightFailure(t *testing.T, dir string, art sentinelFlightArtifact) string {
+	t.Helper()
+	if strings.TrimSpace(dir) == "" {
+		dir = strings.TrimSpace(os.Getenv("NIGHTFALL_FLIGHT_RECORDER_DIR"))
+	}
+	if dir == "" {
+		return ""
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Logf("flight recorder mkdir failed: %v", err)
+		return ""
+	}
+	safeID := strings.NewReplacer("/", "_", "\\", "_", " ", "_", ":", "_").Replace(art.DefectID)
+	if safeID == "" {
+		safeID = "capture"
+	}
+	now := time.Now().UTC()
+	tzName, _ := time.Now().Zone()
+	art.SchemaVersion = 1
+	art.CapturedAtUTC = now.Format(time.RFC3339Nano)
+	art.Environment = map[string]any{
+		"goos":          runtime.GOOS,
+		"goarch":        runtime.GOARCH,
+		"mathua_grade4": os.Getenv("MATHUA_GRADE4"),
+		"timezone":      tzName,
+	}
+	pid := os.Getpid()
+	for attempt := 0; attempt < 64; attempt++ {
+		seq := sentinelCaptureSeq.Add(1)
+		art.CaptureID = fmt.Sprintf("%s-%s-p%d-%d", safeID, now.Format("20060102T150405.000000000Z"), pid, seq)
+		fileName := art.CaptureID + ".json"
+		outPath := filepath.Join(dir, fileName)
+		// Store a portable basename reference in ReplayCommand to avoid embedding local user paths.
+		art.ReplayCommand = fmt.Sprintf("NIGHTFALL_REPLAY_FIXTURE=%s go test -v -count=1 -run '^TestGrade4SentinelFlightReplay$' ./internal/engine", fileName)
+		raw, err := json.MarshalIndent(art, "", "  ")
+		if err != nil {
+			t.Logf("flight recorder marshal failed: %v", err)
+			return ""
+		}
+		f, err := os.OpenFile(outPath, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+		if errors.Is(err, os.ErrExist) {
+			continue
+		}
+		if err != nil {
+			t.Logf("flight recorder open failed: %v", err)
+			return ""
+		}
+		_, writeErr := f.Write(append(raw, '\n'))
+		closeErr := f.Close()
+		if writeErr != nil || closeErr != nil {
+			t.Logf("flight recorder write failed: write=%v close=%v", writeErr, closeErr)
+			return ""
+		}
+		return outPath
+	}
+	t.Logf("flight recorder exhausted unique capture IDs for %s", safeID)
+	return ""
+}
+
+func checkSentinelCase(t *testing.T, eng *engine.Engine, tc sentinelCase) {
+	t.Helper()
+	field := tc.Field
+	if field == "" {
+		field = "diagnosis"
+	}
+	res := eng.GradeAnswerForQuestion(tc.ConceptID, tc.Question, tc.Expected, tc.Submitted)
+	var actualText string
+	switch field {
+	case "diagnosis":
+		actualText = res.Diagnosis
+	case "feedback":
+		actualText = res.Feedback
+	case "both":
+		actualText = strings.TrimSpace(res.Feedback + " " + res.Diagnosis)
+	default:
+		t.Fatalf("%s (%s): unsupported sentinel target_field %q", tc.ID, tc.ConceptID, field)
+	}
+	var failReason string
+	switch {
+	case res.Correct != tc.ExpectCorrect:
+		failReason = fmt.Sprintf("correct=%v want %v", res.Correct, tc.ExpectCorrect)
+	case tc.ExpectEmptyDiagnosis && strings.TrimSpace(res.Diagnosis) != "":
+		failReason = fmt.Sprintf("expected empty diagnosis, got %q", res.Diagnosis)
+	case !tc.ExpectCorrect && actualText != "" && sentinelBannedIntentPhrase(actualText) != "":
+		failReason = fmt.Sprintf("diagnosis asserted inferred intent (%q): %q", sentinelBannedIntentPhrase(actualText), actualText)
+	}
+	if failReason == "" {
+		for _, r := range tc.Required {
+			if !strings.Contains(actualText, r) {
+				failReason = fmt.Sprintf("%s %q missing required substring %q", field, actualText, r)
+				break
+			}
+		}
+	}
+	if failReason == "" {
+		low := strings.ToLower(actualText)
+		for _, f := range tc.Forbidden {
+			if strings.Contains(low, strings.ToLower(f)) {
+				failReason = fmt.Sprintf("%s %q matched forbidden substring %q", field, actualText, f)
+				break
+			}
+		}
+	}
+	if failReason != "" {
+		saved := recordGrade4FlightFailure(t, "", sentinelFlightArtifact{
+			DefectID:             tc.ID,
+			ConceptID:            tc.ConceptID,
+			Question:             tc.Question,
+			Expected:             tc.Expected,
+			Submitted:            tc.Submitted,
+			TargetField:          field,
+			ExpectCorrect:        tc.ExpectCorrect,
+			ExpectEmptyDiagnosis: tc.ExpectEmptyDiagnosis,
+			ActualCorrect:        res.Correct,
+			ActualDiagnosis:      res.Diagnosis,
+			ActualFeedback:       res.Feedback,
+			RequiredSubstrings:   tc.Required,
+			ForbiddenSubstrings:  tc.Forbidden,
+			FailureReason:        failReason,
+		})
+		if saved != "" {
+			t.Fatalf("%s (%s): %s [flight capture: %s]", tc.ID, tc.ConceptID, failReason, filepath.Base(saved))
+		}
+		t.Fatalf("%s (%s): %s", tc.ID, tc.ConceptID, failReason)
+	}
+}
+
+// TestGrade4SentinelFirstProof replays the exact 2a279c71 HOLD inputs
+// (Round 462 to nearest 100 -> 499 and 303 x 2 -> 66) alongside correct-answer
+// and near-miss controls. Designed to fail on 2a279c71 and pass on repaired builds.
+func TestGrade4SentinelFirstProof(t *testing.T) {
+	eng, _ := newGrade4TestEngine(t, true)
+	t.Run("round_462_499", func(t *testing.T) {
+		qRound := "Round 462 to the nearest 100."
+		checkSentinelCase(t, eng, sentinelCase{
+			ID: "FIRST-PROOF-ROUND-499", ConceptID: "arith.round.hundreds", Question: qRound,
+			Expected: "500", Submitted: "499", Required: []string{"400 and 500", "midpoint 450"},
+			Forbidden: []string{"off by one", "count or a boundary"},
+		})
+		checkSentinelCase(t, eng, sentinelCase{
+			ID: "FIRST-PROOF-ROUND-501", ConceptID: "arith.round.hundreds", Question: qRound,
+			Expected: "500", Submitted: "501", Required: []string{"400 and 500", "midpoint 450"},
+			Forbidden: []string{"off by one", "count or a boundary"},
+		})
+		checkSentinelCase(t, eng, sentinelCase{
+			ID: "FIRST-PROOF-ROUND-500-OK", ConceptID: "arith.round.hundreds", Question: qRound,
+			Expected: "500", Submitted: "500", ExpectCorrect: true, ExpectEmptyDiagnosis: true,
+		})
+	})
+	t.Run("triple_303_66", func(t *testing.T) {
+		qTriple := "What is 303 x 2?"
+		checkSentinelCase(t, eng, sentinelCase{
+			ID: "FIRST-PROOF-TRIPLE-303", ConceptID: "arith.mult.triple", Question: qTriple,
+			Expected: "606", Submitted: "66",
+			Required:  []string{"the left 3 means 3 hundreds (300)", "the 0 holds the tens place", "the right 3 means 3 ones"},
+			Forbidden: []string{"still stands for"},
+		})
+		checkSentinelCase(t, eng, sentinelCase{
+			ID: "FIRST-PROOF-TRIPLE-303-OK", ConceptID: "arith.mult.triple", Question: qTriple,
+			Expected: "606", Submitted: "606", ExpectCorrect: true, ExpectEmptyDiagnosis: true,
+		})
+		checkSentinelCase(t, eng, sentinelCase{
+			ID: "FIRST-PROOF-TRIPLE-304", ConceptID: "arith.mult.triple", Question: "What is 304 x 2?",
+			Expected: "608", Submitted: "68",
+			Required:  []string{"the left 3 means 3 hundreds (300)", "the 0 holds the tens place", "the right 4 means 4 ones"},
+			Forbidden: []string{"still stands for"},
+		})
+		checkSentinelCase(t, eng, sentinelCase{
+			ID: "FIRST-PROOF-TRIPLE-304-OK", ConceptID: "arith.mult.triple", Question: "What is 304 x 2?",
+			Expected: "608", Submitted: "608", ExpectCorrect: true, ExpectEmptyDiagnosis: true,
+		})
+		checkSentinelCase(t, eng, sentinelCase{
+			ID: "FIRST-PROOF-DOUBLE-22", ConceptID: "arith.mult.double", Question: "What is 22 x 2?",
+			Expected: "44", Submitted: "8",
+			Required:  []string{"The left 2 in 22 means 2 tens (20)", "The right 2 means 2 ones"},
+			Forbidden: []string{"not 2"},
+		})
+		checkSentinelCase(t, eng, sentinelCase{
+			ID: "FIRST-PROOF-DOUBLE-22-OK", ConceptID: "arith.mult.double", Question: "What is 22 x 2?",
+			Expected: "44", Submitted: "44", ExpectCorrect: true, ExpectEmptyDiagnosis: true,
+		})
+	})
+}
+
+// TestGrade4SentinelDefectLibraryReplay executes all item-level historical
+// defects, sibling counterexamples and valid equivalents from the Permanent
+// Defect Library (NIGHTFALL_SENTINEL_CATALOG).
+func TestGrade4SentinelDefectLibraryReplay(t *testing.T) {
+	catPath := strings.TrimSpace(os.Getenv("NIGHTFALL_SENTINEL_CATALOG"))
+	if catPath == "" {
+		if os.Getenv("NIGHTFALL_SENTINEL_REQUIRED") == "1" {
+			t.Fatal("NIGHTFALL_SENTINEL_REQUIRED=1 but NIGHTFALL_SENTINEL_CATALOG is empty")
+		}
+		t.Skip("NIGHTFALL_SENTINEL_CATALOG not set; skipping external defect library replay")
+	}
+	raw, err := os.ReadFile(catPath)
+	if err != nil {
+		t.Fatalf("read defect catalog %q: %v", catPath, err)
+	}
+	var cat sentinelDefectCatalog
+	if err := json.Unmarshal(raw, &cat); err != nil {
+		t.Fatalf("parse defect catalog %q: %v", catPath, err)
+	}
+	eng, _ := newGrade4TestEngine(t, true)
+	replayedItems := 0
+	for _, d := range cat.Defects {
+		if d.ReplayLevel != "item" {
+			continue
+		}
+		replayedItems++
+		field := d.TargetField
+		if field == "" {
+			field = "diagnosis"
+		}
+		checkSentinelCase(t, eng, sentinelCase{
+			ID: d.ID, ConceptID: d.Concept, Question: d.Question,
+			Expected: d.Expected, Submitted: d.Submitted, Field: field,
+			ExpectCorrect: d.ExpectCorrect, ExpectEmptyDiagnosis: d.ExpectEmptyDiagnosis,
+			Required: d.RequiredSubstrings, Forbidden: d.ForbiddenSubstrings,
+		})
+		for idx, eq := range d.ValidEquivalents {
+			checkSentinelCase(t, eng, sentinelCase{
+				ID: fmt.Sprintf("%s/equiv_%d", d.ID, idx+1), ConceptID: d.Concept, Question: d.Question,
+				Expected: d.Expected, Submitted: eq, Field: "diagnosis",
+				ExpectCorrect: true, ExpectEmptyDiagnosis: true,
+			})
+		}
+		for _, s := range d.Siblings {
+			scid := s.Concept
+			if scid == "" {
+				scid = d.Concept
+			}
+			checkSentinelCase(t, eng, sentinelCase{
+				ID: d.ID + "/" + s.Label, ConceptID: scid, Question: s.Question,
+				Expected: s.Expected, Submitted: s.Submitted, Field: field,
+				ExpectCorrect: s.ExpectCorrect, ExpectEmptyDiagnosis: s.ExpectEmptyDiagnosis,
+				Required: s.RequiredSubstrings, Forbidden: s.ForbiddenSubstrings,
+			})
+		}
+	}
+	if replayedItems == 0 {
+		t.Fatalf("defect catalog %q had zero item-level defects", catPath)
+	}
+}
+
+// TestGrade4SentinelFlightReplay replays a captured Flight Recorder JSON
+// fixture (NIGHTFALL_REPLAY_FIXTURE) and self-verifies non-overwriting capture
+// and round-trip replay inside t.TempDir().
+func TestGrade4SentinelFlightReplay(t *testing.T) {
+	eng, _ := newGrade4TestEngine(t, true)
+	if fixture := strings.TrimSpace(os.Getenv("NIGHTFALL_REPLAY_FIXTURE")); fixture != "" {
+		if !filepath.IsAbs(fixture) && filepath.Dir(fixture) == "." {
+			if recDir := strings.TrimSpace(os.Getenv("NIGHTFALL_FLIGHT_RECORDER_DIR")); recDir != "" {
+				cand := filepath.Join(recDir, fixture)
+				if _, statErr := os.Stat(cand); statErr == nil {
+					fixture = cand
+				}
+			}
+		}
+		raw, err := os.ReadFile(fixture)
+		if err != nil {
+			t.Fatalf("read flight fixture %q: %v", fixture, err)
+		}
+		var art sentinelFlightArtifact
+		if err := json.Unmarshal(raw, &art); err != nil {
+			t.Fatalf("parse flight fixture %q: %v", fixture, err)
+		}
+		checkSentinelCase(t, eng, sentinelCase{
+			ID: art.DefectID, ConceptID: art.ConceptID, Question: art.Question,
+			Expected: art.Expected, Submitted: art.Submitted, Field: art.TargetField,
+			ExpectCorrect: art.ExpectCorrect, ExpectEmptyDiagnosis: art.ExpectEmptyDiagnosis,
+			Required: art.RequiredSubstrings, Forbidden: art.ForbiddenSubstrings,
+		})
+		return
+	}
+
+	// Self-test capture uniqueness, portable replay command and ExpectEmptyDiagnosis round-trip.
+	tmpDir := t.TempDir()
+	sample := sentinelFlightArtifact{
+		DefectID:             "SELF-TEST-SILENT-SLIP",
+		ConceptID:            "arith.mult.tables",
+		Question:             "What is 5 x 6?",
+		Expected:             "30",
+		Submitted:            "24",
+		TargetField:          "diagnosis",
+		ExpectCorrect:        false,
+		ExpectEmptyDiagnosis: true,
+		ForbiddenSubstrings:  []string{"off by one", "1 away"},
+		FailureReason:        "self-test synthetic capture",
+	}
+	p1 := recordGrade4FlightFailure(t, tmpDir, sample)
+	p2 := recordGrade4FlightFailure(t, tmpDir, sample)
+	if p1 == "" || p2 == "" || p1 == p2 {
+		t.Fatalf("flight recorder must preserve distinct non-overwriting captures: p1=%q p2=%q", p1, p2)
+	}
+	raw, err := os.ReadFile(p1)
+	if err != nil {
+		t.Fatalf("read self-test capture: %v", err)
+	}
+	var loaded sentinelFlightArtifact
+	if err := json.Unmarshal(raw, &loaded); err != nil {
+		t.Fatalf("unmarshal self-test capture: %v", err)
+	}
+	wantFixtureArg := "NIGHTFALL_REPLAY_FIXTURE=" + filepath.Base(p1) + " "
+	if !strings.Contains(loaded.ReplayCommand, wantFixtureArg) || !strings.Contains(loaded.ReplayCommand, "TestGrade4SentinelFlightReplay") || strings.Contains(loaded.ReplayCommand, tmpDir) || strings.Contains(loaded.ReplayCommand, "\\") {
+		t.Fatalf("replay command must be portable without raw local paths: %q", loaded.ReplayCommand)
+	}
+	if !loaded.ExpectEmptyDiagnosis {
+		t.Fatalf("expected ExpectEmptyDiagnosis=true to round-trip in capture: %+v", loaded)
+	}
+	checkSentinelCase(t, eng, sentinelCase{
+		ID: loaded.DefectID, ConceptID: loaded.ConceptID, Question: loaded.Question,
+		Expected: loaded.Expected, Submitted: loaded.Submitted, Field: loaded.TargetField,
+		ExpectCorrect: loaded.ExpectCorrect, ExpectEmptyDiagnosis: loaded.ExpectEmptyDiagnosis,
+		Required: loaded.RequiredSubstrings, Forbidden: loaded.ForbiddenSubstrings,
+	})
+}
