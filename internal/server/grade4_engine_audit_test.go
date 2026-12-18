@@ -307,6 +307,7 @@ func auditJourneyNonUnitCircleTurn(t *testing.T) {
 	if len(revItems) == 0 {
 		t.Fatalf("expected fresh non-unit reverse circle-turn retries, got %v", revPrac)
 	}
+	var revQuestions []string
 	for _, rawItem := range revItems {
 		rq, _ := rawItem.(map[string]any)["question"].(string)
 		m := auditRevCircleRe.FindStringSubmatch(rq)
@@ -317,12 +318,19 @@ func auditJourneyNonUnitCircleTurn(t *testing.T) {
 		if deg <= 0 || 360%deg == 0 {
 			t.Fatalf("non_unit_circle_turn_reverse dropped to unit degree %d: %q", deg, rq)
 		}
+		revQuestions = append(revQuestions, rq)
 	}
 
-	// SAME learner solves fresh non-unit retries natively to build mastery evidence on
-	// geo.basic.angles, then completes a real native quiz + delayed native review session.
-	for i := 0; i < len(retryQuestions); i++ {
-		rq := retryQuestions[i]
+	// SAME learner solves exactly 5 fresh non-unit retries natively (using verified reverse
+	// turns to top up whenever forward dedupe returns <5 items) so geo.basic.angles is
+	// deterministically ready for the native Mastery Check quiz + delayed review.
+	practicePool := append(append([]string{}, retryQuestions...), revQuestions...)
+	const targetRetries = 5
+	if len(practicePool) < targetRetries {
+		t.Fatalf("expected >=%d combined fresh non-unit retries, got %d", targetRetries, len(practicePool))
+	}
+	for i := 0; i < targetRetries; i++ {
+		rq := practicePool[i]
 		ans, ok := vc2x2PureSolve("geo.basic.angles", rq)
 		if !ok {
 			t.Fatalf("vc2x2PureSolve could not solve retry %q", rq)

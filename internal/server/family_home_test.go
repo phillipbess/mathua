@@ -269,6 +269,24 @@ func TestGrade4LessonStateRejectsStaleOutOfOrderSave(t *testing.T) {
 		t.Fatalf("expected newer 3/3 save to succeed, got %v", newer)
 	}
 
+	// 1b. Delayed older DELETE (seq 5) arriving right after active 3/3 save (seq 6)
+	// must be rejected as stale while preserving the pending question and counts.
+	staleDelMid := decodeBody(familyRequest(t, h, a, "DELETE", "/api/study/lesson-state?concept=arith.ops.doubling_halving&client_seq=5", "", 200))
+	if lanternBool(staleDelMid, "cleared") || !lanternBool(staleDelMid, "stale") {
+		t.Fatalf("expected stale DELETE seq 5 rejected against active 3/3 seq 6, got %v", staleDelMid)
+	}
+	afterStaleDelMid := decodeBody(familyRequest(t, h, a, "GET", "/api/study/lesson-state?concept=arith.ops.doubling_halving", "", 200))
+	if !lanternBool(afterStaleDelMid, "active") {
+		t.Fatalf("stale DELETE seq 5 wiped active 3/3 bookmark: %v", afterStaleDelMid)
+	}
+	stMid := lanternMapField(afterStaleDelMid, "state")
+	pqMid := lanternMapField(stMid, "pending_question")
+	if int(stMid["answered"].(float64)) != 3 || int(stMid["correct"].(float64)) != 3 ||
+		int(stMid["kp_index"].(float64)) != 1 || int(stMid["consecutive"].(float64)) != 1 ||
+		lanternString(pqMid, "question") != "Double 45 to 90. What is half of 26?" {
+		t.Fatalf("stale DELETE seq 5 altered 3/3 bookmark state: %v", stMid)
+	}
+
 	// 2. Delayed older 2/2 draft save arrives late (both with and without client_seq).
 	for _, body := range []string{
 		`{"concept_id":"arith.ops.doubling_halving","kp_index":1,"consecutive":0,"answered":2,"correct":2,"client_seq":5,"pending_question":{"question":"Double 25 to 50. What is half of 44?","answer_hint":"Enter one whole number.","answer_input_mode":"numeric"},"draft":"22"}`,
@@ -307,7 +325,10 @@ func TestGrade4LessonStateRejectsStaleOutOfOrderSave(t *testing.T) {
 
 	// 4. Deliberate Practice again (DELETE with seq 9) blocks pre-clear late save (seq 8)
 	// while permitting a fresh 0/0 restart (seq 10).
-	familyRequest(t, h, a, "DELETE", "/api/study/lesson-state?concept=arith.ops.doubling_halving&client_seq=9", "", 200)
+	delResp := decodeBody(familyRequest(t, h, a, "DELETE", "/api/study/lesson-state?concept=arith.ops.doubling_halving&client_seq=9", "", 200))
+	if !lanternBool(delResp, "cleared") || lanternBool(delResp, "stale") {
+		t.Fatalf("expected legitimate newer DELETE seq 9 to clear bookmark, got %v", delResp)
+	}
 	afterDel := decodeBody(familyRequest(t, h, a, "GET", "/api/study/lesson-state?concept=arith.ops.doubling_halving", "", 200))
 	if lanternBool(afterDel, "active") {
 		t.Fatalf("expected inactive bookmark after Practice again DELETE, got %v", afterDel)
