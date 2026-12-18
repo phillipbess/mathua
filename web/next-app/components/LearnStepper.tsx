@@ -1090,6 +1090,17 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
         const multTripleItem = family && conceptId === 'arith.mult.triple' ? parseMultTriplePrompt(entry.q.question) : null
         const divLongItem = family && conceptId === 'arith.div.long' ? parseDivLongPrompt(entry.q.question) : null
         const mixedSubItem = family && conceptId === 'frac.mixed.sub' ? parseMixedSubPrompt(entry.q.question) : null
+        const angleCircleFocus = (() => {
+          if (!family || conceptId !== 'geo.basic.angles') return undefined
+          const fwd = entry.q.question.match(/turns through (\d+)\/(\d+) of a full 360-degree circle/i)
+          if (fwd && Number(fwd[1]) > 1) return 'non_unit_circle_turn'
+          const rev = entry.q.question.match(/turns through (\d+) one-degree angles/i)
+          if (rev) {
+            const deg = Number(rev[1])
+            if (deg > 0 && 360 % deg !== 0) return 'non_unit_circle_turn_reverse'
+          }
+          return undefined
+        })()
         const retryFocus =
           cmpPair && cmpPair.a.num === cmpPair.b.num && cmpPair.a.den !== cmpPair.b.den
             ? 'same_numerator'
@@ -1101,7 +1112,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
                   ? 'quotient_zero'
                   : mixedSubItem && mixedSubItem.needsBorrow
                     ? 'borrow_whole'
-                    : undefined
+                    : angleCircleFocus
         const submitSession = lessonSessionEpochRef.current
         appendAfter(350, async () => {
           if (lessonSessionEpochRef.current !== submitSession) return

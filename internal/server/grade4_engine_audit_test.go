@@ -2,7 +2,12 @@ package server
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
+	"net/url"
+	"path/filepath"
+	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -11,6 +16,11 @@ import (
 	"github.com/chuma-beep/mathua/internal/engine"
 	"github.com/chuma-beep/mathua/internal/mastery"
 	"github.com/chuma-beep/mathua/internal/storage"
+)
+
+var (
+	auditFwdCircleRe = regexp.MustCompile(`turns through (\d+)/(\d+) of a full 360-degree circle`)
+	auditRevCircleRe = regexp.MustCompile(`turns through (\d+) one-degree angles`)
 )
 
 func auditDecodeMap(t *testing.T, raw string) map[string]any {
@@ -55,18 +65,107 @@ func auditTopicRow(t *testing.T, h *restartHost, studentID, cid string, now time
 	return reviewedTopicSummary{}
 }
 
+func auditCompleteQuizAndDelayedReview(t *testing.T, h *restartHost, dbPath string, who restartIdentity, cid string) {
+	t.Helper()
+	if err := h.db.AwardXP(who.ID, engine.QuizGateXP, "test", "audit-quiz-gate"); err != nil {
+		t.Fatal(err)
+	}
+	qStart := auditDecodeMap(t, familyRequest(t, h, who, http.MethodPost, "/api/quiz/session", `{}`, http.StatusOK))
+	qsid, _ := qStart["session_id"].(string)
+	qCID, _ := qStart["concept_id"].(string)
+	qText, _ := qStart["question"].(string)
+	qWork, _ := qStart["work_id"].(string)
+	if qsid == "" || qCID == "" {
+		t.Fatalf("expected active native quiz session for %s, got %v", cid, qStart)
+	}
+	sawTargetQuiz := false
+	for step := 0; step < 12 && qCID != ""; step++ {
+		if qCID == cid {
+			sawTargetQuiz = true
+		}
+		ans, ok := vc2x2PureSolve(qCID, qText)
+		if !ok {
+			t.Fatalf("vc2x2PureSolve could not solve native quiz item (%s): %q", qCID, qText)
+		}
+		body, _ := json.Marshal(map[string]any{
+			"session_id": qsid, "concept_id": qCID, "work_id": qWork, "answer": ans, "elapsed": 5.0,
+		})
+		qResp := auditDecodeMap(t, familyRequest(t, h, who, http.MethodPost, "/api/quiz/answer", string(body), http.StatusOK))
+		if okRes, _ := qResp["correct"].(bool); !okRes {
+			t.Fatalf("native quiz answer marked wrong (%s): q=%q ans=%q resp=%v", qCID, qText, ans, qResp)
+		}
+		if done, _ := qResp["done"].(bool); done {
+			break
+		}
+		qCID, _ = qResp["concept_id"].(string)
+		qText, _ = qResp["question"].(string)
+		qWork, _ = qResp["work_id"].(string)
+	}
+	if !sawTargetQuiz {
+		t.Fatalf("native quiz did not include newly mastered %s", cid)
+	}
+
+	// Advance the SAME learner's persisted history past the native FSRS due date
+	// (at least 10 days) and run a real native review session.
+	progAfterQuiz, err := h.app.repo.GetProgress(who.ID, cid)
+	if err != nil || progAfterQuiz == nil || progAfterQuiz.NextReviewDue == nil {
+		t.Fatalf("expected native FSRS NextReviewDue after quiz for %s, got %+v err=%v", cid, progAfterQuiz, err)
+	}
+	shift := 10 * 24 * time.Hour
+	if need := time.Until(*progAfterQuiz.NextReviewDue) + 2*time.Hour; need > shift {
+		shift = need
+	}
+	vsyShiftHouseholdDaysStrict(t, h, dbPath, shift)
+	rStart := auditDecodeMap(t, familyRequest(t, h, who, http.MethodPost, "/api/reviews/session", `{}`, http.StatusOK))
+	rsid, _ := rStart["session_id"].(string)
+	qObj, _ := rStart["question"].(map[string]any)
+	if rsid == "" || qObj == nil {
+		t.Fatalf("expected native delayed review session after +10d shift, got %v", rStart)
+	}
+	sawTargetReview := false
+	for step := 0; step < 12 && qObj != nil; step++ {
+		rCID, _ := qObj["concept_id"].(string)
+		rText, _ := qObj["question"].(string)
+		attID, _ := qObj["attempt_id"].(string)
+		if rCID == cid {
+			sawTargetReview = true
+		}
+		ans, ok := vc2x2PureSolve(rCID, rText)
+		if !ok {
+			t.Fatalf("vc2x2PureSolve could not solve native review item (%s): %q", rCID, rText)
+		}
+		body, _ := json.Marshal(map[string]any{
+			"session_id": rsid, "attempt_id": attID, "answer": ans, "elapsed": 5.0,
+		})
+		rResp := auditDecodeMap(t, familyRequest(t, h, who, http.MethodPost, "/api/reviews/answer", string(body), http.StatusOK))
+		rRes, _ := rResp["result"].(map[string]any)
+		if okRes, _ := rRes["correct"].(bool); !okRes {
+			t.Fatalf("native review answer marked wrong (%s): q=%q ans=%q resp=%v", rCID, rText, ans, rResp)
+		}
+		if done, _ := rResp["done"].(bool); done {
+			break
+		}
+		qObj, _ = rResp["next_question"].(map[string]any)
+	}
+	if !sawTargetReview {
+		t.Fatalf("native delayed review did not serve %s after +10d shift", cid)
+	}
+}
+
 // TestGrade4InstructionalEngineAuditContrastingJourneys executes the three
 // contrasting native journeys specified in the Instructional Engine Audit
-// (reusing Mathua's live HTTP routes, SQLite store, scheduler, parent coverage
-// and Living Night Sky with zero parallel schedulers or compulsory assessments).
+// through real HTTP routes, SQLite persistence, native placement CAT,
+// native quiz/review scheduling, parent coverage and Living Night Sky.
 func TestGrade4InstructionalEngineAuditContrastingJourneys(t *testing.T) {
 	t.Run("A_StrongAddition_WeakSubtractionAcrossZeros", auditJourneyStrongAddWeakSub)
-	t.Run("B_NonUnitCircleTurn_MissRetryAndDelayedReverse", auditJourneyNonUnitCircleTurn)
-	t.Run("C_FluentFastTrack_PlacementInference_AndSlipVsWeaknessControls", auditJourneyFluentFastTrackControls)
+	t.Run("B_NonUnitCircleTurn_SameLearnerRetryAndDelayedReview", auditJourneyNonUnitCircleTurn)
+	t.Run("C_FluentFastTrack_NativePlacement_AndSlipVsWeaknessControls", auditJourneyFluentFastTrackControls)
 }
 
 func auditJourneyStrongAddWeakSub(t *testing.T) {
-	h, _ := durableFixture(t, true)
+	dbPath := filepath.Join(t.TempDir(), "audit-a.db")
+	h := openRestartHost(t, dbPath, true)
+	t.Cleanup(func() { h.db.Close() })
 	who := h.profile(t, true)
 	sess, err := h.app.repo.CreateSession(who.ID)
 	if err != nil {
@@ -124,16 +223,20 @@ func auditJourneyStrongAddWeakSub(t *testing.T) {
 		"draft":            "2",
 	})
 	familyRequest(t, h, who, http.MethodPost, "/api/study/lesson-state", string(bmPayload), http.StatusOK)
+
+	// Restart the server cleanly and verify exact pending across-zero subtraction retry survives reload.
+	h.db.Close()
+	h = openRestartHost(t, dbPath, true)
 	nextView := auditDecodeMap(t, familyRequest(t, h, who, http.MethodGet, "/api/next", "", http.StatusOK))
 	fam, _ := nextView["family"].(map[string]any)
 	if fam["resume"] != "study" || fam["href"] != "/learn?concept=arith.sub.zeros" {
-		t.Fatalf("expected Home Resume to keep arith.sub.zeros active after pause, got %v", fam)
+		t.Fatalf("expected Home Resume to keep arith.sub.zeros active after server restart, got %v", fam)
 	}
 	reloaded := auditDecodeMap(t, familyRequest(t, h, who, http.MethodGet, "/api/study/lesson-state?concept=arith.sub.zeros", "", http.StatusOK))
 	state, _ := reloaded["state"].(map[string]any)
 	pending, _ := state["pending_question"].(map[string]any)
 	if pending["question"] != retryQ || state["draft"] != "2" {
-		t.Fatalf("reload must preserve exact pending across-zero retry and draft, got %v", reloaded)
+		t.Fatalf("restart must preserve exact pending across-zero retry and draft, got %v", reloaded)
 	}
 
 	addRow := auditTopicRow(t, h, who.ID, "arith.add.four_digit", now.Add(time.Minute))
@@ -148,9 +251,10 @@ func auditJourneyStrongAddWeakSub(t *testing.T) {
 }
 
 func auditJourneyNonUnitCircleTurn(t *testing.T) {
-	h, _ := durableFixture(t, true)
+	dbPath := filepath.Join(t.TempDir(), "audit-b.db")
+	h := openRestartHost(t, dbPath, true)
+	t.Cleanup(func() { h.db.Close() })
 	who := h.profile(t, true)
-	now := time.Now().UTC()
 	if err := h.app.repo.UpsertProgress(&storage.ConceptProgress{
 		StudentID: who.ID, ConceptID: "geo.basic.points_lines",
 		Status: string(mastery.StatusMastered), Streak: 5, Attempts: 5,
@@ -158,85 +262,158 @@ func auditJourneyNonUnitCircleTurn(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	qTurn := "A spinner arrow turns through 5/12 of a full 360-degree circle. How many degrees did it turn?\n\nA) 30 degrees\n\nB) 90 degrees\n\nC) 150 degrees\n\nD) 210 degrees"
+	// Realistic live non-unit target 7/12 (5/12 is reserved for the worked example).
+	qTurn := "A spinner arrow turns through 7/12 of a full 360-degree circle. How many degrees did it turn?\n\nA) 30 degrees\n\nB) 120 degrees\n\nC) 210 degrees\n\nD) 240 degrees"
 	h.app.eng.SetStudyAnchorBatch(who.ID, "geo.basic.angles", map[string]engine.Anchor{
-		qTurn: {Answer: "150 degrees", Explanation: "Step 1: 360 / 12 = 30. Step 2: 5 x 30 = 150."},
+		qTurn: {Answer: "210 degrees", Explanation: "Step 1: 360 / 12 = 30. Step 2: 7 x 30 = 210."},
 	})
-	ansPayload, _ := json.Marshal(map[string]any{
+	missPayload, _ := json.Marshal(map[string]any{
 		"concept_id": "geo.basic.angles", "question": qTurn, "answer": "A",
 		"elapsed": 7.0, "kp_ordinal": 3, "submission_id": "audit-angle-miss-1",
 	})
-	res := auditDecodeMap(t, familyRequest(t, h, who, http.MethodPost, "/api/study/answer", string(ansPayload), http.StatusOK))
+	res := auditDecodeMap(t, familyRequest(t, h, who, http.MethodPost, "/api/study/answer", string(missPayload), http.StatusOK))
 	if correct, _ := res["correct"].(bool); correct {
-		t.Fatalf("expected 30 degrees marked wrong on 5/12 turn, got %v", res)
+		t.Fatalf("expected 30 degrees marked wrong on 7/12 turn, got %v", res)
 	}
 	diag, _ := res["diagnosis"].(string)
-	if !strings.Contains(diag, "360 / 12 = 30") || !strings.Contains(diag, "multiply") || strings.Contains(diag, "150") {
-		t.Fatalf("expected two-step non-unit circle-turn diagnosis without leaking 150, got %q", diag)
+	if !strings.Contains(diag, "360 / 12 = 30") || !strings.Contains(diag, "multiply") || strings.Contains(diag, "210") {
+		t.Fatalf("expected two-step non-unit circle-turn diagnosis without leaking 210, got %q", diag)
 	}
 
-	prac := auditDecodeMap(t, familyRequest(t, h, who, http.MethodGet, "/api/lessons/geo.basic.angles/practice?kp_ordinal=3&count=1", "", http.StatusOK))
+	// Targeted retry focus MUST preserve a fresh non-unit forward turn (never dropping to 1/3 or 1/4).
+	retryURL := "/api/lessons/geo.basic.angles/practice?kp_ordinal=3&focus=non_unit_circle_turn&count=5&exclude=" + url.QueryEscape(qTurn)
+	prac := auditDecodeMap(t, familyRequest(t, h, who, http.MethodGet, retryURL, "", http.StatusOK))
 	items, _ := prac["questions"].([]any)
-	if len(items) == 0 {
-		t.Fatalf("expected fresh geo.basic.angles KP 3 retry, got %v", prac)
+	if len(items) < 3 {
+		t.Fatalf("expected >=3 fresh non-unit forward circle-turn retries, got %v", prac)
 	}
-	retryQ, _ := items[0].(map[string]any)["question"].(string)
-	if (!strings.Contains(strings.ToLower(retryQ), "360-degree circle") && !strings.Contains(strings.ToLower(retryQ), "one-degree angles")) || strings.Contains(retryQ, "5/12") {
-		t.Fatalf("expected fresh circle-turn retry excluding worked 5/12, got %q", retryQ)
+	var retryQuestions []string
+	for _, rawItem := range items {
+		rq, _ := rawItem.(map[string]any)["question"].(string)
+		m := auditFwdCircleRe.FindStringSubmatch(rq)
+		if m == nil || strings.Contains(rq, "7/12") {
+			t.Fatalf("non_unit_circle_turn retry must be a fresh forward fraction turn excluding 7/12, got %q", rq)
+		}
+		num, _ := strconv.Atoi(m[1])
+		if num <= 1 {
+			t.Fatalf("non_unit_circle_turn retry dropped to unit fraction %s/%s: %q", m[1], m[2], rq)
+		}
+		retryQuestions = append(retryQuestions, rq)
 	}
 
-	whoDelayed := h.profile(t, true)
-	sessD, err := h.app.repo.CreateSession(whoDelayed.ID)
-	if err != nil {
-		t.Fatal(err)
+	// Verify reverse-direction non-unit focus as well (360 % deg != 0).
+	revPrac := auditDecodeMap(t, familyRequest(t, h, who, http.MethodGet, "/api/lessons/geo.basic.angles/practice?kp_ordinal=3&focus=non_unit_circle_turn_reverse&count=3", "", http.StatusOK))
+	revItems, _ := revPrac["questions"].([]any)
+	if len(revItems) == 0 {
+		t.Fatalf("expected fresh non-unit reverse circle-turn retries, got %v", revPrac)
 	}
-	for _, a := range []storage.AttemptEntry{
-		{SessionID: sessD.ID, StudentID: whoDelayed.ID, ConceptID: "geo.basic.angles", Question: qTurn, Answer: "A", Expected: "150 degrees", Correct: false, Source: "practice", Timestamp: now.Add(-11 * 24 * time.Hour)},
-		{SessionID: sessD.ID, StudentID: whoDelayed.ID, ConceptID: "geo.basic.angles", Question: "A compass arrow turns through 7/12 of a full 360-degree circle. How many degrees did it turn?\n\nA) 30 degrees\n\nB) 120 degrees\n\nC) 210 degrees\n\nD) 240 degrees", Answer: "C", Expected: "210 degrees", Correct: true, Source: "quiz", Timestamp: now.Add(-10 * 24 * time.Hour)},
-		{SessionID: sessD.ID, StudentID: whoDelayed.ID, ConceptID: "geo.basic.angles", Question: "An angle turns through 210 one-degree angles. What fraction of a full circle is that turn?\n\nA) 1/12\n\nB) 1/3\n\nC) 7/12\n\nD) 2/3", Answer: "C", Expected: "7/12", Correct: true, Source: "review", Timestamp: now.Add(-12 * time.Hour)},
-	} {
-		if _, err := h.app.repo.RecordAttempt(a); err != nil {
-			t.Fatal(err)
+	for _, rawItem := range revItems {
+		rq, _ := rawItem.(map[string]any)["question"].(string)
+		m := auditRevCircleRe.FindStringSubmatch(rq)
+		if m == nil {
+			t.Fatalf("non_unit_circle_turn_reverse must return one-degree reverse prompt, got %q", rq)
+		}
+		deg, _ := strconv.Atoi(m[1])
+		if deg <= 0 || 360%deg == 0 {
+			t.Fatalf("non_unit_circle_turn_reverse dropped to unit degree %d: %q", deg, rq)
 		}
 	}
 
-	row := auditTopicRow(t, h, whoDelayed.ID, "geo.basic.angles", now)
-	stars, ach := auditSkyMaps(t, h, whoDelayed)
+	// SAME learner solves fresh non-unit retries natively to build mastery evidence on
+	// geo.basic.angles, then completes a real native quiz + delayed native review session.
+	for i := 0; i < len(retryQuestions); i++ {
+		rq := retryQuestions[i]
+		ans, ok := vc2x2PureSolve("geo.basic.angles", rq)
+		if !ok {
+			t.Fatalf("vc2x2PureSolve could not solve retry %q", rq)
+		}
+		pBody, _ := json.Marshal(map[string]any{
+			"concept_id": "geo.basic.angles", "question": rq, "answer": ans,
+			"elapsed": 6.0, "kp_ordinal": 3, "submission_id": fmt.Sprintf("audit-angle-pass-%d", i+1),
+		})
+		pResp := auditDecodeMap(t, familyRequest(t, h, who, http.MethodPost, "/api/study/answer", string(pBody), http.StatusOK))
+		if okRes, _ := pResp["correct"].(bool); !okRes {
+			t.Fatalf("fresh non-unit retry %d marked wrong: q=%q ans=%q resp=%v", i+1, rq, ans, pResp)
+		}
+	}
+	auditCompleteQuizAndDelayedReview(t, h, dbPath, who, "geo.basic.angles")
+
+	row := auditTopicRow(t, h, who.ID, "geo.basic.angles", time.Now().UTC().Add(time.Minute))
+	stars, ach := auditSkyMaps(t, h, who)
 	if row.Status != "retained" || stars["geo.basic.angles"].Tier != "golden" || !ach["star_keeper"].Earned || !ach["the_comeback"].Earned {
-		t.Fatalf("circle-turn miss -> fresh independent forward + delayed reverse must reach retained/golden/the_comeback: row=%+v star=%+v ach=%+v", row, stars["geo.basic.angles"], ach)
+		t.Fatalf("same-learner miss -> non-unit retry -> native quiz -> +10d native review must reach retained/golden/the_comeback: row=%+v star=%+v ach=%+v",
+			row, stars["geo.basic.angles"], ach)
 	}
 }
 
 func auditJourneyFluentFastTrackControls(t *testing.T) {
-	h, _ := durableFixture(t, true)
-	fast := h.profile(t, true)
+	dbPath := filepath.Join(t.TempDir(), "audit-c.db")
+	h := openRestartHost(t, dbPath, true)
+	t.Cleanup(func() { h.db.Close() })
+	fTok, fID := quizGuest(t, h.mux)
+	fast := restartIdentity{fID, fTok}
 	slip := h.profile(t, true)
 	weak := h.profile(t, true)
 	now := time.Now().UTC()
 
-	due := now.Add(14 * 24 * time.Hour)
-	if err := h.app.repo.UpsertProgress(&storage.ConceptProgress{
-		StudentID: fast.ID, ConceptID: "arith.add.double",
-		Status: string(mastery.StatusMastered), PlacementSeeded: true,
-	}); err != nil {
-		t.Fatal(err)
+	// Run the REAL native CAT placement diagnostic and goal plan for the fluent fast-track learner.
+	dStart := auditDecodeMap(t, familyRequest(t, h, fast, http.MethodPost, "/api/goal/diagnostic",
+		`{"concept_ids":["arith.mult.double","arith.sub.zeros","arith.round.thousands","frac.ops.compare"]}`, http.StatusOK))
+	dsid, _ := dStart["session_id"].(string)
+	dCID, _ := dStart["concept_id"].(string)
+	dQ, _ := dStart["question"].(string)
+	dWork, _ := dStart["work_id"].(string)
+	probes := 0
+	for ; probes < 30 && dCID != ""; probes++ {
+		ans, ok := vc2x2PureSolve(dCID, dQ)
+		if !ok {
+			t.Fatalf("vc2x2PureSolve could not solve native CAT probe (%s): %q", dCID, dQ)
+		}
+		body, _ := json.Marshal(map[string]any{
+			"session_id": dsid, "concept_id": dCID, "work_id": dWork, "answer": ans, "elapsed": 4.0,
+		})
+		resp := auditDecodeMap(t, familyRequest(t, h, fast, http.MethodPost, "/api/goal/diagnostic/answer", string(body), http.StatusOK))
+		if okRes, _ := resp["correct"].(bool); !okRes {
+			t.Fatalf("native CAT probe answer marked wrong (%s): q=%q ans=%q resp=%v", dCID, dQ, ans, resp)
+		}
+		dCID, _ = resp["concept_id"].(string)
+		dQ, _ = resp["question"].(string)
+		dWork, _ = resp["work_id"].(string)
 	}
-	if err := h.app.repo.UpsertProgress(&storage.ConceptProgress{
-		StudentID: fast.ID, ConceptID: "arith.round.thousands",
-		Status: string(mastery.StatusMastered), PlacementSeeded: true, NextReviewDue: &due,
-	}); err != nil {
+	familyRequest(t, h, fast, http.MethodPost, "/api/goal/plan", fmt.Sprintf(`{"session_id":%q}`, dsid), http.StatusOK)
+
+	progMap, err := h.app.repo.GetAllProgress(fast.ID)
+	if err != nil {
 		t.Fatal(err)
-	}
-	if !concepts.IsGrade4Core("arith.round.thousands") || concepts.IsGrade4Core("arith.add.double") {
-		t.Fatalf("core vs foundation partition unexpected")
 	}
 	starsFast, _ := auditSkyMaps(t, h, fast)
-	if starsFast["arith.add.double"].Tier != "charted" || starsFast["arith.round.thousands"].Tier != "charted" {
-		t.Fatalf("placement-seeded skills must stay charted until independently confirmed: add=%+v round=%+v",
-			starsFast["arith.add.double"], starsFast["arith.round.thousands"])
+	foundationsNoDue, coreScheduled := 0, 0
+	for cid, p := range progMap {
+		if p == nil || !p.PlacementSeeded || (p.Status != string(mastery.StatusPracticing) && p.Status != string(mastery.StatusMastered)) {
+			continue
+		}
+		if starsFast[cid].Tier != "charted" {
+			t.Fatalf("placement-seeded %s must stay charted on Sky until independently confirmed, got %+v", cid, starsFast[cid])
+		}
+		if concepts.IsGrade4Core(cid) && cid != productConcept {
+			if p.NextReviewDue == nil || p.NextReviewDue.Sub(now) < 13*24*time.Hour {
+				t.Fatalf("placement-seeded core %s missing native delayed confirmation review: %+v", cid, p)
+			}
+			coreScheduled++
+		} else if !concepts.IsGrade4Core(cid) && concepts.IsGrade4Approved(cid) {
+			if p.NextReviewDue != nil {
+				t.Fatalf("placement-seeded foundation %s must not schedule compulsory review: %+v", cid, p)
+			}
+			foundationsNoDue++
+		}
 	}
-	if got := auditTopicRow(t, h, fast.ID, "arith.round.thousands", now).Status; got != "untested" {
-		t.Fatalf("zero-attempt placement-seeded skill must stay untested in attempt coverage, got %q", got)
+	if probes == 0 || foundationsNoDue == 0 || coreScheduled == 0 {
+		t.Fatalf("native fast-track placement did not exercise both foundation skipping and core confirmation: probes=%d found=%d core=%d",
+			probes, foundationsNoDue, coreScheduled)
+	}
+	nextFast := auditDecodeMap(t, familyRequest(t, h, fast, http.MethodGet, "/api/next", "", http.StatusOK))
+	if prim, _ := nextFast["primary"].(map[string]any); prim == nil || prim["conceptId"] == "" {
+		t.Fatalf("native fast-track /api/next did not advance to frontier: %v", nextFast)
 	}
 
 	// Control comparison: isolated slip + 3 fresh independent passes (meeting 75% accuracy)
@@ -270,22 +447,19 @@ func auditJourneyFluentFastTrackControls(t *testing.T) {
 	starsSlip, achSlip := auditSkyMaps(t, h, slip)
 	starsWeak, achWeak := auditSkyMaps(t, h, weak)
 	if slipRow.Status != "retained" || starsSlip["arith.round.thousands"].Tier != "golden" || !achSlip["the_comeback"].Earned {
-		t.Fatalf("isolated slip followed by fresh delayed independent recovery must reach retained/golden/the_comeback: row=%+v star=%+v", slipRow, starsSlip["arith.round.thousands"])
+		t.Fatalf("isolated slip recovery must reach retained/golden/the_comeback: row=%+v star=%+v", slipRow, starsSlip["arith.round.thousands"])
 	}
 	if weakRow.Status != "needs_check" || starsWeak["arith.round.thousands"].Tier != "charted" || achWeak["star_keeper"].Earned {
 		t.Fatalf("repeated weakness must stay needs_check/charted without golden: row=%+v star=%+v", weakRow, starsWeak["arith.round.thousands"])
 	}
-
 	histSlip, _ := h.app.repo.GetAttemptsForStudent(slip.ID)
 	histWeak, _ := h.app.repo.GetAttemptsForStudent(weak.ID)
-	topicsSlip := grade4TopicCoverage(histSlip, now)
-	topicsWeak := grade4TopicCoverage(histWeak, now)
-	_, _, stanceSlip := h.app.buildGrade4Insights(slip.ID, histSlip, nil, weeklyEvidence{}, nil, nil, nil, topicsSlip, now)
-	_, _, stanceWeak := h.app.buildGrade4Insights(weak.ID, histWeak, nil, weeklyEvidence{}, nil, nil, nil, topicsWeak, now)
+	_, _, stanceSlip := h.app.buildGrade4Insights(slip.ID, histSlip, nil, weeklyEvidence{}, nil, nil, nil, grade4TopicCoverage(histSlip, now), now)
+	_, _, stanceWeak := h.app.buildGrade4Insights(weak.ID, histWeak, nil, weeklyEvidence{}, nil, nil, nil, grade4TopicCoverage(histWeak, now), now)
 	if stanceSlip == nil || stanceSlip.Mode != "hands_off" {
 		t.Fatalf("recovered isolated slip should stay hands_off, got %+v", stanceSlip)
 	}
 	if stanceWeak == nil || stanceWeak.Mode != "home_check" {
-		t.Fatalf("repeated unresolved weakness across 2 distinct questions should escalate to home_check, got %+v", stanceWeak)
+		t.Fatalf("repeated unresolved weakness should escalate to home_check, got %+v", stanceWeak)
 	}
 }

@@ -13,12 +13,16 @@ type g4ChoiceItem struct {
 	correct     string
 	distractors [3]string
 	explanation string
+	facts       map[string]string
 }
 
 func makeG4Choice(item g4ChoiceItem) generator.Problem {
 	p := generator.MultipleChoice(item.stem, item.correct, item.distractors[0], item.distractors[1], item.distractors[2])
 	p.Explanation = item.explanation
 	p.Facts = map[string]string{"answer": item.correct}
+	for k, v := range item.facts {
+		p.Facts[k] = v
+	}
 	return p
 }
 
@@ -731,6 +735,10 @@ func grade4AnglesCircleTurn() g4ChoiceItem {
 	dIdxs := append(append([]int{}, below[:rank]...), above[:3-rank]...)
 	tp := pool[targetIdx]
 	unitDeg := 360 / tp.den
+	nonUnit := "false"
+	if tp.num > 1 {
+		nonUnit = "true"
+	}
 	if rand.Intn(2) == 0 {
 		objects := []string{"A compass needle", "A lighthouse beacon", "A spinner arrow", "A clock dial hand", "A ship rudder wheel"}
 		obj := objects[rand.Intn(len(objects))]
@@ -750,6 +758,10 @@ func grade4AnglesCircleTurn() g4ChoiceItem {
 				fmt.Sprintf("%d degrees", pool[dIdxs[2]].deg),
 			},
 			explanation: expl,
+			facts: map[string]string{
+				"circle_turn": "true", "non_unit": nonUnit, "direction": "forward",
+				"num": strconv.Itoa(tp.num), "den": strconv.Itoa(tp.den), "deg": strconv.Itoa(tp.deg),
+			},
 		}
 	}
 	objects := []string{"An angle", "A harbor radar beam", "A weather vane", "A spotlight beam", "A telescope mount"}
@@ -771,6 +783,10 @@ func grade4AnglesCircleTurn() g4ChoiceItem {
 			fmt.Sprintf("%s of a full circle", fmtFrac(pool[dIdxs[2]])),
 		},
 		explanation: expl,
+		facts: map[string]string{
+			"circle_turn": "true", "non_unit": nonUnit, "direction": "reverse",
+			"num": strconv.Itoa(tp.num), "den": strconv.Itoa(tp.den), "deg": strconv.Itoa(tp.deg),
+		},
 	}
 }
 

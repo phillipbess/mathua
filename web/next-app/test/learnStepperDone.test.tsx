@@ -1132,4 +1132,106 @@ describe('LearnStepper question handoff', () => {
       vi.unstubAllEnvs()
     }
   })
+
+  it('discards prefetched unit turns and requests focus=non_unit_circle_turn after a missed non-unit circle turn in family mode', async () => {
+    vi.stubEnv('MATHUA_GRADE4', '1')
+    try {
+      const angId = 'geo.basic.angles'
+      vi.mocked(getLessonKPs).mockResolvedValueOnce({
+        concept_id: angId,
+        kps: [{ label: 'Connect degrees to fractions of a 360-degree circle', section: 'Connect degrees to fractions of a 360-degree circle', subgoals: [], worked_example: 'Example', assets: [] }],
+      })
+      vi.mocked(getLessonPractice)
+        .mockResolvedValueOnce({
+          concept_id: angId,
+          questions: [
+            { question: 'A spinner arrow turns through 7/12 of a full 360-degree circle. How many degrees did it turn?\n\nA) 30 degrees\n\nB) 120 degrees\n\nC) 210 degrees\n\nD) 240 degrees', answer_hint: '' },
+            { question: 'A compass needle turns through 1/3 of a full 360-degree circle. How many degrees did it turn?\n\nA) 60 degrees\n\nB) 90 degrees\n\nC) 120 degrees\n\nD) 180 degrees', answer_hint: '' },
+            { question: 'A clock hand turns through 1/4 of a full 360-degree circle. How many degrees did it turn?\n\nA) 45 degrees\n\nB) 90 degrees\n\nC) 120 degrees\n\nD) 180 degrees', answer_hint: '' },
+          ],
+        })
+        .mockResolvedValueOnce({
+          concept_id: angId,
+          questions: [
+            { question: 'A lighthouse beacon turns through 3/8 of a full 360-degree circle. How many degrees did it turn?\n\nA) 45 degrees\n\nB) 90 degrees\n\nC) 135 degrees\n\nD) 225 degrees', answer_hint: '' },
+          ],
+        })
+      vi.mocked(submitStudyAnswer).mockResolvedValueOnce({
+        correct: false,
+        feedback: '',
+        expected_answer: '210 degrees',
+        explanation: 'Step 1: 360 / 12 = 30. Step 2: 7 x 30 = 210.',
+        diagnosis: '30 degrees is only 1/12 of a full circle (360 / 12 = 30). For 7/12 of a circle, multiply that one-part turn by 7.',
+        xp: 0,
+      })
+
+      render(<LearnStepper conceptId={angId} />)
+      fireEvent.click(await screen.findByRole('button', { name: 'Next →' }))
+      await screen.findByText(/7\/12 of a full 360-degree circle/)
+
+      fireEvent.click(screen.getByRole('button', { name: /30 degrees/i }))
+      fireEvent.click(screen.getByRole('button', { name: 'Check' }))
+
+      await waitFor(() => {
+        const calls = vi.mocked(getLessonPractice).mock.calls
+        expect(calls.some(([, count, opts]) => count === 1 && opts?.focus === 'non_unit_circle_turn')).toBe(true)
+      }, { timeout: 4000 })
+
+      await screen.findByText(/3\/8 of a full 360-degree circle/, undefined, { timeout: 4000 })
+      expect(screen.queryByText(/1\/3 of a full 360-degree circle/)).toBeNull()
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
+
+  it('requests focus=non_unit_circle_turn_reverse after a missed non-unit reverse circle turn in family mode', async () => {
+    vi.stubEnv('MATHUA_GRADE4', '1')
+    try {
+      const angId = 'geo.basic.angles'
+      vi.mocked(getLessonKPs).mockResolvedValueOnce({
+        concept_id: angId,
+        kps: [{ label: 'Connect degrees to fractions of a 360-degree circle', section: 'Connect degrees to fractions of a 360-degree circle', subgoals: [], worked_example: 'Example', assets: [] }],
+      })
+      vi.mocked(getLessonPractice)
+        .mockResolvedValueOnce({
+          concept_id: angId,
+          questions: [
+            { question: 'A spinner arrow turns through 150 one-degree angles. What fraction of a full 360-degree circle is that?\n\nA) 1/12\n\nB) 5/12\n\nC) 1/3\n\nD) 7/12', answer_hint: '' },
+            { question: 'A compass needle turns through 90 one-degree angles. What fraction of a full 360-degree circle is that?\n\nA) 1/4\n\nB) 1/3\n\nC) 1/2\n\nD) 3/4', answer_hint: '' },
+            { question: 'A clock hand turns through 120 one-degree angles. What fraction of a full 360-degree circle is that?\n\nA) 1/4\n\nB) 1/3\n\nC) 1/2\n\nD) 2/3', answer_hint: '' },
+          ],
+        })
+        .mockResolvedValueOnce({
+          concept_id: angId,
+          questions: [
+            { question: 'A lighthouse beacon turns through 225 one-degree angles. What fraction of a full 360-degree circle is that?\n\nA) 3/8\n\nB) 5/8\n\nC) 7/8\n\nD) 1/8', answer_hint: '' },
+          ],
+        })
+      vi.mocked(submitStudyAnswer).mockResolvedValueOnce({
+        correct: false,
+        feedback: '',
+        expected_answer: '5/12',
+        explanation: '150 out of 360 equals 5/12.',
+        diagnosis: 'Check how many 30-degree steps make 150 degrees.',
+        xp: 0,
+      })
+
+      render(<LearnStepper conceptId={angId} />)
+      fireEvent.click(await screen.findByRole('button', { name: 'Next →' }))
+      await screen.findByText(/150 one-degree angles/)
+
+      fireEvent.click(screen.getByRole('button', { name: /1\/12/i }))
+      fireEvent.click(screen.getByRole('button', { name: 'Check' }))
+
+      await waitFor(() => {
+        const calls = vi.mocked(getLessonPractice).mock.calls
+        expect(calls.some(([, count, opts]) => count === 1 && opts?.focus === 'non_unit_circle_turn_reverse')).toBe(true)
+      }, { timeout: 4000 })
+
+      await screen.findByText(/225 one-degree angles/, undefined, { timeout: 4000 })
+      expect(screen.queryByText(/90 one-degree angles/)).toBeNull()
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
 })

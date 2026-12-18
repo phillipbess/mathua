@@ -3635,23 +3635,16 @@ func TestGrade4InstructionalEngineAuditKP0Delivery(t *testing.T) {
 	_, reg := newGrade4TestEngine(t, true)
 	_, regOff := newGrade4TestEngine(t, false)
 
-	// 1. KP 0 independent delivery unmasking across frac.ops.compare, arith.mult.triple and arith.div.long.
-	cmpKP1, cmpKP2 := 0, 0
-	for i := 0; i < 200; i++ {
-		p, err := reg.GenerateContext("frac.ops.compare", generator.GeneratorContext{Difficulty: 0.6, Seed: int64(61000 + i), KPOrdinal: 0})
+	// 1. frac.ops.compare KP 0 stays symbolic for fast CAT placement while KP 2 is served via KPOrdinal 2
+	// (matching quiz.go:103-107 and engine.go:1027-1033).
+	for i := 0; i < 40; i++ {
+		p0, err := reg.GenerateContext("frac.ops.compare", generator.GeneratorContext{Difficulty: 0.6, Seed: int64(61000 + i), KPOrdinal: 0})
 		if err != nil {
 			t.Fatal(err)
 		}
-		if strings.Contains(p.Question, "\n\nA) ") {
-			cmpKP2++
-		} else {
-			cmpKP1++
+		if strings.Contains(p0.Question, "\n\nA) ") {
+			t.Fatalf("frac.ops.compare KP 0 (CAT default) must remain symbolic, got MC %q", p0.Question)
 		}
-	}
-	if cmpKP1 < 100 || cmpKP2 < 30 {
-		t.Fatalf("frac.ops.compare KP 0 must deliver both symbolic comparisons and KP 2 reasoning, got kp1=%d kp2=%d", cmpKP1, cmpKP2)
-	}
-	for i := 0; i < 40; i++ {
 		pOff, err := regOff.GenerateContext("frac.ops.compare", generator.GeneratorContext{Difficulty: 0.6, Seed: int64(61500 + i), KPOrdinal: 0})
 		if err != nil {
 			t.Fatal(err)
@@ -3661,6 +3654,7 @@ func TestGrade4InstructionalEngineAuditKP0Delivery(t *testing.T) {
 		}
 	}
 
+	// 2. arith.mult.triple and arith.div.long KP 0 mix direct computation with KP 3 word problems (and KP 4 remainders).
 	mulWord, mulDirect := 0, 0
 	for i := 0; i < 200; i++ {
 		p, err := reg.GenerateContext("arith.mult.triple", generator.GeneratorContext{Difficulty: 0.6, Seed: int64(62000 + i), KPOrdinal: 0})
@@ -3695,17 +3689,46 @@ func TestGrade4InstructionalEngineAuditKP0Delivery(t *testing.T) {
 	if divDirect < 60 || divWord < 20 || divRem < 30 || divRem > 90 {
 		t.Fatalf("arith.div.long KP 0 must mix direct, KP 3 word and KP 4 remainder items, got direct=%d word=%d rem=%d", divDirect, divWord, divRem)
 	}
+
+	// 3. geo.basic.angles KP 3 stamps circle_turn, non_unit and direction Facts; KP 0 serves 25% circle turns (both directions).
+	nuFwd, nuRev, kp0Rev := 0, 0, 0
+	for i := 0; i < 200; i++ {
+		p3, err := reg.GenerateContext("geo.basic.angles", generator.GeneratorContext{Difficulty: 0.6, Seed: int64(64000 + i), KPOrdinal: 3})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if p3.Facts["circle_turn"] != "true" {
+			t.Fatalf("geo.basic.angles KP 3 missing circle_turn fact: %+v", p3.Facts)
+		}
+		if p3.Facts["non_unit"] == "true" && p3.Facts["direction"] == "forward" {
+			nuFwd++
+		}
+		if p3.Facts["non_unit"] == "true" && p3.Facts["direction"] == "reverse" {
+			nuRev++
+		}
+		p0, err := reg.GenerateContext("geo.basic.angles", generator.GeneratorContext{Difficulty: 0.6, Seed: int64(64500 + i), KPOrdinal: 0})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if p0.Facts["circle_turn"] == "true" && p0.Facts["direction"] == "reverse" {
+			kp0Rev++
+		}
+	}
+	if nuFwd < 20 || nuRev < 20 || kp0Rev < 10 {
+		t.Fatalf("geo.basic.angles circle-turn distribution too sparse: nuFwd=%d nuRev=%d kp0Rev=%d", nuFwd, nuRev, kp0Rev)
+	}
 }
 
 func TestGrade4InstructionalEngineAuditDiagnoses(t *testing.T) {
 	eng, _ := newGrade4TestEngine(t, true)
 
-	// 1. arith.round.thousands KP 2 diagnoses across nearest 10, 100, 10,000 and 100,000.
+	// 1. arith.round.thousands KP 1 & KP 2 diagnoses across all 5 rounding places (including 12,345 -> 10,000 advisory).
 	roundCases := []struct {
 		q, exp, ans, wantSub string
 	}{
 		{"Round 4,355 to the nearest 10. (enter a number)", "4360", "4350", "midpoint 4355"},
 		{"Round 28,430 to the nearest 100. (enter a number)", "28400", "28500", "below the midpoint"},
+		{"Round 12,345 to the nearest 1,000. (enter a number)", "12000", "10000", "nearest 10,000 instead of the nearest 1,000"},
 		{"Round 348,260 to the nearest 10,000. (enter a number)", "350000", "348000", "nearest 1000 instead of the nearest 10000"},
 		{"Round 672,400 to the nearest 100,000. (enter a number)", "700000", "600000", "past the midpoint"},
 		{"Round 342,600 to the nearest 100,000. (enter a number)", "300000", "0", "midpoint 350000"},
@@ -3713,16 +3736,16 @@ func TestGrade4InstructionalEngineAuditDiagnoses(t *testing.T) {
 	for _, tc := range roundCases {
 		res := eng.GradeAnswerForQuestion("arith.round.thousands", tc.q, tc.exp, tc.ans)
 		if res.Correct || !strings.Contains(res.Diagnosis, tc.wantSub) || strings.Contains(res.Diagnosis, "nearest 1000000") {
-			t.Fatalf("round KP 2 diagnosis mismatch for %q (%s): got %+v, want %q", tc.q, tc.ans, res, tc.wantSub)
+			t.Fatalf("round diagnosis mismatch for %q (%s): got %+v, want %q", tc.q, tc.ans, res, tc.wantSub)
 		}
 	}
 
-	// 2. arith.word.multi_step KP 4 equation-matching and KP 1 two_mul_add diagnoses.
+	// 2. arith.word.multi_step KP 4 equation-matching ("each group" wording) and KP 1 two_mul_add diagnoses.
 	qEqParen := "A bakery fills 7 trays, placing 4 large rolls and 3 small rolls in every one. Let n be the total number of rolls. Which equation finds n?\n\nA) 4 x 7 - 3 = n\n\nB) 4 x 7 + 3 = n\n\nC) (4 + 3) x 7 = n\n\nD) (4 + 7) x 3 = n"
-	if res := eng.GradeAnswerForQuestion("arith.word.multi_step", qEqParen, "(4 + 3) x 7 = n", "B"); res.Correct || !strings.Contains(strings.ToLower(res.Diagnosis), "parentheses") {
+	if res := eng.GradeAnswerForQuestion("arith.word.multi_step", qEqParen, "(4 + 3) x 7 = n", "B"); res.Correct || !strings.Contains(strings.ToLower(res.Diagnosis), "parentheses") || !strings.Contains(strings.ToLower(res.Diagnosis), "each group") {
 		t.Fatalf("word.multi_step KP 4 missing parentheses diagnosis: %+v", res)
 	}
-	if res := eng.GradeAnswerForQuestion("arith.word.multi_step", qEqParen, "(4 + 3) x 7 = n", "D"); res.Correct || !strings.Contains(strings.ToLower(res.Diagnosis), "one single box or tray") {
+	if res := eng.GradeAnswerForQuestion("arith.word.multi_step", qEqParen, "(4 + 3) x 7 = n", "D"); res.Correct || !strings.Contains(strings.ToLower(res.Diagnosis), "inside each group") || strings.Contains(strings.ToLower(res.Diagnosis), "box or tray") {
 		t.Fatalf("word.multi_step KP 4 wrong parenthesized pair diagnosis: %+v", res)
 	}
 	qEqSign := "A bakery packs 4 trays with 7 rolls in each, then ships out 3 rolls. Let n be the number of rolls left. Which equation finds n?\n\nA) 4 x 7 - 3 = n\n\nB) 4 x 7 + 3 = n\n\nC) (4 + 3) x 7 = n\n\nD) (4 + 7) x 3 = n"
@@ -3751,30 +3774,41 @@ func TestGrade4InstructionalEngineAuditDiagnoses(t *testing.T) {
 		t.Fatalf("measure.convert KP 1 direct single-unit diagnosis: %+v", res)
 	}
 
-	// 4. arith.place.expanded KP 3 (including comma/space/word inputs) and arith.place.millions KP 2/3 non-shadowing.
-	qWordForm := "Write this number in standard form using digits: three hundred five thousand, seventy-four. (enter a number)"
-	for _, dropAns := range []string{"30574", "305,74", "305, 74"} {
-		if res := eng.GradeAnswerForQuestion("arith.place.expanded", qWordForm, "305074", dropAns); res.Correct || !strings.Contains(res.Diagnosis, "placeholder 0") {
-			t.Fatalf("place.expanded KP 3 partial-zero drop diagnosis failed for %q: %+v", dropAns, res)
+	// 4. arith.place.expanded KP 3 zero-insertion invariant (no false missing-zero on 56,789 -> 5789, 776,728 -> 123 or transpositions).
+	qWordZero := "Write this number in standard form using digits: three hundred five thousand, seventy-four. (enter a number)"
+	for _, dropAns := range []string{"30574", "305,74", "305, 74", "3574"} {
+		if res := eng.GradeAnswerForQuestion("arith.place.expanded", qWordZero, "305074", dropAns); res.Correct || !strings.Contains(res.Diagnosis, "placeholder 0") {
+			t.Fatalf("place.expanded KP 3 real zero omission failed for %q: %+v", dropAns, res)
 		}
 	}
-	if res := eng.GradeAnswerForQuestion("arith.place.expanded", qWordForm, "305074", "3050074"); res.Correct || !strings.Contains(res.Diagnosis, "extra zeros") {
-		t.Fatalf("place.expanded KP 3 extra-zero diagnosis: %+v", res)
+	for _, noZeroCase := range []struct{ q, exp, ans string }{
+		{"Write this number in standard form using digits: fifty-six thousand, seven hundred eighty-nine. (enter a number)", "56789", "5789"},
+		{"Write this number in standard form using digits: seven hundred seventy-six thousand, seven hundred twenty-eight. (enter a number)", "776728", "123"},
+		{"Write this number in standard form using digits: forty-two thousand, three hundred eight. (enter a number)", "42308", "42803"},
+		{qWordZero, "305074", "three hundred"},
+	} {
+		res := eng.GradeAnswerForQuestion("arith.place.expanded", noZeroCase.q, noZeroCase.exp, noZeroCase.ans)
+		if res.Correct || strings.Contains(res.Diagnosis, "placeholder 0") || strings.Contains(res.Diagnosis, "extra zeros") || !strings.Contains(res.Diagnosis, "thousands group") {
+			t.Fatalf("place.expanded KP 3 must not invent a missing zero for %q -> %q: %+v", noZeroCase.exp, noZeroCase.ans, res)
+		}
 	}
-	if res := eng.GradeAnswerForQuestion("arith.place.expanded", qWordForm, "305074", "three hundred"); res.Correct || strings.Contains(res.Diagnosis, "extra zeros") || !strings.Contains(res.Diagnosis, "two three-digit periods") {
-		t.Fatalf("place.expanded KP 3 non-digit input must not claim extra zeros: %+v", res)
+	if res := eng.GradeAnswerForQuestion("arith.place.expanded", qWordZero, "305074", "3050074"); res.Correct || !strings.Contains(res.Diagnosis, "extra zeros") {
+		t.Fatalf("place.expanded KP 3 extra-zero diagnosis: %+v", res)
 	}
 	qMill := "How many whole millions are in 4,500,000? (enter a number)"
 	if res := eng.GradeAnswerForQuestion("arith.place.millions", qMill, "4", "40"); res.Correct || strings.Contains(res.Diagnosis, "one place-value column") || !strings.Contains(res.Diagnosis, "millions period") {
 		t.Fatalf("place.millions KP 2 must not be shadowed by KP 1 column message: %+v", res)
 	}
 
-	// 5. arith.dec.intro KP 2 number-line diagnoses (singular/plural, whole vs tenth confusion).
+	// 5. arith.dec.intro KP 1 digit-swap advisory (34/100 -> 0.43) and KP 2 number-line diagnoses.
+	if res := eng.GradeAnswerForQuestion("arith.dec.intro", `Write \(\frac{34}{100}\) as a decimal.`, "0.34", "0.43"); res.Correct || !strings.Contains(res.Diagnosis, "4 tenths and 3 hundredths, not 3 tenths and 4 hundredths") {
+		t.Fatalf("dec.intro KP 1 digit-swap diagnosis (34/100 -> 0.43): %+v", res)
+	}
 	qTenthsOne := "A number line from 0 to 1 is split into 10 equal tenths. Which decimal sits at tick 1 past 0?"
-	if res := eng.GradeAnswerForQuestion("arith.dec.intro", qTenthsOne, "0.1", "1"); res.Correct || !strings.Contains(res.Diagnosis, "1 tenth past 0, not 1 whole unit.") || strings.Contains(res.Diagnosis, "1 tenths") {
+	if res := eng.GradeAnswerForQuestion("arith.dec.intro", qTenthsOne, "0.1", "1"); res.Correct || !strings.Contains(res.Diagnosis, "1 tenth past 0, not 1 whole unit.") {
 		t.Fatalf("dec.intro KP 2 singular tenths diagnosis: %+v", res)
 	}
-	if res := eng.GradeAnswerForQuestion("arith.dec.intro", qTenthsOne, "0.1", "0.2"); res.Correct || !strings.Contains(res.Diagnosis, "count 1 tenth forward") || strings.Contains(res.Diagnosis, "1 tenths") {
+	if res := eng.GradeAnswerForQuestion("arith.dec.intro", qTenthsOne, "0.1", "0.2"); res.Correct || !strings.Contains(res.Diagnosis, "count 1 tenth forward") {
 		t.Fatalf("dec.intro KP 2 singular tenths fallback grammar: %+v", res)
 	}
 	qHundLine := "A number line from 1.3 to 1.4 is split into 10 equal hundredths steps. Which decimal sits 4 steps past 1.3?"

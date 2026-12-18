@@ -2397,9 +2397,15 @@ func (s *Server) handleLessonConcept(w http.ResponseWriter, r *http.Request) {
 		if kpOrdinal == 1 {
 			kpOrdinal = 2
 		}
+	} else if s.grade4 && conceptID == "geo.basic.angles" {
+		reqFocus := r.URL.Query().Get("focus")
+		if reqFocus == "non_unit_circle_turn" || reqFocus == "non_unit_circle_turn_reverse" {
+			focus = reqFocus
+			kpOrdinal = 3
+		}
 	}
 	var problems []generator.Problem
-	if focus == "same_numerator" || focus == "midpoint_tie" || focus == "interior_zero" || focus == "quotient_zero" || focus == "borrow_whole" {
+	if focus == "same_numerator" || focus == "midpoint_tie" || focus == "interior_zero" || focus == "quotient_zero" || focus == "borrow_whole" || focus == "non_unit_circle_turn" || focus == "non_unit_circle_turn_reverse" {
 		// Targeted recovery after a missed misconception case: draw from the
 		// native generator until we have count fresh matching variants.
 		matched := make([]generator.Problem, 0, count)
@@ -2436,14 +2442,28 @@ func (s *Server) handleLessonConcept(w http.ResponseWriter, r *http.Request) {
 					if p.Facts["needs_borrow"] != "true" {
 						continue
 					}
+				} else if focus == "non_unit_circle_turn" {
+					if p.Facts["non_unit"] != "true" || p.Facts["direction"] != "forward" {
+						continue
+					}
+				} else if focus == "non_unit_circle_turn_reverse" {
+					if p.Facts["non_unit"] != "true" || p.Facts["direction"] != "reverse" {
+						continue
+					}
 				}
 				stem := generator.QuestionStem(p.Question)
-				if seenMatched[stem] {
+				dedupKey := stem
+				if focus == "non_unit_circle_turn" && p.Facts["num"] != "" && p.Facts["den"] != "" {
+					dedupKey = p.Facts["num"] + "/" + p.Facts["den"]
+				} else if focus == "non_unit_circle_turn_reverse" && p.Facts["deg"] != "" {
+					dedupKey = p.Facts["deg"] + "deg"
+				}
+				if seenMatched[dedupKey] {
 					continue
 				}
-				seenMatched[stem] = true
+				seenMatched[dedupKey] = true
 				fallback = append(fallback, p)
-				if !excluded[p.Question] && !excluded[stem] {
+				if !excluded[p.Question] && !excluded[stem] && !g4CircleTurnExcluded(excluded, focus, p) {
 					matched = append(matched, p)
 					if len(matched) >= count {
 						break
@@ -2530,6 +2550,27 @@ func (s *Server) handleLessonConcept(w http.ResponseWriter, r *http.Request) {
 		questions[i] = qInfo{Question: p.Question, Source: "generator", AnswerHint: qFormat.Hint, AnswerInputMode: qFormat.InputMode, KPOrdinal: qOrdinal}
 	}
 	writeJSON(w, map[string]interface{}{"questions": questions, "concept_id": conceptID})
+}
+
+// g4CircleTurnExcluded checks whether a circle-turn retry repeats the same
+// fraction (forward) or degree count (reverse) as an excluded prompt even
+// under a different context skin.
+func g4CircleTurnExcluded(excluded map[string]bool, focus string, p generator.Problem) bool {
+	var needle string
+	if focus == "non_unit_circle_turn" && p.Facts["num"] != "" && p.Facts["den"] != "" {
+		needle = "turns through " + p.Facts["num"] + "/" + p.Facts["den"] + " of a full"
+	} else if focus == "non_unit_circle_turn_reverse" && p.Facts["deg"] != "" {
+		needle = "turns through " + p.Facts["deg"] + " one-degree angles"
+	}
+	if needle == "" {
+		return false
+	}
+	for ex := range excluded {
+		if strings.Contains(ex, needle) {
+			return true
+		}
+	}
+	return false
 }
 
 // POST /api/goals/xp  Body: { "goal": 200 }

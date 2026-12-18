@@ -2424,18 +2424,14 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 					break
 				}
 			}
-			noZero := strings.ReplaceAll(expDigits, "0", "")
-			if allDigits && rawNoSep == noZero && noZero != expDigits {
-				return "Check for an empty place column: put 0 in every missing place so each digit stays in its true column."
+			if allDigits && g4ZeroInsertionRestores(rawNoSep, expDigits) {
+				return "Check for a missing placeholder 0: put 0 in every empty place column so each digit stays in its true column."
 			}
 			if strings.Contains(strings.ToLower(question), "in standard form using digits") {
-				if allDigits && len(rawNoSep) < len(expDigits) {
-					return "Check for a missing placeholder 0: each three-digit period needs all three places (hundreds, tens and ones) filled."
-				}
 				if allDigits && len(rawNoSep) > len(expDigits) {
 					return "Put each digit in its own place column instead of writing extra zeros between words (each period holds three digits)."
 				}
-				return "Split the number words at the word thousand into two three-digit periods, putting 0 in any empty place."
+				return "Read the thousands group before the comma first, then fill all three places after the comma (hundreds, tens and ones)."
 			}
 		}
 		return ""
@@ -3494,6 +3490,15 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 					if expWhole == subWhole && expCents >= 10 && expCents%10 == 0 && subCents == expCents/10 {
 						return fmt.Sprintf("%s has %s, not %s (%s). Put %d in the tenths place: %s.", cleaned, pluralUnit(subCents, "hundredth", "hundredths"), pluralUnit(expCents/10, "tenth", "tenths"), pluralUnit(expCents, "hundredth", "hundredths"), expCents/10, expected)
 					}
+					if expWhole == subWhole && expCents >= 10 && expCents%10 != 0 {
+						expT, expH := expCents/10, expCents%10
+						subT, subH := subCents/10, subCents%10
+						if expT != expH && subT == expH && subH == expT {
+							return fmt.Sprintf("Check the order of the digits after the decimal point: %s has %s and %s, not %s and %s.",
+								cleaned, pluralUnit(subT, "tenth", "tenths"), pluralUnit(subH, "hundredth", "hundredths"),
+								pluralUnit(expT, "tenth", "tenths"), pluralUnit(expH, "hundredth", "hundredths"))
+						}
+					}
 				}
 			}
 		}
@@ -3755,6 +3760,10 @@ func g4DiagnoseRoundAnyPlace(question, expected, trimmedAns string) string {
 			hundredsDigit := (n / 100) % 10
 			return fmt.Sprintf("%d rounds to the nearest hundred. To round to the nearest 1,000 (%d or %d), compare the hundreds digit (%d) with 5 or compare %d with the midpoint %d.", sub, lo, hi, hundredsDigit, n, mid)
 		}
+		nearestTenThousand := ((n + 5000) / 10000) * 10000
+		if nearestTenThousand > 0 && sub == nearestTenThousand && nearestTenThousand != exp && nearestTenThousand != n {
+			return fmt.Sprintf("%d rounds to the nearest 10,000 instead of the nearest 1,000. Compare %d with the midpoint %d between %d and %d.", sub, n, mid, lo, hi)
+		}
 		return ""
 	}
 	if smaller := to / 10; smaller >= 10 {
@@ -3783,13 +3792,13 @@ func g4DiagnoseMultiStepEquation(question, expected, trimmedAns string) string {
 	expParen := strings.Contains(expChoice, "(")
 	gotParen := strings.Contains(chosen, "(")
 	if expParen && !gotParen {
-		return "Read the story carefully: every single box or tray holds both parts (or loses the same amount), so group the addition or subtraction in parentheses before multiplying."
+		return "Read the story carefully: each group holds both parts (or loses the same amount), so group the addition or subtraction in parentheses before multiplying."
 	}
 	if !expParen && gotParen {
-		return "Parentheses apply that change to every group. Here, multiply the equal groups first and then add or subtract the separate amount once."
+		return "Parentheses apply that change to each group. Here, multiply the equal groups first and then add or subtract the separate amount once."
 	}
 	if expParen && gotParen {
-		return "Check which two numbers belong inside one single box or tray: put those two inside the parentheses, then multiply by the number of boxes or trays."
+		return "Check which two numbers belong inside each group: put those two inside the parentheses, then multiply by the number of groups."
 	}
 	if strings.Contains(expChoice, "-") && strings.Contains(chosen, "+") {
 		return "Check Step 2: shipping out or giving away items reduces the amount, so use subtraction (-) instead of addition (+)."
@@ -3891,4 +3900,25 @@ func g4DiagnoseDecIntroNumberLine(question, expected, cleaned string) string {
 		}
 	}
 	return ""
+}
+
+// g4ZeroInsertionRestores reports whether inserting one or more '0' digits
+// into got reproduces exp exactly (so got genuinely omitted placeholder zeros
+// rather than dropping nonzero digits or writing wrong place values).
+func g4ZeroInsertionRestores(got, exp string) bool {
+	if len(got) == 0 || len(got) >= len(exp) {
+		return false
+	}
+	gb, eb := []byte(got), []byte(exp)
+	gi := 0
+	for _, ch := range eb {
+		if gi < len(gb) && gb[gi] == ch {
+			gi++
+			continue
+		}
+		if ch != '0' {
+			return false
+		}
+	}
+	return gi == len(gb)
 }
