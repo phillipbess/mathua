@@ -2019,7 +2019,11 @@ func TestGrade4MCShortcutIntegrity(t *testing.T) {
 			}
 			sigFamilies := map[string]*sigStat{}
 			stems := map[string]bool{}
-			for i := 0; i < draws; i++ {
+			// Keep drawing past 400 (up to 1600) for mixed-mode sections whose 4-option
+			// MC, numeric MC or pair-grid sub-sample is non-empty yet under 120, so the
+			// strict 42%/45%/55% shortcut thresholds have high statistical power without
+			// small-n binomial false alarms on unbiased 25% generators.
+			for i := 0; i < draws || (i < 1600 && ((mcCount > 0 && mcCount < 120) || (numMC > 0 && numMC < 120) || (pairGridCount > 0 && pairGridCount < 120))); i++ {
 				p, err := reg.GenerateContext(c.ID, generator.GeneratorContext{
 					Seed:       int64(920000 + kp*5000 + i),
 					KPOrdinal:  kp,

@@ -652,7 +652,7 @@ func auditStep3DriveTask(t *testing.T, h *restartHost, dbPath string, who restar
 		}
 		pBody, _ := json.Marshal(map[string]any{"concept_id": cid, "question": q, "answer": ans, "elapsed": 5.0, "submission_id": newUUID()})
 		familyRequest(t, h, who, http.MethodPost, "/api/study/answer", string(pBody), http.StatusOK)
-		if cid == weakCID && *interrupted && !*sawGuidedNoIndCredit {
+		if cid == weakCID && !*sawGuidedNoIndCredit {
 			row := auditTopicRow(t, h, who.ID, weakCID, time.Now().UTC().Add(time.Minute))
 			stars, _ := auditSkyMaps(t, h, who)
 			if row.Status == "demonstrated" || row.Status == "retained" || stars[weakCID].Tier == "starlit" || stars[weakCID].Tier == "golden" {
