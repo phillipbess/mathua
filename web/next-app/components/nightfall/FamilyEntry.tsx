@@ -3,6 +3,7 @@
 import Link from 'next/link'
 import { useEffect, useState } from 'react'
 import { getNext, type RecommendationRes } from '../../lib/api'
+import { readHomeContinuity } from '../../lib/nightfallStudyBlock'
 import { ChevronRight } from '../icons'
 import { Observatory } from './Observatory'
 import styles from './Arrival.module.css'
@@ -103,13 +104,22 @@ export default function FamilyEntry({ ready, offline, reconnect }: Props) {
   const [next, setNext] = useState<RecommendationRes | null>(null)
   const [failed, setFailed] = useState(false)
   const [attempt, setAttempt] = useState(0)
+  const [continuity, setContinuity] = useState<string | null>(null)
   useEffect(() => {
     if (!ready) return
+    const syncContinuity = () => setContinuity(readHomeContinuity())
+    syncContinuity()
+    window.addEventListener('auth-changed', syncContinuity)
+    window.addEventListener('storage', syncContinuity)
     let live = true
     getNext().then(result => {
       if (live) setNext(result)
     }).catch(() => { if (live) setFailed(true) })
-    return () => { live = false }
+    return () => {
+      live = false
+      window.removeEventListener('auth-changed', syncContinuity)
+      window.removeEventListener('storage', syncContinuity)
+    }
   }, [ready, attempt])
   const card = offline || failed ? unavailable : next ? describe(next) : null
   const retry = () => {
@@ -128,6 +138,9 @@ export default function FamilyEntry({ ready, offline, reconnect }: Props) {
         <div className={styles.overline}>{card.label}</div>
         <h1>{card.title}</h1>
         <p>{card.detail}</p>
+        {continuity && !offline && !failed && next?.primary?.id !== 'paused' && (
+          <p className={styles.continuity} data-testid="home-continuity">{continuity}</p>
+        )}
         {card.href ? (
           <Link className={styles.action} href={card.href} prefetch={false}>
             {card.action}

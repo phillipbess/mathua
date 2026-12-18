@@ -54,7 +54,7 @@
   font-size: .96rem;
   font-weight: 500;
 }
-.tools button { border-color: #506481; }
+.tools a, .tools button { border-color: #506481; }
 .tools button[aria-pressed=true] { color: #102139; background: #ffdf9f; }
 .tools a:hover, .tools button:hover { border-color: var(--gold); }
 .arrival {
@@ -118,6 +118,12 @@
   max-width: 20em;
   text-wrap: pretty;
   color: #e2eafb;
+}
+.continuity {
+  margin-top: 12px;
+  font-size: clamp(.95rem, 1.25vw, 1.06rem);
+  color: #ffe3a8;
+  opacity: .94;
 }
 .action {
   margin-top: 34px;

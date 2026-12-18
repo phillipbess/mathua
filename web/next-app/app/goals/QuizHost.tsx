@@ -49,6 +49,9 @@ import XPTaskSummary from '../../components/XPTaskSummary'
 import LightArray from '../../components/nightfall/LightArray'
 import { Observatory } from '../../components/nightfall/Observatory'
 import { ReadAloudButton, ScratchActions, useScratchUndo } from '../../components/nightfall/LessonTools'
+import StudyBlockEndingCard, { StudyBlockPauseBanner } from '../../components/nightfall/StudyBlockEndingCard'
+import { playCorrectAnswerSound } from '../../lib/nightfallSound'
+import { recordAccomplishment, recordStudySessionEvent, useStudyBlockTimer } from '../../lib/nightfallStudyBlock'
 import checkStyles from '../../components/nightfall/Check.module.css'
 
 // 'failed' exists because 'done' used to carry two meanings. Any thrown request
@@ -91,6 +94,7 @@ export default function QuizHost({ lesson, resume = false }: { lesson?: 'lantern
     conceptId: string
     state: LanternCheckState
     done: boolean
+    status?: string
     nonce: number
   } | null>(null)
   const startInFlight = useRef(false)
@@ -135,7 +139,8 @@ export default function QuizHost({ lesson, resume = false }: { lesson?: 'lantern
   //
   // `dontKnow` is what the learner did, not what they scored: an admitted unknown still counts as
   // a miss, but the verdict must not read as "you were close and wrong".
-  const [quizLastResult, setQuizLastResult] = useState<{ correct: boolean; feedback: string; conceptId: string; xp?: number; xpAdjustment?: number; xpNote?: string; xpSource?: string; dontKnow?: boolean } | null>(null)
+  const [quizLastResult, setQuizLastResult] = useState<{ correct: boolean; feedback: string; conceptId: string; justConfirmed?: boolean; xp?: number; xpAdjustment?: number; xpNote?: string; xpSource?: string; dontKnow?: boolean } | null>(null)
+  const [quizBlockEnding, setQuizBlockEnding] = useState<{ open: boolean; highlight: string | null }>({ open: false, highlight: null })
   const [quizAnswerXP, setQuizAnswerXP] = useState(0)
   const [quizAdjustment, setQuizAdjustment] = useState(0)
   const [quizAdjustmentNote, setQuizAdjustmentNote] = useState<string | undefined>()
@@ -188,6 +193,7 @@ export default function QuizHost({ lesson, resume = false }: { lesson?: 'lantern
 
   function applyStartResponse(res: Awaited<ReturnType<typeof startQuizSession>>) {
     setQuizDoneNext(null)
+    setQuizBlockEnding({ open: false, highlight: null })
     setHeld(false)
     if (res.lesson) {
       const returnedLesson = res.lesson
@@ -261,6 +267,10 @@ export default function QuizHost({ lesson, resume = false }: { lesson?: 'lantern
   }
 
   useResumeFromHome(isFamilyBuild && resume, () => startQuiz(true))
+
+  const studyTimer = useStudyBlockTimer({
+    active: (family || isFamilyBuild) && phase === 'quiz' && !held && !(lessonState?.done) && !quizBlockEnding.open,
+  })
 
   async function startQuiz(resumeOnly = false) {
     if (startInFlight.current) return
@@ -462,6 +472,13 @@ export default function QuizHost({ lesson, resume = false }: { lesson?: 'lantern
       }
       setQuizWorkId('')
       const correct = data.correct || false
+      const familyNow = family || isFamilyBuild
+      if (familyNow) {
+        studyTimer.markActivity()
+        if (!dontKnow && correct) {
+          playCorrectAnswerSound()
+        }
+      }
       // An admitted unknown is not a wrong answer, so it does not get the wrong answer's words.
       const feedback = dontKnow ? '' : data.feedback || (correct ? 'Correct!' : 'Not quite.')
       setQuizAccuracy(prev => ({ correct: prev.correct + (correct ? 1 : 0), total: prev.total + 1 }))
@@ -469,12 +486,16 @@ export default function QuizHost({ lesson, resume = false }: { lesson?: 'lantern
       setQuizAdjustment(prev => prev + (data.xp_adjustment ?? 0))
       if (data.xp_note) setQuizAdjustmentNote(data.xp_note)
       if (data.xp_source) setQuizAdjustmentSource(data.xp_source)
-      setQuizLastResult({ correct, feedback, conceptId: quizConceptId.current, xp: data.xp, xpAdjustment: data.xp_adjustment, xpNote: data.xp_note, xpSource: data.xp_source, dontKnow })
+      setQuizLastResult({ correct, feedback, conceptId: quizConceptId.current, justConfirmed: familyNow && !dontKnow && correct, xp: data.xp, xpAdjustment: data.xp_adjustment, xpNote: data.xp_note, xpSource: data.xp_source, dontKnow })
       if (data.remedial?.length) {
         setQuizRemedial(prev => Array.from(new Set([...prev, ...(data.remedial ?? [])])))
       }
 
       if (data.done) {
+        if (familyNow) {
+          recordStudySessionEvent('quiz_done', '')
+          recordAccomplishment('quiz_done', '')
+        }
         setQuizRetakeAvailable(!!data.retake_available)
         if (data.next_href === '/learn?concept=arith.mult.double') {
           setQuizDoneNext({ href: data.next_href, label: data.next_label?.trim() || 'Keep learning →' })
@@ -624,6 +645,7 @@ export default function QuizHost({ lesson, resume = false }: { lesson?: 'lantern
   function restartQuiz() {
     clearPendingQuizDone()
     setQuizDoneNext(null)
+    setQuizBlockEnding({ open: false, highlight: null })
     setSubmitError(null)
     setSkipCount(0)
     setFinished(false)
@@ -823,6 +845,18 @@ export default function QuizHost({ lesson, resume = false }: { lesson?: 'lantern
 
   if (phase === 'done') {
     if (familyActive) {
+      if (quizBlockEnding.open && !(quizAccuracy.total === 0 && skipCount === 0)) {
+        return (
+          <StudyBlockEndingCard
+            highlight={quizBlockEnding.highlight}
+            onDone={() => studyTimer.markDoneToday()}
+            onKeepGoing={() => {
+              studyTimer.dismissForToday()
+              setQuizBlockEnding({ open: false, highlight: null })
+            }}
+          />
+        )
+      }
       return (
         <section className={checkStyles.card} aria-label="Check complete">
           <div className={checkStyles.scene}>
@@ -911,16 +945,41 @@ export default function QuizHost({ lesson, resume = false }: { lesson?: 'lantern
   }
 
   if (phase === 'quiz' && lessonState) {
+    if (familyActive && lessonState.done && quizBlockEnding.open) {
+      return (
+        <StudyBlockEndingCard
+          highlight={quizBlockEnding.highlight}
+          onDone={() => studyTimer.markDoneToday()}
+          onKeepGoing={() => {
+            studyTimer.dismissForToday()
+            setQuizBlockEnding({ open: false, highlight: null })
+          }}
+        />
+      )
+    }
     return (
-      <LanternCheck
-        key={`${lessonState.sessionId}:${lessonState.nonce}`}
-        sessionId={lessonState.sessionId}
-        conceptId={lessonState.conceptId}
-        initial={lessonState.state}
-        initialDone={lessonState.done}
-        onReopen={startQuiz}
-        onResumeSession={resumeSession}
-      />
+      <>
+        <LanternCheck
+          key={`${lessonState.sessionId}:${lessonState.nonce}`}
+          sessionId={lessonState.sessionId}
+          conceptId={lessonState.conceptId}
+          initial={lessonState.state}
+          initialDone={lessonState.done}
+          initialStatus={lessonState.status}
+          onReopen={startQuiz}
+          onResumeSession={resumeSession}
+          onHeld={() => setHeld(true)}
+          onDone={(finalState, feedback) => {
+            setLessonState(prev => (prev ? { ...prev, state: finalState, done: true, status: feedback } : prev))
+            if (familyActive && studyTimer.checkTargetReachedNow()) {
+              setQuizBlockEnding({ open: true, highlight: studyTimer.readHighlight() })
+            }
+          }}
+        />
+        {familyActive && !lessonState.done && !held && studyTimer.targetReached && (
+          <StudyBlockPauseBanner onPause={() => studyTimer.markDoneToday()} />
+        )}
+      </>
     )
   }
 
@@ -1194,10 +1253,21 @@ export default function QuizHost({ lesson, resume = false }: { lesson?: 'lantern
             </>
             )
           })() : (
-            <div className={familyActive ? `${checkStyles.feedbackBox} ${quizLastResult.correct ? checkStyles.feedbackCorrect : checkStyles.feedbackMissed}` : 'animate-fadeIn'}>
+            <div className={familyActive ? `${checkStyles.feedbackBox} ${quizLastResult.correct ? `${checkStyles.feedbackCorrect}${quizLastResult.justConfirmed ? ` ${checkStyles.feedbackShimmer}` : ''}` : checkStyles.feedbackMissed}` : 'animate-fadeIn'}>
               <p className={familyActive ? checkStyles.feedbackHeading : `text-base font-medium mb-2 ${quizLastResult.correct ? 'text-mathua-green' : 'text-mathua-red'}`}>
-                {quizLastResult.dontKnow ? 'No answer' : quizLastResult.correct ? '✓ Correct!' : '✗ Not quite'}
+                {quizLastResult.dontKnow
+                  ? 'No answer'
+                  : quizLastResult.correct
+                    ? '✓ Correct!'
+                    : familyActive
+                      ? 'Let’s look at this one'
+                      : '✗ Not quite'}
               </p>
+              {familyActive && !quizLastResult.dontKnow && quizLastResult.correct && (
+                <p className={checkStyles.encouragement} data-testid="quiz-encouragement">
+                  You did that on your own.
+                </p>
+              )}
               {/* Assessment state, and nothing else. This used to render the served worked
                   solution and a one-sentence diagnosis on both verdicts; the diagnosis was
                   answer-revealing on its own ("you are exactly one away"), and the solution
@@ -1235,6 +1305,9 @@ export default function QuizHost({ lesson, resume = false }: { lesson?: 'lantern
           </div>
         ) : quizLastResult && !finished ? (
           <div className={familyActive ? checkStyles.nextWrap : 'mb-6 text-center'}>
+            {familyActive && studyTimer.targetReached && (
+              <StudyBlockPauseBanner onPause={() => studyTimer.markDoneToday()} />
+            )}
             <button
               type="button"
               ref={focusClearOfTabs}
@@ -1252,7 +1325,14 @@ export default function QuizHost({ lesson, resume = false }: { lesson?: 'lantern
               <button
                 type="button"
                 ref={focusClearOfTabs}
-                onClick={() => setPhase('done')}
+                onClick={() => {
+                  if (studyTimer.checkTargetReachedNow()) {
+                    setQuizBlockEnding({ open: true, highlight: studyTimer.readHighlight() })
+                  } else {
+                    setQuizBlockEnding({ open: false, highlight: null })
+                  }
+                  setPhase('done')
+                }}
                 className={`clear-of-tabs ${checkStyles.primaryButton}`}
               >
                 Continue →

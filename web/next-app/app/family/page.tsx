@@ -7,6 +7,7 @@ import { API_BASE, login } from '../../lib/api'
 import { authedFetch, getGuestId, getToken, getUserInfo } from '../../lib/auth'
 import AppShell from '../../components/app-shell'
 import LessonEvidence from '../admin/users/LessonEvidence'
+import StudyPreferences from '../../components/nightfall/StudyPreferences'
 import styles from './Parent.module.css'
 
 type Visit = { token: string; learner: string }
@@ -88,6 +89,7 @@ function Parent() {
       <div className={styles.report}>
         <LessonEvidence student={visit.learner} parentToken={visit.token} />
       </div>
+      <StudyPreferences />
     </> : <>
       <p>Sign in with the parent account set up on this computer to view this learner’s progress.</p>
       <form onSubmit={open} ref={form} autoComplete="off">

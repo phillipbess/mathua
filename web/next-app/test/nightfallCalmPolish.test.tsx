@@ -1,0 +1,682 @@
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import * as api from '../lib/api'
+import * as auth from '../lib/auth'
+import {
+  getNightfallSoundVoice,
+  playBlockCompleteSound,
+  playCorrectAnswerSound,
+  previewNightfallSound,
+  resetNightfallSoundForTests,
+  setNightfallSoundVoice,
+} from '../lib/nightfallSound'
+import {
+  getStudyBlockMinutes,
+  isStudyBlockTargetReached,
+  localDateKey,
+  pickLessonEncouragement,
+  pickStudyBlockHighlight,
+  readDailyStudyState,
+  readHomeContinuity,
+  recordAccomplishment,
+  recordStudySessionEvent,
+  resetStudyBlockMemoryForTests,
+  setStudyBlockMinutes,
+  writeDailyStudyState,
+} from '../lib/nightfallStudyBlock'
+import LearnStepper from '../components/LearnStepper'
+import ReviewHost from '../app/review/ReviewHost'
+import QuizHost from '../app/goals/QuizHost'
+import LanternCheck from '../app/goals/LanternCheck'
+import FamilyEntry from '../components/nightfall/FamilyEntry'
+import StudyPreferences from '../components/nightfall/StudyPreferences'
+
+vi.mock('../lib/api', async importOriginal => {
+  const actual = await importOriginal<typeof import('../lib/api')>()
+  return {
+    ...actual,
+    getLessonKPs: vi.fn(),
+    getLessonReadiness: vi.fn(),
+    getLessonPractice: vi.fn(),
+    getLessonState: vi.fn(),
+    saveLessonState: vi.fn(),
+    clearLessonState: vi.fn(),
+    submitStudyAnswer: vi.fn(),
+    getNext: vi.fn(),
+    startReviewSession: vi.fn(),
+    submitReviewAnswer: vi.fn(),
+    startQuizSession: vi.fn(),
+    submitQuizAnswer: vi.fn(),
+    skipQuizQuestion: vi.fn(),
+  }
+})
+
+vi.mock('../lib/auth', async importOriginal => {
+  const actual = await importOriginal<typeof import('../lib/auth')>()
+  return {
+    ...actual,
+    getToken: vi.fn(() => null),
+    getUserInfo: vi.fn(() => null),
+    getGuestId: vi.fn(() => 'guest-polish-1'),
+  }
+})
+
+function installMockAudioContext() {
+  const start = vi.fn()
+  const stop = vi.fn()
+  const connect = vi.fn()
+  const setValueAtTime = vi.fn()
+  const linearRampToValueAtTime = vi.fn()
+  const exponentialRampToValueAtTime = vi.fn()
+  const resume = vi.fn(() => Promise.resolve())
+  const createOscillator = vi.fn(() => ({
+    type: 'sine' as OscillatorType,
+    frequency: { setValueAtTime },
+    connect,
+    start,
+    stop,
+  }))
+  const createGain = vi.fn(() => ({
+    gain: {
+      setValueAtTime,
+      linearRampToValueAtTime,
+      exponentialRampToValueAtTime,
+    },
+    connect,
+  }))
+  const MockAudioContext = vi.fn(function MockCtx(this: Record<string, unknown>) {
+    this.state = 'running'
+    this.currentTime = 1
+    this.destination = {}
+    this.resume = resume
+    this.createOscillator = createOscillator
+    this.createGain = createGain
+  })
+  vi.stubGlobal('AudioContext', MockAudioContext)
+  return { MockAudioContext, createOscillator, start }
+}
+
+describe('Nightfall calm polish: sound, study block, non-punitive feedback and continuity', () => {
+  const originalGrade4 = process.env.MATHUA_GRADE4
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    localStorage.clear()
+    sessionStorage.clear()
+    Element.prototype.scrollIntoView = vi.fn()
+    delete document.documentElement.dataset.nightfallQuiet
+    resetNightfallSoundForTests()
+    resetStudyBlockMemoryForTests()
+    process.env.MATHUA_GRADE4 = '1'
+    vi.mocked(auth.getToken).mockReturnValue(null)
+    vi.mocked(auth.getUserInfo).mockReturnValue(null)
+    vi.mocked(auth.getGuestId).mockReturnValue('guest-polish-1')
+    vi.mocked(api.getLessonState).mockResolvedValue({ state: null, authoritative: true, clientSeq: 0 })
+    vi.mocked(api.saveLessonState).mockResolvedValue(true)
+    vi.mocked(api.clearLessonState).mockResolvedValue(undefined)
+    vi.mocked(api.getLessonReadiness).mockResolvedValue({
+      eligible: true,
+      state: 'learning',
+      prerequisites: [],
+    } as never)
+    vi.mocked(api.getLessonKPs).mockResolvedValue({
+      concept_id: 'arith.add.carry',
+      kps: [
+        {
+          ordinal: 1,
+          label: 'Add four-digit numbers',
+          subgoals: ['Line up place values.'],
+          worked_example: '1200 + 2300 = 3500. Add each place value column.',
+          assets: [],
+        },
+      ],
+    } as never)
+  })
+
+  afterEach(() => {
+    cleanup()
+    vi.useRealTimers()
+    vi.unstubAllGlobals()
+    if (originalGrade4 === undefined) delete process.env.MATHUA_GRADE4
+    else process.env.MATHUA_GRADE4 = originalGrade4
+  })
+
+  it('plays warm lantern chime or wood note, overrides in Quiet mode and prevents sound stacking', () => {
+    const { createOscillator } = installMockAudioContext()
+    expect(getNightfallSoundVoice()).toBe('chime')
+
+    expect(playCorrectAnswerSound(1000)).toBe(true)
+    expect(createOscillator).toHaveBeenCalledTimes(2)
+
+    // Anti-stacking guard blocks rapid repeat within 220 ms.
+    expect(playCorrectAnswerSound(1100)).toBe(false)
+    expect(createOscillator).toHaveBeenCalledTimes(2)
+
+    // Wood note plays a single warm tone.
+    setNightfallSoundVoice('wood')
+    expect(playCorrectAnswerSound(1400)).toBe(true)
+    expect(createOscillator).toHaveBeenCalledTimes(3)
+
+    // Quiet mode overrides both answer sound, finish chord and preview.
+    document.documentElement.dataset.nightfallQuiet = 'true'
+    expect(playCorrectAnswerSound(2000)).toBe(false)
+    expect(playBlockCompleteSound(2500)).toBe(false)
+    expect(previewNightfallSound('chime')).toEqual({ played: false, reason: 'quiet' })
+    expect(createOscillator).toHaveBeenCalledTimes(3)
+
+    // Turning Quiet off allows Silence to stay silent and chime finish chord to play.
+    document.documentElement.dataset.nightfallQuiet = 'false'
+    setNightfallSoundVoice('silent')
+    expect(playCorrectAnswerSound(3000)).toBe(false)
+    expect(previewNightfallSound('silent')).toEqual({ played: false, reason: 'silent' })
+    setNightfallSoundVoice('chime')
+    expect(playBlockCompleteSound(3500)).toBe(true)
+    expect(createOscillator).toHaveBeenCalledTimes(6)
+  })
+
+  it('persists study block settings, isolates per learner and builds truthful evidence highlights', () => {
+    expect(getStudyBlockMinutes()).toBe(20)
+    setStudyBlockMinutes(15)
+    expect(getStudyBlockMinutes()).toBe(15)
+    setStudyBlockMinutes(0)
+    expect(isStudyBlockTargetReached()).toBe(false)
+    setStudyBlockMinutes(20)
+
+    const now = new Date(2026, 11, 17, 15, 0, 0).getTime()
+    writeDailyStudyState({
+      day: localDateKey(now),
+      engagedMs: 20 * 60_000,
+      dismissedTargetMinutes: null,
+      completedBlockToday: false,
+      events: [],
+    }, 'learner-a')
+
+    expect(isStudyBlockTargetReached(now, 'learner-a')).toBe(true)
+    expect(isStudyBlockTargetReached(now, 'learner-b')).toBe(false)
+
+    // Hard day with no recorded events produces no fabricated highlight line.
+    expect(pickStudyBlockHighlight([])).toBeNull()
+    recordStudySessionEvent('lesson_done', 'Rounding to thousands', now, 'learner-a')
+    expect(pickStudyBlockHighlight(readDailyStudyState(now, 'learner-a').events)).toBe(
+      'You worked through Rounding to thousands today.',
+    )
+    recordStudySessionEvent('recovery', 'Rounding to thousands', now + 1000, 'learner-a')
+    expect(pickStudyBlockHighlight(readDailyStudyState(now, 'learner-a').events)).toBe(
+      'You came back to Rounding to thousands and got the next one right.',
+    )
+
+    // Yesterday continuity works strictly per learner.
+    const yesterday = new Date(2026, 11, 16, 16, 0, 0).getTime()
+    recordAccomplishment('lesson_done', 'Four-digit addition', yesterday, 'learner-a')
+    expect(readHomeContinuity(now, 'learner-a')).toBe('Yesterday you worked through Four-digit addition.')
+    expect(readHomeContinuity(now, 'learner-b')).toBeNull()
+
+    expect(pickLessonEncouragement(0)).toBeNull()
+    expect(pickLessonEncouragement(1)).toBe('There you go! You worked through that one.')
+    expect(pickLessonEncouragement(2)).toBe('That took persistence. Nicely done.')
+  })
+
+  it('removes red X on miss, keeps wrong silent, plays chime once on recovery and never replays on resume', async () => {
+    const { createOscillator } = installMockAudioContext()
+    vi.mocked(api.getLessonPractice).mockResolvedValue({
+      questions: [
+        { question: '3238 + 3190 = ?', answer_hint: 'Enter one whole number.', answer_input_mode: 'numeric' },
+        { question: '2140 + 1350 = ?', answer_hint: 'Enter one whole number.', answer_input_mode: 'numeric' },
+        { question: '1100 + 2200 = ?', answer_hint: 'Enter one whole number.', answer_input_mode: 'numeric' },
+      ],
+    } as never)
+    vi.mocked(api.submitStudyAnswer)
+      .mockResolvedValueOnce({
+        correct: false,
+        explanation: 'Add ones, tens, hundreds and thousands carefully.',
+        expected_answer: '6428',
+        xp: 0,
+        streak: 0,
+      } as never)
+      .mockResolvedValueOnce({
+        correct: true,
+        explanation: '2140 + 1350 = 3490.',
+        expected_answer: '3490',
+        xp: 1,
+        streak: 1,
+      } as never)
+
+    render(<LearnStepper conceptId="arith.add.carry" />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Next →' }))
+
+    // Wrong answer: warm non-punitive wording, zero X mark, zero sound.
+    const firstInput = (await screen.findByLabelText('Your answer')) as HTMLInputElement
+    fireEvent.change(firstInput, { target: { value: '6429' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Check' }))
+    expect(await screen.findByText(/Let’s look at this one\./)).toBeInTheDocument()
+    expect(screen.queryByText(/✗/)).toBeNull()
+    expect(createOscillator).not.toHaveBeenCalled()
+
+    // Next answer recovers: plays chime once and displays recovery encouragement + shimmer.
+    const secondInput = await waitFor(() => {
+      const inputs = screen.getAllByLabelText('Your answer')
+      expect(inputs.length).toBe(1)
+      return inputs[0] as HTMLInputElement
+    })
+    fireEvent.change(secondInput, { target: { value: '3490' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Check' }))
+    expect(await screen.findByTestId('lesson-encouragement')).toHaveTextContent(
+      'There you go! You worked through that one.',
+    )
+    expect(createOscillator).toHaveBeenCalledTimes(2)
+
+    // Resuming an existing lesson must not replay sound.
+    cleanup()
+    createOscillator.mockClear()
+    vi.mocked(api.getLessonState).mockResolvedValueOnce({
+      authoritative: true,
+      clientSeq: 3,
+      state: {
+        concept_id: 'arith.add.carry',
+        kp_index: 0,
+        consecutive: 1,
+        answered: 2,
+        correct: 1,
+        pending_question: { question: '1100 + 2200 = ?', answer_hint: 'Enter one whole number.', answer_input_mode: 'numeric' },
+        draft: '33',
+      },
+    })
+    render(<LearnStepper conceptId="arith.add.carry" />)
+    expect(await screen.findByDisplayValue('33')).toBeInTheDocument()
+    expect(createOscillator).not.toHaveBeenCalled()
+  })
+
+  it('triggers the calm observatory card on expiry during feedback, after reload, after error and in Quiet mode without nagging after Keep going', async () => {
+    const { createOscillator } = installMockAudioContext()
+    const baseNow = new Date(2026, 11, 17, 16, 0, 0).getTime()
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    vi.setSystemTime(baseNow)
+
+    // Pre-seed 19m 59.8s persisted before reload so expiry happens during the 350ms feedback beat.
+    writeDailyStudyState({
+      day: localDateKey(baseNow),
+      engagedMs: 20 * 60_000 - 200,
+      dismissedTargetMinutes: null,
+      completedBlockToday: false,
+      events: [{ kind: 'recovery', topic: 'Rounding to thousands', at: baseNow - 60_000 }],
+    }, 'guest-polish-1')
+
+    vi.mocked(api.getLessonPractice).mockResolvedValue({
+      questions: [
+        { question: 'Round 4,200 to the nearest thousand.', answer_hint: 'Enter one whole number.', answer_input_mode: 'numeric' },
+        { question: 'Round 6,800 to the nearest thousand.', answer_hint: 'Enter one whole number.', answer_input_mode: 'numeric' },
+        { question: 'Round 7,100 to the nearest thousand.', answer_hint: 'Enter one whole number.', answer_input_mode: 'numeric' },
+      ],
+    } as never)
+    vi.mocked(api.submitStudyAnswer)
+      .mockResolvedValueOnce({
+        correct: false,
+        explanation: '4,200 is closer to 4,000.',
+        expected_answer: '4000',
+        xp: 0,
+        streak: 0,
+      } as never)
+      .mockResolvedValueOnce({
+        correct: true,
+        explanation: '6,800 rounds up to 7,000.',
+        expected_answer: '7000',
+        xp: 1,
+        streak: 1,
+      } as never)
+
+    render(<LearnStepper conceptId="arith.round.thousands" />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Next →' }))
+
+    // Answer wrong; during the 350ms feedback beat the 20-min block expires cleanly after an error.
+    const input = (await screen.findByLabelText('Your answer')) as HTMLInputElement
+    fireEvent.change(input, { target: { value: '5000' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Check' }))
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(450)
+    })
+
+    const ending = await screen.findByTestId('study-block-ending-card')
+    expect(ending).toHaveTextContent('A good place to pause')
+    expect(ending).toHaveTextContent('You came back to Rounding to thousands and got the next one right.')
+    expect(ending).toHaveTextContent('Your place is saved.')
+    expect(ending.querySelector('[data-observatory-still="true"]')).not.toBeNull()
+    expect(ending.querySelector('[data-constellation="true"]')).not.toBeNull()
+    expect(ending.querySelector('[data-window-glow="true"]')).not.toBeNull()
+    expect(screen.getByRole('link', { name: 'Done for today' })).toHaveAttribute('href', '/learn')
+    const keepGoing = screen.getByRole('button', { name: 'Keep going' })
+    expect(keepGoing.textContent).toBe('Keep going')
+    // Block-finish chord played once (3 oscillators for warm chime chord), wrong answer was silent.
+    expect(createOscillator).toHaveBeenCalledTimes(3)
+
+    // Clicking Keep going resumes cleanly and does not nag again on the next answer.
+    fireEvent.click(keepGoing)
+    const nextInput = await screen.findByLabelText('Your answer')
+    fireEvent.change(nextInput, { target: { value: '7000' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Check' }))
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(450)
+    })
+    expect(screen.queryByTestId('study-block-ending-card')).toBeNull()
+
+    // Verify Quiet mode suppresses audio even when the ending card renders.
+    cleanup()
+    createOscillator.mockClear()
+    document.documentElement.dataset.nightfallQuiet = 'true'
+    writeDailyStudyState({
+      day: localDateKey(Date.now()),
+      engagedMs: 20 * 60_000,
+      dismissedTargetMinutes: null,
+      completedBlockToday: false,
+      events: [],
+    }, 'guest-polish-1')
+    vi.mocked(api.submitStudyAnswer).mockResolvedValueOnce({
+      correct: false,
+      explanation: '4,200 is closer to 4,000.',
+      expected_answer: '4000',
+      xp: 0,
+      streak: 0,
+    } as never)
+    render(<LearnStepper conceptId="arith.round.thousands" />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Next →' }))
+    fireEvent.change(await screen.findByLabelText('Your answer'), { target: { value: '5000' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Check' }))
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(450)
+    })
+    expect(await screen.findByTestId('study-block-ending-card')).toBeInTheDocument()
+    expect(screen.queryByTestId('study-block-highlight')).toBeNull()
+    expect(createOscillator).not.toHaveBeenCalled()
+  })
+
+  it('excludes hidden tab time and long idle gaps from engaged study time', async () => {
+    const baseNow = new Date(2026, 11, 17, 17, 0, 0).getTime()
+    vi.useFakeTimers()
+    vi.setSystemTime(baseNow)
+    setStudyBlockMinutes(15)
+    vi.mocked(api.getLessonPractice).mockResolvedValue({
+      questions: [{ question: '5 + 5 = ?', answer_hint: 'Enter one whole number.', answer_input_mode: 'numeric' }],
+    } as never)
+
+    render(<LearnStepper conceptId="arith.add.carry" />)
+    await act(async () => { await Promise.resolve() })
+
+    // 4 seconds active engaged reading/thinking.
+    await act(async () => { vi.advanceTimersByTime(4000) })
+
+    // Tab becomes hidden for 10 minutes: hidden time must not count.
+    Object.defineProperty(document, 'hidden', { configurable: true, value: true })
+    act(() => { document.dispatchEvent(new Event('visibilitychange')) })
+    await act(async () => { vi.advanceTimersByTime(10 * 60_000) })
+    Object.defineProperty(document, 'hidden', { configurable: true, value: false })
+    act(() => { document.dispatchEvent(new Event('visibilitychange')) })
+
+    // 10 minutes with zero pointer/keyboard activity: after 3 min cutoff, idle stops counting.
+    await act(async () => { vi.advanceTimersByTime(10 * 60_000) })
+    cleanup()
+
+    const state = readDailyStudyState(Date.now(), 'guest-polish-1')
+    expect(state.engagedMs).toBeGreaterThanOrEqual(4000)
+    expect(state.engagedMs).toBeLessThan(4 * 60_000)
+    expect(isStudyBlockTargetReached(Date.now(), 'guest-polish-1')).toBe(false)
+  })
+
+  it('respects mid-check boundary in ReviewHost and opens the observatory card on Continue', async () => {
+    installMockAudioContext()
+    const now = Date.now()
+    writeDailyStudyState({
+      day: localDateKey(now),
+      engagedMs: 20 * 60_000,
+      dismissedTargetMinutes: null,
+      completedBlockToday: false,
+      events: [],
+    }, 'guest-polish-1')
+
+    vi.mocked(api.startReviewSession).mockResolvedValue({
+      session_id: 'rev-block-1',
+      question: {
+        question: 'Compare 1/2 and 1/4',
+        concept_id: 'frac.ops.compare',
+        concept_name: 'Comparing fractions',
+        attempt_id: 'att-1',
+        family_check: false,
+      },
+    } as never)
+    vi.mocked(api.submitReviewAnswer)
+      .mockResolvedValueOnce({
+        done: false,
+        result: { correct: true, feedback: 'Correct!', explanation: 'Halves are larger than fourths.' },
+        next_question: {
+          question: 'What is 8 × 7?',
+          concept_id: 'arith.mult.tables',
+          concept_name: 'Times tables',
+          attempt_id: 'att-2',
+          family_check: false,
+        },
+        review_outcomes: [{ concept_id: 'frac.ops.compare', concept_name: 'Comparing fractions', correct: true }],
+      } as never)
+      .mockResolvedValueOnce({
+        done: true,
+        result: { correct: true, feedback: 'Correct!', explanation: '8 × 7 = 56.' },
+        review_outcomes: [
+          { concept_id: 'frac.ops.compare', concept_name: 'Comparing fractions', correct: true },
+          { concept_id: 'arith.mult.tables', concept_name: 'Times tables', correct: true },
+        ],
+      } as never)
+
+    render(<ReviewHost />)
+    fireEvent.click(screen.getByRole('button', { name: 'Start review' }))
+    fireEvent.click(await screen.findByRole('button', { name: '>' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Check Answer' }))
+
+    // Mid-check: calm pause banner appears beside Next without cutting off the check.
+    expect(await screen.findByTestId('review-encouragement')).toHaveTextContent('You remembered that one on your own.')
+    expect(screen.getByTestId('study-block-pause-banner')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Next →' }))
+
+    const input = await screen.findByLabelText('Answer')
+    fireEvent.change(input, { target: { value: '56' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Check Answer' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Continue' }))
+
+    const ending = await screen.findByTestId('study-block-ending-card')
+    expect(ending).toHaveTextContent('A good place to pause')
+    expect(ending).toHaveTextContent('You remembered Times tables in your review today.')
+  })
+
+  it('keeps LanternCheck silent, removes X in QuizHost and avoids leaking answers on dontKnow', async () => {
+    const { createOscillator } = installMockAudioContext()
+
+    // Closed-book LanternCheck never plays correct-answer sound on submission.
+    vi.mocked(api.submitQuizAnswer).mockResolvedValueOnce({
+      correct: true,
+      done: false,
+      feedback: 'Answer saved.',
+      lesson: {
+        phase: 'question',
+        position: 2,
+        total: 3,
+        item_id: 'item-2',
+        work_id: 'work-2',
+        prompt: 'What is 34 × 6?',
+      },
+    } as never)
+
+    render(
+      <LanternCheck
+        sessionId="lan-1"
+        conceptId="arith.mult.double"
+        initial={{
+          phase: 'question',
+          position: 1,
+          total: 3,
+          item_id: 'item-1',
+          work_id: 'work-1',
+          prompt: 'What is 25 × 6?',
+        }}
+        onReopen={async () => {}}
+      />,
+    )
+    fireEvent.change(screen.getByLabelText('Answer'), { target: { value: '150' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Check answer' }))
+    expect(await screen.findByText('What is 34 × 6?')).toBeInTheDocument()
+    expect(createOscillator).not.toHaveBeenCalled()
+
+    // Routine QuizHost: wrong answer shows warm wording with zero X and zero sound; dontKnow stays silent.
+    cleanup()
+    vi.mocked(api.startQuizSession).mockResolvedValue({
+      session_id: 'quiz-1',
+      grade4: true,
+      closed_book: true,
+      position: 1,
+      questions_total: 2,
+      question: 'What is 20 + 30?',
+      concept_id: 'arith.add.carry',
+      concept_name: 'Addition',
+      work_id: 'qw-1',
+    } as never)
+    vi.mocked(api.submitQuizAnswer).mockResolvedValueOnce({
+      correct: false,
+      done: false,
+      feedback: 'Not quite.',
+      question: 'What is 40 + 50?',
+      concept_id: 'arith.add.carry',
+      concept_name: 'Addition',
+      work_id: 'qw-2',
+    } as never)
+
+    render(<QuizHost />)
+    fireEvent.click(screen.getByRole('button', { name: 'Start quiz' }))
+    const qInput = await screen.findByLabelText('Answer')
+    fireEvent.change(qInput, { target: { value: '45' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Check Answer' }))
+    expect(await screen.findByText('Let’s look at this one')).toBeInTheDocument()
+    expect(screen.queryByText(/✗/)).toBeNull()
+    expect(createOscillator).not.toHaveBeenCalled()
+  })
+
+  it('renders StudyPreferences with preview/Quiet sync and calm Home continuity without nagging', async () => {
+    const { createOscillator } = installMockAudioContext()
+    render(<StudyPreferences />)
+    fireEvent.click(screen.getByRole('button', { name: 'Wooden note' }))
+    expect(getNightfallSoundVoice()).toBe('wood')
+    fireEvent.click(screen.getByRole('button', { name: 'Preview sound' }))
+    expect(screen.getByRole('status')).toHaveTextContent('Preview played.')
+    expect(createOscillator).toHaveBeenCalledTimes(1)
+
+    fireEvent.click(screen.getByRole('button', { name: '30 min' }))
+    expect(getStudyBlockMinutes()).toBe(30)
+
+    cleanup()
+    const yesterday = new Date(Date.now() - 24 * 60 * 60 * 1000).getTime()
+    recordAccomplishment('lesson_done', 'Four-digit addition', yesterday, 'guest-polish-1')
+    vi.mocked(api.getNext).mockResolvedValue({
+      primary: {
+        id: 'arith.add.missing',
+        conceptId: 'arith.add.missing',
+        conceptTitle: 'Finding missing addends',
+        kind: 'learn',
+        reason: 'new',
+        priority: 100,
+        action: { type: 'learn', href: '/learn?concept=arith.add.missing' },
+        badge: 'New',
+        detail: 'Next scheduled lesson',
+        cta: 'Start',
+      },
+      family: { resume: 'study', href: '/learn?concept=arith.add.missing', title: 'Finding missing addends' },
+      alternatives: [],
+      generatedAt: new Date().toISOString(),
+    } as never)
+
+    render(<FamilyEntry ready offline={false} reconnect={() => {}} />)
+    expect(await screen.findByTestId('home-continuity')).toHaveTextContent(
+      'Yesterday you worked through Four-digit addition.',
+    )
+    expect(screen.getByRole('link', { name: 'Resume' })).toHaveAttribute('href', '/learn?concept=arith.add.missing')
+  })
+
+  it('syncs LanternCheck completion with QuizHost to hide pause banner and show StudyBlockEndingCard', async () => {
+    installMockAudioContext()
+    const now = Date.now()
+    writeDailyStudyState({
+      day: localDateKey(now),
+      engagedMs: 20 * 60_000,
+      dismissedTargetMinutes: null,
+      completedBlockToday: false,
+      events: [],
+    }, 'guest-polish-1')
+
+    vi.mocked(api.startQuizSession).mockResolvedValueOnce({
+      session_id: 'lan-end-1',
+      concept_id: 'arith.mult.double',
+      grade4: true,
+      done: false,
+      lesson: {
+        phase: 'question',
+        position: 1,
+        total: 1,
+        item_id: 'item-last',
+        work_id: 'work-last',
+        prompt: 'What is 25 × 6?',
+      },
+    } as never)
+    vi.mocked(api.submitQuizAnswer).mockResolvedValueOnce({
+      correct: true,
+      done: true,
+      feedback: 'All set.',
+      lesson: {
+        phase: 'complete',
+        position: 1,
+        total: 1,
+        guidance: 'Your answers are saved.',
+        next_href: '/learn?concept=arith.mult.double',
+        next_label: 'Practice multiplication',
+      },
+    } as never)
+
+    render(<QuizHost lesson="lantern" />)
+    fireEvent.click(screen.getByRole('button', { name: 'Start check' }))
+    expect(await screen.findByText('What is 25 × 6?')).toBeInTheDocument()
+    expect(screen.getByTestId('study-block-pause-banner')).toBeInTheDocument()
+
+    fireEvent.change(screen.getByLabelText('Answer'), { target: { value: '150' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Check answer' }))
+
+    const ending = await screen.findByTestId('study-block-ending-card')
+    expect(ending).toHaveTextContent('A good place to pause')
+    expect(ending).toHaveTextContent('You completed your independent check today.')
+    expect(screen.queryByTestId('study-block-pause-banner')).toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Keep going' }))
+    expect(await screen.findByText('Check complete')).toBeInTheDocument()
+    expect(screen.getByText('All set.')).toBeInTheDocument()
+    expect(screen.getByText('Your answers are saved.')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Practice multiplication' })).toHaveAttribute(
+      'href',
+      '/learn?concept=arith.mult.double',
+    )
+    expect(screen.queryByTestId('study-block-pause-banner')).toBeNull()
+  })
+
+  it('flushes pending engaged time to outgoing learner on auth-changed without leaking to the next learner', async () => {
+    const baseNow = new Date(2026, 11, 17, 18, 0, 0).getTime()
+    vi.useFakeTimers()
+    vi.setSystemTime(baseNow)
+    vi.mocked(auth.getGuestId).mockReturnValue('learner-a')
+    vi.mocked(api.getLessonPractice).mockResolvedValue({
+      questions: [{ question: '5 + 5 = ?', answer_hint: 'Enter one whole number.', answer_input_mode: 'numeric' }],
+    } as never)
+
+    render(<LearnStepper conceptId="arith.add.carry" />)
+    await act(async () => { await Promise.resolve() })
+    // Accumulate 3 seconds in pendingDeltaRef (less than 5s flush interval).
+    await act(async () => { vi.advanceTimersByTime(3000) })
+
+    // Switch learner in place before flush.
+    vi.mocked(auth.getGuestId).mockReturnValue('learner-b')
+    act(() => { window.dispatchEvent(new Event('auth-changed')) })
+    cleanup()
+
+    expect(readDailyStudyState(Date.now(), 'learner-a').engagedMs).toBeGreaterThanOrEqual(2000)
+    expect(readDailyStudyState(Date.now(), 'learner-b').engagedMs).toBe(0)
+  })
+})

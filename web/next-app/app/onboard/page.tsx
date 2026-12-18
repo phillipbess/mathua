@@ -44,6 +44,8 @@ import {
   ResultsStep,
   WelcomeStep,
 } from './steps'
+import { StudyBlockPauseBanner } from '../../components/nightfall/StudyBlockEndingCard'
+import { useStudyBlockTimer } from '../../lib/nightfallStudyBlock'
 import nightfall from './Nightfall.module.css'
 
 const FAMILY_GOAL_CONCEPTS = [
@@ -237,6 +239,9 @@ export default function OnboardPage() {
   const [confirming, setConfirming] = useState(false)
   const [familyError, setFamilyError] = useState('')
   const [resumeApplied, setResumeApplied] = useState(false)
+  const studyTimer = useStudyBlockTimer({
+    active: isFamily && step === 'diagnostic',
+  })
   const familyOwnerRef = useRef('')
   const serverDoneRef = useRef(false)
   const autoStartRef = useRef(false)
@@ -989,6 +994,15 @@ export default function OnboardPage() {
           )}
 
           {step === 'diagnostic' && (
+            <>
+            {isFamily && studyTimer.targetReached && (
+              <StudyBlockPauseBanner
+                onPause={() => {
+                  clearFamilyStep(familyOwnerRef.current || currentFamilyOwnerId())
+                  studyTimer.markDoneToday()
+                }}
+              />
+            )}
             <DiagnosticStep
               question={question}
               conceptName={conceptName}
@@ -1023,6 +1037,7 @@ export default function OnboardPage() {
               onRetryPlan={() => { setLoading(true); void fetchPlan() }}
               family={isFamily}
             />
+            </>
           )}
 
           {step === 'results' && plan && (

@@ -22,6 +22,9 @@ import { focusClearOfTabs } from '../../lib/focusClearOfTabs'
 import { ReadAloudButton } from '../../components/nightfall/LessonTools'
 import { Observatory } from '../../components/nightfall/Observatory'
 import { Scratch } from '../../components/nightfall/Scratch'
+import StudyBlockEndingCard, { StudyBlockPauseBanner } from '../../components/nightfall/StudyBlockEndingCard'
+import { playCorrectAnswerSound } from '../../lib/nightfallSound'
+import { recordAccomplishment, recordStudySessionEvent, useStudyBlockTimer } from '../../lib/nightfallStudyBlock'
 import checkStyles from '../../components/nightfall/Check.module.css'
 
 type Phase = 'loading' | 'intro' | 'run' | 'done'
@@ -51,7 +54,8 @@ export default function ReviewHost({ resume = false }: { resume?: boolean } = {}
   const [held, setHeld] = useState(false)
   const [reviewCount, setReviewCount] = useState(0)
   const [reviewAnswerInput, setReviewAnswerInput] = useState('')
-  const [reviewLastResult, setReviewLastResult] = useState<{ correct: boolean; feedback: string; explanation?: string; diagnosis?: string; xp?: number; xpAdjustment?: number; xpNote?: string; xpSource?: string } | null>(null)
+  const [reviewLastResult, setReviewLastResult] = useState<{ correct: boolean; feedback: string; explanation?: string; diagnosis?: string; justConfirmed?: boolean; xp?: number; xpAdjustment?: number; xpNote?: string; xpSource?: string } | null>(null)
+  const [reviewBlockEnding, setReviewBlockEnding] = useState<{ open: boolean; highlight: string | null }>({ open: false, highlight: null })
   const [reviewAccuracy, setReviewAccuracy] = useState({ correct: 0, total: 0 })
   const [reviewOutcomes, setReviewOutcomes] = useState<Array<{ conceptId: string; conceptName: string; correct: boolean }>>([])
   const [reviewXp, setReviewXp] = useState(0)
@@ -89,6 +93,11 @@ export default function ReviewHost({ resume = false }: { resume?: boolean } = {}
 
   useResumeFromHome(isFamilyBuild && resume, () => startReview(true))
 
+  const reviewFamilyActive = familyCheck || isFamilyBuild
+  const studyTimer = useStudyBlockTimer({
+    active: reviewFamilyActive && phase === 'run' && !held,
+  })
+
   async function startReview(resumeOnly = false) {
     clearAutoAdvance()
     setPhase('loading')
@@ -97,6 +106,7 @@ export default function ReviewHost({ resume = false }: { resume?: boolean } = {}
     setReviewNote('')
     setValidationError('')
     setHeld(false)
+    setReviewBlockEnding({ open: false, highlight: null })
     try {
       const res = resumeOnly ? await startReviewSession(true) : await startReviewSession()
       if (!res.question) {
@@ -183,6 +193,13 @@ export default function ReviewHost({ resume = false }: { resume?: boolean } = {}
         return
       }
       const correct = data.result.correct
+      if (reviewFamilyActive) {
+        studyTimer.markActivity()
+        if (correct) {
+          playCorrectAnswerSound()
+          recordStudySessionEvent('review_pass', reviewConceptName || reviewConceptId.current)
+        }
+      }
       const feedback = data.result.feedback || (correct ? 'Correct!' : 'Not quite.')
       const xp = data.result.xp ?? 0
       const xpAdjustment = data.result.xp_adjustment ?? 0
@@ -212,8 +229,11 @@ export default function ReviewHost({ resume = false }: { resume?: boolean } = {}
       if (data.result?.xp_note) setReviewAdjustmentNote(data.result.xp_note)
       if (data.result?.xp_source) setReviewAdjustmentSource(data.result.xp_source)
       setReviewNote(nextNote)
-      setReviewLastResult({ correct, feedback, explanation: data.result?.explanation, diagnosis: data.result?.diagnosis, xp, xpAdjustment, xpNote: data.result?.xp_note, xpSource: data.result?.xp_source })
+      setReviewLastResult({ correct, feedback, explanation: data.result?.explanation, diagnosis: data.result?.diagnosis, justConfirmed: reviewFamilyActive && correct, xp, xpAdjustment, xpNote: data.result?.xp_note, xpSource: data.result?.xp_source })
       if (data.done) {
+        if (reviewFamilyActive) {
+          recordAccomplishment('review_done', reviewConceptName || '')
+        }
         setFinished(true)
         clearAutoAdvance()
         // A learner must be able to finish reading or listening to the
@@ -298,6 +318,7 @@ export default function ReviewHost({ resume = false }: { resume?: boolean } = {}
     setSubmitError(null)
     setFinished(false)
     setEmpty(false)
+    setReviewBlockEnding({ open: false, highlight: null })
     void startReview()
   }
 
@@ -391,6 +412,18 @@ export default function ReviewHost({ resume = false }: { resume?: boolean } = {}
       )
     }
     if (!empty && familyActive) {
+      if (reviewBlockEnding.open) {
+        return (
+          <StudyBlockEndingCard
+            highlight={reviewBlockEnding.highlight}
+            onDone={() => studyTimer.markDoneToday()}
+            onKeepGoing={() => {
+              studyTimer.dismissForToday()
+              setReviewBlockEnding({ open: false, highlight: null })
+            }}
+          />
+        )
+      }
       const outcomeMap = new Map<string, { name: string; missed: boolean }>()
       for (const item of reviewOutcomes) {
         const key = item.conceptId || item.conceptName
@@ -718,12 +751,17 @@ export default function ReviewHost({ resume = false }: { resume?: boolean } = {}
               </div>
             </>
           ) : (
-            <div className={familyActive ? `${checkStyles.feedbackBox} ${reviewLastResult.correct ? checkStyles.feedbackCorrect : checkStyles.feedbackMissed}` : 'animate-fadeIn'}>
+            <div className={familyActive ? `${checkStyles.feedbackBox} ${reviewLastResult.correct ? `${checkStyles.feedbackCorrect}${reviewLastResult.justConfirmed ? ` ${checkStyles.feedbackShimmer}` : ''}` : checkStyles.feedbackMissed}` : 'animate-fadeIn'}>
               <p className={familyActive ? checkStyles.feedbackHeading : `text-base font-medium mb-2 text-center ${reviewLastResult.correct ? 'text-mathua-green' : 'text-mathua-red'}`}>
                 {familyActive
                   ? (reviewLastResult.correct ? 'Correct!' : 'Let’s look at this one')
                   : (reviewLastResult.correct ? '✓ Correct!' : '✗ Not quite')}
               </p>
+              {familyActive && reviewLastResult.correct && (
+                <p className={checkStyles.encouragement} data-testid="review-encouragement">
+                  You remembered that one on your own.
+                </p>
+              )}
               {/* The explanation is the solution for this instance and is the
                   body of the result; `feedback` is the grader's verdict token
                   ("Incorrect"), so showing it above the working is noise. Fall
@@ -779,10 +817,20 @@ export default function ReviewHost({ resume = false }: { resume?: boolean } = {}
           </div>
         ) : reviewLastResult && (!finished || familyActive) ? (
           <div className={familyActive ? checkStyles.nextWrap : 'mb-6 text-center'}>
+            {familyActive && !finished && studyTimer.targetReached && (
+              <StudyBlockPauseBanner onPause={() => studyTimer.markDoneToday()} />
+            )}
             <button
               type="button"
               ref={focusClearOfTabs}
-              onClick={finished ? () => setPhase('done') : goNext}
+              onClick={finished ? () => {
+                if (familyActive && studyTimer.checkTargetReachedNow()) {
+                  setReviewBlockEnding({ open: true, highlight: studyTimer.readHighlight() })
+                } else {
+                  setReviewBlockEnding({ open: false, highlight: null })
+                }
+                setPhase('done')
+              } : goNext}
               className={familyActive
                 ? `clear-of-tabs ${checkStyles.primaryButton}`
                 : 'clear-of-tabs border border-mathua-blue text-mathua-blue hover:bg-mathua-blue-faint rounded-none h-12 px-8 font-medium text-sm shrink-0'}

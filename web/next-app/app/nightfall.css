@@ -75,7 +75,7 @@ html[data-nightfall] .katex .mfrac .frac-line {
 }
 html[data-nightfall] .nightfall-study :where(a[href], button) { min-height: 44px; }
 html[data-nightfall] .nightfall-study :where(input:not([type=checkbox]):not([type=radio]),textarea) { font-size: max(1rem, 16px); }
-html[data-nightfall-quiet="true"] [data-observatory] { display: none !important; }
+html[data-nightfall-quiet="true"] [data-observatory]:not([data-observatory-still="true"]) { display: none !important; }
 html[data-nightfall-quiet="true"] *, html[data-nightfall-quiet="true"] *::before,
 html[data-nightfall-quiet="true"] *::after {
   animation: none !important;

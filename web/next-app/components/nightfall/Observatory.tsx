@@ -1,16 +1,17 @@
 import { useId } from 'react'
 
-type ObservatoryProps = { compact?: boolean; lit?: boolean; className?: string }
+type ObservatoryProps = { compact?: boolean; lit?: boolean; celebrate?: boolean; className?: string }
 
 // The same ridge appears at arrival, during instruction and on completion.
 // The lights change only when the caller has a saved result to celebrate.
-export function Observatory({ compact = false, lit = false, className }: ObservatoryProps) {
+export function Observatory({ compact = false, lit = false, celebrate = false, className }: ObservatoryProps) {
   const id = 'ridge' + useId().replace(/[^\w-]/g, '')
   const paint = (name: string) => 'url(#' + id + name + ')'
   const shape = (name: string) => '#' + id + name
   return (
     <svg aria-hidden="true" focusable="false" viewBox={compact ? '56 71 880 290' : '0 0 1000 620'}
-      width="100%" data-observatory={compact ? 'ridge' : 'landscape'} className={className}
+      width="100%" data-observatory={compact ? 'ridge' : 'landscape'}
+      data-observatory-still={celebrate ? 'true' : undefined} className={className}
       preserveAspectRatio="xMidYMid slice" style={{ display: 'block' }}>
       <defs>
         <linearGradient id={id + 'sky'} x2="0" y2="1">
@@ -99,6 +100,17 @@ export function Observatory({ compact = false, lit = false, className }: Observa
       <g fill="#f4f8ff">
         {[[114,175],[152,134],[192,142],[215,105],[139,83],[170,65]].map(([x,y]) => <circle key={x} cx={x} cy={y} r="2.4" />)}
       </g>
+      {celebrate && (
+        <g data-constellation="true">
+          <path d="M114 175l38-41 40 8 23-37m-63 29-13-51 31-18" fill="none" stroke="#ffe29a" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+          {[[114,175],[152,134],[192,142],[215,105],[139,83],[170,65]].map(([x,y]) => (
+            <g key={`c-${x}`}>
+              <circle cx={x} cy={y} r="9" fill={paint('light')} />
+              <circle cx={x} cy={y} r="3.1" fill="#fff7d4" />
+            </g>
+          ))}
+        </g>
+      )}
       <g transform="translate(285 158) rotate(-22)">
         <path fill="#ffedbe" d="M19-42A46 46 0 1 0 44 16 39 39 0 0 1 19-42" />
         <use href={shape('star')} x="26" y="-13" fill="#fff1d5" />
@@ -129,6 +141,9 @@ export function Observatory({ compact = false, lit = false, className }: Observa
       {/* Observatory, copper ribs, brass chimney and the telescope. */}
       <g transform="translate(700 258)">
         <ellipse cy="76" rx="178" ry="91" fill={paint('light')} opacity={lit ? '.75' : '.22'} />
+        {celebrate && (
+          <ellipse cy="76" rx="205" ry="104" fill={paint('light')} data-window-glow="true" />
+        )}
         <path d="M-165 113V70l55-35 50 19v62Z" fill="#64414a" />
         <path d="M-176 71l60-48 66 48H-76l-37-28-49 28Z" fill="#182943" />
         <path d="m-176 70 59-46 66 46" stroke="#e6ad6b" fill="none" strokeWidth="3" />
@@ -141,7 +156,7 @@ export function Observatory({ compact = false, lit = false, className }: Observa
           {[-85,-43,8,54].map((x,i) => <use key={x} href={shape('arch')} transform={`translate(${x} 73) scale(${i === 0 ? .78 : 1} 1)`} />)}
         </g>
         <path d="M-32 121V86a15 15 0 0 1 30 0v35Z" fill="#14203a" />
-        <path d="M-28 118V87a11 11 0 0 1 22 0v31Z" fill={lit ? '#ffe4a0' : '#d89052'} />
+        <path d="M-28 118V87a11 11 0 0 1 22 0v31Z" fill={celebrate ? '#fff2b8' : lit ? '#ffe4a0' : '#d89052'} />
         <path d="M-18 118V78M-28 89h22" stroke="#73443c" strokeWidth="2" />
         <path d="m-96-1a96 96 0 0 1 192 0Z" fill={paint('dome')} stroke="#132944" strokeWidth="5" />
         <g fill="none" strokeWidth="3">

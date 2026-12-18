@@ -6,6 +6,7 @@ import KatexContent from '../../components/KatexContent'
 import ReportButton from '../../components/ReportButton'
 import { Observatory } from '../../components/nightfall/Observatory'
 import { ReadAloudButton, ScratchActions, useScratchUndo } from '../../components/nightfall/LessonTools'
+import { recordAccomplishment, recordStudySessionEvent } from '../../lib/nightfallStudyBlock'
 import { MathAnswerInput, type MathFocusHandle } from '@/components/math/MathInput'
 import {
   getErrorStatus,
@@ -129,8 +130,11 @@ export interface LanternCheckProps {
   conceptId: string
   initial: LanternCheckState
   initialDone?: boolean
+  initialStatus?: string
   onReopen: () => Promise<void>
   onResumeSession?: (sessionId: string) => Promise<boolean>
+  onDone?: (finalState: LanternCheckState, feedback?: string) => void
+  onHeld?: () => void
 }
 
 // Group products just as in the worked wall, including reversed factors.
@@ -164,8 +168,11 @@ export default function LanternCheck({
   conceptId,
   initial,
   initialDone = false,
+  initialStatus = '',
   onReopen,
   onResumeSession,
+  onDone,
+  onHeld,
 }: LanternCheckProps) {
   const [initialRestored] = useState(() => restoreQuizDraft(sessionId, initial.work_id ?? '', initial.draft))
   const [state, setState] = useState<LanternCheckState>(initial)
@@ -178,7 +185,7 @@ export default function LanternCheck({
   const [scratchDirty, setScratchDirty] = useState<boolean>(false)
   const [initialPending, setInitialPending] = useState<boolean>(initialRestored.hasPendingLocal)
   const [busy, setBusy] = useState(false)
-  const [status, setStatus] = useState('')
+  const [status, setStatus] = useState(() => initialStatus.trim())
   const [error, setError] = useState('')
   const [reopenNeeded, setReopenNeeded] = useState(false)
   const [uncertain, setUncertain] = useState(false)
@@ -248,6 +255,7 @@ export default function LanternCheck({
       clearCurrentWork(sessionId, workId)
     }
     setHeld(true)
+    onHeld?.()
     setUncertain(false)
     setReopenNeeded(false)
     setError('')
@@ -334,11 +342,14 @@ export default function LanternCheck({
         return
       }
       if (res.done) {
+        recordStudySessionEvent('quiz_done', '')
+        recordAccomplishment('quiz_done', '')
         const finalState: LanternCheckState = res.lesson ?? {
           ...state,
           phase: 'complete',
         }
         applyServerState(finalState, true, res.feedback)
+        onDone?.(finalState, res.feedback)
         return
       }
       if (res.lesson) {

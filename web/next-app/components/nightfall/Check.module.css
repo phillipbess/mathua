@@ -316,6 +316,39 @@
   font-weight: 700;
 }
 
+.encouragement {
+  margin: 0 0 8px;
+  font-size: 15px;
+  font-weight: 600;
+  color: #1f5c3a;
+}
+
+@keyframes checkShimmer {
+  0% {
+    box-shadow: 0 0 0 0 rgba(255, 207, 130, 0);
+  }
+  40% {
+    box-shadow: 0 0 0 4px rgba(255, 207, 130, 0.48);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(255, 207, 130, 0);
+  }
+}
+
+.feedbackShimmer {
+  animation: checkShimmer 0.45s ease-out 1;
+}
+
+:global([data-nightfall-quiet="true"]) .feedbackShimmer {
+  animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .feedbackShimmer {
+    animation: none;
+  }
+}
+
 .noteText {
   margin: 10px 0 0;
   color: #172843;

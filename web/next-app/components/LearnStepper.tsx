@@ -34,6 +34,16 @@ import { fetchShelf } from '../lib/recommendations'
 import { REQUIRED_IN_A_ROW } from '../lib/progression'
 import { formatForGradingType, type AnswerFormat } from '../lib/answerFormat'
 import { countsAsMastered } from '../lib/progress'
+import { playCorrectAnswerSound } from '../lib/nightfallSound'
+import {
+  pickLessonEncouragement,
+  recordAccomplishment,
+  recordStudySessionEvent,
+  useStudyBlockTimer,
+} from '../lib/nightfallStudyBlock'
+import { Observatory } from './nightfall/Observatory'
+import StudyBlockEndingCard from './nightfall/StudyBlockEndingCard'
+import studyBlockStyles from './nightfall/StudyBlockEndingCard.module.css'
 import { MathAnswerInput, type MathFocusHandle } from './math/MathInput'
 import { concepts } from '../lib/conceptData'
 
@@ -51,7 +61,7 @@ interface QEntry {
   error?: string
   blockedPrerequisiteIds?: string[]
   servedAt: number
-  feedback: { correct: boolean; text: string; expected: string; diagnosis?: string; xp: number; xpAdjustment?: number; xpNote?: string; xpSource?: string } | null
+  feedback: { correct: boolean; text: string; expected: string; diagnosis?: string; encouragement?: string; justConfirmed?: boolean; xp: number; xpAdjustment?: number; xpNote?: string; xpSource?: string } | null
 }
 
 type Entry =
@@ -60,6 +70,17 @@ type Entry =
   | { key: number; kind: 'kpdiv'; kpIndex: number }
   | { key: number; kind: 'halt' }
   | { key: number; kind: 'cooldown'; nextHref?: string; nextLabel?: string }
+  | {
+      key: number
+      kind: 'study_block_end'
+      highlight: string | null
+      resumeAction: 'done' | 'advance' | 'continue'
+      fromEntry?: QEntry
+      nextDiff?: number
+      retryFocus?: string
+      hadHalt?: boolean
+      doneNote?: string
+    }
   | { key: number; kind: 'done'; note?: string }
 
 interface Props {
@@ -298,6 +319,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
   const [difficulty, setDifficulty] = useState(0.4)
   const [consecutive, setConsecutive] = useState(0)
   const [misses, setMisses] = useState(0)
+  const sectionMissesRef = useRef(0)
   const [revealedIntroKeys, setRevealedIntroKeys] = useState<Record<string, boolean>>({})
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
@@ -361,7 +383,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
   // Follow new cards after they mount, never answer edits or feedback updates.
   useEffect(() => {
     const options: ScrollIntoViewOptions = { behavior: reduceMotion.current ? 'auto' : 'smooth', block: 'nearest' }
-    if (lastEntryKind === 'done' || lastEntryKind === 'cooldown') {
+    if (lastEntryKind === 'done' || lastEntryKind === 'cooldown' || lastEntryKind === 'study_block_end') {
       bottomRef.current?.scrollIntoView(options)
       return
     }
@@ -638,6 +660,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
     setDifficulty(0.4)
     setConsecutive(0)
     setMisses(0)
+    sectionMissesRef.current = 0
     setBannerDismissed(false)
     setNextShelf(null)
     setNextLoading(false)
@@ -664,6 +687,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
     setDifficulty(0.4)
     setConsecutive(0)
     setMisses(0)
+    sectionMissesRef.current = 0
     setBannerDismissed(false)
     setError('')
     seenRef.current = []
@@ -679,9 +703,15 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
   // branch (Practice again + Back to Profile) renders instead of a stale
   // spinner, and never a self-link.
   const family = process.env.MATHUA_GRADE4 === '1'
+  const conceptTitle = concepts.find(c => c.id === conceptId)?.label ?? conceptId
   const familyTablesDiagram = family && conceptId === 'arith.mult.2_5_10'
   const isMastered = readiness?.state === 'mastered'
   const hasDone = entries.some(e => e.kind === 'done')
+  const hasBlockEnd = entries.some(e => e.kind === 'study_block_end')
+  const hasCooldown = entries.some(e => e.kind === 'cooldown')
+  const studyTimer = useStudyBlockTimer({
+    active: family && !loading && !ineligible && entries.length > 0 && !hasDone && !hasBlockEnd && !hasCooldown,
+  })
   useEffect(() => {
     if (family || (!hasDone && !isMastered) || nextFetchedRef.current) return
     nextFetchedRef.current = true
@@ -829,6 +859,10 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
         clearLocalLessonState(conceptId)
         void clearLessonState(conceptId, saveSeqRef.current)
       }
+      if (family) {
+        recordStudySessionEvent('lesson_done', conceptTitle)
+        recordAccomplishment('lesson_done', conceptTitle)
+      }
       setEntries(prev => [...prev, { key: nextKey(), kind: 'done', note }])
       return
     }
@@ -839,6 +873,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
     setConsecutive(0)
     consecutiveRef.current = 0
     setMisses(0)
+    sectionMissesRef.current = 0
     setDifficulty(0.4)
     // The old buffer belongs to the previous worked example. Fetch the new section
     // before announcing it, so a concept with nothing left anywhere goes straight to
@@ -956,8 +991,18 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
         }
       }
       if (res.correct) {
+        if (family) studyTimer.markActivity()
         const next = consecutive + 1
         const nextDiff = Math.min(1.0, difficulty + 0.15)
+        const priorMisses = sectionMissesRef.current
+        const encouragement = family ? (pickLessonEncouragement(priorMisses) ?? undefined) : undefined
+        if (family) {
+          playCorrectAnswerSound()
+          if (priorMisses >= 1) {
+            recordStudySessionEvent('recovery', conceptTitle)
+          }
+          sectionMissesRef.current = 0
+        }
         setConsecutive(next)
         setMisses(0)
         setDifficulty(nextDiff)
@@ -968,6 +1013,8 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
             text: res.explanation ?? '',
             expected: res.expected_answer ?? '',
             diagnosis: res.diagnosis,
+            encouragement,
+            justConfirmed: family,
             xp: res.xp ?? 0,
             xpAdjustment: res.xp_adjustment ?? 0,
             xpNote: res.xp_note,
@@ -982,7 +1029,33 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
         // could never be the deciding half. Proven exhaustively in
         // test/masteryAuthority.test.ts. The model is gone; this rule is the whole gate.
         const advance = next >= REQUIRED_IN_A_ROW
+        const total = Math.max(kps.length, 1)
+        const submitSession = lessonSessionEpochRef.current
         appendAfter(350, async () => {
+          if (lessonSessionEpochRef.current !== submitSession) return
+          if (family && studyTimer.checkTargetReachedNow()) {
+            if (advance && entry.kpIndex + 1 >= total) {
+              recordStudySessionEvent('lesson_done', conceptTitle)
+              recordAccomplishment('lesson_done', conceptTitle)
+              setEntries(prev => [
+                ...prev,
+                { key: nextKey(), kind: 'study_block_end', highlight: studyTimer.readHighlight(), resumeAction: 'done' },
+              ])
+              return
+            }
+            setEntries(prev => [
+              ...prev,
+              {
+                key: nextKey(),
+                kind: 'study_block_end',
+                highlight: studyTimer.readHighlight(),
+                resumeAction: advance ? 'advance' : 'continue',
+                fromEntry: entry,
+                nextDiff,
+              },
+            ])
+            return
+          }
           if (advance) {
             await advanceSection(entry, 'complete')
           } else {
@@ -990,6 +1063,10 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
           }
         })
       } else {
+        if (family) {
+          studyTimer.markActivity()
+          sectionMissesRef.current += 1
+        }
         const m = misses + 1
         const nextDiff = Math.max(0.3, difficulty - 0.15)
         setConsecutive(0)
@@ -1104,6 +1181,23 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
             if (lessonSessionEpochRef.current !== submitSession) return
             setEntries(prev => [...prev, { key: nextKey(), kind: 'cooldown', nextHref, nextLabel }])
             setMisses(0)
+            return
+          }
+          if (family && studyTimer.checkTargetReachedNow()) {
+            setEntries(prev => [
+              ...prev,
+              {
+                key: nextKey(),
+                kind: 'study_block_end',
+                highlight: studyTimer.readHighlight(),
+                resumeAction: 'continue',
+                fromEntry: entry,
+                nextDiff: m >= 3 ? Math.max(0.3, nextDiff - 0.1) : nextDiff,
+                retryFocus,
+                hadHalt: m >= 3,
+              },
+            ])
+            if (m >= 3) setMisses(0)
             return
           }
           if (m >= 3) {
@@ -1566,13 +1660,48 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
               </section>
             )
           }
+          if (e.kind === 'study_block_end') {
+            return (
+              <div key={e.key}>
+                <StudyBlockEndingCard
+                  highlight={e.highlight}
+                  onDone={() => studyTimer.markDoneToday()}
+                  onKeepGoing={() => {
+                    studyTimer.dismissForToday()
+                    studyTimer.markActivity()
+                    setEntries(prev => prev.filter(item => item.key !== e.key))
+                    if (e.resumeAction === 'done') {
+                      setEntries(prev => [...prev, { key: nextKey(), kind: 'done', note: e.doneNote }])
+                      return
+                    }
+                    if (e.resumeAction === 'advance' && e.fromEntry) {
+                      void advanceSection(e.fromEntry, 'complete')
+                      return
+                    }
+                    if (e.fromEntry) {
+                      if (e.hadHalt) {
+                        setEntries(prev => [...prev, { key: nextKey(), kind: 'halt' }])
+                      }
+                      void continueInSection(e.fromEntry, e.nextDiff ?? difficulty, e.retryFocus)
+                    }
+                  }}
+                />
+              </div>
+            )
+          }
           if (e.kind === 'done') {
             if (family) return (
-              <div key={e.key}>
-                <p>You finished this set.</p>
-                {e.note && <p role="status">{e.note}</p>}
-                {familyHome}
-              </div>
+              <section key={e.key} aria-label="Lesson complete" className={`${studyBlockStyles.lessonDone} overflow-hidden rounded-2xl border border-[#3c5684] bg-[#132343] text-[#fff9ec] shadow-[0_12px_32px_rgba(6,12,28,0.34)]`}>
+                <div className={studyBlockStyles.lessonDoneScene}>
+                  <Observatory compact lit className={studyBlockStyles.lessonDoneRidge} />
+                </div>
+                <div className="p-5">
+                  <p className="text-xs font-bold uppercase tracking-[0.14em] text-[#ffcf82]">Lesson complete</p>
+                  <p className="mt-1.5 text-[17px] font-medium text-[#fff9ec]">You finished this set.</p>
+                  {e.note && <p role="status" className="mt-1.5 text-sm text-[#dbe5ff]">{e.note}</p>}
+                  {familyHome}
+                </div>
+              </section>
             )
             const upcoming: LockedSuccessor[] = upcomingLocked(catalogEntries(), shelfProgress, conceptId)
             return (
@@ -1672,7 +1801,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
           const promptStem = stemWithoutChoices(qe.q.question)
           const showPracticeHint = Boolean(practiceHint) && !(family && promptStem.toLowerCase().includes(practiceHint.toLowerCase()))
           return (
-            <div key={qe.key} ref={qe.key === lastEntryKey ? questionCardRef : undefined} className={family ? `clear-of-tabs rounded-2xl border bg-mathua-surface p-4 sm:p-6 shadow-[0_10px_28px_rgba(6,12,28,0.28)] ${qe.feedback?.correct ? 'border-[#34d399]/65' : qe.feedback ? 'border-[#f87171]/65' : 'border-[#324a76]'}` : `clear-of-tabs border bg-mathua-surface p-6 ${qe.feedback?.correct ? 'border-mathua-green-faint' : qe.feedback ? 'border-mathua-red-faint' : 'border-mathua-border'}`}>
+            <div key={qe.key} ref={qe.key === lastEntryKey ? questionCardRef : undefined} className={family ? `clear-of-tabs rounded-2xl border bg-mathua-surface p-4 sm:p-6 shadow-[0_10px_28px_rgba(6,12,28,0.28)] ${qe.feedback?.correct ? `border-[#34d399]/65${qe.feedback.justConfirmed ? ' nightfall-correct-shimmer' : ''}` : qe.feedback ? 'border-[#e4aa5a]/65' : 'border-[#324a76]'}` : `clear-of-tabs border bg-mathua-surface p-6 ${qe.feedback?.correct ? 'border-mathua-green-faint' : qe.feedback ? 'border-mathua-red-faint' : 'border-mathua-border'}`}>
               <KatexContent className={family ? 'text-[16.5px] leading-[1.6] text-[#fff9ec] whitespace-pre-wrap' : 'text-sm text-mathua-primary font-mono whitespace-pre-wrap'}>{promptStem}</KatexContent>
               {family && (
                 <>
@@ -1810,11 +1939,20 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
                 </div>
               )}
               {locked && qe.feedback && (
-                <div className={family ? `mt-4 rounded-xl border p-4 ${qe.feedback.correct ? 'border-[#34d399]/50 bg-[#0f2b2a]/70' : 'border-[#f87171]/50 bg-[#2d1724]/70'}` : 'mt-3'}>
-                  <p className={family ? `text-[15px] font-semibold ${qe.feedback.correct ? 'text-[#6ee7b7]' : 'text-[#fca5a5]'}` : `font-mono text-xs ${qe.feedback.correct ? 'text-green-400' : 'text-red-400'}`}>
-                    {qe.feedback.correct ? `✓ ${qe.feedback.xp ? `+${qe.feedback.xp} XP` : 'Correct'}` : '✗ Not quite.'}{' '}
+                <div className={family ? `mt-4 rounded-xl border p-4 ${qe.feedback.correct ? 'border-[#34d399]/50 bg-[#0f2b2a]/70' : 'border-[#e4aa5a]/55 bg-[#1b2742]'}` : 'mt-3'}>
+                  <p className={family ? `text-[15px] font-semibold ${qe.feedback.correct ? 'text-[#6ee7b7]' : 'text-[#ffd791]'}` : `font-mono text-xs ${qe.feedback.correct ? 'text-green-400' : 'text-red-400'}`}>
+                    {qe.feedback.correct
+                      ? `✓ ${qe.feedback.xp ? `+${qe.feedback.xp} XP` : 'Correct'}`
+                      : family
+                        ? 'Let’s look at this one.'
+                        : '✗ Not quite.'}{' '}
                     <span className={family ? 'font-normal text-[#d8e3fa]' : 'text-mathua-muted'}>{family ? 'You answered' : 'you answered'} “{qe.answer}”</span>
                   </p>
+                  {family && qe.feedback.correct && qe.feedback.encouragement && (
+                    <p className="mt-1.5 text-[15px] font-medium text-[#ffe3a8]" data-testid="lesson-encouragement">
+                      {qe.feedback.encouragement}
+                    </p>
+                  )}
                   <XPAdjustmentNote
                     adjustment={qe.feedback.xpAdjustment}
                     note={qe.feedback.xpNote}
