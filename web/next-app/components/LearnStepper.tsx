@@ -1855,7 +1855,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
                   />
                 </>
               )}
-              <ChoiceOptions question={qe.q.question} value={qe.answer} onPick={v => setEntry(qe.key, { answer: v })} disabled={locked || blocked || qe.checking} />
+              <ChoiceOptions question={qe.q.question} value={qe.answer} onPick={v => setEntry(qe.key, { answer: v })} disabled={locked || blocked || qe.checking} expectedAnswer={family && locked && qe.feedback ? qe.feedback.expected : undefined} />
               {!locked && !blocked && (
                 <form ref={qe.key === lastEntryKey ? answerFormRef : undefined} onSubmit={ev => { ev.preventDefault(); handleCheck(qe.key) }} className={family && hasChoices && !isSlice2Interactive ? 'clear-of-tabs mt-3 flex flex-row items-center justify-between gap-3' : 'clear-of-tabs mt-3 flex flex-col sm:flex-row gap-2'}>
                   {!isSlice2Interactive && (

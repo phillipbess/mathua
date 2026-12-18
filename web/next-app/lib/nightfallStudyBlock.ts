@@ -219,6 +219,13 @@ export function markStudyBlockDoneToday(
   writeDailyStudyState({ ...state, completedBlockToday: true }, learnerKey)
 }
 
+export function isStudyBlockCompletedToday(
+  now = Date.now(),
+  learnerKey = currentNightfallLearnerKey(),
+): boolean {
+  return readDailyStudyState(now, learnerKey).completedBlockToday
+}
+
 export function pickStudyBlockHighlight(events: readonly StudySessionEvent[]): string | null {
   for (let i = events.length - 1; i >= 0; i--) {
     if (events[i].kind === 'recovery' && events[i].topic) {
@@ -232,7 +239,7 @@ export function pickStudyBlockHighlight(events: readonly StudySessionEvent[]): s
   }
   for (let i = events.length - 1; i >= 0; i--) {
     if (events[i].kind === 'review_pass' && events[i].topic) {
-      return `You remembered ${events[i].topic} in your review today.`
+      return `You got a question right on ${events[i].topic} today.`
     }
   }
   for (let i = events.length - 1; i >= 0; i--) {

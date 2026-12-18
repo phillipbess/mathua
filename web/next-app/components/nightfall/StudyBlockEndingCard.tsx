@@ -1,6 +1,5 @@
 'use client'
 
-import { useEffect, useRef } from 'react'
 import Link from 'next/link'
 import { playBlockCompleteSound } from '../../lib/nightfallSound'
 import { markStudyBlockDoneToday } from '../../lib/nightfallStudyBlock'
@@ -20,14 +19,6 @@ export default function StudyBlockEndingCard({
   onKeepGoing,
   doneHref = '/learn',
 }: StudyBlockEndingCardProps) {
-  const playedRef = useRef(false)
-
-  useEffect(() => {
-    if (playedRef.current) return
-    playedRef.current = true
-    playBlockCompleteSound()
-  }, [])
-
   return (
     <section
       className={styles.card}
@@ -52,6 +43,7 @@ export default function StudyBlockEndingCard({
             prefetch={false}
             className={styles.primary}
             onClick={() => {
+              playBlockCompleteSound()
               markStudyBlockDoneToday()
               onDone?.()
             }}

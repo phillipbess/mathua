@@ -1,17 +1,27 @@
 import { useId } from 'react'
+import type { Grade4ObservatoryState } from '../../lib/api'
 
-type ObservatoryProps = { compact?: boolean; lit?: boolean; celebrate?: boolean; className?: string }
+type ObservatoryProps = {
+  compact?: boolean
+  lit?: boolean
+  celebrate?: boolean
+  still?: boolean
+  evolution?: Grade4ObservatoryState
+  className?: string
+}
 
 // The same ridge appears at arrival, during instruction and on completion.
 // The lights change only when the caller has a saved result to celebrate.
-export function Observatory({ compact = false, lit = false, celebrate = false, className }: ObservatoryProps) {
+export function Observatory({ compact = false, lit = false, celebrate = false, still = false, evolution, className }: ObservatoryProps) {
   const id = 'ridge' + useId().replace(/[^\w-]/g, '')
   const paint = (name: string) => 'url(#' + id + name + ')'
   const shape = (name: string) => '#' + id + name
+  const litLanternCount = evolution ? Math.max(0, Math.min(8, evolution.lit_lanterns)) : lit ? 8 : 0
+  const anyLit = lit || litLanternCount > 0
   return (
     <svg aria-hidden="true" focusable="false" viewBox={compact ? '56 71 880 290' : '0 0 1000 620'}
       width="100%" data-observatory={compact ? 'ridge' : 'landscape'}
-      data-observatory-still={celebrate ? 'true' : undefined} className={className}
+      data-observatory-still={celebrate || still ? 'true' : undefined} className={className}
       preserveAspectRatio="xMidYMid slice" style={{ display: 'block' }}>
       <defs>
         <linearGradient id={id + 'sky'} x2="0" y2="1">
@@ -67,12 +77,28 @@ export function Observatory({ compact = false, lit = false, celebrate = false, c
           <stop stopColor="#fff4c1" stopOpacity="0" />
           <stop offset="1" stopColor="#fff4c1" />
         </linearGradient>
+        <linearGradient id={id + 'aurora'} x1="0" y1="0" x2="1" y2="0.4">
+          <stop stopColor="#4be3c1" stopOpacity="0" />
+          <stop offset=".28" stopColor="#69e8cb" stopOpacity=".36" />
+          <stop offset=".58" stopColor="#ffd78c" stopOpacity=".32" />
+          <stop offset=".84" stopColor="#89b8ff" stopOpacity=".24" />
+          <stop offset="1" stopColor="#89b8ff" stopOpacity="0" />
+        </linearGradient>
+        <linearGradient id={id + 'beam'} x1="0" y1="0.5" x2="1" y2="0.5">
+          <stop stopColor="#fff4c4" stopOpacity=".58" />
+          <stop offset="1" stopColor="#ffd885" stopOpacity="0" />
+        </linearGradient>
         <path id={id + 'fir'} d="M0-110l-7 26 4-1-11 22 8-3-15 25 10-4-17 27 10-4-15 20 30-7v10h6V-9l33 7-19-22 11 4-18-26 9 3L6-66l8 4L3-85l4 1Z" />
         <path id={id + 'star'} d="M0-10C1-1 1-1 7 0 1 1 1 1 0 10-1 1-1 1-7 0-1-1-1-1 0-10" />
-        <g id={id + 'lantern'}>
+        <g id={id + 'lanternLit'}>
           <path d="M-1 0h2v-17h-2zM-6-15H6L4-27h-8zM-8-27h16l-8-6z" fill="#111c32" />
-          <path d="M-3-17h6l-1-8h-4z" fill={lit ? '#ffdf90' : '#69809b'} />
-          {lit && <><circle cy="-21" r="29" fill={paint('light')} /><circle cy="-21" r="2.2" fill="#fff6c5" /></>}
+          <path d="M-3-17h6l-1-8h-4z" fill="#ffdf90" />
+          <circle cy="-21" r="29" fill={paint('light')} />
+          <circle cy="-21" r="2.2" fill="#fff6c5" />
+        </g>
+        <g id={id + 'lanternDim'}>
+          <path d="M-1 0h2v-17h-2zM-6-15H6L4-27h-8zM-8-27h16l-8-6z" fill="#111c32" />
+          <path d="M-3-17h6l-1-8h-4z" fill="#69809b" />
         </g>
         <g id={id + 'arch'}>
           <path d="M0 0v-34a9 9 0 0 1 18 0V0z" fill="#121d36" />
@@ -83,6 +109,12 @@ export function Observatory({ compact = false, lit = false, celebrate = false, c
       <path fill={paint('sky')} d="M0 0H1000V620H0Z" />
       <ellipse cx="321" cy="405" rx="468" ry="168" fill={paint('light')} />
       <ellipse cx="285" cy="158" rx="163" ry="158" fill={paint('mist')} />
+      {evolution?.aurora && (
+        <g data-observatory-aurora="true">
+          <path d="M90 126C255 32 455 156 665 78C785 34 890 66 968 118C876 96 774 74 662 116C458 192 260 80 90 156Z" fill={paint('aurora')} />
+          <path d="M180 184C350 112 520 198 730 132C822 104 904 126 958 158C884 146 808 134 726 160C516 226 350 144 180 202Z" fill={paint('aurora')} opacity=".72" />
+        </g>
+      )}
       <g fill="#fff4d6">
         {Array.from({ length: compact ? 68 : 175 }, (_, i) => {
           const x = (i * 271 + i * i * 3.73 + 45) % 999
@@ -140,7 +172,7 @@ export function Observatory({ compact = false, lit = false, celebrate = false, c
       </g>
       {/* Observatory, copper ribs, brass chimney and the telescope. */}
       <g transform="translate(700 258)">
-        <ellipse cy="76" rx="178" ry="91" fill={paint('light')} opacity={lit ? '.75' : '.22'} />
+        <ellipse cy="76" rx="178" ry="91" fill={paint('light')} opacity={anyLit ? '.75' : '.22'} />
         {celebrate && (
           <ellipse cy="76" rx="205" ry="104" fill={paint('light')} data-window-glow="true" />
         )}
@@ -156,7 +188,7 @@ export function Observatory({ compact = false, lit = false, celebrate = false, c
           {[-85,-43,8,54].map((x,i) => <use key={x} href={shape('arch')} transform={`translate(${x} 73) scale(${i === 0 ? .78 : 1} 1)`} />)}
         </g>
         <path d="M-32 121V86a15 15 0 0 1 30 0v35Z" fill="#14203a" />
-        <path d="M-28 118V87a11 11 0 0 1 22 0v31Z" fill={celebrate ? '#fff2b8' : lit ? '#ffe4a0' : '#d89052'} />
+        <path d="M-28 118V87a11 11 0 0 1 22 0v31Z" fill={celebrate ? '#fff2b8' : anyLit ? '#ffe4a0' : '#d89052'} />
         <path d="M-18 118V78M-28 89h22" stroke="#73443c" strokeWidth="2" />
         <path d="m-96-1a96 96 0 0 1 192 0Z" fill={paint('dome')} stroke="#132944" strokeWidth="5" />
         <g fill="none" strokeWidth="3">
@@ -172,7 +204,13 @@ export function Observatory({ compact = false, lit = false, celebrate = false, c
           <path d="M-20-19h14v38h-14zM-63-17h8v34h-8zM-122-18h7v36h-7zM-170-23h14v46h-14Z" fill={paint('brass')} />
           <path d="M-171-21v42" stroke="#fbd594" strokeWidth="4" />
           <ellipse cx="-172" rx="5" ry="20" fill="#8eecff" />
-          {lit && <ellipse cx="-174" rx="54" ry="58" fill={paint('mist')} />}
+          {(anyLit || evolution?.telescope_gleam) && <ellipse cx="-174" rx="54" ry="58" fill={paint('mist')} />}
+          {evolution?.telescope_gleam && (
+            <g data-observatory-telescope="true">
+              <circle cx="-173" cy="-2" r="24" fill={paint('light')} opacity=".82" />
+              <use href={shape('star')} transform="translate(-173 -2) scale(1.25)" fill="#fff8d6" />
+            </g>
+          )}
         </g>
         <path d="M-104-5H104V5H-104Z" fill={paint('brass')} />
         <path d="M-105 5h210v6h-210z" fill="#0f1c34" />
@@ -191,8 +229,27 @@ export function Observatory({ compact = false, lit = false, celebrate = false, c
         <path d="M666 373c-21 19-144 22-117 45 19 17 115 18 64 44-72 37-330 25-364 86" strokeWidth="2" />
         <path d="m312 521 84 8m-138 26 140 4m49-67 48 9m99-32 37 4m-60-46 21-4m17-33 10 1" strokeWidth="3" />
       </g>
-      {[[214,555,1.64],[460,555,1.32],[386,509,1.10],[609,501,.93],[681,454,.87],[540,429,.66],[587,391,.55],[650,378,.51]].map(([x,y,z]) =>
-        <use key={x} href={shape('lantern')} transform={`translate(${x} ${y}) scale(${z})`} />)}
+      {evolution?.lighthouse && (
+        <g data-observatory-lighthouse="true" transform="translate(116 392)">
+          <path d="M0-52L175-96L175-14Z" fill={paint('beam')} />
+          <path d="M-9 0L-6-48H6L9 0Z" fill="#172642" />
+          <path d="M-8-48H8L5-58H-5Z" fill="#0f1c34" />
+          <circle cy="-52" r="16" fill={paint('light')} />
+          <circle cy="-52" r="3" fill="#fff9d6" />
+        </g>
+      )}
+      {[[214,555,1.64],[460,555,1.32],[386,509,1.10],[609,501,.93],[681,454,.87],[540,429,.66],[587,391,.55],[650,378,.51]].map(([x,y,z], idx) =>
+        <use key={x} href={shape(idx < litLanternCount ? 'lanternLit' : 'lanternDim')} transform={`translate(${x} ${y}) scale(${z})`} />)}
+      {evolution?.fireflies && (
+        <g data-observatory-fireflies="true">
+          {[[132,462],[168,488],[248,476],[316,444],[358,492],[422,456],[492,472],[546,496],[636,474]].map(([fx, fy]) => (
+            <g key={`ff-${fx}`}>
+              <circle cx={fx} cy={fy} r="9" fill={paint('light')} opacity=".72" />
+              <circle cx={fx} cy={fy} r="2.1" fill="#fff6bf" />
+            </g>
+          ))}
+        </g>
+      )}
       <g fill="#102440">
         {[[42,505,1.6],[118,500,1.16],[172,516,.8],[810,452,1.24],[852,453,1.91],[905,440,1.47],[977,400,2.45]].map(([x,y,z]) =>
           <use key={x} href={shape('fir')} transform={`translate(${x} ${y}) scale(${z})`} />)}

@@ -2,8 +2,9 @@
 
 import Link from 'next/link'
 import { useEffect, useState } from 'react'
-import { getNext, type RecommendationRes } from '../../lib/api'
-import { readHomeContinuity } from '../../lib/nightfallStudyBlock'
+import { getGrade4Sky, getNext, type Grade4SkyResponse, type RecommendationRes } from '../../lib/api'
+import { detectSkyDiscovery, markSkySeen } from '../../lib/nightfallSky'
+import { isStudyBlockCompletedToday, readHomeContinuity } from '../../lib/nightfallStudyBlock'
 import { ChevronRight } from '../icons'
 import { Observatory } from './Observatory'
 import styles from './Arrival.module.css'
@@ -102,44 +103,82 @@ type Props = { ready: boolean; offline: boolean; reconnect: () => void }
 
 export default function FamilyEntry({ ready, offline, reconnect }: Props) {
   const [next, setNext] = useState<RecommendationRes | null>(null)
+  const [sky, setSky] = useState<Grade4SkyResponse | null>(null)
+  const [discovery, setDiscovery] = useState<string | null>(null)
   const [failed, setFailed] = useState(false)
   const [attempt, setAttempt] = useState(0)
   const [continuity, setContinuity] = useState<string | null>(null)
+  const [doneToday, setDoneToday] = useState(false)
   useEffect(() => {
     if (!ready) return
-    const syncContinuity = () => setContinuity(readHomeContinuity())
-    syncContinuity()
-    window.addEventListener('auth-changed', syncContinuity)
-    window.addEventListener('storage', syncContinuity)
     let live = true
+    const loadSky = () => {
+      void getGrade4Sky().then(skyRes => {
+        if (!live) return
+        if (!skyRes) {
+          setSky(null)
+          setDiscovery(null)
+          return
+        }
+        setSky(skyRes)
+        const note = detectSkyDiscovery(skyRes)
+        if (note) {
+          setDiscovery(note)
+          markSkySeen(skyRes)
+        } else {
+          setDiscovery(null)
+        }
+      }).catch(() => {})
+    }
+    const syncLocal = () => {
+      setContinuity(readHomeContinuity())
+      setDoneToday(isStudyBlockCompletedToday())
+    }
+    const onAuthChanged = () => {
+      syncLocal()
+      setSky(null)
+      setDiscovery(null)
+      loadSky()
+    }
+    syncLocal()
+    window.addEventListener('auth-changed', onAuthChanged)
+    window.addEventListener('storage', syncLocal)
     getNext().then(result => {
       if (live) setNext(result)
     }).catch(() => { if (live) setFailed(true) })
+    loadSky()
     return () => {
       live = false
-      window.removeEventListener('auth-changed', syncContinuity)
-      window.removeEventListener('storage', syncContinuity)
+      window.removeEventListener('auth-changed', onAuthChanged)
+      window.removeEventListener('storage', syncLocal)
     }
   }, [ready, attempt])
-  const card = offline || failed ? unavailable : next ? describe(next) : null
+  const baseCard = offline || failed ? unavailable : next ? describe(next) : null
+  const card = baseCard && doneToday && !offline && !failed && next?.primary?.id !== 'paused' && baseCard.href
+    ? {
+        ...baseCard,
+        detail: 'You wrapped up your study time for today. Come back anytime if you want to keep going.',
+      }
+    : baseCard
   const retry = () => {
     if (offline) return reconnect()
     setFailed(false)
     setNext(null)
     setAttempt(a => a + 1)
   }
-  const lit = next?.family?.lit === true
+  const lit = next?.family?.lit === true || (sky?.lit_stars ?? 0) > 0
+  const homeNote = discovery || continuity
   return <section className={styles.arrival} aria-label="Next up" aria-busy={!card}>
     <div className={styles.landscape}>
-      <Observatory lit={lit} />
+      <Observatory lit={lit} evolution={sky?.observatory} />
     </div>
     <div className={styles.copy} aria-live="polite">
       {card ? <>
         <div className={styles.overline}>{card.label}</div>
         <h1>{card.title}</h1>
         <p>{card.detail}</p>
-        {continuity && !offline && !failed && next?.primary?.id !== 'paused' && (
-          <p className={styles.continuity} data-testid="home-continuity">{continuity}</p>
+        {homeNote && !offline && !failed && next?.primary?.id !== 'paused' && (
+          <p className={styles.continuity} data-testid="home-continuity">{homeNote}</p>
         )}
         {card.href ? (
           <Link className={styles.action} href={card.href} prefetch={false}>

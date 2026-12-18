@@ -622,6 +622,7 @@ func (s *Server) Register(mux *http.ServeMux) {
 		mux.HandleFunc("/api/study/lantern", logRequest(cors(s.optionalAuthMiddleware(s.writeLimiter.middleware(s.handleLanternGuide)))))
 		mux.HandleFunc("/api/study/scratch", logRequest(cors(s.authMiddleware(s.handleLanternScratch))))
 		mux.HandleFunc("/api/study/lesson-state", logRequest(cors(s.authMiddleware(s.writeLimiter.middleware(s.handleGrade4LessonState)))))
+		mux.HandleFunc("/api/grade4/sky", logRequest(cors(s.authMiddleware(s.handleGrade4Sky))))
 		mux.HandleFunc("/api/admin/lantern/evidence", logRequest(cors(s.requirePermission(admin.UsersRead, s.handleLanternEvidence))))
 		mux.HandleFunc("/api/admin/lantern/controls", logRequest(cors(s.requirePermission(admin.UsersRead, s.handleLanternControls))))
 	}

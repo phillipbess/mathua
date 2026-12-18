@@ -345,8 +345,20 @@ describe('Nightfall calm polish: sound, study block, non-punitive feedback and c
     expect(screen.getByRole('link', { name: 'Done for today' })).toHaveAttribute('href', '/learn')
     const keepGoing = screen.getByRole('button', { name: 'Keep going' })
     expect(keepGoing.textContent).toBe('Keep going')
-    // Block-finish chord played once (3 oscillators for warm chime chord), wrong answer was silent.
+    // Miss at 19m59s must stay completely silent on ending card mount (no ambiguous chord after error).
+    expect(createOscillator).not.toHaveBeenCalled()
+
+    // Explicit click on Done for today plays the warm three-tone finish chord once.
+    fireEvent.click(screen.getByRole('link', { name: 'Done for today' }))
     expect(createOscillator).toHaveBeenCalledTimes(3)
+    // Reset completedBlockToday so we also verify Keep going below.
+    writeDailyStudyState({
+      day: localDateKey(Date.now()),
+      engagedMs: 20 * 60_000,
+      dismissedTargetMinutes: null,
+      completedBlockToday: false,
+      events: [{ kind: 'recovery', topic: 'Rounding to thousands', at: Date.now() - 60_000 }],
+    }, 'guest-polish-1')
 
     // Clicking Keep going resumes cleanly and does not nag again on the next answer.
     fireEvent.click(keepGoing)
@@ -480,7 +492,7 @@ describe('Nightfall calm polish: sound, study block, non-punitive feedback and c
 
     const ending = await screen.findByTestId('study-block-ending-card')
     expect(ending).toHaveTextContent('A good place to pause')
-    expect(ending).toHaveTextContent('You remembered Times tables in your review today.')
+    expect(ending).toHaveTextContent('You got a question right on Times tables today.')
   })
 
   it('keeps LanternCheck silent, removes X in QuizHost and avoids leaking answers on dontKnow', async () => {

@@ -3902,3 +3902,70 @@ export async function getLearnerReportHistory(params: { limit?: number; offset?:
   if (!res.ok) throw new Error(`Report history fetch failed: ${res.status}`)
   return res.json()
 }
+
+export type Grade4SkyStarTier = 'unlit' | 'charted' | 'starlit' | 'golden'
+
+export interface Grade4SkyStar {
+  concept_id: string
+  title: string
+  strand: string
+  constellation_id: string
+  is_core: boolean
+  tier: Grade4SkyStarTier
+  first_lit_at?: string
+  unlocked: boolean
+}
+
+export interface Grade4SkyConstellation {
+  id: string
+  name: string
+  strand: string
+  core_total: number
+  core_lit: number
+  core_golden: number
+  total_stars: number
+  lit_stars: number
+  golden_stars: number
+  completed: boolean
+  golden_completed: boolean
+}
+
+export interface Grade4SkyAchievement {
+  id: string
+  title: string
+  description: string
+  earned: boolean
+  earned_at?: string
+}
+
+export interface Grade4ObservatoryState {
+  lit_lanterns: number
+  telescope_gleam: boolean
+  lighthouse: boolean
+  fireflies: boolean
+  aurora: boolean
+}
+
+export interface Grade4SkyResponse {
+  total_stars: number
+  lit_stars: number
+  golden_stars: number
+  charted_stars: number
+  stars: Grade4SkyStar[]
+  constellations: Grade4SkyConstellation[]
+  achievements: Grade4SkyAchievement[]
+  observatory: Grade4ObservatoryState
+}
+
+export async function getGrade4Sky(): Promise<Grade4SkyResponse | null> {
+  try {
+    const res = await authedFetch(`${API_BASE}/api/grade4/sky`, {
+      headers: { ...getAuthHeaders() },
+      cache: 'no-store',
+    })
+    if (!res.ok) return null
+    return (await res.json()) as Grade4SkyResponse
+  } catch {
+    return null
+  }
+}

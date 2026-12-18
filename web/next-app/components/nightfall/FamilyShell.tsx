@@ -51,6 +51,7 @@ export default function FamilyShell({ children }: { children: ReactNode }) {
       <span className={styles.grade}>Mathua <span aria-hidden="true">/</span> Grade 4</span>
       <div className={styles.tools}>
         <Quiet />
+        {pathname !== '/sky' && <Link href="/sky" prefetch={false}>Sky</Link>}
         {pathname !== '/family' && <Link href="/family" prefetch={false}>Parent</Link>}
       </div>
     </header>

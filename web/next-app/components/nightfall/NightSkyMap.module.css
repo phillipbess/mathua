@@ -1,0 +1,313 @@
+.page {
+  width: min(1080px, 100%);
+  margin: 0 auto;
+  padding: 12px 6px 56px;
+  color: #fff9ec;
+  min-width: 0;
+}
+
+.backLink {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: #ffcf82;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  margin-bottom: 10px;
+}
+
+.hero {
+  border-radius: 24px;
+  overflow: hidden;
+  border: 1px solid #354c77;
+  background: linear-gradient(180deg, #162849 0%, #101b35 100%);
+  box-shadow: 0 18px 40px rgba(6, 12, 28, 0.38);
+}
+
+.heroScene {
+  background: #0c1830;
+}
+
+.heroSvg {
+  display: block;
+  width: 100%;
+  height: clamp(180px, 34vw, 280px);
+}
+
+.heroBody {
+  padding: 20px clamp(16px, 4vw, 30px) 24px;
+}
+
+.kicker {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #ffcf82;
+}
+
+.title {
+  margin: 8px 0 8px;
+  color: #fff4d8;
+  font: 400 clamp(28px, 5vw, 40px)/1.12 Georgia, 'Times New Roman', serif;
+}
+
+.summary {
+  margin: 0;
+  color: #dbe5ff;
+  font-size: 16px;
+  line-height: 1.5;
+}
+
+.legend {
+  margin-top: 14px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  font-size: 13.5px;
+  color: #c5d6f2;
+}
+
+.legendItem {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 999px;
+  display: inline-block;
+  flex: none;
+}
+
+.dotGolden { background: #ffd87a; box-shadow: 0 0 8px rgba(255, 216, 122, 0.75); }
+.dotStarlit { background: #eef6ff; box-shadow: 0 0 6px rgba(238, 246, 255, 0.65); }
+.dotCharted { background: #6b85b3; }
+.dotUnlit { border: 1.5px solid #4e648c; background: transparent; }
+
+.sectionTitle {
+  margin: 28px 0 12px;
+  color: #fff4d8;
+  font: 400 clamp(21px, 4vw, 27px)/1.2 Georgia, 'Times New Roman', serif;
+}
+
+.detailCard {
+  margin: 14px 0 22px;
+  padding: 18px 20px;
+  border-radius: 20px;
+  border: 1.5px solid #536f9f;
+  background: #142545;
+  color: #fff9ec;
+}
+
+.detailHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px 14px;
+}
+
+.detailTitle {
+  margin: 0;
+  font: 500 20px/1.25 Georgia, 'Times New Roman', serif;
+  color: #fff4d8;
+}
+
+.detailBadge {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 600;
+  background: #1f355f;
+  color: #ffe3a8;
+  border: 1px solid #4a6696;
+}
+
+.detailMeta {
+  margin: 8px 0 0;
+  font-size: 14.5px;
+  color: #dbe5ff;
+  line-height: 1.5;
+}
+
+.detailAction {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  margin-top: 12px;
+  padding: 8px 18px;
+  border-radius: 12px;
+  background: #ffcf82;
+  color: #132343;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+  gap: 16px;
+}
+
+.constellationCard {
+  border-radius: 20px;
+  border: 1px solid #304770;
+  background: #132240;
+  padding: 16px;
+  min-width: 0;
+}
+
+.constellationComplete {
+  border-color: #ffcf82;
+  box-shadow: 0 0 0 1px rgba(255, 207, 130, 0.25);
+}
+
+.constellationHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px 10px;
+}
+
+.constellationName {
+  margin: 0;
+  font: 500 19px/1.25 Georgia, 'Times New Roman', serif;
+  color: #fff4d8;
+}
+
+.constellationCount {
+  font-size: 13px;
+  color: #ffcf82;
+  font-weight: 600;
+}
+
+.constellationStrand {
+  margin: 3px 0 10px;
+  font-size: 13.5px;
+  color: #a9bee3;
+}
+
+.starChart {
+  display: block;
+  width: 100%;
+  height: 92px;
+  border-radius: 14px;
+  background: radial-gradient(ellipse at 50% 45%, #1c3159 0%, #0d1931 100%);
+  border: 1px solid #263b62;
+  margin-bottom: 12px;
+}
+
+.starList {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.starButton {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 6px 11px;
+  border-radius: 12px;
+  border: 1px solid #354c77;
+  background: #0f1c36;
+  color: #dbe5ff;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.starButton:hover {
+  border-color: #ffcf82;
+  color: #fff9ec;
+}
+
+.starButtonSelected {
+  border-color: #ffcf82;
+  background: #1d335c;
+  color: #fff9ec;
+}
+
+.achievementsGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 14px;
+}
+
+.achievementCard {
+  border-radius: 18px;
+  border: 1px solid #2e446b;
+  background: #12203c;
+  padding: 16px;
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.achievementEarned {
+  border-color: #d9a75c;
+  background: linear-gradient(180deg, #1b2f52 0%, #142442 100%);
+}
+
+.achievementIcon {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  display: grid;
+  place-items: center;
+  background: #0d1830;
+  border: 1px solid #364e78;
+  color: #7c93bd;
+}
+
+.achievementEarned .achievementIcon {
+  background: #283652;
+  border-color: #ffcf82;
+  color: #ffda89;
+}
+
+.achievementTitle {
+  margin: 0;
+  font-size: 15.5px;
+  font-weight: 700;
+  color: #fff4d8;
+}
+
+.achievementDesc {
+  margin: 4px 0 0;
+  font-size: 13.5px;
+  color: #c5d6f2;
+  line-height: 1.45;
+}
+
+.achievementDate {
+  margin: 6px 0 0;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #ffcf82;
+}
+
+.statusCard {
+  border-radius: 20px;
+  border: 1px solid #354c77;
+  background: #132240;
+  padding: 24px;
+  color: #dbe5ff;
+}
+
+@media (max-width: 420px) {
+  .grid, .achievementsGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

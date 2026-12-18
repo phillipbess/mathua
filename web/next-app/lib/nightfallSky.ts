@@ -1,0 +1,133 @@
+import type { Grade4SkyResponse, Grade4SkyStarTier } from './api'
+import { currentNightfallLearnerKey } from './nightfallStudyBlock'
+
+const SKY_SEEN_PREFIX = 'mathua_nightfall_sky_seen:'
+
+export interface SkySeenSnapshot {
+  litStars: number
+  completedIds: string[]
+  lighthouse: boolean
+  fireflies: boolean
+  aurora: boolean
+  telescopeGleam: boolean
+}
+
+let memorySkySeen: SkySeenSnapshot | null = null
+
+export function skyTierTitle(tier: Grade4SkyStarTier): string {
+  switch (tier) {
+    case 'golden':
+      return 'Golden star · Retained'
+    case 'starlit':
+      return 'Starlit · Solved on your own'
+    case 'charted':
+      return 'Charted · Placed or practiced'
+    default:
+      return 'Uncharted · Ahead'
+  }
+}
+
+export function skyTierDetail(tier: Grade4SkyStarTier): string {
+  switch (tier) {
+    case 'golden':
+      return 'You kept this skill sharp on a later review. Earned stars stay lit forever.'
+    case 'starlit':
+      return 'You demonstrated this skill independently. A later review can turn it gold.'
+    case 'charted':
+      return 'Placed or practiced so far. Solve fresh checks on your own to light this star.'
+    default:
+      return 'Waiting ahead in your Grade 4 sky.'
+  }
+}
+
+function toSnapshot(sky: Grade4SkyResponse): SkySeenSnapshot {
+  return {
+    litStars: sky.lit_stars,
+    completedIds: sky.constellations.filter(c => c.completed).map(c => c.id),
+    lighthouse: sky.observatory.lighthouse,
+    fireflies: sky.observatory.fireflies,
+    aurora: sky.observatory.aurora,
+    telescopeGleam: sky.observatory.telescope_gleam,
+  }
+}
+
+function readSkySeen(learnerKey: string): SkySeenSnapshot | null {
+  if (!learnerKey) return memorySkySeen
+  try {
+    if (typeof localStorage !== 'undefined') {
+      const raw = localStorage.getItem(SKY_SEEN_PREFIX + learnerKey)
+      if (!raw) return null
+      const parsed = JSON.parse(raw) as Partial<SkySeenSnapshot>
+      if (typeof parsed.litStars !== 'number') return null
+      return {
+        litStars: parsed.litStars,
+        completedIds: Array.isArray(parsed.completedIds)
+          ? parsed.completedIds.filter((id): id is string => typeof id === 'string')
+          : [],
+        lighthouse: parsed.lighthouse === true,
+        fireflies: parsed.fireflies === true,
+        aurora: parsed.aurora === true,
+        telescopeGleam: parsed.telescopeGleam === true,
+      }
+    }
+  } catch {
+    return null
+  }
+  return null
+}
+
+export function markSkySeen(sky: Grade4SkyResponse, learnerKey = currentNightfallLearnerKey()): void {
+  const snap = toSnapshot(sky)
+  if (!learnerKey) {
+    memorySkySeen = snap
+    return
+  }
+  try {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(SKY_SEEN_PREFIX + learnerKey, JSON.stringify(snap))
+    }
+  } catch {
+    // Ignore storage quota failures.
+  }
+}
+
+// Compares the current sky against the learner's last-seen snapshot and returns
+// at most one calm, truthful discovery sentence without interrupting lessons.
+export function detectSkyDiscovery(
+  sky: Grade4SkyResponse,
+  learnerKey = currentNightfallLearnerKey(),
+): string | null {
+  const prev = readSkySeen(learnerKey)
+  if (!prev) {
+    markSkySeen(sky, learnerKey)
+    return null
+  }
+  const prevSet = new Set(prev.completedIds)
+  for (const c of sky.constellations) {
+    if (c.completed && !prevSet.has(c.id)) {
+      return `You completed ${c.name} constellation.`
+    }
+  }
+  if (sky.observatory.aurora && !prev.aurora) {
+    return 'An aurora appeared above the observatory.'
+  }
+  if (sky.observatory.fireflies && !prev.fireflies) {
+    return 'Fireflies appeared by the harbor.'
+  }
+  if (sky.observatory.lighthouse && !prev.lighthouse) {
+    return 'The harbor lighthouse began shining.'
+  }
+  if (sky.observatory.telescope_gleam && !prev.telescopeGleam) {
+    return 'The observatory telescope caught starlight.'
+  }
+  if (sky.lit_stars > prev.litStars) {
+    return sky.lit_stars - prev.litStars === 1
+      ? 'A new star lit in your night sky.'
+      : `${sky.lit_stars - prev.litStars} new stars lit in your night sky.`
+  }
+  return null
+}
+
+export function resetSkySeenForTests(): void {
+  memorySkySeen = null
+}
