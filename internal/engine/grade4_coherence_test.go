@@ -4053,3 +4053,83 @@ func testStep2GeometryAndDecimals(t *testing.T, eng *engine.Engine) {
 		assertNoInferredIntent(t, "geo.basic.angle_measure", res.Diagnosis)
 	}
 }
+
+// TestGrade4TripleMultPositionalAndFallbackGuards verifies the 2a279c71 QA
+// returns: positional hundreds/ones wording for repeated and distinct digits
+// in arith.mult.triple, midpoint coaching for arith.round.hundreds, strictly
+// observable shared Grade 4 fallback guidance without causal off-by-one claims
+// and preserved standard-mode (MATHUA_GRADE4=0) fallback behavior.
+func TestGrade4TripleMultPositionalAndFallbackGuards(t *testing.T) {
+	engOn, regOn := newGrade4TestEngine(t, true)
+	engOff, regOff := newGrade4TestEngine(t, false)
+
+	// 1. arith.mult.triple repeated and distinct digits name hundreds and ones by position.
+	for _, tc := range []struct {
+		q, exp, wrong, want string
+	}{
+		{"What is 101 x 4?", "404", "44", "the left 1 means 1 hundred (100), the 0 holds the tens place and the right 1 means 1 one"},
+		{"What is 303 x 2?", "606", "66", "the left 3 means 3 hundreds (300), the 0 holds the tens place and the right 3 means 3 ones"},
+		{"What is 2 x 303?", "606", "66", "the left 3 means 3 hundreds (300), the 0 holds the tens place and the right 3 means 3 ones"},
+		{"What is 606 x 6?", "3636", "396", "the left 6 means 6 hundreds (600), the 0 holds the tens place and the right 6 means 6 ones"},
+		{"What is 308 x 6?", "1848", "228", "the left 3 means 3 hundreds (300), the 0 holds the tens place and the right 8 means 8 ones"},
+	} {
+		res := engOn.GradeAnswerForQuestion("arith.mult.triple", tc.q, tc.exp, tc.wrong)
+		if res.Correct || !strings.Contains(res.Diagnosis, tc.want) || strings.Contains(res.Diagnosis, "still stands for") {
+			t.Fatalf("arith.mult.triple %s -> %s got %+v", tc.q, tc.wrong, res)
+		}
+		assertNoInferredIntent(t, tc.q, res.Diagnosis)
+		if ok := engOn.GradeAnswerForQuestion("arith.mult.triple", tc.q, tc.exp, tc.exp); !ok.Correct || ok.Diagnosis != "" {
+			t.Fatalf("arith.mult.triple %s correct %s failed: %+v", tc.q, tc.exp, ok)
+		}
+	}
+
+	// 2. arith.round.hundreds coaches multiples and midpoint rather than off-by-one.
+	qRoundH := "Round 462 to the nearest 100."
+	for _, wrong := range []string{"499", "501"} {
+		res := engOn.GradeAnswerForQuestion("arith.round.hundreds", qRoundH, "500", wrong)
+		if res.Correct || !strings.Contains(res.Diagnosis, "400 and 500") || !strings.Contains(res.Diagnosis, "midpoint 450") || strings.Contains(strings.ToLower(res.Diagnosis), "off by one") {
+			t.Fatalf("arith.round.hundreds %s -> %s got %+v", qRoundH, wrong, res)
+		}
+		assertNoInferredIntent(t, "round_hundreds", res.Diagnosis)
+	}
+	if ok := engOn.GradeAnswerForQuestion("arith.round.hundreds", qRoundH, "500", "500"); !ok.Correct || ok.Diagnosis != "" {
+		t.Fatalf("arith.round.hundreds correct 500 failed: %+v", ok)
+	}
+	for i := 0; i < 40; i++ {
+		pOn, err := regOn.GenerateContext("arith.round.hundreds", generator.GeneratorContext{Difficulty: 0.5, Grade4: true})
+		if err != nil || !strings.Contains(pOn.Explanation, "midpoint") || pOn.Facts["remainder"] == "0" {
+			t.Fatalf("Grade 4 arith.round.hundreds draw %d must exclude exact hundreds and teach midpoint: err=%v facts=%v expl=%q", i, err, pOn.Facts, pOn.Explanation)
+		}
+	}
+	pOff, err := regOff.GenerateContext("arith.round.hundreds", generator.GeneratorContext{Difficulty: 0.5, Grade4: false})
+	if err != nil || strings.Contains(pOff.Explanation, "midpoint") {
+		t.Fatalf("flag-off arith.round.hundreds explanation must preserve upstream behavior: err=%v expl=%q", err, pOff.Explanation)
+	}
+
+	// 3. Shared Grade 4 fallback: observable distance on both sides, silent on unrelated slip, flag-off unchanged.
+	for _, tc := range []struct {
+		cid, q, exp, lo, hi, other string
+	}{
+		{"arith.mult.tables", "What is 5 x 6?", "30", "29", "31", "24"},
+		{"arith.add.carry", "What is 49 + 78?", "127", "126", "128", "110"},
+		{"arith.div.basic", "What is 15 / 3?", "5", "4", "6", "9"},
+	} {
+		for _, near := range []string{tc.lo, tc.hi} {
+			res := engOn.GradeAnswerForQuestion(tc.cid, tc.q, tc.exp, near)
+			low := strings.ToLower(res.Diagnosis)
+			if res.Correct || !strings.Contains(res.Diagnosis, "1 away from the correct value") || strings.Contains(low, "off by one") || strings.Contains(low, "count or a boundary") {
+				t.Fatalf("Grade 4 fallback %s %s -> %s got %+v", tc.cid, tc.q, near, res)
+			}
+			assertNoInferredIntent(t, tc.cid, res.Diagnosis)
+		}
+		if ok := engOn.GradeAnswerForQuestion(tc.cid, tc.q, tc.exp, tc.exp); !ok.Correct || ok.Diagnosis != "" {
+			t.Fatalf("Grade 4 fallback %s correct %s failed: %+v", tc.cid, tc.exp, ok)
+		}
+		if rel := engOn.GradeAnswerForQuestion(tc.cid, tc.q, tc.exp, tc.other); rel.Correct || rel.Diagnosis != "" {
+			t.Fatalf("Grade 4 fallback %s unrelated %s must stay silent: %+v", tc.cid, tc.other, rel)
+		}
+	}
+	if offRes := engOff.GradeAnswerForQuestion("arith.mult.tables", "What is 5 x 6?", "30", "29"); offRes.Correct || !strings.Contains(offRes.Diagnosis, "off by one") {
+		t.Fatalf("flag-off fallback must preserve native grader.Diagnose: %+v", offRes)
+	}
+}

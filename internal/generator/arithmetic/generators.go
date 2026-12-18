@@ -531,10 +531,29 @@ func (g *roundGen) Generate(ctx generator.GeneratorContext) generator.Problem {
 	hi := to * 10
 	n := rand.Intn(hi-lo) + lo
 	rounded := int(math.Round(float64(n)/float64(to))) * to
+	expl := fmt.Sprintf("%d rounded to nearest %d is %d.", n, to, rounded)
+	if ctx.Grade4 && to == 100 {
+		if n%100 == 0 {
+			n += 1 + rand.Intn(99)
+			rounded = int(math.Round(float64(n)/float64(to))) * to
+		}
+		lowH := (n / 100) * 100
+		highH := lowH + 100
+		midH := lowH + 50
+		rem := n % 100
+		switch {
+		case rem == 50:
+			expl = fmt.Sprintf("%d sits between %d and %d, right at the midpoint %d. By the midpoint rule, round up to %d.", n, lowH, highH, midH, highH)
+		case rem > 50:
+			expl = fmt.Sprintf("%d sits between %d and %d, above the midpoint %d, so the nearer hundred is %d.", n, lowH, highH, midH, highH)
+		default:
+			expl = fmt.Sprintf("%d sits between %d and %d, below the midpoint %d, so the nearer hundred is %d.", n, lowH, highH, midH, lowH)
+		}
+	}
 	return generator.Problem{
 		Question:    fmt.Sprintf("Round %d to the nearest %d.", n, to),
 		Answer:      fmt.Sprintf("%d", rounded),
-		Explanation: fmt.Sprintf("%d rounded to nearest %d is %d.", n, to, rounded),
+		Explanation: expl,
 		Facts:       map[string]string{"n": strconv.Itoa(n), "to": strconv.Itoa(to), "rounded": strconv.Itoa(rounded), "remainder": strconv.Itoa(n % to)},
 	}
 }

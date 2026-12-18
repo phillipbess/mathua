@@ -63,6 +63,7 @@ func TestGrade4FeedbackCoverageFractions(t *testing.T) {
 		{"frac_cmp_def_straddle", "frac.ops.compare", `Compare \(\frac{1}{3}\) and \(\frac{3}{4}\).`, "<", ">", "Compare both fractions to 1/2 on the same whole", ""},
 		{"frac_cmp_def_lcm", "frac.ops.compare", `Compare \(\frac{2}{3}\) and \(\frac{3}{4}\).`, "<", ">", "Rewrite 2/3 and 3/4 with denominator 12", ""},
 		{"frac_mixed_sub_2d", "frac.mixed.sub", `Compute \(3 \frac{5}{8} - 1 \frac{2}{8}\).`, "2 3/8", "2 3/16", "Check the denominator: each piece is 1/8", ""},
+		{"frac_mixed_sub_sum_improper", "frac.mixed.sub", `Compute \(3 \frac{1}{5} - 1 \frac{2}{5}\).`, "1 4/5", "23/5", "Check the minus sign: subtract 1 2/5 from 3 1/5", ""},
 		{"frac_bench_fallback", "frac.ops.benchmark", "How many of these fractions are greater than 1/2: 1/4, 3/4, 2/3, 5/6?", "3", "2", "To test each fraction against 1/2, double the numerator", ""},
 		{"frac_parts_den", "frac.basics.parts", `What is the denominator of \(\frac{3}{8}\)?`, "8", "3", "3 is the numerator (top number, counted parts)", ""},
 	})
@@ -210,10 +211,11 @@ func TestGrade4FeedbackCoverageGeometryAndDecimals(t *testing.T) {
 		{"area_rect_sum", "geo.quad.area", "A rectangle is 7 meters long and 4 meters wide. What is its area?", "28", "11", "11 is the sum of one length and one width", ""},
 		{"area_lshape_box", "geo.quad.area", "An L-shaped room has a top width of 4 feet, a left height of 8 feet, a bottom width of 9 feet and a right height of 3 feet. What is its area?", "47", "72", "multiplies the full outer box (9 x 8 = 72)", ""},
 		{"area_lshape_perim", "geo.quad.area", "An L-shaped room has a top width of 4 feet, a left height of 8 feet, a bottom width of 9 feet and a right height of 3 feet. What is its area?", "47", "24", "Adding edge lengths finds distance around the outside", ""},
-		{"area_same_perim", "geo.quad.area", "Two gardens both have a perimeter of 24 feet. How much greater is the larger area?", "12", "8", "Find each garden's area separately", ""},
-		{"area_same_area", "geo.quad.area", "Two patios both have an area of 24 square feet. How much greater is the larger perimeter?", "4", "2", "Find each patio's perimeter separately", ""},
-		{"ang_360_fallback", "geo.basic.angles", "An angle turns through part of a full 360-degree circle. How many degrees is it?", "90", "45", "Split 360 into equal parts by the denominator", ""},
-		{"ang_1deg_fallback", "geo.basic.angles", "An angle is made of several one-degree angles. Which fraction of a circle is it?", "1/4", "1/6", "Each one-degree angle is 1/360", ""},
+		{"area_same_perim", "geo.quad.area", "Two rectangular gardens both have a perimeter of 24 feet. Garden A is 6 feet by 6 feet and Garden B is 8 feet by 4 feet. How many square feet greater is the larger area?", "4", "8", "Find each garden's area separately", ""},
+		{"area_same_area", "geo.quad.area", "Two rectangular patios both have an area of 24 square feet. Patio A is 6 feet by 4 feet and Patio B is 8 feet by 3 feet. How many feet greater is the larger perimeter?", "2", "4", "Find each patio's perimeter separately", ""},
+		// Defensive fallback-branch probes (exercise regex-miss guards when a prompt lacks a fraction or explicit degree count).
+		{"ang_360_defensive_fallback", "geo.basic.angles", "An angle turns through part of a full 360-degree circle. How many degrees is it?", "90", "45", "Split 360 into equal parts by the denominator", ""},
+		{"ang_1deg_defensive_fallback", "geo.basic.angles", "An angle is made of several one-degree angles. Which fraction of a circle is it?", "1/4", "1/6", "Each one-degree angle is 1/360", ""},
 		{"ang_wider", "geo.basic.angles", widerQ, "Opens to 55 degrees", "B", "Turning one ray wider increases the opening", ""},
 		{"ang_closer", "geo.basic.angles", closerQ, "Drops to 25 degrees", "B", "Turning one arm closer decreases the opening", ""},
 		{"dec_intro_04_vs_004", "arith.dec.intro", "Write 4/10 as a decimal.", "0.4", "0.04", "0.04 has 4 hundredths, not 4 tenths", ""},
@@ -221,5 +223,68 @@ func TestGrade4FeedbackCoverageGeometryAndDecimals(t *testing.T) {
 		{"dec_nl_starts_at_whole", "arith.dec.intro", "A number line from 2 to 3 is split into 10 equal tenths. Which decimal sits at tick 4 past 2?", "2.4", "0.4", "This number line starts at 2, not 0", ""},
 		{"dec_nl_keep_whole", "arith.dec.intro", "Write 2 37/100 as a decimal.", "2.37", "0.37", "Keep the whole number 2 before the decimal point", ""},
 		{"dec_nl_less_than_1", "arith.dec.intro", "Write 37/100 as a decimal.", "0.37", "1.37", "This fraction is less than 1 whole", ""},
+	})
+}
+
+func runG4FormCases(t *testing.T, eng *engine.Engine, cases []g4CovCase) {
+	t.Helper()
+	for _, tc := range cases {
+		res := eng.GradeAnswerForQuestion(tc.cid, tc.q, tc.exp, tc.ans)
+		if res.Correct {
+			t.Fatalf("%s: expected form rejection for %q (exp %q) to grade incorrect", tc.name, tc.ans, tc.exp)
+		}
+		if !strings.Contains(res.Feedback, tc.want) {
+			t.Fatalf("%s: feedback %q missing expected phrase %q", tc.name, res.Feedback, tc.want)
+		}
+		assertNoInferredIntent(t, tc.name, res.Feedback)
+	}
+}
+
+// TestGrade4FormFeedbackCoverageMixedAndData exercises the form-grading
+// Feedback: branches in grade4GradeAnswer for division remainders, mixed
+// number operations and line plots independently of grade4Diagnose cues.
+func TestGrade4FormFeedbackCoverageMixedAndData(t *testing.T) {
+	eng, _ := newGrade4TestEngine(t, true)
+	qMixAdd := `Compute \(2 \frac{1}{5} + 1 \frac{2}{5}\).`
+	qMixSub := `Compute \(3 \frac{1}{5} - 2 \frac{3}{5}\).`
+	qPlotLen := "Line plot of ribbon lengths in inches (1 1/2, 1 3/4, 1 3/4): what is the combined length of the two longest ribbons?"
+	runG4FormCases(t, eng, []g4CovCase{
+		{"form_div_wrong_int", "arith.div.long", "Divide 512 by 6.", "85 R 2", "80", "Write both the quotient and the remainder using the letter R.", ""},
+		{"form_div_bad_sep", "arith.div.long", "Divide 512 by 6.", "85 R 2", "85 rem 2", "Write the quotient, the letter R and the remainder.", ""},
+		{"form_mix_zero_num_wrong", "frac.mixed.add", qMixAdd, "3 3/5", "2 0/5", "Check the whole number and fraction parts.", ""},
+		{"form_mix_zero_whole_wrong", "frac.mixed.add", qMixAdd, "3 3/5", "0 2/5", "Check the whole number and fraction parts.", ""},
+		{"form_mix_multi_whole_trade", "frac.mixed.add", `Compute \(2 \frac{3}{5} + 1 \frac{3}{5}\).`, "4 1/5", "2 11/5", "11/5 is at least 2 wholes", ""},
+		{"form_mix_int_equiv_frac", "frac.mixed.add", `Compute \(2 \frac{2}{5} + 1 \frac{3}{5}\).`, "4", "20/5", "That equals 4, yet write it as the whole number 4.", ""},
+		{"form_mix_int_wrong_frac", "frac.mixed.add", `Compute \(2 \frac{2}{5} + 1 \frac{3}{5}\).`, "4", "19/5", "Check the whole number and fraction parts.", ""},
+		{"form_mix_proper_wrong_frac", "frac.mixed.sub", qMixSub, "3/5", "2/5", "Check the numerator and denominator.", ""},
+		{"form_mix_proper_decimal", "frac.mixed.sub", qMixSub, "3/5", "0.6", "Write your answer as a proper fraction, not a decimal.", ""},
+		{"form_mix_proper_nonfrac", "frac.mixed.sub", qMixSub, "3/5", "2", "Check the whole number and fraction parts.", ""},
+		{"form_mix_mixed_nonmatch", "frac.mixed.add", qMixAdd, "3 3/5", "3", "Check the whole number and fraction parts.", ""},
+		{"form_plot_unparseable", "stat.data.line_plot", "Make a line plot (by 1/4): 1/4, 1/2, 1/2", "1/4:1, 1/2:2", "not a plot", "Place X-marks on the line plot for every measurement in the list.", ""},
+		{"form_plot_unregrouped_wrong", "stat.data.line_plot", qPlotLen, "3 1/2", "2 5/2", "Check the whole number and fraction parts.", ""},
+		{"form_plot_mixed_wrong", "stat.data.line_plot", qPlotLen, "3 1/2", "2 1/2", "Check the whole number and fraction parts.", ""},
+	})
+}
+
+// TestGrade4FormFeedbackCoverageFractionsAndDecimals exercises the remaining
+// form-grading Feedback: branches in grade4GradeAnswer for like-denominator
+// fractions, mixed conversions, decimals, expanded form and number lines.
+func TestGrade4FormFeedbackCoverageFractionsAndDecimals(t *testing.T) {
+	eng, _ := newGrade4TestEngine(t, true)
+	runG4FormCases(t, eng, []g4CovCase{
+		{"form_frac_unregrouped_match", "frac.add.same", `Add \(\frac{3}{4} + \frac{2}{4}\).`, "5/4", "0 5/4", "Write the result cleanly as a whole number, simple fraction or proper mixed number.", ""},
+		{"form_frac_unregrouped_wrong", "frac.add.same", `Add \(\frac{3}{4} + \frac{2}{4}\).`, "5/4", "1 5/4", "Check the numerator and denominator.", ""},
+		{"form_frac_mixed_wrong", "frac.add.same", `Add \(\frac{3}{4} + \frac{2}{4}\).`, "5/4", "2 1/4", "Check the numerator and denominator.", ""},
+		{"form_conv_mixed_wrong", "frac.mixed.convert", `Convert \(\frac{8}{7}\) to a mixed number.`, "1 1/7", "2 1/7", "Check the whole number and leftover fraction parts.", ""},
+		{"form_conv_mixed_wrong_imp", "frac.mixed.convert", `Convert \(\frac{8}{7}\) to a mixed number.`, "1 1/7", "9/7", "Divide the top by the bottom to write the whole number and the leftover fraction.", ""},
+		{"form_conv_imp_wrong_frac", "frac.mixed.convert", `Convert \(2 \frac{3}{4}\) to an improper fraction.`, "11/4", "9/4", "Multiply the whole number by the denominator and add the numerator.", ""},
+		{"form_conv_imp_nonfrac", "frac.mixed.convert", `Convert \(2 \frac{3}{4}\) to an improper fraction.`, "11/4", "not a fraction", "Multiply the whole number by the denominator and add the numerator.", ""},
+		{"form_dec_mixed_nonmatch", "arith.dec.intro", "Write 2.6 as a mixed number.", "2 6/10", "2.5", "Keep the whole number and write the tenths or hundredths as a fraction.", ""},
+		{"form_dec_frac_nonmatch", "arith.dec.intro", "Write 0.6 as a fraction.", "6/10", "0.5", "Write the decimal as a fraction over 10 or 100.", ""},
+		{"form_dec_expr_rejected", "arith.dec.intro", "Write 2 3/10 as a decimal.", "2.3", "2 + 0.3", "Write one single decimal number.", ""},
+		{"form_dec_nonnum_rejected", "arith.dec.intro", "Write 2 3/10 as a decimal.", "2.3", "two point three", "Write your answer as a decimal number.", ""},
+		{"form_dec_add_unregrouped", "arith.dec.add", "Add 4/10 + 75/100.", "115/100", "0 115/100", "Write the sum as a clean fraction over 100 or a proper mixed number.", ""},
+		{"form_exp_skip_zero", "arith.place.expanded", "Write the nonzero place values of 4,305.", "4000,300,5", "4000, 300, 0, 5", "Skip zero digits when writing nonzero place values.", ""},
+		{"form_nl_nonfrac_wrong", "frac.basics.number_line", "A number line from 0 to 1 is split into 4 equal jumps. A point sits 3 jumps to the right of 0. What fraction is at the point?", "3/4", "0.5", "Write the point's location as a fraction (like 3/4).", ""},
 	})
 }

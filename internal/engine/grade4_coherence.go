@@ -1785,11 +1785,16 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 					return fmt.Sprintf("Check what each digit stands for in %d: the zero holds a place, so the leading digit %d stands for %d %s (%d).", a, th, th, unit, th*1000)
 				}
 				h := a / 100
-				unit := "hundreds"
+				o := a % 10
+				hUnit := "hundreds"
 				if h == 1 {
-					unit = "hundred"
+					hUnit = "hundred"
 				}
-				return fmt.Sprintf("Check what each digit stands for in %d: the 0 holds the tens place, so the %d still stands for %d %s (%d).", a, h, h, unit, h*100)
+				oUnit := "ones"
+				if o == 1 {
+					oUnit = "one"
+				}
+				return fmt.Sprintf("Check what each digit stands for in %d: the left %d means %d %s (%d), the 0 holds the tens place and the right %d means %d %s.", a, h, h, hUnit, h*100, o, o, oUnit)
 			}
 			// Check dropped carry into a 0 column (e.g., 308 x 6 -> 1,808 where 8 x 6 = 48 trades 4 tens into the 0 tens place).
 			if a < 1000 && (a/10)%10 == 0 && (a%10)*b >= 10 {
@@ -2349,7 +2354,7 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 		}
 		return g4DiagnoseMultiDigitSub(a, b, sub)
 
-	case "arith.round.thousands":
+	case "arith.round.hundreds", "arith.round.thousands":
 		return g4DiagnoseRoundAnyPlace(question, expected, trimmedAns)
 
 	case "arith.place.hundreds", "arith.place.thousands", "arith.place.millions":
@@ -3704,7 +3709,23 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 	if g4ChoiceBlockRe.MatchString(question) {
 		return ""
 	}
-	return grader.Diagnose(gradingType, expected, answer)
+	return g4DiagnoseFallback(gradingType, expected, answer)
+}
+
+// g4DiagnoseFallback delegates to grader.Diagnose for Grade 4 fallback
+// concepts while replacing generic causal "off by one" attribution with
+// strictly observable Grade 4 guidance. Standard mode (MATHUA_GRADE4=0)
+// calls grader.Diagnose directly and stays unchanged.
+func g4DiagnoseFallback(gradingType grader.GradingType, expected, answer string) string {
+	raw := grader.Diagnose(gradingType, expected, answer)
+	if raw == "" {
+		return ""
+	}
+	low := strings.ToLower(raw)
+	if strings.Contains(low, "off by one") || strings.Contains(low, "exactly one away") {
+		return "This answer is 1 away from the correct value. Recheck each step of your calculation."
+	}
+	return raw
 }
 
 // g4DiagnoseMultiDigitSub pinpoints the rightmost mismatched column in a
@@ -3781,7 +3802,7 @@ func g4DiagnoseMultiDigitSub(a, b, sub int) string {
 }
 
 // g4DiagnoseRoundAnyPlace diagnoses rounding misses across nearest 10, 100,
-// 1,000, 10,000 and 100,000 for arith.round.thousands KP 1 and KP 2.
+// 1,000, 10,000 and 100,000 for arith.round.hundreds and arith.round.thousands.
 func g4DiagnoseRoundAnyPlace(question, expected, trimmedAns string) string {
 	subStr := strings.ReplaceAll(trimmedAns, ",", "")
 	expStr := strings.ReplaceAll(strings.TrimSpace(expected), ",", "")
