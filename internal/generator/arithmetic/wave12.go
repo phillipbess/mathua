@@ -61,9 +61,9 @@ func (g *w12Gen) Generate(ctx generator.GeneratorContext) generator.Problem {
 		return w12AddThree(kp)
 	case "add_four":
 		if ctx.Grade4 && ctx.KPOrdinal == 0 {
-			return w12AddFour(0, true)
+			return w12AddFour(0, true, ctx.Difficulty)
 		}
-		return w12AddFour(kp, ctx.Grade4)
+		return w12AddFour(kp, ctx.Grade4, ctx.Difficulty)
 	case "add_regroup":
 		return w12AddRegroup(kp)
 	case "sub_four":
@@ -163,7 +163,54 @@ func w12AddThree(kp int) generator.Problem {
 		strconv.Itoa(sum), fmt.Sprintf("%d + %d = %d, then %d + %d = %d.", a, b, a+b, a+b, c, sum), f)
 }
 
-func w12AddFour(kp int, g4 bool) generator.Problem {
+func drawG4AddFourPair(diff float64, isWorked func(int, int) bool) (int, int) {
+	countTrades := func(x, y int) int {
+		c1 := (x%10 + y%10) / 10
+		c2 := ((x/10)%10 + (y/10)%10 + c1) / 10
+		c3 := ((x/100)%10 + (y/100)%10 + c2) / 10
+		return c1 + c2 + c3
+	}
+	switch {
+	case diff < 0.35:
+		// Easy: 0 column trades, sum strictly < 10,000.
+		for {
+			ka := w12R(1, 7)
+			kb := w12R(1, 9-ka)
+			ha := w12R(0, 8)
+			hb := w12R(0, 9-ha)
+			ta := w12R(0, 8)
+			tb := w12R(0, 9-ta)
+			oa := w12R(1, 8)
+			ob := w12R(1, 9-oa)
+			a := ka*1000 + ha*100 + ta*10 + oa
+			b := kb*1000 + hb*100 + tb*10 + ob
+			if !isWorked(a, b) && a+b < 10000 && countTrades(a, b) == 0 {
+				return a, b
+			}
+		}
+	case diff < 0.7:
+		// Medium: 1 or 2 column trades, sum strictly < 10,000.
+		for {
+			a, b := w12R(1150, 6899), w12R(1150, 6899)
+			tr := countTrades(a, b)
+			if !isWorked(a, b) && a+b < 10000 && (tr == 1 || tr == 2) {
+				return a, b
+			}
+		}
+	default:
+		// Hard: 2 or 3 column trades, ~50% crossing into ten-thousands (>= 10,000).
+		wantCross := rand.Intn(2) == 0
+		for {
+			a, b := w12R(2150, 8899), w12R(2150, 8899)
+			tr := countTrades(a, b)
+			if !isWorked(a, b) && tr >= 2 && (a+b >= 10000) == wantCross {
+				return a, b
+			}
+		}
+	}
+}
+
+func w12AddFour(kp int, g4 bool, diff float64) generator.Problem {
 	var a, b int
 	if g4 {
 		isWorked := func(x, y int) bool {
@@ -179,16 +226,7 @@ func w12AddFour(kp int, g4 bool) generator.Problem {
 		}
 		switch mode {
 		case 1:
-			for {
-				if rand.Intn(2) == 0 {
-					a, b = w12R(1000, 8999), w12R(100, 999)
-				} else {
-					a, b = w12R(1150, 8899), w12R(1150, 8899)
-				}
-				if !isWorked(a, b) {
-					break
-				}
-			}
+			a, b = drawG4AddFourPair(diff, isWorked)
 		case 2:
 			for {
 				a, b = w12R(1150, 4899), w12R(1150, 4899)

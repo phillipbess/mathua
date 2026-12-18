@@ -3,6 +3,7 @@ package fractions
 import (
 	"fmt"
 	"math/rand"
+	"strconv"
 	"strings"
 
 	"github.com/chuma-beep/mathua/internal/generator"
@@ -66,95 +67,76 @@ func countFracVerdicts(lead string, pool []fracVerdict) generator.Problem {
 }
 
 func benchmarkProblem(g4 bool) generator.Problem {
+	if g4 {
+		// Grade 4 (4.NF.2): Focused single-fraction benchmark judgment against 1/2
+		// across denominators 3..20 (excluding worked examples 3/8, 5/8, 4/7, 4/8 and 5/9).
+		type g4BenchFrac struct {
+			num, den int
+		}
+		isWorkedBench := func(n, d int) bool {
+			return (d == 8 && (n == 3 || n == 4 || n == 5)) ||
+				(d == 7 && n == 4) ||
+				(d == 9 && n == 5)
+		}
+		var lessPool, equalPool, greaterPool []g4BenchFrac
+		for d := 3; d <= 20; d++ {
+			for n := 1; n < d; n++ {
+				if isWorkedBench(n, d) {
+					continue
+				}
+				switch {
+				case 2*n < d:
+					lessPool = append(lessPool, g4BenchFrac{n, d})
+				case 2*n == d:
+					equalPool = append(equalPool, g4BenchFrac{n, d})
+				default:
+					greaterPool = append(greaterPool, g4BenchFrac{n, d})
+				}
+			}
+		}
+		const (
+			optLess    = "Less than 1/2 (<)"
+			optEqual   = "Equal to 1/2 (=)"
+			optGreater = "Greater than 1/2 (>)"
+		)
+		var f g4BenchFrac
+		var correct, d1, d2, expl string
+		switch rand.Intn(3) {
+		case 0:
+			f = lessPool[rand.Intn(len(lessPool))]
+			correct, d1, d2 = optLess, optEqual, optGreater
+			expl = fmt.Sprintf("Double the numerator of %d/%d: 2 x %d = %d, which is less than %d, so %d/%d is less than 1/2.",
+				f.num, f.den, f.num, 2*f.num, f.den, f.num, f.den)
+		case 1:
+			f = equalPool[rand.Intn(len(equalPool))]
+			correct, d1, d2 = optEqual, optLess, optGreater
+			expl = fmt.Sprintf("Double the numerator of %d/%d: 2 x %d = %d, which equals %d, so %d/%d is equal to 1/2 (an exact half).",
+				f.num, f.den, f.num, 2*f.num, f.den, f.num, f.den)
+		default:
+			f = greaterPool[rand.Intn(len(greaterPool))]
+			correct, d1, d2 = optGreater, optLess, optEqual
+			expl = fmt.Sprintf("Double the numerator of %d/%d: 2 x %d = %d, which is greater than %d, so %d/%d is greater than 1/2.",
+				f.num, f.den, f.num, 2*f.num, f.den, f.num, f.den)
+		}
+		stems := []string{
+			fmt.Sprintf("Compare \\(\\frac{%d}{%d}\\) to \\(\\frac{1}{2}\\).", f.num, f.den),
+			fmt.Sprintf("Is \\(\\frac{%d}{%d}\\) less than \\(\\frac{1}{2}\\), equal to \\(\\frac{1}{2}\\) or greater than \\(\\frac{1}{2}\\)?", f.num, f.den),
+			fmt.Sprintf("On a 0-to-1 number line, how does \\(\\frac{%d}{%d}\\) compare to \\(\\frac{1}{2}\\)?", f.num, f.den),
+		}
+		p := generator.MultipleChoice(stems[rand.Intn(len(stems))], correct, d1, d2)
+		p.Explanation = expl
+		p.Facts = map[string]string{
+			"num": strconv.Itoa(f.num),
+			"den": strconv.Itoa(f.den),
+		}
+		p.KPOrdinal = 1
+		return p
+	}
 	lead := "How many of these fractions are less than 1/2?"
 	less := true
 	if rand.Intn(2) == 1 {
 		lead = "How many of these fractions are greater than 1/2?"
 		less = false
-	}
-	if g4 {
-		lowG4 := []fracVerdict{
-			{label: "1/3", note: "1/3: 2 × 1 = 2 < 3, so less than 1/2."},
-			{label: "2/5", note: "2/5: 2 × 2 = 4 < 5, so less than 1/2."},
-			{label: "3/7", note: "3/7: 2 × 3 = 6 < 7, so less than 1/2."},
-			{label: "4/9", note: "4/9: 2 × 4 = 8 < 9, so less than 1/2."},
-			{label: "3/8", note: "3/8: 2 × 3 = 6 < 8, so less than 1/2."},
-			{label: "2/7", note: "2/7: 2 × 2 = 4 < 7, so less than 1/2."},
-			{label: "4/10", note: "4/10: 2 × 4 = 8 < 10, so less than 1/2."},
-			{label: "5/11", note: "5/11: 2 × 5 = 10 < 11, so less than 1/2."},
-		}
-		highG4 := []fracVerdict{
-			{label: "2/3", note: "2/3: 2 × 2 = 4 > 3, so greater than 1/2."},
-			{label: "3/5", note: "3/5: 2 × 3 = 6 > 5, so greater than 1/2."},
-			{label: "4/7", note: "4/7: 2 × 4 = 8 > 7, so greater than 1/2."},
-			{label: "5/9", note: "5/9: 2 × 5 = 10 > 9, so greater than 1/2."},
-			{label: "5/8", note: "5/8: 2 × 5 = 10 > 8, so greater than 1/2."},
-			{label: "5/7", note: "5/7: 2 × 5 = 10 > 7, so greater than 1/2."},
-			{label: "6/10", note: "6/10: 2 × 6 = 12 > 10, so greater than 1/2."},
-			{label: "6/11", note: "6/11: 2 × 6 = 12 > 11, so greater than 1/2."},
-		}
-		exactHalves := []fracVerdict{
-			{label: "2/4", note: "2/4: 2 × 2 = 4, so equal to 1/2 (neither less nor greater)."},
-			{label: "3/6", note: "3/6: 2 × 3 = 6, so equal to 1/2 (neither less nor greater)."},
-			{label: "4/8", note: "4/8: 2 × 4 = 8, so equal to 1/2 (neither less nor greater)."},
-			{label: "5/10", note: "5/10: 2 × 5 = 10, so equal to 1/2 (neither less nor greater)."},
-		}
-		pool := make([]fracVerdict, 0, 20)
-		if less {
-			for _, v := range lowG4 {
-				v.yes = true
-				pool = append(pool, v)
-			}
-			for _, v := range highG4 {
-				v.yes = false
-				pool = append(pool, v)
-			}
-		} else {
-			for _, v := range highG4 {
-				v.yes = true
-				pool = append(pool, v)
-			}
-			for _, v := range lowG4 {
-				v.yes = false
-				pool = append(pool, v)
-			}
-		}
-		for _, v := range exactHalves {
-			v.yes = false
-			pool = append(pool, v)
-		}
-		// Draw 6 fractions with uniform target count in 1..5 (avoids the upstream
-		// digit-substring filter that skewed Grade 4 benchmark answers to 42% "6" and 25% "0").
-		const g4Draw = 6
-		var yes, no []fracVerdict
-		for _, v := range pool {
-			if v.yes {
-				yes = append(yes, v)
-			} else {
-				no = append(no, v)
-			}
-		}
-		count := 1 + rand.Intn(g4Draw-1) // 1..5 uniformly (20% each)
-		rand.Shuffle(len(yes), func(i, j int) { yes[i], yes[j] = yes[j], yes[i] })
-		rand.Shuffle(len(no), func(i, j int) { no[i], no[j] = no[j], no[i] })
-		chosen := append(append([]fracVerdict{}, yes[:count]...), no[:g4Draw-count]...)
-		rand.Shuffle(len(chosen), func(i, j int) { chosen[i], chosen[j] = chosen[j], chosen[i] })
-		parts := make([]string, len(chosen))
-		notes := make([]string, len(chosen))
-		for i, v := range chosen {
-			parts[i] = fmt.Sprintf("(%c) %s", 'a'+i, v.label)
-			verdict := "false"
-			if v.yes {
-				verdict = "true"
-			}
-			notes[i] = fmt.Sprintf("%s: %s. %s", v.label, verdict, v.note)
-		}
-		return generator.Problem{
-			Question:    fmt.Sprintf("%s\n%s\n(enter a number)", lead, strings.Join(parts, "\n")),
-			Answer:      fmt.Sprint(count),
-			Explanation: fmt.Sprintf("Exactly %d of the %d comparisons are correct.\n%s", count, g4Draw, strings.Join(notes, "\n")),
-			Facts:       map[string]string{"count": fmt.Sprint(count)},
-		}
 	}
 	low := []fracVerdict{
 		{label: "1/3", note: "1/3 is about 0.33, below 0.5."},

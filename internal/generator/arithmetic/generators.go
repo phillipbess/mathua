@@ -660,6 +660,45 @@ func g4MultDoubleExplanation(a, b int) string {
 		a, tens, ones, b, tens, b, tensProd, ones, b, onesProd, tensProd, onesProd, total)
 }
 
+func drawGrade4MultDoubleFactors(diff float64) (int, int) {
+	switch {
+	case diff < 0.35:
+		// Easy: no ones-to-tens trade (or clean multiples of 10), smaller factors.
+		for {
+			tens := 1 + rand.Intn(4) // 10..40
+			ones := rand.Intn(5)     // 0..4
+			b := 2 + rand.Intn(3)    // 2..4
+			a := tens*10 + ones
+			if ones*b < 10 && !(a == 23 && b == 6) {
+				return a, b
+			}
+		}
+	case diff < 0.7:
+		// Medium: moderate factors with a single ones-to-tens trade (plus ~12% multiples of 10).
+		if rand.Intn(8) == 0 {
+			tens := 2 + rand.Intn(7) // 20..80
+			b := 3 + rand.Intn(5)    // 3..7
+			return tens * 10, b
+		}
+		for {
+			a := 14 + rand.Intn(46) // 14..59
+			b := 3 + rand.Intn(5)   // 3..7
+			if a%10 != 0 && (a%10)*b >= 10 && !(a == 23 && b == 6) {
+				return a, b
+			}
+		}
+	default:
+		// Hard: larger two-digit factors (46..98) x (6..9) requiring carries.
+		for {
+			a := 46 + rand.Intn(53) // 46..98
+			b := 6 + rand.Intn(4)   // 6..9
+			if a%10 != 0 && (a%10)*b >= 10 {
+				return a, b
+			}
+		}
+	}
+}
+
 func (g *multGen) Generate(ctx generator.GeneratorContext) generator.Problem {
 	if g.minA == 10 && lanternPlacement(ctx) {
 		// Sample the opening two-digit skill without using a basic fact,
@@ -679,13 +718,15 @@ func (g *multGen) Generate(ctx generator.GeneratorContext) generator.Problem {
 	if ctx.Grade4 && g.minA == 100 && g.maxA == 999 {
 		return grade4MultTripleProblem(ctx.KPOrdinal)
 	}
+	if ctx.Grade4 && g.minA == 10 && g.maxA == 99 {
+		a, b := drawGrade4MultDoubleFactors(ctx.Difficulty)
+		p := MultiplicationProblem(a, b)
+		p.Explanation = g4MultDoubleExplanation(a, b)
+		return p
+	}
 	a := rand.Intn(g.maxA-g.minA+1) + g.minA
 	b := rand.Intn(g.maxB-g.minB+1) + g.minB
-	p := MultiplicationProblem(a, b)
-	if ctx.Grade4 && g.minA == 10 && g.maxA == 99 {
-		p.Explanation = g4MultDoubleExplanation(a, b)
-	}
-	return p
+	return MultiplicationProblem(a, b)
 }
 
 func g4FormatIntComma(n int) string {

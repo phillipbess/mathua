@@ -21,7 +21,8 @@ func TestGrade4Batch5GeneratorsAndKPIsolation(t *testing.T) {
 	reg.SetSolutions(loader)
 	reg.SetGrade4(true)
 
-	// 1. arith.factor.even_odd: KP 1 even count, KP 2 sum Even/Odd prediction, KP 3 product Even/Odd prediction, zero "parity" jargon.
+	// 1. arith.factor.even_odd: KP 1 single-number Even/Odd, KP 2 sum Even/Odd prediction, KP 3 product Even/Odd prediction, zero "parity" jargon.
+	sawSingleEven, sawSingleOdd := false, false
 	sawSumEven, sawSumOdd, sawSumOddOdd := false, false, false
 	sawProdEven, sawProdOdd, sawProdOddOdd := false, false, false
 	for i := 0; i < 80; i++ {
@@ -29,8 +30,16 @@ func TestGrade4Batch5GeneratorsAndKPIsolation(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if !strings.Contains(p1.Question, "How many of these numbers are even") {
-			t.Fatalf("even_odd KP 1 unexpected prompt: %q", p1.Question)
+		opts1 := generator.ChoiceOptions(p1.Question)
+		if !strings.HasPrefix(p1.Question, "Is ") || !strings.Contains(p1.Question, "even or odd?") || len(opts1) != 2 {
+			t.Fatalf("even_odd KP 1 expected single-number 2-choice Even/Odd prompt: %q", p1.Question)
+		}
+		if p1.Answer == "Even" {
+			sawSingleEven = true
+		} else if p1.Answer == "Odd" {
+			sawSingleOdd = true
+		} else {
+			t.Fatalf("even_odd KP 1 unexpected answer %q", p1.Answer)
 		}
 		if strings.Contains(strings.ToLower(p1.Question+" "+p1.Explanation), "parity") {
 			t.Fatalf("even_odd KP 1 leaked parity jargon: %q | %q", p1.Question, p1.Explanation)
@@ -83,9 +92,9 @@ func TestGrade4Batch5GeneratorsAndKPIsolation(t *testing.T) {
 			t.Fatalf("even_odd KP 3 unexpected answer %q", p3.Answer)
 		}
 	}
-	if !sawSumEven || !sawSumOdd || !sawSumOddOdd || !sawProdEven || !sawProdOdd || !sawProdOddOdd {
-		t.Fatalf("even_odd must cover both outcomes and contrasting odd+odd (Even) vs odd*odd (Odd): sum=%v/%v/%v prod=%v/%v/%v",
-			sawSumEven, sawSumOdd, sawSumOddOdd, sawProdEven, sawProdOdd, sawProdOddOdd)
+	if !sawSingleEven || !sawSingleOdd || !sawSumEven || !sawSumOdd || !sawSumOddOdd || !sawProdEven || !sawProdOdd || !sawProdOddOdd {
+		t.Fatalf("even_odd must cover both outcomes and contrasting odd+odd (Even) vs odd*odd (Odd): single=%v/%v sum=%v/%v/%v prod=%v/%v/%v",
+			sawSingleEven, sawSingleOdd, sawSumEven, sawSumOdd, sawSumOddOdd, sawProdEven, sawProdOdd, sawProdOddOdd)
 	}
 
 	// 2. arith.factor.find: KP 1 lists factors (no 24/18 worked echo, no Go slice brackets), KP 2 MC checks factor pairs.
@@ -141,34 +150,41 @@ func TestGrade4Batch5GeneratorsAndKPIsolation(t *testing.T) {
 		t.Fatalf("factor.multiple KP 2 expected 5 unique MC stems, got %d err=%v", len(multBatch), err)
 	}
 
-	// 4. arith.factor.prime: KP 1 counts primes with odd composites, KP 2 tests 1/2/odd-composites MC.
+	// 4. arith.factor.prime: KP 1 single-number Prime/Composite with odd composites, KP 2 tests 1/2/odd-composites MC.
+	sawPrimeKP1, sawCompKP1 := false, false
 	for i := 0; i < 60; i++ {
 		p1, err := reg.GenerateContext("arith.factor.prime", generator.GeneratorContext{Seed: int64(5500 + i), KPOrdinal: 1})
 		if err != nil {
 			t.Fatal(err)
 		}
-		if !strings.Contains(p1.Question, "How many of these numbers are prime:") {
-			t.Fatalf("factor.prime KP 1 unexpected prompt: %q", p1.Question)
+		if !strings.HasPrefix(p1.Question, "Is ") || !strings.Contains(p1.Question, "prime or composite?") || len(generator.ChoiceOptions(p1.Question)) != 2 {
+			t.Fatalf("factor.prime KP 1 expected single-number Prime/Composite prompt: %q", p1.Question)
 		}
-		ans, err := strconv.Atoi(p1.Answer)
-		if err != nil || ans < 1 || ans > 3 {
-			t.Fatalf("factor.prime KP 1 unexpected count %q for %q", p1.Answer, p1.Question)
+		if p1.Answer == "Prime" {
+			sawPrimeKP1 = true
+		} else if p1.Answer == "Composite" {
+			sawCompKP1 = true
+		} else {
+			t.Fatalf("factor.prime KP 1 unexpected answer %q for %q", p1.Answer, p1.Question)
 		}
+	}
+	if !sawPrimeKP1 || !sawCompKP1 {
+		t.Fatalf("factor.prime KP 1 must sample both Prime and Composite: %v/%v", sawPrimeKP1, sawCompKP1)
 	}
 	primeBatch, err := reg.BatchGenerateContext("arith.factor.prime", 6, generator.GeneratorContext{Seed: 5590, KPOrdinal: 2})
 	if err != nil || len(primeBatch) != 6 {
 		t.Fatalf("factor.prime KP 2 expected 6 unique MC stems, got %d err=%v", len(primeBatch), err)
 	}
 
-	// 5. arith.factor.composite: KP 1 defeats upstream size shortcut AND 2/3/5-only shortcut (77 or 91 must appear).
+	// 5. arith.factor.composite: KP 1 single-number Composite/Prime defeats upstream size shortcut AND 2/3/5-only shortcut (77 or 91 must appear).
 	sawSmallPrime, sawLargeComp, sawPastFive := false, false, false
-	for i := 0; i < 80; i++ {
+	for i := 0; i < 120; i++ {
 		p1, err := reg.GenerateContext("arith.factor.composite", generator.GeneratorContext{Seed: int64(5600 + i), KPOrdinal: 1})
 		if err != nil {
 			t.Fatal(err)
 		}
-		if !strings.Contains(p1.Question, "How many of these numbers are composite:") {
-			t.Fatalf("factor.composite KP 1 unexpected prompt: %q", p1.Question)
+		if !strings.HasPrefix(p1.Question, "Is ") || !strings.Contains(p1.Question, "composite or prime?") || len(generator.ChoiceOptions(p1.Question)) != 2 {
+			t.Fatalf("factor.composite KP 1 expected single-number Composite/Prime prompt: %q", p1.Question)
 		}
 		if strings.Contains(p1.Explanation, "17 has only") || strings.Contains(p1.Explanation, "19 has only") || strings.Contains(p1.Explanation, "23 has only") {
 			sawSmallPrime = true
@@ -188,14 +204,14 @@ func TestGrade4Batch5GeneratorsAndKPIsolation(t *testing.T) {
 		t.Fatalf("factor.composite KP 2 expected 6 unique MC stems, got %d err=%v", len(compBatch), err)
 	}
 
-	// 6. arith.factor.divisibility: KP 1 (2/5/10), KP 2 (unique missing digit for 9), KP 3 (by 6).
+	// 6. arith.factor.divisibility: KP 1 (single-number 2/5/10 Yes/No), KP 2 (unique missing digit for 9), KP 3 (single-number by 6 Yes/No).
 	for i := 0; i < 60; i++ {
 		p1, err := reg.GenerateContext("arith.factor.divisibility", generator.GeneratorContext{Seed: int64(5700 + i), KPOrdinal: 1})
 		if err != nil {
 			t.Fatal(err)
 		}
-		if !strings.Contains(p1.Question, "divisible by 2:") && !strings.Contains(p1.Question, "divisible by 5:") && !strings.Contains(p1.Question, "divisible by 10:") {
-			t.Fatalf("divisibility KP 1 leaked non-2/5/10 divisor: %q", p1.Question)
+		if (!strings.Contains(p1.Question, "divisible by 2?") && !strings.Contains(p1.Question, "divisible by 5?") && !strings.Contains(p1.Question, "divisible by 10?")) || len(generator.ChoiceOptions(p1.Question)) != 2 {
+			t.Fatalf("divisibility KP 1 expected single-number 2/5/10 Yes/No prompt: %q", p1.Question)
 		}
 
 		p2, err := reg.GenerateContext("arith.factor.divisibility", generator.GeneratorContext{Seed: int64(5760 + i), KPOrdinal: 2})
@@ -211,8 +227,8 @@ func TestGrade4Batch5GeneratorsAndKPIsolation(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if !strings.Contains(p3.Question, "divisible by 6:") {
-			t.Fatalf("divisibility KP 3 expected by-6 prompt: %q", p3.Question)
+		if !strings.Contains(p3.Question, "divisible by 6?") || len(generator.ChoiceOptions(p3.Question)) != 2 {
+			t.Fatalf("divisibility KP 3 expected single-number by-6 Yes/No prompt: %q", p3.Question)
 		}
 	}
 

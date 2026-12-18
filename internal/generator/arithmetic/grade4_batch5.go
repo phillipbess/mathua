@@ -26,8 +26,9 @@ func makeG4ArithChoice(kp int, item g4ArithChoice) generator.Problem {
 }
 
 // grade4EvenOddProblem serves Grade 4 even/odd reasoning split strictly by KP:
-// KP 1 counts even numbers by ones digit, KP 2 predicts sum even/odd without
-// adding tens, KP 3 predicts product even/odd and KP 0 (Review/Quiz) mixes all.
+// KP 1 tests single-number even/odd identification by ones digit (excluding
+// worked 78 and 79), KP 2 predicts sum even/odd without adding tens, KP 3
+// predicts product even/odd and KP 0 (Review/Quiz) mixes all.
 func grade4EvenOddProblem(kp int) generator.Problem {
 	mode := kp
 	if mode < 1 || mode > 3 {
@@ -35,35 +36,38 @@ func grade4EvenOddProblem(kp int) generator.Problem {
 	}
 	switch mode {
 	case 1:
-		used := map[int]bool{}
-		nums := make([]int, 4)
-		evens := []string{}
-		count := 0
-		for i := range nums {
-			var v int
-			for {
-				v = 12 + rand.Intn(87) // 12..98
-				if !used[v] {
-					used[v] = true
-					break
+		// Focused single-number even/odd check (50/50 balanced across 12..98,
+		// excluding lesson worked examples 78 and 79) so one slip pinpoints the
+		// exact ones-digit rule without count-the-list noise.
+		wantEven := rand.Intn(2) == 0
+		var v int
+		for {
+			v = 12 + rand.Intn(87) // 12..98
+			if wantEven && v%2 != 0 {
+				if v == 98 {
+					v--
+				} else {
+					v++
+				}
+			} else if !wantEven && v%2 == 0 {
+				if v == 98 {
+					v--
+				} else {
+					v++
 				}
 			}
-			nums[i] = v
-			if v%2 == 0 {
-				count++
-				evens = append(evens, strconv.Itoa(v))
+			if v != 78 && v != 79 {
+				break
 			}
 		}
-		summary := "None of the four numbers end in 0, 2, 4, 6 or 8, so 0 are even."
-		if count == 1 {
-			summary = fmt.Sprintf("Only %s ends in 0, 2, 4, 6 or 8, so 1 of the four is even.", evens[0])
-		} else if count > 1 {
-			summary = fmt.Sprintf("The numbers ending in 0, 2, 4, 6 or 8 are %s, so %d of the four are even.", strings.Join(evens, ", "), count)
+		ans, other, word := "Odd", "Even", "odd (1, 3, 5, 7 or 9)"
+		if v%2 == 0 {
+			ans, other, word = "Even", "Odd", "even (0, 2, 4, 6 or 8)"
 		}
-		return arithProb(kp,
-			fmt.Sprintf("How many of these numbers are even: %d, %d, %d and %d? (enter a number)", nums[0], nums[1], nums[2], nums[3]),
-			strconv.Itoa(count),
-			"Tens always split into pairs, so check only the ones digit. "+summary)
+		p := generator.MultipleChoice(fmt.Sprintf("Is %d even or odd?", v), ans, other)
+		p.Explanation = fmt.Sprintf("Tens always split into pairs, so check only the ones digit: %d ends in %d, which is %s.", v, v%10, word)
+		p.KPOrdinal = kp
+		return p
 	case 2:
 		// Balanced 50/50 Even/Odd 2-choice predictions (25% odd+odd, 25% even+even,
 		// 50% even+odd) with full reasoning in Explanation so neither choice-only
@@ -726,49 +730,38 @@ func g4ExplainPrimeOrComposite(n int) (isPrime bool, note string) {
 }
 
 // grade4PrimeProblem serves Grade 4 (4.OA.4) prime identification split by KP:
-// KP 1 counts primes among 4 numbers including tricky odd composites (excluding
-// worked 13 and 15), KP 2 tests applied sets and proofs for 1, 2 and odd
-// composites and KP 0 mixes both.
+// KP 1 checks a single number (Prime vs Composite) including tricky odd
+// composites (excluding worked 13 and 15), KP 2 tests applied sets and proofs
+// for 1, 2 and odd composites and KP 0 mixes both.
 func grade4PrimeProblem(kp int) generator.Problem {
 	mode := kp
 	if mode < 1 || mode > 2 {
 		mode = 1 + rand.Intn(2)
 	}
 	if mode == 1 {
-		primes := []int{3, 5, 7, 11, 17, 19, 23, 29, 31, 37, 41, 43, 47}
-		oddComps := []int{9, 21, 25, 27, 33, 35, 39, 45}
+		// Focused single-number Prime vs Composite check (50/50 balanced, excluding worked 13 and 15).
+		// Heavily samples odd composites so "odd = prime" fails cleanly.
+		primes := []int{3, 5, 7, 11, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53, 59, 61}
+		oddComps := []int{9, 21, 25, 27, 33, 35, 39, 45, 49, 51, 55, 57}
 		evenComps := []int{4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 26, 28}
-		wantPrimes := 1 + rand.Intn(3) // 1, 2 or 3 primes
-		used := map[int]bool{}
-		nums := make([]int, 0, 4)
-		for len(nums) < wantPrimes {
-			v := primes[rand.Intn(len(primes))]
-			if !used[v] {
-				used[v] = true
-				nums = append(nums, v)
+		var v int
+		var ans, other string
+		if rand.Intn(2) == 0 {
+			v = primes[rand.Intn(len(primes))]
+			ans, other = "Prime", "Composite"
+		} else {
+			if rand.Intn(4) == 0 {
+				v = evenComps[rand.Intn(len(evenComps))]
+			} else {
+				v = oddComps[rand.Intn(len(oddComps))]
 			}
+			ans, other = "Composite", "Prime"
 		}
-		// Always include at least one tricky odd composite so "odd = prime" fails.
-		for len(nums) < 4 {
-			src := oddComps
-			if wantPrimes <= 2 && len(nums) == 3 && rand.Intn(2) == 0 {
-				src = evenComps
-			}
-			v := src[rand.Intn(len(src))]
-			if !used[v] {
-				used[v] = true
-				nums = append(nums, v)
-			}
-		}
-		rand.Shuffle(len(nums), func(i, j int) { nums[i], nums[j] = nums[j], nums[i] })
-		notes := make([]string, len(nums))
-		for i, v := range nums {
-			_, notes[i] = g4ExplainPrimeOrComposite(v)
-		}
-		return arithProb(kp,
-			fmt.Sprintf("How many of these numbers are prime: %d, %d, %d and %d? (enter a number)", nums[0], nums[1], nums[2], nums[3]),
-			strconv.Itoa(wantPrimes),
-			fmt.Sprintf("A prime number has exactly 2 distinct factors (1 and itself). %s Total prime numbers: %d.", strings.Join(notes, " "), wantPrimes))
+		_, note := g4ExplainPrimeOrComposite(v)
+		p := generator.MultipleChoice(fmt.Sprintf("Is %d prime or composite?", v), ans, other)
+		p.Explanation = "A prime number has exactly 2 distinct factors (1 and itself). " + note
+		p.KPOrdinal = kp
+		return p
 	}
 
 	// KP 2: parameterized 4-mode generator (>150 distinct stems, rank-balanced
@@ -898,52 +891,39 @@ func grade4PrimeProblem(kp int) generator.Problem {
 }
 
 // grade4CompositeProblem serves Grade 4 (4.OA.4) composite identification split
-// by KP: KP 1 counts composites across overlapping sizes 16..91 including 77
-// and 91 (defeating both size and 2/3/5-only shortcuts while excluding worked
-// 21, 29, 39, 49 and 53), KP 2 proves composite vs prime on tricky numbers and
-// KP 0 mixes both.
+// by KP: KP 1 checks a single number (Composite vs Prime) across overlapping
+// sizes 16..91 including 77 and 91 (defeating both size and 2/3/5-only
+// shortcuts while excluding worked 21, 29, 39, 49 and 53), KP 2 proves
+// composite vs prime on tricky numbers and KP 0 mixes both.
 func grade4CompositeProblem(kp int) generator.Problem {
 	mode := kp
 	if mode < 1 || mode > 2 {
 		mode = 1 + rand.Intn(2)
 	}
 	if mode == 1 {
-		// Overlapping range 16..91 for BOTH primes and composites (excluding worked 21, 29, 39, 49, 53).
+		// Focused single-number Composite vs Prime check on overlapping 16..91
+		// (50/50 balanced, excluding worked 21, 29, 39, 49, 53; regularly tests 77 and 91).
 		primes := []int{17, 19, 23, 31, 37, 41, 43, 47, 59, 61, 67, 71, 73, 79, 83, 89}
 		comps := []int{16, 18, 22, 25, 27, 33, 35, 42, 45, 51, 55, 57, 63, 77, 91}
 		compsSeven := []int{77, 91}
-		wantComps := 1 + rand.Intn(3) // 1, 2 or 3 composites
-		used := map[int]bool{}
-		nums := make([]int, 0, 4)
+		var v int
+		var ans, other string
 		if rand.Intn(2) == 0 {
-			// Include 77 = 7x11 or 91 = 7x13 regularly so checking only 2, 3 and 5 fails.
-			v := compsSeven[rand.Intn(len(compsSeven))]
-			used[v] = true
-			nums = append(nums, v)
-		}
-		for len(nums) < wantComps {
-			v := comps[rand.Intn(len(comps))]
-			if !used[v] {
-				used[v] = true
-				nums = append(nums, v)
+			if rand.Intn(4) == 0 {
+				v = compsSeven[rand.Intn(len(compsSeven))]
+			} else {
+				v = comps[rand.Intn(len(comps))]
 			}
+			ans, other = "Composite", "Prime"
+		} else {
+			v = primes[rand.Intn(len(primes))]
+			ans, other = "Prime", "Composite"
 		}
-		for len(nums) < 4 {
-			v := primes[rand.Intn(len(primes))]
-			if !used[v] {
-				used[v] = true
-				nums = append(nums, v)
-			}
-		}
-		rand.Shuffle(len(nums), func(i, j int) { nums[i], nums[j] = nums[j], nums[i] })
-		notes := make([]string, len(nums))
-		for i, v := range nums {
-			_, notes[i] = g4ExplainPrimeOrComposite(v)
-		}
-		return arithProb(kp,
-			fmt.Sprintf("How many of these numbers are composite: %d, %d, %d and %d? (enter a number)", nums[0], nums[1], nums[2], nums[3]),
-			strconv.Itoa(wantComps),
-			fmt.Sprintf("A composite number has more than 2 factors (it splits into a x b with both > 1). %s Total composite numbers: %d.", strings.Join(notes, " "), wantComps))
+		_, note := g4ExplainPrimeOrComposite(v)
+		p := generator.MultipleChoice(fmt.Sprintf("Is %d composite or prime?", v), ans, other)
+		p.Explanation = "A composite number has more than 2 factors (it splits into a x b with both > 1). " + note
+		p.KPOrdinal = kp
+		return p
 	}
 
 	// KP 2: parameterized 4-mode generator (>150 distinct stems, balanced ranks
@@ -1128,29 +1108,17 @@ func grade4DivisibilityProblem(kp int) generator.Problem {
 	}
 	switch mode {
 	case 1:
+		// Focused single-number divisibility check for 2, 5 or 10 (50/50 Yes/No).
 		div := []int{2, 5, 10}[rand.Intn(3)]
-		used := map[int]bool{135: true, 234: true, 126: true}
-		want := 1 + rand.Intn(3) // 1..3 qualifying
-		nums := make([]int, 0, 4)
-		for len(nums) < want {
-			v := 105 + rand.Intn(890)
-			if v%div == 0 && !used[v] {
-				used[v] = true
-				nums = append(nums, v)
+		wantYes := rand.Intn(2) == 0
+		var v int
+		for {
+			v = 105 + rand.Intn(890)
+			if v == 135 || v == 234 || v == 126 {
+				continue
 			}
-		}
-		for len(nums) < 4 {
-			v := 105 + rand.Intn(890)
-			if v%div != 0 && !used[v] {
-				used[v] = true
-				nums = append(nums, v)
-			}
-		}
-		rand.Shuffle(len(nums), func(i, j int) { nums[i], nums[j] = nums[j], nums[i] })
-		var hits []string
-		for _, v := range nums {
-			if v%div == 0 {
-				hits = append(hits, strconv.Itoa(v))
+			if (v%div == 0) == wantYes {
+				break
 			}
 		}
 		rule := "ends in 0, 2, 4, 6 or 8"
@@ -1159,10 +1127,15 @@ func grade4DivisibilityProblem(kp int) generator.Problem {
 		} else if div == 10 {
 			rule = "ends in 0"
 		}
-		return arithProb(kp,
-			fmt.Sprintf("How many of these numbers are divisible by %d: %d, %d, %d and %d? (enter a number)", div, nums[0], nums[1], nums[2], nums[3]),
-			strconv.Itoa(want),
-			fmt.Sprintf("Every ten is divisible by 2, 5 and 10, so check only the ones digit: a number is divisible by %d when it %s. Qualifying: %s (%d total).", div, rule, strings.Join(hits, ", "), want))
+		ans, other, verdict := "No", "Yes", fmt.Sprintf("%d ends in %d, so it is not divisible by %d.", v, v%10, div)
+		if wantYes {
+			ans, other = "Yes", "No"
+			verdict = fmt.Sprintf("%d ends in %d, so it is divisible by %d.", v, v%10, div)
+		}
+		p := generator.MultipleChoice(fmt.Sprintf("Is %d divisible by %d?", v, div), ans, other)
+		p.Explanation = fmt.Sprintf("Every ten is divisible by 2, 5 and 10, so check only the ones digit: a number is divisible by %d when it %s. %s", div, rule, verdict)
+		p.KPOrdinal = kp
+		return p
 	case 2:
 		var a, c int
 		for {
@@ -1180,39 +1153,45 @@ func grade4DivisibilityProblem(kp int) generator.Problem {
 			strconv.Itoa(d),
 			fmt.Sprintf("For divisibility by 9, the digit sum must be a multiple of 9. The known digits add to %d + %d = %d. Adding %d reaches %d (a multiple of 9), so the missing digit is %d.", a, c, a+c, d, sum, d))
 	default:
-		used := map[int]bool{234: true, 126: true}
-		want := 1 + rand.Intn(3)
-		nums := make([]int, 0, 4)
-		for len(nums) < want {
-			v := 36 + rand.Intn(260)
-			if v%6 == 0 && !used[v] {
-				used[v] = true
-				nums = append(nums, v)
+		// Focused single-number divisibility-by-6 check (50/50 Yes/No).
+		// For "No", balance odd multiples of 3 against even non-multiples of 3 so BOTH rules are tested.
+		wantYes := rand.Intn(2) == 0
+		wantEvenFail := rand.Intn(2) == 0
+		var v int
+		for {
+			v = 36 + rand.Intn(260)
+			if v == 234 || v == 126 {
+				continue
 			}
-		}
-		for len(nums) < 4 {
-			v := 36 + rand.Intn(260)
-			if v%6 != 0 && !used[v] {
-				used[v] = true
-				nums = append(nums, v)
-			}
-		}
-		rand.Shuffle(len(nums), func(i, j int) { nums[i], nums[j] = nums[j], nums[i] })
-		notes := make([]string, len(nums))
-		for i, v := range nums {
-			dsum := v/100 + (v/10)%10 + v%10
-			if v%6 == 0 {
-				notes[i] = fmt.Sprintf("%d is even and digit sum %d divides by 3 (yes).", v, dsum)
-			} else if v%2 != 0 {
-				notes[i] = fmt.Sprintf("%d is odd (no).", v)
+			if wantYes {
+				if v%6 == 0 {
+					break
+				}
+			} else if wantEvenFail {
+				if v%2 == 0 && v%3 != 0 {
+					break
+				}
 			} else {
-				notes[i] = fmt.Sprintf("%d is even, yet digit sum %d does not divide by 3 (no).", v, dsum)
+				if v%2 != 0 && v%3 == 0 {
+					break
+				}
 			}
 		}
-		return arithProb(kp,
-			fmt.Sprintf("How many of these numbers are divisible by 6: %d, %d, %d and %d? (enter a number)", nums[0], nums[1], nums[2], nums[3]),
-			strconv.Itoa(want),
-			fmt.Sprintf("Divisibility by 6 requires passing BOTH the 2 rule (even) AND the 3 rule (digit sum divisible by 3). %s Total: %d.", strings.Join(notes, " "), want))
+		dsum := v/100 + (v/10)%10 + v%10
+		ans, other := "No", "Yes"
+		var note string
+		if wantYes {
+			ans, other = "Yes", "No"
+			note = fmt.Sprintf("%d is even and its digit sum %d divides by 3, so it is divisible by 6.", v, dsum)
+		} else if v%2 != 0 {
+			note = fmt.Sprintf("%d is odd (fails the 2 rule), so it cannot be divisible by 6 even though its digit sum %d divides by 3.", v, dsum)
+		} else {
+			note = fmt.Sprintf("%d is even, yet its digit sum %d does not divide by 3 (fails the 3 rule), so it is not divisible by 6.", v, dsum)
+		}
+		p := generator.MultipleChoice(fmt.Sprintf("Is %d divisible by 6?", v), ans, other)
+		p.Explanation = "Divisibility by 6 requires passing BOTH the 2 rule (even) AND the 3 rule (digit sum divisible by 3). " + note
+		p.KPOrdinal = kp
+		return p
 	}
 }
 

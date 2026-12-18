@@ -239,6 +239,9 @@ func (g *arithBridgeGen) Generate(ctx generator.GeneratorContext) generator.Prob
 			return arithProb(o, fmt.Sprintf("Using the fact family of %d and %d, what is %d divided by %d? (enter a number)", a, b, a*b, b), strconv.Itoa(a), fmt.Sprintf("The related division is %d / %d = %d.", a*b, b, a))
 		}
 	case "place_millions":
+		fmtMil := func(n int) string {
+			return fmt.Sprintf("%d,%03d,%03d", n/1000000, (n/1000)%1000, n%1000)
+		}
 		switch o {
 		case 1:
 			n := 1000000 + rand.Intn(8999999)
@@ -246,15 +249,23 @@ func (g *arithBridgeGen) Generate(ctx generator.GeneratorContext) generator.Prob
 			names := []string{"millions", "hundred-thousands", "ten-thousands", "thousands", "hundreds", "tens", "ones"}
 			i := rand.Intn(7)
 			d := (n / places[i]) % 10
+			if ctx.Grade4 {
+				nFmt := fmtMil(n)
+				return arithProb(o, fmt.Sprintf("In the number %s, what is the value of the digit in the %s place? (enter a number)", nFmt, names[i]), strconv.Itoa(d*places[i]), fmt.Sprintf("In %s, the digit in the %s place is %d and its place is worth %s, so its value is %s.", nFmt, names[i], d, g4FormatIntComma(places[i]), g4FormatIntComma(d*places[i])))
+			}
 			return arithProb(o, fmt.Sprintf("In the number %d, what is the value of the digit in the %s place? (enter a number)", n, names[i]), strconv.Itoa(d*places[i]), fmt.Sprintf("The digit is %d and its place is worth %d, so its value is %d.", d, places[i], d*places[i]))
 		case 2:
 			n := 1000000 + rand.Intn(8999999)
+			if ctx.Grade4 {
+				nFmt := fmtMil(n)
+				return arithProb(o, fmt.Sprintf("How many whole millions are in %s? (enter a number)", nFmt), strconv.Itoa(n/1000000), fmt.Sprintf("In %s, the millions period is the leading digit, which is %d.", nFmt, n/1000000))
+			}
 			return arithProb(o, fmt.Sprintf("How many whole millions are in %d? (enter a number)", n), strconv.Itoa(n/1000000), fmt.Sprintf("The millions period is the leading digit, which is %d.", n/1000000))
 		default:
 			n := 1000000 + rand.Intn(8999999)
 			th := (n / 1000) % 1000
 			if ctx.Grade4 {
-				nFmt := fmt.Sprintf("%d,%03d,%03d", n/1000000, th, n%1000)
+				nFmt := fmtMil(n)
 				unit := "thousands"
 				if th == 1 {
 					unit = "thousand"

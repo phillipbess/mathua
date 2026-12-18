@@ -684,7 +684,7 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 					"Compare the number you want to add with 10",
 					"Find how much extra adding 10 puts on",
 				},
-				WorkedExample: "Numbers like $9$, $8$ and $7$ sit just below $10$:\n- Adding $10$ instead of $9$ adds **$1$** too much ($10 - 9 = 1$).\n- Adding $10$ instead of $8$ adds **$2$** too much ($10 - 8 = 2$).\n- Adding $10$ instead of $7$ adds **$3$** too much ($10 - 7 = 3$).\n\nIn the diagram, adding $10$ instead of $9$ overshoots by $1$, so Section 2 jumps $+10$ from $47$ to $57$ and steps back $1$ to $56$.",
+				WorkedExample: "Numbers like $9$, $8$ and $7$ sit just below $10$:\n- Adding $10$ instead of $9$ adds **$1$** too much ($10 - 9 = 1$).\n- Adding $10$ instead of $8$ adds **$2$** too much ($10 - 8 = 2$).\n- Adding $10$ instead of $7$ adds **$3$** too much ($10 - 7 = 3$).\n\nIn the diagram, adding $10$ instead of $9$ overshoots by $1$, so the first jump adds $+10$ from $47$ to $57$ and then steps back $1$ to $56$.",
 				Assets:        []lessons.Asset{},
 			},
 			{
@@ -1186,7 +1186,7 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 					"Multiply the whole number by the numerator and keep the denominator unchanged",
 					"Write equivalent improper fractions, mixed numbers or whole numbers cleanly",
 				},
-				WorkedExample: "Notice $\\frac{6}{15}$ simplifies right back to $\\frac{2}{5}$ — multiplying by $3$ cannot leave you with the oil from just one lamp! Look at the diagram for **$3 \\times \\frac{2}{5}$**:\n\n$$3 \\times \\frac{2}{5} = \\frac{2}{5} + \\frac{2}{5} + \\frac{2}{5} = \\frac{3 \\times 2}{5} = \\frac{6}{5} = 1\\frac{1}{5}$$\n\nMultiply only the numerator by the whole number and keep denominator $5$ (order does not change the product: $\\frac{2}{5} \\times 3 = \\frac{6}{5}$). When it divides evenly, write a whole number: **$6 \\times \\frac{2}{3} = \\frac{12}{3} = 4$**.",
+				WorkedExample: "If someone multiplies both top and bottom of $\\frac{2}{5}$ by $3$, they get $\\frac{6}{15}$, which equals $\\frac{2}{5}$ again. Multiplying by $3$ cannot leave you with the oil from just one lamp! Look at the diagram for **$3 \\times \\frac{2}{5}$**:\n\n$$3 \\times \\frac{2}{5} = \\frac{2}{5} + \\frac{2}{5} + \\frac{2}{5} = \\frac{3 \\times 2}{5} = \\frac{6}{5} = 1\\frac{1}{5}$$\n\nMultiply only the numerator by the whole number and keep denominator $5$ (order does not change the product: $\\frac{2}{5} \\times 3 = \\frac{6}{5}$). When it divides evenly, write a whole number: **$6 \\times \\frac{2}{3} = \\frac{12}{3} = 4$**.",
 				Assets:        []lessons.Asset{},
 			},
 			{
@@ -1358,7 +1358,7 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 				Subgoals: []string{
 					"Recognize parallel lines as keeping the exact same gap forever",
 					"Recognize perpendicular lines as crossing at an exact 90-degree corner",
-					"Distinguish intersecting lines at 50 degrees from perpendicular lines at 90 degrees",
+					"Tell apart intersecting lines (like 50 degrees) from perpendicular lines (exact 90-degree square corners)",
 				},
 				WorkedExample: "Two drawn cables never touch inside a small map window, while two map guidelines cross like an X at $50^\\circ$. Are the cables automatically parallel and the guidelines perpendicular?\n\nNot so fast! Check the exact geometric rule:\n- **Parallel lines** stay the exact same distance apart forever — even when extended past the drawing.\n- **Perpendicular lines** cross at an exact **$90^\\circ$ square corner**. Crossing at $50^\\circ$ makes intersecting lines, not perpendicular lines.",
 				Assets:        []lessons.Asset{},
@@ -1464,7 +1464,7 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 				Section: "Name quadrilaterals by sides, parallel pairs and right angles",
 				Subgoals: []string{
 					"Check parallel pairs, right-angle corners and equal side lengths",
-					"Recognize that rotating a shape never changes its name",
+					"Remember that turning a shape never changes its name",
 				},
 				WorkedExample: "A harbor plaque has $4$ equal sides. Is it automatically a square — or could it be a rhombus with slanted corners?\n\nCheck the side lengths, parallel pairs and corner angles, never the tilt:\n- **Trapezoid:** in our tasks, a quadrilateral with **exactly one** pair of parallel sides (two parallel pairs earn the more specific name parallelogram).\n- **Parallelogram:** **2 pairs** of parallel sides.\n- **Rectangle:** **4 right ($90^\\circ$) angles** (and 2 pairs of parallel equal opposite sides).\n- **Rhombus:** **4 equal sides** (and 2 pairs of parallel sides; corners may slant).\n- **Square:** **4 equal sides AND 4 right angles** (turning a shape onto a corner never changes its angles or side lengths).",
 				Assets:        []lessons.Asset{},
@@ -1836,7 +1836,7 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 					"Find the exact product of two two-digit numbers using four partial products or another valid method",
 					"Line up place values when adding partial products to keep every digit accurate",
 				},
-				WorkedExample: "Estimate **$38 \\times 26$** first using convenient nearby numbers: $40 \\times 25 = 1{,}000$ (distinct from rounding each factor to the nearest ten, which gives $40 \\times 30 = 1{,}200$), so $650$ is way too low! One reliable way to compute the exact total is to split $38 = 30 + 8$ and $26 = 20 + 6$ and stack all **four** partial products:\n- $30 \\times 20 = 600$\n- $8 \\times 20 = 160$\n- $30 \\times 6 = 180$\n- $8 \\times 6 = 48$\n\nAdd all four: $600 + 160 + 180 + 48 = \\mathbf{988}$, right next to our estimate of $1{,}000$.",
+				WorkedExample: "Estimate **$38 \\times 26$** first using friendly nearby numbers ($40 \\times 25 = 1{,}000$), so $650$ is way too low! One reliable way to compute the exact total is to split $38 = 30 + 8$ and $26 = 20 + 6$ and stack all **four** partial products:\n- $30 \\times 20 = 600$\n- $8 \\times 20 = 160$\n- $30 \\times 6 = 180$\n- $8 \\times 6 = 48$\n\nAdd all four: $600 + 160 + 180 + 48 = \\mathbf{988}$, right next to our estimate of $1{,}000$.",
 				Assets:        []lessons.Asset{},
 			},
 			{
@@ -2402,7 +2402,7 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 					"Use exact metric factors: 1 m = 100 cm, 1 km = 1,000 m, 1 kg = 1,000 g and 1 L = 1,000 mL",
 					"Keep placeholder zeros when adding extra smaller units (e.g., 2 km 50 m = 2,050 m)",
 				},
-				WorkedExample: "Metric units trade in clean groups of **$100$** or **$1,000$**:\n- **$1\\text{ m} = 100\\text{ cm}$** (length)\n- **$1\\text{ km} = 1,000\\text{ m}$** (distance), **$1\\text{ kg} = 1,000\\text{ g}$** (mass), **$1\\text{ L} = 1,000\\text{ mL}$** (liquid volume)\n\nFollow both bars in the diagram:\n1. **$3\\text{ m } 40\\text{ cm}$ to centimeters:** $3 \\times 100 = 300\\text{ cm}$, then $300 + 40 = \\mathbf{340\\text{ cm}}$.\n2. **Placeholder-zero check ($2\\text{ km } 50\\text{ m}$ to meters):** $2 \\times 1,000 = 2,000\\text{ m}$, then $2,000 + 50 = \\mathbf{2,050\\text{ m}}$ (keep the $0$ in the hundreds place — never mash digits into $250$!).",
+				WorkedExample: "Metric units trade in clean groups of **$100$** or **$1{,}000$**:\n- **$1\\text{ m} = 100\\text{ cm}$** (length)\n- **$1\\text{ km} = 1{,}000\\text{ m}$** (distance), **$1\\text{ kg} = 1{,}000\\text{ g}$** (mass), **$1\\text{ L} = 1{,}000\\text{ mL}$** (liquid volume)\n\nFollow both bars in the diagram:\n1. **$3\\text{ m } 40\\text{ cm}$ to centimeters:** $3 \\times 100 = 300\\text{ cm}$, then $300 + 40 = \\mathbf{340\\text{ cm}}$.\n2. **Placeholder-zero check ($2\\text{ km } 50\\text{ m}$ to meters):** $2 \\times 1{,}000 = 2{,}000\\text{ m}$, then $2{,}000 + 50 = \\mathbf{2{,}050\\text{ m}}$ (keep the $0$ in the hundreds place, never mash digits into $250$!).",
 				Assets:        []lessons.Asset{},
 			},
 			{

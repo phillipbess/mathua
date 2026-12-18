@@ -141,11 +141,26 @@ var grade4FoundationPrereqs = map[string]bool{
 	"arith.money.change":       true,
 }
 
+// grade4EnrichmentTopics lists approved course topics that extend beyond core
+// CCSS Grade 4 standards (Grade 5 order of operations and enrichment
+// divisibility tests by 3, 6 and 9). They stay available in the 74-concept
+// course without blocking core Grade 4 completion or delayed placement checks.
+var grade4EnrichmentTopics = map[string]bool{
+	"arith.order_ops.basic":     true,
+	"arith.factor.divisibility": true,
+}
+
+// IsGrade4Enrichment reports whether conceptID is an optional enrichment topic
+// in the 74-concept Grade 4 catalog rather than a required core standard.
+func IsGrade4Enrichment(conceptID string) bool {
+	return IsGrade4Approved(conceptID) && grade4EnrichmentTopics[conceptID]
+}
+
 // IsGrade4Core reports whether conceptID is a core fourth-grade standard
-// (within the 74 approved Grade 4 concepts and not an earlier Grade 1-3
-// foundation prerequisite).
+// (within the 74 approved Grade 4 concepts and neither an earlier Grade 1-3
+// foundation prerequisite nor an optional enrichment topic).
 func IsGrade4Core(conceptID string) bool {
-	return IsGrade4Approved(conceptID) && !grade4FoundationPrereqs[conceptID]
+	return IsGrade4Approved(conceptID) && !grade4FoundationPrereqs[conceptID] && !grade4EnrichmentTopics[conceptID]
 }
 
 type grade4PrereqOverride struct {

@@ -2412,6 +2412,39 @@ func TestGrade4HonestCompletionCopy(t *testing.T) {
 		!strings.Contains(rec8.Detail, "+1 more") {
 		t.Fatalf("st8 detail failed 4-skill truncation check: %q", rec8.Detail)
 	}
+
+	// 9. All core + Grade 1-3 foundations mastered (72/74), leaving the 2 optional
+	//    enrichment topics unstarted: must report assigned Grade 4 path complete and
+	//    label them as optional enrichment (never "earlier foundations").
+	st9, err := s.eng.CreateStudent("complete-72-enrichment-open")
+	if err != nil {
+		t.Fatalf("CreateStudent st9: %v", err)
+	}
+	for _, cid := range approved {
+		if concepts.IsGrade4Enrichment(cid) {
+			continue
+		}
+		if err := s.repo.UpsertProgress(&storage.ConceptProgress{
+			StudentID: st9.ID, ConceptID: cid, Status: "MASTERED", Streak: 3, Attempts: 4, MasteredAt: &now, LastAttempted: &now, NextReviewDue: &future,
+		}); err != nil {
+			t.Fatalf("UpsertProgress st9/%s: %v", cid, err)
+		}
+	}
+	rec9 := &scheduler.Recommendation{ID: "graph", Badge: "All caught up", Detail: "placeholder"}
+	s.refineGrade4EndState(st9.ID, rec9, "")
+	if rec9.Badge != "Assigned Grade 4 path complete for now" ||
+		!strings.Contains(rec9.Detail, "All core Grade 4 topics are mastered (72 of 74 mastered)") ||
+		!strings.Contains(rec9.Detail, "2 optional enrichment topics remain available without blocking Grade 4 completion") ||
+		strings.Contains(rec9.Detail, "earlier foundation") {
+		t.Fatalf("st9 enrichment-open failed: badge=%q detail=%q", rec9.Badge, rec9.Detail)
+	}
+
+	// 10. Placement-seeded foundations + placement-seeded enrichment must NEVER count
+	//     enrichment topics (arith.order_ops.basic, arith.factor.divisibility) inside
+	//     "earlier foundations".
+	if !strings.Contains(d4, "optional enrichment") || strings.Contains(d4, "28 earlier foundations") {
+		t.Fatalf("d4 must separate enrichment from earlier foundations: %q", d4)
+	}
 }
 
 func TestGrade4LanternLessonKPFallbackAvoidsAdultTextbook(t *testing.T) {

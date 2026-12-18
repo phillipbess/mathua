@@ -614,6 +614,13 @@ func gauntletSolveIndependent(conceptID, question string) (string, bool) {
 		}
 	}
 	if conceptID == "arith.factor.even_odd" {
+		if m := regexp.MustCompile(`^Is (\d+) even or odd\?`).FindStringSubmatch(question); m != nil {
+			n, _ := strconv.Atoi(m[1])
+			if n%2 == 0 {
+				return "Even", true
+			}
+			return "Odd", true
+		}
 		if m := gauntletEvenOddOpRe.FindStringSubmatch(question); m != nil {
 			a, _ := strconv.Atoi(m[1])
 			b, _ := strconv.Atoi(m[3])
@@ -625,6 +632,32 @@ func gauntletSolveIndependent(conceptID, question string) (string, bool) {
 				return "Even", true
 			}
 			return "Odd", true
+		}
+	}
+	if conceptID == "arith.factor.prime" || conceptID == "arith.factor.composite" {
+		if m := regexp.MustCompile(`^Is (\d+) (?:prime or composite|composite or prime)\?`).FindStringSubmatch(question); m != nil {
+			n, _ := strconv.Atoi(m[1])
+			isP := n >= 2
+			for d := 2; d*d <= n; d++ {
+				if n%d == 0 {
+					isP = false
+					break
+				}
+			}
+			if isP {
+				return "Prime", true
+			}
+			return "Composite", true
+		}
+	}
+	if conceptID == "arith.factor.divisibility" {
+		if m := regexp.MustCompile(`^Is (\d+) divisible by (\d+)\?`).FindStringSubmatch(question); m != nil {
+			n, _ := strconv.Atoi(m[1])
+			d, _ := strconv.Atoi(m[2])
+			if d > 0 && n%d == 0 {
+				return "Yes", true
+			}
+			return "No", true
 		}
 	}
 	if gauntletChoiceRe.MatchString(question) {
@@ -1370,12 +1403,12 @@ func TestGrade4NightfallGauntlet(t *testing.T) {
 		{"geo.quad.area", []int{1, 2}, nil},
 		{"geo.transform.symmetry", []int{1, 2}, nil},
 		// Batch 5 Clockwork Gardens
-		{"arith.factor.even_odd", []int{1, 2, 3}, map[int]bool{2: true, 3: true}},
+		{"arith.factor.even_odd", []int{1, 2, 3}, map[int]bool{1: true, 2: true, 3: true}},
 		{"arith.factor.find", []int{1, 2}, nil},
 		{"arith.factor.multiple", []int{1, 2}, nil},
-		{"arith.factor.prime", []int{1, 2}, nil},
-		{"arith.factor.composite", []int{1, 2}, nil},
-		{"arith.factor.divisibility", []int{1, 2, 3}, nil},
+		{"arith.factor.prime", []int{1, 2}, map[int]bool{1: true}},
+		{"arith.factor.composite", []int{1, 2}, map[int]bool{1: true}},
+		{"arith.factor.divisibility", []int{1, 2, 3}, map[int]bool{1: true, 3: true}},
 		{"arith.mult.triple", []int{1, 2, 3}, map[int]bool{1: true, 2: true, 3: true}},
 		{"arith.mult.area_model", []int{1, 2}, nil},
 		{"arith.mult.two_by_two", []int{1, 2, 3}, nil},
@@ -1745,7 +1778,7 @@ func TestGrade4DistributionIntegrity(t *testing.T) {
 		{"frac.basics.equivalent", 1, 20, 5, 5, 25},
 		{"frac.mixed.convert", 1, 30, 5, 5, 20},
 		{"frac.mixed.convert", 2, 30, 5, 5, 20},
-		{"frac.ops.benchmark", 1, 100, 1, 32, 32},
+		{"frac.ops.benchmark", 1, 100, 1, 42, 42},
 		{"arith.mult.tables", 1, 18, 5, 5, 25},
 		{"arith.div.basic", 1, 18, 5, 5, 30},
 		{"arith.mult.2_5_10", 1, 18, 5, 5, 25},

@@ -1045,31 +1045,32 @@ func grade4TriangleTypesProblem() generator.Problem {
 		}
 		return makeG4Choice(combos[rand.Intn(len(combos))])
 	default:
-		// Conceptual triangle-property reasoning with matched-length options.
+		// Conceptual triangle-property reasoning using Grade 4 geometric turns
+		// and side directions (no Grade 8 180-degree interior-sum theorem).
 		props := []g4ChoiceItem{
 			{
 				stem:        "Can a triangle ever have two right (90-degree) angles?",
 				correct:     "No, two 90-degree corners make parallel sides that never meet",
 				distractors: [3]string{"Yes, two 90-degree corners leave room for one small acute corner", "No, a triangle can never have even one 90-degree square corner", "Yes, every isosceles triangle must contain two 90-degree corners"},
-				explanation: "Two 90-degree corners already use 180 degrees and send the two sides parallel to each other so they cannot close into a triangle.",
+				explanation: "Two 90-degree square corners send two sides straight up parallel to each other, so they can never tilt inward to meet and close into a triangle.",
 			},
 			{
 				stem:        "Can a triangle ever have two obtuse angles (both greater than 90 degrees)?",
-				correct:     "No, two obtuse angles already add past 180 degrees",
-				distractors: [3]string{"Yes, two obtuse angles can meet at one sharp corner", "No, a triangle can never contain even one obtuse angle", "Yes, any scalene triangle can have two obtuse angles"},
-				explanation: "Because a triangle's three angles always total 180 degrees, two angles greater than 90 degrees already exceed 180 degrees.",
+				correct:     "No, two obtuse corners make sides tilt outward and never meet",
+				distractors: [3]string{"Yes, two obtuse corners can meet at one sharp corner", "No, a triangle can never contain even one obtuse corner", "Yes, any scalene triangle can have two obtuse corners"},
+				explanation: "Corners wider than 90 degrees tilt the two sides outward away from each other, so the sides spread apart and can never meet to close into a triangle.",
 			},
 			{
 				stem:        "Can an equilateral triangle ever have a 90-degree right angle?",
-				correct:     "No, every equilateral triangle has three 60-degree angles",
-				distractors: [3]string{"Yes, an equilateral triangle can have one 90-degree angle", "Yes, an equilateral triangle has three 90-degree angles", "No, every equilateral triangle has one obtuse corner"},
-				explanation: "Three equal sides force three equal angles of 180 / 3 = 60 degrees, so an equilateral triangle is always acute.",
+				correct:     "No, three equal sides make three equal acute corners",
+				distractors: [3]string{"Yes, an equilateral triangle can have one 90-degree corner", "Yes, an equilateral triangle has three 90-degree corners", "No, every equilateral triangle has one obtuse corner"},
+				explanation: "Three equal sides force three equal corners. If one corner were 90 degrees, all three would be 90 degrees, and two 90-degree corners already run parallel and never close.",
 			},
 			{
 				stem:        "If a triangle has one 90-degree right angle, what must be true about its other two angles?",
 				correct:     "Both remaining angles must be acute (less than 90 degrees)",
 				distractors: [3]string{"One remaining angle must be obtuse (greater than 90 degrees)", "Both remaining angles must also measure 90 degrees each", "One remaining angle must be a 180-degree straight angle"},
-				explanation: "After one 90-degree corner, the remaining two angles share 90 degrees together, so each must be strictly less than 90 degrees (acute).",
+				explanation: "After one 90-degree square corner, both other corners must tilt inward (less than 90 degrees, acute) so the sides can meet and close the triangle.",
 			},
 		}
 		return makeG4Choice(props[rand.Intn(len(props))])

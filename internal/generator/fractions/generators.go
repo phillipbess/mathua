@@ -110,10 +110,14 @@ func (g *fracConceptGen) Generate(ctx generator.GeneratorContext) generator.Prob
 		p.Facts = map[string]string{"filled": strconv.Itoa(num), "parts": strconv.Itoa(den), "equal": equal}
 		return p
 	}
+	verb := "are"
+	if ctx.Grade4 && num == 1 {
+		verb = "is"
+	}
 	return generator.Problem{
-		Question:    fmt.Sprintf("A bar is split into %d equal parts, and %d of them are filled. What fraction of the bar is filled?", den, num),
+		Question:    fmt.Sprintf("A bar is split into %d equal parts, and %d of them %s filled. What fraction of the bar is filled?", den, num, verb),
 		Answer:      fracStr(num, den),
-		Explanation: fmt.Sprintf("%d out of %d equal parts are filled, so the fraction is %d/%d.", num, den, num, den),
+		Explanation: fmt.Sprintf("%d out of %d equal parts %s filled, so the fraction is %d/%d.", num, den, verb, num, den),
 		Facts:       map[string]string{"filled": strconv.Itoa(num), "parts": strconv.Itoa(den)},
 	}
 }
@@ -1417,7 +1421,7 @@ func grade4MixedOpProblem(op string, kp int) generator.Problem {
 			"needs_regroup": strconv.FormatBool(carry > 0),
 		}
 		return generator.Problem{
-			Question:    fmt.Sprintf("Add the mixed numbers \\(%d \\frac{%d}{%d} + %d \\frac{%d}{%d}\\). Write an exact whole as a whole number; otherwise write a mixed number.", w1, n1, den, w2, n2, den),
+			Question:    fmt.Sprintf("Add the mixed numbers \\(%d \\frac{%d}{%d} + %d \\frac{%d}{%d}\\).", w1, n1, den, w2, n2, den),
 			Answer:      answer,
 			Explanation: expl,
 			Facts:       facts,
@@ -1497,7 +1501,7 @@ func grade4MixedOpProblem(op string, kp int) generator.Problem {
 		"needs_borrow": strconv.FormatBool(borrow),
 	}
 	return generator.Problem{
-		Question:    fmt.Sprintf("Subtract the mixed numbers \\(%d \\frac{%d}{%d} - %d \\frac{%d}{%d}\\). Write an exact whole as a whole number. Otherwise use a proper fraction below 1 or a mixed number above 1.", w1, n1, den, w2, n2, den),
+		Question:    fmt.Sprintf("Subtract the mixed numbers \\(%d \\frac{%d}{%d} - %d \\frac{%d}{%d}\\).", w1, n1, den, w2, n2, den),
 		Answer:      answer,
 		Explanation: expl,
 		Facts:       facts,

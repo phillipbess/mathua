@@ -1155,7 +1155,7 @@ func grade4TimeElapsedProblem(kp int) generator.Problem {
 			stem:        fmt.Sprintf("%s starts at %s and lasts %d minutes. What time does it %s?", sc.name, fmtClock(startTot, mer), dur, sc.verb),
 			correct:     fmtClock(ansTot, mer),
 			distractors: [3]string{fmtClock(dTots[0], mer), fmtClock(dTots[1], mer), fmtClock(dTots[2], mer)},
-			explanation: fmt.Sprintf("Bridge %d minutes from %s to %d:00 %s, then add the remaining %d minutes (%d - %d = %d) to reach %s.", toHour, fmtClock(startTot, mer), sH+1, mer, rem, dur, toHour, rem, fmtClock(ansTot, mer)),
+			explanation: fmt.Sprintf("Bridge %d minutes from %s to %d:00 %s, then add the remaining %d minutes (%d - %d = %d) to reach %s", toHour, fmtClock(startTot, mer), sH+1, mer, rem, dur, toHour, rem, fmtClock(ansTot, mer)),
 		})
 	}
 	// Backward across hour boundary (find start time).
@@ -1191,7 +1191,7 @@ func grade4TimeElapsedProblem(kp int) generator.Problem {
 		stem:        fmt.Sprintf("%s ends at %s after lasting %d minutes. What time did it start?", sc, fmtClock(endTot, mer), dur),
 		correct:     fmtClock(ansTot, mer),
 		distractors: [3]string{fmtClock(dTots[0], mer), fmtClock(dTots[1], mer), fmtClock(dTots[2], mer)},
-		explanation: fmt.Sprintf("Count back %d minutes from %s to %d:00 %s, then count back the remaining %d minutes (%d - %d = %d) from 60 to %s.", eM, fmtClock(endTot, mer), eH, mer, rem, dur, eM, rem, fmtClock(ansTot, mer)),
+		explanation: fmt.Sprintf("Count back %d minutes from %s to %d:00 %s, then count back the remaining %d minutes (%d - %d = %d) from %d:00 %s to reach %s", eM, fmtClock(endTot, mer), eH, mer, rem, dur, eM, rem, eH, mer, fmtClock(ansTot, mer)),
 	})
 }
 

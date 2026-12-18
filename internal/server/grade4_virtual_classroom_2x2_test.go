@@ -308,6 +308,37 @@ func vc2x2PureSolve(conceptID, rawQuestion string) (string, bool) {
 		}
 	}
 
+	// Single-number even/odd check ("Is 47 even or odd?").
+	if m := regexp.MustCompile(`^is\s+(\d+)\s+even or odd\?`).FindStringSubmatch(low); m != nil {
+		n, err := strconv.Atoi(m[1])
+		if err == nil {
+			want := "odd"
+			if n%2 == 0 {
+				want = "even"
+			}
+			for _, om := range vcNativeOptionRe.FindAllStringSubmatch(q, -1) {
+				if strings.EqualFold(strings.TrimSpace(om[2]), want) {
+					return om[1], true
+				}
+			}
+		}
+	}
+	// Single-number divisibility check ("Is 345 divisible by 5?").
+	if m := regexp.MustCompile(`^is\s+(\d+)\s+divisible by (\d+)\?`).FindStringSubmatch(low); m != nil {
+		n, e1 := strconv.Atoi(m[1])
+		d, e2 := strconv.Atoi(m[2])
+		if e1 == nil && e2 == nil && d > 0 {
+			want := "no"
+			if n%d == 0 {
+				want = "yes"
+			}
+			for _, om := range vcNativeOptionRe.FindAllStringSubmatch(q, -1) {
+				if strings.EqualFold(strings.TrimSpace(om[2]), want) {
+					return om[1], true
+				}
+			}
+		}
+	}
 	// Divisibility count ("How many of these numbers are divisible by K: ...?").
 	if m := vc2x2DivByListRe.FindStringSubmatch(low); m != nil {
 		d, errD := strconv.Atoi(m[1])
@@ -1080,11 +1111,17 @@ func vc2x2PureSolve(conceptID, rawQuestion string) (string, bool) {
 				}
 			}
 			if strings.Contains(stem, "two obtuse angles") {
+				if l, ok := pickOpt("no", "never meet"); ok {
+					return l, true
+				}
 				if l, ok := pickOpt("no", "past 180"); ok {
 					return l, true
 				}
 			}
 			if strings.Contains(stem, "can an equilateral triangle ever have a 90-degree") {
+				if l, ok := pickOpt("no", "acute"); ok {
+					return l, true
+				}
 				if l, ok := pickOpt("no", "60-degree"); ok {
 					return l, true
 				}
@@ -1317,8 +1354,8 @@ func vc2x2PureSolve(conceptID, rawQuestion string) (string, bool) {
 				}
 			}
 		}
-		if conceptID == "arith.factor.composite" && strings.Contains(low, "is ") && strings.Contains(low, "prime or composite") {
-			if nm := regexp.MustCompile(`is (\d+) prime or composite`).FindStringSubmatch(low); nm != nil {
+		if (conceptID == "arith.factor.composite" || conceptID == "arith.factor.prime") && strings.Contains(low, "is ") && (strings.Contains(low, "prime or composite") || strings.Contains(low, "composite or prime")) {
+			if nm := regexp.MustCompile(`is (\d+) (?:prime or composite|composite or prime)`).FindStringSubmatch(low); nm != nil {
 				n, _ := strconv.Atoi(nm[1])
 				isP := n >= 2
 				for d := 2; d*d <= n; d++ {
@@ -1328,11 +1365,13 @@ func vc2x2PureSolve(conceptID, rawQuestion string) (string, bool) {
 					}
 				}
 				for _, om := range vcNativeOptionRe.FindAllStringSubmatch(q, -1) {
-					ol := strings.ToLower(om[2])
+					ol := strings.ToLower(strings.TrimSpace(om[2]))
 					if isP {
-						if strings.HasPrefix(strings.TrimSpace(ol), "prime") && strings.Contains(ol, fmt.Sprintf("only 1 and %d", n)) {
+						if ol == "prime" || (strings.HasPrefix(ol, "prime") && strings.Contains(ol, fmt.Sprintf("only 1 and %d", n))) {
 							return om[1], true
 						}
+					} else if ol == "composite" {
+						return om[1], true
 					} else if fm := regexp.MustCompile(`(\d+)\s*x\s*(\d+)`).FindStringSubmatch(ol); fm != nil {
 						f1, _ := strconv.Atoi(fm[1])
 						f2, _ := strconv.Atoi(fm[2])

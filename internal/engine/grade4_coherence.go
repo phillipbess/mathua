@@ -312,6 +312,16 @@ func (e *Engine) grade4GradeAnswer(conceptID, question, expectedAnswer, userAnsw
 				ans = "equal to (=)"
 			}
 		}
+		if conceptID == "frac.ops.benchmark" {
+			switch g4CleanMath(ans) {
+			case ">":
+				ans = "Greater than 1/2 (>)"
+			case "<":
+				ans = "Less than 1/2 (<)"
+			case "=":
+				ans = "Equal to 1/2 (=)"
+			}
+		}
 		if conceptID == "arith.money.change" && strings.HasPrefix(exp, `\$`) && strings.HasPrefix(ans, "$") {
 			ans = `\` + ans
 		}
@@ -3112,6 +3122,13 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 
 	case "frac.ops.benchmark":
 		if g4ChoiceBlockRe.MatchString(question) {
+			if fm := g4LatexFracRe.FindStringSubmatch(question); fm != nil {
+				n, e1 := strconv.Atoi(fm[1])
+				d, e2 := strconv.Atoi(fm[2])
+				if e1 == nil && e2 == nil && d > 0 {
+					return fmt.Sprintf("Double the numerator of %d/%d: 2 x %d = %d. Compare %d to the denominator %d to see whether %d/%d is less than, equal to or greater than 1/2.", n, d, n, 2*n, 2*n, d, n, d)
+				}
+			}
 			return ""
 		}
 		sub, errS := strconv.Atoi(g4CleanMath(trimmedAns))
@@ -3225,7 +3242,7 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 			return ""
 		}
 		if strings.HasPrefix(chosen, "yes,") || strings.HasPrefix(chosen, "no,") || strings.Contains(chosen, "remaining angle") {
-			return "A triangle's three interior angles always add to 180 degrees. Check whether those angle sizes can fit inside 180 degrees."
+			return "Picture the three sides meeting to close the triangle: two 90-degree corners make parallel sides, and two obtuse corners tilt the sides outward so they never meet."
 		}
 		lowQ := strings.ToLower(question)
 		sideOnly := strings.Contains(lowQ, "by its side lengths")

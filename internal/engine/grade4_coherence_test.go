@@ -3126,3 +3126,192 @@ func TestGrade4Sprint2DecimalConceptualDepth(t *testing.T) {
 		t.Fatalf("flag-off arith.dec.intro changed unexpectedly: %v %+v", err, pOff)
 	}
 }
+
+func TestGrade4Sprint3DiagnosticPrecisionAndDifficultyRamping(t *testing.T) {
+	eng, reg := newGrade4TestEngine(t, true)
+	_, regOff := newGrade4TestEngine(t, false)
+
+	// 1. frac.ops.benchmark: single-fraction 3-choice benchmark (<, =, >), zero "How many of these",
+	//    zero "comparisons are correct", exact doubling diagnosis, symbol shorthand accepted.
+	seenBench := map[string]bool{}
+	for i := 0; i < 60; i++ {
+		p, err := reg.GenerateContext("frac.ops.benchmark", generator.GeneratorContext{Difficulty: 0.5, Seed: int64(9500 + i)})
+		if err != nil {
+			t.Fatalf("frac.ops.benchmark %d: %v", i, err)
+		}
+		if strings.Contains(p.Question, "How many of these") || strings.Contains(p.Explanation, "comparisons are correct") {
+			t.Fatalf("frac.ops.benchmark still used count-the-list format: %q | %q", p.Question, p.Explanation)
+		}
+		if len(generator.ChoiceOptions(p.Question)) != 3 {
+			t.Fatalf("frac.ops.benchmark expected 3 choices, got %q", p.Question)
+		}
+		seenBench[p.Answer] = true
+	}
+	if !seenBench["Less than 1/2 (<)"] || !seenBench["Equal to 1/2 (=)"] || !seenBench["Greater than 1/2 (>)"] {
+		t.Fatalf("frac.ops.benchmark missing outcome class: %v", seenBench)
+	}
+	qBench := "Compare \\(\\frac{3}{8}\\) to \\(\\frac{1}{2}\\).\n\nA) Less than 1/2 (<)\n\nB) Equal to 1/2 (=)\n\nC) Greater than 1/2 (>)"
+	if res := eng.GradeAnswerForQuestion("frac.ops.benchmark", qBench, "Less than 1/2 (<)", "<"); !res.Correct {
+		t.Fatalf("frac.ops.benchmark must accept symbol shorthand '<': %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("frac.ops.benchmark", qBench, "Less than 1/2 (<)", "C"); res.Correct || !strings.Contains(res.Diagnosis, "2 x 3 = 6") {
+		t.Fatalf("frac.ops.benchmark must diagnose doubling numerator on miss: %+v", res)
+	}
+	// Flag-off benchmark preserved.
+	pBenchOff, err := regOff.GenerateContext("frac.ops.benchmark", generator.GeneratorContext{Difficulty: 0.5, Seed: 9500})
+	if err != nil || !strings.Contains(pBenchOff.Question, "How many of these fractions") {
+		t.Fatalf("flag-off frac.ops.benchmark changed unexpectedly: %v %+v", err, pBenchOff)
+	}
+
+	// 2. arith.mult.double difficulty progression: easy has 0 ones-to-tens trades; hard has larger carries.
+	for i := 0; i < 40; i++ {
+		pe, err := reg.GenerateContext("arith.mult.double", generator.GeneratorContext{Difficulty: 0.1, Seed: int64(9600 + i)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		a, _ := strconv.Atoi(pe.Facts["a"])
+		b, _ := strconv.Atoi(pe.Facts["b"])
+		if (a%10)*b >= 10 || a >= 50 || b > 4 {
+			t.Fatalf("easy arith.mult.double should stay no-trade small factors, got %d x %d", a, b)
+		}
+		ph, err := reg.GenerateContext("arith.mult.double", generator.GeneratorContext{Difficulty: 0.9, Seed: int64(9700 + i)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		ah, _ := strconv.Atoi(ph.Facts["a"])
+		bh, _ := strconv.Atoi(ph.Facts["b"])
+		if ah < 46 || bh < 6 || (ah%10)*bh < 10 {
+			t.Fatalf("hard arith.mult.double should use larger carry factors, got %d x %d", ah, bh)
+		}
+	}
+
+	// 3. arith.add.four_digit difficulty progression: easy = 0 trades < 10000; medium = 1-2 trades < 10000; hard includes >= 10000.
+	countTrades := func(x, y int) int {
+		c1 := (x%10 + y%10) / 10
+		c2 := ((x/10)%10 + (y/10)%10 + c1) / 10
+		c3 := ((x/100)%10 + (y/100)%10 + c2) / 10
+		return c1 + c2 + c3
+	}
+	sawCrossTenThousand := false
+	for i := 0; i < 40; i++ {
+		pe, err := reg.GenerateContext("arith.add.four_digit", generator.GeneratorContext{Difficulty: 0.1, Seed: int64(9800 + i), KPOrdinal: 1})
+		if err != nil {
+			t.Fatal(err)
+		}
+		ae, _ := strconv.Atoi(pe.Facts["a"])
+		be, _ := strconv.Atoi(pe.Facts["b"])
+		if countTrades(ae, be) != 0 || ae+be >= 10000 {
+			t.Fatalf("easy arith.add.four_digit must have 0 trades and sum < 10000, got %d + %d", ae, be)
+		}
+
+		pm, err := reg.GenerateContext("arith.add.four_digit", generator.GeneratorContext{Difficulty: 0.5, Seed: int64(9850 + i), KPOrdinal: 1})
+		if err != nil {
+			t.Fatal(err)
+		}
+		am, _ := strconv.Atoi(pm.Facts["a"])
+		bm, _ := strconv.Atoi(pm.Facts["b"])
+		trm := countTrades(am, bm)
+		if (trm != 1 && trm != 2) || am+bm >= 10000 {
+			t.Fatalf("medium arith.add.four_digit must have 1-2 trades and sum < 10000, got %d + %d (trades=%d)", am, bm, trm)
+		}
+
+		ph, err := reg.GenerateContext("arith.add.four_digit", generator.GeneratorContext{Difficulty: 0.9, Seed: int64(9900 + i), KPOrdinal: 1})
+		if err != nil {
+			t.Fatal(err)
+		}
+		ah, _ := strconv.Atoi(ph.Facts["a"])
+		bh, _ := strconv.Atoi(ph.Facts["b"])
+		if countTrades(ah, bh) < 2 {
+			t.Fatalf("hard arith.add.four_digit must have >= 2 trades, got %d + %d", ah, bh)
+		}
+		if ah+bh >= 10000 {
+			sawCrossTenThousand = true
+		}
+	}
+	if !sawCrossTenThousand {
+		t.Fatalf("hard arith.add.four_digit never crossed into ten-thousands")
+	}
+}
+
+func TestGrade4Sprint4GradeLevelAccessibilityAndAuthoringPolish(t *testing.T) {
+	eng, reg := newGrade4TestEngine(t, true)
+
+	// 1. Enrichment classification: arith.order_ops.basic and arith.factor.divisibility
+	//    stay approved in the 74-concept catalog yet are enrichment, not core Grade 4.
+	for _, cid := range []string{"arith.order_ops.basic", "arith.factor.divisibility"} {
+		if !concepts.IsGrade4Approved(cid) || !concepts.IsGrade4Enrichment(cid) || concepts.IsGrade4Core(cid) {
+			t.Fatalf("%s expected approved+enrichment+non-core: approved=%v enrich=%v core=%v",
+				cid, concepts.IsGrade4Approved(cid), concepts.IsGrade4Enrichment(cid), concepts.IsGrade4Core(cid))
+		}
+	}
+
+	// 2. geo.triangle.types conceptual properties use Grade 4 geometric reasoning (no 180-degree sum).
+	for i := 0; i < 80; i++ {
+		p, err := reg.GenerateContext("geo.triangle.types", generator.GeneratorContext{Difficulty: 0.5, Seed: int64(9920 + i)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(p.Explanation, "180") || strings.Contains(p.Answer, "180") {
+			t.Fatalf("geo.triangle.types still relied on 180-degree sum: ans=%q expl=%q", p.Answer, p.Explanation)
+		}
+	}
+	resTri := eng.GradeAnswerForQuestion("geo.triangle.types",
+		"Can a triangle ever have two obtuse angles (both greater than 90 degrees)?\n\nA) No, two obtuse corners make sides tilt outward and never meet\n\nB) Yes, two obtuse corners can meet at one sharp corner\n\nC) No, a triangle can never contain even one obtuse corner\n\nD) Yes, any scalene triangle can have two obtuse corners",
+		"No, two obtuse corners make sides tilt outward and never meet", "B")
+	if resTri.Correct || strings.Contains(resTri.Diagnosis, "180") {
+		t.Fatalf("geo.triangle.types diagnosis must not rely on 180-degree theorem: %+v", resTri)
+	}
+
+	// 3. arith.place.millions formats 7-digit numbers with commas across all KPs.
+	for kp := 1; kp <= 3; kp++ {
+		p, err := reg.GenerateContext("arith.place.millions", generator.GeneratorContext{Difficulty: 0.5, Seed: int64(9950 + kp), KPOrdinal: kp})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(p.Question, ",") {
+			t.Fatalf("arith.place.millions kp=%d missing thousands commas: %q", kp, p.Question)
+		}
+	}
+
+	// 4. arith.time.elapsed KP 2 has no "from 60" or double-period "p.m.." / "a.m..".
+	for i := 0; i < 40; i++ {
+		p, err := reg.GenerateContext("arith.time.elapsed", generator.GeneratorContext{Difficulty: 0.5, Seed: int64(9960 + i), KPOrdinal: 2})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(p.Explanation, "from 60") || strings.Contains(p.Explanation, "p.m..") || strings.Contains(p.Explanation, "a.m..") {
+			t.Fatalf("arith.time.elapsed KP 2 typo persisted: %q", p.Explanation)
+		}
+	}
+
+	// 5. arith.div.partial_quotients never lets intermediate leftover equal final quotient.
+	for i := 0; i < 80; i++ {
+		p, err := reg.GenerateContext("arith.div.partial_quotients", generator.GeneratorContext{Difficulty: 0.5, Seed: int64(9970 + i), KPOrdinal: 1})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(p.Question, "leaving "+p.Answer+".") {
+			t.Fatalf("arith.div.partial_quotients leaked leftover == quotient coincidence: %q (ans=%q)", p.Question, p.Answer)
+		}
+	}
+
+	// 6. frac.basics.concept uses singular "1 of them is filled", and mixed-number stems stay concise.
+	for i := 0; i < 60; i++ {
+		p, err := reg.GenerateContext("frac.basics.concept", generator.GeneratorContext{Difficulty: 0.3, Seed: int64(9980 + i)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(p.Question, "1 of them are filled") || strings.Contains(p.Explanation, "1 out of") && strings.Contains(p.Explanation, "are filled") {
+			t.Fatalf("frac.basics.concept singular grammar error: %q | %q", p.Question, p.Explanation)
+		}
+	}
+	for _, cid := range []string{"frac.mixed.add", "frac.mixed.sub"} {
+		p, err := reg.GenerateContext(cid, generator.GeneratorContext{Difficulty: 0.5, Seed: 9990, KPOrdinal: 1})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(p.Question, "Write an exact whole") {
+			t.Fatalf("%s stem still repeats the 22-word format rule: %q", cid, p.Question)
+		}
+	}
+}
