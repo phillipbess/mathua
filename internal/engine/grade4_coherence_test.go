@@ -2990,7 +2990,7 @@ func TestGrade4Sprint1FeedbackPartialProductsFractionsAndMoney(t *testing.T) {
 		{"484", "instead of multiplying 4 x 8 = 32"},
 		{"480", "only the tens part"},
 		{"32", "only the ones part"},
-		{"80", "stands for 60 (tens), not 6"},
+		{"80", "The left 6 in 64 means 6 tens (60). The right 4 means 4 ones."},
 	} {
 		res := eng.GradeAnswerForQuestion("arith.mult.double", `\(64 \times 8 = ?\)`, "512", tc.ans)
 		if res.Correct || !strings.Contains(res.Diagnosis, tc.want) {
@@ -3916,8 +3916,8 @@ func testStep2FractionsAndPlaceValue(t *testing.T, eng *engine.Engine) {
 	if res := eng.GradeAnswerForQuestion("frac.basics.parts", "What is the numerator of 3/5?", "3", "5"); res.Correct || !strings.Contains(res.Diagnosis, "5 is the denominator") {
 		t.Fatalf("frac.basics.parts plain-text fraction prompt 3/5 -> 5 must coach denominator vs numerator: %+v", res)
 	}
-	if res := eng.GradeAnswerForQuestion("frac.basics.parts", qParts, "3", "4"); res.Correct || !strings.Contains(res.Diagnosis, "4 is the denominator") || strings.Contains(strings.ToLower(res.Diagnosis), "off by one") {
-		t.Fatalf("frac.basics.parts 4 must coach denominator vs numerator (never off by one): %+v", res)
+	if res := eng.GradeAnswerForQuestion("frac.basics.parts", qParts, "3", "4"); res.Correct || !strings.Contains(res.Diagnosis, "4 is the denominator") || !strings.Contains(res.Diagnosis, "equal parts in one whole") || strings.Contains(strings.ToLower(res.Diagnosis), "off by one") {
+		t.Fatalf("frac.basics.parts 4 must coach denominator as equal parts in one whole (never off by one): %+v", res)
 	}
 	if res := eng.GradeAnswerForQuestion("frac.basics.parts", qParts, "3", "2"); res.Correct || strings.Contains(strings.ToLower(res.Diagnosis), "off by one") {
 		t.Fatalf("frac.basics.parts 2 must not fall through to off-by-one: %+v", res)
@@ -3951,11 +3951,24 @@ func testStep2FractionsAndPlaceValue(t *testing.T, eng *engine.Engine) {
 }
 
 func testStep2MultDivAndReasoning(t *testing.T, eng *engine.Engine) {
-	// 1. arith.mult.double: Lantern 1-digit-first operand order + carry collision guard.
+	// 1. arith.mult.double: Lantern 1-digit-first operand order, positional tens/ones wording (22 x 2, 2 x 22, 23 x 2, 33 x 3) + carry collision guard.
 	if res := eng.GradeAnswerForQuestion("arith.mult.double", "4 × 23 = ?", "92", "83"); res.Correct || !strings.Contains(res.Diagnosis, "instead of multiplying 3 x 4 = 12") {
 		t.Fatalf("mult.double Lantern 4 x 23 -> 83 must hit diagnosis: %+v", res)
 	} else {
 		assertNoInferredIntent(t, "mult.double 4x23", res.Diagnosis)
+	}
+	for _, posCase := range []struct{ q, exp, ans, want string }{
+		{`\(22 \times 2 = ?\)`, "44", "8", "The left 2 in 22 means 2 tens (20). The right 2 means 2 ones."},
+		{"2 × 22 = ?", "44", "8", "The left 2 in 22 means 2 tens (20). The right 2 means 2 ones."},
+		{`\(23 \times 2 = ?\)`, "46", "10", "The left 2 in 23 means 2 tens (20). The right 3 means 3 ones."},
+		{`\(33 \times 3 = ?\)`, "99", "18", "The left 3 in 33 means 3 tens (30). The right 3 means 3 ones."},
+		{`\(11 \times 3 = ?\)`, "33", "6", "The left 1 in 11 means 1 ten (10). The right 1 means 1 one."},
+	} {
+		res := eng.GradeAnswerForQuestion("arith.mult.double", posCase.q, posCase.exp, posCase.ans)
+		if res.Correct || !strings.Contains(res.Diagnosis, posCase.want) || strings.Contains(res.Diagnosis, "not 2") {
+			t.Fatalf("mult.double positional wording failed for %s -> %s: %+v", posCase.q, posCase.ans, res)
+		}
+		assertNoInferredIntent(t, "mult.double pos "+posCase.q, res.Diagnosis)
 	}
 	if res := eng.GradeAnswerForQuestion("arith.mult.double", `\(25 \times 3 = ?\)`, "75", "65"); res.Correct || !strings.Contains(res.Diagnosis, "traded tens") || strings.Contains(res.Diagnosis, "instead of multiplying") {
 		t.Fatalf("mult.double 25 x 3 -> 65 carry collision must not claim added instead of multiplying: %+v", res)

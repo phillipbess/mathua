@@ -2301,12 +2301,12 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 		}
 		if sub == a+b {
 			if isMissing {
-				return fmt.Sprintf("If you added %d + %d, remember to subtract the known part from %d instead (%d − %d).", a, b, a, a, b)
+				return fmt.Sprintf("%d is the sum %d + %d. Subtract the known part from %d instead (%d − %d).", sub, a, b, a, a, b)
 			}
 			if isWord {
-				return fmt.Sprintf("If you added %d and %d, ask: how much more would bring the amount raised to the goal? Subtract %d from %d.", a, b, b, a)
+				return fmt.Sprintf("%d is the sum %d + %d. Find how much more brings the amount raised to the goal by subtracting %d from %d.", sub, a, b, b, a)
 			}
-			return fmt.Sprintf("If you added %d and %d, notice the question asks for %d minus %d. Subtract %d from %d instead.", a, b, a, b, b, a)
+			return fmt.Sprintf("%d is the sum %d + %d. The question asks for %d minus %d, so subtract %d from %d instead.", sub, a, b, a, b, b, a)
 		}
 		// Flip-digits trap (3- and 4-digit across zeros): subtracting smaller digit from larger without trading.
 		absDiff := func(x, y int) int {
@@ -2362,13 +2362,13 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 		}
 		if strings.Contains(question, "How many whole millions") {
 			if sub == exp*1000000 && exp > 0 {
-				return fmt.Sprintf("The question asks how many whole millions, not the expanded value. Write just the count %d.", exp)
+				return "The question asks how many whole millions, not the expanded value. Write just the count from the millions period."
 			}
 			return "Read only the digits in the millions period (to the left of the first comma) to count how many whole millions are shown."
 		}
 		if strings.Contains(question, "how many thousands are shown in the thousands period") {
 			if sub == exp*1000 && exp > 0 {
-				return fmt.Sprintf("The question asks how many thousands are shown in the middle period. Write just the count %d.", exp)
+				return "The question asks how many thousands are shown in the middle period. Write just the count from the thousands period."
 			}
 			return "Read the three-digit group in the middle thousands period (between the two commas) to count the thousands shown there."
 		}
@@ -3584,7 +3584,7 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 		if num > 0 && den > 0 && num != den {
 			lowQ := strings.ToLower(question)
 			if strings.Contains(lowQ, "numerator") && sub == den {
-				return fmt.Sprintf("%d is the denominator (bottom number, total equal parts). The numerator is the top number.", den)
+				return fmt.Sprintf("%d is the denominator (bottom number, equal parts in one whole). The numerator is the top number.", den)
 			}
 			if strings.Contains(lowQ, "denominator") && sub == num {
 				return fmt.Sprintf("%d is the numerator (top number, counted parts). The denominator is the bottom number.", num)
@@ -3620,7 +3620,15 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 						return fmt.Sprintf("%d is only the ones part (%d x %d). Remember to add the tens part (%d x %d = %d).", sub, ones, b, tens, b, tensProd)
 					}
 					if sub == (a/10)*b+onesProd {
-						return fmt.Sprintf("The %d in %d stands for %d (tens), not %d. Multiply %d x %d = %d, then add %d x %d = %d.", a/10, a, tens, a/10, tens, b, tensProd, ones, b, onesProd)
+						tensWord := fmt.Sprintf("%d tens", a/10)
+						if a/10 == 1 {
+							tensWord = "1 ten"
+						}
+						onesWord := fmt.Sprintf("%d ones", ones)
+						if ones == 1 {
+							onesWord = "1 one"
+						}
+						return fmt.Sprintf("The left %d in %d means %s (%d). The right %d means %s. Multiply %d x %d = %d and %d x %d = %d, then add.", a/10, a, tensWord, tens, ones, onesWord, tens, b, tensProd, ones, b, onesProd)
 					}
 					diff := sub - total
 					if diff < 0 {

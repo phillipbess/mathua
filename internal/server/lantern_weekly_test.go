@@ -1524,9 +1524,9 @@ func TestGrade4Stage2Slice2PlaceValueAndSubZeros(t *testing.T) {
 	checkDiag("sub_zeros middle zero 10", "arith.sub.zeros",
 		"What is 4,005 minus 1,638? (enter a number)", "2367", "2467", false, "9 stays behind, not 10")
 	checkDiag("sub_zeros added instead (missing)", "arith.sub.zeros",
-		"4,005 minus a number equals 2,367. What is the number? (enter a number)", "1638", "6372", false, "If you added")
+		"4,005 minus a number equals 2,367. What is the number? (enter a number)", "1638", "6372", false, "6372 is the sum 4005 + 2367")
 	checkDiag("sub_zeros added instead (fundraiser word)", "arith.sub.zeros",
-		"A fundraiser has a goal of 4,005 dollars and has raised 1,638 dollars. How many dollars are still needed? (enter a number)", "2367", "5643", false, "bring the amount raised to the goal? Subtract 1638 from 4005.")
+		"A fundraiser has a goal of 4,005 dollars and has raised 1,638 dollars. How many dollars are still needed? (enter a number)", "2367", "5643", false, "brings the amount raised to the goal by subtracting 1638 from 4005.")
 	checkDiag("sub_zeros added instead (direct spelled minus)", "arith.sub.zeros",
 		"What is 4,005 minus 1,638? (enter a number)", "2367", "5643", false, "asks for 4005 minus 1638")
 	// Neither fundraiser nor spelled-out direct subtraction may refer to a "minus sign".

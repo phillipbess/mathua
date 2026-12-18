@@ -1168,11 +1168,12 @@ func TestGrade4Stage3AtlasSlice1Lessons(t *testing.T) {
 	for _, tc := range []struct {
 		cid     string
 		wantSVG string
+		wantKPs int
 		prereqs []string
 	}{
-		{"arith.word.comparison", "/diagrams/arithmetic/word-comparison-nightfall.svg", []string{"arith.mult.double", "arith.div.partial_quotients"}},
-		{"arith.word.multi_step", "/diagrams/arithmetic/word-multi-step-nightfall.svg", []string{"arith.mult.double", "arith.div.interpret_remainder", "arith.sub.zeros"}},
-		{"prealg.func.rule", "/diagrams/arithmetic/pattern-rule-nightfall.svg", []string{"arith.sub.borrow", "arith.mult.double", "arith.factor.even_odd"}},
+		{"arith.word.comparison", "/diagrams/arithmetic/word-comparison-nightfall.svg", 3, []string{"arith.mult.double", "arith.div.partial_quotients"}},
+		{"arith.word.multi_step", "/diagrams/arithmetic/word-multi-step-nightfall.svg", 4, []string{"arith.mult.double", "arith.div.interpret_remainder", "arith.sub.zeros"}},
+		{"prealg.func.rule", "/diagrams/arithmetic/pattern-rule-nightfall.svg", 3, []string{"arith.sub.borrow", "arith.mult.double", "arith.factor.even_odd"}},
 	} {
 		req := httptest.NewRequest(http.MethodGet, "/api/lessons/"+tc.cid+"/kp", nil)
 		rec := httptest.NewRecorder()
@@ -1184,6 +1185,7 @@ func TestGrade4Stage3AtlasSlice1Lessons(t *testing.T) {
 			ConceptID string `json:"concept_id"`
 			Diagram   string `json:"diagram"`
 			KPs       []struct {
+				Label         string `json:"label"`
 				ThinkPrompt   string `json:"think_prompt"`
 				WorkedExample string `json:"worked_example"`
 			} `json:"kps"`
@@ -1191,8 +1193,14 @@ func TestGrade4Stage3AtlasSlice1Lessons(t *testing.T) {
 		if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
 			t.Fatal(err)
 		}
-		if len(body.KPs) != 3 || body.Diagram != tc.wantSVG {
-			t.Fatalf("%s expected 3 KPs and diagram %s, got %d KPs and %q", tc.cid, tc.wantSVG, len(body.KPs), body.Diagram)
+		if len(body.KPs) != tc.wantKPs || body.Diagram != tc.wantSVG {
+			t.Fatalf("%s expected %d KPs and diagram %s, got %d KPs and %q", tc.cid, tc.wantKPs, tc.wantSVG, len(body.KPs), body.Diagram)
+		}
+		if tc.cid == "arith.word.multi_step" {
+			kp4 := strings.ToLower(body.KPs[3].Label + " " + body.KPs[3].ThinkPrompt + " " + body.KPs[3].WorkedExample)
+			if !strings.Contains(kp4, "equation") && !strings.Contains(kp4, "letter") {
+				t.Fatalf("arith.word.multi_step KP 4 should cover 4.OA.3 letter-for-unknown equations, got %+v", body.KPs[3])
+			}
 		}
 		for idx, kp := range body.KPs {
 			if strings.TrimSpace(kp.ThinkPrompt) == "" || strings.TrimSpace(kp.WorkedExample) == "" {
@@ -1234,7 +1242,7 @@ func TestGrade4Stage3AtlasSlice2Lessons(t *testing.T) {
 		prereqs []string
 	}{
 		{"arith.dec.add", "/diagrams/arithmetic/dec-tenths-hundredths-nightfall.svg", 3, []string{"arith.dec.intro", "frac.basics.equivalent", "frac.add.same"}},
-		{"prealg.measure.convert", "/diagrams/arithmetic/measure-convert-nightfall.svg", 3, []string{"arith.mult.double", "arith.place.thousands", "arith.time.elapsed", "arith.sub.zeros", "arith.add.four_digit"}},
+		{"prealg.measure.convert", "/diagrams/arithmetic/measure-convert-nightfall.svg", 4, []string{"arith.mult.double", "arith.place.thousands", "arith.time.elapsed", "arith.sub.zeros", "arith.add.four_digit"}},
 		{"stat.data.line_plot", "/diagrams/arithmetic/stat-line-plot-nightfall.svg", 4, []string{"frac.basics.number_line", "frac.mixed.add", "frac.mixed.sub"}},
 		{"geo.basic.angle_measure", "/diagrams/arithmetic/geo-angle-measure-nightfall.svg", 3, []string{"geo.basic.angles"}},
 	} {
@@ -1262,6 +1270,12 @@ func TestGrade4Stage3AtlasSlice2Lessons(t *testing.T) {
 		for idx, kp := range body.KPs {
 			if strings.TrimSpace(kp.ThinkPrompt) == "" || strings.TrimSpace(kp.WorkedExample) == "" {
 				t.Fatalf("%s KP %d missing ThinkPrompt or WorkedExample", tc.cid, idx+1)
+			}
+		}
+		if tc.cid == "prealg.measure.convert" {
+			kp4 := strings.ToLower(body.KPs[3].Label + " " + body.KPs[3].ThinkPrompt + " " + body.KPs[3].WorkedExample)
+			if !strings.Contains(kp4, "table") {
+				t.Fatalf("prealg.measure.convert KP 4 should cover 4.MD.1 conversion tables, got %+v", body.KPs[3])
 			}
 		}
 		if tc.cid == "stat.data.line_plot" {

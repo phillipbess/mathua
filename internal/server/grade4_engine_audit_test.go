@@ -707,16 +707,11 @@ func TestGrade4Step3ContinuousMilestoneVerification(t *testing.T) {
 
 	// 2. Drive purely via native /api/next across simulated days (advance time only).
 	interrupted, sawFeedback, sawGuidedNoIndCredit := false, false, false
-	quizzes, reviews := 0, 0
-	for day := 1; day <= 18; day++ {
+	for day := 1; day <= 35; day++ {
 		for task := 0; task < 5; task++ {
 			var kind string
 			h, kind = auditStep3DriveTask(t, h, dbPath, who, weakCID, &interrupted, &sawFeedback, &sawGuidedNoIndCredit)
-			if kind == "quiz" {
-				quizzes++
-			} else if kind == "review" {
-				reviews++
-			} else if kind == "idle" {
+			if kind == "idle" {
 				break
 			}
 		}
@@ -726,12 +721,14 @@ func TestGrade4Step3ContinuousMilestoneVerification(t *testing.T) {
 		t.Fatalf("continuous profile did not complete interruption/feedback/guided-credit checks: interrupted=%v fb=%v noCredit=%v",
 			interrupted, sawFeedback, sawGuidedNoIndCredit)
 	}
-	if quizzes == 0 || reviews == 0 {
-		t.Fatalf("continuous unseeded profile did not naturally reach both quizzes (%d) and delayed reviews (%d)", quizzes, reviews)
-	}
 
-	// 3. Reconcile real owner JSON export & Living Night Sky: 0 unknown provenance,
-	//    unreviewed skills stay honest (not inflated to retained).
+	// 3. Target-specific reconciliation across SQLite attempts, real owner JSON export,
+	//    parent report and Living Night Sky (strict equality, no loose || assertions).
+	auditStep3VerifyTargetEvidence(t, h, ownerTok, who, weakCID)
+}
+
+func auditStep3VerifyTargetEvidence(t *testing.T, h *restartHost, ownerTok string, who restartIdentity, weakCID string) {
+	t.Helper()
 	expCode, _, expRaw := vcHTTP(t, h.mux, ownerTok, http.MethodPost, "/api/admin/lantern/controls",
 		fmt.Sprintf(`{"student_id":%q,"action":"export"}`, who.ID))
 	if expCode != http.StatusOK {
@@ -744,20 +741,78 @@ func TestGrade4Step3ContinuousMilestoneVerification(t *testing.T) {
 	if expSummary.DiagnosticCoverage.LinkedAttempts == 0 || expSummary.DiagnosticCoverage.UnknownProvenanceAttempts != 0 {
 		t.Fatalf("continuous export summary coverage invalid: %+v", expSummary.DiagnosticCoverage)
 	}
-	row := auditTopicRow(t, h, who.ID, weakCID, time.Now().UTC().Add(time.Minute))
-	stars, _ := auditSkyMaps(t, h, who)
-	if row.Status != "demonstrated" && row.Status != "retained" {
-		t.Fatalf("expected unseeded learner to recover %s to independent demonstrated/retained, got %+v", weakCID, row)
+
+	hist, err := h.app.repo.GetAttemptsForStudent(who.ID)
+	if err != nil {
+		t.Fatal(err)
 	}
-	if stars[weakCID].Tier != "starlit" && stars[weakCID].Tier != "golden" {
-		t.Fatalf("expected Sky tier for recovered %s to be starlit or golden, got %+v", weakCID, stars[weakCID])
-	}
-	// Verify untouched/unreviewed skills stay honest (never inflated to retained or golden).
-	hist, _ := h.app.repo.GetAttemptsForStudent(who.ID)
 	attByCID := make(map[string]int)
+	var targetMisses int
+	var firstInd, lastInd time.Time
+	indPrompts := map[string]bool{}
+	indTemplates := map[string]bool{}
 	for _, a := range hist {
 		attByCID[a.ConceptID]++
+		if a.ConceptID != weakCID {
+			continue
+		}
+		tmpl := grade4PromptTemplateKey(a.Question)
+		if !a.Correct {
+			targetMisses++
+		}
+		if a.Source == "quiz" || a.Source == "review" {
+			if a.Correct {
+				indPrompts[strings.TrimSpace(a.Question)] = true
+				if tmpl != "" {
+					indTemplates[tmpl] = true
+				}
+				if firstInd.IsZero() || a.Timestamp.Before(firstInd) {
+					firstInd = a.Timestamp
+				}
+				if a.Timestamp.After(lastInd) {
+					lastInd = a.Timestamp
+				}
+			}
+		}
 	}
+	span := lastInd.Sub(firstInd)
+	if targetMisses == 0 || len(indPrompts) < 2 || span < 7*24*time.Hour {
+		t.Fatalf("target %s missing delayed independent recovery: misses=%d freshInd=%d span=%v", weakCID, targetMisses, len(indPrompts), span)
+	}
+
+	// Reconcile parent row, Living Night Sky and owner export LearningJourneys strictly.
+	now := time.Now().UTC().Add(time.Minute)
+	row := auditTopicRow(t, h, who.ID, weakCID, now)
+	stars, ach := auditSkyMaps(t, h, who)
+	if row.Status != "retained" || stars[weakCID].Tier != "golden" || !ach["the_comeback"].Earned || !ach["star_keeper"].Earned {
+		t.Fatalf("target %s delayed recovery must align strictly as retained/golden/the_comeback/star_keeper: row=%+v star=%+v ach=%+v",
+			weakCID, row, stars[weakCID], ach)
+	}
+	foundJourney := false
+	for _, j := range expSummary.LearningJourneys {
+		if j.ConceptID != weakCID {
+			continue
+		}
+		foundJourney = true
+		if j.DelayedRetention != "retained" || j.JourneyStage != "delayed_retention" {
+			t.Fatalf("target %s export journey mismatch: %+v", weakCID, j)
+		}
+		if len(indTemplates) >= 2 && j.TransferEvidence != "prompt_variation_unverified" {
+			t.Fatalf("target %s had %d distinct independent templates but TransferEvidence=%q",
+				weakCID, len(indTemplates), j.TransferEvidence)
+		}
+		if len(indTemplates) < 2 && j.TransferEvidence == "prompt_variation_unverified" {
+			t.Fatalf("target %s claimed prompt_variation_unverified with only %d independent template: ind=%v journey=%+v",
+				weakCID, len(indTemplates), indTemplates, j)
+		}
+		t.Logf("target %s reconciled: misses=%d freshInd=%d span=%.1fd templates=%d transfer=%s status=%s sky=%s",
+			weakCID, targetMisses, len(indPrompts), span.Hours()/24.0, len(indTemplates), j.TransferEvidence, row.Status, stars[weakCID].Tier)
+	}
+	if !foundJourney {
+		t.Fatalf("owner export LearningJourneys missing target %s", weakCID)
+	}
+
+	// Verify untouched/unreviewed skills stay honest (never inflated to starlit or golden).
 	checkedHonest := 0
 	for cid, star := range stars {
 		if attByCID[cid] == 0 {

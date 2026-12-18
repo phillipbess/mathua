@@ -180,28 +180,7 @@ func TestGrade4ReviewRecovery(t *testing.T) {
 		if err := json.Unmarshal([]byte(raw), &facts); err != nil {
 			t.Fatal("invalid export", err)
 		}
-		weekly, _ := facts["weekly"].(map[string]any)
-		from, err := time.Parse(time.RFC3339, fmt.Sprint(weekly["window_start"]))
-		if err != nil {
-			t.Fatal("missing window start", err)
-		}
-		asOf, err := time.Parse(time.RFC3339, fmt.Sprint(weekly["as_of"]))
-		if err != nil || asOf.Before(started) || asOf.After(time.Now()) || asOf.Sub(from) != 7*24*time.Hour {
-			t.Fatal("wrong reporting window", from, asOf, err)
-		}
-		delete(weekly, "window_start")
-		delete(weekly, "as_of")
-		if diag, ok := facts["diagnostics"].(map[string]any); ok {
-			if meta, ok := diag["meta"].(map[string]any); ok {
-				if rawExp, exists := meta["exported_at"]; exists {
-					expAt, err := time.Parse(time.RFC3339, fmt.Sprint(rawExp))
-					if err != nil || expAt.Before(started) || expAt.After(time.Now().Add(time.Second)) {
-						t.Fatal("wrong diagnostics exported_at", rawExp, err)
-					}
-					delete(meta, "exported_at")
-				}
-			}
-		}
+		stripExportReportClocks(t, facts, started)
 		return facts
 	}
 	report := export(h)
@@ -259,6 +238,77 @@ func TestGrade4ReviewRecovery(t *testing.T) {
 	}
 	if again := quizPost(t, recovered.mux, "/api/quiz/session", "{}", a.Token); !reflect.DeepEqual(active, again) {
 		t.Fatal("quiz did not recover")
+	}
+}
+
+func stripExportReportClocks(t *testing.T, facts map[string]any, started time.Time) {
+	t.Helper()
+	weekly, _ := facts["weekly"].(map[string]any)
+	from, err := time.Parse(time.RFC3339, fmt.Sprint(weekly["window_start"]))
+	if err != nil {
+		t.Fatal("missing window start", err)
+	}
+	asOf, err := time.Parse(time.RFC3339, fmt.Sprint(weekly["as_of"]))
+	if err != nil || asOf.Before(started) || asOf.After(time.Now()) || asOf.Sub(from) != 7*24*time.Hour {
+		t.Fatal("wrong reporting window", from, asOf, err)
+	}
+	delete(weekly, "window_start")
+	delete(weekly, "as_of")
+	checkWindow := func(label string, m map[string]any) {
+		if m == nil {
+			return
+		}
+		var winStart, winAsOf time.Time
+		var hasStart, hasAsOf bool
+		for _, field := range []string{"window_start", "as_of"} {
+			rawVal, ok := m[field]
+			if !ok {
+				continue
+			}
+			ts, parseErr := time.Parse(time.RFC3339, fmt.Sprint(rawVal))
+			if parseErr != nil {
+				t.Fatalf("invalid %s.%s timestamp %v: %v", label, field, rawVal, parseErr)
+			}
+			if field == "window_start" {
+				winStart, hasStart = ts, true
+			}
+			if field == "as_of" {
+				winAsOf, hasAsOf = ts, true
+				if ts.Before(started) || ts.After(time.Now().Add(time.Second)) {
+					t.Fatalf("out-of-range %s.as_of %v", label, rawVal)
+				}
+			}
+			delete(m, field)
+		}
+		if hasStart && hasAsOf && winAsOf.Sub(winStart) != 7*24*time.Hour {
+			t.Fatalf("wrong %s reporting window: %v to %v", label, winStart, winAsOf)
+		}
+	}
+	if cw, ok := facts["course_weekly"].(map[string]any); ok {
+		checkWindow("course_weekly", cw)
+	}
+	if sum, ok := facts["summary"].(map[string]any); ok {
+		if rawExp, exists := sum["exported_at"]; exists {
+			expAt, parseErr := time.Parse(time.RFC3339, fmt.Sprint(rawExp))
+			if parseErr != nil || expAt.Before(started) || expAt.After(time.Now().Add(time.Second)) {
+				t.Fatal("wrong summary exported_at", rawExp, parseErr)
+			}
+			delete(sum, "exported_at")
+		}
+		if wd, ok := sum["weekly_delta"].(map[string]any); ok {
+			checkWindow("summary.weekly_delta", wd)
+		}
+	}
+	if diag, ok := facts["diagnostics"].(map[string]any); ok {
+		if meta, ok := diag["meta"].(map[string]any); ok {
+			if rawExp, exists := meta["exported_at"]; exists {
+				expAt, parseErr := time.Parse(time.RFC3339, fmt.Sprint(rawExp))
+				if parseErr != nil || expAt.Before(started) || expAt.After(time.Now().Add(time.Second)) {
+					t.Fatal("wrong diagnostics exported_at", rawExp, parseErr)
+				}
+				delete(meta, "exported_at")
+			}
+		}
 	}
 }
 
