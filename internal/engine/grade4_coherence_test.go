@@ -3774,8 +3774,13 @@ func TestGrade4InstructionalEngineAuditDiagnoses(t *testing.T) {
 		t.Fatalf("measure.convert KP 1 direct single-unit diagnosis: %+v", res)
 	}
 
-	// 4. arith.place.expanded KP 3 zero-insertion invariant (no false missing-zero on 56,789 -> 5789, 776,728 -> 123 or transpositions).
+	// 4. arith.place.expanded KP 3 symmetric zero-insertion/deletion invariant (graded value first).
 	qWordZero := "Write this number in standard form using digits: three hundred five thousand, seventy-four. (enter a number)"
+	for _, eqAns := range []string{"305074", "305,074"} {
+		if res := eng.GradeAnswerForQuestion("arith.place.expanded", qWordZero, "305074", eqAns); !res.Correct {
+			t.Fatalf("place.expanded KP 3 valid equivalent %q rejected: %+v", eqAns, res)
+		}
+	}
 	for _, dropAns := range []string{"30574", "305,74", "305, 74", "3574"} {
 		if res := eng.GradeAnswerForQuestion("arith.place.expanded", qWordZero, "305074", dropAns); res.Correct || !strings.Contains(res.Diagnosis, "placeholder 0") {
 			t.Fatalf("place.expanded KP 3 real zero omission failed for %q: %+v", dropAns, res)
@@ -3783,17 +3788,23 @@ func TestGrade4InstructionalEngineAuditDiagnoses(t *testing.T) {
 	}
 	for _, noZeroCase := range []struct{ q, exp, ans string }{
 		{"Write this number in standard form using digits: fifty-six thousand, seven hundred eighty-nine. (enter a number)", "56789", "5789"},
+		{"Write this number in standard form using digits: fifty-six thousand, seven hundred eighty-nine. (enter a number)", "56789", "567899"},
 		{"Write this number in standard form using digits: seven hundred seventy-six thousand, seven hundred twenty-eight. (enter a number)", "776728", "123"},
+		{"Write this number in standard form using digits: six hundred sixteen thousand, fifty. (enter a number)", "616050", "1234567"},
 		{"Write this number in standard form using digits: forty-two thousand, three hundred eight. (enter a number)", "42308", "42803"},
+		{qWordZero, "305074", "30584"},
+		{qWordZero, "305074", "3050084"},
 		{qWordZero, "305074", "three hundred"},
 	} {
 		res := eng.GradeAnswerForQuestion("arith.place.expanded", noZeroCase.q, noZeroCase.exp, noZeroCase.ans)
 		if res.Correct || strings.Contains(res.Diagnosis, "placeholder 0") || strings.Contains(res.Diagnosis, "extra zeros") || !strings.Contains(res.Diagnosis, "thousands group") {
-			t.Fatalf("place.expanded KP 3 must not invent a missing zero for %q -> %q: %+v", noZeroCase.exp, noZeroCase.ans, res)
+			t.Fatalf("place.expanded KP 3 must not invent a zero cue for %q -> %q: %+v", noZeroCase.exp, noZeroCase.ans, res)
 		}
 	}
-	if res := eng.GradeAnswerForQuestion("arith.place.expanded", qWordZero, "305074", "3050074"); res.Correct || !strings.Contains(res.Diagnosis, "extra zeros") {
-		t.Fatalf("place.expanded KP 3 extra-zero diagnosis: %+v", res)
+	for _, extraAns := range []string{"3050074", "305,0074"} {
+		if res := eng.GradeAnswerForQuestion("arith.place.expanded", qWordZero, "305074", extraAns); res.Correct || !strings.Contains(res.Diagnosis, "extra zeros") {
+			t.Fatalf("place.expanded KP 3 genuine extra-zero diagnosis failed for %q: %+v", extraAns, res)
+		}
 	}
 	qMill := "How many whole millions are in 4,500,000? (enter a number)"
 	if res := eng.GradeAnswerForQuestion("arith.place.millions", qMill, "4", "40"); res.Correct || strings.Contains(res.Diagnosis, "one place-value column") || !strings.Contains(res.Diagnosis, "millions period") {

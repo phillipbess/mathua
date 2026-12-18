@@ -2427,10 +2427,13 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 			if allDigits && g4ZeroInsertionRestores(rawNoSep, expDigits) {
 				return "Check for a missing placeholder 0: put 0 in every empty place column so each digit stays in its true column."
 			}
+			if allDigits && g4ZeroInsertionRestores(expDigits, rawNoSep) {
+				return "Check for extra zeros: place each digit in its own place column (each period holds three digits)."
+			}
+			if allDigits && rawNoSep == expDigits {
+				return "Check the commas and spacing: write one whole number with three digits after the comma and no spaces inside it."
+			}
 			if strings.Contains(strings.ToLower(question), "in standard form using digits") {
-				if allDigits && len(rawNoSep) > len(expDigits) {
-					return "Put each digit in its own place column instead of writing extra zeros between words (each period holds three digits)."
-				}
 				return "Read the thousands group before the comma first, then fill all three places after the comma (hundreds, tens and ones)."
 			}
 		}

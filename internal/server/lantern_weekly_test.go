@@ -1180,9 +1180,9 @@ func TestGrade4Stage2FractionDiagnosisAndGuards(t *testing.T) {
 	checkDiag("cmp greater than 1 whole", "frac.ops.compare",
 		`Compare: \(\frac{3}{4} \_\_ \frac{6}{5}\) (enter > or <)`,
 		"<", ">", "is greater than 1 whole", "")
-	checkDiag("cmp general no overclaim", "frac.ops.compare",
+	checkDiag("cmp general common denominator", "frac.ops.compare",
 		`Compare: \(\frac{2}{3} \_\_ \frac{3}{4}\) (enter > or <)`,
-		"<", ">", "", "")
+		"<", ">", "8/12", "")
 
 	// Stage 2 Slice 1 return check: frac.ops.compare behind Grade4 must never
 	// repeat either worked pair (1/3 vs 1/4 or 2/3 vs 3/4 in either order) and
