@@ -398,6 +398,42 @@ func TestGrade4TopicCoverage(t *testing.T) {
 			t.Fatalf("second fresh independent review >=7d after first independent review must earn retained, got %+v", posRetained)
 		}
 	})
+
+	t.Run("RetainedDateAndTimestampIgnoreNewerPractice", func(t *testing.T) {
+		findTopic := func(rows []reviewedTopicSummary, cid string) reviewedTopicSummary {
+			for _, r := range rows {
+				if r.ConceptID == cid {
+					return r
+				}
+			}
+			t.Fatalf("missing topic %s in coverage rows", cid)
+			return reviewedTopicSummary{}
+		}
+
+		dec1 := time.Date(2026, time.December, 1, 18, 0, 0, 0, time.UTC)
+		dec9 := time.Date(2026, time.December, 9, 18, 0, 0, 0, time.UTC)
+		dec12 := time.Date(2026, time.December, 12, 18, 0, 0, 0, time.UTC)
+
+		// Wave 6 Pair 15: newer practice after a retained topic must never overwrite independent Date or Timestamp.
+		got := findTopic(grade4TopicCoverage([]storage.AttemptEntry{
+			{ConceptID: "arith.sub.zeros", Source: "review", Question: "What is 900 - 376?", Correct: true, Timestamp: dec1},
+			{ConceptID: "arith.sub.zeros", Source: "review", Question: "What is 704 - 289?", Correct: true, Timestamp: dec9},
+			{ConceptID: "arith.sub.zeros", Source: "practice", Question: "What is 706 - 389?", Correct: true, Timestamp: dec12},
+		}, now), "arith.sub.zeros")
+		if got.Status != "retained" || got.Independent != 2 || got.Correct != 2 || got.Practice != 1 || got.Date != "2026-12-09" || got.Timestamp != "2026-12-09T18:00:00Z" {
+			t.Fatalf("retained topic date/timestamp must stay on latest independent review 2026-12-09 after newer practice, got %+v", got)
+		}
+
+		// Control: moving practice within the same day without altering independent evidence keeps Dec 9 intact.
+		ctrl := findTopic(grade4TopicCoverage([]storage.AttemptEntry{
+			{ConceptID: "arith.sub.zeros", Source: "review", Question: "What is 900 - 376?", Correct: true, Timestamp: dec1},
+			{ConceptID: "arith.sub.zeros", Source: "review", Question: "What is 704 - 289?", Correct: true, Timestamp: dec9},
+			{ConceptID: "arith.sub.zeros", Source: "practice", Question: "What is 706 - 389?", Correct: true, Timestamp: dec9.Add(2 * time.Hour)},
+		}, now), "arith.sub.zeros")
+		if ctrl.Status != "retained" || ctrl.Independent != 2 || ctrl.Correct != 2 || ctrl.Practice != 1 || ctrl.Date != "2026-12-09" || ctrl.Timestamp != "2026-12-09T18:00:00Z" {
+			t.Fatalf("retained topic control date/timestamp mismatch, got %+v", ctrl)
+		}
+	})
 }
 
 func TestGrade4TopicCoverageIgnoresNoTradeCarryCredit(t *testing.T) {
