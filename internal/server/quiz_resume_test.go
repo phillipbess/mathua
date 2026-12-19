@@ -218,6 +218,37 @@ func TestGrade4ResumeMissAfterInterruptedCommit(t *testing.T) {
 	assertGrade4StorageUnchanged(t, h.app, g.ID, postGrade)
 }
 
+func TestGrade4ResumeCorrectAfterInterruptedCommit(t *testing.T) {
+	h, reboot := durableFixture(t, true)
+	g := h.profile(t, true)
+	before := captureGrade4Storage(t, h.app, g.ID)
+	start := openLessonCheck(t, h.mux, g.Token)
+	id := start["session_id"].(string)
+	sess := h.app.quizSessions[id]
+	p := sess.LastProblem
+	// Simulate losing the server immediately after committing a correct check.
+	if _, err := h.app.eng.SubmitLanternCheck(g.ID, sess.Lantern.ItemID, p.Question, p.Answer, p.Answer, 7); err != nil {
+		t.Fatal(err)
+	}
+	postGrade := captureGrade4Storage(t, h.app, g.ID)
+	if before.progress != nil || len(before.attempts) != 0 || before.xp != 0 {
+		t.Fatalf("unexpected pre-commit state: progress=%v attempts=%d xp=%d", before.progress, len(before.attempts), before.xp)
+	}
+	if postGrade.progress == nil || postGrade.progress.Attempts != 1 || len(postGrade.attempts) != 1 || postGrade.xp != 1 {
+		t.Fatalf("unexpected initial commit state: progress=%+v attempts=%d xp=%d", postGrade.progress, len(postGrade.attempts), postGrade.xp)
+	}
+	h = reboot()
+	grade4Home(t, h, g)
+	assertGrade4StorageUnchanged(t, h.app, g.ID, postGrade)
+	h = reboot()
+	next := openLessonCheck(t, h.mux, g.Token)
+	q := lanternMapField(next, "lesson")
+	if next["session_id"] != id || q["position"] != float64(2) {
+		t.Fatalf("expected resumed session %s at position 2, got session=%v lesson=%v", id, next["session_id"], q)
+	}
+	assertGrade4StorageUnchanged(t, h.app, g.ID, postGrade)
+}
+
 func TestGrade4ResumeDamagedAndLegacyBookmarks(t *testing.T) {
 	h, reboot := durableFixture(t, false)
 	profile := h.profile(t, false)
