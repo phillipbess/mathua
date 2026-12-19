@@ -348,6 +348,56 @@ func TestGrade4TopicCoverage(t *testing.T) {
 	if len(got) != 73 {
 		t.Fatalf("expected 73 reviewed non-Lantern topics across Batches 1 to 6 plus Slice 3, Slice 4, Atlas Slice 1 and Atlas Slice 2 promotions, got %d", len(got))
 	}
+
+	t.Run("PlacementNeverStartsIndependentRetentionClock", func(t *testing.T) {
+		findTopic := func(rows []reviewedTopicSummary, cid string) reviewedTopicSummary {
+			for _, r := range rows {
+				if r.ConceptID == cid {
+					return r
+				}
+			}
+			t.Fatalf("missing topic %s in coverage rows", cid)
+			return reviewedTopicSummary{}
+		}
+
+		// Negative 1 (wave 4 Pair 08): placement 21d ago + first correct review today, zero practice -> early_check, never retained.
+		negReview := findTopic(grade4TopicCoverage([]storage.AttemptEntry{
+			{ConceptID: "arith.sub.zeros", Source: "diagnostic", Question: "What is 800 - 275?", Correct: true, Timestamp: now.Add(-21 * 24 * time.Hour)},
+			{ConceptID: "arith.sub.zeros", Source: "review", Question: "What is 900 - 376?", Correct: true, Timestamp: now},
+		}, now), "arith.sub.zeros")
+		if negReview.Status != "early_check" || negReview.Placement != 1 || negReview.Practice != 0 || negReview.Independent != 1 || negReview.Correct != 1 {
+			t.Fatalf("placement + first independent review must stay early_check (placement=1 practice=0 indep=1 correct=1), got %+v", negReview)
+		}
+
+		// Negative 2 (sibling): placement 21d ago + first correct quiz today, zero practice -> early_check, never retained.
+		negQuiz := findTopic(grade4TopicCoverage([]storage.AttemptEntry{
+			{ConceptID: "arith.sub.zeros", Source: "diagnostic", Question: "What is 800 - 275?", Correct: true, Timestamp: now.Add(-21 * 24 * time.Hour)},
+			{ConceptID: "arith.sub.zeros", Source: "quiz", Question: "What is 900 - 376?", Correct: true, Timestamp: now},
+		}, now), "arith.sub.zeros")
+		if negQuiz.Status != "early_check" || negQuiz.Placement != 1 || negQuiz.Practice != 0 || negQuiz.Independent != 1 || negQuiz.Correct != 1 {
+			t.Fatalf("placement + first independent quiz must stay early_check (placement=1 practice=0 indep=1 correct=1), got %+v", negQuiz)
+		}
+
+		// Negative 3 (clock boundary): placement 21d ago + 2 fresh independent reviews only 6d apart -> demonstrated, NOT retained.
+		negShortSpan := findTopic(grade4TopicCoverage([]storage.AttemptEntry{
+			{ConceptID: "arith.sub.zeros", Source: "diagnostic", Question: "What is 800 - 275?", Correct: true, Timestamp: now.Add(-21 * 24 * time.Hour)},
+			{ConceptID: "arith.sub.zeros", Source: "review", Question: "What is 900 - 376?", Correct: true, Timestamp: now.Add(-6 * 24 * time.Hour)},
+			{ConceptID: "arith.sub.zeros", Source: "review", Question: "What is 704 - 289?", Correct: true, Timestamp: now},
+		}, now), "arith.sub.zeros")
+		if negShortSpan.Status != "demonstrated" || negShortSpan.Placement != 1 || negShortSpan.Practice != 0 || negShortSpan.Independent != 2 || negShortSpan.Correct != 2 {
+			t.Fatalf("placement 21d ago must not start the 7d retention clock when 2 independent reviews are only 6d apart (want demonstrated), got %+v", negShortSpan)
+		}
+
+		// Positive control: placement 21d ago + first independent review 8d ago + second fresh independent review today (>=7d after first review) -> retained.
+		posRetained := findTopic(grade4TopicCoverage([]storage.AttemptEntry{
+			{ConceptID: "arith.sub.zeros", Source: "diagnostic", Question: "What is 800 - 275?", Correct: true, Timestamp: now.Add(-21 * 24 * time.Hour)},
+			{ConceptID: "arith.sub.zeros", Source: "review", Question: "What is 900 - 376?", Correct: true, Timestamp: now.Add(-8 * 24 * time.Hour)},
+			{ConceptID: "arith.sub.zeros", Source: "review", Question: "What is 704 - 289?", Correct: true, Timestamp: now},
+		}, now), "arith.sub.zeros")
+		if posRetained.Status != "retained" || posRetained.Placement != 1 || posRetained.Practice != 0 || posRetained.Independent != 2 || posRetained.Correct != 2 {
+			t.Fatalf("second fresh independent review >=7d after first independent review must earn retained, got %+v", posRetained)
+		}
+	})
 }
 
 func TestGrade4TopicCoverageIgnoresNoTradeCarryCredit(t *testing.T) {
