@@ -2699,7 +2699,14 @@ func vcStructuralMisconception(conceptID, question, correctAns string, careless 
 			a, _ = strconv.Atoi(m[1])
 			b, _ = strconv.Atoi(m[2])
 		}
-		if a > b && b > 0 && ((a%10) < (b%10) || ((a/10)%10) < ((b/10)%10)) {
+		hasBorrow := false
+		for x, y := a, b; x > 0 || y > 0; x, y = x/10, y/10 {
+			if (x % 10) < (y % 10) {
+				hasBorrow = true
+				break
+			}
+		}
+		if a > b && b > 0 && hasBorrow {
 			bump := 100
 			if a >= 1000 {
 				bump = 1000
