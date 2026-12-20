@@ -21,19 +21,30 @@ func (s *Server) studyNext(id string, exclude []string) (scheduler.Recommendatio
 
 type nextChoice func(string, []string) (scheduler.RecommendationResponse, error)
 
-const upstreamReadyDetail = "Ready to learn, everything it needs, you have done"
+const (
+	upstreamReadyDetail    = "Ready to learn, everything it needs, you have done"
+	upstreamPracticeDetail = "Worth another go, this one has not stuck yet"
+)
 
-// refineGrade4RecommendationDetails replaces the upstream "everything it needs,
-// you have done" copy in Grade 4 mode so provisional placement readiness is not
-// overstated as completed independent mastery. Flag-off Mathua is untouched.
+// refineGrade4RecommendationDetails replaces upstream copy in Grade 4 mode so
+// provisional placement readiness is not overstated as completed mastery and a
+// placement-only suggestion never claims the skill "has not stuck yet" before
+// any practice attempt exists. Flag-off Mathua is untouched.
 func (s *Server) refineGrade4RecommendationDetails(id string, resp *scheduler.RecommendationResponse) {
 	if !s.grade4 || resp == nil {
 		return
 	}
-	needsCheck := resp.Primary != nil && resp.Primary.Kind == scheduler.KindLearn && resp.Primary.Detail == upstreamReadyDetail
+	needsRewrite := func(r *scheduler.Recommendation) bool {
+		if r == nil {
+			return false
+		}
+		return (r.Kind == scheduler.KindLearn && r.Detail == upstreamReadyDetail) ||
+			(r.Kind == scheduler.KindPractice && r.Detail == upstreamPracticeDetail)
+	}
+	needsCheck := needsRewrite(resp.Primary)
 	if !needsCheck {
 		for i := range resp.Alternatives {
-			if resp.Alternatives[i].Kind == scheduler.KindLearn && resp.Alternatives[i].Detail == upstreamReadyDetail {
+			if needsRewrite(&resp.Alternatives[i]) {
 				needsCheck = true
 				break
 			}
@@ -45,7 +56,16 @@ func (s *Server) refineGrade4RecommendationDetails(id string, resp *scheduler.Re
 	dag := s.eng.GetDAG()
 	progressMap, _ := s.repo.GetAllProgress(id)
 	rewrite := func(r *scheduler.Recommendation) {
-		if r == nil || r.Kind != scheduler.KindLearn || r.Detail != upstreamReadyDetail {
+		if r == nil {
+			return
+		}
+		if r.Kind == scheduler.KindPractice && r.Detail == upstreamPracticeDetail {
+			if cp := progressMap[r.ConceptID]; cp != nil && cp.Attempts == 0 && (cp.PlacementSeeded || cp.IsProvisional) {
+				r.Detail = "Suggested from the starting check; ready for focused practice."
+			}
+			return
+		}
+		if r.Kind != scheduler.KindLearn || r.Detail != upstreamReadyDetail {
 			return
 		}
 		provisional := false

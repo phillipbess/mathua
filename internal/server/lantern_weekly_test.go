@@ -2099,3 +2099,164 @@ func TestGrade4ResumePendingQuestionGradesOnceAfterServerRestart(t *testing.T) {
 		t.Fatalf("expected HTTP 409 for unanchored question (no bypass), got %d: %s", bW.Code, bW.Body.String())
 	}
 }
+
+func TestGrade4ParentCopyCleanMathAndPlacementOnlyPracticeDetail(t *testing.T) {
+	// 1. Every Grade 4 Ask-at-home / DiagramAlt source string must clean to plain
+	// text without raw LaTeX braces, backslashes or markdown bold markers.
+	for cid, spec := range grade4ReviewedLessons {
+		if len(spec.KPs) > 0 && strings.TrimSpace(spec.KPs[0].ThinkPrompt) != "" {
+			got := cleanParentMathText(spec.KPs[0].ThinkPrompt)
+			for _, bad := range []string{"{", "}", `\`, "**"} {
+				if strings.Contains(got, bad) {
+					t.Errorf("%s ThinkPrompt leaked %q after cleanParentMathText: %q", cid, bad, got)
+				}
+			}
+		}
+		if strings.TrimSpace(spec.DiagramAlt) != "" {
+			got := cleanParentMathText(spec.DiagramAlt)
+			for _, bad := range []string{"{", "}", `\`, "**"} {
+				if strings.Contains(got, bad) {
+					t.Errorf("%s DiagramAlt leaked %q after cleanParentMathText: %q", cid, bad, got)
+				}
+			}
+		}
+	}
+	subSpec, ok := grade4LessonSpecFor("arith.sub.zeros")
+	if !ok || len(subSpec.KPs) == 0 {
+		t.Fatal("missing arith.sub.zeros lesson spec")
+	}
+	subAsk := cleanParentMathText(subSpec.KPs[0].ThinkPrompt)
+	if !strings.Contains(subAsk, "3,000") || !strings.Contains(subAsk, "1,458") || strings.Contains(subAsk, "{,}") {
+		t.Fatalf("arith.sub.zeros Ask at home must render plain 3,000 and 1,458, got %q", subAsk)
+	}
+	if got := cleanParentMathText(`$90^{\circ}$ and **$3{,}000$** for \$150 with $\frac{1{,}000}{2}$`); got != "90° and 3,000 for $150 with 1,000/2" {
+		t.Fatalf("cleanParentMathText direct check = %q", got)
+	}
+
+	// 2. Placement-only KindPractice (Attempts == 0, PlacementSeeded == true) must
+	// not claim "has not stuck yet" in Grade 4 mode, while genuinely practiced
+	// topics (Attempts > 0) keep upstream practice wording and flag-off is unchanged.
+	h, _ := durableFixture(t, true)
+	u := h.profile(t, true)
+	now := time.Now().UTC()
+	dag := h.app.eng.GetDAG()
+	var seedPrereqs func(cid string, seen map[string]bool)
+	seedPrereqs = func(cid string, seen map[string]bool) {
+		if seen[cid] {
+			return
+		}
+		seen[cid] = true
+		c := dag.Concept(cid)
+		if c == nil {
+			return
+		}
+		for _, pid := range c.Prerequisites {
+			seedPrereqs(pid, seen)
+			if err := h.db.UpsertProgress(&storage.ConceptProgress{
+				StudentID: u.ID, ConceptID: pid, Status: string(mastery.StatusMastered),
+				Streak: 5, Attempts: 5, SM2EFactor: 2.5,
+			}); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	seedPrereqs("frac.ops.compare", map[string]bool{})
+	seedPrereqs("arith.sub.zeros", map[string]bool{})
+	if err := h.db.UpsertProgress(&storage.ConceptProgress{
+		StudentID: u.ID, ConceptID: "frac.ops.compare", Status: string(mastery.StatusLearning),
+		WeaknessScore: 0.35, Attempts: 0, PlacementSeeded: true, SM2EFactor: 2.5, LastAttempted: &now,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	// Save an active bookmark on arith.sub.zeros so Parent Next names Resume first
+	// and lists placement-only frac.ops.compare in "Later in Mathua's queue" while
+	// Ask at home renders arith.sub.zeros.
+	bmPayload, _ := json.Marshal(map[string]any{
+		"concept_id": "arith.sub.zeros",
+		"kp_index":   0,
+		"answered":   2,
+		"correct":    1,
+		"draft":      "12",
+		"client_seq": 3,
+	})
+	bmReq := httptest.NewRequest(http.MethodPost, "/api/study/lesson-state", bytes.NewReader(bmPayload))
+	bmReq.Header.Set("Authorization", "Bearer "+u.Token)
+	bmReq.Header.Set("Content-Type", "application/json")
+	bmW := httptest.NewRecorder()
+	h.mux.ServeHTTP(bmW, bmReq)
+	if bmW.Code != http.StatusOK {
+		t.Fatalf("save bookmark failed %d: %s", bmW.Code, bmW.Body.String())
+	}
+
+	// Verify live studyChoice -> RecommendNextReadOnly selects placement-only
+	// frac.ops.compare as KindPractice with the faithful Grade 4 detail.
+	rec, err := h.app.studyChoice(u.ID, nil, h.app.eng.RecommendNextReadOnly)
+	if err != nil || rec.Primary == nil {
+		t.Fatalf("studyChoice failed: err=%v rec=%+v", err, rec)
+	}
+	if rec.Primary.ConceptID != "frac.ops.compare" || rec.Primary.Kind != scheduler.KindPractice {
+		t.Fatalf("expected primary KindPractice frac.ops.compare, got %+v", rec.Primary)
+	}
+	if rec.Primary.Detail != "Suggested from the starting check; ready for focused practice." {
+		t.Fatalf("placement-only KindPractice detail = %q, want starting-check copy", rec.Primary.Detail)
+	}
+
+	report, err := h.app.familyRecord(u.ID, true)
+	if err != nil {
+		t.Fatalf("familyRecord failed: %v", err)
+	}
+	weekly := report["weekly"].(weeklyEvidence)
+	stance, _ := report["stance"].(*grade4ParentStance)
+	if !strings.Contains(weekly.NextReason, "Practice “Comparing fractions”") ||
+		!strings.Contains(weekly.NextReason, "Suggested from the starting check; ready for focused practice") {
+		t.Fatalf("Parent NextReason must positively emit placement-only queue wording for Comparing fractions, got %q", weekly.NextReason)
+	}
+	if strings.Contains(weekly.NextReason, "has not stuck yet") {
+		t.Fatalf("Parent NextReason overclaimed on placement-only topic: %q", weekly.NextReason)
+	}
+	if stance == nil || stance.FocusConceptID != "arith.sub.zeros" {
+		t.Fatalf("expected Ask at home focus arith.sub.zeros, got %+v", stance)
+	}
+	if !strings.Contains(stance.Ask, "3,000") || !strings.Contains(stance.Ask, "1,458") || strings.Contains(stance.Ask, "{,}") {
+		t.Fatalf("Parent Ask at home leaked raw LaTeX braces: %q", stance.Ask)
+	}
+
+	// Control A: genuinely flag-off server against the exact same placement-only
+	// row (Attempts == 0, PlacementSeeded == true) leaves upstream detail untouched.
+	sOff := &Server{repo: h.db, eng: h.app.eng, grade4: false}
+	if sOff.grade4 {
+		t.Fatal("expected flag-off server control to have grade4 == false")
+	}
+	offResp := scheduler.RecommendationResponse{
+		Primary: &scheduler.Recommendation{
+			ConceptID:    "frac.ops.compare",
+			ConceptTitle: "Comparing fractions",
+			Kind:         scheduler.KindPractice,
+			Detail:       upstreamPracticeDetail,
+		},
+	}
+	sOff.refineGrade4RecommendationDetails(u.ID, &offResp)
+	if offResp.Primary.Detail != upstreamPracticeDetail {
+		t.Fatalf("flag-off refine modified detail: got %q want %q", offResp.Primary.Detail, upstreamPracticeDetail)
+	}
+
+	// Control B: genuinely practiced topic (Attempts > 0) keeps upstream practice detail.
+	if err := h.db.UpsertProgress(&storage.ConceptProgress{
+		StudentID: u.ID, ConceptID: "frac.ops.compare", Status: string(mastery.StatusLearning),
+		WeaknessScore: 0.35, Attempts: 2, PlacementSeeded: true, SM2EFactor: 2.5, LastAttempted: &now,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	practicedResp := scheduler.RecommendationResponse{
+		Primary: &scheduler.Recommendation{
+			ConceptID:    "frac.ops.compare",
+			ConceptTitle: "Comparing fractions",
+			Kind:         scheduler.KindPractice,
+			Detail:       upstreamPracticeDetail,
+		},
+	}
+	h.app.refineGrade4RecommendationDetails(u.ID, &practicedResp)
+	if practicedResp.Primary.Detail != upstreamPracticeDetail {
+		t.Fatalf("practiced topic detail changed unexpectedly: got %q want %q", practicedResp.Primary.Detail, upstreamPracticeDetail)
+	}
+}

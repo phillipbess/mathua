@@ -99,11 +99,14 @@ var (
 func cleanParentMathText(raw string) string {
 	const dollarSentinel = "\x00USD\x00"
 	s := strings.ReplaceAll(raw, `\$`, dollarSentinel)
+	s = strings.ReplaceAll(s, "{,}", ",")
 	s = parentLatexFracRe.ReplaceAllString(s, "$1/$2")
 	s = strings.ReplaceAll(s, `\times`, "×")
 	s = strings.ReplaceAll(s, `\div`, "÷")
 	s = strings.ReplaceAll(s, `\_`, "_")
+	s = strings.ReplaceAll(s, `^{\circ}`, "°")
 	s = strings.ReplaceAll(s, `^\circ`, "°")
+	s = strings.ReplaceAll(s, "**", "")
 	s = parentLatexWrapRe.ReplaceAllString(s, "")
 	s = strings.ReplaceAll(s, dollarSentinel, "$")
 	return strings.Join(strings.Fields(s), " ")
