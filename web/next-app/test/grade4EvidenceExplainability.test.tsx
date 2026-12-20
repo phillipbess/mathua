@@ -603,6 +603,8 @@ describe('Grade 4 Evidence Explainability (Step 1)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Open learning report' }))
     const summary = await screen.findByRole('region', { name: 'Learning summary' })
 
+    expect(summary).toHaveTextContent('74 topics in the course')
+    expect(summary.textContent ?? '').not.toContain('74 reviewed Grade 4 topics')
     expect(summary).toHaveTextContent('Resume “Four-digit addition” where the learner left off.')
     expect(summary).toHaveTextContent('Later in Mathua\'s queue: Learn “Finding missing addends” (Ready to try next based on placement; earlier skills are still provisional).')
     expect(summary).toHaveTextContent('Ask at home · Four-digit addition')
@@ -611,12 +613,15 @@ describe('Grade 4 Evidence Explainability (Step 1)', () => {
     expect(summary).toHaveTextContent('Two-digit multiplication (The Lantern Observatory) has placement evidence only (2 placement); not checked independently yet.')
     expect(summary.textContent ?? '').not.toContain('everything it needs, you have done')
 
-    // On-screen supporting work must reconcile the course topic list with Lantern.
+    // On-screen supporting work must reconcile the course topic list with Lantern and avoid claiming a pending delayed check before independent work.
     fireEvent.click(screen.getByRole('button', { name: 'Show supporting work' }))
+    expect(screen.getByRole('heading', { name: 'Grade 4 course topics' })).toBeTruthy()
+    expect(screen.getByText('Retention · Not checked independently yet')).toBeTruthy()
+    expect(screen.queryByText(/Waiting for delayed check/i)).toBeNull()
     expect(screen.getByText('Course total: 1 course topic below plus Two-digit multiplication (The Lantern Observatory) = 2 Grade 4 topics total.')).toBeTruthy()
     expect(screen.getByText('Two-digit multiplication (The Lantern Observatory) · Provisional placement only (2 placement; detailed separately above)')).toBeTruthy()
 
-    // Downloaded HTML export (via the real Download report button + sameSnapshot check) must carry the exact same immediate Resume guidance and placement reconciliation.
+    // Downloaded HTML export (via the real Download report button + sameSnapshot check) must carry the exact same immediate Resume guidance, unambiguous course scope and evidence-appropriate retention wording.
     const createObjectURL = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:resume-parity')
     createObjectURL.mockClear()
     vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {})
@@ -625,6 +630,12 @@ describe('Grade 4 Evidence Explainability (Step 1)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Download report' }))
     await waitFor(() => expect(createObjectURL).toHaveBeenCalledTimes(1))
     const html = await readBlob(createObjectURL.mock.calls[0][0] as Blob)
+    expect(html).toContain('74 topics in the course')
+    expect(html).toContain('Grade 4 course topics')
+    expect(html).not.toContain('74 reviewed Grade 4 topics')
+    expect(html).not.toContain('Reviewed Grade 4 topics')
+    expect(html).toContain('Retention · Not checked independently yet')
+    expect(html).not.toContain('Waiting for delayed check')
     expect(html).toContain('Resume “Four-digit addition” where the learner left off.')
     expect(html).toContain('Later in Mathua\'s queue: Learn “Finding missing addends”')
     expect(html).toContain('Ask at home · Four-digit addition')
@@ -633,6 +644,128 @@ describe('Grade 4 Evidence Explainability (Step 1)', () => {
     expect(html).toContain('Course total: 1 course topic below plus Two-digit multiplication (The Lantern Observatory) = 2 Grade 4 topics total.')
     expect(html).toContain('Two-digit multiplication (The Lantern Observatory) · Provisional placement only (2 placement; detailed separately above)')
     expect(html).not.toContain('everything it needs, you have done')
+  })
+
+  it('matches backend calculation-retention parity across missed-only, reasoning-only, pass-then-miss and older pass on screen and in HTML', async () => {
+    const createObjectURL = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:retention-parity')
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {})
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+
+    const baseWeekly = {
+      window_start: '2026-12-13T00:00:00Z',
+      as_of: '2026-12-20T00:00:00Z',
+      helped: 0,
+      corrections: 0,
+      lantern_placement: 0,
+      retention: {
+        checks: 0,
+        in_window: 0,
+        state: 'waiting',
+        summary: 'There is no delayed result on record yet.',
+      },
+      next: 'Continue Two-digit multiplication.',
+      next_reason: 'Independent check recorded.',
+      ask: 'How did you split the tens and ones?',
+      offline: 'Sketch an area rectangle.',
+    }
+
+    const cases = [
+      {
+        student: 'missed-only-lantern',
+        expected: 'Retention · No independent pass yet',
+        forbidWaiting: true,
+        payload: {
+          dimensions: [
+            { dimension: 'calculation', status: 'missed', question: '4 × 23', first: '83', attempts: 1, helped: 0, corrections: 0 },
+            { dimension: 'reasoning', status: 'unknown', attempts: 0, helped: 0, corrections: 0 },
+            { dimension: 'application', status: 'unknown', attempts: 0, helped: 0, corrections: 0 },
+          ],
+          weekly: { ...baseWeekly, independent: 1, correct: 0 },
+          topics: [],
+          controls: { paused_until: '', placement_saved: true, last_action: '', last_action_at: '' },
+        },
+      },
+      {
+        student: 'reasoning-only-lantern',
+        expected: 'Retention · Not checked independently yet',
+        forbidWaiting: true,
+        payload: {
+          dimensions: [
+            { dimension: 'calculation', status: 'unknown', attempts: 0, helped: 0, corrections: 0 },
+            { dimension: 'reasoning', status: 'demonstrated', question: 'Split 4 × 23', first: '80 + 12', attempts: 1, helped: 0, corrections: 0 },
+            { dimension: 'application', status: 'unknown', attempts: 0, helped: 0, corrections: 0 },
+          ],
+          weekly: { ...baseWeekly, independent: 1, correct: 1 },
+          topics: [],
+          controls: { paused_until: '', placement_saved: true, last_action: '', last_action_at: '' },
+        },
+      },
+      {
+        student: 'calc-pass-then-miss-lantern',
+        expected: 'Retention · No independent pass yet',
+        forbidWaiting: true,
+        payload: {
+          dimensions: [
+            { dimension: 'calculation', status: 'missed', question: '6 × 25', first: '120', attempts: 2, helped: 0, corrections: 0 },
+            { dimension: 'reasoning', status: 'unknown', attempts: 0, helped: 0, corrections: 0 },
+            { dimension: 'application', status: 'unknown', attempts: 0, helped: 0, corrections: 0 },
+          ],
+          weekly: { ...baseWeekly, independent: 2, correct: 1 },
+          topics: [],
+          controls: { paused_until: '', placement_saved: true, last_action: '', last_action_at: '' },
+        },
+      },
+      {
+        student: 'older-calc-pass-lantern',
+        expected: 'Retention · Waiting for delayed check',
+        forbidWaiting: false,
+        payload: {
+          dimensions: [
+            { dimension: 'calculation', status: 'demonstrated', question: '4 × 23', first: '92', attempts: 1, helped: 0, corrections: 0 },
+            { dimension: 'reasoning', status: 'unknown', attempts: 0, helped: 0, corrections: 0 },
+            { dimension: 'application', status: 'unknown', attempts: 0, helped: 0, corrections: 0 },
+          ],
+          weekly: {
+            ...baseWeekly,
+            independent: 0,
+            correct: 0,
+            retention: {
+              checks: 0,
+              in_window: 0,
+              state: 'waiting',
+              summary: 'A delayed retention check is still pending.',
+            },
+          },
+          topics: [],
+          controls: { paused_until: '', placement_saved: true, last_action: '', last_action_at: '' },
+        },
+      },
+    ]
+
+    for (const tc of cases) {
+      createObjectURL.mockClear()
+      vi.mocked(authedFetch).mockResolvedValueOnce(Response.json(tc.payload))
+      const { unmount } = render(<LessonEvidence student={tc.student} parentToken="owner-tok" />)
+      fireEvent.click(screen.getByRole('button', { name: 'Open learning report' }))
+      await screen.findByRole('region', { name: 'Learning summary' })
+      fireEvent.click(screen.getByRole('button', { name: 'Show supporting work' }))
+      expect(screen.getByText(tc.expected)).toBeTruthy()
+      if (tc.forbidWaiting) {
+        expect(screen.queryByText(/Waiting for delayed check/i)).toBeNull()
+      }
+
+      vi.mocked(authedFetch).mockResolvedValueOnce(Response.json(tc.payload))
+      fireEvent.click(screen.getByRole('button', { name: 'Download report' }))
+      await waitFor(() => expect(createObjectURL).toHaveBeenCalledTimes(1))
+      const html = await readBlob(createObjectURL.mock.calls[0][0] as Blob)
+      expect(html).toContain(tc.expected)
+      expect(html).toContain('74 topics in the course')
+      expect(html).not.toContain('74 reviewed Grade 4 topics')
+      if (tc.forbidWaiting) {
+        expect(html).not.toContain('Waiting for delayed check')
+      }
+      unmount()
+    }
   })
 
   it('keeps partial calculation-only Lantern in progress rather than claiming whole-topic demonstrated or retained', async () => {

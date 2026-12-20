@@ -309,8 +309,10 @@ describe('local learning report', () => {
     await open(payload)
     const area = screen.getByRole('region', { name: 'Learning summary' })
     expect(area).toHaveTextContent('Grade 4 Mathematics Course')
+    expect(area).toHaveTextContent('74 topics in the course')
+    expect(area).not.toHaveTextContent('74 reviewed Grade 4 topics')
     expect(area).toHaveTextContent('1 demonstrated · 1 needing attention')
-    expect(area).toHaveTextContent('2 reviewed Grade 4 topics have independent checks on record.')
+    expect(area).toHaveTextContent('2 Grade 4 topics have independent checks on record.')
     expect(area).toHaveTextContent('Demonstrated independently: Place value to hundreds (3/3).')
     expect(area).toHaveTextContent('Needs attention: Subtracting across zeros — mixed results · needs consistent checks (3/5, latest 3 correct).')
     expect(area).toHaveTextContent('Two-digit multiplication (The Lantern Observatory) has not been checked independently yet.')
@@ -321,8 +323,70 @@ describe('local learning report', () => {
     await waitFor(() => expect(click).toHaveBeenCalledTimes(1))
     const html = await readBlob(createObjectURL.mock.calls[0][0])
     expect(html).toContain('Grade 4 Mathematics Course')
+    expect(html).toContain('74 topics in the course')
+    expect(html).toContain('Grade 4 course topics')
+    expect(html).not.toContain('74 reviewed Grade 4 topics')
+    expect(html).not.toContain('Reviewed Grade 4 topics')
+    expect(html).toContain('Retention · Not checked independently yet')
+    expect(html).not.toContain('Waiting for delayed check')
     expect(html).toContain('Demonstrated independently: Place value to hundreds (3/3).')
     expect(html).not.toContain(recent.ask)
+  })
+
+  it('reconciles independent-checked topic count with Lantern once and preserves older Lantern-only counts', async () => {
+    const { createObjectURL, click } = mockSave()
+    const combinedPayload = {
+      controls: {},
+      dimensions: [
+        { dimension: 'calculation', status: 'demonstrated', attempts: 1, helped: 0, corrections: 0, question: '4 × 23', first: '92' },
+        { dimension: 'reasoning', status: 'unknown', attempts: 0, helped: 0, corrections: 0 },
+        { dimension: 'application', status: 'unknown', attempts: 0, helped: 0, corrections: 0 },
+      ],
+      weekly: {
+        ...recent,
+        independent: 1,
+        correct: 1,
+        helped: 0,
+        corrections: 0,
+        retention: { state: 'waiting', summary: 'A delayed retention check is still pending.' },
+      },
+      topics: [
+        { concept_id: 'arith.place.hundreds', title: 'Place value to hundreds', status: 'demonstrated', independent: 3, correct: 3, practice: 0, placement: 0, date: '2026-12-13' },
+        { concept_id: 'arith.sub.zeros', title: 'Subtracting across zeros', status: 'mixed', independent: 5, correct: 3, recent_streak: 3, practice: 2, placement: 0, date: '2026-12-13' },
+      ],
+    }
+    const { unmount } = render(report())
+    fetchReport.mockResolvedValueOnce(Response.json(combinedPayload))
+    fireEvent.click(screen.getByRole('button', { name: 'Open learning report' }))
+    const combinedArea = await screen.findByRole('region', { name: 'Learning summary' })
+    expect(combinedArea).toHaveTextContent('3 Grade 4 topics have independent checks on record.')
+    fetchReport.mockResolvedValueOnce(Response.json(combinedPayload))
+    fireEvent.click(screen.getByRole('button', { name: 'Download report' }))
+    await waitFor(() => expect(click).toHaveBeenCalledTimes(1))
+    const combinedHtml = await readBlob(createObjectURL.mock.calls[0][0])
+    expect(combinedHtml).toContain('3 Grade 4 topics have independent checks on record.')
+    expect(combinedHtml).toContain('Retention · Waiting for delayed check')
+    unmount()
+
+    const olderLanternOnly = {
+      controls: {},
+      dimensions: [
+        { dimension: 'calculation', status: 'demonstrated', attempts: 1, helped: 0, corrections: 0, question: '6 × 25', first: '150' },
+      ],
+      weekly: {
+        ...recent,
+        independent: 0,
+        correct: 0,
+        helped: 0,
+        corrections: 0,
+        retention: { state: 'waiting', summary: 'A delayed retention check is still pending.' },
+      },
+      topics: [],
+    }
+    await open(olderLanternOnly)
+    const olderArea = screen.getByRole('region', { name: 'Learning summary' })
+    expect(olderArea).toHaveTextContent('1 Grade 4 topic has independent checks on record.')
+    expect(olderArea).not.toHaveTextContent('No independent checks on record across the Grade 4 course yet.')
   })
 
   it('localizes topic, quiz and review dates from saved RFC3339 instants in both UI and HTML export', async () => {

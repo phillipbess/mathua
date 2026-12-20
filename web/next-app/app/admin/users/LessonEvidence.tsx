@@ -466,6 +466,34 @@ export default function LessonEvidence({ student, parentToken }: { student: stri
     && !weeklyPracticeOnly
     && items?.every(item => item.attempts === 0 && item.helped === 0 && item.corrections === 0),
   )
+  const hasLanternIndependentCheck = Boolean(
+    (weekly?.independent ?? 0) > 0
+    || items?.some(item => item.attempts > 0)
+    || Boolean(weekly?.retention.latest)
+    || Boolean(weekly?.retention.previous)
+    || (weekly?.retention.checks ?? 0) > 0,
+  )
+  const courseTopicsWithIndependentChecks = reviewedTopicsWithChecks + (hasLanternIndependentCheck ? 1 : 0)
+  const calculationItem = items?.find(item => item.dimension === 'calculation')
+  const hasCalculationIndependentCheck = Boolean(
+    (calculationItem?.attempts ?? 0) > 0
+    || Boolean(weekly?.retention.latest)
+    || Boolean(weekly?.retention.previous)
+    || (weekly?.retention.checks ?? 0) > 0,
+  )
+  const hasCalculationIndependentPass = Boolean(
+    (calculationItem?.status === 'demonstrated' && calculationItem.attempts > 0)
+    || (weekly?.retention.latest?.correct === true && !weekly.retention.latest.assisted),
+  )
+  const retentionStatusText = weekly
+    ? (weekly.retention.state === 'waiting'
+        ? (hasCalculationIndependentPass
+            ? retentionLabel.waiting
+            : hasCalculationIndependentCheck
+              ? 'No independent pass yet'
+              : 'Not checked independently yet')
+        : (retentionLabel[weekly.retention.state] ?? weekly.retention.state))
+    : ''
   const hasOtherTopicActivity = topics.some(t => t.status !== 'untested')
   const lanternPlacement = weekly?.lantern_placement ?? 0
   const showStrandMap = strands.length > 0 && (hasOtherTopicActivity || !lanternUntouched || lanternPlacement > 0)
@@ -568,7 +596,7 @@ export default function LessonEvidence({ student, parentToken }: { student: stri
               <div data-report-block="" data-scope="">
                 <p data-report-text="">Nightfall · Grade 4 Learning Report</p>
                 <h2 data-report-text="h1">Grade 4 Mathematics Course</h2>
-                <p data-report-text="">74 reviewed Grade 4 topics · {localStamp(weekly.window_start)} to {localStamp(weekly.as_of)}</p>
+                <p data-report-text="">74 topics in the course · {localStamp(weekly.window_start)} to {localStamp(weekly.as_of)}</p>
                 <p data-report-text="" data-generated="">Generated {localStamp(weekly.as_of)}</p>
               </div>
               <div data-report-block="" data-counts="">
@@ -577,7 +605,7 @@ export default function LessonEvidence({ student, parentToken }: { student: stri
                 {weekly.partial_history && <p data-report-text="">Partial record: some earlier attempt details are unavailable in this history. Counts reflect recorded items only.</p>}
                 {overviewParts.length > 0 ? (
                   <p data-report-text="">{overviewParts.join(' · ')}</p>
-                ) : reviewedTopicsWithChecks === 0 && weekly.independent === 0 ? (
+                ) : courseTopicsWithIndependentChecks === 0 ? (
                   <p data-report-text="">No independent checks on record across the Grade 4 course yet.</p>
                 ) : null}
                 {(courseGaps.length > 0 || lanternHasGap) && (() => {
@@ -591,8 +619,8 @@ export default function LessonEvidence({ student, parentToken }: { student: stri
                     </p>
                   )
                 })()}
-                {reviewedTopicsWithChecks > 0 && (
-                  <p data-report-text="">{reviewedTopicsWithChecks} reviewed Grade 4 {reviewedTopicsWithChecks === 1 ? 'topic has' : 'topics have'} independent checks on record.</p>
+                {courseTopicsWithIndependentChecks > 0 && (
+                  <p data-report-text="">{courseTopicsWithIndependentChecks} Grade 4 {courseTopicsWithIndependentChecks === 1 ? 'topic has' : 'topics have'} independent checks on record.</p>
                 )}
               </div>
               {showStrandMap && (
@@ -786,7 +814,7 @@ export default function LessonEvidence({ student, parentToken }: { student: stri
                 <p className="report-no-print"><span className="font-medium">Shared method (practice):</span> {weeklyMethod}</p>
               )}
               <div data-report-block="" className="space-y-1 min-w-0 break-words">
-                <p data-report-text="h3" className="font-medium">Retention · {retentionLabel[weekly.retention.state] ?? weekly.retention.state}</p>
+                <p data-report-text="h3" className="font-medium">Retention · {retentionStatusText}</p>
                 {!family && <p>{weekly.retention.summary}</p>}
                 {family && weekly.retention.previous && weekly.retention.latest && (weekly.retention.checks ?? 0) > 2 && (
                   <p data-report-text="">Most recent 2 of {weekly.retention.checks} reviews across this lesson</p>
@@ -924,7 +952,7 @@ export default function LessonEvidence({ student, parentToken }: { student: stri
                       : 'Two-digit multiplication (The Lantern Observatory) · Not checked yet (detailed separately above)'
             return (
               <div data-report-block="" className="border-l-2 border-mathua-border pl-3 space-y-2 min-w-0 break-words">
-                <h2 data-report-text="h2">Reviewed Grade 4 topics</h2>
+                <h2 data-report-text="h2">Grade 4 course topics</h2>
                 <p data-report-text="">Placement checks are provisional. Practice guides instruction. Fresh independent answers on different problems establish demonstration; retention requires a fresh independent check at least a week later with no misses in between.</p>
                 <p data-report-text="">Course total: {topics.length} {topics.length === 1 ? 'course topic' : 'course topics'} below plus Two-digit multiplication (The Lantern Observatory) = {topics.length + 1} Grade 4 topics total.</p>
                 <p data-report-text="">{lanternTopicLine}</p>

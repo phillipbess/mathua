@@ -296,7 +296,7 @@ describe('private lesson progress', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Open learning report' }))
     fireEvent.click(await screen.findByRole('button', { name: 'Show supporting work' }))
 
-    expect(screen.getByRole('heading', { name: 'Reviewed Grade 4 topics' })).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'Grade 4 course topics' })).toBeTruthy()
     expect(screen.getByText(/Four-digit addition · Practiced · needs an independent check \(3 practice\) · Dec 13, 2026/)).toBeTruthy()
     expect(screen.getByText(/Single-digit addition · Early check · 1 correct so far \(1 of 1 independent\) · Dec 13, 2026/)).toBeTruthy()
     expect(screen.getByText(/Subtraction across zeros · Mixed results · needs consistent checks \(1 of 5 independent\) · Dec 13, 2026/)).toBeTruthy()

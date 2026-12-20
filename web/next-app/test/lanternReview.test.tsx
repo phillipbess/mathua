@@ -194,6 +194,26 @@ describe('LessonEvidence weekly summary and privacy', () => {
             helped: 0,
             corrections: 0,
             retention: {
+              state: 'waiting',
+              summary: 'A delayed retention check is still pending.',
+            },
+            next: 'Wait for the one-week delayed check.',
+            ask: 'How could you check 85 × 2 a second way?',
+            offline: 'Double two-digit prices at the store.',
+          },
+        }),
+      )
+      .mockResolvedValueOnce(
+        Response.json({
+          dimensions: [
+            { dimension: 'calculation', status: 'demonstrated', attempts: 1, helped: 0, corrections: 0, first: '170' },
+          ],
+          weekly: {
+            independent: 1,
+            correct: 1,
+            helped: 0,
+            corrections: 0,
+            retention: {
               state: 'early',
               summary: 'Checked on day 2 for multiplying two-digit numbers; too early to prove retention.',
               next_due: '2026-12-19',
@@ -228,7 +248,7 @@ describe('LessonEvidence weekly summary and privacy', () => {
 
     render(<LessonEvidence student="child-states" />)
 
-    // 1. Practice-only + waiting state.
+    // 1. Practice-only before any independent check must not claim a pending delayed check.
     fireEvent.click(screen.getByRole('button', { name: 'View lesson progress' }))
     expect(await screen.findByText('1 with a clue · 1 corrected')).toBeInTheDocument()
     expect(screen.queryByText(/0 of 0 independent/)).toBeNull()
@@ -236,18 +256,25 @@ describe('LessonEvidence weekly summary and privacy', () => {
     expect(screen.getByText('Practice (unscored)')).toBeInTheDocument()
     expect(screen.getByText('Practice response · 252 (unscored)')).toBeInTheDocument()
     expect(screen.getByText('Practice or helped work only; not an independent pass yet.')).toBeInTheDocument()
-    expect(screen.getByText('Retention · Waiting for delayed check')).toBeInTheDocument()
+    expect(screen.getByText('Retention · Not checked independently yet')).toBeInTheDocument()
+    expect(screen.queryByText(/Waiting for delayed check/i)).toBeNull()
     expect(screen.queryByText(/Shared method/i)).toBeNull()
     expect(screen.queryByText(/Correct on first try/i)).toBeNull()
 
-    // 2. Early check state.
+    // 2. Waiting for delayed check after a genuine independent pass.
+    fireEvent.click(screen.getByRole('button', { name: 'Hide lesson progress' }))
+    fireEvent.click(screen.getByRole('button', { name: 'View lesson progress' }))
+    expect(await screen.findByText('Retention · Waiting for delayed check')).toBeInTheDocument()
+    expect(screen.getByText(/A delayed retention check is still pending/i)).toBeInTheDocument()
+
+    // 3. Early check state.
     fireEvent.click(screen.getByRole('button', { name: 'Hide lesson progress' }))
     fireEvent.click(screen.getByRole('button', { name: 'View lesson progress' }))
     expect(await screen.findByText('Retention · Early check only')).toBeInTheDocument()
     expect(screen.getByText(/too early to prove retention/i)).toBeInTheDocument()
     expect(screen.queryByText(/Retained on delayed check/i)).toBeNull()
 
-    // 3. Retained state scoped to the checked skill.
+    // 4. Retained state scoped to the checked skill.
     fireEvent.click(screen.getByRole('button', { name: 'Hide lesson progress' }))
     fireEvent.click(screen.getByRole('button', { name: 'View lesson progress' }))
     expect(await screen.findByText('Retention · Retained on delayed check')).toBeInTheDocument()
