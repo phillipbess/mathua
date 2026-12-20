@@ -475,10 +475,33 @@ func (e *Engine) SetStudyAnchorBatch(studentID, conceptID string, byQuestion map
 	}
 	key := studentID + "|" + conceptID
 
-	// Read-merge-write under one lock. Two serves racing could otherwise
-	// interleave and drop a batch even though each merge was individually
-	// correct.
+	// In Grade 4 mode, hydrate an unexpired durable server_sessions row when
+	// e.studyAnchor[key] is cold (fresh server process) before merging the
+	// newly served batch so prefetching on lesson resume never erases the
+	// learner's restored pending question. Flag-off Mathua keeps its exact
+	// single-lock upstream behavior.
 	e.mu.Lock()
+	existing := e.studyAnchor[key]
+	var hydrated string
+	if e.grade4 && existing == "" && e.repo != nil {
+		gen := e.resetGen[studentID]
+		e.mu.Unlock()
+		if v, exp, found, err := e.repo.GetServerSession(serverSessionStudyExpected, key); err == nil && found {
+			if exp == "" || isFutureRFC3339(exp) {
+				hydrated = v
+			}
+		} else if err != nil {
+			log.Printf("warning: read study anchor %s: %v", key, err)
+		}
+		e.mu.Lock()
+		// If an account reset/wipe ran while reading durable storage, drop this
+		// write so pre-wipe anchors can never be resurrected.
+		if e.resetGen[studentID] != gen {
+			e.mu.Unlock()
+			return
+		}
+		existing = e.studyAnchor[key]
+	}
 	if e.studyAnchor == nil {
 		e.studyAnchor = make(map[string]string)
 	}
@@ -488,8 +511,15 @@ func (e *Engine) SetStudyAnchorBatch(studentID, conceptID string, byQuestion map
 	// an empty string would plant a phantom empty anchor -- and studyAnchorFor
 	// falls back to the "" key, which would then report every unknown question
 	// as "found" (with an empty answer).
-	if existing := e.studyAnchor[key]; existing != "" {
-		merged = decodeStudyAnchor(existing)
+	if hydrated != "" {
+		for question, anchor := range decodeStudyAnchor(hydrated) {
+			merged[question] = anchor
+		}
+	}
+	if existing != "" {
+		for question, anchor := range decodeStudyAnchor(existing) {
+			merged[question] = anchor
+		}
 	}
 	for question, anchor := range byQuestion {
 		merged[question] = anchor
@@ -534,11 +564,19 @@ func (e *Engine) studyAnchorFor(studentID, conceptID, question string) (Anchor, 
 	key := studentID + "|" + conceptID
 	e.mu.Lock()
 	blob, ok := e.studyAnchor[key]
+	gen := e.resetGen[studentID]
 	e.mu.Unlock()
 	if !ok && e.repo != nil {
 		if v, exp, found, err := e.repo.GetServerSession(serverSessionStudyExpected, key); err == nil && found {
 			if exp == "" || isFutureRFC3339(exp) {
 				blob, ok = v, true
+				if e.grade4 && v != "" {
+					e.mu.Lock()
+					if e.resetGen[studentID] == gen && e.studyAnchor != nil && e.studyAnchor[key] == "" {
+						e.studyAnchor[key] = v
+					}
+					e.mu.Unlock()
+				}
 			}
 		} else if err != nil {
 			log.Printf("warning: read study anchor %s: %v", key, err)

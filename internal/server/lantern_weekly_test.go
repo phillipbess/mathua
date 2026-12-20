@@ -1767,14 +1767,27 @@ func TestGrade4ParentGuidanceMatchesLiveResumeAndPlacementReconciliation(t *test
 	if err != nil {
 		t.Fatalf("create session: %v", err)
 	}
-	// Record two diagnostic arith.mult.double probes (placement only, zero independent credit).
-	for i, q := range []string{"What is 4 x 23?", "What is 6 x 25?"} {
+	// Record four placement-only diagnostic attempts across 3 concepts (2 Lantern +
+	// 2 other Grade 4 topics) plus 1 practice attempt on arith.add.four_digit so we
+	// verify both Lantern placement reconciliation and 7-day ActiveTopics (1, not 4).
+	for i, p := range []struct{ cid, q string }{
+		{productConcept, "What is 4 x 23?"},
+		{productConcept, "What is 6 x 25?"},
+		{"arith.add.carry", "What is 38 + 47?"},
+		{"arith.sub.borrow", "What is 62 - 28?"},
+	} {
 		if _, err := h.db.RecordAttempt(storage.AttemptEntry{
-			SessionID: sess.ID, StudentID: u.ID, ConceptID: productConcept, Source: "diagnostic",
-			Question: q, Answer: "92", Correct: true, Timestamp: now.Add(-time.Duration(10-i) * time.Minute),
+			SessionID: sess.ID, StudentID: u.ID, ConceptID: p.cid, Source: "diagnostic",
+			Question: p.q, Answer: "92", Correct: true, Timestamp: now.Add(-time.Duration(10-i) * time.Minute),
 		}); err != nil {
 			t.Fatal(err)
 		}
+	}
+	if _, err := h.db.RecordAttempt(storage.AttemptEntry{
+		SessionID: sess.ID, StudentID: u.ID, ConceptID: "arith.add.four_digit", Source: "practice",
+		Question: "What is 4,260 + 1,484?", Answer: "5644", Correct: false, Timestamp: now.Add(-3 * time.Minute),
+	}); err != nil {
+		t.Fatal(err)
 	}
 
 	rec, err := h.app.studyChoice(u.ID, nil, h.app.eng.RecommendNextReadOnly)
@@ -1805,6 +1818,10 @@ func TestGrade4ParentGuidanceMatchesLiveResumeAndPlacementReconciliation(t *test
 	}
 	stance, _ := report["stance"].(*grade4ParentStance)
 	strands, _ := report["strands"].([]grade4StrandSummary)
+	courseWeekly, _ := report["course_weekly"].(*grade4CourseWeekly)
+	if courseWeekly == nil || courseWeekly.PracticeItems != 1 || courseWeekly.ActiveTopics != 1 {
+		t.Fatalf("7-day course activity must count 1 practice item across 1 active topic (excluding placement-only topics), got %+v", courseWeekly)
+	}
 
 	if weekly.ResumeConceptID != "arith.add.four_digit" || weekly.ResumeTitle != "Four-digit addition" {
 		t.Fatalf("expected weekly resume fields for Four-digit addition, got %+v", weekly)
@@ -1923,5 +1940,162 @@ func TestGrade4ParentGuidanceMatchesLiveResumeAndPlacementReconciliation(t *test
 	}
 	if rec2.Primary.Kind != scheduler.KindLearn || rec2.Primary.Detail != "Ready to start next; prerequisites are in place." {
 		t.Fatalf("expected non-provisional KindLearn detail, got kind=%q detail=%q", rec2.Primary.Kind, rec2.Primary.Detail)
+	}
+}
+
+func TestGrade4ResumePendingQuestionGradesOnceAfterServerRestart(t *testing.T) {
+	h, reboot := durableFixture(t, true)
+	arithmetic.Register(h.app.eng.GetGeneratorRegistry())
+	h.app.eng.GetGeneratorRegistry().SetGrade4(true)
+	u := h.profile(t, true)
+
+	// Make arith.add.four_digit eligible via mastered prerequisites.
+	dag := h.app.eng.GetDAG()
+	var seed func(cid string, seen map[string]bool)
+	seed = func(cid string, seen map[string]bool) {
+		if seen[cid] {
+			return
+		}
+		seen[cid] = true
+		c := dag.Concept(cid)
+		if c == nil {
+			return
+		}
+		for _, pid := range c.Prerequisites {
+			seed(pid, seen)
+			if err := h.db.UpsertProgress(&storage.ConceptProgress{
+				StudentID: u.ID, ConceptID: pid, Status: string(mastery.StatusMastered),
+				Streak: 5, Attempts: 5, SM2EFactor: 2.5,
+			}); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	seed("arith.add.four_digit", map[string]bool{})
+
+	// 1. Before restart: fetch KP 1 practice question and save pending bookmark with draft.
+	pReq := httptest.NewRequest(http.MethodGet, "/api/lessons/arith.add.four_digit/practice?count=2&kp_ordinal=1", nil)
+	pReq.Header.Set("Authorization", "Bearer "+u.Token)
+	pW := httptest.NewRecorder()
+	h.mux.ServeHTTP(pW, pReq)
+	if pW.Code != http.StatusOK {
+		t.Fatalf("initial practice fetch failed %d: %s", pW.Code, pW.Body.String())
+	}
+	var pBody struct {
+		Questions []struct {
+			Question string `json:"question"`
+		} `json:"questions"`
+	}
+	if err := json.Unmarshal(pW.Body.Bytes(), &pBody); err != nil || len(pBody.Questions) == 0 {
+		t.Fatalf("decode practice questions failed: err=%v body=%s", err, pW.Body.String())
+	}
+	pendingQ := pBody.Questions[0].Question
+	bmPayload, _ := json.Marshal(map[string]any{
+		"concept_id": "arith.add.four_digit",
+		"kp_index":   1,
+		"answered":   2,
+		"correct":    2,
+		"pending_question": map[string]any{
+			"question": pendingQ,
+		},
+		"draft":      "1",
+		"client_seq": 4,
+	})
+	bmReq := httptest.NewRequest(http.MethodPost, "/api/study/lesson-state", bytes.NewReader(bmPayload))
+	bmReq.Header.Set("Authorization", "Bearer "+u.Token)
+	bmReq.Header.Set("Content-Type", "application/json")
+	bmW := httptest.NewRecorder()
+	h.mux.ServeHTTP(bmW, bmReq)
+	if bmW.Code != http.StatusOK {
+		t.Fatalf("save bookmark failed %d: %s", bmW.Code, bmW.Body.String())
+	}
+
+	// 2. Full server process restart against the exact same SQLite database.
+	h = reboot()
+	arithmetic.Register(h.app.eng.GetGeneratorRegistry())
+	h.app.eng.GetGeneratorRegistry().SetGrade4(true)
+
+	// 3. Home Resume points back to Four-digit addition and bookmark restores exact pendingQ + draft "1".
+	view, _ := grade4Home(t, h, u)
+	if view.Resume != "study" || view.Title != "Four-digit addition" {
+		t.Fatalf("expected Resume study Four-digit addition after reboot, got %+v", view)
+	}
+	lsReq := httptest.NewRequest(http.MethodGet, "/api/study/lesson-state", nil)
+	lsReq.Header.Set("Authorization", "Bearer "+u.Token)
+	lsW := httptest.NewRecorder()
+	h.mux.ServeHTTP(lsW, lsReq)
+	if lsW.Code != http.StatusOK {
+		t.Fatalf("post-restart lesson-state fetch failed %d: %s", lsW.Code, lsW.Body.String())
+	}
+	var lsBody struct {
+		State struct {
+			ConceptID       string `json:"concept_id"`
+			Draft           string `json:"draft"`
+			PendingQuestion struct {
+				Question string `json:"question"`
+			} `json:"pending_question"`
+		} `json:"state"`
+	}
+	if err := json.Unmarshal(lsW.Body.Bytes(), &lsBody); err != nil {
+		t.Fatalf("decode lesson-state failed: %v", err)
+	}
+	if lsBody.State.ConceptID != "arith.add.four_digit" || lsBody.State.PendingQuestion.Question != pendingQ || lsBody.State.Draft != "1" {
+		t.Fatalf("post-restart bookmark mismatch: got=%+v want concept=arith.add.four_digit q=%q draft=1", lsBody.State, pendingQ)
+	}
+
+	// 4. Simulate LearnStepper mounting on Resume and prefetching a fresh practice batch.
+	pfReq := httptest.NewRequest(http.MethodGet, "/api/lessons/arith.add.four_digit/practice?count=2&kp_ordinal=1&exclude="+url.QueryEscape(pendingQ), nil)
+	pfReq.Header.Set("Authorization", "Bearer "+u.Token)
+	pfW := httptest.NewRecorder()
+	h.mux.ServeHTTP(pfW, pfReq)
+	if pfW.Code != http.StatusOK {
+		t.Fatalf("post-restart prefetch failed %d: %s", pfW.Code, pfW.Body.String())
+	}
+
+	// 5. Clicking Check on the restored pre-restart pendingQ must grade (HTTP 200, NOT 409)
+	// and must grade once on duplicate submission_id replay.
+	subPayload, _ := json.Marshal(map[string]any{
+		"concept_id":    "arith.add.four_digit",
+		"answer":        "1",
+		"question":      pendingQ,
+		"elapsed":       6.0,
+		"submission_id": "post-restart-check-1",
+	})
+	submitOnce := func() *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodPost, "/api/study/answer", bytes.NewReader(subPayload))
+		req.Header.Set("Authorization", "Bearer "+u.Token)
+		req.Header.Set("Content-Type", "application/json")
+		w := httptest.NewRecorder()
+		h.mux.ServeHTTP(w, req)
+		return w
+	}
+	w1 := submitOnce()
+	if w1.Code != http.StatusOK {
+		t.Fatalf("expected HTTP 200 grading restored question after restart, got %d: %s", w1.Code, w1.Body.String())
+	}
+	w2 := submitOnce()
+	if w2.Code != http.StatusOK {
+		t.Fatalf("idempotent replay after restart failed %d: %s", w2.Code, w2.Body.String())
+	}
+	atts, err := h.db.GetAttemptsForStudent(u.ID)
+	if err != nil || len(atts) != 1 {
+		t.Fatalf("expected exactly 1 durable attempt after grade + replay, err=%v n=%d", err, len(atts))
+	}
+
+	// 6. Unanchored question still returns HTTP 409 (no grading bypass).
+	bogusPayload, _ := json.Marshal(map[string]any{
+		"concept_id":    "arith.add.four_digit",
+		"answer":        "9999",
+		"question":      "Never served unanchored addition question",
+		"elapsed":       5.0,
+		"submission_id": "post-restart-bogus-1",
+	})
+	bReq := httptest.NewRequest(http.MethodPost, "/api/study/answer", bytes.NewReader(bogusPayload))
+	bReq.Header.Set("Authorization", "Bearer "+u.Token)
+	bReq.Header.Set("Content-Type", "application/json")
+	bW := httptest.NewRecorder()
+	h.mux.ServeHTTP(bW, bReq)
+	if bW.Code != http.StatusConflict {
+		t.Fatalf("expected HTTP 409 for unanchored question (no bypass), got %d: %s", bW.Code, bW.Body.String())
 	}
 }

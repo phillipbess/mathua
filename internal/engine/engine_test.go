@@ -1530,6 +1530,104 @@ func TestEngine_StudyAnchor_SurvivesRestart(t *testing.T) {
 	}
 }
 
+func TestEngine_StudyAnchorBatch_PreservesDurableAnchorsAcrossRestart(t *testing.T) {
+	t.Setenv("MATHUA_GRADE4", "1")
+	e1 := testEngine(t)
+	st, err := e1.CreateStudent("Restart Learner")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const pendingQ = "How many column trades are needed for 2,045 + 3,609?"
+	const prefetchedQ = "How many column trades are needed for 1,188 + 2,021?"
+
+	e1.SetStudyAnchorBatch(st.ID, "a", map[string]Anchor{
+		pendingQ: {Answer: "1", Explanation: "5 + 9 = 14 makes 1 trade in the ones place."},
+	})
+
+	// Simulated full process restart: brand-new Engine with empty in-memory cache
+	// backed by the exact same SQLite repository.
+	e2 := New(e1.repo, e1.dag, e1.registry, nil, nil)
+
+	// On lesson resume, LearnStepper prefetches a replacement practice batch
+	// before the learner presses Check on the restored pending question.
+	e2.SetStudyAnchorBatch(st.ID, "a", map[string]Anchor{
+		prefetchedQ: {Answer: "2", Explanation: "Ones and tens both trade."},
+	})
+
+	// Both the pre-restart pending question and the post-restart prefetched
+	// question must remain anchored, while an unanchored question still fails closed.
+	if got, ok := e2.studyAnchorFor(st.ID, "a", pendingQ); !ok || got.Answer != "1" {
+		t.Fatalf("post-restart SetStudyAnchorBatch erased durable pending anchor: got=%+v ok=%v", got, ok)
+	}
+	if got, ok := e2.studyAnchorFor(st.ID, "a", prefetchedQ); !ok || got.Answer != "2" {
+		t.Fatalf("prefetched anchor missing: got=%+v ok=%v", got, ok)
+	}
+	if _, ok := e2.studyAnchorFor(st.ID, "a", "Unanchored forged question"); ok {
+		t.Fatal("unanchored question must not be graded")
+	}
+
+	// Grade the restored pending question once via SubmitStudyAnswerWithSubmission.
+	res1, err := e2.SubmitStudyAnswerWithSubmission(st.ID, "a", "1", 6.0, pendingQ, "restart-sub-1")
+	if err != nil {
+		t.Fatalf("expected restored pending question to grade after restart, got err=%v", err)
+	}
+	if !res1.Correct || res1.XP <= 0 {
+		t.Fatalf("expected correct grading with positive XP, got %+v", res1)
+	}
+	attemptsAfterFirst, err := e2.repo.GetAttemptsForStudent(st.ID)
+	if err != nil || len(attemptsAfterFirst) != 1 {
+		t.Fatalf("expected exactly 1 recorded attempt, err=%v n=%d", err, len(attemptsAfterFirst))
+	}
+
+	// Replaying the same submission ID must not double-record or double-credit.
+	resReplay, err := e2.SubmitStudyAnswerWithSubmission(st.ID, "a", "1", 6.0, pendingQ, "restart-sub-1")
+	if err != nil {
+		t.Fatalf("idempotent replay failed: %v", err)
+	}
+	if !resReplay.Replayed || resReplay.AttemptRowID != res1.AttemptRowID || resReplay.ResponseJSON != res1.ResponseJSON {
+		t.Fatalf("replay mismatch: got=%+v want=%+v", resReplay, res1)
+	}
+	attemptsAfterReplay, err := e2.repo.GetAttemptsForStudent(st.ID)
+	if err != nil || len(attemptsAfterReplay) != 1 {
+		t.Fatalf("duplicate submission recorded extra attempt: err=%v n=%d", err, len(attemptsAfterReplay))
+	}
+
+	// Unanchored question still returns ErrNoStudyAnchor (zero grading bypass).
+	if _, err := e2.SubmitStudyAnswerWithSubmission(st.ID, "a", "999", 5.0, "Never served question", "restart-sub-unanchored"); !errors.Is(err, ErrNoStudyAnchor) {
+		t.Fatalf("expected ErrNoStudyAnchor for unanchored question, got %v", err)
+	}
+
+	// Expired durable row must NOT be resurrected when a new batch is written.
+	expiredKey := st.ID + "|b"
+	expiredAt := time.Now().UTC().Add(-time.Hour).Format(time.RFC3339)
+	if err := e2.repo.UpsertServerSession(serverSessionStudyExpected, expiredKey, `{"OldExpired":{"answer":"7"}}`, expiredAt); err != nil {
+		t.Fatal(err)
+	}
+	e3 := New(e1.repo, e1.dag, e1.registry, nil, nil)
+	e3.SetStudyAnchorBatch(st.ID, "b", map[string]Anchor{"FreshQ": {Answer: "9"}})
+	if _, ok := e3.studyAnchorFor(st.ID, "b", "OldExpired"); ok {
+		t.Fatal("expired durable anchor must not be resurrected on restart merge")
+	}
+}
+
+func TestEngine_StudyAnchorBatch_FlagOffLeavesColdPathUnchanged(t *testing.T) {
+	t.Setenv("MATHUA_GRADE4", "0")
+	e1 := testEngine(t)
+	e1.SetStudyAnchorBatch("stu-flagoff", "a", map[string]Anchor{
+		"PreRestartQ": {Answer: "1"},
+	})
+	e2 := New(e1.repo, e1.dag, e1.registry, nil, nil)
+	e2.SetStudyAnchorBatch("stu-flagoff", "a", map[string]Anchor{
+		"PostRestartQ": {Answer: "2"},
+	})
+	if got, ok := e2.studyAnchorFor("stu-flagoff", "a", "PostRestartQ"); !ok || got.Answer != "2" {
+		t.Fatalf("flag-off post-restart anchor missing: got=%+v ok=%v", got, ok)
+	}
+	if _, ok := e2.studyAnchorFor("stu-flagoff", "a", "PreRestartQ"); ok {
+		t.Fatal("flag-off cold SetStudyAnchorBatch unexpectedly hydrated pre-restart durable anchors")
+	}
+}
+
 func TestEngine_StudyAnchorBatch_PerQuestion(t *testing.T) {
 	e := testEngine(t)
 	// Distinct questions on the same concept must each grade against their own

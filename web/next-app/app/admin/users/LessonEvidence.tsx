@@ -900,10 +900,34 @@ export default function LessonEvidence({ student, parentToken }: { student: stri
                 </p>
               )
             }
+            const lanternCoreDimDemo = (dim: string) =>
+              Boolean(items?.some(item => item.dimension === dim && item.status === 'demonstrated' && item.attempts > 0))
+            const lanternAllCoreDemo =
+              lanternCoreDimDemo('calculation')
+              && lanternCoreDimDemo('reasoning')
+              && lanternCoreDimDemo('application')
+            const lanternHasActivity = Boolean(
+              items?.some(item => item.attempts + item.helped + item.corrections > 0)
+              || weeklyPracticeOnly
+              || (weekly && weekly.retention.state !== 'waiting'),
+            )
+            const lanternTopicLine = lanternHasGap
+              ? 'Two-digit multiplication (The Lantern Observatory) · Needs a fresh check (detailed separately above)'
+              : weekly?.retention.state === 'retained' && lanternAllCoreDemo
+                ? 'Two-digit multiplication (The Lantern Observatory) · Retained across a week or more (detailed separately above)'
+                : lanternAllCoreDemo
+                  ? 'Two-digit multiplication (The Lantern Observatory) · Demonstrated independently (detailed separately above)'
+                  : lanternHasActivity
+                    ? 'Two-digit multiplication (The Lantern Observatory) · In progress (detailed separately above)'
+                    : lanternPlacement > 0
+                      ? `Two-digit multiplication (The Lantern Observatory) · Provisional placement only (${lanternPlacement} placement; detailed separately above)`
+                      : 'Two-digit multiplication (The Lantern Observatory) · Not checked yet (detailed separately above)'
             return (
               <div data-report-block="" className="border-l-2 border-mathua-border pl-3 space-y-2 min-w-0 break-words">
                 <h2 data-report-text="h2">Reviewed Grade 4 topics</h2>
                 <p data-report-text="">Placement checks are provisional. Practice guides instruction. Fresh independent answers on different problems establish demonstration; retention requires a fresh independent check at least a week later with no misses in between.</p>
+                <p data-report-text="">Course total: {topics.length} {topics.length === 1 ? 'course topic' : 'course topics'} below plus Two-digit multiplication (The Lantern Observatory) = {topics.length + 1} Grade 4 topics total.</p>
+                <p data-report-text="">{lanternTopicLine}</p>
                 {areaOrder.map(area => {
                   const group = activeTopics.filter(t => areaFor(t) === area)
                   if (group.length === 0) return null

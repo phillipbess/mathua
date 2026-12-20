@@ -611,6 +611,11 @@ describe('Grade 4 Evidence Explainability (Step 1)', () => {
     expect(summary).toHaveTextContent('Two-digit multiplication (The Lantern Observatory) has placement evidence only (2 placement); not checked independently yet.')
     expect(summary.textContent ?? '').not.toContain('everything it needs, you have done')
 
+    // On-screen supporting work must reconcile the course topic list with Lantern.
+    fireEvent.click(screen.getByRole('button', { name: 'Show supporting work' }))
+    expect(screen.getByText('Course total: 1 course topic below plus Two-digit multiplication (The Lantern Observatory) = 2 Grade 4 topics total.')).toBeTruthy()
+    expect(screen.getByText('Two-digit multiplication (The Lantern Observatory) · Provisional placement only (2 placement; detailed separately above)')).toBeTruthy()
+
     // Downloaded HTML export (via the real Download report button + sameSnapshot check) must carry the exact same immediate Resume guidance and placement reconciliation.
     const createObjectURL = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:resume-parity')
     createObjectURL.mockClear()
@@ -625,6 +630,64 @@ describe('Grade 4 Evidence Explainability (Step 1)', () => {
     expect(html).toContain('Ask at home · Four-digit addition')
     expect(html).toContain('Multiplication, division and factors: 1 in progress · 22 not reached yet')
     expect(html).toContain('has placement evidence only (2 placement); not checked independently yet.')
+    expect(html).toContain('Course total: 1 course topic below plus Two-digit multiplication (The Lantern Observatory) = 2 Grade 4 topics total.')
+    expect(html).toContain('Two-digit multiplication (The Lantern Observatory) · Provisional placement only (2 placement; detailed separately above)')
     expect(html).not.toContain('everything it needs, you have done')
+  })
+
+  it('keeps partial calculation-only Lantern in progress rather than claiming whole-topic demonstrated or retained', async () => {
+    const payload = {
+      dimensions: [
+        { dimension: 'calculation', status: 'demonstrated', question: '4 × 23', answer: '92', correct: true, attempts: 2, helped: 0, corrections: 0 },
+        { dimension: 'reasoning', status: 'unknown', attempts: 0, helped: 0, corrections: 0 },
+        { dimension: 'application', status: 'unknown', attempts: 0, helped: 0, corrections: 0 },
+      ],
+      weekly: {
+        window_start: '2026-12-13T00:00:00Z',
+        as_of: '2026-12-20T00:00:00Z',
+        independent: 2,
+        correct: 2,
+        helped: 0,
+        corrections: 0,
+        lantern_placement: 0,
+        retention: {
+          checks: 1,
+          in_window: 1,
+          state: 'retained',
+          summary: 'Retained on a delayed calculation check.',
+          latest: { question: '6 × 25', answer: '150', correct: true, assisted: false, date: '2026-12-20' },
+        },
+        next: 'Continue Two-digit multiplication.',
+        next_reason: 'Reasoning and application still need independent checks.',
+        ask: 'How could you split 6 × 25 into easier parts?',
+        offline: 'Sketch an area rectangle for 6 × 25.',
+      },
+      topics: [
+        {
+          concept_id: 'arith.add.four_digit',
+          title: 'Four-digit addition',
+          strand: 'Addition and subtraction',
+          status: 'practiced',
+          independent: 0,
+          correct: 0,
+          practice: 1,
+          placement: 0,
+        },
+      ],
+      strands: [
+        { strand: 'Multiplication, division and factors', total: 23, retained: 0, demonstrated: 0, needs_attention: 0, practiced: 1, not_reached: 22 },
+      ],
+      controls: { paused_until: '', placement_saved: true, last_action: '', last_action_at: '' },
+    }
+    vi.mocked(authedFetch).mockResolvedValueOnce(Response.json(payload))
+
+    render(<LessonEvidence student="partial-lantern" parentToken="owner-tok" />)
+    fireEvent.click(screen.getByRole('button', { name: 'Open learning report' }))
+    await screen.findByRole('region', { name: 'Learning summary' })
+    fireEvent.click(screen.getByRole('button', { name: 'Show supporting work' }))
+
+    expect(screen.getByText('Two-digit multiplication (The Lantern Observatory) · In progress (detailed separately above)')).toBeTruthy()
+    expect(screen.queryByText('Two-digit multiplication (The Lantern Observatory) · Demonstrated independently (detailed separately above)')).toBeNull()
+    expect(screen.queryByText('Two-digit multiplication (The Lantern Observatory) · Retained across a week or more (detailed separately above)')).toBeNull()
   })
 })

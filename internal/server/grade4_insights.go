@@ -196,14 +196,15 @@ func (s *Server) buildGrade4Insights(
 		if !a.Timestamp.After(weekStart) {
 			priorHistory = append(priorHistory, a)
 		} else if concepts.IsGrade4Approved(a.ConceptID) {
-			weekActiveSet[a.ConceptID] = true
 			switch a.Source {
 			case "quiz", "review":
+				weekActiveSet[a.ConceptID] = true
 				weekIndep++
 				if a.Correct {
 					weekCorrect++
 				}
 			case "practice":
+				weekActiveSet[a.ConceptID] = true
 				weekPractice++
 			}
 		}
