@@ -208,10 +208,10 @@ describe('Grade 4 Evidence Explainability (Step 1)', () => {
     // 30-second top summary has dated strengths, dated support needs, same-day recovery qualifier,
     // not-reached count, honest partial-history notice and separate due vs actual next task + why.
     expect(summary).toHaveTextContent(/Retained across a week or more: Compare fractions \(2\/2\)\./)
-    expect(summary).toHaveTextContent(/Latest independent strength check · Dec 17, 2026\./)
+    expect(summary).toHaveTextContent(/Latest check among listed retained or demonstrated topics · Dec 17, 2026\./)
     expect(summary).toHaveTextContent(/Same-day recovery \(delayed check still needed\): Single-digit addition \(2\/3\)\./)
     expect(summary).toHaveTextContent(/Points, lines and rays — needs a fresh check \(1\/2\)\./)
-    expect(summary).toHaveTextContent(/Latest support check · Dec 17, 2026\./)
+    expect(summary).toHaveTextContent(/Latest check among listed topics needing attention · Dec 17, 2026\./)
     expect(summary).toHaveTextContent(/1 not reached yet/)
     expect(summary).toHaveTextContent(/Partial record: some earlier attempt details are unavailable/)
     expect(summary).toHaveTextContent(/Learn “Area of rectangles”/)
@@ -227,8 +227,8 @@ describe('Grade 4 Evidence Explainability (Step 1)', () => {
     await waitFor(() => expect(createObjectURL).toHaveBeenCalledTimes(1))
     const html = await readBlob(createObjectURL.mock.calls[0][0])
     expect(html).toContain('Compare fractions (2/2)')
-    expect(html).toContain('Latest independent strength check · Dec 17, 2026.')
-    expect(html).toContain('Latest support check · Dec 17, 2026.')
+    expect(html).toContain('Latest check among listed retained or demonstrated topics · Dec 17, 2026.')
+    expect(html).toContain('Latest check among listed topics needing attention · Dec 17, 2026.')
     expect(html).toContain('Same-day recovery (delayed check still needed): Single-digit addition (2/3).')
     expect(html).toContain('Due for review right now: 1 skill (Points, lines and rays).')
     expect(html).toContain('Partial record: some earlier attempt details are unavailable')
@@ -822,5 +822,83 @@ describe('Grade 4 Evidence Explainability (Step 1)', () => {
     expect(screen.getByText('Two-digit multiplication (The Lantern Observatory) · In progress (detailed separately above)')).toBeTruthy()
     expect(screen.queryByText('Two-digit multiplication (The Lantern Observatory) · Demonstrated independently (detailed separately above)')).toBeNull()
     expect(screen.queryByText('Two-digit multiplication (The Lantern Observatory) · Retained across a week or more (detailed separately above)')).toBeNull()
+  })
+
+  it('scopes strength/gap dates to listed topics, removes ambiguous count wording and labels a single Lantern success precisely', async () => {
+    const createObjectURL = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:scoped-labels')
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {})
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+
+    const singleLanternPayload = {
+      dimensions: [
+        { dimension: 'calculation', status: 'demonstrated', question: 'What is 6 × 25?', first: '150', attempts: 1, helped: 0, corrections: 0, date: '2026-12-20' },
+        { dimension: 'reasoning', status: 'unknown', attempts: 0, helped: 0, corrections: 0 },
+        { dimension: 'application', status: 'unknown', attempts: 0, helped: 0, corrections: 0 },
+      ],
+      weekly: {
+        window_start: '2026-12-13T00:00:00Z',
+        as_of: '2026-12-20T00:00:00Z',
+        independent: 1,
+        correct: 1,
+        helped: 0,
+        corrections: 0,
+        quiz_in_window: { calculation: true },
+        retention: { checks: 0, in_window: 0, state: 'waiting', summary: 'A delayed retention check is still pending.' },
+        next: 'Continue Two-digit multiplication.',
+        next_reason: 'Reasoning and application still need independent checks.',
+        ask: 'How did you split 6 × 25?',
+        offline: 'Sketch an area rectangle for 6 × 25.',
+      },
+      topics: [
+        { concept_id: 'arith.add.three_digit', title: 'Three-digit addition', strand: 'Addition and subtraction', status: 'retained', independent: 2, correct: 2, practice: 0, placement: 0, date: '2026-12-19' },
+        { concept_id: 'arith.add.two_digit', title: 'Two-digit addition', strand: 'Addition and subtraction', status: 'needs_check', independent: 3, correct: 2, practice: 0, placement: 0, date: '2026-12-18' },
+      ],
+      strands: [
+        { strand: 'Addition and subtraction', total: 14, retained: 1, demonstrated: 0, needs_attention: 1, practiced: 0, not_reached: 12 },
+        { strand: 'Multiplication, division and factors', total: 23, retained: 0, demonstrated: 0, needs_attention: 0, practiced: 1, not_reached: 22 },
+      ],
+      controls: { paused_until: '', placement_saved: true, last_action: '', last_action_at: '' },
+    }
+    vi.mocked(authedFetch).mockResolvedValueOnce(Response.json(singleLanternPayload))
+    const { unmount } = render(<LessonEvidence student="single-lantern-claim" parentToken="owner-tok" />)
+    fireEvent.click(screen.getByRole('button', { name: 'Open learning report' }))
+    const summary = await screen.findByRole('region', { name: 'Learning summary' })
+    expect(summary).toHaveTextContent('Latest check among listed retained or demonstrated topics · Dec 19, 2026.')
+    expect(summary).toHaveTextContent('Latest check among listed topics needing attention · Dec 18, 2026.')
+    expect(summary).toHaveTextContent('Two-digit multiplication · Quiz · In the last 7 days')
+    expect(summary.textContent ?? '').not.toContain('Included in this count')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Show supporting work' }))
+    expect(screen.getByRole('heading', { name: 'Calculation · Early check · 1 correct so far' })).toBeTruthy()
+    expect(screen.queryByRole('heading', { name: 'Calculation · Demonstrated' })).toBeNull()
+
+    createObjectURL.mockClear()
+    vi.mocked(authedFetch).mockResolvedValueOnce(Response.json(singleLanternPayload))
+    fireEvent.click(screen.getByRole('button', { name: 'Download report' }))
+    await waitFor(() => expect(createObjectURL).toHaveBeenCalledTimes(1))
+    const html = await readBlob(createObjectURL.mock.calls[0][0] as Blob)
+    expect(html).toContain('Latest check among listed retained or demonstrated topics · Dec 19, 2026.')
+    expect(html).toContain('Latest check among listed topics needing attention · Dec 18, 2026.')
+    expect(html).toContain('Two-digit multiplication · Quiz · In the last 7 days')
+    expect(html).not.toContain('Included in this count')
+    expect(html).toContain('Calculation · Early check · 1 correct so far')
+    expect(html).not.toContain('Calculation · Demonstrated')
+    unmount()
+
+    // Multi-attempt Lantern calculation (attempts >= 2) preserves Calculation · Demonstrated.
+    const multiLanternPayload = {
+      ...singleLanternPayload,
+      dimensions: [
+        { dimension: 'calculation', status: 'demonstrated', question: 'What is 6 × 25?', first: '150', attempts: 2, helped: 0, corrections: 0, date: '2026-12-20' },
+        { dimension: 'reasoning', status: 'unknown', attempts: 0, helped: 0, corrections: 0 },
+        { dimension: 'application', status: 'unknown', attempts: 0, helped: 0, corrections: 0 },
+      ],
+    }
+    vi.mocked(authedFetch).mockResolvedValueOnce(Response.json(multiLanternPayload))
+    render(<LessonEvidence student="multi-lantern-claim" parentToken="owner-tok" />)
+    fireEvent.click(screen.getByRole('button', { name: 'Open learning report' }))
+    await screen.findByRole('region', { name: 'Learning summary' })
+    fireEvent.click(screen.getByRole('button', { name: 'Show supporting work' }))
+    expect(screen.getByRole('heading', { name: 'Calculation · Demonstrated' })).toBeTruthy()
   })
 })

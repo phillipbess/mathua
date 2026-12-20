@@ -148,9 +148,9 @@ describe('local learning report', () => {
     const summary = screen.getByRole('region', { name: 'Learning summary' })
     const evidence = [
       'Last 7 days', included ? '1 of 2 correct independently' : '0 of 1 correct independently',
-      included ? 'Quiz · Included in this count' : 'Quiz · Outside this count',
+      included ? 'Quiz · In the last 7 days' : 'Quiz · Earlier than the last 7 days',
       'The learner solved a calculation independently on Dec 6, 2026.',
-      'Latest calculation review · Dec 13, 2026', 'Missed on first try · Included in this count',
+      'Latest calculation review · Dec 13, 2026', 'Missed on first try · In the last 7 days',
     ]
     for (const text of evidence) expect(summary).toHaveTextContent(text)
     fetchReport.mockResolvedValueOnce(Response.json(payload))
@@ -172,7 +172,7 @@ describe('local learning report', () => {
     } })
     const area = screen.getByRole('region', { name: 'Learning summary' })
     expect(area).toHaveTextContent('1 of 3 correct independently')
-    expect(area).toHaveTextContent('Correct on first try · Included in this count')
+    expect(area).toHaveTextContent('Correct on first try · In the last 7 days')
     expect(area).not.toHaveTextContent(/retained/i)
     fireEvent.click(screen.getByRole('button', { name: 'Show supporting work' }))
     expect(screen.getByText('Most recent 2 of 3 reviews across this lesson')).toBeVisible()
@@ -187,8 +187,8 @@ describe('local learning report', () => {
     const area = screen.getByRole('region', { name: 'Learning summary' })
     expect(area).toHaveTextContent('No independent checks in Two-digit multiplication during this period.')
     expect(area).toHaveTextContent('Latest calculation review · Nov 29, 2026')
-    expect(area).toHaveTextContent('Missed on first try · Outside this count')
-    expect(area).not.toHaveTextContent(/Quiz · (Included|Outside)|Invalid Date/)
+    expect(area).toHaveTextContent('Missed on first try · Earlier than the last 7 days')
+    expect(area).not.toHaveTextContent(/Quiz · (In the last 7 days|Earlier than the last 7 days|Included|Outside)|Invalid Date/)
   })
 
   it('warns about dates beyond the report without inventing an error by the learner', async () => {

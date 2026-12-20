@@ -203,7 +203,7 @@ function displayDay(value?: string) {
 
 function membership(included?: boolean) {
   if (typeof included !== 'boolean') return ''
-  return included ? ' · Included in this count' : ' · Outside this count'
+  return included ? ' · In the last 7 days' : ' · Earlier than the last 7 days'
 }
 
 export function overview(items: Dimension[], weekly: Weekly) {

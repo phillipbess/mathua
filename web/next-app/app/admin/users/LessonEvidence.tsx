@@ -638,7 +638,7 @@ export default function LessonEvidence({ student, parentToken }: { student: stri
                     {courseGaps.length > 0 && (
                       <>
                         <p data-report-text="">Needs attention: {formatTopicWithStatus(courseGaps)}.</p>
-                        {latestGapDay && <p data-report-text="">Latest support check · {latestGapDay}.</p>}
+                        {latestGapDay && <p data-report-text="">Latest check among listed topics needing attention · {latestGapDay}.</p>}
                         {gapsWithDetails.slice(0, 3).map(t => {
                           const bits: string[] = []
                           if (t.observed_pattern) {
@@ -688,7 +688,7 @@ export default function LessonEvidence({ student, parentToken }: { student: stri
                       <p data-report-text="">Demonstrated independently: {formatTopicSummary(courseDemonstrated)}.</p>
                     )}
                     {latestStrengthDay && (
-                      <p data-report-text="">Latest independent strength check · {latestStrengthDay}.</p>
+                      <p data-report-text="">Latest check among listed retained or demonstrated topics · {latestStrengthDay}.</p>
                     )}
                     {courseSameDayRecovery.length > 0 && (
                       <p data-report-text="">Same-day recovery (delayed check still needed): {formatTopicSummary(courseSameDayRecovery)}.</p>
@@ -998,7 +998,9 @@ export default function LessonEvidence({ student, parentToken }: { student: stri
             const practiceOnly = item.status === 'unknown' && item.attempts === 0 && (item.helped > 0 || item.corrections > 0)
             const statusText = item.status === 'unknown' && item.attempts === 0 && item.helped > 0
               ? 'Still needs an independent answer'
-              : verdict[item.status]
+              : family && item.status === 'demonstrated' && item.attempts === 1
+                ? 'Early check · 1 correct so far'
+                : verdict[item.status]
             return <div key={item.dimension} data-report-block="" className="border-l-2 border-mathua-blue pl-3 min-w-0 break-words">
               <h3 data-report-text="h3" className="font-semibold">{label[item.dimension] ?? item.dimension} · {statusText}</h3>
               <p data-report-text="">{item.attempts} independent · {item.helped} with a clue · {item.corrections} corrected</p>

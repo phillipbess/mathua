@@ -186,7 +186,7 @@ test('a parent can read this learner only, without replacing the guest session',
   const password = page.getByLabel('Password')
   const submit = page.getByRole('button', { name: 'Open parent access' })
   await expect(account).toBeVisible()
-  await expect(page.getByText(/Last 7 days|This week|First response|Practice only|Outside this count/)).toHaveCount(0)
+  await expect(page.getByText(/Last 7 days|This week|First response|Practice only|Earlier than the last 7 days/)).toHaveCount(0)
   await account.fill('localparent')
   await password.fill('incorrect')
   await submit.tap()
@@ -203,7 +203,7 @@ test('a parent can read this learner only, without replacing the guest session',
   const summary = note.getByRole('region', { name: 'Learning summary' })
   // DUE has an eight-day-old quiz and no review answer yet.
   await expect(summary).toContainText('No independent checks in Two-digit multiplication during this period.')
-  await expect(summary).toContainText('Quiz · Outside this count')
+  await expect(summary).toContainText('Quiz · Earlier than the last 7 days')
   await expect(summary).not.toContainText('Latest calculation review')
   await expect(summary).toContainText('Next from Mathua')
   await expect(summary).not.toContainText(/\b(she|her|hers|he|his|him)\b/i)
@@ -216,7 +216,7 @@ test('a parent can read this learner only, without replacing the guest session',
   expect(html).toContain('Grade 4 Mathematics Course')
   expect(html).toContain('Two-digit multiplication')
   expect(html).toContain('Last 7 days')
-  expect(html).toContain('Quiz · Outside this count')
+  expect(html).toContain('Quiz · Earlier than the last 7 days')
   expect(html).toContain('First response · 150')
   for (const value of [id, token, 'localparent', 'Owner controls', 'Next question', 'Shared method', 'password', '<script']) {
     expect(html).not.toContain(value)
