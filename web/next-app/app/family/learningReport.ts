@@ -54,6 +54,9 @@ export type Weekly = {
   retention: WeeklyRetention
   next: string
   next_reason?: string
+  resume_concept_id?: string
+  resume_title?: string
+  lantern_placement?: number
   due_review_count?: number
   due_review_titles?: string[]
   partial_history?: boolean

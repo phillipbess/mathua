@@ -1686,3 +1686,242 @@ func TestGrade4RoundThousandsMidpointTieRecovery(t *testing.T) {
 		}
 	}
 }
+
+func TestGrade4ParentGuidanceMatchesLiveResumeAndPlacementReconciliation(t *testing.T) {
+	h, _ := durableFixture(t, true)
+	u := h.profile(t, true)
+	now := time.Now().UTC()
+
+	// Seed prerequisites for arith.add.four_digit as provisional placement-seeded so
+	// both arith.add.four_digit and sibling unlocked concepts are eligible, and
+	// record two diagnostic attempts on arith.mult.double (Lantern).
+	dag := h.app.eng.GetDAG()
+	fourDigit := dag.Concept("arith.add.four_digit")
+	if fourDigit == nil {
+		t.Fatal("arith.add.four_digit missing from DAG")
+	}
+	var seedPrereqs func(studentID, cid string, visited map[string]bool, provisional bool)
+	seedPrereqs = func(studentID, cid string, visited map[string]bool, provisional bool) {
+		if visited[cid] {
+			return
+		}
+		visited[cid] = true
+		c := dag.Concept(cid)
+		if c == nil {
+			return
+		}
+		for _, pid := range c.Prerequisites {
+			seedPrereqs(studentID, pid, visited, provisional)
+			cp := &storage.ConceptProgress{
+				StudentID: studentID, ConceptID: pid, Status: string(mastery.StatusPracticing),
+				Streak: 0, Attempts: 0, SM2EFactor: 2.5, PlacementSeeded: true, IsProvisional: true,
+			}
+			if !provisional {
+				cp.Status = string(mastery.StatusMastered)
+				cp.Streak = 5
+				cp.Attempts = 5
+				cp.PlacementSeeded = false
+				cp.IsProvisional = false
+			}
+			if err := h.db.UpsertProgress(cp); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	seedPrereqs(u.ID, "arith.add.four_digit", map[string]bool{}, true)
+	seedPrereqs(u.ID, "arith.add.missing_addend", map[string]bool{}, true)
+
+	// Simulate Codex's exact reproduction: learner answered 1 practice item on
+	// arith.add.four_digit (putting it in LEARNING with a saved study bookmark)
+	// while a sibling concept (e.g. arith.add.missing_addend) is recommended next.
+	if err := h.db.UpsertProgress(&storage.ConceptProgress{
+		StudentID: u.ID, ConceptID: "arith.add.four_digit", Status: string(mastery.StatusPracticing),
+		Streak: 0, Attempts: 1, SM2EFactor: 2.5,
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	// Subtest A: Active eligible study bookmark (Four-digit addition) must match
+	// Home Resume in Parent Next, NextReason, Ask at home and remain read-only.
+	bmBody, _ := json.Marshal(map[string]any{
+		"concept_id": "arith.add.four_digit",
+		"kp_index":   0,
+		"answered":   1,
+		"correct":    0,
+		"pending_question": map[string]any{
+			"question": "What is 4,260 + 1,484?",
+		},
+		"draft":      "5644",
+		"client_seq": 2,
+	})
+	putReq := httptest.NewRequest(http.MethodPost, "/api/study/lesson-state", bytes.NewReader(bmBody))
+	putReq.Header.Set("Authorization", "Bearer "+u.Token)
+	putReq.Header.Set("Content-Type", "application/json")
+	putW := httptest.NewRecorder()
+	h.mux.ServeHTTP(putW, putReq)
+	if putW.Code != http.StatusOK {
+		t.Fatalf("save bookmark failed %d: %s", putW.Code, putW.Body.String())
+	}
+
+	sess, err := h.db.CreateSession(u.ID)
+	if err != nil {
+		t.Fatalf("create session: %v", err)
+	}
+	// Record two diagnostic arith.mult.double probes (placement only, zero independent credit).
+	for i, q := range []string{"What is 4 x 23?", "What is 6 x 25?"} {
+		if _, err := h.db.RecordAttempt(storage.AttemptEntry{
+			SessionID: sess.ID, StudentID: u.ID, ConceptID: productConcept, Source: "diagnostic",
+			Question: q, Answer: "92", Correct: true, Timestamp: now.Add(-time.Duration(10-i) * time.Minute),
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	rec, err := h.app.studyChoice(u.ID, nil, h.app.eng.RecommendNextReadOnly)
+	if err != nil || rec.Primary == nil {
+		t.Fatalf("studyChoice failed: err=%v rec=%+v", err, rec)
+	}
+	if rec.Primary.Kind == scheduler.KindLearn && rec.Primary.Detail != "Ready to try next based on placement; earlier skills are still provisional." {
+		t.Fatalf("expected exact provisional detail, got %q", rec.Primary.Detail)
+	}
+	if strings.Contains(rec.Primary.Detail, "everything it needs, you have done") {
+		t.Fatalf("Grade 4 recommendation overstated provisional readiness: %q", rec.Primary.Detail)
+	}
+	homeView, err := h.app.homeFor(u.ID, rec.Primary)
+	if err != nil {
+		t.Fatalf("homeFor failed: %v", err)
+	}
+	if homeView.Resume != "study" || homeView.Title != "Four-digit addition" {
+		t.Fatalf("expected live Home to resume Four-digit addition, got %+v (primary=%+v)", homeView, rec.Primary)
+	}
+
+	report, err := h.app.familyRecord(u.ID, true)
+	if err != nil {
+		t.Fatalf("familyRecord failed: %v", err)
+	}
+	weekly, ok := report["weekly"].(weeklyEvidence)
+	if !ok {
+		t.Fatalf("missing weeklyEvidence in report: %T", report["weekly"])
+	}
+	stance, _ := report["stance"].(*grade4ParentStance)
+	strands, _ := report["strands"].([]grade4StrandSummary)
+
+	if weekly.ResumeConceptID != "arith.add.four_digit" || weekly.ResumeTitle != "Four-digit addition" {
+		t.Fatalf("expected weekly resume fields for Four-digit addition, got %+v", weekly)
+	}
+	if !strings.HasPrefix(weekly.Next, "Resume “Four-digit addition” where the learner left off.") {
+		t.Fatalf("Parent Next must name live Resume Four-digit addition first, got %q", weekly.Next)
+	}
+	if !strings.Contains(weekly.NextReason, "Saved lesson work opens first when returning to Learn.") {
+		t.Fatalf("Parent NextReason missing immediate Resume context: %q", weekly.NextReason)
+	}
+	if rec.Primary.ConceptID != "arith.add.four_digit" {
+		if !strings.Contains(weekly.NextReason, "Later in Mathua's queue:") || !strings.Contains(weekly.NextReason, rec.Primary.ConceptTitle) {
+			t.Fatalf("Parent NextReason must clearly distinguish later suggestion %q, got %q", rec.Primary.ConceptTitle, weekly.NextReason)
+		}
+	}
+	if strings.Contains(weekly.Next+weekly.NextReason, "everything it needs, you have done") {
+		t.Fatalf("Parent copy overstated provisional readiness: next=%q reason=%q", weekly.Next, weekly.NextReason)
+	}
+	if stance == nil || stance.FocusConceptID != "arith.add.four_digit" || stance.FocusTitle != "Four-digit addition" {
+		t.Fatalf("Ask at home stance must focus on resumed Four-digit addition, got %+v", stance)
+	}
+
+	// Verify reading the report did not mutate the saved bookmark or prune stale review state.
+	if err := h.db.UpsertServerSession(grade4ActiveReviewKey, u.ID, "not-json", ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.app.familyRecord(u.ID, true); err != nil {
+		t.Fatalf("familyRecord with stale review bookmark failed: %v", err)
+	}
+	if rawRev, _, foundRev, err := h.db.GetServerSession(grade4ActiveReviewKey, u.ID); err != nil || !foundRev || rawRev != "not-json" {
+		t.Fatalf("read-only familyRecord deleted stale review bookmark: err=%v found=%v raw=%q", err, foundRev, rawRev)
+	}
+	_ = h.db.DeleteServerSession(grade4ActiveReviewKey, u.ID)
+	stAfter, err := h.app.loadGrade4LessonState(u.ID)
+	if err != nil || stAfter == nil || stAfter.ConceptID != "arith.add.four_digit" || stAfter.Draft != "5644" {
+		t.Fatalf("reading parent report mutated bookmark: err=%v st=%+v", err, stAfter)
+	}
+
+	// Subtest B: Diagnostic arith.mult.double rows reconcile Multiplication strand
+	// without granting independent credit (not 23 not reached yet).
+	if weekly.LanternPlacement != 2 || weekly.Independent != 0 {
+		t.Fatalf("expected LanternPlacement=2 and Independent=0, got %+v", weekly)
+	}
+	foundMult := false
+	for _, s := range strands {
+		if s.Strand == "Multiplication, division and factors" {
+			foundMult = true
+			if s.Practiced < 1 || s.NotReached != s.Total-s.Practiced || s.Demonstrated != 0 || s.Retained != 0 {
+				t.Fatalf("Multiplication strand must reflect placement-only Lantern without independent credit, got %+v", s)
+			}
+		}
+	}
+	if !foundMult {
+		t.Fatalf("Multiplication strand missing from %+v", strands)
+	}
+
+	// Subtest C: Coexisting Lantern mixed-review gap must NOT read "In this lesson"
+	// when resuming a different lesson (Four-digit addition).
+	if _, err := h.db.RecordAttempt(storage.AttemptEntry{
+		SessionID: sess.ID, StudentID: u.ID, ConceptID: productConcept, Source: "quiz",
+		Question: "6 × 25 = ?", Answer: "120", Correct: false, Timestamp: now.Add(-5 * time.Minute),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	histGap, err := h.db.GetAttemptsForStudent(u.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	weeklyGap, _, err := h.app.lanternWeeklyWithRec(
+		u.ID,
+		histGap,
+		[]lanternExposure{{Question: "6 × 25 = ?", Mixed: true, ServedAt: now.Add(-5 * time.Minute).UnixNano()}},
+		now,
+	)
+	if err != nil {
+		t.Fatalf("lanternWeeklyWithRec with Lantern gap failed: %v", err)
+	}
+	if strings.Contains(weeklyGap.Next, "In this lesson,") {
+		t.Fatalf("Lantern gap must not say 'In this lesson' while resuming Four-digit addition: %q", weeklyGap.Next)
+	}
+	if !strings.Contains(weeklyGap.Next, "Separately in Two-digit multiplication,") {
+		t.Fatalf("expected explicit Two-digit multiplication gap attribution, got %q", weeklyGap.Next)
+	}
+
+	// Subtest D: Higher-priority due review still wins over study bookmark in BOTH Home and Parent report.
+	pastDue := now.Add(-24 * time.Hour)
+	if err := h.db.UpsertProgress(&storage.ConceptProgress{
+		StudentID: u.ID, ConceptID: "arith.add.carry", Status: string(mastery.StatusMastered),
+		Streak: 5, Attempts: 5, SM2EFactor: 2.5, NextReviewDue: &pastDue, LastReviewed: &pastDue,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	recDue, err := h.app.studyChoice(u.ID, nil, h.app.eng.RecommendNextReadOnly)
+	if err != nil || recDue.Primary == nil || recDue.Primary.Kind != scheduler.KindReview {
+		t.Fatalf("expected due review primary, got err=%v primary=%+v", err, recDue.Primary)
+	}
+	homeDue, err := h.app.homeFor(u.ID, recDue.Primary)
+	if err != nil || homeDue.Resume != "" {
+		t.Fatalf("due review must take priority over study bookmark on Home, got err=%v view=%+v", err, homeDue)
+	}
+	reportDue, err := h.app.familyRecord(u.ID, true)
+	if err != nil {
+		t.Fatalf("familyRecord with due review failed: %v", err)
+	}
+	weeklyDue := reportDue["weekly"].(weeklyEvidence)
+	if weeklyDue.ResumeConceptID != "" || !strings.HasPrefix(weeklyDue.Next, "Review “") {
+		t.Fatalf("due review must take priority over study bookmark in Parent report, got %+v", weeklyDue)
+	}
+
+	// Subtest E: Non-provisional prerequisite control uses honest non-provisional detail without upstream phrase.
+	u2 := h.profile(t, true)
+	seedPrereqs(u2.ID, "arith.add.four_digit", map[string]bool{}, false)
+	rec2, err := h.app.studyChoice(u2.ID, nil, h.app.eng.RecommendNextReadOnly)
+	if err != nil || rec2.Primary == nil {
+		t.Fatalf("studyChoice control failed: err=%v rec=%+v", err, rec2)
+	}
+	if rec2.Primary.Kind != scheduler.KindLearn || rec2.Primary.Detail != "Ready to start next; prerequisites are in place." {
+		t.Fatalf("expected non-provisional KindLearn detail, got kind=%q detail=%q", rec2.Primary.Kind, rec2.Primary.Detail)
+	}
+}

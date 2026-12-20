@@ -127,11 +127,13 @@ func (s *Server) handleLanternEvidence(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, body)
 }
 
+// Callers hold grade4QuizMu.
 func (s *Server) familyRecord(id string, owner bool) (map[string]any, error) {
 	body, _, _, _, _, err := s.familyRecordWithDiag(id, owner)
 	return body, err
 }
 
+// Callers hold grade4QuizMu.
 func (s *Server) familyRecordWithDiag(id string, owner bool) (map[string]any, []storage.AttemptEntry, []lanternExposure, *scheduler.RecommendationResponse, time.Time, error) {
 	history, seen, err := s.lanternReportHistory(id)
 	if err != nil {

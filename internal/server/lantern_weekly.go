@@ -34,24 +34,27 @@ type delayedResult struct {
 }
 
 type weeklyEvidence struct {
-	FutureAnswers   bool                           `json:"future_answers,omitempty"`
-	QuizInWindow    map[quiz.LanternDimension]bool `json:"quiz_in_window"`
-	WindowStart     string                         `json:"window_start"`
-	AsOf            string                         `json:"as_of"`
-	Independent     int                            `json:"independent"`
-	Correct         int                            `json:"correct"`
-	Helped          int                            `json:"helped"`
-	Corrections     int                            `json:"corrections"`
-	Example         *weeklyExample                 `json:"example,omitempty"`
-	Method          string                         `json:"method,omitempty"`
-	Retention       delayedResult                  `json:"retention"`
-	Next            string                         `json:"next"`
-	NextReason      string                         `json:"next_reason,omitempty"`
-	DueReviewCount  int                            `json:"due_review_count,omitempty"`
-	DueReviewTitles []string                       `json:"due_review_titles,omitempty"`
-	PartialHistory  bool                           `json:"partial_history,omitempty"`
-	Ask             string                         `json:"ask"`
-	Offline         string                         `json:"offline"`
+	FutureAnswers    bool                           `json:"future_answers,omitempty"`
+	QuizInWindow     map[quiz.LanternDimension]bool `json:"quiz_in_window"`
+	WindowStart      string                         `json:"window_start"`
+	AsOf             string                         `json:"as_of"`
+	Independent      int                            `json:"independent"`
+	Correct          int                            `json:"correct"`
+	Helped           int                            `json:"helped"`
+	Corrections      int                            `json:"corrections"`
+	Example          *weeklyExample                 `json:"example,omitempty"`
+	Method           string                         `json:"method,omitempty"`
+	Retention        delayedResult                  `json:"retention"`
+	Next             string                         `json:"next"`
+	NextReason       string                         `json:"next_reason,omitempty"`
+	ResumeConceptID  string                         `json:"resume_concept_id,omitempty"`
+	ResumeTitle      string                         `json:"resume_title,omitempty"`
+	LanternPlacement int                            `json:"lantern_placement,omitempty"`
+	DueReviewCount   int                            `json:"due_review_count,omitempty"`
+	DueReviewTitles  []string                       `json:"due_review_titles,omitempty"`
+	PartialHistory   bool                           `json:"partial_history,omitempty"`
+	Ask              string                         `json:"ask"`
+	Offline          string                         `json:"offline"`
 }
 
 var parentProtractorTagRe = regexp.MustCompile(`\s*\[protractor:(\d+),(\d+)\]\s*$`)
@@ -209,6 +212,7 @@ func summarizeLantern(history []storage.AttemptEntry, seen []lanternExposure, no
 	return out
 }
 
+// Callers hold grade4QuizMu.
 func (s *Server) lanternWeekly(id string) (weeklyEvidence, error) {
 	h, seen, err := s.lanternReportHistory(id)
 	if err != nil {
@@ -217,11 +221,24 @@ func (s *Server) lanternWeekly(id string) (weeklyEvidence, error) {
 	return s.lanternWeeklyAt(id, h, seen, time.Now().UTC())
 }
 
+// Callers hold grade4QuizMu.
 func (s *Server) lanternWeeklyAt(id string, h []storage.AttemptEntry, seen []lanternExposure, now time.Time) (weeklyEvidence, error) {
 	out, _, err := s.lanternWeeklyWithRec(id, h, seen, now)
 	return out, err
 }
 
+func appendLanternMixedGap(next string, h []storage.AttemptEntry, seen []lanternExposure, activeConceptID string) string {
+	gaps := quiz.MixedGaps(h, seen)
+	if len(gaps) == 0 {
+		return next
+	}
+	if activeConceptID == productConcept {
+		return next + " In this lesson, " + skillName(quiz.LanternSkill(gaps[0])) + " still needs a fresh check."
+	}
+	return next + " Separately in Two-digit multiplication, " + skillName(quiz.LanternSkill(gaps[0])) + " still needs a fresh check."
+}
+
+// Callers hold grade4QuizMu.
 func (s *Server) lanternWeeklyWithRec(id string, h []storage.AttemptEntry, seen []lanternExposure, now time.Time) (weeklyEvidence, *scheduler.RecommendationResponse, error) {
 	out := summarizeLantern(h, seen, now)
 	p, err := s.repo.GetProgress(id, productConcept)
@@ -232,6 +249,11 @@ func (s *Server) lanternWeeklyWithRec(id string, h []storage.AttemptEntry, seen 
 		out.Retention.NextDue = p.NextReviewDue.UTC().Format(time.DateOnly)
 	}
 	if s.grade4 {
+		for _, a := range h {
+			if !a.Timestamp.After(now) && a.ConceptID == productConcept && a.Source == "diagnostic" {
+				out.LanternPlacement++
+			}
+		}
 		// Reuses the native read-only snapshot + scheduler eligibility definition
 		// so due-review status and partial-history reporting never diverge from
 		// what the scheduler itself sees.
@@ -295,14 +317,54 @@ func (s *Server) lanternWeeklyWithRec(id string, h []storage.AttemptEntry, seen 
 		return out, nil, err
 	}
 	pick := rec.Primary
-	if dim, err := s.pendingLessonCheck(id, pick, seen); err != nil {
+	// Reuse the exact read-only Home resume decision and priority order so
+	// parent guidance matches what the learner will actually open on Learn
+	// while preserving due-review, quiz and prerequisite priority.
+	homeView, resumeCID, resumeTitle, err := s.homeForLocked(id, pick, false)
+	if err != nil {
 		return out, &rec, err
-	} else if dim != "" {
-		practice := "The learner practiced with help."
-		if n, last, _ := lessonCorrections(seen, dim, ""); n > 0 && last.Clue == nil {
-			practice = "The learner corrected this part in practice."
+	}
+	switch homeView.Resume {
+	case "quiz", "lesson":
+		out.Next = "Resume the saved check. Completed answers are already recorded."
+		return out, &rec, nil
+	case "review":
+		out.Next = appendLanternMixedGap("Resume the saved review check. Completed answers are already recorded.", h, seen, "")
+		out.NextReason = "An unfinished review session takes priority before new lessons."
+		return out, &rec, nil
+	case "placement":
+		out.Next = appendLanternMixedGap("Resume the starting placement check to find the right starting point.", h, seen, "")
+		return out, &rec, nil
+	case "followup":
+		if dim, err := s.pendingLessonCheck(id, pick, seen); err != nil {
+			return out, &rec, err
+		} else if dim != "" {
+			practice := "The learner practiced with help."
+			if n, last, _ := lessonCorrections(seen, dim, ""); n > 0 && last.Clue == nil {
+				practice = "The learner corrected this part in practice."
+			}
+			out.Next = practice + " A fresh question will check " + skillName(dim) + " independently."
+			return out, &rec, nil
 		}
-		out.Next = practice + " A fresh question will check " + skillName(dim) + " independently."
+	case "study", "practice":
+		out.ResumeConceptID = resumeCID
+		out.ResumeTitle = resumeTitle
+		out.Next = "Resume “" + resumeTitle + "” where the learner left off."
+		if pick != nil && pick.ConceptID != "" && pick.ConceptID != resumeCID {
+			verb := "Learn"
+			if pick.Kind == scheduler.KindPractice {
+				verb = "Practice"
+			}
+			laterDetail := strings.TrimSuffix(strings.TrimSpace(pick.Detail), ".")
+			if laterDetail != "" {
+				out.NextReason = fmt.Sprintf("Saved lesson work opens first when returning to Learn. Later in Mathua's queue: %s “%s” (%s).", verb, pick.ConceptTitle, laterDetail)
+			} else {
+				out.NextReason = fmt.Sprintf("Saved lesson work opens first when returning to Learn. Later in Mathua's queue: %s “%s”.", verb, pick.ConceptTitle)
+			}
+		} else {
+			out.NextReason = "Saved lesson work opens first when returning to Learn."
+		}
+		out.Next = appendLanternMixedGap(out.Next, h, seen, resumeCID)
 		return out, &rec, nil
 	}
 	switch {
@@ -353,18 +415,20 @@ func (s *Server) lanternWeeklyWithRec(id string, h []storage.AttemptEntry, seen 
 			out.NextReason = "Strengthening this skill supports upcoming Grade 4 topics."
 		}
 	default:
-		out.Next = "Learn “" + pick.ConceptTitle + "” because the skills it builds on are ready."
+		out.Next = "Learn “" + pick.ConceptTitle + "” next."
 		if pick.Detail != "" {
 			out.NextReason = pick.Detail
 		} else {
-			out.NextReason = "Prerequisites for this topic are ready."
+			out.NextReason = "Ready to start next based on current placement or completed work."
 		}
 	}
 	// A specific lesson gap can remain open when another native task
 	// takes priority. Keep the two facts separate in the parent record.
-	if gaps := quiz.MixedGaps(h, seen); len(gaps) > 0 {
-		out.Next += " In this lesson, " + skillName(quiz.LanternSkill(gaps[0])) + " still needs a fresh check."
+	pickCID := ""
+	if pick != nil {
+		pickCID = pick.ConceptID
 	}
+	out.Next = appendLanternMixedGap(out.Next, h, seen, pickCID)
 	return out, &rec, nil
 }
 

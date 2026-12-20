@@ -21,7 +21,65 @@ func (s *Server) studyNext(id string, exclude []string) (scheduler.Recommendatio
 
 type nextChoice func(string, []string) (scheduler.RecommendationResponse, error)
 
+const upstreamReadyDetail = "Ready to learn, everything it needs, you have done"
+
+// refineGrade4RecommendationDetails replaces the upstream "everything it needs,
+// you have done" copy in Grade 4 mode so provisional placement readiness is not
+// overstated as completed independent mastery. Flag-off Mathua is untouched.
+func (s *Server) refineGrade4RecommendationDetails(id string, resp *scheduler.RecommendationResponse) {
+	if !s.grade4 || resp == nil {
+		return
+	}
+	needsCheck := resp.Primary != nil && resp.Primary.Kind == scheduler.KindLearn && resp.Primary.Detail == upstreamReadyDetail
+	if !needsCheck {
+		for i := range resp.Alternatives {
+			if resp.Alternatives[i].Kind == scheduler.KindLearn && resp.Alternatives[i].Detail == upstreamReadyDetail {
+				needsCheck = true
+				break
+			}
+		}
+	}
+	if !needsCheck {
+		return
+	}
+	dag := s.eng.GetDAG()
+	progressMap, _ := s.repo.GetAllProgress(id)
+	rewrite := func(r *scheduler.Recommendation) {
+		if r == nil || r.Kind != scheduler.KindLearn || r.Detail != upstreamReadyDetail {
+			return
+		}
+		provisional := false
+		if dag != nil && progressMap != nil {
+			if c := dag.Concept(r.ConceptID); c != nil {
+				for _, pid := range c.Prerequisites {
+					if cp := progressMap[pid]; cp != nil && (cp.PlacementSeeded || cp.IsProvisional) {
+						provisional = true
+						break
+					}
+				}
+			}
+		}
+		if provisional {
+			r.Detail = "Ready to try next based on placement; earlier skills are still provisional."
+		} else {
+			r.Detail = "Ready to start next; prerequisites are in place."
+		}
+	}
+	rewrite(resp.Primary)
+	for i := range resp.Alternatives {
+		rewrite(&resp.Alternatives[i])
+	}
+}
+
 func (s *Server) studyChoice(id string, exclude []string, nextTask nextChoice) (scheduler.RecommendationResponse, error) {
+	resp, err := s.studyChoiceCore(id, exclude, nextTask)
+	if err == nil {
+		s.refineGrade4RecommendationDetails(id, &resp)
+	}
+	return resp, err
+}
+
+func (s *Server) studyChoiceCore(id string, exclude []string, nextTask nextChoice) (scheduler.RecommendationResponse, error) {
 	effective := exclude
 	if s.grade4 {
 		offGrade := concepts.Grade4ExcludedIDs(s.eng.GetDAG())

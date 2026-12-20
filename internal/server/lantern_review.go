@@ -70,6 +70,10 @@ func (s *Server) reviewSessionOutcomes(studentID, sessionID string) []reviewOutc
 }
 
 func (s *Server) pendingGrade4Review(id string) (*grade4ActiveReviewRef, error) {
+	return s.pendingGrade4ReviewState(id, true)
+}
+
+func (s *Server) pendingGrade4ReviewState(id string, pruneStale bool) (*grade4ActiveReviewRef, error) {
 	if !s.grade4 || id == "" {
 		return nil, nil
 	}
@@ -79,7 +83,9 @@ func (s *Server) pendingGrade4Review(id string) (*grade4ActiveReviewRef, error) 
 	}
 	var ref grade4ActiveReviewRef
 	if err := json.Unmarshal([]byte(raw), &ref); err != nil || ref.SessionID == "" || ref.AttemptID == "" {
-		_ = s.repo.DeleteServerSession(grade4ActiveReviewKey, id)
+		if pruneStale {
+			_ = s.repo.DeleteServerSession(grade4ActiveReviewKey, id)
+		}
 		return nil, nil
 	}
 	active, err := s.repo.GetActiveSession(ref.SessionID)
@@ -87,7 +93,9 @@ func (s *Server) pendingGrade4Review(id string) (*grade4ActiveReviewRef, error) 
 		return nil, err
 	}
 	if active == nil || active.StudentID != id || !active.IsReview || active.Answered || active.AttemptID != ref.AttemptID {
-		_ = s.repo.DeleteServerSession(grade4ActiveReviewKey, id)
+		if pruneStale {
+			_ = s.repo.DeleteServerSession(grade4ActiveReviewKey, id)
+		}
 		return nil, nil
 	}
 	return &ref, nil

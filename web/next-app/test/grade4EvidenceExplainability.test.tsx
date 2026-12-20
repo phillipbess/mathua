@@ -546,4 +546,85 @@ describe('Grade 4 Evidence Explainability (Step 1)', () => {
     const cleanHeadings = Array.from(cleanSummary.querySelectorAll('h3')).map(h => h.textContent)
     expect(cleanHeadings.indexOf('Strengths across the course')).toBeLessThan(cleanHeadings.indexOf('Gaps and uncertainty'))
   })
+
+  it('keeps screen and downloaded HTML aligned on live Resume guidance, Ask at home and Lantern placement reconciliation', async () => {
+    const payload = {
+      dimensions: [
+        { dimension: 'calculation', status: 'unknown', attempts: 0, helped: 0, corrections: 0 },
+        { dimension: 'reasoning', status: 'unknown', attempts: 0, helped: 0, corrections: 0 },
+        { dimension: 'application', status: 'unknown', attempts: 0, helped: 0, corrections: 0 },
+      ],
+      weekly: {
+        window_start: '2026-12-13T00:00:00Z',
+        as_of: '2026-12-20T00:00:00Z',
+        independent: 0,
+        correct: 0,
+        helped: 0,
+        corrections: 0,
+        retention: { checks: 0, in_window: 0, state: 'waiting', summary: 'There is no delayed result on record yet.' },
+        next: 'Resume “Four-digit addition” where the learner left off.',
+        next_reason: 'Saved lesson work opens first when returning to Learn. Later in Mathua\'s queue: Learn “Finding missing addends” (Ready to try next based on placement; earlier skills are still provisional).',
+        resume_concept_id: 'arith.add.four_digit',
+        resume_title: 'Four-digit addition',
+        lantern_placement: 2,
+        ask: 'How could you show why your answer counts every group?',
+        offline: 'Arrange small objects in equal rows.',
+      },
+      topics: [
+        {
+          concept_id: 'arith.add.four_digit',
+          title: 'Four-digit addition',
+          strand: 'Addition and subtraction',
+          status: 'practiced',
+          independent: 0,
+          correct: 0,
+          practice: 1,
+          placement: 0,
+        },
+      ],
+      strands: [
+        { strand: 'Addition and subtraction', total: 14, retained: 0, demonstrated: 0, practiced: 1, needs_attention: 0, not_reached: 13 },
+        { strand: 'Multiplication, division and factors', total: 23, retained: 0, demonstrated: 0, practiced: 1, needs_attention: 0, not_reached: 22 },
+      ],
+      stance: {
+        mode: 'hands_off',
+        headline: 'Let Mathua handle it',
+        reason: 'No unresolved multi-question gaps right now. Let Mathua guide the next step and check back after a few sessions.',
+        focus_concept_id: 'arith.add.four_digit',
+        focus_title: 'Four-digit addition',
+        ask: 'Before adding 2,648 + 1,527, will the total sit closer to 3,000 or 4,000?',
+        offline: 'Sketch a quick picture for Four-digit addition and ask the learner to talk through one example out loud.',
+      },
+      controls: { paused_until: '', placement_saved: true, last_action: '', last_action_at: '' },
+    }
+    vi.mocked(authedFetch).mockResolvedValueOnce(Response.json(payload))
+
+    render(<LessonEvidence student="resume-parity" parentToken="owner-tok" />)
+    fireEvent.click(screen.getByRole('button', { name: 'Open learning report' }))
+    const summary = await screen.findByRole('region', { name: 'Learning summary' })
+
+    expect(summary).toHaveTextContent('Resume “Four-digit addition” where the learner left off.')
+    expect(summary).toHaveTextContent('Later in Mathua\'s queue: Learn “Finding missing addends” (Ready to try next based on placement; earlier skills are still provisional).')
+    expect(summary).toHaveTextContent('Ask at home · Four-digit addition')
+    expect(summary).toHaveTextContent('Before adding 2,648 + 1,527')
+    expect(summary).toHaveTextContent('Multiplication, division and factors: 1 in progress · 22 not reached yet')
+    expect(summary).toHaveTextContent('Two-digit multiplication (The Lantern Observatory) has placement evidence only (2 placement); not checked independently yet.')
+    expect(summary.textContent ?? '').not.toContain('everything it needs, you have done')
+
+    // Downloaded HTML export (via the real Download report button + sameSnapshot check) must carry the exact same immediate Resume guidance and placement reconciliation.
+    const createObjectURL = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:resume-parity')
+    createObjectURL.mockClear()
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {})
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+    vi.mocked(authedFetch).mockResolvedValueOnce(Response.json(payload))
+    fireEvent.click(screen.getByRole('button', { name: 'Download report' }))
+    await waitFor(() => expect(createObjectURL).toHaveBeenCalledTimes(1))
+    const html = await readBlob(createObjectURL.mock.calls[0][0] as Blob)
+    expect(html).toContain('Resume “Four-digit addition” where the learner left off.')
+    expect(html).toContain('Later in Mathua\'s queue: Learn “Finding missing addends”')
+    expect(html).toContain('Ask at home · Four-digit addition')
+    expect(html).toContain('Multiplication, division and factors: 1 in progress · 22 not reached yet')
+    expect(html).toContain('has placement evidence only (2 placement); not checked independently yet.')
+    expect(html).not.toContain('everything it needs, you have done')
+  })
 })

@@ -10,6 +10,7 @@ import (
 
 	"github.com/chuma-beep/mathua/internal/quiz"
 	"github.com/chuma-beep/mathua/internal/scheduler"
+	"github.com/chuma-beep/mathua/internal/storage"
 )
 
 const grade4LessonBookmark = "grade4_lesson_progress"
@@ -377,74 +378,109 @@ func (s *Server) writeFamilyHome(w http.ResponseWriter, id string, rec scheduler
 func (s *Server) homeFor(id string, head *scheduler.Recommendation) (familyHome, error) {
 	s.grade4QuizMu.Lock()
 	defer s.grade4QuizMu.Unlock()
+	view, _, _, err := s.homeForLocked(id, head, true)
+	return view, err
+}
+
+// homeForLocked resolves the immediate Home resume action using the same rules
+// for both live Learn (/api/next) and read-only parent reporting. Callers hold
+// grade4QuizMu. Pass clearIneligible=false from report callers so inspecting
+// progress never mutates saved bookmarks or quiz sessions.
+func (s *Server) homeForLocked(id string, head *scheduler.Recommendation, clearIneligible bool) (familyHome, string, string, error) {
 	var view familyHome
 	p, err := s.productPage(id)
 	if err != nil {
-		return view, err
+		return view, "", "", err
 	}
 	view.Lit = p.Wall23Done || p.Step == "wall23-done" || p.Step == "done" || p.Step == "transfer-done" || p.Step == "context-done" || p.Step == "stretch-done"
-	active, err := s.loadFamilyQuiz(id)
-	if errors.Is(err, errQuizBookmark) {
-		// The normal quiz opener owns recovery of a damaged bookmark.
-		view.Resume, view.Href = "quiz", "/goals?quiz=1&resume=1"
-		return view, nil
-	}
-	if err != nil {
-		return view, err
-	}
-	if active != nil {
-		view.Resume, view.Href = "quiz", "/goals?quiz=1&resume=1"
-		if check := active.Lantern; check != nil {
-			view.Guided = check.Guided
-			if !check.Mixed {
-				view.Resume, view.Href = "lesson", lanternCheckHref+"&resume=1"
-			}
-		} else {
-			view.Guided = productPractice(active) != nil
+	if clearIneligible {
+		active, err := s.loadFamilyQuiz(id)
+		if errors.Is(err, errQuizBookmark) {
+			// The normal quiz opener owns recovery of a damaged bookmark.
+			view.Resume, view.Href = "quiz", "/goals?quiz=1&resume=1"
+			return view, "", "", nil
 		}
-		return view, nil
+		if err != nil {
+			return view, "", "", err
+		}
+		if active != nil {
+			view.Resume, view.Href = "quiz", "/goals?quiz=1&resume=1"
+			if check := active.Lantern; check != nil {
+				view.Guided = check.Guided
+				if !check.Mixed {
+					view.Resume, view.Href = "lesson", lanternCheckHref+"&resume=1"
+				}
+			} else {
+				view.Guided = productPractice(active) != nil
+			}
+			return view, "", "", nil
+		}
+	} else if s.grade4 && id != "" {
+		s.mu.Lock()
+		live := s.liveQuizSessionLocked(id)
+		s.mu.Unlock()
+		if live != nil {
+			view.Resume, view.Href = "quiz", "/goals?quiz=1&resume=1"
+			if check := live.Lantern; check != nil {
+				view.Guided = check.Guided
+				if !check.Mixed {
+					view.Resume, view.Href = "lesson", lanternCheckHref+"&resume=1"
+				}
+			} else {
+				view.Guided = productPractice(live) != nil
+			}
+			return view, "", "", nil
+		}
+		if _, _, found, err := s.repo.GetServerSession(storage.QuizBookmark, id); err != nil {
+			return view, "", "", err
+		} else if found {
+			view.Resume, view.Href = "quiz", "/goals?quiz=1&resume=1"
+			return view, "", "", nil
+		}
 	}
 	seen, err := s.lanternSeen(id)
 	if err != nil {
-		return view, err
+		return view, "", "", err
 	}
 	pending, err := s.pendingFamilyReview(id, seen)
 	if err != nil {
-		return view, err
+		return view, "", "", err
 	}
 	if pending != nil {
 		view.Resume, view.Href = "review", "/review?resume=1"
-		return view, nil
+		return view, "", "", nil
 	}
-	if pendingG4, err := s.pendingGrade4Review(id); err != nil {
-		return view, err
+	if pendingG4, err := s.pendingGrade4ReviewState(id, clearIneligible); err != nil {
+		return view, "", "", err
 	} else if pendingG4 != nil {
 		view.Resume, view.Href = "review", "/review?resume=1"
-		return view, nil
+		return view, "", "", nil
 	}
 	if sid, err := s.familyPlacementID(id); err != nil {
-		return view, err
+		return view, "", "", err
 	} else if sid != "" {
 		view.Resume, view.Href = "placement", "/onboard"
-		return view, nil
+		return view, "", "", nil
 	}
 	if dim, err := s.pendingLessonCheck(id, head, seen); err != nil {
-		return view, err
+		return view, "", "", err
 	} else if dim != "" {
 		view.Resume, view.Href = "followup", lanternCheckHref
-		return view, nil
+		return view, productConcept, "Two-digit multiplication", nil
 	}
 	if head == nil || head.ID == "diagnostic" || head.ID == "paused" || head.ID == "graph" {
-		return view, nil
+		return view, "", "", nil
 	}
 	if head.Kind == scheduler.KindReview && head.ConceptID == productConcept {
 		next, err := quiz.ReviewProduct(s.repo, id)
 		view.Waiting = next == nil
-		return view, err
+		return view, "", "", err
 	}
 	if head.Kind != scheduler.KindPractice && head.Kind != scheduler.KindLearn {
-		return view, nil
+		return view, "", "", nil
 	}
+	resumeConceptID := ""
+	resumeTitle := ""
 	switch p.Step {
 	case "", "return", "quiz", "pause", "done", "wall23-done", "context-done", "transfer-done", "stretch-done":
 	default:
@@ -452,15 +488,17 @@ func (s *Server) homeFor(id string, head *scheduler.Recommendation) (familyHome,
 		// has changed. Never displace a due review, quiz or prerequisite.
 		if head.ConceptID == productConcept {
 			view.Resume, view.Href = "practice", head.Action.Href
+			resumeConceptID, resumeTitle = productConcept, "Two-digit multiplication"
 		} else if head.Kind == scheduler.KindLearn || head.Reason != scheduler.ReasonPrerequisite {
 			// A new lesson may itself be a prerequisite for a later
 			// topic. Eligibility tells us whether this wall is locked.
 			el, err := s.eng.EligibilityFor(id, productConcept)
 			if err != nil {
-				return view, err
+				return view, "", "", err
 			}
 			if el.Eligible && el.State != "mastered" && el.State != "due_for_review" && !s.eng.IsGrade4ConceptCooledDown(id, productConcept) {
 				view.Resume, view.Href = "practice", productLearnHref
+				resumeConceptID, resumeTitle = productConcept, "Two-digit multiplication"
 			}
 		}
 	}
@@ -469,11 +507,11 @@ func (s *Server) homeFor(id string, head *scheduler.Recommendation) (familyHome,
 		st, err := s.loadGrade4LessonState(id)
 		s.grade4LessonMu.Unlock()
 		if err != nil {
-			return view, err
+			return view, "", "", err
 		} else if st != nil && (st.KPIndex > 0 || st.Answered > 0 || strings.TrimSpace(st.Draft) != "") {
 			el, err := s.eng.EligibilityFor(id, st.ConceptID)
 			if err != nil {
-				return view, err
+				return view, "", "", err
 			}
 			if el.Eligible && el.State != "mastered" && el.State != "due_for_review" {
 				// Respect engine cooldown: let Next up offer the scheduled
@@ -482,11 +520,16 @@ func (s *Server) homeFor(id string, head *scheduler.Recommendation) (familyHome,
 				if !s.eng.IsGrade4ConceptCooledDown(id, st.ConceptID) {
 					view.Resume = "study"
 					view.Href = "/learn?concept=" + st.ConceptID
+					resumeConceptID = st.ConceptID
 					if c := s.eng.GetDAG().Concept(st.ConceptID); c != nil {
 						view.Title = c.Label
+						resumeTitle = c.Label
+					}
+					if resumeTitle == "" {
+						resumeTitle = st.ConceptID
 					}
 				}
-			} else {
+			} else if clearIneligible {
 				s.grade4LessonMu.Lock()
 				store, storeErr := s.loadGrade4LessonStore(id)
 				if storeErr == nil && store != nil {
@@ -515,5 +558,5 @@ func (s *Server) homeFor(id string, head *scheduler.Recommendation) (familyHome,
 			}
 		}
 	}
-	return view, nil
+	return view, resumeConceptID, resumeTitle, nil
 }

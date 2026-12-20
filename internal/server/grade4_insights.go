@@ -181,6 +181,7 @@ func (s *Server) buildGrade4Insights(
 	weekIndep := 0
 	weekCorrect := 0
 	weekPractice := 0
+	lanternPlacement := 0
 	weekActiveSet := make(map[string]bool)
 	priorHistory := make([]storage.AttemptEntry, 0, len(history))
 
@@ -188,6 +189,9 @@ func (s *Server) buildGrade4Insights(
 		a := history[i]
 		if a.Timestamp.After(now) {
 			continue
+		}
+		if a.ConceptID == productConcept && a.Source == "diagnostic" {
+			lanternPlacement++
 		}
 		if !a.Timestamp.After(weekStart) {
 			priorHistory = append(priorHistory, a)
@@ -290,6 +294,8 @@ func (s *Server) buildGrade4Insights(
 		lanternStatus = "demonstrated"
 	case hasActivity || weekly.Retention.State != "waiting":
 		lanternStatus = "early_check"
+	case lanternPlacement > 0:
+		lanternStatus = "placement"
 	}
 	recordStrand(grade4StrandFor(dag, productConcept), lanternStatus)
 
@@ -632,7 +638,16 @@ func buildGrade4ParentStance(
 		}
 	}
 
-	if rec != nil && rec.Primary != nil && rec.Primary.ConceptID != "" {
+	if weekly.ResumeConceptID != "" {
+		focusCID = weekly.ResumeConceptID
+		if weekly.ResumeTitle != "" {
+			focusTitle = weekly.ResumeTitle
+		} else if dag != nil {
+			if c := dag.Concept(focusCID); c != nil {
+				focusTitle = c.Label
+			}
+		}
+	} else if rec != nil && rec.Primary != nil && rec.Primary.ConceptID != "" {
 		focusCID = rec.Primary.ConceptID
 		if rec.Primary.ConceptTitle != "" {
 			focusTitle = rec.Primary.ConceptTitle

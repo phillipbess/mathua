@@ -467,7 +467,8 @@ export default function LessonEvidence({ student, parentToken }: { student: stri
     && items?.every(item => item.attempts === 0 && item.helped === 0 && item.corrections === 0),
   )
   const hasOtherTopicActivity = topics.some(t => t.status !== 'untested')
-  const showStrandMap = strands.length > 0 && (hasOtherTopicActivity || !lanternUntouched)
+  const lanternPlacement = weekly?.lantern_placement ?? 0
+  const showStrandMap = strands.length > 0 && (hasOtherTopicActivity || !lanternUntouched || lanternPlacement > 0)
   const formatStrandLine = (s: StrandSummary) => {
     const parts: string[] = []
     if (s.retained > 0) parts.push(`${s.retained} retained`)
@@ -637,8 +638,12 @@ export default function LessonEvidence({ student, parentToken }: { student: stri
                         {!lanternHasStrength && summary.reviewLabel && <p data-report-text="" className="font-semibold">{summary.reviewLabel}</p>}
                         {!lanternHasStrength && summary.reviewOutcome && <p data-report-text="">{summary.reviewOutcome}</p>}
                       </>
-                    ) : lanternUntouched && hasOtherTopicActivity ? (
-                      <p data-report-text="">Two-digit multiplication (The Lantern Observatory) has not been checked independently yet.</p>
+                    ) : lanternUntouched && (hasOtherTopicActivity || lanternPlacement > 0) ? (
+                      <p data-report-text="">
+                        {lanternPlacement > 0
+                          ? `Two-digit multiplication (The Lantern Observatory) has placement evidence only (${lanternPlacement} placement); not checked independently yet.`
+                          : 'Two-digit multiplication (The Lantern Observatory) has not been checked independently yet.'}
+                      </p>
                     ) : !lanternHasStrength && courseGaps.length === 0 && courseEarly.length === 0 && courseUncertain.length === 0 ? (
                       <p data-report-text="">{summary.priority}</p>
                     ) : null}
