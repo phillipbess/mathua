@@ -493,6 +493,192 @@ describe('Nightfall calm polish: sound, study block, non-punitive feedback and c
     const ending = await screen.findByTestId('study-block-ending-card')
     expect(ending).toHaveTextContent('A good place to pause')
     expect(ending).toHaveTextContent('You got a question right on Times tables today.')
+    expect(screen.queryByTestId('study-block-needs-look')).toBeNull()
+    expect(readHomeContinuity(Date.now(), 'guest-polish-1')).toBe('Earlier today you finished a quick look back.')
+  })
+
+  it('names missed skills on StudyBlockEndingCard before exit and preserves them across Done for today and reload', async () => {
+    installMockAudioContext()
+    const now = Date.now()
+    writeDailyStudyState({
+      day: localDateKey(now),
+      engagedMs: 20 * 60_000,
+      dismissedTargetMinutes: null,
+      completedBlockToday: false,
+      events: [],
+    }, 'guest-polish-1')
+
+    // Case 1: final review miss -> pause card names missed skill before either exit; Done for today preserves recap after reload.
+    vi.mocked(api.startReviewSession).mockResolvedValueOnce({
+      session_id: 'rev-miss-1',
+      question: {
+        question: 'Add 3/10 + 27/100.',
+        concept_id: 'arith.dec.add',
+        concept_name: 'Adding tenths and hundredths',
+        attempt_id: 'att-miss-1',
+        family_check: false,
+      },
+    } as never)
+    vi.mocked(api.submitReviewAnswer).mockResolvedValueOnce({
+      done: true,
+      result: {
+        correct: false,
+        feedback: 'Not quite.',
+        explanation: '3/10 + 27/100 = 30/100 + 27/100 = 57/100.',
+        diagnosis: 'Tenths and hundredths are different-sized pieces. Rewrite 3/10 as 30/100 before adding 27/100.',
+      },
+      review_outcomes: [
+        { concept_id: 'arith.dec.add', concept_name: 'Adding tenths and hundredths', correct: false },
+      ],
+    } as never)
+
+    render(<ReviewHost />)
+    fireEvent.click(screen.getByRole('button', { name: 'Start review' }))
+    const input = await screen.findByLabelText('Answer')
+    fireEvent.change(input, { target: { value: '30/110' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Check Answer' }))
+
+    // Advisory check: on tenths/hundredths miss, actionable cue renders and reads BEFORE the worked answer.
+    const cue = await screen.findByText(/Tenths and hundredths are different-sized pieces/i)
+    const worked = screen.getByText(/30\/100 \+ 27\/100 = 57\/100/i)
+    expect(cue.compareDocumentPosition(worked) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    const spokenTexts: string[] = []
+    class MockUtterance {
+      text: string
+      voice: SpeechSynthesisVoice | null = null
+      rate = 1
+      onend: (() => void) | null = null
+      onerror: (() => void) | null = null
+      constructor(t: string) { this.text = t }
+    }
+    vi.stubGlobal('SpeechSynthesisUtterance', MockUtterance)
+    vi.stubGlobal('speechSynthesis', {
+      cancel: vi.fn(),
+      getVoices: () => [{ localService: true, lang: 'en-US', name: 'Local English' }],
+      speak: vi.fn((u: { text: string }) => { spokenTexts.push(u.text) }),
+    })
+    fireEvent.click(screen.getByRole('button', { name: /Read aloud/i }))
+    expect(spokenTexts.length).toBe(1)
+    expect(spokenTexts[0].indexOf('Tenths and hundredths')).toBeGreaterThanOrEqual(0)
+    expect(spokenTexts[0].indexOf('Tenths and hundredths')).toBeLessThan(spokenTexts[0].indexOf('57/100'))
+
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
+    const ending = await screen.findByTestId('study-block-ending-card')
+    expect(ending).toHaveTextContent('A good place to pause')
+    const needsLookBox = screen.getByTestId('study-block-needs-look')
+    expect(needsLookBox).toHaveTextContent('Needs another look')
+    expect(needsLookBox).toHaveTextContent('Adding tenths and hundredths')
+    // No scheduling promise on the pause card.
+    expect(ending.textContent ?? '').not.toMatch(/tomorrow|next time|scheduled/i)
+
+    // Done for today: no extra submit call; Learn continuity preserves missed skill across reload for same learner only.
+    const doneLink = screen.getByRole('link', { name: 'Done for today' })
+    fireEvent.click(doneLink)
+    expect(vi.mocked(api.submitReviewAnswer)).toHaveBeenCalledTimes(1)
+    resetStudyBlockMemoryForTests()
+    expect(readHomeContinuity(Date.now(), 'guest-polish-1')).toBe(
+      'Earlier today you finished a quick look back. Needs another look: Adding tenths and hundredths.',
+    )
+    expect(readHomeContinuity(Date.now(), 'other-learner')).toBeNull()
+
+    // Case 2: mixed result (earlier miss followed by final correct) + Keep going exit.
+    cleanup()
+    vi.mocked(api.submitReviewAnswer).mockClear()
+    writeDailyStudyState({
+      day: localDateKey(now),
+      engagedMs: 20 * 60_000,
+      dismissedTargetMinutes: null,
+      completedBlockToday: false,
+      events: [],
+    }, 'guest-polish-1')
+    vi.mocked(api.startReviewSession).mockResolvedValueOnce({
+      session_id: 'rev-mixed-2',
+      question: {
+        question: 'Compare 1/2 and 1/4',
+        concept_id: 'frac.ops.compare',
+        concept_name: 'Comparing fractions',
+        attempt_id: 'att-mix-1',
+        family_check: false,
+      },
+    } as never)
+    vi.mocked(api.submitReviewAnswer)
+      .mockResolvedValueOnce({
+        done: false,
+        result: { correct: false, feedback: 'Not quite.', explanation: '1/2 is larger than 1/4.' },
+        next_question: {
+          question: 'What is 8 × 7?',
+          concept_id: 'arith.mult.tables',
+          concept_name: 'Times tables',
+          attempt_id: 'att-mix-2',
+          family_check: false,
+        },
+        review_outcomes: [
+          { concept_id: 'frac.ops.compare', concept_name: 'Comparing fractions', correct: false },
+        ],
+      } as never)
+      .mockResolvedValueOnce({
+        done: true,
+        result: { correct: true, feedback: 'Correct!', explanation: '8 × 7 = 56.' },
+        review_outcomes: [
+          { concept_id: 'frac.ops.compare', concept_name: 'Comparing fractions', correct: false },
+          { concept_id: 'arith.mult.tables', concept_name: 'Times tables', correct: true },
+        ],
+      } as never)
+
+    render(<ReviewHost />)
+    fireEvent.click(screen.getByRole('button', { name: 'Start review' }))
+    fireEvent.click(await screen.findByRole('button', { name: '<' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Check Answer' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Next →' }))
+    fireEvent.change(await screen.findByLabelText('Answer'), { target: { value: '56' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Check Answer' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Continue' }))
+
+    const mixedEnding = await screen.findByTestId('study-block-ending-card')
+    expect(mixedEnding).toHaveTextContent('Needs another look')
+    expect(mixedEnding).toHaveTextContent('Comparing fractions')
+    expect(readHomeContinuity(Date.now(), 'guest-polish-1')).toBe(
+      'Earlier today you finished a quick look back. Needs another look: Comparing fractions.',
+    )
+
+    // Keep going reveals full review summary without altering outcomes or submitting again.
+    fireEvent.click(screen.getByRole('button', { name: 'Keep going' }))
+    const summary = await screen.findByTestId('review-outcome-summary')
+    expect(summary).toHaveTextContent('Stayed sharp')
+    expect(summary).toHaveTextContent('Times tables')
+    expect(summary).toHaveTextContent('Needs another look')
+    expect(summary).toHaveTextContent('Comparing fractions')
+    expect(vi.mocked(api.submitReviewAnswer)).toHaveBeenCalledTimes(2)
+
+    // Newer relevant completion clears the missed-skill recap for this learner.
+    recordAccomplishment('lesson_done', 'Comparing fractions', Date.now(), 'guest-polish-1')
+    expect(readHomeContinuity(Date.now(), 'guest-polish-1')).toBe('Earlier today you worked through Comparing fractions.')
+    recordAccomplishment('review_done', 'Times tables', Date.now(), 'guest-polish-1', [])
+    expect(readHomeContinuity(Date.now(), 'guest-polish-1')).toBe('Earlier today you finished a quick look back.')
+  })
+
+  it('shows actionable diagnosis cue before Answer on a LearnStepper miss in family mode', async () => {
+    vi.mocked(api.getLessonPractice).mockResolvedValueOnce({
+      questions: [{ question: 'Add 3/10 + 27/100.', answer_hint: 'Write your answer as a fraction.', answer_input_mode: 'text' }],
+    } as never)
+    vi.mocked(api.submitStudyAnswer).mockResolvedValueOnce({
+      correct: false,
+      expected_answer: '57/100',
+      explanation: '3/10 = 30/100, and 30/100 + 27/100 = 57/100.',
+      diagnosis: 'Tenths and hundredths are different-sized pieces. Rewrite 3/10 as 30/100 before adding 27/100.',
+      xp: 0,
+      streak: 0,
+    } as never)
+
+    render(<LearnStepper conceptId="arith.dec.add" />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Next →' }))
+    const input = await screen.findByLabelText('Your answer')
+    fireEvent.change(input, { target: { value: '30/110' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Check' }))
+
+    const cue = await screen.findByText(/Tenths and hundredths are different-sized pieces/i)
+    const ansLabel = screen.getByText('Answer:')
+    expect(cue.compareDocumentPosition(ansLabel) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
   it('keeps LanternCheck silent, removes X in QuizHost and avoids leaking answers on dontKnow', async () => {

@@ -40,6 +40,7 @@ export type LastAccomplishment = {
   kind: AccomplishmentKind
   topic: string
   at: number
+  needsLook?: string[]
 }
 
 let memoryDailyState: DailyStudyState | null = null
@@ -250,17 +251,42 @@ export function pickStudyBlockHighlight(events: readonly StudySessionEvent[]): s
   return null
 }
 
+function cleanSkillList(skills?: string[]): string[] {
+  if (!Array.isArray(skills)) return []
+  const seen = new Set<string>()
+  const out: string[] = []
+  for (const raw of skills) {
+    if (typeof raw !== 'string') continue
+    const trimmed = raw.trim()
+    if (!trimmed || seen.has(trimmed)) continue
+    seen.add(trimmed)
+    out.push(trimmed)
+  }
+  return out
+}
+
+function formatSkillList(skills: string[]): string {
+  if (skills.length <= 1) return skills[0] ?? ''
+  if (skills.length === 2) return `${skills[0]} and ${skills[1]}`
+  return `${skills.slice(0, -1).join(', ')} and ${skills[skills.length - 1]}`
+}
+
 export function recordAccomplishment(
   kind: AccomplishmentKind,
   topic: string,
   now = Date.now(),
   learnerKey = currentNightfallLearnerKey(),
+  needsLook?: string[],
 ): void {
+  const cleanedNeeds = kind === 'review_done' ? cleanSkillList(needsLook) : []
   const entry: LastAccomplishment = {
     day: localDateKey(now),
     kind,
     topic: topic.trim(),
     at: now,
+  }
+  if (cleanedNeeds.length > 0) {
+    entry.needsLook = cleanedNeeds
   }
   if (!learnerKey) {
     memoryLastAccomplishment = entry
@@ -307,6 +333,10 @@ export function readHomeContinuity(
     return `${prefix} you worked through ${topic}.`
   }
   if (entry.kind === 'review_done') {
+    const needsLook = cleanSkillList(entry.needsLook)
+    if (needsLook.length > 0) {
+      return `${prefix} you finished a quick look back. Needs another look: ${formatSkillList(needsLook)}.`
+    }
     return `${prefix} you finished a quick look back.`
   }
   if (entry.kind === 'quiz_done') {

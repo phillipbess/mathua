@@ -227,7 +227,7 @@ function SkyHero({ sky }: { sky: Grade4SkyResponse }) {
         <h1 className={styles.title}>Your Night Sky</h1>
         <p className={styles.summary}>{summaryBits.join(' · ')}</p>
         <div className={styles.legend} aria-label="Star legend">
-          <span className={styles.legendItem}><span className={`${styles.dot} ${styles.dotGolden}`} />Golden · Retained</span>
+          <span className={styles.legendItem}><span className={`${styles.dot} ${styles.dotGolden}`} />Golden · Earned retention</span>
           <span className={styles.legendItem}><span className={`${styles.dot} ${styles.dotStarlit}`} />Starlit · Solved on your own</span>
           <span className={styles.legendItem}><span className={`${styles.dot} ${styles.dotCharted}`} />Charted · Placed or practiced</span>
           <span className={styles.legendItem}><span className={`${styles.dot} ${styles.dotUnlit}`} />Uncharted</span>

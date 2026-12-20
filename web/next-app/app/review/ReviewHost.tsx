@@ -29,6 +29,31 @@ import checkStyles from '../../components/nightfall/Check.module.css'
 
 type Phase = 'loading' | 'intro' | 'run' | 'done'
 
+type ReviewOutcomeRecord = { conceptId: string; conceptName: string; correct: boolean }
+
+function groupReviewOutcomes(outcomes: ReviewOutcomeRecord[]) {
+  const outcomeMap = new Map<string, { name: string; missed: boolean }>()
+  for (const item of outcomes) {
+    const key = item.conceptId || item.conceptName
+    const prev = outcomeMap.get(key)
+    if (!prev) {
+      outcomeMap.set(key, { name: item.conceptName, missed: !item.correct })
+    } else if (!item.correct) {
+      prev.missed = true
+    }
+  }
+  const stayedSharp: string[] = []
+  const needsLook: string[] = []
+  for (const entry of outcomeMap.values()) {
+    if (entry.missed) {
+      needsLook.push(entry.name)
+    } else {
+      stayedSharp.push(entry.name)
+    }
+  }
+  return { stayedSharp, needsLook }
+}
+
 // Due-review runner: each run pulls only concepts whose memory is fading
 // (POST /api/reviews/session → /api/reviews/answer). Self-contained so the
 // review page only mounts it.
@@ -57,7 +82,8 @@ export default function ReviewHost({ resume = false }: { resume?: boolean } = {}
   const [reviewLastResult, setReviewLastResult] = useState<{ correct: boolean; feedback: string; explanation?: string; diagnosis?: string; justConfirmed?: boolean; xp?: number; xpAdjustment?: number; xpNote?: string; xpSource?: string } | null>(null)
   const [reviewBlockEnding, setReviewBlockEnding] = useState<{ open: boolean; highlight: string | null }>({ open: false, highlight: null })
   const [reviewAccuracy, setReviewAccuracy] = useState({ correct: 0, total: 0 })
-  const [reviewOutcomes, setReviewOutcomes] = useState<Array<{ conceptId: string; conceptName: string; correct: boolean }>>([])
+  const [reviewOutcomes, setReviewOutcomes] = useState<ReviewOutcomeRecord[]>([])
+  const reviewOutcomesRef = useRef<ReviewOutcomeRecord[]>([])
   const [reviewXp, setReviewXp] = useState(0)
   const [reviewAnswerXp, setReviewAnswerXp] = useState(0)
   const [reviewAdjustment, setReviewAdjustment] = useState(0)
@@ -140,6 +166,7 @@ export default function ReviewHost({ resume = false }: { resume?: boolean } = {}
         correct: restoredOutcomes.filter(item => item.correct).length,
         total: restoredOutcomes.length,
       })
+      reviewOutcomesRef.current = restoredOutcomes
       setReviewOutcomes(restoredOutcomes)
       setReviewXp(0)
       setReviewAnswerXp(0)
@@ -213,15 +240,20 @@ export default function ReviewHost({ resume = false }: { resume?: boolean } = {}
               correct: item.correct,
             }))
         : []
+      let finalOutcomes: ReviewOutcomeRecord[]
       if (authoritative.length > 0) {
+        finalOutcomes = authoritative
+        reviewOutcomesRef.current = authoritative
         setReviewOutcomes(authoritative)
         setReviewAccuracy({
           correct: authoritative.filter(item => item.correct).length,
           total: authoritative.length,
         })
       } else {
+        finalOutcomes = [...reviewOutcomesRef.current, { conceptId: reviewConceptId.current, conceptName: reviewConceptName || reviewConceptId.current, correct }]
+        reviewOutcomesRef.current = finalOutcomes
         setReviewAccuracy(prev => ({ correct: prev.correct + (correct ? 1 : 0), total: prev.total + 1 }))
-        setReviewOutcomes(prev => [...prev, { conceptId: reviewConceptId.current, conceptName: reviewConceptName || reviewConceptId.current, correct }])
+        setReviewOutcomes(finalOutcomes)
       }
       setReviewXp(prev => prev + xp + xpAdjustment)
       setReviewAnswerXp(prev => prev + xp)
@@ -232,7 +264,8 @@ export default function ReviewHost({ resume = false }: { resume?: boolean } = {}
       setReviewLastResult({ correct, feedback, explanation: data.result?.explanation, diagnosis: data.result?.diagnosis, justConfirmed: reviewFamilyActive && correct, xp, xpAdjustment, xpNote: data.result?.xp_note, xpSource: data.result?.xp_source })
       if (data.done) {
         if (reviewFamilyActive) {
-          recordAccomplishment('review_done', reviewConceptName || '')
+          const { needsLook } = groupReviewOutcomes(finalOutcomes)
+          recordAccomplishment('review_done', reviewConceptName || '', undefined, undefined, needsLook)
         }
         setFinished(true)
         clearAutoAdvance()
@@ -318,6 +351,8 @@ export default function ReviewHost({ resume = false }: { resume?: boolean } = {}
     setSubmitError(null)
     setFinished(false)
     setEmpty(false)
+    reviewOutcomesRef.current = []
+    setReviewOutcomes([])
     setReviewBlockEnding({ open: false, highlight: null })
     void startReview()
   }
@@ -412,10 +447,12 @@ export default function ReviewHost({ resume = false }: { resume?: boolean } = {}
       )
     }
     if (!empty && familyActive) {
+      const { stayedSharp, needsLook } = groupReviewOutcomes(reviewOutcomes)
       if (reviewBlockEnding.open) {
         return (
           <StudyBlockEndingCard
             highlight={reviewBlockEnding.highlight}
+            needsLook={needsLook}
             onDone={() => studyTimer.markDoneToday()}
             onKeepGoing={() => {
               studyTimer.dismissForToday()
@@ -423,25 +460,6 @@ export default function ReviewHost({ resume = false }: { resume?: boolean } = {}
             }}
           />
         )
-      }
-      const outcomeMap = new Map<string, { name: string; missed: boolean }>()
-      for (const item of reviewOutcomes) {
-        const key = item.conceptId || item.conceptName
-        const prev = outcomeMap.get(key)
-        if (!prev) {
-          outcomeMap.set(key, { name: item.conceptName, missed: !item.correct })
-        } else if (!item.correct) {
-          prev.missed = true
-        }
-      }
-      const stayedSharp: string[] = []
-      const needsLook: string[] = []
-      for (const entry of outcomeMap.values()) {
-        if (entry.missed) {
-          needsLook.push(entry.name)
-        } else {
-          stayedSharp.push(entry.name)
-        }
       }
       return (
         <section className={checkStyles.card} aria-label="Review complete">
@@ -762,6 +780,12 @@ export default function ReviewHost({ resume = false }: { resume?: boolean } = {}
                   You remembered that one on your own.
                 </p>
               )}
+              {/* On a family-mode miss with an actionable diagnosis cue, surface
+                  the cue before the worked answer in both visual and speech
+                  order so the worked answer does not spoil the cue. */}
+              {familyActive && !reviewLastResult.correct && reviewLastResult.diagnosis && (
+                <p data-diagnosis className="mb-2 text-sm font-medium text-[#1d2d44]">{reviewLastResult.diagnosis}</p>
+              )}
               {/* The explanation is the solution for this instance and is the
                   body of the result; `feedback` is the grader's verdict token
                   ("Incorrect"), so showing it above the working is noise. Fall
@@ -772,18 +796,26 @@ export default function ReviewHost({ resume = false }: { resume?: boolean } = {}
                 <KatexContent className={familyActive ? 'text-[#172843] text-base' : 'text-mathua-secondary text-sm'}>{reviewLastResult.feedback}</KatexContent>
               )}
               {/* Names the mistake when it is certain; empty otherwise. */}
-              {reviewLastResult.diagnosis && (
-                <p className={familyActive ? 'mt-2 text-sm text-[#36495e]' : 'mt-2 text-center font-mono text-[11px] text-mathua-muted'}>{reviewLastResult.diagnosis}</p>
+              {reviewLastResult.diagnosis && !(familyActive && !reviewLastResult.correct) && (
+                <p data-diagnosis className={familyActive ? 'mt-2 text-sm text-[#36495e]' : 'mt-2 text-center font-mono text-[11px] text-mathua-muted'}>{reviewLastResult.diagnosis}</p>
               )}
               {reviewNote ? (
                 <p className={familyActive ? checkStyles.noteText : 'mt-3 text-sm text-mathua-primary text-left sm:text-center whitespace-pre-wrap break-words'}>{reviewNote}</p>
               ) : null}
               {familyActive && (
                 <div className={checkStyles.toolsRow}>
-                  <ReadAloudButton text={[
-                    reviewLastResult.explanation || reviewLastResult.feedback,
-                    reviewLastResult.diagnosis, reviewNote,
-                  ].filter(Boolean).join(' ')} />
+                  <ReadAloudButton text={(!reviewLastResult.correct && reviewLastResult.diagnosis
+                    ? [
+                        reviewLastResult.diagnosis,
+                        reviewLastResult.explanation || reviewLastResult.feedback,
+                        reviewNote,
+                      ]
+                    : [
+                        reviewLastResult.explanation || reviewLastResult.feedback,
+                        reviewLastResult.diagnosis,
+                        reviewNote,
+                      ]
+                  ).filter(Boolean).join(' ')} />
                 </div>
               )}
               {reviewConcept && !familyActive ? (

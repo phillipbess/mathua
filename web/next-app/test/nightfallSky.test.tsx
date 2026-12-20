@@ -127,6 +127,7 @@ describe('Living Night Sky, evolving Observatory, Home acknowledgment and choice
     render(<NightSkyMap />)
     const page = await screen.findByTestId('night-sky-page')
     expect(page).toHaveTextContent('14 of 74 stars lit · 4 golden · 3 charted')
+    expect(page).toHaveTextContent('Golden · Earned retention')
     expect(page.querySelector('[data-observatory-aurora="true"]')).not.toBeNull()
     expect(page.querySelector('[data-observatory-lighthouse="true"]')).not.toBeNull()
     expect(page.querySelector('[data-observatory-fireflies="true"]')).not.toBeNull()
@@ -140,7 +141,8 @@ describe('Living Night Sky, evolving Observatory, Home acknowledgment and choice
     // First lit star is selected by default with honest tier + first lit date + lesson link.
     const detail = screen.getByTestId('star-detail-card')
     expect(detail).toHaveTextContent('Comparing fractions')
-    expect(detail).toHaveTextContent('Golden star · Retained')
+    expect(detail).toHaveTextContent('Golden star · Earned retention')
+    expect(detail).toHaveTextContent('Earned stars stay lit forever')
     expect(detail).toHaveTextContent('First lit 2026-12-03.')
     expect(screen.getByRole('link', { name: 'Visit this lesson' })).toHaveAttribute(
       'href',

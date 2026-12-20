@@ -17,7 +17,7 @@ let memorySkySeen: SkySeenSnapshot | null = null
 export function skyTierTitle(tier: Grade4SkyStarTier): string {
   switch (tier) {
     case 'golden':
-      return 'Golden star · Retained'
+      return 'Golden star · Earned retention'
     case 'starlit':
       return 'Starlit · Solved on your own'
     case 'charted':
@@ -30,7 +30,7 @@ export function skyTierTitle(tier: Grade4SkyStarTier): string {
 export function skyTierDetail(tier: Grade4SkyStarTier): string {
   switch (tier) {
     case 'golden':
-      return 'You kept this skill sharp on a later review. Earned stars stay lit forever.'
+      return 'Earned on a later review. Earned stars stay lit forever, even if a skill comes back for a quick refresh.'
     case 'starlit':
       return 'You demonstrated this skill independently. A later review can turn it gold.'
     case 'charted':

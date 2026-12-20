@@ -1994,6 +1994,9 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
                     source={qe.feedback.xpSource}
                     className="mt-2"
                   />
+                  {family && !qe.feedback.correct && qe.feedback.diagnosis && (
+                    <p data-diagnosis className="mt-2.5 text-[15px] leading-[1.55] font-medium text-[#ffe19c]">{qe.feedback.diagnosis}</p>
+                  )}
                   {family ? (
                     <div className="mt-2 inline-flex flex-wrap items-baseline gap-1.5 text-[15.5px] font-semibold text-[#fff9ec]">
                       <span>Answer:</span>
@@ -2021,7 +2024,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
                   {/* The mistake, when it can be named with certainty. It is
                       a description of what happened, never a hint about what
                       to do, and it is empty far more often than not. */}
-                  {qe.feedback.diagnosis && (
+                  {qe.feedback.diagnosis && !(family && !qe.feedback.correct) && (
                     <p data-diagnosis className={family ? 'mt-2.5 text-[15px] leading-[1.55] font-medium text-[#ffe19c]' : 'mt-2 font-mono text-[11px] text-mathua-muted'}>{qe.feedback.diagnosis}</p>
                   )}
                   {qe.feedback.text && (

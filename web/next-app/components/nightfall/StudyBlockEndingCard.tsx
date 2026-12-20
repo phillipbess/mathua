@@ -8,6 +8,7 @@ import styles from './StudyBlockEndingCard.module.css'
 
 export interface StudyBlockEndingCardProps {
   highlight?: string | null
+  needsLook?: string[]
   onDone?: () => void
   onKeepGoing: () => void
   doneHref?: string
@@ -15,10 +16,12 @@ export interface StudyBlockEndingCardProps {
 
 export default function StudyBlockEndingCard({
   highlight,
+  needsLook,
   onDone,
   onKeepGoing,
   doneHref = '/learn',
 }: StudyBlockEndingCardProps) {
+  const missedSkills = Array.from(new Set((needsLook ?? []).map(s => s.trim()).filter(Boolean)))
   return (
     <section
       className={styles.card}
@@ -35,6 +38,16 @@ export default function StudyBlockEndingCard({
           <p className={styles.highlight} data-testid="study-block-highlight">
             {highlight}
           </p>
+        ) : null}
+        {missedSkills.length > 0 ? (
+          <div className={styles.needsLook} data-testid="study-block-needs-look">
+            <div className={styles.needsLookHeading}>Needs another look</div>
+            <ul className={styles.needsLookList}>
+              {missedSkills.map(name => (
+                <li key={`block-look-${name}`}>• {name}</li>
+              ))}
+            </ul>
+          </div>
         ) : null}
         <p className={styles.saved}>Your place is saved.</p>
         <div className={styles.actions}>
