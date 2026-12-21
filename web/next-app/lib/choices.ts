@@ -59,3 +59,14 @@ export function stemWithoutChoices(question: string): string {
   const cut = noTag.search(/\n\n[A-E]\)\s/)
   return cut === -1 ? noTag : noTag.slice(0, cut).trimEnd()
 }
+
+const BARE_GRADER_FEEDBACK_RE = /^(correct!?|incorrect(?:\s+(?:choice|comparison|order|number of elements))?\.?|not quite\.?|wrong\.?|try again\.?|not equivalent\.?|could not parse numeric values\.?|answer must not be empty\.?|answer saved\.?|grading service\b.*|expected\b.*,\s*got\b.*|mismatch at position\b.*)$/i
+
+// Returns grader feedback only when it carries substantive coaching (such as
+// form guidance for an equivalent improper fraction, unregrouped mixed number
+// or dollar-vs-cents entry), filtering out bare native grader verdict tokens.
+export function substantiveGraderFeedback(feedback?: string): string {
+  const trimmed = (feedback ?? '').trim()
+  if (!trimmed || BARE_GRADER_FEEDBACK_RE.test(trimmed)) return ''
+  return trimmed
+}

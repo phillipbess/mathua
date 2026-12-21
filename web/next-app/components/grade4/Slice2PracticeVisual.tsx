@@ -48,6 +48,43 @@ function formatTickNum(n: number, den: number): string {
   return `${Math.floor(n / den)} ${n % den}/${den}`
 }
 
+export interface ParsedDecimalNumberLine {
+  loLabel: string
+  hiLabel: string
+  steps: number
+  targetLabel: string
+}
+
+export function parseDecimalNumberLinePrompt(question: string): ParsedDecimalNumberLine | null {
+  const m = question.match(
+    /A number line from (\d+)\.(\d) to (\d+)\.(\d) is split into 10 equal hundredths steps\.\s*Which decimal sits (\d+) steps? past (\d+)\.(\d)\?/i,
+  )
+  if (!m) return null
+  const loW = Number(m[1])
+  const loT = Number(m[2])
+  const hiW = Number(m[3])
+  const hiT = Number(m[4])
+  const steps = Number(m[5])
+  const pastW = Number(m[6])
+  const pastT = Number(m[7])
+  if (
+    !Number.isFinite(steps) ||
+    steps < 1 ||
+    steps > 9 ||
+    pastW !== loW ||
+    pastT !== loT ||
+    hiW * 10 + hiT !== loW * 10 + loT + 1
+  ) {
+    return null
+  }
+  return {
+    loLabel: `${loW}.${loT}`,
+    hiLabel: `${hiW}.${hiT}`,
+    steps,
+    targetLabel: `${loW}.${loT}${steps}`,
+  }
+}
+
 export interface ParsedScaledBarGraph {
   title: string
   step: number
@@ -1008,7 +1045,100 @@ function ProtractorWorkbench({ parsed, locked, disabled, fadeReference, instrume
   )
 }
 
-function ScaledBarGraphVisual({ parsed }: { parsed: ParsedScaledBarGraph }) {
+function DecimalNumberLineVisual({ parsed, locked }: { parsed: ParsedDecimalNumberLine; locked: boolean }) {
+  const W = 340
+  const H = locked ? 112 : 90
+  const LEFT = 32
+  const RIGHT = 308
+  const LINE_Y = locked ? 68 : 48
+  const span = RIGHT - LEFT
+  const xAt = (k: number) => LEFT + (k / 10) * span
+  const targetX = xAt(parsed.steps)
+
+  return (
+    <div className="mt-3 rounded-lg border border-[#314870] bg-[#101b35] p-3" data-testid="slice2-decimal-number-line">
+      <p className="font-mono text-[11px] uppercase tracking-wider text-[#9bb6de]">
+        {locked
+          ? `Decimal number line (${parsed.loLabel} to ${parsed.hiLabel}, 10 hundredths steps)`
+          : `Number line from ${parsed.loLabel} to ${parsed.hiLabel} (10 equal hundredths steps)`}
+      </p>
+      <div className="mt-2 flex justify-center">
+        <svg
+          viewBox={`0 0 ${W} ${H}`}
+          className="block h-auto w-full max-w-[340px]"
+          role="img"
+          aria-label={locked
+            ? `Number line from ${parsed.loLabel} to ${parsed.hiLabel} split into 10 equal hundredths steps showing ${parsed.targetLabel} at ${parsed.steps} ${parsed.steps === 1 ? 'step' : 'steps'} past ${parsed.loLabel}`
+            : `Number line from ${parsed.loLabel} to ${parsed.hiLabel} split into 10 equal hundredths steps with an unlabeled point marked ${parsed.steps} ${parsed.steps === 1 ? 'step' : 'steps'} past ${parsed.loLabel}`}
+        >
+          <rect x={0} y={0} width={W} height={H} rx={8} fill="#0b1328" />
+          <line x1={LEFT} y1={LINE_Y} x2={RIGHT} y2={LINE_Y} stroke="#8fb3e8" strokeWidth="2.5" strokeLinecap="round" />
+
+          {locked && Array.from({ length: parsed.steps }, (_, i) => {
+            const x1 = xAt(i)
+            const x2 = xAt(i + 1)
+            const midX = (x1 + x2) / 2
+            return (
+              <path
+                key={i}
+                d={`M ${x1} ${LINE_Y - 5} Q ${midX} ${LINE_Y - 22} ${x2} ${LINE_Y - 5}`}
+                fill="none"
+                stroke="#ffd479"
+                strokeWidth="1.6"
+                strokeDasharray="3 2"
+              />
+            )
+          })}
+
+          {Array.from({ length: 11 }, (_, k) => {
+            const cx = xAt(k)
+            const isEnd = k === 0 || k === 10
+            const isMid = k === 5
+            const isTarget = k === parsed.steps
+            const halfH = isEnd ? 12 : isMid ? 9 : 6.5
+            return (
+              <g key={k}>
+                <line
+                  x1={cx}
+                  y1={LINE_Y - halfH}
+                  x2={cx}
+                  y2={LINE_Y + halfH}
+                  stroke={isTarget ? (locked ? '#7ee7c4' : '#ffd479') : '#8fb3e8'}
+                  strokeWidth={isEnd || isTarget ? 2.4 : isMid ? 2 : 1.5}
+                />
+                {isEnd && (
+                  <text x={cx} y={LINE_Y + 26} textAnchor="middle" fontSize="13" fontWeight="700" fill="#fff9ec" fontFamily="ui-monospace, monospace">
+                    {k === 0 ? parsed.loLabel : parsed.hiLabel}
+                  </text>
+                )}
+              </g>
+            )
+          })}
+
+          <circle
+            cx={targetX}
+            cy={LINE_Y}
+            r="6.5"
+            fill={locked ? '#7ee7c4' : '#ffd479'}
+            stroke="#0b1328"
+            strokeWidth="2"
+          />
+          {!locked ? (
+            <text x={targetX} y={LINE_Y - 14} textAnchor="middle" fontSize="13" fontWeight="700" fill="#ffd479" fontFamily="ui-monospace, monospace">
+              ?
+            </text>
+          ) : (
+            <text x={targetX} y={LINE_Y - 30} textAnchor="middle" fontSize="12.5" fontWeight="700" fill="#7ee7c4" fontFamily="ui-monospace, monospace">
+              {parsed.targetLabel}
+            </text>
+          )}
+        </svg>
+      </div>
+    </div>
+  )
+}
+
+function ScaledBarGraphVisual({ parsed, locked }: { parsed: ParsedScaledBarGraph; locked: boolean }) {
   const maxVal = Math.max(...parsed.bars.map(b => b.value), parsed.step * 2)
   const topTick = Math.ceil(maxVal / parsed.step) * parsed.step
   const width = 340
@@ -1036,7 +1166,9 @@ function ScaledBarGraphVisual({ parsed }: { parsed: ParsedScaledBarGraph }) {
           viewBox={`0 0 ${width} ${height}`}
           className="w-full max-w-[340px]"
           role="img"
-          aria-label={`Scaled bar graph of ${parsed.title} with scale by ${parsed.step}: ${parsed.bars.map(b => `${b.label} ${b.value}`).join(', ')}`}
+          aria-label={locked
+            ? `Scaled bar graph of ${parsed.title} with scale by ${parsed.step}: ${parsed.bars.map(b => `${b.label} ${b.value}`).join(', ')}`
+            : `Scaled bar graph of ${parsed.title} with scale by ${parsed.step} showing bars for ${parsed.bars.map(b => b.label).join(', ')}`}
         >
           <rect x={0} y={0} width={width} height={height} rx={8} fill="#0b1328" />
           {gridTicks.map(v => {
@@ -1101,10 +1233,15 @@ export default function Slice2PracticeVisual({
       />
     )
   }
+  if (conceptId === 'arith.dec.intro') {
+    const decLine = parseDecimalNumberLinePrompt(question)
+    if (!decLine) return null
+    return <DecimalNumberLineVisual key={question} parsed={decLine} locked={locked} />
+  }
   if (conceptId === 'stat.data.line_plot') {
     const barParsed = parseScaledBarGraphPrompt(question)
     if (barParsed) {
-      return <ScaledBarGraphVisual key={question} parsed={barParsed} />
+      return <ScaledBarGraphVisual key={question} parsed={barParsed} locked={locked} />
     }
     const parsed = parseLinePlotPrompt(question)
     if (!parsed) return null

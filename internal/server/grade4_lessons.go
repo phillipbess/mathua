@@ -965,7 +965,7 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 				Section:     "Solve three- and four-digit division word problems",
 				ThinkPrompt: "A ferry depot splits 1,525 life jackets equally across 5 boats. Should you multiply 1,525 × 5 or divide 1,525 ÷ 5? Estimate the quotient before computing.",
 				Subgoals: []string{
-					"Recognize equal sharing or equal groups in the story regardless of number order",
+					"Spot equal sharing or equal groups in the story regardless of number order",
 					"Compute the exact quotient by place-value chunks and check by multiplying back",
 				},
 				WorkedExample: "Splitting **$1{,}525$ life jackets** equally across **$5$ boats** calls for division: **$1{,}525 \\div 5$**.\n- Estimate first: $300 \\times 5 = 1{,}500$, so each boat gets just over $300$ jackets.\n- Take out chunks: $300$ groups of $5$ ($1{,}500$) leaves $25$; $25 < 50$ gives **$0$ tens**; $5$ groups of $5$ ($25$) leaves $0$.\n- Total: $300 + 0 + 5 = \\mathbf{305}$ life jackets per boat (check: $305 \\times 5 = 1{,}525$).",
@@ -996,7 +996,7 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 				Section: "Name equal parts of a whole as a fraction",
 				Subgoals: []string{
 					"Check whether the whole is split into equal-sized parts",
-					"Recognize that counting pieces alone cannot determine a fraction when parts are unequal",
+					"See why counting pieces alone cannot name a fraction when parts are unequal",
 					"When parts are equal, count filled parts over total parts",
 				},
 				WorkedExample: "A carpenter cuts a plank into $5$ pieces, paints $3$ of them and claims $\\frac{3}{5}$ of the plank is painted. What if the pieces have different sizes — can counting $3$ out of $5$ pieces alone prove it is $\\frac{3}{5}$?\n\nNo! Counting shaded pieces over total pieces only names $\\frac{3}{5}$ when every part is the **exact same size**. With unequal sizes, counting alone cannot tell whether the painted area is $\\frac{3}{5}$ (it could be much less — or even match by chance).\n\nWhen a bar is split into **$5$ equal parts** and **$3$** are filled, each piece is $\\frac{1}{5}$ of the whole, so $3$ filled pieces make **$\\frac{3}{5}$**.",
@@ -1103,7 +1103,7 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 				Section: "Compare fractions against the benchmark 1/2",
 				Subgoals: []string{
 					"Double the numerator and compare with the denominator",
-					"Recognize fractions below 1/2, equal to 1/2 and above 1/2",
+					"Tell when a fraction is below 1/2, equal to 1/2 or above 1/2",
 				},
 				ThinkPrompt:   "Without drawing a bar, is 5/9 less than 1/2, equal to 1/2 or greater than 1/2? How does doubling 5 help you decide?",
 				WorkedExample: "Can you tell whether $\\frac{4}{7}$ is more or less than $\\frac{1}{2}$ — without drawing a bar or dividing?\n\nYes! Two exact halves make $1$ whole, so just **double the numerator** and compare with the denominator (works for both even and odd denominators):\n- **$\\frac{3}{8}$:** $2 \\times 3 = 6 < 8$, so $\\frac{3}{8} < \\frac{1}{2}$.\n- **$\\frac{5}{8}$:** $2 \\times 5 = 10 > 8$, so $\\frac{5}{8} > \\frac{1}{2}$.\n- **$\\frac{4}{7}$:** $2 \\times 4 = 8 > 7$, so $\\frac{4}{7} > \\frac{1}{2}$.\n- **$\\frac{4}{8}$:** $2 \\times 4 = 8$, so $\\frac{4}{8} = \\frac{1}{2}$.",
@@ -1174,7 +1174,7 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 				Section:     "Solve same-denominator fraction subtraction word problems",
 				ThinkPrompt: "Ribbon A is 3/8 yard long and Ribbon B is 7/8 yard long. Which ribbon is longer, and how do you find how much longer it is?",
 				Subgoals: []string{
-					"Identify the starting or larger fraction before subtracting",
+					"Find the starting or larger fraction before subtracting",
 					"Subtract the numerators and keep the denominator the same",
 				},
 				WorkedExample: "Both take-away and comparison stories use subtraction on the same whole:\n1. **Take away:** Starting with $\\frac{7}{8}$ tank and burning $\\frac{3}{8}$ tank leaves $\\frac{7}{8} - \\frac{3}{8} = \\mathbf{\\frac{4}{8}}$ tank (also equivalent to $\\frac{1}{2}$).\n2. **Compare two lengths:** Between $\\frac{3}{8}$ yard and $\\frac{7}{8}$ yard, put the **larger** fraction first: $\\frac{7}{8} - \\frac{3}{8} = \\mathbf{\\frac{4}{8}}$ yard longer.",
@@ -1245,7 +1245,7 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 				Section:     "Solve fraction-by-whole word problems",
 				ThinkPrompt: "A baker makes 4 batches of muffins using 2/3 cup of oats per batch. Will 4 batches take more or less than 2 full cups?",
 				Subgoals: []string{
-					"Recognize equal fractional groups in a story regardless of number order",
+					"Spot equal fractional groups in a story regardless of number order",
 					"Multiply the number of groups by the numerator, keep the denominator and check reasonableness",
 				},
 				WorkedExample: "Four equal batches of **$\\frac{2}{3}$ cup** mean **$4 \\times \\frac{2}{3}$**:\n- **Estimate first:** Each batch is more than $\\frac{1}{2}$ cup, so $4$ batches must be **more than $2$ cups**.\n- **Compute:** $4 \\times \\frac{2}{3} = \\frac{4 \\times 2}{3} = \\mathbf{\\frac{8}{3}}$ cups (or **$2\\frac{2}{3}$ cups** — right above $2$ cups!).",
@@ -1366,8 +1366,8 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 				Label:   "Watch zero tenths and trailing zeros",
 				Section: "Watch zero tenths and trailing zeros",
 				Subgoals: []string{
-					"Distinguish 0.07 (7 hundredths) from 0.7 (70 hundredths)",
-					"Recognize equal decimals such as 0.5 and 0.50",
+					"Tell apart 0.07 (7 hundredths) and 0.7 (70 hundredths)",
+					"See why decimals like 0.5 and 0.50 name the same amount",
 				},
 				ThinkPrompt:   "Compare 0.09, 0.9 and 0.90. Which two name the exact same amount, and which one is ten times smaller?",
 				WorkedExample: "Compare **$0.07$** and **$0.7$** — why does one zero in front of the $7$ change the value tenfold?\n- $0.07$ has $0$ tenths and $7$ hundredths (**$7$ hundredths**).\n- $0.7 = 0.70$ has $7$ tenths (**$70$ hundredths**).\n\nSo **$0.07 < 0.7$**. By contrast, a trailing zero after the decimal point keeps the value identical: **$0.5 = 0.50$** (both equal $50$ hundredths).",
@@ -1407,8 +1407,8 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 				Label:   "Tell parallel, perpendicular and intersecting lines apart",
 				Section: "Tell parallel, perpendicular and intersecting lines apart",
 				Subgoals: []string{
-					"Recognize parallel lines as keeping the exact same gap forever",
-					"Recognize perpendicular lines as crossing at an exact 90-degree corner",
+					"Spot parallel lines that keep the exact same gap forever",
+					"Spot perpendicular lines that cross at an exact 90-degree corner",
 					"Tell apart intersecting lines (like 50 degrees) from perpendicular lines (exact 90-degree square corners)",
 				},
 				WorkedExample: "Two drawn cables never touch inside a small map window, while two map guidelines cross like an X at $50^\\circ$. Are the cables automatically parallel and the guidelines perpendicular?\n\nNot so fast! Check the exact geometric rule:\n- **Parallel lines** stay the exact same distance apart forever — even when extended past the drawing.\n- **Perpendicular lines** cross at an exact **$90^\\circ$ square corner**. Crossing at $50^\\circ$ makes intersecting lines, not perpendicular lines.",
@@ -1437,7 +1437,7 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 				Section: "Separate angle turn from drawn arm length",
 				Subgoals: []string{
 					"See an angle as the amount of turn, never how long its arms are drawn",
-					"Recognize that drawing longer or shorter arms without turning keeps the angle identical",
+					"See that drawing longer or shorter arms without turning keeps the angle the same",
 				},
 				WorkedExample: "Suppose two $45^\\circ$ angles sit side by side, and you draw the second angle's arms twice as long without changing their directions. Did the second angle grow to $90^\\circ$?\n\n**No!** A ray extends forever in one direction, and an angle measures only the **amount of turn** between its two rays, never how long or short the marks are drawn on the page. Drawing longer or shorter arms without turning them keeps the angle at **$45^\\circ$**.",
 				Assets:        []lessons.Asset{},
@@ -1489,7 +1489,7 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 				Section:     "Find a missing angle part by subtracting",
 				ThinkPrompt: "A 180-degree straight angle is split into two non-overlapping parts, and one part measures 122 degrees. Should the missing part be acute or obtuse, and which operation finds it?",
 				Subgoals: []string{
-					"Identify the whole angle (90 degrees, 180 degrees or a given total)",
+					"Find the whole angle (90 degrees, 180 degrees or a given total)",
 					"Subtract the known part from the whole angle to find the missing part",
 				},
 				WorkedExample: "Now reverse it: a $90^\\circ$ square corner is split into two non-overlapping wedges, and one wedge measures $35^\\circ$. Why must you subtract instead of add?\n\nBecause both parts together make the whole $90^\\circ$ corner! Subtract the known part from the whole:\n\n$$90^\\circ - 35^\\circ = 55^\\circ$$\n\nThe exact same rule works when splitting a $180^\\circ$ straight angle or any given total angle.",
@@ -1508,7 +1508,7 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 				Section: "Classify triangles by angles and by side lengths",
 				Subgoals: []string{
 					"Spot a right triangle by its one 90-degree corner even when rotated",
-					"Distinguish acute (all three < 90), right (one = 90) and obtuse (one > 90)",
+					"Tell apart acute (all three < 90), right (one = 90) and obtuse (one > 90) triangles",
 					"Classify sides as equilateral (3 equal), isosceles (at least 2 equal) or scalene (0 equal)",
 				},
 				WorkedExample: "Turn a right triangle so its $90^\\circ$ square corner points straight up like a roof peak. Is it still a right triangle?\n\n**Yes!** Rotating a triangle never changes its angles or side lengths. Every triangle earns two independent names:\n- **By angles:** **Acute** if all three angles are $< 90^\\circ$ (like $89^\\circ, 51^\\circ, 40^\\circ$); **Right** if one angle is exactly $90^\\circ$; **Obtuse** if one angle is $> 90^\\circ$ (like $120^\\circ, 35^\\circ, 25^\\circ$). A triangle can have at most one right or obtuse angle.\n- **By sides:** **Equilateral** ($3$ equal sides), **Isosceles** (at least $2$ equal sides, like $5, 5, 8$) or **Scalene** ($0$ equal sides, like $4, 6, 7$).",
@@ -1537,7 +1537,7 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 				Section: "Compare shared traits in the quadrilateral family",
 				Subgoals: []string{
 					"Test whether one shape meets every requirement of a broader family",
-					"Distinguish what is always true from what is only sometimes true",
+					"Tell apart what is always true from what is only sometimes true",
 				},
 				WorkedExample: "Every rectangle has two pairs of parallel opposite sides. Does that mean every parallelogram is also a rectangle — or only the other way around?\n\nUse the **rule checklist and counterexample** test:\n- **Always true:** Every **rectangle** meets every requirement of a parallelogram ($2$ pairs of parallel opposite sides), so every rectangle belongs inside the parallelogram family.\n- **Counterexample:** A slanted $7\\text{ m}$ by $3\\text{ m}$ parallelogram with $70^\\circ$ and $110^\\circ$ corners has two parallel pairs yet no $90^\\circ$ corners, so **not every parallelogram is a rectangle**.\n\nUse that same checklist for any pair of families: check whether the first shape satisfies EVERY rule of the second family, or try to sketch a counterexample.",
 				Assets:        []lessons.Asset{},
@@ -1655,7 +1655,7 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 				Section: "Predict whether a product is even or odd",
 				Subgoals: []string{
 					"Notice that one even factor lets you pair inside each group or pair whole groups two at a time",
-					"Recognize that a product is odd only when both factors are odd",
+					"See why a product is odd only when both factors are odd",
 				},
 				WorkedExample: "Does **$3 \\times 4$** produce an odd number because $3$ is odd — or an even number because $4$ is even?\n\n**Even ($12$)!** If each group has an even number (like $3$ groups of $4$), pair inside each group. If there is an even number of groups (like $4$ groups of $7$), match the whole groups two at a time so their single leftovers pair up! Whenever **either** factor is even, the product is even. Only **odd $\\times$ odd** (such as $3 \\times 5 = 15$) leaves an unpaired leftover and stays **odd**.",
 				Assets:        []lessons.Asset{},
@@ -1725,8 +1725,8 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 		DiagramMaxHeight: 380,
 		KPs: []grade4LessonKP{
 			{
-				Label:   "Identify prime numbers by testing factor pairs",
-				Section: "Identify prime numbers by testing factor pairs",
+				Label:   "Find prime numbers by testing factor pairs",
+				Section: "Find prime numbers by testing factor pairs",
 				Subgoals: []string{
 					"Define a prime number as having exactly two distinct factors: 1 and itself",
 					"Test odd numbers for hidden factor pairs instead of assuming odd means prime",
@@ -1755,8 +1755,8 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 		DiagramMaxHeight: 370,
 		KPs: []grade4LessonKP{
 			{
-				Label:   "Identify composite numbers past 2, 3 and 5",
-				Section: "Identify composite numbers past 2, 3 and 5",
+				Label:   "Find composite numbers past 2, 3 and 5",
+				Section: "Find composite numbers past 2, 3 and 5",
 				Subgoals: []string{
 					"Define a composite number as having 3 or more factors (a x b with both > 1)",
 					"Test divisibility carefully rather than guessing from whether a number looks large",
@@ -1847,7 +1847,7 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 				Section:     "Solve three- and four-digit multiplication word problems",
 				ThinkPrompt: "A harbor ferry makes 3 trips with 1,250 passengers on each trip. Should you add 1,250 + 3 or multiply 1,250 × 3? Estimate the total before computing.",
 				Subgoals: []string{
-					"Recognize equal groups in the story regardless of which number appears first",
+					"Spot equal groups in the story regardless of which number appears first",
 					"Compute the exact total using partial products or another valid strategy",
 				},
 				WorkedExample: "Three equal trips of **$1{,}250$ passengers** call for multiplication: **$1{,}250 \\times 3$**.\n- Estimate first: $1{,}000 \\times 3 = 3{,}000$, so the exact total must be above $3{,}000$.\n- Split $1{,}250 = 1{,}000 + 200 + 50 + 0$:\n  - $1{,}000 \\times 3 = 3{,}000$\n  - $200 \\times 3 = 600$\n  - $50 \\times 3 = 150$\n- Total: $3{,}000 + 600 + 150 = \\mathbf{3{,}750}$ passengers.",
@@ -1907,7 +1907,7 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 				Section:     "Solve two-digit multiplication word problems",
 				ThinkPrompt: "A garden workshop packs 38 crates with 26 lanterns in each crate. Why does this call for multiplication rather than 38 + 26?",
 				Subgoals: []string{
-					"Identify equal groups and items per group from the story",
+					"Find the number of equal groups and items per group in the story",
 					"Compute the exact total product using any valid two-digit method",
 				},
 				WorkedExample: "Thirty-eight equal crates of **$26$ lanterns** each call for multiplication: **$38 \\times 26$**. Adding all four partial products ($600 + 160 + 180 + 48$) gives **$988$ lanterns**.",
@@ -2126,7 +2126,7 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 				Label:   "Find a missing addend in an addition equation",
 				Section: "Find a missing addend in an addition equation",
 				Subgoals: []string{
-					"Recognize the sum as the whole and the given addend as one part",
+					"See the sum as the whole and the given addend as one part",
 					"Subtract the known part from the whole regardless of which addend is blank",
 				},
 				WorkedExample: "In **$34 + \\_\\_\\_ = 79$**, why would adding $79 + 34$ give an impossible answer?\n\nLook at the top bar model: **$79$ is already the whole bar**, and $34$ is one part inside it! To reveal the hidden part, **subtract the known part from the whole**:\n$$79 - 34 = \\mathbf{45}$$\n\nCheck by adding back: $34 + 45 = 79$. Putting the blank first (**$\\_\\_\\_ + 26 = 68$**) works the exact same way: **$68 - 26 = 42$**.",
@@ -2136,7 +2136,7 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 				Label:   "Solve part-whole missing-addend word problems",
 				Section: "Solve part-whole missing-addend word problems",
 				Subgoals: []string{
-					"Identify the whole total and the known part in the story",
+					"Find the whole total and the known part in the story",
 					"Subtract to find the missing part and check by adding",
 				},
 				WorkedExample: "A shelf started with some notebooks. After adding **$26$ more notebooks**, there were **$68$ notebooks** in all. How many notebooks were there at the start?\n\nThe story describes $\\_\\_\\_ + 26 = 68$. Even though the story says \"adding\", $68$ is the **final total**, so subtract the known part: **$68 - 26 = 42$ notebooks**. Check: $42 + 26 = 68$.",
@@ -2413,7 +2413,7 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 				ThinkPrompt: "A lantern banner has 1 permanent corner star plus 3 stars on every panel. Why does Figure 5 (5 panels) NOT have just 5 × 3 = 15 stars?",
 				Subgoals: []string{
 					"Separate constant starting tiles from the tiles added in each new figure",
-					"Distinguish equal-step linear growth from n-by-n square growth",
+					"Tell apart equal-step linear growth from n-by-n square growth",
 				},
 				WorkedExample: "Look closely at **how the shape is built** in each figure:\n\n1. **Tile border:** Figure 1 starts with **$3$ squares** and adds **$2$ squares** each step ($3, 5, 7, 9, \\mathbf{11}$). Figure 5 has $3 + 4 \\times 2 = \\mathbf{11}$ squares.\n2. **Base + panels:** A banner has **$2$ permanent corner stars** plus **$4$ stars per panel** ($6, 10, 14...$). For Figure 5 ($5$ panels), count the corner stars plus $5$ panels: $2 + 5 \\times 4 = \\mathbf{22}$ stars.\n3. **Square figures:** Figure 1 is $1 \\times 1 = 1$ tile, Figure 2 is $2 \\times 2 = 4$ tiles, Figure 3 is $3 \\times 3 = 9$ tiles. Square figures grow by bigger jumps ($+3, +5, +7...$), so Figure 5 is $5 \\times 5 = \\mathbf{25}$ tiles!",
 				Assets:        []lessons.Asset{},
@@ -2537,7 +2537,7 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 				ThinkPrompt: "On a line plot of shell lengths, two X-marks sit right above 3/4 inch and three X-marks sit to the right of 3/4 inch. Does 'at least 3/4 inch' include the two marks right on 3/4 inch?",
 				Subgoals: []string{
 					"Build a line plot from a measurement list by placing one X-mark above the matching fraction tick for each item",
-					"Distinguish 'at least' (includes the value) from 'more than' and 'less than' (strictly excludes it)",
+					"Tell apart 'at least' (includes the value) from 'more than' and 'less than' (excludes it)",
 				},
 				WorkedExample: "Look at the **shell-length line plot** in the diagram (scale $0$ to $2$ inches by $\\frac{1}{4}$):\n- To **build** the plot from a list of measurements, place **one X** above the matching fraction tick for each measurement: $2$ shells at $\\frac{1}{4}$, $1$ at $\\frac{2}{4}$, $3$ at $1$ and $2$ at $1\\frac{3}{4}$ (**$8$ shells in all**).\n- **At least $1$ inch** includes the $3$ marks right on $1$ plus the $2$ marks above $1$: $3 + 2 = \\mathbf{5}$ shells.\n- **More than $1$ inch** counts only marks strictly to the right of $1$: **$2$ shells**.\n- **Less than $1$ inch** counts only marks strictly to the left of $1$: $2 + 1 = \\mathbf{3}$ shells.",
 				Assets:        []lessons.Asset{},
@@ -2569,7 +2569,7 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 				Section:     "Ask numerical questions, collect whole-number data and read graphs",
 				ThinkPrompt: "If you ask classmates 'What is your favorite sport?' vs 'How many hours do you practice each week?', which question collects numerical data?",
 				Subgoals: []string{
-					"Distinguish numerical survey questions (counts or measurements) from categorical questions (labels or preferences)",
+					"Tell apart numerical survey questions (counts or measurements) from categorical questions (labels or preferences)",
 					"Collect whole-number survey observations onto a line plot and interpret scaled bar graphs",
 				},
 				WorkedExample: "Data investigations start with the right question and display:\n- **Numerical vs categorical:** Asking for a **number** (such as minutes read or plant height in cm) produces **numerical data**; asking for a **label** (such as favorite color or sport) produces **categorical data**.\n- **Collect observations:** Record each student's whole-number answer by stacking one **X** above its number on a whole-number line plot.\n- **Read a scaled bar graph:** Check the scale first (for example, each grid line counts by $2$ or $5$). Read each bar's value before adding or subtracting.",

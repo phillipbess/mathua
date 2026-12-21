@@ -1,10 +1,10 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/react'
 import FractionPracticeVisual, { parseComparePrompt } from '../components/grade4/FractionPracticeVisual'
-import Slice2PracticeVisual, { parseLinePlotPrompt, parseScaledBarGraphPrompt, isSlice2InteractiveSubmission } from '../components/grade4/Slice2PracticeVisual'
+import Slice2PracticeVisual, { parseDecimalNumberLinePrompt, parseLinePlotPrompt, parseScaledBarGraphPrompt, isSlice2InteractiveSubmission } from '../components/grade4/Slice2PracticeVisual'
 import ReviewHost from '../app/review/ReviewHost'
 import { startReviewSession, submitReviewAnswer } from '../lib/api'
-import { parseChoices, stemWithoutChoices } from '../lib/choices'
+import { parseChoices, stemWithoutChoices, substantiveGraderFeedback } from '../lib/choices'
 import { findAnswerField, typeAnswer } from './helpers/answerInput'
 
 vi.mock('../lib/api', async (importOriginal) => {
@@ -226,5 +226,91 @@ describe('Grade 4 Pre-Pilot Stages 1-4 UI', () => {
     const propBar = screen.getByTestId('fraction-proportional-bar-100')
     expect(propBar.querySelectorAll('rect').length).toBe(2)
     expect(propBar.querySelectorAll('line').length).toBe(9)
+  })
+
+  it('draws decimal hundredths number line without leaking the answer before lock and hides bar values in aria-label', () => {
+    const decQ = 'A number line from 2.2 to 2.3 is split into 10 equal hundredths steps. Which decimal sits 8 steps past 2.2?'
+    expect(parseDecimalNumberLinePrompt(decQ)).toEqual({
+      loLabel: '2.2',
+      hiLabel: '2.3',
+      steps: 8,
+      targetLabel: '2.28',
+    })
+    const { rerender } = render(
+      <Slice2PracticeVisual conceptId="arith.dec.intro" question={decQ} locked={false} />
+    )
+    const nl = screen.getByTestId('slice2-decimal-number-line')
+    expect(nl.textContent).toContain('2.2')
+    expect(nl.textContent).toContain('2.3')
+    expect(nl.textContent).toContain('?')
+    expect(nl.textContent).not.toContain('2.28')
+    const svg = nl.querySelector('svg')
+    expect(svg?.getAttribute('aria-label') || '').not.toContain('2.28')
+
+    rerender(<Slice2PracticeVisual conceptId="arith.dec.intro" question={decQ} locked={true} />)
+    expect(screen.getByTestId('slice2-decimal-number-line').textContent).toContain('2.28')
+
+    const barQ = 'Scaled bar graph (cans collected for the food drive, scale by 2): Room A: 6 | Room B: 13 | Room C: 8 | Room D: 14. How many more cans are in Room D than in Room A?'
+    rerender(<Slice2PracticeVisual conceptId="stat.data.line_plot" question={barQ} locked={false} />)
+    const barSvg = screen.getByTestId('slice2-scaled-bar-graph').querySelector('svg')
+    expect(barSvg?.getAttribute('aria-label') || '').not.toContain('Room A 6')
+    expect(barSvg?.getAttribute('aria-label') || '').not.toContain('Room D 14')
+
+    rerender(<Slice2PracticeVisual conceptId="stat.data.line_plot" question={barQ} locked={true} />)
+    const barSvgLocked = screen.getByTestId('slice2-scaled-bar-graph').querySelector('svg')
+    expect(barSvgLocked?.getAttribute('aria-label') || '').toContain('Room D 14')
+  })
+
+  it('surfaces substantive grader form feedback ahead of worked solution in ReviewHost and filters bare verdict tokens', async () => {
+    for (const bare of ['Incorrect', 'Incorrect choice', 'Incorrect comparison', 'Incorrect order', 'Incorrect number of elements', 'Could not parse numeric values', 'Not equivalent', 'Expected 3, got 4', 'Mismatch at position 2', 'Not quite.', 'Correct!', 'Answer saved.']) {
+      expect(substantiveGraderFeedback(bare)).toBe('')
+    }
+    expect(substantiveGraderFeedback('61/8 has the right value, now trade 56/8 for 7 wholes to write it as a mixed number.')).toContain('trade 56/8 for 7 wholes')
+
+    vi.mocked(startReviewSession).mockResolvedValue({
+      student_id: 's1',
+      session_id: 'r-form-cue',
+      question: {
+        concept_id: 'frac.mixed.add',
+        concept_name: 'Adding mixed numbers with like denominators',
+        question: 'Add the mixed numbers \\(4 \\frac{2}{8} + 3 \\frac{3}{8}\\). Write your answer as a mixed number (or whole number).',
+        is_review: true,
+        attempt_id: 'a-form-cue',
+      },
+    })
+    vi.mocked(submitReviewAnswer).mockResolvedValue({
+      done: true,
+      result: {
+        correct: false,
+        feedback: '61/8 has the right value, now trade 56/8 for 7 wholes to write it as a mixed number.',
+        explanation: 'Add the wholes (4 + 3 = 7) and fractions (2/8 + 3/8 = 5/8) to get 7 5/8.',
+        diagnosis: '',
+        xp: 0,
+      },
+      review_outcomes: [
+        { concept_id: 'frac.mixed.add', concept_name: 'Adding mixed numbers with like denominators', correct: false },
+      ],
+    } as never)
+    render(<ReviewHost />)
+    fireEvent.click(screen.getByRole('button', { name: /Start review/i }))
+    const field = await findAnswerField()
+    typeAnswer(field, '61/8')
+    fireEvent.click(screen.getByRole('button', { name: /Check/i }))
+    const cueEl = await screen.findByText(/61\/8 has the right value, now trade 56\/8 for 7 wholes/i)
+    const explEl = screen.getByText(/Add the wholes \(4 \+ 3 = 7\)/i)
+    expect(cueEl.compareDocumentPosition(explEl) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it('renders number-line reference for number-line equivalent prompts and omits strip for symbolic missing-numerator equations', () => {
+    const nlEq = 'A point sits at \\(\\frac{2}{3}\\) on a number line from 0 to 1. Write the fraction with denominator 9 that names the same point.'
+    const { rerender, container } = render(
+      <FractionPracticeVisual conceptId="frac.basics.equivalent" question={nlEq} value="" onChange={() => {}} locked={false} />
+    )
+    expect(screen.getByTestId('fraction-equivalent-number-line')).toBeTruthy()
+    expect(screen.queryByTestId('fraction-equivalent-strip')).toBeNull()
+
+    const symEq = 'Write the equivalent fraction with denominator 12 that completes \\(\\frac{3}{4} = \\frac{?}{12}\\).'
+    rerender(<FractionPracticeVisual conceptId="frac.basics.equivalent" question={symEq} value="" onChange={() => {}} locked={false} />)
+    expect(container.firstChild).toBeNull()
   })
 })

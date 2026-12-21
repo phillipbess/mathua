@@ -599,7 +599,7 @@ func grade4MultiStepWord(kp int) generator.Problem {
 					Facts: map[string]string{"kind": "budget_split", "budget": strconv.Itoa(budget), "a": strconv.Itoa(a), "p": strconv.Itoa(p), "c": strconv.Itoa(c), "rem": strconv.Itoa(rem), "answer": strconv.Itoa(qSub)},
 				}
 			}
-			q := fmt.Sprintf("A club budget has \\$%d. The club returns %d helmets for a refund of \\$%d each and splits the whole budget equally to buy %d vests. How many dollars can the club spend on each vest? (enter a number)",
+			q := fmt.Sprintf("A club starts with \\$%d. The club returns %d helmets for a refund of \\$%d each, adds the refund to its budget and splits the new total equally to buy %d vests. How many dollars can the club spend on each vest? (enter a number)",
 				budget, a, p, c)
 			expl := fmt.Sprintf("Step 1: %d x \\$%d = \\$%d refunded. Step 2: \\$%d + \\$%d = \\$%d total budget. Step 3: \\$%d / %d = \\$%d per vest. Check: %d x \\$%d - \\$%d = \\$%d.",
 				a, p, a*p, budget, a*p, tot, tot, c, qAdd, c, qAdd, a*p, budget)

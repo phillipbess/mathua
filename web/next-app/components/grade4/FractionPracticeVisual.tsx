@@ -788,6 +788,51 @@ export default function FractionPracticeVisual({
   if (conceptId === 'frac.basics.equivalent') {
     const base = parseEquivalentPrompt(question)
     if (!base) return null
+    if (/on a number line from 0 to 1/i.test(question)) {
+      const W = 340
+      const H = 84
+      const LEFT = 26
+      const RIGHT = 314
+      const LINE_Y = 44
+      const span = RIGHT - LEFT
+      const pointX = LEFT + (base.num / base.den) * span
+      return (
+        <div className="mt-3 rounded-lg border border-[#314870] bg-[#101b35] p-3" data-testid="fraction-equivalent-number-line">
+          <p className="font-mono text-[11px] text-[#cfe4ff]">
+            {`Reference number line from 0 to 1 showing ${base.num}/${base.den}`}
+          </p>
+          <svg
+            viewBox={`0 0 ${W} ${H}`}
+            className="mt-2 block h-auto w-full max-w-[340px]"
+            role="img"
+            aria-label={`Number line from 0 to 1 split into ${base.den} equal jumps with ${base.num}/${base.den} marked`}
+          >
+            <line x1={LEFT} y1={LINE_Y} x2={RIGHT} y2={LINE_Y} stroke="#8fb3e8" strokeWidth="2.5" strokeLinecap="round" />
+            {Array.from({ length: base.den + 1 }, (_, k) => {
+              const cx = LEFT + (k / base.den) * span
+              const isEnd = k === 0 || k === base.den
+              return (
+                <g key={k}>
+                  <line x1={cx} y1={LINE_Y - (isEnd ? 11 : 7)} x2={cx} y2={LINE_Y + (isEnd ? 11 : 7)} stroke="#8fb3e8" strokeWidth={isEnd ? 2.4 : 1.5} />
+                  {isEnd && (
+                    <text x={cx} y={LINE_Y + 26} textAnchor="middle" fontSize="13" fontWeight="700" fill="#fff9ec">
+                      {k === 0 ? '0' : '1'}
+                    </text>
+                  )}
+                </g>
+              )
+            })}
+            <circle cx={pointX} cy={LINE_Y} r="6.5" fill="#ffd479" stroke="#101b35" strokeWidth="2" />
+            <text x={pointX} y={LINE_Y - 14} textAnchor="middle" fontSize="12" fontWeight="700" fill="#ffd479">
+              {`${base.num}/${base.den}`}
+            </text>
+          </svg>
+        </div>
+      )
+    }
+    if (/that completes/i.test(question)) {
+      return null
+    }
     return (
       <EquivalentStripPractice
         base={base}

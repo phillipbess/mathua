@@ -13,7 +13,7 @@ import { getErrorStatus, startReviewSession, submitReviewAnswer } from '../../li
 import { formatForGradingType, formatForQuestion, type AnswerFormat } from '../../lib/answerFormat'
 import ChoiceOptions from '../../components/ChoiceOptions'
 import Slice2PracticeVisual, { isSlice2InteractiveSubmission } from '../../components/grade4/Slice2PracticeVisual'
-import { parseChoices, stemWithoutChoices } from '../../lib/choices'
+import { parseChoices, stemWithoutChoices, substantiveGraderFeedback } from '../../lib/choices'
 import SubmitErrorBlock, { toSubmitError, type SubmitError } from '../../components/SubmitErrorBlock'
 import XPAdjustmentNote from '../../components/XPAdjustmentNote'
 import XPTaskSummary from '../../components/XPTaskSummary'
@@ -780,44 +780,55 @@ export default function ReviewHost({ resume = false }: { resume?: boolean } = {}
                   You remembered that one on your own.
                 </p>
               )}
-              {/* On a family-mode miss with an actionable diagnosis cue, surface
-                  the cue before the worked answer in both visual and speech
-                  order so the worked answer does not spoil the cue. */}
-              {familyActive && !reviewLastResult.correct && reviewLastResult.diagnosis && (
-                <p data-diagnosis className="mb-2 text-sm font-medium text-[#1d2d44]">{reviewLastResult.diagnosis}</p>
-              )}
-              {/* The explanation is the solution for this instance and is the
-                  body of the result; `feedback` is the grader's verdict token
-                  ("Incorrect"), so showing it above the working is noise. Fall
-                  back to it only when there is no explanation at all. */}
-              {reviewLastResult.explanation ? (
-                <KatexContent className={familyActive ? 'text-[#172843] text-base text-left whitespace-pre-wrap' : 'text-mathua-secondary text-sm text-left whitespace-pre-wrap'}>{reviewLastResult.explanation}</KatexContent>
-              ) : (
-                <KatexContent className={familyActive ? 'text-[#172843] text-base' : 'text-mathua-secondary text-sm'}>{reviewLastResult.feedback}</KatexContent>
-              )}
-              {/* Names the mistake when it is certain; empty otherwise. */}
-              {reviewLastResult.diagnosis && !(familyActive && !reviewLastResult.correct) && (
-                <p data-diagnosis className={familyActive ? 'mt-2 text-sm text-[#36495e]' : 'mt-2 text-center font-mono text-[11px] text-mathua-muted'}>{reviewLastResult.diagnosis}</p>
-              )}
-              {reviewNote ? (
-                <p className={familyActive ? checkStyles.noteText : 'mt-3 text-sm text-mathua-primary text-left sm:text-center whitespace-pre-wrap break-words'}>{reviewNote}</p>
-              ) : null}
-              {familyActive && (
-                <div className={checkStyles.toolsRow}>
-                  <ReadAloudButton text={(!reviewLastResult.correct && reviewLastResult.diagnosis
-                    ? [
-                        reviewLastResult.diagnosis,
-                        reviewLastResult.explanation || reviewLastResult.feedback,
-                        reviewNote,
-                      ]
-                    : [
-                        reviewLastResult.explanation || reviewLastResult.feedback,
-                        reviewLastResult.diagnosis,
-                        reviewNote,
-                      ]
-                  ).filter(Boolean).join(' ')} />
-                </div>
-              )}
+              {/* On a family-mode miss with an actionable diagnosis or form cue,
+                  surface the cue before the worked answer in both visual and
+                  speech order so the worked answer does not spoil or hide it. */}
+              {(() => {
+                const diag = (reviewLastResult.diagnosis ?? '').trim()
+                const formCue = reviewLastResult.explanation
+                  ? substantiveGraderFeedback(reviewLastResult.feedback)
+                  : ''
+                const reviewMissCue = diag || formCue
+                return (
+                  <>
+                    {familyActive && !reviewLastResult.correct && reviewMissCue && (
+                      <p data-diagnosis className="mb-2 text-sm font-medium text-[#1d2d44]">{reviewMissCue}</p>
+                    )}
+                    {/* The explanation is the solution for this instance and is the
+                        body of the result; `feedback` is the grader's verdict token
+                        ("Incorrect"), so fall back to it only when there is no
+                        explanation at all (substantive form cues appear above). */}
+                    {reviewLastResult.explanation ? (
+                      <KatexContent className={familyActive ? 'text-[#172843] text-base text-left whitespace-pre-wrap' : 'text-mathua-secondary text-sm text-left whitespace-pre-wrap'}>{reviewLastResult.explanation}</KatexContent>
+                    ) : (
+                      <KatexContent className={familyActive ? 'text-[#172843] text-base' : 'text-mathua-secondary text-sm'}>{reviewLastResult.feedback}</KatexContent>
+                    )}
+                    {/* Names the mistake when it is certain; empty otherwise. */}
+                    {reviewLastResult.diagnosis && !(familyActive && !reviewLastResult.correct) && (
+                      <p data-diagnosis className={familyActive ? 'mt-2 text-sm text-[#36495e]' : 'mt-2 text-center font-mono text-[11px] text-mathua-muted'}>{reviewLastResult.diagnosis}</p>
+                    )}
+                    {reviewNote ? (
+                      <p className={familyActive ? checkStyles.noteText : 'mt-3 text-sm text-mathua-primary text-left sm:text-center whitespace-pre-wrap break-words'}>{reviewNote}</p>
+                    ) : null}
+                    {familyActive && (
+                      <div className={checkStyles.toolsRow}>
+                        <ReadAloudButton text={(!reviewLastResult.correct && reviewMissCue
+                          ? [
+                              reviewMissCue,
+                              reviewLastResult.explanation || reviewLastResult.feedback,
+                              reviewNote,
+                            ]
+                          : [
+                              reviewLastResult.explanation || reviewLastResult.feedback,
+                              reviewLastResult.diagnosis,
+                              reviewNote,
+                            ]
+                        ).filter(Boolean).join(' ')} />
+                      </div>
+                    )}
+                  </>
+                )
+              })()}
               {reviewConcept && !familyActive ? (
                 <p className="mt-3 text-center">
                   <Link href={`/learn?concept=${encodeURIComponent(reviewConcept)}`} className="font-mono text-[11px] text-mathua-blue hover:underline">

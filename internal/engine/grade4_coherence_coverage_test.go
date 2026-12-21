@@ -127,8 +127,8 @@ func TestGrade4FeedbackCoveragePlaceRoundMoney(t *testing.T) {
 		{"money_next_dollar", "arith.money.change", "An item costs $2.35 and you pay with a $5.00 bill. How many cents in change?", "265", "65", "65 cents reaches only the next dollar", ""},
 		{"money_off_by_10", "arith.money.change", "An item costs $2.35 and you pay with a $5.00 bill. How many cents in change?", "265", "275", "Check the cents needed to make 100", ""},
 		{"round_drop_10k", "arith.round.thousands", "Round 42,600 to the nearest 1,000.", "43000", "3000", "Keep the ten-thousands digit", ""},
-		{"round_100_not_1000", "arith.round.thousands", "Round 42,640 to the nearest 1,000.", "43000", "42600", "42600 rounds to the nearest hundred", ""},
-		{"round_1000_not_100", "arith.round.thousands", "Round 42,640 to the nearest 100.", "42600", "43000", "43000 rounds to the nearest 1000 instead of the nearest 100", ""},
+		{"round_100_not_1000", "arith.round.thousands", "Round 42,640 to the nearest 1,000.", "43000", "42600", "42,600 rounds to the nearest hundred", ""},
+		{"round_1000_not_100", "arith.round.thousands", "Round 42,640 to the nearest 100.", "42600", "43000", "43,000 rounds to the nearest 1,000 instead of the nearest 100", ""},
 	})
 }
 

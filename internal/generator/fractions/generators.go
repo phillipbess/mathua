@@ -258,12 +258,33 @@ func (g *fracEquivalentGen) Generate(ctx generator.GeneratorContext) generator.P
 	goal := fracStr(num*mult, den*mult)
 	expl := fmt.Sprintf("%d/%d x %d/%d = %d/%d", num, den, mult, mult, num*mult, den*mult)
 	if ctx.Grade4 {
-		// In Grade 4 practice and independent checks, the learner must find the scale factor.
+		// Grade 4 (4.NF.1): vary representations (strip, number line and missing-numerator equation)
+		// while always requiring the learner to find the scale factor themselves.
+		targetDen := den * mult
+		facts := map[string]string{
+			"num": strconv.Itoa(num), "den": strconv.Itoa(den),
+			"mult": strconv.Itoa(mult), "eq_num": strconv.Itoa(num * mult), "eq_den": strconv.Itoa(targetDen),
+		}
+		var q, g4Expl string
+		switch rand.Intn(3) {
+		case 0:
+			facts["kind"] = "strip"
+			q = fmt.Sprintf("A strip has \\(\\frac{%d}{%d}\\) shaded. Write the same amount as a fraction with denominator %d.", num, den, targetDen)
+			g4Expl = fmt.Sprintf("How many new pieces replace each old piece? %d ÷ %d = %d. The shaded count becomes %d × %d, so the same amount is %d/%d.", targetDen, den, mult, num, mult, num*mult, targetDen)
+		case 1:
+			facts["kind"] = "number_line"
+			q = fmt.Sprintf("A point sits at \\(\\frac{%d}{%d}\\) on a number line from 0 to 1. Write the fraction with denominator %d that names the same point.", num, den, targetDen)
+			g4Expl = fmt.Sprintf("Splitting each 1/%d jump into %d smaller jumps gives %d equal jumps (%d ÷ %d = %d). Multiplying %d × %d = %d lands at %d/%d on the same point.", den, mult, targetDen, targetDen, den, mult, num, mult, num*mult, num*mult, targetDen)
+		default:
+			facts["kind"] = "missing_numerator"
+			q = fmt.Sprintf("Write the equivalent fraction with denominator %d that completes \\(\\frac{%d}{%d} = \\frac{?}{%d}\\).", targetDen, num, den, targetDen)
+			g4Expl = fmt.Sprintf("To change denominator %d into %d, multiply by %d (%d ÷ %d = %d). Multiply the numerator by %d too: %d × %d = %d, giving %d/%d.", den, targetDen, mult, targetDen, den, mult, mult, num, mult, num*mult, num*mult, targetDen)
+		}
 		return generator.Problem{
-			Question:    fmt.Sprintf("A strip has \\(\\frac{%d}{%d}\\) shaded. Write the same amount as a fraction with denominator %d.", num, den, den*mult),
+			Question:    q,
 			Answer:      goal,
-			Explanation: fmt.Sprintf("How many new pieces replace each old piece? %d ÷ %d = %d. The shaded count becomes %d × %d, so the same amount is %d/%d.", den*mult, den, mult, num, mult, num*mult, den*mult),
-			Facts:       map[string]string{"num": strconv.Itoa(num), "den": strconv.Itoa(den), "mult": strconv.Itoa(mult), "eq_num": strconv.Itoa(num * mult), "eq_den": strconv.Itoa(den * mult)},
+			Explanation: g4Expl,
+			Facts:       facts,
 		}
 	}
 	return generator.Problem{
@@ -1421,7 +1442,7 @@ func grade4MixedOpProblem(op string, kp int) generator.Problem {
 			"needs_regroup": strconv.FormatBool(carry > 0),
 		}
 		return generator.Problem{
-			Question:    fmt.Sprintf("Add the mixed numbers \\(%d \\frac{%d}{%d} + %d \\frac{%d}{%d}\\).", w1, n1, den, w2, n2, den),
+			Question:    fmt.Sprintf("Add the mixed numbers \\(%d \\frac{%d}{%d} + %d \\frac{%d}{%d}\\). Write your answer as a mixed number (or whole number).", w1, n1, den, w2, n2, den),
 			Answer:      answer,
 			Explanation: expl,
 			Facts:       facts,
@@ -1501,7 +1522,7 @@ func grade4MixedOpProblem(op string, kp int) generator.Problem {
 		"needs_borrow": strconv.FormatBool(borrow),
 	}
 	return generator.Problem{
-		Question:    fmt.Sprintf("Subtract the mixed numbers \\(%d \\frac{%d}{%d} - %d \\frac{%d}{%d}\\).", w1, n1, den, w2, n2, den),
+		Question:    fmt.Sprintf("Subtract the mixed numbers \\(%d \\frac{%d}{%d} - %d \\frac{%d}{%d}\\). Write your answer as a mixed number, fraction or whole number.", w1, n1, den, w2, n2, den),
 		Answer:      answer,
 		Explanation: expl,
 		Facts:       facts,

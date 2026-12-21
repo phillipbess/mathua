@@ -69,17 +69,16 @@ func countFracVerdicts(lead string, pool []fracVerdict) generator.Problem {
 func benchmarkProblem(g4 bool) generator.Problem {
 	if g4 {
 		// Grade 4 (4.NF.2): Focused single-fraction benchmark judgment against 1/2
-		// across denominators 3..20 (excluding worked examples 3/8, 5/8, 4/7, 4/8 and 5/9).
+		// using CCSS Grade 4 denominators {3, 4, 5, 6, 8, 10, 12} (excluding worked
+		// examples 3/8, 4/8 and 5/8).
 		type g4BenchFrac struct {
 			num, den int
 		}
 		isWorkedBench := func(n, d int) bool {
-			return (d == 8 && (n == 3 || n == 4 || n == 5)) ||
-				(d == 7 && n == 4) ||
-				(d == 9 && n == 5)
+			return d == 8 && (n == 3 || n == 4 || n == 5)
 		}
 		var lessPool, equalPool, greaterPool []g4BenchFrac
-		for d := 3; d <= 20; d++ {
+		for _, d := range []int{3, 4, 5, 6, 8, 10, 12} {
 			for n := 1; n < d; n++ {
 				if isWorkedBench(n, d) {
 					continue
@@ -105,18 +104,28 @@ func benchmarkProblem(g4 bool) generator.Problem {
 		case 0:
 			f = lessPool[rand.Intn(len(lessPool))]
 			correct, d1, d2 = optLess, optEqual, optGreater
-			expl = fmt.Sprintf("Double the numerator of %d/%d: 2 x %d = %d, which is less than %d, so %d/%d is less than 1/2.",
-				f.num, f.den, f.num, 2*f.num, f.den, f.num, f.den)
+			if f.den%2 == 0 {
+				expl = fmt.Sprintf("Half of %d is %d, and %d is less than %d (check: 2 x %d = %d < %d), so %d/%d is less than 1/2.",
+					f.den, f.den/2, f.num, f.den/2, f.num, 2*f.num, f.den, f.num, f.den)
+			} else {
+				expl = fmt.Sprintf("Double the numerator of %d/%d: 2 x %d = %d, which is less than %d, so %d/%d is less than 1/2.",
+					f.num, f.den, f.num, 2*f.num, f.den, f.num, f.den)
+			}
 		case 1:
 			f = equalPool[rand.Intn(len(equalPool))]
 			correct, d1, d2 = optEqual, optLess, optGreater
-			expl = fmt.Sprintf("Double the numerator of %d/%d: 2 x %d = %d, which equals %d, so %d/%d is equal to 1/2 (an exact half).",
-				f.num, f.den, f.num, 2*f.num, f.den, f.num, f.den)
+			expl = fmt.Sprintf("Half of %d is %d (and 2 x %d = %d), so %d/%d is equal to 1/2 (an exact half).",
+				f.den, f.den/2, f.num, 2*f.num, f.num, f.den)
 		default:
 			f = greaterPool[rand.Intn(len(greaterPool))]
 			correct, d1, d2 = optGreater, optLess, optEqual
-			expl = fmt.Sprintf("Double the numerator of %d/%d: 2 x %d = %d, which is greater than %d, so %d/%d is greater than 1/2.",
-				f.num, f.den, f.num, 2*f.num, f.den, f.num, f.den)
+			if f.den%2 == 0 {
+				expl = fmt.Sprintf("Half of %d is %d, and %d is greater than %d (check: 2 x %d = %d > %d), so %d/%d is greater than 1/2.",
+					f.den, f.den/2, f.num, f.den/2, f.num, 2*f.num, f.den, f.num, f.den)
+			} else {
+				expl = fmt.Sprintf("Double the numerator of %d/%d: 2 x %d = %d, which is greater than %d, so %d/%d is greater than 1/2.",
+					f.num, f.den, f.num, 2*f.num, f.den, f.num, f.den)
+			}
 		}
 		stems := []string{
 			fmt.Sprintf("Compare \\(\\frac{%d}{%d}\\) to \\(\\frac{1}{2}\\).", f.num, f.den),

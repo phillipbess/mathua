@@ -25,10 +25,16 @@ func formatGrade4Tick(n, den int) string {
 	return fmt.Sprintf("%d %d/%d", n/den, n%den, den)
 }
 
-// formatGrade4MixedAnswer formats a canonical positive fraction/mixed answer
-// matching Grade 4 mixed-number conventions: whole -> integer, < 1 -> proper
-// fraction, > 1 non-integer -> proper mixed number (reduced to lowest terms).
+// formatGrade4MixedAnswer preserves the plot's meaningful denominator in the
+// displayed Grade 4 answer (matching like-denominator fraction conventions):
+// whole -> integer, < 1 -> proper fraction with plot denominator, > 1 -> mixed
+// number with plot denominator (the grader still accepts equivalent simplified
+// or improper forms).
 func formatGrade4MixedAnswer(n, den int) string {
+	return formatGrade4Tick(n, den)
+}
+
+func formatGrade4Reduced(n, den int) string {
 	if n%den == 0 {
 		return strconv.Itoa(n / den)
 	}
@@ -60,11 +66,11 @@ func formatGrade4Noun(n int, plural string) string {
 }
 
 func formatGrade4StepResult(n, den int, ans string) string {
-	raw := formatGrade4Tick(n, den)
-	if raw == ans {
-		return raw
+	reduced := formatGrade4Reduced(n, den)
+	if ans == reduced {
+		return ans
 	}
-	return fmt.Sprintf("%s (simplified: %s)", raw, ans)
+	return fmt.Sprintf("%s (also equivalent to %s)", ans, reduced)
 }
 
 type lpSample struct {

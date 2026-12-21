@@ -22,7 +22,7 @@ import MultiplicationPracticeVisual, { parseMultTriplePrompt } from './grade4/Mu
 import DivisionMixedPracticeVisual, { parseDivLongPrompt, parseMixedSubPrompt } from './grade4/DivisionMixedPracticeVisual'
 import OAPracticeVisual from './grade4/OAPracticeVisual'
 import Slice2PracticeVisual, { isSlice2InteractiveSubmission } from './grade4/Slice2PracticeVisual'
-import { parseChoices, stemWithoutChoices } from '../lib/choices'
+import { parseChoices, stemWithoutChoices, substantiveGraderFeedback } from '../lib/choices'
 import ConceptReference from './ConceptReference'
 import PrerequisitePanel from './PrerequisitePanel'
 import { getLessonKPs, getLessonPractice, getLessonReadiness, getNext, submitStudyAnswer, getProgress, getErrorStatus, getTopicLockedPrerequisites, getLessonState, saveLessonState, clearLessonState, type EligibilityPrereq, type Grade4LessonState, type KpInfo, type PracticeQuestion, type ReadinessRes, type ConceptProgress } from '../lib/api'
@@ -61,7 +61,7 @@ interface QEntry {
   error?: string
   blockedPrerequisiteIds?: string[]
   servedAt: number
-  feedback: { correct: boolean; text: string; expected: string; diagnosis?: string; encouragement?: string; justConfirmed?: boolean; xp: number; xpAdjustment?: number; xpNote?: string; xpSource?: string } | null
+  feedback: { correct: boolean; text: string; expected: string; diagnosis?: string; graderFeedback?: string; encouragement?: string; justConfirmed?: boolean; xp: number; xpAdjustment?: number; xpNote?: string; xpSource?: string } | null
 }
 
 type Entry =
@@ -1079,6 +1079,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
             text: res.explanation || '',
             expected: res.expected_answer ?? '',
             diagnosis: res.diagnosis,
+            graderFeedback: res.feedback,
             xp: 0,
             xpAdjustment: res.xp_adjustment ?? 0,
             xpNote: res.xp_note,
@@ -1994,9 +1995,15 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
                     source={qe.feedback.xpSource}
                     className="mt-2"
                   />
-                  {family && !qe.feedback.correct && qe.feedback.diagnosis && (
-                    <p data-diagnosis className="mt-2.5 text-[15px] leading-[1.55] font-medium text-[#ffe19c]">{qe.feedback.diagnosis}</p>
-                  )}
+                  {family && !qe.feedback.correct && (() => {
+                    const missCue = (qe.feedback.diagnosis ?? '').trim() || substantiveGraderFeedback(qe.feedback.graderFeedback)
+                    if (!missCue) return null
+                    return (
+                      <p data-diagnosis className="mt-2.5 text-[15px] leading-[1.55] font-medium text-[#ffe19c]">
+                        {missCue}
+                      </p>
+                    )
+                  })()}
                   {family ? (
                     <div className="mt-2 inline-flex flex-wrap items-baseline gap-1.5 text-[15.5px] font-semibold text-[#fff9ec]">
                       <span>Answer:</span>

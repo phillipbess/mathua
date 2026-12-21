@@ -3726,12 +3726,13 @@ func TestGrade4InstructionalEngineAuditDiagnoses(t *testing.T) {
 	roundCases := []struct {
 		q, exp, ans, wantSub string
 	}{
-		{"Round 4,355 to the nearest 10. (enter a number)", "4360", "4350", "midpoint 4355"},
+		{"Round 4,355 to the nearest 10. (enter a number)", "4360", "4350", "midpoint 4,355"},
 		{"Round 28,430 to the nearest 100. (enter a number)", "28400", "28500", "below the midpoint"},
 		{"Round 12,345 to the nearest 1,000. (enter a number)", "12000", "10000", "nearest 10,000 instead of the nearest 1,000"},
-		{"Round 348,260 to the nearest 10,000. (enter a number)", "350000", "348000", "nearest 1000 instead of the nearest 10000"},
+		{"Round 348,260 to the nearest 10,000. (enter a number)", "350000", "348000", "nearest 1,000 instead of the nearest 10,000"},
 		{"Round 672,400 to the nearest 100,000. (enter a number)", "700000", "600000", "past the midpoint"},
-		{"Round 342,600 to the nearest 100,000. (enter a number)", "300000", "0", "midpoint 350000"},
+		{"Round 342,600 to the nearest 100,000. (enter a number)", "300000", "0", "midpoint 350,000"},
+		{"Round 30,955 to the nearest 10. (enter a number)", "30960", "30900", "30,955 sits right at the midpoint"},
 	}
 	for _, tc := range roundCases {
 		res := eng.GradeAnswerForQuestion("arith.round.thousands", tc.q, tc.exp, tc.ans)
@@ -4131,5 +4132,137 @@ func TestGrade4TripleMultPositionalAndFallbackGuards(t *testing.T) {
 	}
 	if offRes := engOff.GradeAnswerForQuestion("arith.mult.tables", "What is 5 x 6?", "30", "29"); offRes.Correct || !strings.Contains(offRes.Diagnosis, "off by one") {
 		t.Fatalf("flag-off fallback must preserve native grader.Diagnose: %+v", offRes)
+	}
+}
+
+func TestGrade4TeacherV2PolishRepairs(t *testing.T) {
+	eng, reg := newGrade4TestEngine(t, true)
+
+	// 1. Mixed-number add/sub stems state expected form and improper answers get concrete trade feedback.
+	for _, tc := range []struct {
+		cid, q, exp, ans, wantSub string
+	}{
+		{"frac.mixed.add", `Add the mixed numbers \(4 \frac{2}{8} + 3 \frac{3}{8}\). Write your answer as a mixed number (or whole number).`, "7 5/8", "61/8", "61/8 has the right value, now trade 56/8 for 7 wholes to write it as a mixed number."},
+		{"frac.mixed.sub", `Subtract the mixed numbers \(5 \frac{5}{8} - 2 \frac{7}{8}\). Write your answer as a mixed number, fraction or whole number.`, "2 6/8", "22/8", "22/8 has the right value, now trade 16/8 for 2 wholes to write it as a mixed number."},
+		{"frac.mixed.add", `Add the mixed numbers \(4 \frac{6}{8} + 3 \frac{6}{8}\). Write your answer as a mixed number (or whole number).`, "8 4/8", "7 12/8", "trade 8/8 for 1 whole"},
+	} {
+		res := eng.GradeAnswerForQuestion(tc.cid, tc.q, tc.exp, tc.ans)
+		if res.Correct || !strings.Contains(res.Feedback, tc.wantSub) {
+			t.Fatalf("%s %s -> %s: got %+v, want feedback containing %q", tc.cid, tc.exp, tc.ans, res, tc.wantSub)
+		}
+	}
+	for _, cid := range []string{"frac.mixed.add", "frac.mixed.sub"} {
+		for i := 0; i < 20; i++ {
+			p, err := reg.GenerateContext(cid, generator.GeneratorContext{Difficulty: 0.5, KPOrdinal: 1, Grade4: true})
+			if err != nil || !strings.Contains(strings.ToLower(p.Question), "mixed number") {
+				t.Fatalf("%s stem must state mixed number form: err=%v q=%q", cid, err, p.Question)
+			}
+		}
+	}
+
+	// 2. Line-plot answers keep meaningful plot denominators without "(simplified: ...)" while accepting reduced & improper equivalents.
+	unreducedSeen := 0
+	for _, kp := range []int{2, 3} {
+		for i := 0; i < 60; i++ {
+			p, err := reg.GenerateContext("stat.data.line_plot", generator.GeneratorContext{Difficulty: 0.5, KPOrdinal: kp, Grade4: true})
+			if err != nil {
+				t.Fatalf("stat.data.line_plot kp=%d err=%v", kp, err)
+			}
+			if strings.Contains(strings.ToLower(p.Explanation), "simplified:") {
+				t.Fatalf("stat.data.line_plot kp=%d still shows simplified: in %q", kp, p.Explanation)
+			}
+			if strings.Contains(p.Answer, "/8") || strings.Contains(p.Answer, "/4") {
+				if strings.HasSuffix(p.Answer, "2/8") || strings.HasSuffix(p.Answer, "4/8") || strings.HasSuffix(p.Answer, "6/8") || strings.HasSuffix(p.Answer, "2/4") {
+					unreducedSeen++
+				}
+			}
+		}
+	}
+	if unreducedSeen == 0 {
+		t.Fatal("expected unreduced plot-denominator answers (e.g. 2/4, 2/8, 6/8) on stat.data.line_plot")
+	}
+	qPlot := "Line plot (shell lengths in inches, scale 0 to 2 by 1/8): 1 1/8: X | 1 5/8: X. What is the combined length of the longest and shortest shells, in inches?"
+	for _, equiv := range []string{"2 6/8", "2 3/4", "22/8"} {
+		if res := eng.GradeAnswerForQuestion("stat.data.line_plot", qPlot, "2 6/8", equiv); !res.Correct {
+			t.Fatalf("stat.data.line_plot rejected valid equivalent %q: %+v", equiv, res)
+		}
+	}
+
+	// 3. Benchmark fractions stay in CCSS Grade 4 denominators {3, 4, 5, 6, 8, 10, 12} with half-of explanations on even denominators.
+	allowedBenchDen := map[string]bool{"3": true, "4": true, "5": true, "6": true, "8": true, "10": true, "12": true}
+	halfOfSeen := 0
+	for i := 0; i < 250; i++ {
+		p, err := reg.GenerateContext("frac.ops.benchmark", generator.GeneratorContext{Difficulty: 0.5, Grade4: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !allowedBenchDen[p.Facts["den"]] {
+			t.Fatalf("frac.ops.benchmark used out-of-standard denominator %q in %q", p.Facts["den"], p.Question)
+		}
+		if strings.Contains(p.Explanation, "Half of ") {
+			halfOfSeen++
+		}
+	}
+	if halfOfSeen == 0 {
+		t.Fatal("expected even-denominator benchmark explanations to mention Half of")
+	}
+
+	// 4. Equivalent fractions vary across strip, number_line and missing_numerator while preserving denominator prompt & grading.
+	eqKinds := map[string]bool{}
+	for i := 0; i < 120; i++ {
+		p, err := reg.GenerateContext("frac.basics.equivalent", generator.GeneratorContext{Difficulty: 0.5, Grade4: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		eqKinds[p.Facts["kind"]] = true
+		if !strings.Contains(p.Question, "with denominator ") {
+			t.Fatalf("frac.basics.equivalent missing denominator phrase: %q", p.Question)
+		}
+		if res := eng.GradeAnswerForQuestion("frac.basics.equivalent", p.Question, p.Answer, p.Answer); !res.Correct {
+			t.Fatalf("frac.basics.equivalent failed to grade own answer %q for %q", p.Answer, p.Question)
+		}
+	}
+	for _, wantKind := range []string{"strip", "number_line", "missing_numerator"} {
+		if !eqKinds[wantKind] {
+			t.Fatalf("frac.basics.equivalent missing kind %q in %v", wantKind, eqKinds)
+		}
+	}
+	qMissNum := `Write the equivalent fraction with denominator 12 that completes \(\frac{3}{4} = \frac{?}{12}\).`
+	if res := eng.GradeAnswerForQuestion("frac.basics.equivalent", qMissNum, "9/12", "11/12"); res.Correct || !strings.Contains(res.Diagnosis, "Adding 8 to top and bottom") {
+		t.Fatalf("frac.basics.equivalent missing_numerator additive diagnosis missing: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("frac.basics.equivalent", qMissNum, "9/12", "3/12"); res.Correct || !strings.Contains(res.Diagnosis, "numerator stayed 3") {
+		t.Fatalf("frac.basics.equivalent missing_numerator unscaled-numerator diagnosis missing: %+v", res)
+	}
+
+	// 5. Grammar ("an 80-degree angle" across all buildRayLength modes), club refund clarity and rounding midpoint phrasing.
+	for i := 0; i < 200; i++ {
+		p, err := reg.GenerateContext("geo.basic.angles", generator.GeneratorContext{Difficulty: 0.5, KPOrdinal: 2, Grade4: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(p.Question, " a 8") || strings.Contains(p.Question, " a 11-") || strings.Contains(p.Question, " a 18-") {
+			t.Fatalf("geo.basic.angles grammar slip: %q", p.Question)
+		}
+	}
+	refundClarified := false
+	for i := 0; i < 200; i++ {
+		p, err := reg.GenerateContext("arith.word.multi_step", generator.GeneratorContext{Difficulty: 0.5, KPOrdinal: 3, Grade4: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(p.Question, "refund") {
+			if !strings.Contains(p.Question, "adds the refund to its budget") {
+				t.Fatalf("arith.word.multi_step refund prompt still ambiguous: %q", p.Question)
+			}
+			refundClarified = true
+		}
+	}
+	if !refundClarified {
+		t.Fatal("expected to sample clarified refund prompt in arith.word.multi_step")
+	}
+	roundMid := eng.GradeAnswerForQuestion("arith.round.thousands", "Round 30,955 to the nearest 10. (enter a number)", "30960", "30900")
+	if roundMid.Correct || strings.Contains(roundMid.Diagnosis, "Compare 30955 with the midpoint 30955") || !strings.Contains(roundMid.Diagnosis, "30,955 sits right at the midpoint") {
+		t.Fatalf("rounding midpoint diagnosis regression: %+v", roundMid)
 	}
 }

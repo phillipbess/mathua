@@ -12,62 +12,63 @@ import (
 )
 
 var (
-	g4LatexFracRe        = regexp.MustCompile(`\\(?:d|t)?frac\{(-?\d+)\}\{(-?\d+)\}`)
-	g4PlainFracRe        = regexp.MustCompile(`^(-?\d+)\s*/\s*(\d+)$`)
-	g4PlainFracGlobalRe  = regexp.MustCompile(`\b(\d+)\s*/\s*(\d+)\b`)
-	g4ChoiceOptLineRe    = regexp.MustCompile(`(?m)^([A-D])\)\s*(.+)$`)
-	g4MixedRe            = regexp.MustCompile(`^(-?\d+)\s+(\d+)\s*/\s*(\d+)$`)
-	g4ChoiceBlockRe      = regexp.MustCompile(`\n\nA\)\s+`)
-	g4DivRemainderRe     = regexp.MustCompile(`divided by (\d+)`)
-	g4RectPerimRe        = regexp.MustCompile(`(\d+) meters long and (\d+) meters wide`)
-	g4RectMissingPerimRe = regexp.MustCompile(`perimeter of (\d+) meters and a length of (\d+) meters`)
-	g4RectAreaMissingRe  = regexp.MustCompile(`an area of (\d+) square (?:feet|meters) and a length of (\d+) (?:feet|meters)`)
-	g4SquareSideRe       = regexp.MustCompile(`side length of (\d+) (?:feet|meters)`)
-	g4ProtractorRe       = regexp.MustCompile(`points to (\d+) degrees and the other ray points to (\d+) degrees`)
-	g4ProtractorTagRe    = regexp.MustCompile(`\[protractor:(\d+),(\d+)\]`)
-	g4SketchAngleRe      = regexp.MustCompile(`(?i)sketch an angle of (\d+) degrees`)
-	g4AddPairRe          = regexp.MustCompile(`(\d+)\s*\+\s*(\d+)`)
-	g4AddCommaPairRe     = regexp.MustCompile(`([\d,]+)\s*\+\s*([\d,]+)`)
-	g4MultPairRe         = regexp.MustCompile(`([\d,]+)\s*(?:x|×|\\times)\s*([\d,]+)`)
-	g4InterpNumsRe       = regexp.MustCompile(`(\d+)`)
-	g4CommaNumsRe        = regexp.MustCompile(`\d+(?:,\d{3})*`)
-	g4DigitsCommaRe      = regexp.MustCompile(`^\d+(?:,\d{3})*$`)
-	g4ArithOpRe          = regexp.MustCompile(`[+\-\x{2212}*\x{00d7}\x{00b7}/\x{00f7}^()]`)
-	g4MixedOpRe          = regexp.MustCompile(`[+\-\x{2212}*\x{00d7}\x{00b7}\x{00f7}^()]`)
-	g4MixedAndRe         = regexp.MustCompile(`(?i)^(-?\d+)\s+and\s+(\d+)\s*/\s*(\d+)$`)
-	g4MixedPairRe        = regexp.MustCompile(`(\d+)\s*\\frac\{(\d+)\}\{(\d+)\}\s*([+\-])\s*(\d+)\s*\\frac\{(\d+)\}\{(\d+)\}`)
-	g4DivPairRe          = regexp.MustCompile(`([\d,]+)\s*(?:÷|\\div|/)\s*([\d,]+)`)
-	g4DivByPairRe        = regexp.MustCompile(`(?i)divide\s+([\d,]+)\s+by\s+(\d+)`)
-	g4QuotRemRe          = regexp.MustCompile(`(?i)^\s*([\d,]+)\s*r\s*(\d+)\s*$`)
-	g4TimePairRe         = regexp.MustCompile(`(\d+):(\d{2})\s+(?:a\.m\.|p\.m\.).*?(\d+):(\d{2})\s+(?:a\.m\.|p\.m\.)`)
-	g4MoneyPairRe        = regexp.MustCompile(`\\?\$(\d+)\.(\d{2}).*?\\?\$(\d+)\.00`)
-	g4OrderAddRightRe    = regexp.MustCompile(`Evaluate:\s+(\d+)\s*\+\s*(\d+)\s*x\s*(\d+)`)
-	g4OrderSubRightRe    = regexp.MustCompile(`Evaluate:\s+(\d+)\s*-\s*(\d+)\s*x\s*(\d+)`)
-	g4OrderMulLeftRe     = regexp.MustCompile(`Evaluate:\s+(\d+)\s*x\s*(\d+)\s*\+\s*(\d+)`)
-	g4OrderMulSubLeftRe  = regexp.MustCompile(`Evaluate:\s+(\d+)\s*x\s*(\d+)\s*-\s*(\d+)`)
-	g4PlaceTensRe        = regexp.MustCompile(`In the number (\d+), what is the value of the digit (\d+)\?`)
-	g4EstPairRe          = regexp.MustCompile(`estimate (\d+)\s*([+\-])\s*(\d+)`)
-	g4SubPairRe          = regexp.MustCompile(`What is (\d+)\s*-\s*(\d+)\?`)
-	g4SubSinglePairRe    = regexp.MustCompile(`(\d+)\s*(?:-|−)\s*(\d+)`)
-	g4MakeTenJumpRe      = regexp.MustCompile(`add to (\d+) to reach the next ten`)
-	g4FracNumLineRe      = regexp.MustCompile(`split into (\d+) equal jumps\. A point sits (\d+) jumps? to the (right of 0|left of 1)`)
-	g4FracEquivMultRe    = regexp.MustCompile(`\\(?:d|t)?frac\{(\d+)\}\{(\d+)\}.*?multiplying numerator and denominator by (\d+)`)
-	g4FracEquivDenRe     = regexp.MustCompile(`\\(?:d|t)?frac\{(\d+)\}\{(\d+)\}.*?denominator (\d+)`)
-	g4FracComparePairRe  = regexp.MustCompile(`\\(?:d|t)?frac\{(\d+)\}\{(\d+)\}.*?\\(?:d|t)?frac\{(\d+)\}\{(\d+)\}`)
-	g4SubZerosDirectRe   = regexp.MustCompile(`What is ([\d,]+)\s*(?:minus|-|−)\s*([\d,]+)\?`)
-	g4SubZerosMissingRe  = regexp.MustCompile(`^([\d,]+) minus a number equals ([\d,]+)\.`)
-	g4SubZerosWordRe     = regexp.MustCompile(`goal of ([\d,]+) dollars and has raised ([\d,]+) dollars`)
-	g4RoundAnyRe         = regexp.MustCompile(`Round ([\d,]+) to the nearest ([\d,]+)\b`)
-	g4OneDegAnglesRe     = regexp.MustCompile(`turns through (\d+) one-degree angles`)
-	g4TableUnitRe        = regexp.MustCompile(`\?\s+([a-z]+)\b`)
-	g4TableRowForwardRe  = regexp.MustCompile(`\|\s*(\d+)\s+[a-zA-Z]+\s*=\s*\?\s+[a-zA-Z]+`)
-	g4TableRowReverseRe  = regexp.MustCompile(`\|\s*\?\s+[a-zA-Z]+\s*=\s*([\d,]+)\s+[a-zA-Z]+`)
-	g4DecLineTenthsRe    = regexp.MustCompile(`from (\d+) to (\d+) is split into 10 equal tenths\. Which decimal sits at tick (\d+) past (\d+)`)
-	g4DecLineHundRe      = regexp.MustCompile(`from (\d+)\.(\d) to (\d+)\.(\d) is split into 10 equal hundredths steps\. Which decimal sits (\d+) steps? past (\d+)\.(\d)`)
-	g4PlaceDigitValRe    = regexp.MustCompile(`In the number ([\d,]+), what is the value of the digit (\d)\?`)
-	g4PlaceNamedValRe    = regexp.MustCompile(`In the number ([\d,]+), what is the value of the digit in the ([a-z-]+) place\?`)
-	g4StandaloneIntRe    = regexp.MustCompile(`\b(\d+)\b`)
-	g4LShapeRe           = regexp.MustCompile(`top width of (\d+) feet, a left height of (\d+) feet, a bottom width of (\d+) feet and a right height of (\d+) feet`)
+	g4LatexFracRe          = regexp.MustCompile(`\\(?:d|t)?frac\{(-?\d+)\}\{(-?\d+)\}`)
+	g4PlainFracRe          = regexp.MustCompile(`^(-?\d+)\s*/\s*(\d+)$`)
+	g4PlainFracGlobalRe    = regexp.MustCompile(`\b(\d+)\s*/\s*(\d+)\b`)
+	g4ChoiceOptLineRe      = regexp.MustCompile(`(?m)^([A-D])\)\s*(.+)$`)
+	g4MixedRe              = regexp.MustCompile(`^(-?\d+)\s+(\d+)\s*/\s*(\d+)$`)
+	g4ChoiceBlockRe        = regexp.MustCompile(`\n\nA\)\s+`)
+	g4DivRemainderRe       = regexp.MustCompile(`divided by (\d+)`)
+	g4RectPerimRe          = regexp.MustCompile(`(\d+) meters long and (\d+) meters wide`)
+	g4RectMissingPerimRe   = regexp.MustCompile(`perimeter of (\d+) meters and a length of (\d+) meters`)
+	g4RectAreaMissingRe    = regexp.MustCompile(`an area of (\d+) square (?:feet|meters) and a length of (\d+) (?:feet|meters)`)
+	g4SquareSideRe         = regexp.MustCompile(`side length of (\d+) (?:feet|meters)`)
+	g4ProtractorRe         = regexp.MustCompile(`points to (\d+) degrees and the other ray points to (\d+) degrees`)
+	g4ProtractorTagRe      = regexp.MustCompile(`\[protractor:(\d+),(\d+)\]`)
+	g4SketchAngleRe        = regexp.MustCompile(`(?i)sketch an angle of (\d+) degrees`)
+	g4AddPairRe            = regexp.MustCompile(`(\d+)\s*\+\s*(\d+)`)
+	g4AddCommaPairRe       = regexp.MustCompile(`([\d,]+)\s*\+\s*([\d,]+)`)
+	g4MultPairRe           = regexp.MustCompile(`([\d,]+)\s*(?:x|×|\\times)\s*([\d,]+)`)
+	g4InterpNumsRe         = regexp.MustCompile(`(\d+)`)
+	g4CommaNumsRe          = regexp.MustCompile(`\d+(?:,\d{3})*`)
+	g4DigitsCommaRe        = regexp.MustCompile(`^\d+(?:,\d{3})*$`)
+	g4ArithOpRe            = regexp.MustCompile(`[+\-\x{2212}*\x{00d7}\x{00b7}/\x{00f7}^()]`)
+	g4MixedOpRe            = regexp.MustCompile(`[+\-\x{2212}*\x{00d7}\x{00b7}\x{00f7}^()]`)
+	g4MixedAndRe           = regexp.MustCompile(`(?i)^(-?\d+)\s+and\s+(\d+)\s*/\s*(\d+)$`)
+	g4MixedPairRe          = regexp.MustCompile(`(\d+)\s*\\frac\{(\d+)\}\{(\d+)\}\s*([+\-])\s*(\d+)\s*\\frac\{(\d+)\}\{(\d+)\}`)
+	g4DivPairRe            = regexp.MustCompile(`([\d,]+)\s*(?:÷|\\div|/)\s*([\d,]+)`)
+	g4DivByPairRe          = regexp.MustCompile(`(?i)divide\s+([\d,]+)\s+by\s+(\d+)`)
+	g4QuotRemRe            = regexp.MustCompile(`(?i)^\s*([\d,]+)\s*r\s*(\d+)\s*$`)
+	g4TimePairRe           = regexp.MustCompile(`(\d+):(\d{2})\s+(?:a\.m\.|p\.m\.).*?(\d+):(\d{2})\s+(?:a\.m\.|p\.m\.)`)
+	g4MoneyPairRe          = regexp.MustCompile(`\\?\$(\d+)\.(\d{2}).*?\\?\$(\d+)\.00`)
+	g4OrderAddRightRe      = regexp.MustCompile(`Evaluate:\s+(\d+)\s*\+\s*(\d+)\s*x\s*(\d+)`)
+	g4OrderSubRightRe      = regexp.MustCompile(`Evaluate:\s+(\d+)\s*-\s*(\d+)\s*x\s*(\d+)`)
+	g4OrderMulLeftRe       = regexp.MustCompile(`Evaluate:\s+(\d+)\s*x\s*(\d+)\s*\+\s*(\d+)`)
+	g4OrderMulSubLeftRe    = regexp.MustCompile(`Evaluate:\s+(\d+)\s*x\s*(\d+)\s*-\s*(\d+)`)
+	g4PlaceTensRe          = regexp.MustCompile(`In the number (\d+), what is the value of the digit (\d+)\?`)
+	g4EstPairRe            = regexp.MustCompile(`estimate (\d+)\s*([+\-])\s*(\d+)`)
+	g4SubPairRe            = regexp.MustCompile(`What is (\d+)\s*-\s*(\d+)\?`)
+	g4SubSinglePairRe      = regexp.MustCompile(`(\d+)\s*(?:-|−)\s*(\d+)`)
+	g4MakeTenJumpRe        = regexp.MustCompile(`add to (\d+) to reach the next ten`)
+	g4FracNumLineRe        = regexp.MustCompile(`split into (\d+) equal jumps\. A point sits (\d+) jumps? to the (right of 0|left of 1)`)
+	g4FracEquivMultRe      = regexp.MustCompile(`\\(?:d|t)?frac\{(\d+)\}\{(\d+)\}.*?multiplying numerator and denominator by (\d+)`)
+	g4FracEquivDenRe       = regexp.MustCompile(`\\(?:d|t)?frac\{(\d+)\}\{(\d+)\}.*?denominator (\d+)`)
+	g4FracEquivDenBeforeRe = regexp.MustCompile(`denominator (\d+).*?\\(?:d|t)?frac\{(\d+)\}\{(\d+)\}`)
+	g4FracComparePairRe    = regexp.MustCompile(`\\(?:d|t)?frac\{(\d+)\}\{(\d+)\}.*?\\(?:d|t)?frac\{(\d+)\}\{(\d+)\}`)
+	g4SubZerosDirectRe     = regexp.MustCompile(`What is ([\d,]+)\s*(?:minus|-|−)\s*([\d,]+)\?`)
+	g4SubZerosMissingRe    = regexp.MustCompile(`^([\d,]+) minus a number equals ([\d,]+)\.`)
+	g4SubZerosWordRe       = regexp.MustCompile(`goal of ([\d,]+) dollars and has raised ([\d,]+) dollars`)
+	g4RoundAnyRe           = regexp.MustCompile(`Round ([\d,]+) to the nearest ([\d,]+)\b`)
+	g4OneDegAnglesRe       = regexp.MustCompile(`turns through (\d+) one-degree angles`)
+	g4TableUnitRe          = regexp.MustCompile(`\?\s+([a-z]+)\b`)
+	g4TableRowForwardRe    = regexp.MustCompile(`\|\s*(\d+)\s+[a-zA-Z]+\s*=\s*\?\s+[a-zA-Z]+`)
+	g4TableRowReverseRe    = regexp.MustCompile(`\|\s*\?\s+[a-zA-Z]+\s*=\s*([\d,]+)\s+[a-zA-Z]+`)
+	g4DecLineTenthsRe      = regexp.MustCompile(`from (\d+) to (\d+) is split into 10 equal tenths\. Which decimal sits at tick (\d+) past (\d+)`)
+	g4DecLineHundRe        = regexp.MustCompile(`from (\d+)\.(\d) to (\d+)\.(\d) is split into 10 equal hundredths steps\. Which decimal sits (\d+) steps? past (\d+)\.(\d)`)
+	g4PlaceDigitValRe      = regexp.MustCompile(`In the number ([\d,]+), what is the value of the digit (\d)\?`)
+	g4PlaceNamedValRe      = regexp.MustCompile(`In the number ([\d,]+), what is the value of the digit in the ([a-z-]+) place\?`)
+	g4StandaloneIntRe      = regexp.MustCompile(`\b(\d+)\b`)
+	g4LShapeRe             = regexp.MustCompile(`top width of (\d+) feet, a left height of (\d+) feet, a bottom width of (\d+) feet and a right height of (\d+) feet`)
 )
 
 func g4IsASCIIByteDigit(b byte) bool { return b >= '0' && b <= '9' }
@@ -579,12 +580,17 @@ func (e *Engine) grade4GradeAnswer(conceptID, question, expectedAnswer, userAnsw
 			return grader.Result{Correct: false, Score: 0, Feedback: "Check the whole number and fraction parts."}, true
 		}
 		// Mixed-number expected answer (> 1, non-integer): reject equivalent improper fraction or decimal with warm form cue.
-		if _, _, isFrac := g4ParseSimpleFraction(cleaned); isFrac {
+		if un, ud, isFrac := g4ParseSimpleFraction(cleaned); isFrac {
 			if uRat, ok := g4ParseRat(cleaned); ok && uRat.Cmp(expRat) == 0 {
+				extraW := un / ud
+				wholeWord := "wholes"
+				if extraW == 1 {
+					wholeWord = "whole"
+				}
 				return grader.Result{
 					Correct:  false,
 					Score:    0,
-					Feedback: "That value matches, yet write it as a mixed number with wholes and a proper fraction part.",
+					Feedback: fmt.Sprintf("%d/%d has the right value, now trade %d/%d for %d %s to write it as a mixed number.", un, ud, extraW*ud, ud, extraW, wholeWord),
 				}, true
 			}
 		}
@@ -1507,6 +1513,13 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 			a, _ = strconv.ParseInt(m[1], 10, 64)
 			b, _ = strconv.ParseInt(m[2], 10, 64)
 			targetDen, _ = strconv.ParseInt(m[3], 10, 64)
+			if b > 0 && targetDen%b == 0 {
+				mult = targetDen / b
+			}
+		} else if m := g4FracEquivDenBeforeRe.FindStringSubmatch(question); m != nil {
+			targetDen, _ = strconv.ParseInt(m[1], 10, 64)
+			a, _ = strconv.ParseInt(m[2], 10, 64)
+			b, _ = strconv.ParseInt(m[3], 10, 64)
 			if b > 0 && targetDen%b == 0 {
 				mult = targetDen / b
 			}
@@ -3824,48 +3837,58 @@ func g4DiagnoseRoundAnyPlace(question, expected, trimmedAns string) string {
 	hi := lo + to
 	mid := lo + to/2
 	rem := n % to
+	nS, toS, loS, hiS, midS, subS := g4FmtInt(n), g4FmtInt(to), g4FmtInt(lo), g4FmtInt(hi), g4FmtInt(mid), g4FmtInt(sub)
+	midCue := func() string {
+		if rem == to/2 {
+			return fmt.Sprintf("%s sits right at the midpoint between %s and %s, so round up to %s.", nS, loS, hiS, hiS)
+		}
+		return fmt.Sprintf("Compare %s with the midpoint %s between %s and %s.", nS, midS, loS, hiS)
+	}
 	if rem == to/2 && sub == lo {
-		return fmt.Sprintf("%d sits right at the midpoint %d between %d and %d. By the midpoint rule, round up to %d.", n, mid, lo, hi, hi)
+		return fmt.Sprintf("%s sits right at the midpoint %s between %s and %s. By the midpoint rule, round up to %s.", nS, midS, loS, hiS, hiS)
 	}
 	if rem > to/2 && sub == lo {
-		return fmt.Sprintf("%d is past the midpoint %d (closer to %d than %d), so round up to %d.", n, mid, hi, lo, hi)
+		return fmt.Sprintf("%s is past the midpoint %s (closer to %s than %s), so round up to %s.", nS, midS, hiS, loS, hiS)
 	}
 	if rem < to/2 && sub == hi {
-		return fmt.Sprintf("%d is below the midpoint %d (closer to %d than %d), so round down to %d.", n, mid, lo, hi, lo)
+		return fmt.Sprintf("%s is below the midpoint %s (closer to %s than %s), so round down to %s.", nS, midS, loS, hiS, loS)
 	}
 	if sub > 0 && n >= to*10 && sub == exp%(to*10) && sub != exp {
 		dropLo := lo % (to * 10)
 		dropHi := dropLo + to
 		if to == 1000 && n < 100000 {
-			return fmt.Sprintf("Keep the ten-thousands digit when rounding %d: it sits between %d and %d, not between %d and %d.", n, lo, hi, dropLo, dropHi)
+			return fmt.Sprintf("Keep the ten-thousands digit when rounding %s: it sits between %s and %s, not between %s and %s.", nS, loS, hiS, g4FmtInt(dropLo), g4FmtInt(dropHi))
 		}
-		return fmt.Sprintf("Keep the higher place-value digits when rounding %d: it sits between %d and %d, not between %d and %d.", n, lo, hi, dropLo, dropHi)
+		return fmt.Sprintf("Keep the higher place-value digits when rounding %s: it sits between %s and %s, not between %s and %s.", nS, loS, hiS, g4FmtInt(dropLo), g4FmtInt(dropHi))
 	}
 	if to == 1000 {
 		nearestHundred := ((n + 50) / 100) * 100
 		if sub == nearestHundred && nearestHundred != exp && nearestHundred != n {
 			hundredsDigit := (n / 100) % 10
-			return fmt.Sprintf("%d rounds to the nearest hundred. To round to the nearest 1,000 (%d or %d), compare the hundreds digit (%d) with 5 or compare %d with the midpoint %d.", sub, lo, hi, hundredsDigit, n, mid)
+			return fmt.Sprintf("%s rounds to the nearest hundred. To round to the nearest 1,000 (%s or %s), compare the hundreds digit (%d) with 5 or compare %s with the midpoint %s.", subS, loS, hiS, hundredsDigit, nS, midS)
 		}
 		nearestTenThousand := ((n + 5000) / 10000) * 10000
 		if nearestTenThousand > 0 && sub == nearestTenThousand && nearestTenThousand != exp && nearestTenThousand != n {
-			return fmt.Sprintf("%d rounds to the nearest 10,000 instead of the nearest 1,000. Compare %d with the midpoint %d between %d and %d.", sub, n, mid, lo, hi)
+			return fmt.Sprintf("%s rounds to the nearest 10,000 instead of the nearest 1,000. %s", subS, midCue())
 		}
 		return ""
 	}
 	if smaller := to / 10; smaller >= 10 {
 		nearestSmaller := ((n + smaller/2) / smaller) * smaller
 		if sub == nearestSmaller && nearestSmaller != exp && nearestSmaller != n {
-			return fmt.Sprintf("%d rounds to the nearest %d instead of the nearest %d. Compare %d with the midpoint %d between %d and %d.", sub, smaller, to, n, mid, lo, hi)
+			return fmt.Sprintf("%s rounds to the nearest %s instead of the nearest %s. %s", subS, g4FmtInt(smaller), toS, midCue())
 		}
 	}
 	if larger := to * 10; larger <= 1000000 {
 		nearestLarger := ((n + larger/2) / larger) * larger
 		if nearestLarger > 0 && sub == nearestLarger && nearestLarger != exp && nearestLarger != n {
-			return fmt.Sprintf("%d rounds to the nearest %d instead of the nearest %d. Compare %d with the midpoint %d between %d and %d.", sub, larger, to, n, mid, lo, hi)
+			return fmt.Sprintf("%s rounds to the nearest %s instead of the nearest %s. %s", subS, g4FmtInt(larger), toS, midCue())
 		}
 	}
-	return fmt.Sprintf("Find the two multiples of %d around %d (%d and %d), then compare %d with the midpoint %d.", to, n, lo, hi, n, mid)
+	if rem == to/2 {
+		return fmt.Sprintf("Find the two multiples of %s around %s (%s and %s). %s sits right at the midpoint, so round up to %s.", toS, nS, loS, hiS, nS, hiS)
+	}
+	return fmt.Sprintf("Find the two multiples of %s around %s (%s and %s), then compare %s with the midpoint %s.", toS, nS, loS, hiS, nS, midS)
 }
 
 // g4DiagnoseMultiStepEquation coaches letter-unknown equation-matching misses

@@ -1,5 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { findAnswerField, typeAnswer } from './helpers/answerInput'
 import * as api from '../lib/api'
 import * as auth from '../lib/auth'
 import {
@@ -677,6 +678,33 @@ describe('Nightfall calm polish: sound, study block, non-punitive feedback and c
     fireEvent.click(screen.getByRole('button', { name: 'Check' }))
 
     const cue = await screen.findByText(/Tenths and hundredths are different-sized pieces/i)
+    const ansLabel = screen.getByText('Answer:')
+    expect(cue.compareDocumentPosition(ansLabel) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it('shows substantive grader form feedback before Answer on a LearnStepper miss even when diagnosis is empty', async () => {
+    vi.mocked(api.getLessonPractice).mockReset()
+    vi.mocked(api.submitStudyAnswer).mockReset()
+    vi.mocked(api.getLessonPractice).mockResolvedValue({
+      questions: [{ question: 'Add the mixed numbers \\(4 \\frac{2}{8} + 3 \\frac{3}{8}\\). Write your answer as a mixed number (or whole number).', answer_hint: 'Write an exact whole as a whole number; otherwise write a mixed number.', answer_input_mode: 'text' }],
+    } as never)
+    vi.mocked(api.submitStudyAnswer).mockResolvedValueOnce({
+      correct: false,
+      expected_answer: '7 5/8',
+      feedback: '61/8 has the right value, now trade 56/8 for 7 wholes to write it as a mixed number.',
+      explanation: 'Add the wholes (4 + 3 = 7) and fractions (2/8 + 3/8 = 5/8) to get 7 5/8.',
+      diagnosis: '',
+      xp: 0,
+      streak: 0,
+    } as never)
+
+    render(<LearnStepper conceptId="frac.mixed.add" />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Next →' }))
+    const field = await findAnswerField()
+    typeAnswer(field, '61/8')
+    fireEvent.click(screen.getByRole('button', { name: 'Check' }))
+
+    const cue = await screen.findByText(/61\/8 has the right value, now trade 56\/8 for 7 wholes/i)
     const ansLabel = screen.getByText('Answer:')
     expect(cue.compareDocumentPosition(ansLabel) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })

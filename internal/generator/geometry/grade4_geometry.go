@@ -622,6 +622,12 @@ func grade4AngleTypesProblem(kp int) generator.Problem {
 		}
 		s := chosen.step
 		mode := rand.Intn(16)
+		angleArticle := func(deg int) string {
+			if deg == 8 || deg == 11 || deg == 18 || (deg >= 80 && deg <= 89) {
+				return "an"
+			}
+			return "a"
+		}
 		var ansIdx int
 		var stem, explanation string
 		switch mode {
@@ -629,19 +635,19 @@ func grade4AngleTypesProblem(kp int) generator.Problem {
 			pick := [3]int{0, 1, 3}
 			ansIdx = pick[mode]
 			d := vals[ansIdx]
-			stem = fmt.Sprintf("A sailor draws a %d-degree angle on a chart, then shortens both arms of the drawing without turning them. What is the angle's measure now?", d)
+			stem = fmt.Sprintf("A sailor draws %s %d-degree angle on a chart, then shortens both arms of the drawing without turning them. What is the angle's measure now?", angleArticle(d), d)
 			explanation = fmt.Sprintf("The drawn arms are shorter, but the rays still point the same way, so the angle stays %d degrees.", d)
 		case 3, 4, 5:
 			pick := [3]int{0, 2, 3}
 			ansIdx = pick[mode-3]
 			d := vals[ansIdx]
-			stem = fmt.Sprintf("A spotlight beam opens to a %d-degree angle and shines twice as far across the harbor without turning. What is the angle's measure now?", d)
+			stem = fmt.Sprintf("A spotlight beam opens to %s %d-degree angle and shines twice as far across the harbor without turning. What is the angle's measure now?", angleArticle(d), d)
 			explanation = fmt.Sprintf("The beam reaches farther, but the two rays still point the same way, so the angle stays %d degrees.", d)
 		case 6, 7:
 			pick := [2]int{0, 3}
 			ansIdx = pick[mode-6]
 			d := vals[ansIdx]
-			stem = fmt.Sprintf("A surveyor draws a %d-degree angle on a map, then makes both drawn marks three times as long without changing their directions. What is the angle's measure now?", d)
+			stem = fmt.Sprintf("A surveyor draws %s %d-degree angle on a map, then makes both drawn marks three times as long without changing their directions. What is the angle's measure now?", angleArticle(d), d)
 			explanation = fmt.Sprintf("The drawn marks are longer, but the rays still point the same way, so the angle stays %d degrees.", d)
 		case 8, 9, 10, 11:
 			// Mix +s and +2s wider turns: (0->1), (0->2), (1->2), (1->3).
@@ -651,7 +657,7 @@ func grade4AngleTypesProblem(kp int) generator.Problem {
 			startDeg := vals[startIdx]
 			endDeg := vals[ansIdx]
 			turn := (ansIdx - startIdx) * s
-			stem = fmt.Sprintf("A weather vane opens to a %d-degree angle, then one ray turns %d degrees wider away from the other ray. What is the angle's measure now?", startDeg, turn)
+			stem = fmt.Sprintf("A weather vane opens to %s %d-degree angle, then one ray turns %d degrees wider away from the other ray. What is the angle's measure now?", angleArticle(startDeg), startDeg, turn)
 			explanation = fmt.Sprintf("Turning one ray wider increases the opening between the rays: %d + %d = %d degrees.", startDeg, turn, endDeg)
 		default:
 			// Mix -s and -2s closer turns: (2->0), (2->1), (3->1), (3->2).
@@ -661,7 +667,7 @@ func grade4AngleTypesProblem(kp int) generator.Problem {
 			startDeg := vals[startIdx]
 			endDeg := vals[ansIdx]
 			turn := (startIdx - ansIdx) * s
-			stem = fmt.Sprintf("A folding hinge opens to a %d-degree angle, then one arm turns %d degrees closer toward the other arm. What is the angle's measure now?", startDeg, turn)
+			stem = fmt.Sprintf("A folding hinge opens to %s %d-degree angle, then one arm turns %d degrees closer toward the other arm. What is the angle's measure now?", angleArticle(startDeg), startDeg, turn)
 			explanation = fmt.Sprintf("Turning one arm closer decreases the opening between the rays: %d - %d = %d degrees.", startDeg, turn, endDeg)
 		}
 		var distractors [3]string
