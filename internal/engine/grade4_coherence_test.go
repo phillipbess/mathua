@@ -4138,12 +4138,30 @@ func TestGrade4TripleMultPositionalAndFallbackGuards(t *testing.T) {
 func TestGrade4TeacherV2PolishRepairs(t *testing.T) {
 	eng, reg := newGrade4TestEngine(t, true)
 
-	// 1. Mixed-number add/sub stems state expected form and improper answers get concrete trade feedback.
+	// 1. Mixed-number add/sub stems state exact expected form ("proper fraction" on subtraction)
+	// and preserve correct mixed, below-one proper-fraction and whole-number results while
+	// coaching improper and unregrouped entries.
+	qMixAdd := `Add the mixed numbers \(4 \frac{2}{8} + 3 \frac{3}{8}\). Write your answer as a mixed number (or whole number).`
+	qMixSub := `Subtract the mixed numbers \(5 \frac{5}{8} - 2 \frac{7}{8}\). Write your answer as a mixed number, proper fraction or whole number.`
+	qMixSubProper := `Subtract the mixed numbers \(3 \frac{1}{5} - 2 \frac{3}{5}\). Write your answer as a mixed number, proper fraction or whole number.`
+	qMixSubWhole := `Subtract the mixed numbers \(4 \frac{3}{8} - 2 \frac{3}{8}\). Write your answer as a mixed number, proper fraction or whole number.`
+	for _, good := range []struct{ cid, q, exp, ans string }{
+		{"frac.mixed.sub", qMixSub, "2 6/8", "2 6/8"},
+		{"frac.mixed.sub", qMixSub, "2 6/8", "2 3/4"},
+		{"frac.mixed.sub", qMixSubProper, "3/5", "3/5"},
+		{"frac.mixed.sub", qMixSubProper, "3/5", "6/10"},
+		{"frac.mixed.sub", qMixSubWhole, "2", "2"},
+		{"frac.mixed.add", qMixAdd, "7 5/8", "7 5/8"},
+	} {
+		if res := eng.GradeAnswerForQuestion(good.cid, good.q, good.exp, good.ans); !res.Correct {
+			t.Fatalf("%s %s -> %s must grade correct: %+v", good.cid, good.exp, good.ans, res)
+		}
+	}
 	for _, tc := range []struct {
 		cid, q, exp, ans, wantSub string
 	}{
-		{"frac.mixed.add", `Add the mixed numbers \(4 \frac{2}{8} + 3 \frac{3}{8}\). Write your answer as a mixed number (or whole number).`, "7 5/8", "61/8", "61/8 has the right value, now trade 56/8 for 7 wholes to write it as a mixed number."},
-		{"frac.mixed.sub", `Subtract the mixed numbers \(5 \frac{5}{8} - 2 \frac{7}{8}\). Write your answer as a mixed number, fraction or whole number.`, "2 6/8", "22/8", "22/8 has the right value, now trade 16/8 for 2 wholes to write it as a mixed number."},
+		{"frac.mixed.add", qMixAdd, "7 5/8", "61/8", "61/8 has the right value, now trade 56/8 for 7 wholes to write it as a mixed number."},
+		{"frac.mixed.sub", qMixSub, "2 6/8", "22/8", "22/8 has the right value, now trade 16/8 for 2 wholes to write it as a mixed number."},
 		{"frac.mixed.add", `Add the mixed numbers \(4 \frac{6}{8} + 3 \frac{6}{8}\). Write your answer as a mixed number (or whole number).`, "8 4/8", "7 12/8", "trade 8/8 for 1 whole"},
 	} {
 		res := eng.GradeAnswerForQuestion(tc.cid, tc.q, tc.exp, tc.ans)
@@ -4151,11 +4169,14 @@ func TestGrade4TeacherV2PolishRepairs(t *testing.T) {
 			t.Fatalf("%s %s -> %s: got %+v, want feedback containing %q", tc.cid, tc.exp, tc.ans, res, tc.wantSub)
 		}
 	}
-	for _, cid := range []string{"frac.mixed.add", "frac.mixed.sub"} {
+	for _, tc := range []struct{ cid, wantInstr string }{
+		{"frac.mixed.add", "Write your answer as a mixed number (or whole number)."},
+		{"frac.mixed.sub", "Write your answer as a mixed number, proper fraction or whole number."},
+	} {
 		for i := 0; i < 20; i++ {
-			p, err := reg.GenerateContext(cid, generator.GeneratorContext{Difficulty: 0.5, KPOrdinal: 1, Grade4: true})
-			if err != nil || !strings.Contains(strings.ToLower(p.Question), "mixed number") {
-				t.Fatalf("%s stem must state mixed number form: err=%v q=%q", cid, err, p.Question)
+			p, err := reg.GenerateContext(tc.cid, generator.GeneratorContext{Difficulty: 0.5, KPOrdinal: 1, Grade4: true})
+			if err != nil || !strings.Contains(p.Question, tc.wantInstr) {
+				t.Fatalf("%s stem missing exact instruction %q: err=%v q=%q", tc.cid, tc.wantInstr, err, p.Question)
 			}
 		}
 	}

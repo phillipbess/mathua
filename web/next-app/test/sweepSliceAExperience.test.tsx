@@ -195,4 +195,68 @@ describe('Sweep Slice A learner experience across ReviewHost and QuizHost', () =
       expect(await screen.findByText(/check complete/i)).toBeTruthy()
     }
   })
+
+  it('renders both tenths (2.3) and hundredths (2.28) decimal number lines in ReviewHost and QuizHost without revealing answers before grading', async () => {
+    if (!isFamily) return
+
+    const cases = [
+      {
+        q: 'A number line from 2 to 3 is split into 10 equal tenths. Which decimal sits at tick 3 past 2?',
+        hidden: '2.3',
+        ariaPart: 'at tick 3 past 2',
+      },
+      {
+        q: 'A number line from 2.2 to 2.3 is split into 10 equal hundredths steps. Which decimal sits 8 steps past 2.2?',
+        hidden: '2.28',
+        ariaPart: '8 steps past 2.2',
+      },
+    ]
+
+    for (const tc of cases) {
+      startReviewSession.mockResolvedValueOnce({
+        student_id: 's1',
+        session_id: 'r-dec',
+        question: {
+          concept_id: 'arith.dec.intro',
+          concept_name: 'Tenths and hundredths decimals',
+          question: tc.q,
+          grading_type: 'numeric',
+          answer_hint: 'Enter a decimal.',
+          answer_input_mode: 'decimal',
+          is_review: true,
+          attempt_id: 'a-dec',
+        },
+      })
+      const rView = render(<ReviewHost />)
+      fireEvent.click(screen.getByRole('button', { name: /start review/i }))
+      const revNl = await screen.findByTestId('slice2-decimal-number-line')
+      expect(revNl.textContent).not.toContain(tc.hidden)
+      const revAria = revNl.querySelector('svg')?.getAttribute('aria-label') || ''
+      expect(revAria).toContain(tc.ariaPart)
+      expect(revAria).not.toContain(tc.hidden)
+      rView.unmount()
+
+      startQuizSession.mockResolvedValueOnce({
+        session_id: 'q-dec',
+        concept_id: 'arith.dec.intro',
+        concept_name: 'Tenths and hundredths decimals',
+        question: tc.q,
+        grading_type: 'numeric',
+        answer_hint: 'Enter a decimal.',
+        answer_input_mode: 'decimal',
+        closed_book: true,
+        questions_total: 1,
+        grade4: true,
+        done: false,
+      })
+      const qView = render(<QuizHost />)
+      fireEvent.click(screen.getByRole('button', { name: /start/i }))
+      const quizNl = await screen.findByTestId('slice2-decimal-number-line')
+      expect(quizNl.textContent).not.toContain(tc.hidden)
+      const quizAria = quizNl.querySelector('svg')?.getAttribute('aria-label') || ''
+      expect(quizAria).toContain(tc.ariaPart)
+      expect(quizAria).not.toContain(tc.hidden)
+      qView.unmount()
+    }
+  })
 })

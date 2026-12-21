@@ -1522,7 +1522,7 @@ func grade4MixedOpProblem(op string, kp int) generator.Problem {
 		"needs_borrow": strconv.FormatBool(borrow),
 	}
 	return generator.Problem{
-		Question:    fmt.Sprintf("Subtract the mixed numbers \\(%d \\frac{%d}{%d} - %d \\frac{%d}{%d}\\). Write your answer as a mixed number, fraction or whole number.", w1, n1, den, w2, n2, den),
+		Question:    fmt.Sprintf("Subtract the mixed numbers \\(%d \\frac{%d}{%d} - %d \\frac{%d}{%d}\\). Write your answer as a mixed number, proper fraction or whole number.", w1, n1, den, w2, n2, den),
 		Answer:      answer,
 		Explanation: expl,
 		Facts:       facts,

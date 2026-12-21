@@ -228,15 +228,39 @@ describe('Grade 4 Pre-Pilot Stages 1-4 UI', () => {
     expect(propBar.querySelectorAll('line').length).toBe(9)
   })
 
-  it('draws decimal hundredths number line without leaking the answer before lock and hides bar values in aria-label', () => {
+  it('draws decimal tenths and hundredths number lines without leaking answers before lock and gives accessible bar grid intervals', () => {
+    const tenQ = 'A number line from 2 to 3 is split into 10 equal tenths. Which decimal sits at tick 3 past 2?'
+    expect(parseDecimalNumberLinePrompt(tenQ)).toEqual({
+      scale: 'tenths',
+      loLabel: '2',
+      hiLabel: '3',
+      steps: 3,
+      targetLabel: '2.3',
+    })
+    const { rerender } = render(
+      <Slice2PracticeVisual conceptId="arith.dec.intro" question={tenQ} locked={false} />
+    )
+    const tenNl = screen.getByTestId('slice2-decimal-number-line')
+    expect(tenNl.textContent).toContain('2')
+    expect(tenNl.textContent).toContain('3')
+    expect(tenNl.textContent).toContain('?')
+    expect(tenNl.textContent).not.toContain('2.3')
+    const tenSvg = tenNl.querySelector('svg')
+    expect(tenSvg?.getAttribute('aria-label') || '').toContain('at tick 3 past 2')
+    expect(tenSvg?.getAttribute('aria-label') || '').not.toContain('2.3')
+
+    rerender(<Slice2PracticeVisual conceptId="arith.dec.intro" question={tenQ} locked={true} />)
+    expect(screen.getByTestId('slice2-decimal-number-line').textContent).toContain('2.3')
+
     const decQ = 'A number line from 2.2 to 2.3 is split into 10 equal hundredths steps. Which decimal sits 8 steps past 2.2?'
     expect(parseDecimalNumberLinePrompt(decQ)).toEqual({
+      scale: 'hundredths',
       loLabel: '2.2',
       hiLabel: '2.3',
       steps: 8,
       targetLabel: '2.28',
     })
-    const { rerender } = render(
+    rerender(
       <Slice2PracticeVisual conceptId="arith.dec.intro" question={decQ} locked={false} />
     )
     const nl = screen.getByTestId('slice2-decimal-number-line')
@@ -252,9 +276,15 @@ describe('Grade 4 Pre-Pilot Stages 1-4 UI', () => {
 
     const barQ = 'Scaled bar graph (cans collected for the food drive, scale by 2): Room A: 6 | Room B: 13 | Room C: 8 | Room D: 14. How many more cans are in Room D than in Room A?'
     rerender(<Slice2PracticeVisual conceptId="stat.data.line_plot" question={barQ} locked={false} />)
-    const barSvg = screen.getByTestId('slice2-scaled-bar-graph').querySelector('svg')
-    expect(barSvg?.getAttribute('aria-label') || '').not.toContain('Room A 6')
-    expect(barSvg?.getAttribute('aria-label') || '').not.toContain('Room D 14')
+    const barLabel = screen.getByTestId('slice2-scaled-bar-graph').querySelector('svg')?.getAttribute('aria-label') || ''
+    expect(barLabel).toContain('scale by 2 per grid interval')
+    expect(barLabel).toContain('Room A reaches 3 grid intervals')
+    expect(barLabel).toContain('Room B reaches 6 and a half grid intervals')
+    expect(barLabel).toContain('Room C reaches 4 grid intervals')
+    expect(barLabel).toContain('Room D reaches 7 grid intervals')
+    expect(barLabel).not.toContain('Room A 6')
+    expect(barLabel).not.toContain('Room B 13')
+    expect(barLabel).not.toContain('Room D 14')
 
     rerender(<Slice2PracticeVisual conceptId="stat.data.line_plot" question={barQ} locked={true} />)
     const barSvgLocked = screen.getByTestId('slice2-scaled-bar-graph').querySelector('svg')

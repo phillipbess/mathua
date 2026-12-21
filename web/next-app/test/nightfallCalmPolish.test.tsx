@@ -709,6 +709,51 @@ describe('Nightfall calm polish: sound, study block, non-punitive feedback and c
     expect(cue.compareDocumentPosition(ansLabel) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
+  it('renders tenths (2.3) and hundredths (2.28) decimal number lines in LearnStepper without revealing answers before Check', async () => {
+    for (const tc of [
+      {
+        q: 'A number line from 2 to 3 is split into 10 equal tenths. Which decimal sits at tick 3 past 2?',
+        ans: '2.3',
+        ariaPart: 'at tick 3 past 2',
+      },
+      {
+        q: 'A number line from 2.2 to 2.3 is split into 10 equal hundredths steps. Which decimal sits 8 steps past 2.2?',
+        ans: '2.28',
+        ariaPart: '8 steps past 2.2',
+      },
+    ]) {
+      vi.mocked(api.getLessonPractice).mockReset()
+      vi.mocked(api.submitStudyAnswer).mockReset()
+      vi.mocked(api.getLessonPractice).mockResolvedValue({
+        questions: [{ question: tc.q, answer_hint: 'Enter a decimal.', answer_input_mode: 'decimal' }],
+      } as never)
+      vi.mocked(api.submitStudyAnswer).mockResolvedValueOnce({
+        correct: true,
+        expected_answer: tc.ans,
+        explanation: `Landing at ${tc.ans}.`,
+        feedback: 'Correct!',
+        xp: 1,
+        streak: 1,
+      } as never)
+
+      const view = render(<LearnStepper conceptId="arith.dec.intro" />)
+      fireEvent.click(await screen.findByRole('button', { name: 'Next →' }))
+      const nlBefore = await screen.findByTestId('slice2-decimal-number-line')
+      expect(nlBefore.textContent).not.toContain(tc.ans)
+      const ariaBefore = nlBefore.querySelector('svg')?.getAttribute('aria-label') || ''
+      expect(ariaBefore).toContain(tc.ariaPart)
+      expect(ariaBefore).not.toContain(tc.ans)
+
+      const field = await findAnswerField()
+      typeAnswer(field, tc.ans)
+      fireEvent.click(screen.getByRole('button', { name: 'Check' }))
+      await waitFor(() => {
+        expect(screen.getByTestId('slice2-decimal-number-line').textContent).toContain(tc.ans)
+      })
+      view.unmount()
+    }
+  })
+
   it('keeps LanternCheck silent, removes X in QuizHost and avoids leaking answers on dontKnow', async () => {
     const { createOscillator } = installMockAudioContext()
 

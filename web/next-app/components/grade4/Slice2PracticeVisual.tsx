@@ -49,6 +49,7 @@ function formatTickNum(n: number, den: number): string {
 }
 
 export interface ParsedDecimalNumberLine {
+  scale: 'tenths' | 'hundredths'
   loLabel: string
   hiLabel: string
   steps: number
@@ -56,6 +57,31 @@ export interface ParsedDecimalNumberLine {
 }
 
 export function parseDecimalNumberLinePrompt(question: string): ParsedDecimalNumberLine | null {
+  const mTen = question.match(
+    /A number line from (\d+) to (\d+) is split into 10 equal tenths\.\s*Which decimal sits at tick (\d+) past (\d+)\?/i,
+  )
+  if (mTen) {
+    const loW = Number(mTen[1])
+    const hiW = Number(mTen[2])
+    const steps = Number(mTen[3])
+    const pastW = Number(mTen[4])
+    if (
+      !Number.isFinite(steps) ||
+      steps < 1 ||
+      steps > 9 ||
+      pastW !== loW ||
+      hiW !== loW + 1
+    ) {
+      return null
+    }
+    return {
+      scale: 'tenths',
+      loLabel: `${loW}`,
+      hiLabel: `${hiW}`,
+      steps,
+      targetLabel: `${loW}.${steps}`,
+    }
+  }
   const m = question.match(
     /A number line from (\d+)\.(\d) to (\d+)\.(\d) is split into 10 equal hundredths steps\.\s*Which decimal sits (\d+) steps? past (\d+)\.(\d)\?/i,
   )
@@ -78,6 +104,7 @@ export function parseDecimalNumberLinePrompt(question: string): ParsedDecimalNum
     return null
   }
   return {
+    scale: 'hundredths',
     loLabel: `${loW}.${loT}`,
     hiLabel: `${hiW}.${hiT}`,
     steps,
@@ -1054,13 +1081,17 @@ function DecimalNumberLineVisual({ parsed, locked }: { parsed: ParsedDecimalNumb
   const span = RIGHT - LEFT
   const xAt = (k: number) => LEFT + (k / 10) * span
   const targetX = xAt(parsed.steps)
+  const scaleDesc = parsed.scale === 'tenths' ? '10 equal tenths' : '10 equal hundredths steps'
+  const posDesc = parsed.scale === 'tenths'
+    ? `at tick ${parsed.steps} past ${parsed.loLabel}`
+    : `at ${parsed.steps} ${parsed.steps === 1 ? 'step' : 'steps'} past ${parsed.loLabel}`
 
   return (
     <div className="mt-3 rounded-lg border border-[#314870] bg-[#101b35] p-3" data-testid="slice2-decimal-number-line">
       <p className="font-mono text-[11px] uppercase tracking-wider text-[#9bb6de]">
         {locked
-          ? `Decimal number line (${parsed.loLabel} to ${parsed.hiLabel}, 10 hundredths steps)`
-          : `Number line from ${parsed.loLabel} to ${parsed.hiLabel} (10 equal hundredths steps)`}
+          ? `Decimal number line (${parsed.loLabel} to ${parsed.hiLabel}, ${scaleDesc})`
+          : `Number line from ${parsed.loLabel} to ${parsed.hiLabel} (${scaleDesc})`}
       </p>
       <div className="mt-2 flex justify-center">
         <svg
@@ -1068,8 +1099,8 @@ function DecimalNumberLineVisual({ parsed, locked }: { parsed: ParsedDecimalNumb
           className="block h-auto w-full max-w-[340px]"
           role="img"
           aria-label={locked
-            ? `Number line from ${parsed.loLabel} to ${parsed.hiLabel} split into 10 equal hundredths steps showing ${parsed.targetLabel} at ${parsed.steps} ${parsed.steps === 1 ? 'step' : 'steps'} past ${parsed.loLabel}`
-            : `Number line from ${parsed.loLabel} to ${parsed.hiLabel} split into 10 equal hundredths steps with an unlabeled point marked ${parsed.steps} ${parsed.steps === 1 ? 'step' : 'steps'} past ${parsed.loLabel}`}
+            ? `Number line from ${parsed.loLabel} to ${parsed.hiLabel} split into ${scaleDesc} showing ${parsed.targetLabel} ${posDesc}`
+            : `Number line from ${parsed.loLabel} to ${parsed.hiLabel} split into ${scaleDesc} with an unlabeled point marked ${posDesc}`}
         >
           <rect x={0} y={0} width={W} height={H} rx={8} fill="#0b1328" />
           <line x1={LEFT} y1={LINE_Y} x2={RIGHT} y2={LINE_Y} stroke="#8fb3e8" strokeWidth="2.5" strokeLinecap="round" />
@@ -1138,6 +1169,32 @@ function DecimalNumberLineVisual({ parsed, locked }: { parsed: ParsedDecimalNumb
   )
 }
 
+function gcdInt(a: number, b: number): number {
+  let x = Math.abs(a)
+  let y = Math.abs(b)
+  while (y !== 0) {
+    const t = x % y
+    x = y
+    y = t
+  }
+  return x || 1
+}
+
+function describeBarIntervals(value: number, step: number): string {
+  const whole = Math.floor(value / step)
+  const rem = value % step
+  if (rem === 0) {
+    return `${whole} ${whole === 1 ? 'grid interval' : 'grid intervals'}`
+  }
+  if (rem * 2 === step) {
+    return whole === 0 ? 'half a grid interval' : `${whole} and a half grid intervals`
+  }
+  const g = gcdInt(rem, step)
+  const rn = rem / g
+  const rd = step / g
+  return whole === 0 ? `${rn}/${rd} of a grid interval` : `${whole} and ${rn}/${rd} grid intervals`
+}
+
 function ScaledBarGraphVisual({ parsed, locked }: { parsed: ParsedScaledBarGraph; locked: boolean }) {
   const maxVal = Math.max(...parsed.bars.map(b => b.value), parsed.step * 2)
   const topTick = Math.ceil(maxVal / parsed.step) * parsed.step
@@ -1168,7 +1225,7 @@ function ScaledBarGraphVisual({ parsed, locked }: { parsed: ParsedScaledBarGraph
           role="img"
           aria-label={locked
             ? `Scaled bar graph of ${parsed.title} with scale by ${parsed.step}: ${parsed.bars.map(b => `${b.label} ${b.value}`).join(', ')}`
-            : `Scaled bar graph of ${parsed.title} with scale by ${parsed.step} showing bars for ${parsed.bars.map(b => b.label).join(', ')}`}
+            : `Scaled bar graph of ${parsed.title} with scale by ${parsed.step} per grid interval: ${parsed.bars.map(b => `${b.label} reaches ${describeBarIntervals(b.value, parsed.step)}`).join(', ')}`}
         >
           <rect x={0} y={0} width={width} height={height} rx={8} fill="#0b1328" />
           {gridTicks.map(v => {
