@@ -703,6 +703,7 @@ describe('LearnStepper grading recovery', () => {
   it('shows a failed submission beside the current question after a miss and clears it on retry', async () => {
     render(<LearnStepper conceptId={CID} />)
     fireEvent.click(await screen.findByRole('button', { name: 'Next →' }))
+    await findMathField()
     await answerCurrent('6')
     await screen.findByText('4 + 1 = ?', {}, { timeout: 4000 })
     vi.mocked(submitStudyAnswer).mockRejectedValueOnce(new TypeError('Failed to fetch'))

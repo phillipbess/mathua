@@ -1647,7 +1647,7 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 					"Track the leftover single ones instead of adding full numbers",
 					"See why odd plus odd pairs up the two single leftovers into an even sum",
 				},
-				WorkedExample: "When you add two odd numbers like **$5 + 7$**, why does the sum turn **even** ($12$)?\n\nLook at the bottom of the diagram: $5$ has **$1$** leftover lantern and $7$ has **$1$** leftover lantern. Put them together and those two singles become **$1$ new pair**, leaving **$0$** left over!\n- **Even + Even = Even** ($0 + 0$ leftovers).\n- **Odd + Odd = Even** ($1 + 1 = 1$ new pair).\n- **Even + Odd = Odd** ($0 + 1 = 1$ leftover still alone).",
+				WorkedExample: "When you add two odd numbers like **$5 + 7$**, why does the sum turn **even** ($12$)?\n\nLook at the bottom of the diagram: $5$ has **$1$** leftover lantern and $7$ has **$1$** leftover lantern. Put them together and those two singles become **$1$ new pair**, leaving **$0$** left over!\n- **Even + Even = Even** ($0 + 0$ leftovers).\n- **Odd + Odd = Even** ($1 + 1 = 2$ leftovers, which make $1$ new pair).\n- **Even + Odd = Odd** ($0 + 1 = 1$ leftover still alone).",
 				Assets:        []lessons.Asset{},
 			},
 			{
