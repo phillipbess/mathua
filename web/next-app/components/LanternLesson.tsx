@@ -164,28 +164,40 @@ function completionCopy(step: CompletionStep, result?: string): CompletionCopy {
 function noticeFor(step: LanternPage['step'], trimmed: string, result: { correct?: boolean, lantern: LanternPage }, missCount = 1): string {
   if (result.correct !== false || result.lantern.step !== step) return ''
   if (step === 'wall23') {
+    if (missCount >= 2) {
+      if (trimmed === '18') return '18 is only the 6 rows of 3 amber diamonds. Now find the 6 rows of 20 blue circles (120) and add 120 + 18.'
+      if (trimmed === '120') return '120 is only the 6 rows of 20 blue circles. Now find the 6 rows of 3 amber diamonds (18) and add 120 + 18.'
+      return 'Try two small steps: 6 rows of 20 blue circles make 120, and 6 rows of 3 amber diamonds make 18. Now add 120 and 18.'
+    }
     if (trimmed === '18') return '18 counts only the amber diamonds. Count both the blue circles and the amber diamonds for the whole wall.'
     if (trimmed === '120') return '120 counts only the blue circles. Include the amber diamonds too for the whole wall.'
-    if (missCount >= 2) return 'Try two small steps: 6 rows of 20 blue circles make 120, and 6 rows of 3 amber diamonds make 18. Now add 120 and 18.'
     return 'Not quite. Find the blue circles across all 6 rows and the amber diamonds across all 6 rows, then add both parts.'
   }
   if (step === 'wall23-meaning') {
     return 'Count down one amber column: there are 6 amber diamonds stacked from top to bottom, so 3 cannot be all the amber lights on the whole wall.'
   }
   if (step === 'wall23-amber') {
+    if (missCount >= 2) {
+      if (trimmed === '138') return '138 includes the 120 blue circles too. Leave out the blue circles and count just the 6 rows of 3 amber diamonds: 3, 6, 9, 12, 15 and one more 3.'
+      if (trimmed === '3') return '3 is just one row of amber diamonds. Count all 6 rows of 3 step by step: 3, 6, 9, 12, 15 and one more 3.'
+      return 'Count 6 equal groups of 3 step by step: 3, 6, 9, 12, 15 and one more group of 3.'
+    }
     if (trimmed === '138') return '138 is the whole wall. Here count only the amber diamonds in all 6 rows.'
     if (trimmed === '3') return '3 is the amber diamonds in one row. Count all 6 rows of 3 amber diamonds.'
-    if (missCount >= 2) return 'Count 6 equal groups of 3 step by step: 3, 6, 9, 12, 15 and one more group of 3.'
     return 'Count only the amber diamonds. There are 6 rows with 3 amber diamonds in each row.'
   }
   if (step === 'wall23-total') {
+    if (missCount >= 2) {
+      if (trimmed === '18') return '18 is only the amber diamonds. Start at 120 blue lights, add 10 to get 130, then add 8 more.'
+      if (trimmed === '123') return '123 adds only 3 instead of 18. Break 18 into 10 and 8: add 120 + 10 = 130 first, then add 8 more.'
+      return 'Break 18 into 10 and 8: add 120 + 10 = 130 first, then add 8 more.'
+    }
     if (trimmed === '18') return '18 is just the amber lights. Add the 120 blue lights and the 18 amber lights together.'
     if (trimmed === '123') return 'Remember the 3 amber columns hold 18 lights, not 3. Add 120 blue lights and 18 amber lights.'
-    if (missCount >= 2) return 'Break 18 into 10 and 8: add 120 + 10 = 130 first, then add 8 more.'
     return 'Add both groups together: 120 blue lights plus 18 amber lights.'
   }
   if (step === 'amber') {
-    if (missCount >= 2) return 'Count 6 equal groups of 4 step by step: 4, 8, 12, 16, 20 and one more 4 (or double 12 + 12).'
+    if (missCount >= 2) return 'Count 6 equal groups of 4 step by step: 4, 8, 12, 16, 20 and one more 4. Three rows make 12. Six rows make 12 + 12.'
     return 'Count just the diamonds. Each of the 6 rows has 4.'
   }
   if (step === 'total') {
@@ -218,11 +230,20 @@ function noticeFor(step: LanternPage['step'], trimmed: string, result: { correct
 
 function warmupProgressLabel(step: LanternPage['step']): string {
   switch (step) {
-    case 'fact3': return 'Question 1 of 4'
-    case 'fact4': return 'Question 2 of 4'
-    case 'fact6': return 'Question 3 of 4'
-    case 'tens': return 'Question 4 of 4'
-    default: return ''
+    case 'groups':
+    case 'fact2':
+    case 'fact3':
+    case 'fact4':
+    case 'fact6':
+    case 'tens':
+      return 'Warm-up check'
+    case 'pair4':
+    case 'pair3':
+    case 'check4':
+    case 'check3':
+      return 'Extra warm-up practice'
+    default:
+      return step.startsWith('retry-') ? 'Extra warm-up practice' : ''
   }
 }
 

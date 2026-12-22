@@ -231,7 +231,7 @@ describe('Living Night Sky, evolving Observatory, Home acknowledgment and choice
     expect(angleButtons[2]).toHaveAttribute('data-choice-state', 'correct')
   })
 
-  it('distinguishes missed placement, passed placement and practiced charted stars gently', async () => {
+  it('distinguishes missed placement, direct clear, inferred placement and practiced charted stars honestly', async () => {
     const skyWithReasons: api.Grade4SkyResponse = {
       ...sampleSky,
       stars: [
@@ -256,6 +256,16 @@ describe('Living Night Sky, evolving Observatory, Home acknowledgment and choice
           unlocked: true,
         },
         {
+          concept_id: 'arith.add.carry',
+          title: 'Addition with carrying',
+          strand: 'Addition and subtraction',
+          constellation_id: 'bridge',
+          is_core: true,
+          tier: 'charted',
+          charted_reason: 'placed_inferred',
+          unlocked: true,
+        },
+        {
           concept_id: 'arith.sub.borrow',
           title: 'Subtraction with regrouping',
           strand: 'Addition and subtraction',
@@ -272,11 +282,19 @@ describe('Living Night Sky, evolving Observatory, Home acknowledgment and choice
     render(<NightSkyMap />)
     const detail = await screen.findByTestId('star-detail-card')
     expect(detail).toHaveTextContent('Subtracting across zeros')
-    expect(detail).toHaveTextContent('Charted · Ready to learn')
-    expect(detail).toHaveTextContent('queued for learning')
+    expect(detail).toHaveTextContent('Charted · Ready to practice')
+    expect(detail).toHaveTextContent('Missed in your starting check.')
+    expect(detail).not.toHaveTextContent(/queued for learning/i)
 
     fireEvent.click(screen.getByRole('button', { name: 'Rounding to the nearest thousand' }))
     expect(screen.getByTestId('star-detail-card')).toHaveTextContent('Charted · Seen in starting check')
+    expect(screen.getByTestId('star-detail-card')).toHaveTextContent('Answered correctly in your starting check.')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Addition with carrying' }))
+    const inferredDetail = screen.getByTestId('star-detail-card')
+    expect(inferredDetail).toHaveTextContent('Charted · Estimated from check')
+    expect(inferredDetail).toHaveTextContent('Estimated from your starting check without a direct question on this topic yet.')
+    expect(inferredDetail).not.toHaveTextContent(/Answered/i)
 
     fireEvent.click(screen.getByRole('button', { name: 'Subtraction with regrouping' }))
     expect(screen.getByTestId('star-detail-card')).toHaveTextContent('Charted · Practiced')

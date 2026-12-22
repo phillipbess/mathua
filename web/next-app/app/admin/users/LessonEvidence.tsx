@@ -813,7 +813,7 @@ export default function LessonEvidence({ student, parentToken }: { student: stri
                       }
                       if ((weekly.guided_items ?? 0) > 0) {
                         const g = weekly.guided_items ?? 0
-                        bits.push(`${g} guided Two-digit multiplication ${g === 1 ? 'wall' : 'walls'} (overall)`)
+                        bits.push(`${g} Two-digit multiplication practice ${g === 1 ? 'wall' : 'walls'} (overall)`)
                       }
                       return bits.length > 0 ? `${bits.join(' · ')}.` : 'No course activity in the last 7 days.'
                     })()}
@@ -840,7 +840,7 @@ export default function LessonEvidence({ student, parentToken }: { student: stri
                     : 'No independent checks in Two-digit multiplication during this period.'}</p>
                   {!(courseWeekly && hasOtherTopicActivity) && (weekly.guided_items ?? 0) > 0 && (
                     <p data-report-text="">
-                      {weekly.guided_items} guided Two-digit multiplication {weekly.guided_items === 1 ? 'wall' : 'walls'} completed (overall).
+                      {weekly.guided_items} Two-digit multiplication practice {weekly.guided_items === 1 ? 'wall' : 'walls'} completed (overall).
                     </p>
                   )}
                   {(weekly.independent > 0 || weeklyPracticeOnly) && <p data-report-text="">

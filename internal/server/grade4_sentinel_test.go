@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/chuma-beep/mathua/internal/mastery"
 	"github.com/chuma-beep/mathua/internal/storage"
 )
 
@@ -43,5 +44,115 @@ func TestGrade4SentinelGuidedPracticeNeverEarnsIndependentCredit(t *testing.T) {
 	evInd := grade4EvaluateTopicAttempts("arith.sub.zeros", indepRetained)
 	if evInd.Status != "retained" || evInd.Independent != 2 {
 		t.Fatalf("spaced fresh independent checks must earn retained: got %+v", evInd)
+	}
+}
+
+// TestGrade4SentinelWall23CountedOnce verifies CAR-01: completing wall23 once
+// persists both Wall23Done and Items["wall23"] on the bookmark, and weekly
+// reporting counts it as 1 practice wall (never 2) before and after reload,
+// as well as for either legacy representation alone.
+func TestGrade4SentinelWall23CountedOnce(t *testing.T) {
+	s, mux, token, id := productFixture(t, "1")
+	seedLanternFacts(t, s, id)
+	seedTens(t, s, id, "120")
+
+	code, page, _ := openLanternMode(t, mux, token, "wall")
+	if code != 200 || page.Step != "wall23" {
+		t.Fatalf("open wall code=%d step=%q", code, page.Step)
+	}
+	resp := quizPost(t, mux, "/api/study/lantern", `{"step":"wall23","answer":"138"}`, token)
+	if resp["correct"] != true {
+		t.Fatalf("wall23 138 expected correct, got %v", resp)
+	}
+	bm, found := readLanternBookmark(t, s, id)
+	if !found || bm.Step != "wall23-done" || !bm.Wall23Done || !bm.Items["wall23"].Done {
+		t.Fatalf("unexpected bookmark after single wall23 solve: found=%v bm=%+v", found, bm)
+	}
+
+	now := time.Now().UTC()
+	weekly, _, err := s.lanternWeeklyWithRec(id, nil, nil, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if weekly.GuidedItems != 1 {
+		t.Fatalf("single wall23 solve reported GuidedItems=%d, want 1", weekly.GuidedItems)
+	}
+
+	// Reloading must still report exactly 1 practice wall.
+	if code2, page2, _ := openLanternMode(t, mux, token, "wall"); code2 != 200 || page2.Step != "wall23-done" {
+		t.Fatalf("reload wall code=%d step=%q", code2, page2.Step)
+	}
+	weeklyAfterReload, _, err := s.lanternWeeklyWithRec(id, nil, nil, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if weeklyAfterReload.GuidedItems != 1 {
+		t.Fatalf("after reload GuidedItems=%d, want 1", weeklyAfterReload.GuidedItems)
+	}
+
+	// Either representation alone also reports 1.
+	for _, tc := range []struct {
+		name string
+		raw  string
+	}{
+		{"legacy_wall23_done_only", `{"step":"wall23-done","wall23_done":true}`},
+		{"items_wall23_only", `{"step":"wall23-done","items":{"wall23":{"done":true}}}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if err := s.repo.UpsertServerSession(lanternBookmark, id, tc.raw, ""); err != nil {
+				t.Fatal(err)
+			}
+			w, _, err := s.lanternWeeklyWithRec(id, nil, nil, now)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if w.GuidedItems != 1 {
+				t.Fatalf("%s GuidedItems=%d, want 1", tc.name, w.GuidedItems)
+			}
+		})
+	}
+}
+
+// TestGrade4SentinelSkyChartedDistinguishesInferredFromDirect verifies CAR-02:
+// an inferred zero-attempt placement-seeded PRACTICING skill must never claim
+// placed_clear ("Answered correctly in your starting check"); it must report
+// placed_inferred while preserving star tiers and contrasting direct clear,
+// missed and practiced topics.
+func TestGrade4SentinelSkyChartedDistinguishesInferredFromDirect(t *testing.T) {
+	h, _ := durableFixture(t, true)
+	dag := h.app.eng.GetDAG()
+	now := time.Date(2026, 12, 22, 15, 0, 0, 0, time.Local)
+	d1 := now.Add(-time.Hour)
+
+	history := []storage.AttemptEntry{
+		{ConceptID: "arith.round.thousands", Question: "Round 4,300", Correct: true, Source: "diagnostic", Timestamp: d1},
+		{ConceptID: "arith.sub.zeros", Question: "4000 - 125 = ?", Correct: false, Source: "diagnostic", Timestamp: d1},
+		{ConceptID: "arith.sub.borrow", Question: "42 - 17 = ?", Correct: true, Source: "practice", Timestamp: d1},
+	}
+	progress := map[string]*storage.ConceptProgress{
+		"arith.add.carry": {
+			ConceptID:       "arith.add.carry",
+			Status:          string(mastery.StatusPracticing),
+			Attempts:        0,
+			PlacementSeeded: true,
+		},
+	}
+
+	sky := projectGrade4Sky(dag, history, nil, progress, now)
+	byID := make(map[string]grade4SkyStar, len(sky.Stars))
+	for _, st := range sky.Stars {
+		byID[st.ConceptID] = st
+	}
+	if byID["arith.add.carry"].Tier != "charted" || byID["arith.add.carry"].ChartedReason != "placed_inferred" {
+		t.Fatalf("inferred zero-attempt PRACTICING star = %+v, want charted/placed_inferred", byID["arith.add.carry"])
+	}
+	if byID["arith.round.thousands"].Tier != "charted" || byID["arith.round.thousands"].ChartedReason != "placed_clear" {
+		t.Fatalf("directly cleared star = %+v, want charted/placed_clear", byID["arith.round.thousands"])
+	}
+	if byID["arith.sub.zeros"].Tier != "charted" || byID["arith.sub.zeros"].ChartedReason != "placed_missed" {
+		t.Fatalf("directly missed star = %+v, want charted/placed_missed", byID["arith.sub.zeros"])
+	}
+	if byID["arith.sub.borrow"].Tier != "charted" || byID["arith.sub.borrow"].ChartedReason != "practiced" {
+		t.Fatalf("practiced star = %+v, want charted/practiced", byID["arith.sub.borrow"])
 	}
 }

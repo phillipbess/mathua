@@ -256,11 +256,11 @@ func grade4SkyChartedReason(rows []storage.AttemptEntry, hasLanternExposure bool
 		return "placed_clear"
 	}
 	if prog != nil {
-		if prog.PlacementSeeded {
-			return "placed_clear"
-		}
 		if prog.Attempts > 0 {
 			return "practiced"
+		}
+		if prog.PlacementSeeded {
+			return "placed_inferred"
 		}
 	}
 	return ""

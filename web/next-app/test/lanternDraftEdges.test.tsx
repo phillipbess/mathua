@@ -161,34 +161,67 @@ it('checks the product in a fresh context after a model for six by six', async (
   expect(screen.getByRole('textbox', { name: 'Total lights' })).toHaveValue('')
 })
 
-it('shows warm-up progress, confirms previous right answer, escalates second-miss coaching and persists Try a new wall across reload', async () => {
+it('uses adaptive warm-up labels, escalates repeated specific wrong answers and persists Try a new wall across reload', async () => {
   const mock = vi.mocked(checkLantern)
   mock
-    .mockResolvedValueOnce({ correct: true, lantern: { step: 'fact4', rows: 6, width: 4 } })
+    .mockResolvedValueOnce({ correct: true, lantern: { step: 'tens', rows: 6, width: 20 } })
     .mockResolvedValueOnce({ correct: false, lantern: { step: 'wall23-amber', rows: 6, width: 23 } })
     .mockResolvedValueOnce({ correct: false, lantern: { step: 'wall23-amber', rows: 6, width: 23 } })
+    .mockResolvedValueOnce({ correct: false, lantern: { step: 'wall23', rows: 6, width: 23 } })
+    .mockResolvedValueOnce({ correct: false, lantern: { step: 'wall23', rows: 6, width: 23 } })
+    .mockResolvedValueOnce({ correct: false, lantern: { step: 'amber', wall23_done: true } })
+    .mockResolvedValueOnce({ correct: false, lantern: { step: 'amber', wall23_done: true } })
 
-  // 1. Warm-up step 1 -> step 2 confirms previous answer and advances Question X of 4.
+  // 1. Adaptive warm-up uses neutral label (never hardcoded "of 4") and confirms previous right answer.
   const first = render(<LanternLesson initial={{ step: 'fact3', rows: 6, width: 3 }} />)
-  expect(screen.getByTestId('lantern-warmup-progress')).toHaveTextContent('Question 1 of 4')
+  expect(screen.getByTestId('lantern-warmup-progress')).toHaveTextContent('Warm-up check')
+  expect(screen.queryByText(/of 4/i)).toBeNull()
   fireEvent.change(screen.getByRole('textbox', { name: 'Lights' }), { target: { value: '18' } })
   fireEvent.click(screen.getByRole('button', { name: 'Check answer' }))
   expect(await screen.findByTestId('lantern-warmup-confirmed')).toHaveTextContent('Previous answer correct.')
-  expect(screen.getByTestId('lantern-warmup-progress')).toHaveTextContent('Question 2 of 4')
+  expect(screen.getByTestId('lantern-warmup-progress')).toHaveTextContent('Warm-up check')
+  expect(screen.queryByText(/4 of 4/i)).toBeNull()
   first.unmount()
 
-  // 2. Second consecutive miss escalates to a concrete step-by-step hint.
+  const extra = render(<LanternLesson initial={{ step: 'check4' }} />)
+  expect(screen.getByTestId('lantern-warmup-progress')).toHaveTextContent('Extra warm-up practice')
+  extra.unmount()
+
+  // 2. Answering "3" twice on wall23-amber gives one-row cue first, then escalates to step-by-step counting.
   const second = render(<LanternLesson initial={{ step: 'wall23-amber', rows: 6, width: 23 }} />)
   const input = screen.getByRole('textbox', { name: 'Amber lights' })
-  fireEvent.change(input, { target: { value: '7' } })
+  fireEvent.change(input, { target: { value: '3' } })
   fireEvent.click(screen.getByRole('button', { name: 'Check answer' }))
-  expect(await screen.findByText(/6 rows with 3 amber diamonds in each row/i)).toBeInTheDocument()
-  fireEvent.change(input, { target: { value: '8' } })
+  expect(await screen.findByText('3 is the amber diamonds in one row. Count all 6 rows of 3 amber diamonds.')).toBeInTheDocument()
+  fireEvent.change(input, { target: { value: '3' } })
   fireEvent.click(screen.getByRole('button', { name: 'Check answer' }))
-  expect(await screen.findByText(/3, 6, 9, 12, 15 and one more group of 3/i)).toBeInTheDocument()
+  expect(await screen.findByText(/3, 6, 9, 12, 15 and one more 3/i)).toBeInTheDocument()
   second.unmount()
 
-  // 3. Clicking "Try a new wall" persists across reload before typing, and "Replay example" clears it.
+  // 3. Answering "18" twice on wall23 escalates on the second miss to 120 + 18.
+  const wallMiss = render(<LanternLesson initial={{ step: 'wall23', rows: 6, width: 23 }} />)
+  const wallInput = screen.getByRole('textbox', { name: 'Total lights' })
+  fireEvent.change(wallInput, { target: { value: '18' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Check answer' }))
+  expect(await screen.findByText(/18 counts only the amber diamonds/i)).toBeInTheDocument()
+  fireEvent.change(wallInput, { target: { value: '18' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Check answer' }))
+  expect(await screen.findByText(/add 120 \+ 18/i)).toBeInTheDocument()
+  wallMiss.unmount()
+
+  // 4. Amber second-miss uses clear "Three rows make 12. Six rows make 12 + 12." wording.
+  const amberMiss = render(<LanternLesson initial={{ step: 'amber', wall23_done: true }} />)
+  const amberInput = screen.getByRole('textbox', { name: 'Amber lights' })
+  fireEvent.change(amberInput, { target: { value: '10' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Check answer' }))
+  expect(await screen.findByText('Count just the diamonds. Each of the 6 rows has 4.')).toBeInTheDocument()
+  fireEvent.change(amberInput, { target: { value: '10' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Check answer' }))
+  expect(await screen.findByText(/Three rows make 12\. Six rows make 12 \+ 12\./)).toBeInTheDocument()
+  expect(screen.queryByText(/double 12 \+ 12/i)).toBeNull()
+  amberMiss.unmount()
+
+  // 5. Clicking "Try a new wall" persists across reload before typing, and "Replay example" clears it.
   localStorage.setItem('mathua_guest_id', 'guest-lantern-demo')
   localStorage.removeItem('mathua:lantern:demo:guest-lantern-demo')
   const third = render(<LanternLesson initial={{ step: 'amber' }} />)

@@ -321,12 +321,13 @@ func (s *Server) lanternWeeklyWithRec(id string, h []storage.AttemptEntry, seen 
 	var latest int64
 	var latestKey string
 	guidedCount := 0
-	if page.Wall23Done {
-		guidedCount++
-	}
+	wall23Counted := false
 	for key, item := range page.Items {
 		if !item.Done {
 			continue
+		}
+		if key == "wall23" {
+			wall23Counted = true
 		}
 		guidedCount++
 		if item.Method != "" && item.MethodAt >= now.Add(-7*24*time.Hour).UnixNano() && item.MethodAt <= now.UnixNano() {
@@ -337,6 +338,9 @@ func (s *Server) lanternWeeklyWithRec(id string, h []storage.AttemptEntry, seen 
 				latestKey = key
 			}
 		}
+	}
+	if page.Wall23Done && !wall23Counted {
+		guidedCount++
 	}
 	out.GuidedItems = guidedCount
 	_, _, active, err := s.repo.GetServerSession(storage.QuizBookmark, id)

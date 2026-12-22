@@ -678,9 +678,9 @@ describe('local learning report', () => {
     }
 
     await open(payload)
-    // Guided walls counted once in Course activity.
-    expect(screen.getByTestId('course-weekly-movement')).toHaveTextContent('2 guided Two-digit multiplication walls (overall)')
-    expect(screen.getAllByText(/2 guided Two-digit multiplication walls \(overall\)/i)).toHaveLength(1)
+    // Practice walls counted once in Course activity with accurate label for unassisted or guided practice.
+    expect(screen.getByTestId('course-weekly-movement')).toHaveTextContent('2 Two-digit multiplication practice walls (overall)')
+    expect(screen.getAllByText(/2 Two-digit multiplication practice walls \(overall\)/i)).toHaveLength(1)
 
     // Expand supporting work: shared practice method is its own block tied to 6 × 26, never inside the muffin quiz.
     fireEvent.click(screen.getByRole('button', { name: 'Show supporting work' }))
@@ -689,13 +689,43 @@ describe('local learning report', () => {
     expect(methodBlock).toHaveTextContent('6 x 20 = 120 and 6 x 6 = 36')
     expect(methodBlock).toHaveTextContent('omitted from downloaded and printed copies for privacy')
 
-    // Downloaded HTML includes guided wall count once and omits Shared method per privacy rule.
+    // Downloaded HTML includes practice wall count once and omits Shared method per privacy rule.
     fetchReport.mockResolvedValueOnce(Response.json(payload))
     fireEvent.click(screen.getByRole('button', { name: 'Download report' }))
     await waitFor(() => expect(click).toHaveBeenCalledTimes(1))
     const html = await readBlob(createObjectURL.mock.calls[0][0])
-    expect(html.match(/2 guided Two-digit multiplication walls \(overall\)/g)?.length).toBe(1)
+    expect(html.match(/2 Two-digit multiplication practice walls \(overall\)/g)?.length).toBe(1)
     expect(html).not.toContain('Shared method')
     expect(html).not.toContain('6 x 20 = 120 and 6 x 6 = 36')
+  })
+
+  it('reports a single unassisted Lantern practice wall accurately once on screen and in downloaded HTML', async () => {
+    const { click, createObjectURL } = mockSave()
+    const payload = {
+      ...owner,
+      weekly: {
+        ...recent,
+        independent: 0,
+        correct: 0,
+        helped: 0,
+        corrections: 0,
+        guided_items: 1,
+        example: undefined,
+        retention: { checks: 0, in_window: 0, state: 'waiting' as const, summary: 'No delayed check yet.' },
+        next: 'Continue with Two-digit multiplication.',
+      },
+      course_weekly: undefined,
+      topics: [],
+    }
+
+    await open(payload)
+    expect(screen.getAllByText(/1 Two-digit multiplication practice wall completed \(overall\)\./i)).toHaveLength(1)
+    expect(screen.queryByText(/guided Two-digit multiplication/i)).toBeNull()
+
+    fetchReport.mockResolvedValueOnce(Response.json(payload))
+    fireEvent.click(screen.getByRole('button', { name: 'Download report' }))
+    await waitFor(() => expect(click).toHaveBeenCalledTimes(1))
+    const html = await readBlob(createObjectURL.mock.calls[0][0])
+    expect(html.match(/1 Two-digit multiplication practice wall completed \(overall\)\./g)?.length).toBe(1)
   })
 })
