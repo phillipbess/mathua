@@ -3,6 +3,7 @@ package server
 import (
 	"encoding/json"
 	"fmt"
+	"math/big"
 	"net/http"
 	"net/url"
 	"os"
@@ -4468,8 +4469,64 @@ func vc2x2SolveLinePlot(q string) (string, bool) {
 	return "", false
 }
 
+func vc2x2ParseExactRat(raw string) (*big.Rat, bool) {
+	s := strings.TrimSpace(raw)
+	if s == "" || strings.ContainsAny(s, ".eE") {
+		return nil, false
+	}
+	fields := strings.Fields(s)
+	if len(fields) == 2 {
+		if strings.Contains(fields[0], "/") || strings.Count(fields[1], "/") != 1 {
+			return nil, false
+		}
+		whole, ok := new(big.Int).SetString(fields[0], 10)
+		if !ok {
+			return nil, false
+		}
+		frac, ok := new(big.Rat).SetString(fields[1])
+		if !ok || frac.Sign() <= 0 || frac.Num().Cmp(frac.Denom()) >= 0 {
+			return nil, false
+		}
+		out := new(big.Rat).SetInt(whole)
+		if strings.HasPrefix(fields[0], "-") {
+			return out.Sub(out, frac), true
+		}
+		return out.Add(out, frac), true
+	}
+	if len(fields) == 1 {
+		if strings.Count(fields[0], "/") > 1 {
+			return nil, false
+		}
+		r, ok := new(big.Rat).SetString(fields[0])
+		return r, ok
+	}
+	return nil, false
+}
+
+func vc2x2ExactRationalEqual(a, b string) bool {
+	ra, okA := vc2x2ParseExactRat(a)
+	rb, okB := vc2x2ParseExactRat(b)
+	return okA && okB && ra.Cmp(rb) == 0
+}
+
 func TestGrade4VCPureSolveSlice2Exhaustive(t *testing.T) {
 	t.Setenv("MATHUA_GRADE4", "1")
+	if !vc2x2ExactRationalEqual("3 1/2", "3 2/4") || !vc2x2ExactRationalEqual("3 1/4", "3 2/8") {
+		t.Fatal("exact rational helper failed positive equivalent-fraction control")
+	}
+	for _, neg := range [][2]string{
+		{"3 1/2", "3 3/4"},
+		{"3 1/4", "3 1/8"},
+		{"1/0", "1/0"},
+		{"3 2", "5"},
+		{"1.5", "1 2/4"},
+		{"4 3/2", "5 2/4"},
+		{"-0 1/2", "1/2"},
+	} {
+		if vc2x2ExactRationalEqual(neg[0], neg[1]) {
+			t.Fatalf("exact rational helper failed negative control (%q vs %q)", neg[0], neg[1])
+		}
+	}
 	reg := generator.NewRegistry()
 	arithmetic.Register(reg)
 	prealgebra.Register(reg)
@@ -4486,7 +4543,12 @@ func TestGrade4VCPureSolveSlice2Exhaustive(t *testing.T) {
 				if !ok {
 					t.Fatalf("%s kp=%d seed=%d unsupported:\n%s", cid, kp, i, p.Question)
 				}
-				if !strings.EqualFold(ans, strings.TrimSpace(p.Answer)) {
+				want := strings.TrimSpace(p.Answer)
+				exactMatch := strings.EqualFold(ans, want)
+				if !exactMatch && cid == "stat.data.line_plot" && !strings.Contains(strings.ToLower(p.Question), "simplest") {
+					exactMatch = vc2x2ExactRationalEqual(ans, want)
+				}
+				if !exactMatch {
 					t.Fatalf("%s kp=%d seed=%d wrong pure solve: got %q want %q\n%s", cid, kp, i, ans, p.Answer, p.Question)
 				}
 			}

@@ -158,13 +158,19 @@ describe('Slice2PracticeVisual', () => {
       />,
     )
     const wb = screen.getByTestId('slice2-protractor-sketch')
+    const slider = screen.getByLabelText('Move yellow ray on protractor')
     expect(onAnswer).not.toHaveBeenCalled()
     expect(wb.textContent).not.toContain('20°')
-    // Starts at 20 deg for obtuse target 115; move +15 deg six times (+90 -> 110) and +5 -> 115
-    for (let i = 0; i < 6; i++) {
-      fireEvent.click(screen.getByRole('button', { name: '+15°' }))
-    }
-    fireEvent.click(screen.getByRole('button', { name: '+5°' }))
+    expect(slider).toHaveAttribute('aria-valuetext', '20 degrees')
+    expect(slider.getAttribute('aria-valuetext')).not.toContain('115')
+    // Keyboard slider move from 20 to 100 updates aria-valuetext to current rayDeg only.
+    fireEvent.change(slider, { target: { value: '100' } })
+    expect(slider).toHaveAttribute('aria-valuetext', '100 degrees')
+    expect(slider.getAttribute('aria-valuetext')).not.toContain('115')
+    expect(onAnswer).toHaveBeenLastCalledWith('100')
+    // Step button +15 reaches 115 and updates aria-valuetext without printing 115° before Check.
+    fireEvent.click(screen.getByRole('button', { name: '+15°' }))
+    expect(slider).toHaveAttribute('aria-valuetext', '115 degrees')
     expect(wb.textContent).not.toContain('115°')
     expect(onAnswer).toHaveBeenLastCalledWith('115')
   })

@@ -1546,15 +1546,17 @@ func TestGrade4Stage2Slice2PlaceValueAndSubZeros(t *testing.T) {
 	checkDiag("round_thousands comma accepted", "arith.round.thousands",
 		"Round 24,680 to the nearest 1,000.", "25000", "25,000", true, "")
 	checkDiag("round_thousands midpoint down", "arith.round.thousands",
-		"Round 24,500 to the nearest 1,000.", "25000", "24000", false, "right at the midpoint 24500")
+		"Round 24,500 to the nearest 1,000.", "25000", "24000", false, "right at the midpoint 24,500")
+	checkDiag("round_thousands midpoint direction", "arith.round.thousands",
+		"Round 24,500 to the nearest 1,000.", "25000", "24000", false, "round up to 25,000")
 	checkDiag("round_thousands dropped ten-thousands", "arith.round.thousands",
 		"Round 24,680 to the nearest 1,000.", "25000", "5000", false, "Keep the ten-thousands digit")
 	checkDiag("round_thousands 29400 wrap guard", "arith.round.thousands",
-		"Round 29,400 to the nearest 1,000.", "29000", "9000", false, "not between 9000 and 10000")
+		"Round 29,400 to the nearest 1,000.", "29000", "9000", false, "not between 9,000 and 10,000")
 	checkDiag("round_thousands nearest hundred", "arith.round.thousands",
 		"Round 24,680 to the nearest 1,000.", "25000", "24700", false, "hundreds digit (6)")
 	checkDiag("round_thousands nearest hundred midpoint", "arith.round.thousands",
-		"Round 24,680 to the nearest 1,000.", "25000", "24700", false, "midpoint 24500")
+		"Round 24,680 to the nearest 1,000.", "25000", "24700", false, "midpoint 24,500")
 
 	checkDiag("place_thousands copier rejected", "arith.place.thousands",
 		"In the number 6,519, what is the value of the digit 6?", "6000", "6 * 1000", false, "")
@@ -2258,5 +2260,128 @@ func TestGrade4ParentCopyCleanMathAndPlacementOnlyPracticeDetail(t *testing.T) {
 	h.app.refineGrade4RecommendationDetails(u.ID, &practicedResp)
 	if practicedResp.Primary.Detail != upstreamPracticeDetail {
 		t.Fatalf("practiced topic detail changed unexpectedly: got %q want %q", practicedResp.Primary.Detail, upstreamPracticeDetail)
+	}
+}
+
+type deterministicCircleTurnGen struct {
+	calls int
+}
+
+func (g *deterministicCircleTurnGen) Generate(ctx generator.GeneratorContext) generator.Problem {
+	g.calls++
+	if g.calls == 1 {
+		// Same stem as prior correct attempt, with shuffled A)-D) choices.
+		return generator.Problem{
+			Question:    "An angle turns through 1/4 of a circle. How many degrees is that turn?\n\nA) 45\nB) 90\nC) 180\nD) 120",
+			Answer:      "90",
+			Explanation: "One quarter of 360 degrees is 90 degrees.",
+		}
+	}
+	return generator.Problem{
+		Question:    "An angle turns through 3/4 of a circle. How many degrees is that turn?\n\nA) 180\nB) 270\nC) 90\nD) 300",
+		Answer:      "270",
+		Explanation: "Three quarters of 360 degrees is 270 degrees.",
+	}
+}
+
+func TestGrade4ReviewStemDedupAndFreshnessContrast(t *testing.T) {
+	t.Setenv("MATHUA_GRADE4", "1")
+	h, _ := durableFixture(t, true)
+	const cid = "geo.basic.angle_measure"
+	const stem1 = "An angle turns through 1/4 of a circle. How many degrees is that turn?"
+	const stem1OrderA = stem1 + "\n\nA) 90\nB) 45\nC) 120\nD) 180"
+	const stem1OrderB = stem1 + "\n\nA) 45\nB) 90\nC) 180\nD) 120"
+	const stem2 = "An angle turns through 3/4 of a circle. How many degrees is that turn?"
+	const stem2OrderA = stem2 + "\n\nA) 180\nB) 270\nC) 90\nD) 300"
+
+	// Part A: NextReviewQuestion must deduplicate by QuestionStem, not raw MC text,
+	// skipping a shuffled-option repeat of a previously correct stem.
+	uDedup := h.profile(t, true)
+	past := time.Now().UTC().Add(-8 * 24 * time.Hour)
+	if err := h.db.UpsertProgress(&storage.ConceptProgress{
+		StudentID: uDedup.ID, ConceptID: cid, Status: string(mastery.StatusMastered),
+		Attempts: 4, Streak: 4, SM2EFactor: 2.5,
+		MasteredAt: &past, LastReviewed: &past, LastAttempted: &past, NextReviewDue: &past,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	sessPrior, err := h.db.CreateSession(uDedup.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.db.RecordAttempt(storage.AttemptEntry{
+		SessionID: sessPrior.ID, StudentID: uDedup.ID, ConceptID: cid, Source: "review",
+		Question: stem1OrderA, Answer: "90", Expected: "90", Correct: true, Timestamp: past,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	gen := &deterministicCircleTurnGen{}
+	dedupReg := generator.NewRegistry()
+	if err := dedupReg.Register(cid, gen); err != nil {
+		t.Fatalf("register deterministic generator: %v", err)
+	}
+	dag, err := concepts.LoadDir(filepath.Join("..", "..", "data", "concepts"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	dedupEng := engine.New(h.db, dag, dedupReg, nil, nil)
+	sessNow, err := h.db.CreateSession(uDedup.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	served, err := dedupEng.NextReviewQuestion(sessNow.ID, uDedup.ID)
+	if err != nil || served == nil {
+		t.Fatalf("NextReviewQuestion failed: q=%+v err=%v", served, err)
+	}
+	gotStem := generator.QuestionStem(served.Question)
+	t.Logf("review freshness choice: draws=%d displayed_stem=%q", gen.calls, gotStem)
+	if gen.calls < 2 || gotStem != stem2 {
+		t.Fatalf("NextReviewQuestion served shuffled repeat instead of fresh stem: draws=%d got=%q want=%q", gen.calls, gotStem, stem2)
+	}
+
+	// Part B: Deterministic reporting contrast preserving fresh-evidence thresholds.
+	// Learner A: 2 independent correct attempts on the SAME stem with shuffled options -> stays limited.
+	// Learner B: 2 independent correct attempts on genuinely fresh stems 8 days apart -> reaches retained.
+	recordIndependent := func(studentID string, q1, a1 string, t1 time.Time, q2, a2 string, t2 time.Time) reviewedTopicSummary {
+		s, err := h.db.CreateSession(studentID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, item := range []struct {
+			q, a string
+			ts   time.Time
+		}{{q1, a1, t1}, {q2, a2, t2}} {
+			if _, err := h.db.RecordAttempt(storage.AttemptEntry{
+				SessionID: s.ID, StudentID: studentID, ConceptID: cid, Source: "review",
+				Question: item.q, Answer: item.a, Expected: item.a, Correct: true, Timestamp: item.ts,
+			}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		history, err := h.db.GetAttemptsForStudent(studentID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		topics := grade4TopicCoverage(history, time.Now().UTC())
+		for _, tr := range topics {
+			if tr.ConceptID == cid {
+				return tr
+			}
+		}
+		t.Fatalf("concept %s missing from grade4TopicCoverage", cid)
+		return reviewedTopicSummary{}
+	}
+
+	now := time.Now().UTC()
+	uShuffled := h.profile(t, true)
+	trShuffled := recordIndependent(uShuffled.ID, stem1OrderA, "90", now.Add(-8*24*time.Hour), stem1OrderB, "90", now)
+	if trShuffled.Status != "limited" || trShuffled.Independent != 2 || trShuffled.Correct != 2 {
+		t.Fatalf("shuffled-option repeat must stay limited (2/2), got %+v", trShuffled)
+	}
+
+	uFresh := h.profile(t, true)
+	trFresh := recordIndependent(uFresh.ID, stem1OrderA, "90", now.Add(-8*24*time.Hour), stem2OrderA, "270", now)
+	if trFresh.Status != "retained" || trFresh.Independent != 2 || trFresh.Correct != 2 {
+		t.Fatalf("fresh delayed distinct stems must reach retained (2/2), got %+v", trFresh)
 	}
 }

@@ -876,7 +876,7 @@ function ProtractorSketchWorkbench({ target, value, onAnswerChange, locked, disa
               max={175}
               step={5}
               value={rayDeg}
-              aria-valuetext="Movable ray adjusted on protractor"
+              aria-valuetext={`${rayDeg} degrees`}
               disabled={disabled}
               onChange={e => setAngle(Number(e.target.value))}
               aria-label="Move yellow ray on protractor"

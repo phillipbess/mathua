@@ -74,16 +74,7 @@ var grade4ReviewedTopicOrder = func() []struct {
 }()
 
 func grade4TopicItemKey(question string) string {
-	norm := strings.ReplaceAll(question, "\r\n", "\n")
-	stem := generator.QuestionStem(norm)
-	if idx := strings.Index(stem, "\nA)"); idx > 0 {
-		stem = strings.TrimSpace(stem[:idx])
-	}
-	fields := strings.Fields(strings.ToLower(stem))
-	if len(fields) == 0 {
-		return ""
-	}
-	return strings.Join(fields, " ")
+	return engine.Grade4PromptKey(question)
 }
 
 // grade4IsBinaryChoiceItem reports whether an independent item has only two

@@ -1092,7 +1092,7 @@ func (e *Engine) NextReviewQuestion(sessionID, studentID string) (*Question, err
 				seenCorrect = make(map[string]bool)
 				for _, r := range rows {
 					if r.ConceptID == next.Concept.ID && r.Correct {
-						if k := strings.TrimSpace(r.Question); k != "" {
+						if k := Grade4PromptKey(r.Question); k != "" {
 							seenCorrect[k] = true
 						}
 					}
@@ -1107,7 +1107,21 @@ func (e *Engine) NextReviewQuestion(sessionID, studentID string) (*Question, err
 		if len(seenCorrect) > 0 {
 			maxRetries = 16
 		}
-		for i := 0; i < maxRetries && ((prevQuestion != "" && prob.Question == prevQuestion) || seenCorrect[strings.TrimSpace(prob.Question)]); i++ {
+		prevKey := ""
+		if e.grade4 && prevQuestion != "" {
+			prevKey = Grade4PromptKey(prevQuestion)
+		}
+		isRepeat := func(q string) bool {
+			if prevQuestion != "" && q == prevQuestion {
+				return true
+			}
+			if e.grade4 {
+				k := Grade4PromptKey(q)
+				return (prevKey != "" && k == prevKey) || seenCorrect[k]
+			}
+			return seenCorrect[strings.TrimSpace(q)]
+		}
+		for i := 0; i < maxRetries && isRepeat(prob.Question); i++ {
 			ctx.Seed = seedBase + int64(i+1)
 			if p2, err2 := e.registry.GenerateContext(next.Concept.ID, ctx); err2 == nil {
 				prob = p2
@@ -3127,6 +3141,22 @@ func (e *Engine) EnqueueRemedial(studentID string, conceptIDs ...string) {
 func isGrade4DirectPlacementCleared(p *storage.ConceptProgress) bool {
 	return p != nil && p.PlacementSeeded && !p.IsProvisional && p.Attempts == 0 &&
 		p.Status == string(mastery.StatusPracticing) && p.WeaknessScore < 0.2
+}
+
+// Grade4PromptKey normalizes a prompt to its canonical lowercase option-free
+// stem so NextReviewQuestion deduplication and server-side freshness reporting
+// share one key definition and treat shuffled A)-D) copies as one item.
+func Grade4PromptKey(q string) string {
+	norm := strings.ReplaceAll(q, "\r\n", "\n")
+	stem := generator.QuestionStem(norm)
+	if idx := strings.Index(stem, "\nA)"); idx > 0 {
+		stem = strings.TrimSpace(stem[:idx])
+	}
+	fields := strings.Fields(strings.ToLower(stem))
+	if len(fields) == 0 {
+		return ""
+	}
+	return strings.Join(fields, " ")
 }
 
 func (e *Engine) filterGrade4RemedialTargets(studentID string, targets []string) []string {
