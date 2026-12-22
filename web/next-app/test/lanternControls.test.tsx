@@ -215,17 +215,17 @@ describe('LessonEvidence deduplication and owner controls', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'View lesson progress' }))
     expect(await screen.findByRole('heading', { name: 'Owner controls' })).toBeInTheDocument()
-    expect(screen.getByText(/Pausing holds all lessons, quizzes and reviews until the UTC date you choose\. Saved work stays intact\./)).toBeInTheDocument()
+    expect(screen.getByText(/Pausing holds all lessons, quizzes and reviews until the date you choose\. Saved work stays intact\./)).toBeInTheDocument()
     expect(screen.getByText(/Confirm two-digit multiplication with one fresh item\./)).toBeInTheDocument()
 
-    // Client-side validation rejects non-future UTC dates without firing POST.
-    const dateInput = screen.getByLabelText('Pause until (UTC date)')
+    // Client-side validation rejects non-future dates without firing POST.
+    const dateInput = screen.getByLabelText('Pause until')
     fireEvent.change(dateInput, { target: { value: '2020-01-01' } })
     fireEvent.click(screen.getByRole('button', { name: 'Pause lessons' }))
-    expect(screen.getByRole('alert')).toHaveTextContent('Choose a future UTC date (YYYY-MM-DD).')
+    expect(screen.getByRole('alert')).toHaveTextContent('Choose a future date (YYYY-MM-DD).')
     expect(authedFetch).toHaveBeenCalledTimes(1)
 
-    // Valid future UTC pause disables controls while pending and updates Next and status truthfully.
+    // Valid future pause disables controls while pending and updates Next and status truthfully.
     fireEvent.change(dateInput, { target: { value: '2099-01-15' } })
     fireEvent.click(screen.getByRole('button', { name: 'Pause lessons' }))
     expect(screen.getByRole('button', { name: 'Pause lessons' })).toBeDisabled()
@@ -240,9 +240,9 @@ describe('LessonEvidence deduplication and owner controls', () => {
       }),
     )
 
-    expect(await screen.findByText('Lessons, quizzes and reviews paused until · 2099-01-15 (UTC)')).toBeInTheDocument()
-    expect(screen.getByRole('status')).toHaveTextContent('Lessons, quizzes and reviews paused until 2099-01-15 (UTC). Saved work stays intact.')
-    expect(screen.getByText(/Lessons, quizzes and reviews are paused until 2099-01-15 \(UTC\)\. Saved work stays intact\./)).toBeInTheDocument()
+    expect(await screen.findByText('Lessons, quizzes and reviews paused until · Jan 15, 2099')).toBeInTheDocument()
+    expect(screen.getByRole('status')).toHaveTextContent('Lessons, quizzes and reviews paused until Jan 15, 2099. Saved work stays intact.')
+    expect(screen.getByText(/Lessons, quizzes and reviews are paused until Jan 15, 2099\. Saved work stays intact\./)).toBeInTheDocument()
     expect(screen.queryByText(/Confirm two-digit multiplication with one fresh item\./)).toBeNull()
     expect(vi.mocked(authedFetch).mock.calls[1][0]).toBe('/api/admin/lantern/controls')
     expect(vi.mocked(authedFetch).mock.calls[1][1]).toMatchObject({
@@ -331,7 +331,7 @@ describe('LessonEvidence deduplication and owner controls', () => {
 
     render(<LessonEvidence student="child-already-paused" />)
     fireEvent.click(screen.getByRole('button', { name: 'View lesson progress' }))
-    expect(await screen.findByText('Lessons, quizzes and reviews paused until · 2099-01-15 (UTC)')).toBeInTheDocument()
+    expect(await screen.findByText('Lessons, quizzes and reviews paused until · Jan 15, 2099')).toBeInTheDocument()
     expect(screen.getByText(/Paused until 2099-01-15 \(UTC\)\. Resume when ready\./)).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: 'Resume lessons' }))

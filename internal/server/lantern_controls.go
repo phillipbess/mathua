@@ -16,6 +16,17 @@ type parentControls struct {
 	PlacementSeeded bool   `json:"placement_seeded,omitempty"`
 }
 
+func isFuturePauseDate(raw string) bool {
+	end, err := time.ParseInLocation(time.DateOnly, raw, time.Local)
+	if err != nil {
+		return false
+	}
+	now := time.Now().In(time.Local)
+	y, m, d := now.Date()
+	today := time.Date(y, m, d, 0, 0, 0, 0, time.Local)
+	return end.After(today)
+}
+
 func (s *Server) familyPauseDate(id string) (string, error) {
 	raw, err := s.repo.GetSettings(id)
 	if err != nil {
@@ -27,8 +38,7 @@ func (s *Server) familyPauseDate(id string) (string, error) {
 	if err = json.Unmarshal([]byte(raw), &settings); err != nil {
 		return "", err
 	}
-	end, err := time.Parse(time.DateOnly, settings.Until)
-	if err != nil || !end.After(time.Now().UTC()) {
+	if !isFuturePauseDate(settings.Until) {
 		return "", nil
 	}
 	return settings.Until, nil
@@ -109,9 +119,8 @@ func (s *Server) handleLanternControls(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, body)
 		return
 	case "pause":
-		end, err := time.Parse(time.DateOnly, req.Until)
-		if err != nil || !end.After(time.Now().UTC()) {
-			writeError(w, "Choose a future date in UTC.", 400)
+		if !isFuturePauseDate(req.Until) {
+			writeError(w, "Choose a future date.", 400)
 			return
 		}
 		action = storage.ActionFamilyPause

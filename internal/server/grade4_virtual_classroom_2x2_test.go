@@ -332,7 +332,7 @@ func vc2x2PureSolve(conceptID, rawQuestion string) (string, bool) {
 			r, _ := strconv.Atoi(nums[1])
 			n, _ := strconv.Atoi(nums[len(nums)-1])
 			return strconv.Itoa(b + r*n), true
-		case strings.Contains(stem, "1-by-1 square") && len(nums) >= 1:
+		case (strings.Contains(stem, "1-by-1 square") || strings.Contains(stem, "Figure 1 is 1 by 1")) && len(nums) >= 1:
 			n, _ := strconv.Atoi(nums[len(nums)-1])
 			return strconv.Itoa(n * n), true
 		case strings.Contains(stem, "tiles in every row") && len(nums) >= 2:
@@ -4297,7 +4297,7 @@ func vc2x2SolveLinePlot(q string) (string, bool) {
 		}
 	}
 	// Handle plot construction: "Make a line plot (... by 1/<den> or by 1) for these N measurements/survey observations: a, b, ... ."
-	if buildM := regexp.MustCompile(`^Make a line plot \([^)]*by (?:1/(\d+)|1)\) for these \d+ (?:measurements|survey observations):\s*([^.]+)\.`).FindStringSubmatch(q); buildM != nil {
+	if buildM := regexp.MustCompile(`^Make a line plot \([^)]*by (?:1/(\d+)|1)\)(?: for these \d+ (?:measurements|survey observations):|\.\s*(?:Measurements|Survey observations)\s*\(\d+\):)\s*([^.]+)\.`).FindStringSubmatch(q); buildM != nil {
 		den := 1
 		if buildM[1] != "" {
 			den, _ = strconv.Atoi(buildM[1])

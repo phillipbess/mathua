@@ -537,7 +537,56 @@ func (e *Engine) recommendNext(studentID string, exclude []string, dueCount func
 	}
 	// When no eligible non-placement concepts remain, scheduler.Recommend returns its
 	// "graph" sentinel card, which server.studyChoice refines via refineGrade4EndState.
+	if e.grade4 && due > 0 && grade4ReviewsTodayFromAttempts(allAttempts, time.Now()) >= Grade4DailyReviewCap {
+		// Prevent a post-break review backlog (e.g. 18 due topics after a 10-day
+		// break) from crowding out all new or resumed learning on Day 1 back.
+		// Once the learner completes 6 reviews today, move to eligible lesson or
+		// practice work while keeping remaining reviews due for later days.
+		noReviewReq := req
+		noReviewReq.DueReviews = 0
+		alt := scheduler.New(e.dag).Recommend(noReviewReq)
+		if alt.Primary != nil && alt.Primary.ID != "graph" && alt.Primary.ID != "diagnostic" && alt.Primary.Kind != scheduler.KindReview {
+			return alt, nil
+		}
+	}
 	return scheduler.New(e.dag).Recommend(req), nil
+}
+
+// Grade4DailyReviewCap bounds how many spaced-review items Grade 4 serves
+// before yielding to eligible lesson or practice work on the same local day.
+const Grade4DailyReviewCap = 6
+
+func grade4ReviewsTodayFromAttempts(attempts []storage.AttemptEntry, now time.Time) int {
+	if len(attempts) == 0 {
+		return 0
+	}
+	loc := now.Location()
+	if loc == nil {
+		loc = time.Local
+	}
+	localNow := now.In(loc)
+	y, m, d := localNow.Date()
+	dayStart := time.Date(y, m, d, 0, 0, 0, 0, loc)
+	count := 0
+	for _, a := range attempts {
+		if a.Source == TaskReview && !a.Timestamp.IsZero() && !a.Timestamp.In(loc).Before(dayStart) {
+			count++
+		}
+	}
+	return count
+}
+
+// Grade4ReviewsToday reports how many spaced-review attempts studentID has
+// completed on the local calendar day of now.
+func (e *Engine) Grade4ReviewsToday(studentID string, now time.Time) int {
+	if !e.grade4 || studentID == "" || e.repo == nil {
+		return 0
+	}
+	attempts, err := e.repo.GetAttemptsForStudent(studentID)
+	if err != nil {
+		return 0
+	}
+	return grade4ReviewsTodayFromAttempts(attempts, now)
 }
 
 // grade4PracticeCooldowns computes the Grade 4 daily retry cooldown (>= 4

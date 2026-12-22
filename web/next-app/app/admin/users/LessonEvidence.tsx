@@ -34,7 +34,7 @@ const verdict = {
 
 const topicStatusLabel: Record<ReviewedTopic['status'], string> = {
   untested: 'Not checked yet',
-  placement: 'Provisional placement only',
+  placement: 'Starting check only (provisional)',
   practiced: 'Practiced · needs an independent check',
   early_check: 'Early check · 1 correct so far',
   mixed: 'Mixed results · needs consistent checks',
@@ -51,21 +51,41 @@ const retentionLabel: Record<WeeklyRetention['state'], string> = {
   needs_check: 'Needs follow-up check',
 }
 
-const UTC_DATE_RE = /^\d{4}-\d{2}-\d{2}$/
+const DATE_ONLY_RE = /^\d{4}-\d{2}-\d{2}$/
 
-function utcDateOffset(days: number): string {
+function localDateOffset(days: number): string {
   const d = new Date()
-  d.setUTCDate(d.getUTCDate() + days)
-  return d.toISOString().slice(0, 10)
+  d.setDate(d.getDate() + days)
+  const y = d.getFullYear()
+  const m = String(d.getMonth() + 1).padStart(2, '0')
+  const day = String(d.getDate()).padStart(2, '0')
+  return `${y}-${m}-${day}`
 }
 
-function isFutureUtcDate(value: string): boolean {
-  if (!UTC_DATE_RE.test(value)) return false
-  const parsed = new Date(`${value}T00:00:00.000Z`)
-  if (Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== value) {
+function isFutureLocalDate(value: string): boolean {
+  if (!DATE_ONLY_RE.test(value)) return false
+  const [y, m, d] = value.split('-').map(Number)
+  const parsed = new Date(y, m - 1, d)
+  if (Number.isNaN(parsed.getTime()) || parsed.getFullYear() !== y || parsed.getMonth() !== m - 1 || parsed.getDate() !== d) {
     return false
   }
-  return value > utcDateOffset(0)
+  return value > localDateOffset(0)
+}
+
+function formatPlacementOutcome(total: number, correct?: number): string {
+  if (typeof correct === 'number' && Number.isFinite(correct)) {
+    if (correct <= 0) return `missed ${total} of ${total} on starting check`
+    if (correct >= total) return `got ${total} of ${total} right on starting check`
+    return `${correct} of ${total} right on starting check`
+  }
+  return `${total} starting-check ${total === 1 ? 'question' : 'questions'}`
+}
+
+function formatPracticeOutcome(total: number, correct?: number): string {
+  if (typeof correct === 'number' && Number.isFinite(correct)) {
+    return `${correct} of ${total} right in practice`
+  }
+  return `${total} practice`
 }
 
 function formatFirstResponse(raw?: string): string {
@@ -191,7 +211,7 @@ export default function LessonEvidence({ student, parentToken }: { student: stri
   const [controls, setControls] = useState<OwnerControls | null>(null)
   const [initialPaused, setInitialPaused] = useState(false)
   const [pauseChanged, setPauseChanged] = useState(false)
-  const [pauseUntil, setPauseUntil] = useState(() => utcDateOffset(7))
+  const [pauseUntil, setPauseUntil] = useState(() => localDateOffset(7))
   const [confirmClear, setConfirmClear] = useState(false)
   const [controlBusy, setControlBusy] = useState(false)
   const [controlNotice, setControlNotice] = useState('')
@@ -220,7 +240,7 @@ export default function LessonEvidence({ student, parentToken }: { student: stri
     setControlBusy(false)
     setControlNotice('')
     setControlError('')
-    setPauseUntil(utcDateOffset(7))
+    setPauseUntil(localDateOffset(7))
     setBusy(false)
     setError(false)
   }, [student, parentToken])
@@ -290,10 +310,10 @@ export default function LessonEvidence({ student, parentToken }: { student: stri
       setControls(parsedControls)
       setInitialPaused(Boolean(parsedControls?.paused_until))
       setPauseChanged(false)
-      if (parsedControls?.paused_until && isFutureUtcDate(parsedControls.paused_until)) {
+      if (parsedControls?.paused_until && isFutureLocalDate(parsedControls.paused_until)) {
         setPauseUntil(parsedControls.paused_until)
       } else {
-        setPauseUntil(utcDateOffset(7))
+        setPauseUntil(localDateOffset(7))
       }
     } catch {
       if (seq !== requestSeqRef.current || activeStudentRef.current !== targetStudent) return
@@ -327,9 +347,9 @@ export default function LessonEvidence({ student, parentToken }: { student: stri
     }
     if (action === 'pause') {
       const trimmed = pauseUntil.trim()
-      if (!isFutureUtcDate(trimmed)) {
+      if (!isFutureLocalDate(trimmed)) {
         setControlNotice('')
-        setControlError('Choose a future UTC date (YYYY-MM-DD).')
+        setControlError('Choose a future date (YYYY-MM-DD).')
         return
       }
       body.until = trimmed
@@ -397,7 +417,7 @@ export default function LessonEvidence({ student, parentToken }: { student: stri
         if (updated.paused_until) setPauseUntil(updated.paused_until)
         setControlNotice(
           updated.paused_until
-            ? `Lessons, quizzes and reviews paused until ${updated.paused_until} (UTC). Saved work stays intact.`
+            ? `Lessons, quizzes and reviews paused until ${localDay(updated.paused_until) || updated.paused_until}. Saved work stays intact.`
             : 'Lessons, quizzes and reviews paused. Saved work stays intact.',
         )
       } else if (action === 'resume') {
@@ -429,7 +449,7 @@ export default function LessonEvidence({ student, parentToken }: { student: stri
   let weeklyNext = rawWeeklyNext
   if (pauseChanged) {
     if (controls?.paused_until) {
-      weeklyNext = `Lessons, quizzes and reviews are paused until ${controls.paused_until} (UTC). Saved work stays intact.`
+      weeklyNext = `Lessons, quizzes and reviews are paused until ${localDay(controls.paused_until) || controls.paused_until}. Saved work stays intact.`
     } else if (initialPaused) {
       weeklyNext = 'Lessons, quizzes and reviews have resumed. Saved work stays intact; reopen lesson progress to refresh the next step.'
     }
@@ -439,7 +459,7 @@ export default function LessonEvidence({ student, parentToken }: { student: stri
   const duplicateRecentExample = Boolean(weekly && sameExample(weekly.example, weekly.retention.latest))
   const showRecentExample = Boolean(weekly?.example && !duplicateRecentExample)
   const hasDelayedCheck = Boolean(weekly?.retention.latest && weekly.retention.latest.question.trim())
-  const minPauseDate = utcDateOffset(1)
+  const minPauseDate = localDateOffset(1)
   const weeklyPracticeOnly = Boolean(
     weekly
     && weekly.independent === 0
@@ -451,7 +471,14 @@ export default function LessonEvidence({ student, parentToken }: { student: stri
   const courseDemonstrated = topics.filter(t => t.status === 'demonstrated')
   const courseEarly = topics.filter(t => t.status === 'early_check')
   const courseGaps = topics.filter(t => t.status === 'needs_check' || t.status === 'mixed')
-  const courseUncertain = topics.filter(t => t.status === 'limited' || t.status === 'practiced' || t.status === 'placement')
+  const coursePlacementMisses = topics.filter(
+    t => t.status === 'placement' && typeof t.placement_correct === 'number' && t.placement > 0 && t.placement_correct < t.placement,
+  )
+  const courseUncertain = topics.filter(
+    t => t.status === 'limited'
+      || t.status === 'practiced'
+      || (t.status === 'placement' && !(typeof t.placement_correct === 'number' && t.placement > 0 && t.placement_correct < t.placement)),
+  )
   const lanternHasStrength = Boolean(
     items?.some(item => item.status === 'demonstrated' && item.attempts > 0)
     || (weekly?.retention.latest?.correct && !weekly.retention.latest.assisted),
@@ -496,6 +523,7 @@ export default function LessonEvidence({ student, parentToken }: { student: stri
     : ''
   const hasOtherTopicActivity = topics.some(t => t.status !== 'untested')
   const lanternPlacement = weekly?.lantern_placement ?? 0
+  const lanternPlacementCorrect = weekly?.lantern_placement_correct
   const showStrandMap = strands.length > 0 && (hasOtherTopicActivity || !lanternUntouched || lanternPlacement > 0)
   const formatStrandLine = (s: StrandSummary) => {
     const parts: string[] = []
@@ -533,20 +561,28 @@ export default function LessonEvidence({ student, parentToken }: { student: stri
         parts.push(`latest ${t.recent_streak} correct`)
       }
     } else if (t.practice > 0) {
-      parts.push(`${t.practice} practice`)
+      if (t.placement > 0 && typeof t.placement_correct === 'number' && t.placement_correct < t.placement) {
+        parts.push(formatPlacementOutcome(t.placement, t.placement_correct))
+      }
+      parts.push(formatPracticeOutcome(t.practice, t.practice_correct))
     } else if (t.placement > 0) {
-      parts.push(`${t.placement} placement`)
+      parts.push(formatPlacementOutcome(t.placement, t.placement_correct))
     }
-    return parts.length > 0 ? `${t.title} (${parts.join(', ')})` : t.title
+    return parts.length > 0 ? `${t.title} (${parts.join('; ')})` : t.title
   }).join(', ')
   const formatTopicWithStatus = (list: ReviewedTopic[]) => list.map(t => {
-    const detail = t.independent > 0
-      ? ` (${t.correct}/${t.independent}${t.status === 'mixed' && (t.recent_streak ?? 0) >= 2 ? `, latest ${t.recent_streak} correct` : ''})`
-      : t.practice > 0
-        ? ` (${t.practice} practice)`
-        : t.placement > 0
-          ? ` (${t.placement} placement)`
-          : ''
+    const parts: string[] = []
+    if (t.independent > 0) {
+      parts.push(`${t.correct}/${t.independent}${t.status === 'mixed' && (t.recent_streak ?? 0) >= 2 ? `, latest ${t.recent_streak} correct` : ''}`)
+    } else if (t.practice > 0) {
+      if (t.placement > 0 && typeof t.placement_correct === 'number' && t.placement_correct < t.placement) {
+        parts.push(formatPlacementOutcome(t.placement, t.placement_correct))
+      }
+      parts.push(formatPracticeOutcome(t.practice, t.practice_correct))
+    } else if (t.placement > 0) {
+      parts.push(formatPlacementOutcome(t.placement, t.placement_correct))
+    }
+    const detail = parts.length > 0 ? ` (${parts.join('; ')})` : ''
     return `${t.title} — ${topicStatusLabel[t.status].toLowerCase()}${detail}`
   }).join('; ')
   const courseSameDayRecovery = topics.filter(t => t.same_day_recovery && (t.recent_streak ?? 0) >= 2 && t.status !== 'needs_check' && t.status !== 'mixed' && t.status !== 'early_check')
@@ -654,6 +690,9 @@ export default function LessonEvidence({ student, parentToken }: { student: stri
                         })}
                       </>
                     )}
+                    {coursePlacementMisses.length > 0 && (
+                      <p data-report-text="">Starting check items to revisit: {formatTopicSummary(coursePlacementMisses)}.</p>
+                    )}
                     {courseEarly.length > 0 && (
                       <p data-report-text="">Early checks (1 correct so far — not yet demonstrated): {formatTopicSummary(courseEarly)}.</p>
                     )}
@@ -669,10 +708,10 @@ export default function LessonEvidence({ student, parentToken }: { student: stri
                     ) : lanternUntouched && (hasOtherTopicActivity || lanternPlacement > 0) ? (
                       <p data-report-text="">
                         {lanternPlacement > 0
-                          ? `Two-digit multiplication (The Lantern Observatory) has placement evidence only (${lanternPlacement} placement); not checked independently yet.`
-                          : 'Two-digit multiplication (The Lantern Observatory) has not been checked independently yet.'}
+                          ? `Two-digit multiplication has starting-check results only (${formatPlacementOutcome(lanternPlacement, lanternPlacementCorrect)}); not checked independently yet.`
+                          : 'Two-digit multiplication has not been checked independently yet.'}
                       </p>
-                    ) : !lanternHasStrength && courseGaps.length === 0 && courseEarly.length === 0 && courseUncertain.length === 0 ? (
+                    ) : !lanternHasStrength && courseGaps.length === 0 && coursePlacementMisses.length === 0 && courseEarly.length === 0 && courseUncertain.length === 0 ? (
                       <p data-report-text="">{summary.priority}</p>
                     ) : null}
                     {weeklyNextDue && <p data-report-text="">Next scheduled review · {formatDisplayDate(weeklyNextDue)}</p>}
@@ -735,11 +774,28 @@ export default function LessonEvidence({ student, parentToken }: { student: stri
                 <div data-report-block="" data-testid="course-weekly-movement">
                   <h3 data-report-text="h3">Course activity · Last 7 days</h3>
                   <p data-report-text="">
-                    {courseWeekly.independent > 0
-                      ? `${courseWeekly.correct} of ${courseWeekly.independent} independent checks correct across ${courseWeekly.active_topics} active ${courseWeekly.active_topics === 1 ? 'topic' : 'topics'}${courseWeekly.practice_items > 0 ? ` · ${courseWeekly.practice_items} practice` : ''}.`
-                      : courseWeekly.practice_items > 0
-                        ? `${courseWeekly.practice_items} practice ${courseWeekly.practice_items === 1 ? 'item' : 'items'} across ${courseWeekly.active_topics} ${courseWeekly.active_topics === 1 ? 'topic' : 'topics'} · no independent checks in this period yet.`
-                        : 'No course activity in the last 7 days.'}
+                    {(() => {
+                      const bits: string[] = []
+                      if ((courseWeekly.placement_items ?? 0) > 0) {
+                        const pTotal = courseWeekly.placement_items ?? 0
+                        const pCorrect = courseWeekly.placement_correct
+                        const pTopics = courseWeekly.placement_topics ?? 0
+                        const score = typeof pCorrect === 'number'
+                          ? `${pCorrect} of ${pTotal} starting-check questions right`
+                          : `${pTotal} starting-check ${pTotal === 1 ? 'question' : 'questions'}`
+                        bits.push(pTopics > 0
+                          ? `${score} across ${pTopics} ${pTopics === 1 ? 'topic' : 'topics'}`
+                          : score)
+                      }
+                      if (courseWeekly.independent > 0) {
+                        bits.push(`${courseWeekly.correct} of ${courseWeekly.independent} independent checks correct across ${courseWeekly.active_topics} active ${courseWeekly.active_topics === 1 ? 'topic' : 'topics'}${courseWeekly.practice_items > 0 ? ` · ${courseWeekly.practice_items} practice` : ''}`)
+                      } else if (courseWeekly.practice_items > 0) {
+                        bits.push(`${courseWeekly.practice_items} practice ${courseWeekly.practice_items === 1 ? 'item' : 'items'} across ${courseWeekly.active_topics} ${courseWeekly.active_topics === 1 ? 'topic' : 'topics'} · no independent checks in this period yet`)
+                      } else if (bits.length > 0) {
+                        bits.push('no independent checks in this period yet')
+                      }
+                      return bits.length > 0 ? `${bits.join(' · ')}.` : 'No course activity in the last 7 days.'
+                    })()}
                   </p>
                   {courseWeekly.confirmed_retained && courseWeekly.confirmed_retained.length > 0 && (
                     <p data-report-text="">Confirmed retained this week: {courseWeekly.confirmed_retained.join(', ')}.</p>
@@ -757,7 +813,7 @@ export default function LessonEvidence({ student, parentToken }: { student: stri
               )}
               {!(courseWeekly && lanternUntouched && hasOtherTopicActivity) && (
                 <div data-report-block="">
-                  <h3 data-report-text="h3">Two-digit multiplication (The Lantern Observatory) · Last 7 days</h3>
+                  <h3 data-report-text="h3">Two-digit multiplication · Last 7 days</h3>
                   <p data-report-text="">{weekly.independent
                     ? weekly.correct + ' of ' + weekly.independent + ' correct independently'
                     : 'No independent checks in Two-digit multiplication during this period.'}</p>
@@ -905,9 +961,12 @@ export default function LessonEvidence({ student, parentToken }: { student: stri
                   details.push('same-day recovery · delayed check still needed')
                 }
               } else if (t.practice > 0) {
-                details.push(`${t.practice} practice`)
+                if (t.placement > 0 && typeof t.placement_correct === 'number' && t.placement_correct < t.placement) {
+                  details.push(formatPlacementOutcome(t.placement, t.placement_correct))
+                }
+                details.push(formatPracticeOutcome(t.practice, t.practice_correct))
               } else if (t.placement > 0) {
-                details.push(`${t.placement} placement`)
+                details.push(formatPlacementOutcome(t.placement, t.placement_correct))
               }
               if (t.recall_state === 'due') {
                 details.push('review due now')
@@ -939,39 +998,42 @@ export default function LessonEvidence({ student, parentToken }: { student: stri
               || weeklyPracticeOnly
               || (weekly && weekly.retention.state !== 'waiting'),
             )
+            const lanternActive = lanternHasGap || lanternAllCoreDemo || lanternHasActivity || lanternPlacement > 0
             const lanternTopicLine = lanternHasGap
-              ? 'Two-digit multiplication (The Lantern Observatory) · Needs a fresh check (detailed separately above)'
+              ? 'Two-digit multiplication · Needs a fresh check (details below)'
               : weekly?.retention.state === 'retained' && lanternAllCoreDemo
-                ? 'Two-digit multiplication (The Lantern Observatory) · Retained across a week or more (detailed separately above)'
+                ? 'Two-digit multiplication · Retained across a week or more (details below)'
                 : lanternAllCoreDemo
-                  ? 'Two-digit multiplication (The Lantern Observatory) · Demonstrated independently (detailed separately above)'
+                  ? 'Two-digit multiplication · Demonstrated independently (details below)'
                   : lanternHasActivity
-                    ? 'Two-digit multiplication (The Lantern Observatory) · In progress (detailed separately above)'
+                    ? 'Two-digit multiplication · In progress (details below)'
                     : lanternPlacement > 0
-                      ? `Two-digit multiplication (The Lantern Observatory) · Provisional placement only (${lanternPlacement} placement; detailed separately above)`
-                      : 'Two-digit multiplication (The Lantern Observatory) · Not checked yet (detailed separately above)'
+                      ? `Two-digit multiplication · Starting check only (${formatPlacementOutcome(lanternPlacement, lanternPlacementCorrect)})`
+                      : 'Two-digit multiplication · Not checked yet'
             return (
               <div data-report-block="" className="border-l-2 border-mathua-border pl-3 space-y-2 min-w-0 break-words">
                 <h2 data-report-text="h2">Grade 4 course topics</h2>
-                <p data-report-text="">Placement checks are provisional. Practice guides instruction. Fresh independent answers on different problems establish demonstration; retention requires a fresh independent check at least a week later with no misses in between.</p>
-                <p data-report-text="">Course total: {topics.length} {topics.length === 1 ? 'course topic' : 'course topics'} below plus Two-digit multiplication (The Lantern Observatory) = {topics.length + 1} Grade 4 topics total.</p>
-                <p data-report-text="">{lanternTopicLine}</p>
+                <p data-report-text="">Starting-check results are provisional, and practice is guided. A topic counts as demonstrated after fresh independent answers on different problems, and retained after a fresh independent check at least a week later with no misses in between.</p>
+                <p data-report-text="">Course total: {topics.length + 1} Grade 4 topics.</p>
                 {areaOrder.map(area => {
                   const group = activeTopics.filter(t => areaFor(t) === area)
-                  if (group.length === 0) return null
+                  const includeLanternHere = area === 'Multiplication, division and factors' && lanternActive
+                  if (group.length === 0 && !includeLanternHere) return null
                   return (
                     <div key={area} data-report-block="" className="space-y-1 pt-1">
                       <h3 data-report-text="h3" className="font-semibold text-xs uppercase tracking-wide text-mathua-secondary">{area}</h3>
+                      {includeLanternHere && <p data-report-text="">{lanternTopicLine}</p>}
                       {group.map(renderTopicLine)}
                     </div>
                   )
                 })}
-                {untestedTopics.length > 0 && (
+                {(untestedTopics.length > 0 || !lanternActive) && (
                   <details className="pt-1">
                     <summary className="cursor-pointer text-xs text-mathua-secondary">
-                      Not checked yet ({untestedTopics.length} {untestedTopics.length === 1 ? 'topic' : 'topics'})
+                      Not checked yet ({untestedTopics.length + (lanternActive ? 0 : 1)} {untestedTopics.length + (lanternActive ? 0 : 1) === 1 ? 'topic' : 'topics'})
                     </summary>
                     <div data-report-block="" className="mt-1 space-y-1 pl-2">
+                      {!lanternActive && <p data-report-text="">{lanternTopicLine}</p>}
                       {untestedTopics.map(renderTopicLine)}
                     </div>
                   </details>
@@ -981,7 +1043,7 @@ export default function LessonEvidence({ student, parentToken }: { student: stri
           })()}
           {(!family || !(lanternUntouched && hasOtherTopicActivity)) && <>
           {family && <div data-report-block="">
-            <h2 data-report-text="h2">Two-digit multiplication (The Lantern Observatory) · Quiz evidence</h2>
+            <h2 data-report-text="h2">Two-digit multiplication · Quiz evidence</h2>
             <p data-report-text="">Each skill shows the latest independent quiz answer and the counts for all quizzes in this lesson. Review results appear separately.</p>
           </div>}
           {!family && hasDelayedCheck && items.length > 0 && (
@@ -1019,14 +1081,14 @@ export default function LessonEvidence({ student, parentToken }: { student: stri
         <div className="report-no-print border-l-2 border-mathua-border pl-3 space-y-2 min-w-0 break-words">
           <h3 className="font-semibold">Owner controls</h3>
           <p className="text-mathua-secondary">
-            Pausing holds all lessons, quizzes and reviews until the UTC date you choose. Saved work stays intact.
+            Pausing holds all lessons, quizzes and reviews until the date you choose. Saved work stays intact.
           </p>
           {controls.paused_until && (
-            <p className="text-mathua-secondary">Lessons, quizzes and reviews paused until · {controls.paused_until} (UTC)</p>
+            <p className="text-mathua-secondary">Lessons, quizzes and reviews paused until · {formatDisplayDate(controls.paused_until)}</p>
           )}
           <div className="space-y-2">
             <label htmlFor={pauseInputId} className="block text-mathua-secondary">
-              Pause until (UTC date)
+              Pause until
             </label>
             <div className="flex flex-wrap items-center gap-2">
               <input

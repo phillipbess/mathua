@@ -3022,11 +3022,7 @@ func paused(studentID string, repo storage.Repository) bool {
 	if json.Unmarshal([]byte(raw), &cfg) != nil || cfg.PauseUntil == "" {
 		return false
 	}
-	t, err := time.Parse("2006-01-02", cfg.PauseUntil)
-	if err != nil {
-		return false
-	}
-	return t.After(time.Now().UTC())
+	return isFuturePauseDate(cfg.PauseUntil)
 }
 
 // startSessionRes and the answer shapes below were named for the session flow
@@ -3187,7 +3183,17 @@ func (s *Server) handleReviewsAnswer(w http.ResponseWriter, r *http.Request) {
 			log.Print("could not clear an inactive review draft")
 		}
 	}
-	next, err := s.eng.NextReviewQuestion(req.SessionID, studentID)
+	reviewCapReached := false
+	var next *engine.Question
+	if s.grade4 && s.eng.Grade4ReviewsToday(studentID, time.Now()) >= engine.Grade4DailyReviewCap {
+		// Pause after a calm 6-item review warm-up so returning from a break
+		// never turns an entire session into an 18-topic recall marathon.
+		reviewCapReached = true
+		next = nil
+		err = nil
+	} else {
+		next, err = s.eng.NextReviewQuestion(req.SessionID, studentID)
+	}
 	if errors.Is(err, engine.ErrNoFreshReview) {
 		// The first answer is saved. A missing follow-up is not a
 		// graded completion and cannot trigger a performance award.
@@ -3229,6 +3235,14 @@ func (s *Server) handleReviewsAnswer(w http.ResponseWriter, r *http.Request) {
 			note = "You solved this fresh question on your own."
 		} else {
 			note = "That was a tricky one. Your earlier work is saved."
+		}
+	} else if reviewCapReached {
+		if dueRem, derr := s.eng.ReviewsDueReadOnly(studentID); derr == nil && dueRem > 0 {
+			if rec, rerr := s.studyChoice(studentID, nil, s.eng.RecommendNextReadOnly); rerr == nil && rec.Primary != nil && rec.Primary.ID != "graph" && rec.Primary.ID != "diagnostic" && rec.Primary.Kind != "review" {
+				note = "Nice work on 6 quick look-backs today. The rest can wait for next time so you have room for your lesson."
+			} else {
+				note = "Nice work on 6 quick look-backs today. Come back for more whenever you are ready."
+			}
 		}
 	}
 	writeJSON(w, answerRes{

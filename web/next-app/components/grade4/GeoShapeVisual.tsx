@@ -430,7 +430,7 @@ function parseTriangleFigure(question: string): GeoFigure | null {
 function parseAreaFigure(question: string): GeoFigure | null {
   const stem = question.split(/\n/)[0] || question
   const lM = stem.match(
-    /top width of (\d+) feet, a left height of (\d+) feet, a bottom width of (\d+) feet and a right height of (\d+) feet/i,
+    /top width(?:\s+of|:)\s*(\d+)\s*feet[\.,\s]+(?:a\s+)?left height(?:\s+of|:)\s*(\d+)\s*feet[\.,\s]+(?:a\s+)?bottom width(?:\s+of|:)\s*(\d+)\s*feet[\.,\s]+(?:and\s+a\s+)?right height(?:\s+of|:)\s*(\d+)\s*feet/i,
   )
   if (lM) {
     const topW = Number(lM[1])

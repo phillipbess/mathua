@@ -610,7 +610,7 @@ describe('Grade 4 Evidence Explainability (Step 1)', () => {
     expect(summary).toHaveTextContent('Ask at home · Four-digit addition')
     expect(summary).toHaveTextContent('Before adding 2,648 + 1,527')
     expect(summary).toHaveTextContent('Multiplication, division and factors: 1 in progress · 22 not reached yet')
-    expect(summary).toHaveTextContent('Two-digit multiplication (The Lantern Observatory) has placement evidence only (2 placement); not checked independently yet.')
+    expect(summary).toHaveTextContent('Two-digit multiplication has starting-check results only (2 starting-check questions); not checked independently yet.')
     expect(summary.textContent ?? '').not.toContain('everything it needs, you have done')
 
     // On-screen supporting work must reconcile the course topic list with Lantern and avoid claiming a pending delayed check before independent work.
@@ -618,8 +618,8 @@ describe('Grade 4 Evidence Explainability (Step 1)', () => {
     expect(screen.getByRole('heading', { name: 'Grade 4 course topics' })).toBeTruthy()
     expect(screen.getByText('Retention · Not checked independently yet')).toBeTruthy()
     expect(screen.queryByText(/Waiting for delayed check/i)).toBeNull()
-    expect(screen.getByText('Course total: 1 course topic below plus Two-digit multiplication (The Lantern Observatory) = 2 Grade 4 topics total.')).toBeTruthy()
-    expect(screen.getByText('Two-digit multiplication (The Lantern Observatory) · Provisional placement only (2 placement; detailed separately above)')).toBeTruthy()
+    expect(screen.getByText('Course total: 2 Grade 4 topics.')).toBeTruthy()
+    expect(screen.getByText('Two-digit multiplication · Starting check only (2 starting-check questions)')).toBeTruthy()
 
     // Downloaded HTML export (via the real Download report button + sameSnapshot check) must carry the exact same immediate Resume guidance, unambiguous course scope and evidence-appropriate retention wording.
     const createObjectURL = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:resume-parity')
@@ -640,9 +640,9 @@ describe('Grade 4 Evidence Explainability (Step 1)', () => {
     expect(html).toContain('Later in Mathua\'s queue: Learn “Finding missing addends”')
     expect(html).toContain('Ask at home · Four-digit addition')
     expect(html).toContain('Multiplication, division and factors: 1 in progress · 22 not reached yet')
-    expect(html).toContain('has placement evidence only (2 placement); not checked independently yet.')
-    expect(html).toContain('Course total: 1 course topic below plus Two-digit multiplication (The Lantern Observatory) = 2 Grade 4 topics total.')
-    expect(html).toContain('Two-digit multiplication (The Lantern Observatory) · Provisional placement only (2 placement; detailed separately above)')
+    expect(html).toContain('has starting-check results only (2 starting-check questions); not checked independently yet.')
+    expect(html).toContain('Course total: 2 Grade 4 topics.')
+    expect(html).toContain('Two-digit multiplication · Starting check only (2 starting-check questions)')
     expect(html).not.toContain('everything it needs, you have done')
   })
 
@@ -819,9 +819,9 @@ describe('Grade 4 Evidence Explainability (Step 1)', () => {
     await screen.findByRole('region', { name: 'Learning summary' })
     fireEvent.click(screen.getByRole('button', { name: 'Show supporting work' }))
 
-    expect(screen.getByText('Two-digit multiplication (The Lantern Observatory) · In progress (detailed separately above)')).toBeTruthy()
-    expect(screen.queryByText('Two-digit multiplication (The Lantern Observatory) · Demonstrated independently (detailed separately above)')).toBeNull()
-    expect(screen.queryByText('Two-digit multiplication (The Lantern Observatory) · Retained across a week or more (detailed separately above)')).toBeNull()
+    expect(screen.getByText('Two-digit multiplication · In progress (details below)')).toBeTruthy()
+    expect(screen.queryByText('Two-digit multiplication · Demonstrated independently (details below)')).toBeNull()
+    expect(screen.queryByText('Two-digit multiplication · Retained across a week or more (details below)')).toBeNull()
   })
 
   it('scopes strength/gap dates to listed topics, removes ambiguous count wording and labels a single Lantern success precisely', async () => {

@@ -139,7 +139,7 @@ export function parseScaledBarGraphPrompt(question: string): ParsedScaledBarGrap
 
 export function parseLinePlotPrompt(question: string): ParsedLinePlot | null {
   const buildM = question.match(
-    /^Make a line plot \((.+?) in ([a-z]+), scale (\d+) to (\d+) by (?:1\/(\d+)|1)\)\s+for these \d+ (?:measurements|survey observations):/i,
+    /^Make a line plot \((.+?) in ([a-z]+), scale (\d+) to (\d+) by (?:1\/(\d+)|1)\)(?:\s+for these \d+ (?:measurements|survey observations):|\.\s*(?:Measurements|Survey observations)\s*\(\d+\):)/i,
   )
   if (buildM) {
     const subject = buildM[1].trim()

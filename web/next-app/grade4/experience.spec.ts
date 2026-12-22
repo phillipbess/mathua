@@ -196,7 +196,7 @@ test('a parent can read this learner only, without replacing the guest session',
   await page.getByRole('button', { name: 'Open learning report' }).tap()
   const note = page.getByRole('region', { name: 'Grade 4 learning progress' })
   await expect(note.getByRole('heading', { name: 'Course activity · Last 7 days' })).toBeVisible()
-  await expect(note.getByRole('heading', { name: 'Two-digit multiplication (The Lantern Observatory) · Last 7 days' })).toBeVisible()
+  await expect(note.getByRole('heading', { name: 'Two-digit multiplication · Last 7 days' })).toBeVisible()
   await expect(note).not.toContainText(id)
   const heading = note.getByRole('heading', { name: 'Grade 4 Mathematics Course' })
   await expect(heading).toBeVisible()

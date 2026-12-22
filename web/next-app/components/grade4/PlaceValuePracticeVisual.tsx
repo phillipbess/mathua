@@ -164,7 +164,7 @@ function SubZerosTradingBench({
             <div key={col.label} className="rounded border border-[#2b4068] bg-[#152445] p-2">
               <div className="text-[10px] uppercase text-[#9bb6de]">{col.label}</div>
               <div className="text-xs font-bold text-[#ffd479]">{col.regrouped}</div>
-              <div className="text-[10px] text-[#6d85ad] line-through">{col.orig}</div>
+              <div className="text-sm font-medium text-[#b5c9eb] line-through decoration-[#ffd479]/80 decoration-2">{col.orig}</div>
               <div className="mt-0.5 border-b border-[#3a5482] pb-0.5 text-xs text-[#cfe4ff]">− {col.sub}</div>
               <div className="mt-0.5 text-sm font-bold text-[#7ee7c4]">{col.res}</div>
             </div>

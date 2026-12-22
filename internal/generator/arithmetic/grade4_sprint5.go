@@ -349,8 +349,8 @@ func g4ExplainAddColumnSteps(a, b int) string {
 	}
 	estA := ((a + 500) / 1000) * 1000
 	estB := ((b + 500) / 1000) * 1000
-	return fmt.Sprintf("Add column by column from right to left: %s. Exact sum: %s (close to %s + %s = %s).",
-		strings.Join(steps, "; "), g4FormatIntComma(sum), g4FormatIntComma(estA), g4FormatIntComma(estB), g4FormatIntComma(estA+estB))
+	return fmt.Sprintf("Add from right to left:\n- %s.\nExact sum: %s (close to %s + %s = %s).",
+		strings.Join(steps, ".\n- "), g4FormatIntComma(sum), g4FormatIntComma(estA), g4FormatIntComma(estB), g4FormatIntComma(estA+estB))
 }
 
 // g4ExplainSubColumnSteps formats exact column-by-column subtraction and
@@ -374,23 +374,23 @@ func g4ExplainSubColumnSteps(a, b int) string {
 			}
 			top[donor]--
 			if donor == c+1 {
-				tradeNote = fmt.Sprintf("trade 1 %s for 10 %s (leaving %s), ", sing[donor], places[c], g4Plural(top[donor], sing[donor], places[donor]))
+				tradeNote = fmt.Sprintf("trade 1 %s for 10 %s (%s left). ", sing[donor], places[c], g4Plural(top[donor], sing[donor], places[donor]))
 			} else {
 				var chain []string
-				chain = append(chain, fmt.Sprintf("trade 1 %s for 10 %s (leaving %s)", sing[donor], places[donor-1], g4Plural(top[donor], sing[donor], places[donor])))
+				chain = append(chain, fmt.Sprintf("trade 1 %s for 10 %s (%s left)", sing[donor], places[donor-1], g4Plural(top[donor], sing[donor], places[donor])))
 				for k := donor - 1; k > c; k-- {
 					top[k] = 9
-					chain = append(chain, fmt.Sprintf("trade 1 %s for 10 %s (leaving 9 %s)", sing[k], places[k-1], places[k]))
+					chain = append(chain, fmt.Sprintf("trade 1 %s for 10 %s (9 %s left)", sing[k], places[k-1], places[k]))
 				}
-				tradeNote = strings.Join(chain, " and ") + ", "
+				tradeNote = strings.Join(chain, ". ") + ". "
 			}
 			top[c] += 10
 		}
 		steps = append(steps, fmt.Sprintf("%s%s %d - %d = %d", tradeNote, places[c], top[c], bot[c], top[c]-bot[c]))
 	}
 	diff := a - b
-	return fmt.Sprintf("Subtract column by column from right to left: %s. Exact difference: %s. Check: %s + %s = %s.",
-		strings.Join(steps, "; "), g4FormatIntComma(diff), g4FormatIntComma(diff), g4FormatIntComma(b), g4FormatIntComma(a))
+	return fmt.Sprintf("Subtract from right to left:\n- %s.\nExact difference: %s. Check: %s + %s = %s.",
+		strings.Join(steps, ".\n- "), g4FormatIntComma(diff), g4FormatIntComma(diff), g4FormatIntComma(b), g4FormatIntComma(a))
 }
 
 // g4MultiDigitAddMillionKP4 serves Grade 4 (4.NBT.4) fluent 5- and 6-digit

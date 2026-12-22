@@ -57,6 +57,7 @@ export type Weekly = {
   resume_concept_id?: string
   resume_title?: string
   lantern_placement?: number
+  lantern_placement_correct?: number
   due_review_count?: number
   due_review_titles?: string[]
   partial_history?: boolean
@@ -84,7 +85,9 @@ export type ReviewedTopic = {
   recent_streak?: number
   same_day_recovery?: boolean
   practice: number
+  practice_correct?: number
   placement: number
+  placement_correct?: number
   date?: string
   timestamp?: string
   miss_count?: number
@@ -120,6 +123,9 @@ export type CourseWeekly = {
   correct: number
   active_topics: number
   practice_items: number
+  placement_items?: number
+  placement_correct?: number
+  placement_topics?: number
   confirmed_retained?: string[]
   newly_demonstrated?: string[]
   new_or_unresolved_needs?: string[]

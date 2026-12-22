@@ -1086,11 +1086,28 @@ func (e *Engine) NextReviewQuestion(sessionID, studentID string) (*Question, err
 			prob.Explanation = product.ReviewExplanation(prob.Answer)
 		}
 	} else {
+		seenCorrect := map[string]bool(nil)
+		if e.grade4 && studentID != "" && e.repo != nil {
+			if rows, rerr := e.repo.GetAttemptsForStudent(studentID); rerr == nil && len(rows) > 0 {
+				seenCorrect = make(map[string]bool)
+				for _, r := range rows {
+					if r.ConceptID == next.Concept.ID && r.Correct {
+						if k := strings.TrimSpace(r.Question); k != "" {
+							seenCorrect[k] = true
+						}
+					}
+				}
+			}
+		}
 		prob, err = e.registry.GenerateContext(next.Concept.ID, ctx)
 		if err != nil {
 			return nil, fmt.Errorf("generate problem: %w", err)
 		}
-		for i := 0; i < 3 && prevQuestion != "" && prob.Question == prevQuestion; i++ {
+		maxRetries := 3
+		if len(seenCorrect) > 0 {
+			maxRetries = 16
+		}
+		for i := 0; i < maxRetries && ((prevQuestion != "" && prob.Question == prevQuestion) || seenCorrect[strings.TrimSpace(prob.Question)]); i++ {
 			ctx.Seed = seedBase + int64(i+1)
 			if p2, err2 := e.registry.GenerateContext(next.Concept.ID, ctx); err2 == nil {
 				prob = p2
@@ -3556,7 +3573,11 @@ func (e *Engine) ApplyGoalResults(studentID string, session *diagnostic.Session)
 			case agg.hasMiss:
 				status = string(mastery.StatusUnseen)
 				weakness = 0.8
-			case agg.allFastPass:
+			case agg.allFastPass || agg.hasPass:
+				// Under Grade 4 placement, answering every probe on a concept
+				// correctly clears it provisionally even when a 9-year-old
+				// reads carefully past the fast threshold. Only misses keep a
+				// concept in LEARNING or high weakness.
 				status = string(mastery.StatusPracticing)
 				weakness = 0.1
 			default:
@@ -3780,6 +3801,9 @@ func (e *Engine) ApplyDiagnosticReport(studentID string, report *diagnostic.Diag
 				SM2EFactor:      2.5,
 				LastAttempted:   &now,
 			}
+			if e.grade4 {
+				existing.WeaknessScore = 0.1
+			}
 		} else {
 			// If already mastered through normal practice without placement seeding,
 			// keep genuine mastery intact.
@@ -3984,6 +4008,24 @@ func (e *Engine) quizCandidateWeakness(studentID string, progress map[string]*st
 	snapshots := e.conceptSnapshotsFrom(studentID, progress)
 	now := time.Now()
 	out := make(map[string]float64, len(progress))
+	var attempts []storage.AttemptEntry
+	indepAttempts := map[string]int(nil)
+	practiceAttempts := map[string]int(nil)
+	if e.grade4 {
+		if rows, err := e.repo.GetAttemptsForStudent(studentID); err == nil && len(rows) > 0 {
+			attempts = rows
+			indepAttempts = make(map[string]int)
+			practiceAttempts = make(map[string]int)
+			for _, a := range rows {
+				switch a.Source {
+				case TaskQuiz, TaskReview:
+					indepAttempts[a.ConceptID]++
+				case "practice":
+					practiceAttempts[a.ConceptID]++
+				}
+			}
+		}
+	}
 	for _, c := range e.dag.Order() {
 		if e.grade4 && concepts.HasGrade4Catalog(e.dag) && !concepts.IsGrade4Approved(c.ID) {
 			continue
@@ -3992,7 +4034,8 @@ func (e *Engine) quizCandidateWeakness(studentID string, progress map[string]*st
 		if p == nil || p.Status == string(mastery.StatusUnseen) {
 			continue
 		}
-		if p.Status == string(mastery.StatusMastered) || p.Status == "DECAYING" {
+		practicedUnverified := e.grade4 && p.Status == string(mastery.StatusMastered) && p.Attempts > 0 && practiceAttempts[c.ID] > 0 && indepAttempts[c.ID] == 0
+		if (p.Status == string(mastery.StatusMastered) && !practicedUnverified) || p.Status == "DECAYING" {
 			continue
 		}
 		// Placement grants reachability, not evidence. A row with work behind
@@ -4013,15 +4056,19 @@ func (e *Engine) quizCandidateWeakness(studentID string, progress map[string]*st
 				continue
 			}
 		}
-		out[c.ID] = p.WeaknessScore
+		w := p.WeaknessScore
+		if practicedUnverified && w < 0.25 {
+			w = 0.25
+		}
+		out[c.ID] = w
 	}
-	if e.grade4 && len(out) > 0 {
+	if e.grade4 && len(out) > 0 && len(attempts) > 0 {
 		// Exponential weakness decay during a recovered practice lesson can drop
 		// an actually missed concept below a never-missed placement prerequisite.
 		// Give unverified post-miss candidates a read-only quiz priority floor
 		// below active weakness (0.35) and above never-missed noise until an
 		// independent quiz or review check succeeds after the latest miss.
-		if attempts, err := e.repo.GetAttemptsForStudent(studentID); err == nil && len(attempts) > 0 {
+		{
 			type attemptMark struct {
 				seen bool
 				ts   time.Time
@@ -4199,18 +4246,23 @@ func (e *Engine) propagateWeakness(studentID string) error {
 			src := progress[cid]
 			for _, prereq := range e.dag.PrereqsOf(cid) {
 				if e.grade4 {
-					// Once a prerequisite has been practiced cleanly after a stale
-					// downstream struggle, do not re-stamp weakness back onto it and
-					// trap the learner in a repeat-after-perfect loop before they can
-					// attempt the downstream concept.
-					if pp := progress[prereq.ID]; pp != nil &&
-						pp.Attempts > 0 && pp.LastAttempted != nil &&
-						(mastery.Status(pp.Status) == mastery.StatusMastered ||
-							(pp.Streak >= 2 && pp.WeaknessScore < 0.35)) &&
-						(src == nil || src.LastAttempted == nil ||
-							pp.LastAttempted.After(*src.LastAttempted) ||
-							(src.Attempts == 0 && !pp.LastAttempted.Before(*src.LastAttempted))) {
-						continue
+					// Once a prerequisite has been cleared by placement (all probes
+					// right, low weakness) or practiced cleanly after a stale
+					// downstream struggle, do not back-propagate 0.5 weakness onto it
+					// from a single downstream miss. Repeated struggle (2+ misses)
+					// still demotes provisional prerequisites via CheckProvisionalFallback.
+					if pp := progress[prereq.ID]; pp != nil {
+						if pp.PlacementSeeded && pp.Attempts == 0 && pp.Status == string(mastery.StatusPracticing) && pp.WeaknessScore < 0.2 {
+							continue
+						}
+						if pp.Attempts > 0 && pp.LastAttempted != nil &&
+							(mastery.Status(pp.Status) == mastery.StatusMastered ||
+								(pp.Streak >= 2 && pp.WeaknessScore < 0.35)) &&
+							(src == nil || src.LastAttempted == nil ||
+								pp.LastAttempted.After(*src.LastAttempted) ||
+								(src.Attempts == 0 && !pp.LastAttempted.Before(*src.LastAttempted))) {
+							continue
+						}
 					}
 				}
 				newW := w * 0.5

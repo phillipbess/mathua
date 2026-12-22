@@ -31,7 +31,7 @@ export function parsePatternShapePrompt(question: string): PatternShapeParsed | 
     return { kind: 'panels', t1: Number(panels[1]) + Number(panels[2]), step: Number(panels[2]), base: Number(panels[1]), targetN: Number(panels[3]) }
   }
   const sq = question.match(
-    /1-by-1 square \(1 tile\), Figure 2 is a 2-by-2 square \(4 tiles\) and Figure 3 is a 3-by-3 square \(9 tiles\)\. How many tiles are in Figure (\d+)\?/i
+    /(?:1-by-1 square \(1 tile\), Figure 2 is a 2-by-2 square \(4 tiles\) and Figure 3 is a 3-by-3 square \(9 tiles\)|Figure 1 is 1 by 1 \(1 tile\)\. Figure 2 is 2 by 2 \(4 tiles\)\. Figure 3 is 3 by 3 \(9 tiles\))\. How many tiles are in Figure (\d+)\?/i
   )
   if (sq) {
     return { kind: 'square', t1: 1, step: 0, base: 0, targetN: Number(sq[1]) }

@@ -33,6 +33,9 @@ type grade4CourseWeekly struct {
 	Correct              int      `json:"correct"`
 	ActiveTopics         int      `json:"active_topics"`
 	PracticeItems        int      `json:"practice_items"`
+	PlacementItems       int      `json:"placement_items,omitempty"`
+	PlacementCorrect     *int     `json:"placement_correct,omitempty"`
+	PlacementTopics      int      `json:"placement_topics,omitempty"`
 	ConfirmedRetained    []string `json:"confirmed_retained,omitempty"`
 	NewlyDemonstrated    []string `json:"newly_demonstrated,omitempty"`
 	NewOrUnresolvedNeeds []string `json:"new_or_unresolved_needs,omitempty"`
@@ -184,8 +187,11 @@ func (s *Server) buildGrade4Insights(
 	weekIndep := 0
 	weekCorrect := 0
 	weekPractice := 0
+	weekPlacement := 0
+	weekPlacementCorrect := 0
 	lanternPlacement := 0
 	weekActiveSet := make(map[string]bool)
+	weekPlacementSet := make(map[string]bool)
 	priorHistory := make([]storage.AttemptEntry, 0, len(history))
 
 	for i := range history {
@@ -209,6 +215,12 @@ func (s *Server) buildGrade4Insights(
 			case "practice":
 				weekActiveSet[a.ConceptID] = true
 				weekPractice++
+			case "diagnostic":
+				weekPlacementSet[a.ConceptID] = true
+				weekPlacement++
+				if a.Correct {
+					weekPlacementCorrect++
+				}
 			}
 		}
 		if a.Source == "quiz" || a.Source == "review" {
@@ -233,13 +245,21 @@ func (s *Server) buildGrade4Insights(
 		strandBuckets[name] = &grade4StrandSummary{Strand: name}
 	}
 
+	var weekPlacementCorrectPtr *int
+	if weekPlacement > 0 {
+		v := weekPlacementCorrect
+		weekPlacementCorrectPtr = &v
+	}
 	courseWeekly := &grade4CourseWeekly{
-		WindowStart:   weekStart.UTC().Format(time.RFC3339),
-		AsOf:          now.UTC().Format(time.RFC3339),
-		Independent:   weekIndep,
-		Correct:       weekCorrect,
-		ActiveTopics:  len(weekActiveSet),
-		PracticeItems: weekPractice,
+		WindowStart:      weekStart.UTC().Format(time.RFC3339),
+		AsOf:             now.UTC().Format(time.RFC3339),
+		Independent:      weekIndep,
+		Correct:          weekCorrect,
+		ActiveTopics:     len(weekActiveSet),
+		PracticeItems:    weekPractice,
+		PlacementItems:   weekPlacement,
+		PlacementCorrect: weekPlacementCorrectPtr,
+		PlacementTopics:  len(weekPlacementSet),
 	}
 
 	recordStrand := func(strand, status string) {
@@ -573,9 +593,6 @@ func buildGrade4ParentStance(
 			if len(spec.KPs) > 0 && strings.TrimSpace(spec.KPs[0].ThinkPrompt) != "" {
 				ask = cleanParentMathText(spec.KPs[0].ThinkPrompt)
 			}
-			if strings.TrimSpace(spec.DiagramAlt) != "" {
-				offline = fmt.Sprintf("Sketch a quick picture for %s (%s) and ask the learner to talk through one example out loud.", title, strings.TrimSuffix(cleanParentMathText(spec.DiagramAlt), "."))
-			}
 		}
 		if ask == "" {
 			if pattern != "" {
@@ -585,7 +602,11 @@ func buildGrade4ParentStance(
 			}
 		}
 		if offline == "" {
-			offline = fmt.Sprintf("Try one short paper-and-pencil example of %s together and have the learner check whether the answer makes sense.", strings.ToLower(title))
+			if pattern != "" {
+				offline = fmt.Sprintf("Try one short paper-and-pencil example of %s together, watching especially for: %s", strings.ToLower(title), pattern)
+			} else {
+				offline = fmt.Sprintf("Try one short paper-and-pencil example of %s together and have the learner explain each step out loud.", strings.ToLower(title))
+			}
 		}
 		return ask, offline
 	}
@@ -661,10 +682,28 @@ func buildGrade4ParentStance(
 			}
 		}
 	}
+	var placementMissTopics []string
+	if weekly.Independent == 0 && weekly.LanternPlacement > 0 && weekly.LanternPlacementCorrect != nil && *weekly.LanternPlacementCorrect < weekly.LanternPlacement {
+		placementMissTopics = append(placementMissTopics, "Two-digit multiplication")
+	}
+	for i := range topics {
+		t := &topics[i]
+		if t.Independent == 0 && t.Placement > 0 && t.PlacementCorrect != nil && *t.PlacementCorrect < t.Placement {
+			placementMissTopics = append(placementMissTopics, t.Title)
+		}
+	}
 	ask, offline := promptForConcept(focusCID, focusTitle, "")
 	reason := "No unresolved multi-question gaps right now. Let Mathua guide the next step and check back after a few sessions."
 	if weekly.DueReviewCount > 0 {
 		reason = fmt.Sprintf("%d spaced review(s) are currently due in Mathua's queue. No parent step-in needed.", weekly.DueReviewCount)
+	} else if len(placementMissTopics) > 0 {
+		listed := placementMissTopics
+		suffix := ""
+		if len(listed) > 3 {
+			suffix = fmt.Sprintf(" +%d more", len(listed)-3)
+			listed = listed[:3]
+		}
+		reason = fmt.Sprintf("The starting check flagged %d %s to focus on (%s%s). Let Mathua guide the next step and check back after a few sessions.", len(placementMissTopics), map[bool]string{true: "topic", false: "topics"}[len(placementMissTopics) == 1], strings.Join(listed, ", "), suffix)
 	}
 	return &grade4ParentStance{
 		Mode:           "hands_off",

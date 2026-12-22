@@ -54,7 +54,9 @@ const sanitizeSchema = {
     ...defaultSchema.attributes,
     span: [
       ...(defaultSchema.attributes?.span ?? []),
-      ['className', 'math-inline', 'math-display'],
+      ['className', 'math-inline', 'math-display', 'g4-compare-box'],
+      'ariaLabel',
+      'role',
     ],
     div: [...(defaultSchema.attributes?.div ?? []), ['className', 'math-display', 'katex', 'katex-display', 'katex-html']],
   },
@@ -153,6 +155,22 @@ function rehypeKatexFallback() {
   }
 }
 
+// Under Grade 4 mode, render comparison blanks (`__`, `___` or `\_\_` in
+// Compare prompts) as a crisp square box between the two values while leaving
+// backend prompts, grading and flag-off Mathua untouched.
+function formatGrade4CompareBoxes(raw: string): string {
+  if (process.env.MATHUA_GRADE4 !== '1') return raw
+  if (!/\bCompare\b|Choose the symbol that makes\b/i.test(raw)) return raw
+  let out = raw.replace(/(\\\([\s\S]*?\\\)|\$[^$\n]+\$)/g, (mathSeg) =>
+    mathSeg.replace(/(?:\\_){2,}|(?<!\\)_{2,}/g, '\\boxed{\\phantom{=}}'),
+  )
+  out = out.replace(
+    /(?<=\S)\s+_{2,}\s+(?=\S)/g,
+    ' <span class="g4-compare-box" role="img" aria-label="blank"></span> ',
+  )
+  return out
+}
+
 export default function KatexContent({
   children,
   className = '',
@@ -162,7 +180,7 @@ export default function KatexContent({
   className?: string
   allowLinks?: boolean
 }) {
-  const content = prepareLessonMath(children)
+  const content = prepareLessonMath(formatGrade4CompareBoxes(children))
   // In production KaTeX errors are still non-throwing (labeled fallback via
   // rehypeKatexFallback below) but we emit a console warning for telemetry, 
   // vitest corpus gate uses throwOnError:true. Note spans are entity-encoded
@@ -256,6 +274,7 @@ export default function KatexContent({
         .katex-content .math-fallback { font-family: var(--font-mono, monospace); font-size: 0.85em; background: var(--code-bg); border: 1px dashed currentColor; padding: 0.1em 0.35em; opacity: 0.85; overflow-wrap: anywhere; }
         .katex-content .katex-display { overflow-x: auto; overflow-y: hidden; max-width: 100%; padding-bottom: 4px; }
         .katex-content .math-display { display: block; overflow-x: auto; max-width: 100%; }
+        .katex-content .g4-compare-box { display: inline-flex; align-items: center; justify-content: center; min-width: 1.45em; height: 1.35em; border: 2px solid currentColor; border-radius: 5px; vertical-align: -0.22em; margin: 0 0.25em; }
         .katex-content hr { border: 0; border-top: 1px solid; margin: 1.5rem 0; opacity: 0.3; }
         .katex-content strong { font-weight: 700; }
         .katex-content table { display: block; overflow-x: auto; max-width: 100%; border-collapse: collapse; margin: 0.75rem 0; font-size: 0.875rem; }

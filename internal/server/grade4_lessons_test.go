@@ -2588,3 +2588,86 @@ func TestGrade4LanternLessonKPFallbackAvoidsAdultTextbook(t *testing.T) {
 		t.Fatalf("flag-off /api/lessons/arith.mult.double/kp leaked Grade 4 fallback: code=%d body=%s", recOff.Code, recOff.Body.String())
 	}
 }
+
+func TestGrade4ExperienceSprintParentInsightAndReviewCap(t *testing.T) {
+	t.Setenv("MATHUA_GRADE4", "1")
+	h, _ := durableFixture(t, true)
+	now := time.Now().UTC()
+
+	// 1. Placement misses vs passes are preserved in topic summaries, weekly activity,
+	// parent stance and natural "Ask at home" guidance (no pasted DiagramAlt).
+	u, err := h.app.eng.CreateStudent("Parent Insight Learner")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sess, err := h.db.CreateSession(u.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	attempts := []storage.AttemptEntry{
+		{SessionID: sess.ID, StudentID: u.ID, ConceptID: "arith.sub.zeros", Source: "diagnostic", Question: "What is 400 minus 158?", Answer: "352", Expected: "242", Correct: false, Timestamp: now.Add(-20 * time.Minute)},
+		{SessionID: sess.ID, StudentID: u.ID, ConceptID: "arith.sub.zeros", Source: "diagnostic", Question: "What is 3,000 minus 1,458?", Answer: "2,652", Expected: "1,542", Correct: false, Timestamp: now.Add(-19 * time.Minute)},
+		{SessionID: sess.ID, StudentID: u.ID, ConceptID: "arith.place.hundreds", Source: "diagnostic", Question: "In 836, what is the value of the digit 6?", Answer: "6", Expected: "6", Correct: true, Timestamp: now.Add(-18 * time.Minute)},
+		{SessionID: sess.ID, StudentID: u.ID, ConceptID: "arith.place.hundreds", Source: "diagnostic", Question: "In 439, what is the value of the digit 4?", Answer: "400", Expected: "400", Correct: true, Timestamp: now.Add(-17 * time.Minute)},
+		{SessionID: sess.ID, StudentID: u.ID, ConceptID: "arith.sub.borrow", Source: "diagnostic", Question: "What is 52 minus 27?", Answer: "35", Expected: "25", Correct: false, Timestamp: now.Add(-16 * time.Minute)},
+		{SessionID: sess.ID, StudentID: u.ID, ConceptID: "arith.sub.borrow", Source: "practice", Question: "What is 61 minus 28?", Answer: "47", Expected: "33", Correct: false, Timestamp: now.Add(-10 * time.Minute)},
+		{SessionID: sess.ID, StudentID: u.ID, ConceptID: "arith.sub.borrow", Source: "practice", Question: "What is 74 minus 39?", Answer: "35", Expected: "35", Correct: true, Timestamp: now.Add(-9 * time.Minute)},
+		{SessionID: sess.ID, StudentID: u.ID, ConceptID: "arith.sub.borrow", Source: "practice", Question: "What is 83 minus 46?", Answer: "37", Expected: "37", Correct: true, Timestamp: now.Add(-8 * time.Minute)},
+	}
+	for _, a := range attempts {
+		if _, err := h.db.RecordAttempt(a); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := h.db.SetDiagnosticCompleted(u.ID); err != nil {
+		t.Fatal(err)
+	}
+	body, _, _, _, _, err := h.app.familyRecordWithDiag(u.ID, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	topics, _ := body["topics"].([]reviewedTopicSummary)
+	byID := map[string]reviewedTopicSummary{}
+	for _, item := range topics {
+		byID[item.ConceptID] = item
+	}
+	if z := byID["arith.sub.zeros"]; z.Placement != 2 || z.PlacementCorrect == nil || *z.PlacementCorrect != 0 {
+		t.Fatalf("arith.sub.zeros placement counts = %v/%d, want 0/2", z.PlacementCorrect, z.Placement)
+	}
+	if ph := byID["arith.place.hundreds"]; ph.Placement != 2 || ph.PlacementCorrect == nil || *ph.PlacementCorrect != 2 {
+		t.Fatalf("arith.place.hundreds placement counts = %v/%d, want 2/2", ph.PlacementCorrect, ph.Placement)
+	}
+	if sb := byID["arith.sub.borrow"]; sb.Placement != 1 || sb.PlacementCorrect == nil || *sb.PlacementCorrect != 0 || sb.Practice != 3 || sb.PracticeCorrect == nil || *sb.PracticeCorrect != 2 {
+		t.Fatalf("arith.sub.borrow counts = placement %v/%d practice %v/%d, want 0/1 and 2/3", sb.PlacementCorrect, sb.Placement, sb.PracticeCorrect, sb.Practice)
+	}
+	// Verify JSON round-trip preserves explicit 0 for placement_correct so 0/N
+	// misses are never silently dropped by omitempty in the live parent report.
+	rawJSON, err := json.Marshal(body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(rawJSON), `"concept_id":"arith.sub.zeros"`) || !strings.Contains(string(rawJSON), `"placement_correct":0`) {
+		t.Fatalf("JSON export dropped explicit placement_correct:0 for 0/2 miss: %s", string(rawJSON))
+	}
+	cw, _ := body["course_weekly"].(*grade4CourseWeekly)
+	if cw == nil || cw.PlacementItems != 5 || cw.PlacementCorrect == nil || *cw.PlacementCorrect != 2 || cw.PlacementTopics != 3 {
+		t.Fatalf("course_weekly placement summary = %+v, want 2/5 across 3 topics", cw)
+	}
+	stance, _ := body["stance"].(*grade4ParentStance)
+	if stance == nil || !strings.Contains(stance.Reason, "starting check flagged") {
+		t.Fatalf("expected parent stance to surface starting-check misses, got %+v", stance)
+	}
+	if strings.Contains(stance.Offline, "Two-step trade of 400") || strings.Contains(stance.Offline, "Sketch a quick picture for") {
+		t.Fatalf("Ask at home offline guidance must not paste DiagramAlt: %q", stance.Offline)
+	}
+
+	// 2. Local pause date validation accepts tomorrow without requiring UTC wording.
+	tomorrow := time.Now().In(time.Local).AddDate(0, 0, 1).Format(time.DateOnly)
+	if !isFuturePauseDate(tomorrow) {
+		t.Fatalf("expected tomorrow (%s) to be accepted as a future local pause date", tomorrow)
+	}
+	today := time.Now().In(time.Local).Format(time.DateOnly)
+	if isFuturePauseDate(today) {
+		t.Fatalf("expected today (%s) to be rejected as a future local pause date", today)
+	}
+}

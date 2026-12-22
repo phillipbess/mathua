@@ -474,39 +474,41 @@ export function DiagnosticStep({
               </form>
               {!interrupted && (
                 <>
-                  <button
-                    type="button"
-                    onClick={onDontKnow}
-                    disabled={loading}
-                    className={nightfall.secondary}
-                  >
-                    {loading ? 'Moving on…' : "I don't know"}
-                  </button>
                   <div className={nightfall.hintRow}>
                     <p className={nightfall.hint}>{effectiveHint}</p>
                   </div>
                   <div className={nightfall.actionRow}>
-                    {skipsLeft > 0 ? (
-                      <button
-                        type="button"
-                        onClick={onSkip}
-                        disabled={loading}
-                        className={nightfall.inlineAction}
-                      >
-                        Skip broken question
-                      </button>
-                    ) : <span />}
-                    <ReportButton
-                      key={`diag-${shownNumber}-${question}`}
-                      conceptId={conceptId}
-                      kind="question"
-                      question={question}
-                      source="diagnostic"
-                      sessionId={sessionId}
-                      answerGiven={answerInput}
-                      answerHint={answerFormat.hint}
-                      answerInputMode={answerFormat.inputMode}
-                    />
+                    <button
+                      type="button"
+                      onClick={onDontKnow}
+                      disabled={loading}
+                      className={nightfall.secondary}
+                    >
+                      {loading ? 'Moving on…' : "I don't know"}
+                    </button>
+                    <div className="flex flex-wrap items-center gap-3">
+                      {skipsLeft > 0 ? (
+                        <button
+                          type="button"
+                          onClick={onSkip}
+                          disabled={loading}
+                          className={nightfall.inlineAction}
+                        >
+                          Skip broken question
+                        </button>
+                      ) : null}
+                      <ReportButton
+                        key={`diag-${shownNumber}-${question}`}
+                        conceptId={conceptId}
+                        kind="question"
+                        question={question}
+                        source="diagnostic"
+                        sessionId={sessionId}
+                        answerGiven={answerInput}
+                        answerHint={answerFormat.hint}
+                        answerInputMode={answerFormat.inputMode}
+                      />
+                    </div>
                   </div>
                 </>
               )}

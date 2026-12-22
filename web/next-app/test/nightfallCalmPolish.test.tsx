@@ -26,6 +26,8 @@ import {
   writeDailyStudyState,
 } from '../lib/nightfallStudyBlock'
 import LearnStepper from '../components/LearnStepper'
+import KatexContent from '../components/KatexContent'
+import { conceptDisplayLabel } from '../lib/conceptData'
 import ReviewHost from '../app/review/ReviewHost'
 import QuizHost from '../app/goals/QuizHost'
 import LanternCheck from '../app/goals/LanternCheck'
@@ -949,5 +951,29 @@ describe('Nightfall calm polish: sound, study block, non-punitive feedback and c
 
     expect(readDailyStudyState(Date.now(), 'learner-a').engagedMs).toBeGreaterThanOrEqual(2000)
     expect(readDailyStudyState(Date.now(), 'learner-b').engagedMs).toBe(0)
+  })
+
+  it('renders bordered comparison boxes in Grade 4 mode and unifies Grade 4 concept titles', () => {
+    const prev = process.env.MATHUA_GRADE4
+    try {
+      process.env.MATHUA_GRADE4 = '1'
+      expect(conceptDisplayLabel('arith.sub.borrow')).toBe('Subtraction with regrouping')
+      expect(conceptDisplayLabel('arith.sub.zeros')).toBe('Subtracting across zeros')
+      const { container } = render(
+        <KatexContent>{'Compare 4,280 and 4,820. Choose the symbol that makes 4,280 ___ 4,820 true.'}</KatexContent>,
+      )
+      expect(container.querySelector('.g4-compare-box')).not.toBeNull()
+      expect(container.textContent).not.toContain('___')
+
+      cleanup()
+      process.env.MATHUA_GRADE4 = '0'
+      expect(conceptDisplayLabel('arith.sub.borrow')).toBe('Subtraction with borrowing')
+      const { container: offContainer } = render(
+        <KatexContent>{'Compare 4,280 and 4,820. Choose the symbol that makes 4,280 ___ 4,820 true.'}</KatexContent>,
+      )
+      expect(offContainer.querySelector('.g4-compare-box')).toBeNull()
+    } finally {
+      process.env.MATHUA_GRADE4 = prev
+    }
   })
 })

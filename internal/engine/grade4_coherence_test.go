@@ -4287,3 +4287,178 @@ func TestGrade4TeacherV2PolishRepairs(t *testing.T) {
 		t.Fatalf("rounding midpoint diagnosis regression: %+v", roundMid)
 	}
 }
+
+func TestGrade4ExperienceSprintProgressionAndReviewCap(t *testing.T) {
+	t.Setenv("MATHUA_GRADE4", "1")
+	dag, err := concepts.LoadDir(filepath.Join("..", "..", "data", "concepts"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	reg := generator.NewRegistry()
+	all.Register(reg)
+	sols, err := solutions.Load(filepath.Join("..", "..", "data", "lessons", "solutions"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	reg.SetSolutions(sols)
+	store, err := storage.NewSQLiteStore(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = store.Close() })
+	eng := engine.New(store, dag, reg, nil, nil)
+
+	st, err := eng.CreateStudent("Experience Sprint Learner")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// 1. Answering 2/2 placement questions right on arith.place.hundreds (even
+	// slowly, Fast=false) clears it provisionally at PRACTICING / weakness 0.1,
+	// and a downstream miss on arith.sub.zeros must NOT back-propagate 0.5 weakness
+	// onto it or schedule it back as lesson #2.
+	diagSess := &diagnostic.Session{
+		Attempts: []diagnostic.Attempt{
+			{ConceptID: "arith.place.hundreds", Correct: true, Fast: false},
+			{ConceptID: "arith.place.hundreds", Correct: true, Fast: false},
+			{ConceptID: "arith.sub.zeros", Correct: false, Fast: false},
+			{ConceptID: "arith.sub.zeros", Correct: false, Fast: false},
+		},
+	}
+	if err := eng.ApplyGoalResults(st.ID, diagSess); err != nil {
+		t.Fatalf("ApplyGoalResults: %v", err)
+	}
+	if err := store.SetDiagnosticCompleted(st.ID); err != nil {
+		t.Fatal(err)
+	}
+	progBefore, err := eng.GetProgress(st.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ph := progBefore["arith.place.hundreds"]
+	if ph == nil || ph.Status != "PRACTICING" || ph.WeaknessScore >= 0.2 {
+		t.Fatalf("arith.place.hundreds after 2/2 careful placement = %+v, want PRACTICING with weakness < 0.2", ph)
+	}
+	eng.PropagateWeakness(st.ID)
+	progAfter, err := eng.GetProgress(st.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ph2 := progAfter["arith.place.hundreds"]; ph2 == nil || ph2.WeaknessScore >= 0.2 {
+		t.Fatalf("PropagateWeakness overwrote placement-passed arith.place.hundreds: %+v", ph2)
+	}
+
+	// 2. Post-break daily review cap: with 10 due reviews and eligible new work,
+	// RecommendNext leads with Review before 6 reviews today and yields to
+	// non-review Learn/Practice once 6 reviews have been completed today.
+	past := time.Now().UTC().Add(-48 * time.Hour)
+	dueIDs := []string{
+		"arith.add.single", "arith.sub.single", "arith.add.double", "arith.add.carry",
+		"arith.add.triple", "arith.add.four_digit", "arith.mult.concept", "arith.mult.2_5_10",
+		"arith.mult.tables", "arith.round.hundreds",
+	}
+	for _, cid := range dueIDs {
+		if err := store.UpsertProgress(&storage.ConceptProgress{
+			StudentID:     st.ID,
+			ConceptID:     cid,
+			Status:        "MASTERED",
+			Attempts:      5,
+			Streak:        5,
+			WeaknessScore: 0.05,
+			MasteredAt:    &past,
+			LastReviewed:  &past,
+			LastAttempted: &past,
+			NextReviewDue: &past,
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	recBefore, err := eng.RecommendNext(st.ID, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if recBefore.Primary == nil || recBefore.Primary.Kind != "review" {
+		t.Fatalf("expected review first before daily cap, got %+v", recBefore.Primary)
+	}
+	sess, err := store.CreateSession(st.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC()
+	for i := 0; i < engine.Grade4DailyReviewCap; i++ {
+		if _, err := store.RecordAttempt(storage.AttemptEntry{
+			SessionID: sess.ID,
+			StudentID: st.ID,
+			ConceptID: dueIDs[i],
+			Source:    "review",
+			Question:  fmt.Sprintf("Review item %d", i+1),
+			Answer:    "1",
+			Expected:  "1",
+			Correct:   true,
+			Timestamp: now,
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := eng.Grade4ReviewsToday(st.ID, time.Now()); got != engine.Grade4DailyReviewCap {
+		t.Fatalf("Grade4ReviewsToday = %d, want %d", got, engine.Grade4DailyReviewCap)
+	}
+	recAfter, err := eng.RecommendNext(st.ID, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if recAfter.Primary == nil || recAfter.Primary.Kind == "review" {
+		t.Fatalf("expected RecommendNext to yield to non-review work after %d reviews today, got %+v", engine.Grade4DailyReviewCap, recAfter.Primary)
+	}
+
+	// 3. Fresh review prompt dedup avoids repeating a recently answered question.
+	st2, err := eng.CreateStudent("Fresh Review Dedup")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.UpsertProgress(&storage.ConceptProgress{
+		StudentID:     st2.ID,
+		ConceptID:     "arith.add.triple",
+		Status:        "MASTERED",
+		Attempts:      5,
+		Streak:        5,
+		MasteredAt:    &past,
+		LastReviewed:  &past,
+		LastAttempted: &past,
+		NextReviewDue: &past,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	s1, err := store.CreateSession(st2.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	q1, err := eng.NextReviewQuestion(s1.ID, st2.ID)
+	if err != nil || q1 == nil {
+		t.Fatalf("first NextReviewQuestion failed: q=%+v err=%v", q1, err)
+	}
+	if _, err := store.RecordAttempt(storage.AttemptEntry{
+		SessionID: s1.ID,
+		StudentID: st2.ID,
+		ConceptID: "arith.add.triple",
+		Source:    "review",
+		Question:  q1.Question,
+		Answer:    "100",
+		Expected:  "100",
+		Correct:   true,
+		Timestamp: now,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	s2, err := store.CreateSession(st2.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	q2, err := eng.NextReviewQuestion(s2.ID, st2.ID)
+	if err != nil || q2 == nil {
+		t.Fatalf("second NextReviewQuestion failed: q=%+v err=%v", q2, err)
+	}
+	if strings.TrimSpace(q2.Question) == strings.TrimSpace(q1.Question) {
+		t.Fatalf("NextReviewQuestion repeated already-correct prompt %q", q1.Question)
+	}
+}

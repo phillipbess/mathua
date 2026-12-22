@@ -244,7 +244,7 @@ func grade4LinePlot(kp int) generator.Problem {
 			}
 			rand.Shuffle(len(raw), func(i, j int) { raw[i], raw[j] = raw[j], raw[i] })
 			ans := strings.Join(ansParts, ", ")
-			q := fmt.Sprintf("Make a line plot (%s in %s, scale %s to %s by 1/%d) for these %d measurements: %s. Place one X above the matching tick for each measurement.",
+			q := fmt.Sprintf("Make a line plot (%s in %s, scale %s to %s by 1/%d). Measurements (%d): %s. Stack one X above each matching tick.",
 				s.subject, s.unit,
 				formatGrade4Tick(s.loNum, s.den),
 				formatGrade4Tick(s.hiNum, s.den),

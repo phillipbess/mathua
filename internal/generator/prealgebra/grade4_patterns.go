@@ -129,7 +129,7 @@ func grade4PatternRule(kp int) generator.Problem {
 			}
 			t2, t3 := t1+d, t1+2*d
 			ans := t1 + (n-1)*d
-			q := fmt.Sprintf("A tile border starts with %d squares in Figure 1 and adds %d squares in each new figure: Figure 1 has %d squares, Figure 2 has %d squares and Figure 3 has %d squares. How many squares are in Figure %d? (enter a number)",
+			q := fmt.Sprintf("A tile border starts with %d squares in Figure 1 and adds %d squares each step. Figure 1: %d. Figure 2: %d. Figure 3: %d. How many squares are in Figure %d? (enter a number)",
 				t1, d, t1, t2, t3, n)
 			expl := fmt.Sprintf("Start at %d squares and add %d for each step after Figure 1: %d + %d x %d = %d squares.",
 				t1, d, t1, n-1, d, ans)
@@ -149,7 +149,7 @@ func grade4PatternRule(kp int) generator.Problem {
 			}
 			f1, f2, f3 := b+r, b+2*r, b+3*r
 			ans := b + r*n
-			q := fmt.Sprintf("A lantern banner has %d permanent corner stars plus %d stars on each panel: Figure 1 (1 panel) has %d stars, Figure 2 (2 panels) has %d stars and Figure 3 (3 panels) has %d stars. How many stars are on Figure %d (%d panels)? (enter a number)",
+			q := fmt.Sprintf("A lantern banner has %d permanent corner stars plus %d stars on each panel. Figure 1: %d stars. Figure 2: %d stars. Figure 3: %d stars. How many stars are on Figure %d (%d panels)? (enter a number)",
 				b, r, f1, f2, f3, n, n)
 			expl := fmt.Sprintf("Count the %d permanent corner stars plus %d panels of %d stars: %d + %d x %d = %d stars.",
 				b, n, r, b, n, r, ans)
@@ -161,7 +161,7 @@ func grade4PatternRule(kp int) generator.Problem {
 			if rand.Intn(2) == 0 {
 				n := 6 + rand.Intn(4) // 6, 7, 8, 9 (worked example is 5)
 				ans := n * n
-				q := fmt.Sprintf("Each tile figure is a square: Figure 1 is a 1-by-1 square (1 tile), Figure 2 is a 2-by-2 square (4 tiles) and Figure 3 is a 3-by-3 square (9 tiles). How many tiles are in Figure %d? (enter a number)", n)
+				q := fmt.Sprintf("Each tile figure is a square. Figure 1 is 1 by 1 (1 tile). Figure 2 is 2 by 2 (4 tiles). Figure 3 is 3 by 3 (9 tiles). How many tiles are in Figure %d? (enter a number)", n)
 				expl := fmt.Sprintf("Figure %d is a %d-by-%d square, so it holds %d x %d = %d tiles.", n, n, n, n, n, ans)
 				return w11bP(mode, q, strconv.Itoa(ans), expl, map[string]string{
 					"kind": "shape_square", "n": strconv.Itoa(n),

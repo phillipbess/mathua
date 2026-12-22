@@ -68,7 +68,7 @@ var (
 	g4PlaceDigitValRe      = regexp.MustCompile(`In the number ([\d,]+), what is the value of the digit (\d)\?`)
 	g4PlaceNamedValRe      = regexp.MustCompile(`In the number ([\d,]+), what is the value of the digit in the ([a-z-]+) place\?`)
 	g4StandaloneIntRe      = regexp.MustCompile(`\b(\d+)\b`)
-	g4LShapeRe             = regexp.MustCompile(`top width of (\d+) feet, a left height of (\d+) feet, a bottom width of (\d+) feet and a right height of (\d+) feet`)
+	g4LShapeRe             = regexp.MustCompile(`(?i)top width(?:\s+of|:)\s*(\d+)\s*feet[\.,\s]+(?:a\s+)?left height(?:\s+of|:)\s*(\d+)\s*feet[\.,\s]+(?:a\s+)?bottom width(?:\s+of|:)\s*(\d+)\s*feet[\.,\s]+(?:and\s+a\s+)?right height(?:\s+of|:)\s*(\d+)\s*feet`)
 )
 
 func g4IsASCIIByteDigit(b byte) bool { return b >= '0' && b <= '9' }
@@ -2994,7 +2994,7 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 			if sub == exp-d || sub == exp+d {
 				return "Check the figure number carefully — Figure 1 already starts with the first count, so count the steps after Figure 1."
 			}
-		case strings.Contains(lowQ, "1-by-1 square"):
+		case strings.Contains(lowQ, "1-by-1 square") || strings.Contains(lowQ, "figure 1 is 1 by 1"):
 			n, _ := strconv.Atoi(nums[len(nums)-1])
 			if sub == 9+5*(n-3) {
 				return "Square figures grow by larger jumps each time (+3, +5, +7, ...) — multiply the figure's rows by its columns."

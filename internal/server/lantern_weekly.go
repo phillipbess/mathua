@@ -34,27 +34,28 @@ type delayedResult struct {
 }
 
 type weeklyEvidence struct {
-	FutureAnswers    bool                           `json:"future_answers,omitempty"`
-	QuizInWindow     map[quiz.LanternDimension]bool `json:"quiz_in_window"`
-	WindowStart      string                         `json:"window_start"`
-	AsOf             string                         `json:"as_of"`
-	Independent      int                            `json:"independent"`
-	Correct          int                            `json:"correct"`
-	Helped           int                            `json:"helped"`
-	Corrections      int                            `json:"corrections"`
-	Example          *weeklyExample                 `json:"example,omitempty"`
-	Method           string                         `json:"method,omitempty"`
-	Retention        delayedResult                  `json:"retention"`
-	Next             string                         `json:"next"`
-	NextReason       string                         `json:"next_reason,omitempty"`
-	ResumeConceptID  string                         `json:"resume_concept_id,omitempty"`
-	ResumeTitle      string                         `json:"resume_title,omitempty"`
-	LanternPlacement int                            `json:"lantern_placement,omitempty"`
-	DueReviewCount   int                            `json:"due_review_count,omitempty"`
-	DueReviewTitles  []string                       `json:"due_review_titles,omitempty"`
-	PartialHistory   bool                           `json:"partial_history,omitempty"`
-	Ask              string                         `json:"ask"`
-	Offline          string                         `json:"offline"`
+	FutureAnswers           bool                           `json:"future_answers,omitempty"`
+	QuizInWindow            map[quiz.LanternDimension]bool `json:"quiz_in_window"`
+	WindowStart             string                         `json:"window_start"`
+	AsOf                    string                         `json:"as_of"`
+	Independent             int                            `json:"independent"`
+	Correct                 int                            `json:"correct"`
+	Helped                  int                            `json:"helped"`
+	Corrections             int                            `json:"corrections"`
+	Example                 *weeklyExample                 `json:"example,omitempty"`
+	Method                  string                         `json:"method,omitempty"`
+	Retention               delayedResult                  `json:"retention"`
+	Next                    string                         `json:"next"`
+	NextReason              string                         `json:"next_reason,omitempty"`
+	ResumeConceptID         string                         `json:"resume_concept_id,omitempty"`
+	ResumeTitle             string                         `json:"resume_title,omitempty"`
+	LanternPlacement        int                            `json:"lantern_placement,omitempty"`
+	LanternPlacementCorrect *int                           `json:"lantern_placement_correct,omitempty"`
+	DueReviewCount          int                            `json:"due_review_count,omitempty"`
+	DueReviewTitles         []string                       `json:"due_review_titles,omitempty"`
+	PartialHistory          bool                           `json:"partial_history,omitempty"`
+	Ask                     string                         `json:"ask"`
+	Offline                 string                         `json:"offline"`
 }
 
 var parentProtractorTagRe = regexp.MustCompile(`\s*\[protractor:(\d+),(\d+)\]\s*$`)
@@ -249,10 +250,17 @@ func (s *Server) lanternWeeklyWithRec(id string, h []storage.AttemptEntry, seen 
 		out.Retention.NextDue = p.NextReviewDue.UTC().Format(time.DateOnly)
 	}
 	if s.grade4 {
+		lanternPlaceOK := 0
 		for _, a := range h {
 			if !a.Timestamp.After(now) && a.ConceptID == productConcept && a.Source == "diagnostic" {
 				out.LanternPlacement++
+				if a.Correct {
+					lanternPlaceOK++
+				}
 			}
+		}
+		if out.LanternPlacement > 0 {
+			out.LanternPlacementCorrect = &lanternPlaceOK
 		}
 		// Reuses the native read-only snapshot + scheduler eligibility definition
 		// so due-review status and partial-history reporting never diverge from

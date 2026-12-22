@@ -45,7 +45,7 @@ import { Observatory } from './nightfall/Observatory'
 import StudyBlockEndingCard from './nightfall/StudyBlockEndingCard'
 import studyBlockStyles from './nightfall/StudyBlockEndingCard.module.css'
 import { MathAnswerInput, type MathFocusHandle } from './math/MathInput'
-import { concepts } from '../lib/conceptData'
+import { conceptDisplayLabel, concepts } from '../lib/conceptData'
 
 // Append-only learning feed: intro once, then each submit locks its card and
 // the next question opens below. Scrollback IS the performance history, 
@@ -321,6 +321,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
   const [misses, setMisses] = useState(0)
   const sectionMissesRef = useRef(0)
   const [revealedIntroKeys, setRevealedIntroKeys] = useState<Record<string, boolean>>({})
+  const [closedKpDivs, setClosedKpDivs] = useState<Record<number, boolean>>({})
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
   const [startingPractice, setStartingPractice] = useState(false)
@@ -363,13 +364,14 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
   const back = backTarget(returnStack)
   const returnTo = returnStack.length > 0 ? hrefConceptId(returnStack[0]) : null
   // A learner reading "← Back to frac.add.diff" is reading a storage key.
-  const returnToLabel = returnTo ? (concepts.find(c => c.id === returnTo)?.label ?? returnTo) : null
+  const returnToLabel = returnTo ? conceptDisplayLabel(returnTo) : null
   // The stack to put on any link that leaves this page, so this page is reachable again.
   const currentPath = learnConceptPath(conceptId)
   const prereqStack = pushReturn(returnStack, currentPath)
 
   useEffect(() => {
     setRevealedIntroKeys({})
+    setClosedKpDivs({})
   }, [conceptId])
 
   useEffect(() => () => {
@@ -703,7 +705,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
   // branch (Practice again + Back to Profile) renders instead of a stale
   // spinner, and never a self-link.
   const family = process.env.MATHUA_GRADE4 === '1'
-  const conceptTitle = concepts.find(c => c.id === conceptId)?.label ?? conceptId
+  const conceptTitle = conceptDisplayLabel(conceptId)
   const familyTablesDiagram = family && conceptId === 'arith.mult.2_5_10'
   const isMastered = readiness?.state === 'mastered'
   const hasDone = entries.some(e => e.kind === 'done')
@@ -1350,7 +1352,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
   // A locked topic is explained, never started. The server refused the questions;
   // this renders its reason and a path into each prerequisite's own reference page.
   if (ineligible && entries.length === 0) {
-    const title = concepts.find(c => c.id === conceptId)?.label ?? conceptId
+    const title = conceptDisplayLabel(conceptId)
     if (family) return (
       <section>
         <h2 className="text-xl">{title}</h2>
@@ -1624,7 +1626,14 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
                     <KatexContent className="mt-2 text-[16px] leading-[1.6] text-[#fff9ec] whitespace-pre-wrap">{ikp.think_prompt}</KatexContent>
                   </div>
                 )}
-                <details className={family ? 'rounded-xl border border-[#324a76] bg-mathua-surface px-4 py-3' : undefined}>
+                <details
+                  open={family ? !closedKpDivs[e.key] : undefined}
+                  onToggle={family ? (ev) => {
+                    const isOpen = ev.currentTarget.open
+                    setClosedKpDivs(prev => (prev[e.key] === !isOpen ? prev : { ...prev, [e.key]: !isOpen }))
+                  } : undefined}
+                  className={family ? 'rounded-xl border border-[#324a76] bg-mathua-surface px-4 py-3' : undefined}
+                >
                   <summary className={family ? 'text-sm font-semibold text-[#9ec5ff] cursor-pointer py-1' : 'font-mono text-[11px] uppercase tracking-wider text-mathua-blue cursor-pointer'}>Next: {ikp?.label || `Knowledge point ${e.kpIndex + 1}`} (worked example)</summary>
                   {family && e.kpIndex === 0 && diagram && !ikp?.visual && (
                     <figure className="mt-3">
@@ -1733,7 +1742,12 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
                 </div>
                 <div className="p-5">
                   <p className="text-xs font-bold uppercase tracking-[0.14em] text-[#ffcf82]">Lesson complete</p>
-                  <p className="mt-1.5 text-[17px] font-medium text-[#fff9ec]">You finished this set.</p>
+                  <p className="mt-1.5 text-[17px] font-medium text-[#fff9ec]">
+                    Nice work finishing {conceptTitle}{totalAnswered > 0 ? ` (${totalCorrect} of ${totalAnswered} right)` : ''}!
+                  </p>
+                  <p className="mt-1.5 text-sm text-[#dbe5ff]">
+                    This topic is now charted in your Night Sky. A quick fresh check on a future day will light its star.
+                  </p>
                   {e.note && <p role="status" className="mt-1.5 text-sm text-[#dbe5ff]">{e.note}</p>}
                   {familyHome}
                 </div>

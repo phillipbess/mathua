@@ -1662,7 +1662,7 @@ func grade4QuadAreaProblem(kp int, diff float64) generator.Problem {
 		rightArea := wingW * rightH
 		area := leftArea + rightArea
 		p = generator.Problem{
-			Question:    fmt.Sprintf("An L-shaped patio has a top width of %d feet, a left height of %d feet, a bottom width of %d feet and a right height of %d feet (all corners are right angles). What is its total area, in square feet?", topW, leftH, botW, rightH),
+			Question:    fmt.Sprintf("An L-shaped patio has right-angle corners. Top width: %d feet. Left height: %d feet. Bottom width: %d feet. Right height: %d feet. What is its total area, in square feet?", topW, leftH, botW, rightH),
 			Answer:      strconv.Itoa(area),
 			Explanation: fmt.Sprintf("Split the L-shape into two rectangles: a left rectangle (%d x %d = %d sq ft) and a right wing of width %d - %d = %d ft and height %d ft (%d x %d = %d sq ft). Add them: %d + %d = %d square feet.", topW, leftH, leftArea, botW, topW, wingW, rightH, wingW, rightH, rightArea, leftArea, rightArea, area),
 			Facts: map[string]string{
@@ -1948,8 +1948,8 @@ func grade4SymmetryProblem(kp int) generator.Problem {
 		{"How many lines of symmetry does an oval outline (smooth on both ends and longer than it is wide) have?", 2, "A smooth oval that is longer than it is wide has 2 lines of symmetry: one along its long axis and one across its short axis."},
 		{"How many lines of symmetry does the block capital letter H with two equal side bars and a crossbar centered halfway between their ends have?", 2, "With equal side bars and a centered crossbar, H has 2 lines of symmetry: one through the middle of the crossbar and one along the crossbar itself."},
 		{"How many lines of symmetry does the block capital letter I with two equal end bars centered on its stem have?", 2, "With equal centered end bars, I has 2 lines of symmetry: one along the center of its stem and one cutting across the middle of the stem."},
-		{"How many lines of symmetry does the block capital letter X (taller than it is wide, with two equal bars crossing at their midpoints, not at right angles) have?", 2, "Because the tall X is taller than it is wide and its equal bars do not cross at right angles, only the 2 lines bisecting the acute and obtuse angles at the center match the whole outline."},
-		{"How many lines of symmetry does the block capital letter O (drawn as an oval taller than it is wide) have?", 2, "An oval block letter O has 2 lines of symmetry: one along its longer center axis and one across its shorter center axis."},
+		{"How many lines of symmetry does the block capital letter X have? It is taller than it is wide, and its two equal bars do not cross at right angles.", 2, "This tall X is taller than it is wide, so its bars do not cross at right angles. Only 2 lines of symmetry work: one straight up and down, and one straight across."},
+		{"How many lines of symmetry does the block capital letter O have? It is an oval taller than it is wide.", 2, "An oval block letter O has 2 lines of symmetry: one along its longer center line and one across its shorter center line."},
 		{"How many lines of symmetry does the block capital letter A with two equal slanted legs and a centered crossbar have?", 1, "A block letter A with two equal slanted legs has 1 line of symmetry from the top point through the midpoint of its crossbar."},
 		{"How many lines of symmetry does the block capital letter B with two equal rounded loops have?", 1, "A block letter B with two equal loops has 1 line of symmetry running from the midpoint of its spine between the two loops."},
 		{"How many lines of symmetry does the block capital letter C have?", 1, "A block letter C has 1 line of symmetry cutting through the midpoint of its curved back and open gap."},
@@ -1973,7 +1973,7 @@ func grade4SymmetryProblem(kp int) generator.Problem {
 		{"How many lines of symmetry does the block capital letter R have?", 0, "Because the top loop and slanted leg are not mirror images across any line, R has 0 lines of symmetry."},
 		{"How many lines of symmetry does the block capital letter J have?", 0, "Because the hook of J curves toward only one side, no fold matches the entire outline (0 lines)."},
 		{"How many lines of symmetry does the block capital letter G have?", 0, "Because the inner bar sits on only one side of the opening, no fold matches the entire outline of G (0 lines)."},
-		{"How many lines of symmetry does the block capital letter Q (an oval taller than it is wide with a short tail on its lower-right side) have?", 0, "Because the tail sits on only one corner of the tall oval, no fold maps the tail onto itself while keeping the oval aligned (0 lines)."},
+		{"How many lines of symmetry does the block capital letter Q have? It is an oval with a short tail on its lower-right side.", 0, "The tail sits on only one corner of the oval, so no fold matches both sides (0 lines)."},
 		{"How many lines of symmetry does the block capital letter S (drawn with two curves turning in opposite directions) have?", 0, "Folding S across any straight line flips its two opposite curves the wrong way, so it has 0 lines of symmetry."},
 	}
 	var oneLineShapes, twoLineShapes, multiLineShapes []symCountSpec

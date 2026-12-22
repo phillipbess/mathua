@@ -315,7 +315,7 @@ describe('local learning report', () => {
     expect(area).toHaveTextContent('2 Grade 4 topics have independent checks on record.')
     expect(area).toHaveTextContent('Demonstrated independently: Place value to hundreds (3/3).')
     expect(area).toHaveTextContent('Needs attention: Subtracting across zeros — mixed results · needs consistent checks (3/5, latest 3 correct).')
-    expect(area).toHaveTextContent('Two-digit multiplication (The Lantern Observatory) has not been checked independently yet.')
+    expect(area).toHaveTextContent('Two-digit multiplication has not been checked independently yet.')
     expect(area).toHaveTextContent('No independent checks in Two-digit multiplication during this period.')
     expect(area).not.toHaveTextContent(recent.ask)
     fetchReport.mockResolvedValueOnce(Response.json(payload))
@@ -443,5 +443,111 @@ describe('local learning report', () => {
     view.unmount()
     await act(async () => { reply(Response.json(owner)) })
     expect(click).not.toHaveBeenCalled()
+  })
+
+  it('distinguishes missed vs passed starting-check topics, includes starting check in weekly activity and uses local pause wording', async () => {
+    const { click, createObjectURL } = mockSave()
+    const payload = {
+      ...owner,
+      dimensions: [
+        { dimension: 'component' as const, status: 'unknown' as const, attempts: 0, helped: 0, corrections: 0 },
+        { dimension: 'calculation' as const, status: 'unknown' as const, attempts: 0, helped: 0, corrections: 0 },
+        { dimension: 'reasoning' as const, status: 'unknown' as const, attempts: 0, helped: 0, corrections: 0 },
+        { dimension: 'application' as const, status: 'unknown' as const, attempts: 0, helped: 0, corrections: 0 },
+      ],
+      weekly: {
+        ...recent,
+        independent: 0,
+        correct: 0,
+        helped: 0,
+        corrections: 0,
+        example: undefined,
+        lantern_placement: 2,
+        lantern_placement_correct: 2,
+        retention: { checks: 0, in_window: 0, state: 'waiting' as const, summary: 'No delayed check yet.' },
+        next: 'Resume “Subtracting across zeros” where the learner left off.',
+      },
+      course_weekly: {
+        window_start: recent.window_start,
+        as_of: recent.as_of,
+        independent: 0,
+        correct: 0,
+        active_topics: 1,
+        practice_items: 3,
+        placement_items: 20,
+        placement_correct: 16,
+        placement_topics: 12,
+      },
+      topics: [
+        {
+          concept_id: 'arith.sub.zeros',
+          title: 'Subtracting across zeros',
+          strand: 'Addition and subtraction',
+          status: 'placement' as const,
+          independent: 0,
+          correct: 0,
+          practice: 0,
+          placement: 2,
+          placement_correct: 0,
+          date: '2026-12-21',
+        },
+        {
+          concept_id: 'frac.ops.compare',
+          title: 'Comparing fractions',
+          strand: 'Fractions and decimals',
+          status: 'placement' as const,
+          independent: 0,
+          correct: 0,
+          practice: 0,
+          placement: 2,
+          placement_correct: 1,
+          date: '2026-12-21',
+        },
+        {
+          concept_id: 'arith.sub.borrow',
+          title: 'Subtraction with regrouping',
+          strand: 'Addition and subtraction',
+          status: 'practiced' as const,
+          independent: 0,
+          correct: 0,
+          practice: 3,
+          practice_correct: 2,
+          placement: 1,
+          placement_correct: 0,
+          date: '2026-12-21',
+        },
+        {
+          concept_id: 'arith.place.hundreds',
+          title: 'Place value to hundreds',
+          strand: 'Number and place value',
+          status: 'placement' as const,
+          independent: 0,
+          correct: 0,
+          practice: 0,
+          placement: 2,
+          placement_correct: 2,
+          date: '2026-12-21',
+        },
+      ],
+    }
+
+    await open(payload)
+    const summaryRegion = screen.getByRole('region', { name: 'Learning summary' })
+    expect(summaryRegion).toHaveTextContent('Starting check items to revisit: Subtracting across zeros (missed 2 of 2 on starting check), Comparing fractions (1 of 2 right on starting check).')
+    expect(summaryRegion).toHaveTextContent('Subtraction with regrouping — practiced · needs an independent check (missed 1 of 1 on starting check; 2 of 3 right in practice)')
+    expect(summaryRegion).toHaveTextContent('Place value to hundreds — starting check only (provisional) (got 2 of 2 right on starting check)')
+    expect(summaryRegion).toHaveTextContent('16 of 20 starting-check questions right across 12 topics · 3 practice items across 1 topic')
+    expect(summaryRegion).not.toHaveTextContent('(The Lantern Observatory)')
+    expect(screen.getByLabelText('Pause until')).toBeInTheDocument()
+    expect(screen.queryByText(/Pause until \(UTC date\)/i)).toBeNull()
+
+    fetchReport.mockResolvedValueOnce(Response.json(payload))
+    fireEvent.click(screen.getByRole('button', { name: 'Download report' }))
+    await waitFor(() => expect(click).toHaveBeenCalledTimes(1))
+    const html = await readBlob(createObjectURL.mock.calls[0][0])
+    expect(html).toContain('Starting check items to revisit: Subtracting across zeros (missed 2 of 2 on starting check), Comparing fractions (1 of 2 right on starting check).')
+    expect(html).toContain('Place value to hundreds · Starting check only (provisional) (got 2 of 2 right on starting check)')
+    expect(html).toContain('Two-digit multiplication · Starting check only (got 2 of 2 right on starting check)')
+    expect(html).not.toContain('(The Lantern Observatory)')
   })
 })

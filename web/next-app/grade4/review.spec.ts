@@ -131,10 +131,10 @@ test('parent note distinguishes a retry, a recent success, week-old evidence and
     await note.screenshot({ path: 'test-results/review-parent-' + tag + '.png' })
     if (tag === 'WEEK') {
       const date = new Date(Date.now() + 4 * 86400000).toISOString().slice(0, 10)
-      const until = note.getByLabel('Pause until (UTC date)')
+      const until = note.getByLabel('Pause until')
       await until.fill(date)
       await note.getByRole('button', { name: 'Pause lessons' }).click()
-      await expect(note.getByText('Paused until · ' + date + ' (UTC)')).toBeVisible()
+      await expect(note.getByText(/paused until · /i)).toBeVisible()
       await expect(note.getByText(/Next:.*paused/i)).toBeVisible()
       const save = page.waitForEvent('download')
       await note.getByRole('button', { name: 'Export record' }).click()

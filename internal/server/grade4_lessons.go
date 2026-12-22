@@ -32,7 +32,9 @@ type reviewedTopicSummary struct {
 	RecentStreak               int                `json:"recent_streak,omitempty"`
 	SameDayRecovery            bool               `json:"same_day_recovery,omitempty"`
 	Practice                   int                `json:"practice"`
+	PracticeCorrect            *int               `json:"practice_correct,omitempty"`
 	Placement                  int                `json:"placement"`
+	PlacementCorrect           *int               `json:"placement_correct,omitempty"`
 	Date                       string             `json:"date,omitempty"`
 	Timestamp                  string             `json:"timestamp,omitempty"`
 	MissCount                  int                `json:"miss_count,omitempty"`
@@ -106,15 +108,17 @@ func grade4IsBinaryChoiceItem(conceptID, question string) bool {
 }
 
 type grade4TopicEval struct {
-	Status          string
-	Independent     int
-	Correct         int
-	Placement       int
-	Practice        int
-	RecentStreak    int
-	SameDayRecovery bool
-	Date            string
-	Timestamp       string
+	Status           string
+	Independent      int
+	Correct          int
+	Placement        int
+	PlacementCorrect int
+	Practice         int
+	PracticeCorrect  int
+	RecentStreak     int
+	SameDayRecovery  bool
+	Date             string
+	Timestamp        string
 }
 
 // grade4FilterTopicAttempts drops non-qualifying independent passes, counts
@@ -139,8 +143,14 @@ func grade4FilterTopicAttempts(conceptID string, raw []storage.AttemptEntry) ([]
 			}
 		case "diagnostic":
 			ev.Placement++
+			if a.Correct {
+				ev.PlacementCorrect++
+			}
 		case "practice":
 			ev.Practice++
+			if a.Correct {
+				ev.PracticeCorrect++
+			}
 		}
 	}
 	sort.SliceStable(all, func(i, j int) bool {
@@ -271,9 +281,18 @@ func grade4TopicCoverage(history []storage.AttemptEntry, now time.Time) []review
 	out := make([]reviewedTopicSummary, 0, len(grade4ReviewedTopicOrder))
 	for _, topic := range grade4ReviewedTopicOrder {
 		ev := grade4EvaluateTopicAttempts(topic.id, byConcept[topic.id])
+		var placementCorrectPtr, practiceCorrectPtr *int
+		if ev.Placement > 0 {
+			v := ev.PlacementCorrect
+			placementCorrectPtr = &v
+		}
+		if ev.Practice > 0 {
+			v := ev.PracticeCorrect
+			practiceCorrectPtr = &v
+		}
 		out = append(out, reviewedTopicSummary{
 			ConceptID: topic.id, Title: topic.title, Independent: ev.Independent, Correct: ev.Correct,
-			Placement: ev.Placement, Practice: ev.Practice, RecentStreak: ev.RecentStreak,
+			Placement: ev.Placement, PlacementCorrect: placementCorrectPtr, Practice: ev.Practice, PracticeCorrect: practiceCorrectPtr, RecentStreak: ev.RecentStreak,
 			SameDayRecovery: ev.SameDayRecovery, Status: ev.Status, Date: ev.Date, Timestamp: ev.Timestamp,
 		})
 	}
@@ -693,8 +712,8 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 					"Check that the traded columns still add up to the starting number",
 					"Subtract each column and check by adding back",
 				},
-				ThinkPrompt:   "To solve $3{,}000 - 1{,}458$, there are $0$ hundreds, $0$ tens and $0$ ones to trade from. If we rewrite $3{,}000$ as $2$ thousands, $9$ hundreds, $9$ tens and $10$ ones, did $3{,}000$ shrink or stay equal?",
-				WorkedExample: "It stayed **exact** — trading across zeros never changes a number's value! Look at the diagram for **$400 - 158$**:\n- $400$ trades $1$ hundred for $10$ tens, then $1$ ten for $10$ ones, becoming **$3$ hundreds, $9$ tens and $10$ ones** ($300 + 90 + 10 = 400$).\n- Subtract each column: $10 - 8 = 2$, $9 - 5 = 4$ and $3 - 1 = 2$, giving **$400 - 158 = 242$** (**Check:** $242 + 158 = 400$).\n\nNow run the exact same chain on four-digit **$3{,}000 - 1{,}458$**:\n1. Trade $1$ thousand $\\to 10$ hundreds, $1$ hundred $\\to 10$ tens and $1$ ten $\\to 10$ ones: **$2$ thousands, $9$ hundreds, $9$ tens and $10$ ones** ($2{,}000 + 900 + 90 + 10 = 3{,}000$).\n2. Subtract: $10 - 8 = 2$, $9 - 5 = 4$, $9 - 4 = 5$ and $2 - 1 = 1$, giving **$1{,}542$** (**Check:** $1{,}542 + 1{,}458 = 3{,}000$).",
+				ThinkPrompt:   "To solve $3{,}000 - 1{,}458$, rewrite $3{,}000$ as $2$ thousands, $9$ hundreds, $9$ tens and $10$ ones. Did $3{,}000$ shrink or stay equal?",
+				WorkedExample: "It stayed **exact**! Trading across zeros never changes the total value. Look at the diagram for **$400 - 158$**:\n- Trade $1$ hundred for $10$ tens, then $1$ ten for $10$ ones. Now $400$ is **$3$ hundreds, $9$ tens and $10$ ones**. Check: $300 + 90 + 10 = 400$.\n- Subtract each column: $10 - 8 = 2$, $9 - 5 = 4$ and $3 - 1 = 2$. So **$400 - 158 = 242$**. Check: $242 + 158 = 400$.\n\nNow use the same chain on **$3{,}000 - 1{,}458$**:\n1. Trade $1$ thousand $\\to 10$ hundreds, $1$ hundred $\\to 10$ tens and $1$ ten $\\to 10$ ones. That gives **$2$ thousands, $9$ hundreds, $9$ tens and $10$ ones**. Check: $2{,}000 + 900 + 90 + 10 = 3{,}000$.\n2. Subtract: $10 - 8 = 2$, $9 - 5 = 4$, $9 - 4 = 5$ and $2 - 1 = 1$. The answer is **$1{,}542$**. Check: $1{,}542 + 1{,}458 = 3{,}000$.",
 				Assets:        []lessons.Asset{},
 			},
 			{
@@ -711,13 +730,13 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 			{
 				Label:       "Subtract multi-digit numbers up to 1,000,000 across zeros",
 				Section:     "Subtract multi-digit numbers up to 1,000,000 across zeros",
-				ThinkPrompt: "In 502,400 - 168,735, the ones and tens digits are both 0. After trading 1 hundred for 10 tens and 1 ten for 10 ones, how many tens stay behind to subtract 3 tens from?",
+				ThinkPrompt: "In 502,400 - 168,735, both the ones and tens are 0. After trading 1 hundred for 10 tens and 1 ten for 10 ones, how many tens stay behind?",
 				Subgoals: []string{
 					"Trade across zeros one column at a time so each middle zero leaves 9 behind",
 					"Track every reduced column carefully from ones through hundred-thousands",
 					"Check every subtraction by adding the difference back to the smaller number",
 				},
-				WorkedExample: "Follow every column trade in **$502{,}400 - 168{,}735$** from right to left:\n- **Ones & tens (across zero):** Trade $1$ hundred ($4 \\to 3$) for $10$ tens, then trade $1$ ten ($10 \\to 9$) for $10$ ones. Ones: $10 - 5 = \\mathbf{5}$. Tens: $9 - 3 = \\mathbf{6}$.\n- **Hundreds:** $3 < 7$, so trade $1$ thousand ($2 \\to 1$) for $10$ hundreds: $13 - 7 = \\mathbf{6}$.\n- **Thousands & ten-thousands (across zero):** $1 < 8$ and ten-thousands is $0$, so trade $1$ hundred-thousand ($5 \\to 4$) for $10$ ten-thousands, then trade $1$ ten-thousand ($10 \\to 9$) for $10$ thousands: $11 - 8 = \\mathbf{3}$ thousands and $9 - 6 = \\mathbf{3}$ ten-thousands.\n- **Hundred-thousands:** $4 - 1 = \\mathbf{3}$.\n\nResult: **$502{,}400 - 168{,}735 = 333{,}665$** (**Check:** $333{,}665 + 168{,}735 = 502{,}400$).",
+				WorkedExample: "Work through **$502{,}400 - 168{,}735$** from right to left:\n- **Ones & tens:** Trade $1$ hundred ($4 \\to 3$) for $10$ tens. Then trade $1$ ten ($10 \\to 9$) for $10$ ones. Ones: $10 - 5 = \\mathbf{5}$. Tens: $9 - 3 = \\mathbf{6}$.\n- **Hundreds:** $3 < 7$, so trade $1$ thousand ($2 \\to 1$) for $10$ hundreds. Hundreds: $13 - 7 = \\mathbf{6}$.\n- **Thousands & ten-thousands:** $1 < 8$ and ten-thousands is $0$. Trade $1$ hundred-thousand ($5 \\to 4$) for $10$ ten-thousands. Then trade $1$ ten-thousand ($10 \\to 9$) for $10$ thousands. Thousands: $11 - 8 = \\mathbf{3}$. Ten-thousands: $9 - 6 = \\mathbf{3}$.\n- **Hundred-thousands:** $4 - 1 = \\mathbf{3}$.\n\nAnswer: **$502{,}400 - 168{,}735 = 333{,}665$**. Check: $333{,}665 + 168{,}735 = 502{,}400$.",
 				Assets:        []lessons.Asset{},
 			},
 		},
@@ -1056,7 +1075,7 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 					"See that the shaded amount of the whole stays identical",
 				},
 				ThinkPrompt:   "Maya eats $\\frac{2}{3}$ of a harbor cake. Leo cuts an identical cake into $6$ equal slices and eats $\\frac{4}{6}$. Leo claims $\\frac{4}{6}$ is more cake because $4$ and $6$ are bigger numbers than $2$ and $3$. Is Leo right?",
-				WorkedExample: "Look at the aligned bars — **no!** Splitting each third into $2$ smaller slices doubles the total slices ($3 \\times 2 = 6$) and doubles the shaded slices ($2 \\times 2 = 4$), while the amount of cake never moves:\n\n$$\\frac{2}{3} = \\frac{2 \\times 2}{3 \\times 2} = \\frac{4}{6}$$\n\nWhat if you only know the new denominator is $6$? Find how many pieces replace each third: $6 \\div 3 = 2$. So $2$ shaded thirds become $2 \\times 2 = 4$ shaded sixths. The amount stays the same.",
+				WorkedExample: "Look at the aligned bars: **no!** Splitting each third into $2$ smaller slices doubles the total slices ($3 \\times 2 = 6$). It also doubles the shaded slices ($2 \\times 2 = 4$). The amount of cake never changes:\n\n$$\\frac{2}{3} = \\frac{2 \\times 2}{3 \\times 2} = \\frac{4}{6}$$\n\nWhat if you only know the new denominator is $6$? Find how many pieces replace each third: $6 \\div 3 = 2$. So $2$ shaded thirds become $2 \\times 2 = 4$ shaded sixths. The amount stays the same.",
 				Assets:        []lessons.Asset{},
 			},
 		},
@@ -1076,7 +1095,7 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 					"Write < when the first fraction is smaller, = when equal and > when larger",
 				},
 				ThinkPrompt:   "Two identical bars are cut into equal pieces: one into $3$ pieces and one into $4$ pieces. You get $1$ piece. Even though $4$ is bigger than $3$, which piece is larger — $\\frac{1}{3}$ or $\\frac{1}{4}$?",
-				WorkedExample: "**$\\frac{1}{3} > \\frac{1}{4}$!** Cutting the same whole into more equal pieces makes each piece smaller, so one third is larger than one fourth.\n\nLook at the two equal bars in the diagram for **$\\frac{2}{3} < \\frac{3}{4}$**: both are $1$ piece short of a full bar, and the missing $\\frac{1}{4}$ is smaller than the missing $\\frac{1}{3}$, so $\\frac{3}{4}$ is closer to $1$ whole! Cutting both bars in the diagram into **twelfths** proves it exactly:\n- $\\frac{2}{3} = \\frac{8}{12}$ (blue) and $\\frac{3}{4} = \\frac{9}{12}$ (mint).\n- Because $8 < 9$, we know $\\frac{8}{12} < \\frac{9}{12}$, so **$\\frac{2}{3} < \\frac{3}{4}$** (by $\\frac{1}{12}$).\n- Watch for **equal fractions ($=$)** too: on the same whole, $\\frac{2}{4} = \\frac{3}{6}$ because both equal $\\frac{1}{2}$.\n\n**Benchmarks and shortcuts:** Check $\\frac{1}{2}$ first: if one fraction is below $\\frac{1}{2}$ and the other is above $\\frac{1}{2}$, the comparison is settled right away. With the same numerator, the smaller denominator makes bigger pieces. Otherwise, cut both bars into a common denominator.",
+				WorkedExample: "**$\\frac{1}{3} > \\frac{1}{4}$!** More equal pieces mean each piece is smaller, so one third is larger than one fourth.\n\nLook at the two equal bars in the diagram for **$\\frac{2}{3} < \\frac{3}{4}$**. Both are $1$ piece short of a full bar. Since the missing $\\frac{1}{4}$ is smaller than the missing $\\frac{1}{3}$, $\\frac{3}{4}$ is closer to $1$ whole. Cut both bars into **twelfths** to prove it:\n- $\\frac{2}{3} = \\frac{8}{12}$ (blue) and $\\frac{3}{4} = \\frac{9}{12}$ (mint).\n- Because $8 < 9$, we know $\\frac{8}{12} < \\frac{9}{12}$. So **$\\frac{2}{3} < \\frac{3}{4}$** (by $\\frac{1}{12}$).\n- Watch for **equal fractions ($=$)** too: on the same whole, $\\frac{2}{4} = \\frac{3}{6}$ because both equal $\\frac{1}{2}$.\n\n**Shortcuts:** Check $\\frac{1}{2}$ first. If one fraction is below $\\frac{1}{2}$ and the other is above $\\frac{1}{2}$, you know right away. With the same numerator, the smaller denominator makes bigger pieces. Otherwise, cut both bars into a common denominator.",
 				Assets:        []lessons.Asset{},
 			},
 			{
@@ -1087,7 +1106,7 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 					"Check whether two fractions refer to the same whole or known whole sizes before ordering actual amounts",
 				},
 				ThinkPrompt:   "One friend eats 1/2 of a small sandwich and another eats 1/2 of a foot-long sandwich. Both fractions are 1/2 — did they eat the same amount?",
-				WorkedExample: "**Only when the wholes are the same size** do fraction symbols alone tell which actual amount is larger!\n- **Valid reasoning on the same whole:** $\\frac{2}{4} = \\frac{3}{6}$ because both equal $\\frac{1}{2}$ (not because $2 + 1 = 3$ and $4 + 2 = 6$). Multiplying both top and bottom by the same nonzero number keeps the value equal.\n- **Unknown whole sizes:** If two pizzas have **unknown sizes**, we **cannot tell** whether $\\frac{3}{4}$ of one pizza is more than $\\frac{1}{2}$ of another.\n- **Known different whole sizes:** When both whole sizes are given, compute each actual amount first — for example, $\\frac{1}{4}$ of a $16$-inch ribbon ($4$ inches) is **longer** than $\\frac{1}{2}$ of a $6$-inch ribbon ($3$ inches)!",
+				WorkedExample: "Fraction symbols alone only compare amounts when **the wholes are the same size**.\n- **Same whole:** $\\frac{2}{4} = \\frac{3}{6}$ because both equal $\\frac{1}{2}$ (not because $2 + 1 = 3$ and $4 + 2 = 6$). Multiplying top and bottom by the same nonzero number keeps the value equal.\n- **Unknown whole sizes:** If two pizzas have unknown sizes, we **cannot tell** whether $\\frac{3}{4}$ of one is more than $\\frac{1}{2}$ of the other.\n- **Known different whole sizes:** Find each actual amount first. For example, $\\frac{1}{4}$ of a $16$-inch ribbon is $4$ inches. That is **longer** than $\\frac{1}{2}$ of a $6$-inch ribbon ($3$ inches).",
 				Assets:        []lessons.Asset{},
 			},
 		},
@@ -1439,7 +1458,7 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 					"See an angle as the amount of turn, never how long its arms are drawn",
 					"See that drawing longer or shorter arms without turning keeps the angle the same",
 				},
-				WorkedExample: "Suppose two $45^\\circ$ angles sit side by side, and you draw the second angle's arms twice as long without changing their directions. Did the second angle grow to $90^\\circ$?\n\n**No!** A ray extends forever in one direction, and an angle measures only the **amount of turn** between its two rays, never how long or short the marks are drawn on the page. Drawing longer or shorter arms without turning them keeps the angle at **$45^\\circ$**.",
+				WorkedExample: "Suppose two $45^\\circ$ angles sit side by side. You draw the second angle's arms twice as long without turning them. Did the angle grow to $90^\\circ$?\n\n**No!** A ray goes on forever. An angle measures only the **amount of turn** between its two rays, never how long the drawn lines look. Longer or shorter arms keep the angle at **$45^\\circ$**.",
 				Assets:        []lessons.Asset{},
 			},
 			{
@@ -1451,7 +1470,7 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 					"Find a unit fraction of 360 degrees by dividing, then multiply by the numerator for non-unit fractions",
 					"Convert degree turns back into fractions of a full 360-degree circle",
 				},
-				WorkedExample: "A complete circle holds **$360$** equal one-degree turns, so each **$1^\\circ$** angle is **$\\frac{1}{360}$** of a full turn:\n- **Unit fraction to degrees:** $\\frac{1}{6}$ of a full circle is $360 \\div 6 = \\mathbf{60^\\circ}$ ($60$ one-degree angles).\n- **Non-unit fraction to degrees ($\\frac{5}{12}$ of a circle):** Use **two steps**:\n  1. Find one twelfth first: $360 \\div 12 = \\mathbf{30^\\circ}$.\n  2. Multiply by $5$ for five twelfths: $5 \\times 30^\\circ = \\mathbf{150^\\circ}$.\n- **Degrees back to a fraction:** $60$ one-degree turns is $\\frac{60}{360} = \\mathbf{\\frac{1}{6}}$ of a full circle, and $150$ one-degree turns holds $150 \\div 30 = 5$ twelfths, so $\\frac{150}{360} = \\mathbf{\\frac{5}{12}}$ of a full circle.",
+				WorkedExample: "A full circle holds **$360$** equal one-degree turns, so **$1^\\circ$** is **$\\frac{1}{360}$** of a full turn:\n- **Unit fraction to degrees:** $\\frac{1}{6}$ of a full circle is $360 \\div 6 = \\mathbf{60^\\circ}$.\n- **Non-unit fraction ($\\frac{5}{12}$ of a circle):** Use two steps:\n  1. Find one twelfth: $360 \\div 12 = \\mathbf{30^\\circ}$.\n  2. Multiply by $5$: $5 \\times 30^\\circ = \\mathbf{150^\\circ}$.\n- **Degrees back to a fraction:** $60$ one-degree turns is $\\frac{60}{360} = \\mathbf{\\frac{1}{6}}$ of a circle. And $150$ one-degree turns is $150 \\div 30 = 5$ twelfths, or **$\\frac{5}{12}$** of a circle.",
 				Assets:        []lessons.Asset{},
 			},
 		},
@@ -1470,7 +1489,7 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 					"Align 0 degrees with one ray or subtract the smaller scale mark from the larger mark on the same scale",
 					"When sketching an angle from 0 degrees, check whether the target is acute (less than 90 degrees) or obtuse (greater than 90 degrees) so you read the right side of the scale",
 				},
-				WorkedExample: "Look at the star-compass protractor in the diagram: one ray points to **$20^\\circ$** and the second ray points to **$75^\\circ$** on the same scale. Is this angle $75^\\circ$?\n\nNo — reading $75^\\circ$ directly only works when the first ray starts at $0^\\circ$! You can rotate the protractor so $0^\\circ$ lines up with the first ray, or subtract the **smaller** scale mark from the **larger** scale mark on the same scale:\n\n$$75^\\circ - 20^\\circ = 55^\\circ$$\n\nTo **sketch** a requested angle from a fixed $0^\\circ$ ray, follow the same scale starting from $0^\\circ$ (checking acute $< 90^\\circ$ vs. obtuse $> 90^\\circ$) until the movable ray points directly to the target tick mark.",
+				WorkedExample: "Look at the protractor in the diagram. One ray points to **$20^\\circ$** and the other points to **$75^\\circ$** on the same scale. Is this angle $75^\\circ$?\n\nNo! Reading $75^\\circ$ directly only works when the first ray starts at $0^\\circ$. Subtract the smaller mark from the larger mark on the same scale:\n\n$$75^\\circ - 20^\\circ = 55^\\circ$$\n\nTo **sketch** an angle from $0^\\circ$, follow that scale to the target tick. Check whether the angle should be acute ($< 90^\\circ$) or obtuse ($> 90^\\circ$).",
 				Assets:        []lessons.Asset{},
 			},
 			{
@@ -1590,7 +1609,7 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 					"Compare two rectangles with the same perimeter or the same area",
 				},
 				ThinkPrompt:   "A tiled floor has area 42 square feet and length 7 feet. What operation finds the width without counting every tile?",
-				WorkedExample: "Three ways area and perimeter connect in fourth grade:\n- **Missing side ($A = 56\\text{ sq ft}$, $L = 8\\text{ ft}$):** Because $\\text{length} \\times \\text{width} = \\text{area}$, divide: **$56 \\div 8 = 7$ ft**.\n- **Rectilinear L-shape** (top $4$ ft, left $7$ ft, bottom $9$ ft, right $3$ ft): split it into two non-overlapping rectangles — a left rectangle ($4 \\times 7 = 28$ sq ft) plus a right wing of width $9 - 4 = 5$ ft and height $3$ ft ($5 \\times 3 = 15$ sq ft). Add them: **$28 + 15 = 43$ sq ft**.\n- **Same area, different perimeter:** Two $24$ sq ft patios — $6 \\times 4$ (perimeter $20$ ft) and $8 \\times 3$ (perimeter $22$ ft) — cover the same space inside yet need different border lengths ($22 - 20 = 2$ ft more).",
+				WorkedExample: "Three ways area and perimeter connect in fourth grade:\n- **Missing side ($A = 56\\text{ sq ft}$, $L = 8\\text{ ft}$):** Since $\\text{length} \\times \\text{width} = \\text{area}$, divide: **$56 \\div 8 = 7$ ft**.\n- **L-shape** (top $4$ ft, left $7$ ft, bottom $9$ ft, right $3$ ft): Split it into two rectangles. Left rectangle: $4 \\times 7 = 28$ sq ft. Right wing width is $9 - 4 = 5$ ft and height is $3$ ft, giving $5 \\times 3 = 15$ sq ft. Add them: **$28 + 15 = 43$ sq ft**.\n- **Same area, different perimeter:** Compare two $24$ sq ft patios. A $6 \\times 4$ patio has perimeter $20$ ft. An $8 \\times 3$ patio has perimeter $22$ ft. Same area inside, yet $22 - 20 = 2$ ft more border.",
 				Assets:        []lessons.Asset{},
 			},
 		},
@@ -1618,7 +1637,7 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 					"Apply the whole-outline fold test to regular polygons and symmetric block letters",
 					"Notice that a regular polygon with n equal sides and angles has n lines of symmetry",
 				},
-				WorkedExample: "Without a picture in front of you, how can you count the lines of symmetry on a regular pentagon ($5$ equal sides and $5$ equal angles) or a block capital letter like **A** or **S**?\n\nTest every candidate fold across the whole outline:\n- **Regular polygons ($n$ equal sides and $n$ equal angles):** every fold matching equal sides and corners lands the entire outline on itself, giving **$n$** lines — for example, a regular pentagon has **$5$** lines (each from one corner to the midpoint of the opposite side).\n- **Symmetric and asymmetric block letters:** picture folding the whole letter in your head — **A** has **$1$** line through its peak and the midpoint of its crossbar, while **S** has **$0$** lines because any fold flips its curves the wrong way.",
+				WorkedExample: "How can you count lines of symmetry without a picture? Test every fold on the whole outline:\n- **Regular polygons ($n$ equal sides and $n$ equal angles):** Each matching fold lands the whole shape on itself, giving **$n$** lines. A regular pentagon has **$5$** lines (each from a corner to the midpoint of the opposite side).\n- **Block letters:** Picture folding the whole letter. **A** has **$1$** line straight down the middle. **S** has **$0$** lines because any fold flips its curves the wrong way.",
 				Assets:        []lessons.Asset{},
 			},
 		},
@@ -1732,7 +1751,7 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 					"Test odd numbers for hidden factor pairs instead of assuming odd means prime",
 				},
 				ThinkPrompt:   "Can you use all 17 dots to make at least 2 equal rows with at least 2 dots in each? What about 21?",
-				WorkedExample: "Both **$13$** and **$15$** are odd numbers — can you arrange the dots in equal rows with **at least $2$ rows and at least $2$ dots in each row**, using every dot?\n\nLook at the top two cards:\n- **$13$** only forms one row of $13$ or one column of $13$ — it has **exactly $2$ distinct factors** ($1$ and $13$), so **$13$ is prime**.\n- **$15$** is odd, yet it packs neatly into a **$3 \\times 5$** rectangle — it has $4$ factors ($1, 3, 5, 15$), so **$15$ is composite**, not prime!",
+				WorkedExample: "Both **$13$** and **$15$** are odd. Can you pack all the dots into at least $2$ equal rows with at least $2$ dots in each row?\n\nLook at the top two cards:\n- **$13$** only makes $1 \\times 13$ or $13 \\times 1$. It has **exactly $2$ distinct factors** ($1$ and $13$), so **$13$ is prime**.\n- **$15$** packs neatly into a **$3 \\times 5$** rectangle. It has $4$ factors ($1, 3, 5, 15$), so **$15$ is composite**, not prime!",
 				Assets:        []lessons.Asset{},
 			},
 			{
@@ -1743,7 +1762,7 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 					"Explain why 1 is neither prime nor composite (only 1 factor)",
 				},
 				ThinkPrompt:   "Test 14 and 27 before reading below. Why is neither one prime even though 27 is odd?",
-				WorkedExample: "Why do mathematicians treat **$2$** as prime while leaving **$1$** out of both prime and composite?\n\nCount each number's **distinct factors**:\n- **$2$** has **exactly $2$ distinct factors** ($1$ and $2$), so **$2$ is prime** — and it is the **only** even prime because every larger even number ($4, 6, 8\\ldots$) has $2$ as an extra factor.\n- **$1$** has **only $1$ factor** (just $1$), so $1$ does not have two distinct factors — **$1$ is neither prime nor composite**.",
+				WorkedExample: "Why is **$2$** prime while **$1$** is neither prime nor composite?\n\nCount each number's **distinct factors**:\n- **$2$** has **exactly $2$ distinct factors** ($1$ and $2$), so **$2$ is prime**. It is the **only** even prime because every larger even number ($4, 6, 8\\ldots$) also divides by $2$.\n- **$1$** has **only $1$ factor** (just $1$). Because it does not have two distinct factors, **$1$ is neither prime nor composite**.",
 				Assets:        []lessons.Asset{},
 			},
 		},
@@ -1799,7 +1818,7 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 					"Add all digits of a number to test divisibility by 3 and 9",
 					"Choose a missing digit so the total digit sum lands on a multiple of 9",
 				},
-				WorkedExample: "Why does adding the digits of **$234$** ($2 + 3 + 4 = 9$) tell you whether $9$ divides $234$?\n\nBecause $100 = 99 + 1$ and $10 = 9 + 1$! Every hundred leaves $1$ extra past a multiple of $9$, and every ten leaves $1$ extra past $9$ — so the leftovers equal the **sum of the digits**: $2 + 3 + 4 = 9$, which divides by both $3$ and $9$.\n\nNow try a missing digit: what middle digit makes **$4\\_8$** divisible by $9$? Add the known digits: $4 + 8 = 12$. The next multiple of $9$ above $12$ is **$18$**, and $18 - 12 = \\mathbf{6}$, giving **$468$**.",
+				WorkedExample: "Why does adding the digits of **$234$** ($2 + 3 + 4 = 9$) tell you whether $9$ divides $234$?\n\nBecause $100 = 99 + 1$ and $10 = 9 + 1$! Every hundred and every ten leaves $1$ extra past a multiple of $9$. So the leftovers equal the **digit sum**: $2 + 3 + 4 = 9$, which divides by both $3$ and $9$.\n\nNow try a missing digit: what middle digit makes **$4\\_8$** divisible by $9$? Add the known digits: $4 + 8 = 12$. The next multiple of $9$ is **$18$**, and $18 - 12 = \\mathbf{6}$, giving **$468$**.",
 				Assets:        []lessons.Asset{},
 			},
 			{
@@ -1977,7 +1996,7 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 					"Connect a product and one factor to the missing factor by division",
 					"Verify the missing factor by multiplying back to the product",
 				},
-				WorkedExample: "Look at the $6 \\times 8 = 48$ array in the diagram. If someone covers the **$8$** on the fact-family triangle — leaving only product **$48$** at the top and factor **$6$** in the corner — how do you recover the hidden number?\n\nMultiplication builds the product ($6 \\times ? = 48$), and **division unpacks it**: **$48 \\div 6 = 8$**. Check by multiplying back: $6 \\times 8 = 48$.",
+				WorkedExample: "Look at the $6 \\times 8 = 48$ array in the diagram. Someone covers the **$8$** on the triangle, leaving product **$48$** at the top and factor **$6$** in the corner. How do you find the hidden number?\n\nMultiplication builds the product ($6 \\times ? = 48$), and **division unpacks it**: **$48 \\div 6 = 8$**. Check by multiplying back: $6 \\times 8 = 48$.",
 				Assets:        []lessons.Asset{},
 			},
 			{
@@ -1987,7 +2006,7 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 					"Keep the same three numbers (two factors and their product) across all four facts",
 					"Use only multiplication and division, with the product always as the dividend when dividing",
 				},
-				WorkedExample: "Does $6 \\div 48 = 8$ belong in the same fact family as **$6 \\times 8 = 48$**?\n\n**No!** One $6 \\times 8$ array generates **exactly four** related multiplication and division equations using **$6$, $8$ and $48$**:\n- $6 \\times 8 = 48$ and $8 \\times 6 = 48$\n- $48 \\div 6 = 8$ and $48 \\div 8 = 6$\n\nWatch out for impostors: $48 \\div 4 = 12$ is a true division starting with $48$, yet it uses different factors ($4$ and $12$ instead of $6$ and $8$), and $6 \\div 48 = 8$ puts the wrong number first — every equation in the family must use the **same three numbers** ($6$, $8$ and $48$).",
+				WorkedExample: "Does $6 \\div 48 = 8$ belong in the same fact family as **$6 \\times 8 = 48$**?\n\n**No!** One $6 \\times 8$ array gives **exactly four** equations using **$6$, $8$ and $48$**:\n- $6 \\times 8 = 48$ and $8 \\times 6 = 48$\n- $48 \\div 6 = 8$ and $48 \\div 8 = 6$\n\nWatch out for impostors:\n- $48 \\div 4 = 12$ is true, yet it uses different factors ($4$ and $12$).\n- $6 \\div 48 = 8$ puts the wrong number first.\nEvery fact in the family must use the **same three numbers** ($6$, $8$ and $48$).",
 				Assets:        []lessons.Asset{},
 			},
 		},
@@ -2515,7 +2534,7 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 			{
 				Label:       "Complete measurement conversion tables",
 				Section:     "Complete measurement conversion tables",
-				ThinkPrompt: "In a conversion table showing 1 ft = 12 in, 2 ft = 24 in and 3 ft = 36 in, what rule turns any number of feet into inches?",
+				ThinkPrompt: "A table shows 1 ft = 12 in, 2 ft = 24 in and 3 ft = 36 in. What rule turns feet into inches?",
 				Subgoals: []string{
 					"Spot the constant multiplication rule from the filled rows of a conversion table",
 					"Multiply to find the smaller unit or divide to find the missing larger unit",
@@ -2539,7 +2558,7 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 					"Build a line plot from a measurement list by placing one X-mark above the matching fraction tick for each item",
 					"Tell apart 'at least' (includes the value) from 'more than' and 'less than' (excludes it)",
 				},
-				WorkedExample: "Look at the **shell-length line plot** in the diagram (scale $0$ to $2$ inches by $\\frac{1}{4}$):\n- To **build** the plot from a list of measurements, place **one X** above the matching fraction tick for each measurement: $2$ shells at $\\frac{1}{4}$, $1$ at $\\frac{2}{4}$, $3$ at $1$ and $2$ at $1\\frac{3}{4}$ (**$8$ shells in all**).\n- **At least $1$ inch** includes the $3$ marks right on $1$ plus the $2$ marks above $1$: $3 + 2 = \\mathbf{5}$ shells.\n- **More than $1$ inch** counts only marks strictly to the right of $1$: **$2$ shells**.\n- **Less than $1$ inch** counts only marks strictly to the left of $1$: $2 + 1 = \\mathbf{3}$ shells.",
+				WorkedExample: "Look at the **shell-length line plot** in the diagram (scale $0$ to $2$ inches by $\\frac{1}{4}$):\n- **Build the plot:** Place **one X** above the matching tick for each measurement. Here we have $2$ shells at $\\frac{1}{4}$, $1$ at $\\frac{2}{4}$, $3$ at $1$ and $2$ at $1\\frac{3}{4}$ (**$8$ shells in all**).\n- **At least $1$ inch:** Include the $3$ marks on $1$ plus the $2$ marks above $1$: $3 + 2 = \\mathbf{5}$ shells.\n- **More than $1$ inch:** Count only marks to the right of $1$: **$2$ shells**.\n- **Less than $1$ inch:** Count only marks to the left of $1$: $2 + 1 = \\mathbf{3}$ shells.",
 				Assets:        []lessons.Asset{},
 			},
 			{
@@ -2572,7 +2591,7 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 					"Tell apart numerical survey questions (counts or measurements) from categorical questions (labels or preferences)",
 					"Collect whole-number survey observations onto a line plot and interpret scaled bar graphs",
 				},
-				WorkedExample: "Data investigations start with the right question and display:\n- **Numerical vs categorical:** Asking for a **number** (such as minutes read or plant height in cm) produces **numerical data**; asking for a **label** (such as favorite color or sport) produces **categorical data**.\n- **Collect observations:** Record each student's whole-number answer by stacking one **X** above its number on a whole-number line plot.\n- **Read a scaled bar graph:** Check the scale first (for example, each grid line counts by $2$ or $5$). Read each bar's value before adding or subtracting.",
+				WorkedExample: "Data investigations start with the right question and display:\n- **Numerical data:** Ask for a **number**, like minutes read or plant height in cm.\n- **Categorical data:** Ask for a **label**, like favorite color or sport.\n- **Collect observations:** Stack one **X** above each student's whole-number answer on a line plot.\n- **Read a scaled bar graph:** Check the scale first (for example, each grid line counts by $2$ or $5$). Read each bar's value before adding or subtracting.",
 				Assets:        []lessons.Asset{},
 			},
 		},
