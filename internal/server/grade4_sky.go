@@ -20,6 +20,7 @@ type grade4SkyStar struct {
 	Constellation string `json:"constellation_id"`
 	IsCore        bool   `json:"is_core"`
 	Tier          string `json:"tier"` // "unlit" | "charted" | "starlit" | "golden"
+	ChartedReason string `json:"charted_reason,omitempty"`
 	FirstLitAt    string `json:"first_lit_at,omitempty"`
 	Unlocked      bool   `json:"unlocked"`
 }
@@ -230,6 +231,41 @@ func evaluatePermanentLanternStar(rows []storage.AttemptEntry, seen []lanternExp
 	return "unlit", time.Time{}, time.Time{}
 }
 
+func grade4SkyChartedReason(rows []storage.AttemptEntry, hasLanternExposure bool, prog *storage.ConceptProgress) string {
+	hasPracticeOrCheck := hasLanternExposure
+	hasDiag := false
+	hasDiagMiss := false
+	for _, a := range rows {
+		switch a.Source {
+		case "practice", "quiz", "review":
+			hasPracticeOrCheck = true
+		case "diagnostic":
+			hasDiag = true
+			if !a.Correct {
+				hasDiagMiss = true
+			}
+		}
+	}
+	if hasPracticeOrCheck {
+		return "practiced"
+	}
+	if hasDiag {
+		if hasDiagMiss {
+			return "placed_missed"
+		}
+		return "placed_clear"
+	}
+	if prog != nil {
+		if prog.PlacementSeeded {
+			return "placed_clear"
+		}
+		if prog.Attempts > 0 {
+			return "practiced"
+		}
+	}
+	return ""
+}
+
 func detectFreshComeback(rows []storage.AttemptEntry) (bool, time.Time) {
 	seenStems := make(map[string]bool)
 	hadMiss := false
@@ -342,9 +378,13 @@ func rollUpSkyStars(
 			tier, litAt, goldAt = evaluatePermanentStar(cid, rows, progressMap[cid])
 		}
 		isCore := concepts.IsGrade4Core(cid)
+		chartedReason := ""
+		if tier == "charted" {
+			chartedReason = grade4SkyChartedReason(rows, cid == productConcept && len(seen) > 0, progressMap[cid])
+		}
 		star := grade4SkyStar{
 			ConceptID: cid, Title: title, Strand: strand, Constellation: meta.id,
-			IsCore: isCore, Tier: tier, Unlocked: isSkyConceptUnlocked(dag, cid, progressMap, len(rows) > 0),
+			IsCore: isCore, Tier: tier, ChartedReason: chartedReason, Unlocked: isSkyConceptUnlocked(dag, cid, progressMap, len(rows) > 0),
 		}
 		if !litAt.IsZero() {
 			star.FirstLitAt = litAt.In(now.Location()).Format(time.DateOnly)

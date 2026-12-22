@@ -161,11 +161,12 @@ function completionCopy(step: CompletionStep, result?: string): CompletionCopy {
   }
 }
 
-function noticeFor(step: LanternPage['step'], trimmed: string, result: { correct?: boolean, lantern: LanternPage }): string {
+function noticeFor(step: LanternPage['step'], trimmed: string, result: { correct?: boolean, lantern: LanternPage }, missCount = 1): string {
   if (result.correct !== false || result.lantern.step !== step) return ''
   if (step === 'wall23') {
     if (trimmed === '18') return '18 counts only the amber diamonds. Count both the blue circles and the amber diamonds for the whole wall.'
     if (trimmed === '120') return '120 counts only the blue circles. Include the amber diamonds too for the whole wall.'
+    if (missCount >= 2) return 'Try two small steps: 6 rows of 20 blue circles make 120, and 6 rows of 3 amber diamonds make 18. Now add 120 and 18.'
     return 'Not quite. Find the blue circles across all 6 rows and the amber diamonds across all 6 rows, then add both parts.'
   }
   if (step === 'wall23-meaning') {
@@ -174,23 +175,79 @@ function noticeFor(step: LanternPage['step'], trimmed: string, result: { correct
   if (step === 'wall23-amber') {
     if (trimmed === '138') return '138 is the whole wall. Here count only the amber diamonds in all 6 rows.'
     if (trimmed === '3') return '3 is the amber diamonds in one row. Count all 6 rows of 3 amber diamonds.'
+    if (missCount >= 2) return 'Count 6 equal groups of 3 step by step: 3, 6, 9, 12, 15 and one more group of 3.'
     return 'Count only the amber diamonds. There are 6 rows with 3 amber diamonds in each row.'
   }
   if (step === 'wall23-total') {
     if (trimmed === '18') return '18 is just the amber lights. Add the 120 blue lights and the 18 amber lights together.'
     if (trimmed === '123') return 'Remember the 3 amber columns hold 18 lights, not 3. Add 120 blue lights and 18 amber lights.'
+    if (missCount >= 2) return 'Break 18 into 10 and 8: add 120 + 10 = 130 first, then add 8 more.'
     return 'Add both groups together: 120 blue lights plus 18 amber lights.'
   }
-  if (step === 'amber') return 'Count just the diamonds. Each of the 6 rows has 4.'
-  if (step === 'total') return 'Include both groups. Add 120 and 24.'
+  if (step === 'amber') {
+    if (missCount >= 2) return 'Count 6 equal groups of 4 step by step: 4, 8, 12, 16, 20 and one more 4 (or double 12 + 12).'
+    return 'Count just the diamonds. Each of the 6 rows has 4.'
+  }
+  if (step === 'total') {
+    if (missCount >= 2) return 'Add tens first, then ones: 120 + 20 = 140, then add 4 more.'
+    return 'Include both groups. Add 120 and 24.'
+  }
   if (isOpenPracticeStep(step)) {
+    if (missCount >= 2) {
+      return result.lantern.hint_shown
+        ? 'Use Scratch work to write the tens product and the ones product separately, then add those two numbers together.'
+        : 'Try splitting the width into tens and ones in Scratch work. Multiply each part by the rows and add them, or ask for a hint.'
+    }
     if (result.lantern.hint_shown) return 'Not quite. Check your count and try again.'
     return 'Not quite. Check your count or ask for a hint if you would like one.'
   }
-  if (step === 'check-7x4') return 'Count 7 equal rows with 4 lights in each row.'
-  if (step === 'check-7x20') return 'Count 7 equal rows with 20 lights in each row.'
-  if (step === 'check-combine7') return 'Add 140 lights and 28 lights together.'
+  if (step === 'check-7x4') {
+    if (missCount >= 2) return 'Start from 5 × 4 = 20 and add 2 more groups of 4 (8 more).'
+    return 'Count 7 equal rows with 4 lights in each row.'
+  }
+  if (step === 'check-7x20') {
+    if (missCount >= 2) return 'Each row has 2 tens, so 7 rows make 14 tens. What number is 14 tens?'
+    return 'Count 7 equal rows with 20 lights in each row.'
+  }
+  if (step === 'check-combine7') {
+    if (missCount >= 2) return 'Add the tens first: 140 + 20 = 160, then add the 8 ones.'
+    return 'Add 140 lights and 28 lights together.'
+  }
   return 'Not quite. Check your count and try again.'
+}
+
+function warmupProgressLabel(step: LanternPage['step']): string {
+  switch (step) {
+    case 'fact3': return 'Question 1 of 4'
+    case 'fact4': return 'Question 2 of 4'
+    case 'fact6': return 'Question 3 of 4'
+    case 'tens': return 'Question 4 of 4'
+    default: return ''
+  }
+}
+
+function demoSeenKey(owner: string): string {
+  const id = owner.replace(/^mathua:lantern:pending:/, '')
+  return id ? 'mathua:lantern:demo:' + id : ''
+}
+
+function hasSeenDemo(owner: string): boolean {
+  const key = demoSeenKey(owner)
+  if (!key) return false
+  try {
+    return localStorage.getItem(key) === '1'
+  } catch {
+    return false
+  }
+}
+
+function setSeenDemo(owner: string, seen: boolean) {
+  const key = demoSeenKey(owner)
+  if (!key) return
+  try {
+    if (seen) localStorage.setItem(key, '1')
+    else localStorage.removeItem(key)
+  } catch { /* ignore */ }
 }
 
 // Keep only unsent text for this profile and prompt. The server owns every
@@ -224,11 +281,13 @@ export default function LanternLesson({ initial }: { initial: LanternPage }) {
   const [page, setPage] = useState(initial)
   const [owner] = useState(draftOwner)
   const [pending] = useState(() => pendingText(owner, initial))
-  const [frame, setFrame] = useState(initial.step === 'amber' && !initial.wall23_done && !initial.assisted && !initial.draft && !pending?.draft ? 0 : 4)
+  const [frame, setFrame] = useState(initial.step === 'amber' && !initial.wall23_done && !initial.assisted && !initial.draft && !pending?.draft && !hasSeenDemo(owner) ? 0 : 4)
   const [value, setValue] = useState(pending?.draft ?? initial.draft ?? '')
   const [method, setMethod] = useState(pending?.method ?? initial.method ?? '')
   const [notice, setNotice] = useState('')
   const [teachingNotice, setTeachingNotice] = useState('')
+  const [stepMisses, setStepMisses] = useState(0)
+  const [warmupConfirmed, setWarmupConfirmed] = useState('')
   const [busy, setBusy] = useState(false)
   function showNotice(text: string, teaching = false) {
     setNotice(text)
@@ -289,6 +348,7 @@ export default function LanternLesson({ initial }: { initial: LanternPage }) {
   function edit(draft: string, note = method) {
     setValue(draft)
     setMethod(note)
+    if (warmupConfirmed && draft) setWarmupConfirmed('')
     const entry: { step: LanternPage['step'], revision: number, draft: string, method: string, rows?: number, width?: number } = {
       step,
       revision,
@@ -360,10 +420,18 @@ export default function LanternLesson({ initial }: { initial: LanternPage }) {
       }
       updatePending(owner)
       setPage(result.lantern)
-      if (result.lantern.step === 'amber' && step !== 'amber') {
-        setFrame(result.lantern.wall23_done || result.lantern.assisted || result.lantern.draft ? 4 : 0)
+      const nextMisses = result.correct === false && result.lantern.step === step ? stepMisses + 1 : 0
+      setStepMisses(nextMisses)
+      if (result.correct === true && result.lantern.step !== step && isNumericInputStep(step) && isNumericInputStep(result.lantern.step) && result.lantern.step !== 'amber' && result.lantern.step !== 'total' && !isOpenPracticeStep(result.lantern.step)) {
+        setWarmupConfirmed('Previous answer correct.')
+      } else {
+        setWarmupConfirmed('')
       }
-      const feedback = noticeFor(step, trimmed, result)
+      if (result.lantern.step === 'amber' && step !== 'amber') {
+        const startAtPractice = Boolean(result.lantern.wall23_done || result.lantern.assisted || result.lantern.draft || hasSeenDemo(owner))
+        setFrame(startAtPractice ? 4 : 0)
+      }
+      const feedback = noticeFor(step, trimmed, result, nextMisses)
       showNotice(feedback, Boolean(feedback))
       if (result.lantern.step !== step) {
         const nextDraft = result.lantern.draft ?? ''
@@ -538,7 +606,7 @@ export default function LanternLesson({ initial }: { initial: LanternPage }) {
             ? <div className={styles.kicker}>Lantern Observatory</div>
             : <PracticeHeading />}
           <div aria-live="polite">
-            <Warmup page={page} busy={busy} send={submit} value={value} change={edit} onDraftBlur={handleDraftBlur} feedback={teachingNotice} />
+            <Warmup page={page} busy={busy} send={submit} value={value} change={edit} onDraftBlur={handleDraftBlur} feedback={teachingNotice} confirmed={warmupConfirmed} />
             {notice && <p className={styles.notice}>{notice}</p>}
           </div>
           {isNumericInputStep(step) && (
@@ -593,7 +661,11 @@ export default function LanternLesson({ initial }: { initial: LanternPage }) {
               question,
             ].filter(Boolean).join(' ')} />
         </div>
-        {demo ? <button type="button" className={styles.primary} onClick={() => setFrame(frame + 1)}>{action[frame]}</button>
+        {demo ? <button type="button" className={styles.primary} onClick={() => {
+          const nextFrame = frame + 1
+          if (nextFrame >= 4) setSeenDemo(owner, true)
+          setFrame(nextFrame)
+        }}>{action[frame]}</button>
           : <>
             <form onBlur={handleDraftBlur} onSubmit={e => { e.preventDefault(); void submit() }}>
               <div className={styles.fieldLabel} aria-hidden="true">{answerLabel}</div>
@@ -604,7 +676,7 @@ export default function LanternLesson({ initial }: { initial: LanternPage }) {
               <Scratch scope="practice" item={scratchItem} />
             </div>
           </>}
-        {frame > 0 && <button type="button" className={styles.replay} onClick={() => {showNotice(''); setFrame(0)}}>Replay example</button>}
+        {frame > 0 && <button type="button" className={styles.replay} onClick={() => { showNotice(''); setSeenDemo(owner, false); setFrame(0) }}>Replay example</button>}
         {page.assessment_href && (
           <Link className={styles.replay} href={page.assessment_href}>{page.assessment_label || 'Check what you know'}</Link>
         )}
@@ -634,7 +706,7 @@ function Lights({ rows, width }: { rows: number, width: number }) {
   )
 }
 
-function Warmup({ page, busy, send, value, change, onDraftBlur, feedback }: {
+function Warmup({ page, busy, send, value, change, onDraftBlur, feedback, confirmed }: {
   page: LanternPage
   busy: boolean
   send: (response?: string) => Promise<void>
@@ -642,6 +714,7 @@ function Warmup({ page, busy, send, value, change, onDraftBlur, feedback }: {
   change: (value: string) => void
   onDraftBlur: (e: FocusEvent<HTMLElement>) => void
   feedback: string
+  confirmed?: string
 }) {
   const { step, rows, width } = page
   if (step === 'quiz' || step === 'pause' || step === 'return') {
@@ -718,8 +791,11 @@ function Warmup({ page, busy, send, value, change, onDraftBlur, feedback }: {
             : `${rows} rows each have ${width} lights. How many lights altogether?`
           : `${count} rows each have ${step.startsWith('pair') ? 2 : 20} lights. How many lights altogether?`
   const label = freshSix ? 'Total apples' : step === 'check-combine7' ? 'Total lights' : retry ? 'Lights per row' : 'Lights'
+  const progressLabel = warmupProgressLabel(step)
   return <>
+    {progressLabel && <p className={styles.kicker} data-testid="lantern-warmup-progress">{progressLabel}</p>}
     <h2>{retry || step.startsWith('check') ? 'Your turn' : 'A quick check'}</h2>
+    {confirmed && <p className={styles.savedNote} data-testid="lantern-warmup-confirmed">{confirmed}</p>}
     <p>{prompt}</p>
     <div className={styles.toolsRow}>
       <ReadAloudButton text={[feedback, prompt].filter(Boolean).join(' ')} />

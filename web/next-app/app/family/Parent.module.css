@@ -118,6 +118,49 @@
   font: 640 1.08rem/1.52 system-ui,sans-serif;
   font-variant-numeric: tabular-nums;
 }
+.recoverySection { margin-top: 18px; }
+.recoveryCard {
+  margin-top: 14px;
+  padding: 16px;
+  border-radius: 16px;
+  background: #fffef9;
+  border: 1px solid #ced3c6;
+  display: grid;
+  gap: 10px;
+}
+.recoveryCard h2 {
+  font: 650 1rem/1.4 system-ui, sans-serif;
+  color: #125656;
+  margin: 0;
+}
+.recoveryNotice {
+  margin-top: 10px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: #e7f4ee;
+  border: 1px solid #96c7b1;
+  color: #124938;
+}
+.learnerList {
+  list-style: none;
+  padding: 0;
+  margin: 4px 0 0;
+  display: grid;
+  gap: 10px;
+}
+.learnerRow {
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid #d4d9d2;
+  background: #faf6eb;
+  display: grid;
+  gap: 8px;
+}
+.learnerActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
 .report [data-counts] p + p { font-size: .94rem; color: #354d62; }
 .report [data-learning-summary] > [data-next] {
   background: #eef5ef;

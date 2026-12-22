@@ -501,6 +501,40 @@ describe('Nightfall Grade 4 starting check on /onboard', () => {
     expect(screen.queryByRole('group', { name: 'Comparison symbols' })).toBeNull()
   })
 
+  it('omits duplicate text input on multiple-choice Starting Check items and offers Read aloud', async () => {
+    vi.mocked(api.startGoalDiagnostic).mockResolvedValueOnce({
+      session_id: 'fam-mc-1',
+      concept_id: 'arith.place.thousands',
+      concept_name: 'Place value',
+      question: 'Which number has 6 in the thousands place?\n\nA) 4,612\n\nB) 6,412\n\nC) 46,120\n\nD) 1,246',
+      grading_type: 'multiple_choice',
+      done: false,
+      progress: { answered: 0, estimated_total: 8, min_total: 4, max_total: 20, probe_budget: 20, done: false },
+    })
+    vi.mocked(api.submitGoalAnswer).mockResolvedValueOnce({
+      done: true,
+      correct: true,
+      feedback: 'Correct!',
+    } as never)
+    vi.mocked(api.getGoalPlan).mockResolvedValueOnce({
+      ready_to_learn: [],
+      mastered: [],
+      needs_work: [],
+      total_concepts: 1,
+    } as never)
+
+    render(<OnboardPage />)
+    fireEvent.click(screen.getByRole('button', { name: 'Begin' }))
+    expect(await screen.findByText('Which number has 6 in the thousands place?')).toBeInTheDocument()
+    expect(screen.queryByPlaceholderText('Your answer...')).toBeNull()
+    expect(screen.getByRole('button', { name: /Read aloud/i })).toBeInTheDocument()
+    expect(screen.getByText('Tap an option, then select Check answer.')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: /B\s*6,412/i }))
+    fireEvent.click(screen.getByRole('button', { name: 'Check answer' }))
+    expect(api.submitGoalAnswer).toHaveBeenCalledWith('fam-mc-1', 'arith.place.thousands', 'B', expect.any(Number), false)
+  })
+
   it('keeps generic Mathua onboard unchanged when MATHUA_GRADE4 is not 1', async () => {
     process.env.MATHUA_GRADE4 = '0'
     render(<OnboardPage />)

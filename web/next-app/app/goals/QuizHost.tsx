@@ -87,6 +87,7 @@ function isNoQuizCandidates(err: unknown): boolean {
 // Self-contained so the goals page only mounts it.
 export default function QuizHost({ lesson, resume = false }: { lesson?: 'lantern'; resume?: boolean } = {}) {
   const isFamilyBuild = process.env.MATHUA_GRADE4 === '1'
+  const [resumeOnMount] = useState(resume)
   const [phase, setPhase] = useState<Phase>(isFamilyBuild && resume ? 'loading' : 'intro')
   const [loading, setLoading] = useState(false)
   const [lessonState, setLessonState] = useState<{
@@ -128,6 +129,22 @@ export default function QuizHost({ lesson, resume = false }: { lesson?: 'lantern
   }
 
   useEffect(() => clearPendingQuizDone, [])
+
+  const checkComplete = phase === 'done' || Boolean(lessonState?.done) || lessonState?.state.phase === 'complete'
+
+  useEffect(() => {
+    if (!isFamilyBuild || typeof window === 'undefined') return
+    try {
+      const url = new URL(window.location.href)
+      if (phase === 'quiz' && !checkComplete && url.searchParams.get('resume') !== '1') {
+        url.searchParams.set('resume', '1')
+        window.history.replaceState(null, '', url.pathname + url.search + url.hash)
+      } else if (checkComplete && url.searchParams.has('resume')) {
+        url.searchParams.delete('resume')
+        window.history.replaceState(null, '', url.pathname + url.search + url.hash)
+      }
+    } catch { /* ignore history restrictions */ }
+  }, [isFamilyBuild, phase, checkComplete])
 
   const [quizQuestion, setQuizQuestion] = useState('')
   const [quizConceptName, setQuizConceptName] = useState('')
@@ -266,7 +283,7 @@ export default function QuizHost({ lesson, resume = false }: { lesson?: 'lantern
     setPhase('quiz')
   }
 
-  useResumeFromHome(isFamilyBuild && resume, () => startQuiz(true))
+  useResumeFromHome(isFamilyBuild && resumeOnMount, () => startQuiz(true))
 
   const studyTimer = useStudyBlockTimer({
     active: (family || isFamilyBuild) && phase === 'quiz' && !held && !(lessonState?.done) && !quizBlockEnding.open,

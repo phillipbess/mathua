@@ -231,6 +231,57 @@ describe('Living Night Sky, evolving Observatory, Home acknowledgment and choice
     expect(angleButtons[2]).toHaveAttribute('data-choice-state', 'correct')
   })
 
+  it('distinguishes missed placement, passed placement and practiced charted stars gently', async () => {
+    const skyWithReasons: api.Grade4SkyResponse = {
+      ...sampleSky,
+      stars: [
+        {
+          concept_id: 'arith.sub.zeros',
+          title: 'Subtracting across zeros',
+          strand: 'Addition and subtraction',
+          constellation_id: 'bridge',
+          is_core: true,
+          tier: 'charted',
+          charted_reason: 'placed_missed',
+          unlocked: true,
+        },
+        {
+          concept_id: 'arith.round.thousands',
+          title: 'Rounding to the nearest thousand',
+          strand: 'Number and place value',
+          constellation_id: 'compass',
+          is_core: true,
+          tier: 'charted',
+          charted_reason: 'placed_clear',
+          unlocked: true,
+        },
+        {
+          concept_id: 'arith.sub.borrow',
+          title: 'Subtraction with regrouping',
+          strand: 'Addition and subtraction',
+          constellation_id: 'bridge',
+          is_core: true,
+          tier: 'charted',
+          charted_reason: 'practiced',
+          unlocked: true,
+        },
+      ],
+    }
+    vi.mocked(api.getGrade4Sky).mockResolvedValueOnce(skyWithReasons)
+
+    render(<NightSkyMap />)
+    const detail = await screen.findByTestId('star-detail-card')
+    expect(detail).toHaveTextContent('Subtracting across zeros')
+    expect(detail).toHaveTextContent('Charted · Ready to learn')
+    expect(detail).toHaveTextContent('queued for learning')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Rounding to the nearest thousand' }))
+    expect(screen.getByTestId('star-detail-card')).toHaveTextContent('Charted · Seen in starting check')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Subtraction with regrouping' }))
+    expect(screen.getByTestId('star-detail-card')).toHaveTextContent('Charted · Practiced')
+  })
+
   it('gates /sky behind MATHUA_GRADE4=1', () => {
     process.env.MATHUA_GRADE4 = '0'
     expect(() => render(<SkyPage />)).toThrow('NEXT_NOT_FOUND')

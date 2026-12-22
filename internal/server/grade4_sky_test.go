@@ -467,3 +467,45 @@ func TestGrade4SkyRetentionParityWithParent(t *testing.T) {
 		t.Fatalf("case 9b Lantern genuinely earned gold must stay permanent through later slip: star=%+v keeper=%+v", star9b, keeper9b)
 	}
 }
+
+func TestGrade4SkyChartedReasonDistinction(t *testing.T) {
+	h, _ := durableFixture(t, true)
+	dag := h.app.eng.GetDAG()
+	now := time.Date(2026, 12, 22, 15, 0, 0, 0, time.Local)
+	d1 := now.Add(-2 * time.Hour)
+
+	history := []storage.AttemptEntry{
+		// Placement missed (0/2) -> charted with placed_missed.
+		{ConceptID: "arith.sub.zeros", Question: "4000 - 125 = ?", Correct: false, Source: "diagnostic", Timestamp: d1},
+		{ConceptID: "arith.sub.zeros", Question: "5000 - 248 = ?", Correct: false, Source: "diagnostic", Timestamp: d1.Add(time.Minute)},
+		// Placement passed (2/2) -> charted with placed_clear.
+		{ConceptID: "arith.round.thousands", Question: "Round 4,300", Correct: true, Source: "diagnostic", Timestamp: d1},
+		{ConceptID: "arith.round.thousands", Question: "Round 7,800", Correct: true, Source: "diagnostic", Timestamp: d1.Add(time.Minute)},
+		// Practice started -> charted with practiced.
+		{ConceptID: "arith.sub.borrow", Question: "42 - 17 = ?", Correct: true, Source: "practice", Timestamp: d1},
+		// Starlit -> charted_reason omitted.
+		{ConceptID: "arith.add.carry", Question: "28 + 37 = ?", Correct: true, Source: "quiz", Timestamp: d1},
+		{ConceptID: "arith.add.carry", Question: "49 + 36 = ?", Correct: true, Source: "quiz", Timestamp: d1.Add(time.Minute)},
+	}
+
+	sky := projectGrade4Sky(dag, history, nil, map[string]*storage.ConceptProgress{}, now)
+	byID := make(map[string]grade4SkyStar, len(sky.Stars))
+	for _, st := range sky.Stars {
+		byID[st.ConceptID] = st
+	}
+	if byID["arith.sub.zeros"].Tier != "charted" || byID["arith.sub.zeros"].ChartedReason != "placed_missed" {
+		t.Fatalf("missed placement star = %+v, want charted/placed_missed", byID["arith.sub.zeros"])
+	}
+	if byID["arith.round.thousands"].Tier != "charted" || byID["arith.round.thousands"].ChartedReason != "placed_clear" {
+		t.Fatalf("passed placement star = %+v, want charted/placed_clear", byID["arith.round.thousands"])
+	}
+	if byID["arith.sub.borrow"].Tier != "charted" || byID["arith.sub.borrow"].ChartedReason != "practiced" {
+		t.Fatalf("practiced star = %+v, want charted/practiced", byID["arith.sub.borrow"])
+	}
+	if byID["arith.add.carry"].Tier != "starlit" || byID["arith.add.carry"].ChartedReason != "" {
+		t.Fatalf("starlit star must omit charted_reason: %+v", byID["arith.add.carry"])
+	}
+	if byID["geo.basic.angles"].Tier != "unlit" || byID["geo.basic.angles"].ChartedReason != "" {
+		t.Fatalf("unlit star must omit charted_reason: %+v", byID["geo.basic.angles"])
+	}
+}

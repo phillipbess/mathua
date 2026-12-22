@@ -160,3 +160,51 @@ it('checks the product in a fresh context after a model for six by six', async (
   expect(await screen.findByText('6 rows of 26 lights. How many lights altogether?')).toBeVisible()
   expect(screen.getByRole('textbox', { name: 'Total lights' })).toHaveValue('')
 })
+
+it('shows warm-up progress, confirms previous right answer, escalates second-miss coaching and persists Try a new wall across reload', async () => {
+  const mock = vi.mocked(checkLantern)
+  mock
+    .mockResolvedValueOnce({ correct: true, lantern: { step: 'fact4', rows: 6, width: 4 } })
+    .mockResolvedValueOnce({ correct: false, lantern: { step: 'wall23-amber', rows: 6, width: 23 } })
+    .mockResolvedValueOnce({ correct: false, lantern: { step: 'wall23-amber', rows: 6, width: 23 } })
+
+  // 1. Warm-up step 1 -> step 2 confirms previous answer and advances Question X of 4.
+  const first = render(<LanternLesson initial={{ step: 'fact3', rows: 6, width: 3 }} />)
+  expect(screen.getByTestId('lantern-warmup-progress')).toHaveTextContent('Question 1 of 4')
+  fireEvent.change(screen.getByRole('textbox', { name: 'Lights' }), { target: { value: '18' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Check answer' }))
+  expect(await screen.findByTestId('lantern-warmup-confirmed')).toHaveTextContent('Previous answer correct.')
+  expect(screen.getByTestId('lantern-warmup-progress')).toHaveTextContent('Question 2 of 4')
+  first.unmount()
+
+  // 2. Second consecutive miss escalates to a concrete step-by-step hint.
+  const second = render(<LanternLesson initial={{ step: 'wall23-amber', rows: 6, width: 23 }} />)
+  const input = screen.getByRole('textbox', { name: 'Amber lights' })
+  fireEvent.change(input, { target: { value: '7' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Check answer' }))
+  expect(await screen.findByText(/6 rows with 3 amber diamonds in each row/i)).toBeInTheDocument()
+  fireEvent.change(input, { target: { value: '8' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Check answer' }))
+  expect(await screen.findByText(/3, 6, 9, 12, 15 and one more group of 3/i)).toBeInTheDocument()
+  second.unmount()
+
+  // 3. Clicking "Try a new wall" persists across reload before typing, and "Replay example" clears it.
+  localStorage.setItem('mathua_guest_id', 'guest-lantern-demo')
+  localStorage.removeItem('mathua:lantern:demo:guest-lantern-demo')
+  const third = render(<LanternLesson initial={{ step: 'amber' }} />)
+  fireEvent.click(screen.getByRole('button', { name: 'Split each row' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Light the last 3 columns' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Add the groups' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Try a new wall' }))
+  expect(await screen.findByRole('textbox', { name: 'Amber lights' })).toBeInTheDocument()
+  third.unmount()
+
+  const reloaded = render(<LanternLesson initial={{ step: 'amber' }} />)
+  expect(await reloaded.findByRole('textbox', { name: 'Amber lights' })).toBeInTheDocument()
+  fireEvent.click(reloaded.getByRole('button', { name: 'Replay example' }))
+  expect(await reloaded.findByRole('button', { name: 'Split each row' })).toBeInTheDocument()
+  reloaded.unmount()
+
+  const afterReplay = render(<LanternLesson initial={{ step: 'amber' }} />)
+  expect(afterReplay.getByRole('button', { name: 'Split each row' })).toBeInTheDocument()
+})

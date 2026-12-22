@@ -625,6 +625,8 @@ func (s *Server) Register(mux *http.ServeMux) {
 		mux.HandleFunc("/api/grade4/sky", logRequest(cors(s.authMiddleware(s.handleGrade4Sky))))
 		mux.HandleFunc("/api/admin/lantern/evidence", logRequest(cors(s.requirePermission(admin.UsersRead, s.handleLanternEvidence))))
 		mux.HandleFunc("/api/admin/lantern/controls", logRequest(cors(s.requirePermission(admin.UsersRead, s.handleLanternControls))))
+		mux.HandleFunc("/api/admin/family/learners", logRequest(cors(s.requirePermission(admin.UsersRead, s.handleFamilyLearners))))
+		mux.HandleFunc("/api/admin/family/recover", logRequest(cors(s.requirePermission(admin.UsersRead, s.handleFamilyRecover))))
 	}
 	mux.HandleFunc("/api/study/answer", logRequest(cors(s.optionalAuthMiddleware(s.writeLimiter.middleware(gradingTimeout(gradingDeadline, s.handleStudyAnswer))))))
 	// Report creation only. Listing and resolving reports is administration now and lives under

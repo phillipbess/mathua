@@ -549,4 +549,49 @@ describe('LanternCheck count, reasoning and story flow', () => {
       fetchSpy.mockRestore()
     }
   })
+
+  it('syncs resume=1 into the URL during an active check and clears it on finish without remounting or re-fetching', async () => {
+    const prevGrade4 = process.env.MATHUA_GRADE4
+    process.env.MATHUA_GRADE4 = '1'
+    const origReplaceState = window.history.replaceState.bind(window.history)
+    try {
+      window.history.replaceState(null, '', '/goals?quiz=1&lesson=lantern')
+      vi.mocked(startQuizSession).mockResolvedValueOnce({
+        session_id: 'sess-url',
+        concept_id: 'arith.mult.double',
+        done: false,
+        lesson: calcLesson,
+      })
+      vi.mocked(submitQuizAnswer).mockResolvedValueOnce({
+        done: true,
+        lesson: { phase: 'complete', position: 1, total: 1 },
+      })
+
+      // Mirror Next.js 16 reactive useSearchParams updates when window.history.replaceState runs.
+      const { rerender } = render(<QuizHost key="lantern" lesson="lantern" resume={false} />)
+      window.history.replaceState = (data: unknown, unused: string, nextUrl?: string | URL | null) => {
+        origReplaceState(data, unused, nextUrl)
+        const nextResume = new URL(window.location.href).searchParams.get('resume') === '1'
+        rerender(<QuizHost key="lantern" lesson="lantern" resume={nextResume} />)
+      }
+
+      fireEvent.click(screen.getByRole('button', { name: 'Start check' }))
+      await screen.findByRole('textbox', { name: 'Answer' })
+      await waitFor(() => expect(window.location.search).toContain('resume=1'))
+      // Reactive resume=false -> true must NOT fire a duplicate startQuizSession({ resumeOnly: true }).
+      expect(startQuizSession).toHaveBeenCalledTimes(1)
+
+      fireEvent.change(screen.getByRole('textbox', { name: 'Answer' }), { target: { value: '92' } })
+      fireEvent.click(screen.getByRole('button', { name: 'Check answer' }))
+      await screen.findByRole('heading', { name: 'Check complete' })
+      await waitFor(() => expect(window.location.search).not.toContain('resume=1'))
+      // Reactive resume=true -> false on completion must keep Check complete mounted (never reset to Start check).
+      expect(screen.getByRole('heading', { name: 'Check complete' })).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Start check' })).toBeNull()
+    } finally {
+      window.history.replaceState = origReplaceState
+      if (prevGrade4 === undefined) delete process.env.MATHUA_GRADE4
+      else process.env.MATHUA_GRADE4 = prevGrade4
+    }
+  })
 })

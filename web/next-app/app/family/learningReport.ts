@@ -51,6 +51,8 @@ export type Weekly = {
   corrections: number
   example?: Example
   method?: string
+  method_prompt?: string
+  guided_items?: number
   retention: WeeklyRetention
   next: string
   next_reason?: string

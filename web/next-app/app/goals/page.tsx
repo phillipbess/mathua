@@ -46,7 +46,7 @@ function GoalsContent() {
   if (process.env.MATHUA_GRADE4 === '1') {
     const resume = searchParams.get('resume') === '1'
     return <AppShell><div className="nightfall-study">
-      <QuizHost key={(lessonMode ?? 'routine') + String(resume)} lesson={lessonMode} resume={resume} />
+      <QuizHost key={lessonMode ?? 'routine'} lesson={lessonMode} resume={resume} />
     </div></AppShell>
   }
 

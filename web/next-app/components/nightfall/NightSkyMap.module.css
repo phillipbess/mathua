@@ -86,6 +86,7 @@
 .dotGolden { background: #ffd87a; box-shadow: 0 0 8px rgba(255, 216, 122, 0.75); }
 .dotStarlit { background: #eef6ff; box-shadow: 0 0 6px rgba(238, 246, 255, 0.65); }
 .dotCharted { background: #6b85b3; }
+.dotChartedQueued { border: 2px solid #f0b96e; background: #22355a; }
 .dotUnlit { border: 1.5px solid #4e648c; background: transparent; }
 
 .sectionTitle {

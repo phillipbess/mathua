@@ -5,7 +5,7 @@ import { API_BASE } from '../../lib/api'
 import { authedFetch, getAuthHeaders } from '../../lib/auth'
 import styles from './Scratch.module.css'
 
-type Props = { scope: 'practice' | 'review'; item: string }
+type Props = { scope: 'practice' | 'review' | 'lesson'; item: string }
 type Note = { text: string; revision: number }
 
 export function Scratch({ scope, item }: Props) {

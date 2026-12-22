@@ -644,4 +644,69 @@ describe('Nightfall LearnStepper resume and UX', () => {
       }),
     )
   })
+
+  it('provides Read aloud, Scratch work, zero XP and escalating second-miss scaffolding in family mode', async () => {
+    vi.mocked(api.getLessonState).mockResolvedValue({ authoritative: true, state: null })
+    vi.mocked(api.getLessonPractice).mockResolvedValue({
+      questions: [
+        { question: '300 - 145 = ?', answer_hint: 'Enter one whole number.', answer_input_mode: 'numeric' },
+        { question: '400 - 155 = ?', answer_hint: 'Enter one whole number.', answer_input_mode: 'numeric' },
+        { question: '500 - 225 = ?', answer_hint: 'Enter one whole number.', answer_input_mode: 'numeric' },
+      ],
+    } as never)
+    vi.mocked(api.submitStudyAnswer)
+      .mockResolvedValueOnce({
+        correct: false,
+        explanation: 'Trade 1 hundred into 10 tens first.',
+        expected_answer: '155',
+        xp: 0,
+        streak: 0,
+      } as never)
+      .mockResolvedValueOnce({
+        correct: false,
+        explanation: 'Trade 1 hundred into 10 tens, then 1 ten into 10 ones.',
+        expected_answer: '245',
+        xp: 0,
+        streak: 0,
+      } as never)
+      .mockResolvedValueOnce({
+        correct: true,
+        explanation: 'Nice trading across zeros.',
+        expected_answer: '275',
+        xp: 1,
+        streak: 1,
+      } as never)
+
+    render(<LearnStepper conceptId="arith.sub.zeros" />)
+    expect(await screen.findByRole('button', { name: 'Try it →' })).toBeInTheDocument()
+    expect(screen.getAllByRole('button', { name: /Read aloud/i }).length).toBeGreaterThan(0)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Try it →' }))
+    expect(await screen.findByText('300 - 145 = ?')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Scratch work/i })).toBeInTheDocument()
+
+    // First miss: normal feedback, no second-miss scaffold yet.
+    fireEvent.change(screen.getByLabelText('Your answer'), { target: { value: '255' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Check' }))
+    expect(await screen.findByText(/Trade 1 hundred into 10 tens first/i)).toBeInTheDocument()
+    expect(screen.queryByTestId('second-miss-scaffold')).toBeNull()
+
+    // Wait for second question; only ONE Report a problem button should remain on the active card.
+    expect(await screen.findByText('400 - 155 = ?')).toBeInTheDocument()
+    expect(screen.getAllByRole('button', { name: /Report a problem/i })).toHaveLength(1)
+
+    // Second consecutive miss: renders escalating concrete scaffold.
+    fireEvent.change(screen.getByLabelText('Your answer'), { target: { value: '355' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Check' }))
+    const scaffold = await screen.findByTestId('second-miss-scaffold')
+    expect(scaffold).toHaveTextContent(/Step-by-step check/i)
+    expect(scaffold).toHaveTextContent(/Use Scratch work on the next problem/i)
+
+    // Third question correct: zero visible XP in family mode.
+    expect(await screen.findByText('500 - 225 = ?')).toBeInTheDocument()
+    fireEvent.change(screen.getByLabelText('Your answer'), { target: { value: '275' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Check' }))
+    expect(await screen.findByText('✓ Correct')).toBeInTheDocument()
+    expect(screen.queryByText(/\+\d+\s*XP/i)).toBeNull()
+  })
 })

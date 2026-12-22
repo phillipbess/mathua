@@ -70,13 +70,15 @@
 .card h2 {
   margin: 10px 0 12px;
   color: #172843;
-  font: 500 clamp(21px, 5vw, 29px)/1.22 Georgia, serif;
+  font: 600 clamp(21px, 5vw, 28px)/1.24 var(--font-space-grotesk), system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  font-variant-numeric: lining-nums tabular-nums;
   overflow-wrap: break-word;
 }
 
 .card .splitPrompt {
   margin: 8px 0 10px;
-  font: 500 clamp(18px, 4.6vw, 24px)/1.24 Georgia, serif;
+  font: 600 clamp(18px, 4.6vw, 24px)/1.26 var(--font-space-grotesk), system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  font-variant-numeric: lining-nums tabular-nums;
 }
 
 .card p {
@@ -127,8 +129,8 @@
   background: #f1f6fc;
   color: #172843;
   text-align: center;
-  font: 500 17px/1.4 Georgia, serif;
-  font-variant-numeric: tabular-nums;
+  font: 600 17px/1.4 var(--font-space-grotesk), system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  font-variant-numeric: lining-nums tabular-nums;
 }
 
 .exampleTitle {

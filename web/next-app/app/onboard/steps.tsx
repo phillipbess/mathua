@@ -19,6 +19,7 @@ import { MathAnswerInput, type MathFocusHandle } from '@/components/math/MathInp
 import { classifyFailure } from '../../lib/failure'
 import { focusClearOfTabs } from '../../lib/focusClearOfTabs'
 import { Observatory } from '../../components/nightfall/Observatory'
+import { ReadAloudButton } from '../../components/nightfall/LessonTools'
 import nightfall from './Nightfall.module.css'
 
 export function FamilyWelcomeStep({
@@ -403,7 +404,7 @@ export function DiagnosticStep({
     const effectiveInputMode: 'numeric' | 'text' | 'decimal' =
       hasChoices || isComparePrompt ? 'text' : (answerFormat.inputMode || 'numeric')
     const effectiveHint = hasChoices
-      ? 'Tap an option or type its letter.'
+      ? 'Tap an option, then select Check answer.'
       : isComparePrompt
         ? (/<,\s*=\s*or\s*>/i.test(question) ? 'Tap <, = or > or type the symbol.' : 'Tap < or > or type the symbol.')
         : (answerFormat.hint || 'Enter one whole number.')
@@ -419,6 +420,9 @@ export function DiagnosticStep({
           {question && (
             <div className={nightfall.promptBox}>
               <KatexContent className={nightfall.promptText}>{stemWithoutChoices(question)}</KatexContent>
+              <div className={nightfall.promptTools}>
+                <ReadAloudButton text={stemWithoutChoices(question)} />
+              </div>
             </div>
           )}
           {!lastResult && !done && (
@@ -447,21 +451,25 @@ export function DiagnosticStep({
                 onSubmit={e => { e.preventDefault(); if (!interrupted) onSubmit() }}
                 className={nightfall.form}
               >
-                <label htmlFor="onboard-answer" className="sr-only">Your answer</label>
-                <MathAnswerInput
-                  id="onboard-answer"
-                  value={answerInput}
-                  onChange={onInputChange}
-                  onSubmit={interrupted ? undefined : onSubmit}
-                  conceptId={conceptId}
-                  disabled={loading || interrupted}
-                  status="default"
-                  nativeNumber={usePlainInput}
-                  showPalette={false}
-                  inputMode={effectiveInputMode}
-                  placeholder="Your answer..."
-                  focusRef={inputRef}
-                />
+                {!hasChoices && (
+                  <>
+                    <label htmlFor="onboard-answer" className="sr-only">Your answer</label>
+                    <MathAnswerInput
+                      id="onboard-answer"
+                      value={answerInput}
+                      onChange={onInputChange}
+                      onSubmit={interrupted ? undefined : onSubmit}
+                      conceptId={conceptId}
+                      disabled={loading || interrupted}
+                      status="default"
+                      nativeNumber={usePlainInput}
+                      showPalette={false}
+                      inputMode={effectiveInputMode}
+                      placeholder="Your answer..."
+                      focusRef={inputRef}
+                    />
+                  </>
+                )}
                 {!interrupted && (
                   <button
                     type="submit"
@@ -486,29 +494,29 @@ export function DiagnosticStep({
                     >
                       {loading ? 'Moving on…' : "I don't know"}
                     </button>
-                    <div className="flex flex-wrap items-center gap-3">
-                      {skipsLeft > 0 ? (
-                        <button
-                          type="button"
-                          onClick={onSkip}
-                          disabled={loading}
-                          className={nightfall.inlineAction}
-                        >
-                          Skip broken question
-                        </button>
-                      ) : null}
-                      <ReportButton
-                        key={`diag-${shownNumber}-${question}`}
-                        conceptId={conceptId}
-                        kind="question"
-                        question={question}
-                        source="diagnostic"
-                        sessionId={sessionId}
-                        answerGiven={answerInput}
-                        answerHint={answerFormat.hint}
-                        answerInputMode={answerFormat.inputMode}
-                      />
-                    </div>
+                  </div>
+                  <div className={nightfall.quietFooter}>
+                    {skipsLeft > 0 ? (
+                      <button
+                        type="button"
+                        onClick={onSkip}
+                        disabled={loading}
+                        className={nightfall.inlineAction}
+                      >
+                        Skip broken question
+                      </button>
+                    ) : null}
+                    <ReportButton
+                      key={`diag-${shownNumber}-${question}`}
+                      conceptId={conceptId}
+                      kind="question"
+                      question={question}
+                      source="diagnostic"
+                      sessionId={sessionId}
+                      answerGiven={answerInput}
+                      answerHint={answerFormat.hint}
+                      answerInputMode={answerFormat.inputMode}
+                    />
                   </div>
                 </>
               )}

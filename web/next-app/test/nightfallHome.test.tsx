@@ -302,4 +302,43 @@ describe('Private parent access', () => {
     expect(area.queryByRole('region', { name: 'Grade 4 learning progress' })).toBeNull()
     expect(localStorage.getItem('mathua_guest_token')).toBe('local_bearer')
   })
+
+  it('lets a parent sign in from a fresh browser, view saved profiles and restore the learner without merging', async () => {
+    localStorage.clear()
+    vi.mocked(login).mockResolvedValue({ token: 'parent_bearer' } as Awaited<ReturnType<typeof login>>)
+    request
+      .mockResolvedValueOnce(Response.json({ role: 'owner' }))
+      .mockResolvedValueOnce(Response.json({
+        learners: [
+          {
+            student_id: 'guest_saved_42',
+            name: 'Guest',
+            has_progress: true,
+            has_pending: true,
+            attempts: 24,
+            last_active: '2026-12-22T15:00:00Z',
+          },
+        ],
+      }))
+      .mockResolvedValueOnce(Response.json({
+        student_id: 'guest_saved_42',
+        token: 'restored_guest_bearer',
+      }))
+
+    render(<ParentPage />)
+    expect(screen.queryByText(/Open Nightfall home first/i)).toBeNull()
+    fireEvent.change(screen.getByLabelText('Parent username'), { target: { value: 'parent' } })
+    fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'example' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Open parent access' }))
+
+    expect(await screen.findByTestId('family-restore-banner')).toHaveTextContent(/24 saved answers/i)
+    expect(screen.getByTestId('family-learner-picker')).toHaveTextContent(/unfinished lesson saved/i)
+    fireEvent.click(screen.getByRole('button', { name: 'Restore this learner on this browser' }))
+
+    expect(await screen.findByText(/Learner profile restored on this browser/i)).toBeInTheDocument()
+    expect(localStorage.getItem('mathua_guest_id')).toBe('guest_saved_42')
+    expect(localStorage.getItem('mathua_guest_token')).toBe('restored_guest_bearer')
+    expect(localStorage.getItem('mathua_token')).toBeNull()
+    expect(localStorage.getItem('mathua_user')).toBeNull()
+  })
 })

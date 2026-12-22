@@ -44,6 +44,8 @@ type weeklyEvidence struct {
 	Corrections             int                            `json:"corrections"`
 	Example                 *weeklyExample                 `json:"example,omitempty"`
 	Method                  string                         `json:"method,omitempty"`
+	MethodPrompt            string                         `json:"method_prompt,omitempty"`
+	GuidedItems             int                            `json:"guided_items,omitempty"`
 	Retention               delayedResult                  `json:"retention"`
 	Next                    string                         `json:"next"`
 	NextReason              string                         `json:"next_reason,omitempty"`
@@ -228,6 +230,21 @@ func (s *Server) lanternWeeklyAt(id string, h []storage.AttemptEntry, seen []lan
 	return out, err
 }
 
+func lanternPracticePromptLabel(key string) string {
+	switch key {
+	case "guided24":
+		return "6 × 24"
+	case "independent26":
+		return "6 × 26"
+	case "transfer24":
+		return "7 × 24"
+	case "context22":
+		return "6 × 22"
+	default:
+		return "practice wall"
+	}
+}
+
 func appendLanternMixedGap(next string, h []storage.AttemptEntry, seen []lanternExposure, activeConceptID string) string {
 	gaps := quiz.MixedGaps(h, seen)
 	if len(gaps) == 0 {
@@ -302,12 +319,26 @@ func (s *Server) lanternWeeklyWithRec(id string, h []storage.AttemptEntry, seen 
 		return out, nil, err
 	}
 	var latest int64
-	for _, item := range page.Items {
-		if item.Done && item.Method != "" && item.MethodAt > latest && item.MethodAt >= now.Add(-7*24*time.Hour).UnixNano() && item.MethodAt <= now.UnixNano() {
-			out.Method = item.Method
-			latest = item.MethodAt
+	var latestKey string
+	guidedCount := 0
+	if page.Wall23Done {
+		guidedCount++
+	}
+	for key, item := range page.Items {
+		if !item.Done {
+			continue
+		}
+		guidedCount++
+		if item.Method != "" && item.MethodAt >= now.Add(-7*24*time.Hour).UnixNano() && item.MethodAt <= now.UnixNano() {
+			if item.MethodAt > latest || (item.MethodAt == latest && key > latestKey) {
+				out.Method = item.Method
+				out.MethodPrompt = lanternPracticePromptLabel(key)
+				latest = item.MethodAt
+				latestKey = key
+			}
 		}
 	}
+	out.GuidedItems = guidedCount
 	_, _, active, err := s.repo.GetServerSession(storage.QuizBookmark, id)
 	if err != nil {
 		return out, nil, err

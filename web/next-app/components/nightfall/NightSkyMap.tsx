@@ -14,14 +14,14 @@ import { markSkySeen, skyTierDetail, skyTierTitle } from '../../lib/nightfallSky
 import { Observatory } from './Observatory'
 import styles from './NightSkyMap.module.css'
 
-function dotClassForTier(tier: Grade4SkyStarTier): string {
-  switch (tier) {
+function dotClassForStar(star: Grade4SkyStar): string {
+  switch (star.tier) {
     case 'golden':
       return styles.dotGolden
     case 'starlit':
       return styles.dotStarlit
     case 'charted':
-      return styles.dotCharted
+      return star.charted_reason === 'placed_missed' ? styles.dotChartedQueued : styles.dotCharted
     default:
       return styles.dotUnlit
   }
@@ -174,7 +174,7 @@ function ConstellationCard({
               onClick={() => onSelect(star)}
               className={`${styles.starButton} ${active ? styles.starButtonSelected : ''}`}
             >
-              <span className={`${styles.dot} ${dotClassForTier(star.tier)}`} aria-hidden="true" />
+              <span className={`${styles.dot} ${dotClassForStar(star)}`} aria-hidden="true" />
               <span>{star.title}</span>
             </button>
           )
@@ -242,10 +242,10 @@ function StarDetailCard({ star }: { star: Grade4SkyStar }) {
     <div className={styles.detailCard} aria-live="polite" data-testid="star-detail-card">
       <div className={styles.detailHead}>
         <h2 className={styles.detailTitle}>{star.title}</h2>
-        <span className={styles.detailBadge}>{skyTierTitle(star.tier)}</span>
+        <span className={styles.detailBadge}>{skyTierTitle(star.tier, star.charted_reason)}</span>
       </div>
       <p className={styles.detailMeta}>
-        {star.strand} · {skyTierDetail(star.tier)}
+        {star.strand} · {skyTierDetail(star.tier, star.charted_reason)}
         {star.first_lit_at ? ` First lit ${star.first_lit_at}.` : ''}
       </p>
       {star.unlocked && (

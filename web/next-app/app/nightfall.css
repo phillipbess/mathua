@@ -35,6 +35,7 @@ html[data-nightfall] body {
   color: #fff9ec;
   background: #101b35;
   font-family: var(--font-space-grotesk), system-ui, sans-serif;
+  font-variant-numeric: lining-nums tabular-nums;
 }
 
 html[data-nightfall] :is(button:enabled, a[href]) { cursor: pointer; touch-action: manipulation; }

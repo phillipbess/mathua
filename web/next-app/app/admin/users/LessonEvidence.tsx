@@ -811,6 +811,10 @@ export default function LessonEvidence({ student, parentToken }: { student: stri
                       } else if (bits.length > 0) {
                         bits.push('no independent checks in this period yet')
                       }
+                      if ((weekly.guided_items ?? 0) > 0) {
+                        const g = weekly.guided_items ?? 0
+                        bits.push(`${g} guided Two-digit multiplication ${g === 1 ? 'wall' : 'walls'} (overall)`)
+                      }
                       return bits.length > 0 ? `${bits.join(' · ')}.` : 'No course activity in the last 7 days.'
                     })()}
                   </p>
@@ -834,6 +838,11 @@ export default function LessonEvidence({ student, parentToken }: { student: stri
                   <p data-report-text="">{weekly.independent
                     ? weekly.correct + ' of ' + weekly.independent + ' correct independently'
                     : 'No independent checks in Two-digit multiplication during this period.'}</p>
+                  {!(courseWeekly && hasOtherTopicActivity) && (weekly.guided_items ?? 0) > 0 && (
+                    <p data-report-text="">
+                      {weekly.guided_items} guided Two-digit multiplication {weekly.guided_items === 1 ? 'wall' : 'walls'} completed (overall).
+                    </p>
+                  )}
                   {(weekly.independent > 0 || weeklyPracticeOnly) && <p data-report-text="">
                     {weekly.helped} with a clue · {weekly.corrections} corrected
                   </p>}
@@ -883,9 +892,6 @@ export default function LessonEvidence({ student, parentToken }: { student: stri
               {showRecentExample && weekly.example && (
                 <ExampleRecord family={family} heading={formatRecentHeading(weekly.example, family)} example={weekly.example} />
               )}
-              {weeklyMethod && (
-                <p className="report-no-print"><span className="font-medium">Shared method (practice):</span> {weeklyMethod}</p>
-              )}
               <div data-report-block="" className="space-y-1 min-w-0 break-words">
                 <p data-report-text="h3" className="font-medium">Retention · {retentionStatusText}</p>
                 {!family && <p>{weekly.retention.summary}</p>}
@@ -896,6 +902,12 @@ export default function LessonEvidence({ student, parentToken }: { student: stri
                 {weekly.retention.latest && <ExampleRecord family={family} heading={family ? 'Latest review' : 'Latest delayed check'} example={weekly.retention.latest} />}
                 {!family && weeklyNextDue && <p className="text-mathua-secondary">Next due · {weeklyNextDue}</p>}
               </div>
+              {weeklyMethod && (
+                <div className="report-no-print border-t border-mathua-border/50 pt-2 space-y-1" data-testid="shared-practice-method">
+                  <p><span className="font-medium">Shared method (practice{weekly.method_prompt ? ` · ${weekly.method_prompt}` : ''}):</span> {weeklyMethod}</p>
+                  {family && <p className="text-mathua-secondary text-xs">Shown on screen only; omitted from downloaded and printed copies for privacy.</p>}
+                </div>
+              )}
               {!family && weeklyNext && <p><span className="font-medium">Next:</span> {weeklyNext}</p>}
               {!family && weeklyAsk && <p><span className="font-medium">Ask:</span> {weeklyAsk}</p>}
               {!family && weeklyOffline && <p><span className="font-medium">Offline idea:</span> {weeklyOffline}</p>}

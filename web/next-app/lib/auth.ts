@@ -279,6 +279,22 @@ export function clearGuestToken() {
   localStorage.removeItem(GUEST_TOKEN_KEY)
 }
 
+// restoreGuestSession binds this browser to an existing server-authorized
+// learner profile after site-data loss or a browser change, without touching
+// registered account keys or merging profiles.
+export function restoreGuestSession(id: string, token: string) {
+  if (typeof window === 'undefined' || !id || !token) return
+  const prev = localStorage.getItem(GUEST_KEY)
+  if (prev && prev !== id) {
+    try {
+      localStorage.removeItem('mathua:lantern:pending:' + prev)
+      localStorage.removeItem('mathua:lantern:demo:' + prev)
+    } catch { /* ignore */ }
+  }
+  localStorage.setItem(GUEST_KEY, id)
+  localStorage.setItem(GUEST_TOKEN_KEY, token)
+}
+
 // ensureGuestToken mints (or reclaims) a server bearer token for the local
 // guest id and stores it under its own key, registered logins are never
 // touched and isLoggedIn() keeps meaning "has a real account". Uses plain

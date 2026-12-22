@@ -1,4 +1,4 @@
-import type { Grade4SkyResponse, Grade4SkyStarTier } from './api'
+import type { Grade4SkyChartedReason, Grade4SkyResponse, Grade4SkyStarTier } from './api'
 import { currentNightfallLearnerKey } from './nightfallStudyBlock'
 
 const SKY_SEEN_PREFIX = 'mathua_nightfall_sky_seen:'
@@ -14,26 +14,38 @@ export interface SkySeenSnapshot {
 
 let memorySkySeen: SkySeenSnapshot | null = null
 
-export function skyTierTitle(tier: Grade4SkyStarTier): string {
+export function skyTierTitle(tier: Grade4SkyStarTier, chartedReason?: Grade4SkyChartedReason): string {
   switch (tier) {
     case 'golden':
       return 'Golden star · Earned retention'
     case 'starlit':
       return 'Starlit · Solved on your own'
     case 'charted':
+      if (chartedReason === 'placed_missed') return 'Charted · Ready to learn'
+      if (chartedReason === 'placed_clear') return 'Charted · Seen in starting check'
+      if (chartedReason === 'practiced') return 'Charted · Practiced'
       return 'Charted · Placed or practiced'
     default:
       return 'Uncharted · Ahead'
   }
 }
 
-export function skyTierDetail(tier: Grade4SkyStarTier): string {
+export function skyTierDetail(tier: Grade4SkyStarTier, chartedReason?: Grade4SkyChartedReason): string {
   switch (tier) {
     case 'golden':
       return 'Earned on a later review. Earned stars stay lit forever, even if a skill comes back for a quick refresh.'
     case 'starlit':
       return 'You demonstrated this skill independently. A later review can turn it gold.'
     case 'charted':
+      if (chartedReason === 'placed_missed') {
+        return 'Checked in your starting check and queued for learning. Practice this lesson and solve fresh checks on your own to light this star.'
+      }
+      if (chartedReason === 'placed_clear') {
+        return 'Answered well in your starting check. Solve fresh checks on your own to light this star.'
+      }
+      if (chartedReason === 'practiced') {
+        return 'Practiced so far. Solve fresh checks on your own to light this star.'
+      }
       return 'Placed or practiced so far. Solve fresh checks on your own to light this star.'
     default:
       return 'Waiting ahead in your Grade 4 sky.'

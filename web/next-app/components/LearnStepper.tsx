@@ -44,8 +44,25 @@ import {
 import { Observatory } from './nightfall/Observatory'
 import StudyBlockEndingCard from './nightfall/StudyBlockEndingCard'
 import studyBlockStyles from './nightfall/StudyBlockEndingCard.module.css'
+import { ReadAloudButton } from './nightfall/LessonTools'
+import { Scratch } from './nightfall/Scratch'
 import { MathAnswerInput, type MathFocusHandle } from './math/MathInput'
 import { conceptDisplayLabel, concepts } from '../lib/conceptData'
+
+function lessonScratchItem(conceptId: string, kpIndex: number, question: string): string {
+  // Dual 32-bit FNV-1a hash keeps the key strictly ASCII, unique across the
+  // full prompt (avoiding shared-prefix collisions) and well under the
+  // server's 144-byte UTF-8 ceiling.
+  let h1 = 0x811c9dc5
+  let h2 = 0x050c5d1f
+  for (let i = 0; i < question.length; i++) {
+    const c = question.charCodeAt(i)
+    h1 = Math.imul(h1 ^ c, 0x01000193)
+    h2 = Math.imul(h2 ^ (c + i), 0x85ebca6b)
+  }
+  const hex = ((h1 >>> 0).toString(16).padStart(8, '0')) + ((h2 >>> 0).toString(16).padStart(8, '0'))
+  return `${conceptId.slice(0, 80)}|${kpIndex}|${hex}`
+}
 
 // Append-only learning feed: intro once, then each submit locks its card and
 // the next question opens below. Scrollback IS the performance history, 
@@ -61,7 +78,7 @@ interface QEntry {
   error?: string
   blockedPrerequisiteIds?: string[]
   servedAt: number
-  feedback: { correct: boolean; text: string; expected: string; diagnosis?: string; graderFeedback?: string; encouragement?: string; justConfirmed?: boolean; xp: number; xpAdjustment?: number; xpNote?: string; xpSource?: string } | null
+  feedback: { correct: boolean; text: string; expected: string; diagnosis?: string; graderFeedback?: string; encouragement?: string; justConfirmed?: boolean; consecutiveMiss?: number; xp: number; xpAdjustment?: number; xpNote?: string; xpSource?: string } | null
 }
 
 type Entry =
@@ -1082,6 +1099,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
             expected: res.expected_answer ?? '',
             diagnosis: res.diagnosis,
             graderFeedback: res.feedback,
+            consecutiveMiss: family ? sectionMissesRef.current : 0,
             xp: 0,
             xpAdjustment: res.xp_adjustment ?? 0,
             xpNote: res.xp_note,
@@ -1516,15 +1534,18 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
                   <div className="mt-3 rounded-xl border border-[#4a6494] bg-[#111f3b] p-4" data-testid="think-before-reveal">
                     <p className="text-xs font-semibold uppercase tracking-wider text-[#ffd479]">Think first</p>
                     <KatexContent className="mt-2 text-[16px] leading-[1.6] text-[#fff9ec] whitespace-pre-wrap">{ikp.think_prompt}</KatexContent>
-                    <button
-                      type="button"
-                      aria-expanded={explanationRevealed}
-                      aria-controls={revealId}
-                      onClick={() => setRevealedIntroKeys(prev => ({ ...prev, [e.key]: !prev[e.key] }))}
-                      className="mt-3 rounded-xl border border-[#ffd479] bg-[#1a2c4f] text-[#ffd479] hover:bg-[#ffd479]/15 px-4 py-2 text-sm font-semibold min-h-[44px]"
-                    >
-                      {explanationRevealed ? 'Hide explanation' : 'Show why →'}
-                    </button>
+                    <div className="mt-3 flex flex-wrap items-center gap-3">
+                      <button
+                        type="button"
+                        aria-expanded={explanationRevealed}
+                        aria-controls={revealId}
+                        onClick={() => setRevealedIntroKeys(prev => ({ ...prev, [e.key]: !prev[e.key] }))}
+                        className="rounded-xl border border-[#ffd479] bg-[#1a2c4f] text-[#ffd479] hover:bg-[#ffd479]/15 px-4 py-2 text-sm font-semibold min-h-[44px]"
+                      >
+                        {explanationRevealed ? 'Hide explanation' : 'Show why →'}
+                      </button>
+                      <ReadAloudButton text={ikp.think_prompt} />
+                    </div>
                   </div>
                 )}
                 {explanationRevealed && (
@@ -1548,6 +1569,11 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
                           </>
                         )}
                         <KatexContent className="mt-4 text-[16px] leading-[1.65] text-[#fff9ec] whitespace-pre-wrap">{ikp?.worked_example || 'Worked example unavailable, start practicing instead.'}</KatexContent>
+                        {ikp?.worked_example && (
+                          <div className="mt-3">
+                            <ReadAloudButton text={ikp.worked_example} />
+                          </div>
+                        )}
                       </>
                     ) : (
                       <>
@@ -1853,6 +1879,11 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
           return (
             <div key={qe.key} ref={qe.key === lastEntryKey ? questionCardRef : undefined} className={family ? `clear-of-tabs rounded-2xl border bg-mathua-surface p-4 sm:p-6 shadow-[0_10px_28px_rgba(6,12,28,0.28)] ${qe.feedback?.correct ? `border-[#34d399]/65${qe.feedback.justConfirmed ? ' nightfall-correct-shimmer' : ''}` : qe.feedback ? 'border-[#e4aa5a]/65' : 'border-[#324a76]'}` : `clear-of-tabs border bg-mathua-surface p-6 ${qe.feedback?.correct ? 'border-mathua-green-faint' : qe.feedback ? 'border-mathua-red-faint' : 'border-mathua-border'}`}>
               <KatexContent className={family ? 'text-[16.5px] leading-[1.6] text-[#fff9ec] whitespace-pre-wrap' : 'text-sm text-mathua-primary font-mono whitespace-pre-wrap'}>{promptStem}</KatexContent>
+              {family && !locked && !blocked && (
+                <div className="mt-2">
+                  <ReadAloudButton text={promptStem} />
+                </div>
+              )}
               {family && (
                 <>
                   <FractionPracticeVisual
@@ -1955,6 +1986,11 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
                 </form>
               )}
               {!locked && !blocked && showPracticeHint && <p className={family ? 'mt-2.5 text-[13.5px] leading-[1.5] text-[#c5d6f2]' : 'mt-2 font-mono text-[11px] text-mathua-muted'}>{practiceHint}</p>}
+              {family && !locked && !blocked && !isSlice2Interactive && (
+                <div className="mt-3">
+                  <Scratch scope="lesson" item={lessonScratchItem(conceptId, qe.kpIndex, qe.q.question)} />
+                </div>
+              )}
               {!locked && qe.error && <p role="alert" className={family ? 'mt-2 text-sm text-red-300 font-medium' : 'mt-2 font-mono text-xs text-red-400'}>{qe.error}</p>}
               {blocked && (
                 <div>
@@ -1992,7 +2028,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
                 <div className={family ? `mt-4 rounded-xl border p-4 ${qe.feedback.correct ? 'border-[#34d399]/50 bg-[#0f2b2a]/70' : 'border-[#e4aa5a]/55 bg-[#1b2742]'}` : 'mt-3'}>
                   <p className={family ? `text-[15px] font-semibold ${qe.feedback.correct ? 'text-[#6ee7b7]' : 'text-[#ffd791]'}` : `font-mono text-xs ${qe.feedback.correct ? 'text-green-400' : 'text-red-400'}`}>
                     {qe.feedback.correct
-                      ? `✓ ${qe.feedback.xp ? `+${qe.feedback.xp} XP` : 'Correct'}`
+                      ? (family ? '✓ Correct' : `✓ ${qe.feedback.xp ? `+${qe.feedback.xp} XP` : 'Correct'}`)
                       : family
                         ? 'Let’s look at this one.'
                         : '✗ Not quite.'}{' '}
@@ -2003,19 +2039,36 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
                       {qe.feedback.encouragement}
                     </p>
                   )}
-                  <XPAdjustmentNote
-                    adjustment={qe.feedback.xpAdjustment}
-                    note={qe.feedback.xpNote}
-                    source={qe.feedback.xpSource}
-                    className="mt-2"
-                  />
+                  {!family && (
+                    <XPAdjustmentNote
+                      adjustment={qe.feedback.xpAdjustment}
+                      note={qe.feedback.xpNote}
+                      source={qe.feedback.xpSource}
+                      className="mt-2"
+                    />
+                  )}
                   {family && !qe.feedback.correct && (() => {
                     const missCue = (qe.feedback.diagnosis ?? '').trim() || substantiveGraderFeedback(qe.feedback.graderFeedback)
-                    if (!missCue) return null
+                    const secondMiss = (qe.feedback.consecutiveMiss ?? 0) >= 2
+                    const firstSubgoal = kps[qe.kpIndex]?.subgoals?.[0]
                     return (
-                      <p data-diagnosis className="mt-2.5 text-[15px] leading-[1.55] font-medium text-[#ffe19c]">
-                        {missCue}
-                      </p>
+                      <>
+                        {missCue && (
+                          <p data-diagnosis className="mt-2.5 text-[15px] leading-[1.55] font-medium text-[#ffe19c]">
+                            {missCue}
+                          </p>
+                        )}
+                        {secondMiss && (
+                          <div data-testid="second-miss-scaffold" className="mt-2.5 rounded-lg border border-[#ffd479]/40 bg-[#12203a] p-3 text-[14.5px] leading-[1.55] text-[#eef4ff]">
+                            <p className="text-xs font-semibold uppercase tracking-wider text-[#ffd479]">Step-by-step check</p>
+                            <p className="mt-1">
+                              {firstSubgoal
+                                ? `Start with Step 1: ${firstSubgoal} Use Scratch work on the next problem to write each step before checking.`
+                                : 'Slow down and write one step at a time in Scratch work on the next problem before checking.'}
+                            </p>
+                          </div>
+                        )}
+                      </>
                     )
                   })()}
                   {family ? (
@@ -2054,11 +2107,19 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
                         {qe.feedback.correct ? 'Why' : 'How'}
                       </p>
                       <KatexContent className={family ? 'mt-1 text-[15px] leading-[1.6] text-[#e6eefc] whitespace-pre-wrap' : 'mt-1 text-xs font-mono text-mathua-secondary whitespace-pre-wrap'}>{qe.feedback.text}</KatexContent>
+                      {family && (
+                        <div className="mt-2">
+                          <ReadAloudButton text={[
+                            !qe.feedback.correct ? ((qe.feedback.diagnosis ?? '').trim() || substantiveGraderFeedback(qe.feedback.graderFeedback)) : '',
+                            qe.feedback.text,
+                          ].filter(Boolean).join(' ')} />
+                        </div>
+                      )}
                     </div>
                   )}
                 </div>
               )}
-              {family && (
+              {family && qe.key === lastEntryKey && (
                 <div className="mt-2 flex justify-end text-[#bbcae7]">
                   <ReportButton
                     key={`learn-${qe.key}`}

@@ -17,10 +17,59 @@ type scratchRequest struct {
 	Revision uint64  `json:"revision"`
 }
 
+const grade4LessonScratchKind = "grade4_lesson_scratch"
+
+type lessonScratchBook struct {
+	Items map[string]*quiz.LanternScratch `json:"items"`
+	Order []string                        `json:"order"`
+}
+
+func (s *Server) handleLessonScratch(w http.ResponseWriter, id string, req scratchRequest) {
+	s.grade4QuizMu.Lock()
+	defer s.grade4QuizMu.Unlock()
+	book := lessonScratchBook{Items: map[string]*quiz.LanternScratch{}}
+	if raw, _, found, err := s.repo.GetServerSession(grade4LessonScratchKind, id); err != nil {
+		writeError(w, "Could not open working space.", 500)
+		return
+	} else if found && raw != "" {
+		_ = json.Unmarshal([]byte(raw), &book)
+		if book.Items == nil {
+			book.Items = map[string]*quiz.LanternScratch{}
+		}
+	}
+	field := book.Items[req.Item]
+	updateScratch(w, req, &field, func() error {
+		book.Items[req.Item] = field
+		filtered := make([]string, 0, len(book.Order)+1)
+		for _, k := range book.Order {
+			if k != req.Item {
+				filtered = append(filtered, k)
+			}
+		}
+		filtered = append(filtered, req.Item)
+		if len(filtered) > 12 {
+			for _, old := range filtered[:len(filtered)-12] {
+				delete(book.Items, old)
+			}
+			filtered = filtered[len(filtered)-12:]
+		}
+		book.Order = filtered
+		data, err := json.Marshal(book)
+		if err != nil {
+			return err
+		}
+		return s.repo.UpsertServerSession(grade4LessonScratchKind, id, string(data), "")
+	})
+}
+
 // An omitted text field reads the active draft. An explicit empty string
 // clears it. Never store a draft against a client-provided profile or key.
 func (s *Server) handleLanternScratch(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "private, no-store")
+	if !s.grade4 {
+		writeError(w, "not found", http.StatusNotFound)
+		return
+	}
 	if r.Method != http.MethodPost {
 		writeError(w, "POST required", 405)
 		return
@@ -36,6 +85,8 @@ func (s *Server) handleLanternScratch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	switch req.Scope {
+	case "lesson":
+		s.handleLessonScratch(w, id, req)
 	case "practice":
 		s.lanternMu.Lock()
 		defer s.lanternMu.Unlock()
