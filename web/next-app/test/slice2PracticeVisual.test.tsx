@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import Slice2PracticeVisual, {
   isSlice2InteractiveSubmission,
@@ -125,14 +125,40 @@ describe('Slice2PracticeVisual', () => {
       />,
     )
     const wb = screen.getByTestId('slice2-protractor-workbench')
+    const slider = screen.getByLabelText('Rotate protractor')
+    const live = screen.getByTestId('slice2-protractor-live')
     expect(wb.textContent).not.toContain('25')
     expect(wb.textContent).not.toContain('110')
     expect(wb.textContent).not.toContain('85')
     expect(wb.innerHTML).not.toContain('25 degrees')
     expect(wb.innerHTML).not.toContain('110 degrees')
-    fireEvent.click(screen.getByRole('button', { name: '+15°' }))
-    fireEvent.click(screen.getByRole('button', { name: '+5°' }))
+    expect(live.textContent).toBe('')
+    // Initial slider aria-valuetext exposes both protractor scale marks without computing the difference.
+    expect(slider).toHaveAttribute('aria-valuetext', 'Protractor at 0°, first ray at 25° mark, second ray at 110° mark')
+    expect(slider.getAttribute('aria-valuetext')).not.toContain('85')
+    // Step buttons accumulate cleanly even when batched and announce via polite sr-only live region.
+    act(() => {
+      fireEvent.click(screen.getByRole('button', { name: '+15°' }))
+      fireEvent.click(screen.getByRole('button', { name: '+5°' }))
+    })
     expect(wb.textContent).not.toContain('rotated to:')
+    expect(slider).toHaveAttribute('aria-valuetext', 'Protractor at 20°, first ray at 5° mark, second ray at 90° mark')
+    expect(live.textContent).toBe('Protractor at 20°, first ray at 5° mark, second ray at 90° mark')
+    // Keyboard slider move aligns 0 deg with the first ray and clears duplicate live-region announcement.
+    fireEvent.change(slider, { target: { value: '25' } })
+    expect(slider).toHaveAttribute('aria-valuetext', 'Protractor at 25°, first ray at 0° mark (aligned), second ray at 85° mark')
+    expect(live.textContent).toBe('')
+    // Rotating past the first ray, onto the second ray and past both announces off-scale states accurately.
+    fireEvent.change(slider, { target: { value: '30' } })
+    expect(slider).toHaveAttribute('aria-valuetext', 'Protractor at 30°, first ray off scale, second ray at 80° mark')
+    fireEvent.change(slider, { target: { value: '110' } })
+    expect(slider).toHaveAttribute('aria-valuetext', 'Protractor at 110°, first ray off scale, second ray at 0° mark (aligned)')
+    fireEvent.change(slider, { target: { value: '120' } })
+    expect(slider).toHaveAttribute('aria-valuetext', 'Protractor at 120°, first ray off scale, second ray off scale')
+    // Reset 0 deg returns to initial scale marks and announces cleanly.
+    fireEvent.click(screen.getByRole('button', { name: 'Reset 0°' }))
+    expect(slider).toHaveAttribute('aria-valuetext', 'Protractor at 0°, first ray at 25° mark, second ray at 110° mark')
+    expect(live.textContent).toBe('Protractor at 0°, first ray at 25° mark, second ray at 110° mark')
     const { container: lockedInst } = render(
       <Slice2PracticeVisual
         conceptId="geo.basic.angle_measure"

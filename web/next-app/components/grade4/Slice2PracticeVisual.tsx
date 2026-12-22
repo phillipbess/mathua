@@ -903,6 +903,23 @@ function ProtractorSketchWorkbench({ target, value, onAnswerChange, locked, disa
   )
 }
 
+function protractorScaleMark(rayWorld: number, rot: number): number | null {
+  const rel = ((rayWorld - rot) % 360 + 360) % 360
+  return rel <= 180 ? rel : null
+}
+
+function formatRayScaleMark(label: string, mark: number | null): string {
+  if (mark === null) return `${label} off scale`
+  if (mark === 0) return `${label} at 0° mark (aligned)`
+  return `${label} at ${mark}° mark`
+}
+
+function describeProtractorScale(rot: number, rayA: number, rayB: number): string {
+  const markA = protractorScaleMark(rayA, rot)
+  const markB = protractorScaleMark(rayB, rot)
+  return `Protractor at ${rot}°, ${formatRayScaleMark('first ray', markA)}, ${formatRayScaleMark('second ray', markB)}`
+}
+
 function ProtractorWorkbench({ parsed, locked, disabled, fadeReference, instrumentOnly }: {
   parsed: ParsedAnglePrompt
   locked: boolean
@@ -911,6 +928,7 @@ function ProtractorWorkbench({ parsed, locked, disabled, fadeReference, instrume
   instrumentOnly?: boolean
 }) {
   const [rot, setRot] = useState(0)
+  const [announceLive, setAnnounceLive] = useState(false)
 
   if (parsed.mode !== 'protractor' && instrumentOnly) {
     return null
@@ -954,6 +972,7 @@ function ProtractorWorkbench({ parsed, locked, disabled, fadeReference, instrume
     const baseStart = polarPoint(cx, cy, protR, rot)
     const baseEnd = polarPoint(cx, cy, protR, rot + 180)
     const arcPath = `M ${baseStart.x} ${baseStart.y} A ${protR} ${protR} 0 0 0 ${baseEnd.x} ${baseEnd.y} Z`
+    const scaleReading = describeProtractorScale(rot, parsed.a, parsed.b)
 
     return (
       <div className="mt-3 rounded-lg border border-[#314870] bg-[#101b35] p-3" data-testid="slice2-protractor-workbench">
@@ -991,13 +1010,20 @@ function ProtractorWorkbench({ parsed, locked, disabled, fadeReference, instrume
             max={180}
             step={5}
             value={rot}
-            aria-valuetext="Protractor rotated"
+            aria-valuetext={scaleReading}
             disabled={disabled}
-            onChange={e => setRot(Number(e.target.value))}
+            onChange={e => {
+              setRot(Number(e.target.value))
+              setAnnounceLive(false)
+            }}
             aria-label="Rotate protractor"
             className="w-full accent-[#60a5fa]"
           />
         </div>
+
+        <p className="sr-only" role="status" aria-live="polite" aria-atomic="true" data-testid="slice2-protractor-live">
+          {announceLive ? scaleReading : ''}
+        </p>
 
         <div className="mt-2 flex flex-wrap justify-center gap-1.5">
           {[-15, -5, 5, 15].map(delta => (
@@ -1005,7 +1031,10 @@ function ProtractorWorkbench({ parsed, locked, disabled, fadeReference, instrume
               key={delta}
               type="button"
               disabled={disabled || rot + delta < 0 || rot + delta > 180}
-              onClick={() => setRot(r => Math.max(0, Math.min(180, r + delta)))}
+              onClick={() => {
+                setRot(r => Math.max(0, Math.min(180, r + delta)))
+                setAnnounceLive(true)
+              }}
               className="min-h-[44px] min-w-[48px] rounded border border-[#334155] bg-[#0d1428] px-2 font-mono text-[11px] text-[#cbd5e1] hover:border-[#60a5fa] disabled:opacity-40"
             >
               {delta > 0 ? `+${delta}°` : `${delta}°`}
@@ -1014,7 +1043,10 @@ function ProtractorWorkbench({ parsed, locked, disabled, fadeReference, instrume
           <button
             type="button"
             disabled={disabled || rot === 0}
-            onClick={() => setRot(0)}
+            onClick={() => {
+              setRot(0)
+              setAnnounceLive(true)
+            }}
             className="min-h-[44px] rounded border border-[#334155] bg-[#0d1428] px-2.5 font-mono text-[11px] text-[#94a3b8] disabled:opacity-40"
           >
             Reset 0°
