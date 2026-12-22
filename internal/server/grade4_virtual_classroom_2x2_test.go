@@ -332,7 +332,7 @@ func vc2x2PureSolve(conceptID, rawQuestion string) (string, bool) {
 			r, _ := strconv.Atoi(nums[1])
 			n, _ := strconv.Atoi(nums[len(nums)-1])
 			return strconv.Itoa(b + r*n), true
-		case (strings.Contains(stem, "1-by-1 square") || strings.Contains(stem, "Figure 1 is 1 by 1")) && len(nums) >= 1:
+		case (strings.Contains(stem, "1-by-1 square") || strings.Contains(stem, "figure 1 is 1 by 1")) && len(nums) >= 1:
 			n, _ := strconv.Atoi(nums[len(nums)-1])
 			return strconv.Itoa(n * n), true
 		case strings.Contains(stem, "tiles in every row") && len(nums) >= 2:

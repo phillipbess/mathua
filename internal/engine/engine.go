@@ -3520,6 +3520,7 @@ func (e *Engine) ApplyGoalResults(studentID string, session *diagnostic.Session)
 		attempted[att.ConceptID] = true
 	}
 	now := time.Now().UTC()
+	var directPassed map[string]bool
 	if e.grade4 {
 		type diagAgg struct {
 			hasMiss     bool
@@ -3528,6 +3529,7 @@ func (e *Engine) ApplyGoalResults(studentID string, session *diagnostic.Session)
 		}
 		order := make([]string, 0, len(attempts))
 		byConcept := make(map[string]*diagAgg, len(attempts))
+		directPassed = make(map[string]bool, len(attempts))
 		for _, att := range attempts {
 			agg, ok := byConcept[att.ConceptID]
 			if !ok {
@@ -3580,6 +3582,8 @@ func (e *Engine) ApplyGoalResults(studentID string, session *diagnostic.Session)
 				// concept in LEARNING or high weakness.
 				status = string(mastery.StatusPracticing)
 				weakness = 0.1
+				existing.IsProvisional = false
+				directPassed[cid] = true
 			default:
 				status = string(mastery.StatusLearning)
 				weakness = 0.3
@@ -3709,7 +3713,22 @@ func (e *Engine) ApplyGoalResults(studentID string, session *diagnostic.Session)
 	if e.diag != nil {
 		report := e.diag.Report(session)
 		if report != nil && len(report.ConditionallyCompleted) > 0 {
-			if err := e.ApplyDiagnosticReport(studentID, report); err != nil {
+			if e.grade4 && len(directPassed) > 0 {
+				filtered := make([]string, 0, len(report.ConditionallyCompleted))
+				for _, raw := range report.ConditionallyCompleted {
+					if directPassed[e.resolveConceptID(raw)] {
+						continue
+					}
+					filtered = append(filtered, raw)
+				}
+				if len(filtered) > 0 {
+					filteredReport := *report
+					filteredReport.ConditionallyCompleted = filtered
+					if err := e.ApplyDiagnosticReport(studentID, &filteredReport); err != nil {
+						return err
+					}
+				}
+			} else if err := e.ApplyDiagnosticReport(studentID, report); err != nil {
 				return err
 			}
 		}
@@ -4246,13 +4265,14 @@ func (e *Engine) propagateWeakness(studentID string) error {
 			src := progress[cid]
 			for _, prereq := range e.dag.PrereqsOf(cid) {
 				if e.grade4 {
-					// Once a prerequisite has been cleared by placement (all probes
-					// right, low weakness) or practiced cleanly after a stale
-					// downstream struggle, do not back-propagate 0.5 weakness onto it
-					// from a single downstream miss. Repeated struggle (2+ misses)
-					// still demotes provisional prerequisites via CheckProvisionalFallback.
+					// Once a prerequisite has been directly cleared by placement
+					// (non-provisional: all probes right, low weakness) or practiced
+					// cleanly after a stale downstream struggle, do not back-propagate
+					// 0.5 weakness onto it from a single downstream miss. Unprobed
+					// inferred provisional prerequisites (IsProvisional=true) remain
+					// eligible for backward weakness propagation so hidden gaps surface.
 					if pp := progress[prereq.ID]; pp != nil {
-						if pp.PlacementSeeded && pp.Attempts == 0 && pp.Status == string(mastery.StatusPracticing) && pp.WeaknessScore < 0.2 {
+						if pp.PlacementSeeded && !pp.IsProvisional && pp.Attempts == 0 && pp.Status == string(mastery.StatusPracticing) && pp.WeaknessScore < 0.2 {
 							continue
 						}
 						if pp.Attempts > 0 && pp.LastAttempted != nil &&

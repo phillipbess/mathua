@@ -1746,7 +1746,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
                     Nice work finishing {conceptTitle}{totalAnswered > 0 ? ` (${totalCorrect} of ${totalAnswered} right)` : ''}!
                   </p>
                   <p className="mt-1.5 text-sm text-[#dbe5ff]">
-                    This topic is now charted in your Night Sky. A quick fresh check on a future day will light its star.
+                    This topic is now charted in your Night Sky. Fresh answers you get right on your own help your star shine.
                   </p>
                   {e.note && <p role="status" className="mt-1.5 text-sm text-[#dbe5ff]">{e.note}</p>}
                   {familyHome}

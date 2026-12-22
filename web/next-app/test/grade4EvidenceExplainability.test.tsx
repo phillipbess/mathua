@@ -340,7 +340,7 @@ describe('Grade 4 Evidence Explainability (Step 1)', () => {
     expect(summary).not.toHaveTextContent(/observed across 2 questions/)
     expect(summary).not.toHaveTextContent(/latest miss note/)
     expect(screen.getByTestId('parent-stance')).toHaveTextContent(/3-minute home check/)
-    expect(screen.getByTestId('course-weekly-movement')).toHaveTextContent(/2 of 4 independent checks correct across 2 active topics · 3 practice/)
+    expect(screen.getByTestId('course-weekly-movement')).toHaveTextContent(/2 active topics · 2 of 4 independent checks correct · 3 practice items/)
     expect(screen.getByTestId('course-weekly-movement')).toHaveTextContent(/Confirmed retained this week: Equivalent fractions/)
     expect(summary).toHaveTextContent(/Ask at home · Compare fractions/)
     expect(summary).toHaveTextContent(/rewriting 4\/10 in hundredths/i)
@@ -359,6 +359,7 @@ describe('Grade 4 Evidence Explainability (Step 1)', () => {
     expect(html).toContain('By math strand')
     expect(html).toContain('Parent stance · 3-minute home check')
     expect(html).toContain('Course activity · Last 7 days')
+    expect(html).toContain('2 active topics · 2 of 4 independent checks correct · 3 practice items')
     expect(html).toContain('Recent missed examples across Grade 4 topics')
     expect(html).toContain('Compare 4/10 and 45/100')
     expect(html).toContain('coaching note for 1 missed question (one question cannot confirm a pattern)')
@@ -884,6 +885,34 @@ describe('Grade 4 Evidence Explainability (Step 1)', () => {
     expect(html).toContain('Calculation · Early check · 1 correct so far')
     expect(html).not.toContain('Calculation · Demonstrated')
     unmount()
+
+    // Teacher EXP-04 case: 2 active topics where 1 has an independent check and 1 has practice only
+    // must keep active topics separate from independent check count with singular grammar on screen and HTML.
+    const singularWeeklyPayload = {
+      ...singleLanternPayload,
+      course_weekly: {
+        window_start: '2026-12-13T00:00:00Z',
+        as_of: '2026-12-20T00:00:00Z',
+        independent: 1,
+        correct: 1,
+        practice_items: 1,
+        active_topics: 2,
+      },
+    }
+    createObjectURL.mockClear()
+    vi.mocked(authedFetch).mockResolvedValueOnce(Response.json(singularWeeklyPayload))
+    const { unmount: unmountSingular } = render(<LessonEvidence student="exp04-singular" parentToken="owner-tok" />)
+    fireEvent.click(screen.getByRole('button', { name: 'Open learning report' }))
+    await screen.findByRole('region', { name: 'Learning summary' })
+    expect(screen.getByTestId('course-weekly-movement')).toHaveTextContent(
+      /2 active topics · 1 of 1 independent check correct · 1 practice item/,
+    )
+    vi.mocked(authedFetch).mockResolvedValueOnce(Response.json(singularWeeklyPayload))
+    fireEvent.click(screen.getByRole('button', { name: 'Download report' }))
+    await waitFor(() => expect(createObjectURL).toHaveBeenCalledTimes(1))
+    const singularHtml = await readBlob(createObjectURL.mock.calls[0][0] as Blob)
+    expect(singularHtml).toContain('2 active topics · 1 of 1 independent check correct · 1 practice item')
+    unmountSingular()
 
     // Multi-attempt Lantern calculation (attempts >= 2) preserves Calculation · Demonstrated.
     const multiLanternPayload = {

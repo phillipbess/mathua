@@ -788,7 +788,7 @@ export default function LessonEvidence({ student, parentToken }: { student: stri
                           : score)
                       }
                       if (courseWeekly.independent > 0) {
-                        bits.push(`${courseWeekly.correct} of ${courseWeekly.independent} independent checks correct across ${courseWeekly.active_topics} active ${courseWeekly.active_topics === 1 ? 'topic' : 'topics'}${courseWeekly.practice_items > 0 ? ` · ${courseWeekly.practice_items} practice` : ''}`)
+                        bits.push(`${courseWeekly.active_topics} active ${courseWeekly.active_topics === 1 ? 'topic' : 'topics'} · ${courseWeekly.correct} of ${courseWeekly.independent} independent ${courseWeekly.independent === 1 ? 'check' : 'checks'} correct${courseWeekly.practice_items > 0 ? ` · ${courseWeekly.practice_items} practice ${courseWeekly.practice_items === 1 ? 'item' : 'items'}` : ''}`)
                       } else if (courseWeekly.practice_items > 0) {
                         bits.push(`${courseWeekly.practice_items} practice ${courseWeekly.practice_items === 1 ? 'item' : 'items'} across ${courseWeekly.active_topics} ${courseWeekly.active_topics === 1 ? 'topic' : 'topics'} · no independent checks in this period yet`)
                       } else if (bits.length > 0) {

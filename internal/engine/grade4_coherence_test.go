@@ -4306,6 +4306,7 @@ func TestGrade4ExperienceSprintProgressionAndReviewCap(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = store.Close() })
+	diagEng := diagnostic.NewEngine(dag, reg)
 	eng := engine.New(store, dag, reg, nil, nil)
 
 	st, err := eng.CreateStudent("Experience Sprint Learner")
@@ -4314,16 +4315,40 @@ func TestGrade4ExperienceSprintProgressionAndReviewCap(t *testing.T) {
 	}
 
 	// 1. Answering 2/2 placement questions right on arith.place.hundreds (even
-	// slowly, Fast=false) clears it provisionally at PRACTICING / weakness 0.1,
-	// and a downstream miss on arith.sub.zeros must NOT back-propagate 0.5 weakness
-	// onto it or schedule it back as lesson #2.
-	diagSess := &diagnostic.Session{
-		Attempts: []diagnostic.Attempt{
-			{ConceptID: "arith.place.hundreds", Correct: true, Fast: false},
-			{ConceptID: "arith.place.hundreds", Correct: true, Fast: false},
-			{ConceptID: "arith.sub.zeros", Correct: false, Fast: false},
-			{ConceptID: "arith.sub.zeros", Correct: false, Fast: false},
-		},
+	// slowly past 2x the fast threshold through a real diagnostic session whose
+	// report places the concept in ConditionallyCompleted) clears it as
+	// non-provisional PRACTICING / weakness 0.1 so a downstream miss on
+	// arith.sub.zeros must NOT back-propagate 0.5 weakness onto it or schedule
+	// it back as lesson #2.
+	diagSess := diagEng.StartWithPathFocus(
+		[]*concepts.Concept{dag.Concept("arith.place.hundreds"), dag.Concept("arith.sub.zeros")},
+		[]string{"arith.sub.zeros"},
+	)
+	for step := 0; step < 6; step++ {
+		_, cid, err := diagEng.NextQuestion(diagSess)
+		if err != nil {
+			t.Fatalf("NextQuestion step %d: %v", step, err)
+		}
+		if cid == "" {
+			break
+		}
+		if cid == "arith.place.hundreds" {
+			diagEng.RecordAnswerTimed(diagSess, cid, true, 17.0, 8.0)
+		} else {
+			diagEng.RecordAnswerTimed(diagSess, cid, false, 12.0, 8.0)
+		}
+	}
+	preReport := diagEng.Report(diagSess)
+	foundConditional := false
+	placeConcept := dag.Concept("arith.place.hundreds")
+	for _, raw := range preReport.ConditionallyCompleted {
+		if raw == "arith.place.hundreds" || (placeConcept != nil && raw == placeConcept.Label) {
+			foundConditional = true
+			break
+		}
+	}
+	if !foundConditional {
+		t.Fatalf("expected slow 2/2 placement on arith.place.hundreds to enter ConditionallyCompleted (belief=%.4f), got %v", diagSess.Belief("arith.place.hundreds"), preReport.ConditionallyCompleted)
 	}
 	if err := eng.ApplyGoalResults(st.ID, diagSess); err != nil {
 		t.Fatalf("ApplyGoalResults: %v", err)
@@ -4336,8 +4361,34 @@ func TestGrade4ExperienceSprintProgressionAndReviewCap(t *testing.T) {
 		t.Fatal(err)
 	}
 	ph := progBefore["arith.place.hundreds"]
-	if ph == nil || ph.Status != "PRACTICING" || ph.WeaknessScore >= 0.2 {
-		t.Fatalf("arith.place.hundreds after 2/2 careful placement = %+v, want PRACTICING with weakness < 0.2", ph)
+	if ph == nil || ph.Status != "PRACTICING" || ph.WeaknessScore >= 0.2 || ph.IsProvisional {
+		t.Fatalf("arith.place.hundreds after 2/2 careful placement = %+v, want non-provisional PRACTICING with weakness < 0.2", ph)
+	}
+	// Also seed an unprobed inferred provisional prerequisite (IsProvisional=true,
+	// like arith.add.carry on a developing learner who was never probed on it)
+	// with a struggling downstream dependent (arith.add.triple) to verify that
+	// inferred provisional prerequisites STILL receive backward weakness propagation.
+	nowSeed := time.Now().UTC()
+	if err := store.UpsertProgress(&storage.ConceptProgress{
+		StudentID:       st.ID,
+		ConceptID:       "arith.add.carry",
+		Status:          "PRACTICING",
+		PlacementSeeded: true,
+		IsProvisional:   true,
+		WeaknessScore:   0.1,
+		LastAttempted:   &nowSeed,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.UpsertProgress(&storage.ConceptProgress{
+		StudentID:     st.ID,
+		ConceptID:     "arith.add.triple",
+		Status:        "LEARNING",
+		Attempts:      2,
+		WeaknessScore: 0.8,
+		LastAttempted: &nowSeed,
+	}); err != nil {
+		t.Fatal(err)
 	}
 	eng.PropagateWeakness(st.ID)
 	progAfter, err := eng.GetProgress(st.ID)
@@ -4345,7 +4396,10 @@ func TestGrade4ExperienceSprintProgressionAndReviewCap(t *testing.T) {
 		t.Fatal(err)
 	}
 	if ph2 := progAfter["arith.place.hundreds"]; ph2 == nil || ph2.WeaknessScore >= 0.2 {
-		t.Fatalf("PropagateWeakness overwrote placement-passed arith.place.hundreds: %+v", ph2)
+		t.Fatalf("PropagateWeakness overwrote directly placement-passed arith.place.hundreds: %+v", ph2)
+	}
+	if ac := progAfter["arith.add.carry"]; ac == nil || ac.WeaknessScore < 0.35 {
+		t.Fatalf("PropagateWeakness failed to surface unprobed inferred provisional arith.add.carry: %+v", ac)
 	}
 
 	// 2. Post-break daily review cap: with 10 due reviews and eligible new work,
