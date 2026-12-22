@@ -4516,3 +4516,134 @@ func TestGrade4ExperienceSprintProgressionAndReviewCap(t *testing.T) {
 		t.Fatalf("NextReviewQuestion repeated already-correct prompt %q", q1.Question)
 	}
 }
+
+// TestGrade4CooldownRemedialSkipsDirectPlacementClearedPrereq verifies LIVE-01:
+// after repeated misses and cooldown on arith.sub.zeros, directly placement-passed
+// non-provisional prerequisites (arith.place.hundreds) are neither enqueued for
+// remediation nor recommended ahead of genuine placement uncertainty (frac.ops.compare),
+// while inferred provisional prerequisites (arith.sub.borrow) still remediate.
+func TestGrade4CooldownRemedialSkipsDirectPlacementClearedPrereq(t *testing.T) {
+	t.Setenv("MATHUA_GRADE4", "1")
+	dag, err := concepts.LoadDir(filepath.Join("..", "..", "data", "concepts"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	reg := generator.NewRegistry()
+	all.Register(reg)
+	sols, err := solutions.Load(filepath.Join("..", "..", "data", "lessons", "solutions"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	reg.SetSolutions(sols)
+	store, err := storage.NewSQLiteStore(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = store.Close() })
+	eng := engine.New(store, dag, reg, nil, nil)
+	st, err := eng.CreateStudent("LIVE-01 Recovery Routing")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	diagEng := diagnostic.NewEngine(dag, reg)
+	diagSess := diagEng.StartWithPathFocus(
+		[]*concepts.Concept{dag.Concept("arith.place.hundreds"), dag.Concept("arith.sub.zeros"), dag.Concept("frac.ops.compare")},
+		[]string{"arith.sub.zeros"},
+	)
+	fracSeen := 0
+	for step := 0; step < 8; step++ {
+		_, cid, err := diagEng.NextQuestion(diagSess)
+		if err != nil || cid == "" {
+			if err != nil {
+				t.Fatalf("NextQuestion step %d: %v", step, err)
+			}
+			break
+		}
+		switch cid {
+		case "arith.place.hundreds":
+			diagEng.RecordAnswerTimed(diagSess, cid, true, 17.0, 8.0)
+		case "frac.ops.compare":
+			diagEng.RecordAnswerTimed(diagSess, cid, fracSeen == 0, 9.0, 8.0)
+			fracSeen++
+		default:
+			diagEng.RecordAnswerTimed(diagSess, cid, false, 12.0, 8.0)
+		}
+	}
+	if err := eng.ApplyGoalResults(st.ID, diagSess); err != nil {
+		t.Fatalf("ApplyGoalResults: %v", err)
+	}
+	if err := store.SetDiagnosticCompleted(st.ID); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC()
+	allProg, err := eng.GetProgress(st.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ph := allProg["arith.place.hundreds"]
+	if ph == nil || !ph.PlacementSeeded || ph.IsProvisional || ph.Status != "PRACTICING" || ph.WeaknessScore >= 0.2 {
+		t.Fatalf("expected directly placement-passed non-provisional arith.place.hundreds, got %+v", ph)
+	}
+	// Mark other placement-seeded prerequisite closure rows as cleared so only
+	// arith.sub.zeros (cooled down), arith.sub.borrow (inferred provisional)
+	// and frac.ops.compare (1/2 uncertain) compete.
+	for cid, p := range allProg {
+		if cid == "arith.sub.zeros" || cid == "arith.sub.borrow" || cid == "frac.ops.compare" || cid == "arith.place.hundreds" || p == nil || p.Status != "UNSEEN" {
+			continue
+		}
+		p.Status, p.WeaknessScore, p.LastAttempted = "PRACTICING", 0.1, &now
+		if err := store.UpsertProgress(p); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := store.UpsertProgress(&storage.ConceptProgress{
+		StudentID: st.ID, ConceptID: "arith.sub.borrow", Status: "PRACTICING",
+		PlacementSeeded: true, IsProvisional: true, WeaknessScore: 0.1, LastAttempted: &now,
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	// Four consecutive misses on arith.sub.zeros trigger halt, remedial enqueue and daily cooldown.
+	for i := 0; i < 4; i++ {
+		eng.SetStudyAnchor(st.ID, "arith.sub.zeros", fmt.Sprintf("%d", 275-i))
+		res, err := eng.SubmitStudyAnswerWithSubmission(st.ID, "arith.sub.zeros", "999999", 6.0, fmt.Sprintf("400 - %d = ?", 125+i), fmt.Sprintf("live01-sub-%d", i+1))
+		if err != nil || res.Correct {
+			t.Fatalf("miss %d unexpected: res=%+v err=%v", i+1, res, err)
+		}
+	}
+	if err := eng.ProcessStudyEffects(st.ID, 50); err != nil {
+		t.Fatalf("ProcessStudyEffects: %v", err)
+	}
+	rem, err := store.GetRemedialQueue(st.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	hasBorrow := false
+	for _, cid := range rem {
+		if cid == "arith.place.hundreds" {
+			t.Fatalf("directly placement-passed arith.place.hundreds must not be enqueued: %v", rem)
+		}
+		hasBorrow = hasBorrow || cid == "arith.sub.borrow"
+	}
+	if !hasBorrow {
+		t.Fatalf("expected inferred provisional arith.sub.borrow in remedial queue, got %v", rem)
+	}
+	for i, q := range []struct{ prompt, ans string }{{"52 - 17 = ?", "35"}, {"64 - 28 = ?", "36"}} {
+		eng.SetStudyAnchor(st.ID, "arith.sub.borrow", q.ans)
+		if res, err := eng.SubmitStudyAnswerWithSubmission(st.ID, "arith.sub.borrow", q.ans, 6.0, q.prompt, fmt.Sprintf("live01-borrow-%d", i+1)); err != nil || !res.Correct {
+			t.Fatalf("borrow recovery %d unexpected: res=%+v err=%v", i+1, res, err)
+		}
+	}
+	if err := eng.ProcessStudyEffects(st.ID, 50); err != nil {
+		t.Fatalf("ProcessStudyEffects after borrow recovery: %v", err)
+	}
+	// Even with a pre-existing remedial_queue row, RecommendNext must skip arith.place.hundreds.
+	if err := store.EnqueueRemedial(st.ID, "arith.place.hundreds"); err != nil {
+		t.Fatal(err)
+	}
+	rec, err := eng.RecommendNext(st.ID, nil)
+	if err != nil || rec.Primary == nil || rec.Primary.ConceptID != "frac.ops.compare" {
+		t.Fatalf("expected RecommendNext to pick frac.ops.compare after cooldown recovery, got rec=%+v err=%v", rec.Primary, err)
+	}
+}

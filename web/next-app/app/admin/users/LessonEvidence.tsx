@@ -472,13 +472,17 @@ export default function LessonEvidence({ student, parentToken }: { student: stri
   const courseEarly = topics.filter(t => t.status === 'early_check')
   const courseGaps = topics.filter(t => t.status === 'needs_check' || t.status === 'mixed')
   const coursePlacementMisses = topics.filter(
-    t => t.status === 'placement' && typeof t.placement_correct === 'number' && t.placement > 0 && t.placement_correct < t.placement,
+    t => t.status === 'placement' && typeof t.placement_correct === 'number' && Number.isFinite(t.placement_correct) && t.placement > 0 && t.placement_correct < t.placement,
   )
-  const courseUncertain = topics.filter(
-    t => t.status === 'limited'
-      || t.status === 'practiced'
-      || (t.status === 'placement' && !(typeof t.placement_correct === 'number' && t.placement > 0 && t.placement_correct < t.placement)),
+  const coursePracticed = topics.filter(t => t.status === 'practiced')
+  const courseLimited = topics.filter(t => t.status === 'limited')
+  const coursePlacementPassed = topics.filter(
+    t => t.status === 'placement' && typeof t.placement_correct === 'number' && Number.isFinite(t.placement_correct) && t.placement > 0 && t.placement_correct >= t.placement,
   )
+  const coursePlacementOther = topics.filter(
+    t => t.status === 'placement' && !(typeof t.placement_correct === 'number' && Number.isFinite(t.placement_correct) && t.placement > 0),
+  )
+  const courseUncertain = [...coursePracticed, ...courseLimited, ...coursePlacementPassed, ...coursePlacementOther]
   const lanternHasStrength = Boolean(
     items?.some(item => item.status === 'demonstrated' && item.attempts > 0)
     || (weekly?.retention.latest?.correct && !weekly.retention.latest.assisted),
@@ -693,11 +697,24 @@ export default function LessonEvidence({ student, parentToken }: { student: stri
                     {coursePlacementMisses.length > 0 && (
                       <p data-report-text="">Starting check items to revisit: {formatTopicSummary(coursePlacementMisses)}.</p>
                     )}
+                    {coursePracticed.length > 0 && (
+                      <p data-report-text="" data-testid="course-practiced-pending">Practiced, awaiting an independent check: {formatTopicSummary(coursePracticed)}.</p>
+                    )}
                     {courseEarly.length > 0 && (
                       <p data-report-text="">Early checks (1 correct so far — not yet demonstrated): {formatTopicSummary(courseEarly)}.</p>
                     )}
-                    {courseUncertain.length > 0 && (
-                      <p data-report-text="">Still uncertain or practiced only: {formatTopicWithStatus(courseUncertain)}.</p>
+                    {courseLimited.length > 0 && (
+                      <p data-report-text="">Limited independent evidence: {formatTopicSummary(courseLimited)}.</p>
+                    )}
+                    {coursePlacementPassed.length > 0 && (
+                      <p data-report-text="" data-testid="course-placement-passed">
+                        Cleared on starting check (provisional, not yet checked independently): {coursePlacementPassed.map(t => `${t.title} (${t.placement_correct}/${t.placement})`).join(', ')}.
+                      </p>
+                    )}
+                    {coursePlacementOther.length > 0 && (
+                      <p data-report-text="" data-testid="course-placement-other">
+                        Starting check only (provisional, not yet checked independently): {formatTopicSummary(coursePlacementOther)}.
+                      </p>
                     )}
                     {lanternHasGap ? (
                       <>

@@ -534,8 +534,9 @@ describe('local learning report', () => {
     await open(payload)
     const summaryRegion = screen.getByRole('region', { name: 'Learning summary' })
     expect(summaryRegion).toHaveTextContent('Starting check items to revisit: Subtracting across zeros (missed 2 of 2 on starting check), Comparing fractions (1 of 2 right on starting check).')
-    expect(summaryRegion).toHaveTextContent('Subtraction with regrouping — practiced · needs an independent check (missed 1 of 1 on starting check; 2 of 3 right in practice)')
-    expect(summaryRegion).toHaveTextContent('Place value to hundreds — starting check only (provisional) (got 2 of 2 right on starting check)')
+    expect(screen.getByTestId('course-practiced-pending')).toHaveTextContent('Practiced, awaiting an independent check: Subtraction with regrouping (missed 1 of 1 on starting check; 2 of 3 right in practice).')
+    expect(screen.getByTestId('course-placement-passed')).toHaveTextContent('Cleared on starting check (provisional, not yet checked independently): Place value to hundreds (2/2).')
+    expect(screen.getByTestId('course-practiced-pending')).not.toHaveTextContent('Place value to hundreds')
     expect(summaryRegion).toHaveTextContent('16 of 20 starting-check questions right across 12 topics · 3 practice items across 1 topic')
     expect(summaryRegion).not.toHaveTextContent('(The Lantern Observatory)')
     expect(screen.getByLabelText('Pause until')).toBeInTheDocument()
@@ -546,8 +547,92 @@ describe('local learning report', () => {
     await waitFor(() => expect(click).toHaveBeenCalledTimes(1))
     const html = await readBlob(createObjectURL.mock.calls[0][0])
     expect(html).toContain('Starting check items to revisit: Subtracting across zeros (missed 2 of 2 on starting check), Comparing fractions (1 of 2 right on starting check).')
+    expect(html).toContain('Practiced, awaiting an independent check: Subtraction with regrouping (missed 1 of 1 on starting check; 2 of 3 right in practice).')
+    expect(html).toContain('Cleared on starting check (provisional, not yet checked independently): Place value to hundreds (2/2).')
     expect(html).toContain('Place value to hundreds · Starting check only (provisional) (got 2 of 2 right on starting check)')
     expect(html).toContain('Two-digit multiplication · Starting check only (got 2 of 2 right on starting check)')
     expect(html).not.toContain('(The Lantern Observatory)')
+  })
+
+  it('keeps legacy or zero-count placement topics neutral and omits practiced line when none practiced', async () => {
+    const { click, createObjectURL } = mockSave()
+    const payload = {
+      ...owner,
+      dimensions: [
+        { dimension: 'component' as const, status: 'unknown' as const, attempts: 0, helped: 0, corrections: 0 },
+        { dimension: 'calculation' as const, status: 'unknown' as const, attempts: 0, helped: 0, corrections: 0 },
+        { dimension: 'reasoning' as const, status: 'unknown' as const, attempts: 0, helped: 0, corrections: 0 },
+        { dimension: 'application' as const, status: 'unknown' as const, attempts: 0, helped: 0, corrections: 0 },
+      ],
+      weekly: {
+        ...recent,
+        independent: 0,
+        correct: 0,
+        helped: 0,
+        corrections: 0,
+        example: undefined,
+        retention: { checks: 0, in_window: 0, state: 'waiting' as const, summary: 'No delayed check yet.' },
+        next: 'Start “Rounding to hundreds”.',
+      },
+      topics: [
+        {
+          concept_id: 'arith.round.hundreds',
+          title: 'Rounding to hundreds',
+          strand: 'Number and place value',
+          status: 'placement' as const,
+          independent: 0,
+          correct: 0,
+          practice: 0,
+          placement: 2,
+          date: '2026-12-21',
+        },
+        {
+          concept_id: 'arith.round.thousands',
+          title: 'Rounding to thousands',
+          strand: 'Number and place value',
+          status: 'placement' as const,
+          independent: 0,
+          correct: 0,
+          practice: 0,
+          placement: 0,
+          placement_correct: 0,
+          date: '2026-12-21',
+        },
+        {
+          concept_id: 'arith.place.hundreds',
+          title: 'Place value to hundreds',
+          strand: 'Number and place value',
+          status: 'placement' as const,
+          independent: 0,
+          correct: 0,
+          practice: 0,
+          placement: 0,
+          date: '2026-12-21',
+        },
+      ],
+    }
+
+    await open(payload)
+    expect(screen.queryByTestId('course-practiced-pending')).toBeNull()
+    expect(screen.queryByTestId('course-placement-passed')).toBeNull()
+    const other = screen.getByTestId('course-placement-other')
+    expect(other).toHaveTextContent(
+      'Starting check only (provisional, not yet checked independently): Rounding to hundreds (2 starting-check questions), Rounding to thousands, Place value to hundreds.',
+    )
+    expect(other).not.toHaveTextContent('0/0')
+    expect(other).not.toHaveTextContent('0 checked')
+    expect(other).not.toHaveTextContent('Cleared on starting check')
+
+    fetchReport.mockResolvedValueOnce(Response.json(payload))
+    fireEvent.click(screen.getByRole('button', { name: 'Download report' }))
+    await waitFor(() => expect(click).toHaveBeenCalledTimes(1))
+    const html = await readBlob(createObjectURL.mock.calls[0][0])
+    expect(html).toContain(
+      'Starting check only (provisional, not yet checked independently): Rounding to hundreds (2 starting-check questions), Rounding to thousands, Place value to hundreds.',
+    )
+    expect(html).not.toContain('Practiced, awaiting an independent check:')
+    expect(html).not.toContain('Cleared on starting check')
+    expect(html).not.toContain('(0/0)')
+    expect(html).not.toContain('(0 checked)')
   })
 })

@@ -3124,6 +3124,11 @@ func (e *Engine) EnqueueRemedial(studentID string, conceptIDs ...string) {
 	_ = e.repo.EnqueueRemedial(studentID, valid...)
 }
 
+func isGrade4DirectPlacementCleared(p *storage.ConceptProgress) bool {
+	return p != nil && p.PlacementSeeded && !p.IsProvisional && p.Attempts == 0 &&
+		p.Status == string(mastery.StatusPracticing) && p.WeaknessScore < 0.2
+}
+
 func (e *Engine) filterGrade4RemedialTargets(studentID string, targets []string) []string {
 	if !e.grade4 || len(targets) == 0 {
 		return targets
@@ -3132,9 +3137,17 @@ func (e *Engine) filterGrade4RemedialTargets(studentID string, targets []string)
 	out := make([]string, 0, len(targets))
 	for _, tid := range targets {
 		p, err := e.repo.GetProgress(studentID, tid)
-		if err == nil && p != nil && p.Status == string(mastery.StatusMastered) && p.WeaknessScore < 0.35 &&
-			p.LastAttempted != nil && now.Sub(*p.LastAttempted) < 14*24*time.Hour {
-			continue
+		if err == nil && p != nil {
+			if p.Status == string(mastery.StatusMastered) && p.WeaknessScore < 0.35 &&
+				p.LastAttempted != nil && now.Sub(*p.LastAttempted) < 14*24*time.Hour {
+				continue
+			}
+			// Directly placement-passed non-provisional prerequisites stay out of
+			// automatic remedial enqueue so a cooldown does not bounce the learner
+			// back to a cleared foundation ahead of genuine frontier uncertainty.
+			if isGrade4DirectPlacementCleared(p) {
+				continue
+			}
 		}
 		out = append(out, tid)
 	}
@@ -3180,6 +3193,9 @@ func (e *Engine) resolveRemedialPrerequisites(studentID string, conceptID string
 
 	for _, p := range prereqs {
 		prog := progressMap[p.ID]
+		if e.grade4 && isGrade4DirectPlacementCleared(prog) {
+			continue
+		}
 		var rank int
 		var streak int
 		if prog == nil || prog.Status == string(mastery.StatusUnseen) || prog.Status == "" {
@@ -4272,7 +4288,7 @@ func (e *Engine) propagateWeakness(studentID string) error {
 					// inferred provisional prerequisites (IsProvisional=true) remain
 					// eligible for backward weakness propagation so hidden gaps surface.
 					if pp := progress[prereq.ID]; pp != nil {
-						if pp.PlacementSeeded && !pp.IsProvisional && pp.Attempts == 0 && pp.Status == string(mastery.StatusPracticing) && pp.WeaknessScore < 0.2 {
+						if isGrade4DirectPlacementCleared(pp) {
 							continue
 						}
 						if pp.Attempts > 0 && pp.LastAttempted != nil &&

@@ -478,6 +478,9 @@ func (e *Engine) recommendNext(studentID string, exclude []string, dueCount func
 				if dailyCooldown[cid] || persistentStall[cid] {
 					continue
 				}
+				if isGrade4DirectPlacementCleared(progress[cid]) {
+					continue
+				}
 				filtered = append(filtered, cid)
 			}
 			remQueue = filtered
