@@ -1645,7 +1645,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
             const ikp = kps[e.kpIndex]
             const hasThink = Boolean(family && ikp?.think_prompt)
             const isKpOpen = hasThink ? Boolean(revealedKpDivs[e.key]) : !closedKpDivs[e.key]
-            const showKpDiagram = Boolean(family && diagram && !ikp?.visual && (e.kpIndex === 0 || /look at the diagram/i.test(ikp?.worked_example || '')))
+            const showKpDiagram = Boolean(family && diagram && !ikp?.visual && (e.kpIndex === 0 || /\bthe diagram\b/i.test(ikp?.worked_example || '')))
             return (
               <div key={e.key} className={family ? 'border-t border-[#3b578a] pt-5 space-y-3' : 'border-t-2 border-mathua-blue pt-4 space-y-3'}>
                 {hasThink && ikp?.think_prompt && (

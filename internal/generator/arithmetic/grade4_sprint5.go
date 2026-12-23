@@ -528,7 +528,7 @@ func g4MultiStepLetterEquationKP4(kp int) generator.Problem {
 			a = 3 + rand.Intn(7) // 3..9
 			b = 4 + rand.Intn(9) // 4..12
 			c = 2 + rand.Intn(7) // 2..8
-			if a == b || b == c || a == c || (a == 4 && b == 12 && c == 9) || c >= a*b-2 {
+			if a == b || b == c || a == c || (a == 4 && b == 12 && c == 9) || (a == 9 && b == 12 && c == 4) || c >= a*b-2 {
 				continue
 			}
 			v1, v2, v3, v4 := a*b-c, a*b+c, (a+c)*b, (a+b)*c
@@ -587,7 +587,7 @@ func g4MultiStepLetterEquationKP4(kp int) generator.Problem {
 			continue
 		}
 		d = b*c + 5 + rand.Intn(18)
-		if d == b || d == c {
+		if d == b || d == c || (d == 35 && b == 4 && c == 6) {
 			continue
 		}
 		v1, v2, v3, v4 := d-b*c, d+b*c, (d-b)*c, (d-c)*b

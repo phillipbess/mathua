@@ -2203,10 +2203,15 @@ func vc2x2PureSolve(conceptID, rawQuestion string) (string, bool) {
 	}
 	if conceptID == "arith.div.partial_quotients" {
 		nums := vcNativeDigitsRe.FindAllString(low, -1)
-		if strings.Contains(low, "left to divide") && len(nums) >= 4 {
+		if strings.Contains(low, "left to divide") && len(nums) >= 3 {
 			dividend, _ := strconv.Atoi(nums[0])
-			chunk, _ := strconv.Atoi(nums[3])
-			return strconv.Itoa(dividend - chunk), true
+			if len(nums) >= 4 {
+				chunk, _ := strconv.Atoi(nums[3])
+				return strconv.Itoa(dividend - chunk), true
+			}
+			groups, _ := strconv.Atoi(nums[1])
+			per, _ := strconv.Atoi(nums[2])
+			return strconv.Itoa(dividend - groups*per), true
 		}
 		if len(nums) >= 2 {
 			dividend, _ := strconv.Atoi(nums[0])

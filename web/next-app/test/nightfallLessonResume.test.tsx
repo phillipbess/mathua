@@ -760,7 +760,7 @@ describe('Nightfall LearnStepper resume and UX', () => {
           label: 'Subtract by trading 1 whole',
           subgoals: [],
           think_prompt: 'Before trading on 5 2/8 - 1 5/8, how many eighths do you get?',
-          worked_example: 'Look at the diagram for 4 1/5 - 1 3/5: trade 1 whole for 5/5.',
+          worked_example: 'The diagram shows the same split on 4 1/5 - 1 3/5: trade 1 whole for 5/5.',
           assets: [],
         },
       ],
@@ -768,12 +768,12 @@ describe('Nightfall LearnStepper resume and UX', () => {
     vi.mocked(api.getLessonPractice)
       .mockResolvedValueOnce({
         questions: [
-          { question: '4 5/6 - 1 2/6 = ?' },
-          { question: '5 4/6 - 2 1/6 = ?' },
+          { question: '4 5/6 - 1 2/6 = ?', answer_input_mode: 'text' },
+          { question: '5 4/6 - 2 1/6 = ?', answer_input_mode: 'text' },
         ],
       } as never)
       .mockResolvedValueOnce({
-        questions: [{ question: '5 2/8 - 1 5/8 = ?' }],
+        questions: [{ question: '5 2/8 - 1 5/8 = ?', answer_input_mode: 'text' }],
       } as never)
     vi.mocked(api.submitStudyAnswer)
       .mockResolvedValueOnce({ correct: true, explanation: '3 3/6', expected_answer: '3 3/6', xp: 0, streak: 1 } as never)

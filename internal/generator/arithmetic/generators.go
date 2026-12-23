@@ -902,6 +902,9 @@ func g4DrawThreeDigitFactor(wantZero bool) int {
 		return h*100 + o
 	}
 	t := 1 + rand.Intn(9)
+	if rand.Intn(4) == 0 {
+		o = 0
+	}
 	return h*100 + t*10 + o
 }
 
@@ -922,6 +925,9 @@ func g4DrawFourDigitFactor(wantZero bool) int {
 	}
 	h := 1 + rand.Intn(9)
 	t := 1 + rand.Intn(9)
+	if rand.Intn(4) == 0 {
+		o = 0
+	}
 	return th*1000 + h*100 + t*10 + o
 }
 

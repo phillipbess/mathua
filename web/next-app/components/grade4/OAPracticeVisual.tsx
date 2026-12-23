@@ -442,6 +442,9 @@ export default function OAPracticeVisual({
     )
   }
   if (conceptId === 'arith.word.multi_step') {
+    if (/\n\nA\)\s/.test(question)) {
+      return null
+    }
     return (
       <MultiStepPlanWorkbench
         key={question}

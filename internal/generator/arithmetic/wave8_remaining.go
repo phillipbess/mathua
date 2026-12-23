@@ -58,7 +58,10 @@ func (g *w8ArithRemainingGen) Generate(ctx generator.GeneratorContext) generator
 	case "near_doubles":
 		return w8NearDoubles(kp, ctx.Grade4)
 	case "partial_quotients":
-		return w8PartialQuotients(kp, ctx.Grade4)
+		if ctx.Grade4 {
+			return w8PartialQuotients(ctx.KPOrdinal, true)
+		}
+		return w8PartialQuotients(kp, false)
 	case "area_model":
 		if ctx.Grade4 {
 			return grade4AreaModelProblem(ctx.KPOrdinal)
@@ -347,12 +350,14 @@ func w8PartialQuotients(kp int, g4 bool) generator.Problem {
 		w8RI(f, "remainder", rem)
 		mode := kp
 		if mode < 1 || mode > 3 {
-			mode = 1 + rand.Intn(3)
+			// Independent Quiz/Review (kp == 0) assesses full quotient or remainder
+			// without Step-1 giveaways or single-subtraction KP 3 scaffolds.
+			mode = 1 + rand.Intn(2)
 		}
 		switch mode {
 		case 1:
 			// KP 1: find the full whole-number quotient (combining friendly chunks).
-			if rand.Intn(2) == 0 {
+			if kp == 1 && rand.Intn(2) == 0 {
 				return w8R(kp, fmt.Sprintf("To divide %d by %d using partial quotients, first take away %d groups of %d (%d), leaving %d. How many total groups of %d fit in %d? (enter a number)", dividend, divisor, tensChunk, divisor, firstChunk, leftover, divisor, dividend), strconv.Itoa(q),
 					fmt.Sprintf("From the leftover %d, %d more groups of %d fit (%d x %d = %d, remainder %d). Combine the chunks: %d + %d = %d.", leftover, onesChunk, divisor, onesChunk, divisor, onesChunk*divisor, rem, tensChunk, onesChunk, q), f)
 			}
@@ -363,9 +368,9 @@ func w8PartialQuotients(kp int, g4 bool) generator.Problem {
 			return w8R(kp, fmt.Sprintf("Using partial quotients to divide %d by %d, what is the remainder after taking out all full groups of %d? (enter a number)", dividend, divisor, divisor), strconv.Itoa(rem),
 				fmt.Sprintf("Take out %d groups of %d (%d) and %d more groups (%d), using %d total. Subtract: %d - %d = %d left over.", tensChunk, divisor, firstChunk, onesChunk, onesChunk*divisor, divisor*q, dividend, divisor*q, rem), f)
 		default:
-			// KP 3: strictly track the intermediate amount left to divide after subtracting a tens chunk.
-			return w8R(kp, fmt.Sprintf("Start with %d. Take out %d groups of %d (%d). How much is left to divide? (enter a number)", dividend, tensChunk, divisor, firstChunk), strconv.Itoa(leftover),
-				fmt.Sprintf("Subtract the chunk %d from %d: %d - %d = %d left to divide.", firstChunk, dividend, dividend, firstChunk, leftover), f)
+			// KP 3: learner computes the friendly tens chunk and subtracts to find what is left to divide.
+			return w8R(kp, fmt.Sprintf("Start with %d. Take out %d groups of %d. How much is left to divide? (enter a number)", dividend, tensChunk, divisor), strconv.Itoa(leftover),
+				fmt.Sprintf("First multiply %d x %d = %d, then subtract from %d: %d - %d = %d left to divide.", tensChunk, divisor, firstChunk, dividend, dividend, firstChunk, leftover), f)
 		}
 	}
 	divisor := w8RR(3, 9)

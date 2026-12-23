@@ -1901,7 +1901,7 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 	"arith.mult.two_by_two": {
 		ConceptID:        "arith.mult.two_by_two",
 		Diagram:          "/diagrams/arithmetic/mult-two-by-two-nightfall.svg",
-		DiagramAlt:       "Left panel shows the 30 plus 8 by 20 plus 6 area model with boxes 600, 160, 180 and 48. Right panel stacks the four partial products vertically summing to 988.",
+		DiagramAlt:       "Top panel shows the 30 plus 8 by 20 plus 6 area model with boxes 600, 160, 180 and 48. Bottom-left panel stacks the four partial products vertically summing to 988. Bottom-right panel shows the quick estimate 40 times 25 equals 1,000.",
 		DiagramMaxHeight: 370,
 		KPs: []grade4LessonKP{
 			{
@@ -2398,7 +2398,7 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 					"Use a letter such as n, m or k to stand for the unknown quantity",
 					"Choose the equation that matches the exact grouping and operations of the story",
 				},
-				WorkedExample: "A letter like **$n$** simply holds the spot for the answer you want to find:\n- **Equal groups then take away:** $4$ crates of $12$ vests minus $9$ handed out writes as **$4 \\times 12 - 9 = n$**, so $n = 48 - 9 = \\mathbf{39}$.\n- **Combine inside each group first:** If each of $4$ crates holds $12$ large vests and $9$ small vests, parentheses show the sum inside one crate first: **$(12 + 9) \\times 4 = n$**, so $n = 21 \\times 4 = \\mathbf{84}$.",
+				WorkedExample: "A letter like **$n$** simply holds the spot for the answer you want to find:\n- **Equal groups then take away:** $4$ crates of $12$ vests minus $9$ handed out writes as **$4 \\times 12 - 9 = n$**, so $n = 48 - 9 = \\mathbf{39}$.\n- **Multiply equal groups before adding or subtracting:** Starting with $35$ badges and giving away $4$ packs of $6$ writes as **$35 - 4 \\times 6 = n$** (find $4 \\times 6 = 24$ first, then subtract: $n = 35 - 24 = \\mathbf{11}$).\n- **Combine inside each group first:** If each of $4$ crates holds $12$ large vests and $9$ small vests, parentheses show the sum inside one crate first: **$(12 + 9) \\times 4 = n$**, so $n = 21 \\times 4 = \\mathbf{84}$.",
 				Assets:        []lessons.Asset{},
 			},
 		},

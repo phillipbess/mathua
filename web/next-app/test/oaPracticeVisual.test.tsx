@@ -84,4 +84,12 @@ describe('OAPracticeVisual', () => {
     )
     expect(screen.getByLabelText('Figure 1 has 1 rows of 9 tiles')).toHaveStyle({ gridTemplateColumns: 'repeat(9, 6px)' })
   })
+
+  it('hides the numeric 3-step scratchpad on arith.word.multi_step KP 4 equation multiple-choice prompts', () => {
+    const qEq = 'A scout troop starts with 35 badges and gives away 4 packs of 6 badges each. Let n be the number of badges left. Which equation finds n?\n\nA) 35 - 4 x 6 = n\n\nB) 35 + 4 x 6 = n\n\nC) (35 - 4) x 6 = n\n\nD) (35 - 6) x 4 = n'
+    const { container } = render(
+      <OAPracticeVisual conceptId="arith.word.multi_step" question={qEq} locked={false} fadeReference={false} />
+    )
+    expect(container.firstChild).toBeNull()
+  })
 })

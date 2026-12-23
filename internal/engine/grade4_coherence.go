@@ -33,6 +33,7 @@ var (
 	g4CommaNumsRe          = regexp.MustCompile(`\d+(?:,\d{3})*`)
 	g4DigitsCommaRe        = regexp.MustCompile(`^\d+(?:,\d{3})*$`)
 	g4ArithOpRe            = regexp.MustCompile(`[+\-\x{2212}*\x{00d7}\x{00b7}/\x{00f7}^()]`)
+	g4AsciiMultExprRe      = regexp.MustCompile(`(?i)^\s*\d+(?:,\d{3})*\s*x\s*\d+(?:,\d{3})*\s*$`)
 	g4MixedOpRe            = regexp.MustCompile(`[+\-\x{2212}*\x{00d7}\x{00b7}\x{00f7}^()]`)
 	g4MixedAndRe           = regexp.MustCompile(`(?i)^(-?\d+)\s+and\s+(\d+)\s*/\s*(\d+)$`)
 	g4MixedPairRe          = regexp.MustCompile(`(\d+)\s*\\frac\{(\d+)\}\{(\d+)\}\s*([+\-])\s*(\d+)\s*\\frac\{(\d+)\}\{(\d+)\}`)
@@ -375,7 +376,7 @@ func (e *Engine) grade4GradeAnswer(conceptID, question, expectedAnswer, userAnsw
 		if strings.HasPrefix(cleaned, "+") && len(cleaned) > 1 && g4IsASCIIByteDigit(cleaned[1]) {
 			cleaned = cleaned[1:]
 		}
-		if g4ArithOpRe.MatchString(cleaned) {
+		if g4ArithOpRe.MatchString(cleaned) || ((conceptID == "arith.mult.triple" || conceptID == "arith.mult.area_model" || conceptID == "arith.mult.two_by_two") && g4AsciiMultExprRe.MatchString(cleaned)) {
 			fb := "Finish the calculation to write one single number."
 			if conceptID == "frac.basics.parts" && strings.Contains(cleaned, "/") {
 				fb = "Write just the single whole number asked for (not the whole fraction)."
@@ -1223,14 +1224,24 @@ func (e *Engine) grade4GradeAnswer(conceptID, question, expectedAnswer, userAnsw
 		}
 		return grader.Result{}, false
 
+	case "arith.mult.triple", "arith.mult.two_by_two":
+		cleaned := g4CleanMath(ans)
+		if stripped, ok := g4StripMultStoryUnit(question, cleaned); ok {
+			return e.gr.Grade(grader.GradingNumeric, exp, g4StripGroupedCommas(stripped)), true
+		}
+		return grader.Result{}, false
+
 	case "arith.word.multi_step":
-		cleanDol := strings.TrimSpace(ans)
-		cleanDol = strings.TrimPrefix(cleanDol, `\$`)
-		cleanDol = strings.TrimPrefix(cleanDol, "$")
-		cleanDol = strings.TrimSpace(g4Strip4DigitThousands(cleanDol))
-		if cleanDol != "" && cleanDol != ans {
-			if _, err := strconv.Atoi(cleanDol); err == nil {
-				return e.gr.Grade(grader.GradingNumeric, exp, cleanDol), true
+		cleaned := g4CleanMath(ans)
+		if cleanDol, stripped := g4StripDollarUnit(question, cleaned); stripped {
+			if strings.HasSuffix(cleanDol, ".00") {
+				cleanDol = strings.TrimSuffix(cleanDol, ".00")
+			}
+			cleanDol = strings.TrimSpace(g4StripGroupedCommas(cleanDol))
+			if cleanDol != "" {
+				if _, err := strconv.Atoi(cleanDol); err == nil {
+					return e.gr.Grade(grader.GradingNumeric, exp, cleanDol), true
+				}
 			}
 		}
 		return grader.Result{}, false
@@ -1282,7 +1293,9 @@ func (e *Engine) answerExplanation(id string, explanation string, result grader.
 			"arith.dec.add", "prealg.measure.convert", "geo.basic.angle_measure":
 			return result.Feedback + "\n\n" + explanation
 		case "arith.div.long":
-			if result.Feedback != "Check the quotient and remainder." && !strings.HasPrefix(result.Feedback, "The remainder ") {
+			if result.Feedback != "Check the quotient and remainder." &&
+				!strings.HasPrefix(result.Feedback, "The remainder ") &&
+				!strings.HasPrefix(result.Feedback, "Include the remainder too:") {
 				return result.Feedback + "\n\n" + explanation
 			}
 		case "frac.mixed.add", "frac.mixed.sub", "frac.add.same", "frac.sub.same", "frac.mult.whole", "frac.basics.concept":
@@ -1328,6 +1341,53 @@ func g4StripDollarUnit(question, cleaned string) (string, bool) {
 		}
 	}
 	return c, stripped
+}
+
+// g4StripMultStoryUnit strips a single optional story noun suffix when that
+// unit keyword appears in question (never accepting a mismatched unit).
+func g4StripMultStoryUnit(question, cleaned string) (string, bool) {
+	lowQ := strings.ToLower(question)
+	type storyUnitSpec struct {
+		keywords []string
+		suffixes []string
+	}
+	units := []storyUnitSpec{
+		{[]string{"passengers", "passenger"}, []string{"passengers", "passenger"}},
+		{[]string{"lanterns", "lantern"}, []string{"lanterns", "lantern"}},
+		{[]string{"meters of rope", "meters", "meter"}, []string{"meters of rope", "meter of rope", "meters", "meter", "m.", "m"}},
+		{[]string{"glass lenses", "lenses", "lens"}, []string{"glass lenses", "glass lens", "lenses", "lens"}},
+		{[]string{"feet of path", "feet", "foot"}, []string{"feet of path", "foot of path", "feet", "foot", "ft.", "ft"}},
+		{[]string{"garden tiles", "tiles", "tile"}, []string{"garden tiles", "garden tile", "tiles", "tile"}},
+		{[]string{"notebooks", "notebook"}, []string{"notebooks", "notebook"}},
+		{[]string{"muffins", "muffin"}, []string{"muffins", "muffin"}},
+	}
+	lowC := strings.ToLower(strings.TrimSpace(cleaned))
+	origC := strings.TrimSpace(cleaned)
+	for _, us := range units {
+		matchedQ := false
+		for _, kw := range us.keywords {
+			if strings.Contains(lowQ, kw) {
+				matchedQ = true
+				break
+			}
+		}
+		if !matchedQ {
+			continue
+		}
+		for _, suf := range us.suffixes {
+			if strings.HasSuffix(lowC, suf) {
+				preIdx := len(lowC) - len(suf) - 1
+				if preIdx >= 0 && lowC[preIdx] >= 'a' && lowC[preIdx] <= 'z' {
+					continue
+				}
+				cand := strings.TrimSpace(origC[:len(origC)-len(suf)])
+				if cand != "" {
+					return cand, true
+				}
+			}
+		}
+	}
+	return cleaned, false
 }
 
 // g4StripFracUnit strips a single optional unit suffix matching a unit keyword
@@ -1908,7 +1968,8 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 		return ""
 
 	case "arith.mult.triple":
-		sub, err := strconv.Atoi(strings.ReplaceAll(trimmedAns, ",", ""))
+		cleanT, _ := g4StripMultStoryUnit(question, trimmedAns)
+		sub, err := strconv.Atoi(strings.ReplaceAll(cleanT, ",", ""))
 		if err != nil {
 			return ""
 		}
@@ -1943,7 +2004,7 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 					if th == 1 {
 						unit = "thousand"
 					}
-					return fmt.Sprintf("Check what each digit stands for in %d: the zero holds a place, so the leading digit %d stands for %d %s (%d).", a, th, th, unit, th*1000)
+					return fmt.Sprintf("Check what each digit stands for in %s: the zero holds a place, so the leading digit %d stands for %d %s (%d).", g4FmtInt(a), th, th, unit, th*1000)
 				}
 				h := a / 100
 				o := a % 10
@@ -1968,6 +2029,10 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 						tenWord = "ten"
 					}
 					return fmt.Sprintf("Check the trade from the ones column: %d x %d = %d gives %d %s to place into the 0 tens column, not 0.", a%10, b, onesProd, tensCarry, tenWord)
+				}
+				concatZero, errCZ := strconv.Atoi(fmt.Sprintf("%d0%d", (a/100)*b, (a%10)*b))
+				if errCZ == nil && sub == concatZero {
+					return fmt.Sprintf("When %d x %d = %d trades into the 0 tens place, write the tens digit in that tens place instead of placing an extra 0 in front of it.", a%10, b, (a%10)*b)
 				}
 			}
 			if a >= 1000 && (a/10)%10 == 0 && (a%10)*b >= 10 {
@@ -2008,10 +2073,35 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 		if rest > 0 && sub == leadVal*b+rest {
 			return fmt.Sprintf("Check every place value: %d multiplies the remaining %d as well, not only the %d.", b, rest, leadVal)
 		}
-		return ""
+		if rest > 0 && sub == (leadVal/10)*b+rest*b {
+			return fmt.Sprintf("Check the %s partial product: %s x %d keeps its place-value zeros.", leadName, g4FmtInt(leadVal), b)
+		}
+		if a%10 > 0 && sub == (a-a%10)*b {
+			return fmt.Sprintf("Remember to include the ones partial product (%d x %d) and add it to the total.", a%10, b)
+		}
+		// General carry misses in 3- or 4-digit x 1-digit multiplication.
+		onesCarry := ((a % 10) * b) / 10
+		tensProd := ((a/10)%10)*b + onesCarry
+		tensCarry := tensProd / 10
+		hundProd := ((a/100)%10)*b + tensCarry
+		hundCarry := hundProd / 10
+		if onesCarry > 0 && sub == a*b-onesCarry*10 {
+			return fmt.Sprintf("Check the tens column: %d x %d = %d trades %d into the tens place.", a%10, b, (a%10)*b, onesCarry)
+		}
+		if tensCarry > 0 && sub == a*b-tensCarry*100 {
+			return fmt.Sprintf("Check the hundreds column: the tens column traded %d into the hundreds place.", tensCarry)
+		}
+		if a >= 1000 && hundCarry > 0 && sub == a*b-hundCarry*1000 {
+			return fmt.Sprintf("Check the thousands column: the hundreds column traded %d into the thousands place.", hundCarry)
+		}
+		if onesCarry > 0 && tensCarry > 0 && sub == a*b-onesCarry*10-tensCarry*100 {
+			return "Check your trades from right to left: remember to add each traded amount into the next place."
+		}
+		return g4DiagnoseFallback(gradingType, expected, cleanT)
 
 	case "arith.mult.two_by_two", "arith.mult.area_model":
-		sub, err := strconv.Atoi(strings.ReplaceAll(trimmedAns, ",", ""))
+		cleanM, _ := g4StripMultStoryUnit(question, trimmedAns)
+		sub, err := strconv.Atoi(strings.ReplaceAll(cleanM, ",", ""))
 		if err == nil {
 			var a, b int
 			if m := g4MultPairRe.FindStringSubmatch(question); m != nil {
@@ -2024,29 +2114,67 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 			if strings.Contains(question, "What number goes in") {
 				expVal, expErr := strconv.Atoi(strings.ReplaceAll(strings.TrimSpace(expected), ",", ""))
 				tensCount := strings.Count(strings.ToLower(question), "tens part")
-				if expErr == nil && expVal >= 10 && sub > 0 && sub != expVal {
-					if tensCount == 2 && expVal%100 == 0 && (sub == expVal/10 || sub == expVal/100) {
+				if expErr == nil && sub > 0 && sub != expVal {
+					if expVal >= 10 && tensCount == 2 && expVal%100 == 0 && (sub == expVal/10 || sub == expVal/100) {
 						return "Check the place value of the factors in that box: multiplying tens includes the place-value zeros (not just the front digits)."
 					}
-					if tensCount == 1 && expVal%10 == 0 && sub == expVal/10 {
+					if expVal >= 10 && tensCount == 1 && expVal%10 == 0 && sub == expVal/10 {
 						return "Check the place value of the factors in that box: multiplying by tens keeps the place-value zero (not just the front digits)."
 					}
+					if a >= 11 && b >= 11 && a < 100 && b < 100 {
+						aT, aO := (a/10)*10, a%10
+						bT, bO := (b/10)*10, b%10
+						if sub == a*b {
+							return fmt.Sprintf("%d is the full product %d x %d. Enter only the single box asked for in the question.", sub, a, b)
+						}
+						if sub == aT*bT || sub == aT*bO || sub == aO*bT || sub == aO*bO {
+							return "That matches a different box of the area model. Check which part of each factor belongs in the requested box."
+						}
+						if sub == a*bO || sub == a*bT || sub == aT*b || sub == aO*b {
+							return "Split BOTH factors into tens and ones first, then multiply only the two requested parts."
+						}
+						if sub == aT+bT || sub == aT+bO || sub == aO+bT || sub == aO+bO {
+							return "Multiply the two parts for that box rather than adding them."
+						}
+					}
 				}
-				return ""
+				return g4DiagnoseFallback(gradingType, expected, cleanM)
 			}
 			if strings.Contains(question, "Round each factor") {
-				if a >= 11 && b >= 11 && a < 100 && b < 100 && sub == a*b {
+				if a >= 11 && b >= 11 && a < 100 && b < 100 {
 					rA := ((a + 5) / 10) * 10
 					rB := ((b + 5) / 10) * 10
-					return fmt.Sprintf("%d is the exact product. Here round each factor to the nearest ten first (%d -> %d and %d -> %d), then multiply the rounded tens.", sub, a, rA, b, rB)
+					est := rA * rB
+					if sub == est {
+						return ""
+					}
+					if sub == a*b && sub != est {
+						return fmt.Sprintf("%d is the exact product. Here round each factor to the nearest ten first (%d -> %d and %d -> %d), then multiply the rounded tens.", sub, a, rA, b, rB)
+					}
+					if est%100 == 0 && (sub == est/10 || sub == est/100) {
+						return "Check the place-value zeros when multiplying rounded tens: tens times tens make hundreds."
+					}
+					if sub == rA+rB || sub == a+b {
+						return "Multiply the two rounded tens to estimate equal groups rather than adding them."
+					}
+					if sub == rA*b || sub == a*rB {
+						return "Round BOTH factors to the nearest ten before multiplying."
+					}
+					flA, ceA := (a/10)*10, ((a/10)+1)*10
+					flB, ceB := (b/10)*10, ((b/10)+1)*10
+					if sub == flA*rB || sub == ceA*rB || sub == rA*flB || sub == rA*ceB || sub == flA*flB || sub == ceA*ceB || sub == flA*ceB || sub == ceA*flB {
+						return "Check each factor's ones digit when rounding to the nearest ten (0 to 4 rounds down, 5 to 9 rounds up)."
+					}
 				}
-				return ""
+				return g4DiagnoseFallback(gradingType, expected, cleanM)
 			}
 			if a >= 11 && b >= 11 && a < 100 && b < 100 && a%10 != 0 && b%10 != 0 {
 				aT, aO := (a/10)*10, a%10
 				bT, bO := (b/10)*10, b%10
 				onlyCorners := aT*bT + aO*bO
 				droppedTensZero := (aT*bT)/10 + aT*bO + aO*bT + aO*bO
+				missingTensRowZeroA := a*bO + a*(b/10)
+				missingTensRowZeroB := b*aO + b*(a/10)
 				if onlyCorners == droppedTensZero && sub == onlyCorners {
 					return fmt.Sprintf("Check all four partial products: %d x %d = %d (tens times tens make hundreds), plus both cross-boxes %d x %d and %d x %d.", aT, bT, aT*bT, aT, bO, aO, bT)
 				}
@@ -2056,9 +2184,94 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 				if sub == droppedTensZero {
 					return fmt.Sprintf("Check the tens x tens box: %d x %d is %d (tens times tens make hundreds), not %d.", aT, bT, aT*bT, (aT*bT)/10)
 				}
+				tensWord := func(t int) string {
+					if t == 1 {
+						return "1 ten"
+					}
+					return fmt.Sprintf("%d tens", t)
+				}
+				if sub == missingTensRowZeroA {
+					return fmt.Sprintf("Check the tens-digit row: multiplying by %s means multiplying by %d (keep the place-value 0), not by %d.", tensWord(b/10), bT, b/10)
+				}
+				if sub == missingTensRowZeroB {
+					return fmt.Sprintf("Check the tens-digit row: multiplying by %s means multiplying by %d (keep the place-value 0), not by %d.", tensWord(a/10), aT, a/10)
+				}
+				if sub == a+b {
+					return fmt.Sprintf("%d is %d + %d. This problem calls for multiplication (%d x %d), not addition.", sub, a, b, a, b)
+				}
+				if sub == a*b-aT*bO || sub == a*b-aO*bT {
+					return fmt.Sprintf("Make sure all four partial products are included: %d x %d, %d x %d, %d x %d and %d x %d.", aT, bT, aO, bT, aT, bO, aO, bO)
+				}
+				if sub == a*b-aO*bO {
+					return fmt.Sprintf("Remember to include the ones x ones partial product (%d x %d) in your total.", aO, bO)
+				}
 			}
 		}
-		return ""
+		return g4DiagnoseFallback(gradingType, expected, cleanM)
+
+	case "arith.div.partial_quotients":
+		cleanPQ := g4CleanMath(trimmedAns)
+		lowQ := strings.ToLower(question)
+		if (strings.Contains(lowQ, "whole-number quotient") || strings.Contains(lowQ, "total groups")) && g4QuotRemRe.MatchString(cleanPQ) {
+			return "Write only the whole-number quotient (without R or the remainder)."
+		}
+		sub, err := strconv.Atoi(strings.ReplaceAll(cleanPQ, ",", ""))
+		exp, errE := strconv.Atoi(strings.ReplaceAll(strings.TrimSpace(expected), ",", ""))
+		if err != nil || errE != nil || sub == exp {
+			return ""
+		}
+		nums := g4CommaNumsRe.FindAllString(question, -1)
+		if strings.Contains(lowQ, "left to divide") && len(nums) >= 3 {
+			dividend, _ := strconv.Atoi(strings.ReplaceAll(nums[0], ",", ""))
+			groups, _ := strconv.Atoi(strings.ReplaceAll(nums[1], ",", ""))
+			div, _ := strconv.Atoi(strings.ReplaceAll(nums[2], ",", ""))
+			removed := groups * div
+			if sub == removed {
+				return fmt.Sprintf("%d is the amount taken out (%d x %d), not what is left to divide. Subtract %d from %d.", removed, groups, div, removed, dividend)
+			}
+			if sub == groups {
+				return fmt.Sprintf("%d is the number of groups taken out. First find %d x %d, then subtract from %d.", groups, groups, div, dividend)
+			}
+			if sub == dividend+removed {
+				return fmt.Sprintf("%d adds instead of subtracting. Taking out %d groups of %d decreases %d.", sub, groups, div, dividend)
+			}
+			return g4DiagnoseFallback(gradingType, expected, cleanPQ)
+		}
+		if len(nums) >= 2 {
+			dividend, _ := strconv.Atoi(strings.ReplaceAll(nums[0], ",", ""))
+			div, _ := strconv.Atoi(strings.ReplaceAll(nums[1], ",", ""))
+			if div > 0 && dividend >= div {
+				q := dividend / div
+				rem := dividend % div
+				tensChunk := (q / 10) * 10
+				onesChunk := q % 10
+				if strings.Contains(lowQ, "remainder") {
+					if sub < 0 {
+						return fmt.Sprintf("A remainder cannot be negative. Find how many are left over after taking out all full groups of %d from %d.", div, dividend)
+					}
+					if sub == q && sub != exp {
+						return fmt.Sprintf("%d is the whole-number quotient (number of full groups), not the leftover remainder.", q)
+					}
+					if tensChunk > 0 && sub == dividend-tensChunk*div {
+						return fmt.Sprintf("%d is what remained after the first %d groups of %d. Keep taking out full groups of %d until less than %d is left.", sub, tensChunk, div, div, div)
+					}
+					if sub >= div {
+						return fmt.Sprintf("A remainder must be smaller than %d (another group of %d still fits).", div, div)
+					}
+					return fmt.Sprintf("Check how many are left over after subtracting all full groups of %d from %d.", div, dividend)
+				}
+				if tensChunk > 0 && sub == tensChunk {
+					return fmt.Sprintf("%d is only the first tens chunk (%d x %d = %d). Keep dividing what is left and add the partial quotients.", tensChunk, tensChunk, div, tensChunk*div)
+				}
+				if onesChunk > 0 && sub == onesChunk {
+					return fmt.Sprintf("%d is only the ones chunk. Remember to add the tens chunk you took out first.", onesChunk)
+				}
+				if sub == rem && sub != exp {
+					return fmt.Sprintf("%d is the leftover remainder, not the whole-number quotient.", rem)
+				}
+			}
+		}
+		return g4DiagnoseFallback(gradingType, expected, cleanPQ)
 
 	case "arith.div.long":
 		if strings.Contains(strings.TrimSpace(expected), " R ") {
@@ -2088,20 +2301,38 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 						colFull, _ := strconv.Atoi(strings.ReplaceAll(expStr, "0", ""))
 						colOne, _ := strconv.Atoi(strings.Replace(expStr, "0", "", 1))
 						if (colFull > 0 && colFull != expQ && uq == colFull) || (colOne > 0 && colOne != expQ && uq == colOne) {
-							return fmt.Sprintf("%d x %d + %d equals %d, not %d. Check whether a 0 belongs in the quotient when what is left is too small to make a full chunk in that place (like 10 groups of %d).", uq, b, ur, recomp, a, b)
+							chunkSize := 10
+							if len(expStr) == 4 && expStr[1] == '0' {
+								chunkSize = 100
+							}
+							return fmt.Sprintf("%d x %d + %d equals %d, not %d. Check whether a 0 belongs in the quotient when what is left is too small to make a full chunk in that place (like %d groups of %d).", uq, b, ur, recomp, a, chunkSize, b)
 						}
 					}
 					if uq == expQ && ur != expR {
 						if ur >= b {
 							return fmt.Sprintf("%s groups of %d use %s. How much is left from %s? A remainder must be smaller than %d.", g4FmtInt(expQ), b, g4FmtInt(expQ*b), g4FmtInt(a), b)
 						}
-						return fmt.Sprintf("%d x %d equals %d, so subtract %d - %d to find the remainder.", expQ, b, expQ*b, a, expQ*b)
+						return fmt.Sprintf("%s x %d equals %s, so subtract %s - %s to find the remainder.", g4FmtInt(expQ), b, g4FmtInt(expQ*b), g4FmtInt(a), g4FmtInt(expQ*b))
 					}
 					if ur >= b {
 						if !recompOK {
 							return fmt.Sprintf("A remainder must be smaller than %d.", b)
 						}
 						return fmt.Sprintf("Check %s x %d + %d = %s against %s — and remember a remainder must be smaller than %d.", g4FmtInt(uq), b, ur, g4FmtInt(recomp), g4FmtInt(a), b)
+					}
+					leadPlace := 100
+					leadName := "hundreds"
+					if expQ >= 1000 {
+						leadPlace = 1000
+						leadName = "thousands"
+					}
+					leadVal := (expQ / leadPlace) * leadPlace
+					if leadVal > 0 && uq == leadVal && uq != expQ {
+						remChunk := a - leadVal*b
+						return fmt.Sprintf("%s accounts only for the %s chunk (%s x %d = %s). Keep dividing the remaining %s by %d.", g4FmtInt(uq), leadName, g4FmtInt(leadVal), b, g4FmtInt(leadVal*b), g4FmtInt(remChunk), b)
+					}
+					if recompOK && recomp != a {
+						return fmt.Sprintf("Check your division: %s x %d + %d = %s, not %s.", g4FmtInt(uq), b, ur, g4FmtInt(recomp), g4FmtInt(a))
 					}
 				}
 				return ""
@@ -2137,12 +2368,19 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 		if sub == a-b {
 			return fmt.Sprintf("Check the operation: divide %d by %d instead of subtracting %d - %d.", a, b, a, b)
 		}
+		if sub == a+b {
+			return fmt.Sprintf("Check the operation: divide %s by %d instead of adding %s + %d.", g4FmtInt(a), b, g4FmtInt(a), b)
+		}
 		expStr := strconv.Itoa(exp)
 		if len(expStr) >= 3 && strings.Contains(expStr[1:len(expStr)-1], "0") {
 			colFull, _ := strconv.Atoi(strings.ReplaceAll(expStr, "0", ""))
 			colOne, _ := strconv.Atoi(strings.Replace(expStr, "0", "", 1))
 			if (colFull > 0 && colFull != exp && sub == colFull) || (colOne > 0 && colOne != exp && sub == colOne) {
-				return fmt.Sprintf("%d x %d equals %d, not %d. Check whether a 0 belongs in the quotient when what is left is too small to make a full chunk in that place (like 10 groups of %d).", sub, b, sub*b, a, b)
+				chunkSize := 10
+				if len(expStr) == 4 && expStr[1] == '0' {
+					chunkSize = 100
+				}
+				return fmt.Sprintf("%d x %d equals %d, not %d. Check whether a 0 belongs in the quotient when what is left is too small to make a full chunk in that place (like %d groups of %d).", sub, b, sub*b, a, chunkSize, b)
 			}
 		}
 		leadPlace := 100
@@ -2156,7 +2394,11 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 			rem := a - leadVal*b
 			return fmt.Sprintf("%d accounts only for the %s chunk (%d x %d = %d). Keep dividing the remaining %d by %d.", sub, leadName, leadVal, b, leadVal*b, rem, b)
 		}
-		return ""
+		if exp >= 100 && exp%10 != 0 && sub == (exp/10)*10 {
+			rem := a - sub*b
+			return fmt.Sprintf("%s accounts for the larger chunks (%s x %d = %s). Keep dividing the remaining %d by %d.", g4FmtInt(sub), g4FmtInt(sub), b, g4FmtInt(sub*b), rem, b)
+		}
+		return g4DiagnoseFallback(gradingType, expected, answer)
 
 	case "frac.mixed.add", "frac.mixed.sub":
 		m := g4MixedPairRe.FindStringSubmatch(question)
@@ -2955,13 +3197,25 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 				if sub == n1+n2 {
 					return fmt.Sprintf("%d is %d + %d. 'Times as many' means equal groups first (multiply), then add both groups together.", sub, n1, n2)
 				}
+				if sub == n1+(n1+n2) {
+					return fmt.Sprintf("'Times as many' means equal groups (%d x %d), not adding %d more, before adding both groups together.", n1, n2, n2)
+				}
+				if n2 > 0 && n1%n2 == 0 && sub == n1/n2 {
+					return fmt.Sprintf("Check which group is larger: multiply %d by %d first, then add both groups together.", n1, n2)
+				}
 			case strings.Contains(lowQ, "how many times as many") || strings.Contains(lowQ, "how many times as long"):
 				if sub == n1-n2 {
 					return fmt.Sprintf("%d is the difference %d - %d. 'How many times as many/long' asks how many equal groups fit (divide), not the difference.", sub, n1, n2)
 				}
+				if sub == n1*n2 {
+					return fmt.Sprintf("%d multiplies %d x %d. 'How many times as many/long' asks how many groups of %d fit in %d (divide).", sub, n1, n2, n2, n1)
+				}
 			case strings.Contains(lowQ, "how many more") || (strings.Contains(lowQ, "how many ") && strings.Contains(lowQ, "longer than")):
 				if n2 > 0 && n1%n2 == 0 && sub == n1/n2 {
 					return fmt.Sprintf("%d is %d / %d. 'How many more/longer' asks for the difference between the two amounts (subtract), not times as many.", sub, n1, n2)
+				}
+				if sub == n1+n2 {
+					return fmt.Sprintf("%d is the sum %d + %d. 'How many more/longer' asks for the difference between %d and %d (subtract).", sub, n1, n2, n1, n2)
 				}
 			case strings.Contains(lowQ, "that is") && strings.Contains(lowQ, "times as "):
 				if sub == n1*n2 {
@@ -2985,16 +3239,25 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 				if sub == n1*n2 {
 					return fmt.Sprintf("%d is %d x %d. 'More/longer' adds a single extra amount rather than making equal groups.", sub, n1, n2)
 				}
+				diff := n1 - n2
+				if diff < 0 {
+					diff = -diff
+				}
+				if sub == diff && exp == n1+n2 {
+					return fmt.Sprintf("Check which group has more: add %d and %d instead of subtracting.", n1, n2)
+				}
 			}
 		}
-		_ = exp
-		return ""
+		return g4DiagnoseFallback(gradingType, expected, answer)
 
 	case "arith.word.multi_step":
 		if g4ChoiceBlockRe.MatchString(question) {
 			return g4DiagnoseMultiStepEquation(question, expected, trimmedAns)
 		}
-		cleanM := strings.TrimSpace(strings.TrimPrefix(strings.TrimPrefix(trimmedAns, `\$`), "$"))
+		cleanM, strippedDol := g4StripDollarUnit(question, trimmedAns)
+		if strippedDol && strings.HasSuffix(cleanM, ".00") {
+			cleanM = strings.TrimSuffix(cleanM, ".00")
+		}
 		sub, err := strconv.Atoi(strings.ReplaceAll(cleanM, ",", ""))
 		exp, errE := strconv.Atoi(strings.ReplaceAll(strings.TrimSpace(expected), ",", ""))
 		if err != nil || errE != nil {
@@ -3025,6 +3288,9 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 			if sub == a*b+c {
 				return "Check Step 2: removing items decreases the Step 1 total rather than increasing it."
 			}
+			if sub == a+b-c || sub == a+b+c {
+				return fmt.Sprintf("Step 1 has %d equal groups of %d (multiply %d x %d), not %d + %d.", a, b, a, b, a, b)
+			}
 		case strings.Contains(lowQ, "packs ") && strings.Contains(lowQ, "are there in all?") && len(nums) >= 3:
 			a, _ := strconv.Atoi(nums[0])
 			b, _ := strconv.Atoi(nums[1])
@@ -3034,6 +3300,9 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 			}
 			if sub == a*b-c {
 				return "Check Step 2: receiving more items increases the Step 1 total rather than decreasing it."
+			}
+			if sub == a+b+c || sub == a+b-c {
+				return fmt.Sprintf("Step 1 has %d equal groups of %d (multiply %d x %d), not %d + %d.", a, b, a, b, a, b)
 			}
 		case strings.Contains(lowQ, "lantern kit") && len(nums) >= 3:
 			n0, _ := strconv.Atoi(nums[0])
@@ -3065,6 +3334,12 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 				if rem == 0 && sub == qVal+1 {
 					return fmt.Sprintf("%d divides evenly by %d with 0 left over, so no extra crate is needed.", total, c)
 				}
+				if sub == rem && sub != exp {
+					return fmt.Sprintf("%d is the leftover number of fish, not the number of crates. Divide %d by %d to find how many crates are needed.", rem, total, c)
+				}
+				if sub == total*c {
+					return fmt.Sprintf("Divide the %d total fish into groups of %d per crate instead of multiplying.", total, c)
+				}
 			}
 		case strings.Contains(lowQ, "sets aside") && len(nums) >= 3:
 			total, _ := strconv.Atoi(nums[0])
@@ -3079,8 +3354,12 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 		case strings.Contains(lowQ, "shares all the markers") && len(nums) >= 3:
 			a, _ := strconv.Atoi(nums[0])
 			b, _ := strconv.Atoi(nums[1])
+			c, _ := strconv.Atoi(nums[2])
 			if sub == a*b {
 				return "That finishes Step 1 (total markers) — now divide equally among the tables."
+			}
+			if sub == a*b*c {
+				return fmt.Sprintf("Sharing %d total markers equally among %d tables calls for division, not multiplying by %d.", a*b, c, c)
 			}
 		case strings.Contains(lowQ, "dollars are left in the budget") && len(nums) >= 5:
 			budget, _ := strconv.Atoi(nums[0])
@@ -3091,6 +3370,9 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 			spent := a*p + c*qPrice
 			if sub == spent {
 				return "That is the total amount spent — now subtract the amount spent from the budget to see how many dollars are left."
+			}
+			if sub == a*p || sub == c*qPrice {
+				return "That is only one of the two purchases. Add both purchases together, then subtract the total spent from the budget."
 			}
 			if sub == budget+spent {
 				return "Check reasonableness: buying gear spends money from the budget, so less than the starting budget should remain."
@@ -3180,6 +3462,9 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 			if sub == total-a*b || sub == total-c*d {
 				return "Remember to subtract BOTH sets of cut pieces from the starting rope."
 			}
+			if sub == a*b || sub == c*d {
+				return "That is only one set of cut pieces. Add both cut lengths together, then subtract from the starting rope."
+			}
 		case strings.Contains(lowQ, "meters of rope does the crew cut altogether") && len(nums) >= 5:
 			total, _ := strconv.Atoi(nums[0])
 			a, _ := strconv.Atoi(nums[1])
@@ -3194,8 +3479,7 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 				return "Remember to add BOTH sets of cut pieces to find the total rope cut altogether."
 			}
 		}
-		_ = exp
-		return ""
+		return g4DiagnoseFallback(gradingType, expected, cleanM)
 
 	case "prealg.func.rule":
 		if g4ChoiceBlockRe.MatchString(question) {

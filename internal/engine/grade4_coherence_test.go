@@ -5155,3 +5155,215 @@ func TestGrade4Tier1PracticeQualityRepairs(t *testing.T) {
 			tzBelow, tzBelowTF, tzBelowHF, tzEqual, tzAbove, tzAboveTF, tzAboveHF, tzNonEqBare, tzNonEqStory)
 	}
 }
+
+func TestGrade4Tier2PracticeQualityRepairs(t *testing.T) {
+	eng, reg := newGrade4TestEngine(t, true)
+	engOff, regOff := newGrade4TestEngine(t, false)
+
+	// T2-02: Currency forms on arith.word.multi_step (and non-money $ guard),
+	// matching story units on arith.mult.triple / arith.mult.two_by_two and ASCII "24 x 16" blocking.
+	qBudget := `A club budget has \$200. The club buys 2 helmets at \$15 each and 3 vests at \$20 each. How many dollars are left in the budget? (enter a number)`
+	for _, valid := range []string{"110", "$110", `\$110`, "110 dollars", "$110.00", "$110 dollars"} {
+		if res := eng.GradeAnswerForQuestion("arith.word.multi_step", qBudget, "110", valid); !res.Correct {
+			t.Fatalf("T2-02 multi_step budget must accept %q: %+v", valid, res)
+		}
+	}
+	if res := eng.GradeAnswerForQuestion("arith.word.multi_step", qBudget, "110", "90 dollars"); res.Correct || !strings.Contains(res.Diagnosis, "total amount spent") {
+		t.Fatalf("T2-02 multi_step dollar-formatted miss cue missing: %+v", res)
+	}
+	qVests := "A ferry packs 4 crates with 12 life vests in each, then hands out 9 life vests. How many life vests remain? (enter a number)"
+	if res := eng.GradeAnswerForQuestion("arith.word.multi_step", qVests, "39", "$39"); res.Correct {
+		t.Fatalf("T2-02 multi_step non-money story must reject $39: %+v", res)
+	}
+	qFerry := "A ferry makes 4 trips and carries 1,208 passengers on each trip. How many passengers is that in all? (enter a number)"
+	for _, valid := range []string{"4832", "4,832", "4832 passengers", "4,832 passengers"} {
+		if res := eng.GradeAnswerForQuestion("arith.mult.triple", qFerry, "4832", valid); !res.Correct {
+			t.Fatalf("T2-02 mult.triple story must accept %q: %+v", valid, res)
+		}
+	}
+	if res := eng.GradeAnswerForQuestion("arith.mult.triple", qFerry, "4832", "4832 lanterns"); res.Correct {
+		t.Fatalf("T2-02 mult.triple story must reject mismatched unit lanterns: %+v", res)
+	}
+	qLanterns := "A workshop packs 34 crates with 28 lanterns in each crate. How many lanterns are there in total? (enter a number)"
+	if res := eng.GradeAnswerForQuestion("arith.mult.two_by_two", qLanterns, "952", "952 lanterns"); !res.Correct {
+		t.Fatalf("T2-02 mult.two_by_two KP 2 must accept matching unit lanterns: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("arith.mult.two_by_two", qLanterns, "952", "952 passengers"); res.Correct {
+		t.Fatalf("T2-02 mult.two_by_two KP 2 must reject mismatched unit passengers: %+v", res)
+	}
+	qEstLanterns := "A workshop packs 37 crates with 24 lanterns in each crate. Round each factor to the nearest ten to estimate the total number of lanterns. (enter a number)"
+	if res := eng.GradeAnswerForQuestion("arith.mult.two_by_two", qEstLanterns, "800", "800 lanterns"); !res.Correct {
+		t.Fatalf("T2-02 mult.two_by_two KP 3 must accept matching unit lanterns: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("arith.mult.two_by_two", "What is 24 x 16? (enter a number)", "384", "24 x 16"); res.Correct || !strings.Contains(res.Feedback, "Finish the calculation") {
+		t.Fatalf("T2-02 ASCII 24 x 16 expression must give form cue: %+v", res)
+	}
+
+	// T2-03: arith.div.partial_quotients diagnoses + unscaffolded KP 0 + KP 3 no parenthesized product giveaway.
+	qPQ1 := "Divide 117 by 6 using partial quotients. What is the whole-number quotient? (enter a number)"
+	if res := eng.GradeAnswerForQuestion("arith.div.partial_quotients", qPQ1, "19", "19 R 3"); res.Correct || !strings.Contains(res.Diagnosis, "without R") {
+		t.Fatalf("T2-03 partial_quotients KP 1 19 R 3 cue missing: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("arith.div.partial_quotients", qPQ1, "19", "10"); res.Correct || !strings.Contains(res.Diagnosis, "first tens chunk") {
+		t.Fatalf("T2-03 partial_quotients KP 1 tens-only cue missing: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("arith.div.partial_quotients", qPQ1, "19", "9"); res.Correct || !strings.Contains(res.Diagnosis, "ones chunk") {
+		t.Fatalf("T2-03 partial_quotients KP 1 ones-only cue missing: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("arith.div.partial_quotients", qPQ1, "19", "3"); res.Correct || !strings.Contains(res.Diagnosis, "leftover remainder") {
+		t.Fatalf("T2-03 partial_quotients KP 1 bare-remainder cue missing: %+v", res)
+	}
+	qPQ2 := "Using partial quotients to divide 117 by 6, what is the remainder after taking out all full groups of 6? (enter a number)"
+	if res := eng.GradeAnswerForQuestion("arith.div.partial_quotients", qPQ2, "3", "6"); res.Correct || !strings.Contains(res.Diagnosis, "smaller than 6") {
+		t.Fatalf("T2-03 partial_quotients KP 2 rem>=div cue missing: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("arith.div.partial_quotients", qPQ2, "3", "19"); res.Correct || !strings.Contains(res.Diagnosis, "whole-number quotient") {
+		t.Fatalf("T2-03 partial_quotients KP 2 quotient cue missing: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("arith.div.partial_quotients", qPQ2, "3", "57"); res.Correct || !strings.Contains(res.Diagnosis, "first 10 groups") {
+		t.Fatalf("T2-03 partial_quotients KP 2 leftover cue missing: %+v", res)
+	}
+	// Remainder 1 answered 0 must not leak 1 via "1 away".
+	qPQ2Rem1 := "Using partial quotients to divide 49 by 4, what is the remainder after taking out all full groups of 4? (enter a number)"
+	if res := eng.GradeAnswerForQuestion("arith.div.partial_quotients", qPQ2Rem1, "1", "0"); res.Correct || strings.Contains(res.Diagnosis, "1 away") {
+		t.Fatalf("T2-03 partial_quotients KP 2 rem=1<-0 must not leak via 1 away: %+v", res)
+	}
+	qPQ3 := "Start with 117. Take out 10 groups of 6. How much is left to divide? (enter a number)"
+	if res := eng.GradeAnswerForQuestion("arith.div.partial_quotients", qPQ3, "57", "60"); res.Correct || !strings.Contains(res.Diagnosis, "amount taken out") {
+		t.Fatalf("T2-03 partial_quotients KP 3 removed-chunk cue missing: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("arith.div.partial_quotients", qPQ3, "57", "177"); res.Correct || !strings.Contains(res.Diagnosis, "adds instead") {
+		t.Fatalf("T2-03 partial_quotients KP 3 sum cue missing: %+v", res)
+	}
+	for i := 0; i < 60; i++ {
+		p0, err := reg.GenerateContext("arith.div.partial_quotients", generator.GeneratorContext{KPOrdinal: 0, Seed: int64(91000 + i)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(p0.Question, "first take away") || strings.Contains(p0.Question, "How much is left to divide?") {
+			t.Fatalf("T2-03 partial_quotients KP 0 leaked scaffolded prompt: %q", p0.Question)
+		}
+		p3, err := reg.GenerateContext("arith.div.partial_quotients", generator.GeneratorContext{KPOrdinal: 3, Seed: int64(91100 + i)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(p3.Question, "(") && !strings.HasSuffix(p3.Question, "(enter a number)") {
+			t.Fatalf("T2-03 partial_quotients KP 3 still leaks chunk product in parentheses: %q", p3.Question)
+		}
+		if strings.Count(p3.Question, "(") != 1 {
+			t.Fatalf("T2-03 partial_quotients KP 3 expected only '(enter a number)' parens: %q", p3.Question)
+		}
+	}
+
+	// T2-04: arith.div.long KP 4 wrong-quotient arithmetic check, KP 1-3 a+b / hundreds+tens / hundreds-zero wording.
+	qDivRem := "Divide 419 by 4. Write the quotient and remainder using the letter R."
+	if res := eng.GradeAnswerForQuestion("arith.div.long", qDivRem, "104 R 3", "103 R 3"); res.Correct || !strings.Contains(res.Diagnosis, "103 x 4 + 3 = 415, not 419") {
+		t.Fatalf("T2-04 div.long KP 4 103 R 3 arithmetic check missing: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("arith.div.long", qDivRem, "104 R 3", "100 R 3"); res.Correct || !strings.Contains(res.Diagnosis, "hundreds chunk") {
+		t.Fatalf("T2-04 div.long KP 4 100 R 3 lead-chunk cue missing: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("arith.div.long", "What is 536 ÷ 4? (enter a number)", "134", "130"); res.Correct || !strings.Contains(res.Diagnosis, "Keep dividing the remaining 16 by 4") {
+		t.Fatalf("T2-04 div.long KP 1 hundreds+tens stop cue missing: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("arith.div.long", "What is 536 ÷ 4? (enter a number)", "134", "540"); res.Correct || !strings.Contains(res.Diagnosis, "instead of adding") {
+		t.Fatalf("T2-04 div.long a+b cue missing: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("arith.div.long", "What is 4,028 ÷ 4? (enter a number)", "1007", "107"); res.Correct || !strings.Contains(res.Diagnosis, "100 groups of 4") {
+		t.Fatalf("T2-04 div.long hundreds-place zero should say 100 groups: %+v", res)
+	}
+
+	// T2-05: Dead-end diagnoses across area_model, two_by_two, triple, comparison and multi_step.
+	qAM1 := "To multiply 27 x 14 with an area model, split each factor into tens and ones. What number goes in the box multiplying the tens part of 27 by the ones part of 14? (enter a number)"
+	if res := eng.GradeAnswerForQuestion("arith.mult.area_model", qAM1, "80", "378"); res.Correct || !strings.Contains(res.Diagnosis, "full product") {
+		t.Fatalf("T2-05 area_model KP 1 full-product cue missing: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("arith.mult.area_model", qAM1, "80", "70"); res.Correct || !strings.Contains(res.Diagnosis, "different box") {
+		t.Fatalf("T2-05 area_model KP 1 wrong-box cue missing: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("arith.mult.area_model", qAM1, "80", "24"); res.Correct || !strings.Contains(res.Diagnosis, "rather than adding") {
+		t.Fatalf("T2-05 area_model KP 1 added-parts cue missing: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("arith.mult.two_by_two", "What is 24 x 16? (enter a number)", "384", "168"); res.Correct || !strings.Contains(res.Diagnosis, "1 ten means multiplying by 10") {
+		t.Fatalf("T2-05 two_by_two missing tens-row zero 168 singular cue missing: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("arith.mult.two_by_two", "What is 24 x 16? (enter a number)", "384", "96"); res.Correct || !strings.Contains(res.Diagnosis, "2 tens means multiplying by 20") {
+		t.Fatalf("T2-05 two_by_two missing tens-row zero (swapped factor) 96 cue missing: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("arith.mult.two_by_two", "What is 34 x 28? (enter a number)", "952", "196"); res.Correct || !strings.Contains(res.Diagnosis, "3 tens means multiplying by 30") {
+		t.Fatalf("T2-05 two_by_two missing tens-row zero (swapped factor) 196 cue missing: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("arith.mult.two_by_two", "What is 24 x 16? (enter a number)", "384", "40"); res.Correct || !strings.Contains(res.Diagnosis, "multiplication") {
+		t.Fatalf("T2-05 two_by_two added factors 40 cue missing: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("arith.mult.two_by_two", qEstLanterns, "800", "80"); res.Correct || !strings.Contains(res.Diagnosis, "place-value zeros") {
+		t.Fatalf("T2-05 two_by_two KP 3 dropped zero 80 cue missing: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("arith.mult.two_by_two", qEstLanterns, "800", "600"); res.Correct || !strings.Contains(res.Diagnosis, "ones digit when rounding") {
+		t.Fatalf("T2-05 two_by_two KP 3 wrong-direction rounding 600 cue missing: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("arith.mult.two_by_two", qEstLanterns, "800", "900"); res.Correct || !strings.Contains(res.Diagnosis, "ones digit when rounding") {
+		t.Fatalf("T2-05 two_by_two KP 3 opposite-direction rounding 900 cue missing: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("arith.mult.two_by_two", qEstLanterns, "800", "960"); res.Correct || !strings.Contains(res.Diagnosis, "Round BOTH factors") {
+		t.Fatalf("T2-05 two_by_two KP 3 single-factor rounding 960 cue missing: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("arith.mult.triple", "What is 347 × 4? (enter a number)", "1388", "1368"); res.Correct || !strings.Contains(res.Diagnosis, "tens column") {
+		t.Fatalf("T2-05 mult.triple non-zero carry 1368 cue missing: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("arith.mult.triple", "What is 308 × 6? (enter a number)", "1848", "18048"); res.Correct || !strings.Contains(res.Diagnosis, "extra 0") {
+		t.Fatalf("T2-05 mult.triple 308x6->18048 cue missing: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("arith.word.comparison", "Jar A holds 36 shells and Jar B holds 9 shells. How many times as many shells does Jar A hold as Jar B? (enter a number)", "4", "324"); res.Correct || !strings.Contains(res.Diagnosis, "divide") {
+		t.Fatalf("T2-05 word.comparison find_mult 324 cue missing: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("arith.word.comparison", "Jar A holds 36 shells and Jar B holds 9 shells. How many more shells does Jar A hold than Jar B? (enter a number)", "27", "45"); res.Correct || !strings.Contains(res.Diagnosis, "subtract") {
+		t.Fatalf("T2-05 word.comparison add_diff 45 cue missing: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("arith.word.multi_step", qVests, "39", "7"); res.Correct || !strings.Contains(res.Diagnosis, "multiply 4 x 12") {
+		t.Fatalf("T2-05 word.multi_step mul_sub 7 cue missing: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("arith.word.multi_step", "Two boats bring 29 fish and 18 fish. Crew members pack 6 fish into each crate. How many crates are needed to pack ALL of the fish?", "8", "5"); res.Correct || !strings.Contains(res.Diagnosis, "leftover number of fish") {
+		t.Fatalf("T2-05 word.multi_step crates bare remainder 5 cue missing: %+v", res)
+	}
+
+	// T2-06: two_by_two KP 3 midpoint ties (ones==5), mult.triple trailing-zero factors and flag-off parity.
+	seenMid5 := 0
+	for i := 0; i < 120; i++ {
+		p, err := reg.GenerateContext("arith.mult.two_by_two", generator.GeneratorContext{KPOrdinal: 3, Seed: int64(92000 + i)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		aVal, _ := strconv.Atoi(p.Facts["a"])
+		bVal, _ := strconv.Atoi(p.Facts["b"])
+		if aVal%10 == 5 || bVal%10 == 5 {
+			seenMid5++
+		}
+	}
+	if seenMid5 < 10 {
+		t.Fatalf("T2-06 two_by_two KP 3 missing ones==5 midpoint ties: got %d/120", seenMid5)
+	}
+	seenTrailZero := 0
+	for i := 0; i < 160; i++ {
+		p, err := reg.GenerateContext("arith.mult.triple", generator.GeneratorContext{KPOrdinal: 2, Seed: int64(93000 + i)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		aVal, _ := strconv.Atoi(p.Facts["a"])
+		if aVal%10 == 0 {
+			seenTrailZero++
+		}
+	}
+	if seenTrailZero < 10 {
+		t.Fatalf("T2-06 mult.triple KP 2 missing trailing-zero factors: got %d/160", seenTrailZero)
+	}
+	if pOff, err := regOff.GenerateContext("arith.div.partial_quotients", generator.GeneratorContext{KPOrdinal: 3, Seed: 91100}); err != nil || pOff.Question == "" {
+		t.Fatalf("T2-06 flag-off partial_quotients failed: err=%v p=%+v", err, pOff)
+	}
+	if res := engOff.GradeAnswerForQuestion("arith.mult.triple", qFerry, "4832", "4832"); !res.Correct {
+		t.Fatalf("T2-06 flag-off numeric grading parity failed: %+v", res)
+	}
+	if res := engOff.GradeAnswerForQuestion("arith.mult.triple", qFerry, "4832", "4832 passengers"); res.Correct {
+		t.Fatalf("T2-06 flag-off must not activate Grade 4 story-unit stripping: %+v", res)
+	}
+}
