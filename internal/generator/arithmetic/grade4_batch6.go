@@ -571,8 +571,38 @@ func grade4MissingAddendProblem(kp int) generator.Problem {
 // across three completely disjoint pools (excluding worked 8 + 7 and 28 + 7):
 // KP 1 finds the jump to the next ten (tens digits 0, 1, 4), KP 2 finds the
 // leftover part of b after bridging (tens digits 2, 5; b > need && left != need),
-// KP 3 computes the bridged sum (tens digits 3, 6) and KP 0 mixes all three.
+// KP 3 computes the bridged sum (tens digits 3, 6) and KP 0 serves uncued two-digit bridging sums.
 func grade4MakingTenProblem(kp int) generator.Problem {
+	if kp == 0 {
+		// Independent Review/Quiz (KP 0): serve 100% uncued two-digit bridging sums
+		// below 90 (no crossing-hundreds surprises, excluding worked 28) instead of sub-steps.
+		var pool0 [][2]int
+		for tens := 1; tens <= 8; tens++ {
+			for ones := 6; ones <= 9; ones++ {
+				a := tens*10 + ones
+				if a == 28 {
+					continue
+				}
+				need := 10 - ones
+				for b := need + 1; b <= 9; b++ {
+					pool0 = append(pool0, [2]int{a, b})
+				}
+			}
+		}
+		pair := pool0[rand.Intn(len(pool0))]
+		a, b := pair[0], pair[1]
+		need := 10 - (a % 10)
+		left := b - need
+		nextTen := a + need
+		sum := a + b
+		return generator.Problem{
+			Question:    fmt.Sprintf("What is %d + %d? (enter a number)", a, b),
+			Answer:      strconv.Itoa(sum),
+			Explanation: fmt.Sprintf("Bridge to %d: %d + %d = %d. Then add the remaining %d (%d - %d = %d): %d + %d = %d.", nextTen, a, need, nextTen, left, b, need, left, nextTen, left, sum),
+			Facts:       map[string]string{"a": strconv.Itoa(a), "b": strconv.Itoa(b), "need": strconv.Itoa(need), "leftover": strconv.Itoa(left), "sum": strconv.Itoa(sum), "answer": strconv.Itoa(sum)},
+			KPOrdinal:   kp,
+		}
+	}
 	mode := kp
 	if mode < 1 || mode > 3 {
 		mode = 1 + rand.Intn(3)
@@ -913,7 +943,7 @@ func grade4OrderOpsBasicProblem(kp int) generator.Problem {
 				continue
 			}
 			d = b*c + 5 + rand.Intn(22)
-			if d == b || d == c {
+			if d == b || d == c || (d == 20 && ((b == 3 && c == 4) || (b == 4 && c == 3))) {
 				continue
 			}
 			// Require all 4 expression choices to evaluate to strictly distinct totals.

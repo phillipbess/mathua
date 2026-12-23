@@ -5820,3 +5820,207 @@ func TestGrade4Tier3BPracticeQualityRepairs(t *testing.T) {
 		t.Fatalf("flag-off frac.basics.concept failed: %v", err)
 	}
 }
+
+func TestGrade4Tier3CPracticeQualityRepairs(t *testing.T) {
+	eng, reg := newGrade4TestEngine(t, true)
+	engOff, _ := newGrade4TestEngine(t, false)
+
+	// T3C-01: Generators: add.single reaches 9, mult.concept bounded & no (3,8),
+	// near_doubles bounded 3..12 & uncued KP 0, compensation excludes 47/90 & reaches 91..98 & uncued KP 0,
+	// making_ten KP 0 uncued 2-digit sums, doubling_halving KP 3 strictly mental math,
+	// worked exclusions on mult.2_5_10, div.basic, div.remainder, order_ops.basic.
+	sawNine := false
+	for i := 0; i < 160; i++ {
+		pA, err := reg.GenerateContext("arith.add.single", generator.GeneratorContext{Seed: int64(97000 + i)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(pA.Question, "9") {
+			sawNine = true
+		}
+		pMC, err := reg.GenerateContext("arith.mult.concept", generator.GeneratorContext{Difficulty: 0.9, Seed: int64(97100 + i)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		gVal, _ := strconv.Atoi(pMC.Facts["groups"])
+		pVal, _ := strconv.Atoi(pMC.Facts["per_group"])
+		if gVal < 2 || gVal > 9 || pVal < 2 || pVal > 9 || (gVal == 3 && pVal == 8) || (gVal == 8 && pVal == 3) {
+			t.Fatalf("T3C-01 mult.concept out of Grade 4 bounds or echoed 3x8: %q", pMC.Question)
+		}
+		pND0, err := reg.GenerateContext("arith.ops.near_doubles", generator.GeneratorContext{KPOrdinal: 0, Seed: int64(97200 + i)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		ndA, _ := strconv.Atoi(pND0.Facts["a"])
+		if ndA < 3 || ndA > 12 || ndA == 7 || ndA == 8 || strings.Contains(pND0.Question, "How much more") {
+			t.Fatalf("T3C-01 near_doubles KP 0 out of bounds or binary gap: a=%d q=%q", ndA, pND0.Question)
+		}
+		pComp0, err := reg.GenerateContext("arith.ops.compensation", generator.GeneratorContext{KPOrdinal: 0, Seed: int64(97300 + i)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		cA, _ := strconv.Atoi(pComp0.Facts["a"])
+		if cA == 47 || cA == 90 || cA%10 == 0 || strings.Contains(pComp0.Question, "How much must") || strings.Contains(pComp0.Question, "Adding 10 to") {
+			t.Fatalf("T3C-01 compensation KP 0 leaked scaffold or worked echo: a=%d q=%q", cA, pComp0.Question)
+		}
+		pM10, err := reg.GenerateContext("arith.ops.making_ten", generator.GeneratorContext{KPOrdinal: 0, Seed: int64(97400 + i)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		m10A, _ := strconv.Atoi(pM10.Facts["a"])
+		if m10A < 16 || m10A >= 90 || m10A == 28 || strings.Contains(pM10.Question, "leftover") || strings.Contains(pM10.Question, "reach the next ten") {
+			t.Fatalf("T3C-01 making_ten KP 0 leaked sub-step or out-of-range a=%d: %q", m10A, pM10.Question)
+		}
+		pDH3, err := reg.GenerateContext("arith.ops.doubling_halving", generator.GeneratorContext{KPOrdinal: 3, Seed: int64(97500 + i)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		dA, _ := strconv.Atoi(pDH3.Facts["a"])
+		dB, _ := strconv.Atoi(pDH3.Facts["b"])
+		evenF, fiveF := dA, dB
+		if evenF%2 != 0 {
+			evenF, fiveF = dB, dA
+		}
+		if !(fiveF == 5 || evenF/2 <= 12 || (fiveF == 25 && evenF%4 == 0)) {
+			t.Fatalf("T3C-01 doubling_halving KP 3 served non-mental pair %d x %d: %q", dA, dB, pDH3.Question)
+		}
+		p2510, err := reg.GenerateContext("arith.mult.2_5_10", generator.GeneratorContext{Difficulty: 0.6, Seed: int64(97600 + i)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(p2510.Question, `2 \times 10`) || strings.Contains(p2510.Question, `5 \times 4`) || strings.Contains(p2510.Question, `10 \times 2`) {
+			t.Fatalf("T3C-01 mult.2_5_10 echoed worked fact: %q", p2510.Question)
+		}
+		pDB, err := reg.GenerateContext("arith.div.basic", generator.GeneratorContext{Difficulty: 0.6, Seed: int64(97700 + i)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if pDB.Facts["dividend"] == "42" && (pDB.Facts["divisor"] == "6" || pDB.Facts["divisor"] == "7") {
+			t.Fatalf("T3C-01 div.basic echoed worked 42/6 or 42/7: %q", pDB.Question)
+		}
+		pDR, err := reg.GenerateContext("arith.div.remainder", generator.GeneratorContext{Difficulty: 0.5, Seed: int64(97800 + i)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if (pDR.Facts["dividend"] == "23" && pDR.Facts["divisor"] == "4") || (pDR.Facts["dividend"] == "29" && pDR.Facts["divisor"] == "5") {
+			t.Fatalf("T3C-01 div.remainder echoed worked 23/4 or 29/5: %q", pDR.Question)
+		}
+	}
+	if !sawNine {
+		t.Fatalf("T3C-01 arith.add.single never generated a 9 across 160 draws")
+	}
+	saw90s := false
+	for i := 0; i < 80; i++ {
+		pC3, err := reg.GenerateContext("arith.ops.compensation", generator.GeneratorContext{KPOrdinal: 3, Seed: int64(97900 + i)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		cA, _ := strconv.Atoi(pC3.Facts["a"])
+		if cA == 47 || cA == 90 {
+			t.Fatalf("T3C-01 compensation KP 3 echoed %d: %q", cA, pC3.Question)
+		}
+		if cA >= 91 && cA <= 98 {
+			saw90s = true
+		}
+	}
+	if !saw90s {
+		t.Fatalf("T3C-01 compensation KP 3 never sampled 91..98 regrouping boundary")
+	}
+
+	// T3C-02: Leading minus diagnosed (not op-blocked), div.concept unit stripping, div.remainder R form cue.
+	qSubStory := "Maya collected 25 shells and Leo collected 68 shells. How many more shells did Leo collect than Maya? (enter a number)"
+	if res := eng.GradeAnswerForQuestion("arith.sub.double", qSubStory, "43", "-43"); res.Correct ||
+		strings.Contains(res.Feedback, "Finish the calculation") ||
+		!strings.Contains(res.Diagnosis, "not negative") {
+		t.Fatalf("T3C-02 sub.double -43 should diagnose order cleanly: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("arith.sub.double", "What is 68 - 25? (enter a number)", "43", "68 - 25"); res.Correct ||
+		!strings.Contains(res.Feedback, "Finish the calculation") {
+		t.Fatalf("T3C-02 sub.double binary expression must stay blocked: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("arith.sub.double", qSubStory, "43", "-43 - 10"); res.Correct ||
+		!strings.Contains(res.Feedback, "Finish the calculation") {
+		t.Fatalf("T3C-02 sub.double '-43 - 10' binary expression must stay blocked: %+v", res)
+	}
+	qDivC := "We have 20 lights. We put 4 lights in each row. How many rows do we need?"
+	if res := eng.GradeAnswerForQuestion("arith.div.concept", qDivC, "5", "5 rows"); !res.Correct {
+		t.Fatalf("T3C-02 div.concept rejected '5 rows': %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("arith.div.concept", qDivC, "5", "5 lights"); res.Correct {
+		t.Fatalf("T3C-02 div.concept must reject mismatched unit '5 lights': %+v", res)
+	}
+	qDivRem := "What is the remainder when 39 is divided by 7?"
+	if res := eng.GradeAnswerForQuestion("arith.div.remainder", qDivRem, "4", "5 R 4"); res.Correct ||
+		!strings.Contains(res.Feedback, "without R") || res.Diagnosis != "" {
+		t.Fatalf("T3C-02 div.remainder '5 R 4' should surface clean R form cue: %+v", res)
+	}
+
+	// T3C-03: Binary-domain leak elimination and dead-end diagnoses across Tier 3C topics.
+	qNDGap := `How much more than the double \(11 + 11\) is \(11 + 13\)? (enter a number)`
+	if res := eng.GradeAnswerForQuestion("arith.ops.near_doubles", qNDGap, "2", "1"); res.Correct ||
+		strings.Contains(strings.ToLower(res.Diagnosis), "1 away") ||
+		!strings.Contains(res.Diagnosis, "how far apart") {
+		t.Fatalf("T3C-03 near_doubles KP 2 leaked '1 away' or missing cue: %+v", res)
+	}
+	qCompKP1 := "To add 8 to 35 by compensation, first add 10. How much must be subtracted? (enter a number)"
+	if res := eng.GradeAnswerForQuestion("arith.ops.compensation", qCompKP1, "2", "1"); res.Correct ||
+		strings.Contains(strings.ToLower(res.Diagnosis), "1 away") ||
+		!strings.Contains(res.Diagnosis, "Compare the number being added with 10") {
+		t.Fatalf("T3C-03 compensation KP 1 leaked '1 away' or missing cue: %+v", res)
+	}
+
+	diagCases := []struct {
+		concept, q, exp, ans, wantSub string
+	}{
+		{"arith.add.single", `What is \(8 + 3\)?`, "11", "5", "difference between 8 and 3"},
+		{"arith.add.double", `What is \(24 + 32\)?`, "56", "46", "tens column"},
+		{"arith.sub.double", "What is 68 - 25? (enter a number)", "43", "33", "tens column"},
+		{"arith.add.triple", `What is \(645 + 789\)?`, "1434", "1,334", "hundreds column"},
+		{"arith.add.missing_addend", "34 + ___ = 79. What number goes in the blank? (enter a number)", "45", "35", "tens difference"},
+		{"arith.ops.making_ten", "Bridge to the next ten to find 38 + 7. (enter a number)", "45", "40", "reaches the next ten"},
+		{"arith.ops.near_doubles", `What is \(9 + 11\)? (enter a number)`, "20", "18", "is the double"},
+		{"arith.ops.compensation", `What is \(54+8\)? (enter a number)`, "62", "66", "overshoots 8 by 2"},
+		{"arith.ops.fact_families", "In a fact family, the product is 42 and one factor is 6. What is the other factor? (enter a number)", "7", "252", "already the product"},
+		{"arith.ops.fact_families", "The equation 6 x 12 = 72 belongs to a fact family. Which other equation belongs to the same fact family?\n\nA) 72 ÷ 6 = 12\n\nB) 72 ÷ 8 = 9\n\nC) 6 ÷ 72 = 12\n\nD) 72 - 6 = 66", "72 ÷ 6 = 12", "B", "exact same two factors"},
+		{"arith.ops.doubling_halving", "Use doubling and halving to compute 16 x 25. What is the product? (enter a number)", "400", "1,600", "factor of 4"},
+		{"arith.estimate.sum", "Round each number to the nearest hundred first, then add to estimate 782 + 681. (enter a number)", "1500", "1,463", "exact result"},
+		{"arith.estimate.sum", "Round each number to the nearest hundred first, then add to estimate 782 + 681. (enter a number)", "1500", "1400", "tens digit against 5"},
+		{"arith.mult.concept", "4 groups of 6 = ?", "24", "10", "is the sum 4 + 6"},
+		{"arith.mult.2_5_10", `\(5 \times 7 = ?\)`, "35", "12", "is the sum 5 + 7"},
+		{"arith.mult.tables", `\(6 \times 7 = ?\)`, "42", "13", "is the sum 6 + 7"},
+		{"arith.div.concept", qDivC, "5", "80", "already the total"},
+		{"arith.div.concept", "We have 20 lights shared equally among 5 rows. What does 20 ÷ 5 = 4 count?\n\nA) 4 lights per row\n\nB) 4 rows of lights\n\nC) 4 extra lights\n\nD) 4 total lights", "4 lights per row", "B", "already given in the story"},
+		{"arith.div.basic", `\(56 \div 8 = ?\)`, "7", "448", "Check the division sign"},
+		{"arith.div.remainder", qDivRem, "4", "5", "number of full groups"},
+		{"arith.order_ops.basic", "Evaluate: 20 - 3 x 4 (enter a number)", "8", "12", "only the multiplication step"},
+		{"arith.order_ops.basic", "In the expression 5 + 3 x 4, which calculation must you do first?\n\nA) Multiply 3 x 4 = 12\n\nB) Add 5 + 3 = 8\n\nC) Multiply 5 x 4 = 20\n\nD) Add 5 + 4 = 9", "Multiply 3 x 4 = 12", "B", "Without parentheses"},
+	}
+	for _, tc := range diagCases {
+		res := eng.GradeAnswerForQuestion(tc.concept, tc.q, tc.exp, tc.ans)
+		if res.Correct || !strings.Contains(strings.ToLower(res.Diagnosis), strings.ToLower(tc.wantSub)) {
+			t.Fatalf("T3C-03 diag mismatch for %s (%q): got %+v, want %q", tc.concept, tc.ans, res, tc.wantSub)
+		}
+	}
+
+	// Preserve Sentinel silent slip on arith.mult.tables (5 x 6 -> 24 stays empty diagnosis).
+	if res := eng.GradeAnswerForQuestion("arith.mult.tables", "What is 5 x 6?", "30", "24"); res.Correct || res.Diagnosis != "" {
+		t.Fatalf("T3C-03 mult.tables silent slip contract broken: %+v", res)
+	}
+
+	// Regression checks: making_ten KP 2 never falls through to KP 3 sum cues; sub.double decade boundary never falsely claims tens digit matches.
+	qM10KP2 := "To add 27 + 8 by making the next ten, you split 8 into one part that reaches the next ten and a leftover part. What is the leftover part? (enter a number)"
+	for _, bad := range []string{"30", "15"} {
+		res := eng.GradeAnswerForQuestion("arith.ops.making_ten", qM10KP2, "5", bad)
+		if res.Correct || !strings.Contains(res.Diagnosis, "leftover part") || strings.Contains(res.Diagnosis, "reaches the next ten, yet") {
+			t.Fatalf("T3C-03 making_ten KP 2 fell through to KP 3 cue on %q: %+v", bad, res)
+		}
+	}
+	if res := eng.GradeAnswerForQuestion("arith.sub.double", "What is 73 - 23? (enter a number)", "50", "49"); res.Correct || strings.Contains(res.Diagnosis, "tens digit matches") {
+		t.Fatalf("T3C-03 sub.double 73-23=50 answered 49 must not falsely claim tens digit matches: %+v", res)
+	}
+
+	// Flag-off parity: Grade 4 off keeps default behavior unaffected.
+	if resOff := engOff.GradeAnswerForQuestion("arith.div.concept", qDivC, "5", "5 rows"); resOff.Correct {
+		t.Fatalf("flag-off div.concept should not run Grade 4 unit stripper")
+	}
+}

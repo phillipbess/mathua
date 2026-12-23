@@ -384,10 +384,23 @@ func (e *Engine) grade4GradeAnswer(conceptID, question, expectedAnswer, userAnsw
 				cleaned = strippedPlace
 			}
 		}
-		if strings.HasPrefix(cleaned, "+") && len(cleaned) > 1 && g4IsASCIIByteDigit(cleaned[1]) {
-			cleaned = cleaned[1:]
+		opCheck := cleaned
+		if strings.HasPrefix(opCheck, "+") && len(opCheck) > 1 && g4IsASCIIByteDigit(opCheck[1]) {
+			opCheck = opCheck[1:]
+		} else if conceptID == "arith.sub.single" || conceptID == "arith.sub.double" || conceptID == "arith.add.missing_addend" {
+			if strings.HasPrefix(opCheck, "−") {
+				rest := strings.TrimSpace(opCheck[len("−"):])
+				if len(rest) > 0 && g4IsASCIIByteDigit(rest[0]) {
+					opCheck = rest
+				}
+			} else if strings.HasPrefix(opCheck, "-") {
+				rest := strings.TrimSpace(opCheck[1:])
+				if len(rest) > 0 && g4IsASCIIByteDigit(rest[0]) {
+					opCheck = rest
+				}
+			}
 		}
-		if g4ArithOpRe.MatchString(cleaned) || ((conceptID == "arith.mult.triple" || conceptID == "arith.mult.area_model" || conceptID == "arith.mult.two_by_two") && g4AsciiMultExprRe.MatchString(cleaned)) {
+		if g4ArithOpRe.MatchString(opCheck) || ((conceptID == "arith.mult.triple" || conceptID == "arith.mult.area_model" || conceptID == "arith.mult.two_by_two") && g4AsciiMultExprRe.MatchString(opCheck)) {
 			fb := "Finish the calculation to write one single number."
 			if conceptID == "frac.basics.parts" && strings.Contains(cleaned, "/") {
 				fb = "Write just the single whole number asked for (not the whole fraction)."
@@ -1257,6 +1270,23 @@ func (e *Engine) grade4GradeAnswer(conceptID, question, expectedAnswer, userAnsw
 		}
 		return grader.Result{}, false
 
+	case "arith.div.concept":
+		if g4ChoiceBlockRe.MatchString(question) {
+			return grader.Result{}, false
+		}
+		cleaned := g4CleanMath(ans)
+		if c, stripped := g4StripDivConceptUnit(question, cleaned); stripped {
+			return e.gr.Grade(grader.GradingNumeric, exp, c), true
+		}
+		return grader.Result{}, false
+
+	case "arith.div.remainder":
+		cleaned := strings.TrimSpace(g4CleanMath(ans))
+		if g4RemFormRe.MatchString(cleaned) {
+			return grader.Result{Correct: false, Score: 0, Feedback: "This question asks only for the leftover remainder. Enter just one whole number without R."}, true
+		}
+		return grader.Result{}, false
+
 	case "arith.compare.whole":
 		// KP 2: Order 3 whole numbers least to greatest; strip 4-digit thousands
 		// commas safely and accept commas, semicolons or "<" separators.
@@ -1396,7 +1426,7 @@ func (e *Engine) answerExplanation(id string, explanation string, result grader.
 			"arith.money.change", "arith.place.tens", "arith.place.hundreds", "arith.place.thousands",
 			"arith.place.millions", "arith.round.hundreds", "arith.round.thousands",
 			"arith.mult.triple", "arith.mult.area_model", "arith.mult.two_by_two",
-			"arith.div.partial_quotients",
+			"arith.div.partial_quotients", "arith.div.remainder",
 			"arith.word.comparison", "arith.word.multi_step", "prealg.func.rule",
 			"arith.dec.add", "prealg.measure.convert", "geo.basic.angle_measure":
 			return result.Feedback + "\n\n" + explanation
@@ -1715,7 +1745,7 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 	case "arith.add.single":
 		sub, err := strconv.Atoi(trimmedAns)
 		exp, errE := strconv.Atoi(strings.TrimSpace(expected))
-		if err == nil && errE == nil && (sub == exp-1 || sub == exp+1) {
+		if err == nil && errE == nil && sub != exp {
 			if m := g4AddPairRe.FindStringSubmatch(question); m != nil {
 				a, _ := strconv.Atoi(m[1])
 				b, _ := strconv.Atoi(m[2])
@@ -1723,15 +1753,24 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 				if small > big {
 					big, small = small, big
 				}
-				return fmt.Sprintf("Start at %d and count on %d more to check where you land.", big, small)
+				if sub == big-small && big-small != exp {
+					return fmt.Sprintf("%d is the difference between %d and %d. Check the plus sign and add the two numbers together.", sub, big, small)
+				}
+				if sub == exp-1 || sub == exp+1 {
+					return fmt.Sprintf("Start at %d and count on %d more to check where you land.", big, small)
+				}
+				return fmt.Sprintf("Start at %d and count on %d more to find the sum.", big, small)
 			}
 		}
 		return ""
 
 	case "arith.sub.single":
-		sub, err := strconv.Atoi(trimmedAns)
+		sub, err := strconv.Atoi(strings.ReplaceAll(strings.ReplaceAll(trimmedAns, "−", "-"), " ", ""))
 		exp, errE := strconv.Atoi(strings.TrimSpace(expected))
-		if err == nil && errE == nil {
+		if err == nil && errE == nil && sub != exp {
+			if sub < 0 {
+				return "Start from the larger number and take away the smaller number so the difference is not negative."
+			}
 			if m := g4SubSinglePairRe.FindStringSubmatch(question); m != nil {
 				a, _ := strconv.Atoi(m[1])
 				b, _ := strconv.Atoi(m[2])
@@ -1741,6 +1780,34 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 				if sub == exp-1 || sub == exp+1 {
 					return fmt.Sprintf("Start at %d and count back %d to check where you land.", a, b)
 				}
+			}
+		}
+		return ""
+
+	case "arith.add.double":
+		sub, err := strconv.Atoi(strings.ReplaceAll(trimmedAns, ",", ""))
+		exp, errE := strconv.Atoi(strings.TrimSpace(expected))
+		if err == nil && errE == nil && sub != exp {
+			if m := g4AddPairRe.FindStringSubmatch(question); m != nil {
+				a, _ := strconv.Atoi(m[1])
+				b, _ := strconv.Atoi(m[2])
+				diff := a - b
+				if diff < 0 {
+					diff = -diff
+				}
+				if sub == diff && diff != exp {
+					return fmt.Sprintf("%d is the difference between %d and %d. Check the plus sign and add tens with tens and ones with ones.", sub, a, b)
+				}
+				if sub == exp-10 || sub == exp+10 {
+					return "The ones digit matches. Recheck the tens column by adding the two tens parts carefully."
+				}
+				if sub%10 == exp%10 && sub/10 != exp/10 {
+					return "The ones digit matches. Check the tens column by adding the two tens digits."
+				}
+				if sub/10 == exp/10 && sub%10 != exp%10 {
+					return "The tens digit matches. Check the ones column by adding the two ones digits."
+				}
+				return "Split each number into tens and ones, add tens with tens and ones with ones, then combine."
 			}
 		}
 		return ""
@@ -1890,7 +1957,7 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 					return fmt.Sprintf("The question asks for the whole number of 1/%d copies that make %d/%d, not the fraction itself.", d1, targetNum, d1)
 				}
 				if subInt, errI := strconv.ParseInt(cleanA, 10, 64); errI == nil && subInt == d1 {
-					return fmt.Sprintf("%d is the denominator (the size of each unit piece). Count how many copies of 1/%d make %d/%d.", d1, d1, targetNum, d1)
+					return fmt.Sprintf("%d is the denominator (how many equal parts make one whole). Count how many copies of 1/%d make %d/%d.", d1, d1, targetNum, d1)
 				}
 				return fmt.Sprintf("Count how many copies of 1/%d make %d/%d.", d1, targetNum, d1)
 			}
@@ -2273,12 +2340,19 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 		return g4DiagnoseFallback(gradingType, expected, answer)
 
 	case "arith.add.triple":
-		sub, err := strconv.Atoi(trimmedAns)
+		sub, err := strconv.Atoi(strings.ReplaceAll(trimmedAns, ",", ""))
 		exp, errE := strconv.Atoi(strings.TrimSpace(expected))
-		if err == nil && errE == nil {
+		if err == nil && errE == nil && sub != exp {
 			if m := g4AddPairRe.FindStringSubmatch(question); m != nil {
 				a, _ := strconv.Atoi(m[1])
 				b, _ := strconv.Atoi(m[2])
+				diff := a - b
+				if diff < 0 {
+					diff = -diff
+				}
+				if sub == diff && diff != exp {
+					return fmt.Sprintf("%d is the difference between %d and %d. Check the plus sign and add place by place from ones to hundreds.", sub, a, b)
+				}
 				if sub%10 == exp%10 && (sub/10)%10 != (exp/10)%10 {
 					c1 := (a%10 + b%10) / 10
 					ta, tb := (a/10)%10, (b/10)%10
@@ -2289,6 +2363,9 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 				}
 				if sub%100 == exp%100 && sub/100 != exp/100 {
 					return fmt.Sprintf("The tens and ones (%02d) match. Check the hundreds column and any traded hundred.", exp%100)
+				}
+				if sub%10 != exp%10 {
+					return fmt.Sprintf("Start in the ones column: check %d + %d and trade 10 ones for 1 ten if needed.", a%10, b%10)
 				}
 			}
 		}
@@ -3073,13 +3150,279 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 		return ""
 
 	case "arith.div.remainder":
-		m := g4DivRemainderRe.FindStringSubmatch(question)
-		if m != nil {
-			div, err1 := strconv.Atoi(m[1])
-			sub, err2 := strconv.Atoi(trimmedAns)
-			if err1 == nil && err2 == nil && div > 0 && sub >= div {
-				return fmt.Sprintf("Check whether another full group of %d fits inside %d — a remainder must be smaller than %d.", div, sub, div)
+		if g4RemFormRe.MatchString(strings.TrimSpace(g4CleanMath(trimmedAns))) {
+			return ""
+		}
+		sub, err2 := strconv.Atoi(trimmedAns)
+		exp, errE := strconv.Atoi(strings.TrimSpace(expected))
+		if err2 != nil || errE != nil || sub == exp {
+			return ""
+		}
+		if mFull := g4DivRemainderFullRe.FindStringSubmatch(question); mFull != nil {
+			a, _ := strconv.Atoi(mFull[1])
+			div, _ := strconv.Atoi(mFull[2])
+			if div > 0 {
+				if sub >= div {
+					return fmt.Sprintf("Check whether another full group of %d fits inside %d, because a remainder must be smaller than %d.", div, sub, div)
+				}
+				q := a / div
+				if sub == q && q != exp {
+					return fmt.Sprintf("%d is the number of full groups of %d (the quotient). The question asks for the leftover remainder after taking out %d groups of %d.", q, div, q, div)
+				}
+				if sub == 0 {
+					return fmt.Sprintf("%d does not divide evenly by %d. Find how many are left over after making full groups of %d.", a, div, div)
+				}
+				return fmt.Sprintf("Find the largest multiple of %d at or below %d, then check how many are left over.", div, a)
 			}
+		} else if m := g4DivRemainderRe.FindStringSubmatch(question); m != nil {
+			div, err1 := strconv.Atoi(m[1])
+			if err1 == nil && div > 0 && sub >= div {
+				return fmt.Sprintf("Check whether another full group of %d fits inside %d, because a remainder must be smaller than %d.", div, sub, div)
+			}
+		}
+		return ""
+
+	case "arith.mult.concept":
+		sub, err := strconv.Atoi(strings.ReplaceAll(trimmedAns, ",", ""))
+		exp, errE := strconv.Atoi(strings.TrimSpace(expected))
+		if err == nil && errE == nil && sub != exp {
+			if m := g4MultConceptRe.FindStringSubmatch(question); m != nil {
+				a, _ := strconv.Atoi(m[1])
+				b, _ := strconv.Atoi(m[2])
+				if sub == a+b {
+					return fmt.Sprintf("%d is the sum %d + %d. Equal groups use multiplication (%d groups of %d), not addition.", sub, a, b, a, b)
+				}
+				if sub == (a-1)*b || sub == (a+1)*b || sub == a*(b-1) || sub == a*(b+1) {
+					return fmt.Sprintf("Recount the equal groups carefully: %d groups of %d means adding %d a total of %d times.", a, b, b, a)
+				}
+				return fmt.Sprintf("Count %d equal groups with %d in each group by multiplying %d by %d.", a, b, a, b)
+			}
+		}
+		return ""
+
+	case "arith.mult.2_5_10":
+		sub, err := strconv.Atoi(strings.ReplaceAll(trimmedAns, ",", ""))
+		exp, errE := strconv.Atoi(strings.TrimSpace(expected))
+		if err == nil && errE == nil && sub != exp {
+			if m := g4MultPairRe.FindStringSubmatch(question); m != nil {
+				a, _ := strconv.Atoi(m[1])
+				b, _ := strconv.Atoi(m[2])
+				if sub == a+b {
+					return fmt.Sprintf("%d is the sum %d + %d. Check the multiplication sign and skip-count equal groups instead.", sub, a, b)
+				}
+				if (a == 10 || b == 10) && sub%10 != 0 {
+					return "Every multiple of 10 ends in 0."
+				}
+				if (a == 5 || b == 5) && sub%5 != 0 {
+					return "Every multiple of 5 ends in 0 or 5."
+				}
+				if (a == 2 || b == 2) && sub%2 != 0 {
+					return "Every multiple of 2 is an even number."
+				}
+			}
+		}
+		return g4DiagnoseFallback(gradingType, expected, answer)
+
+	case "arith.mult.tables":
+		sub, err := strconv.Atoi(strings.ReplaceAll(trimmedAns, ",", ""))
+		exp, errE := strconv.Atoi(strings.TrimSpace(expected))
+		if err == nil && errE == nil && sub != exp {
+			if m := g4MultPairRe.FindStringSubmatch(question); m != nil {
+				a, _ := strconv.Atoi(m[1])
+				b, _ := strconv.Atoi(m[2])
+				if sub == a+b {
+					return fmt.Sprintf("%d is the sum %d + %d. Check the multiplication sign and find %d equal groups of %d.", sub, a, b, a, b)
+				}
+			}
+		}
+		return g4DiagnoseFallback(gradingType, expected, answer)
+
+	case "arith.div.concept":
+		if g4ChoiceBlockRe.MatchString(question) {
+			chosen := strings.ToLower(g4ChoiceText(question, trimmedAns))
+			if strings.Contains(chosen, "extra") || strings.Contains(chosen, "leftover") || strings.Contains(chosen, "total") {
+				return "The quotient counts equal groups or items per group, not extra or total items. Reread what the problem asks."
+			}
+			return "Check which count is already given in the story (the number of rows or the lights in each row). The quotient counts the other quantity."
+		}
+		cleanDC := trimmedAns
+		if c, stripped := g4StripDivConceptUnit(question, cleanDC); stripped {
+			cleanDC = c
+		}
+		sub, err := strconv.Atoi(strings.ReplaceAll(cleanDC, ",", ""))
+		exp, errE := strconv.Atoi(strings.TrimSpace(expected))
+		if err == nil && errE == nil && sub != exp {
+			nums := g4InterpNumsRe.FindAllString(question, -1)
+			if len(nums) >= 2 {
+				total, _ := strconv.Atoi(nums[0])
+				d, _ := strconv.Atoi(nums[1])
+				if d > total {
+					total, d = d, total
+				}
+				if d > 0 {
+					if sub == total*d {
+						return fmt.Sprintf("%d multiplies %d by %d. Here %d is already the total being split into equal groups, so divide instead.", sub, total, d, total)
+					}
+					if sub == total-d || sub == total+d {
+						return fmt.Sprintf("Splitting %d into equal groups uses division, not addition or subtraction.", total)
+					}
+					if sub == d && d != exp {
+						return fmt.Sprintf("%d is the number already given in the story. Divide %d by %d to find the missing count.", d, total, d)
+					}
+					return fmt.Sprintf("Divide the total (%d) into equal groups using %d.", total, d)
+				}
+			}
+		}
+		return ""
+
+	case "arith.div.basic":
+		sub, err := strconv.Atoi(strings.ReplaceAll(trimmedAns, ",", ""))
+		exp, errE := strconv.Atoi(strings.TrimSpace(expected))
+		if err == nil && errE == nil && sub != exp {
+			if m := g4DivBasicRe.FindStringSubmatch(question); m != nil {
+				a, _ := strconv.Atoi(m[1])
+				b, _ := strconv.Atoi(m[2])
+				if sub == a*b {
+					return fmt.Sprintf("%d multiplies %d by %d. Check the division sign and find how many groups of %d fit in %d.", sub, a, b, b, a)
+				}
+				if sub == a-b || sub == a+b {
+					return fmt.Sprintf("Check the division sign: find what number times %d equals %d.", b, a)
+				}
+			}
+		}
+		return g4DiagnoseFallback(gradingType, expected, answer)
+
+	case "arith.ops.near_doubles":
+		sub, err := strconv.Atoi(strings.ReplaceAll(trimmedAns, ",", ""))
+		exp, errE := strconv.Atoi(strings.TrimSpace(expected))
+		if err != nil || errE != nil || sub == exp {
+			return ""
+		}
+		if strings.Contains(question, "How much more than the double") {
+			pairs := g4AddPairRe.FindAllStringSubmatch(question, -1)
+			if len(pairs) >= 2 {
+				a, _ := strconv.Atoi(pairs[0][1])
+				l, _ := strconv.Atoi(pairs[1][1])
+				r, _ := strconv.Atoi(pairs[1][2])
+				if sub == 2*a || sub == l+r {
+					return "The question asks how much more the near double is than the double, not the full sum. Compare the two addends."
+				}
+			}
+			return "Compare the two addends in the near double to the matching double: how far apart are the two numbers?"
+		}
+		if m := g4AddPairRe.FindStringSubmatch(question); m != nil {
+			l, _ := strconv.Atoi(m[1])
+			r, _ := strconv.Atoi(m[2])
+			lo, hi := l, r
+			if lo > hi {
+				lo, hi = hi, lo
+			}
+			gap := hi - lo
+			if sub == 2*lo {
+				return fmt.Sprintf("%d is the double %d + %d. Remember to add the extra %d.", sub, lo, lo, gap)
+			}
+			if sub == 2*hi {
+				return fmt.Sprintf("%d is the larger double %d + %d. Step back %d to match %d + %d.", sub, hi, hi, gap, l, r)
+			}
+			return fmt.Sprintf("Start from the nearby double %d + %d and add the gap between %d and %d.", lo, lo, lo, hi)
+		}
+		return ""
+
+	case "arith.ops.compensation":
+		sub, err := strconv.Atoi(strings.ReplaceAll(trimmedAns, ",", ""))
+		exp, errE := strconv.Atoi(strings.TrimSpace(expected))
+		if err != nil || errE != nil || sub == exp {
+			return ""
+		}
+		if strings.Contains(question, "How much must be subtracted") {
+			return "Compare the number being added with 10: how much extra does adding 10 put on?"
+		}
+		if strings.Contains(question, "Adding 10 to ") {
+			return "Adding 10 increases the tens place by 1 while keeping the ones digit the same (regrouping 10 tens into 1 hundred from the 90s)."
+		}
+		if m := g4AddPairRe.FindStringSubmatch(question); m != nil {
+			l, _ := strconv.Atoi(m[1])
+			r, _ := strconv.Atoi(m[2])
+			a, delta := l, r
+			if delta > a {
+				a, delta = delta, a
+			}
+			if delta >= 7 && delta <= 9 {
+				over := 10 - delta
+				if sub == a+10 {
+					return fmt.Sprintf("%d adds 10 to %d. Because %d is %d less than 10, remember to step back %d.", sub, a, delta, over, over)
+				}
+				if sub == a+10+over {
+					return fmt.Sprintf("Adding 10 overshoots %d by %d, so subtract %d from %d instead of adding %d more.", delta, over, over, a+10, over)
+				}
+				if sub == a-delta {
+					return fmt.Sprintf("%d subtracts %d from %d. Check the plus sign: add 10 first, then step back %d.", sub, delta, a, over)
+				}
+				return fmt.Sprintf("Try jumping forward 10 from %d first, then stepping back %d because %d is %d below 10.", a, over, delta, over)
+			}
+		}
+		return ""
+
+	case "arith.ops.fact_families":
+		if g4ChoiceBlockRe.MatchString(question) {
+			return "Every equation in a fact family must use the exact same two factors and their product, with the product first when dividing."
+		}
+		sub, err := strconv.Atoi(strings.ReplaceAll(trimmedAns, ",", ""))
+		exp, errE := strconv.Atoi(strings.TrimSpace(expected))
+		if err == nil && errE == nil && sub != exp {
+			nums := g4InterpNumsRe.FindAllString(question, -1)
+			if len(nums) >= 2 {
+				prod, _ := strconv.Atoi(nums[0])
+				a, _ := strconv.Atoi(nums[1])
+				if a > prod {
+					prod, a = a, prod
+				}
+				if a > 0 {
+					if sub == prod*a {
+						return fmt.Sprintf("%d multiplies %d by %d. Because %d is already the product, divide %d by %d to find the missing factor.", sub, prod, a, prod, prod, a)
+					}
+					if sub == prod-a || sub == prod+a {
+						return fmt.Sprintf("Fact families link multiplication and division, not addition or subtraction. Divide %d by %d to find the missing factor.", prod, a)
+					}
+					if sub == a || sub == prod {
+						return fmt.Sprintf("%d is already given in the problem. Find the other factor that multiplies with %d to make %d.", sub, a, prod)
+					}
+					return fmt.Sprintf("Think of the related multiplication fact: %d times what number equals %d?", a, prod)
+				}
+			}
+		}
+		return ""
+
+	case "arith.ops.doubling_halving":
+		sub, err := strconv.Atoi(strings.ReplaceAll(trimmedAns, ",", ""))
+		exp, errE := strconv.Atoi(strings.TrimSpace(expected))
+		if err != nil || errE != nil || sub == exp {
+			return ""
+		}
+		if m := g4MultPairRe.FindStringSubmatch(question); m != nil {
+			a, _ := strconv.Atoi(m[1])
+			b, _ := strconv.Atoi(m[2])
+			evenF, fiveF := a, b
+			if evenF%2 != 0 {
+				evenF, fiveF = b, a
+			}
+			prod := a * b
+			if strings.Contains(question, "What number should replace") || strings.Contains(question, "What number goes in the blank") {
+				if sub == prod {
+					return "The question asks for the replacement factor, not the final product."
+				}
+				if sub == evenF*2 || sub == evenF || sub == fiveF {
+					return "Change the two factors in opposite directions: when one factor is halved, the other must be doubled (and when one is doubled, the other must be halved)."
+				}
+				return "Check which factor was halved or doubled, then apply the opposite change to the other factor."
+			}
+			if sub == prod*4 || (prod%4 == 0 && sub == prod/4) {
+				return "Changing both factors in the same direction changes the product by a factor of 4. Halve one factor and double the other so the product stays equal."
+			}
+			if sub == prod*2 || (prod%2 == 0 && sub == prod/2) {
+				return "Changing only one factor changes the product by a factor of 2. Halve one factor and double the other so the product stays equal."
+			}
+			return "Halve the even factor and double the factor ending in 5 to make a simpler multiplication with the same product."
 		}
 		return ""
 
@@ -3680,9 +4023,9 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 		return "Order all three given numbers from smallest to largest, separated by commas."
 
 	case "arith.estimate.sum":
-		sub, err := strconv.Atoi(trimmedAns)
+		sub, err := strconv.Atoi(strings.ReplaceAll(trimmedAns, ",", ""))
 		exp, errE := strconv.Atoi(strings.TrimSpace(expected))
-		if err == nil && errE == nil {
+		if err == nil && errE == nil && sub != exp {
 			if m := g4EstPairRe.FindStringSubmatch(question); m != nil {
 				a, _ := strconv.Atoi(m[1])
 				op := m[2]
@@ -3706,13 +4049,20 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 					}
 					return fmt.Sprintf("%d subtracts the rounded hundreds (%d - %d). Check the plus sign — add the rounded hundreds instead.", sub, ra, rb)
 				}
+				if sub%100 == 0 {
+					return "Check each number's tens digit against 5 (halfway at 50) to round both numbers to the nearest hundred before combining."
+				}
 			}
 		}
 		return ""
 
 	case "arith.add.missing_addend":
-		sub, err := strconv.Atoi(trimmedAns)
-		if err == nil {
+		sub, err := strconv.Atoi(strings.ReplaceAll(strings.ReplaceAll(trimmedAns, "−", "-"), " ", ""))
+		exp, errE := strconv.Atoi(strings.TrimSpace(expected))
+		if err == nil && errE == nil && sub != exp {
+			if sub < 0 {
+				return "Subtract the smaller known part from the larger whole total so the missing addend is not negative."
+			}
 			nums := g4InterpNumsRe.FindAllString(question, -1)
 			if len(nums) >= 2 {
 				n1, _ := strconv.Atoi(nums[0])
@@ -3721,18 +4071,26 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 					return fmt.Sprintf("%d adds %d and %d together. Because one number is already the whole total, subtract the known part from the whole instead.", sub, n1, n2)
 				}
 			}
+			if sub == exp-10 || sub == exp+10 {
+				return "The ones digit matches. Recheck the tens difference between the whole total and the known part."
+			}
+			if sub/10 == exp/10 && (sub == exp-1 || sub == exp+1) {
+				return "The tens digit matches. Recheck the ones difference between the whole total and the known part."
+			}
 		}
 		return ""
 
 	case "arith.ops.making_ten":
 		sub, err := strconv.Atoi(trimmedAns)
-		if err == nil {
+		exp, errE := strconv.Atoi(strings.TrimSpace(expected))
+		if err == nil && errE == nil && sub != exp {
 			if m := g4MakeTenJumpRe.FindStringSubmatch(question); m != nil {
 				a, _ := strconv.Atoi(m[1])
 				nextTen := a + (10 - a%10)
 				if sub == nextTen {
 					return fmt.Sprintf("%d is the next ten itself. How much do you add to %d to land on %d?", nextTen, a, nextTen)
 				}
+				return fmt.Sprintf("Find how much to add to %d to reach the next ten (%d).", a, nextTen)
 			}
 			if strings.Contains(question, "leftover part") {
 				if m := g4AddPairRe.FindStringSubmatch(question); m != nil {
@@ -3745,15 +4103,38 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 					if sub == a+b {
 						return fmt.Sprintf("%d is the full sum. Here enter only the leftover part of %d after bridging to %d.", sub, b, a+need)
 					}
+					return fmt.Sprintf("First find the jump from %d to %d, then take that jump away from %d to find the leftover part.", a, a+need, b)
+				}
+				return ""
+			}
+			if m := g4AddPairRe.FindStringSubmatch(question); m != nil {
+				a, _ := strconv.Atoi(m[1])
+				b, _ := strconv.Atoi(m[2])
+				need := 10 - (a % 10)
+				nextTen := a + need
+				if sub == nextTen {
+					return fmt.Sprintf("%d reaches the next ten, yet there is still a leftover part of %d to add.", nextTen, b)
+				}
+				if sub == nextTen+b {
+					return fmt.Sprintf("Take the first jump (%d) out of %d before adding the leftover above %d.", need, b, nextTen)
+				}
+				if sub == exp-10 || sub == exp+10 {
+					return "Check the tens place after bridging through the next ten."
+				}
+				if sub == exp-1 || sub == exp+1 {
+					return "Recheck the leftover part after hopping to the next ten."
 				}
 			}
 		}
 		return ""
 
 	case "arith.sub.double":
-		sub, err := strconv.Atoi(trimmedAns)
+		sub, err := strconv.Atoi(strings.ReplaceAll(strings.ReplaceAll(trimmedAns, "−", "-"), " ", ""))
 		exp, errE := strconv.Atoi(strings.TrimSpace(expected))
-		if err == nil && errE == nil {
+		if err == nil && errE == nil && sub != exp {
+			if sub < 0 {
+				return "Subtract the smaller number from the larger number so the difference is not negative."
+			}
 			var a, b int
 			if m := g4SubPairRe.FindStringSubmatch(question); m != nil {
 				a, _ = strconv.Atoi(m[1])
@@ -3774,21 +4155,51 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 					return fmt.Sprintf("The ones match (%d - %d = 0), so keep the 0 in the ones place instead of dropping it.", a%10, b%10)
 				}
 			}
+			if sub == exp-10 || sub == exp+10 {
+				return "The ones digit matches. Check the tens column (no trade from the tens is needed here)."
+			}
+			if sub/10 == exp/10 && (sub == exp-1 || sub == exp+1) {
+				return "The tens digit matches. Recheck the ones subtraction carefully."
+			}
 		}
 		return ""
 
 	case "arith.order_ops.basic":
 		if g4ChoiceBlockRe.MatchString(question) {
-			return ""
+			stemLow := strings.ToLower(strings.SplitN(question, "\n\nA)", 2)[0])
+			chosen := strings.ToLower(g4ChoiceText(question, trimmedAns))
+			expLow := strings.ToLower(strings.TrimSpace(expected))
+			if strings.Contains(stemLow, "which calculation must you do first") {
+				if strings.Contains(stemLow, "(") {
+					return "Parentheses always come first, even before multiplying outside them. Check the operation inside the parentheses."
+				}
+				return "Without parentheses, multiply the equal groups first before adding or subtracting."
+			}
+			expParen := strings.Contains(expLow, "(")
+			gotParen := strings.Contains(chosen, "(")
+			if expParen && !gotParen {
+				return "In this story, the addition or subtraction happens inside every group, so put it in parentheses before multiplying."
+			}
+			if !expParen && gotParen {
+				return "Parentheses repeat that addition or subtraction across every group. Here, multiply the equal groups first and add or subtract the separate amount once."
+			}
+			if (strings.Contains(expLow, "-") && strings.Contains(chosen, "+")) || (strings.Contains(expLow, "+") && strings.Contains(chosen, "-")) {
+				return "Check whether the story adds more items or removes items, and match the plus or minus sign."
+			}
+			return "Check which two numbers belong inside each group and which operation matches the story."
 		}
 		sub, err := strconv.Atoi(trimmedAns)
-		if err == nil {
+		exp, errE := strconv.Atoi(strings.TrimSpace(expected))
+		if err == nil && (errE != nil || sub != exp) {
 			if m := g4OrderAddRightRe.FindStringSubmatch(question); m != nil {
 				a, _ := strconv.Atoi(m[1])
 				b, _ := strconv.Atoi(m[2])
 				c, _ := strconv.Atoi(m[3])
 				if sub == (a+b)*c {
 					return fmt.Sprintf("%d added %d + %d first, then multiplied by %d. Multiply the equal groups (%d x %d) first, then add %d.", sub, a, b, c, b, c, a)
+				}
+				if sub == b*c {
+					return fmt.Sprintf("%d is only the multiplication step (%d x %d). Now finish adding %d.", sub, b, c, a)
 				}
 			}
 			if m := g4OrderSubRightRe.FindStringSubmatch(question); m != nil {
@@ -3798,6 +4209,12 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 				if sub == (d-b)*c {
 					return fmt.Sprintf("%d subtracted %d - %d first, then multiplied by %d. Multiply the equal groups (%d x %d) first, then subtract from %d.", sub, d, b, c, b, c, d)
 				}
+				if sub == b*c {
+					return fmt.Sprintf("%d is only the multiplication step (%d x %d). Now subtract that product from %d.", sub, b, c, d)
+				}
+				if sub == d+b*c {
+					return fmt.Sprintf("Multiply %d x %d first, then check the minus sign and subtract from %d instead of adding.", b, c, d)
+				}
 			}
 			if m := g4OrderMulLeftRe.FindStringSubmatch(question); m != nil {
 				a, _ := strconv.Atoi(m[1])
@@ -3806,6 +4223,9 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 				if sub == a*(b+c) {
 					return fmt.Sprintf("%d added %d + %d before multiplying. Multiply the equal groups (%d x %d) first, then add %d.", sub, b, c, a, b, c)
 				}
+				if sub == a*b {
+					return fmt.Sprintf("%d is only the multiplication step (%d x %d). Now finish adding %d.", sub, a, b, c)
+				}
 			}
 			if m := g4OrderMulSubLeftRe.FindStringSubmatch(question); m != nil {
 				a, _ := strconv.Atoi(m[1])
@@ -3813,6 +4233,9 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 				c, _ := strconv.Atoi(m[3])
 				if sub == a*(b-c) {
 					return fmt.Sprintf("%d subtracted %d - %d before multiplying. Multiply the equal groups (%d x %d) first, then subtract %d.", sub, b, c, a, b, c)
+				}
+				if sub == a*b {
+					return fmt.Sprintf("%d is only the multiplication step (%d x %d). Now finish subtracting %d.", sub, a, b, c)
 				}
 			}
 		}
@@ -5471,6 +5894,46 @@ func g4StripPatternNoun(question, cleaned string) (string, bool) {
 		suffixes = []string{"squares.", "squares", "square.", "square"}
 	case g4HasWord(lowQ, "tile") || g4HasWord(lowQ, "tiles"):
 		suffixes = []string{"tiles.", "tiles", "tile.", "tile"}
+	default:
+		return cleaned, false
+	}
+	orig := strings.TrimSpace(cleaned)
+	low := strings.ToLower(orig)
+	for _, suf := range suffixes {
+		if strings.HasSuffix(low, suf) {
+			preIdx := len(low) - len(suf) - 1
+			if preIdx >= 0 && low[preIdx] >= 'a' && low[preIdx] <= 'z' {
+				continue
+			}
+			base := strings.TrimSpace(low[:len(low)-len(suf)])
+			if len(orig) == len(low) {
+				base = strings.TrimSpace(orig[:len(orig)-len(suf)])
+			}
+			if base != "" {
+				return base, true
+			}
+		}
+	}
+	return cleaned, false
+}
+
+var (
+	g4RemFormRe          = regexp.MustCompile(`(?i)^(?:\d+\s*)?r\s*\d+$`)
+	g4DivRemainderFullRe = regexp.MustCompile(`(?i)when\s+(\d+)\s+is\s+divided\s+by\s+(\d+)`)
+	g4MultConceptRe      = regexp.MustCompile(`(?i)(\d+)\s+groups\s+of\s+(\d+)`)
+	g4DivBasicRe         = regexp.MustCompile(`(\d+)\s*(?:\\div|÷|/)\s*(\d+)`)
+)
+
+// g4StripDivConceptUnit strips an optional matching trailing unit noun on
+// arith.div.concept numeric prompts (rows, lights or lights per row).
+func g4StripDivConceptUnit(question, cleaned string) (string, bool) {
+	lowQ := strings.ToLower(question)
+	var suffixes []string
+	switch {
+	case strings.Contains(lowQ, "how many rows"):
+		suffixes = []string{"rows.", "rows", "row.", "row"}
+	case strings.Contains(lowQ, "how many lights"):
+		suffixes = []string{"lights per row.", "lights per row", "light per row.", "light per row", "lights.", "lights", "light.", "light"}
 	default:
 		return cleaned, false
 	}

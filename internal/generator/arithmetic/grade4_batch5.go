@@ -1352,6 +1352,8 @@ func grade4DoublingHalvingProblem(kp int) generator.Problem {
 			(e == 24 && f == 25) || (e == 28 && f == 5) || (e == 16 && f == 35)
 	}
 	pairIdx := 0
+	mentalIdx := 0
+	nonMentalIdx := 0
 	for evenF := 12; evenF <= 96; evenF += 2 {
 		if evenF%10 == 0 {
 			continue
@@ -1361,20 +1363,34 @@ func grade4DoublingHalvingProblem(kp int) generator.Problem {
 				continue
 			}
 			p := dhPair{evenF: evenF, fiveF: fiveF, idx: pairIdx}
+			pairIdx++
 			if isPinnedA(evenF, fiveF) {
 				setA = append(setA, p)
-				pairIdx++
 				continue
 			}
-			switch pairIdx % 3 {
-			case 0:
-				setA = append(setA, p)
-			case 1:
-				setB = append(setB, p)
-			default:
-				setC = append(setC, p)
+			// Route mental-math pairs (reducible to k x 10, (<=12) x (30..90) or k x 100
+			// within arith.mult.tables) primarily to setC (KP 3 product) while keeping
+			// setA (KP 1), setB (KP 2) and setC strictly disjoint and >= 55 each.
+			isMentalKP3 := fiveF == 5 || evenF/2 <= 12 || (fiveF == 25 && evenF%4 == 0)
+			if isMentalKP3 {
+				if mentalIdx%6 == 5 {
+					if len(setA) <= len(setB) {
+						setA = append(setA, p)
+					} else {
+						setB = append(setB, p)
+					}
+				} else {
+					setC = append(setC, p)
+				}
+				mentalIdx++
+				continue
 			}
-			pairIdx++
+			if nonMentalIdx%2 == 0 {
+				setA = append(setA, p)
+			} else {
+				setB = append(setB, p)
+			}
+			nonMentalIdx++
 		}
 	}
 

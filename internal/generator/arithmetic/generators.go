@@ -128,6 +128,8 @@ func (g *addGen) Generate(ctx generator.GeneratorContext) generator.Problem {
 		a = rand.Intn(min(diffA, scale*10)) + g.minA
 		b = rand.Intn(min(diffB, scale*10)) + g.minB
 		if ctx.Grade4 && g.maxA == 9 && g.maxB == 9 {
+			a = rand.Intn(9) + 1
+			b = rand.Intn(9) + 1
 			for (a == 5 && b == 4) || (a == 4 && b == 5) {
 				a = rand.Intn(9) + 1
 				b = rand.Intn(9) + 1
@@ -628,6 +630,20 @@ func (g *multConceptGen) Generate(ctx generator.GeneratorContext) generator.Prob
 		} else {
 			a, b = 2+rand.Intn(3), 3+rand.Intn(4)
 		}
+	} else if ctx.Grade4 {
+		// Grade 4 entry multiplication stays within equal-groups facts (2..6 -> 2..9)
+		// and excludes worked example 3 groups of 8.
+		hi := 6
+		if ctx.Difficulty >= 0.5 {
+			hi = 9
+		}
+		for {
+			a = 2 + rand.Intn(hi-1)
+			b = 2 + rand.Intn(hi-1)
+			if !((a == 3 && b == 8) || (a == 8 && b == 3)) {
+				break
+			}
+		}
 	} else {
 		scale := int(1 + ctx.Difficulty*5)
 		a = rand.Intn(max(4, scale*3)) + 2
@@ -656,12 +672,18 @@ func (g *multByGen) Generate(ctx generator.GeneratorContext) generator.Problem {
 			f, n = []int{2, 10}[rand.Intn(2)], 2+rand.Intn(5)
 		}
 	} else if ctx.Grade4 {
-		// Grade 4: full 2, 5 and 10 tables from d=0 upward (avoids 1x/2x collapse at d=0).
-		f = []int{2, 5, 10}[rand.Intn(3)]
-		if ctx.Difficulty >= 0.5 {
-			n = 3 + rand.Intn(10) // 3..12
-		} else {
-			n = 2 + rand.Intn(8) // 2..9
+		// Grade 4: full 2, 5 and 10 tables from d=0 upward (avoids 1x/2x collapse at d=0),
+		// excluding worked diagram facts 2 x 10, 5 x 4 and 10 x 2.
+		for {
+			f = []int{2, 5, 10}[rand.Intn(3)]
+			if ctx.Difficulty >= 0.5 {
+				n = 3 + rand.Intn(10) // 3..12
+			} else {
+				n = 2 + rand.Intn(8) // 2..9
+			}
+			if !((f == 2 && n == 10) || (f == 5 && n == 4) || (f == 10 && n == 2)) {
+				break
+			}
 		}
 	} else {
 		scale := int(1 + ctx.Difficulty*5)
@@ -1180,9 +1202,14 @@ func (g *divBasicGen) Generate(ctx generator.GeneratorContext) generator.Problem
 		} else if ctx.Difficulty >= 0.4 {
 			lo, hi = 2, 9
 		}
-		b = lo + rand.Intn(hi-lo+1)
-		q := lo + rand.Intn(hi-lo+1)
-		a = b * q
+		for {
+			b = lo + rand.Intn(hi-lo+1)
+			q := lo + rand.Intn(hi-lo+1)
+			if !((b == 6 && q == 7) || (b == 7 && q == 6)) {
+				a = b * q
+				break
+			}
+		}
 	} else {
 		scale := int(1 + ctx.Difficulty*5)
 		b = rand.Intn(max(1, scale*2)) + 1
@@ -1214,10 +1241,15 @@ func (g *divRemainderGen) Generate(ctx generator.GeneratorContext) generator.Pro
 		} else if ctx.Difficulty >= 0.4 {
 			minDiv, maxDiv = 4, 9
 		}
-		b = minDiv + rand.Intn(maxDiv-minDiv+1)
-		r = rand.Intn(b-1) + 1
-		q := 2 + rand.Intn(8) // 2..9
-		a = b*q + r
+		for {
+			b = minDiv + rand.Intn(maxDiv-minDiv+1)
+			r = rand.Intn(b-1) + 1
+			q := 2 + rand.Intn(8) // 2..9
+			a = b*q + r
+			if !((a == 23 && b == 4) || (a == 29 && b == 5)) {
+				break
+			}
+		}
 	} else {
 		// Staged ladder: small divisor → larger divisor and quotient.
 		divMax := 5
