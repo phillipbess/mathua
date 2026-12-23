@@ -329,7 +329,7 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 			{
 				Label:       "Add four-digit numbers by place value",
 				Section:     "Add four-digit numbers by place value",
-				ThinkPrompt: "Before adding 2,648 + 1,527, will the total sit closer to 3,000 or 4,000? Look at the ones (8 + 7) and hundreds (6 + 5) — which columns will need a trade?",
+				ThinkPrompt: "Before adding 2,648 + 1,527, will the total sit closer to 3,000 or 4,000? Look at the ones (8 + 7) and hundreds (6 + 5): which columns will need a trade?",
 				Subgoals: []string{
 					"Line up ones, tens, hundreds and thousands",
 					"Trade 10 of any place for 1 of the next place to the left",
@@ -339,8 +339,9 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 				Assets:        []lessons.Asset{},
 			},
 			{
-				Label:   "Count column trades across places",
-				Section: "Count column trades across places",
+				Label:       "Count column trades across places",
+				Section:     "Count column trades across places",
+				ThinkPrompt: "In 4,875 + 2,348, look at the ones, tens and hundreds from right to left. How many of those three columns will reach 10 or more after you include any traded 1?",
 				Subgoals: []string{
 					"Check ones, tens and hundreds from right to left for sums of 10 or more",
 					"Include each traded 1 in the very next column when counting trades",
@@ -349,13 +350,14 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 				Assets:        []lessons.Asset{},
 			},
 			{
-				Label:   "Estimate four-digit sums by rounding to hundreds",
-				Section: "Estimate four-digit sums by rounding to hundreds",
+				Label:       "Estimate four-digit sums by rounding to hundreds",
+				Section:     "Estimate four-digit sums by rounding to hundreds",
+				ThinkPrompt: "Without adding every digit of 4,875 + 2,348, round each number to the nearest hundred first. Should the sum sit closer to 6,000 or 7,200?",
 				Subgoals: []string{
 					"Round each four-digit addend to the nearest hundred",
 					"Add the rounded hundreds to estimate the total before or after exact work",
 				},
-				WorkedExample: "Without adding every digit of $4{,}875 + 2{,}348$, should the sum sit closer to $6{,}000$ or $7{,}200$?\n\nRound each addend to the nearest hundred first:\n- $4{,}875$ is closer to **$4{,}900$** ($75 \\ge 50$ rounds up).\n- $2{,}348$ is closer to **$2{,}300$** ($48 < 50$ rounds down).\n\nAdd the rounded hundreds: **$4{,}900 + 2{,}300 = 7{,}200$**, which sits right next to the exact sum $7{,}223$!",
+				WorkedExample: "Round each addend in $4{,}875 + 2{,}348$ to the nearest hundred first:\n- $4{,}875$ is closer to **$4{,}900$** ($75 \\ge 50$ rounds up).\n- $2{,}348$ is closer to **$2{,}300$** ($48 < 50$ rounds down).\n\nAdd the rounded hundreds: **$4{,}900 + 2{,}300 = 7{,}200$**, which sits right next to the exact sum $7{,}223$!",
 				Assets:        []lessons.Asset{},
 			},
 			{
@@ -1116,8 +1118,8 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 					"Double the numerator and compare with the denominator",
 					"Tell when a fraction is below 1/2, equal to 1/2 or above 1/2",
 				},
-				ThinkPrompt:   "Without drawing a bar, is 5/9 less than 1/2, equal to 1/2 or greater than 1/2? How does doubling 5 help you decide?",
-				WorkedExample: "Can you tell whether $\\frac{4}{7}$ is more or less than $\\frac{1}{2}$ — without drawing a bar or dividing?\n\nYes! Two exact halves make $1$ whole, so just **double the numerator** and compare with the denominator (works for both even and odd denominators):\n- **$\\frac{3}{8}$:** $2 \\times 3 = 6 < 8$, so $\\frac{3}{8} < \\frac{1}{2}$.\n- **$\\frac{5}{8}$:** $2 \\times 5 = 10 > 8$, so $\\frac{5}{8} > \\frac{1}{2}$.\n- **$\\frac{4}{7}$:** $2 \\times 4 = 8 > 7$, so $\\frac{4}{7} > \\frac{1}{2}$.\n- **$\\frac{4}{8}$:** $2 \\times 4 = 8$, so $\\frac{4}{8} = \\frac{1}{2}$.",
+				ThinkPrompt:   "Without drawing a bar, is 3/5 less than 1/2, equal to 1/2 or greater than 1/2? How does doubling 3 help you decide?",
+				WorkedExample: "Can you tell whether $\\frac{3}{5}$ is more or less than $\\frac{1}{2}$ without drawing a bar or dividing?\n\nYes! Two exact halves make $1$ whole, so just **double the numerator** and compare with the denominator (works for both even and odd denominators):\n- **$\\frac{3}{8}$:** $2 \\times 3 = 6 < 8$, so $\\frac{3}{8} < \\frac{1}{2}$.\n- **$\\frac{5}{8}$:** $2 \\times 5 = 10 > 8$, so $\\frac{5}{8} > \\frac{1}{2}$.\n- **$\\frac{3}{5}$:** $2 \\times 3 = 6 > 5$, so $\\frac{3}{5} > \\frac{1}{2}$.\n- **$\\frac{4}{8}$:** $2 \\times 4 = 8$, so $\\frac{4}{8} = \\frac{1}{2}$.",
 				Assets:        []lessons.Asset{},
 			},
 		},
@@ -2457,7 +2459,7 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 					"Multiply both numerator and denominator by 10 to rewrite tenths as hundredths",
 					"Divide both numerator and denominator by 10 to rewrite multiples of 10 hundredths as tenths",
 				},
-				WorkedExample: "Look at the two **$10 \\times 10$ hundred-grids** in the diagram:\n\n1. **Tenths to hundredths:** Each tenth column holds **$10$ hundredths squares**. Multiply both top and bottom by $10$:\n   $$\\frac{3}{10} = \\frac{3 \\times 10}{10 \\times 10} = \\mathbf{\\frac{30}{100}}$$\n2. **Hundredths back to tenths:** Every $10$ hundredths squares make **$1$ full tenth column**. Divide both top and bottom by $10$:\n   $$\\frac{70}{100} = \\frac{70 \\div 10}{100 \\div 10} = \\mathbf{\\frac{7}{10}}$$\n\nAlways check the target denominator first so you know whether to multiply by $10$ or divide by $10$.",
+				WorkedExample: "Look at the two **$10 \\times 10$ hundred-grids** in the diagram:\n\n1. **Tenths to hundredths:** Each tenth column holds **$10$ hundredths squares**. Multiply both top and bottom by $10$:\n   $$\\frac{3}{10} = \\frac{3 \\times 10}{10 \\times 10} = \\mathbf{\\frac{30}{100}}$$\n2. **Hundredths back to tenths:** Every $10$ hundredths squares make **$1$ full tenth column**. Divide both top and bottom by $10$:\n   $$\\frac{70}{100} = \\frac{70 \\div 10}{100 \\div 10} = \\mathbf{\\frac{7}{10}}$$\n3. **Past $1$ whole:** The same $\\times 10$ and $\\div 10$ rule works on fractions larger than $1$ whole, such as $\\frac{12}{10} = \\frac{120}{100}$ and $\\frac{140}{100} = \\frac{14}{10}$.\n\nAlways check the target denominator first so you know whether to multiply by $10$ or divide by $10$.",
 				Assets:        []lessons.Asset{},
 			},
 			{

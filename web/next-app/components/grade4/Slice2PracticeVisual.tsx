@@ -314,7 +314,20 @@ function HundredGridWorkbench({ question, locked, disabled, fadeReference }: {
   const [hundredths, setHundredths] = useState(0)
   const [showSecondWhole, setShowSecondWhole] = useState(false)
 
-  const isAdd = !question.toLowerCase().includes('with denominator')
+  // Guard against older saved bookmarks exceeding the 2-whole (200/100) grid capacity
+  // (e.g. legacy 29/10 -> 290/100 or 590/100 -> 59/10): let them grade/resume without
+  // rendering an impossible 2-grid workbench.
+  const fracMatches = question.match(/\b(\d+)\/(100|10)\b/g) || []
+  const exceedsTwoWholes = fracMatches.some(tok => {
+    const [nStr, dStr] = tok.split('/')
+    const n = Number(nStr)
+    const d = Number(dStr)
+    return (d === 10 && n > 20) || (d === 100 && n > 200)
+  })
+  if (exceedsTwoWholes) {
+    return null
+  }
+
   const maxTotal = showSecondWhole ? 200 : 100
   const totalShaded = tenths * 10 + hundredths
 
@@ -364,17 +377,15 @@ function HundredGridWorkbench({ question, locked, disabled, fadeReference }: {
         <p className="font-mono text-[11px] uppercase tracking-wider text-[#9bb6de]">
           10-by-10 hundred-grid (sketch tenths and hundredths)
         </p>
-        {isAdd && (
-          <button
-            type="button"
-            disabled={disabled}
-            onClick={toggleSecondWhole}
-            className="min-h-[44px] rounded border border-[#334155] bg-[#0d1428] px-2.5 py-1 font-mono text-[11px] text-[#cbd5e1] hover:border-[#60a5fa]"
-            data-testid="slice2-grid-second-whole"
-          >
-            {showSecondWhole ? 'Hide 2nd whole' : 'Add 2nd whole'}
-          </button>
-        )}
+        <button
+          type="button"
+          disabled={disabled}
+          onClick={toggleSecondWhole}
+          className="min-h-[44px] rounded border border-[#334155] bg-[#0d1428] px-2.5 py-1 font-mono text-[11px] text-[#cbd5e1] hover:border-[#60a5fa]"
+          data-testid="slice2-grid-second-whole"
+        >
+          {showSecondWhole ? 'Hide 2nd whole' : 'Add 2nd whole'}
+        </button>
       </div>
 
       <div className="mt-2 flex flex-wrap justify-center gap-3">

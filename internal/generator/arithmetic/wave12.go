@@ -234,16 +234,59 @@ func w12AddFour(kp int, g4 bool, diff float64) generator.Problem {
 		case 1:
 			a, b = drawG4AddFourPair(diff, isWorked)
 		case 2:
+			// Reachable 0, 1, 2 and 3 trade counts (25% each), including propagated carries
+			// (e.g. 1999 + 1001 = 3 trades) and zero-trade controls (e.g. 1234 + 2345).
+			targetTrades := rand.Intn(4)
+			countTrades := func(x, y int) int {
+				c1 := (x%10 + y%10) / 10
+				c2 := ((x/10)%10 + (y/10)%10 + c1) / 10
+				c3 := ((x/100)%10 + (y/100)%10 + c2) / 10
+				return c1 + c2 + c3
+			}
 			for {
-				a, b = w12R(1150, 4899), w12R(1150, 4899)
-				if !isWorked(a, b) && a+b < 10000 && ((a%10+b%10 >= 10) || ((a/10)%10+(b/10)%10 >= 10) || ((a/100)%10+(b/100)%10 >= 10)) {
+				if targetTrades == 0 {
+					ka := w12R(1, 7)
+					kb := w12R(1, 9-ka)
+					ha := w12R(0, 8)
+					hb := w12R(0, 9-ha)
+					ta := w12R(0, 8)
+					tb := w12R(0, 9-ta)
+					oa := w12R(1, 8)
+					ob := w12R(1, 9-oa)
+					a = ka*1000 + ha*100 + ta*10 + oa
+					b = kb*1000 + hb*100 + tb*10 + ob
+				} else if targetTrades == 3 && rand.Intn(3) == 0 {
+					// Include propagated carries through 9s (like 1999 + 1001).
+					ka := w12R(1, 5)
+					kb := w12R(1, 8-ka)
+					oa := w12R(5, 9)
+					ob := w12R(10-oa, 9)
+					a = ka*1000 + 990 + oa
+					b = kb*1000 + ob
+				} else {
+					a, b = w12R(1150, 4899), w12R(1150, 4899)
+				}
+				if !isWorked(a, b) && a+b < 10000 && countTrades(a, b) == targetTrades {
 					break
 				}
 			}
 		default:
+			// Include exact hundreds (00) and midpoint boundaries (49, 50, 51) alongside
+			// general 4-digit rounding pairs (never both exact hundreds simultaneously).
+			boundaryTails := []int{0, 49, 50, 51}
 			for {
-				a, b = w12R(1120, 8880), w12R(1120, 8880)
-				if !isWorked(a, b) && a%100 != 50 && b%100 != 50 && a%100 != 0 && b%100 != 0 {
+				if rand.Intn(5) < 2 {
+					tA := boundaryTails[rand.Intn(len(boundaryTails))]
+					tB := w12R(1, 99)
+					if rand.Intn(2) == 0 {
+						tB = boundaryTails[rand.Intn(len(boundaryTails))]
+					}
+					a = w12R(11, 88)*100 + tA
+					b = w12R(11, 88)*100 + tB
+				} else {
+					a, b = w12R(1100, 8899), w12R(1100, 8899)
+				}
+				if !isWorked(a, b) && (a%100 != 0 || b%100 != 0) {
 					break
 				}
 			}

@@ -740,4 +740,61 @@ describe('Nightfall LearnStepper resume and UX', () => {
     expect(await screen.findByText(worked)).toBeInTheDocument()
     expect(screen.getAllByText(cue)).toHaveLength(1)
   })
+
+  it('collapses KP 2+ worked example behind Show why when ThinkPrompt is present and shows diagram when referenced', async () => {
+    vi.mocked(api.getLessonState).mockResolvedValue({ authoritative: true, state: null })
+    vi.mocked(api.getLessonKPs).mockResolvedValue({
+      concept_id: 'frac.mixed.sub',
+      diagram: '/diagrams/arithmetic/frac-mixed-sub-nightfall.svg',
+      diagram_alt: 'Mixed number subtraction diagram',
+      kps: [
+        {
+          ordinal: 1,
+          label: 'Subtract without trading',
+          subgoals: [],
+          worked_example: 'Direct subtraction worked example.',
+          assets: [],
+        },
+        {
+          ordinal: 2,
+          label: 'Subtract by trading 1 whole',
+          subgoals: [],
+          think_prompt: 'Before trading on 5 2/8 - 1 5/8, how many eighths do you get?',
+          worked_example: 'Look at the diagram for 4 1/5 - 1 3/5: trade 1 whole for 5/5.',
+          assets: [],
+        },
+      ],
+    } as never)
+    vi.mocked(api.getLessonPractice)
+      .mockResolvedValueOnce({
+        questions: [
+          { question: '4 5/6 - 1 2/6 = ?' },
+          { question: '5 4/6 - 2 1/6 = ?' },
+        ],
+      } as never)
+      .mockResolvedValueOnce({
+        questions: [{ question: '5 2/8 - 1 5/8 = ?' }],
+      } as never)
+    vi.mocked(api.submitStudyAnswer)
+      .mockResolvedValueOnce({ correct: true, explanation: '3 3/6', expected_answer: '3 3/6', xp: 0, streak: 1 } as never)
+      .mockResolvedValueOnce({ correct: true, explanation: '3 3/6', expected_answer: '3 3/6', xp: 0, streak: 2 } as never)
+
+    const { container } = render(<LearnStepper conceptId="frac.mixed.sub" />)
+    // Advance past KP 1 intro and pass KP 1 with 2 consecutive correct answers to reach KP 2 kpdiv
+    fireEvent.click(await screen.findByRole('button', { name: 'Next →' }))
+    expect(await screen.findByText('4 5/6 - 1 2/6 = ?')).toBeInTheDocument()
+    fireEvent.change(await screen.findByLabelText('Your answer'), { target: { value: '3 3/6' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Check' }))
+    expect(await screen.findByText('5 4/6 - 2 1/6 = ?')).toBeInTheDocument()
+    fireEvent.change(await screen.findByLabelText('Your answer'), { target: { value: '3 3/6' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Check' }))
+
+    // KP 2 ThinkPrompt is visible and its <details> worked example starts collapsed (not spoiling the prediction)
+    expect(await screen.findByTestId('think-before-reveal')).toHaveTextContent(/how many eighths/i)
+    const kpDetails = container.querySelector('details')!
+    expect(kpDetails).not.toHaveAttribute('open')
+    fireEvent.click(screen.getByRole('button', { name: 'Show why →' }))
+    expect(kpDetails).toHaveAttribute('open')
+    expect(kpDetails.querySelector('figure img')).toHaveAttribute('src', '/diagrams/arithmetic/frac-mixed-sub-nightfall.svg')
+  })
 })

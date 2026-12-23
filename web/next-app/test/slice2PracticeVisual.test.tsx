@@ -225,6 +225,73 @@ describe('Slice2PracticeVisual', () => {
     expect(box.textContent).not.toContain('62')
   })
 
+  it('supports two-grid KP 1 conversions (11/10 and 190/100) with reset/fade and hides impossible grids on legacy >2-whole bookmarks', () => {
+    const { rerender } = render(
+      <Slice2PracticeVisual
+        conceptId="arith.dec.add"
+        question="Write 11/10 as an equivalent fraction with denominator 100."
+        locked={false}
+      />,
+    )
+    const wb = screen.getByTestId('slice2-grid-workbench')
+    expect(wb.textContent).not.toContain('110/100')
+    fireEvent.click(screen.getByTestId('slice2-grid-second-whole'))
+    for (let i = 0; i < 11; i++) {
+      fireEvent.click(screen.getByRole('button', { name: '+1 tenth' }))
+    }
+    expect(wb.textContent).not.toContain('110/100')
+    rerender(
+      <Slice2PracticeVisual
+        conceptId="arith.dec.add"
+        question="Write 11/10 as an equivalent fraction with denominator 100."
+        locked={true}
+      />,
+    )
+    expect(screen.getByTestId('slice2-grid-proof').textContent).toContain('11 tenths (110/100)')
+    rerender(
+      <Slice2PracticeVisual
+        conceptId="arith.dec.add"
+        question="Write 11/10 as an equivalent fraction with denominator 100."
+        locked={false}
+      />,
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Clear' }))
+    rerender(
+      <Slice2PracticeVisual
+        conceptId="arith.dec.add"
+        question="Write 11/10 as an equivalent fraction with denominator 100."
+        locked={true}
+      />,
+    )
+    expect(screen.getByTestId('slice2-grid-proof').textContent).not.toContain('110/100')
+
+    // Fade hides workbench cleanly
+    rerender(
+      <Slice2PracticeVisual
+        conceptId="arith.dec.add"
+        question="Write 190/100 as an equivalent fraction with denominator 10."
+        locked={false}
+        fadeReference={true}
+      />,
+    )
+    expect(screen.getByTestId('slice2-grid-faded')).toBeTruthy()
+
+    // Legacy saved >2-whole prompts (29/10 and 590/100) must not offer an impossible 2-grid workbench
+    for (const legacyQ of [
+      'Write 29/10 as an equivalent fraction with denominator 100.',
+      'Write 590/100 as an equivalent fraction with denominator 10.',
+    ]) {
+      const { container } = render(
+        <Slice2PracticeVisual
+          conceptId="arith.dec.add"
+          question={legacyQ}
+          locked={false}
+        />,
+      )
+      expect(container.firstChild).toBeNull()
+    }
+  })
+
   it('returns null for unrelated concepts', () => {
     const { container } = render(
       <Slice2PracticeVisual

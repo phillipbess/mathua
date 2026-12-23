@@ -339,6 +339,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
   const sectionMissesRef = useRef(0)
   const [revealedIntroKeys, setRevealedIntroKeys] = useState<Record<string, boolean>>({})
   const [closedKpDivs, setClosedKpDivs] = useState<Record<number, boolean>>({})
+  const [revealedKpDivs, setRevealedKpDivs] = useState<Record<number, boolean>>({})
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
   const [startingPractice, setStartingPractice] = useState(false)
@@ -389,6 +390,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
   useEffect(() => {
     setRevealedIntroKeys({})
     setClosedKpDivs({})
+    setRevealedKpDivs({})
   }, [conceptId])
 
   useEffect(() => () => {
@@ -1641,27 +1643,45 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
           }
           if (e.kind === 'kpdiv') {
             const ikp = kps[e.kpIndex]
+            const hasThink = Boolean(family && ikp?.think_prompt)
+            const isKpOpen = hasThink ? Boolean(revealedKpDivs[e.key]) : !closedKpDivs[e.key]
+            const showKpDiagram = Boolean(family && diagram && !ikp?.visual && (e.kpIndex === 0 || /look at the diagram/i.test(ikp?.worked_example || '')))
             return (
               <div key={e.key} className={family ? 'border-t border-[#3b578a] pt-5 space-y-3' : 'border-t-2 border-mathua-blue pt-4 space-y-3'}>
-                {family && ikp?.think_prompt && (
+                {hasThink && ikp?.think_prompt && (
                   <div
                     data-testid="think-before-reveal"
                     className="rounded-xl border border-[#ffd479]/55 bg-[#12213f] p-4"
                   >
                     <p className="text-xs font-semibold uppercase tracking-wider text-[#ffd479]">Think first — predict before you look</p>
                     <KatexContent className="mt-2 text-[16px] leading-[1.6] text-[#fff9ec] whitespace-pre-wrap">{ikp.think_prompt}</KatexContent>
+                    {!isKpOpen && (
+                      <div className="mt-3">
+                        <button
+                          type="button"
+                          onClick={() => setRevealedKpDivs(prev => ({ ...prev, [e.key]: true }))}
+                          className="min-h-[44px] rounded-lg border border-[#ffd479]/65 bg-[#1b2f58] px-4 py-2 text-sm font-semibold text-[#fff9ec] hover:bg-[#243d70] cursor-pointer"
+                        >
+                          Show why →
+                        </button>
+                      </div>
+                    )}
                   </div>
                 )}
                 <details
-                  open={family ? !closedKpDivs[e.key] : undefined}
+                  open={family ? isKpOpen : undefined}
                   onToggle={family ? (ev) => {
                     const isOpen = ev.currentTarget.open
-                    setClosedKpDivs(prev => (prev[e.key] === !isOpen ? prev : { ...prev, [e.key]: !isOpen }))
+                    if (hasThink) {
+                      setRevealedKpDivs(prev => (Boolean(prev[e.key]) === isOpen ? prev : { ...prev, [e.key]: isOpen }))
+                    } else {
+                      setClosedKpDivs(prev => (prev[e.key] === !isOpen ? prev : { ...prev, [e.key]: !isOpen }))
+                    }
                   } : undefined}
                   className={family ? 'rounded-xl border border-[#324a76] bg-mathua-surface px-4 py-3' : undefined}
                 >
                   <summary className={family ? 'text-sm font-semibold text-[#9ec5ff] cursor-pointer py-1' : 'font-mono text-[11px] uppercase tracking-wider text-mathua-blue cursor-pointer'}>Next: {ikp?.label || `Knowledge point ${e.kpIndex + 1}`} (worked example)</summary>
-                  {family && e.kpIndex === 0 && diagram && !ikp?.visual && (
+                  {showKpDiagram && diagram && (
                     <figure className="mt-3">
                       <LessonDiagram
                         src={diagramAlt ? diagram : (familyTablesDiagram ? FAMILY_TABLES_DIAGRAM.src : diagram)}

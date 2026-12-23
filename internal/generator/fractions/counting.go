@@ -75,7 +75,7 @@ func benchmarkProblem(g4 bool) generator.Problem {
 			num, den int
 		}
 		isWorkedBench := func(n, d int) bool {
-			return d == 8 && (n == 3 || n == 4 || n == 5)
+			return (d == 8 && (n == 3 || n == 4 || n == 5)) || (d == 5 && n == 3)
 		}
 		var lessPool, equalPool, greaterPool []g4BenchFrac
 		for _, d := range []int{3, 4, 5, 6, 8, 10, 12} {

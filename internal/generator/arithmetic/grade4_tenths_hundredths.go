@@ -25,18 +25,19 @@ func grade4TenthsHundredths(kp int) generator.Problem {
 
 	switch mode {
 	case 1:
-		// 50/50 tenths -> hundredths vs. hundredths -> tenths across proper (1..9) and
-		// non-whole improper tenths (11..59, skipping multiples of 10) -> 104 distinct items.
-		// Exclude worked examples (3/10 -> 30/100 and 70/100 -> 7/10) and ThinkPrompt (5/10, 80/100).
+		// 50/50 tenths -> hundredths vs. hundredths -> tenths across proper (1..9, 60%)
+		// and 1-to-2-whole improper tenths (11..19, 40%) so every item fits on the 1- or
+		// 2-whole 10x10 hundred-grid workbench -> 30 distinct items.
+		// Exclude worked examples (3/10, 12/10; 70/100, 140/100) and ThinkPrompt (5/10, 80/100).
 		if rand.Intn(2) == 0 {
-			var choices []int
-			for a := 1; a <= 59; a++ {
-				if a%10 == 0 || a == 3 || a == 5 {
-					continue
-				}
-				choices = append(choices, a)
+			proper := []int{1, 2, 4, 6, 7, 8, 9}
+			improper := []int{11, 13, 14, 15, 16, 17, 18, 19}
+			var a int
+			if rand.Intn(5) < 3 {
+				a = proper[rand.Intn(len(proper))]
+			} else {
+				a = improper[rand.Intn(len(improper))]
 			}
-			a := choices[rand.Intn(len(choices))]
 			q := fmt.Sprintf("Write %d/10 as an equivalent fraction with denominator 100.", a)
 			ans := fmt.Sprintf("%d/100", a*10)
 			expl := fmt.Sprintf("Each tenth splits into 10 hundredths. Multiply both numerator and denominator by 10: %d/10 = (%d x 10)/(10 x 10) = %d/100.", a, a, a*10)
@@ -48,14 +49,14 @@ func grade4TenthsHundredths(kp int) generator.Problem {
 				},
 			}
 		}
-		var choices []int
-		for a := 1; a <= 59; a++ {
-			if a%10 == 0 || a == 7 || a == 8 {
-				continue
-			}
-			choices = append(choices, a)
+		proper := []int{1, 2, 3, 4, 5, 6, 9}
+		improper := []int{11, 12, 13, 15, 16, 17, 18, 19}
+		var a int
+		if rand.Intn(5) < 3 {
+			a = proper[rand.Intn(len(proper))]
+		} else {
+			a = improper[rand.Intn(len(improper))]
 		}
-		a := choices[rand.Intn(len(choices))]
 		q := fmt.Sprintf("Write %d/100 as an equivalent fraction with denominator 10.", a*10)
 		ans := fmt.Sprintf("%d/10", a)
 		expl := fmt.Sprintf("Every 10 hundredths make 1 tenth. Divide both numerator and denominator by 10: %d/100 = (%d / 10)/(100 / 10) = %d/10.", a*10, a*10, a)
@@ -113,12 +114,13 @@ func grade4TenthsHundredths(kp int) generator.Problem {
 		}
 
 	default:
-		// KP 3: Mix 40% sum < 1 and 60% sum > 1 (never 100/100), across bare sums and word stories,
-		// with randomized addend order so neither story nor sum size is predictable.
-		wantOverOne := rand.Intn(5) < 3
+		// KP 3: Mix 50% sum > 1, 30% sum < 1 and 20% exact 1 whole (100/100, e.g. 4/10 + 60/100),
+		// across bare sums and word stories, with randomized addend order in all three buckets.
+		roll := rand.Intn(10)
 		var a, b, total int
-		for {
-			if wantOverOne {
+		switch {
+		case roll < 5:
+			for {
 				a = w12R(4, 9)
 				b = w12R(15, 95)
 				if b%10 == 0 {
@@ -131,7 +133,14 @@ func grade4TenthsHundredths(kp int) generator.Problem {
 				if (a == 7 && b == 45) || (a == 6 && b == 55) {
 					continue
 				}
-			} else {
+				break
+			}
+		case roll < 7:
+			a = w12R(1, 9)
+			b = (10 - a) * 10
+			total = 100
+		default:
+			for {
 				a = w12R(2, 7)
 				b = w12R(11, 79)
 				if b%10 == 0 {
@@ -144,8 +153,8 @@ func grade4TenthsHundredths(kp int) generator.Problem {
 				if (a == 4 && b == 25) || (a == 3 && b == 4) {
 					continue
 				}
+				break
 			}
-			break
 		}
 		ans := fmt.Sprintf("%d/100", total)
 		tenthsFirst := rand.Intn(2) == 0
@@ -173,6 +182,9 @@ func grade4TenthsHundredths(kp int) generator.Problem {
 		if total > 100 {
 			expl = fmt.Sprintf("Rewrite %d/10 as %d/100 so both fractions share denominator 100. Add the numerators: %d/100 + %d/100 = %d/100 (or 1 %d/100).",
 				a, a*10, a*10, b, total, total-100)
+		} else if total == 100 {
+			expl = fmt.Sprintf("Rewrite %d/10 as %d/100 so both fractions share denominator 100. Add the numerators: %d/100 + %d/100 = 100/100 (1 whole).",
+				a, a*10, a*10, b)
 		} else {
 			expl = fmt.Sprintf("Rewrite %d/10 as %d/100 so both fractions share denominator 100. Add the numerators: %d/100 + %d/100 = %d/100.",
 				a, a*10, a*10, b, total)
@@ -182,7 +194,8 @@ func grade4TenthsHundredths(kp int) generator.Problem {
 			Facts: map[string]string{
 				"kind": kind, "a": strconv.Itoa(a), "b": strconv.Itoa(b),
 				"sum_num": strconv.Itoa(total), "over_one": strconv.FormatBool(total > 100),
-				"answer": ans,
+				"exact_one": strconv.FormatBool(total == 100),
+				"answer":    ans,
 			},
 		}
 	}

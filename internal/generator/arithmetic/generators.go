@@ -335,6 +335,59 @@ func (g *subBorrowGen) Generate(ctx generator.GeneratorContext) generator.Proble
 	if tensB == tensA {
 		tensB--
 	}
+	if ctx.Grade4 {
+		// During KP 1 lesson practice, mix ~25% no-trade contrasts so learners
+		// decide whether a trade is needed (matching arith.add.carry KP 1); KP 0
+		// (Quiz/Review) always requires a real trade.
+		if ctx.KPOrdinal == 1 && rand.Intn(4) == 0 {
+			for {
+				tensA = rand.Intn(7) + 3 // 3..9
+				tensB = rand.Intn(tensA-1) + 1
+				onesB = rand.Intn(8) + 1 // 1..8
+				onesA = onesB + rand.Intn(10-onesB)
+				aTry := tensA*10 + onesA
+				bTry := tensB*10 + onesB
+				if aTry == 58 && bTry == 23 {
+					continue
+				}
+				explNT := fmt.Sprintf("Compare the ones: %d is at least %d, so no trade is needed. Ones: %d - %d = %d. Tens: %d - %d = %d. Together: %d - %d = %d.",
+					onesA, onesB, onesA, onesB, onesA-onesB, tensA, tensB, tensA-tensB, aTry, bTry, aTry-bTry)
+				return generator.Problem{
+					Question:    fmt.Sprintf("\\(%d - %d = ?\\)", aTry, bTry),
+					Answer:      fmt.Sprintf("%d", aTry-bTry),
+					Explanation: explNT,
+					Facts: map[string]string{
+						"a": strconv.Itoa(aTry), "b": strconv.Itoa(bTry), "diff": strconv.Itoa(aTry - bTry),
+						"tens_a": strconv.Itoa(tensA), "ones_a": strconv.Itoa(onesA),
+						"tens_b": strconv.Itoa(tensB), "ones_b": strconv.Itoa(onesB),
+						"needs_trade": "false",
+					},
+				}
+			}
+		}
+		// Keep Grade 4 arith.sub.borrow strictly 2-digit (tensA in 2..9) so
+		// high Difficulty never overflows into 3-digit across-zero subtraction
+		// (101..128), ramp tensA cleanly by Difficulty and exclude the worked
+		// example (52 - 27) and ThinkPrompt (61 - 28).
+		minTensA, maxTensA := 2, 5
+		if ctx.Difficulty >= 0.7 {
+			minTensA, maxTensA = 5, 9
+		} else if ctx.Difficulty >= 0.4 {
+			minTensA, maxTensA = 3, 9
+		}
+		for {
+			tensA = minTensA + rand.Intn(maxTensA-minTensA+1)
+			onesA = rand.Intn(8) + 1
+			onesB = onesA + rand.Intn(9-onesA) + 1
+			tensB = rand.Intn(tensA-1) + 1
+			aTry := tensA*10 + onesA
+			bTry := tensB*10 + onesB
+			if (aTry == 52 && bTry == 27) || (aTry == 61 && bTry == 28) {
+				continue
+			}
+			break
+		}
+	}
 	a := tensA*10 + onesA
 	b := tensB*10 + onesB
 	expl := fmt.Sprintf("%d - %d = %d (borrowing required)", a, b, a-b)
