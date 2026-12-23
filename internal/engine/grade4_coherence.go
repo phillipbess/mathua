@@ -3190,7 +3190,7 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 				a, _ := strconv.Atoi(m[1])
 				b, _ := strconv.Atoi(m[2])
 				if sub == a+b {
-					return fmt.Sprintf("%d is the sum %d + %d. Equal groups use multiplication (%d groups of %d), not addition.", sub, a, b, a, b)
+					return fmt.Sprintf("%d + %d adds the group count to the group size. Count %d a total of %d times.", a, b, b, a)
 				}
 				if sub == (a-1)*b || sub == (a+1)*b || sub == a*(b-1) || sub == a*(b+1) {
 					return fmt.Sprintf("Recount the equal groups carefully: %d groups of %d means adding %d a total of %d times.", a, b, b, a)
@@ -3263,8 +3263,25 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 					if sub == total*d {
 						return fmt.Sprintf("%d multiplies %d by %d. Here %d is already the total being split into equal groups, so divide instead.", sub, total, d, total)
 					}
-					if sub == total-d || sub == total+d {
-						return fmt.Sprintf("Splitting %d into equal groups uses division, not addition or subtraction.", total)
+					if sub == total-d {
+						lowQ := strings.ToLower(question)
+						if strings.Contains(lowQ, "how many rows") {
+							return fmt.Sprintf("%d lights remain after filling 1 row of %d. How many rows can you fill with all %d lights?", sub, d, total)
+						}
+						if strings.Contains(lowQ, "how many lights") || strings.Contains(lowQ, "shared equally") {
+							return fmt.Sprintf("%d lights remain after giving 1 light to each of the %d rows. How many lights does each row get from all %d lights?", sub, d, total)
+						}
+						return fmt.Sprintf("%d is what remains after taking out 1 group of %d. Find how many equal groups of %d make all %d.", sub, d, d, total)
+					}
+					if sub == total+d {
+						lowQ := strings.ToLower(question)
+						if strings.Contains(lowQ, "how many rows") {
+							return fmt.Sprintf("%d combines %d lights with %d lights per row, yet %d is already the total number of lights. How many rows of %d can you fill?", sub, total, d, total, d)
+						}
+						if strings.Contains(lowQ, "how many lights") || strings.Contains(lowQ, "shared equally") {
+							return fmt.Sprintf("%d combines %d lights with %d rows, yet %d is already the total number of lights. How many lights go into each of the %d equal rows?", sub, total, d, total, d)
+						}
+						return fmt.Sprintf("%d is %d + %d, yet %d is already the total being split into equal groups of %d.", sub, total, d, total, d)
 					}
 					if sub == d && d != exp {
 						return fmt.Sprintf("%d is the number already given in the story. Divide %d by %d to find the missing count.", d, total, d)

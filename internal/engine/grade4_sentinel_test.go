@@ -682,3 +682,110 @@ func TestGrade4SentinelNoFirstCueAnswerReveal(t *testing.T) {
 		t.Fatalf("insufficient rounding samples: tie=%d adjUp=%d adjDown=%d", tieChecked, adjUpChecked, adjDownChecked)
 	}
 }
+
+// TestGrade4SentinelNoBlanketOperationBans verifies across generated
+// arith.mult.concept and arith.div.concept prompts that first cues contrast
+// wrong single-step computations against equal-group models without banning
+// valid repeated addition or repeated subtraction.
+func TestGrade4SentinelNoBlanketOperationBans(t *testing.T) {
+	eng, reg := newGrade4TestEngine(t, true)
+	bannedPhrases := []string{"not addition", "not subtraction", "instead of addition", "instead of subtraction", "never add", "never subtract"}
+
+	// Control: 2 groups of 2 where sum and product coincide must accept 4 cleanly.
+	if ok22 := eng.GradeAnswerForQuestion("arith.mult.concept", "2 groups of 2 = ?", "4", "4"); !ok22.Correct || ok22.Diagnosis != "" {
+		t.Fatalf("2 groups of 2 = 4 must accept cleanly: %+v", ok22)
+	}
+
+	multChecked := 0
+	for i := 0; i < 120 && multChecked < 25; i++ {
+		p, err := reg.GenerateContext("arith.mult.concept", generator.GeneratorContext{Difficulty: 0.7, Seed: int64(101000 + i)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		a, _ := strconv.Atoi(p.Facts["groups"])
+		b, _ := strconv.Atoi(p.Facts["per_group"])
+		if a == 2 && b == 2 {
+			continue
+		}
+		multChecked++
+		for _, wrong := range []int{a + b, (a - 1) * b} {
+			res := eng.GradeAnswerForQuestion("arith.mult.concept", p.Question, p.Answer, strconv.Itoa(wrong))
+			if res.Correct || strings.TrimSpace(res.Diagnosis) == "" {
+				t.Fatalf("mult.concept wrong=%d must fail with diagnosis: q=%q res=%+v", wrong, p.Question, res)
+			}
+			lowD := strings.ToLower(res.Diagnosis)
+			for _, bp := range bannedPhrases {
+				if strings.Contains(lowD, bp) {
+					t.Fatalf("mult.concept first cue issued blanket operation ban %q: diag=%q q=%q", bp, res.Diagnosis, p.Question)
+				}
+			}
+			if bad := sentinelBannedIntentPhrase(res.Diagnosis); bad != "" {
+				t.Fatalf("mult.concept first cue asserted inferred intent %q: diag=%q", bad, res.Diagnosis)
+			}
+		}
+	}
+	if multChecked < 25 {
+		t.Fatalf("expected >= 25 mult.concept samples, checked %d", multChecked)
+	}
+
+	groupChecked, shareChecked := 0, 0
+	for i := 0; i < 300 && (groupChecked < 12 || shareChecked < 12); i++ {
+		kp := 1 + (i % 2)
+		p, err := reg.GenerateContext("arith.div.concept", generator.GeneratorContext{KPOrdinal: kp, Seed: int64(101400 + i)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if p.Facts["kind"] != "numeric" {
+			continue
+		}
+		total, _ := strconv.Atoi(p.Facts["total"])
+		var d int
+		var wantUnit string
+		if p.Facts["meaning"] == "grouping" {
+			if groupChecked >= 12 {
+				continue
+			}
+			groupChecked++
+			d, _ = strconv.Atoi(p.Facts["per_group"])
+			wantUnit = "rows"
+		} else {
+			if shareChecked >= 12 {
+				continue
+			}
+			shareChecked++
+			d, _ = strconv.Atoi(p.Facts["groups"])
+			wantUnit = "lights"
+		}
+
+		for _, probe := range []struct {
+			label string
+			wrong int
+		}{
+			{"sub", total - d},
+			{"add", total + d},
+		} {
+			res := eng.GradeAnswerForQuestion("arith.div.concept", p.Question, p.Answer, strconv.Itoa(probe.wrong))
+			if res.Correct || strings.TrimSpace(res.Diagnosis) == "" {
+				t.Fatalf("div.concept (%s) must fail with diagnosis: q=%q res=%+v", probe.label, p.Question, res)
+			}
+			lowD := strings.ToLower(res.Diagnosis)
+			for _, bp := range bannedPhrases {
+				if strings.Contains(lowD, bp) {
+					t.Fatalf("div.concept (%s) issued blanket operation ban %q: diag=%q q=%q", probe.label, bp, res.Diagnosis, p.Question)
+				}
+			}
+			if !strings.Contains(lowD, wantUnit) {
+				t.Fatalf("div.concept (%s) cue missing matching unit %q: diag=%q q=%q", probe.label, wantUnit, res.Diagnosis, p.Question)
+			}
+			if probe.label == "add" && strings.Contains(lowD, "remain after") {
+				t.Fatalf("div.concept (add) falsely described one group removed: diag=%q q=%q", res.Diagnosis, p.Question)
+			}
+			if bad := sentinelBannedIntentPhrase(res.Diagnosis); bad != "" {
+				t.Fatalf("div.concept (%s) asserted inferred intent %q: diag=%q", probe.label, bad, res.Diagnosis)
+			}
+		}
+	}
+	if groupChecked < 12 || shareChecked < 12 {
+		t.Fatalf("insufficient div.concept numeric samples: group=%d share=%d", groupChecked, shareChecked)
+	}
+}

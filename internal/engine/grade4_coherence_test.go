@@ -5985,7 +5985,7 @@ func TestGrade4Tier3CPracticeQualityRepairs(t *testing.T) {
 		{"arith.ops.doubling_halving", "Use doubling and halving to compute 16 x 25. What is the product? (enter a number)", "400", "1,600", "factor of 4"},
 		{"arith.estimate.sum", "Round each number to the nearest hundred first, then add to estimate 782 + 681. (enter a number)", "1500", "1,463", "exact result"},
 		{"arith.estimate.sum", "Round each number to the nearest hundred first, then add to estimate 782 + 681. (enter a number)", "1500", "1400", "tens digit against 5"},
-		{"arith.mult.concept", "4 groups of 6 = ?", "24", "10", "is the sum 4 + 6"},
+		{"arith.mult.concept", "4 groups of 6 = ?", "24", "10", "adds the group count to the group size"},
 		{"arith.mult.2_5_10", `\(5 \times 7 = ?\)`, "35", "12", "is the sum 5 + 7"},
 		{"arith.mult.tables", `\(6 \times 7 = ?\)`, "42", "13", "is the sum 6 + 7"},
 		{"arith.div.concept", qDivC, "5", "80", "already the total"},
@@ -6017,6 +6017,36 @@ func TestGrade4Tier3CPracticeQualityRepairs(t *testing.T) {
 	}
 	if res := eng.GradeAnswerForQuestion("arith.sub.double", "What is 73 - 23? (enter a number)", "50", "49"); res.Correct || strings.Contains(res.Diagnosis, "tens digit matches") {
 		t.Fatalf("T3C-03 sub.double 73-23=50 answered 49 must not falsely claim tens digit matches: %+v", res)
+	}
+
+	// HOLD R1-R2 controls: mult.concept distinguishes single-add from repeated grouping (with 2x2=4 control)
+	// and div.concept contrasts total-d and total+d with matching units across grouping and sharing without banning repeated operations.
+	if ok22 := eng.GradeAnswerForQuestion("arith.mult.concept", "2 groups of 2 = ?", "4", "4"); !ok22.Correct || ok22.Diagnosis != "" {
+		t.Fatalf("T3C-R1 mult.concept 2 groups of 2 = 4 must pass cleanly: %+v", ok22)
+	}
+	if ok34 := eng.GradeAnswerForQuestion("arith.mult.concept", "3 groups of 4 = ?", "12", "12"); !ok34.Correct || ok34.Diagnosis != "" {
+		t.Fatalf("T3C-R1 mult.concept 3 groups of 4 = 12 must pass cleanly: %+v", ok34)
+	}
+	if res := eng.GradeAnswerForQuestion("arith.mult.concept", "3 groups of 4 = ?", "12", "7"); res.Correct ||
+		strings.Contains(strings.ToLower(res.Diagnosis), "not addition") ||
+		!strings.Contains(res.Diagnosis, "3 + 4 adds the group count to the group size") ||
+		!strings.Contains(res.Diagnosis, "Count 4 a total of 3 times") {
+		t.Fatalf("T3C-R1 mult.concept 3x4->7 cue mismatch: %+v", res)
+	}
+	qDivShare := "We have 20 lights shared equally among 4 rows. How many lights are in each row?"
+	for _, tc := range []struct {
+		q, ans, wantSub, forbidSub string
+	}{
+		{qDivC, "16", "16 lights remain after filling 1 row of 4", "not addition"},
+		{qDivC, "24", "24 combines 20 lights with 4 lights per row", "remain after"},
+		{qDivShare, "16", "16 lights remain after giving 1 light to each of the 4 rows", "not subtraction"},
+		{qDivShare, "24", "24 combines 20 lights with 4 rows", "remain after"},
+	} {
+		res := eng.GradeAnswerForQuestion("arith.div.concept", tc.q, "5", tc.ans)
+		lowD := strings.ToLower(res.Diagnosis)
+		if res.Correct || !strings.Contains(res.Diagnosis, tc.wantSub) || strings.Contains(lowD, tc.forbidSub) || strings.Contains(lowD, "not addition") || strings.Contains(lowD, "not subtraction") {
+			t.Fatalf("T3C-R2 div.concept cue mismatch for %q ans=%q: %+v", tc.q, tc.ans, res)
+		}
 	}
 
 	// Flag-off parity: Grade 4 off keeps default behavior unaffected.
