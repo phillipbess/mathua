@@ -2624,8 +2624,13 @@ func TestGrade4SweepSliceBFractionsAndAlignment(t *testing.T) {
 	if res := eng.GradeAnswerForQuestion("frac.sub.same", `\(\frac{5}{6} - \frac{2}{6} =\) ?`, "1/2", "7/6"); res.Correct || !strings.Contains(res.Diagnosis, "7/6 is the sum (5 + 2 = 7)") || strings.Contains(strings.ToLower(res.Diagnosis), "you added") {
 		t.Fatalf("frac.sub.same must coach sum-vs-difference without inferred intent: %+v", res)
 	}
-	if res := eng.GradeAnswerForQuestion("frac.sub.same", `\(\frac{3}{8} - \frac{3}{8} =\) ?`, "0", "6/8"); res.Correct || strings.Contains(res.Diagnosis, "larger") || !strings.Contains(res.Diagnosis, "3 - 3 = 0") {
-		t.Fatalf("frac.sub.same equal-numerator miss must avoid saying larger/smaller: %+v", res)
+	if res := eng.GradeAnswerForQuestion("frac.sub.same", `\(\frac{3}{8} - \frac{3}{8} =\) ?`, "0", "6/8"); res.Correct ||
+		strings.Contains(res.Diagnosis, "larger") ||
+		!strings.Contains(res.Diagnosis, "6/8 is the sum (3 + 3 = 6)") ||
+		!strings.Contains(strings.ToLower(res.Diagnosis), "subtract") ||
+		!strings.Contains(strings.ToLower(res.Diagnosis), "equal") ||
+		strings.Contains(res.Diagnosis, "= 0") {
+		t.Fatalf("frac.sub.same equal-numerator miss must contrast sum/subtract without saying larger/smaller or revealing 0: %+v", res)
 	}
 	if res := eng.GradeAnswerForQuestion("frac.sub.same", `A blue ribbon is \(\frac{5}{6}\) yard long and a red ribbon is \(\frac{2}{6}\) yard long. How many yards longer is the blue ribbon?`, "1/2", "7/6 yards"); res.Correct || !strings.Contains(res.Diagnosis, "7/6 is the sum (5 + 2 = 7)") || strings.Contains(strings.ToLower(res.Diagnosis), "you added") {
 		t.Fatalf("frac.sub.same must coach unit-suffixed miss ('7/6 yards') without inferred intent: %+v", res)
@@ -5685,9 +5690,49 @@ func TestGrade4Tier3BPracticeQualityRepairs(t *testing.T) {
 		t.Fatalf("T3B-02 func.rule banner rejected '22 stars': %+v", res)
 	}
 
-	// T3B-03: Answer-leak removal on frac.mult.whole and g4DiagnoseRoundAnyPlace (+ to==1000 fallback).
+	// T3B-03 / HOLD R1-R3: Non-leaking first cues on frac.mult.whole (all 3 orientations), frac.sub.same equal differences and midpoint ties.
 	if res := eng.GradeAnswerForQuestion("frac.mult.whole", `\(4 \times \frac{2}{5} =\) ?`, "8/5", "6/5"); res.Correct || strings.Contains(res.Diagnosis, "= 8") {
 		t.Fatalf("T3B-03 frac.mult.whole leaked '= 8': %+v", res)
+	}
+	unitDecompStems := []string{
+		`What whole number replaces the question mark? \(\frac{3}{8} = \text{?} \times \frac{1}{8}\)`,
+		`What whole number replaces the question mark? \(\frac{3}{8} = \frac{1}{8} \times \text{?}\)`,
+		`What whole number replaces the question mark? \(\text{?} \times \frac{1}{8} = \frac{3}{8}\)`,
+	}
+	for _, stem := range unitDecompStems {
+		if okRes := eng.GradeAnswerForQuestion("frac.mult.whole", stem, "3", "3"); !okRes.Correct {
+			t.Fatalf("T3B-R1 unit_decomp rejected keyed answer 3 for %q: %+v", stem, okRes)
+		}
+		for _, wrong := range []string{"8", "2", "3/8"} {
+			res := eng.GradeAnswerForQuestion("frac.mult.whole", stem, "3", wrong)
+			if res.Correct || !strings.Contains(res.Diagnosis, "make 3/8") || strings.Contains(strings.ToLower(res.Diagnosis), "make the numerator") {
+				t.Fatalf("T3B-R1 unit_decomp cue mismatch for %q ans=%q: %+v", stem, wrong, res)
+			}
+		}
+	}
+	if res := eng.GradeAnswerForQuestion("frac.sub.same", `\(\frac{2}{8} - \frac{2}{8} =\) ?`, "0", "4/8"); res.Correct ||
+		strings.Contains(res.Diagnosis, "= 0") ||
+		!strings.Contains(res.Diagnosis, "4/8 is the sum (2 + 2 = 4)") ||
+		!strings.Contains(strings.ToLower(res.Diagnosis), "subtract") ||
+		!strings.Contains(strings.ToLower(res.Diagnosis), "equal") {
+		t.Fatalf("T3B-R2 frac.sub.same equal difference leaked 0 or lost sum/subtract contrast: %+v", res)
+	}
+	if okRes := eng.GradeAnswerForQuestion("frac.sub.same", `\(\frac{2}{8} - \frac{2}{8} =\) ?`, "0", "0"); !okRes.Correct {
+		t.Fatalf("T3B-R2 frac.sub.same rejected keyed 0: %+v", okRes)
+	}
+	for _, tieCase := range []struct {
+		concept, q, exp, wrong, wantBounds, forbidReveal string
+	}{
+		{"arith.round.thousands", "Round 24,500 to the nearest 1,000.", "25000", "24000", "24,000 and 25,000", "round up to 25,000"},
+		{"arith.round.hundreds", "Round 450 to the nearest 100.", "500", "400", "400 and 500", "round up to 500"},
+	} {
+		if okRes := eng.GradeAnswerForQuestion(tieCase.concept, tieCase.q, tieCase.exp, tieCase.exp); !okRes.Correct {
+			t.Fatalf("T3B-R3 midpoint tie rejected keyed answer %s: %+v", tieCase.exp, okRes)
+		}
+		res := eng.GradeAnswerForQuestion(tieCase.concept, tieCase.q, tieCase.exp, tieCase.wrong)
+		if res.Correct || !strings.Contains(res.Diagnosis, tieCase.wantBounds) || !strings.Contains(res.Diagnosis, "midpoint rule") || strings.Contains(strings.ToLower(res.Diagnosis), tieCase.forbidReveal) {
+			t.Fatalf("T3B-R3 midpoint tie leaked result or dropped bounds for %q: %+v", tieCase.q, res)
+		}
 	}
 	if res := eng.GradeAnswerForQuestion("arith.round.thousands", "Round 42,600 to the nearest 1,000.", "43000", "42001"); res.Correct || !strings.Contains(res.Diagnosis, "midpoint 42,500") {
 		t.Fatalf("T3B-03 round.thousands to==1000 dead-end still empty: %+v", res)

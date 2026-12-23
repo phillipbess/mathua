@@ -1861,7 +1861,7 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 			if d1 == d2 && d1 > 0 {
 				if uDen == d1 && uNum == a+b {
 					if a == b {
-						return fmt.Sprintf("%d/%d is the sum (%d + %d = %d). Subtract the numerators instead: %d - %d = 0.", uNum, d1, a, b, a+b, a, b)
+						return fmt.Sprintf("%d/%d is the sum (%d + %d = %d). Here both fractions are equal; subtract instead and check what remains after taking away all %d/%d.", uNum, d1, a, b, a+b, a, d1)
 					}
 					return fmt.Sprintf("%d/%d is the sum (%d + %d = %d). Subtract the smaller numerator from the larger one and keep denominator %d.", uNum, d1, a, b, a+b, d1)
 				}
@@ -1877,16 +1877,22 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 		cleanA := g4StripFracUnit(question, trimmedAns)
 		frMatches := g4LatexFracRe.FindAllStringSubmatch(question, -1)
 		if len(frMatches) == 2 {
+			n1, _ := strconv.ParseInt(frMatches[0][1], 10, 64)
 			d1, _ := strconv.ParseInt(frMatches[0][2], 10, 64)
+			n2, _ := strconv.ParseInt(frMatches[1][1], 10, 64)
 			d2, _ := strconv.ParseInt(frMatches[1][2], 10, 64)
 			if d1 == d2 && d1 > 0 {
+				targetNum := n1
+				if n1 == 1 && n2 > 1 {
+					targetNum = n2
+				}
 				if _, _, isFrac := g4ParseSimpleFraction(cleanA); isFrac {
-					return fmt.Sprintf("The question asks for the whole number of 1/%d copies, not the fraction itself.", d1)
+					return fmt.Sprintf("The question asks for the whole number of 1/%d copies that make %d/%d, not the fraction itself.", d1, targetNum, d1)
 				}
 				if subInt, errI := strconv.ParseInt(cleanA, 10, 64); errI == nil && subInt == d1 {
-					return fmt.Sprintf("%d is the denominator (the size of each unit piece). Count how many 1/%d copies make the numerator.", d1, d1)
+					return fmt.Sprintf("%d is the denominator (the size of each unit piece). Count how many copies of 1/%d make %d/%d.", d1, d1, targetNum, d1)
 				}
-				return fmt.Sprintf("Count how many copies of 1/%d make the numerator.", d1)
+				return fmt.Sprintf("Count how many copies of 1/%d make %d/%d.", d1, targetNum, d1)
 			}
 		}
 		if len(frMatches) == 1 {
@@ -5329,7 +5335,7 @@ func g4DiagnoseRoundAnyPlace(question, expected, trimmedAns string) string {
 		return fmt.Sprintf("Compare %s with the midpoint %s between %s and %s.", nS, midS, loS, hiS)
 	}
 	if rem == to/2 && sub == lo {
-		return fmt.Sprintf("%s sits right at the midpoint %s between %s and %s. By the midpoint rule, round up to %s.", nS, midS, loS, hiS, hiS)
+		return fmt.Sprintf("%s sits right at the midpoint %s between %s and %s. Check which way the midpoint rule rounds.", nS, midS, loS, hiS)
 	}
 	if rem > to/2 && sub == lo {
 		return fmt.Sprintf("%s is past the midpoint %s between %s and %s, so round up to the higher multiple.", nS, midS, loS, hiS)

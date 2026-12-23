@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -537,5 +538,147 @@ func TestGrade4SentinelNoUnobservedAttribution(t *testing.T) {
 	}
 	if checked < 300 {
 		t.Fatalf("expected >= 300 unobserved-attribution probes, ran %d", checked)
+	}
+}
+
+var (
+	sentinelEqZeroRe   = regexp.MustCompile(`=\s*0\b`)
+	sentinelRoundQRe   = regexp.MustCompile(`(?i)round\s+([\d,]+)\s+to\s+the\s+nearest\s+([\d,]+)`)
+	sentinelFracPairRe = regexp.MustCompile(`\\frac\{(\d+)\}\{(\d+)\}`)
+)
+
+func sentinelFormatCommaInt(n int) string {
+	s := strconv.Itoa(n)
+	if len(s) <= 3 {
+		return s
+	}
+	var b strings.Builder
+	rem := len(s) % 3
+	if rem > 0 {
+		b.WriteString(s[:rem])
+		b.WriteByte(',')
+	}
+	for i := rem; i < len(s); i += 3 {
+		if i > rem {
+			b.WriteByte(',')
+		}
+		b.WriteString(s[i : i+3])
+	}
+	return b.String()
+}
+
+// TestGrade4SentinelNoFirstCueAnswerReveal verifies across generated equal
+// fraction differences and rounding midpoint ties (plus adjacent controls) that
+// first-cue Diagnosis leaves the final step to the learner while preserving
+// both rounding bounds and full worked explanations.
+func TestGrade4SentinelNoFirstCueAnswerReveal(t *testing.T) {
+	eng, reg := newGrade4TestEngine(t, true)
+
+	// 1. Equal fraction differences vs unequal controls on frac.sub.same KP 1.
+	eqChecked, uneqChecked := 0, 0
+	for i := 0; i < 400 && (eqChecked < 12 || uneqChecked < 12); i++ {
+		p, err := reg.GenerateContext("frac.sub.same", generator.GeneratorContext{KPOrdinal: 1, Seed: int64(99400 + i)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		ms := sentinelFracPairRe.FindAllStringSubmatch(p.Question, -1)
+		if len(ms) != 2 {
+			continue
+		}
+		a, _ := strconv.Atoi(ms[0][1])
+		d, _ := strconv.Atoi(ms[0][2])
+		b, _ := strconv.Atoi(ms[1][1])
+		sumAns := fmt.Sprintf("%d/%d", a+b, d)
+		res := eng.GradeAnswerForQuestion("frac.sub.same", p.Question, p.Answer, sumAns)
+		if res.Correct || strings.TrimSpace(res.Diagnosis) == "" {
+			t.Fatalf("frac.sub.same sum trap %q should fail with diagnosis: q=%q res=%+v", sumAns, p.Question, res)
+		}
+		if a == b {
+			eqChecked++
+			if !strings.Contains(p.Explanation, "= 0") {
+				t.Fatalf("frac.sub.same worked explanation must keep full calculation: %q", p.Explanation)
+			}
+			if sentinelEqZeroRe.MatchString(res.Diagnosis) || strings.Contains(strings.ToLower(res.Diagnosis), "equals 0") {
+				t.Fatalf("frac.sub.same equal-difference first cue revealed 0: diag=%q q=%q", res.Diagnosis, p.Question)
+			}
+		} else {
+			uneqChecked++
+			wantEq := fmt.Sprintf("= %d/%d", a-b, d)
+			if strings.Contains(res.Diagnosis, wantEq) {
+				t.Fatalf("frac.sub.same unequal-difference first cue revealed %q: diag=%q q=%q", wantEq, res.Diagnosis, p.Question)
+			}
+		}
+	}
+	if eqChecked < 12 || uneqChecked < 12 {
+		t.Fatalf("insufficient frac.sub.same samples: eq=%d uneq=%d", eqChecked, uneqChecked)
+	}
+
+	// 2. Rounding midpoint ties and adjacent non-tie controls across nearest 10..100,000.
+	tieChecked, adjUpChecked, adjDownChecked := 0, 0, 0
+	checkRoundCue := func(concept, q, ans, expl string) {
+		m := sentinelRoundQRe.FindStringSubmatch(q)
+		if m == nil {
+			return
+		}
+		n, errN := strconv.Atoi(strings.ReplaceAll(m[1], ",", ""))
+		to, errT := strconv.Atoi(strings.ReplaceAll(m[2], ",", ""))
+		if errN != nil || errT != nil || to < 10 || n < to {
+			return
+		}
+		lo := (n / to) * to
+		hi := lo + to
+		rem := n % to
+		loS, hiS := sentinelFormatCommaInt(lo), sentinelFormatCommaInt(hi)
+		var wrong int
+		var forbid []string
+		switch {
+		case rem == to/2:
+			tieChecked++
+			wrong = lo
+			forbid = []string{"round up to " + hiS, "round up to " + ans, "rounds up to " + hiS, "rounds to " + hiS}
+			if expl != "" && !strings.Contains(expl, hiS) && !strings.Contains(expl, ans) {
+				t.Fatalf("%s worked explanation missing keyed result %s: %q", concept, hiS, expl)
+			}
+		case rem > to/2:
+			adjUpChecked++
+			wrong = lo
+			forbid = []string{"round up to " + hiS, "round up to " + ans, "rounds up to " + hiS}
+		default:
+			adjDownChecked++
+			wrong = hi
+			forbid = []string{"round down to " + loS, "round down to " + ans, "rounds down to " + loS}
+		}
+		res := eng.GradeAnswerForQuestion(concept, q, ans, strconv.Itoa(wrong))
+		if res.Correct || strings.TrimSpace(res.Diagnosis) == "" {
+			t.Fatalf("%s wrong bound %d should fail with diagnosis: q=%q res=%+v", concept, wrong, q, res)
+		}
+		lowD := strings.ToLower(res.Diagnosis)
+		if !strings.Contains(lowD, "midpoint") || !strings.Contains(res.Diagnosis, loS) || !strings.Contains(res.Diagnosis, hiS) {
+			t.Fatalf("%s diagnosis should keep midpoint and both bounds (%s, %s): diag=%q q=%q", concept, loS, hiS, res.Diagnosis, q)
+		}
+		for _, f := range forbid {
+			if strings.Contains(lowD, strings.ToLower(f)) {
+				t.Fatalf("%s first cue revealed keyed result (%q): diag=%q q=%q", concept, f, res.Diagnosis, q)
+			}
+		}
+	}
+
+	// Deterministic tie probes plus generated sweeps across round.hundreds and round.thousands.
+	checkRoundCue("arith.round.hundreds", "Round 450 to the nearest 100.", "500", "450 is right at the midpoint, so it rounds up to 500.")
+	checkRoundCue("arith.round.thousands", "Round 24,500 to the nearest 1,000.", "25000", "24,500 is right at the midpoint, so it rounds up to 25,000.")
+	for i := 0; i < 300; i++ {
+		pH, err := reg.GenerateContext("arith.round.hundreds", generator.GeneratorContext{KPOrdinal: 1, Seed: int64(99800 + i)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		checkRoundCue("arith.round.hundreds", pH.Question, pH.Answer, pH.Explanation)
+		pT, err := reg.GenerateContext("arith.round.thousands", generator.GeneratorContext{KPOrdinal: 1 + (i % 2), Seed: int64(100200 + i)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		checkRoundCue("arith.round.thousands", pT.Question, pT.Answer, pT.Explanation)
+	}
+	if tieChecked < 10 || adjUpChecked < 10 || adjDownChecked < 10 {
+		t.Fatalf("insufficient rounding samples: tie=%d adjUp=%d adjDown=%d", tieChecked, adjUpChecked, adjDownChecked)
 	}
 }

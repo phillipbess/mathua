@@ -1550,8 +1550,15 @@ func TestGrade4Stage2Slice2PlaceValueAndSubZeros(t *testing.T) {
 		"Round 24,680 to the nearest 1,000.", "25000", "25,000", true, "")
 	checkDiag("round_thousands midpoint down", "arith.round.thousands",
 		"Round 24,500 to the nearest 1,000.", "25000", "24000", false, "right at the midpoint 24,500")
-	checkDiag("round_thousands midpoint direction", "arith.round.thousands",
-		"Round 24,500 to the nearest 1,000.", "25000", "24000", false, "round up to 25,000")
+	checkDiag("round_thousands midpoint rule", "arith.round.thousands",
+		"Round 24,500 to the nearest 1,000.", "25000", "24000", false, "midpoint rule")
+	h.app.eng.SetStudyAnchorBatch(u.ID, "arith.round.thousands", map[string]engine.Anchor{
+		"Round 24,500 to the nearest 1,000.": {Answer: "25000", Explanation: "24,500 sits right at the midpoint between 24,000 and 25,000, so it rounds up to 25,000."},
+	})
+	midRes, err := h.app.eng.SubmitStudyAnswer(u.ID, "arith.round.thousands", "24000", 5.2, "Round 24,500 to the nearest 1,000.")
+	if err != nil || midRes.Correct || strings.Contains(strings.ToLower(midRes.Diagnosis), "round up to 25,000") || !strings.Contains(midRes.Diagnosis, "24,000 and 25,000") {
+		t.Fatalf("round_thousands midpoint first cue must keep both bounds without selecting 25,000: err=%v res=%+v", err, midRes)
+	}
 	checkDiag("round_thousands dropped ten-thousands", "arith.round.thousands",
 		"Round 24,680 to the nearest 1,000.", "25000", "5000", false, "Keep the ten-thousands digit")
 	checkDiag("round_thousands 29400 wrap guard", "arith.round.thousands",
