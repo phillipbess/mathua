@@ -374,7 +374,9 @@ function PatternNumberWorkbench({
     return (
       <div className="mt-3 rounded-lg border border-[#314870] bg-[#101b35] p-3" data-testid="oa-pattern-faded">
         <p className="font-mono text-[11px] text-[#9bb6de]">
-          Track each position or cycle mentally — check whether the rule keeps terms odd/even or makes them alternate.
+          {parsed.isFeature
+            ? 'Track each position or cycle mentally. Check whether the rule keeps terms odd/even or makes them alternate.'
+            : 'Apply the rule one step at a time and track each position mentally.'}
         </p>
       </div>
     )

@@ -62,8 +62,15 @@ func grade4PlaceTensProblem(kp int) generator.Problem {
 	switch rand.Intn(3) {
 	case 0:
 		// Trade 10 ones into an extra ten: "What number equals T tens and (10+O) ones?"
-		t := 2 + rand.Intn(6) // 2..7
-		o := 1 + rand.Intn(9) // 1..9
+		// Exclude worked example 2 tens and 13 ones (33).
+		var t, o int
+		for {
+			t = 2 + rand.Intn(6) // 2..7
+			o = 1 + rand.Intn(9) // 1..9
+			if !(t == 2 && o == 3) {
+				break
+			}
+		}
 		ans := (t+1)*10 + o
 		// Rank-balanced distractors around ans:
 		// smaller: t*10+o (forgot trade), (t-1)*10+o; larger: (t+2)*10+o, t*100+10+o (concatenated).

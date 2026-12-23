@@ -71,11 +71,19 @@ describe('OAPracticeVisual', () => {
     expect(screen.getByText('17')).toBeInTheDocument()
     expect(screen.getByLabelText('Position 2 scratch')).toBeInTheDocument()
 
-    // Faded pattern strip + compact k=9 rectangle grid
+    // Faded pattern strip distinguishes KP 1 mental step cue from KP 3 feature/cycle cue.
     rerender(
       <OAPracticeVisual conceptId="prealg.func.rule" question={qFeat} locked={false} fadeReference={true} />
     )
     expect(screen.getByTestId('oa-pattern-faded')).toBeInTheDocument()
+    expect(screen.getByTestId('oa-pattern-faded').textContent).toMatch(/odd\/even|ones-digit/i)
+
+    const qNumKP1 = "A number pattern starts at 5 and follows the rule 'add 3'. The first three numbers are 5, 8, 11. What is the 6th number in the pattern? (enter a number)"
+    rerender(
+      <OAPracticeVisual conceptId="prealg.func.rule" question={qNumKP1} locked={false} fadeReference={true} />
+    )
+    expect(screen.getByTestId('oa-pattern-faded').textContent).toMatch(/one step at a time/i)
+    expect(screen.getByTestId('oa-pattern-faded').textContent).not.toMatch(/odd\/even|ones-digit/i)
 
     const qRect = 'Each tile figure has 9 tiles in every row: Figure 1 has 1 row (9 tiles), Figure 2 has 2 rows (18 tiles) and Figure 3 has 3 rows (27 tiles). How many tiles are in Figure 6? (enter a number)'
     expect(parsePatternShapePrompt(qRect)).toEqual({ kind: 'rect', t1: 9, step: 9, base: 0, targetN: 6 })

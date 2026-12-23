@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strings"
 	"sync/atomic"
@@ -13,6 +14,7 @@ import (
 	"time"
 
 	"github.com/chuma-beep/mathua/internal/engine"
+	"github.com/chuma-beep/mathua/internal/generator"
 )
 
 type sentinelDefectCatalog struct {
@@ -94,6 +96,7 @@ func sentinelBannedIntentPhrase(diag string) string {
 	for _, banned := range []string{
 		"you added", "you multiplied", "you changed", "you forgot",
 		"you sketched", "you traded", "you are converting",
+		"you took out", "you found", "you skipped",
 		"added instead of", "subtracted instead of", "divided instead of", "multiplied instead of",
 	} {
 		if strings.Contains(low, banned) {
@@ -419,4 +422,120 @@ func TestGrade4SentinelFlightReplay(t *testing.T) {
 		ExpectCorrect: loaded.ExpectCorrect, ExpectEmptyDiagnosis: loaded.ExpectEmptyDiagnosis,
 		Required: loaded.RequiredSubstrings, Forbidden: loaded.ForbiddenSubstrings,
 	})
+}
+
+var sentinelChoiceOptRe = regexp.MustCompile(`(?m)^([A-D])\)\s+(.+)$`)
+
+// TestGrade4SentinelNegatedStemMisrouting verifies that generated stems with
+// explicit negation ("neither a rectangle nor a rhombus", "NOT a factor")
+// never misroute wrong picks to the negated concept's coaching or drop the
+// negation framing.
+func TestGrade4SentinelNegatedStemMisrouting(t *testing.T) {
+	eng, reg := newGrade4TestEngine(t, true)
+	symChecked := 0
+	for i := 0; i < 250; i++ {
+		p, err := reg.GenerateContext("geo.transform.symmetry", generator.GeneratorContext{KPOrdinal: 1, Seed: int64(98000 + i)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		lowQ := strings.ToLower(p.Question)
+		if !strings.Contains(lowQ, "neither a rectangle nor a rhombus") {
+			continue
+		}
+		symChecked++
+		for _, m := range sentinelChoiceOptRe.FindAllStringSubmatch(p.Question, -1) {
+			letter, text := m[1], strings.TrimSpace(m[2])
+			if strings.EqualFold(text, strings.TrimSpace(p.Answer)) {
+				continue
+			}
+			res := eng.GradeAnswerForQuestion("geo.transform.symmetry", p.Question, p.Answer, letter)
+			if res.Correct {
+				t.Fatalf("negated symmetry prompt accepted wrong pick %s (%q): %q", letter, text, p.Question)
+			}
+			lowD := strings.ToLower(res.Diagnosis)
+			if strings.TrimSpace(res.Diagnosis) == "" || strings.Contains(lowD, "rectangle") || strings.Contains(lowD, "rhombus") {
+				t.Fatalf("negated symmetry prompt misrouted %s (%q): diag=%q q=%q", letter, text, res.Diagnosis, p.Question)
+			}
+		}
+	}
+	if symChecked < 10 {
+		t.Fatalf("expected >= 10 negated parallelogram symmetry stems, checked %d", symChecked)
+	}
+
+	facChecked := 0
+	for i := 0; i < 200; i++ {
+		p, err := reg.GenerateContext("arith.factor.find", generator.GeneratorContext{KPOrdinal: 2, Seed: int64(98500 + i)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(p.Question, "NOT a factor") {
+			continue
+		}
+		facChecked++
+		for _, m := range sentinelChoiceOptRe.FindAllStringSubmatch(p.Question, -1) {
+			letter, text := m[1], strings.TrimSpace(m[2])
+			if strings.EqualFold(text, strings.TrimSpace(p.Answer)) {
+				continue
+			}
+			res := eng.GradeAnswerForQuestion("arith.factor.find", p.Question, p.Answer, letter)
+			if res.Correct {
+				t.Fatalf("negated factor prompt accepted wrong pick %s (%q): %q", letter, text, p.Question)
+			}
+			if !strings.Contains(strings.ToLower(res.Diagnosis), "not a factor") {
+				t.Fatalf("negated factor prompt dropped NOT framing for %s (%q): diag=%q q=%q", letter, text, res.Diagnosis, p.Question)
+			}
+		}
+	}
+	if facChecked < 10 {
+		t.Fatalf("expected >= 10 negated factor.find stems, checked %d", facChecked)
+	}
+}
+
+// TestGrade4SentinelNoUnobservedAttribution sweeps unscaffolded Grade 4
+// generated prompts with plausible wrong answers and fails if any diagnosis
+// attributes unobserved learner actions ("you took out", "you found", etc.).
+func TestGrade4SentinelNoUnobservedAttribution(t *testing.T) {
+	eng, reg := newGrade4TestEngine(t, true)
+	probes := []struct {
+		concept string
+		kp      int
+		wrongs  []string
+	}{
+		{"arith.div.partial_quotients", 1, []string{"2", "3", "9", "10"}},
+		{"arith.div.partial_quotients", 0, []string{"2", "5", "11"}},
+		{"arith.place.thousands", 1, []string{"4", "100", "40"}},
+		{"arith.place.thousands", 2, []string{"5", "100", "50"}},
+		{"arith.round.thousands", 2, []string{"1000", "4000", "5001"}},
+		{"frac.sub.same", 1, []string{"-1/8", "1/0", "9/8", "2"}},
+		{"frac.mult.whole", 1, []string{"2", "8", "1/16"}},
+		{"arith.factor.find", 1, []string{"1, 2", "1, 2, 7", "2, 3"}},
+		{"arith.factor.multiple", 1, []string{"1", "10", "99"}},
+		{"prealg.func.rule", 2, []string{"5", "10", "17"}},
+	}
+	checked := 0
+	for pIdx, pr := range probes {
+		for i := 0; i < 30; i++ {
+			p, err := reg.GenerateContext(pr.concept, generator.GeneratorContext{KPOrdinal: pr.kp, Seed: int64(99000 + pIdx*100 + i)})
+			if err != nil {
+				t.Fatal(err)
+			}
+			lowQ := strings.ToLower(p.Question)
+			if strings.Contains(lowQ, "first step") || strings.Contains(lowQ, "takes out") {
+				continue
+			}
+			for _, w := range pr.wrongs {
+				res := eng.GradeAnswerForQuestion(pr.concept, p.Question, p.Answer, w)
+				if res.Correct {
+					continue
+				}
+				checked++
+				if bad := sentinelBannedIntentPhrase(res.Diagnosis); bad != "" {
+					t.Fatalf("unobserved attribution %q on %s (KP %d) ans=%q: diag=%q q=%q", bad, pr.concept, pr.kp, w, res.Diagnosis, p.Question)
+				}
+			}
+		}
+	}
+	if checked < 300 {
+		t.Fatalf("expected >= 300 unobserved-attribution probes, ran %d", checked)
+	}
 }

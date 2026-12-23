@@ -379,6 +379,10 @@ func (e *Engine) grade4GradeAnswer(conceptID, question, expectedAnswer, userAnsw
 			if strippedArea, ok := g4StripGeoUnit(conceptID, question, cleaned); ok {
 				cleaned = strippedArea
 			}
+		} else if conceptID == "arith.place.thousands" {
+			if strippedPlace, ok := g4StripPlaceUnit(conceptID, question, cleaned); ok {
+				cleaned = strippedPlace
+			}
 		}
 		if strings.HasPrefix(cleaned, "+") && len(cleaned) > 1 && g4IsASCIIByteDigit(cleaned[1]) {
 			cleaned = cleaned[1:]
@@ -743,7 +747,19 @@ func (e *Engine) grade4GradeAnswer(conceptID, question, expectedAnswer, userAnsw
 		if conceptID != "frac.basics.concept" {
 			cleaned = g4StripFracUnit(question, cleaned)
 		}
-		if g4MixedOpRe.MatchString(cleaned) {
+		opCheck := cleaned
+		if strings.HasPrefix(opCheck, "−") {
+			rest := strings.TrimSpace(opCheck[len("−"):])
+			if len(rest) > 0 && rest[0] >= '0' && rest[0] <= '9' {
+				opCheck = rest
+			}
+		} else if len(opCheck) > 1 && (opCheck[0] == '-' || opCheck[0] == '+') {
+			rest := strings.TrimSpace(opCheck[1:])
+			if len(rest) > 0 && rest[0] >= '0' && rest[0] <= '9' {
+				opCheck = rest
+			}
+		}
+		if g4MixedOpRe.MatchString(opCheck) {
 			return grader.Result{
 				Correct:  false,
 				Score:    0,
@@ -1155,9 +1171,15 @@ func (e *Engine) grade4GradeAnswer(conceptID, question, expectedAnswer, userAnsw
 		if g4ArithOpRe.MatchString(cleaned) {
 			return grader.Result{Correct: false, Score: 0, Feedback: "Finish adding the place values to write one single whole number."}, true
 		}
-		return e.gr.Grade(grader.GradingNumeric, exp, g4StripGroupedCommas(cleaned)), true
+		if strings.Contains(cleaned, ",") {
+			if g4GroupedCommaIntRe.MatchString(cleaned) {
+				return e.gr.Grade(grader.GradingNumeric, exp, strings.ReplaceAll(cleaned, ",", "")), true
+			}
+			return grader.Result{Correct: false, Score: 0, Feedback: "Check your comma placement (group digits in threes from the right without leading zeros)."}, true
+		}
+		return e.gr.Grade(grader.GradingNumeric, exp, cleaned), true
 
-	case "arith.add.four_digit", "arith.sub.zeros", "arith.round.thousands", "arith.place.thousands":
+	case "arith.add.four_digit", "arith.sub.zeros", "arith.round.hundreds", "arith.round.thousands", "arith.place.thousands", "arith.place.millions":
 		cleaned := g4CleanMath(ans)
 		strippedUnit := false
 		if conceptID == "arith.sub.zeros" {
@@ -1165,6 +1187,64 @@ func (e *Engine) grade4GradeAnswer(conceptID, question, expectedAnswer, userAnsw
 				cleaned = c
 				strippedUnit = true
 			}
+		} else if conceptID == "arith.place.thousands" || conceptID == "arith.place.millions" {
+			if c, stripped := g4StripPlaceUnit(conceptID, question, cleaned); stripped {
+				cleaned = c
+				strippedUnit = true
+			}
+		}
+		if strings.Contains(cleaned, ",") {
+			if g4GroupedCommaIntRe.MatchString(cleaned) {
+				return e.gr.Grade(grader.GradingNumeric, exp, strings.ReplaceAll(cleaned, ",", "")), true
+			}
+			return grader.Result{Correct: false, Score: 0, Feedback: "Check your comma placement (group digits in threes from the right without leading zeros)."}, true
+		}
+		if strippedUnit {
+			return e.gr.Grade(grader.GradingNumeric, exp, cleaned), true
+		}
+		return grader.Result{}, false
+
+	case "arith.factor.find":
+		if g4ChoiceBlockRe.MatchString(question) || !strings.Contains(exp, ",") {
+			return grader.Result{}, false
+		}
+		gotNums, hasDup, ok := g4ParseFactorList(ans)
+		if !ok || len(gotNums) == 0 {
+			return grader.Result{Correct: false, Score: 0, Feedback: "Enter whole numbers separated by commas."}, true
+		}
+		if hasDup {
+			return grader.Result{Correct: false, Score: 0, Feedback: "List each factor only once, separated by commas."}, true
+		}
+		expParts := strings.Split(exp, ",")
+		if len(gotNums) == len(expParts) {
+			wantSet := make(map[int]bool, len(expParts))
+			for _, ep := range expParts {
+				if v, err := strconv.Atoi(strings.TrimSpace(ep)); err == nil {
+					wantSet[v] = true
+				}
+			}
+			allMatch := len(wantSet) == len(gotNums)
+			for _, gv := range gotNums {
+				if !wantSet[gv] {
+					allMatch = false
+					break
+				}
+			}
+			if allMatch {
+				return grader.Result{Correct: true, Score: 1}, true
+			}
+		}
+		return grader.Result{Correct: false, Score: 0, Feedback: "Enter all whole-number factors separated by commas."}, true
+
+	case "prealg.func.rule":
+		if g4ChoiceBlockRe.MatchString(question) {
+			return grader.Result{}, false
+		}
+		cleaned := g4CleanMath(ans)
+		strippedUnit := false
+		if c, stripped := g4StripPatternNoun(question, cleaned); stripped {
+			cleaned = c
+			strippedUnit = true
 		}
 		if strings.Contains(cleaned, ",") {
 			if g4GroupedCommaIntRe.MatchString(cleaned) {
@@ -1304,6 +1384,7 @@ func (e *Engine) answerExplanation(id string, explanation string, result grader.
 	}
 	if e.grade4 && !result.Correct && result.Feedback != "" && result.Feedback != explanation &&
 		result.Feedback != "Incorrect" && result.Feedback != "Incorrect choice" &&
+		!strings.HasPrefix(result.Feedback, "Could not parse numeric") &&
 		!strings.HasPrefix(result.Feedback, "Mismatch at position ") && !strings.HasPrefix(result.Feedback, "Expected ") {
 		if strings.HasPrefix(result.Feedback, "Finish the calculation") {
 			return result.Feedback + "\n\n" + explanation
@@ -1313,12 +1394,16 @@ func (e *Engine) answerExplanation(id string, explanation string, result grader.
 			"arith.place.expanded", "arith.compare.whole", "arith.order_ops.basic", "arith.sub.single", "arith.sub.double",
 			"arith.sub.zeros", "arith.ops.making_ten", "arith.add.missing_addend", "arith.estimate.sum", "arith.time.elapsed",
 			"arith.money.change", "arith.place.tens", "arith.place.hundreds", "arith.place.thousands",
-			"arith.place.millions", "arith.round.thousands",
+			"arith.place.millions", "arith.round.hundreds", "arith.round.thousands",
 			"arith.mult.triple", "arith.mult.area_model", "arith.mult.two_by_two",
 			"arith.div.partial_quotients",
 			"arith.word.comparison", "arith.word.multi_step", "prealg.func.rule",
 			"arith.dec.add", "prealg.measure.convert", "geo.basic.angle_measure":
 			return result.Feedback + "\n\n" + explanation
+		case "arith.factor.find":
+			if result.Feedback != "Enter all whole-number factors separated by commas." {
+				return result.Feedback + "\n\n" + explanation
+			}
 		case "arith.div.long":
 			if result.Feedback != "Check the quotient and remainder." &&
 				!strings.HasPrefix(result.Feedback, "The remainder ") &&
@@ -1660,8 +1745,38 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 		}
 		return ""
 
+	case "frac.basics.concept":
+		if g4ChoiceBlockRe.MatchString(question) {
+			if strings.Contains(strings.ToLower(question), "different sizes") {
+				return "When the pieces have different sizes, counting shaded pieces over total pieces alone cannot prove the fraction because each piece is not the same size."
+			}
+			return "When every piece is the exact same size, each piece is an equal unit fraction of the whole, so counting shaded pieces over total pieces names the fraction."
+		}
+		cleanA := strings.TrimSpace(g4CleanMath(trimmedAns))
+		if _, errI := strconv.ParseInt(cleanA, 10, 64); errI == nil {
+			return "Write a fraction with the filled parts on top and the total equal parts on the bottom."
+		}
+		uNum, uDen, uOK := g4ParseSimpleFraction(cleanA)
+		eNum, eDen, eOK := g4ParseSimpleFraction(strings.TrimSpace(expected))
+		if uOK && eOK {
+			if uNum == eDen && uDen == eNum {
+				return fmt.Sprintf("%d/%d puts the total equal parts on top. Put the filled parts on top and the total equal parts on the bottom.", uNum, uDen)
+			}
+			if uDen == eDen && uNum == eDen-eNum && uNum != eNum {
+				return "Count the filled parts for the numerator, not the unfilled parts left over."
+			}
+		}
+		return "Count the filled parts for the top number (numerator) and all equal parts of the whole bar for the bottom number (denominator)."
+
 	case "frac.add.same":
-		uNum, uDen, uOK := g4ParseSimpleFraction(g4StripFracUnit(question, trimmedAns))
+		cleanA := g4StripFracUnit(question, trimmedAns)
+		if _, _, _, isRawMixed := g4ParseRawMixedNumber(cleanA); isRawMixed {
+			return "Check the total number of equal parts in the numerator first, and keep the denominator unchanged."
+		}
+		if _, errI := strconv.ParseInt(cleanA, 10, 64); errI == nil {
+			return "Include the denominator too so your answer names the size of the parts as a fraction."
+		}
+		uNum, uDen, uOK := g4ParseSimpleFraction(cleanA)
 		if !uOK {
 			return ""
 		}
@@ -1683,9 +1798,19 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 					if uDen == 2*d1 && uNum == a+b {
 						return fmt.Sprintf("Keep denominator %d unchanged and find the missing part needed to reach %d/%d.", d1, target, d1)
 					}
-				} else if uDen == 2*d1 && uNum == a+b {
+					return fmt.Sprintf("Find how many more parts with denominator %d are needed to reach %d/%d.", d1, target, d1)
+				}
+				if uDen == 2*d1 && uNum == a+b {
 					return fmt.Sprintf("Keep the denominator %d the same — adding %d + %d = %d shrinks every piece into smaller parts.", d1, d1, d1, 2*d1)
 				}
+				diff := a - b
+				if diff < 0 {
+					diff = -diff
+				}
+				if uDen == d1 && uNum == diff && diff != a+b {
+					return fmt.Sprintf("Check the operation: combine the numerators by adding while keeping denominator %d unchanged.", d1)
+				}
+				return fmt.Sprintf("Add only the numerators and keep denominator %d unchanged.", d1)
 			}
 		} else if len(frMatches) == 3 && strings.Contains(question, "decomposition") {
 			total, _ := strconv.ParseInt(frMatches[0][1], 10, 64)
@@ -1704,12 +1829,26 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 				if uDen == 2*d1 || uDen == 3*d1 {
 					return fmt.Sprintf("Keep denominator %d unchanged and subtract the known parts from %d/%d.", d1, total, d1)
 				}
+				return fmt.Sprintf("Add the known numerators first, then find how many more parts with denominator %d reach %d/%d.", d1, total, d1)
 			}
 		}
 		return ""
 
 	case "frac.sub.same":
-		uNum, uDen, uOK := g4ParseSimpleFraction(g4StripFracUnit(question, trimmedAns))
+		cleanA := g4StripFracUnit(question, trimmedAns)
+		if strings.HasPrefix(cleanA, "-") || strings.HasPrefix(cleanA, "−") {
+			return "Subtract the smaller fraction from the larger fraction here, keeping the denominator unchanged."
+		}
+		if strings.HasSuffix(cleanA, "/0") {
+			return "Never subtract the denominators to get 0. Keep the denominator the same because the piece size does not change."
+		}
+		if _, _, _, isRawMixed := g4ParseRawMixedNumber(cleanA); isRawMixed {
+			return "Check the numerators when subtracting fractions with the same denominator, and keep the denominator unchanged."
+		}
+		if _, errI := strconv.ParseInt(cleanA, 10, 64); errI == nil {
+			return "Include the denominator too so your answer names the fraction (unless the difference is 0)."
+		}
+		uNum, uDen, uOK := g4ParseSimpleFraction(cleanA)
 		if !uOK {
 			return ""
 		}
@@ -1719,25 +1858,40 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 			d1, _ := strconv.ParseInt(frMatches[0][2], 10, 64)
 			b, _ := strconv.ParseInt(frMatches[1][1], 10, 64)
 			d2, _ := strconv.ParseInt(frMatches[1][2], 10, 64)
-			if d1 == d2 && d1 > 0 && uDen == d1 && uNum == a+b {
-				if a == b {
-					return fmt.Sprintf("%d/%d is the sum (%d + %d = %d). Subtract the numerators instead: %d - %d = 0.", uNum, d1, a, b, a+b, a, b)
+			if d1 == d2 && d1 > 0 {
+				if uDen == d1 && uNum == a+b {
+					if a == b {
+						return fmt.Sprintf("%d/%d is the sum (%d + %d = %d). Subtract the numerators instead: %d - %d = 0.", uNum, d1, a, b, a+b, a, b)
+					}
+					return fmt.Sprintf("%d/%d is the sum (%d + %d = %d). Subtract the smaller numerator from the larger one and keep denominator %d.", uNum, d1, a, b, a+b, d1)
 				}
-				return fmt.Sprintf("%d/%d is the sum (%d + %d = %d). Subtract the smaller numerator from the larger one and keep denominator %d.", uNum, d1, a, b, a+b, d1)
+				if uDen == 2*d1 {
+					return fmt.Sprintf("Keep denominator %d unchanged instead of adding the denominators.", d1)
+				}
+				return fmt.Sprintf("Subtract only the numerators and keep denominator %d unchanged.", d1)
 			}
 		}
 		return ""
 
 	case "frac.mult.whole":
-		uNum, uDen, uOK := g4ParseSimpleFraction(g4StripFracUnit(question, trimmedAns))
-		if !uOK {
-			return ""
-		}
+		cleanA := g4StripFracUnit(question, trimmedAns)
 		frMatches := g4LatexFracRe.FindAllStringSubmatch(question, -1)
+		if len(frMatches) == 2 {
+			d1, _ := strconv.ParseInt(frMatches[0][2], 10, 64)
+			d2, _ := strconv.ParseInt(frMatches[1][2], 10, 64)
+			if d1 == d2 && d1 > 0 {
+				if _, _, isFrac := g4ParseSimpleFraction(cleanA); isFrac {
+					return fmt.Sprintf("The question asks for the whole number of 1/%d copies, not the fraction itself.", d1)
+				}
+				if subInt, errI := strconv.ParseInt(cleanA, 10, 64); errI == nil && subInt == d1 {
+					return fmt.Sprintf("%d is the denominator (the size of each unit piece). Count how many 1/%d copies make the numerator.", d1, d1)
+				}
+				return fmt.Sprintf("Count how many copies of 1/%d make the numerator.", d1)
+			}
+		}
 		if len(frMatches) == 1 {
 			a, _ := strconv.ParseInt(frMatches[0][1], 10, 64)
 			d, _ := strconv.ParseInt(frMatches[0][2], 10, 64)
-			// Find the standalone whole multiplier in the prompt.
 			cleanedQ := g4LatexFracRe.ReplaceAllString(question, " ")
 			var whole int64
 			for _, tok := range g4StandaloneIntRe.FindAllStringSubmatch(cleanedQ, -1) {
@@ -1746,13 +1900,27 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 					break
 				}
 			}
-			if whole >= 2 && d > 0 {
+			if _, _, _, isRawMixed := g4ParseRawMixedNumber(cleanA); isRawMixed {
+				return "Multiplying a whole number by a fraction means repeated groups of that fraction, not sticking the whole number in front as a mixed number."
+			}
+			if subInt, errI := strconv.ParseInt(cleanA, 10, 64); errI == nil {
+				if whole >= 2 && d > 0 && subInt == whole*a {
+					return fmt.Sprintf("Keep the denominator %d under your numerator so the answer names the fraction of parts.", d)
+				}
+				return fmt.Sprintf("Include denominator %d so your answer names the fraction of parts (unless the product is a whole number).", d)
+			}
+			uNum, uDen, uOK := g4ParseSimpleFraction(cleanA)
+			if uOK && whole >= 2 && d > 0 {
 				if uNum == whole*a && uDen == whole*d {
 					return fmt.Sprintf("Multiplying both top and bottom by %d gives %d/%d = %d/%d (still just 1 group!). Multiply only the numerator by %d and keep denominator %d.", whole, uNum, uDen, a, d, whole, d)
 				}
 				if uDen == d && uNum == whole+a {
-					return fmt.Sprintf("Multiply %d × %d = %d (for %d equal groups) rather than adding %d + %d.", whole, a, whole*a, whole, whole, a)
+					return fmt.Sprintf("There are %d equal groups of %d/%d, so multiply %d by the numerator %d rather than adding %d + %d, and keep denominator %d.", whole, a, d, whole, a, whole, a, d)
 				}
+				if uNum == a && uDen == whole*d {
+					return fmt.Sprintf("Multiply the numerator by %d, not the denominator. Multiplying the denominator shrinks each piece instead of making %d equal groups.", whole, whole)
+				}
+				return fmt.Sprintf("Multiply the whole number by the numerator and keep denominator %d unchanged.", d)
 			}
 		}
 		return ""
@@ -1761,7 +1929,7 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 		uNum, uDen, uOK := g4ParseSimpleFraction(trimmedAns)
 		eNum, eDen, eOK := g4ParseSimpleFraction(strings.TrimSpace(expected))
 		if !uOK || !eOK {
-			return ""
+			return "Count the equal jumps from 0 to 1 for the denominator, then count jumps from 0 to the marked point for the numerator."
 		}
 		if m := g4FracNumLineRe.FindStringSubmatch(question); m != nil {
 			den, _ := strconv.ParseInt(m[1], 10, 64)
@@ -1778,9 +1946,13 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 			if uNum == eDen && uDen == eNum {
 				return fmt.Sprintf("%d/%d puts the total equal jumps on top. Put the jumps from 0 on top and the %d equal jumps from 0 to 1 on the bottom.", uNum, uDen, den)
 			}
+			if uDen == den-1 || uDen == den+1 {
+				return "Count the equal spaces (jumps) from 0 to 1 carefully rather than counting the tick marks. The denominator is the number of equal jumps from 0 to 1."
+			}
 			if uDen == eDen && (uNum == eNum-1 || uNum == eNum+1) {
 				return fmt.Sprintf("Check your jump count carefully on the %d-part line between 0 and 1.", den)
 			}
+			return fmt.Sprintf("Count the %d equal jumps from 0 to 1 for the denominator, then count the jumps from 0 to the marked point.", den)
 		}
 		return ""
 
@@ -2116,14 +2288,122 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 		}
 		return ""
 
+	case "arith.factor.even_odd":
+		lowQ := strings.ToLower(question)
+		if strings.Contains(lowQ, "sum ") {
+			return "Check the ones digits (or leftover singles) of both addends: two single leftovers pair up to make an even sum, while one leftover stays odd."
+		}
+		if strings.Contains(lowQ, " x ") {
+			return "Check whether either factor is even: one even factor lets all objects pair up cleanly, so a product is odd only when both factors are odd."
+		}
+		return "Look only at the ones digit: even numbers end in 0, 2, 4, 6 or 8 (0 left over), and odd numbers end in 1, 3, 5, 7 or 9 (1 left over)."
+
 	case "arith.factor.find":
 		if g4ChoiceBlockRe.MatchString(question) {
+			if strings.Contains(question, "NOT a factor") {
+				return "Check which choice does NOT divide evenly: a number that divides evenly with nothing left over is a factor, and this question asks which number is NOT a factor."
+			}
 			if strings.Contains(question, "Which number is") || strings.HasPrefix(question, "Is ") {
 				return "Check whether the number divides evenly with nothing left over."
 			}
 			return ""
 		}
+		if m := g4StandaloneIntRe.FindStringSubmatch(question); m != nil {
+			n, _ := strconv.Atoi(m[1])
+			if n >= 2 {
+				gotNums, hasDup, ok := g4ParseFactorList(answer)
+				if !ok || len(gotNums) == 0 {
+					return ""
+				}
+				gotSet := make(map[int]bool, len(gotNums))
+				for _, v := range gotNums {
+					gotSet[v] = true
+					if v > n {
+						return fmt.Sprintf("%d is larger than %d (a factor of %d cannot be larger than %d). Test factor pairs from 1 upward.", v, n, n, n)
+					}
+					if n%v != 0 {
+						return fmt.Sprintf("%d does not divide %d evenly with 0 remainder. Test whole numbers from 1 upward and keep only exact factor pairs.", v, n)
+					}
+				}
+				if hasDup {
+					return ""
+				}
+				if !gotSet[1] || !gotSet[n] {
+					return fmt.Sprintf("Remember to include both 1 and %d: 1 x %d is always the first factor pair.", n, n)
+				}
+				for _, v := range gotNums {
+					if !gotSet[n/v] {
+						return fmt.Sprintf("Every working divisor gives a factor pair: check the partner of %d when multiplying to make %d.", v, n)
+					}
+				}
+				return fmt.Sprintf("Keep testing whole numbers from 1 upward until the factor pairs meet so no factor of %d is missed.", n)
+			}
+		}
 		return ""
+
+	case "arith.factor.multiple":
+		stemLow := strings.ToLower(strings.SplitN(question, "\n\nA)", 2)[0])
+		if g4ChoiceBlockRe.MatchString(question) {
+			if strings.Contains(stemLow, "multiple of") && !strings.Contains(stemLow, "not a multiple") && !strings.Contains(stemLow, "factor") {
+				return "A positive multiple comes from skip-counting by the number (multiplying by 1, 2, 3 and onward) so it divides evenly with 0 remainder."
+			}
+			if strings.Contains(stemLow, "factor of") && !strings.Contains(stemLow, "multiple") {
+				return "Factors divide into the number evenly (at or below it), whereas multiples skip-count outward from it (at or above it)."
+			}
+			return "Remember the difference: factors divide evenly into a number (at or below it), while multiples come from skip-counting by the number."
+		}
+		sub, errS := strconv.Atoi(strings.ReplaceAll(trimmedAns, ",", ""))
+		exp, errE := strconv.Atoi(strings.ReplaceAll(strings.TrimSpace(expected), ",", ""))
+		nums := g4CommaNumsRe.FindAllString(question, -1)
+		if errS == nil && errE == nil && len(nums) >= 2 {
+			m, _ := strconv.Atoi(nums[0])
+			n, _ := strconv.Atoi(nums[1])
+			if m > 0 && n > 0 {
+				if sub < n {
+					return fmt.Sprintf("%d is less than %d. The question asks for a multiple of %d that is greater than or equal to %d.", sub, n, m, n)
+				}
+				if sub%m != 0 {
+					return fmt.Sprintf("%d is not a multiple of %d. Skip-count by %d until you land at or just above %d.", sub, m, m, n)
+				}
+				if sub > exp && n%m == 0 {
+					return fmt.Sprintf("%d is a multiple of %d, yet check whether %d itself is already an exact multiple of %d.", sub, m, n, m)
+				}
+				if sub > exp {
+					return fmt.Sprintf("%d is a multiple of %d, yet there is a smaller multiple of %d that is already at least %d.", sub, m, m, n)
+				}
+				return fmt.Sprintf("Skip-count by %d to find the first multiple at or above %d.", m, n)
+			}
+		}
+		return "Skip-count by the given number to find the smallest multiple at or above the target."
+
+	case "arith.factor.prime", "arith.factor.composite":
+		lowQ := strings.ToLower(question)
+		if strings.Contains(lowQ, "zero prime") {
+			return "Check every number in the set: 1 is neither prime nor composite; 2 is prime (the only even prime); composite numbers have a factor pair beyond 1 and themselves."
+		}
+		if strings.Contains(lowQ, "only prime") {
+			return "Every number in the list must have exactly two distinct factors (1 and itself). Watch out for 1 (not prime) and odd composites with a hidden factor pair."
+		}
+		if strings.Contains(lowQ, "only composite") {
+			return "Every number in the list must have a factor pair with both factors greater than 1. Watch out for 1 (neither prime nor composite) and prime numbers like 2."
+		}
+		if strings.Contains(lowQ, "not a prime") || strings.Contains(lowQ, "proves that") || strings.Contains(lowQ, "not divisible by 2 or 3") {
+			return "Check the multiplication carefully: a composite number equals a x b with both factors greater than 1, while a prime has only 1 and itself (test small prime divisors like 3, 5 and 7)."
+		}
+		return "A prime number has exactly two distinct factors (1 and itself), while a composite number has a factor pair with both factors greater than 1. Test small divisors like 2, 3, 5 and 7 even for odd numbers."
+
+	case "arith.factor.divisibility":
+		lowQ := strings.ToLower(question)
+		if strings.Contains(lowQ, "divisible by 6") {
+			return "A number is divisible by 6 only when it passes both tests: it must be even (divisible by 2) and its digit sum must be divisible by 3."
+		}
+		if strings.Contains(lowQ, "missing middle digit") {
+			if sub, errS := strconv.Atoi(trimmedAns); errS == nil && (sub < 0 || sub > 9) {
+				return "Enter a single digit from 0 to 9 for the missing middle place."
+			}
+			return "For divisibility by 9, add all three digits together: choose the middle digit so the total digit sum lands on a multiple of 9."
+		}
+		return "Check only the ones digit: divisible by 2 ends in 0, 2, 4, 6 or 8; divisible by 5 ends in 0 or 5; divisible by 10 ends in 0."
 
 	case "arith.mult.triple":
 		cleanT, _ := g4StripMultStoryUnit(question, trimmedAns)
@@ -3116,7 +3396,7 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 		expStr := strings.ReplaceAll(strings.TrimSpace(expected), ",", "")
 		sub, errS := strconv.Atoi(subStr)
 		exp, errE := strconv.Atoi(expStr)
-		if errS != nil || errE != nil {
+		if errS != nil || errE != nil || sub == exp {
 			return ""
 		}
 		var a, b int
@@ -3196,11 +3476,15 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 		return g4DiagnoseRoundAnyPlace(question, expected, trimmedAns)
 
 	case "arith.place.hundreds", "arith.place.thousands", "arith.place.millions":
-		subStr := strings.ReplaceAll(trimmedAns, ",", "")
+		cleanP := trimmedAns
+		if c, stripped := g4StripPlaceUnit(conceptID, question, cleanP); stripped {
+			cleanP = c
+		}
+		subStr := strings.ReplaceAll(cleanP, ",", "")
 		expStr := strings.ReplaceAll(strings.TrimSpace(expected), ",", "")
 		sub, errS := strconv.Atoi(subStr)
 		exp, errE := strconv.Atoi(expStr)
-		if errS != nil || errE != nil {
+		if errS != nil || errE != nil || sub == exp {
 			return ""
 		}
 		if strings.Contains(question, "How many whole millions") {
@@ -3217,11 +3501,20 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 		}
 		if m := g4PlaceDigitValRe.FindStringSubmatch(question); m != nil {
 			d, _ := strconv.Atoi(m[2])
+			if d == 0 {
+				return "A digit 0 always has value 0 no matter which place it holds."
+			}
 			if d > 0 && exp > d && sub == d {
 				return fmt.Sprintf("%d is the digit itself. Multiply %d by its place unit to get what it is worth.", d, d)
 			}
+			if d > 1 && exp > d && sub > 0 && sub == exp/d {
+				return fmt.Sprintf("%s is the place unit, not the value of the digit %d. Multiply %d by %s.", g4FmtInt(sub), d, d, g4FmtInt(sub))
+			}
 		}
 		if m := g4PlaceNamedValRe.FindStringSubmatch(question); m != nil {
+			if exp == 0 {
+				return "A digit 0 always has value 0 no matter which place it holds."
+			}
 			if sub > 0 && sub < 10 && exp >= 10 && exp%sub == 0 {
 				ratio := exp / sub
 				for ratio >= 10 && ratio%10 == 0 {
@@ -3237,16 +3530,50 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 			return "Count how many place-value steps separate the two positions of that digit: each step left multiplies the value by 10 (1 step is 10, 2 steps is 100, 3 steps is 1,000)."
 		}
 		if strings.Contains(lowQ, "that is 10 times as great") {
-			return "To find a value 10 times as great, multiply the given digit value by 10 (move it one place to the left)."
+			return "Find the digit's current place value, then multiply by 10 (move it one place to the left)."
 		}
 		if (exp >= 10 && exp%10 == 0 && sub == exp/10) || (exp > 0 && sub == exp*10) {
 			return "Your answer is off by one place-value column (a factor of 10). Count the places to the right of the digit carefully."
 		}
-		return ""
+		if (exp >= 100 && exp%100 == 0 && sub == exp/100) || (exp > 0 && sub == exp*100) ||
+			(exp >= 1000 && exp%1000 == 0 && sub == exp/1000) || (exp > 0 && sub == exp*1000) {
+			return "Check how many places sit to the right of the digit: each place to the right adds one 0 to its value."
+		}
+		return "Find which digit sits in the asked place, then multiply that digit by its place unit."
 
 	case "arith.place.tens":
 		if g4ChoiceBlockRe.MatchString(question) {
-			return ""
+			lowQ := strings.ToLower(question)
+			chosen := strings.TrimSpace(g4ChoiceText(question, trimmedAns))
+			if strings.Contains(lowQ, "what number equals ") {
+				nums := g4CommaNumsRe.FindAllString(question, -1)
+				if len(nums) >= 2 {
+					tVal, _ := strconv.Atoi(nums[0])
+					oVal, _ := strconv.Atoi(nums[1])
+					cVal, errC := strconv.Atoi(chosen)
+					if errC == nil && oVal >= 10 {
+						if cVal == tVal*100+oVal {
+							return "Do not glue the digits side by side. Trade 10 ones for 1 extra ten, then combine the tens and leftover ones."
+						}
+						if cVal == tVal*10+(oVal-10) {
+							return "Remember to trade 10 of the ones for 1 extra ten and add it to the tens."
+						}
+					}
+				}
+				return "Trade 10 ones for 1 extra ten, then combine the total tens with the leftover ones."
+			}
+			if strings.Contains(lowQ, "which number has ") {
+				nums := g4CommaNumsRe.FindAllString(question, -1)
+				if len(nums) >= 2 {
+					tVal, _ := strconv.Atoi(nums[0])
+					oVal, _ := strconv.Atoi(nums[1])
+					if cVal, errC := strconv.Atoi(chosen); errC == nil && cVal == oVal*10+tVal {
+						return "Watch the place order: the tens digit goes on the left and the ones digit goes on the right."
+					}
+				}
+				return "Match the tens digit on the left and the ones digit on the right."
+			}
+			return "Check which place the digit sits in for each number: tens place is worth groups of 10, while ones place is worth single ones."
 		}
 		sub, err := strconv.Atoi(trimmedAns)
 		exp, errE := strconv.Atoi(strings.TrimSpace(expected))
@@ -3264,6 +3591,7 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 					return fmt.Sprintf("%d sits in the ones place, not the tens place.", d)
 				}
 			}
+			return "Check whether the asked digit sits in the tens place (worth groups of 10) or the ones place (worth single ones)."
 		}
 		return ""
 
@@ -3293,16 +3621,28 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 			if strings.Contains(strings.ToLower(question), "in standard form using digits") {
 				return "Read the thousands group before the comma first, then fill all three places after the comma (hundreds, tens and ones)."
 			}
+			return "Drop each expanded part into its matching place column (thousands, hundreds, tens and ones), and write 0 in any empty column."
 		}
 		return ""
 
 	case "arith.compare.whole":
 		if g4ChoiceBlockRe.MatchString(question) {
-			return ""
+			if strings.Contains(question, "+") {
+				return "Combine the expanded sum into one standard number first, then compare place by place from left to right."
+			}
+			nums := g4CommaNumsRe.FindAllString(question, -1)
+			if len(nums) >= 2 {
+				d1 := len(strings.ReplaceAll(nums[0], ",", ""))
+				d2 := len(strings.ReplaceAll(nums[1], ",", ""))
+				if d1 != d2 {
+					return "Compare the number of digits first: a 4-digit number has thousands, while a 3-digit number has 0 thousands."
+				}
+			}
+			return "Compare place by place from left to right (thousands, then hundreds, then tens and ones) to find the first place where the digits differ."
 		}
 		expParts := strings.Split(strings.TrimSpace(expected), ",")
 		norm := g4Strip4DigitThousands(g4CleanMath(answer))
-		norm = strings.NewReplacer(";", ",", "<", ",").Replace(norm)
+		norm = strings.NewReplacer(";", ",", "<", ",", ">", ",").Replace(norm)
 		rawGot := strings.Split(norm, ",")
 		var gotParts []string
 		for _, p := range rawGot {
@@ -3311,10 +3651,27 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 				gotParts = append(gotParts, p)
 			}
 		}
-		if len(expParts) == 3 && len(gotParts) == 3 && gotParts[0] == expParts[2] && gotParts[1] == expParts[1] && gotParts[2] == expParts[0] {
-			return "That lists the numbers from greatest to least. Check the prompt: order them from least to greatest."
+		if len(expParts) == 3 && len(gotParts) == 3 {
+			if gotParts[0] == expParts[2] && gotParts[1] == expParts[1] && gotParts[2] == expParts[0] {
+				return "That lists the numbers from greatest to least. Check the prompt: order them from least to greatest."
+			}
+			if len(expParts[0]) < len(expParts[1]) && gotParts[0] != expParts[0] {
+				return "Compare digit counts first: a 3-digit number has 0 thousands, so it is smaller than any 4-digit number."
+			}
+			wantSet := map[string]int{expParts[0]: 1, expParts[1]: 1, expParts[2]: 1}
+			sameTriple := true
+			for _, gp := range gotParts {
+				if wantSet[gp] == 0 {
+					sameTriple = false
+					break
+				}
+				wantSet[gp]--
+			}
+			if sameTriple {
+				return "Compare the two out-of-order numbers from left to right starting at the largest place value to see which is smaller."
+			}
 		}
-		return ""
+		return "Order all three given numbers from smallest to largest, separated by commas."
 
 	case "arith.estimate.sum":
 		sub, err := strconv.Atoi(trimmedAns)
@@ -3833,11 +4190,15 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 
 	case "prealg.func.rule":
 		if g4ChoiceBlockRe.MatchString(question) {
-			return ""
+			return "Write out the first four or five numbers in the pattern and check whether the pattern stays all even, all odd, alternates even and odd or repeats a ones-digit cycle."
 		}
-		sub, err := strconv.Atoi(strings.ReplaceAll(trimmedAns, ",", ""))
+		cleanPat := trimmedAns
+		if c, stripped := g4StripPatternNoun(question, cleanPat); stripped {
+			cleanPat = c
+		}
+		sub, err := strconv.Atoi(strings.ReplaceAll(cleanPat, ",", ""))
 		exp, errE := strconv.Atoi(strings.ReplaceAll(strings.TrimSpace(expected), ",", ""))
-		if err != nil || errE != nil {
+		if err != nil || errE != nil || sub == exp {
 			return ""
 		}
 		nums := g4CommaNumsRe.FindAllString(question, -1)
@@ -3910,8 +4271,11 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 			if sub == 9+5*(n-3) {
 				return "Square figures grow by larger jumps each time (+3, +5, +7, ...) — multiply the figure's rows by its columns."
 			}
+			return "Each square figure has side length equal to its figure number. Multiply rows by columns to count the total squares."
+		case strings.Contains(lowQ, "tiles in every row") || (strings.Contains(lowQ, "wide") && strings.Contains(lowQ, "tall")):
+			return "Multiply the number of rows by the number of tiles in each row to count the total tiles."
 		}
-		return ""
+		return "Write out the terms step by step from the starting number or Figure 1 and check the requested position."
 
 	case "arith.dec.add":
 		cleaned := g4StripFracUnit(question, g4CleanMath(trimmedAns))
@@ -4648,14 +5012,20 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 			num, _ = strconv.Atoi(m[1])
 			den, _ = strconv.Atoi(m[2])
 		}
+		lowQ := strings.ToLower(question)
 		if num > 0 && den > 0 && num != den {
-			lowQ := strings.ToLower(question)
 			if strings.Contains(lowQ, "numerator") && sub == den {
 				return fmt.Sprintf("%d is the denominator (bottom number, equal parts in one whole). The numerator is the top number.", den)
 			}
 			if strings.Contains(lowQ, "denominator") && sub == num {
 				return fmt.Sprintf("%d is the numerator (top number, counted parts). The denominator is the bottom number.", num)
 			}
+		}
+		if strings.Contains(lowQ, "numerator") {
+			return "The numerator is the top number of the fraction (how many equal parts are counted)."
+		}
+		if strings.Contains(lowQ, "denominator") {
+			return "The denominator is the bottom number of the fraction (how many equal parts make 1 whole)."
 		}
 		return ""
 
@@ -4935,7 +5305,7 @@ func g4DiagnoseRoundAnyPlace(question, expected, trimmedAns string) string {
 	expStr := strings.ReplaceAll(strings.TrimSpace(expected), ",", "")
 	sub, errS := strconv.Atoi(subStr)
 	exp, errE := strconv.Atoi(expStr)
-	if errS != nil || errE != nil {
+	if errS != nil || errE != nil || sub == exp {
 		return ""
 	}
 	m := g4RoundAnyRe.FindStringSubmatch(question)
@@ -4954,7 +5324,7 @@ func g4DiagnoseRoundAnyPlace(question, expected, trimmedAns string) string {
 	nS, toS, loS, hiS, midS, subS := g4FmtInt(n), g4FmtInt(to), g4FmtInt(lo), g4FmtInt(hi), g4FmtInt(mid), g4FmtInt(sub)
 	midCue := func() string {
 		if rem == to/2 {
-			return fmt.Sprintf("%s sits right at the midpoint between %s and %s, so round up to %s.", nS, loS, hiS, hiS)
+			return fmt.Sprintf("%s sits right at the midpoint between %s and %s. Check which way the midpoint rule rounds.", nS, loS, hiS)
 		}
 		return fmt.Sprintf("Compare %s with the midpoint %s between %s and %s.", nS, midS, loS, hiS)
 	}
@@ -4962,10 +5332,10 @@ func g4DiagnoseRoundAnyPlace(question, expected, trimmedAns string) string {
 		return fmt.Sprintf("%s sits right at the midpoint %s between %s and %s. By the midpoint rule, round up to %s.", nS, midS, loS, hiS, hiS)
 	}
 	if rem > to/2 && sub == lo {
-		return fmt.Sprintf("%s is past the midpoint %s (closer to %s than %s), so round up to %s.", nS, midS, hiS, loS, hiS)
+		return fmt.Sprintf("%s is past the midpoint %s between %s and %s, so round up to the higher multiple.", nS, midS, loS, hiS)
 	}
 	if rem < to/2 && sub == hi {
-		return fmt.Sprintf("%s is below the midpoint %s (closer to %s than %s), so round down to %s.", nS, midS, loS, hiS, loS)
+		return fmt.Sprintf("%s is below the midpoint %s between %s and %s, so round down to the lower multiple.", nS, midS, loS, hiS)
 	}
 	if sub > 0 && n >= to*10 && sub == exp%(to*10) && sub != exp {
 		dropLo := lo % (to * 10)
@@ -4985,24 +5355,137 @@ func g4DiagnoseRoundAnyPlace(question, expected, trimmedAns string) string {
 		if nearestTenThousand > 0 && sub == nearestTenThousand && nearestTenThousand != exp && nearestTenThousand != n {
 			return fmt.Sprintf("%s rounds to the nearest 10,000 instead of the nearest 1,000. %s", subS, midCue())
 		}
-		return ""
-	}
-	if smaller := to / 10; smaller >= 10 {
-		nearestSmaller := ((n + smaller/2) / smaller) * smaller
-		if sub == nearestSmaller && nearestSmaller != exp && nearestSmaller != n {
-			return fmt.Sprintf("%s rounds to the nearest %s instead of the nearest %s. %s", subS, g4FmtInt(smaller), toS, midCue())
+	} else {
+		if smaller := to / 10; smaller >= 10 {
+			nearestSmaller := ((n + smaller/2) / smaller) * smaller
+			if sub == nearestSmaller && nearestSmaller != exp && nearestSmaller != n {
+				return fmt.Sprintf("%s rounds to the nearest %s instead of the nearest %s. %s", subS, g4FmtInt(smaller), toS, midCue())
+			}
 		}
-	}
-	if larger := to * 10; larger <= 1000000 {
-		nearestLarger := ((n + larger/2) / larger) * larger
-		if nearestLarger > 0 && sub == nearestLarger && nearestLarger != exp && nearestLarger != n {
-			return fmt.Sprintf("%s rounds to the nearest %s instead of the nearest %s. %s", subS, g4FmtInt(larger), toS, midCue())
+		if larger := to * 10; larger <= 1000000 {
+			nearestLarger := ((n + larger/2) / larger) * larger
+			if nearestLarger > 0 && sub == nearestLarger && nearestLarger != exp && nearestLarger != n {
+				return fmt.Sprintf("%s rounds to the nearest %s instead of the nearest %s. %s", subS, g4FmtInt(larger), toS, midCue())
+			}
 		}
 	}
 	if rem == to/2 {
-		return fmt.Sprintf("Find the two multiples of %s around %s (%s and %s). %s sits right at the midpoint, so round up to %s.", toS, nS, loS, hiS, nS, hiS)
+		return fmt.Sprintf("Find the two multiples of %s around %s (%s and %s). %s sits right at the midpoint. Check which way the midpoint rule rounds.", toS, nS, loS, hiS, nS)
 	}
 	return fmt.Sprintf("Find the two multiples of %s around %s (%s and %s), then compare %s with the midpoint %s.", toS, nS, loS, hiS, nS, midS)
+}
+
+// g4StripPlaceUnit strips optional matching wording suffixes on place-value
+// ratio and period-count prompts (e.g. "10 times", "10x", "3 million", "425 thousands").
+func g4StripPlaceUnit(conceptID, question, cleaned string) (string, bool) {
+	lowQ := strings.ToLower(question)
+	var suffixes []string
+	switch {
+	case conceptID == "arith.place.thousands" && strings.Contains(lowQ, "how many times as great"):
+		suffixes = []string{"times as great.", "times as great", "times.", "times", "x.", "x", "×.", "×"}
+	case conceptID == "arith.place.millions" && strings.Contains(question, "How many whole millions"):
+		suffixes = []string{"whole millions.", "whole millions", "whole million.", "whole million", "millions.", "millions", "million.", "million"}
+	case conceptID == "arith.place.millions" && strings.Contains(question, "how many thousands are shown in the thousands period"):
+		suffixes = []string{"thousands.", "thousands", "thousand.", "thousand"}
+	default:
+		return cleaned, false
+	}
+	orig := strings.TrimSpace(cleaned)
+	low := strings.ToLower(orig)
+	for _, suf := range suffixes {
+		if strings.HasSuffix(low, suf) {
+			preIdx := len(low) - len(suf) - 1
+			if preIdx >= 0 && low[preIdx] >= 'a' && low[preIdx] <= 'z' {
+				continue
+			}
+			base := strings.TrimSpace(low[:len(low)-len(suf)])
+			if len(orig) == len(low) {
+				base = strings.TrimSpace(orig[:len(orig)-len(suf)])
+			}
+			if base != "" {
+				return base, true
+			}
+		}
+	}
+	return cleaned, false
+}
+
+// g4ParseFactorList parses natural Grade 4 factor lists accepting commas,
+// semicolons, spaces, "and", optional trailing period and outer brackets.
+func g4ParseFactorList(ans string) ([]int, bool, bool) {
+	s := strings.TrimSpace(g4CleanMath(ans))
+	s = strings.TrimRight(s, ".")
+	s = strings.TrimSpace(s)
+	if len(s) >= 2 {
+		if (s[0] == '(' && s[len(s)-1] == ')') || (s[0] == '[' && s[len(s)-1] == ']') || (s[0] == '{' && s[len(s)-1] == '}') {
+			s = strings.TrimSpace(s[1 : len(s)-1])
+		}
+	}
+	if s == "" {
+		return nil, false, false
+	}
+	s = strings.NewReplacer(",", " ", ";", " ", "&", " ").Replace(s)
+	fields := strings.Fields(s)
+	var nums []int
+	seen := make(map[int]bool, len(fields))
+	hasDup := false
+	for _, tok := range fields {
+		if strings.EqualFold(tok, "and") {
+			continue
+		}
+		tok = strings.TrimRight(tok, ".")
+		v, err := strconv.Atoi(tok)
+		if err != nil || v <= 0 {
+			return nil, false, false
+		}
+		if seen[v] {
+			hasDup = true
+		}
+		seen[v] = true
+		nums = append(nums, v)
+	}
+	return nums, hasDup, len(nums) > 0
+}
+
+// g4StripPatternNoun strips an optional matching count noun on prealg.func.rule
+// shape-pattern prompts (stars, tiles or squares) only when asked by the prompt.
+func g4StripPatternNoun(question, cleaned string) (string, bool) {
+	lowQ := strings.ToLower(question)
+	var suffixes []string
+	switch {
+	case strings.Contains(lowQ, "how many stars"):
+		suffixes = []string{"stars.", "stars", "star.", "star"}
+	case strings.Contains(lowQ, "how many squares"):
+		suffixes = []string{"squares.", "squares", "square.", "square"}
+	case strings.Contains(lowQ, "how many tiles"):
+		suffixes = []string{"tiles.", "tiles", "tile.", "tile"}
+	case g4HasWord(lowQ, "star") || g4HasWord(lowQ, "stars"):
+		suffixes = []string{"stars.", "stars", "star.", "star"}
+	case g4HasWord(lowQ, "square") || g4HasWord(lowQ, "squares"):
+		suffixes = []string{"squares.", "squares", "square.", "square"}
+	case g4HasWord(lowQ, "tile") || g4HasWord(lowQ, "tiles"):
+		suffixes = []string{"tiles.", "tiles", "tile.", "tile"}
+	default:
+		return cleaned, false
+	}
+	orig := strings.TrimSpace(cleaned)
+	low := strings.ToLower(orig)
+	for _, suf := range suffixes {
+		if strings.HasSuffix(low, suf) {
+			preIdx := len(low) - len(suf) - 1
+			if preIdx >= 0 && low[preIdx] >= 'a' && low[preIdx] <= 'z' {
+				continue
+			}
+			base := strings.TrimSpace(low[:len(low)-len(suf)])
+			if len(orig) == len(low) {
+				base = strings.TrimSpace(orig[:len(orig)-len(suf)])
+			}
+			if base != "" {
+				return base, true
+			}
+		}
+	}
+	return cleaned, false
 }
 
 // g4DiagnoseMultiStepEquation coaches letter-unknown equation-matching misses

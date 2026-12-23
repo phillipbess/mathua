@@ -1870,7 +1870,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
           const hasChoices = parseChoices(qe.q.question) !== null
           const isSlice2Interactive = family && isSlice2InteractiveSubmission(conceptId, qe.q.question)
           const isDivRemainder = family && conceptId === 'arith.div.long' && /quotient and remainder/i.test(qe.q.question)
-          const familyWholeNumber = family && !hasChoices && !isSlice2Interactive && !isDivRemainder && format.inputMode === 'numeric' && !conceptId.startsWith('frac.') && !conceptId.startsWith('arith.dec.') && conceptId !== 'stat.data.line_plot'
+          const familyWholeNumber = family && !hasChoices && !isSlice2Interactive && !isDivRemainder && format.inputMode === 'numeric' && (!conceptId.startsWith('frac.') || conceptId === 'frac.basics.parts') && !conceptId.startsWith('arith.dec.') && conceptId !== 'stat.data.line_plot'
           const practiceHint = hasChoices
             ? 'Tap an option or type its letter.'
             : isSlice2Interactive && conceptId === 'stat.data.line_plot'
@@ -1891,9 +1891,11 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
                           ? 'Write an exact whole as a whole number; otherwise write a mixed number.'
                           : family && conceptId === 'frac.mixed.sub'
                             ? 'Write an exact whole as a whole number. Otherwise use a proper fraction below 1 or a mixed number above 1.'
-                            : familyWholeNumber
+                            : family && conceptId === 'arith.place.expanded' && /single whole number|standard form using digits/i.test(qe.q.question)
                               ? 'Enter one whole number.'
-                              : format.hint
+                              : familyWholeNumber
+                                ? 'Enter one whole number.'
+                                : format.hint
           const promptStem = stemWithoutChoices(qe.q.question)
           const showPracticeHint = Boolean(practiceHint) && !(family && promptStem.toLowerCase().includes(practiceHint.toLowerCase()))
           return (

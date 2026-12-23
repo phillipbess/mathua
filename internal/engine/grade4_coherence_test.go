@@ -3301,7 +3301,7 @@ func TestGrade4Sprint4GradeLevelAccessibilityAndAuthoringPolish(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if strings.Contains(p.Question, "1 of them are filled") || strings.Contains(p.Explanation, "1 out of") && strings.Contains(p.Explanation, "are filled") {
+		if strings.Contains(p.Question, "and 1 of them are filled") || (strings.HasPrefix(p.Explanation, "1 out of") && strings.Contains(p.Explanation, "are filled")) {
 			t.Fatalf("frac.basics.concept singular grammar error: %q | %q", p.Question, p.Explanation)
 		}
 	}
@@ -5607,5 +5607,171 @@ func TestGrade4Tier3APracticeQualityRepairs(t *testing.T) {
 	}
 	if seenBorrow4 < 5 {
 		t.Fatalf("T3A-06 line_plot KP 2 den==4 missing borrow across 1 whole: got %d/120", seenBorrow4)
+	}
+}
+
+func TestGrade4Tier3BPracticeQualityRepairs(t *testing.T) {
+	eng, reg := newGrade4TestEngine(t, true)
+	engOff, regOff := newGrade4TestEngine(t, false)
+
+	// T3B-02: Leading unary sign diagnosed (including MathLive "-\frac{5}{8}" spacing), while binary op stays blocked.
+	qSub := `\(\frac{7}{8} - \frac{2}{8} =\) ?`
+	for _, negAns := range []string{"-5/8", `-\frac{5}{8}`} {
+		if res := eng.GradeAnswerForQuestion("frac.sub.same", qSub, "5/8", negAns); res.Correct ||
+			strings.Contains(res.Feedback, "Finish the calculation") ||
+			!strings.Contains(res.Diagnosis, "Subtract the smaller fraction") {
+			t.Fatalf("T3B-02 frac.sub.same %q should diagnose cleanly: %+v", negAns, res)
+		}
+	}
+	if res := eng.GradeAnswerForQuestion("frac.sub.same", qSub, "5/8", "7/8 - 2/8"); res.Correct ||
+		!strings.Contains(res.Feedback, "Finish the calculation") {
+		t.Fatalf("T3B-02 frac.sub.same binary expression must stay blocked: %+v", res)
+	}
+
+	// T3B-02: arith.place.thousands KP 2 ratio accepts "10 times", "10x", "10×" and rejects wrong values with coaching.
+	qRatio := "Compare the two 6s in 6,624. How many times as great is the value of the 6 on the left as the value of the 6 on the right? (enter a number)"
+	for _, okAns := range []string{"10", "10 times", "10x", "10×", "10 times as great."} {
+		if res := eng.GradeAnswerForQuestion("arith.place.thousands", qRatio, "10", okAns); !res.Correct {
+			t.Fatalf("T3B-02 place.thousands ratio rejected valid %q: %+v", okAns, res)
+		}
+	}
+	if res := eng.GradeAnswerForQuestion("arith.place.thousands", qRatio, "10", "100 times"); res.Correct || !strings.Contains(res.Diagnosis, "place-value steps") {
+		t.Fatalf("T3B-02 place.thousands wrong ratio missing cue: %+v", res)
+	}
+
+	// T3B-02: Strict commas on millions, round.hundreds and expanded KP 2/3 + period units on millions.
+	qMilCount := "How many whole millions are in 3,425,618? (enter a number)"
+	if res := eng.GradeAnswerForQuestion("arith.place.millions", qMilCount, "3", "3 million"); !res.Correct {
+		t.Fatalf("T3B-02 place.millions rejected '3 million': %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("arith.place.millions", "In 4,215,608, what is the value of the digit 4?", "4000000", "4000,000"); res.Correct || !strings.Contains(res.Feedback, "comma placement") || res.Diagnosis != "" {
+		t.Fatalf("T3B-02 place.millions malformed comma 4000,000 should surface comma feedback without math diagnosis: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("arith.place.expanded", "Write this number in standard form using digits: forty-two thousand, three hundred eight. (enter a number)", "42308", "042,308"); res.Correct || !strings.Contains(res.Feedback, "comma placement") {
+		t.Fatalf("T3B-02 place.expanded KP 3 accepted malformed leading-zero comma 042,308: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("arith.round.hundreds", "Round 382 to the nearest 100.", "400", "0,400"); res.Correct || !strings.Contains(res.Feedback, "comma placement") || res.Diagnosis != "" {
+		t.Fatalf("T3B-02 round.hundreds malformed comma 0,400 should surface comma feedback without math diagnosis: %+v", res)
+	}
+
+	// T3B-02: Natural factor lists on arith.factor.find KP 1 (no example leak, rejects duplicates without false missing-factor diagnosis).
+	qFac := "List all factors of 20. Answer with numbers separated by commas."
+	for _, okAns := range []string{"1, 2, 4, 5, 10, 20", "1, 2, 4, 5, 10 and 20.", "(1 2 4 5 10 20)", "20, 1, 10, 2, 5, 4"} {
+		if res := eng.GradeAnswerForQuestion("arith.factor.find", qFac, "1,2,4,5,10,20", okAns); !res.Correct {
+			t.Fatalf("T3B-02 factor.find rejected valid list %q: %+v", okAns, res)
+		}
+	}
+	if res := eng.GradeAnswerForQuestion("arith.factor.find", qFac, "1,2,4,5,10,20", "1, 2, 2, 4, 5, 10, 20"); res.Correct || !strings.Contains(res.Feedback, "only once") || res.Diagnosis != "" {
+		t.Fatalf("T3B-02 factor.find duplicate factor should surface only-once feedback cleanly: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("arith.factor.find", qFac, "1,2,4,5,10,20", "abc"); res.Correct || strings.Contains(res.Feedback, "1,2,3,6") || res.Diagnosis != "" {
+		t.Fatalf("T3B-02 factor.find bad input should surface format feedback without example leak: %+v", res)
+	}
+
+	// T3B-02: prealg.func.rule KP 2 strips only the asked count noun.
+	qBorder := "A tile border starts with 4 squares in Figure 1 and adds 3 squares each step. Figure 1: 4. Figure 2: 7. Figure 3: 10. How many squares are in Figure 5? (enter a number)"
+	if res := eng.GradeAnswerForQuestion("prealg.func.rule", qBorder, "16", "16 squares"); !res.Correct {
+		t.Fatalf("T3B-02 func.rule border rejected '16 squares': %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("prealg.func.rule", qBorder, "16", "16 tiles"); res.Correct {
+		t.Fatalf("T3B-02 func.rule border should not accept mismatched '16 tiles': %+v", res)
+	}
+	qSqTiles := "Each tile figure is a square. Figure 1 is 1 by 1 (1 tile). Figure 2 is 2 by 2 (4 tiles). Figure 3 is 3 by 3 (9 tiles). How many tiles are in Figure 7? (enter a number)"
+	if res := eng.GradeAnswerForQuestion("prealg.func.rule", qSqTiles, "49", "49 tiles."); !res.Correct {
+		t.Fatalf("T3B-02 func.rule square rejected '49 tiles.': %+v", res)
+	}
+	qStars := "A lantern banner has 2 permanent corner stars plus 4 stars on each panel. Figure 1: 6 stars. Figure 2: 10 stars. Figure 3: 14 stars. How many stars are on Figure 5 (5 panels)? (enter a number)"
+	if res := eng.GradeAnswerForQuestion("prealg.func.rule", qStars, "22", "22 stars"); !res.Correct {
+		t.Fatalf("T3B-02 func.rule banner rejected '22 stars': %+v", res)
+	}
+
+	// T3B-03: Answer-leak removal on frac.mult.whole and g4DiagnoseRoundAnyPlace (+ to==1000 fallback).
+	if res := eng.GradeAnswerForQuestion("frac.mult.whole", `\(4 \times \frac{2}{5} =\) ?`, "8/5", "6/5"); res.Correct || strings.Contains(res.Diagnosis, "= 8") {
+		t.Fatalf("T3B-03 frac.mult.whole leaked '= 8': %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("arith.round.thousands", "Round 42,600 to the nearest 1,000.", "43000", "42001"); res.Correct || !strings.Contains(res.Diagnosis, "midpoint 42,500") {
+		t.Fatalf("T3B-03 round.thousands to==1000 dead-end still empty: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("arith.round.hundreds", "Round 462 to the nearest 100.", "500", "400"); res.Correct || strings.Contains(res.Diagnosis, "round up to 500") || !strings.Contains(res.Diagnosis, "past the midpoint") {
+		t.Fatalf("T3B-03 round.hundreds leaked 'round up to 500': %+v", res)
+	}
+
+	// T3B-04..06: Dead-end diagnosis closures across Fractions, Place Value, Comparison, Factors and Patterns.
+	diagCases := []struct {
+		concept, q, exp, ans, wantSub string
+	}{
+		{"frac.basics.concept", "A plank is cut into 6 pieces of different sizes. You paint 3 of them. Does counting the pieces prove that 3/6 of the plank is painted?\n\nA) no\n\nB) yes", "no", "B", "different sizes"},
+		{"frac.basics.concept", "A bar is split into 6 equal parts, and 2 of them are filled. What fraction of the bar is filled?", "2/6", "4/6", "unfilled parts"},
+		{"frac.basics.parts", `In the fraction \(\frac{3}{8}\), what is the numerator?`, "3", "5", "top number"},
+		{"frac.basics.number_line", "A number line from 0 to 1 is split into 6 equal jumps. A point sits 2 jumps to the right of 0. What fraction names this point?", "2/6", "2/7", "tick marks"},
+		{"frac.add.same", `\(\frac{3}{8} + \frac{2}{8} =\) ?`, "5/8", "1 1/8", "denominator unchanged"},
+		{"frac.sub.same", `\(\frac{7}{8} - \frac{2}{8} =\) ?`, "5/8", "5/0", "Never subtract the denominators"},
+		{"frac.mult.whole", `What whole number replaces the question mark? \(\frac{5}{8} = \text{?} \times \frac{1}{8}\)`, "5", "8", "denominator"},
+		{"frac.mult.whole", `\(4 \times \frac{2}{5} =\) ?`, "8/5", "4 2/5", "mixed number"},
+		{"frac.mult.whole", `\(4 \times \frac{2}{5} =\) ?`, "8/5", "2/20", "not the denominator"},
+		{"arith.place.tens", "What number equals 4 tens and 15 ones?\n\nA) 55\n\nB) 415\n\nC) 45\n\nD) 65", "55", "B", "glue the digits"},
+		{"arith.place.hundreds", "In the number 508, what is the value of the digit 0?", "0", "10", "always has value 0"},
+		{"arith.place.thousands", "In the number 6,519, what is the value of the digit 6?", "6000", "1000", "place unit"},
+		{"arith.compare.whole", "Compare 985 and 1,024. Choose the symbol that makes 985 ___ 1,024 true.\n\nA) less than (<)\n\nB) greater than (>)\n\nC) equal to (=)", "less than (<)", "B", "number of digits"},
+		{"arith.compare.whole", "Order these numbers from least to greatest: 1,420; 915; 1,085. Enter them separated by commas (for example 985, 1024, 4280).", "915,1085,1420", "1085,1420,915", "3-digit number"},
+		{"arith.factor.even_odd", "Without adding all the digits, is the sum 23 + 35 even or odd?\n\nA) Even\n\nB) Odd", "Even", "B", "leftover singles"},
+		{"arith.factor.find", qFac, "1,2,4,5,10,20", "1, 2, 3, 4, 5, 10, 20", "does not divide 20 evenly"},
+		{"arith.factor.multiple", "What is the smallest multiple of 6 that is greater than or equal to 36? (enter a number)", "36", "42", "already an exact multiple"},
+		{"arith.factor.prime", "Is 21 prime or composite?\n\nA) Composite\n\nB) Prime", "Composite", "B", "exactly two distinct factors"},
+		{"arith.factor.divisibility", "Is 124 divisible by 6?\n\nA) No\n\nB) Yes", "No", "B", "both tests"},
+		{"prealg.func.rule", "A number pattern starts at 7 and follows the rule 'add 4'. Which statement is true about the numbers in this pattern?\n\nA) Every number is odd\n\nB) Every number is even\n\nC) The numbers alternate odd, even, odd, even\n\nD) The numbers alternate even, odd, even, odd", "Every number is odd", "B", "first four or five"},
+	}
+	for _, tc := range diagCases {
+		res := eng.GradeAnswerForQuestion(tc.concept, tc.q, tc.exp, tc.ans)
+		if res.Correct || !strings.Contains(strings.ToLower(res.Diagnosis), strings.ToLower(tc.wantSub)) {
+			t.Fatalf("T3B diag mismatch for %s (%q): got %+v, want %q", tc.concept, tc.ans, res, tc.wantSub)
+		}
+	}
+
+	// T3B-07: Generator Grade 4 denominator pool, worked exclusions and no stem giveaway.
+	allowedDens := map[string]bool{"2": true, "3": true, "4": true, "5": true, "6": true, "8": true, "10": true, "12": true}
+	for i := 0; i < 120; i++ {
+		pC, err := reg.GenerateContext("frac.basics.concept", generator.GeneratorContext{Difficulty: 0.9, Seed: int64(96000 + i)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !allowedDens[pC.Facts["parts"]] {
+			t.Fatalf("T3B-07 frac.basics.concept served off-grade denominator %s: %q", pC.Facts["parts"], pC.Question)
+		}
+		if pC.Facts["parts"] == "5" && pC.Facts["filled"] == "3" {
+			t.Fatalf("T3B-07 frac.basics.concept echoed worked 3/5: %q", pC.Question)
+		}
+		pP, err := reg.GenerateContext("frac.basics.parts", generator.GeneratorContext{Difficulty: 0.9, Seed: int64(96200 + i)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !allowedDens[pP.Facts["den"]] {
+			t.Fatalf("T3B-07 frac.basics.parts served off-grade denominator %s: %q", pP.Facts["den"], pP.Question)
+		}
+		if (pP.Facts["num"] == "3" && pP.Facts["den"] == "4") || (pP.Facts["num"] == "4" && pP.Facts["den"] == "3") {
+			t.Fatalf("T3B-07 frac.basics.parts echoed worked 3/4 or 4/3: %q", pP.Question)
+		}
+		pT, err := reg.GenerateContext("arith.place.thousands", generator.GeneratorContext{KPOrdinal: 2, Seed: int64(96400 + i)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(strings.ToLower(pT.Question), "has value ") {
+			t.Fatalf("T3B-07 place.thousands KP 2 leaked 'has value' stem giveaway: %q", pT.Question)
+		}
+		pF, err := reg.GenerateContext("arith.factor.find", generator.GeneratorContext{KPOrdinal: 1, Seed: int64(96600 + i)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if pF.Facts["n"] == "16" {
+			t.Fatalf("T3B-07 factor.find KP 1 echoed worked square 16: %q", pF.Question)
+		}
+	}
+
+	// Flag-off parity: Grade 4 off keeps default behavior unaffected.
+	if resOff := engOff.GradeAnswerForQuestion("arith.place.thousands", qRatio, "10", "10 times"); resOff.Correct {
+		t.Fatalf("flag-off place.thousands should not run Grade 4 unit stripper")
+	}
+	if _, err := regOff.GenerateContext("frac.basics.concept", generator.GeneratorContext{Difficulty: 0.9, Seed: 96001}); err != nil {
+		t.Fatalf("flag-off frac.basics.concept failed: %v", err)
 	}
 }

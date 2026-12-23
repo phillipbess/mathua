@@ -771,6 +771,15 @@ export default function FractionPracticeVisual({
   if (conceptId === 'frac.basics.number_line') {
     const parsed = parseNumberLinePrompt(question)
     if (!parsed) return null
+    if (fadeReference && !locked) {
+      return (
+        <div className="mt-3 rounded-lg border border-[#314870] bg-[#101b35] p-3" data-testid="fraction-number-line-faded">
+          <p className="font-mono text-[11px] text-[#cfe4ff]">
+            Try locating and typing the fraction without the number line first. The line appears after you check.
+          </p>
+        </div>
+      )
+    }
     return (
       <NumberLinePractice
         den={parsed.den}

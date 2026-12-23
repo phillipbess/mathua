@@ -730,6 +730,17 @@ func vc2x2PureSolve(conceptID, rawQuestion string) (string, bool) {
 				return strconv.Itoa(cur * 10), true
 			}
 		}
+		if m := regexp.MustCompile(`in (\d[\d,]*),? what is the value of a digit (\d) that is 10 times as great as the (\d) shown here\?`).FindStringSubmatch(low); m != nil {
+			digits := strings.ReplaceAll(m[1], ",", "")
+			d := m[3][0]
+			if idx := strings.IndexByte(digits, d); idx >= 0 {
+				place := 1
+				for i := 0; i < len(digits)-1-idx; i++ {
+					place *= 10
+				}
+				return strconv.Itoa(int(d-'0') * place * 10), true
+			}
+		}
 	}
 	if conceptID == "arith.place.expanded" && strings.HasPrefix(low, "write this number in standard form using digits: ") {
 		body := strings.TrimPrefix(low, "write this number in standard form using digits: ")

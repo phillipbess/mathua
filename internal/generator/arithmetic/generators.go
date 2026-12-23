@@ -440,7 +440,7 @@ func (g *placeValueGen) Generate(ctx generator.GeneratorContext) generator.Probl
 		rand.Shuffle(len(digits), func(i, j int) { digits[i], digits[j] = digits[j], digits[i] })
 		if g.label == "hundreds" {
 			n := digits[0]*100 + digits[1]*10 + digits[2]
-			if n == 347 {
+			if n == 347 || n == 743 {
 				n = 582
 				digits[0], digits[1], digits[2] = 5, 8, 2
 			}
@@ -586,10 +586,10 @@ func (g *roundGen) Generate(ctx generator.GeneratorContext) generator.Problem {
 	rounded := int(math.Round(float64(n)/float64(to))) * to
 	expl := fmt.Sprintf("%d rounded to nearest %d is %d.", n, to, rounded)
 	if ctx.Grade4 && to == 100 {
-		if n%100 == 0 {
-			n += 1 + rand.Intn(99)
-			rounded = int(math.Round(float64(n)/float64(to))) * to
+		for n%100 == 0 || n == 342 || n == 368 || n == 350 {
+			n = rand.Intn(hi-lo) + lo
 		}
+		rounded = int(math.Round(float64(n)/float64(to))) * to
 		lowH := (n / 100) * 100
 		highH := lowH + 100
 		midH := lowH + 50

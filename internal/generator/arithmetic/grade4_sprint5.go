@@ -149,7 +149,7 @@ func g4PlaceThousandsTenTimesVal(kp int) generator.Problem {
 	ans := curVal * 10
 	nFmt := g4FormatIntComma(n)
 	return generator.Problem{
-		Question:    fmt.Sprintf("In %s, the digit %d has value %s. What is the value of a digit %d that is 10 times as great? (enter a number)", nFmt, d, g4FormatIntComma(curVal), d),
+		Question:    fmt.Sprintf("In %s, what is the value of a digit %d that is 10 times as great as the %d shown here? (enter a number)", nFmt, d, d),
 		Answer:      strconv.Itoa(ans),
 		Explanation: fmt.Sprintf("Moving %d one place left from the %s place to the %s place multiplies its value by 10: %s x 10 = %s.", d, names[idx], leftNames[idx], g4FormatIntComma(curVal), g4FormatIntComma(ans)),
 		Facts:       map[string]string{"kind": "pv_ten_times_val", "n": strconv.Itoa(n), "digit": strconv.Itoa(d), "place_unit": strconv.Itoa(u * 10), "value": strconv.Itoa(ans)},

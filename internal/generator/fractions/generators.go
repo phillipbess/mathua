@@ -95,6 +95,18 @@ func (g *fracConceptGen) Generate(ctx generator.GeneratorContext) generator.Prob
 	scale := int(1 + ctx.Difficulty*5)
 	den := rand.Intn(max(1, scale*2)) + 3
 	num := rand.Intn(max(1, den-2)) + 1
+	if ctx.Grade4 {
+		// Grade 4 denominator pool {2, 3, 4, 5, 6, 8, 10, 12} with full 1..den-1
+		// range, excluding the lesson worked example 3/5.
+		g4Dens := []int{2, 3, 4, 5, 6, 8, 10, 12}
+		for {
+			den = g4Dens[rand.Intn(len(g4Dens))]
+			num = rand.Intn(den-1) + 1
+			if !(den == 5 && num == 3) {
+				break
+			}
+		}
+	}
 	if ctx.Grade4 && rand.Intn(3) != 0 {
 		// Both kinds use the same yes/no control. The learner has to consider
 		// the size of the pieces, even when the painted count is half the total.
@@ -129,15 +141,23 @@ func (g *fracPartsGen) Generate(ctx generator.GeneratorContext) generator.Proble
 	den := rand.Intn(max(1, scale*2)) + 2
 	num := rand.Intn(max(1, den-2)) + 1
 	if ctx.Grade4 {
-		// Mix proper and improper fractions (with num != den) so "pick the
-		// larger number for denominator" fails half the time.
-		if rand.Intn(2) == 1 {
-			num = den + rand.Intn(6) + 1
-		} else {
-			if den < 3 {
-				den = 3
+		// Grade 4 denominator pool {2, 3, 4, 5, 6, 8, 10, 12}; mix proper and
+		// improper fractions (with num != den) so "pick the larger number for
+		// denominator" fails half the time, excluding worked 3/4 and 4/3.
+		g4Dens := []int{2, 3, 4, 5, 6, 8, 10, 12}
+		for {
+			den = g4Dens[rand.Intn(len(g4Dens))]
+			if rand.Intn(2) == 1 {
+				num = den + rand.Intn(6) + 1
+			} else {
+				if den < 3 {
+					den = 3
+				}
+				num = rand.Intn(den-1) + 1
 			}
-			num = rand.Intn(den-1) + 1
+			if !((num == 3 && den == 4) || (num == 4 && den == 3)) {
+				break
+			}
 		}
 	}
 	pick := rand.Intn(2)

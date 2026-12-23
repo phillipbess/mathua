@@ -802,6 +802,17 @@ func gauntletSolveIndependent(conceptID, question string) (string, bool) {
 				return strconv.Itoa(cur * 10), true
 			}
 		}
+		if m := regexp.MustCompile(`In (\d[\d,]*), what is the value of a digit (\d) that is 10 times as great as the (\d) shown here\?`).FindStringSubmatch(question); m != nil {
+			digits := strings.ReplaceAll(m[1], ",", "")
+			d := m[3][0]
+			if idx := strings.IndexByte(digits, d); idx >= 0 {
+				place := 1
+				for i := 0; i < len(digits)-1-idx; i++ {
+					place *= 10
+				}
+				return strconv.Itoa(int(d-'0') * place * 10), true
+			}
+		}
 	case "prealg.measure.convert":
 		if strings.HasPrefix(question, "Complete this conversion table for ") {
 			if m := regexp.MustCompile(`(\d+)\s+[A-Za-z]+\s*=\s*(\d+)\s+[A-Za-z]+\s*\|.*\|\s*(\d+)\s+[A-Za-z]+\s*=\s*\?`).FindStringSubmatch(question); m != nil {
