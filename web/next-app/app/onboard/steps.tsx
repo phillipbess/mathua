@@ -20,6 +20,7 @@ import { classifyFailure } from '../../lib/failure'
 import { focusClearOfTabs } from '../../lib/focusClearOfTabs'
 import { Observatory } from '../../components/nightfall/Observatory'
 import { ReadAloudButton } from '../../components/nightfall/LessonTools'
+import Slice2PracticeVisual, { isSlice2InteractiveSubmission } from '../../components/grade4/Slice2PracticeVisual'
 import nightfall from './Nightfall.module.css'
 
 export function FamilyWelcomeStep({
@@ -400,14 +401,17 @@ export function DiagnosticStep({
     const failure = submitError && classifyFailure(submitError)
     const interrupted = failure?.retryable && failure.kind !== 'throttled'
     const hasChoices = (parseChoices(question)?.length ?? 0) > 0
+    const isSlice2Interactive = Boolean(question) && isSlice2InteractiveSubmission(conceptId, question)
     const isComparePrompt = conceptId === 'frac.ops.compare' || /\(enter\s*(?:>\s*or\s*<|<,\s*=\s*or\s*>)\)/i.test(question)
     const effectiveInputMode: 'numeric' | 'text' | 'decimal' =
       hasChoices || isComparePrompt ? 'text' : (answerFormat.inputMode || 'numeric')
     const effectiveHint = hasChoices
       ? 'Tap an option, then select Check answer.'
-      : isComparePrompt
-        ? (/<,\s*=\s*or\s*>/i.test(question) ? 'Tap <, = or > or type the symbol.' : 'Tap < or > or type the symbol.')
-        : (answerFormat.hint || 'Enter one whole number.')
+      : isSlice2Interactive
+        ? 'Use the tool above, then select Check answer.'
+        : isComparePrompt
+          ? (/<,\s*=\s*or\s*>/i.test(question) ? 'Tap <, = or > or type the symbol.' : 'Tap < or > or type the symbol.')
+          : (answerFormat.hint || 'Enter one whole number.')
     const usePlainInput = hasChoices || isComparePrompt || effectiveInputMode === 'numeric'
     const count = progress && progress.probe_budget >= shownNumber
       ? `Question ${shownNumber} of up to ${progress.probe_budget}`
@@ -424,6 +428,17 @@ export function DiagnosticStep({
                 <ReadAloudButton text={stemWithoutChoices(question)} />
               </div>
             </div>
+          )}
+          {question && !done && (
+            <Slice2PracticeVisual
+              conceptId={conceptId}
+              question={question}
+              locked={Boolean(lastResult)}
+              disabled={loading || interrupted || Boolean(lastResult)}
+              instrumentOnly={true}
+              value={answerInput}
+              onAnswerChange={onInputChange}
+            />
           )}
           {!lastResult && !done && (
             <>
@@ -451,7 +466,7 @@ export function DiagnosticStep({
                 onSubmit={e => { e.preventDefault(); if (!interrupted) onSubmit() }}
                 className={nightfall.form}
               >
-                {!hasChoices && (
+                {!hasChoices && !isSlice2Interactive && (
                   <>
                     <label htmlFor="onboard-answer" className="sr-only">Your answer</label>
                     <MathAnswerInput

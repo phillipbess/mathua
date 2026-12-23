@@ -317,7 +317,7 @@ function HundredGridWorkbench({ question, locked, disabled, fadeReference }: {
   // Guard against older saved bookmarks exceeding the 2-whole (200/100) grid capacity
   // (e.g. legacy 29/10 -> 290/100 or 590/100 -> 59/10): let them grade/resume without
   // rendering an impossible 2-grid workbench.
-  const fracMatches = question.match(/\b(\d+)\/(100|10)\b/g) || []
+  const fracMatches: string[] = question.match(/\b(\d+)\/(100|10)\b/g) ?? []
   const exceedsTwoWholes = fracMatches.some(tok => {
     const [nStr, dStr] = tok.split('/')
     const n = Number(nStr)
@@ -642,9 +642,10 @@ function LinePlotBuilder({ parsed, value, onAnswerChange, locked, disabled }: {
   )
 }
 
-function LinePlotWorkbench({ parsed, disabled }: {
+function LinePlotWorkbench({ parsed, disabled, hideCountReadout }: {
   parsed: ParsedLinePlot
   disabled?: boolean
+  hideCountReadout?: boolean
 }) {
   const [selectedTick, setSelectedTick] = useState<number | null>(null)
   const count = parsed.ticks.length
@@ -743,7 +744,9 @@ function LinePlotWorkbench({ parsed, disabled }: {
       <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
         <p className="font-mono text-[11px] text-[#cbd5e1]" data-testid="slice2-lineplot-readout">
           {activeTick
-            ? `Selected: ${activeTick.label} ${parsed.unit} — ${activeTick.count} ${activeTick.count === 1 ? 'X-mark' : 'X-marks'}`
+            ? hideCountReadout
+              ? `Selected: ${activeTick.label} ${parsed.unit}`
+              : `Selected: ${activeTick.label} ${parsed.unit} — ${activeTick.count} ${activeTick.count === 1 ? 'X-mark' : 'X-marks'}`
             : 'Tap any tick column above to inspect one stack at a time.'}
         </p>
         {activeTick && (
@@ -1357,7 +1360,7 @@ export default function Slice2PracticeVisual({
         />
       )
     }
-    return <LinePlotWorkbench key={question} parsed={parsed} disabled={disabled} />
+    return <LinePlotWorkbench key={question} parsed={parsed} disabled={disabled} hideCountReadout={Boolean(instrumentOnly)} />
   }
   if (conceptId === 'geo.basic.angle_measure') {
     const parsed = parseAngleMeasurePrompt(question)

@@ -7,6 +7,7 @@ import SectionHeader from '../../components/SectionHeader'
 import XPAdjustmentNote from '../../components/XPAdjustmentNote'
 import XPTaskSummary from '../../components/XPTaskSummary'
 import { MathAnswerInput, type MathFocusHandle } from '../../components/math/MathInput'
+import Slice2PracticeVisual, { isSlice2InteractiveSubmission } from '../../components/grade4/Slice2PracticeVisual'
 import { formatForQuestion } from '../../lib/answerFormat'
 import { stemWithoutChoices } from '../../lib/choices'
 import {
@@ -329,6 +330,8 @@ export default function TimedQuizHost() {
     if (!item) return null
     const isLast = index >= session.items.length - 1
     const answerFormat = formatForQuestion(item)
+    const isGrade4Build = process.env.NEXT_PUBLIC_GRADE4 === '1' || process.env.MATHUA_GRADE4 === '1'
+    const isSlice2Interactive = isGrade4Build && isSlice2InteractiveSubmission(item.concept_id, item.question)
     return (
       <div className="max-w-2xl mx-auto min-w-0">
         <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
@@ -341,7 +344,18 @@ export default function TimedQuizHost() {
           <div className="bg-mathua-code border border-mathua-border rounded-none p-4 sm:p-6 text-center mb-4">
             <KatexContent className="text-mathua-primary text-lg font-mono font-light whitespace-pre-wrap break-words">{stemWithoutChoices(item.question)}</KatexContent>
           </div>
-          {!feedback && (
+          {isGrade4Build && (
+            <Slice2PracticeVisual
+              conceptId={item.concept_id}
+              question={item.question}
+              locked={Boolean(feedback)}
+              disabled={busy || Boolean(feedback)}
+              instrumentOnly={true}
+              value={answer}
+              onAnswerChange={setAnswer}
+            />
+          )}
+          {!feedback && !isSlice2Interactive && (
             <div className="mb-2 flex justify-end">
               <button
                 type="button"
@@ -354,34 +368,38 @@ export default function TimedQuizHost() {
           )}
           {!feedback ? (
             <form onSubmit={(event) => { event.preventDefault(); void submit(false) }} className="flex flex-col sm:flex-row gap-3">
-              <label htmlFor="timed-quiz-answer" className="sr-only">Your answer</label>
-              {phoneKeypad ? (
-                <input
-                  ref={phoneInputRef}
-                  id="timed-quiz-answer"
-                  value={answer}
-                  onChange={(event) => setAnswer(event.target.value)}
-                  inputMode={answerFormat.inputMode}
-                  enterKeyHint="go"
-                  autoComplete="off"
-                  placeholder="Your answer..."
-                  disabled={busy}
-                  className="flex-1 min-w-0 border border-mathua-border rounded-none bg-mathua-bg px-3 py-2 font-mono text-sm text-mathua-primary focus:border-mathua-blue focus:outline-none disabled:opacity-50"
-                />
-              ) : (
-                <MathAnswerInput
-                  id="timed-quiz-answer"
-                  value={answer}
-                  onChange={setAnswer}
-                  onSubmit={() => void submit(false)}
-                  gradingType={item.grading_type}
-                  conceptId={item.concept_id}
-                  disabled={busy}
-                  placeholder="Your answer..."
-                  inputMode={answerFormat.inputMode}
-                  focusRef={mathFocusRef}
-                  className="flex-1 min-w-0"
-                />
+              {!isSlice2Interactive && (
+                <>
+                  <label htmlFor="timed-quiz-answer" className="sr-only">Your answer</label>
+                  {phoneKeypad ? (
+                    <input
+                      ref={phoneInputRef}
+                      id="timed-quiz-answer"
+                      value={answer}
+                      onChange={(event) => setAnswer(event.target.value)}
+                      inputMode={answerFormat.inputMode}
+                      enterKeyHint="go"
+                      autoComplete="off"
+                      placeholder="Your answer..."
+                      disabled={busy}
+                      className="flex-1 min-w-0 border border-mathua-border rounded-none bg-mathua-bg px-3 py-2 font-mono text-sm text-mathua-primary focus:border-mathua-blue focus:outline-none disabled:opacity-50"
+                    />
+                  ) : (
+                    <MathAnswerInput
+                      id="timed-quiz-answer"
+                      value={answer}
+                      onChange={setAnswer}
+                      onSubmit={() => void submit(false)}
+                      gradingType={item.grading_type}
+                      conceptId={item.concept_id}
+                      disabled={busy}
+                      placeholder="Your answer..."
+                      inputMode={answerFormat.inputMode}
+                      focusRef={mathFocusRef}
+                      className="flex-1 min-w-0"
+                    />
+                  )}
+                </>
               )}
               <button type="submit" disabled={!answer.trim() || busy} className="border border-mathua-blue text-mathua-blue hover:bg-mathua-blue-faint rounded-none h-11 px-6 text-sm disabled:opacity-50">
                 Check answer
@@ -408,7 +426,9 @@ export default function TimedQuizHost() {
           )}
           {!feedback && (
             <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
-              <p className="font-mono text-[11px] text-mathua-muted">{answerFormat.hint}</p>
+              <p className="font-mono text-[11px] text-mathua-muted">
+                {isSlice2Interactive ? 'Use the tool above, then select Check answer.' : answerFormat.hint}
+              </p>
               <div className="flex gap-3">
                 <button type="button" onClick={() => void submit(true)} disabled={busy} className="font-mono text-[11px] text-mathua-muted hover:text-mathua-red underline underline-offset-2">
                   I don&apos;t know

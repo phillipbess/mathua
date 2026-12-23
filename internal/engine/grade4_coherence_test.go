@@ -5385,3 +5385,215 @@ func TestGrade4Tier2PracticeQualityRepairs(t *testing.T) {
 		t.Fatalf("T2-06 flag-off must not activate Grade 4 story-unit stripping: %+v", res)
 	}
 }
+
+func TestGrade4Tier3APracticeQualityRepairs(t *testing.T) {
+	eng, reg := newGrade4TestEngine(t, true)
+	engOff, _ := newGrade4TestEngine(t, false)
+
+	// T3A-03: Fair matching-unit grading and mismatched-unit rejection across 7 topics.
+	qPerim := "A rectangular garden is 11 meters long and 4 meters wide. What is its perimeter, in meters? (enter a number)"
+	for _, valid := range []string{"30", "30 m", "30 m.", "30 meters"} {
+		if res := eng.GradeAnswerForQuestion("geo.quad.perimeter", qPerim, "30", valid); !res.Correct {
+			t.Fatalf("T3A-03 perimeter must accept %q: %+v", valid, res)
+		}
+	}
+	if res := eng.GradeAnswerForQuestion("geo.quad.perimeter", qPerim, "30", "30 cm"); res.Correct {
+		t.Fatalf("T3A-03 perimeter must reject mismatched unit cm: %+v", res)
+	}
+	// Feet perimeter must accept ft/feet and reject m/meters even though "perimeter" contains "meter".
+	qPerimFt := "A square wooden dock has a side length of 8 feet. What is its perimeter, in feet? (enter a number)"
+	for _, valid := range []string{"32", "32 ft", "32 feet"} {
+		if res := eng.GradeAnswerForQuestion("geo.quad.perimeter", qPerimFt, "32", valid); !res.Correct {
+			t.Fatalf("T3A-03 feet perimeter must accept %q: %+v", valid, res)
+		}
+	}
+	if res := eng.GradeAnswerForQuestion("geo.quad.perimeter", qPerimFt, "32", "32 m"); res.Correct {
+		t.Fatalf("T3A-03 feet perimeter must reject mismatched unit m: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("geo.quad.perimeter", qPerimFt, "32", "64 ft"); res.Correct || !strings.Contains(res.Diagnosis, "square's area") {
+		t.Fatalf("T3A-03 feet perimeter wrong unit-suffixed answer must diagnose: %+v", res)
+	}
+	if res := engOff.GradeAnswerForQuestion("geo.quad.perimeter", qPerim, "30", "30 m"); res.Correct {
+		t.Fatalf("T3A-03 flag-off must not strip perimeter units: %+v", res)
+	}
+
+	qArea := "A rectangular floor is 8 meters long and 5 meters wide. What is its area, in square meters? (enter a number)"
+	for _, valid := range []string{"40", "40 sq m", "40 square meters", "40 m²", "40 m^2"} {
+		if res := eng.GradeAnswerForQuestion("geo.quad.area", qArea, "40", valid); !res.Correct {
+			t.Fatalf("T3A-03 area must accept %q: %+v", valid, res)
+		}
+	}
+	if res := eng.GradeAnswerForQuestion("geo.quad.area", qArea, "40", "40 m"); res.Correct {
+		t.Fatalf("T3A-03 area must reject linear unit m on square meters: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("geo.quad.area", qArea, "40", "8*5 m^2"); res.Correct || !strings.Contains(res.Feedback, "Finish the calculation") {
+		t.Fatalf("T3A-03 area must still block unevaluated expression 8*5 m^2: %+v", res)
+	}
+	qAreaWidth := "A rectangular rug has an area of 56 square feet and a length of 8 feet. What is its width, in feet? (enter a number)"
+	if res := eng.GradeAnswerForQuestion("geo.quad.area", qAreaWidth, "7", "7 ft"); !res.Correct {
+		t.Fatalf("T3A-03 area missing width must accept 7 ft: %+v", res)
+	}
+
+	qSym := "How many lines of symmetry does a regular hexagon (6 equal sides and 6 equal angles) have? (enter a number)"
+	for _, valid := range []string{"6", "6 lines", "6 lines of symmetry"} {
+		if res := eng.GradeAnswerForQuestion("geo.transform.symmetry", qSym, "6", valid); !res.Correct {
+			t.Fatalf("T3A-03 symmetry must accept %q: %+v", valid, res)
+		}
+	}
+
+	qAng := "Use the protractor to measure the angle shown, in degrees. [protractor:30,85]"
+	for _, valid := range []string{"55", "55 deg.", "55 degs"} {
+		if res := eng.GradeAnswerForQuestion("geo.basic.angle_measure", qAng, "55", valid); !res.Correct {
+			t.Fatalf("T3A-03 angle_measure must accept %q: %+v", valid, res)
+		}
+	}
+	if res := eng.GradeAnswerForQuestion("geo.basic.angle_measure", qAng, "55", `85^{\circ}`); res.Correct || !strings.Contains(res.Diagnosis, "85 degrees is where the farther ray sits") {
+		t.Fatalf("T3A-03 angle_measure MathLive miss must diagnose: %+v", res)
+	}
+
+	qBar := "Scaled bar graph (books read by fourth graders, scale by 4): Mon=12 | Tue=6 | Wed=8 | Thu=16. Use the graph below. How many more books are in Mon than in Tue?"
+	if res := eng.GradeAnswerForQuestion("stat.data.line_plot", qBar, "6", "6 books"); !res.Correct {
+		t.Fatalf("T3A-03 scaled bar graph must accept 6 books: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("stat.data.line_plot", qBar, "6", "6 apples"); res.Correct {
+		t.Fatalf("T3A-03 scaled bar graph must reject mismatched noun apples: %+v", res)
+	}
+	qLPCount := "Line plot (shell lengths in inches, 1/4: XX | 1: XXX). How many shells measure at least 1 inch? (enter a number)"
+	if res := eng.GradeAnswerForQuestion("stat.data.line_plot", qLPCount, "3", "3 shells"); !res.Correct {
+		t.Fatalf("T3A-03 line_plot count must accept 3 shells: %+v", res)
+	}
+
+	qTime := "A workshop session starts at 3:45 p.m. and ends at 4:20 p.m. How many minutes does it last? (enter a number)"
+	for _, valid := range []string{"35", "35 min.", "35 mins."} {
+		if res := eng.GradeAnswerForQuestion("arith.time.elapsed", qTime, "35", valid); !res.Correct {
+			t.Fatalf("T3A-03 time.elapsed must accept %q: %+v", valid, res)
+		}
+	}
+
+	qMoney := `An item costs \$3.45 and is paid for with a \$5.00 bill. What is the change in total cents? (enter a whole number of cents)`
+	for _, valid := range []string{"155", "155 cents", "155 cents."} {
+		if res := eng.GradeAnswerForQuestion("arith.money.change", qMoney, "155", valid); !res.Correct {
+			t.Fatalf("T3A-03 money.change must accept %q: %+v", valid, res)
+		}
+	}
+	if res := eng.GradeAnswerForQuestion("arith.money.change", qMoney, "155", "$155"); res.Correct || !strings.Contains(res.Feedback, "without a dollar sign") {
+		t.Fatalf("T3A-03 money.change must reject $155: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("arith.money.change", qMoney, "155", "$1.55"); res.Correct || !strings.Contains(res.Feedback, "right change in dollars") {
+		t.Fatalf("T3A-03 money.change $1.55 must keep dollar coaching: %+v", res)
+	}
+
+	// T3A-04: First-cue leak removal and inclusive isosceles consistency.
+	qSymN := "How many lines of symmetry does the block capital letter N have? (enter a number)"
+	if res := eng.GradeAnswerForQuestion("geo.transform.symmetry", qSymN, "0", "1"); res.Correct || strings.Contains(res.Diagnosis, "0 lines") || res.Diagnosis == "" {
+		t.Fatalf("T3A-04 symmetry letter N must not leak 0 lines: %+v", res)
+	}
+	qSymRect := "How many lines of symmetry does a non-square rectangle have? (enter a number)"
+	if res := eng.GradeAnswerForQuestion("geo.transform.symmetry", qSymRect, "2", "4"); res.Correct || strings.Contains(res.Diagnosis, "only 2") || !strings.Contains(res.Diagnosis, "overhanging") {
+		t.Fatalf("T3A-04 symmetry rectangle must not leak 2: %+v", res)
+	}
+	qPLPerp := "Two straight harbor paths cross like an X, making four 90-degree corners. How are these two paths related?\n\nA) Perpendicular lines\nB) Parallel lines\nC) Intersecting, not perpendicular\nD) Opposite rays"
+	if res := eng.GradeAnswerForQuestion("geo.basic.points_lines", qPLPerp, "Perpendicular lines", "C"); res.Correct || !strings.Contains(res.Diagnosis, "Intersecting lines must cross") {
+		t.Fatalf("T3A-04 points_lines Intersecting not perpendicular must route to intersecting cue: %+v", res)
+	}
+	qEqRight := "Can an equilateral triangle ever have a 90-degree right angle?\n\nA) No, three equal sides make three equal acute corners\nB) Yes, an equilateral triangle can have one 90-degree corner\nC) Yes, two angles can be 90 degrees\nD) Only when tilted"
+	if res := eng.GradeAnswerForQuestion("geo.triangle.types", qEqRight, "No, three equal sides make three equal acute corners", "B"); res.Correct || strings.Contains(res.Diagnosis, "never a 90-degree") || strings.Contains(res.Diagnosis, "acute") || res.Diagnosis == "" {
+		t.Fatalf("T3A-04 triangle equilateral 90-deg must not leak answer: %+v", res)
+	}
+	qEqIso := "A triangle has side lengths 7 cm, 7 cm and 7 cm. What is its most specific name by its side lengths?\n\nA) Equilateral triangle\nB) Isosceles triangle\nC) Scalene triangle\nD) Right triangle"
+	if res := eng.GradeAnswerForQuestion("geo.triangle.types", qEqIso, "Equilateral triangle", "B"); res.Correct || !strings.Contains(res.Diagnosis, "at least 2 equal sides") {
+		t.Fatalf("T3A-04 triangle inclusive isosceles cue mismatch: %+v", res)
+	}
+
+	// T3A-05: Dead-end diagnosis closures across geometry, measurement and data.
+	qPoly := "A triangular sail has side lengths of 5 m, 8 m and 11 m. What is its perimeter, in meters? (enter a number)"
+	if res := eng.GradeAnswerForQuestion("geo.quad.perimeter", qPoly, "24", "13"); res.Correct || !strings.Contains(res.Diagnosis, "every outside side length") {
+		t.Fatalf("T3A-05 perimeter polygon dropped-side cue missing: %+v", res)
+	}
+	qLShape := "An L-shaped patio has right-angle corners. Top width: 5 feet. Left height: 7 feet. Bottom width: 9 feet. Right height: 3 feet. What is its total area, in square feet? (enter a number)"
+	if res := eng.GradeAnswerForQuestion("geo.quad.area", qLShape, "47", "62"); res.Correct || !strings.Contains(res.Diagnosis, "double-counts") {
+		t.Fatalf("T3A-05 L-shape overlap double-count cue missing: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("geo.quad.area", qLShape, "47", "32"); res.Correct || !strings.Contains(res.Diagnosis, "perimeter") {
+		t.Fatalf("T3A-05 L-shape true-perimeter cue missing: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("geo.transform.symmetry", qSym, "6", "3"); res.Correct || !strings.Contains(res.Diagnosis, "both kinds of symmetry lines") {
+		t.Fatalf("T3A-05 symmetry KP 2 positive count cue missing: %+v", res)
+	}
+	qSymMC := "A non-square rectangle has sides 8 cm and 4 cm. Which fold line is a line of symmetry?\n\nA) A line joining midpoints of opposite sides\nB) A diagonal connecting opposite corners\nC) None\nD) A line through one corner"
+	if res := eng.GradeAnswerForQuestion("geo.transform.symmetry", qSymMC, "A line joining midpoints of opposite sides", "B"); res.Correct || !strings.Contains(res.Diagnosis, "overhang") {
+		t.Fatalf("T3A-05 symmetry KP 1 MC diagonal cue missing: %+v", res)
+	}
+	qAng90 := "A 90-degree right angle is split into two non-overlapping parts. One part measures 28 degrees. What is the other part? (enter a number)"
+	if res := eng.GradeAnswerForQuestion("geo.basic.angle_measure", qAng90, "62", "152"); res.Correct || !strings.Contains(res.Diagnosis, "90 degrees, not 180") {
+		t.Fatalf("T3A-05 angle_measure 90-vs-180 cue missing: %+v", res)
+	}
+	qConvStep1 := "The first wooden plank measures 2 m 35 cm and the second wooden plank measures 180 cm. What is their combined total in centimeters altogether? (enter a number)"
+	if res := eng.GradeAnswerForQuestion("prealg.measure.convert", qConvStep1, "415", "235"); res.Correct || !strings.Contains(res.Diagnosis, "Finish Step 2") {
+		t.Fatalf("T3A-05 measure.convert KP 3 Step-1 cue missing: %+v", res)
+	}
+	qLPStack := "Line plot (shell lengths in inches, 1/4: XX | 1 3/4: XX). What is the total length of all shells that measure 1 3/4 inches?"
+	if res := eng.GradeAnswerForQuestion("stat.data.line_plot", qLPStack, "3 2/4", "2"); res.Correct || !strings.Contains(res.Diagnosis, "not just the count") {
+		t.Fatalf("T3A-05 line_plot stack_total count-vs-length cue missing: %+v", res)
+	}
+	qTimeMC := "Music practice starts at 4:45 p.m. and lasts 30 minutes. What time does it end?\n\nA) 5:15 p.m.\nB) 4:55 p.m.\nC) 5:05 p.m.\nD) 5:25 p.m."
+	if res := eng.GradeAnswerForQuestion("arith.time.elapsed", qTimeMC, "5:15 p.m.", "B"); res.Correct || !strings.Contains(res.Diagnosis, "Check the hour") {
+		t.Fatalf("T3A-05 time.elapsed KP 2 MC wrong-hour cue missing: %+v", res)
+	}
+	qMoneyMC := "A compass costs \\$6.35. Paid with a \\$10.00 bill, how much change should be returned?\n\nA) \\$3.65\nB) \\$4.65\nC) \\$2.65\nD) \\$3.55"
+	if res := eng.GradeAnswerForQuestion("arith.money.change", qMoneyMC, `\$3.65`, "B"); res.Correct || !strings.Contains(res.Diagnosis, "$1.00 too high") {
+		t.Fatalf("T3A-05 money.change KP 2 MC +$1 cue missing: %+v", res)
+	}
+	qMoneyMC1 := "A compass costs \\$6.35. Paid with a \\$10.00 bill, how much change should be returned?\n\nA) \\$3.65\nB) \\$4.75\nC) \\$2.75\nD) \\$2.55"
+	if res := eng.GradeAnswerForQuestion("arith.money.change", qMoneyMC1, `\$3.65`, "B"); res.Correct || strings.Contains(res.Diagnosis, "both item prices") || !strings.Contains(res.Diagnosis, "Count up from the price") {
+		t.Fatalf("T3A-05 money.change single-item MC must not say both item prices: %+v", res)
+	}
+
+	// T3A-06: Generator shortcut defenses, Grade-4-accessible reverse lb/oz, den==4 borrow and sub-$1 change.
+	for i := 0; i < 80; i++ {
+		pPL, err := reg.GenerateContext("geo.basic.points_lines", generator.GeneratorContext{KPOrdinal: 2, Seed: int64(94000 + i)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(pPL.Question, "Non-crossing rays") || strings.Contains(pPL.Question, "Slanted crossing lines") {
+			t.Fatalf("T3A-06 points_lines KP 2 leaked old distractor fingerprint: %q", pPL.Question)
+		}
+	}
+	for i := 0; i < 120; i++ {
+		pM, err := reg.GenerateContext("prealg.measure.convert", generator.GeneratorContext{KPOrdinal: 4, Seed: int64(94200 + i)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if pM.Facts["kind"] == "table_reverse" && pM.Facts["from"] == "lb" {
+			if pM.Answer != "4" && pM.Answer != "6" {
+				t.Fatalf("T3A-06 measure.convert KP 4 lb/oz reverse exceeded table doubling: ans=%s q=%q", pM.Answer, pM.Question)
+			}
+		}
+	}
+	seenSubDollar := 0
+	for i := 0; i < 160; i++ {
+		pMC, err := reg.GenerateContext("arith.money.change", generator.GeneratorContext{KPOrdinal: 2, Seed: int64(94400 + i)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(pMC.Question, `\$0.`) {
+			seenSubDollar++
+		}
+	}
+	if seenSubDollar < 5 {
+		t.Fatalf("T3A-06 money.change KP 2 missing sub-$1.00 change items: got %d/160", seenSubDollar)
+	}
+	seenBorrow4 := 0
+	for i := 0; i < 120; i++ {
+		pLP, err := reg.GenerateContext("stat.data.line_plot", generator.GeneratorContext{KPOrdinal: 2, Seed: int64(94600 + i)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if pLP.Facts["den"] == "4" && strings.Contains(pLP.Question, "3/4:") && strings.Contains(pLP.Question, "1 2/4:") {
+			seenBorrow4++
+		}
+	}
+	if seenBorrow4 < 5 {
+		t.Fatalf("T3A-06 line_plot KP 2 den==4 missing borrow across 1 whole: got %d/120", seenBorrow4)
+	}
+}

@@ -302,4 +302,61 @@ describe('Slice2PracticeVisual', () => {
     )
     expect(container.firstChild).toBeNull()
   })
+
+  it('T3A-01 hides numeric X-mark counts in LinePlotWorkbench when instrumentOnly is true', () => {
+    render(
+      <Slice2PracticeVisual
+        conceptId="stat.data.line_plot"
+        question="Line plot (shell lengths in inches, scale 0 to 2 by 1/4): 1/4: XX | 1 1/4: XXX. How many shells measure 1 1/4 inches?"
+        locked={false}
+        instrumentOnly={true}
+      />,
+    )
+    fireEvent.click(screen.getByTestId('lineplot-col-5'))
+    const readout = screen.getByTestId('slice2-lineplot-readout').textContent || ''
+    expect(readout).toContain('Selected: 1 1/4 inches')
+    expect(readout).not.toMatch(/\d+\s+X-marks?/i)
+  })
+
+  it('T3A-02 draws equal adjacent sides as a square, omits quad deduction leaks and tilts tilted angles', () => {
+    const { container: sqContainer } = render(
+      <Slice2PracticeVisual
+        conceptId="geo.quad.types"
+        question="A quadrilateral has four 90-degree corners and adjacent sides of 7 m and 7 m. Which name is MOST specific?"
+        locked={false}
+      />,
+    )
+    const sqSvg = sqContainer.querySelector('svg')
+    expect(sqSvg?.getAttribute('aria-label')).toMatch(/equal sides and right corners/i)
+    expect(sqSvg?.getAttribute('aria-label')).not.toMatch(/longer horizontal/i)
+
+    const { container: leak1 } = render(
+      <Slice2PracticeVisual
+        conceptId="geo.quad.types"
+        question="A parallelogram has one 90-degree corner. What must its other three corners be?"
+        locked={false}
+      />,
+    )
+    expect(leak1.firstChild).toBeNull()
+
+    const { container: leak2 } = render(
+      <Slice2PracticeVisual
+        conceptId="geo.quad.types"
+        question="If a quadrilateral has four equal sides and at least one 90-degree angle, what must it be?"
+        locked={false}
+      />,
+    )
+    expect(leak2.firstChild).toBeNull()
+
+    const { container: tiltContainer } = render(
+      <Slice2PracticeVisual
+        conceptId="geo.basic.angles"
+        question="A tilted square corner opens to an exact 90-degree turn. What type of angle is it?"
+        locked={false}
+      />,
+    )
+    const lines = tiltContainer.querySelectorAll('line')
+    expect(lines.length).toBeGreaterThanOrEqual(2)
+    expect(lines[0].getAttribute('y1')).not.toBe(lines[0].getAttribute('y2'))
+  })
 })

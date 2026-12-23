@@ -80,7 +80,7 @@ func grade4PointsLinesProblem(kp int) generator.Problem {
 			explanation: "One starting endpoint extending endlessly in a single direction defines a ray.",
 		},
 		{
-			stem:        "A diagram shows a dot at point R and a straight path passing through S with an arrow only past S. Which figure is shown?",
+			stem:        "Imagine a dot at point R and a straight path passing through S with an arrow only past S. Which figure is described?",
 			correct:     "Ray",
 			distractors: [3]string{"Line segment", "Line", "Point"},
 			explanation: "One endpoint (R) and one arrow continuing forever in one direction defines a ray.",
@@ -249,9 +249,9 @@ func grade4PointsLinesProblem(kp int) generator.Problem {
 				stem:    fmt.Sprintf("Two straight lines cross like an X, making angles of %d degrees and %d degrees. How are they classified?", ap[0], ap[1]),
 				correct: "Intersecting, not perpendicular",
 				distractors: [3]string{
-					"Perpendicular right-angle lines",
-					"Parallel non-crossing lines",
-					"Opposite non-touching rays",
+					"Perpendicular lines",
+					"Parallel lines",
+					"Opposite rays",
 				},
 				explanation: fmt.Sprintf("Intersecting lines cross at a point. Because %d degrees is not 90 degrees, they are intersecting but not perpendicular.", ap[0]),
 			}
@@ -261,55 +261,55 @@ func grade4PointsLinesProblem(kp int) generator.Problem {
 				{
 					stem:        "Two straight roads cross to form four square 90-degree corners. What kind of lines are they?",
 					correct:     "Perpendicular lines",
-					distractors: [3]string{"Parallel lines", "Slanted crossing lines", "Non-crossing rays"},
+					distractors: [3]string{"Parallel lines", "Intersecting, not perpendicular", "Opposite rays"},
 					explanation: "Perpendicular lines intersect at a right angle (90 degrees), forming square corners where they meet.",
 				},
 				{
 					stem:        "Two straight harbor paths cross like an X, making four 90-degree corners. How are these two paths related?",
 					correct:     "Perpendicular lines",
-					distractors: [3]string{"Parallel lines", "Slanted crossing lines", "Non-crossing rays"},
+					distractors: [3]string{"Parallel lines", "Intersecting, not perpendicular", "Opposite rays"},
 					explanation: "Even when tilted like an X, two lines that meet at 90-degree corners are perpendicular.",
 				},
 				{
 					stem:        "Two straight skate trails cross like an X and form four 90-degree square corners. What kind of lines are they?",
 					correct:     "Perpendicular lines",
-					distractors: [3]string{"Parallel lines", "Slanted crossing lines", "Non-crossing rays"},
+					distractors: [3]string{"Parallel lines", "Intersecting, not perpendicular", "Opposite rays"},
 					explanation: "Lines that cross like an X at 90-degree corners are still perpendicular.",
 				},
 				{
 					stem:        "The letter L has a vertical side meeting a horizontal bottom at a square corner. How are those two segments related?",
 					correct:     "Perpendicular segments",
-					distractors: [3]string{"Parallel segments", "Slanted crossing lines", "Non-touching rays"},
+					distractors: [3]string{"Parallel segments", "Intersecting, not perpendicular", "Opposite rays"},
 					explanation: "Segments that meet at a 90-degree square corner are perpendicular.",
 				},
 				{
 					stem:        "In the block capital letter T, the top crossbar meets the upright stem at a 90-degree corner. How are those two bars related?",
 					correct:     "Perpendicular segments",
-					distractors: [3]string{"Parallel segments", "Slanted crossing lines", "Non-touching rays"},
+					distractors: [3]string{"Parallel segments", "Intersecting, not perpendicular", "Opposite rays"},
 					explanation: "Because the crossbar and stem meet at a 90-degree angle, they are perpendicular.",
 				},
 				{
 					stem:        "On a rectangular door, the top edge meets the left edge at a square corner. How are those two edges related?",
 					correct:     "Perpendicular segments",
-					distractors: [3]string{"Parallel segments", "Slanted crossing lines", "Non-touching rays"},
+					distractors: [3]string{"Parallel segments", "Intersecting, not perpendicular", "Opposite rays"},
 					explanation: "Adjacent sides of a rectangle meet at a 90-degree corner, so they are perpendicular.",
 				},
 				{
 					stem:        "In the block capital letter H, the middle crossbar meets each upright post at a 90-degree corner. How does the crossbar relate to the left post?",
 					correct:     "Perpendicular segments",
-					distractors: [3]string{"Parallel segments", "Slanted crossing lines", "Non-touching rays"},
+					distractors: [3]string{"Parallel segments", "Intersecting, not perpendicular", "Opposite rays"},
 					explanation: "Meeting at a 90-degree right angle makes the crossbar and left post perpendicular.",
 				},
 				{
 					stem:        "A grid line runs straight north-south and another runs straight east-west, forming 90-degree corners. What kind of lines are they?",
 					correct:     "Perpendicular lines",
-					distractors: [3]string{"Parallel lines", "Slanted crossing lines", "Non-crossing rays"},
+					distractors: [3]string{"Parallel lines", "Intersecting, not perpendicular", "Opposite rays"},
 					explanation: "North-south and east-west lines cross at 90 degrees, so they are perpendicular.",
 				},
 				{
 					stem:        "Two roof beams cross like an X at a 90-degree square corner even though neither beam is flat. What kind of lines do they lie on?",
 					correct:     "Perpendicular lines",
-					distractors: [3]string{"Parallel lines", "Slanted crossing lines", "Non-crossing rays"},
+					distractors: [3]string{"Parallel lines", "Intersecting, not perpendicular", "Opposite rays"},
 					explanation: "Perpendicularity depends only on the 90-degree angle, not on being horizontal or vertical.",
 				},
 			}
@@ -320,25 +320,25 @@ func grade4PointsLinesProblem(kp int) generator.Problem {
 				{
 					stem:        "Two straight dock rails stay the exact same distance apart and never cross, even if extended forever. What kind of lines are they?",
 					correct:     "Parallel lines",
-					distractors: [3]string{"Perpendicular lines", "Slanted crossing lines", "Opposite rays"},
+					distractors: [3]string{"Perpendicular lines", "Intersecting, not perpendicular", "Opposite rays"},
 					explanation: "Parallel lines stay an equal distance apart everywhere and never meet, no matter how far you extend them.",
 				},
 				{
 					stem:        "Two straight train tracks stay 4 feet apart for miles without ever meeting. What kind of lines model the tracks?",
 					correct:     "Parallel lines",
-					distractors: [3]string{"Perpendicular lines", "Slanted crossing lines", "Opposite rays"},
+					distractors: [3]string{"Perpendicular lines", "Intersecting, not perpendicular", "Opposite rays"},
 					explanation: "Straight lines in the same plane that remain the same distance apart and never cross are parallel.",
 				},
 				{
 					stem:        "In the block capital letter H, the left post and right post stay the exact same distance apart and never cross. How are they related?",
 					correct:     "Parallel segments",
-					distractors: [3]string{"Perpendicular segments", "Slanted crossing lines", "Opposite rays"},
+					distractors: [3]string{"Perpendicular segments", "Intersecting, not perpendicular", "Opposite rays"},
 					explanation: "Two straight upright bars that stay the same distance apart lie on parallel lines.",
 				},
 				{
 					stem:        "In the block capital letter E, the top horizontal bar and bottom horizontal bar stay equal distance apart. How are they related?",
 					correct:     "Parallel segments",
-					distractors: [3]string{"Perpendicular segments", "Slanted crossing lines", "Opposite rays"},
+					distractors: [3]string{"Perpendicular segments", "Intersecting, not perpendicular", "Opposite rays"},
 					explanation: "The top and bottom bars of E stay equally spaced and never cross, so they are parallel.",
 				},
 				{
@@ -350,19 +350,19 @@ func grade4PointsLinesProblem(kp int) generator.Problem {
 				{
 					stem:        "On a rectangular window frame, the left side and right side stay the same distance apart from top to bottom. How are they related?",
 					correct:     "Parallel segments",
-					distractors: [3]string{"Perpendicular segments", "Slanted crossing lines", "Opposite rays"},
+					distractors: [3]string{"Perpendicular segments", "Intersecting, not perpendicular", "Opposite rays"},
 					explanation: "Opposite sides of a rectangle are always parallel.",
 				},
 				{
 					stem:        "Two painted lane stripes on a straight road stay 10 feet apart and never cross. What kind of lines model the stripes?",
 					correct:     "Parallel lines",
-					distractors: [3]string{"Perpendicular lines", "Slanted crossing lines", "Opposite rays"},
+					distractors: [3]string{"Perpendicular lines", "Intersecting, not perpendicular", "Opposite rays"},
 					explanation: "Straight lines keeping a constant distance apart without crossing are parallel.",
 				},
 				{
 					stem:        "In a trapezoid, the top base and bottom base never meet even when extended both ways. How are those two bases related?",
 					correct:     "Parallel segments",
-					distractors: [3]string{"Perpendicular segments", "Slanted crossing lines", "Opposite rays"},
+					distractors: [3]string{"Perpendicular segments", "Intersecting, not perpendicular", "Opposite rays"},
 					explanation: "The two bases of a trapezoid stay equal distance apart and never cross, so they are parallel.",
 				},
 			}
@@ -391,19 +391,19 @@ func grade4PointsLinesProblem(kp int) generator.Problem {
 				{
 					stem:        "In the block capital letter Z, the top bar and bottom bar never cross when extended. How are those two bars related?",
 					correct:     "Parallel segments",
-					distractors: [3]string{"Perpendicular segments", "Slanted crossing lines", "Opposite rays"},
+					distractors: [3]string{"Perpendicular segments", "Intersecting, not perpendicular", "Opposite rays"},
 					explanation: "The top and bottom horizontal bars of Z stay the same distance apart and are parallel.",
 				},
 				{
 					stem:        "In the block capital letter N, the left upright bar and right upright bar stay equal distance apart. How are they related?",
 					correct:     "Parallel segments",
-					distractors: [3]string{"Perpendicular segments", "Slanted crossing lines", "Opposite rays"},
+					distractors: [3]string{"Perpendicular segments", "Intersecting, not perpendicular", "Opposite rays"},
 					explanation: "The two upright bars of N stay equally spaced and never meet, so they are parallel.",
 				},
 				{
 					stem:        "Two straight sides of a square meet at one corner. How are those two sides related?",
 					correct:     "Perpendicular segments",
-					distractors: [3]string{"Parallel segments", "Slanted crossing lines", "Non-touching rays"},
+					distractors: [3]string{"Parallel segments", "Intersecting, not perpendicular", "Opposite rays"},
 					explanation: "Every corner of a square is a 90-degree right angle, so adjacent sides are perpendicular.",
 				},
 			}
@@ -443,7 +443,7 @@ func grade4AngleTypesProblem(kp int) generator.Problem {
 			}
 			if d == 89 {
 				return g4ChoiceItem{
-					stem:        "A weather vane turns 89 degrees — just 1 degree shy of a quarter turn. What type of angle is it?",
+					stem:        "A weather vane turns 89 degrees. What type of angle is it?",
 					correct:     "Acute angle",
 					distractors: [3]string{"Right angle", "Obtuse angle", "Straight angle"},
 					explanation: "Any turn strictly between 0 and 90 degrees is acute. Even 89 degrees is smaller than 90 degrees, so it is acute.",
@@ -524,7 +524,7 @@ func grade4AngleTypesProblem(kp int) generator.Problem {
 			}
 			if d == 91 {
 				return g4ChoiceItem{
-					stem:        "A sailboat turns 91 degrees — just 1 degree past a quarter turn. What type of angle is it?",
+					stem:        "A sailboat turns 91 degrees. What type of angle is it?",
 					correct:     "Obtuse angle",
 					distractors: [3]string{"Right angle", "Acute angle", "Straight angle"},
 					explanation: "An angle strictly between 90 and 180 degrees is obtuse. Because 91 degrees is wider than 90 and less than 180, it is obtuse.",
@@ -532,7 +532,7 @@ func grade4AngleTypesProblem(kp int) generator.Problem {
 			}
 			if d == 179 {
 				return g4ChoiceItem{
-					stem:        "A bridge arm opens to 179 degrees — just 1 degree shy of lying flat. What type of angle is it?",
+					stem:        "A bridge arm opens to 179 degrees. What type of angle is it?",
 					correct:     "Obtuse angle",
 					distractors: [3]string{"Straight angle", "Right angle", "Acute angle"},
 					explanation: "A straight angle must be an exact 180-degree half turn. Because 179 degrees is between 90 and 180 degrees, it is obtuse.",
@@ -1009,7 +1009,7 @@ func grade4TriangleTypesProblem() generator.Problem {
 			{72, 58, 50, "Acute triangle", "All three angles are acute (below 90 degrees), so it is an acute triangle."},
 			{115, 40, 25, "Obtuse triangle", "Because one angle (115 degrees) is greater than 90 degrees, it is an obtuse triangle."},
 			{95, 50, 35, "Obtuse triangle", "95 degrees is greater than 90 degrees, so the triangle has one obtuse angle and is an obtuse triangle."},
-			{120, 35, 25, "Obtuse triangle", "One angle (120 degrees) is wider than 90 degrees, making it an obtuse triangle."},
+			{124, 34, 22, "Obtuse triangle", "One angle (124 degrees) is wider than 90 degrees, making it an obtuse triangle."},
 			{105, 45, 30, "Obtuse triangle", "105 degrees is greater than 90 degrees, so it is an obtuse triangle."},
 			{130, 30, 20, "Obtuse triangle", "Because 130 degrees exceeds 90 degrees, it is an obtuse triangle."},
 			{92, 48, 40, "Obtuse triangle", "Even 92 degrees is strictly greater than 90 degrees, so it is an obtuse triangle."},
@@ -1055,7 +1055,7 @@ func grade4TriangleTypesProblem() generator.Problem {
 				explanation: fmt.Sprintf("All three sides have the exact same length (%d %s), so its most specific side name is an equilateral triangle.", s, u),
 			})
 		case 1: // Isosceles (2 equal sides, 1 different, valid triangle)
-			pairs := [][2]int{{5, 8}, {6, 9}, {7, 10}, {8, 5}, {9, 6}, {10, 7}, {7, 4}, {11, 8}, {12, 9}, {6, 10}}
+			pairs := [][2]int{{5, 7}, {6, 9}, {7, 10}, {8, 5}, {9, 6}, {10, 7}, {7, 4}, {11, 8}, {12, 9}, {6, 10}}
 			pr := pairs[rand.Intn(len(pairs))]
 			sides := [3]int{pr[0], pr[0], pr[1]}
 			rand.Shuffle(3, func(i, j int) { sides[i], sides[j] = sides[j], sides[i] })
@@ -1187,11 +1187,15 @@ func grade4QuadTypesProblem(kp int) generator.Problem {
 		switch rand.Intn(5) {
 		case 0: // Square (upright or rotated 45 degrees)
 			s := 4 + rand.Intn(12)
+			thirdDist := "Trapezoid"
+			if rand.Intn(2) == 0 {
+				thirdDist = "Parallelogram"
+			}
 			if rand.Intn(2) == 0 {
 				return g4ChoiceItem{
 					stem:        fmt.Sprintf("A four-sided figure has 4 equal sides (each %d cm) and 4 right (90-degree) angles. What is its most specific name?", s),
 					correct:     "Square",
-					distractors: [3]string{"Rectangle", "Rhombus", "Trapezoid"},
+					distractors: [3]string{"Rectangle", "Rhombus", thirdDist},
 					explanation: "Four equal sides plus four right angles defines a square.",
 				}
 			}
@@ -1210,20 +1214,28 @@ func grade4QuadTypesProblem(kp int) generator.Problem {
 					break
 				}
 			}
+			thirdDist := "Trapezoid"
+			if rand.Intn(2) == 0 {
+				thirdDist = "Parallelogram"
+			}
 			return g4ChoiceItem{
 				stem:        fmt.Sprintf("A four-sided figure has 4 right angles, with two opposite sides of %d m and the other two sides of %d m. What is its most specific name?", l, w),
 				correct:     "Rectangle",
-				distractors: [3]string{"Square", "Rhombus", "Trapezoid"},
+				distractors: [3]string{"Square", "Rhombus", thirdDist},
 				explanation: fmt.Sprintf("Four right angles make it a rectangle. Because %d m does not equal %d m, it is not a square.", l, w),
 			}
 		case 2: // Non-square rhombus
 			s := 4 + rand.Intn(11)
 			angs := [][2]int{{50, 130}, {55, 125}, {60, 120}, {65, 115}, {70, 110}, {75, 105}, {80, 100}}
 			ag := angs[rand.Intn(len(angs))]
+			thirdDist := "Trapezoid"
+			if rand.Intn(2) == 0 {
+				thirdDist = "Parallelogram"
+			}
 			return g4ChoiceItem{
 				stem:        fmt.Sprintf("A four-sided figure has 4 equal sides of %d cm, opposite sides parallel and angles of %d, %d, %d and %d degrees. What is its most specific name?", s, ag[0], ag[1], ag[0], ag[1]),
 				correct:     "Rhombus",
-				distractors: [3]string{"Square", "Rectangle", "Trapezoid"},
+				distractors: [3]string{"Square", "Rectangle", thirdDist},
 				explanation: fmt.Sprintf("Four equal sides define a rhombus. Because its angles are %d and %d degrees rather than 90 degrees, it is a rhombus and not a square.", ag[0], ag[1]),
 			}
 		case 3: // General parallelogram (neither rectangle nor rhombus)
@@ -1369,7 +1381,7 @@ func grade4QuadTypesProblem(kp int) generator.Problem {
 			explanation: "A parallelogram with 70-degree and 110-degree angles has two parallel pairs yet no right angles, so it is not a rectangle.",
 		},
 		{
-			stem:        "How does a trapezoid differ from a parallelogram (using the exact-one-pair definition)?",
+			stem:        "How does a trapezoid differ from a parallelogram under this course's trapezoid rule?",
 			correct:     "A trapezoid has 1 parallel pair; a parallelogram has 2",
 			distractors: [3]string{"A trapezoid has 2 parallel pairs; a parallelogram has 1", "A trapezoid has 4 right angles; a parallelogram has 0", "A trapezoid has 4 equal sides; a parallelogram has 2"},
 			explanation: "A trapezoid has exactly 1 pair of parallel sides, whereas every parallelogram has 2 pairs of parallel sides.",
@@ -1429,7 +1441,7 @@ func grade4QuadTypesProblem(kp int) generator.Problem {
 			explanation: "Four 90-degree angles and four equal 7 m sides make it a rectangle, a rhombus and a parallelogram, with square as the most specific name.",
 		},
 		{
-			stem:        "Can a quadrilateral be BOTH a trapezoid (exact-one-pair definition) AND a parallelogram?",
+			stem:        "Can a quadrilateral be BOTH a trapezoid (under this course's trapezoid rule) AND a parallelogram?",
 			correct:     "No, 1 parallel pair cannot also be 2 pairs",
 			distractors: [3]string{"Yes, every square is both at the same time", "Yes, whenever two sides have equal length", "No, because parallelograms have right angles"},
 			explanation: "A trapezoid has exactly 1 pair of parallel sides while a parallelogram has 2 pairs, so no shape can have both counts at once.",
@@ -1805,7 +1817,7 @@ func grade4SymmetryProblem(kp int) generator.Problem {
 				distractors: [3]string{
 					"A midline connecting two opposite side centers",
 					fmt.Sprintf("A slant from one %d-degree corner to a midpoint", ang[0]),
-					"None — no fold matches the whole outline",
+					"None: no fold matches the whole outline",
 				},
 				explanation: "Because all four sides of a rhombus are equal, folding along either diagonal places the equal sides and opposite corners directly on top of each other.",
 			})
@@ -1847,7 +1859,7 @@ func grade4SymmetryProblem(kp int) generator.Problem {
 			ang := angles[rand.Intn(len(angles))]
 			p := makeG4Choice(g4ChoiceItem{
 				stem:    fmt.Sprintf("A parallelogram has side lengths %d cm, %d cm, %d cm and %d cm with angles %d and %d degrees (neither a rectangle nor a rhombus). Which fold line makes the entire outline coincide?", l, w, l, w, ang[0], ang[1]),
-				correct: "None — every fold leaves parts of the outline overhanging",
+				correct: "None: no fold matches the whole outline",
 				distractors: [3]string{
 					fmt.Sprintf("A line joining midpoints of the two %d cm opposite sides", l),
 					fmt.Sprintf("Folding along the diagonal between the two %d-degree corners", ang[0]),
@@ -1914,6 +1926,24 @@ func grade4SymmetryProblem(kp int) generator.Problem {
 					distractors: [3]string{"Across both parallel walls halfway from the curve to tips", "From one open wall tip diagonally across the bottom curve", "No single fold line maps the outline of U onto itself"},
 					explanation: "Folding through the midpoint of the curved bend halfway between the two equal walls lands one half of U onto the other.",
 				},
+				{
+					stem:        "Which fold line is a line of symmetry for the block capital letter N?",
+					correct:     "No single fold line maps the outline of N onto itself",
+					distractors: [3]string{"Down the center halfway between the two upright posts", "Across both posts halfway from top to bottom", "Along the diagonal bar connecting the two corners"},
+					explanation: "Folding N across any straight line sends the diagonal bar to the wrong side, so N has no line of symmetry.",
+				},
+				{
+					stem:        "Which fold line is a line of symmetry for the block capital letter F?",
+					correct:     "No single fold line maps the outline of F onto itself",
+					distractors: [3]string{"Straight along the middle bar across the upright stem", "Down the upright stem from the top bar to the base", "Diagonally from the top bar tip to the bottom of the stem"},
+					explanation: "Both bars stick out on only one side near the top of the stem, so no fold matches the whole outline of F.",
+				},
+				{
+					stem:        "Which fold line is a line of symmetry for the block capital letter Z?",
+					correct:     "No single fold line maps the outline of Z onto itself",
+					distractors: [3]string{"Across the middle halfway between the top and bottom bars", "Down the center cutting through both horizontal bars", "Along the diagonal bar connecting the two corners"},
+					explanation: "Folding Z along any straight line sends the top and bottom bars to opposite sides, so Z has no line of symmetry.",
+				},
 			}
 			p := makeG4Choice(letterFolds[rand.Intn(len(letterFolds))])
 			p.KPOrdinal = kp
@@ -1950,7 +1980,6 @@ func grade4SymmetryProblem(kp int) generator.Problem {
 		{"How many lines of symmetry does the block capital letter I with two equal end bars centered on its stem have?", 2, "With equal centered end bars, I has 2 lines of symmetry: one along the center of its stem and one cutting across the middle of the stem."},
 		{"How many lines of symmetry does the block capital letter X have? It is taller than it is wide, and its two equal bars do not cross at right angles.", 2, "This tall X is taller than it is wide, so its bars do not cross at right angles. Only 2 lines of symmetry work: one straight up and down, and one straight across."},
 		{"How many lines of symmetry does the block capital letter O have? It is an oval taller than it is wide.", 2, "An oval block letter O has 2 lines of symmetry: one along its longer center line and one across its shorter center line."},
-		{"How many lines of symmetry does the block capital letter A with two equal slanted legs and a centered crossbar have?", 1, "A block letter A with two equal slanted legs has 1 line of symmetry from the top point through the midpoint of its crossbar."},
 		{"How many lines of symmetry does the block capital letter B with two equal rounded loops have?", 1, "A block letter B with two equal loops has 1 line of symmetry running from the midpoint of its spine between the two loops."},
 		{"How many lines of symmetry does the block capital letter C have?", 1, "A block letter C has 1 line of symmetry cutting through the midpoint of its curved back and open gap."},
 		{"How many lines of symmetry does the block capital letter D have?", 1, "A block letter D has 1 line of symmetry from the midpoint of its straight spine to the midpoint of its curve."},
@@ -1968,13 +1997,12 @@ func grade4SymmetryProblem(kp int) generator.Problem {
 		{"How many lines of symmetry does the block capital letter N have?", 0, "Folding the letter N along any line sends its diagonal bar to the wrong side, so it has 0 lines of symmetry."},
 		{"How many lines of symmetry does the block capital letter Z have?", 0, "Folding the letter Z across any line sends its top and bottom bars to the wrong sides, so it has 0 lines of symmetry."},
 		{"How many lines of symmetry does the block capital letter F have?", 0, "Because the two arms of F stick out on only one side and sit near one end, no fold matches the entire outline (0 lines)."},
-		{"How many lines of symmetry does the block capital letter L have?", 0, "Because the foot of L sticks out from only one end of its stem, no fold matches the entire outline (0 lines)."},
+		{"How many lines of symmetry does the block capital letter L (taller than it is wide) have?", 0, "Because the shorter foot of L sticks out from only one end of its taller stem, no fold matches the entire outline (0 lines)."},
 		{"How many lines of symmetry does the block capital letter P have?", 0, "Because the loop of P sits only at one end and one side of its stem, no fold matches the entire outline (0 lines)."},
 		{"How many lines of symmetry does the block capital letter R have?", 0, "Because the top loop and slanted leg are not mirror images across any line, R has 0 lines of symmetry."},
 		{"How many lines of symmetry does the block capital letter J have?", 0, "Because the hook of J curves toward only one side, no fold matches the entire outline (0 lines)."},
 		{"How many lines of symmetry does the block capital letter G have?", 0, "Because the inner bar sits on only one side of the opening, no fold matches the entire outline of G (0 lines)."},
 		{"How many lines of symmetry does the block capital letter Q have? It is an oval with a short tail on its lower-right side.", 0, "The tail sits on only one corner of the oval, so no fold matches both sides (0 lines)."},
-		{"How many lines of symmetry does the block capital letter S (drawn with two curves turning in opposite directions) have?", 0, "Folding S across any straight line flips its two opposite curves the wrong way, so it has 0 lines of symmetry."},
 	}
 	var oneLineShapes, twoLineShapes, multiLineShapes []symCountSpec
 	for _, s := range positiveShapes {

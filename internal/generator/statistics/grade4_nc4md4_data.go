@@ -291,11 +291,11 @@ func grade4WholeNumberDataProblem(kp int) generator.Problem {
 			hi      int
 		}
 		themes := []wholeSurveyTheme{
-			{"books read", "books", 0, 6},
-			{"pets at home", "pets", 0, 5},
-			{"laps run", "laps", 1, 7},
-			{"pencils in desks", "pencils", 2, 8},
-			{"goals scored", "goals", 0, 6},
+			{"weekly reading", "books", 0, 6},
+			{"home animals", "pets", 0, 5},
+			{"track practice", "laps", 1, 7},
+			{"desk supplies", "pencils", 2, 8},
+			{"soccer tallies", "goals", 0, 6},
 		}
 		th := themes[rand.Intn(len(themes))]
 		// Pick 3 or 4 distinct whole-number values in [lo, hi] and 5..7 total observations.

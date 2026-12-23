@@ -13,7 +13,7 @@ type GeoFigure =
   | { kind: 'isosceles_triangle'; leg?: number; base?: number }
   | { kind: 'scalene_triangle' }
   | { kind: 'exact_triangle'; angles?: [number, number, number]; sides?: [number, number, number]; rotatedLeft?: boolean }
-  | { kind: 'angle_turn'; deg: number }
+  | { kind: 'angle_turn'; deg: number; tiltDeg?: number }
   | { kind: 'plus_sign' }
   | { kind: 'five_star' }
   | { kind: 'six_star' }
@@ -128,7 +128,11 @@ function parseQuadFigure(question: string): GeoFigure | null {
     low.startsWith('which property') ||
     low.startsWith('which quadrilateral always') ||
     low.startsWith('is every ') ||
-    low.startsWith('why does ')
+    low.startsWith('why does ') ||
+    low.includes('one 90-degree') ||
+    low.includes('at least one 90-degree') ||
+    low.includes('other three corners') ||
+    low.includes('what must it be')
   ) {
     return null
   }
@@ -138,7 +142,9 @@ function parseQuadFigure(question: string): GeoFigure | null {
   if (low.includes('exactly one pair of parallel') || (low.includes('parallel top and bottom bases') && low.includes('not parallel'))) {
     return { kind: 'trapezoid', showParallel: true }
   }
-  if ((low.includes('four equal') || low.includes('4 equal')) && (low.includes('four right') || low.includes('4 right') || low.includes('90-degree'))) {
+  const adjEq = stem.match(/adjacent sides of (\d+)\s*(?:cm|m)\s+and\s+(\d+)\s*(?:cm|m)/i)
+  const hasEqualAdjacent = Boolean(adjEq && adjEq[1] === adjEq[2])
+  if (((low.includes('four equal') || low.includes('4 equal')) || hasEqualAdjacent) && (low.includes('four right') || low.includes('4 right') || low.includes('90-degree'))) {
     return { kind: 'square', showMarks: true }
   }
   if ((low.includes('four equal') || low.includes('4 equal')) && (low.includes('no right') || low.includes('slanted') || parseAcuteAngle(stem) !== undefined)) {
@@ -462,13 +468,14 @@ function parseAngleFigure(question: string): GeoFigure | null {
   const stem = question.split(/\n/)[0] || question
   const low = stem.toLowerCase()
   if (!low.includes('what type of angle')) return null
+  const tiltDeg = low.includes('tilted') ? 30 : undefined
   const degM = stem.match(/\b(\d{1,3})(?:-degree|\s*degrees?)\b/i)
   if (degM) {
     const d = Number(degM[1])
-    if (d > 0 && d <= 180) return { kind: 'angle_turn', deg: d }
+    if (d > 0 && d <= 180) return { kind: 'angle_turn', deg: d, tiltDeg }
   }
-  if (low.includes('quarter turn') || low.includes('one quarter of a full turn')) return { kind: 'angle_turn', deg: 90 }
-  if (low.includes('half turn')) return { kind: 'angle_turn', deg: 180 }
+  if (low.includes('quarter turn') || low.includes('one quarter of a full turn')) return { kind: 'angle_turn', deg: 90, tiltDeg }
+  if (low.includes('half turn')) return { kind: 'angle_turn', deg: 180, tiltDeg }
   return null
 }
 
@@ -729,25 +736,31 @@ export default function GeoShapeVisual({
       ariaLabel = 'Triangle with three straight sides'
       break
     case 'angle_turn': {
-      const vx = figure.deg >= 120 ? 140 : 96
-      const vy = 132
-      const rLen = 92
-      const rad = (figure.deg * Math.PI) / 180
-      const x2 = vx + rLen * Math.cos(rad)
-      const y2 = vy - rLen * Math.sin(rad)
+      const baseDeg = figure.tiltDeg ?? 0
+      const vx = figure.deg >= 120 || baseDeg > 0 ? 140 : 96
+      const vy = baseDeg > 0 ? 122 : 132
+      const rLen = baseDeg > 0 ? 80 : 92
+      const rad1 = (baseDeg * Math.PI) / 180
+      const rad2 = ((baseDeg + figure.deg) * Math.PI) / 180
+      const x1 = vx + rLen * Math.cos(rad1)
+      const y1 = vy - rLen * Math.sin(rad1)
+      const x2 = vx + rLen * Math.cos(rad2)
+      const y2 = vy - rLen * Math.sin(rad2)
       const arcR = 30
-      const ax2 = vx + arcR * Math.cos(rad)
-      const ay2 = vy - arcR * Math.sin(rad)
+      const ax1 = vx + arcR * Math.cos(rad1)
+      const ay1 = vy - arcR * Math.sin(rad1)
+      const ax2 = vx + arcR * Math.cos(rad2)
+      const ay2 = vy - arcR * Math.sin(rad2)
       const largeArc = figure.deg > 180 ? 1 : 0
       shapeEl = (
         <g>
           <path
-            d={`M ${(vx + arcR).toFixed(1)} ${vy} A ${arcR} ${arcR} 0 ${largeArc} 0 ${ax2.toFixed(1)} ${ay2.toFixed(1)}`}
+            d={`M ${ax1.toFixed(1)} ${ay1.toFixed(1)} A ${arcR} ${arcR} 0 ${largeArc} 0 ${ax2.toFixed(1)} ${ay2.toFixed(1)}`}
             fill="none"
             stroke={mark}
             strokeWidth={2.5}
           />
-          <line x1={vx} y1={vy} x2={vx + rLen} y2={vy} stroke={stroke} strokeWidth={3.5} strokeLinecap="round" />
+          <line x1={vx} y1={vy} x2={x1.toFixed(1)} y2={y1.toFixed(1)} stroke={stroke} strokeWidth={3.5} strokeLinecap="round" />
           <line x1={vx} y1={vy} x2={x2.toFixed(1)} y2={y2.toFixed(1)} stroke={stroke} strokeWidth={3.5} strokeLinecap="round" />
           <circle cx={vx} cy={vy} r={4.5} fill={mark} />
         </g>

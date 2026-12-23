@@ -140,16 +140,25 @@ func sampleGrade4LinePlot(allowZeroToTwoFourth, requireOverOneSpan bool) lpSampl
 	chosen := append([]int(nil), candidates[:numTicks]...)
 	sort.Ints(chosen)
 
-	// When requireOverOneSpan on 0..2 by 1/4, ensure min < 1 and max > 1 with fractional borrow
+	// When requireOverOneSpan on 0..2 by 1/4, ensure min < 1 and max > 1,
+	// mixing genuine borrow across 1 whole (1 1/4 - 2/4 or 1 2/4 - 3/4) with direct subtraction.
 	if requireOverOneSpan && den == 4 {
-		chosen = []int{1 + rand.Intn(2), 3, 5, 6 + rand.Intn(2)}
-		if chosen[0] == chosen[1] {
-			chosen[0] = 1
+		if rand.Intn(2) == 0 {
+			if rand.Intn(2) == 0 {
+				chosen = []int{2, 3, 4, 5}
+			} else {
+				chosen = []int{3, 4, 5, 6}
+			}
+		} else {
+			chosen = []int{1 + rand.Intn(2), 3, 5, 6 + rand.Intn(2)}
+			if chosen[0] == chosen[1] {
+				chosen[0] = 1
+			}
+			if chosen[2] == chosen[3] {
+				chosen[3] = 7
+			}
+			sort.Ints(chosen)
 		}
-		if chosen[2] == chosen[3] {
-			chosen[3] = 7
-		}
-		sort.Ints(chosen)
 	}
 
 	counts := make(map[int]int, len(chosen))

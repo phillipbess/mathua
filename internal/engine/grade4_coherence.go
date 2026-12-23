@@ -71,6 +71,8 @@ var (
 	g4PlaceNamedValRe      = regexp.MustCompile(`In the number ([\d,]+), what is the value of the digit in the ([a-z-]+) place\?`)
 	g4StandaloneIntRe      = regexp.MustCompile(`\b(\d+)\b`)
 	g4LShapeRe             = regexp.MustCompile(`(?i)top width(?:\s+of|:)\s*(\d+)\s*feet[\.,\s]+(?:a\s+)?left height(?:\s+of|:)\s*(\d+)\s*feet[\.,\s]+(?:a\s+)?bottom width(?:\s+of|:)\s*(\d+)\s*feet[\.,\s]+(?:and\s+a\s+)?right height(?:\s+of|:)\s*(\d+)\s*feet`)
+	g4ClockHourRe          = regexp.MustCompile(`\b(\d{1,2}):\d{2}\b`)
+	g4DollarCentsRe        = regexp.MustCompile(`\\?\$(\d+)\.(\d{2})`)
 )
 
 func g4IsASCIIByteDigit(b byte) bool { return b >= '0' && b <= '9' }
@@ -373,6 +375,11 @@ func (e *Engine) grade4GradeAnswer(conceptID, question, expectedAnswer, userAnsw
 		"prealg.measure.convert", "frac.basics.parts", "geo.basic.angle_measure",
 		"geo.quad.perimeter", "geo.quad.area", "geo.transform.symmetry":
 		cleaned := g4CleanMath(ans)
+		if conceptID == "geo.quad.area" {
+			if strippedArea, ok := g4StripGeoUnit(conceptID, question, cleaned); ok {
+				cleaned = strippedArea
+			}
+		}
 		if strings.HasPrefix(cleaned, "+") && len(cleaned) > 1 && g4IsASCIIByteDigit(cleaned[1]) {
 			cleaned = cleaned[1:]
 		}
@@ -659,9 +666,10 @@ func (e *Engine) grade4GradeAnswer(conceptID, question, expectedAnswer, userAnsw
 		if !expOK {
 			return grader.Result{}, false
 		}
-		// Whole-number count questions ("How many ...") accept whole integers only.
+		// Whole-number count questions ("How many ...") accept whole integers with optional matching count noun.
 		if strings.Contains(lowQ, "how many ") && expRat.IsInt() {
-			if uInt, err := strconv.ParseInt(cleaned, 10, 64); err == nil && big.NewRat(uInt, 1).Cmp(expRat) == 0 {
+			countCleaned, _ := g4StripLinePlotCountNoun(lowQ, cleaned)
+			if uInt, err := strconv.ParseInt(countCleaned, 10, 64); err == nil && big.NewRat(uInt, 1).Cmp(expRat) == 0 {
 				return grader.Result{Correct: true, Score: 1}, true
 			}
 			fb := "Count the matching X-marks and enter one whole number."
@@ -674,9 +682,9 @@ func (e *Engine) grade4GradeAnswer(conceptID, question, expectedAnswer, userAnsw
 		// before decimal/rational parsing so "1 1/2 inches" and "3 ft." earn full credit.
 		var unitSuffixes []string
 		if strings.Contains(lowQ, "inches") || strings.Contains(lowQ, "inch") {
-			unitSuffixes = []string{"inches", "inch", "in.", "in"}
+			unitSuffixes = []string{"inches.", "inches", "inch.", "inch", "in.", "in"}
 		} else if strings.Contains(lowQ, "feet") || strings.Contains(lowQ, "foot") {
-			unitSuffixes = []string{"feet", "foot", "ft.", "ft"}
+			unitSuffixes = []string{"feet.", "feet", "foot.", "foot", "ft.", "ft"}
 		}
 		if len(unitSuffixes) > 0 {
 			lowCleaned := strings.ToLower(cleaned)
@@ -1028,7 +1036,7 @@ func (e *Engine) grade4GradeAnswer(conceptID, question, expectedAnswer, userAnsw
 			{"feet", "ft", []string{"feet", "foot", "ft.", "ft"}},
 			{"pounds", "lb", []string{"pounds", "pound", "lbs.", "lbs", "lb.", "lb"}},
 			{"ounces", "oz", []string{"ounces", "ounce", "oz.", "oz"}},
-			{"hours", "hr", []string{"hours", "hour", "hrs.", "hrs", "hr.", "hr"}},
+			{"hours", "hr", []string{"hours", "hour", "hrs.", "hrs", "hr.", "hr", "h.", "h"}},
 			{"minutes", "min", []string{"minutes", "minute", "mins.", "mins", "min.", "min"}},
 			{"seconds", "sec", []string{"seconds", "second", "secs.", "secs", "sec.", "sec", "s.", "s"}},
 		}
@@ -1069,7 +1077,7 @@ func (e *Engine) grade4GradeAnswer(conceptID, question, expectedAnswer, userAnsw
 	case "geo.basic.angle_measure":
 		cleaned := strings.TrimSpace(g4CleanMath(ans))
 		lowC := strings.ToLower(cleaned)
-		for _, suf := range []string{"degrees", "degree", "deg", "°"} {
+		for _, suf := range []string{"degrees.", "degrees", "degree.", "degree", "degs.", "degs", "deg.", "deg", "°"} {
 			if strings.HasSuffix(lowC, suf) {
 				cleaned = strings.TrimSpace(cleaned[:len(cleaned)-len(suf)])
 				lowC = strings.ToLower(cleaned)
@@ -1077,6 +1085,13 @@ func (e *Engine) grade4GradeAnswer(conceptID, question, expectedAnswer, userAnsw
 		}
 		if cleaned != ans && cleaned != "" {
 			return e.gr.Grade(grader.GradingNumeric, exp, cleaned), true
+		}
+		return grader.Result{}, false
+
+	case "geo.quad.perimeter", "geo.quad.area", "geo.transform.symmetry":
+		cleaned := strings.TrimSpace(g4CleanMath(ans))
+		if stripped, ok := g4StripGeoUnit(conceptID, question, cleaned); ok {
+			return e.gr.Grade(grader.GradingNumeric, exp, g4StripGroupedCommas(stripped)), true
 		}
 		return grader.Result{}, false
 
@@ -1172,8 +1187,12 @@ func (e *Engine) grade4GradeAnswer(conceptID, question, expectedAnswer, userAnsw
 	case "arith.time.elapsed":
 		cleaned := g4CleanMath(ans)
 		low := strings.ToLower(cleaned)
-		for _, suf := range []string{"minutes", "minute", "mins", "min"} {
+		for _, suf := range []string{"minutes.", "minutes", "minute.", "minute", "mins.", "mins", "min.", "min"} {
 			if strings.HasSuffix(low, suf) {
+				preIdx := len(low) - len(suf) - 1
+				if preIdx >= 0 && low[preIdx] >= 'a' && low[preIdx] <= 'z' {
+					continue
+				}
 				cleaned = strings.TrimSpace(cleaned[:len(cleaned)-len(suf)])
 				break
 			}
@@ -1186,16 +1205,31 @@ func (e *Engine) grade4GradeAnswer(conceptID, question, expectedAnswer, userAnsw
 	case "arith.money.change":
 		// Check for a currency dollar prefix ("$135", "$1.35", "\$1.35") on the
 		// raw input BEFORE g4CleanMath strips outer "$" delimiters so "$135"
-		// (135 dollars) is never accepted as 135 cents.
+		// (135 dollars) is never accepted as 135 cents. Strip trailing "cents."
+		// before checking for a decimal point so "155 cents." is accepted.
 		rawTrim := strings.TrimSpace(ans)
 		hasDollarPrefix := strings.HasPrefix(rawTrim, `\$`) || (strings.HasPrefix(rawTrim, "$") && !strings.HasSuffix(rawTrim, "$"))
-		if hasDollarPrefix || strings.Contains(rawTrim, ".") {
+		rawNoCents := rawTrim
+		if !hasDollarPrefix {
+			lowRaw := strings.ToLower(rawTrim)
+			for _, suf := range []string{"cents.", "cent.", "cents", "cent", "¢"} {
+				if strings.HasSuffix(lowRaw, suf) {
+					preIdx := len(lowRaw) - len(suf) - 1
+					if preIdx >= 0 && lowRaw[preIdx] >= 'a' && lowRaw[preIdx] <= 'z' {
+						continue
+					}
+					rawNoCents = strings.TrimSpace(rawTrim[:len(rawTrim)-len(suf)])
+					break
+				}
+			}
+		}
+		if hasDollarPrefix || strings.Contains(rawNoCents, ".") {
 			dolStr := strings.TrimSpace(strings.TrimPrefix(strings.TrimPrefix(rawTrim, `\$`), "$"))
 			lowDol := strings.ToLower(dolStr)
 			hasCentsSuffix := false
-			for _, suf := range []string{"dollars", "dollar", "cents", "cent", "¢"} {
+			for _, suf := range []string{"dollars.", "dollars", "dollar.", "dollar", "cents.", "cents", "cent.", "cent", "¢"} {
 				if strings.HasSuffix(lowDol, suf) {
-					if suf == "cents" || suf == "cent" || suf == "¢" {
+					if strings.HasPrefix(suf, "cent") || suf == "¢" {
 						hasCentsSuffix = true
 					}
 					dolStr = strings.TrimSpace(dolStr[:len(dolStr)-len(suf)])
@@ -1211,14 +1245,7 @@ func (e *Engine) grade4GradeAnswer(conceptID, question, expectedAnswer, userAnsw
 			}
 			return grader.Result{Correct: false, Score: 0, Feedback: "Write the change as a whole number of cents without a dollar sign (100 cents = $1.00)."}, true
 		}
-		cleaned := g4CleanMath(ans)
-		low := strings.ToLower(cleaned)
-		for _, suf := range []string{"cents", "cent", "¢"} {
-			if strings.HasSuffix(low, suf) {
-				cleaned = strings.TrimSpace(cleaned[:len(cleaned)-len(suf)])
-				break
-			}
-		}
+		cleaned := g4CleanMath(rawNoCents)
 		if cleaned != "" && cleaned != ans {
 			return e.gr.Grade(grader.GradingNumeric, exp, cleaned), true
 		}
@@ -1306,12 +1333,143 @@ func (e *Engine) answerExplanation(id string, explanation string, result grader.
 			if result.Feedback != "Check the whole number and fraction parts." &&
 				result.Feedback != "Check the plotted values and fraction arithmetic." &&
 				result.Feedback != "Count the matching X-marks and enter one whole number." &&
+				result.Feedback != "Check the bar graph scale and enter one whole number." &&
 				result.Feedback != "Check that each measurement in the list has one matching X-mark above its tick." {
 				return result.Feedback + "\n\n" + explanation
 			}
 		}
 	}
 	return explanation
+}
+
+// g4HasWord reports whether word appears as a standalone ASCII-letter token in low.
+func g4HasWord(low, word string) bool {
+	if word == "" {
+		return false
+	}
+	for start := 0; start < len(low); {
+		idx := strings.Index(low[start:], word)
+		if idx < 0 {
+			return false
+		}
+		pos := start + idx
+		end := pos + len(word)
+		beforeOK := pos == 0 || !(low[pos-1] >= 'a' && low[pos-1] <= 'z')
+		afterOK := end == len(low) || !(low[end] >= 'a' && low[end] <= 'z')
+		if beforeOK && afterOK {
+			return true
+		}
+		start = pos + 1
+	}
+	return false
+}
+
+// g4StripGeoUnit strips a single optional matching unit suffix for Grade 4
+// perimeter, area (including square units like m^2 and sq ft) and symmetry.
+func g4StripGeoUnit(conceptID, question, cleaned string) (string, bool) {
+	lowQ := strings.ToLower(question)
+	lowC := strings.ToLower(strings.TrimSpace(cleaned))
+	orig := strings.TrimSpace(cleaned)
+	var suffixes []string
+	switch conceptID {
+	case "geo.quad.perimeter":
+		switch {
+		case g4HasWord(lowQ, "centimeters") || g4HasWord(lowQ, "centimeter") || g4HasWord(lowQ, "cm"):
+			suffixes = []string{"centimeters.", "centimeters", "centimeter.", "centimeter", "cm.", "cm"}
+		case g4HasWord(lowQ, "meters") || g4HasWord(lowQ, "meter") || g4HasWord(lowQ, "m"):
+			suffixes = []string{"meters.", "meters", "meter.", "meter", "m.", "m"}
+		case g4HasWord(lowQ, "feet") || g4HasWord(lowQ, "foot") || g4HasWord(lowQ, "ft"):
+			suffixes = []string{"feet.", "feet", "foot.", "foot", "ft.", "ft"}
+		case g4HasWord(lowQ, "inches") || g4HasWord(lowQ, "inch") || strings.Contains(lowQ, "in."):
+			suffixes = []string{"inches.", "inches", "inch.", "inch", "in.", "in"}
+		}
+	case "geo.quad.area":
+		switch {
+		case strings.Contains(lowQ, "in square meters") || strings.Contains(lowQ, "in sq m"):
+			suffixes = []string{"square meters.", "square meters", "square meter.", "square meter", "sq. m.", "sq. m", "sq m.", "sq m", "m²", "m^2"}
+		case strings.Contains(lowQ, "in square feet") || strings.Contains(lowQ, "in sq ft"):
+			suffixes = []string{"square feet.", "square feet", "square foot.", "square foot", "sq. ft.", "sq. ft", "sq ft.", "sq ft", "ft²", "ft^2"}
+		case strings.Contains(lowQ, "in meters") || strings.Contains(lowQ, "more meters"):
+			suffixes = []string{"meters.", "meters", "meter.", "meter", "m.", "m"}
+		case strings.Contains(lowQ, "in feet") || strings.Contains(lowQ, "more feet"):
+			suffixes = []string{"feet.", "feet", "foot.", "foot", "ft.", "ft"}
+		case strings.Contains(lowQ, "square meters") || strings.Contains(lowQ, "sq m"):
+			suffixes = []string{"square meters.", "square meters", "square meter.", "square meter", "sq. m.", "sq. m", "sq m.", "sq m", "m²", "m^2"}
+		case strings.Contains(lowQ, "square feet") || strings.Contains(lowQ, "sq ft"):
+			suffixes = []string{"square feet.", "square feet", "square foot.", "square foot", "sq. ft.", "sq. ft", "sq ft.", "sq ft", "ft²", "ft^2"}
+		case g4HasWord(lowQ, "meters") || g4HasWord(lowQ, "meter") || g4HasWord(lowQ, "m"):
+			suffixes = []string{"meters.", "meters", "meter.", "meter", "m.", "m"}
+		case g4HasWord(lowQ, "feet") || g4HasWord(lowQ, "foot") || g4HasWord(lowQ, "ft"):
+			suffixes = []string{"feet.", "feet", "foot.", "foot", "ft.", "ft"}
+		}
+	case "geo.transform.symmetry":
+		suffixes = []string{"lines of symmetry.", "lines of symmetry", "line of symmetry.", "line of symmetry", "lines.", "lines", "line.", "line"}
+	}
+	for _, suf := range suffixes {
+		if strings.HasSuffix(lowC, suf) {
+			preIdx := len(lowC) - len(suf) - 1
+			if preIdx >= 0 && lowC[preIdx] >= 'a' && lowC[preIdx] <= 'z' {
+				continue
+			}
+			cand := strings.TrimSpace(orig[:len(orig)-len(suf)])
+			if cand != "" {
+				return cand, true
+			}
+		}
+	}
+	return orig, false
+}
+
+// g4StripLinePlotCountNoun strips a single optional matching count noun suffix
+// on whole-number "How many ..." line plot and scaled bar graph questions.
+func g4StripLinePlotCountNoun(lowQ, cleaned string) (string, bool) {
+	orig := strings.TrimSpace(cleaned)
+	lowC := strings.ToLower(orig)
+	type countNoun struct {
+		keywords []string
+		suffixes []string
+	}
+	nouns := []countNoun{
+		{[]string{"shells", "shell"}, []string{"shells.", "shells", "shell.", "shell"}},
+		{[]string{"strips", "strip"}, []string{"strips.", "strips", "strip.", "strip"}},
+		{[]string{"pieces", "piece"}, []string{"pieces.", "pieces", "piece.", "piece"}},
+		{[]string{"twigs", "twig"}, []string{"twigs.", "twigs", "twig.", "twig"}},
+		{[]string{"books", "book"}, []string{"books.", "books", "book.", "book"}},
+		{[]string{"cans", "can"}, []string{"cans.", "cans", "can.", "can"}},
+		{[]string{"laps", "lap"}, []string{"laps.", "laps", "lap.", "lap"}},
+		{[]string{"stickers", "sticker"}, []string{"stickers.", "stickers", "sticker.", "sticker"}},
+		{[]string{"ribbons", "ribbon"}, []string{"ribbons.", "ribbons", "ribbon.", "ribbon"}},
+		{[]string{"pencils", "pencil"}, []string{"pencils.", "pencils", "pencil.", "pencil"}},
+		{[]string{"students", "student"}, []string{"students.", "students", "student.", "student"}},
+		{[]string{"pets", "pet"}, []string{"pets.", "pets", "pet.", "pet"}},
+		{[]string{"goals", "goal"}, []string{"goals.", "goals", "goal.", "goal"}},
+		{[]string{"x-marks", "x-mark", "marks", "mark"}, []string{"x-marks.", "x-marks", "x-mark.", "x-mark", "marks.", "marks", "mark.", "mark"}},
+	}
+	for _, n := range nouns {
+		hasKW := false
+		for _, kw := range n.keywords {
+			if g4HasWord(lowQ, kw) {
+				hasKW = true
+				break
+			}
+		}
+		if !hasKW {
+			continue
+		}
+		for _, suf := range n.suffixes {
+			if strings.HasSuffix(lowC, suf) {
+				preIdx := len(lowC) - len(suf) - 1
+				if preIdx >= 0 && lowC[preIdx] >= 'a' && lowC[preIdx] <= 'z' {
+					continue
+				}
+				cand := strings.TrimSpace(orig[:len(orig)-len(suf)])
+				if cand != "" {
+					return cand, true
+				}
+			}
+		}
+	}
+	return orig, false
 }
 
 // g4StripDollarUnit strips optional leading "$"/"\$" and trailing "dollar(s)"
@@ -2640,8 +2798,9 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 		return ""
 
 	case "geo.basic.angle_measure":
+		trimmedAns = strings.TrimSpace(g4CleanMath(trimmedAns))
 		lowC := strings.ToLower(trimmedAns)
-		for _, suf := range []string{"degrees", "degree", "deg", "°"} {
+		for _, suf := range []string{"degrees.", "degrees", "degree.", "degree", "degs.", "degs", "deg.", "deg", "°"} {
 			if strings.HasSuffix(lowC, suf) {
 				trimmedAns = strings.TrimSpace(trimmedAns[:len(trimmedAns)-len(suf)])
 				lowC = strings.ToLower(trimmedAns)
@@ -2657,14 +2816,23 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 					lo, hi = hi, lo
 				}
 				delta := hi - lo
-				if sub == hi {
+				if sub == hi && sub != delta {
 					return fmt.Sprintf("%d degrees is where the farther ray sits when 0 degrees is flat. Align 0 degrees with one ray or find the turn between both rays.", hi)
 				}
-				if sub == lo+hi {
+				if sub == lo && sub != delta {
+					return fmt.Sprintf("%d degrees is where the closer ray sits on the scale. Align 0 degrees with one ray or find the turn between both rays.", lo)
+				}
+				if sub == lo+hi && sub != delta {
 					return fmt.Sprintf("%d degrees is the sum of both scale marks. Find the turn between the two rays on the same scale.", sub)
 				}
 				if sub == 180-delta && sub != delta {
 					return fmt.Sprintf("%d degrees is the turn on the opposite side of the 180-degree protractor. Check whether this angle is acute (less than 90 degrees) or obtuse (greater than 90 degrees).", sub)
+				}
+				if (sub == 180-hi || sub == 180-lo) && sub != delta {
+					return "Check that both rays are read on the same protractor scale (either both inner or both outer), then find the turn between them."
+				}
+				if sub != delta {
+					return "Align 0 degrees with one ray or subtract the smaller scale mark from the larger mark on the same scale."
 				}
 			}
 		}
@@ -2682,6 +2850,7 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 				if diff <= 15 {
 					return fmt.Sprintf("Your sketched ray is at %d degrees — adjust by %d degrees to land directly on the %d-degree mark.", sub, diff, target)
 				}
+				return fmt.Sprintf("Your sketched ray sits at %d degrees. Count along the scale starting at 0 degrees on the fixed ray to reach %d degrees.", sub, target)
 			}
 		}
 		if m := g4ProtractorRe.FindStringSubmatch(question); m != nil {
@@ -2696,8 +2865,14 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 				if sub == hi {
 					return fmt.Sprintf("%d degrees is where the farther ray crosses the scale. Does the other ray start at 0 degrees? Find the turn between %d and %d degrees.", hi, lo, hi)
 				}
+				if sub == lo {
+					return fmt.Sprintf("%d degrees is where the closer ray crosses the scale. Find the turn between %d and %d degrees on the same scale.", lo, lo, hi)
+				}
 				if sub == lo+hi {
 					return fmt.Sprintf("%d degrees is the sum of both scale marks. Find the turn between %d and %d degrees on the same scale.", sub, lo, hi)
+				}
+				if sub != hi-lo {
+					return fmt.Sprintf("Subtract the smaller scale mark (%d) from the larger scale mark (%d) on the same scale.", lo, hi)
 				}
 			}
 		}
@@ -2714,6 +2889,9 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 				if sub == diff && sub != a+b {
 					return "Side-by-side non-overlapping angles combine by adding, not subtracting."
 				}
+				if sub != a+b {
+					return fmt.Sprintf("Side-by-side non-overlapping angles combine by adding. Recheck %d + %d.", a, b)
+				}
 			}
 			if (strings.Contains(lowQ, "90-degree right angle") || strings.Contains(lowQ, "180-degree straight angle") || strings.Contains(lowQ, "combined angle measures") || strings.Contains(lowQ, "larger angle measuring")) && len(nums) >= 2 {
 				total, _ := strconv.Atoi(nums[0])
@@ -2721,12 +2899,22 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 				if sub == total+part {
 					return fmt.Sprintf("Both parts make up the whole %d-degree angle — subtract the known part (%d) from %d instead of adding.", total, part, total)
 				}
+				if total == 90 && sub == 180-part {
+					return fmt.Sprintf("A right angle measures 90 degrees, not 180 degrees. Subtract %d from 90.", part)
+				}
+				if total == 180 && part < 90 && sub == 90-part {
+					return fmt.Sprintf("A straight angle measures 180 degrees, not 90 degrees. Subtract %d from 180.", part)
+				}
+				if sub != total-part {
+					return fmt.Sprintf("Subtract the known part (%d) from the whole angle (%d).", part, total)
+				}
 			}
 		}
 		return ""
 
 	case "geo.quad.perimeter":
-		sub, err := strconv.Atoi(trimmedAns)
+		cleanPerim, _ := g4StripGeoUnit(conceptID, question, g4CleanMath(trimmedAns))
+		sub, err := strconv.Atoi(strings.ReplaceAll(cleanPerim, ",", ""))
 		if err == nil {
 			if m := g4RectPerimRe.FindStringSubmatch(question); m != nil {
 				l, _ := strconv.Atoi(m[1])
@@ -2736,6 +2924,12 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 				}
 				if sub == l*w && sub != 2*(l+w) {
 					return fmt.Sprintf("%d matches %d x %d, which is the area inside. Perimeter measures the distance around all four outside edges.", sub, l, w)
+				}
+				if (sub == 2*l+w || sub == l+2*w) && sub != 2*(l+w) {
+					return fmt.Sprintf("%d counts only three of the four sides. A rectangle has two lengths (%d) and two widths (%d) around the outside.", sub, l, w)
+				}
+				if sub != 2*(l+w) {
+					return fmt.Sprintf("Perimeter walks around all four outside sides of the %d by %d rectangle (two lengths and two widths).", l, w)
 				}
 			}
 			if m := g4RectMissingPerimRe.FindStringSubmatch(question); m != nil {
@@ -2747,18 +2941,68 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 				if sub == p-2*l {
 					return fmt.Sprintf("%d m is the combined length of both widths together. How long is one width?", sub)
 				}
+				if p%2 == 0 && sub == p/2 && sub != (p-2*l)/2 {
+					return fmt.Sprintf("Half the perimeter (%d) equals one length plus one width. Subtract the known length (%d) to find one width.", p/2, l)
+				}
+				if sub == p+l || sub == p+2*l {
+					return fmt.Sprintf("The width is part of the total perimeter (%d). Subtract both %d-meter lengths from %d rather than adding.", p, l, p)
+				}
+				if sub != (p-2*l)/2 {
+					return fmt.Sprintf("Take away both %d-meter lengths from the total perimeter (%d), then divide what is left by 2 for one width.", l, p)
+				}
 			}
 			if m := g4SquareSideRe.FindStringSubmatch(question); m != nil {
 				s, _ := strconv.Atoi(m[1])
 				if sub == s*s && sub != 4*s {
 					return fmt.Sprintf("%d matches %d x %d, which is the square's area inside. Perimeter walks around all 4 equal outside sides.", sub, s, s)
 				}
+				if (sub == 2*s || sub == 3*s || sub == s+4) && sub != 4*s {
+					return fmt.Sprintf("A square has 4 equal outside sides of %d. Add all 4 sides (or multiply 4 x %d) for the perimeter.", s, s)
+				}
+				if sub != 4*s {
+					return fmt.Sprintf("Perimeter of a square adds all 4 equal outside sides of %d.", s)
+				}
+			}
+			lowQ := strings.ToLower(question)
+			if strings.Contains(lowQ, "side lengths") {
+				nums := g4CommaNumsRe.FindAllString(question, -1)
+				expVal, errE := strconv.Atoi(strings.ReplaceAll(strings.TrimSpace(expected), ",", ""))
+				if errE == nil && len(nums) >= 3 && sub != expVal {
+					sides := make([]int, 0, len(nums))
+					sum := 0
+					prod := 1
+					prodValid := true
+					for _, rawN := range nums {
+						v, e := strconv.Atoi(strings.ReplaceAll(rawN, ",", ""))
+						if e == nil {
+							sides = append(sides, v)
+							sum += v
+							if prodValid && v > 0 && prod <= 1_000_000_000/v {
+								prod *= v
+							} else {
+								prodValid = false
+							}
+						}
+					}
+					if sum == expVal {
+						if prodValid && sub == prod && sub != expVal {
+							return "Perimeter adds all outside side lengths together rather than multiplying them."
+						}
+						for _, sv := range sides {
+							if sub == expVal-sv {
+								return "Check that every outside side length in the problem is included in your sum."
+							}
+						}
+					}
+					return "Add every outside side length around the polygon to find its perimeter."
+				}
 			}
 		}
 		return ""
 
 	case "geo.quad.area":
-		sub, err := strconv.Atoi(trimmedAns)
+		cleanArea, _ := g4StripGeoUnit(conceptID, question, g4CleanMath(trimmedAns))
+		sub, err := strconv.Atoi(strings.ReplaceAll(cleanArea, ",", ""))
 		if err == nil {
 			if m := g4RectPerimRe.FindStringSubmatch(question); m != nil {
 				l, _ := strconv.Atoi(m[1])
@@ -2794,11 +3038,25 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 				leftH, _ := strconv.Atoi(m[2])
 				botW, _ := strconv.Atoi(m[3])
 				rightH, _ := strconv.Atoi(m[4])
+				wingW := botW - topW
+				expArea := topW*leftH + wingW*rightH
 				if sub == botW*leftH {
-					return fmt.Sprintf("That multiplies the full outer box (%d x %d = %d), which counts the empty corner. Split the L-shape into two smaller rectangles (%d x %d and %d x %d) and add their areas.", botW, leftH, sub, topW, leftH, botW-topW, rightH)
+					return fmt.Sprintf("That multiplies the full outer box (%d x %d = %d), which counts the empty corner. Split the L-shape into two smaller rectangles (%d x %d and %d x %d) and add their areas.", botW, leftH, sub, topW, leftH, wingW, rightH)
+				}
+				if sub == topW*leftH+botW*rightH && sub != expArea {
+					return fmt.Sprintf("Using %d for the right wing double-counts the bottom-left overlap. Subtract %d from %d to find the right wing's width before multiplying by %d.", botW, topW, botW, rightH)
+				}
+				if (sub == topW*leftH || (wingW > 0 && sub == wingW*rightH) || sub == botW*rightH) && sub != expArea {
+					return "That is the area of only one part of the L-shape. Split the L-shape into two non-overlapping rectangles and add both areas."
+				}
+				if sub == 2*(botW+leftH) && sub != expArea {
+					return fmt.Sprintf("%d is the perimeter around the outside of the L-shape. Area splits the inside into two rectangles and adds their square units.", sub)
 				}
 				if sub == topW+leftH+botW+rightH {
 					return "Adding edge lengths finds distance around the outside, not area. Split the L-shape into two rectangles and add their areas."
+				}
+				if sub != expArea {
+					return "Split the L-shape into two non-overlapping rectangles, multiply length x width for each part, then add both areas."
 				}
 			}
 			if strings.Contains(strings.ToLower(question), "both have a perimeter of") {
@@ -2811,13 +3069,43 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 		return ""
 
 	case "geo.transform.symmetry":
-		sub, err := strconv.Atoi(trimmedAns)
+		lowQ := strings.ToLower(question)
+		if g4ChoiceBlockRe.MatchString(question) {
+			chosen := g4ChoiceText(question, trimmedAns)
+			if chosen == "" {
+				return ""
+			}
+			if strings.Contains(lowQ, "rectangle") && strings.Contains(chosen, "diagonal") {
+				return "Check the corners when folding a non-square rectangle corner to corner: the corners overhang instead of landing directly on top of each other."
+			}
+			if strings.Contains(lowQ, "rhombus") && strings.Contains(chosen, "midline") {
+				return "Because a rhombus has slanted corners, folding across opposite side midpoints leaves the corners misaligned. Test folding between opposite corners."
+			}
+			if strings.Contains(lowQ, "parallelogram") && !strings.HasPrefix(chosen, "none") {
+				return "Test whether the slanted corners and unequal side lengths actually land directly on top of each other along that fold."
+			}
+			return "Picture folding the entire outline along that line: every edge, bar and corner must land directly on top of the other half."
+		}
+		cleanSym, _ := g4StripGeoUnit(conceptID, question, g4CleanMath(trimmedAns))
+		sub, err := strconv.Atoi(cleanSym)
 		if err == nil {
-			if expected == "2" && strings.Contains(strings.ToLower(question), "rectangle") && sub == 4 {
-				return "A square has 4 lines of symmetry, while a non-square rectangle has only 2 — folding along a diagonal leaves corners overhanging so the whole outline does not coincide."
+			if expected == "2" && strings.Contains(lowQ, "rectangle") && sub == 4 {
+				return "A square has 4 lines of symmetry, yet folding a non-square rectangle along a diagonal leaves corners overhanging so the whole outline does not coincide. Recount only the folds where the entire outline matches."
 			}
 			if expected == "0" && sub > 0 {
-				return "A line of symmetry requires the entire outline (every edge and corner) to coincide when folded. Here no fold makes the whole outline match, so there are 0 lines."
+				return "A line of symmetry requires the entire outline (every edge and corner) to land directly on top of itself when folded. Test whether any straight fold actually makes both halves coincide."
+			}
+			if expInt, errE := strconv.Atoi(strings.TrimSpace(expected)); errE == nil && expInt > 0 && sub != expInt {
+				if sub == 0 {
+					return "Test straight folds through the center of this figure: at least one fold lands the entire outline directly on top of itself."
+				}
+				if expInt == 2 && sub == 4 {
+					return "Check the diagonal folds carefully: because this figure is longer in one direction than the other, diagonal folds leave parts overhanging."
+				}
+				if expInt >= 4 && expInt%2 == 0 && sub == expInt/2 {
+					return "Check both kinds of symmetry lines: folds through opposite corners or tips and folds through opposite midpoints or gaps."
+				}
+				return "Test each possible straight fold line through the figure and count every fold where the whole outline coincides."
 			}
 		}
 		return ""
@@ -3168,10 +3456,40 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 		return ""
 
 	case "arith.time.elapsed":
+		lowQ := strings.ToLower(question)
 		if g4ChoiceBlockRe.MatchString(question) {
+			chosen := g4ChoiceText(question, trimmedAns)
+			if chosen == "" {
+				return ""
+			}
+			qHM := g4ClockHourRe.FindStringSubmatch(question)
+			cHM := g4ClockHourRe.FindStringSubmatch(chosen)
+			if strings.Contains(lowQ, "starts at") {
+				if qHM != nil && cHM != nil && qHM[1] == cHM[1] {
+					return "Check the hour: crossing :00 moves into the next hour. Bridge to :00 first (60 minutes per hour), then add the remaining minutes."
+				}
+				return "Bridge forward to the next whole hour (:00) first using 60 minutes per hour, then add the leftover minutes."
+			}
+			if strings.Contains(lowQ, "ends at") {
+				if qHM != nil && cHM != nil && qHM[1] == cHM[1] {
+					return "Check the hour: counting back past :00 moves into the previous hour. Step back to :00 first, then subtract the remaining minutes from 60."
+				}
+				return "Count back to :00 first, then step back the remaining minutes from 60 into the previous hour."
+			}
 			return ""
 		}
-		cleanTime := strings.TrimSpace(strings.TrimSuffix(strings.TrimSuffix(strings.TrimSuffix(strings.TrimSuffix(strings.ToLower(trimmedAns), "minutes"), "minute"), "mins"), "min"))
+		cleanTime := strings.TrimSpace(g4CleanMath(trimmedAns))
+		lowTime := strings.ToLower(cleanTime)
+		for _, suf := range []string{"minutes.", "minutes", "minute.", "minute", "mins.", "mins", "min.", "min"} {
+			if strings.HasSuffix(lowTime, suf) {
+				preIdx := len(lowTime) - len(suf) - 1
+				if preIdx >= 0 && lowTime[preIdx] >= 'a' && lowTime[preIdx] <= 'z' {
+					continue
+				}
+				cleanTime = strings.TrimSpace(cleanTime[:len(cleanTime)-len(suf)])
+				break
+			}
+		}
 		sub, err := strconv.Atoi(strings.TrimSpace(cleanTime))
 		if err == nil {
 			if m := g4TimePairRe.FindStringSubmatch(question); m != nil {
@@ -3182,15 +3500,29 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 				if eH > sH {
 					base100 := (eH*100 + eM) - (sH*100 + sM)
 					if sub == base100 {
-						return fmt.Sprintf("%d treats an hour like 100 minutes. An hour has 60 minutes — bridge from %d:%02d to %d:00 first, then add %d minutes.", sub, sH, sM, eH, eM)
+						return fmt.Sprintf("%d treats an hour like 100 minutes. An hour has 60 minutes: bridge from %d:%02d to %d:00 first, then add %d minutes.", sub, sH, sM, eH, eM)
 					}
 					minDiff := sM - eM
 					if minDiff < 0 {
 						minDiff = -minDiff
 					}
 					if sub == minDiff && sub != (60-sM)+eM {
-						return fmt.Sprintf("Notice the hour changed from %d to %d — bridge to %d:00 first instead of subtracting only the minute digits.", sH, eH, eH)
+						return fmt.Sprintf("Notice the hour changed from %d to %d: bridge to %d:00 first instead of subtracting only the minute digits.", sH, eH, eH)
 					}
+					if eM > 0 && sub == 60-sM && sub != (60-sM)+eM {
+						return fmt.Sprintf("%d minutes bridges only to %d:00. Remember to add the %d minutes past %d:00.", sub, eH, eM, eH)
+					}
+					if sub == sM+eM && sub != (60-sM)+eM {
+						return fmt.Sprintf("Do not add %d and %d directly. Bridge from %d:%02d to %d:00 first (60 minutes per hour), then add %d minutes.", sM, eM, sH, sM, eH, eM)
+					}
+					if sub != (60-sM)+eM {
+						return fmt.Sprintf("Bridge from %d:%02d to %d:00 first (60 minutes per hour), then add %d minutes.", sH, sM, eH, eM)
+					}
+				} else if eH == sH && sub != eM-sM {
+					if sub == sM+eM {
+						return fmt.Sprintf("Both times are in the same hour: subtract %d from %d instead of adding.", sM, eM)
+					}
+					return fmt.Sprintf("Both times are in the same hour: find how many minutes pass from :%02d to :%02d.", sM, eM)
 				}
 			}
 		}
@@ -3686,7 +4018,7 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 
 	case "prealg.measure.convert":
 		noUnit := strings.TrimRight(strings.TrimSpace(g4CleanMath(trimmedAns)), ".")
-		for _, tok := range []string{"kilometers", "kilometer", "centimeters", "centimeter", "milliliters", "milliliter", "kilograms", "kilogram", "liters", "liter", "meters", "meter", "grams", "gram", "inches", "inch", "yards", "yard", "feet", "foot", "pounds", "pound", "ounces", "ounce", "hours", "hour", "minutes", "minute", "seconds", "second", "mins", "secs", "yds", "lbs", "hrs", "km", "cm", "ml", "kg", "yd", "ft", "lb", "oz", "hr", "min", "sec", "in", "m", "g", "l", "s"} {
+		for _, tok := range []string{"kilometers", "kilometer", "centimeters", "centimeter", "milliliters", "milliliter", "kilograms", "kilogram", "liters", "liter", "meters", "meter", "grams", "gram", "inches", "inch", "yards", "yard", "feet", "foot", "pounds", "pound", "ounces", "ounce", "hours", "hour", "minutes", "minute", "seconds", "second", "mins", "secs", "yds", "lbs", "hrs", "km", "cm", "ml", "kg", "yd", "ft", "lb", "oz", "hr", "min", "sec", "in", "m", "g", "l", "s", "h"} {
 			if strings.HasSuffix(strings.ToLower(noUnit), tok) {
 				cand := strings.TrimSpace(noUnit[:len(noUnit)-len(tok)])
 				if g4DigitsCommaRe.MatchString(cand) {
@@ -3758,6 +4090,7 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 			if factor == 100 && sub == n*10+extra {
 				return "Check the conversion factor: 100 centimeters (not 10) make 1 meter."
 			}
+			return fmt.Sprintf("Convert the larger unit first (%d x %d), then add the extra %d.", n, factor, extra)
 		}
 		if (strings.HasPrefix(lowQ, "the first ") || strings.HasPrefix(lowQ, "first ")) && len(nums) == 3 && factor > 0 {
 			a, _ := strconv.Atoi(nums[0])
@@ -3775,12 +4108,20 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 			}
 			if strings.Contains(lowQ, "altogether") {
 				if (m1+o1 == exp && sub == diff1) || (m2+o2 == exp && sub == diff2) {
-					return "The question asks for the combined total altogether — add after converting to the same unit."
+					return "The question asks for the combined total altogether: add after converting to the same unit."
 				}
+				if (m1+o1 == exp && sub == m1) || (m2+o2 == exp && sub == m2) {
+					return "That converts the mixed amount only. Finish Step 2 by adding the other amount."
+				}
+				return "Convert the mixed measurement into the smaller unit first, then add both amounts together."
 			} else if strings.Contains(lowQ, "than the smaller") {
 				if (diff1 == exp && sub == m1+o1) || (diff2 == exp && sub == m2+o2) {
-					return "The question asks how much larger one amount is than the other — subtract after converting to the same unit."
+					return "The question asks how much larger one amount is than the other: subtract after converting to the same unit."
 				}
+				if (diff1 == exp && sub == m1) || (diff2 == exp && sub == m2) {
+					return "That converts the mixed amount only. Finish Step 2 by subtracting the smaller amount from the larger amount."
+				}
+				return "Convert the mixed measurement into the smaller unit first, then subtract the smaller amount from the larger amount."
 			}
 		}
 		return ""
@@ -3817,41 +4158,84 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 					}
 					return fmt.Sprintf("You placed %d %s, but there are %d measurements in the list. Place one X for every measurement.", userTot, markWord, expTot)
 				}
-				return fmt.Sprintf("You placed all %d X-marks, yet at least one stack height does not match the list — count how many times each value appears.", expTot)
+				return fmt.Sprintf("You placed all %d X-marks, yet at least one stack height does not match the list: count how many times each value appears.", expTot)
 			}
 			return ""
 		}
 		cleaned := g4CleanMath(trimmedAns)
+		countCleaned, _ := g4StripLinePlotCountNoun(lowQ, cleaned)
 		if strings.Contains(lowQ, "at least") || strings.Contains(lowQ, "more than") || strings.Contains(lowQ, "less than") {
-			sub, errS := strconv.Atoi(cleaned)
+			sub, errS := strconv.Atoi(countCleaned)
 			exp, errE := strconv.Atoi(strings.TrimSpace(expected))
 			if errS == nil && errE == nil && sub != exp {
 				if strings.Contains(lowQ, "at least") && sub < exp {
 					return "'At least' includes marks right on that value as well as every mark to its right."
 				}
 				if strings.Contains(lowQ, "more than") && sub > exp {
-					return "'More than' counts only marks strictly to the right — do not include marks right on that value."
+					return "'More than' counts only marks strictly to the right: do not include marks right on that value."
 				}
 				if strings.Contains(lowQ, "less than") && sub > exp {
-					return "'Less than' counts only marks strictly to the left — do not include marks right on that value."
+					return "'Less than' counts only marks strictly to the left: do not include marks right on that value."
 				}
+				return "Recheck each X-mark that fits the condition on the line plot and count each X once."
 			}
 			return ""
 		}
-		uRat, uOK := g4ParseRat(cleaned)
+		if strings.Contains(lowQ, "how many ") {
+			if sub, errS := strconv.Atoi(countCleaned); errS == nil {
+				if exp, errE := strconv.Atoi(strings.TrimSpace(expected)); errE == nil && sub != exp {
+					return "Count each X-mark above the matching tick (or across the whole plot) carefully."
+				}
+			}
+		}
+		// Strip optional matching length unit before rational diagnosis.
+		lenCleaned := cleaned
+		lowLen := strings.ToLower(lenCleaned)
+		for _, suf := range []string{"inches.", "inches", "inch.", "inch", "in.", "in", "feet.", "feet", "foot.", "foot", "ft.", "ft"} {
+			if strings.HasSuffix(lowLen, suf) {
+				preIdx := len(lowLen) - len(suf) - 1
+				if preIdx >= 0 && lowLen[preIdx] >= 'a' && lowLen[preIdx] <= 'z' {
+					continue
+				}
+				cand := strings.TrimSpace(lenCleaned[:len(lenCleaned)-len(suf)])
+				if cand != "" {
+					lenCleaned = cand
+					break
+				}
+			}
+		}
+		uRat, uOK := g4ParseRat(lenCleaned)
 		expRat, eOK := g4ParseRat(expected)
 		if uOK && eOK && uRat.Cmp(expRat) != 0 {
-			if strings.Contains(lowQ, "difference between the longest and shortest") && uRat.Cmp(expRat) > 0 {
-				return "Check the operation and endpoints: subtract the shortest plotted X-mark from the longest plotted X-mark (not the empty ends of the axis)."
+			if strings.Contains(lowQ, "difference between the longest and shortest") {
+				if uRat.Cmp(expRat) > 0 {
+					return "Check the operation and endpoints: subtract the shortest plotted X-mark from the longest plotted X-mark (not the empty ends of the axis)."
+				}
+				return "Find the longest and shortest plotted X-marks on the line plot, then subtract carefully (trading 1 whole if needed)."
 			}
-			if strings.Contains(lowQ, "combined length of the longest and shortest") && uRat.Cmp(expRat) < 0 {
-				return "The question asks for the combined length — add the shortest and longest plotted measurements."
+			if strings.Contains(lowQ, "combined length of the longest and shortest") {
+				if uRat.Cmp(expRat) < 0 {
+					return "The question asks for the combined length: add the shortest and longest plotted measurements."
+				}
+				return "Add the longest and shortest plotted measurements carefully, trading into a whole if the fraction reaches 1."
 			}
-			if (strings.Contains(lowQ, "difference between the total length") || strings.Contains(lowQ, "how much longer is the total length")) && uRat.Cmp(expRat) > 0 {
-				return "This question asks for the difference between the two groups — subtract the smaller group total from the larger group total."
+			if strings.Contains(lowQ, "difference between the total length") || strings.Contains(lowQ, "how much longer is the total length") {
+				if uRat.Cmp(expRat) > 0 {
+					return "This question asks for the difference between the two groups: subtract the smaller group total from the larger group total."
+				}
+				return "Find each stack's total length first by adding its X-marks, then subtract the smaller total from the larger."
 			}
-			if strings.Contains(lowQ, "combined total length") && uRat.Cmp(expRat) < 0 {
-				return "This question asks for the combined total length — add both group totals together."
+			if strings.Contains(lowQ, "combined total length") {
+				if uRat.Cmp(expRat) < 0 {
+					return "This question asks for the combined total length: add both group totals together."
+				}
+				return "Find each stack's total length first by adding its X-marks, then add both totals together."
+			}
+			if strings.Contains(lowQ, "total length of all") {
+				if uRat.IsInt() && uRat.Cmp(expRat) < 0 {
+					return "Count the X-marks above that tick, then add that tick's fractional length once for each X-mark (not just the count of marks)."
+				}
+				return "Add that tick's fractional length once for every X-mark in the stack."
 			}
 		}
 		return ""
@@ -3936,10 +4320,10 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 			return "A point names one exact location with zero length and zero width."
 		case strings.Contains(chosen, "parallel"):
 			return "Parallel lines stay the same distance apart and never cross. Check whether these lines meet at a point or stay equally spaced."
-		case strings.Contains(chosen, "perpendicular"):
-			return "Perpendicular lines must meet at a 90-degree square corner. First check whether these lines ever meet, and if they do, check whether the corner is 90 degrees."
 		case strings.Contains(chosen, "intersecting") || strings.Contains(chosen, "slanted crossing"):
 			return "Intersecting lines must cross at a point. First check whether these lines ever meet, and if they do, check whether they form a 90-degree square corner."
+		case strings.Contains(chosen, "perpendicular"):
+			return "Perpendicular lines must meet at a 90-degree square corner. First check whether these lines ever meet, and if they do, check whether the corner is 90 degrees."
 		}
 		return ""
 
@@ -4005,7 +4389,7 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 		}
 		lowQ := strings.ToLower(question)
 		if strings.Contains(lowQ, "equilateral") && (strings.HasPrefix(chosen, "yes,") || strings.HasPrefix(chosen, "no,")) {
-			return "All three sides of an equilateral triangle are equal, so all three corners are equal acute angles (never a 90-degree right corner)."
+			return "In an equilateral triangle, all three sides are equal, so all three corners must have the exact same size. Test what happens if all three corners tried to be 90 degrees."
 		}
 		if strings.HasPrefix(chosen, "yes,") || strings.HasPrefix(chosen, "no,") || strings.Contains(chosen, "remaining angle") {
 			return "Picture the three sides meeting to close the triangle: two 90-degree corners make parallel sides, and two obtuse corners tilt the sides outward so they never meet."
@@ -4045,12 +4429,17 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 			}
 			return ""
 		}
+		expText := g4ChoiceText(question, expected)
+		eAng, eSide := triAngleKind(expText), triSideKind(expText)
 		diagTriSide := func(kind string) string {
 			switch kind {
 			case "equilateral":
 				return "An equilateral triangle requires all 3 sides to have the exact same length. Count how many side lengths match."
 			case "isosceles":
-				return "An isosceles triangle has two equal sides. Count how many side lengths match."
+				if eSide == "equilateral" {
+					return "With all 3 sides equal, this triangle has at least 2 equal sides (isosceles), yet there is a more specific name for 3 equal sides."
+				}
+				return "An isosceles triangle has at least two equal sides. Count how many side lengths match."
 			case "scalene":
 				return "A scalene triangle has three unequal side lengths. Check whether any two sides are equal."
 			}
@@ -4074,8 +4463,6 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 			}
 		}
 		if cAng != "" && cSide != "" {
-			expText := g4ChoiceText(question, expected)
-			eAng, eSide := triAngleKind(expText), triSideKind(expText)
 			if cSide == eSide && cAng != eAng {
 				return diagTriAngle(cAng)
 			}
@@ -4101,6 +4488,12 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 		if strings.Contains(lowQ, "can a trapezoid") {
 			return "Test with a quick sketch: keep one pair of parallel sides and see what corner angles are possible when the other two sides are not parallel."
 		}
+		if strings.Contains(lowQ, "turns any rhombus") {
+			return "A rhombus already has 4 equal sides. Check what extra corner-angle rule a square requires."
+		}
+		if strings.Contains(lowQ, "other three corners") {
+			return "In a parallelogram, opposite angles are equal and adjacent angles add to 180 degrees. Check what one 90-degree corner forces on the rest."
+		}
 		if strings.HasPrefix(chosen, "yes,") ||
 			strings.HasPrefix(chosen, "no,") ||
 			strings.Contains(lowQ, "why does every") ||
@@ -4109,8 +4502,6 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 			strings.Contains(lowQ, "always has") ||
 			strings.Contains(lowQ, "property is shared") ||
 			strings.Contains(lowQ, "guaranteed for every") ||
-			strings.Contains(lowQ, "other three corners") ||
-			strings.Contains(lowQ, "turns any rhombus") ||
 			strings.Contains(lowQ, "counterexample") ||
 			strings.Contains(lowQ, "which statement") ||
 			strings.Contains(lowQ, "true for every") ||
@@ -4133,7 +4524,10 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 		case strings.Contains(chosen, "trapezoid"):
 			return "Count the pairs of parallel sides carefully. Shapes with two parallel pairs differ from shapes with only one parallel pair."
 		default:
-			return "Check all three quadrilateral properties (parallel pairs, equal side lengths and 90-degree corners). Rotating a figure never changes its shape name."
+			if strings.Contains(lowQ, "tilt") || strings.Contains(lowQ, "rotat") || strings.Contains(lowQ, "45 degrees") || strings.Contains(lowQ, "hung") {
+				return "Check all three quadrilateral properties (parallel pairs, equal side lengths and 90-degree corners). Rotating a figure never changes its shape name."
+			}
+			return "Check all three quadrilateral properties: parallel pairs, equal side lengths and 90-degree corners."
 		}
 
 	case "arith.dec.intro":
@@ -4323,17 +4717,62 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 
 	case "arith.money.change":
 		if g4ChoiceBlockRe.MatchString(question) {
-			return ""
+			chosen := g4ChoiceText(question, trimmedAns)
+			if chosen == "" {
+				return ""
+			}
+			expChoice := g4ChoiceText(question, expected)
+			if expChoice == "" {
+				expChoice = expected
+			}
+			cm := g4DollarCentsRe.FindStringSubmatch(chosen)
+			em := g4DollarCentsRe.FindStringSubmatch(expChoice)
+			if cm != nil && em != nil {
+				cDol, _ := strconv.Atoi(cm[1])
+				cCen, _ := strconv.Atoi(cm[2])
+				eDol, _ := strconv.Atoi(em[1])
+				eCen, _ := strconv.Atoi(em[2])
+				cTot := cDol*100 + cCen
+				eTot := eDol*100 + eCen
+				if cTot == eTot+100 {
+					return "That is $1.00 too high: bridging the cents to the next whole dollar already used one of the dollars from the bill."
+				}
+				if cTot == eTot-100 {
+					return "Check the dollar count: you are $1.00 short when counting up to the bill."
+				}
+				if cTot == eTot+10 || cTot == eTot-10 {
+					return "Check the cents needed to reach the next whole dollar (100 cents = $1.00)."
+				}
+			}
+			stemOnly := strings.SplitN(question, "\n\nA)", 2)[0]
+			if strings.Count(stemOnly, "$") >= 3 {
+				return "Add both item prices first, then count up to the next whole dollar and up to the bill."
+			}
+			return "Count up from the price to the next whole dollar first, then count the remaining dollars to the bill."
 		}
 		rawTrim := strings.TrimSpace(trimmedAns)
 		hasDollarPrefix := strings.HasPrefix(rawTrim, `\$`) || (strings.HasPrefix(rawTrim, "$") && !strings.HasSuffix(rawTrim, "$"))
-		if hasDollarPrefix || strings.Contains(rawTrim, ".") {
+		rawNoCents := rawTrim
+		if !hasDollarPrefix {
+			lowRaw := strings.ToLower(rawTrim)
+			for _, suf := range []string{"cents.", "cent.", "cents", "cent", "¢"} {
+				if strings.HasSuffix(lowRaw, suf) {
+					preIdx := len(lowRaw) - len(suf) - 1
+					if preIdx >= 0 && lowRaw[preIdx] >= 'a' && lowRaw[preIdx] <= 'z' {
+						continue
+					}
+					rawNoCents = strings.TrimSpace(rawTrim[:len(rawTrim)-len(suf)])
+					break
+				}
+			}
+		}
+		if hasDollarPrefix || strings.Contains(rawNoCents, ".") {
 			dolStr := strings.TrimSpace(strings.TrimPrefix(strings.TrimPrefix(rawTrim, `\$`), "$"))
 			lowDol := strings.ToLower(dolStr)
 			hasCentsSuffix := false
-			for _, suf := range []string{"dollars", "dollar", "cents", "cent", "¢"} {
+			for _, suf := range []string{"dollars.", "dollars", "dollar.", "dollar", "cents.", "cents", "cent.", "cent", "¢"} {
 				if strings.HasSuffix(lowDol, suf) {
-					if suf == "cents" || suf == "cent" || suf == "¢" {
+					if strings.HasPrefix(suf, "cent") || suf == "¢" {
 						hasCentsSuffix = true
 					}
 					dolStr = strings.TrimSpace(dolStr[:len(dolStr)-len(suf)])
@@ -4349,8 +4788,7 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 			}
 			return "Write the change as a whole number of cents without a dollar sign (100 cents = $1.00)."
 		}
-		cleanCents := strings.TrimSpace(strings.TrimSuffix(strings.TrimSuffix(strings.TrimSuffix(strings.ToLower(trimmedAns), "cents"), "cent"), "¢"))
-		sub, err := strconv.Atoi(strings.TrimSpace(cleanCents))
+		sub, err := strconv.Atoi(strings.TrimSpace(g4CleanMath(rawNoCents)))
 		exp, errE := strconv.Atoi(strings.TrimSpace(expected))
 		if err == nil && errE == nil {
 			if m := g4MoneyPairRe.FindStringSubmatch(question); m != nil {
@@ -4361,14 +4799,26 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 				if sub == exp+100 {
 					return fmt.Sprintf("%d cents is $1.00 too high: counting up from $%d.%02d to $%d.00 already used one of the dollars from the $%d.00 bill.", sub, pDol, pCen, pDol+1, bill)
 				}
+				if sub == exp-100 {
+					return fmt.Sprintf("Check the whole dollars remaining after bridging to $%d.00: %d cents is $1.00 (100 cents) short.", pDol+1, sub)
+				}
 				if sub == bill*100+priceCents {
 					return fmt.Sprintf("%d adds the price and the bill together. Count up from $%d.%02d to $%d.00 to find the change.", sub, pDol, pCen, bill)
+				}
+				if sub == priceCents && sub != exp {
+					return fmt.Sprintf("%d cents is the item's price, not the change. Count up from $%d.%02d to $%d.00.", sub, pDol, pCen, bill)
 				}
 				if sub == 100-pCen && exp >= 100 {
 					return fmt.Sprintf("%d cents reaches only the next dollar ($%d.00). Keep counting up to the $%d.00 bill.", sub, pDol+1, bill)
 				}
 				if sub == exp+10 || sub == exp-10 {
 					return fmt.Sprintf("Check the cents needed to make 100: %d + %d = 100 cents.", pCen, 100-pCen)
+				}
+				if sub != exp {
+					if pDol+1 == bill {
+						return fmt.Sprintf("Count up from $%d.%02d to $%d.00 (100 cents = $1.00) to find the change in cents.", pDol, pCen, bill)
+					}
+					return fmt.Sprintf("Count up from $%d.%02d to $%d.00 first (100 cents = $1.00), then add the remaining dollars in hundreds of cents.", pDol, pCen, pDol+1)
 				}
 			}
 		}

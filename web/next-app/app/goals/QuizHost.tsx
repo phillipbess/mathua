@@ -1068,12 +1068,12 @@ export default function QuizHost({ lesson, resume = false }: { lesson?: 'lantern
               <ReadAloudButton text={stemWithoutChoices(quizQuestion)} />
             </div>
           )}
-          {familyActive && !practice && !quizLastResult && quizQuestion && (
+          {familyActive && !practice && quizQuestion && (
             <Slice2PracticeVisual
               conceptId={quizConceptId.current || ''}
               question={quizQuestion}
-              locked={false}
-              disabled={loading}
+              locked={Boolean(quizLastResult)}
+              disabled={loading || Boolean(quizLastResult)}
               instrumentOnly={true}
               value={quizAnswerInput}
               onAnswerChange={handleRoutineAnswerChange}

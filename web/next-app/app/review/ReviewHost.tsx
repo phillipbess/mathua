@@ -659,12 +659,12 @@ export default function ReviewHost({ resume = false }: { resume?: boolean } = {}
               <ReadAloudButton text={stemWithoutChoices(reviewQuestion)} />
             </div>
           ) : null}
-          {isFamilyBuild && !reviewLastResult && reviewQuestion && (
+          {isFamilyBuild && reviewQuestion && (
             <Slice2PracticeVisual
               conceptId={reviewConceptId.current}
               question={reviewQuestion}
-              locked={false}
-              disabled={loading}
+              locked={Boolean(reviewLastResult)}
+              disabled={loading || Boolean(reviewLastResult)}
               instrumentOnly={true}
               value={reviewAnswerInput}
               onAnswerChange={handleAnswerChange}

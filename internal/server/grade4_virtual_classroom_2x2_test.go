@@ -2121,6 +2121,10 @@ func vc2x2PureSolve(conceptID, rawQuestion string) (string, bool) {
 				if l, ok := pickSym("midpoint of the curved bend"); ok {
 					return l, true
 				}
+			case strings.Contains(stem, "capital letter n") || strings.Contains(stem, "capital letter f") || strings.Contains(stem, "capital letter z"):
+				if l, ok := pickSym("no single fold line"); ok {
+					return l, true
+				}
 			}
 		} else {
 			switch {

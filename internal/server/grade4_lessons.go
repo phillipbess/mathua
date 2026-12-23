@@ -1407,8 +1407,9 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 		DiagramMaxHeight: 390,
 		KPs: []grade4LessonKP{
 			{
-				Label:   "Tell points, segments, rays and lines apart",
-				Section: "Tell points, segments, rays and lines apart",
+				Label:       "Tell points, segments, rays and lines apart",
+				Section:     "Tell points, segments, rays and lines apart",
+				ThinkPrompt: "A stretched jump rope ends at two handles, while a flashlight beam starts at the bulb and shines straight outward. How do their endpoints differ?",
 				Subgoals: []string{
 					"Count endpoints: 2 for a segment, 1 for a ray and 0 for a line",
 					"Match real-world edges and beams to points, segments, rays and lines",
@@ -1417,14 +1418,15 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 				Assets:        []lessons.Asset{},
 			},
 			{
-				Label:   "Tell parallel, perpendicular and intersecting lines apart",
-				Section: "Tell parallel, perpendicular and intersecting lines apart",
+				Label:       "Tell parallel, perpendicular and intersecting lines apart",
+				Section:     "Tell parallel, perpendicular and intersecting lines apart",
+				ThinkPrompt: "Two straight lines cross like an X at 50 degrees instead of a square corner. Are they perpendicular, or just intersecting?",
 				Subgoals: []string{
 					"Spot parallel lines that keep the exact same gap forever",
 					"Spot perpendicular lines that cross at an exact 90-degree corner",
 					"Tell apart intersecting lines (like 50 degrees) from perpendicular lines (exact 90-degree square corners)",
 				},
-				WorkedExample: "Two drawn cables never touch inside a small map window, while two map guidelines cross like an X at $50^\\circ$. Are the cables automatically parallel and the guidelines perpendicular?\n\nNot so fast! Check the exact geometric rule:\n- **Parallel lines** stay the exact same distance apart forever — even when extended past the drawing.\n- **Perpendicular lines** cross at an exact **$90^\\circ$ square corner**. Crossing at $50^\\circ$ makes intersecting lines, not perpendicular lines.",
+				WorkedExample: "Two drawn cables never touch inside a small map window, while two map guidelines cross like an X at $50^\\circ$. Are the cables automatically parallel and the guidelines perpendicular?\n\nNot so fast! Check the diagram and the exact geometric rule:\n- **Parallel lines** stay the exact same distance apart forever, even when extended past the diagram.\n- **Perpendicular lines** cross at an exact **$90^\\circ$ square corner**. Crossing at $50^\\circ$ makes intersecting lines, not perpendicular lines.",
 				Assets:        []lessons.Asset{},
 			},
 		},
@@ -1436,8 +1438,9 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 		DiagramMaxHeight: 390,
 		KPs: []grade4LessonKP{
 			{
-				Label:   "Classify angles by comparing to 90 and 180 degrees",
-				Section: "Classify angles by comparing to 90 and 180 degrees",
+				Label:       "Classify angles by comparing to 90 and 180 degrees",
+				Section:     "Classify angles by comparing to 90 and 180 degrees",
+				ThinkPrompt: "An angle opens to 95 degrees. Is it slightly smaller than a square corner or slightly wider than a square corner?",
 				Subgoals: []string{
 					"Use 90 degrees (right) and 180 degrees (straight) as exact benchmarks",
 					"Classify turns close to 90 or 180 degrees without guessing from appearance",
@@ -1446,8 +1449,9 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 				Assets:        []lessons.Asset{},
 			},
 			{
-				Label:   "Separate angle turn from drawn arm length",
-				Section: "Separate angle turn from drawn arm length",
+				Label:       "Separate angle turn from drawn arm length",
+				Section:     "Separate angle turn from drawn arm length",
+				ThinkPrompt: "If you draw the two arms of a 45-degree angle twice as long without turning them, does the angle stay 45 degrees or double to 90 degrees?",
 				Subgoals: []string{
 					"See an angle as the amount of turn, never how long its arms are drawn",
 					"See that drawing longer or shorter arms without turning keeps the angle the same",
@@ -1494,7 +1498,7 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 					"Add non-overlapping adjacent angle parts to find the total turn",
 					"Check that the combined turn is larger than either individual part",
 				},
-				WorkedExample: "Two non-overlapping wedges sit side by side around one vertex: one measures $35^\\circ$ and the next measures $55^\\circ$. How big is the combined turn without using a protractor?\n\nNon-overlapping angle parts add together just like lengths placed end to end:\n\n$$35^\\circ + 55^\\circ = 90^\\circ$$",
+				WorkedExample: "Look at the bottom panel of the diagram: two non-overlapping wedges sit side by side around one vertex. One measures $35^\\circ$ and the next measures $55^\\circ$. How big is the combined turn without using a protractor?\n\nNon-overlapping angle parts add together just like lengths placed end to end:\n\n$$35^\\circ + 55^\\circ = 90^\\circ$$",
 				Assets:        []lessons.Asset{},
 			},
 			{
@@ -1505,7 +1509,7 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 					"Find the whole angle (90 degrees, 180 degrees or a given total)",
 					"Subtract the known part from the whole angle to find the missing part",
 				},
-				WorkedExample: "Now reverse it: a $90^\\circ$ square corner is split into two non-overlapping wedges, and one wedge measures $35^\\circ$. Why must you subtract instead of add?\n\nBecause both parts together make the whole $90^\\circ$ corner! Subtract the known part from the whole:\n\n$$90^\\circ - 35^\\circ = 55^\\circ$$\n\nThe exact same rule works when splitting a $180^\\circ$ straight angle or any given total angle.",
+				WorkedExample: "Look at the bottom panel of the diagram again: a $90^\\circ$ square corner is split into two non-overlapping wedges, and one wedge measures $35^\\circ$. Why must you subtract instead of add?\n\nBecause both parts together make the whole $90^\\circ$ corner! Subtract the known part from the whole:\n\n$$90^\\circ - 35^\\circ = 55^\\circ$$\n\nThe exact same rule works when splitting a $180^\\circ$ straight angle or any given total angle.",
 				Assets:        []lessons.Asset{},
 			},
 		},
@@ -1517,8 +1521,9 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 		DiagramMaxHeight: 400,
 		KPs: []grade4LessonKP{
 			{
-				Label:   "Classify triangles by angles and by side lengths",
-				Section: "Classify triangles by angles and by side lengths",
+				Label:       "Classify triangles by angles and by side lengths",
+				Section:     "Classify triangles by angles and by side lengths",
+				ThinkPrompt: "If you turn a right triangle so its 90-degree square corner points straight up like a roof peak, is it still a right triangle?",
 				Subgoals: []string{
 					"Spot a right triangle by its one 90-degree corner even when rotated",
 					"Tell apart acute (all three < 90), right (one = 90) and obtuse (one > 90) triangles",
@@ -1536,8 +1541,9 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 		DiagramMaxHeight: 410,
 		KPs: []grade4LessonKP{
 			{
-				Label:   "Name quadrilaterals by sides, parallel pairs and right angles",
-				Section: "Name quadrilaterals by sides, parallel pairs and right angles",
+				Label:       "Name quadrilaterals by sides, parallel pairs and right angles",
+				Section:     "Name quadrilaterals by sides, parallel pairs and right angles",
+				ThinkPrompt: "A harbor plaque has 4 equal sides. Is it automatically a square, or could it be a rhombus with slanted corners?",
 				Subgoals: []string{
 					"Check parallel pairs, right-angle corners and equal side lengths",
 					"Remember that turning a shape never changes its name",
@@ -1546,13 +1552,14 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 				Assets:        []lessons.Asset{},
 			},
 			{
-				Label:   "Compare shared traits in the quadrilateral family",
-				Section: "Compare shared traits in the quadrilateral family",
+				Label:       "Compare shared traits in the quadrilateral family",
+				Section:     "Compare shared traits in the quadrilateral family",
+				ThinkPrompt: "Every rectangle has two pairs of parallel opposite sides. Does that mean every parallelogram is also a rectangle, or only the other way around?",
 				Subgoals: []string{
 					"Test whether one shape meets every requirement of a broader family",
 					"Tell apart what is always true from what is only sometimes true",
 				},
-				WorkedExample: "Every rectangle has two pairs of parallel opposite sides. Does that mean every parallelogram is also a rectangle — or only the other way around?\n\nUse the **rule checklist and counterexample** test:\n- **Always true:** Every **rectangle** meets every requirement of a parallelogram ($2$ pairs of parallel opposite sides), so every rectangle belongs inside the parallelogram family.\n- **Counterexample:** A slanted $7\\text{ m}$ by $3\\text{ m}$ parallelogram with $70^\\circ$ and $110^\\circ$ corners has two parallel pairs yet no $90^\\circ$ corners, so **not every parallelogram is a rectangle**.\n\nUse that same checklist for any pair of families: check whether the first shape satisfies EVERY rule of the second family, or try to sketch a counterexample.",
+				WorkedExample: "Every rectangle has two pairs of parallel opposite sides. Does that mean every parallelogram is also a rectangle, or only the other way around?\n\nUse the diagram and the **rule checklist and counterexample** test:\n- **Always true:** Every **rectangle** meets every requirement of a parallelogram ($2$ pairs of parallel opposite sides), so every rectangle belongs inside the parallelogram family.\n- **Counterexample:** A slanted $7\\text{ m}$ by $3\\text{ m}$ parallelogram with $70^\\circ$ and $110^\\circ$ corners has two parallel pairs yet no $90^\\circ$ corners, so **not every parallelogram is a rectangle**.\n\nUse that same checklist for any pair of families: check whether the first shape satisfies EVERY rule of the second family, or try to sketch a counterexample.",
 				Assets:        []lessons.Asset{},
 			},
 		},
@@ -1615,8 +1622,9 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 		DiagramMaxHeight: 400,
 		KPs: []grade4LessonKP{
 			{
-				Label:   "Test candidate fold lines so the whole outline coincides",
-				Section: "Test candidate fold lines so the whole outline coincides",
+				Label:       "Test candidate fold lines so the whole outline coincides",
+				Section:     "Test candidate fold lines so the whole outline coincides",
+				ThinkPrompt: "If you fold a 6 by 3 paper rectangle corner to corner along its diagonal, do the corners land directly on top of each other or overhang?",
 				Subgoals: []string{
 					"Require the entire outline (every edge and corner) to coincide when folded",
 					"Describe folds by corners and midpoints so the rule stays true when rotated",
@@ -1625,8 +1633,9 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 				Assets:        []lessons.Asset{},
 			},
 			{
-				Label:   "Count lines of symmetry across polygons and letters",
-				Section: "Count lines of symmetry across polygons and letters",
+				Label:       "Count lines of symmetry across polygons and letters",
+				Section:     "Count lines of symmetry across polygons and letters",
+				ThinkPrompt: "Picture folding the block capital letters A and S down the middle. Which letter's halves land directly on top of each other?",
 				Subgoals: []string{
 					"Apply the whole-outline fold test to regular polygons and symmetric block letters",
 					"Notice that a regular polygon with n equal sides and angles has n lines of symmetry",
@@ -2260,8 +2269,9 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 		DiagramMaxHeight: 370,
 		KPs: []grade4LessonKP{
 			{
-				Label:   "Find elapsed minutes by bridging to the next hour",
-				Section: "Find elapsed minutes by bridging to the next hour",
+				Label:       "Find elapsed minutes by bridging to the next hour",
+				Section:     "Find elapsed minutes by bridging to the next hour",
+				ThinkPrompt: "A walk starts at 1:50 p.m. and ends at 2:10 p.m. Why is the elapsed time 20 minutes instead of 210 - 150 = 60 minutes?",
 				Subgoals: []string{
 					"Hop from the start time to the next whole hour (:00) using 60 minutes per hour",
 					"Add the remaining minutes after the hour (or subtract minutes directly within the same hour)",
@@ -2270,13 +2280,14 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 				Assets:        []lessons.Asset{},
 			},
 			{
-				Label:   "Find end times and start times across an hour",
-				Section: "Find end times and start times across an hour",
+				Label:       "Find end times and start times across an hour",
+				Section:     "Find end times and start times across an hour",
+				ThinkPrompt: "A club starts at 4:40 p.m. and lasts 35 minutes. Why can't the end time be 4:75 p.m.?",
 				Subgoals: []string{
 					"Hop forward to :00 and add remaining minutes to find an end time",
 					"Hop backward to :00 and count back from 60 into the previous hour to find a start time",
 				},
-				WorkedExample: "Suppose an event starts at **2:45 p.m.** and lasts **$35$ minutes** — when does it end? And if it ended at **3:20 p.m.** after **$35$ minutes**, how do you trace back to the start?\n\n- **Forward:** Use $15$ minutes to reach **3:00 p.m.**, leaving $35 - 15 = 20$ minutes past 3:00 -> **3:20 p.m.** (never 2:80 p.m.!).\n- **Backward:** Hop back $20$ minutes from **3:20 p.m.** to **3:00 p.m.**, then step $15$ minutes ($35 - 20 = 15$) back into the **2** o'clock hour ($60 - 15 = 45$) -> **2:45 p.m.**",
+				WorkedExample: "Suppose a club starts at **4:40 p.m.** and lasts **$35$ minutes**. When does it end? And if it ended at **5:15 p.m.** after **$35$ minutes**, how do you trace back to the start?\n\n- **Forward:** Use $20$ minutes to reach **5:00 p.m.**, leaving $35 - 20 = 15$ minutes past 5:00 -> **5:15 p.m.** (never 4:75 p.m.!).\n- **Backward:** Hop back $15$ minutes from **5:15 p.m.** to **5:00 p.m.**, then step $20$ minutes ($35 - 15 = 20$) back into the **4** o'clock hour ($60 - 20 = 40$) -> **4:40 p.m.**",
 				Assets:        []lessons.Asset{},
 			},
 		},
@@ -2288,8 +2299,9 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 		DiagramMaxHeight: 370,
 		KPs: []grade4LessonKP{
 			{
-				Label:   "Count up to find change in cents",
-				Section: "Count up to find change in cents",
+				Label:       "Count up to find change in cents",
+				Section:     "Count up to find change in cents",
+				ThinkPrompt: "An item costs \\$2.75 paid with \\$5.00. To count up from 75 cents to \\$3.00, do you add 25 cents or 35 cents?",
 				Subgoals: []string{
 					"Count up from the price's cents to the next whole dollar (100 cents = $1.00)",
 					"Add the remaining whole dollars as hundreds of cents",
@@ -2298,8 +2310,9 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 				Assets:        []lessons.Asset{},
 			},
 			{
-				Label:   "Find dollar-and-cents change for one or two items",
-				Section: "Find dollar-and-cents change for one or two items",
+				Label:       "Find dollar-and-cents change for one or two items",
+				Section:     "Find dollar-and-cents change for one or two items",
+				ThinkPrompt: "A lantern kit costs \\$6.75 paid with a \\$10.00 bill. Is the change \\$4.25 or \\$3.25, and why?",
 				Subgoals: []string{
 					"Add the prices of all items first before counting up to the bill",
 					"Verify that the final dollar count accounts for the dollar used while bridging cents",
@@ -2585,7 +2598,7 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 					"Tell apart numerical survey questions (counts or measurements) from categorical questions (labels or preferences)",
 					"Collect whole-number survey observations onto a line plot and interpret scaled bar graphs",
 				},
-				WorkedExample: "Data investigations start with the right question and display:\n- **Numerical data:** Ask for a **number**, like minutes read or plant height in cm.\n- **Categorical data:** Ask for a **label**, like favorite color or sport.\n- **Collect observations:** Stack one **X** above each student's whole-number answer on a line plot.\n- **Read a scaled bar graph:** Check the scale first (for example, each grid line counts by $2$ or $5$). Read each bar's value before adding or subtracting.",
+				WorkedExample: "Data investigations start with the right question and display:\n- **Numerical data:** Ask for a **number**, like minutes read or plant height in cm.\n- **Categorical data:** Ask for a **label**, like favorite color or sport.\n- **Collect observations:** Stack one **X** above each student's whole-number answer on a line plot.\n- **Read a scaled bar graph (including half-steps):** Suppose each grid line counts by **$4$** books. If Monday's bar lands on the **$12$** line and Tuesday's bar stops **halfway between $4$ and $8$**, Tuesday represents **$6$** books (halfway between $4$ and $8$ adds half of $4$, which is $2$). To find how many more books Monday has than Tuesday, subtract: **$12 - 6 = 6$ books**.",
 				Assets:        []lessons.Asset{},
 			},
 		},

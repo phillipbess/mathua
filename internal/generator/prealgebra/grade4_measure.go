@@ -228,6 +228,33 @@ func grade4MeasureConvert(kp int) generator.Problem {
 				},
 			}
 		}
+		if u.bigShort == "lb" {
+			// Keep lb/oz reverse lookups Grade-4 accessible via doubling a shown
+			// table row (2 lb = 32 oz -> 4 lb = 64 oz or 3 lb = 48 oz -> 6 lb = 96 oz)
+			// rather than requiring Grade 5 two-digit division by 16.
+			rowSet = [3]int{1, 2, 3}
+			baseRow := 2
+			if rand.Intn(2) == 0 {
+				baseRow = 3
+			}
+			target = baseRow * 2
+			targetSmall = target * u.factor
+			tbl = fmt.Sprintf("%d %s = %d %s | %d %s = %d %s | %d %s = %d %s",
+				rowSet[0], u.bigShort, rowSet[0]*u.factor, u.smallShort,
+				rowSet[1], u.bigShort, rowSet[1]*u.factor, u.smallShort,
+				rowSet[2], u.bigShort, rowSet[2]*u.factor, u.smallShort)
+			q := fmt.Sprintf("Complete this conversion table for %s and %s: %s | ? %s = %d %s. What number replaces ? (enter a number)",
+				u.bigLabel, u.smallLabel, tbl, u.bigShort, targetSmall, u.smallShort)
+			expl := fmt.Sprintf("In the table, %d %s = %d %s. Doubling %d %s gives %d %s, so doubling %d %s gives %d %s.",
+				baseRow, u.bigShort, baseRow*u.factor, u.smallShort, baseRow*u.factor, u.smallShort, targetSmall, u.smallShort, baseRow, u.bigShort, target, u.bigShort)
+			return generator.Problem{
+				Question: q, Answer: strconv.Itoa(target), Explanation: expl, KPOrdinal: mode,
+				Facts: map[string]string{
+					"kind": "table_reverse", "big": strconv.Itoa(target), "factor": strconv.Itoa(u.factor),
+					"from": u.bigShort, "to": u.smallShort, "answer": strconv.Itoa(target),
+				},
+			}
+		}
 		q := fmt.Sprintf("Complete this conversion table for %s and %s: %s | ? %s = %d %s. What number replaces ? (enter a number)",
 			u.bigLabel, u.smallLabel, tbl, u.bigShort, targetSmall, u.smallShort)
 		expl := fmt.Sprintf("Each 1 %s equals %d %s in the table, so divide %d by %d: %d / %d = %d %s.",

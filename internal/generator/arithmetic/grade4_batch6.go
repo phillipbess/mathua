@@ -1131,7 +1131,7 @@ func grade4TimeElapsedProblem(kp int) generator.Problem {
 			sH = 1 + rand.Intn(9)     // 1..9 -> end in 2..10
 			sM = 30 + rand.Intn(6)*5  // 30..55
 			dur = 20 + rand.Intn(7)*5 // 20..50
-			if sM+dur >= 65 && sM+dur <= 95 && !(sH == 2 && sM == 45 && dur == 35) {
+			if sM+dur >= 65 && sM+dur <= 95 && !(sH == 2 && sM == 45 && dur == 35) && !(sH == 4 && sM == 40 && dur == 35) {
 				break
 			}
 		}
@@ -1139,11 +1139,20 @@ func grade4TimeElapsedProblem(kp int) generator.Problem {
 		ansTot := startTot + dur
 		toHour := 60 - sM
 		rem := dur - toHour
-		// Generate 3 distinct plausible clock distractors spanning below and above ansTot.
+		// Generate 3 distinct plausible clock distractors spanning below and above ansTot,
+		// guaranteeing at least one distractor stays in the end hour (sH+1) so the hour never leaks the answer.
 		offsets := []int{-15, -10, -5, 5, 10, 15, 20, -20}
 		rand.Shuffle(len(offsets), func(i, j int) { offsets[i], offsets[j] = offsets[j], offsets[i] })
 		used := map[int]bool{ansTot: true, startTot: true}
 		dTots := make([]int, 0, 3)
+		for _, off := range offsets {
+			v := ansTot + off
+			if v >= (sH+1)*60 && v < 12*60 && !used[v] {
+				used[v] = true
+				dTots = append(dTots, v)
+				break
+			}
+		}
 		for _, off := range offsets {
 			v := ansTot + off
 			if v >= 60 && v < 12*60 && !used[v] {
@@ -1169,7 +1178,7 @@ func grade4TimeElapsedProblem(kp int) generator.Problem {
 		eH = 2 + rand.Intn(9)     // 2..10 -> start in 1..9
 		eM = 5 + rand.Intn(5)*5   // 5..25
 		dur = 25 + rand.Intn(6)*5 // 25..50
-		if dur > eM && dur-eM <= 45 && !(eH == 3 && eM == 20 && dur == 35) {
+		if dur > eM && dur-eM <= 45 && !(eH == 3 && eM == 20 && dur == 35) && !(eH == 5 && eM == 15 && dur == 35) {
 			break
 		}
 	}
@@ -1180,6 +1189,15 @@ func grade4TimeElapsedProblem(kp int) generator.Problem {
 	rand.Shuffle(len(offsets), func(i, j int) { offsets[i], offsets[j] = offsets[j], offsets[i] })
 	used := map[int]bool{ansTot: true, endTot: true}
 	dTots := make([]int, 0, 3)
+	ansHour := ansTot / 60
+	for _, off := range offsets {
+		v := ansTot + off
+		if v >= ansHour*60 && v < (ansHour+1)*60 && v >= 60 && v < 12*60 && !used[v] {
+			used[v] = true
+			dTots = append(dTots, v)
+			break
+		}
+	}
 	for _, off := range offsets {
 		v := ansTot + off
 		if v >= 60 && v < 12*60 && !used[v] {
@@ -1287,16 +1305,25 @@ func grade4MoneyChangeProblem(kp int) generator.Problem {
 		centsPool := []int{15, 22, 28, 35, 42, 45, 58, 62, 68, 72, 78, 84, 85}
 		pCen := centsPool[rand.Intn(len(centsPool))]
 		pDol := 3 + rand.Intn(bill-5) // leaves at least $1.15 change and $3+ price
+		if rand.Intn(5) == 0 {
+			pDol = bill - 1 // ~20% sub-$1.00 change ($0.xx)
+		}
 		price := pDol*100 + pCen
 		change := bill*100 - price
 		toNext := 100 - pCen
 		nextDol := pDol + 1
 		extraDol := bill - nextDol
+		var expl string
+		if extraDol == 0 {
+			expl = fmt.Sprintf("Count up from %s to %s: +%d cents reaches %s, giving %s.", fmtMoney(price), fmtMoney(bill*100), toNext, fmtMoney(bill*100), fmtMoney(change))
+		} else {
+			expl = fmt.Sprintf("Count up from %s: +%d cents reaches %s, then +%s reaches %s, giving %s.", fmtMoney(price), toNext, fmtMoney(nextDol*100), fmtMoney(extraDol*100), fmtMoney(bill*100), fmtMoney(change))
+		}
 		return makeG4ArithChoice(kp, g4ArithChoice{
 			stem:        fmt.Sprintf("%s costs %s. Paid with a %s bill, how much change should be returned?", item, fmtMoney(price), fmtMoney(bill*100)),
 			correct:     fmtMoney(change),
 			distractors: pickDistractors(change, bill*100),
-			explanation: fmt.Sprintf("Count up from %s: +%d cents reaches %s, then +%s reaches %s, giving %s.", fmtMoney(price), toNext, fmtMoney(nextDol*100), fmtMoney(extraDol*100), fmtMoney(bill*100), fmtMoney(change)),
+			explanation: expl,
 		})
 	}
 	// Two-item combined purchase with $10.00 or $20.00 bill.
