@@ -2260,11 +2260,29 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 					}
 					return fmt.Sprintf("Check how many are left over after subtracting all full groups of %d from %d.", div, dividend)
 				}
+				hasFirstStep := strings.Contains(lowQ, "first take away")
+				firstGroups := 0
+				if hasFirstStep && len(nums) >= 3 {
+					firstGroups, _ = strconv.Atoi(strings.ReplaceAll(nums[2], ",", ""))
+				}
 				if tensChunk > 0 && sub == tensChunk {
 					return fmt.Sprintf("%d is only the first tens chunk (%d x %d = %d). Keep dividing what is left and add the partial quotients.", tensChunk, tensChunk, div, tensChunk*div)
 				}
-				if onesChunk > 0 && sub == onesChunk {
-					return fmt.Sprintf("%d is only the ones chunk. Remember to add the tens chunk you took out first.", onesChunk)
+				if tensChunk > 0 && onesChunk > 0 && sub == onesChunk && sub == rem {
+					if hasFirstStep && firstGroups > 0 {
+						return fmt.Sprintf("Are you counting full groups or leftovers? Combine the %d groups already taken out with any more full groups of %d.", firstGroups, div)
+					}
+					return fmt.Sprintf("Are you counting full groups or leftovers? Try taking out a friendly tens chunk of %d, then combine all the full groups.", div)
+				}
+				if tensChunk > 0 && onesChunk > 0 && sub == onesChunk {
+					if hasFirstStep && firstGroups > 0 && firstGroups == tensChunk {
+						return fmt.Sprintf("The problem already took out %d groups of %d first. Combine those %d groups with any extra full groups of %d from what is left.", firstGroups, div, firstGroups, div)
+					}
+					grpWord := "groups"
+					if sub == 1 {
+						grpWord = "group"
+					}
+					return fmt.Sprintf("%d %s of %d is %d, which leaves more full groups of %d in %d. Try taking out a friendly tens chunk of %d and combine all the full groups.", sub, grpWord, div, sub*div, div, dividend, div)
 				}
 				if sub == rem && sub != exp {
 					return fmt.Sprintf("%d is the leftover remainder, not the whole-number quotient.", rem)

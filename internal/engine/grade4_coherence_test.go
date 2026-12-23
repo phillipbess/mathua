@@ -5207,11 +5207,28 @@ func TestGrade4Tier2PracticeQualityRepairs(t *testing.T) {
 	if res := eng.GradeAnswerForQuestion("arith.div.partial_quotients", qPQ1, "19", "10"); res.Correct || !strings.Contains(res.Diagnosis, "first tens chunk") {
 		t.Fatalf("T2-03 partial_quotients KP 1 tens-only cue missing: %+v", res)
 	}
-	if res := eng.GradeAnswerForQuestion("arith.div.partial_quotients", qPQ1, "19", "9"); res.Correct || !strings.Contains(res.Diagnosis, "ones chunk") {
-		t.Fatalf("T2-03 partial_quotients KP 1 ones-only cue missing: %+v", res)
+	if res := eng.GradeAnswerForQuestion("arith.div.partial_quotients", qPQ1, "19", "9"); res.Correct || !strings.Contains(res.Diagnosis, "9 groups of 6 is 54") || strings.Contains(res.Diagnosis, "you took out") || strings.Contains(res.Diagnosis, "19") {
+		t.Fatalf("T2-03 partial_quotients unscaffolded KP 1 9 must avoid unobserved attribution and leak: %+v", res)
 	}
 	if res := eng.GradeAnswerForQuestion("arith.div.partial_quotients", qPQ1, "19", "3"); res.Correct || !strings.Contains(res.Diagnosis, "leftover remainder") {
 		t.Fatalf("T2-03 partial_quotients KP 1 bare-remainder cue missing: %+v", res)
+	}
+	// Ambiguous ones-digit == remainder contrast on unscaffolded 74 / 6 = 12 R 2.
+	qPQ1Amb := "Divide 74 by 6 using partial quotients. What is the whole-number quotient? (enter a number)"
+	if res := eng.GradeAnswerForQuestion("arith.div.partial_quotients", qPQ1Amb, "12", "2"); res.Correct || !strings.Contains(res.Diagnosis, "Are you counting full groups or leftovers?") || strings.Contains(res.Diagnosis, "you took out") || strings.Contains(res.Diagnosis, "12") {
+		t.Fatalf("T2-03 partial_quotients unscaffolded ambiguous 74/6<-2 must stay neutral without unobserved attribution: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("arith.div.partial_quotients", qPQ1Amb, "12", "12"); !res.Correct {
+		t.Fatalf("T2-03 partial_quotients 74/6<-12 must be accepted: %+v", res)
+	}
+	// Scaffolded KP 1 prompt that explicitly supplies the first step.
+	qPQ1Scaf := "To divide 117 by 6 using partial quotients, first take away 10 groups of 6 (60), leaving 57. How many total groups of 6 fit in 117? (enter a number)"
+	if res := eng.GradeAnswerForQuestion("arith.div.partial_quotients", qPQ1Scaf, "19", "9"); res.Correct || !strings.Contains(res.Diagnosis, "already took out 10 groups of 6") || strings.Contains(res.Diagnosis, "you took out") || strings.Contains(res.Diagnosis, "19") {
+		t.Fatalf("T2-03 partial_quotients scaffolded KP 1 9 cue mismatch: %+v", res)
+	}
+	qPQ1ScafAmb := "To divide 74 by 6 using partial quotients, first take away 10 groups of 6 (60), leaving 14. How many total groups of 6 fit in 74? (enter a number)"
+	if res := eng.GradeAnswerForQuestion("arith.div.partial_quotients", qPQ1ScafAmb, "12", "2"); res.Correct || !strings.Contains(res.Diagnosis, "Are you counting full groups or leftovers?") || !strings.Contains(res.Diagnosis, "10 groups already taken out") || strings.Contains(res.Diagnosis, "12") {
+		t.Fatalf("T2-03 partial_quotients scaffolded ambiguous 74/6<-2 cue mismatch: %+v", res)
 	}
 	qPQ2 := "Using partial quotients to divide 117 by 6, what is the remainder after taking out all full groups of 6? (enter a number)"
 	if res := eng.GradeAnswerForQuestion("arith.div.partial_quotients", qPQ2, "3", "6"); res.Correct || !strings.Contains(res.Diagnosis, "smaller than 6") {
@@ -5247,11 +5264,12 @@ func TestGrade4Tier2PracticeQualityRepairs(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if strings.Contains(p3.Question, "(") && !strings.HasSuffix(p3.Question, "(enter a number)") {
-			t.Fatalf("T2-03 partial_quotients KP 3 still leaks chunk product in parentheses: %q", p3.Question)
+		if !strings.HasSuffix(p3.Question, " (enter a number)") {
+			t.Fatalf("T2-03 partial_quotients KP 3 missing expected '(enter a number)' suffix: %q", p3.Question)
 		}
-		if strings.Count(p3.Question, "(") != 1 {
-			t.Fatalf("T2-03 partial_quotients KP 3 expected only '(enter a number)' parens: %q", p3.Question)
+		body := strings.TrimSuffix(p3.Question, " (enter a number)")
+		if strings.ContainsAny(body, "()") {
+			t.Fatalf("T2-03 partial_quotients KP 3 body still leaks parenthesized giveaway: %q", p3.Question)
 		}
 	}
 
