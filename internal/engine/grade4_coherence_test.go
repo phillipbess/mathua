@@ -5521,8 +5521,20 @@ func TestGrade4Tier3APracticeQualityRepairs(t *testing.T) {
 		t.Fatalf("T3A-05 symmetry KP 2 positive count cue missing: %+v", res)
 	}
 	qSymMC := "A non-square rectangle has sides 8 cm and 4 cm. Which fold line is a line of symmetry?\n\nA) A line joining midpoints of opposite sides\nB) A diagonal connecting opposite corners\nC) None\nD) A line through one corner"
-	if res := eng.GradeAnswerForQuestion("geo.transform.symmetry", qSymMC, "A line joining midpoints of opposite sides", "B"); res.Correct || !strings.Contains(res.Diagnosis, "overhang") {
-		t.Fatalf("T3A-05 symmetry KP 1 MC diagonal cue missing: %+v", res)
+	if res := eng.GradeAnswerForQuestion("geo.transform.symmetry", qSymMC, "A line joining midpoints of opposite sides", "B"); res.Correct || !strings.Contains(res.Diagnosis, "overhang") || !strings.Contains(res.Diagnosis, "non-square rectangle") {
+		t.Fatalf("T3A-05 symmetry KP 1 MC rectangle diagonal cue missing: %+v", res)
+	}
+	// T3A-R2: Parallelogram prompt mentioning "neither a rectangle nor a rhombus" must not misroute to rectangle or rhombus cues.
+	qSymPara := "A parallelogram has side lengths 14 cm, 7 cm, 14 cm and 7 cm with angles 75 and 105 degrees (neither a rectangle nor a rhombus). Which fold line makes the entire outline coincide?\n\nA) None: no fold matches the whole outline\nB) Folding along the diagonal between the two 75-degree corners\nC) A line joining midpoints of the two 14 cm opposite sides\nD) A line joining midpoints of the two 7 cm opposite sides"
+	for _, pick := range []string{"B", "C", "D"} {
+		if res := eng.GradeAnswerForQuestion("geo.transform.symmetry", qSymPara, "None: no fold matches the whole outline", pick); res.Correct || !strings.Contains(res.Diagnosis, "slanted corners and unequal side lengths") || strings.Contains(strings.ToLower(res.Diagnosis), "rectangle") || strings.Contains(strings.ToLower(res.Diagnosis), "rhombus") {
+			t.Fatalf("T3A-R2 parallelogram pick %s misrouted: %+v", pick, res)
+		}
+	}
+	// T3A-R3: Rhombus midline miss must neither generalize slanted corners to all rhombuses nor give away the diagonal.
+	qSymRhom := "A rhombus has four 6 cm sides and angles of 75 and 105 degrees. Which fold line is a line of symmetry?\n\nA) A diagonal connecting two opposite corners\nB) A midline connecting two opposite side centers\nC) A slant from one 75-degree corner to a midpoint\nD) None: no fold matches the whole outline"
+	if res := eng.GradeAnswerForQuestion("geo.transform.symmetry", qSymRhom, "A diagonal connecting two opposite corners", "B"); res.Correct || !strings.Contains(res.Diagnosis, "which corners would meet") || strings.Contains(strings.ToLower(res.Diagnosis), "diagonal") || strings.Contains(strings.ToLower(res.Diagnosis), "opposite corners") || strings.Contains(strings.ToLower(res.Diagnosis), "slanted") {
+		t.Fatalf("T3A-R3 rhombus midline cue mismatch or leak: %+v", res)
 	}
 	qAng90 := "A 90-degree right angle is split into two non-overlapping parts. One part measures 28 degrees. What is the other part? (enter a number)"
 	if res := eng.GradeAnswerForQuestion("geo.basic.angle_measure", qAng90, "62", "152"); res.Correct || !strings.Contains(res.Diagnosis, "90 degrees, not 180") {

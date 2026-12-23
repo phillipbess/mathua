@@ -3075,14 +3075,14 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 			if chosen == "" {
 				return ""
 			}
-			if strings.Contains(lowQ, "rectangle") && strings.Contains(chosen, "diagonal") {
-				return "Check the corners when folding a non-square rectangle corner to corner: the corners overhang instead of landing directly on top of each other."
-			}
-			if strings.Contains(lowQ, "rhombus") && strings.Contains(chosen, "midline") {
-				return "Because a rhombus has slanted corners, folding across opposite side midpoints leaves the corners misaligned. Test folding between opposite corners."
-			}
 			if strings.Contains(lowQ, "parallelogram") && !strings.HasPrefix(chosen, "none") {
 				return "Test whether the slanted corners and unequal side lengths actually land directly on top of each other along that fold."
+			}
+			if strings.Contains(lowQ, "rectangle") && !strings.Contains(lowQ, "neither a rectangle") && strings.Contains(chosen, "diagonal") {
+				return "Check the corners when folding a non-square rectangle corner to corner: the corners overhang instead of landing directly on top of each other."
+			}
+			if strings.Contains(lowQ, "rhombus") && !strings.Contains(lowQ, "nor a rhombus") && strings.Contains(chosen, "midline") {
+				return "If you fold this shape along your line, which corners would meet? Would every edge match?"
 			}
 			return "Picture folding the entire outline along that line: every edge, bar and corner must land directly on top of the other half."
 		}

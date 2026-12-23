@@ -2671,3 +2671,46 @@ func TestGrade4ExperienceSprintParentInsightAndReviewCap(t *testing.T) {
 		t.Fatalf("expected today (%s) to be rejected as a future local pause date", today)
 	}
 }
+
+func TestGrade4MoneyThinkPromptMathAndEscaping(t *testing.T) {
+	spec, ok := grade4ReviewedLessons["arith.money.change"]
+	if !ok || len(spec.KPs) < 2 {
+		t.Fatalf("arith.money.change lesson missing or incomplete: ok=%v len=%d", ok, len(spec.KPs))
+	}
+	tp1 := spec.KPs[0].ThinkPrompt
+	if !strings.Contains(tp1, `from \$2.75 to \$3.00`) || strings.Contains(tp1, "from 75 cents") {
+		t.Fatalf("T3A-R1 arith.money.change KP 1 ThinkPrompt must bridge from $2.75 to $3.00: %q", tp1)
+	}
+	// Verify every currency '$' in both money ThinkPrompts is escaped as '\$' for KaTeX.
+	for idx, kp := range spec.KPs {
+		tp := kp.ThinkPrompt
+		if strings.TrimSpace(tp) == "" {
+			t.Fatalf("arith.money.change KP %d missing ThinkPrompt", idx+1)
+		}
+		for i := 0; i < len(tp); i++ {
+			if tp[i] == '$' && (i == 0 || tp[i-1] != '\\') {
+				t.Fatalf("arith.money.change KP %d ThinkPrompt has unescaped '$' at %d: %q", idx+1, i, tp)
+			}
+		}
+	}
+	// Verify exactly one of the offered cent choices (25 cents vs 35 cents) bridges $2.75 to $3.00.
+	const startCents, targetCents = 275, 300
+	matches := 0
+	for _, opt := range []struct {
+		label string
+		cents int
+	}{
+		{"25 cents", 25},
+		{"35 cents", 35},
+	} {
+		if !strings.Contains(tp1, opt.label) {
+			t.Fatalf("T3A-R1 KP 1 ThinkPrompt missing option %q: %q", opt.label, tp1)
+		}
+		if startCents+opt.cents == targetCents {
+			matches++
+		}
+	}
+	if matches != 1 {
+		t.Fatalf("T3A-R1 KP 1 ThinkPrompt expected exactly 1 choice reaching $3.00, got %d", matches)
+	}
+}

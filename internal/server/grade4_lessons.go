@@ -2301,7 +2301,7 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 			{
 				Label:       "Count up to find change in cents",
 				Section:     "Count up to find change in cents",
-				ThinkPrompt: "An item costs \\$2.75 paid with \\$5.00. To count up from 75 cents to \\$3.00, do you add 25 cents or 35 cents?",
+				ThinkPrompt: "An item costs \\$2.75 paid with \\$5.00. To count up from \\$2.75 to \\$3.00, do you add 25 cents or 35 cents?",
 				Subgoals: []string{
 					"Count up from the price's cents to the next whole dollar (100 cents = $1.00)",
 					"Add the remaining whole dollars as hundreds of cents",
