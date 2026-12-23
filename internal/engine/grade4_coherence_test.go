@@ -4259,10 +4259,14 @@ func TestGrade4TeacherV2PolishRepairs(t *testing.T) {
 		t.Fatalf("frac.basics.equivalent missing_numerator unscaled-numerator diagnosis missing: %+v", res)
 	}
 
-	// 4b. arith.div.interpret_remainder diagnoses bare remainder, Q R r notation, q on needed and q+1 on exact fit.
+	// 4b. arith.div.interpret_remainder diagnoses bare remainder (including 0 on exact fit),
+	// Q R r notation, q on needed and q+1 on exact fit without leaking the quotient.
 	qBoats := "There are 25 passengers, and each boat holds 6 passengers. At least how many boats are needed for everyone?"
 	if res := eng.GradeAnswerForQuestion("arith.div.interpret_remainder", qBoats, "5", "1"); res.Correct || !strings.Contains(res.Diagnosis, "1 is the leftover amount") || strings.Contains(res.Diagnosis, " 5") {
 		t.Fatalf("interpret_remainder bare-remainder diagnosis unexpected: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("arith.div.interpret_remainder", qBoats, "5", "0"); res.Correct || strings.Contains(res.Diagnosis, "0 is left over") {
+		t.Fatalf("interpret_remainder nonzero problem should not claim 0 is left over: %+v", res)
 	}
 	if res := eng.GradeAnswerForQuestion("arith.div.interpret_remainder", qBoats, "5", "4 R 1"); res.Correct || !strings.Contains(res.Diagnosis, "not a quotient with R") {
 		t.Fatalf("interpret_remainder Q R r diagnosis unexpected: %+v", res)
@@ -4273,9 +4277,31 @@ func TestGrade4TeacherV2PolishRepairs(t *testing.T) {
 	if res := eng.GradeAnswerForQuestion("arith.div.interpret_remainder", qBoats, "5", "5"); !res.Correct {
 		t.Fatalf("interpret_remainder correct answer 5 rejected: %+v", res)
 	}
-	qBoatsExact := "There are 24 passengers, and each boat holds 6 passengers. At least how many boats are needed for everyone?"
-	if res := eng.GradeAnswerForQuestion("arith.div.interpret_remainder", qBoatsExact, "4", "5"); res.Correct || !strings.Contains(res.Diagnosis, "divides evenly") {
-		t.Fatalf("interpret_remainder exact-fit diagnosis unexpected: %+v", res)
+	qBoatsExactNeeded := "There are 24 passengers, and each boat holds 6 passengers. At least how many boats are needed for everyone?"
+	if res := eng.GradeAnswerForQuestion("arith.div.interpret_remainder", qBoatsExactNeeded, "4", "0"); res.Correct || !strings.Contains(res.Diagnosis, "0 is left over") || !strings.Contains(res.Diagnosis, "full groups of 6 fit in 24") || strings.Contains(res.Diagnosis, " 4") {
+		t.Fatalf("interpret_remainder exact-fit needed 0 diagnosis unexpected: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("arith.div.interpret_remainder", qBoatsExactNeeded, "4", "5"); res.Correct || !strings.Contains(res.Diagnosis, "divides evenly") || !strings.Contains(res.Diagnosis, "0 left over") || !strings.Contains(res.Diagnosis, "Do you need an extra group?") || strings.Contains(res.Diagnosis, " 4") {
+		t.Fatalf("interpret_remainder exact-fit needed q+1 diagnosis unexpected: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("arith.div.interpret_remainder", qBoatsExactNeeded, "4", "4"); !res.Correct {
+		t.Fatalf("interpret_remainder exact-fit needed correct answer 4 rejected: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("arith.div.interpret_remainder", qBoatsExactNeeded, "4", "4 R 0"); res.Correct || !strings.Contains(res.Diagnosis, "not a quotient with R") {
+		t.Fatalf("interpret_remainder exact-fit needed Q R 0 diagnosis unexpected: %+v", res)
+	}
+	qBoatsExactFull := "There are 24 passengers, and each boat holds 6 passengers. How many completely full boats can be filled?"
+	if res := eng.GradeAnswerForQuestion("arith.div.interpret_remainder", qBoatsExactFull, "4", "0"); res.Correct || !strings.Contains(res.Diagnosis, "0 is left over") || !strings.Contains(res.Diagnosis, "full groups of 6 fit in 24") || strings.Contains(res.Diagnosis, " 4") {
+		t.Fatalf("interpret_remainder exact-fit full 0 diagnosis unexpected: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("arith.div.interpret_remainder", qBoatsExactFull, "4", "5"); res.Correct || !strings.Contains(res.Diagnosis, "divides evenly") || !strings.Contains(res.Diagnosis, "0 left over") || !strings.Contains(res.Diagnosis, "Can you fill an extra group?") || strings.Contains(res.Diagnosis, " 4") {
+		t.Fatalf("interpret_remainder exact-fit full q+1 diagnosis unexpected: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("arith.div.interpret_remainder", qBoatsExactFull, "4", "4"); !res.Correct {
+		t.Fatalf("interpret_remainder exact-fit full correct answer 4 rejected: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("arith.div.interpret_remainder", qBoatsExactFull, "4", "4 R 0"); res.Correct || !strings.Contains(res.Diagnosis, "not a quotient with R") {
+		t.Fatalf("interpret_remainder exact-fit full Q R 0 diagnosis unexpected: %+v", res)
 	}
 	qBoatsFull := "There are 25 passengers, and each boat holds 6 passengers. How many completely full boats can be filled?"
 	if res := eng.GradeAnswerForQuestion("arith.div.interpret_remainder", qBoatsFull, "4", "5"); res.Correct || !strings.Contains(res.Diagnosis, "completely full groups of 6") {
@@ -4283,6 +4309,27 @@ func TestGrade4TeacherV2PolishRepairs(t *testing.T) {
 	}
 	if res := eng.GradeAnswerForQuestion("arith.div.interpret_remainder", qBoatsFull, "4", "1"); res.Correct || !strings.Contains(res.Diagnosis, "1 is the leftover amount") || strings.Contains(res.Diagnosis, " 4") {
 		t.Fatalf("interpret_remainder full-only bare-remainder diagnosis leaked exp or missed cue: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("arith.div.interpret_remainder", qBoatsFull, "4", "4"); !res.Correct {
+		t.Fatalf("interpret_remainder full-only correct answer 4 rejected: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("arith.div.interpret_remainder", qBoatsFull, "4", "4 R 1"); res.Correct || !strings.Contains(res.Diagnosis, "not a quotient with R") {
+		t.Fatalf("interpret_remainder full-only Q R 1 diagnosis unexpected: %+v", res)
+	}
+	// Nonzero remainder equal to expected answer: keep correct answer accepted and coaching accurate.
+	qRemEqExpNeeded := "There are 22 passengers, and each boat holds 6 passengers. At least how many boats are needed for everyone?"
+	if res := eng.GradeAnswerForQuestion("arith.div.interpret_remainder", qRemEqExpNeeded, "4", "4"); !res.Correct {
+		t.Fatalf("interpret_remainder rem==exp needed answer 4 rejected: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("arith.div.interpret_remainder", qRemEqExpNeeded, "4", "3"); res.Correct || !strings.Contains(res.Diagnosis, "3 full groups hold 18") {
+		t.Fatalf("interpret_remainder rem==exp needed q diagnosis unexpected: %+v", res)
+	}
+	qRemEqExpFull := "There are 21 passengers, and each boat holds 6 passengers. How many completely full boats can be filled?"
+	if res := eng.GradeAnswerForQuestion("arith.div.interpret_remainder", qRemEqExpFull, "3", "3"); !res.Correct {
+		t.Fatalf("interpret_remainder rem==exp full answer 3 rejected: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("arith.div.interpret_remainder", qRemEqExpFull, "3", "4"); res.Correct || !strings.Contains(res.Diagnosis, "completely full groups of 6") {
+		t.Fatalf("interpret_remainder rem==exp full q+1 diagnosis unexpected: %+v", res)
 	}
 
 	// 5. Grammar ("an 80-degree angle" across all buildRayLength modes), club refund clarity and rounding midpoint phrasing.

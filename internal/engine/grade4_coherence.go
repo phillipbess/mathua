@@ -2098,12 +2098,18 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 						return fmt.Sprintf("%d full groups hold %d, leaving %d still outside. Does that leftover need one more?", q, q*per, rem)
 					}
 					if (isFullOnly || rem == 0) && exp == q && sub == q+1 {
+						if rem == 0 && isFullOnly {
+							return fmt.Sprintf("%d divides evenly into groups of %d with 0 left over. Can you fill an extra group?", total, per)
+						}
 						if rem == 0 {
-							return fmt.Sprintf("%d divides evenly into %d groups of %d with 0 left over, so no extra group is needed.", total, q, per)
+							return fmt.Sprintf("%d divides evenly into groups of %d with 0 left over. Do you need an extra group?", total, per)
 						}
 						return fmt.Sprintf("This question asks only for completely full groups of %d; the %d left over cannot fill another group.", per, rem)
 					}
-					if rem > 0 && sub == rem && sub != exp && sub != q {
+					if sub == rem && sub != exp && sub != q {
+						if rem == 0 {
+							return fmt.Sprintf("0 is left over, not the number of groups. How many full groups of %d fit in %d?", per, total)
+						}
 						return fmt.Sprintf("%d is the leftover amount, not the number of groups. Divide %d by %d to find how many full groups fit, then check what the question asks.", rem, total, per)
 					}
 				}
