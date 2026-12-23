@@ -230,8 +230,10 @@ func TestGrade4CompareEqualityReasoningAndWholeSizes(t *testing.T) {
 	if res := h.app.eng.GradeAnswerForQuestion("frac.ops.compare", qEq, "=", "="); !res.Correct {
 		t.Fatalf("expected = to pass on 3/6 vs 5/10, got %+v", res)
 	}
-	if res := h.app.eng.GradeAnswerForQuestion("frac.ops.compare", qEq, "=", ">"); res.Correct || !strings.Contains(res.Diagnosis, "both equal 1/2") || strings.Contains(res.Diagnosis, "(=)") {
-		t.Fatalf("expected non-leaking equality diagnosis when missing 3/6 = 5/10, got %+v", res)
+	for _, wrongSym := range []string{"<", ">"} {
+		if res := h.app.eng.GradeAnswerForQuestion("frac.ops.compare", qEq, "=", wrongSym); res.Correct || !strings.Contains(res.Diagnosis, "double each numerator") || strings.Contains(strings.ToLower(res.Diagnosis), "both equal") || strings.Contains(res.Diagnosis, "(=)") {
+			t.Fatalf("expected non-leaking equality diagnosis on 3/6 vs 5/10 (%s), got %+v", wrongSym, res)
+		}
 	}
 	// Teacher Return on 24e33bc6: hundredths pairs on the same side of 1/2 must
 	// give the decisive hundredths conversion, never suggest comparing to 1/2.

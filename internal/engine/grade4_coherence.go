@@ -1680,7 +1680,7 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 				return h
 			}
 			if aNum*2 == aDen && bNum*2 == bDen {
-				return fmt.Sprintf("Compare each fraction to 1/2: %d/%d and %d/%d both equal 1/2 of the same whole.", aNum, aDen, bNum, bDen)
+				return fmt.Sprintf("Compare each fraction to 1/2: double each numerator in %d/%d and %d/%d and compare with its denominator.", aNum, aDen, bNum, bDen)
 			}
 			return fmt.Sprintf("Try rewriting both with denominator %d and compare the numerators.", lcmDen)
 		case aNum == bNum && aDen != bDen:
@@ -2266,9 +2266,6 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 			return fmt.Sprintf("%d wholes", v)
 		}
 		if ew, en, ed, eMixed := g4ParseMixedNumber(expected); eMixed {
-			if g4QuotRemRe.MatchString(cleaned) {
-				return fmt.Sprintf("You already divided into wholes and a remainder. Write the remainder as a fraction with denominator %d instead of using R.", ed)
-			}
 			var qNum, qDen int64
 			if m := g4LatexFracRe.FindStringSubmatch(question); m != nil {
 				qNum, _ = strconv.ParseInt(m[1], 10, 64)
@@ -2276,6 +2273,25 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 			} else if m := g4PlainFracGlobalRe.FindStringSubmatch(question); m != nil {
 				qNum, _ = strconv.ParseInt(m[1], 10, 64)
 				qDen, _ = strconv.ParseInt(m[2], 10, 64)
+			}
+			if qNum <= 0 || qDen <= 0 {
+				qNum, qDen = ew*ed+en, ed
+			}
+			if m := g4QuotRemRe.FindStringSubmatch(cleaned); m != nil {
+				uq, errQ := strconv.ParseInt(strings.ReplaceAll(m[1], ",", ""), 10, 64)
+				ur, errR := strconv.ParseInt(m[2], 10, 64)
+				if errQ == nil && errR == nil {
+					if ur >= qDen {
+						return fmt.Sprintf("A remainder must be smaller than the denominator %d (another whole fits inside %d). Recheck %d divided by %d, then write the leftover as a fraction over %d instead of using R.", qDen, ur, qNum, qDen, qDen)
+					}
+					if uq != qNum/qDen || ur != qNum%qDen {
+						if uq >= 0 && uq <= (math.MaxInt64-ur)/qDen {
+							return fmt.Sprintf("Check your division first: %d x %d + %d = %d, not %d. Then write the leftover remainder as a fraction with denominator %d instead of using R.", uq, qDen, ur, uq*qDen+ur, qNum, qDen)
+						}
+						return fmt.Sprintf("Check your division of %d by %d first, then write the leftover remainder as a fraction with denominator %d instead of using R.", qNum, qDen, qDen)
+					}
+					return fmt.Sprintf("You already divided into wholes and a remainder. Write the remainder as a fraction with denominator %d instead of using R.", qDen)
+				}
 			}
 			if uw, un, ud, isRaw := g4ParseRawMixedNumber(cleaned); isRaw && qNum > 0 && qDen > 0 {
 				if ew != en && uw == en && un == ew && ud == ed {
@@ -3276,10 +3292,18 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 			if strings.Contains(lowQ, "with denominator 10") {
 				return "Write one single fraction with denominator 10, not a mixed number."
 			}
-			if ud == 10 {
-				return "Keep denominator 100 for the leftover hundredths after trading 100/100 for 1 whole."
+			if eNum, eDen, eOK := g4ParseSimpleFraction(expected); eOK && eDen == 100 {
+				if eNum < 100 {
+					return "Rewrite the tenths as hundredths and add over 100 first. Check whether there are 100 hundredths to make 1 whole here."
+				}
+				if eNum == 100 {
+					return "Rewrite the tenths as hundredths and add over 100 first. Check whether any hundredths are left over past 1 whole."
+				}
 			}
-			return "Check how many hundredths make 1 whole (100/100) and how many hundredths remain."
+			if ud == 10 {
+				return "Rewrite the tenths as hundredths first, and keep denominator 100 for any leftover hundredths past 1 whole (100/100)."
+			}
+			return "Rewrite the tenths as hundredths and add over 100 first, then check how many hundredths remain past 1 whole (100/100)."
 		}
 		if subInt, errI := strconv.ParseInt(cleaned, 10, 64); errI == nil {
 			if strings.Contains(lowQ, "with denominator 100") {
@@ -3849,7 +3873,7 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 			}
 		}
 		if ew, en, ed, eMixed := g4ParseMixedNumber(expected); eMixed {
-			if uw, un, ud, uMixed := g4ParseMixedNumber(cleaned); uMixed && ew == uw {
+			if uw, un, ud, uMixed := g4ParseRawMixedNumber(cleaned); uMixed && ew == uw {
 				if ed == 100 && ud == 10 && un == en && en < 10 {
 					return fmt.Sprintf("%d.0%d has 0 tenths and %s, so the denominator is 100, not 10.", ew, en, pluralUnit(int(en), "hundredth", "hundredths"))
 				}

@@ -4759,8 +4759,10 @@ func TestGrade4Tier1PracticeQualityRepairs(t *testing.T) {
 	if res := eng.GradeAnswerForQuestion("arith.dec.intro", "How many tenths equal 0.40? (enter a number)", "4", "40"); res.Correct || strings.Contains(res.Diagnosis, "equal 4") || !strings.Contains(res.Diagnosis, "Divide 40 by 10") {
 		t.Fatalf("T1-02 dec.intro 4<-40 leaked or missed cue: %+v", res)
 	}
-	if res := eng.GradeAnswerForQuestion("frac.ops.compare", `Compare: \(\frac{3}{6} \_\_ \frac{5}{10}\) (enter <, = or >)`, "=", "<"); res.Correct || strings.Contains(res.Diagnosis, "(=)") {
-		t.Fatalf("T1-02 frac.ops.compare equal halves leaked (=): %+v", res)
+	for _, wrongSym := range []string{"<", ">"} {
+		if res := eng.GradeAnswerForQuestion("frac.ops.compare", `Compare: \(\frac{3}{6} \_\_ \frac{5}{10}\) (enter <, = or >)`, "=", wrongSym); res.Correct || strings.Contains(res.Diagnosis, "(=)") || strings.Contains(strings.ToLower(res.Diagnosis), "both equal") || !strings.Contains(res.Diagnosis, "double each numerator in 3/6 and 5/10") {
+			t.Fatalf("T1-02 frac.ops.compare equal halves (%s) leaked equality or missed doubling cue: %+v", wrongSym, res)
+		}
 	}
 	if res := eng.GradeAnswerForQuestion("frac.ops.compare", `Compare: \(\frac{4}{10} \_\_ \frac{45}{100}\) (enter <, = or >)`, "<", ">"); res.Correct || strings.Contains(res.Diagnosis, "less than") {
 		t.Fatalf("T1-02 frac.ops.compare hundredths leaked verdict: %+v", res)
@@ -4939,7 +4941,7 @@ func TestGrade4Tier1PracticeQualityRepairs(t *testing.T) {
 	if res := eng.GradeAnswerForQuestion("arith.dec.intro", "How many hundredths equal 0.4? (enter a number)", "40", "0.40"); res.Correct || !strings.Contains(res.Diagnosis, "whole number") {
 		t.Fatalf("T1-05 dec.intro 0.40 form cue missing: %+v", res)
 	}
-	if res := eng.GradeAnswerForQuestion("arith.dec.add", "Add: 7/10 + 45/100. Write your answer as a fraction.", "115/100", "1 15/10"); res.Correct || !strings.Contains(res.Diagnosis, "Keep denominator 100") {
+	if res := eng.GradeAnswerForQuestion("arith.dec.add", "Add: 7/10 + 45/100. Write your answer as a fraction.", "115/100", "1 15/10"); res.Correct || !strings.Contains(res.Diagnosis, "keep denominator 100") {
 		t.Fatalf("T1-05 dec.add wrong mixed 1 15/10 cue missing: %+v", res)
 	}
 	if res := eng.GradeAnswerForQuestion("arith.dec.add", "Add: 3/10 + 14/100. Write your answer as a fraction.", "44/100", "0.44"); res.Correct || res.Diagnosis != res.Feedback {
@@ -5074,5 +5076,82 @@ func TestGrade4Tier1PracticeQualityRepairs(t *testing.T) {
 	}
 	if res := eng.GradeAnswerForQuestion("arith.sub.borrow", `\(41 - 33 = ?\)`, "8", "12"); res.Correct || strings.Contains(res.Diagnosis, "1 ones") || !strings.Contains(res.Diagnosis, "1 one") {
 		t.Fatalf("sub.borrow singular 1 one unexpected: %+v", res)
+	}
+
+	// 7338ce95 Codex + fourth-grade teacher HOLD contrasts:
+	// (1) arith.dec.add mixed-number cues distinguish below, exactly and above 1 whole (never assuming a trade on 64/100).
+	if res := eng.GradeAnswerForQuestion("arith.dec.add", "Add: 4/10 + 24/100. Write your answer as a fraction.", "64/100", "1 4/10"); res.Correct || strings.Contains(res.Diagnosis, "after trading") || !strings.Contains(res.Diagnosis, "whether there are 100 hundredths") {
+		t.Fatalf("HOLD-1 dec.add below-1 mixed cue falsely assumed trade: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("arith.dec.add", "Add: 4/10 + 60/100. Write your answer as a fraction.", "100/100", "1 4/10"); res.Correct || strings.Contains(res.Diagnosis, "after trading") || !strings.Contains(res.Diagnosis, "whether any hundredths are left over") {
+		t.Fatalf("HOLD-1 dec.add exact-1 mixed cue unexpected: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("arith.dec.add", "Add: 4/10 + 84/100. Write your answer as a fraction.", "124/100", "1 4/10"); res.Correct || !strings.Contains(res.Diagnosis, "keep denominator 100") {
+		t.Fatalf("HOLD-1 dec.add above-1 mixed cue unexpected: %+v", res)
+	}
+	// (3) frac.mixed.convert Q R r validates division arithmetic and remainder bounds before affirming.
+	if res := eng.GradeAnswerForQuestion("frac.mixed.convert", qConv2, "2 3/5", "3 R 2"); res.Correct || strings.Contains(res.Diagnosis, "You already divided") || !strings.Contains(res.Diagnosis, "3 x 5 + 2 = 17, not 13") {
+		t.Fatalf("HOLD-3 frac.mixed.convert 3 R 2 must not affirm wrong division: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("frac.mixed.convert", qConv2, "2 3/5", "2 R 6"); res.Correct || strings.Contains(res.Diagnosis, "You already divided") || !strings.Contains(res.Diagnosis, "smaller than the denominator 5") {
+		t.Fatalf("HOLD-3 frac.mixed.convert 2 R 6 must reject remainder >= divisor: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("frac.mixed.convert", qConv2, "2 3/5", "2 R 3"); res.Correct || !strings.Contains(res.Diagnosis, "You already divided") || !strings.Contains(res.Diagnosis, "denominator 5") {
+		t.Fatalf("HOLD-3 frac.mixed.convert valid 2 R 3 must preserve format guidance: %+v", res)
+	}
+	// (4) arith.dec.intro 3.47 answered 3 47/10 gets place-value diagnosis while strict grading still rejects it.
+	if res := eng.GradeAnswerForQuestion("arith.dec.intro", "Write 3.47 as a mixed number.", "3 47/100", "3 47/10"); res.Correct || !strings.Contains(res.Diagnosis, "3.47 has two digits after the decimal point (hundredths), so the denominator is 100, not 10.") {
+		t.Fatalf("HOLD-4 dec.intro 3.47 <- 3 47/10 cue missing: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("arith.dec.intro", "Write 0.47 as a fraction.", "47/100", "47/10"); res.Correct || !strings.Contains(res.Diagnosis, "0.47 has two digits after the decimal point (hundredths), so the denominator is 100, not 10.") {
+		t.Fatalf("HOLD-4 dec.intro 0.47 <- 47/10 contrast cue missing: %+v", res)
+	}
+	// (5) arith.dec.add KP 3 trailing-zero hundredths numerators appear below, equal to and above 100/100
+	// across both orders and both story and bare items (destroying the ends-in-0 -> 100/100 shortcut).
+	tzBelow, tzEqual, tzAbove := 0, 0, 0
+	tzBelowTF, tzBelowHF, tzAboveTF, tzAboveHF := 0, 0, 0, 0
+	tzNonEqBare, tzNonEqStory := 0, 0
+	for i := 0; i < 600; i++ {
+		p, err := reg.GenerateContext("arith.dec.add", generator.GeneratorContext{KPOrdinal: 3, Seed: int64(87000 + i)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		bVal, _ := strconv.Atoi(p.Facts["b"])
+		sumVal, _ := strconv.Atoi(p.Facts["sum_num"])
+		if bVal%10 != 0 {
+			continue
+		}
+		idx10 := strings.Index(p.Question, "/10")
+		idx100 := strings.Index(p.Question, "/100")
+		isTF := idx10 >= 0 && idx100 >= 0 && idx10 < idx100
+		switch {
+		case sumVal < 100:
+			tzBelow++
+			if isTF {
+				tzBelowTF++
+			} else {
+				tzBelowHF++
+			}
+		case sumVal == 100:
+			tzEqual++
+		default:
+			tzAbove++
+			if isTF {
+				tzAboveTF++
+			} else {
+				tzAboveHF++
+			}
+		}
+		if sumVal != 100 {
+			if p.Facts["kind"] == "add_cross_one_bare" {
+				tzNonEqBare++
+			} else {
+				tzNonEqStory++
+			}
+		}
+	}
+	if tzBelow < 20 || tzEqual < 50 || tzAbove < 40 || tzBelowTF < 5 || tzBelowHF < 5 || tzAboveTF < 10 || tzAboveHF < 10 || tzNonEqBare < 15 || tzNonEqStory < 30 {
+		t.Fatalf("HOLD-5 dec.add KP 3 trailing-zero distribution still predictive: below=%d(tf=%d,hf=%d) eq=%d above=%d(tf=%d,hf=%d) bare=%d story=%d",
+			tzBelow, tzBelowTF, tzBelowHF, tzEqual, tzAbove, tzAboveTF, tzAboveHF, tzNonEqBare, tzNonEqStory)
 	}
 }

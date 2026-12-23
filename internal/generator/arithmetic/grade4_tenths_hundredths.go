@@ -116,15 +116,22 @@ func grade4TenthsHundredths(kp int) generator.Problem {
 	default:
 		// KP 3: Mix 50% sum > 1, 30% sum < 1 and 20% exact 1 whole (100/100, e.g. 4/10 + 60/100),
 		// across bare sums and word stories, with randomized addend order in all three buckets.
+		// Include trailing-zero hundredths (e.g. 4/10 + 50/100, 4/10 + 70/100) in both < 1 and
+		// > 1 buckets so a trailing 0 in the hundredths numerator never predicts 100/100.
 		roll := rand.Intn(10)
 		var a, b, total int
 		switch {
 		case roll < 5:
+			wantTrailingZero := rand.Intn(10) < 3
 			for {
 				a = w12R(4, 9)
-				b = w12R(15, 95)
-				if b%10 == 0 {
-					b++
+				if wantTrailingZero {
+					b = w12R(2, 9) * 10
+				} else {
+					b = w12R(15, 95)
+					if b%10 == 0 {
+						b++
+					}
 				}
 				total = a*10 + b
 				if total <= 100 || total >= 190 {
@@ -140,14 +147,19 @@ func grade4TenthsHundredths(kp int) generator.Problem {
 			b = (10 - a) * 10
 			total = 100
 		default:
+			wantTrailingZero := rand.Intn(10) < 3
 			for {
 				a = w12R(2, 7)
-				b = w12R(11, 79)
-				if b%10 == 0 {
-					b++
+				if wantTrailingZero {
+					b = w12R(1, 7) * 10
+				} else {
+					b = w12R(11, 79)
+					if b%10 == 0 {
+						b++
+					}
 				}
 				total = a*10 + b
-				if total < 55 || total >= 100 {
+				if total < 50 || total >= 100 {
 					continue
 				}
 				if (a == 4 && b == 25) || (a == 3 && b == 4) {

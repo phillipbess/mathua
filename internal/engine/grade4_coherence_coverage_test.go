@@ -51,7 +51,7 @@ func TestGrade4FeedbackCoverageFractions(t *testing.T) {
 		{"frac_cmp_100_neq_left", "frac.ops.compare", `Compare \(\frac{45}{100}\) and \(\frac{4}{10}\).`, ">", "<", "Rewrite 4/10 in hundredths: 4/10 = 40/100", ""},
 		{"frac_cmp_100_eq_right", "frac.ops.compare", `Compare \(\frac{4}{10}\) and \(\frac{40}{100}\).`, "=", "<", "rewriting 4/10 in hundredths gives 40/100", ""},
 		{"frac_cmp_100_neq_right", "frac.ops.compare", `Compare \(\frac{4}{10}\) and \(\frac{45}{100}\).`, "<", ">", "Rewrite 4/10 in hundredths: 4/10 = 40/100", ""},
-		{"frac_cmp_eq_half", "frac.ops.compare", `Compare \(\frac{2}{4}\) and \(\frac{3}{6}\).`, "=", "<", "both equal 1/2 of the same whole", ""},
+		{"frac_cmp_eq_half", "frac.ops.compare", `Compare \(\frac{2}{4}\) and \(\frac{3}{6}\).`, "=", "<", "double each numerator in 2/4 and 3/6", ""},
 		{"frac_cmp_eq_lcm", "frac.ops.compare", `Compare \(\frac{2}{3}\) and \(\frac{4}{6}\).`, "=", ">", "rewriting both with denominator 6", ""},
 		{"frac_cmp_same_num", "frac.ops.compare", `Compare \(\frac{3}{4}\) and \(\frac{3}{8}\).`, ">", "<", "Both fractions take 3 pieces", ""},
 		{"frac_cmp_same_den", "frac.ops.compare", `Compare \(\frac{3}{8}\) and \(\frac{5}{8}\).`, "<", ">", "Both fractions have the same denominator (8)", ""},

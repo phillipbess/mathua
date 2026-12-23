@@ -797,4 +797,77 @@ describe('Nightfall LearnStepper resume and UX', () => {
     expect(kpDetails).toHaveAttribute('open')
     expect(kpDetails.querySelector('figure img')).toHaveAttribute('src', '/diagrams/arithmetic/frac-mixed-sub-nightfall.svg')
   })
+
+  it('surfaces a repaired non-leaking first cue visibly and to Read aloud, then advances to a fresh retry', async () => {
+    const cue = 'Rewrite the tenths as hundredths and add over 100 first. Check whether there are 100 hundredths to make 1 whole here.'
+    const worked = 'Rewrite 4/10 as 40/100, then add 40/100 + 24/100 = 64/100.'
+    const spoken: string[] = []
+    const origSpeech = window.speechSynthesis
+    Object.defineProperty(window, 'speechSynthesis', {
+      configurable: true,
+      value: {
+        cancel: vi.fn(),
+        getVoices: vi.fn(() => [{ lang: 'en-US', localService: true, name: 'Local English' }]),
+        speak: vi.fn((u: { text?: string }) => {
+          if (u?.text) spoken.push(u.text)
+        }),
+      },
+    })
+    vi.stubGlobal('SpeechSynthesisUtterance', class {
+      text: string
+      rate = 1
+      onend: (() => void) | null = null
+      onerror: (() => void) | null = null
+      constructor(t: string) {
+        this.text = t
+      }
+    })
+    try {
+      vi.mocked(api.getLessonState).mockResolvedValue({ authoritative: true, state: null })
+      vi.mocked(api.getLessonPractice).mockResolvedValue({
+        questions: [
+          { question: 'Add: 4/10 + 24/100. Write your answer as a fraction.' },
+          { question: 'Add: 3/10 + 50/100. Write your answer as a fraction.' },
+        ],
+      } as never)
+      vi.mocked(api.submitStudyAnswer)
+        .mockResolvedValueOnce({
+          correct: false,
+          diagnosis: cue,
+          feedback: 'Rewrite tenths as hundredths first, then add the numerators over 100.',
+          explanation: worked,
+          expected_answer: '64/100',
+          xp: 0,
+          streak: 0,
+        } as never)
+        .mockResolvedValueOnce({
+          correct: true,
+          explanation: '30/100 + 50/100 = 80/100.',
+          expected_answer: '80/100',
+          xp: 0,
+          streak: 1,
+        } as never)
+
+      render(<LearnStepper conceptId="arith.dec.add" />)
+      fireEvent.click(await screen.findByRole('button', { name: 'Try it →' }))
+      fireEvent.change(await screen.findByLabelText('Your answer'), { target: { value: '1 4/10' } })
+      fireEvent.click(screen.getByRole('button', { name: 'Check' }))
+
+      expect(await screen.findByText(cue)).toBeInTheDocument()
+      expect(screen.getAllByText(cue)).toHaveLength(1)
+      const feedbackBox = screen.getByText(cue).closest('div.rounded-xl')!
+      const fbReadBtn = feedbackBox.querySelector('button[aria-pressed]') as HTMLButtonElement
+      fireEvent.click(fbReadBtn)
+      expect(spoken.some(s => s.includes('Check whether there are 100 hundredths to make 1 whole here'))).toBe(true)
+
+      // Fresh retry question renders and grades cleanly
+      expect(await screen.findByText('Add: 3/10 + 50/100. Write your answer as a fraction.')).toBeInTheDocument()
+      fireEvent.change(await screen.findByLabelText('Your answer'), { target: { value: '80/100' } })
+      fireEvent.click(screen.getByRole('button', { name: 'Check' }))
+      expect(await screen.findByText('✓ Correct')).toBeInTheDocument()
+    } finally {
+      Object.defineProperty(window, 'speechSynthesis', { configurable: true, value: origSpeech })
+      vi.unstubAllGlobals()
+    }
+  })
 })
