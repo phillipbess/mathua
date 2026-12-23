@@ -174,6 +174,7 @@ function noticeFor(step: LanternPage['step'], trimmed: string, result: { correct
     return 'Not quite. Find the blue circles across all 6 rows and the amber diamonds across all 6 rows, then add both parts.'
   }
   if (step === 'wall23-meaning') {
+    if (missCount >= 2) return 'One row has 3 diamonds. Two rows already have 6. What does the 3 describe?'
     return 'Count down one amber column: there are 6 amber diamonds stacked from top to bottom, so 3 cannot be all the amber lights on the whole wall.'
   }
   if (step === 'wall23-amber') {

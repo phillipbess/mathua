@@ -169,6 +169,10 @@ it('uses adaptive warm-up labels, escalates repeated specific wrong answers and 
     .mockResolvedValueOnce({ correct: false, lantern: { step: 'wall23-amber', rows: 6, width: 23 } })
     .mockResolvedValueOnce({ correct: false, lantern: { step: 'wall23', rows: 6, width: 23 } })
     .mockResolvedValueOnce({ correct: false, lantern: { step: 'wall23', rows: 6, width: 23 } })
+    .mockResolvedValueOnce({ correct: false, lantern: { step: 'wall23-meaning', rows: 6, width: 23 } })
+    .mockResolvedValueOnce({ correct: false, lantern: { step: 'wall23-meaning', rows: 6, width: 23 } })
+    .mockResolvedValueOnce({ correct: false, lantern: { step: 'wall23-total', rows: 6, width: 23 } })
+    .mockResolvedValueOnce({ correct: false, lantern: { step: 'wall23-total', rows: 6, width: 23 } })
     .mockResolvedValueOnce({ correct: false, lantern: { step: 'amber', wall23_done: true } })
     .mockResolvedValueOnce({ correct: false, lantern: { step: 'amber', wall23_done: true } })
 
@@ -208,6 +212,25 @@ it('uses adaptive warm-up labels, escalates repeated specific wrong answers and 
   fireEvent.click(screen.getByRole('button', { name: 'Check answer' }))
   expect(await screen.findByText(/add 120 \+ 18/i)).toBeInTheDocument()
   wallMiss.unmount()
+
+  // 3b. Choosing "3 amber lights on the whole wall" twice at wall23-meaning escalates to a concrete second cue.
+  const meaningMiss = render(<LanternLesson initial={{ step: 'wall23-meaning', rows: 6, width: 23 }} />)
+  fireEvent.click(screen.getByRole('button', { name: '3 amber lights on the whole wall' }))
+  expect(await screen.findByText(/Count down one amber column/i)).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: '3 amber lights on the whole wall' }))
+  expect(await screen.findByText('One row has 3 diamonds. Two rows already have 6. What does the 3 describe?')).toBeInTheDocument()
+  meaningMiss.unmount()
+
+  // 3c. Answering "123" twice at wall23-total escalates to 120 + 10 = 130.
+  const totalMiss = render(<LanternLesson initial={{ step: 'wall23-total', rows: 6, width: 23 }} />)
+  const totalInput = screen.getByRole('textbox', { name: 'Total lights' })
+  fireEvent.change(totalInput, { target: { value: '123' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Check answer' }))
+  expect(await screen.findByText(/Remember the 3 amber columns hold 18 lights, not 3/i)).toBeInTheDocument()
+  fireEvent.change(totalInput, { target: { value: '123' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Check answer' }))
+  expect(await screen.findByText(/add 120 \+ 10 = 130 first, then add 8 more/i)).toBeInTheDocument()
+  totalMiss.unmount()
 
   // 4. Amber second-miss uses clear "Three rows make 12. Six rows make 12 + 12." wording.
   const amberMiss = render(<LanternLesson initial={{ step: 'amber', wall23_done: true }} />)

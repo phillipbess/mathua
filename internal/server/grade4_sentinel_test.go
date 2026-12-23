@@ -136,6 +136,12 @@ func TestGrade4SentinelSkyChartedDistinguishesInferredFromDirect(t *testing.T) {
 			Attempts:        0,
 			PlacementSeeded: true,
 		},
+		"arith.place.thousands": {
+			ConceptID:       "arith.place.thousands",
+			Status:          string(mastery.StatusMastered),
+			Attempts:        0,
+			PlacementSeeded: true,
+		},
 	}
 
 	sky := projectGrade4Sky(dag, history, nil, progress, now)
@@ -145,6 +151,9 @@ func TestGrade4SentinelSkyChartedDistinguishesInferredFromDirect(t *testing.T) {
 	}
 	if byID["arith.add.carry"].Tier != "charted" || byID["arith.add.carry"].ChartedReason != "placed_inferred" {
 		t.Fatalf("inferred zero-attempt PRACTICING star = %+v, want charted/placed_inferred", byID["arith.add.carry"])
+	}
+	if byID["arith.place.thousands"].Tier != "charted" || byID["arith.place.thousands"].ChartedReason != "placed_inferred" {
+		t.Fatalf("inferred zero-attempt MASTERED star = %+v, want charted/placed_inferred", byID["arith.place.thousands"])
 	}
 	if byID["arith.round.thousands"].Tier != "charted" || byID["arith.round.thousands"].ChartedReason != "placed_clear" {
 		t.Fatalf("directly cleared star = %+v, want charted/placed_clear", byID["arith.round.thousands"])
