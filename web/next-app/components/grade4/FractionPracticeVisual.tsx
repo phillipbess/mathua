@@ -789,6 +789,15 @@ export default function FractionPracticeVisual({
     const base = parseEquivalentPrompt(question)
     if (!base) return null
     if (/on a number line from 0 to 1/i.test(question)) {
+      if (fadeReference && !locked) {
+        return (
+          <div className="mt-3 rounded-lg border border-[#314870] bg-[#101b35] p-3" data-testid="fraction-equivalent-number-line-faded">
+            <p className="font-mono text-[11px] text-[#cfe4ff]">
+              Use multiplication to find the equivalent fraction on the number line (the reference line appears after you check).
+            </p>
+          </div>
+        )
+      }
       const W = 340
       const H = 84
       const LEFT = 26

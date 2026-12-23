@@ -700,3 +700,46 @@ func TestArithDivisionByZeroCountsTrueStatements(t *testing.T) {
 		t.Fatalf("division by zero produced only %d distinct prompts in 120 samples", len(seen))
 	}
 }
+
+func TestGrade4InterpretRemainderVariedContextsAndExactFits(t *testing.T) {
+	reg := arithRegistry(t)
+	gen, err := reg.Get("arith.div.interpret_remainder")
+	if err != nil {
+		t.Fatal(err)
+	}
+	seenPeopleFull, seenPeopleNeeded, seenExactNeeded, seenRemNeeded := 0, 0, 0, 0
+	for i := 0; i < 300; i++ {
+		p := gen.Generate(generator.GeneratorContext{Grade4: true, KPOrdinal: 0, Difficulty: 0.5})
+		total := arithIntFact(t, p, "total")
+		per := arithIntFact(t, p, "per")
+		q := arithIntFact(t, p, "quotient")
+		r := arithIntFact(t, p, "remainder")
+		ans := arithIntFact(t, p, "answer")
+		if q*per+r != total || r < 0 || r >= per {
+			t.Fatalf("invalid division facts: %+v", p.Facts)
+		}
+		want := q
+		if p.Facts["mode"] == "needed" && r > 0 {
+			want = q + 1
+		}
+		if ans != want {
+			t.Fatalf("%q: answer=%d want=%d (mode=%s r=%d)", p.Question, ans, want, p.Facts["mode"], r)
+		}
+		if strings.Contains(p.Question, "completely full") {
+			seenPeopleFull++
+		}
+		if strings.Contains(p.Question, "needed for everyone") {
+			seenPeopleNeeded++
+		}
+		if p.Facts["mode"] == "needed" && r == 0 {
+			seenExactNeeded++
+		}
+		if p.Facts["mode"] == "needed" && r > 0 {
+			seenRemNeeded++
+		}
+	}
+	if seenPeopleFull == 0 || seenPeopleNeeded == 0 || seenExactNeeded == 0 || seenRemNeeded == 0 {
+		t.Fatalf("expected varied Grade 4 remainder contexts and exact fits: peopleFull=%d peopleNeeded=%d exactNeeded=%d remNeeded=%d",
+			seenPeopleFull, seenPeopleNeeded, seenExactNeeded, seenRemNeeded)
+	}
+}

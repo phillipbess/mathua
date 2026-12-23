@@ -1136,7 +1136,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
           if (conceptId === 'frac.basics.number_line' && /to the left of 1/i.test(entry.q.question)) {
             return 'left_of_1'
           }
-          if (conceptId === 'arith.div.interpret_remainder' && /are needed to hold all/i.test(entry.q.question)) {
+          if (conceptId === 'arith.div.interpret_remainder' && /are needed (?:to hold all|for everyone|to fit every)/i.test(entry.q.question)) {
             const nums = entry.q.question.match(/\d+/g)
             if (nums && nums.length >= 2) {
               const total = Number(nums[0])
@@ -2101,22 +2101,33 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
                   {qe.feedback.diagnosis && !(family && !qe.feedback.correct) && (
                     <p data-diagnosis className={family ? 'mt-2.5 text-[15px] leading-[1.55] font-medium text-[#ffe19c]' : 'mt-2 font-mono text-[11px] text-mathua-muted'}>{qe.feedback.diagnosis}</p>
                   )}
-                  {qe.feedback.text && (
-                    <div className={family ? 'mt-2.5' : 'mt-1.5'}>
-                      <p className={family ? 'text-xs font-semibold uppercase tracking-wider text-[#9ec5ff]' : 'font-mono text-[11px] uppercase tracking-wider text-mathua-muted'}>
-                        {qe.feedback.correct ? 'Why' : 'How'}
-                      </p>
-                      <KatexContent className={family ? 'mt-1 text-[15px] leading-[1.6] text-[#e6eefc] whitespace-pre-wrap' : 'mt-1 text-xs font-mono text-mathua-secondary whitespace-pre-wrap'}>{qe.feedback.text}</KatexContent>
-                      {family && (
-                        <div className="mt-2">
-                          <ReadAloudButton text={[
-                            !qe.feedback.correct ? ((qe.feedback.diagnosis ?? '').trim() || substantiveGraderFeedback(qe.feedback.graderFeedback)) : '',
-                            qe.feedback.text,
-                          ].filter(Boolean).join(' ')} />
-                        </div>
-                      )}
-                    </div>
-                  )}
+                  {qe.feedback.text && (() => {
+                    const missCue = family && !qe.feedback.correct
+                      ? ((qe.feedback.diagnosis ?? '').trim() || substantiveGraderFeedback(qe.feedback.graderFeedback))
+                      : ''
+                    const rawHow = qe.feedback.text.trim()
+                    const displayHow = missCue && rawHow.startsWith(missCue)
+                      ? rawHow.slice(missCue.length).trim()
+                      : rawHow
+                    const spokenFeedback = [missCue, displayHow].filter(Boolean).join(' ')
+                    return (
+                      <div className={family ? 'mt-2.5' : 'mt-1.5'}>
+                        {displayHow && (
+                          <>
+                            <p className={family ? 'text-xs font-semibold uppercase tracking-wider text-[#9ec5ff]' : 'font-mono text-[11px] uppercase tracking-wider text-mathua-muted'}>
+                              {qe.feedback.correct ? 'Why' : 'How'}
+                            </p>
+                            <KatexContent className={family ? 'mt-1 text-[15px] leading-[1.6] text-[#e6eefc] whitespace-pre-wrap' : 'mt-1 text-xs font-mono text-mathua-secondary whitespace-pre-wrap'}>{displayHow}</KatexContent>
+                          </>
+                        )}
+                        {family && spokenFeedback && (
+                          <div className="mt-2">
+                            <ReadAloudButton text={spokenFeedback} />
+                          </div>
+                        )}
+                      </div>
+                    )
+                  })()}
                 </div>
               )}
               {family && qe.key === lastEntryKey && (

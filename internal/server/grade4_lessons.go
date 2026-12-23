@@ -895,6 +895,7 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 					"Notice when leftovers still need a container or boat",
 					"Add 1 to the quotient only when leftovers remain",
 				},
+				ThinkPrompt:   "24 campers ride in vans that hold 6 campers each, and 25 campers ride in the same size vans. Why does one group need 4 vans while the other needs 5?",
 				WorkedExample: "Look back at the $53$ passengers and $8$ seats per boat ($6 \\times 8 = 48$, remainder $5$): those $5$ passengers standing on the dock still need a ride home!\n\nWhen a question asks **how many boats or boxes are needed to hold everyone**, any leftover amount needs $1$ more boat: $6 + 1 = 7$ boats. If no passengers remain (remainder $0$), no extra boat is added.",
 				Assets:        []lessons.Asset{},
 			},

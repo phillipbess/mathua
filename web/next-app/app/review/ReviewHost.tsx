@@ -789,6 +789,10 @@ export default function ReviewHost({ resume = false }: { resume?: boolean } = {}
                   ? substantiveGraderFeedback(reviewLastResult.feedback)
                   : ''
                 const reviewMissCue = diag || formCue
+                const rawExpl = (reviewLastResult.explanation ?? '').trim()
+                const displayExpl = familyActive && !reviewLastResult.correct && reviewMissCue && rawExpl.startsWith(reviewMissCue)
+                  ? rawExpl.slice(reviewMissCue.length).trim()
+                  : rawExpl
                 return (
                   <>
                     {familyActive && !reviewLastResult.correct && reviewMissCue && (
@@ -799,7 +803,9 @@ export default function ReviewHost({ resume = false }: { resume?: boolean } = {}
                         ("Incorrect"), so fall back to it only when there is no
                         explanation at all (substantive form cues appear above). */}
                     {reviewLastResult.explanation ? (
-                      <KatexContent className={familyActive ? 'text-[#172843] text-base text-left whitespace-pre-wrap' : 'text-mathua-secondary text-sm text-left whitespace-pre-wrap'}>{reviewLastResult.explanation}</KatexContent>
+                      displayExpl ? (
+                        <KatexContent className={familyActive ? 'text-[#172843] text-base text-left whitespace-pre-wrap' : 'text-mathua-secondary text-sm text-left whitespace-pre-wrap'}>{displayExpl}</KatexContent>
+                      ) : null
                     ) : (
                       <KatexContent className={familyActive ? 'text-[#172843] text-base' : 'text-mathua-secondary text-sm'}>{reviewLastResult.feedback}</KatexContent>
                     )}
@@ -815,7 +821,7 @@ export default function ReviewHost({ resume = false }: { resume?: boolean } = {}
                         <ReadAloudButton text={(!reviewLastResult.correct && reviewMissCue
                           ? [
                               reviewMissCue,
-                              reviewLastResult.explanation || reviewLastResult.feedback,
+                              displayExpl || (!reviewLastResult.explanation ? reviewLastResult.feedback : ''),
                               reviewNote,
                             ]
                           : [

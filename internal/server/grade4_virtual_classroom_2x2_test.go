@@ -2194,7 +2194,7 @@ func vc2x2PureSolve(conceptID, rawQuestion string) (string, bool) {
 			total, _ := strconv.Atoi(nums[0])
 			per, _ := strconv.Atoi(nums[1])
 			if per > 0 {
-				if strings.Contains(low, "needed to hold all") {
+				if strings.Contains(low, "needed to hold all") || strings.Contains(low, "needed for everyone") || strings.Contains(low, "needed to fit every") {
 					return strconv.Itoa((total + per - 1) / per), true
 				}
 				return strconv.Itoa(total / per), true

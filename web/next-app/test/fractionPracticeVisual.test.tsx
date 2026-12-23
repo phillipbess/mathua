@@ -251,4 +251,47 @@ describe('FractionPracticeVisual (Stage 2 Slice 1)', () => {
     expect(screen.queryByTestId('fraction-compare-workbench')).toBeNull()
     expect(screen.getByTestId('fraction-compare-controls').textContent).toContain('Compare without bars first')
   })
+
+  it('fades the reference number line on frac.basics.equivalent when fadeReference is true until locked', () => {
+    const onChange = vi.fn()
+    const question = 'A point sits at \\(\\frac{3}{4}\\) on a number line from 0 to 1. Write the fraction with denominator 12 that names the same point.'
+    const { rerender } = render(
+      <FractionPracticeVisual
+        conceptId="frac.basics.equivalent"
+        question={question}
+        value=""
+        onChange={onChange}
+        locked={false}
+        fadeReference={false}
+      />,
+    )
+    expect(screen.getByTestId('fraction-equivalent-number-line')).toBeInTheDocument()
+
+    // Fades before Check after consecutive correct answers.
+    rerender(
+      <FractionPracticeVisual
+        conceptId="frac.basics.equivalent"
+        question={question}
+        value=""
+        onChange={onChange}
+        locked={false}
+        fadeReference={true}
+      />,
+    )
+    expect(screen.queryByTestId('fraction-equivalent-number-line')).toBeNull()
+    expect(screen.getByTestId('fraction-equivalent-number-line-faded')).toBeInTheDocument()
+
+    // Reappears once the question is checked (locked=true) to explain the solution visually.
+    rerender(
+      <FractionPracticeVisual
+        conceptId="frac.basics.equivalent"
+        question={question}
+        value="9/12"
+        onChange={onChange}
+        locked={true}
+        fadeReference={true}
+      />,
+    )
+    expect(screen.getByTestId('fraction-equivalent-number-line')).toBeInTheDocument()
+  })
 })

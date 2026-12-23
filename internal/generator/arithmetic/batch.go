@@ -334,25 +334,43 @@ type interpretRemainderGen struct{}
 
 type remainderContext struct {
 	item, itemOne, container, containerOne string
+	people                                 bool
 }
 
 func (g *interpretRemainderGen) Generate(ctx generator.GeneratorContext) generator.Problem {
 	contexts := []remainderContext{
-		{"cookies", "cookie", "bags", "bag"},
-		{"marbles", "marble", "jars", "jar"},
-		{"pencils", "pencil", "boxes", "box"},
+		{"cookies", "cookie", "bags", "bag", false},
+		{"marbles", "marble", "jars", "jar", false},
+		{"pencils", "pencil", "boxes", "box", false},
+	}
+	g4 := ctx.Grade4
+	if g4 {
+		contexts = append(contexts,
+			remainderContext{"passengers", "passenger", "boats", "boat", true},
+			remainderContext{"campers", "camper", "vans", "van", true},
+			remainderContext{"muffins", "muffin", "trays", "tray", false},
+			remainderContext{"students", "student", "tables", "table", true},
+		)
 	}
 	c := contexts[rand.Intn(len(contexts))]
+	isWorkedRemainder := func(ctxItem string, tot, p int) bool {
+		return (ctxItem == "passengers" && tot == 53 && p == 8) ||
+			(ctxItem == "campers" && p == 6 && (tot == 35 || tot == 24 || tot == 25))
+	}
 	total := rand.Intn(80) + 20 // 20..99
 	per := rand.Intn(7) + 3     // 3..9
-	g4 := ctx.Grade4
 	if g4 && rand.Intn(3) == 0 {
 		// Include exact fits (remainder 0) under Grade 4 so blindly adding 1
 		// on "needed" items fails when nothing is left over.
-		q := rand.Intn(8) + 3 // 3..10
-		total = q * per
+		for {
+			q := rand.Intn(8) + 3 // 3..10
+			total = q * per
+			if !isWorkedRemainder(c.item, total, per) {
+				break
+			}
+		}
 	} else {
-		for total%per == 0 {
+		for total%per == 0 || (g4 && isWorkedRemainder(c.item, total, per)) {
 			total = rand.Intn(80) + 20
 		}
 	}
@@ -377,8 +395,14 @@ func (g *interpretRemainderGen) Generate(ctx generator.GeneratorContext) generat
 			expl = fmt.Sprintf("\\(%d \\times %d = %d\\) %s fill %d %s evenly with 0 left over, so %d full %s.",
 				per, quotient, per*quotient, c.item, quotient, c.container, answer, c.container)
 		}
+		q := fmt.Sprintf("You have %d %s. You put %d %s in each %s. How many full %s can you fill?", total, c.item, per, c.item, c.containerOne, c.container)
+		if g4 && c.people {
+			q = fmt.Sprintf("There are %d %s, and each %s holds %d %s. How many completely full %s can be filled?", total, c.item, c.containerOne, per, c.item, c.container)
+		} else if g4 && rand.Intn(2) == 0 {
+			q = fmt.Sprintf("A shop packs %d %s with %d %s in each %s. How many completely full %s can be filled?", total, c.item, per, c.item, c.containerOne, c.container)
+		}
 		return generator.Problem{
-			Question:    fmt.Sprintf("You have %d %s. You put %d %s in each %s. How many full %s can you fill?", total, c.item, per, c.item, c.containerOne, c.container),
+			Question:    q,
 			Answer:      strconv.Itoa(answer),
 			Explanation: expl,
 			Facts: map[string]string{
@@ -394,8 +418,14 @@ func (g *interpretRemainderGen) Generate(ctx generator.GeneratorContext) generat
 		expl = fmt.Sprintf("\\(%d \\times %d = %d\\) %s fill %d %s evenly with 0 left over, so no extra %s is needed: %d.",
 			per, quotient, per*quotient, c.item, quotient, c.container, c.containerOne, answer)
 	}
+	q := fmt.Sprintf("You have %d %s. Each %s holds %d %s. How many %s are needed to hold all of them?", total, c.item, c.containerOne, per, c.item, c.container)
+	if g4 && c.people {
+		q = fmt.Sprintf("There are %d %s, and each %s holds %d %s. At least how many %s are needed for everyone?", total, c.item, c.containerOne, per, c.item, c.container)
+	} else if g4 && rand.Intn(2) == 0 {
+		q = fmt.Sprintf("You need to pack %d %s. Each %s holds %d %s. At least how many %s are needed to fit every %s?", total, c.item, c.containerOne, per, c.item, c.container, c.itemOne)
+	}
 	return generator.Problem{
-		Question:    fmt.Sprintf("You have %d %s. Each %s holds %d %s. How many %s are needed to hold all of them?", total, c.item, c.containerOne, per, c.item, c.container),
+		Question:    q,
 		Answer:      strconv.Itoa(answer),
 		Explanation: expl,
 		Facts: map[string]string{

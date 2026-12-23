@@ -709,4 +709,35 @@ describe('Nightfall LearnStepper resume and UX', () => {
     expect(await screen.findByText('✓ Correct')).toBeInTheDocument()
     expect(screen.queryByText(/\+\d+\s*XP/i)).toBeNull()
   })
+
+  it('does not duplicate a prepended graderFeedback cue between the top cue and How explanation', async () => {
+    const cue = 'The value matches. Which factor turns the original denominator into the one you need? Multiply the top by that factor too.'
+    const worked = 'To change denominator 4 into 12, multiply by 3 (12 ÷ 4 = 3). Multiply the numerator by 3 too: 3 × 3 = 9, giving 9/12.'
+    vi.mocked(api.getLessonState).mockResolvedValue({ authoritative: true, state: null })
+    vi.mocked(api.getLessonPractice).mockResolvedValue({
+      questions: [
+        {
+          question: 'Write the equivalent fraction with denominator 12 that completes \\(\\frac{3}{4} = \\frac{?}{12}\\).',
+          answer_hint: 'Enter a fraction like 3/4.',
+          answer_input_mode: 'text',
+        },
+      ],
+    } as never)
+    vi.mocked(api.submitStudyAnswer).mockResolvedValueOnce({
+      correct: false,
+      feedback: cue,
+      explanation: `${cue}\n\n${worked}`,
+      expected_answer: '9/12',
+      xp: 0,
+      streak: 0,
+    } as never)
+
+    render(<LearnStepper conceptId="frac.basics.equivalent" />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Try it →' }))
+    fireEvent.change(await screen.findByLabelText('Your answer'), { target: { value: '3/4' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Check' }))
+
+    expect(await screen.findByText(worked)).toBeInTheDocument()
+    expect(screen.getAllByText(cue)).toHaveLength(1)
+  })
 })

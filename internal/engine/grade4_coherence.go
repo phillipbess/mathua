@@ -463,6 +463,13 @@ func (e *Engine) grade4GradeAnswer(conceptID, question, expectedAnswer, userAnsw
 				Feedback: feedback,
 			}, true
 		}
+		if uInt, err := strconv.ParseInt(g4CleanMath(ans), 10, 64); err == nil && uInt == eNum {
+			return grader.Result{
+				Correct:  false,
+				Score:    0,
+				Feedback: fmt.Sprintf("%d is the right numerator. Write the full fraction with denominator %d.", eNum, eDen),
+			}, true
+		}
 		return grader.Result{Correct: false, Score: 0, Feedback: "What changed on the bottom? Use the same factor on the top."}, true
 
 	case "frac.mixed.add", "frac.mixed.sub":
@@ -2072,6 +2079,9 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 		return ""
 
 	case "arith.div.interpret_remainder":
+		if g4QuotRemRe.MatchString(trimmedAns) {
+			return "Write one whole number for the count asked in the question, not a quotient with R."
+		}
 		sub, err := strconv.Atoi(trimmedAns)
 		exp, errE := strconv.Atoi(strings.TrimSpace(expected))
 		if err == nil && errE == nil {
@@ -2083,7 +2093,7 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 				if err1 == nil && err2 == nil && per > 0 && total >= per {
 					q := total / per
 					rem := total % per
-					isFullOnly := strings.Contains(low, "how many full") || strings.Contains(low, "completely full")
+					isFullOnly := strings.Contains(low, "how many full") || strings.Contains(low, "completely full") || strings.Contains(low, "can be filled")
 					if !isFullOnly && rem > 0 && exp == q+1 && sub == q {
 						return fmt.Sprintf("%d full groups hold %d, leaving %d still outside. Does that leftover need one more?", q, q*per, rem)
 					}
@@ -2092,6 +2102,9 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 							return fmt.Sprintf("%d divides evenly into %d groups of %d with 0 left over, so no extra group is needed.", total, q, per)
 						}
 						return fmt.Sprintf("This question asks only for completely full groups of %d; the %d left over cannot fill another group.", per, rem)
+					}
+					if rem > 0 && sub == rem && sub != exp && sub != q {
+						return fmt.Sprintf("%d is the leftover amount, not the number of groups. Divide %d by %d to find how many full groups fit, then check what the question asks.", rem, total, per)
 					}
 				}
 			}

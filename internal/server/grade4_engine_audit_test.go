@@ -540,7 +540,8 @@ func TestGrade4Step3RetryFocusEndpoints(t *testing.T) {
 	for _, raw := range remItems {
 		q, _ := raw.(map[string]any)["question"].(string)
 		nums := numRe.FindAllString(q, -1)
-		if !strings.Contains(strings.ToLower(q), "needed to hold all") || len(nums) < 2 {
+		lowQ := strings.ToLower(q)
+		if (!strings.Contains(lowQ, "needed to hold all") && !strings.Contains(lowQ, "needed for everyone") && !strings.Contains(lowQ, "needed to fit every")) || len(nums) < 2 {
 			t.Fatalf("exact_fit returned wrong prompt: %q", q)
 		}
 		tot, _ := strconv.Atoi(nums[0])

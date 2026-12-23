@@ -238,3 +238,36 @@ func TestWave12Grade4AddFourKP0AlwaysExactSum(t *testing.T) {
 		t.Fatalf("flag-off KP0 expected all 3 KPs, got %v", seenKP)
 	}
 }
+
+func TestWave12Grade4DecCompareKP1DefeatsDigitLengthShortcuts(t *testing.T) {
+	reg := generator.NewRegistry()
+	Register(reg)
+	gen, err := reg.Get("arith.dec.compare")
+	if err != nil {
+		t.Fatal(err)
+	}
+	shorterLarger, longerLarger, equalCount := 0, 0, 0
+	const draws = 400
+	for i := 0; i < draws; i++ {
+		p := gen.Generate(generator.GeneratorContext{Grade4: true, KPOrdinal: 1, Difficulty: 0.3})
+		left := p.Facts["left"]
+		right := p.Facts["right"]
+		op := p.Facts["op"]
+		if op == "=" {
+			equalCount++
+			continue
+		}
+		if len(left) == len(right) {
+			t.Fatalf("KP1 non-equal pair expected tenths vs hundredths length contrast, got %s vs %s", left, right)
+		}
+		shorterIsLeft := len(left) < len(right)
+		if (shorterIsLeft && op == ">") || (!shorterIsLeft && op == "<") {
+			shorterLarger++
+		} else {
+			longerLarger++
+		}
+	}
+	if shorterLarger < 120 || longerLarger < 120 || equalCount < 20 {
+		t.Fatalf("KP1 dec_compare shortcut imbalance across %d draws: shorterLarger=%d longerLarger=%d equal=%d", draws, shorterLarger, longerLarger, equalCount)
+	}
+}

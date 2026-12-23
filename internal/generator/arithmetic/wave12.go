@@ -735,7 +735,9 @@ func w12DecCompare(kp int, g4 bool) generator.Problem {
 		for attempt := 0; attempt < 12; attempt++ {
 			switch kp {
 			case 1:
-				// Tenths versus hundredths (~12.5% trailing-zero equality boundary check, ~87.5% genuine < / >).
+				// Tenths versus hundredths (~12.5% trailing-zero equality boundary check,
+				// ~43.75% shorter-decimal larger and ~43.75% longer-decimal larger so
+				// neither "more digits" nor "fewer digits" shortcuts can pass KP 1).
 				t := w12R(2, 8)
 				if rand.Intn(8) == 0 {
 					if rand.Intn(2) == 0 {
@@ -744,7 +746,12 @@ func w12DecCompare(kp int, g4 bool) generator.Problem {
 						pair = decPair{fmt.Sprintf("0.%d0", t), fmt.Sprintf("0.%d", t), t * 10, t * 10}
 					}
 				} else {
-					other := t*10 - w12R(1, 9)
+					var other int
+					if rand.Intn(2) == 0 {
+						other = t*10 - w12R(1, 9)
+					} else {
+						other = t*10 + w12R(1, 9)
+					}
 					if rand.Intn(2) == 0 {
 						pair = decPair{fmt.Sprintf("0.%d", t), fmt.Sprintf("0.%02d", other), t * 10, other}
 					} else {
