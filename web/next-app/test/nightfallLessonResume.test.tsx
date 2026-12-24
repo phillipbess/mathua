@@ -1094,9 +1094,10 @@ describe('Nightfall LearnStepper resume and UX', () => {
     expect(screen.getByTestId('slice2-grid-second-whole').textContent).toBe('Add 2nd whole')
     expect(container.querySelectorAll('rect[fill="rgba(59, 130, 246, 0.55)"]').length).toBe(0)
 
-    // Typing an answer on the replaced question must NOT re-persist the old visual_draft.
-    expect(answerValue(screen.getByLabelText('Your answer'))).toBe('')
-    typeAnswer(screen.getByLabelText('Your answer'), '19/10')
+    // Wait for the remounted MathLiveField to settle before typing so the replacement cannot race with Suspense.
+    const replacedField = await findMathField()
+    expect(answerValue(replacedField)).toBe('')
+    typeAnswer(replacedField, '19/10')
     await waitFor(() =>
       expect(latestSaved).toEqual(expect.objectContaining({
         draft: '19/10',

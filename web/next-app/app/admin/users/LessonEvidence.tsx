@@ -903,7 +903,7 @@ export default function LessonEvidence({ student, parentToken }: { student: stri
                 {!family && weeklyNextDue && <p className="text-mathua-secondary">Next due · {weeklyNextDue}</p>}
               </div>
               {weeklyMethod && (
-                <div className="report-no-print border-t border-mathua-border/50 pt-2 space-y-1" data-testid="shared-practice-method">
+                <div className="report-no-print border-t border-mathua-border pt-2 space-y-1" data-testid="shared-practice-method">
                   <p><span className="font-medium">Shared method (practice{weekly.method_prompt ? ` · ${weekly.method_prompt}` : ''}):</span> {weeklyMethod}</p>
                   {family && <p className="text-mathua-secondary text-xs">Shown on screen only; omitted from downloaded and printed copies for privacy.</p>}
                 </div>

@@ -184,13 +184,13 @@ describe('Nightfall ReadAloudButton and spoken prompt formatting', () => {
     expect(openRetry).toMatch(/7 rows of 24 lights/i)
     expect(openRetry).not.toMatch(/20 and 4|\b168\b/)
 
-    // With hint shown, retry speaks feedback, prompt and hint without 168.
+    // With hint shown on a second miss, retry speaks escalated feedback, prompt and hint without 168.
     fireEvent.change(screen.getByRole('textbox', { name: 'Total lights' }), { target: { value: '164' } })
     fireEvent.click(screen.getByRole('button', { name: 'Check answer' }))
-    expect(await screen.findByText(/Not quite\. Check your count and try again\./)).toBeVisible()
+    expect(await screen.findByText(/Use Scratch work to write the tens product and the ones product separately/)).toBeVisible()
     await screen.findByRole('button', { name: 'Read aloud' })
     const hintedRetry = read()
-    expect(hintedRetry).toMatch(/Not quite\. Check your count and try again\./i)
+    expect(hintedRetry).toMatch(/Use Scratch work to write the tens product and the ones product separately/i)
     expect(hintedRetry).toMatch(/7 rows of 24 lights.*break 24 into 20 and 4/i)
     expect(hintedRetry).not.toMatch(/\b168\b/)
     first.unmount()

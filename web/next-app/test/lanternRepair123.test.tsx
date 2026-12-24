@@ -145,7 +145,7 @@ describe('LanternLesson wall23 123 repair flow', () => {
 
       fireEvent.change(amberInput, { target: { value: '138' } })
       fireEvent.keyDown(amberInput, { key: 'Enter' })
-      expect(await screen.findByText(/138 is the whole wall/)).toBeInTheDocument()
+      expect(await screen.findByText(/138 includes the 120 blue circles too/)).toBeInTheDocument()
       expect(screen.getByRole('heading', { name: 'Count the amber lights' })).toBeInTheDocument()
 
       fireEvent.change(amberInput, { target: { value: '18' } })
@@ -161,7 +161,7 @@ describe('LanternLesson wall23 123 repair flow', () => {
 
       fireEvent.change(finalInput, { target: { value: '123' } })
       fireEvent.keyDown(finalInput, { key: 'Enter' })
-      expect(await screen.findByText(/3 amber columns hold 18 lights, not 3/)).toBeInTheDocument()
+      expect(await screen.findByText(/123 adds only 3 instead of 18/)).toBeInTheDocument()
       expect(screen.getByRole('heading', { name: 'Now find the whole wall' })).toBeInTheDocument()
 
       fireEvent.change(finalInput, { target: { value: '138' } })
