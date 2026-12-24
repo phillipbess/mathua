@@ -32,7 +32,7 @@ import { upcomingLocked, hrefConceptId, type Shelf, type LockedSuccessor } from 
 import { backTarget, learnConceptPath, pushReturn, studyConceptPath, withReturnStack, type ReturnEntry } from '../lib/learnReturn'
 import { fetchShelf } from '../lib/recommendations'
 import { REQUIRED_IN_A_ROW } from '../lib/progression'
-import { formatForGradingType, type AnswerFormat } from '../lib/answerFormat'
+import { formatForGradingType, incompleteAnswerGuidance, type AnswerFormat } from '../lib/answerFormat'
 import { countsAsMastered } from '../lib/progress'
 import { playCorrectAnswerSound } from '../lib/nightfallSound'
 import {
@@ -392,6 +392,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
   const answerFormRef = useRef<HTMLFormElement>(null)
   const answerFocusRef = useRef<MathFocusHandle | null>(null)
   const practiceStartedRef = useRef(false)
+  const lessonRecordedRef = useRef(false)
   const reduceMotion = useRef(false)
   const lastEntry = entries[entries.length - 1]
   const lastEntryKey = lastEntry?.key
@@ -476,6 +477,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
     practiceEpochRef.current += 1
     lessonSessionEpochRef.current += 1
     practiceStartedRef.current = false
+    lessonRecordedRef.current = false
     setStartingPractice(false)
     setLoading(true)
     setError('')
@@ -955,7 +957,8 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
         clearLocalLessonState(conceptId)
         void clearLessonState(conceptId, saveSeqRef.current)
       }
-      if (family) {
+      if (family && !lessonRecordedRef.current) {
+        lessonRecordedRef.current = true
         recordStudySessionEvent('lesson_done', conceptTitle)
         recordAccomplishment('lesson_done', conceptTitle)
       }
@@ -1053,6 +1056,11 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
     const entry = entries.find(e => e.key === key && e.kind === 'q') as QEntry | undefined
     const currentAnswer = (latestDraftsRef.current.get(key)?.answer ?? entry?.answer ?? '').trim()
     if (!entry || !currentAnswer || entry.checking || entry.feedback || entry.blockedPrerequisiteIds !== undefined) return
+    const incomplete = incompleteAnswerGuidance(conceptId, entry.q.question, currentAnswer, family)
+    if (incomplete) {
+      setEntry(key, { error: incomplete })
+      return
+    }
     clearPendingSaveTimer()
     setEntry(key, { checking: true, error: '' })
     const elapsed = Math.max(0.5, (Date.now() - entry.servedAt) / 1000)
@@ -1078,6 +1086,11 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
           clearPendingSaveTimer()
           clearLocalLessonState(conceptId)
           void clearLessonState(conceptId, saveSeqRef.current)
+          if (!lessonRecordedRef.current) {
+            lessonRecordedRef.current = true
+            recordStudySessionEvent('lesson_done', conceptTitle)
+            recordAccomplishment('lesson_done', conceptTitle)
+          }
         } else {
           // Clear pending_question and draft atomically on grade so refreshing
           // during the 350ms transition never resurrects or double-counts it.
@@ -1132,8 +1145,11 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
           if (lessonSessionEpochRef.current !== submitSession) return
           if (family && studyTimer.checkTargetReachedNow()) {
             if (advance && entry.kpIndex + 1 >= total) {
-              recordStudySessionEvent('lesson_done', conceptTitle)
-              recordAccomplishment('lesson_done', conceptTitle)
+              if (!lessonRecordedRef.current) {
+                lessonRecordedRef.current = true
+                recordStudySessionEvent('lesson_done', conceptTitle)
+                recordAccomplishment('lesson_done', conceptTitle)
+              }
               setEntries(prev => [
                 ...prev,
                 { key: nextKey(), kind: 'study_block_end', highlight: studyTimer.readHighlight(), resumeAction: 'done' },
@@ -1994,7 +2010,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
                     conceptId={conceptId}
                     question={qe.q.question}
                     value={qe.answer}
-                    onChange={v => setEntry(qe.key, { answer: v })}
+                    onChange={v => setEntry(qe.key, { answer: v, error: '' })}
                     locked={locked}
                     disabled={blocked || qe.checking}
                     correct={qe.feedback?.correct}
@@ -2075,7 +2091,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
                           id={`learn-answer-${qe.key}`}
                           focusRef={qe.key === lastEntryKey ? answerFocusRef : undefined}
                           value={qe.answer}
-                          onChange={v => setEntry(qe.key, { answer: v })}
+                          onChange={v => setEntry(qe.key, { answer: v, error: '' })}
                           onSubmit={() => handleCheck(qe.key)}
                           gradingType={conceptGradingType}
                           conceptId={conceptId}
@@ -2140,7 +2156,16 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
                       : family
                         ? 'Let’s look at this one.'
                         : '✗ Not quite.'}{' '}
-                    <span className={family ? 'font-normal text-[#d8e3fa]' : 'text-mathua-muted'}>{family ? 'You answered' : 'you answered'} “{qe.answer}”</span>
+                    <span className={family ? 'font-normal text-[#d8e3fa]' : 'text-mathua-muted'}>
+                      {family ? 'You answered' : 'you answered'} “{qe.answer}”
+                      {(() => {
+                        if (!family || !hasChoices) return ''
+                        const picked = parseChoices(qe.q.question)?.find(
+                          c => c.letter.toUpperCase() === qe.answer.trim().toUpperCase(),
+                        )
+                        return picked ? ` (${picked.text})` : ''
+                      })()}
+                    </span>
                   </p>
                   {family && qe.feedback.correct && qe.feedback.encouragement && (
                     <p className="mt-1.5 text-[15px] font-medium text-[#ffe3a8]" data-testid="lesson-encouragement">
@@ -2184,6 +2209,8 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
                       <span>Answer:</span>
                       {/^\s*(?:[<>]=?|=)\s*$/.test(qe.feedback.expected) ? (
                         <span>{qe.feedback.expected.trim()}</span>
+                      ) : /^\s*-?\d{4,}\s*$/.test(qe.feedback.expected) ? (
+                        <span>{qe.feedback.expected.trim().replace(/\B(?=(\d{3})+(?!\d))/g, ',')}</span>
                       ) : (
                         <KatexContent className="[&_p]:inline [&_p]:m-0">{qe.feedback.expected}</KatexContent>
                       )}

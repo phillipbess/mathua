@@ -325,4 +325,37 @@ describe('FractionPracticeVisual (Stage 2 Slice 1)', () => {
     expect(screen.queryByTestId('fraction-number-line-faded')).toBeNull()
     expect(container.querySelector('svg')?.textContent).toContain('4/6')
   })
+
+  it('renders a static neutral number line with zero buttons or target reveal when referenceOnly is true', () => {
+    const onChange = vi.fn()
+    const question = 'A number line from 0 to 1 is split into 6 equal jumps. A point sits 2 jumps to the left of 1. What fraction names this point?'
+    const { rerender, container } = render(
+      <FractionPracticeVisual
+        conceptId="frac.basics.number_line"
+        question={question}
+        value=""
+        onChange={onChange}
+        locked={false}
+        referenceOnly={true}
+      />,
+    )
+    expect(screen.getByTestId('fraction-number-line-reference')).toBeInTheDocument()
+    expect(screen.queryByRole('button')).toBeNull()
+    expect(container.querySelector('svg')?.textContent).not.toContain('4/6')
+
+    rerender(
+      <FractionPracticeVisual
+        conceptId="frac.basics.number_line"
+        question={question}
+        value="4/6"
+        onChange={onChange}
+        locked={true}
+        referenceOnly={true}
+      />,
+    )
+    expect(screen.getByTestId('fraction-number-line-reference')).toBeInTheDocument()
+    expect(screen.queryByRole('button')).toBeNull()
+    expect(container.querySelector('svg')?.textContent).not.toContain('4/6')
+    expect(container.querySelector('circle[fill="#ff8a80"]')).toBeNull()
+  })
 })

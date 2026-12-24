@@ -727,7 +727,7 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 			{
 				Label:       "Subtract multi-digit numbers up to 1,000,000 across zeros",
 				Section:     "Subtract multi-digit numbers up to 1,000,000 across zeros",
-				ThinkPrompt: "In 502,400 - 168,735, both the ones and tens are 0. After trading 1 hundred for 10 tens and 1 ten for 10 ones, how many tens stay behind?",
+				ThinkPrompt: "In $502{,}400 - 168{,}735$, both the ones and tens are $0$. After trading $1$ hundred for $10$ tens and $1$ ten for $10$ ones, how many tens stay behind?",
 				Subgoals: []string{
 					"Trade across zeros one column at a time so each middle zero leaves 9 behind",
 					"Track every reduced column carefully from ones through hundred-thousands",
@@ -2046,7 +2046,7 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 	"arith.place.tens": {
 		ConceptID:        "arith.place.tens",
 		Diagram:          "/diagrams/arithmetic/place-tens-nightfall.svg",
-		DiagramAlt:       "Left card shows 47 with 4 ten-rods and 7 ones cubes (40 plus 7). Right card shows 74 with 7 ten-rods and 4 ones cubes (70 plus 4). Footer notes 2 tens plus 13 ones trades 10 ones into 1 ten to make 33.",
+		DiagramAlt:       "Left card shows 47 with 4 ten-rods and 7 ones cubes (40 plus 7). Right card shows 74 with 7 ten-rods and 4 ones cubes (70 plus 4). Same digits in different places give different values.",
 		DiagramMaxHeight: 370,
 		KPs: []grade4LessonKP{
 			{

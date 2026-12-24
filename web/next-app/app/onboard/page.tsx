@@ -19,7 +19,7 @@ import {
   type DiagnosticProgress,
 } from '../../lib/api'
 import { getErrorMessage, getErrorStatus } from '../../lib/api'
-import { formatForGradingType, formatForQuestion, type AnswerFormat } from '../../lib/answerFormat'
+import { formatForGradingType, formatForQuestion, incompleteAnswerGuidance, type AnswerFormat } from '../../lib/answerFormat'
 import {
   MAX_SKIPS,
   toSubmitError,
@@ -353,6 +353,7 @@ export default function OnboardPage() {
   const [demoName, setDemoName] = useState('')
   const [demo, setDemo] = useState(false)
   const [submitError, setSubmitError] = useState<SubmitError | null>(null)
+  const [validationError, setValidationError] = useState('')
   const [planError, setPlanError] = useState('')
   const [finished, setFinished] = useState(false)
   const [skipCount, setSkipCount] = useState(0)
@@ -430,6 +431,7 @@ export default function OnboardPage() {
       setAnswerInput('')
       setLastResult(null)
       setSubmitError(null)
+      setValidationError('')
       setPlanError('')
       setFamilyError('')
       setFinished(false)
@@ -516,6 +518,7 @@ export default function OnboardPage() {
     setAnswerInput('')
     pendingNext.current = null
     setSubmitError(null)
+    setValidationError('')
     setPlanError('')
     setFinished(false)
     setSkipCount(0)
@@ -686,6 +689,7 @@ export default function OnboardPage() {
         setAnswerInput(restoredDraft ? restoredDraft.answer : '')
         pendingNext.current = null
         setSubmitError(null)
+        setValidationError('')
         setPlanError('')
         setFinished(false)
         setSkipCount(0)
@@ -785,6 +789,14 @@ export default function OnboardPage() {
     // previous submit is in flight or its feedback is showing.
     if (loading || lastResult || finished) return
     if (!dontKnow && !answerInput.trim()) return
+    if (!dontKnow) {
+      const incomplete = incompleteAnswerGuidance(conceptId.current, question, answerInput, isFamily)
+      if (incomplete) {
+        setValidationError(incomplete)
+        return
+      }
+    }
+    setValidationError('')
     setLoading(true)
     setSubmitError(null)
     try {
@@ -924,6 +936,7 @@ export default function OnboardPage() {
 
   function handleAnswerInputChange(next: string) {
     setAnswerInput(next)
+    if (validationError) setValidationError('')
     if (!isFamily || loading || !sessionId.current || !question || lastResult || finished) return
     const ownerId = familyOwnerRef.current || currentFamilyOwnerId()
     if (!ownerId) return
@@ -953,6 +966,7 @@ export default function OnboardPage() {
     setLastResult(null)
     setAnswerInput('')
     setSubmitError(null)
+    setValidationError('')
     setRetryAvailable(false)
     setRetryConcept('')
   }
@@ -960,6 +974,7 @@ export default function OnboardPage() {
   async function retryQuestion() {
     if (loading || !retryConcept) return
     if (isFamily) lastAttempt.current = { action: 'another', dontKnow: false }
+    setValidationError('')
     setLoading(true)
     setSubmitError(null)
     try {
@@ -989,6 +1004,7 @@ export default function OnboardPage() {
   async function skipAnswer() {
     if (skipCount >= MAX_SKIPS || loading) return
     if (isFamily) lastAttempt.current = { action: 'skip', dontKnow: false }
+    setValidationError('')
     setLoading(true)
     setSubmitError(null)
     try {
@@ -1151,6 +1167,7 @@ export default function OnboardPage() {
               done={finished}
               answerFormat={answerFormat}
               submitError={submitError}
+              validationError={validationError}
               planError={planError}
               onSkip={skipAnswer}
               skipsLeft={MAX_SKIPS - skipCount}

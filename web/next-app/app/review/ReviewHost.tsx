@@ -10,7 +10,7 @@ import SectionHeader from '../../components/SectionHeader'
 import BriefingCard, { REVIEW_BRIEFING } from '../../components/BriefingCard'
 import ReportButton from '../../components/ReportButton'
 import { getErrorStatus, startReviewSession, submitReviewAnswer } from '../../lib/api'
-import { formatForGradingType, formatForQuestion, type AnswerFormat } from '../../lib/answerFormat'
+import { formatForGradingType, formatForQuestion, incompleteAnswerGuidance, type AnswerFormat } from '../../lib/answerFormat'
 import ChoiceOptions from '../../components/ChoiceOptions'
 import Slice2PracticeVisual, { isSlice2InteractiveSubmission } from '../../components/grade4/Slice2PracticeVisual'
 import { parseChoices, stemWithoutChoices, substantiveGraderFeedback } from '../../lib/choices'
@@ -204,6 +204,11 @@ export default function ReviewHost({ resume = false }: { resume?: boolean } = {}
     if (held || !answer) return
     if (familyCheck && !/^\d+$/.test(answer)) {
       setValidationError('Enter one whole number.')
+      return
+    }
+    const incomplete = incompleteAnswerGuidance(reviewConceptId.current, reviewQuestion, answer, reviewFamilyActive)
+    if (incomplete) {
+      setValidationError(incomplete)
       return
     }
     setValidationError('')

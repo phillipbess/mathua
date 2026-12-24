@@ -165,3 +165,42 @@ it('keeps the assisted wall outside the score and replaces it in the same slot',
   expect(screen.getByText(/quiz question 1 of 2/i)).toBeTruthy()
   expect(screen.queryByRole('img')).toBeNull()
 })
+
+it('guides bare equivalent-fraction numerator in QuizHost without submitting and clears guidance across edit and advance', async () => {
+  const prev = process.env.MATHUA_GRADE4
+  process.env.MATHUA_GRADE4 = '1'
+  try {
+    vi.clearAllMocks()
+    vi.mocked(startQuizSession).mockResolvedValue({
+      ...start,
+      grade4: true,
+      concept_id: 'frac.basics.equivalent',
+      concept_name: 'Equivalent fractions',
+      question: 'Write a fraction equal to \\(\\frac{1}{2}\\) with denominator 8.',
+    })
+    vi.mocked(submitQuizAnswer).mockResolvedValueOnce({
+      ...secondQuestion,
+      correct: false,
+      feedback: 'No answer.',
+      question: 'What is 4 + 3?',
+    })
+
+    render(<QuizHost />)
+    fireEvent.click(screen.getByRole('button', { name: /start/i }))
+    expect(await screen.findByText(/with denominator 8/i)).toBeTruthy()
+
+    const field = screen.getByLabelText('answer')
+    fireEvent.change(field, { target: { value: '4' } })
+    fireEvent.click(screen.getByRole('button', { name: /check answer/i }))
+    expect(await screen.findByText('Write the full fraction with denominator 8 using a slash (/), not just one number.')).toBeTruthy()
+    expect(submitQuizAnswer).not.toHaveBeenCalled()
+
+    // Clicking "I don't know" clears the stale incomplete-fraction guidance before submitting and advancing.
+    fireEvent.click(screen.getByRole('button', { name: /i don't know/i }))
+    await waitFor(() => expect(submitQuizAnswer).toHaveBeenCalledTimes(1))
+    expect(screen.queryByText(/Write the full fraction/)).toBeNull()
+  } finally {
+    if (prev === undefined) delete process.env.MATHUA_GRADE4
+    else process.env.MATHUA_GRADE4 = prev
+  }
+})

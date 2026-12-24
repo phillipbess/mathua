@@ -232,6 +232,11 @@ function SkyHero({ sky }: { sky: Grade4SkyResponse }) {
           <span className={styles.legendItem}><span className={`${styles.dot} ${styles.dotCharted}`} />Charted · Placed or practiced</span>
           <span className={styles.legendItem}><span className={`${styles.dot} ${styles.dotUnlit}`} />Uncharted</span>
         </div>
+        {sky.lit_stars === 0 && (
+          <p className={styles.summary} data-testid="sky-how-stars-light">
+            Lessons chart a star. Getting fresh check or review questions right on your own lights it up.
+          </p>
+        )}
       </div>
     </div>
   )

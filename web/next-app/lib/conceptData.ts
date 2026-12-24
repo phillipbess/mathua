@@ -53,7 +53,7 @@ const GRADE4_TITLE_OVERRIDES: Record<string, string> = {
   'arith.place.tens': 'Tens and ones place value',
   'arith.place.thousands': 'Place value to thousands',
   'arith.round.hundreds': 'Rounding to the nearest hundred',
-  'arith.round.thousands': 'Rounding to the nearest thousand',
+  'arith.round.thousands': 'Rounding multi-digit numbers',
   'arith.sub.borrow': 'Subtraction with regrouping',
   'arith.sub.double': 'Two-digit subtraction without regrouping',
   'arith.sub.zeros': 'Subtracting across zeros',

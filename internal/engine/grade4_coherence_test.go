@@ -3435,7 +3435,7 @@ func TestGrade4Sprint5StandardsReconciliation(t *testing.T) {
 			t.Fatalf("arith.sub.zeros KP 3 drew item without an internal-zero borrow: %q (%+v)", p.Question, p.Facts)
 		}
 		if i < 60 {
-			if !strings.Contains(p.Explanation, "ones ") || !strings.Contains(p.Explanation, "trade 1 ") {
+			if !strings.Contains(p.Explanation, "Ones:") || !strings.Contains(p.Explanation, "Trade 1 ") || !strings.Contains(p.Explanation, "−") {
 				t.Fatalf("arith.sub.zeros KP 3 missing column-by-column trading explanation: %q", p.Explanation)
 			}
 			if res := eng.GradeAnswerForQuestion("arith.sub.zeros", p.Question, p.Answer, p.Answer); !res.Correct {
@@ -6052,5 +6052,100 @@ func TestGrade4Tier3CPracticeQualityRepairs(t *testing.T) {
 	// Flag-off parity: Grade 4 off keeps default behavior unaffected.
 	if resOff := engOff.GradeAnswerForQuestion("arith.div.concept", qDivC, "5", "5 rows"); resOff.Correct {
 		t.Fatalf("flag-off div.concept should not run Grade 4 unit stripper")
+	}
+}
+
+func TestGrade4BlindReviewHoldRepairsAndSentinelGuards(t *testing.T) {
+	eng, reg := newGrade4TestEngine(t, true)
+
+	// Sentinel M1 guard: arith.sub.zeros must never serve authored worked-example
+	// facts {400,158,242}, {3000,1458,1542} or {502400,168735,333665} in either
+	// orientation across KP 1, KP 2, KP 3 or KP 0, while still serving other
+	// legitimate pairs with the same wholes (400 and 3,000).
+	sawValid400KP1, sawValid400KP2, sawValid3000KP2 := false, false, false
+	for _, kp := range []int{0, 1, 2, 3} {
+		for i := 0; i < 600; i++ {
+			p, err := reg.GenerateContext("arith.sub.zeros", generator.GeneratorContext{
+				Difficulty: 0.35 + float64(i%3)*0.25,
+				Seed:       int64(91000 + kp*1000 + i),
+				KPOrdinal:  kp,
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			q := p.Question
+			ans := strings.TrimSpace(p.Answer)
+			if strings.Contains(q, "400") && (strings.Contains(q, "158") || strings.Contains(q, "242") || ans == "158" || ans == "242") {
+				t.Fatalf("M1 Sentinel: arith.sub.zeros KP %d leaked taught {400,158,242} fact: q=%q ans=%q", kp, q, ans)
+			}
+			if strings.Contains(q, "3,000") && (strings.Contains(q, "1,458") || strings.Contains(q, "1,542") || ans == "1458" || ans == "1542") {
+				t.Fatalf("M1 Sentinel: arith.sub.zeros KP %d leaked taught {3000,1458,1542} fact: q=%q ans=%q", kp, q, ans)
+			}
+			if strings.Contains(q, "502,400") && (strings.Contains(q, "168,735") || strings.Contains(q, "333,665") || ans == "168735" || ans == "333665") {
+				t.Fatalf("M1 Sentinel: arith.sub.zeros KP %d leaked taught {502400,168735,333665} fact: q=%q ans=%q", kp, q, ans)
+			}
+			if kp == 1 && strings.Contains(q, "400 minus ") {
+				sawValid400KP1 = true
+			}
+			if kp == 2 && strings.Contains(q, "400 minus a number") {
+				sawValid400KP2 = true
+			}
+			if kp == 2 && strings.Contains(q, "3,000 minus a number") {
+				sawValid3000KP2 = true
+			}
+		}
+	}
+	if !sawValid400KP1 || !sawValid400KP2 || !sawValid3000KP2 {
+		t.Fatalf("M1 positive controls missing (400/3,000 non-worked pairs must stay reachable): kp1_400=%v kp2_400=%v kp2_3000=%v", sawValid400KP1, sawValid400KP2, sawValid3000KP2)
+	}
+
+	// M2 + m5 guard: frac.basics.equivalent never uses the ?/d single-numerator trap,
+	// uses a whole-fraction prompt for missing_numerator and distributes base fractions
+	// without over-sampling 1/2.
+	baseCounts := make(map[string]int)
+	kindCounts := make(map[string]int)
+	const eqDraws = 660
+	for i := 0; i < eqDraws; i++ {
+		p, err := reg.GenerateContext("frac.basics.equivalent", generator.GeneratorContext{
+			Difficulty: 0.4,
+			Seed:       int64(97000 + i),
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(p.Question, `\frac{?}`) {
+			t.Fatalf("M2: frac.basics.equivalent still contains ?/d trap: %q", p.Question)
+		}
+		kindCounts[p.Facts["kind"]]++
+		if p.Facts["kind"] == "missing_numerator" && !strings.HasPrefix(p.Question, "Write a fraction equal to ") {
+			t.Fatalf("M2: unexpected missing_numerator prompt: %q", p.Question)
+		}
+		baseKey := p.Facts["num"] + "/" + p.Facts["den"]
+		baseCounts[baseKey]++
+		if res := eng.GradeAnswerForQuestion("frac.basics.equivalent", p.Question, p.Answer, p.Answer); !res.Correct {
+			t.Fatalf("M2: frac.basics.equivalent rejected own full answer %q on %q", p.Answer, p.Question)
+		}
+	}
+	if len(baseCounts) < 11 {
+		t.Fatalf("m5: expected all 11 reduced base fractions in frac.basics.equivalent, got %d (%v)", len(baseCounts), baseCounts)
+	}
+	if baseCounts["1/2"] > eqDraws/6 {
+		t.Fatalf("m5: 1/2 over-represented in frac.basics.equivalent (%d/%d): %v", baseCounts["1/2"], eqDraws, baseCounts)
+	}
+	for _, k := range []string{"strip", "number_line", "missing_numerator"} {
+		if kindCounts[k] == 0 {
+			t.Fatalf("M2: missing frac.basics.equivalent kind %q in %v", k, kindCounts)
+		}
+	}
+	// Grader checks on the new whole-fraction stem: 4/8 passes, 3/8 and 2/4 fail with accurate cues.
+	qEq := `Write a fraction equal to \(\frac{1}{2}\) with denominator 8.`
+	if res := eng.GradeAnswerForQuestion("frac.basics.equivalent", qEq, "4/8", "4/8"); !res.Correct {
+		t.Fatalf("M2: expected 4/8 to pass on %q: %+v", qEq, res)
+	}
+	if res := eng.GradeAnswerForQuestion("frac.basics.equivalent", qEq, "4/8", "3/8"); res.Correct {
+		t.Fatalf("M2: expected 3/8 to fail on %q: %+v", qEq, res)
+	}
+	if res := eng.GradeAnswerForQuestion("frac.basics.equivalent", qEq, "4/8", "2/4"); res.Correct || !strings.Contains(res.Feedback, "value matches") {
+		t.Fatalf("M2: expected 2/4 to fail with equivalent-value scaling cue on %q: %+v", qEq, res)
 	}
 }

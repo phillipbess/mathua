@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 460 280" width="460" height="280" role="img">
   <title>Tens and Ones Place Value: 47 vs 74</title>
-  <desc>Left card shows 47 with 4 ten-rods and 7 ones cubes (40 plus 7). Right card shows 74 with 7 ten-rods and 4 ones cubes (70 plus 4). Footer notes 2 tens plus 13 ones trades 10 ones into 1 ten to make 33.</desc>
+  <desc>Left card shows 47 with 4 ten-rods and 7 ones cubes (40 plus 7). Right card shows 74 with 7 ten-rods and 4 ones cubes (70 plus 4). Same digits in different places give different values.</desc>
   <rect x="0" y="0" width="460" height="280" rx="14" fill="#0d1526"/>
   <text x="230" y="26" text-anchor="middle" fill="#f4efe6" font-family="system-ui,sans-serif" font-size="14" font-weight="700">Same Digits, Different Places: 47 vs 74</text>
 
@@ -52,7 +52,7 @@
   <text x="398" y="178" text-anchor="middle" fill="#fcd34d" font-family="system-ui,sans-serif" font-size="13.5" font-weight="600">4 ones = 4</text>
   <text x="341" y="204" text-anchor="middle" fill="#cbd5e1" font-family="system-ui,sans-serif" font-size="13.5">7 tens (70) · 4 ones (4)</text>
 
-  <!-- Footer trading note -->
+  <!-- Footer place-value note -->
   <rect x="16" y="230" width="428" height="36" rx="8" fill="#182742" stroke="#334c75" stroke-width="1"/>
-  <text x="230" y="252" text-anchor="middle" fill="#f4efe6" font-family="system-ui,sans-serif" font-size="13.5" font-weight="600">Trade 10 ones for 1 ten: 2 tens + 13 ones = 33</text>
+  <text x="230" y="252" text-anchor="middle" fill="#f4efe6" font-family="system-ui,sans-serif" font-size="13.5" font-weight="600">Same digits (4 and 7), different values because of their places</text>
 </svg>

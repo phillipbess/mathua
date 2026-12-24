@@ -20,6 +20,7 @@ import { classifyFailure } from '../../lib/failure'
 import { focusClearOfTabs } from '../../lib/focusClearOfTabs'
 import { Observatory } from '../../components/nightfall/Observatory'
 import { ReadAloudButton } from '../../components/nightfall/LessonTools'
+import FractionPracticeVisual from '../../components/grade4/FractionPracticeVisual'
 import Slice2PracticeVisual, { isSlice2InteractiveSubmission } from '../../components/grade4/Slice2PracticeVisual'
 import nightfall from './Nightfall.module.css'
 
@@ -352,6 +353,7 @@ export function DiagnosticStep({
   done,
   answerFormat,
   submitError,
+  validationError,
   planError,
   onSkip,
   skipsLeft,
@@ -380,6 +382,7 @@ export function DiagnosticStep({
   done: boolean
   answerFormat: AnswerFormat
   submitError: SubmitError | null
+  validationError?: string
   planError: string
   onSkip: () => void
   skipsLeft: number
@@ -430,15 +433,26 @@ export function DiagnosticStep({
             </div>
           )}
           {question && !done && (
-            <Slice2PracticeVisual
-              conceptId={conceptId}
-              question={question}
-              locked={Boolean(lastResult)}
-              disabled={loading || interrupted || Boolean(lastResult)}
-              instrumentOnly={true}
-              value={answerInput}
-              onAnswerChange={onInputChange}
-            />
+            <>
+              <FractionPracticeVisual
+                conceptId={conceptId}
+                question={question}
+                value={answerInput}
+                onChange={onInputChange}
+                locked={Boolean(lastResult)}
+                disabled={loading || interrupted || Boolean(lastResult)}
+                referenceOnly={true}
+              />
+              <Slice2PracticeVisual
+                conceptId={conceptId}
+                question={question}
+                locked={Boolean(lastResult)}
+                disabled={loading || interrupted || Boolean(lastResult)}
+                instrumentOnly={true}
+                value={answerInput}
+                onAnswerChange={onInputChange}
+              />
+            </>
           )}
           {!lastResult && !done && (
             <>
@@ -495,6 +509,11 @@ export function DiagnosticStep({
                   </button>
                 )}
               </form>
+              {!interrupted && validationError && (
+                <p role="status" className={nightfall.notice}>
+                  {validationError}
+                </p>
+              )}
               {!interrupted && (
                 <>
                   <div className={nightfall.hintRow}>

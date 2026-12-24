@@ -163,7 +163,7 @@ func (g *arithBridgeGen) Generate(ctx generator.GeneratorContext) generator.Prob
 						bO := aO + 1 + rand.Intn(9-aO) // strictly > aO so ones must trade through tens and hundreds
 						b = bTh*1000 + bH*100 + bT*10 + bO
 					}
-					if a == 3000 && b == 1458 {
+					if a == 3000 && (b == 1458 || b == 1542) {
 						continue
 					}
 				} else {
@@ -175,7 +175,7 @@ func (g *arithBridgeGen) Generate(ctx generator.GeneratorContext) generator.Prob
 					bT := 1 + rand.Intn(9)
 					bO := 1 + rand.Intn(9)
 					b = bH*100 + bT*10 + bO
-					if b >= a-10 || (a == 400 && b == 158) {
+					if b >= a-10 || (a == 400 && (b == 158 || b == 242)) {
 						continue
 					}
 				}
@@ -210,7 +210,7 @@ func (g *arithBridgeGen) Generate(ctx generator.GeneratorContext) generator.Prob
 			case 2:
 				a, b := drawG4SubZeros()
 				c := a - b
-				if a == 400 && c == 242 {
+				if (a == 400 && (c == 242 || c == 158)) || (a == 3000 && (c == 1458 || c == 1542)) {
 					a, b = 500, 164
 					c = a - b
 				}

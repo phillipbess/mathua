@@ -463,6 +463,30 @@ export default function MathLiveField({
   // covers the case that should actually dismiss.
   useEffect(() => {
     const el = ref.current
+    if (!el) return
+    const labelShadowControls = () => {
+      const root = el.shadowRoot
+      if (!root) return
+      const kbToggle = root.querySelector('[part="virtual-keyboard-toggle"]')
+      if (kbToggle && !kbToggle.getAttribute('aria-label')) {
+        kbToggle.setAttribute('aria-label', 'Toggle math keyboard')
+      }
+      const menuToggle = root.querySelector('[part="menu-toggle"]')
+      if (menuToggle && !menuToggle.getAttribute('aria-label')) {
+        menuToggle.setAttribute('aria-label', 'Math field options')
+      }
+    }
+    labelShadowControls()
+    const raf = typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function'
+      ? window.requestAnimationFrame(labelShadowControls)
+      : 0
+    return () => {
+      if (raf) window.cancelAnimationFrame(raf)
+    }
+  }, [])
+
+  useEffect(() => {
+    const el = ref.current
     return () => {
       if (typeof window === 'undefined') return
       if (document.activeElement === el) window.mathVirtualKeyboard?.hide()

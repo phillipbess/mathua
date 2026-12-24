@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, fireEvent } from '@testing-library/react'
+import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import FractionPracticeVisual, { parseComparePrompt } from '../components/grade4/FractionPracticeVisual'
 import Slice2PracticeVisual, { parseDecimalNumberLinePrompt, parseLinePlotPrompt, parseScaledBarGraphPrompt, isSlice2InteractiveSubmission } from '../components/grade4/Slice2PracticeVisual'
 import ReviewHost from '../app/review/ReviewHost'
@@ -339,8 +339,54 @@ describe('Grade 4 Pre-Pilot Stages 1-4 UI', () => {
     expect(screen.getByTestId('fraction-equivalent-number-line')).toBeTruthy()
     expect(screen.queryByTestId('fraction-equivalent-strip')).toBeNull()
 
-    const symEq = 'Write the equivalent fraction with denominator 12 that completes \\(\\frac{3}{4} = \\frac{?}{12}\\).'
+    const symEq = 'Write a fraction equal to \\(\\frac{3}{4}\\) with denominator 12.'
     rerender(<FractionPracticeVisual conceptId="frac.basics.equivalent" question={symEq} value="" onChange={() => {}} locked={false} />)
     expect(container.firstChild).toBeNull()
+  })
+
+  it('guides bare or trailing-slash equivalent-fraction inputs neutrally in ReviewHost without submitting and stays off when flag is 0', async () => {
+    const { incompleteAnswerGuidance } = await import('../lib/answerFormat')
+    const qEq = 'Write a fraction equal to \\(\\frac{1}{2}\\) with denominator 8.'
+    expect(incompleteAnswerGuidance('frac.basics.equivalent', qEq, '4', false)).toBeNull()
+    const g4 = incompleteAnswerGuidance('frac.basics.equivalent', qEq, '4', true)
+    expect(g4).toBe('Write the full fraction with denominator 8 using a slash (/), not just one number.')
+    expect(incompleteAnswerGuidance('frac.basics.equivalent', qEq, '3', true)).toBe(g4)
+    expect(incompleteAnswerGuidance('frac.basics.equivalent', qEq, '4/', true)).toBe(g4)
+    expect(incompleteAnswerGuidance('frac.basics.equivalent', qEq, '$4$', true)).toBe(g4)
+    expect(incompleteAnswerGuidance('frac.basics.equivalent', qEq, '\\(4\\)', true)).toBe(g4)
+    expect(incompleteAnswerGuidance('frac.basics.equivalent', qEq, '(4)/()', true)).toBe(g4)
+    expect(incompleteAnswerGuidance('frac.basics.equivalent', qEq, '4/8', true)).toBeNull()
+    expect(incompleteAnswerGuidance('frac.basics.equivalent', qEq, '3/8', true)).toBeNull()
+    expect(incompleteAnswerGuidance('frac.basics.equivalent', qEq, '2/4', true)).toBeNull()
+
+    vi.mocked(startReviewSession).mockResolvedValue({
+      student_id: 's1',
+      session_id: 'r-eq-guard',
+      question: {
+        concept_id: 'frac.basics.equivalent',
+        concept_name: 'Equivalent fractions',
+        question: qEq,
+        is_review: true,
+        attempt_id: 'a-eq-guard',
+      },
+    })
+    vi.mocked(submitReviewAnswer).mockResolvedValue({
+      done: true,
+      result: { correct: true, feedback: 'Correct!', explanation: '1/2 = 4/8', xp: 1 },
+      review_outcomes: [{ concept_id: 'frac.basics.equivalent', concept_name: 'Equivalent fractions', correct: true }],
+    } as never)
+
+    render(<ReviewHost />)
+    fireEvent.click(screen.getByRole('button', { name: /Start review/i }))
+    const field = await findAnswerField()
+    typeAnswer(field, '4/')
+    fireEvent.click(screen.getByRole('button', { name: /Check/i }))
+    expect(await screen.findByRole('alert')).toHaveTextContent(g4!)
+    expect(submitReviewAnswer).not.toHaveBeenCalled()
+
+    typeAnswer(field, '4/8')
+    expect(screen.queryByRole('alert')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: /Check/i }))
+    await waitFor(() => expect(submitReviewAnswer).toHaveBeenCalledTimes(1))
   })
 })

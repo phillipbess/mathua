@@ -32,7 +32,7 @@ import {
   useQuizDraft,
   writeLocalQuizDraft,
 } from './useQuizDraft'
-import { formatForGradingType, formatForQuestion, type AnswerFormat, type QuestionFormatFields } from '../../lib/answerFormat'
+import { formatForGradingType, formatForQuestion, incompleteAnswerGuidance, type AnswerFormat, type QuestionFormatFields } from '../../lib/answerFormat'
 import ChoiceOptions from '../../components/ChoiceOptions'
 import Slice2PracticeVisual, { isSlice2InteractiveSubmission } from '../../components/grade4/Slice2PracticeVisual'
 import { parseChoices, stemWithoutChoices } from '../../lib/choices'
@@ -398,6 +398,7 @@ export default function QuizHost({ lesson, resume = false }: { lesson?: 'lantern
   function handleRoutineAnswerChange(raw: string) {
     const nextVal = quizWorkId ? clampDraftField(raw, product ? MAX_QUIZ_COUNT_LEN : MAX_QUIZ_ANSWER_LEN) : raw
     setQuizAnswerInput(nextVal)
+    if (note && note.includes('Write the full fraction')) setNote('')
     if (quizWorkId) {
       queueRoutineDraft({ answer: nextVal, scratch: quizScratch })
     }
@@ -423,6 +424,14 @@ export default function QuizHost({ lesson, resume = false }: { lesson?: 'lantern
   async function submitQuizAnswerFn(dontKnow = false, clue = false) {
     if (held || routineSubmitInFlight.current || (quizWorkId && uncertainSubmit)) return
     if (!clue && !dontKnow && !quizAnswerInput.trim()) return
+    if (!clue && !dontKnow) {
+      const incomplete = incompleteAnswerGuidance(quizConceptId.current, quizQuestion, quizAnswerInput, familyActive)
+      if (incomplete) {
+        setNote(incomplete)
+        return
+      }
+    }
+    setNote('')
     routineSubmitInFlight.current = true
     cancelRoutineDraft()
     setLoading(true)
@@ -592,6 +601,7 @@ export default function QuizHost({ lesson, resume = false }: { lesson?: 'lantern
     setHeld(false)
     setAnswerFormat(format ? formatForQuestion(format) : formatForGradingType(gradingType))
     quizGradingType.current = gradingType
+    setNote('')
     setSubmitError(null)
   }
 
@@ -600,6 +610,7 @@ export default function QuizHost({ lesson, resume = false }: { lesson?: 'lantern
     routineSubmitInFlight.current = true
     cancelRoutineDraft()
     setLoading(true)
+    setNote('')
     setSubmitError(null)
     setUncertainSubmit(false)
     const activeWorkId = quizWorkId

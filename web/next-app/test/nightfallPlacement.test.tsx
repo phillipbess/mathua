@@ -961,6 +961,69 @@ describe('Nightfall Grade 4 starting check on /onboard', () => {
     expect(localStorage.getItem('mathua_family_placement:guest-fam-2')).toBeNull()
   })
 
+  it('renders neutral fraction reference visuals in Starting Check and guides bare numerator without recording a miss', async () => {
+    const q15 = {
+      session_id: 'fam-eq-vis-1',
+      concept_id: 'frac.basics.equivalent',
+      concept_name: 'Equivalent fractions',
+      question: 'A point sits at \\(\\frac{1}{2}\\) on a number line from 0 to 1. Write the fraction with denominator 8 that names the same point.',
+      grading_type: 'exact',
+      work_id: 'probe-15',
+      done: false,
+      progress: { answered: 14, estimated_total: 20, min_total: 10, max_total: 20, probe_budget: 20, done: false },
+    }
+    const q19 = {
+      session_id: 'fam-eq-vis-1',
+      concept_id: 'frac.basics.equivalent',
+      concept_name: 'Equivalent fractions',
+      question: 'A strip has \\(\\frac{2}{3}\\) shaded. Write the same amount as a fraction with denominator 6.',
+      grading_type: 'exact',
+      work_id: 'probe-19',
+      done: false,
+      progress: { answered: 15, estimated_total: 20, min_total: 10, max_total: 20, probe_budget: 20, done: false },
+    }
+    vi.mocked(api.startGoalDiagnostic).mockResolvedValueOnce(q15 as never)
+    vi.mocked(api.submitGoalAnswer).mockResolvedValueOnce({ ...q19, correct: true, feedback: 'Correct!' } as never)
+
+    render(<OnboardPage />)
+    fireEvent.click(screen.getByRole('button', { name: 'Begin' }))
+    expect(await screen.findByTestId('fraction-equivalent-number-line')).toBeInTheDocument()
+
+    // M2: bare numerator 4 and wrong bare numerator 3 get identical neutral guidance with zero submit calls.
+    const field = await findAnswerField()
+    typeAnswer(field, '4')
+    fireEvent.click(screen.getByRole('button', { name: 'Check answer' }))
+    const msg4 = (await screen.findByRole('status')).textContent
+    expect(msg4).toContain('Write the full fraction with denominator 8 using a slash (/), not just one number.')
+    expect(api.submitGoalAnswer).not.toHaveBeenCalled()
+
+    typeAnswer(field, '3')
+    fireEvent.click(screen.getByRole('button', { name: 'Check answer' }))
+    const msg3 = (await screen.findByRole('status')).textContent
+    expect(msg3).toBe(msg4)
+    expect(api.submitGoalAnswer).not.toHaveBeenCalled()
+
+    // Completing as 4/8 clears guidance and submits once.
+    typeAnswer(field, '4/8')
+    expect(screen.queryByText(/Write the full fraction/)).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Check answer' }))
+    expect(await screen.findByText('Correct!')).toBeInTheDocument()
+    expect(api.submitGoalAnswer).toHaveBeenCalledTimes(1)
+    expect(api.submitGoalAnswer).toHaveBeenCalledWith(
+      'fam-eq-vis-1',
+      'frac.basics.equivalent',
+      '4/8',
+      expect.any(Number),
+      false,
+      'probe-15',
+    )
+
+    // Advance to Q19 strip prompt -> shows neutral reference strip without interactive sliders.
+    fireEvent.click(screen.getByRole('button', { name: 'Next →' }))
+    expect(await screen.findByTestId('fraction-equivalent-reference-strip')).toBeInTheDocument()
+    expect(screen.queryByRole('slider')).toBeNull()
+  })
+
   it('keeps generic Mathua onboard unchanged when MATHUA_GRADE4 is not 1', async () => {
     process.env.MATHUA_GRADE4 = '0'
     render(<OnboardPage />)

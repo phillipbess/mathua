@@ -2459,24 +2459,89 @@ func (s *Server) handleLessonConcept(w http.ResponseWriter, r *http.Request) {
 		}
 	} else {
 		var genErr error
-		problems, genErr = reg.BatchGenerateContext(conceptID, count+len(excluded)+5, generator.GeneratorContext{Difficulty: diff, Seed: seed, KPOrdinal: kpOrdinal})
+		poolCount := count + len(excluded) + 5
+		if s.grade4 && (conceptID == "arith.place.tens" || conceptID == "frac.basics.equivalent") && poolCount < 20 {
+			poolCount = 20
+		}
+		problems, genErr = reg.BatchGenerateContext(conceptID, poolCount, generator.GeneratorContext{Difficulty: diff, Seed: seed, KPOrdinal: kpOrdinal})
 		if genErr != nil {
 			writeError(w, genErr.Error(), 404)
 			return
 		}
 	}
-	fresh := problems[:0]
+	candidates := make([]generator.Problem, 0, len(problems))
 	for _, p := range problems {
 		skip := excluded[p.Question]
 		if !skip && s.grade4 {
 			skip = excluded[generator.QuestionStem(p.Question)]
 		}
 		if !skip {
+			candidates = append(candidates, p)
+		}
+	}
+	var fresh []generator.Problem
+	if s.grade4 && focus == "" && len(candidates) > 1 && conceptID == "arith.place.tens" && kpOrdinal == 1 {
+		var tensItems, onesItems, otherItems []generator.Problem
+		for _, p := range candidates {
+			switch p.Facts["label"] {
+			case "tens":
+				tensItems = append(tensItems, p)
+			case "ones":
+				onesItems = append(onesItems, p)
+			default:
+				otherItems = append(otherItems, p)
+			}
+		}
+		fresh = make([]generator.Problem, 0, min(count, len(candidates)))
+		ti, oi := 0, 0
+		preferTens := len(candidates) > 0 && candidates[0].Facts["label"] == "tens"
+		for len(fresh) < count && (ti < len(tensItems) || oi < len(onesItems)) {
+			if preferTens && ti < len(tensItems) {
+				fresh = append(fresh, tensItems[ti])
+				ti++
+			} else if !preferTens && oi < len(onesItems) {
+				fresh = append(fresh, onesItems[oi])
+				oi++
+			} else if ti < len(tensItems) {
+				fresh = append(fresh, tensItems[ti])
+				ti++
+			} else if oi < len(onesItems) {
+				fresh = append(fresh, onesItems[oi])
+				oi++
+			}
+			preferTens = !preferTens
+		}
+		for _, p := range otherItems {
+			if len(fresh) >= count {
+				break
+			}
 			fresh = append(fresh, p)
 		}
-		if len(fresh) >= count {
-			break
+	} else if s.grade4 && focus == "" && len(candidates) > 1 && conceptID == "frac.basics.equivalent" {
+		fresh = make([]generator.Problem, 0, min(count, len(candidates)))
+		seenBase := make(map[string]bool)
+		var deferred []generator.Problem
+		for _, p := range candidates {
+			baseKey := p.Facts["num"] + "/" + p.Facts["den"]
+			if baseKey != "/" && !seenBase[baseKey] {
+				seenBase[baseKey] = true
+				fresh = append(fresh, p)
+				if len(fresh) >= count {
+					break
+				}
+			} else {
+				deferred = append(deferred, p)
+			}
 		}
+		for _, p := range deferred {
+			if len(fresh) >= count {
+				break
+			}
+			fresh = append(fresh, p)
+		}
+	} else {
+		limit := min(count, len(candidates))
+		fresh = candidates[:limit]
 	}
 	// If exclusion emptied the set, serve the batch anyway rather than returning
 	// `questions: []` with a 200. A learner whose session has already seen every

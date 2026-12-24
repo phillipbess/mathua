@@ -1214,4 +1214,154 @@ describe('Nightfall LearnStepper resume and UX', () => {
     )
     newer.unmount()
   })
+
+  it('M2 Sentinel: bare numerator on frac.basics.equivalent prompts neutrally without submitting or penalizing, then grades full fractions once', async () => {
+    const qEq = 'Write a fraction equal to \\(\\frac{1}{2}\\) with denominator 8.'
+    const qNext = 'Write a fraction equal to \\(\\frac{2}{3}\\) with denominator 9.'
+    vi.mocked(api.getLessonKPs).mockResolvedValue({
+      concept_id: 'frac.basics.equivalent',
+      kps: [{ label: 'Equivalent fractions', section: 'Equivalent fractions', subgoals: ['Multiply top and bottom by the same factor'], worked_example: '2/3 = 4/6', assets: [] }],
+      diagram: null,
+    } as never)
+    vi.mocked(api.getLessonReadiness).mockResolvedValue({
+      concept_id: 'frac.basics.equivalent',
+      eligible: true,
+      state: 'available',
+      prerequisites: [],
+    } as never)
+    vi.mocked(api.getLessonState).mockResolvedValue({ authoritative: true, state: null, clientSeq: 0 } as never)
+    vi.mocked(api.getLessonPractice).mockResolvedValue({
+      questions: [
+        { question: qEq, answer_hint: 'Write your answer as a fraction.', answer_input_mode: 'text' },
+        { question: qNext, answer_hint: 'Write your answer as a fraction.', answer_input_mode: 'text' },
+      ],
+    } as never)
+    vi.mocked(api.submitStudyAnswer)
+      .mockResolvedValueOnce({ correct: true, explanation: '1/2 = 4/8', expected_answer: '4/8', xp: 1 } as never)
+      .mockResolvedValueOnce({ correct: false, explanation: '2/3 = 6/9', expected_answer: '6/9', feedback: 'Check the factor.', xp: 0 } as never)
+
+    render(<LearnStepper conceptId="frac.basics.equivalent" />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Next →' }))
+    expect(await screen.findByText(/with denominator 8/i)).toBeInTheDocument()
+
+    // Bare right numerator (4) and bare wrong numerator (3) produce identical neutral guidance and zero API calls.
+    const field = await findMathField()
+    typeAnswer(field, '4')
+    fireEvent.click(screen.getByRole('button', { name: 'Check' }))
+    const alert4 = (await screen.findByRole('alert')).textContent
+    expect(alert4).toBe('Write the full fraction with denominator 8 using a slash (/), not just one number.')
+    expect(api.submitStudyAnswer).not.toHaveBeenCalled()
+
+    typeAnswer(field, '3')
+    fireEvent.click(screen.getByRole('button', { name: 'Check' }))
+    const alert3 = (await screen.findByRole('alert')).textContent
+    expect(alert3).toBe(alert4)
+    expect(api.submitStudyAnswer).not.toHaveBeenCalled()
+
+    // Completing as 4/8 clears guidance and submits once.
+    typeAnswer(field, '4/8')
+    expect(screen.queryByRole('alert')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Check' }))
+    await waitFor(() => expect(api.submitStudyAnswer).toHaveBeenCalledTimes(1))
+    expect(await screen.findByText(/You answered “4\/8”/)).toBeInTheDocument()
+    expect(api.submitStudyAnswer).toHaveBeenCalledWith('frac.basics.equivalent', '4/8', expect.any(Number), qEq)
+
+    // Full wrong fraction (3/9) on the next item IS graded normally.
+    expect(await screen.findByText(/with denominator 9/i)).toBeInTheDocument()
+    const fields = document.querySelectorAll('math-field, input[placeholder="Your answer"]')
+    const nextField = fields[fields.length - 1] as HTMLElement
+    typeAnswer(nextField, '3/9')
+    const checks = screen.getAllByRole('button', { name: 'Check' })
+    fireEvent.click(checks[checks.length - 1])
+    await waitFor(() => expect(api.submitStudyAnswer).toHaveBeenCalledTimes(2))
+    expect(api.submitStudyAnswer).toHaveBeenLastCalledWith('frac.basics.equivalent', '3/9', expect.any(Number), qNext)
+  })
+
+  it('formats revealed 4+ digit answers with commas and shows MC choice value alongside letter', async () => {
+    const mcQ = 'What number equals 4 tens and 14 ones?\n\nA) 44\n\nB) 54\n\nC) 64\n\nD) 414'
+    vi.mocked(api.getLessonKPs).mockResolvedValue({
+      concept_id: 'arith.sub.zeros',
+      kps: [{ label: 'Subtract across zeros', section: 'Subtract across zeros', subgoals: ['Trade across zeros'], worked_example: '400 - 158 = 242', assets: [] }],
+      diagram: null,
+    } as never)
+    vi.mocked(api.getLessonReadiness).mockResolvedValue({
+      concept_id: 'arith.sub.zeros',
+      eligible: true,
+      state: 'available',
+      prerequisites: [],
+    } as never)
+    vi.mocked(api.getLessonState).mockResolvedValue({ authoritative: true, state: null, clientSeq: 0 } as never)
+    vi.mocked(api.getLessonPractice).mockResolvedValue({
+      questions: [{ question: mcQ, answer_hint: 'Pick one option.', answer_input_mode: 'text' }],
+    } as never)
+    vi.mocked(api.submitStudyAnswer).mockResolvedValueOnce({
+      correct: false,
+      explanation: 'Check regrouping.',
+      expected_answer: '1285',
+      diagnosis: 'Do not glue the digits side by side.',
+      xp: 0,
+    } as never)
+
+    render(<LearnStepper conceptId="arith.sub.zeros" />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Next →' }))
+    expect(await screen.findByText(/What number equals 4 tens and 14 ones/i)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /D\s*414/i }))
+    fireEvent.click(screen.getByRole('button', { name: 'Check' }))
+    expect(await screen.findByText(/You answered “D” \(414\)/)).toBeInTheDocument()
+    expect(screen.getByText('1,285')).toBeInTheDocument()
+  })
+
+  it('clears incomplete-fraction alert when visual strip updates answer and records lesson completion immediately on final check', async () => {
+    const stripQ = 'A strip has \\(\\frac{1}{2}\\) shaded. Write the same amount as a fraction with denominator 8.'
+    const q2 = 'A strip has \\(\\frac{2}{3}\\) shaded. Write the same amount as a fraction with denominator 6.'
+    vi.mocked(api.getLessonKPs).mockResolvedValue({
+      concept_id: 'frac.basics.equivalent',
+      kps: [{ label: 'Equivalent fractions', section: 'Equivalent fractions', subgoals: ['Multiply top and bottom'], worked_example: '2/3 = 4/6', assets: [] }],
+      diagram: null,
+    } as never)
+    vi.mocked(api.getLessonReadiness).mockResolvedValue({
+      concept_id: 'frac.basics.equivalent',
+      eligible: true,
+      state: 'available',
+      prerequisites: [],
+    } as never)
+    vi.mocked(api.getLessonState).mockResolvedValue({ authoritative: true, state: null, clientSeq: 0 } as never)
+    vi.mocked(api.getLessonPractice).mockResolvedValue({
+      questions: [
+        { question: stripQ, answer_hint: 'Write your answer as a fraction.', answer_input_mode: 'text' },
+        { question: q2, answer_hint: 'Write your answer as a fraction.', answer_input_mode: 'text' },
+      ],
+    } as never)
+    vi.mocked(api.submitStudyAnswer)
+      .mockResolvedValueOnce({ correct: true, explanation: '1/2 = 4/8', expected_answer: '4/8', xp: 1 } as never)
+      .mockResolvedValueOnce({ correct: true, explanation: '2/3 = 4/6', expected_answer: '4/6', xp: 1 } as never)
+
+    const { readHomeContinuity } = await import('../lib/nightfallStudyBlock')
+    render(<LearnStepper conceptId="frac.basics.equivalent" />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Next →' }))
+    expect(await screen.findByTestId('fraction-equivalent-strip')).toBeInTheDocument()
+
+    // Bare "4/" shows alert; using the strip "+" control clears the alert immediately without stale error.
+    const field = await findMathField()
+    typeAnswer(field, '4/')
+    fireEvent.click(screen.getByRole('button', { name: 'Check' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Write the full fraction with denominator 8')
+    expect(api.submitStudyAnswer).not.toHaveBeenCalled()
+
+    fireEvent.click(screen.getByRole('button', { name: 'More equal parts' }))
+    expect(screen.queryByRole('alert')).toBeNull()
+
+    // Finish the 2-in-a-row single-section lesson and confirm Home continuity is recorded immediately.
+    typeAnswer(field, '4/8')
+    fireEvent.click(screen.getByRole('button', { name: 'Check' }))
+    await waitFor(() => expect(api.submitStudyAnswer).toHaveBeenCalledTimes(1))
+    expect(await screen.findByText(/denominator 6/i)).toBeInTheDocument()
+
+    const fields = document.querySelectorAll('math-field, input[placeholder="Your answer"]')
+    typeAnswer(fields[fields.length - 1] as HTMLElement, '4/6')
+    const checks = screen.getAllByRole('button', { name: 'Check' })
+    fireEvent.click(checks[checks.length - 1])
+    await waitFor(() => expect(api.submitStudyAnswer).toHaveBeenCalledTimes(2))
+    expect(readHomeContinuity()).toBe('Earlier today you worked through Equivalent fractions.')
+  })
 })

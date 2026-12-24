@@ -357,6 +357,7 @@ func g4ExplainAddColumnSteps(a, b int) string {
 // zero-chain regrouping trades from ones through hundred-thousands.
 func g4ExplainSubColumnSteps(a, b int) string {
 	places := [6]string{"ones", "tens", "hundreds", "thousands", "ten-thousands", "hundred-thousands"}
+	placesCap := [6]string{"Ones", "Tens", "Hundreds", "Thousands", "Ten-thousands", "Hundred-thousands"}
 	sing := [6]string{"one", "ten", "hundred", "thousand", "ten-thousand", "hundred-thousand"}
 	var top, bot [6]int
 	cols := 0
@@ -374,19 +375,19 @@ func g4ExplainSubColumnSteps(a, b int) string {
 			}
 			top[donor]--
 			if donor == c+1 {
-				tradeNote = fmt.Sprintf("trade 1 %s for 10 %s (%s left). ", sing[donor], places[c], g4Plural(top[donor], sing[donor], places[donor]))
+				tradeNote = fmt.Sprintf("Trade 1 %s for 10 %s (%s left). ", sing[donor], places[c], g4Plural(top[donor], sing[donor], places[donor]))
 			} else {
 				var chain []string
-				chain = append(chain, fmt.Sprintf("trade 1 %s for 10 %s (%s left)", sing[donor], places[donor-1], g4Plural(top[donor], sing[donor], places[donor])))
+				chain = append(chain, fmt.Sprintf("Trade 1 %s for 10 %s (%s left)", sing[donor], places[donor-1], g4Plural(top[donor], sing[donor], places[donor])))
 				for k := donor - 1; k > c; k-- {
 					top[k] = 9
-					chain = append(chain, fmt.Sprintf("trade 1 %s for 10 %s (9 %s left)", sing[k], places[k-1], places[k]))
+					chain = append(chain, fmt.Sprintf("Trade 1 %s for 10 %s (9 %s left)", sing[k], places[k-1], places[k]))
 				}
 				tradeNote = strings.Join(chain, ". ") + ". "
 			}
 			top[c] += 10
 		}
-		steps = append(steps, fmt.Sprintf("%s%s %d - %d = %d", tradeNote, places[c], top[c], bot[c], top[c]-bot[c]))
+		steps = append(steps, fmt.Sprintf("%s%s: %d − %d = %d", tradeNote, placesCap[c], top[c], bot[c], top[c]-bot[c]))
 	}
 	diff := a - b
 	return fmt.Sprintf("Subtract from right to left:\n- %s.\nExact difference: %s. Check: %s + %s = %s.",
@@ -493,7 +494,7 @@ func g4MultiDigitSubMillionKP3(kp int) generator.Problem {
 			}
 			b = 11500 + rand.Intn(a-15000)
 		}
-		if a > b && g4SubCrossesInternalZero(a, b) && countSubTrades(a, b) >= 2 && !(a == 502400 && b == 168735) {
+		if a > b && g4SubCrossesInternalZero(a, b) && countSubTrades(a, b) >= 2 && !(a == 502400 && (b == 168735 || b == 333665)) {
 			break
 		}
 	}

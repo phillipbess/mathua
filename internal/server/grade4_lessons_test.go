@@ -2805,3 +2805,108 @@ func TestGrade4MoneyThinkPromptMathAndEscaping(t *testing.T) {
 		t.Fatalf("T3A-R1 KP 1 ThinkPrompt expected exactly 1 choice reaching $3.00, got %d", matches)
 	}
 }
+
+func TestGrade4BlindReviewLessonBatchAndMetadataGuards(t *testing.T) {
+	// m1: Section 1 place-tens diagram and DiagramAlt must not spoil Section 2's 2 tens + 13 ones = 33.
+	spec, ok := grade4LessonSpecFor("arith.place.tens")
+	if !ok {
+		t.Fatal("missing arith.place.tens lesson spec")
+	}
+	if strings.Contains(spec.DiagramAlt, "13 ones") || strings.Contains(spec.DiagramAlt, "33") {
+		t.Fatalf("m1: arith.place.tens DiagramAlt still spoils Section 2: %q", spec.DiagramAlt)
+	}
+	svgBytes, err := os.ReadFile(filepath.Join("..", "..", "web", "next-app", "public", "diagrams", "arithmetic", "place-tens-nightfall.svg"))
+	if err != nil {
+		t.Fatalf("read place-tens-nightfall.svg: %v", err)
+	}
+	svgText := string(svgBytes)
+	if strings.Contains(svgText, "13 ones") || strings.Contains(svgText, "= 33") {
+		t.Fatalf("m1: place-tens-nightfall.svg still contains Section 2 spoiler")
+	}
+	if !strings.Contains(svgText, "47") || !strings.Contains(svgText, "74") {
+		t.Fatalf("m1: place-tens-nightfall.svg lost 47/74 diagram labels")
+	}
+
+	// m3: arith.round.thousands Grade 4 title matches multi-place rounding accurately.
+	foundRoundTitle := ""
+	for _, topic := range concepts.Grade4ReviewedTopics() {
+		if topic.ID == "arith.round.thousands" {
+			foundRoundTitle = topic.Title
+			break
+		}
+	}
+	if foundRoundTitle != "Rounding multi-digit numbers" {
+		t.Fatalf("m3: arith.round.thousands Grade 4 title = %q, want %q", foundRoundTitle, "Rounding multi-digit numbers")
+	}
+
+	// m5: handleLessonPractice mixes tens/ones on arith.place.tens KP 1 and avoids
+	// repeating the same base fraction in a 6-item frac.basics.equivalent batch.
+	h, _ := durableFixture(t, true)
+	h.app.grade4 = true
+	h.app.eng.GetGeneratorRegistry().SetGrade4(true)
+	g := h.profile(t, true)
+	tok := g.Token
+
+	reqTens := httptest.NewRequest(http.MethodGet, "/api/lessons/arith.place.tens/practice?count=4&kp_ordinal=1&seed=101", nil)
+	reqTens.Header.Set("Authorization", "Bearer "+tok)
+	recTens := httptest.NewRecorder()
+	h.mux.ServeHTTP(recTens, reqTens)
+	if recTens.Code != http.StatusOK {
+		t.Fatalf("arith.place.tens practice status=%d body=%s", recTens.Code, recTens.Body.String())
+	}
+	var tensResp struct {
+		Questions []struct {
+			Question string `json:"question"`
+		} `json:"questions"`
+	}
+	if err := json.Unmarshal(recTens.Body.Bytes(), &tensResp); err != nil {
+		t.Fatal(err)
+	}
+	if len(tensResp.Questions) < 4 {
+		t.Fatalf("expected 4 place.tens KP 1 prompts, got %d", len(tensResp.Questions))
+	}
+	tensCount, onesCount := 0, 0
+	for _, q := range tensResp.Questions {
+		var num, dig int
+		if _, err := fmt.Sscanf(q.Question, "In the number %d, what is the value of the digit %d?", &num, &dig); err == nil {
+			if num/10 == dig {
+				tensCount++
+			} else if num%10 == dig {
+				onesCount++
+			}
+		}
+	}
+	if tensCount == 0 || onesCount == 0 {
+		t.Fatalf("m5: arith.place.tens KP 1 batch failed to mix tens and ones: tens=%d ones=%d (%+v)", tensCount, onesCount, tensResp.Questions)
+	}
+
+	// Unlock frac.basics.equivalent prerequisites and verify a 6-item batch uses distinct base fractions.
+	for _, prereq := range []string{"arith.mult.tables", "arith.div.basic", "frac.basics.concept", "frac.basics.parts", "frac.basics.number_line"} {
+		seedQuizLearned(t, h.db, g.ID, prereq, "MASTERED", 0.0)
+	}
+	reqEq := httptest.NewRequest(http.MethodGet, "/api/lessons/frac.basics.equivalent/practice?count=6&kp_ordinal=1&seed=202", nil)
+	reqEq.Header.Set("Authorization", "Bearer "+tok)
+	recEq := httptest.NewRecorder()
+	h.mux.ServeHTTP(recEq, reqEq)
+	if recEq.Code != http.StatusOK {
+		t.Fatalf("frac.basics.equivalent practice status=%d body=%s", recEq.Code, recEq.Body.String())
+	}
+	var eqResp struct {
+		Questions []struct {
+			Question string `json:"question"`
+		} `json:"questions"`
+	}
+	if err := json.Unmarshal(recEq.Body.Bytes(), &eqResp); err != nil {
+		t.Fatal(err)
+	}
+	baseRe := regexp.MustCompile(`\\frac\{(\d+)\}\{(\d+)\}`)
+	seenBases := map[string]bool{}
+	for _, q := range eqResp.Questions {
+		if m := baseRe.FindStringSubmatch(q.Question); len(m) == 3 {
+			seenBases[m[1]+"/"+m[2]] = true
+		}
+	}
+	if len(seenBases) < 5 {
+		t.Fatalf("m5: frac.basics.equivalent 6-item batch repeated base fractions too often: unique=%d (%v)", len(seenBases), seenBases)
+	}
+}

@@ -13,6 +13,8 @@ export interface FractionPracticeVisualProps {
   expectedAnswer?: string
   /** On equivalent fractions, fade the top reference bar after the first correct item so the second item requires multiplication without visual alignment. */
   fadeReference?: boolean
+  /** On Starting Check, show only the neutral reference model named in the stem without interactive answer-building bars or target cues. */
+  referenceOnly?: boolean
 }
 
 interface SimpleFrac {
@@ -306,7 +308,7 @@ function EquivalentStripPractice({
     const segW = BAR_W / frac.den
     return (
       <g>
-        <text x={LEFT} y={y - 6} fontSize="11" fontWeight="600" fill="#dceaff">
+        <text x={LEFT} y={y - 6} fontSize="13" fontWeight="600" fill="#dceaff">
           {label}
         </text>
         {Array.from({ length: frac.den }, (_, idx) => {
@@ -767,10 +769,48 @@ export default function FractionPracticeVisual({
   correct,
   expectedAnswer,
   fadeReference,
+  referenceOnly,
 }: FractionPracticeVisualProps) {
   if (conceptId === 'frac.basics.number_line') {
     const parsed = parseNumberLinePrompt(question)
     if (!parsed) return null
+    if (referenceOnly) {
+      const W = 340
+      const H = 80
+      const LEFT = 26
+      const RIGHT = 314
+      const LINE_Y = 40
+      const span = RIGHT - LEFT
+      return (
+        <div className="mt-3 rounded-lg border border-[#314870] bg-[#101b35] p-3" data-testid="fraction-number-line-reference">
+          <p className="font-mono text-[11px] text-[#cfe4ff]">
+            {`Reference number line from 0 to 1 split into ${parsed.den} equal jumps`}
+          </p>
+          <svg
+            viewBox={`0 0 ${W} ${H}`}
+            className="mt-2 block h-auto w-full max-w-[340px]"
+            role="img"
+            aria-label={`Number line from 0 to 1 split into ${parsed.den} equal unlabeled jumps`}
+          >
+            <line x1={LEFT} y1={LINE_Y} x2={RIGHT} y2={LINE_Y} stroke="#8fb3e8" strokeWidth="2.5" strokeLinecap="round" />
+            {Array.from({ length: parsed.den + 1 }, (_, k) => {
+              const cx = LEFT + (k / parsed.den) * span
+              const isEnd = k === 0 || k === parsed.den
+              return (
+                <g key={k}>
+                  <line x1={cx} y1={LINE_Y - (isEnd ? 11 : 7)} x2={cx} y2={LINE_Y + (isEnd ? 11 : 7)} stroke="#8fb3e8" strokeWidth={isEnd ? 2.4 : 1.5} />
+                  {isEnd && (
+                    <text x={cx} y={LINE_Y + 26} textAnchor="middle" fontSize="13" fontWeight="700" fill="#fff9ec">
+                      {k === 0 ? '0' : '1'}
+                    </text>
+                  )}
+                </g>
+              )
+            })}
+          </svg>
+        </div>
+      )
+    }
     if (fadeReference && !locked) {
       return (
         <div className="mt-3 rounded-lg border border-[#314870] bg-[#101b35] p-3" data-testid="fraction-number-line-faded">
@@ -841,15 +881,52 @@ export default function FractionPracticeVisual({
               )
             })}
             <circle cx={pointX} cy={LINE_Y} r="6.5" fill="#ffd479" stroke="#101b35" strokeWidth="2" />
-            <text x={pointX} y={LINE_Y - 14} textAnchor="middle" fontSize="12" fontWeight="700" fill="#ffd479">
+            <text x={pointX} y={LINE_Y - 14} textAnchor="middle" fontSize="13.5" fontWeight="700" fill="#ffd479">
               {`${base.num}/${base.den}`}
             </text>
           </svg>
         </div>
       )
     }
-    if (/that completes/i.test(question)) {
+    if (/^Write a fraction equal to/i.test(question) || /that completes/i.test(question)) {
       return null
+    }
+    if (referenceOnly) {
+      const W = 340
+      const LEFT = 14
+      const BAR_W = 312
+      const BAR_H = 26
+      const segW = BAR_W / base.den
+      return (
+        <div className="mt-3 rounded-lg border border-[#314870] bg-[#101b35] p-3" data-testid="fraction-equivalent-reference-strip">
+          <p className="font-mono text-[11px] text-[#cfe4ff]">
+            {`Reference strip showing ${base.num}/${base.den} shaded`}
+          </p>
+          <svg
+            viewBox={`0 0 ${W} 56`}
+            className="mt-2 block h-auto w-full max-w-[340px]"
+            role="img"
+            aria-label={`Reference fraction strip split into ${base.den} equal parts with ${base.num} shaded`}
+          >
+            <text x={LEFT} y={14} fontSize="13" fontWeight="600" fill="#dceaff">
+              {`Shaded strip: ${base.num}/${base.den}`}
+            </text>
+            {Array.from({ length: base.den }, (_, idx) => (
+              <rect
+                key={idx}
+                x={LEFT + idx * segW}
+                y={20}
+                width={Math.max(1, segW - 1)}
+                height={BAR_H}
+                rx={base.den <= 12 ? 2 : 1}
+                fill={idx < base.num ? '#9de9ff' : '#1b2e52'}
+                stroke="#0d172e"
+                strokeWidth="1"
+              />
+            ))}
+          </svg>
+        </div>
+      )
     }
     return (
       <EquivalentStripPractice
@@ -863,7 +940,7 @@ export default function FractionPracticeVisual({
       />
     )
   }
-  if (conceptId === 'frac.ops.compare') {
+  if (conceptId === 'frac.ops.compare' && !referenceOnly) {
     const pair = parseComparePrompt(question)
     if (!pair) return null
     return (

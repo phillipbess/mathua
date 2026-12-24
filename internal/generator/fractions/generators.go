@@ -251,18 +251,19 @@ type fracEquivalentGen struct{}
 func (g *fracEquivalentGen) Generate(ctx generator.GeneratorContext) generator.Problem {
 	var den, num, mult int
 	if ctx.Grade4 {
-		// Grade 4 (4.NF.1): genuine variety from d=0 upward (avoids 2-question collapse at d=0).
-		dens := []int{2, 3, 4, 5, 6}
+		// Grade 4 (4.NF.1): sample uniformly over reduced base fractions so 1/2
+		// is not over-represented relative to thirds, fourths, fifths and sixths.
+		bases := [][2]int{
+			{1, 2}, {1, 3}, {2, 3}, {1, 4}, {3, 4},
+			{1, 5}, {2, 5}, {3, 5}, {4, 5}, {1, 6}, {5, 6},
+		}
 		maxMult := 4
 		if ctx.Difficulty >= 0.5 {
 			maxMult = 5
 		}
 		for {
-			den = dens[rand.Intn(len(dens))]
-			num = rand.Intn(den-1) + 1
-			if mathutil.GCD(num, den) > 1 {
-				continue
-			}
+			pair := bases[rand.Intn(len(bases))]
+			num, den = pair[0], pair[1]
 			mult = rand.Intn(maxMult-1) + 2 // 2..maxMult
 			// Exclude the worked example (2/3 -> 4/6) from Grade 4 practice.
 			if den*mult <= 24 && !(den == 3 && num == 2 && mult == 2) {
@@ -297,7 +298,7 @@ func (g *fracEquivalentGen) Generate(ctx generator.GeneratorContext) generator.P
 			g4Expl = fmt.Sprintf("Splitting each 1/%d jump into %d smaller jumps gives %d equal jumps (%d ÷ %d = %d). Multiplying %d × %d = %d lands at %d/%d on the same point.", den, mult, targetDen, targetDen, den, mult, num, mult, num*mult, num*mult, targetDen)
 		default:
 			facts["kind"] = "missing_numerator"
-			q = fmt.Sprintf("Write the equivalent fraction with denominator %d that completes \\(\\frac{%d}{%d} = \\frac{?}{%d}\\).", targetDen, num, den, targetDen)
+			q = fmt.Sprintf("Write a fraction equal to \\(\\frac{%d}{%d}\\) with denominator %d.", num, den, targetDen)
 			g4Expl = fmt.Sprintf("To change denominator %d into %d, multiply by %d (%d ÷ %d = %d). Multiply the numerator by %d too: %d × %d = %d, giving %d/%d.", den, targetDen, mult, targetDen, den, mult, mult, num, mult, num*mult, num*mult, targetDen)
 		}
 		return generator.Problem{

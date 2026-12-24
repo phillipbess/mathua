@@ -63,3 +63,28 @@ export function formatForGradingType(gradingType?: string): AnswerFormat {
       return { hint: 'Answer in the form shown', inputMode: 'text' }
   }
 }
+
+// Neutral pre-grade format guidance for incomplete Grade 4 inputs so a child
+// who types only the numerator on an equivalent-fraction prompt is prompted to
+// finish the full fraction without receiving a correctness hint or a recorded miss.
+export function incompleteAnswerGuidance(
+  conceptId: string,
+  question: string,
+  rawAnswer: string,
+  family: boolean,
+): string | null {
+  if (!family || conceptId !== 'frac.basics.equivalent') return null
+  const cleaned = rawAnswer
+    .trim()
+    .replace(/^\$+/, '')
+    .replace(/\$+$/, '')
+    .replace(/^\\\(/, '')
+    .replace(/\\\)$/, '')
+    .trim()
+  if (!/^(?:\d+(?:\s*\/\s*)?|\(\d+\)\/\(\)|\\(?:d|t)?frac\{\d+\}\{\s*\})$/.test(cleaned)) return null
+  const denMatch = question.match(/with denominator\s+(\d+)/i)
+  if (denMatch) {
+    return `Write the full fraction with denominator ${denMatch[1]} using a slash (/), not just one number.`
+  }
+  return 'Write the full fraction with numerator and denominator using a slash (/), not just one number.'
+}

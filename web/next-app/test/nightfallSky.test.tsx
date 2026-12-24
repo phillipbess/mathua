@@ -300,6 +300,24 @@ describe('Living Night Sky, evolving Observatory, Home acknowledgment and choice
     expect(screen.getByTestId('star-detail-card')).toHaveTextContent('Charted · Practiced')
   })
 
+  it('explains how stars light up when 0 stars are lit and uses the updated multi-digit rounding title', async () => {
+    const zeroLitSky = {
+      ...sampleSky,
+      lit_stars: 0,
+      golden_stars: 0,
+      charted_stars: 3,
+      observatory: { ...sampleSky.observatory, stage: 'lantern' as const, aurora: false, lighthouse: false, fireflies: false, lit_lanterns: 0, telescope_gleam: false },
+    }
+    vi.mocked(api.getGrade4Sky).mockResolvedValueOnce(zeroLitSky)
+    const { conceptDisplayLabel } = await import('../lib/conceptData')
+    expect(conceptDisplayLabel('arith.round.thousands')).toBe('Rounding multi-digit numbers')
+
+    render(<NightSkyMap />)
+    expect(await screen.findByTestId('sky-how-stars-light')).toHaveTextContent(
+      'Lessons chart a star. Getting fresh check or review questions right on your own lights it up.',
+    )
+  })
+
   it('gates /sky behind MATHUA_GRADE4=1', () => {
     process.env.MATHUA_GRADE4 = '0'
     expect(() => render(<SkyPage />)).toThrow('NEXT_NOT_FOUND')
