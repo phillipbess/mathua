@@ -520,9 +520,11 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
           (candidate.kp_index > 0 || candidate.answered > 0 || Boolean(candidate.pending_question?.question)) &&
           candidate.kp_index < totalKps
         ) {
-          // If a local edit or clear was written right before a refresh while a
-          // debounced save was still pending, let the newer local draft (including
-          // an explicit empty clear) win over stale server draft text and sync it.
+          // Reconcile the local snapshot against the authoritative server bookmark
+          // using this concept's own bookmark revision (candidate.client_seq), not
+          // another topic's global high-water mark (serverRes.clientSeq). When the
+          // authoritative same-question bookmark is newer, respect both draft and
+          // visual_draft together (including absence) without queueing a stale write.
           const localSnap = readLocalLessonState(conceptId)
           let needsCatchUpSync = false
           if (
@@ -531,14 +533,31 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
             localSnap.answered === candidate.answered &&
             localSnap.correct === candidate.correct
           ) {
+            const serverBookmarkSeq = typeof candidate.client_seq === 'number' && candidate.client_seq > 0
+              ? candidate.client_seq
+              : 0
+            const localBookmarkSeq = typeof localSnap.client_seq === 'number' && localSnap.client_seq > 0
+              ? localSnap.client_seq
+              : 0
+            const localDirtyCanWin = Boolean(localSnap.local_dirty) && (
+              !serverRes.authoritative ||
+              serverBookmarkSeq === 0 ||
+              localBookmarkSeq > serverBookmarkSeq
+            )
             if (!candidate.pending_question && localSnap.pending_question) {
-              candidate = {
-                ...candidate,
-                pending_question: localSnap.pending_question,
-                draft: localSnap.draft || undefined,
-                visual_draft: sanitizeBookmarkVisualDraft(conceptId, localSnap.pending_question, localSnap.visual_draft),
+              const allowLocalPending =
+                !serverRes.authoritative ||
+                localDirtyCanWin ||
+                (!localSnap.local_dirty && serverBookmarkSeq === 0)
+              if (allowLocalPending) {
+                candidate = {
+                  ...candidate,
+                  pending_question: localSnap.pending_question,
+                  draft: localSnap.draft || undefined,
+                  visual_draft: sanitizeBookmarkVisualDraft(conceptId, localSnap.pending_question, localSnap.visual_draft),
+                }
+                needsCatchUpSync = localDirtyCanWin
               }
-              needsCatchUpSync = localSnap.local_dirty === true
             } else if (
               candidate.pending_question &&
               localSnap.pending_question &&
@@ -546,20 +565,20 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
             ) {
               const candVisual = sanitizeBookmarkVisualDraft(conceptId, candidate.pending_question, candidate.visual_draft)
               const localVisual = sanitizeBookmarkVisualDraft(conceptId, localSnap.pending_question, localSnap.visual_draft)
-              if (localSnap.local_dirty) {
+              if (localDirtyCanWin) {
                 const nextDraft = typeof localSnap.draft === 'string' ? localSnap.draft : ''
                 const draftChanged = nextDraft !== (candidate.draft ?? '')
                 const visualChanged = !visualDraftEqual(localVisual, candVisual)
                 if (draftChanged || visualChanged) {
                   candidate = { ...candidate, draft: nextDraft || undefined, visual_draft: localVisual }
-                  needsCatchUpSync = true
+                  needsCatchUpSync = serverRes.authoritative
                 }
-              } else {
-                const mergedDraft = !candidate.draft && localSnap.draft ? localSnap.draft : candidate.draft
-                // When local_dirty is false, an authoritative server bookmark has no
-                // unsynced local grid edits, so a cleared server visual_draft must win
-                // rather than being resurrected from stale localStorage.
-                candidate = { ...candidate, draft: mergedDraft, visual_draft: candVisual }
+              } else if (serverRes.authoritative) {
+                candidate = {
+                  ...candidate,
+                  draft: candidate.draft || undefined,
+                  visual_draft: candVisual,
+                }
               }
             }
           }
@@ -574,10 +593,13 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
             }).catch(() => {})
           } else {
             const preserveDirty = !serverRes.authoritative && Boolean(localSnap?.local_dirty)
+            const storedSeq = typeof candidate.client_seq === 'number' && candidate.client_seq > 0
+              ? candidate.client_seq
+              : undefined
             writeLocalLessonState(
               preserveDirty
-                ? { ...candidate, draft: candidate.draft ?? '', client_seq: saveSeqRef.current || undefined }
-                : { ...candidate, client_seq: saveSeqRef.current || undefined },
+                ? { ...candidate, draft: candidate.draft ?? '', client_seq: storedSeq }
+                : { ...candidate, client_seq: storedSeq },
               preserveDirty,
             )
           }

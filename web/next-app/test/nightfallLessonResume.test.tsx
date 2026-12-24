@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import LearnStepper from '../components/LearnStepper'
 import * as api from '../lib/api'
 import * as auth from '../lib/auth'
-import { answerValue, typeAnswer } from './helpers/answerInput'
+import { answerValue, findMathField, typeAnswer } from './helpers/answerInput'
 
 vi.mock('next/link', () => ({
   default: ({ children, href, ...rest }: { children: React.ReactNode; href: string }) => (
@@ -1103,5 +1103,114 @@ describe('Nightfall LearnStepper resume and UX', () => {
         visual_draft: undefined,
       })),
     )
+  })
+
+  it('lets a newer authoritative same-bookmark clear beat older clean and dirty local copies without stale writes, while preserving genuinely newer dirty edits against a higher global seq', async () => {
+    const q1 = 'Write 190/100 as an equivalent fraction with denominator 10.'
+    const q2 = 'Write 13/10 as an equivalent fraction with denominator 100.'
+    const decKps = {
+      concept_id: 'arith.dec.add',
+      kps: [
+        { ordinal: 1, label: 'Rewrite tenths and hundredths', worked_example: '3/10 = 30/100', subgoals: ['Use 10x10 grid'], assets: [] },
+      ],
+    }
+    vi.mocked(api.getLessonKPs).mockResolvedValue(decKps as never)
+    vi.mocked(api.getLessonPractice).mockResolvedValue({
+      questions: [
+        { question: q2, answer_hint: 'Write your answer as a fraction.', answer_input_mode: 'text' },
+      ],
+    } as never)
+
+    const clearedServer = {
+      authoritative: true as const,
+      clientSeq: 20,
+      state: {
+        concept_id: 'arith.dec.add',
+        kp_index: 0,
+        consecutive: 0,
+        answered: 0,
+        correct: 0,
+        pending_question: { question: q1, answer_hint: 'Write your answer as a fraction.', answer_input_mode: 'text' as const },
+        client_seq: 6,
+      },
+    }
+
+    // 1. Older clean local (seq 5 with 19 tenths + 190/10) vs newer authoritative server clear (seq 6, both fields absent):
+    // both grid and text must stay empty after the math field settles, with zero saveLessonState calls,
+    // and localStorage must retain the concept's own revision (6), not global high-water mark (20).
+    for (const localDirty of [false, true]) {
+      localStorage.clear()
+      vi.mocked(api.saveLessonState).mockClear()
+      localStorage.setItem(
+        'mathua_g4_lesson_state:stu-1:arith.dec.add',
+        JSON.stringify({
+          concept_id: 'arith.dec.add',
+          kp_index: 0,
+          consecutive: 0,
+          answered: 0,
+          correct: 0,
+          pending_question: { question: q1, answer_hint: 'Write your answer as a fraction.', answer_input_mode: 'text' },
+          draft: '190/10',
+          visual_draft: { tenths: 19, hundredths: 0, show_second_whole: true },
+          client_seq: 5,
+          local_dirty: localDirty || undefined,
+        }),
+      )
+      vi.mocked(api.getLessonState).mockResolvedValue(clearedServer)
+
+      const view = render(<LearnStepper conceptId="arith.dec.add" />)
+      expect(await screen.findByText(q1)).toBeInTheDocument()
+      const field = await findMathField()
+      // Wait past the 250ms debounce window and confirm neither field resurrects and no stale save fires.
+      await new Promise(resolve => setTimeout(resolve, 350))
+      expect(answerValue(field)).toBe('')
+      expect(screen.getByTestId('slice2-grid-second-whole').textContent).toBe('Add 2nd whole')
+      expect(view.container.querySelectorAll('rect[fill="rgba(59, 130, 246, 0.55)"]').length).toBe(0)
+      expect(api.saveLessonState).not.toHaveBeenCalled()
+      const savedLocal = JSON.parse(localStorage.getItem('mathua_g4_lesson_state:stu-1:arith.dec.add') || '{}') as api.Grade4LessonState & { local_dirty?: boolean }
+      expect(savedLocal.client_seq).toBe(6)
+      expect(savedLocal.draft).toBeUndefined()
+      expect(savedLocal.visual_draft).toBeUndefined()
+      expect(savedLocal.local_dirty).toBeUndefined()
+      view.unmount()
+    }
+
+    // 2. Positive control: genuinely newer dirty local (seq 7 > server bookmark seq 6,
+    // even while another topic's global high-water mark clientSeq is 20) MUST win for both
+    // grid and text and queue a catch-up save with client_seq > 20.
+    localStorage.clear()
+    vi.mocked(api.saveLessonState).mockClear()
+    localStorage.setItem(
+      'mathua_g4_lesson_state:stu-1:arith.dec.add',
+      JSON.stringify({
+        concept_id: 'arith.dec.add',
+        kp_index: 0,
+        consecutive: 0,
+        answered: 0,
+        correct: 0,
+        pending_question: { question: q1, answer_hint: 'Write your answer as a fraction.', answer_input_mode: 'text' },
+        draft: '190/10',
+        visual_draft: { tenths: 19, hundredths: 0, show_second_whole: true },
+        client_seq: 7,
+        local_dirty: true,
+      }),
+    )
+    vi.mocked(api.getLessonState).mockResolvedValue(clearedServer)
+
+    const newer = render(<LearnStepper conceptId="arith.dec.add" />)
+    expect(await screen.findByText(q1)).toBeInTheDocument()
+    const newerField = await findMathField()
+    expect(answerValue(newerField)).toBe('190/10')
+    expect(screen.getByTestId('slice2-grid-second-whole').textContent).toBe('Hide 2nd whole')
+    expect(newer.container.querySelectorAll('rect[fill="rgba(59, 130, 246, 0.55)"]').length).toBe(190)
+    await waitFor(() =>
+      expect(api.saveLessonState).toHaveBeenCalledWith(expect.objectContaining({
+        concept_id: 'arith.dec.add',
+        draft: '190/10',
+        visual_draft: { tenths: 19, hundredths: 0, show_second_whole: true },
+        client_seq: 21,
+      })),
+    )
+    newer.unmount()
   })
 })

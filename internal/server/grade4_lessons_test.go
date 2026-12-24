@@ -2,6 +2,7 @@ package server
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -1849,12 +1850,14 @@ func TestGrade4NarrowAnswerGuardAndExpandedPools(t *testing.T) {
 	}
 
 	// 2b. Verify arith.dec.add KP 1 exact two-grid structure: 15 tenths->hundredths +
-	// 15 hundredths->tenths = 30 distinct stems, both sides of 1 whole (<1 and >1),
-	// worked/ThinkPrompt exclusions honored and every item within 2-whole grid capacity.
+	// 15 hundredths->tenths = 30 distinct visible stems matching generator facts and answers,
+	// both sides of 1 whole (<1 and >1), worked/ThinkPrompt exclusions honored and every
+	// item within 2-whole grid capacity.
 	decT2HProper := map[int]bool{}
 	decT2HImproper := map[int]bool{}
 	decH2TProper := map[int]bool{}
 	decH2TImproper := map[int]bool{}
+	seenDecStems := map[string]bool{}
 	excludedT2H := map[int]bool{3: true, 5: true, 10: true, 12: true}
 	excludedH2T := map[int]bool{7: true, 8: true, 10: true, 14: true}
 	for i := 0; i < 600; i++ {
@@ -1871,8 +1874,15 @@ func TestGrade4NarrowAnswerGuardAndExpandedPools(t *testing.T) {
 		if err != nil || a < 1 || a > 19 || a == 10 {
 			t.Fatalf("arith.dec.add KP 1 exceeded 2-whole non-whole grid capacity (a=%q): %q", p.Facts["a"], p.Question)
 		}
+		stem := generator.QuestionStem(p.Question)
+		seenDecStems[stem] = true
 		switch p.Facts["kind"] {
 		case "tenths_to_hundredths":
+			wantStem := fmt.Sprintf("Write %d/10 as an equivalent fraction with denominator 100.", a)
+			wantAns := fmt.Sprintf("%d/100", a*10)
+			if stem != wantStem || p.Answer != wantAns {
+				t.Fatalf("arith.dec.add KP 1 tenths->hundredths stem/answer mismatch: got (%q, %q), want (%q, %q)", stem, p.Answer, wantStem, wantAns)
+			}
 			if excludedT2H[a] {
 				t.Fatalf("arith.dec.add KP 1 tenths->hundredths leaked excluded value %d/10: %q", a, p.Question)
 			}
@@ -1882,6 +1892,11 @@ func TestGrade4NarrowAnswerGuardAndExpandedPools(t *testing.T) {
 				decT2HImproper[a] = true
 			}
 		case "hundredths_to_tenths":
+			wantStem := fmt.Sprintf("Write %d/100 as an equivalent fraction with denominator 10.", a*10)
+			wantAns := fmt.Sprintf("%d/10", a)
+			if stem != wantStem || p.Answer != wantAns {
+				t.Fatalf("arith.dec.add KP 1 hundredths->tenths stem/answer mismatch: got (%q, %q), want (%q, %q)", stem, p.Answer, wantStem, wantAns)
+			}
 			if excludedH2T[a] {
 				t.Fatalf("arith.dec.add KP 1 hundredths->tenths leaked excluded value %d/100: %q", a*10, p.Question)
 			}
@@ -1893,6 +1908,9 @@ func TestGrade4NarrowAnswerGuardAndExpandedPools(t *testing.T) {
 		default:
 			t.Fatalf("arith.dec.add KP 1 unexpected kind %q: %q", p.Facts["kind"], p.Question)
 		}
+	}
+	if len(seenDecStems) != 30 {
+		t.Fatalf("arith.dec.add KP 1 distinct visible stems = %d, want exact 30", len(seenDecStems))
 	}
 	if len(decT2HProper) != 7 || len(decT2HImproper) != 8 {
 		t.Fatalf("arith.dec.add KP 1 tenths->hundredths coverage = (%d proper, %d improper), want (7, 8)", len(decT2HProper), len(decT2HImproper))
