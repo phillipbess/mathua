@@ -535,6 +535,432 @@ describe('Nightfall Grade 4 starting check on /onboard', () => {
     expect(api.submitGoalAnswer).toHaveBeenCalledWith('fam-mc-1', 'arith.place.thousands', 'B', expect.any(Number), false)
   })
 
+  it('restores Q2 placement draft across pause, reload and immediate edit, submits once and never carries over to Q3', async () => {
+    const q1 = {
+      session_id: 'fam-draft-1',
+      concept_id: 'arith.add.single',
+      concept_name: 'Single-digit addition',
+      question: '4 + 5 = ?',
+      grading_type: 'numeric',
+      work_id: 'probe-1',
+      done: false,
+      progress: { answered: 0, estimated_total: 6, min_total: 4, max_total: 10, probe_budget: 10, done: false },
+    }
+    const q2 = {
+      session_id: 'fam-draft-1',
+      concept_id: 'arith.mult.double',
+      concept_name: 'Multiply by a one-digit number',
+      question: '22 × 5 = ?',
+      grading_type: 'numeric',
+      work_id: 'probe-2',
+      done: false,
+      progress: { answered: 1, estimated_total: 6, min_total: 4, max_total: 10, probe_budget: 10, done: false },
+    }
+    const q3 = {
+      session_id: 'fam-draft-1',
+      concept_id: 'arith.sub.zeros',
+      concept_name: 'Subtracting across zeros',
+      question: '300 - 147 = ?',
+      grading_type: 'numeric',
+      work_id: 'probe-3',
+      done: false,
+      progress: { answered: 2, estimated_total: 6, min_total: 4, max_total: 10, probe_budget: 10, done: false },
+    }
+    vi.mocked(api.startGoalDiagnostic).mockResolvedValueOnce(q1 as never)
+    vi.mocked(api.submitGoalAnswer)
+      .mockResolvedValueOnce({ ...q2, correct: true, feedback: 'Correct!' } as never)
+      .mockResolvedValueOnce({ ...q3, correct: true, feedback: 'Correct!' } as never)
+    vi.mocked(api.resumeGoalDiagnostic)
+      .mockResolvedValueOnce(q2 as never)
+      .mockResolvedValueOnce(q2 as never)
+
+    const first = render(<OnboardPage />)
+    fireEvent.click(screen.getByRole('button', { name: 'Begin' }))
+    await screen.findByText('4 + 5 = ?')
+    typeAnswer(await findAnswerField(), '9')
+    fireEvent.click(screen.getByRole('button', { name: 'Check answer' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Next →' }))
+    await screen.findByText('22 × 5 = ?')
+
+    // Type 412 on Q2 without submitting, pause check and simulate full reload.
+    typeAnswer(await findAnswerField(), '412')
+    expect(api.submitGoalAnswer).toHaveBeenCalledTimes(1)
+    fireEvent.click(screen.getByRole('button', { name: 'Pause check' }))
+    expect(await screen.findByRole('button', { name: 'Resume' })).toBeInTheDocument()
+    first.unmount()
+
+    const afterPauseReload = render(<OnboardPage />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Resume' }))
+    await screen.findByText('22 × 5 = ?')
+    expect(await findAnswerField()).toHaveValue('412')
+    expect(api.submitGoalAnswer).toHaveBeenCalledTimes(1)
+
+    // Immediate edit to 110 survives an unpaused reload without submitting early.
+    typeAnswer(await findAnswerField(), '110')
+    afterPauseReload.unmount()
+
+    render(<OnboardPage />)
+    await screen.findByText('22 × 5 = ?')
+    expect(await findAnswerField()).toHaveValue('110')
+    expect(api.submitGoalAnswer).toHaveBeenCalledTimes(1)
+
+    // Submit once and advance: Q3 starts blank with no draft left in storage.
+    fireEvent.click(screen.getByRole('button', { name: 'Check answer' }))
+    expect(await screen.findByText('Correct!')).toBeInTheDocument()
+    expect(api.submitGoalAnswer).toHaveBeenCalledTimes(2)
+    expect(api.submitGoalAnswer).toHaveBeenLastCalledWith(
+      'fam-draft-1',
+      'arith.mult.double',
+      '110',
+      expect.any(Number),
+      false,
+      'probe-2',
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'Next →' }))
+    await screen.findByText('300 - 147 = ?')
+    expect(await findAnswerField()).toHaveValue('')
+    const stored = JSON.parse(localStorage.getItem('mathua_family_placement:guest-fam-1') || '{}')
+    expect(stored.draft).toBeUndefined()
+  })
+
+  it('honors intentional clear before pause and reload without resurrecting an old draft', async () => {
+    const q2 = {
+      session_id: 'fam-clear-1',
+      concept_id: 'arith.mult.double',
+      concept_name: 'Multiply by a one-digit number',
+      question: '22 × 5 = ?',
+      grading_type: 'numeric',
+      work_id: 'probe-2',
+      done: false,
+      progress: { answered: 1, estimated_total: 6, min_total: 4, max_total: 10, probe_budget: 10, done: false },
+    }
+    vi.mocked(api.startGoalDiagnostic).mockResolvedValueOnce(q2 as never)
+    vi.mocked(api.resumeGoalDiagnostic).mockResolvedValueOnce(q2 as never)
+
+    const first = render(<OnboardPage />)
+    fireEvent.click(screen.getByRole('button', { name: 'Begin' }))
+    await screen.findByText('22 × 5 = ?')
+
+    const field = await findAnswerField()
+    typeAnswer(field, '412')
+    typeAnswer(field, '')
+    fireEvent.click(screen.getByRole('button', { name: 'Pause check' }))
+    first.unmount()
+
+    render(<OnboardPage />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Resume' }))
+    await screen.findByText('22 × 5 = ?')
+    expect(await findAnswerField()).toHaveValue('')
+    expect(api.submitGoalAnswer).not.toHaveBeenCalled()
+    expect(JSON.parse(localStorage.getItem('mathua_family_placement:guest-fam-1') || '{}').draft).toBeUndefined()
+    expect(JSON.parse(sessionStorage.getItem('mathua_family_placement:guest-fam-1') || '{}').draft).toBeUndefined()
+  })
+
+  it('never restores a placement draft for another learner, work_id or question and clears on I dont know', async () => {
+    const stalePayload = JSON.stringify({
+      sid: 'fam-iso-1',
+      step: 'diagnostic',
+      at: Date.now(),
+      draft: {
+        question: '22 × 5 = ?',
+        conceptId: 'arith.mult.double',
+        workId: 'probe-2',
+        answer: '412',
+      },
+    })
+    localStorage.setItem('mathua_family_placement:guest-fam-1', stalePayload)
+    sessionStorage.setItem('mathua_family_placement:guest-fam-1', stalePayload)
+
+    // 1. Different learner never sees guest-fam-1's session or draft.
+    vi.mocked(auth.getGuestId).mockReturnValue('guest-fam-2')
+    const otherLearner = render(<OnboardPage />)
+    expect(screen.getByRole('button', { name: 'Begin' })).toBeInTheDocument()
+    expect(api.resumeGoalDiagnostic).not.toHaveBeenCalled()
+    otherLearner.unmount()
+
+    // 2. Same learner and session, same stem but new work_id -> does not restore stale draft.
+    vi.mocked(auth.getGuestId).mockReturnValue('guest-fam-1')
+    vi.mocked(api.resumeGoalDiagnostic).mockResolvedValueOnce({
+      session_id: 'fam-iso-1',
+      concept_id: 'arith.mult.double',
+      concept_name: 'Multiply by a one-digit number',
+      question: '22 × 5 = ?',
+      grading_type: 'numeric',
+      work_id: 'probe-2b',
+      done: false,
+      progress: { answered: 1, estimated_total: 6, min_total: 4, max_total: 10, probe_budget: 10, done: false },
+    } as never)
+    vi.mocked(api.submitGoalAnswer).mockResolvedValueOnce({
+      session_id: 'fam-iso-1',
+      concept_id: 'arith.sub.zeros',
+      concept_name: 'Subtracting across zeros',
+      question: '300 - 147 = ?',
+      grading_type: 'numeric',
+      work_id: 'probe-3',
+      done: false,
+      correct: false,
+      feedback: '',
+      progress: { answered: 2, estimated_total: 6, min_total: 4, max_total: 10, probe_budget: 10, done: false },
+    } as never)
+
+    render(<OnboardPage />)
+    await screen.findByText('22 × 5 = ?')
+    expect(await findAnswerField()).toHaveValue('')
+    expect(JSON.parse(localStorage.getItem('mathua_family_placement:guest-fam-1') || '{}').draft).toBeUndefined()
+
+    // 3. Typing a draft then clicking "I don't know" clears the draft and opens Q3 blank.
+    typeAnswer(await findAnswerField(), '99')
+    fireEvent.click(screen.getByRole('button', { name: "I don't know" }))
+    await screen.findByText('300 - 147 = ?')
+    expect(await findAnswerField()).toHaveValue('')
+    expect(JSON.parse(localStorage.getItem('mathua_family_placement:guest-fam-1') || '{}').draft).toBeUndefined()
+  })
+
+  it('does not overwrite a newer same-learner placement session when an older tab types or pauses', async () => {
+    vi.mocked(api.startGoalDiagnostic).mockResolvedValueOnce({
+      session_id: 'fam-session-A',
+      concept_id: 'arith.mult.double',
+      concept_name: 'Multiply by a one-digit number',
+      question: '22 × 5 = ?',
+      grading_type: 'numeric',
+      work_id: 'probe-A2',
+      done: false,
+      progress: { answered: 1, estimated_total: 6, min_total: 4, max_total: 10, probe_budget: 10, done: false },
+    } as never)
+
+    render(<OnboardPage />)
+    fireEvent.click(screen.getByRole('button', { name: 'Begin' }))
+    await screen.findByText('22 × 5 = ?')
+
+    // Simulate another tab for the same learner replacing storage with a newer session B and draft.
+    const sessionB = {
+      sid: 'fam-session-B',
+      step: 'diagnostic',
+      at: Date.now(),
+      draft: {
+        question: '300 - 147 = ?',
+        conceptId: 'arith.sub.zeros',
+        workId: 'probe-B1',
+        answer: '153',
+      },
+    }
+    localStorage.setItem('mathua_family_placement:guest-fam-1', JSON.stringify(sessionB))
+    window.dispatchEvent(new StorageEvent('storage', { key: 'mathua_family_placement:guest-fam-1' }))
+
+    // Typing, clearing and pausing in stale tab A must leave session B's sid, step and draft untouched.
+    const field = await findAnswerField()
+    typeAnswer(field, '412')
+    typeAnswer(field, '')
+    typeAnswer(field, '110')
+    fireEvent.click(screen.getByRole('button', { name: 'Pause check' }))
+
+    const stored = JSON.parse(localStorage.getItem('mathua_family_placement:guest-fam-1') || '{}')
+    expect(stored.sid).toBe('fam-session-B')
+    expect(stored.step).toBe('diagnostic')
+    expect(stored.draft).toEqual(sessionB.draft)
+  })
+
+  it.each([
+    ['typed active A', '412', 'active'],
+    ['blank active A', '', 'active'],
+    ['done A', '412', 'done'],
+    ['error 404 A', '412', 'error404'],
+  ] as const)(
+    'ignores a late resumeDiagnostic response (%s) after same-learner storage switches to session B',
+    async (_label, draftAnswer, outcome) => {
+      const pausedA: Record<string, unknown> = {
+        sid: 'fam-late-A',
+        step: '',
+        at: Date.now(),
+      }
+      if (draftAnswer) {
+        pausedA.draft = {
+          question: '22 × 5 = ?',
+          conceptId: 'arith.mult.double',
+          workId: 'probe-A2',
+          answer: draftAnswer,
+        }
+      }
+      localStorage.setItem('mathua_family_placement:guest-fam-1', JSON.stringify(pausedA))
+      sessionStorage.setItem('mathua_family_placement:guest-fam-1', JSON.stringify(pausedA))
+
+      let resolveResume!: (value: unknown) => void
+      let rejectResume!: (reason: unknown) => void
+      vi.mocked(api.resumeGoalDiagnostic).mockImplementationOnce(
+        () => new Promise((resolve, reject) => {
+          resolveResume = resolve
+          rejectResume = reject
+        }) as never,
+      )
+
+      render(<OnboardPage />)
+      fireEvent.click(screen.getByRole('button', { name: 'Resume' }))
+      await waitFor(() => expect(api.resumeGoalDiagnostic).toHaveBeenCalledWith('fam-late-A'))
+
+      // Another tab for the same learner switches localStorage to newer session B with its own draft.
+      const sessionB = {
+        sid: 'fam-late-B',
+        step: 'diagnostic',
+        at: Date.now(),
+        draft: {
+          question: '300 - 147 = ?',
+          conceptId: 'arith.sub.zeros',
+          workId: 'probe-B1',
+          answer: '153',
+        },
+      }
+      localStorage.setItem('mathua_family_placement:guest-fam-1', JSON.stringify(sessionB))
+      window.dispatchEvent(new StorageEvent('storage', { key: 'mathua_family_placement:guest-fam-1' }))
+
+      if (outcome === 'error404') {
+        rejectResume(Object.assign(new Error('not found'), { status: 404 }))
+      } else {
+        resolveResume(
+          outcome === 'done'
+            ? { done: true }
+            : {
+                session_id: 'fam-late-A',
+                concept_id: 'arith.mult.double',
+                concept_name: 'Multiply by a one-digit number',
+                question: '22 × 5 = ?',
+                grading_type: 'numeric',
+                work_id: 'probe-A2',
+                done: false,
+                progress: { answered: 1, estimated_total: 6, min_total: 4, max_total: 10, probe_budget: 10, done: false },
+              },
+        )
+      }
+
+      // Loading settles back to welcome; stale A never renders, never fetches plan and never overwrites B.
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Resume' })).toBeEnabled())
+      expect(screen.queryByText('22 × 5 = ?')).toBeNull()
+      expect(screen.queryByText('Finishing your check')).toBeNull()
+      expect(screen.queryByRole('link', { name: 'Back to Learn' })).toBeNull()
+      expect(api.getGoalPlan).not.toHaveBeenCalledWith('fam-late-A')
+      const stored = JSON.parse(localStorage.getItem('mathua_family_placement:guest-fam-1') || '{}')
+      expect(stored.sid).toBe('fam-late-B')
+      expect(stored.step).toBe('diagnostic')
+      expect(stored.draft).toEqual(sessionB.draft)
+    },
+  )
+
+  it('ignores late fetchPlan responses after session switch and does not clobber a switched learner loading state', async () => {
+    // 1. Same learner switches to session B while fetchPlan(A) is in flight: both success and 404 leave B untouched.
+    const doneA = { sid: 'fam-plan-A', step: 'diagnostic', at: Date.now() }
+    localStorage.setItem('mathua_family_placement:guest-fam-1', JSON.stringify(doneA))
+    sessionStorage.setItem('mathua_family_placement:guest-fam-1', JSON.stringify(doneA))
+    vi.mocked(api.resumeGoalDiagnostic).mockResolvedValueOnce({ done: true } as never)
+    let resolvePlanA!: (value: unknown) => void
+    vi.mocked(api.getGoalPlan).mockImplementationOnce(
+      () => new Promise(resolve => { resolvePlanA = resolve }) as never,
+    )
+
+    const first = render(<OnboardPage />)
+    await waitFor(() => expect(api.getGoalPlan).toHaveBeenCalledWith('fam-plan-A'))
+    const sessionB = {
+      sid: 'fam-plan-B',
+      step: 'diagnostic',
+      at: Date.now(),
+      draft: { question: '300 - 147 = ?', conceptId: 'arith.sub.zeros', workId: 'probe-B1', answer: '153' },
+    }
+    localStorage.setItem('mathua_family_placement:guest-fam-1', JSON.stringify(sessionB))
+    window.dispatchEvent(new StorageEvent('storage', { key: 'mathua_family_placement:guest-fam-1' }))
+
+    resolvePlanA({ ready_to_learn: [], mastered: [], needs_work: [], total_concepts: 1 })
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(screen.queryByRole('heading', { name: "You're ready to start" })).toBeNull()
+    expect(JSON.parse(localStorage.getItem('mathua_family_placement:guest-fam-1') || '{}')).toMatchObject({
+      sid: 'fam-plan-B',
+      draft: sessionB.draft,
+    })
+    first.unmount()
+
+    // 2. Learner switches while fetchPlan(A) is in flight and learner 2 starts Begin -> late plan A must not re-enable Begin.
+    localStorage.setItem('mathua_family_placement:guest-fam-1', JSON.stringify(doneA))
+    sessionStorage.setItem('mathua_family_placement:guest-fam-1', JSON.stringify(doneA))
+    vi.mocked(api.resumeGoalDiagnostic).mockResolvedValueOnce({ done: true } as never)
+    let rejectPlanA!: (reason: unknown) => void
+    vi.mocked(api.getGoalPlan).mockImplementationOnce(
+      () => new Promise((_resolve, reject) => { rejectPlanA = reject }) as never,
+    )
+    let resolveStartL2!: (value: unknown) => void
+    vi.mocked(api.startGoalDiagnostic).mockImplementationOnce(
+      () => new Promise(resolve => { resolveStartL2 = resolve }) as never,
+    )
+
+    render(<OnboardPage />)
+    await waitFor(() => expect(api.getGoalPlan).toHaveBeenCalledWith('fam-plan-A'))
+
+    vi.mocked(auth.getGuestId).mockReturnValue('guest-fam-2')
+    window.dispatchEvent(new Event('auth-changed'))
+    fireEvent.click(await screen.findByRole('button', { name: 'Begin' }))
+    await waitFor(() => expect(api.startGoalDiagnostic).toHaveBeenCalledTimes(1))
+    expect(screen.getByRole('button', { name: 'Starting…' })).toBeDisabled()
+
+    rejectPlanA(Object.assign(new Error('not found'), { status: 404 }))
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(screen.getByRole('button', { name: 'Starting…' })).toBeDisabled()
+
+    resolveStartL2({
+      session_id: 'fam-l2-start',
+      concept_id: 'arith.add.single',
+      concept_name: 'Single-digit addition',
+      question: '4 + 5 = ?',
+      grading_type: 'numeric',
+      work_id: 'probe-l2',
+      done: false,
+      progress: { answered: 0, estimated_total: 6, min_total: 4, max_total: 10, probe_budget: 10, done: false },
+    })
+    await screen.findByText('4 + 5 = ?')
+  })
+
+  it('ignores a late resumeDiagnostic response when the active learner changes mid-flight', async () => {
+    const pausedA = {
+      sid: 'fam-switch-A',
+      step: '',
+      at: Date.now(),
+      draft: {
+        question: '22 × 5 = ?',
+        conceptId: 'arith.mult.double',
+        workId: 'probe-A2',
+        answer: '412',
+      },
+    }
+    localStorage.setItem('mathua_family_placement:guest-fam-1', JSON.stringify(pausedA))
+    sessionStorage.setItem('mathua_family_placement:guest-fam-1', JSON.stringify(pausedA))
+
+    let resolveResume!: (value: unknown) => void
+    vi.mocked(api.resumeGoalDiagnostic).mockImplementationOnce(
+      () => new Promise(resolve => { resolveResume = resolve }) as never,
+    )
+
+    render(<OnboardPage />)
+    fireEvent.click(screen.getByRole('button', { name: 'Resume' }))
+    await waitFor(() => expect(api.resumeGoalDiagnostic).toHaveBeenCalledWith('fam-switch-A'))
+
+    vi.mocked(auth.getGuestId).mockReturnValue('guest-fam-2')
+    window.dispatchEvent(new Event('auth-changed'))
+    expect(await screen.findByRole('button', { name: 'Begin' })).toBeInTheDocument()
+
+    resolveResume({
+      session_id: 'fam-switch-A',
+      concept_id: 'arith.mult.double',
+      concept_name: 'Multiply by a one-digit number',
+      question: '22 × 5 = ?',
+      grading_type: 'numeric',
+      work_id: 'probe-A2',
+      done: false,
+      progress: { answered: 1, estimated_total: 6, min_total: 4, max_total: 10, probe_budget: 10, done: false },
+    })
+
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Begin' })).toBeEnabled())
+    expect(screen.queryByText('22 × 5 = ?')).toBeNull()
+    expect(localStorage.getItem('mathua_family_placement:guest-fam-2')).toBeNull()
+  })
+
   it('keeps generic Mathua onboard unchanged when MATHUA_GRADE4 is not 1', async () => {
     process.env.MATHUA_GRADE4 = '0'
     render(<OnboardPage />)

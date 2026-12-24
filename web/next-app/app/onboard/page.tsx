@@ -153,15 +153,54 @@ function isStoredDemo(): boolean {
   }
 }
 
+const MAX_FAMILY_DRAFT_LEN = 200
+
+interface FamilyDraft {
+  question: string
+  conceptId: string
+  workId?: string
+  answer: string
+}
+
 interface StoredSession {
   sid: string
   step: string
+  draft?: FamilyDraft
 }
 
 interface FamilyStoredPayload {
   sid: string
   step: string
   at: number
+  draft?: FamilyDraft
+}
+
+function sanitizeFamilyDraft(raw: unknown): FamilyDraft | undefined {
+  if (!raw || typeof raw !== 'object') return undefined
+  const obj = raw as Record<string, unknown>
+  if (typeof obj.question !== 'string' || !obj.question) return undefined
+  if (typeof obj.answer !== 'string') return undefined
+  const answer = obj.answer.slice(0, MAX_FAMILY_DRAFT_LEN)
+  if (!answer.trim()) return undefined
+  const conceptId = typeof obj.conceptId === 'string' ? obj.conceptId : ''
+  const workId = typeof obj.workId === 'string' && obj.workId ? obj.workId : undefined
+  return workId
+    ? { question: obj.question, conceptId, workId, answer }
+    : { question: obj.question, conceptId, answer }
+}
+
+function matchesFamilyDraft(
+  draft: FamilyDraft | undefined,
+  question: string,
+  cid: string,
+  workId?: string,
+): draft is FamilyDraft {
+  if (!draft || !question || draft.question !== question) return false
+  if (draft.conceptId !== cid) return false
+  const savedWorkId = draft.workId || ''
+  const nextWorkId = workId || ''
+  if ((savedWorkId || nextWorkId) && savedWorkId !== nextWorkId) return false
+  return Boolean(draft.answer.trim())
 }
 
 function currentFamilyOwnerId(): string {
@@ -196,6 +235,7 @@ function readFamilySession(ownerId: string): StoredSession {
         return {
           sid: parsed.sid,
           step: typeof parsed.step === 'string' ? parsed.step : '',
+          draft: sanitizeFamilyDraft(parsed.draft),
         }
       }
     } catch { /* storage unavailable */ }
@@ -203,25 +243,55 @@ function readFamilySession(ownerId: string): StoredSession {
   return { sid: '', step: '' }
 }
 
-function storeFamilySession(ownerId: string, sid: string, step: string): void {
+function storeFamilySession(ownerId: string, sid: string, step: string, draft?: FamilyDraft): void {
   const key = familyStorageKey(ownerId)
   if (!key) return
-  const raw = JSON.stringify({ sid, step, at: Date.now() })
+  const cleanDraft = sanitizeFamilyDraft(draft)
+  const payload: FamilyStoredPayload = cleanDraft
+    ? { sid, step, at: Date.now(), draft: cleanDraft }
+    : { sid, step, at: Date.now() }
+  const raw = JSON.stringify(payload)
   try { sessionStorage.setItem(key, raw) } catch { /* storage unavailable */ }
   try { localStorage.setItem(key, raw) } catch { /* storage unavailable */ }
 }
 
-function clearFamilySession(ownerId: string): void {
+function saveFamilyDraft(ownerId: string, sid: string, draft?: FamilyDraft): void {
+  if (!ownerId || !sid) return
+  const existing = readFamilySession(ownerId)
+  if (existing.sid && existing.sid !== sid) return
+  const step = existing.sid === sid ? existing.step : 'diagnostic'
+  storeFamilySession(ownerId, sid, step, draft)
+}
+
+function clearFamilyDraft(ownerId: string, sid: string): void {
+  if (!ownerId || !sid) return
+  const existing = readFamilySession(ownerId)
+  if (existing.sid !== sid) return
+  storeFamilySession(ownerId, sid, existing.step)
+}
+
+function isStaleFamilySession(ownerId: string, sid: string): boolean {
+  if (currentFamilyOwnerId() !== ownerId) return true
+  const existing = readFamilySession(ownerId)
+  return Boolean(existing.sid && existing.sid !== sid)
+}
+
+function clearFamilySession(ownerId: string, expectedSid?: string): void {
   const key = familyStorageKey(ownerId)
   if (!key) return
+  if (expectedSid) {
+    const existing = readFamilySession(ownerId)
+    if (existing.sid && existing.sid !== expectedSid) return
+  }
   try { sessionStorage.removeItem(key) } catch { /* storage unavailable */ }
   try { localStorage.removeItem(key) } catch { /* storage unavailable */ }
 }
 
-function clearFamilyStep(ownerId: string): void {
+function clearFamilyStep(ownerId: string, expectedSid?: string): void {
   const existing = readFamilySession(ownerId)
   if (!existing.sid) return
-  storeFamilySession(ownerId, existing.sid, '')
+  if (expectedSid && existing.sid !== expectedSid) return
+  storeFamilySession(ownerId, existing.sid, '', existing.draft)
 }
 
 // A guest run is saved under the browser's persistent guest id. Signup adopts
@@ -353,6 +423,7 @@ export default function OnboardPage() {
       pendingNext.current = null
       const stored = readFamilySession(nextOwner)
       setHasPaused(Boolean(stored.sid))
+      setLoading(false)
       setResumeApplied(false)
       setStep('welcome')
       setQuestion('')
@@ -565,6 +636,7 @@ export default function OnboardPage() {
       setFamilyError('')
       try {
         const authed = await ensureFamilyAuth()
+        if (isStaleFamilySession(ownerId, sid)) return
         if (!authed) {
           setStep('welcome')
           setHasPaused(true)
@@ -572,6 +644,7 @@ export default function OnboardPage() {
           return
         }
         const data = await resumeGoalDiagnostic(sid)
+        if (isStaleFamilySession(ownerId, sid)) return
         pendingProbe.current = data.work_id
         if (data.done) {
           sessionId.current = sid
@@ -586,15 +659,22 @@ export default function OnboardPage() {
           setPlanError('')
           setFinished(true)
           setStep('diagnostic')
-          await fetchPlan(sid)
+          await fetchPlan(sid, ownerId)
           return
         }
         serverDoneRef.current = false
-        storeFamilySession(ownerId, sid, 'diagnostic')
+        const nextQuestion = data.question || ''
+        const nextConceptId = data.concept_id || ''
+        const nextWorkId = data.work_id || ''
+        const existing = readFamilySession(ownerId)
+        const restoredDraft = existing.sid === sid && matchesFamilyDraft(existing.draft, nextQuestion, nextConceptId, nextWorkId)
+          ? existing.draft
+          : undefined
+        storeFamilySession(ownerId, sid, 'diagnostic', restoredDraft)
         sessionId.current = sid
         setResumeApplied(false)
-        setQuestion(data.question || '')
-        conceptId.current = data.concept_id || ''
+        setQuestion(nextQuestion)
+        conceptId.current = nextConceptId
         questionShownAt.current = Date.now()
         setConceptName(data.concept_name || '')
         setAnswerFormat(formatForQuestion(data))
@@ -603,7 +683,7 @@ export default function OnboardPage() {
           setQuestionCount(data.progress.answered + 1)
         }
         setLastResult(null)
-        setAnswerInput('')
+        setAnswerInput(restoredDraft ? restoredDraft.answer : '')
         pendingNext.current = null
         setSubmitError(null)
         setPlanError('')
@@ -613,15 +693,16 @@ export default function OnboardPage() {
         setRetryConcept('')
         setStep('diagnostic')
       } catch (err) {
+        if (isStaleFamilySession(ownerId, sid)) return
         const status = getErrorStatus(err)
         if (status === 404) {
-          clearFamilySession(ownerId)
+          clearFamilySession(ownerId, sid)
           setHasPaused(false)
           setResumeApplied(true)
           setStep('welcome')
           setFamilyError('')
         } else if (status === 410) {
-          clearFamilySession(ownerId)
+          clearFamilySession(ownerId, sid)
           setHasPaused(false)
           setResumeApplied(false)
           setStep('welcome')
@@ -633,7 +714,7 @@ export default function OnboardPage() {
           setFamilyError('Could not resume right now because the service is unavailable. Tap Resume to try again.')
         }
       } finally {
-        setLoading(false)
+        if (currentFamilyOwnerId() === ownerId) setLoading(false)
       }
       return
     }
@@ -690,7 +771,7 @@ export default function OnboardPage() {
       return true
     }
     if (status !== 404) return false
-    clearFamilySession(familyOwnerRef.current || currentFamilyOwnerId())
+    clearFamilySession(familyOwnerRef.current || currentFamilyOwnerId(), sessionId.current || undefined)
     setHasPaused(false)
     setResumeApplied(true)
     setStep('welcome')
@@ -718,13 +799,18 @@ export default function OnboardPage() {
       if (data.progress) setProgress(data.progress)
 
       if (data.done) {
+        const doneSid = sessionId.current
+        const doneOwner = familyOwnerRef.current || currentFamilyOwnerId()
+        if (isFamily && doneSid) {
+          clearFamilyDraft(doneOwner, doneSid)
+        }
         serverDoneRef.current = true
         setFinished(true)
         // The plan request can take its whole timeout, and leaving the loading
         // flag set makes every control look dead once the last answer is in.
         setLoading(false)
         setTimeout(() => {
-          void fetchPlan()
+          void fetchPlan(doneSid, isFamily ? doneOwner : undefined)
         }, 800)
         return
       }
@@ -734,6 +820,10 @@ export default function OnboardPage() {
       // retry, instead of staging '' and leaving Next looking inert.
       if (!data.question) {
         throw new Error('The diagnostic returned no next question. Try again.')
+      }
+
+      if (isFamily && sessionId.current) {
+        clearFamilyDraft(familyOwnerRef.current || currentFamilyOwnerId(), sessionId.current)
       }
 
       if (dontKnow) {
@@ -788,9 +878,11 @@ export default function OnboardPage() {
     }
   }
 
-  async function fetchPlan(explicitSid?: string) {
-    setPlanError('')
+  async function fetchPlan(explicitSid?: string, explicitOwner?: string) {
     const sid = explicitSid || sessionId.current
+    const ownerId = isFamily ? (explicitOwner || familyOwnerRef.current || currentFamilyOwnerId()) : ''
+    if (isFamily && sid && ownerId && isStaleFamilySession(ownerId, sid)) return
+    setPlanError('')
     if (isFamily) {
       if (!sid) {
         setPlanError('No active check session is available to finish.')
@@ -805,15 +897,17 @@ export default function OnboardPage() {
     }
     try {
       const planRes = await getGoalPlan(sid)
+      if (isFamily && isStaleFamilySession(ownerId, sid)) return
       setPlan(planRes)
       setStep('results')
-      if (isFamily) clearFamilySession(familyOwnerRef.current || currentFamilyOwnerId())
+      if (isFamily) clearFamilySession(ownerId, sid)
       else clearStoredSession()
       setHasPaused(false)
     } catch (e) {
+      if (isFamily && isStaleFamilySession(ownerId, sid)) return
       const status = getErrorStatus(e)
       if (isFamily && status === 404) {
-        clearFamilySession(familyOwnerRef.current || currentFamilyOwnerId())
+        clearFamilySession(ownerId, sid)
         setHasPaused(false)
         setResumeApplied(true)
         setStep('welcome')
@@ -824,11 +918,32 @@ export default function OnboardPage() {
         setPlanError(getErrorMessage(e) || 'Could not generate plan.')
       }
     } finally {
-      setLoading(false)
+      if (!isFamily || currentFamilyOwnerId() === ownerId) setLoading(false)
+    }
+  }
+
+  function handleAnswerInputChange(next: string) {
+    setAnswerInput(next)
+    if (!isFamily || loading || !sessionId.current || !question || lastResult || finished) return
+    const ownerId = familyOwnerRef.current || currentFamilyOwnerId()
+    if (!ownerId) return
+    const bounded = next.slice(0, MAX_FAMILY_DRAFT_LEN)
+    if (bounded.trim()) {
+      saveFamilyDraft(ownerId, sessionId.current, {
+        question,
+        conceptId: conceptId.current,
+        workId: pendingProbe.current || undefined,
+        answer: bounded,
+      })
+    } else {
+      clearFamilyDraft(ownerId, sessionId.current)
     }
   }
 
   function applyQuestion(question: string, cid: string, name: string, format: AnswerFormat) {
+    if (isFamily && sessionId.current) {
+      clearFamilyDraft(familyOwnerRef.current || currentFamilyOwnerId(), sessionId.current)
+    }
     setQuestion(question)
     conceptId.current = cid
     questionShownAt.current = Date.now()
@@ -849,6 +964,9 @@ export default function OnboardPage() {
     setSubmitError(null)
     try {
       const data = await retryGoalQuestion(sessionId.current, retryConcept, ...probeArgs())
+      if (isFamily && sessionId.current) {
+        clearFamilyDraft(familyOwnerRef.current || currentFamilyOwnerId(), sessionId.current)
+      }
       pendingProbe.current = data.work_id
       setRetryAvailable(false)
       setRetryConcept('')
@@ -878,11 +996,16 @@ export default function OnboardPage() {
       pendingProbe.current = data.work_id
       setSkipCount(c => c + 1)
       if (data.done) {
+        const doneSid = sessionId.current
+        const doneOwner = familyOwnerRef.current || currentFamilyOwnerId()
+        if (isFamily && doneSid) {
+          clearFamilyDraft(doneOwner, doneSid)
+        }
         serverDoneRef.current = true
         setFinished(true)
         setLastResult({ correct: false, feedback: 'Skipped, no evidence recorded.' })
         setTimeout(() => {
-          void fetchPlan()
+          void fetchPlan(doneSid, isFamily ? doneOwner : undefined)
         }, 800)
         return
       }
@@ -950,7 +1073,7 @@ export default function OnboardPage() {
               <button
                 type="button"
                 onClick={() => {
-                  if (isFamily) clearFamilyStep(familyOwnerRef.current || currentFamilyOwnerId())
+                  if (isFamily) clearFamilyStep(familyOwnerRef.current || currentFamilyOwnerId(), sessionId.current || undefined)
                   else clearStoredStep()
                   setStep('welcome')
                 }}
@@ -998,7 +1121,7 @@ export default function OnboardPage() {
             {isFamily && studyTimer.targetReached && (
               <StudyBlockPauseBanner
                 onPause={() => {
-                  clearFamilyStep(familyOwnerRef.current || currentFamilyOwnerId())
+                  clearFamilyStep(familyOwnerRef.current || currentFamilyOwnerId(), sessionId.current || undefined)
                   studyTimer.markDoneToday()
                 }}
               />
@@ -1015,7 +1138,7 @@ export default function OnboardPage() {
               inputRef={onboardInputRef}
               conceptId={conceptId.current}
               sessionId={sessionId.current}
-              onInputChange={setAnswerInput}
+              onInputChange={handleAnswerInputChange}
               onSubmit={() => { void submitAnswer(false) }}
               onDontKnow={() => { void submitAnswer(true) }}
               onRetrySubmit={() => {
