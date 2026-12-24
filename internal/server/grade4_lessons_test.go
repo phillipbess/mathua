@@ -1817,10 +1817,14 @@ func TestGrade4NarrowAnswerGuardAndExpandedPools(t *testing.T) {
 		{"arith.ops.making_ten", 2, 90},
 		{"arith.ops.making_ten", 3, 90},
 		{"geo.transform.symmetry", 1, 90},
-		// KP 2 intentionally replaced fake cm side-length swaps with 43 authentic,
-		// unworked Grade 4 shapes and all 26 block capital letters A-Z.
+		// KP 2 intentionally replaced fake cm side-length swaps with authentic,
+		// unworked Grade 4 shapes and 24 unworked block capital letters (B-R, T-Z;
+		// A and S are reserved for the KP 2 ThinkPrompt).
 		{"geo.transform.symmetry", 2, 40},
-		{"arith.dec.add", 1, 70},
+		// KP 1 is intentionally bounded to 1- and 2-whole hundred-grid capacity
+		// (1..9 and 11..19 tenths, excluding worked examples and ThinkPrompts):
+		// exact 30 distinct stems (15 per direction), structurally verified below.
+		{"arith.dec.add", 1, 30},
 		{"arith.factor.find", 1, 60},
 		{"arith.factor.find", 2, 70},
 	}
@@ -1842,6 +1846,59 @@ func TestGrade4NarrowAnswerGuardAndExpandedPools(t *testing.T) {
 		if len(seen) < tc.minUniq {
 			t.Errorf("%s KP %d distinct stems = %d, want >= %d", tc.cid, tc.kp, len(seen), tc.minUniq)
 		}
+	}
+
+	// 2b. Verify arith.dec.add KP 1 exact two-grid structure: 15 tenths->hundredths +
+	// 15 hundredths->tenths = 30 distinct stems, both sides of 1 whole (<1 and >1),
+	// worked/ThinkPrompt exclusions honored and every item within 2-whole grid capacity.
+	decT2HProper := map[int]bool{}
+	decT2HImproper := map[int]bool{}
+	decH2TProper := map[int]bool{}
+	decH2TImproper := map[int]bool{}
+	excludedT2H := map[int]bool{3: true, 5: true, 10: true, 12: true}
+	excludedH2T := map[int]bool{7: true, 8: true, 10: true, 14: true}
+	for i := 0; i < 600; i++ {
+		p, err := reg.GenerateContext("arith.dec.add", generator.GeneratorContext{
+			Difficulty: 0.5,
+			Seed:       int64(79000 + i),
+			KPOrdinal:  1,
+			Grade4:     true,
+		})
+		if err != nil {
+			t.Fatalf("arith.dec.add kp=1 structural check: %v", err)
+		}
+		a, err := strconv.Atoi(p.Facts["a"])
+		if err != nil || a < 1 || a > 19 || a == 10 {
+			t.Fatalf("arith.dec.add KP 1 exceeded 2-whole non-whole grid capacity (a=%q): %q", p.Facts["a"], p.Question)
+		}
+		switch p.Facts["kind"] {
+		case "tenths_to_hundredths":
+			if excludedT2H[a] {
+				t.Fatalf("arith.dec.add KP 1 tenths->hundredths leaked excluded value %d/10: %q", a, p.Question)
+			}
+			if a < 10 {
+				decT2HProper[a] = true
+			} else {
+				decT2HImproper[a] = true
+			}
+		case "hundredths_to_tenths":
+			if excludedH2T[a] {
+				t.Fatalf("arith.dec.add KP 1 hundredths->tenths leaked excluded value %d/100: %q", a*10, p.Question)
+			}
+			if a < 10 {
+				decH2TProper[a] = true
+			} else {
+				decH2TImproper[a] = true
+			}
+		default:
+			t.Fatalf("arith.dec.add KP 1 unexpected kind %q: %q", p.Facts["kind"], p.Question)
+		}
+	}
+	if len(decT2HProper) != 7 || len(decT2HImproper) != 8 {
+		t.Fatalf("arith.dec.add KP 1 tenths->hundredths coverage = (%d proper, %d improper), want (7, 8)", len(decT2HProper), len(decT2HImproper))
+	}
+	if len(decH2TProper) != 7 || len(decH2TImproper) != 8 {
+		t.Fatalf("arith.dec.add KP 1 hundredths->tenths coverage = (%d proper, %d improper), want (7, 8)", len(decH2TProper), len(decH2TImproper))
 	}
 }
 
@@ -1890,9 +1947,10 @@ func TestGrade4HoldRepairsAndFourDigitDiagnosis(t *testing.T) {
 	}
 
 	// 2. Symmetry KP 2 block capital letters must share one uniform prefix across
-	// both positive-line and zero-line letters with no "symmetric" wording clue.
+	// both positive-line and zero-line letters with no "symmetric" wording clue,
+	// serving the exact 24 unworked letters (B-R and T-Z; A and S are reserved for ThinkPrompt).
 	const wantPrefix = "How many lines of symmetry does the block capital letter "
-	seenLetters := map[string]bool{}
+	seenLetters := map[byte]bool{}
 	for i := 0; i < 1200; i++ {
 		p, err := reg.GenerateContext("geo.transform.symmetry", generator.GeneratorContext{
 			Difficulty: 0.5, Seed: int64(91000 + i), KPOrdinal: 2, Grade4: true,
@@ -1904,16 +1962,31 @@ func TestGrade4HoldRepairsAndFourDigitDiagnosis(t *testing.T) {
 		if !strings.Contains(stem, "capital letter") {
 			continue
 		}
-		seenLetters[stem] = true
 		if !strings.HasPrefix(stem, wantPrefix) {
 			t.Fatalf("symmetry KP 2 letter stem lacks uniform prefix: %q", stem)
 		}
 		if strings.Contains(strings.ToLower(stem), "symmetric") {
 			t.Fatalf("symmetry KP 2 letter stem leaks 'symmetric': %q", stem)
 		}
+		rest := stem[len(wantPrefix):]
+		if len(rest) == 0 || rest[0] < 'A' || rest[0] > 'Z' {
+			t.Fatalf("symmetry KP 2 letter stem missing capital letter after prefix: %q", stem)
+		}
+		seenLetters[rest[0]] = true
 	}
-	if len(seenLetters) != 26 {
-		t.Fatalf("expected all 26 block capital letter stems, got %d", len(seenLetters))
+	if seenLetters['A'] || seenLetters['S'] {
+		t.Fatalf("symmetry KP 2 must exclude ThinkPrompt letters A and S, got A=%v S=%v", seenLetters['A'], seenLetters['S'])
+	}
+	for ch := byte('A'); ch <= 'Z'; ch++ {
+		if ch == 'A' || ch == 'S' {
+			continue
+		}
+		if !seenLetters[ch] {
+			t.Fatalf("symmetry KP 2 missing expected block capital letter %c (seen %d letters)", ch, len(seenLetters))
+		}
+	}
+	if len(seenLetters) != 24 {
+		t.Fatalf("expected exact 24 unworked block capital letters (excluding A and S), got %d", len(seenLetters))
 	}
 
 	// 3. Report rows must preserve exact RFC3339 timestamps alongside UTC Date

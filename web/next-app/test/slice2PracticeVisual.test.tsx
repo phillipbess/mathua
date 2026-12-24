@@ -359,4 +359,62 @@ describe('Slice2PracticeVisual', () => {
     expect(lines.length).toBeGreaterThanOrEqual(2)
     expect(lines[0].getAttribute('y1')).not.toBe(lines[0].getAttribute('y2'))
   })
+
+  it('hydrates tentative hundred-grid visualDraft, emits updates on shade/clear/hide, resets on new question and ignores legacy >2-whole prompts', () => {
+    const onVisualDraftChange = vi.fn()
+    const { container, rerender } = render(
+      <Slice2PracticeVisual
+        conceptId="arith.dec.add"
+        question="Write 190/100 as an equivalent fraction with denominator 10."
+        locked={false}
+        visualDraft={{ tenths: 19, hundredths: 0, show_second_whole: true }}
+        onVisualDraftChange={onVisualDraftChange}
+      />,
+    )
+    const wb = screen.getByTestId('slice2-grid-workbench')
+    expect(screen.getByTestId('slice2-grid-second-whole').textContent).toBe('Hide 2nd whole')
+    expect(screen.getByRole('img', { name: 'First 10-by-10 hundred-grid sketch' })).toBeTruthy()
+    expect(screen.getByRole('img', { name: 'Second 10-by-10 hundred-grid sketch' })).toBeTruthy()
+    // 19 tenths = 190 blue shaded cells across the two 10x10 grids, with zero computed numerals leaked.
+    expect(container.querySelectorAll('rect[fill="rgba(59, 130, 246, 0.55)"]').length).toBe(190)
+    expect(wb.textContent).not.toContain('190')
+    expect(wb.textContent).not.toContain('19')
+
+    // Intentional Clear clears shaded cells while preserving open 2nd grid; Hide 2nd whole returns undefined.
+    fireEvent.click(screen.getByRole('button', { name: 'Clear' }))
+    expect(onVisualDraftChange).toHaveBeenLastCalledWith({ tenths: 0, hundredths: 0, show_second_whole: true })
+    fireEvent.click(screen.getByTestId('slice2-grid-second-whole'))
+    expect(onVisualDraftChange).toHaveBeenLastCalledWith(undefined)
+
+    // Re-open 2nd whole and shade non-zero cells before switching to a new question so the reset check is non-vacuous.
+    fireEvent.click(screen.getByTestId('slice2-grid-second-whole'))
+    fireEvent.click(screen.getByRole('button', { name: '+1 tenth' }))
+    expect(screen.getByTestId('slice2-grid-second-whole').textContent).toBe('Hide 2nd whole')
+    expect(container.querySelectorAll('rect[fill="rgba(59, 130, 246, 0.55)"]').length).toBe(10)
+
+    // New question resets to a clean neutral single grid (0 shaded).
+    rerender(
+      <Slice2PracticeVisual
+        conceptId="arith.dec.add"
+        question="Write 7/10 as an equivalent fraction with denominator 100."
+        locked={false}
+        visualDraft={undefined}
+        onVisualDraftChange={onVisualDraftChange}
+      />,
+    )
+    expect(screen.getByTestId('slice2-grid-second-whole').textContent).toBe('Add 2nd whole')
+    expect(container.querySelectorAll('rect[fill="rgba(59, 130, 246, 0.55)"]').length).toBe(0)
+
+    // Legacy 590/100 prompt must still render null even if a stale visualDraft is supplied.
+    rerender(
+      <Slice2PracticeVisual
+        conceptId="arith.dec.add"
+        question="Write 590/100 as an equivalent fraction with denominator 10."
+        locked={false}
+        visualDraft={{ tenths: 19, hundredths: 0, show_second_whole: true }}
+        onVisualDraftChange={onVisualDraftChange}
+      />,
+    )
+    expect(container.firstChild).toBeNull()
+  })
 })

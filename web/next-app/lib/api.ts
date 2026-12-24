@@ -1494,6 +1494,12 @@ export interface RecommendationRes {
   generatedAt: string
 }
 
+export interface Grade4VisualDraft {
+  tenths: number
+  hundredths: number
+  show_second_whole: boolean
+}
+
 export interface Grade4LessonState {
   concept_id: string
   kp_index: number
@@ -1502,6 +1508,7 @@ export interface Grade4LessonState {
   correct: number
   pending_question?: PracticeQuestion
   draft?: string
+  visual_draft?: Grade4VisualDraft
   client_seq?: number
   updated_at?: string
 }

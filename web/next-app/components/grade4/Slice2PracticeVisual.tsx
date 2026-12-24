@@ -1,7 +1,31 @@
 'use client'
 
-import { useState, type ReactElement } from 'react'
+import { useRef, useState, type ReactElement } from 'react'
 import GeoShapeVisual from './GeoShapeVisual'
+import type { Grade4VisualDraft } from '../../lib/api'
+
+export function questionExceedsTwoWholes(question: string): boolean {
+  const fracMatches: string[] = question.match(/\b(\d+)\/(100|10)\b/g) ?? []
+  return fracMatches.some(tok => {
+    const [nStr, dStr] = tok.split('/')
+    const n = Number(nStr)
+    const d = Number(dStr)
+    return (d === 10 && n > 20) || (d === 100 && n > 200)
+  })
+}
+
+export function sanitizeHundredGridDraft(draft?: Partial<Grade4VisualDraft> | null): Grade4VisualDraft | undefined {
+  if (!draft || typeof draft !== 'object') return undefined
+  const showSecond = draft.show_second_whole === true
+  const maxTenths = showSecond ? 20 : 10
+  const maxTotal = showSecond ? 200 : 100
+  const rawTenths = typeof draft.tenths === 'number' && Number.isFinite(draft.tenths) ? Math.floor(draft.tenths) : 0
+  const tenths = Math.max(0, Math.min(maxTenths, rawTenths))
+  const rawHundredths = typeof draft.hundredths === 'number' && Number.isFinite(draft.hundredths) ? Math.floor(draft.hundredths) : 0
+  const hundredths = Math.max(0, Math.min(maxTotal - tenths * 10, rawHundredths))
+  if (!showSecond && tenths === 0 && hundredths === 0) return undefined
+  return { tenths, hundredths, show_second_whole: showSecond }
+}
 
 export interface ParsedLinePlot {
   mode: 'read' | 'build'
@@ -302,32 +326,36 @@ function HundredGridSVG({ shadedTenths, shadedHundredths, label }: {
   )
 }
 
-function HundredGridWorkbench({ question, locked, disabled, fadeReference }: {
+function HundredGridWorkbench({ question, locked, disabled, fadeReference, visualDraft, onVisualDraftChange }: {
   question: string
   locked: boolean
   disabled?: boolean
   fadeReference?: boolean
+  visualDraft?: Grade4VisualDraft
+  onVisualDraftChange?: (draft: Grade4VisualDraft | undefined) => void
 }) {
-  // Neutral initial state (0 shaded); computed numerals are deferred until feedback (locked)
-  // so the grid never prints converted fractions or sums before Check.
-  const [tenths, setTenths] = useState(0)
-  const [hundredths, setHundredths] = useState(0)
-  const [showSecondWhole, setShowSecondWhole] = useState(false)
+  // Neutral initial state (0 shaded) unless restoring a tentative bookmark draft;
+  // computed numerals are deferred until feedback (locked) so the grid never
+  // prints converted fractions or sums before Check.
+  const [grid, setGrid] = useState<{ tenths: number; hundredths: number; showSecondWhole: boolean }>(() => {
+    const init = sanitizeHundredGridDraft(visualDraft)
+    return {
+      tenths: init?.tenths ?? 0,
+      hundredths: init?.hundredths ?? 0,
+      showSecondWhole: init?.show_second_whole ?? false,
+    }
+  })
+  const gridRef = useRef(grid)
+  gridRef.current = grid
 
   // Guard against older saved bookmarks exceeding the 2-whole (200/100) grid capacity
   // (e.g. legacy 29/10 -> 290/100 or 590/100 -> 59/10): let them grade/resume without
   // rendering an impossible 2-grid workbench.
-  const fracMatches: string[] = question.match(/\b(\d+)\/(100|10)\b/g) ?? []
-  const exceedsTwoWholes = fracMatches.some(tok => {
-    const [nStr, dStr] = tok.split('/')
-    const n = Number(nStr)
-    const d = Number(dStr)
-    return (d === 10 && n > 20) || (d === 100 && n > 200)
-  })
-  if (exceedsTwoWholes) {
+  if (questionExceedsTwoWholes(question)) {
     return null
   }
 
+  const { tenths, hundredths, showSecondWhole } = grid
   const maxTotal = showSecondWhole ? 200 : 100
   const totalShaded = tenths * 10 + hundredths
 
@@ -359,15 +387,41 @@ function HundredGridWorkbench({ question, locked, disabled, fadeReference }: {
   const secondTenths = Math.max(0, tenths - 10)
   const secondHundredths = Math.max(0, hundredths - firstHundredths)
 
+  const commitGrid = (
+    updater: (cur: { tenths: number; hundredths: number; showSecondWhole: boolean }) => {
+      tenths: number
+      hundredths: number
+      showSecondWhole: boolean
+    },
+  ) => {
+    const cur = gridRef.current
+    const next = updater(cur)
+    if (
+      next.tenths === cur.tenths &&
+      next.hundredths === cur.hundredths &&
+      next.showSecondWhole === cur.showSecondWhole
+    ) {
+      return
+    }
+    gridRef.current = next
+    setGrid(next)
+    onVisualDraftChange?.(
+      sanitizeHundredGridDraft({
+        tenths: next.tenths,
+        hundredths: next.hundredths,
+        show_second_whole: next.showSecondWhole,
+      }),
+    )
+  }
+
   const toggleSecondWhole = () => {
-    setShowSecondWhole(prev => {
-      if (prev) {
-        const clampedTenths = Math.min(10, tenths)
-        const clampedHundredths = Math.min(100 - clampedTenths * 10, hundredths)
-        if (clampedTenths !== tenths) setTenths(clampedTenths)
-        if (clampedHundredths !== hundredths) setHundredths(clampedHundredths)
+    commitGrid(cur => {
+      if (cur.showSecondWhole) {
+        const clampedTenths = Math.min(10, cur.tenths)
+        const clampedHundredths = Math.min(100 - clampedTenths * 10, cur.hundredths)
+        return { tenths: clampedTenths, hundredths: clampedHundredths, showSecondWhole: false }
       }
-      return !prev
+      return { ...cur, showSecondWhole: true }
     })
   }
 
@@ -411,7 +465,10 @@ function HundredGridWorkbench({ question, locked, disabled, fadeReference }: {
         <button
           type="button"
           disabled={disabled || totalShaded + 10 > maxTotal}
-          onClick={() => setTenths(t => t + 1)}
+          onClick={() => commitGrid(cur => {
+            const max = cur.showSecondWhole ? 200 : 100
+            return cur.tenths * 10 + cur.hundredths + 10 <= max ? { ...cur, tenths: cur.tenths + 1 } : cur
+          })}
           className="min-h-[44px] rounded border border-[#3b82f6] bg-[#102042] px-2.5 font-mono text-[11px] text-[#93c5fd] disabled:opacity-40"
         >
           +1 tenth
@@ -419,7 +476,7 @@ function HundredGridWorkbench({ question, locked, disabled, fadeReference }: {
         <button
           type="button"
           disabled={disabled || tenths <= 0}
-          onClick={() => setTenths(t => Math.max(0, t - 1))}
+          onClick={() => commitGrid(cur => ({ ...cur, tenths: Math.max(0, cur.tenths - 1) }))}
           className="min-h-[44px] rounded border border-[#334155] bg-[#0d1428] px-2.5 font-mono text-[11px] text-[#cbd5e1] disabled:opacity-40"
         >
           −1 tenth
@@ -427,7 +484,10 @@ function HundredGridWorkbench({ question, locked, disabled, fadeReference }: {
         <button
           type="button"
           disabled={disabled || totalShaded + 1 > maxTotal}
-          onClick={() => setHundredths(h => h + 1)}
+          onClick={() => commitGrid(cur => {
+            const max = cur.showSecondWhole ? 200 : 100
+            return cur.tenths * 10 + cur.hundredths + 1 <= max ? { ...cur, hundredths: cur.hundredths + 1 } : cur
+          })}
           className="min-h-[44px] rounded border border-[#f59e0b] bg-[#2a2010] px-2.5 font-mono text-[11px] text-[#fde68a] disabled:opacity-40"
         >
           +1 hundredth
@@ -435,7 +495,7 @@ function HundredGridWorkbench({ question, locked, disabled, fadeReference }: {
         <button
           type="button"
           disabled={disabled || hundredths <= 0}
-          onClick={() => setHundredths(h => Math.max(0, h - 1))}
+          onClick={() => commitGrid(cur => ({ ...cur, hundredths: Math.max(0, cur.hundredths - 1) }))}
           className="min-h-[44px] rounded border border-[#334155] bg-[#0d1428] px-2.5 font-mono text-[11px] text-[#cbd5e1] disabled:opacity-40"
         >
           −1 hundredth
@@ -443,7 +503,7 @@ function HundredGridWorkbench({ question, locked, disabled, fadeReference }: {
         <button
           type="button"
           disabled={disabled || totalShaded === 0}
-          onClick={() => { setTenths(0); setHundredths(0) }}
+          onClick={() => commitGrid(cur => ({ ...cur, tenths: 0, hundredths: 0 }))}
           className="min-h-[44px] rounded border border-[#334155] bg-[#0d1428] px-2.5 font-mono text-[11px] text-[#94a3b8] disabled:opacity-40"
         >
           Clear
@@ -1314,6 +1374,8 @@ export default function Slice2PracticeVisual({
   instrumentOnly,
   value,
   onAnswerChange,
+  visualDraft,
+  onVisualDraftChange,
 }: {
   conceptId: string
   question: string
@@ -1323,6 +1385,8 @@ export default function Slice2PracticeVisual({
   instrumentOnly?: boolean
   value?: string
   onAnswerChange?: (val: string) => void
+  visualDraft?: Grade4VisualDraft
+  onVisualDraftChange?: (draft: Grade4VisualDraft | undefined) => void
 }) {
   if (conceptId === 'arith.dec.add') {
     if (instrumentOnly) return null
@@ -1333,6 +1397,8 @@ export default function Slice2PracticeVisual({
         locked={locked}
         disabled={disabled}
         fadeReference={fadeReference}
+        visualDraft={visualDraft}
+        onVisualDraftChange={onVisualDraftChange}
       />
     )
   }

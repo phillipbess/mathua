@@ -595,3 +595,86 @@ func TestGrade4CooledLessonBookmarkYieldsToScheduledAlternative(t *testing.T) {
 		t.Fatalf("expected ordinary Home Resume restored after recovery, got %+v", viewRecovered)
 	}
 }
+
+func TestGrade4LessonStateVisualDraftRoundTrip(t *testing.T) {
+	h, _ := durableFixture(t, true)
+	a := h.profile(t, true)
+	decodeBody := func(raw string) map[string]any {
+		t.Helper()
+		var out map[string]any
+		if err := json.Unmarshal([]byte(raw), &out); err != nil {
+			t.Fatalf("unmarshal %q: %v", raw, err)
+		}
+		return out
+	}
+
+	// 1. Save tentative hundred-grid state (2nd whole + 19 tenths + unfinished text draft) on arith.dec.add.
+	saved := decodeBody(familyRequest(t, h, a, "POST", "/api/study/lesson-state",
+		`{"concept_id":"arith.dec.add","kp_index":0,"consecutive":0,"answered":0,"correct":0,"client_seq":1,"pending_question":{"question":"Write 190/100 as an equivalent fraction with denominator 10."},"draft":"190/10","visual_draft":{"tenths":19,"hundredths":0,"show_second_whole":true}}`, 200))
+	if !lanternBool(saved, "saved") {
+		t.Fatalf("expected visual_draft save to succeed, got %v", saved)
+	}
+	reloaded := decodeBody(familyRequest(t, h, a, "GET", "/api/study/lesson-state?concept=arith.dec.add", "", 200))
+	st := lanternMapField(reloaded, "state")
+	if lanternString(st, "draft") != "190/10" {
+		t.Fatalf("expected draft 190/10, got %v", st)
+	}
+	vd := lanternMapField(st, "visual_draft")
+	if vd["tenths"] != float64(19) || vd["show_second_whole"] != true {
+		t.Fatalf("expected restored visual_draft tenths=19 show_second_whole=true, got %v", vd)
+	}
+
+	// 2. Clamp out-of-bounds single-grid payload cleanly.
+	decodeBody(familyRequest(t, h, a, "POST", "/api/study/lesson-state",
+		`{"concept_id":"arith.dec.add","kp_index":0,"consecutive":0,"answered":0,"correct":0,"client_seq":2,"pending_question":{"question":"Write 190/100 as an equivalent fraction with denominator 10."},"draft":"190/10","visual_draft":{"tenths":15,"hundredths":50,"show_second_whole":false}}`, 200))
+	clamped := lanternMapField(lanternMapField(decodeBody(familyRequest(t, h, a, "GET", "/api/study/lesson-state?concept=arith.dec.add", "", 200)), "state"), "visual_draft")
+	if clamped["tenths"] != float64(10) || clamped["hundredths"] != nil || clamped["show_second_whole"] != nil {
+		t.Fatalf("expected clamped single-grid visual_draft tenths=10, got %v", clamped)
+	}
+
+	// 3. Open 2nd whole with 0 shaded survives round-trip (omitempty safe), then full clear omits visual_draft.
+	decodeBody(familyRequest(t, h, a, "POST", "/api/study/lesson-state",
+		`{"concept_id":"arith.dec.add","kp_index":0,"consecutive":0,"answered":0,"correct":0,"client_seq":3,"pending_question":{"question":"Write 190/100 as an equivalent fraction with denominator 10."},"draft":"190/10","visual_draft":{"tenths":0,"hundredths":0,"show_second_whole":true}}`, 200))
+	secondOnly := lanternMapField(lanternMapField(decodeBody(familyRequest(t, h, a, "GET", "/api/study/lesson-state?concept=arith.dec.add", "", 200)), "state"), "visual_draft")
+	if secondOnly["show_second_whole"] != true || secondOnly["tenths"] != nil || secondOnly["hundredths"] != nil {
+		t.Fatalf("expected 2nd-whole-only visual_draft preserved, got %v", secondOnly)
+	}
+	decodeBody(familyRequest(t, h, a, "POST", "/api/study/lesson-state",
+		`{"concept_id":"arith.dec.add","kp_index":0,"consecutive":0,"answered":0,"correct":0,"client_seq":4,"pending_question":{"question":"Write 190/100 as an equivalent fraction with denominator 10."},"draft":"190/10","visual_draft":{"tenths":0,"hundredths":0,"show_second_whole":false}}`, 200))
+	clearedSt := lanternMapField(decodeBody(familyRequest(t, h, a, "GET", "/api/study/lesson-state?concept=arith.dec.add", "", 200)), "state")
+	if _, hasVD := clearedSt["visual_draft"]; hasVD {
+		t.Fatalf("expected neutral visual_draft omitted after clear, got %v", clearedSt)
+	}
+
+	// 4. Legacy >2-whole bookmarks (590/100 and 29/10) preserve prompt and draft while dropping impossible visual_draft.
+	for i, legacy := range []struct{ q, draft string }{
+		{"Write 590/100 as an equivalent fraction with denominator 10.", "59/10"},
+		{"Write 29/10 as an equivalent fraction with denominator 100.", "290/100"},
+	} {
+		payload := fmt.Sprintf(`{"concept_id":"arith.dec.add","kp_index":0,"consecutive":0,"answered":0,"correct":0,"client_seq":%d,"pending_question":{"question":%q},"draft":%q,"visual_draft":{"tenths":19,"hundredths":0,"show_second_whole":true}}`, 5+i, legacy.q, legacy.draft)
+		decodeBody(familyRequest(t, h, a, "POST", "/api/study/lesson-state", payload, 200))
+		legacySt := lanternMapField(decodeBody(familyRequest(t, h, a, "GET", "/api/study/lesson-state?concept=arith.dec.add", "", 200)), "state")
+		if lanternString(legacySt, "draft") != legacy.draft {
+			t.Fatalf("expected legacy %q draft %q preserved, got %v", legacy.q, legacy.draft, legacySt)
+		}
+		if _, hasVD := legacySt["visual_draft"]; hasVD {
+			t.Fatalf("expected legacy %q bookmark to omit impossible visual_draft, got %v", legacy.q, legacySt)
+		}
+	}
+
+	// 5. Clearing pending_question (post-grade transition) drops both draft and visual_draft.
+	decodeBody(familyRequest(t, h, a, "POST", "/api/study/lesson-state",
+		`{"concept_id":"arith.dec.add","kp_index":0,"consecutive":1,"answered":1,"correct":1,"client_seq":7,"draft":"stale","visual_draft":{"tenths":5,"hundredths":0,"show_second_whole":false}}`, 200))
+	postGradeSt := lanternMapField(decodeBody(familyRequest(t, h, a, "GET", "/api/study/lesson-state?concept=arith.dec.add", "", 200)), "state")
+	if _, hasVD := postGradeSt["visual_draft"]; hasVD || lanternString(postGradeSt, "draft") != "" {
+		t.Fatalf("expected draft and visual_draft cleared when pending_question is absent, got %v", postGradeSt)
+	}
+
+	// 6. Unrelated concepts drop visual_draft (tentative hundred-grid state only).
+	decodeBody(familyRequest(t, h, a, "POST", "/api/study/lesson-state",
+		`{"concept_id":"arith.add.four_digit","kp_index":0,"consecutive":0,"answered":0,"correct":0,"client_seq":8,"pending_question":{"question":"What is 2,320 + 7,865?"},"draft":"10185","visual_draft":{"tenths":4,"hundredths":0,"show_second_whole":false}}`, 200))
+	otherSt := lanternMapField(decodeBody(familyRequest(t, h, a, "GET", "/api/study/lesson-state?concept=arith.add.four_digit", "", 200)), "state")
+	if _, hasVD := otherSt["visual_draft"]; hasVD {
+		t.Fatalf("expected non-decimal concept to drop visual_draft, got %v", otherSt)
+	}
+}

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -15,12 +16,20 @@ import (
 
 const grade4LessonBookmark = "grade4_lesson_progress"
 
+var grade4GridFracRe = regexp.MustCompile(`\b(\d+)/(100|10)\b`)
+
 type grade4PendingQuestion struct {
 	Question        string `json:"question"`
 	AnswerHint      string `json:"answer_hint,omitempty"`
 	AnswerInputMode string `json:"answer_input_mode,omitempty"`
 	GradingType     string `json:"grading_type,omitempty"`
 	KPOrdinal       int    `json:"kp_ordinal,omitempty"`
+}
+
+type grade4VisualDraft struct {
+	Tenths          int  `json:"tenths,omitempty"`
+	Hundredths      int  `json:"hundredths,omitempty"`
+	ShowSecondWhole bool `json:"show_second_whole,omitempty"`
 }
 
 type grade4LessonBookmarkState struct {
@@ -31,9 +40,63 @@ type grade4LessonBookmarkState struct {
 	Correct         int                    `json:"correct"`
 	PendingQuestion *grade4PendingQuestion `json:"pending_question,omitempty"`
 	Draft           string                 `json:"draft,omitempty"`
+	VisualDraft     *grade4VisualDraft     `json:"visual_draft,omitempty"`
 	ClientSeq       int64                  `json:"client_seq,omitempty"`
 	Cleared         bool                   `json:"cleared,omitempty"`
 	UpdatedAt       string                 `json:"updated_at,omitempty"`
+}
+
+func grade4QuestionExceedsTwoWholes(question string) bool {
+	for _, m := range grade4GridFracRe.FindAllStringSubmatch(question, -1) {
+		n, err := strconv.Atoi(m[1])
+		if err != nil {
+			if errors.Is(err, strconv.ErrRange) {
+				return true
+			}
+			continue
+		}
+		if (m[2] == "10" && n > 20) || (m[2] == "100" && n > 200) {
+			return true
+		}
+	}
+	return false
+}
+
+func sanitizeGrade4VisualDraft(conceptID string, pending *grade4PendingQuestion, vd *grade4VisualDraft) *grade4VisualDraft {
+	if vd == nil || pending == nil || conceptID != "arith.dec.add" {
+		return nil
+	}
+	if grade4QuestionExceedsTwoWholes(pending.Question) {
+		return nil
+	}
+	show2 := vd.ShowSecondWhole
+	maxTotal := 100
+	maxTenths := 10
+	if show2 {
+		maxTotal = 200
+		maxTenths = 20
+	}
+	t := vd.Tenths
+	if t < 0 {
+		t = 0
+	} else if t > maxTenths {
+		t = maxTenths
+	}
+	h := vd.Hundredths
+	if h < 0 {
+		h = 0
+	}
+	if t*10+h > maxTotal {
+		h = maxTotal - t*10
+	}
+	if !show2 && t == 0 && h == 0 {
+		return nil
+	}
+	return &grade4VisualDraft{
+		Tenths:          t,
+		Hundredths:      h,
+		ShowSecondWhole: show2,
+	}
 }
 
 type grade4LessonStore struct {
@@ -206,6 +269,9 @@ func (s *Server) handleGrade4LessonState(w http.ResponseWriter, r *http.Request)
 		}
 		if req.PendingQuestion == nil {
 			req.Draft = ""
+			req.VisualDraft = nil
+		} else {
+			req.VisualDraft = sanitizeGrade4VisualDraft(req.ConceptID, req.PendingQuestion, req.VisualDraft)
 		}
 		if req.KPIndex == 0 && req.Answered == 0 && req.PendingQuestion == nil {
 			writeJSON(w, map[string]any{"saved": false})

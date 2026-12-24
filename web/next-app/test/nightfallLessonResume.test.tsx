@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import LearnStepper from '../components/LearnStepper'
 import * as api from '../lib/api'
 import * as auth from '../lib/auth'
+import { answerValue, typeAnswer } from './helpers/answerInput'
 
 vi.mock('next/link', () => ({
   default: ({ children, href, ...rest }: { children: React.ReactNode; href: string }) => (
@@ -869,5 +870,238 @@ describe('Nightfall LearnStepper resume and UX', () => {
       Object.defineProperty(window, 'speechSynthesis', { configurable: true, value: origSpeech })
       vi.unstubAllGlobals()
     }
+  })
+
+  it('persists tentative hundred-grid visual draft across reload, server resume, intentional clear, new item reset and legacy 590/100 fallback without altering scores', async () => {
+    const q1 = 'Write 190/100 as an equivalent fraction with denominator 10.'
+    const q2 = 'Write 7/10 as an equivalent fraction with denominator 100.'
+    const decKps = {
+      concept_id: 'arith.dec.add',
+      kps: [
+        { ordinal: 1, label: 'Rewrite tenths and hundredths', worked_example: '3/10 = 30/100', subgoals: ['Use 10x10 grid'], assets: [] },
+        { ordinal: 2, label: 'Add tenths and hundredths', worked_example: '3/10 + 4/100 = 34/100', subgoals: ['Share denominator 100'], assets: [] },
+      ],
+    }
+    vi.mocked(api.getLessonKPs).mockResolvedValue(decKps as never)
+    vi.mocked(api.getLessonState).mockResolvedValue({ authoritative: true, state: null })
+    vi.mocked(api.getLessonPractice).mockResolvedValue({
+      questions: [
+        { question: q1, answer_hint: 'Write your answer as a fraction.', answer_input_mode: 'text' },
+        { question: q2, answer_hint: 'Write your answer as a fraction.', answer_input_mode: 'text' },
+      ],
+    } as never)
+
+    // 1. Add 2nd whole, shade 19 tenths, type unfinished "190/10" and let debounced bookmark save run.
+    let latestServerState: api.Grade4LessonState | null = null
+    vi.mocked(api.saveLessonState).mockImplementation(async st => {
+      latestServerState = st
+      return true
+    })
+
+    const first = render(<LearnStepper conceptId="arith.dec.add" />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Next →' }))
+    expect(await screen.findByText(q1)).toBeInTheDocument()
+
+    fireEvent.click(screen.getByTestId('slice2-grid-second-whole'))
+    const addTenth = screen.getByRole('button', { name: '+1 tenth' })
+    for (let i = 0; i < 19; i++) {
+      fireEvent.click(addTenth)
+    }
+    const input1 = screen.getByLabelText('Your answer')
+    typeAnswer(input1, '190/10')
+
+    await waitFor(() =>
+      expect(latestServerState).toEqual(expect.objectContaining({
+        concept_id: 'arith.dec.add',
+        draft: '190/10',
+        visual_draft: { tenths: 19, hundredths: 0, show_second_whole: true },
+      })),
+    )
+    first.unmount()
+
+    // 2. Reload from server bookmark with empty localStorage (resume on fresh browser):
+    // prompt, text draft, second grid and all 190 shaded blue cells survive without answer leaks.
+    localStorage.clear()
+    vi.mocked(api.getLessonState).mockResolvedValue({ authoritative: true, state: latestServerState })
+    const second = render(<LearnStepper conceptId="arith.dec.add" />)
+    expect(await screen.findByText(q1)).toBeInTheDocument()
+    expect(answerValue(screen.getByLabelText('Your answer'))).toBe('190/10')
+    expect(screen.getByTestId('slice2-grid-second-whole').textContent).toBe('Hide 2nd whole')
+    expect(second.container.querySelectorAll('rect[fill="rgba(59, 130, 246, 0.55)"]').length).toBe(190)
+    expect(screen.getByTestId('slice2-grid-workbench').textContent).not.toContain('19/10')
+
+    // 3. Intentional clear + hide 2nd whole immediately before reload must NOT resurrect stale server shading.
+    const staleBeforeClear = latestServerState
+    vi.mocked(api.saveLessonState).mockClear()
+    fireEvent.click(screen.getByRole('button', { name: 'Clear' }))
+    fireEvent.click(screen.getByTestId('slice2-grid-second-whole'))
+    second.unmount()
+
+    vi.mocked(api.getLessonState).mockResolvedValue({ authoritative: true, state: staleBeforeClear })
+    const third = render(<LearnStepper conceptId="arith.dec.add" />)
+    expect(await screen.findByText(q1)).toBeInTheDocument()
+    expect(screen.getByTestId('slice2-grid-second-whole').textContent).toBe('Add 2nd whole')
+    expect(third.container.querySelectorAll('rect[fill="rgba(59, 130, 246, 0.55)"]').length).toBe(0)
+    await waitFor(() =>
+      expect(api.saveLessonState).toHaveBeenCalledWith(expect.objectContaining({
+        concept_id: 'arith.dec.add',
+        draft: '190/10',
+        visual_draft: undefined,
+      })),
+    )
+
+    // 4. Shade again, submit an incorrect answer first (unfaded next item must reset grid to 0 / 1 whole)
+    // and then submit a correct answer: grading payload is unchanged (no visual_draft sent).
+    fireEvent.click(screen.getByTestId('slice2-grid-second-whole'))
+    fireEvent.click(screen.getByRole('button', { name: '+1 tenth' }))
+    typeAnswer(screen.getByLabelText('Your answer'), '190/10')
+    vi.mocked(api.submitStudyAnswer)
+      .mockResolvedValueOnce({
+        correct: false,
+        explanation: '190/100 = 19/10.',
+        expected_answer: '19/10',
+        xp: 0,
+        streak: 0,
+      } as never)
+      .mockResolvedValueOnce({
+        correct: true,
+        explanation: '7/10 = 70/100.',
+        expected_answer: '70/100',
+        xp: 0,
+        streak: 1,
+      } as never)
+    fireEvent.click(screen.getByRole('button', { name: 'Check' }))
+    expect(api.submitStudyAnswer).toHaveBeenCalledWith('arith.dec.add', '190/10', expect.any(Number), q1)
+    // Next question opens unfaded with a completely fresh 1-whole, 0-shaded grid (no leakage).
+    expect(await screen.findByText(q2)).toBeInTheDocument()
+    expect(screen.getByTestId('slice2-grid-second-whole').textContent).toBe('Add 2nd whole')
+    expect(third.container.querySelectorAll('rect[fill="rgba(59, 130, 246, 0.55)"]').length).toBe(0)
+    expect(latestServerState?.visual_draft).toBeUndefined()
+    // Correct answer on q2 grades cleanly without altering scoring.
+    typeAnswer(screen.getByLabelText('Your answer'), '70/100')
+    fireEvent.click(screen.getByRole('button', { name: 'Check' }))
+    expect(await screen.findByText('✓ Correct')).toBeInTheDocument()
+    expect(api.submitStudyAnswer).toHaveBeenLastCalledWith('arith.dec.add', '70/100', expect.any(Number), q2)
+    third.unmount()
+
+    // 5. Legacy 590/100 bookmark resumes and grades cleanly without offering an impossible grid.
+    localStorage.clear()
+    const legacyQ = 'Write 590/100 as an equivalent fraction with denominator 10.'
+    vi.mocked(api.getLessonState).mockResolvedValue({
+      authoritative: true,
+      state: {
+        concept_id: 'arith.dec.add',
+        kp_index: 0,
+        consecutive: 0,
+        answered: 0,
+        correct: 0,
+        pending_question: { question: legacyQ, answer_hint: 'Write your answer as a fraction.', answer_input_mode: 'text' },
+        draft: '59/10',
+        visual_draft: { tenths: 19, hundredths: 0, show_second_whole: true },
+      },
+    })
+    vi.mocked(api.submitStudyAnswer).mockResolvedValueOnce({
+      correct: true,
+      explanation: '590/100 = 59/10.',
+      expected_answer: '59/10',
+      xp: 0,
+      streak: 1,
+    } as never)
+    render(<LearnStepper conceptId="arith.dec.add" />)
+    expect(await screen.findByText(legacyQ)).toBeInTheDocument()
+    expect(answerValue(screen.getByLabelText('Your answer'))).toBe('59/10')
+    expect(screen.queryByTestId('slice2-grid-workbench')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Check' }))
+    expect(await screen.findByText('✓ Correct')).toBeInTheDocument()
+    expect(api.submitStudyAnswer).toHaveBeenCalledWith('arith.dec.add', '59/10', expect.any(Number), legacyQ)
+  })
+
+  it('respects an authoritative server visual_draft clear over stale clean localStorage and resets visualDraft on HTTP 409 replacement', async () => {
+    const q1 = 'Write 190/100 as an equivalent fraction with denominator 10.'
+    const q2 = 'Write 13/10 as an equivalent fraction with denominator 100.'
+    const decKps = {
+      concept_id: 'arith.dec.add',
+      kps: [
+        { ordinal: 1, label: 'Rewrite tenths and hundredths', worked_example: '3/10 = 30/100', subgoals: ['Use 10x10 grid'], assets: [] },
+      ],
+    }
+    vi.mocked(api.getLessonKPs).mockResolvedValue(decKps as never)
+    vi.mocked(api.getLessonPractice).mockResolvedValue({
+      questions: [
+        { question: q2, answer_hint: 'Write your answer as a fraction.', answer_input_mode: 'text' },
+      ],
+    } as never)
+
+    // 1. Stale clean localStorage (local_dirty omitted/false) holds old 2nd whole + 19 tenths,
+    // while the authoritative server has cleared visual_draft (e.g. from another browser).
+    localStorage.setItem(
+      'mathua_g4_lesson_state:stu-1:arith.dec.add',
+      JSON.stringify({
+        concept_id: 'arith.dec.add',
+        kp_index: 0,
+        consecutive: 0,
+        answered: 0,
+        correct: 0,
+        pending_question: { question: q1, answer_hint: 'Write your answer as a fraction.', answer_input_mode: 'text' },
+        draft: '190/10',
+        visual_draft: { tenths: 19, hundredths: 0, show_second_whole: true },
+        client_seq: 5,
+      }),
+    )
+    vi.mocked(api.getLessonState).mockResolvedValue({
+      authoritative: true,
+      clientSeq: 6,
+      state: {
+        concept_id: 'arith.dec.add',
+        kp_index: 0,
+        consecutive: 0,
+        answered: 0,
+        correct: 0,
+        pending_question: { question: q1, answer_hint: 'Write your answer as a fraction.', answer_input_mode: 'text' },
+        draft: '190/10',
+        client_seq: 6,
+      },
+    })
+
+    const { container } = render(<LearnStepper conceptId="arith.dec.add" />)
+    expect(await screen.findByText(q1)).toBeInTheDocument()
+    // Authoritative server clear must win: 1 grid, 0 shaded cells (no resurrection).
+    expect(screen.getByTestId('slice2-grid-second-whole').textContent).toBe('Add 2nd whole')
+    expect(container.querySelectorAll('rect[fill="rgba(59, 130, 246, 0.55)"]').length).toBe(0)
+
+    // 2. Open 2nd whole + shade 2 tenths on q1, then simulate HTTP 409 replacement (including same-text fallback).
+    fireEvent.click(screen.getByTestId('slice2-grid-second-whole'))
+    fireEvent.click(screen.getByRole('button', { name: '+1 tenth' }))
+    fireEvent.click(screen.getByRole('button', { name: '+1 tenth' }))
+    expect(container.querySelectorAll('rect[fill="rgba(59, 130, 246, 0.55)"]').length).toBe(20)
+
+    let latestSaved: api.Grade4LessonState | null = null
+    vi.mocked(api.saveLessonState).mockImplementation(async st => {
+      latestSaved = st
+      return true
+    })
+    const err409 = Object.assign(new Error('expired'), { status: 409 })
+    vi.mocked(api.submitStudyAnswer).mockRejectedValueOnce(err409)
+    // Even if refill falls back to the same question text on 409, the grid must still reset to 0 shaded / 1 whole.
+    vi.mocked(api.getLessonPractice).mockResolvedValueOnce({
+      questions: [
+        { question: q1, answer_hint: 'Write your answer as a fraction.', answer_input_mode: 'text' },
+      ],
+    } as never)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Check' }))
+    expect(await screen.findByText(/That question could not be graded\. Here is a fresh one\./)).toBeInTheDocument()
+    expect(screen.getByTestId('slice2-grid-second-whole').textContent).toBe('Add 2nd whole')
+    expect(container.querySelectorAll('rect[fill="rgba(59, 130, 246, 0.55)"]').length).toBe(0)
+
+    // Typing an answer on the replaced question must NOT re-persist the old visual_draft.
+    expect(answerValue(screen.getByLabelText('Your answer'))).toBe('')
+    typeAnswer(screen.getByLabelText('Your answer'), '19/10')
+    await waitFor(() =>
+      expect(latestSaved).toEqual(expect.objectContaining({
+        draft: '19/10',
+        visual_draft: undefined,
+      })),
+    )
   })
 })

@@ -21,11 +21,11 @@ import PlaceValuePracticeVisual, { parseRoundThousandsPrompt } from './grade4/Pl
 import MultiplicationPracticeVisual, { parseMultTriplePrompt } from './grade4/MultiplicationPracticeVisual'
 import DivisionMixedPracticeVisual, { parseDivLongPrompt, parseMixedSubPrompt } from './grade4/DivisionMixedPracticeVisual'
 import OAPracticeVisual from './grade4/OAPracticeVisual'
-import Slice2PracticeVisual, { isSlice2InteractiveSubmission } from './grade4/Slice2PracticeVisual'
+import Slice2PracticeVisual, { isSlice2InteractiveSubmission, questionExceedsTwoWholes, sanitizeHundredGridDraft } from './grade4/Slice2PracticeVisual'
 import { parseChoices, stemWithoutChoices, substantiveGraderFeedback } from '../lib/choices'
 import ConceptReference from './ConceptReference'
 import PrerequisitePanel from './PrerequisitePanel'
-import { getLessonKPs, getLessonPractice, getLessonReadiness, getNext, submitStudyAnswer, getProgress, getErrorStatus, getTopicLockedPrerequisites, getLessonState, saveLessonState, clearLessonState, type EligibilityPrereq, type Grade4LessonState, type KpInfo, type PracticeQuestion, type ReadinessRes, type ConceptProgress } from '../lib/api'
+import { getLessonKPs, getLessonPractice, getLessonReadiness, getNext, submitStudyAnswer, getProgress, getErrorStatus, getTopicLockedPrerequisites, getLessonState, saveLessonState, clearLessonState, type EligibilityPrereq, type Grade4LessonState, type Grade4VisualDraft, type KpInfo, type PracticeQuestion, type ReadinessRes, type ConceptProgress } from '../lib/api'
 import ReportButton from './ReportButton'
 import { getGuestId, getToken, getUserInfo } from '../lib/auth'
 import { upcomingLocked, hrefConceptId, type Shelf, type LockedSuccessor } from '../lib/nextUp'
@@ -74,6 +74,7 @@ interface QEntry {
   kpIndex: number
   q: PracticeQuestion
   answer: string
+  visualDraft?: Grade4VisualDraft
   checking: boolean
   error?: string
   blockedPrerequisiteIds?: string[]
@@ -200,6 +201,25 @@ function sanitizePendingQuestion(q?: PracticeQuestion | null): PracticeQuestion 
   }
 }
 
+function sanitizeBookmarkVisualDraft(
+  conceptId: string,
+  pendingQuestion: PracticeQuestion | undefined,
+  draft?: Partial<Grade4VisualDraft> | null,
+): Grade4VisualDraft | undefined {
+  if (!pendingQuestion || conceptId !== 'arith.dec.add' || questionExceedsTwoWholes(pendingQuestion.question)) {
+    return undefined
+  }
+  return sanitizeHundredGridDraft(draft)
+}
+
+function visualDraftEqual(a?: Grade4VisualDraft, b?: Grade4VisualDraft): boolean {
+  const sa = sanitizeHundredGridDraft(a)
+  const sb = sanitizeHundredGridDraft(b)
+  if (!sa && !sb) return true
+  if (!sa || !sb) return false
+  return sa.tenths === sb.tenths && sa.hundredths === sb.hundredths && sa.show_second_whole === sb.show_second_whole
+}
+
 interface LocalGrade4LessonState extends Grade4LessonState {
   local_dirty?: boolean
 }
@@ -207,6 +227,7 @@ interface LocalGrade4LessonState extends Grade4LessonState {
 function toServerLessonState(state: Grade4LessonState): Grade4LessonState {
   const pendingQuestion = sanitizePendingQuestion(state.pending_question)
   const draft = pendingQuestion && typeof state.draft === 'string' ? state.draft.slice(0, 200) : ''
+  const visualDraft = sanitizeBookmarkVisualDraft(state.concept_id, pendingQuestion, state.visual_draft)
   const clientSeq = typeof state.client_seq === 'number' && state.client_seq > 0 ? Math.floor(state.client_seq) : undefined
   return {
     concept_id: state.concept_id,
@@ -216,6 +237,7 @@ function toServerLessonState(state: Grade4LessonState): Grade4LessonState {
     correct: state.correct,
     pending_question: pendingQuestion,
     draft: draft || undefined,
+    visual_draft: visualDraft,
     client_seq: clientSeq,
   }
 }
@@ -235,6 +257,7 @@ function readLocalLessonState(conceptId: string): LocalGrade4LessonState | null 
     const pendingQuestion = sanitizePendingQuestion(parsed.pending_question)
     const hasDraft = pendingQuestion !== undefined && typeof parsed.draft === 'string'
     const draft = hasDraft ? (parsed.draft as string).slice(0, 200) : undefined
+    const visualDraft = sanitizeBookmarkVisualDraft(conceptId, pendingQuestion, parsed.visual_draft)
     const clientSeq = typeof parsed.client_seq === 'number' && parsed.client_seq > 0 ? Math.floor(parsed.client_seq) : undefined
     if (kpIndex === 0 && answered === 0 && !pendingQuestion) return null
     return {
@@ -245,6 +268,7 @@ function readLocalLessonState(conceptId: string): LocalGrade4LessonState | null 
       correct,
       pending_question: pendingQuestion,
       draft,
+      visual_draft: visualDraft,
       client_seq: clientSeq,
       local_dirty: parsed.local_dirty === true,
     }
@@ -258,6 +282,7 @@ function writeLocalLessonState(state: Grade4LessonState, localDirty = false): vo
   if (!key) return
   try {
     const pendingQuestion = sanitizePendingQuestion(state.pending_question)
+    const visualDraft = sanitizeBookmarkVisualDraft(state.concept_id, pendingQuestion, state.visual_draft)
     const clientSeq = typeof state.client_seq === 'number' && state.client_seq > 0 ? Math.floor(state.client_seq) : undefined
     const payload: LocalGrade4LessonState = {
       concept_id: state.concept_id,
@@ -267,6 +292,7 @@ function writeLocalLessonState(state: Grade4LessonState, localDirty = false): vo
       correct: state.correct,
       pending_question: pendingQuestion,
       draft: pendingQuestion && typeof state.draft === 'string' ? state.draft.slice(0, 200) : undefined,
+      visual_draft: visualDraft,
       client_seq: clientSeq,
       local_dirty: localDirty || undefined,
     }
@@ -300,6 +326,7 @@ export { hrefConceptId as headConceptId }
 
 export default function LearnStepper({ conceptId, lanternWall = false, returnStack = [] }: Props) {
   const [entries, setEntries] = useState<Entry[]>([])
+  const latestDraftsRef = useRef<Map<number, { answer: string; visualDraft?: Grade4VisualDraft }>>(new Map())
   const [kps, setKps] = useState<KpInfo[]>([])
   // The concept's own diagram. The KP endpoint has always returned it and the client has
   // always dropped it, so the one figure guaranteed to be relevant to the concept being
@@ -509,6 +536,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
                 ...candidate,
                 pending_question: localSnap.pending_question,
                 draft: localSnap.draft || undefined,
+                visual_draft: sanitizeBookmarkVisualDraft(conceptId, localSnap.pending_question, localSnap.visual_draft),
               }
               needsCatchUpSync = localSnap.local_dirty === true
             } else if (
@@ -516,14 +544,22 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
               localSnap.pending_question &&
               candidate.pending_question.question === localSnap.pending_question.question
             ) {
+              const candVisual = sanitizeBookmarkVisualDraft(conceptId, candidate.pending_question, candidate.visual_draft)
+              const localVisual = sanitizeBookmarkVisualDraft(conceptId, localSnap.pending_question, localSnap.visual_draft)
               if (localSnap.local_dirty) {
                 const nextDraft = typeof localSnap.draft === 'string' ? localSnap.draft : ''
-                if (nextDraft !== (candidate.draft ?? '')) {
-                  candidate = { ...candidate, draft: nextDraft || undefined }
+                const draftChanged = nextDraft !== (candidate.draft ?? '')
+                const visualChanged = !visualDraftEqual(localVisual, candVisual)
+                if (draftChanged || visualChanged) {
+                  candidate = { ...candidate, draft: nextDraft || undefined, visual_draft: localVisual }
                   needsCatchUpSync = true
                 }
-              } else if (!candidate.draft && localSnap.draft) {
-                candidate = { ...candidate, draft: localSnap.draft }
+              } else {
+                const mergedDraft = !candidate.draft && localSnap.draft ? localSnap.draft : candidate.draft
+                // When local_dirty is false, an authoritative server bookmark has no
+                // unsynced local grid edits, so a cleared server visual_draft must win
+                // rather than being resurrected from stale localStorage.
+                candidate = { ...candidate, draft: mergedDraft, visual_draft: candVisual }
               }
             }
           }
@@ -577,6 +613,9 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
           : pr.questions.slice(1)
         setBuffer(remainingBuffer)
         const restoredDraft = savedPending ? (resumed.draft ?? '') : ''
+        const restoredVisualDraft = savedPending
+          ? sanitizeBookmarkVisualDraft(conceptId, savedPending, resumed.visual_draft)
+          : undefined
         if (!savedPending) {
           const seq = nextSharedLessonSeq(saveSeqRef.current)
           saveSeqRef.current = seq
@@ -592,9 +631,12 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
           writeLocalLessonState(synced)
           void saveLessonState(synced)
         }
+        const resumedKey = nextKey()
+        latestDraftsRef.current.clear()
+        latestDraftsRef.current.set(resumedKey, { answer: restoredDraft, visualDraft: restoredVisualDraft })
         setEntries([
           { key: nextKey(), kind: 'kpdiv', kpIndex: resumed.kp_index },
-          { key: nextKey(), kind: 'q', kpIndex: resumed.kp_index, q: first, answer: restoredDraft, checking: false, servedAt: Date.now(), feedback: null },
+          { key: resumedKey, kind: 'q', kpIndex: resumed.kp_index, q: first, answer: restoredDraft, visualDraft: restoredVisualDraft, checking: false, servedAt: Date.now(), feedback: null },
         ])
         return
       }
@@ -671,6 +713,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
 
   useEffect(() => {
     clearPendingSaveTimer()
+    latestDraftsRef.current.clear()
     setEntries([])
     setKpIndex(0)
     setAnsweredCount(0)
@@ -698,6 +741,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
       clearLocalLessonState(conceptId)
       void clearLessonState(conceptId, saveSeqRef.current)
     }
+    latestDraftsRef.current.clear()
     setEntries([])
     setKpIndex(0)
     setAnsweredCount(0)
@@ -846,17 +890,26 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
   }
 
   function setEntry(key: number, patch: Partial<QEntry>) {
-    if (patch.answer !== undefined) {
-      const target = entries.find(e => e.key === key && e.kind === 'q') as QEntry | undefined
-      if (target && !target.feedback && !target.checking && target.blockedPrerequisiteIds === undefined) {
+    const prevDraft = latestDraftsRef.current.get(key)
+    const target = entries.find(e => e.key === key && e.kind === 'q') as QEntry | undefined
+    const nextAnswer = patch.answer !== undefined ? patch.answer : (prevDraft?.answer ?? target?.answer ?? '')
+    const nextVisualDraft = 'visualDraft' in patch ? patch.visualDraft : (prevDraft ? prevDraft.visualDraft : target?.visualDraft)
+    if (patch.answer !== undefined || 'visualDraft' in patch) {
+      latestDraftsRef.current.set(key, { answer: nextAnswer, visualDraft: nextVisualDraft })
+    }
+    const merged = target ? { ...target, ...patch, answer: nextAnswer, visualDraft: nextVisualDraft } : undefined
+    if (merged && (patch.answer !== undefined || 'visualDraft' in patch)) {
+      if (!merged.feedback && !merged.checking && merged.blockedPrerequisiteIds === undefined) {
+        const pendingQuestion = sanitizePendingQuestion(merged.q)
         persistLessonState({
           concept_id: conceptId,
-          kp_index: target.kpIndex,
+          kp_index: merged.kpIndex,
           consecutive: consecutiveRef.current,
           answered: answeredRef.current,
           correct: correctRef.current,
-          pending_question: sanitizePendingQuestion(target.q),
-          draft: patch.answer.slice(0, 200),
+          pending_question: pendingQuestion,
+          draft: merged.answer.slice(0, 200),
+          visual_draft: sanitizeBookmarkVisualDraft(conceptId, pendingQuestion, merged.visualDraft),
         }, false)
       }
     }
@@ -976,12 +1029,13 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
 
   async function handleCheck(key: number) {
     const entry = entries.find(e => e.key === key && e.kind === 'q') as QEntry | undefined
-    if (!entry || !entry.answer.trim() || entry.checking || entry.feedback || entry.blockedPrerequisiteIds !== undefined) return
+    const currentAnswer = (latestDraftsRef.current.get(key)?.answer ?? entry?.answer ?? '').trim()
+    if (!entry || !currentAnswer || entry.checking || entry.feedback || entry.blockedPrerequisiteIds !== undefined) return
     clearPendingSaveTimer()
     setEntry(key, { checking: true, error: '' })
     const elapsed = Math.max(0.5, (Date.now() - entry.servedAt) / 1000)
     try {
-      const res = await submitStudyAnswer(conceptId, entry.answer.trim(), elapsed, entry.q.question)
+      const res = await submitStudyAnswer(conceptId, currentAnswer, elapsed, entry.q.question)
       if (res.ungraded) {
         setEntry(key, { error: 'The grader is temporarily unavailable. Your answer is kept. Press Check to retry.' })
         return
@@ -1311,7 +1365,13 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
           if (practiceEpochRef.current !== epoch) return
           if (fresh.length > 0) {
             seenRef.current = [...seenRef.current, fresh[0].question].slice(-20)
-            setEntry(key, { q: fresh[0], answer: '', servedAt: Date.now(), error: 'That question could not be graded. Here is a fresh one. Enter your answer and press Check.' })
+            setEntry(key, {
+              q: fresh[0],
+              answer: '',
+              visualDraft: undefined,
+              servedAt: Math.max(Date.now(), entry.servedAt + 1),
+              error: 'That question could not be graded. Here is a fresh one. Enter your answer and press Check.',
+            })
             setBuffer(prev => [...prev, ...fresh.slice(1)].slice(0, 6))
             if (family && conceptId !== 'arith.mult.double') {
               persistLessonState({
@@ -1948,6 +2008,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
                     fadeReference={consecutive >= 1}
                   />
                   <Slice2PracticeVisual
+                    key={`${qe.key}:${qe.servedAt}`}
                     conceptId={conceptId}
                     question={qe.q.question}
                     locked={locked}
@@ -1955,6 +2016,8 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
                     fadeReference={consecutive >= 1}
                     value={qe.answer}
                     onAnswerChange={v => setEntry(qe.key, { answer: v })}
+                    visualDraft={qe.visualDraft}
+                    onVisualDraftChange={conceptId === 'arith.dec.add' ? vd => setEntry(qe.key, { visualDraft: vd }) : undefined}
                   />
                 </>
               )}
@@ -1986,6 +2049,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
                       <>
                         <label htmlFor={`learn-answer-${qe.key}`} className="sr-only">Your answer</label>
                         <MathAnswerInput
+                          key={`${qe.key}:${qe.servedAt}`}
                           id={`learn-answer-${qe.key}`}
                           focusRef={qe.key === lastEntryKey ? answerFocusRef : undefined}
                           value={qe.answer}
