@@ -185,18 +185,37 @@ describe('Slice2PracticeVisual', () => {
     )
     const wb = screen.getByTestId('slice2-protractor-sketch')
     const slider = screen.getByLabelText('Move yellow ray on protractor')
+    const live = screen.getByTestId('slice2-sketch-live')
     expect(onAnswer).not.toHaveBeenCalled()
     expect(wb.textContent).not.toContain('20°')
+    expect(live.textContent).toBe('')
     expect(slider).toHaveAttribute('aria-valuetext', '20 degrees')
     expect(slider.getAttribute('aria-valuetext')).not.toContain('115')
-    // Keyboard slider move from 20 to 100 updates aria-valuetext to current rayDeg only.
+    // Step button +5 from 20 deg announces 25 degrees immediately in polite sr-only live region without revealing target.
+    fireEvent.click(screen.getByRole('button', { name: '+5°' }))
+    expect(slider).toHaveAttribute('aria-valuetext', '25 degrees')
+    expect(live.textContent).toBe('25 degrees')
+    expect(live.textContent).not.toContain('115')
+    expect(wb.textContent).not.toContain('25°')
+    expect(onAnswer).toHaveBeenLastCalledWith('25')
+    // Batched step buttons accumulate cleanly without stale closure loss.
+    act(() => {
+      fireEvent.click(screen.getByRole('button', { name: '+15°' }))
+      fireEvent.click(screen.getByRole('button', { name: '+5°' }))
+    })
+    expect(slider).toHaveAttribute('aria-valuetext', '45 degrees')
+    expect(live.textContent).toBe('45 degrees')
+    expect(onAnswer).toHaveBeenLastCalledWith('45')
+    // Keyboard slider move from 45 to 100 updates aria-valuetext to current rayDeg only and clears duplicate live text.
     fireEvent.change(slider, { target: { value: '100' } })
     expect(slider).toHaveAttribute('aria-valuetext', '100 degrees')
     expect(slider.getAttribute('aria-valuetext')).not.toContain('115')
+    expect(live.textContent).toBe('')
     expect(onAnswer).toHaveBeenLastCalledWith('100')
-    // Step button +15 reaches 115 and updates aria-valuetext without printing 115° before Check.
+    // Step button +15 reaches 115, announces via live region and never prints 115° before Check.
     fireEvent.click(screen.getByRole('button', { name: '+15°' }))
     expect(slider).toHaveAttribute('aria-valuetext', '115 degrees')
+    expect(live.textContent).toBe('115 degrees')
     expect(wb.textContent).not.toContain('115°')
     expect(onAnswer).toHaveBeenLastCalledWith('115')
   })

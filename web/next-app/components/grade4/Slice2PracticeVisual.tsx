@@ -885,7 +885,10 @@ function ProtractorSketchWorkbench({ target, value, onAnswerChange, locked, disa
   const initialStart = target >= 90 ? 20 : 140
   const parsedVal = value && /^\d+$/.test(value.trim()) ? Number(value.trim()) : null
   const [rayDeg, setRayDeg] = useState<number>(parsedVal ?? initialStart)
+  const rayDegRef = useRef<number>(rayDeg)
+  rayDegRef.current = rayDeg
   const [moved, setMoved] = useState<boolean>(parsedVal !== null)
+  const [announceLive, setAnnounceLive] = useState<boolean>(false)
 
   const cx = 170
   const cy = 156
@@ -898,10 +901,12 @@ function ProtractorSketchWorkbench({ target, value, onAnswerChange, locked, disa
   const pMove = polarPoint(cx, cy, rayR, rayDeg)
   const ticks = buildProtractorTicks(cx, cy, protR, 0)
 
-  const setAngle = (next: number) => {
+  const setAngle = (next: number, viaButton: boolean) => {
     const clamped = Math.max(5, Math.min(175, Math.round(next / 5) * 5))
+    rayDegRef.current = clamped
     setRayDeg(clamped)
     setMoved(true)
+    setAnnounceLive(viaButton)
     onAnswerChange?.(String(clamped))
   }
 
@@ -952,11 +957,15 @@ function ProtractorSketchWorkbench({ target, value, onAnswerChange, locked, disa
               value={rayDeg}
               aria-valuetext={`${rayDeg} degrees`}
               disabled={disabled}
-              onChange={e => setAngle(Number(e.target.value))}
+              onChange={e => setAngle(Number(e.target.value), false)}
               aria-label="Move yellow ray on protractor"
               className="w-full accent-[#fbbf24]"
             />
           </div>
+
+          <p className="sr-only" role="status" aria-live="polite" aria-atomic="true" data-testid="slice2-sketch-live">
+            {announceLive ? `${rayDeg} degrees` : ''}
+          </p>
 
           <div className="mt-2 flex flex-wrap justify-center gap-1.5">
             {[-15, -5, 5, 15].map(delta => (
@@ -964,7 +973,7 @@ function ProtractorSketchWorkbench({ target, value, onAnswerChange, locked, disa
                 key={delta}
                 type="button"
                 disabled={disabled || rayDeg + delta < 5 || rayDeg + delta > 175}
-                onClick={() => setAngle(rayDeg + delta)}
+                onClick={() => setAngle(rayDegRef.current + delta, true)}
                 className="min-h-[44px] min-w-[48px] rounded border border-[#334155] bg-[#0d1428] px-2 font-mono text-[11px] text-[#cbd5e1] hover:border-[#fbbf24] disabled:opacity-40"
               >
                 {delta > 0 ? `+${delta}°` : `${delta}°`}
