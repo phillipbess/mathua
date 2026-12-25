@@ -408,6 +408,34 @@ describe('Grade 4 Pre-Pilot Stages 1-4 UI', () => {
     expect(incompleteAnswerGuidance('arith.div.long', 'What is 13 divided by 5?', '2 R 3', true)).toBeNull()
     expect(incompleteAnswerGuidance('arith.mult.double', 'Pick one:\nA) 42\nB) 44', '84/2', true)).toBeNull()
 
+    // R1: mixed-format topics (arith.place.expanded KP 2/3 & stat.data.line_plot scaled bar graph).
+    const qExpKP2 = 'Write 6,000 + 40 + 8 as a single whole number. (enter a number)'
+    const qExpKP2Sib = 'Write 8,000 + 200 + 5 as a single whole number. (enter a number)'
+    const qExpKP3 = 'Write this number in standard form using digits: forty-two thousand, three hundred eight. (enter a number)'
+    const qExpKP1 = 'Write the nonzero place values of 4,305.'
+    expect(incompleteAnswerGuidance('arith.place.expanded', qExpKP2, '6048/1', true)).toBe(wnGuide)
+    expect(incompleteAnswerGuidance('arith.place.expanded', qExpKP2, '6049/1', true)).toBe(wnGuide)
+    expect(incompleteAnswerGuidance('arith.place.expanded', qExpKP2, '(6048)/(1)', true)).toBe(wnGuide)
+    expect(incompleteAnswerGuidance('arith.place.expanded', qExpKP2, '\\frac{6048}{1}', true)).toBe(wnGuide)
+    expect(incompleteAnswerGuidance('arith.place.expanded', qExpKP2, '6048/1', false)).toBeNull()
+    expect(incompleteAnswerGuidance('arith.place.expanded', qExpKP2, '6,048', true)).toBeNull()
+    expect(incompleteAnswerGuidance('arith.place.expanded', qExpKP2, '6,049', true)).toBeNull()
+    expect(incompleteAnswerGuidance('arith.place.expanded', qExpKP2Sib, '8205/1', true)).toBe(wnGuide)
+    expect(incompleteAnswerGuidance('arith.place.expanded', qExpKP3, '42308/1', true)).toBe(wnGuide)
+    expect(incompleteAnswerGuidance('arith.place.expanded', qExpKP3, '42,308', true)).toBeNull()
+    expect(incompleteAnswerGuidance('arith.place.expanded', qExpKP1, '4000, 300, 5', true)).toBeNull()
+    expect(incompleteAnswerGuidance('arith.place.expanded', qExpKP1, '4,000 + 300 + 5', true)).toBeNull()
+    expect(incompleteAnswerGuidance('stat.data.line_plot', 'Scaled bar graph (each bar = 5 books): Room A has 3 bars. How many books?', '15/1', true)).toBe(wnGuide)
+    expect(incompleteAnswerGuidance('stat.data.line_plot', 'Line plot (ribbon lengths in inches, scale 0 to 2 by 1/4): 1/4: XX | 1/2: X. How many ribbons measure at least 1/2 inch? (enter a number)', '6/1', true)).toBe(wnGuide)
+    expect(incompleteAnswerGuidance('stat.data.line_plot', 'Line plot (ribbon lengths in inches, scale 0 to 2 by 1/4): 1/4: XX | 1/2: X. How many ribbons measure at least 1/2 inch? (enter a number)', '7/1', true)).toBe(wnGuide)
+    expect(incompleteAnswerGuidance('stat.data.line_plot', 'Line plot (ribbon lengths in inches, scale 0 to 2 by 1/4): 1/4: XX | 1/2: X. How many ribbons measure at least 1/2 inch? (enter a number)', '6', true)).toBeNull()
+    expect(incompleteAnswerGuidance('stat.data.line_plot', 'What is the difference between the longest and shortest ribbon on the line plot?', '3/4', true)).toBeNull()
+    expect(incompleteAnswerGuidance('arith.dec.intro', 'How many hundredths equal 0.4? (enter a number)', '40/1', true)).toBe(wnGuide)
+    expect(incompleteAnswerGuidance('arith.dec.intro', 'How many hundredths equal 0.4? (enter a number)', '41/1', true)).toBe(wnGuide)
+    expect(incompleteAnswerGuidance('arith.dec.intro', 'How many tenths equal 0.40? (enter a number)', '4/1', true)).toBe(wnGuide)
+    expect(incompleteAnswerGuidance('arith.dec.intro', 'How many hundredths equal 0.4? (enter a number)', '40', true)).toBeNull()
+    expect(incompleteAnswerGuidance('arith.dec.intro', 'Write 0.4 as a fraction.', '4/10', true)).toBeNull()
+
     vi.mocked(startReviewSession).mockResolvedValue({
       student_id: 's1',
       session_id: 'r-eq-guard',

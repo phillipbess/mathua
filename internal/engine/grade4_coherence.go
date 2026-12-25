@@ -343,6 +343,30 @@ func isGrade4NoExprConcept(cid string) bool {
 		cid == "arith.div.long"
 }
 
+// IsGrade4WholeNumberPrompt reports whether a specific Grade 4 prompt requires
+// a single whole number, including single-number sections of mixed-format topics
+// (arith.place.expanded KP 2/3, stat.data.line_plot count/scaled-bar prompts
+// and arith.dec.intro KP 2 place-value count prompts).
+func IsGrade4WholeNumberPrompt(cid, question string) bool {
+	if g4ChoiceBlockRe.MatchString(question) {
+		return false
+	}
+	if IsGrade4WholeNumberConcept(cid) {
+		return true
+	}
+	lower := strings.ToLower(strings.TrimSpace(question))
+	switch cid {
+	case "arith.place.expanded":
+		return strings.Contains(lower, "single whole number") || strings.Contains(lower, "standard form using digits")
+	case "stat.data.line_plot":
+		return strings.HasPrefix(lower, "scaled bar graph (") || strings.Contains(lower, "how many ")
+	case "arith.dec.intro":
+		return strings.Contains(lower, "how many hundredths") || strings.Contains(lower, "how many tenths")
+	default:
+		return false
+	}
+}
+
 // grade4GradeAnswer applies Grade 4 form-fidelity and choice-routing rules when
 // e.grade4 is enabled. It returns (result, true) when it handled grading, or
 // (zero, false) to fall through to Mathua's standard grader unchanged.

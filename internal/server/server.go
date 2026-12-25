@@ -1094,7 +1094,8 @@ func (s *Server) answerFormatOf(cid string) generator.AnswerFormat {
 // payload that carries grading_type goes through it, so a new serve path cannot
 // quietly omit what the field needs.
 func (s *Server) withAnswerFormat(payload map[string]interface{}, cid string) map[string]interface{} {
-	f := s.answerFormatOf(cid)
+	q, _ := payload["question"].(string)
+	f := s.eng.AnswerFormatForQuestion(cid, q)
 	payload["answer_hint"] = f.Hint
 	payload["answer_input_mode"] = f.InputMode
 	return payload
@@ -2345,7 +2346,6 @@ func (s *Server) handleLessonConcept(w http.ResponseWriter, r *http.Request) {
 	// Every question in this response carries the format its answer needs, not
 	// only the concept's grading type. LearnStepper used the concept record,
 	// which is where the digits-only keypad in front of "5 R 2" came from.
-	qFormat := s.answerFormatOf(conceptID)
 
 	if lanternMode := r.URL.Query().Get("lantern"); s.grade4 && conceptID == productConcept && (lanternMode == "1" || lanternMode == "wall") {
 		id, _ := r.Context().Value(authStudentKey{}).(string)
@@ -2383,7 +2383,8 @@ func (s *Server) handleLessonConcept(w http.ResponseWriter, r *http.Request) {
 				if src == "" {
 					src = "curated"
 				}
-				questions[i] = qInfo{Question: q.Question, Source: src, AnswerHint: qFormat.Hint, AnswerInputMode: qFormat.InputMode}
+				qf := s.eng.AnswerFormatForQuestion(conceptID, q.Question)
+				questions[i] = qInfo{Question: q.Question, Source: src, AnswerHint: qf.Hint, AnswerInputMode: qf.InputMode}
 			}
 			qa := make(map[string]engine.Anchor, len(dbQs))
 			for _, q := range dbQs {
@@ -2627,7 +2628,8 @@ func (s *Server) handleLessonConcept(w http.ResponseWriter, r *http.Request) {
 		if p.KPOrdinal > 0 {
 			qOrdinal = p.KPOrdinal
 		}
-		questions[i] = qInfo{Question: p.Question, Source: "generator", AnswerHint: qFormat.Hint, AnswerInputMode: qFormat.InputMode, KPOrdinal: qOrdinal}
+		qf := s.eng.AnswerFormatForQuestion(conceptID, p.Question)
+		questions[i] = qInfo{Question: p.Question, Source: "generator", AnswerHint: qf.Hint, AnswerInputMode: qf.InputMode, KPOrdinal: qOrdinal}
 	}
 	writeJSON(w, map[string]interface{}{"questions": questions, "concept_id": conceptID})
 }
@@ -6865,11 +6867,14 @@ func normalizeDiagnosticSubmission(answer string, dontKnow bool) (string, bool) 
 func diagnosticReplayConflicts(stored map[string]interface{}, answer string, dontKnow bool) bool {
 	prevAnsRaw, hasAns := stored["_submitted_answer"]
 	prevDKRaw, hasDK := stored["_submitted_dont_know"]
-	if !hasAns && !hasDK {
-		return false
+	if !hasAns || !hasDK {
+		return true
 	}
-	prevAns, _ := prevAnsRaw.(string)
-	prevDK, _ := prevDKRaw.(bool)
+	prevAns, okAns := prevAnsRaw.(string)
+	prevDK, okDK := prevDKRaw.(bool)
+	if !okAns || !okDK {
+		return true
+	}
 	normAns, normDK := normalizeDiagnosticSubmission(answer, dontKnow)
 	return prevDK != normDK || prevAns != normAns
 }

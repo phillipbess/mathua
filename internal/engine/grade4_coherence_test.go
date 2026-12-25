@@ -6300,6 +6300,12 @@ func TestGrade4AnswerIntegrityFormatAndGradingSentinel(t *testing.T) {
 		{"sub_expr_bypass_blocked", "arith.sub.zeros", "What is 80,027 minus 14,924?", "65103", "80027 - 14924", false},
 		{"round_comma_17000", "arith.round.thousands", "Round 16,800 to the nearest 1,000.", "17000", "17,000", true},
 		{"add_trailing_zero_189", "arith.add.triple", "What is 125 + 64?", "189", "189.0", true},
+		{"exp_kp2_comma_6048", "arith.place.expanded", "Write 6,000 + 40 + 8 as a single whole number. (enter a number)", "6048", "6,048", true},
+		{"exp_kp2_plain_6048", "arith.place.expanded", "Write 6,000 + 40 + 8 as a single whole number. (enter a number)", "6048", "6048", true},
+		{"exp_kp2_frac_6048_1", "arith.place.expanded", "Write 6,000 + 40 + 8 as a single whole number. (enter a number)", "6048", "6048/1", false},
+		{"exp_kp2_frac_6049_1", "arith.place.expanded", "Write 6,000 + 40 + 8 as a single whole number. (enter a number)", "6048", "6049/1", false},
+		{"exp_kp2_wrong_6049", "arith.place.expanded", "Write 6,000 + 40 + 8 as a single whole number. (enter a number)", "6048", "6,049", false},
+		{"exp_kp1_list_ok", "arith.place.expanded", "Write the nonzero place values of 4,305.", "4000,300,5", "4,000 + 300 + 5", true},
 	}
 	for _, tc := range cases {
 		res := engG4.GradeAnswerForQuestion(tc.cid, tc.question, tc.expected, tc.submitted)
@@ -6307,5 +6313,76 @@ func TestGrade4AnswerIntegrityFormatAndGradingSentinel(t *testing.T) {
 			t.Fatalf("EU-01 Sentinel [%s]: GradeAnswerForQuestion(%s, %q, %q) = %+v, want correct=%v",
 				tc.label, tc.cid, tc.expected, tc.submitted, res, tc.wantCorrect)
 		}
+	}
+
+	// 3. Mixed-format topic prompt-level alignment (R1):
+	//    arith.place.expanded KP 2/3 and stat.data.line_plot scaled bar graphs must
+	//    advertise whole-number form and classify as whole-number prompts, while
+	//    KP 1 comma lists and fractional line plots keep their list/fraction forms.
+	qExpKP2 := "Write 6,000 + 40 + 8 as a single whole number. (enter a number)"
+	if !engine.IsGrade4WholeNumberPrompt("arith.place.expanded", qExpKP2) {
+		t.Fatalf("EU-01 R1: expected arith.place.expanded KP2 to classify as whole-number prompt")
+	}
+	if af := engG4.AnswerFormatForQuestion("arith.place.expanded", qExpKP2); af.Hint != "Answer with a whole number." || af.InputMode != "numeric" {
+		t.Fatalf("EU-01 R1: arith.place.expanded KP2 AnswerFormatForQuestion = %+v, want whole-number numeric", af)
+	}
+	if afOff := engOff.AnswerFormatForQuestion("arith.place.expanded", qExpKP2); afOff.Hint == "Answer with a whole number." {
+		t.Fatalf("EU-01 R1: flag-off arith.place.expanded KP2 must stay unchanged, got %+v", afOff)
+	}
+	for _, kp := range []int{1, 2, 3} {
+		p, perr := reg.GenerateContext("arith.place.expanded", generator.GeneratorContext{
+			Difficulty: 0.5,
+			Seed:       int64(74100 + kp),
+			KPOrdinal:  kp,
+		})
+		if perr != nil {
+			t.Fatal(perr)
+		}
+		isWN := engine.IsGrade4WholeNumberPrompt("arith.place.expanded", p.Question)
+		af := engG4.AnswerFormatForQuestion("arith.place.expanded", p.Question)
+		if kp == 1 {
+			if isWN || strings.Contains(strings.ToLower(af.Hint), "whole number") {
+				t.Fatalf("EU-01 R1: arith.place.expanded KP1 must keep list format, got isWN=%v af=%+v q=%q", isWN, af, p.Question)
+			}
+		} else {
+			if !isWN || af.Hint != "Answer with a whole number." {
+				t.Fatalf("EU-01 R1: arith.place.expanded KP%d sibling must require whole number, got isWN=%v af=%+v q=%q", kp, isWN, af, p.Question)
+			}
+			if res := engG4.GradeAnswerForQuestion("arith.place.expanded", p.Question, p.Answer, p.Answer+"/1"); res.Correct {
+				t.Fatalf("EU-01 R1: arith.place.expanded KP%d sibling must reject fraction %s/1", kp, p.Answer)
+			}
+		}
+	}
+	qScaledBar := "Scaled bar graph (each bar = 5 books): Room A has 3 bars. How many books?"
+	if !engine.IsGrade4WholeNumberPrompt("stat.data.line_plot", qScaledBar) || engG4.AnswerFormatForQuestion("stat.data.line_plot", qScaledBar).Hint != "Answer with a whole number." {
+		t.Fatalf("EU-01 R1: stat.data.line_plot scaled bar graph must advertise whole-number form")
+	}
+	qPlotCount := "Line plot (ribbon lengths in inches, scale 0 to 2 by 1/4): 1/4: XX | 1/2: X | 1: XXX | 1 3/4: XX. How many ribbons measure at least 1/2 inch? (enter a number)"
+	if !engine.IsGrade4WholeNumberPrompt("stat.data.line_plot", qPlotCount) || engG4.AnswerFormatForQuestion("stat.data.line_plot", qPlotCount).Hint != "Answer with a whole number." {
+		t.Fatalf("EU-01 R1: stat.data.line_plot KP1 count prompt must advertise whole-number form")
+	}
+	if res := engG4.GradeAnswerForQuestion("stat.data.line_plot", qPlotCount, "6", "6/1"); res.Correct {
+		t.Fatalf("EU-01 R1: stat.data.line_plot KP1 count prompt must reject fraction 6/1")
+	}
+	if res := engG4.GradeAnswerForQuestion("stat.data.line_plot", qPlotCount, "6", "6"); !res.Correct {
+		t.Fatalf("EU-01 R1: stat.data.line_plot KP1 count prompt must accept whole number 6")
+	}
+	qFracPlot := "What is the difference between the longest and shortest ribbon on the line plot?"
+	if engine.IsGrade4WholeNumberPrompt("stat.data.line_plot", qFracPlot) {
+		t.Fatalf("EU-01 R1: fractional line plot prompt must not be classified as whole-number-only")
+	}
+	qDecCount := "How many hundredths equal 0.4? (enter a number)"
+	if !engine.IsGrade4WholeNumberPrompt("arith.dec.intro", qDecCount) || engG4.AnswerFormatForQuestion("arith.dec.intro", qDecCount).Hint != "Answer with a whole number." {
+		t.Fatalf("EU-01 R1: arith.dec.intro KP2 how many hundredths must advertise whole-number form")
+	}
+	if res := engG4.GradeAnswerForQuestion("arith.dec.intro", qDecCount, "40", "40/1"); res.Correct {
+		t.Fatalf("EU-01 R1: arith.dec.intro KP2 how many hundredths must reject fraction 40/1")
+	}
+	if res := engG4.GradeAnswerForQuestion("arith.dec.intro", qDecCount, "40", "40"); !res.Correct {
+		t.Fatalf("EU-01 R1: arith.dec.intro KP2 how many hundredths must accept whole number 40")
+	}
+	qDecConvert := "Write 0.4 as a fraction."
+	if engine.IsGrade4WholeNumberPrompt("arith.dec.intro", qDecConvert) {
+		t.Fatalf("EU-01 R1: arith.dec.intro decimal-to-fraction conversion must not be whole-number-only")
 	}
 }

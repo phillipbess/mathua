@@ -1506,4 +1506,88 @@ describe('Nightfall LearnStepper resume and UX', () => {
     expect(await screen.findByTestId('sub-zeros-conservation')).toHaveTextContent('600 + 0 + 0 = 600')
     second.unmount()
   })
+
+  it('R1: arith.place.expanded KP2 guides 6048/1 and 6049/1 neutrally without submitting, accepts 6,048 once and scores sibling 8,206 as a miss', async () => {
+    const qKP2 = 'Write 6,000 + 40 + 8 as a single whole number. (enter a number)'
+    const qKP2Sib = 'Write 8,000 + 200 + 5 as a single whole number. (enter a number)'
+    vi.mocked(api.getLessonKPs).mockResolvedValue({
+      concept_id: 'arith.place.expanded',
+      kps: [
+        { label: 'Expanded form', section: 'Expanded form', subgoals: ['Split nonzero place values'], worked_example: '4,305 = 4,000 + 300 + 5', assets: [] },
+        { label: 'Single whole number', section: 'Single whole number', subgoals: ['Recombine place values'], worked_example: '5,000 + 20 + 3 = 5,023', assets: [] },
+      ],
+      diagram: null,
+    } as never)
+    vi.mocked(api.getLessonReadiness).mockResolvedValue({
+      concept_id: 'arith.place.expanded',
+      eligible: true,
+      state: 'available',
+      prerequisites: [],
+    } as never)
+    vi.mocked(api.getLessonState).mockResolvedValue({
+      authoritative: true,
+      state: {
+        concept_id: 'arith.place.expanded',
+        kp_index: 1,
+        consecutive: 0,
+        answered: 2,
+        correct: 2,
+        pending_question: {
+          question: qKP2,
+          answer_hint: 'Answer with a whole number.',
+          answer_input_mode: 'numeric',
+        },
+      },
+      clientSeq: 2,
+    })
+    vi.mocked(api.getLessonPractice).mockResolvedValue({
+      questions: [
+        { question: qKP2Sib, answer_hint: 'Answer with a whole number.', answer_input_mode: 'numeric' },
+      ],
+    } as never)
+    vi.mocked(api.submitStudyAnswer)
+      .mockResolvedValueOnce({ correct: true, explanation: '6,000 + 40 + 8 = 6,048.', expected_answer: '6048', xp: 1 } as never)
+      .mockResolvedValueOnce({ correct: false, explanation: 'Check the ones column.', expected_answer: '8205', xp: 0 } as never)
+
+    render(<LearnStepper conceptId="arith.place.expanded" />)
+    expect(await screen.findByText(/Write 6,000 \+ 40 \+ 8 as a single whole number/i)).toBeInTheDocument()
+    expect(screen.getByText(/2\/2 correct/)).toBeInTheDocument()
+
+    // 6048/1 and 6049/1 both get identical neutral guidance with zero submitStudyAnswer calls and unchanged 2/2 score.
+    const field = screen.getByLabelText('Your answer') as HTMLInputElement
+    fireEvent.change(field, { target: { value: '6048/1' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Check' }))
+    const msgEq = (await screen.findByRole('alert')).textContent
+    expect(msgEq).toBe('Write your answer as one whole number, not a fraction.')
+    expect(api.submitStudyAnswer).not.toHaveBeenCalled()
+    expect(screen.getByText(/2\/2 correct/)).toBeInTheDocument()
+
+    fireEvent.change(field, { target: { value: '6049/1' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Check' }))
+    expect((await screen.findByRole('alert')).textContent).toBe(msgEq)
+    expect(api.submitStudyAnswer).not.toHaveBeenCalled()
+    expect(screen.getByText(/2\/2 correct/)).toBeInTheDocument()
+
+    // Valid whole number 6,048 submits once and scores Correct (3/3).
+    fireEvent.change(field, { target: { value: '6,048' } })
+    expect(screen.queryByRole('alert')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Check' }))
+    await waitFor(() => expect(api.submitStudyAnswer).toHaveBeenCalledTimes(1))
+    expect(api.submitStudyAnswer).toHaveBeenCalledWith('arith.place.expanded', '6,048', expect.any(Number), qKP2)
+
+    // Generated KP2 sibling rejects fraction neutrally, then scores 8,206 as a genuine miss.
+    expect(await screen.findByText(/Write 8,000 \+ 200 \+ 5 as a single whole number/i)).toBeInTheDocument()
+    const inputs = screen.getAllByLabelText('Your answer')
+    const sibInput = inputs[inputs.length - 1] as HTMLInputElement
+    fireEvent.change(sibInput, { target: { value: '8205/1' } })
+    const checks = screen.getAllByRole('button', { name: 'Check' })
+    fireEvent.click(checks[checks.length - 1])
+    expect(await screen.findByRole('alert')).toHaveTextContent(msgEq!)
+    expect(api.submitStudyAnswer).toHaveBeenCalledTimes(1)
+
+    fireEvent.change(sibInput, { target: { value: '8,206' } })
+    fireEvent.click(checks[checks.length - 1])
+    await waitFor(() => expect(api.submitStudyAnswer).toHaveBeenCalledTimes(2))
+    expect(api.submitStudyAnswer).toHaveBeenLastCalledWith('arith.place.expanded', '8,206', expect.any(Number), qKP2Sib)
+  })
 })

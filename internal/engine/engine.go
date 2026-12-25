@@ -1153,7 +1153,7 @@ func (e *Engine) NextReviewQuestion(sessionID, studentID string) (*Question, err
 	}
 	diagram := diagramForConcept(next.Concept.ID)
 
-	fmtSpec := e.AnswerFormatFor(next.Concept.ID)
+	fmtSpec := e.AnswerFormatForQuestion(next.Concept.ID, prob.Question)
 	return &Question{
 		ConceptID:       next.Concept.ID,
 		ConceptName:     next.Concept.Label,
@@ -1205,6 +1205,20 @@ func (e *Engine) AnswerFormatFor(cid string) generator.AnswerFormat {
 					f.Hint = "Answer with a whole number or quotient R remainder."
 				}
 			}
+		}
+	}
+	return f
+}
+
+// AnswerFormatForQuestion refines AnswerFormatFor using the specific served
+// prompt so single-number sections of mixed-format Grade 4 topics advertise
+// the exact form required for that prompt.
+func (e *Engine) AnswerFormatForQuestion(cid, question string) generator.AnswerFormat {
+	f := e.AnswerFormatFor(cid)
+	if e.grade4 && question != "" && !IsGrade4WholeNumberConcept(cid) && IsGrade4WholeNumberPrompt(cid, question) {
+		return generator.AnswerFormat{
+			Hint:      "Answer with a whole number.",
+			InputMode: "numeric",
 		}
 	}
 	return f
@@ -4576,7 +4590,7 @@ func (e *Engine) GetCurrentQuestion(sessionID, studentID string) (*Question, err
 			activeKP = c.KnowledgePointByOrdinal(as.kpOrdinal)
 		}
 	}
-	fmtSpec := e.AnswerFormatFor(as.conceptID)
+	fmtSpec := e.AnswerFormatForQuestion(as.conceptID, as.questionText)
 	return &Question{
 		ConceptID:       as.conceptID,
 		ConceptName:     as.conceptName,
@@ -4595,7 +4609,7 @@ func (e *Engine) GetCurrentQuestion(sessionID, studentID string) (*Question, err
 
 // Serve only the problem and its input format on a closed-book review.
 func (e *Engine) familyReviewQuestion(as *activeSession) *Question {
-	fmtSpec := e.AnswerFormatFor(as.conceptID)
+	fmtSpec := e.AnswerFormatForQuestion(as.conceptID, as.questionText)
 	return &Question{
 		ConceptID:       as.conceptID,
 		ConceptName:     "Independent check",

@@ -1,10 +1,12 @@
 package server
 
 import (
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -292,4 +294,112 @@ func TestGrade4DiagnosticReplayIntegritySentinel(t *testing.T) {
 	if cTQ2Conflict != 409 {
 		t.Fatalf("timed quiz item 2 conflicting typed answer after dont_know got %d, want 409", cTQ2Conflict)
 	}
+
+	// R2 legacy/partial/malformed diagnostic verdict identity controls in an isolated
+	// disposable file-backed restartHost (avoids writeLimiter overlap with main run).
+	t.Run("LegacyAndMalformedIdentity", func(t *testing.T) {
+		r2DB := filepath.Join(t.TempDir(), "r2_legacy.db")
+		r2Host := openRestartHost(t, r2DB, true)
+		defer r2Host.db.Close()
+		r2Tok, r2ID := quizGuest(t, r2Host.mux)
+		r2Post := func(path, body string) (int, map[string]any) {
+			t.Helper()
+			req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(body))
+			req.Header.Set("Content-Type", "application/json")
+			req.Header.Set("Authorization", "Bearer "+r2Tok)
+			rec := httptest.NewRecorder()
+			r2Host.mux.ServeHTTP(rec, req)
+			var out map[string]any
+			_ = json.Unmarshal(rec.Body.Bytes(), &out)
+			return rec.Code, out
+		}
+		sc, st := r2Post("/api/goal/diagnostic", `{"concept_ids":["arith.mult.double","arith.sub.zeros"]}`)
+		if sc != 200 {
+			t.Fatalf("r2 start: %d %v", sc, st)
+		}
+		r2SID, _ := st["session_id"].(string)
+		r2CID, _ := st["concept_id"].(string)
+		r2Work, _ := st["work_id"].(string)
+		sess := r2Host.app.loadDiagnosticSession(r2SID)
+		if sess == nil || sess.LastProblem == nil {
+			t.Fatalf("expected active r2 session")
+		}
+		r2Exp := sess.LastProblem.Answer
+		r2Wrong := wrongFor(r2Exp)
+		r2Body := func(ans string) string {
+			b, _ := json.Marshal(map[string]any{
+				"session_id": r2SID, "concept_id": r2CID, "work_id": r2Work,
+				"answer": ans, "dont_know": false, "elapsed": 5.0,
+			})
+			return string(b)
+		}
+		if c, r := r2Post("/api/goal/diagnostic/answer", r2Body(r2Exp)); c != 200 || r["correct"] != true {
+			t.Fatalf("r2 initial answer: %d %v", c, r)
+		}
+		if c, r := r2Post("/api/goal/diagnostic/answer", r2Body(r2Exp)); c != 200 || r["correct"] != true {
+			t.Fatalf("r2 current-format identical retry: %d %v", c, r)
+		}
+
+		pKey := r2SID + ":probe:" + r2Work
+		origRaw, found, err := r2Host.db.DiagnosticAttemptResponse(pKey)
+		if err != nil || !found {
+			t.Fatalf("expected stored verdict for %s: found=%v err=%v", pKey, found, err)
+		}
+		rawSQL, err := sql.Open("sqlite3", r2DB)
+		if err != nil {
+			t.Fatalf("open r2 sqlite: %v", err)
+		}
+		defer rawSQL.Close()
+		var baseVerdict map[string]any
+		if err := json.Unmarshal([]byte(origRaw), &baseVerdict); err != nil {
+			t.Fatalf("unmarshal r2 verdict: %v", err)
+		}
+		updateRow := func(mutated map[string]any) {
+			t.Helper()
+			b, _ := json.Marshal(mutated)
+			res, uerr := rawSQL.Exec(`UPDATE diagnostic_answers SET response = ? WHERE attempt_id = ?`, string(b), pKey)
+			if uerr != nil {
+				t.Fatalf("update diagnostic_answers: %v", uerr)
+			}
+			if n, _ := res.RowsAffected(); n != 1 {
+				t.Fatalf("expected 1 updated row, got %d", n)
+			}
+		}
+		clone := func() map[string]any {
+			cp := make(map[string]any, len(baseVerdict))
+			for k, v := range baseVerdict {
+				cp[k] = v
+			}
+			return cp
+		}
+		for _, tc := range []struct {
+			name   string
+			mutate func(map[string]any)
+		}{
+			{"legacy_missing_both", func(m map[string]any) { delete(m, "_submitted_answer"); delete(m, "_submitted_dont_know") }},
+			{"partial_missing_dont_know", func(m map[string]any) { delete(m, "_submitted_dont_know") }},
+			{"partial_missing_answer", func(m map[string]any) { delete(m, "_submitted_answer") }},
+			{"malformed_answer_type", func(m map[string]any) { m["_submitted_answer"] = 12345 }},
+			{"malformed_dont_know_type", func(m map[string]any) { m["_submitted_dont_know"] = "false" }},
+			{"malformed_answer_null", func(m map[string]any) { m["_submitted_answer"] = nil }},
+			{"malformed_dont_know_null", func(m map[string]any) { m["_submitted_dont_know"] = nil }},
+		} {
+			m := clone()
+			tc.mutate(m)
+			updateRow(m)
+			if c, r := r2Post("/api/goal/diagnostic/answer", r2Body(r2Wrong)); c != 409 {
+				t.Fatalf("EU-02 R2 [%s] conflicting wrong answer must return 409, got %d %v", tc.name, c, r)
+			}
+			if c, r := r2Post("/api/goal/diagnostic/answer", r2Body(r2Exp)); c != 409 {
+				t.Fatalf("EU-02 R2 [%s] unverifiable replay must return 409 neutral recovery, got %d %v", tc.name, c, r)
+			}
+		}
+		updateRow(clone())
+		if c, r := r2Post("/api/goal/diagnostic/answer", r2Body(r2Exp)); c != 200 || r["correct"] != true {
+			t.Fatalf("EU-02 R2 restored current-format identical retry must replay 200 true, got %d %v", c, r)
+		}
+		if attsR2, aerr := r2Host.db.GetAttemptsForStudent(r2ID); aerr != nil || len(attsR2) != 1 {
+			t.Fatalf("EU-02 R2 must preserve exactly 1 attempt row, got %d (err=%v)", len(attsR2), aerr)
+		}
+	})
 }

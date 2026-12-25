@@ -146,6 +146,21 @@ function isPureFractionOrMixedEntry(cleaned: string): boolean {
   return false
 }
 
+function isWholeNumberPrompt(conceptId: string, question: string): boolean {
+  if (GRADE4_WHOLE_NUMBER_CONCEPTS.has(conceptId)) return true
+  const trimmed = question.trim()
+  if (conceptId === 'arith.place.expanded' && /single whole number|standard form using digits/i.test(trimmed)) {
+    return true
+  }
+  if (conceptId === 'stat.data.line_plot' && (/^Scaled bar graph \(/i.test(trimmed) || /how many /i.test(trimmed))) {
+    return true
+  }
+  if (conceptId === 'arith.dec.intro' && /how many (?:hundredths|tenths)/i.test(trimmed)) {
+    return true
+  }
+  return false
+}
+
 // Neutral pre-grade format guidance for Grade 4 inputs:
 // 1. On equivalent fractions, prompts a child who typed only one number or left
 //    a MathLive fraction placeholder empty to finish the full fraction.
@@ -194,7 +209,7 @@ export function incompleteAnswerGuidance(
   if (/\nA\)\s/.test(question)) return null
   if (!isPureFractionOrMixedEntry(cleaned)) return null
 
-  if (GRADE4_WHOLE_NUMBER_CONCEPTS.has(conceptId)) {
+  if (isWholeNumberPrompt(conceptId, question)) {
     return 'Write your answer as one whole number, not a fraction.'
   }
   if (conceptId === 'arith.money.change') {
