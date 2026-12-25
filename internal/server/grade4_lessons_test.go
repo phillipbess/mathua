@@ -2953,11 +2953,26 @@ var (
 	g4LeakFracRe      = regexp.MustCompile(`\b\d+/\d+\b`)
 	g4LeakMixedRe     = regexp.MustCompile(`\b\d+\s+\d+/\d+\b`)
 	g4LeakDecRe       = regexp.MustCompile(`\b\d+\.\d+\b`)
+	g4LeakProtractRe  = regexp.MustCompile(`\[protractor:(\d+),(\d+)\]`)
 )
+
+type g4TopicLeakRuleSet struct {
+	arithFacts    []g4LeakArithFact
+	fracTriples   []g4LeakFracTriple
+	equivPairs    []g4LeakEquivPair
+	protractorBan [][2]int
+	roundBan      []string
+}
+
+func (r g4TopicLeakRuleSet) hasActiveGuard() bool {
+	return len(r.arithFacts) > 0 || len(r.fracTriples) > 0 || len(r.equivPairs) > 0 || len(r.protractorBan) > 0 || len(r.roundBan) > 0
+}
 
 func g4NormalizeLeakText(s string) string {
 	r := strings.NewReplacer(
 		"{,}", "",
+		"^\\circ", "",
+		"°", "",
 		"\\times", "*",
 		"×", "*",
 		"\\div", "/",
@@ -2965,6 +2980,11 @@ func g4NormalizeLeakText(s string) string {
 		"−", "-",
 		"–", "-",
 		"\\cdot", "*",
+		" plus ", " + ",
+		" minus ", " - ",
+		" times ", " * ",
+		" divided by ", " / ",
+		" equals ", " = ",
 		"**", "",
 		"$", "",
 		"\\(", " ",
@@ -2989,10 +3009,10 @@ func g4OrderPair(a, b int) (int, int) {
 	return a, b
 }
 
-func g4ExtractSVGLeakText(svgPath string) string {
+func g4ExtractSVGLeakText(svgPath string) (string, error) {
 	b, err := os.ReadFile(svgPath)
 	if err != nil {
-		return ""
+		return "", err
 	}
 	var parts []string
 	for _, m := range g4LeakSVGTextRe.FindAllStringSubmatch(string(b), -1) {
@@ -3001,7 +3021,7 @@ func g4ExtractSVGLeakText(svgPath string) string {
 			parts = append(parts, clean)
 		}
 	}
-	return strings.Join(parts, "\n")
+	return strings.Join(parts, "\n"), nil
 }
 
 func g4ExtractLessonArithFacts(norm string) []g4LeakArithFact {
@@ -3069,21 +3089,56 @@ func g4ExtractLessonEquivPairs(norm string) []g4LeakEquivPair {
 	return out
 }
 
-func g4MatchArithLeak(normQ, normA string, arithFacts []g4LeakArithFact) (string, bool) {
-	lowQ := strings.ToLower(normQ)
-	if strings.Contains(lowQ, "ones digit") || strings.Contains(lowQ, "pattern") {
-		return "", false
+func g4BuildTopicLeakRules(cid string, spec grade4LessonSpec) (g4TopicLeakRuleSet, error) {
+	var lessonBuf strings.Builder
+	if spec.Diagram != "" {
+		svgPath := filepath.Join("..", "..", "web", "next-app", "public", filepath.FromSlash(strings.TrimPrefix(spec.Diagram, "/")))
+		svgText, err := g4ExtractSVGLeakText(svgPath)
+		if err != nil {
+			return g4TopicLeakRuleSet{}, fmt.Errorf("%s required SVG %s: %w", cid, svgPath, err)
+		}
+		lessonBuf.WriteString(g4NormalizeLeakText(svgText))
+		lessonBuf.WriteByte('\n')
 	}
-	ansInt, err := strconv.Atoi(normA)
-	if err != nil {
-		return "", false
+	lessonBuf.WriteString(g4NormalizeLeakText(spec.DiagramAlt))
+	for _, kp := range spec.KPs {
+		lessonBuf.WriteByte('\n')
+		lessonBuf.WriteString(g4NormalizeLeakText(kp.ThinkPrompt))
+		lessonBuf.WriteByte('\n')
+		lessonBuf.WriteString(g4NormalizeLeakText(kp.WorkedExample))
+		lessonBuf.WriteByte('\n')
+		lessonBuf.WriteString(g4NormalizeLeakText(strings.Join(kp.Subgoals, "\n")))
 	}
-	qInts := g4LeakIntRe.FindAllString(normQ, -1)
-	if len(qInts) != 2 {
-		return "", false
+	normAll := lessonBuf.String()
+	rules := g4TopicLeakRuleSet{
+		arithFacts:  g4ExtractLessonArithFacts(normAll),
+		fracTriples: g4ExtractLessonFracTriples(normAll),
+		equivPairs:  g4ExtractLessonEquivPairs(normAll),
 	}
-	n1, _ := strconv.Atoi(qInts[0])
-	n2, _ := strconv.Atoi(qInts[1])
+	// Supplement prose/structured worked facts not written as a single A op B = C equation.
+	switch cid {
+	case "arith.mult.double":
+		rules.arithFacts = append(rules.arithFacts,
+			g4LeakArithFact{"muldiv", 138, 6, 23, "6 * 23 = 138 (Lantern worked)"},
+			g4LeakArithFact{"muldiv", 300, 6, 50, "50 * 6 = 300 (Lantern zero-ones worked)"},
+		)
+	case "arith.sub.borrow":
+		rules.arithFacts = append(rules.arithFacts, g4LeakArithFact{"addsub", 61, 28, 33, "61 - 28 = 33 (ThinkPrompt)"})
+	case "arith.div.partial_quotients":
+		// KP 2 teaches 75 / 4 = 18 R 3 via 40 + 32 = 72; Diagram checks 6 * 16 = 96.
+		rules.arithFacts = append(rules.arithFacts,
+			g4LeakArithFact{"muldiv", 96, 6, 16, "6 * 16 = 96 (98 / 6 check)"},
+			g4LeakArithFact{"muldiv", 72, 4, 18, "4 * 18 = 72 (75 / 4 check)"},
+		)
+	case "geo.basic.angle_measure":
+		rules.protractorBan = [][2]int{{20, 75}, {35, 90}, {20, 55}, {30, 110}}
+	case "arith.round.thousands":
+		rules.roundBan = []string{"4,320", "4,680", "4,500", "24,680", "548,260", "545,000", "49,962", "49,950"}
+	}
+	return rules, nil
+}
+
+func g4MatchPairArithFacts(n1, n2, ansInt int, arithFacts []g4LeakArithFact) (string, bool) {
 	var pFacts []g4LeakArithFact
 	if n1+n2 == ansInt && n1 > 0 && n2 > 0 && ansInt >= 10 {
 		x, y := g4OrderPair(n1, n2)
@@ -3109,6 +3164,70 @@ func g4MatchArithLeak(normQ, normA string, arithFacts []g4LeakArithFact) (string
 		for _, lf := range arithFacts {
 			if lf.kind == pf.kind && lf.big == pf.big && lf.p1 == pf.p1 && lf.p2 == pf.p2 {
 				return fmt.Sprintf("arith fact %s (%s)", lf.raw, lf.kind), true
+			}
+		}
+	}
+	return "", false
+}
+
+func g4MatchArithLeak(normQ, normA string, arithFacts []g4LeakArithFact) (string, bool) {
+	lowQ := strings.ToLower(normQ)
+	if strings.Contains(lowQ, "ones digit") || strings.Contains(lowQ, "pattern") {
+		return "", false
+	}
+	ansInt, err := strconv.Atoi(normA)
+	if err != nil {
+		return "", false
+	}
+	qInts := g4LeakIntRe.FindAllString(normQ, -1)
+	if len(qInts) != 2 {
+		return "", false
+	}
+	n1, _ := strconv.Atoi(qInts[0])
+	n2, _ := strconv.Atoi(qInts[1])
+	return g4MatchPairArithFacts(n1, n2, ansInt, arithFacts)
+}
+
+func g4MatchStructuredLeak(cid string, p generator.Problem, rules g4TopicLeakRuleSet) (string, bool) {
+	// Protractor prompts carry [protractor:start,end] in raw Question and start/end in Facts.
+	if len(rules.protractorBan) > 0 || cid == "geo.basic.angle_measure" {
+		var a, b int
+		hasRays := false
+		if m := g4LeakProtractRe.FindStringSubmatch(p.Question); len(m) == 3 {
+			a, _ = strconv.Atoi(m[1])
+			b, _ = strconv.Atoi(m[2])
+			hasRays = true
+		} else if p.Facts["start"] != "" && p.Facts["end"] != "" {
+			v1, err1 := strconv.Atoi(p.Facts["start"])
+			v2, err2 := strconv.Atoi(p.Facts["end"])
+			if err1 == nil && err2 == nil {
+				a, b = v1, v2
+				hasRays = true
+			}
+		}
+		if hasRays {
+			lo, hi := g4OrderPair(a, b)
+			for _, bp := range rules.protractorBan {
+				if lo == bp[0] && hi == bp[1] {
+					return fmt.Sprintf("worked protractor [%d,%d]", bp[0], bp[1]), true
+				}
+			}
+			if ansInt, err := strconv.Atoi(strings.TrimSpace(p.Answer)); err == nil {
+				if reason, hit := g4MatchPairArithFacts(lo, hi, ansInt, rules.arithFacts); hit {
+					return "protractor " + reason, true
+				}
+			}
+		}
+	}
+	// Partial-quotients scaffolded prompts contain >2 numbers in prose, so also check
+	// structured dividend/divisor/quotient facts on exact-multiple worked checks.
+	if cid == "arith.div.partial_quotients" && p.Facts["dividend"] != "" && p.Facts["divisor"] != "" && p.Facts["quotient"] != "" {
+		divd, err1 := strconv.Atoi(p.Facts["dividend"])
+		divr, err2 := strconv.Atoi(p.Facts["divisor"])
+		quot, err3 := strconv.Atoi(p.Facts["quotient"])
+		if err1 == nil && err2 == nil && err3 == nil {
+			if reason, hit := g4MatchPairArithFacts(divd, divr, quot, rules.arithFacts); hit {
+				return "structured " + reason, true
 			}
 		}
 	}
@@ -3174,20 +3293,101 @@ func g4MatchEquivLeak(normQ, normA string, equivPairs []g4LeakEquivPair) (string
 	return "", false
 }
 
-func g4ProblemMatchesLeakFact(stem, answer string, arithFacts []g4LeakArithFact, fracTriples []g4LeakFracTriple, equivPairs []g4LeakEquivPair) (string, bool) {
+func g4CheckGeneratedProblemLeak(cid string, p generator.Problem, rules g4TopicLeakRuleSet) (string, bool) {
+	if reason, hit := g4MatchStructuredLeak(cid, p, rules); hit {
+		return reason, true
+	}
+	stem := generator.QuestionStem(p.Question)
+	for _, bad := range rules.roundBan {
+		if strings.Contains(stem, "Round "+bad+" ") {
+			return fmt.Sprintf("worked rounding target %s", bad), true
+		}
+	}
 	normQ := g4NormalizeLeakText(stem)
-	normA := strings.TrimSpace(g4NormalizeLeakText(answer))
-	if reason, hit := g4MatchArithLeak(normQ, normA, arithFacts); hit {
+	normA := strings.TrimSpace(g4NormalizeLeakText(p.Answer))
+	if reason, hit := g4MatchArithLeak(normQ, normA, rules.arithFacts); hit {
 		return reason, true
 	}
 	// Never strip whole parts off mixed numbers (e.g. 3 2/6 - 2 5/6 or 1 3/10).
 	if g4LeakMixedRe.MatchString(normQ) || g4LeakMixedRe.MatchString(normA) {
 		return "", false
 	}
-	if reason, hit := g4MatchFracLeak(normQ, normA, fracTriples); hit {
+	if reason, hit := g4MatchFracLeak(normQ, normA, rules.fracTriples); hit {
 		return reason, true
 	}
-	return g4MatchEquivLeak(normQ, normA, equivPairs)
+	return g4MatchEquivLeak(normQ, normA, rules.equivPairs)
+}
+
+func assertG4LeakControls(t *testing.T, rulesByTopic map[string]g4TopicLeakRuleSet) {
+	t.Helper()
+	// Missing required SVG must fail through g4BuildTopicLeakRules instead of returning empty text.
+	if _, err := g4BuildTopicLeakRules("test.missing.svg", grade4LessonSpec{Diagram: "/diagrams/arithmetic/does-not-exist-nightfall.svg"}); err == nil {
+		t.Fatal("missing required SVG file must return an error")
+	}
+
+	type ctrl struct {
+		cid        string
+		prob       generator.Problem
+		wantHit    bool
+		wantReason string
+		label      string
+	}
+	cases := []ctrl{
+		// Known-leak positive controls through real extracted topic rules (with intended reason).
+		{"arith.sub.zeros", generator.Problem{Question: "400 minus a number equals 158. What is the number?", Answer: "242"}, true, "400 - 158 = 242", "sub.zeros reverse 400-?=158"},
+		{"arith.sub.borrow", generator.Problem{Question: `\(58 - 35 = ?\)`, Answer: "23"}, true, "58 - 23 = 35", "sub.borrow prose reverse 58-35"},
+		{"arith.sub.borrow", generator.Problem{Question: `\(52 - 25 = ?\)`, Answer: "27"}, true, "52 - 27 = 25", "sub.borrow reverse 52-25"},
+		{"arith.sub.borrow", generator.Problem{Question: `\(61 - 33 = ?\)`, Answer: "28"}, true, "61 - 28 = 33", "sub.borrow ThinkPrompt reverse 61-33"},
+		{"arith.mult.double", generator.Problem{Question: `\(23 \times 6 = ?\)`, Answer: "138"}, true, "6 * 23 = 138", "mult.double worked 23x6"},
+		{"arith.mult.double", generator.Problem{Question: `\(50 \times 6 = ?\)`, Answer: "300"}, true, "50 * 6 = 300", "mult.double worked 50x6"},
+		{"arith.ops.fact_families", generator.Problem{Question: "6 times what number equals 48?", Answer: "8"}, true, "48", "fact_families reverse-order division"},
+		{"arith.div.partial_quotients", generator.Problem{Question: "Divide 96 by 6 using partial quotients. What is the whole-number quotient? (enter a number)", Answer: "16"}, true, "6 * 16 = 96", "partial_quotients 96/6"},
+		{"arith.div.partial_quotients", generator.Problem{
+			Question: "To divide 96 by 6 using partial quotients, first take away 10 groups of 6 (60), leaving 36. How many total groups of 6 fit in 96? (enter a number)",
+			Answer:   "16",
+			Facts:    map[string]string{"dividend": "96", "divisor": "6", "quotient": "16", "remainder": "0"},
+		}, true, "structured arith fact 6 * 16 = 96", "partial_quotients scaffolded 96/6"},
+		{"arith.div.partial_quotients", generator.Problem{Question: "Divide 72 by 4 using partial quotients. What is the whole-number quotient? (enter a number)", Answer: "18"}, true, "4 * 18 = 72", "partial_quotients 72/4"},
+		{"geo.basic.angle_measure", generator.Problem{Question: "Use the protractor to measure the angle shown, in degrees. [protractor:35,90]", Answer: "55"}, true, "worked protractor [35,90]", "angle_measure protractor [35,90]"},
+		{"geo.basic.angle_measure", generator.Problem{Question: "Use the protractor to measure the angle shown, in degrees. [protractor:20,55]", Answer: "35"}, true, "worked protractor [20,55]", "angle_measure protractor [20,55]"},
+		{"geo.basic.angle_measure", generator.Problem{Question: "Use the protractor to measure the angle shown, in degrees. [protractor:20,75]", Answer: "55"}, true, "worked protractor [20,75]", "angle_measure protractor [20,75]"},
+		{"geo.basic.angle_measure", generator.Problem{Question: "Two angles sit side by side without overlapping. One measures 20 degrees and the other measures 55 degrees. What is the measure of the combined angle, in degrees?", Answer: "75"}, true, "75 - 20 = 55", "angle_measure additive 20+55"},
+		{"frac.sub.same", generator.Problem{Question: `\(\frac{7}{8} - \frac{4}{8} =\) ?`, Answer: "3/8"}, true, "7/8 - 3/8 = 4/8", "frac.sub.same reverse 7/8-4/8"},
+		{"arith.dec.add", generator.Problem{Question: "Write 30/100 as an equivalent fraction with denominator 10.", Answer: "3/10"}, true, "3/10 = 30/100", "dec.add reverse 30/100->3/10"},
+		{"arith.dec.intro", generator.Problem{Question: "Write 0.1 as a fraction.", Answer: "1/10"}, true, "0.1 = 1/10", "dec.intro worked 0.1->1/10"},
+		{"arith.round.thousands", generator.Problem{Question: "Round 545,000 to the nearest 10,000. (enter a number)", Answer: "550000"}, true, "worked rounding target 545,000", "round.thousands worked 545,000"},
+		// Nearby clean negative controls (must NOT trigger false alarms).
+		{"arith.sub.zeros", generator.Problem{Question: "What is 400,766 minus 331,158? (enter a number)", Answer: "69608"}, false, "", "sub.zeros benign large 400,766-331,158"},
+		{"arith.sub.borrow", generator.Problem{Question: `\(58 - 24 = ?\)`, Answer: "34"}, false, "", "sub.borrow nearby clean 58-24"},
+		{"arith.sub.borrow", generator.Problem{Question: `\(52 - 26 = ?\)`, Answer: "26"}, false, "", "sub.borrow nearby clean 52-26"},
+		{"arith.mult.double", generator.Problem{Question: `\(24 \times 6 = ?\)`, Answer: "144"}, false, "", "mult.double nearby clean 24x6"},
+		{"arith.div.partial_quotients", generator.Problem{
+			Question: "Divide 90 by 6 using partial quotients. What is the whole-number quotient? (enter a number)",
+			Answer:   "15",
+			Facts:    map[string]string{"dividend": "90", "divisor": "6", "quotient": "15", "remainder": "0"},
+		}, false, "", "partial_quotients nearby clean 90/6"},
+		{"arith.div.partial_quotients", generator.Problem{Question: "Divide 76 by 4 using partial quotients. What is the whole-number quotient? (enter a number)", Answer: "19"}, false, "", "partial_quotients nearby clean 76/4"},
+		{"geo.basic.angle_measure", generator.Problem{Question: "Use the protractor to measure the angle shown, in degrees. [protractor:35,85]", Answer: "50"}, false, "", "angle_measure nearby clean [35,85]"},
+		{"geo.basic.angle_measure", generator.Problem{Question: "Use the protractor to measure the angle shown, in degrees. [protractor:20,65]", Answer: "45"}, false, "", "angle_measure nearby clean [20,65]"},
+		{"geo.basic.angle_measure", generator.Problem{Question: "Two angles sit side by side without overlapping. One measures 25 degrees and the other measures 55 degrees. What is the measure of the combined angle, in degrees?", Answer: "80"}, false, "", "angle_measure nearby clean 25+55"},
+		{"frac.mixed.sub", generator.Problem{Question: `Subtract the mixed numbers $3 \frac{2}{6} - 2 \frac{5}{6}$.`, Answer: "3/6"}, false, "", "mixed.sub benign spaced mixed"},
+		{"frac.mixed.sub", generator.Problem{Question: `Subtract the mixed numbers $3\frac{2}{6} - 2\frac{5}{6}$.`, Answer: "3/6"}, false, "", "mixed.sub benign adjacent mixed"},
+		{"arith.dec.add", generator.Problem{Question: `Write $1\frac{3}{10}$ as hundredths.`, Answer: "30/100"}, false, "", "dec.add benign mixed 1 3/10"},
+		{"arith.round.thousands", generator.Problem{Question: "Round 546,000 to the nearest 10,000. (enter a number)", Answer: "550000"}, false, "", "round.thousands nearby clean 546,000"},
+	}
+	for _, tc := range cases {
+		rules, ok := rulesByTopic[tc.cid]
+		if !ok {
+			t.Fatalf("missing extracted rules for control topic %s", tc.cid)
+		}
+		reason, hit := g4CheckGeneratedProblemLeak(tc.cid, tc.prob, rules)
+		if hit != tc.wantHit {
+			t.Fatalf("control %s (%s): got hit=%v reason=%q, want hit=%v", tc.label, tc.cid, hit, reason, tc.wantHit)
+		}
+		if tc.wantReason != "" && !strings.Contains(reason, tc.wantReason) {
+			t.Fatalf("control %s (%s): got reason=%q, want substring %q", tc.label, tc.cid, reason, tc.wantReason)
+		}
+	}
 }
 
 // TestGrade4CourseWide74LessonLeakSentinel scans all 74 Grade 4 topics
@@ -3196,44 +3396,6 @@ func g4ProblemMatchesLeakFact(stem, answer string, arithFacts []g4LeakArithFact,
 // Subgoals to ensure no lesson prints an exact practice problem or its reverse
 // fact above the active practice card.
 func TestGrade4CourseWide74LessonLeakSentinel(t *testing.T) {
-	// Deterministic detector positive and negative controls.
-	subFacts := g4ExtractLessonArithFacts(g4NormalizeLeakText("400 - 158 = 242 and 52 - 27 = 25 and 50 × 6 = 300 and 6 × 8 = 48"))
-	if _, hit := g4ProblemMatchesLeakFact("400 minus a number equals 158. What is the number?", "242", subFacts, nil, nil); !hit {
-		t.Fatal("Sentinel detector missed reverse subtraction {400,158,242}")
-	}
-	if _, hit := g4ProblemMatchesLeakFact(`\(52 - 25 = ?\)`, "27", subFacts, nil, nil); !hit {
-		t.Fatal("Sentinel detector missed reverse subtraction {52,25,27}")
-	}
-	if _, hit := g4ProblemMatchesLeakFact(`\(50 \times 6 = ?\)`, "300", subFacts, nil, nil); !hit {
-		t.Fatal("Sentinel detector missed worked multiplication {300,50,6}")
-	}
-	if _, hit := g4ProblemMatchesLeakFact("6 times what number equals 48?", "8", subFacts, nil, nil); !hit {
-		t.Fatal("Sentinel detector missed reverse-order division {48,6,8}")
-	}
-	if _, hit := g4ProblemMatchesLeakFact("What is 400,766 minus 331,158? (enter a number)", "69608", subFacts, nil, nil); hit {
-		t.Fatal("Sentinel detector false alarm on benign 400,766 - 331,158 = 69,608")
-	}
-	fracTrips := g4ExtractLessonFracTriples(g4NormalizeLeakText(`\frac{7}{8} - \frac{3}{8} = \frac{4}{8} and \frac{5}{6} - \frac{2}{6} = \frac{3}{6}`))
-	if _, hit := g4ProblemMatchesLeakFact(`\(\frac{7}{8} - \frac{4}{8} =\) ?`, "3/8", nil, fracTrips, nil); !hit {
-		t.Fatal("Sentinel detector missed reverse fraction subtraction 7/8 - 4/8 = 3/8")
-	}
-	if _, hit := g4ProblemMatchesLeakFact(`Subtract the mixed numbers $3 \frac{2}{6} - 2 \frac{5}{6}$.`, "3/6", nil, fracTrips, nil); hit {
-		t.Fatal("Sentinel detector false alarm stripping whole parts from mixed number 3 2/6 - 2 5/6 = 3/6")
-	}
-	if _, hit := g4ProblemMatchesLeakFact(`Subtract the mixed numbers $3\frac{2}{6} - 2\frac{5}{6}$.`, "3/6", nil, fracTrips, nil); hit {
-		t.Fatal("Sentinel detector false alarm on adjacent mixed-number LaTeX 3\\frac{2}{6}")
-	}
-	equivs := g4ExtractLessonEquivPairs(g4NormalizeLeakText(`3/10 = 30/100 and 0.1 = \frac{1}{10}`))
-	if _, hit := g4ProblemMatchesLeakFact("Write 30/100 as an equivalent fraction with denominator 10.", "3/10", nil, nil, equivs); !hit {
-		t.Fatal("Sentinel detector missed reverse tenths/hundredths 30/100 -> 3/10")
-	}
-	if _, hit := g4ProblemMatchesLeakFact("Write 0.1 as a fraction.", "1/10", nil, nil, equivs); !hit {
-		t.Fatal("Sentinel detector missed decimal/fraction 0.1 -> 1/10")
-	}
-	if _, hit := g4ProblemMatchesLeakFact(`Write $1\frac{3}{10}$ as hundredths.`, "30/100", nil, nil, equivs); hit {
-		t.Fatal("Sentinel detector false alarm stripping whole part from mixed number 1 3/10")
-	}
-
 	reg := generator.NewRegistry()
 	genall.Register(reg)
 	reg.SetGrade4(true)
@@ -3254,33 +3416,32 @@ func TestGrade4CourseWide74LessonLeakSentinel(t *testing.T) {
 		t.Fatalf("expected 74 Grade 4 topics in course-wide Sentinel scan, got %d", len(topicIDs))
 	}
 
-	totalDraws := 0
+	rulesByTopic := make(map[string]g4TopicLeakRuleSet, len(topicIDs))
+	activeGuardTopics := 0
+	var noRuleTopics []string
 	for _, cid := range topicIDs {
 		spec, ok := grade4LessonSpecFor(cid)
 		if !ok {
 			t.Fatalf("missing Grade 4 lesson spec for %s", cid)
 		}
-		var lessonBuf strings.Builder
-		if spec.Diagram != "" {
-			svgPath := filepath.Join("..", "..", "web", "next-app", "public", filepath.FromSlash(strings.TrimPrefix(spec.Diagram, "/")))
-			lessonBuf.WriteString(g4NormalizeLeakText(g4ExtractSVGLeakText(svgPath)))
-			lessonBuf.WriteByte('\n')
+		rules, err := g4BuildTopicLeakRules(cid, spec)
+		if err != nil {
+			t.Fatal(err)
 		}
-		lessonBuf.WriteString(g4NormalizeLeakText(spec.DiagramAlt))
-		for _, kp := range spec.KPs {
-			lessonBuf.WriteByte('\n')
-			lessonBuf.WriteString(g4NormalizeLeakText(kp.ThinkPrompt))
-			lessonBuf.WriteByte('\n')
-			lessonBuf.WriteString(g4NormalizeLeakText(kp.WorkedExample))
-			lessonBuf.WriteByte('\n')
-			lessonBuf.WriteString(g4NormalizeLeakText(strings.Join(kp.Subgoals, "\n")))
+		rulesByTopic[cid] = rules
+		if rules.hasActiveGuard() {
+			activeGuardTopics++
+		} else {
+			noRuleTopics = append(noRuleTopics, cid)
 		}
-		normAll := lessonBuf.String()
-		arithFacts := g4ExtractLessonArithFacts(normAll)
-		fracTriples := g4ExtractLessonFracTriples(normAll)
-		equivPairs := g4ExtractLessonEquivPairs(normAll)
+	}
 
-		// Include KP 0 (Review/Quiz) and every lesson section KP 1..N.
+	assertG4LeakControls(t, rulesByTopic)
+
+	totalDraws := 0
+	for _, cid := range topicIDs {
+		spec, _ := grade4LessonSpecFor(cid)
+		rules := rulesByTopic[cid]
 		kps := make([]int, 0, len(spec.KPs)+1)
 		kps = append(kps, 0)
 		for k := 1; k <= len(spec.KPs); k++ {
@@ -3298,22 +3459,13 @@ func TestGrade4CourseWide74LessonLeakSentinel(t *testing.T) {
 					t.Fatalf("%s KP %d generate failed: %v", cid, kpOrd, err)
 				}
 				totalDraws++
-				stem := generator.QuestionStem(p.Question)
-				if reason, hit := g4ProblemMatchesLeakFact(stem, p.Answer, arithFacts, fracTriples, equivPairs); hit {
-					t.Errorf("Course-wide Sentinel leak on %s KP %d (%s): Q=%q A=%q", cid, kpOrd, reason, stem, p.Answer)
+				if reason, hit := g4CheckGeneratedProblemLeak(cid, p, rules); hit {
+					t.Errorf("Course-wide Sentinel leak on %s KP %d (%s): Q=%q A=%q", cid, kpOrd, reason, p.Question, p.Answer)
 					break
-				}
-				// Rounding worked/midpoint target guard on arith.round.thousands.
-				if cid == "arith.round.thousands" {
-					for _, bad := range []string{"4,320", "4,680", "4,500", "24,680", "548,260", "545,000", "49,962", "49,950"} {
-						if strings.Contains(stem, "Round "+bad+" ") {
-							t.Errorf("Course-wide Sentinel rounding leak on %s KP %d: Q=%q A=%q", cid, kpOrd, stem, p.Answer)
-							break
-						}
-					}
 				}
 			}
 		}
 	}
-	t.Logf("Course-wide 74-topic Sentinel scanned %d generated Grade 4 items across 74 topics", totalDraws)
+	t.Logf("Course-wide Sentinel visited %d topics (%d with active numeric/fraction/equiv/rounding/protractor guards, %d without numeric facts: %v), scanned %d generated Grade 4 items",
+		len(topicIDs), activeGuardTopics, len(noRuleTopics), noRuleTopics, totalDraws)
 }
