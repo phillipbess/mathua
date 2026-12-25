@@ -1268,8 +1268,7 @@ describe('Nightfall LearnStepper resume and UX', () => {
 
     // Full wrong fraction (3/9) on the next item IS graded normally.
     expect(await screen.findByText(/with denominator 9/i)).toBeInTheDocument()
-    const fields = document.querySelectorAll('math-field, input[placeholder="Your answer"]')
-    const nextField = fields[fields.length - 1] as HTMLElement
+    const nextField = await findMathField()
     typeAnswer(nextField, '3/9')
     const checks = screen.getAllByRole('button', { name: 'Check' })
     fireEvent.click(checks[checks.length - 1])

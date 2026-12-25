@@ -2847,37 +2847,50 @@ func TestGrade4BlindReviewLessonBatchAndMetadataGuards(t *testing.T) {
 	g := h.profile(t, true)
 	tok := g.Token
 
-	reqTens := httptest.NewRequest(http.MethodGet, "/api/lessons/arith.place.tens/practice?count=4&kp_ordinal=1&seed=101", nil)
-	reqTens.Header.Set("Authorization", "Bearer "+tok)
-	recTens := httptest.NewRecorder()
-	h.mux.ServeHTTP(recTens, reqTens)
-	if recTens.Code != http.StatusOK {
-		t.Fatalf("arith.place.tens practice status=%d body=%s", recTens.Code, recTens.Body.String())
-	}
-	var tensResp struct {
-		Questions []struct {
-			Question string `json:"question"`
-		} `json:"questions"`
-	}
-	if err := json.Unmarshal(recTens.Body.Bytes(), &tensResp); err != nil {
-		t.Fatal(err)
-	}
-	if len(tensResp.Questions) < 4 {
-		t.Fatalf("expected 4 place.tens KP 1 prompts, got %d", len(tensResp.Questions))
-	}
-	tensCount, onesCount := 0, 0
-	for _, q := range tensResp.Questions {
-		var num, dig int
-		if _, err := fmt.Sscanf(q.Question, "In the number %d, what is the value of the digit %d?", &num, &dig); err == nil {
-			if num/10 == dig {
-				tensCount++
-			} else if num%10 == dig {
-				onesCount++
+	sawNonAlternating := false
+	for _, s := range []int{101, 102, 103, 104, 105, 106, 107, 108} {
+		reqTens := httptest.NewRequest(http.MethodGet, fmt.Sprintf("/api/lessons/arith.place.tens/practice?count=4&kp_ordinal=1&seed=%d", s), nil)
+		reqTens.Header.Set("Authorization", "Bearer "+tok)
+		recTens := httptest.NewRecorder()
+		h.mux.ServeHTTP(recTens, reqTens)
+		if recTens.Code != http.StatusOK {
+			t.Fatalf("arith.place.tens practice seed=%d status=%d body=%s", s, recTens.Code, recTens.Body.String())
+		}
+		var tensResp struct {
+			Questions []struct {
+				Question string `json:"question"`
+			} `json:"questions"`
+		}
+		if err := json.Unmarshal(recTens.Body.Bytes(), &tensResp); err != nil {
+			t.Fatal(err)
+		}
+		if len(tensResp.Questions) < 4 {
+			t.Fatalf("expected 4 place.tens KP 1 prompts, got %d", len(tensResp.Questions))
+		}
+		tensCount, onesCount := 0, 0
+		var seq []string
+		for _, q := range tensResp.Questions {
+			var num, dig int
+			if _, err := fmt.Sscanf(q.Question, "In the number %d, what is the value of the digit %d?", &num, &dig); err == nil {
+				if num/10 == dig {
+					tensCount++
+					seq = append(seq, "T")
+				} else if num%10 == dig {
+					onesCount++
+					seq = append(seq, "O")
+				}
 			}
 		}
+		if tensCount == 0 || onesCount == 0 {
+			t.Fatalf("m5: arith.place.tens KP 1 batch seed=%d failed to mix tens and ones: tens=%d ones=%d (%+v)", s, tensCount, onesCount, tensResp.Questions)
+		}
+		pattern := strings.Join(seq, "")
+		if pattern != "TOTO" && pattern != "OTOT" {
+			sawNonAlternating = true
+		}
 	}
-	if tensCount == 0 || onesCount == 0 {
-		t.Fatalf("m5: arith.place.tens KP 1 batch failed to mix tens and ones: tens=%d ones=%d (%+v)", tensCount, onesCount, tensResp.Questions)
+	if !sawNonAlternating {
+		t.Fatalf("m5: arith.place.tens KP 1 batches were strictly alternating across all seeds")
 	}
 
 	// Unlock frac.basics.equivalent prerequisites and verify a 6-item batch uses distinct base fractions.

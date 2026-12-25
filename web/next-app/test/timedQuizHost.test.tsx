@@ -1,7 +1,7 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import TimedQuizHost from '../app/timed-quiz/TimedQuizHost'
-import { getTimedQuiz, startTimedQuizSession, submitTimedQuizAnswer } from '../lib/api'
+import { getTimedQuiz, skipTimedQuizItem, startTimedQuizSession, submitTimedQuizAnswer, type TimedQuizSessionRes } from '../lib/api'
 import { findAnswerField, typeAnswer } from './helpers/answerInput'
 
 vi.mock('../lib/api', async (importOriginal) => {
@@ -91,8 +91,14 @@ const result = {
 }
 
 describe('TimedQuizHost', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs()
+  })
+
   beforeEach(() => {
     window.localStorage.removeItem('mathua_timed_quiz_phone_keypad')
+    vi.mocked(submitTimedQuizAnswer).mockClear()
+    vi.mocked(skipTimedQuizItem).mockReset()
     vi.mocked(getTimedQuiz).mockResolvedValue(summary)
     vi.mocked(startTimedQuizSession).mockResolvedValue(session)
     vi.mocked(submitTimedQuizAnswer).mockResolvedValue({
@@ -167,5 +173,181 @@ describe('TimedQuizHost', () => {
     render(<TimedQuizHost />)
     await screen.findByText(/Earn 130 more eligible XP/)
     expect(screen.queryByRole('button', { name: 'Start timed quiz' })).toBeNull()
+  })
+
+  it('guards incomplete equivalent-fraction answers in Grade 4 across math and phone inputs without submitting', async () => {
+    vi.stubEnv('MATHUA_GRADE4', '1')
+    vi.stubEnv('NEXT_PUBLIC_GRADE4', '1')
+    const eqPrompt = 'Write a fraction equal to \\(\\frac{1}{2}\\) with denominator 8.'
+    const baseSession = session as TimedQuizSessionRes
+    const eqSession: TimedQuizSessionRes = {
+      ...baseSession,
+      questions_total: 2,
+      items: [
+        {
+          ...baseSession.items[0]!,
+          id: 'run-eq:0',
+          item_id: 'run-eq:0',
+          concept_id: 'frac.basics.equivalent',
+          concept_name: 'Equivalent fractions',
+          question: eqPrompt,
+        },
+        {
+          ...baseSession.items[0]!,
+          id: 'run-eq:1',
+          item_id: 'run-eq:1',
+          position: 1,
+          concept_id: 'arith.add.single',
+          concept_name: 'Addition',
+          question: '5 + 3',
+        },
+      ],
+    }
+    vi.mocked(startTimedQuizSession).mockResolvedValue(eqSession)
+    vi.mocked(skipTimedQuizItem).mockResolvedValue({
+      run_id: 'run-1',
+      item_id: 'run-eq:0',
+      completed: false,
+    } as Awaited<ReturnType<typeof skipTimedQuizItem>>)
+
+    render(<TimedQuizHost />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Start timed quiz' }))
+
+    // MathLive field: 4, 3 and placeholder fractions all get identical neutral guidance and zero submits.
+    const mathField = await findAnswerField('math')
+    const expectedGuidance = 'Write the full fraction with denominator 8 using a slash (/), not just one number.'
+    for (const draft of ['4', '3', '\\frac{4}{\\placeholder{}}', '\\frac{\\placeholder{}}{8}', '\\frac{\\placeholder{}}{\\placeholder{}}']) {
+      typeAnswer(mathField, draft)
+      fireEvent.click(screen.getByRole('button', { name: 'Check answer' }))
+      expect(await screen.findByRole('alert')).toHaveTextContent(expectedGuidance)
+      expect(submitTimedQuizAnswer).not.toHaveBeenCalled()
+    }
+
+    // Phone keypad: 4 and 3 also stay local with zero submits.
+    fireEvent.click(screen.getByRole('button', { name: 'Use phone keypad' }))
+    const phoneInput = await screen.findByLabelText('Your answer')
+    fireEvent.change(phoneInput, { target: { value: '4' } })
+    expect(screen.queryByRole('alert')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Check answer' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent(expectedGuidance)
+    fireEvent.change(phoneInput, { target: { value: '3' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Check answer' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent(expectedGuidance)
+    expect(submitTimedQuizAnswer).not.toHaveBeenCalled()
+
+    // Skipping clears guidance on the next item.
+    fireEvent.click(screen.getByRole('button', { name: 'Skip' }))
+    await waitFor(() => expect(screen.getByText('5 + 3')).toBeDefined())
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('submits completed 4/8 once after neutral guidance on Grade 4 timed equivalent fractions', async () => {
+    vi.stubEnv('MATHUA_GRADE4', '1')
+    vi.stubEnv('NEXT_PUBLIC_GRADE4', '1')
+    const eqPrompt = 'Write a fraction equal to \\(\\frac{1}{2}\\) with denominator 8.'
+    const baseSession = session as TimedQuizSessionRes
+    const eqSession: TimedQuizSessionRes = {
+      ...baseSession,
+      items: [
+        {
+          ...baseSession.items[0]!,
+          id: 'run-eq:0',
+          item_id: 'run-eq:0',
+          concept_id: 'frac.basics.equivalent',
+          concept_name: 'Equivalent fractions',
+          question: eqPrompt,
+        },
+      ],
+    }
+    vi.mocked(startTimedQuizSession).mockResolvedValue(eqSession)
+
+    render(<TimedQuizHost />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Start timed quiz' }))
+    const field = await findAnswerField('math')
+    typeAnswer(field, '4')
+    fireEvent.click(screen.getByRole('button', { name: 'Check answer' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Write the full fraction with denominator 8')
+    expect(submitTimedQuizAnswer).not.toHaveBeenCalled()
+
+    typeAnswer(field, '4/8')
+    expect(screen.queryByRole('alert')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Check answer' }))
+    await waitFor(() => expect(submitTimedQuizAnswer).toHaveBeenCalledTimes(1))
+    expect(submitTimedQuizAnswer).toHaveBeenCalledWith(
+      'run-1',
+      'run-eq:0',
+      '4/8',
+      expect.any(Number),
+      expect.any(String),
+      false,
+    )
+  })
+
+  it('still submits explicit dont-know when a bare equivalent-fraction draft is typed in Grade 4', async () => {
+    vi.stubEnv('MATHUA_GRADE4', '1')
+    vi.stubEnv('NEXT_PUBLIC_GRADE4', '1')
+    const eqPrompt = 'Write a fraction equal to \\(\\frac{1}{2}\\) with denominator 8.'
+    const baseSession = session as TimedQuizSessionRes
+    vi.mocked(startTimedQuizSession).mockResolvedValue({
+      ...baseSession,
+      items: [
+        {
+          ...baseSession.items[0]!,
+          id: 'run-eq:0',
+          item_id: 'run-eq:0',
+          concept_id: 'frac.basics.equivalent',
+          concept_name: 'Equivalent fractions',
+          question: eqPrompt,
+        },
+      ],
+    })
+
+    render(<TimedQuizHost />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Start timed quiz' }))
+    typeAnswer(await findAnswerField('math'), '4')
+    fireEvent.click(screen.getByRole('button', { name: "I don't know" }))
+    await waitFor(() => expect(submitTimedQuizAnswer).toHaveBeenCalledTimes(1))
+    expect(submitTimedQuizAnswer).toHaveBeenCalledWith(
+      'run-1',
+      'run-eq:0',
+      '',
+      expect.any(Number),
+      expect.any(String),
+      true,
+    )
+  })
+
+  it('keeps flag-off parity on timed equivalent fractions when Grade 4 is off', async () => {
+    vi.stubEnv('MATHUA_GRADE4', '0')
+    vi.stubEnv('NEXT_PUBLIC_GRADE4', '0')
+    const eqPrompt = 'Write a fraction equal to \\(\\frac{1}{2}\\) with denominator 8.'
+    const baseSession = session as TimedQuizSessionRes
+    vi.mocked(startTimedQuizSession).mockResolvedValue({
+      ...baseSession,
+      items: [
+        {
+          ...baseSession.items[0]!,
+          id: 'run-eq:0',
+          item_id: 'run-eq:0',
+          concept_id: 'frac.basics.equivalent',
+          concept_name: 'Equivalent fractions',
+          question: eqPrompt,
+        },
+      ],
+    })
+
+    render(<TimedQuizHost />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Start timed quiz' }))
+    typeAnswer(await findAnswerField('math'), '4')
+    fireEvent.click(screen.getByRole('button', { name: 'Check answer' }))
+    await waitFor(() => expect(submitTimedQuizAnswer).toHaveBeenCalledTimes(1))
+    expect(submitTimedQuizAnswer).toHaveBeenCalledWith(
+      'run-1',
+      'run-eq:0',
+      '4',
+      expect.any(Number),
+      expect.any(String),
+      false,
+    )
   })
 })

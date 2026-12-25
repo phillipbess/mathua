@@ -11,6 +11,7 @@ import (
 	"io"
 	"log"
 	"math"
+	mathrand "math/rand"
 	"net"
 	"net/http"
 	"net/url"
@@ -2517,6 +2518,16 @@ func (s *Server) handleLessonConcept(w http.ResponseWriter, r *http.Request) {
 			}
 			fresh = append(fresh, p)
 		}
+		// Shuffle the balanced batch so tens and ones stay mixed without a
+		// predictable alternating pattern.
+		shuffleSeed := seed
+		if shuffleSeed == 0 {
+			shuffleSeed = time.Now().UnixNano()
+		}
+		shuf := mathrand.New(mathrand.NewSource(shuffleSeed ^ 0x51a7))
+		shuf.Shuffle(len(fresh), func(i, j int) {
+			fresh[i], fresh[j] = fresh[j], fresh[i]
+		})
 	} else if s.grade4 && focus == "" && len(candidates) > 1 && conceptID == "frac.basics.equivalent" {
 		fresh = make([]generator.Problem, 0, min(count, len(candidates)))
 		seenBase := make(map[string]bool)

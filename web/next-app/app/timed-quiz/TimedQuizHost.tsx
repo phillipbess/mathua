@@ -8,7 +8,7 @@ import XPAdjustmentNote from '../../components/XPAdjustmentNote'
 import XPTaskSummary from '../../components/XPTaskSummary'
 import { MathAnswerInput, type MathFocusHandle } from '../../components/math/MathInput'
 import Slice2PracticeVisual, { isSlice2InteractiveSubmission } from '../../components/grade4/Slice2PracticeVisual'
-import { formatForQuestion } from '../../lib/answerFormat'
+import { formatForQuestion, incompleteAnswerGuidance } from '../../lib/answerFormat'
 import { stemWithoutChoices } from '../../lib/choices'
 import {
   finalizeTimedQuiz,
@@ -48,6 +48,7 @@ export default function TimedQuizHost() {
   const [index, setIndex] = useState(0)
   const [answer, setAnswer] = useState('')
   const [feedback, setFeedback] = useState<TimedQuizAnswerRes | null>(null)
+  const [guidance, setGuidance] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [remaining, setRemaining] = useState(0)
@@ -113,6 +114,7 @@ export default function TimedQuizHost() {
     setResult(data)
     setSession(null)
     setFeedback(null)
+    setGuidance('')
     setPhase('done')
   }, [])
 
@@ -155,6 +157,7 @@ export default function TimedQuizHost() {
       setIndex(0)
       setAnswer('')
       setFeedback(null)
+      setGuidance('')
       questionShownAt.current = Date.now()
       setPhase('run')
     } catch {
@@ -177,11 +180,26 @@ export default function TimedQuizHost() {
     }
   }
 
+  function handleAnswerChange(next: string) {
+    setAnswer(next)
+    if (guidance) setGuidance('')
+  }
+
   async function submit(dontKnow: boolean) {
     if (!session) return
     const item = session.items[index]
     if (!item) return
     if (!dontKnow && !answer.trim()) return
+    const grade4Active = process.env.NEXT_PUBLIC_GRADE4 === '1' || process.env.MATHUA_GRADE4 === '1'
+    if (!dontKnow) {
+      const incomplete = incompleteAnswerGuidance(item.concept_id, item.question, answer, grade4Active)
+      if (incomplete) {
+        setGuidance(incomplete)
+        setError('')
+        return
+      }
+    }
+    setGuidance('')
     setBusy(true)
     setError('')
     const submissionId = submissionIds.current[item.item_id] ?? newSubmissionId()
@@ -217,6 +235,7 @@ export default function TimedQuizHost() {
     const item = session.items[index]
     if (!item) return
     setBusy(true)
+    setGuidance('')
     setError('')
     try {
       const data = await skipTimedQuizItem(session.run_id, item.item_id)
@@ -240,6 +259,7 @@ export default function TimedQuizHost() {
     if (!session) return
     const next = index + 1
     setFeedback(null)
+    setGuidance('')
     setAnswer('')
     questionShownAt.current = Date.now()
     if (next >= session.items.length) {
@@ -352,7 +372,7 @@ export default function TimedQuizHost() {
               disabled={busy || Boolean(feedback)}
               instrumentOnly={true}
               value={answer}
-              onAnswerChange={setAnswer}
+              onAnswerChange={handleAnswerChange}
             />
           )}
           {!feedback && !isSlice2Interactive && (
@@ -376,7 +396,7 @@ export default function TimedQuizHost() {
                       ref={phoneInputRef}
                       id="timed-quiz-answer"
                       value={answer}
-                      onChange={(event) => setAnswer(event.target.value)}
+                      onChange={(event) => handleAnswerChange(event.target.value)}
                       inputMode={answerFormat.inputMode}
                       enterKeyHint="go"
                       autoComplete="off"
@@ -388,7 +408,7 @@ export default function TimedQuizHost() {
                     <MathAnswerInput
                       id="timed-quiz-answer"
                       value={answer}
-                      onChange={setAnswer}
+                      onChange={handleAnswerChange}
                       onSubmit={() => void submit(false)}
                       gradingType={item.grading_type}
                       conceptId={item.concept_id}
@@ -423,6 +443,11 @@ export default function TimedQuizHost() {
                 {isLast ? 'Finish' : 'Next question'}
               </button>
             </div>
+          )}
+          {!feedback && guidance && (
+            <p role="alert" className="mt-2 font-mono text-xs text-mathua-blue">
+              {guidance}
+            </p>
           )}
           {!feedback && (
             <div className="mt-3 flex flex-wrap items-center justify-between gap-3">

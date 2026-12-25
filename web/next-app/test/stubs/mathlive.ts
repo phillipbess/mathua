@@ -87,6 +87,7 @@ class StubMathField extends HTMLElement implements MathfieldElement {
     const format = formatOrStart
     if (format !== 'plain-text') return this.#value
     return this.#value
+      .replace(/\\placeholder(?:\[[^\]]*\])?\{\s*\}/g, '()')
       .replace(/\\frac\{([^{}]*)\}\{([^{}]*)\}/g, '($1)/($2)')
       .replace(/\\sqrt\{([^{}]*)\}/g, 'sqrt($1)')
       .replace(/\^\{([^{}]*)\}/g, '^($1)')

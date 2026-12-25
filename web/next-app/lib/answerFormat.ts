@@ -64,9 +64,45 @@ export function formatForGradingType(gradingType?: string): AnswerFormat {
   }
 }
 
+function unwrapFractionSlot(raw: string): string {
+  let s = raw.trim().replace(/\\placeholder(?:\[[^\]]*\])?\{\s*\}/g, '').trim()
+  while (s.length >= 2) {
+    const open = s[0]
+    const close = open === '(' ? ')' : open === '{' ? '}' : ''
+    if (!close || s[s.length - 1] !== close) break
+    let depth = 0
+    let wrapsWhole = true
+    for (let i = 0; i < s.length; i++) {
+      if (s[i] === open) depth++
+      else if (s[i] === close) depth--
+      if (depth === 0 && i < s.length - 1) {
+        wrapsWhole = false
+        break
+      }
+    }
+    if (!wrapsWhole || depth !== 0) break
+    s = s.slice(1, -1).trim()
+  }
+  return s
+}
+
+function isIncompleteFractionPair(leftRaw: string, rightRaw: string): boolean {
+  const left = unwrapFractionSlot(leftRaw)
+  const right = unwrapFractionSlot(rightRaw)
+  const leftEmpty = left === ''
+  const rightEmpty = right === ''
+  const leftDigits = /^\d+$/.test(left)
+  const rightDigits = /^\d+$/.test(right)
+  if (leftEmpty && rightEmpty) return true
+  if (leftDigits && rightEmpty) return true
+  if (leftEmpty && rightDigits) return true
+  return false
+}
+
 // Neutral pre-grade format guidance for incomplete Grade 4 inputs so a child
-// who types only the numerator on an equivalent-fraction prompt is prompted to
-// finish the full fraction without receiving a correctness hint or a recorded miss.
+// who types only the numerator or leaves a MathLive fraction placeholder empty
+// on an equivalent-fraction prompt is prompted to finish the full fraction
+// without receiving a correctness hint or a recorded miss.
 export function incompleteAnswerGuidance(
   conceptId: string,
   question: string,
@@ -81,7 +117,23 @@ export function incompleteAnswerGuidance(
     .replace(/^\\\(/, '')
     .replace(/\\\)$/, '')
     .trim()
-  if (!/^(?:\d+(?:\s*\/\s*)?|\(\d+\)\/\(\)|\\(?:d|t)?frac\{\d+\}\{\s*\})$/.test(cleaned)) return null
+  if (!cleaned) return null
+
+  let incomplete = /^\d+$/.test(cleaned) || unwrapFractionSlot(cleaned) === ''
+  if (!incomplete) {
+    const slashParts = cleaned.split('/')
+    if (slashParts.length === 2) {
+      incomplete = isIncompleteFractionPair(slashParts[0]!, slashParts[1]!)
+    }
+  }
+  if (!incomplete) {
+    const noPlaceholder = cleaned.replace(/\\placeholder(?:\[[^\]]*\])?\{\s*\}/g, '')
+    const fracMatch = noPlaceholder.match(/^\\(?:d|t)?frac\{([^{}]*)\}\{([^{}]*)\}$/)
+    if (fracMatch) {
+      incomplete = isIncompleteFractionPair(fracMatch[1]!, fracMatch[2]!)
+    }
+  }
+  if (!incomplete) return null
   const denMatch = question.match(/with denominator\s+(\d+)/i)
   if (denMatch) {
     return `Write the full fraction with denominator ${denMatch[1]} using a slash (/), not just one number.`

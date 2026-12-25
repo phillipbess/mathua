@@ -6055,8 +6055,82 @@ func TestGrade4Tier3CPracticeQualityRepairs(t *testing.T) {
 	}
 }
 
+var g4SubZerosNumRe = regexp.MustCompile(`\d{1,3}(?:,\d{3})+|\d+`)
+
+func parseG4SubZerosFact(question, answer string) (whole, part1, part2 int, ok bool) {
+	rawNums := g4SubZerosNumRe.FindAllString(question, -1)
+	if len(rawNums) != 2 {
+		return 0, 0, 0, false
+	}
+	a, errA := strconv.Atoi(strings.ReplaceAll(rawNums[0], ",", ""))
+	b, errB := strconv.Atoi(strings.ReplaceAll(rawNums[1], ",", ""))
+	ans, errAns := strconv.Atoi(strings.ReplaceAll(strings.TrimSpace(answer), ",", ""))
+	if errA != nil || errB != nil || errAns != nil {
+		return 0, 0, 0, false
+	}
+	return a, b, ans, true
+}
+
+func matchesTaughtSubZerosFact(question, answer string) (string, bool) {
+	whole, p1, p2, ok := parseG4SubZerosFact(question, answer)
+	if !ok {
+		return "", false
+	}
+	if p1 > p2 {
+		p1, p2 = p2, p1
+	}
+	taught := []struct {
+		label            string
+		w, small, larger int
+	}{
+		{"{400,158,242}", 400, 158, 242},
+		{"{3000,1458,1542}", 3000, 1458, 1542},
+		{"{502400,168735,333665}", 502400, 168735, 333665},
+	}
+	for _, tf := range taught {
+		if whole == tf.w && p1 == tf.small && p2 == tf.larger {
+			return tf.label, true
+		}
+	}
+	return "", false
+}
+
 func TestGrade4BlindReviewHoldRepairsAndSentinelGuards(t *testing.T) {
 	eng, reg := newGrade4TestEngine(t, true)
+
+	// Deterministic Sentinel detector unit checks: both orientations of every
+	// taught subtraction-across-zeros fact must trigger, while benign large
+	// numbers sharing digit substrings (400,766 minus 331,158 = 69,608) and
+	// legitimate pairs with the same whole (400 - 164 = 236) must pass cleanly.
+	forbiddenChecks := []struct {
+		q, ans, want string
+	}{
+		{"What is 400 minus 158? (enter a number)", "242", "{400,158,242}"},
+		{"What is 400 minus 242? (enter a number)", "158", "{400,158,242}"},
+		{"400 minus a number equals 158. What is the number? (enter a number)", "242", "{400,158,242}"},
+		{"400 minus a number equals 242. What is the number? (enter a number)", "158", "{400,158,242}"},
+		{"What is 3,000 minus 1,458? (enter a number)", "1542", "{3000,1458,1542}"},
+		{"3,000 minus a number equals 1,542. What is the number? (enter a number)", "1458", "{3000,1458,1542}"},
+		{"What is 502,400 minus 168,735? (enter a number)", "333665", "{502400,168735,333665}"},
+		{"What is 502,400 minus 333,665? (enter a number)", "168735", "{502400,168735,333665}"},
+	}
+	for _, tc := range forbiddenChecks {
+		if got, hit := matchesTaughtSubZerosFact(tc.q, tc.ans); !hit || got != tc.want {
+			t.Fatalf("M1 Sentinel detector missed taught fact %s on q=%q ans=%q (hit=%v got=%q)", tc.want, tc.q, tc.ans, hit, got)
+		}
+	}
+	benignChecks := []struct {
+		q, ans string
+	}{
+		{"What is 400,766 minus 331,158? (enter a number)", "69608"},
+		{"What is 400 minus 164? (enter a number)", "236"},
+		{"3,000 minus a number equals 1,425. What is the number? (enter a number)", "1575"},
+	}
+	for _, tc := range benignChecks {
+		if got, hit := matchesTaughtSubZerosFact(tc.q, tc.ans); hit {
+			t.Fatalf("M1 Sentinel detector false alarm %s on benign q=%q ans=%q", got, tc.q, tc.ans)
+		}
+	}
 
 	// Sentinel M1 guard: arith.sub.zeros must never serve authored worked-example
 	// facts {400,158,242}, {3000,1458,1542} or {502400,168735,333665} in either
@@ -6073,24 +6147,20 @@ func TestGrade4BlindReviewHoldRepairsAndSentinelGuards(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			q := p.Question
-			ans := strings.TrimSpace(p.Answer)
-			if strings.Contains(q, "400") && (strings.Contains(q, "158") || strings.Contains(q, "242") || ans == "158" || ans == "242") {
-				t.Fatalf("M1 Sentinel: arith.sub.zeros KP %d leaked taught {400,158,242} fact: q=%q ans=%q", kp, q, ans)
+			whole, p1, p2, ok := parseG4SubZerosFact(p.Question, p.Answer)
+			if !ok || p1+p2 != whole {
+				t.Fatalf("M1 Sentinel: arith.sub.zeros KP %d unparseable or inconsistent fact: q=%q ans=%q", kp, p.Question, p.Answer)
 			}
-			if strings.Contains(q, "3,000") && (strings.Contains(q, "1,458") || strings.Contains(q, "1,542") || ans == "1458" || ans == "1542") {
-				t.Fatalf("M1 Sentinel: arith.sub.zeros KP %d leaked taught {3000,1458,1542} fact: q=%q ans=%q", kp, q, ans)
+			if factLabel, hit := matchesTaughtSubZerosFact(p.Question, p.Answer); hit {
+				t.Fatalf("M1 Sentinel: arith.sub.zeros KP %d leaked taught %s fact: q=%q ans=%q", kp, factLabel, p.Question, p.Answer)
 			}
-			if strings.Contains(q, "502,400") && (strings.Contains(q, "168,735") || strings.Contains(q, "333,665") || ans == "168735" || ans == "333665") {
-				t.Fatalf("M1 Sentinel: arith.sub.zeros KP %d leaked taught {502400,168735,333665} fact: q=%q ans=%q", kp, q, ans)
-			}
-			if kp == 1 && strings.Contains(q, "400 minus ") {
+			if kp == 1 && whole == 400 {
 				sawValid400KP1 = true
 			}
-			if kp == 2 && strings.Contains(q, "400 minus a number") {
+			if kp == 2 && whole == 400 {
 				sawValid400KP2 = true
 			}
-			if kp == 2 && strings.Contains(q, "3,000 minus a number") {
+			if kp == 2 && whole == 3000 {
 				sawValid3000KP2 = true
 			}
 		}
