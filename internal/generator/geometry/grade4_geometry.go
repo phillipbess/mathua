@@ -843,7 +843,7 @@ func grade4AngleMeasureProblem(kp int, diff float64) generator.Problem {
 		}
 		a := starts[rand.Intn(len(starts))]
 		delta := deltas[rand.Intn(len(deltas))]
-		for a+delta > 175 || delta == a || (a == 20 && delta == 55) || (a == 30 && delta == 80) {
+		for a+delta > 175 || delta == a || (a == 20 && (delta == 55 || delta == 35)) || (a == 35 && delta == 55) || (a == 30 && delta == 80) {
 			a = starts[rand.Intn(len(starts))]
 			delta = deltas[rand.Intn(len(deltas))]
 		}
@@ -898,7 +898,7 @@ func grade4AngleMeasureProblem(kp int, diff float64) generator.Problem {
 				a = (rand.Intn(12) + 4) * 5 // 20..75
 				b = (rand.Intn(12) + 5) * 5 // 25..80
 			}
-			if (a == 35 && b == 55) || (a == 55 && b == 35) || (a == 20 && b == 75) || (a == 75 && b == 20) || (a == 40 && b == 65) || (a == 65 && b == 40) {
+			if (a == 35 && b == 55) || (a == 55 && b == 35) || (a == 20 && b == 75) || (a == 75 && b == 20) || (a == 20 && b == 55) || (a == 55 && b == 20) || (a == 40 && b == 65) || (a == 65 && b == 40) {
 				continue
 			}
 			break
@@ -1608,7 +1608,7 @@ func grade4QuadAreaProblem(kp int, diff float64) generator.Problem {
 		if l < w {
 			l, w = w, l
 		}
-		for w == l || l*w == 2*(l+w) || (l == 6 && w == 4) {
+		for w == l || l*w == 2*(l+w) || (l == 6 && w == 4) || (l == 8 && w == 7) || (l == 7 && w == 4) || (l == 5 && w == 3) {
 			l++
 		}
 		area := l * w
@@ -1640,11 +1640,8 @@ func grade4QuadAreaProblem(kp int, diff float64) generator.Problem {
 		if l < w {
 			l, w = w, l
 		}
-		if w == l {
+		for w == l || (l == 8 && w == 7) || (l == 6 && w == 4) || (l == 7 && w == 4) || (l == 5 && w == 3) {
 			l++
-		}
-		if l == 8 && w == 7 {
-			l = 9
 		}
 		area := l * w
 		p = generator.Problem{

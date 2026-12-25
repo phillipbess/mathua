@@ -353,9 +353,10 @@ func (g *interpretRemainderGen) Generate(ctx generator.GeneratorContext) generat
 		)
 	}
 	c := contexts[rand.Intn(len(contexts))]
-	isWorkedRemainder := func(ctxItem string, tot, p int) bool {
-		return (ctxItem == "passengers" && tot == 53 && p == 8) ||
-			(ctxItem == "campers" && p == 6 && (tot == 35 || tot == 24 || tot == 25))
+	isWorkedRemainder := func(tot, p int) bool {
+		return (tot == 53 && p == 8) ||
+			(tot == 48 && (p == 6 || p == 8)) ||
+			(p == 6 && (tot == 35 || tot == 24 || tot == 25))
 	}
 	total := rand.Intn(80) + 20 // 20..99
 	per := rand.Intn(7) + 3     // 3..9
@@ -365,12 +366,12 @@ func (g *interpretRemainderGen) Generate(ctx generator.GeneratorContext) generat
 		for {
 			q := rand.Intn(8) + 3 // 3..10
 			total = q * per
-			if !isWorkedRemainder(c.item, total, per) {
+			if !isWorkedRemainder(total, per) {
 				break
 			}
 		}
 	} else {
-		for total%per == 0 || (g4 && isWorkedRemainder(c.item, total, per)) {
+		for total%per == 0 || (g4 && isWorkedRemainder(total, per)) {
 			total = rand.Intn(80) + 20
 		}
 	}

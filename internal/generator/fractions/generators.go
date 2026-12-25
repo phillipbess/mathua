@@ -712,7 +712,7 @@ func (g *fracOpSameDenGen) generateGrade4Add(ctx generator.GeneratorContext) gen
 				a = den
 			}
 			b = rand.Intn(a-1) + 1 // already: 1..a-1
-			if den == 8 && a == 7 && (b == 3 || b == 4) {
+			if den == 8 && ((a == 7 && (b == 3 || b == 4)) || (a == 5 && (b == 2 || b == 3)) || (a == 6 && (b == 2 || b == 4))) {
 				continue
 			}
 			break
@@ -813,7 +813,7 @@ func (g *fracOpSameDenGen) generateGrade4Sub(ctx generator.GeneratorContext) gen
 			den = dens[rand.Intn(len(dens))]
 			a = rand.Intn(den-2) + 2 // 2..den-1
 			b = rand.Intn(a-1) + 1   // 1..a-1
-			if den == 8 && a == 7 && b == 3 {
+			if den == 8 && a == 7 && (b == 3 || b == 4) {
 				continue
 			}
 			break
@@ -850,7 +850,7 @@ func (g *fracOpSameDenGen) generateGrade4Sub(ctx generator.GeneratorContext) gen
 			a = rand.Intn(den-2) + 2
 			b = rand.Intn(a-1) + 1
 		}
-		if den == 8 && a == 7 && b == 3 {
+		if den == 8 && a == 7 && (b == 3 || b == 4) {
 			continue
 		}
 		break

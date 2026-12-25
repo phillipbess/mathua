@@ -349,7 +349,7 @@ func (g *subBorrowGen) Generate(ctx generator.GeneratorContext) generator.Proble
 				onesA = onesB + rand.Intn(10-onesB)
 				aTry := tensA*10 + onesA
 				bTry := tensB*10 + onesB
-				if aTry == 58 && bTry == 23 {
+				if aTry == 58 && (bTry == 23 || bTry == 35) {
 					continue
 				}
 				explNT := fmt.Sprintf("Compare the ones: %d is at least %d, so no trade is needed. Ones: %d - %d = %d. Tens: %d - %d = %d. Together: %d - %d = %d.",
@@ -384,7 +384,7 @@ func (g *subBorrowGen) Generate(ctx generator.GeneratorContext) generator.Proble
 			tensB = rand.Intn(tensA-1) + 1
 			aTry := tensA*10 + onesA
 			bTry := tensB*10 + onesB
-			if (aTry == 52 && bTry == 27) || (aTry == 61 && bTry == 28) {
+			if (aTry == 52 && (bTry == 27 || bTry == 25)) || (aTry == 61 && (bTry == 28 || bTry == 33)) {
 				continue
 			}
 			break
@@ -776,9 +776,13 @@ func drawGrade4MultDoubleFactors(diff float64) (int, int) {
 	case diff < 0.7:
 		// Medium: moderate factors with a single ones-to-tens trade (plus ~12% multiples of 10).
 		if rand.Intn(8) == 0 {
-			tens := 2 + rand.Intn(7) // 20..80
-			b := 3 + rand.Intn(5)    // 3..7
-			return tens * 10, b
+			for {
+				tens := 2 + rand.Intn(7) // 20..80
+				b := 3 + rand.Intn(5)    // 3..7
+				if !((tens == 5 || tens == 2) && b == 6) {
+					return tens * 10, b
+				}
+			}
 		}
 		for {
 			a := 14 + rand.Intn(46) // 14..59
@@ -1070,7 +1074,7 @@ func (g *divConceptGen) Generate(ctx generator.GeneratorContext) generator.Probl
 				per = (per-2+1)%7 + 2
 			}
 			total = groups * per
-			if !(total == 24 && (groups == 6 || per == 6)) {
+			if !(total == 24 && (groups == 6 || per == 6)) && !(total == 18 && (groups == 3 || per == 3)) {
 				break
 			}
 		}
@@ -1305,7 +1309,8 @@ func g4DivLongExcluded(a, b int) bool {
 		(a == 539 && b == 4) ||
 		(a == 2421 && b == 6) ||
 		(a == 1219 && b == 4) ||
-		(a == 827 && b == 4)
+		(a == 827 && b == 4) ||
+		(a == 258 && b == 6)
 }
 
 func g4HasQuotientZero(q int) bool {
@@ -2233,7 +2238,7 @@ func generateGrade4DecIntroKP2() generator.Problem {
 	default:
 		// Place-value equivalence between tenths and hundredths, excluding worked 0.6 = 0.60.
 		t := 1 + rand.Intn(9)
-		for t == 6 {
+		for t == 1 || t == 6 || t == 7 {
 			t = 1 + rand.Intn(9)
 		}
 		if rand.Intn(2) == 0 {
@@ -2286,7 +2291,7 @@ func generateGrade4DecIntro(ctx generator.GeneratorContext) generator.Problem {
 				}
 				num, den, decPart = h, 100, fmt.Sprintf("%02d", h)
 			}
-			if avoidWorkedSubOne && ((den == 10 && num == 3) || (den == 100 && (num == 7 || num == 43))) {
+			if avoidWorkedSubOne && ((den == 10 && (num == 1 || num == 3 || num == 6 || num == 7)) || (den == 100 && (num == 1 || num == 7 || num == 43))) {
 				continue
 			}
 			return num, den, decPart
@@ -2295,7 +2300,7 @@ func generateGrade4DecIntro(ctx generator.GeneratorContext) generator.Problem {
 
 	switch rand.Intn(4) {
 	case 0:
-		// Decimal < 1 -> fraction (excluding worked 0.43, 0.07, 0.3).
+		// Decimal < 1 -> fraction (excluding worked 0.1, 0.01, 0.3, 0.07, 0.43, 0.6, 0.7).
 		num, den, decPart := drawFracPart(true)
 		unitPhrase := g4Plural(num, "tenth", "tenths")
 		if den == 100 {
@@ -2313,7 +2318,7 @@ func generateGrade4DecIntro(ctx generator.GeneratorContext) generator.Problem {
 			KPOrdinal:   1,
 		}
 	case 1:
-		// Fraction < 1 -> decimal (excluding worked 7/100, 3/10, 43/100).
+		// Fraction < 1 -> decimal (excluding worked 1/10, 1/100, 3/10, 7/100, 43/100, 6/10, 7/10).
 		num, den, decPart := drawFracPart(true)
 		expl := fmt.Sprintf("%d/%d has 0 wholes and %s, so it is written 0.%s.", num, den, g4Plural(num, "tenth", "tenths"), decPart)
 		if den == 100 {

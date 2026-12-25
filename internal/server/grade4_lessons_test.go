@@ -1823,9 +1823,9 @@ func TestGrade4NarrowAnswerGuardAndExpandedPools(t *testing.T) {
 		// A and S are reserved for the KP 2 ThinkPrompt).
 		{"geo.transform.symmetry", 2, 40},
 		// KP 1 is intentionally bounded to 1- and 2-whole hundred-grid capacity
-		// (1..9 and 11..19 tenths, excluding worked examples and ThinkPrompts):
-		// exact 30 distinct stems (15 per direction), structurally verified below.
-		{"arith.dec.add", 1, 30},
+		// (1..9 and 11..19 tenths, symmetrically excluding worked examples and
+		// ThinkPrompts in both directions): exact 24 distinct stems (12 per direction).
+		{"arith.dec.add", 1, 24},
 		{"arith.factor.find", 1, 60},
 		{"arith.factor.find", 2, 70},
 	}
@@ -1849,17 +1849,18 @@ func TestGrade4NarrowAnswerGuardAndExpandedPools(t *testing.T) {
 		}
 	}
 
-	// 2b. Verify arith.dec.add KP 1 exact two-grid structure: 15 tenths->hundredths +
-	// 15 hundredths->tenths = 30 distinct visible stems matching generator facts and answers,
-	// both sides of 1 whole (<1 and >1), worked/ThinkPrompt exclusions honored and every
-	// item within 2-whole grid capacity.
+	// 2b. Verify arith.dec.add KP 1 exact two-grid structure: 12 tenths->hundredths +
+	// 12 hundredths->tenths = 24 distinct visible stems matching generator facts and answers,
+	// both sides of 1 whole (<1 and >1), worked/ThinkPrompt exclusions honored symmetrically
+	// in both directions and every item within 2-whole grid capacity.
 	decT2HProper := map[int]bool{}
 	decT2HImproper := map[int]bool{}
 	decH2TProper := map[int]bool{}
 	decH2TImproper := map[int]bool{}
 	seenDecStems := map[string]bool{}
-	excludedT2H := map[int]bool{3: true, 5: true, 10: true, 12: true}
-	excludedH2T := map[int]bool{7: true, 8: true, 10: true, 14: true}
+	excludedBothDirs := map[int]bool{3: true, 4: true, 5: true, 7: true, 10: true, 12: true, 14: true}
+	excludedT2H := excludedBothDirs
+	excludedH2T := excludedBothDirs
 	for i := 0; i < 600; i++ {
 		p, err := reg.GenerateContext("arith.dec.add", generator.GeneratorContext{
 			Difficulty: 0.5,
@@ -1909,14 +1910,14 @@ func TestGrade4NarrowAnswerGuardAndExpandedPools(t *testing.T) {
 			t.Fatalf("arith.dec.add KP 1 unexpected kind %q: %q", p.Facts["kind"], p.Question)
 		}
 	}
-	if len(seenDecStems) != 30 {
-		t.Fatalf("arith.dec.add KP 1 distinct visible stems = %d, want exact 30", len(seenDecStems))
+	if len(seenDecStems) != 24 {
+		t.Fatalf("arith.dec.add KP 1 distinct visible stems = %d, want exact 24", len(seenDecStems))
 	}
-	if len(decT2HProper) != 7 || len(decT2HImproper) != 8 {
-		t.Fatalf("arith.dec.add KP 1 tenths->hundredths coverage = (%d proper, %d improper), want (7, 8)", len(decT2HProper), len(decT2HImproper))
+	if len(decT2HProper) != 5 || len(decT2HImproper) != 7 {
+		t.Fatalf("arith.dec.add KP 1 tenths->hundredths coverage = (%d proper, %d improper), want (5, 7)", len(decT2HProper), len(decT2HImproper))
 	}
-	if len(decH2TProper) != 7 || len(decH2TImproper) != 8 {
-		t.Fatalf("arith.dec.add KP 1 hundredths->tenths coverage = (%d proper, %d improper), want (7, 8)", len(decH2TProper), len(decH2TImproper))
+	if len(decH2TProper) != 5 || len(decH2TImproper) != 7 {
+		t.Fatalf("arith.dec.add KP 1 hundredths->tenths coverage = (%d proper, %d improper), want (5, 7)", len(decH2TProper), len(decH2TImproper))
 	}
 }
 
@@ -2922,4 +2923,397 @@ func TestGrade4BlindReviewLessonBatchAndMetadataGuards(t *testing.T) {
 	if len(seenBases) < 5 {
 		t.Fatalf("m5: frac.basics.equivalent 6-item batch repeated base fractions too often: unique=%d (%v)", len(seenBases), seenBases)
 	}
+}
+
+type g4LeakArithFact struct {
+	kind        string // "addsub" or "muldiv"
+	big, p1, p2 int
+	raw         string
+}
+
+type g4LeakFracTriple struct {
+	den, big, p1, p2 int
+	raw              string
+}
+
+type g4LeakEquivPair struct {
+	a, b string
+	raw  string
+}
+
+var (
+	g4LeakFracLatexRe = regexp.MustCompile(`\\(?:d|t)?frac\{([^{}]+)\}\{([^{}]+)\}`)
+	g4LeakCommaNumRe  = regexp.MustCompile(`(\d),(\d{3})\b`)
+	g4LeakSVGTagRe    = regexp.MustCompile(`<[^>]+>`)
+	g4LeakSVGTextRe   = regexp.MustCompile(`(?s)<(?:text|title|desc)\b[^>]*>(.*?)</(?:text|title|desc)>`)
+	g4LeakIntEqRe     = regexp.MustCompile(`\b(\d+)\s*([+\-*/])\s*(\d+)\s*=\s*(\d+)\b`)
+	g4LeakFracEqRe    = regexp.MustCompile(`\b(\d+)/(\d+)\s*([+\-])\s*(\d+)/(\d+)\s*=\s*(\d+)/(\d+)\b`)
+	g4LeakEquivRe     = regexp.MustCompile(`\b(\d+\.\d+|\d+/\d+)\s*=\s*(\d+\.\d+|\d+/\d+)\b`)
+	g4LeakIntRe       = regexp.MustCompile(`\b\d+\b`)
+	g4LeakFracRe      = regexp.MustCompile(`\b\d+/\d+\b`)
+	g4LeakMixedRe     = regexp.MustCompile(`\b\d+\s+\d+/\d+\b`)
+	g4LeakDecRe       = regexp.MustCompile(`\b\d+\.\d+\b`)
+)
+
+func g4NormalizeLeakText(s string) string {
+	r := strings.NewReplacer(
+		"{,}", "",
+		"\\times", "*",
+		"×", "*",
+		"\\div", "/",
+		"÷", "/",
+		"−", "-",
+		"–", "-",
+		"\\cdot", "*",
+		"**", "",
+		"$", "",
+		"\\(", " ",
+		"\\)", " ",
+		"\\mathbf{", "",
+		"\\text{", " ",
+	)
+	out := r.Replace(s)
+	for g4LeakFracLatexRe.MatchString(out) {
+		out = g4LeakFracLatexRe.ReplaceAllString(out, " $1/$2 ")
+	}
+	for g4LeakCommaNumRe.MatchString(out) {
+		out = g4LeakCommaNumRe.ReplaceAllString(out, "$1$2")
+	}
+	return out
+}
+
+func g4OrderPair(a, b int) (int, int) {
+	if a > b {
+		return b, a
+	}
+	return a, b
+}
+
+func g4ExtractSVGLeakText(svgPath string) string {
+	b, err := os.ReadFile(svgPath)
+	if err != nil {
+		return ""
+	}
+	var parts []string
+	for _, m := range g4LeakSVGTextRe.FindAllStringSubmatch(string(b), -1) {
+		clean := strings.TrimSpace(g4LeakSVGTagRe.ReplaceAllString(m[1], " "))
+		if clean != "" {
+			parts = append(parts, clean)
+		}
+	}
+	return strings.Join(parts, "\n")
+}
+
+func g4ExtractLessonArithFacts(norm string) []g4LeakArithFact {
+	var facts []g4LeakArithFact
+	for _, m := range g4LeakIntEqRe.FindAllStringSubmatch(norm, -1) {
+		a, _ := strconv.Atoi(m[1])
+		b, _ := strconv.Atoi(m[3])
+		c, _ := strconv.Atoi(m[4])
+		switch m[2] {
+		case "+":
+			if a+b == c && a > 0 && b > 0 && c >= 10 {
+				x, y := g4OrderPair(a, b)
+				facts = append(facts, g4LeakArithFact{"addsub", c, x, y, m[0]})
+			}
+		case "-":
+			if a-b == c && b > 0 && c > 0 && a >= 10 {
+				x, y := g4OrderPair(b, c)
+				facts = append(facts, g4LeakArithFact{"addsub", a, x, y, m[0]})
+			}
+		case "*":
+			if a*b == c && a > 1 && b > 1 && c >= 12 {
+				x, y := g4OrderPair(a, b)
+				facts = append(facts, g4LeakArithFact{"muldiv", c, x, y, m[0]})
+			}
+		case "/":
+			if b > 1 && c > 1 && b*c == a && a >= 12 {
+				x, y := g4OrderPair(b, c)
+				facts = append(facts, g4LeakArithFact{"muldiv", a, x, y, m[0]})
+			}
+		}
+	}
+	return facts
+}
+
+func g4ExtractLessonFracTriples(norm string) []g4LeakFracTriple {
+	var out []g4LeakFracTriple
+	for _, m := range g4LeakFracEqRe.FindAllStringSubmatch(norm, -1) {
+		n1, _ := strconv.Atoi(m[1])
+		d1, _ := strconv.Atoi(m[2])
+		n2, _ := strconv.Atoi(m[4])
+		d2, _ := strconv.Atoi(m[5])
+		n3, _ := strconv.Atoi(m[6])
+		d3, _ := strconv.Atoi(m[7])
+		if d1 != d2 || d2 != d3 || d1 < 2 {
+			continue
+		}
+		if m[3] == "+" && n1+n2 == n3 && n1 > 0 && n2 > 0 {
+			x, y := g4OrderPair(n1, n2)
+			out = append(out, g4LeakFracTriple{d1, n3, x, y, m[0]})
+		} else if m[3] == "-" && n1-n2 == n3 && n2 > 0 && n3 > 0 {
+			x, y := g4OrderPair(n2, n3)
+			out = append(out, g4LeakFracTriple{d1, n1, x, y, m[0]})
+		}
+	}
+	return out
+}
+
+func g4ExtractLessonEquivPairs(norm string) []g4LeakEquivPair {
+	var out []g4LeakEquivPair
+	for _, m := range g4LeakEquivRe.FindAllStringSubmatch(norm, -1) {
+		if m[1] != m[2] {
+			out = append(out, g4LeakEquivPair{m[1], m[2], m[0]})
+		}
+	}
+	return out
+}
+
+func g4MatchArithLeak(normQ, normA string, arithFacts []g4LeakArithFact) (string, bool) {
+	lowQ := strings.ToLower(normQ)
+	if strings.Contains(lowQ, "ones digit") || strings.Contains(lowQ, "pattern") {
+		return "", false
+	}
+	ansInt, err := strconv.Atoi(normA)
+	if err != nil {
+		return "", false
+	}
+	qInts := g4LeakIntRe.FindAllString(normQ, -1)
+	if len(qInts) != 2 {
+		return "", false
+	}
+	n1, _ := strconv.Atoi(qInts[0])
+	n2, _ := strconv.Atoi(qInts[1])
+	var pFacts []g4LeakArithFact
+	if n1+n2 == ansInt && n1 > 0 && n2 > 0 && ansInt >= 10 {
+		x, y := g4OrderPair(n1, n2)
+		pFacts = append(pFacts, g4LeakArithFact{"addsub", ansInt, x, y, ""})
+	} else if n1-n2 == ansInt && n2 > 0 && ansInt > 0 && n1 >= 10 {
+		x, y := g4OrderPair(n2, ansInt)
+		pFacts = append(pFacts, g4LeakArithFact{"addsub", n1, x, y, ""})
+	} else if n2-n1 == ansInt && n1 > 0 && ansInt > 0 && n2 >= 10 {
+		x, y := g4OrderPair(n1, ansInt)
+		pFacts = append(pFacts, g4LeakArithFact{"addsub", n2, x, y, ""})
+	}
+	if n1*n2 == ansInt && n1 > 1 && n2 > 1 && ansInt >= 12 {
+		x, y := g4OrderPair(n1, n2)
+		pFacts = append(pFacts, g4LeakArithFact{"muldiv", ansInt, x, y, ""})
+	} else if n2 > 1 && ansInt > 1 && n2*ansInt == n1 && n1 >= 12 {
+		x, y := g4OrderPair(n2, ansInt)
+		pFacts = append(pFacts, g4LeakArithFact{"muldiv", n1, x, y, ""})
+	} else if n1 > 1 && ansInt > 1 && n1*ansInt == n2 && n2 >= 12 {
+		x, y := g4OrderPair(n1, ansInt)
+		pFacts = append(pFacts, g4LeakArithFact{"muldiv", n2, x, y, ""})
+	}
+	for _, pf := range pFacts {
+		for _, lf := range arithFacts {
+			if lf.kind == pf.kind && lf.big == pf.big && lf.p1 == pf.p1 && lf.p2 == pf.p2 {
+				return fmt.Sprintf("arith fact %s (%s)", lf.raw, lf.kind), true
+			}
+		}
+	}
+	return "", false
+}
+
+func g4MatchFracLeak(normQ, normA string, fracTriples []g4LeakFracTriple) (string, bool) {
+	qFracs := g4LeakFracRe.FindAllString(normQ, -1)
+	if len(qFracs) != 2 || !g4LeakFracRe.MatchString(normA) {
+		return "", false
+	}
+	p1 := strings.Split(qFracs[0], "/")
+	p2 := strings.Split(qFracs[1], "/")
+	pa := strings.Split(normA, "/")
+	if len(p1) != 2 || len(p2) != 2 || len(pa) != 2 || p1[1] != p2[1] || p2[1] != pa[1] {
+		return "", false
+	}
+	den, _ := strconv.Atoi(p1[1])
+	a, _ := strconv.Atoi(p1[0])
+	b, _ := strconv.Atoi(p2[0])
+	c, _ := strconv.Atoi(pa[0])
+	var pTrips []g4LeakFracTriple
+	if a+b == c && a > 0 && b > 0 {
+		x, y := g4OrderPair(a, b)
+		pTrips = append(pTrips, g4LeakFracTriple{den, c, x, y, ""})
+	} else if a-b == c && b > 0 && c > 0 {
+		x, y := g4OrderPair(b, c)
+		pTrips = append(pTrips, g4LeakFracTriple{den, a, x, y, ""})
+	} else if b-a == c && a > 0 && c > 0 {
+		x, y := g4OrderPair(a, c)
+		pTrips = append(pTrips, g4LeakFracTriple{den, b, x, y, ""})
+	}
+	for _, pt := range pTrips {
+		for _, lt := range fracTriples {
+			if lt.den == pt.den && lt.big == pt.big && lt.p1 == pt.p1 && lt.p2 == pt.p2 {
+				return fmt.Sprintf("fraction fact %s", lt.raw), true
+			}
+		}
+	}
+	return "", false
+}
+
+func g4MatchEquivLeak(normQ, normA string, equivPairs []g4LeakEquivPair) (string, bool) {
+	if !g4LeakFracRe.MatchString(normA) && !g4LeakDecRe.MatchString(normA) {
+		return "", false
+	}
+	qFracs := g4LeakFracRe.FindAllString(normQ, -1)
+	qDecs := g4LeakDecRe.FindAllString(normQ, -1)
+	var singleVal string
+	if len(qFracs) == 1 && len(qDecs) == 0 {
+		singleVal = qFracs[0]
+	} else if len(qDecs) == 1 && len(qFracs) == 0 {
+		singleVal = qDecs[0]
+	}
+	if singleVal == "" {
+		return "", false
+	}
+	for _, eq := range equivPairs {
+		if (singleVal == eq.a && normA == eq.b) || (singleVal == eq.b && normA == eq.a) {
+			return fmt.Sprintf("equiv pair %s", eq.raw), true
+		}
+	}
+	return "", false
+}
+
+func g4ProblemMatchesLeakFact(stem, answer string, arithFacts []g4LeakArithFact, fracTriples []g4LeakFracTriple, equivPairs []g4LeakEquivPair) (string, bool) {
+	normQ := g4NormalizeLeakText(stem)
+	normA := strings.TrimSpace(g4NormalizeLeakText(answer))
+	if reason, hit := g4MatchArithLeak(normQ, normA, arithFacts); hit {
+		return reason, true
+	}
+	// Never strip whole parts off mixed numbers (e.g. 3 2/6 - 2 5/6 or 1 3/10).
+	if g4LeakMixedRe.MatchString(normQ) || g4LeakMixedRe.MatchString(normA) {
+		return "", false
+	}
+	if reason, hit := g4MatchFracLeak(normQ, normA, fracTriples); hit {
+		return reason, true
+	}
+	return g4MatchEquivLeak(normQ, normA, equivPairs)
+}
+
+// TestGrade4CourseWide74LessonLeakSentinel scans all 74 Grade 4 topics
+// (73 reviewed topics plus Lantern arith.mult.double) across every KP ordinal
+// against each topic's on-disk SVG, DiagramAlt, ThinkPrompt, WorkedExample and
+// Subgoals to ensure no lesson prints an exact practice problem or its reverse
+// fact above the active practice card.
+func TestGrade4CourseWide74LessonLeakSentinel(t *testing.T) {
+	// Deterministic detector positive and negative controls.
+	subFacts := g4ExtractLessonArithFacts(g4NormalizeLeakText("400 - 158 = 242 and 52 - 27 = 25 and 50 × 6 = 300 and 6 × 8 = 48"))
+	if _, hit := g4ProblemMatchesLeakFact("400 minus a number equals 158. What is the number?", "242", subFacts, nil, nil); !hit {
+		t.Fatal("Sentinel detector missed reverse subtraction {400,158,242}")
+	}
+	if _, hit := g4ProblemMatchesLeakFact(`\(52 - 25 = ?\)`, "27", subFacts, nil, nil); !hit {
+		t.Fatal("Sentinel detector missed reverse subtraction {52,25,27}")
+	}
+	if _, hit := g4ProblemMatchesLeakFact(`\(50 \times 6 = ?\)`, "300", subFacts, nil, nil); !hit {
+		t.Fatal("Sentinel detector missed worked multiplication {300,50,6}")
+	}
+	if _, hit := g4ProblemMatchesLeakFact("6 times what number equals 48?", "8", subFacts, nil, nil); !hit {
+		t.Fatal("Sentinel detector missed reverse-order division {48,6,8}")
+	}
+	if _, hit := g4ProblemMatchesLeakFact("What is 400,766 minus 331,158? (enter a number)", "69608", subFacts, nil, nil); hit {
+		t.Fatal("Sentinel detector false alarm on benign 400,766 - 331,158 = 69,608")
+	}
+	fracTrips := g4ExtractLessonFracTriples(g4NormalizeLeakText(`\frac{7}{8} - \frac{3}{8} = \frac{4}{8} and \frac{5}{6} - \frac{2}{6} = \frac{3}{6}`))
+	if _, hit := g4ProblemMatchesLeakFact(`\(\frac{7}{8} - \frac{4}{8} =\) ?`, "3/8", nil, fracTrips, nil); !hit {
+		t.Fatal("Sentinel detector missed reverse fraction subtraction 7/8 - 4/8 = 3/8")
+	}
+	if _, hit := g4ProblemMatchesLeakFact(`Subtract the mixed numbers $3 \frac{2}{6} - 2 \frac{5}{6}$.`, "3/6", nil, fracTrips, nil); hit {
+		t.Fatal("Sentinel detector false alarm stripping whole parts from mixed number 3 2/6 - 2 5/6 = 3/6")
+	}
+	if _, hit := g4ProblemMatchesLeakFact(`Subtract the mixed numbers $3\frac{2}{6} - 2\frac{5}{6}$.`, "3/6", nil, fracTrips, nil); hit {
+		t.Fatal("Sentinel detector false alarm on adjacent mixed-number LaTeX 3\\frac{2}{6}")
+	}
+	equivs := g4ExtractLessonEquivPairs(g4NormalizeLeakText(`3/10 = 30/100 and 0.1 = \frac{1}{10}`))
+	if _, hit := g4ProblemMatchesLeakFact("Write 30/100 as an equivalent fraction with denominator 10.", "3/10", nil, nil, equivs); !hit {
+		t.Fatal("Sentinel detector missed reverse tenths/hundredths 30/100 -> 3/10")
+	}
+	if _, hit := g4ProblemMatchesLeakFact("Write 0.1 as a fraction.", "1/10", nil, nil, equivs); !hit {
+		t.Fatal("Sentinel detector missed decimal/fraction 0.1 -> 1/10")
+	}
+	if _, hit := g4ProblemMatchesLeakFact(`Write $1\frac{3}{10}$ as hundredths.`, "30/100", nil, nil, equivs); hit {
+		t.Fatal("Sentinel detector false alarm stripping whole part from mixed number 1 3/10")
+	}
+
+	reg := generator.NewRegistry()
+	genall.Register(reg)
+	reg.SetGrade4(true)
+
+	reviewed := concepts.Grade4ReviewedTopics()
+	topicIDs := make([]string, 0, len(reviewed)+1)
+	seenTopic := map[string]bool{}
+	for _, tp := range reviewed {
+		if !seenTopic[tp.ID] {
+			seenTopic[tp.ID] = true
+			topicIDs = append(topicIDs, tp.ID)
+		}
+	}
+	if !seenTopic["arith.mult.double"] {
+		topicIDs = append(topicIDs, "arith.mult.double")
+	}
+	if len(topicIDs) != 74 {
+		t.Fatalf("expected 74 Grade 4 topics in course-wide Sentinel scan, got %d", len(topicIDs))
+	}
+
+	totalDraws := 0
+	for _, cid := range topicIDs {
+		spec, ok := grade4LessonSpecFor(cid)
+		if !ok {
+			t.Fatalf("missing Grade 4 lesson spec for %s", cid)
+		}
+		var lessonBuf strings.Builder
+		if spec.Diagram != "" {
+			svgPath := filepath.Join("..", "..", "web", "next-app", "public", filepath.FromSlash(strings.TrimPrefix(spec.Diagram, "/")))
+			lessonBuf.WriteString(g4NormalizeLeakText(g4ExtractSVGLeakText(svgPath)))
+			lessonBuf.WriteByte('\n')
+		}
+		lessonBuf.WriteString(g4NormalizeLeakText(spec.DiagramAlt))
+		for _, kp := range spec.KPs {
+			lessonBuf.WriteByte('\n')
+			lessonBuf.WriteString(g4NormalizeLeakText(kp.ThinkPrompt))
+			lessonBuf.WriteByte('\n')
+			lessonBuf.WriteString(g4NormalizeLeakText(kp.WorkedExample))
+			lessonBuf.WriteByte('\n')
+			lessonBuf.WriteString(g4NormalizeLeakText(strings.Join(kp.Subgoals, "\n")))
+		}
+		normAll := lessonBuf.String()
+		arithFacts := g4ExtractLessonArithFacts(normAll)
+		fracTriples := g4ExtractLessonFracTriples(normAll)
+		equivPairs := g4ExtractLessonEquivPairs(normAll)
+
+		// Include KP 0 (Review/Quiz) and every lesson section KP 1..N.
+		kps := make([]int, 0, len(spec.KPs)+1)
+		kps = append(kps, 0)
+		for k := 1; k <= len(spec.KPs); k++ {
+			kps = append(kps, k)
+		}
+		for _, kpOrd := range kps {
+			for i := 0; i < 300; i++ {
+				p, err := reg.GenerateContext(cid, generator.GeneratorContext{
+					Difficulty: 0.35 + float64(i%3)*0.25,
+					Seed:       int64(82000 + kpOrd*1000 + i),
+					KPOrdinal:  kpOrd,
+					Grade4:     true,
+				})
+				if err != nil {
+					t.Fatalf("%s KP %d generate failed: %v", cid, kpOrd, err)
+				}
+				totalDraws++
+				stem := generator.QuestionStem(p.Question)
+				if reason, hit := g4ProblemMatchesLeakFact(stem, p.Answer, arithFacts, fracTriples, equivPairs); hit {
+					t.Errorf("Course-wide Sentinel leak on %s KP %d (%s): Q=%q A=%q", cid, kpOrd, reason, stem, p.Answer)
+					break
+				}
+				// Rounding worked/midpoint target guard on arith.round.thousands.
+				if cid == "arith.round.thousands" {
+					for _, bad := range []string{"4,320", "4,680", "4,500", "24,680", "548,260", "545,000", "49,962", "49,950"} {
+						if strings.Contains(stem, "Round "+bad+" ") {
+							t.Errorf("Course-wide Sentinel rounding leak on %s KP %d: Q=%q A=%q", cid, kpOrd, stem, p.Answer)
+							break
+						}
+					}
+				}
+			}
+		}
+	}
+	t.Logf("Course-wide 74-topic Sentinel scanned %d generated Grade 4 items across 74 topics", totalDraws)
 }

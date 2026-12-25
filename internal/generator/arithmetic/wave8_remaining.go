@@ -382,7 +382,7 @@ func w8PartialQuotients(kp int, g4 bool) generator.Problem {
 		q := tensChunk + onesChunk
 		rem := w8RR(0, divisor-1)
 		dividend := divisor*q + rem
-		for (dividend == 98 && divisor == 6) || (dividend == 75 && divisor == 4) || (dividend == 86 && divisor == 5) || (dividend-divisor*tensChunk == q) {
+		for (dividend == 98 && divisor == 6) || (dividend == 96 && divisor == 6) || (dividend == 75 && divisor == 4) || (dividend == 72 && divisor == 4) || (dividend == 86 && divisor == 5) || (dividend-divisor*tensChunk == q) {
 			onesChunk = w8RR(2, 9)
 			q = tensChunk + onesChunk
 			dividend = divisor*q + rem

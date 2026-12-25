@@ -27,17 +27,18 @@ func grade4TenthsHundredths(kp int) generator.Problem {
 	case 1:
 		// 50/50 tenths -> hundredths vs. hundredths -> tenths across proper (1..9, 60%)
 		// and 1-to-2-whole improper tenths (11..19, 40%) so every item fits on the 1- or
-		// 2-whole 10x10 hundred-grid workbench -> 30 distinct items.
-		// Exclude worked examples (3/10, 12/10; 70/100, 140/100) and ThinkPrompt (5/10, 80/100).
+		// 2-whole 10x10 hundred-grid workbench -> 24 distinct items (12 per direction).
+		// Exclude worked examples (3/10=30/100, 4/10=40/100, 70/100=7/10, 12/10=120/100,
+		// 140/100=14/10) and ThinkPrompt (5/10) symmetrically in both directions.
+		proper := []int{1, 2, 6, 8, 9}
+		improper := []int{11, 13, 15, 16, 17, 18, 19}
+		var a int
+		if rand.Intn(5) < 3 {
+			a = proper[rand.Intn(len(proper))]
+		} else {
+			a = improper[rand.Intn(len(improper))]
+		}
 		if rand.Intn(2) == 0 {
-			proper := []int{1, 2, 4, 6, 7, 8, 9}
-			improper := []int{11, 13, 14, 15, 16, 17, 18, 19}
-			var a int
-			if rand.Intn(5) < 3 {
-				a = proper[rand.Intn(len(proper))]
-			} else {
-				a = improper[rand.Intn(len(improper))]
-			}
 			q := fmt.Sprintf("Write %d/10 as an equivalent fraction with denominator 100.", a)
 			ans := fmt.Sprintf("%d/100", a*10)
 			expl := fmt.Sprintf("Each tenth splits into 10 hundredths. Multiply both numerator and denominator by 10: %d/10 = (%d x 10)/(10 x 10) = %d/100.", a, a, a*10)
@@ -48,14 +49,6 @@ func grade4TenthsHundredths(kp int) generator.Problem {
 					"num": strconv.Itoa(a * 10), "den": "100", "answer": ans,
 				},
 			}
-		}
-		proper := []int{1, 2, 3, 4, 5, 6, 9}
-		improper := []int{11, 12, 13, 15, 16, 17, 18, 19}
-		var a int
-		if rand.Intn(5) < 3 {
-			a = proper[rand.Intn(len(proper))]
-		} else {
-			a = improper[rand.Intn(len(improper))]
 		}
 		q := fmt.Sprintf("Write %d/100 as an equivalent fraction with denominator 10.", a*10)
 		ans := fmt.Sprintf("%d/10", a)

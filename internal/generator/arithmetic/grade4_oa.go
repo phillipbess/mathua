@@ -26,15 +26,32 @@ func grade4WordComparison(kp int) generator.Problem {
 		mode = 1 + rand.Intn(3)
 	}
 	isExcluded := func(a, b int) bool {
-		// Worked examples and Think First pairs: (6,4), (5,3), (35,5), (48,6), (45,5), (14,3), (12,3).
+		// Worked examples, Think First pairs and their reverse fact families:
+		// {24,4,6}, {15,3,5}, {35,5,7}, {48,6,8}, {45,5,9}, {42,3,14}, {36,3,12}, {60,6,10}, {84,6,14}, {56,4,14}.
+		x, y := a, b
+		if x > y {
+			x, y = y, x
+		}
 		switch {
-		case (a == 6 && b == 4) || (a == 4 && b == 6):
+		case (x == 4 && y == 6) || (x == 4 && y == 24) || (x == 6 && y == 24):
 			return true
-		case (a == 5 && b == 3) || (a == 3 && b == 5):
+		case (x == 3 && y == 5) || (x == 3 && y == 15) || (x == 5 && y == 15):
 			return true
-		case (a == 35 && b == 5) || (a == 48 && b == 6) || (a == 45 && b == 5):
+		case (x == 5 && y == 7) || (x == 5 && y == 35) || (x == 7 && y == 35):
 			return true
-		case (a == 14 && b == 3) || (a == 12 && b == 3) || (a == 24 && b == 6) || (a == 84 && b == 6) || (a == 14 && b == 6):
+		case (x == 6 && y == 8) || (x == 6 && y == 48) || (x == 8 && y == 48):
+			return true
+		case (x == 5 && y == 9) || (x == 5 && y == 45) || (x == 9 && y == 45):
+			return true
+		case (x == 3 && y == 14) || (x == 3 && y == 42) || (x == 14 && y == 42):
+			return true
+		case (x == 3 && y == 12) || (x == 3 && y == 36) || (x == 12 && y == 36):
+			return true
+		case (x == 6 && y == 10) || (x == 6 && y == 60) || (x == 10 && y == 60):
+			return true
+		case (x == 6 && y == 14) || (x == 6 && y == 84) || (x == 14 && y == 84):
+			return true
+		case (x == 4 && y == 14) || (x == 4 && y == 56) || (x == 14 && y == 56):
 			return true
 		}
 		return false

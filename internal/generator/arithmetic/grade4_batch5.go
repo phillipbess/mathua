@@ -1492,7 +1492,7 @@ func grade4FactFamiliesProblem(kp int) generator.Problem {
 		for {
 			a = 3 + rand.Intn(10) // 3..12
 			b = 3 + rand.Intn(10)
-			if a != b && !((a == 6 && b == 8) || (a == 8 && b == 6)) {
+			if a != b && !((a == 6 && b == 8) || (a == 8 && b == 6) || (a == 4 && b == 12) || (a == 12 && b == 4)) {
 				break
 			}
 		}

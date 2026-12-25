@@ -717,7 +717,7 @@ func grade4SubDoubleProblem(kp int) generator.Problem {
 		}
 		a = tA*10 + oA
 		b = tB*10 + oB
-		if (a == 68 && b == 25) || (a == 79 && b == 34) || (a == 64 && b == 24) {
+		if (a == 68 && (b == 25 || b == 43)) || (a == 79 && (b == 34 || b == 45)) || (a == 64 && (b == 24 || b == 40)) {
 			continue
 		}
 		break
