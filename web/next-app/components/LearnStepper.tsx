@@ -25,7 +25,7 @@ import Slice2PracticeVisual, { isSlice2InteractiveSubmission, questionExceedsTwo
 import { parseChoices, stemWithoutChoices, substantiveGraderFeedback } from '../lib/choices'
 import ConceptReference from './ConceptReference'
 import PrerequisitePanel from './PrerequisitePanel'
-import { getLessonKPs, getLessonPractice, getLessonReadiness, getNext, submitStudyAnswer, getProgress, getErrorStatus, getTopicLockedPrerequisites, getLessonState, saveLessonState, clearLessonState, type EligibilityPrereq, type Grade4LessonState, type Grade4VisualDraft, type KpInfo, type PracticeQuestion, type ReadinessRes, type ConceptProgress } from '../lib/api'
+import { getLessonKPs, getLessonPractice, getLessonReadiness, getNext, submitStudyAnswer, getProgress, getErrorStatus, getTopicLockedPrerequisites, isFamilyPausedError, getLessonState, saveLessonState, clearLessonState, type EligibilityPrereq, type Grade4LessonState, type Grade4VisualDraft, type KpInfo, type PracticeQuestion, type ReadinessRes, type ConceptProgress } from '../lib/api'
 import ReportButton from './ReportButton'
 import { getGuestId, getToken, getUserInfo } from '../lib/auth'
 import { upcomingLocked, hrefConceptId, type Shelf, type LockedSuccessor } from '../lib/nextUp'
@@ -87,6 +87,7 @@ type Entry =
   | QEntry
   | { key: number; kind: 'kpdiv'; kpIndex: number }
   | { key: number; kind: 'halt' }
+  | { key: number; kind: 'prereq_gate'; blockedPrerequisiteIds: string[]; blockedPrerequisites?: EligibilityPrereq[] }
   | { key: number; kind: 'cooldown'; nextHref?: string; nextLabel?: string }
   | {
       key: number
@@ -381,6 +382,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
   const [closedKpDivs, setClosedKpDivs] = useState<Record<number, boolean>>({})
   const [revealedKpDivs, setRevealedKpDivs] = useState<Record<number, boolean>>({})
   const [error, setError] = useState('')
+  const [pausedNotice, setPausedNotice] = useState('')
   const [loading, setLoading] = useState(true)
   const [startingPractice, setStartingPractice] = useState(false)
   // Next head for the done state: re-fetched on entering done (after the
@@ -438,6 +440,23 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
     lessonSessionEpochRef.current += 1
   }, [])
 
+  const lastMissKey = (() => {
+    for (let i = entries.length - 1; i >= 0; i -= 1) {
+      const item = entries[i]
+      if (item.kind === 'q' && item.feedback && !item.feedback.correct) return item.key
+    }
+    return undefined
+  })()
+  const prevEntryBeforeLast = entries.length >= 2 ? entries[entries.length - 2] : undefined
+  const prevBeforeHalt = entries.length >= 3 ? entries[entries.length - 3] : undefined
+  const prevWasMiss =
+    process.env.MATHUA_GRADE4 === '1' &&
+    (
+      (prevEntryBeforeLast?.kind === 'q' && prevEntryBeforeLast.feedback?.correct === false) ||
+      (prevEntryBeforeLast?.kind === 'halt' && prevBeforeHalt?.kind === 'q' && prevBeforeHalt.feedback?.correct === false)
+    )
+  const lastMissFeedbackRef = useRef<HTMLDivElement>(null)
+
   useEffect(() => {
     reduceMotion.current = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
   }, [])
@@ -449,8 +468,23 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
       bottomRef.current?.scrollIntoView(options)
       return
     }
+    if (lastEntryKind === 'prereq_gate') {
+      if (prevWasMiss && lastMissFeedbackRef.current) {
+        lastMissFeedbackRef.current.scrollIntoView({ behavior: reduceMotion.current ? 'auto' : 'smooth', block: 'start' })
+      } else {
+        bottomRef.current?.scrollIntoView(options)
+      }
+      return
+    }
     const card = questionCardRef.current
     if (lastEntryKind !== 'q' || !card) return
+    // On mobile / narrow screens in family mode, do not yank focus and scroll
+    // past a just-missed correction onto the next blank input. Keep the miss
+    // verdict, first cue and worked explanation in view first.
+    if (prevWasMiss && lastMissFeedbackRef.current) {
+      lastMissFeedbackRef.current.scrollIntoView({ behavior: reduceMotion.current ? 'auto' : 'smooth', block: 'start' })
+      return
+    }
     // A new question card focuses its answer field, but a late effect must not
     // pull focus away from a control the learner already reached inside this
     // card, such as Report. React 19 can run this effect after the first click.
@@ -473,7 +507,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
     const availableHeight = (window.visualViewport?.height ?? window.innerHeight) - topPadding - bottomMargin
     const target = card.getBoundingClientRect().height <= availableHeight ? card : answerFormRef.current
     target?.scrollIntoView(options)
-  }, [lastEntryKey, lastEntryKind])
+  }, [lastEntryKey, lastEntryKind, prevWasMiss])
 
   const refill = useCallback(async (diff: number, exclude: string[], kpOrdinal: number, epoch: number, focus?: string, count = 3): Promise<PracticeQuestion[]> => {
     const pr = await getLessonPractice(conceptId, count, { seed: Date.now() % 100000, exclude, difficulty: diff, kp_ordinal: kpOrdinal, focus })
@@ -494,6 +528,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
     setStartingPractice(false)
     setLoading(true)
     setError('')
+    setPausedNotice('')
     setIneligible(null)
     try {
       const [kpRes, readyRes] = await Promise.all([getLessonKPs(conceptId), getLessonReadiness(conceptId)])
@@ -680,7 +715,11 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
       setBuffer(pr.questions)
       setEntries([{ key: nextKey(), kind: 'intro', kpIndex: 0 }])
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Failed to load lesson')
+      if (process.env.MATHUA_GRADE4 === '1' && isFamilyPausedError(e)) {
+        setPausedNotice('Lessons are paused by a parent. Your work is saved and will be waiting when lessons resume.')
+      } else {
+        setError(e instanceof Error ? e.message : 'Failed to load lesson')
+      }
     } finally {
       setLoading(false)
     }
@@ -1156,6 +1195,18 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
         const submitSession = lessonSessionEpochRef.current
         appendAfter(350, async () => {
           if (lessonSessionEpochRef.current !== submitSession) return
+          if (family && res.blocked_prerequisites && res.blocked_prerequisites.length > 0 && !(advance && entry.kpIndex + 1 >= total)) {
+            setEntries(prev => [
+              ...prev,
+              {
+                key: nextKey(),
+                kind: 'prereq_gate',
+                blockedPrerequisiteIds: res.blocked_prerequisites ?? [],
+                blockedPrerequisites: res.blocked_prerequisite_details,
+              },
+            ])
+            return
+          }
           if (family && studyTimer.checkTargetReachedNow()) {
             if (advance && entry.kpIndex + 1 >= total) {
               if (!lessonRecordedRef.current) {
@@ -1268,6 +1319,18 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
         const submitSession = lessonSessionEpochRef.current
         appendAfter(350, async () => {
           if (lessonSessionEpochRef.current !== submitSession) return
+          if (family && res.blocked_prerequisites && res.blocked_prerequisites.length > 0) {
+            setEntries(prev => [
+              ...prev,
+              {
+                key: nextKey(),
+                kind: 'prereq_gate',
+                blockedPrerequisiteIds: res.blocked_prerequisites ?? [],
+                blockedPrerequisites: res.blocked_prerequisite_details,
+              },
+            ])
+            return
+          }
           if (family && res.cooldown_active) {
             // Engine cooldown is active for this concept: preserve the saved
             // bookmark with a fresh pending question and surface the scheduled
@@ -1394,10 +1457,45 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
       }
     } catch (e) {
       const blockedPrerequisiteIds = getTopicLockedPrerequisites(e)
+      const latestVisualDraft = latestDraftsRef.current.has(key)
+        ? latestDraftsRef.current.get(key)?.visualDraft
+        : entry.visualDraft
       if (blockedPrerequisiteIds !== null) {
+        if (family && conceptId !== 'arith.mult.double') {
+          const pendingQuestion = sanitizePendingQuestion(entry.q)
+          persistLessonState({
+            concept_id: conceptId,
+            kp_index: entry.kpIndex,
+            consecutive: consecutiveRef.current,
+            answered: answeredRef.current,
+            correct: correctRef.current,
+            pending_question: pendingQuestion,
+            draft: currentAnswer.slice(0, 200),
+            visual_draft: sanitizeBookmarkVisualDraft(conceptId, pendingQuestion, latestVisualDraft),
+          }, true)
+        }
         setEntry(key, {
           blockedPrerequisiteIds,
           error: 'This topic now needs prerequisite practice before you can continue. This answer was not graded.',
+        })
+        return
+      }
+      if (family && isFamilyPausedError(e)) {
+        if (conceptId !== 'arith.mult.double') {
+          const pendingQuestion = sanitizePendingQuestion(entry.q)
+          persistLessonState({
+            concept_id: conceptId,
+            kp_index: entry.kpIndex,
+            consecutive: consecutiveRef.current,
+            answered: answeredRef.current,
+            correct: correctRef.current,
+            pending_question: pendingQuestion,
+            draft: currentAnswer.slice(0, 200),
+            visual_draft: sanitizeBookmarkVisualDraft(conceptId, pendingQuestion, latestVisualDraft),
+          }, true)
+        }
+        setEntry(key, {
+          error: 'Lessons are paused by a parent. Your work is saved and will be waiting when lessons resume.',
         })
         return
       }
@@ -1480,14 +1578,36 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
     </Link>
   )
 
+  if (family && pausedNotice && entries.length === 0) {
+    const title = conceptDisplayLabel(conceptId)
+    return (
+      <section className="max-w-2xl mx-auto rounded-2xl border border-[#3c5684] bg-[#132343] p-6 text-[#fff9ec]" role="status">
+        <h2 className="text-xl font-semibold">{title}</h2>
+        <p className="mt-2 text-base font-medium text-[#ffcf82]">Lessons are paused</p>
+        <p className="mt-2 text-sm text-[#dbe5ff]">{pausedNotice}</p>
+        {familyHome}
+      </section>
+    )
+  }
+
   // A locked topic is explained, never started. The server refused the questions;
   // this renders its reason and a path into each prerequisite's own reference page.
   if (ineligible && entries.length === 0) {
     const title = conceptDisplayLabel(conceptId)
     if (family) return (
-      <section>
+      <section className="max-w-2xl mx-auto">
         <h2 className="text-xl">{title}</h2>
-        <p className="mt-3">There’s another step to take first. Go back to see what to work on next.</p>
+        <p className="mt-3">There’s another step to take first. Finish the prerequisite lesson below, then come back here.</p>
+        {(ineligible.prerequisites?.length ?? 0) > 0 && (
+          <PrerequisitePanel
+            topicTitle={title}
+            heading="Finish this step first"
+            intro="Open the prerequisite lesson below, then return here to continue."
+            prerequisites={ineligible.prerequisites ?? []}
+            returnStack={prereqStack}
+            actionTarget="learn"
+          />
+        )}
         {familyHome}
       </section>
     )
@@ -1559,6 +1679,11 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
   return (
     <div className="max-w-2xl mx-auto">
       <div className={family ? 'py-2 mb-4 flex flex-wrap items-center gap-2 text-[13px] font-medium text-[#c5d6f2] border-b border-[#2b4269]' : 'sticky top-0 z-10 bg-mathua-bg backdrop-blur py-2 mb-4 flex items-center gap-2 font-mono text-[11px] text-mathua-muted border-b border-mathua-border'}>
+        {family && back && (
+          <Link href={back.href} className="mr-2 text-[#ffd479] hover:underline">
+            ← Back to {returnToLabel}
+          </Link>
+        )}
         <span>Section {Math.min(kpIndex + 1, Math.max(kps.length, 1))} of {Math.max(kps.length, 1)}</span>
         {totalAnswered > 0 && <span>· {totalCorrect}/{totalAnswered} correct</span>}
         {!family && totalXP !== 0 && <span className={totalXP > 0 ? 'text-yellow-400' : 'text-mathua-red'}>· {totalXP > 0 ? '+' : ''}{totalXP} XP</span>}
@@ -1824,6 +1949,33 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
               </div>
             )
           }
+          if (e.kind === 'prereq_gate') {
+            const detailById = new Map((e.blockedPrerequisites ?? []).map(p => [p.conceptId, p]))
+            const gatePrereqs: EligibilityPrereq[] = (e.blockedPrerequisiteIds.length ? e.blockedPrerequisiteIds : prerequisites.flatMap(p => p.met ? [] : [p.conceptId])).map(id => {
+              const fromDetail = detailById.get(id)
+              if (fromDetail) return fromDetail
+              const fromReadiness = prerequisites.find(p => p.conceptId === id)
+              return {
+                conceptId: id,
+                title: fromReadiness?.title ?? concepts.find(c => c.id === id)?.label ?? id,
+                state: fromReadiness?.state ?? '',
+                met: false,
+              }
+            })
+            return (
+              <div key={e.key} data-testid="prereq-gate-card">
+                <PrerequisitePanel
+                  heading="Review prerequisites to continue"
+                  intro={family
+                    ? 'Before the next question, finish the prerequisite lesson below. Your progress here is saved so you can come right back.'
+                    : 'Study the prerequisites below, then use their practice action. Return here when you are ready.'}
+                  prerequisites={gatePrereqs}
+                  returnStack={prereqStack}
+                  actionTarget={family ? 'learn' : 'study'}
+                />
+              </div>
+            )
+          }
           if (e.kind === 'cooldown') {
             return (
               <section
@@ -1906,7 +2058,17 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
                     This topic is now charted in your Night Sky. Fresh answers you get right on your own help your star shine.
                   </p>
                   {e.note && <p role="status" className="mt-1.5 text-sm text-[#dbe5ff]">{e.note}</p>}
-                  {familyHome}
+                  <div className="flex flex-wrap items-center gap-3">
+                    {back && (
+                      <Link
+                        href={back.href}
+                        className="mt-4 inline-flex items-center min-h-[44px] rounded-xl bg-[#ffcd79] px-5 py-2 font-semibold text-[#101b35]"
+                      >
+                        ← Back to {returnToLabel}
+                      </Link>
+                    )}
+                    {familyHome}
+                  </div>
                 </div>
               </section>
             )
@@ -2140,7 +2302,9 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
                   <p className={family ? 'mt-2 text-sm text-[#dce7fa]' : 'mt-2 font-mono text-xs text-mathua-secondary'}>Your answer: {qe.answer}</p>
                   <PrerequisitePanel
                     heading="Review prerequisites to continue"
-                    intro="Study the prerequisites below, then use their practice action. Return here when you are ready."
+                    intro={family
+                      ? 'Open the prerequisite lesson below to finish it, then come back here. Your answer is saved.'
+                      : 'Study the prerequisites below, then use their practice action. Return here when you are ready.'}
                     prerequisites={(qe.blockedPrerequisiteIds?.length ? qe.blockedPrerequisiteIds : prerequisites.flatMap(p => p.met ? [] : [p.conceptId])).map(id => ({
                       conceptId: id,
                       title: prerequisites.find(p => p.conceptId === id)?.title ?? concepts.find(c => c.id === id)?.label ?? id,
@@ -2148,6 +2312,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
                       met: false,
                     }))}
                     returnStack={prereqStack}
+                    actionTarget={family ? 'learn' : 'study'}
                   />
                   <button type="button" onClick={practiceAgain} className={family ? 'mt-3 rounded-xl border border-[#4a6494] bg-[#1a2c4f] px-4 py-2 text-sm font-medium text-[#fff9ec] hover:border-[#ffd479]' : 'mt-3 border border-mathua-border px-4 py-2 font-mono text-xs text-mathua-secondary hover:text-mathua-blue'}>Restart lesson</button>
                 </div>
@@ -2168,7 +2333,11 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
                 </div>
               )}
               {locked && qe.feedback && (
-                <div className={family ? `mt-4 rounded-xl border p-4 ${qe.feedback.correct ? 'border-[#34d399]/50 bg-[#0f2b2a]/70' : 'border-[#e4aa5a]/55 bg-[#1b2742]'}` : 'mt-3'}>
+                <div
+                  ref={qe.key === lastMissKey ? lastMissFeedbackRef : undefined}
+                  data-feedback-card={qe.feedback.correct ? 'correct' : 'miss'}
+                  className={family ? `mt-4 rounded-xl border p-4 ${qe.feedback.correct ? 'border-[#34d399]/50 bg-[#0f2b2a]/70' : 'border-[#e4aa5a]/55 bg-[#1b2742]'}` : 'mt-3'}
+                >
                   <p className={family ? `text-[15px] font-semibold ${qe.feedback.correct ? 'text-[#6ee7b7]' : 'text-[#ffd791]'}` : `font-mono text-xs ${qe.feedback.correct ? 'text-green-400' : 'text-red-400'}`}>
                     {qe.feedback.correct
                       ? (family ? '✓ Correct' : `✓ ${qe.feedback.xp ? `+${qe.feedback.xp} XP` : 'Correct'}`)

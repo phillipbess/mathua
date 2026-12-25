@@ -11,7 +11,7 @@ vi.mock('../lib/auth', async (importOriginal) => {
 })
 
 import { authedFetch } from '../lib/auth'
-import { getErrorMessage, getTopicLockedPrerequisites, submitStudyAnswer } from '../lib/api'
+import { getErrorMessage, getLessonPractice, getPausedUntil, getTopicLockedPrerequisites, isFamilyPausedError, submitStudyAnswer } from '../lib/api'
 
 const ok = () =>
   new Response(JSON.stringify({ correct: true, feedback: 'Correct', xp: 1 }), {
@@ -55,5 +55,23 @@ describe('submitStudyAnswer submission id', () => {
     const error = await submitStudyAnswer('a', '4', 5, '2+2').catch(e => e)
     expect(getErrorMessage(error)).toBe('student_id not permitted')
     expect(getTopicLockedPrerequisites(error)).toBeNull()
+  })
+
+  it('preserves structured FAMILY_PAUSED metadata from getLessonPractice without misclassifying ordinary 409s', async () => {
+    vi.mocked(authedFetch).mockResolvedValueOnce(new Response(JSON.stringify({
+      error: 'Lessons are paused. Your work is saved.',
+      code: 'FAMILY_PAUSED',
+      paused_until: '2026-12-30',
+    }), { status: 409 }))
+    const pausedErr = await getLessonPractice('arith.add.four_digit', 3).catch(e => e)
+    expect(isFamilyPausedError(pausedErr)).toBe(true)
+    expect(getPausedUntil(pausedErr)).toBe('2026-12-30')
+
+    vi.mocked(authedFetch).mockResolvedValueOnce(new Response(JSON.stringify({
+      error: 'no active question; re-serve it',
+    }), { status: 409 }))
+    const staleErr = await submitStudyAnswer('arith.add.four_digit', '10', 5, '5+5').catch(e => e)
+    expect(isFamilyPausedError(staleErr)).toBe(false)
+    expect(getPausedUntil(staleErr)).toBeUndefined()
   })
 })

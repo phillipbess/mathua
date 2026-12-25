@@ -207,6 +207,16 @@ export function incompleteAnswerGuidance(
   }
 
   if (/\nA\)\s/.test(question)) return null
+
+  if (
+    isWholeNumberPrompt(conceptId, question) &&
+    cleaned.includes(',') &&
+    /^[0-9,\s]+$/.test(cleaned) &&
+    !/^[1-9]\d{0,2}(?:,\d{3})+$/.test(cleaned)
+  ) {
+    return 'Check your comma placement: put three digits after each comma, or write the number without commas.'
+  }
+
   if (!isPureFractionOrMixedEntry(cleaned)) return null
 
   if (isWholeNumberPrompt(conceptId, question)) {

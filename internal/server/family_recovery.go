@@ -1,7 +1,9 @@
 package server
 
 import (
+	"crypto/sha256"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"sort"
 	"strings"
@@ -13,11 +15,21 @@ import (
 
 type familyLearnerSummary struct {
 	StudentID   string `json:"student_id"`
+	ProfileCode string `json:"profile_code"`
 	Name        string `json:"name"`
 	Attempts    int    `json:"attempts"`
+	RecentTopic string `json:"recent_topic,omitempty"`
 	LastActive  string `json:"last_active,omitempty"`
 	HasProgress bool   `json:"has_progress"`
 	HasPending  bool   `json:"has_pending"`
+}
+
+// familyProfileCode derives a stable, non-private short tag from student_id so
+// parents can tell apart matching Guest profiles across refreshes and row
+// reorderings without exposing raw identifiers.
+func familyProfileCode(studentID string) string {
+	sum := sha256.Sum256([]byte("nightfall-profile-tag:" + studentID))
+	return fmt.Sprintf("%02X%02X", sum[0], sum[1])
 }
 
 func (s *Server) isRecoverableFamilyLearner(studentID string) (*storage.Student, bool, error) {
@@ -93,9 +105,15 @@ func (s *Server) handleFamilyLearners(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		var latest time.Time
+		var latestAttemptAt time.Time
+		var latestConceptID string
 		for _, a := range attempts {
 			if a.Timestamp.After(latest) {
 				latest = a.Timestamp
+			}
+			if a.ConceptID != "" && (latestConceptID == "" || !a.Timestamp.Before(latestAttemptAt)) {
+				latestAttemptAt = a.Timestamp
+				latestConceptID = a.ConceptID
 			}
 		}
 		for _, p := range progress {
@@ -130,10 +148,18 @@ func (s *Server) handleFamilyLearners(w http.ResponseWriter, r *http.Request) {
 		if name == "" {
 			name = "Learner"
 		}
+		recentTopic := ""
+		if latestConceptID != "" && s.eng != nil && s.eng.GetDAG() != nil {
+			if c := s.eng.GetDAG().Concept(latestConceptID); c != nil {
+				recentTopic = strings.TrimSpace(c.Label)
+			}
+		}
 		item := familyLearnerSummary{
 			StudentID:   st.ID,
+			ProfileCode: familyProfileCode(st.ID),
 			Name:        name,
 			Attempts:    len(attempts),
+			RecentTopic: recentTopic,
 			HasProgress: hasProgress,
 			HasPending:  hasPending,
 		}

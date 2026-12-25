@@ -313,12 +313,34 @@ export function getTopicLockedPrerequisites(err: unknown): string[] | null {
   return e.status === 403 && e.code === 'TOPIC_LOCKED' ? e.prerequisiteConceptIds ?? [] : null
 }
 
+// oxlint-disable-next-line anti-slop/no-unknown-parameters -- API failures are catch values
+export function isFamilyPausedError(err: unknown): boolean {
+  if (!(err instanceof Error)) return false
+  const e = err as Error & { status?: number; code?: string; serverMessage?: string }
+  if (e.status !== 409) return false
+  return e.code === 'FAMILY_PAUSED' || /lessons are paused/i.test(e.serverMessage || e.message)
+}
+
+// oxlint-disable-next-line anti-slop/no-unknown-parameters -- API failures are catch values
+export function getPausedUntil(err: unknown): string | undefined {
+  if (!(err instanceof Error)) return undefined
+  const until = (err as Error & { pausedUntil?: unknown }).pausedUntil
+  return typeof until === 'string' && until.trim() ? until.trim() : undefined
+}
+
 async function throwWithResponse(res: Response, fallbackMsg: string): Promise<never> {
   let serverMessage = ''
   let code: string | undefined
+  let pausedUntil: string | undefined
   let prerequisiteConceptIds: string[] | undefined
   try {
-    const data = await res.json() as { error?: string | { code?: string; message?: string; details?: { prerequisiteConceptIds?: unknown } } }
+    const data = await res.json() as {
+      error?: string | { code?: string; message?: string; details?: { prerequisiteConceptIds?: unknown } }
+      code?: string
+      paused_until?: string
+    }
+    if (typeof data?.code === 'string') code = data.code
+    if (typeof data?.paused_until === 'string') pausedUntil = data.paused_until
     if (data && typeof data.error === 'string') serverMessage = data.error
     else if (data?.error && typeof data.error === 'object') {
       if (typeof data.error.message === 'string') serverMessage = data.error.message
@@ -328,7 +350,7 @@ async function throwWithResponse(res: Response, fallbackMsg: string): Promise<ne
     }
   } catch { /* ignore json parse */ }
   const msg = serverMessage ? `${fallbackMsg}: ${serverMessage}` : fallbackMsg
-  throw Object.assign(new Error(msg), { status: res.status, serverMessage, code, prerequisiteConceptIds })
+  throw Object.assign(new Error(msg), { status: res.status, serverMessage, code, pausedUntil, prerequisiteConceptIds })
 }
 
 export async function getProgress(studentID: string): Promise<Record<string, ConceptProgress>> {
@@ -1418,7 +1440,7 @@ export async function getLessonPractice(conceptId: string, count = 5, opts?: { s
 	if (opts?.focus) params.set('focus', opts.focus)
 	for (const ex of opts?.exclude ?? []) params.append('exclude', ex)
 	const res = await authedFetch(`${API_BASE}/api/lessons/${encodeURIComponent(conceptId)}/practice?${params.toString()}`)
-	if (!res.ok) throw new Error(`Lesson practice fetch failed: ${res.status}`)
+	if (!res.ok) await throwWithResponse(res, `Lesson practice fetch failed: ${res.status}`)
 	return res.json()
 }
 
@@ -1702,6 +1724,12 @@ export interface StudyAnswerRes {
 	 * the next scheduled alternative while preserving the saved bookmark.
 	 */
 	cooldown_active?: boolean
+	/**
+	 * Unmet prerequisite concept ids when this answer changed eligibility so
+	 * the lesson can surface prerequisite repair before offering another input.
+	 */
+	blocked_prerequisites?: string[]
+	blocked_prerequisite_details?: EligibilityPrereq[]
 }
 
 interface StudyAnswerBody {

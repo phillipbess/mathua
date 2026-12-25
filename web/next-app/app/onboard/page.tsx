@@ -18,7 +18,7 @@ import {
   type GoalPlanRes,
   type DiagnosticProgress,
 } from '../../lib/api'
-import { getErrorMessage, getErrorStatus } from '../../lib/api'
+import { getErrorMessage, getErrorStatus, getPausedUntil, isFamilyPausedError } from '../../lib/api'
 import { formatForGradingType, formatForQuestion, incompleteAnswerGuidance, type AnswerFormat } from '../../lib/answerFormat'
 import {
   MAX_SKIPS,
@@ -353,6 +353,7 @@ export default function OnboardPage() {
   const [loading, setLoading] = useState(false)
   const [confirming, setConfirming] = useState(false)
   const [familyError, setFamilyError] = useState('')
+  const [pausedByParent, setPausedByParent] = useState(false)
   const [resumeApplied, setResumeApplied] = useState(false)
   const studyTimer = useStudyBlockTimer({
     active: isFamily && step === 'diagnostic',
@@ -481,6 +482,7 @@ export default function OnboardPage() {
       setValidationError('')
       setPlanError('')
       setFamilyError('')
+      setPausedByParent(false)
       setFinished(false)
       setPlan(null)
     }
@@ -549,6 +551,7 @@ export default function OnboardPage() {
       familyOwnerRef.current = ownerId
       storeFamilySession(ownerId, res.session_id, 'diagnostic')
       setFamilyError('')
+      setPausedByParent(false)
       setResumeApplied(false)
     } else {
       storeSession(res.session_id, 'diagnostic')
@@ -586,10 +589,29 @@ export default function OnboardPage() {
     }
   }
 
+  // oxlint-disable-next-line anti-slop/no-unknown-parameters -- catch value: unknown is the standard error contract
+  function handleFamilyPause(err: unknown, keepResume: boolean): boolean {
+    if (!isFamily || !isFamilyPausedError(err)) return false
+    const until = getPausedUntil(err)
+    setPausedByParent(true)
+    setHasPaused(keepResume)
+    setResumeApplied(false)
+    setSubmitError(null)
+    setPlanError('')
+    setStep('welcome')
+    setFamilyError(
+      until
+        ? `Lessons are paused by a parent until ${until}. Your work is saved and will be waiting when lessons resume.`
+        : 'Lessons are paused by a parent. Your work is saved and will be waiting when lessons resume.',
+    )
+    return true
+  }
+
   async function startDiagnostic() {
     if (isFamily) {
       setLoading(true)
       setFamilyError('')
+      setPausedByParent(false)
       setResumeApplied(false)
       serverDoneRef.current = false
       try {
@@ -625,7 +647,8 @@ export default function OnboardPage() {
         setDemo(false)
         setNeedsName(false)
         beginSession(res)
-      } catch {
+      } catch (err) {
+        if (handleFamilyPause(err, Boolean(readFamilySession(currentFamilyOwnerId()).sid))) return
         setFamilyError('Could not start your check right now. Please try again.')
       } finally {
         setLoading(false)
@@ -737,6 +760,7 @@ export default function OnboardPage() {
         }
         gradedWorkIdRef.current = undefined
         sessionId.current = sid
+        setPausedByParent(false)
         setResumeApplied(false)
         setQuestion(nextQuestion)
         conceptId.current = nextConceptId
@@ -761,20 +785,24 @@ export default function OnboardPage() {
         setStep('diagnostic')
       } catch (err) {
         if (isStaleFamilySession(ownerId, sid)) return
+        if (handleFamilyPause(err, true)) return
         const status = getErrorStatus(err)
         if (status === 404) {
           clearFamilySession(ownerId, sid)
+          setPausedByParent(false)
           setHasPaused(false)
           setResumeApplied(true)
           setStep('welcome')
           setFamilyError('')
         } else if (status === 410) {
           clearFamilySession(ownerId, sid)
+          setPausedByParent(false)
           setHasPaused(false)
           setResumeApplied(false)
           setStep('welcome')
           setFamilyError('Your earlier check expired. Tap Begin to start a fresh check.')
         } else {
+          setPausedByParent(false)
           setStep('welcome')
           setHasPaused(true)
           setResumeApplied(false)
@@ -961,6 +989,10 @@ export default function OnboardPage() {
           // offers the restart, which is the only honest option left.
         }
       }
+      if (handleFamilyPause(e, true)) {
+        setLoading(false)
+        return
+      }
       if (isFamily && await recoverFamilyProbe(getErrorStatus(e))) return
       setSubmitError(toSubmitError(e, 'Failed to submit answer.'))
       setLoading(false)
@@ -994,6 +1026,7 @@ export default function OnboardPage() {
       setHasPaused(false)
     } catch (e) {
       if (isFamily && isStaleFamilySession(ownerId, sid)) return
+      if (handleFamilyPause(e, true)) return
       const status = getErrorStatus(e)
       if (isFamily && status === 404) {
         clearFamilySession(ownerId, sid)
@@ -1091,6 +1124,7 @@ export default function OnboardPage() {
       setAnswerInput('')
     } catch (e) {
       if (isFamily && (sessionId.current !== reqSid || isStaleFamilySession(reqOwner, reqSid))) return
+      if (handleFamilyPause(e, true)) return
       if (isFamily && await recoverFamilyProbe(getErrorStatus(e))) return
       setSubmitError(toSubmitError(e, 'Failed to retry question.'))
     } finally {
@@ -1138,6 +1172,7 @@ export default function OnboardPage() {
       applyQuestion(data.question || '', data.concept_id || '', data.concept_name || '', formatForQuestion(data))
     } catch (e) {
       if (isFamily && (sessionId.current !== reqSid || isStaleFamilySession(reqOwner, reqSid))) return
+      if (handleFamilyPause(e, true)) return
       if (isFamily && await recoverFamilyProbe(getErrorStatus(e))) return
       setSubmitError(toSubmitError(e, 'Failed to skip question.'))
     } finally {
@@ -1226,6 +1261,7 @@ export default function OnboardPage() {
               <FamilyWelcomeStep
                 loading={loading}
                 hasPaused={hasPaused}
+                pausedByParent={pausedByParent}
                 alreadyApplied={resumeApplied}
                 errorMessage={familyError}
                 onBegin={() => { void startDiagnostic() }}

@@ -363,13 +363,13 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 			{
 				Label:       "Add multi-digit numbers up to 1,000,000",
 				Section:     "Add multi-digit numbers up to 1,000,000",
-				ThinkPrompt: "Before adding 245,680 + 138,475, estimate to the nearest ten-thousand: should the total sit closer to 380,000 or 480,000?",
+				ThinkPrompt: "Before adding 245,680 + 138,475, round each number to the nearest ten-thousand: should the total sit closer to 390,000 or 490,000?",
 				Subgoals: []string{
 					"Line up matching places from ones to hundred-thousands",
 					"Trade 10 of any place for 1 of the next place to the left whenever a column reaches 10 or more",
-					"Check that the exact sum sits close to a quick thousands estimate",
+					"Check that the exact sum sits close to a quick ten-thousands estimate",
 				},
-				WorkedExample: "The exact same place-value trading works all the way up to **$1{,}000{,}000$**. Follow **$245{,}680 + 138{,}475$** right to left:\n- **Ones:** $0 + 5 = 5$.\n- **Tens:** $8 + 7 = 15$ (write $5$, trade $1$ hundred).\n- **Hundreds:** $6 + 4 + 1 = 11$ (write $1$, trade $1$ thousand).\n- **Thousands:** $5 + 8 + 1 = 14$ (write $4$, trade $1$ ten-thousand).\n- **Ten-thousands:** $4 + 3 + 1 = 8$.\n- **Hundred-thousands:** $2 + 1 = 3$.\n\nTotal: **$245{,}680 + 138{,}475 = 384{,}155$** (close to $246{,}000 + 138{,}000 = 384{,}000$).",
+				WorkedExample: "The exact same place-value trading works all the way up to **$1{,}000{,}000$**. Follow **$245{,}680 + 138{,}475$** right to left:\n- **Ones:** $0 + 5 = 5$.\n- **Tens:** $8 + 7 = 15$ (write $5$, trade $1$ hundred).\n- **Hundreds:** $6 + 4 + 1 = 11$ (write $1$, trade $1$ thousand).\n- **Thousands:** $5 + 8 + 1 = 14$ (write $4$, trade $1$ ten-thousand).\n- **Ten-thousands:** $4 + 3 + 1 = 8$.\n- **Hundred-thousands:** $2 + 1 = 3$.\n\nTotal: **$245{,}680 + 138{,}475 = 384{,}155$** (rounding each addend to the nearest ten-thousand gives $250{,}000 + 140{,}000 = 390{,}000$, close to the exact sum and much closer to $390{,}000$ than $490{,}000$).",
 				Assets:        []lessons.Asset{},
 			},
 		},

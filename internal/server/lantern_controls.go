@@ -182,7 +182,13 @@ func (s *Server) pausedFamilyTask(w http.ResponseWriter, r *http.Request, id str
 	if date == "" {
 		return false
 	}
-	writeError(w, "Lessons are paused. Your work is saved.", 409)
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusConflict)
+	_ = json.NewEncoder(w).Encode(map[string]any{
+		"error":        "Lessons are paused. Your work is saved.",
+		"code":         "FAMILY_PAUSED",
+		"paused_until": date,
+	})
 	return true
 }
 

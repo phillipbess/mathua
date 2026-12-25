@@ -27,6 +27,7 @@ import nightfall from './Nightfall.module.css'
 export function FamilyWelcomeStep({
   loading,
   hasPaused,
+  pausedByParent = false,
   alreadyApplied = false,
   errorMessage,
   onBegin,
@@ -34,6 +35,7 @@ export function FamilyWelcomeStep({
 }: {
   loading: boolean
   hasPaused: boolean
+  pausedByParent?: boolean
   alreadyApplied?: boolean
   errorMessage: string
   onBegin: () => void
@@ -47,19 +49,41 @@ export function FamilyWelcomeStep({
       <div className={nightfall.body}>
         <div className={nightfall.kicker}>Lantern Observatory</div>
         <h1 className={nightfall.title}>
-          {alreadyApplied ? 'Let’s see what’s next' : "Let's find a good place to start"}
+          {pausedByParent
+            ? 'Lessons are paused'
+            : alreadyApplied
+              ? 'Let’s see what’s next'
+              : "Let's find a good place to start"}
         </h1>
         <p className={nightfall.copy}>
-          {alreadyApplied
-            ? 'Go back to see what’s ready for you.'
-            : "Work at your own pace. Choose \u201CI don't know\u201D if you’re unsure. You can come back later."}
+          {pausedByParent
+            ? 'Your saved answers and place are kept safe until lessons resume.'
+            : alreadyApplied
+              ? 'Go back to see what’s ready for you.'
+              : "Work at your own pace. Choose \u201CI don't know\u201D if you’re unsure. You can come back later."}
         </p>
         {errorMessage && (
-          <p role="alert" className={nightfall.notice}>
+          <p role={pausedByParent ? 'status' : 'alert'} className={nightfall.notice}>
             {errorMessage}
           </p>
         )}
-        {alreadyApplied ? (
+        {pausedByParent ? (
+          <div className="flex flex-wrap gap-3">
+            <Link href="/learn" className={nightfall.primary}>
+              Back to Learn
+            </Link>
+            {hasPaused && (
+              <button
+                type="button"
+                className={nightfall.secondary}
+                disabled={loading}
+                onClick={onResume}
+              >
+                {loading ? 'Checking…' : 'Resume'}
+              </button>
+            )}
+          </div>
+        ) : alreadyApplied ? (
           <Link href="/learn" className={nightfall.primary}>
             Back to Learn
           </Link>

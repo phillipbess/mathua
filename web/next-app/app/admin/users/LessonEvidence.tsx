@@ -195,7 +195,15 @@ function ExampleRecord({ heading, example, family }: { heading: string; example:
   )
 }
 
-export default function LessonEvidence({ student, parentToken }: { student: string; parentToken?: string }) {
+export default function LessonEvidence({
+  student,
+  parentToken,
+  onLoaded,
+}: {
+  student: string
+  parentToken?: string
+  onLoaded?: () => void
+}) {
   const pauseInputId = useId()
   const workId = useId()
   const panel = useRef<HTMLDivElement>(null)
@@ -315,6 +323,7 @@ export default function LessonEvidence({ student, parentToken }: { student: stri
       } else {
         setPauseUntil(localDateOffset(7))
       }
+      onLoaded?.()
     } catch {
       if (seq !== requestSeqRef.current || activeStudentRef.current !== targetStudent) return
       setItems(undefined)
@@ -425,6 +434,7 @@ export default function LessonEvidence({ student, parentToken }: { student: stri
       } else if (action === 'clear_placement') {
         setControlNotice('Untested placement cleared. Earned evidence was kept.')
       }
+      onLoaded?.()
     } catch {
       if (seq !== requestSeqRef.current || activeStudentRef.current !== targetStudent) return
       setControls(null)

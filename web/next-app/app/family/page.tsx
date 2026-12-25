@@ -13,11 +13,18 @@ import styles from './Parent.module.css'
 type Visit = { token: string; learner: string }
 type SavedLearner = {
   student_id: string
+  profile_code?: string
   name: string
   attempts: number
+  recent_topic?: string
   last_active?: string
   has_progress: boolean
   has_pending: boolean
+}
+
+function learnerLabel(item: SavedLearner, fallbackIndex?: number): string {
+  const base = item.name || (fallbackIndex !== undefined ? `Learner ${fallbackIndex + 1}` : 'Learner')
+  return item.profile_code ? `${base} · Profile ${item.profile_code}` : base
 }
 
 function currentLearner() {
@@ -57,14 +64,25 @@ function Parent() {
 
   useEffect(() => {
     const hide = () => { if (document.hidden) lock() }
+    const onStorage = (event: StorageEvent) => {
+      if (
+        event.key === null ||
+        event.key === 'mathua_token' ||
+        event.key === 'mathua_user' ||
+        event.key === 'mathua_guest_id' ||
+        event.key === 'mathua_guest_token'
+      ) {
+        lock()
+      }
+    }
     window.addEventListener('pagehide', lock)
-    window.addEventListener('storage', lock)
+    window.addEventListener('storage', onStorage)
     window.addEventListener('auth-changed', lock)
     document.addEventListener('visibilitychange', hide)
     return () => {
       generation.current++
       window.removeEventListener('pagehide', lock)
-      window.removeEventListener('storage', lock)
+      window.removeEventListener('storage', onStorage)
       window.removeEventListener('auth-changed', lock)
       document.removeEventListener('visibilitychange', hide)
     }
@@ -175,16 +193,35 @@ function Parent() {
       {recoveryNotice && <p role="status" className={styles.recoveryNotice}>{recoveryNotice}</p>}
       {visit.learner ? (
         <>
+          {activeSaved && (
+            <p className={styles.recoveryNotice} data-testid="family-selected-profile">
+              Selected profile: <strong>{learnerLabel(activeSaved)}</strong>
+              {' · '}
+              {activeSaved.attempts} saved {activeSaved.attempts === 1 ? 'answer' : 'answers'}
+              {activeSaved.recent_topic ? ` · Last topic: ${activeSaved.recent_topic}` : ''}
+            </p>
+          )}
           {needsRestore && (
             <div className={styles.recoveryCard} data-testid="family-restore-banner">
-              <p>This browser is not currently linked to this saved learner profile{activeSaved ? ` (${activeSaved.attempts} saved ${activeSaved.attempts === 1 ? 'answer' : 'answers'})` : ''}.</p>
+              <p>
+                This browser is not currently linked to{' '}
+                {activeSaved
+                  ? `${learnerLabel(activeSaved)} (${activeSaved.attempts} saved ${activeSaved.attempts === 1 ? 'answer' : 'answers'})`
+                  : 'this saved learner profile'}
+                .
+              </p>
               <button type="button" disabled={recoveryBusy} onClick={() => void restoreLearner(visit.learner)}>
                 {recoveryBusy ? 'Restoring…' : 'Restore this learner on this browser'}
               </button>
             </div>
           )}
           <div className={styles.report}>
-            <LessonEvidence key={visit.learner} student={visit.learner} parentToken={visit.token} />
+            <LessonEvidence
+              key={visit.learner}
+              student={visit.learner}
+              parentToken={visit.token}
+              onLoaded={learners !== null ? () => { void loadSavedLearners(visit.token, generation.current).catch(() => {}) } : undefined}
+            />
           </div>
         </>
       ) : (
@@ -209,12 +246,14 @@ function Parent() {
                 return (
                   <li key={item.student_id} className={styles.learnerRow}>
                     <div>
-                      <strong>{item.name || `Learner ${idx + 1}`}</strong>
+                      <strong>{learnerLabel(item, idx)}</strong>
                       {' · '}
                       {item.attempts} saved {item.attempts === 1 ? 'answer' : 'answers'}
+                      {item.recent_topic ? ` · ${item.recent_topic}` : ''}
                       {item.has_pending ? ' · unfinished lesson saved' : ''}
                       {when ? ` · ${when}` : ''}
                       {isBound ? ' · active on this browser' : ''}
+                      {isSelected ? ' · viewing report' : ''}
                     </div>
                     <div className={styles.learnerActions}>
                       {!isSelected && (

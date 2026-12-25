@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import type { EligibilityPrereq } from '../lib/api'
-import { studyConceptPath, withReturnStack, type ReturnEntry } from '../lib/learnReturn'
+import { learnConceptPath, studyConceptPath, withReturnStack, type ReturnEntry } from '../lib/learnReturn'
 
 /**
  * The prerequisite list, shared by the learning loop and the curriculum browser.
@@ -20,13 +20,18 @@ import { studyConceptPath, withReturnStack, type ReturnEntry } from '../lib/lear
  * must not unlock the target, and it must not be mistaken for practice.
  */
 
-/** Every prerequisite opens its reference page; mastery is not an access rule. */
-export function prereqHref(p: EligibilityPrereq, returnStack: ReturnEntry[] = []): string {
-  return withReturnStack(studyConceptPath(p.conceptId), returnStack)
+/** Every prerequisite opens its reference page by default, or its curated Grade 4 lesson when requested. */
+export function prereqHref(
+  p: EligibilityPrereq,
+  returnStack: ReturnEntry[] = [],
+  actionTarget: 'study' | 'learn' = 'study',
+): string {
+  const base = actionTarget === 'learn' ? learnConceptPath(p.conceptId) : studyConceptPath(p.conceptId)
+  return withReturnStack(base, returnStack)
 }
 
-export function prereqCta(_p: EligibilityPrereq): string {
-  return 'Study →'
+export function prereqCta(_p: EligibilityPrereq, actionTarget: 'study' | 'learn' = 'study'): string {
+  return actionTarget === 'learn' ? 'Open lesson →' : 'Study →'
 }
 
 /** The learner-facing words for a prerequisite's state, from the server's verdict. */
@@ -54,6 +59,7 @@ export default function PrerequisitePanel({
   heading,
   intro,
   returnStack = [],
+  actionTarget = 'study',
   onDismiss,
 }: {
   topicTitle?: string
@@ -61,6 +67,7 @@ export default function PrerequisitePanel({
   heading?: string
   intro?: string
   returnStack?: ReturnEntry[]
+  actionTarget?: 'study' | 'learn'
   onDismiss?: () => void
 }) {
   const title = heading ?? `Prerequisites (${prerequisites.length})`
@@ -99,10 +106,10 @@ export default function PrerequisitePanel({
               </span>
             </span>
             <Link
-              href={prereqHref(p, returnStack)}
+              href={prereqHref(p, returnStack, actionTarget)}
               className="w-full sm:w-auto shrink-0 border border-mathua-blue text-mathua-blue hover:bg-mathua-blue-faint px-4 py-2 font-mono text-[11px] min-h-[36px] inline-flex items-center justify-center text-center whitespace-nowrap"
             >
-              {prereqCta(p)}
+              {prereqCta(p, actionTarget)}
             </Link>
           </li>
         ))}

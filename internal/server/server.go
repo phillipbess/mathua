@@ -3896,6 +3896,23 @@ func (s *Server) handleStudyAnswer(w http.ResponseWriter, r *http.Request) {
 		writeError(w, "failed to submit study answer", 500)
 		return
 	}
+	var blockedPrereqIDs []string
+	var blockedPrereqDetails []engine.EligibilityPrereq
+	if s.grade4 && studentID != "" {
+		// Drain pending study effects (including provisional prerequisite
+		// demotion) synchronously before computing post-answer eligibility so
+		// the client learns about a newly locked topic before offering another
+		// input instead of failing on the learner's next Check.
+		_ = s.eng.ProcessStudyEffects(studentID, 20)
+		if el, elErr := s.eng.EligibilityFor(studentID, req.ConceptID); elErr == nil && !el.Eligible {
+			for _, p := range el.Prerequisites {
+				if !p.Met {
+					blockedPrereqIDs = append(blockedPrereqIDs, p.ConceptID)
+					blockedPrereqDetails = append(blockedPrereqDetails, p)
+				}
+			}
+		}
+	}
 	if res.ResponseJSON != "" {
 		if s.grade4 && studentID != "" && !res.Replayed && res.AttemptRowID > 0 {
 			afterStatus, afterDue := beforeStatus, beforeDue
@@ -3913,6 +3930,15 @@ func (s *Server) handleStudyAnswer(w http.ResponseWriter, r *http.Request) {
 				res.AttemptRowID, beforeStatus, beforeDue, afterStatus, afterDue,
 				res.Correct, res.Ungraded, isStudyRetry, fbIncluded, helpStatus, intervention, nil,
 			)
+		}
+		if len(blockedPrereqIDs) > 0 {
+			payload := make(map[string]interface{})
+			if json.Unmarshal([]byte(res.ResponseJSON), &payload) == nil && len(payload) > 0 {
+				payload["blocked_prerequisites"] = blockedPrereqIDs
+				payload["blocked_prerequisite_details"] = blockedPrereqDetails
+				writeJSON(w, payload)
+				return
+			}
 		}
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte(res.ResponseJSON))
@@ -3956,6 +3982,10 @@ func (s *Server) handleStudyAnswer(w http.ResponseWriter, r *http.Request) {
 	}
 	if res.CooldownActive {
 		studyPayload["cooldown_active"] = true
+	}
+	if len(blockedPrereqIDs) > 0 {
+		studyPayload["blocked_prerequisites"] = blockedPrereqIDs
+		studyPayload["blocked_prerequisite_details"] = blockedPrereqDetails
 	}
 	writeJSON(w, studyPayload)
 }
