@@ -1195,6 +1195,16 @@ func (e *Engine) AnswerFormatFor(cid string) generator.AnswerFormat {
 			}
 			f.Hint = strings.ReplaceAll(f.Hint, ", or ", " or ")
 			f.Hint = strings.ReplaceAll(f.Hint, ", and ", " and ")
+			if f.Hint == "Answer with a number, fraction or mixed number." {
+				switch {
+				case IsGrade4WholeNumberConcept(cid):
+					f.Hint = "Answer with a whole number."
+				case cid == "arith.money.change":
+					f.Hint = "Answer with a whole number or decimal."
+				case cid == "arith.div.remainder" || cid == "arith.div.long":
+					f.Hint = "Answer with a whole number or quotient R remainder."
+				}
+			}
 		}
 	}
 	return f

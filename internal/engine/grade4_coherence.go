@@ -310,6 +310,39 @@ func g4ParseLinePlotCounts(raw string) (map[string]int, bool) {
 	return out, true
 }
 
+// IsGrade4WholeNumberConcept reports whether cid expects a single whole-number
+// answer under Grade 4 mode (never a fraction or unevaluated expression).
+func IsGrade4WholeNumberConcept(cid string) bool {
+	switch cid {
+	case "arith.order_ops.basic", "arith.add.single", "arith.add.double", "arith.add.carry",
+		"arith.add.triple", "arith.add.four_digit", "arith.sub.single", "arith.sub.double",
+		"arith.sub.borrow", "arith.sub.zeros", "arith.ops.making_ten", "arith.ops.near_doubles",
+		"arith.ops.compensation", "arith.ops.doubling_halving", "arith.ops.fact_families",
+		"arith.add.missing_addend", "arith.estimate.sum", "arith.time.elapsed",
+		"arith.place.tens", "arith.place.hundreds", "arith.place.thousands",
+		"arith.place.millions", "arith.round.hundreds", "arith.round.thousands",
+		"arith.mult.concept", "arith.mult.2_5_10", "arith.mult.tables", "arith.mult.double",
+		"arith.mult.triple", "arith.mult.area_model", "arith.mult.two_by_two",
+		"arith.div.concept", "arith.div.basic", "arith.div.interpret_remainder",
+		"arith.div.partial_quotients",
+		"arith.factor.even_odd", "arith.factor.multiple", "arith.factor.prime",
+		"arith.factor.composite", "arith.factor.divisibility",
+		"arith.word.comparison", "arith.word.multi_step", "prealg.func.rule",
+		"prealg.measure.convert", "frac.basics.parts", "geo.basic.angle_measure",
+		"geo.quad.perimeter", "geo.quad.area", "geo.transform.symmetry":
+		return true
+	default:
+		return false
+	}
+}
+
+func isGrade4NoExprConcept(cid string) bool {
+	return IsGrade4WholeNumberConcept(cid) ||
+		cid == "arith.money.change" ||
+		cid == "arith.div.remainder" ||
+		cid == "arith.div.long"
+}
+
 // grade4GradeAnswer applies Grade 4 form-fidelity and choice-routing rules when
 // e.grade4 is enabled. It returns (result, true) when it handled grading, or
 // (zero, false) to fall through to Mathua's standard grader unchanged.
@@ -357,23 +390,7 @@ func (e *Engine) grade4GradeAnswer(conceptID, question, expectedAnswer, userAnsw
 
 	// Block unevaluated arithmetic expressions (defeats numericGrader's evalExpression
 	// copier bypass where typing "5 + 3 * 4" or "68 - 25" verbatim earns credit).
-	switch conceptID {
-	case "arith.order_ops.basic", "arith.add.single", "arith.add.double", "arith.add.carry",
-		"arith.add.triple", "arith.add.four_digit", "arith.sub.single", "arith.sub.double",
-		"arith.sub.borrow", "arith.sub.zeros", "arith.ops.making_ten", "arith.ops.near_doubles",
-		"arith.ops.compensation", "arith.ops.doubling_halving", "arith.ops.fact_families",
-		"arith.add.missing_addend", "arith.estimate.sum", "arith.time.elapsed",
-		"arith.money.change", "arith.place.tens", "arith.place.hundreds", "arith.place.thousands",
-		"arith.place.millions", "arith.round.hundreds", "arith.round.thousands",
-		"arith.mult.concept", "arith.mult.2_5_10", "arith.mult.tables", "arith.mult.double",
-		"arith.mult.triple", "arith.mult.area_model", "arith.mult.two_by_two",
-		"arith.div.concept", "arith.div.basic", "arith.div.remainder", "arith.div.interpret_remainder",
-		"arith.div.long", "arith.div.partial_quotients",
-		"arith.factor.even_odd", "arith.factor.multiple", "arith.factor.prime",
-		"arith.factor.composite", "arith.factor.divisibility",
-		"arith.word.comparison", "arith.word.multi_step", "prealg.func.rule",
-		"prealg.measure.convert", "frac.basics.parts", "geo.basic.angle_measure",
-		"geo.quad.perimeter", "geo.quad.area", "geo.transform.symmetry":
+	if isGrade4NoExprConcept(conceptID) {
 		cleaned := g4CleanMath(ans)
 		if conceptID == "geo.quad.area" {
 			if strippedArea, ok := g4StripGeoUnit(conceptID, question, cleaned); ok {

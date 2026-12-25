@@ -379,6 +379,35 @@ describe('Grade 4 Pre-Pilot Stages 1-4 UI', () => {
     expect(incompleteAnswerGuidance('frac.basics.equivalent', qEq, '3/8', true)).toBeNull()
     expect(incompleteAnswerGuidance('frac.basics.equivalent', qEq, '2/4', true)).toBeNull()
 
+    // EU-01 whole-number fraction guard: equivalent and unequal fractions get identical
+    // neutral whole-number guidance; plain numbers and arithmetic expressions pass through
+    // to grading; flag-off stays untouched.
+    const qMult = 'What is 21 × 2?'
+    const qSub = 'What is 80,027 minus 14,924?'
+    const wnGuide = incompleteAnswerGuidance('arith.mult.double', qMult, '84/2', true)
+    expect(wnGuide).toBe('Write your answer as one whole number, not a fraction.')
+    expect(incompleteAnswerGuidance('arith.mult.double', qMult, '83/2', true)).toBe(wnGuide)
+    expect(incompleteAnswerGuidance('arith.mult.double', qMult, '(84)/(2)', true)).toBe(wnGuide)
+    expect(incompleteAnswerGuidance('arith.mult.double', qMult, '\\frac{84}{2}', true)).toBe(wnGuide)
+    expect(incompleteAnswerGuidance('arith.mult.double', qMult, '42\\frac{0}{1}', true)).toBe(wnGuide)
+    expect(incompleteAnswerGuidance('arith.mult.double', qMult, '42 0/1', true)).toBe(wnGuide)
+    expect(incompleteAnswerGuidance('arith.sub.zeros', qSub, '65103/1', true)).toBe(wnGuide)
+    expect(incompleteAnswerGuidance('arith.sub.zeros', qSub, '65104/1', true)).toBe(wnGuide)
+    expect(incompleteAnswerGuidance('arith.mult.double', qMult, '84/2', false)).toBeNull()
+    expect(incompleteAnswerGuidance('arith.mult.double', qMult, '42', true)).toBeNull()
+    expect(incompleteAnswerGuidance('arith.sub.zeros', qSub, '65,103', true)).toBeNull()
+    expect(incompleteAnswerGuidance('arith.add.triple', 'What is 125 + 64?', '189.0', true)).toBeNull()
+    expect(incompleteAnswerGuidance('arith.mult.double', qMult, '21 * 2', true)).toBeNull()
+    expect(incompleteAnswerGuidance('arith.sub.zeros', qSub, '80027 - 14924', true)).toBeNull()
+    expect(incompleteAnswerGuidance('arith.money.change', 'How much change?', '5/4', true)).toBe(
+      'Write your answer as a whole number or decimal, not a fraction.',
+    )
+    expect(incompleteAnswerGuidance('arith.div.long', 'What is 13 divided by 5?', '13/5', true)).toBe(
+      'Write your answer as a whole number or quotient and remainder using R, not a fraction.',
+    )
+    expect(incompleteAnswerGuidance('arith.div.long', 'What is 13 divided by 5?', '2 R 3', true)).toBeNull()
+    expect(incompleteAnswerGuidance('arith.mult.double', 'Pick one:\nA) 42\nB) 44', '84/2', true)).toBeNull()
+
     vi.mocked(startReviewSession).mockResolvedValue({
       student_id: 's1',
       session_id: 'r-eq-guard',

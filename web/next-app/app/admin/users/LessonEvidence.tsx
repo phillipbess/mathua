@@ -795,11 +795,17 @@ export default function LessonEvidence({ student, parentToken }: { student: stri
                       const bits: string[] = []
                       if ((courseWeekly.placement_items ?? 0) > 0) {
                         const pTotal = courseWeekly.placement_items ?? 0
+                        const pQuestions = courseWeekly.placement_questions ?? 0
                         const pCorrect = courseWeekly.placement_correct
                         const pTopics = courseWeekly.placement_topics ?? 0
-                        const score = typeof pCorrect === 'number'
-                          ? `${pCorrect} of ${pTotal} starting-check questions right`
-                          : `${pTotal} starting-check ${pTotal === 1 ? 'question' : 'questions'}`
+                        const hasRetries = pQuestions > 0 && pQuestions < pTotal
+                        const score = hasRetries
+                          ? (typeof pCorrect === 'number'
+                              ? `${pCorrect} of ${pTotal} starting-check attempts right (${pQuestions} ${pQuestions === 1 ? 'question' : 'questions'})`
+                              : `${pTotal} starting-check attempts (${pQuestions} ${pQuestions === 1 ? 'question' : 'questions'})`)
+                          : (typeof pCorrect === 'number'
+                              ? `${pCorrect} of ${pTotal} starting-check questions right`
+                              : `${pTotal} starting-check ${pTotal === 1 ? 'question' : 'questions'}`)
                         bits.push(pTopics > 0
                           ? `${score} across ${pTopics} ${pTopics === 1 ? 'topic' : 'topics'}`
                           : score)

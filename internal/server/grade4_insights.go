@@ -34,6 +34,7 @@ type grade4CourseWeekly struct {
 	ActiveTopics         int      `json:"active_topics"`
 	PracticeItems        int      `json:"practice_items"`
 	PlacementItems       int      `json:"placement_items,omitempty"`
+	PlacementQuestions   int      `json:"placement_questions,omitempty"`
 	PlacementCorrect     *int     `json:"placement_correct,omitempty"`
 	PlacementTopics      int      `json:"placement_topics,omitempty"`
 	ConfirmedRetained    []string `json:"confirmed_retained,omitempty"`
@@ -192,6 +193,16 @@ func (s *Server) buildGrade4Insights(
 	lanternPlacement := 0
 	weekActiveSet := make(map[string]bool)
 	weekPlacementSet := make(map[string]bool)
+	weekPlacementProbeSet := make(map[string]bool)
+	allPlacementHaveProbeID := true
+	probeRefByAttemptRef := make(map[string]string)
+	if id != "" {
+		for _, ev := range s.loadGrade4DiagEvents(id) {
+			if ev.EventType == "placement_probe" && ev.AttemptRef != "" && ev.PlacementProbeRef != "" {
+				probeRefByAttemptRef[ev.AttemptRef] = ev.PlacementProbeRef
+			}
+		}
+	}
 	priorHistory := make([]storage.AttemptEntry, 0, len(history))
 
 	for i := range history {
@@ -217,6 +228,15 @@ func (s *Server) buildGrade4Insights(
 				weekPractice++
 			case "diagnostic":
 				weekPlacementSet[a.ConceptID] = true
+				if attRef := grade4AttemptRef(id, a.ID); attRef != "" {
+					if probeRef := probeRefByAttemptRef[attRef]; probeRef != "" {
+						weekPlacementProbeSet[probeRef] = true
+					} else {
+						allPlacementHaveProbeID = false
+					}
+				} else {
+					allPlacementHaveProbeID = false
+				}
 				weekPlacement++
 				if a.Correct {
 					weekPlacementCorrect++
@@ -250,16 +270,21 @@ func (s *Server) buildGrade4Insights(
 		v := weekPlacementCorrect
 		weekPlacementCorrectPtr = &v
 	}
+	weekPlacementQuestions := 0
+	if weekPlacement > 0 && allPlacementHaveProbeID {
+		weekPlacementQuestions = len(weekPlacementProbeSet)
+	}
 	courseWeekly := &grade4CourseWeekly{
-		WindowStart:      weekStart.UTC().Format(time.RFC3339),
-		AsOf:             now.UTC().Format(time.RFC3339),
-		Independent:      weekIndep,
-		Correct:          weekCorrect,
-		ActiveTopics:     len(weekActiveSet),
-		PracticeItems:    weekPractice,
-		PlacementItems:   weekPlacement,
-		PlacementCorrect: weekPlacementCorrectPtr,
-		PlacementTopics:  len(weekPlacementSet),
+		WindowStart:        weekStart.UTC().Format(time.RFC3339),
+		AsOf:               now.UTC().Format(time.RFC3339),
+		Independent:        weekIndep,
+		Correct:            weekCorrect,
+		ActiveTopics:       len(weekActiveSet),
+		PracticeItems:      weekPractice,
+		PlacementItems:     weekPlacement,
+		PlacementQuestions: weekPlacementQuestions,
+		PlacementCorrect:   weekPlacementCorrectPtr,
+		PlacementTopics:    len(weekPlacementSet),
 	}
 
 	recordStrand := func(strand, status string) {

@@ -16,8 +16,8 @@ import LessonAssets from './LessonAssets'
 const LanternLesson = dynamic(() => import('./LanternLesson'))
 const VisualFigure = dynamic(() => import('./visual/VisualFigure'), { ssr: false })
 import ChoiceOptions from './ChoiceOptions'
-import FractionPracticeVisual, { parseComparePrompt } from './grade4/FractionPracticeVisual'
-import PlaceValuePracticeVisual, { parseRoundThousandsPrompt } from './grade4/PlaceValuePracticeVisual'
+import FractionPracticeVisual, { parseComparePrompt, sanitizeCompareBarsDraft } from './grade4/FractionPracticeVisual'
+import PlaceValuePracticeVisual, { parseRoundThousandsPrompt, sanitizeSubZerosDraft } from './grade4/PlaceValuePracticeVisual'
 import MultiplicationPracticeVisual, { parseMultTriplePrompt } from './grade4/MultiplicationPracticeVisual'
 import DivisionMixedPracticeVisual, { parseDivLongPrompt, parseMixedSubPrompt } from './grade4/DivisionMixedPracticeVisual'
 import OAPracticeVisual from './grade4/OAPracticeVisual'
@@ -206,18 +206,31 @@ function sanitizeBookmarkVisualDraft(
   pendingQuestion: PracticeQuestion | undefined,
   draft?: Partial<Grade4VisualDraft> | null,
 ): Grade4VisualDraft | undefined {
-  if (!pendingQuestion || conceptId !== 'arith.dec.add' || questionExceedsTwoWholes(pendingQuestion.question)) {
-    return undefined
+  if (!pendingQuestion) return undefined
+  if (conceptId === 'arith.dec.add') {
+    if (questionExceedsTwoWholes(pendingQuestion.question)) return undefined
+    return sanitizeHundredGridDraft(draft)
   }
-  return sanitizeHundredGridDraft(draft)
+  if (conceptId === 'frac.ops.compare') {
+    return sanitizeCompareBarsDraft(pendingQuestion.question, draft)
+  }
+  if (conceptId === 'arith.sub.zeros') {
+    return sanitizeSubZerosDraft(pendingQuestion.question, draft)
+  }
+  return undefined
 }
 
 function visualDraftEqual(a?: Grade4VisualDraft, b?: Grade4VisualDraft): boolean {
-  const sa = sanitizeHundredGridDraft(a)
-  const sb = sanitizeHundredGridDraft(b)
-  if (!sa && !sb) return true
-  if (!sa || !sb) return false
-  return sa.tenths === sb.tenths && sa.hundredths === sb.hundredths && sa.show_second_whole === sb.show_second_whole
+  if (!a && !b) return true
+  if (!a || !b) return false
+  return (a.tenths ?? 0) === (b.tenths ?? 0)
+    && (a.hundredths ?? 0) === (b.hundredths ?? 0)
+    && Boolean(a.show_second_whole) === Boolean(b.show_second_whole)
+    && (a.compare_left ?? 0) === (b.compare_left ?? 0)
+    && (a.compare_right ?? 0) === (b.compare_right ?? 0)
+    && (a.sub_trade_th ?? 0) === (b.sub_trade_th ?? 0)
+    && (a.sub_trade_h ?? 0) === (b.sub_trade_h ?? 0)
+    && (a.sub_trade_t ?? 0) === (b.sub_trade_t ?? 0)
 }
 
 interface LocalGrade4LessonState extends Grade4LessonState {
@@ -2007,6 +2020,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
               {family && (
                 <>
                   <FractionPracticeVisual
+                    key={`frac-${qe.key}:${qe.servedAt}`}
                     conceptId={conceptId}
                     question={qe.q.question}
                     value={qe.answer}
@@ -2016,13 +2030,18 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
                     correct={qe.feedback?.correct}
                     expectedAnswer={qe.feedback?.expected}
                     fadeReference={consecutive >= 1}
+                    visualDraft={qe.visualDraft}
+                    onVisualDraftChange={conceptId === 'frac.ops.compare' ? vd => setEntry(qe.key, { visualDraft: vd }) : undefined}
                   />
                   <PlaceValuePracticeVisual
+                    key={`pv-${qe.key}:${qe.servedAt}`}
                     conceptId={conceptId}
                     question={qe.q.question}
                     locked={locked}
                     disabled={blocked || qe.checking}
                     fadeReference={consecutive >= 1}
+                    visualDraft={qe.visualDraft}
+                    onVisualDraftChange={conceptId === 'arith.sub.zeros' ? vd => setEntry(qe.key, { visualDraft: vd }) : undefined}
                   />
                   <MultiplicationPracticeVisual
                     conceptId={conceptId}

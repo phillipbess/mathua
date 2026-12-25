@@ -913,6 +913,9 @@ func (e *Engine) RetryServe(s *Session, conceptID string) (*generator.Problem, s
 	s.beliefs = last.BeliefSnapshot
 	s.doneSet[last.ConceptID] = s.totalCount[last.ConceptID] >= 2
 	e.updateThetaLocked(s)
+	if s.LastConceptID != "" && s.probeCounts[s.LastConceptID] > 0 {
+		s.probeCounts[s.LastConceptID]--
+	}
 	s.LastProblem, s.LastConceptID, s.LastConceptName = s.prevProblem, s.prevConceptID, s.prevConceptName
 	s.prevProblem, s.prevConceptID, s.prevConceptName = nil, "", ""
 	s.retryUsed = true

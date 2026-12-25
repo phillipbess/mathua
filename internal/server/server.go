@@ -160,6 +160,7 @@ func cors(next http.HandlerFunc) http.HandlerFunc {
 type Server struct {
 	grade4              bool
 	grade4QuizMu        sync.Mutex
+	grade4DiagMu        sync.Mutex
 	grade4PlacementMu   sync.Mutex
 	grade4LessonMu      sync.Mutex
 	grade4LastServedRec map[string]grade4ServedRec
@@ -1230,6 +1231,10 @@ func (s *Server) handleGoalDiagnosticStart(w http.ResponseWriter, r *http.Reques
 // dont_know records an admitted unknown as negative evidence (grader
 // bypassed, too-quick check exempt, an instant admit is honesty, not spam).
 func (s *Server) handleGoalDiagnosticAnswer(w http.ResponseWriter, r *http.Request) {
+	if s.grade4 {
+		s.grade4DiagMu.Lock()
+		defer s.grade4DiagMu.Unlock()
+	}
 	if r.Method != http.MethodPost {
 		http.Error(w, `{"error":"method not allowed"}`, 405)
 		return
@@ -1289,6 +1294,12 @@ func (s *Server) handleGoalDiagnosticAnswer(w http.ResponseWriter, r *http.Reque
 		} else if found {
 			var replayed map[string]interface{}
 			if err := json.Unmarshal([]byte(raw), &replayed); err == nil {
+				if s.grade4 && diagnosticReplayConflicts(replayed, req.Answer, req.DontKnow) {
+					writeError(w, "This question was already answered. Reopen the current question.", 409)
+					return
+				}
+				delete(replayed, "_submitted_answer")
+				delete(replayed, "_submitted_dont_know")
 				writeAssessmentVerdict(w, replayed)
 				return
 			}
@@ -1389,7 +1400,7 @@ func (s *Server) handleGoalDiagnosticAnswer(w http.ResponseWriter, r *http.Reque
 			"report":   report,
 			"progress": prog,
 		}
-		s.recordDiagnosticVerdict(answerKey, verdict)
+		s.recordDiagnosticVerdict(answerKey, verdict, req.Answer, req.DontKnow)
 		writeAssessmentVerdict(w, verdict)
 		return
 	}
@@ -1422,7 +1433,7 @@ func (s *Server) handleGoalDiagnosticAnswer(w http.ResponseWriter, r *http.Reque
 			"progress": prog,
 		}
 		if s.grade4 {
-			s.recordDiagnosticVerdict(answerKey, verdict)
+			s.recordDiagnosticVerdict(answerKey, verdict, req.Answer, req.DontKnow)
 		}
 		writeAssessmentVerdict(w, verdict)
 		return
@@ -1453,7 +1464,7 @@ func (s *Server) handleGoalDiagnosticAnswer(w http.ResponseWriter, r *http.Reque
 		"progress":        prog,
 		"retry_available": retryAvailable,
 	}, cid)
-	s.recordDiagnosticVerdict(answerKey, verdict)
+	s.recordDiagnosticVerdict(answerKey, verdict, req.Answer, req.DontKnow)
 	writeAssessmentVerdict(w, verdict)
 }
 
@@ -1464,6 +1475,10 @@ func (s *Server) handleGoalDiagnosticAnswer(w http.ResponseWriter, r *http.Reque
 // settling (not re-asking) is what moves CAT past a poisoned transition,
 // since NextQuestion is deterministic on session state.
 func (s *Server) handleGoalDiagnosticSkip(w http.ResponseWriter, r *http.Request) {
+	if s.grade4 {
+		s.grade4DiagMu.Lock()
+		defer s.grade4DiagMu.Unlock()
+	}
 	if r.Method != http.MethodPost {
 		http.Error(w, `{"error":"method not allowed"}`, 405)
 		return
@@ -1573,6 +1588,10 @@ func (s *Server) handleGoalDiagnosticSkip(w http.ResponseWriter, r *http.Request
 // 400 instead of voiding the wrong answer. Methodology-gated (engine):
 // only surprising misses qualify, once per question. Never for quiz.
 func (s *Server) handleGoalDiagnosticRetry(w http.ResponseWriter, r *http.Request) {
+	if s.grade4 {
+		s.grade4DiagMu.Lock()
+		defer s.grade4DiagMu.Unlock()
+	}
 	if r.Method != http.MethodPost {
 		http.Error(w, `{"error":"method not allowed"}`, 405)
 		return
@@ -1654,6 +1673,10 @@ func (s *Server) handleGoalDiagnosticResume(w http.ResponseWriter, r *http.Reque
 }
 
 func (s *Server) resumePlacement(w http.ResponseWriter, r *http.Request, sid string) {
+	if s.grade4 {
+		s.grade4DiagMu.Lock()
+		defer s.grade4DiagMu.Unlock()
+	}
 	if sid == "" {
 		writeError(w, "session_id required", 400)
 		return
@@ -4484,6 +4507,10 @@ func (s *Server) handleTimedQuizAnswer(w http.ResponseWriter, r *http.Request) {
 		writeError(w, "answer too long", http.StatusBadRequest)
 		return
 	}
+	if s.grade4 && !req.DontKnow && strings.TrimSpace(req.Answer) == "" {
+		writeError(w, "answer required", http.StatusBadRequest)
+		return
+	}
 	studentID, _ := r.Context().Value(authStudentKey{}).(string)
 	if studentID == "" {
 		writeError(w, "authentication required", http.StatusUnauthorized)
@@ -4522,7 +4549,15 @@ func (s *Server) handleTimedQuizAnswer(w http.ResponseWriter, r *http.Request) {
 	// A retry of an accepted submission returns the same item result, even
 	// after the run completed or its deadline passed. A submission that is
 	// still being written is allowed through to finish its own claim.
+	wantAns := strings.TrimSpace(req.Answer)
+	if req.DontKnow {
+		wantAns = ""
+	}
 	if item.SubmissionID == req.SubmissionID && (item.Status == timedquiz.ItemAnswered || item.Status == timedquiz.ItemSkipped) {
+		if s.grade4 && (item.Status == timedquiz.ItemSkipped || strings.TrimSpace(item.Answer) != wantAns) {
+			writeError(w, "timed quiz item was already answered differently", http.StatusConflict)
+			return
+		}
 		writeJSON(w, map[string]interface{}{
 			"run_id":         run.ID,
 			"item_id":        item.ID,
@@ -4646,7 +4681,11 @@ func (s *Server) handleTimedQuizAnswer(w http.ResponseWriter, r *http.Request) {
 		res.XPReasonCode = stored.XPReasonCode
 		res.XPSource = stored.XPSource
 	}
-	updated, err := store.UpdateTimedQuizItemWithAdjustment(item.ID, run.ID, req.Answer, req.SubmissionID, res.Correct, elapsed, res.XP, timedquiz.ItemAnswered, res.XPAdjustment, res.XPNote, res.XPReasonCode, res.XPSource)
+	savedAns := req.Answer
+	if s.grade4 {
+		savedAns = wantAns
+	}
+	updated, err := store.UpdateTimedQuizItemWithAdjustment(item.ID, run.ID, savedAns, req.SubmissionID, res.Correct, elapsed, res.XP, timedquiz.ItemAnswered, res.XPAdjustment, res.XPNote, res.XPReasonCode, res.XPSource)
 	if err != nil {
 		writeError(w, "failed to save timed quiz answer", http.StatusInternalServerError)
 		return
@@ -4657,6 +4696,10 @@ func (s *Server) handleTimedQuizAnswer(w http.ResponseWriter, r *http.Request) {
 		fresh, _ := store.GetTimedQuizItems(run.ID)
 		for i := range fresh {
 			if fresh[i].ID == item.ID && fresh[i].SubmissionID == req.SubmissionID {
+				if s.grade4 && (fresh[i].Status == timedquiz.ItemSkipped || strings.TrimSpace(fresh[i].Answer) != wantAns) {
+					writeError(w, "timed quiz item was already answered differently", http.StatusConflict)
+					return
+				}
 				writeJSON(w, map[string]interface{}{"run_id": run.ID, "item_id": item.ID, "concept_id": item.ConceptID, "concept_name": s.timedQuizConceptName(item.ConceptID), "correct": fresh[i].Correct, "feedback": timedQuizFeedback(fresh[i].Correct), "explanation": fresh[i].Explanation, "xp": fresh[i].XPEarned, "xp_adjustment": fresh[i].XPAdjustment, "xp_note": fresh[i].XPNote, "xp_reason_code": fresh[i].XPReasonCode, "xp_source": fresh[i].XPSource, "completed": run.Status == timedquiz.StatusCompleted})
 				return
 			}
@@ -6812,11 +6855,41 @@ func gradingTimeout(deadline time.Duration, h http.HandlerFunc) http.HandlerFunc
 	}
 }
 
+func normalizeDiagnosticSubmission(answer string, dontKnow bool) (string, bool) {
+	if dontKnow {
+		return "", true
+	}
+	return strings.TrimSpace(answer), false
+}
+
+func diagnosticReplayConflicts(stored map[string]interface{}, answer string, dontKnow bool) bool {
+	prevAnsRaw, hasAns := stored["_submitted_answer"]
+	prevDKRaw, hasDK := stored["_submitted_dont_know"]
+	if !hasAns && !hasDK {
+		return false
+	}
+	prevAns, _ := prevAnsRaw.(string)
+	prevDK, _ := prevDKRaw.(bool)
+	normAns, normDK := normalizeDiagnosticSubmission(answer, dontKnow)
+	return prevDK != normDK || prevAns != normAns
+}
+
 // recordDiagnosticVerdict remembers what the learner was told. It is
 // best-effort: losing the row costs a duplicate grade on a retry, while
 // failing the request would throw away an answer that was already accepted.
-func (s *Server) recordDiagnosticVerdict(answerKey string, verdict map[string]interface{}) {
-	raw, err := json.Marshal(verdict)
+func (s *Server) recordDiagnosticVerdict(answerKey string, verdict map[string]interface{}, submittedAnswer string, submittedDontKnow bool) {
+	toStore := verdict
+	if s.grade4 {
+		normAns, normDK := normalizeDiagnosticSubmission(submittedAnswer, submittedDontKnow)
+		copied := make(map[string]interface{}, len(verdict)+2)
+		for k, v := range verdict {
+			copied[k] = v
+		}
+		copied["_submitted_answer"] = normAns
+		copied["_submitted_dont_know"] = normDK
+		toStore = copied
+	}
+	raw, err := json.Marshal(toStore)
 	if err != nil {
 		return
 	}

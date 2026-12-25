@@ -99,17 +99,66 @@ function isIncompleteFractionPair(leftRaw: string, rightRaw: string): boolean {
   return false
 }
 
-// Neutral pre-grade format guidance for incomplete Grade 4 inputs so a child
-// who types only the numerator or leaves a MathLive fraction placeholder empty
-// on an equivalent-fraction prompt is prompted to finish the full fraction
-// without receiving a correctness hint or a recorded miss.
+// Grade 4 concepts whose answers are single whole numbers (aligned with
+// IsGrade4WholeNumberConcept in internal/engine/grade4_coherence.go).
+const GRADE4_WHOLE_NUMBER_CONCEPTS = new Set([
+  'arith.order_ops.basic', 'arith.add.single', 'arith.add.double', 'arith.add.carry',
+  'arith.add.triple', 'arith.add.four_digit', 'arith.sub.single', 'arith.sub.double',
+  'arith.sub.borrow', 'arith.sub.zeros', 'arith.ops.making_ten', 'arith.ops.near_doubles',
+  'arith.ops.compensation', 'arith.ops.doubling_halving', 'arith.ops.fact_families',
+  'arith.add.missing_addend', 'arith.estimate.sum', 'arith.time.elapsed',
+  'arith.place.tens', 'arith.place.hundreds', 'arith.place.thousands',
+  'arith.place.millions', 'arith.round.hundreds', 'arith.round.thousands',
+  'arith.mult.concept', 'arith.mult.2_5_10', 'arith.mult.tables', 'arith.mult.double',
+  'arith.mult.triple', 'arith.mult.area_model', 'arith.mult.two_by_two',
+  'arith.div.concept', 'arith.div.basic', 'arith.div.interpret_remainder',
+  'arith.div.partial_quotients',
+  'arith.factor.even_odd', 'arith.factor.multiple', 'arith.factor.prime',
+  'arith.factor.composite', 'arith.factor.divisibility',
+  'arith.word.comparison', 'arith.word.multi_step', 'prealg.func.rule',
+  'prealg.measure.convert', 'frac.basics.parts', 'geo.basic.angle_measure',
+  'geo.quad.perimeter', 'geo.quad.area', 'geo.transform.symmetry',
+])
+
+function isUnsignedIntegerSlot(raw: string): boolean {
+  const s = unwrapFractionSlot(raw)
+  return s !== '' && /^\d+(?:,\d{3})*$/.test(s)
+}
+
+function isPureFractionOrMixedEntry(cleaned: string): boolean {
+  const noPlaceholder = cleaned.replace(/\\placeholder(?:\[[^\]]*\])?\{\s*\}/g, '').trim()
+  const fracMatch = noPlaceholder.match(/^(?:(\d+(?:,\d{3})*)\s*)?\\(?:d|t)?frac\{([^{}]*)\}\{([^{}]*)\}$/)
+  if (fracMatch) {
+    const num = unwrapFractionSlot(fracMatch[2]!)
+    const den = unwrapFractionSlot(fracMatch[3]!)
+    return (num === '' || isUnsignedIntegerSlot(num)) && (den === '' || isUnsignedIntegerSlot(den))
+  }
+  const slashParts = cleaned.split('/')
+  if (slashParts.length === 2) {
+    let left = unwrapFractionSlot(slashParts[0]!)
+    const right = unwrapFractionSlot(slashParts[1]!)
+    const mixedLeft = left.match(/^(\d+(?:,\d{3})*)\s+(\d+(?:,\d{3})*)$/)
+    if (mixedLeft) left = mixedLeft[2]!
+    const leftOk = left === '' || isUnsignedIntegerSlot(left)
+    const rightOk = right === '' || isUnsignedIntegerSlot(right)
+    if (leftOk && rightOk) return true
+  }
+  return false
+}
+
+// Neutral pre-grade format guidance for Grade 4 inputs:
+// 1. On equivalent fractions, prompts a child who typed only one number or left
+//    a MathLive fraction placeholder empty to finish the full fraction.
+// 2. On whole-number / money / remainder concepts, prompts a child who typed a
+//    fraction (such as 84/2 or 65103/1) to write a single number instead of
+//    recording a false miss, without hinting whether the fraction is equivalent.
 export function incompleteAnswerGuidance(
   conceptId: string,
   question: string,
   rawAnswer: string,
   family: boolean,
 ): string | null {
-  if (!family || conceptId !== 'frac.basics.equivalent') return null
+  if (!family) return null
   const cleaned = rawAnswer
     .trim()
     .replace(/^\$+/, '')
@@ -119,24 +168,40 @@ export function incompleteAnswerGuidance(
     .trim()
   if (!cleaned) return null
 
-  let incomplete = /^\d+$/.test(cleaned) || unwrapFractionSlot(cleaned) === ''
-  if (!incomplete) {
-    const slashParts = cleaned.split('/')
-    if (slashParts.length === 2) {
-      incomplete = isIncompleteFractionPair(slashParts[0]!, slashParts[1]!)
+  if (conceptId === 'frac.basics.equivalent') {
+    let incomplete = /^\d+$/.test(cleaned) || unwrapFractionSlot(cleaned) === ''
+    if (!incomplete) {
+      const slashParts = cleaned.split('/')
+      if (slashParts.length === 2) {
+        incomplete = isIncompleteFractionPair(slashParts[0]!, slashParts[1]!)
+      }
     }
-  }
-  if (!incomplete) {
-    const noPlaceholder = cleaned.replace(/\\placeholder(?:\[[^\]]*\])?\{\s*\}/g, '')
-    const fracMatch = noPlaceholder.match(/^\\(?:d|t)?frac\{([^{}]*)\}\{([^{}]*)\}$/)
-    if (fracMatch) {
-      incomplete = isIncompleteFractionPair(fracMatch[1]!, fracMatch[2]!)
+    if (!incomplete) {
+      const noPlaceholder = cleaned.replace(/\\placeholder(?:\[[^\]]*\])?\{\s*\}/g, '')
+      const fracMatch = noPlaceholder.match(/^\\(?:d|t)?frac\{([^{}]*)\}\{([^{}]*)\}$/)
+      if (fracMatch) {
+        incomplete = isIncompleteFractionPair(fracMatch[1]!, fracMatch[2]!)
+      }
     }
+    if (!incomplete) return null
+    const denMatch = question.match(/with denominator\s+(\d+)/i)
+    if (denMatch) {
+      return `Write the full fraction with denominator ${denMatch[1]} using a slash (/), not just one number.`
+    }
+    return 'Write the full fraction with numerator and denominator using a slash (/), not just one number.'
   }
-  if (!incomplete) return null
-  const denMatch = question.match(/with denominator\s+(\d+)/i)
-  if (denMatch) {
-    return `Write the full fraction with denominator ${denMatch[1]} using a slash (/), not just one number.`
+
+  if (/\nA\)\s/.test(question)) return null
+  if (!isPureFractionOrMixedEntry(cleaned)) return null
+
+  if (GRADE4_WHOLE_NUMBER_CONCEPTS.has(conceptId)) {
+    return 'Write your answer as one whole number, not a fraction.'
   }
-  return 'Write the full fraction with numerator and denominator using a slash (/), not just one number.'
+  if (conceptId === 'arith.money.change') {
+    return 'Write your answer as a whole number or decimal, not a fraction.'
+  }
+  if (conceptId === 'arith.div.remainder' || conceptId === 'arith.div.long') {
+    return 'Write your answer as a whole number or quotient and remainder using R, not a fraction.'
+  }
+  return null
 }

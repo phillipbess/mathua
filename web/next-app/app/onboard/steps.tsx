@@ -362,6 +362,7 @@ export function DiagnosticStep({
   onRetryPlan,
   retryAvailable,
   onRetryQuestion,
+  retrying = false,
   family = false,
 }: {
   question: string
@@ -393,6 +394,7 @@ export function DiagnosticStep({
   onRetryPlan: () => void
   retryAvailable: boolean
   onRetryQuestion: () => void
+  retrying?: boolean
   family?: boolean
 }) {
   // The number of the question on screen. `progress.answered` already counts it once
@@ -416,9 +418,10 @@ export function DiagnosticStep({
           ? (/<,\s*=\s*or\s*>/i.test(question) ? 'Tap <, = or > or type the symbol.' : 'Tap < or > or type the symbol.')
           : (answerFormat.hint || 'Enter one whole number.')
     const usePlainInput = hasChoices || isComparePrompt || effectiveInputMode === 'numeric'
-    const count = progress && progress.probe_budget >= shownNumber
+    const baseCount = progress && progress.probe_budget >= shownNumber
       ? `Question ${shownNumber} of up to ${progress.probe_budget}`
       : `Question ${shownNumber}`
+    const count = retrying && !lastResult ? `${baseCount} · Try again` : baseCount
     return (
       <section className={nightfall.card} aria-label="Starting check">
         <div className={nightfall.body}>

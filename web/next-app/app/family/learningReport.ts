@@ -126,6 +126,7 @@ export type CourseWeekly = {
   active_topics: number
   practice_items: number
   placement_items?: number
+  placement_questions?: number
   placement_correct?: number
   placement_topics?: number
   confirmed_retained?: string[]

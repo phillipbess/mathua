@@ -1495,9 +1495,14 @@ export interface RecommendationRes {
 }
 
 export interface Grade4VisualDraft {
-  tenths: number
-  hundredths: number
-  show_second_whole: boolean
+  tenths?: number
+  hundredths?: number
+  show_second_whole?: boolean
+  compare_left?: number
+  compare_right?: number
+  sub_trade_th?: number
+  sub_trade_h?: number
+  sub_trade_t?: number
 }
 
 export interface Grade4LessonState {

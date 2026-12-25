@@ -1,6 +1,7 @@
 'use client'
 
-import { useEffect, useId, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
+import type { Grade4VisualDraft } from '../../lib/api'
 
 export interface FractionPracticeVisualProps {
   conceptId: string
@@ -15,6 +16,8 @@ export interface FractionPracticeVisualProps {
   fadeReference?: boolean
   /** On Starting Check, show only the neutral reference model named in the stem without interactive answer-building bars or target cues. */
   referenceOnly?: boolean
+  visualDraft?: Grade4VisualDraft
+  onVisualDraftChange?: (draft: Grade4VisualDraft | undefined) => void
 }
 
 interface SimpleFrac {
@@ -59,6 +62,26 @@ export function parseComparePrompt(question: string): { a: SimpleFrac; b: Simple
   const b = { num: Number(matches[1][1]), den: Number(matches[1][2]) }
   if (a.den <= 0 || b.den <= 0 || a.num < 0 || b.num < 0) return null
   return { a, b }
+}
+
+export function sanitizeCompareBarsDraft(
+  question: string,
+  draft?: Partial<Grade4VisualDraft> | null,
+): Grade4VisualDraft | undefined {
+  if (!draft || typeof draft !== 'object') return undefined
+  const pair = parseComparePrompt(question)
+  if (!pair) return undefined
+  const { a, b } = pair
+  const maxWholes = Math.max(1, Math.ceil(a.num / a.den), Math.ceil(b.num / b.den))
+  if (a.den > 12 || b.den > 12 || maxWholes > 2) return undefined
+  const maxLeft = maxWholes * a.den
+  const maxRight = maxWholes * b.den
+  const rawLeft = typeof draft.compare_left === 'number' && Number.isFinite(draft.compare_left) ? Math.floor(draft.compare_left) : 0
+  const rawRight = typeof draft.compare_right === 'number' && Number.isFinite(draft.compare_right) ? Math.floor(draft.compare_right) : 0
+  const compare_left = Math.max(0, Math.min(maxLeft, rawLeft))
+  const compare_right = Math.max(0, Math.min(maxRight, rawRight))
+  if (compare_left === 0 && compare_right === 0) return undefined
+  return { compare_left, compare_right }
 }
 
 function NumberLinePractice({
@@ -477,6 +500,8 @@ function CompareFractionVisual({
   locked,
   disabled,
   fadeReference,
+  visualDraft,
+  onVisualDraftChange,
 }: {
   a: SimpleFrac
   b: SimpleFrac
@@ -485,12 +510,28 @@ function CompareFractionVisual({
   locked: boolean
   disabled?: boolean
   fadeReference?: boolean
+  visualDraft?: Grade4VisualDraft
+  onVisualDraftChange?: (draft: Grade4VisualDraft | undefined) => void
 }) {
-  const [shadedA, setShadedA] = useState(0)
-  const [shadedB, setShadedB] = useState(0)
-
   // Scale both bars cleanly across shared whole units so improper fractions (> 1 whole) render to exact scale.
   const maxWholes = Math.max(1, Math.ceil(a.num / a.den), Math.ceil(b.num / b.den))
+  const maxPiecesA = maxWholes * a.den
+  const maxPiecesB = maxWholes * b.den
+  const initA = Math.max(0, Math.min(maxPiecesA, typeof visualDraft?.compare_left === 'number' && Number.isFinite(visualDraft.compare_left) ? Math.floor(visualDraft.compare_left) : 0))
+  const initB = Math.max(0, Math.min(maxPiecesB, typeof visualDraft?.compare_right === 'number' && Number.isFinite(visualDraft.compare_right) ? Math.floor(visualDraft.compare_right) : 0))
+  const [shadedA, setShadedA] = useState(initA)
+  const [shadedB, setShadedB] = useState(initB)
+  const shadedRef = useRef({ a: initA, b: initB })
+
+  const updateShaded = (nextA: number, nextB: number) => {
+    const clampedA = Math.max(0, Math.min(maxPiecesA, nextA))
+    const clampedB = Math.max(0, Math.min(maxPiecesB, nextB))
+    shadedRef.current = { a: clampedA, b: clampedB }
+    setShadedA(clampedA)
+    setShadedB(clampedB)
+    onVisualDraftChange?.(clampedA === 0 && clampedB === 0 ? undefined : { compare_left: clampedA, compare_right: clampedB })
+  }
+
   const W = 340
   const LEFT = 14
   const TOTAL_W = 312
@@ -501,8 +542,6 @@ function CompareFractionVisual({
   if (!locked) {
     const trimmed = value.trim()
     const canShowWorkbench = !fadeReference && a.den <= 12 && b.den <= 12 && maxWholes <= 2
-    const maxPiecesA = maxWholes * a.den
-    const maxPiecesB = maxWholes * b.den
     const renderInteractiveRow = (
       frac: SimpleFrac,
       shadedCount: number,
@@ -555,8 +594,8 @@ function CompareFractionVisual({
               role="img"
               aria-label={`Blank equal-whole bars cut into ${a.den} and ${b.den} equal parts`}
             >
-              {renderInteractiveRow(a, shadedA, setShadedA, maxPiecesA, 22, '#9de9ff', 'a')}
-              {renderInteractiveRow(b, shadedB, setShadedB, maxPiecesB, 68, '#7ee7c4', 'b')}
+              {renderInteractiveRow(a, shadedA, n => updateShaded(n, shadedRef.current.b), maxPiecesA, 22, '#9de9ff', 'a')}
+              {renderInteractiveRow(b, shadedB, n => updateShaded(shadedRef.current.a, n), maxPiecesB, 68, '#7ee7c4', 'b')}
               {Array.from({ length: maxWholes + 1 }, (_, wIdx) => {
                 const x = LEFT + wIdx * WHOLE_W
                 return (
@@ -578,7 +617,7 @@ function CompareFractionVisual({
                   type="button"
                   disabled={disabled || shadedA <= 0}
                   aria-label="Fewer shaded parts on first bar"
-                  onClick={() => setShadedA(Math.max(0, shadedA - 1))}
+                  onClick={() => updateShaded(shadedRef.current.a - 1, shadedRef.current.b)}
                   className="min-h-[44px] min-w-[44px] rounded border border-[#3a5482] bg-[#172744] text-xs disabled:opacity-40"
                 >
                   -
@@ -587,7 +626,7 @@ function CompareFractionVisual({
                   type="button"
                   disabled={disabled || shadedA >= maxPiecesA}
                   aria-label="More shaded parts on first bar"
-                  onClick={() => setShadedA(Math.min(maxPiecesA, shadedA + 1))}
+                  onClick={() => updateShaded(shadedRef.current.a + 1, shadedRef.current.b)}
                   className="min-h-[44px] min-w-[44px] rounded border border-[#3a5482] bg-[#172744] text-xs disabled:opacity-40"
                 >
                   +
@@ -599,7 +638,7 @@ function CompareFractionVisual({
                   type="button"
                   disabled={disabled || shadedB <= 0}
                   aria-label="Fewer shaded parts on second bar"
-                  onClick={() => setShadedB(Math.max(0, shadedB - 1))}
+                  onClick={() => updateShaded(shadedRef.current.a, shadedRef.current.b - 1)}
                   className="min-h-[44px] min-w-[44px] rounded border border-[#3a5482] bg-[#172744] text-xs disabled:opacity-40"
                 >
                   -
@@ -608,12 +647,22 @@ function CompareFractionVisual({
                   type="button"
                   disabled={disabled || shadedB >= maxPiecesB}
                   aria-label="More shaded parts on second bar"
-                  onClick={() => setShadedB(Math.min(maxPiecesB, shadedB + 1))}
+                  onClick={() => updateShaded(shadedRef.current.a, shadedRef.current.b + 1)}
                   className="min-h-[44px] min-w-[44px] rounded border border-[#3a5482] bg-[#172744] text-xs disabled:opacity-40"
                 >
                   +
                 </button>
               </div>
+              {(shadedA > 0 || shadedB > 0) && (
+                <button
+                  type="button"
+                  disabled={disabled}
+                  onClick={() => updateShaded(0, 0)}
+                  className="min-h-[44px] rounded border border-[#3a5482] bg-transparent px-2.5 font-mono text-[11px] text-[#9bb6de] hover:text-[#fff9ec]"
+                >
+                  Reset
+                </button>
+              )}
             </div>
           </div>
         )}
@@ -770,6 +819,8 @@ export default function FractionPracticeVisual({
   expectedAnswer,
   fadeReference,
   referenceOnly,
+  visualDraft,
+  onVisualDraftChange,
 }: FractionPracticeVisualProps) {
   if (conceptId === 'frac.basics.number_line') {
     const parsed = parseNumberLinePrompt(question)
@@ -952,6 +1003,8 @@ export default function FractionPracticeVisual({
         locked={locked}
         disabled={disabled}
         fadeReference={fadeReference}
+        visualDraft={visualDraft}
+        onVisualDraftChange={onVisualDraftChange}
       />
     )
   }

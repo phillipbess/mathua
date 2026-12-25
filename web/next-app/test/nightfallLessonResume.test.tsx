@@ -1363,4 +1363,147 @@ describe('Nightfall LearnStepper resume and UX', () => {
     await waitFor(() => expect(api.submitStudyAnswer).toHaveBeenCalledTimes(2))
     expect(readHomeContinuity()).toBe('Earlier today you worked through Equivalent fractions.')
   })
+
+  it('EU-04: persists frac.ops.compare shaded bars across reload, honors explicit Reset and clears on next item', async () => {
+    const cmpQ = 'Compare \\(\\frac{4}{5}\\) and \\(\\frac{1}{4}\\).'
+    const cmpQ2 = 'Compare \\(\\frac{2}{3}\\) and \\(\\frac{3}{8}\\).'
+    vi.mocked(api.getLessonKPs).mockResolvedValue({
+      concept_id: 'frac.ops.compare',
+      kps: [{ label: 'Compare fractions', section: 'Compare fractions', subgoals: ['Shade equal wholes'], worked_example: '3/4 > 1/2', assets: [] }],
+      diagram: null,
+    } as never)
+    vi.mocked(api.getLessonReadiness).mockResolvedValue({
+      concept_id: 'frac.ops.compare',
+      eligible: true,
+      state: 'available',
+      prerequisites: [],
+    } as never)
+    let savedBookmark: api.Grade4LessonState | null = null
+    vi.mocked(api.getLessonState).mockImplementation(async () => ({
+      authoritative: true,
+      state: savedBookmark,
+      clientSeq: savedBookmark?.client_seq ?? 0,
+    }))
+    vi.mocked(api.saveLessonState).mockImplementation(async st => {
+      savedBookmark = st
+      return true
+    })
+    vi.mocked(api.getLessonPractice).mockResolvedValue({
+      questions: [
+        { question: cmpQ, answer_hint: 'Answer <, > or =.', answer_input_mode: 'text' },
+        { question: cmpQ2, answer_hint: 'Answer <, > or =.', answer_input_mode: 'text' },
+      ],
+    } as never)
+    vi.mocked(api.submitStudyAnswer).mockResolvedValueOnce({
+      correct: false,
+      explanation: 'Compare lengths.',
+      expected_answer: '>',
+      xp: 0,
+    } as never)
+
+    const first = render(<LearnStepper conceptId="frac.ops.compare" />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Next →' }))
+    expect(await screen.findByTestId('fraction-compare-workbench')).toBeInTheDocument()
+
+    // Shade partial/non-key bars (2/5 and 3/4) + choose '>' so we prove learner work is restored, not the key.
+    fireEvent.click(screen.getByTestId('cmp-bar-a-seg-2'))
+    fireEvent.click(screen.getByTestId('cmp-bar-b-seg-3'))
+    fireEvent.click(screen.getByRole('button', { name: '4/5 is greater than 1/4' }))
+
+    await waitFor(() => expect(savedBookmark?.visual_draft).toEqual({ compare_left: 2, compare_right: 3 }))
+    expect(savedBookmark?.draft).toBe('>')
+    first.unmount()
+
+    // Reload: exact partial shading (2/5 and 3/4) and '>' survive.
+    const second = render(<LearnStepper conceptId="frac.ops.compare" />)
+    expect(await screen.findByText('First bar (4/5): 2/5 shaded')).toBeInTheDocument()
+    expect(screen.getByText('Second bar (1/4): 3/4 shaded')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '4/5 is greater than 1/4' })).toHaveAttribute('aria-pressed', 'true')
+
+    // Explicit Reset clears both bars and omits visual_draft on save.
+    fireEvent.click(screen.getByRole('button', { name: 'Reset' }))
+    expect(screen.getByText('First bar (4/5): 0/5 shaded')).toBeInTheDocument()
+    expect(screen.getByText('Second bar (1/4): 0/4 shaded')).toBeInTheDocument()
+    await waitFor(() => expect(savedBookmark?.visual_draft).toBeUndefined())
+
+    // Shade 4/5 and 1/4, then submit: submitStudyAnswer never receives visual_draft and next item starts at 0/3 and 0/8.
+    fireEvent.click(screen.getByTestId('cmp-bar-a-seg-4'))
+    fireEvent.click(screen.getByTestId('cmp-bar-b-seg-1'))
+    fireEvent.click(screen.getByRole('button', { name: 'Check' }))
+    await waitFor(() => expect(api.submitStudyAnswer).toHaveBeenCalledTimes(1))
+    expect(api.submitStudyAnswer).toHaveBeenCalledWith('frac.ops.compare', '>', expect.any(Number), cmpQ)
+    expect(await screen.findByText('First bar (2/3): 0/3 shaded')).toBeInTheDocument()
+    expect(screen.getByText('Second bar (3/8): 0/8 shaded')).toBeInTheDocument()
+    second.unmount()
+  })
+
+  it('EU-04: persists arith.sub.zeros regrouping trades across reload, honors Reset and clears on next item', async () => {
+    const subQ = 'What is 700 minus 584?'
+    const subQ2 = 'What is 600 minus 247?'
+    vi.mocked(api.getLessonKPs).mockResolvedValue({
+      concept_id: 'arith.sub.zeros',
+      kps: [{ label: 'Subtract across zeros', section: 'Subtract across zeros', subgoals: ['Trade across zeros'], worked_example: '400 - 158 = 242', assets: [] }],
+      diagram: null,
+    } as never)
+    vi.mocked(api.getLessonReadiness).mockResolvedValue({
+      concept_id: 'arith.sub.zeros',
+      eligible: true,
+      state: 'available',
+      prerequisites: [],
+    } as never)
+    let savedBookmark: api.Grade4LessonState | null = null
+    vi.mocked(api.getLessonState).mockImplementation(async () => ({
+      authoritative: true,
+      state: savedBookmark,
+      clientSeq: savedBookmark?.client_seq ?? 0,
+    }))
+    vi.mocked(api.saveLessonState).mockImplementation(async st => {
+      savedBookmark = st
+      return true
+    })
+    vi.mocked(api.getLessonPractice).mockResolvedValue({
+      questions: [
+        { question: subQ, answer_hint: 'Answer with a whole number.', answer_input_mode: 'numeric' },
+        { question: subQ2, answer_hint: 'Answer with a whole number.', answer_input_mode: 'numeric' },
+      ],
+    } as never)
+    vi.mocked(api.submitStudyAnswer).mockResolvedValueOnce({
+      correct: false,
+      explanation: 'Check ones.',
+      expected_answer: '116',
+      xp: 0,
+    } as never)
+
+    const first = render(<LearnStepper conceptId="arith.sub.zeros" />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Next →' }))
+    expect(await screen.findByTestId('sub-zeros-workbench')).toBeInTheDocument()
+
+    // Trade 1 H -> 10 T, then 1 T -> 10 O (600 + 90 + 10) and type partial "11".
+    fireEvent.click(screen.getByRole('button', { name: 'Trade 1 H → 10 T' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Trade 1 T → 10 O' }))
+    expect(screen.getByTestId('sub-zeros-conservation')).toHaveTextContent('600 + 90 + 10 = 700')
+    const input = screen.getByLabelText('Your answer') as HTMLInputElement
+    fireEvent.change(input, { target: { value: '11' } })
+
+    await waitFor(() => expect(savedBookmark?.visual_draft).toEqual({ sub_trade_th: 0, sub_trade_h: 1, sub_trade_t: 1 }))
+    expect(savedBookmark?.draft).toBe('11')
+    first.unmount()
+
+    // Reload: 600 + 90 + 10 and "11" survive intact.
+    const second = render(<LearnStepper conceptId="arith.sub.zeros" />)
+    expect(await screen.findByTestId('sub-zeros-conservation')).toHaveTextContent('600 + 90 + 10 = 700')
+    expect((screen.getByLabelText('Your answer') as HTMLInputElement).value).toBe('11')
+
+    // Explicit Reset restores 700 + 0 + 0 and clears visual_draft.
+    fireEvent.click(screen.getByRole('button', { name: 'Reset' }))
+    expect(screen.getByTestId('sub-zeros-conservation')).toHaveTextContent('700 + 0 + 0 = 700')
+    await waitFor(() => expect(savedBookmark?.visual_draft).toBeUndefined())
+
+    // Submit and verify next item (600 - 247) starts untraded at 600 + 0 + 0.
+    fireEvent.click(screen.getByRole('button', { name: 'Check' }))
+    await waitFor(() => expect(api.submitStudyAnswer).toHaveBeenCalledTimes(1))
+    expect(api.submitStudyAnswer).toHaveBeenCalledWith('arith.sub.zeros', '11', expect.any(Number), subQ)
+    expect(await screen.findByTestId('sub-zeros-conservation')).toHaveTextContent('600 + 0 + 0 = 600')
+    second.unmount()
+  })
 })

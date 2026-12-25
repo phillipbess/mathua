@@ -1,6 +1,7 @@
 'use client'
 
-import { useState } from 'react'
+import { useRef, useState } from 'react'
+import type { Grade4VisualDraft } from '../../lib/api'
 
 export interface PlaceValuePracticeVisualProps {
   conceptId: string
@@ -9,6 +10,8 @@ export interface PlaceValuePracticeVisualProps {
   disabled?: boolean
   /** Fade pre-Check interactive scaffold on confirming streak items (consecutive >= 1) so transfer is unaided. */
   fadeReference?: boolean
+  visualDraft?: Grade4VisualDraft
+  onVisualDraftChange?: (draft: Grade4VisualDraft | undefined) => void
 }
 
 export interface SubZerosParsed {
@@ -72,6 +75,30 @@ export function parseRoundThousandsPrompt(question: string): RoundThousandsParse
   return { n, lo, hi: lo + 1000, mid: lo + 500 }
 }
 
+export function sanitizeSubZerosDraft(
+  question: string,
+  draft?: Partial<Grade4VisualDraft> | null,
+): Grade4VisualDraft | undefined {
+  if (!draft || typeof draft !== 'object') return undefined
+  const parsed = parseSubZerosPrompt(question)
+  if (!parsed) return undefined
+  const a = parsed.a
+  const isFourDigit = a >= 1000
+  const initTh = Math.floor(a / 1000)
+  const initH = Math.floor((a % 1000) / 100)
+  const initT = Math.floor((a % 100) / 10)
+  const rawTh = typeof draft.sub_trade_th === 'number' && Number.isFinite(draft.sub_trade_th) ? Math.floor(draft.sub_trade_th) : 0
+  const sub_trade_th = isFourDigit ? Math.max(0, Math.min(initTh, rawTh)) : 0
+  const maxH = initH + 10 * sub_trade_th
+  const rawH = typeof draft.sub_trade_h === 'number' && Number.isFinite(draft.sub_trade_h) ? Math.floor(draft.sub_trade_h) : 0
+  const sub_trade_h = Math.max(0, Math.min(maxH, rawH))
+  const maxT = initT + 10 * sub_trade_h
+  const rawT = typeof draft.sub_trade_t === 'number' && Number.isFinite(draft.sub_trade_t) ? Math.floor(draft.sub_trade_t) : 0
+  const sub_trade_t = Math.max(0, Math.min(maxT, rawT))
+  if (sub_trade_th === 0 && sub_trade_h === 0 && sub_trade_t === 0) return undefined
+  return { sub_trade_th, sub_trade_h, sub_trade_t }
+}
+
 function SubZerosTradingBench({
   a,
   b,
@@ -79,6 +106,8 @@ function SubZerosTradingBench({
   locked,
   disabled,
   fadeReference,
+  visualDraft,
+  onVisualDraftChange,
 }: {
   a: number
   b: number
@@ -86,6 +115,8 @@ function SubZerosTradingBench({
   locked: boolean
   disabled?: boolean
   fadeReference?: boolean
+  visualDraft?: Grade4VisualDraft
+  onVisualDraftChange?: (draft: Grade4VisualDraft | undefined) => void
 }) {
   const isFourDigit = a >= 1000
   const initTh = Math.floor(a / 1000)
@@ -93,16 +124,38 @@ function SubZerosTradingBench({
   const initT = Math.floor((a % 100) / 10)
   const initO = a % 10
 
-  const [th, setTh] = useState(initTh)
-  const [h, setH] = useState(initH)
-  const [t, setT] = useState(initT)
-  const [o, setO] = useState(initO)
+  const initTrades = (() => {
+    const rawTh = typeof visualDraft?.sub_trade_th === 'number' && Number.isFinite(visualDraft.sub_trade_th) ? Math.floor(visualDraft.sub_trade_th) : 0
+    const tradeTh = isFourDigit ? Math.max(0, Math.min(initTh, rawTh)) : 0
+    const rawH = typeof visualDraft?.sub_trade_h === 'number' && Number.isFinite(visualDraft.sub_trade_h) ? Math.floor(visualDraft.sub_trade_h) : 0
+    const tradeH = Math.max(0, Math.min(initH + 10 * tradeTh, rawH))
+    const rawT = typeof visualDraft?.sub_trade_t === 'number' && Number.isFinite(visualDraft.sub_trade_t) ? Math.floor(visualDraft.sub_trade_t) : 0
+    const tradeT = Math.max(0, Math.min(initT + 10 * tradeH, rawT))
+    return { th: tradeTh, h: tradeH, t: tradeT }
+  })()
+  const [trades, setTrades] = useState<{ th: number; h: number; t: number }>(initTrades)
+  const tradesRef = useRef(initTrades)
+
+  const th = initTh - trades.th
+  const h = initH + 10 * trades.th - trades.h
+  const t = initT + 10 * trades.h - trades.t
+  const o = initO + 10 * trades.t
+
+  const updateTrades = (nextTh: number, nextH: number, nextT: number) => {
+    const cTh = isFourDigit ? Math.max(0, Math.min(initTh, nextTh)) : 0
+    const cH = Math.max(0, Math.min(initH + 10 * cTh, nextH))
+    const cT = Math.max(0, Math.min(initT + 10 * cH, nextT))
+    tradesRef.current = { th: cTh, h: cH, t: cT }
+    setTrades({ th: cTh, h: cH, t: cT })
+    onVisualDraftChange?.(
+      cTh === 0 && cH === 0 && cT === 0
+        ? undefined
+        : { sub_trade_th: cTh, sub_trade_h: cH, sub_trade_t: cT },
+    )
+  }
 
   const reset = () => {
-    setTh(initTh)
-    setH(initH)
-    setT(initT)
-    setO(initO)
+    updateTrades(0, 0, 0)
   }
 
   if (!locked && fadeReference) {
@@ -223,7 +276,7 @@ function SubZerosTradingBench({
           <button
             type="button"
             disabled={disabled || th <= 0}
-            onClick={() => { setTh(v => v - 1); setH(v => v + 10) }}
+            onClick={() => updateTrades(tradesRef.current.th + 1, tradesRef.current.h, tradesRef.current.t)}
             className="min-h-[44px] rounded border border-[#3a5482] bg-[#172744] px-2.5 font-mono text-[11px] text-[#dceaff] hover:border-[#9de9ff] disabled:opacity-40"
           >
             Trade 1 Th → 10 H
@@ -232,7 +285,7 @@ function SubZerosTradingBench({
         <button
           type="button"
           disabled={disabled || h <= 0}
-          onClick={() => { setH(v => v - 1); setT(v => v + 10) }}
+          onClick={() => updateTrades(tradesRef.current.th, tradesRef.current.h + 1, tradesRef.current.t)}
           className="min-h-[44px] rounded border border-[#3a5482] bg-[#172744] px-2.5 font-mono text-[11px] text-[#dceaff] hover:border-[#9de9ff] disabled:opacity-40"
         >
           Trade 1 H → 10 T
@@ -240,7 +293,7 @@ function SubZerosTradingBench({
         <button
           type="button"
           disabled={disabled || t <= 0}
-          onClick={() => { setT(v => v - 1); setO(v => v + 10) }}
+          onClick={() => updateTrades(tradesRef.current.th, tradesRef.current.h, tradesRef.current.t + 1)}
           className="min-h-[44px] rounded border border-[#3a5482] bg-[#172744] px-2.5 font-mono text-[11px] text-[#dceaff] hover:border-[#9de9ff] disabled:opacity-40"
         >
           Trade 1 T → 10 O
@@ -442,6 +495,8 @@ export default function PlaceValuePracticeVisual({
   locked,
   disabled,
   fadeReference,
+  visualDraft,
+  onVisualDraftChange,
 }: PlaceValuePracticeVisualProps) {
   if (conceptId === 'arith.sub.zeros') {
     const parsed = parseSubZerosPrompt(question)
@@ -454,6 +509,8 @@ export default function PlaceValuePracticeVisual({
         locked={locked}
         disabled={disabled}
         fadeReference={fadeReference}
+        visualDraft={visualDraft}
+        onVisualDraftChange={onVisualDraftChange}
       />
     )
   }

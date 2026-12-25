@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/chuma-beep/mathua/internal/concepts"
 	"github.com/chuma-beep/mathua/internal/generator/fractions"
 	"github.com/chuma-beep/mathua/internal/generator/geometry"
 	"github.com/chuma-beep/mathua/internal/mastery"
@@ -1815,5 +1816,219 @@ func TestGrade4VSYRepairsAndEvictionBoundary(t *testing.T) {
 	if dE.LinkedAttempts != grade4OwnerDiagMaxEvents || dE.OutsideRetainedWindowAttempts != 5 || dE.UnknownProvenanceAttempts != 1 {
 		t.Fatalf("exact cutoff boundary mismatch: linked=%d(want %d) outside=%d(want 5) unknown=%d(want 1)",
 			dE.LinkedAttempts, grade4OwnerDiagMaxEvents, dE.OutsideRetainedWindowAttempts, dE.UnknownProvenanceAttempts)
+	}
+}
+
+// TestGrade4PlacementProbeIdentityAndRetryReportingSentinel locks EU-05 parent
+// report attempt-versus-question reconciliation using durable probe identity:
+//   - 20 presented probes + 1 retry on probe 2 = 21 attempts, 20 questions, 19 right.
+//   - Two distinct probes with identical question text = 2 attempts, 2 questions
+//     (never collapsed by text matching).
+//   - Historical diagnostic attempts without probe identity leave placement_questions
+//     omitted/0 (unknown) rather than guessing from question text.
+func TestGrade4PlacementProbeIdentityAndRetryReportingSentinel(t *testing.T) {
+	t.Setenv("MATHUA_GRADE4", "1")
+	h, _ := durableFixture(t, true)
+	_, ownerTok, uRetry := createExplainabilityOwnerAndLearner(t, h, "owner_eu05", "RetryCounts")
+	uSameText := h.profile(t, true)
+	uLegacy := h.profile(t, true)
+	now := time.Now().UTC().Truncate(time.Second)
+
+	type eu05WeeklyWire struct {
+		PlacementItems     int  `json:"placement_items"`
+		PlacementQuestions int  `json:"placement_questions"`
+		PlacementCorrect   *int `json:"placement_correct"`
+		PlacementTopics    int  `json:"placement_topics"`
+	}
+	fetchCourseWeekly := func(studentID string) eu05WeeklyWire {
+		t.Helper()
+		code, _, raw := vcHTTP(t, h.mux, ownerTok, http.MethodPost, "/api/admin/lantern/evidence",
+			fmt.Sprintf(`{"student_id":%q}`, studentID))
+		if code != 200 {
+			t.Fatalf("evidence fetch failed (%d): %s", code, raw)
+		}
+		var resp struct {
+			CourseWeekly *eu05WeeklyWire `json:"course_weekly"`
+		}
+		if err := json.Unmarshal([]byte(raw), &resp); err != nil || resp.CourseWeekly == nil {
+			t.Fatalf("decode course_weekly failed: err=%v raw=%s", err, raw)
+		}
+		return *resp.CourseWeekly
+	}
+
+	// 1. 20 presented probes + 1 retry on probe #2 (miss then correct) = 21 attempts, 20 questions, 19 right.
+	sess1, err := h.db.CreateSession(uRetry.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	topics := concepts.Grade4ReviewedTopics()
+	for i := 0; i < 20; i++ {
+		cid := topics[i%12].ID
+		q := fmt.Sprintf("Probe %d for %s", i+1, cid)
+		ok := i != 5 // probe 6 genuinely missed once
+		probeKey := fmt.Sprintf("%s:probe:%s.%d.false", sess1.ID, cid, (i/12)+1)
+		if i == 1 {
+			// Probe 2: initial miss (.false) followed by retry (.true) sharing the same base probe.
+			ridMiss, rerr := h.db.RecordAttempt(storage.AttemptEntry{
+				SessionID: sess1.ID, StudentID: uRetry.ID, ConceptID: cid,
+				Question: q, Answer: "999", Expected: "42", Correct: false,
+				ElapsedSeconds: 5, Source: "diagnostic", Timestamp: now.Add(-20 * time.Minute),
+			})
+			if rerr != nil {
+				t.Fatal(rerr)
+			}
+			h.app.recordGrade4PlacementProbe(uRetry.ID, sess1.ID, probeKey, cid, q, ridMiss, false, false, 2, 20, cid, "", "")
+
+			retryKey := fmt.Sprintf("%s:probe:%s.%d.true", sess1.ID, cid, (i/12)+1)
+			ridRetry, rerr := h.db.RecordAttempt(storage.AttemptEntry{
+				SessionID: sess1.ID, StudentID: uRetry.ID, ConceptID: cid,
+				Question: q, Answer: "42", Expected: "42", Correct: true,
+				ElapsedSeconds: 6, Source: "diagnostic", Timestamp: now.Add(-19 * time.Minute),
+			})
+			if rerr != nil {
+				t.Fatal(rerr)
+			}
+			h.app.recordGrade4PlacementProbe(uRetry.ID, sess1.ID, retryKey, cid, q, ridRetry, false, true, 2, 20, cid, "", "")
+			continue
+		}
+		rid, rerr := h.db.RecordAttempt(storage.AttemptEntry{
+			SessionID: sess1.ID, StudentID: uRetry.ID, ConceptID: cid,
+			Question: q, Answer: "42", Expected: "42", Correct: ok,
+			ElapsedSeconds: 5, Source: "diagnostic", Timestamp: now.Add(-time.Duration(25-i) * time.Minute),
+		})
+		if rerr != nil {
+			t.Fatal(rerr)
+		}
+		h.app.recordGrade4PlacementProbe(uRetry.ID, sess1.ID, probeKey, cid, q, rid, false, ok, i+1, 20, cid, "", "")
+	}
+	cw1 := fetchCourseWeekly(uRetry.ID)
+	if cw1.PlacementItems != 21 || cw1.PlacementQuestions != 20 || cw1.PlacementCorrect == nil || *cw1.PlacementCorrect != 19 {
+		t.Fatalf("EU-05 retry reporting mismatch: items=%d(want 21) questions=%d(want 20) correct=%v(want 19)",
+			cw1.PlacementItems, cw1.PlacementQuestions, cw1.PlacementCorrect)
+	}
+
+	// 2. Two distinct probes with identical question text must count as 2 questions, not 1.
+	sess2, err := h.db.CreateSession(uSameText.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for probeNum := 1; probeNum <= 2; probeNum++ {
+		q := "What is 21 × 2?"
+		rid, rerr := h.db.RecordAttempt(storage.AttemptEntry{
+			SessionID: sess2.ID, StudentID: uSameText.ID, ConceptID: "arith.mult.double",
+			Question: q, Answer: "42", Expected: "42", Correct: true,
+			ElapsedSeconds: 5, Source: "diagnostic", Timestamp: now.Add(-time.Duration(5-probeNum) * time.Minute),
+		})
+		if rerr != nil {
+			t.Fatal(rerr)
+		}
+		pKey := fmt.Sprintf("%s:probe:arith.mult.double.%d.false", sess2.ID, probeNum)
+		h.app.recordGrade4PlacementProbe(uSameText.ID, sess2.ID, pKey, "arith.mult.double", q, rid, false, true, probeNum, 20, "", "", "")
+	}
+	cw2 := fetchCourseWeekly(uSameText.ID)
+	if cw2.PlacementItems != 2 || cw2.PlacementQuestions != 2 {
+		t.Fatalf("EU-05 two separate probes with matching text must remain 2 questions: %+v", cw2)
+	}
+
+	// 3. Historical attempts without probe identity keep placement_questions unknown (0).
+	sess3, err := h.db.CreateSession(uLegacy.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 3; i++ {
+		if _, rerr := h.db.RecordAttempt(storage.AttemptEntry{
+			SessionID: sess3.ID, StudentID: uLegacy.ID, ConceptID: "arith.mult.double",
+			Question: "What is 21 × 2?", Answer: "42", Expected: "42", Correct: true,
+			ElapsedSeconds: 5, Source: "diagnostic", Timestamp: now.Add(-time.Duration(10-i) * time.Minute),
+		}); rerr != nil {
+			t.Fatal(rerr)
+		}
+	}
+	cw3 := fetchCourseWeekly(uLegacy.ID)
+	if cw3.PlacementItems != 3 || cw3.PlacementQuestions != 0 {
+		t.Fatalf("EU-05 legacy attempts without probe identity must keep placement_questions=0 (unknown), got %+v", cw3)
+	}
+
+	// 4. Real HTTP end-to-end retry where a surprising miss triggers retry_available
+	//    (including when NextQuestion stages the same concept next, incrementing
+	//    probeCounts[C]): RetryServe must roll back probeCounts[stagedCID] so the
+	//    retry keeps the original base ProbeKey ("C.k.true" matching "C.k.false"),
+	//    yielding N+1 attempts for N distinct questions.
+	uLiveTok, uLiveID := quizGuest(t, h.mux)
+	startCode, startBody, startRaw := vcHTTP(t, h.mux, uLiveTok, http.MethodPost, "/api/goal/diagnostic",
+		`{"concept_ids":["arith.add.single","arith.add.double","arith.mult.double"]}`)
+	if startCode != 200 {
+		t.Fatalf("live diagnostic start failed (%d): %s", startCode, startRaw)
+	}
+	liveSID, _ := startBody["session_id"].(string)
+	curCID, _ := startBody["concept_id"].(string)
+	curWork, _ := startBody["work_id"].(string)
+
+	// Answer probes correctly until belief builds so a single miss qualifies for retry.
+	probesAnswered := 0
+	retriedOnce := false
+	for step := 0; step < 6 && !retriedOnce; step++ {
+		sessLive := h.app.loadDiagnosticSession(liveSID)
+		if sessLive == nil || sessLive.LastProblem == nil {
+			t.Fatalf("expected active live diagnostic session %s at step %d", liveSID, step)
+		}
+		sessLive.Lock()
+		expAns := sessLive.LastProblem.Answer
+		sessLive.Unlock()
+
+		// After answering 2 probes correctly, intentionally miss to trigger a surprising-miss retry.
+		if step >= 2 {
+			missCode, missBody, missRaw := vcHTTP(t, h.mux, uLiveTok, http.MethodPost, "/api/goal/diagnostic/answer",
+				fmt.Sprintf(`{"session_id":%q,"concept_id":%q,"work_id":%q,"answer":"999999","elapsed":5}`, liveSID, curCID, curWork))
+			if missCode != 200 {
+				t.Fatalf("live miss failed (%d): %s", missCode, missRaw)
+			}
+			probesAnswered++
+			if missBody["retry_available"] == true {
+				stagedWork, _ := missBody["work_id"].(string)
+				retryCode, retryBody, retryRaw := vcHTTP(t, h.mux, uLiveTok, http.MethodPost, "/api/goal/diagnostic/retry",
+					fmt.Sprintf(`{"session_id":%q,"concept_id":%q,"work_id":%q}`, liveSID, curCID, stagedWork))
+				if retryCode != 200 {
+					t.Fatalf("live retry failed (%d): %s", retryCode, retryRaw)
+				}
+				retryWork, _ := retryBody["work_id"].(string)
+				wantRetryWork := strings.TrimSuffix(curWork, ".false") + ".true"
+				if retryWork != wantRetryWork {
+					t.Fatalf("EU-05 RetryServe probe key mismatch: got %q, want %q (curWork=%q stagedWork=%q)", retryWork, wantRetryWork, curWork, stagedWork)
+				}
+				fixCode, _, fixRaw := vcHTTP(t, h.mux, uLiveTok, http.MethodPost, "/api/goal/diagnostic/answer",
+					fmt.Sprintf(`{"session_id":%q,"concept_id":%q,"work_id":%q,"answer":%q,"elapsed":6}`, liveSID, curCID, retryWork, expAns))
+				if fixCode != 200 {
+					t.Fatalf("live retry submit failed (%d): %s", fixCode, fixRaw)
+				}
+				retriedOnce = true
+				break
+			}
+			if missBody["done"] == true {
+				break
+			}
+			curCID, _ = missBody["concept_id"].(string)
+			curWork, _ = missBody["work_id"].(string)
+			continue
+		}
+		okCode, okBody, okRaw := vcHTTP(t, h.mux, uLiveTok, http.MethodPost, "/api/goal/diagnostic/answer",
+			fmt.Sprintf(`{"session_id":%q,"concept_id":%q,"work_id":%q,"answer":%q,"elapsed":5}`, liveSID, curCID, curWork, expAns))
+		if okCode != 200 {
+			t.Fatalf("live answer failed (%d): %s", okCode, okRaw)
+		}
+		probesAnswered++
+		if okBody["done"] == true {
+			break
+		}
+		curCID, _ = okBody["concept_id"].(string)
+		curWork, _ = okBody["work_id"].(string)
+	}
+	if !retriedOnce {
+		t.Fatalf("expected live diagnostic run to trigger retry_available within 6 steps")
+	}
+	cwLive := fetchCourseWeekly(uLiveID)
+	if cwLive.PlacementItems != probesAnswered+1 || cwLive.PlacementQuestions != probesAnswered {
+		t.Fatalf("EU-05 live HTTP retry reporting mismatch: items=%d(want %d) questions=%d(want %d)",
+			cwLive.PlacementItems, probesAnswered+1, cwLive.PlacementQuestions, probesAnswered)
 	}
 }

@@ -670,11 +670,104 @@ func TestGrade4LessonStateVisualDraftRoundTrip(t *testing.T) {
 		t.Fatalf("expected draft and visual_draft cleared when pending_question is absent, got %v", postGradeSt)
 	}
 
-	// 6. Unrelated concepts drop visual_draft (tentative hundred-grid state only).
+	// 6. Unrelated concepts drop visual_draft (tentative visual-model state only).
 	decodeBody(familyRequest(t, h, a, "POST", "/api/study/lesson-state",
 		`{"concept_id":"arith.add.four_digit","kp_index":0,"consecutive":0,"answered":0,"correct":0,"client_seq":8,"pending_question":{"question":"What is 2,320 + 7,865?"},"draft":"10185","visual_draft":{"tenths":4,"hundredths":0,"show_second_whole":false}}`, 200))
 	otherSt := lanternMapField(decodeBody(familyRequest(t, h, a, "GET", "/api/study/lesson-state?concept=arith.add.four_digit", "", 200)), "state")
 	if _, hasVD := otherSt["visual_draft"]; hasVD {
-		t.Fatalf("expected non-decimal concept to drop visual_draft, got %v", otherSt)
+		t.Fatalf("expected non-visual concept to drop visual_draft, got %v", otherSt)
+	}
+}
+
+// TestGrade4VisualDraftCompareAndSubZerosSentinel locks EU-04 server bookmark
+// persistence, clamping, explicit reset, legacy safety and learner isolation
+// for frac.ops.compare equal-whole bars and arith.sub.zeros trading bench.
+func TestGrade4VisualDraftCompareAndSubZerosSentinel(t *testing.T) {
+	h, _ := durableFixture(t, true)
+	a := h.profile(t, true)
+	b := h.profile(t, true)
+	decodeBody := func(raw string) map[string]any {
+		t.Helper()
+		var out map[string]any
+		if err := json.Unmarshal([]byte(raw), &out); err != nil {
+			t.Fatalf("unmarshal %q: %v", raw, err)
+		}
+		return out
+	}
+
+	// 1. frac.ops.compare: preserve exact shaded bars (including partial/wrong shading) and draft.
+	compareQ := `Compare \(\frac{4}{5}\) and \(\frac{1}{4}\).`
+	saveCompare := func(seq int, draft string, left, right int) map[string]any {
+		t.Helper()
+		payload := fmt.Sprintf(
+			`{"concept_id":"frac.ops.compare","kp_index":0,"consecutive":0,"answered":0,"correct":0,"client_seq":%d,"pending_question":{"question":%q},"draft":%q,"visual_draft":{"compare_left":%d,"compare_right":%d}}`,
+			seq, compareQ, draft, left, right,
+		)
+		decodeBody(familyRequest(t, h, a, "POST", "/api/study/lesson-state", payload, 200))
+		return lanternMapField(decodeBody(familyRequest(t, h, a, "GET", "/api/study/lesson-state?concept=frac.ops.compare", "", 200)), "state")
+	}
+
+	stCmp := saveCompare(1, ">", 4, 1)
+	vdCmp := lanternMapField(stCmp, "visual_draft")
+	if lanternString(stCmp, "draft") != ">" || vdCmp["compare_left"] != float64(4) || vdCmp["compare_right"] != float64(1) {
+		t.Fatalf("EU-04 compare restore mismatch: %v", stCmp)
+	}
+	// Partial/incorrect model (2/5 and 3/4) restores learner work, not the answer key.
+	stPartial := saveCompare(2, "<", 2, 3)
+	vdPartial := lanternMapField(stPartial, "visual_draft")
+	if vdPartial["compare_left"] != float64(2) || vdPartial["compare_right"] != float64(3) {
+		t.Fatalf("EU-04 partial compare bars mismatch: %v", stPartial)
+	}
+	// Out-of-range shading clamps to bar caps (5 and 4) and negatives clamp to 0.
+	stClamp := saveCompare(3, ">", 99, -2)
+	vdClamp := lanternMapField(stClamp, "visual_draft")
+	if vdClamp["compare_left"] != float64(5) || vdClamp["compare_right"] != nil {
+		t.Fatalf("EU-04 clamped compare bars mismatch: %v", stClamp)
+	}
+	// Explicit reset (0, 0) omits visual_draft while keeping typed draft untouched.
+	stReset := saveCompare(4, ">", 0, 0)
+	if _, hasVD := stReset["visual_draft"]; hasVD || lanternString(stReset, "draft") != ">" {
+		t.Fatalf("EU-04 explicit compare reset should omit visual_draft: %v", stReset)
+	}
+
+	// 2. arith.sub.zeros: trading 700 -> 600 + 90 + 10 (1 H -> 10 T, 1 T -> 10 O) + partial "11".
+	subQ := "What is 700 minus 584?"
+	saveSub := func(seq int, q, draft string, th, hu, te int) map[string]any {
+		t.Helper()
+		payload := fmt.Sprintf(
+			`{"concept_id":"arith.sub.zeros","kp_index":0,"consecutive":0,"answered":0,"correct":0,"client_seq":%d,"pending_question":{"question":%q},"draft":%q,"visual_draft":{"sub_trade_th":%d,"sub_trade_h":%d,"sub_trade_t":%d}}`,
+			seq, q, draft, th, hu, te,
+		)
+		decodeBody(familyRequest(t, h, a, "POST", "/api/study/lesson-state", payload, 200))
+		return lanternMapField(decodeBody(familyRequest(t, h, a, "GET", "/api/study/lesson-state?concept=arith.sub.zeros", "", 200)), "state")
+	}
+
+	stSub := saveSub(5, subQ, "11", 0, 1, 1)
+	vdSub := lanternMapField(stSub, "visual_draft")
+	if lanternString(stSub, "draft") != "11" || vdSub["sub_trade_h"] != float64(1) || vdSub["sub_trade_t"] != float64(1) {
+		t.Fatalf("EU-04 sub zeros restore mismatch: %v", stSub)
+	}
+	// 3-digit prompt clamps sub_trade_th to 0 and sub_trade_h to initH (7).
+	stSubClamp := saveSub(6, subQ, "11", 2, 99, 1)
+	vdSubClamp := lanternMapField(stSubClamp, "visual_draft")
+	if vdSubClamp["sub_trade_th"] != nil || vdSubClamp["sub_trade_h"] != float64(7) || vdSubClamp["sub_trade_t"] != float64(1) {
+		t.Fatalf("EU-04 sub zeros 3-digit clamp mismatch: %v", stSubClamp)
+	}
+	// 4-digit prompt permits Th -> H -> T -> O cascade cleanly.
+	stSub4 := saveSub(7, "What is 4,000 minus 1,458?", "25", 1, 1, 1)
+	vdSub4 := lanternMapField(stSub4, "visual_draft")
+	if vdSub4["sub_trade_th"] != float64(1) || vdSub4["sub_trade_h"] != float64(1) || vdSub4["sub_trade_t"] != float64(1) {
+		t.Fatalf("EU-04 sub zeros 4-digit restore mismatch: %v", stSub4)
+	}
+	// Explicit reset (0,0,0) omits visual_draft cleanly.
+	stSubReset := saveSub(8, subQ, "11", 0, 0, 0)
+	if _, hasVD := stSubReset["visual_draft"]; hasVD {
+		t.Fatalf("EU-04 sub zeros reset should omit visual_draft: %v", stSubReset)
+	}
+
+	// 3. Learner isolation: profile B sees neither compare nor sub-zeros bookmark from profile A.
+	otherCmp := decodeBody(familyRequest(t, h, b, "GET", "/api/study/lesson-state?concept=frac.ops.compare", "", 200))
+	if lanternBool(otherCmp, "active") {
+		t.Fatalf("EU-04 cross-learner bookmark leak: %v", otherCmp)
 	}
 }

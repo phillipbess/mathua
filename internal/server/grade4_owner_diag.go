@@ -171,6 +171,7 @@ type grade4DiagEvent struct {
 	HelpStatus            string   `json:"help_status,omitempty"`
 	InterventionKind      string   `json:"intervention_kind,omitempty"`
 	PlacementProbe        int      `json:"placement_probe,omitempty"`
+	PlacementProbeRef     string   `json:"placement_probe_ref,omitempty"`
 	PlacementBudget       int      `json:"placement_budget,omitempty"`
 	PlacementGoals        int      `json:"placement_goals,omitempty"`
 	PlacementNextConcept  string   `json:"placement_next_concept_id,omitempty"`
@@ -578,6 +579,8 @@ func (s *Server) recordGrade4PlacementProbe(
 	}
 	itemRef := grade4ItemRef(studentID, conceptID, question)
 	attRef := grade4AttemptRef(studentID, attemptRowID)
+	baseProbe := strings.TrimSuffix(strings.TrimSuffix(probeKey, ".true"), ".false")
+	probeRef := grade4OpaqueID("probe", studentID, sessionID+"|"+baseProbe)
 	dedupeKey := sessionID + "|" + probeKey + "|" + attRef
 	s.appendGrade4DiagEvent(studentID, grade4DiagEvent{
 		EventID:              grade4OpaqueID("ev", studentID, "placement_probe|"+dedupeKey),
@@ -591,6 +594,7 @@ func (s *Server) recordGrade4PlacementProbe(
 		FeedbackIncluded:     "none",
 		HelpStatus:           "none",
 		PlacementProbe:       probeNum,
+		PlacementProbeRef:    probeRef,
 		PlacementBudget:      budget,
 		PlacementNextConcept: nextConceptID,
 		PlacementExitReason:  exitReason,

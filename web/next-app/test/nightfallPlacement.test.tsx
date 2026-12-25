@@ -1024,6 +1024,272 @@ describe('Nightfall Grade 4 starting check on /onboard', () => {
     expect(screen.queryByRole('slider')).toBeNull()
   })
 
+  it('EU-01/02/03/05: guides whole-number fractions neutrally, refreshes on 409 conflict, protects newer tab drafts and keeps retry on Question 2', async () => {
+    const q1 = {
+      session_id: 'fam-eu-1',
+      concept_id: 'arith.mult.double',
+      concept_name: 'Multiply by a one-digit number',
+      question: 'What is 21 × 2?',
+      grading_type: 'numeric',
+      answer_hint: 'Answer with a whole number.',
+      answer_input_mode: 'numeric',
+      work_id: 'arith.mult.double.1.false',
+      done: false,
+      progress: { answered: 1, estimated_total: 20, min_total: 10, max_total: 20, probe_budget: 20, done: false },
+    }
+    const q2Retry = {
+      concept_id: 'arith.mult.double',
+      concept_name: 'Multiply by a one-digit number',
+      question: 'What is 21 × 2?',
+      grading_type: 'numeric',
+      answer_hint: 'Answer with a whole number.',
+      answer_input_mode: 'numeric',
+      work_id: 'arith.mult.double.1.true',
+      done: false,
+      progress: { answered: 1, estimated_total: 20, min_total: 10, max_total: 20, probe_budget: 20, done: false },
+    }
+    const q3 = {
+      concept_id: 'arith.sub.zeros',
+      concept_name: 'Subtracting across zeros',
+      question: 'What is 80,027 minus 14,924?',
+      grading_type: 'numeric',
+      answer_hint: 'Answer with a whole number.',
+      answer_input_mode: 'numeric',
+      work_id: 'arith.sub.zeros.1.false',
+      done: false,
+      progress: { answered: 2, estimated_total: 20, min_total: 10, max_total: 20, probe_budget: 20, done: false },
+    }
+    const q4 = {
+      concept_id: 'arith.mult.double',
+      concept_name: 'Multiply by a one-digit number',
+      question: 'What is 25 × 8?',
+      grading_type: 'numeric',
+      answer_hint: 'Answer with a whole number.',
+      answer_input_mode: 'numeric',
+      work_id: 'arith.mult.double.2.false',
+      done: false,
+      progress: { answered: 3, estimated_total: 20, min_total: 10, max_total: 20, probe_budget: 20, done: false },
+    }
+
+    vi.mocked(api.startGoalDiagnostic).mockResolvedValueOnce(q1 as never)
+    vi.mocked(api.submitGoalAnswer)
+      // 1) Genuine wrong answer on Q2 -> retry_available: true
+      .mockResolvedValueOnce({ ...q3, correct: false, feedback: 'Not quite.', retry_available: true } as never)
+      // 2) Correct answer on Q2 retry -> staged Q3
+      .mockResolvedValueOnce({ ...q3, correct: true, feedback: 'Correct!', retry_available: false } as never)
+      // 3) Conflicting duplicate-tab submit on Q3 -> HTTP 409 triggers resume
+      .mockRejectedValueOnce(Object.assign(new Error('This question was already answered.'), { status: 409 }))
+    vi.mocked(api.retryGoalQuestion).mockResolvedValueOnce(q2Retry as never)
+    vi.mocked(api.resumeGoalDiagnostic).mockResolvedValueOnce(q4 as never)
+
+    render(<OnboardPage />)
+    fireEvent.click(screen.getByRole('button', { name: 'Begin' }))
+    expect(await screen.findByText('What is 21 × 2?')).toBeInTheDocument()
+    expect(screen.getByText('Answer with a whole number.')).toBeInTheDocument()
+    expect(screen.getByText('Question 2 of up to 20')).toBeInTheDocument()
+
+    // EU-01: 84/2 and 83/2 both get identical neutral guidance with zero submit calls.
+    const field = await findAnswerField()
+    typeAnswer(field, '84/2')
+    fireEvent.click(screen.getByRole('button', { name: 'Check answer' }))
+    const msgEq = (await screen.findByRole('status')).textContent
+    expect(msgEq).toBe('Write your answer as one whole number, not a fraction.')
+    expect(api.submitGoalAnswer).not.toHaveBeenCalled()
+
+    typeAnswer(field, '83/2')
+    fireEvent.click(screen.getByRole('button', { name: 'Check answer' }))
+    expect((await screen.findByRole('status')).textContent).toBe(msgEq)
+    expect(api.submitGoalAnswer).not.toHaveBeenCalled()
+
+    // EU-05: Genuine miss on Q2 -> Try again keeps Question 2 (never jumps to Question 3).
+    typeAnswer(field, '43')
+    fireEvent.click(screen.getByRole('button', { name: 'Check answer' }))
+    expect(await screen.findByText('Not quite.')).toBeInTheDocument()
+    expect(screen.getByText('Question 2 of up to 20')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Let me try again' }))
+    expect(await screen.findByText('Question 2 of up to 20 · Try again')).toBeInTheDocument()
+    expect(screen.queryByText('Question 3 of up to 20')).toBeNull()
+
+    const retryField = await findAnswerField()
+    typeAnswer(retryField, '42')
+    fireEvent.click(screen.getByRole('button', { name: 'Check answer' }))
+    expect(await screen.findByText('Correct!')).toBeInTheDocument()
+    expect(screen.getByText('Question 2 of up to 20')).toBeInTheDocument()
+
+    // EU-03: Simulate another tab already advancing to Q4 and saving draft "20".
+    // Stale Tab 2 clicking Next from graded Q2 must NOT erase Tab 1's Q4 draft!
+    localStorage.setItem(
+      'mathua_family_placement:guest-fam-1',
+      JSON.stringify({
+        sid: 'fam-eu-1',
+        step: 'diagnostic',
+        at: Date.now(),
+        lastStepIndex: 3,
+        draft: {
+          question: q4.question,
+          conceptId: q4.concept_id,
+          workId: q4.work_id,
+          stepIndex: 3,
+          answer: '20',
+        },
+      }),
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Next →' }))
+    expect(await screen.findByText('What is 80,027 minus 14,924?')).toBeInTheDocument()
+    const afterNext = JSON.parse(localStorage.getItem('mathua_family_placement:guest-fam-1') || '{}')
+    expect(afterNext.draft?.question).toBe(q4.question)
+    expect(afterNext.draft?.answer).toBe('20')
+
+    // EU-02: Conflicting submit on stale Q3 gets 409, refreshes to Q4, restores Tab 1's "20" draft,
+    // shows neutral already-answered notice and never attaches a wrong verdict.
+    const q3Field = await findAnswerField()
+    typeAnswer(q3Field, '65103')
+    fireEvent.click(screen.getByRole('button', { name: 'Check answer' }))
+    expect(await screen.findByText('What is 25 × 8?')).toBeInTheDocument()
+    expect(await screen.findByRole('status')).toHaveTextContent(/already answered/i)
+    const q4Field = await findAnswerField() as HTMLInputElement
+    expect(q4Field.value).toBe('20')
+    expect(screen.queryByText('Correct!')).toBeNull()
+
+    // Intentional clear on active Q4 clears Q4's draft cleanly.
+    typeAnswer(q4Field, '')
+    const afterClear = JSON.parse(localStorage.getItem('mathua_family_placement:guest-fam-1') || '{}')
+    expect(afterClear.draft).toBeUndefined()
+  })
+
+  it('EU-03 edge guards: stale .true retry tab, same-stem older workId Next and delayed older resume never wipe newer tab drafts', async () => {
+    const q2Retry = {
+      session_id: 'fam-edge-1',
+      concept_id: 'arith.mult.double',
+      concept_name: 'Multiply by a one-digit number',
+      question: 'What is 21 × 2?',
+      grading_type: 'numeric',
+      answer_hint: 'Answer with a whole number.',
+      answer_input_mode: 'numeric',
+      work_id: 'arith.mult.double.1.true',
+      done: false,
+      progress: { answered: 1, estimated_total: 20, min_total: 10, max_total: 20, probe_budget: 20, done: false },
+    }
+    const q3 = {
+      concept_id: 'arith.sub.zeros',
+      concept_name: 'Subtracting across zeros',
+      question: 'What is 80,027 minus 14,924?',
+      grading_type: 'numeric',
+      answer_hint: 'Answer with a whole number.',
+      answer_input_mode: 'numeric',
+      work_id: 'arith.sub.zeros.1.false',
+      done: false,
+      progress: { answered: 2, estimated_total: 20, min_total: 10, max_total: 20, probe_budget: 20, done: false },
+    }
+    const q4Delayed = {
+      concept_id: 'arith.mult.double',
+      concept_name: 'Multiply by a one-digit number',
+      question: 'What is 25 × 8?',
+      grading_type: 'numeric',
+      answer_hint: 'Answer with a whole number.',
+      answer_input_mode: 'numeric',
+      work_id: 'arith.mult.double.2.false',
+      done: false,
+      progress: { answered: 3, estimated_total: 20, min_total: 10, max_total: 20, probe_budget: 20, done: false },
+    }
+
+    vi.mocked(api.startGoalDiagnostic).mockResolvedValueOnce(q2Retry as never)
+    vi.mocked(api.submitGoalAnswer)
+      .mockResolvedValueOnce({ ...q3, correct: true, feedback: 'Correct!', retry_available: false } as never)
+      .mockRejectedValueOnce(Object.assign(new Error('Already answered'), { status: 409 }))
+    let resolveDelayedResume!: (value: unknown) => void
+    vi.mocked(api.resumeGoalDiagnostic).mockImplementationOnce(
+      () => new Promise(resolve => { resolveDelayedResume = resolve }) as never,
+    )
+
+    render(<OnboardPage />)
+    fireEvent.click(screen.getByRole('button', { name: 'Begin' }))
+    expect(await screen.findByText('What is 21 × 2?')).toBeInTheDocument()
+
+    // 2a: Tab 1 already advanced to Q4 (stepIndex 3) and saved draft "20".
+    // Stale Tab 2 on Q2 retry (.true, stepIndex 1) typing "4" must NOT overwrite Tab 1's Q4 draft!
+    localStorage.setItem(
+      'mathua_family_placement:guest-fam-1',
+      JSON.stringify({
+        sid: 'fam-edge-1',
+        step: 'diagnostic',
+        at: Date.now(),
+        lastStepIndex: 3,
+        draft: {
+          question: q4Delayed.question,
+          conceptId: q4Delayed.concept_id,
+          workId: q4Delayed.work_id,
+          stepIndex: 3,
+          answer: '20',
+        },
+      }),
+    )
+    const field = await findAnswerField()
+    typeAnswer(field, '42')
+    const afterStaleRetryType = JSON.parse(localStorage.getItem('mathua_family_placement:guest-fam-1') || '{}')
+    expect(afterStaleRetryType.draft?.question).toBe(q4Delayed.question)
+    expect(afterStaleRetryType.draft?.answer).toBe('20')
+
+    // 2b: Submit Q2 retry on Tab 2 -> now Tab 2 sits on graded Q2 (work_id: arith.mult.double.1.true).
+    // Another tab is now on a NEWER probe with the SAME stem ("What is 21 × 2?") and workId "arith.mult.double.2.false".
+    // Clicking Next on Tab 2 must preserve that newer same-stem draft because workId differs!
+    fireEvent.click(screen.getByRole('button', { name: 'Check answer' }))
+    expect(await screen.findByText('Correct!')).toBeInTheDocument()
+    localStorage.setItem(
+      'mathua_family_placement:guest-fam-1',
+      JSON.stringify({
+        sid: 'fam-edge-1',
+        step: 'diagnostic',
+        at: Date.now(),
+        lastStepIndex: 3,
+        draft: {
+          question: 'What is 21 × 2?',
+          conceptId: 'arith.mult.double',
+          workId: 'arith.mult.double.2.false',
+          stepIndex: 3,
+          answer: '4',
+        },
+      }),
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Next →' }))
+    expect(await screen.findByText('What is 80,027 minus 14,924?')).toBeInTheDocument()
+    const afterSameStemNext = JSON.parse(localStorage.getItem('mathua_family_placement:guest-fam-1') || '{}')
+    expect(afterSameStemNext.draft?.workId).toBe('arith.mult.double.2.false')
+    expect(afterSameStemNext.draft?.answer).toBe('4')
+
+    // 2c: Tab 2 gets 409 on Q3 and starts resumeDiagnostic (which will resolve with Q4, stepIndex 3).
+    // While in flight, Tab 1 advances to Q5 (stepIndex 4) and saves draft "120".
+    // Delayed Q4 resume arriving must NOT erase Tab 1's Q5 draft or regress lastStepIndex below 4!
+    const q3Field = await findAnswerField()
+    typeAnswer(q3Field, '65103')
+    fireEvent.click(screen.getByRole('button', { name: 'Check answer' }))
+    await waitFor(() => expect(api.resumeGoalDiagnostic).toHaveBeenCalledWith('fam-edge-1'))
+
+    localStorage.setItem(
+      'mathua_family_placement:guest-fam-1',
+      JSON.stringify({
+        sid: 'fam-edge-1',
+        step: 'diagnostic',
+        at: Date.now(),
+        lastStepIndex: 4,
+        draft: {
+          question: 'What is 30 × 4?',
+          conceptId: 'arith.mult.double',
+          workId: 'arith.mult.double.3.false',
+          stepIndex: 4,
+          answer: '120',
+        },
+      }),
+    )
+    resolveDelayedResume(q4Delayed)
+    expect(await screen.findByText('What is 25 × 8?')).toBeInTheDocument()
+    const afterDelayedResume = JSON.parse(localStorage.getItem('mathua_family_placement:guest-fam-1') || '{}')
+    expect(afterDelayedResume.lastStepIndex).toBe(4)
+    expect(afterDelayedResume.draft?.question).toBe('What is 30 × 4?')
+    expect(afterDelayedResume.draft?.answer).toBe('120')
+  })
+
   it('keeps generic Mathua onboard unchanged when MATHUA_GRADE4 is not 1', async () => {
     process.env.MATHUA_GRADE4 = '0'
     render(<OnboardPage />)

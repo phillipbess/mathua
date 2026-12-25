@@ -159,6 +159,7 @@ interface FamilyDraft {
   question: string
   conceptId: string
   workId?: string
+  stepIndex?: number
   answer: string
 }
 
@@ -166,6 +167,7 @@ interface StoredSession {
   sid: string
   step: string
   draft?: FamilyDraft
+  lastStepIndex?: number
 }
 
 interface FamilyStoredPayload {
@@ -173,6 +175,7 @@ interface FamilyStoredPayload {
   step: string
   at: number
   draft?: FamilyDraft
+  lastStepIndex?: number
 }
 
 function sanitizeFamilyDraft(raw: unknown): FamilyDraft | undefined {
@@ -184,9 +187,13 @@ function sanitizeFamilyDraft(raw: unknown): FamilyDraft | undefined {
   if (!answer.trim()) return undefined
   const conceptId = typeof obj.conceptId === 'string' ? obj.conceptId : ''
   const workId = typeof obj.workId === 'string' && obj.workId ? obj.workId : undefined
-  return workId
-    ? { question: obj.question, conceptId, workId, answer }
-    : { question: obj.question, conceptId, answer }
+  const stepIndex = typeof obj.stepIndex === 'number' && Number.isFinite(obj.stepIndex) && obj.stepIndex >= 0
+    ? Math.floor(obj.stepIndex)
+    : undefined
+  const out: FamilyDraft = { question: obj.question, conceptId, answer }
+  if (workId) out.workId = workId
+  if (stepIndex !== undefined) out.stepIndex = stepIndex
+  return out
 }
 
 function matchesFamilyDraft(
@@ -232,10 +239,14 @@ function readFamilySession(ownerId: string): StoredSession {
         continue
       }
       if (typeof parsed.sid === 'string' && parsed.sid) {
+        const lastStepIndex = typeof parsed.lastStepIndex === 'number' && Number.isFinite(parsed.lastStepIndex) && parsed.lastStepIndex >= 0
+          ? Math.floor(parsed.lastStepIndex)
+          : undefined
         return {
           sid: parsed.sid,
           step: typeof parsed.step === 'string' ? parsed.step : '',
           draft: sanitizeFamilyDraft(parsed.draft),
+          lastStepIndex,
         }
       }
     } catch { /* storage unavailable */ }
@@ -243,13 +254,21 @@ function readFamilySession(ownerId: string): StoredSession {
   return { sid: '', step: '' }
 }
 
-function storeFamilySession(ownerId: string, sid: string, step: string, draft?: FamilyDraft): void {
+function storeFamilySession(
+  ownerId: string,
+  sid: string,
+  step: string,
+  draft?: FamilyDraft,
+  lastStepIndex?: number,
+): void {
   const key = familyStorageKey(ownerId)
   if (!key) return
   const cleanDraft = sanitizeFamilyDraft(draft)
-  const payload: FamilyStoredPayload = cleanDraft
-    ? { sid, step, at: Date.now(), draft: cleanDraft }
-    : { sid, step, at: Date.now() }
+  const payload: FamilyStoredPayload = { sid, step, at: Date.now() }
+  if (cleanDraft) payload.draft = cleanDraft
+  if (typeof lastStepIndex === 'number' && Number.isFinite(lastStepIndex) && lastStepIndex >= 0) {
+    payload.lastStepIndex = Math.floor(lastStepIndex)
+  }
   const raw = JSON.stringify(payload)
   try { sessionStorage.setItem(key, raw) } catch { /* storage unavailable */ }
   try { localStorage.setItem(key, raw) } catch { /* storage unavailable */ }
@@ -259,15 +278,41 @@ function saveFamilyDraft(ownerId: string, sid: string, draft?: FamilyDraft): voi
   if (!ownerId || !sid) return
   const existing = readFamilySession(ownerId)
   if (existing.sid && existing.sid !== sid) return
+  const incomingStep = draft?.stepIndex ?? 0
+  const existingStep = Math.max(existing.lastStepIndex ?? 0, existing.draft?.stepIndex ?? 0)
+  if (existing.sid === sid && existingStep > incomingStep) return
   const step = existing.sid === sid ? existing.step : 'diagnostic'
-  storeFamilySession(ownerId, sid, step, draft)
+  storeFamilySession(ownerId, sid, step, draft, Math.max(existingStep, incomingStep))
 }
 
-function clearFamilyDraft(ownerId: string, sid: string): void {
+function clearFamilyDraft(
+  ownerId: string,
+  sid: string,
+  expected?: { question?: string; workId?: string; stepIndex?: number },
+): void {
   if (!ownerId || !sid) return
   const existing = readFamilySession(ownerId)
   if (existing.sid !== sid) return
-  storeFamilySession(ownerId, sid, existing.step)
+  const nextStepIndex = Math.max(existing.lastStepIndex ?? 0, expected?.stepIndex ?? 0)
+  if (expected) {
+    if (existing.draft) {
+      const expQ = expected.question?.trim() || ''
+      const expW = expected.workId?.trim() || ''
+      const savedQ = existing.draft.question.trim()
+      const savedW = existing.draft.workId?.trim() || ''
+      const questionMatches = !expQ || savedQ === expQ
+      const workMatches = !expW || !savedW || savedW === expW
+      if (!questionMatches || !workMatches) {
+        if (nextStepIndex > (existing.lastStepIndex ?? 0)) {
+          storeFamilySession(ownerId, sid, existing.step, existing.draft, nextStepIndex)
+        }
+        return
+      }
+    } else if (nextStepIndex <= (existing.lastStepIndex ?? 0)) {
+      return
+    }
+  }
+  storeFamilySession(ownerId, sid, existing.step, undefined, nextStepIndex > 0 ? nextStepIndex : existing.lastStepIndex)
 }
 
 function isStaleFamilySession(ownerId: string, sid: string): boolean {
@@ -291,7 +336,7 @@ function clearFamilyStep(ownerId: string, expectedSid?: string): void {
   const existing = readFamilySession(ownerId)
   if (!existing.sid) return
   if (expectedSid && existing.sid !== expectedSid) return
-  storeFamilySession(ownerId, existing.sid, '', existing.draft)
+  storeFamilySession(ownerId, existing.sid, '', existing.draft, existing.lastStepIndex)
 }
 
 // A guest run is saved under the browser's persistent guest id. Signup adopts
@@ -320,6 +365,7 @@ export default function OnboardPage() {
 
   const sessionId = useRef('')
   const pendingProbe = useRef<string | undefined>(undefined)
+  const gradedWorkIdRef = useRef<string | undefined>(undefined)
   function probeArgs(): [] | [string] {
     return isFamily && pendingProbe.current ? [pendingProbe.current] : []
   }
@@ -358,6 +404,7 @@ export default function OnboardPage() {
   const [finished, setFinished] = useState(false)
   const [skipCount, setSkipCount] = useState(0)
   const [retryAvailable, setRetryAvailable] = useState(false)
+  const [retrying, setRetrying] = useState(false)
   // Concept the visible feedback belongs to, the retry call must name it,
   // since conceptId.current already advanced to the staged next question.
   const [retryConcept, setRetryConcept] = useState('')
@@ -494,6 +541,7 @@ export default function OnboardPage() {
   // a bug that would only appear for guests.
   function beginSession(res: GoalDiagStartRes) {
     pendingProbe.current = res.work_id
+    gradedWorkIdRef.current = undefined
     sessionId.current = res.session_id
     serverDoneRef.current = false
     if (isFamily) {
@@ -523,6 +571,7 @@ export default function OnboardPage() {
     setFinished(false)
     setSkipCount(0)
     setRetryAvailable(false)
+    setRetrying(false)
     setRetryConcept('')
     setStep('diagnostic')
   }
@@ -629,7 +678,7 @@ export default function OnboardPage() {
     }
   }
 
-  async function resumeDiagnostic(savedSid?: string) {
+  async function resumeDiagnostic(savedSid?: string, notice?: string) {
     if (isFamily) {
       const ownerId = currentFamilyOwnerId()
       familyOwnerRef.current = ownerId
@@ -659,8 +708,10 @@ export default function OnboardPage() {
           setAnswerInput('')
           pendingNext.current = null
           setSubmitError(null)
+          setValidationError('')
           setPlanError('')
           setFinished(true)
+          setRetrying(false)
           setStep('diagnostic')
           await fetchPlan(sid, ownerId)
           return
@@ -669,11 +720,22 @@ export default function OnboardPage() {
         const nextQuestion = data.question || ''
         const nextConceptId = data.concept_id || ''
         const nextWorkId = data.work_id || ''
+        const nextStepIndex = data.progress?.answered ?? 0
         const existing = readFamilySession(ownerId)
+        const existingStep = existing.sid === sid
+          ? Math.max(existing.lastStepIndex ?? 0, existing.draft?.stepIndex ?? 0)
+          : 0
+        const isServerRetry = Boolean(nextWorkId && nextWorkId.endsWith('.true'))
+        const existingIsNewer = existing.sid === sid && existingStep > nextStepIndex && !isServerRetry
         const restoredDraft = existing.sid === sid && matchesFamilyDraft(existing.draft, nextQuestion, nextConceptId, nextWorkId)
           ? existing.draft
           : undefined
-        storeFamilySession(ownerId, sid, 'diagnostic', restoredDraft)
+        if (existingIsNewer) {
+          storeFamilySession(ownerId, sid, 'diagnostic', existing.draft, existingStep)
+        } else {
+          storeFamilySession(ownerId, sid, 'diagnostic', restoredDraft, nextStepIndex)
+        }
+        gradedWorkIdRef.current = undefined
         sessionId.current = sid
         setResumeApplied(false)
         setQuestion(nextQuestion)
@@ -689,11 +751,12 @@ export default function OnboardPage() {
         setAnswerInput(restoredDraft ? restoredDraft.answer : '')
         pendingNext.current = null
         setSubmitError(null)
-        setValidationError('')
+        setValidationError(notice || '')
         setPlanError('')
         setFinished(false)
         setSkipCount(0)
         setRetryAvailable(false)
+        setRetrying(Boolean(nextWorkId && nextWorkId.endsWith('.true')))
         setRetryConcept('')
         setStep('diagnostic')
       } catch (err) {
@@ -769,9 +832,12 @@ export default function OnboardPage() {
 
   // A response can disappear after the server has advanced the probe.
   // Never submit an old answer or a second skip against the new question.
-  async function recoverFamilyProbe(status?: number) {
+  async function recoverFamilyProbe(status?: number, conflictNotice?: string) {
     if (status === 409 && sessionId.current) {
-      await resumeDiagnostic(sessionId.current)
+      await resumeDiagnostic(
+        sessionId.current,
+        conflictNotice || 'That question was already answered. Here is your current question.',
+      )
       return true
     }
     if (status !== 404) return false
@@ -796,6 +862,11 @@ export default function OnboardPage() {
         return
       }
     }
+    const reqSid = sessionId.current
+    const reqOwner = isFamily ? (familyOwnerRef.current || currentFamilyOwnerId()) : ''
+    const submittedQuestion = question
+    const submittedWorkId = pendingProbe.current
+    const submittedStepIndex = progress?.answered ?? 0
     setValidationError('')
     setLoading(true)
     setSubmitError(null)
@@ -803,18 +874,18 @@ export default function OnboardPage() {
       const answer = dontKnow ? '' : answerInput.trim()
       const elapsed = originalTime ?? Math.max(0.5, (Date.now() - (questionShownAt.current ?? Date.now())) / 1000)
       lastAttempt.current = { action: 'answer', dontKnow, elapsed }
-      const data = await submitGoalAnswer(sessionId.current, conceptId.current, answer, elapsed, dontKnow, ...probeArgs())
+      const data = await submitGoalAnswer(reqSid, conceptId.current, answer, elapsed, dontKnow, ...probeArgs())
+      if (isFamily && (sessionId.current !== reqSid || isStaleFamilySession(reqOwner, reqSid))) return
       pendingProbe.current = data.work_id
       const correct = data.correct || false
       // An admitted unknown is not a wrong answer, so it does not get the wrong answer's words.
       // This step renders the feedback and no separate verdict line, so the label goes here.
       if (data.progress) setProgress(data.progress)
+      setRetrying(false)
 
       if (data.done) {
-        const doneSid = sessionId.current
-        const doneOwner = familyOwnerRef.current || currentFamilyOwnerId()
-        if (isFamily && doneSid) {
-          clearFamilyDraft(doneOwner, doneSid)
+        if (isFamily && reqSid) {
+          clearFamilyDraft(reqOwner, reqSid)
         }
         serverDoneRef.current = true
         setFinished(true)
@@ -822,7 +893,7 @@ export default function OnboardPage() {
         // flag set makes every control look dead once the last answer is in.
         setLoading(false)
         setTimeout(() => {
-          void fetchPlan(doneSid, isFamily ? doneOwner : undefined)
+          void fetchPlan(reqSid, isFamily ? reqOwner : undefined)
         }, 800)
         return
       }
@@ -834,8 +905,12 @@ export default function OnboardPage() {
         throw new Error('The diagnostic returned no next question. Try again.')
       }
 
-      if (isFamily && sessionId.current) {
-        clearFamilyDraft(familyOwnerRef.current || currentFamilyOwnerId(), sessionId.current)
+      if (isFamily && reqSid) {
+        clearFamilyDraft(reqOwner, reqSid, {
+          question: submittedQuestion,
+          workId: submittedWorkId,
+          stepIndex: data.progress?.answered ?? submittedStepIndex + 1,
+        })
       }
 
       if (dontKnow) {
@@ -851,6 +926,7 @@ export default function OnboardPage() {
       setLastResult({ correct, feedback })
       setRetryAvailable(data.retry_available === true)
       setRetryConcept(conceptId.current)
+      gradedWorkIdRef.current = submittedWorkId
 
       // Manual advance: stage the prefetched next question, reveal on Next.
       // The staged question stays hidden, so answer timing starts at reveal.
@@ -862,13 +938,14 @@ export default function OnboardPage() {
       }
       setLoading(false)
     } catch (e) {
+      if (isFamily && (sessionId.current !== reqSid || isStaleFamilySession(reqOwner, reqSid))) return
       // A 404 means no session under this id any more, which is what happens when
       // the final answer committed but its response was lost: the server deleted
       // the finished session and the retry has nothing to answer. Ask for the
       // plan before calling a completed run a failure.
       if (!isFamily && (e as { status?: number } | null)?.status === 404) {
         try {
-          const planRes = await getGoalPlan(sessionId.current)
+          const planRes = await getGoalPlan(reqSid)
           if (!planRes) throw new Error('no plan to recover')
           setPlan(planRes)
           setFinished(true)
@@ -941,22 +1018,25 @@ export default function OnboardPage() {
     const ownerId = familyOwnerRef.current || currentFamilyOwnerId()
     if (!ownerId) return
     const bounded = next.slice(0, MAX_FAMILY_DRAFT_LEN)
+    const stepIndex = progress?.answered ?? 0
     if (bounded.trim()) {
       saveFamilyDraft(ownerId, sessionId.current, {
         question,
         conceptId: conceptId.current,
         workId: pendingProbe.current || undefined,
+        stepIndex,
         answer: bounded,
       })
     } else {
-      clearFamilyDraft(ownerId, sessionId.current)
+      clearFamilyDraft(ownerId, sessionId.current, {
+        question,
+        workId: pendingProbe.current || undefined,
+        stepIndex,
+      })
     }
   }
 
   function applyQuestion(question: string, cid: string, name: string, format: AnswerFormat) {
-    if (isFamily && sessionId.current) {
-      clearFamilyDraft(familyOwnerRef.current || currentFamilyOwnerId(), sessionId.current)
-    }
     setQuestion(question)
     conceptId.current = cid
     questionShownAt.current = Date.now()
@@ -968,22 +1048,34 @@ export default function OnboardPage() {
     setSubmitError(null)
     setValidationError('')
     setRetryAvailable(false)
+    setRetrying(false)
     setRetryConcept('')
   }
 
   async function retryQuestion() {
     if (loading || !retryConcept) return
     if (isFamily) lastAttempt.current = { action: 'another', dontKnow: false }
+    const reqSid = sessionId.current
+    const reqOwner = isFamily ? (familyOwnerRef.current || currentFamilyOwnerId()) : ''
+    const prevQuestion = question
+    const prevWorkId = pendingProbe.current
     setValidationError('')
     setLoading(true)
     setSubmitError(null)
     try {
-      const data = await retryGoalQuestion(sessionId.current, retryConcept, ...probeArgs())
-      if (isFamily && sessionId.current) {
-        clearFamilyDraft(familyOwnerRef.current || currentFamilyOwnerId(), sessionId.current)
+      const data = await retryGoalQuestion(reqSid, retryConcept, ...probeArgs())
+      if (isFamily && (sessionId.current !== reqSid || isStaleFamilySession(reqOwner, reqSid))) return
+      if (isFamily && reqSid) {
+        clearFamilyDraft(reqOwner, reqSid, { question: prevQuestion, workId: prevWorkId })
+        const existing = readFamilySession(reqOwner)
+        if (existing.sid === reqSid) {
+          storeFamilySession(reqOwner, reqSid, existing.step || 'diagnostic', existing.draft, data.progress?.answered ?? 0)
+        }
       }
       pendingProbe.current = data.work_id
+      gradedWorkIdRef.current = undefined
       setRetryAvailable(false)
+      setRetrying(true)
       setRetryConcept('')
       pendingNext.current = null
       setQuestion(data.question || '')
@@ -991,55 +1083,76 @@ export default function OnboardPage() {
       questionShownAt.current = Date.now()
       setConceptName(data.concept_name || '')
       setAnswerFormat(formatForQuestion(data))
+      if (data.progress) {
+        setProgress(data.progress)
+        setQuestionCount(data.progress.answered + 1)
+      }
       setLastResult(null)
       setAnswerInput('')
     } catch (e) {
+      if (isFamily && (sessionId.current !== reqSid || isStaleFamilySession(reqOwner, reqSid))) return
       if (isFamily && await recoverFamilyProbe(getErrorStatus(e))) return
       setSubmitError(toSubmitError(e, 'Failed to retry question.'))
     } finally {
-      setLoading(false)
+      if (!isFamily || currentFamilyOwnerId() === reqOwner) setLoading(false)
     }
   }
 
   async function skipAnswer() {
     if (skipCount >= MAX_SKIPS || loading) return
     if (isFamily) lastAttempt.current = { action: 'skip', dontKnow: false }
+    const reqSid = sessionId.current
+    const reqOwner = isFamily ? (familyOwnerRef.current || currentFamilyOwnerId()) : ''
+    const skippedQuestion = question
+    const skippedWorkId = pendingProbe.current
+    const skippedStepIndex = progress?.answered ?? 0
     setValidationError('')
     setLoading(true)
     setSubmitError(null)
     try {
-      const data = await skipGoalQuestion(sessionId.current, ...probeArgs())
+      const data = await skipGoalQuestion(reqSid, ...probeArgs())
+      if (isFamily && (sessionId.current !== reqSid || isStaleFamilySession(reqOwner, reqSid))) return
       pendingProbe.current = data.work_id
       setSkipCount(c => c + 1)
+      setRetrying(false)
       if (data.done) {
-        const doneSid = sessionId.current
-        const doneOwner = familyOwnerRef.current || currentFamilyOwnerId()
-        if (isFamily && doneSid) {
-          clearFamilyDraft(doneOwner, doneSid)
+        if (isFamily && reqSid) {
+          clearFamilyDraft(reqOwner, reqSid)
         }
         serverDoneRef.current = true
         setFinished(true)
         setLastResult({ correct: false, feedback: 'Skipped, no evidence recorded.' })
         setTimeout(() => {
-          void fetchPlan(doneSid, isFamily ? doneOwner : undefined)
+          void fetchPlan(reqSid, isFamily ? reqOwner : undefined)
         }, 800)
         return
       }
+      if (isFamily && reqSid) {
+        clearFamilyDraft(reqOwner, reqSid, {
+          question: skippedQuestion,
+          workId: skippedWorkId,
+          stepIndex: data.progress?.answered ?? skippedStepIndex,
+        })
+      }
+      if (data.progress) setProgress(data.progress)
       applyQuestion(data.question || '', data.concept_id || '', data.concept_name || '', formatForQuestion(data))
     } catch (e) {
+      if (isFamily && (sessionId.current !== reqSid || isStaleFamilySession(reqOwner, reqSid))) return
       if (isFamily && await recoverFamilyProbe(getErrorStatus(e))) return
       setSubmitError(toSubmitError(e, 'Failed to skip question.'))
     } finally {
-      setLoading(false)
+      if (!isFamily || currentFamilyOwnerId() === reqOwner) setLoading(false)
     }
   }
 
   function restartDiagnostic() {
     serverDoneRef.current = false
+    gradedWorkIdRef.current = undefined
     setSubmitError(null)
     setPlanError('')
     setSkipCount(0)
     setRetryAvailable(false)
+    setRetrying(false)
     setRetryConcept('')
     setFinished(false)
     // A demo restart must not fall back to the signed-in call: it would 401,
@@ -1053,6 +1166,14 @@ export default function OnboardPage() {
     const staged = pendingNext.current
     if (!staged) return
     pendingNext.current = null
+    const outgoingWorkId = gradedWorkIdRef.current
+    gradedWorkIdRef.current = undefined
+    if (isFamily && sessionId.current && question && outgoingWorkId) {
+      clearFamilyDraft(familyOwnerRef.current || currentFamilyOwnerId(), sessionId.current, {
+        question,
+        workId: outgoingWorkId,
+      })
+    }
     applyQuestion(staged.question, staged.conceptId, staged.conceptName, staged.format)
   }
 
@@ -1173,6 +1294,7 @@ export default function OnboardPage() {
               skipsLeft={MAX_SKIPS - skipCount}
               onRestart={restartDiagnostic}
               retryAvailable={retryAvailable}
+              retrying={retrying}
               onRetryQuestion={() => { void retryQuestion() }}
               onRetryPlan={() => { setLoading(true); void fetchPlan() }}
               family={isFamily}

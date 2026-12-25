@@ -6219,3 +6219,93 @@ func TestGrade4BlindReviewHoldRepairsAndSentinelGuards(t *testing.T) {
 		t.Fatalf("M2: expected 2/4 to fail with equivalent-value scaling cue on %q: %+v", qEq, res)
 	}
 }
+
+// TestGrade4AnswerIntegrityFormatAndGradingSentinel locks EU-01 end to end across
+// all 74 approved Grade 4 topics:
+//   - Every whole-number, money and remainder concept never advertises fractions
+//     in AnswerFormatFor under Grade 4 mode.
+//   - Valid whole numbers, comma-formatted numbers and equivalent trailing-zero
+//     decimals (42, 65,103, 17,000, 189.0) are accepted.
+//   - Disallowed fraction forms (84/2, 83/2, 65103/1, 65104/1) and arithmetic
+//     expressions (21 * 2, 80027 - 14924) are rejected without expression bypass.
+//   - Fraction and decimal concepts continue advertising fraction/mixed forms.
+//   - Flag-off (MATHUA_GRADE4=0) AnswerFormatFor remains untouched.
+func TestGrade4AnswerIntegrityFormatAndGradingSentinel(t *testing.T) {
+	dag, err := concepts.LoadDir(filepath.Join("..", "..", "data", "concepts"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, reg := newGrade4TestEngine(t, true)
+	store, err := storage.NewSQLiteStore(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+
+	t.Setenv("MATHUA_GRADE4", "1")
+	engG4 := engine.New(store, dag, reg, nil, nil)
+	t.Setenv("MATHUA_GRADE4", "0")
+	engOff := engine.New(store, dag, reg, nil, nil)
+
+	// 1. All 74 topics: advertised hints match grader expectations.
+	topics := append([]concepts.Grade4Topic{{ID: "arith.mult.double"}}, concepts.Grade4ReviewedTopics()...)
+	for _, topic := range topics {
+		af := engG4.AnswerFormatFor(topic.ID)
+		hintLower := strings.ToLower(af.Hint)
+		if engine.IsGrade4WholeNumberConcept(topic.ID) {
+			if strings.Contains(hintLower, "fraction") || strings.Contains(hintLower, "mixed number") {
+				t.Fatalf("EU-01 Sentinel: whole-number concept %s advertises fraction hint %q", topic.ID, af.Hint)
+			}
+		}
+		if topic.ID == "arith.money.change" || topic.ID == "arith.div.remainder" || topic.ID == "arith.div.long" {
+			if strings.Contains(hintLower, "fraction") {
+				t.Fatalf("EU-01 Sentinel: %s must not advertise fraction hint %q", topic.ID, af.Hint)
+			}
+		}
+	}
+	if got := engG4.AnswerFormatFor("arith.mult.double").Hint; got != "Answer with a whole number." {
+		t.Fatalf("EU-01 Sentinel: arith.mult.double hint = %q, want whole-number hint", got)
+	}
+	if got := engG4.AnswerFormatFor("arith.sub.zeros").Hint; got != "Answer with a whole number." {
+		t.Fatalf("EU-01 Sentinel: arith.sub.zeros hint = %q, want whole-number hint", got)
+	}
+	if got := engG4.AnswerFormatFor("arith.dec.add").Hint; !strings.Contains(strings.ToLower(got), "fraction") {
+		t.Fatalf("EU-01 Sentinel: arith.dec.add should keep fraction/mixed hint, got %q", got)
+	}
+	if got := engOff.AnswerFormatFor("arith.mult.double").Hint; !strings.Contains(strings.ToLower(got), "fraction") {
+		t.Fatalf("EU-01 Sentinel: flag-off arith.mult.double hint must stay unchanged, got %q", got)
+	}
+
+	// 2. Exact EU-01 grader contracts and controls.
+	cases := []struct {
+		label       string
+		cid         string
+		question    string
+		expected    string
+		submitted   string
+		wantCorrect bool
+	}{
+		{"mult_plain_42", "arith.mult.double", "What is 21 × 2?", "42", "42", true},
+		{"mult_decimal_zero", "arith.mult.double", "What is 21 × 2?", "42", "42.0", true},
+		{"mult_equiv_frac_blocked", "arith.mult.double", "What is 21 × 2?", "42", "84/2", false},
+		{"mult_wrong_frac_blocked", "arith.mult.double", "What is 21 × 2?", "42", "83/2", false},
+		{"mult_wrong_neighbor", "arith.mult.double", "What is 21 × 2?", "42", "43", false},
+		{"mult_expr_bypass_blocked", "arith.mult.double", "What is 21 × 2?", "42", "21 * 2", false},
+		{"sub_plain_65103", "arith.sub.zeros", "What is 80,027 minus 14,924?", "65103", "65103", true},
+		{"sub_comma_65103", "arith.sub.zeros", "What is 80,027 minus 14,924?", "65103", "65,103", true},
+		{"sub_decimal_zero", "arith.sub.zeros", "What is 80,027 minus 14,924?", "65103", "65103.0", true},
+		{"sub_equiv_frac_blocked", "arith.sub.zeros", "What is 80,027 minus 14,924?", "65103", "65103/1", false},
+		{"sub_wrong_frac_blocked", "arith.sub.zeros", "What is 80,027 minus 14,924?", "65103", "65104/1", false},
+		{"sub_wrong_neighbor", "arith.sub.zeros", "What is 80,027 minus 14,924?", "65103", "65104", false},
+		{"sub_expr_bypass_blocked", "arith.sub.zeros", "What is 80,027 minus 14,924?", "65103", "80027 - 14924", false},
+		{"round_comma_17000", "arith.round.thousands", "Round 16,800 to the nearest 1,000.", "17000", "17,000", true},
+		{"add_trailing_zero_189", "arith.add.triple", "What is 125 + 64?", "189", "189.0", true},
+	}
+	for _, tc := range cases {
+		res := engG4.GradeAnswerForQuestion(tc.cid, tc.question, tc.expected, tc.submitted)
+		if res.Correct != tc.wantCorrect {
+			t.Fatalf("EU-01 Sentinel [%s]: GradeAnswerForQuestion(%s, %q, %q) = %+v, want correct=%v",
+				tc.label, tc.cid, tc.expected, tc.submitted, res, tc.wantCorrect)
+		}
+	}
+}

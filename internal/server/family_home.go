@@ -16,7 +16,13 @@ import (
 
 const grade4LessonBookmark = "grade4_lesson_progress"
 
-var grade4GridFracRe = regexp.MustCompile(`\b(\d+)/(100|10)\b`)
+var (
+	grade4GridFracRe       = regexp.MustCompile(`\b(\d+)/(100|10)\b`)
+	grade4CompareLatexRe   = regexp.MustCompile(`\\(?:d|t)?frac\{(\d+)\}\{(\d+)\}`)
+	grade4SubZerosDirectRe = regexp.MustCompile(`(?i)What is ([\d,]+) minus ([\d,]+)\?`)
+	grade4SubZerosMissRe   = regexp.MustCompile(`(?i)^([\d,]+) minus a number equals ([\d,]+)\.`)
+	grade4SubZerosWordRe   = regexp.MustCompile(`(?i)goal of ([\d,]+) dollars and has raised ([\d,]+) dollars`)
+)
 
 type grade4PendingQuestion struct {
 	Question        string `json:"question"`
@@ -30,6 +36,11 @@ type grade4VisualDraft struct {
 	Tenths          int  `json:"tenths,omitempty"`
 	Hundredths      int  `json:"hundredths,omitempty"`
 	ShowSecondWhole bool `json:"show_second_whole,omitempty"`
+	CompareLeft     int  `json:"compare_left,omitempty"`
+	CompareRight    int  `json:"compare_right,omitempty"`
+	SubTradeTh      int  `json:"sub_trade_th,omitempty"`
+	SubTradeH       int  `json:"sub_trade_h,omitempty"`
+	SubTradeT       int  `json:"sub_trade_t,omitempty"`
 }
 
 type grade4LessonBookmarkState struct {
@@ -62,40 +73,172 @@ func grade4QuestionExceedsTwoWholes(question string) bool {
 	return false
 }
 
+func grade4CompareBarCaps(question string) (maxLeft, maxRight int, ok bool) {
+	if strings.Contains(question, "\nA) ") {
+		return 0, 0, false
+	}
+	matches := grade4CompareLatexRe.FindAllStringSubmatch(question, 2)
+	if len(matches) < 2 {
+		return 0, 0, false
+	}
+	aNum, err1 := strconv.Atoi(matches[0][1])
+	aDen, err2 := strconv.Atoi(matches[0][2])
+	bNum, err3 := strconv.Atoi(matches[1][1])
+	bDen, err4 := strconv.Atoi(matches[1][2])
+	if err1 != nil || err2 != nil || err3 != nil || err4 != nil {
+		return 0, 0, false
+	}
+	if aDen <= 0 || bDen <= 0 || aDen > 12 || bDen > 12 || aNum < 0 || bNum < 0 {
+		return 0, 0, false
+	}
+	wholesA := 1
+	if aNum > 0 {
+		wholesA = (aNum + aDen - 1) / aDen
+	}
+	wholesB := 1
+	if bNum > 0 {
+		wholesB = (bNum + bDen - 1) / bDen
+	}
+	maxWholes := 1
+	if wholesA > maxWholes {
+		maxWholes = wholesA
+	}
+	if wholesB > maxWholes {
+		maxWholes = wholesB
+	}
+	if maxWholes > 2 {
+		return 0, 0, false
+	}
+	return maxWholes * aDen, maxWholes * bDen, true
+}
+
+func grade4ParseSubZerosMinuend(question string) (int, bool) {
+	var m []string
+	for _, re := range []*regexp.Regexp{grade4SubZerosDirectRe, grade4SubZerosMissRe, grade4SubZerosWordRe} {
+		if hit := re.FindStringSubmatch(question); hit != nil {
+			m = hit
+			break
+		}
+	}
+	if m == nil {
+		return 0, false
+	}
+	a, err1 := strconv.Atoi(strings.ReplaceAll(m[1], ",", ""))
+	b, err2 := strconv.Atoi(strings.ReplaceAll(m[2], ",", ""))
+	if err1 != nil || err2 != nil || b <= 0 || b >= a {
+		return 0, false
+	}
+	acrossZeros := false
+	if a >= 1000 && a < 10000 {
+		acrossZeros = (a%1000)/100 == 0 && (a%100)/10 == 0
+	} else if a >= 100 && a < 1000 {
+		acrossZeros = a%100 == 0
+	}
+	if !acrossZeros {
+		return 0, false
+	}
+	return a, true
+}
+
 func sanitizeGrade4VisualDraft(conceptID string, pending *grade4PendingQuestion, vd *grade4VisualDraft) *grade4VisualDraft {
-	if vd == nil || pending == nil || conceptID != "arith.dec.add" {
+	if vd == nil || pending == nil {
 		return nil
 	}
-	if grade4QuestionExceedsTwoWholes(pending.Question) {
+	switch conceptID {
+	case "arith.dec.add":
+		if grade4QuestionExceedsTwoWholes(pending.Question) {
+			return nil
+		}
+		show2 := vd.ShowSecondWhole
+		maxTotal := 100
+		maxTenths := 10
+		if show2 {
+			maxTotal = 200
+			maxTenths = 20
+		}
+		t := vd.Tenths
+		if t < 0 {
+			t = 0
+		} else if t > maxTenths {
+			t = maxTenths
+		}
+		h := vd.Hundredths
+		if h < 0 {
+			h = 0
+		}
+		if t*10+h > maxTotal {
+			h = maxTotal - t*10
+		}
+		if !show2 && t == 0 && h == 0 {
+			return nil
+		}
+		return &grade4VisualDraft{
+			Tenths:          t,
+			Hundredths:      h,
+			ShowSecondWhole: show2,
+		}
+	case "frac.ops.compare":
+		maxLeft, maxRight, ok := grade4CompareBarCaps(pending.Question)
+		if !ok {
+			return nil
+		}
+		left := vd.CompareLeft
+		if left < 0 {
+			left = 0
+		} else if left > maxLeft {
+			left = maxLeft
+		}
+		right := vd.CompareRight
+		if right < 0 {
+			right = 0
+		} else if right > maxRight {
+			right = maxRight
+		}
+		if left == 0 && right == 0 {
+			return nil
+		}
+		return &grade4VisualDraft{
+			CompareLeft:  left,
+			CompareRight: right,
+		}
+	case "arith.sub.zeros":
+		a, ok := grade4ParseSubZerosMinuend(pending.Question)
+		if !ok {
+			return nil
+		}
+		initTh := a / 1000
+		initH := (a % 1000) / 100
+		initT := (a % 100) / 10
+		tradeTh := vd.SubTradeTh
+		if a < 1000 || tradeTh < 0 {
+			tradeTh = 0
+		} else if tradeTh > initTh {
+			tradeTh = initTh
+		}
+		maxH := initH + 10*tradeTh
+		tradeH := vd.SubTradeH
+		if tradeH < 0 {
+			tradeH = 0
+		} else if tradeH > maxH {
+			tradeH = maxH
+		}
+		maxT := initT + 10*tradeH
+		tradeT := vd.SubTradeT
+		if tradeT < 0 {
+			tradeT = 0
+		} else if tradeT > maxT {
+			tradeT = maxT
+		}
+		if tradeTh == 0 && tradeH == 0 && tradeT == 0 {
+			return nil
+		}
+		return &grade4VisualDraft{
+			SubTradeTh: tradeTh,
+			SubTradeH:  tradeH,
+			SubTradeT:  tradeT,
+		}
+	default:
 		return nil
-	}
-	show2 := vd.ShowSecondWhole
-	maxTotal := 100
-	maxTenths := 10
-	if show2 {
-		maxTotal = 200
-		maxTenths = 20
-	}
-	t := vd.Tenths
-	if t < 0 {
-		t = 0
-	} else if t > maxTenths {
-		t = maxTenths
-	}
-	h := vd.Hundredths
-	if h < 0 {
-		h = 0
-	}
-	if t*10+h > maxTotal {
-		h = maxTotal - t*10
-	}
-	if !show2 && t == 0 && h == 0 {
-		return nil
-	}
-	return &grade4VisualDraft{
-		Tenths:          t,
-		Hundredths:      h,
-		ShowSecondWhole: show2,
 	}
 }
 

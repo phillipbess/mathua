@@ -728,4 +728,49 @@ describe('local learning report', () => {
     const html = await readBlob(createObjectURL.mock.calls[0][0])
     expect(html.match(/1 Two-digit multiplication practice wall completed \(overall\)\./g)?.length).toBe(1)
   })
+
+  it('EU-05: distinguishes starting-check attempts from distinct questions when retries occurred on screen and HTML', async () => {
+    const { click, createObjectURL } = mockSave()
+    const payload = {
+      ...owner,
+      course_weekly: {
+        window_start: '2026-12-18',
+        as_of: '2026-12-25',
+        independent: 0,
+        correct: 0,
+        active_topics: 0,
+        practice_items: 0,
+        placement_items: 21,
+        placement_questions: 20,
+        placement_correct: 19,
+        placement_topics: 12,
+      },
+      topics: [
+        {
+          concept_id: 'arith.mult.double',
+          title: 'Multiply by a one-digit number',
+          strand: 'Multiplication, division and factors',
+          status: 'placement' as const,
+          independent: 0,
+          correct: 0,
+          practice: 0,
+          placement: 2,
+          placement_correct: 1,
+          date: '2026-12-25',
+        },
+      ],
+    }
+
+    await open(payload)
+    const weekly = screen.getByTestId('course-weekly-movement')
+    expect(weekly).toHaveTextContent('19 of 21 starting-check attempts right (20 questions) across 12 topics')
+    expect(weekly).not.toHaveTextContent('19 of 21 starting-check questions right')
+
+    fetchReport.mockResolvedValueOnce(Response.json(payload))
+    fireEvent.click(screen.getByRole('button', { name: 'Download report' }))
+    await waitFor(() => expect(click).toHaveBeenCalledTimes(1))
+    const html = await readBlob(createObjectURL.mock.calls[0][0])
+    expect(html).toContain('19 of 21 starting-check attempts right (20 questions) across 12 topics')
+    expect(html).not.toContain('19 of 21 starting-check questions right')
+  })
 })
