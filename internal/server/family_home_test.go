@@ -235,6 +235,20 @@ func TestGrade4LessonStateBookmarkResumeAndPriority(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	// Finishing a detour clears the active pointer but not the earlier lesson.
+	familyRequest(t, h, a, "POST", "/api/study/lesson-state", `{"concept_id":"frac.basics.number_line","kp_index":0,"answered":1,"correct":1}`, 200)
+	familyRequest(t, h, a, "DELETE", "/api/study/lesson-state?concept=frac.basics.number_line", "", 200)
+	head := &scheduler.Recommendation{Kind: scheduler.KindLearn, ConceptID: "arith.add.four_digit", ID: "learn"}
+	recovered, err := h.app.homeFor(a.ID, head)
+	if err != nil || recovered.Resume != "study" || recovered.Href != view.Href {
+		t.Fatalf("scheduled saved lesson after detour: %+v %v", recovered, err)
+	}
+	head.ConceptID = "arith.add.single"
+	other, err := h.app.homeFor(a.ID, head)
+	if err != nil || other.Resume == "study" {
+		t.Fatalf("unrelated lesson displaced: %+v %v", other, err)
+	}
+
 	// Deleting the bookmark on lesson completion clears Resume cleanly.
 	familyRequest(t, h, a, "DELETE", "/api/study/lesson-state?concept=arith.add.four_digit", "", 200)
 	afterClear := decodeBody(familyRequest(t, h, a, "GET", "/api/study/lesson-state?concept=arith.add.four_digit", "", 200))
@@ -375,7 +389,25 @@ func TestGrade4LessonStateRejectsStaleOutOfOrderSave(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
+	// Course status alone does not establish independent mastery.
+	sess, err := h.db.CreateSession(a.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const topic = "arith.ops.doubling_halving"
+	for n := 13; n <= 16; n++ {
+		if _, err := h.db.RecordAttempt(storage.AttemptEntry{SessionID: sess.ID, StudentID: a.ID, ConceptID: topic, Source: "quiz", Question: fmt.Sprintf("Double %d = ?", n), Answer: fmt.Sprint(n * 2), Expected: fmt.Sprint(n * 2), Correct: true, Timestamp: time.Now().Add(-time.Duration(n) * time.Minute)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if !h.app.grade4HasIndependentMastery(a.ID, topic) {
+		t.Fatal("missing independent evidence")
+	}
 	homeView, _ := grade4Home(t, h, a)
+	afterMastery, err := h.app.loadGrade4LessonStore(a.ID)
+	if err != nil || afterMastery == nil || afterMastery.Concepts[topic] == nil || !afterMastery.Concepts[topic].Cleared {
+		t.Fatalf("expected mastery tombstone: %+v %v", afterMastery, err)
+	}
 	if homeView.Resume == "study" {
 		t.Fatalf("expected mastered concept bookmark auto-cleared on /api/next, got %+v", homeView)
 	}
@@ -464,16 +496,24 @@ func TestGrade4LessonStateCrossLessonOrderingAndSwitch(t *testing.T) {
 	}
 
 	// Completing Doubling/Halving (DELETE seq 6) clears ActiveConcept and bumps MaxSeq=6;
-	// a delayed older Addition POST (seq 4) must NOT resurrect Addition onto Home Resume.
+	// a delayed older Addition POST (seq 4) must not reactivate Addition or overwrite its saved work.
 	familyRequest(t, h, a, "DELETE", "/api/study/lesson-state?concept=arith.ops.doubling_halving&client_seq=6", "", 200)
 	abandoned := decodeBody(familyRequest(t, h, a, "POST", "/api/study/lesson-state",
 		`{"concept_id":"arith.add.four_digit","kp_index":0,"consecutive":0,"answered":0,"correct":0,"client_seq":4,"pending_question":{"question":"What is 2,320 + 7,865?"},"draft":"7"}`, 200))
 	if lanternBool(abandoned, "saved") || !lanternBool(abandoned, "stale") {
 		t.Fatalf("expected delayed Addition seq 4 rejected after newer clear MaxSeq=6, got %v", abandoned)
 	}
-	viewCleared, _ := grade4Home(t, h, a)
-	if viewCleared.Resume == "study" {
-		t.Fatalf("expected Home Resume cleared after Doubling/Halving completion, got %+v", viewCleared)
+	viewCleared, headCleared := grade4Home(t, h, a)
+	saved, err := h.app.loadGrade4LessonStore(a.ID)
+	if err != nil || saved == nil || saved.ActiveConcept != "" || saved.MaxSeq != 6 || saved.Concepts["arith.add.four_digit"] == nil || saved.Concepts["arith.add.four_digit"].Draft != "7" {
+		t.Fatalf("unexpected state after stale write: %+v %v", saved, err)
+	}
+	if headCleared.ConceptID == "arith.add.four_digit" {
+		if viewCleared.Resume != "study" || viewCleared.Href != "/learn?concept=arith.add.four_digit" {
+			t.Fatalf("scheduled Addition should resume: %+v", viewCleared)
+		}
+	} else if viewCleared.Resume == "study" {
+		t.Fatalf("stale write displaced scheduled activity: %+v", viewCleared)
 	}
 
 	// Sequenced DELETE on an unstored concept (arith.round.thousands, seq 9) while Addition is re-activated (seq 7)
@@ -590,7 +630,18 @@ func TestGrade4CooledLessonBookmarkYieldsToScheduledAlternative(t *testing.T) {
 	if lanternBool(respRecover, "cooldown_active") {
 		t.Fatalf("expected cooldown_active=false on recovery, got %v", respRecover)
 	}
-	viewRecovered, _ := grade4Home(t, h, a)
+	viewRecovered, rec := grade4Home(t, h, a)
+	// Recovery does not cancel a different prerequisite scheduled for repair.
+	if rec.Kind != scheduler.KindLearn && rec.Reason == scheduler.ReasonPrerequisite && rec.ConceptID != "geo.quad.area" {
+		if viewRecovered.Resume == "study" {
+			t.Fatalf("area displaced prerequisite: %+v", rec)
+		}
+		var err error
+		viewRecovered, err = h.app.homeFor(a.ID, &scheduler.Recommendation{Kind: scheduler.KindPractice, ConceptID: "geo.quad.area", Reason: scheduler.ReasonPrerequisite})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
 	if viewRecovered.Resume != "study" || viewRecovered.Href != "/learn?concept=geo.quad.area" {
 		t.Fatalf("expected ordinary Home Resume restored after recovery, got %+v", viewRecovered)
 	}

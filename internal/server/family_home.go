@@ -319,11 +319,21 @@ func (s *Server) saveGrade4LessonStore(id string, store *grade4LessonStore) erro
 }
 
 func (s *Server) loadGrade4LessonState(id string) (*grade4LessonBookmarkState, error) {
+	return s.loadGrade4LessonForHome(id, "")
+}
+
+// Completing a detour can leave no active pointer. Only recognize another
+// saved lesson when the scheduler already chose that exact concept.
+func (s *Server) loadGrade4LessonForHome(id, scheduled string) (*grade4LessonBookmarkState, error) {
 	store, err := s.loadGrade4LessonStore(id)
-	if err != nil || store == nil || store.ActiveConcept == "" {
+	if err != nil || store == nil {
 		return nil, err
 	}
-	st := store.Concepts[store.ActiveConcept]
+	cid := store.ActiveConcept
+	if cid == "" {
+		cid = scheduled
+	}
+	st := store.Concepts[cid]
 	if !isActiveGrade4Bookmark(st) {
 		return nil, nil
 	}
@@ -711,13 +721,14 @@ func (s *Server) homeForLocked(id string, head *scheduler.Recommendation, clearI
 			}
 		}
 	}
-	if view.Resume == "" && (head.Kind == scheduler.KindLearn || head.Reason != scheduler.ReasonPrerequisite) {
+	if view.Resume == "" {
 		s.grade4LessonMu.Lock()
-		st, err := s.loadGrade4LessonState(id)
+		st, err := s.loadGrade4LessonForHome(id, head.ConceptID)
 		s.grade4LessonMu.Unlock()
 		if err != nil {
 			return view, "", "", err
-		} else if st != nil && (st.KPIndex > 0 || st.Answered > 0 || strings.TrimSpace(st.Draft) != "") {
+		} else if st != nil && (head.Kind == scheduler.KindLearn || head.Reason != scheduler.ReasonPrerequisite || st.ConceptID == head.ConceptID) &&
+			(st.KPIndex > 0 || st.Answered > 0 || strings.TrimSpace(st.Draft) != "" || st.VisualDraft != nil) {
 			el, err := s.eng.EligibilityFor(id, st.ConceptID)
 			if err != nil {
 				return view, "", "", err
