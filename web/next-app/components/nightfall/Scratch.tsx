@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { API_BASE } from '../../lib/api'
-import { authedFetch, getAuthHeaders } from '../../lib/auth'
+import { authedFetch, getAuthHeaders, getGuestId, getToken, getUserInfo } from '../../lib/auth'
 import styles from './Scratch.module.css'
 
 type Props = { scope: 'practice' | 'review' | 'lesson'; item: string }
@@ -10,6 +10,20 @@ type Note = { text: string; revision: number }
 
 export function Scratch({ scope, item }: Props) {
   return <Sheet key={scope + item} scope={scope} item={item} />
+}
+
+// A tab can disappear before keepalive completes. Bridge only that window,
+// and defer to the server if another tab has changed the revision.
+function pendingScratch(key: string, note: Note): string {
+  if (!key) return note.text
+  try {
+    const draft = JSON.parse(sessionStorage.getItem(key) || 'null')
+    if (draft && typeof draft.text === 'string' && draft.text.length <= 1000 &&
+      ((draft.revision === note.revision && draft.base === note.text) ||
+       (draft.revision + 1 === note.revision && draft.sending === note.text))) return draft.text
+    sessionStorage.removeItem(key)
+  } catch { /* Server-only resume when browser storage is unavailable. */ }
+  return note.text
 }
 
 // Keep a changing, unsubmitted calculation on the live server bookmark.
@@ -21,7 +35,7 @@ function Sheet({ scope, item }: Props) {
   const [status, setStatus] = useState<'idle' | 'loading' | 'saved' | 'dirty' | 'retry' | 'stale'>('idle')
   const [canUndo, setCanUndo] = useState(false)
   const [loaded, setLoaded] = useState(false)
-  const work = useRef({ owner: '', saved: '', latest: '', revision: -1, busy: false, history: [] as string[] })
+  const work = useRef({ owner: '', key: '', sending: null as string | null, saved: '', latest: '', revision: -1, busy: false, history: [] as string[] })
   const input = useRef<HTMLTextAreaElement>(null)
 
   const save = useCallback(async function persist(load = false) {
@@ -33,7 +47,13 @@ function Sheet({ scope, item }: Props) {
       const token = getAuthHeaders().Authorization
       if (token && !w.owner && load) w.owner = token
       if (!token || token !== w.owner) { setStatus('stale'); return }
-      if (load) setStatus('loading')
+      if (load) {
+        const learner = getToken() ? getUserInfo()?.student_id : getGuestId()
+        w.key = learner ? JSON.stringify(['nightfall-scratch', learner, scope, item]) : ''
+        setStatus('loading')
+      } else {
+        w.sending = value
+      }
       const response = await authedFetch(API_BASE + '/api/study/scratch', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: token },
@@ -47,9 +67,15 @@ function Sheet({ scope, item }: Props) {
       w.saved = note.text
       w.revision = note.revision
       if (load) {
-        w.latest = note.text
-        setText(note.text)
+        w.latest = pendingScratch(w.key, note)
+        setText(w.latest)
         setLoaded(true)
+      }
+      if (w.key && w.latest === w.saved) {
+        try {
+          const pending = JSON.parse(sessionStorage.getItem(w.key) || 'null')
+          if (pending?.text === w.saved && pending.revision <= w.revision) sessionStorage.removeItem(w.key)
+        } catch { /* No local copy. */ }
       }
       setStatus(w.latest === w.saved ? 'saved' : 'dirty')
     } catch {
@@ -57,6 +83,7 @@ function Sheet({ scope, item }: Props) {
       return
     } finally {
       w.busy = false
+      w.sending = null
     }
     if (w.latest !== w.saved) void persist()
   }, [scope, item])
@@ -103,6 +130,15 @@ function Sheet({ scope, item }: Props) {
       if (w.history.length > 40) w.history.shift()
     }
     setCanUndo(w.history.length > 0)
+    if (w.owner !== getAuthHeaders().Authorization) return
+    if (w.key) {
+      try {
+        if (!w.busy && next === w.saved) sessionStorage.removeItem(w.key)
+        else sessionStorage.setItem(w.key, JSON.stringify({
+          text: next, base: w.saved, revision: w.revision, sending: w.sending,
+        }))
+      } catch { /* Server save still runs. */ }
+    }
     w.latest = next
     setText(next)
     setStatus(!w.busy && w.latest === w.saved ? 'saved' : 'dirty')

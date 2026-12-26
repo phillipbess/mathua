@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { Scratch } from '../components/nightfall/Scratch'
 import LearnStepper from '../components/LearnStepper'
 import * as api from '../lib/api'
 import * as auth from '../lib/auth'
@@ -1613,4 +1614,39 @@ describe('Nightfall LearnStepper resume and UX', () => {
     await waitFor(() => expect(api.submitStudyAnswer).toHaveBeenCalledTimes(2))
     expect(api.submitStudyAnswer).toHaveBeenLastCalledWith('arith.place.expanded', '8,206', expect.any(Number), qKP2Sib)
   })
+})
+
+it('recovers pending scratch after immediate reload without overwriting a newer server revision', async () => {
+  sessionStorage.clear()
+  vi.mocked(auth.getGuestId).mockReturnValue('scratch-owner')
+  vi.mocked(auth.getToken).mockReturnValue(null)
+  vi.spyOn(auth, 'getAuthHeaders').mockReturnValue({ Authorization: 'Bearer test' })
+  let revision = 2
+  const request = vi.spyOn(auth, 'authedFetch').mockImplementation(async (_, init) => {
+    if ('text' in JSON.parse(String(init?.body))) return new Promise<Response>(() => {})
+    return new Response(JSON.stringify({ text: 'saved', revision }))
+  })
+  const open = async () => {
+    const view = render(<Scratch scope="lesson" item="note-one" />)
+    fireEvent.click(view.getByRole('button', { name: /Scratch work/ }))
+    const input = view.getByLabelText('My working space')
+    await waitFor(() => expect(input).toBeEnabled())
+    return { view, input }
+  }
+  try {
+    const first = await open()
+    fireEvent.change(first.input, { target: { value: 'latest' } })
+    first.view.unmount()
+    const second = await open()
+    expect(second.input).toHaveValue('latest')
+    second.view.unmount()
+    revision++
+    const third = await open()
+    expect(third.input).toHaveValue('saved')
+    third.view.unmount()
+  } finally {
+    request.mockRestore()
+    vi.restoreAllMocks()
+    sessionStorage.clear()
+  }
 })

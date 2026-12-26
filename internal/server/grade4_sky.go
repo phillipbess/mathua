@@ -10,6 +10,7 @@ import (
 	"github.com/chuma-beep/mathua/internal/engine"
 	"github.com/chuma-beep/mathua/internal/mastery"
 	"github.com/chuma-beep/mathua/internal/quiz"
+	"github.com/chuma-beep/mathua/internal/scheduler"
 	"github.com/chuma-beep/mathua/internal/storage"
 )
 
@@ -145,16 +146,21 @@ func (s *Server) buildGrade4Sky(studentID string, now time.Time) (*grade4SkyResp
 		dag = s.eng.GetDAG()
 	}
 	sky := projectGrade4Sky(dag, history, seen, progressMap, now)
-	// Drafts affect navigation only. Keep all evidence tiers and counts intact.
-	if store, err := s.loadGrade4LessonStore(studentID); err == nil && store != nil && s.eng != nil {
+	// Use Learn's scheduler decision for reachability. Placement and drafts
+	// can open a lesson without contributing any independent evidence.
+	if dag != nil {
+		snapshots, err := s.eng.LearnerSnapshots(studentID)
+		if err != nil {
+			return nil, err
+		}
+		store, _ := s.loadGrade4LessonStore(studentID)
 		for i := range sky.Stars {
 			star := &sky.Stars[i]
-			if star.Tier != "unlit" || !isActiveGrade4Bookmark(store.Concepts[star.ConceptID]) {
-				continue
+			if c := dag.Concept(star.ConceptID); c != nil {
+				star.Unlocked = scheduler.EligibilityOf(snapshots, now, c).Eligible
 			}
-			if el, err := s.eng.EligibilityFor(studentID, star.ConceptID); err == nil && el.Eligible {
-				star.Unlocked = true
-				star.LessonSaved = true
+			if store != nil && star.Unlocked && star.Tier == "unlit" {
+				star.LessonSaved = isActiveGrade4Bookmark(store.Concepts[star.ConceptID])
 			}
 		}
 	}

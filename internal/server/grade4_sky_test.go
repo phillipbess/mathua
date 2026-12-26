@@ -64,6 +64,25 @@ func TestGrade4SkyRouteGatingAndIsolation(t *testing.T) {
 		return out
 	}
 
+	// Placement opens the same next lesson in Learn and Sky, without earning credit.
+	placed := h.profile(t, true)
+	for _, pre := range h.app.eng.GetDAG().Concept("arith.add.four_digit").Prerequisites {
+		if err := h.db.UpsertProgress(&storage.ConceptProgress{
+			StudentID: placed.ID, ConceptID: pre, Status: string(mastery.StatusPracticing), PlacementSeeded: true,
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	el, err := h.app.eng.EligibilityFor(placed.ID, "arith.add.four_digit")
+	if err != nil || !el.Eligible {
+		t.Fatalf("expected accessible lesson: %v %v", el, err)
+	}
+	for _, star := range fetchSky(placed).Stars {
+		if star.ConceptID == el.ConceptID && (!star.Unlocked || star.LessonSaved || star.Tier != "unlit") {
+			t.Fatalf("eligibility must match Learn without credit: %+v", star)
+		}
+	}
+
 	// Saving an unanswered item permits resume but earns no star.
 	token, id := quizGuest(t, h.mux)
 	fresh := restartIdentity{id, token}
