@@ -193,6 +193,11 @@ function Parent() {
       {recoveryNotice && <p role="status" className={styles.recoveryNotice}>{recoveryNotice}</p>}
       {visit.learner ? (
         <>
+          {learners === null && (
+            <p className={styles.recoveryNotice}>
+              This report follows the learner on this browser. If your child worked in another browser, choose Saved learner profiles below to find their work.
+            </p>
+          )}
           {activeSaved && (
             <p className={styles.recoveryNotice} data-testid="family-selected-profile">
               Selected profile: <strong>{learnerLabel(activeSaved)}</strong>

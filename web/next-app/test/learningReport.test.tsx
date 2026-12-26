@@ -333,6 +333,7 @@ describe('local learning report', () => {
     expect(html).toContain('Grade 4 Mathematics Course')
     expect(html).toContain('74 topics in the course')
     expect(html).toContain('Grade 4 course topics')
+    expect(html).toContain('<h3>Not checked yet (1 topic)</h3>')
     expect(html).not.toContain('74 reviewed Grade 4 topics')
     expect(html).not.toContain('Reviewed Grade 4 topics')
     expect(html).toContain('Retention · Not checked independently yet')

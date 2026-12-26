@@ -2110,7 +2110,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
                   } : undefined}
                   className={family ? 'rounded-xl border border-[#324a76] bg-mathua-surface px-4 py-3' : undefined}
                 >
-                  <summary className={family ? 'text-sm font-semibold text-[#9ec5ff] cursor-pointer py-1' : 'font-mono text-[11px] uppercase tracking-wider text-mathua-blue cursor-pointer'}>Next: {ikp?.label || `Knowledge point ${e.kpIndex + 1}`} (worked example)</summary>
+                  <summary className={family ? 'text-sm font-semibold text-[#9ec5ff] cursor-pointer py-1' : 'font-mono text-[11px] uppercase tracking-wider text-mathua-blue cursor-pointer'}>{family && hasDone ? 'Review: ' : 'Next: '}{ikp?.label || `Knowledge point ${e.kpIndex + 1}`} (worked example)</summary>
                   {exampleFirst && example}
                   {showKpDiagram && diagram && (
                     <figure className="mt-3">

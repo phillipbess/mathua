@@ -1100,8 +1100,8 @@ export default function LessonEvidence({
                   )
                 })}
                 {(untestedTopics.length > 0 || !lanternActive) && (
-                  <details className="pt-1">
-                    <summary className="cursor-pointer text-xs text-mathua-secondary">
+                  <details data-report-block="" className="pt-1">
+                    <summary data-report-text="h3" className="cursor-pointer text-xs text-mathua-secondary">
                       Not checked yet ({untestedTopics.length + (lanternActive ? 0 : 1)} {untestedTopics.length + (lanternActive ? 0 : 1) === 1 ? 'topic' : 'topics'})
                     </summary>
                     <div data-report-block="" className="mt-1 space-y-1 pl-2">

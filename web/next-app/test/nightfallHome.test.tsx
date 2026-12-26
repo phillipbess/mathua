@@ -295,6 +295,7 @@ describe('Private parent access', () => {
 
   it.each(['hidden', 'profile', 'leave'])('locks when the view changes (%s)', async change => {
     await tabs('owner')
+    expect(await screen.findByText(/learner on this browser/i)).toHaveTextContent(/Saved learner profiles/)
     fireEvent.click(await screen.findByRole('button', { name: 'Open learning report' }))
     await waitFor(() => expect(request).toHaveBeenCalledTimes(2))
     await screen.findByRole('region', { name: 'Grade 4 learning progress' })

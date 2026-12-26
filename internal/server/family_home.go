@@ -728,7 +728,7 @@ func (s *Server) homeForLocked(id string, head *scheduler.Recommendation, clearI
 		if err != nil {
 			return view, "", "", err
 		} else if st != nil &&
-			(st.KPIndex > 0 || st.Answered > 0 || strings.TrimSpace(st.Draft) != "" || st.VisualDraft != nil) {
+			(st.ConceptID == head.ConceptID || st.KPIndex > 0 || st.Answered > 0 || strings.TrimSpace(st.Draft) != "" || st.VisualDraft != nil) {
 			el, err := s.eng.EligibilityFor(id, st.ConceptID)
 			if err != nil {
 				return view, "", "", err

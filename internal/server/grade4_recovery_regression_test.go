@@ -622,6 +622,12 @@ func TestGrade4PracticeOnlyMasteryPreservesUnfinishedBookmarkSentinel(t *testing
 	}); err != nil {
 		t.Fatalf("seed practice-only mastered progress: %v", err)
 	}
+	// Opening the scheduled first question is enough to resume it. It earns no credit.
+	familyRequest(t, h, learner, http.MethodPost, "/api/study/lesson-state", `{"concept_id":"arith.add.four_digit","client_seq":1,"pending_question":{"question":"What is 1234 + 5678?"}}`, http.StatusOK)
+	firstView, firstErr := h.app.homeFor(learner.ID, &scheduler.Recommendation{ID: "arith.add.four_digit", ConceptID: "arith.add.four_digit", Kind: scheduler.KindPractice})
+	if firstErr != nil || firstView.Resume != "study" {
+		t.Fatalf("untouched scheduled question should resume: %+v %v", firstView, firstErr)
+	}
 	saveSec4 := `{"concept_id":"arith.add.four_digit","kp_index":3,"consecutive":0,"answered":9,"correct":7,"client_seq":5,"pending_question":{"question":"What is 245,680 + 138,475? (enter a number)","grading_type":"numeric"}}`
 	familyRequest(t, h, learner, http.MethodPost, "/api/study/lesson-state", saveSec4, http.StatusOK)
 
