@@ -200,7 +200,7 @@ export default function QuizHost({ lesson, resume = false }: { lesson?: 'lantern
     cancelPending: cancelRoutineDraft,
     resumePending: resumeRoutineDraft,
     clearCurrentWork: clearRoutineDraft,
-    retiredElsewhere,
+    retiredElsewhere, draftChanged,
   } = useQuizDraft({
     sessionId: quizSessionId.current,
     workId: quizWorkId,
@@ -718,10 +718,10 @@ export default function QuizHost({ lesson, resume = false }: { lesson?: 'lantern
   if (retiredElsewhere) return (
     <section className={checkStyles.card}>
       <div className={checkStyles.body}>
-        <p role="status">This check moved on in another tab.</p>
+        <p role="status">{draftChanged ? 'Your draft changed in another tab.' : 'This check moved on in another tab.'}</p>
         {note && <p role="alert">{note}</p>}
         <button type="button" className={checkStyles.primary} disabled={loading}
-          onClick={() => void resumeSession(quizSessionId.current)}>Check saved progress</button>
+          onClick={() => draftChanged ? window.location.reload() : void resumeSession(quizSessionId.current)}>Check saved progress</button>
         <Link className={checkStyles.quiet} href="/learn">Back to Learn</Link>
       </div>
     </section>

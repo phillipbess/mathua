@@ -203,7 +203,7 @@ export default function LanternCheck({
   const workId = state.work_id ?? ''
   const hasWorkId = Boolean(workId)
 
-  const { saveStatus, queueDraft, cancelPending, resumePending, clearCurrentWork, retiredElsewhere } = useQuizDraft({
+  const { saveStatus, queueDraft, cancelPending, resumePending, clearCurrentWork, retiredElsewhere, draftChanged } = useQuizDraft({
     sessionId,
     workId,
     active: !done && !held && state.phase !== 'complete',
@@ -411,9 +411,9 @@ export default function LanternCheck({
   if (retiredElsewhere) return (
     <section className={styles.card} aria-label="Lantern check">
       <div className={styles.body}>
-        <p role="status">This check moved on in another tab.</p>
+        <p role="status">{draftChanged ? 'Your draft changed in another tab.' : 'This check moved on in another tab.'}</p>
         {error && <p role="alert">{error}</p>}
-        <button type="button" className={styles.primary} disabled={busy} onClick={() => void handleReopenClick()}>
+        <button type="button" className={styles.primary} disabled={busy} onClick={() => draftChanged ? window.location.reload() : void handleReopenClick()}>
           Check saved progress
         </button>
         <Link className={styles.quiet} href="/learn">Back to Learn</Link>

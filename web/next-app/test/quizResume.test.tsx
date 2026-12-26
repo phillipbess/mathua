@@ -66,6 +66,26 @@ afterEach(() => {
 })
 
 describe('Resume UI recovery for lesson checks and routine quizzes', () => {
+  it('stops an older tab when the same question has a newer draft, ignoring acknowledgements', async () => {
+    vi.stubEnv('MATHUA_GRADE4', '1')
+    try {
+      vi.mocked(startQuizSession).mockResolvedValueOnce({
+        session_id: 'sess-L1', concept_id: 'arith.mult.double', done: false, lesson: flaggedCalc,
+      })
+      render(<QuizHost lesson="lantern" />)
+      fireEvent.click(screen.getByRole('button', { name: 'Start check' }))
+      const input = await screen.findByRole('textbox', { name: 'Answer' })
+      const key = 'mathua:quiz:draft:sess-L1:w-calc-1'
+      fireEvent(window, new StorageEvent('storage', { key, newValue: null }))
+      fireEvent(window, new StorageEvent('storage', { key: key + '2', newValue: '{}' }))
+      expect(input).toBeVisible()
+      fireEvent(window, new StorageEvent('storage', { key, newValue: '{"answer":"92"}' }))
+      expect(screen.queryByRole('textbox', { name: 'Answer' })).toBeNull()
+      expect(screen.getByText(/draft changed in another tab/i)).toBeVisible()
+      expect(submitQuizAnswer).not.toHaveBeenCalled()
+    } finally { vi.unstubAllEnvs() }
+  })
+
   it('retires only the question advanced in another tab before more work is entered', async () => {
     vi.stubEnv('MATHUA_GRADE4', '1')
     try {

@@ -144,7 +144,7 @@ export function useQuizDraft(opts: {
     enabled && initialPending ? 'pending' : '',
   )
 
-  const [retired, setRetired] = useState('')
+  const [retired, setRetired] = useState<{ key: string; draft: boolean } | null>(null)
   const activeKeyRef = useRef(currentKey)
   const sessionRef = useRef(sessionId)
   const workRef = useRef(workId)
@@ -293,15 +293,16 @@ export function useQuizDraft(opts: {
   useEffect(() => {
     if (process.env.MATHUA_GRADE4 !== '1' || !currentKey) return
     function onAdvance(event: StorageEvent) {
-      if (event.key !== ADVANCED || event.newValue !== currentKey) return
+      const draft = event.key === storageKey(sessionId, workId) && event.newValue !== null
+      if (!draft && (event.key !== ADVANCED || event.newValue !== currentKey)) return
       cancelTimer()
       activeKeyRef.current = ''
       dirtyRef.current = false
-      setRetired(currentKey)
+      setRetired({ key: currentKey, draft })
     }
     window.addEventListener('storage', onAdvance)
     return () => window.removeEventListener('storage', onAdvance)
-  }, [currentKey, cancelTimer])
+  }, [currentKey, cancelTimer, sessionId, workId])
 
   const clearCurrentWork = useCallback(
     (sid = sessionRef.current, wid = workRef.current) => {
@@ -328,7 +329,8 @@ export function useQuizDraft(opts: {
     queueDraft,
     cancelPending,
     resumePending,
-    retiredElsewhere: Boolean(currentKey && retired === currentKey),
+    retiredElsewhere: retired?.key === currentKey,
+    draftChanged: retired?.key === currentKey && retired.draft,
     clearCurrentWork,
   }
 }
