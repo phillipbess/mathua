@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -34,6 +35,27 @@ func familyRequest(t *testing.T, h *restartHost, p restartIdentity, method, path
 		t.Fatal("cacheable family response")
 	}
 	return w.Body.String()
+}
+
+// Only the exact reference field and its 12-hex opaque ID may contain
+// coincidental answer digits. Keep scanning all other fields and prose.
+var opaqueExportRefs = regexp.MustCompile(`"(?:attempt_ref":"att|session_ref":"sess|item_ref":"item|event_id":"ev|placement_probe_ref":"probe)_[0-9a-f]{12}"`)
+
+func exportHasUpcomingAnswer(raw string) bool {
+	return strings.Contains(opaqueExportRefs.ReplaceAllString(raw, ""), "162")
+}
+
+func TestGrade4ExportAnswerContrast(t *testing.T) {
+	for field, ref := range map[string]string{"attempt_ref": "att", "session_ref": "sess", "item_ref": "item", "event_id": "ev", "placement_probe_ref": "probe"} {
+		if exportHasUpcomingAnswer(fmt.Sprintf(`{"%s":"%s_00162abc0123"}`, field, ref)) {
+			t.Errorf("opaque %s treated as a solution", field)
+		}
+	}
+	for _, raw := range []string{`{"answer":162}`, `{"hint":"Try 162 lights"}`, `{"item_ref":"162"}`, `{"item_ref":"item_00162abc0123","answer":"162"}`} {
+		if !exportHasUpcomingAnswer(raw) {
+			t.Errorf("missed actual solution in %s", raw)
+		}
+	}
 }
 
 func TestGrade4ReviewControls(t *testing.T) {
@@ -82,12 +104,15 @@ func TestGrade4ReviewControls(t *testing.T) {
 		t.Fatal("pause crossed profile")
 	}
 	raw = familyRequest(t, h, owner, "POST", controlPath, body("export"), 200)
-	for _, forbidden := range []string{a.ID, owner.ID, a.Token, b.ID, "password", "expected", "attempt_id", "student_id", "private value", "session_id", "27 × 6", "162"} {
+	for _, forbidden := range []string{a.ID, owner.ID, a.Token, b.ID, "password", "expected", "attempt_id", "student_id", "private value", "session_id", "27 × 6"} {
 		if strings.Contains(raw, forbidden) {
 			t.Fatal("private disclosure", forbidden)
 		}
 	}
-	if !strings.Contains(raw, date) || !strings.Contains(raw, "Lessons are paused") || !strings.Contains(raw, "150") {
+	if exportHasUpcomingAnswer(raw) {
+		t.Fatal("upcoming answer in export")
+	}
+	if !strings.Contains(raw, date) || !strings.Contains(raw, "Lessons are paused") || !strings.Contains(opaqueExportRefs.ReplaceAllString(raw, ""), "150") {
 		t.Fatal("wrong export", raw)
 	}
 	resumed := familyRequest(t, h, owner, "POST", controlPath, body("resume"), 200)
