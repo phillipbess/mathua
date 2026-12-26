@@ -150,9 +150,16 @@ describe('Living Night Sky, evolving Observatory, Home acknowledgment and choice
     )
 
     // Selecting a locked unlit star omits the lesson link and explains its tier honestly.
-    fireEvent.click(screen.getByRole('button', { name: 'Angle size and turns' }))
+    const ahead = screen.getByRole('button', { name: 'Angle size and turns' })
+    fireEvent.click(ahead)
+    expect(ahead).toHaveAccessibleDescription('This lesson is not open yet.')
+    expect(ahead.nextElementSibling).toHaveTextContent('This lesson is not open yet.')
+    expect(ahead.nextElementSibling).toBeVisible()
     expect(screen.getByTestId('star-detail-card')).toHaveTextContent('Uncharted · Ahead')
     expect(screen.queryByRole('link', { name: 'Visit this lesson' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Comparing fractions' }))
+    expect(ahead).not.toHaveAttribute('aria-describedby')
+    expect(screen.queryByText('This lesson is not open yet.')).toBeNull()
   })
 
   it('tracks quiet discoveries per learner and shows calm same-day Done acknowledgment on Home', async () => {

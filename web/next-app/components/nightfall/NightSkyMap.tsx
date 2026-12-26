@@ -171,12 +171,23 @@ function ConstellationCard({
               <button
                 type="button"
                 aria-pressed={active}
-                onClick={() => onSelect(star)}
+                aria-describedby={active && !star.unlocked ? `sky-ahead-${star.concept_id}` : undefined}
+                onClick={event => {
+                  const item = event.currentTarget.parentElement
+                  onSelect(star)
+                  // Keep the action or availability message in view after the row wraps.
+                  requestAnimationFrame(() => item?.scrollIntoView?.({ block: 'nearest' }))
+                }}
                 className={`${styles.starButton} ${active ? styles.starButtonSelected : ''}`}
               >
                 <span className={`${styles.dot} ${dotClassForStar(star)}`} aria-hidden="true" />
                 <span>{star.title}</span>
               </button>
+              {active && !star.unlocked && (
+                <span className={styles.detailBadge} id={`sky-ahead-${star.concept_id}`}>
+                  This lesson is not open yet.
+                </span>
+              )}
               {active && star.unlocked && (
                 <Link
                   href={`/learn?concept=${encodeURIComponent(star.concept_id)}`}
