@@ -274,10 +274,10 @@ function StarDetailCard({ star }: { star: Grade4SkyStar }) {
     <div className={styles.detailCard} id="sky-progress" tabIndex={-1} aria-live="polite" data-testid="star-detail-card">
       <div className={styles.detailHead}>
         <h2 className={styles.detailTitle}>{star.title}</h2>
-        <span className={styles.detailBadge}>{star.lesson_saved ? 'Lesson started' : skyTierTitle(star.tier, star.charted_reason)}</span>
+        <span className={styles.detailBadge}>{star.lesson_saved ? 'Lesson started' : skyTierTitle(star.tier, star.charted_reason, star.unlocked)}</span>
       </div>
       <p className={styles.detailMeta}>
-        {star.strand} · {star.lesson_saved ? 'Your place is saved. Continue where you left off.' : skyTierDetail(star.tier, star.charted_reason)}
+        {star.strand} · {star.lesson_saved ? (star.unlocked ? 'Your place is saved. Continue where you left off.' : 'Your place is saved until this lesson opens again.') : skyTierDetail(star.tier, star.charted_reason, star.unlocked)}
         {star.first_lit_at ? ` First lit ${star.first_lit_at}.` : ''}
       </p>
       {star.unlocked && (

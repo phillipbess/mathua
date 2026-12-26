@@ -272,9 +272,9 @@ export default function LessonEvidence({
     requestSeqRef.current += 1
   }, [])
 
-  async function toggle() {
+  async function toggle(refresh = false) {
     setExpanded(false)
-    if (items) {
+    if (items && !refresh) {
       requestSeqRef.current += 1
       setItems(undefined)
       setDecision(null)
@@ -293,6 +293,7 @@ export default function LessonEvidence({
       setError(false)
       return
     }
+    if (refresh) setItems(undefined)
     const seq = ++requestSeqRef.current
     const targetStudent = student
     setBusy(true)
@@ -643,11 +644,14 @@ export default function LessonEvidence({
   }
   return <div className="mt-2 text-sm min-w-0">
     <button type="button" className="report-no-print min-h-11 text-mathua-blue underline underline-offset-4"
-      disabled={busy} aria-expanded={!!items} onClick={toggle}>
+      disabled={busy} aria-expanded={!!items} onClick={() => void toggle()}>
       {busy ? 'Opening progress…' : family
         ? (items ? 'Close learning report' : 'Open learning report')
         : (items ? 'Hide lesson progress' : 'View lesson progress')}
     </button>
+    {family && items && <button type="button"
+      className="report-no-print ml-3 min-h-11 text-mathua-blue underline underline-offset-4"
+      disabled={busy || controlBusy} onClick={() => void toggle(true)}>Refresh report</button>}
     {error && <p role="alert">Could not open this private record. Try again.</p>}
     {items && <section aria-label={family ? 'Grade 4 learning progress' : 'Lantern lesson progress'} className="space-y-3 break-words w-full max-w-md min-w-0 whitespace-normal">
       <div ref={panel} data-report-panel={family && ready ? 'grade4-course' : undefined}>

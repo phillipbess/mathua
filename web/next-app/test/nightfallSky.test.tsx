@@ -162,6 +162,17 @@ describe('Living Night Sky, evolving Observatory, Home acknowledgment and choice
     expect(screen.queryByText('This lesson is not open yet.')).toBeNull()
   })
 
+  it('keeps a starting-check miss separate from lesson availability', async () => {
+    const stars = sampleSky.stars.map(star => star.tier === 'unlit'
+      ? { ...star, tier: 'charted' as const, charted_reason: 'placed_missed' as const, unlocked: false } : star)
+    vi.mocked(api.getGrade4Sky).mockResolvedValueOnce({ ...sampleSky, stars })
+    render(<NightSkyMap />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Angle size and turns' }))
+    const detail = screen.getByTestId('star-detail-card')
+    expect(detail).toHaveTextContent('when the lesson opens')
+    expect(detail).not.toHaveTextContent('Ready to practice')
+  })
+
   it('shows an ungraded saved lesson without claiming practice or credit', async () => {
     const stars = sampleSky.stars.map(star => star.tier === 'unlit' ? { ...star, unlocked: true, lesson_saved: true } : star)
     vi.mocked(api.getGrade4Sky).mockResolvedValueOnce({ ...sampleSky, stars })

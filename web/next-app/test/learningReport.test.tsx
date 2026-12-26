@@ -69,6 +69,14 @@ function readBlob(blob: Blob): Promise<string> {
 
 describe('local learning report', () => {
   beforeEach(() => vi.resetAllMocks())
+
+  it('refreshes a parent snapshot without closing the report', async () => {
+    await open(owner)
+    fetchReport.mockResolvedValueOnce(Response.json({ ...owner, weekly: { ...recent, next: 'Start the next lesson.' } }))
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh report' }))
+    expect(await screen.findByText(/Start the next lesson/)).toBeInTheDocument()
+    expect(fetchReport).toHaveBeenCalledTimes(2)
+  })
   afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals() })
 
   it('distinguishes the last quiz from a later miss and a different next task', async () => {

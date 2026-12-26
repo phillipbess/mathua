@@ -235,6 +235,51 @@ describe('Nightfall LearnStepper resume and UX', () => {
     expect(localStorage.getItem('mathua_g4_lesson_seq:stu-1')).toBeNull()
   })
 
+  it.each(['profile', 'completion'])('discards pending writes from a stale tab after %s', async change => {
+    const savedState = {
+      concept_id: 'arith.add.four_digit',
+      kp_index: 1,
+      consecutive: 0,
+      answered: 3,
+      correct: 2,
+      pending_question: {
+        question: 'In 3,381 + 2,757, how many columns need a trade?',
+        answer_hint: 'Enter one whole number.',
+        answer_input_mode: 'numeric' as const,
+      },
+      draft: '1',
+    }
+    vi.mocked(api.getLessonState).mockResolvedValue({ authoritative: true, state: savedState })
+    vi.mocked(api.getLessonPractice).mockResolvedValue({
+      questions: [{ question: 'In 3,493 + 2,028, how many columns need a trade?', answer_hint: 'Enter one whole number.', answer_input_mode: 'numeric' }],
+    } as never)
+
+    const first = render(<LearnStepper conceptId="arith.add.four_digit" />)
+    const input1 = (await screen.findByLabelText('Your answer')) as HTMLInputElement
+    expect(input1.value).toBe('1')
+
+    // Change 1 -> 10 and unmount immediately before the 250ms debounce fires.
+    fireEvent.change(input1, { target: { value: '10' } })
+    expect(input1.value).toBe('10')
+
+    vi.mocked(api.saveLessonState).mockClear()
+    const key = 'mathua_g4_lesson_state:stu-1:arith.add.four_digit'
+    const previous = localStorage.getItem(key)
+    if (change === 'profile') {
+      vi.mocked(auth.getUserInfo).mockReturnValue({ student_id: 'stu-2' } as ReturnType<typeof auth.getUserInfo>)
+    } else {
+      localStorage.removeItem(key)
+    }
+    fireEvent(window, new StorageEvent('storage', {
+      key: change === 'profile' ? 'mathua_user' : key, oldValue: previous,
+    }))
+    fireEvent(window, new Event('pagehide'))
+    expect(api.saveLessonState).not.toHaveBeenCalled()
+    expect(screen.queryByLabelText('Your answer')).toBeNull()
+    expect(screen.getByText(/changed in another tab/i)).toBeInTheDocument()
+    first.unmount()
+  })
+
   it('keeps a newer draft edit (1 -> 10) over stale server draft text on immediate refresh', async () => {
     const savedState = {
       concept_id: 'arith.add.four_digit',

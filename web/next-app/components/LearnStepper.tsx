@@ -440,6 +440,45 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
   // refetches inside takeNext) so post-answer cooldown callbacks survive
   // focused retries while still aborting across concept switches or unmounts.
   const lessonSessionEpochRef = useRef(0)
+  const [staleLesson, setStaleLesson] = useState(false)
+  const detached = useRef(false)
+  const owner = useRef('')
+  const stillCurrent = useCallback(() => process.env.MATHUA_GRADE4 !== '1' ||
+    (!detached.current && (!owner.current || owner.current === familyLessonOwner())), [])
+
+  useEffect(() => {
+    if (process.env.MATHUA_GRADE4 !== '1') return
+    owner.current = familyLessonOwner()
+    function checkTab(event: Event) {
+      if (detached.current) return
+      const next = familyLessonOwner()
+      if (!owner.current) owner.current = next
+      if (owner.current === next) {
+        if (!(event instanceof StorageEvent) || event.key !== localLessonKey(conceptId)) return
+        // Server acknowledgements only clear local_dirty for the same edit.
+        if (event.newValue) {
+          try {
+            const after = JSON.parse(event.newValue)
+            if (event.oldValue && after.client_seq === JSON.parse(event.oldValue).client_seq) return
+          } catch { /* An unreadable replacement cannot certify this draft. */ }
+        }
+      }
+      detached.current = true
+      lessonSessionEpochRef.current += 1
+      if (saveTimerRef.current !== null) clearTimeout(saveTimerRef.current)
+      dirtyStateRef.current = null
+      setStaleLesson(true)
+    }
+    window.addEventListener('storage', checkTab)
+    window.addEventListener('auth-changed', checkTab)
+    window.addEventListener('pageshow', checkTab)
+    return () => {
+      window.removeEventListener('storage', checkTab)
+      window.removeEventListener('auth-changed', checkTab)
+      window.removeEventListener('pageshow', checkTab)
+    }
+  }, [conceptId])
+
   const bottomRef = useRef<HTMLDivElement>(null)
   const questionCardRef = useRef<HTMLDivElement>(null)
   const answerFormRef = useRef<HTMLFormElement>(null)
@@ -570,6 +609,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
     setIneligible(null)
     try {
       const [kpRes, readyRes] = await Promise.all([getLessonKPs(conceptId), getLessonReadiness(conceptId)])
+      if (!stillCurrent()) return
       setKps(kpRes.kps ?? [])
       setDiagram(kpRes.diagram ?? null)
       setDiagramAlt(kpRes.diagram_alt ?? null)
@@ -590,6 +630,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
       if (!skipResume && isFamilyMode && conceptId !== 'arith.mult.double' && !alreadyDemonstrated) {
         const localBefore = readLocalLessonState(conceptId)
         const serverRes = await getLessonState(conceptId)
+        if (!stillCurrent()) return
         saveSeqRef.current = syncSharedLessonSeq(Math.max(
           saveSeqRef.current,
           localBefore?.client_seq ?? 0,
@@ -680,7 +721,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
             const synced = toServerLessonState({ ...candidate, client_seq: seq })
             writeLocalLessonState({ ...candidate, draft: candidate.draft ?? '', client_seq: seq }, true)
             void saveLessonState(synced).then(ok => {
-              if (ok && saveSeqRef.current === seq) writeLocalLessonState(synced, false)
+              if (ok && stillCurrent() && saveSeqRef.current === seq) writeLocalLessonState(synced, false)
             }).catch(() => {})
           } else {
             const preserveDirty = !serverRes.authoritative && Boolean(localSnap?.local_dirty)
@@ -703,6 +744,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
         kp_ordinal: startKp + 1,
         lantern: conceptId === 'arith.mult.double' ? (lanternWall ? 'wall' : true) : undefined,
       })
+      if (!stillCurrent()) return
       if (pr.lantern) { setLantern(pr.lantern); return }
       const savedPending = resumed ? sanitizePendingQuestion(resumed.pending_question) : undefined
       const first = savedPending ?? pr.questions[0]
@@ -777,7 +819,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
     } finally {
       setLoading(false)
     }
-  }, [conceptId, lanternWall])
+  }, [conceptId, lanternWall, stillCurrent])
 
   const clearPendingSaveTimer = useCallback(() => {
     if (process.env.MATHUA_GRADE4 === '1' && conceptId !== 'arith.mult.double') {
@@ -794,6 +836,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
 
   const persistLessonState = useCallback((state: Grade4LessonState, immediate: boolean, correction?: LocalGrade4LessonState['correction']) => {
     if (process.env.MATHUA_GRADE4 !== '1' || conceptId === 'arith.mult.double') return
+    if (!stillCurrent()) return
     if (immediate) {
       clearPendingSaveTimer()
       const seq = nextSharedLessonSeq(saveSeqRef.current)
@@ -813,17 +856,17 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
       saveTimerRef.current = null
       const latest = dirtyStateRef.current
       dirtyStateRef.current = null
-      if (latest) {
+      if (latest && stillCurrent()) {
         void saveLessonState(latest).then(ok => {
-          if (ok && saveSeqRef.current === seq) writeLocalLessonState(latest, false)
+          if (ok && stillCurrent() && saveSeqRef.current === seq) writeLocalLessonState(latest, false)
         }).catch(() => {})
       }
     }, 250)
-  }, [clearPendingSaveTimer, conceptId])
+  }, [clearPendingSaveTimer, conceptId, stillCurrent])
 
   useEffect(() => {
     const flushDraft = () => {
-      if (dirtyStateRef.current) {
+      if (dirtyStateRef.current && stillCurrent()) {
         const latest = dirtyStateRef.current
         clearPendingSaveTimer()
         void saveLessonState(latest, { keepalive: true })
@@ -839,7 +882,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
       document.removeEventListener('visibilitychange', onVis)
       flushDraft()
     }
-  }, [clearPendingSaveTimer])
+  }, [clearPendingSaveTimer, stillCurrent])
 
   useEffect(() => {
     clearPendingSaveTimer()
@@ -1174,6 +1217,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
 
   async function handleCheck(key: number) {
     const entry = entries.find(e => e.key === key && e.kind === 'q') as QEntry | undefined
+    if (!stillCurrent()) return
     const submittedAnswer = (latestDraftsRef.current.get(key)?.answer ?? entry?.answer ?? '').trim()
     if (!entry || !submittedAnswer || entry.checking || entry.feedback || entry.blockedPrerequisiteIds !== undefined || frozenAnswersRef.current.has(key)) return
     const incomplete = incompleteAnswerGuidance(conceptId, entry.q.question, submittedAnswer, family)
@@ -1191,6 +1235,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
     const elapsed = Math.max(0.5, (Date.now() - entry.servedAt) / 1000)
     try {
       const res = await submitStudyAnswer(conceptId, submittedAnswer, elapsed, entry.q.question)
+      if (!stillCurrent()) return
       if (res.ungraded) {
         frozenAnswersRef.current.delete(key)
         setEntry(key, { error: 'The grader is temporarily unavailable. Your answer is kept. Press Check to retry.' })
@@ -1541,6 +1586,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
         })
       }
     } catch (e) {
+      if (!stillCurrent()) return
       frozenAnswersRef.current.delete(key)
       const blockedPrerequisiteIds = getTopicLockedPrerequisites(e)
       const latestVisualDraft = latestDraftsRef.current.has(key)
@@ -1651,6 +1697,11 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
     for (const e of entries) if (e.kind === 'q' && e.feedback) seen.add(e.kpIndex)
     return seen
   }, [entries])
+
+  if (staleLesson) return <section role="status">
+    <p>The learner or lesson changed in another tab. Reopen Learn to see the latest work.</p>
+    <a href="/learn">Back to Learn</a>
+  </section>
 
   if (loading && entries.length === 0) {
     return <div className="p-6 border border-mathua-border bg-mathua-surface"><p className="font-mono text-xs text-mathua-muted">Loading lesson…</p></div>
