@@ -198,7 +198,7 @@ func TestGrade4LessonStateBookmarkResumeAndPriority(t *testing.T) {
 		t.Fatalf("expected inactive lesson state before saving, got %v", got)
 	}
 
-	// Save Section 2 progress on Four-digit addition including exact pending question and typed draft.
+	// Save Section 2 progress on Adding multi-digit numbers including exact pending question and typed draft.
 	saved := decodeBody(familyRequest(t, h, a, "POST", "/api/study/lesson-state", `{"concept_id":"arith.add.four_digit","kp_index":1,"consecutive":0,"answered":3,"correct":2,"pending_question":{"question":"In 3,381 + 2,757, how many columns need a trade?","answer_hint":"Enter one whole number.","answer_input_mode":"numeric","kp_ordinal":2},"draft":"3"}`, 200))
 	if !lanternBool(saved, "saved") {
 		t.Fatalf("expected saved=true, got %v", saved)
@@ -218,8 +218,8 @@ func TestGrade4LessonStateBookmarkResumeAndPriority(t *testing.T) {
 	}
 
 	view, _ := grade4Home(t, h, a)
-	if view.Resume != "study" || view.Href != "/learn?concept=arith.add.four_digit" || view.Title != "Four-digit addition" {
-		t.Fatalf("expected Home to resume active Four-digit addition lesson, got %+v", view)
+	if view.Resume != "study" || view.Href != "/learn?concept=arith.add.four_digit" || view.Title != "Adding multi-digit numbers" {
+		t.Fatalf("expected Home to resume active Adding multi-digit numbers lesson, got %+v", view)
 	}
 
 	// Pause still takes priority over an active lesson bookmark.

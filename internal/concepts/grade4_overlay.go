@@ -21,7 +21,7 @@ var grade4ReviewedTopics = []Grade4Topic{
 	{"arith.add.double", "Two-digit addition"},
 	{"arith.add.carry", "Addition with carrying"},
 	{"arith.add.triple", "Three-digit addition"},
-	{"arith.add.four_digit", "Four-digit addition"},
+	{"arith.add.four_digit", "Adding multi-digit numbers"},
 	{"arith.mult.concept", "Equal groups and multiplication"},
 	{"arith.mult.2_5_10", "Multiplying by 2, 5 and 10"},
 	{"arith.mult.tables", "Times tables 1 to 12"},

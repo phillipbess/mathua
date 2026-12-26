@@ -1753,7 +1753,7 @@ func TestGrade4ParentGuidanceMatchesLiveResumeAndPlacementReconciliation(t *test
 		t.Fatal(err)
 	}
 
-	// Subtest A: Active eligible study bookmark (Four-digit addition) must match
+	// Subtest A: Active eligible study bookmark (Adding multi-digit numbers) must match
 	// Home Resume in Parent Next, NextReason, Ask at home and remain read-only.
 	bmBody, _ := json.Marshal(map[string]any{
 		"concept_id": "arith.add.four_digit",
@@ -1816,8 +1816,8 @@ func TestGrade4ParentGuidanceMatchesLiveResumeAndPlacementReconciliation(t *test
 	if err != nil {
 		t.Fatalf("homeFor failed: %v", err)
 	}
-	if homeView.Resume != "study" || homeView.Title != "Four-digit addition" {
-		t.Fatalf("expected live Home to resume Four-digit addition, got %+v (primary=%+v)", homeView, rec.Primary)
+	if homeView.Resume != "study" || homeView.Title != "Adding multi-digit numbers" {
+		t.Fatalf("expected live Home to resume Adding multi-digit numbers, got %+v (primary=%+v)", homeView, rec.Primary)
 	}
 
 	report, err := h.app.familyRecord(u.ID, true)
@@ -1835,11 +1835,11 @@ func TestGrade4ParentGuidanceMatchesLiveResumeAndPlacementReconciliation(t *test
 		t.Fatalf("7-day course activity must count 1 practice item across 1 active topic (excluding placement-only topics), got %+v", courseWeekly)
 	}
 
-	if weekly.ResumeConceptID != "arith.add.four_digit" || weekly.ResumeTitle != "Four-digit addition" {
-		t.Fatalf("expected weekly resume fields for Four-digit addition, got %+v", weekly)
+	if weekly.ResumeConceptID != "arith.add.four_digit" || weekly.ResumeTitle != "Adding multi-digit numbers" {
+		t.Fatalf("expected weekly resume fields for Adding multi-digit numbers, got %+v", weekly)
 	}
-	if !strings.HasPrefix(weekly.Next, "Resume “Four-digit addition” where the learner left off.") {
-		t.Fatalf("Parent Next must name live Resume Four-digit addition first, got %q", weekly.Next)
+	if !strings.HasPrefix(weekly.Next, "Resume “Adding multi-digit numbers” where the learner left off.") {
+		t.Fatalf("Parent Next must name live Resume Adding multi-digit numbers first, got %q", weekly.Next)
 	}
 	if !strings.Contains(weekly.NextReason, "Saved lesson work opens first when returning to Learn.") {
 		t.Fatalf("Parent NextReason missing immediate Resume context: %q", weekly.NextReason)
@@ -1852,8 +1852,8 @@ func TestGrade4ParentGuidanceMatchesLiveResumeAndPlacementReconciliation(t *test
 	if strings.Contains(weekly.Next+weekly.NextReason, "everything it needs, you have done") {
 		t.Fatalf("Parent copy overstated provisional readiness: next=%q reason=%q", weekly.Next, weekly.NextReason)
 	}
-	if stance == nil || stance.FocusConceptID != "arith.add.four_digit" || stance.FocusTitle != "Four-digit addition" {
-		t.Fatalf("Ask at home stance must focus on resumed Four-digit addition, got %+v", stance)
+	if stance == nil || stance.FocusConceptID != "arith.add.four_digit" || stance.FocusTitle != "Adding multi-digit numbers" {
+		t.Fatalf("Ask at home stance must focus on resumed Adding multi-digit numbers, got %+v", stance)
 	}
 
 	// Verify reading the report did not mutate the saved bookmark or prune stale review state.
@@ -1894,7 +1894,7 @@ func TestGrade4ParentGuidanceMatchesLiveResumeAndPlacementReconciliation(t *test
 	}
 
 	// Subtest C: Coexisting Lantern mixed-review gap must NOT read "In this lesson"
-	// when resuming a different lesson (Four-digit addition).
+	// when resuming a different lesson (Adding multi-digit numbers).
 	if _, err := h.db.RecordAttempt(storage.AttemptEntry{
 		SessionID: sess.ID, StudentID: u.ID, ConceptID: productConcept, Source: "quiz",
 		Question: "6 × 25 = ?", Answer: "120", Correct: false, Timestamp: now.Add(-5 * time.Minute),
@@ -1915,7 +1915,7 @@ func TestGrade4ParentGuidanceMatchesLiveResumeAndPlacementReconciliation(t *test
 		t.Fatalf("lanternWeeklyWithRec with Lantern gap failed: %v", err)
 	}
 	if strings.Contains(weeklyGap.Next, "In this lesson,") {
-		t.Fatalf("Lantern gap must not say 'In this lesson' while resuming Four-digit addition: %q", weeklyGap.Next)
+		t.Fatalf("Lantern gap must not say 'In this lesson' while resuming Adding multi-digit numbers: %q", weeklyGap.Next)
 	}
 	if !strings.Contains(weeklyGap.Next, "Separately in Two-digit multiplication,") {
 		t.Fatalf("expected explicit Two-digit multiplication gap attribution, got %q", weeklyGap.Next)
@@ -2030,10 +2030,10 @@ func TestGrade4ResumePendingQuestionGradesOnceAfterServerRestart(t *testing.T) {
 	arithmetic.Register(h.app.eng.GetGeneratorRegistry())
 	h.app.eng.GetGeneratorRegistry().SetGrade4(true)
 
-	// 3. Home Resume points back to Four-digit addition and bookmark restores exact pendingQ + draft "1".
+	// 3. Home Resume points back to Adding multi-digit numbers and bookmark restores exact pendingQ + draft "1".
 	view, _ := grade4Home(t, h, u)
-	if view.Resume != "study" || view.Title != "Four-digit addition" {
-		t.Fatalf("expected Resume study Four-digit addition after reboot, got %+v", view)
+	if view.Resume != "study" || view.Title != "Adding multi-digit numbers" {
+		t.Fatalf("expected Resume study Adding multi-digit numbers after reboot, got %+v", view)
 	}
 	lsReq := httptest.NewRequest(http.MethodGet, "/api/study/lesson-state", nil)
 	lsReq.Header.Set("Authorization", "Bearer "+u.Token)

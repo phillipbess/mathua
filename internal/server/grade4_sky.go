@@ -282,14 +282,16 @@ func evaluatePermanentLanternStar(rows []storage.AttemptEntry, seen []lanternExp
 func grade4SkyChartedReason(rows []storage.AttemptEntry, hasLanternExposure bool, prog *storage.ConceptProgress) string {
 	hasPracticeOrCheck := hasLanternExposure
 	hasDiag := false
-	hasDiagMiss := false
+	hasDiagMiss, hasDiagPass := false, false
 	for _, a := range rows {
 		switch a.Source {
 		case "practice", "quiz", "review":
 			hasPracticeOrCheck = true
 		case "diagnostic":
 			hasDiag = true
-			if !a.Correct {
+			if a.Correct {
+				hasDiagPass = true
+			} else {
 				hasDiagMiss = true
 			}
 		}
@@ -298,6 +300,9 @@ func grade4SkyChartedReason(rows []storage.AttemptEntry, hasLanternExposure bool
 		return "practiced"
 	}
 	if hasDiag {
+		if hasDiagMiss && hasDiagPass {
+			return "placed_mixed"
+		}
 		if hasDiagMiss {
 			return "placed_missed"
 		}

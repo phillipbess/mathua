@@ -21,6 +21,7 @@ export const concepts = conceptsData as ConceptRecord[]
 // so Home continuity, LearnStepper headers and Parent reports always agree
 // under MATHUA_GRADE4=1 while leaving flag-off concepts.json untouched.
 const GRADE4_TITLE_OVERRIDES: Record<string, string> = {
+  'arith.add.four_digit': 'Adding multi-digit numbers',
   'arith.add.missing_addend': 'Finding missing addends',
   'arith.compare.whole': 'Comparing and ordering whole numbers',
   'arith.dec.add': 'Tenths and hundredths fraction sums',

@@ -536,6 +536,8 @@ func TestGrade4SkyChartedReasonDistinction(t *testing.T) {
 	d1 := now.Add(-2 * time.Hour)
 
 	history := []storage.AttemptEntry{
+		{ConceptID: "arith.round.hundreds", Question: "Round 450", Correct: false, Source: "diagnostic", Timestamp: d1},
+		{ConceptID: "arith.round.hundreds", Question: "Round 450", Correct: true, Source: "diagnostic", Timestamp: d1.Add(time.Minute)},
 		// Placement missed (0/2) -> charted with placed_missed.
 		{ConceptID: "arith.sub.zeros", Question: "4000 - 125 = ?", Correct: false, Source: "diagnostic", Timestamp: d1},
 		{ConceptID: "arith.sub.zeros", Question: "5000 - 248 = ?", Correct: false, Source: "diagnostic", Timestamp: d1.Add(time.Minute)},
@@ -553,6 +555,9 @@ func TestGrade4SkyChartedReasonDistinction(t *testing.T) {
 	byID := make(map[string]grade4SkyStar, len(sky.Stars))
 	for _, st := range sky.Stars {
 		byID[st.ConceptID] = st
+	}
+	if star := byID["arith.round.hundreds"]; star.Tier != "charted" || star.ChartedReason != "placed_mixed" {
+		t.Errorf("miss plus success: %+v", star)
 	}
 	if byID["arith.sub.zeros"].Tier != "charted" || byID["arith.sub.zeros"].ChartedReason != "placed_missed" {
 		t.Fatalf("missed placement star = %+v, want charted/placed_missed", byID["arith.sub.zeros"])

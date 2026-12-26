@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as api from '../lib/api'
 import * as auth from '../lib/auth'
-import { detectSkyDiscovery, markSkySeen, resetSkySeenForTests } from '../lib/nightfallSky'
+import { skyTierDetail, detectSkyDiscovery, markSkySeen, resetSkySeenForTests } from '../lib/nightfallSky'
 import { markStudyBlockDoneToday, resetStudyBlockMemoryForTests } from '../lib/nightfallStudyBlock'
 import ChoiceOptions from '../components/ChoiceOptions'
 import FamilyEntry from '../components/nightfall/FamilyEntry'
@@ -339,4 +339,8 @@ describe('Living Night Sky, evolving Observatory, Home acknowledgment and choice
     process.env.MATHUA_GRADE4 = '0'
     expect(() => render(<SkyPage />)).toThrow('NEXT_NOT_FOUND')
   })
+})
+
+it('acknowledges both successes and misses without claiming independent credit', () => {
+  expect(skyTierDetail('charted', 'placed_mixed')).toContain('some answers right and missed others')
 })

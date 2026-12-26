@@ -21,6 +21,7 @@ export function skyTierTitle(tier: Grade4SkyStarTier, chartedReason?: Grade4SkyC
     case 'starlit':
       return 'Starlit · Solved on your own'
     case 'charted':
+      if (chartedReason === 'placed_mixed') return 'Charted · Keep practicing'
       if (chartedReason === 'placed_missed') return 'Charted · Ready to practice'
       if (chartedReason === 'placed_clear') return 'Charted · Seen in starting check'
       if (chartedReason === 'placed_inferred') return 'Charted · Estimated from check'
@@ -38,6 +39,9 @@ export function skyTierDetail(tier: Grade4SkyStarTier, chartedReason?: Grade4Sky
     case 'starlit':
       return 'You demonstrated this skill independently. A later review can turn it gold.'
     case 'charted':
+      if (chartedReason === 'placed_mixed') {
+        return 'You got some answers right and missed others in your starting check. Solve fresh checks on your own to light this star.'
+      }
       if (chartedReason === 'placed_missed') {
         return 'Missed in your starting check. Practice this lesson and solve fresh checks on your own to light this star.'
       }

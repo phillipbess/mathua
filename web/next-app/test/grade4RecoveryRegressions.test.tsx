@@ -194,7 +194,7 @@ describe('BLIND-END-USER Finding 1 & 2: Prerequisite recovery and comma format g
     )
   })
 
-  it('shows a clear Back to Four-digit addition return link in family mode when opened with returnStack', async () => {
+  it('shows a clear Back to Adding multi-digit numbers return link in family mode when opened with returnStack', async () => {
     vi.stubEnv('MATHUA_GRADE4', '1')
     vi.mocked(api.getLessonKPs).mockResolvedValue({
       kps: [{ ordinal: 1, label: 'Add three-digit numbers', worked_example: 'Add ones first.' }],
@@ -219,7 +219,7 @@ describe('BLIND-END-USER Finding 1 & 2: Prerequisite recovery and comma format g
         returnStack={['/learn?concept=arith.add.four_digit']}
       />,
     )
-    const back = await screen.findByRole('link', { name: /Back to Four-digit addition/i })
+    const back = await screen.findByRole('link', { name: /Back to Adding multi-digit numbers/i })
     expect(back.getAttribute('href')).toBe('/learn?concept=arith.add.four_digit')
   })
 
@@ -416,7 +416,7 @@ describe('BLIND-END-USER Findings 4, 5 & parent relock: Profile distinction, cou
           profile_code: 'A1B2',
           name: 'Guest',
           attempts: 3,
-          recent_topic: 'Four-digit addition',
+          recent_topic: 'Adding multi-digit numbers',
           has_progress: true,
           has_pending: false,
           last_active: '2026-12-25T12:00:00Z',

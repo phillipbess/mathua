@@ -3945,7 +3945,7 @@ export async function getLearnerReportHistory(params: { limit?: number; offset?:
 }
 
 export type Grade4SkyStarTier = 'unlit' | 'charted' | 'starlit' | 'golden'
-export type Grade4SkyChartedReason = 'practiced' | 'placed_missed' | 'placed_clear' | 'placed_inferred'
+export type Grade4SkyChartedReason = 'practiced' | 'placed_missed' | 'placed_mixed' | 'placed_clear' | 'placed_inferred'
 
 export interface Grade4SkyStar {
   concept_id: string
