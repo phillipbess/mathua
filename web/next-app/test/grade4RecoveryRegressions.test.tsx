@@ -692,6 +692,10 @@ describe('BLIND-ROUND-2 B2-04, B2-05, B2-01, B2-02 & B2-03 regressions', () => {
     const inlineLink = screen.getByTestId('sky-open-frac.ops.compare')
     expect(inlineLink).toHaveAttribute('href', '/learn?concept=frac.ops.compare')
     expect(inlineLink).toHaveTextContent('Open Comparing fractions →')
+    const progress = screen.getByRole('link', { name: 'See progress for Comparing fractions' })
+    expect(progress.parentElement).toBe(cmpBtn.parentElement)
+    expect(progress).toHaveAttribute('href', '#sky-progress')
+    expect(screen.getByTestId('star-detail-card')).toHaveAttribute('id', 'sky-progress')
     // Top detail card retains its single unique "Visit this lesson" link.
     expect(screen.getByRole('link', { name: 'Visit this lesson' })).toHaveAttribute('href', '/learn?concept=frac.ops.compare')
   })

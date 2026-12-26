@@ -198,6 +198,11 @@ function ConstellationCard({
                   {star.lesson_saved ? 'Resume' : 'Open'} {star.title} →
                 </Link>
               )}
+              {active && (
+                <a className={styles.starProgress} href="#sky-progress" aria-label={`See progress for ${star.title}`}>
+                  See progress
+                </a>
+              )}
             </div>
           )
         })}
@@ -266,7 +271,7 @@ function SkyHero({ sky }: { sky: Grade4SkyResponse }) {
 
 function StarDetailCard({ star }: { star: Grade4SkyStar }) {
   return (
-    <div className={styles.detailCard} aria-live="polite" data-testid="star-detail-card">
+    <div className={styles.detailCard} id="sky-progress" tabIndex={-1} aria-live="polite" data-testid="star-detail-card">
       <div className={styles.detailHead}>
         <h2 className={styles.detailTitle}>{star.title}</h2>
         <span className={styles.detailBadge}>{star.lesson_saved ? 'Lesson started' : skyTierTitle(star.tier, star.charted_reason)}</span>
