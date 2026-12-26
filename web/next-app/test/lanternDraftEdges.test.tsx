@@ -264,3 +264,26 @@ it('uses adaptive warm-up labels, escalates repeated specific wrong answers and 
   const afterReplay = render(<LanternLesson initial={{ step: 'amber' }} />)
   expect(afterReplay.getByRole('button', { name: 'Split each row' })).toBeInTheDocument()
 })
+
+it('restores the amber correction on reload and clears it on advance', async () => {
+  localStorage.setItem('mathua_guest_id', 'student-amber')
+  try {
+    const initial = { step: 'amber', wall23_done: true } as const
+    vi.mocked(checkLantern).mockResolvedValueOnce({ correct: false, lantern: initial })
+      .mockResolvedValueOnce({ correct: true, lantern: { step: 'total' } })
+    const first = render(<LanternLesson initial={initial} />)
+    fireEvent.change(screen.getByLabelText('Amber lights'), { target: { value: '4' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Check answer' }))
+    await screen.findByText(/Count just the diamonds/)
+    first.unmount()
+    const next = render(<LanternLesson initial={{ ...initial, draft: '24' }} />)
+    expect(screen.getByText(/Count just the diamonds/)).toBeVisible()
+    fireEvent.click(screen.getByRole('button', { name: 'Check answer' }))
+    await screen.findByRole('textbox', { name: 'Total lights' })
+    expect(screen.queryByText(/Count just the diamonds/)).toBeNull()
+    next.unmount()
+  } finally {
+    localStorage.removeItem('mathua_guest_id')
+    sessionStorage.clear()
+  }
+})

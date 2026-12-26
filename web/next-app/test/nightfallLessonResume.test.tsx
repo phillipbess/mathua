@@ -87,6 +87,26 @@ afterEach(() => {
 })
 
 describe('Nightfall LearnStepper resume and UX', () => {
+  it('keeps Show why open only for the same resumed section and learner', async () => {
+    sessionStorage.clear()
+    vi.mocked(api.getLessonState).mockResolvedValue({
+      authoritative: true,
+      state: { concept_id: 'arith.add.four_digit', kp_index: 0, answered: 0, correct: 0, consecutive: 0,
+        pending_question: { question: '1234 + 2345 = ?', answer_input_mode: 'numeric' }, draft: '3' },
+    })
+    vi.mocked(api.getLessonPractice).mockResolvedValue({ questions: [{ question: '2345 + 4321 = ?' }] } as never)
+    const first = render(<LearnStepper conceptId="arith.add.four_digit" />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Show why →' }))
+    first.unmount()
+    const again = render(<LearnStepper conceptId="arith.add.four_digit" />)
+    await screen.findByText(/1234.*2345/)
+    expect(again.container.querySelector('details')).toHaveAttribute('open')
+    again.unmount()
+    vi.mocked(auth.getUserInfo).mockReturnValue({ student_id: 'stu-2' } as ReturnType<typeof auth.getUserInfo>)
+    render(<LearnStepper conceptId="arith.add.four_digit" />)
+    expect(await screen.findByRole('button', { name: 'Show why →' })).toBeVisible()
+    sessionStorage.clear()
+  })
   it('resumes directly at Section 2 with exact pending problem and typed draft intact', async () => {
     vi.mocked(api.getLessonState).mockResolvedValue({
       authoritative: true,

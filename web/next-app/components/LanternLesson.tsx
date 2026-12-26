@@ -299,6 +299,30 @@ function updatePending(key: string, text?: string) {
   } catch { /* Save to the server when storage is disabled. */ }
 }
 
+// Reconstruct teaching text from the same wall and step only. This never
+// changes server assistance, scoring, or the value in the answer field.
+function wallIdentity(page: LanternPage) {
+  return [page.step, page.revision ?? 0, page.rows ?? 0, page.width ?? 0].join('|')
+}
+
+function wallCue(owner: string, page: LanternPage, misses?: number, answer = '') {
+  if (!owner) return
+  const key = owner + ':cue'
+  const wall = wallIdentity(page)
+  try {
+    if (misses !== undefined) {
+      if (!misses) sessionStorage.removeItem(key)
+      else sessionStorage.setItem(key, JSON.stringify({ wall, misses, answer: ['3', '18', '120', '123', '138'].includes(answer) ? answer : '' }))
+      return
+    }
+    const saved = JSON.parse(sessionStorage.getItem(key) || 'null')
+    if (saved?.wall === wall && Number.isSafeInteger(saved.misses) && saved.misses > 0) {
+      const count = Math.min(2, saved.misses)
+      return { count, text: noticeFor(page.step, saved.answer, { correct: false, lantern: page }, count) }
+    }
+  } catch { /* Optional tab continuity. */ }
+}
+
 export default function LanternLesson({ initial }: { initial: LanternPage }) {
   const [page, setPage] = useState(initial)
   const [owner] = useState(draftOwner)
@@ -306,9 +330,10 @@ export default function LanternLesson({ initial }: { initial: LanternPage }) {
   const [frame, setFrame] = useState(initial.step === 'amber' && !initial.wall23_done && !initial.assisted && !initial.draft && !pending?.draft && !hasSeenDemo(owner) ? 0 : 4)
   const [value, setValue] = useState(pending?.draft ?? initial.draft ?? '')
   const [method, setMethod] = useState(pending?.method ?? initial.method ?? '')
-  const [notice, setNotice] = useState('')
-  const [teachingNotice, setTeachingNotice] = useState('')
-  const [stepMisses, setStepMisses] = useState(0)
+  const [restored] = useState(() => wallCue(owner, initial))
+  const [notice, setNotice] = useState(restored?.text ?? '')
+  const [teachingNotice, setTeachingNotice] = useState(restored?.text ?? '')
+  const [stepMisses, setStepMisses] = useState(restored?.count ?? 0)
   const [warmupConfirmed, setWarmupConfirmed] = useState('')
   const [busy, setBusy] = useState(false)
   function showNotice(text: string, teaching = false) {
@@ -323,7 +348,7 @@ export default function LanternLesson({ initial }: { initial: LanternPage }) {
   const demo = frame < 4
   const { step } = page
   const question = step === 'amber' ? 'How many amber lights are in all six rows?' : 'How many lights are there altogether?'
-  const scratchItem = [page.step, page.revision ?? 0, page.rows ?? 0, page.width ?? 0].join('|')
+  const scratchItem = wallIdentity(page)
 
   const revision = page.revision ?? 0
   const stretchRows = page.rows
@@ -405,6 +430,7 @@ export default function LanternLesson({ initial }: { initial: LanternPage }) {
       const result = await checkLantern(step, '', hintOpts)
       updatePending(owner)
       setPage(result.lantern)
+      wallCue(owner, page, 0)
       showNotice('')
       lastSavedRef.current = { step, draft: value, method }
     } catch {
@@ -443,6 +469,7 @@ export default function LanternLesson({ initial }: { initial: LanternPage }) {
       updatePending(owner)
       setPage(result.lantern)
       const nextMisses = result.correct === false && result.lantern.step === step ? stepMisses + 1 : 0
+      wallCue(owner, result.lantern, nextMisses, trimmed)
       setStepMisses(nextMisses)
       if (result.correct === true && result.lantern.step !== step && isNumericInputStep(step) && isNumericInputStep(result.lantern.step) && result.lantern.step !== 'amber' && result.lantern.step !== 'total' && !isOpenPracticeStep(result.lantern.step)) {
         setWarmupConfirmed('Previous answer correct.')
@@ -698,7 +725,7 @@ export default function LanternLesson({ initial }: { initial: LanternPage }) {
               <Scratch scope="practice" item={scratchItem} />
             </div>
           </>}
-        {frame > 0 && <button type="button" className={styles.replay} onClick={() => { showNotice(''); setSeenDemo(owner, false); setFrame(0) }}>Replay example</button>}
+        {frame > 0 && <button type="button" className={styles.replay} onClick={() => { wallCue(owner, page, 0); showNotice(''); setSeenDemo(owner, false); setFrame(0) }}>Replay example</button>}
         {page.assessment_href && (
           <Link className={styles.replay} href={page.assessment_href}>{page.assessment_label || 'Check what you know'}</Link>
         )}

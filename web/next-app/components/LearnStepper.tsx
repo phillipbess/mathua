@@ -326,7 +326,20 @@ function writeLocalLessonState(state: Grade4LessonState, localDirty = false, cor
   } catch { /* storage unavailable */ }
 }
 
+// Disclosure is a tab preference for the current section, never evidence.
+function exampleOpen(conceptId: string, section: number, open?: boolean) {
+  const ownerKey = localLessonKey(conceptId)
+  if (!ownerKey) return false
+  const key = ownerKey + ':example'
+  try {
+    if (open === true) sessionStorage.setItem(key, String(section))
+    if (open === false) sessionStorage.removeItem(key)
+    return sessionStorage.getItem(key) === String(section)
+  } catch { return false }
+}
+
 function clearLocalLessonState(conceptId: string): void {
+  exampleOpen(conceptId, 0, false)
   const key = localLessonKey(conceptId)
   if (!key) return
   try {
@@ -733,8 +746,10 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
             answer: prev.answer, checking: false, servedAt: Date.now(),
             feedback: { correct: false, xp: 0, expected: prev.expected, text: prev.text, diagnosis: prev.diagnosis },
           }] : []
+        const sectionKey = nextKey()
+        if (exampleOpen(conceptId, resumed.kp_index)) setRevealedKpDivs({ [sectionKey]: true })
         setEntries([
-          { key: nextKey(), kind: 'kpdiv', kpIndex: resumed.kp_index },
+          { key: sectionKey, kind: 'kpdiv', kpIndex: resumed.kp_index },
           ...lastCorrection,
           { key: resumedKey, kind: 'q', kpIndex: resumed.kp_index, q: first, answer: restoredDraft, visualDraft: restoredVisualDraft, checking: false, servedAt: Date.now(), feedback: null },
         ])
@@ -1842,7 +1857,10 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
                         type="button"
                         aria-expanded={explanationRevealed}
                         aria-controls={revealId}
-                        onClick={() => setRevealedIntroKeys(prev => ({ ...prev, [e.key]: !prev[e.key] }))}
+                        onClick={() => {
+                          exampleOpen(conceptId, e.kpIndex, !explanationRevealed)
+                          setRevealedIntroKeys(prev => ({ ...prev, [e.key]: !prev[e.key] }))
+                        }}
                         className="rounded-xl border border-[#ffd479] bg-[#1a2c4f] text-[#ffd479] hover:bg-[#ffd479]/15 px-4 py-2 text-sm font-semibold min-h-[44px]"
                       >
                         {explanationRevealed ? 'Hide explanation' : 'Show why →'}
@@ -1973,7 +1991,10 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
                       <div className="mt-3">
                         <button
                           type="button"
-                          onClick={() => setRevealedKpDivs(prev => ({ ...prev, [e.key]: true }))}
+                          onClick={() => {
+                            exampleOpen(conceptId, e.kpIndex, true)
+                            setRevealedKpDivs(prev => ({ ...prev, [e.key]: true }))
+                          }}
                           className="min-h-[44px] rounded-lg border border-[#ffd479]/65 bg-[#1b2f58] px-4 py-2 text-sm font-semibold text-[#fff9ec] hover:bg-[#243d70] cursor-pointer"
                         >
                           Show why →
@@ -1987,6 +2008,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
                   onToggle={family ? (ev) => {
                     const isOpen = ev.currentTarget.open
                     if (hasThink) {
+                      if (e.kpIndex === kpIndex) exampleOpen(conceptId, e.kpIndex, isOpen)
                       setRevealedKpDivs(prev => (Boolean(prev[e.key]) === isOpen ? prev : { ...prev, [e.key]: isOpen }))
                     } else {
                       setClosedKpDivs(prev => (prev[e.key] === !isOpen ? prev : { ...prev, [e.key]: !isOpen }))
