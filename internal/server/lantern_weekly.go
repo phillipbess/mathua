@@ -52,6 +52,7 @@ type weeklyEvidence struct {
 	ResumeConceptID           string                         `json:"resume_concept_id,omitempty"`
 	ResumeTitle               string                         `json:"resume_title,omitempty"`
 	LanternPlacement          int                            `json:"lantern_placement,omitempty"`
+	SkyEstimatedIDs           []string                       `json:"sky_estimated_ids,omitempty"`
 	LanternPlacementTimestamp string                         `json:"lantern_placement_timestamp,omitempty"`
 	LanternPlacementCorrect   *int                           `json:"lantern_placement_correct,omitempty"`
 	DueReviewCount            int                            `json:"due_review_count,omitempty"`

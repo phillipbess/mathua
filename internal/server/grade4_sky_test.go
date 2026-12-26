@@ -77,10 +77,32 @@ func TestGrade4SkyRouteGatingAndIsolation(t *testing.T) {
 	if err != nil || !el.Eligible {
 		t.Fatalf("expected accessible lesson: %v %v", el, err)
 	}
+	report, err := h.app.familyRecord(placed.ID, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	estimates := report["weekly"].(weeklyEvidence).SkyEstimatedIDs
+	if len(estimates) == 0 {
+		t.Error("parent report omitted inferred Sky topics")
+	}
+	expected := map[string]bool{}
 	for _, star := range fetchSky(placed).Stars {
+		if star.ChartedReason == "placed_inferred" {
+			expected[star.ConceptID] = true
+		}
 		if star.ConceptID == el.ConceptID && (!star.Unlocked || star.LessonSaved || star.Tier != "unlit") {
 			t.Fatalf("eligibility must match Learn without credit: %+v", star)
 		}
+	}
+
+	for _, id := range estimates {
+		if !expected[id] {
+			t.Errorf("unexpected estimate %s", id)
+		}
+		delete(expected, id)
+	}
+	if len(expected) > 0 {
+		t.Errorf("missing estimates %v", expected)
 	}
 
 	// Saving an unanswered item permits resume but earns no star.

@@ -154,6 +154,15 @@ func (s *Server) familyRecordWithDiag(id string, owner bool) (map[string]any, []
 	var snaps map[string]*scheduler.ConceptSnapshot
 	if s.eng != nil {
 		snaps, _ = s.eng.LearnerSnapshots(id)
+		// Match the learner map at the report cutoff, without counting inference as activity.
+		if s.grade4 {
+			sky := projectGrade4Sky(s.eng.GetDAG(), history, seen, progressMap, now)
+			for _, star := range sky.Stars {
+				if star.ChartedReason == "placed_inferred" {
+					weekly.SkyEstimatedIDs = append(weekly.SkyEstimatedIDs, star.ConceptID)
+				}
+			}
+		}
 	}
 	strands, courseWeekly, stance := s.buildGrade4Insights(id, history, notes, weekly, progressMap, snaps, rec, topics, now)
 	body := map[string]any{

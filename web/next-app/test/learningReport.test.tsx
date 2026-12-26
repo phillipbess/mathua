@@ -465,6 +465,7 @@ describe('local learning report', () => {
         lantern_placement: 2,
         lantern_placement_correct: 2,
         lantern_placement_timestamp: '2026-12-21T17:00:00Z',
+        sky_estimated_ids: ['arith.add.single', 'arith.sub.single'],
         retention: { checks: 0, in_window: 0, state: 'waiting' as const, summary: 'No delayed check yet.' },
         next: 'Resume “Subtracting across zeros” where the learner left off.',
       },
@@ -551,6 +552,9 @@ describe('local learning report', () => {
     expect(html).toContain('Practiced, awaiting an independent check: Subtraction with regrouping (missed 1 of 1 on starting check; 2 of 3 right in practice).')
     expect(html).toContain('Cleared on starting check (provisional, not yet checked independently): Place value to hundreds (2/2).')
     expect(html).toContain('Place value to hundreds · Starting check only (provisional) (got 2 of 2 right on starting check)')
+    const skyNote = 'Night Sky also charts 2 topics estimated from the starting check. They stay under Not checked yet until there is direct work.'
+    expect(screen.getByText(skyNote)).toBeInTheDocument()
+    expect(html).toContain(skyNote)
     const placementLine = 'Two-digit multiplication · Starting check only (provisional) (got 2 of 2 right on starting check) · Dec 21, 2026'
     expect(screen.getByText(placementLine)).toBeInTheDocument()
     expect(html).toContain(placementLine)

@@ -545,6 +545,7 @@ export default function LessonEvidence({
         : (retentionLabel[weekly.retention.state] ?? weekly.retention.state))
     : ''
   const hasOtherTopicActivity = topics.some(t => t.status !== 'untested')
+  const skyEstimates = new Set(weekly?.sky_estimated_ids ?? [])
   const lanternPlacement = weekly?.lantern_placement ?? 0
   const lanternPlacementCorrect = weekly?.lantern_placement_correct
   const showStrandMap = strands.length > 0 && (hasOtherTopicActivity || !lanternUntouched || lanternPlacement > 0)
@@ -667,6 +668,9 @@ export default function LessonEvidence({
                 ) : courseTopicsWithIndependentChecks === 0 ? (
                   <p data-report-text="">No independent checks on record across the Grade 4 course yet.</p>
                 ) : null}
+                {skyEstimates.size > 0 && (
+                  <p data-report-text="">Night Sky also charts {skyEstimates.size} {skyEstimates.size === 1 ? 'topic' : 'topics'} estimated from the starting check. {skyEstimates.size === 1 ? 'It stays' : 'They stay'} under Not checked yet until there is direct work.</p>
+                )}
                 {(courseGaps.length > 0 || lanternHasGap) && (() => {
                   const attentionCount = courseGaps.length + (lanternHasGap ? 1 : 0)
                   const attentionParts: string[] = []
@@ -1005,6 +1009,7 @@ export default function LessonEvidence({
             const untestedTopics = topics.filter(t => t.status === 'untested')
             const renderTopicLine = (t: ReviewedTopic) => {
               const details: string[] = []
+              if (t.status === 'untested' && skyEstimates.has(t.concept_id)) details.push('Night Sky estimate from starting check')
               if (t.independent > 0) {
                 details.push(`${t.correct} of ${t.independent} independent`)
                 if (t.practice > 0) details.push(`${t.practice} practice`)
@@ -1066,7 +1071,9 @@ export default function LessonEvidence({
                           `Two-digit multiplication · ${topicStatusLabel.placement} (${formatPlacementOutcome(lanternPlacement, lanternPlacementCorrect)})`,
                           formatDisplayDate(weekly?.lantern_placement_timestamp),
                         ].filter(Boolean).join(' · ')
-                      : 'Two-digit multiplication · Not checked yet'
+                      : skyEstimates.has('arith.mult.double')
+                        ? 'Two-digit multiplication · Not checked yet (Night Sky estimate from starting check)'
+                        : 'Two-digit multiplication · Not checked yet'
             return (
               <div data-report-block="" className="border-l-2 border-mathua-border pl-3 space-y-2 min-w-0 break-words">
                 <h2 data-report-text="h2">Grade 4 course topics</h2>
