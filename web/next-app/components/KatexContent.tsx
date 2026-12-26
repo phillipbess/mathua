@@ -89,6 +89,15 @@ function rehypeKatexFallback() {
   return (tree: unknown) => {
     const walk = (node: any, parent: any, index: number, mathKind: string): void => {
       if (!node || typeof node !== 'object') return
+      // Keep the accessible math tree but omit the duplicate raw TeX source.
+      if (process.env.MATHUA_GRADE4 === '1' && node.tagName === 'semantics' && Array.isArray(node.children)) {
+        node.children = node.children.filter((child: { tagName?: string }) => child.tagName !== 'annotation')
+      }
+      // The visible fallback below handles invalid expressions. Keep the
+      // parallel MathML error text readable without KaTeX's error colour.
+      if (node.tagName === 'mstyle' && KATEX_ERROR_COLOR_RE.test(node.properties?.mathcolor ?? '')) {
+        delete node.properties.mathcolor
+      }
       const classes: unknown = node.properties?.className
       const classList: string[] = Array.isArray(classes) ? (classes as unknown[]).map(String) : []
       // KaTeX replaces math-display/math-inline scopes with its own output:
@@ -207,7 +216,7 @@ export default function KatexContent({
           throwOnError: false,
           trust: false,
           strict: 'warn',
-          output: 'html',
+          output: process.env.MATHUA_GRADE4 === '1' ? 'htmlAndMathml' : 'html',
           errorColor: '#cc0000',
           macros: lessonMacros,
         }], rehypeKatexFallback]}
