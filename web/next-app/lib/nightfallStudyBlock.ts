@@ -314,6 +314,15 @@ function readStoredAccomplishment(learnerKey: string): Partial<LastAccomplishmen
   return null
 }
 
+// A completed lesson has no pending bookmark. Reuse the home notice for
+// orientation when the learner reloads or revisits its opening screen.
+export function justFinishedLesson(topic: string): boolean {
+  const learner = currentNightfallLearnerKey()
+  if (!learner) return false
+  const entry = readStoredAccomplishment(learner)
+  return entry?.kind === 'lesson_done' && entry.day === localDateKey(Date.now()) && entry.topic === topic.trim()
+}
+
 export function readHomeContinuity(
   now = Date.now(),
   learnerKey = currentNightfallLearnerKey(),

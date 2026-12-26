@@ -36,6 +36,7 @@ import { formatForGradingType, incompleteAnswerGuidance, type AnswerFormat } fro
 import { countsAsMastered } from '../lib/progress'
 import { playCorrectAnswerSound } from '../lib/nightfallSound'
 import {
+  justFinishedLesson,
   pickLessonEncouragement,
   recordAccomplishment,
   recordStudySessionEvent,
@@ -856,6 +857,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
   const isMastered = family
     ? readiness?.independent_mastered === true
     : readiness?.state === 'mastered'
+  const recentFinish = family && !isMastered && entries.length === 1 && lastEntryKind === 'intro' && justFinishedLesson(conceptTitle)
   const hasDone = entries.some(e => e.kind === 'done')
   const hasBlockEnd = entries.some(e => e.kind === 'study_block_end')
   const hasCooldown = entries.some(e => e.kind === 'cooldown')
@@ -1735,6 +1737,12 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
 
       {error && <p className="mb-4 font-mono text-xs text-red-400">{error}</p>}
 
+      {recentFinish && (
+        <div className="mb-4 rounded-xl border border-[#3c5684] bg-[#132343] p-4 text-[#fff9ec]">
+          <p>You finished this lesson today. Go back to Learn or practice again below.</p>
+          {familyHome}
+        </div>
+      )}
       {isMastered && family && <p className="mb-4">You’ve already learned this. {familyHome}</p>}
       {!family && isMastered && (
         <div className="border border-mathua-green-faint bg-mathua-surface p-5 mb-4">
@@ -1896,7 +1904,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
                 <div className="mt-5 flex flex-wrap items-center gap-3">
                   {!practiceStarted && (
                     <button type="button" onClick={startPracticing} disabled={startingPractice} className={family ? 'rounded-xl bg-[#ffd479] text-[#101b35] hover:bg-[#ffe19c] px-6 py-2.5 text-[15px] font-semibold min-h-[46px] disabled:opacity-50' : 'border border-mathua-blue text-mathua-blue hover:bg-mathua-blue-faint px-6 py-2.5 font-mono text-xs min-h-[44px] disabled:opacity-50'}>
-                      {isMastered ? 'Practice again →' : family && hasThinkPrompt && !explanationRevealed ? 'Try it →' : 'Next →'}
+                      {isMastered || recentFinish ? 'Practice again →' : family && hasThinkPrompt && !explanationRevealed ? 'Try it →' : 'Next →'}
                     </button>
                   )}
                   {isMastered && canContinue && nextShelf && (

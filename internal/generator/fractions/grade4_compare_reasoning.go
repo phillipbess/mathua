@@ -182,7 +182,7 @@ var g4CompareReasonPool = []g4CompareReasonSpec{
 		correct:    "2/8 < 2/5 because each takes 2 parts and eighths are smaller",
 		badSameSym: "2/8 < 2/5 because 8 minus 2 leaves a bigger gap than 5 minus 2",
 		wrong1:     "2/8 = 2/5 because both take 2 pieces from the same whole",
-		wrong2:     "2/8 = 2/5 because each has numerator 2 so both values match",
+		wrong2:     "2/8 = 2/5 because both fractions are below 1/2 on the number line",
 		expl:       "Both fractions take 2 pieces, and eighths are smaller pieces than fifths on the same whole, so 2/8 < 2/5.",
 	},
 	{
@@ -191,7 +191,7 @@ var g4CompareReasonPool = []g4CompareReasonSpec{
 		correct:    "5/12 < 2/3 because 2/3 equals 8/12 above 5/12",
 		badSameSym: "5/12 < 2/3 because adding 5 and 12 beats adding 2 and 3",
 		wrong1:     "5/12 > 2/3 because 2/3 equals 4/12 which is under 5/12",
-		wrong2:     "5/12 > 2/3 because 2/3 rewrites as 4/12 below 5/12",
+		wrong2:     "5/12 > 2/3 because 5 shaded pieces beat 2 of any size",
 		expl:       "Rewrite 2/3 in twelfths: 2/3 = 8/12. Since 5/12 < 8/12, we have 5/12 < 2/3.",
 	},
 	{
@@ -209,7 +209,7 @@ var g4CompareReasonPool = []g4CompareReasonSpec{
 		correct:    "5/8 < 3/4 because 3/4 equals 6/8 above 5/8",
 		badSameSym: "5/8 < 3/4 because 5 plus 8 is larger than 3 plus 4",
 		wrong1:     "5/8 = 3/4 because 3/4 equals 5/8 when cut into eighths",
-		wrong2:     "5/8 = 3/4 because 3/4 matches 5/8 on the same whole",
+		wrong2:     "5/8 = 3/4 because both are one piece above half",
 		expl:       "Rewrite 3/4 in eighths: 3/4 = 6/8. Since 5/8 < 6/8, we have 5/8 < 3/4.",
 	},
 
@@ -229,7 +229,7 @@ var g4CompareReasonPool = []g4CompareReasonSpec{
 		correct:    "3/5 > 4/10 because 3/5 equals 6/10 which is greater than 4/10",
 		badSameSym: "3/5 > 4/10 because fifths beat tenths for every numerator",
 		wrong1:     "3/5 < 4/10 because 3/5 equals 3/10 which is under 4/10",
-		wrong2:     "3/5 < 4/10 because 3/5 rewrites as 3/10 below 4/10",
+		wrong2:     "3/5 < 4/10 because 4 shaded parts always beat 3",
 		expl:       "Rewrite 3/5 in tenths: 3/5 = 6/10. Since 6/10 > 4/10, we have 3/5 > 4/10.",
 	},
 	{
@@ -247,7 +247,7 @@ var g4CompareReasonPool = []g4CompareReasonSpec{
 		correct:    "5/6 > 5/8 because each takes 5 parts and sixths are larger",
 		badSameSym: "5/6 > 5/8 because 5 + 6 is less than 5 + 8",
 		wrong1:     "5/6 = 5/8 because both take 5 pieces of the same whole",
-		wrong2:     "5/6 = 5/8 because each takes 5 parts so both are equal",
+		wrong2:     "5/6 = 5/8 because both fractions lie above half on the number line",
 		expl:       "Both fractions take 5 pieces, and sixths are larger pieces than eighths, so 5/6 > 5/8.",
 	},
 	{
@@ -256,7 +256,7 @@ var g4CompareReasonPool = []g4CompareReasonSpec{
 		correct:    "3/4 > 7/12 because 3/4 rewrites as 9/12 which is greater than 7/12",
 		badSameSym: "3/4 > 7/12 because fourths beat twelfths for every numerator",
 		wrong1:     "3/4 < 7/12 because 3/4 equals 6/12 which is under 7/12",
-		wrong2:     "3/4 < 7/12 because 3/4 becomes 6/12 below 7/12",
+		wrong2:     "3/4 < 7/12 because 7 shaded pieces always beat 3",
 		expl:       "Rewrite 3/4 in twelfths: 3/4 = 9/12. Since 9/12 > 7/12, we have 3/4 > 7/12.",
 	},
 	{
@@ -283,7 +283,7 @@ var g4CompareReasonPool = []g4CompareReasonSpec{
 		correct:    "4/6 > 3/8 because 4/6 is past half and 3/8 is below half",
 		badSameSym: "4/6 > 3/8 because 4 is bigger than 3 regardless of part size",
 		wrong1:     "4/6 < 3/8 because 4/6 is under 1/2 while 3/8 is over 1/2",
-		wrong2:     "4/6 < 3/8 because 4/6 is below half while 3/8 is above half",
+		wrong2:     "4/6 < 3/8 because each eighth is bigger than each sixth",
 		expl:       "Use 1/2 as a benchmark: 4/6 > 3/6 = 1/2 while 3/8 < 4/8 = 1/2, so 4/6 > 3/8.",
 	},
 	// 4 denominator-100 pairs (2 =, 1 <, 1 >) completing NC.4.NF.2 coverage.

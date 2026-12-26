@@ -340,7 +340,7 @@ describe('Nightfall LearnStepper resume and UX', () => {
       streak: 2,
     } as never)
 
-    render(<LearnStepper conceptId="arith.add.four_digit" />)
+    const view = render(<LearnStepper conceptId="arith.add.four_digit" />)
     const input = (await screen.findByLabelText('Your answer')) as HTMLInputElement
     expect(input.value).toBe('3300')
 
@@ -355,6 +355,19 @@ describe('Nightfall LearnStepper resume and UX', () => {
     await Promise.resolve()
     await Promise.resolve()
     expect(localStorage.getItem('mathua_g4_lesson_state:stu-1:arith.add.four_digit')).toBeNull()
+
+    view.unmount()
+    vi.mocked(api.getLessonState).mockResolvedValue({ authoritative: true, state: null })
+    const reopened = render(<LearnStepper conceptId="arith.add.four_digit" />)
+    expect(await screen.findByText(/You finished this lesson/)).toBeVisible()
+    expect(screen.getByRole('link', { name: 'Back to Learn' })).toHaveAttribute('href', '/learn')
+    expect(screen.queryByText(/already learned/)).toBeNull()
+    expect(api.submitStudyAnswer).toHaveBeenCalledTimes(1)
+    reopened.unmount()
+    vi.mocked(auth.getUserInfo).mockReturnValue({ student_id: 'stu-2' } as ReturnType<typeof auth.getUserInfo>)
+    render(<LearnStepper conceptId="arith.add.four_digit" />)
+    await screen.findByText(/Section 1 of 3/)
+    expect(screen.queryByText(/You finished this lesson/)).toBeNull()
   })
 
   it('assigns strictly higher learner-wide client_seq when a second tab edits another lesson', async () => {
@@ -784,10 +797,10 @@ describe('Nightfall LearnStepper resume and UX', () => {
     // Advance past KP 1 intro and pass KP 1 with 2 consecutive correct answers to reach KP 2 kpdiv
     fireEvent.click(await screen.findByRole('button', { name: 'Next →' }))
     expect(await screen.findByText('4 5/6 - 1 2/6 = ?')).toBeInTheDocument()
-    fireEvent.change(await screen.findByLabelText('Your answer'), { target: { value: '3 3/6' } })
+    typeAnswer(await findMathField(), '3 3/6')
     fireEvent.click(screen.getByRole('button', { name: 'Check' }))
     expect(await screen.findByText('5 4/6 - 2 1/6 = ?')).toBeInTheDocument()
-    fireEvent.change(await screen.findByLabelText('Your answer'), { target: { value: '3 3/6' } })
+    typeAnswer(await findMathField(), '3 3/6')
     fireEvent.click(screen.getByRole('button', { name: 'Check' }))
 
     // KP 2 ThinkPrompt is visible and its <details> worked example starts collapsed (not spoiling the prediction)

@@ -255,9 +255,9 @@ describe('BLIND-END-USER Finding 1 & 2: Prerequisite recovery and comma format g
     fireEvent.click(screen.getByRole('button', { name: 'Check' }))
 
     await screen.findByText(/4,111 \+ 2,222/, {}, { timeout: 3000 })
-    const nextInput = screen.getByLabelText('Your answer')
-    expect(document.activeElement).not.toBe(nextInput)
-    expect(scrollIntoViewMock).toHaveBeenCalledWith(expect.objectContaining({ block: 'start' }))
+    // The next card can be visible before its post-mount scroll effect runs.
+    await waitFor(() => expect(scrollIntoViewMock).toHaveBeenCalledWith(expect.objectContaining({ block: 'start' })))
+    expect(document.activeElement).not.toBe(screen.getByLabelText('Your answer'))
   })
 
   it('shows calm parent pause notice when LearnStepper load or Check hits 409 FAMILY_PAUSED and saves draft immediately', async () => {
