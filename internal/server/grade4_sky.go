@@ -22,6 +22,7 @@ type grade4SkyStar struct {
 	Tier          string `json:"tier"` // "unlit" | "charted" | "starlit" | "golden"
 	ChartedReason string `json:"charted_reason,omitempty"`
 	FirstLitAt    string `json:"first_lit_at,omitempty"`
+	LessonSaved   bool   `json:"lesson_saved,omitempty"`
 	Unlocked      bool   `json:"unlocked"`
 }
 
@@ -143,7 +144,21 @@ func (s *Server) buildGrade4Sky(studentID string, now time.Time) (*grade4SkyResp
 	if s.eng != nil {
 		dag = s.eng.GetDAG()
 	}
-	return projectGrade4Sky(dag, history, seen, progressMap, now), nil
+	sky := projectGrade4Sky(dag, history, seen, progressMap, now)
+	// Drafts affect navigation only. Keep all evidence tiers and counts intact.
+	if store, err := s.loadGrade4LessonStore(studentID); err == nil && store != nil && s.eng != nil {
+		for i := range sky.Stars {
+			star := &sky.Stars[i]
+			if star.Tier != "unlit" || !isActiveGrade4Bookmark(store.Concepts[star.ConceptID]) {
+				continue
+			}
+			if el, err := s.eng.EligibilityFor(studentID, star.ConceptID); err == nil && el.Eligible {
+				star.Unlocked = true
+				star.LessonSaved = true
+			}
+		}
+	}
+	return sky, nil
 }
 
 // grade4HasIndependentMastery reports whether the learner has earned

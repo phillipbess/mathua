@@ -64,6 +64,26 @@ func TestGrade4SkyRouteGatingAndIsolation(t *testing.T) {
 		return out
 	}
 
+	// Saving an unanswered item permits resume but earns no star.
+	token, id := quizGuest(t, h.mux)
+	fresh := restartIdentity{id, token}
+	familyRequest(t, h, fresh, http.MethodPost, "/api/study/lesson-state",
+		`{"concept_id":"arith.add.single","kp_index":0,"draft":"4","pending_question":{"question":"1 + 7 = ?"},"client_seq":1}`, http.StatusOK)
+	for _, who := range []restartIdentity{b, fresh} {
+		saved := false
+		for _, star := range fetchSky(who).Stars {
+			if star.ConceptID == "arith.add.single" {
+				raw, _ := json.Marshal(star)
+				saved = strings.Contains(string(raw), `"lesson_saved":true`)
+				if saved && (!star.Unlocked || star.Tier != "unlit") {
+					t.Fatalf("draft changed evidence or cannot resume: %+v", star)
+				}
+			}
+		}
+		if saved != (who.ID == fresh.ID) {
+			t.Fatalf("saved lesson visibility mismatch, saved=%v", saved)
+		}
+	}
 	skyA := fetchSky(a)
 	skyB := fetchSky(b)
 	if skyA.TotalStars != len(grade4ReviewedTopicOrder)+1 || skyB.TotalStars != len(grade4ReviewedTopicOrder)+1 {

@@ -122,11 +122,16 @@ func (s *Server) handleFamilyLearners(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		hasPending := false
-		for _, kind := range []string{grade4LessonBookmark, storage.QuizBookmark} {
-			if _, _, found, err := s.repo.GetServerSession(kind, st.ID); err == nil && found {
-				hasPending = true
-				break
+		if store, err := s.loadGrade4LessonStore(st.ID); err == nil && store != nil {
+			for _, rec := range store.Concepts {
+				if isActiveGrade4Bookmark(rec) {
+					hasPending = true
+					break
+				}
 			}
+		}
+		if !hasPending {
+			_, _, hasPending, _ = s.repo.GetServerSession(storage.QuizBookmark, st.ID)
 		}
 		if !hasPending {
 			if raw, _, found, err := s.repo.GetServerSession(lanternBookmark, st.ID); err == nil && found {

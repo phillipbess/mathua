@@ -66,6 +66,11 @@ func TestFamilyRecoveryAuthGatingAndRestore(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	// Cleared lesson revisions survive completion to prevent stale writes.
+	if err := h.db.UpsertServerSession(grade4LessonBookmark, learnerB.ID, `{"max_seq":57,"concepts":{"arith.add.four_digit":{"concept_id":"arith.add.four_digit","cleared":true,"client_seq":57}}}`, ""); err != nil {
+		t.Fatal(err)
+	}
+
 	// Seed real attempts and an active lesson bookmark with a typed draft on learnerA only.
 	sessA, err := h.db.CreateSession(learnerA.ID)
 	if err != nil {

@@ -195,7 +195,7 @@ function ConstellationCard({
                   className={styles.starVisitInline}
                   data-testid={`sky-open-${star.concept_id}`}
                 >
-                  Open {star.title} →
+                  {star.lesson_saved ? 'Resume' : 'Open'} {star.title} →
                 </Link>
               )}
             </div>
@@ -269,10 +269,10 @@ function StarDetailCard({ star }: { star: Grade4SkyStar }) {
     <div className={styles.detailCard} aria-live="polite" data-testid="star-detail-card">
       <div className={styles.detailHead}>
         <h2 className={styles.detailTitle}>{star.title}</h2>
-        <span className={styles.detailBadge}>{skyTierTitle(star.tier, star.charted_reason)}</span>
+        <span className={styles.detailBadge}>{star.lesson_saved ? 'Lesson started' : skyTierTitle(star.tier, star.charted_reason)}</span>
       </div>
       <p className={styles.detailMeta}>
-        {star.strand} · {skyTierDetail(star.tier, star.charted_reason)}
+        {star.strand} · {star.lesson_saved ? 'Your place is saved. Continue where you left off.' : skyTierDetail(star.tier, star.charted_reason)}
         {star.first_lit_at ? ` First lit ${star.first_lit_at}.` : ''}
       </p>
       {star.unlocked && (

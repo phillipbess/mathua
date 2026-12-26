@@ -3955,6 +3955,7 @@ export interface Grade4SkyStar {
   is_core: boolean
   tier: Grade4SkyStarTier
   charted_reason?: Grade4SkyChartedReason
+  lesson_saved?: boolean
   first_lit_at?: string
   unlocked: boolean
 }
