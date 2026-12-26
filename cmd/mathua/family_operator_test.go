@@ -14,6 +14,34 @@ import (
 	"github.com/chuma-beep/mathua/internal/storage"
 )
 
+func TestGrade4FamilyRestartGuestSentinel(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "family.db")
+	db, err := storage.NewSQLiteStore(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	guest, err := db.CreateStudent("Guest")
+	db.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	db, err = storage.NewSQLiteStore(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	svc := auth.New(db)
+	for _, family := range []bool{true, true, false} {
+		if _, err := startupUsernames(svc, family); err != nil {
+			t.Fatal(err)
+		}
+		st, err := db.GetStudent(guest.ID)
+		if err != nil || st == nil || (st.Username == "") != family {
+			t.Fatalf("family=%t: unexpected guest username state after restart, err=%v", family, err)
+		}
+	}
+}
+
 func TestGrade4FamilyCommand(t *testing.T) {
 	const sample = "Only-Synthetic-4!"
 	t.Setenv("JWT_SECRET", "")

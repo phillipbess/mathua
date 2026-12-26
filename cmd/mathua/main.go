@@ -234,6 +234,15 @@ func resolveAccountabilityConfig() xppolicy.Config {
 	return xppolicy.NormalizeConfig(cfg)
 }
 
+func startupUsernames(svc *auth.AuthService, family bool) (int, error) {
+	// Local family guests must stay unnamed for owner-authorized recovery.
+	// Legacy OAuth username migration belongs to the regular server.
+	if family {
+		return 0, nil
+	}
+	return svc.BackfillUsernames()
+}
+
 func main() {
 	// Accepted and ignored: the server always starts, and it did before this flag meant
 	// anything, both arms of the branch it used to select opened the same store. The Dockerfile
@@ -414,7 +423,7 @@ func main() {
 	if !*noAuth {
 		authSvc = auth.New(repo)
 		fmt.Print(" (auth enabled)")
-		if n, err := authSvc.BackfillUsernames(); err != nil {
+		if n, err := startupUsernames(authSvc, family); err != nil {
 			log.Printf("username backfill failed: %v", err)
 		} else if n > 0 {
 			fmt.Printf(" (assigned %d usernames)", n)
