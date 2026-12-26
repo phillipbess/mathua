@@ -238,7 +238,7 @@ function visualDraftEqual(a?: Grade4VisualDraft, b?: Grade4VisualDraft): boolean
 interface LocalGrade4LessonState extends Grade4LessonState {
   local_dirty?: boolean
   // Display only. Never send a previous answer or explanation as a draft.
-  correction?: { question: string; answer: string; text: string; expected: string; diagnosis: string }
+  correction?: { correct?: boolean; question: string; answer: string; text: string; expected: string; diagnosis: string }
 }
 
 function toServerLessonState(state: Grade4LessonState): Grade4LessonState {
@@ -744,7 +744,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
           ? [{
             key: nextKey(), kind: 'q', kpIndex: resumed.kp_index, q: { question: prev.question },
             answer: prev.answer, checking: false, servedAt: Date.now(),
-            feedback: { correct: false, xp: 0, expected: prev.expected, text: prev.text, diagnosis: prev.diagnosis },
+            feedback: { correct: prev.correct === true, xp: 0, expected: prev.expected, text: prev.text, diagnosis: prev.diagnosis },
           }] : []
         const sectionKey = nextKey()
         if (exampleOpen(conceptId, resumed.kp_index)) setRevealedKpDivs({ [sectionKey]: true })
@@ -1212,12 +1212,14 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
           const savedState: Grade4LessonState = willAdvance
             ? { concept_id: conceptId, kp_index: entry.kpIndex + 1, consecutive: 0, answered: nextAnswered, correct: nextCorrect }
             : { concept_id: conceptId, kp_index: entry.kpIndex, consecutive: nextConsecVal, answered: nextAnswered, correct: nextCorrect }
-          persistLessonState(savedState, true, res.correct ? undefined : {
+          // Same-section feedback is local display history only, never a new attempt.
+          persistLessonState(savedState, true, willAdvance ? undefined : {
+            correct: res.correct,
             question: entry.q.question,
             answer: submittedAnswer.slice(0, 200),
             text: res.explanation || '',
             expected: res.expected_answer ?? '',
-            diagnosis: res.diagnosis?.trim() || substantiveGraderFeedback(res.feedback) || '',
+            diagnosis: res.diagnosis?.trim() || (res.correct ? '' : substantiveGraderFeedback(res.feedback)) || '',
           })
         }
       }

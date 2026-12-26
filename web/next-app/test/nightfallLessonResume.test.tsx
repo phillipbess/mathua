@@ -1593,7 +1593,7 @@ describe('Nightfall LearnStepper resume and UX', () => {
       .mockResolvedValueOnce({ correct: true, explanation: '6,000 + 40 + 8 = 6,048.', expected_answer: '6048', xp: 1 } as never)
       .mockResolvedValueOnce({ correct: false, explanation: 'Check the ones column.', expected_answer: '8205', xp: 0 } as never)
 
-    render(<LearnStepper conceptId="arith.place.expanded" />)
+    const beforeReload = render(<LearnStepper conceptId="arith.place.expanded" />)
     expect(await screen.findByText(/Write 6,000 \+ 40 \+ 8 as a single whole number/i)).toBeInTheDocument()
     expect(screen.getByText(/2\/2 correct/)).toBeInTheDocument()
 
@@ -1618,6 +1618,18 @@ describe('Nightfall LearnStepper resume and UX', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Check' }))
     await waitFor(() => expect(api.submitStudyAnswer).toHaveBeenCalledTimes(1))
     expect(api.submitStudyAnswer).toHaveBeenCalledWith('arith.place.expanded', '6,048', expect.any(Number), qKP2)
+
+    // Keep the most recent explanation on same-section resume without regrading it.
+    await screen.findByText(qKP2Sib)
+    beforeReload.unmount()
+    const saved = vi.mocked(api.saveLessonState).mock.calls.at(-1)![0]
+    expect(saved.pending_question?.question).toBe(qKP2Sib)
+    vi.mocked(api.getLessonState).mockResolvedValue({ authoritative: true, state: saved, clientSeq: saved.client_seq ?? 0 })
+    render(<LearnStepper conceptId="arith.place.expanded" />)
+    await screen.findByText(qKP2Sib)
+    expect(document.querySelector('[data-feedback-card="correct"]')).toHaveTextContent('6,048')
+    expect(screen.getByText(/3\/3 correct/)).toBeInTheDocument()
+    expect(api.submitStudyAnswer).toHaveBeenCalledTimes(1)
 
     // Generated KP2 sibling rejects fraction neutrally, then scores 8,206 as a genuine miss.
     expect(await screen.findByText(/Write 8,000 \+ 200 \+ 5 as a single whole number/i)).toBeInTheDocument()
