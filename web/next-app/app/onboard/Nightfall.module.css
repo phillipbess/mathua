@@ -67,6 +67,16 @@
   overflow-wrap: break-word;
 }
 
+/* Keep fraction digits readable when the shared markdown renderer sizes prose. */
+.promptBox .promptText p:has(:global(.mfrac)) {
+  font-size: 1.125rem;
+  line-height: 1.65;
+}
+
+.promptBox .promptText :global(.katex):has(:global(.mfrac)) {
+  font-size: 1.5rem;
+}
+
 .interrupted {
   margin-top: 14px;
   padding: 14px;
