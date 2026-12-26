@@ -1482,6 +1482,7 @@ describe('Nightfall LearnStepper resume and UX', () => {
     } as never)
     vi.mocked(api.submitStudyAnswer).mockResolvedValueOnce({
       correct: false,
+      diagnosis: 'Watch the middle zero.',
       explanation: 'Check ones.',
       expected_answer: '116',
       xp: 0,
@@ -1517,7 +1518,14 @@ describe('Nightfall LearnStepper resume and UX', () => {
     await waitFor(() => expect(api.submitStudyAnswer).toHaveBeenCalledTimes(1))
     expect(api.submitStudyAnswer).toHaveBeenCalledWith('arith.sub.zeros', '11', expect.any(Number), subQ)
     expect(await screen.findByTestId('sub-zeros-conservation')).toHaveTextContent('600 + 0 + 0 = 600')
+    const proof = screen.getByTestId('sub-zeros-proof')
+    expect(screen.getByText('Watch the middle zero.').compareDocumentPosition(proof) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     second.unmount()
+    render(<LearnStepper conceptId="arith.sub.zeros" />)
+    expect(await screen.findByText('Watch the middle zero.')).toBeVisible()
+    expect(screen.getByTestId('sub-zeros-proof')).toBeVisible()
+    expect(screen.getAllByRole('button', { name: 'Check' })).toHaveLength(1)
+    expect(api.submitStudyAnswer).toHaveBeenCalledTimes(1)
   })
 
   it('R1: arith.place.expanded KP2 guides 6048/1 and 6049/1 neutrally without submitting, accepts 6,048 once and scores sibling 8,206 as a miss', async () => {

@@ -237,6 +237,8 @@ function visualDraftEqual(a?: Grade4VisualDraft, b?: Grade4VisualDraft): boolean
 
 interface LocalGrade4LessonState extends Grade4LessonState {
   local_dirty?: boolean
+  // Display only. Never send a previous answer or explanation as a draft.
+  correction?: { question: string; answer: string; text: string; expected: string; diagnosis: string }
 }
 
 function toServerLessonState(state: Grade4LessonState): Grade4LessonState {
@@ -286,20 +288,29 @@ function readLocalLessonState(conceptId: string): LocalGrade4LessonState | null 
       visual_draft: visualDraft,
       client_seq: clientSeq,
       local_dirty: parsed.local_dirty === true,
+      correction: parsed.correction && typeof parsed.correction.question === 'string'
+        && typeof parsed.correction.answer === 'string' && typeof parsed.correction.text === 'string'
+        && typeof parsed.correction.expected === 'string' && typeof parsed.correction.diagnosis === 'string'
+        ? parsed.correction : undefined,
     }
   } catch {
     return null
   }
 }
 
-function writeLocalLessonState(state: Grade4LessonState, localDirty = false): void {
+function writeLocalLessonState(state: Grade4LessonState, localDirty = false, correction?: LocalGrade4LessonState['correction']): void {
   const key = localLessonKey(state.concept_id)
   if (!key) return
   try {
     const pendingQuestion = sanitizePendingQuestion(state.pending_question)
     const visualDraft = sanitizeBookmarkVisualDraft(state.concept_id, pendingQuestion, state.visual_draft)
     const clientSeq = typeof state.client_seq === 'number' && state.client_seq > 0 ? Math.floor(state.client_seq) : undefined
+    const previous = readLocalLessonState(state.concept_id)
+    const sameStep = previous && previous.kp_index === state.kp_index &&
+      previous.answered === state.answered && previous.correct === state.correct &&
+      (!previous.pending_question || previous.pending_question.question === pendingQuestion?.question)
     const payload: LocalGrade4LessonState = {
+      correction: correction ?? (sameStep ? previous.correction : undefined),
       concept_id: state.concept_id,
       kp_index: state.kp_index,
       consecutive: state.consecutive,
@@ -712,8 +723,19 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
         latestDraftsRef.current.clear()
         frozenAnswersRef.current.clear()
         latestDraftsRef.current.set(resumedKey, { answer: restoredDraft, visualDraft: restoredVisualDraft })
+        const local = readLocalLessonState(conceptId)
+        const prev = local?.correction
+        const lastCorrection: QEntry[] = prev && local.kp_index === resumed.kp_index &&
+          local.answered === resumed.answered && local.correct === resumed.correct &&
+          local.pending_question?.question === first.question && prev.question !== first.question
+          ? [{
+            key: nextKey(), kind: 'q', kpIndex: resumed.kp_index, q: { question: prev.question },
+            answer: prev.answer, checking: false, servedAt: Date.now(),
+            feedback: { correct: false, xp: 0, expected: prev.expected, text: prev.text, diagnosis: prev.diagnosis },
+          }] : []
         setEntries([
           { key: nextKey(), kind: 'kpdiv', kpIndex: resumed.kp_index },
+          ...lastCorrection,
           { key: resumedKey, kind: 'q', kpIndex: resumed.kp_index, q: first, answer: restoredDraft, visualDraft: restoredVisualDraft, checking: false, servedAt: Date.now(), feedback: null },
         ])
         return
@@ -744,14 +766,14 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
     dirtyStateRef.current = null
   }, [conceptId])
 
-  const persistLessonState = useCallback((state: Grade4LessonState, immediate: boolean) => {
+  const persistLessonState = useCallback((state: Grade4LessonState, immediate: boolean, correction?: LocalGrade4LessonState['correction']) => {
     if (process.env.MATHUA_GRADE4 !== '1' || conceptId === 'arith.mult.double') return
     if (immediate) {
       clearPendingSaveTimer()
       const seq = nextSharedLessonSeq(saveSeqRef.current)
       saveSeqRef.current = seq
       const serverState = toServerLessonState({ ...state, client_seq: seq })
-      writeLocalLessonState(serverState, false)
+      writeLocalLessonState(serverState, false, correction)
       void saveLessonState(serverState)
       return
     }
@@ -1175,7 +1197,13 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
           const savedState: Grade4LessonState = willAdvance
             ? { concept_id: conceptId, kp_index: entry.kpIndex + 1, consecutive: 0, answered: nextAnswered, correct: nextCorrect }
             : { concept_id: conceptId, kp_index: entry.kpIndex, consecutive: nextConsecVal, answered: nextAnswered, correct: nextCorrect }
-          persistLessonState(savedState, true)
+          persistLessonState(savedState, true, res.correct ? undefined : {
+            question: entry.q.question,
+            answer: submittedAnswer.slice(0, 200),
+            text: res.explanation || '',
+            expected: res.expected_answer ?? '',
+            diagnosis: res.diagnosis?.trim() || substantiveGraderFeedback(res.feedback) || '',
+          })
         }
       }
       if (res.correct) {
@@ -1628,11 +1656,11 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
     if (family) return (
       <section className="max-w-2xl mx-auto">
         <h2 className="text-xl">{title}</h2>
-        <p className="mt-3">There’s another step to take first. Finish the prerequisite lesson below, then come back here.</p>
+        <p className="mt-3">Let’s practice the skills that help with this lesson.</p>
         {(ineligible.prerequisites?.length ?? 0) > 0 && (
           <PrerequisitePanel
             topicTitle={title}
-            heading="Finish this step first"
+            heading="What to practice first"
             intro="Open the prerequisite lesson below, then return here to continue."
             prerequisites={ineligible.prerequisites ?? []}
             returnStack={prereqStack}
@@ -2182,6 +2210,19 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
           const qe = e as QEntry
           const locked = qe.feedback !== null
           const blocked = qe.blockedPrerequisiteIds !== undefined
+          const showProofAfterCue = family && qe.feedback?.correct === false
+          const placeVisual = family && (
+            <PlaceValuePracticeVisual
+              key={`pv-${qe.key}:${qe.servedAt}`}
+              conceptId={conceptId}
+              question={qe.q.question}
+              locked={locked}
+              disabled={blocked || qe.checking}
+              fadeReference={consecutive >= 1}
+              visualDraft={qe.visualDraft}
+              onVisualDraftChange={conceptId === 'arith.sub.zeros' ? vd => setEntry(qe.key, { visualDraft: vd }) : undefined}
+            />
+          )
           const hasChoices = parseChoices(qe.q.question) !== null
           const isSlice2Interactive = family && isSlice2InteractiveSubmission(conceptId, qe.q.question)
           const isDivRemainder = family && conceptId === 'arith.div.long' && /quotient and remainder/i.test(qe.q.question)
@@ -2237,16 +2278,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
                     visualDraft={qe.visualDraft}
                     onVisualDraftChange={conceptId === 'frac.ops.compare' ? vd => setEntry(qe.key, { visualDraft: vd }) : undefined}
                   />
-                  <PlaceValuePracticeVisual
-                    key={`pv-${qe.key}:${qe.servedAt}`}
-                    conceptId={conceptId}
-                    question={qe.q.question}
-                    locked={locked}
-                    disabled={blocked || qe.checking}
-                    fadeReference={consecutive >= 1}
-                    visualDraft={qe.visualDraft}
-                    onVisualDraftChange={conceptId === 'arith.sub.zeros' ? vd => setEntry(qe.key, { visualDraft: vd }) : undefined}
-                  />
+                  {!showProofAfterCue && placeVisual}
                   <MultiplicationPracticeVisual
                     conceptId={conceptId}
                     question={qe.q.question}
@@ -2434,6 +2466,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
                       </>
                     )
                   })()}
+                  {showProofAfterCue && placeVisual}
                   {family ? (
                     <div className="mt-2 inline-flex flex-wrap items-baseline gap-1.5 text-[15.5px] font-semibold text-[#fff9ec]">
                       <span>Answer:</span>

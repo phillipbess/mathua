@@ -74,7 +74,10 @@ export default function PrerequisitePanel({
   // The default copy is the "not ready yet" case: the panel is shown when a target is locked, or
   // as an advisory on an eligible one (which passes its own `intro`). Either way it must say that
   // the learner can *study* a prerequisite they cannot yet practise.
-  const body = intro ?? "You're not ready to practise this topic yet. Study the prerequisites below, then return to check your readiness."
+  const multiple = actionTarget === 'learn' && prerequisites.length > 1
+  const body = multiple
+    ? 'Start with either lesson. Come back after practice to see which skills still need work.'
+    : intro ?? "You're not ready to practise this topic yet. Study the prerequisites below, then return to check your readiness."
   return (
     <section
       aria-label="Prerequisites"
@@ -107,9 +110,9 @@ export default function PrerequisitePanel({
             </span>
             <Link
               href={prereqHref(p, returnStack, actionTarget)}
-              className="w-full sm:w-auto shrink-0 border border-mathua-blue text-mathua-blue hover:bg-mathua-blue-faint px-4 py-2 font-mono text-[11px] min-h-[36px] inline-flex items-center justify-center text-center whitespace-nowrap"
+              className={`w-full sm:w-auto ${multiple ? 'sm:max-w-[55%] whitespace-normal' : 'shrink-0 whitespace-nowrap'} border border-mathua-blue text-mathua-blue hover:bg-mathua-blue-faint px-4 py-2 font-mono text-[11px] min-h-[36px] inline-flex items-center justify-center text-center`}
             >
-              {prereqCta(p, actionTarget)}
+              {multiple ? `Open ${p.title} →` : prereqCta(p, actionTarget)}
             </Link>
           </li>
         ))}
