@@ -1951,6 +1951,13 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
             const ikp = kps[e.kpIndex]
             const hasThink = Boolean(family && ikp?.think_prompt)
             const isKpOpen = hasThink ? Boolean(revealedKpDivs[e.key]) : !closedKpDivs[e.key]
+            const exampleFirst = hasThink && conceptId === 'frac.ops.compare'
+            const example = (
+              <>
+                <KatexContent className={family ? 'mt-3 text-[16px] leading-[1.65] text-[#fff9ec] whitespace-pre-wrap' : 'mt-2 text-sm text-mathua-primary whitespace-pre-wrap'}>{ikp?.worked_example || ''}</KatexContent>
+                {family && isKpOpen && ikp?.worked_example && <ReadAloudButton text={ikp.worked_example} />}
+              </>
+            )
             const showKpDiagram = Boolean(family && diagram && !ikp?.visual && (e.kpIndex === 0 || /\bthe diagram\b/i.test(ikp?.worked_example || '')))
             return (
               <div key={e.key} className={family ? 'border-t border-[#3b578a] pt-5 space-y-3' : 'border-t-2 border-mathua-blue pt-4 space-y-3'}>
@@ -1961,6 +1968,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
                   >
                     <p className="text-xs font-semibold uppercase tracking-wider text-[#ffd479]">Think first — predict before you look</p>
                     <KatexContent className="mt-2 text-[16px] leading-[1.6] text-[#fff9ec] whitespace-pre-wrap">{ikp.think_prompt}</KatexContent>
+                    <ReadAloudButton text={ikp.think_prompt} />
                     {!isKpOpen && (
                       <div className="mt-3">
                         <button
@@ -1987,6 +1995,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
                   className={family ? 'rounded-xl border border-[#324a76] bg-mathua-surface px-4 py-3' : undefined}
                 >
                   <summary className={family ? 'text-sm font-semibold text-[#9ec5ff] cursor-pointer py-1' : 'font-mono text-[11px] uppercase tracking-wider text-mathua-blue cursor-pointer'}>Next: {ikp?.label || `Knowledge point ${e.kpIndex + 1}`} (worked example)</summary>
+                  {exampleFirst && example}
                   {showKpDiagram && diagram && (
                     <figure className="mt-3">
                       <LessonDiagram
@@ -1996,8 +2005,8 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
                       />
                     </figure>
                   )}
-                  <KatexContent className={family ? 'mt-3 text-[16px] leading-[1.65] text-[#fff9ec] whitespace-pre-wrap' : 'mt-2 text-sm text-mathua-primary whitespace-pre-wrap'}>{ikp?.worked_example || ''}</KatexContent>
-                  <LessonAssets assets={ikp?.assets} />
+                  {!exampleFirst && example}
+                  {family && ikp?.visual ? <VisualFigure visual={ikp.visual} /> : <LessonAssets assets={ikp?.assets} />}
                 </details>
               </div>
             )

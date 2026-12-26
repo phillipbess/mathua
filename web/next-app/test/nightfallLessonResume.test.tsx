@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import LearnStepper from '../components/LearnStepper'
 import * as api from '../lib/api'
@@ -807,8 +807,10 @@ describe('Nightfall LearnStepper resume and UX', () => {
     expect(await screen.findByTestId('think-before-reveal')).toHaveTextContent(/how many eighths/i)
     const kpDetails = container.querySelector('details')!
     expect(kpDetails).not.toHaveAttribute('open')
+    expect(within(screen.getByTestId('think-before-reveal')).getByRole('button', { name: /Read aloud/i })).toBeVisible()
     fireEvent.click(screen.getByRole('button', { name: 'Show why →' }))
     expect(kpDetails).toHaveAttribute('open')
+    expect(within(kpDetails).getByRole('button', { name: /Read aloud/i })).toBeVisible()
     expect(kpDetails.querySelector('figure img')).toHaveAttribute('src', '/diagrams/arithmetic/frac-mixed-sub-nightfall.svg')
   })
 
