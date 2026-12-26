@@ -34,30 +34,31 @@ type delayedResult struct {
 }
 
 type weeklyEvidence struct {
-	FutureAnswers           bool                           `json:"future_answers,omitempty"`
-	QuizInWindow            map[quiz.LanternDimension]bool `json:"quiz_in_window"`
-	WindowStart             string                         `json:"window_start"`
-	AsOf                    string                         `json:"as_of"`
-	Independent             int                            `json:"independent"`
-	Correct                 int                            `json:"correct"`
-	Helped                  int                            `json:"helped"`
-	Corrections             int                            `json:"corrections"`
-	Example                 *weeklyExample                 `json:"example,omitempty"`
-	Method                  string                         `json:"method,omitempty"`
-	MethodPrompt            string                         `json:"method_prompt,omitempty"`
-	GuidedItems             int                            `json:"guided_items,omitempty"`
-	Retention               delayedResult                  `json:"retention"`
-	Next                    string                         `json:"next"`
-	NextReason              string                         `json:"next_reason,omitempty"`
-	ResumeConceptID         string                         `json:"resume_concept_id,omitempty"`
-	ResumeTitle             string                         `json:"resume_title,omitempty"`
-	LanternPlacement        int                            `json:"lantern_placement,omitempty"`
-	LanternPlacementCorrect *int                           `json:"lantern_placement_correct,omitempty"`
-	DueReviewCount          int                            `json:"due_review_count,omitempty"`
-	DueReviewTitles         []string                       `json:"due_review_titles,omitempty"`
-	PartialHistory          bool                           `json:"partial_history,omitempty"`
-	Ask                     string                         `json:"ask"`
-	Offline                 string                         `json:"offline"`
+	FutureAnswers             bool                           `json:"future_answers,omitempty"`
+	QuizInWindow              map[quiz.LanternDimension]bool `json:"quiz_in_window"`
+	WindowStart               string                         `json:"window_start"`
+	AsOf                      string                         `json:"as_of"`
+	Independent               int                            `json:"independent"`
+	Correct                   int                            `json:"correct"`
+	Helped                    int                            `json:"helped"`
+	Corrections               int                            `json:"corrections"`
+	Example                   *weeklyExample                 `json:"example,omitempty"`
+	Method                    string                         `json:"method,omitempty"`
+	MethodPrompt              string                         `json:"method_prompt,omitempty"`
+	GuidedItems               int                            `json:"guided_items,omitempty"`
+	Retention                 delayedResult                  `json:"retention"`
+	Next                      string                         `json:"next"`
+	NextReason                string                         `json:"next_reason,omitempty"`
+	ResumeConceptID           string                         `json:"resume_concept_id,omitempty"`
+	ResumeTitle               string                         `json:"resume_title,omitempty"`
+	LanternPlacement          int                            `json:"lantern_placement,omitempty"`
+	LanternPlacementTimestamp string                         `json:"lantern_placement_timestamp,omitempty"`
+	LanternPlacementCorrect   *int                           `json:"lantern_placement_correct,omitempty"`
+	DueReviewCount            int                            `json:"due_review_count,omitempty"`
+	DueReviewTitles           []string                       `json:"due_review_titles,omitempty"`
+	PartialHistory            bool                           `json:"partial_history,omitempty"`
+	Ask                       string                         `json:"ask"`
+	Offline                   string                         `json:"offline"`
 }
 
 var parentProtractorTagRe = regexp.MustCompile(`\s*\[protractor:(\d+),(\d+)\]\s*$`)
@@ -268,9 +269,14 @@ func (s *Server) lanternWeeklyWithRec(id string, h []storage.AttemptEntry, seen 
 	}
 	if s.grade4 {
 		lanternPlaceOK := 0
+		var lastPlacement time.Time
 		for _, a := range h {
 			if !a.Timestamp.After(now) && a.ConceptID == productConcept && a.Source == "diagnostic" {
 				out.LanternPlacement++
+				if a.Timestamp.After(lastPlacement) {
+					lastPlacement = a.Timestamp
+					out.LanternPlacementTimestamp = lastPlacement.UTC().Format(time.RFC3339)
+				}
 				if a.Correct {
 					lanternPlaceOK++
 				}

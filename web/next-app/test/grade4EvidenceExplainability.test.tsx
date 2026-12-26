@@ -633,7 +633,7 @@ describe('Grade 4 Evidence Explainability (Step 1)', () => {
     expect(screen.getByText('Retention · Not checked independently yet')).toBeTruthy()
     expect(screen.queryByText(/Waiting for delayed check/i)).toBeNull()
     expect(screen.getByText('Course total: 2 Grade 4 topics.')).toBeTruthy()
-    expect(screen.getByText('Two-digit multiplication · Starting check only (2 starting-check questions)')).toBeTruthy()
+    expect(screen.getByText('Two-digit multiplication · Starting check only (provisional) (2 starting-check questions)')).toBeTruthy()
 
     // Downloaded HTML export (via the real Download report button + sameSnapshot check) must carry the exact same immediate Resume guidance, unambiguous course scope and evidence-appropriate retention wording.
     const createObjectURL = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:resume-parity')
@@ -656,7 +656,7 @@ describe('Grade 4 Evidence Explainability (Step 1)', () => {
     expect(html).toContain('Multiplication, division and factors: 1 in progress · 22 not reached yet')
     expect(html).toContain('has starting-check results only (2 starting-check questions); not checked independently yet.')
     expect(html).toContain('Course total: 2 Grade 4 topics.')
-    expect(html).toContain('Two-digit multiplication · Starting check only (2 starting-check questions)')
+    expect(html).toContain('Two-digit multiplication · Starting check only (provisional) (2 starting-check questions)')
     expect(html).not.toContain('everything it needs, you have done')
   })
 

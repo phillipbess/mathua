@@ -464,6 +464,7 @@ describe('local learning report', () => {
         example: undefined,
         lantern_placement: 2,
         lantern_placement_correct: 2,
+        lantern_placement_timestamp: '2026-12-21T17:00:00Z',
         retention: { checks: 0, in_window: 0, state: 'waiting' as const, summary: 'No delayed check yet.' },
         next: 'Resume “Subtracting across zeros” where the learner left off.',
       },
@@ -550,7 +551,9 @@ describe('local learning report', () => {
     expect(html).toContain('Practiced, awaiting an independent check: Subtraction with regrouping (missed 1 of 1 on starting check; 2 of 3 right in practice).')
     expect(html).toContain('Cleared on starting check (provisional, not yet checked independently): Place value to hundreds (2/2).')
     expect(html).toContain('Place value to hundreds · Starting check only (provisional) (got 2 of 2 right on starting check)')
-    expect(html).toContain('Two-digit multiplication · Starting check only (got 2 of 2 right on starting check)')
+    const placementLine = 'Two-digit multiplication · Starting check only (provisional) (got 2 of 2 right on starting check) · Dec 21, 2026'
+    expect(screen.getByText(placementLine)).toBeInTheDocument()
+    expect(html).toContain(placementLine)
     expect(html).not.toContain('(The Lantern Observatory)')
   })
 

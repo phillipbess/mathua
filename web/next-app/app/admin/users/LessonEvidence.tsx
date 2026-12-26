@@ -1062,7 +1062,10 @@ export default function LessonEvidence({
                   : lanternHasActivity
                     ? 'Two-digit multiplication · In progress (details below)'
                     : lanternPlacement > 0
-                      ? `Two-digit multiplication · Starting check only (${formatPlacementOutcome(lanternPlacement, lanternPlacementCorrect)})`
+                      ? [
+                          `Two-digit multiplication · ${topicStatusLabel.placement} (${formatPlacementOutcome(lanternPlacement, lanternPlacementCorrect)})`,
+                          formatDisplayDate(weekly?.lantern_placement_timestamp),
+                        ].filter(Boolean).join(' · ')
                       : 'Two-digit multiplication · Not checked yet'
             return (
               <div data-report-block="" className="border-l-2 border-mathua-border pl-3 space-y-2 min-w-0 break-words">

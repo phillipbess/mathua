@@ -1874,6 +1874,9 @@ func TestGrade4ParentGuidanceMatchesLiveResumeAndPlacementReconciliation(t *test
 
 	// Subtest B: Diagnostic arith.mult.double rows reconcile Multiplication strand
 	// without granting independent credit (not 23 not reached yet).
+	if weekly.LanternPlacementTimestamp != now.Add(-9*time.Minute).Format(time.RFC3339) {
+		t.Errorf("wrong latest starting check time: %q", weekly.LanternPlacementTimestamp)
+	}
 	if weekly.LanternPlacement != 2 || weekly.Independent != 0 {
 		t.Fatalf("expected LanternPlacement=2 and Independent=0, got %+v", weekly)
 	}

@@ -2764,6 +2764,16 @@ func TestGrade4ExperienceSprintParentInsightAndReviewCap(t *testing.T) {
 	}
 }
 
+func TestGrade4ElapsedPredictionMatchesTimeline(t *testing.T) {
+	spec := grade4ReviewedLessons["arith.time.elapsed"]
+	kp := spec.KPs[0]
+	for _, clock := range []string{"2:45", "3:20"} {
+		if !strings.Contains(kp.ThinkPrompt, clock) || !strings.Contains(kp.WorkedExample, clock) || !strings.Contains(spec.DiagramAlt, clock) {
+			t.Errorf("missing shared endpoint %s", clock)
+		}
+	}
+}
+
 func TestGrade4MoneyThinkPromptMathAndEscaping(t *testing.T) {
 	spec, ok := grade4ReviewedLessons["arith.money.change"]
 	if !ok || len(spec.KPs) < 2 {

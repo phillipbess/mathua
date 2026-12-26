@@ -2314,7 +2314,7 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 			{
 				Label:       "Find elapsed minutes by bridging to the next hour",
 				Section:     "Find elapsed minutes by bridging to the next hour",
-				ThinkPrompt: "A walk starts at 1:50 p.m. and ends at 2:10 p.m. Why is the elapsed time 20 minutes instead of 210 - 150 = 60 minutes?",
+				ThinkPrompt: "A workshop starts at 2:45 p.m. and ends at 3:20 p.m. How many minutes pass before 3:00? How many more pass after 3:00?",
 				Subgoals: []string{
 					"Hop from the start time to the next whole hour (:00) using 60 minutes per hour",
 					"Add the remaining minutes after the hour (or subtract minutes directly within the same hour)",

@@ -59,6 +59,7 @@ export type Weekly = {
   resume_concept_id?: string
   resume_title?: string
   lantern_placement?: number
+  lantern_placement_timestamp?: string
   lantern_placement_correct?: number
   due_review_count?: number
   due_review_titles?: string[]
