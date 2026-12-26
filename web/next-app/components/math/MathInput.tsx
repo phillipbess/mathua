@@ -316,7 +316,10 @@ export default function MathInput({
             and React discards the already-rendered field, remounting it, which reset
             the answer to the host's last value and lost what the learner had typed. */}
         <Suspense fallback={null}>
-          <SelfCheck latex={typedLatex} active={!isDisabled && status === 'default'} />
+          {/* In Grade 4 a simplified draft can reveal the target before Check. */}
+          {process.env.MATHUA_GRADE4 !== '1' && (
+            <SelfCheck latex={typedLatex} active={!isDisabled && status === 'default'} />
+          )}
         </Suspense>
       </div>
     </MathLiveBoundary>

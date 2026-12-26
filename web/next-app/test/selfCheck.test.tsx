@@ -4,7 +4,7 @@
 // hint could reach the submitted answer, and these tests hold that line: the hint's text
 // appears in the DOM while the value the host receives is untouched by it.
 
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, waitFor, act } from '@testing-library/react'
 import { MathAnswerInput } from '../components/math/MathInput'
 import { isFetchReasonable } from '../components/math/SelfCheck'
@@ -128,7 +128,24 @@ describe('isFetchReasonable', () => {
   })
 })
 
+it.each(['1', '0'])('gates live answer simplification in Grade 4 mode %s', async mode => {
+  vi.stubEnv('MATHUA_GRADE4', mode)
+  try {
+    const { container } = render(
+      <MathAnswerInput value="" onChange={() => {}} gradingType="numeric" conceptId="frac.basics.equivalent" />,
+    )
+    await waitFor(() => expect(container.querySelector('math-field')).toBeTruthy())
+    await type(mathField() as unknown as { value: string }, '\\frac{9}{12}')
+    if (mode === '1') expect(screen.queryByTestId(HINT)).toBeNull()
+    else expect(screen.getByTestId(HINT)).toHaveTextContent('3/4')
+  } finally {
+    vi.unstubAllEnvs()
+  }
+})
+
 describe('SelfCheck', () => {
+  beforeEach(() => { vi.stubEnv('MATHUA_GRADE4', '0') })
+  afterEach(() => { vi.unstubAllEnvs() })
   beforeEach(() => {
     vi.useRealTimers()
   })

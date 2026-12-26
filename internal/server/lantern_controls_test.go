@@ -90,7 +90,16 @@ func TestGrade4ReviewControls(t *testing.T) {
 	if !strings.Contains(raw, date) || !strings.Contains(raw, "Lessons are paused") || !strings.Contains(raw, "150") {
 		t.Fatal("wrong export", raw)
 	}
-	familyRequest(t, h, owner, "POST", controlPath, body("resume"), 200)
+	resumed := familyRequest(t, h, owner, "POST", controlPath, body("resume"), 200)
+	var snapshot map[string]json.RawMessage
+	if err := json.Unmarshal([]byte(resumed), &snapshot); err != nil {
+		t.Fatal(err)
+	}
+	for _, field := range []string{"stance", "weekly", "topics", "dimensions", "course_weekly", "strands"} {
+		if _, ok := snapshot[field]; !ok {
+			t.Errorf("resumed report missing %s", field)
+		}
+	}
 	if paused(a.ID, h.db) {
 		t.Fatal("pause persisted")
 	}

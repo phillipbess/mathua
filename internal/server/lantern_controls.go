@@ -146,6 +146,14 @@ func (s *Server) handleLanternControls(w http.ResponseWriter, r *http.Request) {
 		writeError(w, "No changes saved.", 500)
 		return
 	}
+	// Refresh the same snapshot as opening the report. A new weekly next
+	// step alone leaves the previous Ask at home advice on screen.
+	if s.grade4 {
+		if record, readErr := s.familyRecord(req.ID, true); readErr == nil {
+			writeJSON(w, record)
+			return
+		}
+	}
 	controls, err := s.familyControls(req.ID)
 	if err != nil {
 		writeError(w, "Please reopen this record.", 500)

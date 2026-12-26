@@ -600,6 +600,13 @@ describe('Grade 4 Evidence Explainability (Step 1)', () => {
     }
     vi.mocked(authedFetch).mockResolvedValueOnce(Response.json(payload))
 
+    vi.mocked(authedFetch)
+      .mockResolvedValueOnce(Response.json({
+        ...payload,
+        controls: { ...payload.controls, paused_until: '2099-01-15' },
+        stance: { ...payload.stance, focus_title: 'Two-digit multiplication', ask: 'How many rows?' },
+      }))
+      .mockResolvedValueOnce(Response.json(payload))
     render(<LessonEvidence student="resume-parity" parentToken="owner-tok" />)
     fireEvent.click(screen.getByRole('button', { name: 'Open learning report' }))
     const summary = await screen.findByRole('region', { name: 'Learning summary' })
@@ -608,6 +615,12 @@ describe('Grade 4 Evidence Explainability (Step 1)', () => {
     expect(summary.textContent ?? '').not.toContain('74 reviewed Grade 4 topics')
     expect(summary).toHaveTextContent('Resume “Four-digit addition” where the learner left off.')
     expect(summary).toHaveTextContent('Later in Mathua\'s queue: Learn “Finding missing addends” (Ready to try next based on placement; earlier skills are still provisional).')
+    fireEvent.click(screen.getByRole('button', { name: 'Pause lessons' }))
+    await screen.findByRole('button', { name: 'Resume lessons' })
+    expect(summary).toHaveTextContent('Ask at home · Two-digit multiplication')
+    fireEvent.click(screen.getByRole('button', { name: 'Resume lessons' }))
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Resume lessons' })).toBeNull())
+    expect(summary).not.toHaveTextContent('How many rows?')
     expect(summary).toHaveTextContent('Ask at home · Four-digit addition')
     expect(summary).toHaveTextContent('Before adding 2,648 + 1,527')
     expect(summary).toHaveTextContent('Multiplication, division and factors: 1 in progress · 22 not reached yet')

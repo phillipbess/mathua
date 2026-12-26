@@ -227,6 +227,21 @@ export default function LessonEvidence({
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(false)
 
+  function applySnapshot(data: EvidenceResponse) {
+    setItems(Array.isArray(data.dimensions) ? data.dimensions : [])
+    const nextDecision = data.decision
+    if (nextDecision && typeof nextDecision.reason === 'string' && nextDecision.reason.trim()) {
+      setDecision(nextDecision)
+    } else {
+      setDecision(null)
+    }
+    setWeekly(parseWeekly(data.weekly))
+    setTopics(Array.isArray(data.topics) ? data.topics : [])
+    setStrands(Array.isArray(data.strands) ? data.strands : [])
+    setCourseWeekly(data.course_weekly ?? null)
+    setStance(data.stance ?? null)
+  }
+
   const requestSeqRef = useRef(0)
   const activeStudentRef = useRef(student)
 
@@ -302,18 +317,7 @@ export default function LessonEvidence({
       if (!response.ok) throw new Error('Lesson progress unavailable')
       const data = await response.json() as EvidenceResponse
       if (seq !== requestSeqRef.current || activeStudentRef.current !== targetStudent) return
-      setItems(Array.isArray(data.dimensions) ? data.dimensions : [])
-      const nextDecision = data.decision
-      if (nextDecision && typeof nextDecision.reason === 'string' && nextDecision.reason.trim()) {
-        setDecision(nextDecision)
-      } else {
-        setDecision(null)
-      }
-      setWeekly(parseWeekly(data.weekly))
-      setTopics(Array.isArray(data.topics) ? data.topics : [])
-      setStrands(Array.isArray(data.strands) ? data.strands : [])
-      setCourseWeekly(data.course_weekly ?? null)
-      setStance(data.stance ?? null)
+      applySnapshot(data)
       const parsedControls = parseControls(data.controls)
       setControls(parsedControls)
       setInitialPaused(Boolean(parsedControls?.paused_until))
@@ -416,7 +420,12 @@ export default function LessonEvidence({
       setConfirmClear(false)
       const refreshedWeekly = parseWeekly(payload.weekly)
       if (refreshedWeekly) {
-        setWeekly(refreshedWeekly)
+        if (Array.isArray(payload.dimensions)) applySnapshot(payload)
+        else {
+          setWeekly(refreshedWeekly)
+          setStance(null)
+          setDecision(null)
+        }
         setInitialPaused(Boolean(updated.paused_until))
         setPauseChanged(false)
       } else if (action === 'pause' || action === 'resume') {
