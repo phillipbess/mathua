@@ -108,6 +108,7 @@ describe('BLIND-END-USER Finding 1 & 2: Prerequisite recovery and comma format g
       <PrerequisitePanel prerequisites={prereqs} returnStack={stack} actionTarget="learn" />,
     )
     const learnLink = screen.getByRole('link', { name: 'Open lesson →' })
+    expect(screen.getByText(/Practice needed · Required prerequisite/)).toBeVisible()
     expect(learnLink.getAttribute('href')).toBe(
       '/learn?concept=arith.add.triple&return=%2Flearn%3Fconcept%3Darith.add.four_digit',
     )

@@ -105,7 +105,7 @@ export default function PrerequisitePanel({
                 {p.title}
               </span>
               <span className="block font-mono text-[10px] uppercase tracking-wider text-mathua-muted">
-                {prereqStateWord(p)} · Required prerequisite
+                {actionTarget === 'learn' && !p.met && p.state === 'in_progress' ? 'Practice needed' : prereqStateWord(p)} · Required prerequisite
               </span>
             </span>
             <Link

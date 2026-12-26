@@ -88,10 +88,13 @@ function formatPracticeOutcome(total: number, correct?: number): string {
   return `${total} practice`
 }
 
-function formatFirstResponse(raw?: string): string {
+function formatFirstResponse(raw: string | undefined, family: boolean): string {
   const trimmed = raw?.trim()
   if (!trimmed) return ''
-  return trimmed.replace(/^split,/, '').replaceAll(',', ' · ')
+  const response = trimmed.replace(/^split,/, '').replaceAll(',', ' · ')
+  return family && trimmed.startsWith('split,')
+    ? response + ' (Factors and groups may appear in a different order.)'
+    : response
 }
 
 function formatExampleSource(example: Example, family: boolean): string {
@@ -144,8 +147,8 @@ function parseControls(raw: OwnerControls | undefined): OwnerControls | null {
 function ExampleRecord({ heading, example, family }: { heading: string; example: Example; family: boolean }) {
   const question = example.question.trim()
   if (!question) return null
-  const first = formatFirstResponse(example.first)
-  const retry = formatFirstResponse(example.correction)
+  const first = formatFirstResponse(example.first, family)
+  const retry = formatFirstResponse(example.correction, family)
   const rawDate = (family ? example.timestamp?.trim() : '') || example.date?.trim()
   const date = family && rawDate ? (localDay(rawDate) || rawDate) : rawDate
   const sourceText = formatExampleSource(example, family)
@@ -1128,7 +1131,7 @@ export default function LessonEvidence({
             <h3 className="font-semibold">{weekly?.independent === 0 ? 'Earlier assessment results' : 'Latest assessment results'}</h3>
           )}
           {items.map(item => {
-            const first = formatFirstResponse(item.first)
+            const first = formatFirstResponse(item.first, family)
             const practiceOnly = item.status === 'unknown' && item.attempts === 0 && (item.helped > 0 || item.corrections > 0)
             const statusText = item.status === 'unknown' && item.attempts === 0 && item.helped > 0
               ? 'Still needs an independent answer'

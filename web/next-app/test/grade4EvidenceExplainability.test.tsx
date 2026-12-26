@@ -706,7 +706,7 @@ describe('Grade 4 Evidence Explainability (Step 1)', () => {
         payload: {
           dimensions: [
             { dimension: 'calculation', status: 'unknown', attempts: 0, helped: 0, corrections: 0 },
-            { dimension: 'reasoning', status: 'demonstrated', question: 'Split 4 × 23', first: '80 + 12', attempts: 1, helped: 0, corrections: 0 },
+            { dimension: 'reasoning', status: 'demonstrated', question: 'Split 4 × 23', first: 'split,3 × 4: 12,4 × 20: 80', attempts: 1, helped: 0, corrections: 0 },
             { dimension: 'application', status: 'unknown', attempts: 0, helped: 0, corrections: 0 },
           ],
           weekly: { ...baseWeekly, independent: 1, correct: 1 },
@@ -773,6 +773,11 @@ describe('Grade 4 Evidence Explainability (Step 1)', () => {
       await waitFor(() => expect(createObjectURL).toHaveBeenCalledTimes(1))
       const html = await readBlob(createObjectURL.mock.calls[0][0] as Blob)
       expect(html).toContain(tc.expected)
+      if (tc.student === 'reasoning-only-lantern') {
+        const split = '3 × 4: 12 · 4 × 20: 80 (Factors and groups may appear in a different order.)'
+        expect(document.body.textContent).toContain(split)
+        expect(html).toContain(split)
+      }
       expect(html).toContain('74 topics in the course')
       expect(html).not.toContain('74 reviewed Grade 4 topics')
       if (tc.forbidWaiting) {
