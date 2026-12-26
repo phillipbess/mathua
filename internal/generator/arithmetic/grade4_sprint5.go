@@ -280,7 +280,7 @@ func g4RoundAnyPlaceKP2(kp int) generator.Problem {
 			}
 		}
 		n = base + rem
-		if n != 548260 && n != 545000 && n != 49962 && n != 49950 && n != 4320 && n != 4680 && n != 4500 && n != 24680 && n < 999000 {
+		if !grade4WorkedRoundingTarget(n) && n < 999000 {
 			break
 		}
 	}

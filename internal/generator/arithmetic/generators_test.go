@@ -55,6 +55,19 @@ func TestPlaceValueNamesTheDigitItAsksAbout(t *testing.T) {
 		}
 	}
 }
+func TestGrade4WorkedRoundingTargets(t *testing.T) {
+	for _, n := range []int{4320, 4680, 4500, 24500, 24680, 49950, 49962, 545000, 548260} {
+		if !grade4WorkedRoundingTarget(n) {
+			t.Errorf("taught rounding value %d could appear in practice", n)
+		}
+	}
+	for _, n := range []int{4499, 4501, 24501, 49949, 49951, 49961, 49963, 546000} {
+		if grade4WorkedRoundingTarget(n) {
+			t.Errorf("nearby independent value %d excluded", n)
+		}
+	}
+}
+
 func TestRoundGen(t *testing.T)           { fuzzGen(t, &roundGen{}) }
 func TestMultConceptGen(t *testing.T)     { fuzzGen(t, &multConceptGen{}) }
 func TestMultByGen(t *testing.T)          { fuzzGen(t, &multByGen{}) }

@@ -3133,7 +3133,7 @@ func g4BuildTopicLeakRules(cid string, spec grade4LessonSpec) (g4TopicLeakRuleSe
 	case "geo.basic.angle_measure":
 		rules.protractorBan = [][2]int{{20, 75}, {35, 90}, {20, 55}, {30, 110}}
 	case "arith.round.thousands":
-		rules.roundBan = []string{"4,320", "4,680", "4,500", "24,680", "548,260", "545,000", "49,962", "49,950"}
+		rules.roundBan = []string{"4,320", "4,680", "4,500", "24,500", "24,680", "548,260", "545,000", "49,962", "49,950"}
 	}
 	return rules, nil
 }

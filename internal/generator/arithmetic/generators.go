@@ -521,6 +521,14 @@ type roundGen struct {
 	to int
 }
 
+func grade4WorkedRoundingTarget(n int) bool {
+	switch n {
+	case 4320, 4680, 4500, 24500, 24680, 49950, 49962, 545000, 548260:
+		return true
+	}
+	return false
+}
+
 func (g *roundGen) Generate(ctx generator.GeneratorContext) generator.Problem {
 	to := g.to
 	if to <= 0 {
@@ -532,7 +540,7 @@ func (g *roundGen) Generate(ctx generator.GeneratorContext) generator.Problem {
 		}
 		// Grade 4 (4.NBT.3): round 4-digit and 5-digit numbers to the nearest 1,000,
 		// including exact midpoint ties (XX,500 ~12%) and boundary crossings (e.g. 19,640 -> 20,000),
-		// excluding worked examples (4,320, 4,680, 4,500 and 24,680).
+		// excluding targets and marked midpoints from both sections.
 		fmtThousands := func(v int) string {
 			return fmt.Sprintf("%d,%03d", v/1000, v%1000)
 		}
@@ -555,7 +563,7 @@ func (g *roundGen) Generate(ctx generator.GeneratorContext) generator.Problem {
 				}
 			}
 			n = th*1000 + rem
-			if n == 4320 || n == 4680 || n == 4500 || n == 24680 {
+			if grade4WorkedRoundingTarget(n) {
 				continue
 			}
 			break
