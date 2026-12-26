@@ -1341,6 +1341,43 @@ describe('Nightfall LearnStepper resume and UX', () => {
     expect(api.submitStudyAnswer).toHaveBeenLastCalledWith('frac.basics.equivalent', '3/9', expect.any(Number), qNext)
   })
 
+  it('checks the actual option set across family answer surfaces', async () => {
+    const { incompleteAnswerGuidance } = await import('../lib/answerFormat')
+    for (const size of [2, 3, 4, 5]) {
+      const options = 'ABCDE'.slice(0, size).split('')
+      const question = 'Which number?' + options.map((letter, i) => '\n\n' + letter + ') ' + (10 + i)).join('')
+      const check = (s: string, family = true) => incompleteAnswerGuidance('arith.place.tens', question, s, family)
+      for (const valid of options) expect(check(valid.toLowerCase())).toBeNull()
+      expect(check('10')).toBeNull()
+      expect(check('Z')).toMatch(/^Choose /)
+      expect(check('Z', false)).toBeNull()
+    }
+  })
+
+  it('protects two-option questions from unavailable letters without hiding genuine misses', async () => {
+    const question = 'Does each piece represent one half?\n\nA) no\n\nB) yes'
+    vi.mocked(api.getLessonState).mockResolvedValue({ authoritative: true, state: {
+      concept_id: 'frac.basics.parts', kp_index: 0, answered: 0, correct: 0, consecutive: 0,
+      pending_question: { question, answer_input_mode: 'text' },
+    } })
+    vi.mocked(api.getLessonPractice).mockResolvedValue({ questions: [{ question: 'How many parts?' }] } as never)
+    vi.mocked(api.submitStudyAnswer).mockResolvedValueOnce({ correct: false, expected_answer: 'yes', xp: 0 } as never)
+    render(<LearnStepper conceptId="frac.basics.parts" />)
+    const field = await screen.findByLabelText('Your answer')
+    for (const value of ['D', 'c', 'AB']) {
+      fireEvent.change(field, { target: { value } })
+      fireEvent.click(screen.getByRole('button', { name: 'Check' }))
+      expect(api.submitStudyAnswer).not.toHaveBeenCalled()
+      expect(screen.getByRole('alert')).toHaveTextContent('Choose A or B.')
+    }
+    expect(field).toHaveAttribute('placeholder', 'A–B')
+    fireEvent.click(screen.getByRole('button', { name: /A\s*no/i }))
+    expect(screen.queryByRole('alert')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Check' }))
+    await waitFor(() => expect(api.submitStudyAnswer).toHaveBeenCalledTimes(1))
+    expect(api.submitStudyAnswer).toHaveBeenCalledWith('frac.basics.parts', 'A', expect.any(Number), question)
+  })
+
   it('formats revealed 4+ digit answers with commas and shows MC choice value alongside letter', async () => {
     const mcQ = 'What number equals 4 tens and 14 ones?\n\nA) 44\n\nB) 54\n\nC) 64\n\nD) 414'
     vi.mocked(api.getLessonKPs).mockResolvedValue({

@@ -2268,7 +2268,8 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
               onVisualDraftChange={conceptId === 'arith.sub.zeros' ? vd => setEntry(qe.key, { visualDraft: vd }) : undefined}
             />
           )
-          const hasChoices = parseChoices(qe.q.question) !== null
+          const options = parseChoices(qe.q.question)
+          const hasChoices = options !== null
           const isSlice2Interactive = family && isSlice2InteractiveSubmission(conceptId, qe.q.question)
           const isDivRemainder = family && conceptId === 'arith.div.long' && /quotient and remainder/i.test(qe.q.question)
           const familyWholeNumber = family && !hasChoices && !isSlice2Interactive && !isDivRemainder && format.inputMode === 'numeric' && (!conceptId.startsWith('frac.') || conceptId === 'frac.basics.parts') && !conceptId.startsWith('arith.dec.') && conceptId !== 'stat.data.line_plot'
@@ -2359,7 +2360,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
                   />
                 </>
               )}
-              <ChoiceOptions question={qe.q.question} value={qe.answer} onPick={v => setEntry(qe.key, { answer: v })} disabled={locked || blocked || qe.checking} expectedAnswer={family && locked && qe.feedback ? qe.feedback.expected : undefined} />
+              <ChoiceOptions question={qe.q.question} value={qe.answer} onPick={v => setEntry(qe.key, { answer: v, error: '' })} disabled={locked || blocked || qe.checking} expectedAnswer={family && locked && qe.feedback ? qe.feedback.expected : undefined} />
               {!locked && !blocked && (
                 <form ref={qe.key === lastEntryKey ? answerFormRef : undefined} onSubmit={ev => { ev.preventDefault(); handleCheck(qe.key) }} className={family && hasChoices && !isSlice2Interactive ? 'clear-of-tabs mt-3 flex flex-row items-center justify-between gap-3' : 'clear-of-tabs mt-3 flex flex-col sm:flex-row gap-2'}>
                   {!isSlice2Interactive && (
@@ -2376,10 +2377,10 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
                           autoCapitalize="characters"
                           maxLength={4}
                           aria-label="Your answer"
-                          placeholder="A–D"
+                          placeholder={`A\u2013${options.at(-1)!.letter}`}
                           disabled={qe.checking}
                           value={qe.answer}
-                          onChange={ev => setEntry(qe.key, { answer: ev.target.value })}
+                          onChange={ev => setEntry(qe.key, { answer: ev.target.value, error: '' })}
                           className="w-20 h-12 rounded-xl border border-[#3c5684] bg-[#0e1a33] px-3 text-center text-[15px] font-semibold uppercase text-[#fff9ec] placeholder:text-[#7f97be] focus:border-[#ffd479] focus:outline-none disabled:opacity-50"
                         />
                       </div>

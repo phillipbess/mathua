@@ -3,6 +3,8 @@
 // a one-line hint plus the right mobile keyboard. Unknown types fall back
 // to a generic line, never blank, never a guess at the format.
 
+import { parseChoices } from './choices'
+
 export interface AnswerFormat {
   hint: string
   inputMode: 'numeric' | 'text'
@@ -174,6 +176,13 @@ export function incompleteAnswerGuidance(
   family: boolean,
 ): string | null {
   if (!family) return null
+  const options = parseChoices(question)
+  if (options && rawAnswer.trim()) {
+    const typed = rawAnswer.trim().toUpperCase()
+    if (options.some(o => o.letter === typed || o.text.toUpperCase() === typed)) return null
+    const letters = options.map(o => o.letter)
+    return letters.length === 2 ? 'Choose A or B.' : `Choose ${letters.slice(0, -1).join(', ')}, or ${letters.at(-1)}.`
+  }
   const cleaned = rawAnswer
     .trim()
     .replace(/^\$+/, '')
