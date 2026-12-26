@@ -475,9 +475,9 @@ export default function LanternCheck({
   const choices = isSplit && state.options
     ? state.options.map((option, i) => `Choice ${i + 1}. ${displayExpression(option.terms)}.`).join(' ')
     : ''
+  const splitInstructions = 'Choose an expression. Then solve both parts and enter both answers.'
   const spokenPrompt = [
-    state.prompt, spokenExample, isPractice && state.guidance, choices,
-    selectedOption && 'Enter the number of lights in each part.',
+    state.prompt, spokenExample, isPractice && state.guidance, isSplit && splitInstructions, choices,
   ].filter(Boolean).join(' ')
   const progressText = isPractice
     ? 'Unscored practice'
@@ -536,7 +536,7 @@ export default function LanternCheck({
           {isSplit && state.options ? (
             <>
               <fieldset className={styles.choiceGroup} disabled={busy}>
-                <legend className={styles.fieldLabel}>Choose an expression</legend>
+                <legend className={styles.fieldLabel}>{splitInstructions}</legend>
                 <div className={styles.choiceGrid}>
                   {state.options.map(opt => {
                     const text = displayExpression(opt.terms)

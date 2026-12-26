@@ -158,6 +158,8 @@ describe('Resume UI recovery for lesson checks and routine quizzes', () => {
     // Submitting echoes work_id and question at top level and advances to the next work_id.
     fireEvent.click(screen.getByRole('button', { name: 'Check answer' }))
     expect(await screen.findByRole('heading', { name: flaggedSplit.prompt! })).toBeInTheDocument()
+    expect(screen.getByRole('group', { name: 'Choose an expression. Then solve both parts and enter both answers.' })).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Check answer' })).toBeDisabled()
     expect(submitQuizAnswer).toHaveBeenCalledWith(
       'sess-L1',
       'arith.mult.double',
