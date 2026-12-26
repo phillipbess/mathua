@@ -61,7 +61,7 @@ func (s *Server) refineGrade4RecommendationDetails(id string, resp *scheduler.Re
 		}
 		if r.Kind == scheduler.KindPractice && r.Detail == upstreamPracticeDetail {
 			if cp := progressMap[r.ConceptID]; cp != nil && cp.Attempts == 0 && (cp.PlacementSeeded || cp.IsProvisional) {
-				r.Detail = "Suggested from the starting check; ready for focused practice."
+				r.Detail = "Ready for focused practice."
 			}
 			return
 		}

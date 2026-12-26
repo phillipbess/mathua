@@ -50,6 +50,24 @@ func TestGrade4WeeklySavedWording(t *testing.T) {
 	}
 }
 
+func TestGrade4WeeklyPracticeRecoveryGuidance(t *testing.T) {
+	now := time.Now().UTC()
+	var rows []storage.AttemptEntry
+	for i, q := range []string{"Compare 2,410 and 2,140", "Compare 2,068 and 851", "Compare 453 and 352", "Compare 217 and 352", "Compare 638 and 543"} {
+		rows = append(rows, storage.AttemptEntry{ID: int64(i + 1), ConceptID: "arith.compare.whole", Source: "practice", Question: q, Correct: i == 4, Timestamp: now.Add(time.Duration(i-5) * time.Minute)})
+		topics := grade4TopicCoverage(rows, now)
+		_, course, stance := (&Server{}).buildGrade4Insights("", rows, nil, weeklyEvidence{}, nil, nil, nil, topics, now)
+		want := "hands_off"
+		if i == 3 {
+			want = "home_check"
+		}
+		if stance.Mode != want || course.Independent != 0 || strings.Contains(stance.Reason, "No unresolved") ||
+			strings.Contains(stance.Reason, "different practice questions") != (i == 1 || i == 2) {
+			t.Fatalf("after practice item %d: %+v, course %+v", i+1, stance, course)
+		}
+	}
+}
+
 func TestGrade4WeeklyBoundaries(t *testing.T) {
 	now := time.Date(2026, time.March, 15, 13, 0, 0, 0, time.UTC)
 	day := 24 * time.Hour
@@ -89,6 +107,10 @@ func TestGrade4WeeklyBoundaries(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got := summarizeLantern(history, tc.seen, now)
+			_, course, _ := (&Server{}).buildGrade4Insights("", history, nil, got, nil, nil, nil, nil, now)
+			if course.Independent != got.Independent || course.Correct != got.Correct {
+				t.Errorf("course %d/%d disagrees with Lantern %d/%d", course.Correct, course.Independent, got.Correct, got.Independent)
+			}
 			checkLearnerCopy(t, got.Retention.Summary, got.Ask, got.Offline)
 			if got.Retention.State != tc.state || got.Independent != tc.count || got.Correct != tc.count || got.Method != "" {
 				t.Fatal(got)
@@ -138,6 +160,10 @@ func TestGrade4WeeklyWindowMembership(t *testing.T) {
 			quizRow.Timestamp = tc.at
 			rows := []storage.AttemptEntry{miss, quizRow}
 			weekly := summarizeLantern(rows, []lanternExposure{first}, now)
+			_, course, _ := (&Server{}).buildGrade4Insights("", rows, nil, weekly, nil, nil, nil, nil, now)
+			if course.Independent != tc.count || course.Correct != tc.count-1 {
+				t.Errorf("course window %d/%d, want %d/%d", course.Correct, course.Independent, tc.count-1, tc.count)
+			}
 			if weekly.WindowStart != cutoff.Format(time.RFC3339Nano) || weekly.AsOf != now.Format(time.RFC3339Nano) {
 				t.Error("timestamp precision changed at the report boundary")
 			}
@@ -2212,8 +2238,8 @@ func TestGrade4ParentCopyCleanMathAndPlacementOnlyPracticeDetail(t *testing.T) {
 	if rec.Primary.ConceptID != "frac.ops.compare" || rec.Primary.Kind != scheduler.KindPractice {
 		t.Fatalf("expected primary KindPractice frac.ops.compare, got %+v", rec.Primary)
 	}
-	if rec.Primary.Detail != "Suggested from the starting check; ready for focused practice." {
-		t.Fatalf("placement-only KindPractice detail = %q, want starting-check copy", rec.Primary.Detail)
+	if rec.Primary.Detail != "Ready for focused practice." {
+		t.Fatalf("placement-only KindPractice detail = %q, want neutral practice copy", rec.Primary.Detail)
 	}
 
 	report, err := h.app.familyRecord(u.ID, true)
@@ -2223,7 +2249,7 @@ func TestGrade4ParentCopyCleanMathAndPlacementOnlyPracticeDetail(t *testing.T) {
 	weekly := report["weekly"].(weeklyEvidence)
 	stance, _ := report["stance"].(*grade4ParentStance)
 	if !strings.Contains(weekly.NextReason, "Practice “Comparing fractions”") ||
-		!strings.Contains(weekly.NextReason, "Suggested from the starting check; ready for focused practice") {
+		!strings.Contains(weekly.NextReason, "Ready for focused practice") || strings.Contains(weekly.NextReason, "Suggested from the starting check") {
 		t.Fatalf("Parent NextReason must positively emit placement-only queue wording for Comparing fractions, got %q", weekly.NextReason)
 	}
 	if strings.Contains(weekly.NextReason, "has not stuck yet") {

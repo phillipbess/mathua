@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/chuma-beep/mathua/internal/mastery"
+	"github.com/chuma-beep/mathua/internal/quiz"
 	"github.com/chuma-beep/mathua/internal/storage"
 )
 
@@ -44,6 +45,20 @@ func TestGrade4SentinelGuidedPracticeNeverEarnsIndependentCredit(t *testing.T) {
 	evInd := grade4EvaluateTopicAttempts("arith.sub.zeros", indepRetained)
 	if evInd.Status != "retained" || evInd.Independent != 2 {
 		t.Fatalf("spaced fresh independent checks must earn retained: got %+v", evInd)
+	}
+
+	// A raw review row alone cannot establish independence for Lantern.
+	now := t0.Add(8 * 24 * time.Hour)
+	rows := []storage.AttemptEntry{
+		indepRetained[1],
+		{ID: 12, ConceptID: productConcept, Source: "review", SessionID: "r", Question: "6 × 27 = ?", Correct: true, Timestamp: now.Add(-time.Hour)},
+		{ID: 13, ConceptID: productConcept, Source: "quiz", Question: "6 × 25 = ?", Correct: false, Timestamp: now.Add(-7 * 24 * time.Hour)},
+	}
+	seen := []lanternExposure{{ReviewSession: "r", Question: rows[1].Question, Clue: &quiz.LanternDraft{}, HelpedAt: rows[1].Timestamp.UnixNano()}}
+	week := summarizeLantern(rows, seen, now)
+	_, course, _ := (&Server{}).buildGrade4Insights("", rows, nil, week, nil, nil, nil, nil, now)
+	if week.Independent != 1 || week.Correct != 0 || course.Independent != 2 || course.Correct != 1 || course.ActiveTopics != 2 {
+		t.Fatalf("helped review or cutoff changed mixed weekly evidence: Lantern %d/%d, course %+v", week.Correct, week.Independent, course)
 	}
 }
 

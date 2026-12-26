@@ -185,13 +185,18 @@ func (s *Server) buildGrade4Insights(
 	missesByConcept := make(map[string][]storage.AttemptEntry)
 	indepByConcept := make(map[string][]storage.AttemptEntry)
 	practiceByConcept := make(map[string][]storage.AttemptEntry)
-	weekIndep := 0
-	weekCorrect := 0
+	// Only the Lantern summary has the exposure history to distinguish a
+	// fresh check from a helped, repeated or corrected review.
+	weekIndep := weekly.Independent
+	weekCorrect := weekly.Correct
 	weekPractice := 0
 	weekPlacement := 0
 	weekPlacementCorrect := 0
 	lanternPlacement := 0
 	weekActiveSet := make(map[string]bool)
+	if weekly.Independent > 0 {
+		weekActiveSet[productConcept] = true
+	}
 	weekPlacementSet := make(map[string]bool)
 	weekPlacementProbeSet := make(map[string]bool)
 	allPlacementHaveProbeID := true
@@ -213,11 +218,14 @@ func (s *Server) buildGrade4Insights(
 		if a.ConceptID == productConcept && a.Source == "diagnostic" {
 			lanternPlacement++
 		}
-		if !a.Timestamp.After(weekStart) {
+		if a.Timestamp.Before(weekStart) {
 			priorHistory = append(priorHistory, a)
 		} else if concepts.IsGrade4Approved(a.ConceptID) {
 			switch a.Source {
 			case "quiz", "review":
+				if a.ConceptID == productConcept {
+					break
+				}
 				weekActiveSet[a.ConceptID] = true
 				weekIndep++
 				if a.Correct {
@@ -275,8 +283,8 @@ func (s *Server) buildGrade4Insights(
 		weekPlacementQuestions = len(weekPlacementProbeSet)
 	}
 	courseWeekly := &grade4CourseWeekly{
-		WindowStart:        weekStart.UTC().Format(time.RFC3339),
-		AsOf:               now.UTC().Format(time.RFC3339),
+		WindowStart:        weekStart.UTC().Format(time.RFC3339Nano),
+		AsOf:               now.UTC().Format(time.RFC3339Nano),
 		Independent:        weekIndep,
 		Correct:            weekCorrect,
 		ActiveTopics:       len(weekActiveSet),
@@ -396,7 +404,7 @@ func (s *Server) buildGrade4Insights(
 		}
 
 		// Blocking prerequisites from already-fetched snapshots (zero DB queries).
-		if dag != nil && snaps != nil && (t.Status == "untested" || t.Status == "needs_check" || t.Status == "mixed") {
+		if dag != nil && snaps != nil && (t.Status == "untested" || t.Status == "needs_check" || t.Status == "mixed" || t.Status == "practiced") {
 			if c := dag.Concept(t.ConceptID); c != nil {
 				elig := scheduler.EligibilityOf(snaps, now, c)
 				if len(elig.Missing) > 0 {
@@ -588,6 +596,7 @@ func buildGrade4ParentStance(
 	// >= 2 distinct questions without recovery).
 	var stuck *reviewedTopicSummary
 	var stuckPractice *reviewedTopicSummary
+	var recentPractice *reviewedTopicSummary
 	var freshMiss *reviewedTopicSummary
 	for i := range topics {
 		t := &topics[i]
@@ -602,6 +611,9 @@ func buildGrade4ParentStance(
 					freshMiss = t
 				}
 			}
+		}
+		if t.UnresolvedPracticeDistinct >= 2 && (recentPractice == nil || t.Timestamp > recentPractice.Timestamp) {
+			recentPractice = t
 		}
 		if t.UnresolvedPracticeConsec >= 4 && t.UnresolvedPracticeDistinct >= 2 {
 			if stuckPractice == nil || t.UnresolvedPracticeConsec > stuckPractice.UnresolvedPracticeConsec || (t.UnresolvedPracticeConsec == stuckPractice.UnresolvedPracticeConsec && t.Timestamp > stuckPractice.Timestamp) {
@@ -718,8 +730,14 @@ func buildGrade4ParentStance(
 		}
 	}
 	ask, offline := promptForConcept(focusCID, focusTitle, "")
-	reason := "No unresolved multi-question gaps right now. Let Mathua guide the next step and check back after a few sessions."
-	if weekly.DueReviewCount > 0 {
+	reason := "Let Mathua guide the next step and check back after a few sessions."
+	if p := recentPractice; p != nil {
+		reason = fmt.Sprintf("%s had misses on %d different practice questions. These were guided practice.", p.Title, p.UnresolvedPracticeDistinct)
+		if len(p.BlockedBy) > 0 {
+			reason += " Mathua is working on earlier skills first."
+		}
+		reason += " Follow the next lesson and check back after practice."
+	} else if weekly.DueReviewCount > 0 {
 		reason = fmt.Sprintf("%d spaced review(s) are currently due in Mathua's queue. No parent step-in needed.", weekly.DueReviewCount)
 	} else if len(placementMissTopics) > 0 {
 		listed := placementMissTopics

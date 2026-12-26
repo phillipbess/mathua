@@ -115,7 +115,10 @@ describe('BLIND-END-USER Finding 1 & 2: Prerequisite recovery and comma format g
     rerender(<PrerequisitePanel prerequisites={[...prereqs, { ...prereqs[0], conceptId: 'arith.sub.double', title: 'Two-digit subtraction' }]} returnStack={stack} actionTarget="learn" />)
     expect(screen.getByRole('link', { name: /Open Three-digit addition/ })).toBeVisible()
     expect(screen.getByRole('link', { name: /Open Two-digit subtraction/ })).toBeVisible()
-    expect(screen.getByText(/Start with either lesson/)).toBeVisible()
+    expect(screen.getByText(/Start with one of these lessons/)).toBeVisible()
+    rerender(<PrerequisitePanel prerequisites={[...prereqs, { ...prereqs[0], conceptId: 'arith.sub.double', title: 'Two-digit subtraction' }, { ...prereqs[0], conceptId: 'arith.place.tens', title: 'Tens and ones' }]} returnStack={stack} actionTarget="learn" />)
+    expect(screen.getByText(/Start with one of these lessons/)).toBeVisible()
+    expect(screen.getAllByRole('link', { name: /Open / })).toHaveLength(3)
     rerender(<PrerequisitePanel prerequisites={prereqs} returnStack={stack} />)
     const studyLink = screen.getByRole('link', { name: 'Study →' })
     expect(studyLink.getAttribute('href')).toBe(

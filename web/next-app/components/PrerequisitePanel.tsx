@@ -76,7 +76,7 @@ export default function PrerequisitePanel({
   // the learner can *study* a prerequisite they cannot yet practise.
   const multiple = actionTarget === 'learn' && prerequisites.length > 1
   const body = multiple
-    ? 'Start with either lesson. Come back after practice to see which skills still need work.'
+    ? 'Start with one of these lessons. Come back after practice to see which skills still need work.'
     : intro ?? "You're not ready to practise this topic yet. Study the prerequisites below, then return to check your readiness."
   return (
     <section
