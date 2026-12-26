@@ -423,7 +423,7 @@ export default function OnboardPage() {
       const stored = readFamilySession(ownerId)
       setHasPaused(Boolean(stored.sid))
       setDemo(false)
-      if (stored.step === 'diagnostic' && stored.sid) {
+      if (stored.sid && (stored.step === 'diagnostic' || new URLSearchParams(window.location.search).get('resume') === '1')) {
         resumeOnEntry(stored.sid)
         return
       }

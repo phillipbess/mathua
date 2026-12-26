@@ -297,6 +297,24 @@ describe('Nightfall Grade 4 starting check on /onboard', () => {
     expect(api.startGoalDiagnosticName).not.toHaveBeenCalled()
   })
 
+  it('opens the saved question directly from Home Resume without another click', async () => {
+    localStorage.setItem('mathua_family_placement:guest-fam-1', JSON.stringify({ sid: 'paused-1', at: Date.now() }))
+    vi.mocked(api.resumeGoalDiagnostic).mockResolvedValueOnce({
+      done: false, question: '3 + 6 = ?', concept_id: 'arith.add.single', grading_type: 'numeric',
+      progress: { answered: 1, estimated_total: 6, min_total: 4, max_total: 10, probe_budget: 10, done: false },
+    } as never)
+    const previousURL = window.location.href
+    window.history.replaceState(null, '', '/onboard?resume=1')
+    try {
+      render(<OnboardPage />)
+      expect(await screen.findByText('3 + 6 = ?')).toBeInTheDocument()
+      expect(api.resumeGoalDiagnostic).toHaveBeenCalledTimes(1)
+      expect(api.startGoalDiagnostic).not.toHaveBeenCalled()
+    } finally {
+      window.history.replaceState(null, '', previousURL)
+    }
+  })
+
   it('isolates stored placement by profile without storing tokens, auto-resumes on reload and preserves session on transient error', async () => {
     vi.mocked(api.startGoalDiagnostic).mockResolvedValueOnce({
       session_id: 'fam-sess-p1',

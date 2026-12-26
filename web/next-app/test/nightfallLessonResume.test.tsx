@@ -87,6 +87,35 @@ afterEach(() => {
 })
 
 describe('Nightfall LearnStepper resume and UX', () => {
+  it('restores a correction alongside the successful recovery after a reload', async () => {
+    vi.mocked(api.getLessonState).mockResolvedValue({ authoritative: true,
+      state: { concept_id: 'arith.add.four_digit', kp_index: 0, answered: 0, correct: 0, consecutive: 0,
+        pending_question: { question: '6343 + 3564 = ?', answer_input_mode: 'numeric' } },
+    })
+    vi.mocked(api.getLessonPractice).mockResolvedValue({ questions: [
+      { question: '4319 + 4500 = ?', answer_input_mode: 'numeric' },
+      { question: '6318 + 1123 = ?', answer_input_mode: 'numeric' },
+    ] } as never)
+    vi.mocked(api.submitStudyAnswer)
+      .mockResolvedValueOnce({ correct: false, expected_answer: '9907', explanation: 'Trade ten tens.' } as never)
+      .mockResolvedValueOnce({ correct: true, expected_answer: '8819', explanation: 'Add each column.' } as never)
+    const first = render(<LearnStepper conceptId="arith.add.four_digit" />)
+    for (const [question, value] of [['6343 + 3564 = ?', '9897'], ['4319 + 4500 = ?', '8819']]) {
+      await screen.findByText(question)
+      fireEvent.change(screen.getAllByLabelText('Your answer').at(-1)!, { target: { value } })
+      fireEvent.click(screen.getByRole('button', { name: 'Check' }))
+    }
+    await screen.findByText('6318 + 1123 = ?')
+    first.unmount()
+    const saved = vi.mocked(api.saveLessonState).mock.calls.at(-1)![0]
+    vi.mocked(api.getLessonState).mockResolvedValue({ authoritative: true, state: saved, clientSeq: saved.client_seq ?? 0 })
+    render(<LearnStepper conceptId="arith.add.four_digit" />)
+    await screen.findByText('6318 + 1123 = ?')
+    expect(document.querySelector('[data-feedback-card="miss"]')).toHaveTextContent('Trade ten tens.')
+    expect(document.querySelector('[data-feedback-card="correct"]')).toHaveTextContent('Add each column.')
+    expect(api.submitStudyAnswer).toHaveBeenCalledTimes(2)
+  })
+
   it('keeps Show why open only for the same resumed section and learner', async () => {
     sessionStorage.clear()
     vi.mocked(api.getLessonState).mockResolvedValue({

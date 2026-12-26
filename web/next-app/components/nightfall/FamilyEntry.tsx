@@ -60,7 +60,7 @@ function describe({ primary, family }: RecommendationRes): Card {
       title: resume ? 'Back to your check' : 'Find your starting point',
       detail: resume ? 'Pick up your starting check where you left off.' : 'Up to 20 short questions, one at a time. Your answers help us choose what to practice. You can pause anytime.',
       action: resume ? 'Resume' : 'Start the check',
-      href: resume ? href : '/onboard?autostart=1',
+      href: resume ? '/onboard?resume=1' : '/onboard?autostart=1',
     }
   }
   if (resume === 'study') {

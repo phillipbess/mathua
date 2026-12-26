@@ -221,6 +221,12 @@ describe('Nightfall home', () => {
     expect(screen.getByText(/Up to 20 short questions/i)).toBeInTheDocument()
   })
 
+  it('requests direct resume for an already paused placement', async () => {
+    next.mockResolvedValueOnce({ ...queue, primary, family: { resume: 'placement', href: '/onboard' } })
+    show()
+    expect(await screen.findByRole('link', { name: 'Resume' })).toHaveAttribute('href', '/onboard?resume=1')
+  })
+
   it('shows honest Grade 4 completion copy when graph fallback reports course end and suppresses it while waiting', async () => {
     const completeDetail =
       '57 of 74 Grade 4 topics are mastered (1 core skill and 16 earlier foundations rest on placement). Spaced reviews will keep mastered skills sharp, and moving beyond Grade 4 is a parent decision (later catalog topics have not been through this Grade 4 review).'

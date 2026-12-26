@@ -235,10 +235,19 @@ function visualDraftEqual(a?: Grade4VisualDraft, b?: Grade4VisualDraft): boolean
     && (a.sub_trade_t ?? 0) === (b.sub_trade_t ?? 0)
 }
 
+type LocalFeedback = { correct?: boolean; question: string; answer: string; text: string; expected: string; diagnosis: string }
+
+function validLocalFeedback(value: unknown): value is LocalFeedback {
+  const f = value as Partial<LocalFeedback> | null
+  return !!f && typeof f.question === 'string' && typeof f.answer === 'string'
+    && typeof f.text === 'string' && typeof f.expected === 'string' && typeof f.diagnosis === 'string'
+}
+
 interface LocalGrade4LessonState extends Grade4LessonState {
   local_dirty?: boolean
   // Display only. Never send a previous answer or explanation as a draft.
-  correction?: { correct?: boolean; question: string; answer: string; text: string; expected: string; diagnosis: string }
+  correction?: LocalFeedback
+  earlier?: LocalFeedback[]
 }
 
 function toServerLessonState(state: Grade4LessonState): Grade4LessonState {
@@ -288,10 +297,8 @@ function readLocalLessonState(conceptId: string): LocalGrade4LessonState | null 
       visual_draft: visualDraft,
       client_seq: clientSeq,
       local_dirty: parsed.local_dirty === true,
-      correction: parsed.correction && typeof parsed.correction.question === 'string'
-        && typeof parsed.correction.answer === 'string' && typeof parsed.correction.text === 'string'
-        && typeof parsed.correction.expected === 'string' && typeof parsed.correction.diagnosis === 'string'
-        ? parsed.correction : undefined,
+      correction: validLocalFeedback(parsed.correction) ? parsed.correction : undefined,
+      earlier: Array.isArray(parsed.earlier) ? parsed.earlier.slice(-5).filter(validLocalFeedback) : undefined,
     }
   } catch {
     return null
@@ -310,6 +317,11 @@ function writeLocalLessonState(state: Grade4LessonState, localDirty = false, cor
       previous.answered === state.answered && previous.correct === state.correct &&
       (!previous.pending_question || previous.pending_question.question === pendingQuestion?.question)
     const payload: LocalGrade4LessonState = {
+      // Only append on a matching question's grade, never on a draft save.
+      earlier: correction && previous?.correction && previous.kp_index === state.kp_index &&
+        previous.answered + 1 === state.answered && previous.pending_question?.question === correction.question
+        ? [...(previous.earlier ?? []), previous.correction].slice(-5)
+        : sameStep ? previous.earlier : undefined,
       correction: correction ?? (sameStep ? previous.correction : undefined),
       concept_id: state.concept_id,
       kp_index: state.kp_index,
@@ -737,15 +749,14 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
         frozenAnswersRef.current.clear()
         latestDraftsRef.current.set(resumedKey, { answer: restoredDraft, visualDraft: restoredVisualDraft })
         const local = readLocalLessonState(conceptId)
-        const prev = local?.correction
-        const lastCorrection: QEntry[] = prev && local.kp_index === resumed.kp_index &&
+        const lastCorrection: QEntry[] = local?.correction && local.kp_index === resumed.kp_index &&
           local.answered === resumed.answered && local.correct === resumed.correct &&
-          local.pending_question?.question === first.question && prev.question !== first.question
-          ? [{
-            key: nextKey(), kind: 'q', kpIndex: resumed.kp_index, q: { question: prev.question },
+          local.pending_question?.question === first.question
+          ? [...(local.earlier ?? []), local.correction].filter(prev => prev.question !== first.question).map(prev => ({
+            key: nextKey(), kind: 'q' as const, kpIndex: resumed.kp_index, q: { question: prev.question },
             answer: prev.answer, checking: false, servedAt: Date.now(),
             feedback: { correct: prev.correct === true, xp: 0, expected: prev.expected, text: prev.text, diagnosis: prev.diagnosis },
-          }] : []
+          })) : []
         const sectionKey = nextKey()
         if (exampleOpen(conceptId, resumed.kp_index)) setRevealedKpDivs({ [sectionKey]: true })
         setEntries([
@@ -1449,6 +1460,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
                   } else if (resume === 'quiz' || resume === 'lesson' || resume === 'followup') {
                     nextLabel = 'Resume check'
                   } else if (resume === 'placement') {
+                    nextHref = '/onboard?resume=1'
                     nextLabel = 'Resume placement check'
                   } else if (resume === 'practice') {
                     nextLabel = 'Continue with The Lantern Observatory'
