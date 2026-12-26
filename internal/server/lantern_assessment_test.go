@@ -124,7 +124,7 @@ func TestGrade4LessonEligibility(t *testing.T) {
 				t.Fatal("opened two runs")
 			}
 			_, p, _ = openLanternMode(t, mux, tok, "1")
-			if p.Step != "quiz" || p.NextHref != lanternCheckHref {
+			if p.Step != "quiz" || p.NextHref != lanternCheckHref+"&resume=1" {
 				t.Fatalf("lost quiz on reopen: %+v", p)
 			}
 			assertGrade4StorageUnchanged(t, s, id, before)

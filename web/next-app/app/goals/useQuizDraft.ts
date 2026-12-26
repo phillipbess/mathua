@@ -127,6 +127,8 @@ export function formatScratchToggleLabel(
   return 'Scratch work (saved)'
 }
 
+const ADVANCED = 'mathua:quiz:advanced'
+
 export function useQuizDraft(opts: {
   sessionId: string
   workId: string
@@ -142,6 +144,7 @@ export function useQuizDraft(opts: {
     enabled && initialPending ? 'pending' : '',
   )
 
+  const [retired, setRetired] = useState('')
   const activeKeyRef = useRef(currentKey)
   const sessionRef = useRef(sessionId)
   const workRef = useRef(workId)
@@ -287,10 +290,30 @@ export function useQuizDraft(opts: {
     }, 300)
   }, [cancelTimer, flush, pendingStatus])
 
+  useEffect(() => {
+    if (process.env.MATHUA_GRADE4 !== '1' || !currentKey) return
+    function onAdvance(event: StorageEvent) {
+      if (event.key !== ADVANCED || event.newValue !== currentKey) return
+      cancelTimer()
+      activeKeyRef.current = ''
+      dirtyRef.current = false
+      setRetired(currentKey)
+    }
+    window.addEventListener('storage', onAdvance)
+    return () => window.removeEventListener('storage', onAdvance)
+  }, [currentKey, cancelTimer])
+
   const clearCurrentWork = useCallback(
     (sid = sessionRef.current, wid = workRef.current) => {
       cancelTimer()
       clearLocalQuizDraft(sid, wid)
+      // Only confirmed work transitions retire another copy, never a draft ack.
+      if (process.env.MATHUA_GRADE4 === '1' && sid && wid) {
+        try {
+          localStorage.setItem(ADVANCED, `${sid}:${wid}`)
+          localStorage.removeItem(ADVANCED)
+        } catch { /* Server still validates every work ID. */ }
+      }
       if (sid === sessionRef.current && wid === workRef.current) {
         dirtyRef.current = false
         localSavedRef.current = false
@@ -305,6 +328,7 @@ export function useQuizDraft(opts: {
     queueDraft,
     cancelPending,
     resumePending,
+    retiredElsewhere: Boolean(currentKey && retired === currentKey),
     clearCurrentWork,
   }
 }

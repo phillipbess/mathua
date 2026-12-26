@@ -66,6 +66,34 @@ afterEach(() => {
 })
 
 describe('Resume UI recovery for lesson checks and routine quizzes', () => {
+  it('retires only the question advanced in another tab before more work is entered', async () => {
+    vi.stubEnv('MATHUA_GRADE4', '1')
+    try {
+      vi.mocked(startQuizSession).mockResolvedValueOnce({
+        session_id: 'sess-L1', concept_id: 'arith.mult.double', done: false, lesson: flaggedCalc,
+      }).mockResolvedValueOnce({
+        session_id: 'sess-L1', concept_id: 'arith.mult.double', done: false, lesson: flaggedSplit,
+      })
+      render(<QuizHost lesson="lantern" />)
+      fireEvent.click(screen.getByRole('button', { name: 'Start check' }))
+      const input = await screen.findByRole('textbox', { name: 'Answer' })
+      const advance = (key: string) => fireEvent(window, new StorageEvent('storage', {
+        key: 'mathua:quiz:advanced', newValue: key,
+      }))
+      advance('sess-L2:w-calc-1')
+      expect(input).toBeVisible()
+      fireEvent.change(input, { target: { value: '9' } })
+      advance('sess-L1:w-calc-1')
+      expect(screen.queryByRole('textbox', { name: 'Answer' })).toBeNull()
+      expect(submitQuizAnswer).not.toHaveBeenCalled()
+      fireEvent.click(screen.getByRole('button', { name: 'Check saved progress' }))
+      expect(await screen.findByRole('heading', { name: flaggedSplit.prompt! })).toBeVisible()
+      expect(saveQuizDraft).not.toHaveBeenCalled()
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
+
   it('restores server draft without blank overwrite, syncs edits, echoes work_id and clears acknowledged local draft', async () => {
     vi.mocked(startQuizSession).mockResolvedValueOnce({
       session_id: 'sess-L1',

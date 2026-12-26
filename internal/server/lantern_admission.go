@@ -231,7 +231,7 @@ func (s *Server) displayLantern(id string, page lanternPage) lanternPage {
 		s.mu.Lock()
 		active := s.liveQuizSessionLocked(id)
 		if active != nil && active.Lantern != nil {
-			page.NextHref = lanternCheckHref
+			page.NextHref = lanternCheckHref + "&resume=1"
 			page.NextLabel = "Resume lesson check"
 		}
 		s.mu.Unlock()
