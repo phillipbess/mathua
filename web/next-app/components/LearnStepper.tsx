@@ -1724,10 +1724,13 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
     return seen
   }, [entries])
 
-  if (staleLesson) return <section role="status">
-    <p>The learner or lesson changed in another tab. Reopen Learn to see the latest work.</p>
-    <a href="/learn">Back to Learn</a>
-  </section>
+  if (staleLesson) return (
+    <section role="status" className="max-w-2xl mx-auto rounded-2xl border border-[#3c5684] bg-[#132343] p-6 text-[#fff9ec]">
+      <p className="text-lg font-semibold">The learner or lesson changed in another tab.</p>
+      <p className="mt-2 text-[#dbe5ff]">Go back to Learn to see your latest work.</p>
+      <a className="inline-flex items-center min-h-[44px] py-2 mt-3 rounded-xl bg-[#ffcd79] px-5 font-semibold text-[#101b35]" href="/learn">Back to Learn</a>
+    </section>
+  )
 
   if (loading && entries.length === 0) {
     return <div className="p-6 border border-mathua-border bg-mathua-surface"><p className="font-mono text-xs text-mathua-muted">Loading lesson…</p></div>
