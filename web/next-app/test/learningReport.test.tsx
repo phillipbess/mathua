@@ -537,7 +537,7 @@ describe('local learning report', () => {
     const summaryRegion = screen.getByRole('region', { name: 'Learning summary' })
     expect(summaryRegion).toHaveTextContent('Starting check items to revisit: Subtracting across zeros (missed 2 of 2 on starting check), Comparing fractions (1 of 2 right on starting check).')
     expect(screen.getByTestId('course-practiced-pending')).toHaveTextContent('Practiced, awaiting an independent check: Subtraction with regrouping (missed 1 of 1 on starting check; 2 of 3 right in practice).')
-    expect(screen.getByTestId('course-placement-passed')).toHaveTextContent('Cleared on starting check (provisional, not yet checked independently): Place value to hundreds (2/2).')
+    expect(screen.getByTestId('course-placement-passed')).toHaveTextContent('Cleared on starting check (provisional, not yet checked independently): Place value to hundreds (2/2), Two-digit multiplication (2/2).')
     expect(screen.getByTestId('course-practiced-pending')).not.toHaveTextContent('Place value to hundreds')
     expect(summaryRegion).toHaveTextContent('16 of 20 starting-check questions right across 12 topics · 3 practice items across 1 topic')
     expect(summaryRegion).not.toHaveTextContent('(The Lantern Observatory)')
@@ -550,7 +550,7 @@ describe('local learning report', () => {
     const html = await readBlob(createObjectURL.mock.calls[0][0])
     expect(html).toContain('Starting check items to revisit: Subtracting across zeros (missed 2 of 2 on starting check), Comparing fractions (1 of 2 right on starting check).')
     expect(html).toContain('Practiced, awaiting an independent check: Subtraction with regrouping (missed 1 of 1 on starting check; 2 of 3 right in practice).')
-    expect(html).toContain('Cleared on starting check (provisional, not yet checked independently): Place value to hundreds (2/2).')
+    expect(html).toContain('Cleared on starting check (provisional, not yet checked independently): Place value to hundreds (2/2), Two-digit multiplication (2/2).')
     expect(html).toContain('Place value to hundreds · Starting check only (provisional) (got 2 of 2 right on starting check)')
     const skyNote = 'Night Sky also charts 2 topics estimated from the starting check. They stay under Not checked yet until there is direct work.'
     expect(screen.getByText(skyNote)).toBeInTheDocument()

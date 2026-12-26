@@ -548,6 +548,10 @@ export default function LessonEvidence({
   const skyEstimates = new Set(weekly?.sky_estimated_ids ?? [])
   const lanternPlacement = weekly?.lantern_placement ?? 0
   const lanternPlacementCorrect = weekly?.lantern_placement_correct
+  const clearedPlacement = coursePlacementPassed.map(t => `${t.title} (${t.placement_correct}/${t.placement})`)
+  const lanternClearedPlacement = lanternUntouched && !lanternHasGap && !hasLanternIndependentCheck
+    && !weekly?.guided_items && lanternPlacement > 0 && lanternPlacementCorrect === lanternPlacement
+  if (lanternClearedPlacement) clearedPlacement.push(`Two-digit multiplication (${lanternPlacementCorrect}/${lanternPlacement})`)
   const showStrandMap = strands.length > 0 && (hasOtherTopicActivity || !lanternUntouched || lanternPlacement > 0)
   const formatStrandLine = (s: StrandSummary) => {
     const parts: string[] = []
@@ -729,9 +733,9 @@ export default function LessonEvidence({
                     {courseLimited.length > 0 && (
                       <p data-report-text="">Limited independent evidence: {formatTopicSummary(courseLimited)}.</p>
                     )}
-                    {coursePlacementPassed.length > 0 && (
+                    {clearedPlacement.length > 0 && (
                       <p data-report-text="" data-testid="course-placement-passed">
-                        Cleared on starting check (provisional, not yet checked independently): {coursePlacementPassed.map(t => `${t.title} (${t.placement_correct}/${t.placement})`).join(', ')}.
+                        Cleared on starting check (provisional, not yet checked independently): {clearedPlacement.join(', ')}.
                       </p>
                     )}
                     {coursePlacementOther.length > 0 && (
@@ -745,7 +749,7 @@ export default function LessonEvidence({
                         {!lanternHasStrength && summary.reviewLabel && <p data-report-text="" className="font-semibold">{summary.reviewLabel}</p>}
                         {!lanternHasStrength && summary.reviewOutcome && <p data-report-text="">{summary.reviewOutcome}</p>}
                       </>
-                    ) : lanternUntouched && (hasOtherTopicActivity || lanternPlacement > 0) ? (
+                    ) : lanternClearedPlacement ? null : lanternUntouched && (hasOtherTopicActivity || lanternPlacement > 0) ? (
                       <p data-report-text="">
                         {lanternPlacement > 0
                           ? `Two-digit multiplication has starting-check results only (${formatPlacementOutcome(lanternPlacement, lanternPlacementCorrect)}); not checked independently yet.`
