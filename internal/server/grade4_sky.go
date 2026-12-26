@@ -146,6 +146,33 @@ func (s *Server) buildGrade4Sky(studentID string, now time.Time) (*grade4SkyResp
 	return projectGrade4Sky(dag, history, seen, progressMap, now), nil
 }
 
+// grade4HasIndependentMastery reports whether the learner has earned
+// independent (starlit or golden) evidence for conceptID, reusing the exact
+// same attempt grouping, clock-rollback guard and evidence evaluation as Night
+// Sky and the parent learning report.
+func (s *Server) grade4HasIndependentMastery(studentID, conceptID string) bool {
+	if !s.grade4 || studentID == "" || conceptID == "" {
+		return false
+	}
+	history, seen, err := s.lanternReportHistory(studentID)
+	if err != nil {
+		return false
+	}
+	byConcept, _ := groupSkyAttempts(history, time.Now())
+	rows := byConcept[conceptID]
+	var prog *storage.ConceptProgress
+	if p, err := s.repo.GetProgress(studentID, conceptID); err == nil {
+		prog = p
+	}
+	var tier string
+	if conceptID == productConcept {
+		tier, _, _ = evaluatePermanentLanternStar(rows, seen, prog)
+	} else {
+		tier, _, _ = evaluatePermanentStar(conceptID, rows, prog)
+	}
+	return tier == "starlit" || tier == "golden"
+}
+
 func evaluatePermanentStar(conceptID string, rows []storage.AttemptEntry, prog *storage.ConceptProgress) (tier string, firstLit time.Time, goldenAt time.Time) {
 	hasActivity := len(rows) > 0
 	seen := make(map[string]bool)

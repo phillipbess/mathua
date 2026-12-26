@@ -341,6 +341,7 @@ export { hrefConceptId as headConceptId }
 export default function LearnStepper({ conceptId, lanternWall = false, returnStack = [] }: Props) {
   const [entries, setEntries] = useState<Entry[]>([])
   const latestDraftsRef = useRef<Map<number, { answer: string; visualDraft?: Grade4VisualDraft }>>(new Map())
+  const frozenAnswersRef = useRef<Map<number, string>>(new Map())
   const [kps, setKps] = useState<KpInfo[]>([])
   // The concept's own diagram. The KP endpoint has always returned it and the client has
   // always dropped it, so the one figure guaranteed to be relevant to the concept being
@@ -546,7 +547,10 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
       const isFamilyMode = process.env.MATHUA_GRADE4 === '1'
       const totalKps = Math.max((kpRes.kps ?? []).length, 1)
       let resumed: Grade4LessonState | null = null
-      if (!skipResume && isFamilyMode && conceptId !== 'arith.mult.double' && readyRes.state !== 'mastered') {
+      const alreadyDemonstrated = isFamilyMode
+        ? readyRes.independent_mastered === true
+        : readyRes.state === 'mastered'
+      if (!skipResume && isFamilyMode && conceptId !== 'arith.mult.double' && !alreadyDemonstrated) {
         const localBefore = readLocalLessonState(conceptId)
         const serverRes = await getLessonState(conceptId)
         saveSeqRef.current = syncSharedLessonSeq(Math.max(
@@ -705,6 +709,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
         }
         const resumedKey = nextKey()
         latestDraftsRef.current.clear()
+        frozenAnswersRef.current.clear()
         latestDraftsRef.current.set(resumedKey, { answer: restoredDraft, visualDraft: restoredVisualDraft })
         setEntries([
           { key: nextKey(), kind: 'kpdiv', kpIndex: resumed.kp_index },
@@ -790,6 +795,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
   useEffect(() => {
     clearPendingSaveTimer()
     latestDraftsRef.current.clear()
+    frozenAnswersRef.current.clear()
     setEntries([])
     setKpIndex(0)
     setAnsweredCount(0)
@@ -818,6 +824,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
       void clearLessonState(conceptId, saveSeqRef.current)
     }
     latestDraftsRef.current.clear()
+    frozenAnswersRef.current.clear()
     setEntries([])
     setKpIndex(0)
     setAnsweredCount(0)
@@ -846,7 +853,9 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
   const family = process.env.MATHUA_GRADE4 === '1'
   const conceptTitle = conceptDisplayLabel(conceptId)
   const familyTablesDiagram = family && conceptId === 'arith.mult.2_5_10'
-  const isMastered = readiness?.state === 'mastered'
+  const isMastered = family
+    ? readiness?.independent_mastered === true
+    : readiness?.state === 'mastered'
   const hasDone = entries.some(e => e.kind === 'done')
   const hasBlockEnd = entries.some(e => e.kind === 'study_block_end')
   const hasCooldown = entries.some(e => e.kind === 'cooldown')
@@ -966,8 +975,17 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
   }
 
   function setEntry(key: number, patch: Partial<QEntry>) {
+    const isExternalInputPatch =
+      ('answer' in patch || 'visualDraft' in patch) &&
+      !('checking' in patch) &&
+      !('feedback' in patch) &&
+      !('q' in patch) &&
+      !('blockedPrerequisiteIds' in patch) &&
+      (patch.error === undefined || patch.error === '')
+    if (isExternalInputPatch && frozenAnswersRef.current.has(key)) return
     const prevDraft = latestDraftsRef.current.get(key)
     const target = entries.find(e => e.key === key && e.kind === 'q') as QEntry | undefined
+    if (isExternalInputPatch && (target?.checking || target?.feedback)) return
     const nextAnswer = patch.answer !== undefined ? patch.answer : (prevDraft?.answer ?? target?.answer ?? '')
     const nextVisualDraft = 'visualDraft' in patch ? patch.visualDraft : (prevDraft ? prevDraft.visualDraft : target?.visualDraft)
     if (patch.answer !== undefined || 'visualDraft' in patch) {
@@ -1106,19 +1124,25 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
 
   async function handleCheck(key: number) {
     const entry = entries.find(e => e.key === key && e.kind === 'q') as QEntry | undefined
-    const currentAnswer = (latestDraftsRef.current.get(key)?.answer ?? entry?.answer ?? '').trim()
-    if (!entry || !currentAnswer || entry.checking || entry.feedback || entry.blockedPrerequisiteIds !== undefined) return
-    const incomplete = incompleteAnswerGuidance(conceptId, entry.q.question, currentAnswer, family)
+    const submittedAnswer = (latestDraftsRef.current.get(key)?.answer ?? entry?.answer ?? '').trim()
+    if (!entry || !submittedAnswer || entry.checking || entry.feedback || entry.blockedPrerequisiteIds !== undefined || frozenAnswersRef.current.has(key)) return
+    const incomplete = incompleteAnswerGuidance(conceptId, entry.q.question, submittedAnswer, family)
     if (incomplete) {
       setEntry(key, { error: incomplete })
       return
     }
+    const latestVisualDraft = latestDraftsRef.current.has(key)
+      ? latestDraftsRef.current.get(key)?.visualDraft
+      : entry.visualDraft
+    frozenAnswersRef.current.set(key, submittedAnswer)
+    latestDraftsRef.current.set(key, { answer: submittedAnswer, visualDraft: latestVisualDraft })
     clearPendingSaveTimer()
-    setEntry(key, { checking: true, error: '' })
+    setEntry(key, { answer: submittedAnswer, checking: true, error: '' })
     const elapsed = Math.max(0.5, (Date.now() - entry.servedAt) / 1000)
     try {
-      const res = await submitStudyAnswer(conceptId, currentAnswer, elapsed, entry.q.question)
+      const res = await submitStudyAnswer(conceptId, submittedAnswer, elapsed, entry.q.question)
       if (res.ungraded) {
+        frozenAnswersRef.current.delete(key)
         setEntry(key, { error: 'The grader is temporarily unavailable. Your answer is kept. Press Check to retry.' })
         return
       }
@@ -1169,6 +1193,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
         setMisses(0)
         setDifficulty(nextDiff)
         setEntry(key, {
+          answer: submittedAnswer,
           checking: false,
           feedback: {
             correct: true,
@@ -1250,6 +1275,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
         setMisses(m)
         setDifficulty(nextDiff)
         setEntry(key, {
+          answer: submittedAnswer,
           checking: false,
           feedback: {
             correct: false,
@@ -1456,6 +1482,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
         })
       }
     } catch (e) {
+      frozenAnswersRef.current.delete(key)
       const blockedPrerequisiteIds = getTopicLockedPrerequisites(e)
       const latestVisualDraft = latestDraftsRef.current.has(key)
         ? latestDraftsRef.current.get(key)?.visualDraft
@@ -1470,11 +1497,12 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
             answered: answeredRef.current,
             correct: correctRef.current,
             pending_question: pendingQuestion,
-            draft: currentAnswer.slice(0, 200),
+            draft: submittedAnswer.slice(0, 200),
             visual_draft: sanitizeBookmarkVisualDraft(conceptId, pendingQuestion, latestVisualDraft),
           }, true)
         }
         setEntry(key, {
+          answer: submittedAnswer,
           blockedPrerequisiteIds,
           error: 'This topic now needs prerequisite practice before you can continue. This answer was not graded.',
         })
@@ -1490,11 +1518,12 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
             answered: answeredRef.current,
             correct: correctRef.current,
             pending_question: pendingQuestion,
-            draft: currentAnswer.slice(0, 200),
+            draft: submittedAnswer.slice(0, 200),
             visual_draft: sanitizeBookmarkVisualDraft(conceptId, pendingQuestion, latestVisualDraft),
           }, true)
         }
         setEntry(key, {
+          answer: submittedAnswer,
           error: 'Lessons are paused by a parent. Your work is saved and will be waiting when lessons resume.',
         })
         return
@@ -1790,6 +1819,9 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
                   <div id={revealId}>
                     {family ? (
                       <>
+                        {hasThinkPrompt && conceptId === 'frac.ops.compare' && (
+                          <KatexContent className="mt-4 text-[16px] leading-[1.65] text-[#fff9ec] whitespace-pre-wrap">{ikp?.worked_example || 'Worked example unavailable, start practicing instead.'}</KatexContent>
+                        )}
                         {ikp?.visual ? (
                           <VisualFigure visual={ikp.visual} />
                         ) : (
@@ -1806,7 +1838,9 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
                             )}
                           </>
                         )}
-                        <KatexContent className="mt-4 text-[16px] leading-[1.65] text-[#fff9ec] whitespace-pre-wrap">{ikp?.worked_example || 'Worked example unavailable, start practicing instead.'}</KatexContent>
+                        {!(hasThinkPrompt && conceptId === 'frac.ops.compare') && (
+                          <KatexContent className="mt-4 text-[16px] leading-[1.65] text-[#fff9ec] whitespace-pre-wrap">{ikp?.worked_example || 'Worked example unavailable, start practicing instead.'}</KatexContent>
+                        )}
                         {ikp?.worked_example && (
                           <div className="mt-3">
                             <ReadAloudButton text={ikp.worked_example} />

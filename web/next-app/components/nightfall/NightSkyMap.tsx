@@ -167,16 +167,27 @@ function ConstellationCard({
         {stars.map(star => {
           const active = star.concept_id === selectedId
           return (
-            <button
-              key={star.concept_id}
-              type="button"
-              aria-pressed={active}
-              onClick={() => onSelect(star)}
-              className={`${styles.starButton} ${active ? styles.starButtonSelected : ''}`}
-            >
-              <span className={`${styles.dot} ${dotClassForStar(star)}`} aria-hidden="true" />
-              <span>{star.title}</span>
-            </button>
+            <div key={star.concept_id} className={styles.starItem}>
+              <button
+                type="button"
+                aria-pressed={active}
+                onClick={() => onSelect(star)}
+                className={`${styles.starButton} ${active ? styles.starButtonSelected : ''}`}
+              >
+                <span className={`${styles.dot} ${dotClassForStar(star)}`} aria-hidden="true" />
+                <span>{star.title}</span>
+              </button>
+              {active && star.unlocked && (
+                <Link
+                  href={`/learn?concept=${encodeURIComponent(star.concept_id)}`}
+                  prefetch={false}
+                  className={styles.starVisitInline}
+                  data-testid={`sky-open-${star.concept_id}`}
+                >
+                  Open {star.title} →
+                </Link>
+              )}
+            </div>
           )
         })}
       </div>

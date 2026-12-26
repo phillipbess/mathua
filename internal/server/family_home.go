@@ -705,7 +705,7 @@ func (s *Server) homeForLocked(id string, head *scheduler.Recommendation, clearI
 			if err != nil {
 				return view, "", "", err
 			}
-			if el.Eligible && el.State != "mastered" && el.State != "due_for_review" && !s.eng.IsGrade4ConceptCooledDown(id, productConcept) {
+			if el.Eligible && !s.grade4HasIndependentMastery(id, productConcept) && el.State != "due_for_review" && !s.eng.IsGrade4ConceptCooledDown(id, productConcept) {
 				view.Resume, view.Href = "practice", productLearnHref
 				resumeConceptID, resumeTitle = productConcept, "Two-digit multiplication"
 			}
@@ -722,7 +722,8 @@ func (s *Server) homeForLocked(id string, head *scheduler.Recommendation, clearI
 			if err != nil {
 				return view, "", "", err
 			}
-			if el.Eligible && el.State != "mastered" && el.State != "due_for_review" {
+			indMastered := s.grade4HasIndependentMastery(id, st.ConceptID)
+			if el.Eligible && !indMastered && el.State != "due_for_review" {
 				// Respect engine cooldown: let Next up offer the scheduled
 				// alternative instead of trapping the learner on a cooled
 				// bookmark, while keeping the saved bookmark intact in storage.

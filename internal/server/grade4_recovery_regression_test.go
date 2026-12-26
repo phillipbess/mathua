@@ -447,3 +447,279 @@ func TestGrade4FourDigitKP4RoundingConsistency(t *testing.T) {
 		t.Fatalf("KP4 WorkedExample should compute the ten-thousands estimate 250,000 + 140,000 = 390,000 without thousands mismatch: %q", kp4.WorkedExample)
 	}
 }
+
+func TestGrade4StartingCheckAndQuizNextFormatMetadataSentinel(t *testing.T) {
+	t.Run("starting_check_first_next_replay_and_resume_preserve_format_without_leaks", func(t *testing.T) {
+		h, _ := durableFixture(t, true)
+		tok, lid := quizGuest(t, h.mux)
+		learner := restartIdentity{ID: lid, Token: tok}
+
+		startRaw := familyRequest(t, h, learner, http.MethodPost, "/api/goal/diagnostic",
+			`{"concept_ids":["arith.mult.double","arith.sub.zeros","frac.ops.compare"]}`, http.StatusOK)
+		var start map[string]any
+		if err := json.Unmarshal([]byte(startRaw), &start); err != nil {
+			t.Fatalf("decode start: %v", err)
+		}
+		sid, _ := start["session_id"].(string)
+		cid1, _ := start["concept_id"].(string)
+		q1, _ := start["question"].(string)
+		work1, _ := start["work_id"].(string)
+		if sid == "" || cid1 == "" || work1 == "" {
+			t.Fatalf("missing start fields: %+v", start)
+		}
+		wantStartFmt := h.app.eng.AnswerFormatForQuestion(cid1, q1)
+		if start["answer_hint"] != wantStartFmt.Hint || start["answer_input_mode"] != wantStartFmt.InputMode {
+			t.Fatalf("start format mismatch for %s: got (%v,%v) want (%q,%q)", cid1, start["answer_hint"], start["answer_input_mode"], wantStartFmt.Hint, wantStartFmt.InputMode)
+		}
+
+		ansBody, _ := json.Marshal(map[string]any{
+			"session_id": sid,
+			"concept_id": cid1,
+			"answer":     "",
+			"elapsed":    4.0,
+			"dont_know":  true,
+			"work_id":    work1,
+		})
+		nextRaw := familyRequest(t, h, learner, http.MethodPost, "/api/goal/diagnostic/answer", string(ansBody), http.StatusOK)
+		var next map[string]any
+		if err := json.Unmarshal([]byte(nextRaw), &next); err != nil {
+			t.Fatalf("decode next: %v", err)
+		}
+		cid2, _ := next["concept_id"].(string)
+		q2, _ := next["question"].(string)
+		if cid2 == "" || next["done"] == true {
+			t.Fatalf("expected non-done next question, got %+v", next)
+		}
+		wantNextFmt := h.app.eng.AnswerFormatForQuestion(cid2, q2)
+		if next["answer_hint"] != wantNextFmt.Hint || next["answer_input_mode"] != wantNextFmt.InputMode {
+			t.Fatalf("B2-01 Next verdict dropped format metadata for %s: got (%v,%v) want (%q,%q)",
+				cid2, next["answer_hint"], next["answer_input_mode"], wantNextFmt.Hint, wantNextFmt.InputMode)
+		}
+		for _, secret := range []string{"expected", "expected_answer", "explanation", "diagnosis"} {
+			if _, leaked := next[secret]; leaked {
+				t.Fatalf("Next verdict leaked private key %q: %+v", secret, next)
+			}
+		}
+
+		// Identical replay must also preserve answer_hint and answer_input_mode.
+		replayRaw := familyRequest(t, h, learner, http.MethodPost, "/api/goal/diagnostic/answer", string(ansBody), http.StatusOK)
+		var replay map[string]any
+		if err := json.Unmarshal([]byte(replayRaw), &replay); err != nil {
+			t.Fatalf("decode replay: %v", err)
+		}
+		if replay["answer_hint"] != wantNextFmt.Hint || replay["answer_input_mode"] != wantNextFmt.InputMode {
+			t.Fatalf("replayed Next verdict dropped format metadata: got (%v,%v) want (%q,%q)",
+				replay["answer_hint"], replay["answer_input_mode"], wantNextFmt.Hint, wantNextFmt.InputMode)
+		}
+
+		// Resume must match Next verdict exactly on answer_hint and answer_input_mode.
+		resumeRaw := familyRequest(t, h, learner, http.MethodPost, "/api/goal/diagnostic/resume",
+			fmt.Sprintf(`{"session_id":%q}`, sid), http.StatusOK)
+		var resumed map[string]any
+		if err := json.Unmarshal([]byte(resumeRaw), &resumed); err != nil {
+			t.Fatalf("decode resume: %v", err)
+		}
+		if resumed["answer_hint"] != next["answer_hint"] || resumed["answer_input_mode"] != next["answer_input_mode"] {
+			t.Fatalf("Next vs Resume format drift for %s: next=(%v,%v) resume=(%v,%v)",
+				cid2, next["answer_hint"], next["answer_input_mode"], resumed["answer_hint"], resumed["answer_input_mode"])
+		}
+	})
+
+	t.Run("filter_drops_format_on_done_and_preserves_on_quiz_next", func(t *testing.T) {
+		doneSafe := filterAssessmentVerdict(map[string]any{
+			"done":              true,
+			"correct":           true,
+			"answer_hint":       "Enter one whole number.",
+			"answer_input_mode": "numeric",
+			"explanation":       "secret explanation",
+			"diagnosis":         "secret diagnosis",
+		})
+		for _, forbidden := range []string{"answer_hint", "answer_input_mode", "explanation", "diagnosis"} {
+			if _, ok := doneSafe[forbidden]; ok {
+				t.Fatalf("done verdict must drop %q: %+v", forbidden, doneSafe)
+			}
+		}
+
+		nextSafe := filterAssessmentVerdict(map[string]any{
+			"done":              false,
+			"correct":           true,
+			"concept_id":        "arith.mult.double",
+			"question":          "What is 25 x 9?",
+			"grading_type":      "numeric",
+			"answer_hint":       "Enter one whole number.",
+			"answer_input_mode": "numeric",
+			"explanation":       "secret explanation",
+			"diagnosis":         "secret diagnosis",
+		})
+		if nextSafe["answer_hint"] != "Enter one whole number." || nextSafe["answer_input_mode"] != "numeric" {
+			t.Fatalf("next verdict must keep safe format metadata: %+v", nextSafe)
+		}
+		for _, forbidden := range []string{"explanation", "diagnosis"} {
+			if _, ok := nextSafe[forbidden]; ok {
+				t.Fatalf("next verdict leaked %q: %+v", forbidden, nextSafe)
+			}
+		}
+	})
+}
+
+func TestGrade4PracticeOnlyMasteryPreservesUnfinishedBookmarkSentinel(t *testing.T) {
+	h, _ := durableFixture(t, true)
+	learner := h.profile(t, true)
+	owner := h.profile(t, true)
+	if err := h.db.SetStudentRole(owner.ID, storage.RoleOwner); err != nil {
+		t.Fatalf("promote owner: %v", err)
+	}
+
+	// Ensure prerequisites are mastered so arith.add.four_digit is eligible.
+	for _, pre := range []string{"arith.add.single", "arith.add.double", "arith.add.carry", "arith.add.triple"} {
+		if err := h.db.UpsertProgress(&storage.ConceptProgress{
+			StudentID: learner.ID,
+			ConceptID: pre,
+			Status:    string(mastery.StatusMastered),
+		}); err != nil {
+			t.Fatalf("seed prereq %s: %v", pre, err)
+		}
+	}
+
+	// Simulate B2-05: 9 practice-only attempts (7/9), 0 independent attempts,
+	// concept_progress marked MASTERED, unfinished Section 4 bookmark saved.
+	sess, err := h.db.CreateSession(learner.ID)
+	if err != nil {
+		t.Fatalf("create session: %v", err)
+	}
+	now := time.Now().UTC().Add(-2 * time.Minute)
+	for i := 0; i < 9; i++ {
+		if _, err := h.db.RecordAttempt(storage.AttemptEntry{
+			SessionID: sess.ID,
+			StudentID: learner.ID,
+			ConceptID: "arith.add.four_digit",
+			Question:  fmt.Sprintf("Practice Q%d: What is %d + %d?", i+1, 1000+i, 2000+i),
+			Expected:  fmt.Sprintf("%d", 3000+2*i),
+			Answer:    fmt.Sprintf("%d", 3000+2*i),
+			Correct:   i != 1 && i != 4,
+			Source:    "practice",
+			Timestamp: now.Add(time.Duration(i) * time.Second),
+		}); err != nil {
+			t.Fatalf("record practice attempt %d: %v", i, err)
+		}
+	}
+	if err := h.db.UpsertProgress(&storage.ConceptProgress{
+		StudentID: learner.ID,
+		ConceptID: "arith.add.four_digit",
+		Status:    string(mastery.StatusMastered),
+		Attempts:  9,
+		Streak:    4,
+	}); err != nil {
+		t.Fatalf("seed practice-only mastered progress: %v", err)
+	}
+	saveSec4 := `{"concept_id":"arith.add.four_digit","kp_index":3,"consecutive":0,"answered":9,"correct":7,"client_seq":5,"pending_question":{"question":"What is 245,680 + 138,475? (enter a number)","grading_type":"numeric"}}`
+	familyRequest(t, h, learner, http.MethodPost, "/api/study/lesson-state", saveSec4, http.StatusOK)
+
+	// 1. Readiness distinguishes practice-only MASTERED from independent mastery.
+	readyRaw := familyRequest(t, h, learner, http.MethodGet, "/api/lessons/arith.add.four_digit/readiness", "", http.StatusOK)
+	var ready struct {
+		State               string `json:"state"`
+		IndependentMastered bool   `json:"independent_mastered"`
+	}
+	if err := json.Unmarshal([]byte(readyRaw), &ready); err != nil {
+		t.Fatalf("decode readiness: %v body=%s", err, readyRaw)
+	}
+	if ready.State != "mastered" || ready.IndependentMastered {
+		t.Fatalf("practice-only topic must report state=mastered and independent_mastered=false, got %+v", ready)
+	}
+
+	// 2. Home (/api/next) resumes unfinished Section 4 and does NOT wipe the bookmark.
+	nextRaw := familyRequest(t, h, learner, http.MethodGet, "/api/next", "", http.StatusOK)
+	var nextRes struct {
+		Family *struct {
+			Resume string `json:"resume"`
+			Href   string `json:"href"`
+			Title  string `json:"title"`
+		} `json:"family"`
+	}
+	if err := json.Unmarshal([]byte(nextRaw), &nextRes); err != nil || nextRes.Family == nil {
+		t.Fatalf("decode /api/next: err=%v body=%s", err, nextRaw)
+	}
+	if nextRes.Family.Resume != "study" || nextRes.Family.Href != "/learn?concept=arith.add.four_digit" {
+		t.Fatalf("B2-05 Home must resume unfinished arith.add.four_digit instead of displacing it: %+v", nextRes.Family)
+	}
+	stateRaw := familyRequest(t, h, learner, http.MethodGet, "/api/study/lesson-state?concept_id=arith.add.four_digit", "", http.StatusOK)
+	if !strings.Contains(stateRaw, `"kp_index":3`) {
+		t.Fatalf("B2-05 unfinished Section 4 bookmark must remain intact after Home: %s", stateRaw)
+	}
+
+	// 3. Future-dated quiz attempts must be ignored just like Night Sky and Parent Report.
+	for i := 0; i < 3; i++ {
+		if _, err := h.db.RecordAttempt(storage.AttemptEntry{
+			SessionID: sess.ID,
+			StudentID: learner.ID,
+			ConceptID: "arith.add.four_digit",
+			Question:  fmt.Sprintf("What is %d + %d? (enter a number)", 5100+i*111, 2200+i*111),
+			Expected:  fmt.Sprintf("%d", 7300+i*222),
+			Answer:    fmt.Sprintf("%d", 7300+i*222),
+			Correct:   true,
+			Source:    "quiz",
+			Timestamp: time.Now().UTC().Add(time.Duration(30+i) * time.Minute),
+		}); err != nil {
+			t.Fatalf("record future quiz %d: %v", i, err)
+		}
+	}
+	readyFutureRaw := familyRequest(t, h, learner, http.MethodGet, "/api/lessons/arith.add.four_digit/readiness", "", http.StatusOK)
+	var readyFuture struct {
+		IndependentMastered bool `json:"independent_mastered"`
+	}
+	if err := json.Unmarshal([]byte(readyFutureRaw), &readyFuture); err != nil {
+		t.Fatalf("decode readiness after future quiz: %v", err)
+	}
+	if readyFuture.IndependentMastered {
+		t.Fatalf("future-dated quiz attempts must not mark independent_mastered=true: %s", readyFutureRaw)
+	}
+
+	// 4. Positive control: once past independent quiz evidence demonstrates mastery,
+	// both readiness (independent_mastered=true) and Night Sky (starlit) agree.
+	for i := 0; i < 3; i++ {
+		if _, err := h.db.RecordAttempt(storage.AttemptEntry{
+			SessionID: sess.ID,
+			StudentID: learner.ID,
+			ConceptID: "arith.add.four_digit",
+			Question:  fmt.Sprintf("What is %d + %d? (enter a number)", 3100+i*111, 4200+i*111),
+			Expected:  fmt.Sprintf("%d", 7300+i*222),
+			Answer:    fmt.Sprintf("%d", 7300+i*222),
+			Correct:   true,
+			Source:    "quiz",
+			Timestamp: now.Add(time.Duration(20+i) * time.Second),
+		}); err != nil {
+			t.Fatalf("record independent quiz %d: %v", i, err)
+		}
+	}
+	readyAfterRaw := familyRequest(t, h, learner, http.MethodGet, "/api/lessons/arith.add.four_digit/readiness", "", http.StatusOK)
+	var readyAfter struct {
+		IndependentMastered bool `json:"independent_mastered"`
+	}
+	if err := json.Unmarshal([]byte(readyAfterRaw), &readyAfter); err != nil {
+		t.Fatalf("decode readiness after quiz: %v", err)
+	}
+	if !readyAfter.IndependentMastered {
+		t.Fatalf("independently demonstrated topic must report independent_mastered=true: %s", readyAfterRaw)
+	}
+	skyAfterRaw := familyRequest(t, h, learner, http.MethodGet, "/api/grade4/sky", "", http.StatusOK)
+	var skyAfter struct {
+		Stars []struct {
+			ConceptID string `json:"concept_id"`
+			Tier      string `json:"tier"`
+		} `json:"stars"`
+	}
+	if err := json.Unmarshal([]byte(skyAfterRaw), &skyAfter); err != nil {
+		t.Fatalf("decode sky after quiz: %v", err)
+	}
+	foundStarlit := false
+	for _, st := range skyAfter.Stars {
+		if st.ConceptID == "arith.add.four_digit" && st.Tier == "starlit" {
+			foundStarlit = true
+			break
+		}
+	}
+	if !foundStarlit {
+		t.Fatalf("expected Night Sky to agree arith.add.four_digit is starlit: %s", skyAfterRaw)
+	}
+}

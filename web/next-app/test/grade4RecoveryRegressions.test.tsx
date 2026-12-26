@@ -4,6 +4,9 @@ import PrerequisitePanel from '../components/PrerequisitePanel'
 import LearnStepper from '../components/LearnStepper'
 import OnboardPage from '../app/onboard/page'
 import ParentPage from '../app/family/page'
+import NightSkyMap from '../components/nightfall/NightSkyMap'
+import FractionPracticeVisual from '../components/grade4/FractionPracticeVisual'
+import MathLiveField from '../components/math/MathLiveField'
 import { incompleteAnswerGuidance } from '../lib/answerFormat'
 import * as api from '../lib/api'
 import * as auth from '../lib/auth'
@@ -30,6 +33,7 @@ vi.mock('../lib/api', async (importOriginal) => {
     submitStudyAnswer: vi.fn(),
     getNext: vi.fn(),
     getProgress: vi.fn(),
+    getGrade4Sky: vi.fn(),
     login: vi.fn(),
     startGoalDiagnostic: vi.fn(),
     resumeGoalDiagnostic: vi.fn(),
@@ -470,5 +474,305 @@ describe('BLIND-END-USER Findings 4, 5 & parent relock: Profile distinction, cou
       window.dispatchEvent(new StorageEvent('storage', { key: 'mathua_guest_id', newValue: 'guest_other' }))
     })
     expect(await screen.findByLabelText('Password')).toBeVisible()
+  })
+})
+
+describe('BLIND-ROUND-2 B2-04, B2-05, B2-01, B2-02 & B2-03 regressions', () => {
+  it('B2-04: rapid EquivalentStripPractice keyboard increments stay stable and freeze the exact submitted fraction through grading and feedback', async () => {
+    vi.stubEnv('MATHUA_GRADE4', '1')
+    vi.mocked(api.getLessonKPs).mockResolvedValue({
+      kps: [{ ordinal: 1, label: 'Equivalent fractions', worked_example: 'Multiply numerator and denominator by the same number.' }],
+    } as never)
+    vi.mocked(api.getLessonReadiness).mockResolvedValue({
+      concept_id: 'frac.basics.equivalent',
+      eligible: true,
+      ready: true,
+      weak: [],
+      missing: [],
+      prerequisites: [],
+    })
+    vi.mocked(api.getLessonPractice).mockResolvedValue({
+      questions: [
+        { question: 'Write an equivalent fraction for $\\frac{3}{5}$ with denominator 15.', answer: '9/15', grading_type: 'numeric' },
+        { question: 'Write an equivalent fraction for $\\frac{4}{5}$ with denominator 20.', answer: '16/20', grading_type: 'numeric' },
+      ],
+    } as never)
+
+    let resolveSubmit!: (val: api.StudyAnswerRes) => void
+    vi.mocked(api.submitStudyAnswer).mockImplementationOnce(
+      () => new Promise<api.StudyAnswerRes>(resolve => { resolveSubmit = resolve }),
+    )
+
+    render(<LearnStepper conceptId="frac.basics.equivalent" />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Next →' }))
+    const strip = await screen.findByTestId('fraction-equivalent-strip')
+    const denSlider = within(strip).getByLabelText(/Equal parts \(denominator\)/i)
+    const numSlider = within(strip).getByLabelText(/Shaded parts \(numerator\)/i)
+
+    // Set denominator to 15, then rapidly step numerator 1 -> 9 (reproducing 3/5 to fifteenths).
+    fireEvent.change(denSlider, { target: { value: '15' } })
+    for (let k = 1; k <= 9; k += 1) {
+      fireEvent.change(numSlider, { target: { value: String(k) } })
+    }
+    expect(within(strip).getByText('Your strip: 9/15')).toBeVisible()
+
+    // Click Check; attempt to mutate the slider while submit is in flight -> must remain frozen at 9/15.
+    fireEvent.click(screen.getByRole('button', { name: 'Check' }))
+    fireEvent.change(numSlider, { target: { value: '8' } })
+
+    expect(api.submitStudyAnswer).toHaveBeenCalledTimes(1)
+    expect(api.submitStudyAnswer).toHaveBeenCalledWith(
+      'frac.basics.equivalent',
+      '9/15',
+      expect.any(Number),
+      'Write an equivalent fraction for $\\frac{3}{5}$ with denominator 15.',
+    )
+
+    await act(async () => {
+      resolveSubmit({
+        correct: true,
+        feedback: 'Correct!',
+        explanation: '3 × 3 = 9 and 5 × 3 = 15, so 3/5 = 9/15.',
+        expected_answer: '9/15',
+        xp: 0,
+      })
+    })
+    expect(await screen.findByText(/You answered “9\/15”/)).toBeVisible()
+    expect(within(strip).getByText('Your strip: 9/15')).toBeVisible()
+  })
+
+  it('B2-05: practice-only MASTERED resumes unfinished Section 4 without claiming already learned, while independent_mastered=true shows already learned', async () => {
+    vi.stubEnv('MATHUA_GRADE4', '1')
+    vi.mocked(api.getLessonKPs).mockResolvedValue({
+      kps: [
+        { ordinal: 1, label: 'Sec 1', worked_example: 'Ex 1' },
+        { ordinal: 2, label: 'Sec 2', worked_example: 'Ex 2' },
+        { ordinal: 3, label: 'Sec 3', worked_example: 'Ex 3' },
+        { ordinal: 4, label: 'Sec 4', worked_example: 'Ex 4' },
+      ],
+    } as never)
+    vi.mocked(api.getLessonReadiness).mockResolvedValueOnce({
+      concept_id: 'arith.add.four_digit',
+      eligible: true,
+      ready: true,
+      state: 'mastered',
+      independent_mastered: false,
+      weak: [],
+      missing: [],
+      prerequisites: [],
+    })
+    vi.mocked(api.getLessonState).mockResolvedValueOnce({
+      authoritative: true,
+      clientSeq: 5,
+      state: {
+        concept_id: 'arith.add.four_digit',
+        kp_index: 3,
+        consecutive: 0,
+        answered: 9,
+        correct: 7,
+        client_seq: 5,
+        pending_question: { question: 'What is 245,680 + 138,475? (enter a number)' },
+      },
+    })
+    vi.mocked(api.getLessonPractice).mockResolvedValue({
+      questions: [{ question: 'What is 245,680 + 138,475? (enter a number)', answer: '384155', grading_type: 'numeric' }],
+    } as never)
+
+    const { unmount } = render(<LearnStepper conceptId="arith.add.four_digit" />)
+    expect(await screen.findByText('Section 4 of 4')).toBeVisible()
+    expect(screen.getByText(/245,680 \+ 138,475/)).toBeVisible()
+    expect(screen.queryByText(/already learned this/i)).toBeNull()
+    unmount()
+
+    // Positive control: true independent mastery shows "You've already learned this."
+    vi.mocked(api.getLessonReadiness).mockResolvedValueOnce({
+      concept_id: 'arith.add.four_digit',
+      eligible: true,
+      ready: true,
+      state: 'mastered',
+      independent_mastered: true,
+      weak: [],
+      missing: [],
+      prerequisites: [],
+    })
+    render(<LearnStepper conceptId="arith.add.four_digit" />)
+    expect(await screen.findByText(/already learned this/i)).toBeVisible()
+  })
+
+  it('B2-01: Starting check Next preserves whole-number answer_hint, rejects 450/2 neutrally and scores 225 once', async () => {
+    vi.stubEnv('MATHUA_GRADE4', '1')
+    localStorage.setItem('mathua_guest_id', 'guest_b201')
+    localStorage.setItem('mathua_guest_token', 'guest_tok')
+    vi.mocked(api.startGoalDiagnostic).mockResolvedValueOnce({
+      session_id: 'diag_b201',
+      done: false,
+      concept_id: 'arith.add.double',
+      concept_name: 'Two-digit addition',
+      question: 'What is 14 + 15?',
+      grading_type: 'numeric',
+      answer_hint: 'Enter one whole number.',
+      answer_input_mode: 'numeric',
+      work_id: 'w1',
+      progress: { answered: 0, estimated_total: 8, progress_pct: 0 },
+    } as never)
+    vi.mocked(api.submitGoalAnswer)
+      .mockResolvedValueOnce({
+        done: false,
+        correct: true,
+        feedback: 'Correct!',
+        concept_id: 'arith.mult.double',
+        concept_name: 'Two-digit multiplication',
+        question: 'What is 25 × 9?',
+        grading_type: 'numeric',
+        answer_hint: 'Enter one whole number.',
+        answer_input_mode: 'numeric',
+        work_id: 'w2',
+        progress: { answered: 1, estimated_total: 8, progress_pct: 12 },
+      } as never)
+      .mockResolvedValueOnce({
+        done: false,
+        correct: true,
+        feedback: 'Correct!',
+        concept_id: 'frac.ops.compare',
+        concept_name: 'Comparing fractions',
+        question: 'Compare 3/4 and 2/3 using <, = or >.',
+        grading_type: 'comparison',
+        answer_hint: 'Answer <, > or =',
+        answer_input_mode: 'text',
+        work_id: 'w3',
+        progress: { answered: 2, estimated_total: 8, progress_pct: 25 },
+      } as never)
+
+    render(<OnboardPage />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Begin' }))
+    typeAnswer(await screen.findByLabelText('Your answer'), '29')
+    fireEvent.click(screen.getByRole('button', { name: 'Check answer' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Next →' }))
+
+    expect(await screen.findByText('What is 25 × 9?')).toBeVisible()
+    expect(screen.getByText('Enter one whole number.')).toBeVisible()
+    expect(screen.queryByText(/fraction or mixed number/i)).toBeNull()
+
+    const field = screen.getByLabelText('Your answer')
+    typeAnswer(field, '450/2')
+    fireEvent.click(screen.getByRole('button', { name: 'Check answer' }))
+    expect(await screen.findByRole('status')).toHaveTextContent(/one whole number, not a fraction/i)
+    expect(api.submitGoalAnswer).toHaveBeenCalledTimes(1)
+
+    typeAnswer(field, '225')
+    fireEvent.click(screen.getByRole('button', { name: 'Check answer' }))
+    await waitFor(() => expect(api.submitGoalAnswer).toHaveBeenCalledTimes(2))
+  })
+
+  it('B2-02: NightSkyMap reveals an inline keyboard-reachable Open link right beside the selected star', async () => {
+    vi.stubEnv('MATHUA_GRADE4', '1')
+    vi.mocked(api.getGrade4Sky).mockResolvedValueOnce({
+      lit_stars: 0,
+      golden_stars: 0,
+      charted_stars: 1,
+      total_stars: 2,
+      observatory: { stage: 0, label: 'Start' },
+      constellations: [
+        { id: 'c1', name: 'The Prism', strand: 'Fractions', completed: false, golden_completed: false, core_lit: 0, core_total: 2 },
+      ],
+      stars: [
+        { concept_id: 'frac.basics.equivalent', constellation_id: 'c1', title: 'Equivalent fractions', strand: 'Fractions', tier: 'charted', is_core: true, unlocked: true },
+        { concept_id: 'frac.ops.compare', constellation_id: 'c1', title: 'Comparing fractions', strand: 'Fractions', tier: 'unlit', is_core: true, unlocked: true },
+      ],
+      achievements: [],
+    } as never)
+
+    render(<NightSkyMap />)
+    const cmpBtn = await screen.findByRole('button', { name: 'Comparing fractions' })
+    fireEvent.click(cmpBtn)
+    const inlineLink = screen.getByTestId('sky-open-frac.ops.compare')
+    expect(inlineLink).toHaveAttribute('href', '/learn?concept=frac.ops.compare')
+    expect(inlineLink).toHaveTextContent('Open Comparing fractions →')
+    // Top detail card retains its single unique "Visit this lesson" link.
+    expect(screen.getByRole('link', { name: 'Visit this lesson' })).toHaveAttribute('href', '/learn?concept=frac.ops.compare')
+  })
+
+  it('B2-03: Comparing fractions bar image label updates across blank, shaded, restored and reset states without leaking the comparison', () => {
+    const onVisualDraftChange = vi.fn()
+    const { unmount } = render(
+      <FractionPracticeVisual
+        conceptId="frac.ops.compare"
+        question="Compare $\\frac{3}{8}$ and $\\frac{1}{6}$."
+        value=""
+        onChange={vi.fn()}
+        locked={false}
+        onVisualDraftChange={onVisualDraftChange}
+      />,
+    )
+    const img = screen.getByRole('img')
+    expect(img.getAttribute('aria-label')).toBe('Equal-whole bars cut into 8 and 6 equal parts, 0 shaded on both bars')
+    expect(img.getAttribute('aria-label')).not.toMatch(/blank/i)
+
+    fireEvent.click(screen.getByTestId('cmp-bar-a-seg-3'))
+    fireEvent.click(screen.getByTestId('cmp-bar-b-seg-1'))
+    expect(img.getAttribute('aria-label')).toBe(
+      'Equal-whole bars: first bar 3 of 8 parts shaded, second bar 1 of 6 parts shaded',
+    )
+    expect(img.getAttribute('aria-label')).not.toMatch(/blank|greater|less|equal to/i)
+    unmount()
+
+    // Restored draft shows exact shaded counts immediately (unmount/remount mirrors real reload).
+    const restored = render(
+      <FractionPracticeVisual
+        conceptId="frac.ops.compare"
+        question="Compare $\\frac{3}{8}$ and $\\frac{1}{6}$."
+        value=""
+        onChange={vi.fn()}
+        locked={false}
+        visualDraft={{ compare_left: 3, compare_right: 1 }}
+      />,
+    )
+    expect(restored.getByRole('img').getAttribute('aria-label')).toBe(
+      'Equal-whole bars: first bar 3 of 8 parts shaded, second bar 1 of 6 parts shaded',
+    )
+
+    fireEvent.click(restored.getByRole('button', { name: 'Reset' }))
+    expect(restored.getByRole('img').getAttribute('aria-label')).toBe(
+      'Equal-whole bars cut into 8 and 6 equal parts, 0 shaded on both bars',
+    )
+  })
+
+  it('B2-04 MathLiveField: external plain fraction updates (8/15 -> 9/15) never echo stale onChange back when math-field stores LaTeX', () => {
+    const onChange = vi.fn()
+    const onSubmit = vi.fn()
+    const { container, rerender } = render(
+      <MathLiveField value="" mode="arithmetic" disabled={false} status="default" ariaLabel="Your answer" onChange={onChange} onSubmit={onSubmit} />,
+    )
+    const mf = container.querySelector('math-field') as HTMLElement & {
+      value: string
+      getValue: (fmt?: string) => string
+      setValue?: (v: string, opts?: { silenceNotifications?: boolean }) => void
+    }
+    expect(mf).toBeTruthy()
+    // Simulate real MathLive converting plain "n/d" into LaTeX "\frac{n}{d}"
+    // while reporting plain-text "n/d" from getValue('plain-text').
+    let storedPlain = ''
+    let storedLatex = ''
+    mf.setValue = (v: string) => {
+      storedPlain = v
+      const m = v.match(/^(\d+)\/(\d+)$/)
+      storedLatex = m ? `\\frac{${m[1]}}{${m[2]}}` : v
+      mf.value = storedLatex
+    }
+    mf.getValue = (fmt?: string) => (fmt === 'plain-text' ? storedPlain : storedLatex)
+
+    for (let k = 1; k <= 9; k += 1) {
+      rerender(
+        <MathLiveField value={`${k}/15`} mode="arithmetic" disabled={false} status="default" ariaLabel="Your answer" onChange={onChange} onSubmit={onSubmit} />,
+      )
+    }
+    expect(storedLatex).toBe('\\frac{9}{15}')
+    expect(onChange).not.toHaveBeenCalled()
+
+    // Re-rendering with the same plain value "9/15" must remain a no-op with zero echoes.
+    rerender(
+      <MathLiveField value="9/15" mode="arithmetic" disabled={false} status="default" ariaLabel="Your answer" onChange={onChange} onSubmit={onSubmit} />,
+    )
+    expect(onChange).not.toHaveBeenCalled()
   })
 })

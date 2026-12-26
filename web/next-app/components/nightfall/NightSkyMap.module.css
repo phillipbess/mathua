@@ -211,6 +211,33 @@
   gap: 6px;
 }
 
+.starItem {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+}
+
+.starVisitInline {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 6px 12px;
+  border-radius: 12px;
+  background: #ffcf82;
+  color: #101b35;
+  font-size: 13px;
+  font-weight: 700;
+  text-decoration: none;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.starVisitInline:hover {
+  background: #ffe0a8;
+}
+
 .starButton {
   display: inline-flex;
   align-items: center;

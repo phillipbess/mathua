@@ -2209,6 +2209,9 @@ func (s *Server) handleLessonConcept(w http.ResponseWriter, r *http.Request) {
 			resp["reason"] = el.Reason
 			resp["prerequisites"] = el.Prerequisites
 		}
+		if s.grade4 {
+			resp["independent_mastered"] = s.grade4HasIndependentMastery(sid, conceptID)
+		}
 		writeJSON(w, resp)
 		return
 	}
@@ -5848,6 +5851,8 @@ const (
 	assessmentKeyConceptName     = "concept_name"
 	assessmentKeyQuestion        = "question"
 	assessmentKeyGradingType     = "grading_type"
+	assessmentKeyAnswerHint      = "answer_hint"
+	assessmentKeyAnswerInputMode = "answer_input_mode"
 	assessmentKeyTimeLimit       = "time_limit_seconds"
 	assessmentKeyQuestionsTotal  = "questions_total"
 	assessmentKeyClosedBook      = "closed_book"
@@ -5873,6 +5878,8 @@ var assessmentVerdictKeys = map[string]bool{
 	assessmentKeyConceptName:     true,
 	assessmentKeyQuestion:        true,
 	assessmentKeyGradingType:     true,
+	assessmentKeyAnswerHint:      true,
+	assessmentKeyAnswerInputMode: true,
 	assessmentKeyTimeLimit:       true,
 	assessmentKeyQuestionsTotal:  true,
 	assessmentKeyClosedBook:      true,
@@ -5922,6 +5929,11 @@ func filterAssessmentVerdict(verdict map[string]interface{}) map[string]interfac
 	for key, value := range verdict {
 		if !assessmentVerdictKeys[key] {
 			continue
+		}
+		if key == assessmentKeyAnswerHint || key == assessmentKeyAnswerInputMode {
+			if verdict["done"] == true {
+				continue
+			}
 		}
 		if key == "next_href" || key == "next_label" {
 			if verdict["done"] != true || verdict["next_href"] != productLearnHref || verdict["next_label"] != "Try the next wall" {

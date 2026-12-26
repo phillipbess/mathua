@@ -116,9 +116,12 @@ export default function MathLiveField({
 
   const ref = useRef<MathfieldElement | null>(null)
   // MathLive owns the element's value, so a value arriving from outside has to
-  // be pushed in. Tracking what we last sent keeps us from resetting the
-  // learner's cursor on every keystroke.
+  // be pushed in. Tracking both LaTeX and plain forms stops an external plain
+  // fraction like "9/15" from bouncing against MathLive's "\frac{9}{15}" and
+  // echoing stale onChange events back to the host.
   const lastPushed = useRef<string>('')
+  const lastPlainRef = useRef<string>('')
+  const syncingExternalRef = useRef<boolean>(false)
   // The virtual keyboard is a page-wide singleton and the Learn feed can hold
   // several fields at once. Remember which layout we installed so a re-focus
   // doesn't stomp on one a sibling field just set.
@@ -144,7 +147,7 @@ export default function MathLiveField({
   disabledRef.current = disabled
   const emit = useCallback(() => {
     const el = ref.current
-    if (!el) return
+    if (!el || syncingExternalRef.current) return
     if (disabledRef.current) {
       // A disabled field still receives keystrokes from MathLive's own keypad:
       // the keypad inserts through the editor API, which does not consult
@@ -152,28 +155,57 @@ export default function MathLiveField({
       // Check Answer stayed disabled, which reads as a freeze. Put the held
       // value back and report nothing.
       const held = valueRef.current ?? ''
-      if (el.value !== held) el.value = held
-      lastPushed.current = held
+      if (el.value !== held) {
+        syncingExternalRef.current = true
+        try {
+          if (typeof el.setValue === 'function') el.setValue(held, { silenceNotifications: true })
+          else el.value = held
+        } finally {
+          syncingExternalRef.current = false
+        }
+      }
+      lastPushed.current = el.value ?? held
+      lastPlainRef.current = held
       return
     }
     const latex = el.value ?? ''
+    const plainAnswer = toPlainAnswer(el.getValue('plain-text') ?? '')
+    if (latex === lastPushed.current && plainAnswer === lastPlainRef.current) return
     lastPushed.current = latex
-    onChangeRef.current({ latex, plainAnswer: toPlainAnswer(el.getValue('plain-text') ?? '') })
+    lastPlainRef.current = plainAnswer
+    onChangeRef.current({ latex, plainAnswer })
     onLatexRef.current?.(latex)
   }, [])
 
-  // Push an externally-owned value in, ChoiceOptions filling the field, or a
-  // reused card. Only when it genuinely differs from what we last emitted.
+  // Push an externally-owned value in, ChoiceOptions or visual strip filling the
+  // field, or a reused card. Never echo onChange back to the host for a value
+  // the host itself just supplied.
   useEffect(() => {
     const el = ref.current
-    if (!el || value === lastPushed.current) return
-    lastPushed.current = value
-    if (el.value !== value) {
-      el.value = value
-      emit()
+    if (!el || value === lastPushed.current || value === lastPlainRef.current) return
+    const currentLatex = el.value ?? ''
+    const currentPlain = toPlainAnswer(el.getValue('plain-text') ?? '')
+    if (currentLatex === value || currentPlain === value) {
+      lastPushed.current = currentLatex
+      lastPlainRef.current = value
+      return
+    }
+    syncingExternalRef.current = true
+    try {
+      if (typeof el.setValue === 'function') {
+        el.setValue(value, { silenceNotifications: true })
+      } else {
+        el.value = value
+      }
+      const nextLatex = el.value ?? value
+      lastPushed.current = nextLatex
+      lastPlainRef.current = toPlainAnswer(el.getValue('plain-text') ?? '') || value
+      onLatexRef.current?.(nextLatex)
+    } finally {
+      syncingExternalRef.current = false
     }
     // `value` only. See the note on `emit`.
-  }, [value, emit])
+  }, [value])
 
   useEffect(() => {
     if (focusRequest <= 0) return

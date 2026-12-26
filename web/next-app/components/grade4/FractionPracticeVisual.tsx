@@ -285,6 +285,7 @@ function EquivalentStripPractice({
 }) {
   const [parts, setParts] = useState(1)
   const [shaded, setShaded] = useState(0)
+  const stripRef = useRef({ parts: 1, shaded: 0 })
   const partsSliderId = useId()
   const shadedSliderId = useId()
 
@@ -293,20 +294,32 @@ function EquivalentStripPractice({
   useEffect(() => {
     const parsed = parseSimpleFrac(value)
     if (!parsed) {
-      setShaded(0)
+      if (stripRef.current.shaded !== 0) {
+        stripRef.current = { parts: stripRef.current.parts, shaded: 0 }
+        setShaded(0)
+      }
       return
     }
     if (parsed.den >= 1 && parsed.den <= 24 && parsed.num >= 0 && parsed.num <= parsed.den) {
-      setParts(parsed.den)
-      setShaded(parsed.num)
+      if (stripRef.current.parts !== parsed.den || stripRef.current.shaded !== parsed.num) {
+        stripRef.current = { parts: parsed.den, shaded: parsed.num }
+        setParts(parsed.den)
+        setShaded(parsed.num)
+      }
       return
     }
-    setShaded(0)
+    if (stripRef.current.shaded !== 0) {
+      stripRef.current = { parts: stripRef.current.parts, shaded: 0 }
+      setShaded(0)
+    }
   }, [value])
 
   const updateStrip = (nextParts: number, nextShaded: number) => {
+    if (locked || disabled) return
     const clampedParts = Math.min(24, Math.max(1, nextParts))
     const clampedShaded = Math.min(clampedParts, Math.max(0, nextShaded))
+    if (stripRef.current.parts === clampedParts && stripRef.current.shaded === clampedShaded) return
+    stripRef.current = { parts: clampedParts, shaded: clampedShaded }
     setParts(clampedParts)
     setShaded(clampedShaded)
     onChange(clampedShaded > 0 ? `${clampedShaded}/${clampedParts}` : '')
@@ -424,7 +437,7 @@ function EquivalentStripPractice({
                 type="button"
                 disabled={disabled || parts <= 1}
                 aria-label="Fewer equal parts"
-                onClick={() => updateStrip(parts - 1, shaded)}
+                onClick={() => updateStrip(stripRef.current.parts - 1, stripRef.current.shaded)}
                 className="min-h-[44px] min-w-[44px] rounded border border-[#3a5482] bg-[#172744] font-mono text-sm text-[#dceaff] disabled:opacity-40"
               >
                 -
@@ -433,7 +446,7 @@ function EquivalentStripPractice({
                 type="button"
                 disabled={disabled || parts >= 24}
                 aria-label="More equal parts"
-                onClick={() => updateStrip(parts + 1, shaded)}
+                onClick={() => updateStrip(stripRef.current.parts + 1, stripRef.current.shaded)}
                 className="min-h-[44px] min-w-[44px] rounded border border-[#3a5482] bg-[#172744] font-mono text-sm text-[#dceaff] disabled:opacity-40"
               >
                 +
@@ -446,7 +459,7 @@ function EquivalentStripPractice({
               max={24}
               value={parts}
               disabled={disabled}
-              onChange={ev => updateStrip(Number(ev.target.value), shaded)}
+              onChange={ev => updateStrip(Number(ev.target.value), stripRef.current.shaded)}
               className="w-full accent-[#ffd479]"
             />
           </div>
@@ -460,7 +473,7 @@ function EquivalentStripPractice({
                 type="button"
                 disabled={disabled || shaded <= 0}
                 aria-label="Fewer shaded parts"
-                onClick={() => updateStrip(parts, shaded - 1)}
+                onClick={() => updateStrip(stripRef.current.parts, stripRef.current.shaded - 1)}
                 className="min-h-[44px] min-w-[44px] rounded border border-[#3a5482] bg-[#172744] font-mono text-sm text-[#dceaff] disabled:opacity-40"
               >
                 -
@@ -469,7 +482,7 @@ function EquivalentStripPractice({
                 type="button"
                 disabled={disabled || shaded >= parts}
                 aria-label="More shaded parts"
-                onClick={() => updateStrip(parts, shaded + 1)}
+                onClick={() => updateStrip(stripRef.current.parts, stripRef.current.shaded + 1)}
                 className="min-h-[44px] min-w-[44px] rounded border border-[#3a5482] bg-[#172744] font-mono text-sm text-[#dceaff] disabled:opacity-40"
               >
                 +
@@ -482,7 +495,7 @@ function EquivalentStripPractice({
               max={parts}
               value={shaded}
               disabled={disabled}
-              onChange={ev => updateStrip(parts, Number(ev.target.value))}
+              onChange={ev => updateStrip(stripRef.current.parts, Number(ev.target.value))}
               className="w-full accent-[#ffd479]"
             />
           </div>
@@ -592,7 +605,11 @@ function CompareFractionVisual({
               viewBox={`0 0 ${W} ${H}`}
               className="mt-2 block h-auto w-full max-w-[340px]"
               role="img"
-              aria-label={`Blank equal-whole bars cut into ${a.den} and ${b.den} equal parts`}
+              aria-label={
+                shadedA === 0 && shadedB === 0
+                  ? `Equal-whole bars cut into ${a.den} and ${b.den} equal parts, 0 shaded on both bars`
+                  : `Equal-whole bars: first bar ${shadedA} of ${maxPiecesA} parts shaded, second bar ${shadedB} of ${maxPiecesB} parts shaded`
+              }
             >
               {renderInteractiveRow(a, shadedA, n => updateShaded(n, shadedRef.current.b), maxPiecesA, 22, '#9de9ff', 'a')}
               {renderInteractiveRow(b, shadedB, n => updateShaded(shadedRef.current.a, n), maxPiecesB, 68, '#7ee7c4', 'b')}

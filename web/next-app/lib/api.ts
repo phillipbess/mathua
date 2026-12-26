@@ -1667,6 +1667,7 @@ export interface ReadinessRes {
 	state?: string
 	reason?: string
 	prerequisites?: EligibilityPrereq[]
+	independent_mastered?: boolean
 }
 
 export async function getLessonReadiness(conceptId: string): Promise<ReadinessRes> {
