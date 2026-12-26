@@ -46,6 +46,13 @@ describe('Nightfall home', () => {
     expect(screen.getByRole('heading')).toHaveTextContent(primary.conceptTitle)
     expect(next).toHaveBeenCalledTimes(1)
   })
+  it('refreshes the assignment after another tab finishes a lesson', async () => {
+    next.mockResolvedValueOnce(queue).mockResolvedValue({ ...queue, primary: { ...primary, conceptTitle: 'Missing addends' } })
+    show()
+    await screen.findByText(primary.conceptTitle)
+    fireEvent(window, new StorageEvent('storage', { key: 'mathua_nightfall_last_done:local_learner' }))
+    expect(await screen.findByText('Missing addends')).toBeVisible()
+  })
   it('resumes a saved wall without naming the following topic', async () => {
     next.mockResolvedValue({ ...queue, family: { resume: 'practice', href: '/learn?concept=arith.mult.double' } })
     show()

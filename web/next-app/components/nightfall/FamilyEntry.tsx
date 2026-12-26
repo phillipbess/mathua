@@ -112,9 +112,20 @@ export default function FamilyEntry({ ready, offline, reconnect }: Props) {
   useEffect(() => {
     if (!ready) return
     let live = true
+    let revision = 0
+    const refresh = () => {
+      const request = ++revision
+      getNext().then(result => {
+        if (!live || request !== revision) return
+        setNext(result)
+        setFailed(false)
+      }).catch(() => { if (live && request === revision) setFailed(true) })
+      loadSky()
+    }
     const loadSky = () => {
+      const request = revision
       void getGrade4Sky().then(skyRes => {
-        if (!live) return
+        if (!live || request !== revision) return
         if (!skyRes) {
           setSky(null)
           setDiscovery(null)
@@ -138,19 +149,37 @@ export default function FamilyEntry({ ready, offline, reconnect }: Props) {
       syncLocal()
       setSky(null)
       setDiscovery(null)
-      loadSky()
+      setNext(null)
+      refresh()
+    }
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const revisit = () => {
+      if (document.visibilityState === 'hidden') return
+      syncLocal()
+      clearTimeout(timer)
+      timer = setTimeout(refresh, 300)
+    }
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === null || ['mathua_guest_id', 'mathua_user'].includes(event.key)) {
+        onAuthChanged()
+        return
+      }
+      syncLocal()
+      if (event.key.startsWith('mathua_nightfall_last_done:') || event.key.startsWith('mathua_g4_lesson_state:')) revisit()
     }
     syncLocal()
     window.addEventListener('auth-changed', onAuthChanged)
-    window.addEventListener('storage', syncLocal)
-    getNext().then(result => {
-      if (live) setNext(result)
-    }).catch(() => { if (live) setFailed(true) })
-    loadSky()
+    window.addEventListener('storage', onStorage)
+    window.addEventListener('focus', revisit)
+    document.addEventListener('visibilitychange', revisit)
+    refresh()
     return () => {
       live = false
       window.removeEventListener('auth-changed', onAuthChanged)
-      window.removeEventListener('storage', syncLocal)
+      clearTimeout(timer)
+      window.removeEventListener('storage', onStorage)
+      window.removeEventListener('focus', revisit)
+      document.removeEventListener('visibilitychange', revisit)
     }
   }, [ready, attempt])
   const baseCard = offline || failed ? unavailable : next ? describe(next) : null

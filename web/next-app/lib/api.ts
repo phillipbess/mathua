@@ -1020,6 +1020,14 @@ export interface UserSettings {
 	friends_visibility?: 'friends' | 'nobody'
 }
 
+// Ask the same server clock that enforces a parent pause. Unknown is not a resume.
+export async function familyPauseActive(): Promise<boolean | null> {
+  const res = await authedFetch(`${API_BASE}/api/settings?family_pause=1`, { cache: 'no-store' })
+  if (!res.ok) return null
+  const data = await res.json()
+  return typeof data?.paused === 'boolean' ? data.paused : null
+}
+
 export async function getSettings(): Promise<UserSettings> {
 	const res = await authedFetch(`${API_BASE}/api/settings`, {
 		headers: { ...getAuthHeaders() },

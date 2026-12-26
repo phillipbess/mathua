@@ -24,6 +24,7 @@ vi.mock('../lib/api', async (importOriginal) => {
   const mod = await importOriginal<typeof import('../lib/api')>()
   return {
     ...mod,
+    familyPauseActive: vi.fn(),
     getLessonKPs: vi.fn(),
     getLessonPractice: vi.fn(),
     getLessonReadiness: vi.fn(),
@@ -300,6 +301,17 @@ describe('BLIND-END-USER Finding 1 & 2: Prerequisite recovery and comma format g
     fireEvent.click(await screen.findByRole('button', { name: 'Next →' }))
     const input = await screen.findByLabelText('Your answer')
     typeAnswer(input, '9588')
+    vi.mocked(api.familyPauseActive).mockResolvedValue(true)
+    fireEvent.focus(window)
+    await screen.findByText('Lessons are paused')
+    expect(screen.queryByRole('button', { name: 'Check' })).toBeNull()
+    expect(api.submitStudyAnswer).not.toHaveBeenCalled()
+    vi.mocked(api.familyPauseActive).mockResolvedValue(null)
+    await act(async () => { fireEvent.focus(window) })
+    expect(screen.getByText('Lessons are paused')).toBeVisible()
+    vi.mocked(api.familyPauseActive).mockResolvedValue(false)
+    fireEvent.focus(window)
+    expect(await screen.findByLabelText('Your answer')).toHaveValue('9588')
     fireEvent.click(screen.getByRole('button', { name: 'Check' }))
     expect(await screen.findByRole('alert')).toHaveTextContent(/paused by a parent/i)
     expect(api.saveLessonState).toHaveBeenCalledWith(expect.objectContaining({

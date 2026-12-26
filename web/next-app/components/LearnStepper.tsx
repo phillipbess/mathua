@@ -25,7 +25,7 @@ import Slice2PracticeVisual, { isSlice2InteractiveSubmission, questionExceedsTwo
 import { parseChoices, stemWithoutChoices, substantiveGraderFeedback } from '../lib/choices'
 import ConceptReference from './ConceptReference'
 import PrerequisitePanel from './PrerequisitePanel'
-import { getLessonKPs, getLessonPractice, getLessonReadiness, getNext, submitStudyAnswer, getProgress, getErrorStatus, getTopicLockedPrerequisites, isFamilyPausedError, getLessonState, saveLessonState, clearLessonState, type EligibilityPrereq, type Grade4LessonState, type Grade4VisualDraft, type KpInfo, type PracticeQuestion, type ReadinessRes, type ConceptProgress } from '../lib/api'
+import { familyPauseActive, getLessonKPs, getLessonPractice, getLessonReadiness, getNext, submitStudyAnswer, getProgress, getErrorStatus, getTopicLockedPrerequisites, isFamilyPausedError, getLessonState, saveLessonState, clearLessonState, type EligibilityPrereq, type Grade4LessonState, type Grade4VisualDraft, type KpInfo, type PracticeQuestion, type ReadinessRes, type ConceptProgress } from '../lib/api'
 import ReportButton from './ReportButton'
 import { getGuestId, getToken, getUserInfo } from '../lib/auth'
 import { upcomingLocked, hrefConceptId, type Shelf, type LockedSuccessor } from '../lib/nextUp'
@@ -421,6 +421,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
   const [revealedKpDivs, setRevealedKpDivs] = useState<Record<number, boolean>>({})
   const [error, setError] = useState('')
   const [pausedNotice, setPausedNotice] = useState('')
+  const [livePause, setLivePause] = useState(false)
   const [loading, setLoading] = useState(true)
   const [startingPractice, setStartingPractice] = useState(false)
   // Next head for the done state: re-fetched on entering done (after the
@@ -820,6 +821,33 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
       setLoading(false)
     }
   }, [conceptId, lanternWall, stillCurrent])
+
+  // Parent controls can change in a separate browser. Never grade on a poll.
+  useEffect(() => {
+    if (process.env.MATHUA_GRADE4 !== '1' || staleLesson) return
+    let active = true
+    let checking = false
+    const syncPause = async () => {
+      if (checking || document.visibilityState === 'hidden' || !stillCurrent()) return
+      checking = true
+      try {
+        const paused = await familyPauseActive()
+        if (!active || !stillCurrent() || typeof paused !== 'boolean') return
+        setLivePause(paused)
+        if (!paused && pausedNotice) void load()
+      } catch { /* Keep the last known state. The server still gates each submission. */ }
+      finally { checking = false }
+    }
+    const timer = window.setInterval(syncPause, 2500)
+    window.addEventListener('focus', syncPause)
+    document.addEventListener('visibilitychange', syncPause)
+    return () => {
+      active = false
+      clearInterval(timer)
+      window.removeEventListener('focus', syncPause)
+      document.removeEventListener('visibilitychange', syncPause)
+    }
+  }, [staleLesson, stillCurrent, pausedNotice, load])
 
   const clearPendingSaveTimer = useCallback(() => {
     if (process.env.MATHUA_GRADE4 === '1' && conceptId !== 'arith.mult.double') {
@@ -1627,10 +1655,8 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
             visual_draft: sanitizeBookmarkVisualDraft(conceptId, pendingQuestion, latestVisualDraft),
           }, true)
         }
-        setEntry(key, {
-          answer: submittedAnswer,
-          error: 'Lessons are paused by a parent. Your work is saved and will be waiting when lessons resume.',
-        })
+        setLivePause(true)
+        setEntry(key, { answer: submittedAnswer, error: '' })
         return
       }
       // The server is the only grader. This never decides whether the answer
@@ -1707,7 +1733,10 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
     return <div className="p-6 border border-mathua-border bg-mathua-surface"><p className="font-mono text-xs text-mathua-muted">Loading lesson…</p></div>
   }
 
-  if (lantern && !ineligible) return <LanternLesson initial={lantern} />
+  if (lantern && !ineligible) return <>
+    {livePause && <p role="status">Lessons are paused by a parent.</p>}
+    <div hidden={livePause}><LanternLesson initial={lantern} /></div>
+  </>
 
   // The family home resolves the live recommendation, including a pause,
   // a due review or a saved activity. Do not rank another shelf at an exit.
@@ -1717,13 +1746,13 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
     </Link>
   )
 
-  if (family && pausedNotice && entries.length === 0) {
+  if (family && (livePause || (pausedNotice && entries.length === 0))) {
     const title = conceptDisplayLabel(conceptId)
     return (
       <section className="max-w-2xl mx-auto rounded-2xl border border-[#3c5684] bg-[#132343] p-6 text-[#fff9ec]" role="status">
         <h2 className="text-xl font-semibold">{title}</h2>
         <p className="mt-2 text-base font-medium text-[#ffcf82]">Lessons are paused</p>
-        <p className="mt-2 text-sm text-[#dbe5ff]">{pausedNotice}</p>
+        <p role={livePause ? "alert" : undefined} className="mt-2 text-sm text-[#dbe5ff]">{pausedNotice || 'Lessons are paused by a parent. Your place is saved.'}</p>
         {familyHome}
       </section>
     )

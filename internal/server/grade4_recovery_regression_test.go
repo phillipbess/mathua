@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/chuma-beep/mathua/internal/mastery"
+	"github.com/chuma-beep/mathua/internal/scheduler"
 	"github.com/chuma-beep/mathua/internal/storage"
 )
 
@@ -241,6 +242,14 @@ func TestGrade4ParentPauseVsOutageAndResumeSentinel(t *testing.T) {
 	pauseBody := fmt.Sprintf(`{"student_id":%q,"action":"pause","until":%q}`, learner.ID, pauseDate)
 	familyRequest(t, h, owner, http.MethodPost, controlPath, pauseBody, http.StatusOK)
 
+	assertPause := func(want bool) {
+		t.Helper()
+		raw := familyRequest(t, h, learner, http.MethodGet, "/api/settings?family_pause=1", "", http.StatusOK)
+		if strings.TrimSpace(raw) != fmt.Sprintf(`{"paused":%t}`, want) {
+			t.Fatalf("pause status: %s", raw)
+		}
+	}
+	assertPause(true)
 	// Both diagnostic resume and diagnostic answer return 409 with machine-readable FAMILY_PAUSED.
 	resumePausedRaw := familyRequest(t, h, learner, http.MethodPost, "/api/goal/diagnostic/resume", fmt.Sprintf(`{"session_id":%q}`, started.SessionID), http.StatusConflict)
 	var pausedErr struct {
@@ -274,6 +283,7 @@ func TestGrade4ParentPauseVsOutageAndResumeSentinel(t *testing.T) {
 	// Parent unpauses lessons -> resume returns exact same Q2 and work_id cleanly.
 	resumeCtrl := fmt.Sprintf(`{"student_id":%q,"action":"resume"}`, learner.ID)
 	familyRequest(t, h, owner, http.MethodPost, controlPath, resumeCtrl, http.StatusOK)
+	assertPause(false)
 	resumedRaw := familyRequest(t, h, learner, http.MethodPost, "/api/goal/diagnostic/resume", fmt.Sprintf(`{"session_id":%q}`, started.SessionID), http.StatusOK)
 	var resumed struct {
 		Question string `json:"question"`
@@ -647,6 +657,15 @@ func TestGrade4PracticeOnlyMasteryPreservesUnfinishedBookmarkSentinel(t *testing
 	if !strings.Contains(stateRaw, `"kp_index":3`) {
 		t.Fatalf("B2-05 unfinished Section 4 bookmark must remain intact after Home: %s", stateRaw)
 	}
+
+	// A different active draft cannot hide a saved mandatory prerequisite.
+	familyRequest(t, h, learner, http.MethodPost, "/api/study/lesson-state", `{"concept_id":"arith.add.single","answered":1,"client_seq":6,"pending_question":{"question":"6+4=?"},"draft":"1"}`, http.StatusOK)
+	head := &scheduler.Recommendation{ID: "arith.add.four_digit", ConceptID: "arith.add.four_digit", Kind: scheduler.KindPractice, Reason: scheduler.ReasonPrerequisite}
+	view, err := h.app.homeFor(learner.ID, head)
+	if err != nil || view.Resume != "study" || view.Href != "/learn?concept=arith.add.four_digit" {
+		t.Fatalf("scheduled draft lost behind detour: %+v %v", view, err)
+	}
+	familyRequest(t, h, learner, http.MethodPost, "/api/study/lesson-state", strings.Replace(saveSec4, `"client_seq":5`, `"client_seq":7`, 1), http.StatusOK)
 
 	// 3. Future-dated quiz attempts must be ignored just like Night Sky and Parent Report.
 	for i := 0; i < 3; i++ {

@@ -2723,6 +2723,16 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 	}
 	switch r.Method {
 	case http.MethodGet:
+		if s.grade4 && r.URL.Query().Get("family_pause") == "1" {
+			date, err := s.familyPauseDate(studentID)
+			if err != nil {
+				writeError(w, "Could not check lesson availability.", http.StatusInternalServerError)
+				return
+			}
+			w.Header().Set("Cache-Control", "no-store")
+			writeJSON(w, map[string]bool{"paused": date != ""})
+			return
+		}
 		settings, err := s.repo.GetSettings(studentID)
 		if err != nil {
 			writeError(w, "failed to get settings", 500)
