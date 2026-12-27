@@ -144,6 +144,10 @@ export default function PrerequisitePanel({
                     Try at least {p.minimumMore} more {p.minimumMore === 1 ? 'problem' : 'problems'} in this lesson.
                     {' '}How you answer matters too.
                   </span>
+                ) : actionTarget === 'learn' && isStartable(p) && p.state === 'in_progress' ? (
+                  <span className="mt-1 block text-sm text-mathua-secondary">
+                    Keep practicing for accuracy. You may need another round.
+                  </span>
                 ) : null}
               </span>
               <Link

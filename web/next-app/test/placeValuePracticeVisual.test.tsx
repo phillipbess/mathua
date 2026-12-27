@@ -94,6 +94,20 @@ describe('PlaceValuePracticeVisual (Stage 2 Slice 2)', () => {
     expect(proof.textContent).not.toContain('9âˆ’ 6')
   })
 
+  it('distinguishes a midpoint guess from the scored number and corrects only after Check', () => {
+    const props = { conceptId: 'arith.round.thousands', question: 'Round 38,502 to the nearest 1,000.' }
+    const { rerender } = render(<PlaceValuePracticeVisual {...props} locked={false} />)
+    expect(screen.getByText(/Only the typed number is scored/)).toBeTruthy()
+    fireEvent.click(screen.getByTestId('round-region-at'))
+    expect(screen.queryByText(/2 above the midpoint/)).toBeNull()
+    rerender(<PlaceValuePracticeVisual {...props} locked />)
+    expect(screen.getByText(/You picked “at”/)).toBeTruthy()
+    expect(screen.getByText(/38,502 is 2 above the midpoint/)).toBeTruthy()
+    rerender(<PlaceValuePracticeVisual {...props} question="Round 38,498 to the nearest 1,000." locked />)
+    expect(screen.queryByText(/You picked/)).toBeNull()
+    expect(screen.getByText(/38,498 is 2 below the midpoint/)).toBeTruthy()
+  })
+
   it('asks below, at or above midpoint before Check, fades on Q2 and plots exact positions for 8,499 / 8,500 / 8,501 and 5,988 after Check', () => {
     const question = 'Round 5,988 to the nearest 1,000.'
     const { rerender, container } = render(

@@ -2468,7 +2468,7 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 			{
 				Label:       "Follow a rule to extend a number pattern",
 				Section:     "Follow a rule to extend a number pattern",
-				ThinkPrompt: "A pattern starts at 5 with the rule 'add 4', giving 5, 9, 13 as the first three numbers. To reach the 5th number, do you add 4 once more or twice more?",
+				ThinkPrompt: "The first three numbers are 4, 10, 16. The rule is 'add 6'. From 16, do you need one more jump or two to reach the 5th number?",
 				Subgoals: []string{
 					"Apply an add, subtract or multiply rule one step at a time",
 					"Track exact term positions (1st, 2nd, 3rd, 4th, 5th...) without stopping early",

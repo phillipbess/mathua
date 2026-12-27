@@ -351,6 +351,11 @@ function RoundThousandsNumberLine({
     )
   }
 
+  const side = n < mid ? 'below' : n > mid ? 'above' : 'at'
+  const distance = Math.abs(n - mid)
+  // At this scale the dot covers about 23 units on either side of its center.
+  const nearMidpoint = distance <= 25
+  const revise = selectedSide && selectedSide !== side
   const trueRatio = (n - lo) / 1000
   const trueX = xForRatio(trueRatio)
   const midX = xForRatio(0.5)
@@ -372,8 +377,16 @@ function RoundThousandsNumberLine({
       <p className="font-mono text-[11px] text-[#cfe4ff]">
         {locked
           ? relationCaption
-          : `Compare ${formatComma(n)} with the midpoint ${formatComma(mid)}. Choose below, at or above the midpoint. Type the rounded number in the answer box.`}
+          : `Compare ${formatComma(n)} with the midpoint ${formatComma(mid)}. Choose below, at or above the midpoint. Type the rounded number in the answer box. Only the typed number is scored.`}
       </p>
+      {locked && (revise || nearMidpoint) && (
+        <p className="mt-2 text-sm text-[#fff9ec]">
+          {revise && `You picked �${selectedSide}� on the line. `}
+          {distance === 0
+            ? `${formatComma(n)} is exactly at the midpoint.`
+            : `${formatComma(n)} is ${distance} ${side} the midpoint of ${formatComma(mid)}.`}
+        </p>
+      )}
       <svg
         viewBox={`0 0 ${W} ${H}`}
         className="mt-2 block h-auto w-full max-w-[340px]"
@@ -519,6 +532,7 @@ export default function PlaceValuePracticeVisual({
     if (!parsed) return null
     return (
       <RoundThousandsNumberLine
+        key={question}
         n={parsed.n}
         lo={parsed.lo}
         hi={parsed.hi}

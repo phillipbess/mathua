@@ -3479,3 +3479,11 @@ func TestGrade4CourseWide74LessonLeakSentinel(t *testing.T) {
 	t.Logf("Course-wide Sentinel visited %d topics (%d with active numeric/fraction/equiv/rounding/protractor guards, %d without numeric facts: %v), scanned %d generated Grade 4 items",
 		len(topicIDs), activeGuardTopics, len(noRuleTopics), noRuleTopics, totalDraws)
 }
+
+func TestGrade4PatternPredictionMatchesWorkedJumps(t *testing.T) {
+	lesson := grade4ReviewedLessons["prealg.func.rule"]
+	first := lesson.KPs[0]
+	if !strings.Contains(first.ThinkPrompt, "4, 10, 16") || !strings.Contains(first.WorkedExample, "4, 10, 16, 22, "+`\mathbf{28}`) || !strings.Contains(lesson.DiagramAlt, "4, 10, 16, 22, 28") {
+		t.Fatal("The fifth-term prediction must be resolved by the worked jumps and diagram")
+	}
+}
