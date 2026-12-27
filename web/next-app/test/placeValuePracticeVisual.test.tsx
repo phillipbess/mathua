@@ -101,7 +101,7 @@ describe('PlaceValuePracticeVisual (Stage 2 Slice 2)', () => {
     fireEvent.click(screen.getByTestId('round-region-at'))
     expect(screen.queryByText(/2 above the midpoint/)).toBeNull()
     rerender(<PlaceValuePracticeVisual {...props} locked />)
-    expect(screen.getByText(/You picked “at”/)).toBeTruthy()
+    expect(screen.getByText(/You picked "at"/)).toBeTruthy()
     expect(screen.getByText(/38,502 is 2 above the midpoint/)).toBeTruthy()
     rerender(<PlaceValuePracticeVisual {...props} question="Round 38,498 to the nearest 1,000." locked />)
     expect(screen.queryByText(/You picked/)).toBeNull()

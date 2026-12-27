@@ -2479,7 +2479,7 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 			{
 				Label:       "Predict later figures in growing shape and tile patterns",
 				Section:     "Predict later figures in growing shape and tile patterns",
-				ThinkPrompt: "A lantern banner has 1 permanent corner star plus 3 stars on every panel. Why does Figure 5 (5 panels) NOT have just 5 × 3 = 15 stars?",
+				ThinkPrompt: "A banner has 2 permanent corner stars and 4 stars per panel. How many stars are on 5 panels with the corner stars included?",
 				Subgoals: []string{
 					"Separate constant starting tiles from the tiles added in each new figure",
 					"Tell apart equal-step linear growth from n-by-n square growth",
@@ -2490,7 +2490,7 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 			{
 				Label:       "Spot hidden features: even/odd behavior and ones-digit cycles",
 				Section:     "Spot hidden features: even/odd behavior and ones-digit cycles",
-				ThinkPrompt: "A pattern starts at 6 and follows the rule 'add 3' (an odd step). After 6, is the 2nd number odd or even — and what happens on the 3rd and 4th numbers?",
+				ThinkPrompt: "A pattern starts at 3 and follows the rule 'add 5' (an odd step). After 3, is the 2nd number odd or even — and what happens on the 3rd and 4th numbers?",
 				Subgoals: []string{
 					"Explain why adding an even step keeps every term odd or every term even, while an odd step makes terms alternate",
 					"Use repeating ones-digit cycles (add 5, 10, 15 or 20) to predict the ones digit of a far term",

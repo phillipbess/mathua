@@ -232,6 +232,16 @@ describe('BLIND-END-USER Finding 1 & 2: Prerequisite recovery and comma format g
     )
     const back = await screen.findByRole('link', { name: /Back to Adding multi-digit numbers/i })
     expect(back.getAttribute('href')).toBe('/learn?concept=arith.add.four_digit')
+    expect(screen.queryByText(/You can go back now/)).toBeNull()
+    vi.mocked(api.getLessonReadiness).mockResolvedValue({
+      concept_id: 'arith.add.four_digit', ready: true, eligible: true, missing: [], weak: [],
+    })
+    vi.mocked(api.submitStudyAnswer).mockResolvedValueOnce({ correct: true, feedback: 'Correct!', xp: 0 })
+    fireEvent.click(await screen.findByRole('button', { name: 'Next →' }))
+    typeAnswer(await screen.findByLabelText('Your answer'), '359')
+    fireEvent.click(screen.getByRole('button', { name: 'Check' }))
+    expect(await screen.findByRole('link', { name: /You can go back now/ })).toHaveAttribute('href', '/learn?concept=arith.add.four_digit')
+    expect(api.submitStudyAnswer).toHaveBeenCalledTimes(1)
   })
 
   it('scrolls the miss feedback card into view on mobile instead of stealing focus to the next input', async () => {

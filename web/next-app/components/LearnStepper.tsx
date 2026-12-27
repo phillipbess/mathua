@@ -476,6 +476,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
   // sitting next to "+3 XP", the XP sums every card in the feed while the count summed only
   // the current section. Two scopes on one line, and the count was the one that looked wrong.
   // Two numbers rather than an array because nothing else needed the answers themselves.
+  const [availableReturn, setAvailableReturn] = useState('')
   const [answeredCount, setAnsweredCount] = useState(0)
   const [correctCount, setCorrectCount] = useState(0)
   const answeredRef = useRef(0)
@@ -1116,6 +1117,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
     frozenAnswersRef.current.clear()
     setEntries([])
     setKpIndex(0)
+    setAvailableReturn('')
     setAnsweredCount(0)
     setCorrectCount(0)
     answeredRef.current = 0
@@ -1147,6 +1149,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
     frozenAnswersRef.current.clear()
     setEntries([])
     setKpIndex(0)
+    setAvailableReturn('')
     setAnsweredCount(0)
     setCorrectCount(0)
     answeredRef.current = 0
@@ -1173,6 +1176,19 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
   // branch (Practice again + Back to Profile) renders instead of a stale
   // spinner, and never a self-link.
   const family = process.env.MATHUA_GRADE4 === '1'
+  const returnCheck = family && returnTo && answeredCount > 0
+    ? JSON.stringify([conceptId, returnTo, answeredCount])
+    : ''
+  useEffect(() => {
+    if (!returnCheck || !returnTo) return
+    let active = true
+    void getLessonReadiness(returnTo).then(result => {
+      if (active && stillCurrent() && result.concept_id === returnTo && result.eligible === true && !result.cooldown_active) {
+        setAvailableReturn(returnCheck)
+      }
+    }).catch(() => { /* The existing back link remains available. */ })
+    return () => { active = false }
+  }, [returnCheck, returnTo, stillCurrent])
   const conceptTitle = conceptDisplayLabel(conceptId)
   const familyTablesDiagram = family && conceptId === 'arith.mult.2_5_10'
   const isMastered = family
@@ -2610,6 +2626,13 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
           const showPracticeHint = Boolean(practiceHint) && !(family && promptStem.toLowerCase().includes(practiceHint.toLowerCase()))
           return (
             <div key={qe.key} ref={qe.key === lastEntryKey ? questionCardRef : undefined} className={family ? `clear-of-tabs rounded-2xl border bg-mathua-surface p-4 sm:p-6 shadow-[0_10px_28px_rgba(6,12,28,0.28)] ${qe.feedback?.correct ? `border-[#34d399]/65${qe.feedback.justConfirmed ? ' nightfall-correct-shimmer' : ''}` : qe.feedback ? 'border-[#e4aa5a]/65' : 'border-[#324a76]'}` : `clear-of-tabs border bg-mathua-surface p-6 ${qe.feedback?.correct ? 'border-mathua-green-faint' : qe.feedback ? 'border-mathua-red-faint' : 'border-mathua-border'}`}>
+              {returnCheck && availableReturn === returnCheck && back && !locked && !blocked && qe.key === lastEntryKey && (
+                <div role="status" className="mb-3">
+                  <Link href={back.href} className="inline-flex min-h-[44px] items-center text-[#9de9ff] underline">
+                    You can go back now → {returnToLabel}
+                  </Link>
+                </div>
+              )}
               <KatexContent className={family ? 'text-[16.5px] leading-[1.6] text-[#fff9ec] whitespace-pre-wrap' : 'text-sm text-mathua-primary font-mono whitespace-pre-wrap'}>{promptStem}</KatexContent>
               {family && !locked && !blocked && (
                 <div className="mt-2">

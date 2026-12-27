@@ -381,7 +381,7 @@ function RoundThousandsNumberLine({
       </p>
       {locked && (revise || nearMidpoint) && (
         <p className="mt-2 text-sm text-[#fff9ec]">
-          {revise && `You picked �${selectedSide}� on the line. `}
+          {revise && `You picked "${selectedSide}" on the line. `}
           {distance === 0
             ? `${formatComma(n)} is exactly at the midpoint.`
             : `${formatComma(n)} is ${distance} ${side} the midpoint of ${formatComma(mid)}.`}

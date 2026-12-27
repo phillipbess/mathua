@@ -3483,6 +3483,13 @@ func TestGrade4CourseWide74LessonLeakSentinel(t *testing.T) {
 func TestGrade4PatternPredictionMatchesWorkedJumps(t *testing.T) {
 	lesson := grade4ReviewedLessons["prealg.func.rule"]
 	first := lesson.KPs[0]
+	banner, parity := lesson.KPs[1], lesson.KPs[2]
+	if !strings.Contains(banner.ThinkPrompt, "2 permanent") || !strings.Contains(banner.ThinkPrompt, "4 stars per panel") || !strings.Contains(banner.WorkedExample, `2 + 5 \times 4 = \mathbf{22}`) {
+		t.Fatal("the banner must use the same corners and panels throughout")
+	}
+	if !strings.Contains(parity.ThinkPrompt, "starts at 3") || !strings.Contains(parity.ThinkPrompt, "add 5") || !strings.Contains(parity.WorkedExample, "3, 8, 13, 18") {
+		t.Fatal("the parity prediction must match the worked sequence")
+	}
 	if !strings.Contains(first.ThinkPrompt, "4, 10, 16") || !strings.Contains(first.WorkedExample, "4, 10, 16, 22, "+`\mathbf{28}`) || !strings.Contains(lesson.DiagramAlt, "4, 10, 16, 22, 28") {
 		t.Fatal("The fifth-term prediction must be resolved by the worked jumps and diagram")
 	}
