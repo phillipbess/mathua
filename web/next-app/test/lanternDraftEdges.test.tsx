@@ -24,6 +24,7 @@ describe('LanternLesson draft, clear-method, invalid-entry and late-save edges',
 
     const { unmount } = render(<LanternLesson initial={{ step: 'independent', rows: 6, width: 26 }} />)
 
+    expect(screen.getByText('One whole number')).toBeVisible()
     fireEvent.change(screen.getByRole('textbox', { name: 'Total lights' }), { target: { value: '15' } })
     fireEvent.change(screen.getByRole('textbox', { name: 'How did you work it out? (optional)' }), { target: { value: '6 twenties' } })
 

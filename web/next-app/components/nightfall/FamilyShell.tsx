@@ -37,11 +37,12 @@ function Quiet() {
   </button>
 }
 
-export default function FamilyShell({ children }: { children: ReactNode }) {
+export default function FamilyShell({ children, chooseLearner = false }: { children: ReactNode; chooseLearner?: boolean }) {
   const pathname = usePathname()
   return <div className={styles.shell}>
     <header className={styles.bar}>
-      <Link href="/learn" prefetch={false} className={styles.name} aria-label="Nightfall home">
+      <Link href={chooseLearner ? '#family-return-choice' : '/learn'} prefetch={false}
+        className={styles.name} aria-label={chooseLearner ? 'Nightfall · Choose a learner' : 'Nightfall home'}>
         <svg aria-hidden="true" viewBox="0 0 32 32" width="32" height="32" fill="currentColor">
           <path fillRule="evenodd" d="M16 0Q17.8 14.2 32 16Q17.8 17.8 16 32Q14.2 17.8 0 16Q14.2 14.2 16 0ZM16 10L12.5 16 16 22 19.5 16Z" />
           <circle cx="24" cy="6.5" r="1.6" />
@@ -51,7 +52,7 @@ export default function FamilyShell({ children }: { children: ReactNode }) {
       <span className={styles.grade}>Mathua <span aria-hidden="true">/</span> Grade 4</span>
       <div className={styles.tools}>
         <Quiet />
-        {pathname !== '/sky' && <Link href="/sky" prefetch={false}>Sky</Link>}
+        {!chooseLearner && pathname !== '/sky' && <Link href="/sky" prefetch={false}>Sky</Link>}
         {pathname !== '/family' && <Link href="/family" prefetch={false}>Parent</Link>}
       </div>
     </header>

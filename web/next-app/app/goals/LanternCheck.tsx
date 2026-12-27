@@ -475,7 +475,7 @@ export default function LanternCheck({
   const choices = isSplit && state.options
     ? state.options.map((option, i) => `Choice ${i + 1}. ${displayExpression(option.terms)}.`).join(' ')
     : ''
-  const splitInstructions = 'Choose an expression. Then solve both parts and enter both answers.'
+  const splitInstructions = 'Choose an expression. Enter one whole number for each part.'
   const spokenPrompt = [
     state.prompt, spokenExample, isPractice && state.guidance, isSplit && splitInstructions, choices,
   ].filter(Boolean).join(' ')
@@ -600,7 +600,7 @@ export default function LanternCheck({
             </>
           ) : (
             <div className={styles.fieldBlock}>
-              <label className={styles.fieldLabel} htmlFor="lantern-check-answer">{countLabel}</label>
+              <label className={styles.fieldLabel} htmlFor="lantern-check-answer"><span>{countLabel}</span> · <span>One whole number</span></label>
               <div className={styles.inputRow}>
                 <div className={styles.inputWrap}>
                   <MathAnswerInput

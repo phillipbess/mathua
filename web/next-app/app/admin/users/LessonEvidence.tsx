@@ -1049,6 +1049,11 @@ export default function LessonEvidence({
             const renderTopicLine = (t: ReviewedTopic) => {
               const details: string[] = []
               if (t.status === 'untested' && skyEstimates.has(t.concept_id)) details.push('Night Sky estimate from starting check')
+              // Supporting work accounts for each source, even after the
+              // topic progresses from placement to practice or a fresh check.
+              if (t.placement > 0) {
+                details.push(formatPlacementOutcome(t.placement, t.placement_correct, t.placement_dont_know))
+              }
               if (t.independent > 0) {
                 details.push(`${t.correct} of ${t.independent} independent`)
                 if (t.practice > 0) details.push(`${t.practice} practice`)
@@ -1059,12 +1064,7 @@ export default function LessonEvidence({
                   details.push('same-day recovery · delayed check still needed')
                 }
               } else if (t.practice > 0) {
-                if (t.placement > 0 && typeof t.placement_correct === 'number' && t.placement_correct < t.placement) {
-                  details.push(formatPlacementOutcome(t.placement, t.placement_correct, t.placement_dont_know))
-                }
                 details.push(formatPracticeOutcome(t.practice, t.practice_correct))
-              } else if (t.placement > 0) {
-                details.push(formatPlacementOutcome(t.placement, t.placement_correct, t.placement_dont_know))
               }
               if (t.recall_state === 'due') {
                 details.push('review due now')
@@ -1097,7 +1097,7 @@ export default function LessonEvidence({
               || (weekly && weekly.retention.state !== 'waiting'),
             )
             const lanternActive = lanternHasGap || lanternAllCoreDemo || lanternHasActivity || lanternPlacement > 0
-            const lanternTopicLine = lanternHasGap
+            const lanternProgress = lanternHasGap
               ? 'Two-digit multiplication · Needs a fresh check (details below)'
               : weekly?.retention.state === 'retained' && lanternAllCoreDemo
                 ? 'Two-digit multiplication · Retained across a week or more (details below)'
@@ -1105,14 +1105,16 @@ export default function LessonEvidence({
                   ? 'Two-digit multiplication · Demonstrated independently (details below)'
                   : lanternHasActivity
                     ? 'Two-digit multiplication · In progress (details below)'
-                    : lanternPlacement > 0
-                      ? [
-                          `Two-digit multiplication · ${topicStatusLabel.placement} (${formatPlacementOutcome(lanternPlacement, lanternPlacementCorrect, weekly?.lantern_placement_dont_know)})`,
-                          formatDisplayDate(weekly?.lantern_placement_timestamp),
-                        ].filter(Boolean).join(' · ')
-                      : skyEstimates.has('arith.mult.double')
-                        ? 'Two-digit multiplication · Not checked yet (Night Sky estimate from starting check)'
-                        : 'Two-digit multiplication · Not checked yet'
+                    : ''
+            const lanternLabel = lanternProgress || `Two-digit multiplication · ${topicStatusLabel.placement}`
+            const lanternTopicLine = lanternPlacement > 0
+              ? [
+                  `${lanternLabel} (${formatPlacementOutcome(lanternPlacement, lanternPlacementCorrect, weekly?.lantern_placement_dont_know)})`,
+                  formatDisplayDate(weekly?.lantern_placement_timestamp),
+                ].filter(Boolean).join(' · ')
+              : lanternProgress || (skyEstimates.has('arith.mult.double')
+                ? 'Two-digit multiplication · Not checked yet (Night Sky estimate from starting check)'
+                : 'Two-digit multiplication · Not checked yet')
             return (
               <div data-report-block="" className="border-l-2 border-mathua-border pl-3 space-y-2 min-w-0 break-words">
                 <h2 data-report-text="h2">Grade 4 course topics</h2>

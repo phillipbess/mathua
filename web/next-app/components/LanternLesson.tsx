@@ -558,7 +558,7 @@ export default function LanternLesson({ initial }: { initial: LanternPage }) {
           ) : (
             <>
               <form onBlur={handleDraftBlur} onSubmit={e => { e.preventDefault(); void submit() }}>
-                <div className={styles.fieldLabel} aria-hidden="true">{label}</div>
+                <div className={styles.fieldLabel}><span aria-hidden="true">{label} · </span><span>One whole number</span></div>
                 <MathAnswerInput nativeNumber showPalette={false} inputMode="numeric" ariaLabel={label} placeholder={label} value={value} onChange={edit} onSubmit={() => void submit()} disabled={busy} />
                 <button type="submit" className={styles.primary} disabled={busy || !value.trim()}>Check answer</button>
               </form>
@@ -591,7 +591,7 @@ export default function LanternLesson({ initial }: { initial: LanternPage }) {
             <ReadAloudButton text={[teachingNotice, copy.prompt, page.hint_shown && copy.hint].filter(Boolean).join(' ')} />
           </div>
           <form onBlur={handleDraftBlur} onSubmit={e => { e.preventDefault(); void submit() }}>
-            <div className={styles.fieldLabel} aria-hidden="true">{copy.label}</div>
+            <div className={styles.fieldLabel}><span aria-hidden="true">{copy.label} · </span><span>One whole number</span></div>
             <MathAnswerInput nativeNumber showPalette={false} inputMode="numeric" ariaLabel={copy.label} placeholder={copy.label} value={value} onChange={edit} onSubmit={() => void submit()} disabled={busy} />
             <div className={styles.methodField}>
               <label className={styles.fieldLabel} htmlFor="lantern-method">How did you work it out? (optional)</label>
@@ -717,7 +717,7 @@ export default function LanternLesson({ initial }: { initial: LanternPage }) {
         }}>{action[frame]}</button>
           : <>
             <form onBlur={handleDraftBlur} onSubmit={e => { e.preventDefault(); void submit() }}>
-              <div className={styles.fieldLabel} aria-hidden="true">{answerLabel}</div>
+              <div className={styles.fieldLabel}><span aria-hidden="true">{answerLabel} · </span><span>One whole number</span></div>
               <MathAnswerInput nativeNumber showPalette={false} inputMode="numeric" ariaLabel={answerLabel} placeholder={answerLabel} value={value} onChange={edit} onSubmit={() => void submit()} disabled={busy} />
               <button type="submit" className={styles.primary} disabled={busy || !value.trim()}>Check answer</button>
             </form>
@@ -866,7 +866,7 @@ function Warmup({ page, busy, send, value, change, onDraftBlur, feedback, confir
       <ReadAloudButton text={[feedback, prompt].filter(Boolean).join(' ')} />
     </div>
     <form onBlur={onDraftBlur} onSubmit={e => {e.preventDefault(); void send()}}>
-      <div className={styles.fieldLabel} aria-hidden="true">{label}</div>
+      <div className={styles.fieldLabel}><span aria-hidden="true">{label} · </span><span>One whole number</span></div>
       <MathAnswerInput nativeNumber showPalette={false} inputMode="numeric" ariaLabel={label} placeholder={label} value={value} onChange={change} onSubmit={() => void send()} disabled={busy} />
       <button type="submit" className={styles.primary} disabled={busy || !value.trim()}>Check answer</button>
     </form>

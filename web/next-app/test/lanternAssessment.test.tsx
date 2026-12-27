@@ -209,6 +209,7 @@ describe('LanternCheck count, reasoning and story flow', () => {
 
     const calcInput = screen.getByRole('textbox', { name: 'Answer' })
     expect(calcInput).toHaveValue('')
+    expect(screen.getByText('One whole number')).toBeVisible()
     expect(calcInput).toHaveAttribute('placeholder', '')
     fireEvent.change(calcInput, { target: { value: '92' } })
     fireEvent.click(screen.getByRole('button', { name: 'Check answer' }))

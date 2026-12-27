@@ -326,6 +326,28 @@ describe('Private parent access', () => {
     expect(localStorage.getItem('mathua_guest_token')).toBe('local_bearer')
   })
 
+  it('keeps the active sibling distinct from the learner being viewed', async () => {
+    vi.mocked(login).mockResolvedValue({ token: 'parent_bearer' } as Awaited<ReturnType<typeof login>>)
+    request
+      .mockResolvedValueOnce(Response.json({ role: 'owner' }))
+      .mockResolvedValueOnce(Response.json({ learners: [
+        { student_id: 'local_learner', name: 'Guest', profile_code: 'AC24', attempts: 2 },
+        { student_id: 'guest_sibling', name: 'Guest', profile_code: 'BD35', attempts: 23 },
+      ] }))
+    render(<ParentPage />)
+    fireEvent.change(screen.getByLabelText('Parent username'), { target: { value: 'parent' } })
+    fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'example' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Open parent access' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Saved learner profiles' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'View report' }))
+    expect(screen.getByTestId('family-restore-banner')).toHaveTextContent('Profile BD35')
+    expect(screen.getByRole('link', { name: /Return to .*Profile AC24/ })).toHaveAttribute('href', '/learn')
+    expect(screen.queryByRole('link', { name: /^(Nightfall home|Sky|Back to learning|Start a new learner profile)$/ })).toBeNull()
+    expect(localStorage.getItem('mathua_guest_id')).toBe('local_learner')
+    expect(localStorage.getItem('mathua_guest_token')).toBe('local_bearer')
+    expect(request).toHaveBeenCalledTimes(2)
+  })
+
   it('lets a parent sign in from a fresh browser, view saved profiles and restore the learner without merging', async () => {
     localStorage.clear()
     vi.mocked(login).mockResolvedValue({ token: 'parent_bearer' } as Awaited<ReturnType<typeof login>>)
@@ -355,11 +377,17 @@ describe('Private parent access', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Open parent access' }))
 
     expect(await screen.findByTestId('family-restore-banner')).toHaveTextContent(/24 saved answers/i)
+    expect(screen.getByRole('link', { name: 'Start a new learner profile' })).toHaveAttribute('href', '/learn')
+    expect(screen.queryByRole('link', { name: /^(Nightfall home|Sky|Back to learning)$/ })).toBeNull()
+    expect(localStorage.getItem('mathua_guest_id')).toBeNull()
     expect(screen.getByTestId('family-learner-picker')).toHaveTextContent(/unfinished lesson saved/i)
     fireEvent.click(screen.getByRole('button', { name: 'Restore this learner on this browser' }))
 
     expect(await screen.findByText(/Learner profile restored on this browser/i)).toBeInTheDocument()
     expect(localStorage.getItem('mathua_guest_id')).toBe('guest_saved_42')
+    expect(screen.getByRole('link', { name: 'Back to learning' })).toHaveAttribute('href', '/learn')
+    expect(screen.getByRole('link', { name: 'Sky' })).toBeVisible()
+    expect(screen.queryByRole('link', { name: 'Start a new learner profile' })).toBeNull()
     expect(localStorage.getItem('mathua_guest_token')).toBe('restored_guest_bearer')
     expect(localStorage.getItem('mathua_token')).toBeNull()
     expect(localStorage.getItem('mathua_user')).toBeNull()

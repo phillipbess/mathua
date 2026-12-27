@@ -197,6 +197,14 @@
   .report [data-generated] { display: block; }
   .report [data-work] { break-before: page; }
   .report [data-work][hidden] { display: block !important; }
+  /* A collapsed list is still part of the take-home report. Leave the screen untouched. */
+  .report details[data-report-block]::details-content {
+    content-visibility: visible !important;
+    display: block !important;
+  }
+  .report details[data-report-block] { break-inside: auto; }
+  .report details[data-report-block] > [data-report-block] { break-inside: auto; }
+  .report details[data-report-block] p { break-inside: avoid; }
   .report [data-learning-summary] > [data-next] { padding: 8pt 0; margin-top: 7pt; border-top: 1px solid #aaa; }
   .report [data-learning-summary] > div + div { padding-top: 11pt; margin-top: 11pt; }
   .report [data-learning-summary] p { font-size: 12pt; line-height: 1.45; }

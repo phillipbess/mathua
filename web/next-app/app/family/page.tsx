@@ -5,7 +5,7 @@ import { notFound } from 'next/navigation'
 import Link from 'next/link'
 import { API_BASE, login } from '../../lib/api'
 import { authedFetch, getGuestId, getToken, getUserInfo, restoreGuestSession } from '../../lib/auth'
-import AppShell from '../../components/app-shell'
+import FamilyShell from '../../components/nightfall/FamilyShell'
 import LessonEvidence from '../admin/users/LessonEvidence'
 import StudyPreferences from '../../components/nightfall/StudyPreferences'
 import styles from './Parent.module.css'
@@ -215,9 +215,14 @@ function Parent() {
   }
 
   const activeSaved = learners?.find(item => item.student_id === visit?.learner)
-  const needsRestore = Boolean(visit?.learner && browserLearner !== visit.learner && !getToken())
+  // Viewing another report never rebinds the current browser. Name the
+  // destination before any link that would start or resume a learner.
+  const chooseLearner = Boolean(visit?.learner && browserLearner !== visit.learner)
+  const bound = learners?.find(item => item.student_id === browserLearner)
+  const returnLabel = bound ? `Return to ${learnerLabel(bound)} on this browser`
+    : browserLearner || (chooseLearner && getToken()) ? 'Return to the current learner on this browser' : 'Start a new learner profile'
 
-  return <section className={styles.parent} aria-labelledby="parent-title">
+  const report = <section className={styles.parent} aria-labelledby="parent-title">
     <div className={styles.head}>
       <p>Parent access</p>
       {visit && <button type="button" onClick={lockAll}>Lock</button>}
@@ -242,8 +247,8 @@ function Parent() {
               {activeSaved.recent_topic ? ` · Last topic: ${activeSaved.recent_topic}` : ''}
             </p>
           )}
-          {needsRestore && (
-            <div className={styles.recoveryCard} data-testid="family-restore-banner">
+          {chooseLearner && (
+            <div id="family-return-choice" tabIndex={-1} className={styles.recoveryCard} data-testid="family-restore-banner">
               <p>
                 This browser is not currently linked to{' '}
                 {activeSaved
@@ -251,9 +256,13 @@ function Parent() {
                   : 'this saved learner profile'}
                 .
               </p>
-              <button type="button" disabled={recoveryBusy} onClick={() => void restoreLearner(visit.learner)}>
-                {recoveryBusy ? 'Restoring…' : 'Restore this learner on this browser'}
-              </button>
+              {!getToken() && <>
+                <p>To continue this learner’s saved work, restore their profile first.</p>
+                <button type="button" disabled={recoveryBusy} onClick={() => void restoreLearner(visit.learner)}>
+                  {recoveryBusy ? 'Restoring…' : 'Restore this learner on this browser'}
+                </button>
+              </>}
+              {!recoveryBusy && <p><Link href="/learn" prefetch={false}>{returnLabel}</Link></p>}
             </div>
           )}
           <div className={styles.report}>
@@ -329,11 +338,14 @@ function Parent() {
         <button type="submit" disabled={busy}>{busy ? 'Checking…' : 'Open parent access'}</button>
       </form>
     </>}
-    <Link href="/learn" prefetch={false}>Back to learning</Link>
+    {chooseLearner
+      ? <a href="#family-return-choice">Choose a learner to continue</a>
+      : <Link href="/learn" prefetch={false}>Back to learning</Link>}
   </section>
+  return <FamilyShell chooseLearner={chooseLearner}>{report}</FamilyShell>
 }
 
 export default function ParentPage() {
   if (process.env.MATHUA_GRADE4 !== '1') notFound()
-  return <AppShell><Parent /></AppShell>
+  return <Parent />
 }

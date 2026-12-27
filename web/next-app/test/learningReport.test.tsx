@@ -492,6 +492,33 @@ describe('local learning report', () => {
     expect(doc.body.textContent).not.toContain('missed 1 of 1')
   })
 
+  it('keeps starting-check outcomes alongside newer work for every topic on screen and in HTML', async () => {
+    const { createObjectURL, click } = mockSave()
+    const payload = {
+      ...owner,
+      weekly: { ...recent, lantern_placement: 2, lantern_placement_correct: 1, lantern_placement_dont_know: 1 },
+      topics: [
+        { concept_id: 'arith.add.single', title: 'Single-digit addition', strand: 'Addition and subtraction',
+          status: 'practiced', independent: 0, correct: 0, practice: 3, practice_correct: 2, placement: 2, placement_correct: 2 },
+        { concept_id: 'arith.add.double', title: 'Two-digit addition', strand: 'Addition and subtraction',
+          status: 'demonstrated', independent: 2, correct: 2, practice: 3, placement: 1, placement_correct: 0 },
+      ],
+    }
+    const view = await open(payload)
+    const checkRows = (root: ParentNode) => {
+      const rows = Array.from(root.querySelectorAll('p'), el => el.textContent ?? '')
+      expect(rows.some(row => row.startsWith('Single-digit addition ·') && row.includes('got 2 of 2 right on starting check') && row.includes('2 of 3 right in practice'))).toBe(true)
+      expect(rows.some(row => row.startsWith('Two-digit addition ·') && row.includes('missed 1 of 1 on starting check') && row.includes('2 of 2 independent'))).toBe(true)
+      expect(rows.some(row => row.startsWith('Two-digit multiplication ·') && row.includes('1 of 2 right on starting check') && row.includes('1 “I don\'t know”'))).toBe(true)
+    }
+    checkRows(view.container)
+    fetchReport.mockResolvedValueOnce(Response.json(payload))
+    fireEvent.click(screen.getByRole('button', { name: 'Download report' }))
+    await waitFor(() => expect(click).toHaveBeenCalledTimes(1))
+    const html = await readBlob(createObjectURL.mock.calls[0][0])
+    checkRows(new DOMParser().parseFromString(html, 'text/html'))
+  })
+
   it('distinguishes missed vs passed starting-check topics, includes starting check in weekly activity and uses local pause wording', async () => {
     const { click, createObjectURL } = mockSave()
     const payload = {
