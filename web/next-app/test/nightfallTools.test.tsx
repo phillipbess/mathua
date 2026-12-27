@@ -207,6 +207,30 @@ describe('Nightfall ReadAloudButton and spoken prompt formatting', () => {
     expect(warmupRetry).not.toMatch(/\b28\b/)
   })
 
+  it('separates lesson emphasis, arithmetic and dollar signs before speaking', () => {
+    expect(formatSpokenPrompt('**$75^\\circ - 20^\\circ = 55^\\circ$**')).toBe('75 degrees minus 20 degrees equals 55 degrees')
+    expect(formatSpokenPrompt('**$6 \\times 4$** or 6 * 4')).toBe('6 times 4 or 6 times 4')
+    expect(formatSpokenPrompt('Pay **\\$3.65** with a **\\$5.00** bill.')).toBe('Pay 3 dollars and 65 cents with a 5 dollar bill.')
+    expect(formatSpokenPrompt('\\$0.01 and \\$1.00')).toBe('1 cent and 1 dollar')
+    expect(formatSpokenPrompt('**$35\\text{¢}$**')).toBe('35 cents')
+    expect(formatSpokenPrompt('$2{,}050\\text{ m}$')).toBe('2,050 meters')
+    expect(formatSpokenPrompt('$1\\text{ m} = 100\\text{ cm}$')).toBe('1 meter equals 100 centimeters')
+    expect(formatSpokenPrompt('$1^\\circ$')).toBe('1 degree')
+    expect(formatSpokenPrompt('$\\frac{3}{4} - \\frac{1}{4}$')).toBe('3 fourths minus 1 fourth')
+    expect(formatSpokenPrompt('X-marks and a 4-digit number')).toBe('X-marks and a 4-digit number')
+  })
+
+  it('keeps each fraction and comparison intact in the spoken explanation', () => {
+    const plot = '$1\\frac{3}{4} + 1\\frac{3}{4} = \\mathbf{3\\frac{1}{2}}$ inches.'
+    expect(formatSpokenPrompt(plot)).toBe('1 and 3 fourths plus 1 and 3 fourths equals 3 and 1 half inches.')
+    expect(formatSpokenPrompt('1 3/4 inches')).toBe('1 and 3 fourths inches')
+    expect(formatSpokenPrompt('3/10 + 4/100')).toBe('3 tenths plus 4 hundredths')
+    expect(formatSpokenPrompt('3/8 < 1/2')).toBe('3 eighths is less than 1 half')
+    expect(formatSpokenPrompt('0.07 < 0.7')).toBe('0.07 is less than 0.7')
+    expect(formatSpokenPrompt('$\\frac{3 \\times 10}{10 \\times 10}$')).toBe('start fraction 3 times 10 over 10 times 10 end fraction')
+    expect(formatSpokenPrompt('$4 \\times (3 + 6)$')).toBe('4 times the sum of 3 and 6')
+  })
+
   it('formats math prompts into plain spoken English with times and units', () => {
     expect(formatSpokenPrompt('$3 \\times 28 = ?$', 'books')).toBe('3 times 28 equals how many books?')
     expect(formatSpokenPrompt('27 x 6 = ?')).toBe('27 times 6 equals how many?')

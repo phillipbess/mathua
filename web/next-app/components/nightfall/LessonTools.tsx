@@ -3,8 +3,76 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import styles from './LessonTools.module.css'
 
+const fractionNames = new Map([
+  ['2', 'half'], ['3', 'third'], ['4', 'fourth'], ['5', 'fifth'], ['6', 'sixth'],
+  ['8', 'eighth'], ['10', 'tenth'], ['12', 'twelfth'], ['100', 'hundredth'],
+])
+
+function spokenFraction(_: string, top: string, bottom: string): string {
+  const name = fractionNames.get(bottom)
+  if (!name) return `${top} over ${bottom}`
+  if (top === '1') return `1 ${name}`
+  return `${top} ${name === 'half' ? 'halves' : name + 's'}`
+}
+
+function spokenPrice(_: string, whole: string, part?: string, bill?: string): string {
+  const cents = Number(part || 0)
+  if (bill && !cents) return `${whole} dollar bill`
+  const dollars = `${whole} dollar${whole === '1' ? '' : 's'}`
+  if (!cents) return dollars
+  return `${whole === '0' ? '' : dollars + ' and '}${cents} cent${cents === 1 ? '' : 's'}${bill ?? ''}`
+}
+
+const speechUnits = new Map([
+  ['m', 'meter'], ['km', 'kilometer'], ['cm', 'centimeter'], ['kg', 'kilogram'],
+  ['g', 'gram'], ['L', 'liter'], ['mL', 'milliliter'], ['hr', 'hour'], ['min', 'minute'],
+  ['sec', 'second'], ['lb', 'pound'], ['oz', 'ounce'], ['yd', 'yard'],
+])
+
+function spokenUnit(_: string, count: string, unit: string): string {
+  const single = count === '1'
+  if (unit === 'ft' || unit === 'sq ft') {
+    return `${count} ${unit === 'ft' ? '' : 'square '}${single ? 'foot' : 'feet'}`
+  }
+  return `${count} ${speechUnits.get(unit)}${single ? '' : 's'}`
+}
+
+// Use only the text supplied by the current card. Strip the lesson's Markdown
+// and expand its math notation before interpreting individual operator symbols.
+function lessonSpeechText(raw: string): string {
+  return raw
+    .replaceAll('**', '')
+    .replaceAll('`', '')
+    .replace(/^\s*-\s+/gm, ' ')
+    .replaceAll('{,}', ',')
+    .replace(/\\\$(\d+(?:,\d{3})*)(?:\.(\d{2}))?(\s+bill\b)?/gi, spokenPrice)
+    .replace(/(\d+)\s*(?=\\frac\{)/g, '$1 and ')
+    .replace(/\\frac\{(\d+)\}\{(\d+)\}/g, spokenFraction)
+    .replace(/\\frac\{([^{}]+)\}\{([^{}]+)\}/g, ' start fraction $1 over $2 end fraction ')
+    .replace(/(\d+)\s+(?=\d+\/\d+)/g, '$1 and ')
+    .replace(/(\d+)\/(\d+)/g, spokenFraction)
+    .replace(/\\text\{\s*R\s*\}/g, ' remainder ')
+    .replace(/\\text\{\s*in\s*\}/g, ' inches ')
+    .replace(/\\text\{([^{}]*)\}/g, ' $1 ')
+    .replaceAll('\\mathbf', '')
+    .replace(/[{}]/g, '')
+    .replace(/\^?\\circ\b|°/g, ' degrees ')
+    .replace(/(?:\\_)+/g, ' blank ')
+    .replaceAll('\\ldots', ' and so on ')
+    .replaceAll('\\%', ' percent ')
+    .replaceAll('\\to', ' to ')
+    .replace(/\\ge\b|≥/g, ' is greater than or equal to ')
+    .replace(/\\le\b|≤/g, ' is less than or equal to ')
+    .replaceAll('<', ' is less than ')
+    .replaceAll('>', ' is greater than ')
+    .replaceAll('¢', ' cents ')
+    .replace(/\b([0-9][\d,]*(?:\.\d+)?)\s+(m|km|cm|kg|g|L|mL|hr|min|sec|lb|oz|ft|sq ft|yd)\b/g, spokenUnit)
+    .replace(/\b1 degrees\b/g, '1 degree')
+    .replace(/\b1 cents\b/g, '1 cent')
+}
+
 export function formatSpokenPrompt(raw: string, unit?: string): string {
-  const cleaned = raw
+  const cleaned = lessonSpeechText(raw)
     .replaceAll('\\(', ' ')
     .replaceAll('\\)', ' ')
     .replaceAll('\\[', ' ')
@@ -21,9 +89,14 @@ export function formatSpokenPrompt(raw: string, unit?: string): string {
     .replaceAll('÷', ' divided by ')
     .replaceAll('+', ' plus ')
     .replaceAll('−', ' minus ')
+    .replace(/\s+-\s+/g, ' minus ')
+    .replace(/(\d|\))\s*-\s*(?=[\d(?])/g, '$1 minus ')
+    .replace(/\(\s*(\d+)\s+plus\s+(\d+)\s*\)/g, 'the sum of $1 and $2')
+    .replace(/\(\s*(\d+)\s+minus\s+(\d+)\s*\)/g, 'the difference between $1 and $2')
     .replace(/=\s*\?/g, ' equals how many?')
     .replaceAll('=', ' equals ')
     .replace(/\s+/g, ' ')
+    .replace(/ +([?!.,:)])/g, '$1')
     .trim()
 
   if (!cleaned) return ''
