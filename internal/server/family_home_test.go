@@ -3,6 +3,7 @@ package server
 import (
 	"encoding/json"
 	"fmt"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -547,7 +548,9 @@ func TestGrade4LessonStateCrossLessonOrderingAndSwitch(t *testing.T) {
 //     (family.resume=="", primary!=geo.quad.area) AND the saved geo.quad.area
 //     bookmark remains preserved in storage for later return.
 func TestGrade4CooledLessonBookmarkYieldsToScheduledAlternative(t *testing.T) {
-	h, _ := durableFixture(t, true)
+	dbFile := filepath.Join(t.TempDir(), "cooldown.db")
+	h := openRestartHost(t, dbFile, true)
+	t.Cleanup(func() { h.db.Close() })
 	a := h.profile(t, true)
 	seedLanternFacts(t, h.app, a.ID)
 	now := time.Now().UTC()
@@ -568,9 +571,9 @@ func TestGrade4CooledLessonBookmarkYieldsToScheduledAlternative(t *testing.T) {
 		return out
 	}
 
-	// Save an active bookmark on geo.quad.area.
+	// Save an active bookmark with an unsaved draft on geo.quad.area.
 	saved := decodeBody(familyRequest(t, h, a, "POST", "/api/study/lesson-state",
-		`{"concept_id":"geo.quad.area","kp_index":0,"consecutive":0,"answered":1,"correct":0,"client_seq":1,"pending_question":{"question":"A rectangular floor is 7 meters long and 4 meters wide. What is its area, in square meters?","answer_hint":"Enter one whole number.","answer_input_mode":"numeric"},"draft":""}`, 200))
+		`{"concept_id":"geo.quad.area","kp_index":0,"consecutive":0,"answered":1,"correct":0,"client_seq":1,"pending_question":{"question":"A rectangular floor is 7 meters long and 4 meters wide. What is its area, in square meters?","answer_hint":"Enter one whole number.","answer_input_mode":"numeric"},"draft":"28"}`, 200))
 	if !lanternBool(saved, "saved") {
 		t.Fatalf("expected area bookmark save to succeed, got %v", saved)
 	}
@@ -599,9 +602,11 @@ func TestGrade4CooledLessonBookmarkYieldsToScheduledAlternative(t *testing.T) {
 		t.Fatalf("expected ordinary Home Resume on Area before 4th miss, got %+v", viewBefore)
 	}
 
-	// Miss 4: cooldown_active flips true, Home Next up yields to scheduled alternative
-	// and the saved geo.quad.area bookmark stays preserved in storage.
-	resp4 := submitArea("area-miss-4", "A square tile patio has a side length of 6 feet. What is its area, in square feet?", "36", "999")
+	// Miss 4: cooldown_active flips true, Home Next up yields to scheduled alternative,
+	// Sky/readiness surface the break, practice/new submits return 409 FAMILY_COOLDOWN,
+	// old submission replays keep working and the saved bookmark/draft stays intact.
+	const q4 = "A square tile patio has a side length of 6 feet. What is its area, in square feet?"
+	resp4 := submitArea("area-miss-4", q4, "36", "999")
 	if !lanternBool(resp4, "cooldown_active") {
 		t.Fatalf("expected cooldown_active=true on 4th consecutive miss today, got %v", resp4)
 	}
@@ -615,20 +620,104 @@ func TestGrade4CooledLessonBookmarkYieldsToScheduledAlternative(t *testing.T) {
 	if lanternString(familyObj, "resume") == "study" && lanternString(familyObj, "href") == "/learn?concept=geo.quad.area" {
 		t.Fatalf("expected /api/next family.resume to yield when bookmark is cooled down, got %v", familyObj)
 	}
-	// Bookmark must still be preserved when revisited directly.
+
+	// Readiness and Night Sky both report cooldown_active=true.
+	readyCooled := decodeBody(familyRequest(t, h, a, "GET", "/api/lessons/geo.quad.area/readiness", "", 200))
+	if !lanternBool(readyCooled, "cooldown_active") {
+		t.Fatalf("expected readiness cooldown_active=true, got %v", readyCooled)
+	}
+	skyCooled := familyRequest(t, h, a, "GET", "/api/grade4/sky", "", 200)
+	var skyDoc struct {
+		Stars []struct {
+			ConceptID      string `json:"concept_id"`
+			CooldownActive bool   `json:"cooldown_active"`
+		} `json:"stars"`
+	}
+	if err := json.Unmarshal([]byte(skyCooled), &skyDoc); err != nil {
+		t.Fatalf("decode sky during cooldown: %v", err)
+	}
+	areaSkyCooled := false
+	for _, st := range skyDoc.Stars {
+		if st.ConceptID == "geo.quad.area" {
+			areaSkyCooled = st.CooldownActive
+			break
+		}
+	}
+	if !areaSkyCooled {
+		t.Fatalf("expected Night Sky to mark geo.quad.area cooldown_active=true")
+	}
+
+	// Direct practice fetch and new same-day submissions (wrong or right) are blocked with 409 FAMILY_COOLDOWN.
+	attemptsBeforeBlock, err := h.db.GetAttemptsForStudent(a.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pracBlocked := decodeBody(familyRequest(t, h, a, "GET", "/api/lessons/geo.quad.area/practice?count=2", "", 409))
+	if lanternString(pracBlocked, "code") != "FAMILY_COOLDOWN" || !lanternBool(pracBlocked, "cooldown_active") {
+		t.Fatalf("expected 409 FAMILY_COOLDOWN on practice fetch, got %v", pracBlocked)
+	}
+	for _, tc := range []struct{ subID, ans string }{
+		{"area-miss-5", "999"},
+		{"area-same-day-right", "25"},
+	} {
+		h.app.eng.SetStudyAnchor(a.ID, "geo.quad.area", "25")
+		body, _ := json.Marshal(map[string]any{
+			"concept_id": "geo.quad.area", "answer": tc.ans, "elapsed": 6.0,
+			"question": "A square tile patio has a side length of 5 feet. What is its area, in square feet?", "submission_id": tc.subID,
+		})
+		blocked := decodeBody(familyRequest(t, h, a, "POST", "/api/study/answer", string(body), 409))
+		if lanternString(blocked, "code") != "FAMILY_COOLDOWN" || !lanternBool(blocked, "cooldown_active") {
+			t.Fatalf("expected 409 FAMILY_COOLDOWN on %s, got %v", tc.subID, blocked)
+		}
+	}
+	// Idempotent retry of an already-committed submission (miss 4) still replays its stored 200 verdict,
+	// while reusing miss 4's submission_id with a different answer still returns a payload-mismatch 409.
+	replayBody, _ := json.Marshal(map[string]any{
+		"concept_id": "geo.quad.area", "answer": "999", "elapsed": 6.0,
+		"question": q4, "submission_id": "area-miss-4",
+	})
+	replayed := decodeBody(familyRequest(t, h, a, "POST", "/api/study/answer", string(replayBody), 200))
+	if !lanternBool(replayed, "cooldown_active") {
+		t.Fatalf("expected idempotent replay of miss 4 to return cooldown_active=true, got %v", replayed)
+	}
+	mismatchBody, _ := json.Marshal(map[string]any{
+		"concept_id": "geo.quad.area", "answer": "36", "elapsed": 6.0,
+		"question": q4, "submission_id": "area-miss-4",
+	})
+	mismatchRaw := familyRequest(t, h, a, "POST", "/api/study/answer", string(mismatchBody), 409)
+	if strings.Contains(mismatchRaw, "FAMILY_COOLDOWN") {
+		t.Fatalf("expected payload mismatch 409 (not FAMILY_COOLDOWN) on conflicting reuse of miss 4 submission_id, got %s", mismatchRaw)
+	}
+	attemptsAfterBlock, err := h.db.GetAttemptsForStudent(a.ID)
+	if err != nil || len(attemptsAfterBlock) != len(attemptsBeforeBlock) {
+		t.Fatalf("cooldown blocks and replays must record zero new attempts: before=%d after=%d err=%v", len(attemptsBeforeBlock), len(attemptsAfterBlock), err)
+	}
+
+	// Bookmark and draft must still be preserved in storage during cooldown.
 	reloaded := decodeBody(familyRequest(t, h, a, "GET", "/api/study/lesson-state?concept=geo.quad.area", "", 200))
 	if !lanternBool(reloaded, "active") {
 		t.Fatalf("expected cooled geo.quad.area bookmark preserved in storage, got %v", reloaded)
 	}
-	pq := lanternMapField(lanternMapField(reloaded, "state"), "pending_question")
+	stMap := lanternMapField(reloaded, "state")
+	if lanternString(stMap, "draft") != "28" {
+		t.Fatalf("expected preserved draft=28 in cooled bookmark, got %v", stMap)
+	}
+	pq := lanternMapField(stMap, "pending_question")
 	if lanternString(pq, "question") != "A rectangular floor is 7 meters long and 4 meters wide. What is its area, in square meters?" {
 		t.Fatalf("expected preserved pending_question in cooled bookmark, got %v", reloaded)
 	}
 
-	// Recovery clears cooldown and restores ordinary Home Resume.
+	// Next-local-day control: once the 4 misses belong to the previous local day,
+	// cooldown lifts across readiness, Sky, practice and submit, and recovery restores Home Resume.
+	shiftHouseholdDays(t, dbFile, 24*time.Hour)
+	readyNextDay := decodeBody(familyRequest(t, h, a, "GET", "/api/lessons/geo.quad.area/readiness", "", 200))
+	if lanternBool(readyNextDay, "cooldown_active") {
+		t.Fatalf("expected readiness cooldown_active=false on next local day, got %v", readyNextDay)
+	}
+	familyRequest(t, h, a, "GET", "/api/lessons/geo.quad.area/practice?count=1", "", 200)
 	respRecover := submitArea("area-recover", "A square tile patio has a side length of 5 feet. What is its area, in square feet?", "25", "25")
 	if lanternBool(respRecover, "cooldown_active") {
-		t.Fatalf("expected cooldown_active=false on recovery, got %v", respRecover)
+		t.Fatalf("expected cooldown_active=false on next-day recovery, got %v", respRecover)
 	}
 	viewRecovered, rec := grade4Home(t, h, a)
 	// Recovery does not cancel a different prerequisite scheduled for repair.
@@ -643,7 +732,7 @@ func TestGrade4CooledLessonBookmarkYieldsToScheduledAlternative(t *testing.T) {
 		}
 	}
 	if viewRecovered.Resume != "study" || viewRecovered.Href != "/learn?concept=geo.quad.area" {
-		t.Fatalf("expected ordinary Home Resume restored after recovery, got %+v", viewRecovered)
+		t.Fatalf("expected ordinary Home Resume restored after next-day recovery, got %+v", viewRecovered)
 	}
 }
 

@@ -1241,6 +1241,7 @@ func TestGrade4VirtualClassroomNativeWeek1(t *testing.T) {
 				}
 				lessonComplete := true
 				stoppedByUnsupported := false
+				stoppedForRecovery := false
 				for kpOrd := 1; kpOrd <= totalKPs; kpOrd++ {
 					consec := 0
 					exhausted := false
@@ -1305,8 +1306,18 @@ func TestGrade4VirtualClassroomNativeWeek1(t *testing.T) {
 							Endpoint: "/api/study/answer", ConceptID: nextCID, Question: question,
 							Submitted: ans, Correct: correct, MatchesNext: true, Note: fmt.Sprintf("kp=%d/%d", kpOrd, totalKPs),
 						})
+						if blocked, _ := resp["blocked_prerequisites"].([]any); len(blocked) > 0 {
+							lessonComplete = false
+							stoppedForRecovery = true
+							break
+						}
+						if cooled, _ := resp["cooldown_active"].(bool); cooled {
+							lessonComplete = false
+							stoppedForRecovery = true
+							break
+						}
 					}
-					if stoppedByUnsupported {
+					if stoppedByUnsupported || stoppedForRecovery {
 						break
 					}
 					// Distinguish hitting the 4-try safety cap from genuine 2-in-a-row or exhaustion.

@@ -15,16 +15,17 @@ import (
 )
 
 type grade4SkyStar struct {
-	ConceptID     string `json:"concept_id"`
-	Title         string `json:"title"`
-	Strand        string `json:"strand"`
-	Constellation string `json:"constellation_id"`
-	IsCore        bool   `json:"is_core"`
-	Tier          string `json:"tier"` // "unlit" | "charted" | "starlit" | "golden"
-	ChartedReason string `json:"charted_reason,omitempty"`
-	FirstLitAt    string `json:"first_lit_at,omitempty"`
-	LessonSaved   bool   `json:"lesson_saved,omitempty"`
-	Unlocked      bool   `json:"unlocked"`
+	ConceptID      string `json:"concept_id"`
+	Title          string `json:"title"`
+	Strand         string `json:"strand"`
+	Constellation  string `json:"constellation_id"`
+	IsCore         bool   `json:"is_core"`
+	Tier           string `json:"tier"` // "unlit" | "charted" | "starlit" | "golden"
+	ChartedReason  string `json:"charted_reason,omitempty"`
+	FirstLitAt     string `json:"first_lit_at,omitempty"`
+	LessonSaved    bool   `json:"lesson_saved,omitempty"`
+	CooldownActive bool   `json:"cooldown_active,omitempty"`
+	Unlocked       bool   `json:"unlocked"`
 }
 
 type grade4SkyConstellation struct {
@@ -154,10 +155,14 @@ func (s *Server) buildGrade4Sky(studentID string, now time.Time) (*grade4SkyResp
 			return nil, err
 		}
 		store, _ := s.loadGrade4LessonStore(studentID)
+		cooledDown := s.eng.Grade4CooledDownConcepts(studentID, now)
 		for i := range sky.Stars {
 			star := &sky.Stars[i]
 			if c := dag.Concept(star.ConceptID); c != nil {
 				star.Unlocked = scheduler.EligibilityOf(snapshots, now, c).Eligible
+			}
+			if cooledDown != nil {
+				star.CooldownActive = cooledDown[star.ConceptID]
 			}
 			if store != nil && star.Unlocked && star.Tier == "unlit" {
 				star.LessonSaved = isActiveGrade4Bookmark(store.Concepts[star.ConceptID])

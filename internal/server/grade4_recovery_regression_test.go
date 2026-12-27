@@ -6,10 +6,17 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/chuma-beep/mathua/internal/auth"
+	"github.com/chuma-beep/mathua/internal/concepts"
+	"github.com/chuma-beep/mathua/internal/engine"
+	"github.com/chuma-beep/mathua/internal/generator"
+	"github.com/chuma-beep/mathua/internal/generator/arithmetic"
+	"github.com/chuma-beep/mathua/internal/generator/geometry"
 	"github.com/chuma-beep/mathua/internal/mastery"
 	"github.com/chuma-beep/mathua/internal/scheduler"
 	"github.com/chuma-beep/mathua/internal/storage"
@@ -747,4 +754,212 @@ func TestGrade4PracticeOnlyMasteryPreservesUnfinishedBookmarkSentinel(t *testing
 	if !foundStarlit {
 		t.Fatalf("expected Night Sky to agree arith.add.four_digit is starlit: %s", skyAfterRaw)
 	}
+}
+
+func TestGrade4LessonStateRecoverySupportAndRegroupFocus(t *testing.T) {
+	t.Run("bookmark_validates_section_misses_and_retry_focus", func(t *testing.T) {
+		h, _ := durableFixture(t, true)
+		learner := h.profile(t, true)
+
+		// Validated two-miss recovery state round-trips through server storage.
+		saveTwo := `{"concept_id":"arith.add.carry","kp_index":0,"consecutive":0,"answered":2,"correct":0,"section_misses":2,"retry_focus":"regroup","client_seq":1,"pending_question":{"question":"\\(58 + 27 = ?\\)","answer_hint":"Enter one whole number.","answer_input_mode":"numeric"}}`
+		familyRequest(t, h, learner, http.MethodPost, "/api/study/lesson-state", saveTwo, http.StatusOK)
+
+		gotRaw := familyRequest(t, h, learner, http.MethodGet, "/api/study/lesson-state?concept=arith.add.carry", "", http.StatusOK)
+		var got struct {
+			Active bool                      `json:"active"`
+			State  grade4LessonBookmarkState `json:"state"`
+		}
+		if err := json.Unmarshal([]byte(gotRaw), &got); err != nil || !got.Active {
+			t.Fatalf("decode saved bookmark: err=%v raw=%s", err, gotRaw)
+		}
+		if got.State.SectionMisses != 2 || got.State.RetryFocus != "regroup" {
+			t.Fatalf("expected section_misses=2 and retry_focus=regroup, got %+v", got.State)
+		}
+
+		// Server clamps inflated section_misses to answered-correct and drops unknown focus tokens.
+		saveInflated := `{"concept_id":"arith.add.carry","kp_index":0,"consecutive":0,"answered":3,"correct":1,"section_misses":9,"retry_focus":"bogus_focus","client_seq":2,"pending_question":{"question":"\\(67 + 18 = ?\\)"}}`
+		familyRequest(t, h, learner, http.MethodPost, "/api/study/lesson-state", saveInflated, http.StatusOK)
+		gotRaw2 := familyRequest(t, h, learner, http.MethodGet, "/api/study/lesson-state?concept=arith.add.carry", "", http.StatusOK)
+		var got2 struct {
+			State grade4LessonBookmarkState `json:"state"`
+		}
+		if err := json.Unmarshal([]byte(gotRaw2), &got2); err != nil {
+			t.Fatalf("decode clamped bookmark: %v", err)
+		}
+		if got2.State.SectionMisses != 2 || got2.State.RetryFocus != "" {
+			t.Fatalf("expected clamped section_misses=2 and empty retry_focus, got %+v", got2.State)
+		}
+
+		// Any consecutive correct answer forces section_misses back to 0.
+		saveReset := `{"concept_id":"arith.add.carry","kp_index":0,"consecutive":1,"answered":4,"correct":2,"section_misses":2,"retry_focus":"","client_seq":3,"pending_question":{"question":"\\(49 + 26 = ?\\)"}}`
+		familyRequest(t, h, learner, http.MethodPost, "/api/study/lesson-state", saveReset, http.StatusOK)
+		gotRaw3 := familyRequest(t, h, learner, http.MethodGet, "/api/study/lesson-state?concept=arith.add.carry", "", http.StatusOK)
+		var got3 struct {
+			State grade4LessonBookmarkState `json:"state"`
+		}
+		if err := json.Unmarshal([]byte(gotRaw3), &got3); err != nil {
+			t.Fatalf("decode reset bookmark: %v", err)
+		}
+		if got3.State.SectionMisses != 0 {
+			t.Fatalf("expected consecutive>0 to reset section_misses to 0, got %+v", got3.State)
+		}
+	})
+
+	t.Run("focus_regroup_serves_only_regrouping_items", func(t *testing.T) {
+		h, _ := durableFixture(t, true)
+		learner := h.profile(t, true)
+		now := time.Now().UTC()
+		for _, pre := range []string{"arith.add.single", "arith.add.double", "arith.add.carry", "arith.add.triple", "arith.sub.single", "arith.sub.double", "arith.place.tens", "arith.place.hundreds", "arith.place.thousands"} {
+			if err := h.db.UpsertProgress(&storage.ConceptProgress{
+				StudentID: learner.ID, ConceptID: pre, Status: string(mastery.StatusMastered),
+				Streak: 3, Attempts: 3, MasteredAt: &now, LastAttempted: &now,
+			}); err != nil {
+				t.Fatalf("seed %s: %v", pre, err)
+			}
+		}
+
+		checkAddRegroup := func(q string) bool {
+			var a, b int
+			cleaned := strings.NewReplacer(",", "", "\\(", "", "\\)", "", "$", "").Replace(q)
+			cleaned = strings.TrimSpace(cleaned)
+			if _, err := fmt.Sscanf(cleaned, "%d + %d", &a, &b); err != nil {
+				if idx := strings.Index(cleaned, "What is "); idx >= 0 {
+					_, err = fmt.Sscanf(cleaned[idx+len("What is "):], "%d + %d", &a, &b)
+				}
+				if err != nil {
+					return false
+				}
+			}
+			for x, y := a, b; x > 0 || y > 0; x, y = x/10, y/10 {
+				if (x%10)+(y%10) >= 10 {
+					return true
+				}
+			}
+			return false
+		}
+		checkSubRegroup := func(q string) bool {
+			var a, b int
+			cleaned := strings.NewReplacer(",", "", "\\(", "", "\\)", "", "$", "").Replace(q)
+			cleaned = strings.TrimSpace(cleaned)
+			if _, err := fmt.Sscanf(cleaned, "%d - %d", &a, &b); err != nil {
+				return false
+			}
+			for x, y := a, b; x > 0 || y > 0; x, y = x/10, y/10 {
+				if x%10 < y%10 {
+					return true
+				}
+			}
+			return false
+		}
+
+		for _, tc := range []struct {
+			cid   string
+			isSub bool
+		}{
+			{"arith.add.carry", false},
+			{"arith.add.triple", false},
+			{"arith.add.four_digit", false},
+			{"arith.sub.borrow", true},
+		} {
+			raw := familyRequest(t, h, learner, http.MethodGet,
+				fmt.Sprintf("/api/lessons/%s/practice?count=8&kp_ordinal=1&difficulty=0.3&focus=regroup", tc.cid),
+				"", http.StatusOK)
+			var body struct {
+				Questions []struct {
+					Question string `json:"question"`
+				} `json:"questions"`
+			}
+			if err := json.Unmarshal([]byte(raw), &body); err != nil || len(body.Questions) < 5 {
+				t.Fatalf("%s focus=regroup decode failed: err=%v len=%d raw=%s", tc.cid, err, len(body.Questions), raw)
+			}
+			for _, item := range body.Questions {
+				ok := checkAddRegroup(item.Question)
+				if tc.isSub {
+					ok = checkSubRegroup(item.Question)
+				}
+				if !ok {
+					t.Fatalf("%s focus=regroup served non-regrouping prompt %q", tc.cid, item.Question)
+				}
+			}
+		}
+
+		// KP 3 on arith.add.four_digit is rounded-hundreds estimation (no column trades);
+		// passing focus=regroup must ignore the focus cleanly and return 200 (never 503).
+		kp3Raw := familyRequest(t, h, learner, http.MethodGet,
+			"/api/lessons/arith.add.four_digit/practice?count=3&kp_ordinal=3&difficulty=0.3&focus=regroup",
+			"", http.StatusOK)
+		var kp3Body struct {
+			Questions []struct {
+				Question string `json:"question"`
+			} `json:"questions"`
+		}
+		if err := json.Unmarshal([]byte(kp3Raw), &kp3Body); err != nil || len(kp3Body.Questions) == 0 {
+			t.Fatalf("arith.add.four_digit kp=3 focus=regroup expected 200 with questions, err=%v raw=%s", err, kp3Raw)
+		}
+		// Bookmark storage must also strip retry_focus=regroup for arith.add.four_digit kp_index=2.
+		kp3Save := `{"concept_id":"arith.add.four_digit","kp_index":2,"consecutive":0,"answered":3,"correct":2,"section_misses":1,"retry_focus":"regroup","client_seq":1,"pending_question":{"question":"Round each number to the nearest hundred. About how much is 1250 + 3400 altogether? (enter a number)"}}`
+		familyRequest(t, h, learner, http.MethodPost, "/api/study/lesson-state", kp3Save, http.StatusOK)
+		kp3StateRaw := familyRequest(t, h, learner, http.MethodGet, "/api/study/lesson-state?concept=arith.add.four_digit", "", http.StatusOK)
+		var kp3State struct {
+			State grade4LessonBookmarkState `json:"state"`
+		}
+		if err := json.Unmarshal([]byte(kp3StateRaw), &kp3State); err != nil {
+			t.Fatalf("decode kp3 state: %v", err)
+		}
+		if kp3State.State.RetryFocus != "" {
+			t.Fatalf("expected retry_focus stripped for arith.add.four_digit kp_index=2, got %+v", kp3State.State)
+		}
+	})
+
+	t.Run("flag_off_keeps_readiness_practice_and_submit_free_of_grade4_cooldown", func(t *testing.T) {
+		t.Setenv("MATHUA_GRADE4", "0")
+		store, err := storage.NewSQLiteStore(filepath.Join(t.TempDir(), "flagoff.db"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = store.Close() })
+		d, err := concepts.LoadDir("../../data/concepts")
+		if err != nil {
+			t.Fatal(err)
+		}
+		reg := generator.NewRegistry()
+		arithmetic.Register(reg)
+		geometry.Register(reg)
+		eng := engine.New(store, d, reg, nil, nil)
+		app := New(eng, store, auth.New(store))
+		mux := http.NewServeMux()
+		app.Register(mux)
+		h := &restartHost{db: store, app: app, mux: mux}
+		learner := h.profile(t, true)
+		now := time.Now().UTC()
+		for _, pre := range []string{"geo.quad.types", "arith.mult.double"} {
+			if err := h.db.UpsertProgress(&storage.ConceptProgress{
+				StudentID: learner.ID, ConceptID: pre, Status: string(mastery.StatusMastered),
+				Streak: 3, Attempts: 3, MasteredAt: &now, LastAttempted: &now,
+			}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		for i := 1; i <= 4; i++ {
+			q := fmt.Sprintf("Flag-off area miss %d", i)
+			h.app.eng.SetStudyAnchor(learner.ID, "geo.quad.area", "20")
+			payload, _ := json.Marshal(map[string]any{
+				"concept_id": "geo.quad.area", "answer": "99", "elapsed": 5.0,
+				"question": q, "submission_id": fmt.Sprintf("flag-off-miss-%d", i),
+			})
+			familyRequest(t, h, learner, http.MethodPost, "/api/study/answer", string(payload), http.StatusOK)
+		}
+		readyRaw := familyRequest(t, h, learner, http.MethodGet, "/api/lessons/geo.quad.area/readiness", "", http.StatusOK)
+		if strings.Contains(readyRaw, "cooldown_active") {
+			t.Fatalf("flag-off readiness must not emit cooldown_active: %s", readyRaw)
+		}
+		familyRequest(t, h, learner, http.MethodGet, "/api/lessons/geo.quad.area/practice?count=1", "", http.StatusOK)
+		h.app.eng.SetStudyAnchor(learner.ID, "geo.quad.area", "20")
+		payload5, _ := json.Marshal(map[string]any{
+			"concept_id": "geo.quad.area", "answer": "20", "elapsed": 5.0,
+			"question": "Flag-off area try 5", "submission_id": "flag-off-try-5",
+		})
+		familyRequest(t, h, learner, http.MethodPost, "/api/study/answer", string(payload5), http.StatusOK)
+	})
 }

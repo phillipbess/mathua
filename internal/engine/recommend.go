@@ -679,6 +679,31 @@ func (e *Engine) IsGrade4ConceptCooledDown(studentID, conceptID string) bool {
 	return e.isGrade4ConceptCooledDownWithExtra(studentID, conceptID, nil, time.Now())
 }
 
+// Grade4CooledDownConcepts returns the set of concepts currently on Grade 4
+// daily retry cooldown or persistent-stall backoff for studentID at now.
+// Returns nil when Grade 4 mode is off.
+func (e *Engine) Grade4CooledDownConcepts(studentID string, now time.Time) map[string]bool {
+	if !e.grade4 || studentID == "" {
+		return nil
+	}
+	attempts, err := e.repo.GetAttemptsForStudent(studentID)
+	if err != nil {
+		return nil
+	}
+	dailyCooldown, _, stallCooldown := grade4PracticeCooldowns(attempts, now)
+	if len(dailyCooldown) == 0 && len(stallCooldown) == 0 {
+		return nil
+	}
+	out := make(map[string]bool, len(dailyCooldown)+len(stallCooldown))
+	for cid := range dailyCooldown {
+		out[cid] = true
+	}
+	for cid := range stallCooldown {
+		out[cid] = true
+	}
+	return out
+}
+
 func (e *Engine) isGrade4ConceptCooledDownWithExtra(studentID, conceptID string, extra *storage.AttemptEntry, now time.Time) bool {
 	if !e.grade4 || studentID == "" || conceptID == "" {
 		return false

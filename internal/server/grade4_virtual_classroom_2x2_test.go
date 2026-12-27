@@ -3563,6 +3563,7 @@ func runVC2x2Experiment(t *testing.T, cfg vc2x2Config, outDir string) vc2x2Exper
 				lessonComplete := true
 				sittingHadMiss := false
 				stoppedUnsup := false
+				stoppedForRecovery := false
 				for kpOrd := 1; kpOrd <= totalKPs; kpOrd++ {
 					consec := 0
 					exhausted := false
@@ -3627,8 +3628,18 @@ func runVC2x2Experiment(t *testing.T, cfg vc2x2Config, outDir string) vc2x2Exper
 							consec = 0
 							sittingHadMiss = true
 						}
+						if blocked, _ := resp["blocked_prerequisites"].([]any); len(blocked) > 0 {
+							lessonComplete = false
+							stoppedForRecovery = true
+							break
+						}
+						if cooled, _ := resp["cooldown_active"].(bool); cooled {
+							lessonComplete = false
+							stoppedForRecovery = true
+							break
+						}
 					}
-					if stoppedUnsup {
+					if stoppedUnsup || stoppedForRecovery {
 						break
 					}
 					if consec < 2 && !exhausted {

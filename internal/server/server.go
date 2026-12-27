@@ -2211,6 +2211,7 @@ func (s *Server) handleLessonConcept(w http.ResponseWriter, r *http.Request) {
 		}
 		if s.grade4 {
 			resp["independent_mastered"] = s.grade4HasIndependentMastery(sid, conceptID)
+			resp["cooldown_active"] = s.eng.IsGrade4ConceptCooledDown(sid, conceptID)
 		}
 		writeJSON(w, resp)
 		return
@@ -2295,6 +2296,12 @@ func (s *Server) handleLessonConcept(w http.ResponseWriter, r *http.Request) {
 		writeTopicLocked(w, el)
 		return
 	}
+	if s.grade4 {
+		if sid := s.lessonStudentID(r); sid != "" && s.eng.IsGrade4ConceptCooledDown(sid, conceptID) {
+			writeFamilyCooldown(w)
+			return
+		}
+	}
 	// P1 fresh variants: optional seed for a different parameter set, and
 	// exclude[] question texts the client already saw (miss => new variant,
 	// never re-serve identical text). difficulty (0.3-1.0) steps the
@@ -2366,53 +2373,6 @@ func (s *Server) handleLessonConcept(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, map[string]any{"concept_id": conceptID, "questions": []qInfo{}, "lantern": s.displayLantern(id, prompt)})
 		return
 	}
-	// Try DB first (filtered by exclude so retries vary)
-	dbQs, err := s.eng.GetQuestions(conceptID, count+len(excluded)+5)
-	if err == nil && len(dbQs) > 0 {
-		filtered := dbQs[:0]
-		for _, q := range dbQs {
-			if !excluded[q.Question] {
-				filtered = append(filtered, q)
-			}
-			if len(filtered) >= count {
-				break
-			}
-		}
-		if len(filtered) > 0 {
-			dbQs = filtered
-			questions := make([]qInfo, len(dbQs))
-			for i, q := range dbQs {
-				src := q.Source
-				if src == "" {
-					src = "curated"
-				}
-				qf := s.eng.AnswerFormatForQuestion(conceptID, q.Question)
-				questions[i] = qInfo{Question: q.Question, Source: src, AnswerHint: qf.Hint, AnswerInputMode: qf.InputMode}
-			}
-			qa := make(map[string]engine.Anchor, len(dbQs))
-			for _, q := range dbQs {
-				// questions.difficulty is NOT NULL DEFAULT 0.5, so a curated row always has
-				// a real value. It is the same field the generator path fills in, so both
-				// branches of this serve hand the grader the same kind of evidence.
-				d := q.Difficulty
-				qa[q.Question] = engine.Anchor{Answer: q.Answer, Explanation: q.Explanation, Difficulty: &d}
-			}
-			if studentID, _ := r.Context().Value(authStudentKey{}).(string); s.ownsStudentID(r, studentID) {
-				s.eng.SetStudyAnchorBatch(studentID, conceptID, qa)
-			} else if sid := r.URL.Query().Get("student_id"); s.ownsStudentID(r, sid) {
-				s.eng.SetStudyAnchorBatch(sid, conceptID, qa)
-			}
-			writeJSON(w, map[string]interface{}{"questions": questions, "concept_id": conceptID})
-			return
-		}
-	}
-
-	// Fallback to generator (seeded + exclude-filtered for fresh variants)
-	reg := s.eng.GetGeneratorRegistry()
-	if reg == nil {
-		writeJSON(w, map[string]interface{}{"questions": []interface{}{}})
-		return
-	}
 	focus := ""
 	if s.grade4 && conceptID == "frac.ops.compare" && r.URL.Query().Get("focus") == "same_numerator" {
 		focus = "same_numerator"
@@ -2438,6 +2398,71 @@ func (s *Server) handleLessonConcept(w http.ResponseWriter, r *http.Request) {
 	} else if s.grade4 && conceptID == "arith.div.interpret_remainder" && r.URL.Query().Get("focus") == "exact_fit" {
 		focus = "exact_fit"
 		kpOrdinal = 2
+	} else if s.grade4 && r.URL.Query().Get("focus") == "regroup" {
+		switch conceptID {
+		case "arith.add.carry", "arith.add.triple", "arith.sub.borrow":
+			focus = "regroup"
+		case "arith.add.four_digit":
+			// KP 3 is rounded-hundreds estimation (no column trades).
+			if kpOrdinal != 3 {
+				focus = "regroup"
+				if diff < 0.35 {
+					// drawG4AddFourPair generates zero-trade items below 0.35;
+					// keep regrouping recovery in the 1-2 trade band.
+					diff = 0.4
+				}
+			}
+		}
+	}
+	// Try DB first (filtered by exclude so retries vary) unless a targeted
+	// Grade 4 retry focus needs generator-verified variants.
+	if focus == "" {
+		dbQs, err := s.eng.GetQuestions(conceptID, count+len(excluded)+5)
+		if err == nil && len(dbQs) > 0 {
+			filtered := dbQs[:0]
+			for _, q := range dbQs {
+				if !excluded[q.Question] {
+					filtered = append(filtered, q)
+				}
+				if len(filtered) >= count {
+					break
+				}
+			}
+			if len(filtered) > 0 {
+				dbQs = filtered
+				questions := make([]qInfo, len(dbQs))
+				for i, q := range dbQs {
+					src := q.Source
+					if src == "" {
+						src = "curated"
+					}
+					qf := s.eng.AnswerFormatForQuestion(conceptID, q.Question)
+					questions[i] = qInfo{Question: q.Question, Source: src, AnswerHint: qf.Hint, AnswerInputMode: qf.InputMode}
+				}
+				qa := make(map[string]engine.Anchor, len(dbQs))
+				for _, q := range dbQs {
+					// questions.difficulty is NOT NULL DEFAULT 0.5, so a curated row always has
+					// a real value. It is the same field the generator path fills in, so both
+					// branches of this serve hand the grader the same kind of evidence.
+					d := q.Difficulty
+					qa[q.Question] = engine.Anchor{Answer: q.Answer, Explanation: q.Explanation, Difficulty: &d}
+				}
+				if studentID, _ := r.Context().Value(authStudentKey{}).(string); s.ownsStudentID(r, studentID) {
+					s.eng.SetStudyAnchorBatch(studentID, conceptID, qa)
+				} else if sid := r.URL.Query().Get("student_id"); s.ownsStudentID(r, sid) {
+					s.eng.SetStudyAnchorBatch(sid, conceptID, qa)
+				}
+				writeJSON(w, map[string]interface{}{"questions": questions, "concept_id": conceptID})
+				return
+			}
+		}
+	}
+
+	// Fallback to generator (seeded + exclude-filtered for fresh variants)
+	reg := s.eng.GetGeneratorRegistry()
+	if reg == nil {
+		writeJSON(w, map[string]interface{}{"questions": []interface{}{}})
+		return
 	}
 	var problems []generator.Problem
 	if focus != "" {
@@ -2663,9 +2688,41 @@ func g4MatchesRetryFocus(focus string, p generator.Problem) bool {
 		return p.Facts["direction"] == "left_of_one"
 	case "exact_fit":
 		return p.Facts["mode"] == "needed" && p.Facts["remainder"] == "0"
+	case "regroup":
+		return g4ProblemNeedsRegroup(p)
 	default:
 		return true
 	}
+}
+
+func g4ProblemNeedsRegroup(p generator.Problem) bool {
+	if p.Facts["needs_trade"] == "false" {
+		return false
+	}
+	a, errA := strconv.Atoi(p.Facts["a"])
+	b, errB := strconv.Atoi(p.Facts["b"])
+	if errA != nil || errB != nil || a <= 0 || b <= 0 {
+		return false
+	}
+	if _, isSub := p.Facts["diff"]; isSub {
+		for x, y := a, b; x > 0 || y > 0; x, y = x/10, y/10 {
+			if x%10 < y%10 {
+				return true
+			}
+		}
+		return false
+	}
+	if strings.Contains(strings.ToLower(p.Question), "round each number") {
+		return false
+	}
+	carry := 0
+	for x, y := a, b; x > 0 || y > 0; x, y = x/10, y/10 {
+		if (x%10)+(y%10)+carry >= 10 {
+			return true
+		}
+		carry = 0
+	}
+	return false
 }
 
 // g4CircleTurnExcluded checks whether a circle-turn retry repeats the same
@@ -3885,6 +3942,10 @@ func (s *Server) handleStudyAnswer(w http.ResponseWriter, r *http.Request) {
 			writeError(w, "unknown concept", 404)
 			return
 		}
+		if errors.Is(err, engine.ErrGrade4ConceptCooledDown) {
+			writeFamilyCooldown(w)
+			return
+		}
 		if errors.Is(err, engine.ErrNoStudyAnchor) {
 			// Not a wrong answer: nothing was recorded, no streak or weakness
 			// moved. 409 tells the client to re-serve, which is the only way
@@ -4039,6 +4100,16 @@ func (s *Server) lessonStudentID(r *http.Request) string {
 		return sid
 	}
 	return ""
+}
+
+func writeFamilyCooldown(w http.ResponseWriter) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusConflict)
+	_ = json.NewEncoder(w).Encode(map[string]interface{}{
+		"error":           "Good place to take a short break on this topic. Your work is saved and you can come back fresh tomorrow.",
+		"code":            "FAMILY_COOLDOWN",
+		"cooldown_active": true,
+	})
 }
 
 // writeTopicLocked answers a request to start a concept whose prerequisites are

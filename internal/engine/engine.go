@@ -121,6 +121,12 @@ var ErrUnknownConcept = fmt.Errorf("unknown concept")
 // tab left open overnight.
 var ErrNoStudyAnchor = fmt.Errorf("no server-side anchor for this question")
 
+// ErrGrade4ConceptCooledDown means a Grade 4 concept is resting on its daily
+// or persistent-stall break. New practice submissions are refused without
+// recording an attempt, while idempotent replays of earlier submissions still
+// return their stored verdict.
+var ErrGrade4ConceptCooledDown = fmt.Errorf("concept is on grade 4 cooldown")
+
 const (
 	// serverSessionStudyExpected is the server_sessions kind for H1b
 	// anti-cheat anchors. The name is historical and deliberately unchanged:
@@ -2141,6 +2147,24 @@ func (e *Engine) SubmitStudyAnswerWithSubmission(studentID, conceptID, answer st
 	lock := e.studySubmissionLock(studentID)
 	lock.Lock()
 	defer lock.Unlock()
+	if e.grade4 && e.IsGrade4ConceptCooledDown(studentID, conceptID) {
+		if store, ok := e.repo.(storage.StudySubmissionStore); ok && submissionID != "" {
+			if existing, err := store.GetStudySubmission(studentID, "study", submissionID); err == nil && existing != nil {
+				if existing.RequestHash != studySubmissionHash(studentID, conceptID, answer, elapsedSeconds, questionText) {
+					return nil, storage.ErrStudySubmissionPayloadMismatch
+				}
+				if existing.ResponseJSON == "" {
+					return nil, storage.ErrStudySubmissionInProgress
+				}
+				return &AnswerResult{
+					ResponseJSON: existing.ResponseJSON,
+					AttemptRowID: existing.AttemptID,
+					Replayed:     true,
+				}, nil
+			}
+		}
+		return nil, ErrGrade4ConceptCooledDown
+	}
 	return e.submitStudyAnswer(studentID, conceptID, answer, elapsedSeconds, questionText, submissionID)
 }
 

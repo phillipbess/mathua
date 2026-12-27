@@ -322,6 +322,13 @@ export function isFamilyPausedError(err: unknown): boolean {
 }
 
 // oxlint-disable-next-line anti-slop/no-unknown-parameters -- API failures are catch values
+export function isFamilyCooldownError(err: unknown): boolean {
+  if (!(err instanceof Error)) return false
+  const e = err as Error & { status?: number; code?: string }
+  return e.status === 409 && e.code === 'FAMILY_COOLDOWN'
+}
+
+// oxlint-disable-next-line anti-slop/no-unknown-parameters -- API failures are catch values
 export function getPausedUntil(err: unknown): string | undefined {
   if (!(err instanceof Error)) return undefined
   const until = (err as Error & { pausedUntil?: unknown }).pausedUntil
@@ -1541,6 +1548,8 @@ export interface Grade4LessonState {
   consecutive: number
   answered: number
   correct: number
+  section_misses?: number
+  retry_focus?: string
   pending_question?: PracticeQuestion
   draft?: string
   visual_draft?: Grade4VisualDraft
@@ -1676,6 +1685,7 @@ export interface ReadinessRes {
 	reason?: string
 	prerequisites?: EligibilityPrereq[]
 	independent_mastered?: boolean
+	cooldown_active?: boolean
 }
 
 export async function getLessonReadiness(conceptId: string): Promise<ReadinessRes> {
@@ -3964,6 +3974,7 @@ export interface Grade4SkyStar {
   tier: Grade4SkyStarTier
   charted_reason?: Grade4SkyChartedReason
   lesson_saved?: boolean
+  cooldown_active?: boolean
   first_lit_at?: string
   unlocked: boolean
 }

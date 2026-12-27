@@ -25,7 +25,7 @@ import Slice2PracticeVisual, { isSlice2InteractiveSubmission, questionExceedsTwo
 import { parseChoices, stemWithoutChoices, substantiveGraderFeedback } from '../lib/choices'
 import ConceptReference from './ConceptReference'
 import PrerequisitePanel from './PrerequisitePanel'
-import { familyPauseActive, getLessonKPs, getLessonPractice, getLessonReadiness, getNext, submitStudyAnswer, getProgress, getErrorStatus, getTopicLockedPrerequisites, isFamilyPausedError, getLessonState, saveLessonState, clearLessonState, type EligibilityPrereq, type Grade4LessonState, type Grade4VisualDraft, type KpInfo, type PracticeQuestion, type ReadinessRes, type ConceptProgress } from '../lib/api'
+import { familyPauseActive, getLessonKPs, getLessonPractice, getLessonReadiness, getNext, submitStudyAnswer, getProgress, getErrorStatus, getTopicLockedPrerequisites, isFamilyCooldownError, isFamilyPausedError, getLessonState, saveLessonState, clearLessonState, type EligibilityPrereq, type Grade4LessonState, type Grade4VisualDraft, type KpInfo, type PracticeQuestion, type ReadinessRes, type ConceptProgress } from '../lib/api'
 import ReportButton from './ReportButton'
 import { getGuestId, getToken, getUserInfo } from '../lib/auth'
 import { upcomingLocked, hrefConceptId, type Shelf, type LockedSuccessor } from '../lib/nextUp'
@@ -235,7 +235,66 @@ function visualDraftEqual(a?: Grade4VisualDraft, b?: Grade4VisualDraft): boolean
     && (a.sub_trade_t ?? 0) === (b.sub_trade_t ?? 0)
 }
 
-type LocalFeedback = { correct?: boolean; question: string; answer: string; text: string; expected: string; diagnosis: string }
+type LocalFeedback = { correct?: boolean; consecutiveMiss?: number; question: string; answer: string; text: string; expected: string; diagnosis: string }
+
+const VALID_RETRY_FOCUSES = new Set([
+  'same_numerator',
+  'midpoint_tie',
+  'interior_zero',
+  'quotient_zero',
+  'borrow_whole',
+  'non_unit_circle_turn',
+  'non_unit_circle_turn_reverse',
+  'left_of_1',
+  'exact_fit',
+  'regroup',
+])
+
+function sanitizeRetryFocus(value: unknown, answered: number, correct: number, conceptId?: string, kpIndex?: number): string | undefined {
+  if (typeof value !== 'string') return undefined
+  const trimmed = value.trim()
+  if (!trimmed || !VALID_RETRY_FOCUSES.has(trimmed)) return undefined
+  if (answered <= 0 || answered <= correct) return undefined
+  if (trimmed === 'regroup' && conceptId === 'arith.add.four_digit' && kpIndex === 2) return undefined
+  return trimmed
+}
+
+function normalizeSectionMisses(value: unknown, answered: number, correct: number, consecutive: number): number {
+  if (consecutive > 0 || typeof value !== 'number' || !Number.isFinite(value) || value <= 0) return 0
+  const maxMisses = Math.max(0, answered - correct)
+  return Math.min(Math.floor(value), maxMisses)
+}
+
+function promptNeedsRegroup(conceptId: string, question: string): boolean {
+  if (conceptId === 'arith.add.carry' || conceptId === 'arith.add.triple' || conceptId === 'arith.add.four_digit') {
+    if (/round each number|about how much/i.test(question)) return false
+    const m = question.match(/([\d,]+)\s*\+\s*([\d,]+)/)
+    if (!m) return false
+    let a = Number(m[1].replace(/,/g, ''))
+    let b = Number(m[2].replace(/,/g, ''))
+    if (!Number.isFinite(a) || !Number.isFinite(b) || a <= 0 || b <= 0) return false
+    while (a > 0 || b > 0) {
+      if ((a % 10) + (b % 10) >= 10) return true
+      a = Math.floor(a / 10)
+      b = Math.floor(b / 10)
+    }
+    return false
+  }
+  if (conceptId === 'arith.sub.borrow') {
+    const m = question.match(/([\d,]+)\s*[-−]\s*([\d,]+)/)
+    if (!m) return false
+    let a = Number(m[1].replace(/,/g, ''))
+    let b = Number(m[2].replace(/,/g, ''))
+    if (!Number.isFinite(a) || !Number.isFinite(b) || a <= b || b <= 0) return false
+    while (a > 0 || b > 0) {
+      if ((a % 10) < (b % 10)) return true
+      a = Math.floor(a / 10)
+      b = Math.floor(b / 10)
+    }
+    return false
+  }
+  return false
+}
 
 function validLocalFeedback(value: unknown): value is LocalFeedback {
   const f = value as Partial<LocalFeedback> | null
@@ -255,12 +314,16 @@ function toServerLessonState(state: Grade4LessonState): Grade4LessonState {
   const draft = pendingQuestion && typeof state.draft === 'string' ? state.draft.slice(0, 200) : ''
   const visualDraft = sanitizeBookmarkVisualDraft(state.concept_id, pendingQuestion, state.visual_draft)
   const clientSeq = typeof state.client_seq === 'number' && state.client_seq > 0 ? Math.floor(state.client_seq) : undefined
+  const sectionMisses = normalizeSectionMisses(state.section_misses, state.answered, state.correct, state.consecutive)
+  const retryFocus = sanitizeRetryFocus(state.retry_focus, state.answered, state.correct, state.concept_id, state.kp_index)
   return {
     concept_id: state.concept_id,
     kp_index: state.kp_index,
     consecutive: state.consecutive,
     answered: state.answered,
     correct: state.correct,
+    section_misses: sectionMisses || undefined,
+    retry_focus: retryFocus,
     pending_question: pendingQuestion,
     draft: draft || undefined,
     visual_draft: visualDraft,
@@ -280,6 +343,8 @@ function readLocalLessonState(conceptId: string): LocalGrade4LessonState | null 
     const answered = typeof parsed.answered === 'number' && parsed.answered >= 0 ? parsed.answered : 0
     const correct = typeof parsed.correct === 'number' && parsed.correct >= 0 ? Math.min(parsed.correct, answered) : 0
     const consecutive = typeof parsed.consecutive === 'number' && parsed.consecutive >= 0 ? parsed.consecutive : 0
+    const sectionMisses = normalizeSectionMisses(parsed.section_misses, answered, correct, consecutive)
+    const retryFocus = sanitizeRetryFocus(parsed.retry_focus, answered, correct, conceptId, kpIndex)
     const pendingQuestion = sanitizePendingQuestion(parsed.pending_question)
     const hasDraft = pendingQuestion !== undefined && typeof parsed.draft === 'string'
     const draft = hasDraft ? (parsed.draft as string).slice(0, 200) : undefined
@@ -292,6 +357,8 @@ function readLocalLessonState(conceptId: string): LocalGrade4LessonState | null 
       consecutive,
       answered,
       correct,
+      section_misses: sectionMisses || undefined,
+      retry_focus: retryFocus,
       pending_question: pendingQuestion,
       draft,
       visual_draft: visualDraft,
@@ -312,6 +379,8 @@ function writeLocalLessonState(state: Grade4LessonState, localDirty = false, cor
     const pendingQuestion = sanitizePendingQuestion(state.pending_question)
     const visualDraft = sanitizeBookmarkVisualDraft(state.concept_id, pendingQuestion, state.visual_draft)
     const clientSeq = typeof state.client_seq === 'number' && state.client_seq > 0 ? Math.floor(state.client_seq) : undefined
+    const sectionMisses = normalizeSectionMisses(state.section_misses, state.answered, state.correct, state.consecutive)
+    const retryFocus = sanitizeRetryFocus(state.retry_focus, state.answered, state.correct, state.concept_id, state.kp_index)
     const previous = readLocalLessonState(state.concept_id)
     const sameStep = previous && previous.kp_index === state.kp_index &&
       previous.answered === state.answered && previous.correct === state.correct &&
@@ -328,6 +397,8 @@ function writeLocalLessonState(state: Grade4LessonState, localDirty = false, cor
       consecutive: state.consecutive,
       answered: state.answered,
       correct: state.correct,
+      section_misses: sectionMisses || undefined,
+      retry_focus: retryFocus,
       pending_question: pendingQuestion,
       draft: pendingQuestion && typeof state.draft === 'string' ? state.draft.slice(0, 200) : undefined,
       visual_draft: visualDraft,
@@ -415,7 +486,9 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
   const [difficulty, setDifficulty] = useState(0.4)
   const [consecutive, setConsecutive] = useState(0)
   const [misses, setMisses] = useState(0)
+  const [sectionMisses, setSectionMisses] = useState(0)
   const sectionMissesRef = useRef(0)
+  const activeRetryFocusRef = useRef<string | undefined>(undefined)
   const [revealedIntroKeys, setRevealedIntroKeys] = useState<Record<string, boolean>>({})
   const [closedKpDivs, setClosedKpDivs] = useState<Record<number, boolean>>({})
   const [revealedKpDivs, setRevealedKpDivs] = useState<Record<number, boolean>>({})
@@ -590,13 +663,80 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
   const refill = useCallback(async (diff: number, exclude: string[], kpOrdinal: number, epoch: number, focus?: string, count = 3): Promise<PracticeQuestion[]> => {
     const pr = await getLessonPractice(conceptId, count, { seed: Date.now() % 100000, exclude, difficulty: diff, kp_ordinal: kpOrdinal, focus })
     const fresh = pr.questions.filter(q => !exclude.includes(q.question))
-    const answerable = fresh.length > 0 ? fresh : pr.questions
+    let answerable = fresh.length > 0 ? fresh : pr.questions
+    if (fresh.length === 0 && answerable.length > 1 && exclude.length > 0) {
+      const lastSeen = exclude[exclude.length - 1]
+      const other = answerable.filter(q => q.question !== lastSeen)
+      if (other.length > 0) answerable = other
+    }
     const first = answerable[0]
     if (first?.answer_hint && practiceEpochRef.current === epoch) {
       setServedFormat({ hint: first.answer_hint, inputMode: first.answer_input_mode === 'numeric' ? 'numeric' : 'text' })
     }
     return answerable
   }, [conceptId])
+
+  const resolveCooldownAlternative = useCallback(async (): Promise<{ nextHref?: string; nextLabel?: string }> => {
+    let nextHref: string | undefined
+    let nextLabel: string | undefined
+    try {
+      const nextRes = await getNext()
+      if (!stillCurrent()) return {}
+      const resume = nextRes.family?.resume
+      const suppressed =
+        !resume &&
+        (!nextRes.primary ||
+          nextRes.primary.id === 'graph' ||
+          nextRes.primary.id === 'paused' ||
+          Boolean(nextRes.family?.waiting))
+      const candidate = suppressed
+        ? undefined
+        : resume
+          ? nextRes.family?.href
+          : nextRes.primary?.action?.href
+      if (
+        candidate &&
+        /^\/(learn|onboard|goals|review)(\?|$)/.test(candidate) &&
+        hrefConceptId(candidate) !== conceptId
+      ) {
+        nextHref = candidate
+        if (resume) {
+          if (resume === 'review') {
+            nextLabel = 'Start review'
+          } else if (resume === 'quiz' || resume === 'lesson' || resume === 'followup') {
+            nextLabel = 'Resume check'
+          } else if (resume === 'placement') {
+            nextHref = '/onboard?resume=1'
+            nextLabel = 'Resume placement check'
+          } else if (resume === 'practice') {
+            nextLabel = 'Continue with The Lantern Observatory'
+          } else {
+            nextLabel = nextRes.family?.title
+              ? `Continue with ${nextRes.family.title}`
+              : 'Continue your lesson'
+          }
+        } else {
+          const p = nextRes.primary
+          if (p?.kind === 'review') {
+            nextLabel = 'Start review'
+          } else if (p?.kind === 'mastery_check') {
+            nextLabel = 'Start check'
+          } else if (candidate === '/onboard') {
+            nextLabel = 'Start placement check'
+          } else if (p?.conceptId === 'arith.mult.double') {
+            nextLabel = 'Continue with The Lantern Observatory'
+          } else if (p?.conceptTitle) {
+            nextLabel = `Continue with ${p.conceptTitle}`
+          } else {
+            nextLabel = 'Continue with next topic'
+          }
+        }
+      }
+    } catch {
+      // Fall back cleanly to Back to Learn if /api/next is unreachable.
+    }
+    return { nextHref, nextLabel }
+  }, [conceptId, stillCurrent])
 
   const load = useCallback(async (skipResume = false) => {
     practiceEpochRef.current += 1
@@ -623,6 +763,12 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
         return
       }
       const isFamilyMode = process.env.MATHUA_GRADE4 === '1'
+      if (isFamilyMode && readyRes.cooldown_active === true) {
+        const { nextHref, nextLabel } = await resolveCooldownAlternative()
+        if (!stillCurrent()) return
+        setEntries([{ key: nextKey(), kind: 'cooldown', nextHref, nextLabel }])
+        return
+      }
       const totalKps = Math.max((kpRes.kps ?? []).length, 1)
       let resumed: Grade4LessonState | null = null
       const alreadyDemonstrated = isFamilyMode
@@ -739,15 +885,22 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
         }
       }
       const startKp = resumed ? resumed.kp_index : 0
+      const restoredSectionMisses = resumed
+        ? normalizeSectionMisses(resumed.section_misses, resumed.answered, resumed.correct, resumed.consecutive)
+        : 0
+      const restoredRetryFocus = resumed
+        ? sanitizeRetryFocus(resumed.retry_focus, resumed.answered, resumed.correct, conceptId, resumed.kp_index)
+        : undefined
+      const savedPending = resumed ? sanitizePendingQuestion(resumed.pending_question) : undefined
       const pr = await getLessonPractice(conceptId, 3, {
         seed: Date.now() % 100000,
         difficulty: 0.4,
         kp_ordinal: startKp + 1,
+        focus: !savedPending ? restoredRetryFocus : undefined,
         lantern: conceptId === 'arith.mult.double' ? (lanternWall ? 'wall' : true) : undefined,
       })
       if (!stillCurrent()) return
       if (pr.lantern) { setLantern(pr.lantern); return }
-      const savedPending = resumed ? sanitizePendingQuestion(resumed.pending_question) : undefined
       const first = savedPending ?? pr.questions[0]
       seenRef.current = savedPending
         ? [savedPending.question, ...pr.questions.map(q => q.question)]
@@ -764,6 +917,10 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
         setCorrectCount(resumed.correct)
         answeredRef.current = resumed.answered
         correctRef.current = resumed.correct
+        sectionMissesRef.current = restoredSectionMisses
+        setSectionMisses(restoredSectionMisses)
+        setMisses(restoredSectionMisses)
+        activeRetryFocusRef.current = restoredRetryFocus
         const remainingBuffer = savedPending
           ? pr.questions.filter(q => q.question !== savedPending.question)
           : pr.questions.slice(1)
@@ -781,6 +938,8 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
             consecutive: resumed.consecutive,
             answered: resumed.answered,
             correct: resumed.correct,
+            section_misses: restoredSectionMisses || undefined,
+            retry_focus: restoredRetryFocus,
             pending_question: sanitizePendingQuestion(first),
             client_seq: seq,
           }
@@ -792,14 +951,27 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
         frozenAnswersRef.current.clear()
         latestDraftsRef.current.set(resumedKey, { answer: restoredDraft, visualDraft: restoredVisualDraft })
         const local = readLocalLessonState(conceptId)
-        const lastCorrection: QEntry[] = local?.correction && local.kp_index === resumed.kp_index &&
+        const restoredList = local?.correction && local.kp_index === resumed.kp_index &&
           local.answered === resumed.answered && local.correct === resumed.correct &&
           local.pending_question?.question === first.question
-          ? [...(local.earlier ?? []), local.correction].filter(prev => prev.question !== first.question).map(prev => ({
-            key: nextKey(), kind: 'q' as const, kpIndex: resumed.kp_index, q: { question: prev.question },
-            answer: prev.answer, checking: false, servedAt: Date.now(),
-            feedback: { correct: prev.correct === true, xp: 0, expected: prev.expected, text: prev.text, diagnosis: prev.diagnosis },
-          })) : []
+          ? [...(local.earlier ?? []), local.correction].filter(prev => prev.question !== first.question)
+          : []
+        const lastCorrection: QEntry[] = restoredList.map((prev, idx) => ({
+          key: nextKey(), kind: 'q' as const, kpIndex: resumed.kp_index, q: { question: prev.question },
+          answer: prev.answer, checking: false, servedAt: Date.now(),
+          feedback: {
+            correct: prev.correct === true,
+            consecutiveMiss: prev.correct === true
+              ? 0
+              : (typeof prev.consecutiveMiss === 'number'
+                ? prev.consecutiveMiss
+                : (idx === restoredList.length - 1 ? restoredSectionMisses : 0)),
+            xp: 0,
+            expected: prev.expected,
+            text: prev.text,
+            diagnosis: prev.diagnosis,
+          },
+        }))
         const sectionKey = nextKey()
         if (exampleOpen(conceptId, resumed.kp_index)) setRevealedKpDivs({ [sectionKey]: true })
         setEntries([
@@ -814,13 +986,17 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
     } catch (e) {
       if (process.env.MATHUA_GRADE4 === '1' && isFamilyPausedError(e)) {
         setPausedNotice('Lessons are paused by a parent. Your work is saved and will be waiting when lessons resume.')
+      } else if (process.env.MATHUA_GRADE4 === '1' && isFamilyCooldownError(e)) {
+        const { nextHref, nextLabel } = await resolveCooldownAlternative()
+        if (!stillCurrent()) return
+        setEntries([{ key: nextKey(), kind: 'cooldown', nextHref, nextLabel }])
       } else {
         setError(e instanceof Error ? e.message : 'Failed to load lesson')
       }
     } finally {
       setLoading(false)
     }
-  }, [conceptId, lanternWall, stillCurrent])
+  }, [conceptId, lanternWall, resolveCooldownAlternative, stillCurrent])
 
   // Parent controls can change in a separate browser. Never grade on a poll.
   useEffect(() => {
@@ -926,7 +1102,9 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
     setDifficulty(0.4)
     setConsecutive(0)
     setMisses(0)
+    setSectionMisses(0)
     sectionMissesRef.current = 0
+    activeRetryFocusRef.current = undefined
     setBannerDismissed(false)
     setNextShelf(null)
     setNextLoading(false)
@@ -955,7 +1133,9 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
     setDifficulty(0.4)
     setConsecutive(0)
     setMisses(0)
+    setSectionMisses(0)
     sectionMissesRef.current = 0
+    activeRetryFocusRef.current = undefined
     setBannerDismissed(false)
     setError('')
     seenRef.current = []
@@ -1122,6 +1302,8 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
           consecutive: consecutiveRef.current,
           answered: answeredRef.current,
           correct: correctRef.current,
+          section_misses: sectionMissesRef.current || undefined,
+          retry_focus: activeRetryFocusRef.current,
           pending_question: pendingQuestion,
           draft: merged.answer.slice(0, 200),
           visual_draft: sanitizeBookmarkVisualDraft(conceptId, pendingQuestion, merged.visualDraft),
@@ -1163,7 +1345,9 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
     setConsecutive(0)
     consecutiveRef.current = 0
     setMisses(0)
+    setSectionMisses(0)
     sectionMissesRef.current = 0
+    activeRetryFocusRef.current = undefined
     setDifficulty(0.4)
     // The old buffer belongs to the previous worked example. Fetch the new section
     // before announcing it, so a concept with nothing left anywhere goes straight to
@@ -1232,6 +1416,8 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
         consecutive: consecutiveRef.current,
         answered: answeredRef.current,
         correct: correctRef.current,
+        section_misses: sectionMissesRef.current || undefined,
+        retry_focus: activeRetryFocusRef.current,
         pending_question: sanitizePendingQuestion(nq),
       }, true)
       setEntries(prev => [
@@ -1276,10 +1462,79 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
       setAnsweredCount(nextAnswered)
       if (res.correct) setCorrectCount(nextCorrect)
       if (res.evidence_band) setBand(res.evidence_band)
-      const nextConsecVal = res.correct ? consecutive + 1 : 0
+      const computeRetryFocusForMiss = (): string | undefined => {
+        const cmpPair = family && conceptId === 'frac.ops.compare' ? parseComparePrompt(entry.q.question) : null
+        const roundItem = family && conceptId === 'arith.round.thousands' ? parseRoundThousandsPrompt(entry.q.question) : null
+        const multTripleItem = family && conceptId === 'arith.mult.triple' ? parseMultTriplePrompt(entry.q.question) : null
+        const divLongItem = family && conceptId === 'arith.div.long' ? parseDivLongPrompt(entry.q.question) : null
+        const mixedSubItem = family && conceptId === 'frac.mixed.sub' ? parseMixedSubPrompt(entry.q.question) : null
+        const roundMidpointTie = (() => {
+          if (!family || conceptId !== 'arith.round.thousands') return false
+          if (roundItem && roundItem.n % 1000 === 500) return true
+          const rm = entry.q.question.match(/Round ([\d,]+) to the nearest ([\d,]+)/i)
+          if (!rm) return false
+          const n = Number(rm[1].replace(/,/g, ''))
+          const to = Number(rm[2].replace(/,/g, ''))
+          return Number.isFinite(n) && Number.isFinite(to) && to >= 10 && n % to === to / 2
+        })()
+        const angleCircleFocus = (() => {
+          if (!family || conceptId !== 'geo.basic.angles') return undefined
+          const fwd = entry.q.question.match(/turns through (\d+)\/(\d+) of a full 360-degree circle/i)
+          if (fwd && Number(fwd[1]) > 1) return 'non_unit_circle_turn'
+          const rev = entry.q.question.match(/turns through (\d+) one-degree angles/i)
+          if (rev) {
+            const deg = Number(rev[1])
+            if (deg > 0 && 360 % deg !== 0) return 'non_unit_circle_turn_reverse'
+          }
+          return undefined
+        })()
+        const extraFacetFocus = (() => {
+          if (!family) return undefined
+          if (conceptId === 'frac.basics.number_line' && /to the left of 1/i.test(entry.q.question)) {
+            return 'left_of_1'
+          }
+          if (conceptId === 'arith.div.interpret_remainder' && /are needed (?:to hold all|for everyone|to fit every)/i.test(entry.q.question)) {
+            const nums = entry.q.question.match(/\d+/g)
+            if (nums && nums.length >= 2) {
+              const total = Number(nums[0])
+              const per = Number(nums[1])
+              if (per > 0 && total % per === 0) return 'exact_fit'
+            }
+          }
+          if (promptNeedsRegroup(conceptId, entry.q.question) || activeRetryFocusRef.current === 'regroup') {
+            return 'regroup'
+          }
+          return undefined
+        })()
+        return cmpPair && cmpPair.a.num === cmpPair.b.num && cmpPair.a.den !== cmpPair.b.den
+          ? 'same_numerator'
+          : roundMidpointTie
+            ? 'midpoint_tie'
+            : multTripleItem && multTripleItem.hasInteriorZero
+              ? 'interior_zero'
+              : divLongItem && divLongItem.hasQuotientZero
+                ? 'quotient_zero'
+                : mixedSubItem && mixedSubItem.needsBorrow
+                  ? 'borrow_whole'
+                  : angleCircleFocus ?? extraFacetFocus
+      }
+      const pendingRegroupCheck = family && res.correct && activeRetryFocusRef.current === 'regroup' && !promptNeedsRegroup(conceptId, entry.q.question)
+      const nextRetryFocus = family
+        ? (res.correct
+          ? (pendingRegroupCheck ? 'regroup' : undefined)
+          : computeRetryFocusForMiss())
+        : undefined
+      const nextSectionMisses = family
+        ? (res.correct ? 0 : sectionMissesRef.current + 1)
+        : 0
+      const rawNextConsec = res.correct ? consecutive + 1 : 0
+      const nextConsecVal = pendingRegroupCheck && rawNextConsec >= REQUIRED_IN_A_ROW
+        ? REQUIRED_IN_A_ROW - 1
+        : rawNextConsec
       consecutiveRef.current = nextConsecVal
+      activeRetryFocusRef.current = nextRetryFocus
       if (family && conceptId !== 'arith.mult.double') {
-        const willAdvance = res.correct && nextConsecVal >= REQUIRED_IN_A_ROW
+        const willAdvance = res.correct && !pendingRegroupCheck && nextConsecVal >= REQUIRED_IN_A_ROW
         const total = Math.max(kps.length, 1)
         if (willAdvance && entry.kpIndex + 1 >= total) {
           clearPendingSaveTimer()
@@ -1294,11 +1549,20 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
           // Clear pending_question and draft atomically on grade so refreshing
           // during the 350ms transition never resurrects or double-counts it.
           const savedState: Grade4LessonState = willAdvance
-            ? { concept_id: conceptId, kp_index: entry.kpIndex + 1, consecutive: 0, answered: nextAnswered, correct: nextCorrect }
-            : { concept_id: conceptId, kp_index: entry.kpIndex, consecutive: nextConsecVal, answered: nextAnswered, correct: nextCorrect }
+            ? { concept_id: conceptId, kp_index: entry.kpIndex + 1, consecutive: 0, answered: nextAnswered, correct: nextCorrect, section_misses: 0 }
+            : {
+              concept_id: conceptId,
+              kp_index: entry.kpIndex,
+              consecutive: nextConsecVal,
+              answered: nextAnswered,
+              correct: nextCorrect,
+              section_misses: nextSectionMisses || undefined,
+              retry_focus: nextRetryFocus,
+            }
           // Same-section feedback is local display history only, never a new attempt.
           persistLessonState(savedState, true, willAdvance ? undefined : {
             correct: res.correct,
+            consecutiveMiss: res.correct ? 0 : nextSectionMisses,
             question: entry.q.question,
             answer: submittedAnswer.slice(0, 200),
             text: res.explanation || '',
@@ -1309,7 +1573,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
       }
       if (res.correct) {
         if (family) studyTimer.markActivity()
-        const next = consecutive + 1
+        const next = nextConsecVal
         const nextDiff = Math.min(1.0, difficulty + 0.15)
         const priorMisses = sectionMissesRef.current
         const encouragement = family ? (pickLessonEncouragement(priorMisses) ?? undefined) : undefined
@@ -1319,6 +1583,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
             recordStudySessionEvent('recovery', conceptTitle)
           }
           sectionMissesRef.current = 0
+          setSectionMisses(0)
         }
         setConsecutive(next)
         setMisses(0)
@@ -1346,7 +1611,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
         // attempts correct, which is the same fact as `next >= REQUIRED_IN_A_ROW`, so it
         // could never be the deciding half. Proven exhaustively in
         // test/masteryAuthority.test.ts. The model is gone; this rule is the whole gate.
-        const advance = next >= REQUIRED_IN_A_ROW
+        const advance = !pendingRegroupCheck && next >= REQUIRED_IN_A_ROW
         const total = Math.max(kps.length, 1)
         const submitSession = lessonSessionEpochRef.current
         appendAfter(350, async () => {
@@ -1385,6 +1650,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
                 resumeAction: advance ? 'advance' : 'continue',
                 fromEntry: entry,
                 nextDiff,
+                retryFocus: nextRetryFocus,
               },
             ])
             return
@@ -1392,13 +1658,14 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
           if (advance) {
             await advanceSection(entry, 'complete')
           } else {
-            await continueInSection(entry, nextDiff)
+            await continueInSection(entry, nextDiff, nextRetryFocus)
           }
         })
       } else {
         if (family) {
           studyTimer.markActivity()
-          sectionMissesRef.current += 1
+          sectionMissesRef.current = nextSectionMisses
+          setSectionMisses(nextSectionMisses)
         }
         const m = misses + 1
         const nextDiff = Math.max(0.3, difficulty - 0.15)
@@ -1414,65 +1681,14 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
             expected: res.expected_answer ?? '',
             diagnosis: res.diagnosis,
             graderFeedback: res.feedback,
-            consecutiveMiss: family ? sectionMissesRef.current : 0,
+            consecutiveMiss: family ? nextSectionMisses : 0,
             xp: 0,
             xpAdjustment: res.xp_adjustment ?? 0,
             xpNote: res.xp_note,
             xpSource: res.xp_source,
           },
         })
-        const cmpPair = family && conceptId === 'frac.ops.compare' ? parseComparePrompt(entry.q.question) : null
-        const roundItem = family && conceptId === 'arith.round.thousands' ? parseRoundThousandsPrompt(entry.q.question) : null
-        const multTripleItem = family && conceptId === 'arith.mult.triple' ? parseMultTriplePrompt(entry.q.question) : null
-        const divLongItem = family && conceptId === 'arith.div.long' ? parseDivLongPrompt(entry.q.question) : null
-        const mixedSubItem = family && conceptId === 'frac.mixed.sub' ? parseMixedSubPrompt(entry.q.question) : null
-        const roundMidpointTie = (() => {
-          if (!family || conceptId !== 'arith.round.thousands') return false
-          if (roundItem && roundItem.n % 1000 === 500) return true
-          const m = entry.q.question.match(/Round ([\d,]+) to the nearest ([\d,]+)/i)
-          if (!m) return false
-          const n = Number(m[1].replace(/,/g, ''))
-          const to = Number(m[2].replace(/,/g, ''))
-          return Number.isFinite(n) && Number.isFinite(to) && to >= 10 && n % to === to / 2
-        })()
-        const angleCircleFocus = (() => {
-          if (!family || conceptId !== 'geo.basic.angles') return undefined
-          const fwd = entry.q.question.match(/turns through (\d+)\/(\d+) of a full 360-degree circle/i)
-          if (fwd && Number(fwd[1]) > 1) return 'non_unit_circle_turn'
-          const rev = entry.q.question.match(/turns through (\d+) one-degree angles/i)
-          if (rev) {
-            const deg = Number(rev[1])
-            if (deg > 0 && 360 % deg !== 0) return 'non_unit_circle_turn_reverse'
-          }
-          return undefined
-        })()
-        const extraFacetFocus = (() => {
-          if (!family) return undefined
-          if (conceptId === 'frac.basics.number_line' && /to the left of 1/i.test(entry.q.question)) {
-            return 'left_of_1'
-          }
-          if (conceptId === 'arith.div.interpret_remainder' && /are needed (?:to hold all|for everyone|to fit every)/i.test(entry.q.question)) {
-            const nums = entry.q.question.match(/\d+/g)
-            if (nums && nums.length >= 2) {
-              const total = Number(nums[0])
-              const per = Number(nums[1])
-              if (per > 0 && total % per === 0) return 'exact_fit'
-            }
-          }
-          return undefined
-        })()
-        const retryFocus =
-          cmpPair && cmpPair.a.num === cmpPair.b.num && cmpPair.a.den !== cmpPair.b.den
-            ? 'same_numerator'
-            : roundMidpointTie
-              ? 'midpoint_tie'
-              : multTripleItem && multTripleItem.hasInteriorZero
-                ? 'interior_zero'
-                : divLongItem && divLongItem.hasQuotientZero
-                  ? 'quotient_zero'
-                  : mixedSubItem && mixedSubItem.needsBorrow
-                    ? 'borrow_whole'
-                    : angleCircleFocus ?? extraFacetFocus
+        const retryFocus = nextRetryFocus
         const submitSession = lessonSessionEpochRef.current
         appendAfter(350, async () => {
           if (lessonSessionEpochRef.current !== submitSession) return
@@ -1490,8 +1706,8 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
           }
           if (family && res.cooldown_active) {
             // Engine cooldown is active for this concept: preserve the saved
-            // bookmark with a fresh pending question and surface the scheduled
-            // alternative from /api/next instead of appending endless retries.
+            // bookmark with a fresh pending question when available and surface
+            // the scheduled alternative from /api/next instead of appending retries.
             const nq = await takeNext(Math.max(0.3, nextDiff - 0.1), retryFocus)
             if (lessonSessionEpochRef.current !== submitSession) return
             if (nq) {
@@ -1501,67 +1717,12 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
                 consecutive: 0,
                 answered: nextAnswered,
                 correct: nextCorrect,
+                section_misses: nextSectionMisses || undefined,
+                retry_focus: retryFocus,
                 pending_question: sanitizePendingQuestion(nq),
               }, true)
             }
-            let nextHref: string | undefined
-            let nextLabel: string | undefined
-            try {
-              const nextRes = await getNext()
-              if (lessonSessionEpochRef.current !== submitSession) return
-              const resume = nextRes.family?.resume
-              const suppressed =
-                !resume &&
-                (!nextRes.primary ||
-                  nextRes.primary.id === 'graph' ||
-                  nextRes.primary.id === 'paused' ||
-                  Boolean(nextRes.family?.waiting))
-              const candidate = suppressed
-                ? undefined
-                : resume
-                  ? nextRes.family?.href
-                  : nextRes.primary?.action?.href
-              if (
-                candidate &&
-                /^\/(learn|onboard|goals|review)(\?|$)/.test(candidate) &&
-                hrefConceptId(candidate) !== conceptId
-              ) {
-                nextHref = candidate
-                if (resume) {
-                  if (resume === 'review') {
-                    nextLabel = 'Start review'
-                  } else if (resume === 'quiz' || resume === 'lesson' || resume === 'followup') {
-                    nextLabel = 'Resume check'
-                  } else if (resume === 'placement') {
-                    nextHref = '/onboard?resume=1'
-                    nextLabel = 'Resume placement check'
-                  } else if (resume === 'practice') {
-                    nextLabel = 'Continue with The Lantern Observatory'
-                  } else {
-                    nextLabel = nextRes.family?.title
-                      ? `Continue with ${nextRes.family.title}`
-                      : 'Continue your lesson'
-                  }
-                } else {
-                  const p = nextRes.primary
-                  if (p?.kind === 'review') {
-                    nextLabel = 'Start review'
-                  } else if (p?.kind === 'mastery_check') {
-                    nextLabel = 'Start check'
-                  } else if (candidate === '/onboard') {
-                    nextLabel = 'Start placement check'
-                  } else if (p?.conceptId === 'arith.mult.double') {
-                    nextLabel = 'Continue with The Lantern Observatory'
-                  } else if (p?.conceptTitle) {
-                    nextLabel = `Continue with ${p.conceptTitle}`
-                  } else {
-                    nextLabel = 'Continue with next topic'
-                  }
-                }
-              }
-            } catch {
-              // Fall back cleanly to Back to Learn if /api/next is unreachable.
-            }
+            const { nextHref, nextLabel } = await resolveCooldownAlternative()
             if (lessonSessionEpochRef.current !== submitSession) return
             setEntries(prev => [...prev, { key: nextKey(), kind: 'cooldown', nextHref, nextLabel }])
             setMisses(0)
@@ -1594,6 +1755,8 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
                 consecutive: 0,
                 answered: answeredRef.current,
                 correct: correctRef.current,
+                section_misses: sectionMissesRef.current || undefined,
+                retry_focus: activeRetryFocusRef.current,
                 pending_question: sanitizePendingQuestion(nq),
               }, true)
               setEntries(prev => [
@@ -1629,6 +1792,8 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
             consecutive: consecutiveRef.current,
             answered: answeredRef.current,
             correct: correctRef.current,
+            section_misses: sectionMissesRef.current || undefined,
+            retry_focus: activeRetryFocusRef.current,
             pending_question: pendingQuestion,
             draft: submittedAnswer.slice(0, 200),
             visual_draft: sanitizeBookmarkVisualDraft(conceptId, pendingQuestion, latestVisualDraft),
@@ -1650,6 +1815,8 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
             consecutive: consecutiveRef.current,
             answered: answeredRef.current,
             correct: correctRef.current,
+            section_misses: sectionMissesRef.current || undefined,
+            retry_focus: activeRetryFocusRef.current,
             pending_question: pendingQuestion,
             draft: submittedAnswer.slice(0, 200),
             visual_draft: sanitizeBookmarkVisualDraft(conceptId, pendingQuestion, latestVisualDraft),
@@ -1657,6 +1824,27 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
         }
         setLivePause(true)
         setEntry(key, { answer: submittedAnswer, error: '' })
+        return
+      }
+      if (family && isFamilyCooldownError(e)) {
+        if (conceptId !== 'arith.mult.double') {
+          const pendingQuestion = sanitizePendingQuestion(entry.q)
+          persistLessonState({
+            concept_id: conceptId,
+            kp_index: entry.kpIndex,
+            consecutive: consecutiveRef.current,
+            answered: answeredRef.current,
+            correct: correctRef.current,
+            section_misses: sectionMissesRef.current || undefined,
+            retry_focus: activeRetryFocusRef.current,
+            pending_question: pendingQuestion,
+            draft: submittedAnswer.slice(0, 200),
+            visual_draft: sanitizeBookmarkVisualDraft(conceptId, pendingQuestion, latestVisualDraft),
+          }, true)
+        }
+        const { nextHref, nextLabel } = await resolveCooldownAlternative()
+        if (!stillCurrent()) return
+        setEntries([{ key: nextKey(), kind: 'cooldown', nextHref, nextLabel }])
         return
       }
       // The server is the only grader. This never decides whether the answer
@@ -1670,7 +1858,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
       if (getErrorStatus(e) === 409) {
         try {
           const epoch = practiceEpochRef.current
-          const fresh = await refill(difficulty, seenRef.current, kpIndex + 1, epoch)
+          const fresh = await refill(difficulty, seenRef.current, kpIndex + 1, epoch, activeRetryFocusRef.current)
           if (practiceEpochRef.current !== epoch) return
           if (fresh.length > 0) {
             seenRef.current = [...seenRef.current, fresh[0].question].slice(-20)
@@ -1689,6 +1877,8 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
                 consecutive: consecutiveRef.current,
                 answered: answeredRef.current,
                 correct: correctRef.current,
+                section_misses: sectionMissesRef.current || undefined,
+                retry_focus: activeRetryFocusRef.current,
                 pending_question: sanitizePendingQuestion(fresh[0]),
               }, true)
             }
@@ -2494,6 +2684,21 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
                 </form>
               )}
               {!locked && !blocked && showPracticeHint && <p className={family ? 'mt-2.5 text-[13.5px] leading-[1.5] text-[#c5d6f2]' : 'mt-2 font-mono text-[11px] text-mathua-muted'}>{practiceHint}</p>}
+              {family && !locked && !blocked && sectionMisses >= 2 && !entries.some(
+                item => item.kind === 'q' && item.kpIndex === qe.kpIndex && item.feedback && !item.feedback.correct && (item.feedback.consecutiveMiss ?? 0) >= 2,
+              ) && (() => {
+                const firstSubgoal = kps[qe.kpIndex]?.subgoals?.[0]
+                return (
+                  <div data-testid="second-miss-scaffold" className="mt-3 rounded-lg border border-[#ffd479]/40 bg-[#12203a] p-3 text-[14.5px] leading-[1.55] text-[#eef4ff]">
+                    <p className="text-xs font-semibold uppercase tracking-wider text-[#ffd479]">Step-by-step check</p>
+                    <p className="mt-1">
+                      {firstSubgoal
+                        ? `Start with Step 1: ${firstSubgoal} Use Scratch work on this problem to write each step before checking.`
+                        : 'Slow down and write one step at a time in Scratch work on this problem before checking.'}
+                    </p>
+                  </div>
+                )
+              })()}
               {family && !locked && !blocked && !isSlice2Interactive && (
                 <div className="mt-3">
                   <Scratch scope="lesson" item={lessonScratchItem(conceptId, qe.kpIndex, qe.q.question)} />

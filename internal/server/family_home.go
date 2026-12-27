@@ -49,12 +49,32 @@ type grade4LessonBookmarkState struct {
 	Consecutive     int                    `json:"consecutive"`
 	Answered        int                    `json:"answered"`
 	Correct         int                    `json:"correct"`
+	SectionMisses   int                    `json:"section_misses,omitempty"`
+	RetryFocus      string                 `json:"retry_focus,omitempty"`
 	PendingQuestion *grade4PendingQuestion `json:"pending_question,omitempty"`
 	Draft           string                 `json:"draft,omitempty"`
 	VisualDraft     *grade4VisualDraft     `json:"visual_draft,omitempty"`
 	ClientSeq       int64                  `json:"client_seq,omitempty"`
 	Cleared         bool                   `json:"cleared,omitempty"`
 	UpdatedAt       string                 `json:"updated_at,omitempty"`
+}
+
+func sanitizeGrade4RetryFocus(focus string) string {
+	switch strings.TrimSpace(focus) {
+	case "same_numerator",
+		"midpoint_tie",
+		"interior_zero",
+		"quotient_zero",
+		"borrow_whole",
+		"non_unit_circle_turn",
+		"non_unit_circle_turn_reverse",
+		"left_of_1",
+		"exact_fit",
+		"regroup":
+		return strings.TrimSpace(focus)
+	default:
+		return ""
+	}
 }
 
 func grade4QuestionExceedsTwoWholes(question string) bool {
@@ -405,6 +425,16 @@ func (s *Server) handleGrade4LessonState(w http.ResponseWriter, r *http.Request)
 		}
 		if req.Correct > req.Answered {
 			req.Correct = req.Answered
+		}
+		maxMisses := req.Answered - req.Correct
+		if req.SectionMisses < 0 || req.Consecutive > 0 {
+			req.SectionMisses = 0
+		} else if req.SectionMisses > maxMisses {
+			req.SectionMisses = maxMisses
+		}
+		req.RetryFocus = sanitizeGrade4RetryFocus(req.RetryFocus)
+		if maxMisses == 0 || (req.RetryFocus == "regroup" && req.ConceptID == "arith.add.four_digit" && req.KPIndex == 2) {
+			req.RetryFocus = ""
 		}
 		if req.ClientSeq < 0 {
 			req.ClientSeq = 0

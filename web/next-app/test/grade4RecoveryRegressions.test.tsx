@@ -800,3 +800,315 @@ describe('BLIND-ROUND-2 B2-04, B2-05, B2-01, B2-02 & B2-03 regressions', () => {
     expect(onChange).not.toHaveBeenCalled()
   })
 })
+
+describe('Recovery HOLD regressions: reload support, protective cooldown and regrouping check', () => {
+  beforeEach(() => {
+    vi.mocked(api.getLessonPractice).mockReset()
+    vi.mocked(api.submitStudyAnswer).mockReset()
+  })
+
+  it('restores validated per-section recovery support after 2 misses across reload, persists on miss 3 with 1 new attempt and resets on correct', async () => {
+    vi.stubEnv('MATHUA_GRADE4', '1')
+    vi.mocked(api.getLessonKPs).mockResolvedValue({
+      kps: [
+        { ordinal: 1, label: 'Add with carrying', worked_example: 'Add ones first.', subgoals: ['Add the ones column first.'] },
+        { ordinal: 2, label: 'Next section', worked_example: 'Keep going.' },
+      ],
+    } as never)
+    vi.mocked(api.getLessonReadiness).mockResolvedValue({
+      concept_id: 'arith.add.carry',
+      eligible: true,
+      ready: true,
+      weak: [],
+      missing: [],
+      cooldown_active: false,
+    })
+    vi.mocked(api.getLessonPractice)
+      .mockResolvedValueOnce({
+        questions: [
+          { question: '\\(67 + 18 = ?\\)', answer_hint: 'Enter one whole number.', answer_input_mode: 'numeric' },
+          { question: '\\(51 + 29 = ?\\)', answer_hint: 'Enter one whole number.', answer_input_mode: 'numeric' },
+          { question: '\\(47 + 35 = ?\\)', answer_hint: 'Enter one whole number.', answer_input_mode: 'numeric' },
+        ],
+      } as never)
+      .mockResolvedValueOnce({
+        questions: [
+          { question: '\\(58 + 27 = ?\\)', answer_hint: 'Enter one whole number.', answer_input_mode: 'numeric' },
+        ],
+      } as never)
+      .mockResolvedValueOnce({
+        questions: [
+          { question: '\\(49 + 36 = ?\\)', answer_hint: 'Enter one whole number.', answer_input_mode: 'numeric' },
+        ],
+      } as never)
+      .mockResolvedValue({
+        questions: [
+          { question: '\\(38 + 25 = ?\\)', answer_hint: 'Enter one whole number.', answer_input_mode: 'numeric' },
+        ],
+      } as never)
+    vi.mocked(api.submitStudyAnswer)
+      .mockResolvedValueOnce({ correct: false, explanation: 'Trade 10 ones for 1 ten.', expected_answer: '85', diagnosis: 'Check the ones column.', xp: 0, streak: 0 } as never)
+      .mockResolvedValueOnce({ correct: false, explanation: 'Trade 10 ones for 1 ten.', expected_answer: '85', diagnosis: 'Check the ones column.', xp: 0, streak: 0 } as never)
+      .mockResolvedValueOnce({ correct: false, explanation: 'Trade 10 ones for 1 ten.', expected_answer: '85', diagnosis: 'Check the ones column.', xp: 0, streak: 0 } as never)
+      .mockResolvedValueOnce({ correct: true, explanation: 'Great carrying.', expected_answer: '63', xp: 1, streak: 1 } as never)
+
+    let serverBookmark: api.Grade4LessonState | null = null
+    vi.mocked(api.getLessonState).mockImplementation(async () => ({
+      authoritative: true,
+      state: serverBookmark,
+      clientSeq: serverBookmark?.client_seq ?? 0,
+    }))
+    vi.mocked(api.saveLessonState).mockImplementation(async (st) => {
+      serverBookmark = st
+      return true
+    })
+
+    const firstMount = render(<LearnStepper conceptId="arith.add.carry" />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Next →' }))
+
+    // Miss 1: no second-miss scaffold yet.
+    const input1 = await screen.findByLabelText('Your answer')
+    fireEvent.change(input1, { target: { value: '75' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Check' }))
+    await screen.findByText(/Check the ones column/i)
+    expect(screen.queryByTestId('second-miss-scaffold')).toBeNull()
+
+    // Miss 2: second-miss scaffold appears and section_misses=2 persists to server bookmark.
+    const input2 = await screen.findByLabelText('Your answer')
+    fireEvent.change(input2, { target: { value: '75' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Check' }))
+    expect(await screen.findByTestId('second-miss-scaffold')).toHaveTextContent(/Step-by-step check/i)
+    await waitFor(() => {
+      expect(serverBookmark?.section_misses).toBe(2)
+      expect(serverBookmark?.pending_question?.question).toBe('\\(49 + 36 = ?\\)')
+    })
+    firstMount.unmount()
+
+    // Reload with localStorage intact: single second-miss scaffold rendered without duplication.
+    const localReloadMount = render(<LearnStepper conceptId="arith.add.carry" />)
+    await screen.findByLabelText('Your answer')
+    expect(screen.getAllByTestId('second-miss-scaffold')).toHaveLength(1)
+    expect(screen.getByTestId('second-miss-scaffold')).toHaveTextContent(/Add the ones column first/i)
+    localReloadMount.unmount()
+
+    // Reload with localStorage cleared (server-only resume): recovery support MUST still appear.
+    localStorage.clear()
+    const secondMount = render(<LearnStepper conceptId="arith.add.carry" />)
+    expect(await screen.findByTestId('second-miss-scaffold')).toHaveTextContent(/Add the ones column first/i)
+    expect(screen.getAllByTestId('second-miss-scaffold')).toHaveLength(1)
+    const submitsBeforeMiss3 = vi.mocked(api.submitStudyAnswer).mock.calls.length
+
+    // Miss 3 after reload: exactly one new submit, recovery support persists with section_misses=3.
+    const input3 = await screen.findByLabelText('Your answer')
+    fireEvent.change(input3, { target: { value: '75' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Check' }))
+    await waitFor(() => {
+      expect(vi.mocked(api.submitStudyAnswer)).toHaveBeenCalledTimes(submitsBeforeMiss3 + 1)
+      expect(serverBookmark?.section_misses).toBe(3)
+    })
+    expect(screen.getAllByTestId('second-miss-scaffold').length).toBeGreaterThanOrEqual(1)
+
+    // Correct answer resets section_misses to 0; reload afterward shows no second-miss scaffold.
+    const input4 = await screen.findByLabelText('Your answer')
+    fireEvent.change(input4, { target: { value: '63' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Check' }))
+    await screen.findByText('✓ Correct')
+    await waitFor(() => {
+      expect(serverBookmark?.section_misses ?? 0).toBe(0)
+    })
+    secondMount.unmount()
+
+    localStorage.clear()
+    render(<LearnStepper conceptId="arith.add.carry" />)
+    await screen.findByLabelText('Your answer')
+    expect(screen.queryByTestId('second-miss-scaffold')).toBeNull()
+  })
+
+  it('enforces protective cooldown across Night Sky, direct /learn reopen and stale-tab submit while preserving drafts', async () => {
+    vi.stubEnv('MATHUA_GRADE4', '1')
+
+    // 1. Night Sky hides open/resume link and explains the topic is resting for today.
+    vi.mocked(api.getGrade4Sky).mockResolvedValueOnce({
+      total_stars: 1,
+      lit_stars: 0,
+      golden_stars: 0,
+      charted_stars: 1,
+      constellations: [{ id: 'bridge', name: 'The Bridge', strand: 'Addition and subtraction', core_total: 1, core_lit: 0, core_golden: 0, total_stars: 1, lit_stars: 0, golden_stars: 0, completed: false, golden_completed: false }],
+      stars: [
+        { concept_id: 'arith.add.carry', constellation_id: 'bridge', title: 'Adding with carrying', strand: 'Addition and subtraction', tier: 'charted', charted_reason: 'practiced', is_core: true, unlocked: true, lesson_saved: true, cooldown_active: true },
+      ],
+      achievements: [],
+      observatory: { lit_lanterns: 0, telescope_gleam: false, lighthouse: false, fireflies: false, aurora: false },
+    })
+    const skyView = render(<NightSkyMap />)
+    fireEvent.click(await screen.findByRole('button', { name: /Adding with carrying/i }))
+    expect(screen.getByText(/Resting for today\. Come back fresh tomorrow\./i)).toBeVisible()
+    expect(screen.queryByTestId('sky-open-arith.add.carry')).toBeNull()
+    expect(screen.queryByRole('link', { name: /Visit this lesson/i })).toBeNull()
+    skyView.unmount()
+
+    // 2. Direct /learn reopen on a cooled-down topic shows calm break card without fetching practice or clearing bookmark.
+    vi.mocked(api.getLessonKPs).mockResolvedValue({
+      kps: [{ ordinal: 1, label: 'Add with carrying', worked_example: 'Add ones first.' }],
+    } as never)
+    vi.mocked(api.getLessonReadiness).mockResolvedValue({
+      concept_id: 'arith.add.carry',
+      eligible: true,
+      ready: true,
+      weak: [],
+      missing: [],
+      cooldown_active: true,
+    })
+    vi.mocked(api.getNext).mockResolvedValue({
+      primary: {
+        id: 'geo.quad.perimeter',
+        conceptId: 'geo.quad.perimeter',
+        conceptTitle: 'Perimeter of rectangles and squares',
+        kind: 'learn',
+        reason: 'new',
+        priority: 100,
+        action: { type: 'learn', href: '/learn?concept=geo.quad.perimeter' },
+        badge: 'New',
+        detail: 'Next topic',
+        cta: 'Start',
+      },
+      family: { resume: '', href: '' },
+      alternatives: [],
+      generatedAt: new Date().toISOString(),
+    } as never)
+
+    const directLearn = render(<LearnStepper conceptId="arith.add.carry" />)
+    expect(await screen.findByText('Good place to take a short break')).toBeVisible()
+    expect(await screen.findByRole('link', { name: 'Continue with Perimeter of rectangles and squares' })).toHaveAttribute('href', '/learn?concept=geo.quad.perimeter')
+    expect(api.getLessonPractice).not.toHaveBeenCalled()
+    expect(api.clearLessonState).not.toHaveBeenCalled()
+    expect(screen.queryByLabelText('Your answer')).toBeNull()
+    directLearn.unmount()
+
+    // 3. Stale tab receiving 409 FAMILY_COOLDOWN on submit preserves the typed draft and shows the break card.
+    vi.mocked(api.getLessonReadiness).mockResolvedValue({
+      concept_id: 'arith.add.carry',
+      eligible: true,
+      ready: true,
+      weak: [],
+      missing: [],
+      cooldown_active: false,
+    })
+    vi.mocked(api.getLessonPractice).mockResolvedValue({
+      questions: [{ question: '\\(67 + 18 = ?\\)', answer_hint: 'Enter one whole number.', answer_input_mode: 'numeric' }],
+    } as never)
+    vi.mocked(api.submitStudyAnswer).mockRejectedValueOnce(
+      Object.assign(new Error('Cooldown active'), { status: 409, code: 'FAMILY_COOLDOWN' }),
+    )
+    render(<LearnStepper conceptId="arith.add.carry" />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Next →' }))
+    const staleInput = await screen.findByLabelText('Your answer')
+    fireEvent.change(staleInput, { target: { value: '85' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Check' }))
+    expect(await screen.findByText('Good place to take a short break')).toBeVisible()
+    expect(api.saveLessonState).toHaveBeenCalledWith(
+      expect.objectContaining({
+        concept_id: 'arith.add.carry',
+        draft: '85',
+      }),
+    )
+  })
+
+  it('requires a fresh regrouping check after a regrouping miss instead of finishing on two no-trade items', async () => {
+    vi.stubEnv('MATHUA_GRADE4', '1')
+    vi.mocked(api.getLessonKPs).mockResolvedValue({
+      kps: [{ ordinal: 1, label: 'Add with carrying', worked_example: 'Trade 10 ones for 1 ten.' }],
+    } as never)
+    vi.mocked(api.getLessonReadiness).mockResolvedValue({
+      concept_id: 'arith.add.carry',
+      eligible: true,
+      ready: true,
+      weak: [],
+      missing: [],
+      cooldown_active: false,
+    })
+    vi.mocked(api.getLessonPractice)
+      .mockResolvedValueOnce({
+        questions: [
+          { question: '\\(67 + 18 = ?\\)', answer_hint: 'Enter one whole number.', answer_input_mode: 'numeric' },
+          { question: '\\(21 + 14 = ?\\)', answer_hint: 'Enter one whole number.', answer_input_mode: 'numeric' },
+          { question: '\\(32 + 15 = ?\\)', answer_hint: 'Enter one whole number.', answer_input_mode: 'numeric' },
+        ],
+      } as never)
+      .mockResolvedValueOnce({
+        // Even if a no-trade prompt somehow arrives, the regrouping guard holds completion until a real trade item passes.
+        questions: [{ question: '\\(21 + 14 = ?\\)', answer_hint: 'Enter one whole number.', answer_input_mode: 'numeric' }],
+      } as never)
+      .mockResolvedValueOnce({
+        // Reload prefetch while saved pending_question (21 + 14) is resumed.
+        questions: [
+          { question: '\\(22 + 11 = ?\\)', answer_hint: 'Enter one whole number.', answer_input_mode: 'numeric' },
+          { question: '\\(33 + 12 = ?\\)', answer_hint: 'Enter one whole number.', answer_input_mode: 'numeric' },
+        ],
+      } as never)
+      .mockResolvedValueOnce({
+        questions: [{ question: '\\(32 + 15 = ?\\)', answer_hint: 'Enter one whole number.', answer_input_mode: 'numeric' }],
+      } as never)
+      .mockResolvedValueOnce({
+        questions: [{ question: '\\(58 + 27 = ?\\)', answer_hint: 'Enter one whole number.', answer_input_mode: 'numeric' }],
+      } as never)
+
+    vi.mocked(api.submitStudyAnswer)
+      .mockResolvedValueOnce({ correct: false, explanation: 'Trade 10 ones.', expected_answer: '85', diagnosis: 'Check ones.', xp: 0, streak: 0 } as never)
+      .mockResolvedValueOnce({ correct: true, explanation: '35.', expected_answer: '35', xp: 1, streak: 1 } as never)
+      .mockResolvedValueOnce({ correct: true, explanation: '47.', expected_answer: '47', xp: 1, streak: 2 } as never)
+      .mockResolvedValueOnce({ correct: true, explanation: '85.', expected_answer: '85', xp: 1, streak: 3 } as never)
+
+    let regroupBookmark: api.Grade4LessonState | null = null
+    vi.mocked(api.getLessonState).mockImplementation(async () => ({
+      authoritative: true,
+      state: regroupBookmark,
+      clientSeq: regroupBookmark?.client_seq ?? 0,
+    }))
+    vi.mocked(api.saveLessonState).mockImplementation(async (st) => {
+      regroupBookmark = st
+      return true
+    })
+
+    const initialMount = render(<LearnStepper conceptId="arith.add.carry" />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Next →' }))
+
+    // Miss regrouping prompt 67 + 18: requests focus='regroup' and persists retry_focus across reload.
+    fireEvent.change(await screen.findByLabelText('Your answer'), { target: { value: '75' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Check' }))
+    await waitFor(() => {
+      expect(api.getLessonPractice).toHaveBeenCalledWith(
+        'arith.add.carry',
+        1,
+        expect.objectContaining({ focus: 'regroup' }),
+      )
+      expect(regroupBookmark?.retry_focus).toBe('regroup')
+      expect(regroupBookmark?.pending_question?.question).toBe('\\(21 + 14 = ?\\)')
+    })
+    initialMount.unmount()
+
+    // Reload after the regrouping miss: retry_focus='regroup' stays active across reload.
+    localStorage.clear()
+    render(<LearnStepper conceptId="arith.add.carry" />)
+    await screen.findByLabelText('Your answer')
+
+    // Answer two no-trade items correctly: lesson MUST NOT finish yet.
+    fireEvent.change(await screen.findByLabelText('Your answer'), { target: { value: '35' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Check' }))
+    await screen.findByText('✓ Correct')
+
+    fireEvent.change(await screen.findByLabelText('Your answer'), { target: { value: '47' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Check' }))
+    await waitFor(() => {
+      expect(screen.getAllByText('✓ Correct')).toHaveLength(2)
+    })
+    expect(api.clearLessonState).not.toHaveBeenCalled()
+
+    // Now solve the fresh regrouping check 58 + 27: lesson finishes cleanly.
+    fireEvent.change(await screen.findByLabelText('Your answer'), { target: { value: '85' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Check' }))
+    await waitFor(() => {
+      expect(api.clearLessonState).toHaveBeenCalledWith('arith.add.carry', expect.any(Number))
+    })
+  })
+})

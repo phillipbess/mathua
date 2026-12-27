@@ -171,7 +171,13 @@ function ConstellationCard({
               <button
                 type="button"
                 aria-pressed={active}
-                aria-describedby={active && !star.unlocked ? `sky-ahead-${star.concept_id}` : undefined}
+                aria-describedby={
+                  active && !star.unlocked
+                    ? `sky-ahead-${star.concept_id}`
+                    : active && star.cooldown_active
+                      ? `sky-cooldown-${star.concept_id}`
+                      : undefined
+                }
                 onClick={event => {
                   const item = event.currentTarget.parentElement
                   onSelect(star)
@@ -188,7 +194,12 @@ function ConstellationCard({
                   This lesson is not open yet.
                 </span>
               )}
-              {active && star.unlocked && (
+              {active && star.unlocked && star.cooldown_active && (
+                <span className={styles.detailBadge} id={`sky-cooldown-${star.concept_id}`}>
+                  Resting for today. Come back fresh tomorrow.
+                </span>
+              )}
+              {active && star.unlocked && !star.cooldown_active && (
                 <Link
                   href={`/learn?concept=${encodeURIComponent(star.concept_id)}`}
                   prefetch={false}
@@ -270,17 +281,24 @@ function SkyHero({ sky }: { sky: Grade4SkyResponse }) {
 }
 
 function StarDetailCard({ star }: { star: Grade4SkyStar }) {
+  const resting = star.unlocked && Boolean(star.cooldown_active)
   return (
     <div className={styles.detailCard} id="sky-progress" tabIndex={-1} aria-live="polite" data-testid="star-detail-card">
       <div className={styles.detailHead}>
         <h2 className={styles.detailTitle}>{star.title}</h2>
-        <span className={styles.detailBadge}>{star.lesson_saved ? 'Lesson started' : skyTierTitle(star.tier, star.charted_reason, star.unlocked)}</span>
+        <span className={styles.detailBadge}>
+          {resting ? 'Resting for today' : star.lesson_saved ? 'Lesson started' : skyTierTitle(star.tier, star.charted_reason, star.unlocked)}
+        </span>
       </div>
       <p className={styles.detailMeta}>
-        {star.strand} · {star.lesson_saved ? (star.unlocked ? 'Your place is saved. Continue where you left off.' : 'Your place is saved until this lesson opens again.') : skyTierDetail(star.tier, star.charted_reason, star.unlocked)}
+        {star.strand} · {resting
+          ? 'Your place is saved. Take a break on this topic today and come back fresh tomorrow.'
+          : star.lesson_saved
+            ? (star.unlocked ? 'Your place is saved. Continue where you left off.' : 'Your place is saved until this lesson opens again.')
+            : skyTierDetail(star.tier, star.charted_reason, star.unlocked)}
         {star.first_lit_at ? ` First lit ${star.first_lit_at}.` : ''}
       </p>
-      {star.unlocked && (
+      {star.unlocked && !resting && (
         <Link
           href={`/learn?concept=${encodeURIComponent(star.concept_id)}`}
           prefetch={false}
