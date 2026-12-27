@@ -3,6 +3,7 @@ package engine_test
 import (
 	"fmt"
 	"math"
+	"os"
 	"regexp"
 	"sort"
 	"strconv"
@@ -1896,6 +1897,61 @@ func gauntletCheckDistribution(name string, answers []string, uniqueQuestions, m
 // difficulty scaling and zero trivial-answer spikes.
 func TestGrade4DistributionIntegrity(t *testing.T) {
 	_, reg := newGrade4TestEngine(t, true)
+	t.Run("freshBenchmarkPool", func(t *testing.T) {
+		// A fresh draw can miss rare stems in a narrow 400-item sample.
+		// Also check the whole intended fraction pool and the actual math.
+		pool := map[string]bool{}
+		for _, d := range []int{3, 4, 5, 6, 8, 10, 12} {
+			for n := 1; n < d; n++ {
+				pool[fmt.Sprintf("%d/%d", n, d)] = false
+			}
+		}
+		for _, example := range []string{"3/8", "4/8", "5/8", "3/5"} {
+			delete(pool, example)
+		}
+		stems := map[string]bool{}
+		var answers []string
+		for i := 0; i < 2400; i++ {
+			p, err := reg.GenerateContext("frac.ops.benchmark", generator.GeneratorContext{KPOrdinal: 1, Difficulty: 0.3})
+			if err != nil {
+				t.Fatal(err)
+			}
+			f := gauntletLatexFrac.FindStringSubmatch(p.Question)
+			if len(f) != 3 {
+				t.Fatalf("missing fraction in %q", p.Question)
+			}
+			key := f[1] + "/" + f[2]
+			if _, ok := pool[key]; !ok {
+				t.Fatalf("unexpected benchmark %s in %q", key, p.Question)
+			}
+			pool[key] = true
+			n, _ := strconv.Atoi(f[1])
+			d, _ := strconv.Atoi(f[2])
+			want := "Equal to 1/2 (=)"
+			if 2*n < d {
+				want = "Less than 1/2 (<)"
+			} else if 2*n > d {
+				want = "Greater than 1/2 (>)"
+			}
+			if p.Answer != want {
+				t.Fatalf("%q: got %q, want %q", p.Question, p.Answer, want)
+			}
+			stems[generator.QuestionStem(p.Question)] = true
+			answers = append(answers, p.Answer)
+		}
+		for f, seen := range pool {
+			if !seen {
+				t.Errorf("missing benchmark fraction %s", f)
+			}
+		}
+		if err := gauntletCheckDistribution("fresh benchmark", answers, len(stems), 100, 1, 42, 42); err != nil {
+			t.Fatal(err)
+		}
+		t.Logf("fresh benchmark: %d fractions, %d stems in %d draws", len(pool), len(stems), len(answers))
+	})
+	// Honor the existing fixed seeds only for the non-parallel comparison
+	// below. The fresh sample above and production use normal generation.
+	t.Setenv("GODEBUG", os.Getenv("GODEBUG")+",randseednop=0")
 	specs := []struct {
 		id         string
 		kp         int
@@ -1951,11 +2007,18 @@ func TestGrade4DistributionIntegrity(t *testing.T) {
 				ans := make([]string, 0, N)
 				qSet := map[string]bool{}
 				for i := 0; i < N; i++ {
-					p, err := reg.GenerateContext(sp.id, generator.GeneratorContext{
+					ctx := generator.GeneratorContext{
 						Seed:       int64(810000 + sp.kp*10000 + int(d*100)*1000 + i),
 						KPOrdinal:  sp.kp,
 						Difficulty: d,
-					})
+					}
+					p, err := reg.GenerateContext(sp.id, ctx)
+					if i == 0 && err == nil {
+						q, err := reg.GenerateContext(sp.id, ctx)
+						if err != nil || q.Question != p.Question || q.Answer != p.Answer {
+							t.Fatalf("d=%.1f seed %d did not replay: %q vs %q (%v)", d, ctx.Seed, p.Question, q.Question, err)
+						}
+					}
 					if err != nil {
 						t.Fatalf("d=%.1f generate: %v", d, err)
 					}

@@ -1,6 +1,7 @@
 package server
 
 import (
+	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -8,7 +9,9 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"reflect"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 	"testing"
@@ -3482,6 +3485,51 @@ func TestGrade4CourseWide74LessonLeakSentinel(t *testing.T) {
 	}
 	t.Logf("Course-wide Sentinel visited %d topics (%d with active numeric/fraction/equiv/rounding/protractor guards, %d without numeric facts: %v), scanned %d generated Grade 4 items",
 		len(topicIDs), activeGuardTopics, len(noRuleTopics), noRuleTopics, totalDraws)
+
+	// Keep the normal draws above. Independently replay a smaller set across
+	// every section, including KP 0, and bind its full contents to the receipt.
+	base := int64(86753090)
+	if raw, ok := os.LookupEnv("NIGHTFALL_REPLAY_SEED"); ok {
+		var err error
+		base, err = strconv.ParseInt(raw, 10, 64)
+		if err != nil || base < 1 || base > 1_000_000_000 {
+			t.Fatal("NIGHTFALL_REPLAY_SEED must be an integer in 1..1000000000")
+		}
+	}
+	// Isolated to this non-parallel test. Recent Go versions otherwise ignore
+	// the registry's rand.Seed call. The learner runtime keeps its defaults.
+	t.Setenv("GODEBUG", os.Getenv("GODEBUG")+",randseednop=0")
+	digest := sha256.New()
+	enc := json.NewEncoder(digest)
+	sort.Strings(topicIDs)
+	pairs := 0
+	for _, cid := range topicIDs {
+		spec, _ := grade4LessonSpecFor(cid)
+		for kp := 0; kp <= len(spec.KPs); kp++ {
+			for i := 0; i < 12; i++ {
+				ctx := generator.GeneratorContext{
+					Difficulty: 0.35 + float64(i%3)*0.25,
+					Seed:       base + int64(kp*1000+i), KPOrdinal: kp, Grade4: true,
+				}
+				p, err := reg.GenerateContext(cid, ctx)
+				if err != nil {
+					t.Fatalf("%s KP %d seed %d: %v", cid, kp, ctx.Seed, err)
+				}
+				q, err := reg.GenerateContext(cid, ctx)
+				if err != nil || !reflect.DeepEqual(p, q) {
+					t.Fatalf("%s KP %d seed %d did not replay: %q vs %q (%v)", cid, kp, ctx.Seed, p.Question, q.Question, err)
+				}
+				if reason, hit := g4CheckGeneratedProblemLeak(cid, p, rulesByTopic[cid]); hit {
+					t.Errorf("replay seed %d %s KP %d (%s): Q=%q A=%q", ctx.Seed, cid, kp, reason, p.Question, p.Answer)
+				}
+				if err := enc.Encode([]any{cid, kp, ctx.Seed, p}); err != nil {
+					t.Fatal(err)
+				}
+				pairs++
+			}
+		}
+	}
+	t.Logf("Grade 4 replay seed=%d pairs=%d digest=%x", base, pairs, digest.Sum(nil))
 }
 
 func TestGrade4PatternPredictionMatchesWorkedJumps(t *testing.T) {
