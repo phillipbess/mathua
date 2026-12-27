@@ -47,8 +47,17 @@ function learnerLabel(item: SavedLearner, fallbackIndex?: number): string {
   return item.profile_code ? `${base} · Profile ${item.profile_code}` : base
 }
 
-function currentLearner() {
-  return getToken() ? getUserInfo()?.student_id : getGuestId()
+type BrowserLink = { learner: string | null; registered: boolean }
+
+function readBrowserLink(): BrowserLink | null {
+  try {
+    const registered = Boolean(getToken())
+    const learner = registered ? getUserInfo()?.student_id : getGuestId()
+    return { learner: learner ?? null, registered }
+  } catch {
+    // Unable to read the binding. Never interpret this as a new learner.
+    return null
+  }
 }
 
 function formatLearnerDate(iso?: string): string {
@@ -63,7 +72,9 @@ function formatLearnerDate(iso?: string): string {
 function Parent() {
   const [visit, setVisit] = useState<Visit | null>(null)
   const [learners, setLearners] = useState<SavedLearner[] | null>(null)
-  const [browserLearner, setBrowserLearner] = useState<string | null>(null)
+  // No learner exit until this browser's binding is known after hydration.
+  const [binding, setBinding] = useState<BrowserLink | null>()
+  const browserLearner = binding?.learner
   const [recoveryNotice, setRecoveryNotice] = useState('')
   const [recoveryBusy, setRecoveryBusy] = useState(false)
   const [error, setError] = useState('')
@@ -80,6 +91,7 @@ function Parent() {
     setRecoveryNotice('')
     setRecoveryBusy(false)
     setVisit(null)
+    setBinding(readBrowserLink())
   }
 
   function lockAll() {
@@ -88,6 +100,7 @@ function Parent() {
   }
 
   useEffect(() => {
+    setBinding(readBrowserLink())
     const hide = () => { if (document.hidden) lock() }
     const onStorage = (event: StorageEvent) => {
       if (
@@ -139,7 +152,11 @@ function Parent() {
   async function open(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (busy) return
-    const localLearner = currentLearner() ?? null
+    const local = readBrowserLink()
+    if (!local) {
+      setBinding(null)
+      return
+    }
     const data = new FormData(event.currentTarget)
     const attempt = ++generation.current
     setError('')
@@ -154,14 +171,14 @@ function Parent() {
       })
       if (!response.ok || (await response.json()).role !== 'owner') throw new Error('Parent access required')
       if (attempt !== generation.current) return
-      let target = localLearner ?? ''
+      let target = local.learner ?? ''
       if (!target) {
         const list = await loadSavedLearners(token, attempt)
         if (attempt !== generation.current) return
         target = list[0]?.student_id ?? ''
       }
       form.current?.reset()
-      setBrowserLearner(localLearner)
+      setBinding(local)
       setVisit({ token, learner: target })
     } catch {
       if (attempt === generation.current) setError('Could not open parent access. Check your sign-in and try again.')
@@ -204,7 +221,7 @@ function Parent() {
       const data = (await res.json()) as { student_id?: string; token?: string }
       if (!data.student_id || !data.token || attempt !== generation.current) return
       restoreGuestSession(data.student_id, data.token)
-      setBrowserLearner(data.student_id)
+      setBinding({ learner: data.student_id, registered: false })
       setVisit({ token: visit.token, learner: data.student_id })
       setRecoveryNotice('Learner profile restored on this browser. Select Back to learning to pick up right where they left off.')
     } catch {
@@ -217,10 +234,12 @@ function Parent() {
   const activeSaved = learners?.find(item => item.student_id === visit?.learner)
   // Viewing another report never rebinds the current browser. Name the
   // destination before any link that would start or resume a learner.
-  const chooseLearner = Boolean(visit?.learner && browserLearner !== visit.learner)
+  const viewingOther = Boolean(visit?.learner && browserLearner !== visit.learner)
+  const unlinked = !browserLearner && !binding?.registered
+  const chooseLearner = unlinked || viewingOther
   const bound = learners?.find(item => item.student_id === browserLearner)
   const returnLabel = bound ? `Return to ${learnerLabel(bound)} on this browser`
-    : browserLearner || (chooseLearner && getToken()) ? 'Return to the current learner on this browser' : 'Start a new learner profile'
+    : unlinked ? 'Start a new learner profile' : 'Return to the current learner on this browser'
 
   const report = <section className={styles.parent} aria-labelledby="parent-title">
     <div className={styles.head}>
@@ -247,7 +266,7 @@ function Parent() {
               {activeSaved.recent_topic ? ` · Last topic: ${activeSaved.recent_topic}` : ''}
             </p>
           )}
-          {chooseLearner && (
+          {viewingOther && (
             <div id="family-return-choice" tabIndex={-1} className={styles.recoveryCard} data-testid="family-restore-banner">
               <p>
                 This browser is not currently linked to{' '}
@@ -256,7 +275,7 @@ function Parent() {
                   : 'this saved learner profile'}
                 .
               </p>
-              {!getToken() && <>
+              {!binding?.registered && <>
                 <p>To continue this learner’s saved work, restore their profile first.</p>
                 <button type="button" disabled={recoveryBusy} onClick={() => void restoreLearner(visit.learner)}>
                   {recoveryBusy ? 'Restoring…' : 'Restore this learner on this browser'}
@@ -276,7 +295,7 @@ function Parent() {
         </>
       ) : (
         <div className={styles.recoveryCard}>
-          <p>No saved learner profiles were found on this computer yet. Select Back to learning to start a new profile.</p>
+          <p>No saved learner profiles were found on this computer yet.</p>
         </div>
       )}
       <div className={styles.recoverySection}>
@@ -311,7 +330,7 @@ function Parent() {
                           View report
                         </button>
                       )}
-                      {!isBound && !getToken() && (
+                      {!isBound && !binding?.registered && (
                         <button type="button" disabled={recoveryBusy} onClick={() => void restoreLearner(item.student_id)}>
                           Restore on this browser
                         </button>
@@ -338,9 +357,20 @@ function Parent() {
         <button type="submit" disabled={busy}>{busy ? 'Checking…' : 'Open parent access'}</button>
       </form>
     </>}
-    {chooseLearner
-      ? <a href="#family-return-choice">Choose a learner to continue</a>
-      : <Link href="/learn" prefetch={false}>Back to learning</Link>}
+    {viewingOther ? (
+      <a href="#family-return-choice">Choose a learner to continue</a>
+    ) : unlinked ? (
+      <div id="family-return-choice" tabIndex={-1} className={styles.recoveryCard}>
+        {binding === null && <p role="alert">Browser storage is unavailable. Allow site storage or try the browser you used before.</p>}
+        {binding && <>
+          {!visit && <p>This browser has no learner linked. To continue saved work, sign in above and restore the learner’s profile.</p>}
+          <Link href="/learn" prefetch={false}>Start a new learner profile</Link>
+        </>}
+      </div>
+    ) : <>
+      {!visit && <p>Back to learning returns to the learner linked to this browser. To switch learners, sign in and restore a different profile.</p>}
+      <Link href="/learn" prefetch={false}>Back to learning</Link>
+    </>}
   </section>
   return <FamilyShell chooseLearner={chooseLearner}>{report}</FamilyShell>
 }

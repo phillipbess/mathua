@@ -485,7 +485,7 @@ describe('Nightfall LearnStepper resume and UX', () => {
     view.unmount()
     vi.mocked(api.getLessonState).mockResolvedValue({ authoritative: true, state: null })
     const reopened = render(<LearnStepper conceptId="arith.add.four_digit" />)
-    expect(await screen.findByText(/You finished this round/)).toBeVisible()
+    expect(await screen.findByText(/You finished this round/)).toHaveTextContent(/follow the next step on Learn/i)
     expect(screen.getByRole('link', { name: 'Back to Learn' })).toHaveAttribute('href', '/learn')
     expect(screen.queryByText(/already learned/)).toBeNull()
     expect(api.submitStudyAnswer).toHaveBeenCalledTimes(1)

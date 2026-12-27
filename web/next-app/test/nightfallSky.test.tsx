@@ -333,7 +333,7 @@ describe('Living Night Sky, evolving Observatory, Home acknowledgment and choice
 
     fireEvent.click(screen.getByRole('button', { name: 'Subtraction with regrouping' }))
     expect(screen.getByTestId('star-detail-card')).toHaveTextContent('Charted · Practiced')
-    expect(screen.getByTestId('star-detail-card')).toHaveTextContent(/Learn.+quizzes and reviews/i)
+    expect(screen.getByTestId('star-detail-card')).toHaveTextContent(/Follow the next step on Learn.+quizzes and reviews/i)
   })
 
   it('explains how stars light up when 0 stars are lit and uses the updated multi-digit rounding title', async () => {
@@ -350,7 +350,7 @@ describe('Living Night Sky, evolving Observatory, Home acknowledgment and choice
 
     render(<NightSkyMap />)
     expect(await screen.findByTestId('sky-how-stars-light')).toHaveTextContent(
-      /Learn.+quizzes and reviews/i,
+      /Follow the next step on Learn.+quizzes and reviews/i,
     )
     fireEvent.click(screen.getByRole('button', { name: 'Rounding to the nearest thousand' }))
     expect(screen.getAllByText(/Learn.+quizzes and reviews/i)).toHaveLength(1)

@@ -37,7 +37,7 @@ export function skyTierTitle(tier: Grade4SkyStarTier, chartedReason?: Grade4SkyC
   }
 }
 
-export const skyCheckGuide = "Learn shows quizzes and reviews when they're ready. Get fresh questions right on your own to light a star."
+export const skyCheckGuide = "Follow the next step on Learn. It shows quizzes and reviews when they're ready. Get fresh questions right on your own to light a star."
 
 export function skyTierDetail(tier: Grade4SkyStarTier, chartedReason?: Grade4SkyChartedReason, unlocked = true): string {
   switch (tier) {

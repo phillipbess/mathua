@@ -346,6 +346,75 @@ describe('Private parent access', () => {
     expect(localStorage.getItem('mathua_guest_id')).toBe('local_learner')
     expect(localStorage.getItem('mathua_guest_token')).toBe('local_bearer')
     expect(request).toHaveBeenCalledTimes(2)
+    fireEvent.click(screen.getByRole('button', { name: 'Lock' }))
+    expect(screen.getByRole('link', { name: 'Back to learning' })).toHaveAttribute('href', '/learn')
+    expect(screen.getByText(/returns to the learner linked to this browser/i)).toBeVisible()
+    expect(screen.queryByText(/AC24|BD35|local_learner|guest_sibling/)).toBeNull()
+  })
+
+  it('requires an explicit new profile on every unlinked exit before sign-in, after Lock and after reload', async () => {
+    localStorage.clear()
+    vi.mocked(login).mockResolvedValue({ token: 'parent_bearer' } as Awaited<ReturnType<typeof login>>)
+    request
+      .mockResolvedValueOnce(Response.json({ role: 'owner' }))
+      .mockResolvedValueOnce(Response.json({ learners: [
+        { student_id: 'saved', name: 'Private learner', profile_code: 'A245', attempts: 9 },
+      ] }))
+    const checkLocked = () => {
+      expect(screen.getByRole('button', { name: 'Open parent access' })).toBeVisible()
+      expect(screen.queryByText(/Private learner|A245|9 saved answers/)).toBeNull()
+      expect(screen.queryByRole('link', { name: /^(Nightfall home|Sky|Back to learning)$/ })).toBeNull()
+      expect(screen.getByRole('link', { name: 'Nightfall · Choose a learner' })).toHaveAttribute('href', '#family-return-choice')
+      expect(screen.getByRole('link', { name: 'Start a new learner profile' })).toHaveAttribute('href', '/learn')
+      expect(document.querySelectorAll('a[href="/learn"], a[href="/sky"]')).toHaveLength(1)
+      expect(document.getElementById('family-return-choice')).toHaveTextContent(/sign in.+restore/i)
+      expect(localStorage.getItem('mathua_guest_id')).toBeNull()
+      expect(localStorage.getItem('mathua_token')).toBeNull()
+    }
+    const before = render(<ParentPage />)
+    checkLocked()
+    fireEvent.change(screen.getByLabelText('Parent username'), { target: { value: 'parent' } })
+    fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'example' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Open parent access' }))
+    expect(await screen.findByTestId('family-restore-banner')).toHaveTextContent('A245')
+    fireEvent.click(screen.getByRole('button', { name: 'Lock' }))
+    checkLocked()
+    before.unmount()
+    render(<ParentPage />)
+    checkLocked()
+    expect(request).toHaveBeenCalledTimes(2)
+  })
+
+  it('locks privately even if the browser stops allowing storage access', async () => {
+    await tabs('owner')
+    const lock = await screen.findByRole('button', { name: 'Lock' })
+    const access = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+      throw new DOMException('Blocked', 'SecurityError')
+    })
+    try {
+      fireEvent.click(lock)
+      expect(screen.getByRole('button', { name: 'Open parent access' })).toBeVisible()
+      expect(screen.queryByRole('button', { name: 'Lock' })).toBeNull()
+      expect(screen.queryByRole('button', { name: 'Open learning report' })).toBeNull()
+      expect(document.querySelector('a[href="/learn"], a[href="/sky"]')).toBeNull()
+      expect(document.getElementById('family-return-choice')).toHaveTextContent(/browser storage/i)
+    } finally {
+      access.mockRestore()
+    }
+  })
+
+  it('changes the locked exit when another tab links or clears this browser', () => {
+    render(<ParentPage />)
+    expect(screen.getByRole('link', { name: 'Back to learning' })).toHaveAttribute('href', '/learn')
+    localStorage.clear()
+    fireEvent(window, new StorageEvent('storage', { key: null }))
+    expect(screen.queryByRole('link', { name: 'Back to learning' })).toBeNull()
+    expect(screen.getByRole('link', { name: 'Start a new learner profile' })).toBeVisible()
+    localStorage.setItem('mathua_guest_id', 'another_guest')
+    fireEvent(window, new StorageEvent('storage', { key: 'mathua_guest_id' }))
+    expect(screen.getByRole('link', { name: 'Back to learning' })).toHaveAttribute('href', '/learn')
+    expect(screen.queryByRole('link', { name: 'Start a new learner profile' })).toBeNull()
+    expect(request).not.toHaveBeenCalled()
   })
 
   it('lets a parent sign in from a fresh browser, view saved profiles and restore the learner without merging', async () => {

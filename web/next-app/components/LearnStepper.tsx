@@ -34,6 +34,7 @@ import { fetchShelf } from '../lib/recommendations'
 import { REQUIRED_IN_A_ROW } from '../lib/progression'
 import { formatForGradingType, formatForQuestion, incompleteAnswerGuidance, type AnswerFormat } from '../lib/answerFormat'
 import { countsAsMastered } from '../lib/progress'
+import { skyCheckGuide } from '../lib/nightfallSky'
 import { playCorrectAnswerSound } from '../lib/nightfallSound'
 import {
   justFinishedLesson,
@@ -2107,7 +2108,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
 
       {recentFinish && (
         <div className="mb-4 rounded-xl border border-[#3c5684] bg-[#132343] p-4 text-[#fff9ec]">
-          <p>You finished this round today. You can practice again below or go back to Learn.</p>
+          <p>You finished this round today. You can move on. {skyCheckGuide}</p>
           {familyHome}
         </div>
       )}
@@ -2485,7 +2486,8 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
                     Nice work finishing {conceptTitle}{totalAnswered > 0 ? ` (${totalCorrect} of ${totalAnswered} right)` : ''}!
                   </p>
                   <p className="mt-1.5 text-sm text-[#dbe5ff]">
-                    This topic is now charted in your Night Sky. Fresh answers you get right on your own help your star shine.
+                    This topic is now charted in your Night Sky.{' '}
+                    {back ? 'Fresh answers you get right on your own help your star shine.' : skyCheckGuide}
                   </p>
                   {back && (
                     <p className="mt-1.5 text-sm text-[#dbe5ff]">
