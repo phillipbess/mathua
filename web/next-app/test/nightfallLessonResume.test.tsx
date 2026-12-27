@@ -205,9 +205,11 @@ describe('Nightfall LearnStepper resume and UX', () => {
           answer_hint: 'Tap an option or type its letter.',
           answer_input_mode: 'text',
         },
+        { question: 'Which number is even?\n\nA) 3\n\nB) 4\n\nC) 5\n\nD) 7', answer_input_mode: 'text' },
       ],
     } as never)
 
+    vi.mocked(api.submitStudyAnswer).mockResolvedValueOnce({ correct: false, expected_answer: 'A', explanation: 'Check the factors.' } as never)
     const { container } = render(<LearnStepper conceptId="arith.add.four_digit" />)
 
     const tryBtn = await screen.findByRole('button', { name: 'Try it →' })
@@ -225,6 +227,12 @@ describe('Nightfall LearnStepper resume and UX', () => {
     expect(mcInput.tagName).toBe('INPUT')
     expect(mcInput).toHaveFocus()
     expect(mcInput).toHaveAttribute('placeholder', 'A–D')
+    fireEvent.change(mcInput, { target: { value: 'B' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Check' }))
+    const jump = await screen.findByRole('button', { name: 'Go to the next answer' })
+    expect(container.querySelector('[data-feedback-card="miss"]')).toHaveFocus()
+    fireEvent.click(jump)
+    expect(screen.getByLabelText('Your answer')).toHaveFocus()
     expect(container.querySelector('math-field')).toBeNull()
   })
 

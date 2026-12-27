@@ -133,6 +133,10 @@ describe('Living Night Sky, evolving Observatory, Home acknowledgment and choice
     expect(page.querySelector('[data-observatory-fireflies="true"]')).not.toBeNull()
     expect(page.querySelector('[data-observatory-telescope="true"]')).not.toBeNull()
 
+    const jump = screen.getByRole('link', { name: 'Geometry' })
+    expect(jump).toHaveAttribute('href', '#sky-strand-sextant')
+    expect(screen.getByTestId('constellation-sextant')).toHaveAttribute('id', 'sky-strand-sextant')
+    expect(screen.getByTestId('constellation-sextant')).toHaveAttribute('tabindex', '-1')
     expect(screen.getByTestId('constellation-bridge')).toHaveTextContent('The Bridge')
     expect(screen.getByTestId('constellation-prism')).toHaveTextContent('The Prism')
     expect(screen.getByTestId('achievement-the_comeback')).toHaveAttribute('data-earned', 'true')

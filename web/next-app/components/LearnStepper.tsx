@@ -639,6 +639,9 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
     // past a just-missed correction onto the next blank input. Keep the miss
     // verdict, first cue and worked explanation in view first.
     if (prevWasMiss && lastMissFeedbackRef.current) {
+      if (choiceFocusRef.current && document.activeElement === document.body) {
+        lastMissFeedbackRef.current.focus({ preventScroll: true })
+      }
       lastMissFeedbackRef.current.scrollIntoView({ behavior: reduceMotion.current ? 'auto' : 'smooth', block: 'start' })
       return
     }
@@ -2779,6 +2782,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
               {locked && qe.feedback && (
                 <div
                   ref={qe.key === lastMissKey ? lastMissFeedbackRef : undefined}
+                  tabIndex={family && !qe.feedback.correct ? -1 : undefined}
                   data-feedback-card={qe.feedback.correct ? 'correct' : 'miss'}
                   className={family ? `mt-4 rounded-xl border p-4 ${qe.feedback.correct ? 'border-[#34d399]/50 bg-[#0f2b2a]/70' : 'border-[#e4aa5a]/55 bg-[#1b2742]'}` : 'mt-3'}
                 >
@@ -2799,6 +2803,17 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
                       })()}
                     </span>
                   </p>
+                  {prevWasMiss && qe.key === lastMissKey && lastEntry?.kind === 'q' &&
+                    !lastEntry.feedback && !lastEntry.blockedPrerequisiteIds && parseChoices(lastEntry.q.question) &&
+                    !isSlice2InteractiveSubmission(conceptId, lastEntry.q.question) && (
+                      <button
+                        type="button"
+                        className="sr-only focus:not-sr-only focus:underline"
+                        onClick={() => choiceFocusRef.current?.focus()}
+                      >
+                        Go to the next answer
+                      </button>
+                    )}
                   {family && qe.feedback.correct && qe.feedback.encouragement && (
                     <p className="mt-1.5 text-[15px] font-medium text-[#ffe3a8]" data-testid="lesson-encouragement">
                       {qe.feedback.encouragement}

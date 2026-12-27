@@ -126,6 +126,8 @@ function ConstellationCard({
   return (
     <article
       className={`${styles.constellationCard} ${constellation.completed ? styles.constellationComplete : ''}`}
+      id={`sky-strand-${constellation.id}`}
+      tabIndex={-1}
       data-testid={`constellation-${constellation.id}`}
     >
       <div className={styles.constellationHeader}>
@@ -374,6 +376,13 @@ export default function NightSkyMap() {
       <SkyHero sky={sky} />
       {selected && <StarDetailCard star={selected} />}
       <h2 className={styles.sectionTitle}>Constellations</h2>
+      <nav aria-label="Jump to a subject" className="flex flex-wrap gap-1">
+        {sky.constellations.map(c => (
+          <a key={c.id} className={styles.starProgress} href={`#sky-strand-${c.id}`}>
+            {c.strand}
+          </a>
+        ))}
+      </nav>
       <div className={styles.grid}>
         {sky.constellations.map(c => (
           <ConstellationCard
