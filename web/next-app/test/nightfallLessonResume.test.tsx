@@ -475,7 +475,7 @@ describe('Nightfall LearnStepper resume and UX', () => {
     view.unmount()
     vi.mocked(api.getLessonState).mockResolvedValue({ authoritative: true, state: null })
     const reopened = render(<LearnStepper conceptId="arith.add.four_digit" />)
-    expect(await screen.findByText(/You finished this lesson/)).toBeVisible()
+    expect(await screen.findByText(/You finished this round/)).toBeVisible()
     expect(screen.getByRole('link', { name: 'Back to Learn' })).toHaveAttribute('href', '/learn')
     expect(screen.queryByText(/already learned/)).toBeNull()
     expect(api.submitStudyAnswer).toHaveBeenCalledTimes(1)
@@ -483,7 +483,7 @@ describe('Nightfall LearnStepper resume and UX', () => {
     vi.mocked(auth.getUserInfo).mockReturnValue({ student_id: 'stu-2' } as ReturnType<typeof auth.getUserInfo>)
     render(<LearnStepper conceptId="arith.add.four_digit" />)
     await screen.findByText(/Section 1 of 3/)
-    expect(screen.queryByText(/You finished this lesson/)).toBeNull()
+    expect(screen.queryByText(/You finished this round/)).toBeNull()
   })
 
   it('assigns strictly higher learner-wide client_seq when a second tab edits another lesson', async () => {

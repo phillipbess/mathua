@@ -27,11 +27,12 @@ type ConceptEligibility struct {
 // and `Eligible` are the server's verdicts; the client renders them and never
 // recomputes them.
 type EligibilityPrereq struct {
-	ConceptID string `json:"conceptId"`
-	Title     string `json:"title"`
-	State     string `json:"state"`
-	Met       bool   `json:"met"`
-	Eligible  bool   `json:"eligible"`
+	ConceptID   string `json:"conceptId"`
+	Title       string `json:"title"`
+	State       string `json:"state"`
+	Met         bool   `json:"met"`
+	Eligible    bool   `json:"eligible"`
+	MinimumMore int    `json:"minimumMore,omitempty"`
 }
 
 // EligibilityFor reports whether the learner may enter the /learn loop for a

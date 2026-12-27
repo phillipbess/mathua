@@ -1664,6 +1664,7 @@ export async function getNext(exclude?: string[]): Promise<RecommendationRes> {
 }
 
 export interface EligibilityPrereq {
+	minimumMore?: number
 	conceptId: string
 	title: string
 	state: string

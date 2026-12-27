@@ -122,6 +122,8 @@ describe('BLIND-END-USER Finding 1 & 2: Prerequisite recovery and comma format g
     expect(screen.getAllByRole('link', { name: /Open / })).toHaveLength(3)
     rerender(<PrerequisitePanel prerequisites={[{ ...prereqs[0], state: 'mastered', met: true }]} actionTarget="learn" />)
     expect(screen.getByText(/Requirement met/)).toBeVisible()
+    rerender(<PrerequisitePanel prerequisites={[{ ...prereqs[0], minimumMore: 2 }]} actionTarget="learn" />)
+    expect(screen.getByText(/Try at least 2 more problems/)).toBeVisible()
     expect(screen.queryByText(/Mastered/)).toBeNull()
     rerender(<PrerequisitePanel prerequisites={prereqs} returnStack={stack} />)
     const studyLink = screen.getByRole('link', { name: 'Study →' })

@@ -125,10 +125,10 @@ export default function PrerequisitePanel({
           const baseStatus = actionTarget === 'learn' && p.met
             ? 'Requirement met'
             : rowWaiting
-            ? 'Unlocks after earlier lesson'
-            : actionTarget === 'learn' && !p.met && p.state === 'in_progress'
-              ? 'Practice needed'
-              : prereqStateWord(p)
+              ? 'Unlocks after earlier lesson'
+              : actionTarget === 'learn' && p.state === 'in_progress'
+                ? 'Practice needed'
+                : prereqStateWord(p)
           const statusLabel = rowStartHere ? `Start here · ${baseStatus}` : baseStatus
           return (
             <li key={p.conceptId} className="flex flex-col sm:flex-row sm:items-center gap-2 min-w-0">
@@ -139,6 +139,12 @@ export default function PrerequisitePanel({
                 <span className="block font-mono text-[10px] uppercase tracking-wider text-mathua-muted">
                   {statusLabel} · Required prerequisite
                 </span>
+                {actionTarget === 'learn' && isStartable(p) && p.minimumMore && p.minimumMore > 0 ? (
+                  <span className="mt-1 block text-sm text-mathua-secondary">
+                    Try at least {p.minimumMore} more {p.minimumMore === 1 ? 'problem' : 'problems'} in this lesson.
+                    {' '}How you answer matters too.
+                  </span>
+                ) : null}
               </span>
               <Link
                 href={prereqHref(p, returnStack, actionTarget)}

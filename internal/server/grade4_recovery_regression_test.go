@@ -1225,3 +1225,47 @@ func TestGrade4BlindHouseholdRecoveryAndReportIdentity(t *testing.T) {
 		}
 	})
 }
+
+func TestGrade4PrerequisitePracticeMinimum(t *testing.T) {
+	h, _ := durableFixture(t, true)
+	learner := h.profile(t, true)
+	const cid = "arith.div.basic"
+	for _, parent := range h.app.eng.GetDAG().Concept(cid).Prerequisites {
+		seedQuizLearned(t, h.db, learner.ID, parent, string(mastery.StatusMastered), 1)
+	}
+	seedQuizLearned(t, h.db, learner.ID, cid, string(mastery.StatusPracticing), 0.5)
+	session, err := h.db.CreateSession(learner.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := 1; i <= mastery.MasteryEvidenceFloor; i++ {
+		if _, err := h.db.RecordAttempt(storage.AttemptEntry{SessionID: session.ID, StudentID: learner.ID, ConceptID: cid, Source: "practice", Question: fmt.Sprintf("%d / 2", 2*i), Timestamp: time.Now().UTC(), Correct: true}); err != nil {
+			t.Fatal(err)
+		}
+		if i != 2 && i != 4 && i != mastery.MasteryEvidenceFloor {
+			continue
+		}
+		raw := familyRequest(t, h, learner, http.MethodGet, "/api/lessons/arith.dec.intro/readiness", "", http.StatusOK)
+		var response struct {
+			Prerequisites []struct {
+				ConceptID   string
+				MinimumMore int
+			}
+		}
+		if err := json.Unmarshal([]byte(raw), &response); err != nil {
+			t.Fatal(err)
+		}
+		found := false
+		for _, row := range response.Prerequisites {
+			if row.ConceptID == cid {
+				found = true
+				if row.MinimumMore != mastery.MasteryEvidenceFloor-i {
+					t.Fatalf("after %d answers got %s", i, raw)
+				}
+			}
+		}
+		if !found {
+			t.Fatalf("missing division prerequisite: %s", raw)
+		}
+	}
+}

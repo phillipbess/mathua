@@ -2207,6 +2207,21 @@ func (s *Server) handleLessonConcept(w http.ResponseWriter, r *http.Request) {
 			resp["eligible"] = el.Eligible
 			resp["state"] = el.State
 			resp["reason"] = el.Reason
+			if s.grade4 && !el.Eligible && sid != "" {
+				// Only ordinary practice follows the evidence floor. A placement
+				// repair can reopen sooner. Never promise an unlock on count alone.
+				for i := range el.Prerequisites {
+					p := &el.Prerequisites[i]
+					prior := rawProgress[p.ConceptID]
+					if p.Met || !p.Eligible || p.ConceptID == productConcept || (prior != nil && (prior.PlacementSeeded || prior.IsProvisional)) {
+						continue
+					}
+					rows, err := s.repo.GetRecentAttemptsForConcept(sid, p.ConceptID, mastery.MasteryEvidenceFloor)
+					if err == nil && len(rows) > 0 {
+						p.MinimumMore = mastery.MasteryEvidenceFloor - len(rows)
+					}
+				}
+			}
 			resp["prerequisites"] = el.Prerequisites
 		}
 		if s.grade4 {

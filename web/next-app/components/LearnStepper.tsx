@@ -2084,7 +2084,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
 
       {recentFinish && (
         <div className="mb-4 rounded-xl border border-[#3c5684] bg-[#132343] p-4 text-[#fff9ec]">
-          <p>You finished this lesson today. Go back to Learn or practice again below.</p>
+          <p>You finished this round today. You can practice again below or go back to Learn.</p>
           {familyHome}
         </div>
       )}
