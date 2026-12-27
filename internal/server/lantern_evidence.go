@@ -164,7 +164,7 @@ func (s *Server) familyRecordWithDiag(id string, owner bool) (map[string]any, []
 			}
 		}
 	}
-	strands, courseWeekly, stance := s.buildGrade4Insights(id, history, notes, weekly, progressMap, snaps, rec, topics, now)
+	strands, courseWeekly, stance := s.buildGrade4Insights(id, history, notes, &weekly, progressMap, snaps, rec, topics, now)
 	body := map[string]any{
 		"profile_code":  familyProfileCode(id),
 		"dimensions":    notes,

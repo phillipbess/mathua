@@ -56,7 +56,7 @@ func TestGrade4WeeklyPracticeRecoveryGuidance(t *testing.T) {
 	for i, q := range []string{"Compare 2,410 and 2,140", "Compare 2,068 and 851", "Compare 453 and 352", "Compare 217 and 352", "Compare 638 and 543"} {
 		rows = append(rows, storage.AttemptEntry{ID: int64(i + 1), ConceptID: "arith.compare.whole", Source: "practice", Question: q, Correct: i == 4, Timestamp: now.Add(time.Duration(i-5) * time.Minute)})
 		topics := grade4TopicCoverage(rows, now)
-		_, course, stance := (&Server{}).buildGrade4Insights("", rows, nil, weeklyEvidence{}, nil, nil, nil, topics, now)
+		_, course, stance := (&Server{}).buildGrade4Insights("", rows, nil, &weeklyEvidence{}, nil, nil, nil, topics, now)
 		want := "hands_off"
 		if i == 3 {
 			want = "home_check"
@@ -107,7 +107,7 @@ func TestGrade4WeeklyBoundaries(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got := summarizeLantern(history, tc.seen, now)
-			_, course, _ := (&Server{}).buildGrade4Insights("", history, nil, got, nil, nil, nil, nil, now)
+			_, course, _ := (&Server{}).buildGrade4Insights("", history, nil, &got, nil, nil, nil, nil, now)
 			if course.Independent != got.Independent || course.Correct != got.Correct {
 				t.Errorf("course %d/%d disagrees with Lantern %d/%d", course.Correct, course.Independent, got.Correct, got.Independent)
 			}
@@ -160,7 +160,7 @@ func TestGrade4WeeklyWindowMembership(t *testing.T) {
 			quizRow.Timestamp = tc.at
 			rows := []storage.AttemptEntry{miss, quizRow}
 			weekly := summarizeLantern(rows, []lanternExposure{first}, now)
-			_, course, _ := (&Server{}).buildGrade4Insights("", rows, nil, weekly, nil, nil, nil, nil, now)
+			_, course, _ := (&Server{}).buildGrade4Insights("", rows, nil, &weekly, nil, nil, nil, nil, now)
 			if course.Independent != tc.count || course.Correct != tc.count-1 {
 				t.Errorf("course window %d/%d, want %d/%d", course.Correct, course.Independent, tc.count-1, tc.count)
 			}

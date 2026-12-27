@@ -34,6 +34,7 @@ type grade4CourseWeekly struct {
 	ActiveTopics         int      `json:"active_topics"`
 	PracticeItems        int      `json:"practice_items"`
 	PlacementItems       int      `json:"placement_items,omitempty"`
+	PlacementDontKnow    int      `json:"placement_dont_know,omitempty"`
 	PlacementQuestions   int      `json:"placement_questions,omitempty"`
 	PlacementCorrect     *int     `json:"placement_correct,omitempty"`
 	PlacementTopics      int      `json:"placement_topics,omitempty"`
@@ -148,6 +149,32 @@ func grade4DiagnoseAttempt(dag *concepts.DAG, a storage.AttemptEntry) string {
 	return diag
 }
 
+// Starting-check uncertainty requires an explicit verdict for this learner,
+// topic and attempt. An empty historical answer is not proof of that choice.
+type grade4PlacementNote struct {
+	concept, probe string
+	unsure         bool
+}
+
+func (s *Server) grade4PlacementNotes(id string) map[string]grade4PlacementNote {
+	notes := make(map[string]grade4PlacementNote)
+	for _, ev := range s.loadGrade4DiagEvents(id) {
+		if ev.EventType == "placement_probe" && ev.AttemptRef != "" {
+			notes[ev.AttemptRef] = grade4PlacementNote{ev.ConceptID, ev.PlacementProbeRef, ev.FirstVerdict == "dont_know"}
+		}
+	}
+	return notes
+}
+
+func grade4PlacementNoteFor(notes map[string]grade4PlacementNote, id string, a storage.AttemptEntry) grade4PlacementNote {
+	n := notes[grade4AttemptRef(id, a.ID)]
+	if a.Source != "diagnostic" || n.concept != a.ConceptID {
+		return grade4PlacementNote{}
+	}
+	n.unsure = n.unsure && !a.Correct
+	return n
+}
+
 // buildGrade4Insights enriches reviewedTopicSummary rows in place and computes
 // course-wide 6-strand coverage, 7-day movement and dynamic parent stance in
 // O(len(history) + 74) memory passes using already-fetched storage snapshots.
@@ -155,7 +182,7 @@ func (s *Server) buildGrade4Insights(
 	id string,
 	history []storage.AttemptEntry,
 	notes []lanternDimensionNote,
-	weekly weeklyEvidence,
+	weekly *weeklyEvidence,
 	progressMap map[string]*storage.ConceptProgress,
 	snaps map[string]*scheduler.ConceptSnapshot,
 	rec *scheduler.RecommendationResponse,
@@ -200,14 +227,9 @@ func (s *Server) buildGrade4Insights(
 	weekPlacementSet := make(map[string]bool)
 	weekPlacementProbeSet := make(map[string]bool)
 	allPlacementHaveProbeID := true
-	probeRefByAttemptRef := make(map[string]string)
-	if id != "" {
-		for _, ev := range s.loadGrade4DiagEvents(id) {
-			if ev.EventType == "placement_probe" && ev.AttemptRef != "" && ev.PlacementProbeRef != "" {
-				probeRefByAttemptRef[ev.AttemptRef] = ev.PlacementProbeRef
-			}
-		}
-	}
+	placementNotes := s.grade4PlacementNotes(id)
+	unsureByTopic := make(map[string]int)
+	weekUnsure := 0
 	priorHistory := make([]storage.AttemptEntry, 0, len(history))
 
 	for i := range history {
@@ -215,8 +237,15 @@ func (s *Server) buildGrade4Insights(
 		if a.Timestamp.After(now) {
 			continue
 		}
-		if a.ConceptID == productConcept && a.Source == "diagnostic" {
-			lanternPlacement++
+		var note grade4PlacementNote
+		if a.Source == "diagnostic" {
+			note = grade4PlacementNoteFor(placementNotes, id, a)
+			if note.unsure {
+				unsureByTopic[a.ConceptID]++
+			}
+			if a.ConceptID == productConcept {
+				lanternPlacement++
+			}
 		}
 		if a.Timestamp.Before(weekStart) {
 			priorHistory = append(priorHistory, a)
@@ -236,14 +265,13 @@ func (s *Server) buildGrade4Insights(
 				weekPractice++
 			case "diagnostic":
 				weekPlacementSet[a.ConceptID] = true
-				if attRef := grade4AttemptRef(id, a.ID); attRef != "" {
-					if probeRef := probeRefByAttemptRef[attRef]; probeRef != "" {
-						weekPlacementProbeSet[probeRef] = true
-					} else {
-						allPlacementHaveProbeID = false
-					}
+				if note.probe != "" {
+					weekPlacementProbeSet[note.probe] = true
 				} else {
 					allPlacementHaveProbeID = false
+				}
+				if note.unsure {
+					weekUnsure++
 				}
 				weekPlacement++
 				if a.Correct {
@@ -282,7 +310,9 @@ func (s *Server) buildGrade4Insights(
 	if weekPlacement > 0 && allPlacementHaveProbeID {
 		weekPlacementQuestions = len(weekPlacementProbeSet)
 	}
+	weekly.LanternPlacementDontKnow = unsureByTopic[productConcept]
 	courseWeekly := &grade4CourseWeekly{
+		PlacementDontKnow:  weekUnsure,
 		WindowStart:        weekStart.UTC().Format(time.RFC3339Nano),
 		AsOf:               now.UTC().Format(time.RFC3339Nano),
 		Independent:        weekIndep,
@@ -367,6 +397,7 @@ func (s *Server) buildGrade4Insights(
 
 	for i := range topics {
 		t := &topics[i]
+		t.PlacementDontKnow = unsureByTopic[t.ConceptID]
 		t.Strand = grade4StrandFor(dag, t.ConceptID)
 		recordStrand(t.Strand, t.Status)
 		if dk := dontKnowByConcept[t.ConceptID]; dk > 0 {
@@ -579,7 +610,7 @@ func (s *Server) buildGrade4Insights(
 		strands = append(strands, *strandBuckets[name])
 	}
 
-	stance := buildGrade4ParentStance(topics, weekly, rec, dag)
+	stance := buildGrade4ParentStance(topics, *weekly, rec, dag)
 	return strands, courseWeekly, stance
 }
 

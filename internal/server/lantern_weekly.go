@@ -54,6 +54,7 @@ type weeklyEvidence struct {
 	LanternPlacement          int                            `json:"lantern_placement,omitempty"`
 	SkyEstimatedIDs           []string                       `json:"sky_estimated_ids,omitempty"`
 	LanternPlacementTimestamp string                         `json:"lantern_placement_timestamp,omitempty"`
+	LanternPlacementDontKnow  int                            `json:"lantern_placement_dont_know,omitempty"`
 	LanternPlacementCorrect   *int                           `json:"lantern_placement_correct,omitempty"`
 	DueReviewCount            int                            `json:"due_review_count,omitempty"`
 	DueReviewTitles           []string                       `json:"due_review_titles,omitempty"`

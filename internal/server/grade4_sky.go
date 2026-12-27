@@ -147,6 +147,31 @@ func (s *Server) buildGrade4Sky(studentID string, now time.Time) (*grade4SkyResp
 		dag = s.eng.GetDAG()
 	}
 	sky := projectGrade4Sky(dag, history, seen, progressMap, now)
+	// This refines only the label on a placement-only star. Independent
+	// evidence, lesson access and charted counts come from the same projection.
+	notes := s.grade4PlacementNotes(studentID)
+	unsure, total := make(map[string]int), make(map[string]int)
+	for _, a := range history {
+		if a.Source != "diagnostic" || a.Timestamp.After(now) {
+			continue
+		}
+		total[a.ConceptID]++
+		if grade4PlacementNoteFor(notes, studentID, a).unsure {
+			unsure[a.ConceptID]++
+		}
+	}
+	for i := range sky.Stars {
+		star := &sky.Stars[i]
+		if star.ChartedReason != "placed_missed" && star.ChartedReason != "placed_mixed" {
+			continue
+		}
+		if n := unsure[star.ConceptID]; n > 0 {
+			star.ChartedReason = "placed_partly_unsure"
+			if n == total[star.ConceptID] {
+				star.ChartedReason = "placed_unsure"
+			}
+		}
+	}
 	// Use Learn's scheduler decision for reachability. Placement and drafts
 	// can open a lesson without contributing any independent evidence.
 	if dag != nil {

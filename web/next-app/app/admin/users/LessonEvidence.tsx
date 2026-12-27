@@ -73,8 +73,11 @@ function isFutureLocalDate(value: string): boolean {
   return value > localDateOffset(0)
 }
 
-function formatPlacementOutcome(total: number, correct?: number): string {
+function formatPlacementOutcome(total: number, correct?: number, unsure = 0): string {
   if (typeof correct === 'number' && Number.isFinite(correct)) {
+    if (unsure > 0 && unsure <= total - correct) {
+      return `${correct} of ${total} right on starting check, ${unsure} “I don't know”`
+    }
     if (correct <= 0) return `missed ${total} of ${total} on starting check`
     if (correct >= total) return `got ${total} of ${total} right on starting check`
     return `${correct} of ${total} right on starting check`
@@ -615,11 +618,11 @@ export default function LessonEvidence({
       }
     } else if (t.practice > 0) {
       if (t.placement > 0 && typeof t.placement_correct === 'number' && t.placement_correct < t.placement) {
-        parts.push(formatPlacementOutcome(t.placement, t.placement_correct))
+        parts.push(formatPlacementOutcome(t.placement, t.placement_correct, t.placement_dont_know))
       }
       parts.push(formatPracticeOutcome(t.practice, t.practice_correct))
     } else if (t.placement > 0) {
-      parts.push(formatPlacementOutcome(t.placement, t.placement_correct))
+      parts.push(formatPlacementOutcome(t.placement, t.placement_correct, t.placement_dont_know))
     }
     return parts.length > 0 ? `${t.title} (${parts.join('; ')})` : t.title
   }).join(', ')
@@ -629,11 +632,11 @@ export default function LessonEvidence({
       parts.push(`${t.correct}/${t.independent}${t.status === 'mixed' && (t.recent_streak ?? 0) >= 2 ? `, latest ${t.recent_streak} correct` : ''}`)
     } else if (t.practice > 0) {
       if (t.placement > 0 && typeof t.placement_correct === 'number' && t.placement_correct < t.placement) {
-        parts.push(formatPlacementOutcome(t.placement, t.placement_correct))
+        parts.push(formatPlacementOutcome(t.placement, t.placement_correct, t.placement_dont_know))
       }
       parts.push(formatPracticeOutcome(t.practice, t.practice_correct))
     } else if (t.placement > 0) {
-      parts.push(formatPlacementOutcome(t.placement, t.placement_correct))
+      parts.push(formatPlacementOutcome(t.placement, t.placement_correct, t.placement_dont_know))
     }
     const detail = parts.length > 0 ? ` (${parts.join('; ')})` : ''
     return `${t.title} — ${topicStatusLabel[t.status].toLowerCase()}${detail}`
@@ -781,7 +784,7 @@ export default function LessonEvidence({
                     ) : lanternClearedPlacement ? null : lanternUntouched && (hasOtherTopicActivity || lanternPlacement > 0) ? (
                       <p data-report-text="">
                         {lanternPlacement > 0
-                          ? `Two-digit multiplication has starting-check results only (${formatPlacementOutcome(lanternPlacement, lanternPlacementCorrect)}); not checked independently yet.`
+                          ? `Two-digit multiplication has starting-check results only (${formatPlacementOutcome(lanternPlacement, lanternPlacementCorrect, weekly?.lantern_placement_dont_know)}); not checked independently yet.`
                           : 'Two-digit multiplication has not been checked independently yet.'}
                       </p>
                     ) : !lanternHasStrength && courseGaps.length === 0 && coursePlacementMisses.length === 0 && courseEarly.length === 0 && courseUncertain.length === 0 ? (
@@ -865,6 +868,9 @@ export default function LessonEvidence({
                         bits.push(pTopics > 0
                           ? `${score} across ${pTopics} ${pTopics === 1 ? 'topic' : 'topics'}`
                           : score)
+                        if (courseWeekly.placement_dont_know) {
+                          bits.push(`${courseWeekly.placement_dont_know} “I don't know” ${courseWeekly.placement_dont_know === 1 ? 'response' : 'responses'} on the starting check`)
+                        }
                       }
                       if (courseWeekly.independent > 0) {
                         bits.push(`${courseWeekly.active_topics} active ${courseWeekly.active_topics === 1 ? 'topic' : 'topics'} · ${courseWeekly.correct} of ${courseWeekly.independent} independent ${courseWeekly.independent === 1 ? 'check' : 'checks'} correct${courseWeekly.practice_items > 0 ? ` · ${courseWeekly.practice_items} practice ${courseWeekly.practice_items === 1 ? 'item' : 'items'}` : ''}`)
@@ -1054,11 +1060,11 @@ export default function LessonEvidence({
                 }
               } else if (t.practice > 0) {
                 if (t.placement > 0 && typeof t.placement_correct === 'number' && t.placement_correct < t.placement) {
-                  details.push(formatPlacementOutcome(t.placement, t.placement_correct))
+                  details.push(formatPlacementOutcome(t.placement, t.placement_correct, t.placement_dont_know))
                 }
                 details.push(formatPracticeOutcome(t.practice, t.practice_correct))
               } else if (t.placement > 0) {
-                details.push(formatPlacementOutcome(t.placement, t.placement_correct))
+                details.push(formatPlacementOutcome(t.placement, t.placement_correct, t.placement_dont_know))
               }
               if (t.recall_state === 'due') {
                 details.push('review due now')
@@ -1101,7 +1107,7 @@ export default function LessonEvidence({
                     ? 'Two-digit multiplication · In progress (details below)'
                     : lanternPlacement > 0
                       ? [
-                          `Two-digit multiplication · ${topicStatusLabel.placement} (${formatPlacementOutcome(lanternPlacement, lanternPlacementCorrect)})`,
+                          `Two-digit multiplication · ${topicStatusLabel.placement} (${formatPlacementOutcome(lanternPlacement, lanternPlacementCorrect, weekly?.lantern_placement_dont_know)})`,
                           formatDisplayDate(weekly?.lantern_placement_timestamp),
                         ].filter(Boolean).join(' · ')
                       : skyEstimates.has('arith.mult.double')

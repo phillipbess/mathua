@@ -62,6 +62,7 @@ export type Weekly = {
   lantern_placement_timestamp?: string
   sky_estimated_ids?: string[]
   lantern_placement_correct?: number
+  lantern_placement_dont_know?: number
   due_review_count?: number
   due_review_titles?: string[]
   partial_history?: boolean
@@ -92,6 +93,7 @@ export type ReviewedTopic = {
   practice_correct?: number
   placement: number
   placement_correct?: number
+  placement_dont_know?: number
   date?: string
   timestamp?: string
   miss_count?: number
@@ -130,6 +132,7 @@ export type CourseWeekly = {
   placement_items?: number
   placement_questions?: number
   placement_correct?: number
+  placement_dont_know?: number
   placement_topics?: number
   confirmed_retained?: string[]
   newly_demonstrated?: string[]

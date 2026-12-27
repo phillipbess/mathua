@@ -21,6 +21,9 @@ export function skyTierTitle(tier: Grade4SkyStarTier, chartedReason?: Grade4SkyC
     case 'starlit':
       return 'Starlit · Solved on your own'
     case 'charted':
+      if (chartedReason === 'placed_unsure' || chartedReason === 'placed_partly_unsure') {
+        return unlocked ? 'Charted · Ready to practice' : 'Charted · Practice ahead'
+      }
       if (!unlocked && (chartedReason === 'placed_missed' || chartedReason === 'placed_mixed')) return 'Charted · Practice ahead'
       if (chartedReason === 'placed_mixed') return 'Charted · Keep practicing'
       if (chartedReason === 'placed_missed') return 'Charted · Ready to practice'
@@ -40,6 +43,12 @@ export function skyTierDetail(tier: Grade4SkyStarTier, chartedReason?: Grade4Sky
     case 'starlit':
       return 'You demonstrated this skill independently. A later review can turn it gold.'
     case 'charted':
+      if (chartedReason === 'placed_unsure' || chartedReason === 'placed_partly_unsure') {
+        const message = chartedReason === 'placed_unsure'
+          ? "You chose “I don't know” for this skill in your starting check."
+          : "You chose “I don't know” for part of this skill in your starting check."
+        return message + (unlocked ? ' Practice this lesson when you are ready.' : ' You can practice when the lesson opens.')
+      }
       if (!unlocked && (chartedReason === 'placed_missed' || chartedReason === 'placed_mixed')) {
         return chartedReason === 'placed_missed'
           ? 'Missed in your starting check. You can practice this skill when the lesson opens.'

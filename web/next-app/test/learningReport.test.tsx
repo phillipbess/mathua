@@ -460,6 +460,38 @@ describe('local learning report', () => {
     expect(click).not.toHaveBeenCalled()
   })
 
+  it('keeps explicit uncertainty distinct on screen and in the downloaded starting check summary', async () => {
+    const { click, createObjectURL } = mockSave()
+    const payload = {
+      ...owner,
+      weekly: { ...recent, lantern_placement: 1, lantern_placement_correct: 0, lantern_placement_dont_know: 1 },
+      course_weekly: {
+        window_start: recent.window_start, as_of: recent.as_of, independent: 0, correct: 0,
+        active_topics: 0, practice_items: 0, placement_items: 3, placement_correct: 0,
+        placement_dont_know: 2, placement_topics: 2,
+      },
+      topics: [{
+        concept_id: 'arith.sub.single', title: 'Single-digit subtraction',
+        strand: 'Addition and subtraction', status: 'placement', independent: 0, correct: 0,
+        practice: 0, placement: 2, placement_correct: 0, placement_dont_know: 1, date: '2026-12-21',
+      }],
+    }
+    await open(payload)
+    const topic = "0 of 2 right on starting check, 1 “I don't know”"
+    const week = "2 “I don't know”"
+    expect(document.body).toHaveTextContent(topic)
+    expect(document.body).toHaveTextContent(week)
+    expect(document.body).not.toHaveTextContent('missed 2 of 2')
+    fetchReport.mockResolvedValueOnce(Response.json(payload))
+    fireEvent.click(screen.getByRole('button', { name: 'Download report' }))
+    await waitFor(() => expect(click).toHaveBeenCalledTimes(1))
+    const html = await readBlob(createObjectURL.mock.calls[0][0])
+    const doc = new DOMParser().parseFromString(html, 'text/html')
+    expect(doc.body.textContent).toContain(topic)
+    expect(doc.body.textContent).toContain(week)
+    expect(doc.body.textContent).not.toContain('missed 1 of 1')
+  })
+
   it('distinguishes missed vs passed starting-check topics, includes starting check in weekly activity and uses local pause wording', async () => {
     const { click, createObjectURL } = mockSave()
     const payload = {

@@ -56,7 +56,7 @@ func TestGrade4SentinelGuidedPracticeNeverEarnsIndependentCredit(t *testing.T) {
 	}
 	seen := []lanternExposure{{ReviewSession: "r", Question: rows[1].Question, Clue: &quiz.LanternDraft{}, HelpedAt: rows[1].Timestamp.UnixNano()}}
 	week := summarizeLantern(rows, seen, now)
-	_, course, _ := (&Server{}).buildGrade4Insights("", rows, nil, week, nil, nil, nil, nil, now)
+	_, course, _ := (&Server{}).buildGrade4Insights("", rows, nil, &week, nil, nil, nil, nil, now)
 	if week.Independent != 1 || week.Correct != 0 || course.Independent != 2 || course.Correct != 1 || course.ActiveTopics != 2 {
 		t.Fatalf("helped review or cutoff changed mixed weekly evidence: Lantern %d/%d, course %+v", week.Correct, week.Independent, course)
 	}

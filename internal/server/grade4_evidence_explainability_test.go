@@ -1949,6 +1949,69 @@ func TestGrade4PlacementProbeIdentityAndRetryReportingSentinel(t *testing.T) {
 		t.Fatalf("EU-05 legacy attempts without probe identity must keep placement_questions=0 (unknown), got %+v", cw3)
 	}
 
+	// Replaying "I don't know" should record uncertainty once without credit.
+	t.Run("uncertainty across Sky and the parent report", func(t *testing.T) {
+		token, id := quizGuest(t, h.mux)
+		code, start, raw := vcHTTP(t, h.mux, token, http.MethodPost, "/api/goal/diagnostic",
+			`{"concept_ids":["arith.add.single","arith.sub.single","arith.add.double"]}`)
+		if code != 200 {
+			t.Fatal(raw)
+		}
+		cid := start["concept_id"].(string)
+		answer := fmt.Sprintf(`{"session_id":%q,"concept_id":%q,"work_id":%q,"elapsed":3,"dont_know":true}`,
+			start["session_id"], cid, start["work_id"])
+		for i := 0; i < 2; i++ {
+			if status, _, body := vcHTTP(t, h.mux, token, http.MethodPost, "/api/goal/diagnostic/answer", answer); status != 200 {
+				t.Fatal(body)
+			}
+		}
+		code, _, raw = vcHTTP(t, h.mux, token, http.MethodGet, "/api/grade4/sky", "")
+		var sky grade4SkyResponse
+		if code != 200 || json.Unmarshal([]byte(raw), &sky) != nil {
+			t.Fatal(raw)
+		}
+		found := false
+		for _, star := range sky.Stars {
+			if star.ConceptID == cid {
+				found = true
+				if star.Tier != "charted" || star.ChartedReason != "placed_unsure" {
+					t.Errorf("explicit uncertainty: %+v", star)
+				}
+			}
+		}
+		if !found {
+			t.Fatal("missing topic")
+		}
+		code, _, raw = vcHTTP(t, h.mux, ownerTok, http.MethodPost, "/api/admin/lantern/evidence", fmt.Sprintf(`{"student_id":%q}`, id))
+		var report struct {
+			Topics []struct {
+				ID          string `json:"concept_id"`
+				Unsure      int    `json:"placement_dont_know"`
+				Independent int    `json:"independent"`
+			} `json:"topics"`
+			Week struct {
+				Unsure  int `json:"placement_dont_know"`
+				Total   int `json:"placement_items"`
+				Correct int `json:"placement_correct"`
+			} `json:"course_weekly"`
+		}
+		if code != 200 || json.Unmarshal([]byte(raw), &report) != nil {
+			t.Fatal(raw)
+		}
+		if report.Week.Total != 1 || report.Week.Correct != 0 || report.Week.Unsure != 1 {
+			t.Errorf("weekly uncertainty after replay: %+v", report.Week)
+		}
+		for _, topic := range report.Topics {
+			if topic.ID == cid {
+				if topic.Unsure != 1 || topic.Independent != 0 {
+					t.Errorf("parent topic: %+v", topic)
+				}
+				return
+			}
+		}
+		t.Fatalf("missing parent topic %s", cid)
+	})
+
 	// 4. Real HTTP end-to-end retry where a surprising miss triggers retry_available
 	//    (including when NextQuestion stages the same concept next, incrementing
 	//    probeCounts[C]): RetryServe must roll back probeCounts[stagedCID] so the

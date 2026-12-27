@@ -1797,8 +1797,8 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 				if sub == big-small && big-small != exp {
 					return fmt.Sprintf("%d is the difference between %d and %d. Check the plus sign and add the two numbers together.", sub, big, small)
 				}
-				if sub == exp-1 || sub == exp+1 {
-					return fmt.Sprintf("Start at %d and count on %d more to check where you land.", big, small)
+				if small > 0 && (sub == exp-1 || sub == exp+1) {
+					return fmt.Sprintf("Start at %d and count on %d more. Start with zero jumps. Your first jump lands on the next number.", big, small)
 				}
 				return fmt.Sprintf("Start at %d and count on %d more to find the sum.", big, small)
 			}

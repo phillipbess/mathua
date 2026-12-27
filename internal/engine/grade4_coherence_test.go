@@ -424,6 +424,13 @@ func TestGrade4RetrospectiveBatch1To3Fixes(t *testing.T) {
 		t.Fatalf("expected count-on diagnosis for 3+4->6, got %+v", res)
 	}
 
+	for _, input := range []string{"9", "11"} {
+		res := eng.GradeAnswerForQuestion("arith.add.single", "$3 + 7 = ?$", "10", input)
+		if res.Correct || !strings.Contains(res.Diagnosis, "first jump") || strings.Contains(res.Diagnosis, "10") {
+			t.Errorf("count-on cue should start with a jump and leave the result open: %q", res.Diagnosis)
+		}
+	}
+
 	// 3. arith.add.carry: practice (KP 1) mixes no-trade contrasts and explains tens-to-hundreds trade when >= 100;
 	// independent checks (KP 0: quiz/review/diagnostic) must always require genuine ones-column carrying.
 	sawNoTrade, sawOver100 := false, false

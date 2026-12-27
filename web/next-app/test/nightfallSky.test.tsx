@@ -362,3 +362,13 @@ describe('Living Night Sky, evolving Observatory, Home acknowledgment and choice
 it('acknowledges both successes and misses without claiming independent credit', () => {
   expect(skyTierDetail('charted', 'placed_mixed')).toContain('some answers right and missed others')
 })
+
+it('separates uncertainty from a wrong answer even when the lesson is locked', () => {
+  for (const unlocked of [false, true]) {
+    const detail = skyTierDetail('charted', 'placed_unsure', unlocked)
+    expect(detail).toContain("I don't know")
+    expect(detail).not.toMatch(/missed|answered correctly/i)
+    expect(skyTierDetail('charted', 'placed_partly_unsure', unlocked)).toContain("I don't know")
+    expect(skyTierDetail('charted', 'placed_missed', unlocked)).toContain('Missed')
+  }
+})

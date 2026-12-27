@@ -462,8 +462,8 @@ func auditJourneyFluentFastTrackControls(t *testing.T) {
 	}
 	histSlip, _ := h.app.repo.GetAttemptsForStudent(slip.ID)
 	histWeak, _ := h.app.repo.GetAttemptsForStudent(weak.ID)
-	_, _, stanceSlip := h.app.buildGrade4Insights(slip.ID, histSlip, nil, weeklyEvidence{}, nil, nil, nil, grade4TopicCoverage(histSlip, now), now)
-	_, _, stanceWeak := h.app.buildGrade4Insights(weak.ID, histWeak, nil, weeklyEvidence{}, nil, nil, nil, grade4TopicCoverage(histWeak, now), now)
+	_, _, stanceSlip := h.app.buildGrade4Insights(slip.ID, histSlip, nil, &weeklyEvidence{}, nil, nil, nil, grade4TopicCoverage(histSlip, now), now)
+	_, _, stanceWeak := h.app.buildGrade4Insights(weak.ID, histWeak, nil, &weeklyEvidence{}, nil, nil, nil, grade4TopicCoverage(histWeak, now), now)
 	if stanceSlip == nil || stanceSlip.Mode != "hands_off" {
 		t.Fatalf("recovered isolated slip should stay hands_off, got %+v", stanceSlip)
 	}
