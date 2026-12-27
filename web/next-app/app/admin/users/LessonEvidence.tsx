@@ -5,7 +5,7 @@ import { API_BASE } from '../../../lib/api'
 import { authedFetch } from '../../../lib/auth'
 
 import {
-  completeHistory, localDay, localStamp, overview, readableCopy, sameSnapshot,
+  completeHistory, learningReportFilename, localDay, localStamp, overview, readableCopy, sameSnapshot, sanitizeProfileCode,
   type CourseWeekly, type Decision, type Dimension, type DimensionKey, type EvidenceResponse,
   type Example, type OwnerControls, type ParentStance, type ReviewedTopic, type StrandSummary,
   type Weekly, type WeeklyRetention,
@@ -213,6 +213,7 @@ export default function LessonEvidence({
   const [expanded, setExpanded] = useState(false)
   const family = Boolean(parentToken)
   const [items, setItems] = useState<Dimension[]>()
+  const [profileCode, setProfileCode] = useState('')
   const [decision, setDecision] = useState<Decision | null>(null)
   const [weekly, setWeekly] = useState<Weekly | null>(null)
   const [topics, setTopics] = useState<ReviewedTopic[]>([])
@@ -231,6 +232,7 @@ export default function LessonEvidence({
   const [error, setError] = useState(false)
 
   function applySnapshot(data: EvidenceResponse) {
+    setProfileCode(sanitizeProfileCode(data.profile_code))
     setItems(Array.isArray(data.dimensions) ? data.dimensions : [])
     const nextDecision = data.decision
     if (nextDecision && typeof nextDecision.reason === 'string' && nextDecision.reason.trim()) {
@@ -252,6 +254,7 @@ export default function LessonEvidence({
     activeStudentRef.current = student
     requestSeqRef.current += 1
     setItems(undefined)
+    setProfileCode('')
     setExpanded(false)
     setDecision(null)
     setWeekly(null)
@@ -280,6 +283,7 @@ export default function LessonEvidence({
     if (items && !refresh) {
       requestSeqRef.current += 1
       setItems(undefined)
+      setProfileCode('')
       setDecision(null)
       setWeekly(null)
       setTopics([])
@@ -335,6 +339,7 @@ export default function LessonEvidence({
     } catch {
       if (seq !== requestSeqRef.current || activeStudentRef.current !== targetStudent) return
       setItems(undefined)
+      setProfileCode('')
       setDecision(null)
       setWeekly(null)
       setTopics([])
@@ -393,7 +398,16 @@ export default function LessonEvidence({
 
       if (action === 'export') {
         const readable = format !== 'json'
-        if (readable && (!parentToken || !panel.current || !weekly || !sameSnapshot(items, weekly, decision, payload, topics, strands, courseWeekly, stance))) {
+        if (readable && (!parentToken || !panel.current || !weekly || !sameSnapshot({
+          items,
+          weekly,
+          decision,
+          topics,
+          strands,
+          courseWeekly,
+          stance,
+          profileCode,
+        }, payload))) {
           setControlError('The report has changed. Close and reopen it before saving.')
           return
         }
@@ -401,12 +415,14 @@ export default function LessonEvidence({
           window.print()
           return
         }
-        const blob = readable ? readableCopy(panel.current!) : new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' })
+        const exportCode = profileCode || sanitizeProfileCode(payload.profile_code)
+        const filename = readable ? learningReportFilename(exportCode) : 'math-progress.json'
+        const blob = readable ? readableCopy(panel.current!, exportCode) : new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' })
         const url = URL.createObjectURL(blob)
         try {
           const link = document.createElement('a')
           link.href = url
-          link.download = readable ? 'learning-report.html' : 'math-progress.json'
+          link.download = filename
           document.body.appendChild(link)
           link.click()
           link.remove()
@@ -414,7 +430,7 @@ export default function LessonEvidence({
           URL.revokeObjectURL(url)
         }
         setControlNotice(readable
-          ? 'Learning report saved as learning-report.html. Keep it private.'
+          ? `Learning report saved as ${filename}. Keep it private.`
           : 'Private learning record downloaded as math-progress.json.')
         return
       }
@@ -667,6 +683,7 @@ export default function LessonEvidence({
               <div data-report-block="" data-scope="">
                 <p data-report-text="">Nightfall · Grade 4 Learning Report</p>
                 <h2 data-report-text="h1">Grade 4 Mathematics Course</h2>
+                {profileCode && <p data-report-text="" data-profile-code={profileCode}>Profile {profileCode}</p>}
                 <p data-report-text="">74 topics in the course · {localStamp(weekly.window_start)} to {localStamp(weekly.as_of)}</p>
                 <p data-report-text="" data-generated="">Generated {localStamp(weekly.as_of)}</p>
               </div>

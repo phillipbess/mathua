@@ -11,6 +11,26 @@ import StudyPreferences from '../../components/nightfall/StudyPreferences'
 import styles from './Parent.module.css'
 
 type Visit = { token: string; learner: string }
+const PARENT_LOCK_KEY = 'mathua_family_parent_lock'
+const PARENT_LOCK_CHANNEL = 'mathua_family_parent_lock'
+
+function broadcastParentLock() {
+  const signal = `${Date.now()}:${Math.random().toString(36).slice(2, 10)}`
+  try {
+    window.localStorage.setItem(PARENT_LOCK_KEY, signal)
+  } catch {
+    // Ignore storage quota or privacy-mode errors; BroadcastChannel still notifies sibling tabs.
+  }
+  try {
+    if (typeof BroadcastChannel !== 'undefined') {
+      const channel = new BroadcastChannel(PARENT_LOCK_CHANNEL)
+      channel.postMessage('lock')
+      channel.close()
+    }
+  } catch {
+    // Ignore BroadcastChannel errors in restricted environments.
+  }
+}
 type SavedLearner = {
   student_id: string
   profile_code?: string
@@ -62,11 +82,17 @@ function Parent() {
     setVisit(null)
   }
 
+  function lockAll() {
+    lock()
+    broadcastParentLock()
+  }
+
   useEffect(() => {
     const hide = () => { if (document.hidden) lock() }
     const onStorage = (event: StorageEvent) => {
       if (
         event.key === null ||
+        event.key === PARENT_LOCK_KEY ||
         event.key === 'mathua_token' ||
         event.key === 'mathua_user' ||
         event.key === 'mathua_guest_id' ||
@@ -74,6 +100,15 @@ function Parent() {
       ) {
         lock()
       }
+    }
+    let channel: BroadcastChannel | null = null
+    try {
+      if (typeof BroadcastChannel !== 'undefined') {
+        channel = new BroadcastChannel(PARENT_LOCK_CHANNEL)
+        channel.onmessage = () => lock()
+      }
+    } catch {
+      channel = null
     }
     window.addEventListener('pagehide', lock)
     window.addEventListener('storage', onStorage)
@@ -85,6 +120,7 @@ function Parent() {
       window.removeEventListener('storage', onStorage)
       window.removeEventListener('auth-changed', lock)
       document.removeEventListener('visibilitychange', hide)
+      channel?.close()
     }
   }, [])
 
@@ -184,7 +220,7 @@ function Parent() {
   return <section className={styles.parent} aria-labelledby="parent-title">
     <div className={styles.head}>
       <p>Parent access</p>
-      {visit && <button type="button" onClick={lock}>Lock</button>}
+      {visit && <button type="button" onClick={lockAll}>Lock</button>}
     </div>
     <h1 id="parent-title">Nightfall · Grade 4 Learning Report</h1>
     {visit ? <>

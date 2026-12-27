@@ -75,8 +75,25 @@ export default function PrerequisitePanel({
   // as an advisory on an eligible one (which passes its own `intro`). Either way it must say that
   // the learner can *study* a prerequisite they cannot yet practise.
   const multiple = actionTarget === 'learn' && prerequisites.length > 1
+  const isWaiting = (p: EligibilityPrereq) => !p.met && (p.eligible === false || p.state === 'locked')
+  const isStartable = (p: EligibilityPrereq) => !p.met && !isWaiting(p)
+  const ordered = multiple
+    ? [
+        ...prerequisites.filter(isStartable),
+        ...prerequisites.filter(isWaiting),
+        ...prerequisites.filter(p => p.met),
+      ]
+    : prerequisites
+  const startable = multiple ? ordered.filter(isStartable) : []
+  const waiting = multiple ? ordered.filter(isWaiting) : []
   const body = multiple
-    ? 'Start with one of these lessons. Come back after practice to see which skills still need work.'
+    ? (startable.length === 1 && waiting.length > 0
+      ? `Start with ${startable[0].title} below. ${waiting.length === 1 ? 'The other lesson unlocks' : 'The other lessons unlock'} after earlier practice, then come back here.`
+      : startable.length > 1 && waiting.length > 0
+        ? 'Start with one of the ready lessons below. Later lessons unlock after earlier practice, then come back here.'
+        : startable.length === 0 && waiting.length > 0
+          ? 'Open one of these lessons to see which earlier skills unlock it, then come back here after practice.'
+          : 'Start with one of these lessons. Come back after practice to see which skills still need work.')
     : intro ?? "You're not ready to practise this topic yet. Study the prerequisites below, then return to check your readiness."
   return (
     <section
@@ -98,24 +115,34 @@ export default function PrerequisitePanel({
         </p>
       )}
       <ul className="mt-3 space-y-2">
-        {prerequisites.map((p) => (
-          <li key={p.conceptId} className="flex flex-col sm:flex-row sm:items-center gap-2 min-w-0">
-            <span className="min-w-0 flex-1">
-              <span className="block font-mono text-[11px] text-mathua-primary break-words [overflow-wrap:anywhere]">
-                {p.title}
+        {ordered.map((p) => {
+          const rowWaiting = actionTarget === 'learn' && isWaiting(p)
+          const rowStartHere = multiple && waiting.length > 0 && isStartable(p)
+          const baseStatus = rowWaiting
+            ? 'Unlocks after earlier lesson'
+            : actionTarget === 'learn' && !p.met && p.state === 'in_progress'
+              ? 'Practice needed'
+              : prereqStateWord(p)
+          const statusLabel = rowStartHere ? `Start here · ${baseStatus}` : baseStatus
+          return (
+            <li key={p.conceptId} className="flex flex-col sm:flex-row sm:items-center gap-2 min-w-0">
+              <span className="min-w-0 flex-1">
+                <span className="block font-mono text-[11px] text-mathua-primary break-words [overflow-wrap:anywhere]">
+                  {p.title}
+                </span>
+                <span className="block font-mono text-[10px] uppercase tracking-wider text-mathua-muted">
+                  {statusLabel} · Required prerequisite
+                </span>
               </span>
-              <span className="block font-mono text-[10px] uppercase tracking-wider text-mathua-muted">
-                {actionTarget === 'learn' && !p.met && p.state === 'in_progress' ? 'Practice needed' : prereqStateWord(p)} · Required prerequisite
-              </span>
-            </span>
-            <Link
-              href={prereqHref(p, returnStack, actionTarget)}
-              className={`w-full sm:w-auto ${multiple ? 'sm:max-w-[55%] whitespace-normal' : 'shrink-0 whitespace-nowrap'} border border-mathua-blue text-mathua-blue hover:bg-mathua-blue-faint px-4 py-2 font-mono text-[11px] min-h-[36px] inline-flex items-center justify-center text-center`}
-            >
-              {multiple ? `Open ${p.title} →` : prereqCta(p, actionTarget)}
-            </Link>
-          </li>
-        ))}
+              <Link
+                href={prereqHref(p, returnStack, actionTarget)}
+                className={`w-full sm:w-auto ${multiple ? 'sm:max-w-[55%] whitespace-normal' : 'shrink-0 whitespace-nowrap'} border border-mathua-blue text-mathua-blue hover:bg-mathua-blue-faint px-4 py-2 font-mono text-[11px] min-h-[36px] inline-flex items-center justify-center text-center`}
+              >
+                {multiple ? `Open ${p.title} →` : prereqCta(p, actionTarget)}
+              </Link>
+            </li>
+          )
+        })}
       </ul>
       {onDismiss && (
         <button

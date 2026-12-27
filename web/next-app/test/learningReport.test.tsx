@@ -789,4 +789,57 @@ describe('local learning report', () => {
     expect(html).toContain('19 of 21 starting-check attempts right (20 questions) across 12 topics')
     expect(html).not.toContain('19 of 21 starting-check questions right')
   })
+
+  it('BLIND-HOUSEHOLD Finding 4: distinguishes sibling HTML exports by privacy-safe profile_code and filename without raw identifiers', async () => {
+    const { createObjectURL } = mockSave()
+    const downloads: string[] = []
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+      downloads.push(this.download)
+    })
+
+    const siblingA = { ...owner, profile_code: 'A1B2' }
+    const siblingB = { ...owner, profile_code: '9F04' }
+
+    fetchReport.mockResolvedValueOnce(Response.json(siblingA))
+    const viewA = render(<LessonEvidence student="raw-student-id-alpha" parentToken="adult-secret" />)
+    fireEvent.click(screen.getByRole('button', { name: 'Open learning report' }))
+    await screen.findByRole('region', { name: 'Grade 4 learning progress' })
+    expect(screen.getByText('Profile A1B2')).toBeVisible()
+
+    fetchReport.mockResolvedValueOnce(Response.json(siblingA))
+    fireEvent.click(screen.getByRole('button', { name: 'Download report' }))
+    await waitFor(() => expect(downloads).toHaveLength(1))
+    expect(screen.getByText(/learning-report-profile-a1b2\.html/)).toBeVisible()
+    const htmlA = await readBlob(createObjectURL.mock.calls[0][0])
+    viewA.unmount()
+
+    fetchReport.mockResolvedValueOnce(Response.json(siblingB))
+    render(<LessonEvidence student="raw-student-id-beta" parentToken="adult-secret" />)
+    fireEvent.click(screen.getByRole('button', { name: 'Open learning report' }))
+    await screen.findByRole('region', { name: 'Grade 4 learning progress' })
+    expect(screen.getByText('Profile 9F04')).toBeVisible()
+
+    fetchReport.mockResolvedValueOnce(Response.json(siblingB))
+    fireEvent.click(screen.getByRole('button', { name: 'Download report' }))
+    await waitFor(() => expect(downloads).toHaveLength(2))
+    expect(screen.getByText(/learning-report-profile-9f04\.html/)).toBeVisible()
+    const htmlB = await readBlob(createObjectURL.mock.calls[1][0])
+
+    expect(downloads).toEqual(['learning-report-profile-a1b2.html', 'learning-report-profile-9f04.html'])
+    expect(htmlA).toContain('<title>Nightfall · Learning report · Profile A1B2</title>')
+    expect(htmlA).toContain('<p>Profile A1B2</p>')
+    expect(htmlB).toContain('<title>Nightfall · Learning report · Profile 9F04</title>')
+    expect(htmlB).toContain('<p>Profile 9F04</p>')
+    expect(htmlA).not.toBe(htmlB)
+    for (const doc of [htmlA, htmlB]) {
+      for (const secret of ['raw-student-id-alpha', 'raw-student-id-beta', 'adult-secret', '<script']) {
+        expect(doc).not.toContain(secret)
+      }
+    }
+
+    // Mismatched profile_code on export is rejected by sameSnapshot.
+    fetchReport.mockResolvedValueOnce(Response.json(siblingA))
+    fireEvent.click(screen.getByRole('button', { name: 'Download report' }))
+    expect(await screen.findByText(/The report has changed/)).toBeVisible()
+  })
 })

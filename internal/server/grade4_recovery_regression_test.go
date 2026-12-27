@@ -963,3 +963,265 @@ func TestGrade4LessonStateRecoverySupportAndRegroupFocus(t *testing.T) {
 		familyRequest(t, h, learner, http.MethodPost, "/api/study/answer", string(payload5), http.StatusOK)
 	})
 }
+
+func TestGrade4BlindHouseholdRecoveryAndReportIdentity(t *testing.T) {
+	t.Run("repaired_provisional_prereqs_survive_later_miss_and_order_startable_first", func(t *testing.T) {
+		h, reboot := durableFixture(t, true)
+		learner := h.profile(t, true)
+		now := time.Now().UTC()
+
+		// Seed the exact provisional addition chain from placement:
+		// arith.add.single -> arith.add.double -> arith.add.carry -> arith.add.triple.
+		prereqs := []string{"arith.add.single", "arith.add.double", "arith.add.carry"}
+		for _, cid := range prereqs {
+			if err := h.db.UpsertProgress(&storage.ConceptProgress{
+				StudentID:       learner.ID,
+				ConceptID:       cid,
+				Status:          string(mastery.StatusPracticing),
+				PlacementSeeded: true,
+				IsProvisional:   true,
+				WeaknessScore:   0.1,
+				SM2EFactor:      2.5,
+				LastAttempted:   &now,
+			}); err != nil {
+				t.Fatalf("seed provisional %s: %v", cid, err)
+			}
+		}
+
+		submitStudy := func(host *restartHost, cid, q, expected, answer, subID string) map[string]any {
+			t.Helper()
+			host.app.eng.SetStudyAnchor(learner.ID, cid, expected)
+			payload, _ := json.Marshal(map[string]any{
+				"concept_id":    cid,
+				"answer":        answer,
+				"elapsed":       4.0,
+				"question":      q,
+				"submission_id": subID,
+			})
+			raw := familyRequest(t, host, learner, http.MethodPost, "/api/study/answer", string(payload), http.StatusOK)
+			var out map[string]any
+			if err := json.Unmarshal([]byte(raw), &out); err != nil {
+				t.Fatalf("decode study answer %s: %v raw=%s", subID, err, raw)
+			}
+			return out
+		}
+
+		// Two misses on arith.add.triple demote all three unrepaired provisional prerequisites.
+		submitStudy(h, "arith.add.triple", "What is 248 + 135? (enter a number)", "383", "373", "triple-m1")
+		m2 := submitStudy(h, "arith.add.triple", "What is 416 + 229? (enter a number)", "645", "635", "triple-m2")
+
+		// Finding 2: blocked prerequisites must surface the immediately startable lesson
+		// (arith.add.single) first, ahead of locked later prerequisites in teaching order.
+		blockedRaw, _ := json.Marshal(m2["blocked_prerequisite_details"])
+		var blocked []engine.EligibilityPrereq
+		if err := json.Unmarshal(blockedRaw, &blocked); err != nil || len(blocked) != 3 {
+			t.Fatalf("expected 3 blocked_prerequisite_details after 2 misses, err=%v got=%s", err, string(blockedRaw))
+		}
+		if blocked[0].ConceptID != "arith.add.single" || !blocked[0].Eligible {
+			t.Fatalf("first blocked prerequisite must be startable arith.add.single, got %+v", blocked)
+		}
+		if blocked[1].ConceptID != "arith.add.double" || blocked[1].Eligible {
+			t.Fatalf("second blocked prerequisite must be locked arith.add.double, got %+v", blocked)
+		}
+		if blocked[2].ConceptID != "arith.add.carry" || blocked[2].Eligible {
+			t.Fatalf("third blocked prerequisite must be locked arith.add.carry, got %+v", blocked)
+		}
+		// Practice on the first listed prerequisite starts immediately; the later ones remain locked.
+		familyRequest(t, h, learner, http.MethodGet, "/api/lessons/arith.add.single/practice?count=1", "", http.StatusOK)
+		familyRequest(t, h, learner, http.MethodGet, "/api/lessons/arith.add.carry/practice?count=1", "", http.StatusForbidden)
+
+		// Complete clean 2/2 direct practice repair across all three prerequisites (6/6 total).
+		repairItems := []struct {
+			cid string
+			q1  string
+			a1  string
+			q2  string
+			a2  string
+		}{
+			{"arith.add.single", "What is 4 + 3? (enter a number)", "7", "What is 5 + 2? (enter a number)", "7"},
+			{"arith.add.double", "What is 21 + 14? (enter a number)", "35", "What is 32 + 15? (enter a number)", "47"},
+			{"arith.add.carry", "What is 28 + 15? (enter a number)", "43", "What is 37 + 16? (enter a number)", "53"},
+		}
+		for _, item := range repairItems {
+			submitStudy(h, item.cid, item.q1, item.a1, item.a1, item.cid+"-ok1")
+			submitStudy(h, item.cid, item.q2, item.a2, item.a2, item.cid+"-ok2")
+			p, err := h.db.GetProgress(learner.ID, item.cid)
+			if err != nil || p == nil {
+				t.Fatalf("load repaired %s: %v", item.cid, err)
+			}
+			if !p.IsProvisional {
+				t.Fatalf("practice repair on %s must keep IsProvisional=true (no independent credit)", item.cid)
+			}
+			if p.Status != string(mastery.StatusPracticing) {
+				t.Fatalf("repaired %s status = %q, want PRACTICING", item.cid, p.Status)
+			}
+		}
+
+		// arith.add.triple is eligible again.
+		familyRequest(t, h, learner, http.MethodGet, "/api/lessons/arith.add.triple/practice?count=1", "", http.StatusOK)
+
+		// Finding 1 (without reload): first miss after returning must NOT halt or re-demote.
+		m3 := submitStudy(h, "arith.add.triple", "What is 375 + 157? (enter a number)", "532", "522", "triple-post-m1")
+		if halted, _ := m3["halted"].(bool); halted {
+			t.Fatalf("first miss after prerequisite repair must not halt: %+v", m3)
+		}
+		if _, hasBlocked := m3["blocked_prerequisites"]; hasBlocked {
+			t.Fatalf("first miss after prerequisite repair must not re-lock prerequisites: %+v", m3)
+		}
+		familyRequest(t, h, learner, http.MethodGet, "/api/lessons/arith.add.triple/practice?count=1", "", http.StatusOK)
+
+		// Finding 1 (second miss after return, same session): triggers halted + CheckProvisionalFallback,
+		// yet repaired prerequisites stay PRACTICING (still provisional) instead of repeating 6 items.
+		m4 := submitStudy(h, "arith.add.triple", "What is 468 + 257? (enter a number)", "725", "715", "triple-post-m2")
+		if _, hasBlocked := m4["blocked_prerequisites"]; hasBlocked {
+			t.Fatalf("second miss after recent 6/6 repair must not re-demote repaired prerequisites: %+v", m4)
+		}
+		for _, cid := range prereqs {
+			p, err := h.db.GetProgress(learner.ID, cid)
+			if err != nil || p == nil {
+				t.Fatalf("load %s after second miss: %v", cid, err)
+			}
+			if p.Status != string(mastery.StatusPracticing) || !p.IsProvisional {
+				t.Fatalf("repaired %s after second miss = (status=%q provisional=%v), want (PRACTICING, true)", cid, p.Status, p.IsProvisional)
+			}
+		}
+
+		// Finding 1 (after simulated reload / fresh server on same SQLite DB): direct fallback
+		// still protects recently repaired prerequisites while keeping IsProvisional=true.
+		hReload := reboot()
+		demotedAfterReload, err := hReload.app.eng.CheckProvisionalFallback(learner.ID, "arith.add.triple")
+		if err != nil {
+			t.Fatalf("CheckProvisionalFallback after reload: %v", err)
+		}
+		if len(demotedAfterReload) != 0 {
+			t.Fatalf("expected 0 demotions after reload for repaired prerequisites, got %v", demotedAfterReload)
+		}
+		for _, cid := range prereqs {
+			p, err := hReload.db.GetProgress(learner.ID, cid)
+			if err != nil || p == nil {
+				t.Fatalf("load %s after reload fallback: %v", cid, err)
+			}
+			if p.Status != string(mastery.StatusPracticing) || !p.IsProvisional {
+				t.Fatalf("repaired %s after reload = (status=%q provisional=%v), want (PRACTICING, true)", cid, p.Status, p.IsProvisional)
+			}
+		}
+
+		// Control (actual prerequisite failure): missing directly on arith.add.carry drops its streak to 0,
+		// so fallback on arith.add.triple still demotes arith.add.carry while keeping single/double intact.
+		submitStudy(hReload, "arith.add.carry", "What is 49 + 27? (enter a number)", "76", "66", "carry-real-miss")
+		demotedAfterFailure, err := hReload.app.eng.CheckProvisionalFallback(learner.ID, "arith.add.triple")
+		if err != nil {
+			t.Fatalf("CheckProvisionalFallback after carry miss: %v", err)
+		}
+		if len(demotedAfterFailure) != 1 || demotedAfterFailure[0] != "arith.add.carry" {
+			t.Fatalf("expected only failed arith.add.carry to demote, got %v", demotedAfterFailure)
+		}
+		pCarry, _ := hReload.db.GetProgress(learner.ID, "arith.add.carry")
+		pDouble, _ := hReload.db.GetProgress(learner.ID, "arith.add.double")
+		pSingle, _ := hReload.db.GetProgress(learner.ID, "arith.add.single")
+		if pCarry == nil || pCarry.Status != string(mastery.StatusLearning) {
+			t.Fatalf("failed prerequisite arith.add.carry should demote back to LEARNING, got %+v", pCarry)
+		}
+		if pDouble == nil || pDouble.Status != string(mastery.StatusPracticing) {
+			t.Fatalf("cleanly repaired arith.add.double should remain PRACTICING, got %+v", pDouble)
+		}
+		if pSingle == nil || pSingle.Status != string(mastery.StatusPracticing) {
+			t.Fatalf("cleanly repaired arith.add.single should remain PRACTICING, got %+v", pSingle)
+		}
+	})
+
+	t.Run("flag_off_keeps_provisional_fallback_unchanged", func(t *testing.T) {
+		t.Setenv("MATHUA_GRADE4", "0")
+		store, err := storage.NewSQLiteStore(filepath.Join(t.TempDir(), "flagoff-fallback.db"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = store.Close() })
+		d, err := concepts.LoadDir("../../data/concepts")
+		if err != nil {
+			t.Fatal(err)
+		}
+		reg := generator.NewRegistry()
+		arithmetic.Register(reg)
+		eng := engine.New(store, d, reg, nil, nil)
+		st, err := eng.CreateStudent("flagoff_provisional")
+		if err != nil {
+			t.Fatal(err)
+		}
+		now := time.Now().UTC()
+		if err := store.UpsertProgress(&storage.ConceptProgress{
+			StudentID:       st.ID,
+			ConceptID:       "arith.add.single",
+			Status:          string(mastery.StatusPracticing),
+			PlacementSeeded: true,
+			IsProvisional:   true,
+			Attempts:        2,
+			Streak:          1,
+			BestStreak:      2,
+			WeaknessScore:   0.2,
+			SM2EFactor:      2.5,
+			LastAttempted:   &now,
+		}); err != nil {
+			t.Fatalf("seed provisional prereq: %v", err)
+		}
+		demoted, err := eng.CheckProvisionalFallback(st.ID, "arith.add.double")
+		if err != nil {
+			t.Fatalf("CheckProvisionalFallback: %v", err)
+		}
+		if len(demoted) != 1 || demoted[0] != "arith.add.single" {
+			t.Fatalf("flag-off fallback demoted = %v, want [arith.add.single]", demoted)
+		}
+	})
+
+	t.Run("sibling_evidence_and_export_include_distinct_privacy_safe_profile_codes", func(t *testing.T) {
+		h, _ := durableFixture(t, true)
+		owner := h.profile(t, true)
+		if err := h.db.SetStudentRole(owner.ID, storage.RoleOwner); err != nil {
+			t.Fatalf("promote owner: %v", err)
+		}
+		guestA := h.profile(t, true)
+		guestB := h.profile(t, true)
+
+		callOwner := func(path string, payload map[string]any) (string, string) {
+			t.Helper()
+			b, _ := json.Marshal(payload)
+			req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(string(b)))
+			req.Header.Set("Authorization", "Bearer "+owner.Token)
+			req.Header.Set("Content-Type", "application/json")
+			rec := httptest.NewRecorder()
+			h.mux.ServeHTTP(rec, req)
+			if rec.Code != http.StatusOK {
+				t.Fatalf("%s returned %d: %s", path, rec.Code, rec.Body.String())
+			}
+			var out struct {
+				ProfileCode string `json:"profile_code"`
+			}
+			if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
+				t.Fatalf("decode %s: %v", path, err)
+			}
+			return out.ProfileCode, rec.Body.String()
+		}
+
+		evCodeA, evRawA := callOwner("/api/admin/lantern/evidence", map[string]any{"student_id": guestA.ID})
+		evCodeB, evRawB := callOwner("/api/admin/lantern/evidence", map[string]any{"student_id": guestB.ID})
+		exCodeA, exRawA := callOwner("/api/admin/lantern/controls", map[string]any{"student_id": guestA.ID, "action": "export"})
+		exCodeB, exRawB := callOwner("/api/admin/lantern/controls", map[string]any{"student_id": guestB.ID, "action": "export"})
+
+		if evCodeA != familyProfileCode(guestA.ID) || exCodeA != evCodeA {
+			t.Fatalf("guestA profile_code mismatch: evidence=%q export=%q want=%q", evCodeA, exCodeA, familyProfileCode(guestA.ID))
+		}
+		if evCodeB != familyProfileCode(guestB.ID) || exCodeB != evCodeB {
+			t.Fatalf("guestB profile_code mismatch: evidence=%q export=%q want=%q", evCodeB, exCodeB, familyProfileCode(guestB.ID))
+		}
+		if evCodeA == evCodeB || len(evCodeA) != 4 || len(evCodeB) != 4 {
+			t.Fatalf("expected distinct 4-char profile_codes, got A=%q B=%q", evCodeA, evCodeB)
+		}
+		for label, raw := range map[string]string{"evA": evRawA, "evB": evRawB, "exA": exRawA, "exB": exRawB} {
+			for _, secret := range []string{guestA.ID, guestB.ID, owner.ID, owner.Token} {
+				if strings.Contains(raw, secret) {
+					t.Fatalf("%s leaked private identifier %q", label, secret)
+				}
+			}
+		}
+	})
+}

@@ -1118,3 +1118,65 @@ describe('Recovery HOLD regressions: reload support, protective cooldown and reg
     })
   })
 })
+
+describe('BLIND-HOUSEHOLD Findings 2 & 3: Actionable prerequisite ordering and cross-tab parent Lock', () => {
+  it('lists immediately startable prerequisite first, labels locked steps clearly and keeps return links intact', () => {
+    const stack = ['/learn?concept=arith.add.triple']
+    const prereqs = [
+      { conceptId: 'arith.add.carry', title: 'Adding with carrying', state: 'in_progress', met: false, eligible: false },
+      { conceptId: 'arith.add.double', title: 'Two-digit addition', state: 'in_progress', met: false, eligible: false },
+      { conceptId: 'arith.add.single', title: 'Single-digit addition', state: 'in_progress', met: false, eligible: true },
+    ]
+    render(<PrerequisitePanel prerequisites={prereqs} returnStack={stack} actionTarget="learn" />)
+
+    expect(screen.getByText(/Start with Single-digit addition below/i)).toBeVisible()
+    const links = screen.getAllByRole('link', { name: /Open / })
+    expect(links.map(el => el.textContent)).toEqual([
+      'Open Single-digit addition →',
+      'Open Adding with carrying →',
+      'Open Two-digit addition →',
+    ])
+    expect(links[0].getAttribute('href')).toBe(
+      '/learn?concept=arith.add.single&return=%2Flearn%3Fconcept%3Darith.add.triple',
+    )
+    expect(screen.getByText(/Start here · Practice needed · Required prerequisite/)).toBeVisible()
+    expect(screen.getAllByText(/Unlocks after earlier lesson · Required prerequisite/)).toHaveLength(2)
+  })
+
+  it('broadcasts deliberate Lock across sibling parent views without storing secrets and locks on sibling signal', async () => {
+    vi.stubEnv('MATHUA_GRADE4', '1')
+    vi.mocked(api.login).mockResolvedValue({ token: 'parent_secret_tok' } as never)
+    vi.mocked(auth.authedFetch)
+      .mockResolvedValueOnce(Response.json({ role: 'owner' }))
+      .mockResolvedValueOnce(Response.json({ learners: [] }))
+      .mockResolvedValueOnce(Response.json({ role: 'owner' }))
+      .mockResolvedValueOnce(Response.json({ learners: [] }))
+
+    render(<ParentPage />)
+    fireEvent.change(screen.getByLabelText('Parent username'), { target: { value: 'localparent' } })
+    fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'TempPass123!' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Open parent access' }))
+
+    const lockBtn = await screen.findByRole('button', { name: 'Lock' })
+    fireEvent.click(lockBtn)
+    expect(await screen.findByLabelText('Password')).toBeVisible()
+
+    const signal = localStorage.getItem('mathua_family_parent_lock') ?? ''
+    expect(signal).toBeTruthy()
+    for (const secret of ['parent_secret_tok', 'localparent', 'TempPass123!']) {
+      expect(signal).not.toContain(secret)
+    }
+
+    // Re-authenticate in a sibling view and simulate another tab clicking Lock via StorageEvent.
+    fireEvent.change(screen.getByLabelText('Parent username'), { target: { value: 'localparent' } })
+    fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'TempPass123!' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Open parent access' }))
+    expect(await screen.findByRole('button', { name: 'Lock' })).toBeVisible()
+
+    act(() => {
+      window.dispatchEvent(new StorageEvent('storage', { key: 'mathua_family_parent_lock', newValue: '1700000000:abc123' }))
+    })
+    expect(await screen.findByLabelText('Password')).toBeVisible()
+    expect(screen.queryByRole('button', { name: 'Lock' })).toBeNull()
+  })
+})

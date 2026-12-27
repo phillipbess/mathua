@@ -2434,7 +2434,7 @@ func (e *Engine) submitAnswerWithTask(studentID, conceptID, answer, expected str
 				halted = true
 			}
 		}
-		if e.studyMisses[missKey] >= 2 {
+		if missCount >= 2 {
 			halted = true
 			xp = 0
 			c := e.dag.Concept(conceptID)
@@ -2446,6 +2446,9 @@ func (e *Engine) submitAnswerWithTask(studentID, conceptID, answer, expected str
 				}
 				remedial = append(remedial, conceptID)
 			}
+		}
+		if e.grade4 && halted {
+			delete(e.studyMisses, missKey)
 		}
 		// Same rule as the practice path: a wrong answer answered implausibly fast, twice.
 		// It used to require two misses on the concept as well, so a learner who rushed once
@@ -2769,7 +2772,11 @@ func (e *Engine) commitStudyAnswer(studentID, conceptID, submissionID, answer st
 
 	e.mu.Lock()
 	if !gr.Correct {
-		e.studyMisses[missKey] = missCount
+		if e.grade4 && halted {
+			delete(e.studyMisses, missKey)
+		} else {
+			e.studyMisses[missKey] = missCount
+		}
 		if ga.operation == "routine_quiz" {
 			e.enqueueQuizRemedialLocked(studentID, conceptID)
 			res.Remedial = append([]string(nil), e.quizRemedial[studentID]...)
@@ -3191,6 +3198,18 @@ func isGrade4DirectPlacementCleared(p *storage.ConceptProgress) bool {
 		p.Status == string(mastery.StatusPracticing) && p.WeaknessScore < 0.2
 }
 
+// isGrade4ProvisionalRepaired reports whether a provisional prerequisite
+// already has clean recent direct practice repair in Grade 4 mode.
+// IsProvisional remains true so practice never grants independent credit,
+// while preventing a later miss on a dependent topic from forcing repeated
+// prerequisite work that the learner just passed cleanly.
+func isGrade4ProvisionalRepaired(p *storage.ConceptProgress, now time.Time) bool {
+	return p != nil && p.IsProvisional &&
+		p.Status == string(mastery.StatusPracticing) &&
+		p.Attempts >= 2 && p.Streak >= 1 && p.BestStreak >= 2 &&
+		p.LastAttempted != nil && now.Sub(*p.LastAttempted) < 14*24*time.Hour
+}
+
 // Grade4PromptKey normalizes a prompt to its canonical lowercase option-free
 // stem so NextReviewQuestion deduplication and server-side freshness reporting
 // share one key definition and treat shuffled A)-D) copies as one item.
@@ -3220,10 +3239,11 @@ func (e *Engine) filterGrade4RemedialTargets(studentID string, targets []string)
 				p.LastAttempted != nil && now.Sub(*p.LastAttempted) < 14*24*time.Hour {
 				continue
 			}
-			// Directly placement-passed non-provisional prerequisites stay out of
-			// automatic remedial enqueue so a cooldown does not bounce the learner
-			// back to a cleared foundation ahead of genuine frontier uncertainty.
-			if isGrade4DirectPlacementCleared(p) {
+			// Directly placement-passed non-provisional prerequisites and
+			// recently repaired provisional prerequisites stay out of automatic
+			// remedial enqueue so a later miss on a dependent topic does not
+			// bounce the learner back through already-completed prerequisite work.
+			if isGrade4DirectPlacementCleared(p) || isGrade4ProvisionalRepaired(p, now) {
 				continue
 			}
 		}
@@ -3269,9 +3289,10 @@ func (e *Engine) resolveRemedialPrerequisites(studentID string, conceptID string
 	bestRank := 999
 	bestStreak := 999999
 
+	now := nowUTC()
 	for _, p := range prereqs {
 		prog := progressMap[p.ID]
-		if e.grade4 && isGrade4DirectPlacementCleared(prog) {
+		if e.grade4 && (isGrade4DirectPlacementCleared(prog) || isGrade4ProvisionalRepaired(prog, now)) {
 			continue
 		}
 		var rank int
@@ -3967,6 +3988,7 @@ func (e *Engine) CheckProvisionalFallback(studentID, conceptID string) ([]string
 	if c == nil {
 		return nil, nil
 	}
+	now := nowUTC()
 	var demoted []string
 	for _, prereqID := range c.Prerequisites {
 		p, err := e.repo.GetProgress(studentID, prereqID)
@@ -3974,6 +3996,9 @@ func (e *Engine) CheckProvisionalFallback(studentID, conceptID string) ([]string
 			return nil, fmt.Errorf("load prerequisite progress %s: %w", prereqID, err)
 		}
 		if p != nil && p.IsProvisional {
+			if e.grade4 && isGrade4ProvisionalRepaired(p, now) {
+				continue
+			}
 			p.Status = string(mastery.StatusLearning)
 			p.Streak = 0
 			p.WeaknessScore = 0.8

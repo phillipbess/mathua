@@ -153,6 +153,7 @@ export type OwnerControls = {
 }
 
 export type EvidenceResponse = {
+  profile_code?: string
   dimensions?: Dimension[]
   decision?: Decision
   weekly?: Weekly
@@ -161,6 +162,16 @@ export type EvidenceResponse = {
   course_weekly?: CourseWeekly
   stance?: ParentStance
   controls?: OwnerControls
+}
+
+export function sanitizeProfileCode(raw?: string | null): string {
+  const trimmed = (raw ?? '').trim().toUpperCase()
+  return /^[A-Z0-9]{2,12}$/.test(trimmed) ? trimmed : ''
+}
+
+export function learningReportFilename(profileCode?: string | null): string {
+  const safe = sanitizeProfileCode(profileCode)
+  return safe ? `learning-report-profile-${safe.toLowerCase()}.html` : 'learning-report.html'
 }
 
 // A family report is a read-only view of the quiz, review and practice
@@ -257,30 +268,33 @@ export function overview(items: Dimension[], weekly: Weekly) {
   return { skill, priority, quizLabel, reviewLabel, reviewOutcome }
 }
 
+export type DisplayedSnapshot = {
+  items: Dimension[]
+  weekly: Weekly
+  decision: Decision | null
+  topics?: ReviewedTopic[]
+  strands?: StrandSummary[]
+  courseWeekly?: CourseWeekly | null
+  stance?: ParentStance | null
+  profileCode?: string
+}
+
 // Only allow one already displayed snapshot to leave the application. The
 // rolling window clock will move between reads. Any changed fact requires
 // reopening the report. The decision's pending question is private.
-export function sameSnapshot(
-  items: Dimension[],
-  weekly: Weekly,
-  decision: Decision | null,
-  fresh: EvidenceResponse,
-  topics: ReviewedTopic[] = [],
-  strands: StrandSummary[] = [],
-  courseWeekly: CourseWeekly | null = null,
-  stance: ParentStance | null = null,
-) {
+export function sameSnapshot(displayed: DisplayedSnapshot, fresh: EvidenceResponse) {
   if (!fresh.controls || !completeHistory(fresh.dimensions, fresh.weekly)) return false
   const facts = (w: Weekly) => ({ ...w, window_start: undefined, as_of: undefined })
   const cwFacts = (c?: CourseWeekly | null) => (c ? { ...c, window_start: undefined, as_of: undefined } : null)
-  return JSON.stringify(items) === JSON.stringify(fresh.dimensions)
-    && JSON.stringify(facts(weekly)) === JSON.stringify(facts(fresh.weekly))
-    && (decision?.reason ?? '') === (fresh.decision?.reason ?? '')
-    && Boolean(decision?.assisted) === Boolean(fresh.decision?.assisted)
-    && JSON.stringify(topics) === JSON.stringify(fresh.topics ?? [])
-    && JSON.stringify(strands) === JSON.stringify(fresh.strands ?? [])
-    && JSON.stringify(cwFacts(courseWeekly)) === JSON.stringify(cwFacts(fresh.course_weekly))
-    && JSON.stringify(stance ?? null) === JSON.stringify(fresh.stance ?? null)
+  return sanitizeProfileCode(displayed.profileCode) === sanitizeProfileCode(fresh.profile_code)
+    && JSON.stringify(displayed.items) === JSON.stringify(fresh.dimensions)
+    && JSON.stringify(facts(displayed.weekly)) === JSON.stringify(facts(fresh.weekly))
+    && (displayed.decision?.reason ?? '') === (fresh.decision?.reason ?? '')
+    && Boolean(displayed.decision?.assisted) === Boolean(fresh.decision?.assisted)
+    && JSON.stringify(displayed.topics ?? []) === JSON.stringify(fresh.topics ?? [])
+    && JSON.stringify(displayed.strands ?? []) === JSON.stringify(fresh.strands ?? [])
+    && JSON.stringify(cwFacts(displayed.courseWeekly ?? null)) === JSON.stringify(cwFacts(fresh.course_weekly))
+    && JSON.stringify(displayed.stance ?? null) === JSON.stringify(fresh.stance ?? null)
 }
 
 export function utcStamp(raw: string) {
@@ -302,8 +316,10 @@ export function localStamp(raw: string) {
 
 // Create a standalone document with no scripts, external assets, form
 // values or copied markup. Only explicitly selected lines become text.
-export function readableCopy(panel: HTMLElement) {
-  const output = document.implementation.createHTMLDocument('Nightfall · Learning report')
+export function readableCopy(panel: HTMLElement, profileCode?: string | null) {
+  const safeCode = sanitizeProfileCode(profileCode)
+  const title = safeCode ? `Nightfall · Learning report · Profile ${safeCode}` : 'Nightfall · Learning report'
+  const output = document.implementation.createHTMLDocument(title)
   const csp = output.createElement('meta')
   csp.httpEquiv = 'Content-Security-Policy'
   csp.content = "default-src 'none'; style-src 'unsafe-inline'"

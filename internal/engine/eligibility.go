@@ -3,6 +3,7 @@ package engine
 import (
 	"fmt"
 	"os"
+	"sort"
 	"time"
 
 	"github.com/chuma-beep/mathua/internal/scheduler"
@@ -23,12 +24,14 @@ type ConceptEligibility struct {
 }
 
 // EligibilityPrereq names one prerequisite and whether it is satisfied. `Met`
-// is the server's verdict; the client renders it and never recomputes it.
+// and `Eligible` are the server's verdicts; the client renders them and never
+// recomputes them.
 type EligibilityPrereq struct {
 	ConceptID string `json:"conceptId"`
 	Title     string `json:"title"`
 	State     string `json:"state"`
 	Met       bool   `json:"met"`
+	Eligible  bool   `json:"eligible"`
 }
 
 // EligibilityFor reports whether the learner may enter the /learn loop for a
@@ -67,15 +70,48 @@ func (e *Engine) EligibilityFor(studentID, conceptID string) (*ConceptEligibilit
 		pre := e.dag.Concept(pid)
 		title := pid
 		state := ""
+		preEligible := true
 		if pre != nil {
 			title = pre.Label
-			state = scheduler.EligibilityOf(snapshots, now, pre).State
+			preEl := scheduler.EligibilityOf(snapshots, now, pre)
+			state = preEl.State
+			preEligible = preEl.Eligible
 		}
 		out.Prerequisites = append(out.Prerequisites, EligibilityPrereq{
 			ConceptID: pid,
 			Title:     title,
 			State:     state,
 			Met:       !missing[pid],
+			Eligible:  preEligible,
+		})
+	}
+	if e.grade4 && len(out.Prerequisites) > 1 {
+		topoIndex := make(map[string]int, len(e.dag.Order()))
+		for idx, node := range e.dag.Order() {
+			topoIndex[node.ID] = idx
+		}
+		rank := func(p EligibilityPrereq) int {
+			if !p.Met && p.Eligible {
+				return 0
+			}
+			if !p.Met {
+				return 1
+			}
+			return 2
+		}
+		sort.SliceStable(out.Prerequisites, func(i, j int) bool {
+			ri, rj := rank(out.Prerequisites[i]), rank(out.Prerequisites[j])
+			if ri != rj {
+				return ri < rj
+			}
+			if ri == 1 {
+				ti, oki := topoIndex[out.Prerequisites[i].ConceptID]
+				tj, okj := topoIndex[out.Prerequisites[j].ConceptID]
+				if oki && okj && ti != tj {
+					return ti < tj
+				}
+			}
+			return false
 		})
 	}
 
@@ -91,6 +127,7 @@ func (e *Engine) EligibilityFor(studentID, conceptID string) (*ConceptEligibilit
 		for i := range out.Prerequisites {
 			out.Prerequisites[i].Met = true
 			out.Prerequisites[i].State = "mastered"
+			out.Prerequisites[i].Eligible = true
 		}
 	}
 	return out, nil

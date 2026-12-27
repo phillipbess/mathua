@@ -2343,12 +2343,16 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
               const fromDetail = detailById.get(id)
               if (fromDetail) return fromDetail
               const fromReadiness = prerequisites.find(p => p.conceptId === id)
-              return {
+              const item: EligibilityPrereq = {
                 conceptId: id,
                 title: fromReadiness?.title ?? concepts.find(c => c.id === id)?.label ?? id,
                 state: fromReadiness?.state ?? '',
                 met: false,
               }
+              if (fromReadiness?.eligible !== undefined) {
+                item.eligible = fromReadiness.eligible
+              }
+              return item
             })
             return (
               <div key={e.key} data-testid="prereq-gate-card">
@@ -2713,12 +2717,19 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
                     intro={family
                       ? 'Open the prerequisite lesson below to finish it, then come back here. Your answer is saved.'
                       : 'Study the prerequisites below, then use their practice action. Return here when you are ready.'}
-                    prerequisites={(qe.blockedPrerequisiteIds?.length ? qe.blockedPrerequisiteIds : prerequisites.flatMap(p => p.met ? [] : [p.conceptId])).map(id => ({
-                      conceptId: id,
-                      title: prerequisites.find(p => p.conceptId === id)?.title ?? concepts.find(c => c.id === id)?.label ?? id,
-                      state: prerequisites.find(p => p.conceptId === id)?.state ?? '',
-                      met: false,
-                    }))}
+                    prerequisites={(qe.blockedPrerequisiteIds?.length ? qe.blockedPrerequisiteIds : prerequisites.flatMap(p => p.met ? [] : [p.conceptId])).map(id => {
+                      const match = prerequisites.find(p => p.conceptId === id)
+                      const item: EligibilityPrereq = {
+                        conceptId: id,
+                        title: match?.title ?? concepts.find(c => c.id === id)?.label ?? id,
+                        state: match?.state ?? '',
+                        met: false,
+                      }
+                      if (match?.eligible !== undefined) {
+                        item.eligible = match.eligible
+                      }
+                      return item
+                    })}
                     returnStack={prereqStack}
                     actionTarget={family ? 'learn' : 'study'}
                   />

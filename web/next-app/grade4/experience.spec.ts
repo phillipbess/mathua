@@ -211,9 +211,10 @@ test('a parent can read this learner only, without replacing the guest session',
   const download = page.waitForEvent('download')
   await note.getByRole('button', { name: 'Download report' }).press('Enter')
   const report = await download
-  expect(report.suggestedFilename()).toBe('learning-report.html')
+  expect(report.suggestedFilename()).toMatch(/^learning-report-profile-[0-9a-f]{4}\.html$/)
   const html = await readFile(await report.path(), 'utf8')
   expect(html).toContain('Grade 4 Mathematics Course')
+  expect(html).toMatch(/Profile [0-9A-F]{4}/)
   expect(html).toContain('Two-digit multiplication')
   expect(html).toContain('Last 7 days')
   expect(html).toContain('Quiz · Earlier than the last 7 days')

@@ -1668,6 +1668,7 @@ export interface EligibilityPrereq {
 	title: string
 	state: string
 	met: boolean
+	eligible?: boolean
 }
 
 export interface ReadinessRes {
