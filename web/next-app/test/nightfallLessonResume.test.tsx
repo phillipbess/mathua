@@ -471,6 +471,7 @@ describe('Nightfall LearnStepper resume and UX', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Check' }))
     expect(await screen.findByText(/Nice work finishing Adding multi-digit numbers/i)).toBeInTheDocument()
     expect(screen.getByText(/Go back to see if you need another round/)).toBeVisible()
+    await waitFor(() => expect(screen.getByRole('region', { name: 'Lesson complete' })).toHaveFocus())
     expect(screen.getByText(/Fresh answers you get right on your own help your star shine\./i)).toBeInTheDocument()
     expect(screen.queryByText(/will light its star/i)).toBeNull()
     expect(localStorage.getItem('mathua_g4_lesson_state:stu-1:arith.add.four_digit')).toBeNull()

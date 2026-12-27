@@ -613,6 +613,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
       (prevEntryBeforeLast?.kind === 'halt' && prevBeforeHalt?.kind === 'q' && prevBeforeHalt.feedback?.correct === false)
     )
   const lastMissFeedbackRef = useRef<HTMLDivElement>(null)
+  const completionRef = useRef<HTMLElement>(null)
 
   useEffect(() => {
     reduceMotion.current = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
@@ -622,6 +623,9 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
   useEffect(() => {
     const options: ScrollIntoViewOptions = { behavior: reduceMotion.current ? 'auto' : 'smooth', block: 'nearest' }
     if (lastEntryKind === 'done' || lastEntryKind === 'cooldown' || lastEntryKind === 'study_block_end') {
+      if (lastEntryKind === 'done' && completionRef.current && !completionRef.current.contains(document.activeElement)) {
+        completionRef.current.focus({ preventScroll: true })
+      }
       bottomRef.current?.scrollIntoView(options)
       return
     }
@@ -2455,7 +2459,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
           }
           if (e.kind === 'done') {
             if (family) return (
-              <section key={e.key} aria-label="Lesson complete" className={`${studyBlockStyles.lessonDone} overflow-hidden rounded-2xl border border-[#3c5684] bg-[#132343] text-[#fff9ec] shadow-[0_12px_32px_rgba(6,12,28,0.34)]`}>
+              <section key={e.key} ref={completionRef} tabIndex={-1} aria-label="Lesson complete" className={`${studyBlockStyles.lessonDone} overflow-hidden rounded-2xl border border-[#3c5684] bg-[#132343] text-[#fff9ec] shadow-[0_12px_32px_rgba(6,12,28,0.34)]`}>
                 <div className={studyBlockStyles.lessonDoneScene}>
                   <Observatory compact lit className={studyBlockStyles.lessonDoneRidge} />
                 </div>
