@@ -195,6 +195,9 @@ func grade4AddExplanation(a, b int) string {
 			big, small = small, big
 		}
 		if sum < 10 {
+			if a == b {
+				return fmt.Sprintf("This is a double. Start at %d and count on %d more: %d + %d = %d.", a, b, a, b, sum)
+			}
 			return fmt.Sprintf("Start at the larger number %d and count on %d: %d + %d = %d (no regrouping needed).", big, small, big, small, sum)
 		}
 		if sum == 10 {

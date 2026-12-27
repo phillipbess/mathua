@@ -141,8 +141,10 @@ func TestGrade4Batch1Lessons(t *testing.T) {
 				checkLearnerCopy(t, kp.Label, kp.WorkedExample)
 			}
 			if tc.id == "arith.add.single" {
-				if !strings.Contains(joined, "Start with the larger number") || !strings.Contains(joined, "Count on by the other number") || strings.Contains(strings.ToLower(joined), "second number") {
-					t.Fatalf("arith.add.single subgoals must work for either addend order: %q", joined)
+				steps := strings.Join(body.KPs[0].Subgoals, " ")
+				if !strings.Contains(steps, "Start with the larger number") || !strings.Contains(steps, "Count on by the other number") ||
+					!strings.Contains(steps, "equal") || !strings.Contains(steps, "either") || strings.Contains(strings.ToLower(steps), "second number") {
+					t.Fatalf("arith.add.single subgoals must cover both orders and equal addends: %q", steps)
 				}
 			}
 			if tc.id == "arith.div.concept" {

@@ -723,3 +723,26 @@ func TestGrade4SevenReturnsArithmetic(t *testing.T) {
 		}
 	}
 }
+
+// Check the explanation directly so a random draw cannot miss an equal pair.
+func TestGrade4CountOnOrderAndDoubles(t *testing.T) {
+	for a := 1; a <= 9; a++ {
+		for b := 1; b <= 9; b++ {
+			text := strings.ToLower(grade4AddExplanation(a, b))
+			if a == b && (strings.Contains(text, "larger") || strings.Contains(text, "smaller")) {
+				t.Errorf("%d + %d has no larger or smaller addend: %q", a, b, text)
+			}
+			if a+b >= 10 {
+				continue
+			}
+			big, small := strconv.Itoa(max(a, b)), strconv.Itoa(min(a, b))
+			if !strings.Contains(text, big+" + "+small+" = "+strconv.Itoa(a+b)) ||
+				!strings.Contains(text, "count on "+small) {
+				t.Errorf("%d + %d needs a matching count-on and sum: %q", a, b, text)
+			}
+			if a != b && !strings.Contains(text, "larger number "+big) {
+				t.Errorf("%d + %d must start with the larger addend: %q", a, b, text)
+			}
+		}
+	}
+}

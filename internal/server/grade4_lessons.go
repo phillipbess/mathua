@@ -385,7 +385,7 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 				Label:   "Count on to add single-digit numbers",
 				Section: "Count on to add single-digit numbers",
 				Subgoals: []string{
-					"Start with the larger number",
+					"Start with the larger number. If they are equal, start with either one.",
 					"Count on by the other number",
 					"Check that changing the order gives the same sum",
 				},
