@@ -2560,7 +2560,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
                   ? 'Write the quotient, the letter R and the remainder.'
                   : family && conceptId === 'frac.ops.compare'
                     ? (/<,\s*=\s*or\s*>/i.test(qe.q.question) ? 'Tap <, = or > or type the symbol.' : 'Tap < or > or type the symbol.')
-                    : family && conceptId === 'arith.dec.add'
+                    : family && ['arith.dec.add', 'frac.basics.number_line', 'frac.basics.equivalent'].includes(conceptId)
                       ? 'Write your answer as a fraction.'
                       : family && conceptId === 'stat.data.line_plot'
                         ? (/^Scaled bar graph \(/i.test(qe.q.question)

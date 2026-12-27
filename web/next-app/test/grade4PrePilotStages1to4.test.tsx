@@ -344,6 +344,19 @@ describe('Grade 4 Pre-Pilot Stages 1-4 UI', () => {
     expect(container.firstChild).toBeNull()
   })
 
+  it('asks for fraction notation before scoring either right or wrong decimals', async () => {
+    const { incompleteAnswerGuidance } = await import('../lib/answerFormat')
+    for (const topic of ['frac.basics.number_line', 'frac.basics.equivalent']) {
+      const guide = (value: string, family = true) => incompleteAnswerGuidance(topic, 'What fraction names this point?', value, family)
+      expect(guide('0.5')).toMatch(/fraction/)
+      for (const value of ['.875', '0.7', '1', '(4)/(())', '1 1/2']) {
+        expect(guide(value)).toBe(guide('0.5'))
+        expect(guide(value, false)).toBeNull()
+      }
+      for (const value of ['1/2', '3/6', '2/6', '(3)/(6)', '\\frac{3}{6}']) expect(guide(value)).toBeNull()
+    }
+  })
+
   it('guides bare or trailing-slash equivalent-fraction inputs neutrally in ReviewHost without submitting and stays off when flag is 0', async () => {
     const { incompleteAnswerGuidance } = await import('../lib/answerFormat')
     const { toPlainAnswer } = await import('../components/math/plainAnswer')

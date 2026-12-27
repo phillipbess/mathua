@@ -6252,6 +6252,9 @@ func TestGrade4AnswerIntegrityFormatAndGradingSentinel(t *testing.T) {
 	for _, topic := range topics {
 		af := engG4.AnswerFormatFor(topic.ID)
 		hintLower := strings.ToLower(af.Hint)
+		if (topic.ID == "frac.basics.number_line" || topic.ID == "frac.basics.equivalent") && af.Hint != "Answer with a fraction." {
+			t.Errorf("%s requires a fraction but advertises %q", topic.ID, af.Hint)
+		}
 		if engine.IsGrade4WholeNumberConcept(topic.ID) {
 			if strings.Contains(hintLower, "fraction") || strings.Contains(hintLower, "mixed number") {
 				t.Fatalf("EU-01 Sentinel: whole-number concept %s advertises fraction hint %q", topic.ID, af.Hint)

@@ -68,6 +68,12 @@ function readBlob(blob: Blob): Promise<string> {
 }
 
 describe('local learning report', () => {
+  it('describes the latest correct check without treating an earlier miss as extra success', async () => {
+    await open({ ...owner, dimensions: [{ ...check, dimension: 'application', attempts: 2, corrections: 1 }] })
+    fireEvent.click(screen.getByRole('button', { name: 'Show supporting work' }))
+    expect(screen.getByText('Application · Latest independent check correct')).toBeInTheDocument()
+  })
+
   beforeEach(() => vi.resetAllMocks())
 
   it('refreshes a parent snapshot without closing the report', async () => {

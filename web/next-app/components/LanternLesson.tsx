@@ -776,6 +776,22 @@ function Warmup({ page, busy, send, value, change, onDraftBlur, feedback, confir
           ? <p>{page.reason}</p>
           : <p>We’ll leave this wall here. Let’s review equal groups before trying it again.</p>
       )}
+      {step === 'return' && (
+        <details>
+          <summary className={styles.replay}>Look back at the split wall</summary>
+          <LightArray rows={6} width={23} interactive={false} showLegend />
+          {example.map(({ math, text }) => (
+            <div key={math}>
+              <div className={styles.math}>
+                {math === example[3].math && <div>{groupedCounts}</div>}
+                <div>{math}</div>
+              </div>
+              <p>{text}</p>
+            </div>
+          ))}
+          <ReadAloudButton text={example.map(part => part.text).join(' ')} />
+        </details>
+      )}
       {step === 'return' && page.reason?.trim() && <p className={styles.reason}>{page.reason}</p>}
       {step === 'pause' && page.assessment_href ? <>
         <Link className={styles.primary} href={page.assessment_href}>{page.assessment_label || 'Check what you know'}</Link>

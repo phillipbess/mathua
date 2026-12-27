@@ -1152,8 +1152,8 @@ export default function LessonEvidence({
             const practiceOnly = item.status === 'unknown' && item.attempts === 0 && (item.helped > 0 || item.corrections > 0)
             const statusText = item.status === 'unknown' && item.attempts === 0 && item.helped > 0
               ? 'Still needs an independent answer'
-              : family && item.status === 'demonstrated' && item.attempts === 1
-                ? 'Early check · 1 correct so far'
+              : family && item.status === 'demonstrated'
+                ? (item.attempts === 1 ? 'Early check · 1 correct so far' : 'Latest independent check correct')
                 : verdict[item.status]
             return <div key={item.dimension} data-report-block="" className="border-l-2 border-mathua-blue pl-3 min-w-0 break-words">
               <h3 data-report-text="h3" className="font-semibold">{label[item.dimension] ?? item.dimension} · {statusText}</h3>

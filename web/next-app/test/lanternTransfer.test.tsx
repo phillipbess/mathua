@@ -258,6 +258,8 @@ describe('LanternLesson transfer, context and validation UX', () => {
 
       expect(await screen.findByRole('heading', { name: 'Ready for your next task' })).toBeInTheDocument()
       expect(screen.getByText('Ready to return to the wall.')).toBeInTheDocument()
+      fireEvent.click(screen.getByText('Look back at the split wall'))
+      expect(screen.getByText('6 × 23 = 120 + 18 = 138')).toBeInTheDocument()
       expect(mockCheck).toHaveBeenLastCalledWith(check.step, check.answer)
       rendered.unmount()
     }

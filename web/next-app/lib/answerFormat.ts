@@ -164,7 +164,7 @@ function isWholeNumberPrompt(conceptId: string, question: string): boolean {
 }
 
 // Neutral pre-grade format guidance for Grade 4 inputs:
-// 1. On equivalent fractions, prompts a child who typed only one number or left
+// 1. On fraction-only prompts, prompts a child who typed only one number or left
 //    a MathLive fraction placeholder empty to finish the full fraction.
 // 2. On whole-number / money / remainder concepts, prompts a child who typed a
 //    fraction (such as 84/2 or 65103/1) to write a single number instead of
@@ -192,8 +192,10 @@ export function incompleteAnswerGuidance(
     .trim()
   if (!cleaned) return null
 
-  if (conceptId === 'frac.basics.equivalent') {
-    let incomplete = /^\d+$/.test(cleaned) || unwrapFractionSlot(cleaned) === ''
+  if (conceptId === 'frac.basics.equivalent' || conceptId === 'frac.basics.number_line') {
+    const slot = unwrapFractionSlot(cleaned)
+    let incomplete = slot === '' || /^[+-]?(?:\d+\.?\d*|\.\d+)$/.test(slot)
+      || /^\d+(?:\s+\d+\s*\/|\s*\\(?:d|t)?frac\{)/.test(slot)
     if (!incomplete) {
       const slashParts = cleaned.split('/')
       if (slashParts.length === 2) {

@@ -1191,6 +1191,8 @@ func (e *Engine) AnswerFormatFor(cid string) generator.AnswerFormat {
 	}
 	if e.grade4 {
 		switch cid {
+		case "frac.basics.number_line", "frac.basics.equivalent":
+			f.Hint = "Answer with a fraction."
 		case "arith.factor.find":
 			f.Hint = "Numbers separated by commas."
 		default:
