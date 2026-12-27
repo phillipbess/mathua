@@ -562,6 +562,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
   const questionCardRef = useRef<HTMLDivElement>(null)
   const answerFormRef = useRef<HTMLFormElement>(null)
   const answerFocusRef = useRef<MathFocusHandle | null>(null)
+  const choiceFocusRef = useRef<HTMLInputElement | null>(null)
   const practiceStartedRef = useRef(false)
   const lessonRecordedRef = useRef(false)
   const reduceMotion = useRef(false)
@@ -657,7 +658,12 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
       !answerControl &&
       ['BUTTON', 'A', 'INPUT', 'TEXTAREA', 'SELECT'].includes(active.tagName)
     if (interactiveInsideCard) return
-    answerFocusRef.current?.focus()
+    if (choiceFocusRef.current) {
+      // Keep the touch keyboard from covering the choices on phones.
+      if (!window.matchMedia?.('(pointer: coarse)').matches) choiceFocusRef.current.focus({ preventScroll: true })
+    } else {
+      answerFocusRef.current?.focus()
+    }
     const topPadding = parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0
     const bottomMargin = parseFloat(getComputedStyle(card).scrollMarginBottom) || 0
     const availableHeight = (window.visualViewport?.height ?? window.innerHeight) - topPadding - bottomMargin
@@ -2657,6 +2663,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
                         </label>
                         <input
                           id={`learn-answer-${qe.key}`}
+                          ref={qe.key === lastEntryKey ? choiceFocusRef : undefined}
                           type="text"
                           inputMode="text"
                           autoComplete="off"

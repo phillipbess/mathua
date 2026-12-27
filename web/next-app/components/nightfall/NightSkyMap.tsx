@@ -194,6 +194,15 @@ function ConstellationCard({
                   This lesson is not open yet.
                 </span>
               )}
+              {active && !star.unlocked && (
+                <Link
+                  href={`/learn?concept=${encodeURIComponent(star.concept_id)}`}
+                  prefetch={false}
+                  className={styles.starVisitInline}
+                >
+                  See what to practice first
+                </Link>
+              )}
               {active && star.unlocked && star.cooldown_active && (
                 <span className={styles.detailBadge} id={`sky-cooldown-${star.concept_id}`}>
                   Taking a short break. Come back fresh later.

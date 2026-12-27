@@ -203,6 +203,7 @@ describe('Nightfall LearnStepper resume and UX', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Next →' }))
     const mcInput = await screen.findByLabelText('Your answer')
     expect(mcInput.tagName).toBe('INPUT')
+    expect(mcInput).toHaveFocus()
     expect(mcInput).toHaveAttribute('placeholder', 'A–D')
     expect(container.querySelector('math-field')).toBeNull()
   })

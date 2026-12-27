@@ -155,6 +155,9 @@ describe('Living Night Sky, evolving Observatory, Home acknowledgment and choice
     expect(ahead).toHaveAccessibleDescription('This lesson is not open yet.')
     expect(ahead.nextElementSibling).toHaveTextContent('This lesson is not open yet.')
     expect(ahead.nextElementSibling).toBeVisible()
+    expect(screen.getByRole('link', { name: 'See what to practice first' })).toHaveAttribute(
+      'href', '/learn?concept=geo.basic.angles',
+    )
     expect(screen.getByTestId('star-detail-card')).toHaveTextContent('Uncharted · Ahead')
     expect(screen.queryByRole('link', { name: 'Visit this lesson' })).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Comparing fractions' }))
