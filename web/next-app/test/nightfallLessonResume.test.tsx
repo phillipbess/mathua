@@ -605,7 +605,7 @@ describe('Nightfall LearnStepper resume and UX', () => {
       fireEvent.click(checks[checks.length - 1])
       await screen.findByText(`Question ${i + 2}`)
     }
-    expect(screen.getByText('Let’s pause, check the guide above and try a fresh problem below.')).toBeInTheDocument()
+    expect(screen.getByText('Let’s pause, check the guide and try the next problem.')).toBeInTheDocument()
     expect(screen.queryByText(/smaller step/i)).not.toBeInTheDocument()
   })
 

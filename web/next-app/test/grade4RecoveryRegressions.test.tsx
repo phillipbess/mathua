@@ -908,6 +908,16 @@ describe('Recovery HOLD regressions: reload support, protective cooldown and reg
     })
     expect(screen.getAllByTestId('second-miss-scaffold').length).toBeGreaterThanOrEqual(1)
 
+    await screen.findByLabelText('Your answer')
+    const pause = /Let’s pause, check the guide/
+    expect(screen.getAllByText(pause)).toHaveLength(1)
+    secondMount.unmount()
+    localStorage.clear()
+    const thirdMount = render(<LearnStepper conceptId="arith.add.carry" />)
+    await screen.findByLabelText('Your answer')
+    expect(screen.getAllByText(pause)).toHaveLength(1)
+    expect(vi.mocked(api.submitStudyAnswer)).toHaveBeenCalledTimes(submitsBeforeMiss3 + 1)
+
     // Correct answer resets section_misses to 0; reload afterward shows no second-miss scaffold.
     const input4 = await screen.findByLabelText('Your answer')
     fireEvent.change(input4, { target: { value: '63' } })
@@ -916,11 +926,12 @@ describe('Recovery HOLD regressions: reload support, protective cooldown and reg
     await waitFor(() => {
       expect(serverBookmark?.section_misses ?? 0).toBe(0)
     })
-    secondMount.unmount()
+    thirdMount.unmount()
 
     localStorage.clear()
     render(<LearnStepper conceptId="arith.add.carry" />)
     await screen.findByLabelText('Your answer')
+    expect(screen.queryByText(pause)).toBeNull()
     expect(screen.queryByTestId('second-miss-scaffold')).toBeNull()
   })
 

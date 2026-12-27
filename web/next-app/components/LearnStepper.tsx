@@ -919,7 +919,8 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
         correctRef.current = resumed.correct
         sectionMissesRef.current = restoredSectionMisses
         setSectionMisses(restoredSectionMisses)
-        setMisses(restoredSectionMisses)
+        // The live lesson resets this counter after each three-miss pause.
+        setMisses(restoredSectionMisses % 3)
         activeRetryFocusRef.current = restoredRetryFocus
         const remainingBuffer = savedPending
           ? pr.questions.filter(q => q.question !== savedPending.question)
@@ -977,6 +978,9 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
         setEntries([
           { key: sectionKey, kind: 'kpdiv', kpIndex: resumed.kp_index },
           ...lastCorrection,
+          ...(family && restoredSectionMisses > 0 && restoredSectionMisses % 3 === 0
+            ? [{ key: nextKey(), kind: 'halt' as const }]
+            : []),
           { key: resumedKey, kind: 'q', kpIndex: resumed.kp_index, q: first, answer: restoredDraft, visualDraft: restoredVisualDraft, checking: false, servedAt: Date.now(), feedback: null },
         ])
         return
@@ -2321,7 +2325,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
             )
           }
           if (e.kind === 'halt') {
-            if (family) return <p key={e.key}>Let’s pause, check the guide above and try a fresh problem below.</p>
+            if (family) return <p key={e.key}>Let’s pause, check the guide and try the next problem.</p>
             return (
               <div key={e.key} className="border border-mathua-red-faint bg-mathua-surface p-5">
                 <p className="font-mono text-xs text-red-400">Stepping down a level, easier question below.</p>
