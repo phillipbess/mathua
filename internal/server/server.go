@@ -4106,7 +4106,7 @@ func writeFamilyCooldown(w http.ResponseWriter) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusConflict)
 	_ = json.NewEncoder(w).Encode(map[string]interface{}{
-		"error":           "Good place to take a short break on this topic. Your work is saved and you can come back fresh tomorrow.",
+		"error":           "Good place to take a short break on this topic. Your work is saved and you can come back fresh later.",
 		"code":            "FAMILY_COOLDOWN",
 		"cooldown_active": true,
 	})

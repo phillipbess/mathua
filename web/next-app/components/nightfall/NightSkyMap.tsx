@@ -196,7 +196,7 @@ function ConstellationCard({
               )}
               {active && star.unlocked && star.cooldown_active && (
                 <span className={styles.detailBadge} id={`sky-cooldown-${star.concept_id}`}>
-                  Resting for today. Come back fresh tomorrow.
+                  Taking a short break. Come back fresh later.
                 </span>
               )}
               {active && star.unlocked && !star.cooldown_active && (
@@ -287,12 +287,12 @@ function StarDetailCard({ star }: { star: Grade4SkyStar }) {
       <div className={styles.detailHead}>
         <h2 className={styles.detailTitle}>{star.title}</h2>
         <span className={styles.detailBadge}>
-          {resting ? 'Resting for today' : star.lesson_saved ? 'Lesson started' : skyTierTitle(star.tier, star.charted_reason, star.unlocked)}
+          {resting ? 'Taking a short break' : star.lesson_saved ? 'Lesson started' : skyTierTitle(star.tier, star.charted_reason, star.unlocked)}
         </span>
       </div>
       <p className={styles.detailMeta}>
         {star.strand} · {resting
-          ? 'Your place is saved. Take a break on this topic today and come back fresh tomorrow.'
+          ? 'Your place is saved. Take a break on this topic for now and come back fresh later.'
           : star.lesson_saved
             ? (star.unlocked ? 'Your place is saved. Continue where you left off.' : 'Your place is saved until this lesson opens again.')
             : skyTierDetail(star.tier, star.charted_reason, star.unlocked)}

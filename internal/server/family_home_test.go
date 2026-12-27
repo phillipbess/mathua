@@ -652,10 +652,18 @@ func TestGrade4CooledLessonBookmarkYieldsToScheduledAlternative(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	assertNeutralCooldownMsg := func(label string, body map[string]any) {
+		t.Helper()
+		msg := strings.ToLower(lanternString(body, "error"))
+		if !strings.Contains(msg, "come back fresh later") || strings.Contains(msg, "tomorrow") || strings.Contains(msg, "today") {
+			t.Fatalf("%s expected timing-neutral cooldown message without tomorrow/today, got %v", label, body)
+		}
+	}
 	pracBlocked := decodeBody(familyRequest(t, h, a, "GET", "/api/lessons/geo.quad.area/practice?count=2", "", 409))
 	if lanternString(pracBlocked, "code") != "FAMILY_COOLDOWN" || !lanternBool(pracBlocked, "cooldown_active") {
 		t.Fatalf("expected 409 FAMILY_COOLDOWN on practice fetch, got %v", pracBlocked)
 	}
+	assertNeutralCooldownMsg("day1 practice", pracBlocked)
 	for _, tc := range []struct{ subID, ans string }{
 		{"area-miss-5", "999"},
 		{"area-same-day-right", "25"},
@@ -669,6 +677,7 @@ func TestGrade4CooledLessonBookmarkYieldsToScheduledAlternative(t *testing.T) {
 		if lanternString(blocked, "code") != "FAMILY_COOLDOWN" || !lanternBool(blocked, "cooldown_active") {
 			t.Fatalf("expected 409 FAMILY_COOLDOWN on %s, got %v", tc.subID, blocked)
 		}
+		assertNeutralCooldownMsg(tc.subID, blocked)
 	}
 	// Idempotent retry of an already-committed submission (miss 4) still replays its stored 200 verdict,
 	// while reusing miss 4's submission_id with a different answer still returns a payload-mismatch 409.
@@ -707,17 +716,54 @@ func TestGrade4CooledLessonBookmarkYieldsToScheduledAlternative(t *testing.T) {
 		t.Fatalf("expected preserved pending_question in cooled bookmark, got %v", reloaded)
 	}
 
-	// Next-local-day control: once the 4 misses belong to the previous local day,
-	// cooldown lifts across readiness, Sky, practice and submit, and recovery restores Home Resume.
+	// Next-local-day control (Day 2): once the 4 misses belong to the previous local day,
+	// daily cooldown lifts across readiness, Sky and practice.
 	shiftHouseholdDays(t, dbFile, 24*time.Hour)
 	readyNextDay := decodeBody(familyRequest(t, h, a, "GET", "/api/lessons/geo.quad.area/readiness", "", 200))
 	if lanternBool(readyNextDay, "cooldown_active") {
 		t.Fatalf("expected readiness cooldown_active=false on next local day, got %v", readyNextDay)
 	}
 	familyRequest(t, h, a, "GET", "/api/lessons/geo.quad.area/practice?count=1", "", 200)
+
+	// Multi-day stall control (Day 2 -> Day 3 -> Day 4 -> after 7-day expiry):
+	// four more misses on Day 2 activate the 7-day stall break, so Days 3 and 4
+	// both stay blocked with timing-neutral copy until the 7-day break expires.
+	for i := 1; i <= 4; i++ {
+		q := fmt.Sprintf("A rectangular floor is %d meters long and 3 meters wide. What is its area, in square meters?", 4+i)
+		exp := fmt.Sprintf("%d", (4+i)*3)
+		resp := submitArea(fmt.Sprintf("area-day2-miss-%d", i), q, exp, "999")
+		if i == 4 && !lanternBool(resp, "cooldown_active") {
+			t.Fatalf("expected cooldown_active=true on Day 2 4th miss, got %v", resp)
+		}
+	}
+	shiftHouseholdDays(t, dbFile, 24*time.Hour) // Day 3
+	readyDay3 := decodeBody(familyRequest(t, h, a, "GET", "/api/lessons/geo.quad.area/readiness", "", 200))
+	if !lanternBool(readyDay3, "cooldown_active") {
+		t.Fatalf("expected Day 3 stall cooldown_active=true, got %v", readyDay3)
+	}
+	pracDay3 := decodeBody(familyRequest(t, h, a, "GET", "/api/lessons/geo.quad.area/practice?count=1", "", 409))
+	if lanternString(pracDay3, "code") != "FAMILY_COOLDOWN" {
+		t.Fatalf("expected Day 3 practice 409 FAMILY_COOLDOWN, got %v", pracDay3)
+	}
+	assertNeutralCooldownMsg("day3 stall practice", pracDay3)
+
+	shiftHouseholdDays(t, dbFile, 24*time.Hour) // Day 4 (still inside 7-day stall break)
+	pracDay4 := decodeBody(familyRequest(t, h, a, "GET", "/api/lessons/geo.quad.area/practice?count=1", "", 409))
+	if lanternString(pracDay4, "code") != "FAMILY_COOLDOWN" {
+		t.Fatalf("expected Day 4 practice 409 FAMILY_COOLDOWN, got %v", pracDay4)
+	}
+	assertNeutralCooldownMsg("day4 stall practice", pracDay4)
+
+	// After 7-day stall expiry: readiness, Sky and practice reopen and recovery restores Home Resume.
+	shiftHouseholdDays(t, dbFile, 6*24*time.Hour)
+	readyExpired := decodeBody(familyRequest(t, h, a, "GET", "/api/lessons/geo.quad.area/readiness", "", 200))
+	if lanternBool(readyExpired, "cooldown_active") {
+		t.Fatalf("expected readiness cooldown_active=false after 7-day stall expiry, got %v", readyExpired)
+	}
+	familyRequest(t, h, a, "GET", "/api/lessons/geo.quad.area/practice?count=1", "", 200)
 	respRecover := submitArea("area-recover", "A square tile patio has a side length of 5 feet. What is its area, in square feet?", "25", "25")
 	if lanternBool(respRecover, "cooldown_active") {
-		t.Fatalf("expected cooldown_active=false on next-day recovery, got %v", respRecover)
+		t.Fatalf("expected cooldown_active=false on post-expiry recovery, got %v", respRecover)
 	}
 	viewRecovered, rec := grade4Home(t, h, a)
 	// Recovery does not cancel a different prerequisite scheduled for repair.

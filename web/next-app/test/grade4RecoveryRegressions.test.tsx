@@ -927,7 +927,7 @@ describe('Recovery HOLD regressions: reload support, protective cooldown and reg
   it('enforces protective cooldown across Night Sky, direct /learn reopen and stale-tab submit while preserving drafts', async () => {
     vi.stubEnv('MATHUA_GRADE4', '1')
 
-    // 1. Night Sky hides open/resume link and explains the topic is resting for today.
+    // 1. Night Sky hides open/resume link and uses timing-neutral break wording across both Sky states.
     vi.mocked(api.getGrade4Sky).mockResolvedValueOnce({
       total_stars: 1,
       lit_stars: 0,
@@ -942,7 +942,13 @@ describe('Recovery HOLD regressions: reload support, protective cooldown and reg
     })
     const skyView = render(<NightSkyMap />)
     fireEvent.click(await screen.findByRole('button', { name: /Adding with carrying/i }))
-    expect(screen.getByText(/Resting for today\. Come back fresh tomorrow\./i)).toBeVisible()
+    const inlineBadge = screen.getByText(/Taking a short break\. Come back fresh later\./i)
+    expect(inlineBadge).toBeVisible()
+    const detailCard = screen.getByTestId('star-detail-card')
+    expect(detailCard).toHaveTextContent(/Taking a short break/i)
+    expect(detailCard).toHaveTextContent(/Your place is saved\. Take a break on this topic for now and come back fresh later\./i)
+    expect(inlineBadge.textContent).not.toMatch(/tomorrow|today/i)
+    expect(detailCard.textContent).not.toMatch(/tomorrow|today/i)
     expect(screen.queryByTestId('sky-open-arith.add.carry')).toBeNull()
     expect(screen.queryByRole('link', { name: /Visit this lesson/i })).toBeNull()
     skyView.unmount()
