@@ -344,6 +344,22 @@ describe('Grade 4 Pre-Pilot Stages 1-4 UI', () => {
     expect(container.firstChild).toBeNull()
   })
 
+  it('keeps an unfinished fraction in the editor across Grade 4 numeric routes', async () => {
+    const { incompleteAnswerGuidance } = await import('../lib/answerFormat')
+    for (const topic of ['stat.data.line_plot', 'frac.add.same', 'frac.sub.same', 'arith.dec.add', 'frac.mixed.sub']) {
+      const guide = (answer: string, family = true) => incompleteAnswerGuidance(topic, 'Find the difference in inches.', answer, family)
+      for (const draft of ['- / 8', '−/8', '(-)/(8)', '-(())/(8)', '-\\frac{\\placeholder{}}{8}', '3/', '4/−', '/8', '(3)/(())', '1 3/', '1(3)/(())', '1(())/(8)', '\\frac{\\placeholder{}}{8}', '1\\frac{3}{}']) {
+        expect(guide(draft), topic + ' ' + draft).toBe('Finish the fraction. Put a number above and below the fraction bar.')
+        expect(guide(draft, false)).toBeNull()
+      }
+      for (const answer of ['3/8', '4/8', '(3)/(8)', '7 / 4', '-1/2', '1 1/2', '3', '0', '1/0', '1/4:2, 3/4:1']) {
+        expect(guide(answer), answer).toBeNull()
+      }
+    }
+    expect(incompleteAnswerGuidance('frac.basics.equivalent', 'Write a fraction with denominator 8.', '- / 8', true)).toMatch(/denominator 8/)
+    expect(incompleteAnswerGuidance('arith.add.single', '2 + 4', '6/', true)).toMatch(/whole number/)
+  })
+
   it('asks for fraction notation before scoring either right or wrong decimals', async () => {
     const { incompleteAnswerGuidance } = await import('../lib/answerFormat')
     for (const topic of ['frac.basics.number_line', 'frac.basics.equivalent']) {

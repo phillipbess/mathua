@@ -2780,9 +2780,6 @@ func TestGrade4MoneyThinkPromptMathAndEscaping(t *testing.T) {
 		t.Fatalf("arith.money.change lesson missing or incomplete: ok=%v len=%d", ok, len(spec.KPs))
 	}
 	tp1 := spec.KPs[0].ThinkPrompt
-	if !strings.Contains(tp1, `from \$2.75 to \$3.00`) || strings.Contains(tp1, "from 75 cents") {
-		t.Fatalf("T3A-R1 arith.money.change KP 1 ThinkPrompt must bridge from $2.75 to $3.00: %q", tp1)
-	}
 	// Verify every currency '$' in both money ThinkPrompts is escaped as '\$' for KaTeX.
 	for idx, kp := range spec.KPs {
 		tp := kp.ThinkPrompt
@@ -2795,25 +2792,30 @@ func TestGrade4MoneyThinkPromptMathAndEscaping(t *testing.T) {
 			}
 		}
 	}
-	// Verify exactly one of the offered cent choices (25 cents vs 35 cents) bridges $2.75 to $3.00.
-	const startCents, targetCents = 275, 300
-	matches := 0
-	for _, opt := range []struct {
-		label string
-		cents int
-	}{
-		{"25 cents", 25},
-		{"35 cents", 35},
-	} {
-		if !strings.Contains(tp1, opt.label) {
-			t.Fatalf("T3A-R1 KP 1 ThinkPrompt missing option %q: %q", opt.label, tp1)
-		}
-		if startCents+opt.cents == targetCents {
-			matches++
-		}
+	// Use the offered values, including the cents, rather than verifying an
+	// arithmetic example independent of what the child was shown.
+	bridge := regexp.MustCompile(`from \\\$(\d+)\.(\d\d) to \\\$(\d+)\.(\d\d), do you add (\d+) cents or (\d+) cents\?`).FindStringSubmatch(tp1)
+	if len(bridge) != 7 {
+		t.Fatalf("missing first hop or whole-dollar target in %q", tp1)
 	}
-	if matches != 1 {
-		t.Fatalf("T3A-R1 KP 1 ThinkPrompt expected exactly 1 choice reaching $3.00, got %d", matches)
+	number := func(s string) int {
+		n, err := strconv.Atoi(s)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	start := number(bridge[1])*100 + number(bridge[2])
+	target := number(bridge[3])*100 + number(bridge[4])
+	correct := target - start
+	if correct <= 0 || correct >= 100 || target%100 != 0 || (number(bridge[5]) == correct) == (number(bridge[6]) == correct) {
+		t.Fatalf("exactly one choice must reach the next dollar in %q", tp1)
+	}
+	hop := fmt.Sprintf("First hop counts up %d cents to $%s.%s", correct, bridge[3], bridge[4])
+	if !strings.Contains(spec.DiagramAlt, "from $"+bridge[1]+"."+bridge[2]+" ") ||
+		!strings.Contains(spec.DiagramAlt, hop) ||
+		!strings.Contains(spec.KPs[0].WorkedExample, fmt.Sprintf(`\mathbf{%d\text{¢}}`, correct)) {
+		t.Errorf("the prediction, diagram and worked first hop must agree on %s", hop)
 	}
 }
 
@@ -3492,5 +3494,112 @@ func TestGrade4PatternPredictionMatchesWorkedJumps(t *testing.T) {
 	}
 	if !strings.Contains(first.ThinkPrompt, "4, 10, 16") || !strings.Contains(first.WorkedExample, "4, 10, 16, 22, "+`\mathbf{28}`) || !strings.Contains(lesson.DiagramAlt, "4, 10, 16, 22, 28") {
 		t.Fatal("The fifth-term prediction must be resolved by the worked jumps and diagram")
+	}
+}
+
+// These prompts ask for a prediction immediately before the diagram or proof
+// appears. Check the quantities and units that actually resolve that prediction.
+func TestGrade4DiagramPredictionsMatchWorkedExamples(t *testing.T) {
+	for _, c := range []struct {
+		id                 string
+		kp                 int
+		prediction, worked []string
+	}{
+		{"geo.basic.angle_measure", 1, []string{"20 degrees", "75 degrees"}, []string{`75^\circ - 20^\circ = 55^\circ`}},
+		{"geo.basic.angle_measure", 2, []string{"35 degrees", "55 degrees"}, []string{`35^\circ + 55^\circ = 90^\circ`}},
+		{"geo.basic.angle_measure", 3, []string{"90-degree", "35 degrees"}, []string{`90^\circ - 35^\circ = 55^\circ`}},
+		{"stat.data.line_plot", 1, []string{"three", "at least 1 inch"}, []string{`3 + 2 = \mathbf{5}`}},
+		{"stat.data.line_plot", 2, []string{"1/4 inch", "1 3/4 inches"}, []string{`1\frac{3}{4} - \frac{1}{4}`}},
+		{"stat.data.line_plot", 3, []string{"Two shells", "1 3/4 inches"}, []string{`1\frac{3}{4} + 1\frac{3}{4}`, `\mathbf{3\frac{1}{2}}`}},
+		{"prealg.measure.convert", 1, []string{"2 km 50 m", "250"}, []string{`2{,}050`, `250`}},
+		{"prealg.measure.convert", 2, []string{"3 hr 20 min", "320"}, []string{`180 + 20 = \mathbf{200`, `320`}},
+		{"prealg.measure.convert", 3, []string{"2 m 35 cm", "180 cm"}, []string{`235 - 180 = \mathbf{55`, `415`}},
+	} {
+		kp := grade4ReviewedLessons[c.id].KPs[c.kp-1]
+		for _, s := range c.prediction {
+			if !strings.Contains(kp.ThinkPrompt, s) {
+				t.Errorf("%s section %d prediction should use diagram quantity %q", c.id, c.kp, s)
+			}
+		}
+		for _, s := range c.worked {
+			if !strings.Contains(kp.WorkedExample, s) {
+				t.Errorf("%s section %d explanation missing %q", c.id, c.kp, s)
+			}
+		}
+	}
+}
+
+// Check each prediction against its own reveal, never against the union of a
+// whole lesson. Preserve a fraction as well as its parts so that 1/4 and 3/8
+// cannot stand in for 1/8 just because both digits occur on the page.
+var g4PredictionNumbers = regexp.MustCompile(`[0-9]+(?:\.[0-9]+)?`)
+var g4PredictionFractions = regexp.MustCompile(`[0-9]+/[0-9]+`)
+
+func g4PredictionValues(text string) map[string]bool {
+	values := make(map[string]bool)
+	normalized := g4NormalizeLeakText(strings.NewReplacer(`\div`, " ", "÷", " ").Replace(text))
+	for _, pattern := range []*regexp.Regexp{g4PredictionNumbers, g4PredictionFractions} {
+		for _, value := range pattern.FindAllString(normalized, -1) {
+			values[value] = true
+		}
+	}
+	return values
+}
+
+func TestGrade4PredictionQuantitiesReachReveal(t *testing.T) {
+	// Alternatives the learner is invited to rule out or compare against.
+	// Only individual numbers can be exempted, never an entire example.
+	contrasts := map[string][]string{
+		// Comparison bounds and rounding places, not input values.
+		"arith.add.four_digit.1":        {"3000", "4000"},
+		"arith.add.four_digit.3":        {"6000"},
+		"arith.round.thousands.2":       {"1000"},
+		"arith.div.partial_quotients.1": {"20"},
+		"arith.mult.triple.1":           {"120"},
+		// Wrong proposals, such as the hundreds digit without the carry.
+		"arith.add.triple.1":           {"5"},
+		"arith.mult.concept.1":         {"11"},
+		"arith.mult.double.1":          {"123"},
+		"arith.mult.area_model.1":      {"224"},
+		"arith.ops.doubling_halving.2": {"24"},
+		"frac.sub.same.1":              {"0", "4/0"},
+	}
+	prompts, numeric := 0, 0
+	check := func(cid string, lesson grade4LessonSpec) {
+		for i, kp := range lesson.KPs {
+			if kp.ThinkPrompt == "" {
+				continue
+			}
+			prompts++
+			key := fmt.Sprintf("%s.%d", cid, i+1)
+			if strings.TrimSpace(kp.WorkedExample) == "" {
+				t.Errorf("%s has no reveal", key)
+			}
+			q := g4PredictionValues(kp.ThinkPrompt)
+			if len(q) == 0 {
+				continue
+			}
+			numeric++
+			answer := g4PredictionValues(kp.WorkedExample)
+			for _, value := range contrasts[key] {
+				delete(q, value)
+			}
+			if len(q) == 0 {
+				t.Errorf("%s no prediction quantities left to check", key)
+			}
+			for value := range q {
+				if !answer[value] {
+					t.Errorf("%s unresolved %s", key, value)
+				}
+			}
+		}
+	}
+	for cid, lesson := range grade4ReviewedLessons {
+		check(cid, lesson)
+	}
+	check("arith.mult.double", grade4LanternFallbackLesson)
+	t.Logf("Checked %d prediction/reveal pairs, %d with numeric anchors", prompts, numeric)
+	if prompts < 150 || numeric < 146 {
+		t.Error("prediction coverage fell below the reviewed course")
 	}
 }

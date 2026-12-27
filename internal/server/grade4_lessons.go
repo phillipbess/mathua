@@ -447,7 +447,7 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 					"Keep the leftover ones and trade 10 ones for 1 ten",
 					"When tens also reach 10 or more, trade 10 tens for 1 hundred and keep the remaining tens",
 				},
-				ThinkPrompt:   "Before adding 38 + 25, look only at the ones digits (8 and 5). Will the tens digit of the sum be 5 or 6, and why?",
+				ThinkPrompt:   "Before adding 27 + 36, look at the ones digits (7 and 6). Will the sum have 5 tens or 6 tens? Why?",
 				WorkedExample: "Compare $24 + 31$ and $27 + 36$:\n- In $24 + 31$, the ones make $4 + 1 = 5$. Because $5$ is less than $10$, no trade is needed and $24 + 31 = 55$.\n- In $27 + 36$, the ones make $7 + 6 = 13$. Keep $3$ ones and trade $10$ ones for $1$ ten. Now add the tens: $2 + 3 + 1 = 6$ tens, and $6$ tens make $60$. Together, $27 + 36 = 63$.\n\nWhat if the tens also reach $10$ or more, as in $44 + 88$? First, $4 + 8 = 12$ ones: keep $2$ ones and trade $10$ ones for $1$ ten. Now you have $4 + 8 + 1 = 13$ tens. Trade $10$ tens for $1$ hundred and keep the other $3$ tens. With $2$ ones, that makes **$132$**.",
 				Assets:        []lessons.Asset{},
 			},
@@ -547,7 +547,7 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 					"Use 10-for-1 trading between ones, tens and hundreds",
 				},
 				ThinkPrompt:   "Both $347$ and $743$ use the exact same three digits — why is the $3$ worth so much more in $347$?",
-				WorkedExample: "A digit's **place** decides what it is worth. In $347$:\n- The digit **$3$** sits in the **hundreds** place, so its value is $3 \\times 100 = 300$.\n- The digit **$4$** sits in the **tens** place, so its value is $4 \\times 10 = 40$.\n- The digit **$7$** sits in the **ones** place, so its value is $7 \\times 1 = 7$.\n\nTogether, $347 = 300 + 40 + 7$. Every $10$ ones trade for $1$ ten and every $10$ tens trade for $1$ hundred.",
+				WorkedExample: "In $743$, the $3$ means just $3$ ones. Move it to the hundreds place and its value changes. In $347$:\n- The digit **$3$** sits in the **hundreds** place, so its value is $3 \\times 100 = 300$.\n- The digit **$4$** sits in the **tens** place, so its value is $4 \\times 10 = 40$.\n- The digit **$7$** sits in the **ones** place, so its value is $7 \\times 1 = 7$.\n\nTogether, $347 = 300 + 40 + 7$. Every $10$ ones trade for $1$ ten and every $10$ tens trade for $1$ hundred.",
 				Assets:        []lessons.Asset{},
 			},
 		},
@@ -608,8 +608,8 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 					"Locate the millions place to the left of the thousands period",
 					"Read the leading digit as the count of whole millions",
 				},
-				ThinkPrompt:   "In $5{,}812{,}409$, which digit tells you how many whole millions are in the number, and how many places sit to its right?",
-				WorkedExample: "Skip the first six places on the right ($425{,}618$). The digit to the left of the millions comma is **$3$**, so there are **$3$** whole millions.",
+				ThinkPrompt:   "In $3{,}425{,}618$, which digit tells you how many whole millions are in the number, and how many places sit to its right?",
+				WorkedExample: "Start with $3{,}425{,}618$. Count the six places on the right ($425{,}618$). The $3$ just to their left tells us there are **$3$ whole millions**.",
 				Assets:        []lessons.Asset{},
 			},
 			{
@@ -619,7 +619,7 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 					"Count three places from the right to skip the ones period",
 					"Read the middle group as the count of thousands, including leading zeros",
 				},
-				ThinkPrompt:   "In $6{,}304{,}921$, which three digits form the thousands period, and what does $040$ mean in $2{,}040{,}715$?",
+				ThinkPrompt:   "Which three digits form the thousands period in $3{,}425{,}618$? What does $018$ mean in $4{,}018{,}085$?",
 				WorkedExample: "Skip the last three digits (the ones period). The middle three digits form the **thousands period**: $425$ in $3{,}425{,}618$ means **$425$** thousands, and $018$ in $4{,}018{,}085$ means **$18$** thousands.",
 				Assets:        []lessons.Asset{},
 			},
@@ -691,7 +691,7 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 					"Add the difference back to check your answer",
 				},
 				ThinkPrompt:   "Before solving 61 - 28, look at the ones digits (1 and 8). Why can the answer not end with 7 in the ones place from 8 - 1?",
-				WorkedExample: "Compare $58 - 23$ and $52 - 27$:\n- In $58 - 23$, $8 \\ge 3$, so no trade is needed: $8 - 3 = 5$ and $5 - 2 = 3$, giving **$35$**.\n- In $52 - 27$, $2 < 7$, so trade $1$ ten for $10$ ones. Now $52$ is written as **$4$ tens and $12$ ones** (still $52$!).\n- Subtract each column: $12 - 7 = 5$ ones and $4 - 2 = 2$ tens, giving **$25$**.\n\n**Check by adding back:** $25 + 27 = 52$.",
+				WorkedExample: "In $61 - 28$, the $1$ in the ones place is too small to take away $8$. Trade a ten for $10$ ones. Now $11 - 8 = 3$ ones are left. Switching the digits would change the problem.\n\nCompare $58 - 23$ and $52 - 27$:\n- In $58 - 23$, $8 \\ge 3$, so no trade is needed: $8 - 3 = 5$ and $5 - 2 = 3$, giving **$35$**.\n- In $52 - 27$, $2 < 7$, so trade $1$ ten for $10$ ones. Now $52$ is written as **$4$ tens and $12$ ones** (still $52$!).\n- Subtract each column: $12 - 7 = 5$ ones and $4 - 2 = 2$ tens, giving **$25$**.\n\n**Check by adding back:** $25 + 27 = 52$.",
 				Assets:        []lessons.Asset{},
 			},
 		},
@@ -775,7 +775,7 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 					"Regroup 10 tens into 1 hundred when starting in the 90s",
 				},
 				ThinkPrompt:   "When you add $10$ to $47$, the ones digit stays $7$. What happens to the tens place when you add $10$ to $90$?",
-				WorkedExample: "Adding $10$ to $47$ grows the tens digit by $1$ while keeping the ones digit ($47 + 10 = 57$). What happens when you start in the 90s and add $10$ to **$90$**?\n\nBecause $90$ already has $9$ tens, adding $1$ ten makes **$10$ tens**, which regroup into **$1$ hundred**: $90 + 10 = 100$.",
+				WorkedExample: "Adding $10$ to $47$ grows the tens digit by $1$ while keeping the ones digit $7$ ($47 + 10 = 57$). What happens when you start in the 90s and add $10$ to **$90$**?\n\nBecause $90$ already has $9$ tens, adding $1$ ten makes **$10$ tens**, which regroup into **$1$ hundred**: $90 + 10 = 100$.",
 				Assets:        []lessons.Asset{},
 			},
 		},
@@ -826,7 +826,7 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 					"Divide to find how many lights belong in each row",
 					"Name the answer with the right unit (lights per row)",
 				},
-				ThinkPrompt:   "Imagine 18 shells shared equally into 3 buckets, then 18 shells packed 3 per bucket. Both use $18 \\div 3 = 6$, so what changes between the two answers?",
+				ThinkPrompt:   "You share 24 lights equally among 6 rows. Then you arrange 24 lights with 6 in each row. What does the 4 in $24 \\div 6 = 4$ count each time?",
 				WorkedExample: "Two harbor keepers both write $24 \\div 6 = 4$ in the logbook, yet one draws $6$ rows of $4$ lights and the other draws $4$ rows of $6$ lights. How can both be right?\n\n**Sharing:** We have $24$ lights shared equally among $6$ rows. How many lights are in each row?\n\nShare $24$ equally across $6$ rows: $24 \\div 6 = 4$ **lights per row**.\n\n**Check:** $6$ rows $\\times 4$ lights per row $= 24$ lights.",
 				Assets:        []lessons.Asset{},
 			},
@@ -875,7 +875,7 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 					"Subtract that multiple from the total to get the remainder",
 					"Check that the remainder is smaller than the divisor",
 				},
-				ThinkPrompt:   "If you sort 29 marbles into bags of 5 and write 4 bags with 9 left over, why is that remainder not finished yet?",
+				ThinkPrompt:   "You pack 23 lanterns into crates that hold 4 each. If you have 4 full crates and 7 lanterns left, have you filled every crate you can?",
 				WorkedExample: "You pack $23$ lanterns into crates of $4$ and write \"$4$ full crates with $7$ left over.\" Why can't $7$ ever be the remainder when dividing by $4$?\n\nBecause $7$ still holds **another full crate of $4$**!\n1. Find the largest multiple of $4$ inside $23$: $5 \\times 4 = 20$ fits ($6 \\times 4 = 24$ is too big).\n2. Subtract the $20$ packed lanterns: $23 - 20 = 3$.\n\nSo $23 \\div 4 = 5$ with **remainder $3$** (always smaller than the divisor: $3 < 4$). When asked for the remainder, enter just the leftover amount: **$3$**.",
 				Assets:        []lessons.Asset{},
 			},
@@ -895,7 +895,7 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 					"Check whether the question asks only for full groups",
 					"Keep just the quotient when leftovers cannot make a full group",
 				},
-				ThinkPrompt:   "Suppose 35 campers ride in vans that hold 6 campers each. When would the answer be 5 vans, and when would it be 6 vans?",
+				ThinkPrompt:   "Each boat seats 8 passengers. With 53 passengers, will the number of full boats tell you how many boats everyone needs? Why?",
 				WorkedExample: "At Ferry Harbor tonight, $53$ passengers line up and each boat holds $8$ seats. Six illuminated boats fill up — and $5$ passengers are still standing on the dock. The captain says, \"Six boats are full, so we are ready to leave!\" Is the captain right?\n\nCheck the math first: $6 \\times 8 = 48$ passengers aboard, with $53 - 48 = 5$ still waiting.\n\nSame division, different questions:\n- **How many boats are completely full?** **$6$** full boats (the $5$ waiting passengers cannot fill another boat of $8$).\n- **How many boats do we need to take everyone home?** **$7$** boats (so the captain is NOT ready to leave everyone behind!).\n\nWhen a question asks only for **full** boats or bags, keep just the quotient (**$6$**).",
 				Assets:        []lessons.Asset{},
 			},
@@ -908,7 +908,7 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 					"Add 1 to the quotient only when leftovers remain",
 				},
 				ThinkPrompt:   "24 campers ride in vans that hold 6 campers each, and 25 campers ride in the same size vans. Why does one group need 4 vans while the other needs 5?",
-				WorkedExample: "Look back at the $53$ passengers and $8$ seats per boat ($6 \\times 8 = 48$, remainder $5$): those $5$ passengers standing on the dock still need a ride home!\n\nWhen a question asks **how many boats or boxes are needed to hold everyone**, any leftover amount needs $1$ more boat: $6 + 1 = 7$ boats. If no passengers remain (remainder $0$), no extra boat is added.",
+				WorkedExample: "With $6$ seats per van, $24$ campers fill $4$ vans. For $25$ campers, the last camper needs a seat in a fifth van. That makes $5$ vans.\n\nLook back at the $53$ passengers and $8$ seats per boat ($6 \\times 8 = 48$, remainder $5$): those $5$ passengers standing on the dock still need a ride home!\n\nWhen a question asks **how many boats or boxes are needed to hold everyone**, any leftover amount needs $1$ more boat: $6 + 1 = 7$ boats. If no passengers remain (remainder $0$), no extra boat is added.",
 				Assets:        []lessons.Asset{},
 			},
 		},
@@ -939,7 +939,7 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 					"Stop subtracting once the leftover is smaller than the divisor",
 					"Read that final leftover as the remainder",
 				},
-				WorkedExample: "In **$75 \\div 4$**, removing $40 + 32 = 72$ leaves **$3$**. Because $3 < 4$, no more full groups of $4$ can fit, so subtracting stops and the remainder is **$3$** (quotient $18$, remainder $3$).\n\nThe diagram shows the same rule on **$98 \\div 6$**: after removing $60$ and $36$, only **$2$** is left ($2 < 6$), so the remainder is **$2$**.",
+				WorkedExample: "In **$75 \\div 4$**, $10$ groups of $4$ make $40$ and $8$ more groups make $32$. Removing $40 + 32 = 72$ leaves **$3$**. Because $3 < 4$, no more full groups of $4$ can fit, so subtracting stops and the remainder is **$3$** (quotient $18$, remainder $3$).\n\nThe diagram shows the same rule on **$98 \\div 6$**: after removing $60$ and $36$, only **$2$** is left ($2 < 6$), so the remainder is **$2$**.",
 				Assets:        []lessons.Asset{},
 			},
 			{
@@ -1220,7 +1220,7 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 					"Turn each whole unit into equal parts matching the denominator",
 					"Add the remaining fractional parts to write one improper fraction",
 				},
-				ThinkPrompt:   "How many thirds are inside 3 2/3? Think about how many thirds make 1 whole before counting all 3 wholes.",
+				ThinkPrompt:   "Each whole pie has 4 fourths. How many fourths are in $2\\frac{3}{4}$ pies?",
 				WorkedExample: "One harbor baker logs **$2\\frac{3}{4}$** pies and another logs **$\\frac{11}{4}$** pies. Did one of them miscount?\n\nNo — they counted the exact same pies! Each whole pie equals $\\frac{4}{4}$, so $2$ whole pies hold $2 \\times 4 = 8$ fourths. Add the $3$ extra fourths to get $8 + 3 = 11$ fourths: **$2\\frac{3}{4} = \\frac{11}{4}$**.",
 				Assets:        []lessons.Asset{},
 			},
@@ -1231,7 +1231,7 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 					"Divide the numerator by the denominator to find the whole units",
 					"Write the leftover parts over the original denominator as a proper fraction",
 				},
-				ThinkPrompt:   "How many whole strips of 5 fifths fit inside 13/5, and how many fifths remain?",
+				ThinkPrompt:   "If you have $\\frac{11}{4}$ pies, how many whole pies can you make? How many fourths will be left?",
 				WorkedExample: "Now reverse the baker's log: how many whole pies and leftover fourths are inside **$\\frac{11}{4}$**?\n\nDivide $11 \\div 4 = 2$ whole pies with remainder $3$ fourths, so **$\\frac{11}{4} = 2\\frac{3}{4}$** (typed `2 3/4`).",
 				Assets:        []lessons.Asset{},
 			},
@@ -1352,7 +1352,7 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 					"Convert both ways between decimals (such as 0.07 or 2.3) and fractions or mixed numbers (7/100 or 2 3/10)",
 					"Keep placeholder zeros so 7/100 becomes 0.07 rather than 0.7",
 				},
-				ThinkPrompt:   "Compare 0.4 and 0.04 before reading the steps. Why does the single zero between the decimal point and 4 change the fraction denominator?",
+				ThinkPrompt:   "Compare 0.1 and 0.01. How does the zero just after the decimal point change the value of the 1?",
 				WorkedExample: "A rain gauge at the pier reads **$2.3$** inches. Each place to the right of the decimal point splits the unit into $10$ smaller equal parts:\n- **$0.1 = \\frac{1}{10}$** (one tenth) and **$0.01 = \\frac{1}{100}$** (one hundredth).\n- **Decimal to fraction or mixed number:** $0.43 = \\frac{43}{100}$, $0.07 = \\frac{7}{100}$, $2.3 = 2\\frac{3}{10}$ and $2.37 = 2\\frac{37}{100}$.\n- **Fraction or mixed number to decimal:** $\\frac{7}{100} = 0.07$ ($0$ tenths and $7$ hundredths), $\\frac{3}{10} = 0.3$ and $2\\frac{7}{100} = 2.07$.",
 				Assets:        []lessons.Asset{},
 			},
@@ -1383,7 +1383,7 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 					"Compare the counts of hundredths instead of counting digits",
 					"Choose >, < or = honestly in either order",
 				},
-				ThinkPrompt:   "Before looking at the grids, which is greater: 0.6 or 0.57? Think about how many hundredths each decimal holds.",
+				ThinkPrompt:   "Which timer shows more time, 0.4 seconds or 0.38 seconds? Think about how many hundredths each decimal holds.",
 				WorkedExample: "Two harbor timers read **$0.4$** seconds and **$0.38$** seconds. Because $38$ looks bigger than $4$, is $0.38$ larger than $0.4$?\n\nLook at the two $10 \\times 10$ hundredths grids — **no!**\n- $0.4$ is $4$ full tenths columns, which equals **$40$ hundredths** ($0.40$).\n- $0.38$ is **$38$ hundredths**.\n\nSo **$0.4 > 0.38$** (and in reversed order, **$0.38 < 0.4$**). Always compare matching place values, never the number of digits.",
 				Assets:        []lessons.Asset{},
 			},
@@ -1394,7 +1394,7 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 					"Tell apart 0.07 (7 hundredths) and 0.7 (70 hundredths)",
 					"See why decimals like 0.5 and 0.50 name the same amount",
 				},
-				ThinkPrompt:   "Compare 0.09, 0.9 and 0.90. Which two name the exact same amount, and which one is ten times smaller?",
+				ThinkPrompt:   "Compare 0.07, 0.7 and 0.70. Which two are equal? Which one is only a tenth as much?",
 				WorkedExample: "Compare **$0.07$** and **$0.7$** — why does one zero in front of the $7$ change the value tenfold?\n- $0.07$ has $0$ tenths and $7$ hundredths (**$7$ hundredths**).\n- $0.7 = 0.70$ has $7$ tenths (**$70$ hundredths**).\n\nSo **$0.07 < 0.7$**. By contrast, a trailing zero after the decimal point keeps the value identical: **$0.5 = 0.50$** (both equal $50$ hundredths).",
 				Assets:        []lessons.Asset{},
 			},
@@ -1405,7 +1405,7 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 					"Compare ones first, then tenths, then hundredths",
 					"Rewrite matching decimal places to verify >, < or =",
 				},
-				ThinkPrompt:   "Which is larger: 4.8 or 5.02? Which place value settles the comparison right away?",
+				ThinkPrompt:   "Which is greater, 2.9 or 3.01? Which place lets you decide right away?",
 				WorkedExample: "Compare **$2.9$** and **$3.01$** first, then **$2.4$** and **$2.39$** without guessing from decimal length:\n1. **Ones first:** In **$2.9$ vs $3.01$**, $2$ ones is less than $3$ ones, so **$2.9 < 3.01$** right away (even though $90 > 01$!).\n2. **When ones tie ($2.4$ vs $2.39$):** Compare tenths and hundredths — $2.4$ has $40$ hundredths while $2.39$ has $39$ hundredths, so **$2.4 > 2.39$**.\n3. **Trailing zeros:** **$1.8 = 1.80$** (both equal $1$ and $80$ hundredths).",
 				Assets:        []lessons.Asset{},
 			},
@@ -1452,7 +1452,7 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 			{
 				Label:       "Classify angles by comparing to 90 and 180 degrees",
 				Section:     "Classify angles by comparing to 90 and 180 degrees",
-				ThinkPrompt: "An angle opens to 95 degrees. Is it slightly smaller than a square corner or slightly wider than a square corner?",
+				ThinkPrompt: "An angle measures 130 degrees. Is it narrower or wider than a square corner? What kind of angle is it?",
 				Subgoals: []string{
 					"Use 90 degrees (right) and 180 degrees (straight) as exact benchmarks",
 					"Classify turns close to 90 or 180 degrees without guessing from appearance",
@@ -1480,7 +1480,7 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 					"Find a unit fraction of 360 degrees by dividing, then multiply by the numerator for non-unit fractions",
 					"Convert degree turns back into fractions of a full 360-degree circle",
 				},
-				WorkedExample: "A full circle holds **$360$** equal one-degree turns, so **$1^\\circ$** is **$\\frac{1}{360}$** of a full turn:\n- **Unit fraction to degrees:** $\\frac{1}{6}$ of a full circle is $360 \\div 6 = \\mathbf{60^\\circ}$.\n- **Non-unit fraction ($\\frac{5}{12}$ of a circle):** Use two steps:\n  1. Find one twelfth: $360 \\div 12 = \\mathbf{30^\\circ}$.\n  2. Multiply by $5$: $5 \\times 30^\\circ = \\mathbf{150^\\circ}$.\n- **Degrees back to a fraction:** $60$ one-degree turns is $\\frac{60}{360} = \\mathbf{\\frac{1}{6}}$ of a circle. And $150$ one-degree turns is $150 \\div 30 = 5$ twelfths, or **$\\frac{5}{12}$** of a circle.",
+				WorkedExample: "A full circle holds **$360$** equal one-degree turns, so **$1^\\circ$** is **$\\frac{1}{360}$** of a full turn:\n- **Unit fraction to degrees:** $\\frac{1}{6}$ of a full circle is $360 \\div 6 = \\mathbf{60^\\circ}$.\n- **Non-unit fraction ($\\frac{5}{12}$ of a circle):** Use two steps:\n  1. Find one twelfth ($\\frac{1}{12}$): $360 \\div 12 = \\mathbf{30^\\circ}$.\n  2. Multiply by $5$: $5 \\times 30^\\circ = \\mathbf{150^\\circ}$.\n- **Degrees back to a fraction:** $60$ one-degree turns is $\\frac{60}{360} = \\mathbf{\\frac{1}{6}}$ of a circle. And $150$ one-degree turns is $150 \\div 30 = 5$ twelfths, or **$\\frac{5}{12}$** of a circle.",
 				Assets:        []lessons.Asset{},
 			},
 		},
@@ -1494,7 +1494,7 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 			{
 				Label:       "Measure and sketch angles on a protractor",
 				Section:     "Measure and sketch angles on a protractor",
-				ThinkPrompt: "One ray of an angle points to 30 degrees and the other ray points to 110 degrees on the same protractor scale. Is the angle 110 degrees, or smaller than 110 degrees? Why?",
+				ThinkPrompt: "One ray points to 20 degrees and the other to 75 degrees on the same scale. Is the angle 75 degrees or smaller? Why?",
 				Subgoals: []string{
 					"Align 0 degrees with one ray or subtract the smaller scale mark from the larger mark on the same scale",
 					"When sketching an angle from 0 degrees, check whether the target is acute (less than 90 degrees) or obtuse (greater than 90 degrees) so you read the right side of the scale",
@@ -1505,7 +1505,7 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 			{
 				Label:       "Combine side-by-side non-overlapping angles",
 				Section:     "Combine side-by-side non-overlapping angles",
-				ThinkPrompt: "Two non-overlapping angles measure 40 degrees and 65 degrees side by side. Will the combined angle be acute, right or obtuse?",
+				ThinkPrompt: "Two angles of 35 degrees and 55 degrees sit side by side without overlapping. How big is the combined turn?",
 				Subgoals: []string{
 					"Add non-overlapping adjacent angle parts to find the total turn",
 					"Check that the combined turn is larger than either individual part",
@@ -1516,7 +1516,7 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 			{
 				Label:       "Find a missing angle part by subtracting",
 				Section:     "Find a missing angle part by subtracting",
-				ThinkPrompt: "A 180-degree straight angle is split into two non-overlapping parts, and one part measures 122 degrees. Should the missing part be acute or obtuse, and which operation finds it?",
+				ThinkPrompt: "A 90-degree corner is split into two parts. One part measures 35 degrees. How can you find the other part?",
 				Subgoals: []string{
 					"Find the whole angle (90 degrees, 180 degrees or a given total)",
 					"Subtract the known part from the whole angle to find the missing part",
@@ -1590,7 +1590,7 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 					"Use 4 times the side for a square and 2 times (length + width) for a rectangle",
 					"Find a missing width by subtracting both lengths from the perimeter, then dividing by 2",
 				},
-				ThinkPrompt:   "A rectangle has perimeter 22 m and length 7 m. Why must its width be smaller than 22 - 7 = 15 m?",
+				ThinkPrompt:   "A garden has a perimeter of 30 m and a length of 9 m. Why would subtracting 9 m just once give too large a width?",
 				WorkedExample: "A rectangular garden has a perimeter of **$30\\text{ m}$** and a length of **$9\\text{ m}$**. Why isn't the width $30 - 9 = 21\\text{ m}$?\n\nBecause perimeter walks **all four outside edges** — a rectangle has **two** lengths and **two** widths!\n- **Finding perimeter ($8\\text{ m}$ by $5\\text{ m}$):** $8 + 5 + 8 + 5 = 2 \\times (8 + 5) = \\mathbf{26\\text{ m}}$. For a square of side $7\\text{ ft}$, all $4$ sides are equal: $4 \\times 7 = \\mathbf{28\\text{ ft}}$.\n- **Finding a missing width ($P = 30\\text{ m}$, $L = 9\\text{ m}$):** Take away **both** lengths ($9 + 9 = 18\\text{ m}$), leaving $30 - 18 = 12\\text{ m}$ for the two equal widths. Divide by $2$: **$12 \\div 2 = 6\\text{ m}$**.",
 				Assets:        []lessons.Asset{},
 			},
@@ -1609,7 +1609,7 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 					"Count square tiles covering the inside as length times width",
 					"Keep area (square units inside) distinct from perimeter (edge distance outside)",
 				},
-				ThinkPrompt:   "Two rugs both have a 20 ft border: one is 5 ft by 5 ft and the other is 8 ft by 2 ft. Which rug covers more floor space inside?",
+				ThinkPrompt:   "Two garden beds each use 16 m of fence. One is 4 m by 4 m. The other is 6 m by 2 m. Which covers more ground?",
 				WorkedExample: "Two garden beds both use **$16\\text{ m}$** of border fence — a $4 \\times 4$ square and a $6 \\times 2$ rectangle. Must they hold the same number of square tiles inside?\n\nLook at the bottom of the diagram — **no!** The $4 \\times 4$ square holds $4 \\times 4 = \\mathbf{16}$ square meters, while the $6 \\times 2$ rectangle holds only $6 \\times 2 = \\mathbf{12}$ square meters.\n\n**Area** measures the square tiles covering the **inside**:\n- **Rectangle:** $\\text{Area} = \\text{length} \\times \\text{width}$ (so $6 \\times 4 = \\mathbf{24}$ square meters).\n- **Square of side $s$:** $s \\times s$ square units.",
 				Assets:        []lessons.Asset{},
 			},
@@ -1621,7 +1621,7 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 					"Split an L-shaped rectilinear figure into two non-overlapping rectangles and add their areas",
 					"Compare two rectangles with the same perimeter or the same area",
 				},
-				ThinkPrompt:   "A tiled floor has area 42 square feet and length 7 feet. What operation finds the width without counting every tile?",
+				ThinkPrompt:   "A floor has an area of 56 square feet and a length of 8 feet. Which operation finds its width?",
 				WorkedExample: "Three ways area and perimeter connect in fourth grade:\n- **Missing side ($A = 56\\text{ sq ft}$, $L = 8\\text{ ft}$):** Since $\\text{length} \\times \\text{width} = \\text{area}$, divide: **$56 \\div 8 = 7$ ft**.\n- **L-shape** (top $4$ ft, left $7$ ft, bottom $9$ ft, right $3$ ft): Split it into two rectangles. Left rectangle: $4 \\times 7 = 28$ sq ft. Right wing width is $9 - 4 = 5$ ft and height is $3$ ft, giving $5 \\times 3 = 15$ sq ft. Add them: **$28 + 15 = 43$ sq ft**.\n- **Same area, different perimeter:** Compare two $24$ sq ft patios. A $6 \\times 4$ patio has perimeter $20$ ft. An $8 \\times 3$ patio has perimeter $22$ ft. Same area inside, yet $22 - 20 = 2$ ft more border.",
 				Assets:        []lessons.Asset{},
 			},
@@ -1772,7 +1772,7 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 					"Define a prime number as having exactly two distinct factors: 1 and itself",
 					"Test odd numbers for hidden factor pairs instead of assuming odd means prime",
 				},
-				ThinkPrompt:   "Can you use all 17 dots to make at least 2 equal rows with at least 2 dots in each? What about 21?",
+				ThinkPrompt:   "Can you arrange 13 dots in at least 2 equal rows with at least 2 dots per row? What about 15 dots?",
 				WorkedExample: "Both **$13$** and **$15$** are odd. Can you pack all the dots into at least $2$ equal rows with at least $2$ dots in each row?\n\nLook at the top two cards:\n- **$13$** only makes $1 \\times 13$ or $13 \\times 1$. It has **exactly $2$ distinct factors** ($1$ and $13$), so **$13$ is prime**.\n- **$15$** packs neatly into a **$3 \\times 5$** rectangle. It has $4$ factors ($1, 3, 5, 15$), so **$15$ is composite**, not prime!",
 				Assets:        []lessons.Asset{},
 			},
@@ -2289,7 +2289,7 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 					"Multiply equal groups before adding or subtracting loose ones",
 					"Apply multiplication first whether it sits on the left or on the right",
 				},
-				ThinkPrompt:   "Before evaluating $5 + 2 \\times 6$, picture 5 loose tickets plus 2 packs of 6 tickets. Should the total be 42 or 17?",
+				ThinkPrompt:   "A pier has 3 loose lanterns and 4 crates of 2 lanterns each. Is $3 + 4 \\times 2$ equal to 14 or 11?",
 				WorkedExample: "Does **$3 + 4 \\times 2$** equal **$14$** or **$11$**?\n\nLook at the lantern picture: there are **$3$ loose lanterns** plus **$4$ crates of $2$ lanterns**!\n- Multiply the crates first: $4 \\times 2 = \\mathbf{8}$ lanterns.\n- Then add the $3$ loose lanterns: $3 + 8 = \\mathbf{11}$ (the exact same total as $4 \\times 2 + 3 = 11$!).\n\nAdding $3 + 4$ first would wrongly turn the $3$ loose lanterns into $3$ full crates ($7 \\times 2 = 14$). Subtraction works the same way: **$20 - 3 \\times 4 = 20 - 12 = 8$**.",
 				Assets:        []lessons.Asset{},
 			},
@@ -2300,7 +2300,7 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 					"Connect equal groups in a story to the multiplication term",
 					"Decide whether to multiply first or use parentheses to group addition or subtraction inside every equal group",
 				},
-				ThinkPrompt:   "Compare $15 - 2 \\times 4$ and $(15 - 2) \\times 4$. In which story are 2 items taken from every group of 15 before counting all 4 groups?",
+				ThinkPrompt:   "A table holds 20 lanterns. We pack away 3 crates of 4. Which expression tells how many are left on the table, $20 - 3 \\times 4$ or $(20 - 3) \\times 4$?",
 				WorkedExample: "A table holds **$20$ lanterns**, and **$3$ crates of $4$ lanterns** are packed away. Why does **$20 - 3 \\times 4$** match this story instead of $(20 - 3) \\times 4$?\n\nOnly the $3$ crates hold $4$ lanterns each ($3 \\times 4 = 12$ packed away), leaving $20 - 12 = 8$ lanterns on the table. Subtracting $20 - 3$ first mixes loose lanterns with whole crates!\n\nNow compare when parentheses **do** belong: **$3$ crates each start with $20$ lanterns**, and **$4$ lanterns are taken from every crate**. First find what stays in one crate, **$20 - 4 = 16$**. The parentheses tell you to do that step first. Then count all $3$ crates: **$(20 - 4) \\times 3 = 48$**.",
 				Assets:        []lessons.Asset{},
 			},
@@ -2345,7 +2345,7 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 			{
 				Label:       "Count up to find change in cents",
 				Section:     "Count up to find change in cents",
-				ThinkPrompt: "An item costs \\$2.75 paid with \\$5.00. To count up from \\$2.75 to \\$3.00, do you add 25 cents or 35 cents?",
+				ThinkPrompt: "An item costs \\$3.65. You pay with \\$5.00. To count up from \\$3.65 to \\$4.00, do you add 35 cents or 45 cents?",
 				Subgoals: []string{
 					"Count up from the price's cents to the next whole dollar (100 cents = $1.00)",
 					"Add the remaining whole dollars as hundreds of cents",
@@ -2376,7 +2376,7 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 			{
 				Label:       "Compare 'times as many' with 'more than'",
 				Section:     "Compare 'times as many' with 'more than'",
-				ThinkPrompt: "Pier C has 5 flags and Pier D has 3 times as many flags as Pier C. Should you add 3 to 5 or make 3 equal groups of 5? Which gives the bigger jump?",
+				ThinkPrompt: "Pier A has 6 lanterns. Pier B has 4 times as many. Should you add 4 to 6 or make 4 groups of 6? Why?",
 				Subgoals: []string{
 					"Model 'k times as many' with k equal-sized bars and multiply",
 					"Contrast 'k times as many' with 'k more than', which adds one extra piece",
@@ -2387,7 +2387,7 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 			{
 				Label:       "Find the multiplier, the smaller amount or the difference",
 				Section:     "Find the multiplier, the smaller amount or the difference",
-				ThinkPrompt: "A tall oak is 45 feet high, which is 5 times as tall as a pine sapling. Is the sapling taller or shorter than 45 feet? Which operation finds its height?",
+				ThinkPrompt: "A blue rope is 48 cm long. It is 6 times as long as a red rope. Is the red rope longer or shorter? How can you find its length?",
 				Subgoals: []string{
 					"Divide to find how many times as many or to find the smaller equal bar",
 					"Subtract when the question asks 'how many more' instead of 'how many times as many'",
@@ -2398,7 +2398,7 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 			{
 				Label:       "Solve larger and two-step comparison problems",
 				Section:     "Solve larger and two-step comparison problems",
-				ThinkPrompt: "Shelf A holds 12 maps and Shelf B holds 3 times as many. If someone says the two shelves hold 36 maps altogether, which shelf did they forget to count?",
+				ThinkPrompt: "Harbor Crate has 14 compasses. Lighthouse Crate has 3 times as many. If someone says there are 42 compasses altogether, which crate did they miss?",
 				Subgoals: []string{
 					"Use 2-digit multiplication or division for larger comparison stories",
 					"Combine both bars when a problem asks for the total altogether",
@@ -2417,7 +2417,7 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 			{
 				Label:       "Plan and solve two-step multiplication and addition/subtraction stories",
 				Section:     "Plan and solve two-step multiplication and addition/subtraction stories",
-				ThinkPrompt: "A team packs 5 boxes of 14 badges and hands out 12 badges. Before calculating, should the remaining badges be close to 20, close to 60 or close to 80?",
+				ThinkPrompt: "A ferry packs 4 crates of 12 life vests and hands out 9 vests. What should you find first? Will you have more or fewer than 48 vests left?",
 				Subgoals: []string{
 					"Write a Step 1 and Step 2 plan before computing",
 					"Check which numbers belong together first and test whether the answer is reasonable",
@@ -2428,7 +2428,7 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 			{
 				Label:       "Solve two-step division and remainder stories",
 				Section:     "Solve two-step division and remainder stories",
-				ThinkPrompt: "Two classes collect 23 books and 19 books and place 8 books on each shelf. After dividing 42 by 8, you get 5 R 2. To hold ALL 42 books, do you need 5 shelves or 6 shelves?",
+				ThinkPrompt: "Two boats bring 29 fish and 18 fish. Each crate holds 6 fish. Will 7 full crates hold all the fish or will you need another crate?",
 				Subgoals: []string{
 					"Complete Step 1 (combine, take away or multiply) before dividing",
 					"Interpret remainders honestly: add 1 extra container only when leftovers remain",
@@ -2439,7 +2439,7 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 			{
 				Label:       "Solve three-step budget and length stories",
 				Section:     "Solve three-step budget and length stories",
-				ThinkPrompt: "A club has \\$150 and buys 4 shirts at \\$18 each and 2 hats at \\$12 each. Estimate first: is the total spent closer to \\$50, \\$100 or \\$150? Will money be left over?",
+				ThinkPrompt: "A club has \\$200. It buys 3 helmets at \\$28 each and 4 vests at \\$15 each. About how much money will be left?",
 				Subgoals: []string{
 					"Track each intermediate quantity across Step 1, Step 2 and Step 3",
 					"Read what the question asks (spent vs. left, add vs. subtract) and check reasonableness",
@@ -2511,7 +2511,7 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 			{
 				Label:       "Rewrite tenths as hundredths and hundredths as tenths",
 				Section:     "Rewrite tenths as hundredths and hundredths as tenths",
-				ThinkPrompt: "On a 10-by-10 hundred-grid, 5 full tenths columns are shaded. If you split each column into 10 tiny squares, did the shaded area grow bigger, or did only the piece size get smaller?",
+				ThinkPrompt: "On a 10-by-10 grid, 3 full columns are shaded. How many hundredths are shaded? Does counting smaller pieces change the shaded area?",
 				Subgoals: []string{
 					"Multiply both numerator and denominator by 10 to rewrite tenths as hundredths",
 					"Divide both numerator and denominator by 10 to rewrite multiples of 10 hundredths as tenths",
@@ -2522,7 +2522,7 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 			{
 				Label:       "Add tenths and hundredths with sums less than 1",
 				Section:     "Add tenths and hundredths with sums less than 1",
-				ThinkPrompt: "Suppose you want to add 2/10 + 7/100. Why is the answer NOT 9/110 or 9/100?",
+				ThinkPrompt: "Before adding 3/10 and 4/100, why must you change the tenths to hundredths? Would either 7/110 or 7/100 be right?",
 				Subgoals: []string{
 					"Rewrite the tenths fraction over 100 before adding numerators",
 					"Keep denominator 100 regardless of which fraction comes first",
@@ -2533,7 +2533,7 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 			{
 				Label:       "Add tenths and hundredths across 1 whole and in stories",
 				Section:     "Add tenths and hundredths across 1 whole and in stories",
-				ThinkPrompt: "Look at 6/10 + 55/100. Before calculating the exact numerator, will the sum be less than 1 whole or greater than 1 whole? How can you tell quickly?",
+				ThinkPrompt: "It rained 7/10 inch in the morning and 45/100 inch in the afternoon. Did more or less than 1 inch fall in all? How can you tell?",
 				Subgoals: []string{
 					"Combine tenths and hundredths even when the sum crosses 100/100 (1 whole)",
 					"Apply tenths-plus-hundredths addition to measurement stories",
@@ -2552,7 +2552,7 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 			{
 				Label:       "Convert metric units (km, m, cm, kg, g, L and mL)",
 				Section:     "Convert metric units (km, m, cm, kg, g, L and mL)",
-				ThinkPrompt: "A rope measures 4 m 5 cm. Someone writes 45 cm by putting 4 and 5 side by side. Why is 45 cm way too small, and which digit is missing?",
+				ThinkPrompt: "A trail is 2 km 50 m long. Someone writes 250 m. How can you tell a zero is missing?",
 				Subgoals: []string{
 					"Use exact metric factors: 1 m = 100 cm, 1 km = 1,000 m, 1 kg = 1,000 g and 1 L = 1,000 mL",
 					"Keep placeholder zeros when adding extra smaller units (e.g., 2 km 50 m = 2,050 m)",
@@ -2563,7 +2563,7 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 			{
 				Label:       "Convert customary length, weight and time units",
 				Section:     "Convert customary length, weight and time units",
-				ThinkPrompt: "A supply bag weighs 3 lb 4 oz. Since 1 pound equals 16 ounces, is 3 lb 4 oz closer to 34 ounces or 52 ounces?",
+				ThinkPrompt: "A trip lasts 3 hr 20 min. Is that 320 minutes? How many minutes are in each hour?",
 				Subgoals: []string{
 					"Use exact customary and time factors: 1 yd = 3 ft, 1 ft = 12 in, 1 lb = 16 oz, 1 hr = 60 min and 1 min = 60 sec",
 					"Multiply the larger unit first, then add any leftover smaller units",
@@ -2574,7 +2574,7 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 			{
 				Label:       "Compare and combine measurements in two steps",
 				Section:     "Compare and combine measurements in two steps",
-				ThinkPrompt: "One jug holds 2 L 50 mL and a second jug holds 1,800 mL. Before adding or subtracting, why must you rewrite 2 L 50 mL in milliliters first — and which jug holds more?",
+				ThinkPrompt: "One plank measures 2 m 35 cm. Another measures 180 cm. How can you tell which is longer and by how much?",
 				Subgoals: []string{
 					"Convert mixed units into one matching smaller unit before comparing, adding or subtracting",
 					"Read whether the story asks for the combined amount altogether or how much larger one amount is",
@@ -2604,7 +2604,7 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 			{
 				Label:       "Build and read marks on a fractional line plot",
 				Section:     "Build and read marks on a fractional line plot",
-				ThinkPrompt: "On a line plot of shell lengths, two X-marks sit right above 3/4 inch and three X-marks sit to the right of 3/4 inch. Does 'at least 3/4 inch' include the two marks right on 3/4 inch?",
+				ThinkPrompt: "On a shell plot, three X-marks sit at 1 inch and two are farther right. Which marks count for lengths of at least 1 inch?",
 				Subgoals: []string{
 					"Build a line plot from a measurement list by placing one X-mark above the matching fraction tick for each item",
 					"Tell apart 'at least' (includes the value) from 'more than' and 'less than' (excludes it)",
@@ -2615,7 +2615,7 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 			{
 				Label:       "Find the difference or sum of the longest and shortest marks",
 				Section:     "Find the difference or sum of the longest and shortest marks",
-				ThinkPrompt: "A line plot's axis runs from 0 to 2 inches, while the shortest plotted X-mark is at 2/8 inch and the longest is at 1 5/8 inches. Should you find the spread from 0 and 2, or from 2/8 and 1 5/8?",
+				ThinkPrompt: "The scale goes from 0 to 2 inches. Shell lengths run from 1/4 inch to 1 3/4 inches. Which two numbers give the spread?",
 				Subgoals: []string{
 					"Locate the shortest and longest plotted X-marks (ignoring empty axis endpoints)",
 					"Subtract for the difference or add for the combined length, regrouping across 1 whole when needed",
@@ -2626,7 +2626,7 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 			{
 				Label:       "Find total lengths and compare stacks on a line plot",
 				Section:     "Find total lengths and compare stacks on a line plot",
-				ThinkPrompt: "Three ribbon strips each measure 3/4 foot. If you lay all three strips end to end, is their total length less than 2 feet or greater than 2 feet?",
+				ThinkPrompt: "Two shells each measure 1 3/4 inches. Is their total more or less than 3 inches? How do you know?",
 				Subgoals: []string{
 					"Add every X-mark's fractional length inside a stack (repeated addition)",
 					"Combine or compare two stack totals carefully depending on what the question asks",

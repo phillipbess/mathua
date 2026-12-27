@@ -537,6 +537,32 @@ function hydratePlotCounts(value: string | undefined, den: number): Record<numbe
   return out
 }
 
+// Keep the whole part beside its fraction, even with nine ticks on a phone.
+// The enclosing tick already exposes its full value and units to assistive tech.
+function PlotTickLabel({ label, cx, axisY, selected }: {
+  label: string
+  cx: number
+  axisY: number
+  selected: boolean
+}) {
+  const [first, second] = label.split(' ')
+  const [numerator, denominator] = (second ?? first).split('/')
+  const fractionX = second ? cx + 6 : cx
+  const color = selected ? '#fde68a' : '#cbd5e1'
+  return (
+    <g aria-hidden="true" fill={color} fontFamily="ui-monospace, monospace" fontSize={15} textAnchor="middle">
+      {(!denominator || second) && <text x={second ? cx - 9 : cx} y={axisY + 31}>{first}</text>}
+      {denominator && (
+        <>
+          <text x={fractionX} y={axisY + 21}>{numerator}</text>
+          <line x1={fractionX - 6} x2={fractionX + 6} y1={axisY + 24} y2={axisY + 24} stroke={color} strokeWidth={1.4} />
+          <text x={fractionX} y={axisY + 39}>{denominator}</text>
+        </>
+      )}
+    </g>
+  )
+}
+
 function LinePlotBuilder({ parsed, value, onAnswerChange, locked, disabled }: {
   parsed: ParsedLinePlot
   value?: string
@@ -593,20 +619,18 @@ function LinePlotBuilder({ parsed, value, onAnswerChange, locked, disabled }: {
 
       <div className="mt-2 flex justify-center">
         <svg
-          viewBox="0 0 340 168"
+          viewBox="0 0 340 180"
           className="w-full max-w-[340px]"
           role="img"
           aria-label={`Interactive line plot builder for ${parsed.subject} in ${parsed.unit}`}
         >
-          <rect x={0} y={0} width={340} height={168} rx={8} fill="#0b1328" />
+          <rect x={0} y={0} width={340} height={180} rx={8} fill="#0b1328" />
           <line x1={padX - 8} y1={axisY} x2={width - padX + 8} y2={axisY} stroke="#60a5fa" strokeWidth={2} />
 
           {parsed.ticks.map((t, idx) => {
             const cx = padX + idx * stepX
             const isSel = selectedTick === t.num
             const marks = counts[t.num] ?? 0
-            const parts = t.label.split(' ')
-            const hasMixed = parts.length === 2
             return (
               <g
                 key={t.num}
@@ -627,7 +651,7 @@ function LinePlotBuilder({ parsed, value, onAnswerChange, locked, disabled }: {
                   x={cx - stepX / 2 + 1}
                   y={10}
                   width={Math.max(24, stepX - 2)}
-                  height={152}
+                  height={164}
                   rx={4}
                   fill={isSel ? 'rgba(96, 165, 250, 0.16)' : 'transparent'}
                   stroke={isSel ? '#60a5fa' : 'transparent'}
@@ -648,23 +672,7 @@ function LinePlotBuilder({ parsed, value, onAnswerChange, locked, disabled }: {
                     X
                   </text>
                 ))}
-                {hasMixed ? (
-                  <g fill={isSel ? '#fde68a' : '#cbd5e1'} fontFamily="ui-monospace, monospace" fontSize={10} textAnchor="middle">
-                    <text x={cx} y={axisY + 18}>{parts[0]}</text>
-                    <text x={cx} y={axisY + 30}>{parts[1]}</text>
-                  </g>
-                ) : (
-                  <text
-                    x={cx}
-                    y={axisY + 21}
-                    textAnchor="middle"
-                    fill={isSel ? '#fde68a' : '#cbd5e1'}
-                    fontFamily="ui-monospace, monospace"
-                    fontSize={10}
-                  >
-                    {t.label}
-                  </text>
-                )}
+                <PlotTickLabel label={t.label} cx={cx} axisY={axisY} selected={isSel} />
               </g>
             )
           })}
@@ -724,19 +732,17 @@ function LinePlotWorkbench({ parsed, disabled, hideCountReadout }: {
 
       <div className="mt-2 flex justify-center">
         <svg
-          viewBox="0 0 340 168"
+          viewBox="0 0 340 180"
           className="w-full max-w-[340px]"
           role="img"
           aria-label={`Line plot of ${parsed.subject} in ${parsed.unit} from ${parsed.ticks[0]?.label} to ${parsed.ticks[count - 1]?.label}`}
         >
-          <rect x={0} y={0} width={340} height={168} rx={8} fill="#0b1328" />
+          <rect x={0} y={0} width={340} height={180} rx={8} fill="#0b1328" />
           <line x1={padX - 8} y1={axisY} x2={width - padX + 8} y2={axisY} stroke="#60a5fa" strokeWidth={2} />
 
           {parsed.ticks.map((t, idx) => {
             const cx = padX + idx * stepX
             const isSel = selectedTick === t.num
-            const parts = t.label.split(' ')
-            const hasMixed = parts.length === 2
             return (
               <g
                 key={t.num}
@@ -757,7 +763,7 @@ function LinePlotWorkbench({ parsed, disabled, hideCountReadout }: {
                   x={cx - stepX / 2 + 1}
                   y={10}
                   width={Math.max(24, stepX - 2)}
-                  height={152}
+                  height={164}
                   rx={4}
                   fill={isSel ? 'rgba(96, 165, 250, 0.16)' : 'transparent'}
                   stroke={isSel ? '#60a5fa' : 'transparent'}
@@ -778,23 +784,7 @@ function LinePlotWorkbench({ parsed, disabled, hideCountReadout }: {
                     X
                   </text>
                 ))}
-                {hasMixed ? (
-                  <g fill={isSel ? '#fde68a' : '#cbd5e1'} fontFamily="ui-monospace, monospace" fontSize={10} textAnchor="middle">
-                    <text x={cx} y={axisY + 18}>{parts[0]}</text>
-                    <text x={cx} y={axisY + 30}>{parts[1]}</text>
-                  </g>
-                ) : (
-                  <text
-                    x={cx}
-                    y={axisY + 21}
-                    textAnchor="middle"
-                    fill={isSel ? '#fde68a' : '#cbd5e1'}
-                    fontFamily="ui-monospace, monospace"
-                    fontSize={10}
-                  >
-                    {t.label}
-                  </text>
-                )}
+                <PlotTickLabel label={t.label} cx={cx} axisY={axisY} selected={isSel} />
               </g>
             )
           })}
@@ -1013,7 +1003,7 @@ function ProtractorWorkbench({ parsed, locked, disabled, fadeReference, instrume
   const [rot, setRot] = useState(0)
   const [announceLive, setAnnounceLive] = useState(false)
 
-  if (parsed.mode !== 'protractor' && instrumentOnly) {
+  if (instrumentOnly && (locked || parsed.mode !== 'protractor')) {
     return null
   }
 
@@ -1027,16 +1017,13 @@ function ProtractorWorkbench({ parsed, locked, disabled, fadeReference, instrume
     )
   }
 
-  if (locked) {
-    if (instrumentOnly) return null
+  if (locked && parsed.mode !== 'protractor') {
     return (
       <div className="mt-3 rounded-lg border border-[#2c4a40] bg-[#0e201c] p-3" data-testid="slice2-angle-proof">
         <p className="font-mono text-[11px] text-[#8be6c4]">
-          {parsed.mode === 'protractor'
-            ? 'Protractor check: measure the turn between both rays on the same scale.'
-            : parsed.mode === 'combine'
-              ? 'Angle check: non-overlapping adjacent parts add together.'
-              : 'Angle check: subtract the known part from the whole angle.'}
+          {parsed.mode === 'combine'
+            ? 'Angle check: non-overlapping adjacent parts add together.'
+            : 'Angle check: subtract the known part from the whole angle.'}
         </p>
       </div>
     )
@@ -1050,12 +1037,40 @@ function ProtractorWorkbench({ parsed, locked, disabled, fadeReference, instrume
     const pA = polarPoint(cx, cy, rayR, parsed.a)
     const pB = polarPoint(cx, cy, rayR, parsed.b)
     const protR = 104
-    const ticks = buildProtractorTicks(cx, cy, protR, rot)
+    const displayRot = locked ? 0 : rot
+    const ticks = buildProtractorTicks(cx, cy, protR, displayRot)
 
-    const baseStart = polarPoint(cx, cy, protR, rot)
-    const baseEnd = polarPoint(cx, cy, protR, rot + 180)
+    const baseStart = polarPoint(cx, cy, protR, displayRot)
+    const baseEnd = polarPoint(cx, cy, protR, displayRot + 180)
     const arcPath = `M ${baseStart.x} ${baseStart.y} A ${protR} ${protR} 0 0 0 ${baseEnd.x} ${baseEnd.y} Z`
-    const scaleReading = describeProtractorScale(rot, parsed.a, parsed.b)
+    const scaleReading = describeProtractorScale(displayRot, parsed.a, parsed.b)
+
+    const diagram = (
+      <div className="mt-2 flex justify-center">
+        <svg
+          viewBox="0 0 340 252"
+          className="w-full max-w-[340px]"
+          role="img"
+          aria-label={locked ? scaleReading : 'Interactive protractor showing two unlabeled angle rays to measure'}
+        >
+          <rect x={0} y={0} width={340} height={252} rx={8} fill="#0b1328" />
+          <line x1={26} y1={cy} x2={314} y2={cy} stroke="#1f3154" strokeWidth={1} strokeDasharray="3 3" />
+          <path d={arcPath} fill="rgba(59, 130, 246, 0.14)" stroke="#60a5fa" strokeWidth={1.6} />
+          {ticks}
+          <line x1={cx} y1={cy} x2={pA.x} y2={pA.y} stroke="#fbbf24" strokeWidth={3} strokeLinecap="round" />
+          <line x1={cx} y1={cy} x2={pB.x} y2={pB.y} stroke="#fbbf24" strokeWidth={3} strokeLinecap="round" />
+          <circle cx={cx} cy={cy} r={4.5} fill="#fde68a" />
+        </svg>
+      </div>
+    )
+    if (locked) {
+      return (
+        <div className="mt-3 rounded-lg border border-[#2c4a40] bg-[#0e201c] p-3" data-testid="slice2-angle-proof">
+          <p className="text-sm text-[#8be6c4]">Check both marks with the protractor back at 0°.</p>
+          {diagram}
+        </div>
+      )
+    }
 
     return (
       <div className="mt-3 rounded-lg border border-[#314870] bg-[#101b35] p-3" data-testid="slice2-protractor-workbench">
@@ -1063,22 +1078,7 @@ function ProtractorWorkbench({ parsed, locked, disabled, fadeReference, instrume
           Interactive protractor — align 0° with a ray or read both scale marks
         </p>
 
-        <div className="mt-2 flex justify-center">
-          <svg
-            viewBox="0 0 340 252"
-            className="w-full max-w-[340px]"
-            role="img"
-            aria-label="Interactive protractor showing two unlabeled angle rays to measure"
-          >
-            <rect x={0} y={0} width={340} height={252} rx={8} fill="#0b1328" />
-            <line x1={26} y1={cy} x2={314} y2={cy} stroke="#1f3154" strokeWidth={1} strokeDasharray="3 3" />
-            <path d={arcPath} fill="rgba(59, 130, 246, 0.14)" stroke="#60a5fa" strokeWidth={1.6} />
-            {ticks}
-            <line x1={cx} y1={cy} x2={pA.x} y2={pA.y} stroke="#fbbf24" strokeWidth={3} strokeLinecap="round" />
-            <line x1={cx} y1={cy} x2={pB.x} y2={pB.y} stroke="#fbbf24" strokeWidth={3} strokeLinecap="round" />
-            <circle cx={cx} cy={cy} r={4.5} fill="#fde68a" />
-          </svg>
-        </div>
+        {diagram}
 
         <p className="mt-1 text-center font-mono text-[11px] text-[#9bb6de]" data-testid="slice2-protractor-caption">
           Rotate the protractor to line up 0° with the first ray on the right (so both rays sit inside the scale), then read the other ray on the scale.

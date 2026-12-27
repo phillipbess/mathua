@@ -88,17 +88,17 @@ function unwrapFractionSlot(raw: string): string {
   return s
 }
 
-function isIncompleteFractionPair(leftRaw: string, rightRaw: string): boolean {
-  const left = unwrapFractionSlot(leftRaw)
-  const right = unwrapFractionSlot(rightRaw)
-  const leftEmpty = left === ''
-  const rightEmpty = right === ''
-  const leftDigits = /^\d+$/.test(left)
-  const rightDigits = /^\d+$/.test(right)
-  if (leftEmpty && rightEmpty) return true
-  if (leftDigits && rightEmpty) return true
-  if (leftEmpty && rightDigits) return true
-  return false
+// Read the two slots once, before choosing a prompt-specific message.
+// MathLive may leave an empty group, a unary sign or a LaTeX placeholder.
+// Never translate an unfinished slot into a number.
+function fractionSlots(raw: string): [string, string] | null {
+  const value = unwrapFractionSlot(raw).replace(/−/g, '-').replace(/^[+-]\s*/, '')
+  const latex = value.match(/^(?:\d+(?:,\d{3})*\s*)?\\(?:d|t)?frac\{([^{}]*)\}\{([^{}]*)\}$/)
+  const pair = latex ? latex.slice(1) : value.split('/')
+  if (pair.length !== 2) return null
+  // A whole part may touch the numerator group, as in 1(3)/(()).
+  const left = pair[0]!.trim().replace(/^\d+(?:,\d{3})*(?:\s+(?=\S)|(?=\())/, '')
+  return [unwrapFractionSlot(left), unwrapFractionSlot(pair[1]!)]
 }
 
 // Grade 4 concepts whose answers are single whole numbers (aligned with
@@ -121,32 +121,6 @@ const GRADE4_WHOLE_NUMBER_CONCEPTS = new Set([
   'prealg.measure.convert', 'frac.basics.parts', 'geo.basic.angle_measure',
   'geo.quad.perimeter', 'geo.quad.area', 'geo.transform.symmetry',
 ])
-
-function isUnsignedIntegerSlot(raw: string): boolean {
-  const s = unwrapFractionSlot(raw)
-  return s !== '' && /^\d+(?:,\d{3})*$/.test(s)
-}
-
-function isPureFractionOrMixedEntry(cleaned: string): boolean {
-  const noPlaceholder = cleaned.replace(/\\placeholder(?:\[[^\]]*\])?\{\s*\}/g, '').trim()
-  const fracMatch = noPlaceholder.match(/^(?:(\d+(?:,\d{3})*)\s*)?\\(?:d|t)?frac\{([^{}]*)\}\{([^{}]*)\}$/)
-  if (fracMatch) {
-    const num = unwrapFractionSlot(fracMatch[2]!)
-    const den = unwrapFractionSlot(fracMatch[3]!)
-    return (num === '' || isUnsignedIntegerSlot(num)) && (den === '' || isUnsignedIntegerSlot(den))
-  }
-  const slashParts = cleaned.split('/')
-  if (slashParts.length === 2) {
-    let left = unwrapFractionSlot(slashParts[0]!)
-    const right = unwrapFractionSlot(slashParts[1]!)
-    const mixedLeft = left.match(/^(\d+(?:,\d{3})*)\s+(\d+(?:,\d{3})*)$/)
-    if (mixedLeft) left = mixedLeft[2]!
-    const leftOk = left === '' || isUnsignedIntegerSlot(left)
-    const rightOk = right === '' || isUnsignedIntegerSlot(right)
-    if (leftOk && rightOk) return true
-  }
-  return false
-}
 
 function isWholeNumberPrompt(conceptId: string, question: string): boolean {
   if (GRADE4_WHOLE_NUMBER_CONCEPTS.has(conceptId)) return true
@@ -191,24 +165,15 @@ export function incompleteAnswerGuidance(
     .replace(/\\\)$/, '')
     .trim()
   if (!cleaned) return null
+  const slots = fractionSlots(cleaned)
+  const simpleFraction = slots?.every(s => /^[+-]?(?:\d+(?:,\d{3})*)?$/.test(s))
+  const unfinished = simpleFraction && slots?.some(s => !/\d/.test(s))
 
   if (conceptId === 'frac.basics.equivalent' || conceptId === 'frac.basics.number_line') {
     const slot = unwrapFractionSlot(cleaned)
-    let incomplete = slot === '' || /^[+-]?(?:\d+\.?\d*|\.\d+)$/.test(slot)
+    const incomplete = slot === '' || /^[+-]?(?:\d+\.?\d*|\.\d+)$/.test(slot)
       || /^\d+(?:\s+\d+\s*\/|\s*\\(?:d|t)?frac\{)/.test(slot)
-    if (!incomplete) {
-      const slashParts = cleaned.split('/')
-      if (slashParts.length === 2) {
-        incomplete = isIncompleteFractionPair(slashParts[0]!, slashParts[1]!)
-      }
-    }
-    if (!incomplete) {
-      const noPlaceholder = cleaned.replace(/\\placeholder(?:\[[^\]]*\])?\{\s*\}/g, '')
-      const fracMatch = noPlaceholder.match(/^\\(?:d|t)?frac\{([^{}]*)\}\{([^{}]*)\}$/)
-      if (fracMatch) {
-        incomplete = isIncompleteFractionPair(fracMatch[1]!, fracMatch[2]!)
-      }
-    }
+      || unfinished
     if (!incomplete) return null
     const denMatch = question.match(/with denominator\s+(\d+)/i)
     if (denMatch) {
@@ -228,16 +193,19 @@ export function incompleteAnswerGuidance(
     return 'Check your comma placement: put three digits after each comma, or write the number without commas.'
   }
 
-  if (!isPureFractionOrMixedEntry(cleaned)) return null
-
-  if (isWholeNumberPrompt(conceptId, question)) {
-    return 'Write your answer as one whole number, not a fraction.'
+  if (simpleFraction) {
+    if (isWholeNumberPrompt(conceptId, question)) {
+      return 'Write your answer as one whole number, not a fraction.'
+    }
+    if (conceptId === 'arith.money.change') {
+      return 'Write your answer as a whole number or decimal, not a fraction.'
+    }
+    if (conceptId === 'arith.div.remainder' || conceptId === 'arith.div.long') {
+      return 'Write your answer as a whole number or quotient and remainder using R, not a fraction.'
+    }
   }
-  if (conceptId === 'arith.money.change') {
-    return 'Write your answer as a whole number or decimal, not a fraction.'
-  }
-  if (conceptId === 'arith.div.remainder' || conceptId === 'arith.div.long') {
-    return 'Write your answer as a whole number or quotient and remainder using R, not a fraction.'
+  if (unfinished) {
+    return 'Finish the fraction. Put a number above and below the fraction bar.'
   }
   return null
 }

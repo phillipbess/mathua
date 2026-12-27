@@ -111,6 +111,37 @@ describe('Slice2PracticeVisual', () => {
     expect(screen.getByTestId('slice2-lineplot-readout').textContent).toContain('1 1/4 inches — 3 X-marks')
   })
 
+  it('shows the original measuring scale after Check without leaving live controls', () => {
+    const q = 'Use the protractor to measure the angle shown, in degrees. [protractor:15,55]'
+    const { rerender } = render(<Slice2PracticeVisual conceptId="geo.basic.angle_measure" question={q} locked={false} />)
+    fireEvent.change(screen.getByLabelText('Rotate protractor'), { target: { value: '15' } })
+    rerender(<Slice2PracticeVisual conceptId="geo.basic.angle_measure" question={q} locked />)
+    expect(screen.getByRole('img', { name: /first ray at 15° mark, second ray at 55° mark/ })).toBeVisible()
+    expect(screen.queryByLabelText('Rotate protractor')).toBeNull()
+    expect(screen.queryByText('Reset 0°')).toBeNull()
+  })
+
+  it('keeps eighths next to the whole number on both plot scales', () => {
+    const prompts = [
+      'Make a line plot (twigs in feet, scale 1 to 2 by 1/8). Measurements (2): 1 1/8, 2. Stack one X above each matching tick.',
+      'Line plot (twigs in feet, scale 1 to 2 by 1/8): 1 1/8: XX | 2: X. What is the total length?',
+    ]
+    for (const question of prompts) {
+      const { container, unmount } = render(<Slice2PracticeVisual conceptId="stat.data.line_plot" question={question} locked={false} />)
+      const tick = container.querySelector('[aria-label*="1 1/8"]')
+      expect(tick).not.toBeNull()
+      const label = tick?.querySelector('g[aria-hidden=true]')
+      expect(label?.querySelector('line')).not.toBeNull()
+      const [whole, top, bottom] = Array.from(label!.querySelectorAll('text'))
+      expect([whole.textContent, top.textContent, bottom.textContent]).toEqual(['1', '1', '8'])
+      expect(Number(whole.getAttribute('x'))).toBeLessThan(Number(top.getAttribute('x')))
+      expect(top.getAttribute('x')).toBe(bottom.getAttribute('x'))
+      expect(Number(top.getAttribute('y'))).toBeLessThan(Number(bottom.getAttribute('y')))
+      expect(Number(label?.getAttribute('font-size'))).toBeGreaterThanOrEqual(14)
+      unmount()
+    }
+  })
+
   it('renders unlabeled protractor rays without revealing ray angles in stem, aria-label or text', () => {
     const q = 'Use the protractor to measure the angle shown, in degrees. [protractor:25,110]'
     expect(stemWithoutChoices(q)).toBe('Use the protractor to measure the angle shown, in degrees.')
