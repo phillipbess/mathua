@@ -1223,6 +1223,16 @@ func (e *Engine) AnswerFormatFor(cid string) generator.AnswerFormat {
 // the exact form required for that prompt.
 func (e *Engine) AnswerFormatForQuestion(cid, question string) generator.AnswerFormat {
 	f := e.AnswerFormatFor(cid)
+	if e.grade4 && cid == "arith.dec.intro" {
+		switch {
+		case strings.Contains(question, "Which decimal sits"), strings.Contains(question, "as a decimal"):
+			return generator.AnswerFormat{Hint: "Write a decimal.", InputMode: "text"}
+		case strings.Contains(question, "as a fraction"):
+			return generator.AnswerFormat{Hint: "Write your answer as a fraction.", InputMode: "text"}
+		case strings.Contains(question, "as a mixed number"):
+			return generator.AnswerFormat{Hint: "Write a mixed number.", InputMode: "text"}
+		}
+	}
 	if e.grade4 && question != "" && !IsGrade4WholeNumberConcept(cid) && IsGrade4WholeNumberPrompt(cid, question) {
 		return generator.AnswerFormat{
 			Hint:      "Answer with a whole number.",

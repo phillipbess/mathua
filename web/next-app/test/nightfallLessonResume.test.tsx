@@ -87,6 +87,26 @@ afterEach(() => {
 })
 
 describe('Nightfall LearnStepper resume and UX', () => {
+  it('uses each decimal question format when a count and a number line share a batch', async () => {
+    const line = 'A number line from 0.0 to 0.1 is split into 10 equal hundredths steps. Which decimal sits 7 steps past 0.0?'
+    vi.mocked(api.getLessonState).mockResolvedValue({ authoritative: true, state: null })
+    vi.mocked(api.getLessonPractice).mockResolvedValue({ questions: [
+      { question: 'How many tenths equal 0.30? (enter a number)', answer_hint: 'Answer with a whole number.', answer_input_mode: 'numeric' },
+      { question: line, answer_hint: 'Write a decimal.', answer_input_mode: 'text' },
+      { question: 'How many hundredths equal 0.5?', answer_hint: 'Answer with a whole number.', answer_input_mode: 'numeric' },
+      { question: 'How many tenths equal 0.6?', answer_hint: 'Answer with a whole number.', answer_input_mode: 'numeric' },
+    ] } as never)
+    vi.mocked(api.submitStudyAnswer).mockResolvedValueOnce({ correct: true, expected_answer: '3' } as never)
+    render(<LearnStepper conceptId="arith.dec.intro" />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Try it →' }))
+    await screen.findByText('Answer with a whole number.')
+    typeAnswer(await findMathField(), '3')
+    fireEvent.click(screen.getByRole('button', { name: 'Check' }))
+    await screen.findByText(line)
+    expect(screen.getByText('Write a decimal.')).toBeVisible()
+    expect(screen.queryByText('Answer with a whole number.')).toBeNull()
+  })
+
   it('restores a correction alongside the successful recovery after a reload', async () => {
     vi.mocked(api.getLessonState).mockResolvedValue({ authoritative: true,
       state: { concept_id: 'arith.add.four_digit', kp_index: 0, answered: 0, correct: 0, consecutive: 0,

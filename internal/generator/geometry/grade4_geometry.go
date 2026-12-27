@@ -1275,25 +1275,25 @@ func grade4QuadTypesProblem(kp int) generator.Problem {
 		{
 			stem:        "Which statement about squares and rectangles is always true?",
 			correct:     "Every square is also a rectangle",
-			distractors: [3]string{"Every rectangle is also a square", "No square is ever a rectangle", "No rectangle is ever a square"},
+			distractors: [3]string{"Every rectangle is also a square", "No square is ever a rectangle", "Some rectangles have acute angles"},
 			explanation: "A rectangle requires four right angles. Every square has four right angles, so every square is a special rectangle.",
 		},
 		{
 			stem:        "Which statement about squares and rhombuses is always true?",
 			correct:     "Every square is also a rhombus",
-			distractors: [3]string{"Every rhombus is also a square", "No square is ever a rhombus", "No rhombus is ever a square"},
+			distractors: [3]string{"Every rhombus is also a square", "No square is ever a rhombus", "Some rhombuses have unequal sides"},
 			explanation: "A rhombus requires four equal sides. Every square has four equal sides, so every square is also a rhombus.",
 		},
 		{
 			stem:        "Which statement about rectangles and parallelograms is always true?",
 			correct:     "Every rectangle is a parallelogram",
-			distractors: [3]string{"Every parallelogram is a rectangle", "No rectangle is a parallelogram", "No parallelogram is a rectangle"},
+			distractors: [3]string{"Every parallelogram is a rectangle", "No rectangle is a parallelogram", "Some rectangles have just one parallel pair"},
 			explanation: "Every rectangle has two pairs of parallel opposite sides, so every rectangle belongs to the parallelogram family.",
 		},
 		{
 			stem:        "Which statement about rhombuses and parallelograms is always true?",
 			correct:     "Every rhombus is a parallelogram",
-			distractors: [3]string{"Every parallelogram is a rhombus", "No rhombus is a parallelogram", "No parallelogram is a rhombus"},
+			distractors: [3]string{"Every parallelogram is a rhombus", "No rhombus is a parallelogram", "Every rhombus has four right angles"},
 			explanation: "Every rhombus has two pairs of parallel opposite sides, so every rhombus is a parallelogram.",
 		},
 		{
@@ -1419,7 +1419,7 @@ func grade4QuadTypesProblem(kp int) generator.Problem {
 		{
 			stem:        "Which statement about squares and parallelograms is always true?",
 			correct:     "Every square is a parallelogram",
-			distractors: [3]string{"Every parallelogram is a square", "No square is a parallelogram", "No parallelogram is a square"},
+			distractors: [3]string{"Every parallelogram is a square", "No square is a parallelogram", "Some squares have only two equal sides"},
 			explanation: "Every square has two pairs of parallel opposite sides, so every square is a parallelogram.",
 		},
 		{

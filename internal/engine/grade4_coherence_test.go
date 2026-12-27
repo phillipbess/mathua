@@ -6374,6 +6374,16 @@ func TestGrade4AnswerIntegrityFormatAndGradingSentinel(t *testing.T) {
 	if engine.IsGrade4WholeNumberPrompt("stat.data.line_plot", qFracPlot) {
 		t.Fatalf("EU-01 R1: fractional line plot prompt must not be classified as whole-number-only")
 	}
+	for prompt, want := range map[string]string{
+		"A number line from 0.0 to 0.1 is split into 10 equal hundredths steps. Which decimal sits 7 steps past 0.0?": "Write a decimal.",
+		"Write 0.87 as a fraction.":    "Write your answer as a fraction.",
+		"Write 4.2 as a mixed number.": "Write a mixed number.",
+		"Write 7/10 as a decimal.":     "Write a decimal.",
+	} {
+		if f := engG4.AnswerFormatForQuestion("arith.dec.intro", prompt); f.Hint != want || f.InputMode != "text" {
+			t.Errorf("%s: got %+v, want %s with text input", prompt, f, want)
+		}
+	}
 	qDecCount := "How many hundredths equal 0.4? (enter a number)"
 	if !engine.IsGrade4WholeNumberPrompt("arith.dec.intro", qDecCount) || engG4.AnswerFormatForQuestion("arith.dec.intro", qDecCount).Hint != "Answer with a whole number." {
 		t.Fatalf("EU-01 R1: arith.dec.intro KP2 how many hundredths must advertise whole-number form")

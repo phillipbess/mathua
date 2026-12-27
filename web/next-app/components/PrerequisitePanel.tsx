@@ -93,8 +93,12 @@ export default function PrerequisitePanel({
         ? 'Start with one of the ready lessons below. Later lessons unlock after earlier practice, then come back here.'
         : startable.length === 0 && waiting.length > 0
           ? 'Open one of these lessons to see which earlier skills unlock it, then come back here after practice.'
-          : 'Start with one of these lessons. Come back after practice to see which skills still need work.')
-    : intro ?? "You're not ready to practise this topic yet. Study the prerequisites below, then return to check your readiness."
+          : startable.length === 1
+            ? `Practice ${startable[0].title} below. You may need more than one round. Come back to check your progress.`
+            : 'Start with one of these lessons. Come back after practice to see which skills still need work.')
+    : actionTarget === 'learn' && prerequisites.some(isStartable)
+      ? 'Practice the lesson below. You may need more than one round. Come back to check your progress.'
+      : intro ?? "You're not ready to practise this topic yet. Study the prerequisites below, then return to check your readiness."
   return (
     <section
       aria-label="Prerequisites"
@@ -118,7 +122,9 @@ export default function PrerequisitePanel({
         {ordered.map((p) => {
           const rowWaiting = actionTarget === 'learn' && isWaiting(p)
           const rowStartHere = multiple && waiting.length > 0 && isStartable(p)
-          const baseStatus = rowWaiting
+          const baseStatus = actionTarget === 'learn' && p.met
+            ? 'Requirement met'
+            : rowWaiting
             ? 'Unlocks after earlier lesson'
             : actionTarget === 'learn' && !p.met && p.state === 'in_progress'
               ? 'Practice needed'

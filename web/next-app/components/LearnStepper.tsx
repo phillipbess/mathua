@@ -32,7 +32,7 @@ import { upcomingLocked, hrefConceptId, type Shelf, type LockedSuccessor } from 
 import { backTarget, learnConceptPath, pushReturn, studyConceptPath, withReturnStack, type ReturnEntry } from '../lib/learnReturn'
 import { fetchShelf } from '../lib/recommendations'
 import { REQUIRED_IN_A_ROW } from '../lib/progression'
-import { formatForGradingType, incompleteAnswerGuidance, type AnswerFormat } from '../lib/answerFormat'
+import { formatForGradingType, formatForQuestion, incompleteAnswerGuidance, type AnswerFormat } from '../lib/answerFormat'
 import { countsAsMastered } from '../lib/progress'
 import { playCorrectAnswerSound } from '../lib/nightfallSound'
 import {
@@ -576,7 +576,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
   // concept record only names the grading type, which is why a numeric concept
   // whose answer is "5 R 2" used to get a digits-only keypad.
   const [servedFormat, setServedFormat] = useState<AnswerFormat | null>(null)
-  const format = servedFormat ?? formatForGradingType(conceptGradingType)
+  const legacyFormat = servedFormat ?? formatForGradingType(conceptGradingType)
   // Where "back" goes, and the label a learner reads. The label is resolved from the concept the
   // return path names, never printed as the raw id a storage key would show.
   const back = backTarget(returnStack)
@@ -2545,6 +2545,10 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
             )
           }
           const qe = e as QEntry
+          // A buffered question and a background refill can require different input.
+          const format = family
+            ? formatForQuestion({ grading_type: conceptGradingType, answer_hint: qe.q.answer_hint, answer_input_mode: qe.q.answer_input_mode })
+            : legacyFormat
           const locked = qe.feedback !== null
           const blocked = qe.blockedPrerequisiteIds !== undefined
           const showProofAfterCue = family && qe.feedback?.correct === false

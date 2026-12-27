@@ -182,3 +182,26 @@ func TestPythagoreanRenderedSolutionMatchesPrompt(t *testing.T) {
 		t.Fatalf("expected both branches, got leg=%d hyp=%d", seenLeg, seenHyp)
 	}
 }
+
+func TestGrade4QuadDistinctExclusions(t *testing.T) {
+	exclusion := regexp.MustCompile(`No ([a-z]+) is (?:ever )?a ([a-z]+)`)
+	seen := map[string]bool{}
+	for i := 0; i < 1200; i++ {
+		q := grade4QuadTypesProblem(2).Question
+		stem, _, _ := strings.Cut(q, "\n")
+		if seen[stem] {
+			continue
+		}
+		seen[stem] = true
+		pairs := map[[2]string]bool{}
+		for _, m := range exclusion.FindAllStringSubmatch(q, -1) {
+			if pairs[[2]string{m[2], m[1]}] {
+				t.Errorf("%s repeats the exclusion of %s and %s in reverse", stem, m[1], m[2])
+			}
+			pairs[[2]string{m[1], m[2]}] = true
+		}
+	}
+	if len(seen) < 30 {
+		t.Fatalf("only exercised %d distinct stems", len(seen))
+	}
+}
