@@ -932,7 +932,7 @@ describe('Grade 4 Evidence Explainability (Step 1)', () => {
     expect(singularHtml).toContain('2 active topics · 1 of 1 independent check correct · 1 practice item')
     unmountSingular()
 
-    // Multi-attempt Lantern calculation (attempts >= 2) preserves Calculation · Demonstrated.
+    // Attempt count alone cannot establish multiple successful independent checks.
     const multiLanternPayload = {
       ...singleLanternPayload,
       dimensions: [
@@ -946,6 +946,7 @@ describe('Grade 4 Evidence Explainability (Step 1)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Open learning report' }))
     await screen.findByRole('region', { name: 'Learning summary' })
     fireEvent.click(screen.getByRole('button', { name: 'Show supporting work' }))
-    expect(screen.getByRole('heading', { name: 'Calculation · Demonstrated' })).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'Calculation · Latest independent check correct' })).toBeTruthy()
+    expect(screen.queryByRole('heading', { name: 'Calculation · Demonstrated' })).toBeNull()
   })
 })
