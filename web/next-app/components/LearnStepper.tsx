@@ -978,7 +978,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
         setEntries([
           { key: sectionKey, kind: 'kpdiv', kpIndex: resumed.kp_index },
           ...lastCorrection,
-          ...(family && restoredSectionMisses > 0 && restoredSectionMisses % 3 === 0
+          ...(isFamilyMode && restoredSectionMisses > 0 && restoredSectionMisses % 3 === 0
             ? [{ key: nextKey(), kind: 'halt' as const }]
             : []),
           { key: resumedKey, kind: 'q', kpIndex: resumed.kp_index, q: first, answer: restoredDraft, visualDraft: restoredVisualDraft, checking: false, servedAt: Date.now(), feedback: null },
