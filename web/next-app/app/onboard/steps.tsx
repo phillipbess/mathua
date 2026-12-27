@@ -118,7 +118,7 @@ export function FamilyResultsStep({ onStartPractice }: { onStartPractice: () => 
         <div className={nightfall.kicker}>Lantern Observatory</div>
         <h1 className={nightfall.title}>You&apos;re ready to start</h1>
         <p className={nightfall.copy}>
-          We found a good starting spot for your first lesson.
+          Your starting check is complete. We use it to pick your first lesson. You won’t get a grade for this check.
         </p>
         <button
           type="button"

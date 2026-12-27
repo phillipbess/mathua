@@ -1,8 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 460 320" width="460" height="320" role="img">
-  <title>Rounding to the nearest thousand on a number line from 4,000 to 5,000</title>
+  <title>Another example: rounding to the nearest thousand on a number line from 4,000 to 5,000</title>
   <desc>Number line from 4,000 to 5,000 with midpoint 4,500 marked. 4,320 is below 4,500 and rounds down to 4,000. 4,680 is above 4,500 and rounds up to 5,000.</desc>
   <rect width="460" height="320" rx="18" fill="#172744"/>
-  <text x="230" y="34" text-anchor="middle" fill="#ffd479" font-family="system-ui, sans-serif" font-size="18" font-weight="700">Rounding to the Nearest Thousand</text>
+  <text x="230" y="34" text-anchor="middle" fill="#ffd479" font-family="system-ui, sans-serif" font-size="18" font-weight="700">Another example: nearest thousand</text>
 
   <!-- Number line panel -->
   <rect x="20" y="52" width="420" height="178" rx="12" fill="#101b35"/>
