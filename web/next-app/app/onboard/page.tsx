@@ -163,7 +163,22 @@ interface FamilyDraft {
   answer: string
 }
 
+interface RetryOffer {
+  question: string
+  conceptId: string
+  workId: string
+  nextWorkId: string
+}
+
+function validRetryOffer(raw: unknown): raw is RetryOffer {
+  if (!raw || typeof raw !== 'object') return false
+  const item = raw as Record<string, unknown>
+  return ['question', 'conceptId', 'workId', 'nextWorkId'].every(key =>
+    typeof item[key] === 'string' && item[key].length > 0)
+}
+
 interface StoredSession {
+  retryOffer?: RetryOffer
   sid: string
   step: string
   draft?: FamilyDraft
@@ -171,6 +186,7 @@ interface StoredSession {
 }
 
 interface FamilyStoredPayload {
+  retryOffer?: RetryOffer
   sid: string
   step: string
   at: number
@@ -246,6 +262,7 @@ function readFamilySession(ownerId: string): StoredSession {
           sid: parsed.sid,
           step: typeof parsed.step === 'string' ? parsed.step : '',
           draft: sanitizeFamilyDraft(parsed.draft),
+          retryOffer: validRetryOffer(parsed.retryOffer) ? parsed.retryOffer : undefined,
           lastStepIndex,
         }
       }
@@ -260,12 +277,14 @@ function storeFamilySession(
   step: string,
   draft?: FamilyDraft,
   lastStepIndex?: number,
+  retryOffer?: RetryOffer,
 ): void {
   const key = familyStorageKey(ownerId)
   if (!key) return
   const cleanDraft = sanitizeFamilyDraft(draft)
   const payload: FamilyStoredPayload = { sid, step, at: Date.now() }
   if (cleanDraft) payload.draft = cleanDraft
+  else if (retryOffer) payload.retryOffer = retryOffer
   if (typeof lastStepIndex === 'number' && Number.isFinite(lastStepIndex) && lastStepIndex >= 0) {
     payload.lastStepIndex = Math.floor(lastStepIndex)
   }
@@ -336,7 +355,7 @@ function clearFamilyStep(ownerId: string, expectedSid?: string): void {
   const existing = readFamilySession(ownerId)
   if (!existing.sid) return
   if (expectedSid && existing.sid !== expectedSid) return
-  storeFamilySession(ownerId, existing.sid, '', existing.draft, existing.lastStepIndex)
+  storeFamilySession(ownerId, existing.sid, '', existing.draft, existing.lastStepIndex, existing.retryOffer)
 }
 
 // A guest run is saved under the browser's persistent guest id. Signup adopts
@@ -753,10 +772,14 @@ export default function OnboardPage() {
         const restoredDraft = existing.sid === sid && matchesFamilyDraft(existing.draft, nextQuestion, nextConceptId, nextWorkId)
           ? existing.draft
           : undefined
+        // The server stages the next probe before the learner chooses Retry or Next.
+        // Only restore the offer while that exact probe is still waiting.
+        const offer = existing.sid === sid && !notice && !existingIsNewer && !restoredDraft &&
+          existing.retryOffer?.nextWorkId === nextWorkId ? existing.retryOffer : undefined
         if (existingIsNewer) {
           storeFamilySession(ownerId, sid, 'diagnostic', existing.draft, existingStep)
         } else {
-          storeFamilySession(ownerId, sid, 'diagnostic', restoredDraft, nextStepIndex)
+          storeFamilySession(ownerId, sid, 'diagnostic', restoredDraft, nextStepIndex, offer)
         }
         gradedWorkIdRef.current = undefined
         sessionId.current = sid
@@ -781,7 +804,20 @@ export default function OnboardPage() {
         setSkipCount(0)
         setRetryAvailable(false)
         setRetrying(Boolean(nextWorkId && nextWorkId.endsWith('.true')))
-        setRetryConcept('')
+        setRetryConcept(offer?.conceptId ?? '')
+        if (offer) {
+          pendingNext.current = {
+            question: nextQuestion, conceptId: nextConceptId,
+            conceptName: data.concept_name || '', format: formatForQuestion(data),
+          }
+          gradedWorkIdRef.current = offer.workId
+          setQuestion(offer.question)
+          conceptId.current = offer.conceptId
+          setConceptName('')
+          setQuestionCount(nextStepIndex)
+          setLastResult({ correct: false, feedback: 'Not quite.' })
+          setRetryAvailable(true)
+        }
         setStep('diagnostic')
       } catch (err) {
         if (isStaleFamilySession(ownerId, sid)) return
@@ -955,6 +991,16 @@ export default function OnboardPage() {
       setRetryAvailable(data.retry_available === true)
       setRetryConcept(conceptId.current)
       gradedWorkIdRef.current = submittedWorkId
+      if (isFamily && !correct && data.retry_available && submittedWorkId && data.work_id) {
+        const saved = readFamilySession(reqOwner)
+        const stepIndex = data.progress?.answered ?? submittedStepIndex + 1
+        if (saved.sid === reqSid && !saved.draft && (saved.lastStepIndex ?? 0) <= stepIndex) {
+          storeFamilySession(reqOwner, reqSid, saved.step, undefined, stepIndex, {
+            question: submittedQuestion, conceptId: conceptId.current,
+            workId: submittedWorkId, nextWorkId: data.work_id,
+          })
+        }
+      }
 
       // Manual advance: stage the prefetched next question, reveal on Next.
       // The staged question stays hidden, so answer timing starts at reveal.
@@ -1204,7 +1250,12 @@ export default function OnboardPage() {
     const outgoingWorkId = gradedWorkIdRef.current
     gradedWorkIdRef.current = undefined
     if (isFamily && sessionId.current && question && outgoingWorkId) {
-      clearFamilyDraft(familyOwnerRef.current || currentFamilyOwnerId(), sessionId.current, {
+      const owner = familyOwnerRef.current || currentFamilyOwnerId()
+      const saved = readFamilySession(owner)
+      if (saved.sid === sessionId.current && saved.retryOffer?.workId === outgoingWorkId) {
+        storeFamilySession(owner, saved.sid, saved.step, saved.draft, saved.lastStepIndex)
+      }
+      clearFamilyDraft(owner, sessionId.current, {
         question,
         workId: outgoingWorkId,
       })

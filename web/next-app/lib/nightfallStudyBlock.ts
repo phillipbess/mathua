@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { getGuestId, getToken, getUserInfo } from './auth'
 
+export const FAMILY_PAUSE_CHANGE = 'mathua_family_pause_change'
 export const STUDY_BLOCK_OPTIONS = [15, 20, 30, 45, 60, 0] as const
 export type StudyBlockMinutes = (typeof STUDY_BLOCK_OPTIONS)[number]
 

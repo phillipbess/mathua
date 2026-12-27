@@ -66,6 +66,14 @@ describe('Nightfall home', () => {
     expect(screen.queryByRole('link')).toBeNull()
     expect(screen.queryByText(/all learned|mastered/i)).toBeNull()
   })
+  it('refreshes a visible home when a parent changes the pause in another window', async () => {
+    next.mockResolvedValueOnce({ ...queue, primary: { ...primary, id: 'paused' } }).mockResolvedValueOnce(queue)
+    show()
+    await screen.findByText('Lessons are paused')
+    expect(screen.getByRole('button', { name: 'Check again' })).toBeTruthy()
+    fireEvent(window, new StorageEvent('storage', { key: 'mathua_family_pause_change' }))
+    expect(await screen.findByRole('link')).toHaveAttribute('href', primary.action.href)
+  })
   it('retries a broken recommendation without claiming completion', async () => {
     next.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(queue)
     show()

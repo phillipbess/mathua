@@ -81,6 +81,41 @@ afterEach(() => {
 })
 
 describe('Nightfall Grade 4 starting check on /onboard', () => {
+  it.each(['retry', 'next', 'advanced'])('keeps the pending retry choice through pause and reload (%s)', async action => {
+    const first = {
+      session_id: 'choice', concept_id: 'arith.add.single', question: '4 + 5 = ?',
+      grading_type: 'numeric', work_id: 'single.1.false', done: false,
+    }
+    const next = { ...first, question: '8 + 7 = ?', work_id: 'single.2.false', progress: { answered: 1, probe_budget: 20 } }
+    vi.mocked(api.startGoalDiagnostic).mockResolvedValueOnce(first as never)
+    vi.mocked(api.submitGoalAnswer).mockResolvedValueOnce({
+      ...next, correct: false, feedback: 'Not quite.', retry_available: true,
+    } as never)
+    vi.mocked(api.resumeGoalDiagnostic).mockResolvedValueOnce(
+      (action === 'advanced' ? { ...next, work_id: 'single.3.false' } : next) as never)
+    vi.mocked(api.retryGoalQuestion).mockResolvedValueOnce({ ...first, work_id: 'single.1.true' } as never)
+    const page = render(<OnboardPage />)
+    const click = async (name: string) => fireEvent.click(await screen.findByRole('button', { name }))
+    await click('Begin')
+    typeAnswer(await findAnswerField(), '8')
+    await click('Check answer')
+    await screen.findByText('Not quite.')
+    await click('Pause check')
+    page.unmount()
+    render(<OnboardPage />)
+    await click('Resume')
+    if (action !== 'advanced') {
+      await screen.findByText('Not quite.')
+      expect(screen.queryByText(next.question)).toBeNull()
+      await click(action === 'retry' ? 'Let me try again' : 'Next →')
+    }
+    await screen.findByText(action === 'retry' ? first.question : next.question)
+    expect(api.submitGoalAnswer).toHaveBeenCalledTimes(1)
+    expect(api.retryGoalQuestion).toHaveBeenCalledTimes(action === 'retry' ? 1 : 0)
+    expect(screen.queryByText('Not quite.')).toBeNull()
+    expect(localStorage.getItem('mathua_family_placement:guest-fam-1')).not.toContain('retryOffer')
+  })
+
   it.each([
     ['Skip broken question', 409], ['Let me try again', 409], ['Check answer', 409],
     ['Skip broken question', 404], ['Let me try again', 404], ['Check answer', 404],

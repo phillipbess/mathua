@@ -4,7 +4,7 @@ import Link from 'next/link'
 import { useEffect, useState } from 'react'
 import { getGrade4Sky, getNext, type Grade4SkyResponse, type RecommendationRes } from '../../lib/api'
 import { detectSkyDiscovery, markSkySeen } from '../../lib/nightfallSky'
-import { isStudyBlockCompletedToday, readHomeContinuity } from '../../lib/nightfallStudyBlock'
+import { FAMILY_PAUSE_CHANGE, isStudyBlockCompletedToday, readHomeContinuity } from '../../lib/nightfallStudyBlock'
 import { ChevronRight } from '../icons'
 import { Observatory } from './Observatory'
 import styles from './Arrival.module.css'
@@ -28,6 +28,7 @@ function describe({ primary, family }: RecommendationRes): Card {
     label: 'Taking a break',
     title: 'Lessons are paused',
     detail: 'Your work is here when you come back.',
+    action: 'Check again',
   }
   const resume = family?.resume
   const href = resume ? family?.href : primary.action?.href
@@ -160,6 +161,10 @@ export default function FamilyEntry({ ready, offline, reconnect }: Props) {
       timer = setTimeout(refresh, 300)
     }
     const onStorage = (event: StorageEvent) => {
+      if (event.key === FAMILY_PAUSE_CHANGE) {
+        refresh()
+        return
+      }
       if (event.key === null || ['mathua_guest_id', 'mathua_user'].includes(event.key)) {
         onAuthChanged()
         return

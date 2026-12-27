@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { API_BASE } from '../../../lib/api'
 import { authedFetch } from '../../../lib/auth'
+import { FAMILY_PAUSE_CHANGE } from '../../../lib/nightfallStudyBlock'
 
 import {
   completeHistory, learningReportFilename, localDay, localStamp, overview, readableCopy, sameSnapshot, sanitizeProfileCode,
@@ -435,6 +436,10 @@ export default function LessonEvidence({
         return
       }
 
+      if (family && (action === 'pause' || action === 'resume')) {
+        // A signal only. Other windows fetch their own authoritative recommendation.
+        try { localStorage.setItem(FAMILY_PAUSE_CHANGE, String(Date.now())) } catch { /* Home also offers a manual check. */ }
+      }
       const updated = parseControls(payload.controls) ?? {}
       setControls(updated)
       setConfirmClear(false)
