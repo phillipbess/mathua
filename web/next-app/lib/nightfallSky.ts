@@ -55,7 +55,7 @@ export function skyTierDetail(tier: Grade4SkyStarTier, chartedReason?: Grade4Sky
         return 'Answered correctly in your starting check. Solve fresh checks on your own to light this star.'
       }
       if (chartedReason === 'placed_inferred') {
-        return 'Estimated from your starting check without a direct question on this topic yet. Solve fresh checks on your own to light this star.'
+        return 'We used your starting check to estimate where to start this lesson. Solve fresh checks on your own to light this star.'
       }
       if (chartedReason === 'practiced') {
         return 'Practiced so far. Solve fresh checks on your own to light this star.'

@@ -587,6 +587,7 @@ export function DiagnosticStep({
           {lastResult && (
             <div className={`${nightfall.verdict} ${lastResult.correct ? nightfall.verdictCorrect : nightfall.verdictMissed}`}>
               <KatexContent>{lastResult.feedback}</KatexContent>
+              {!lastResult.correct && !done && !interrupted && retryAvailable && <p>Both tries will be saved for this question.</p>}
               {!lastResult.correct && !done && !interrupted && retryAvailable && (
                 <button
                   type="button"

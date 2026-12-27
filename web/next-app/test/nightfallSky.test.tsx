@@ -328,7 +328,7 @@ describe('Living Night Sky, evolving Observatory, Home acknowledgment and choice
     fireEvent.click(screen.getByRole('button', { name: 'Addition with carrying' }))
     const inferredDetail = screen.getByTestId('star-detail-card')
     expect(inferredDetail).toHaveTextContent('Charted · Estimated from check')
-    expect(inferredDetail).toHaveTextContent('Estimated from your starting check without a direct question on this topic yet.')
+    expect(inferredDetail).toHaveTextContent('We used your starting check to estimate where to start this lesson.')
     expect(inferredDetail).not.toHaveTextContent(/Answered/i)
 
     fireEvent.click(screen.getByRole('button', { name: 'Subtraction with regrouping' }))
