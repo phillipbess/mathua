@@ -562,8 +562,13 @@ describe('Nightfall calm polish: sound, study block, non-punitive feedback and c
     })
     fireEvent.click(screen.getByRole('button', { name: /Read aloud/i }))
     expect(spokenTexts.length).toBe(1)
-    expect(spokenTexts[0].indexOf('Tenths and hundredths')).toBeGreaterThanOrEqual(0)
-    expect(spokenTexts[0].indexOf('Tenths and hundredths')).toBeLessThan(spokenTexts[0].indexOf('57/100'))
+    const speech = spokenTexts[0]
+    const firstCue = 'Tenths and hundredths are different-sized pieces.'
+    const solution = '3 tenths plus 27 hundredths equals 30 hundredths plus 27 hundredths equals 57 hundredths'
+    expect(speech.startsWith(firstCue)).toBe(true)
+    expect(speech).toContain(solution)
+    expect(speech.indexOf('57 hundredths')).toBeGreaterThan(speech.indexOf(solution))
+    expect(speech).not.toContain('57/100')
 
     fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
     const ending = await screen.findByTestId('study-block-ending-card')
