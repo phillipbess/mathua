@@ -259,6 +259,11 @@ function sanitizeRetryFocus(value: unknown, answered: number, correct: number, c
   return trimmed
 }
 
+function subgoalSentence(value?: string): string {
+  const step = value?.trim() ?? ''
+  return step && !/[.!?…]$/.test(step) ? step + '.' : step
+}
+
 function normalizeSectionMisses(value: unknown, answered: number, correct: number, consecutive: number): number {
   if (consecutive > 0 || typeof value !== 'number' || !Number.isFinite(value) || value <= 0) return 0
   const maxMisses = Math.max(0, answered - correct)
@@ -2695,7 +2700,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
               {family && !locked && !blocked && sectionMisses >= 2 && !entries.some(
                 item => item.kind === 'q' && item.kpIndex === qe.kpIndex && item.feedback && !item.feedback.correct && (item.feedback.consecutiveMiss ?? 0) >= 2,
               ) && (() => {
-                const firstSubgoal = kps[qe.kpIndex]?.subgoals?.[0]
+                const firstSubgoal = subgoalSentence(kps[qe.kpIndex]?.subgoals?.[0])
                 return (
                   <div data-testid="second-miss-scaffold" className="mt-3 rounded-lg border border-[#ffd479]/40 bg-[#12203a] p-3 text-[14.5px] leading-[1.55] text-[#eef4ff]">
                     <p className="text-xs font-semibold uppercase tracking-wider text-[#ffd479]">Step-by-step check</p>
@@ -2794,7 +2799,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
                   {family && !qe.feedback.correct && (() => {
                     const missCue = (qe.feedback.diagnosis ?? '').trim() || substantiveGraderFeedback(qe.feedback.graderFeedback)
                     const secondMiss = (qe.feedback.consecutiveMiss ?? 0) >= 2
-                    const firstSubgoal = kps[qe.kpIndex]?.subgoals?.[0]
+                    const firstSubgoal = subgoalSentence(kps[qe.kpIndex]?.subgoals?.[0])
                     return (
                       <>
                         {missCue && (

@@ -811,7 +811,7 @@ describe('Recovery HOLD regressions: reload support, protective cooldown and reg
     vi.stubEnv('MATHUA_GRADE4', '1')
     vi.mocked(api.getLessonKPs).mockResolvedValue({
       kps: [
-        { ordinal: 1, label: 'Add with carrying', worked_example: 'Add ones first.', subgoals: ['Add the ones column first.'] },
+        { ordinal: 1, label: 'Add with carrying', worked_example: 'Add ones first.', subgoals: ['Add the ones column first'] },
         { ordinal: 2, label: 'Next section', worked_example: 'Keep going.' },
       ],
     } as never)
@@ -888,13 +888,13 @@ describe('Recovery HOLD regressions: reload support, protective cooldown and reg
     const localReloadMount = render(<LearnStepper conceptId="arith.add.carry" />)
     await screen.findByLabelText('Your answer')
     expect(screen.getAllByTestId('second-miss-scaffold')).toHaveLength(1)
-    expect(screen.getByTestId('second-miss-scaffold')).toHaveTextContent(/Add the ones column first/i)
+    expect(screen.getByTestId('second-miss-scaffold')).toHaveTextContent(/Add the ones column first\. Use Scratch work/i)
     localReloadMount.unmount()
 
     // Reload with localStorage cleared (server-only resume): recovery support MUST still appear.
     localStorage.clear()
     const secondMount = render(<LearnStepper conceptId="arith.add.carry" />)
-    expect(await screen.findByTestId('second-miss-scaffold')).toHaveTextContent(/Add the ones column first/i)
+    expect(await screen.findByTestId('second-miss-scaffold')).toHaveTextContent(/Add the ones column first\. Use Scratch work/i)
     expect(screen.getAllByTestId('second-miss-scaffold')).toHaveLength(1)
     const submitsBeforeMiss3 = vi.mocked(api.submitStudyAnswer).mock.calls.length
 
