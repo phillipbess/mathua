@@ -2464,6 +2464,11 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
                   <p className="mt-1.5 text-sm text-[#dbe5ff]">
                     This topic is now charted in your Night Sky. Fresh answers you get right on your own help your star shine.
                   </p>
+                  {back && (
+                    <p className="mt-1.5 text-sm text-[#dbe5ff]">
+                      Go back to see if you need another round or can move on.
+                    </p>
+                  )}
                   {e.note && <p role="status" className="mt-1.5 text-sm text-[#dbe5ff]">{e.note}</p>}
                   <div className="flex flex-wrap items-center gap-3">
                     {back && (

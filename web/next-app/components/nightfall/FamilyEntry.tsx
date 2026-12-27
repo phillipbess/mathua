@@ -93,7 +93,7 @@ function describe({ primary, family }: RecommendationRes): Card {
     : check ? 'Work on your own to show what you know. Take your time.'
     : review ? 'Try a fresh question about something you learned earlier.'
     : product ? 'Find out how many lights shine on the wall without counting them one by one.'
-    : 'Look at an example, then try one on your own.'
+    : 'Look at an example, then try one on your own. Open Sky to browse lessons.'
   return {
     label: resume ? 'Welcome back · ' + activity : activity, title, detail, href,
     action: resume ? 'Resume' : check ? 'Open the quiz' : review ? 'Open review' : 'Start today’s lesson',

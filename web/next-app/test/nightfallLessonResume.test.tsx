@@ -456,12 +456,13 @@ describe('Nightfall LearnStepper resume and UX', () => {
       streak: 2,
     } as never)
 
-    const view = render(<LearnStepper conceptId="arith.add.four_digit" />)
+    const view = render(<LearnStepper conceptId="arith.add.four_digit" returnStack={['/learn?concept=arith.sub.zeros']} />)
     const input = (await screen.findByLabelText('Your answer')) as HTMLInputElement
     expect(input.value).toBe('3300')
 
     fireEvent.click(screen.getByRole('button', { name: 'Check' }))
     expect(await screen.findByText(/Nice work finishing Adding multi-digit numbers/i)).toBeInTheDocument()
+    expect(screen.getByText(/Go back to see if you need another round/)).toBeVisible()
     expect(screen.getByText(/Fresh answers you get right on your own help your star shine\./i)).toBeInTheDocument()
     expect(screen.queryByText(/will light its star/i)).toBeNull()
     expect(localStorage.getItem('mathua_g4_lesson_state:stu-1:arith.add.four_digit')).toBeNull()

@@ -44,6 +44,7 @@ describe('Nightfall home', () => {
     page.rerender(<FamilyEntry ready offline={false} reconnect={() => {}} />)
     expect(await screen.findByRole('link')).toHaveAttribute('href', primary.action.href)
     expect(screen.getByRole('heading')).toHaveTextContent(primary.conceptTitle)
+    expect(screen.getByText(/Open Sky to browse lessons/)).toBeVisible()
     expect(next).toHaveBeenCalledTimes(1)
   })
   it('refreshes the assignment after another tab finishes a lesson', async () => {
