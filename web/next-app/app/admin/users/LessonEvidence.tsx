@@ -909,7 +909,7 @@ export default function LessonEvidence({
                 </div>
               )}
               {weeklyAsk && (Boolean(stance) || !(lanternUntouched && hasOtherTopicActivity)) && <div data-report-block="">
-                <h3 data-report-text="h3">Ask at home{stance?.focus_title ? ` · ${stance.focus_title}` : ''}</h3>
+                <h3 data-report-text="h3">Ask at home{stance?.focus_title ? ` · ${stance.focus_title}` : ''}{stance?.mode === 'hands_off' ? ' (optional)' : ''}</h3>
                 <p data-report-text="">{weeklyAsk}</p>
                 {weeklyOffline && <p data-report-text="">{weeklyOffline}</p>}
               </div>}
