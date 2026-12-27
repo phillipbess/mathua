@@ -8,7 +8,7 @@ import { FAMILY_PAUSE_CHANGE } from '../../../lib/nightfallStudyBlock'
 import {
   completeHistory, learningReportFilename, localDay, localStamp, overview, readableCopy, sameSnapshot, sanitizeProfileCode,
   type CourseWeekly, type Decision, type Dimension, type DimensionKey, type EvidenceResponse,
-  type Example, type OwnerControls, type ParentStance, type ReviewedTopic, type StrandSummary,
+  type Example, type OwnerControls, type ParentStance, type PlacementRetry, type ReviewedTopic, type StrandSummary,
   type Weekly, type WeeklyRetention,
 } from '../../family/learningReport'
 
@@ -73,8 +73,12 @@ function isFutureLocalDate(value: string): boolean {
   return value > localDateOffset(0)
 }
 
-function formatPlacementOutcome(total: number, correct?: number, unsure = 0): string {
+function formatPlacementOutcome(total: number, correct?: number, unsure = 0, retry?: PlacementRetry): string {
   if (typeof correct === 'number' && Number.isFinite(correct)) {
+    if (retry && retry.corrected > 0 && retry.corrected <= Math.min(correct, total - correct - unsure)) {
+      const extra = unsure > 0 ? `, ${unsure} “I don't know”` : ''
+      return `${correct} of ${total} starting-check attempts right, ${retry.corrected} corrected on retry${extra}`
+    }
     if (unsure > 0 && unsure <= total - correct) {
       return `${correct} of ${total} right on starting check, ${unsure} “I don't know”`
     }
@@ -519,7 +523,7 @@ export default function LessonEvidence({
   const courseEarly = topics.filter(t => t.status === 'early_check')
   const courseGaps = topics.filter(t => t.status === 'needs_check' || t.status === 'mixed')
   const coursePlacementMisses = topics.filter(
-    t => t.status === 'placement' && typeof t.placement_correct === 'number' && Number.isFinite(t.placement_correct) && t.placement > 0 && t.placement_correct < t.placement,
+    t => t.status === 'placement' && typeof t.placement_correct === 'number' && Number.isFinite(t.placement_correct) && t.placement > 0 && t.placement_correct < t.placement && !t.placement_retry?.all_misses_corrected,
   )
   const coursePracticed = topics.filter(t => t.status === 'practiced')
   const courseLimited = topics.filter(t => t.status === 'limited')
@@ -527,7 +531,8 @@ export default function LessonEvidence({
     t => t.status === 'placement' && typeof t.placement_correct === 'number' && Number.isFinite(t.placement_correct) && t.placement > 0 && t.placement_correct >= t.placement,
   )
   const coursePlacementOther = topics.filter(
-    t => t.status === 'placement' && !(typeof t.placement_correct === 'number' && Number.isFinite(t.placement_correct) && t.placement > 0),
+    t => t.status === 'placement' && (t.placement_retry?.all_misses_corrected
+      || !(typeof t.placement_correct === 'number' && Number.isFinite(t.placement_correct) && t.placement > 0)),
   )
   const courseUncertain = [...coursePracticed, ...courseLimited, ...coursePlacementPassed, ...coursePlacementOther]
   const lanternHasStrength = Boolean(
@@ -618,11 +623,11 @@ export default function LessonEvidence({
       }
     } else if (t.practice > 0) {
       if (t.placement > 0 && typeof t.placement_correct === 'number' && t.placement_correct < t.placement) {
-        parts.push(formatPlacementOutcome(t.placement, t.placement_correct, t.placement_dont_know))
+        parts.push(formatPlacementOutcome(t.placement, t.placement_correct, t.placement_dont_know, t.placement_retry))
       }
       parts.push(formatPracticeOutcome(t.practice, t.practice_correct))
     } else if (t.placement > 0) {
-      parts.push(formatPlacementOutcome(t.placement, t.placement_correct, t.placement_dont_know))
+      parts.push(formatPlacementOutcome(t.placement, t.placement_correct, t.placement_dont_know, t.placement_retry))
     }
     return parts.length > 0 ? `${t.title} (${parts.join('; ')})` : t.title
   }).join(', ')
@@ -632,11 +637,11 @@ export default function LessonEvidence({
       parts.push(`${t.correct}/${t.independent}${t.status === 'mixed' && (t.recent_streak ?? 0) >= 2 ? `, latest ${t.recent_streak} correct` : ''}`)
     } else if (t.practice > 0) {
       if (t.placement > 0 && typeof t.placement_correct === 'number' && t.placement_correct < t.placement) {
-        parts.push(formatPlacementOutcome(t.placement, t.placement_correct, t.placement_dont_know))
+        parts.push(formatPlacementOutcome(t.placement, t.placement_correct, t.placement_dont_know, t.placement_retry))
       }
       parts.push(formatPracticeOutcome(t.practice, t.practice_correct))
     } else if (t.placement > 0) {
-      parts.push(formatPlacementOutcome(t.placement, t.placement_correct, t.placement_dont_know))
+      parts.push(formatPlacementOutcome(t.placement, t.placement_correct, t.placement_dont_know, t.placement_retry))
     }
     const detail = parts.length > 0 ? ` (${parts.join('; ')})` : ''
     return `${t.title} — ${topicStatusLabel[t.status].toLowerCase()}${detail}`
@@ -784,7 +789,7 @@ export default function LessonEvidence({
                     ) : lanternClearedPlacement ? null : lanternUntouched && (hasOtherTopicActivity || lanternPlacement > 0) ? (
                       <p data-report-text="">
                         {lanternPlacement > 0
-                          ? `Two-digit multiplication has starting-check results only (${formatPlacementOutcome(lanternPlacement, lanternPlacementCorrect, weekly?.lantern_placement_dont_know)}); not checked independently yet.`
+                          ? `Two-digit multiplication has starting-check results only (${formatPlacementOutcome(lanternPlacement, lanternPlacementCorrect, weekly?.lantern_placement_dont_know, weekly?.lantern_placement_retry)}); not checked independently yet.`
                           : 'Two-digit multiplication has not been checked independently yet.'}
                       </p>
                     ) : !lanternHasStrength && courseGaps.length === 0 && coursePlacementMisses.length === 0 && courseEarly.length === 0 && courseUncertain.length === 0 ? (
@@ -1052,7 +1057,7 @@ export default function LessonEvidence({
               // Supporting work accounts for each source, even after the
               // topic progresses from placement to practice or a fresh check.
               if (t.placement > 0) {
-                details.push(formatPlacementOutcome(t.placement, t.placement_correct, t.placement_dont_know))
+                details.push(formatPlacementOutcome(t.placement, t.placement_correct, t.placement_dont_know, t.placement_retry))
               }
               if (t.independent > 0) {
                 details.push(`${t.correct} of ${t.independent} independent`)
@@ -1109,7 +1114,7 @@ export default function LessonEvidence({
             const lanternLabel = lanternProgress || `Two-digit multiplication · ${topicStatusLabel.placement}`
             const lanternTopicLine = lanternPlacement > 0
               ? [
-                  `${lanternLabel} (${formatPlacementOutcome(lanternPlacement, lanternPlacementCorrect, weekly?.lantern_placement_dont_know)})`,
+                  `${lanternLabel} (${formatPlacementOutcome(lanternPlacement, lanternPlacementCorrect, weekly?.lantern_placement_dont_know, weekly?.lantern_placement_retry)})`,
                   formatDisplayDate(weekly?.lantern_placement_timestamp),
                 ].filter(Boolean).join(' · ')
               : lanternProgress || (skyEstimates.has('arith.mult.double')

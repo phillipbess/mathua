@@ -35,6 +35,7 @@ type reviewedTopicSummary struct {
 	PracticeCorrect            *int               `json:"practice_correct,omitempty"`
 	Placement                  int                `json:"placement"`
 	PlacementDontKnow          int                `json:"placement_dont_know,omitempty"`
+	PlacementRetry             *placementRetry    `json:"placement_retry,omitempty"`
 	PlacementCorrect           *int               `json:"placement_correct,omitempty"`
 	Date                       string             `json:"date,omitempty"`
 	Timestamp                  string             `json:"timestamp,omitempty"`

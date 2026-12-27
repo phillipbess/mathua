@@ -2012,6 +2012,135 @@ func TestGrade4PlacementProbeIdentityAndRetryReportingSentinel(t *testing.T) {
 		t.Fatalf("missing parent topic %s", cid)
 	})
 
+	// Follow the probe identity into what the learner and parent are told.
+	// A later correct answer by itself cannot establish a correction.
+	t.Run("correction needs a matched retry", func(t *testing.T) {
+		for _, tc := range []struct {
+			name      string
+			corrected int
+			all       bool
+			reason    string
+		}{
+			{"corrected", 1, true, "placed_corrected"},
+			{"lantern", 1, true, "placed_corrected"},
+			{"one still missed", 1, false, "placed_mixed"},
+			{"same text different probe", 0, false, "placed_mixed"},
+			{"different text", 0, false, "placed_mixed"},
+			{"legacy", 0, false, "placed_mixed"},
+			{"uncertain", 0, false, "placed_partly_unsure"},
+			{"future", 0, false, "placed_mixed"},
+			{"wrong twice", 0, false, "placed_mixed"},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				h, _ := durableFixture(t, true)
+				_, ownerTok, guest := createExplainabilityOwnerAndLearner(t, h, "owner_retry", "Retry")
+				token, id := guest.Token, guest.ID
+				session, err := h.db.CreateSession(id)
+				if err != nil {
+					t.Fatal(err)
+				}
+				cid, q, right, other := "arith.round.thousands", "Round 7,475 to the nearest 1,000.", "7000", "Round 7,413 to the nearest 1,000."
+				if tc.name == "lantern" {
+					cid, q, right, other = productConcept, "22 x 5 = ?", "110", "11 x 10 = ?"
+				}
+				write := func(key, text string, ok, unsure bool, at time.Time) {
+					answer := "9999"
+					if ok {
+						answer = right
+					}
+					if unsure {
+						answer = ""
+					}
+					rid, err := h.db.RecordAttempt(storage.AttemptEntry{
+						SessionID: session.ID, StudentID: id, ConceptID: cid, Question: text, Answer: answer, Expected: right,
+						Correct: ok, ElapsedSeconds: 5, Source: "diagnostic", Timestamp: at,
+					})
+					if err != nil {
+						t.Fatal(err)
+					}
+					if key != "" {
+						h.app.recordGrade4PlacementProbe(id, session.ID, session.ID+":probe:"+cid+"."+key, cid, text, rid, unsure, ok, 1, 8, cid, "", "")
+					}
+				}
+				// Equal timestamps are disambiguated by persisted row order.
+				at := now.Add(-time.Minute)
+				write("1.false", q, false, tc.name == "uncertain", at)
+				key, text, when := "1.true", q, at
+				switch tc.name {
+				case "same text different probe":
+					key = "3.false"
+				case "legacy":
+					key = ""
+				case "different text":
+					text = other
+				case "future":
+					when = now.Add(time.Hour)
+				}
+				write(key, text, tc.name != "wrong twice", false, when)
+				write("2.false", other, true, false, now.Add(-time.Second))
+				if tc.name == "one still missed" {
+					write("3.false", q, false, false, now.Add(-time.Second))
+				}
+
+				status, _, raw := vcHTTP(t, h.mux, token, http.MethodGet, "/api/grade4/sky", "")
+				var sky grade4SkyResponse
+				if status != 200 || json.Unmarshal([]byte(raw), &sky) != nil {
+					t.Fatal("sky unavailable")
+				}
+				found := false
+				for _, star := range sky.Stars {
+					if star.ConceptID == cid {
+						found = true
+						if star.Tier != "charted" || star.ChartedReason != tc.reason {
+							t.Errorf("sky = %s / %s, want charted / %s", star.Tier, star.ChartedReason, tc.reason)
+						}
+					}
+				}
+				if !found {
+					t.Fatal("missing placement topic")
+				}
+				type retryWire struct {
+					Count int  `json:"corrected"`
+					All   bool `json:"all_misses_corrected"`
+				}
+				var report struct {
+					Topics []struct {
+						ID          string    `json:"concept_id"`
+						Retry       retryWire `json:"placement_retry"`
+						Independent int       `json:"independent"`
+					} `json:"topics"`
+					Weekly struct {
+						Retry retryWire `json:"lantern_placement_retry"`
+					} `json:"weekly"`
+					Stance struct {
+						Reason string `json:"reason"`
+					} `json:"stance"`
+				}
+				status, _, raw = vcHTTP(t, h.mux, ownerTok, http.MethodPost, "/api/admin/lantern/evidence", fmt.Sprintf(`{"student_id":%q}`, id))
+				if status != 200 || json.Unmarshal([]byte(raw), &report) != nil {
+					t.Fatal("parent report unavailable")
+				}
+				got := report.Weekly.Retry
+				found = cid == productConcept
+				for _, topic := range report.Topics {
+					if cid == topic.ID {
+						found = true
+						got = topic.Retry
+						if topic.Independent != 0 {
+							t.Fatal("placement gave independent credit")
+						}
+					}
+				}
+				if !found || got.Count != tc.corrected || got.All != tc.all {
+					t.Errorf("parent correction = %+v, want count %d, all corrected %t", got, tc.corrected, tc.all)
+				}
+				if report.Stance.Reason == "" || strings.Contains(report.Stance.Reason, "starting check flagged") == tc.all {
+					t.Errorf("parent priority must keep only unresolved placement misses: %q", report.Stance.Reason)
+				}
+			})
+		}
+	})
+
 	// 4. Real HTTP end-to-end retry where a surprising miss triggers retry_available
 	//    (including when NextQuestion stages the same concept next, incrementing
 	//    probeCounts[C]): RetryServe must roll back probeCounts[stagedCID] so the

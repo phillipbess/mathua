@@ -152,15 +152,14 @@ func grade4DiagnoseAttempt(dag *concepts.DAG, a storage.AttemptEntry) string {
 // Starting-check uncertainty requires an explicit verdict for this learner,
 // topic and attempt. An empty historical answer is not proof of that choice.
 type grade4PlacementNote struct {
-	concept, probe string
-	unsure         bool
+	concept, probe, verdict string
 }
 
 func (s *Server) grade4PlacementNotes(id string) map[string]grade4PlacementNote {
 	notes := make(map[string]grade4PlacementNote)
 	for _, ev := range s.loadGrade4DiagEvents(id) {
 		if ev.EventType == "placement_probe" && ev.AttemptRef != "" {
-			notes[ev.AttemptRef] = grade4PlacementNote{ev.ConceptID, ev.PlacementProbeRef, ev.FirstVerdict == "dont_know"}
+			notes[ev.AttemptRef] = grade4PlacementNote{concept: ev.ConceptID, probe: ev.PlacementProbeRef, verdict: ev.FirstVerdict}
 		}
 	}
 	return notes
@@ -171,8 +170,81 @@ func grade4PlacementNoteFor(notes map[string]grade4PlacementNote, id string, a s
 	if a.Source != "diagnostic" || n.concept != a.ConceptID {
 		return grade4PlacementNote{}
 	}
-	n.unsure = n.unsure && !a.Correct
+	if a.Correct && n.verdict == "dont_know" {
+		n.verdict = ""
+	}
 	return n
+}
+
+// A retry is part of one starting question. Both attempts remain in the
+// totals. Neither the correction nor the starting check earns a star.
+type placementRetry struct {
+	Corrected          int  `json:"corrected"`
+	AllMissesCorrected bool `json:"all_misses_corrected"`
+}
+
+func (r *placementRetry) resolved() bool {
+	return r != nil && r.AllMissesCorrected
+}
+
+type grade4PlacementOutcome struct {
+	total, missed, unsure, corrected int
+}
+
+func (o grade4PlacementOutcome) retry() *placementRetry {
+	if o.corrected == 0 {
+		return nil
+	}
+	return &placementRetry{Corrected: o.corrected, AllMissesCorrected: o.corrected == o.missed}
+}
+
+// Sky and the parent report must recognize a correction using the same rows.
+// The opaque probe ref includes the learner and session. Never join by stem
+// alone or guess a pairing for historical attempts without a recorded ref.
+func (s *Server) grade4PlacementOutcomes(id string, history []storage.AttemptEntry, now time.Time) (map[string]grade4PlacementOutcome, map[int64]grade4PlacementNote) {
+	notes := s.grade4PlacementNotes(id)
+	byTopic := make(map[string]grade4PlacementOutcome)
+	byAttempt := make(map[int64]grade4PlacementNote)
+	probes := make(map[string][]*storage.AttemptEntry)
+	for i := range history {
+		a := &history[i]
+		if a.Source != "diagnostic" || a.Timestamp.After(now) {
+			continue
+		}
+		n := grade4PlacementNoteFor(notes, id, *a)
+		byAttempt[a.ID] = n
+		o := byTopic[a.ConceptID]
+		o.total++
+		if !a.Correct {
+			o.missed++
+		}
+		if n.verdict == "dont_know" {
+			o.unsure++
+		}
+		byTopic[a.ConceptID] = o
+		if n.probe != "" {
+			probes[n.probe] = append(probes[n.probe], a)
+		}
+	}
+	for _, pair := range probes {
+		if len(pair) != 2 {
+			continue
+		}
+		a, b := pair[0], pair[1]
+		if a.ID > b.ID {
+			a, b = b, a
+		}
+		if a.ID <= 0 || a.ID == b.ID || b.Timestamp.Before(a.Timestamp) ||
+			a.ConceptID != b.ConceptID || a.SessionID != b.SessionID ||
+			a.Question == "" || a.Question != b.Question || a.Correct || !b.Correct ||
+			byAttempt[a.ID].verdict != "incorrect" || byAttempt[b.ID].verdict != "correct" {
+			continue
+		}
+		o := byTopic[a.ConceptID]
+		o.corrected++
+		byTopic[a.ConceptID] = o
+	}
+	return byTopic, byAttempt
 }
 
 // buildGrade4Insights enriches reviewedTopicSummary rows in place and computes
@@ -227,8 +299,7 @@ func (s *Server) buildGrade4Insights(
 	weekPlacementSet := make(map[string]bool)
 	weekPlacementProbeSet := make(map[string]bool)
 	allPlacementHaveProbeID := true
-	placementNotes := s.grade4PlacementNotes(id)
-	unsureByTopic := make(map[string]int)
+	placements, placementNotes := s.grade4PlacementOutcomes(id, history, now)
 	weekUnsure := 0
 	priorHistory := make([]storage.AttemptEntry, 0, len(history))
 
@@ -239,10 +310,7 @@ func (s *Server) buildGrade4Insights(
 		}
 		var note grade4PlacementNote
 		if a.Source == "diagnostic" {
-			note = grade4PlacementNoteFor(placementNotes, id, a)
-			if note.unsure {
-				unsureByTopic[a.ConceptID]++
-			}
+			note = placementNotes[a.ID]
 			if a.ConceptID == productConcept {
 				lanternPlacement++
 			}
@@ -270,7 +338,7 @@ func (s *Server) buildGrade4Insights(
 				} else {
 					allPlacementHaveProbeID = false
 				}
-				if note.unsure {
+				if note.verdict == "dont_know" {
 					weekUnsure++
 				}
 				weekPlacement++
@@ -310,7 +378,8 @@ func (s *Server) buildGrade4Insights(
 	if weekPlacement > 0 && allPlacementHaveProbeID {
 		weekPlacementQuestions = len(weekPlacementProbeSet)
 	}
-	weekly.LanternPlacementDontKnow = unsureByTopic[productConcept]
+	weekly.LanternPlacementDontKnow = placements[productConcept].unsure
+	weekly.LanternPlacementRetry = placements[productConcept].retry()
 	courseWeekly := &grade4CourseWeekly{
 		PlacementDontKnow:  weekUnsure,
 		WindowStart:        weekStart.UTC().Format(time.RFC3339Nano),
@@ -397,7 +466,8 @@ func (s *Server) buildGrade4Insights(
 
 	for i := range topics {
 		t := &topics[i]
-		t.PlacementDontKnow = unsureByTopic[t.ConceptID]
+		t.PlacementDontKnow = placements[t.ConceptID].unsure
+		t.PlacementRetry = placements[t.ConceptID].retry()
 		t.Strand = grade4StrandFor(dag, t.ConceptID)
 		recordStrand(t.Strand, t.Status)
 		if dk := dontKnowByConcept[t.ConceptID]; dk > 0 {
@@ -751,12 +821,12 @@ func buildGrade4ParentStance(
 		}
 	}
 	var placementMissTopics []string
-	if weekly.Independent == 0 && weekly.LanternPlacement > 0 && weekly.LanternPlacementCorrect != nil && *weekly.LanternPlacementCorrect < weekly.LanternPlacement {
+	if weekly.Independent == 0 && weekly.LanternPlacement > 0 && weekly.LanternPlacementCorrect != nil && *weekly.LanternPlacementCorrect < weekly.LanternPlacement && !weekly.LanternPlacementRetry.resolved() {
 		placementMissTopics = append(placementMissTopics, "Two-digit multiplication")
 	}
 	for i := range topics {
 		t := &topics[i]
-		if t.Independent == 0 && t.Placement > 0 && t.PlacementCorrect != nil && *t.PlacementCorrect < t.Placement {
+		if t.Independent == 0 && t.Placement > 0 && t.PlacementCorrect != nil && *t.PlacementCorrect < t.Placement && !t.PlacementRetry.resolved() {
 			placementMissTopics = append(placementMissTopics, t.Title)
 		}
 	}

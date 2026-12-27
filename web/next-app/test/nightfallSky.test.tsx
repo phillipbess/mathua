@@ -333,6 +333,7 @@ describe('Living Night Sky, evolving Observatory, Home acknowledgment and choice
 
     fireEvent.click(screen.getByRole('button', { name: 'Subtraction with regrouping' }))
     expect(screen.getByTestId('star-detail-card')).toHaveTextContent('Charted · Practiced')
+    expect(screen.getByTestId('star-detail-card')).toHaveTextContent(/Learn.+quizzes and reviews/i)
   })
 
   it('explains how stars light up when 0 stars are lit and uses the updated multi-digit rounding title', async () => {
@@ -349,8 +350,19 @@ describe('Living Night Sky, evolving Observatory, Home acknowledgment and choice
 
     render(<NightSkyMap />)
     expect(await screen.findByTestId('sky-how-stars-light')).toHaveTextContent(
-      'Lessons chart a star. Getting fresh check or review questions right on your own lights it up.',
+      /Learn.+quizzes and reviews/i,
     )
+    fireEvent.click(screen.getByRole('button', { name: 'Rounding to the nearest thousand' }))
+    expect(screen.getAllByText(/Learn.+quizzes and reviews/i)).toHaveLength(1)
+  })
+
+  it('recognizes corrections without promising a date or independent credit for a retry', () => {
+    for (const open of [true, false]) {
+      const detail = skyTierDetail('charted', 'placed_corrected', open)
+      expect(detail).toContain('corrected')
+      expect(detail).toContain('second try')
+      expect(detail).not.toMatch(/missed others|mistyped|mastered|tomorrow|earned/i)
+    }
   })
 
   it('gates /sky behind MATHUA_GRADE4=1', () => {

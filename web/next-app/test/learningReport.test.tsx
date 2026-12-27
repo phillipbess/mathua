@@ -460,6 +460,40 @@ describe('local learning report', () => {
     expect(click).not.toHaveBeenCalled()
   })
 
+  it('keeps a matched retry provisional and leaves the unresolved topic visible on screen and in the saved report', async () => {
+    const { click, createObjectURL } = mockSave()
+    const correction = { corrected: 1, all_misses_corrected: true }
+    const common = {
+      strand: 'Number and place value', status: 'placement', independent: 0, correct: 0,
+      practice: 0, placement: 3, placement_correct: 2, date: '2026-12-21',
+    }
+    const payload = {
+      ...owner,
+      weekly: { ...recent, lantern_placement: 2, lantern_placement_correct: 1, lantern_placement_retry: correction },
+      topics: [
+        { ...common, concept_id: 'arith.round.thousands', title: 'Rounding multi-digit numbers', placement_retry: correction },
+        { ...common, concept_id: 'arith.round.hundreds', title: 'Rounding to hundreds' },
+        { ...common, concept_id: 'arith.add.single', title: 'Single-digit addition', placement: 4,
+          placement_retry: { corrected: 1, all_misses_corrected: false } },
+      ],
+    }
+    await open(payload)
+    fetchReport.mockResolvedValueOnce(Response.json(payload))
+    fireEvent.click(screen.getByRole('button', { name: 'Download report' }))
+    await waitFor(() => expect(click).toHaveBeenCalledTimes(1))
+    const doc = new DOMParser().parseFromString(await readBlob(createObjectURL.mock.calls[0][0]), 'text/html')
+    for (const root of [document.body, doc.body]) {
+      const text = root.textContent ?? ''
+      expect(text).toContain('2 of 3 starting-check attempts right, 1 corrected on retry')
+      expect(text).toContain('1 of 2 starting-check attempts right, 1 corrected on retry')
+      const revisit = Array.from(root.querySelectorAll('p')).find(p => p.textContent?.includes('Starting check items to revisit'))
+      expect(revisit?.textContent).not.toContain('Rounding multi-digit numbers')
+      expect(revisit?.textContent).toContain('Rounding to hundreds')
+      expect(revisit?.textContent).toContain('Single-digit addition')
+      expect(text).not.toMatch(/Cleared on starting check[^.]*Rounding multi-digit numbers/)
+    }
+  })
+
   it('keeps explicit uncertainty distinct on screen and in the downloaded starting check summary', async () => {
     const { click, createObjectURL } = mockSave()
     const payload = {

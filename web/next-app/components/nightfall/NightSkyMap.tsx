@@ -10,7 +10,7 @@ import {
   type Grade4SkyStar,
   type Grade4SkyStarTier,
 } from '../../lib/api'
-import { markSkySeen, skyTierDetail, skyTierTitle } from '../../lib/nightfallSky'
+import { markSkySeen, skyCheckGuide, skyTierDetail, skyTierTitle } from '../../lib/nightfallSky'
 import { Observatory } from './Observatory'
 import styles from './NightSkyMap.module.css'
 
@@ -283,7 +283,7 @@ function SkyHero({ sky }: { sky: Grade4SkyResponse }) {
         </div>
         {sky.lit_stars === 0 && (
           <p className={styles.summary} data-testid="sky-how-stars-light">
-            Lessons chart a star. Getting fresh check or review questions right on your own lights it up.
+            Lessons chart a star. {skyCheckGuide}
           </p>
         )}
       </div>
@@ -291,7 +291,7 @@ function SkyHero({ sky }: { sky: Grade4SkyResponse }) {
   )
 }
 
-function StarDetailCard({ star }: { star: Grade4SkyStar }) {
+function StarDetailCard({ star, showCheckGuide }: { star: Grade4SkyStar; showCheckGuide: boolean }) {
   const resting = star.unlocked && Boolean(star.cooldown_active)
   return (
     <div className={styles.detailCard} id="sky-progress" tabIndex={-1} aria-live="polite" data-testid="star-detail-card">
@@ -307,6 +307,7 @@ function StarDetailCard({ star }: { star: Grade4SkyStar }) {
           : star.lesson_saved
             ? (star.unlocked ? 'Your place is saved. Continue where you left off.' : 'Your place is saved until this lesson opens again.')
             : skyTierDetail(star.tier, star.charted_reason, star.unlocked)}
+        {showCheckGuide && star.tier === 'charted' && star.unlocked && !resting && !star.lesson_saved ? ` ${skyCheckGuide}` : ''}
         {star.first_lit_at ? ` First lit ${star.first_lit_at}.` : ''}
       </p>
       {star.unlocked && !resting && (
@@ -374,7 +375,7 @@ export default function NightSkyMap() {
     <section className={styles.page} aria-label="Your night sky" data-testid="night-sky-page">
       <Link href="/learn" prefetch={false} className={styles.backLink}>← Back to Learn</Link>
       <SkyHero sky={sky} />
-      {selected && <StarDetailCard star={selected} />}
+      {selected && <StarDetailCard star={selected} showCheckGuide={sky.lit_stars > 0} />}
       <h2 className={styles.sectionTitle}>Constellations</h2>
       <nav aria-label="Jump to a subject" className="flex flex-wrap gap-1">
         {sky.constellations.map(c => (

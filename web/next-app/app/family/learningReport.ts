@@ -40,6 +40,11 @@ export type WeeklyRetention = {
   next_due?: string
 }
 
+export type PlacementRetry = {
+  corrected: number
+  all_misses_corrected: boolean
+}
+
 export type Weekly = {
   future_answers?: boolean
   quiz_in_window?: Partial<Record<DimensionKey, boolean>>
@@ -63,6 +68,7 @@ export type Weekly = {
   sky_estimated_ids?: string[]
   lantern_placement_correct?: number
   lantern_placement_dont_know?: number
+  lantern_placement_retry?: PlacementRetry
   due_review_count?: number
   due_review_titles?: string[]
   partial_history?: boolean
@@ -93,6 +99,7 @@ export type ReviewedTopic = {
   practice_correct?: number
   placement: number
   placement_correct?: number
+  placement_retry?: PlacementRetry
   placement_dont_know?: number
   date?: string
   timestamp?: string

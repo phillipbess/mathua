@@ -25,6 +25,7 @@ export function skyTierTitle(tier: Grade4SkyStarTier, chartedReason?: Grade4SkyC
         return unlocked ? 'Charted · Ready to practice' : 'Charted · Practice ahead'
       }
       if (!unlocked && (chartedReason === 'placed_missed' || chartedReason === 'placed_mixed')) return 'Charted · Practice ahead'
+      if (chartedReason === 'placed_corrected') return 'Charted · Corrected on retry'
       if (chartedReason === 'placed_mixed') return 'Charted · Keep practicing'
       if (chartedReason === 'placed_missed') return 'Charted · Ready to practice'
       if (chartedReason === 'placed_clear') return 'Charted · Seen in starting check'
@@ -35,6 +36,8 @@ export function skyTierTitle(tier: Grade4SkyStarTier, chartedReason?: Grade4SkyC
       return 'Uncharted · Ahead'
   }
 }
+
+export const skyCheckGuide = "Learn shows quizzes and reviews when they're ready. Get fresh questions right on your own to light a star."
 
 export function skyTierDetail(tier: Grade4SkyStarTier, chartedReason?: Grade4SkyChartedReason, unlocked = true): string {
   switch (tier) {
@@ -54,22 +57,25 @@ export function skyTierDetail(tier: Grade4SkyStarTier, chartedReason?: Grade4Sky
           ? 'Missed in your starting check. You can practice this skill when the lesson opens.'
           : 'You got some answers right in your starting check. You can practice more when the lesson opens.'
       }
+      if (chartedReason === 'placed_corrected') {
+        return 'You corrected an answer on your second try in the starting check.'
+      }
       if (chartedReason === 'placed_mixed') {
-        return 'You got some answers right and missed others in your starting check. Solve fresh checks on your own to light this star.'
+        return 'You got some answers right and missed others in your starting check.'
       }
       if (chartedReason === 'placed_missed') {
-        return 'Missed in your starting check. Practice this lesson and solve fresh checks on your own to light this star.'
+        return 'Missed in your starting check.'
       }
       if (chartedReason === 'placed_clear') {
-        return 'Answered correctly in your starting check. Solve fresh checks on your own to light this star.'
+        return 'Answered correctly in your starting check.'
       }
       if (chartedReason === 'placed_inferred') {
-        return 'We used your starting check to estimate where to start this lesson. Solve fresh checks on your own to light this star.'
+        return 'We used your starting check to estimate where to start this lesson.'
       }
       if (chartedReason === 'practiced') {
-        return 'Practiced so far. Solve fresh checks on your own to light this star.'
+        return 'Practiced so far.'
       }
-      return 'Placed or practiced so far. Solve fresh checks on your own to light this star.'
+      return 'Placed or practiced so far.'
     default:
       return 'Waiting ahead in your Grade 4 sky.'
   }
