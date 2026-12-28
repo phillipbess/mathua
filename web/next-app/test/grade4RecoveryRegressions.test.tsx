@@ -6,7 +6,7 @@ import OnboardPage from '../app/onboard/page'
 import ParentPage from '../app/family/page'
 import NightSkyMap from '../components/nightfall/NightSkyMap'
 import FractionPracticeVisual from '../components/grade4/FractionPracticeVisual'
-import MathLiveField from '../components/math/MathLiveField'
+import MathLiveField, { type MathLiveFieldHandle } from '../components/math/MathLiveField'
 import { incompleteAnswerGuidance } from '../lib/answerFormat'
 import * as api from '../lib/api'
 import * as auth from '../lib/auth'
@@ -282,7 +282,12 @@ describe('BLIND-END-USER Finding 1 & 2: Prerequisite recovery and comma format g
     await screen.findByText(/4,111 \+ 2,222/, {}, { timeout: 3000 })
     // The next card can be visible before its post-mount scroll effect runs.
     await waitFor(() => expect(scrollIntoViewMock).toHaveBeenCalledWith(expect.objectContaining({ block: 'start' })))
-    expect(document.activeElement).not.toBe(screen.getByLabelText('Your answer'))
+    const next = screen.getByLabelText('Your answer')
+    expect(next).not.toHaveFocus()
+    expect(document.querySelector('[data-feedback-card="miss"]')).toHaveFocus()
+    fireEvent.click(screen.getByRole('button', { name: 'Go to the next answer' }))
+    await waitFor(() => expect(next).toHaveFocus())
+    expect(api.submitStudyAnswer).toHaveBeenCalledTimes(1)
   })
 
   it('shows calm parent pause notice when LearnStepper load or Check hits 409 FAMILY_PAUSED and saves draft immediately', async () => {
@@ -514,12 +519,13 @@ describe('BLIND-END-USER Findings 4, 5 & parent relock: Profile distinction, cou
 })
 
 describe('First edit after leaving another control', () => {
-  it.each(['1', '0'])('moves the caret on a primary mouse press for family editors only (flag %s)', flag => {
+  it.each(['1', '0'])('moves the caret immediately on a mouse press or keyboard shortcut for family editors only (flag %s)', flag => {
     vi.stubEnv('MATHUA_GRADE4', flag)
     const onChange = vi.fn()
     const onSubmit = vi.fn()
+    const handleRef = { current: null as MathLiveFieldHandle | null }
     const { container, rerender } = render(
-      <MathLiveField value="" mode="arithmetic" disabled={false} ariaLabel="Your answer" onChange={onChange} onSubmit={onSubmit} />,
+      <MathLiveField handleRef={handleRef} value="" mode="arithmetic" disabled={false} ariaLabel="Your answer" onChange={onChange} onSubmit={onSubmit} />,
     )
     const field = container.querySelector('math-field')!
     const shadow = field.attachShadow({ mode: 'open' })
@@ -537,8 +543,12 @@ describe('First edit after leaving another control', () => {
     press(field)
     expect(shadow.activeElement).toBe(flag === '1' ? sink : null)
     sink.blur()
-    rerender(<MathLiveField value="" mode="arithmetic" disabled ariaLabel="Your answer" onChange={onChange} onSubmit={onSubmit} />)
+    handleRef.current?.focus({ immediate: true })
+    expect(shadow.activeElement).toBe(flag === '1' ? sink : null)
+    sink.blur()
+    rerender(<MathLiveField handleRef={handleRef} value="" mode="arithmetic" disabled ariaLabel="Your answer" onChange={onChange} onSubmit={onSubmit} />)
     press(field)
+    handleRef.current?.focus({ immediate: true })
     expect(shadow.activeElement).toBeNull()
     expect(onChange).not.toHaveBeenCalled()
     expect(onSubmit).not.toHaveBeenCalled()

@@ -30,7 +30,13 @@ import type { MathInputValue } from './types'
 // global JSX declaration no longer augments it.
 
 export interface MathLiveFieldHandle {
-  focus: () => void
+  focus: (options?: FocusOptions & { immediate?: boolean }) => void
+}
+
+// MathLive 0.111 queues focus for 60 ms. A learner who clicks the editor or
+// activates a keyboard shortcut can already be typing during that interval.
+function keyboardSink(el: MathfieldElement) {
+  return el.shadowRoot?.querySelector<HTMLElement>('[part~="keyboard-sink"]')
 }
 
 interface Props {
@@ -445,15 +451,13 @@ export default function MathLiveField({
       return () => el.removeEventListener('pointerdown', onPointerDown)
     }
 
-    // MathLive 0.111 delays keyboard focus by 60 ms, even after el.focus().
-    // A quick first digit can go to the previous button. Focus its editable
-    // part on the mouse press. Leave selection and typing to MathLive.
+    // Leave selection and typing to MathLive.
     const focusEditor = (event: PointerEvent) => {
       if (!event.isPrimary || event.button !== 0 || event.pointerType !== 'mouse') return
       if (disabledRef.current || el.readOnly || document.activeElement === el) return
       if (event.composedPath().some(node => node instanceof Element &&
         node.matches('[part~="virtual-keyboard-toggle"], [part~="menu-toggle"]'))) return
-      el.shadowRoot?.querySelector<HTMLElement>('[part~="keyboard-sink"]')?.focus({ preventScroll: true })
+      keyboardSink(el)?.focus({ preventScroll: true })
     }
     el.addEventListener('pointerdown', focusEditor, true)
     return () => {
@@ -544,7 +548,22 @@ export default function MathLiveField({
   }, [])
 
   if (handleRef) {
-    handleRef.current = { focus: () => ref.current?.focus() }
+    handleRef.current = {
+      focus: options => {
+        const el = ref.current
+        if (!el) return
+        if (options?.immediate && process.env.MATHUA_GRADE4 === '1') {
+          if (disabledRef.current || el.readOnly) return
+          const sink = keyboardSink(el)
+          if (sink) {
+            sink.focus()
+            el.scrollIntoView({ block: 'nearest' })
+            return
+          }
+        }
+        el.focus()
+      },
+    }
   }
 
   // MathLive reads its placeholder as mathematics, so a literal space in

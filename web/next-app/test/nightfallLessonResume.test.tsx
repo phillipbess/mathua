@@ -922,6 +922,7 @@ describe('Nightfall LearnStepper resume and UX', () => {
     fireEvent.click(within(section).getByRole('button', { name: /Show why/ }))
     expect(await within(section).findByRole('img', { name: new RegExp(result) })).toBeVisible()
     expect(within(section).queryByAltText('A different problem in fifths')).toBeNull()
+    expect(screen.getByText('n/d').parentElement).toHaveTextContent('type the whole number first')
   })
 
   it('answers the prediction before showing a shared diagram with a different example', async () => {

@@ -39,9 +39,7 @@ const EMPTY: MathInputValue = { latex: '', plainAnswer: '' }
 // the failure path below can be reached and asserted.
 const MathLiveField = lazy(() => import('./MathLiveField'))
 
-export interface MathFocusHandle {
-  focus: () => void
-}
+export type MathFocusHandle = MathLiveFieldHandle
 
 export type { MathInputValue, MathInputStatus } from './types'
 export type { MathKeyboardMode } from './keyboards'
@@ -237,12 +235,16 @@ export default function MathInput({
 
   if (focusRef) {
     focusRef.current = {
-      focus: () => {
+      focus: options => {
         // Whichever plain input is mounted wins: the Suspense one while the chunk
         // loads, the boundary one if it failed. Testing the ref rather than
         // `fallbackActive` is what makes the loading case focusable at all.
         if (fallbackRef.current) {
           fallbackRef.current.focus()
+          return
+        }
+        if (options?.immediate && fieldRef.current) {
+          fieldRef.current.focus(options)
           return
         }
         // Queue the request rather than dropping it: on the first question the host

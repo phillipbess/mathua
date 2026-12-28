@@ -647,7 +647,9 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
     // past a just-missed correction onto the next blank input. Keep the miss
     // verdict, first cue and worked explanation in view first.
     if (prevWasMiss && lastMissFeedbackRef.current) {
-      if (choiceFocusRef.current && document.activeElement === document.body) {
+      // The previous editor was removed. Give the learner a keyboard path
+      // from the correction without moving them past it or opening a keypad.
+      if (document.activeElement === document.body) {
         lastMissFeedbackRef.current.focus({ preventScroll: true })
       }
       lastMissFeedbackRef.current.scrollIntoView({ behavior: reduceMotion.current ? 'auto' : 'smooth', block: 'start' })
@@ -2706,6 +2708,13 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
                 </>
               )}
               <ChoiceOptions question={qe.q.question} value={qe.answer} onPick={v => setEntry(qe.key, { answer: v, error: '' })} disabled={locked || blocked || qe.checking} expectedAnswer={family && locked && qe.feedback ? qe.feedback.expected : undefined} />
+              {family && !locked && !blocked && !hasChoices &&
+                (conceptId === 'frac.mixed.add' || conceptId === 'frac.mixed.sub' ||
+                  (conceptId === 'frac.mixed.convert' && /to a mixed number/i.test(promptStem))) && (
+                <p className="mb-2 hidden text-sm text-[#c5d6f2] [@media(pointer:coarse)]:block">
+                  For a mixed number, type the whole number first. Then tap <strong>n/d</strong> on the math keyboard.
+                </p>
+              )}
               {!locked && !blocked && (
                 <form ref={qe.key === lastEntryKey ? answerFormRef : undefined} onSubmit={ev => { ev.preventDefault(); handleCheck(qe.key) }} className={family && hasChoices && !isSlice2Interactive ? 'clear-of-tabs mt-3 flex flex-row items-center justify-between gap-3' : 'clear-of-tabs mt-3 flex flex-col sm:flex-row gap-2'}>
                   {!isSlice2Interactive && (
@@ -2845,12 +2854,15 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
                     </span>
                   </p>
                   {prevWasMiss && qe.key === lastMissKey && lastEntry?.kind === 'q' &&
-                    !lastEntry.feedback && !lastEntry.blockedPrerequisiteIds && parseChoices(lastEntry.q.question) &&
+                    !lastEntry.feedback && !lastEntry.blockedPrerequisiteIds && !lastEntry.checking &&
                     !isSlice2InteractiveSubmission(conceptId, lastEntry.q.question) && (
                       <button
                         type="button"
                         className="sr-only focus:not-sr-only focus:underline"
-                        onClick={() => choiceFocusRef.current?.focus()}
+                        onClick={() => {
+                          if (choiceFocusRef.current) choiceFocusRef.current.focus()
+                          else answerFocusRef.current?.focus({ immediate: true })
+                        }}
                       >
                         Go to the next answer
                       </button>
