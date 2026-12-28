@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import { useLessonBoxes } from './lessonBoxes'
 
 export interface PatternShapeParsed {
   kind: 'border' | 'panels' | 'square' | 'rect'
@@ -219,9 +220,7 @@ function MultiStepPlanWorkbench({
   disabled?: boolean
   fadeReference?: boolean
 }) {
-  const [step1, setStep1] = useState('')
-  const [step2, setStep2] = useState('')
-  const [step3, setStep3] = useState('')
+  const [steps, setSteps] = useLessonBoxes()
 
   if (locked) return null
 
@@ -245,9 +244,10 @@ function MultiStepPlanWorkbench({
           Step 1
           <input
             type="text"
+            maxLength={200}
             disabled={disabled}
-            value={step1}
-            onChange={e => setStep1(e.target.value)}
+            value={steps.step1 ?? ''}
+            onChange={e => setSteps(prev => ({ ...prev, step1: e.target.value }))}
             placeholder="First subtotal"
             className="min-h-[44px] rounded border border-[#334155] bg-[#0b1224] px-2 py-1 font-mono text-xs text-[#f1f5f9] placeholder:text-[#64748b]"
           />
@@ -256,9 +256,10 @@ function MultiStepPlanWorkbench({
           Step 2
           <input
             type="text"
+            maxLength={200}
             disabled={disabled}
-            value={step2}
-            onChange={e => setStep2(e.target.value)}
+            value={steps.step2 ?? ''}
+            onChange={e => setSteps(prev => ({ ...prev, step2: e.target.value }))}
             placeholder="Next step"
             className="min-h-[44px] rounded border border-[#334155] bg-[#0b1224] px-2 py-1 font-mono text-xs text-[#f1f5f9] placeholder:text-[#64748b]"
           />
@@ -267,9 +268,10 @@ function MultiStepPlanWorkbench({
           Step 3 (if needed)
           <input
             type="text"
+            maxLength={200}
             disabled={disabled}
-            value={step3}
-            onChange={e => setStep3(e.target.value)}
+            value={steps.step3 ?? ''}
+            onChange={e => setSteps(prev => ({ ...prev, step3: e.target.value }))}
             placeholder="Final check"
             className="min-h-[44px] rounded border border-[#334155] bg-[#0b1224] px-2 py-1 font-mono text-xs text-[#f1f5f9] placeholder:text-[#64748b]"
           />
@@ -366,7 +368,7 @@ function PatternNumberWorkbench({
   fadeReference?: boolean
 }) {
   const slotCount = parsed.isFeature ? 6 : Math.min(Math.max(parsed.targetN ?? 6, 4), 7)
-  const [notes, setNotes] = useState<Record<number, string>>({})
+  const [notes, setNotes] = useLessonBoxes()
 
   if (locked) return null
 

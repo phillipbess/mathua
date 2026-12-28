@@ -1013,6 +1013,69 @@ describe('Nightfall LearnStepper resume and UX', () => {
     }
   })
 
+  it.each([
+    ['arith.div.long', 'What is 847 ÷ 7? (enter a number)', 'Hundreds quotient chunk', 'h'],
+    ['arith.div.long', 'Divide 539 by 4. Write the quotient and remainder using the letter R.', 'Remainder scratch box', 'rem'],
+    ['arith.mult.triple', 'What is 308 × 6? (enter a number)', 'Hundreds scratch product', 'h'],
+    ['arith.mult.two_by_two', 'What is 34 × 28? (enter a number)', 'Scratch box Tens × Tens', 'tt'],
+    ['arith.mult.area_model', 'To multiply 34 x 28 with an area model, split each factor into tens and ones. What number goes in the box multiplying the tens part of 34 by the ones part of 28? (enter a number)', 'Scratch box Tens × Ones', 'to'],
+    ['frac.mixed.sub', 'Subtract the mixed numbers \\(4 \\frac{1}{5} - 1 \\frac{3}{5}\\). Write an exact whole as a whole number. Otherwise use a proper fraction below 1 or a mixed number above 1.', 'Scratch wholes after trade', 'wholes'],
+    ['arith.word.multi_step', 'A club buys 3 helmets for 22 dollars each. How much of a 250 dollar budget remains?', 'Step 1', 'step1'],
+    ['prealg.func.rule', "A number pattern starts at 5 and follows the rule 'add 3'. The first three numbers are 5, 8, 11. What is the 6th number in the pattern? (enter a number)", 'Position 4 scratch', '4'],
+  ])('resumes working boxes for %s on %s without scoring', async (concept, question, label, key) => {
+    const item = { question, answer_input_mode: 'numeric' }
+    const next = { question: 'What is 918 ÷ 6? (enter a number)', answer_input_mode: 'numeric' }
+    vi.mocked(api.getLessonKPs).mockResolvedValue({
+      concept_id: concept,
+      kps: [{ ordinal: 1, label: 'Practice', worked_example: 'Try a problem.', subgoals: ['Plan'], assets: [] }],
+    } as never)
+    vi.mocked(api.getLessonState).mockResolvedValue({ authoritative: true, state: null })
+    vi.mocked(api.getLessonPractice).mockResolvedValue({ questions: [item, next] } as never)
+    let saved: api.Grade4LessonState | null = null
+    vi.mocked(api.saveLessonState).mockImplementation(async state => { saved = state; return true })
+    const lesson = () => render(<LearnStepper conceptId={concept} />)
+    const first = lesson()
+    fireEvent.click(await screen.findByRole('button', { name: 'Next →' }))
+    const field = await screen.findByLabelText(label)
+    if (key === 'wholes') fireEvent.click(screen.getByRole('button', { name: /Cut 1 whole/ }))
+    fireEvent.change(field, { target: { value: '100' } })
+    const primary = concept === 'arith.div.long' && key === 'h'
+    if (primary) {
+      fireEvent.change(screen.getByLabelText('Tens quotient chunk'), { target: { value: '20' } })
+      typeAnswer(screen.getByLabelText('Your answer'), '12')
+    }
+    const values: Record<string, string> = { [key]: '100' }
+    if (primary) values.t = '20'
+    if (key === 'wholes') values.cut = '1'
+    await waitFor(() => expect(saved?.visual_draft).toEqual({ scratch_boxes: values }))
+    first.unmount()
+    localStorage.clear()
+    vi.mocked(api.getLessonState).mockResolvedValue({ authoritative: true, state: saved })
+    const second = lesson()
+    expect(await screen.findByLabelText(label)).toHaveValue('100')
+    if (key === 'wholes') expect(screen.getByTestId('mixed-sub-sliced-whole')).toBeInTheDocument()
+    expect(api.submitStudyAnswer).not.toHaveBeenCalled()
+    if (!primary) return
+
+    expect(screen.getByLabelText('Tens quotient chunk')).toHaveValue('20')
+    expect(answerValue(screen.getByLabelText('Your answer'))).toBe('12')
+    // Clear and leave immediately, ahead of the save response. The older server copy must lose.
+    fireEvent.click(screen.getByRole('button', { name: 'Clear scratch' }))
+    second.unmount()
+    lesson()
+    expect(await screen.findByLabelText(label)).toHaveValue('')
+    expect(screen.getByLabelText('Tens quotient chunk')).toHaveValue('')
+    expect(answerValue(screen.getByLabelText('Your answer'))).toBe('12')
+    fireEvent.change(screen.getByLabelText(label), { target: { value: '99' } })
+    vi.mocked(api.submitStudyAnswer).mockResolvedValueOnce({
+      correct: false, explanation: 'Seven times 121 gives 847.', expected_answer: '121', xp: 0, streak: 0,
+    } as never)
+    fireEvent.click(screen.getByRole('button', { name: 'Check' }))
+    expect(api.submitStudyAnswer).toHaveBeenCalledExactlyOnceWith(concept, '12', expect.any(Number), question)
+    expect(await screen.findByText(next.question)).toBeInTheDocument()
+    expect(screen.getByLabelText(label)).toHaveValue('')
+  })
+
   it('persists tentative hundred-grid visual draft across reload, server resume, intentional clear, new item reset and legacy 590/100 fallback without altering scores', async () => {
     const q1 = 'Write 190/100 as an equivalent fraction with denominator 10.'
     const q2 = 'Write 7/10 as an equivalent fraction with denominator 100.'

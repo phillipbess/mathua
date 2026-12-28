@@ -869,6 +869,7 @@ func TestGrade4LessonStateVisualDraftRoundTrip(t *testing.T) {
 // persistence, clamping, explicit reset, legacy safety and learner isolation
 // for frac.ops.compare equal-whole bars and arith.sub.zeros trading bench.
 func TestGrade4VisualDraftCompareAndSubZerosSentinel(t *testing.T) {
+	t.Run("unfinished working boxes", checkLessonWorkingBoxes)
 	h, _ := durableFixture(t, true)
 	a := h.profile(t, true)
 	b := h.profile(t, true)
@@ -955,5 +956,76 @@ func TestGrade4VisualDraftCompareAndSubZerosSentinel(t *testing.T) {
 	otherCmp := decodeBody(familyRequest(t, h, b, "GET", "/api/study/lesson-state?concept=frac.ops.compare", "", 200))
 	if lanternBool(otherCmp, "active") {
 		t.Fatalf("EU-04 cross-learner bookmark leak: %v", otherCmp)
+	}
+}
+
+func checkLessonWorkingBoxes(t *testing.T) {
+	h, _ := durableFixture(t, true)
+	a, b := h.profile(t, true), h.profile(t, true)
+	const endpoint = "/api/study/lesson-state"
+	load := func(who restartIdentity, concept string) map[string]any {
+		t.Helper()
+		var out map[string]any
+		if err := json.Unmarshal([]byte(familyRequest(t, h, who, "GET", endpoint+"?concept="+concept, "", 200)), &out); err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	seq := 0
+	save := func(concept string, boxes map[string]any) map[string]any {
+		t.Helper()
+		seq++
+		packed, err := json.Marshal(boxes)
+		if err != nil {
+			t.Fatal(err)
+		}
+		payload := fmt.Sprintf(`{"concept_id":%q,"kp_index":0,"client_seq":%d,"pending_question":{"question":"What is 847 ÷ 7? (enter a number)"},"draft":"12","visual_draft":{"scratch_boxes":%s,"compare_left":5}}`, concept, seq, packed)
+		familyRequest(t, h, a, "POST", endpoint, payload, 200)
+		state := lanternMapField(load(a, concept), "state")
+		if lanternString(state, "draft") != "12" || lanternString(lanternMapField(state, "pending_question"), "question") != "What is 847 ÷ 7? (enter a number)" {
+			t.Fatalf("lost pending item or answer draft: %v", state)
+		}
+		return state
+	}
+
+	const div = "arith.div.long"
+	want := map[string]any{"h": "100", "t": "20"}
+	got := save(div, map[string]any{"h": "100", "t": "20", "o": "", "step1": "other tool", "th": strings.Repeat("1", 201)})
+	visual := lanternMapField(got, "visual_draft")
+	if len(visual) != 1 || !reflect.DeepEqual(lanternMapField(visual, "scratch_boxes"), want) {
+		t.Fatalf("division working boxes changed on resume: %v", visual)
+	}
+	if lanternBool(load(b, div), "active") {
+		t.Fatal("working boxes crossed learners")
+	}
+	if _, ok := save(div, nil)["visual_draft"]; ok {
+		t.Fatal("cleared calculation returned")
+	}
+	checkAllowedLessonBoxes(t)
+}
+
+func checkAllowedLessonBoxes(t *testing.T) {
+	for concept, boxes := range map[string]map[string]string{
+		"arith.div.long":        {"th": "1", "o": "2", "rem": "3"},
+		"arith.mult.triple":     {"h": "001", "t": "20", "o": "0"},
+		"arith.mult.two_by_two": {"tt": "300", "to": "12", "ot": "42", "oo": "18"},
+		"arith.mult.area_model": {"to": "120"},
+		"frac.mixed.sub":        {"cut": "1", "wholes": "2", "num": "16"},
+		"arith.word.multi_step": {"step1": "7 x 6", "step2": "42 - 13", "step3": "29"},
+		"prealg.func.rule":      {"4": "11", "7": "20"},
+	} {
+		got := lessonScratchBoxes(concept, boxes)
+		if got == nil || !reflect.DeepEqual(got.ScratchBoxes, boxes) {
+			t.Errorf("%s working boxes did not round-trip: %v", concept, got)
+		}
+	}
+	for concept, boxes := range map[string]map[string]string{
+		"arith.add.single": {"h": "123"},
+		"prealg.func.rule": {"4": "123456", "8": "88"},
+		"frac.mixed.sub":   {"cut": "0", "to": "1"},
+	} {
+		if lessonScratchBoxes(concept, boxes) != nil {
+			t.Errorf("unrelated boxes accepted on %s", concept)
+		}
 	}
 }

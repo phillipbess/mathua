@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useLessonBoxes } from './lessonBoxes'
 
 export interface DivLongParsed {
   a: number
@@ -73,7 +73,7 @@ function DivLongScratchpad({
   disabled?: boolean
   fadeReference?: boolean
 }) {
-  const [scratch, setScratch] = useState<Record<string, string>>({})
+  const [scratch, setScratch] = useLessonBoxes()
 
   if (!locked && fadeReference) {
     return (
@@ -182,6 +182,7 @@ function DivLongScratchpad({
             <span className="text-xs font-bold text-[#f1f5f9]">{box.label}</span>
             <input
               type="text"
+              maxLength={200}
               inputMode="numeric"
               disabled={disabled}
               aria-label={box.key === 'rem' ? 'Remainder scratch box' : `${box.label} quotient chunk`}
@@ -223,9 +224,10 @@ function MixedSubBench({
   disabled?: boolean
   fadeReference?: boolean
 }) {
-  const [cutWhole, setCutWhole] = useState(false)
-  const [scratchWholes, setScratchWholes] = useState('')
-  const [scratchNum, setScratchNum] = useState('')
+  const [scratch, setScratch] = useLessonBoxes()
+  const cutWhole = scratch.cut === '1'
+  const scratchWholes = scratch.wholes ?? ''
+  const scratchNum = scratch.num ?? ''
 
   if (!locked && fadeReference) {
     return (
@@ -290,7 +292,7 @@ function MixedSubBench({
           <button
             type="button"
             disabled={disabled || cutWhole}
-            onClick={() => setCutWhole(true)}
+            onClick={() => setScratch(prev => ({ ...prev, cut: '1' }))}
             className="rounded border border-[#fbbf24]/70 bg-[#142347] px-3 py-1.5 font-mono text-[11px] text-[#fbbf24] hover:bg-[#fbbf24]/10 disabled:opacity-40 min-h-[44px]"
           >
             Cut 1 whole into {den} equal pieces
@@ -298,11 +300,7 @@ function MixedSubBench({
           <button
             type="button"
             disabled={disabled || (!cutWhole && !scratchWholes && !scratchNum)}
-            onClick={() => {
-              setCutWhole(false)
-              setScratchWholes('')
-              setScratchNum('')
-            }}
+            onClick={() => setScratch({})}
             className="shrink-0 whitespace-nowrap font-mono text-[11px] text-[#9bb6de] hover:text-white underline disabled:opacity-40 min-h-[44px] inline-flex items-center px-2"
           >
             Reset
@@ -375,22 +373,24 @@ function MixedSubBench({
         <span>Optional scratch rewrite:</span>
         <input
           type="text"
+          maxLength={200}
           inputMode="numeric"
           disabled={disabled}
           aria-label="Scratch wholes after trade"
           value={scratchWholes}
-          onChange={e => setScratchWholes(e.target.value)}
+          onChange={e => setScratch(prev => ({ ...prev, wholes: e.target.value }))}
           placeholder="?"
           className="w-12 min-h-[44px] rounded border border-[#314870] bg-[#0d1221] px-2 text-center text-xs text-[#f1f5f9] placeholder:text-[#64748b]"
         />
         <span>wholes and</span>
         <input
           type="text"
+          maxLength={200}
           inputMode="numeric"
           disabled={disabled}
           aria-label="Scratch fraction numerator after trade"
           value={scratchNum}
-          onChange={e => setScratchNum(e.target.value)}
+          onChange={e => setScratch(prev => ({ ...prev, num: e.target.value }))}
           placeholder="?"
           className="w-12 min-h-[44px] rounded border border-[#314870] bg-[#0d1221] px-2 text-center text-xs text-[#f1f5f9] placeholder:text-[#64748b]"
         />

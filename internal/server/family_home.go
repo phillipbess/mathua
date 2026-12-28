@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/chuma-beep/mathua/internal/quiz"
 	"github.com/chuma-beep/mathua/internal/scheduler"
@@ -33,14 +34,15 @@ type grade4PendingQuestion struct {
 }
 
 type grade4VisualDraft struct {
-	Tenths          int  `json:"tenths,omitempty"`
-	Hundredths      int  `json:"hundredths,omitempty"`
-	ShowSecondWhole bool `json:"show_second_whole,omitempty"`
-	CompareLeft     int  `json:"compare_left,omitempty"`
-	CompareRight    int  `json:"compare_right,omitempty"`
-	SubTradeTh      int  `json:"sub_trade_th,omitempty"`
-	SubTradeH       int  `json:"sub_trade_h,omitempty"`
-	SubTradeT       int  `json:"sub_trade_t,omitempty"`
+	ScratchBoxes    map[string]string `json:"scratch_boxes,omitempty"`
+	Tenths          int               `json:"tenths,omitempty"`
+	Hundredths      int               `json:"hundredths,omitempty"`
+	ShowSecondWhole bool              `json:"show_second_whole,omitempty"`
+	CompareLeft     int               `json:"compare_left,omitempty"`
+	CompareRight    int               `json:"compare_right,omitempty"`
+	SubTradeTh      int               `json:"sub_trade_th,omitempty"`
+	SubTradeH       int               `json:"sub_trade_h,omitempty"`
+	SubTradeT       int               `json:"sub_trade_t,omitempty"`
 }
 
 type grade4LessonBookmarkState struct {
@@ -160,6 +162,44 @@ func grade4ParseSubZerosMinuend(question string) (int, bool) {
 	return a, true
 }
 
+// These fields belong only to an unfinished question. Never interpret a
+// partial calculation as an answer, a hint request or a scored attempt.
+func lessonScratchBoxes(conceptID string, boxes map[string]string) *grade4VisualDraft {
+	var fields string
+	switch conceptID {
+	case "arith.div.long":
+		fields = "th h t o rem"
+	case "arith.mult.triple":
+		fields = "th h t o"
+	case "arith.mult.area_model", "arith.mult.two_by_two":
+		fields = "tt to ot oo"
+	case "frac.mixed.sub":
+		fields = "cut wholes num"
+	case "arith.word.multi_step":
+		fields = "step1 step2 step3"
+	case "prealg.func.rule":
+		fields = "1 2 3 4 5 6 7"
+	default:
+		return nil
+	}
+	limit := 200
+	if conceptID == "prealg.func.rule" {
+		limit = 5
+	}
+	keep := make(map[string]string)
+	for _, field := range strings.Fields(fields) {
+		value := boxes[field]
+		if value == "" || utf8.RuneCountInString(value) > limit || (field == "cut" && value != "1") {
+			continue
+		}
+		keep[field] = value
+	}
+	if len(keep) == 0 {
+		return nil
+	}
+	return &grade4VisualDraft{ScratchBoxes: keep}
+}
+
 func sanitizeGrade4VisualDraft(conceptID string, pending *grade4PendingQuestion, vd *grade4VisualDraft) *grade4VisualDraft {
 	if vd == nil || pending == nil {
 		return nil
@@ -258,7 +298,7 @@ func sanitizeGrade4VisualDraft(conceptID string, pending *grade4PendingQuestion,
 			SubTradeT:  tradeT,
 		}
 	default:
-		return nil
+		return lessonScratchBoxes(conceptID, vd.ScratchBoxes)
 	}
 }
 

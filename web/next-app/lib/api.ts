@@ -1532,6 +1532,7 @@ export interface RecommendationRes {
 }
 
 export interface Grade4VisualDraft {
+  scratch_boxes?: Record<string, string>
   tenths?: number
   hundredths?: number
   show_second_whole?: boolean

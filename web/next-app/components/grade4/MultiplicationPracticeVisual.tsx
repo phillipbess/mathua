@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useLessonBoxes } from './lessonBoxes'
 
 export interface MultiplicationPracticeVisualProps {
   conceptId: string
@@ -100,7 +100,7 @@ function MultTripleStrip({
         { key: 'o', label: 'Ones', digit: o, value: o },
       ]
 
-  const [scratch, setScratch] = useState<Record<string, string>>({})
+  const [scratch, setScratch] = useLessonBoxes()
 
   if (!locked && fadeReference) {
     return (
@@ -182,6 +182,7 @@ function MultTripleStrip({
               </span>
               <input
                 type="text"
+                maxLength={200}
                 inputMode="numeric"
                 disabled={disabled}
                 aria-label={`${pl.label} scratch product`}
@@ -221,7 +222,7 @@ function MultAreaGrid({
   const bT = Math.floor(b / 10) * 10
   const bO = b % 10
 
-  const [scratch, setScratch] = useState<Record<string, string>>({})
+  const [scratch, setScratch] = useLessonBoxes()
 
   if (!locked && fadeReference) {
     return (
@@ -301,6 +302,7 @@ function MultAreaGrid({
             <span className="text-[11px] text-[#9bb6de]">{cell.role}</span>
             <input
               type="text"
+              maxLength={200}
               inputMode="numeric"
               disabled={disabled}
               aria-label={`Scratch box ${cell.role}`}

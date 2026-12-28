@@ -21,6 +21,7 @@ import PlaceValuePracticeVisual, { parseRoundThousandsPrompt, sanitizeSubZerosDr
 import MultiplicationPracticeVisual, { parseMultTriplePrompt } from './grade4/MultiplicationPracticeVisual'
 import DivisionMixedPracticeVisual, { parseDivLongPrompt, parseMixedSubPrompt } from './grade4/DivisionMixedPracticeVisual'
 import OAPracticeVisual from './grade4/OAPracticeVisual'
+import { LessonBoxes, sameScratchBoxes, scratchBoxDraft, type BoxUpdate } from './grade4/lessonBoxes'
 import Slice2PracticeVisual, { isSlice2InteractiveSubmission, questionExceedsTwoWholes, sanitizeHundredGridDraft } from './grade4/Slice2PracticeVisual'
 import { parseChoices, stemWithoutChoices, substantiveGraderFeedback } from '../lib/choices'
 import ConceptReference from './ConceptReference'
@@ -220,7 +221,7 @@ function sanitizeBookmarkVisualDraft(
   if (conceptId === 'arith.sub.zeros') {
     return sanitizeSubZerosDraft(pendingQuestion.question, draft)
   }
-  return undefined
+  return scratchBoxDraft(conceptId, draft?.scratch_boxes)
 }
 
 function visualDraftEqual(a?: Grade4VisualDraft, b?: Grade4VisualDraft): boolean {
@@ -234,6 +235,7 @@ function visualDraftEqual(a?: Grade4VisualDraft, b?: Grade4VisualDraft): boolean
     && (a.sub_trade_th ?? 0) === (b.sub_trade_th ?? 0)
     && (a.sub_trade_h ?? 0) === (b.sub_trade_h ?? 0)
     && (a.sub_trade_t ?? 0) === (b.sub_trade_t ?? 0)
+    && sameScratchBoxes(a.scratch_boxes, b.scratch_boxes)
 }
 
 type LocalFeedback = { correct?: boolean; consecutiveMiss?: number; question: string; answer: string; text: string; expected: string; diagnosis: string }
@@ -1312,6 +1314,14 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
       pending_question: sanitizePendingQuestion(q),
     }, true)
     setEntries(prev => [...prev, entry])
+  }
+
+  function editBoxes(entry: QEntry, update: BoxUpdate) {
+    // Two boxes may change before React renders the preceding edit.
+    const latest = latestDraftsRef.current.get(entry.key)
+    const draft = latest ? latest.visualDraft : entry.visualDraft
+    const boxes = typeof update === 'function' ? update(draft?.scratch_boxes ?? {}) : update
+    setEntry(entry.key, { visualDraft: scratchBoxDraft(conceptId, boxes) })
   }
 
   function setEntry(key: number, patch: Partial<QEntry>) {
@@ -2658,27 +2668,29 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
                     onVisualDraftChange={conceptId === 'frac.ops.compare' ? vd => setEntry(qe.key, { visualDraft: vd }) : undefined}
                   />
                   {!showProofAfterCue && placeVisual}
-                  <MultiplicationPracticeVisual
-                    conceptId={conceptId}
-                    question={qe.q.question}
-                    locked={locked}
-                    disabled={blocked || qe.checking}
-                    fadeReference={consecutive >= 1}
-                  />
-                  <DivisionMixedPracticeVisual
-                    conceptId={conceptId}
-                    question={qe.q.question}
-                    locked={locked}
-                    disabled={blocked || qe.checking}
-                    fadeReference={consecutive >= 1}
-                  />
-                  <OAPracticeVisual
-                    conceptId={conceptId}
-                    question={qe.q.question}
-                    locked={locked}
-                    disabled={blocked || qe.checking}
-                    fadeReference={consecutive >= 1}
-                  />
+                  <LessonBoxes.Provider value={[qe.visualDraft?.scratch_boxes ?? {}, update => editBoxes(qe, update)]}>
+                    <MultiplicationPracticeVisual
+                      conceptId={conceptId}
+                      question={qe.q.question}
+                      locked={locked}
+                      disabled={blocked || qe.checking}
+                      fadeReference={consecutive >= 1}
+                    />
+                    <DivisionMixedPracticeVisual
+                      conceptId={conceptId}
+                      question={qe.q.question}
+                      locked={locked}
+                      disabled={blocked || qe.checking}
+                      fadeReference={consecutive >= 1}
+                    />
+                    <OAPracticeVisual
+                      conceptId={conceptId}
+                      question={qe.q.question}
+                      locked={locked}
+                      disabled={blocked || qe.checking}
+                      fadeReference={consecutive >= 1}
+                    />
+                  </LessonBoxes.Provider>
                   <Slice2PracticeVisual
                     key={`${qe.key}:${qe.servedAt}`}
                     conceptId={conceptId}
