@@ -2431,20 +2431,22 @@ func (s *Server) handleLessonConcept(w http.ResponseWriter, r *http.Request) {
 	}
 	// Try DB first (filtered by exclude so retries vary) unless a targeted
 	// Grade 4 retry focus needs generator-verified variants.
+	var recent map[string]bool
 	if focus == "" {
-		dbQs, err := s.eng.GetQuestions(conceptID, count+len(excluded)+5)
+		if s.grade4 {
+			recent = s.recentPracticeStems(s.lessonStudentID(r), conceptID)
+		}
+		dbQs, err := s.eng.GetQuestions(conceptID, count+len(excluded)+len(recent)+5)
 		if err == nil && len(dbQs) > 0 {
 			filtered := dbQs[:0]
 			for _, q := range dbQs {
-				if !excluded[q.Question] {
+				if !excluded[q.Question] && !(s.grade4 && excluded[generator.QuestionStem(q.Question)]) {
 					filtered = append(filtered, q)
-				}
-				if len(filtered) >= count {
-					break
 				}
 			}
 			if len(filtered) > 0 {
-				dbQs = filtered
+				filtered = preferUnseenPractice(filtered, recent, func(q storage.Question) string { return q.Question })
+				dbQs = filtered[:min(count, len(filtered))]
 				questions := make([]qInfo, len(dbQs))
 				for i, q := range dbQs {
 					src := q.Source
@@ -2527,7 +2529,7 @@ func (s *Server) handleLessonConcept(w http.ResponseWriter, r *http.Request) {
 		}
 	} else {
 		var genErr error
-		poolCount := count + len(excluded) + 5
+		poolCount := count + len(excluded) + len(recent) + 5
 		if s.grade4 && (conceptID == "arith.place.tens" || conceptID == "frac.basics.equivalent") && poolCount < 20 {
 			poolCount = 20
 		}
@@ -2547,6 +2549,7 @@ func (s *Server) handleLessonConcept(w http.ResponseWriter, r *http.Request) {
 			candidates = append(candidates, p)
 		}
 	}
+	candidates = preferUnseenPractice(candidates, recent, func(p generator.Problem) string { return p.Question })
 	var fresh []generator.Problem
 	if s.grade4 && focus == "" && len(candidates) > 1 && conceptID == "arith.place.tens" && kpOrdinal == 1 {
 		var tensItems, onesItems, otherItems []generator.Problem
@@ -2738,6 +2741,48 @@ func g4ProblemNeedsRegroup(p generator.Problem) bool {
 		carry = 0
 	}
 	return false
+}
+
+// A new round has no client exclusions. Prefer different work over the
+// learner's current practice window without changing what earns credit.
+func (s *Server) recentPracticeStems(studentID, conceptID string) map[string]bool {
+	if studentID == "" {
+		return nil
+	}
+	rows, err := s.repo.GetRecentAttemptsForConcept(studentID, conceptID, mastery.MasteryEvidenceFloor)
+	if err != nil || len(rows) == 0 {
+		return nil
+	}
+	now := time.Now()
+	day := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
+	stems := make(map[string]bool, len(rows))
+	for _, item := range rows {
+		if item.Source != "practice" || item.Timestamp.Before(day) || item.Timestamp.After(now) {
+			continue
+		}
+		if stem := generator.QuestionStem(item.Question); stem != "" {
+			stems[stem] = true
+		}
+	}
+	return stems
+}
+
+// Apply only after the caller's exclusions. A small or exhausted pool must
+// still supply work, and a targeted retry must keep its instructional focus.
+func preferUnseenPractice[T any](items []T, recent map[string]bool, question func(T) string) []T {
+	if len(recent) == 0 {
+		return items
+	}
+	fresh := make([]T, 0, len(items))
+	for _, item := range items {
+		if !recent[generator.QuestionStem(question(item))] {
+			fresh = append(fresh, item)
+		}
+	}
+	if len(fresh) == 0 {
+		return items
+	}
+	return fresh
 }
 
 // g4CircleTurnExcluded checks whether a circle-turn retry repeats the same

@@ -3687,3 +3687,89 @@ func TestGrade4PredictionQuantitiesReachReveal(t *testing.T) {
 		t.Error("prediction coverage fell below the reviewed course")
 	}
 }
+
+func TestGrade4PracticeRestartPrefersUnseenStems(t *testing.T) {
+	// Go 1.26 ignores rand.Seed by default. Reuse one pool across these HTTP requests only.
+	t.Setenv("GODEBUG", os.Getenv("GODEBUG")+",randseednop=0")
+	h, restart := durableFixture(t, true)
+	learner, sibling := h.profile(t, true), h.profile(t, true)
+	const topic = "arith.mult.concept"
+	for _, g := range []restartIdentity{learner, sibling} {
+		el, err := h.app.eng.EligibilityFor(g.ID, topic)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, pre := range el.Prerequisites {
+			if err := h.db.UpsertProgress(&storage.ConceptProgress{
+				StudentID: g.ID, ConceptID: pre.ConceptID, Status: "MASTERED", Attempts: 6, Streak: 6,
+			}); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	open := func(g restartIdentity) []string {
+		t.Helper()
+		// The same reachable pool is deliberate. No client exclusions survive a restart.
+		req := httptest.NewRequest(http.MethodGet, "/api/lessons/"+topic+"/practice?count=3&kp_ordinal=1&difficulty=0.4&seed=437", nil)
+		req.Header.Set("Authorization", "Bearer "+g.Token)
+		res := httptest.NewRecorder()
+		h.mux.ServeHTTP(res, req)
+		var body struct{ Questions []struct{ Question string } }
+		if res.Code != http.StatusOK || json.Unmarshal(res.Body.Bytes(), &body) != nil || len(body.Questions) < 2 {
+			t.Fatalf("practice reopen: status %d, got %d items", res.Code, len(body.Questions))
+		}
+		return []string{body.Questions[0].Question, body.Questions[1].Question}
+	}
+	first := open(learner)
+	history := map[string]bool{}
+	for round := 0; round < 3; round++ {
+		questions := first
+		if round > 0 {
+			questions = open(learner)
+		}
+		session, err := h.db.CreateSession(learner.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, q := range questions {
+			if history[q] {
+				t.Fatalf("round %d repeated %q despite available alternatives", round+1, q)
+			}
+			history[q] = true
+			var n, size int
+			if _, err := fmt.Sscanf(q, "%d groups of %d = ?", &n, &size); err != nil {
+				t.Fatalf("unexpected groups item %q", q)
+			}
+			answer := strconv.Itoa(n * size)
+			if _, err := h.db.RecordAttempt(storage.AttemptEntry{
+				SessionID: session.ID, StudentID: learner.ID, ConceptID: topic, Source: "practice",
+				Question: q, Answer: answer, Expected: answer, Correct: true, Timestamp: time.Now(),
+			}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if round == 0 {
+			h = restart()
+		}
+	}
+	// Seeing the same stem with different option order is still a repeat.
+	other := storage.Question{Question: "How many groups?\n\nA) 3\nB) 2"}
+	seen := storage.Question{Question: "How many groups?\n\nA) 2\nB) 3"}
+	clean := storage.Question{Question: "How many rows?"}
+	recent := map[string]bool{generator.QuestionStem(seen.Question): true}
+	prompt := func(q storage.Question) string { return q.Question }
+	if got := preferUnseenPractice([]storage.Question{other, clean}, recent, prompt); len(got) != 1 || got[0].Question != clean.Question {
+		t.Fatalf("option shuffle was treated as new: %v", got)
+	}
+	if got := preferUnseenPractice([]storage.Question{other}, recent, prompt); len(got) != 1 || got[0].Question != other.Question {
+		t.Fatalf("exhausted pool stranded learner: %v", got)
+	}
+
+	if !reflect.DeepEqual(open(sibling), first) {
+		t.Fatal("one learner's practice changed another's first questions")
+	}
+	h.app.grade4 = false
+	if !reflect.DeepEqual(open(learner), first) {
+		t.Fatal("flag-off used the family practice history")
+	}
+}

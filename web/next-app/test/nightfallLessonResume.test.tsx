@@ -108,6 +108,57 @@ describe('Nightfall LearnStepper resume and UX', () => {
     expect(screen.queryByText('Answer with a whole number.')).toBeNull()
   })
 
+  it('keeps recent corrections in their own section across a section change and reload', async () => {
+    const concept = 'arith.add.four_digit'
+    const problem = (question: string) => ({ question, answer_input_mode: 'numeric' as const })
+    const miss = '1012 + 1212 = ?'
+    const firstRight = '1122 + 2201 = ?'
+    const finalRight = '1302 + 2411 = ?'
+    const pending = 'How many trades in 1245 + 2026?'
+    vi.mocked(api.getLessonState).mockResolvedValue({ authoritative: true,
+      state: { concept_id: concept, kp_index: 0, answered: 0, correct: 0, consecutive: 0, pending_question: problem(miss) },
+    })
+    vi.mocked(api.getLessonPractice)
+      .mockResolvedValueOnce({ questions: [problem(firstRight), problem(finalRight)] } as never)
+      .mockResolvedValue({ questions: [problem(pending)] } as never)
+    vi.mocked(api.submitStudyAnswer)
+      .mockResolvedValueOnce({ correct: false, expected_answer: '2224', explanation: 'Look at the hundreds column.' } as never)
+      .mockResolvedValueOnce({ correct: true, expected_answer: '3323', explanation: 'Ones first.' } as never)
+      .mockResolvedValueOnce({ correct: true, expected_answer: '3713', explanation: 'Next, the tens.' } as never)
+    const first = render(<LearnStepper conceptId={concept} />)
+    for (const [prompt, value] of [[miss, '2324'], [firstRight, '3323'], [finalRight, '3713']]) {
+      await screen.findByText(prompt)
+      fireEvent.change(screen.getByLabelText('Your answer'), { target: { value } })
+      fireEvent.click(screen.getByRole('button', { name: 'Check' }))
+    }
+    await screen.findByText(pending)
+    expect(document.querySelector('[data-feedback-card="miss"]')).toHaveTextContent('Look at the hundreds column.')
+    first.unmount()
+    const saved = vi.mocked(api.saveLessonState).mock.calls.at(-1)![0]
+    expect(saved).toMatchObject({ kp_index: 1, answered: 3, correct: 2, consecutive: 0 })
+    expect(JSON.stringify(saved)).not.toContain('2324')
+    expect(JSON.stringify(saved)).not.toContain('hundreds column')
+    vi.mocked(api.getLessonState).mockResolvedValue({ authoritative: true, state: saved, clientSeq: saved.client_seq ?? 0 })
+    const reopened = render(<LearnStepper conceptId={concept} />)
+    await screen.findByText(pending)
+    const correction = document.querySelector('[data-feedback-card="miss"]')
+    expect(correction).toHaveTextContent('Look at the hundreds column.')
+    expect(document.querySelectorAll('[data-feedback-card="miss"]')).toHaveLength(1)
+    expect(screen.getByLabelText('Your answer')).toHaveValue('')
+    expect(screen.queryByTestId('second-miss-scaffold')).toBeNull()
+    expect(api.submitStudyAnswer).toHaveBeenCalledTimes(3)
+    reopened.unmount()
+
+    // A different pending assignment with the same totals cannot inherit the local explanation.
+    const other = 'How many trades in 1345 + 2026?'
+    vi.mocked(api.getLessonState).mockResolvedValue({ authoritative: true,
+      state: { ...saved, pending_question: problem(other) }, clientSeq: saved.client_seq ?? 0 })
+    render(<LearnStepper conceptId={concept} />)
+    await screen.findByText(other)
+    expect(document.querySelector('[data-feedback-card="miss"]')).toBeNull()
+    expect(api.submitStudyAnswer).toHaveBeenCalledTimes(3)
+  })
+
   it('restores a correction alongside the successful recovery after a reload', async () => {
     vi.mocked(api.getLessonState).mockResolvedValue({ authoritative: true,
       state: { concept_id: 'arith.add.four_digit', kp_index: 0, answered: 0, correct: 0, consecutive: 0,

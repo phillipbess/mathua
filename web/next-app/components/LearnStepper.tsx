@@ -238,7 +238,7 @@ function visualDraftEqual(a?: Grade4VisualDraft, b?: Grade4VisualDraft): boolean
     && sameScratchBoxes(a.scratch_boxes, b.scratch_boxes)
 }
 
-type LocalFeedback = { correct?: boolean; consecutiveMiss?: number; question: string; answer: string; text: string; expected: string; diagnosis: string }
+type LocalFeedback = { kpIndex?: number; correct?: boolean; consecutiveMiss?: number; question: string; answer: string; text: string; expected: string; diagnosis: string }
 
 const VALID_RETRY_FOCUSES = new Set([
   'same_numerator',
@@ -304,10 +304,16 @@ function promptNeedsRegroup(conceptId: string, question: string): boolean {
   return false
 }
 
-function validLocalFeedback(value: unknown): value is LocalFeedback {
-  const f = value as Partial<LocalFeedback> | null
-  return !!f && typeof f.question === 'string' && typeof f.answer === 'string'
-    && typeof f.text === 'string' && typeof f.expected === 'string' && typeof f.diagnosis === 'string'
+function localFeedback(f: LocalFeedback | undefined, section: number): LocalFeedback | undefined {
+  if (!f || typeof f.question !== 'string' || typeof f.answer !== 'string' ||
+    typeof f.text !== 'string' || typeof f.expected !== 'string' || typeof f.diagnosis !== 'string') return undefined
+  // Older bookmarks only kept responses from the current section.
+  const kpIndex = f.kpIndex ?? section
+  if (!Number.isInteger(kpIndex) || kpIndex < 0 || kpIndex > section) return undefined
+  if (f.correct !== undefined && typeof f.correct !== 'boolean') return undefined
+  if (f.consecutiveMiss !== undefined && (!Number.isInteger(f.consecutiveMiss) || f.consecutiveMiss < 0)) return undefined
+  const { question, answer, text, expected, diagnosis, correct, consecutiveMiss } = f
+  return { kpIndex, question, answer, text, expected, diagnosis, correct, consecutiveMiss }
 }
 
 interface LocalGrade4LessonState extends Grade4LessonState {
@@ -372,8 +378,10 @@ function readLocalLessonState(conceptId: string): LocalGrade4LessonState | null 
       visual_draft: visualDraft,
       client_seq: clientSeq,
       local_dirty: parsed.local_dirty === true,
-      correction: validLocalFeedback(parsed.correction) ? parsed.correction : undefined,
-      earlier: Array.isArray(parsed.earlier) ? parsed.earlier.slice(-5).filter(validLocalFeedback) : undefined,
+      correction: localFeedback(parsed.correction, kpIndex),
+      earlier: Array.isArray(parsed.earlier)
+        ? parsed.earlier.slice(-5).map(item => localFeedback(item, kpIndex)).filter(item => item !== undefined)
+        : undefined,
     }
   } catch {
     return null
@@ -395,7 +403,7 @@ function writeLocalLessonState(state: Grade4LessonState, localDirty = false, cor
       (!previous.pending_question || previous.pending_question.question === pendingQuestion?.question)
     const payload: LocalGrade4LessonState = {
       // Only append on a matching question's grade, never on a draft save.
-      earlier: correction && previous?.correction && previous.kp_index === state.kp_index &&
+      earlier: correction && previous?.correction && previous.kp_index === correction.kpIndex &&
         previous.answered + 1 === state.answered && previous.pending_question?.question === correction.question
         ? [...(previous.earlier ?? []), previous.correction].slice(-5)
         : sameStep ? previous.earlier : undefined,
@@ -979,10 +987,11 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
         const restoredList = local?.correction && local.kp_index === resumed.kp_index &&
           local.answered === resumed.answered && local.correct === resumed.correct &&
           local.pending_question?.question === first.question
-          ? [...(local.earlier ?? []), local.correction].filter(prev => prev.question !== first.question)
+          ? [...(local.earlier ?? []), local.correction].filter(prev =>
+            stemWithoutChoices(prev.question) !== stemWithoutChoices(first.question))
           : []
         const lastCorrection: QEntry[] = restoredList.map((prev, idx) => ({
-          key: nextKey(), kind: 'q' as const, kpIndex: resumed.kp_index, q: { question: prev.question },
+          key: nextKey(), kind: 'q' as const, kpIndex: prev.kpIndex ?? resumed.kp_index, q: { question: prev.question },
           answer: prev.answer, checking: false, servedAt: Date.now(),
           feedback: {
             correct: prev.correct === true,
@@ -1000,8 +1009,9 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
         const sectionKey = nextKey()
         if (exampleOpen(conceptId, resumed.kp_index)) setRevealedKpDivs({ [sectionKey]: true })
         setEntries([
+          ...lastCorrection.filter(item => item.kpIndex < resumed.kp_index),
           { key: sectionKey, kind: 'kpdiv', kpIndex: resumed.kp_index },
-          ...lastCorrection,
+          ...lastCorrection.filter(item => item.kpIndex === resumed.kp_index),
           ...(isFamilyMode && restoredSectionMisses > 0 && restoredSectionMisses % 3 === 0
             ? [{ key: nextKey(), kind: 'halt' as const }]
             : []),
@@ -1611,8 +1621,10 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
               section_misses: nextSectionMisses || undefined,
               retry_focus: nextRetryFocus,
             }
-          // Same-section feedback is local display history only, never a new attempt.
-          persistLessonState(savedState, true, willAdvance ? undefined : {
+          // The bookmark can advance before the next card arrives. The feedback
+          // still belongs to the section just answered and stays local only.
+          persistLessonState(savedState, true, {
+            kpIndex: entry.kpIndex,
             correct: res.correct,
             consecutiveMiss: res.correct ? 0 : nextSectionMisses,
             question: entry.q.question,
