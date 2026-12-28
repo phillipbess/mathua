@@ -513,6 +513,38 @@ describe('BLIND-END-USER Findings 4, 5 & parent relock: Profile distinction, cou
   })
 })
 
+describe('First edit after leaving another control', () => {
+  it.each(['1', '0'])('moves the caret on a primary mouse press for family editors only (flag %s)', flag => {
+    vi.stubEnv('MATHUA_GRADE4', flag)
+    const onChange = vi.fn()
+    const onSubmit = vi.fn()
+    const { container, rerender } = render(
+      <MathLiveField value="" mode="arithmetic" disabled={false} ariaLabel="Your answer" onChange={onChange} onSubmit={onSubmit} />,
+    )
+    const field = container.querySelector('math-field')!
+    const shadow = field.attachShadow({ mode: 'open' })
+    const sink = document.createElement('input')
+    sink.setAttribute('part', 'keyboard-sink')
+    const menu = document.createElement('button')
+    menu.setAttribute('part', 'menu-toggle')
+    shadow.append(sink, menu)
+    const press = (target: Element, pointerType = 'mouse', button = 0) =>
+      fireEvent.pointerDown(target, { bubbles: true, composed: true, pointerType, button, isPrimary: true })
+    press(menu)
+    press(field, 'touch')
+    press(field, 'mouse', 2)
+    expect(shadow.activeElement).toBeNull()
+    press(field)
+    expect(shadow.activeElement).toBe(flag === '1' ? sink : null)
+    sink.blur()
+    rerender(<MathLiveField value="" mode="arithmetic" disabled ariaLabel="Your answer" onChange={onChange} onSubmit={onSubmit} />)
+    press(field)
+    expect(shadow.activeElement).toBeNull()
+    expect(onChange).not.toHaveBeenCalled()
+    expect(onSubmit).not.toHaveBeenCalled()
+  })
+})
+
 describe('BLIND-ROUND-2 B2-04, B2-05, B2-01, B2-02 & B2-03 regressions', () => {
   it('B2-04: rapid EquivalentStripPractice keyboard increments stay stable and freeze the exact submitted fraction through grading and feedback', async () => {
     vi.stubEnv('MATHUA_GRADE4', '1')

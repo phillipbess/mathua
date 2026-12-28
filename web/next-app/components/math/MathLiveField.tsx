@@ -441,7 +441,25 @@ export default function MathLiveField({
     if (!el) return
     const onPointerDown = () => installKeyboardRef.current(true)
     el.addEventListener('pointerdown', onPointerDown)
-    return () => el.removeEventListener('pointerdown', onPointerDown)
+    if (process.env.MATHUA_GRADE4 !== '1') {
+      return () => el.removeEventListener('pointerdown', onPointerDown)
+    }
+
+    // MathLive 0.111 delays keyboard focus by 60 ms, even after el.focus().
+    // A quick first digit can go to the previous button. Focus its editable
+    // part on the mouse press. Leave selection and typing to MathLive.
+    const focusEditor = (event: PointerEvent) => {
+      if (!event.isPrimary || event.button !== 0 || event.pointerType !== 'mouse') return
+      if (disabledRef.current || el.readOnly || document.activeElement === el) return
+      if (event.composedPath().some(node => node instanceof Element &&
+        node.matches('[part~="virtual-keyboard-toggle"], [part~="menu-toggle"]'))) return
+      el.shadowRoot?.querySelector<HTMLElement>('[part~="keyboard-sink"]')?.focus({ preventScroll: true })
+    }
+    el.addEventListener('pointerdown', focusEditor, true)
+    return () => {
+      el.removeEventListener('pointerdown', focusEditor, true)
+      el.removeEventListener('pointerdown', onPointerDown)
+    }
   }, [])
 
   // Publish the keypad's height so page layout can keep clear of it.
