@@ -1156,7 +1156,7 @@ describe('Nightfall LearnStepper resume and UX', () => {
       fireEvent.change(screen.getByLabelText('Tens quotient chunk'), { target: { value: '20' } })
       typeAnswer(screen.getByLabelText('Your answer'), '12')
     }
-    const values: Record<string, string> = { [key]: '100' }
+    const values = { [key]: '100' }
     if (primary) values.t = '20'
     if (key === 'wholes') values.cut = '1'
     await waitFor(() => expect(saved?.visual_draft).toEqual({ scratch_boxes: values }))
@@ -1627,6 +1627,38 @@ describe('Nightfall LearnStepper resume and UX', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Check' }))
     await waitFor(() => expect(api.submitStudyAnswer).toHaveBeenCalledTimes(1))
     expect(api.submitStudyAnswer).toHaveBeenCalledWith('frac.basics.parts', 'A', expect.any(Number), question)
+  })
+
+  it.each([
+    ['B', '$2.45', false],
+    ['C', '$2.55', true],
+  ] as const)('repeats the printed money choice %s without source escapes', async (letter, price, correct) => {
+    const conceptId = 'arith.money.change'
+    const question = 'A map costs \\$4.30 and a pouch costs \\$3.15. Paid with a \\$10.00 bill, how much change should be returned?\n\nA) \\$1.45\n\nB) \\$2.45\n\nC) \\$2.55\n\nD) \\$1.65'
+    vi.mocked(api.getLessonKPs).mockResolvedValue({
+      concept_id: conceptId,
+      kps: [{ label: 'Count up', worked_example: 'Count from the price to the bill.', subgoals: [], assets: [] }],
+      diagram: null,
+    } as never)
+    vi.mocked(api.getLessonState).mockResolvedValue({ authoritative: true, state: null })
+    vi.mocked(api.getLessonPractice).mockResolvedValue({
+      questions: [{ question, answer_hint: 'Pick one option.', answer_input_mode: 'text' }],
+    } as never)
+    vi.mocked(api.submitStudyAnswer).mockResolvedValueOnce({
+      correct, expected_answer: '\\$2.55', explanation: 'Count up from \\$7.45.', xp: 0,
+    } as never)
+
+    render(<LearnStepper conceptId={conceptId} />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Next →' }))
+    const choices = await screen.findByRole('group', { name: 'Answer choices' })
+    const choice = within(choices).getByRole('button', { name: new RegExp(`^${letter}\\s*\\$`) })
+    expect(within(choice).getByText(price)).toBeVisible()
+    fireEvent.click(choice)
+    fireEvent.click(screen.getByRole('button', { name: 'Check' }))
+    const recap = await screen.findByText(/You answered/)
+    expect(recap.textContent).toBe(`You answered “${letter}” (${price})`)
+    expect(api.submitStudyAnswer).toHaveBeenCalledTimes(1)
+    expect(api.submitStudyAnswer).toHaveBeenCalledWith(conceptId, letter, expect.any(Number), question)
   })
 
   it('formats revealed 4+ digit answers with commas and shows MC choice value alongside letter', async () => {

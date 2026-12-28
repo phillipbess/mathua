@@ -2857,11 +2857,12 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
                     <span className={family ? 'font-normal text-[#d8e3fa]' : 'text-mathua-muted'}>
                       {family ? 'You answered' : 'you answered'} “{qe.answer}”
                       {(() => {
-                        if (!family || !hasChoices) return ''
-                        const picked = parseChoices(qe.q.question)?.find(
+                        if (!family || !options) return ''
+                        const picked = options.find(
                           c => c.letter.toUpperCase() === qe.answer.trim().toUpperCase(),
                         )
-                        return picked ? ` (${picked.text})` : ''
+                        // The buttons render Markdown. This plain-text recap needs the same literal dollar.
+                        return picked ? ` (${picked.text.replaceAll('\\$', '$')})` : ''
                       })()}
                     </span>
                   </p>
