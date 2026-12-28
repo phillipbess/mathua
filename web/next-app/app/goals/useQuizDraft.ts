@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { saveQuizDraft, type QuizDraft } from '../../lib/api'
 
 export const MAX_QUIZ_SCRATCH_LEN = 1000
@@ -211,8 +211,9 @@ export function useQuizDraft(opts: {
       })
   }, [cancelTimer, pendingStatus])
 
-  // Sync key transitions cleanly whenever sessionId, workId or active changes.
-  useEffect(() => {
+  // Bind this draft before the question becomes interactive. A passive
+  // effect can drop the first edit or store it against the previous work ID.
+  useLayoutEffect(() => {
     cancelTimer()
     activeKeyRef.current = currentKey
     sessionRef.current = sessionId

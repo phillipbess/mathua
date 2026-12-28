@@ -60,6 +60,8 @@ function readBrowserLink(): BrowserLink | null {
   }
 }
 
+const restoreNotice = 'Restore only on a trusted device. Anyone using this browser can see this learner’s progress and answer for them, even after you lock the report.'
+
 function formatLearnerDate(iso?: string): string {
   if (!iso) return ''
   const parsed = new Date(iso)
@@ -277,7 +279,8 @@ function Parent() {
               </p>
               {!binding?.registered && <>
                 <p>To continue this learner’s saved work, restore their profile first.</p>
-                <button type="button" disabled={recoveryBusy} onClick={() => void restoreLearner(visit.learner)}>
+                <p id="restore-notice">{restoreNotice}</p>
+                <button type="button" aria-describedby="restore-notice" disabled={recoveryBusy} onClick={() => void restoreLearner(visit.learner)}>
                   {recoveryBusy ? 'Restoring…' : 'Restore this learner on this browser'}
                 </button>
               </>}
@@ -307,6 +310,9 @@ function Parent() {
           <div className={styles.recoveryCard} data-testid="family-learner-picker">
             <h2>Saved learner profiles on this computer</h2>
             <p>Each profile stays separate and is never merged. Choose a profile to view its report or restore it on this browser.</p>
+            {!binding?.registered && learners.some(item => item.student_id !== browserLearner) && (
+              <p id="picker-restore-notice">{restoreNotice}</p>
+            )}
             <ul className={styles.learnerList}>
               {learners.map((item, idx) => {
                 const isSelected = item.student_id === visit.learner
@@ -331,7 +337,7 @@ function Parent() {
                         </button>
                       )}
                       {!isBound && !binding?.registered && (
-                        <button type="button" disabled={recoveryBusy} onClick={() => void restoreLearner(item.student_id)}>
+                        <button type="button" aria-describedby="picker-restore-notice" disabled={recoveryBusy} onClick={() => void restoreLearner(item.student_id)}>
                           Restore on this browser
                         </button>
                       )}

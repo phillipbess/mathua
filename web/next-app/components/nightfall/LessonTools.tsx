@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import styles from './LessonTools.module.css'
 
 const fractionNames = new Map([
@@ -255,7 +255,8 @@ export function useScratchUndo(
 ): ScratchUndoHandle {
   const [history, setHistory] = useState<string[]>([])
 
-  useEffect(() => {
+  // Retire the old history before an edit on the next question can arrive.
+  useLayoutEffect(() => {
     setHistory([])
   }, [resetKey])
 

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Scratch } from '../components/nightfall/Scratch'
 import LearnStepper from '../components/LearnStepper'
@@ -1800,22 +1800,23 @@ it('recovers pending scratch after immediate reload without overwriting a newer 
     if ('text' in JSON.parse(String(init?.body))) return new Promise<Response>(() => {})
     return new Response(JSON.stringify({ text: 'saved', revision }))
   })
-  const open = async () => {
+  const open = async (expected: string) => {
     const view = render(<Scratch scope="lesson" item="note-one" />)
     fireEvent.click(view.getByRole('button', { name: /Scratch work/ }))
     const input = view.getByLabelText('My working space')
-    await waitFor(() => expect(input).toBeEnabled())
+    await waitFor(() => expect(input).toHaveValue(expected))
+    expect(input).toBeEnabled()
     return { view, input }
   }
   try {
-    const first = await open()
+    const first = await open('saved')
     fireEvent.change(first.input, { target: { value: 'latest' } })
     first.view.unmount()
-    const second = await open()
+    const second = await open('latest')
     expect(second.input).toHaveValue('latest')
     second.view.unmount()
     revision++
-    const third = await open()
+    const third = await open('saved')
     expect(third.input).toHaveValue('saved')
     third.view.unmount()
   } finally {
@@ -1823,4 +1824,105 @@ it('recovers pending scratch after immediate reload without overwriting a newer 
     vi.restoreAllMocks()
     sessionStorage.clear()
   }
+})
+
+describe('Opening a working space', () => {
+  beforeEach(() => {
+    vi.mocked(auth.getGuestId).mockReturnValue('note-owner')
+    vi.mocked(auth.getToken).mockReturnValue(null)
+    vi.spyOn(auth, 'getAuthHeaders').mockReturnValue({ Authorization: 'Bearer test' })
+  })
+
+  afterEach(() => {
+    vi.restoreAllMocks()
+    sessionStorage.clear()
+  })
+
+  function delayedSheet(scope: 'lesson' | 'review' | 'practice') {
+    let answer!: (response: Response) => void
+    const read = new Promise<Response>(resolve => { answer = resolve })
+    const writes: unknown[] = []
+    vi.spyOn(auth, 'authedFetch').mockImplementation(async (_, init) => {
+      const data = JSON.parse(String(init?.body))
+      if (!('text' in data)) return (await read).clone()
+      writes.push(data)
+      return Response.json({ text: data.text, revision: data.revision + 1 })
+    })
+    const view = render(<Scratch scope={scope} item="current" />)
+    const toggle = view.getByRole('button', { name: 'Scratch work' })
+    fireEvent.click(toggle)
+    const input = view.getByLabelText('My working space')
+    const finish = async (text: string) => {
+      await act(async () => { answer(Response.json({ text, revision: 7 })) })
+    }
+    return { view, toggle, input, finish, writes }
+  }
+
+  it.each(['lesson', 'review', 'practice'] as const)('keeps the first line during the initial %s read', async scope => {
+    const { input, finish, writes, toggle } = delayedSheet(scope)
+    expect(input).toHaveFocus()
+    fireEvent.change(input, { target: { value: '5100 + 5000 = 10100' } })
+    expect(writes).toHaveLength(0)
+    fireEvent.click(toggle)
+    toggle.focus()
+    await finish('')
+    expect(toggle).toHaveFocus()
+    expect(writes).toEqual([{ scope, item: 'current', revision: 7, text: '5100 + 5000 = 10100' }])
+    fireEvent.click(toggle)
+    expect(input).toHaveFocus()
+    expect(input).toHaveValue('5100 + 5000 = 10100')
+  })
+
+  it('keeps the prior revision, permits undo and never takes focus back after the initial click', async () => {
+    const { input, finish, writes, toggle } = delayedSheet('lesson')
+    fireEvent.change(input, { target: { value: '4 + 5' } })
+    toggle.focus()
+    await finish('3 + 2')
+    expect(input).toHaveValue('3 + 2\n4 + 5')
+    expect(toggle).toHaveFocus()
+    expect(writes).toEqual([{ scope: 'lesson', item: 'current', revision: 7, text: '3 + 2\n4 + 5' }])
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }))
+    expect(input).toHaveValue('3 + 2')
+  })
+
+  it('does not restore or post the previous learner’s notes on a profile change', async () => {
+    const { input, finish, writes, toggle } = delayedSheet('lesson')
+    fireEvent.change(input, { target: { value: '3+6' } })
+    vi.mocked(auth.getAuthHeaders).mockReturnValue({ Authorization: 'Bearer another-test' })
+    fireEvent(window, new Event('auth-changed'))
+    await finish('5+9')
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    expect(input).toHaveValue('')
+    expect(input).toBeDisabled()
+    expect(writes).toHaveLength(0)
+  })
+
+  it('never truncates or posts a combined note over the limit', async () => {
+    const { input, finish, writes } = delayedSheet('lesson')
+    const old = 'x'.repeat(999)
+    fireEvent.change(input, { target: { value: '42' } })
+    await finish(old)
+    expect(input).toHaveValue(old + '\n42')
+    expect(screen.getByRole('status')).toHaveTextContent(/too long to save/i)
+    fireEvent.blur(input)
+    expect(writes).toHaveLength(0)
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }))
+    expect(input).toHaveValue(old)
+  })
+
+  it('carries the opening line through an immediate reload of the same item only', async () => {
+    const { view, input, finish, writes } = delayedSheet('lesson')
+    fireEvent.change(input, { target: { value: '2+8' } })
+    view.unmount()
+    await finish('1+3')
+    expect(writes).toHaveLength(0)
+    const next = render(<Scratch scope="lesson" item="other" />)
+    fireEvent.click(next.getByRole('button', { name: 'Scratch work' }))
+    await waitFor(() => expect(next.getByLabelText('My working space')).toHaveValue('1+3'))
+    next.unmount()
+    const again = render(<Scratch scope="lesson" item="current" />)
+    fireEvent.click(again.getByRole('button', { name: 'Scratch work' }))
+    await waitFor(() => expect(again.getByLabelText('My working space')).toHaveValue('1+3\n2+8'))
+    expect(writes).toEqual([{ scope: 'lesson', item: 'current', revision: 7, text: '1+3\n2+8' }])
+  })
 })

@@ -1,6 +1,9 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, fireEvent, waitFor, act } from '@testing-library/react'
+import { render, renderHook, screen, fireEvent, waitFor, act } from '@testing-library/react'
+import { useLayoutEffect, useRef } from 'react'
+import { useScratchUndo } from '../components/nightfall/LessonTools'
 import QuizHost from '../app/goals/QuizHost'
+import { readLocalQuizDraft, useQuizDraft } from '../app/goals/useQuizDraft'
 import {
   saveQuizDraft,
   skipQuizQuestion,
@@ -65,7 +68,61 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
+// Exercise the first edit in the commit that exposes a question. Waiting
+// for passive effects first masks a dropped edit or a write to the old ID.
+function FirstEdit({ workId }: { workId: string }) {
+  const { queueDraft, saveStatus } = useQuizDraft({
+    sessionId: 'new-check', workId, active: Boolean(workId), initialPending: false,
+    initialDraft: { answer: '', scratch: 'earlier' },
+  })
+  useLayoutEffect(() => {
+    if (workId && workId !== 'previous') queueDraft({ answer: '12', scratch: 'new work' })
+  }, [workId, queueDraft])
+  return <output>{saveStatus}</output>
+}
+
 describe('Resume UI recovery for lesson checks and routine quizzes', () => {
+  it.each(['', 'previous'])('binds the first edit after opening from "%s" to the displayed question', async previous => {
+    vi.mocked(saveQuizDraft).mockResolvedValue({ saved: true })
+    const view = render(<FirstEdit workId={previous} />)
+    view.rerender(<FirstEdit workId="current" />)
+    expect(readLocalQuizDraft('new-check', 'previous')).toBeNull()
+    expect(readLocalQuizDraft('new-check', 'current')).toMatchObject({ answer: '12', scratch: 'new work' })
+    expect(screen.getByRole('status')).toHaveTextContent('saving')
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('saved'))
+    expect(saveQuizDraft).toHaveBeenCalledExactlyOnceWith('new-check', 'current', { answer: '12', scratch: 'new work' })
+  })
+
+  it('can undo a first scratch edit without carrying history from the last question', () => {
+    const apply = vi.fn()
+    const { result, rerender } = renderHook(({ id }) => {
+      const scratch = useScratchUndo('notes on ' + id, id, apply)
+      const edited = useRef(false)
+      useLayoutEffect(() => {
+        if (id === 'next' && !edited.current) {
+          edited.current = true
+          scratch.recordChange('first edit')
+        }
+      }, [id, scratch])
+      return scratch
+    }, { initialProps: { id: 'old' } })
+    act(() => result.current.recordChange('last edit'))
+    rerender({ id: 'next' })
+    expect(result.current.canUndo).toBe(true)
+    act(() => result.current.undo())
+    expect(apply).toHaveBeenLastCalledWith('notes on next')
+    expect(result.current.canUndo).toBe(false)
+  })
+
+  it('does not claim the first edit is saved when browser and server writes fail', async () => {
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('denied') })
+    vi.mocked(saveQuizDraft).mockRejectedValue(new Error('offline'))
+    const view = render(<FirstEdit workId="" />)
+    view.rerender(<FirstEdit workId="first" />)
+    expect(screen.getByRole('status')).toHaveTextContent('saving')
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('unsaved'))
+  })
+
   it('stops an older tab when the same question has a newer draft, ignoring acknowledgements', async () => {
     vi.stubEnv('MATHUA_GRADE4', '1')
     try {

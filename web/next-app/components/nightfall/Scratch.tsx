@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useId, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { API_BASE } from '../../lib/api'
 import { authedFetch, getAuthHeaders, getGuestId, getToken, getUserInfo } from '../../lib/auth'
 import styles from './Scratch.module.css'
@@ -26,6 +26,23 @@ function pendingScratch(key: string, note: Note): string {
   return note.text
 }
 
+// During the first read there is no revision to write against. Keep the
+// new line in the same session draft without replacing a pending save.
+type Draft = { key: string; revision: number; saved: string; busy: boolean; sending: string | null }
+
+function rememberScratch(w: Draft, text: string) {
+  if (!w.key) return
+  try {
+    if (w.revision < 0) {
+      const draft = JSON.parse(sessionStorage.getItem(w.key) || '{}')
+      sessionStorage.setItem(w.key, JSON.stringify({ ...draft, opening: text }))
+    } else if (!w.busy && text === w.saved) sessionStorage.removeItem(w.key)
+    else sessionStorage.setItem(w.key, JSON.stringify({
+      text, base: w.saved, revision: w.revision, sending: w.sending,
+    }))
+  } catch { /* The server save still runs once the revision is known. */ }
+}
+
 // Keep a changing, unsubmitted calculation on the live server bookmark.
 // Neither the answer nor the optional shared explanation reads this sheet.
 function Sheet({ scope, item }: Props) {
@@ -34,13 +51,12 @@ function Sheet({ scope, item }: Props) {
   const [text, setText] = useState('')
   const [status, setStatus] = useState<'idle' | 'loading' | 'saved' | 'dirty' | 'retry' | 'stale'>('idle')
   const [canUndo, setCanUndo] = useState(false)
-  const [loaded, setLoaded] = useState(false)
-  const work = useRef({ owner: '', key: '', sending: null as string | null, saved: '', latest: '', revision: -1, busy: false, history: [] as string[] })
+  const work = useRef({ mounted: true, owner: '', key: '', sending: null as string | null, saved: '', latest: '', revision: -1, busy: false, history: [] as string[] })
   const input = useRef<HTMLTextAreaElement>(null)
 
   const save = useCallback(async function persist(load = false) {
     const w = work.current
-    if (w.busy || (!load && (w.revision < 0 || w.latest === w.saved))) return
+    if (w.busy || (!load && (w.revision < 0 || w.latest === w.saved || w.latest.length > 1000))) return
     const value = w.latest
     w.busy = true
     try {
@@ -50,6 +66,15 @@ function Sheet({ scope, item }: Props) {
       if (load) {
         const learner = getToken() ? getUserInfo()?.student_id : getGuestId()
         w.key = learner ? JSON.stringify(['nightfall-scratch', learner, scope, item]) : ''
+        if (w.key && !w.latest) {
+          try {
+            const line = JSON.parse(sessionStorage.getItem(w.key) || 'null')?.opening
+            if (typeof line === 'string' && line.length <= 1000) {
+              w.latest = line
+              setText(line)
+            }
+          } catch { /* Opening with server data only. */ }
+        }
         setStatus('loading')
       } else {
         w.sending = value
@@ -64,12 +89,21 @@ function Sheet({ scope, item }: Props) {
       if (!response.ok) throw new Error('Unavailable')
       const note = await response.json() as Note
       if (typeof note.text !== 'string' || !Number.isSafeInteger(note.revision)) throw new Error('Incomplete draft')
+      if (load && !w.mounted) return
+      if (token !== getAuthHeaders().Authorization) { setStatus('stale'); return }
       w.saved = note.text
       w.revision = note.revision
       if (load) {
-        w.latest = pendingScratch(w.key, note)
+        const existing = pendingScratch(w.key, note)
+        const line = w.latest
+        if (line && existing) {
+          // Never overwrite an unseen note. Undo returns to the prior work.
+          w.history = [existing]
+          setCanUndo(true)
+        }
+        w.latest = existing && line ? existing + '\n' + line : existing || line
         setText(w.latest)
-        setLoaded(true)
+        if (line && w.latest.length <= 1000) rememberScratch(w, w.latest)
       }
       if (w.key && w.latest === w.saved) {
         try {
@@ -88,11 +122,17 @@ function Sheet({ scope, item }: Props) {
     if (w.latest !== w.saved) void persist()
   }, [scope, item])
 
-  useEffect(() => () => { void save() }, [save])
+  useLayoutEffect(() => {
+    const w = work.current
+    w.mounted = true
+    return () => { w.mounted = false; void save() }
+  }, [save])
 
-  useEffect(() => {
-    if (open && status === 'saved' && work.current.history.length === 0) input.current?.focus({ preventScroll: true })
-  }, [open, status])
+  // Put the caret in the sheet as it opens. A later response must not
+  // steal focus from the answer field or a different learner.
+  useLayoutEffect(() => {
+    if (open) input.current?.focus({ preventScroll: true })
+  }, [open])
 
   useEffect(() => {
     if (status !== 'dirty') return
@@ -125,22 +165,16 @@ function Sheet({ scope, item }: Props) {
 
   function update(next: string, undo = false) {
     const w = work.current
+    if (!w.owner || w.owner !== getAuthHeaders().Authorization) return
     if (!undo) {
       w.history.push(w.latest)
       if (w.history.length > 40) w.history.shift()
     }
     setCanUndo(w.history.length > 0)
-    if (w.owner !== getAuthHeaders().Authorization) return
-    if (w.key) {
-      try {
-        if (!w.busy && next === w.saved) sessionStorage.removeItem(w.key)
-        else sessionStorage.setItem(w.key, JSON.stringify({
-          text: next, base: w.saved, revision: w.revision, sending: w.sending,
-        }))
-      } catch { /* Server save still runs. */ }
-    }
+    rememberScratch(w, next)
     w.latest = next
     setText(next)
+    if (w.revision < 0) return
     setStatus(!w.busy && w.latest === w.saved ? 'saved' : 'dirty')
   }
 
@@ -154,12 +188,12 @@ function Sheet({ scope, item }: Props) {
       <label htmlFor={id + '-notes'}>My working space</label>
       <p>Scratch work isn’t graded.</p>
       <textarea ref={input} id={id + '-notes'} rows={4} spellCheck={false} maxLength={1000}
-        value={text} disabled={!loaded || status === 'loading' || status === 'stale'}
+        value={text} disabled={status === 'stale'}
         onChange={e => update(e.target.value)} onBlur={() => { if (status === 'dirty') void save() }} />
       <div className={styles.actions}>
         <button type="button" disabled={!canUndo || status === 'stale'} onClick={() => update(work.current.history.pop() ?? '', true)}>Undo</button>
         <button type="button" disabled={!text || status === 'stale'} onClick={() => update('')}>Clear</button>
-        <span role="status">{status === 'stale' ? 'Reopen the current question.' : status === 'retry' ? 'Could not save or load.' : status === 'loading' ? 'Opening…' : status === 'dirty' ? 'Saving…' : status === 'saved' && text ? 'Scratch work saved' : ''}</span>
+        <span role="status">{text.length > 1000 ? 'Too long to save. Keep 1,000 characters or fewer.' : status === 'stale' ? 'Reopen the current question.' : status === 'retry' ? 'Could not save or load.' : status === 'loading' ? 'Opening…' : status === 'dirty' ? 'Saving…' : status === 'saved' && text ? 'Scratch work saved' : ''}</span>
         {status === 'retry' && <button type="button" onClick={() => void save(work.current.revision < 0)}>Try again</button>}
       </div>
     </div>

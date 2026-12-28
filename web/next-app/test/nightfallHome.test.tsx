@@ -450,6 +450,13 @@ describe('Private parent access', () => {
     expect(screen.queryByRole('link', { name: /^(Nightfall home|Sky|Back to learning)$/ })).toBeNull()
     expect(localStorage.getItem('mathua_guest_id')).toBeNull()
     expect(screen.getByTestId('family-learner-picker')).toHaveTextContent(/unfinished lesson saved/i)
+    for (const name of ['Restore this learner on this browser', 'Restore on this browser']) {
+      const button = screen.getByRole('button', { name })
+      expect(button).toHaveAccessibleDescription(/trusted.*anyone.*progress.*lock/i)
+      const notice = document.getElementById(button.getAttribute('aria-describedby')!)
+      expect(notice).toBeVisible()
+      expect(notice!.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    }
     fireEvent.click(screen.getByRole('button', { name: 'Restore this learner on this browser' }))
 
     expect(await screen.findByText(/Learner profile restored on this browser/i)).toBeInTheDocument()
