@@ -1437,13 +1437,13 @@ func TestGrade4SweepSliceBLessonsAndSVGs(t *testing.T) {
 		t.Fatalf("frac.mult.whole KP 2 ThinkPrompt should invite fresh estimate: %q", mulKP2)
 	}
 
-	// 2. Verify all 8 worked-example <-> diagram alignment bridges and 2-digit comparison KP 3.
+	// 2. Verify the worked-example <-> diagram alignment bridges and 2-digit comparison KP 3.
 	for _, tc := range []struct {
 		cid, needle string
 		kpIdx       int
 	}{
-		{"frac.mixed.add", `2\frac{3}{5} + 1\frac{4}{5}`, 0},
-		{"frac.mixed.sub", `4\frac{1}{5} - 1\frac{3}{5}`, 0},
+		{"frac.mixed.add", `2\frac{3}{5} + 1\frac{4}{5}`, 1},
+		{"frac.mixed.sub", `4\frac{1}{5} - 1\frac{3}{5}`, 1},
 		{"arith.word.comparison", `$84$ crates`, 2},
 		{"arith.sub.zeros", `diagram for **$400 - 158$**`, 0},
 		{"arith.div.long", `2{,}418 \div 6 = 403`, 0},
@@ -3550,6 +3550,36 @@ func TestGrade4PatternPredictionMatchesWorkedJumps(t *testing.T) {
 // These prompts ask for a prediction immediately before the diagram or proof
 // appears. Check the quantities and units that actually resolve that prediction.
 func TestGrade4DiagramPredictionsMatchWorkedExamples(t *testing.T) {
+	// A shared topic image is normally supporting material. A leading
+	// picture must resolve the very problem a child is being asked about.
+	for id, lesson := range grade4ReviewedLessons {
+		for i, kp := range lesson.KPs {
+			if !kp.DiagramFirst {
+				if strings.Contains(kp.WorkedExample, "chart above") {
+					t.Errorf("%s section %d points above to a chart which follows it", id, i+1)
+				}
+				continue
+			}
+			if id != "arith.add.four_digit" || i != 0 {
+				t.Errorf("%s section %d needs evidence for a leading diagram", id, i+1)
+				continue
+			}
+			for _, n := range []string{"2,648", "1,527", "4,175"} {
+				if !strings.Contains(lesson.DiagramAlt, n) || !strings.Contains(strings.ReplaceAll(kp.WorkedExample, "{,}", ","), n) ||
+					(n != "4,175" && !strings.Contains(kp.ThinkPrompt, n)) {
+					t.Errorf("%s leading chart does not resolve the same addition at %s", id, n)
+				}
+			}
+		}
+	}
+	// The shared picture trades fifths. Never present that second example
+	// as the model for the initial no-trade prediction.
+	for _, id := range []string{"frac.mixed.add", "frac.mixed.sub"} {
+		kps := grade4ReviewedLessons[id].KPs
+		if strings.Contains(kps[0].WorkedExample, "diagram") || !strings.Contains(kps[1].WorkedExample, "the diagram") {
+			t.Errorf("%s: keep the lesson's fifths diagram with the separate trading example", id)
+		}
+	}
 	for _, c := range []struct {
 		id                 string
 		kp                 int
@@ -3561,6 +3591,10 @@ func TestGrade4DiagramPredictionsMatchWorkedExamples(t *testing.T) {
 		{"stat.data.line_plot", 1, []string{"three", "at least 1 inch"}, []string{`3 + 2 = \mathbf{5}`}},
 		{"stat.data.line_plot", 2, []string{"1/4 inch", "1 3/4 inches"}, []string{`1\frac{3}{4} - \frac{1}{4}`}},
 		{"stat.data.line_plot", 3, []string{"Two shells", "1 3/4 inches"}, []string{`1\frac{3}{4} + 1\frac{3}{4}`, `\mathbf{3\frac{1}{2}}`}},
+		{"frac.mixed.add", 1, []string{"1 2/8 + 2 3/8"}, []string{`1\frac{2}{8} + 2\frac{3}{8}`, `3\frac{5}{8}`}},
+		{"frac.mixed.add", 2, []string{"1 5/6 + 2 4/6"}, []string{`1\frac{5}{6} + 2\frac{4}{6}`, `4\frac{3}{6}`}},
+		{"frac.mixed.sub", 1, []string{"4 5/6 − 1 2/6"}, []string{`4\frac{5}{6} - 1\frac{2}{6}`, `3\frac{3}{6}`}},
+		{"frac.mixed.sub", 2, []string{"5 2/8 − 1 5/8"}, []string{`5\frac{2}{8} - 1\frac{5}{8}`, `3\frac{5}{8}`}},
 		{"prealg.measure.convert", 1, []string{"2 km 50 m", "250"}, []string{`2{,}050`, `250`}},
 		{"prealg.measure.convert", 2, []string{"3 hr 20 min", "320"}, []string{`180 + 20 = \mathbf{200`, `320`}},
 		{"prealg.measure.convert", 3, []string{"2 m 35 cm", "180 cm"}, []string{`235 - 180 = \mathbf{55`, `415`}},

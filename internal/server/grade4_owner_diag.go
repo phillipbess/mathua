@@ -76,6 +76,9 @@ var (
 					h.Write([]byte(kp.Section))
 					h.Write([]byte("|"))
 					h.Write([]byte(kp.ThinkPrompt))
+					if kp.DiagramFirst {
+						h.Write([]byte("|diagram-first"))
+					}
 					h.Write([]byte("|"))
 					h.Write([]byte(kp.WorkedExample))
 					for _, sg := range kp.Subgoals {

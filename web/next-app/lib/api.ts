@@ -1408,6 +1408,7 @@ export interface KpInfo {
 	section?: string
 	subgoals: string[]
 	think_prompt?: string
+	diagram_first?: boolean
 	worked_example: string
 	// Figures belonging to this learning step, selected from the lesson by section (or by
 	// an authored asset_ids list on the shard). `/learn` shows these; `/study` shows the

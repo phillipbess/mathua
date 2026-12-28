@@ -46,6 +46,7 @@ const kpsPayload = {
       ordinal: 1,
       label: 'Add four-digit numbers by place value',
       think_prompt: 'Before adding 2,648 + 1,527, which columns will need a trade?',
+      diagram_first: true,
       worked_example: 'Follow the place-value chart above for 2,648 + 1,527 = 4,175.',
       subgoals: ['Line up ones, tens, hundreds and thousands'],
       assets: [],
@@ -881,7 +882,63 @@ describe('Nightfall LearnStepper resume and UX', () => {
     expect(screen.getAllByText(cue)).toHaveLength(1)
   })
 
-  it('collapses KP 2+ worked example behind Show why when ThinkPrompt is present and shows diagram when referenced', async () => {
+  it.each([
+    ['frac.mixed.add', '1 2/8 + 2 3/8', '3 5/8', 8, 5, 0],
+    ['frac.mixed.add', '1 5/6 + 2 4/6', '4 3/6', 12, 9, 0],
+    ['frac.mixed.sub', '4 5/6 − 1 2/6', '3 3/6', 6, 3, 2],
+    ['frac.mixed.sub', '5 2/8 − 1 5/8', '3 5/8', 16, 5, 5],
+  ] as const)('shows the model for %s %s only after reveal', async (concept, problem, result, cells, kept, removed) => {
+    vi.mocked(api.getLessonState).mockResolvedValue({ authoritative: true, state: null })
+    vi.mocked(api.getLessonKPs).mockResolvedValue({
+      concept_id: concept,
+      diagram: '/diagrams/arithmetic/other-example.svg',
+      diagram_alt: 'A different problem in fifths',
+      kps: [{ ordinal: 1, label: 'Mixed numbers', subgoals: [], assets: [],
+        think_prompt: `Before solving ${problem}, do you need to trade?`,
+        worked_example: `Start with ${problem}.` }],
+    } as never)
+    vi.mocked(api.getLessonPractice).mockResolvedValue({ questions: [{ question: 'Practice 1' }] } as never)
+    const { container, unmount } = render(<LearnStepper conceptId={concept} />)
+    const show = await screen.findByRole('button', { name: /Show why/ })
+    expect(container.querySelector('[data-part]')).toBeNull()
+    fireEvent.click(show)
+    const model = await screen.findByRole('img', { name: new RegExp(result) })
+    expect(model.getAttribute('aria-label')).toContain(problem)
+    expect(model.querySelectorAll('[data-part]')).toHaveLength(cells)
+    expect(model.querySelectorAll('[data-part="kept"], [data-part="added"]')).toHaveLength(kept)
+    expect(model.querySelectorAll('[data-part="removed"]')).toHaveLength(removed)
+    expect(screen.queryByAltText('A different problem in fifths')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Hide explanation' }))
+    expect(container.querySelector('[data-part]')).toBeNull()
+
+    // Reopening the question uses the collapsible section instead of the introduction.
+    unmount()
+    vi.mocked(api.getLessonState).mockResolvedValue({ authoritative: true,
+      state: { concept_id: concept, kp_index: 0, answered: 0, correct: 0, consecutive: 0,
+        pending_question: { question: 'Practice 1', answer_input_mode: 'text' } },
+    })
+    render(<LearnStepper conceptId={concept} />)
+    const section = (await screen.findByTestId('think-before-reveal')).parentElement!
+    fireEvent.click(within(section).getByRole('button', { name: /Show why/ }))
+    expect(await within(section).findByRole('img', { name: new RegExp(result) })).toBeVisible()
+    expect(within(section).queryByAltText('A different problem in fifths')).toBeNull()
+  })
+
+  it('answers the prediction before showing a shared diagram with a different example', async () => {
+    vi.mocked(api.getLessonState).mockResolvedValue({ authoritative: true, state: null })
+    vi.mocked(api.getLessonKPs).mockResolvedValue({
+      concept_id: 'arith.round.thousands', diagram: '/diagrams/arithmetic/other.svg', diagram_alt: 'Round 4,320',
+      kps: [{ ordinal: 1, label: 'Rounding', subgoals: [], assets: [],
+        think_prompt: 'Which thousands surround 24,680?', worked_example: '24,000 and 25,000.' }],
+    } as never)
+    vi.mocked(api.getLessonPractice).mockResolvedValue({ questions: [{ question: 'Practice 1' }] } as never)
+    render(<LearnStepper conceptId="arith.round.thousands" />)
+    fireEvent.click(await screen.findByRole('button', { name: /Show why/ }))
+    const answer = await screen.findByText('24,000 and 25,000.')
+    expect(answer.compareDocumentPosition(screen.getByAltText('Round 4,320')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it('hides the second prediction model until reveal and puts its eighths before the separate fifths example', async () => {
     vi.mocked(api.getLessonState).mockResolvedValue({ authoritative: true, state: null })
     vi.mocked(api.getLessonKPs).mockResolvedValue({
       concept_id: 'frac.mixed.sub',
@@ -900,7 +957,7 @@ describe('Nightfall LearnStepper resume and UX', () => {
           label: 'Subtract by trading 1 whole',
           subgoals: [],
           think_prompt: 'Before trading on 5 2/8 - 1 5/8, how many eighths do you get?',
-          worked_example: 'The diagram shows the same split on 4 1/5 - 1 3/5: trade 1 whole for 5/5.',
+          worked_example: 'Trade for eight eighths. The diagram shows another example using fifths.',
           assets: [],
         },
       ],
@@ -937,6 +994,9 @@ describe('Nightfall LearnStepper resume and UX', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Show why →' }))
     expect(kpDetails).toHaveAttribute('open')
     expect(within(kpDetails).getByRole('button', { name: /Read aloud/i })).toBeVisible()
+    const model = within(kpDetails).getByRole('img', { name: /5 2\/8 − 1 5\/8/ })
+    expect(model).toHaveTextContent('3 5/8')
+    expect(model.compareDocumentPosition(kpDetails.querySelector('figure img')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(kpDetails.querySelector('figure img')).toHaveAttribute('src', '/diagrams/arithmetic/frac-mixed-sub-nightfall.svg')
   })
 

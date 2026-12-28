@@ -19,7 +19,7 @@ import ChoiceOptions from './ChoiceOptions'
 import FractionPracticeVisual, { parseComparePrompt, sanitizeCompareBarsDraft } from './grade4/FractionPracticeVisual'
 import PlaceValuePracticeVisual, { parseRoundThousandsPrompt, sanitizeSubZerosDraft } from './grade4/PlaceValuePracticeVisual'
 import MultiplicationPracticeVisual, { parseMultTriplePrompt } from './grade4/MultiplicationPracticeVisual'
-import DivisionMixedPracticeVisual, { parseDivLongPrompt, parseMixedSubPrompt } from './grade4/DivisionMixedPracticeVisual'
+import DivisionMixedPracticeVisual, { MixedNumberPrediction, parseDivLongPrompt, parseMixedSubPrompt } from './grade4/DivisionMixedPracticeVisual'
 import OAPracticeVisual from './grade4/OAPracticeVisual'
 import { LessonBoxes, sameScratchBoxes, scratchBoxDraft, type BoxUpdate } from './grade4/lessonBoxes'
 import Slice2PracticeVisual, { isSlice2InteractiveSubmission, questionExceedsTwoWholes, sanitizeHundredGridDraft } from './grade4/Slice2PracticeVisual'
@@ -1179,6 +1179,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
   // branch (Practice again + Back to Profile) renders instead of a stale
   // spinner, and never a self-link.
   const family = process.env.MATHUA_GRADE4 === '1'
+  const mixedLesson = family && (conceptId === 'frac.mixed.add' || conceptId === 'frac.mixed.sub')
   const returnCheck = family && returnTo && answeredCount > 0
     ? JSON.stringify([conceptId, returnTo, answeredCount])
     : ''
@@ -2081,6 +2082,49 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
   const totalAnswerXP = entries.reduce((s, e) => s + (e.kind === 'q' && e.feedback ? e.feedback.xp : 0), 0)
   const totalAdjustment = entries.reduce((s, e) => s + (e.kind === 'q' && e.feedback ? (e.feedback.xpAdjustment ?? 0) : 0), 0)
   const totalXP = totalAnswerXP + totalAdjustment
+  // A new lesson uses the introduction. A restored lesson uses the section
+  // disclosure even for section one. Both must teach the same example.
+  function renderFamilyExample(index: number, open: boolean) {
+    const kp = kps[index]
+    const prediction = kp?.think_prompt
+    const modelPrompt = mixedLesson && prediction
+    const exampleFirst = prediction && !kp.diagram_first
+    const showShared = index === 0 ? !modelPrompt : /\bthe diagram\b/i.test(kp?.worked_example || '')
+    const explanation = (
+      <KatexContent className="mt-4 text-[16px] leading-[1.65] text-[#fff9ec] whitespace-pre-wrap">
+        {kp?.worked_example || 'Worked example unavailable, start practicing instead.'}
+      </KatexContent>
+    )
+    return (
+      <>
+        {open && modelPrompt && <MixedNumberPrediction prompt={modelPrompt} />}
+        {exampleFirst && explanation}
+        {kp?.visual ? (
+          <VisualFigure visual={kp.visual} />
+        ) : (
+          <>
+            <LessonAssets assets={kp?.assets} />
+            {showShared && diagram && (
+              <figure className="mt-4">
+                <LessonDiagram
+                  src={diagramAlt ? diagram : (familyTablesDiagram ? FAMILY_TABLES_DIAGRAM.src : diagram)}
+                  alt={diagramAlt ?? (familyTablesDiagram ? FAMILY_TABLES_DIAGRAM.alt : `Diagram for ${kp?.label || 'this topic'}`)}
+                  maxHeight={diagramMaxHeight ?? (familyTablesDiagram ? FAMILY_TABLES_DIAGRAM.maxHeight : undefined)}
+                />
+              </figure>
+            )}
+          </>
+        )}
+        {!exampleFirst && explanation}
+        {open && kp?.worked_example && (
+          <div className="mt-3">
+            <ReadAloudButton text={kp.worked_example} />
+          </div>
+        )}
+      </>
+    )
+  }
+
   const lastTaskAdjustment = entries.reduce<QEntry['feedback']>((found, e) => {
     if (e.kind === 'q' && e.feedback && ((e.feedback.xpAdjustment ?? 0) !== 0 || e.feedback.xpNote)) return e.feedback
     return found
@@ -2207,37 +2251,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
                 )}
                 {explanationRevealed && (
                   <div id={revealId}>
-                    {family ? (
-                      <>
-                        {hasThinkPrompt && conceptId === 'frac.ops.compare' && (
-                          <KatexContent className="mt-4 text-[16px] leading-[1.65] text-[#fff9ec] whitespace-pre-wrap">{ikp?.worked_example || 'Worked example unavailable, start practicing instead.'}</KatexContent>
-                        )}
-                        {ikp?.visual ? (
-                          <VisualFigure visual={ikp.visual} />
-                        ) : (
-                          <>
-                            <LessonAssets assets={ikp?.assets} />
-                            {diagram && (
-                              <figure className="mt-4">
-                                <LessonDiagram
-                                  src={diagramAlt ? diagram : (familyTablesDiagram ? FAMILY_TABLES_DIAGRAM.src : diagram)}
-                                  alt={diagramAlt ?? (familyTablesDiagram ? FAMILY_TABLES_DIAGRAM.alt : `Diagram for ${ikp?.label || 'this topic'}`)}
-                                  maxHeight={diagramMaxHeight ?? (familyTablesDiagram ? FAMILY_TABLES_DIAGRAM.maxHeight : undefined)}
-                                />
-                              </figure>
-                            )}
-                          </>
-                        )}
-                        {!(hasThinkPrompt && conceptId === 'frac.ops.compare') && (
-                          <KatexContent className="mt-4 text-[16px] leading-[1.65] text-[#fff9ec] whitespace-pre-wrap">{ikp?.worked_example || 'Worked example unavailable, start practicing instead.'}</KatexContent>
-                        )}
-                        {ikp?.worked_example && (
-                          <div className="mt-3">
-                            <ReadAloudButton text={ikp.worked_example} />
-                          </div>
-                        )}
-                      </>
-                    ) : (
+                    {family ? renderFamilyExample(e.kpIndex, true) : (
                       <>
                         <KatexContent className="mt-3 text-sm text-mathua-primary whitespace-pre-wrap">{ikp?.worked_example || 'Worked example unavailable, start practicing instead.'}</KatexContent>
                         {/* Figures for this knowledge point, plus the concept's own diagram. The
@@ -2305,14 +2319,6 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
             const ikp = kps[e.kpIndex]
             const hasThink = Boolean(family && ikp?.think_prompt)
             const isKpOpen = hasThink ? Boolean(revealedKpDivs[e.key]) : !closedKpDivs[e.key]
-            const exampleFirst = hasThink && conceptId === 'frac.ops.compare'
-            const example = (
-              <>
-                <KatexContent className={family ? 'mt-3 text-[16px] leading-[1.65] text-[#fff9ec] whitespace-pre-wrap' : 'mt-2 text-sm text-mathua-primary whitespace-pre-wrap'}>{ikp?.worked_example || ''}</KatexContent>
-                {family && isKpOpen && ikp?.worked_example && <ReadAloudButton text={ikp.worked_example} />}
-              </>
-            )
-            const showKpDiagram = Boolean(family && diagram && !ikp?.visual && (e.kpIndex === 0 || /\bthe diagram\b/i.test(ikp?.worked_example || '')))
             return (
               <div key={e.key} className={family ? 'border-t border-[#3b578a] pt-5 space-y-3' : 'border-t-2 border-mathua-blue pt-4 space-y-3'}>
                 {hasThink && ikp?.think_prompt && (
@@ -2353,18 +2359,12 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
                   className={family ? 'rounded-xl border border-[#324a76] bg-mathua-surface px-4 py-3' : undefined}
                 >
                   <summary className={family ? 'text-sm font-semibold text-[#9ec5ff] cursor-pointer py-1' : 'font-mono text-[11px] uppercase tracking-wider text-mathua-blue cursor-pointer'}>{family && hasDone ? 'Review: ' : 'Next: '}{ikp?.label || `Knowledge point ${e.kpIndex + 1}`} (worked example)</summary>
-                  {exampleFirst && example}
-                  {showKpDiagram && diagram && (
-                    <figure className="mt-3">
-                      <LessonDiagram
-                        src={diagramAlt ? diagram : (familyTablesDiagram ? FAMILY_TABLES_DIAGRAM.src : diagram)}
-                        alt={diagramAlt ?? (familyTablesDiagram ? FAMILY_TABLES_DIAGRAM.alt : `Diagram for ${ikp?.label || 'this topic'}`)}
-                        maxHeight={diagramMaxHeight ?? (familyTablesDiagram ? FAMILY_TABLES_DIAGRAM.maxHeight : undefined)}
-                      />
-                    </figure>
+                  {family ? renderFamilyExample(e.kpIndex, isKpOpen) : (
+                    <>
+                      <KatexContent className="mt-2 text-sm text-mathua-primary whitespace-pre-wrap">{ikp?.worked_example || ''}</KatexContent>
+                      <LessonAssets assets={ikp?.assets} />
+                    </>
                   )}
-                  {!exampleFirst && example}
-                  {family && ikp?.visual ? <VisualFigure visual={ikp.visual} /> : <LessonAssets assets={ikp?.assets} />}
                 </details>
               </div>
             )

@@ -54,6 +54,59 @@ export function parseMixedSubPrompt(question: string): MixedSubParsed | null {
   return { w1, n1, w2, n2, den: d1, needsBorrow: n1 < n2 }
 }
 
+// A prediction needs the bars for *its own* operands. Use the published
+// prompt, never the pending practice question, submitted work or answer key.
+export function MixedNumberPrediction({ prompt }: { prompt: string }) {
+  const match = prompt.match(/\b(\d+)\s+(\d+)\/(\d+)\s*([+−-])\s*(\d+)\s+(\d+)\/(\d+)\b/)
+  if (!match) return null
+  const [, wholeA, topA, denA, sign, wholeB, topB, denB] = match
+  const a = Number(wholeA)
+  const b = Number(wholeB)
+  const left = Number(topA)
+  const right = Number(topB)
+  const den = Number(denA)
+  if (denA !== denB || den < 2 || den > 12 || left >= den || right >= den || a > 99 || b > 99) return null
+
+  const adding = sign === '+'
+  const borrow = !adding && left < right
+  const start = left + (borrow ? den : 0)
+  const total = adding ? start + right : start - right
+  const whole = (adding ? a + b : a - b) + Math.floor(total / den) - Number(borrow)
+  if (whole < 0) return null
+  const remainder = total % den
+  const result = remainder === 0 ? String(whole) : `${whole > 0 ? `${whole} ` : ''}${remainder}/${den}`
+  const problem = `${a} ${left}/${den} ${adding ? '+' : '−'} ${b} ${right}/${den}`
+  const change = borrow
+    ? `Trade 1 whole for ${den}/${den}. Now you have ${start}/${den}.`
+    : total >= den ? `A full bar of ${den}/${den} makes 1 more whole.` : 'No trade needed.'
+  const pieces = `${start}/${den} ${adding ? '+' : '−'} ${right}/${den} = ${total}/${den}`
+  const bars = Math.max(start, total) > den ? 2 : 1
+  return (
+    <div role="img" aria-label={`${problem} = ${result}. ${change} ${pieces}.`}
+      className="mt-4 rounded-xl border border-[#35547d] bg-[#101b35] p-3 text-[15px] text-[#fff9ec]">
+      <p className="font-semibold tabular-nums">{problem}</p>
+      <p className="mt-1 text-[#cfe4ff]">{change}</p>
+      {Array.from({ length: bars }, (_, row) => (
+        <div key={row} className="mt-2 flex gap-0.5" aria-hidden="true">
+          {Array.from({ length: den }, (_, i) => {
+            const index = row * den + i
+            const part = index < Math.min(start, total) ? 'kept'
+              : index >= Math.max(start, total) ? 'empty' : adding ? 'added' : 'removed'
+            const color = { kept: 'bg-[#82c3ff]', empty: 'border border-[#607999]', added: 'bg-[#ffd479]', removed: 'bg-[#82c3ff]' }[part]
+            return (
+              <span key={i} data-part={part} className={`flex h-8 flex-1 items-center justify-center rounded-sm text-lg font-bold text-[#101b35] ${color}`}>
+                {part === 'added' ? '+' : part === 'removed' ? '×' : null}
+              </span>
+            )
+          })}
+        </div>
+      ))}
+      <p className="mt-2 tabular-nums">{pieces}</p>
+      <p className="font-semibold text-[#72edbd]">Together with the wholes: {result}</p>
+    </div>
+  )
+}
+
 function DivLongScratchpad({
   a,
   b,

@@ -297,6 +297,7 @@ type grade4LessonKP struct {
 	Section       string          `json:"section"`
 	Subgoals      []string        `json:"subgoals"`
 	ThinkPrompt   string          `json:"think_prompt,omitempty"`
+	DiagramFirst  bool            `json:"diagram_first,omitempty"` // Only for a chart that works this very prediction.
 	WorkedExample string          `json:"worked_example"`
 	Assets        []lessons.Asset `json:"assets"`
 	Visual        *lessons.Visual `json:"visual,omitempty"`
@@ -329,9 +330,10 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 		DiagramMaxHeight: 410,
 		KPs: []grade4LessonKP{
 			{
-				Label:       "Add four-digit numbers by place value",
-				Section:     "Add four-digit numbers by place value",
-				ThinkPrompt: "Before adding 2,648 + 1,527, will the total sit closer to 3,000 or 4,000? Look at the ones (8 + 7) and hundreds (6 + 5): which columns will need a trade?",
+				Label:        "Add four-digit numbers by place value",
+				Section:      "Add four-digit numbers by place value",
+				DiagramFirst: true,
+				ThinkPrompt:  "Before adding 2,648 + 1,527, will the total sit closer to 3,000 or 4,000? Look at the ones (8 + 7) and hundreds (6 + 5): which columns will need a trade?",
 				Subgoals: []string{
 					"Line up ones, tens, hundreds and thousands",
 					"Trade 10 of any place for 1 of the next place to the left",
@@ -1293,7 +1295,7 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 					"Add the whole numbers together and add the like-denominator numerators together",
 					"Keep the denominator unchanged because the size of each equal piece stays the same",
 				},
-				WorkedExample: "Add **$1\\frac{2}{8} + 2\\frac{3}{8}$** by combining matching parts:\n- Wholes: $1 + 2 = 3$\n- Eighths: $\\frac{2}{8} + \\frac{3}{8} = \\frac{5}{8}$ (both count eighths, so the denominator stays **$8$**, never $8 + 8 = 16$!)\n\nBecause $\\frac{5}{8} < 1$, no regrouping is needed: **$1\\frac{2}{8} + 2\\frac{3}{8} = 3\\frac{5}{8}$** (typed `3 5/8`). Next section asks: what changes when the fraction sum reaches $1$ whole, as in the diagram for **$2\\frac{3}{5} + 1\\frac{4}{5}$**?",
+				WorkedExample: "Add **$1\\frac{2}{8} + 2\\frac{3}{8}$** by combining matching parts:\n- Wholes: $1 + 2 = 3$\n- Eighths: $\\frac{2}{8} + \\frac{3}{8} = \\frac{5}{8}$ (both count eighths, so the denominator stays **$8$**, never $8 + 8 = 16$!)\n\nBecause $\\frac{5}{8} < 1$, no regrouping is needed: **$1\\frac{2}{8} + 2\\frac{3}{8} = 3\\frac{5}{8}$** (typed `3 5/8`).",
 				Assets:        []lessons.Asset{},
 			},
 			{
@@ -1304,7 +1306,7 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 					"Notice when the fraction sum reaches or passes 1 whole",
 					"Trade one full denominator of pieces into 1 extra whole and keep the leftover fraction",
 				},
-				WorkedExample: "For **$1\\frac{5}{6} + 2\\frac{4}{6}$**, wholes give $1 + 2 = 3$, and the sixths give $\\frac{5}{6} + \\frac{4}{6} = \\frac{9}{6}$ — more than $1$ whole! Trading $\\frac{6}{6} = 1$ whole puts the sum **over $4$**: $3 + 1\\frac{3}{6} = \\mathbf{4\\frac{3}{6}}$ (or simplified $4\\frac{1}{2}$).\n\nLook at the diagram for **$2\\frac{3}{5} + 1\\frac{4}{5}$**:\n1. Wholes: $2 + 1 = 3$; fifths: $\\frac{3}{5} + \\frac{4}{5} = \\frac{7}{5}$.\n2. Trade $\\frac{5}{5} = 1$ whole: $\\frac{7}{5} = 1\\frac{2}{5}$.\n3. Combine: $3 + 1\\frac{2}{5} = \\mathbf{4\\frac{2}{5}}$ (never leave an unregrouped fraction like `3 7/5`!).",
+				WorkedExample: "For **$1\\frac{5}{6} + 2\\frac{4}{6}$**, wholes give $1 + 2 = 3$, and the sixths give $\\frac{5}{6} + \\frac{4}{6} = \\frac{9}{6}$ — more than $1$ whole! Trading $\\frac{6}{6} = 1$ whole puts the sum **over $4$**: $3 + 1\\frac{3}{6} = \\mathbf{4\\frac{3}{6}}$ (or simplified $4\\frac{1}{2}$).\n\n**Another example in fifths.** In the diagram, $2\\frac{3}{5} + 1\\frac{4}{5}$ gives $3$ wholes and $\\frac{7}{5}$. Trade $\\frac{5}{5}$ for a whole to get **$4\\frac{2}{5}$**.",
 				Assets:        []lessons.Asset{},
 			},
 		},
@@ -1323,7 +1325,7 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 					"Compare the two fraction parts first to decide whether you have enough pieces",
 					"Subtract the wholes and subtract the like-denominator numerators",
 				},
-				WorkedExample: "Check the fraction parts of **$4\\frac{5}{6} - 1\\frac{2}{6}$** first: since $\\frac{5}{6} \\ge \\frac{2}{6}$, you already have enough sixths!\n- Wholes: $4 - 1 = 3$\n- Sixths: $\\frac{5}{6} - \\frac{2}{6} = \\frac{3}{6}$\n\nTogether that leaves **$3\\frac{3}{6}$** (or simplified **$3\\frac{1}{2}$**). If both fraction parts match (like $4\\frac{3}{5} - 1\\frac{3}{5}$), the fractions cancel to $0$, leaving just the whole number **$3$**. Next section asks: what changes when we need to trade $1$ whole, as in the diagram for **$4\\frac{1}{5} - 1\\frac{3}{5}$**?",
+				WorkedExample: "Check the fraction parts of **$4\\frac{5}{6} - 1\\frac{2}{6}$** first: since $\\frac{5}{6} \\ge \\frac{2}{6}$, you already have enough sixths!\n- Wholes: $4 - 1 = 3$\n- Sixths: $\\frac{5}{6} - \\frac{2}{6} = \\frac{3}{6}$\n\nTogether that leaves **$3\\frac{3}{6}$** (or simplified **$3\\frac{1}{2}$**). If both fraction parts match (like $4\\frac{3}{5} - 1\\frac{3}{5}$), the fractions cancel to $0$, leaving just the whole number **$3$**.",
 				Assets:        []lessons.Asset{},
 			},
 			{
@@ -1334,7 +1336,7 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 					"Trade one whole for as many equal pieces as the denominator tells you (for tenths, 10 tenths) when the first fraction is smaller",
 					"Reduce the whole number by 1, then subtract both the wholes and the fraction parts",
 				},
-				WorkedExample: "In **$5\\frac{2}{8} - 1\\frac{5}{8}$**, you cannot take $\\frac{5}{8}$ from $\\frac{2}{8}$ right away. Trade **$1$ whole $= \\frac{8}{8}$** from $5$ wholes:\n- $5\\frac{2}{8} = 4 + \\frac{8}{8} + \\frac{2}{8} = 4\\frac{10}{8}$ (now you have **$10$ eighths**!)\n- Subtract: $(4 - 1) = 3$ wholes and $\\frac{10}{8} - \\frac{5}{8} = \\frac{5}{8}$, giving **$3\\frac{5}{8}$**.\n\nLook at the diagram for **$4\\frac{1}{5} - 1\\frac{3}{5}$**: trade $1$ whole $= \\frac{5}{5}$ so $4\\frac{1}{5}$ becomes $3\\frac{6}{5}$, then subtract $1\\frac{3}{5}$ to leave **$2\\frac{3}{5}$**. Watch out: never flip $\\frac{3}{5} - \\frac{1}{5}$ without trading, and never trade $1$ whole for $10$ pieces unless the denominator is $10$!",
+				WorkedExample: "In **$5\\frac{2}{8} - 1\\frac{5}{8}$**, you cannot take $\\frac{5}{8}$ from $\\frac{2}{8}$ right away. Trade **$1$ whole $= \\frac{8}{8}$** from $5$ wholes:\n- $5\\frac{2}{8} = 4 + \\frac{8}{8} + \\frac{2}{8} = 4\\frac{10}{8}$ (now you have **$10$ eighths**!)\n- Subtract: $(4 - 1) = 3$ wholes and $\\frac{10}{8} - \\frac{5}{8} = \\frac{5}{8}$, giving **$3\\frac{5}{8}$**.\n\n**Another example in fifths.** In the diagram, $4\\frac{1}{5} - 1\\frac{3}{5}$ needs a trade. Rewrite the first number as $3\\frac{6}{5}$, then subtract to get **$2\\frac{3}{5}$**.",
 				Assets:        []lessons.Asset{},
 			},
 		},
