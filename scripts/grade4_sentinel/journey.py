@@ -408,6 +408,31 @@ def scratch_while_opening(p, base, done):
     done.append("scratch while opening")
 
 
+def resume_strip(p, field):
+    from playwright.sync_api import expect
+    p.reload()
+    expect(field).to_have_js_property("value", r"\frac{4}{\placeholder{}}")
+    field.focus()
+    p.keyboard.type("12")
+    expect(field).to_have_js_property("value", r"\frac{4}{12}")
+    sliders = p.locator("input[type=range]")
+    # A second real tap at the original point must still hit + after 9
+    # becomes 10. Re-finding a button by name here would mask a layout jump.
+    for index, name in enumerate(("More equal parts", "More shaded parts")):
+        slider = sliders.nth(index)
+        slider.focus()
+        p.keyboard.press("Home")
+        for _ in range(8 + index):
+            p.keyboard.press("ArrowRight")
+        expect(slider).to_have_value("9")
+        plus = p.get_by_role("button", name=name, exact=True)
+        original = routes.target_center(plus)
+        for value in ("10", "11"):
+            routes.click_original_target(plus, original, name)
+            expect(slider).to_have_value(value)
+    expect(field).to_have_js_property("value", "11/11")
+
+
 def widget(p, wire, tok, uid, owner, base, saved, done):
     from playwright.sync_api import expect
     # Selection order is randomized even with a fixed batch seed. Find a real
@@ -438,6 +463,8 @@ def widget(p, wire, tok, uid, owner, base, saved, done):
     check.click()
     p.get_by_text(re.compile("Write the full fraction with denominator")).wait_for()
     require(not sends and not saved(), "incomplete answer was scored")
+    resume_strip(p, field)
+    require(not sends and not saved(), "reopened fraction or strip changes were scored")
     done.append("real placeholder")
     sliders = p.locator("input[type=range]")
     for i, n in enumerate([14, 9]):

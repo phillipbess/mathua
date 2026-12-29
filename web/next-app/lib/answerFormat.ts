@@ -113,6 +113,18 @@ export function editablePhoneDraft(value: string): string {
   return sign + (whole ? whole + ' ' : '') + numerator + '/' + denominator
 }
 
+// Rebuild only an incomplete numeric fraction from a saved draft. Keep
+// the host's plain answer intact and let the editor select the empty slot.
+export function editableMathDraft(value: string): string {
+  if (process.env.MATHUA_GRADE4 !== '1' && process.env.NEXT_PUBLIC_GRADE4 !== '1') return value
+  const match = editablePhoneDraft(value).match(/^([+\-−]?)(?:(\d+) )?(\d*)\/(\d*)$/)
+  if (!match) return value
+  const [, sign, whole, top, bottom] = match
+  if (top && bottom) return value
+  const blank = '\\placeholder{}'
+  return sign + (whole || '') + '\\frac{' + (top || blank) + '}{' + (bottom || blank) + '}'
+}
+
 // Grade 4 concepts whose answers are single whole numbers (aligned with
 // IsGrade4WholeNumberConcept in internal/engine/grade4_coherence.go).
 const GRADE4_WHOLE_NUMBER_CONCEPTS = new Set([

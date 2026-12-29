@@ -43,6 +43,44 @@ function textField(): HTMLInputElement {
 }
 
 describe('MathAnswerInput control selection', () => {
+  it('restores unfinished fraction slots without echoing a draft as input', async () => {
+    vi.stubEnv('MATHUA_GRADE4', '1')
+    try {
+      const onChange = vi.fn()
+      const input = (value: string) => <MathAnswerInput value={value} onChange={onChange} gradingType="numeric" conceptId="frac.basics.equivalent" />
+      const { rerender } = render(input('(9)/(())'))
+      const el = await mathField() as HTMLElement & { value: string }
+      for (const [plain, visible] of [
+        ['(9)/(())', '\\frac{9}{\\placeholder{}}'],
+        ['/8', '\\frac{\\placeholder{}}{8}'],
+        ['(())/(())', '\\frac{\\placeholder{}}{\\placeholder{}}'],
+        ['0/', '\\frac{0}{\\placeholder{}}'],
+        ['-(4)/(())', '-\\frac{4}{\\placeholder{}}'],
+        ['1(2)/(())', '1\\frac{2}{\\placeholder{}}'],
+        ['2 3/', '2\\frac{3}{\\placeholder{}}'],
+        ['9/12', '9/12'], ['(2+3)/(())', '(2+3)/(())'], ['4 R 0', '4 R 0'], ['', ''],
+      ] as const) {
+        rerender(input(plain))
+        await waitFor(() => expect(el.value).toBe(visible))
+      }
+      expect(onChange).not.toHaveBeenCalled()
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
+
+  it('leaves the generic fraction editor unchanged', async () => {
+    vi.stubEnv('MATHUA_GRADE4', '0')
+    vi.stubEnv('NEXT_PUBLIC_GRADE4', '0')
+    try {
+      render(<MathAnswerInput value="(9)/(())" onChange={vi.fn()} gradingType="numeric" conceptId="frac.basics.equivalent" />)
+      const el = await mathField() as HTMLElement & { value: string }
+      await waitFor(() => expect(el.value).toBe('(9)/(())'))
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
+
   it('renders the math editor for an expression-valued concept', async () => {
     render(<MathAnswerInput value="" onChange={() => {}} gradingType="numeric" conceptId="arith.add.single" placeholder="Your answer" />)
     await waitFor(() => expect(field()).toBeTruthy())

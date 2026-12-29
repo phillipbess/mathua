@@ -97,7 +97,7 @@ describe('TimedQuizHost', () => {
 
   beforeEach(() => {
     window.localStorage.removeItem('mathua_timed_quiz_phone_keypad')
-    vi.mocked(submitTimedQuizAnswer).mockClear()
+    vi.mocked(submitTimedQuizAnswer).mockReset()
     vi.mocked(skipTimedQuizItem).mockReset()
     vi.mocked(getTimedQuiz).mockResolvedValue(summary)
     vi.mocked(startTimedQuizSession).mockResolvedValue(session)
@@ -111,6 +111,53 @@ describe('TimedQuizHost', () => {
       completed: true,
       result,
     })
+  })
+
+  it('keeps the original timed positions across a resume and a skip', async () => {
+    vi.stubEnv('MATHUA_GRADE4', '1')
+    const base = session as TimedQuizSessionRes
+    vi.mocked(getTimedQuiz).mockResolvedValue({ ...summary, active: { ...result, status: 'active', question_count: 5 } })
+    vi.mocked(startTimedQuizSession).mockResolvedValue({
+      ...base,
+      questions_total: 5,
+      items: [2, 4].map(position => ({ ...base.items[0]!, position, id: 'r:' + position, item_id: 'r:' + position })),
+    })
+    vi.mocked(skipTimedQuizItem).mockResolvedValue({ run_id: 'run-1', item_id: 'r:2', completed: false })
+    render(<TimedQuizHost />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Resume timed quiz' }))
+    expect(await screen.findByText('Timed question 3 of 5')).toBeDefined()
+    fireEvent.click(screen.getByRole('button', { name: /^Skip/ }))
+    expect(await screen.findByText('Timed question 5 of 5')).toBeDefined()
+    expect(skipTimedQuizItem).toHaveBeenCalledWith('run-1', 'r:2')
+    expect(submitTimedQuizAnswer).not.toHaveBeenCalled()
+  })
+
+  it('says the timed verdict once and keeps a real explanation', async () => {
+    vi.stubEnv('MATHUA_GRADE4', '1')
+    const base = session as TimedQuizSessionRes
+    vi.mocked(startTimedQuizSession).mockResolvedValue({
+      ...base,
+      questions_total: 3,
+      items: [1, 2].map(position => ({ ...base.items[0]!, position, id: 'r:' + position, item_id: 'r:' + position })),
+    })
+    const miss = { run_id: 'run-1', correct: false, feedback: 'Incorrect', xp: 0, completed: false }
+    vi.mocked(submitTimedQuizAnswer)
+      .mockResolvedValueOnce({ ...miss, item_id: 'r:1', explanation: 'Incorrect' })
+      .mockResolvedValueOnce({ ...miss, item_id: 'r:2', explanation: 'Incorrect. Count both groups.' })
+    render(<TimedQuizHost />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Start timed quiz' }))
+    for (const pos of [2, 3]) {
+      const field = await findAnswerField('math')
+      typeAnswer(field, '5')
+      fireEvent.click(screen.getByRole('button', { name: 'Check answer' }))
+      if (pos === 2) {
+        const next = await screen.findByRole('button', { name: 'Next question' })
+        expect(screen.getAllByText(/^incorrect$/i)).toHaveLength(1)
+        fireEvent.click(next)
+      } else {
+        expect(await screen.findByText('Incorrect. Count both groups.')).toBeDefined()
+      }
+    }
   })
 
   it('starts a due timed quiz and shows the persisted result', async () => {

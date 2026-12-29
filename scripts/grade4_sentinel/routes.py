@@ -58,7 +58,7 @@ def click_original_target(check, point, name):
     hit = check.evaluate("""(el, [x, y]) => new Promise(resolve =>
         requestAnimationFrame(() => requestAnimationFrame(() =>
             resolve(el.contains(document.elementFromPoint(x, y))))))""", point)
-    require(hit, f"{name}: editing moved or covered the original Check target")
+    require(hit, f"{name}: editing moved or covered the original button target")
     check.page.mouse.click(*point)
 
 
@@ -96,10 +96,11 @@ def fixture(api, base, db, name):
                           (uid, t0 - 10**9))
             c.execute("INSERT INTO xp_events(student_id,amount,event_key,created_at) VALUES(?,200,'lab',?)",
                       (uid, t0))
-            if name == "Quiz":
-                c.execute("""INSERT INTO concept_progress(student_id,concept_id,status,attempts,streak)
-                             VALUES(?,?,'MASTERED',8,8)""", (uid, SINGLE))
-            for cid in (("arith.add.double", "arith.sub.single") if name == "Quiz" else (SINGLE,)):
+            # Timed Quiz needs two real tasks so returning after a scored
+            # answer can distinguish original positions from pending indices.
+            c.execute("""INSERT INTO concept_progress(student_id,concept_id,status,attempts,streak)
+                         VALUES(?,?,'MASTERED',8,8)""", (uid, SINGLE))
+            for cid in (("arith.add.double", "arith.sub.single") if name == "Quiz" else ("arith.sub.single",)):
                 c.execute("""INSERT INTO concept_progress(student_id,concept_id,status,attempts,streak,
                              last_attempted,weakness_score) VALUES(?,?,'PRACTICING',3,2,
                              strftime('%Y-%m-%dT%H:%M:%SZ','now','-2 hours'),0.4)""", (uid, cid))
@@ -189,6 +190,41 @@ def check_handoff(page, held):
     page.locator("form math-field").wait_for(state="attached")
     page.keyboard.type("/")
     require(page.evaluate("window.qaFirstFocus"), "editor lost focus during the first edit")
+
+
+def timed_resume(page, endpoint, db, uid, rows, requests):
+    """Compare original ordinals, visible feedback and saved grades on both sides of a restart."""
+    from playwright.sync_api import expect
+    expect(page.get_by_role("button", name="Next question", exact=True)).to_be_visible()
+    expect(page.get_by_text("Timed question 1 of 2", exact=True)).to_be_visible()
+    first_right = bool(rows[0][2])
+    verdict = "Correct" if first_right else "Incorrect"
+    expect(page.get_by_text(re.compile(r"^\s*(?:In)?correct[.!]?(?:\s*·.*)?\s*$", re.I))).to_have_count(1)
+    expect(page.get_by_text(re.compile("^" + verdict + r"\b", re.I))).to_be_visible()
+    page.reload()
+    page.get_by_role("button", name="Resume timed quiz").click()
+    expect(page.get_by_text("Timed question 2 of 2", exact=True)).to_be_visible()
+    field = page.locator("form input:visible").last
+    expect(field).to_have_value("")
+    require(len(requests) == 1 and attempts(db, uid) == rows, "resuming a timed quiz changed evidence")
+    problem = current_problem(page)
+    a, op, b = problem
+    answer = str((a+b if op == "+" else a-b) + int(first_right))
+    field.fill(answer)
+    with page.expect_response(endpoint) as graded:
+        page.get_by_role("button", name="Check answer", exact=True).click()
+    require(graded.value.status == 200, "timed answer refused after resume")
+    expect(page.get_by_text("50% correct", exact=True)).to_be_visible()
+    expect(page.get_by_text(re.compile(r"^incorrect[.!]?$", re.I))).to_have_count(1)
+    final = attempts(db, uid)
+    require(len(final) == 2 and requests == [rows[0][1], answer] and final[0] == rows[0]
+            and expression(final[1][0]) == problem and final[1][1:] == (answer, int(not first_right), "quiz"),
+            "resumed timed quiz and durable grades disagree")
+    with closing(sqlite3.connect(db.as_uri() + "?mode=ro", uri=True)) as c:
+        timed = c.execute("""SELECT i.question,i.answer,i.correct FROM timed_quiz_items i
+                             JOIN timed_quiz_runs r ON r.id=i.run_id
+                             WHERE r.student_id=? AND i.answered_at>0 ORDER BY i.position""", (uid,)).fetchall()
+    require(timed == [row[:3] for row in final], "timed items differ from saved attempts")
 
 
 def exercise(page, name, width, base, db, uid, export):
@@ -287,6 +323,7 @@ def exercise(page, name, width, base, db, uid, export):
                                  JOIN timed_quiz_runs r ON r.id=i.run_id
                                  WHERE r.student_id=? AND i.answered_at>0""", (uid,)).fetchall()
         require(timed == [rows[0][:3]], "timed item differs from saved attempt")
+        timed_resume(page, endpoint, db, uid, rows, requests)
 
 
 def run(browser, base, db, report):

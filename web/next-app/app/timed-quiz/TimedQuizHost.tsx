@@ -47,7 +47,14 @@ function timedDraft(session: TimedQuizSessionRes, index: number) {
   return assessmentDraft('timed', session.run_id, item.item_id, item.question)
 }
 
+// Some timed responses contain only the verdict as their explanation.
+// Keep any real worked steps, even when they begin with the same word.
+function repeatsVerdict(text: string, correct?: boolean): boolean {
+  return text.trim().replace(/[.!]$/, '').toLowerCase() === (correct ? 'correct' : 'incorrect')
+}
+
 export default function TimedQuizHost() {
+  const isGrade4Build = process.env.NEXT_PUBLIC_GRADE4 === '1' || process.env.MATHUA_GRADE4 === '1'
   const draft = useRef<ReturnType<typeof assessmentDraft>>(null)
   const [phase, setPhase] = useState<Phase>('loading')
   const [summary, setSummary] = useState<TimedQuizSummaryRes | null>(null)
@@ -335,7 +342,7 @@ export default function TimedQuizHost() {
                   Your answer: {item.answer || 'None'} · Expected: {item.expected_answer}
                 </p>
               )}
-              {item.explanation && (
+              {item.explanation && (!isGrade4Build || item.status === 'skipped' || !repeatsVerdict(item.explanation, item.correct)) && (
                 <KatexContent className="mt-2 text-mathua-secondary text-sm whitespace-pre-wrap">{item.explanation}</KatexContent>
               )}
             </div>
@@ -371,7 +378,10 @@ export default function TimedQuizHost() {
     const item = session.items[index]
     if (!item) return null
     const isLast = index >= session.items.length - 1
-    const isGrade4Build = process.env.NEXT_PUBLIC_GRADE4 === '1' || process.env.MATHUA_GRADE4 === '1'
+    // Resume returns pending items only. Navigate that list locally while
+    // keeping the original position and total from the saved run.
+    const questionNumber = isGrade4Build ? item.position + 1 : index + 1
+    const totalQuestions = isGrade4Build ? session.questions_total : session.items.length
     const twoParts = isGrade4Build && asksForQuotientAndRemainder(item.concept_id, item.question)
     const answerFormat = twoParts
       ? { hint: QUOTIENT_REMAINDER_HINT, inputMode: 'text' as const }
@@ -380,7 +390,7 @@ export default function TimedQuizHost() {
     return (
       <div className="max-w-2xl mx-auto min-w-0">
         <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
-          <SectionHeader label={`Timed question ${index + 1} of ${session.items.length}`} title={item.concept_name} />
+          <SectionHeader label={`Timed question ${questionNumber} of ${totalQuestions}`} title={item.concept_name} />
           <span className={`font-mono text-sm tabular-nums ${remaining <= 60_000 ? 'text-mathua-red' : 'text-mathua-secondary'}`}>
             {formatRemaining(remaining)}
           </span>
@@ -455,7 +465,7 @@ export default function TimedQuizHost() {
               <p className={`font-mono text-[11px] uppercase tracking-wider mb-2 ${feedback.correct ? 'text-mathua-green' : 'text-mathua-red'}`}>
                 {feedback.correct ? 'Correct' : 'Incorrect'} {feedback.xp ? `· +${feedback.xp} XP` : ''}
               </p>
-              {feedback.explanation && (
+              {feedback.explanation && (!isGrade4Build || !repeatsVerdict(feedback.explanation, feedback.correct)) && (
                 <KatexContent className="text-mathua-secondary text-sm whitespace-pre-wrap">{feedback.explanation}</KatexContent>
               )}
               <XPAdjustmentNote

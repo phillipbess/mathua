@@ -428,9 +428,9 @@ function EquivalentStripPractice({
 
       {!locked && (
         <div className="mt-3 space-y-2.5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2">
             <label htmlFor={partsSliderId} className="font-mono text-xs text-[#dceaff]">
-              Equal parts (denominator): <span className="font-bold text-[#ffd479]">{parts}</span>
+              Equal parts (denominator): <span className="inline-block min-w-[2ch] font-bold text-[#ffd479] tabular-nums">{parts}</span>
             </label>
             <div className="flex items-center gap-1.5">
               <button
@@ -460,13 +460,13 @@ function EquivalentStripPractice({
               value={parts}
               disabled={disabled}
               onChange={ev => updateStrip(Number(ev.target.value), stripRef.current.shaded)}
-              className="w-full accent-[#ffd479]"
+              className="col-span-2 w-full accent-[#ffd479]"
             />
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2">
             <label htmlFor={shadedSliderId} className="font-mono text-xs text-[#dceaff]">
-              Shaded parts (numerator): <span className="font-bold text-[#ffd479]">{shaded}</span>
+              Shaded parts (numerator): <span className="inline-block min-w-[2ch] font-bold text-[#ffd479] tabular-nums">{shaded}</span>
             </label>
             <div className="flex items-center gap-1.5">
               <button
@@ -496,7 +496,7 @@ function EquivalentStripPractice({
               value={shaded}
               disabled={disabled}
               onChange={ev => updateStrip(stripRef.current.parts, Number(ev.target.value))}
-              className="w-full accent-[#ffd479]"
+              className="col-span-2 w-full accent-[#ffd479]"
             />
           </div>
         </div>

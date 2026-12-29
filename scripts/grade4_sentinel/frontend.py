@@ -18,7 +18,8 @@ SUITES = {
                                            "keeps the chosen Sky topic fresh", "restores validated per-section recovery support"),
     "lanternDraftEdges.test.tsx": (9, "counts the ones in each of six boxes", "checks for one set of ones", "flushes partial draft", "restores the amber correction"),
     "nightfallCalmPolish.test.tsx": (15, "removes red X on miss, keeps wrong silent, plays chime once on recovery and never replays on resume"),
-    "mathInput.test.tsx": (21, "reads the visible fraction on Enter", "renders the math editor for an expression-valued concept"),
+    "mathInput.test.tsx": (23, "restores unfinished fraction slots", "leaves the generic fraction editor unchanged",
+                                 "reads the visible fraction on Enter", "renders the math editor for an expression-valued concept"),
     "nightfallHome.test.tsx": (33, "lets a parent sign in from a fresh browser",
                                "keeps a quiet queue separate from independent mastery"),
     "nightfallLessonResume.test.tsx": (61, "shows a same-day finished round", "never ends a lesson",
@@ -29,7 +30,8 @@ SUITES = {
     "quizResume.test.tsx": (13, 'binds the first edit after opening from ""', 'binds the first edit after opening from "previous"',
                             "can undo a first scratch edit", "does not claim the first edit is saved"),
     "slice2PracticeVisual.test.tsx": (15, "removes one restored X from the chosen column"),
-    "timedQuizHost.test.tsx": (10, "keeps unfinished remainders ungraded on timed quizzes", "guards incomplete equivalent-fraction answers"),
+    "timedQuizHost.test.tsx": (12, "keeps the original timed positions", "says the timed verdict once",
+                                     "keeps unfinished remainders ungraded on timed quizzes", "guards incomplete equivalent-fraction answers"),
 }
 
 

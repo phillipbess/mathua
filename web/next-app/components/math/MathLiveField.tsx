@@ -23,6 +23,7 @@ import 'mathlive'
 import type { MathfieldElement } from 'mathlive'
 import { layoutsForMode } from './layouts'
 import type { MathKeyboardMode } from './keyboards'
+import { editableMathDraft } from '../../lib/answerFormat'
 import { toPlainAnswer } from './plainAnswer'
 import type { MathInputValue } from './types'
 
@@ -165,7 +166,7 @@ export default function MathLiveField({
       // `readOnly`. The result was an answer that appeared in the box while
       // Check Answer stayed disabled, which reads as a freeze. Put the held
       // value back and report nothing.
-      const held = valueRef.current ?? ''
+      const held = editableMathDraft(valueRef.current ?? '')
       if (el.value !== held) {
         syncingExternalRef.current = true
         try {
@@ -176,7 +177,7 @@ export default function MathLiveField({
         }
       }
       lastPushed.current = el.value ?? held
-      lastPlainRef.current = held
+      lastPlainRef.current = valueRef.current ?? ''
       return
     }
     const latex = el.value ?? ''
@@ -196,7 +197,8 @@ export default function MathLiveField({
     if (!el || value === lastPushed.current || value === lastPlainRef.current) return
     const currentLatex = el.value ?? ''
     const currentPlain = toPlainAnswer(el.getValue('plain-text') ?? '')
-    if (currentLatex === value || currentPlain === value) {
+    const incoming = editableMathDraft(value)
+    if (currentLatex === incoming || (incoming === value && currentPlain === value)) {
       lastPushed.current = currentLatex
       lastPlainRef.current = value
       return
@@ -204,11 +206,13 @@ export default function MathLiveField({
     syncingExternalRef.current = true
     try {
       if (typeof el.setValue === 'function') {
-        el.setValue(value, { silenceNotifications: true })
+        el.setValue(incoming, incoming === value
+          ? { silenceNotifications: true }
+          : { silenceNotifications: true, selectionMode: 'placeholder' })
       } else {
-        el.value = value
+        el.value = incoming
       }
-      const nextLatex = el.value ?? value
+      const nextLatex = el.value ?? incoming
       lastPushed.current = nextLatex
       lastPlainRef.current = toPlainAnswer(el.getValue('plain-text') ?? '') || value
       onLatexRef.current?.(nextLatex)
@@ -251,7 +255,8 @@ export default function MathLiveField({
     } else {
       el.focus()
     }
-    el.executeCommand('moveToMathfieldEnd')
+    const held = valueRef.current ?? ''
+    if (editableMathDraft(held) === held) el.executeCommand('moveToMathfieldEnd')
   }, [])
 
   // `disabled` is a property on the element, not a reflected attribute we can
