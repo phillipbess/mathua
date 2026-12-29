@@ -73,6 +73,8 @@ export function newRequestID(): string {
 export async function authedFetch(input: RequestInfo | URL, init: FetchInit = {}): Promise<Response> {
   const registered = init.withoutSession ? null : getToken()
   const guest = !init.withoutSession && !registered ? getGuestToken() : null
+  const family = process.env.MATHUA_GRADE4 === '1' && !init.withoutSession
+  const guestId = family && guest ? getGuestId() : null
   const sent = init.headers instanceof Headers
     ? init.headers.get('Authorization')
     : new Headers(init.headers).get('Authorization')
@@ -122,6 +124,10 @@ export async function authedFetch(input: RequestInfo | URL, init: FetchInit = {}
   }
   if (!res) throw lastError ?? new Error('request failed')
   if (res.status === 401) {
+    // An earlier tab must never clear a newer session or repeat its answer as
+    // the learner a parent just selected.
+    if (family && (registered !== getToken() ||
+        (guest && (guest !== getGuestToken() || guestId !== getGuestId())))) return res
     // Clear the stored credential behind the 401, but only when the failed
     // request actually carried it. A caller-set header that merely forwards
     // our stored token (e.g. validateToken) still clears; a foreign bearer
@@ -140,7 +146,9 @@ export async function authedFetch(input: RequestInfo | URL, init: FetchInit = {}
     // Reclaim a bearer for the same guest id and repeat once.
     // ensureGuestToken() mints it from the stored id, so the learner keeps the
     // same row and the run keeps its progress. The flag stops a loop.
+    if (family && !guestId) return res
     const fresh = await ensureGuestToken()
+    if (family && (getToken() || getGuestId() !== guestId || getGuestToken() !== fresh)) return res
     if (fresh) return authedFetch(input, { ...init, guestRecovery: true })
   }
   return res
@@ -319,6 +327,13 @@ export async function ensureGuestToken(): Promise<string | null> {
     if (!res.ok) return null
     const data = (await res.json()) as { token?: string; student_id?: string }
     if (!data.token || !data.student_id) return null
+    // A guest request can outlive a clear, a parent restore or another tab's
+    // renewal. Only the initiating learner may accept this response.
+    if (process.env.MATHUA_GRADE4 === '1') {
+      if (!guestId || getToken() || getGuestId() !== guestId || data.student_id !== guestId) return null
+      const newer = getGuestToken()
+      if (newer) return newer
+    }
     localStorage.setItem(GUEST_TOKEN_KEY, data.token)
     localStorage.setItem(GUEST_KEY, data.student_id)
     window.dispatchEvent(new Event('auth-changed'))

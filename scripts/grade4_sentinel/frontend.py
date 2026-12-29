@@ -10,6 +10,10 @@ from curriculum import require
 SUITES = {
     "answerFormat.test.ts": (18, "keeps both slots of an unfinished quotient", "agrees with the Go grader for every replayed Grade 4 section"),
     "assessmentDraft.test.ts": (3, "requires a matching learner, run, item, prompt and answer host"),
+    "guestRecovery.test.ts": (9, "keeps the learner restored during a delayed start",
+                               "never recreates a cleared profile", "does not switch a submitted answer",
+                               "does not repeat an old answer", "does not replace a newer session",
+                               "preserves a newer token", "mints a bearer for the same guest"),
     "grade4RecoveryRegressions.test.tsx": (26, "keeps unfinished remainders ungraded on the starting check", "offers a look back instead of another round",
                                            "keeps the chosen Sky topic fresh", "restores validated per-section recovery support"),
     "lanternDraftEdges.test.tsx": (9, "counts the ones in each of six boxes", "checks for one set of ones", "flushes partial draft", "restores the amber correction"),

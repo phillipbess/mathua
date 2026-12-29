@@ -13,7 +13,7 @@ import type { Shelf } from '../../lib/nextUp'
 import { fetchShelf } from '../../lib/recommendations'
 import { parseReturnStack } from '../../lib/learnReturn'
 import FamilyEntry from '../../components/nightfall/FamilyEntry'
-import { ensureGuestToken, getToken } from '../../lib/auth'
+import { ensureGuestToken, getGuestToken, getToken } from '../../lib/auth'
 import { Skeleton } from '@/components/ui/skeleton'
 
 /**
@@ -137,7 +137,8 @@ function LearnContent() {
     let cancelled = false
     const ready = (token: string | null) => {
       if (cancelled) return
-      if (family && !token && !getToken()) setOffline(true)
+      // A parent may have selected a different saved learner while we were opening.
+      if (family && !token && !getToken() && !getGuestToken()) setOffline(true)
       else setIdentityReady(true)
     }
     // The standard shell can retry an unauthenticated request straight

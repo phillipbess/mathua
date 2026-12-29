@@ -103,7 +103,7 @@ CID = "frac.basics.equivalent"
 LIVE = ["diagnostic replay", "parent pause", "restart and recovery", "scratch while opening", "real placeholder",
         "rapid strip draft", "mobile miss", "saved answer", "paper topic parity", "parent and HTML",
         "parent profile handoff", "unfinished plot fraction", "spoken worked example",
-        "ungraded working boxes", "prediction and picture", "section correction"] + routes.STAGES + recovery.STAGES + presentation.STAGES
+        "ungraded working boxes", "prediction and picture", "section correction"] + routes.STAGES + recovery.STAGES + presentation.STAGES + ["late guest handoff"]
 
 
 def require(ok, message):
@@ -311,6 +311,9 @@ def live(binary, env, channel, report):
             recovery.run_interactions(browser, base, db, wire, report)
         with serve(binary, port, db, env):
             presentation.run(browser, base, db, wire, capture_speech, report)
+            report["stage"] = "late guest handoff"
+            late_guest_handoff(browser, base, password, uid, db)
+            done.append("late guest handoff")
         ctx.close()
         browser.close()
 
@@ -698,6 +701,66 @@ def export_check(ctx, base, password, done, folder):
             "download omitted unchecked topics")
     done.append("parent and HTML")
     profile_handoff(ctx.browser, base, password, done)
+
+
+def late_guest_handoff(browser, base, password, uid, db):
+    # Let the real server create a guest. Hold only delivery of that successful
+    # reply while the parent restores a saved learner from another tab.
+    with closing(sqlite3.connect(db.as_uri()+"?mode=ro", uri=True)) as c:
+        before = c.execute("SELECT count(*) FROM attempts").fetchone()
+    with browser.new_context() as session:
+        session.set_default_timeout(9000)
+        starter, parent = session.new_page(), session.new_page()
+        parent.goto(base + "/family")
+        delayed = []
+        startup = base + "/api/auth/guest"
+        starter.route(startup, lambda route: delayed.append(route))
+        with starter.expect_request(startup):
+            starter.goto(base + "/learn", wait_until="domcontentloaded")
+        # The request event precedes dispatch to the route handler.
+        deadline = time.monotonic() + 3
+        while not delayed and time.monotonic() < deadline:
+            starter.wait_for_timeout(20)
+        require(len(delayed) == 1, "missing or duplicate guest start")
+        route = delayed[0]
+        original = route.fetch()
+        require(original.status == 200 and original.json()["student_id"] != uid, "startup needs a new learner")
+        parent.bring_to_front()
+        parent.reload()
+        parent.locator("[name=username]").fill("localparent")
+        parent.locator("[name=password]").fill(password)
+        parent.get_by_role("button", name="Open parent access", exact=True).click()
+        parent.get_by_role("button", name="Lock", exact=True).wait_for()
+        picker = parent.get_by_test_id("family-learner-picker")
+        if not picker.count():
+            parent.get_by_role("button", name="Saved learner profiles", exact=True).click()
+        code = hashlib.sha256(("nightfall-profile-tag:" + uid).encode()).hexdigest()[:4].upper()
+        row = picker.locator("li").filter(has_text="Profile " + code)
+        with parent.expect_response(base + "/api/admin/family/recover") as restored:
+            row.get_by_role("button", name="Restore on this browser", exact=True).click()
+        parent.get_by_text("Learner profile restored on this browser.", exact=False).first.wait_for()
+        require(restored.value.status == 200 and restored.value.json()["student_id"] == uid,
+                "parent did not recover selected profile")
+        token = restored.value.json()["token"]
+
+        def bound():
+            return parent.evaluate("""([id,t])=>localStorage.mathua_guest_id===id &&
+                                     localStorage.mathua_guest_token===t && !localStorage.mathua_token""",
+                                   [uid, token])
+
+        require(bound(), "missing recovered learner")
+        with starter.expect_response(lambda r: r.url.split("?")[0] == base + "/api/next") as next_task:
+            route.fulfill(response=original)
+        res = next_task.value
+        require(res.status == 200 and res.request.header_value("authorization") == "Bearer " + token
+                and bound() and len(delayed) == 1, "late guest reply displaced selected learner")
+        parent.get_by_role("button", name="Lock", exact=True).click()
+        parent.get_by_role("button", name="Open parent access", exact=True).wait_for()
+        parent.reload()
+        parent.get_by_role("link", name="Back to learning", exact=True).wait_for()
+        require(bound(), "reloading parent view lost the selected learner")
+        with closing(sqlite3.connect(db.as_uri()+"?mode=ro", uri=True)) as c:
+            require(c.execute("SELECT count(*) FROM attempts").fetchone() == before, "restore changed attempts")
 
 
 def profile_handoff(browser, base, password, done):

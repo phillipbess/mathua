@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { authedFetch } from '../lib/auth'
+import { authedFetch, clearGuest, ensureGuestToken, restoreGuestSession, setToken } from '../lib/auth'
 
 // A guest bearer expires silently. Before this test existed, authedFetch cleared
 // it and returned the 401, so the next call went out with no credential and an
@@ -93,5 +93,71 @@ describe('authedFetch guest recovery', () => {
     expect(res.status).toBe(401)
     expect(calls.some((c) => c.url.endsWith('/api/auth/guest'))).toBe(false)
     expect(localStorage.getItem(GUEST_TOKEN_KEY)).toBe('stale-token')
+  })
+})
+
+describe('family guest handoff', () => {
+  beforeEach(() => { vi.stubEnv('MATHUA_GRADE4', '1') })
+  afterEach(() => { vi.unstubAllEnvs() })
+
+  it('keeps the learner restored during a delayed start', async () => {
+    localStorage.removeItem(GUEST_TOKEN_KEY)
+    installFetch(() => json({ token: 'old', student_id: 'guest-abc' }), () => json({}))
+    const starting = ensureGuestToken()
+    restoreGuestSession('guest-saved', 'saved')
+    expect(await starting).toBeNull()
+    expect(localStorage.getItem(GUEST_ID_KEY)).toBe('guest-saved')
+    expect(localStorage.getItem(GUEST_TOKEN_KEY)).toBe('saved')
+  })
+
+  it('never recreates a cleared profile from an old response', async () => {
+    localStorage.removeItem(GUEST_TOKEN_KEY)
+    installFetch(() => json({ token: 'old', student_id: 'guest-abc' }), () => json({}))
+    const starting = ensureGuestToken()
+    clearGuest()
+    expect(await starting).toBeNull()
+    expect(localStorage.getItem(GUEST_ID_KEY)).toBeNull()
+    expect(localStorage.getItem(GUEST_TOKEN_KEY)).toBeNull()
+  })
+
+  it('does not switch a submitted answer to a different learner on expiry', async () => {
+    installFetch(() => json({ token: 'other', student_id: 'guest-saved' }), () => json({}, 401))
+    const answer = authedFetch('/api/study/answer', { method: 'POST', body: '{}' })
+    restoreGuestSession('guest-saved', 'saved')
+    expect((await answer).status).toBe(401)
+    expect(calls).toHaveLength(1)
+    expect(localStorage.getItem(GUEST_ID_KEY)).toBe('guest-saved')
+    expect(localStorage.getItem(GUEST_TOKEN_KEY)).toBe('saved')
+  })
+
+  it('does not repeat an old answer when restoration happens during renewal', async () => {
+    installFetch(() => {
+      restoreGuestSession('guest-saved', 'saved')
+      return json({ token: 'renewed', student_id: 'guest-abc' })
+    }, () => json({}, 401))
+    const res = await authedFetch('/api/study/answer', { method: 'POST', body: '{}' })
+    expect(res.status).toBe(401)
+    expect(calls.map(c => c.url)).toEqual(['/api/study/answer', expect.stringContaining('/api/auth/guest')])
+    expect(localStorage.getItem(GUEST_ID_KEY)).toBe('guest-saved')
+    expect(localStorage.getItem(GUEST_TOKEN_KEY)).toBe('saved')
+  })
+
+  it('does not replace a newer session or carry an old answer into a registered login', async () => {
+    installFetch(() => json({ token: 'new', student_id: 'guest-abc' }), () => json({}, 401))
+    const answer = authedFetch('/api/study/answer', { method: 'POST', body: '{}' })
+    setToken('account')
+    expect((await answer).status).toBe(401)
+    expect(calls).toHaveLength(1)
+    expect(localStorage.getItem(GUEST_TOKEN_KEY)).toBe('stale-token')
+    expect(localStorage.getItem('mathua_token')).toBe('account')
+  })
+
+  it('preserves a newer token for the same learner', async () => {
+    localStorage.removeItem(GUEST_TOKEN_KEY)
+    installFetch(() => json({ token: 'old', student_id: 'guest-abc' }), () => json({}))
+    const starting = ensureGuestToken()
+    restoreGuestSession('guest-abc', 'saved')
+    expect(await starting).toBe('saved')
+    expect(localStorage.getItem(GUEST_TOKEN_KEY)).toBe('saved')
   })
 })

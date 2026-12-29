@@ -6,6 +6,8 @@ import re
 import sqlite3
 import time
 
+from recovery import learner
+
 from curriculum import verify_art, FIRST, LANTERN, evidence, inspect_lesson, inventory, normalize, require, verify_speech
 
 STAGES = ["deployed lesson contracts", "restored examples and speech", "Lantern studio replay"]
@@ -151,7 +153,10 @@ def run(browser, base, db, wire, capture_speech, report):
     rules = inventory()
     curriculum = {}
     count = 0
-    ctx = browser.new_context(viewport={"width": 390, "height": 844})
+    # Bind this synthetic learner before the first document loads. Visiting the
+    # landing page unlinked would start a competing guest registration.
+    tok, uid, state = learner(base, db, wire)
+    ctx = browser.new_context(viewport={"width": 390, "height": 844}, storage_state=state)
     ctx.set_default_timeout(10000)
     report["stage"] = STAGES[0]
     try:
@@ -169,19 +174,11 @@ def run(browser, base, db, wire, capture_speech, report):
         report["stage"] = STAGES[1]
         # Server-issued questions and bookmarks, never a mocked application or
         # alternate grading path. Seed access only. No credit for opening help.
-        u = wire("auth/guest", body={"name": "Guest"})
-        uid, tok = u["student_id"], u["token"]
-        with closing(sqlite3.connect(db)) as c, c:
-            c.execute("update students set diagnostic_completed=1 where id=?", (uid,))
-            c.executemany("""insert into concept_progress(student_id,concept_id,status,attempts)
-                             values(?,?,'MASTERED',5)""", [(uid, topic) for topic in rules])
-        page = ctx.new_page()
         report["stage"] = "production math font preloads"
-        page.goto(base)
         verify_preloads(ctx, base)
-        page.evaluate("([u,t])=>{localStorage.mathua_guest_id=u;localStorage.mathua_guest_token=t}", [uid, tok])
         posts = []
-        page.on("request", lambda r: posts.append(True) if r.url.endswith("/api/study/answer") else None)
+        ctx.on("request", lambda r: posts.append(True) if r.url.endswith(("/api/study/answer", "/api/auth/guest")) else None)
+        page = ctx.new_page()
         endpoint = "study/lesson-state"
         spoken = pictures = sections = 0
         for topic, rows in rules.items():
@@ -213,6 +210,7 @@ def run(browser, base, db, wire, capture_speech, report):
                         }""")
                         report["stage"] = f"{label} presentation {state}"
                     raise
+                require(page.evaluate("id => localStorage.mathua_guest_id === id", uid), f"{label} changed learner")
                 spoken += n
                 pictures += m
                 sections += 1
@@ -222,7 +220,6 @@ def run(browser, base, db, wire, capture_speech, report):
                     # service worker, saved drafts or the server between sections.
                     page.close()
                     page = ctx.new_page()
-                    page.on("request", lambda r: posts.append(True) if r.url.endswith("/api/study/answer") else None)
                 time.sleep(max(0, 0.7 - (time.monotonic() - started)))
         require((sections, spoken, pictures) == (155, 304, 96), "incomplete presentation sweep")
         report["live"].append(STAGES[1])
@@ -230,7 +227,7 @@ def run(browser, base, db, wire, capture_speech, report):
         lantern_replay(page, base, capture_speech)
         with closing(sqlite3.connect(db.as_uri() + "?mode=ro", uri=True)) as c:
             require(not posts and not c.execute("SELECT 1 FROM attempts WHERE student_id=?", (uid,)).fetchone(),
-                    "opening examples created an attempt")
+                    "opening examples created an attempt or another learner")
         report["curriculum"] = dict(topics=len(curriculum), sections=sum(len(l["kps"]) for l in curriculum.values()),
                                     comparisons=count, presented=sections, utterances=spoken, pictures=pictures,
                                     lantern_replay=True)
