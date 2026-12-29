@@ -333,13 +333,13 @@ def rapid_fraction(browser, base, db, wire):
         page.goto(base + "/learn?concept=" + concept)
         field = page.locator("math-field")
         field.click()
-        page.wait_for_function("el=>document.activeElement===el", arg=field.element_handle())
+        expect(field).to_be_focused()
         page.keyboard.type("7/")
         page.keyboard.press("Enter")
         expect(page.get_by_text(re.compile(r"^Finish the fraction\."))).to_be_visible()
         require(not sent, "incomplete fraction reached the grader at Enter")
         field.click()
-        page.wait_for_function("el=>document.activeElement===el", arg=field.element_handle())
+        expect(field).to_be_focused()
         page.keyboard.press("Control+a")
         # Observe the actual editor at the key event, with no settle or value
         # wait between typing the denominator and pressing Enter.

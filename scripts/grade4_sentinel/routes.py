@@ -26,6 +26,21 @@ def require(ok, message):
         raise ValueError(message)
 
 
+def has_assessment_draft(page):
+    present = page.evaluate("() => Object.keys(sessionStorage).some(k => k.startsWith('mathua:check:'))")
+    require(type(present) is bool, "could not read the assessment draft")
+    return present
+
+
+def wait_for_draft_clear(page, timeout=12):
+    # Keep the deadline in the runner. Playwright's in-page polling can
+    # re-evaluate source text after a frame, which production CSP rejects.
+    deadline = time.monotonic() + timeout
+    while has_assessment_draft(page):
+        require(time.monotonic() < deadline, "assessment draft still present after grading")
+        page.wait_for_timeout(40)
+
+
 def target_center(check):
     """Capture the intended target before the first edit, even while disabled."""
     check.page.evaluate("document.fonts.ready")
@@ -253,13 +268,15 @@ def exercise(page, name, width, base, db, uid, export):
     point = target_center(check)
     field.fill(answer)
     expect(guidance).not_to_be_visible()
+    if name in ("Review", "Timed Quiz"):
+        require(has_assessment_draft(page), "no saved draft before grading")
     with page.expect_response(endpoint) as graded:
         click_original_target(check, point, name)
     require(graded.value.status == 200, "completed answer refused")
     if name == "Quiz":
         first_edit_and_undo(page, field)
     if name in ("Review", "Timed Quiz"):
-        page.wait_for_function("!Object.keys(sessionStorage).some(k => k.startsWith('mathua:check:'))")
+        wait_for_draft_clear(page)
     rows = attempts(db, uid)
     require(requests == [answer] and len(rows) == 1, "answer must be sent and recorded exactly once")
     require(expression(rows[0][0]) == problem and rows[0][1:] == (answer, int(width == 1280), source),

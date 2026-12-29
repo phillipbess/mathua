@@ -33,7 +33,7 @@ Sentinel builds in a temporary directory using the same default Next compiler as
 
 ## Investigating a failure
 
-Read `journey-latest.json` for the failing stage, commit, tree, runner fingerprint and seed. Set `NIGHTFALL_REPLAY_SEED` to the recorded integer to replay the paired generator sample. Independent fresh draws, timing and live sessions can change. Browser logs and credentials are intentionally excluded from the receipt.
+Read `journey-latest.json` for the failing stage, commit, tree, runner fingerprint and seed. Set `NIGHTFALL_REPLAY_SEED` to the recorded integer to replay the paired generator sample. Independent fresh draws, timing and live sessions can change. On failure, look up the runner file, function and line under `location` on that revision. A browser policy error is tagged separately. The check keeps the app's content security policy enabled. For Review and Timed Quiz it first verifies that a draft exists and then observes its removal after grading. Browser logs and credentials are excluded from the receipt.
 
 Keep a failing example and a nearby valid contrast. When a lesson intentionally changes, check the mathematics and the rendered diagram before changing the corresponding line in the inventory. The final field on each topic header is returned by `curriculum.drawing(svg_bytes)`. It covers the drawing and visible labels, independent of XML attribute order, indentation and font choice. Never regenerate the expectations in the check itself.
 

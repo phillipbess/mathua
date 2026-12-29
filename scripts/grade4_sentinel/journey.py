@@ -497,6 +497,7 @@ def widget(p, wire, tok, uid, owner, base, saved, done):
 
 
 def plot_fraction(p, wire, tok, base, saved, done):
+    from playwright.sync_api import expect
     # Unlike an equivalence exercise this prompt can take whole numbers too.
     # A unary minus in front of an empty numerator is a draft, not an attempt.
     concept = "stat.data.line_plot"
@@ -513,7 +514,7 @@ def plot_fraction(p, wire, tok, base, saved, done):
     # MathLive can draw a caret one frame before keyboard events target it.
     def focus_editor():
         field.click()
-        p.wait_for_function("el => document.activeElement === el", arg=field.element_handle())
+        expect(field).to_be_focused()
 
     focus_editor()
     p.keyboard.type("-/")
@@ -523,8 +524,7 @@ def plot_fraction(p, wire, tok, base, saved, done):
     require("placeholder" in draft and "8" in draft and "-" in draft, "incomplete fraction not entered")
     check = p.get_by_role("button", name="Check", exact=True)
     check.click()
-    p.wait_for_function("""() => document.body.innerText.includes('Finish the fraction.')
-                           || document.querySelector('[data-feedback-card="miss"]')""")
+    expect(p.get_by_text("Finish the fraction.")).to_be_visible()
     require(not sends and not saved(concept), "unfinished plot fraction was scored")
     require(field.evaluate("e=>e.value") == draft, "unfinished plot fraction was lost")
     focus_editor()
@@ -807,11 +807,31 @@ def profile_handoff(browser, base, password, done):
         ctx.close()
 
 
+def failure_details(err):
+    """Identify the runner operation without recording page data or Playwright logs."""
+    details = {"error": type(err).__name__}
+    trace = err.__traceback__
+    while trace:
+        code = trace.tb_frame.f_code
+        path = Path(code.co_filename)
+        if path.parent == HERE:
+            if code.co_name != "require" or "location" not in details:
+                details["location"] = f"{path.name}:{code.co_name}:{trace.tb_lineno}"
+            # Keep named control failures. Never echo exceptions raised by a dependency.
+            if type(err) is ValueError and not trace.tb_next:
+                details["error"] = str(err)
+        trace = trace.tb_next
+    if "content security policy" in str(err).lower():
+        details["failure_kind"] = "browser policy"
+    return details
+
+
 def read_receipt(path, info, expected):
     """Accept only the complete journey for this exact clean checkout and runner."""
     try:
         r = json.loads(path.read_text(encoding="utf8"))
         require(r["status"] == "PASS" and r["stage"] == "complete", "journey incomplete")
+        require(not {"error", "location", "failure_kind"}.intersection(r), "journey contains a failure")
         require(info["dirty"] is False and info["commit"] and info["tree"] and
                 r["git"] == info and r["git"]["dirty"] is False, "candidate mismatch")
         require(r["runner_sha256"] == fingerprint(),
@@ -895,8 +915,9 @@ def run(root, channel, reports, env, git_info, catalog=None, validate=None):
         # Never save Playwright traces, HTTP bodies, bearer tokens or credentials.
         if receipt["stage"] == "production browser" and len(receipt["live"]) < len(LIVE):
             receipt["stage"] = LIVE[len(receipt["live"])]
-        receipt["error"] = str(err) if type(err) is ValueError else type(err).__name__
-        print(receipt["stage"], receipt["error"], flush=True)
+        receipt.update(failure_details(err))
+        print(receipt["stage"], receipt["error"], receipt.get("location", ""),
+              receipt.get("failure_kind", ""), flush=True)
     receipt["finished"] = dt.datetime.now(dt.timezone.utc).isoformat()
     save()
     if receipt["status"] == "PASS" and read_receipt(dest, info, MAINTENANCE)["status"] != "PASS":

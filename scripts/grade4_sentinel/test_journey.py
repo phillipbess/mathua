@@ -8,6 +8,52 @@ import journey as j
 
 
 class JourneyControls(unittest.TestCase):
+    def test_grading_requires_the_saved_draft_to_disappear(self):
+        from unittest.mock import Mock
+        page = Mock()
+        page.evaluate.side_effect = (True, True, False)
+        j.routes.wait_for_draft_clear(page)
+        self.assertEqual(page.evaluate.call_count, 3)
+        page.evaluate.side_effect = None
+        page.evaluate.return_value = True
+        try:
+            j.routes.wait_for_draft_clear(page, timeout=0)
+        except ValueError as err:
+            report = j.failure_details(err)
+            self.assertIn("draft still present", report["error"])
+            self.assertRegex(report["location"], r"^routes\.py:wait_for_draft_clear:\d+$")
+        else:
+            self.fail("residual draft was accepted")
+        page.evaluate.return_value = None
+        with self.assertRaisesRegex(ValueError, "read the assessment draft"):
+            j.routes.wait_for_draft_clear(page)
+
+    def test_browser_failure_has_a_safe_call_site(self):
+        from unittest.mock import Mock
+        page = Mock()
+        page.evaluate.side_effect = RuntimeError("Content Security Policy: private-sample")
+        try:
+            j.routes.wait_for_draft_clear(page)
+        except RuntimeError as err:
+            report = j.failure_details(err)
+        else:
+            self.fail("browser exception was lost")
+        self.assertEqual(report["error"], "RuntimeError")
+        self.assertEqual(report["failure_kind"], "browser policy")
+        self.assertRegex(report["location"], r"^routes\.py:has_assessment_draft:\d+$")
+        self.assertNotIn("private-sample", json.dumps(report))
+        self.assertNotIn(str(j.HERE), json.dumps(report))
+
+    def test_browser_waits_respect_the_page_policy(self):
+        import ast
+        for module in (j, j.routes, j.recovery, j.presentation):
+            source = Path(module.__file__).read_text(encoding="utf8")
+            for node in ast.walk(ast.parse(source)):
+                if isinstance(node, ast.Attribute):
+                    self.assertNotEqual(node.attr, "wait_for_function", module.__name__)
+                if isinstance(node, ast.keyword):
+                    self.assertNotEqual(node.arg, "bypass_csp", module.__name__)
+
     def test_course_scan_binds_generator_output(self):
         summary = ("Course-wide Sentinel visited 74 topics (74 with active worked-example guards, "
                    "0 without worked-example guards: []), scanned 69000 generated Grade 4 items")
@@ -92,7 +138,8 @@ class JourneyControls(unittest.TestCase):
             self.assertEqual(status(), "HOLD")
             path.write_text(json.dumps(good))
             self.assertEqual(status(), "PASS")
-            for delta in [dict(live=j.LIVE[:-1]), dict(groups={}), dict(frontend={}),
+            for delta in [dict(error="Error"), dict(location="routes.py:exercise:1"), dict(failure_kind="browser policy"),
+                          dict(live=j.LIVE[:-1]), dict(groups={}), dict(frontend={}),
                           dict(forms=2759), dict(curriculum=dict(good["curriculum"], lantern_replay=False)),
                           dict(curriculum=dict(good["curriculum"], comparisons=615)), dict(curriculum=dict(good["curriculum"], utterances=303)),
                           dict(maintenance=ids[:1]*4),
