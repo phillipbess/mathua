@@ -1102,4 +1102,80 @@ describe('Nightfall calm polish: sound, study block, non-punitive feedback and c
     )
     expect(pickStudyBlockHighlight([])).toBeNull()
   })
+
+  it('renders estimate.sum first cue once before worked answer, speaks it first when Read aloud is enabled and serves a fresh retry', async () => {
+    const firstQ = 'Round each number to the nearest hundred first, then add to estimate 745 + 293. (enter a number)'
+    const retryQ = 'Round each number to the nearest hundred first, then add to estimate 348 + 427. (enter a number)'
+    const cueText = 'Numbers rounded to the nearest hundred end in 00. Check the last two digits, round each number to the nearest hundred first, then add the rounded hundreds.'
+    const workedText = 'Round 745 to 700 and 293 to 300. Add the rounded hundreds: 700 + 300 = 1000. (The exact sum is 1038.)'
+
+    vi.mocked(api.getLessonKPs).mockResolvedValueOnce({
+      concept_id: 'arith.estimate.sum',
+      kps: [
+        {
+          ordinal: 1,
+          label: 'Estimate a sum by rounding to the nearest hundred',
+          subgoals: ['Round each addend to the nearest hundred first.'],
+          worked_example: '382 + 419 -> 400 + 400 = 800.',
+          assets: [],
+        },
+      ],
+    } as never)
+    vi.mocked(api.getLessonPractice).mockResolvedValue({
+      questions: [
+        { question: firstQ, answer_hint: 'Enter one whole number.', answer_input_mode: 'numeric' },
+        { question: retryQ, answer_hint: 'Enter one whole number.', answer_input_mode: 'numeric' },
+      ],
+    } as never)
+    vi.mocked(api.submitStudyAnswer).mockResolvedValueOnce({
+      correct: false,
+      diagnosis: cueText,
+      explanation: workedText,
+      expected_answer: '1000',
+      xp: 0,
+      streak: 0,
+    } as never)
+
+    render(<LearnStepper conceptId="arith.estimate.sum" />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Next →' }))
+    expect(await screen.findByText(firstQ)).toBeInTheDocument()
+    // Read aloud remains OFF by default.
+    expect(screen.queryByRole('button', { name: /Read aloud/i })).toBeNull()
+
+    typeAnswer(await findAnswerField(), '1001')
+    fireEvent.click(screen.getByRole('button', { name: 'Check' }))
+
+    // First cue renders once and strictly before the worked solution.
+    const cues = await screen.findAllByText(cueText)
+    expect(cues).toHaveLength(1)
+    const worked = screen.getByText(/Round 745 to 700 and 293 to 300/)
+    expect(cues[0].compareDocumentPosition(worked) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+
+    // Opt in to Read aloud and confirm the cue is spoken before the worked rounding steps.
+    const spoken: string[] = []
+    class MockUtterance {
+      text: string
+      voice: SpeechSynthesisVoice | null = null
+      rate = 1
+      onend: (() => void) | null = null
+      onerror: (() => void) | null = null
+      constructor(t: string) { this.text = t }
+    }
+    vi.stubGlobal('SpeechSynthesisUtterance', MockUtterance)
+    vi.stubGlobal('speechSynthesis', {
+      cancel: vi.fn(),
+      getVoices: () => [{ localService: true, lang: 'en-US', name: 'Local English' }],
+      speak: vi.fn((u: { text: string }) => { spoken.push(u.text) }),
+    })
+    const card = screen.getByText(cueText).closest('[data-feedback-card="miss"]') as HTMLElement
+    expect(within(card).queryByRole('button', { name: /Read aloud/i })).toBeNull()
+    act(() => { setNightfallReadAloudEnabled(true) })
+    fireEvent.click(within(card).getByRole('button', { name: 'Read aloud' }))
+    expect(spoken).toHaveLength(1)
+    expect(spoken[0].indexOf('end in 00')).toBeGreaterThanOrEqual(0)
+    expect(spoken[0].indexOf('end in 00')).toBeLessThan(spoken[0].indexOf('Round 745 to 700'))
+
+    // A genuinely new retry prompt is served after the miss.
+    expect(await screen.findByText(retryQ)).toBeInTheDocument()
+  })
 })

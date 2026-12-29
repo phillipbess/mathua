@@ -169,16 +169,18 @@ class JourneyControls(unittest.TestCase):
         expected = {"Starting Check", "Learn", "Review", "Quiz", "Timed Quiz"}
         self.assertEqual({f"{r} at {w}" for w in (390, 1280) for r in expected}, set(j.routes.STAGES))
         self.assertEqual(len(set(j.LIVE)), len(j.LIVE))
-        self.assertEqual(len(j.LIVE), 52)
+        self.assertEqual(len(j.LIVE), 54)
         self.assertIn("read aloud default and opt-in", j.LIVE)
         self.assertIn("comparison symbol guard", j.LIVE)
+        self.assertIn("choice focus recovery", j.LIVE)
+        self.assertIn("Lantern follow-up handoff", j.LIVE)
         self.assertEqual(j.LIVE[3:6], ["edit before reload", "scratch while opening", "real placeholder"])
         self.assertEqual(j.frontend.SUITES["mathInput.test.tsx"][0], 26)
         self.assertGreaterEqual(j.frontend.SUITES["nightfallTools.test.tsx"][0], 25)
         self.assertIn("phone question, guidance and Sky return", j.presentation.STAGES)
         self.assertIn("equivalent fractions and diagram scale", j.presentation.STAGES)
         self.assertIn("interrupted startup", j.presentation.STAGES)
-        self.assertEqual(sum(len(group) for group in j.GROUPS.values()), 59)
+        self.assertEqual(sum(len(group) for group in j.GROUPS.values()), 60)
         self.assertEqual(j.recovery.STAGES, ["quiet queue and saved lessons", "ones-digit contrast",
                                              "factor direction contrast", "interrupted product recovery",
                                              "live Sky topic continuity", "finished round after restart",
@@ -186,13 +188,14 @@ class JourneyControls(unittest.TestCase):
                                              "inclusive multiple retry", "whole list retry", "square factor retry",
                                              "restored plot removal", "fresh prerequisite check",
                                              "readable navigation links", "warm-up answer targets", "unfinished remainder",
-                                             "comparison symbol guard"])
+                                             "comparison symbol guard", "choice focus recovery", "Lantern follow-up handoff"])
         for name in ("LessonStateCrossLessonOrderingAndSwitch", "InterleavedLessonDraftSentinel",
                      "QuietQueueResumeSentinel", "CourseCompletionEvidenceSentinel", "HonestCompletionCopy",
                      "FactorContrastSentinel", "FactorMultipleKP2Integrity", "PrerequisiteActionSentinel", "PrerequisiteProofSentinel",
                      "LessonFollowUp", "FollowUpAfterOtherWork", "LessonPrivacyAndClue", "PlacementWarmups"):
             self.assertIn(name, j.GROUPS["./internal/server"])
         self.assertIn("ComparisonSymbolIntegritySentinel", j.GROUPS["./internal/engine"])
+        self.assertIn("SentinelNoBareSolutionFirstCue", j.GROUPS["./internal/engine"])
         self.assertIn("CompareExplanationAndWholeSizeIntegrity", j.GROUPS["./internal/generator/fractions"])
         self.assertEqual(len(j.MAINTENANCE), 4)
 

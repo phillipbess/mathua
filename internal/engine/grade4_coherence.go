@@ -4245,6 +4245,10 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 				if sub%100 == 0 {
 					return "Check each number's tens digit against 5 (halfway at 50) to round both numbers to the nearest hundred before combining."
 				}
+				if op == "-" {
+					return "Numbers rounded to the nearest hundred end in 00. Check the last two digits, round each number to the nearest hundred first, then subtract the rounded hundreds."
+				}
+				return "Numbers rounded to the nearest hundred end in 00. Check the last two digits, round each number to the nearest hundred first, then add the rounded hundreds."
 			}
 		}
 		return ""

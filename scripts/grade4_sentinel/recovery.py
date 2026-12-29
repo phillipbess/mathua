@@ -1,7 +1,9 @@
 """An empty assignment queue is not proof. A fresh retry must exercise the missed decision."""
 from contextlib import closing
+import json
 import re
 import sqlite3
+import time
 from urllib.parse import parse_qs, urlsplit
 
 from curriculum import inventory, require
@@ -12,7 +14,7 @@ STAGES = ["quiet queue and saved lessons", "ones-digit contrast", "factor direct
           "rapid fraction at Enter", "completed prerequisite route", "inclusive multiple retry",
           "whole list retry", "square factor retry", "restored plot removal", "fresh prerequisite check",
           "readable navigation links", "warm-up answer targets", "unfinished remainder",
-          "comparison symbol guard"]
+          "comparison symbol guard", "choice focus recovery", "Lantern follow-up handoff"]
 STATE = "study/lesson-state"
 
 
@@ -762,11 +764,276 @@ def comparison_symbol_guard(browser, base, db, wire):
     require(rows == [(1,), (0,), (0,)], "server false-credit control SQLite mismatch")
 
 
+def choice_focus_recovery(browser, base, db, wire):
+    """Choice prompts hold logical focus on entry, Pause/Resume, reload and Next without stealing edits."""
+    from playwright.sync_api import expect
+
+    def snapshot(card):
+        return card.evaluate("""card => {
+            const a = document.activeElement
+            const btns = Array.from(card.querySelectorAll('button[aria-pressed]'))
+                .filter(b => !/read aloud|stop reading/i.test(b.innerText))
+            const selected = btns.filter(b => b.getAttribute('aria-pressed') === 'true')
+                .map(b => b.innerText.trim())
+            const readBtns = Array.from(card.querySelectorAll('button'))
+                .filter(b => /read aloud|stop reading/i.test(b.innerText))
+            return {
+                inCard: a === card || card.contains(a),
+                tag: a ? a.tagName : 'NONE',
+                activeText: a ? (a.innerText || '').trim() : '',
+                choiceCount: btns.length,
+                selected,
+                readCount: readBtns.length,
+            }
+        }""")
+
+    def wait_card_focus(card, label):
+        deadline = time.monotonic() + 5
+        snap = snapshot(card)
+        while not snap["inCard"] and time.monotonic() < deadline:
+            card.page.wait_for_timeout(40)
+            snap = snapshot(card)
+        require(snap["inCard"], f"{label}: focus stranded outside Starting check card ({snap['tag']})")
+        return snap
+
+    def count_rows(uid):
+        with closing(sqlite3.connect(db.as_uri()+"?mode=ro", uri=True)) as c:
+            return c.execute("select count(*) from attempts where student_id=?", (uid,)).fetchone()[0]
+
+    for width in (390, 1280):
+        guest = wire("auth/guest", body={"name": "Guest"})
+        uid, tok = guest["student_id"], guest["token"]
+        diag = wire("goal/diagnostic", tok, {"concept_ids": ["arith.dec.compare"]})
+        sid = diag["session_id"]
+        saved_place = json.dumps({"sid": sid, "step": "diagnostic", "at": int(time.time() * 1000)})
+        state = {"cookies": [], "origins": [{"origin": base, "localStorage": [
+            {"name": "mathua_guest_id", "value": uid},
+            {"name": "mathua_guest_token", "value": tok},
+            {"name": "mathua_family_placement:" + uid, "value": saved_place},
+        ]}]}
+        with browser.new_context(storage_state=state, viewport={"width": width, "height": 844}) as ctx:
+            ctx.set_default_timeout(10000)
+            page = ctx.new_page()
+            card = page.get_by_role("region", name="Starting check", exact=True)
+            check = card.get_by_role("button", name="Check answer", exact=True)
+            choice_btns = card.locator("button[aria-pressed]").filter(has_not_text=re.compile(r"read aloud|stop reading", re.I))
+
+            # Entry: logical focus inside card, zero pre-selected choices, Read aloud off, 0 attempts.
+            page.goto(base + "/onboard?resume=1")
+            check.wait_for()
+            entry = wait_card_focus(card, f"entry at {width}")
+            require(entry["choiceCount"] >= 3 and entry["selected"] == [] and entry["readCount"] == 0,
+                    f"unexpected entry choice state at {width}: {entry}")
+            require(count_rows(uid) == 0, "entry recorded an attempt")
+
+            # Deliberate edit: clicking choice A keeps focus on choice A (not stolen) with 0 attempts.
+            choice_btns.nth(0).click()
+            expect(choice_btns.nth(0)).to_have_attribute("aria-pressed", "true")
+            page.wait_for_timeout(250)
+            edited = snapshot(card)
+            first_choice = edited["selected"][0] if edited["selected"] else ""
+            require(edited["inCard"] and edited["tag"] == "BUTTON" and first_choice
+                    and edited["activeText"] == first_choice,
+                    f"deliberate choice focus stolen at {width}: {edited}")
+            require(count_rows(uid) == 0, "choice tap scored an attempt")
+
+            # Pause -> Resume: saved choice survives and focus returns inside card with 0 attempts.
+            page.get_by_role("button", name="Pause check", exact=True).click()
+            resume = page.get_by_role("button", name="Resume", exact=True)
+            resume.wait_for()
+            resume.click()
+            check.wait_for()
+            resumed = wait_card_focus(card, f"pause-resume at {width}")
+            require(resumed["selected"] == [first_choice] and resumed["readCount"] == 0,
+                    f"pause-resume lost saved choice at {width}: {resumed}")
+            require(count_rows(uid) == 0, "pause-resume scored an attempt")
+
+            # Reload: saved choice survives and focus returns inside card with 0 attempts.
+            page.reload()
+            deadline = time.monotonic() + 8
+            while not check.is_visible() and not resume.is_visible():
+                require(time.monotonic() < deadline, f"reload did not reach check or resume at {width}")
+                page.wait_for_timeout(40)
+            if resume.is_visible():
+                resume.click()
+            check.wait_for()
+            reloaded = wait_card_focus(card, f"reload at {width}")
+            require(reloaded["selected"] == [first_choice] and reloaded["readCount"] == 0,
+                    f"reload lost saved choice at {width}: {reloaded}")
+            require(count_rows(uid) == 0, "reload scored an attempt")
+
+            # Deliberate second edit after reload: switch to choice B and confirm focus stays there.
+            choice_btns.nth(1).click()
+            expect(choice_btns.nth(1)).to_have_attribute("aria-pressed", "true")
+            expect(choice_btns.nth(0)).to_have_attribute("aria-pressed", "false")
+            page.wait_for_timeout(250)
+            edited2 = snapshot(card)
+            second_choice = edited2["selected"][0] if edited2["selected"] else ""
+            require(edited2["inCard"] and edited2["tag"] == "BUTTON" and second_choice
+                    and second_choice != first_choice and edited2["activeText"] == second_choice,
+                    f"second deliberate choice focus stolen at {width}: {edited2}")
+            require(count_rows(uid) == 0, "second choice tap scored an attempt")
+
+            # Submit once, then keyboard Next (Enter) returns logical focus inside card on next item.
+            with page.expect_response(lambda r: urlsplit(r.url).path == "/api/goal/diagnostic/answer") as post:
+                check.click()
+            require(post.value.status == 200 and count_rows(uid) == 1, "expected one saved diagnostic answer")
+            nxt = page.get_by_role("button", name=re.compile(r"^Next"))
+            nxt.wait_for()
+            nxt.focus()
+            expect(nxt).to_be_focused()
+            page.keyboard.press("Enter")
+            check.wait_for()
+            after_next = wait_card_focus(card, f"next at {width}")
+            require(after_next["choiceCount"] >= 3 and after_next["selected"] == [] and after_next["readCount"] == 0,
+                    f"next prompt carried selection, lost choices or showed Read aloud at {width}: {after_next}")
+            require(count_rows(uid) == 1, "Next added an extra attempt")
+
+
+def lantern_followup_handoff(browser, base, db, wire, password, folder):
+    """One clue and one correction yield distinct split-rows then story follow-ups with parent/export/Sky parity."""
+    from playwright.sync_api import expect
+    tok, uid, state = learner(base, db, wire)
+    with closing(sqlite3.connect(db)) as c, c:
+        c.execute("delete from concept_progress where student_id=? and concept_id in ('arith.mult.double','arith.mult.area_model')", (uid,))
+        c.execute("insert into server_sessions(kind,key,value) values('study_lantern',?,?)", (uid, '{"step":"done"}'))
+
+    def records():
+        with closing(sqlite3.connect(db.as_uri()+"?mode=ro", uri=True)) as c:
+            return c.execute("select answer,correct,source from attempts where student_id=? and concept_id='arith.mult.double' order by rowid", (uid,)).fetchall()
+
+    def verify_parent_and_export(ctx, idx, want_lines):
+        before = records()
+        p = ctx.new_page()
+        p.goto(base + "/family")
+        p.locator("[name=username]").fill("localparent")
+        p.locator("[name=password]").fill(password)
+        for label in ("Open parent access", "Open learning report", "Show supporting work"):
+            p.get_by_role("button", name=label, exact=True).click()
+        dl_btn = p.get_by_role("button", name="Download report", exact=True)
+        dl_btn.wait_for()
+        screen = p.locator("body").inner_text()
+        for line in want_lines:
+            require(line in screen, f"Lantern parent screen stage {idx} missing {line!r}")
+        with p.expect_download() as dl:
+            dl_btn.click()
+        out = folder / f"lantern-handoff-{idx}.html"
+        dl.value.save_as(out)
+        q = ctx.new_page()
+        q.goto(out.as_uri())
+        paper = q.locator("body").inner_text()
+        for line in want_lines:
+            require(line in paper, f"Lantern exported HTML stage {idx} missing {line!r}")
+        p.close()
+        q.close()
+        require(records() == before, f"visiting parent report stage {idx} mutated attempts")
+
+    with browser.new_context(storage_state=state, viewport={"width": 390, "height": 844}) as ctx:
+        ctx.set_default_timeout(10000)
+
+        def submit_check(page, check):
+            with page.expect_response(lambda r: urlsplit(r.url).path == "/api/quiz/answer") as post:
+                check.get_by_role("button", name="Check answer", exact=True).click()
+            require(post.value.status == 200, "Lantern check submission failed")
+
+        def solve_split(page, check, ones, take_clue):
+            expect(check.get_by_text(re.compile(f"5 rows of {20+ones} lights"))).to_be_visible()
+            pattern = re.compile(fr"(?=.*(?:5 × 20|20 × 5))(?=.*(?:5 × {ones}|{ones} × 5))")
+            if take_clue:
+                check.get_by_role("radio", name=pattern).check()
+                check.get_by_role("textbox", name=re.compile(r"5 × 20|20 × 5")).fill("100")
+                check.get_by_role("button", name=re.compile(r"Need a clue")).click()
+                expect(check).to_contain_text(re.compile(r"unscored practice", re.I))
+            check.get_by_role("radio", name=pattern).check()
+            for x in (20, ones):
+                check.get_by_role("textbox", name=re.compile(fr"5 × {x}|{x} × 5")).fill(str(x * 5))
+            submit_check(page, check)
+
+        # Initial 3-part check: calc 92 right, reasoning clue, application miss 142 -> story cue -> 154 correction.
+        page = ctx.new_page()
+        check = page.get_by_role("region", name="Lantern check")
+        page.goto(base + "/learn?concept=arith.mult.double")
+        take_check = page.get_by_role("link", name="Take lesson check")
+        take_check.wait_for()
+        require(page.get_by_role("button", name=re.compile(r"^(Read aloud|Stop reading)$")).count() == 0,
+                "Read aloud appeared by default on Lantern")
+        take_check.click()
+        check.get_by_role("button", name="Start check", exact=True).click()
+        check.get_by_role("button", name="Check answer", exact=True).wait_for()
+        expect(check.get_by_text("4 × 23 = ?", exact=True)).to_be_visible()
+        check.get_by_role("textbox").fill("92")
+        submit_check(page, check)
+        solve_split(page, check, 6, take_clue=True)
+        expect(check).to_contain_text("7 trays")
+        require("extra 2" not in check.inner_text(), "story coaching leaked before miss verdict")
+        check.get_by_role("textbox").fill("142")
+        submit_check(page, check)
+        expect(check).to_contain_text(re.compile(r"unscored practice", re.I))
+        expect(check).to_contain_text("Each tray has 20 and 2 more. How many trays have those extra 2?")
+        require("154" not in check.inner_text(), "story coaching leaked answer 154")
+        check.get_by_role("textbox").fill("154")
+        submit_check(page, check)
+        expect(check.get_by_role("heading", name="Check complete")).to_be_visible()
+
+        # Stage 0: Home names split-rows follow-up; SQLite has 2 independent rows (1/2); Sky 0 stars; parent/HTML match.
+        require(records() == [("92", 1, "quiz"), ("142", 0, "quiz")], f"clue/correction altered independent rows: {records()}")
+        require(wire("grade4/sky", tok)["lit_stars"] == 0, "incomplete Lantern lit a star")
+        page.goto(base + "/learn")
+        home = page.get_by_role("region", name="Next up")
+        expect(home.get_by_role("heading")).to_have_text("Try a fresh split-rows check")
+        expect(home).to_contain_text("You solved a calculation on your own.")
+        verify_parent_and_export(ctx, 0, ("1 of 2 correct independently", "1 with a clue · 1 corrected",
+                                          "matching each part of a split to its count"))
+        home.get_by_role("link", name="Start fresh check", exact=True).click()
+        check.get_by_role("button", name="Start check", exact=True).click()
+        check.get_by_role("button", name="Check answer", exact=True).wait_for()
+        solve_split(page, check, 4, take_clue=False)
+        expect(check.get_by_role("heading", name="Check complete")).to_be_visible()
+
+        # Stage 1: Home transitions to story-problem follow-up; SQLite 3 rows (2/3); Sky 0 stars; parent/HTML match.
+        rows1 = records()
+        require(len(rows1) == 3 and rows1[:2] == [("92", 1, "quiz"), ("142", 0, "quiz")] and rows1[2][1:] == (1, "quiz"),
+                f"unexpected stage 1 Lantern rows: {rows1}")
+        require(wire("grade4/sky", tok)["lit_stars"] == 0, "partial follow-up lit a star prematurely")
+        page.goto(base + "/learn")
+        expect(home.get_by_role("heading")).to_have_text("Try a fresh story-problem check")
+        expect(home).to_contain_text("You showed how to split the rows.")
+        verify_parent_and_export(ctx, 1, ("2 of 3 correct independently", "1 with a clue · 1 corrected",
+                                          "solving a story problem"))
+        home.get_by_role("link", name="Start fresh check", exact=True).click()
+        check.get_by_role("button", name="Start check", exact=True).click()
+        check.get_by_role("button", name="Check answer", exact=True).wait_for()
+        expect(check).to_contain_text("8 trays")
+        check.get_by_role("textbox").fill("176")
+        submit_check(page, check)
+        expect(check.get_by_role("heading", name="Check complete")).to_be_visible()
+
+        # Stage 2: Home clears follow-up; SQLite 4 rows (3/4); Sky lights 1 star; parent/HTML match.
+        rows2 = records()
+        require(len(rows2) == 4 and rows2[3] == ("176", 1, "quiz") and sum(r[1] for r in rows2) == 3,
+                f"unexpected final Lantern rows: {rows2}")
+        require(wire("grade4/sky", tok)["lit_stars"] == 1, "verified 3-skill Lantern did not light 1 star")
+        page.goto(base + "/learn")
+        expect(home.get_by_role("link", name="Start fresh check", exact=True)).to_have_count(0)
+        verify_parent_and_export(ctx, 2, ("3 of 4 correct independently", "1 with a clue · 1 corrected"))
+        page.close()
+
+
 def run_interactions(browser, base, db, wire, report):
-    # Eight isolated learners, separate from the seven in the progression cases.
+    # Eight isolated learners (8 authLimiter hits <= burst 10).
     cases = (plot_correction, later_prerequisite, readable_navigation, warmup_target,
              unfinished_remainder, comparison_symbol_guard)
     for i, run_case in enumerate(cases, 11):
         report["stage"] = STAGES[i]
         run_case(browser,base,db,wire)
         report["live"].append(STAGES[i])
+
+
+def run_handoffs(browser, base, db, wire, report, password, folder):
+    # Separate server lifetime keeps authLimiter hits (2 guests + 1 guest + 3 logins = 6) within burst 10.
+    report["stage"] = STAGES[17]
+    choice_focus_recovery(browser, base, db, wire)
+    report["live"].append(STAGES[17])
+    report["stage"] = STAGES[18]
+    lantern_followup_handoff(browser, base, db, wire, password, folder)
+    report["live"].append(STAGES[18])

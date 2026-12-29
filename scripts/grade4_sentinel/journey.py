@@ -78,7 +78,7 @@ GROUPS = {
         "DistributionIntegrity", "AnswerIntegrityFormatAndGradingSentinel", "ComparisonSymbolIntegritySentinel",
         "SentinelFirstProof",
         "SentinelNegatedStemMisrouting", "SentinelNoUnobservedAttribution",
-        "SentinelNoFirstCueAnswerReveal", "SentinelNoBlanketOperationBans",
+        "SentinelNoFirstCueAnswerReveal", "SentinelNoBareSolutionFirstCue", "SentinelNoBlanketOperationBans",
     ],
     "./internal/server": [
         "CooledLessonBookmarkYieldsToScheduledAlternative", "ElapsedPredictionMatchesTimeline",
@@ -312,6 +312,8 @@ def live(binary, env, channel, report):
             recovery.run(browser, base, db, wire, report)
         with serve(binary, port, db, env):
             recovery.run_interactions(browser, base, db, wire, report)
+        with serve(binary, port, db, env):
+            recovery.run_handoffs(browser, base, db, wire, report, password, folder)
         with serve(binary, port, db, env):
             presentation.run(browser, base, db, wire, capture_speech, report)
             report["stage"] = "read aloud default and opt-in"

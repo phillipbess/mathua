@@ -1010,3 +1010,204 @@ func TestGrade4ComparisonSymbolIntegritySentinel(t *testing.T) {
 		t.Fatalf("flag-off wrong < passed: %+v", res)
 	}
 }
+
+// TestGrade4SentinelNoBareSolutionFirstCue is a reusable section-level guard
+// ensuring covered Grade 4 sections never fall through to an empty Diagnosis
+// (bare verdict straight into the worked solution) on plausible or nearby
+// misses, while preserving exact-answer acceptance, more specific cues, zero
+// inferred intent and flag-off behavior. Extend sectionEntries as Groups B, C
+// and D close their known cases.
+func TestGrade4SentinelNoBareSolutionFirstCue(t *testing.T) {
+	eng, reg := newGrade4TestEngine(t, true)
+	engOff, _ := newGrade4TestEngine(t, false)
+
+	type cueProbe struct {
+		label     string
+		submitted string
+		required  []string
+		forbidden []string
+	}
+	type sectionEntry struct {
+		group     string
+		conceptID string
+		section   string
+		question  string
+		expected  string
+		probes    []cueProbe
+	}
+
+	sectionEntries := []sectionEntry{
+		{
+			group: "A", conceptID: "arith.estimate.sum", section: "KP1_180_plus_716",
+			question: "Round each number to the nearest hundred first, then add to estimate 180 + 716. (enter a number)",
+			expected: "900",
+			probes: []cueProbe{
+				{"near_non_hundred_901", "901", []string{"00", "last two digits", "add"}, []string{"900", "200 + 700"}},
+				{"exact_896", "896", []string{"exact result"}, []string{"900"}},
+				{"unrelated_hundred_800", "800", []string{"tens digit against 5"}, []string{"900"}},
+			},
+		},
+		{
+			group: "A", conceptID: "arith.estimate.sum", section: "KP1_745_plus_293",
+			question: "Round each number to the nearest hundred first, then add to estimate 745 + 293. (enter a number)",
+			expected: "1000",
+			probes: []cueProbe{
+				{"near_non_hundred_1001", "1001", []string{"00", "last two digits", "add"}, []string{"1000", "1,000"}},
+				{"exact_1038", "1038", []string{"exact result"}, []string{"1000"}},
+				{"wrong_op_400", "400", []string{"subtracts the rounded hundreds"}, []string{"1000"}},
+				{"unrelated_hundred_1100", "1100", []string{"tens digit against 5"}, []string{"1000"}},
+			},
+		},
+		{
+			group: "A", conceptID: "arith.estimate.sum", section: "KP1_348_plus_427",
+			question: "Round each number to the nearest hundred first, then add to estimate 348 + 427. (enter a number)",
+			expected: "700",
+			probes: []cueProbe{
+				{"unseen_non_hundred_701", "701", []string{"00", "last two digits", "add"}, []string{"700"}},
+				{"round_exact_800", "800", []string{"exact answer afterward"}, []string{"700"}},
+				{"exact_775", "775", []string{"exact result"}, []string{"700"}},
+			},
+		},
+		{
+			group: "A", conceptID: "arith.estimate.sum", section: "KP2_672_minus_644",
+			question: "Round each number to the nearest hundred first, then subtract to estimate 672 - 644. (enter a number)",
+			expected: "100",
+			probes: []cueProbe{
+				{"near_non_hundred_101", "101", []string{"00", "last two digits", "subtract"}, []string{"100"}},
+				{"exact_28", "28", []string{"exact result"}, []string{"100"}},
+				{"wrong_op_1300", "1300", []string{"adds the rounded hundreds"}, []string{"100"}},
+				{"unrelated_hundred_200", "200", []string{"tens digit against 5"}, []string{"100"}},
+			},
+		},
+		{
+			group: "A", conceptID: "arith.estimate.sum", section: "KP2_559_minus_301",
+			question: "Round each number to the nearest hundred first, then subtract to estimate 559 - 301. (enter a number)",
+			expected: "300",
+			probes: []cueProbe{
+				{"near_non_hundred_301", "301", []string{"00", "last two digits", "subtract"}, []string{"300"}},
+				{"exact_258", "258", []string{"exact result"}, []string{"= 300", "600 - 300"}},
+				{"wrong_op_900", "900", []string{"adds the rounded hundreds"}, []string{"= 300"}},
+				{"unrelated_hundred_200", "200", []string{"tens digit against 5"}, []string{"300"}},
+			},
+		},
+		{
+			group: "A", conceptID: "arith.estimate.sum", section: "KP2_487_minus_235",
+			question: "Round each number to the nearest hundred first, then subtract to estimate 487 - 235. (enter a number)",
+			expected: "300",
+			probes: []cueProbe{
+				{"unseen_non_hundred_301", "301", []string{"00", "last two digits", "subtract"}, []string{"300"}},
+				{"exact_252", "252", []string{"exact result"}, []string{"300"}},
+				{"wrong_op_700", "700", []string{"adds the rounded hundreds"}, []string{"300"}},
+			},
+		},
+		{
+			group: "A", conceptID: "frac.ops.compare", section: "KP1_half_and_nonhalf",
+			question: `Compare: \(\frac{1}{2} \_\_ \frac{5}{8}\) (enter <, = or >)`,
+			expected: "<",
+			probes: []cueProbe{
+				{"wrong_sign_gt", ">", []string{"already half", "5/8"}, []string{"<", "compare both fractions to 1/2"}},
+				{"wrong_sign_eq", "=", []string{"already half", "5/8"}, []string{"<"}},
+			},
+		},
+		{
+			group: "A", conceptID: "arith.round.hundreds", section: "KP1_462",
+			question: "Round 462 to the nearest 100.",
+			expected: "500",
+			probes: []cueProbe{
+				{"unseen_near_499", "499", []string{"400 and 500", "midpoint 450"}, []string{"off by one"}},
+				{"unseen_wrong_bound_400", "400", []string{"midpoint 450", "400 and 500"}, []string{"round up to 500"}},
+			},
+		},
+		{
+			group: "A", conceptID: "arith.round.thousands", section: "KP2_314649",
+			question: "Round 314,649 to the nearest 100,000.",
+			expected: "300000",
+			probes: []cueProbe{
+				{"two_places_away_315000", "315000", []string{"1,000", "100,000", "midpoint 350,000"}, []string{"round down to 300,000"}},
+				{"unseen_slip_312000", "312000", []string{"300,000 and 400,000", "midpoint 350,000"}, []string{"instead of the nearest"}},
+			},
+		},
+	}
+
+	for _, entry := range sectionEntries {
+		t.Run(entry.group+"_"+entry.conceptID+"_"+entry.section, func(t *testing.T) {
+			checkSentinelCase(t, eng, sentinelCase{
+				ID: entry.section + "_OK", ConceptID: entry.conceptID,
+				Question: entry.question, Expected: entry.expected, Submitted: entry.expected,
+				ExpectCorrect: true, ExpectEmptyDiagnosis: true,
+			})
+			for _, p := range entry.probes {
+				res := eng.GradeAnswerForQuestion(entry.conceptID, entry.question, entry.expected, p.submitted)
+				if res.Correct {
+					t.Fatalf("%s/%s: miss %q scored correct", entry.section, p.label, p.submitted)
+				}
+				if strings.TrimSpace(res.Diagnosis) == "" {
+					t.Fatalf("%s/%s: miss %q fell through to bare verdict/solution (empty Diagnosis)", entry.section, p.label, p.submitted)
+				}
+				checkSentinelCase(t, eng, sentinelCase{
+					ID: entry.section + "_" + p.label, ConceptID: entry.conceptID,
+					Question: entry.question, Expected: entry.expected, Submitted: p.submitted,
+					Required: p.required, Forbidden: p.forbidden,
+				})
+			}
+		})
+	}
+
+	// Live generated sweep on arith.estimate.sum KP 1 (add) and KP 2 (subtract)
+	// verifying unseen non-hundred misses never drop to a bare solution.
+	for _, kp := range []int{1, 2} {
+		wantOp := "add"
+		if kp == 2 {
+			wantOp = "subtract"
+		}
+		for i := 0; i < 12; i++ {
+			p, err := reg.GenerateContext("arith.estimate.sum", generator.GeneratorContext{KPOrdinal: kp, Seed: int64(88000 + kp*100 + i)})
+			if err != nil {
+				t.Fatal(err)
+			}
+			exp, err := strconv.Atoi(p.Answer)
+			if err != nil {
+				t.Fatalf("non-integer estimate answer %q", p.Answer)
+			}
+			a, errA := strconv.Atoi(p.Facts["a"])
+			b, errB := strconv.Atoi(p.Facts["b"])
+			if errA != nil || errB != nil {
+				t.Fatalf("missing a/b facts on %q: %+v", p.Question, p.Facts)
+			}
+			exact := a + b
+			if kp == 2 {
+				exact = a - b
+			}
+			if okRes := eng.GradeAnswerForQuestion("arith.estimate.sum", p.Question, p.Answer, p.Answer); !okRes.Correct || okRes.Diagnosis != "" {
+				t.Fatalf("generated KP%d correct %q failed: %+v", kp, p.Answer, okRes)
+			}
+			missVal := exp + 1
+			if missVal == exact {
+				missVal = exp + 2
+			}
+			nearMiss := strconv.Itoa(missVal)
+			res := eng.GradeAnswerForQuestion("arith.estimate.sum", p.Question, p.Answer, nearMiss)
+			if res.Correct || strings.TrimSpace(res.Diagnosis) == "" {
+				t.Fatalf("generated KP%d miss %s on %q fell through to bare solution: %+v", kp, nearMiss, p.Question, res)
+			}
+			if bad := sentinelBannedIntentPhrase(res.Diagnosis); bad != "" {
+				t.Fatalf("generated KP%d miss %s inferred intent %q: %q", kp, nearMiss, bad, res.Diagnosis)
+			}
+			low := strings.ToLower(res.Diagnosis)
+			if !strings.Contains(low, "00") || !strings.Contains(low, "last two digits") || !strings.Contains(low, wantOp) {
+				t.Fatalf("generated KP%d miss %s cue incomplete: %q", kp, nearMiss, res.Diagnosis)
+			}
+			if strings.Contains(res.Diagnosis, p.Answer) {
+				t.Fatalf("generated KP%d miss %s leaked estimate %s: %q", kp, nearMiss, p.Answer, res.Diagnosis)
+			}
+		}
+	}
+
+	// Flag-off control preserves standard grading without Grade 4 cues.
+	if res := engOff.GradeAnswerForQuestion("arith.estimate.sum", "Round each number to the nearest hundred first, then add to estimate 180 + 716. (enter a number)", "900", "900"); !res.Correct {
+		t.Fatalf("flag-off correct estimate failed: %+v", res)
+	}
+	if res := engOff.GradeAnswerForQuestion("arith.estimate.sum", "Round each number to the nearest hundred first, then add to estimate 180 + 716. (enter a number)", "900", "901"); res.Correct || strings.Contains(res.Diagnosis, "last two digits") {
+		t.Fatalf("flag-off leaked Grade 4 estimate cue: %+v", res)
+	}
+}
