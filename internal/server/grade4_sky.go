@@ -182,7 +182,7 @@ func (s *Server) buildGrade4Sky(studentID string, now time.Time) (*grade4SkyResp
 			if cooledDown != nil {
 				star.CooldownActive = cooledDown[star.ConceptID]
 			}
-			if store != nil && star.Unlocked && star.Tier == "unlit" {
+			if store != nil && star.Unlocked && (star.Tier == "unlit" || star.Tier == "charted") {
 				star.LessonSaved = isActiveGrade4Bookmark(store.Concepts[star.ConceptID])
 			}
 		}

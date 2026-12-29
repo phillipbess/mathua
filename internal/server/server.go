@@ -2413,6 +2413,10 @@ func (s *Server) handleLessonConcept(w http.ResponseWriter, r *http.Request) {
 	} else if s.grade4 && conceptID == "arith.div.interpret_remainder" && r.URL.Query().Get("focus") == "exact_fit" {
 		focus = "exact_fit"
 		kpOrdinal = 2
+	} else if s.grade4 && conceptID == "arith.factor.even_odd" && kpOrdinal == 1 && r.URL.Query().Get("focus") == "ones_contrast" {
+		focus = "ones_contrast"
+	} else if s.grade4 && conceptID == "arith.factor.multiple" && kpOrdinal == 2 && r.URL.Query().Get("focus") == "factor_contrast" {
+		focus = "factor_contrast"
 	} else if s.grade4 && r.URL.Query().Get("focus") == "regroup" {
 		switch conceptID {
 		case "arith.add.carry", "arith.add.triple", "arith.sub.borrow":
@@ -2706,6 +2710,13 @@ func g4MatchesRetryFocus(focus string, p generator.Problem) bool {
 		return p.Facts["direction"] == "left_of_one"
 	case "exact_fit":
 		return p.Facts["mode"] == "needed" && p.Facts["remainder"] == "0"
+	case "ones_contrast":
+		n, err := strconv.Atoi(p.Facts["value"])
+		return err == nil && n >= 10 && n <= 99 && n/10%2 != n%2
+	case "factor_contrast":
+		n, err := strconv.Atoi(p.Facts["factor_target"])
+		a, answerErr := strconv.Atoi(p.Facts["answer"])
+		return err == nil && answerErr == nil && a > 0 && n > a && n%a == 0 && 2*a != n
 	case "regroup":
 		return g4ProblemNeedsRegroup(p)
 	default:

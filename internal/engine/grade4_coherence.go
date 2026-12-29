@@ -2439,6 +2439,17 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 				if !ok || len(gotNums) == 0 {
 					return ""
 				}
+				// Describe the list only when every entry supports the pattern.
+				allMultiples := len(gotNums) > 1 && !hasDup
+				for _, v := range gotNums {
+					if v%n != 0 {
+						allMultiples = false
+						break
+					}
+				}
+				if allMultiples {
+					return fmt.Sprintf("These numbers are multiples of %d. Skip-counting by %d gives multiples. Which numbers divide %d evenly?", n, n, n)
+				}
 				gotSet := make(map[int]bool, len(gotNums))
 				for _, v := range gotNums {
 					gotSet[v] = true
@@ -2472,9 +2483,9 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 				return "A positive multiple comes from skip-counting by the number (multiplying by 1, 2, 3 and onward) so it divides evenly with 0 remainder."
 			}
 			if strings.Contains(stemLow, "factor of") && !strings.Contains(stemLow, "multiple") {
-				return "Factors divide into the number evenly (at or below it), whereas multiples skip-count outward from it (at or above it)."
+				return "A factor divides the number evenly. To find positive multiples, skip-count by the number starting with the number itself."
 			}
-			return "Remember the difference: factors divide evenly into a number (at or below it), while multiples come from skip-counting by the number."
+			return "Factors divide a number evenly. To find positive multiples, skip-count by the number starting with the number itself."
 		}
 		sub, errS := strconv.Atoi(strings.ReplaceAll(trimmedAns, ",", ""))
 		exp, errE := strconv.Atoi(strings.ReplaceAll(strings.TrimSpace(expected), ",", ""))
@@ -2483,6 +2494,9 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 			m, _ := strconv.Atoi(nums[0])
 			n, _ := strconv.Atoi(nums[1])
 			if m > 0 && n > 0 {
+				if sub > 0 && sub < m && m%sub == 0 && sub < n {
+					return fmt.Sprintf("%d is a factor of %d. To find a multiple, skip-count by %d. Where do you first reach or pass %d?", sub, m, m, n)
+				}
 				if sub < n {
 					return fmt.Sprintf("%d is less than %d. The question asks for a multiple of %d that is greater than or equal to %d.", sub, n, m, n)
 				}

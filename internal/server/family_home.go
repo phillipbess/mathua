@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -72,6 +73,8 @@ func sanitizeGrade4RetryFocus(focus string) string {
 		"non_unit_circle_turn_reverse",
 		"left_of_1",
 		"exact_fit",
+		"ones_contrast",
+		"factor_contrast",
 		"regroup":
 		return strings.TrimSpace(focus)
 	default:
@@ -382,8 +385,8 @@ func (s *Server) loadGrade4LessonState(id string) (*grade4LessonBookmarkState, e
 	return s.loadGrade4LessonForHome(id, "", false)
 }
 
-// Completing a detour can leave no active pointer. Only recognize another
-// saved lesson when the scheduler already chose that exact concept.
+// With an assignment due, an inactive bookmark may only resume the
+// scheduled topic. The separate quiet-queue case has no competing task.
 func (s *Server) loadGrade4LessonForHome(id, scheduled string, required bool) (*grade4LessonBookmarkState, error) {
 	store, err := s.loadGrade4LessonStore(id)
 	if err != nil || store == nil {
@@ -398,6 +401,38 @@ func (s *Server) loadGrade4LessonForHome(id, scheduled string, required bool) (*
 		return nil, nil
 	}
 	return st, nil
+}
+
+// When the scheduler returns a quiet queue, keep the active lesson first.
+// Finishing it can leave another lesson open without an active pointer.
+// Match Sky without changing the pointer, clearing drafts or adding credit.
+func (s *Server) quietGrade4Bookmarks(id string) ([]*grade4LessonBookmarkState, error) {
+	s.grade4LessonMu.Lock()
+	store, err := s.loadGrade4LessonStore(id)
+	s.grade4LessonMu.Unlock()
+	if err != nil || store == nil {
+		return nil, err
+	}
+	var saved []*grade4LessonBookmarkState
+	for cid, st := range store.Concepts {
+		if isActiveGrade4Bookmark(st) && st.ConceptID == cid {
+			saved = append(saved, st)
+		}
+	}
+	sort.Slice(saved, func(i, j int) bool {
+		a, b := saved[i], saved[j]
+		if (a.ConceptID == store.ActiveConcept) != (b.ConceptID == store.ActiveConcept) {
+			return a.ConceptID == store.ActiveConcept
+		}
+		if a.ClientSeq != b.ClientSeq {
+			return a.ClientSeq > b.ClientSeq
+		}
+		if a.UpdatedAt != b.UpdatedAt {
+			return a.UpdatedAt > b.UpdatedAt
+		}
+		return a.ConceptID < b.ConceptID
+	})
+	return saved, nil
 }
 
 // A later save in another lesson owns Home, but it cannot invalidate an
@@ -494,7 +529,10 @@ func (s *Server) handleGrade4LessonState(w http.ResponseWriter, r *http.Request)
 			req.SectionMisses = maxMisses
 		}
 		req.RetryFocus = sanitizeGrade4RetryFocus(req.RetryFocus)
-		if maxMisses == 0 || (req.RetryFocus == "regroup" && req.ConceptID == "arith.add.four_digit" && req.KPIndex == 2) {
+		if maxMisses == 0 ||
+			(req.RetryFocus == "ones_contrast" && (req.ConceptID != "arith.factor.even_odd" || req.KPIndex != 0)) ||
+			(req.RetryFocus == "factor_contrast" && (req.ConceptID != "arith.factor.multiple" || req.KPIndex != 1)) ||
+			(req.RetryFocus == "regroup" && req.ConceptID == "arith.add.four_digit" && req.KPIndex == 2) {
 			req.RetryFocus = ""
 		}
 		if req.ClientSeq < 0 {
@@ -780,7 +818,7 @@ func (s *Server) homeForLocked(id string, head *scheduler.Recommendation, clearI
 		view.Resume, view.Href = "followup", lanternCheckHref
 		return view, productConcept, "Two-digit multiplication", nil
 	}
-	if head == nil || head.ID == "diagnostic" || head.ID == "paused" || head.ID == "graph" {
+	if head == nil || head.ID == "diagnostic" || head.ID == "paused" {
 		return view, "", "", nil
 	}
 	if head.Kind == scheduler.KindReview && head.ConceptID == productConcept {
@@ -788,7 +826,8 @@ func (s *Server) homeForLocked(id string, head *scheduler.Recommendation, clearI
 		view.Waiting = next == nil
 		return view, "", "", err
 	}
-	if head.Kind != scheduler.KindPractice && head.Kind != scheduler.KindLearn {
+	quiet := head.ID == "graph" && s.grade4 && head.Badge != "A good place to pause"
+	if !quiet && head.Kind != scheduler.KindPractice && head.Kind != scheduler.KindLearn {
 		return view, "", "", nil
 	}
 	resumeConceptID := ""
@@ -815,13 +854,22 @@ func (s *Server) homeForLocked(id string, head *scheduler.Recommendation, clearI
 		}
 	}
 	if view.Resume == "" {
-		s.grade4LessonMu.Lock()
-		st, err := s.loadGrade4LessonForHome(id, head.ConceptID, head.Kind == scheduler.KindPractice && head.Reason == scheduler.ReasonPrerequisite)
-		s.grade4LessonMu.Unlock()
+		var candidates []*grade4LessonBookmarkState
+		if quiet {
+			candidates, err = s.quietGrade4Bookmarks(id)
+		} else {
+			s.grade4LessonMu.Lock()
+			var st *grade4LessonBookmarkState
+			st, err = s.loadGrade4LessonForHome(id, head.ConceptID, head.Kind == scheduler.KindPractice && head.Reason == scheduler.ReasonPrerequisite)
+			s.grade4LessonMu.Unlock()
+			if st != nil && (st.ConceptID == head.ConceptID || st.KPIndex > 0 || st.Answered > 0 || strings.TrimSpace(st.Draft) != "" || st.VisualDraft != nil) {
+				candidates = append(candidates, st)
+			}
+		}
 		if err != nil {
 			return view, "", "", err
-		} else if st != nil &&
-			(st.ConceptID == head.ConceptID || st.KPIndex > 0 || st.Answered > 0 || strings.TrimSpace(st.Draft) != "" || st.VisualDraft != nil) {
+		}
+		for _, st := range candidates {
 			el, err := s.eng.EligibilityFor(id, st.ConceptID)
 			if err != nil {
 				return view, "", "", err
@@ -842,8 +890,9 @@ func (s *Server) homeForLocked(id string, head *scheduler.Recommendation, clearI
 					if resumeTitle == "" {
 						resumeTitle = st.ConceptID
 					}
+					break
 				}
-			} else if clearIneligible {
+			} else if clearIneligible && !quiet {
 				s.grade4LessonMu.Lock()
 				store, storeErr := s.loadGrade4LessonStore(id)
 				if storeErr == nil && store != nil {

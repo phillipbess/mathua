@@ -18,6 +18,7 @@ from contextlib import closing, contextmanager
 import curriculum
 import frontend
 import presentation
+import recovery
 import routes
 
 HERE = Path(__file__).resolve().parent
@@ -93,13 +94,15 @@ GROUPS = {
         "WeeklyPracticeRecoveryGuidance", "PlacementProbeIdentityAndRetryReportingSentinel",
         "VisualDraftCompareAndSubZerosSentinel", "PracticeRestartPrefersUnseenStems",
         "LessonStateCrossLessonOrderingAndSwitch", "InterleavedLessonDraftSentinel",
+        "QuietQueueResumeSentinel", "CourseCompletionEvidenceSentinel", "HonestCompletionCopy",
+        "FactorContrastSentinel", "FactorMultipleKP2Integrity",
     ],
 }
 CID = "frac.basics.equivalent"
 LIVE = ["diagnostic replay", "parent pause", "restart and recovery", "scratch while opening", "real placeholder",
         "rapid strip draft", "mobile miss", "saved answer", "paper topic parity", "parent and HTML",
         "parent profile handoff", "unfinished plot fraction", "spoken worked example",
-        "ungraded working boxes", "prediction and picture", "section correction"] + routes.STAGES + presentation.STAGES
+        "ungraded working boxes", "prediction and picture", "section correction"] + routes.STAGES + recovery.STAGES + presentation.STAGES
 
 
 def require(ok, message):
@@ -298,6 +301,8 @@ def live(binary, env, channel, report):
         # Keep the normal auth, write and throttling policies enabled.
         with serve(binary, port, db, env):
             routes.run(browser, base, db, report)
+        with serve(binary, port, db, env):
+            recovery.run(browser, base, db, wire, report)
         with serve(binary, port, db, env):
             presentation.run(browser, base, db, wire, capture_speech, report)
         ctx.close()

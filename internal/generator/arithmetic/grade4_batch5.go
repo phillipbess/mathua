@@ -65,6 +65,7 @@ func grade4EvenOddProblem(kp int) generator.Problem {
 			ans, other, word = "Even", "Odd", "even (0, 2, 4, 6 or 8)"
 		}
 		p := generator.MultipleChoice(fmt.Sprintf("Is %d even or odd?", v), ans, other)
+		p.Facts = map[string]string{"value": strconv.Itoa(v)}
 		p.Explanation = fmt.Sprintf("Tens always split into pairs, so check only the ones digit: %d ends in %d, which is %s.", v, v%10, word)
 		p.KPOrdinal = kp
 		return p
@@ -229,10 +230,18 @@ func grade4FactorFindProblem(kp int) generator.Problem {
 		for i, f := range factors {
 			fStr[i] = strconv.Itoa(f)
 		}
+		explanation := fmt.Sprintf("Test factor pairs from 1 upward until pairs meet: %s. All factors of %d: %s.", strings.Join(pairs, ", "), n, strings.Join(fStr, ", "))
+		if len(factors) == 2 {
+			stop := 2
+			for stop*stop <= n {
+				stop++
+			}
+			explanation = fmt.Sprintf("Try dividing %d by each number from 2 through %d. Each leaves a remainder. Stop there because %d x %d = %d is already more than %d. Two factors that large could never make %d. The only pair is 1 x %d.", n, stop-1, stop, stop, stop*stop, n, n, n)
+		}
 		return generator.Problem{
 			Question:    fmt.Sprintf("List all factors of %d. Answer with numbers separated by commas.", n),
 			Answer:      strings.Join(fStr, ","),
-			Explanation: fmt.Sprintf("Test factor pairs from 1 upward until pairs meet: %s. All factors of %d: %s.", strings.Join(pairs, ", "), n, strings.Join(fStr, ", ")),
+			Explanation: explanation,
 			Facts:       map[string]string{"n": strconv.Itoa(n), "factors": strings.Join(fStr, ", ")},
 			KPOrdinal:   kp,
 		}
@@ -509,12 +518,14 @@ func grade4FactorMultipleProblem(kp int) generator.Problem {
 				dVals = append(dVals, v)
 			}
 		}
-		return makeG4ArithChoice(kp, g4ArithChoice{
+		p := makeG4ArithChoice(kp, g4ArithChoice{
 			stem:        fmt.Sprintf("Which number is a factor of %d?", n),
 			correct:     strconv.Itoa(ans),
 			distractors: [3]string{strconv.Itoa(dVals[0]), strconv.Itoa(dVals[1]), strconv.Itoa(dVals[2])},
 			explanation: fmt.Sprintf("%d fits evenly inside %d (%d x %d = %d), so %d is a factor of %d.", ans, n, ans, n/ans, n, ans, n),
 		})
+		p.Facts["factor_target"] = strconv.Itoa(n)
+		return p
 	case 2:
 		// Which list contains ONLY multiples of m? Match span, starting window (>= 10),
 		// final-value rank (0..3) and equal-spacing probability (25% on key and each

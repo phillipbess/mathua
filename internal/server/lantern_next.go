@@ -232,18 +232,18 @@ func (s *Server) refineGrade4EndState(id string, primary *scheduler.Recommendati
 			if enrichmentOpen < 0 {
 				enrichmentOpen = 0
 			}
-			if masteredInScope >= approvedCount {
-				needing := s.grade4MasteredNeedingCheck(id, progress)
-				primary.Badge = "Grade 4 course complete"
-				primary.Detail = formatGrade4CompleteDetail(approvedCount, needing)
-				return
-			}
 			if masteredNonEnrichment+placementCoreScheduled+placementCorePlacementOnly+placementFoundations >= requiredCount {
-				needing := s.grade4MasteredNeedingCheck(id, progress)
+				proof := s.grade4EndEvidenceFor(id, progress)
+				if masteredInScope == approvedCount && proof.available && proof.confirmed == approvedCount && len(proof.needing) == 0 {
+					primary.Badge = "Grade 4 course complete"
+					primary.Detail = "You’ve shown every Grade 4 skill on your own. " + grade4ParentDecision
+					return
+				}
 				primary.Badge = "Assigned Grade 4 path complete for now"
-				primary.Detail = formatGrade4AssignedPathDetail(
-					masteredInScope, approvedCount, placementCoreScheduled, placementCorePlacementOnly, placementFoundations, enrichmentOpen, needing,
-				)
+				if masteredInScope >= approvedCount || !proof.available {
+					primary.Badge = grade4PracticeCaughtUp
+				}
+				primary.Detail = formatGrade4AssignedPathDetail(approvedCount, placementCoreScheduled, placementCorePlacementOnly, placementFoundations, enrichmentOpen, proof)
 				return
 			}
 		}
@@ -257,51 +257,52 @@ func (s *Server) refineGrade4EndState(id string, primary *scheduler.Recommendati
 	}
 }
 
-// grade4MasteredNeedingCheck returns titles of approved Grade 4 topics (including
-// arith.mult.double / Lantern) that hold engine MASTERED credit yet currently
-// show needs_check or mixed independent evidence.
-func (s *Server) grade4MasteredNeedingCheck(id string, progress map[string]*storage.ConceptProgress) []string {
-	if s.repo == nil {
-		return nil
-	}
-	attempts, err := s.repo.GetAttemptsForStudent(id)
-	if err != nil || len(attempts) == 0 {
-		return nil
-	}
-	now := time.Now().UTC()
-	var titles []string
-	if lp := progress[productConcept]; lp != nil && mastery.Status(lp.Status) == mastery.StatusMastered {
-		seen, _ := s.lanternSeen(id)
-		lanternNeeds := summarizeLantern(attempts, seen, now).Retention.State == "needs_check"
-		if !lanternNeeds {
-			for _, note := range lanternNotesAt(attempts, seen, now) {
-				if note.Status == "missed" {
-					lanternNeeds = true
-					break
-				}
-			}
-		}
-		if lanternNeeds {
-			title := "Two-digit multiplication"
-			if dag := s.eng.GetDAG(); dag != nil {
-				if c := dag.Concept(productConcept); c != nil && strings.TrimSpace(c.Label) != "" {
-					title = c.Label
-				}
-			}
-			titles = append(titles, title)
-		}
-	}
-	for _, t := range grade4TopicCoverage(attempts, now) {
-		if t.Status != "needs_check" && t.Status != "mixed" {
-			continue
-		}
-		if p := progress[t.ConceptID]; p != nil && mastery.Status(p.Status) == mastery.StatusMastered {
-			titles = append(titles, t.Title)
-		}
-	}
-	return titles
+// The queue can run out of assignments after practice alone. Use the same
+// current evidence as the report. A permanent star by itself survives a miss.
+type grade4EndEvidence struct {
+	confirmed int
+	needing   []string
+	available bool
 }
 
+func (s *Server) grade4EndEvidenceFor(id string, progress map[string]*storage.ConceptProgress) grade4EndEvidence {
+	if s.repo == nil {
+		return grade4EndEvidence{}
+	}
+	attempts, seen, err := s.lanternReportHistory(id)
+	if err != nil {
+		return grade4EndEvidence{}
+	}
+	now := time.Now().UTC()
+	result := grade4EndEvidence{available: true}
+	groups, _ := groupSkyAttempts(attempts, now)
+	tier, _, _ := evaluatePermanentLanternStar(groups[productConcept], seen, progress[productConcept])
+	lanternNeeds := summarizeLantern(attempts, seen, now).Retention.State == "needs_check"
+	for _, note := range lanternNotesAt(attempts, seen, now) {
+		if note.Status == "missed" {
+			lanternNeeds = true
+			break
+		}
+	}
+	if lanternNeeds {
+		title := "Two-digit multiplication"
+		if c := s.eng.GetDAG().Concept(productConcept); c != nil && strings.TrimSpace(c.Label) != "" {
+			title = c.Label
+		}
+		result.needing = append(result.needing, title)
+	} else if tier == "starlit" || tier == "golden" {
+		result.confirmed++
+	}
+	for _, topic := range grade4TopicCoverage(attempts, now) {
+		switch topic.Status {
+		case "demonstrated", "retained":
+			result.confirmed++
+		case "needs_check", "mixed":
+			result.needing = append(result.needing, topic.Title)
+		}
+	}
+	return result
+}
 func formatGrade4NeedList(titles []string) string {
 	if len(titles) <= 3 {
 		return strings.Join(titles, "; ")
@@ -323,77 +324,38 @@ func grade4Verb(n int, singular, pluralWord string) string {
 	return pluralWord
 }
 
-func formatGrade4CompleteDetail(approvedCount int, needing []string) string {
-	if len(needing) > 0 {
-		return fmt.Sprintf("All %d Grade 4 topics hold course credit, though %s currently %s a fresh check (%s). Spaced reviews will recheck what needs another look, and moving beyond Grade 4 is a parent decision (later catalog topics have not been through this Grade 4 review).",
-			approvedCount,
-			grade4Plural(len(needing), "topic", "topics"),
-			grade4Verb(len(needing), "needs", "need"),
-			formatGrade4NeedList(needing))
-	}
-	return "Every approved Grade 4 topic is mastered. Spaced reviews will keep them sharp, and moving beyond Grade 4 is a parent decision (later catalog topics have not been through this Grade 4 review)."
-}
+const grade4PracticeCaughtUp = "Grade 4 practice is caught up"
+const grade4ParentDecision = "Moving beyond Grade 4 is a parent decision."
 
-func formatGrade4AssignedPathDetail(masteredInScope, approvedCount, coreScheduled, corePlacementOnly, foundations, enrichmentOpen int, needing []string) string {
-	const g5Note = "Spaced reviews will keep mastered skills sharp, and moving beyond Grade 4 is a parent decision (later catalog topics have not been through this Grade 4 review)."
-	const g5RecheckNote = "Spaced reviews will recheck what needs another look, and moving beyond Grade 4 is a parent decision (later catalog topics have not been through this Grade 4 review)."
-	creditLead := fmt.Sprintf("%d of %d Grade 4 topics are mastered", masteredInScope, approvedCount)
-	endNote := g5Note
-	if len(needing) > 0 {
-		creditLead = fmt.Sprintf("%d of %d Grade 4 topics hold course credit, though %d currently %s a fresh check (%s)",
-			masteredInScope, approvedCount, len(needing), grade4Verb(len(needing), "needs", "need"), formatGrade4NeedList(needing))
-		endNote = g5RecheckNote
+func formatGrade4AssignedPathDetail(approved, scheduled, placement, foundations, enrichment int, proof grade4EndEvidence) string {
+	parts := []string{}
+	if !proof.available {
+		parts = append(parts, "Your practice is saved. Check your progress again later.")
+	} else if proof.confirmed == 0 {
+		parts = append(parts, "Your practice is saved. Fresh checks show which skills you can use on your own.")
+	} else {
+		parts = append(parts, fmt.Sprintf("You’ve shown %d of %d skills on your own.", proof.confirmed, approved))
 	}
-	enrichNote := ""
-	if enrichmentOpen > 0 {
-		enrichNote = fmt.Sprintf(" %d optional enrichment %s %s available without blocking Grade 4 completion.",
-			enrichmentOpen, grade4Verb(enrichmentOpen, "topic", "topics"), grade4Verb(enrichmentOpen, "remains", "remain"))
+	if n := len(proof.needing); n > 0 {
+		parts = append(parts, fmt.Sprintf("%s currently %s a fresh check (%s).",
+			grade4Plural(n, "topic", "topics"), grade4Verb(n, "needs", "need"), formatGrade4NeedList(proof.needing)))
 	}
-	switch {
-	case coreScheduled > 0:
-		parts := fmt.Sprintf("%s. %s from the starting check %s scheduled for light spaced confirmation",
-			creditLead, grade4Plural(coreScheduled, "core skill", "core skills"), grade4Verb(coreScheduled, "is", "are"))
-		if corePlacementOnly > 0 && foundations > 0 {
-			return fmt.Sprintf("%s; %s and %s rest on placement.%s",
-				parts, grade4Plural(corePlacementOnly, "other core skill", "other core skills"), grade4Plural(foundations, "earlier foundation", "earlier foundations"), enrichNote)
-		}
-		if corePlacementOnly > 0 {
-			return fmt.Sprintf("%s; %s %s on placement.%s",
-				parts, grade4Plural(corePlacementOnly, "other core skill", "other core skills"), grade4Verb(corePlacementOnly, "rests", "rest"), enrichNote)
-		}
-		if foundations > 0 {
-			return fmt.Sprintf("%s and %s %s on placement.%s",
-				parts, grade4Plural(foundations, "earlier foundation", "earlier foundations"), grade4Verb(foundations, "rests", "rest"), enrichNote)
-		}
-		return parts + "." + enrichNote
-	case corePlacementOnly > 0:
-		if len(needing) > 0 {
-			if foundations > 0 {
-				return fmt.Sprintf("%s; %s and %s rest on placement.%s %s",
-					creditLead, grade4Plural(corePlacementOnly, "core skill", "core skills"), grade4Plural(foundations, "earlier foundation", "earlier foundations"), enrichNote, endNote)
-			}
-			return fmt.Sprintf("%s; %s %s on placement.%s %s",
-				creditLead, grade4Plural(corePlacementOnly, "core skill", "core skills"), grade4Verb(corePlacementOnly, "rests", "rest"), enrichNote, endNote)
-		}
-		if foundations > 0 {
-			return fmt.Sprintf("%s (%s and %s rest on placement).%s %s",
-				creditLead, grade4Plural(corePlacementOnly, "core skill", "core skills"), grade4Plural(foundations, "earlier foundation", "earlier foundations"), enrichNote, endNote)
-		}
-		return fmt.Sprintf("%s (%s %s on placement).%s %s",
-			creditLead, grade4Plural(corePlacementOnly, "core skill", "core skills"), grade4Verb(corePlacementOnly, "rests", "rest"), enrichNote, endNote)
-	default:
-		if foundations == 0 {
-			if len(needing) > 0 {
-				return fmt.Sprintf("%s.%s %s", creditLead, enrichNote, endNote)
-			}
-			return fmt.Sprintf("All core Grade 4 topics are mastered (%d of %d mastered).%s %s",
-				masteredInScope, approvedCount, enrichNote, endNote)
-		}
-		if len(needing) > 0 {
-			return fmt.Sprintf("%s; %s %s on placement.%s %s",
-				creditLead, grade4Plural(foundations, "earlier foundation", "earlier foundations"), grade4Verb(foundations, "rests", "rest"), enrichNote, endNote)
-		}
-		return fmt.Sprintf("All core Grade 4 topics are mastered (%d of %d mastered; %s %s on placement).%s %s",
-			masteredInScope, approvedCount, grade4Plural(foundations, "earlier foundation", "earlier foundations"), grade4Verb(foundations, "rests", "rest"), enrichNote, endNote)
+	if scheduled > 0 {
+		parts = append(parts, fmt.Sprintf("%s from the starting check %s scheduled for another look.", grade4Plural(scheduled, "core skill", "core skills"), grade4Verb(scheduled, "is", "are")))
 	}
+	var placed []string
+	if placement > 0 {
+		placed = append(placed, grade4Plural(placement, "core skill", "core skills"))
+	}
+	if foundations > 0 {
+		placed = append(placed, grade4Plural(foundations, "earlier foundation", "earlier foundations"))
+	}
+	if len(placed) > 0 {
+		parts = append(parts, fmt.Sprintf("%s %s based on the starting check.", strings.Join(placed, " and "), grade4Verb(placement+foundations, "is", "are")))
+	}
+	if enrichment > 0 {
+		parts = append(parts, fmt.Sprintf("%s %s available without blocking Grade 4 completion.",
+			grade4Plural(enrichment, "optional enrichment topic", "optional enrichment topics"), grade4Verb(enrichment, "remains", "remain")))
+	}
+	return strings.Join(append(parts, grade4ParentDecision), " ")
 }

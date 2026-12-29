@@ -3810,7 +3810,7 @@ func runVC2x2Experiment(t *testing.T, cfg vc2x2Config, outDir string) vc2x2Exper
 				nextConsistent = (pTitle != "" && strings.Contains(wnext, pTitle)) ||
 					(pKind == "review" && strings.Contains(strings.ToLower(wnext), "review")) ||
 					(pKind == "mastery_check" && strings.Contains(strings.ToLower(wnext), "check")) ||
-					((pID == "graph" || (pCID == "" && pTitle == "")) && (strings.Contains(wnext, "Nothing else is ready right now") || strings.Contains(wnext, "Every approved Grade 4 topic is") || strings.Contains(wnext, "Grade 4 topics are mastered")))
+					((pID == "graph" || (pCID == "" && pTitle == "")) && (strings.Contains(wnext, "Nothing else is ready right now") || (prim["detail"] != nil && prim["detail"] != "" && prim["detail"] == wnext)))
 			}
 		}
 

@@ -1581,7 +1581,7 @@ func TestGrade4EndStateAndPostMissRetention(t *testing.T) {
 	}
 	pMastered := &scheduler.Recommendation{ID: "graph"}
 	h.app.refineGrade4EndState(st.ID, pMastered, "")
-	if pMastered.Badge != "Grade 4 course complete" || !strings.Contains(pMastered.Detail, "is mastered.") {
+	if pMastered.Badge != grade4PracticeCaughtUp || strings.Contains(pMastered.Detail, "mastered") || !strings.Contains(pMastered.Detail, "on your own") {
 		t.Fatalf("all-mastered end state mismatch: %+v", pMastered)
 	}
 	// Replace one Grade 1-3 foundation with placement-inferred -> "Assigned Grade 4 path complete for now"
@@ -2443,11 +2443,11 @@ func TestGrade4HonestCompletionCopy(t *testing.T) {
 		return rec.Badge, rec.Detail
 	}
 
-	// 1. All 74 mastered -> Grade 4 course complete + Grade 5 parent-decision notice.
+	// 1. The queue is quiet. No independent answers support a course completion claim.
 	b1, d1 := seedAndCheck("complete-all-74", func(cid string) *storage.ConceptProgress {
 		return &storage.ConceptProgress{Status: "MASTERED", Streak: 3, Attempts: 4, MasteredAt: &now, LastAttempted: &now, NextReviewDue: &future}
 	})
-	if b1 != "Grade 4 course complete" || !strings.Contains(d1, "parent decision") {
+	if b1 != grade4PracticeCaughtUp || strings.Contains(d1, "mastered") || !strings.Contains(d1, "parent decision") {
 		t.Fatalf("all-mastered got badge=%q detail=%q", b1, d1)
 	}
 
@@ -2477,14 +2477,14 @@ func TestGrade4HonestCompletionCopy(t *testing.T) {
 		t.Fatalf("lantern-placement got badge=%q detail=%q", b3, d3)
 	}
 
-	// 4. All core Grade 4 topics genuinely mastered; only Grade 1-3 foundations rest on placement.
+	// 4. All core Grade 4 topics have scheduler credit only; only Grade 1-3 foundations rest on placement.
 	b4, d4 := seedAndCheck("complete-all-core-mastered", func(cid string) *storage.ConceptProgress {
 		if !concepts.IsGrade4Core(cid) {
 			return &storage.ConceptProgress{Status: "PRACTICING", PlacementSeeded: true, WeaknessScore: 0.1, LastAttempted: &now}
 		}
 		return &storage.ConceptProgress{Status: "MASTERED", Streak: 3, Attempts: 4, MasteredAt: &now, LastAttempted: &now, NextReviewDue: &future}
 	})
-	if b4 != "Assigned Grade 4 path complete for now" || !strings.Contains(d4, "All core Grade 4 topics are mastered") || !strings.Contains(d4, "parent decision") {
+	if b4 != "Assigned Grade 4 path complete for now" || strings.Contains(d4, "mastered") || !strings.Contains(d4, "on your own") || !strings.Contains(d4, "parent decision") {
 		t.Fatalf("all-core-mastered got badge=%q detail=%q", b4, d4)
 	}
 
@@ -2538,7 +2538,7 @@ func TestGrade4HonestCompletionCopy(t *testing.T) {
 	if strings.Contains(rec6.Detail, "topics are mastered") {
 		t.Fatalf("st6 must separate course credit from needs-check evidence: %q", rec6.Detail)
 	}
-	if !strings.Contains(rec6.Detail, "hold course credit, though 2 currently need a fresh check (Equivalent fractions; Points, lines, rays and segments)") {
+	if !strings.Contains(rec6.Detail, "2 topics currently need a fresh check (Equivalent fractions; Points, lines, rays and segments)") {
 		t.Fatalf("st6 detail missing explicit 2 needs-check skills: %q", rec6.Detail)
 	}
 
@@ -2567,7 +2567,7 @@ func TestGrade4HonestCompletionCopy(t *testing.T) {
 	}
 	rec7 := &scheduler.Recommendation{ID: "graph", Badge: "All caught up", Detail: "placeholder"}
 	s.refineGrade4EndState(st7.ID, rec7, "")
-	if rec7.Badge != "Grade 4 course complete" ||
+	if rec7.Badge != grade4PracticeCaughtUp ||
 		strings.Contains(rec7.Detail, "Every approved Grade 4 topic is mastered") ||
 		!strings.Contains(rec7.Detail, "1 topic currently needs a fresh check (Two-digit multiplication)") {
 		t.Fatalf("st7 detail failed Lantern parity: badge=%q detail=%q", rec7.Badge, rec7.Detail)
@@ -2605,7 +2605,7 @@ func TestGrade4HonestCompletionCopy(t *testing.T) {
 	rec8 := &scheduler.Recommendation{ID: "graph", Badge: "All caught up", Detail: "placeholder"}
 	s.refineGrade4EndState(st8.ID, rec8, "")
 	if strings.Contains(rec8.Detail, "All core Grade 4 topics are mastered") ||
-		!strings.Contains(rec8.Detail, "though 4 currently need a fresh check") ||
+		!strings.Contains(rec8.Detail, "4 topics currently need a fresh check") ||
 		!strings.Contains(rec8.Detail, "+1 more") {
 		t.Fatalf("st8 detail failed 4-skill truncation check: %q", rec8.Detail)
 	}
@@ -2630,7 +2630,7 @@ func TestGrade4HonestCompletionCopy(t *testing.T) {
 	rec9 := &scheduler.Recommendation{ID: "graph", Badge: "All caught up", Detail: "placeholder"}
 	s.refineGrade4EndState(st9.ID, rec9, "")
 	if rec9.Badge != "Assigned Grade 4 path complete for now" ||
-		!strings.Contains(rec9.Detail, "All core Grade 4 topics are mastered (72 of 74 mastered)") ||
+		strings.Contains(rec9.Detail, "mastered") || !strings.Contains(rec9.Detail, "on your own") ||
 		!strings.Contains(rec9.Detail, "2 optional enrichment topics remain available without blocking Grade 4 completion") ||
 		strings.Contains(rec9.Detail, "earlier foundation") {
 		t.Fatalf("st9 enrichment-open failed: badge=%q detail=%q", rec9.Badge, rec9.Detail)

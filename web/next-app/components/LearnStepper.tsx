@@ -250,6 +250,8 @@ const VALID_RETRY_FOCUSES = new Set([
   'non_unit_circle_turn_reverse',
   'left_of_1',
   'exact_fit',
+  'ones_contrast',
+  'factor_contrast',
   'regroup',
 ])
 
@@ -258,6 +260,8 @@ function sanitizeRetryFocus(value: unknown, answered: number, correct: number, c
   const trimmed = value.trim()
   if (!trimmed || !VALID_RETRY_FOCUSES.has(trimmed)) return undefined
   if (answered <= 0 || answered <= correct) return undefined
+  if (trimmed === 'ones_contrast' && (conceptId !== 'arith.factor.even_odd' || kpIndex !== 0)) return undefined
+  if (trimmed === 'factor_contrast' && (conceptId !== 'arith.factor.multiple' || kpIndex !== 1)) return undefined
   if (trimmed === 'regroup' && conceptId === 'arith.add.four_digit' && kpIndex === 2) return undefined
   return trimmed
 }
@@ -1562,6 +1566,10 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
               const per = Number(nums[1])
               if (per > 0 && total % per === 0) return 'exact_fit'
             }
+          }
+          if (conceptId === 'arith.factor.even_odd' && kpIndex === 0) return 'ones_contrast'
+          if (conceptId === 'arith.factor.multiple' && kpIndex === 1 && /^Which number is a factor of \d+\?/i.test(entry.q.question.trim())) {
+            return 'factor_contrast'
           }
           if (promptNeedsRegroup(conceptId, entry.q.question) || activeRetryFocusRef.current === 'regroup') {
             return 'regroup'

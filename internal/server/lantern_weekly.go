@@ -422,7 +422,7 @@ func (s *Server) lanternWeeklyWithRec(id string, h []storage.AttemptEntry, seen 
 	switch {
 	case pick == nil || pick.ID == "graph":
 		out.Next = "Nothing else is ready right now. The work is saved."
-		if pick != nil && (pick.Badge == "Grade 4 course complete" || pick.Badge == "Assigned Grade 4 path complete for now") && pick.Detail != "" {
+		if pick != nil && (pick.Badge == grade4PracticeCaughtUp || pick.Badge == "Grade 4 course complete" || pick.Badge == "Assigned Grade 4 path complete for now") && pick.Detail != "" {
 			out.Next = pick.Detail
 		}
 	case pick.ID == "diagnostic":

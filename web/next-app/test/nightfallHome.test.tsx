@@ -243,9 +243,29 @@ describe('Nightfall home', () => {
     expect(await screen.findByRole('link', { name: 'Resume' })).toHaveAttribute('href', '/onboard?resume=1')
   })
 
+  it('keeps a quiet queue separate from independent mastery', async () => {
+    const detail = 'Your practice is saved. Fresh checks show which skills you can use on your own.'
+    const idle = { ...primary, id: 'graph', conceptId: '', conceptTitle: '', badge: 'Grade 4 practice is caught up', detail }
+    next.mockResolvedValueOnce({ ...queue, primary: idle, family: {} })
+    const first = show()
+    expect(await screen.findByText(idle.badge)).toBeInTheDocument()
+    expect(screen.getByText(detail)).toBeInTheDocument()
+    expect(screen.queryByText(/course complete|mastered/i)).toBeNull()
+    first.unmount()
+
+    next.mockResolvedValueOnce({
+      ...queue,
+      primary: idle,
+      family: { resume: 'study', href: '/learn?concept=stat.data.line_plot', title: 'Line plots' },
+    })
+    show()
+    expect(await screen.findByRole('link', { name: 'Resume' })).toHaveAttribute('href', '/learn?concept=stat.data.line_plot')
+    expect(screen.queryByText(idle.badge)).toBeNull()
+  })
+
   it('shows honest Grade 4 completion copy when graph fallback reports course end and suppresses it while waiting', async () => {
     const completeDetail =
-      '57 of 74 Grade 4 topics are mastered (1 core skill and 16 earlier foundations rest on placement). Spaced reviews will keep mastered skills sharp, and moving beyond Grade 4 is a parent decision (later catalog topics have not been through this Grade 4 review).'
+      'You’ve shown 57 of 74 skills on your own. 1 core skill and 16 earlier foundations are based on the starting check. Moving beyond Grade 4 is a parent decision.'
     next.mockResolvedValueOnce({
       ...queue,
       primary: {
@@ -272,7 +292,7 @@ describe('Nightfall home', () => {
         conceptId: '',
         conceptTitle: '',
         badge: 'Grade 4 course complete',
-        detail: 'Every approved Grade 4 topic is mastered.',
+        detail: 'You’ve shown every Grade 4 skill on your own.',
         action: { type: 'learn', href: '/graph' },
       },
       family: { waiting: true },

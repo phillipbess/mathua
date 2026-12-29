@@ -33,7 +33,7 @@ function describe({ primary, family }: RecommendationRes): Card {
   const resume = family?.resume
   const href = resume ? family?.href : primary.action?.href
   if (!resume && (primary.id === 'graph' || family?.waiting)) {
-    const isCourseEnd = !family?.waiting && (primary.badge === 'Grade 4 course complete' || primary.badge === 'Assigned Grade 4 path complete for now')
+    const isCourseEnd = !family?.waiting && (primary.badge === 'Grade 4 practice is caught up' || primary.badge === 'Grade 4 course complete' || primary.badge === 'Assigned Grade 4 path complete for now')
     return {
       label: isCourseEnd ? 'Grade 4 mathematics' : 'The Lantern Observatory',
       title: isCourseEnd ? primary.badge : 'A good place to stop',
