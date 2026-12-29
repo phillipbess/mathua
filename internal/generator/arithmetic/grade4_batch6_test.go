@@ -144,8 +144,8 @@ func TestGrade4Batch6GeneratorsAndKPIsolation(t *testing.T) {
 		if a2%100 == 0 || a2%100 == 50 || b2%100 == 0 || b2%100 == 50 || a2-b2 == est2 || est2 <= 0 {
 			t.Fatalf("estimate.sum KP 2 bad boundary/exact-equals-estimate: a=%d b=%d est=%d", a2, b2, est2)
 		}
-		if a2 == 684 && b2 == 219 {
-			t.Fatalf("estimate.sum KP 2 echoed worked 684-219")
+		if (a2 == 684 && b2 == 219) || (a2 == 718 && b2 == 289) {
+			t.Fatalf("estimate.sum KP 2 echoed worked example %d-%d", a2, b2)
 		}
 	}
 

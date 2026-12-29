@@ -415,4 +415,55 @@ describe('MathAnswerInput states', () => {
     unmount()
   })
 
+  it('preserves focusRef across key swaps and editor transitions and clears it on unmount', async () => {
+    const focusRef: { current: { focus: (options?: { immediate?: boolean }) => void } | null } = { current: null }
+
+    // 1. Key swap (like LearnStepper HTTP 409 remount) keeps focusRef bound to the incoming instance.
+    const { rerender, unmount } = render(
+      <MathAnswerInput key="q1" value="" onChange={() => {}} gradingType="numeric" conceptId="frac.basics.equivalent" focusRef={focusRef} />,
+    )
+    await waitFor(() => expect(field()).toBeTruthy())
+    expect(focusRef.current).not.toBeNull()
+
+    rerender(
+      <MathAnswerInput key="q2" value="" onChange={() => {}} gradingType="numeric" conceptId="frac.basics.equivalent" focusRef={focusRef} />,
+    )
+    await waitFor(() => expect(field()).toBeTruthy())
+    expect(focusRef.current).not.toBeNull()
+
+    // 2. Sibling focusRef handoff (like LearnStepper moving focusRef from Q1 to Q2):
+    // outgoing Q1 losing focusRef must not wipe incoming Q2's handle.
+    rerender(
+      <div>
+        <MathAnswerInput key="s1" value="1" onChange={() => {}} gradingType="numeric" conceptId="arith.add.single" focusRef={focusRef} ariaLabel="First input" />
+      </div>,
+    )
+    await waitFor(() => expect(focusRef.current).not.toBeNull())
+    rerender(
+      <div>
+        <MathAnswerInput key="s1" value="1" onChange={() => {}} gradingType="numeric" conceptId="arith.add.single" ariaLabel="First input" />
+        <MathAnswerInput key="s2" value="" onChange={() => {}} gradingType="numeric" conceptId="arith.add.single" focusRef={focusRef} ariaLabel="Second input" />
+      </div>,
+    )
+    await waitFor(() => expect(focusRef.current).not.toBeNull())
+
+    // 3. MathInput -> plain <Input> transition (like /onboard moving from fraction to text/number):
+    // child MathInput unmounting must not wipe the parent plain input's focusRef handle.
+    rerender(
+      <MathAnswerInput value="" onChange={() => {}} gradingType="comparison" conceptId="frac.ops.compare" focusRef={focusRef} />,
+    )
+    await waitFor(() => expect(field()).toBeTruthy())
+    expect(focusRef.current).not.toBeNull()
+    rerender(
+      <MathAnswerInput value="" onChange={() => {}} gradingType="numeric" conceptId="arith.add.single" nativeNumber focusRef={focusRef} ariaLabel="Plain input" />,
+    )
+    expect(focusRef.current).not.toBeNull()
+    focusRef.current?.focus()
+    expect(document.activeElement).toBe(document.querySelector('input[aria-label="Plain input"]'))
+
+    // 4. Full unmount clears focusRef to null so hosts can fall back to card focus.
+    unmount()
+    expect(focusRef.current).toBeNull()
+  })
+
 })

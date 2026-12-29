@@ -231,7 +231,7 @@ export function isStudyBlockCompletedToday(
 export function pickStudyBlockHighlight(events: readonly StudySessionEvent[]): string | null {
   for (let i = events.length - 1; i >= 0; i--) {
     if (events[i].kind === 'recovery' && events[i].topic) {
-      return `You came back to ${events[i].topic} and got the next one right.`
+      return `You got a problem right after a tricky one in ${events[i].topic}.`
     }
   }
   for (let i = events.length - 1; i >= 0; i--) {

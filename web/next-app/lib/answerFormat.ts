@@ -182,6 +182,23 @@ export function familyAnswerHint(conceptId: string, question: string, fallback: 
   return fallback
 }
 
+function isStandaloneComparisonPrompt(conceptId: string, question: string): boolean {
+  if (parseChoices(question)) return false
+  if (conceptId === 'frac.ops.compare') return true
+  if (conceptId === 'arith.dec.compare' || conceptId === 'arith.compare.whole') {
+    return /\b(?:enter|type|use|using)\s+.*(?:<|>|=)/i.test(question) || /___|\b__\b/.test(question)
+  }
+  return false
+}
+
+function normalizeStandaloneComparison(cleaned: string): '<' | '=' | '>' | null {
+  const s = cleaned.replace(/\\ /g, ' ').replace(/\\,/g, ' ').trim()
+  if (s === '<' || s === '\\lt' || s === '&lt;') return '<'
+  if (s === '>' || s === '\\gt' || s === '&gt;') return '>'
+  if (s === '=') return '='
+  return null
+}
+
 function isWholeNumberPrompt(conceptId: string, question: string): boolean {
   if (GRADE4_WHOLE_NUMBER_CONCEPTS.has(conceptId)) return true
   const trimmed = question.trim()
@@ -227,6 +244,10 @@ export function incompleteAnswerGuidance(
     .replace(/\\\)$/, '')
     .trim()
   if (!cleaned) return null
+  if (isStandaloneComparisonPrompt(conceptId, question)) {
+    if (normalizeStandaloneComparison(cleaned)) return null
+    return 'Enter one comparison symbol only: <, = or >.'
+  }
   // Classify the requested slots, never the value of either number. A wrong
   // quotient with an empty remainder must get exactly the same help.
   if (asksForQuotientAndRemainder(conceptId, question)) {

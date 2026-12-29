@@ -139,7 +139,9 @@ class JourneyControls(unittest.TestCase):
             path.write_text(json.dumps(good))
             self.assertEqual(status(), "PASS")
             for delta in [dict(error="Error"), dict(location="routes.py:exercise:1"), dict(failure_kind="browser policy"),
-                          dict(live=j.LIVE[:-1]), dict(groups={}), dict(frontend={}),
+                          dict(live=j.LIVE[:-1]), dict(groups={}),
+                          dict(groups={**good["groups"], "./internal/server": good["groups"]["./internal/server"][:-1]}),
+                          dict(frontend={}),
                           dict(forms=2759), dict(curriculum=dict(good["curriculum"], lantern_replay=False)),
                           dict(curriculum=dict(good["curriculum"], comparisons=615)), dict(curriculum=dict(good["curriculum"], utterances=303)),
                           dict(maintenance=ids[:1]*4),
@@ -167,26 +169,31 @@ class JourneyControls(unittest.TestCase):
         expected = {"Starting Check", "Learn", "Review", "Quiz", "Timed Quiz"}
         self.assertEqual({f"{r} at {w}" for w in (390, 1280) for r in expected}, set(j.routes.STAGES))
         self.assertEqual(len(set(j.LIVE)), len(j.LIVE))
-        self.assertEqual(len(j.LIVE), 51)
+        self.assertEqual(len(j.LIVE), 52)
         self.assertIn("read aloud default and opt-in", j.LIVE)
+        self.assertIn("comparison symbol guard", j.LIVE)
         self.assertEqual(j.LIVE[3:6], ["edit before reload", "scratch while opening", "real placeholder"])
         self.assertEqual(j.frontend.SUITES["mathInput.test.tsx"][0], 26)
-        self.assertGreaterEqual(j.frontend.SUITES["nightfallTools.test.tsx"][0], 24)
+        self.assertGreaterEqual(j.frontend.SUITES["nightfallTools.test.tsx"][0], 25)
         self.assertIn("phone question, guidance and Sky return", j.presentation.STAGES)
         self.assertIn("equivalent fractions and diagram scale", j.presentation.STAGES)
         self.assertIn("interrupted startup", j.presentation.STAGES)
-        self.assertEqual(sum(len(group) for group in j.GROUPS.values()), 52)
+        self.assertEqual(sum(len(group) for group in j.GROUPS.values()), 59)
         self.assertEqual(j.recovery.STAGES, ["quiet queue and saved lessons", "ones-digit contrast",
                                              "factor direction contrast", "interrupted product recovery",
                                              "live Sky topic continuity", "finished round after restart",
                                              "rapid fraction at Enter", "completed prerequisite route",
                                              "inclusive multiple retry", "whole list retry", "square factor retry",
                                              "restored plot removal", "fresh prerequisite check",
-                                             "readable navigation links", "warm-up answer targets", "unfinished remainder"])
+                                             "readable navigation links", "warm-up answer targets", "unfinished remainder",
+                                             "comparison symbol guard"])
         for name in ("LessonStateCrossLessonOrderingAndSwitch", "InterleavedLessonDraftSentinel",
                      "QuietQueueResumeSentinel", "CourseCompletionEvidenceSentinel", "HonestCompletionCopy",
-                     "FactorContrastSentinel", "FactorMultipleKP2Integrity", "PrerequisiteActionSentinel", "PrerequisiteProofSentinel"):
+                     "FactorContrastSentinel", "FactorMultipleKP2Integrity", "PrerequisiteActionSentinel", "PrerequisiteProofSentinel",
+                     "LessonFollowUp", "FollowUpAfterOtherWork", "LessonPrivacyAndClue", "PlacementWarmups"):
             self.assertIn(name, j.GROUPS["./internal/server"])
+        self.assertIn("ComparisonSymbolIntegritySentinel", j.GROUPS["./internal/engine"])
+        self.assertIn("CompareExplanationAndWholeSizeIntegrity", j.GROUPS["./internal/generator/fractions"])
         self.assertEqual(len(j.MAINTENANCE), 4)
 
     def test_deployed_roles(self):

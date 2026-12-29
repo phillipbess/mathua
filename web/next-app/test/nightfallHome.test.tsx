@@ -4,6 +4,7 @@ import ParentPage from '../app/family/page'
 import FamilyEntry from '../components/nightfall/FamilyEntry'
 import { getNext, login } from '../lib/api'
 import { authedFetch } from '../lib/auth'
+import { recordAccomplishment } from '../lib/nightfallStudyBlock'
 
 vi.mock('next/navigation', () => ({ usePathname: () => '/family', notFound: () => { throw new Error('No family page') } }))
 vi.mock('../lib/api', async importOriginal => ({
@@ -104,6 +105,65 @@ describe('Nightfall home', () => {
     expect(screen.queryByText('Four-digit addition')).toBeNull()
     expect(screen.queryByRole('link', { name: 'Resume' })).toBeNull()
     expect(screen.queryByText(/mastered|passed|all learned|\d+\s*(?:question|problem|item)/i)).toBeNull()
+  })
+  it('distinguishes follow-up skills with verified prior progress and keeps Sky fireflies out of continuity', async () => {
+    localStorage.setItem('mathua_guest_id', 'guest-followup-1')
+    const yesterday = new Date()
+    yesterday.setDate(yesterday.getDate() - 1)
+    recordAccomplishment('lesson_done', 'Rounding to thousands', yesterday.getTime(), 'guest-followup-1')
+
+    // 1. Reasoning follow-up after verified calculation success.
+    next.mockResolvedValueOnce({
+      ...queue,
+      family: {
+        resume: 'followup',
+        href: '/goals?quiz=1&lesson=lantern',
+        followup_skill: 'reasoning',
+        followup_prior: 'calculation',
+        lit: true,
+      },
+    })
+    const first = show()
+    expect(await screen.findByRole('heading')).toHaveTextContent('Try a fresh split-rows check')
+    expect(screen.getByText(/You solved a calculation on your own\./i)).toBeInTheDocument()
+    expect(screen.getByText(/Now show how to split the rows on your own with new numbers\./i)).toBeInTheDocument()
+    expect(screen.getByTestId('home-continuity')).toHaveTextContent('Yesterday you worked through Rounding to thousands.')
+    expect(screen.queryByText(/fireflies/i)).toBeNull()
+    first.unmount()
+
+    // 2. Application follow-up after verified reasoning success.
+    next.mockResolvedValueOnce({
+      ...queue,
+      family: {
+        resume: 'followup',
+        href: '/goals?quiz=1&lesson=lantern',
+        followup_skill: 'application',
+        followup_prior: 'reasoning',
+        lit: true,
+      },
+    })
+    const second = show()
+    expect(await screen.findByRole('heading')).toHaveTextContent('Try a fresh story-problem check')
+    expect(screen.getByText(/You showed how to split the rows\./i)).toBeInTheDocument()
+    expect(screen.getByText(/Now try a story problem on your own with new numbers\./i)).toBeInTheDocument()
+    second.unmount()
+
+    // 3. Calculation follow-up with no verified prior never invents a saved check.
+    localStorage.removeItem('mathua_nightfall_last_done:guest-followup-1')
+    next.mockResolvedValueOnce({
+      ...queue,
+      family: {
+        resume: 'followup',
+        href: '/goals?quiz=1&lesson=lantern',
+        followup_skill: 'calculation',
+        lit: true,
+      },
+    })
+    show()
+    expect(await screen.findByRole('heading')).toHaveTextContent('Try a fresh calculation check')
+    expect(screen.getByText(/You practiced this part\./i)).toBeInTheDocument()
+    expect(screen.queryByText(/You solved a|You showed how/i)).toBeNull()
+    expect(screen.queryByTestId('home-continuity')).toBeNull()
   })
   it('keeps pause priority over followup', async () => {
     next.mockResolvedValue({

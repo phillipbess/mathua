@@ -206,16 +206,50 @@ func latestNonDiagnosticProduct(rows []storage.AttemptEntry, a, b int) storage.A
 	return latest
 }
 
-// A first visit with a single starting check can omit redundant warm-ups.
-// Do not merge placement into quiz evidence. Once there is any other
-// attempt, or more than one session, use only the regular quiz rules.
+// A single identifiable current local-day starting check that probed the
+// target can omit directly demonstrated warm-up components. Unrelated work
+// outside multiplication is ignored without refreshing the placement clock.
+// Do not merge placement into quiz evidence; any relevant multiplication
+// practice, help, quiz attempt, contradiction, unknown/stale/future timing or
+// mixed diagnostic session keeps every warm-up protected under regular quiz rules.
 func startingWallChecks(rows []storage.AttemptEntry) map[string]bool {
+	return startingWallChecksAt(rows, time.Now())
+}
+
+func startingWallChecksAt(rows []storage.AttemptEntry, now time.Time) map[string]bool {
+	if len(rows) == 0 {
+		return nil
+	}
+	loc := now.Location()
+	if loc == nil {
+		loc = time.Local
+	}
+	ny, nm, nd := now.In(loc).Date()
+	var diagSession string
 	var target bool
 	groups := map[[2]int]bool{}
 	allGroupsCorrect := true
 	done := map[string]bool{}
 	for _, r := range rows {
-		if r.Source != "diagnostic" || r.SessionID == "" || r.SessionID != rows[0].SessionID {
+		if r.Source != "diagnostic" {
+			if r.ConceptID == "" || strings.HasPrefix(r.ConceptID, "arith.mult.") {
+				return nil
+			}
+			continue
+		}
+		if r.SessionID == "" {
+			return nil
+		}
+		if diagSession == "" {
+			diagSession = r.SessionID
+		} else if r.SessionID != diagSession {
+			return nil
+		}
+		if r.Timestamp.IsZero() || r.Timestamp.After(now) {
+			return nil
+		}
+		ry, rm, rd := r.Timestamp.In(loc).Date()
+		if ry != ny || rm != nm || rd != nd {
 			return nil
 		}
 		q := r.Question
@@ -258,9 +292,13 @@ func startingWallChecks(rows []storage.AttemptEntry) map[string]bool {
 // Check only the missing components of this worked example. The lesson
 // bookmark skips questions already handled in this sitting, including on reload.
 func (s *Server) nextWallCheck(rows []storage.AttemptEntry, after string) string {
+	return s.nextWallCheckAt(rows, after, time.Now())
+}
+
+func (s *Server) nextWallCheckAt(rows []storage.AttemptEntry, after string, now time.Time) string {
 	facts := quiz.TableEvidence(rows)
 	groups := quiz.LatestGrouping(rows)
-	checked := startingWallChecks(rows)
+	checked := startingWallChecksAt(rows, now)
 	for _, f := range wallFacts {
 		if after != "" {
 			if f.step == after {

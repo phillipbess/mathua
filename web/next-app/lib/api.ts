@@ -1529,6 +1529,8 @@ export interface RecommendationRes {
     lit?: boolean
     waiting?: boolean
     guided?: boolean
+    followup_skill?: 'calculation' | 'reasoning' | 'application'
+    followup_prior?: 'calculation' | 'reasoning' | 'application'
   }
   primary: Recommendation | null
   alternatives: Recommendation[]

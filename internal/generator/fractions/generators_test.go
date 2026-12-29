@@ -247,3 +247,70 @@ func TestGrade4CompareDistinctReasoning(t *testing.T) {
 		}
 	}
 }
+
+func TestGrade4CompareExplanationAndWholeSizeIntegrity(t *testing.T) {
+	g := &fracCompareGen{}
+	selfRewrite := regexp.MustCompile(`\b(\d+)/(\d+)\s*=\s*(\d+)/(\d+)\b`)
+	var sawKeepLeft, sawKeepRight, sawBothConvert, sawEqual int
+	for i := 0; i < 600; i++ {
+		p := g.Generate(generator.GeneratorContext{Difficulty: 0.6, Grade4: true, Seed: int64(71000 + i)})
+		for _, m := range selfRewrite.FindAllStringSubmatch(p.Explanation, -1) {
+			if m[1] == m[3] && m[2] == m[4] {
+				t.Fatalf("redundant self-rewrite %q in explanation: %q (q=%q)", m[0], p.Explanation, p.Question)
+			}
+		}
+		if strings.Contains(p.Explanation, "keep ") {
+			if strings.Contains(p.Explanation, " and rewrite ") {
+				sawKeepLeft++
+			}
+			if strings.Contains(p.Explanation, " and keep ") {
+				sawKeepRight++
+			}
+		}
+		if strings.Contains(p.Explanation, "Rewrite with common denominator ") {
+			sawBothConvert++
+		}
+		if p.Answer == "=" {
+			sawEqual++
+		}
+	}
+	if sawKeepLeft == 0 || sawKeepRight == 0 || sawBothConvert == 0 || sawEqual == 0 {
+		t.Fatalf("missing Grade 4 compare explanation variants: keepLeft=%d keepRight=%d both=%d eq=%d",
+			sawKeepLeft, sawKeepRight, sawBothConvert, sawEqual)
+	}
+
+	// Verify unknown-whole explanations distinguish number comparison from
+	// comparing actual amounts on different wholes, preserving all 32 keys.
+	counts := map[string]int{}
+	for _, ws := range g4WholeSizePool {
+		counts[ws.outcome]++
+		if ws.outcome != "unknown" {
+			continue
+		}
+		low := strings.ToLower(ws.expl)
+		for _, bad := range []string{"only on equal-length", "works only when both"} {
+			if strings.Contains(low, bad) {
+				t.Fatalf("unknown-whole explanation conflates number comparison with whole size (%q): %q", bad, ws.expl)
+			}
+		}
+		if strings.Contains(ws.stem, "5/8 of a ribbon roll") {
+			for _, want := range []string{"5/8 > 3/8", "16-inch and 8-inch", "10 inches", "3 inches", "5 inches", "6 inches"} {
+				if !strings.Contains(ws.expl, want) {
+					t.Fatalf("ribbon roll explanation missing %q: %q", want, ws.expl)
+				}
+			}
+		}
+		if strings.Contains(ws.stem, "2/5 of a bag of trail mix") {
+			for _, want := range []string{"4/5 > 2/5", "25-ounce", "10-ounce", "swapping bags"} {
+				if !strings.Contains(ws.expl, want) {
+					t.Fatalf("trail mix bag explanation missing %q: %q", want, ws.expl)
+				}
+			}
+		}
+	}
+	for _, outcome := range []string{"unknown", "a", "b", "equal"} {
+		if counts[outcome] != 8 {
+			t.Fatalf("whole-size pool outcome %q has %d items, want 8", outcome, counts[outcome])
+		}
+	}
+}

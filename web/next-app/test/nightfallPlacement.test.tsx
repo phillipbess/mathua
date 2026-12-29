@@ -1349,6 +1349,96 @@ describe('Nightfall Grade 4 starting check on /onboard', () => {
     expect(afterDelayedResume.draft?.answer).toBe('120')
   })
 
+  it('moves focus to the active question card on choice items across typed-to-choice Next, Pause/Resume and reload', async () => {
+    const typedQ1 = {
+      session_id: 'fam-focus-1',
+      concept_id: 'arith.add.single',
+      concept_name: 'Single-digit addition',
+      question: '4 + 5 = ?',
+      grading_type: 'numeric',
+      work_id: 'arith.add.single.0.false',
+      done: false,
+      progress: { answered: 0, estimated_total: 6, min_total: 4, max_total: 10, probe_budget: 10, done: false },
+    }
+    const choiceQ1 = {
+      session_id: 'fam-focus-1',
+      concept_id: 'arith.compare.whole',
+      concept_name: 'Compare whole numbers',
+      question: 'Compare 985 and 1,024.\n\nA) less than (<)\n\nB) greater than (>)\n\nC) equal to (=)',
+      grading_type: 'multiple_choice',
+      work_id: 'arith.compare.whole.1.false',
+      done: false,
+      progress: { answered: 1, estimated_total: 6, min_total: 4, max_total: 10, probe_budget: 10, done: false },
+    }
+    const choiceQ2 = {
+      session_id: 'fam-focus-1',
+      concept_id: 'frac.ops.benchmark',
+      concept_name: 'Benchmark fractions',
+      question: 'Compare 5/8 to 1/2.\n\nA) Greater than 1/2 (>)\n\nB) Less than 1/2 (<)\n\nC) Equal to 1/2 (=)',
+      grading_type: 'multiple_choice',
+      work_id: 'frac.ops.benchmark.2.false',
+      done: false,
+      progress: { answered: 2, estimated_total: 6, min_total: 4, max_total: 10, probe_budget: 10, done: false },
+    }
+    vi.mocked(api.startGoalDiagnostic).mockResolvedValueOnce(typedQ1 as never)
+    vi.mocked(api.submitGoalAnswer)
+      .mockResolvedValueOnce({
+        ...choiceQ1,
+        correct: true,
+        feedback: 'Correct!',
+      } as never)
+      .mockResolvedValueOnce({
+        ...choiceQ2,
+        correct: true,
+        feedback: 'Correct!',
+      } as never)
+    vi.mocked(api.resumeGoalDiagnostic).mockResolvedValueOnce(choiceQ2 as never)
+
+    const { container, unmount } = render(<OnboardPage />)
+    fireEvent.click(screen.getByRole('button', { name: 'Begin' }))
+    expect(await screen.findByText('4 + 5 = ?')).toBeInTheDocument()
+
+    // Answer the typed numeric question, then advance to a choice question:
+    // MathAnswerInput unmounts and focus must move to the choice question card, not document.body.
+    typeAnswer(await findAnswerField(), '9')
+    fireEvent.click(screen.getByRole('button', { name: 'Check answer' }))
+    expect(await screen.findByText('Correct!')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Next →' }))
+    expect(await screen.findByText(/Compare 985 and 1,024/)).toBeInTheDocument()
+
+    await waitFor(() => {
+      expect(document.activeElement).not.toBe(document.body)
+      expect(container.querySelector('[tabindex="-1"]')).toBe(document.activeElement)
+    })
+    expect(screen.queryByRole('button', { name: 'Read aloud' })).toBeNull()
+
+    // Select A, check, advance to choiceQ2 -> focus returns to the active question card.
+    fireEvent.click(screen.getByRole('button', { name: /less than/i }))
+    fireEvent.click(screen.getByRole('button', { name: 'Check answer' }))
+    expect(await screen.findByText('Correct!')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Next →' }))
+    expect(await screen.findByText(/Compare 5\/8 to 1\/2/)).toBeInTheDocument()
+    await waitFor(() => {
+      expect(container.querySelector('[tabindex="-1"]')).toBe(document.activeElement)
+    })
+
+    // Pause check, reload via resume=1 -> focus returns directly to the active question card with zero extra submissions.
+    fireEvent.click(screen.getByRole('button', { name: 'Pause check' }))
+    unmount()
+    const previousURL = window.location.href
+    window.history.replaceState(null, '', '/onboard?resume=1')
+    try {
+      const resumed = render(<OnboardPage />)
+      expect(await screen.findByText(/Compare 5\/8 to 1\/2/)).toBeInTheDocument()
+      await waitFor(() => {
+        expect(resumed.container.querySelector('[tabindex="-1"]')).toBe(document.activeElement)
+      })
+      expect(api.submitGoalAnswer).toHaveBeenCalledTimes(2)
+    } finally {
+      window.history.replaceState(null, '', previousURL)
+    }
+  })
+
   it('keeps generic Mathua onboard unchanged when MATHUA_GRADE4 is not 1', async () => {
     process.env.MATHUA_GRADE4 = '0'
     render(<OnboardPage />)

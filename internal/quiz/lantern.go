@@ -111,7 +111,8 @@ type LanternCheck struct {
 	Choices   []LanternChoice
 	Guided    bool
 	AfterMiss bool
-	Mixed     bool `json:",omitempty"`
+	LastMiss  string `json:",omitempty"`
+	Mixed     bool   `json:",omitempty"`
 }
 
 // A property of native quiz attempts, never of completed practice, elapsed

@@ -1265,12 +1265,20 @@ export default function OnboardPage() {
     applyQuestion(staged.question, staged.conceptId, staged.conceptName, staged.format)
   }
 
-  // Keyboard flow: put the cursor back in the answer box whenever a fresh
-  // question is revealed (start, resume, or manual Next).
+  // Keyboard flow: put focus back at the active prompt or answer box whenever
+  // a fresh question is revealed (start, resume, reload or manual Next).
   useEffect(() => {
     if (step === 'diagnostic' && !lastResult && question) {
       if (isFamily && startAtQuestion(questionCardRef.current)) return
-      onboardInputRef.current?.focus()
+      if (onboardInputRef.current) {
+        onboardInputRef.current.focus()
+        if (!isFamily || !questionCardRef.current || questionCardRef.current.contains(document.activeElement)) {
+          return
+        }
+      }
+      if (isFamily && questionCardRef.current && !questionCardRef.current.contains(document.activeElement)) {
+        questionCardRef.current.focus({ preventScroll: true })
+      }
     }
   }, [step, lastResult, question, isFamily])
 

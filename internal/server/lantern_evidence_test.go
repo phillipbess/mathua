@@ -114,6 +114,63 @@ func TestGrade4LessonPrivacyAndClue(t *testing.T) {
 			read(parent, id, 403)
 		})
 	}
+
+	t.Run("story_miss_coaching_only_after_verdict", func(t *testing.T) {
+		for _, tc := range []struct {
+			label   string
+			miss    string
+			wantSub string
+			forbid  string
+		}{
+			{"ones_added_once", "142", "Each tray has 20 and 2 more. How many trays have those extra 2?", "154"},
+			{"tens_only", "140", "140 counts 20 muffins on each of the 7 trays", "154"},
+			{"unrelated_miss", "122", "There are 7 equal trays. Count the muffins in groups of 20 first", "154"},
+		} {
+			t.Run(tc.label, func(t *testing.T) {
+				s, mux, tok, id := lessonFixture(t)
+				parent, parentID := quizGuest(t, mux)
+				if err := s.repo.SetStudentRole(parentID, storage.RoleOwner); err != nil {
+					t.Fatal(err)
+				}
+				q := openLessonCheck(t, mux, tok)
+				q = answerLesson(t, mux, tok, q, "92")
+				choice, counts := fiveRowsChoice(t, q)
+				story := quizPost(t, mux, "/api/quiz/answer", lessonRequest(t, q, "", choice, counts...), tok)
+				if lanternMapField(story, "lesson")["guidance"] != nil {
+					t.Fatalf("live story item leaked guidance before verdict: %v", story)
+				}
+				wrong := answerLesson(t, mux, tok, story, tc.miss)
+				guide := lanternString(lanternMapField(wrong, "lesson"), "guidance")
+				if !strings.Contains(guide, tc.wantSub) || strings.Contains(guide, tc.forbid) {
+					t.Fatalf("%s: got guidance %q, want %q without %q", tc.label, guide, tc.wantSub, tc.forbid)
+				}
+				afterMiss := captureGrade4Storage(t, s, id)
+				if !lanternBool(answerLesson(t, mux, tok, wrong, "154"), "done") {
+					t.Fatal("story correction did not close")
+				}
+				assertGrade4StorageUnchanged(t, s, id, afterMiss)
+				code, body := postJSONRaw(t, mux, "/api/admin/lantern/evidence", `{"student_id":`+quoteJSON(id)+`}`, parent)
+				if code != 200 {
+					t.Fatalf("evidence %d %s", code, body)
+				}
+				var res struct{ Dimensions []lanternDimensionNote }
+				if err := json.Unmarshal([]byte(body), &res); err != nil || len(res.Dimensions) != 3 {
+					t.Fatalf("bad evidence %s %v", body, err)
+				}
+				if res.Dimensions[2].Status != "missed" || res.Dimensions[2].First != tc.miss || res.Dimensions[2].Corrections != 1 {
+					t.Fatalf("saved first miss altered: %+v", res.Dimensions[2])
+				}
+			})
+		}
+
+		booksForm := quiz.LanternForm{Dimension: quiz.Application, Rows: 7, Width: 23}
+		if got := guideLanternFormWithMiss(booksForm, "143"); !strings.Contains(got, "Each shelf has 20 and 3 more. How many shelves have those extra 3?") || strings.Contains(got, "161") {
+			t.Fatalf("books ones-once guidance unexpected: %q", got)
+		}
+		if got := guideLanternFormWithMiss(booksForm, "140"); !strings.Contains(got, "140 counts 20 books on each of the 7 shelves") || strings.Contains(got, "161") {
+			t.Fatalf("books tens-only guidance unexpected: %q", got)
+		}
+	})
 }
 
 func TestGrade4LessonExposureAndReplay(t *testing.T) {

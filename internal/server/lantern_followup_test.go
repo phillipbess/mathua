@@ -89,8 +89,15 @@ func TestGrade4LessonFollowUp(t *testing.T) {
 				if err != nil || normal.Primary == nil || normal.Primary.Action != head.Action || normal.Primary.Reason != head.Reason {
 					t.Fatal("replaced native head")
 				}
-				if v.Resume != "followup" || v.Href != lanternCheckHref {
+				if v.Resume != "followup" || v.Href != lanternCheckHref || v.FollowupSkill != string(tc.dim) {
 					t.Fatalf("expected the pending %s check, got %+v before %s (%s)", tc.dim, v, head.ConceptID, head.Reason)
+				}
+				if tc.gap == "several" {
+					if v.FollowupPrior != "" {
+						t.Fatalf("no verified prior skill should exist when all three missed, got %+v", v)
+					}
+				} else if v.FollowupPrior == "" || v.FollowupPrior == string(tc.dim) {
+					t.Fatalf("expected a verified prior skill distinct from %s, got %+v", tc.dim, v)
 				}
 				for _, priority := range []scheduler.Recommendation{
 					{ID: "paused"}, {ID: "diagnostic"}, {Kind: scheduler.KindReview}, {Kind: scheduler.KindMasteryCheck},
@@ -149,8 +156,8 @@ func TestGrade4LessonFollowUp(t *testing.T) {
 			h = reboot()
 			v, _ := grade4Home(t, h, who)
 			if tc.gap == "several" {
-				if v.Resume != "followup" {
-					t.Fatal("lost the other gaps", v)
+				if v.Resume != "followup" || v.FollowupSkill != string(quiz.Reasoning) || v.FollowupPrior != string(quiz.Calculation) {
+					t.Fatal("lost the other gaps or verified prior", v)
 				}
 				next := lanternMapField(openLessonCheck(t, h.mux, who.Token), "lesson")
 				if lanternInt(next, "total") != 1 || quiz.LanternSkill(lanternString(next, "prompt")) != quiz.Reasoning {
@@ -161,6 +168,73 @@ func TestGrade4LessonFollowUp(t *testing.T) {
 			}
 		})
 	}
+
+	t.Run("blind_followup_distinct_skills_and_story_miss_cue", func(t *testing.T) {
+		h, reboot := durableFixture(t, true)
+		who, _ := placeThroughTwelve(t, h)
+		post := func(q map[string]any, a string) map[string]any {
+			return answerLesson(t, h.mux, who.Token, q, a)
+		}
+		q := openLessonCheck(t, h.mux, who.Token)
+		// 1. Calculation answered independently right.
+		q = post(q, "92")
+		// 2. Reasoning uses a clue and finishes as guided practice (no independent credit).
+		choice, parts := fiveRowsChoice(t, q)
+		split := func(q map[string]any, answer string, counts ...string) map[string]any {
+			return quizPost(t, h.mux, "/api/quiz/answer", lessonRequest(t, q, answer, choice, counts...), who.Token)
+		}
+		q = split(q, "clue", parts[0], "")
+		q = split(q, "", parts...)
+		// 3. Application misses with 142 (added ones once instead of 7 times), gets post-verdict story cue, then corrects to 154.
+		if lanternMapField(q, "lesson")["guidance"] != nil {
+			t.Fatalf("live story item leaked guidance before verdict: %v", q)
+		}
+		missed := post(q, "142")
+		guide := lanternString(lanternMapField(missed, "lesson"), "guidance")
+		if !strings.Contains(guide, "Each tray has 20 and 2 more. How many trays have those extra 2?") || strings.Contains(guide, "154") {
+			t.Fatalf("expected post-verdict ones-once story coaching without answer reveal, got %q", guide)
+		}
+		if !lanternBool(post(missed, "154"), "done") {
+			t.Fatal("lesson did not close after story correction")
+		}
+		// Home names reasoning next, referencing calculation as the verified prior success.
+		h = reboot()
+		v1, _ := grade4Home(t, h, who)
+		if v1.Resume != "followup" || v1.FollowupSkill != string(quiz.Reasoning) || v1.FollowupPrior != string(quiz.Calculation) {
+			t.Fatalf("expected reasoning follow-up with calculation prior, got %+v", v1)
+		}
+		// Pass fresh reasoning check.
+		q1 := openLessonCheck(t, h.mux, who.Token)
+		c1, p1 := chooseFiveRows(t, q1, 4)
+		res1 := quizPost(t, h.mux, "/api/quiz/answer", lessonRequest(t, q1, "", c1, p1...), who.Token)
+		if !lanternBool(res1, "done") || !lanternBool(res1, "correct") {
+			t.Fatalf("fresh reasoning check failed: %v", res1)
+		}
+		// Home now transitions to application next, naming reasoning as the latest verified prior success.
+		h = reboot()
+		v2, _ := grade4Home(t, h, who)
+		if v2.Resume != "followup" || v2.FollowupSkill != string(quiz.Application) || v2.FollowupPrior != string(quiz.Reasoning) {
+			t.Fatalf("expected application follow-up with reasoning prior, got %+v", v2)
+		}
+		// Pass fresh application check.
+		q2 := openLessonCheck(t, h.mux, who.Token)
+		if !strings.Contains(lanternString(lanternMapField(q2, "lesson"), "prompt"), "8 trays holds 22 muffins") {
+			t.Fatalf("expected fresh story problem, got %v", q2)
+		}
+		res2 := post(q2, "176")
+		if !lanternBool(res2, "done") || !lanternBool(res2, "correct") {
+			t.Fatalf("fresh application check failed: %v", res2)
+		}
+		h = reboot()
+		if v3, _ := grade4Home(t, h, who); v3.Resume == "followup" {
+			t.Fatalf("follow-up should clear after all three skills are verified: %+v", v3)
+		}
+		// Reconcile parent summary: 4 independent scored answers (calc right, app miss 142, reasoning right, app right -> 3/4).
+		note, err := h.app.lanternWeekly(who.ID)
+		if err != nil || note.Independent != 4 || note.Correct != 3 {
+			t.Fatalf("unexpected weekly summary after blind follow-up sequence: %+v %v", note, err)
+		}
+	})
 }
 
 func TestGrade4RepeatedLessonHelp(t *testing.T) {

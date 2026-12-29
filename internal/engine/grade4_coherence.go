@@ -251,6 +251,43 @@ func g4IsComparisonToken(s string) bool {
 	return false
 }
 
+// g4CleanComparison normalizes a standalone comparison symbol (including
+// MathLive/LaTeX \lt, \gt, \le, \ge, \leq, \geq) only when the entire input is
+// a single valid operator with no mixed symbols or trailing suffixes such as
+// "><" or ">7".
+func g4CleanComparison(s string) string {
+	c := strings.TrimSpace(g4CleanMath(s))
+	switch c {
+	case "<", `\lt`, "&lt;":
+		return "<"
+	case ">", `\gt`, "&gt;":
+		return ">"
+	case "=":
+		return "="
+	case "<=", `\le`, `\leq`, "≤":
+		return "<="
+	case ">=", `\ge`, `\geq`, "≥":
+		return ">="
+	default:
+		return ""
+	}
+}
+
+func g4GradeExactComparison(expected, answer string) grader.Result {
+	eVal := g4CleanComparison(expected)
+	if eVal == "" {
+		return grader.Result{Correct: false, Score: 0, Feedback: "Invalid comparison operator"}
+	}
+	aVal := g4CleanComparison(answer)
+	if aVal == "" {
+		return grader.Result{Correct: false, Score: 0, Feedback: "Invalid comparison operator"}
+	}
+	if eVal == aVal {
+		return grader.Result{Correct: true, Score: 1}
+	}
+	return grader.Result{Correct: false, Score: 0, Feedback: "Incorrect comparison"}
+}
+
 // g4MixedRat computes w + n/d using arbitrary-precision big.Int so huge
 // user-typed whole parts can never wrap mod 2^64 to match a small answer.
 func g4MixedRat(w, n, d int64) *big.Rat {
@@ -385,10 +422,10 @@ func (e *Engine) grade4GradeAnswer(conceptID, question, expectedAnswer, userAnsw
 	// cleanly to choice or comparison grading rather than numeric parsing.
 	if g4ChoiceBlockRe.MatchString(question) {
 		if g4IsComparisonToken(exp) {
-			return e.gr.Grade(grader.GradingComparison, exp, g4CleanMath(ans)), true
+			return g4GradeExactComparison(exp, ans), true
 		}
 		if conceptID == "arith.dec.compare" || conceptID == "arith.compare.whole" {
-			switch g4CleanMath(ans) {
+			switch g4CleanComparison(ans) {
 			case ">":
 				ans = "greater than (>)"
 			case "<":
@@ -398,7 +435,7 @@ func (e *Engine) grade4GradeAnswer(conceptID, question, expectedAnswer, userAnsw
 			}
 		}
 		if conceptID == "frac.ops.benchmark" {
-			switch g4CleanMath(ans) {
+			switch g4CleanComparison(ans) {
 			case ">":
 				ans = "Greater than 1/2 (>)"
 			case "<":
@@ -412,8 +449,8 @@ func (e *Engine) grade4GradeAnswer(conceptID, question, expectedAnswer, userAnsw
 		}
 		return e.gr.Grade(grader.GradingMultipleChoice, exp, ans), true
 	}
-	if (conceptID == "arith.dec.compare" || conceptID == "arith.compare.whole") && g4IsComparisonToken(exp) {
-		return e.gr.Grade(grader.GradingComparison, exp, ans), true
+	if g4IsComparisonToken(exp) {
+		return g4GradeExactComparison(exp, ans), true
 	}
 
 	// Block unevaluated arithmetic expressions (defeats numericGrader's evalExpression
@@ -2197,12 +2234,14 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 			}
 			return "Find each actual amount from its own whole size first, then compare those two measurements."
 		}
-		if trimmedAns == "<=" || trimmedAns == ">=" || trimmedAns == "==" {
+		cleanCmp := g4CleanComparison(trimmedAns)
+		if cleanCmp != "<" && cleanCmp != ">" && cleanCmp != "=" {
+			if trimmedAns == "" {
+				return ""
+			}
 			return "Choose one single comparison symbol: <, = or >."
 		}
-		if trimmedAns != "<" && trimmedAns != ">" && trimmedAns != "=" {
-			return ""
-		}
+		trimmedAns = cleanCmp
 		m := g4FracComparePairRe.FindStringSubmatch(question)
 		if m == nil {
 			return ""
@@ -2279,6 +2318,15 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 				return h
 			}
 			return fmt.Sprintf("Rewrite %d/%d and %d/%d with a common denominator (%d) to compare them.", aNum, aDen, bNum, bDen, lcmDen)
+		case (aNum*2 == aDen) != (bNum*2 == bDen):
+			halfNum, halfDen, otherNum, otherDen := aNum, aDen, bNum, bDen
+			if bNum*2 == bDen {
+				halfNum, halfDen, otherNum, otherDen = bNum, bDen, aNum, aDen
+			}
+			if halfNum == 1 && halfDen == 2 {
+				return fmt.Sprintf("One amount is already half. On a strip the same size, where would %d/%d land compared with halfway?", otherNum, otherDen)
+			}
+			return fmt.Sprintf("%d/%d is already equal to half. On a strip the same size, where would %d/%d land compared with halfway?", halfNum, halfDen, otherNum, otherDen)
 		case trimmedAns == "=":
 			if straddlesHalf {
 				return fmt.Sprintf("%d/%d and %d/%d are not equal on the same whole: compare both to 1/2.", aNum, aDen, bNum, bDen)
@@ -5902,6 +5950,9 @@ func g4DiagnoseRoundAnyPlace(question, expected, trimmedAns string) string {
 		}
 		return fmt.Sprintf("Compare %s with the midpoint %s between %s and %s.", nS, midS, loS, hiS)
 	}
+	if rem == 0 {
+		return fmt.Sprintf("%s is already an exact multiple of %s, so rounding to the nearest %s keeps it unchanged.", nS, toS, toS)
+	}
 	if rem == to/2 && sub == lo {
 		return fmt.Sprintf("%s sits right at the midpoint %s between %s and %s. Check which way the midpoint rule rounds.", nS, midS, loS, hiS)
 	}
@@ -5919,29 +5970,29 @@ func g4DiagnoseRoundAnyPlace(question, expected, trimmedAns string) string {
 		}
 		return fmt.Sprintf("Keep the higher place-value digits when rounding %s: it sits between %s and %s, not between %s and %s.", nS, loS, hiS, g4FmtInt(dropLo), g4FmtInt(dropHi))
 	}
-	if to == 1000 {
-		nearestHundred := ((n + 50) / 100) * 100
-		if sub == nearestHundred && nearestHundred != exp && nearestHundred != n {
+	// Independently check all allowed Grade 4 rounding places so answers rounded
+	// to a non-adjacent place (for example 315,000 when asked for nearest 100,000)
+	// receive exact feedback, while ambiguous multi-place matches stay neutral.
+	var matchedPlaces []int
+	for _, place := range []int{10, 100, 1000, 10000, 100000, 1000000} {
+		if place == to || place > n*2 {
+			continue
+		}
+		rounded := ((n + place/2) / place) * place
+		if rounded > 0 && rounded != exp && rounded != n && sub == rounded {
+			matchedPlaces = append(matchedPlaces, place)
+		}
+	}
+	if len(matchedPlaces) == 1 {
+		place := matchedPlaces[0]
+		if to == 1000 && place == 100 {
 			hundredsDigit := (n / 100) % 10
 			return fmt.Sprintf("%s rounds to the nearest hundred. To round to the nearest 1,000 (%s or %s), compare the hundreds digit (%d) with 5 or compare %s with the midpoint %s.", subS, loS, hiS, hundredsDigit, nS, midS)
 		}
-		nearestTenThousand := ((n + 5000) / 10000) * 10000
-		if nearestTenThousand > 0 && sub == nearestTenThousand && nearestTenThousand != exp && nearestTenThousand != n {
-			return fmt.Sprintf("%s rounds to the nearest 10,000 instead of the nearest 1,000. %s", subS, midCue())
-		}
-	} else {
-		if smaller := to / 10; smaller >= 10 {
-			nearestSmaller := ((n + smaller/2) / smaller) * smaller
-			if sub == nearestSmaller && nearestSmaller != exp && nearestSmaller != n {
-				return fmt.Sprintf("%s rounds to the nearest %s instead of the nearest %s. %s", subS, g4FmtInt(smaller), toS, midCue())
-			}
-		}
-		if larger := to * 10; larger <= 1000000 {
-			nearestLarger := ((n + larger/2) / larger) * larger
-			if nearestLarger > 0 && sub == nearestLarger && nearestLarger != exp && nearestLarger != n {
-				return fmt.Sprintf("%s rounds to the nearest %s instead of the nearest %s. %s", subS, g4FmtInt(larger), toS, midCue())
-			}
-		}
+		return fmt.Sprintf("%s rounds to the nearest %s instead of the nearest %s. %s", subS, g4FmtInt(place), toS, midCue())
+	}
+	if len(matchedPlaces) > 1 {
+		return fmt.Sprintf("This question asks for the nearest %s. %s", toS, midCue())
 	}
 	if rem == to/2 {
 		return fmt.Sprintf("Find the two multiples of %s around %s (%s and %s). %s sits right at the midpoint. Check which way the midpoint rule rounds.", toS, nS, loS, hiS, nS)

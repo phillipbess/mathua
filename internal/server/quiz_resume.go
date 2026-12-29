@@ -178,7 +178,7 @@ func (s *Server) recoverQuizAnswer(sess *quiz.Session) (bool, error) {
 	q := quiz.NewEngine(s.eng.GetDAG(), s.eng.GetGeneratorRegistry())
 	q.RecordAnswer(sess, sess.LastConceptID, *answer.Correct)
 	if sess.Lantern != nil && !*answer.Correct {
-		beginLanternCorrection(sess)
+		beginLanternCorrection(sess, "")
 		return false, s.persistQuiz(sess, false)
 	}
 	if q.IsComplete(sess) {

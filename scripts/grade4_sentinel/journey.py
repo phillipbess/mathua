@@ -71,10 +71,12 @@ def verify_curriculum(result):
 GROUPS = {
     "./cmd/mathua": ["FamilyRestartGuestSentinel"],
     "./internal/generator/arithmetic": ["CountOnOrderAndDoubles"],
+    "./internal/generator/fractions": ["CompareDistinctReasoning", "CompareExplanationAndWholeSizeIntegrity"],
     "./internal/engine": [
         "MCShortcutIntegrity", "PracticeCooldownLocalDayDSTAndMidnight",
         "PlacementCoreDelayedConfirmationAndMasteryIntegrity", "BlindReviewHoldRepairsAndSentinelGuards",
-        "DistributionIntegrity", "AnswerIntegrityFormatAndGradingSentinel", "SentinelFirstProof",
+        "DistributionIntegrity", "AnswerIntegrityFormatAndGradingSentinel", "ComparisonSymbolIntegritySentinel",
+        "SentinelFirstProof",
         "SentinelNegatedStemMisrouting", "SentinelNoUnobservedAttribution",
         "SentinelNoFirstCueAnswerReveal", "SentinelNoBlanketOperationBans",
     ],
@@ -97,6 +99,7 @@ GROUPS = {
         "LessonStateCrossLessonOrderingAndSwitch", "InterleavedLessonDraftSentinel",
         "QuietQueueResumeSentinel", "CourseCompletionEvidenceSentinel", "HonestCompletionCopy",
         "FactorContrastSentinel", "FactorMultipleKP2Integrity", "PrerequisiteActionSentinel", "PrerequisiteProofSentinel",
+        "LessonFollowUp", "FollowUpAfterOtherWork", "LessonPrivacyAndClue", "PlacementWarmups",
     ],
 }
 CID = "frac.basics.equivalent"

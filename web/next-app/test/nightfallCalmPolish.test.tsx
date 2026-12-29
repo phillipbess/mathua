@@ -211,7 +211,7 @@ describe('Nightfall calm polish: sound, study block, non-punitive feedback and c
     )
     recordStudySessionEvent('recovery', 'Rounding to thousands', now + 1000, 'learner-a')
     expect(pickStudyBlockHighlight(readDailyStudyState(now, 'learner-a').events)).toBe(
-      'You came back to Rounding to thousands and got the next one right.',
+      'You got a problem right after a tricky one in Rounding to thousands.',
     )
 
     // Yesterday continuity works strictly per learner.
@@ -346,7 +346,7 @@ describe('Nightfall calm polish: sound, study block, non-punitive feedback and c
 
     const ending = await screen.findByTestId('study-block-ending-card')
     expect(ending).toHaveTextContent('A good place to pause')
-    expect(ending).toHaveTextContent('You came back to Rounding to thousands and got the next one right.')
+    expect(ending).toHaveTextContent('You got a problem right after a tricky one in Rounding to thousands.')
     expect(ending).toHaveTextContent('Your place is saved.')
     expect(ending.querySelector('[data-observatory-still="true"]')).not.toBeNull()
     expect(ending.querySelector('[data-constellation="true"]')).not.toBeNull()
@@ -1084,5 +1084,22 @@ describe('Nightfall calm polish: sound, study block, non-punitive feedback and c
     } finally {
       process.env.MATHUA_GRADE4 = prev
     }
+  })
+
+  it('describes pause recovery honestly without claiming a departure', () => {
+    const now = new Date(2026, 11, 17, 15, 0, 0).getTime()
+    // Continuous recovery inside one sitting must not claim the learner left and came back.
+    expect(pickStudyBlockHighlight([{ kind: 'recovery', topic: 'Equivalent fractions', at: now }])).toBe(
+      'You got a problem right after a tricky one in Equivalent fractions.',
+    )
+    expect(pickStudyBlockHighlight([{ kind: 'recovery', topic: 'Equivalent fractions', at: now }])).not.toMatch(/came back/i)
+    // Distinct topic and lesson completion keep truthful wording.
+    expect(pickStudyBlockHighlight([{ kind: 'lesson_done', topic: 'Estimating sums and differences', at: now }])).toBe(
+      'You worked through Estimating sums and differences today.',
+    )
+    expect(pickStudyBlockHighlight([{ kind: 'review_pass', topic: 'Comparing fractions', at: now }])).toBe(
+      'You got a question right on Comparing fractions today.',
+    )
+    expect(pickStudyBlockHighlight([])).toBeNull()
   })
 })

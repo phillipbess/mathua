@@ -476,7 +476,15 @@ func (g *fracCompareGen) Generate(ctx generator.GeneratorContext) generator.Prob
 		case ans == "=":
 			cm := lcm(aDen, bDen)
 			aS := aNum * (cm / aDen)
-			expl = fmt.Sprintf("Rewrite with common denominator %d: both %d/%d and %d/%d equal %d/%d on the same whole, so %d/%d = %d/%d.", cm, aNum, aDen, bNum, bDen, aS, cm, aNum, aDen, bNum, bDen)
+			bS := bNum * (cm / bDen)
+			switch {
+			case aDen == cm && bDen != cm:
+				expl = fmt.Sprintf("Use denominator %d: keep %d/%d and rewrite %d/%d = %d/%d, so %d/%d = %d/%d.", cm, aNum, aDen, bNum, bDen, bS, cm, aNum, aDen, bNum, bDen)
+			case bDen == cm && aDen != cm:
+				expl = fmt.Sprintf("Use denominator %d: rewrite %d/%d = %d/%d and keep %d/%d, so %d/%d = %d/%d.", cm, aNum, aDen, aS, cm, bNum, bDen, aNum, aDen, bNum, bDen)
+			default:
+				expl = fmt.Sprintf("Rewrite with common denominator %d: both %d/%d and %d/%d equal %d/%d on the same whole, so %d/%d = %d/%d.", cm, aNum, aDen, bNum, bDen, aS, cm, aNum, aDen, bNum, bDen)
+			}
 		case aNum < aDen && bNum >= bDen:
 			expl = fmt.Sprintf("Use 1 whole as a benchmark: %d/%d is less than 1 while %d/%d is at least 1, so %d/%d < %d/%d.", aNum, aDen, bNum, bDen, aNum, aDen, bNum, bDen)
 		case aNum >= aDen && bNum < bDen:
@@ -497,7 +505,14 @@ func (g *fracCompareGen) Generate(ctx generator.GeneratorContext) generator.Prob
 			cm := lcm(aDen, bDen)
 			aS := aNum * (cm / aDen)
 			bS := bNum * (cm / bDen)
-			expl = fmt.Sprintf("Rewrite with common denominator %d: %d/%d = %d/%d and %d/%d = %d/%d. Since %d %s %d, %d/%d %s %d/%d.", cm, aNum, aDen, aS, cm, bNum, bDen, bS, cm, aS, ans, bS, aNum, aDen, ans, bNum, bDen)
+			switch {
+			case aDen == cm && bDen != cm:
+				expl = fmt.Sprintf("Use denominator %d: keep %d/%d and rewrite %d/%d = %d/%d. Since %d %s %d, %d/%d %s %d/%d.", cm, aNum, aDen, bNum, bDen, bS, cm, aS, ans, bS, aNum, aDen, ans, bNum, bDen)
+			case bDen == cm && aDen != cm:
+				expl = fmt.Sprintf("Use denominator %d: rewrite %d/%d = %d/%d and keep %d/%d. Since %d %s %d, %d/%d %s %d/%d.", cm, aNum, aDen, aS, cm, bNum, bDen, aS, ans, bS, aNum, aDen, ans, bNum, bDen)
+			default:
+				expl = fmt.Sprintf("Rewrite with common denominator %d: %d/%d = %d/%d and %d/%d = %d/%d. Since %d %s %d, %d/%d %s %d/%d.", cm, aNum, aDen, aS, cm, bNum, bDen, bS, cm, aS, ans, bS, aNum, aDen, ans, bNum, bDen)
+			}
 		}
 	}
 	prompt := fmt.Sprintf("Compare: \\(\\frac{%d}{%d} \\_\\_ \\frac{%d}{%d}\\) (enter > or <)", aNum, aDen, bNum, bDen)

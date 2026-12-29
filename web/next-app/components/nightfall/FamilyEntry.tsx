@@ -13,6 +13,41 @@ type Card = { label: string; title: string; detail: string; action?: string; hre
 
 const FOLLOWUP_HREF = '/goals?quiz=1&lesson=lantern'
 
+function followupCopy(
+  skill?: 'calculation' | 'reasoning' | 'application',
+  prior?: 'calculation' | 'reasoning' | 'application',
+) {
+  const lead = prior && prior !== skill
+    ? prior === 'calculation'
+      ? 'You solved a calculation on your own.'
+      : prior === 'reasoning'
+        ? 'You showed how to split the rows.'
+        : 'You solved a story problem on your own.'
+    : 'You practiced this part.'
+  switch (skill) {
+    case 'calculation':
+      return {
+        title: 'Try a fresh calculation check',
+        detail: `${lead} Now try a multiplication calculation on your own with new numbers.`,
+      }
+    case 'reasoning':
+      return {
+        title: 'Try a fresh split-rows check',
+        detail: `${lead} Now show how to split the rows on your own with new numbers.`,
+      }
+    case 'application':
+      return {
+        title: 'Try a fresh story-problem check',
+        detail: `${lead} Now try a story problem on your own with new numbers.`,
+      }
+    default:
+      return {
+        title: 'Try a fresh lantern check',
+        detail: `${lead} Now try it on your own with new numbers.`,
+      }
+  }
+}
+
 const unavailable: Card = {
   label: 'Nightfall · Grade 4',
   title: 'Let’s reconnect',
@@ -47,10 +82,11 @@ function describe({ primary, family }: RecommendationRes): Card {
   if (!href || !/^\/(learn|onboard|goals|review)(\?|$)/.test(href)) return unavailable
   if (resume === 'followup') {
     if (href !== FOLLOWUP_HREF) return unavailable
+    const copy = followupCopy(family?.followup_skill, family?.followup_prior)
     return {
       label: 'The Lantern Observatory',
-      title: 'Try a fresh lantern check',
-      detail: 'You practiced this part. Now try it on your own with new numbers.',
+      title: copy.title,
+      detail: copy.detail,
       action: 'Start fresh check',
       href,
     }
@@ -175,7 +211,8 @@ export default function FamilyEntry({ ready, offline, reconnect }: Props) {
     setAttempt(a => a + 1)
   }
   const lit = next?.family?.lit === true || (sky?.lit_stars ?? 0) > 0
-  const homeNote = discovery || continuity
+  // Saved progress and pending work take priority over Sky decorations.
+  const homeNote = continuity || (next?.family?.resume ? null : discovery)
   return <section className={styles.arrival} aria-label="Next up" aria-busy={!card}>
     <div className={styles.landscape}>
       <Observatory lit={lit} evolution={sky?.observatory} />

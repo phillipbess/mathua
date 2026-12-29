@@ -728,12 +728,34 @@ func (s *Server) familyPlacementID(id string) (string, error) {
 // Keep the native head intact and never include IDs, grades, solutions,
 // typed answers or a private method on the arrival screen.
 type familyHome struct {
-	Resume  string `json:"resume,omitempty"`
-	Href    string `json:"href,omitempty"`
-	Title   string `json:"title,omitempty"`
-	Lit     bool   `json:"lit,omitempty"`
-	Waiting bool   `json:"waiting,omitempty"`
-	Guided  bool   `json:"guided,omitempty"`
+	Resume        string `json:"resume,omitempty"`
+	Href          string `json:"href,omitempty"`
+	Title         string `json:"title,omitempty"`
+	Lit           bool   `json:"lit,omitempty"`
+	Waiting       bool   `json:"waiting,omitempty"`
+	Guided        bool   `json:"guided,omitempty"`
+	FollowupSkill string `json:"followup_skill,omitempty"`
+	FollowupPrior string `json:"followup_prior,omitempty"`
+}
+
+func latestVerifiedLanternPrior(rows []storage.AttemptEntry, nextDim quiz.LanternDimension) quiz.LanternDimension {
+	ev := quiz.EvidenceForLantern(rows)
+	var bestDim quiz.LanternDimension
+	var bestRow storage.AttemptEntry
+	for _, d := range []quiz.LanternDimension{quiz.Calculation, quiz.Reasoning, quiz.Application} {
+		if d == nextDim {
+			continue
+		}
+		row := ev[d]
+		if !row.Correct {
+			continue
+		}
+		if bestDim == "" || quiz.NewerAttempt(row, bestRow) {
+			bestDim = d
+			bestRow = row
+		}
+	}
+	return bestDim
 }
 
 func (s *Server) writeFamilyHome(w http.ResponseWriter, id string, rec scheduler.RecommendationResponse) {
@@ -840,6 +862,12 @@ func (s *Server) homeForLocked(id string, head *scheduler.Recommendation, clearI
 		return view, "", "", err
 	} else if dim != "" {
 		view.Resume, view.Href = "followup", lanternCheckHref
+		view.FollowupSkill = string(dim)
+		if rows, rerr := s.repo.GetAttemptsForStudent(id); rerr == nil {
+			if prior := latestVerifiedLanternPrior(rows, dim); prior != "" {
+				view.FollowupPrior = string(prior)
+			}
+		}
 		return view, productConcept, "Two-digit multiplication", nil
 	}
 	if head == nil || head.ID == "diagnostic" || head.ID == "paused" {

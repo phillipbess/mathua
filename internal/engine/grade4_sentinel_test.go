@@ -681,6 +681,85 @@ func TestGrade4SentinelNoFirstCueAnswerReveal(t *testing.T) {
 	if tieChecked < 10 || adjUpChecked < 10 || adjDownChecked < 10 {
 		t.Fatalf("insufficient rounding samples: tie=%d adjUp=%d adjDown=%d", tieChecked, adjUpChecked, adjDownChecked)
 	}
+
+	// 3. Group A first-cue integrity: exact-half comparison and multi-place rounding.
+	t.Run("frac_compare_exact_half_and_controls", func(t *testing.T) {
+		checkSentinelCase(t, eng, sentinelCase{
+			ID: "G4-GA-HALF-LEFT", ConceptID: "frac.ops.compare",
+			Question: `Compare \(\frac{1}{2}\) and \(\frac{2}{3}\).`,
+			Expected: "<", Submitted: ">",
+			Required:  []string{"already half", "2/3"},
+			Forbidden: []string{"compare both fractions to 1/2", "<", "2/3 is greater"},
+		})
+		checkSentinelCase(t, eng, sentinelCase{
+			ID: "G4-GA-HALF-RIGHT", ConceptID: "frac.ops.compare",
+			Question: `Compare \(\frac{2}{3}\) and \(\frac{1}{2}\).`,
+			Expected: ">", Submitted: "<",
+			Required:  []string{"already half", "2/3"},
+			Forbidden: []string{"compare both fractions to 1/2", ">", "2/3 is greater"},
+		})
+		checkSentinelCase(t, eng, sentinelCase{
+			ID: "G4-GA-HALF-EQUIV", ConceptID: "frac.ops.compare",
+			Question: `Compare \(\frac{3}{6}\) and \(\frac{2}{3}\).`,
+			Expected: "<", Submitted: ">",
+			Required:  []string{"3/6 is already equal to half", "2/3"},
+			Forbidden: []string{"compare both fractions to 1/2", "<"},
+		})
+		checkSentinelCase(t, eng, sentinelCase{
+			ID: "G4-GA-BOTH-HALF", ConceptID: "frac.ops.compare",
+			Question: `Compare \(\frac{1}{2}\) and \(\frac{2}{4}\).`,
+			Expected: "=", Submitted: "<",
+			Required:  []string{"double each numerator in 1/2 and 2/4"},
+			Forbidden: []string{"already half", "both equal"},
+		})
+		checkSentinelCase(t, eng, sentinelCase{
+			ID: "G4-GA-NEITHER-HALF", ConceptID: "frac.ops.compare",
+			Question: `Compare \(\frac{1}{3}\) and \(\frac{3}{4}\).`,
+			Expected: "<", Submitted: ">",
+			Required:  []string{"Compare both fractions to 1/2"},
+			Forbidden: []string{"already half", "<"},
+		})
+	})
+
+	t.Run("round_any_place_multi_place_and_controls", func(t *testing.T) {
+		q314 := "Round 314,649 to the nearest 100,000."
+		checkSentinelCase(t, eng, sentinelCase{
+			ID: "G4-GA-ROUND-TWO-PLACES", ConceptID: "arith.round.thousands",
+			Question: q314, Expected: "300000", Submitted: "315000",
+			Required:  []string{"315,000 rounds to the nearest 1,000 instead of the nearest 100,000", "300,000 and 400,000", "midpoint 350,000"},
+			Forbidden: []string{"nearest 10,000", "rounds down to 300,000", "round down to 300,000"},
+		})
+		checkSentinelCase(t, eng, sentinelCase{
+			ID: "G4-GA-ROUND-ONE-PLACE", ConceptID: "arith.round.thousands",
+			Question: q314, Expected: "300000", Submitted: "310000",
+			Required:  []string{"310,000 rounds to the nearest 10,000 instead of the nearest 100,000", "300,000 and 400,000", "midpoint 350,000"},
+			Forbidden: []string{"nearest 1,000", "round down to 300,000"},
+		})
+		checkSentinelCase(t, eng, sentinelCase{
+			ID: "G4-GA-ROUND-UNRELATED", ConceptID: "arith.round.thousands",
+			Question: q314, Expected: "300000", Submitted: "312000",
+			Required:  []string{"300,000 and 400,000", "midpoint 350,000"},
+			Forbidden: []string{"instead of the nearest", "round down to 300,000"},
+		})
+		checkSentinelCase(t, eng, sentinelCase{
+			ID: "G4-GA-ROUND-AMBIGUOUS", ConceptID: "arith.round.thousands",
+			Question: "Round 310,200 to the nearest 100,000.", Expected: "300000", Submitted: "310000",
+			Required:  []string{"nearest 100,000", "300,000 and 400,000", "midpoint 350,000"},
+			Forbidden: []string{"instead of the nearest", "round down to 300,000"},
+		})
+		checkSentinelCase(t, eng, sentinelCase{
+			ID: "G4-GA-ROUND-EXACT-MULT", ConceptID: "arith.round.thousands",
+			Question: "Round 300,000 to the nearest 100,000.", Expected: "300000", Submitted: "400000",
+			Required:  []string{"already an exact multiple of 100,000"},
+			Forbidden: []string{"instead of the nearest"},
+		})
+		checkSentinelCase(t, eng, sentinelCase{
+			ID: "G4-GA-ROUND-TIE", ConceptID: "arith.round.thousands",
+			Question: "Round 350,000 to the nearest 100,000.", Expected: "400000", Submitted: "300000",
+			Required:  []string{"midpoint 350,000", "300,000 and 400,000"},
+			Forbidden: []string{"round up to 400,000", "rounds up to 400,000"},
+		})
+	})
 }
 
 // TestGrade4SentinelNoBlanketOperationBans verifies across generated
@@ -787,5 +866,147 @@ func TestGrade4SentinelNoBlanketOperationBans(t *testing.T) {
 	}
 	if groupChecked < 12 || shareChecked < 12 {
 		t.Fatalf("insufficient div.concept numeric samples: group=%d share=%d", groupChecked, shareChecked)
+	}
+}
+
+// TestGrade4ComparisonSymbolIntegritySentinel locks exact comparison-symbol
+// grading in Grade 4 across frac.ops.compare, arith.dec.compare,
+// arith.compare.whole and frac.ops.benchmark, rejecting mixed symbols ("><",
+// "<>") and suffixes (">7", "=2") while preserving MathLive normalization,
+// genuine wrong-symbol misses, MC/context items and flag-off behavior.
+func TestGrade4ComparisonSymbolIntegritySentinel(t *testing.T) {
+	eng, reg := newGrade4TestEngine(t, true)
+	engOff, _ := newGrade4TestEngine(t, false)
+
+	// 1. Exact repros and all three comparison outcomes (<, =, >).
+	qGT1 := `Compare: \(\frac{7}{10} \_\_ \frac{1}{6}\) (enter <, = or >)`
+	qGT2 := `Compare: \(\frac{90}{100} \_\_ \frac{8}{10}\) (enter <, = or >)`
+	qLT := `Compare: \(\frac{1}{6} \_\_ \frac{7}{10}\) (enter <, = or >)`
+	qEQ := `Compare: \(\frac{3}{6} \_\_ \frac{5}{10}\) (enter <, = or >)`
+
+	for _, okCase := range []struct {
+		q, exp, sub string
+	}{
+		{qGT1, ">", ">"},
+		{qGT1, ">", `\gt`},
+		{qGT1, ">", " > "},
+		{qGT1, ">", `$>$`},
+		{qGT2, ">", ">"},
+		{qLT, "<", "<"},
+		{qLT, "<", `\lt`},
+		{qLT, "<", `\(<\)`},
+		{qEQ, "=", "="},
+		{qEQ, "=", " = "},
+	} {
+		if res := eng.GradeAnswerForQuestion("frac.ops.compare", okCase.q, okCase.exp, okCase.sub); !res.Correct {
+			t.Fatalf("valid comparison %q for %s should pass: %+v", okCase.sub, okCase.exp, res)
+		}
+	}
+
+	for _, badCase := range []struct {
+		q, exp, sub string
+	}{
+		{qGT1, ">", "><"},
+		{qGT1, ">", ">7"},
+		{qGT1, ">", ">="},
+		{qGT1, ">", "> >"},
+		{qGT1, ">", `\gt 7`},
+		{qGT1, ">", `\gt\lt`},
+		{qGT2, ">", ">7"},
+		{qGT2, ">", "><"},
+		{qLT, "<", "<>"},
+		{qLT, "<", "<2"},
+		{qLT, "<", "<="},
+		{qEQ, "=", "=2"},
+		{qEQ, "=", "=="},
+		{qEQ, "=", "=<"},
+		{qEQ, "=", "=>"},
+	} {
+		res := eng.GradeAnswerForQuestion("frac.ops.compare", badCase.q, badCase.exp, badCase.sub)
+		if res.Correct {
+			t.Fatalf("false credit on %q for expected %s (q=%q): %+v", badCase.sub, badCase.exp, badCase.q, res)
+		}
+		if !strings.Contains(res.Diagnosis, "single comparison symbol") {
+			t.Fatalf("expected neutral single-symbol diagnosis on %q, got %+v", badCase.sub, res)
+		}
+	}
+
+	// Genuine wrong single symbols still fail with mathematical diagnosis (not invalid-symbol error).
+	for _, miss := range []struct{ q, exp, sub string }{
+		{qGT1, ">", "<"},
+		{qLT, "<", ">"},
+		{qEQ, "=", "<"},
+	} {
+		res := eng.GradeAnswerForQuestion("frac.ops.compare", miss.q, miss.exp, miss.sub)
+		if res.Correct || strings.TrimSpace(res.Diagnosis) == "" || strings.Contains(res.Diagnosis, "single comparison symbol") {
+			t.Fatalf("genuine wrong symbol %q (exp %s) unexpected result: %+v", miss.sub, miss.exp, res)
+		}
+	}
+
+	// 2. Generated sibling contrast across real frac.ops.compare KP1 draws (<, =, >).
+	seenSym := map[string]int{}
+	for i := 0; i < 120 && (seenSym["<"] < 4 || seenSym[">"] < 4 || seenSym["="] < 2); i++ {
+		p, err := reg.GenerateContext("frac.ops.compare", generator.GeneratorContext{KPOrdinal: 1, Difficulty: 0.6, Seed: int64(82000 + i)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		seenSym[p.Answer]++
+		if res := eng.GradeAnswerForQuestion("frac.ops.compare", p.Question, p.Answer, p.Answer); !res.Correct {
+			t.Fatalf("generated key %q failed: %+v", p.Answer, res)
+		}
+		for _, junk := range []string{p.Answer + "<", p.Answer + ">", p.Answer + "7"} {
+			if res := eng.GradeAnswerForQuestion("frac.ops.compare", p.Question, p.Answer, junk); res.Correct {
+				t.Fatalf("generated sibling false credit for %q on expected %q: %+v", junk, p.Answer, res)
+			}
+		}
+		wrong := "<"
+		if p.Answer == "<" {
+			wrong = ">"
+		}
+		if res := eng.GradeAnswerForQuestion("frac.ops.compare", p.Question, p.Answer, wrong); res.Correct {
+			t.Fatalf("generated wrong symbol %q passed for expected %q", wrong, p.Answer)
+		}
+	}
+	if seenSym["<"] < 4 || seenSym[">"] < 4 || seenSym["="] < 2 {
+		t.Fatalf("insufficient generated comparison symbols: %v", seenSym)
+	}
+
+	// 3. Other Grade 4 comparison concepts (MC shortcuts + standalone) and MC/context exceptions.
+	qDecMC := "Compare 0.45 and 0.4.\n\nA) greater than (>)\n\nB) less than (<)\n\nC) equal to (=)"
+	for _, valid := range []string{"A", "greater than (>)", ">", `\gt`} {
+		if res := eng.GradeAnswerForQuestion("arith.dec.compare", qDecMC, "greater than (>)", valid); !res.Correct {
+			t.Fatalf("arith.dec.compare valid form %q failed: %+v", valid, res)
+		}
+	}
+	for _, bad := range []string{"><", ">7", "B"} {
+		if res := eng.GradeAnswerForQuestion("arith.dec.compare", qDecMC, "greater than (>)", bad); res.Correct {
+			t.Fatalf("arith.dec.compare invalid form %q should fail: %+v", bad, res)
+		}
+	}
+	if res := eng.GradeAnswerForQuestion("arith.dec.compare", "Compare 0.45 ___ 0.4 (enter <, = or >)", ">", ">7"); res.Correct {
+		t.Fatalf("standalone arith.dec.compare false credit on >7: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("arith.compare.whole", "Compare 1,024 ___ 985 (enter <, = or >)", ">", "><"); res.Correct {
+		t.Fatalf("standalone arith.compare.whole false credit on ><: %+v", res)
+	}
+	qBench := "Compare 5/8 to 1/2.\n\nA) Greater than 1/2 (>)\n\nB) Less than 1/2 (<)\n\nC) Equal to 1/2 (=)"
+	if res := eng.GradeAnswerForQuestion("frac.ops.benchmark", qBench, "Greater than 1/2 (>)", `\gt`); !res.Correct {
+		t.Fatalf("frac.ops.benchmark valid \\gt failed: %+v", res)
+	}
+	if res := eng.GradeAnswerForQuestion("frac.ops.benchmark", qBench, "Greater than 1/2 (>)", "><"); res.Correct {
+		t.Fatalf("frac.ops.benchmark false credit on ><: %+v", res)
+	}
+	// KP2 MC context item remains unaffected.
+	qKP2 := "Mateo cut 5/8 of a ribbon roll and Chloe cut 3/8 of a different ribbon roll. The roll lengths are not given. Who cut the longer piece?\n\nA) Mateo has the larger amount\n\nB) Chloe has the larger amount\n\nC) Both amounts are equal\n\nD) Cannot tell without knowing both whole sizes"
+	if res := eng.GradeAnswerForQuestion("frac.ops.compare", qKP2, "Cannot tell without knowing both whole sizes", "D"); !res.Correct {
+		t.Fatalf("frac.ops.compare KP2 MC letter D failed: %+v", res)
+	}
+
+	// 4. Flag-off (MATHUA_GRADE4=0) preserves upstream comparison grader behavior unchanged.
+	if res := engOff.GradeAnswerForQuestion("frac.ops.compare", qGT1, ">", ">"); !res.Correct {
+		t.Fatalf("flag-off exact > failed: %+v", res)
+	}
+	if res := engOff.GradeAnswerForQuestion("frac.ops.compare", qGT1, ">", "<"); res.Correct {
+		t.Fatalf("flag-off wrong < passed: %+v", res)
 	}
 }

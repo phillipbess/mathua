@@ -65,6 +65,30 @@ it('keeps both slots of an unfinished quotient and remainder ungraded', () => {
   }
 })
 
+it('guards mixed symbols and suffixes on standalone comparison prompts', () => {
+  const q1 = 'Compare: \\(\\frac{7}{10} \\_\\_ \\frac{1}{6}\\) (enter <, = or >)'
+  const q2 = 'Compare: \\(\\frac{90}{100} \\_\\_ \\frac{8}{10}\\) (enter <, = or >)'
+  const msg = 'Enter one comparison symbol only: <, = or >.'
+
+  for (const bad of ['><', '<>', '>7', '<2', '=0', '>=', '<=', '==', '> >', '\\gt 7', '\\gt\\lt']) {
+    expect(incompleteAnswerGuidance('frac.ops.compare', q1, bad, true)).toBe(msg)
+    expect(incompleteAnswerGuidance('frac.ops.compare', q2, bad, true)).toBe(msg)
+    expect(incompleteAnswerGuidance('frac.ops.compare', q1, bad, false)).toBeNull()
+  }
+  for (const valid of ['<', '=', '>', ' > ', '\\lt', '\\gt', '$>$', '\\(<\\)']) {
+    expect(incompleteAnswerGuidance('frac.ops.compare', q1, valid, true)).toBeNull()
+  }
+
+  // Standalone decimal/whole comparisons are guarded too; KP2 ordering and MC items stay distinct.
+  expect(incompleteAnswerGuidance('arith.dec.compare', 'Compare 0.45 ___ 0.4 (enter <, = or >)', '>7', true)).toBe(msg)
+  expect(incompleteAnswerGuidance('arith.dec.compare', 'Compare 0.45 ___ 0.4 (enter <, = or >)', '>', true)).toBeNull()
+  expect(incompleteAnswerGuidance('arith.compare.whole', 'Compare 1,024 ___ 985 (enter <, = or >)', '><', true)).toBe(msg)
+  expect(incompleteAnswerGuidance('arith.compare.whole', 'Order these numbers from least to greatest: 1,420; 915; 1,085. Enter them separated by commas (for example 985, 1024, 4280).', '915,1085,1420', true)).toBeNull()
+  const qKP2 = 'Who cut the longer piece?\n\nA) Mateo\n\nB) Chloe\n\nC) Equal\n\nD) Cannot tell'
+  expect(incompleteAnswerGuidance('frac.ops.compare', qKP2, 'D', true)).toBeNull()
+  expect(incompleteAnswerGuidance('frac.ops.compare', qKP2, '><', true)).toBe('Choose A, B, C, or D.')
+})
+
 // Sentinel supplies the replayed Go questions after the question-aware server
 // grader accepts their keys. Ordinary frontend runs need no local Go installation.
 const formsFile = process.env.NIGHTFALL_SENTINEL_FORMS
@@ -105,6 +129,15 @@ if (formsFile) {
         const cue = check('0 R')
         if (!cue?.includes('both parts') || check(quotient!) !== cue || check(quotient + ' R') !== cue
           || check('R ' + rest) !== cue || check(quotient + ' R 0')) violations.add(section + ' incomplete remainder')
+      }
+      if (id === 'frac.ops.compare' && /^[<=>]$/.test(key)) {
+        const cmpCue = 'Enter one comparison symbol only: <, = or >.'
+        const opposite = key === '>' ? '<' : '>'
+        if (check(opposite)) violations.add(section + ' opposite symbol refused: ' + opposite)
+        for (const junk of [key + '<', key + '>', key + '7', key + '=']) {
+          if (check(junk) !== cmpCue) violations.add(section + ' mixed/suffixed symbol allowed: ' + junk)
+          if (incompleteAnswerGuidance(id, q, junk, false)) violations.add(section + ' mode leak on ' + junk)
+        }
       }
       const grouped = check('86,15')?.startsWith('Check your comma placement') ?? false
       const fraction = check('84/2')?.startsWith('Write your answer as one whole number') ?? false

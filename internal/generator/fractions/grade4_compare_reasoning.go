@@ -351,7 +351,7 @@ var g4WholeSizePool = []g4WholeSizeSpec{
 	{
 		stem:  "Jada painted 3/6 of one wooden fence and Leo painted 5/10 of another wooden fence. The fence lengths are not given. Who painted the larger length?",
 		nameA: "Jada", nameB: "Leo", outcome: "unknown",
-		expl: "Even though 3/6 = 5/10 = 1/2 on the same whole, the two fences might have different lengths. Without knowing both fence lengths, we cannot tell.",
+		expl: "As numbers, 3/6 = 5/10 = 1/2, yet the two fences might have different lengths. Without knowing both fence lengths, we cannot tell who painted more.",
 	},
 	{
 		stem:  "Sam read 1/4 of a chapter book and Nora read 3/4 of a different chapter book. The page counts are not given. Who read more pages?",
@@ -361,7 +361,7 @@ var g4WholeSizePool = []g4WholeSizeSpec{
 	{
 		stem:  "Priya used 2/5 of a bag of trail mix and Owen used 4/5 of a different bag of trail mix. The bag weights are unknown. Who used more trail mix?",
 		nameA: "Priya", nameB: "Owen", outcome: "unknown",
-		expl: "Comparing 2/5 and 4/5 works only when both bags are the same weight. Because the bag weights are unknown, we cannot tell who used more.",
+		expl: "As numbers, 4/5 > 2/5, yet the actual trail mix weights depend on each bag. For example, 2/5 of a 25-ounce bag is 10 ounces while 4/5 of a 10-ounce bag is 8 ounces, and swapping bags reverses who used more. Because the bag weights are unknown, we cannot tell who used more.",
 	},
 	{
 		stem:  "Ava mowed 1/2 of one yard and Caleb mowed 2/4 of a different yard. The yard areas are not given. Who mowed the larger area?",
@@ -371,7 +371,7 @@ var g4WholeSizePool = []g4WholeSizeSpec{
 	{
 		stem:  "Mateo cut 5/8 of a ribbon roll and Chloe cut 3/8 of a different ribbon roll. The roll lengths are not given. Who cut the longer piece?",
 		nameA: "Mateo", nameB: "Chloe", outcome: "unknown",
-		expl: "Five eighths is greater than three eighths only on equal-length rolls. Because the two roll lengths are unknown, we cannot tell.",
+		expl: "As numbers, 5/8 > 3/8, yet the actual piece lengths depend on each roll. With 16-inch and 8-inch rolls, 5/8 of 16 is 10 inches and 3/8 of 8 is 3 inches; swapping rolls gives 5 inches and 6 inches. Without knowing both roll lengths, we cannot tell who cut more.",
 	},
 	{
 		stem:  "Zoe filled 4/6 of a pitcher and Liam filled 2/3 of another pitcher. The pitcher sizes are not given. Who poured more water?",

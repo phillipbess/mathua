@@ -51,7 +51,7 @@
 23 lanterns~crates~7 lanterns|23 lanterns~crates of 4~5 full crates~remainder 3~3 < 4
 @arith.estimate.sum|382 and 419~rounding to 400|382 + 419~400 + 400 = 800|b7bfbc0ceaeafc9d2a567f195c0027c427cacc6a10ba9e224bfc134b90c23c59
 382 + 419~nearest hundred|400 + 400 = 800~exact sum is 801
-684 - 219~nearest hundred|700 - 200 = 500~465
+718 - 289~nearest hundred|700 - 300 = 400~429
 @arith.factor.composite|49~7 times|49~7 × 7|4aa74e81c073345e0bb0567fb0884e1ae92cad66b0a8c46f646711f7ec2747df
 29 nor 49~prime|7 × 7~49~composite~29
 39 is composite~factor pair|3 × 13~39~composite
@@ -188,7 +188,7 @@ three ferry lamps~2/5 cup|2/5 × 3 = 6/5~6 × 2/3 = 12/3 = 4
 3/5~greater than 1/2|3/5 > 1/2~4/8 = 1/2
 @frac.ops.compare|equal-length bars~twelfths|2/3 = 8/12~3/4 = 9/12~8/12 < 9/12|93f538b44e040227653e3cecfaac278314636c6874d6baf664d969fa826c5137
 3 pieces~4 pieces|1/3 > 1/4~common denominator
-1/2 of a small sandwich~foot-long sandwich|1/4 of a 16-inch ribbon~4 inches~1/2 of a 6-inch ribbon~3 inches
+6-inch sandwich~12-inch sandwich|3 inches~6 inches~1/4 of a 16-inch ribbon~4 inches~1/2 of a 6-inch ribbon~3 inches
 @frac.sub.same|7 eighths~removing 3 eighths|7/8 - 3/8~4/8 left~1/2|c25924123d92f624cd5055833e787b3a8a8c99cd7b8e4837f560817e6e65f0a3
 7/8 full~3/8 of a tank|7/8 - 3/8 = 4/8~1/2 of the tank
 3/8 yard~7/8 yard|larger fraction first~7/8 - 3/8 = 4/8 yard longer

@@ -2,10 +2,12 @@ package server
 
 import (
 	"encoding/json"
+	"reflect"
 	"regexp"
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/chuma-beep/mathua/internal/storage"
 )
@@ -289,11 +291,26 @@ func TestGrade4TablesThroughTwelve(t *testing.T) {
 }
 
 func TestGrade4PlacementWarmups(t *testing.T) {
-	// Only the first practice can take cues from a single starting check.
-	// Quiz and mixed histories must still use the original evidence rules.
+	// Only a single identifiable current local-day starting check that probed
+	// the target can omit directly demonstrated warm-up components. Unrelated
+	// non-multiplication work is ignored without refreshing the placement clock;
+	// relevant multiplication work, contradictions, mixed sessions, unknown or
+	// stale/future timing and 6 x 20 stay protected under regular quiz rules.
 	s := &Server{}
+	loc := time.FixedZone("LocalTest", -5*3600)
+	now := time.Date(2026, 4, 15, 14, 0, 0, 0, loc)
+	probeAt := func(cid, q string, correct bool, ts time.Time) storage.AttemptEntry {
+		return storage.AttemptEntry{
+			SessionID: "starting",
+			Source:    "diagnostic",
+			ConceptID: "arith.mult." + cid,
+			Question:  q,
+			Correct:   correct,
+			Timestamp: ts,
+		}
+	}
 	probe := func(cid, q string, correct bool) storage.AttemptEntry {
-		return storage.AttemptEntry{SessionID: "starting", Source: "diagnostic", ConceptID: "arith.mult." + cid, Question: q, Correct: correct}
+		return probeAt(cid, q, correct, now.Add(-5*time.Minute))
 	}
 	first, second := probe("concept", "3 groups of 4 = ?", true), probe("concept", "5 groups of 6 = ?", true)
 	f2 := probe("2_5_10", "2 × 6 = ?", true)
@@ -327,8 +344,184 @@ func TestGrade4PlacementWarmups(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.label, func(t *testing.T) {
-			if got := s.nextWallCheck(tt.rows, tt.after); got != tt.want {
+			if got := s.nextWallCheckAt(tt.rows, tt.after, now); got != tt.want {
 				t.Errorf("got %s, want %s", got, tt.want)
+			}
+		})
+	}
+
+	remainingWarmups := func(rows []storage.AttemptEntry) []string {
+		var steps []string
+		after := ""
+		for {
+			step := s.nextWallCheckAt(rows, after, now)
+			steps = append(steps, step)
+			if step == "tens" || step == "amber" || step == "units" || step == "bundles" || len(steps) > 8 {
+				break
+			}
+			after = step
+		}
+		return steps
+	}
+
+	allSix := []string{"groups", "fact2", "fact3", "fact4", "fact6", "tens"}
+	unrelatedFrac := storage.AttemptEntry{
+		SessionID: "practice-frac",
+		Source:    "practice",
+		ConceptID: "frac.basics.equivalent",
+		Question:  "1/2 = ?/8",
+		Correct:   true,
+		Timestamp: now.Add(-1 * time.Minute),
+	}
+	unrelatedAdd := storage.AttemptEntry{
+		SessionID: "practice-add",
+		Source:    "practice",
+		ConceptID: "arith.add.carry",
+		Question:  "248 + 175 = ?",
+		Correct:   true,
+		Timestamp: now.Add(-2 * time.Minute),
+	}
+	relevantMultPractice := storage.AttemptEntry{
+		SessionID: "practice-mult",
+		Source:    "practice",
+		ConceptID: "arith.mult.tables",
+		Question:  "7 × 8 = ?",
+		Correct:   true,
+		Timestamp: now.Add(-1 * time.Minute),
+	}
+	relevantMultHelp := storage.AttemptEntry{
+		SessionID: "lantern-help",
+		Source:    "practice",
+		ConceptID: productConcept,
+		Question:  "6 × 23 = ?",
+		Correct:   false,
+		Timestamp: now.Add(-1 * time.Minute),
+	}
+	unattributedWork := storage.AttemptEntry{
+		SessionID: "unknown-work",
+		Source:    "practice",
+		ConceptID: "",
+		Question:  "?",
+		Correct:   true,
+		Timestamp: now.Add(-1 * time.Minute),
+	}
+	// Yesterday 23:55 local time is 04:55 UTC on the same UTC calendar date as
+	// now (14:00 local = 19:00 UTC), proving local-day rather than UTC checks.
+	yesterdayLocal := time.Date(2026, 4, 14, 23, 55, 0, 0, loc)
+	futureTS := now.Add(1 * time.Minute)
+	otherDiagUnrelated := storage.AttemptEntry{
+		SessionID: "starting-2",
+		Source:    "diagnostic",
+		ConceptID: "arith.add.single",
+		Question:  "4 + 5 = ?",
+		Correct:   true,
+		Timestamp: now.Add(-3 * time.Minute),
+	}
+
+	// Matched history 1: 22 x 3 right, 26 x 8 missed, 6 x 6 right -> 5 warm-ups (fact6 omitted).
+	profile5 := []storage.AttemptEntry{
+		probe("double", "22 × 3 = ?", true),
+		probe("double", "26 × 8 = ?", false),
+		f6,
+	}
+	// Matched history 2: target + two correct grouping prompts + 2 x 6 right -> 4 warm-ups (groups + fact2 omitted).
+	profile4 := []storage.AttemptEntry{target, first, second, f2}
+
+	matched := []struct {
+		label string
+		rows  []storage.AttemptEntry
+		want  []string
+	}{
+		{
+			label: "matched_profile_5_placement_only",
+			rows:  profile5,
+			want:  []string{"groups", "fact2", "fact3", "fact4", "tens"},
+		},
+		{
+			label: "matched_profile_5_with_unrelated_fraction_practice",
+			rows:  append(append([]storage.AttemptEntry{}, profile5...), unrelatedFrac),
+			want:  []string{"groups", "fact2", "fact3", "fact4", "tens"},
+		},
+		{
+			label: "matched_profile_4_placement_only",
+			rows:  profile4,
+			want:  []string{"fact3", "fact4", "fact6", "tens"},
+		},
+		{
+			label: "matched_profile_4_with_unrelated_fraction_and_addition_practice",
+			rows:  append(append([]storage.AttemptEntry{}, profile4...), unrelatedFrac, unrelatedAdd),
+			want:  []string{"fact3", "fact4", "fact6", "tens"},
+		},
+		{
+			label: "stale_prior_local_day_placement_not_refreshed_by_unrelated_practice",
+			rows: []storage.AttemptEntry{
+				probeAt("double", "22 × 4 = ?", false, yesterdayLocal),
+				probeAt("concept", "3 groups of 4 = ?", true, yesterdayLocal),
+				probeAt("concept", "5 groups of 6 = ?", true, yesterdayLocal),
+				probeAt("2_5_10", "2 × 6 = ?", true, yesterdayLocal),
+				unrelatedFrac,
+			},
+			want: allSix,
+		},
+		{
+			label: "future_placement_timestamp_stays_protected",
+			rows: []storage.AttemptEntry{
+				probeAt("double", "22 × 4 = ?", false, futureTS),
+				probeAt("concept", "3 groups of 4 = ?", true, futureTS),
+				probeAt("concept", "5 groups of 6 = ?", true, futureTS),
+				probeAt("2_5_10", "2 × 6 = ?", true, futureTS),
+			},
+			want: allSix,
+		},
+		{
+			label: "unknown_zero_timestamp_stays_protected",
+			rows: []storage.AttemptEntry{
+				probeAt("double", "22 × 4 = ?", false, time.Time{}),
+				probeAt("concept", "3 groups of 4 = ?", true, time.Time{}),
+				probeAt("concept", "5 groups of 6 = ?", true, time.Time{}),
+				probeAt("2_5_10", "2 × 6 = ?", true, time.Time{}),
+			},
+			want: allSix,
+		},
+		{
+			label: "relevant_multiplication_practice_stays_protected",
+			rows:  append(append([]storage.AttemptEntry{}, profile4...), relevantMultPractice),
+			want:  allSix,
+		},
+		{
+			label: "relevant_multiplication_help_stays_protected",
+			rows:  append(append([]storage.AttemptEntry{}, profile4...), relevantMultHelp),
+			want:  allSix,
+		},
+		{
+			label: "later_multiplication_quiz_miss_stays_protected",
+			rows:  append(append([]storage.AttemptEntry{}, profile4...), failedQuiz),
+			want:  allSix,
+		},
+		{
+			label: "mixed_diagnostic_sessions_even_on_unrelated_concept_stay_protected",
+			rows:  append(append([]storage.AttemptEntry{}, profile4...), otherDiagUnrelated),
+			want:  allSix,
+		},
+		{
+			label: "unattributed_non_diagnostic_row_stays_protected",
+			rows:  append(append([]storage.AttemptEntry{}, profile4...), unattributedWork),
+			want:  allSix,
+		},
+		{
+			label: "tens_6x20_always_separate_even_with_all_wall_facts_and_6x20_probe",
+			rows: []storage.AttemptEntry{
+				target, first, f4, f2, f3, f6,
+				probe("double", "6 × 20 = ?", true),
+				unrelatedFrac,
+			},
+			want: []string{"tens"},
+		},
+	}
+	for _, tc := range matched {
+		t.Run(tc.label, func(t *testing.T) {
+			if got := remainingWarmups(tc.rows); !reflect.DeepEqual(got, tc.want) {
+				t.Errorf("got warmups %v, want %v", got, tc.want)
 			}
 		})
 	}

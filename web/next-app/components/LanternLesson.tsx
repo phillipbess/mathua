@@ -37,7 +37,7 @@ function Ridge({ lit = false }: { lit?: boolean }) {
 const amberColumns = '3 × 6 = 18'
 const groupedCounts = '(6 × 20) + (6 × 3)'
 const example = [
-  { math: '6 × 23', text: 'We need 6 rows of 23 lights. How can we count them without counting one by one?' },
+  { math: '6 × 23', text: 'We need 6 rows of 23 lights. Six rows have two tens each. How many tens will that make?' },
   { math: '6 × 20 = 120', text: 'Split each row into 20 and 3. Six groups of 20 make 12 tens, or 120 blue lights.' },
   { math: '6 × 3 = 18', after: amberColumns, text: 'Count the amber lights by rows or columns. Six rows of 3 and 3 columns of 6 count the same 18 lights.' },
   { math: '6 × 23 = 120 + 18 = 138', before: groupedCounts, text: 'Find the number of lights in each pair of parentheses first. Then add the two counts.' },

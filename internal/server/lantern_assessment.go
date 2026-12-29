@@ -3,6 +3,8 @@ package server
 import (
 	"fmt"
 	"net/http"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/chuma-beep/mathua/internal/generator/arithmetic"
@@ -21,7 +23,7 @@ func (s *Server) serveLanternForm(sess *quiz.Session, updates ...lanternExposure
 	rotateQuizWork(sess)
 	c.Choices = lanternChoices(f)
 	c.ItemID = item
-	c.Guided, c.AfterMiss = false, false
+	c.Guided, c.AfterMiss, c.LastMiss = false, false, ""
 	sess.LastProblem = &p
 	sess.LastConceptID = productConcept
 	sess.QuestionStarted = time.Now().UTC()
@@ -37,12 +39,36 @@ func currentLanternIndex(sess *quiz.Session) int {
 }
 
 func guideLanternForm(f quiz.LanternForm) string {
+	return guideLanternFormWithMiss(f, "")
+}
+
+// guideLanternFormWithMiss gives targeted post-verdict story coaching only
+// after an independent miss has already been committed. A live independent
+// item never calls this helper, and scoring is never altered.
+func guideLanternFormWithMiss(f quiz.LanternForm, missed string) string {
 	split := f.Split()
 	tens, ones := split[0][1], split[1][1]
 	switch f.Dimension {
 	case quiz.Component:
 		return fmt.Sprintf("Each group has %d tens. Count the tens in all %d groups, then write how many ones that makes.", tens/10, f.Rows)
 	case quiz.Application:
+		if missed != "" {
+			if sub, err := strconv.Atoi(strings.TrimSpace(strings.ReplaceAll(missed, ",", ""))); err == nil {
+				tensOnly := f.Rows * tens
+				if sub == tensOnly+ones {
+					if f.Unit() == "books" {
+						return fmt.Sprintf("Each shelf has %d and %d more. How many shelves have those extra %d?", tens, ones, ones)
+					}
+					return fmt.Sprintf("Each tray has %d and %d more. How many trays have those extra %d?", tens, ones, ones)
+				}
+				if sub == tensOnly {
+					if f.Unit() == "books" {
+						return fmt.Sprintf("%d counts %d books on each of the %d shelves. Now include the %d extra books on each shelf.", tensOnly, tens, f.Rows, ones)
+					}
+					return fmt.Sprintf("%d counts %d muffins on each of the %d trays. Now include the %d extra muffins on each tray.", tensOnly, tens, f.Rows, ones)
+				}
+			}
+		}
 		if f.Unit() == "books" {
 			return fmt.Sprintf("Each shelf has %d books. Count %d books on every shelf, then include the other %d books on each shelf.", f.Width, tens, ones)
 		}
@@ -99,7 +125,11 @@ func (s *Server) writeLanternQuestion(w http.ResponseWriter, sess *quiz.Session,
 	if c.Guided {
 		state["phase"] = "practice"
 		state["draft"] = sess.Draft
-		state["guidance"] = guideLanternForm(f)
+		missed := ""
+		if c.AfterMiss {
+			missed = c.LastMiss
+		}
+		state["guidance"] = guideLanternFormWithMiss(f, missed)
 		if !c.Mixed {
 			seen, err := s.lanternSeen(sess.StudentID)
 			if err != nil {
@@ -138,9 +168,9 @@ func invalidLessonInput(w http.ResponseWriter, split bool) {
 	}
 }
 
-func beginLanternCorrection(sess *quiz.Session) {
+func beginLanternCorrection(sess *quiz.Session, missed string) {
 	c := sess.Lantern
-	c.Guided, c.AfterMiss = true, true
+	c.Guided, c.AfterMiss, c.LastMiss = true, true, strings.TrimSpace(missed)
 	rotateQuizWork(sess)
 	sess.Practice = append(sess.Practice, quiz.PracticeItem{Question: sess.LastProblem.Question})
 }
@@ -249,7 +279,7 @@ func (s *Server) answerLanternAssessment(w http.ResponseWriter, sess *quiz.Sessi
 		if !result.Correct {
 			// The first response is already committed. A correction can never
 			// overwrite it, score a second result or duplicate the original post.
-			beginLanternCorrection(sess)
+			beginLanternCorrection(sess, answer)
 			if !s.saveQuizOrReport(w, sess, false) {
 				return
 			}

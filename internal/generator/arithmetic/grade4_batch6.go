@@ -450,7 +450,7 @@ func grade4CompareWholeProblem(kp int) generator.Problem {
 // grade4EstimateSumProblem serves Grade 4 (4.OA.3) rounding-to-hundreds
 // estimation split by KP: KP 1 estimates sums, KP 2 estimates differences
 // (always guarding a ± b != ra ± rb, excluding x00, x50 ties and worked
-// 382 + 419 and 684 - 219) and KP 0 mixes both.
+// 382 + 419, 684 - 219 and 718 - 289) and KP 0 mixes both.
 func grade4EstimateSumProblem(kp int) generator.Problem {
 	mode := kp
 	if mode < 1 || mode > 2 {
@@ -492,7 +492,7 @@ func grade4EstimateSumProblem(kp int) generator.Problem {
 		if a < b {
 			a, b = b, a
 		}
-		if a == 684 && b == 219 {
+		if (a == 684 && b == 219) || (a == 718 && b == 289) {
 			continue
 		}
 		ra, rb = roundTo(a, 100), roundTo(b, 100)

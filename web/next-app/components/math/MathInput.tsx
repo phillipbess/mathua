@@ -18,7 +18,7 @@
 // editor, it is the editor that always works.
 
 import dynamic from 'next/dynamic'
-import { Component, lazy, Suspense, useEffect, useRef, useState, type MutableRefObject, type ReactNode } from 'react'
+import { Component, lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type MutableRefObject, type ReactNode } from 'react'
 import { Input } from '@/components/ui/input'
 import SymbolPalette from '@/components/SymbolPalette'
 import { presentationForQuestion } from './keyboards'
@@ -28,6 +28,7 @@ import type { MathLiveFieldHandle } from './MathLiveField'
 const SelfCheck = dynamic(() => import('./SelfCheck'), { ssr: false })
 
 const EMPTY: MathInputValue = { latex: '', plainAnswer: '' }
+const useIsomorphicLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect
 
 // `React.lazy` rather than `next/dynamic({ ssr: false })`.
 //
@@ -233,8 +234,9 @@ export default function MathInput({
   // Only the standalone fallback needs a status *class*; see fallbackStatusClasses.
   const fallbackShell = fallbackStatusClasses(status, isDisabled)
 
-  if (focusRef) {
-    focusRef.current = {
+  useIsomorphicLayoutEffect(() => {
+    if (!focusRef) return
+    const handle: MathFocusHandle = {
       focus: options => {
         // Whichever plain input is mounted wins: the Suspense one while the chunk
         // loads, the boundary one if it failed. Testing the ref rather than
@@ -254,7 +256,11 @@ export default function MathInput({
         fieldRef.current?.focus()
       },
     }
-  }
+    focusRef.current = handle
+    return () => {
+      if (focusRef.current === handle) focusRef.current = null
+    }
+  }, [focusRef])
 
   const fallback = (
     <PlainAnswerInput
@@ -448,8 +454,17 @@ export function MathAnswerInput({
     rerender(n => n + 1)
   }, [value])
 
-  if (nativeNumber || editor === 'text') {
-    if (focusRef) focusRef.current = { focus: () => inputRef.current?.focus() }
+  const usePlain = nativeNumber || editor === 'text'
+  useIsomorphicLayoutEffect(() => {
+    if (!usePlain || !focusRef) return
+    const handle: MathFocusHandle = { focus: () => inputRef.current?.focus() }
+    focusRef.current = handle
+    return () => {
+      if (focusRef.current === handle) focusRef.current = null
+    }
+  }, [focusRef, usePlain])
+
+  if (usePlain) {
     return (
       <div className={className}>
         <Input

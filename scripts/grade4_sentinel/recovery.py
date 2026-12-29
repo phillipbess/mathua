@@ -11,7 +11,8 @@ STAGES = ["quiet queue and saved lessons", "ones-digit contrast", "factor direct
           "interrupted product recovery", "live Sky topic continuity", "finished round after restart",
           "rapid fraction at Enter", "completed prerequisite route", "inclusive multiple retry",
           "whole list retry", "square factor retry", "restored plot removal", "fresh prerequisite check",
-          "readable navigation links", "warm-up answer targets", "unfinished remainder"]
+          "readable navigation links", "warm-up answer targets", "unfinished remainder",
+          "comparison symbol guard"]
 STATE = "study/lesson-state"
 
 
@@ -685,9 +686,86 @@ def run(browser, base, db, wire, report):
         report["live"].append(STAGES[i])
 
 
+def comparison_symbol_guard(browser, base, db, wire):
+    """Real MathLive >< and >7 stay ungraded on screen and fail closed on direct API submit."""
+    from playwright.sync_api import expect
+    topic = "frac.ops.compare"
+    token, uid, state = learner(base, db, wire)
+    item = wire(f"lessons/{topic}/practice?count=1&kp_ordinal=1", token)["questions"][0]
+    question = item["question"]
+    fracs = re.findall(r"\\frac\{(\d+)\}\{(\d+)\}", question)
+    require(len(fracs) == 2, "missing two fractions in compare prompt: " + question)
+    (a_num, a_den), (b_num, b_den) = ((int(n), int(d)) for n, d in fracs)
+    left, right = a_num * b_den, b_num * a_den
+    expected = "<" if left < right else ">" if left > right else "="
+    bookmark(wire, token, topic, 1, item)
+
+    with browser.new_context(storage_state=state, viewport={"width": 1280, "height": 844}) as ctx:
+        ctx.set_default_timeout(10000)
+        page = ctx.new_page()
+        endpoint = base + "/api/study/answer"
+        posts = []
+        page.on("request", lambda req: posts.append(req.post_data_json["answer"])
+                if req.method == "POST" and req.url == endpoint else None)
+        page.goto(base + "/learn?concept=" + topic)
+        field = page.locator("math-field:visible").last
+        expect(field).to_be_visible()
+        check = page.get_by_role("button", name="Check", exact=True)
+        cue = page.get_by_text("Enter one comparison symbol only: <, = or >.", exact=True)
+        for bad in ("><", ">7"):
+            field.click()
+            expect(field).to_be_focused()
+            page.keyboard.press("Control+a")
+            page.keyboard.press("Backspace")
+            page.keyboard.type(bad)
+            expect(cue).not_to_be_visible()
+            require(field.evaluate("e => e.getValue('plain-text').replace(/\\s+/g, '')") == bad,
+                    f"editor did not hold {bad!r}")
+            check.click()
+            expect(cue).to_be_visible()
+            require(not posts, f"mixed/suffixed comparison {bad!r} was submitted")
+        with closing(sqlite3.connect(db.as_uri()+"?mode=ro", uri=True)) as c:
+            require(c.execute("select count(*) from attempts where student_id=?", (uid,)).fetchone() == (0,),
+                    "blocked comparison input recorded an attempt")
+        field.click()
+        expect(field).to_be_focused()
+        page.keyboard.press("Control+a")
+        page.keyboard.press("Backspace")
+        page.keyboard.type(expected)
+        expect(cue).not_to_be_visible()
+        require(field.evaluate("e => e.getValue('plain-text').replace(/\\s+/g, '')") == expected,
+                f"editor did not hold {expected!r}")
+        with page.expect_response(endpoint) as reply:
+            check.click()
+        require(posts == [expected] and reply.value.status == 200 and reply.value.json()["correct"] is True,
+                "valid single comparison symbol failed")
+        with closing(sqlite3.connect(db.as_uri()+"?mode=ro", uri=True)) as c:
+            saved = c.execute("select question,answer,correct,source from attempts where student_id=?", (uid,)).fetchall()
+        require(saved == [(question, expected, 1, "practice")], "comparison record mismatch")
+
+    # Authoritative server check bypassing the UI: mixed symbol and suffix must never earn credit.
+    for idx, suffix in enumerate(("<", "7"), 1):
+        fresh = wire(f"lessons/{topic}/practice?count=1&kp_ordinal=1", token)["questions"][0]
+        q_fresh = fresh["question"]
+        f2 = re.findall(r"\\frac\{(\d+)\}\{(\d+)\}", q_fresh)
+        require(len(f2) == 2, "missing two fractions in server compare control")
+        (n1, d1), (n2, d2) = ((int(n), int(d)) for n, d in f2)
+        exp_fresh = "<" if n1 * d2 < n2 * d1 else ">" if n1 * d2 > n2 * d1 else "="
+        bad_payload = exp_fresh + (">" if suffix == "<" and exp_fresh == "<" else suffix)
+        res = wire("study/answer", token, {
+            "concept_id": topic, "question": q_fresh, "answer": bad_payload,
+            "elapsed": 3, "submission_id": f"cmp-guard-{idx}",
+        })
+        require(res.get("correct") is False, f"authoritative grader awarded false credit for {bad_payload!r}")
+    with closing(sqlite3.connect(db.as_uri()+"?mode=ro", uri=True)) as c:
+        rows = c.execute("select correct from attempts where student_id=? order by id asc", (uid,)).fetchall()
+    require(rows == [(1,), (0,), (0,)], "server false-credit control SQLite mismatch")
+
+
 def run_interactions(browser, base, db, wire, report):
-    # Seven isolated learners, separate from the seven in the progression cases.
-    cases = (plot_correction, later_prerequisite, readable_navigation, warmup_target, unfinished_remainder)
+    # Eight isolated learners, separate from the seven in the progression cases.
+    cases = (plot_correction, later_prerequisite, readable_navigation, warmup_target,
+             unfinished_remainder, comparison_symbol_guard)
     for i, run_case in enumerate(cases, 11):
         report["stage"] = STAGES[i]
         run_case(browser,base,db,wire)

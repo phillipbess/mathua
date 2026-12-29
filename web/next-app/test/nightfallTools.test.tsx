@@ -181,6 +181,17 @@ describe('Nightfall ReadAloudButton and spoken prompt formatting', () => {
     expect(speech.match(/138/g)).toHaveLength(1)
   })
 
+  it('asks an unscored tens prediction on Lantern Light the path before revealing 120', () => {
+    const read = localReader()
+    render(<LanternLesson initial={{ step: 'amber' }} />)
+    expect(screen.getByText(/Six rows have two tens each\. How many tens will that make\?/)).toBeVisible()
+    const frame0Speech = read()
+    expect(frame0Speech).toMatch(/Six rows have two tens each\. How many tens will that make\?/i)
+    expect(frame0Speech).not.toMatch(/\b120\b|\b138\b/)
+    fireEvent.click(screen.getByRole('button', { name: 'Split each row' }))
+    expect(screen.getByText(/12 tens, or 120 blue lights/i)).toBeVisible()
+  })
+
   it('connects rows, columns, grouped products and the sum in the example', () => {
     const read = localReader()
     render(<LanternLesson initial={{ step: 'amber' }} />)
