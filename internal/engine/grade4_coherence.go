@@ -5473,9 +5473,9 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 		if uOK && eOK && uRat.Cmp(expRat) != 0 {
 			if strings.Contains(lowQ, "difference between the longest and shortest") {
 				if uRat.Cmp(expRat) > 0 {
-					return "Check the operation and endpoints: subtract the shortest plotted X-mark from the longest plotted X-mark (not the empty ends of the axis)."
+					return "Read the labels under the first and last stacks. Then subtract the shortest plotted length from the longest."
 				}
-				return "Find the longest and shortest plotted X-marks on the line plot, then subtract carefully (trading 1 whole if needed)."
+				return "Find the longest and shortest plotted lengths. Subtract carefully. Trade 1 whole if needed."
 			}
 			if strings.Contains(lowQ, "combined length of the longest and shortest") {
 				if uRat.Cmp(expRat) < 0 {
@@ -5483,17 +5483,12 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 				}
 				return "Add the longest and shortest plotted measurements carefully, trading into a whole if the fraction reaches 1."
 			}
+			const stackTotal = "For each stack, add the length at its tick once for each X-mark. "
 			if strings.Contains(lowQ, "difference between the total length") || strings.Contains(lowQ, "how much longer is the total length") {
-				if uRat.Cmp(expRat) > 0 {
-					return "This question asks for the difference between the two groups: subtract the smaller group total from the larger group total."
-				}
-				return "Find each stack's total length first by adding its X-marks, then subtract the smaller total from the larger."
+				return stackTotal + "To find the difference between the two groups, subtract the smaller total from the larger."
 			}
 			if strings.Contains(lowQ, "combined total length") {
-				if uRat.Cmp(expRat) < 0 {
-					return "This question asks for the combined total length: add both group totals together."
-				}
-				return "Find each stack's total length first by adding its X-marks, then add both totals together."
+				return stackTotal + "For the combined total length, add the two totals."
 			}
 			if strings.Contains(lowQ, "total length of all") {
 				if uRat.IsInt() && uRat.Cmp(expRat) < 0 {

@@ -1641,6 +1641,36 @@ func TestGrade4SentinelNoBareSolutionFirstCue(t *testing.T) {
 			}
 		}
 	})
+	t.Run("D_plot_units", func(t *testing.T) {
+		// Equal stack heights need not mean equal total lengths. Only stack
+		// totals require repeating the measurement for every mark.
+		const id = "stat.data.line_plot"
+		const plot = "Line plot (ribbon strips in feet, scale 0 to 1 by 1/8): 1/8: XX | 2/8: XX | 3/8: XX | 5/8: XX. "
+		for _, ex := range []struct {
+			question, key, low, high, move string
+			stack                          bool
+		}{
+			{"What is the difference between the total length of all strips at 1/8 foot and the total length of all strips at 5/8 foot?", "1", "0", "1 1/2", "subtract", true},
+			{"What is the combined total length of all strips at 5/8 foot and all strips at 1/8 foot?", "1 1/2", "3/4", "4", "add the two totals", true},
+			{"What is the total length of all strips that measure 5/8 foot?", "1 1/4", "5/8", "2", "fractional length", true},
+			{"What is the difference between the longest and shortest strips, in feet?", "1/2", "0", "1", "plotted length", false},
+			{"How many strips measure 1/8 foot?", "2", "1", "8", "count", false},
+		} {
+			q := plot + ex.question
+			if !eng.GradeAnswerForQuestion(id, q, ex.key, ex.key).Correct {
+				t.Fatalf("correct plot answer rejected: %q", q)
+			}
+			for _, sub := range []string{ex.low, ex.high} {
+				miss := eng.GradeAnswerForQuestion(id, q, ex.key, sub)
+				hint := strings.ToLower(miss.Diagnosis)
+				repeat := strings.Contains(hint, "once for each x") || strings.Contains(hint, "once for every x")
+				weights := repeat && strings.Contains(hint, "length") && strings.Contains(hint, "tick")
+				if miss.Correct || weights != ex.stack || !strings.Contains(hint, ex.move) || strings.Contains(hint, "adding its x-marks") || strings.Contains(hint, "plotted x-mark") {
+					t.Errorf("check count versus length for %q answered %s: %q", ex.question, sub, hint)
+				}
+			}
+		}
+	})
 	t.Run("D_cash_bridge", func(t *testing.T) {
 		// When the bill is the next dollar the bridge IS the final answer.
 		// A worked bridge remains useful if there are whole dollars to add.

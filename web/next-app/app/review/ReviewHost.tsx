@@ -20,7 +20,7 @@ import XPAdjustmentNote from '../../components/XPAdjustmentNote'
 import XPTaskSummary from '../../components/XPTaskSummary'
 import { MathAnswerInput, type MathFocusHandle } from '@/components/math/MathInput'
 import { focusClearOfTabs, revealAnswerNotice, startAtQuestion } from '../../lib/focusClearOfTabs'
-import { ReadAloudButton } from '../../components/nightfall/LessonTools'
+import { cueForSpeech, ReadAloudButton } from '../../components/nightfall/LessonTools'
 import { Observatory } from '../../components/nightfall/Observatory'
 import { Scratch } from '../../components/nightfall/Scratch'
 import StudyBlockEndingCard, { StudyBlockPauseBanner } from '../../components/nightfall/StudyBlockEndingCard'
@@ -838,7 +838,7 @@ export default function ReviewHost({ resume = false }: { resume?: boolean } = {}
                       <div className={checkStyles.toolsRow}>
                         <ReadAloudButton text={(!reviewLastResult.correct && reviewMissCue
                           ? [
-                              reviewMissCue,
+                              cueForSpeech(reviewConceptId.current, reviewMissCue),
                               displayExpl || (!reviewLastResult.explanation ? reviewLastResult.feedback : ''),
                               reviewNote,
                             ]

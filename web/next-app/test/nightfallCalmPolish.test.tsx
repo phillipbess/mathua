@@ -1179,6 +1179,56 @@ describe('Nightfall calm polish: sound, study block, non-punitive feedback and c
     expect(await screen.findByText(retryQ)).toBeInTheDocument()
   })
 
+  it.each(['Learn', 'Review'] as const)('speaks the price and bill in plain money feedback on %s', async route => {
+    const conceptId = 'arith.money.change'
+    const question = 'An item costs \\$3.65 and is paid for with a \\$5.00 bill. What is the change in total cents? (enter a whole number of cents)'
+    const cue = 'That change is too high. Start at $3.65. Count up to a whole dollar if needed. How many more whole dollars, if any, reach $5.00?'
+    const tail = 'Count up from \\$3.65 to \\$4.00. Then add 1 dollar.'
+    const result = { correct: false, feedback: 'Incorrect', diagnosis: cue, explanation: cue + ' ' + tail, expected_answer: '135' }
+    const spoken: string[] = []
+    vi.stubGlobal('SpeechSynthesisUtterance', class {
+      constructor(public text: string) {}
+    })
+    vi.stubGlobal('speechSynthesis', {
+      cancel: vi.fn(),
+      getVoices: () => [{ localService: true, lang: 'en-US', name: 'Local English' }],
+      speak: (u: { text: string }) => { spoken.push(u.text) },
+    })
+    setNightfallReadAloudEnabled(false)
+    const prompt = { question, answer_hint: 'Enter the change in cents.', answer_input_mode: 'numeric' }
+    if (route === 'Learn') {
+      vi.mocked(api.getLessonKPs).mockResolvedValueOnce({
+        concept_id: conceptId, kps: [{ ordinal: 1, label: 'Change', subgoals: [], worked_example: 'Count up.', assets: [] }],
+      } as never)
+      vi.mocked(api.getLessonPractice).mockResolvedValue({ questions: [prompt] } as never)
+      vi.mocked(api.submitStudyAnswer).mockResolvedValueOnce({ ...result, xp: 0, streak: 0 } as never)
+      render(<LearnStepper conceptId={conceptId} />)
+      fireEvent.click(await screen.findByRole('button', { name: 'Next →' }))
+    } else {
+      const topic = { concept_id: conceptId, concept_name: 'Change' }
+      vi.mocked(api.startReviewSession).mockResolvedValueOnce({
+        student_id: 's1', session_id: 'rev-money',
+        question: { ...topic, ...prompt, is_review: true, attempt_id: 'money-1', grading_type: 'exact' },
+        remaining: 1, total: 1,
+      } as never)
+      vi.mocked(api.submitReviewAnswer).mockResolvedValueOnce({
+        done: true, result, review_outcomes: [{ ...topic, correct: false }],
+      } as never)
+      render(<ReviewHost />)
+      fireEvent.click(await screen.findByRole('button', { name: /Start review/i }))
+    }
+    fireEvent.change(await screen.findByLabelText('Your answer'), { target: { value: '235' } })
+    fireEvent.click(screen.getByRole('button', { name: route === 'Learn' ? 'Check' : 'Check Answer' }))
+    const visible = await screen.findByText(cue)
+    expect(visible).toBeVisible()
+    expect(spoken).toHaveLength(0)
+    act(() => { setNightfallReadAloudEnabled(true) })
+    const card = visible.closest('[data-feedback-card="miss"]')
+    const feedback = card ? within(card as HTMLElement) : screen
+    fireEvent.click(await feedback.findByRole('button', { name: 'Read aloud' }))
+    expect(spoken).toEqual(['That change is too high. Start at 3 dollars and 65 cents. Count up to a whole dollar if needed. How many more whole dollars, if any, reach 5 dollars? Count up from 3 dollars and 65 cents to 4 dollars. Then add 1 dollar.'])
+  })
+
   it('renders dec.compare first teaching move once before worked answer in Learn and Review', async () => {
     const cases = [
       {

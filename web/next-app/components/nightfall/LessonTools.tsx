@@ -27,6 +27,13 @@ function spokenPrice(_: string, whole: string, part?: string, bill?: string): st
   return `${whole === '0' ? '' : dollars + ' and '}${cents} cent${cents === 1 ? '' : 's'}${bill ?? ''}`
 }
 
+// Grader hints are plain text. Mark a literal price for the same reader
+// that handles escaped currency in lesson copy. Keep math delimiters on
+// decimal tasks and leave the displayed hint untouched.
+export function cueForSpeech(conceptId: string, cue: string): string {
+  return conceptId === 'arith.money.change' ? cue.replace(/(?<!\\)\$(?=\d+\.\d{2}\b)/g, '\\$') : cue
+}
+
 const speechUnits = new Map([
   ['m', 'meter'], ['km', 'kilometer'], ['cm', 'centimeter'], ['kg', 'kilogram'],
   ['g', 'gram'], ['L', 'liter'], ['mL', 'milliliter'], ['hr', 'hour'], ['min', 'minute'],

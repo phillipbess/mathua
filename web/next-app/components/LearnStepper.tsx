@@ -48,7 +48,7 @@ import {
 import { Observatory } from './nightfall/Observatory'
 import StudyBlockEndingCard from './nightfall/StudyBlockEndingCard'
 import studyBlockStyles from './nightfall/StudyBlockEndingCard.module.css'
-import { ReadAloudButton } from './nightfall/LessonTools'
+import { cueForSpeech, ReadAloudButton } from './nightfall/LessonTools'
 import { Scratch } from './nightfall/Scratch'
 import { MathAnswerInput, type MathFocusHandle } from './math/MathInput'
 import { conceptDisplayLabel, concepts } from '../lib/conceptData'
@@ -3114,7 +3114,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
                     const displayHow = missCue && rawHow.startsWith(missCue)
                       ? rawHow.slice(missCue.length).trim()
                       : rawHow
-                    const spokenFeedback = [missCue, displayHow].filter(Boolean).join(' ')
+                    const spokenFeedback = [cueForSpeech(conceptId, missCue), displayHow].filter(Boolean).join(' ')
                     return (
                       <div className={family ? 'mt-2.5' : 'mt-1.5'}>
                         {displayHow && (

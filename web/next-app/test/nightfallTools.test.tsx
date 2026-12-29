@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { act, render, screen, fireEvent } from '@testing-library/react'
-import { formatSpokenPrompt, ReadAloudButton } from '../components/nightfall/LessonTools'
+import { cueForSpeech, formatSpokenPrompt, ReadAloudButton } from '../components/nightfall/LessonTools'
 import {
   isNightfallReadAloudEnabled,
   NIGHTFALL_READ_ALOUD_KEY,
@@ -321,6 +321,11 @@ describe('Nightfall ReadAloudButton and spoken prompt formatting', () => {
   })
 
   it('speaks units outside math spans and keeps ordinary uses of in intact', () => {
+    expect(formatSpokenPrompt(cueForSpeech('arith.money.change', 'Count from $0.01 to \\$1.00. Pay with a $5.00 bill.')))
+      .toBe('Count from 1 cent to 1 dollar. Pay with a 5 dollar bill.')
+    const comparison = formatSpokenPrompt(cueForSpeech('arith.dec.compare', 'Compare $0.01$ with $1.00$.'))
+    expect(comparison).toContain('0.01')
+    expect(comparison).not.toMatch(/dollar|cent/)
     expect(formatSpokenPrompt('**$28 + 15 = 43$ sq ft**')).toBe('28 plus 15 equals 43 square feet')
     expect(formatSpokenPrompt('$1$ sq ft and $4$ ft')).toBe('1 square foot and 4 feet')
     expect(formatSpokenPrompt('A rope is $48$ cm long.')).toBe('A rope is 48 centimeters long.')

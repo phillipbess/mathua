@@ -186,6 +186,9 @@ class JourneyControls(unittest.TestCase):
         self.assertEqual(j.LIVE[3:6], ["edit before reload", "scratch while opening", "real placeholder"])
         self.assertEqual(j.frontend.SUITES["mathInput.test.tsx"][0], 26)
         self.assertGreaterEqual(j.frontend.SUITES["nightfallTools.test.tsx"][0], 25)
+        for route in ("Learn", "Review"):
+            self.assertIn(f"speaks the price and bill in plain money feedback on {route}",
+                          j.frontend.SUITES["nightfallCalmPolish.test.tsx"][1:])
         self.assertIn("phone question, guidance and Sky return", j.presentation.STAGES)
         self.assertIn("equivalent fractions and diagram scale", j.presentation.STAGES)
         self.assertIn("interrupted startup", j.presentation.STAGES)
