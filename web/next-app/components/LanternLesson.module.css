@@ -262,6 +262,11 @@
   font-size: 15px;
 }
 
+/* Keep the Check button in place when typing dismisses the previous verdict. */
+.card .savedNote[aria-hidden="true"] {
+  visibility: hidden;
+}
+
 .card .reason {
   color: #4a6073;
   font-size: 15px;

@@ -26,6 +26,27 @@ def require(ok, message):
         raise ValueError(message)
 
 
+def target_center(check):
+    """Capture the intended target before the first edit, even while disabled."""
+    check.page.evaluate("document.fonts.ready")
+    check.scroll_into_view_if_needed()
+    return check.evaluate("""el => {
+        const rect = el.getBoundingClientRect()
+        return [rect.x + rect.width / 2, rect.y + rect.height / 2]
+    }""")
+
+
+def click_original_target(check, point, name):
+    # Locator.click() silently recomputes the center and would hide a moving target.
+    from playwright.sync_api import expect
+    expect(check).to_be_enabled()
+    hit = check.evaluate("""(el, [x, y]) => new Promise(resolve =>
+        requestAnimationFrame(() => requestAnimationFrame(() =>
+            resolve(el.contains(document.elementFromPoint(x, y))))))""", point)
+    require(hit, f"{name}: editing moved or covered the original Check target")
+    check.page.mouse.click(*point)
+
+
 def fixture(api, base, db, name):
     # Fresh learner per route and width. Prepare eligibility only. The app
     # generates, issues, grades and saves every question in the normal way.
@@ -229,10 +250,11 @@ def exercise(page, name, width, base, db, uid, export):
     require(not requests and not attempts(db, uid), "unfinished work was submitted")
     # The same guard must allow a complete right answer and a genuine miss.
     answer = str(expected if width == 1280 else expected+1)
+    point = target_center(check)
     field.fill(answer)
     expect(guidance).not_to_be_visible()
     with page.expect_response(endpoint) as graded:
-        check.click()
+        click_original_target(check, point, name)
     require(graded.value.status == 200, "completed answer refused")
     if name == "Quiz":
         first_edit_and_undo(page, field)

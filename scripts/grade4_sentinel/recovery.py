@@ -5,12 +5,13 @@ import sqlite3
 from urllib.parse import parse_qs, urlsplit
 
 from curriculum import inventory, require
+from routes import click_original_target, target_center
 
 STAGES = ["quiet queue and saved lessons", "ones-digit contrast", "factor direction contrast",
           "interrupted product recovery", "live Sky topic continuity", "finished round after restart",
           "rapid fraction at Enter", "completed prerequisite route", "inclusive multiple retry",
           "whole list retry", "square factor retry", "restored plot removal", "fresh prerequisite check",
-          "readable navigation links"]
+          "readable navigation links", "warm-up answer targets"]
 STATE = "study/lesson-state"
 
 
@@ -575,6 +576,35 @@ def plot_correction(browser, base, db, wire):
                 "editing marks must never score an attempt")
 
 
+def warmup_target(browser, base, db, wire):
+    """Dismissing the previous confirmation must leave Check under the pointer."""
+    from playwright.sync_api import expect
+    for width, height in ((390, 844), (1280, 860)):
+        _, uid, state = learner(base, db, wire)
+        with closing(sqlite3.connect(db)) as c, c:
+            c.execute("delete from concept_progress where student_id=? and concept_id='arith.mult.double'", (uid,))
+        with browser.new_context(viewport={"width":width,"height":height}, storage_state=state) as ctx:
+            page = ctx.new_page()
+            page.goto(base + "/learn?concept=arith.mult.double")
+            field = page.get_by_role("textbox", name="Lights", exact=True)
+            check = page.get_by_role("button", name="Check answer", exact=True)
+            note = page.get_by_test_id("lantern-warmup-confirmed")
+            for idx, (rows, size) in enumerate(((3, 4), (6, 2), (6, 3), (6, 4))):
+                expect(page.get_by_text(f"{rows} rows each have {size} lights.", exact=False)).to_be_visible()
+                expect(field).to_have_value("")
+                if idx:
+                    expect(note).to_be_visible()
+                field.focus()
+                point = target_center(check)
+                page.keyboard.type(str(rows * size))
+                expect(note).not_to_be_visible()
+                click_original_target(check, point, f"Lantern warm-up at {width}")
+            expect(page.get_by_text("6 rows each have 6 lights.", exact=False)).to_be_visible()
+        with closing(sqlite3.connect(db.as_uri()+"?mode=ro", uri=True)) as c:
+            require(not c.execute("select 1 from attempts where student_id=?", (uid,)).fetchone(),
+                    "guided warm-up scored an attempt")
+
+
 def run(browser, base, db, wire, report):
     report["stage"] = STAGES[0]
     token, uid, state = learner(base, db, wire)
@@ -607,7 +637,7 @@ def run(browser, base, db, wire, report):
         report["stage"] = STAGES[i]
         focused_retry(browser, base, db, wire, topic, kp, focus)
         report["live"].append(STAGES[i])
-    for i,run_case in enumerate((plot_correction, later_prerequisite, readable_navigation), 11):
+    for i,run_case in enumerate((plot_correction, later_prerequisite, readable_navigation, warmup_target), 11):
         report["stage"] = STAGES[i]
         run_case(browser,base,db,wire)
         report["live"].append(STAGES[i])

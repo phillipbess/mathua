@@ -183,7 +183,15 @@ it('uses adaptive warm-up labels, escalates repeated specific wrong answers and 
   expect(screen.queryByText(/of 4/i)).toBeNull()
   fireEvent.change(screen.getByRole('textbox', { name: 'Lights' }), { target: { value: '18' } })
   fireEvent.click(screen.getByRole('button', { name: 'Check answer' }))
-  expect(await screen.findByTestId('lantern-warmup-confirmed')).toHaveTextContent('Previous answer correct.')
+  const confirmation = await screen.findByTestId('lantern-warmup-confirmed')
+  expect(confirmation).toHaveTextContent('Previous answer correct.')
+  expect(confirmation).toHaveAttribute('aria-hidden', 'false')
+  const nextAnswer = screen.getByRole('textbox', { name: 'Lights' })
+  for (const value of ['2', '', '24']) {
+    fireEvent.change(nextAnswer, { target: { value } })
+    expect(screen.getByTestId('lantern-warmup-confirmed')).toBe(confirmation)
+    expect(confirmation).toHaveAttribute('aria-hidden', 'true')
+  }
   expect(screen.getByTestId('lantern-warmup-progress')).toHaveTextContent('Warm-up check')
   expect(screen.queryByText(/4 of 4/i)).toBeNull()
   first.unmount()

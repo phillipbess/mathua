@@ -75,6 +75,7 @@ function isWall23Step(step: LanternPage['step']): boolean {
     || step === 'wall23-done'
 }
 
+type WarmupConfirmation = 'none' | 'shown' | 'dismissed'
 type OpenPracticeStep = 'independent' | 'transfer' | 'context' | 'stretch'
 type CompletionStep = 'done' | 'transfer-done' | 'context-done' | 'stretch-done'
 
@@ -372,7 +373,7 @@ export default function LanternLesson({ initial }: { initial: LanternPage }) {
   const [notice, setNotice] = useState(restored?.text ?? '')
   const [teachingNotice, setTeachingNotice] = useState(restored?.text ?? '')
   const [stepMisses, setStepMisses] = useState(restored?.count ?? 0)
-  const [warmupConfirmed, setWarmupConfirmed] = useState('')
+  const [warmupConfirmation, setWarmupConfirmation] = useState<WarmupConfirmation>('none')
   const [busy, setBusy] = useState(false)
   function showNotice(text: string, teaching = false) {
     setNotice(text)
@@ -433,7 +434,7 @@ export default function LanternLesson({ initial }: { initial: LanternPage }) {
   function edit(draft: string, note = method) {
     setValue(draft)
     setMethod(note)
-    if (warmupConfirmed && draft) setWarmupConfirmed('')
+    if (warmupConfirmation === 'shown' && draft) setWarmupConfirmation('dismissed')
     const entry: { step: LanternPage['step'], revision: number, draft: string, method: string, rows?: number, width?: number } = {
       step,
       revision,
@@ -510,9 +511,9 @@ export default function LanternLesson({ initial }: { initial: LanternPage }) {
       wallCue(owner, result.lantern, nextMisses, trimmed)
       setStepMisses(nextMisses)
       if (result.correct === true && result.lantern.step !== step && isNumericInputStep(step) && isNumericInputStep(result.lantern.step) && result.lantern.step !== 'amber' && result.lantern.step !== 'total' && !isOpenPracticeStep(result.lantern.step)) {
-        setWarmupConfirmed('Previous answer correct.')
+        setWarmupConfirmation('shown')
       } else {
-        setWarmupConfirmed('')
+        setWarmupConfirmation('none')
       }
       if (result.lantern.step === 'amber' && step !== 'amber') {
         const startAtPractice = Boolean(result.lantern.wall23_done || result.lantern.assisted || result.lantern.draft || hasSeenDemo(owner))
@@ -693,7 +694,7 @@ export default function LanternLesson({ initial }: { initial: LanternPage }) {
             ? <div className={styles.kicker}>Lantern Observatory</div>
             : <PracticeHeading />}
           <div aria-live="polite">
-            <Warmup page={page} busy={busy} send={submit} value={value} change={edit} onDraftBlur={handleDraftBlur} feedback={teachingNotice} confirmed={warmupConfirmed} />
+            <Warmup page={page} busy={busy} send={submit} value={value} change={edit} onDraftBlur={handleDraftBlur} feedback={teachingNotice} confirmation={warmupConfirmation} />
             {notice && <p className={styles.notice}>{notice}</p>}
           </div>
           {isNumericInputStep(step) && (
@@ -786,7 +787,7 @@ function Lights({ rows, width }: { rows: number, width: number }) {
   )
 }
 
-function Warmup({ page, busy, send, value, change, onDraftBlur, feedback, confirmed }: {
+function Warmup({ page, busy, send, value, change, onDraftBlur, feedback, confirmation }: {
   page: LanternPage
   busy: boolean
   send: (response?: string) => Promise<void>
@@ -794,7 +795,7 @@ function Warmup({ page, busy, send, value, change, onDraftBlur, feedback, confir
   change: (value: string) => void
   onDraftBlur: (e: FocusEvent<HTMLElement>) => void
   feedback: string
-  confirmed?: string
+  confirmation: WarmupConfirmation
 }) {
   const { step, rows, width } = page
   if (step === 'quiz' || step === 'pause' || step === 'return') {
@@ -885,7 +886,11 @@ function Warmup({ page, busy, send, value, change, onDraftBlur, feedback, confir
   return <>
     {progressLabel && <p className={styles.kicker} data-testid="lantern-warmup-progress">{progressLabel}</p>}
     <h2>{retry || step.startsWith('check') ? 'Your turn' : 'A quick check'}</h2>
-    {confirmed && <p className={styles.savedNote} data-testid="lantern-warmup-confirmed">{confirmed}</p>}
+    {confirmation !== 'none' && (
+      <p className={styles.savedNote} data-testid="lantern-warmup-confirmed" aria-hidden={confirmation === 'dismissed'}>
+        Previous answer correct.
+      </p>
+    )}
     <p>{prompt}</p>
     <div className={styles.toolsRow}>
       <ReadAloudButton text={[feedback, prompt].filter(Boolean).join(' ')} />
