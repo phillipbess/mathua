@@ -5564,8 +5564,12 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 		if strings.Contains(lowQ, "which pair of edges") {
 			return "Trace both edges on the rectangle. Do they share a square corner or stay across from each other without meeting?"
 		}
-		if strings.HasPrefix(chosen, "yes,") || strings.HasPrefix(chosen, "no,") {
-			return "Test the claim with a quick sketch: check whether two crossing lines must form a square corner or whether two parallel lines can ever meet."
+		stem, _, _ := strings.Cut(lowQ, "\n")
+		switch {
+		case strings.Contains(stem, "are the lines parallel"):
+			return "Extend both segments with a ruler. Does the gap between the lines stay the same?"
+		case strings.Contains(stem, "are they perpendicular"):
+			return "Compare each angle at the crossing with a square corner. Does either angle match?"
 		}
 		isPairQ := strings.Contains(lowQ, "how are ") || strings.Contains(lowQ, "what kind of lines") || strings.Contains(lowQ, "how does ")
 		switch {
@@ -5651,11 +5655,17 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 			return ""
 		}
 		lowQ := strings.ToLower(question)
-		if strings.Contains(lowQ, "equilateral") && (strings.HasPrefix(chosen, "yes,") || strings.HasPrefix(chosen, "no,")) {
+		// Use the stem alone. Wrong choices can mention a different property.
+		stem, _, _ := strings.Cut(lowQ, "\n")
+		switch {
+		case strings.Contains(stem, "equilateral") && (strings.HasPrefix(chosen, "yes,") || strings.HasPrefix(chosen, "no,")):
 			return "In an equilateral triangle, all three sides are equal, so all three corners must have the exact same size. Test what happens if all three corners tried to be 90 degrees."
-		}
-		if strings.HasPrefix(chosen, "yes,") || strings.HasPrefix(chosen, "no,") || strings.Contains(chosen, "remaining angle") {
-			return "Picture the three sides meeting to close the triangle: two 90-degree corners make parallel sides, and two obtuse corners tilt the sides outward so they never meet."
+		case strings.Contains(stem, "two right"):
+			return "Draw a base. At each end, draw a ray above the base to make a square corner. If you extend the rays, can they meet to close a triangle?"
+		case strings.Contains(stem, "two obtuse"):
+			return "Draw a base. At each end, draw a ray above the base to make an angle wider than a square corner. If you extend the rays, can they meet to close a triangle?"
+		case strings.Contains(stem, "what must be true about its other two angles"):
+			return "Draw a base with a square corner at one end. Try a square corner or a wider one at the other end. Can the sides meet to close the triangle?"
 		}
 		sideOnly := strings.Contains(lowQ, "by its side lengths")
 		angleOnly := strings.Contains(lowQ, "by its angles")
@@ -6080,11 +6090,8 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 				eCen, _ := strconv.Atoi(em[2])
 				cTot := cDol*100 + cCen
 				eTot := eDol*100 + eCen
-				if cTot == eTot+100 {
-					return "That is $1.00 too high: bridging the cents to the next whole dollar already used one of the dollars from the bill."
-				}
-				if cTot == eTot-100 {
-					return "Check the dollar count: you are $1.00 short when counting up to the bill."
+				if cTot == eTot+100 || cTot == eTot-100 {
+					return "Start at the total price. Count up to a whole dollar if needed. How many more whole dollars, if any, reach the bill?"
 				}
 				if cTot == eTot+10 || cTot == eTot-10 {
 					return "Check the cents needed to reach the next whole dollar (100 cents = $1.00)."
@@ -6142,11 +6149,12 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 				pCen, _ := strconv.Atoi(m[2])
 				bill, _ := strconv.Atoi(m[3])
 				priceCents := pDol*100 + pCen
-				if sub == exp+100 {
-					return fmt.Sprintf("%s is $1.00 too high: counting up from $%d.%02d to $%d.00 already used one of the dollars from the $%d.00 bill.", g4CountedUnit(sub, "cent", "cents"), pDol, pCen, pDol+1, bill)
-				}
-				if sub == exp-100 {
-					return fmt.Sprintf("Check the whole dollars remaining after bridging to $%d.00: %s is $1.00 (100 cents) short.", pDol+1, g4CountedUnit(sub, "cent", "cents"))
+				if sub == exp+100 || sub == exp-100 {
+					direction := "low"
+					if sub > exp {
+						direction = "high"
+					}
+					return fmt.Sprintf("That change is too %s. Start at $%d.%02d. Count up to a whole dollar if needed. How many more whole dollars, if any, reach $%d.00?", direction, pDol, pCen, bill)
 				}
 				if sub == bill*100+priceCents {
 					return fmt.Sprintf("%d adds the price and the bill together. Count up from $%d.%02d to $%d.00 to find the change.", sub, pDol, pCen, bill)

@@ -5626,8 +5626,8 @@ func TestGrade4Tier3APracticeQualityRepairs(t *testing.T) {
 		t.Fatalf("T3A-05 time.elapsed KP 2 MC wrong-hour cue missing: %+v", res)
 	}
 	qMoneyMC := "A compass costs \\$6.35. Paid with a \\$10.00 bill, how much change should be returned?\n\nA) \\$3.65\nB) \\$4.65\nC) \\$2.65\nD) \\$3.55"
-	if res := eng.GradeAnswerForQuestion("arith.money.change", qMoneyMC, `\$3.65`, "B"); res.Correct || !strings.Contains(res.Diagnosis, "$1.00 too high") {
-		t.Fatalf("T3A-05 money.change KP 2 MC +$1 cue missing: %+v", res)
+	if res := eng.GradeAnswerForQuestion("arith.money.change", qMoneyMC, `\$3.65`, "B"); res.Correct || !strings.Contains(res.Diagnosis, "whole dollars") || strings.Contains(res.Diagnosis, "$1.00 too high") {
+		t.Fatalf("T3A-05 money.change KP 2 MC should ask for a count without giving the adjustment: %+v", res)
 	}
 	qMoneyMC1 := "A compass costs \\$6.35. Paid with a \\$10.00 bill, how much change should be returned?\n\nA) \\$3.65\nB) \\$4.75\nC) \\$2.75\nD) \\$2.55"
 	if res := eng.GradeAnswerForQuestion("arith.money.change", qMoneyMC1, `\$3.65`, "B"); res.Correct || strings.Contains(res.Diagnosis, "both item prices") || !strings.Contains(res.Diagnosis, "Count up from the price") {

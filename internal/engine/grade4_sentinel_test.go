@@ -1554,6 +1554,93 @@ func TestGrade4SentinelNoBareSolutionFirstCue(t *testing.T) {
 			t.Fatalf("incomplete angle-change coverage %v", counts)
 		}
 	})
+	// A first hint asks the child to test the diagram. The reason in the
+	// correct choice still belongs in the worked solution, not in that hint.
+	for _, ex := range []struct {
+		id, concept, stem, move string
+		kp                      int
+		avoid                   []string
+	}{
+		{"two_right", "geo.triangle.types", "two right (90-degree)", "meet", 1, []string{"parallel", "never", "cannot meet", "can't meet", "do not meet", "obtuse"}},
+		{"two_obtuse", "geo.triangle.types", "two obtuse angles", "meet", 1, []string{"outward", "apart", "never", "cannot meet", "can't meet", "do not meet", "parallel"}},
+		{"one_right", "geo.triangle.types", "what must be true about its other two angles", "square corner", 1, []string{"acute", "less than", "parallel", "never meet"}},
+		{"equilateral", "geo.triangle.types", "Can an equilateral", "equal", 1, []string{"acute", "impossible"}},
+		{"tilted", "geo.basic.points_lines", "Are the lines parallel?", "gap", 2, []string{"square corner", "will meet", "makes them cross"}},
+		{"crossing", "geo.basic.points_lines", "Are they perpendicular?", "square corner", 2, []string{"parallel", "must form", "not perpendicular"}},
+	} {
+		t.Run("D_reason_"+ex.id, func(t *testing.T) {
+			for i := 0; i < 500; i++ {
+				p, err := reg.GenerateContext(ex.concept, generator.GeneratorContext{KPOrdinal: ex.kp, Seed: int64(61400 + i)})
+				if err != nil {
+					t.Fatal(err)
+				}
+				if !strings.Contains(generator.QuestionStem(p.Question), ex.stem) {
+					continue
+				}
+				options := generator.ChoiceOptions(p.Question)
+				if len(options) != 4 || p.Explanation == "" {
+					t.Fatalf("incomplete item: %+v", p)
+				}
+				right := 0
+				for letter, choice := range options {
+					res := eng.GradeAnswerForQuestion(ex.concept, p.Question, p.Answer, letter)
+					typed := eng.GradeAnswerForQuestion(ex.concept, p.Question, p.Answer, choice)
+					if res.Correct != (choice == p.Answer) || res.Correct != typed.Correct || res.Diagnosis != typed.Diagnosis {
+						t.Fatalf("choice mismatch %s %q: %+v / %+v", letter, choice, res, typed)
+					}
+					if res.Correct {
+						right++
+						if res.Diagnosis != "" {
+							t.Errorf("hint on a correct answer: %q", res.Diagnosis)
+						}
+						continue
+					}
+					cue := strings.ToLower(res.Diagnosis)
+					for _, word := range ex.avoid {
+						if strings.Contains(cue, word) {
+							t.Errorf("%s hint gives or confuses the reasoning (%s): %q", letter, word, cue)
+							break
+						}
+					}
+					if !strings.Contains(cue, ex.move) || strings.Contains(cue, "180") || (ex.id != "equilateral" && !strings.Contains(cue, "?")) {
+						t.Errorf("%s missing a usable geometry question: %q", letter, cue)
+					}
+				}
+				if right != 1 {
+					t.Fatalf("%d correct choices", right)
+				}
+				return
+			}
+			t.Fatalf("no generated example of %q", ex.stem)
+		})
+	}
+	t.Run("D_money_count_up", func(t *testing.T) {
+		const id = "arith.money.change"
+		// The same cents on several choices force a whole-dollar check.
+		// Naming the exact difference would identify the keyed choice.
+		for _, ex := range []struct{ stem, answer, high, low string }{
+			{"A compass costs \\$6.35.", "3.65", "4.65", "2.65"},
+			{"A pen costs \\$2.15 and a book costs \\$3.85.", "4.00", "5.00", "3.00"},
+		} {
+			q := fmt.Sprintf("%s Paid with a \\$10.00 bill, how much change should be returned?\n\nA) \\$%s\nB) \\$%s\nC) \\$%s\nD) \\$1.55", ex.stem, ex.high, ex.answer, ex.low)
+			key := "\\$" + ex.answer
+			hi := eng.GradeAnswerForQuestion(id, q, key, "A")
+			lo := eng.GradeAnswerForQuestion(id, q, key, "C")
+			ok := eng.GradeAnswerForQuestion(id, q, key, "B")
+			cue := strings.ToLower(hi.Diagnosis)
+			if !ok.Correct || hi.Correct || lo.Correct || hi.Diagnosis != lo.Diagnosis || !strings.Contains(cue, "price") || !strings.Contains(cue, "whole dollars") || !strings.Contains(cue, "?") || strings.Contains(cue, ex.answer) || strings.Contains(cue, "$1") {
+				t.Errorf("%s compare both change hints: %q / %q", ex.stem, hi.Diagnosis, lo.Diagnosis)
+			}
+		}
+		const q = "An item costs \\$3.65 and is paid for with a \\$5.00 bill. What is the change in total cents? (enter a whole number of cents)"
+		for _, sub := range []string{"35", "235"} {
+			res := eng.GradeAnswerForQuestion(id, q, "135", sub)
+			cue := strings.ToLower(res.Diagnosis)
+			if res.Correct || !strings.Contains(cue, "whole dollars") || !strings.Contains(cue, "?") || strings.Contains(cue, "$1.00") || strings.Contains(cue, "100 cents") || strings.Contains(cue, "135") {
+				t.Errorf("whole-dollar count from %s: %q", sub, cue)
+			}
+		}
+	})
 	t.Run("D_cash_bridge", func(t *testing.T) {
 		// When the bill is the next dollar the bridge IS the final answer.
 		// A worked bridge remains useful if there are whole dollars to add.
