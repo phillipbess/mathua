@@ -12,7 +12,7 @@ export function watchFamilyProgress(refresh: () => void, onAuthChanged: () => vo
     timer = setTimeout(refresh, 300)
   }
   const onStorage = (event: StorageEvent) => {
-    if (event.key === FAMILY_PAUSE_CHANGE) {
+    if (event.key === FAMILY_PAUSE_CHANGE || event.key === 'mathua_g4_lesson_closed') {
       refresh()
       return
     }

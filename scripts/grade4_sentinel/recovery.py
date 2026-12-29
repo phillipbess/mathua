@@ -258,6 +258,15 @@ def product_recovery(browser, base, db, wire, report):
             retry.click()
         require(got.value.status == 200, "could not restore the targeted follow-up")
         last = got.value.json()["questions"][0]["question"]
+
+        # Local completion can refresh a sibling before the bookmark closes.
+        # Delay only the outbound close. Let Sky read the real server throughout.
+        def slow_close(route):
+            if route.request.method == "DELETE":
+                time.sleep(0.35)
+            route.continue_()
+
+        page.route("**/api/study/lesson-state**", slow_close)
         with page.expect_response(lambda r: urlsplit(r.url).path == "/api/" + STATE and r.request.method == "DELETE") as ended:
             final = product_answer(page, last, True)
         require(previous != final, "constant-answer product recovery")
@@ -271,8 +280,9 @@ def product_recovery(browser, base, db, wire, report):
         report["live"].append(STAGES[3])
 
         report["stage"] = STAGES[4]
-        sky.bring_to_front()
+        # A focus event would hide a stale Resume link on a second screen.
         expect(sky.get_by_test_id("sky-open-" + concept)).to_have_text(re.compile("^Open "))
+        sky.bring_to_front()
         expect(sky.get_by_test_id("star-detail-card")).to_contain_text(title)
         expect(sky.get_by_test_id("star-detail-card")).not_to_contain_text("Lesson started")
         report["live"].append(STAGES[4])

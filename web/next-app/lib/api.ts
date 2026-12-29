@@ -1617,12 +1617,17 @@ export async function clearLessonState(conceptId?: string, clientSeq?: number, r
     if (clientSeq && clientSeq > 0) params.set('client_seq', String(clientSeq))
     if (round) params.set('round', round)
     const qs = params.toString() ? `?${params.toString()}` : ''
-    await authedFetch(`${API_BASE}/api/study/lesson-state${qs}`, {
+    const res = await authedFetch(`${API_BASE}/api/study/lesson-state${qs}`, {
       method: 'DELETE',
       keepalive: true,
       cache: 'no-store',
       timeoutMs: 5000,
     })
+    // Other tabs may already have fetched the old bookmark when its local
+    // copy disappeared. Signal the committed change without sharing any data.
+    if (process.env.MATHUA_GRADE4 === '1' && res.ok) {
+      localStorage.setItem('mathua_g4_lesson_closed', String(Date.now()))
+    }
   } catch {
     // Non-blocking cleanup.
   }
