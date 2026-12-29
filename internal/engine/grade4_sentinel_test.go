@@ -1486,11 +1486,17 @@ func TestGrade4SentinelNoBareSolutionFirstCue(t *testing.T) {
 	// renders and speaks it once) without leaking the comparison sign or word.
 	decTrail, decDiffOnes, decZeroTenths, decPlace := 0, 0, 0, 0
 	for _, kp := range []int{0, 1, 2, 3} {
-		draws := 16
-		if kp == 3 {
-			draws = 48
+		draws := 24
+		if kp == 2 || kp == 3 {
+			draws = 80
 		}
 		for i := 0; i < draws; i++ {
+			if kp == 2 && i >= 24 && decTrail >= 4 && decZeroTenths >= 4 {
+				break
+			}
+			if kp == 3 && i >= 24 && decDiffOnes >= 4 && decPlace >= 4 {
+				break
+			}
 			p, err := reg.GenerateContext("arith.dec.compare", generator.GeneratorContext{KPOrdinal: kp, Seed: int64(91000 + kp*100 + i)})
 			if err != nil {
 				t.Fatal(err)
@@ -1661,7 +1667,7 @@ func TestGrade4SentinelNoBareSolutionFirstCue(t *testing.T) {
 
 	// B-4. arith.add.four_digit KP 4: both addends ending in 0 + extra leading digit.
 	zeroOnesAdd4 := 0
-	for i := 0; i < 1500 && zeroOnesAdd4 < 6; i++ {
+	for i := 0; i < 4000 && zeroOnesAdd4 < 6; i++ {
 		p, err := reg.GenerateContext("arith.add.four_digit", generator.GeneratorContext{KPOrdinal: 4, Seed: int64(93600 + i)})
 		if err != nil {
 			t.Fatal(err)
@@ -1705,7 +1711,7 @@ func TestGrade4SentinelNoBareSolutionFirstCue(t *testing.T) {
 		{"frac.mult.whole", 0, 4, 8},
 	} {
 		poolWhole, poolTrue := 0, 0
-		for i := 0; i < 240 && (poolWhole < spec.minWhole || poolTrue < spec.minTrue); i++ {
+		for i := 0; i < 400 && (poolWhole < spec.minWhole || poolTrue < spec.minTrue); i++ {
 			p, err := reg.GenerateContext(spec.cid, generator.GeneratorContext{KPOrdinal: spec.kp, Seed: int64(94000 + specIdx*1000 + i)})
 			if err != nil {
 				t.Fatal(err)
@@ -1793,7 +1799,7 @@ func TestGrade4SentinelNoBareSolutionFirstCue(t *testing.T) {
 			}
 		}
 	}
-	for i := 0; i < 240 && (namedPlaceZero < 6 || namedPlaceNonZero < 12); i++ {
+	for i := 0; i < 800 && (namedPlaceZero < 6 || namedPlaceNonZero < 12); i++ {
 		kp := i % 2
 		p, err := reg.GenerateContext("arith.place.millions", generator.GeneratorContext{KPOrdinal: kp, Seed: int64(94800 + i)})
 		if err != nil {
@@ -2145,50 +2151,15 @@ func TestGrade4SentinelNoBareSolutionFirstCue(t *testing.T) {
 		}
 	}
 
-	// Generated B-R1 sweep across arith.dec.intro KP 2 (both zero and nonzero line starts)
-	// verifying no old digit-dictation template appears while worked explanations retain the answer.
-	decLineZeroT, decLineNonZeroT, decLineZeroH, decLineNonZeroH := 0, 0, 0, 0
-	for i := 0; i < 360 && (decLineZeroT < 4 || decLineNonZeroT < 6 || decLineZeroH < 4 || decLineNonZeroH < 6); i++ {
-		p, err := reg.GenerateContext("arith.dec.intro", generator.GeneratorContext{KPOrdinal: 2, Seed: int64(95200 + i)})
-		if err != nil {
-			t.Fatal(err)
-		}
-		kind := p.Facts["kind"]
-		if kind != "number_line_tenths" && kind != "number_line_hundredths" {
-			continue
-		}
-		w, _ := strconv.Atoi(p.Facts["whole"])
-		tv, _ := strconv.Atoi(p.Facts["tenths"])
-		hv, _ := strconv.Atoi(p.Facts["hundredths"])
-		if !strings.Contains(p.Explanation, p.Answer) {
-			t.Fatalf("B-7 dec.intro KP2 worked explanation lost answer %q: %q", p.Answer, p.Explanation)
-		}
+	// Deterministic varied boundary cases + generated B-R1 sweep across arith.dec.intro KP 2
+	// covering all four line cells (zero/nonzero tenths and zero/nonzero hundredths) while
+	// verifying no old digit-dictation template or exact target answer appears in first cues
+	// and worked explanations retain the answer.
+	checkDecLine := func(label, kind, q, exp string, w, tv, hv int) {
 		var wrongInputs []string
 		if kind == "number_line_tenths" {
-			if w == 0 {
-				if decLineZeroT >= 4 {
-					continue
-				}
-				decLineZeroT++
-			} else {
-				if decLineNonZeroT >= 6 {
-					continue
-				}
-				decLineNonZeroT++
-			}
 			wrongInputs = []string{"0", strconv.Itoa(tv), "0.0"}
 		} else {
-			if w == 0 && tv == 0 {
-				if decLineZeroH >= 4 {
-					continue
-				}
-				decLineZeroH++
-			} else {
-				if decLineNonZeroH >= 6 {
-					continue
-				}
-				decLineNonZeroH++
-			}
 			wrongInputs = []string{
 				"0",
 				strconv.Itoa(hv),
@@ -2200,20 +2171,116 @@ func TestGrade4SentinelNoBareSolutionFirstCue(t *testing.T) {
 		}
 		for _, wi := range wrongInputs {
 			eligibleB++
-			res := eng.GradeAnswerForQuestion("arith.dec.intro", p.Question, p.Answer, wi)
+			res := eng.GradeAnswerForQuestion("arith.dec.intro", q, exp, wi)
 			if res.Correct || strings.TrimSpace(res.Diagnosis) == "" {
-				t.Fatalf("B-7 generated %s (%q) wrong=%q failed: %+v", kind, p.Question, wi, res)
+				t.Fatalf("B-7 %s %s (%q) wrong=%q failed: %+v", label, kind, q, wi, res)
 			}
 			lowD := strings.ToLower(res.Diagnosis)
 			for _, forbid := range []string{"in the tenths place and put", "before the decimal point and put", "decimal point after ", "put a 0 in the tenths place"} {
 				if strings.Contains(lowD, forbid) {
-					t.Fatalf("B-7 generated %s (%q) wrong=%q dictated digits (%q): %q", kind, p.Question, wi, forbid, res.Diagnosis)
+					t.Fatalf("B-7 %s %s (%q) wrong=%q dictated digits (%q): %q", label, kind, q, wi, forbid, res.Diagnosis)
 				}
 			}
-			if !strings.Contains(wi, p.Answer) && strings.Contains(res.Diagnosis, p.Answer) {
-				t.Fatalf("B-7 generated %s (%q) wrong=%q leaked target answer %q in first cue: %q", kind, p.Question, wi, p.Answer, res.Diagnosis)
+			if !strings.Contains(wi, exp) && strings.Contains(res.Diagnosis, exp) {
+				t.Fatalf("B-7 %s %s (%q) wrong=%q leaked target answer %q in first cue: %q", label, kind, q, wi, exp, res.Diagnosis)
 			}
 		}
+	}
+
+	// Deterministic varied coverage across all four line cells (4 zT, 6 nzT, 4 zH, 6 nzH).
+	for _, dt := range []struct{ w, tv int }{
+		{0, 1}, {0, 3}, {0, 6}, {0, 9},
+		{1, 1}, {1, 4}, {2, 5}, {2, 9}, {3, 2}, {4, 8},
+	} {
+		q := fmt.Sprintf("A number line from %d to %d is split into 10 equal tenths. Which decimal sits at tick %d past %d?", dt.w, dt.w+1, dt.tv, dt.w)
+		exp := fmt.Sprintf("%d.%d", dt.w, dt.tv)
+		checkDecLine("deterministic", "number_line_tenths", q, exp, dt.w, dt.tv, 0)
+	}
+	for _, dh := range []struct{ w, tv, hv int }{
+		{0, 0, 1}, {0, 0, 4}, {0, 0, 7}, {0, 0, 9},
+		{0, 2, 1}, {0, 5, 9}, {0, 8, 3}, {1, 0, 4}, {1, 7, 3}, {2, 6, 8},
+	} {
+		stepWord := "steps"
+		if dh.hv == 1 {
+			stepWord = "step"
+		}
+		q := fmt.Sprintf("A number line from %d.%d to %d.%d is split into 10 equal hundredths steps. Which decimal sits %d %s past %d.%d?", dh.w, dh.tv, dh.w, dh.tv+1, dh.hv, stepWord, dh.w, dh.tv)
+		exp := fmt.Sprintf("%d.%d%d", dh.w, dh.tv, dh.hv)
+		checkDecLine("deterministic", "number_line_hundredths", q, exp, dh.w, dh.tv, dh.hv)
+	}
+
+	// Genuine generated draws: confirm unfocused KP 2 emits both line families, then
+	// draw through existing focused branches so all four cells execute reliably without
+	// flaking while still detecting any missing family in the generator.
+	unfocusedT, unfocusedH := 0, 0
+	for i := 0; i < 120 && (unfocusedT < 2 || unfocusedH < 2); i++ {
+		p, err := reg.GenerateContext("arith.dec.intro", generator.GeneratorContext{KPOrdinal: 2, Seed: int64(95100 + i)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if p.Facts["kind"] == "number_line_tenths" {
+			unfocusedT++
+		} else if p.Facts["kind"] == "number_line_hundredths" {
+			unfocusedH++
+		}
+	}
+	if unfocusedT < 2 || unfocusedH < 2 {
+		t.Fatalf("B-7 unfocused dec.intro KP2 missing line family: tenths=%d hundredths=%d", unfocusedT, unfocusedH)
+	}
+
+	decLineZeroT, decLineNonZeroT, decLineZeroH, decLineNonZeroH := 0, 0, 0, 0
+	for i := 0; i < 160 && (decLineZeroT < 4 || decLineNonZeroT < 6); i++ {
+		p, err := reg.GenerateContext("arith.dec.intro", generator.GeneratorContext{KPOrdinal: 2, Seed: int64(95200 + i), RetryFocus: "dec_line_tenths"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if p.Facts["kind"] != "number_line_tenths" {
+			continue
+		}
+		w, _ := strconv.Atoi(p.Facts["whole"])
+		tv, _ := strconv.Atoi(p.Facts["tenths"])
+		if !strings.Contains(p.Explanation, p.Answer) {
+			t.Fatalf("B-7 dec.intro KP2 worked explanation lost answer %q: %q", p.Answer, p.Explanation)
+		}
+		if w == 0 {
+			if decLineZeroT >= 4 {
+				continue
+			}
+			decLineZeroT++
+		} else {
+			if decLineNonZeroT >= 6 {
+				continue
+			}
+			decLineNonZeroT++
+		}
+		checkDecLine("generated", "number_line_tenths", p.Question, p.Answer, w, tv, 0)
+	}
+	for i := 0; i < 400 && (decLineZeroH < 4 || decLineNonZeroH < 6); i++ {
+		p, err := reg.GenerateContext("arith.dec.intro", generator.GeneratorContext{KPOrdinal: 2, Seed: int64(95500 + i), RetryFocus: "dec_line_hundredths"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if p.Facts["kind"] != "number_line_hundredths" {
+			continue
+		}
+		w, _ := strconv.Atoi(p.Facts["whole"])
+		tv, _ := strconv.Atoi(p.Facts["tenths"])
+		hv, _ := strconv.Atoi(p.Facts["hundredths"])
+		if !strings.Contains(p.Explanation, p.Answer) {
+			t.Fatalf("B-7 dec.intro KP2 worked explanation lost answer %q: %q", p.Answer, p.Explanation)
+		}
+		if w == 0 && tv == 0 {
+			if decLineZeroH >= 4 {
+				continue
+			}
+			decLineZeroH++
+		} else {
+			if decLineNonZeroH >= 6 {
+				continue
+			}
+			decLineNonZeroH++
+		}
+		checkDecLine("generated", "number_line_hundredths", p.Question, p.Answer, w, tv, hv)
 	}
 	if decLineZeroT < 4 || decLineNonZeroT < 6 || decLineZeroH < 4 || decLineNonZeroH < 6 {
 		t.Fatalf("B-7 insufficient dec.intro line samples: zT=%d nzT=%d zH=%d nzH=%d", decLineZeroT, decLineNonZeroT, decLineZeroH, decLineNonZeroH)

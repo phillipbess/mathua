@@ -205,21 +205,23 @@ describe('Living Night Sky, evolving Observatory, Home acknowledgment and choice
     // Another learner never inherits learner 1's discovery baseline.
     expect(detectSkyDiscovery(sampleSky, 'sky-learner-2')).toBeNull()
 
-    // Same-day Done for today shows a calm finish acknowledgment while preserving voluntary Resume.
+    // 1. Same-day Done for today with a pending Resume preserves calm finish copy and
+    // keeps Resume priority over Sky decorations (fireflies must not displace pending work).
     markStudyBlockDoneToday(Date.now(), 'sky-learner-1')
+    const basePrimary = {
+      id: 'arith.add.four_digit',
+      conceptId: 'arith.add.four_digit',
+      conceptTitle: 'Four-digit addition',
+      kind: 'learn',
+      reason: 'new',
+      priority: 100,
+      action: { type: 'learn', href: '/learn?concept=arith.add.four_digit' },
+      badge: 'New',
+      detail: 'Next scheduled lesson',
+      cta: 'Start',
+    }
     vi.mocked(api.getNext).mockResolvedValueOnce({
-      primary: {
-        id: 'arith.add.four_digit',
-        conceptId: 'arith.add.four_digit',
-        conceptTitle: 'Four-digit addition',
-        kind: 'learn',
-        reason: 'new',
-        priority: 100,
-        action: { type: 'learn', href: '/learn?concept=arith.add.four_digit' },
-        badge: 'New',
-        detail: 'Next scheduled lesson',
-        cta: 'Start',
-      },
+      primary: basePrimary,
       family: { resume: 'study', href: '/learn?concept=arith.add.four_digit', title: 'Four-digit addition' },
       alternatives: [],
       generatedAt: new Date().toISOString(),
@@ -229,10 +231,49 @@ describe('Living Night Sky, evolving Observatory, Home acknowledgment and choice
       observatory: { ...baseSky.observatory, fireflies: true },
     })
 
-    render(<FamilyEntry ready offline={false} reconnect={() => {}} />)
+    const withResume = render(<FamilyEntry ready offline={false} reconnect={() => {}} />)
+    expect(await screen.findByText('You wrapped up your study time for today. Come back anytime if you want to keep going.')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Resume' })).toHaveAttribute('href', '/learn?concept=arith.add.four_digit')
+    expect(screen.queryByTestId('home-continuity')).toBeNull()
+    expect(screen.queryByText(/Fireflies appeared/i)).toBeNull()
+    withResume.unmount()
+
+    // 2. On a neutral Home (no pending Resume), the quiet Sky discovery note appears alongside Done.
+    markSkySeen(baseSky, 'sky-learner-1')
+    vi.mocked(api.getNext).mockResolvedValueOnce({
+      primary: basePrimary,
+      family: { lit: true },
+      alternatives: [],
+      generatedAt: new Date().toISOString(),
+    } as never)
+    vi.mocked(api.getGrade4Sky).mockResolvedValueOnce({
+      ...baseSky,
+      observatory: { ...baseSky.observatory, fireflies: true },
+    })
+
+    const neutralHome = render(<FamilyEntry ready offline={false} reconnect={() => {}} />)
     expect(await screen.findByText('You wrapped up your study time for today. Come back anytime if you want to keep going.')).toBeInTheDocument()
     expect(await screen.findByTestId('home-continuity')).toHaveTextContent('Fireflies appeared by the harbor.')
-    expect(screen.getByRole('link', { name: 'Resume' })).toHaveAttribute('href', '/learn?concept=arith.add.four_digit')
+    expect(screen.getByRole('link', { name: 'Start today’s lesson' })).toHaveAttribute('href', '/learn?concept=arith.add.four_digit')
+    neutralHome.unmount()
+
+    // 3. Separate learner isolation on neutral Home: learner 2 does not inherit learner 1's discovery or Done state.
+    vi.mocked(auth.getGuestId).mockReturnValue('sky-learner-2')
+    vi.mocked(api.getNext).mockResolvedValueOnce({
+      primary: basePrimary,
+      family: { lit: true },
+      alternatives: [],
+      generatedAt: new Date().toISOString(),
+    } as never)
+    vi.mocked(api.getGrade4Sky).mockResolvedValueOnce({
+      ...baseSky,
+      observatory: { ...baseSky.observatory, fireflies: true },
+    })
+    const otherLearner = render(<FamilyEntry ready offline={false} reconnect={() => {}} />)
+    expect(await screen.findByText('Look at an example, then try one on your own. Open Sky to browse lessons.')).toBeInTheDocument()
+    expect(screen.queryByTestId('home-continuity')).toBeNull()
+    expect(screen.queryByText(/Fireflies appeared/i)).toBeNull()
+    otherLearner.unmount()
   })
 
   it('reveals the correct option clearly using real option text without mis-highlighting Option A', () => {
