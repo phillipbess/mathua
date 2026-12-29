@@ -683,7 +683,12 @@ def run(browser, base, db, wire, report):
         report["stage"] = STAGES[i]
         focused_retry(browser, base, db, wire, topic, kp, focus)
         report["live"].append(STAGES[i])
-    for i,run_case in enumerate((plot_correction, later_prerequisite, readable_navigation, warmup_target, unfinished_remainder), 11):
+
+
+def run_interactions(browser, base, db, wire, report):
+    # Seven isolated learners, separate from the seven in the progression cases.
+    cases = (plot_correction, later_prerequisite, readable_navigation, warmup_target, unfinished_remainder)
+    for i, run_case in enumerate(cases, 11):
         report["stage"] = STAGES[i]
         run_case(browser,base,db,wire)
         report["live"].append(STAGES[i])

@@ -308,6 +308,8 @@ def live(binary, env, channel, report):
         with serve(binary, port, db, env):
             recovery.run(browser, base, db, wire, report)
         with serve(binary, port, db, env):
+            recovery.run_interactions(browser, base, db, wire, report)
+        with serve(binary, port, db, env):
             presentation.run(browser, base, db, wire, capture_speech, report)
         ctx.close()
         browser.close()
