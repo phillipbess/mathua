@@ -45,6 +45,12 @@ Sentinel builds in a temporary directory using the same default Next compiler as
 
 The startup check interrupts the real application runtime on the mixed subtraction lesson and parent sign-in page. The family shell can fetch an interrupted initial script once more. A second interruption must leave an accessible link to reopen the same page. No automatic navigation, answer request or new learner is allowed. Only this control injects startup errors. The normal presentation checks still require all first-party assets to resolve.
 
+## Practice after a mistake
+
+The required `PracticeDecisionRecoverySentinel` group checks each kind of decision against the visible question. It verifies one saved miss, repeated submission, restored focus and fresh practice through the same handlers as Learn. The exercises distinguish finding one group from finding a multiplier, finding a larger amount from finding a total and packing an exact number of groups from needing another container. An ordinary correct response releases the matching focus. The learner still finishes through the existing practice rule. Practice grants no independent credit.
+
+`PracticeRestartPrefersUnseenStems` compares the actual calculation across story changes, with and without a local exclusion list. `SentinelNoBareSolutionFirstCue` checks the first move on an error. General help stays separate from claims about a child's mistake. Keep the task, a plausible wrong turn and a nearby valid control together when revising these checks.
+
 ## Investigating a failure
 
 Read `journey-latest.json` for the failing stage, commit, tree, runner fingerprint and seed. Set `NIGHTFALL_REPLAY_SEED` to the recorded integer to replay the paired generator sample. Independent fresh draws, timing and live sessions can change. On failure, look up the runner file, function and line under `location` on that revision. A browser policy error is tagged separately. The check keeps the app's content security policy enabled. For Review and Timed Quiz it first verifies that a draft exists and then observes its removal after grading. Browser logs and credentials are excluded from the receipt.

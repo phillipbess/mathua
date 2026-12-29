@@ -163,6 +163,7 @@ func grade4WordComparison(kp int) generator.Problem {
 		// 35% find multiplier, 30% find smaller, 35% additive contrast on divisible pair.
 		roll := rand.Intn(20)
 		var q, expl, kind string
+		var askSmaller bool
 		var ans int
 		switch {
 		case roll < 7:
@@ -197,6 +198,7 @@ func grade4WordComparison(kp int) generator.Problem {
 			kind = "add_diff"
 			if rand.Intn(2) == 0 {
 				// 3-sentence "That is ..." additive contrast matching find_smaller's exact sentence pattern.
+				askSmaller = true
 				ans = larger - k
 				if useLength {
 					q = fmt.Sprintf("A %s is %d %s long. That is %d %s longer than a %s. How long is the %s in %s? (enter a number)",
@@ -230,6 +232,9 @@ func grade4WordComparison(kp int) generator.Problem {
 			"smaller": strconv.Itoa(smaller),
 			"k":       strconv.Itoa(k),
 			"answer":  strconv.Itoa(ans),
+		}
+		if askSmaller {
+			f["unknown"] = "smaller"
 		}
 		return w12P(mode, q, strconv.Itoa(ans), expl, f)
 

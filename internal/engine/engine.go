@@ -187,6 +187,7 @@ type AnswerResult struct {
 	RequiredStreak int            `json:"required_streak"`
 	XP             int            `json:"xp"`
 	ExpectedAnswer string         `json:"expected_answer"`
+	PracticeFocus  string         `json:"practice_focus,omitempty"`
 	Halted         bool           `json:"halted,omitempty"`
 	CooldownActive bool           `json:"cooldown_active,omitempty"`
 	Remedial       []string       `json:"remedial,omitempty"`
@@ -434,6 +435,9 @@ func (e *Engine) getKPStateLocked(studentID, conceptID string) *mastery.KPStateM
 type Anchor struct {
 	Answer      string `json:"answer"`
 	Explanation string `json:"explanation"`
+	// Optional Grade 4 retry information. Keep it beside the key so the
+	// learner sees neither the operation nor the answer before grading.
+	PracticeFocus string `json:"practice_focus,omitempty"`
 	// Difficulty the served question was produced at, or nil when it is genuinely unknown
 	// (a curated question with no recorded difficulty).
 	//
@@ -1544,6 +1548,11 @@ func (e *Engine) gradeAnswerWithQuestion(conceptID, question, expectedAnswer, us
 	if !res.Correct && !res.Unavailable {
 		if e.grade4 {
 			res.Diagnosis = grade4Diagnose(conceptID, question, gradingType, expectedAnswer, userAnswer)
+			if res.Diagnosis == "" && res.Feedback == "Incorrect" {
+				if cue := g4PracticeStrategy(conceptID, question); cue != "" {
+					res.Feedback = cue
+				}
+			}
 		} else {
 			res.Diagnosis = grader.Diagnose(gradingType, expectedAnswer, userAnswer)
 		}
@@ -2302,6 +2311,7 @@ func (e *Engine) submitAnswerWithTask(studentID, conceptID, answer, expected str
 	if e.dag.Concept(conceptID) == nil {
 		return nil, fmt.Errorf("%w: %q", ErrUnknownConcept, conceptID)
 	}
+	var practiceFocus string
 	if useAnchor {
 		anchor, found := e.studyAnchorFor(studentID, conceptID, questionText)
 		if !found || anchor.Answer == "" {
@@ -2311,6 +2321,9 @@ func (e *Engine) submitAnswerWithTask(studentID, conceptID, answer, expected str
 			return nil, ErrNoStudyAnchor
 		}
 		expected = anchor.Answer
+		if e.grade4 && sourceForTaskType(taskType) == "practice" {
+			practiceFocus = anchor.PracticeFocus
+		}
 		// The anchor is the record of what was served, so it wins over the argument. This
 		// is the study path's equivalent of the quiz passing LastProblem.Difficulty: both
 		// read the number from the question the learner actually saw.
@@ -2397,6 +2410,7 @@ func (e *Engine) submitAnswerWithTask(studentID, conceptID, answer, expected str
 		review:         false,
 		operation:      operation,
 		source:         sourceForTaskType(taskType),
+		practiceFocus:  practiceFocus,
 	}
 	var newStatus mastery.Status
 	var evidence mastery.Evidence
@@ -2583,6 +2597,7 @@ func (e *Engine) submitAnswerWithTask(studentID, conceptID, answer, expected str
 		RequiredStreak: requiredStreak,
 		XP:             xp,
 		ExpectedAnswer: expected,
+		PracticeFocus:  ga.practiceFocus,
 		Halted:         halted,
 		CooldownActive: cooldownActive,
 		Remedial:       remedial,
@@ -2640,6 +2655,9 @@ func studyAnswerResponseJSON(res *AnswerResult) string {
 	}
 	if res.CooldownActive {
 		payload["cooldown_active"] = true
+	}
+	if res.PracticeFocus != "" {
+		payload["practice_focus"] = res.PracticeFocus
 	}
 	b, err := json.Marshal(payload)
 	if err != nil {
@@ -2743,6 +2761,7 @@ func (e *Engine) commitStudyAnswer(studentID, conceptID, submissionID, answer st
 		RequiredStreak: ga.requiredStreak,
 		XP:             xp,
 		ExpectedAnswer: attemptEntry.Expected,
+		PracticeFocus:  ga.practiceFocus,
 		Halted:         halted,
 		CooldownActive: cooldownActive,
 		Remedial:       remedial,
@@ -4779,6 +4798,7 @@ func (e *Engine) buildEvidenceWindow(studentID, conceptID string, current master
 
 // gradedAttempt is what one graded answer contributes to a concept's progress.
 type gradedAttempt struct {
+	practiceFocus  string
 	attemptID      string
 	studentID      string
 	conceptID      string

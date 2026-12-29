@@ -1293,8 +1293,10 @@ describe('Recovery HOLD regressions: reload support, protective cooldown and reg
     { ordinal: 2, label: 'Decimals on a number line', subgoals: ['Count tenths and hundredths.'], worked_example: '0.65 sits 5 steps past 0.6.', assets: [] },
   ]
 
-  async function runGroupBDecisionRecovery(sc: {
+  async function runDecisionRecovery(sc: {
     cid: string
+    gradedRole?: string
+    missedAnswer?: string
     kps: { ordinal: number; label: string; subgoals: string[]; worked_example: string; assets: unknown[] }[]
     kpIndex: number
     kpOrdinal: number
@@ -1346,8 +1348,8 @@ describe('Recovery HOLD regressions: reload support, protective cooldown and reg
       .mockResolvedValueOnce({ questions: [{ question: sc.retryQ, answer_hint: 'Enter your answer.', answer_input_mode: 'text' }] } as never)
       .mockResolvedValue({ questions: [variedItem] } as never)
     vi.mocked(api.submitStudyAnswer)
-      .mockResolvedValueOnce({ correct: false, explanation: 'Check direction.', expected_answer: sc.retryAns, diagnosis: 'Check the operation.', xp: 0, streak: 0 } as never)
-      .mockResolvedValueOnce({ correct: true, explanation: 'Correct.', expected_answer: sc.retryAns, xp: 1, streak: 1 } as never)
+      .mockResolvedValueOnce({ correct: false, practice_focus: sc.gradedRole, explanation: 'Check direction.', expected_answer: sc.missedAnswer ?? sc.retryAns, diagnosis: 'Check the operation.', xp: 0, streak: 0 } as never)
+      .mockResolvedValueOnce({ correct: true, practice_focus: sc.gradedRole, explanation: 'Correct.', expected_answer: sc.retryAns, xp: 1, streak: 1 } as never)
       .mockResolvedValueOnce({ correct: true, explanation: 'Correct.', expected_answer: sc.variedAns, xp: 1, streak: 2 } as never)
 
     const firstMount = render(<LearnStepper conceptId={sc.cid} />)
@@ -1395,8 +1397,60 @@ describe('Recovery HOLD regressions: reload support, protective cooldown and reg
     secondMount.unmount()
   }
 
+  const compareKps = ['Larger amount', 'Find the unknown', 'Compare and combine'].map((label, i) => ({
+    ordinal: i + 1, label, subgoals: ['Draw one part.'], worked_example: 'Three groups of four make twelve.', assets: [],
+  }))
+
+  it('recovers the smaller equal group after reload then accepts a different comparison', async () => {
+    await runDecisionRecovery({
+      cid: 'arith.word.comparison', kps: compareKps, kpIndex: 2, kpOrdinal: 3,
+      answered: 4, correct: 4,
+      missedQ: 'Shelf A holds 80 maps. That is 4 times as many maps as Shelf B holds. How many maps does Shelf B hold? (enter a number)',
+      wrong: '320', missedAnswer: '20', wantFocus: 'large_div', gradedRole: 'large_div',
+      retryQ: 'Shelf A holds 72 maps. That is 3 times as many maps as Shelf B holds. How many maps does Shelf B hold? (enter a number)',
+      retryAns: '24',
+      variedQ: 'Shelf A holds 40 maps. Shelf B holds 5 times as many maps as Shelf A. How many maps does Shelf B hold? (enter a number)',
+      variedAns: '200', finishesLesson: true,
+    })
+  })
+
+  it('keeps an unresolved comparison after a correct answer to a different task', async () => {
+    vi.stubEnv('MATHUA_GRADE4', '1')
+    const cid = 'arith.word.comparison'
+    const larger = 'Shelf A holds 40 maps. Shelf B holds 5 times as many maps as Shelf A. How many maps does Shelf B hold? (enter a number)'
+    const smaller = 'Shelf A holds 60 maps. That is 5 times as many maps as Shelf B holds. How many maps does Shelf B hold? (enter a number)'
+    vi.mocked(api.getLessonReadiness).mockResolvedValue({
+      concept_id: cid, eligible: true, ready: true, weak: [], missing: [], cooldown_active: false,
+    })
+    vi.mocked(api.getLessonKPs).mockResolvedValue({ concept_id: cid, kps: compareKps } as never)
+    vi.mocked(api.getLessonState).mockResolvedValue({
+      authoritative: true, clientSeq: 1, state: {
+        concept_id: cid, kp_index: 2, consecutive: 1, answered: 6, correct: 5, retry_focus: 'large_div', client_seq: 1,
+        pending_question: { question: larger, answer_hint: 'Enter your answer.', answer_input_mode: 'text' },
+      },
+    })
+    vi.mocked(api.getLessonPractice).mockResolvedValue({
+      questions: [{ question: smaller, answer_hint: 'Enter your answer.', answer_input_mode: 'text' }],
+    } as never)
+    vi.mocked(api.submitStudyAnswer)
+      .mockResolvedValueOnce({ correct: true, feedback: 'Correct.', xp: 1, streak: 1, practice_focus: 'large_mult' })
+      .mockResolvedValueOnce({ correct: true, feedback: 'Correct.', xp: 1, streak: 2, practice_focus: 'large_div' })
+    render(<LearnStepper conceptId={cid} />)
+    typeAnswer(await findMathField(), '200')
+    fireEvent.click(screen.getByRole('button', { name: 'Check' }))
+    await waitFor(() => {
+      expect(api.getLessonPractice).toHaveBeenCalledWith(cid, 1, expect.objectContaining({ focus: 'large_div', kp_ordinal: 3 }))
+      expect(api.clearLessonState).not.toHaveBeenCalled()
+    })
+    await screen.findByText(/Shelf A holds 60 maps/)
+    typeAnswer(await findMathField(), '12')
+    fireEvent.click(screen.getByRole('button', { name: 'Check' }))
+    await waitFor(() => expect(api.clearLessonState).toHaveBeenCalledWith(cid, expect.any(Number), 'finished'))
+    expect(api.submitStudyAnswer).toHaveBeenCalledTimes(2)
+  })
+
   it('recovers arith.dec.intro KP 2 nonzero hundredths line through reload and varied second success', async () => {
-    await runGroupBDecisionRecovery({
+    await runDecisionRecovery({
       cid: 'arith.dec.intro',
       kps: decIntroKps,
       kpIndex: 1,
@@ -1418,7 +1472,7 @@ describe('Recovery HOLD regressions: reload support, protective cooldown and reg
   })
 
   it('recovers frac.add.same KP 3 missing-part story through reload and varied second success', async () => {
-    await runGroupBDecisionRecovery({
+    await runDecisionRecovery({
       cid: 'frac.add.same',
       kps: [
         { ordinal: 1, label: 'Add fractions', subgoals: ['Add numerators.'], worked_example: '2/8 + 3/8 = 5/8.', assets: [] },
@@ -1439,7 +1493,7 @@ describe('Recovery HOLD regressions: reload support, protective cooldown and reg
   })
 
   it('recovers arith.dec.intro KP 1 decimal-writing decision through reload and varied second success', async () => {
-    await runGroupBDecisionRecovery({
+    await runDecisionRecovery({
       cid: 'arith.dec.intro',
       kps: decIntroKps,
       kpIndex: 0,
@@ -1456,7 +1510,7 @@ describe('Recovery HOLD regressions: reload support, protective cooldown and reg
   })
 
   it('recovers arith.dec.add KP 1 hundredths-to-tenths renaming through reload and varied second success', async () => {
-    await runGroupBDecisionRecovery({
+    await runDecisionRecovery({
       cid: 'arith.dec.add',
       kps: [
         { ordinal: 1, label: 'Rename tenths and hundredths', subgoals: ['Multiply or divide by 10.'], worked_example: '3/10 = 30/100.', assets: [] },

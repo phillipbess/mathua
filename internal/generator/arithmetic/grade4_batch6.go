@@ -855,7 +855,11 @@ func grade4OrderOpsBasicProblem(kp int) generator.Problem {
 			q = fmt.Sprintf("Evaluate: %d x %d - %d (enter a number)", a, b, c)
 			expl = fmt.Sprintf("Multiply the equal groups first: %d x %d = %d. Then subtract %d: %d - %d = %d.", a, b, prod, c, prod, c, res)
 		}
-		return arithProb(kp, q, strconv.Itoa(res), expl)
+		p := arithProb(kp, q, strconv.Itoa(res), expl)
+		if r < 2 {
+			p.Facts["product_position"] = "right"
+		}
+		return p
 	}
 
 	// KP 2: parameterized 3-mode generator (>150 distinct stems) with neutral

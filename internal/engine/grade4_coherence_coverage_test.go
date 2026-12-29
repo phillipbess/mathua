@@ -122,7 +122,7 @@ func TestGrade4FeedbackCoveragePlaceRoundMoney(t *testing.T) {
 		{"order_mul_add_left", "arith.order_ops.basic", "Evaluate: 3 x 4 + 5", "17", "27", "27 added 4 + 5 before multiplying", ""},
 		{"order_mul_sub_left", "arith.order_ops.basic", "Evaluate: 3 x 9 - 4", "23", "15", "15 subtracted 9 - 4 before multiplying", ""},
 		{"time_hour_change", "arith.time.elapsed", "How many minutes are from 2:45 p.m. to 3:10 p.m.?", "25", "35", "Notice the hour changed from 2 to 3", ""},
-		{"mult_double_tens_zero", "arith.mult.double", "What is 40 x 3?", "120", "70", "40 is 4 tens, so multiply 4 x 3 = 12 tens", ""},
+		{"mult_double_tens_zero", "arith.mult.double", "What is 40 x 3?", "120", "70", "40 means 4 tens", "120"},
 		{"money_add_price_bill", "arith.money.change", "An item costs $2.35 and you pay with a $5.00 bill. How many cents in change?", "265", "735", "735 adds the price and the bill together", ""},
 		{"money_next_dollar", "arith.money.change", "An item costs $2.35 and you pay with a $5.00 bill. How many cents in change?", "265", "65", "65 cents reaches only the next dollar", ""},
 		{"money_off_by_10", "arith.money.change", "An item costs $2.35 and you pay with a $5.00 bill. How many cents in change?", "265", "275", "Check the cents needed to make 100", ""},

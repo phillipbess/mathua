@@ -1723,6 +1723,8 @@ export async function getLessonEligibility(conceptId: string): Promise<Readiness
 
 export interface StudyAnswerRes {
 	correct: boolean
+	/** The just-graded practice item's decision, used only for a focused retry. */
+	practice_focus?: string
 	feedback: string
 	explanation?: string
 	new_status?: string

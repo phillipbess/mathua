@@ -1875,6 +1875,94 @@ func g4FactorChoiceCue(question, answer string) string {
 	return ""
 }
 
+// Keep neutral support out of Diagnosis. Parent reports use repeated
+// diagnoses to identify patterns, even on unrelated wrong answers.
+func g4PracticeStrategy(id, question string) string {
+	if question == "" || g4ChoiceBlockRe.MatchString(question) {
+		return ""
+	}
+	lowQ := strings.ToLower(question)
+	switch id {
+	case "arith.mult.tables", "arith.mult.2_5_10":
+		if m := g4MultPairRe.FindStringSubmatch(question); m != nil {
+			if id == "arith.mult.2_5_10" {
+				return fmt.Sprintf("Start at zero and make %s jumps of %s. Where do you land?", m[2], m[1])
+			}
+			return fmt.Sprintf("Count by %s from zero. Use one jump for each group. Where do you land?", m[2])
+		}
+	case "arith.div.basic":
+		if m := g4DivBasicRe.FindStringSubmatch(question); m != nil {
+			return fmt.Sprintf("Try a multiplication fact. How many groups of %s make %s?", m[2], m[1])
+		}
+	case "arith.mult.area_model", "arith.mult.two_by_two":
+		if strings.Contains(lowQ, "what number goes in") {
+			return "Trace the two sides of the requested box. What place value does each side show? Multiply just those parts."
+		}
+		if strings.Contains(lowQ, "round each factor") {
+			return "Check each factor's ones digit. If it is halfway between two tens, what is the rounding rule? Multiply the two rounded numbers."
+		}
+		return "Split each factor into tens and ones. Check the four small products. Did you include each one once?"
+	case "arith.mult.triple":
+		return "Start with the ones. What carries into the tens column? Check each place, including any zero."
+	case "arith.div.partial_quotients":
+		if strings.Contains(lowQ, "left to divide") {
+			return "Find how much the groups took away. Subtract that amount from the starting number. What is left?"
+		}
+		if strings.Contains(lowQ, "remainder") {
+			return "After you take out the full groups, is there enough left to make another group?"
+		}
+		return "Take out groups in chunks. How many groups did you take out in each step? Add the group counts."
+	case "arith.div.long":
+		return "Multiply the quotient by the divisor and add any remainder. Does that give the starting number?"
+	case "arith.div.interpret_remainder":
+		if strings.Contains(lowQ, " full ") {
+			return "Multiply your group count by the size of one group. Is there enough for every group to be full? Could you fill one more?"
+		}
+		return "Multiply your group count by the size of one group. Is there room for the whole amount? If so, would one fewer group still work?"
+	case "arith.order_ops.basic":
+		return "Find the multiplication sign. Work out that product first. What operation is left?"
+	case "arith.word.comparison":
+		switch {
+		case strings.Contains(lowQ, "altogether"):
+			return "Draw a bar for each amount. Which bar has several equal parts? Which bars do you need for the total?"
+		case strings.Contains(lowQ, "how many times"):
+			return "Draw the shorter bar. How many copies of it would cover the longer bar?"
+		case strings.Contains(lowQ, "times as"):
+			if strings.Contains(lowQ, "that is") {
+				return "The larger amount is given. Split its bar into equal parts. What does one part stand for?"
+			}
+			return "Which amount tells you the size of one part? Draw that bar again for each equal part."
+		case strings.Contains(lowQ, "that is"):
+			return "Draw the larger amount. Mark the extra part at the end. How long is the rest?"
+		case strings.Contains(lowQ, "how many more") || strings.Contains(lowQ, "how many ") && strings.Contains(lowQ, "longer than"):
+			return "Line up two bars at the same end. How much of the longer bar sticks out?"
+		default:
+			return "Draw the starting amount and the extra part. How much does the whole bar show?"
+		}
+	case "arith.word.multi_step":
+		switch {
+		case strings.Contains(lowQ, "to pack all of the fish"):
+			return "Find how many fish the boats bring in all. Can your crates hold them all? If so, would one fewer crate still work?"
+		case strings.Contains(lowQ, "sets aside"):
+			return "How many rolls are left after setting some aside? Share just those rolls among the baskets."
+		case strings.Contains(lowQ, "shares all the markers"):
+			return "Find the total in the boxes. Then share that total equally among the tables."
+		case strings.Contains(lowQ, "each vest") || strings.Contains(lowQ, "each remaining piece") || strings.Contains(lowQ, "long is each piece"):
+			return "Draw the starting amount. Does it grow or shrink before you split it? Share the new amount into equal parts."
+		case strings.Contains(lowQ, "left in the budget") || strings.Contains(lowQ, "rope are left"):
+			return "Work out each amount used. How much of the starting amount is still left?"
+		case strings.Contains(lowQ, "spend altogether") || strings.Contains(lowQ, "cut altogether") || strings.Contains(lowQ, "harbor store sells"):
+			return "Find the amount for each set. Which two amounts belong in the total?"
+		case strings.Contains(lowQ, "lantern kit"):
+			return "Find what goes into one kit first. How many copies of that whole kit do you need?"
+		case strings.Contains(lowQ, "packs "):
+			return "Find how many are packed first. Does the next event increase or decrease that number?"
+		}
+		return "What does the question ask you to find? Label the result of your first step. How will you use it next?"
+	}
+	return ""
+}
+
 // Grade4Diagnose deterministically classifies a Grade 4 miss from the stored
 // concept, question, grading type, expected answer and learner submission.
 // Pure and read-only so parent reports and owner exports can derive mistake
@@ -4729,6 +4817,9 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 				if sub == n1+n2 {
 					return fmt.Sprintf("%d is %d + %d. 'Times as many/long' means equal groups (multiply), not adding on.", sub, n1, n2)
 				}
+				if exp == n1*n2 && (sub == exp+n1 || sub == exp+n2) {
+					return "Which amount does the question ask for? Would you count both amounts or just the larger one?"
+				}
 			case strings.Contains(lowQ, "more ") || strings.Contains(lowQ, "longer than"):
 				if sub == n1*n2 {
 					return fmt.Sprintf("%d is %d x %d. 'More/longer' adds a single extra amount rather than making equal groups.", sub, n1, n2)
@@ -4823,10 +4914,10 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 			if c > 0 {
 				qVal, rem := total/c, total%c
 				if rem > 0 && sub == qVal {
-					return fmt.Sprintf("%d full crates hold %d fish, leaving %d still unpacked — 1 more crate is needed to hold ALL of the fish.", qVal, qVal*c, rem)
+					return fmt.Sprintf("%d full crates hold %d fish. There are %d fish left to pack. Can they fit in those crates?", qVal, qVal*c, rem)
 				}
 				if rem == 0 && sub == qVal+1 {
-					return fmt.Sprintf("%d divides evenly by %d with 0 left over, so no extra crate is needed.", total, c)
+					return fmt.Sprintf("%d divides evenly by %d with 0 left over. Would another crate have any fish in it?", total, c)
 				}
 				if sub == rem && sub != exp {
 					return fmt.Sprintf("%d is the leftover number of fish, not the number of crates. Divide %d by %d to find how many crates are needed.", rem, total, c)
@@ -4999,6 +5090,9 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 			}
 			if d%10 == 5 && sub == (exp+5)%10 {
 				return "Check whether the target position is odd or even — odd positions keep the starting ones digit and even positions shift by 5."
+			}
+			if d%10 == 5 {
+				return "Write the first four ones digits. Which digits repeat? Is the position you need odd or even?"
 			}
 			if d%10 == 0 && sub != s%10 {
 				return fmt.Sprintf("Adding %d adds 0 to the ones place every step, so every term keeps the same ones digit as %d.", d, s)
@@ -5942,7 +6036,7 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 						diff = -diff
 					}
 					if onesProd >= 10 && (sub == tensProd+(onesProd%10) || (diff > 0 && diff%10 == 0 && diff <= (onesProd/10)*10)) {
-						return fmt.Sprintf("Check the tens trade when adding the two parts: %d + %d = %d.", tensProd, onesProd, total)
+						return fmt.Sprintf("Line up %d + %d. How many tens came from multiplying the ones? Add those tens to the first part and include the ones left.", tensProd, onesProd)
 					}
 					return fmt.Sprintf("Break %d into %d + %d, multiply each part by %d (%d x %d = %d and %d x %d = %d), then add the two parts.", a, tens, ones, b, tens, b, tensProd, ones, b, onesProd)
 				}
@@ -5950,7 +6044,7 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 				if a/10 == 1 {
 					tensWord = "1 ten"
 				}
-				return fmt.Sprintf("%d is %s, so multiply %d x %d = %d tens (%d).", a, tensWord, a/10, b, (a/10)*b, total)
+				return fmt.Sprintf("%d means %s. How many tens do you have after multiplying by %d? Write that value in ones.", a, tensWord, b)
 			}
 		}
 		return ""
@@ -6204,11 +6298,8 @@ func g4DiagnoseRoundAnyPlace(question, expected, trimmedAns string) string {
 	if rem == to/2 && sub == lo {
 		return fmt.Sprintf("%s sits right at the midpoint %s between %s and %s. Check which way the midpoint rule rounds.", nS, midS, loS, hiS)
 	}
-	if rem > to/2 && sub == lo {
-		return fmt.Sprintf("%s is past the midpoint %s between %s and %s, so round up to the higher multiple.", nS, midS, loS, hiS)
-	}
-	if rem < to/2 && sub == hi {
-		return fmt.Sprintf("%s is below the midpoint %s between %s and %s, so round down to the lower multiple.", nS, midS, loS, hiS)
+	if (rem > to/2 && sub == lo) || (rem < to/2 && sub == hi) {
+		return fmt.Sprintf("Compare %s with the midpoint %s between %s and %s. Which multiple is closer?", nS, midS, loS, hiS)
 	}
 	if sub > 0 && n >= to*10 && sub == exp%(to*10) && sub != exp {
 		dropLo := lo % (to * 10)

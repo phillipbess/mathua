@@ -3827,6 +3827,13 @@ func TestGrade4DiagramPredictionsMatchWorkedExamples(t *testing.T) {
 		{"prealg.measure.convert", 3, []string{"2 m 35 cm", "180 cm"}, []string{`235 - 180 = \mathbf{55`, `415`}},
 		{"arith.add.four_digit", 3, []string{"3,864 + 2,329", "5,000 or 6,200"}, []string{`3{,}900 + 2{,}300 = 6{,}200`, `6{,}193`}},
 		{"frac.mixed.convert", 2, []string{`\frac{17}{5}`}, []string{`\frac{17}{5} = 3\frac{2}{5}`, `3 2/5`}},
+		// These examples follow a shared diagram. Ask a new question so
+		// reading the earlier worked result cannot settle the prediction.
+		{"arith.ops.compensation", 2, []string{"47 + 7", "57"}, []string{"10 - 7 = 3", "57 - 3 = 54"}},
+		{"arith.factor.even_odd", 2, []string{"8 + 7", "pairs"}, []string{"8 + 7 = 15", "odd"}},
+		{"arith.factor.multiple", 2, []string{"26", "13", "both"}, []string{"13 \\times 2 = 26", "13 \\times 1 = 13"}},
+		{"arith.ops.making_ten", 2, []string{"28 + 9", "30"}, []string{"28 + 2 = 30", "9 - 2 = 7"}},
+		{"arith.ops.making_ten", 3, []string{"35 + 8", "two hops"}, []string{"35 + 5 = 40", "40 + 3 = 43"}},
 		{"arith.add.single", 1, []string{"5 blue shells", "4 amber shells"}, []string{`5 + 4 = 9`}},
 		{"arith.sub.single", 1, []string{"Nine lanterns", "3 are taken inside"}, []string{`9 - 3 = 6`, `6 + 3 = 9`}},
 	} {
@@ -3921,6 +3928,7 @@ func TestGrade4PredictionQuantitiesReachReveal(t *testing.T) {
 func TestGrade4PracticeRestartPrefersUnseenStems(t *testing.T) {
 	// Go 1.26 ignores rand.Seed by default. Reuse one pool across these HTTP requests only.
 	t.Setenv("GODEBUG", os.Getenv("GODEBUG")+",randseednop=0")
+	t.Run("story_calculations", verifyPracticeStoryFreshness)
 	h, restart := durableFixture(t, true)
 	learner, sibling := h.profile(t, true), h.profile(t, true)
 	const topic = "arith.mult.concept"

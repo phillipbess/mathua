@@ -83,6 +83,7 @@ GROUPS = {
     "./internal/server": [
         "CooledLessonBookmarkYieldsToScheduledAlternative", "ElapsedPredictionMatchesTimeline",
         "FourDigitKP4RoundingConsistency", "LessonStateRecoverySupportAndRegroupFocus",
+        "PracticeDecisionRecoverySentinel",
         "BlindHouseholdRecoveryAndReportIdentity", "BlindReviewLessonBatchAndMetadataGuards",
         "SentinelWall23CountedOnce", "SentinelSkyChartedDistinguishesInferredFromDirect",
         "Batch1Lessons", "LanternLessonKPFallbackAvoidsAdultTextbook",

@@ -65,6 +65,11 @@ type grade4LessonBookmarkState struct {
 }
 
 func sanitizeGrade4RetryFocus(focus string) string {
+	if trimmed := strings.TrimSpace(focus); trimmed != "" {
+		if _, ok := g4Decisions[trimmed]; ok {
+			return trimmed
+		}
+	}
 	switch strings.TrimSpace(focus) {
 	case "same_numerator",
 		"midpoint_tie",
@@ -74,7 +79,6 @@ func sanitizeGrade4RetryFocus(focus string) string {
 		"non_unit_circle_turn",
 		"non_unit_circle_turn_reverse",
 		"left_of_1",
-		"exact_fit",
 		"ones_contrast",
 		"parity_contrast",
 		"inclusive_multiple",
@@ -550,6 +554,9 @@ func (s *Server) handleGrade4LessonState(w http.ResponseWriter, r *http.Request)
 			req.SectionMisses = maxMisses
 		}
 		req.RetryFocus = sanitizeGrade4RetryFocus(req.RetryFocus)
+		if _, scoped := g4Decisions[req.RetryFocus]; scoped && !g4DecisionApplies(req.RetryFocus, req.ConceptID, req.KPIndex+1) {
+			req.RetryFocus = ""
+		}
 		if maxMisses == 0 ||
 			(req.RetryFocus == "parity_contrast" && (req.ConceptID != "arith.factor.even_odd" || req.KPIndex > 2 || req.Consecutive != 1)) ||
 			(req.RetryFocus == "ones_contrast" && (req.ConceptID != "arith.factor.even_odd" || req.KPIndex != 0)) ||

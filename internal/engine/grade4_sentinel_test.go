@@ -1037,6 +1037,40 @@ func TestGrade4SentinelNoBareSolutionFirstCue(t *testing.T) {
 	}
 
 	sectionEntries := []sectionEntry{
+		{group: "A", conceptID: "arith.mult.double", section: "Review_combining_parts",
+			question: "What is 27 × 6? (enter a number)", expected: "162", probes: []cueProbe{
+				{"missed_ten", "152", []string{"120", "42", "tens"}, []string{"162", "trade when adding"}},
+				{"extra_ten", "172", []string{"120", "42", "tens"}, []string{"162", "trade when adding"}},
+				{"only_one_part", "120", []string{"ones part"}, []string{"162"}},
+			}},
+		{group: "A", conceptID: "arith.mult.double", section: "Review_whole_tens",
+			question: "What is 40 × 4? (enter a number)", expected: "160", probes: []cueProbe{
+				{"tens_as_units", "170", []string{"tens"}, []string{"160"}},
+			}},
+		{group: "A", conceptID: "arith.round.hundreds", section: "KP1_wrong_upper",
+			question: "Round 311 to the nearest 100.", expected: "300", probes: []cueProbe{
+				{"high", "400", []string{"300", "400", "350", "closer"}, []string{"lower multiple", "round down", "is below"}},
+			}},
+		{group: "A", conceptID: "arith.round.thousands", section: "KP1_wrong_lower",
+			question: "Round 48,882 to the nearest 1,000.", expected: "49000", probes: []cueProbe{
+				{"low", "48000", []string{"48,000", "49,000", "48,500", "closer"}, []string{"higher multiple", "round up", "is past"}},
+			}},
+		{group: "C", conceptID: "arith.word.multi_step", section: "KP2_capacity",
+			question: "Two boats bring 23 fish and 27 fish. Crew members pack 9 fish into each crate. How many crates are needed to pack ALL of the fish? (enter a number)", expected: "6", probes: []cueProbe{
+				{"quotient_equals_remainder", "5", []string{"45", "fish", "?"}, []string{"1 more crate is needed", "6 crates", "you divided"}},
+			}},
+		{group: "C", conceptID: "arith.word.multi_step", section: "KP2_exact",
+			question: "Two boats bring 11 fish and 24 fish. Crew members pack 5 fish into each crate. How many crates are needed to pack ALL of the fish? (enter a number)", expected: "7", probes: []cueProbe{
+				{"one_too_many", "8", []string{"35", "5", "?"}, []string{"no extra", "7 crates"}},
+			}},
+		{group: "C", conceptID: "arith.word.comparison", section: "KP3_whose_amount",
+			question: "Shelf A holds 40 maps. Shelf B holds 5 times as many maps as Shelf A. How many maps does Shelf B hold? (enter a number)", expected: "200", probes: []cueProbe{
+				{"both_shelves", "240", []string{"both", "?"}, []string{"200", "you added"}},
+			}},
+		{group: "C", conceptID: "prealg.func.rule", section: "KP3_far_ones",
+			question: "A number pattern starts at 17 and follows the rule 'add 15'. What is the ones digit of the 48th number in the pattern? (enter a number)", expected: "2", probes: []cueProbe{
+				{"unrelated_digit", "4", []string{"repeat", "position"}, []string{"keep adding", "48 times", "digit is 2"}},
+			}},
 		{
 			group: "A", conceptID: "arith.estimate.sum", section: "KP1_180_plus_716",
 			question: "Round each number to the nearest hundred first, then add to estimate 180 + 716. (enter a number)",
@@ -1412,6 +1446,74 @@ func TestGrade4SentinelNoBareSolutionFirstCue(t *testing.T) {
 		})
 	}
 
+	// A useful next move is not evidence of a particular misconception.
+	// These unrelated slips must stay out of the parent's diagnosis history.
+	for _, tc := range []struct {
+		id, q, expected, submitted, want, avoid string
+	}{
+		{"arith.mult.tables", "What is 5 × 6? (enter a number)", "30", "24", "jump", "30"},
+		{"arith.mult.2_5_10", `\(10 \times 12 = ?\)`, "120", "90", "12 jumps of 10", "120"},
+		{"arith.mult.two_by_two", "A workshop packs 25 crates with 15 lanterns in each crate. Round each factor to the nearest ten to estimate the total number of lanterns. (enter a number)", "600", "580", "halfway", "closer"},
+		{"arith.div.interpret_remainder", "You have 33 campers. Each van holds 7 campers. How many vans are needed to hold all of them?", "5", "3", "if so", "try one fewer"},
+		{"arith.word.multi_step", "Two boats bring 11 fish and 14 fish. Crew members pack 4 fish into each crate. How many crates are needed to pack ALL of the fish? (enter a number)", "7", "5", "if so", "try one fewer"},
+	} {
+		t.Run("strategy_"+tc.id, func(t *testing.T) {
+			r := eng.GradeAnswerForQuestion(tc.id, tc.q, tc.expected, tc.submitted)
+			cue := strings.ToLower(r.Feedback)
+			if r.Correct || r.Diagnosis != "" || !strings.Contains(cue, tc.want) || strings.Contains(cue, tc.avoid) {
+				t.Fatalf("%s %s: unexpected diagnosis %q or feedback %q", tc.q, tc.submitted, r.Diagnosis, r.Feedback)
+			}
+			if off := engOff.GradeAnswerForQuestion(tc.id, tc.q, tc.expected, tc.submitted); strings.Contains(strings.ToLower(off.Feedback), tc.want) {
+				t.Fatalf("Grade 4 feedback active with flag off: %q", off.Feedback)
+			}
+		})
+	}
+	// Probe all 25 numeric sections where actual submissions returned a bare verdict.
+	// Require gradeable draws per section, even if another form shares a concept.
+	for _, pool := range []struct {
+		concept  string
+		sections []int
+	}{
+		{"arith.div.basic", []int{1}}, {"arith.div.interpret_remainder", []int{1, 2}},
+		{"arith.div.long", []int{1, 2, 3}}, {"arith.div.partial_quotients", []int{1, 3}},
+		{"arith.mult.2_5_10", []int{1}}, {"arith.mult.tables", []int{1}},
+		{"arith.mult.area_model", []int{1, 2}}, {"arith.mult.triple", []int{1, 2, 3}},
+		{"arith.mult.two_by_two", []int{1, 2, 3}}, {"arith.order_ops.basic", []int{1}},
+		{"arith.word.comparison", []int{1, 2, 3}}, {"arith.word.multi_step", []int{1, 2, 3}},
+	} {
+		for _, kp := range pool.sections {
+			t.Run(fmt.Sprintf("C_generated_%s_KP%d", pool.concept, kp), func(t *testing.T) {
+				probes := 0
+				for i := 0; i < 80 && probes < 12; i++ {
+					p, err := reg.GenerateContext(pool.concept, generator.GeneratorContext{KPOrdinal: kp, Seed: int64(96800 + kp*100 + i)})
+					if err != nil {
+						t.Fatal(err)
+					}
+					key, err := strconv.Atoi(strings.ReplaceAll(p.Answer, ",", ""))
+					if err != nil {
+						continue
+					}
+					if ok := eng.GradeAnswerForQuestion(pool.concept, p.Question, p.Answer, p.Answer); !ok.Correct || ok.Diagnosis != "" {
+						t.Fatalf("key failed on %q with %q", p.Question, p.Answer)
+					}
+					for _, n := range []int{key + 1, key + 10} {
+						result := eng.GradeAnswerForQuestion(pool.concept, p.Question, p.Answer, strconv.Itoa(n))
+						cue := strings.TrimSpace(result.Diagnosis)
+						if cue == "" {
+							cue = strings.TrimSpace(result.Feedback)
+						}
+						if result.Correct || cue == "" || strings.HasPrefix(cue, "Incorrect") || strings.Contains(cue, "parse") {
+							t.Fatalf("first move missing on %q with %d (key %q)", p.Question, n, p.Answer)
+						}
+					}
+					probes++
+				}
+				if probes != 12 {
+					t.Fatalf("needed 12 numeric prompts, got %d", probes)
+				}
+			})
+		}
+	}
 	// Accepted whole/fraction equivalents and unary signs must stay green alongside the repaired cues.
 	for _, eq := range []struct{ cid, q, exp, sub string }{
 		{"frac.add.same", `\(\frac{3}{8} + \frac{5}{8} =\) ?`, "1", "8/8"},

@@ -242,6 +242,25 @@ function visualDraftEqual(a?: Grade4VisualDraft, b?: Grade4VisualDraft): boolean
 
 type LocalFeedback = { kpIndex?: number; correct?: boolean; consecutiveMiss?: number; question: string; answer: string; text: string; expected: string; diagnosis: string }
 
+// Only accept a role for the section that served it. The answer response
+// identifies the decision after grading, including on an idempotent replay.
+const PRACTICE_ROLES: Record<string, readonly string[]> = {
+  'arith.order_ops.basic#0': ['precedence'],
+  'arith.div.interpret_remainder#1': ['exact_fit', 'extra_group'],
+  'arith.word.comparison#0': ['mult_larger', 'add_larger'],
+  'arith.word.comparison#1': ['find_mult', 'find_smaller', 'add_diff', 'add_smaller'],
+  'arith.word.comparison#2': ['large_mult', 'large_div', 'total_both'],
+  'arith.word.multi_step#0': ['mul_sub', 'mul_add', 'add_mul', 'two_mul_add'],
+  'arith.word.multi_step#1': ['crates_exact', 'crates_extra', 'sub_div_exact', 'mul_div_exact'],
+  'arith.word.multi_step#2': ['amount_left', 'amount_used', 'share_less', 'share_more'],
+  'arith.word.multi_step#3': ['each_plus', 'each_minus', 'total_plus', 'total_minus'],
+}
+
+function practiceRole(value: unknown, conceptId?: string, kpIndex?: number): string | undefined {
+  if (typeof value !== 'string' || !conceptId || kpIndex == null) return undefined
+  return PRACTICE_ROLES[`${conceptId}#${kpIndex}`]?.includes(value) ? value : undefined
+}
+
 const VALID_RETRY_FOCUSES = new Set([
   'same_numerator',
   'midpoint_tie',
@@ -251,7 +270,6 @@ const VALID_RETRY_FOCUSES = new Set([
   'non_unit_circle_turn',
   'non_unit_circle_turn_reverse',
   'left_of_1',
-  'exact_fit',
   'ones_contrast',
   'parity_contrast',
   'inclusive_multiple',
@@ -331,8 +349,9 @@ function groupBDecisionMatchesFocus(conceptId: string, kpIndex: number, focus: s
 function sanitizeRetryFocus(value: unknown, answered: number, correct: number, conceptId?: string, kpIndex?: number): string | undefined {
   if (typeof value !== 'string') return undefined
   const trimmed = value.trim()
-  if (!trimmed || !VALID_RETRY_FOCUSES.has(trimmed)) return undefined
   if (answered <= 0 || answered <= correct) return undefined
+  if (practiceRole(trimmed, conceptId, kpIndex)) return trimmed
+  if (!trimmed || !VALID_RETRY_FOCUSES.has(trimmed)) return undefined
   if (trimmed === 'parity_contrast' && (conceptId !== 'arith.factor.even_odd' || kpIndex == null || kpIndex < 0 || kpIndex > 2)) return undefined
   if (trimmed === 'ones_contrast' && (conceptId !== 'arith.factor.even_odd' || kpIndex !== 0)) return undefined
   if (trimmed === 'inclusive_multiple' && (conceptId !== 'arith.factor.multiple' || kpIndex !== 0)) return undefined
@@ -1017,7 +1036,8 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
         ? sanitizeRetryFocus(resumed.retry_focus, resumed.answered, resumed.correct, conceptId, resumed.kp_index)
         : undefined
       const savedPending = resumed ? sanitizePendingQuestion(resumed.pending_question) : undefined
-      const initialFetchCount = !savedPending && isGroupBDecisionFocus(restoredRetryFocus) ? 1 : 3
+      const needsDecision = isGroupBDecisionFocus(restoredRetryFocus) || practiceRole(restoredRetryFocus, conceptId, resumed?.kp_index)
+      const initialFetchCount = !savedPending && needsDecision ? 1 : 3
       const pr = await getLessonPractice(conceptId, initialFetchCount, {
         seed: Date.now() % 100000,
         difficulty: 0.4,
@@ -1629,7 +1649,10 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
       setAnsweredCount(nextAnswered)
       if (res.correct) setCorrectCount(nextCorrect)
       if (res.evidence_band) setBand(res.evidence_band)
+      const gradedRole = family ? practiceRole(res.practice_focus, conceptId, entry.kpIndex) : undefined
+      const pendingRole = family ? practiceRole(activeRetryFocusRef.current, conceptId, entry.kpIndex) : undefined
       const computeRetryFocusForMiss = (): string | undefined => {
+        if (pendingRole || gradedRole) return pendingRole ?? gradedRole
         const cmpPair = family && conceptId === 'frac.ops.compare' ? parseComparePrompt(entry.q.question) : null
         const roundItem = family && conceptId === 'arith.round.thousands' ? parseRoundThousandsPrompt(entry.q.question) : null
         const multTripleItem = family && conceptId === 'arith.mult.triple' ? parseMultTriplePrompt(entry.q.question) : null
@@ -1709,13 +1732,14 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
       const pendingGroupBCheck = family && res.correct
         && isGroupBDecisionFocus(activeRetryFocusRef.current)
         && !groupBDecisionMatchesFocus(conceptId, entry.kpIndex, activeRetryFocusRef.current!, entry.q.question)
-      const pendingFocusedCheck = pendingRegroupCheck || pendingGroupBCheck
+      const pendingRoleCheck = res.correct && !!pendingRole && pendingRole !== gradedRole
+      const pendingFocusedCheck = pendingRegroupCheck || pendingGroupBCheck || pendingRoleCheck
       // The first correct retry may have repeated the same answer. Ask for
       // a contrast only during recovery, never a fixed pattern in ordinary play.
       const parityRecovery = conceptId === 'arith.factor.even_odd' && sectionMissesRef.current > 0 && consecutive === 0
       const nextRetryFocus = family
         ? (res.correct
-          ? (pendingRegroupCheck ? 'regroup' : pendingGroupBCheck ? activeRetryFocusRef.current : parityRecovery ? 'parity_contrast' : undefined)
+          ? (pendingFocusedCheck ? activeRetryFocusRef.current : parityRecovery ? 'parity_contrast' : undefined)
           : computeRetryFocusForMiss())
         : undefined
       const nextSectionMisses = family

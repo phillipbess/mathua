@@ -2391,7 +2391,9 @@ func (s *Server) handleLessonConcept(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	focus := ""
-	if s.grade4 && conceptID == "frac.ops.compare" && r.URL.Query().Get("focus") == "same_numerator" {
+	if requested := r.URL.Query().Get("focus"); s.grade4 && g4DecisionApplies(requested, conceptID, kpOrdinal) {
+		focus = requested
+	} else if s.grade4 && conceptID == "frac.ops.compare" && r.URL.Query().Get("focus") == "same_numerator" {
 		focus = "same_numerator"
 	} else if s.grade4 && conceptID == "arith.round.thousands" && r.URL.Query().Get("focus") == "midpoint_tie" {
 		focus = "midpoint_tie"
@@ -2412,7 +2414,9 @@ func (s *Server) handleLessonConcept(w http.ResponseWriter, r *http.Request) {
 		}
 	} else if s.grade4 && conceptID == "frac.basics.number_line" && r.URL.Query().Get("focus") == "left_of_1" {
 		focus = "left_of_1"
-	} else if s.grade4 && conceptID == "arith.div.interpret_remainder" && r.URL.Query().Get("focus") == "exact_fit" {
+	} else if s.grade4 && conceptID == "arith.div.interpret_remainder" && r.URL.Query().Get("focus") == "exact_fit" && !r.URL.Query().Has("kp_ordinal") {
+		// Older requests supplied the focus alone. An explicit section
+		// always takes precedence over a saved hint from another section.
 		focus = "exact_fit"
 		kpOrdinal = 2
 	} else if s.grade4 && conceptID == "arith.factor.even_odd" && kpOrdinal == 1 && r.URL.Query().Get("focus") == "ones_contrast" {
@@ -2548,7 +2552,13 @@ func (s *Server) handleLessonConcept(w http.ResponseWriter, r *http.Request) {
 		recentFallback := make([]generator.Problem, 0, count)
 		fallback := make([]generator.Problem, 0, count)
 		seenMatched := make(map[string]bool)
-		for attempt := 0; attempt < 6 && len(matched) < count; attempt++ {
+		batches := 6
+		if g4DecisionApplies(focus, conceptID, kpOrdinal) {
+			// Some decisions (e.g. exact fits inside a two-step problem)
+			// occur about once in nine draws. Stop at the first fresh fit.
+			batches = 16
+		}
+		for attempt := 0; attempt < batches && len(matched) < count; attempt++ {
 			batchSeed := seed
 			if batchSeed != 0 {
 				batchSeed += int64(attempt * 997)
@@ -2616,7 +2626,8 @@ func (s *Server) handleLessonConcept(w http.ResponseWriter, r *http.Request) {
 	} else {
 		var genErr error
 		poolCount := count + len(excluded) + len(recent) + 5
-		if s.grade4 && (conceptID == "arith.place.tens" || conceptID == "frac.basics.equivalent" || conceptID == "frac.add.same") && poolCount < 20 {
+		if s.grade4 && (conceptID == "arith.place.tens" || conceptID == "frac.basics.equivalent" || conceptID == "frac.add.same" ||
+			conceptID == "arith.div.interpret_remainder" || conceptID == "arith.word.comparison") && poolCount < 20 {
 			poolCount = 20
 		}
 		problems, genErr = reg.BatchGenerateContext(conceptID, poolCount, generator.GeneratorContext{Difficulty: diff, Seed: seed, KPOrdinal: kpOrdinal})
@@ -2756,7 +2767,11 @@ func (s *Server) handleLessonConcept(w http.ResponseWriter, r *http.Request) {
 	// explanation. The two travel together: both come from one generator call.
 	qa := make(map[string]engine.Anchor, len(problems))
 	for _, p := range problems {
-		qa[p.Question] = engine.Anchor{Answer: p.Answer, Explanation: p.Explanation, Difficulty: p.Difficulty}
+		anchor := engine.Anchor{Answer: p.Answer, Explanation: p.Explanation, Difficulty: p.Difficulty}
+		if s.grade4 {
+			anchor.PracticeFocus = g4PracticeDecision(conceptID, kpOrdinal, p)
+		}
+		qa[p.Question] = anchor
 	}
 	if studentID, _ := r.Context().Value(authStudentKey{}).(string); s.ownsStudentID(r, studentID) {
 		s.eng.SetStudyAnchorBatch(studentID, conceptID, qa)
@@ -2817,6 +2832,9 @@ func (s *Server) lastParityPractice(id string, kp int) string {
 // g4MatchesRetryFocus filters generated candidates for Grade 4 targeted
 // misconception retries so a missed facet retries the same mathematical decision.
 func g4MatchesRetryFocus(focus string, p generator.Problem) bool {
+	if section, ok := g4Decisions[focus]; ok {
+		return g4PracticeDecision(section.concept, section.kp, p) == focus
+	}
 	switch focus {
 	case "same_numerator":
 		return p.Facts["a_num"] != "" && p.Facts["a_num"] == p.Facts["b_num"] && p.Facts["a_den"] != p.Facts["b_den"]
@@ -2838,8 +2856,6 @@ func g4MatchesRetryFocus(focus string, p generator.Problem) bool {
 		return p.Facts["non_unit"] == "true" && p.Facts["direction"] == "reverse"
 	case "left_of_1":
 		return p.Facts["direction"] == "left_of_one"
-	case "exact_fit":
-		return p.Facts["mode"] == "needed" && p.Facts["remainder"] == "0"
 	case "square_factors":
 		var n int
 		if _, err := fmt.Sscanf(p.Question, "List all factors of %d.", &n); err != nil || n < 1 || n > 100 {
@@ -2972,11 +2988,14 @@ func preferUnseenPractice[T any](items []T, recent map[string]bool, question fun
 
 var g4FracPairLatexRe = regexp.MustCompile(`\\frac\{(\d+)\}\{(\d+)\}`)
 
-// g4PracticeCalcKey returns a canonical calculation signature for Group B word
+// g4PracticeCalcKey returns a canonical calculation signature for word
 // stories whose identical arithmetic can reappear under different nouns or
 // clause orders. Preserves denominator, decision (join vs missing) and distinct
 // operand pairs that happen to share the same result.
 func g4PracticeCalcKey(conceptID, question string) string {
+	if conceptID == "arith.div.interpret_remainder" || conceptID == "arith.word.comparison" {
+		return g4StoryCalcKey(conceptID, question)
+	}
 	if conceptID != "frac.add.same" {
 		return ""
 	}
@@ -4363,6 +4382,9 @@ func (s *Server) handleStudyAnswer(w http.ResponseWriter, r *http.Request) {
 	}
 	if res.CooldownActive {
 		studyPayload["cooldown_active"] = true
+	}
+	if s.grade4 && res.PracticeFocus != "" {
+		studyPayload["practice_focus"] = res.PracticeFocus
 	}
 	if len(blockedPrereqIDs) > 0 {
 		studyPayload["blocked_prerequisites"] = blockedPrereqIDs

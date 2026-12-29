@@ -1772,7 +1772,7 @@ func TestGrade4Stage3AtlasSlice1OA(t *testing.T) {
 		t.Fatalf("multi_step cut_used must diagnose answering leftover instead of cut altogether: %+v", res)
 	}
 	qCrate := "Two boats bring 22 fish and 17 fish. Crew members pack 6 fish into each crate. How many crates are needed to pack ALL of the fish? (enter a number)"
-	if res := eng.GradeAnswerForQuestion("arith.word.multi_step", qCrate, "7", "6"); res.Correct || !strings.Contains(res.Diagnosis, "1 more crate is needed") {
+	if res := eng.GradeAnswerForQuestion("arith.word.multi_step", qCrate, "7", "6"); res.Correct || !strings.Contains(res.Diagnosis, "36 fish") || !strings.Contains(res.Diagnosis, "?") || strings.Contains(res.Diagnosis, "1 more crate is needed") {
 		t.Fatalf("multi_step crates must diagnose missing extra crate: %+v", res)
 	}
 
@@ -3014,8 +3014,8 @@ func TestGrade4Sprint1FeedbackPartialProductsFractionsAndMoney(t *testing.T) {
 	if res := eng.GradeAnswerForQuestion("arith.mult.double", `\(21 \times 3 = ?\)`, "63", "53"); res.Correct || strings.Contains(res.Diagnosis, "tens trade") {
 		t.Fatalf("21 x 3 (no tens trade) falsely claimed tens trade: %+v", res)
 	}
-	if res := eng.GradeAnswerForQuestion("arith.mult.double", `\(29 \times 9 = ?\)`, "261", "181"); res.Correct || !strings.Contains(res.Diagnosis, "tens trade") {
-		t.Fatalf("29 x 9 dropped 8-ten trade (181) missed tens-trade diagnosis: %+v", res)
+	if res := eng.GradeAnswerForQuestion("arith.mult.double", `\(29 \times 9 = ?\)`, "261", "181"); res.Correct || !strings.Contains(res.Diagnosis, "tens came from multiplying the ones") || !strings.Contains(res.Diagnosis, "180 + 81") || strings.Contains(res.Diagnosis, "261") {
+		t.Fatalf("29 x 9 needs the tens from the ones product without the final sum: %+v", res)
 	}
 
 	// 2. arith.sub.borrow: Grade 4 uses trade vocabulary (zero "lending"/"borrowing"); flag-off preserved.
@@ -3740,10 +3740,10 @@ func TestGrade4InstructionalEngineAuditDiagnoses(t *testing.T) {
 		q, exp, ans, wantSub string
 	}{
 		{"Round 4,355 to the nearest 10. (enter a number)", "4360", "4350", "midpoint 4,355"},
-		{"Round 28,430 to the nearest 100. (enter a number)", "28400", "28500", "below the midpoint"},
+		{"Round 28,430 to the nearest 100. (enter a number)", "28400", "28500", "midpoint 28,450 between 28,400 and 28,500"},
 		{"Round 12,345 to the nearest 1,000. (enter a number)", "12000", "10000", "nearest 10,000 instead of the nearest 1,000"},
 		{"Round 348,260 to the nearest 10,000. (enter a number)", "350000", "348000", "nearest 1,000 instead of the nearest 10,000"},
-		{"Round 672,400 to the nearest 100,000. (enter a number)", "700000", "600000", "past the midpoint"},
+		{"Round 672,400 to the nearest 100,000. (enter a number)", "700000", "600000", "midpoint 650,000 between 600,000 and 700,000"},
 		{"Round 342,600 to the nearest 100,000. (enter a number)", "300000", "0", "midpoint 350,000"},
 		{"Round 30,955 to the nearest 10. (enter a number)", "30960", "30900", "30,955 sits right at the midpoint"},
 	}
@@ -5745,7 +5745,7 @@ func TestGrade4Tier3BPracticeQualityRepairs(t *testing.T) {
 	if res := eng.GradeAnswerForQuestion("arith.round.thousands", "Round 42,600 to the nearest 1,000.", "43000", "42001"); res.Correct || !strings.Contains(res.Diagnosis, "midpoint 42,500") {
 		t.Fatalf("T3B-03 round.thousands to==1000 dead-end still empty: %+v", res)
 	}
-	if res := eng.GradeAnswerForQuestion("arith.round.hundreds", "Round 462 to the nearest 100.", "500", "400"); res.Correct || strings.Contains(res.Diagnosis, "round up to 500") || !strings.Contains(res.Diagnosis, "past the midpoint") {
+	if res := eng.GradeAnswerForQuestion("arith.round.hundreds", "Round 462 to the nearest 100.", "500", "400"); res.Correct || strings.Contains(res.Diagnosis, "round up") || strings.Contains(res.Diagnosis, "higher multiple") || !strings.Contains(res.Diagnosis, "midpoint 450") || !strings.Contains(res.Diagnosis, "closer") {
 		t.Fatalf("T3B-03 round.hundreds leaked 'round up to 500': %+v", res)
 	}
 

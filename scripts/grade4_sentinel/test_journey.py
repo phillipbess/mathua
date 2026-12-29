@@ -111,10 +111,11 @@ class JourneyControls(unittest.TestCase):
 
     def test_multiples_list_in_mathml(self):
         rule = c.inventory()["arith.factor.multiple"][2][1]
-        c.evidence("12,24,36,48... first positive multiple", rule, "MathML")
-        for mangled in ("12,24,38,48", "12,240,36,48", "112,24,36,48", "12,24,36,480"):
+        rest = "... 13 × 2 = 26. 13 belongs to both lists. First positive multiple. 13 × 0 = 0."
+        c.evidence("13,26,39" + rest, rule, "MathML")
+        for mangled in ("13,26,38", "13,260,39", "113,26,39", "13,26,390", "12,24,36,48"):
             with self.assertRaises(ValueError):
-                c.evidence(mangled + " first positive multiple", rule, "MathML")
+                c.evidence(mangled + rest, rule, "MathML")
 
     def test_receipt(self):
         info = dict(commit="candidate", tree="snapshot", dirty=False)
@@ -180,7 +181,7 @@ class JourneyControls(unittest.TestCase):
         self.assertIn("phone question, guidance and Sky return", j.presentation.STAGES)
         self.assertIn("equivalent fractions and diagram scale", j.presentation.STAGES)
         self.assertIn("interrupted startup", j.presentation.STAGES)
-        self.assertEqual(sum(len(group) for group in j.GROUPS.values()), 60)
+        self.assertEqual(sum(len(group) for group in j.GROUPS.values()), 61)
         self.assertEqual(j.recovery.STAGES, ["quiet queue and saved lessons", "ones-digit contrast",
                                              "factor direction contrast", "interrupted product recovery",
                                              "live Sky topic continuity", "finished round after restart",
@@ -190,6 +191,8 @@ class JourneyControls(unittest.TestCase):
                                              "readable navigation links", "warm-up answer targets", "unfinished remainder",
                                              "comparison symbol guard", "choice focus recovery", "Lantern follow-up handoff"])
         for name in ("LessonStateCrossLessonOrderingAndSwitch", "InterleavedLessonDraftSentinel",
+                     "PracticeDecisionRecoverySentinel", "PracticeRestartPrefersUnseenStems",
+                     "DiagramPredictionsMatchWorkedExamples",
                      "QuietQueueResumeSentinel", "CourseCompletionEvidenceSentinel", "HonestCompletionCopy",
                      "FactorContrastSentinel", "FactorMultipleKP2Integrity", "PrerequisiteActionSentinel", "PrerequisiteProofSentinel",
                      "LessonFollowUp", "FollowUpAfterOtherWork", "LessonPrivacyAndClue", "PlacementWarmups"):
