@@ -13,7 +13,7 @@ python -B scripts/grade4_sentinel/journey.py --channel chromium --reports ../nig
 
 Use `--channel msedge` on a Windows host with Edge, or `--channel chrome` with Chrome. Set `CC` for CGO if needed. Keep the output directory outside the checkout and give concurrent runs separate destinations. Each run begins with HOLD and uses a temporary database and isolated browser profiles. There is no need for a family account or an existing browser session.
 
-Sentinel builds in a temporary directory using the same default Next compiler as the packaged export. Reserve room for one temporary copy of the installed web dependencies. The browser checks that all four declared math font preloads resolve to WOFF2 assets. For two-part long division it also checks that unfinished responses can be resumed and never reach grading, then matches a completed response to SQLite.
+Sentinel builds in a temporary directory using the same default Next compiler as the packaged export. Reserve room for one temporary copy of the installed web dependencies. The browser checks that all four declared math font preloads resolve to WOFF2 assets. The five answer routes and lesson displays reject HTTP errors for first-party bundles, scripts, diagrams, fonts and editor sounds. A stalled lesson records its startup stage without logging its URL. A timeout never triggers an automatic retry. For two-part long division it also checks that unfinished responses can be resumed and never reach grading, then matches a completed response to SQLite.
 
 ## What the result establishes
 

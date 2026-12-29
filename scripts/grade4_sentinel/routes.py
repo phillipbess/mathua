@@ -5,6 +5,7 @@ import json
 import re
 import sqlite3
 import time
+from urllib.parse import urlsplit
 
 # URL, start button, answer handler, persisted attempt type. Timed answers use
 # quiz evidence. Verify the distinct timed run row as well.
@@ -24,6 +25,21 @@ FORM = "Write your answer as one whole number, not a fraction."
 def require(ok, message):
     if not ok:
         raise ValueError(message)
+
+
+def watch_assets(ctx, base):
+    """Keep first-party asset failures, never request URLs or profile data."""
+    failures = set()
+
+    def observed(response):
+        if response.status < 400 or not response.url.startswith(base + "/"):
+            return
+        path = urlsplit(response.url).path
+        if path.startswith(("/_next/static/", "/js/", "/diagrams/", "/fonts/", "/sounds/")):
+            failures.add(response.status)
+
+    ctx.on("response", observed)
+    return failures
 
 
 def has_assessment_draft(page):
@@ -342,7 +358,9 @@ def run(browser, base, db, report):
                                           service_workers="block" if name == "Timed Quiz" else "allow")
                 try:
                     ctx.set_default_timeout(12000)
+                    missing = watch_assets(ctx, base)
                     exercise(ctx.new_page(), name, width, base, db, uid, db.parent.parent / "web/next-app/out")
+                    require(not missing, stage + ": failed app asset")
                     report["live"].append(stage)
                     print(stage, "passed", flush=True)
                 finally:

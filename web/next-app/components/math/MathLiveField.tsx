@@ -119,7 +119,9 @@ export default function MathLiveField({
   // was issuing a request for a file that does not exist. Setting the static to `null`
   // is the documented way to prevent any sound from being loaded, and `keypressVibration`
   // is the same idea for the vibration API.
-  useEffect(() => {
+  // The family handoff can already announce a caret movement before paint.
+  // Install the preference in the same phase, before focus or a draft write.
+  useEditorHandoff(() => {
     const ctor = customElements.get('math-field') as typeof MathfieldElement | undefined
     if (!ctor) return
     ctor.soundsDirectory = null

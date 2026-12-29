@@ -7,6 +7,7 @@ import sqlite3
 import time
 
 from recovery import learner
+from routes import watch_assets
 
 from curriculum import verify_art, FIRST, LANTERN, evidence, inspect_lesson, inventory, normalize, require, verify_speech
 
@@ -158,6 +159,7 @@ def run(browser, base, db, wire, capture_speech, report):
     tok, uid, state = learner(base, db, wire)
     ctx = browser.new_context(viewport={"width": 390, "height": 844}, storage_state=state)
     ctx.set_default_timeout(10000)
+    missing = watch_assets(ctx, base)
     report["stage"] = STAGES[0]
     try:
         for topic, rows in rules.items():
@@ -206,10 +208,14 @@ def run(browser, base, db, wire, capture_speech, report):
                             if (document.querySelector('[data-testid="think-before-reveal"]')) return 'prediction'
                             if (document.querySelector('details[open]')) return 'explanation'
                             if (document.querySelector('math-field')) return 'input'
-                            return /loading/i.test(document.body.innerText) ? 'loading' : 'other'
+                            if (!/loading/i.test(document.body.innerText)) return 'other'
+                            const assets = performance.getEntriesByType('resource')
+                            if (assets.some(entry => new URL(entry.name).pathname.startsWith('/api/'))) return 'loading with API'
+                            return window.next ? 'startup before API' : 'startup before runtime'
                         }""")
                         report["stage"] = f"{label} presentation {state}"
                     raise
+                require(not missing, label + ": failed app asset")
                 require(page.evaluate("id => localStorage.mathua_guest_id === id", uid), f"{label} changed learner")
                 spoken += n
                 pictures += m
@@ -225,6 +231,7 @@ def run(browser, base, db, wire, capture_speech, report):
         report["live"].append(STAGES[1])
         report["stage"] = STAGES[2]
         lantern_replay(page, base, capture_speech)
+        require(not missing, "Lantern: failed app asset")
         with closing(sqlite3.connect(db.as_uri() + "?mode=ro", uri=True)) as c:
             require(not posts and not c.execute("SELECT 1 FROM attempts WHERE student_id=?", (uid,)).fetchone(),
                     "opening examples created an attempt or another learner")

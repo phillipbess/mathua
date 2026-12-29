@@ -43,6 +43,24 @@ function textField(): HTMLInputElement {
 }
 
 describe('MathAnswerInput control selection', () => {
+  it('applies quiet editor settings before restoring the first answer', async () => {
+    const { default: Field } = await import('../components/math/MathLiveField')
+    const editor = customElements.get('math-field') as typeof import('mathlive').MathfieldElement
+    const previous = [editor.soundsDirectory, editor.keypressVibration] as const
+    try {
+      editor.soundsDirectory = './sounds'
+      editor.keypressVibration = true
+      const initial = vi.fn()
+      render(<Field value="9/" mode="fractions" ariaLabel="Answer" disabled={false}
+        onChange={vi.fn()} onSubmit={vi.fn()}
+        onLatex={() => initial(editor.soundsDirectory, editor.keypressVibration)} />)
+      expect(initial).toHaveBeenCalledWith(null, false)
+    } finally {
+      editor.soundsDirectory = previous[0]
+      editor.keypressVibration = previous[1]
+    }
+  })
+
   it('restores unfinished fraction slots without echoing a draft as input', async () => {
     vi.stubEnv('MATHUA_GRADE4', '1')
     try {

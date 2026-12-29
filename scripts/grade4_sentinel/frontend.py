@@ -18,7 +18,7 @@ SUITES = {
                                            "keeps the chosen Sky topic fresh", "restores validated per-section recovery support"),
     "lanternDraftEdges.test.tsx": (9, "counts the ones in each of six boxes", "checks for one set of ones", "flushes partial draft", "restores the amber correction"),
     "nightfallCalmPolish.test.tsx": (15, "removes red X on miss, keeps wrong silent, plays chime once on recovery and never replays on resume"),
-    "mathInput.test.tsx": (23, "restores unfinished fraction slots", "leaves the generic fraction editor unchanged",
+    "mathInput.test.tsx": (24, "applies quiet editor settings", "restores unfinished fraction slots", "leaves the generic fraction editor unchanged",
                                  "reads the visible fraction on Enter", "renders the math editor for an expression-valued concept"),
     "nightfallHome.test.tsx": (33, "lets a parent sign in from a fresh browser",
                                "keeps a quiet queue separate from independent mastery"),
