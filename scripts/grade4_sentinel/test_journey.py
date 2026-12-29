@@ -118,10 +118,18 @@ class JourneyControls(unittest.TestCase):
             self.assertEqual(c.arithmetic(equation, "test"), 1)
         self.assertEqual(c.arithmetic(r"$2\text{ m } 35\text{ cm} = 2 \times 100 + 35 = 235\text{ cm}$", "test"), 2)
         for equation in [r"$1\text{ kg} = 100\text{ cm}$", r"$1\text{ m} = 10\text{ cm}$",
-                         r"$47 \div 6 = 6\text{ R }11$", r"$3 \times \$28 = \$82$",
+                         r"$47 \div 6 = 6\text{ R }11$", r"$47÷6=6 R 11$", r"$3 \times \$28 = \$82$",
                          r"$3 \text{ tens} = 3$", r"$1\text{ ft} = 10\text{ in}$"]:
             with self.assertRaises(ValueError):
                 c.arithmetic(equation, "test")
+
+    def test_display_and_inline_math_keep_boundaries(self):
+        display = r"$$35^\circ + 55^\circ = 90^\circ$$"
+        self.assertEqual(c.arithmetic(display + r" $\$5 + \$2 = \$7$ and $13-6=7$", "test"), 3)
+        for text in (display + " $13 - 6 = 8$", r"$$35^\circ + 55^\circ = 80^\circ$$",
+                     r"An item costs \$5. $$2+2=5$$ followed by $2+2=4$"):
+            with self.assertRaises(ValueError):
+                c.arithmetic(text, "test")
 
     def test_mathematical_contrasts(self):
         self.assertEqual(c.arithmetic(r"$0.4 = 0.40 > 0.38$ and $1\frac{2}{8}+2\frac{3}{8}=3\frac{5}{8}$", "test"), 3)
@@ -129,7 +137,12 @@ class JourneyControls(unittest.TestCase):
                         r"$4\frac{5}{6}-1\frac{2}{6}=3\frac{2}{6}$", r"$2 \times 8 = 12$"]:
             with self.assertRaises(ValueError):
                 c.arithmetic(invalid, "test")
-        self.assertFalse(c.contains("85,013", "5,013"))
+        for visible, required in [("85,013", "5,013"), ("2.87", "87"), ("87/100", "87"),
+                                  ("3/87", "87"), ("1,500", "1"), ("56 centimeters", "56 cent"),
+                                  ("the width is 5", "id"), ("plus 1.42 seconds", "plus 1")]:
+            self.assertFalse(c.contains(visible, required), visible)
+        self.assertTrue(c.contains("first 87, then 65.", "87"))
+        self.assertTrue(c.contains("35 centimeters.", "35 centimeters"))
 
     def test_spoken_mathematics(self):
         for raw, good, bad in [

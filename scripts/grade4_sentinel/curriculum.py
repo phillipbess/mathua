@@ -59,9 +59,14 @@ def inventory(path=HERE / "lesson-meaning.txt"):
 
 
 def contains(text, expected):
-    # Do not accept a single digit nested inside a different number.
-    left = r"(?<!\d)" if expected[0].isdigit() else ""
-    right = r"(?!\d)" if expected[-1].isdigit() else ""
+    # A fragment of a decimal, fraction, grouped number or word is not a
+    # match. An ordinary comma or period at the end of a clause is fine.
+    left = r"(?<![a-z])" if expected[0].isalpha() else ""
+    right = r"(?![a-z])" if expected[-1].isalpha() else ""
+    if expected[0].isdigit():
+        left = r"(?<!\d)(?<!\d[.,/])"
+    if expected[-1].isdigit():
+        right = r"(?!\d|[.,/]\d)"
     body = re.escape(expected.casefold()).replace(r",\ ", r",\s*")
     return re.search(left + body + right, text) is not None
 
@@ -213,7 +218,8 @@ PART = r"([\d,]+) (" + "|".join(MEASURE) + r")\b"
 
 
 def scalar_statement(expr, label):
-    dividend = re.fullmatch(r"([\d,]+) ÷ (\d+) = (\d+) (?:r|remainder) (\d+)", expr)
+    expr = re.sub(r"\s*=\s*", " = ", expr)
+    dividend = re.fullmatch(r"([\d,]+)\s*÷\s*(\d+) = (\d+)\s*(?:r|remainder)\s*(\d+)", expr)
     if dividend:
         a, b, q, r = [int(s.replace(",", "")) for s in dividend.groups()]
         require(b > 0 and divmod(a, b) == (q, r), f"{label}: check quotient and remainder {expr}")
@@ -238,7 +244,9 @@ def arithmetic(raw, label):
     import operator
     ops = {"=": operator.eq, "<": operator.lt, ">": operator.gt, "≥": operator.ge, "≤": operator.le}
     count = 0
-    for span in re.findall(r"(?<!\\)\$((?:\\\$|[^$\n])+?)(?<!\\)\$", raw):
+    # Match the opening delimiter exactly. An unmatched half of a display
+    # delimiter otherwise pairs with the next inline example and hides it.
+    for _, span in re.findall(r"(?<![\\$])(\${1,2})(?!\$)((?:\\\$|[^$])+?)(?<!\\)\1(?!\$)", raw):
         expr = scalar_statement(normalize(span).replace("°", ""), label)
         if not re.fullmatch(r"[0-9,.+÷×()=<>≥≤/ \-]+", expr):
             continue
