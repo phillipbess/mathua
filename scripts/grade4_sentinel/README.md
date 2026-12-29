@@ -17,6 +17,8 @@ Sentinel builds in a temporary directory using the same default Next compiler as
 
 ## What the result establishes
 
+* Before a reload, the browser can discard MathLive's pending input event. The real editor must restore an unfinished fraction and then preserve a deliberate clear. The test holds only the field's outward notification. Both revisions must reach the same server bookmark with no answer submission. Every route also reloads before Check at both widths. Timed Quiz must keep the slash typed after the keyboard takes over from the loading field.
+
 * [journey.py](journey.py) names the required Go groups and browser stages. The production Go service, exported web app and disposable SQLite data must agree on the same submitted answer. A skipped group, missing browser step or dirty checkout fails the run.
 * After a parent restores a saved learner in a second tab, releasing an earlier guest registration must leave that choice intact. Home must request the selected learner’s next task, the parent lock must work and no attempt can be added. Client tests separately cover expired sessions, concurrent renewal and clearing the profile.
 * A successful draft write requires the correct POST body, acknowledgment and fresh server read. The two-tab cases exercise both delivery orders, an automatic next question, edits, clearing and a service restart. A draft belongs to its original question. Home follows the most recent intentional switch.

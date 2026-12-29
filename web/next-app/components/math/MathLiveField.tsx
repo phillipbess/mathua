@@ -191,6 +191,27 @@ export default function MathLiveField({
     onLatexRef.current?.(latex)
   }, [])
 
+  // MathLive queues its input event after the value is visible. Navigation
+  // can discard that event. Capture the editor before the answer host flushes
+  // its draft, including on a tab switch that might be the last chance to save.
+  useEditorHandoff(() => {
+    if (process.env.MATHUA_GRADE4 !== '1') return
+    const savePending = () => {
+      const el = ref.current
+      if (!el || el.readOnly || disabledRef.current || syncingExternalRef.current) return
+      emit()
+    }
+    const onVisibility = () => {
+      if (document.visibilityState === 'hidden') savePending()
+    }
+    window.addEventListener('pagehide', savePending, true)
+    document.addEventListener('visibilitychange', onVisibility, true)
+    return () => {
+      window.removeEventListener('pagehide', savePending, true)
+      document.removeEventListener('visibilitychange', onVisibility, true)
+    }
+  }, [emit])
+
   // Push an externally-owned value in, ChoiceOptions or visual strip filling the
   // field, or a reused card. Never echo onChange back to the host for a value
   // the host itself just supplied.

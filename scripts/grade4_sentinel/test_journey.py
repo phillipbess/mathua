@@ -167,7 +167,9 @@ class JourneyControls(unittest.TestCase):
         expected = {"Starting Check", "Learn", "Review", "Quiz", "Timed Quiz"}
         self.assertEqual({f"{r} at {w}" for w in (390, 1280) for r in expected}, set(j.routes.STAGES))
         self.assertEqual(len(set(j.LIVE)), len(j.LIVE))
-        self.assertEqual(len(j.LIVE), 49)
+        self.assertEqual(len(j.LIVE), 50)
+        self.assertIn("edit before reload", j.LIVE)
+        self.assertEqual(j.frontend.SUITES["mathInput.test.tsx"][0], 26)
         self.assertIn("phone question, guidance and Sky return", j.presentation.STAGES)
         self.assertIn("equivalent fractions and diagram scale", j.presentation.STAGES)
         self.assertIn("interrupted startup", j.presentation.STAGES)

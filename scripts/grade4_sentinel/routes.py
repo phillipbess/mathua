@@ -183,6 +183,29 @@ def handoff(page, export):
     return held
 
 
+def hold_editor_notification(page):
+    # Let MathLive's own keyboard sink handle real keys. Hold the host's
+    # deferred notification only, simulating a reload before it can run.
+    page.evaluate("""() => {
+        document.addEventListener('input', e => {
+            const el = e.composedPath()[0];
+            if (el.tagName === "MATH-FIELD") {
+                el.heldInputs = (el.heldInputs || 0) + 1;
+                e.stopImmediatePropagation();
+            }
+        }, true);
+    }""")
+
+
+def require_held_input(field):
+    # A held event cannot enter the form, even if the browser takes a
+    # while to run the timer. Check the exact field before navigating.
+    deadline = time.monotonic() + 5
+    while not field.evaluate("el => el.heldInputs > 0"):
+        require(time.monotonic() < deadline, "no delayed editor notification")
+        time.sleep(0.025)
+
+
 def check_handoff(page, held):
     from playwright.sync_api import expect
     loading = page.locator("form input[aria-busy=true]")
@@ -262,6 +285,7 @@ def exercise(page, name, width, base, db, uid, export):
         page.get_by_role("button", name=re.compile("^" + button, re.I)).first.click()
     field = page.locator("form input:visible,form math-field:visible").last
     if held is not None:
+        hold_editor_notification(page)
         check_handoff(page, held)
         # Deliberately exercise the real math widget, not the lazy-loading text box.
         expect(page.locator("form math-field")).to_be_visible()
@@ -280,6 +304,22 @@ def exercise(page, name, width, base, db, uid, export):
     if held is None:
         field.click()
         page.keyboard.type("3/")
+    # Reload before Check can let the editor deliver a queued notification.
+    if held is not None:
+        expect(field).to_have_js_property("value", r"\frac{3}{\placeholder{}}")
+        require_held_input(field)
+    else:
+        expect(field).to_have_value("3/")
+    page.reload()
+    if name == "Timed Quiz":
+        page.get_by_role("button", name="Resume timed quiz").click()
+        expect(field).to_have_js_property("value", r"\frac{3}{\placeholder{}}")
+    else:
+        if name == "Review":
+            page.get_by_role("button", name=re.compile("^Start review", re.I)).first.click()
+        expect(field).to_have_value("3/")
+    require(current_problem(page) == problem and not requests and not attempts(db, uid),
+            "leaving before Check changed the saved problem or recorded an answer")
     lower_check(check)
     check.click()
     expect(guidance).to_be_in_viewport(ratio=1)

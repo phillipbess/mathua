@@ -207,6 +207,47 @@ describe('MathAnswerInput answer flow', () => {
     expect(answers).toEqual([process.env.MATHUA_GRADE4 === '1' ? '7/2' : '7'])
   })
 
+  it.each(['1', '0'])('preserves pending MathLive edits at page exit with family flag %s', async flag => {
+    vi.stubEnv('MATHUA_GRADE4', flag)
+    const onChange = vi.fn()
+    const onSubmit = vi.fn()
+    const atExit: number[] = []
+    // The host's flush may have been registered before the editor chunk loaded.
+    const readHost = () => { atExit.push(onChange.mock.calls.length) }
+    window.addEventListener('pagehide', readHost)
+    try {
+      render(<MathAnswerInput value="" onChange={onChange} onSubmit={onSubmit}
+        gradingType="numeric" conceptId="frac.basics.equivalent" />)
+      const editor = await mathField()
+      const leave = () => fireEvent(window, new Event('pagehide'))
+      leave()
+      expect(onChange).not.toHaveBeenCalled()
+      let plain = '(9)/(())'
+      Object.defineProperty(editor, 'value', { configurable: true, value: '\\frac{9}{\\placeholder{}}', writable: true })
+      Object.defineProperty(editor, 'getValue', { configurable: true, value: () => plain })
+      leave()
+      expect(atExit).toEqual([0, flag === '1' ? 1 : 0])
+      fireEvent.input(editor)
+      expect(onChange.mock.calls).toEqual([['(9)/(())']])
+      plain = ''
+      Object.defineProperty(editor, 'value', { configurable: true, value: '', writable: true })
+      const hidden = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden')
+      try {
+        fireEvent(document, new Event('visibilitychange'))
+        expect(onChange).toHaveBeenCalledTimes(flag === '1' ? 2 : 1)
+        leave()
+        fireEvent.input(editor)
+        expect(onChange.mock.calls).toEqual([['(9)/(())'], ['']])
+        expect(onSubmit).not.toHaveBeenCalled()
+      } finally {
+        hidden.mockRestore()
+      }
+    } finally {
+      window.removeEventListener('pagehide', readHost)
+      vi.unstubAllEnvs()
+    }
+  })
+
   it('submits on Enter from the math editor', async () => {
     const onSubmit = vi.fn()
     render(<MathAnswerInput value="" onChange={() => {}} onSubmit={onSubmit} gradingType="numeric" conceptId="arith.add.single" />)

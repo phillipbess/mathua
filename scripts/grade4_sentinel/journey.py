@@ -101,7 +101,7 @@ GROUPS = {
 }
 CID = "frac.basics.equivalent"
 LIVE = ["diagnostic replay", "parent pause", "restart and recovery", "scratch while opening", "real placeholder",
-        "rapid strip draft", "mobile miss", "saved answer", "paper topic parity", "parent and HTML",
+        "edit before reload", "rapid strip draft", "mobile miss", "saved answer", "paper topic parity", "parent and HTML",
         "parent profile handoff", "unfinished plot fraction", "spoken worked example",
         "ungraded working boxes", "prediction and picture", "section correction"] + routes.STAGES + recovery.STAGES + presentation.STAGES + ["late guest handoff"]
 
@@ -408,6 +408,36 @@ def scratch_while_opening(p, base, done):
     done.append("scratch while opening")
 
 
+def reload_before_notification(page, field, read_state):
+    """Leave while the last MathLive notification is still pending."""
+    from playwright.sync_api import expect
+
+    def leave(expected, plain, previous):
+        expect(field).to_have_js_property("value", expected)
+        routes.require_held_input(field)
+        page.reload()
+        expect(field).to_have_js_property("value", expected)
+        for _ in range(80):
+            state = read_state()
+            if state.get("client_seq", 0) > previous and (state.get("draft") or "") == plain:
+                require(state["pending_question"]["question"] == question, "saved another strip")
+                return state["client_seq"]
+            page.wait_for_timeout(100)
+        raise ValueError("visible fraction edit or intentional clear failed to reach the bookmark")
+
+    initial = read_state()
+    question = initial["pending_question"]["question"]
+    routes.hold_editor_notification(page)
+    field.click()
+    page.keyboard.type("9/")
+    edited = leave(r"\frac{9}{\placeholder{}}", "(9)/(())", initial["client_seq"])
+    routes.hold_editor_notification(page)
+    field.focus()
+    page.keyboard.press("Control+a")
+    page.keyboard.press("Backspace")
+    leave("", "", edited)
+
+
 def resume_strip(p, field):
     from playwright.sync_api import expect
     p.reload()
@@ -451,6 +481,9 @@ def widget(p, wire, tok, uid, owner, base, saved, done):
     check = p.get_by_role("button", name="Check", exact=True)
     sends = []
     p.on("request", lambda r: sends.append(r.post_data_json) if r.url == base+"/api/study/answer" else None)
+    reload_before_notification(p, field, lambda: wire("study/lesson-state?concept="+CID, tok)["state"])
+    require(not sends and not saved(), "early reload scored a pending edit")
+    done.append("edit before reload")
     scratch_while_opening(p, base, done)
     require(not sends and not saved(), "scratch was scored")
     # A blank numerator and a missing denominator both receive neutral
