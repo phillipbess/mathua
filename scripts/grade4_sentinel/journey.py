@@ -100,8 +100,8 @@ GROUPS = {
     ],
 }
 CID = "frac.basics.equivalent"
-LIVE = ["diagnostic replay", "parent pause", "restart and recovery", "scratch while opening", "real placeholder",
-        "edit before reload", "rapid strip draft", "mobile miss", "saved answer", "paper topic parity", "parent and HTML",
+LIVE = ["diagnostic replay", "parent pause", "restart and recovery", "edit before reload",
+        "scratch while opening", "real placeholder", "rapid strip draft", "mobile miss", "saved answer", "paper topic parity", "parent and HTML",
         "parent profile handoff", "unfinished plot fraction", "spoken worked example",
         "ungraded working boxes", "prediction and picture", "section correction"] + routes.STAGES + recovery.STAGES + presentation.STAGES + ["late guest handoff"]
 
@@ -966,7 +966,7 @@ def run(root, channel, reports, env, git_info, catalog=None, validate=None):
             receipt["stage"] = "production browser"
             save()
             live(binary, env, channel, receipt)
-            require(receipt["live"] == LIVE, "partial browser journey")
+            require(receipt["live"] == LIVE, "browser stages missing, unexpected or out of order")
         require(git_info(root) == info and fingerprint() == receipt["runner_sha256"],
                 "candidate changed during run")
         verify_curriculum(receipt["curriculum"])
