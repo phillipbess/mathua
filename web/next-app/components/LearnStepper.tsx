@@ -23,7 +23,7 @@ import DivisionMixedPracticeVisual, { MixedNumberPrediction, parseDivLongPrompt,
 import OAPracticeVisual from './grade4/OAPracticeVisual'
 import { LessonBoxes, sameScratchBoxes, scratchBoxDraft, type BoxUpdate } from './grade4/lessonBoxes'
 import Slice2PracticeVisual, { isSlice2InteractiveSubmission, questionExceedsTwoWholes, sanitizeHundredGridDraft } from './grade4/Slice2PracticeVisual'
-import { parseChoices, stemWithoutChoices, substantiveGraderFeedback } from '../lib/choices'
+import { parseChoices, repeatsVerdict, stemWithoutChoices, substantiveGraderFeedback } from '../lib/choices'
 import ConceptReference from './ConceptReference'
 import PrerequisitePanel from './PrerequisitePanel'
 import { familyPauseActive, getLessonKPs, getLessonPractice, getLessonReadiness, getNext, submitStudyAnswer, getProgress, getErrorStatus, getTopicLockedPrerequisites, isFamilyCooldownError, isFamilyPausedError, getLessonState, saveLessonState, clearLessonState, type EligibilityPrereq, type Grade4LessonState, type Grade4VisualDraft, type KpInfo, type PracticeQuestion, type ReadinessRes, type ConceptProgress } from '../lib/api'
@@ -2989,6 +2989,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
                       ? ((qe.feedback.diagnosis ?? '').trim() || substantiveGraderFeedback(qe.feedback.graderFeedback))
                       : ''
                     const rawHow = qe.feedback.text.trim()
+                    if (family && qe.feedback.correct && repeatsVerdict(rawHow, true)) return null
                     const displayHow = missCue && rawHow.startsWith(missCue)
                       ? rawHow.slice(missCue.length).trim()
                       : rawHow

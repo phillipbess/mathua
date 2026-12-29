@@ -60,6 +60,12 @@ export function stemWithoutChoices(question: string): string {
   return cut === -1 ? noTag : noTag.slice(0, cut).trimEnd()
 }
 
+// Hide only a second copy of a verdict already printed in the heading.
+// Keep a worked explanation or an actionable cue, even if it starts the same way.
+export function repeatsVerdict(text: string, correct?: boolean): boolean {
+  return text.trim().replace(/[.!]$/, '').toLowerCase() === (correct ? 'correct' : 'incorrect')
+}
+
 const BARE_GRADER_FEEDBACK_RE = /^(correct!?|incorrect(?:\s+(?:choice|comparison|order|number of elements))?\.?|not quite\.?|wrong\.?|try again\.?|not equivalent\.?|could not parse numeric values\.?|answer must not be empty\.?|answer saved\.?|grading service\b.*|expected\b.*,\s*got\b.*|mismatch at position\b.*)$/i
 
 // Returns grader feedback only when it carries substantive coaching (such as

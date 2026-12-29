@@ -272,6 +272,8 @@ def exercise(page, name, width, base, db, uid, export):
     check = page.get_by_role("button", name=re.compile("^Check( Answer)?$", re.I)).last
     guidance = page.get_by_text(FORM, exact=True)
     if name == "Quiz":
+        expect(page.get_by_text("No answers scored yet", exact=True)).to_be_visible()
+        expect(page.get_by_text("0/0 correct", exact=True)).to_have_count(0)
         page.get_by_role("button", name=re.compile("^Scratch work")).first.click()
         page.locator("#quiz-routine-scratch").fill("a")
     require(not attempts(db, uid), "fixture credited an attempt")
@@ -333,7 +335,16 @@ def exercise(page, name, width, base, db, uid, export):
         click_original_target(check, point, name)
     require(graded.value.status == 200, "completed answer refused")
     if name == "Quiz":
+        score = "1/1 correct" if width == 1280 else "0/1 correct"
+        expect(page.get_by_text(score, exact=True)).to_be_visible()
+        expect(page.get_by_text("No answers scored yet", exact=True)).to_have_count(0)
+        expect(page.get_by_text(re.compile(r"^(?:✓\s*)?Correct[.!]?$", re.I))).to_have_count(int(width == 1280))
+        if width == 1280:
+            expect(page.get_by_test_id("quiz-encouragement")).to_be_visible()
+        else:
+            expect(page.get_by_text("Incorrect", exact=True)).to_be_visible()
         first_edit_and_undo(page, field)
+        expect(page.get_by_text(score, exact=True)).to_be_visible()
     if name in ("Review", "Timed Quiz"):
         wait_for_draft_clear(page)
     rows = attempts(db, uid)

@@ -56,6 +56,45 @@ describe('ScrollToTopOnNavigate', () => {
     expect(scrollTo).toHaveBeenCalledWith({ top: 0, left: 0, behavior: 'auto' })
   })
 
+  it('keeps a family task in view when it takes focus between navigation frames', () => {
+    const view = render(<ScrollToTopOnNavigate />)
+    rerender = view.rerender
+    const main = document.createElement('main')
+    const card = document.createElement('div')
+    card.tabIndex = -1
+    const field = document.createElement('input')
+    main.append(card, field)
+    document.body.appendChild(main)
+    document.documentElement.dataset.nightfall = 'true'
+    try {
+      go('/sky')
+      flushFrames()
+      expect(scrollTo).toHaveBeenCalledTimes(1)
+      scrollTo.mockClear()
+
+      go('/learn')
+      frames.shift()?.(0)
+      card.focus()
+      flushFrames()
+      expect(scrollTo).not.toHaveBeenCalled()
+      expect(document.activeElement).toBe(card)
+
+      go('/review')
+      field.focus()
+      flushFrames()
+      expect(scrollTo).not.toHaveBeenCalled()
+      expect(document.activeElement).toBe(field)
+
+      delete document.documentElement.dataset.nightfall
+      go('/domains')
+      flushFrames()
+      expect(scrollTo).toHaveBeenCalledTimes(1)
+    } finally {
+      delete document.documentElement.dataset.nightfall
+      main.remove()
+    }
+  })
+
   it('leaves back and forward to the browser', () => {
     const view = render(<ScrollToTopOnNavigate />)
     rerender = view.rerender

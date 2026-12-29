@@ -14,7 +14,7 @@ import { assessmentDraft } from '../../lib/assessmentDraft'
 import { familyAnswerHint, formatForGradingType, formatForQuestion, incompleteAnswerGuidance, asksForQuotientAndRemainder, QUOTIENT_REMAINDER_HINT, type AnswerFormat } from '../../lib/answerFormat'
 import ChoiceOptions from '../../components/ChoiceOptions'
 import Slice2PracticeVisual, { isSlice2InteractiveSubmission } from '../../components/grade4/Slice2PracticeVisual'
-import { parseChoices, stemWithoutChoices, substantiveGraderFeedback } from '../../lib/choices'
+import { parseChoices, repeatsVerdict, stemWithoutChoices, substantiveGraderFeedback } from '../../lib/choices'
 import SubmitErrorBlock, { toSubmitError, type SubmitError } from '../../components/SubmitErrorBlock'
 import XPAdjustmentNote from '../../components/XPAdjustmentNote'
 import XPTaskSummary from '../../components/XPTaskSummary'
@@ -634,7 +634,7 @@ export default function ReviewHost({ resume = false }: { resume?: boolean } = {}
   const reviewIsDivRemainder = isFamilyBuild && asksForQuotientAndRemainder(reviewConceptId.current, reviewQuestion)
   const activeInputMode = reviewIsDivRemainder ? 'text' : familyCheck ? 'numeric' : answerFormat.inputMode
   const familyWholeNumber = familyCheck || (isFamilyBuild && !reviewHasChoices && !reviewIsSlice2Interactive && !reviewIsDivRemainder && activeInputMode === 'numeric' && (!reviewConceptId.current.startsWith('frac.') || reviewConceptId.current === 'frac.basics.parts') && !reviewConceptId.current.startsWith('arith.dec.') && reviewConceptId.current !== 'stat.data.line_plot')
-  const activeHint = reviewHasChoices ? 'Tap an option or type its letter.' : reviewIsSlice2Interactive && reviewConceptId.current === 'stat.data.line_plot' ? 'Tap tick columns to place one X for each measurement, then press Check Answer.' : reviewIsSlice2Interactive && reviewConceptId.current === 'geo.basic.angle_measure' ? 'Align the yellow ray with the requested degree mark on the protractor, then press Check Answer.' : reviewIsDivRemainder ? QUOTIENT_REMAINDER_HINT : isFamilyBuild ? familyAnswerHint(reviewConceptId.current, reviewQuestion, familyWholeNumber ? 'Enter one whole number.' : answerFormat.hint) : answerFormat.hint
+  const activeHint = reviewHasChoices ? 'Tap an option or type its letter.' : reviewIsSlice2Interactive && reviewConceptId.current === 'stat.data.line_plot' ? 'Tap tick columns to place one X for each measurement, then press Check Answer.' : reviewIsSlice2Interactive && reviewConceptId.current === 'geo.basic.angle_measure' ? 'Align the yellow ray with the requested degree mark on the protractor, then press Check Answer.' : reviewIsDivRemainder ? QUOTIENT_REMAINDER_HINT : familyActive ? familyAnswerHint(reviewConceptId.current, reviewQuestion, familyWholeNumber ? 'Enter one whole number.' : answerFormat.hint) : answerFormat.hint
 
   return (
     <>
@@ -806,6 +806,8 @@ export default function ReviewHost({ resume = false }: { resume?: boolean } = {}
                   : ''
                 const reviewMissCue = diag || formCue
                 const rawExpl = (reviewLastResult.explanation ?? '').trim()
+                const repeatsHeading = familyActive && reviewLastResult.correct &&
+                  repeatsVerdict(rawExpl || reviewLastResult.feedback, true)
                 const displayExpl = familyActive && !reviewLastResult.correct && reviewMissCue && rawExpl.startsWith(reviewMissCue)
                   ? rawExpl.slice(reviewMissCue.length).trim()
                   : rawExpl
@@ -818,7 +820,7 @@ export default function ReviewHost({ resume = false }: { resume?: boolean } = {}
                         body of the result; `feedback` is the grader's verdict token
                         ("Incorrect"), so fall back to it only when there is no
                         explanation at all (substantive form cues appear above). */}
-                    {reviewLastResult.explanation ? (
+                    {repeatsHeading ? null : reviewLastResult.explanation ? (
                       displayExpl ? (
                         <KatexContent className={familyActive ? 'text-[#172843] text-base text-left whitespace-pre-wrap' : 'text-mathua-secondary text-sm text-left whitespace-pre-wrap'}>{displayExpl}</KatexContent>
                       ) : null

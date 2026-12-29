@@ -13,7 +13,7 @@ from routes import attempts, lower_check, watch_assets
 from curriculum import verify_art, FIRST, LANTERN, evidence, inspect_lesson, inventory, normalize, require, verify_speech
 
 STAGES = ["deployed lesson contracts", "restored examples and speech", "Lantern studio replay",
-          "interrupted startup", "phone question and guidance", "equivalent fractions and diagram scale"]
+          "interrupted startup", "phone question, guidance and Sky return", "equivalent fractions and diagram scale"]
 MIXED = {
     ("frac.mixed.add", 1): "1 2/8 + 2 3/8 = 3 5/8",
     ("frac.mixed.add", 2): "1 5/6 + 2 4/6 = 4 3/6",
@@ -309,6 +309,23 @@ def phone_question_flow(browser, base, db, wire):
             "els => els.length > 6 && els.every(el => parseFloat(getComputedStyle(el).fontSize) >= 13.5)"
         ), "small trading labels")
         require(page.evaluate("document.documentElement.scrollWidth <= innerWidth"), "trading bench overflow")
+        # No auto-scroll by the test after Resume. A late page reset can
+        # lose the question while leaving the right card focused offscreen.
+        page.locator('a[href="/sky"]:visible').first.click()
+        page.get_by_role("button", name="Subtracting mixed numbers with like denominators", exact=True).click()
+        resume = page.get_by_test_id("sky-open-frac.mixed.sub")
+        expect(resume).to_have_text(re.compile("^Resume "))
+        resume.click()
+        for route in ("Sky", "reload"):
+            if route == "reload":
+                page.reload()
+            at_rest(prompt)
+            require(normalize(displayed(prompt)) == question, route + ": changed the active question")
+            require(re.fullmatch(r"2\s*\(4\)/\(\(\)\)", editor.evaluate("el => el.getValue('plain-text')")),
+                    route + ": missing fraction draft")
+            expect(bench.get_by_label("Scratch wholes after trade")).to_have_value("3")
+            expect(bench.get_by_label("Scratch fraction numerator after trade")).to_have_value("7")
+            expect(bench.get_by_test_id("mixed-sub-cut-bar")).to_be_visible()
         rows = attempts(db, uid)
         require(len(posts) == len(rows) == 2 and all(r[2] for r in rows), "unexpected lesson evidence")
         require(not missing, "mixed subtraction: failed app asset")

@@ -453,7 +453,8 @@ describe('ReviewHost family_check and review_note behavior', () => {
     }
   }
 
-  it('hides concept name before submission on family checks across staged items, preserves review_note after Continue and resets on next, error and restart', async () => {
+  it.each(['0', '1'])('honors the family review task with build flag %s across staged answers and restart', async flag => {
+    vi.stubEnv('MATHUA_GRADE4', flag)
     vi.mocked(startReviewSession)
       .mockResolvedValueOnce({
         student_id: 's-fam',

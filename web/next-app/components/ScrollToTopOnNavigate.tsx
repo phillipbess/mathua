@@ -43,6 +43,12 @@ export default function ScrollToTopOnNavigate() {
     let inner = 0
     const outer = requestAnimationFrame(() => {
       inner = requestAnimationFrame(() => {
+        // Nightfall may already have focused a restored question, a
+        // correction or a field in the new page. A late reset would hide
+        // that task while leaving keyboard focus on it. A persistent header
+        // link or the body alone still gets the ordinary reset.
+        if (document.documentElement.hasAttribute('data-nightfall') &&
+            (popped.current || window.location.hash || document.activeElement?.matches('main *'))) return
         window.scrollTo({ top: 0, left: 0, behavior: 'auto' })
       })
     })

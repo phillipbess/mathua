@@ -35,7 +35,7 @@ import {
 import { familyAnswerHint, formatForGradingType, formatForQuestion, incompleteAnswerGuidance, asksForQuotientAndRemainder, QUOTIENT_REMAINDER_HINT, type AnswerFormat, type QuestionFormatFields } from '../../lib/answerFormat'
 import ChoiceOptions from '../../components/ChoiceOptions'
 import Slice2PracticeVisual, { isSlice2InteractiveSubmission } from '../../components/grade4/Slice2PracticeVisual'
-import { parseChoices, stemWithoutChoices } from '../../lib/choices'
+import { parseChoices, repeatsVerdict, stemWithoutChoices } from '../../lib/choices'
 import SubmitErrorBlock, {
   MAX_SKIPS,
   toSubmitError,
@@ -1073,7 +1073,7 @@ export default function QuizHost({ lesson, resume = false }: { lesson?: 'lantern
       <div className="max-w-2xl mx-auto min-w-0 overflow-hidden px-2 sm:px-0">
         <div className={familyActive ? checkStyles.metaBar : 'mb-4 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-mono text-mathua-muted justify-center'}>
           <span className={familyActive ? checkStyles.metaPill : (quizAccuracy.correct / Math.max(quizAccuracy.total, 1) >= 0.7 ? 'text-mathua-green' : '')}>
-            {product && !quizAccuracy.total ? 'No answers scored yet' : `${quizAccuracy.correct}/${quizAccuracy.total} correct`}
+            {familyActive && !quizAccuracy.total ? 'No answers scored yet' : `${quizAccuracy.correct}/${quizAccuracy.total} correct`}
           </span>
           {!familyActive && quizLastResult && ((quizLastResult.xp ?? 0) + (quizLastResult.xpAdjustment ?? 0)) !== 0 ? (
             <span className={((quizLastResult.xp ?? 0) + (quizLastResult.xpAdjustment ?? 0)) > 0 ? 'text-yellow-400' : 'text-mathua-red'}>
@@ -1319,7 +1319,9 @@ export default function QuizHost({ lesson, resume = false }: { lesson?: 'lantern
                   handed over the answer mid-test, so the remaining questions measured whether
                   the learner had read it rather than what they knew. Instruction lives in Learn,
                   reached deliberately, one concept at a time. */}
-              <KatexContent className={familyActive ? 'text-[#172843] text-base' : 'text-mathua-secondary text-sm'}>{quizLastResult.feedback}</KatexContent>
+              {(!familyActive || !quizLastResult.correct || !repeatsVerdict(quizLastResult.feedback, true)) && (
+                <KatexContent className={familyActive ? 'text-[#172843] text-base' : 'text-mathua-secondary text-sm'}>{quizLastResult.feedback}</KatexContent>
+              )}
               {/* No Learn link between questions. The quiz is an assessment too,
                   and the completion screen already lists the missed concepts
                   under "Focus next in Learn". Offering the lesson here would let

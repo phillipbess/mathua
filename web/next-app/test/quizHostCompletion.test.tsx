@@ -101,12 +101,33 @@ describe('QuizHost completion lifecycle', () => {
 
   beforeEach(() => {
     vi.clearAllMocks()
+    vi.mocked(submitQuizAnswer).mockReset()
     process.env.MATHUA_GRADE4 = '0'
   })
 
   afterEach(() => {
     if (origGrade4 === undefined) delete process.env.MATHUA_GRADE4
     else process.env.MATHUA_GRADE4 = origGrade4
+  })
+
+  it('shows one verdict and distinguishes an empty ordinary family quiz from zero correct', async () => {
+    process.env.MATHUA_GRADE4 = '1'
+    vi.mocked(startQuizSession).mockResolvedValue({
+      ...start, grade4: true, concept_id: 'arith.add.single', concept_name: 'Single-digit addition',
+    })
+    vi.mocked(submitQuizAnswer).mockResolvedValueOnce(secondQuestion)
+    render(<QuizHost />)
+    fireEvent.click(screen.getByRole('button', { name: /start quiz/i }))
+    expect(await screen.findByText(/quiz question 1 of 2/i)).toBeTruthy()
+    expect(screen.queryByText('0/0 correct')).toBeNull()
+    expect(screen.getByText('No answers scored yet')).toBeTruthy()
+    fireEvent.change(screen.getByLabelText('answer'), { target: { value: '5' } })
+    fireEvent.click(screen.getByRole('button', { name: /check answer/i }))
+    expect(await screen.findByText('1/1 correct')).toBeTruthy()
+    expect(screen.queryByText('No answers scored yet')).toBeNull()
+    expect(screen.getAllByText(/^(?:✓\s*)?correct[.!]?$/i)).toHaveLength(1)
+    expect(screen.getByTestId('quiz-encouragement')).toBeTruthy()
+    expect(submitQuizAnswer).toHaveBeenCalledTimes(1)
   })
 
   it('does not offer a retake when the server says the gate is spent', async () => {

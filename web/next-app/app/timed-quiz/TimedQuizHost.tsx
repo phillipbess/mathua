@@ -11,7 +11,7 @@ import Slice2PracticeVisual, { isSlice2InteractiveSubmission } from '../../compo
 import { assessmentDraft } from '../../lib/assessmentDraft'
 import { revealAnswerNotice, startAtQuestion } from '../../lib/focusClearOfTabs'
 import { familyAnswerHint, asksForQuotientAndRemainder, editablePhoneDraft, formatForQuestion, incompleteAnswerGuidance, QUOTIENT_REMAINDER_HINT } from '../../lib/answerFormat'
-import { stemWithoutChoices } from '../../lib/choices'
+import { repeatsVerdict, stemWithoutChoices } from '../../lib/choices'
 import {
   finalizeTimedQuiz,
   getTimedQuiz,
@@ -46,12 +46,6 @@ function timedDraft(session: TimedQuizSessionRes, index: number) {
   const item = session.items[index]
   if (!item || (process.env.NEXT_PUBLIC_GRADE4 !== '1' && process.env.MATHUA_GRADE4 !== '1')) return null
   return assessmentDraft('timed', session.run_id, item.item_id, item.question)
-}
-
-// Some timed responses contain only the verdict as their explanation.
-// Keep any real worked steps, even when they begin with the same word.
-function repeatsVerdict(text: string, correct?: boolean): boolean {
-  return text.trim().replace(/[.!]$/, '').toLowerCase() === (correct ? 'correct' : 'incorrect')
 }
 
 export default function TimedQuizHost() {
