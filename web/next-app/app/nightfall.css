@@ -12,10 +12,18 @@ html[data-nightfall] {
   --text-secondary: #d8e3fa;
   --text-muted: #bbcae7;
   --accent-blue: #a2dcff;
+  --accent-blue-hover: #c8ebff;
   --accent-teal: #78e6df;
   --chrome-top: 0px;
   background: #101b35;
   scroll-padding-block: 1.25rem;
+}
+
+/* Family blue is light enough for text on navy. Invert the ink when
+   that same blue fills a control, including the shared button styles. */
+html[data-nightfall] .bg-mathua-blue,
+html[data-nightfall] .hover\:bg-mathua-blue:hover {
+  color: var(--bg);
 }
 
 html[data-nightfall] math-field.mathua-math-field {

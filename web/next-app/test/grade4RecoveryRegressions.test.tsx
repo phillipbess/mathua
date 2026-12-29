@@ -138,7 +138,9 @@ describe('BLIND-END-USER Finding 1 & 2: Prerequisite recovery and comma format g
     const add = { conceptId: 'arith.add.carry', title: 'Addition with carrying', state: 'in_progress', met: true, eligible: true }
     const { rerender } = render(<PrerequisitePanel prerequisites={[wall]} actionTarget="learn" />)
     expect(screen.getByText(/You finished this round/)).toBeVisible()
-    expect(screen.getByText(/Check Learn later/)).toBeVisible()
+    expect(screen.getByText(/After you answer a practice question, come back here/i)).toBeVisible()
+    expect(screen.getByText(/Look for .Try a fresh check/i)).toBeVisible()
+    expect(screen.queryByRole('link', { name: /Try a fresh check/ })).toBeNull()
     expect(screen.getByRole('link', { name: /Look back at Two-digit multiplication/ })).toHaveAttribute('href', '/learn?concept=arith.mult.double')
     expect(screen.queryByText(/Practice needed|another round|Keep practicing|Start here/i)).toBeNull()
     expect(screen.getByText(/show this skill again/i)).toBeVisible()

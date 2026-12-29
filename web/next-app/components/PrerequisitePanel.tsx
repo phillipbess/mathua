@@ -90,8 +90,11 @@ export default function PrerequisitePanel({
   const startable = multiple ? ordered.filter(isStartable) : []
   const waiting = multiple ? ordered.filter(isWaiting) : []
   const hasCheck = prerequisites.some(p => held(p) && p.practiceHold === 'check_ready')
+  const finishedRound = prerequisites.some(p => held(p) && p.practiceHold === 'round_complete')
   const body = hasCheck
     ? 'Try the fresh check below. Then find this lesson again in your Sky.'
+    : finishedRound && !startable.length
+    ? 'Try another skill on Learn. After you answer a practice question, come back here. You can also check again another day.'
     : hasHold
     ? (startable.length > 0 ? 'You can start ' + startable[0].title + ' now. Check Learn later for the other steps.'
       : 'Check Learn later for your next step. You can still open the lessons below.')
@@ -133,7 +136,7 @@ export default function PrerequisitePanel({
           const rowStartHere = multiple && (waiting.length > 0 || hasHold) && isStartable(p)
           const hold = held(p) ? p.practiceHold : undefined
           const holdMessage = hold === 'round_complete'
-            ? 'You finished this round. To open the next lesson, show this skill again on new questions. Try another skill or take a break for the day, then look here for a fresh check.'
+            ? 'You finished this round. To open the next lesson, show this skill again on new questions. Look for “Try a fresh check” here.'
             : hold === 'check_ready'
               ? 'Use new questions to show what you can do on your own.'
               : hold === 'cooldown' ? 'You’re taking a break from this topic. Your place is saved.'

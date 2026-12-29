@@ -9,7 +9,8 @@ from curriculum import inventory, require
 STAGES = ["quiet queue and saved lessons", "ones-digit contrast", "factor direction contrast",
           "interrupted product recovery", "live Sky topic continuity", "finished round after restart",
           "rapid fraction at Enter", "completed prerequisite route", "inclusive multiple retry",
-          "whole list retry", "square factor retry", "restored plot removal", "fresh prerequisite check"]
+          "whole list retry", "square factor retry", "restored plot removal", "fresh prerequisite check",
+          "readable navigation links"]
 STATE = "study/lesson-state"
 
 
@@ -18,6 +19,73 @@ def bookmark(wire, token, concept, section, item):
     wire(STATE, token, dict(client_seq=seq, concept_id=concept, kp_index=section-1, pending_question=item))
     state = wire(STATE+"?concept="+concept, token)["state"]
     require(state["pending_question"]["question"] == item["question"], concept + ": wrong restored question")
+
+
+def contrast_ratio(ink, fill):
+    """Compare the measured sRGB colors of a solid, opaque control."""
+    def luminance(css):
+        match = re.fullmatch(r"rgb\((\d+), *(\d+), *(\d+)\)", css)
+        require(match is not None, "expected an opaque sRGB action, got " + css)
+        values = (int(c) / 255 for c in match.groups())
+        linear = (c / 12.92 if c <= .04045 else ((c + .055) / 1.055) ** 2.4 for c in values)
+        return sum(k * c for k, c in zip((.2126, .7152, .0722), linear))
+    low, high = sorted((luminance(ink), luminance(fill)))
+    return (high + .05) / (low + .05)
+
+
+def readable_link(link, name):
+    """A normal screenshot misses the shared base hover rule on filled links."""
+    from playwright.sync_api import expect
+    expect(link).to_be_visible()
+    page = link.page
+    link.scroll_into_view_if_needed()
+    page.mouse.move(1, 1)
+    for state in ("rest", "hover", "focus"):
+        if state == "hover":
+            link.hover()
+        if state == "focus":
+            page.mouse.move(1, 1)
+            link.focus()
+            expect(link).to_be_focused()
+        ink, fill = link.evaluate("""async (a, state) => {
+            await Promise.allSettled(a.getAnimations().filter(t => t instanceof CSSTransition)
+              .map(t => t.finished))
+            const css = getComputedStyle(a)
+            if (css.opacity !== '1' || css.backgroundImage !== 'none') throw Error('Check actual action fill')
+            if (a.matches(':hover') !== (state === 'hover')) throw Error('Action hover state mismatch')
+            return [css.color, css.backgroundColor]
+        }""", state)
+        ratio = contrast_ratio(ink, fill)
+        require(ratio >= 4.5, f"{name} {state}: {ink} on {fill} is {ratio:.2f}:1")
+    link.blur()
+
+
+def readable_navigation(browser, base, db, wire):
+    """Test the resting, pointer and focus states of both Sky actions and their exit."""
+    from playwright.sync_api import expect
+    _, uid, state = learner(base, db, wire)
+    target, product = "arith.mult.area_model", "arith.mult.double"
+    with closing(sqlite3.connect(db)) as c, c:
+        c.execute("delete from concept_progress where student_id=? and concept_id in (?,?)",
+                  (uid, target, product))
+    for width in (390, 1280):
+        with browser.new_context(storage_state=state, viewport={"width": width, "height": 844}) as ctx:
+            page = ctx.new_page()
+            page.set_default_timeout(12000)
+            page.goto(base + "/sky?concept=" + target)
+            first = page.get_by_role("link", name="See what to practice first")
+            readable_link(first, "Sky prerequisite")
+            first.click()
+            expect(page.get_by_role("note", name="Prerequisites")).to_be_visible()
+            readable_link(page.get_by_role("link", name="Back to Learn", exact=True), "Back to Learn")
+            page.goto(base + "/sky?concept=" + product)
+            action = page.get_by_test_id("sky-open-" + product)
+            expect(action).to_have_text(re.compile("^Open "))
+            readable_link(action, "Sky open")
+            readable_link(page.get_by_role("link", name="Visit this lesson"), "Sky detail")
+    with closing(sqlite3.connect(db.as_uri()+"?mode=ro", uri=True)) as c:
+        require(c.execute("select count(*) from attempts where student_id=?", (uid,)).fetchone() == (0,),
+                "looking at prerequisites scored an answer")
 
 
 def quiet_queue(page, base, wire, token):
@@ -39,6 +107,7 @@ def quiet_queue(page, base, wire, token):
     for cid, title in saved.items():
         page.get_by_role("button", name=title, exact=True).click()
         expect(page.get_by_test_id("sky-open-" + cid)).to_have_text(re.compile("^Resume "))
+        readable_link(page.get_by_test_id("sky-open-" + cid), "Sky resume")
     # Simulate the normal end-of-lesson clear from the second tab, keeping
     # the first lesson. The child and parent must still be able to find it.
     for cid in (division, plots):
@@ -322,7 +391,8 @@ def completed_prerequisite(browser, base, db, wire):
             page.goto(base + "/learn?concept=" + topic)
             panel = page.get_by_role("note", name="Prerequisites")
             expect(panel).to_contain_text("You finished this round")
-            expect(panel).to_contain_text("Check Learn later")
+            expect(panel).to_contain_text("After you answer a practice question, come back here")
+            expect(panel).to_contain_text("Look for")
             expect(panel).not_to_contain_text(re.compile("practice needed|practice the lesson|another round|try at least",re.I))
             link = panel.get_by_role("link",name=re.compile("^Look back at Two-digit multiplication"))
             expect(link).to_be_visible()
@@ -457,6 +527,8 @@ def later_prerequisite(browser, base, db, wire):
         expect(fresh).to_be_visible()
         expect(panel).not_to_contain_text("Check Learn later")
         require(page.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), "fresh action overflow")
+        readable_link(fresh, "Fresh check")
+        readable_link(page.get_by_role("link", name="Back to Learn", exact=True), "Back to Learn")
         fresh.click()
         lantern_round(page,(3,24),4,8)
         proof=proofs()
@@ -535,7 +607,7 @@ def run(browser, base, db, wire, report):
         report["stage"] = STAGES[i]
         focused_retry(browser, base, db, wire, topic, kp, focus)
         report["live"].append(STAGES[i])
-    for i,run_case in enumerate((plot_correction,later_prerequisite),11):
+    for i,run_case in enumerate((plot_correction, later_prerequisite, readable_navigation), 11):
         report["stage"] = STAGES[i]
         run_case(browser,base,db,wire)
         report["live"].append(STAGES[i])

@@ -210,7 +210,10 @@
     color: inherit;
     text-decoration: none;
   }
-  a:hover {
+  /* In Nightfall, an action's own foreground must win on a pale fill.
+     Keep the ordinary link hover behavior outside the family app. */
+  :where(html:not([data-nightfall])) a:hover,
+  :where(html[data-nightfall]) a:where(:hover) {
     color: var(--accent-blue);
   }
 }
