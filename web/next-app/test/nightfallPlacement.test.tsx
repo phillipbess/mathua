@@ -1,8 +1,9 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { act, render, screen, fireEvent, waitFor } from '@testing-library/react'
 import OnboardPage from '../app/onboard/page'
 import * as api from '../lib/api'
 import * as auth from '../lib/auth'
+import { setNightfallReadAloudEnabled } from '../lib/nightfallReadAloud'
 import { findAnswerField, typeAnswer } from './helpers/answerInput'
 
 const push = vi.fn()
@@ -580,6 +581,10 @@ describe('Nightfall Grade 4 starting check on /onboard', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Begin' }))
     expect(await screen.findByText('Which number has 6 in the thousands place?')).toBeInTheDocument()
     expect(screen.queryByPlaceholderText('Your answer...')).toBeNull()
+    expect(screen.queryByRole('button', { name: /Read aloud/i })).toBeNull()
+    act(() => {
+      setNightfallReadAloudEnabled(true)
+    })
     expect(screen.getByRole('button', { name: /Read aloud/i })).toBeInTheDocument()
     expect(screen.getByText('Tap an option, then select Check answer.')).toBeInTheDocument()
 

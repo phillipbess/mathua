@@ -3,6 +3,7 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import QuizHost from '../app/goals/QuizHost'
 import LanternLesson from '../components/LanternLesson'
 import { startQuizSession, submitQuizAnswer, type LanternCheckState } from '../lib/api'
+import { setNightfallReadAloudEnabled } from '../lib/nightfallReadAloud'
 
 vi.mock('../lib/api', async (importOriginal) => {
   const mod = await importOriginal<typeof import('../lib/api')>()
@@ -144,6 +145,7 @@ describe('LanternCheck count, reasoning and story flow', () => {
       constructor(text: string) { this.text = text }
     })
     try {
+      setNightfallReadAloudEnabled(true)
       vi.mocked(startQuizSession).mockResolvedValueOnce({
         session_id: 'split', concept_id: 'arith.mult.double', done: false, lesson: reasonLesson,
       })
@@ -158,6 +160,7 @@ describe('LanternCheck count, reasoning and story flow', () => {
       expect(text).not.toMatch(/100|30|130|correct/i)
       expect(screen.queryByRole('radio', { checked: true })).toBeNull()
     } finally {
+      setNightfallReadAloudEnabled(false)
       vi.unstubAllGlobals()
     }
   })

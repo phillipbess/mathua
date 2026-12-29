@@ -290,6 +290,8 @@ def exercise(page, name, width, base, db, uid, export):
         # Deliberately exercise the real math widget, not the lazy-loading text box.
         expect(page.locator("form math-field")).to_be_visible()
     expect(field).to_be_visible()
+    require(page.get_by_role("button", name=re.compile(r"^(Read aloud|Stop reading)$")).count() == 0,
+            f"{name} at {width}: Read aloud must stay off by default")
     problem = current_problem(page)
     a, op, b = problem
     expected = a+b if op == "+" else a-b

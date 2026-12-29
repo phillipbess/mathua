@@ -1,8 +1,9 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { act, render, screen, fireEvent, waitFor } from '@testing-library/react'
 import LessonEvidence from '../app/admin/users/LessonEvidence'
 import LanternCheck from '../app/goals/LanternCheck'
 import ReviewHost from '../app/review/ReviewHost'
+import { setNightfallReadAloudEnabled } from '../lib/nightfallReadAloud'
 import {
   startReviewSession,
   submitQuizAnswer,
@@ -588,6 +589,10 @@ describe('ReviewHost family_check and review_note behavior', () => {
     expect(screen.getByText('Let’s look at this one')).toBeVisible()
     await new Promise(resolve => setTimeout(resolve, 950))
     expect(screen.getByText('Six groups of 28 make 168.')).toBeVisible()
+    expect(screen.queryByRole('button', { name: 'Read aloud' })).toBeNull()
+    act(() => {
+      setNightfallReadAloudEnabled(true)
+    })
     expect(screen.getByRole('button', { name: 'Read aloud' })).toBeVisible()
     expect(screen.queryByText('Check complete')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Continue' }))

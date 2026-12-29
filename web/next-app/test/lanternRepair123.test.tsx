@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import LanternLesson from '../components/LanternLesson'
 import { checkLantern, type LanternPage } from '../lib/api'
+import { setNightfallReadAloudEnabled } from '../lib/nightfallReadAloud'
 
 vi.mock('../lib/api', async (importOriginal) => {
   const mod = await importOriginal<typeof import('../lib/api')>()
@@ -65,6 +66,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  localStorage.clear()
   vi.unstubAllGlobals()
 })
 
@@ -282,6 +284,7 @@ describe('LanternLesson wall23 123 repair flow', () => {
         this.text = text
       }
     }
+    setNightfallReadAloudEnabled(true)
     const speak = vi.fn()
     vi.stubGlobal('SpeechSynthesisUtterance', MockUtterance)
     vi.stubGlobal('speechSynthesis', {

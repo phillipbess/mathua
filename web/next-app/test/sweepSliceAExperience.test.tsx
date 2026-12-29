@@ -1,5 +1,6 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { setNightfallReadAloudEnabled } from '../lib/nightfallReadAloud'
 
 const startReviewSession = vi.fn()
 const submitReviewAnswer = vi.fn()
@@ -36,6 +37,7 @@ describe('Sweep Slice A learner experience across ReviewHost and QuizHost', () =
   })
 
   afterEach(() => {
+    localStorage.clear()
     vi.restoreAllMocks()
   })
 
@@ -68,7 +70,14 @@ describe('Sweep Slice A learner experience across ReviewHost and QuizHost', () =
     expect(screen.queryByText('Enter one whole number.')).toBeNull()
     expect(screen.getByText('Numbers separated by commas')).toBeTruthy()
     if (isFamily) {
-      expect(screen.getByRole('button', { name: /read aloud/i })).toBeTruthy()
+      expect(screen.queryByRole('button', { name: /read aloud/i })).toBeNull()
+      act(() => {
+        setNightfallReadAloudEnabled(true)
+      })
+      expect(await screen.findByRole('button', { name: /read aloud/i })).toBeTruthy()
+      act(() => {
+        setNightfallReadAloudEnabled(false)
+      })
       expect(screen.queryByRole('button', { name: /scratch/i })).toBeNull()
       expect(formatForGradingType('numeric').hint).not.toContain('e.g.')
       expect(formatForGradingType('tuple').hint).not.toContain('e.g.')

@@ -103,7 +103,7 @@ CID = "frac.basics.equivalent"
 LIVE = ["diagnostic replay", "parent pause", "restart and recovery", "edit before reload",
         "scratch while opening", "real placeholder", "rapid strip draft", "mobile miss", "saved answer", "paper topic parity", "parent and HTML",
         "parent profile handoff", "unfinished plot fraction", "spoken worked example",
-        "ungraded working boxes", "prediction and picture", "section correction"] + routes.STAGES + recovery.STAGES + presentation.STAGES + ["late guest handoff"]
+        "ungraded working boxes", "prediction and picture", "section correction"] + routes.STAGES + recovery.STAGES + presentation.STAGES + ["read aloud default and opt-in", "late guest handoff"]
 
 
 def require(ok, message):
@@ -311,6 +311,8 @@ def live(binary, env, channel, report):
             recovery.run_interactions(browser, base, db, wire, report)
         with serve(binary, port, db, env):
             presentation.run(browser, base, db, wire, capture_speech, report)
+            report["stage"] = "read aloud default and opt-in"
+            read_aloud_preference(browser, base, password, done)
             report["stage"] = "late guest handoff"
             late_guest_handoff(browser, base, password, uid, db)
             done.append("late guest handoff")
@@ -603,8 +605,10 @@ def plot_fraction(p, wire, tok, base, saved, done):
 
 def capture_speech(p):
     # Inspect the production utterance, not the installed voice or Narrator.
-    # Suppress audio and supply a local voice even on headless machines.
+    # Suppress audio, supply a local voice and explicitly opt in to Read aloud.
     p.evaluate("""() => {
+        localStorage.setItem('mathua_nightfall_read_aloud', '1')
+        window.dispatchEvent(new Event('nightfall-read-aloud'))
         window.qaSpeech = []
         window.SpeechSynthesisUtterance = class { constructor(text) { this.text = text } }
         Object.defineProperty(window, 'speechSynthesis', {configurable:true, value:{
@@ -612,6 +616,97 @@ def capture_speech(p):
             speak(u) { window.qaSpeech.push(u.text); u.onend?.() }
         }})
     }""")
+
+
+def read_aloud_preference(browser, base, password, done):
+    # Verify true default OFF (absent from display and tab order), parent opt-in
+    # persistence across reload, immediate stop of active speech on Off and
+    # independence from chime, Quiet mode and accessible labels.
+    from playwright.sync_api import expect
+    with browser.new_context(viewport={"width": 390, "height": 844}) as session:
+        session.set_default_timeout(12000)
+        learner = session.new_page()
+        learner.goto(base + "/onboard")
+        learner.get_by_role("button", name="Begin", exact=True).click()
+        learner.get_by_role("button", name="Check answer", exact=True).wait_for()
+        read_btns = learner.get_by_role("button", name=re.compile(r"^(Read aloud|Stop reading)$"))
+        require(read_btns.count() == 0, "Read aloud appeared by default on Starting Check")
+        tab_labels = learner.evaluate("""() => {
+            const sel = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+            return Array.from(document.querySelectorAll(sel))
+                .filter(el => el.getClientRects().length > 0)
+                .map(el => (el.textContent || el.getAttribute('aria-label') || '').trim())
+        }""")
+        require(not any(re.search(r"read aloud|stop reading", t, re.I) for t in tab_labels),
+                "Read aloud remained in default tab order")
+        require(learner.evaluate("localStorage.getItem('mathua_nightfall_read_aloud') === null"),
+                "default profile pre-enabled Read aloud")
+        quiet_btn = learner.get_by_role("button", name="Quiet mode", exact=True)
+        expect(quiet_btn).to_have_attribute("aria-pressed", "false")
+
+        parent = session.new_page()
+
+        def open_parent():
+            parent.goto(base + "/family")
+            parent.locator("[name=username]").fill("localparent")
+            parent.locator("[name=password]").fill(password)
+            parent.get_by_role("button", name="Open parent access", exact=True).click()
+            prefs = parent.get_by_role("region", name="Study preferences")
+            prefs.wait_for()
+            return prefs
+
+        prefs = open_parent()
+        group = prefs.get_by_role("group", name="Read aloud")
+        off_btn = group.get_by_role("button", name="Off", exact=True)
+        on_btn = group.get_by_role("button", name="On", exact=True)
+        chime_btn = prefs.get_by_role("group", name="Correct-answer sound").get_by_role("button", name="Warm Lantern Chime", exact=True)
+        expect(off_btn).to_have_attribute("aria-pressed", "true")
+        expect(on_btn).to_have_attribute("aria-pressed", "false")
+        expect(chime_btn).to_have_attribute("aria-pressed", "true")
+
+        # Install non-auto-ending speech mock on learner before enabling so
+        # active speech stays open until Off cancels it.
+        learner.evaluate("""() => {
+            window.qaSpeech = []
+            window.qaSpeechCancelled = 0
+            window.SpeechSynthesisUtterance = class { constructor(text) { this.text = text } }
+            Object.defineProperty(window, 'speechSynthesis', {configurable:true, value:{
+                cancel() { window.qaSpeechCancelled += 1 },
+                getVoices: () => [{lang:'en-US', localService:true}],
+                speak(u) { window.qaSpeech.push(u.text) }
+            }})
+        }""")
+
+        on_btn.click()
+        expect(on_btn).to_have_attribute("aria-pressed", "true")
+        expect(chime_btn).to_have_attribute("aria-pressed", "true")
+        require(parent.evaluate("localStorage.getItem('mathua_nightfall_read_aloud') === '1'"),
+                "Read aloud opt-in did not persist")
+
+        expect(learner.get_by_role("button", name="Read aloud", exact=True)).to_be_visible()
+        learner.get_by_role("button", name="Read aloud", exact=True).click()
+        expect(learner.get_by_role("button", name="Stop reading", exact=True)).to_be_visible()
+        require(len(learner.evaluate("window.qaSpeech")) == 1, "opted-in Read aloud did not speak")
+        cancelled_before = learner.evaluate("window.qaSpeechCancelled")
+
+        # Reload parent view to verify persistence, then turn Read aloud back Off.
+        prefs = open_parent()
+        group = prefs.get_by_role("group", name="Read aloud")
+        expect(group.get_by_role("button", name="On", exact=True)).to_have_attribute("aria-pressed", "true")
+        group.get_by_role("button", name="Off", exact=True).click()
+        expect(group.get_by_role("button", name="Off", exact=True)).to_have_attribute("aria-pressed", "true")
+        expect(prefs.get_by_role("group", name="Correct-answer sound").get_by_role("button", name="Warm Lantern Chime", exact=True)).to_have_attribute("aria-pressed", "true")
+
+        expect(read_btns).to_have_count(0)
+        require(learner.evaluate("window.qaSpeechCancelled") > cancelled_before,
+                "turning Read aloud off did not cancel active speech")
+        expect(quiet_btn).to_have_attribute("aria-pressed", "false")
+        require(learner.evaluate("localStorage.getItem('mathua_nightfall_read_aloud') === null"),
+                "turning Read aloud off left preference enabled")
+        learner.reload()
+        learner.get_by_role("button", name="Check answer", exact=True).wait_for()
+        require(read_btns.count() == 0, "Read aloud reappeared after reload when off")
+        done.append("read aloud default and opt-in")
 
 
 def spoken_example(p, done):

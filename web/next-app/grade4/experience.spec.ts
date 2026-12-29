@@ -133,6 +133,11 @@ test('a practice draft survives navigation, quiet mode and a reload without chan
   await expect(total).toHaveValue('12')
   await scratch.tap()
   await expect(pad).toHaveValue('a private calculation')
+  await expect(wall(page).getByRole('button', { name: 'Read aloud' })).toHaveCount(0)
+  await page.evaluate(() => {
+    localStorage.setItem('mathua_nightfall_read_aloud', '1')
+    window.dispatchEvent(new Event('nightfall-read-aloud'))
+  })
   await wall(page).getByRole('button', { name: 'Read aloud' }).tap()
   await expect(wall(page).getByText(/paused in quiet mode/i)).toBeVisible()
   await photo(page, 'quiet-390')
@@ -160,6 +165,11 @@ test('keyboard and touch highlight matching groups, with local speech only', asy
   await blue.tap()
   await expect(blue).toHaveAttribute('aria-pressed', 'true')
   const local = await page.evaluate(() => window.speechSynthesis?.getVoices().filter(v => v.localService && /^en/i.test(v.lang)).length || 0)
+  await expect(wall(page).getByRole('button', { name: 'Read aloud' })).toHaveCount(0)
+  await page.evaluate(() => {
+    localStorage.setItem('mathua_nightfall_read_aloud', '1')
+    window.dispatchEvent(new Event('nightfall-read-aloud'))
+  })
   await wall(page).getByRole('button', { name: 'Read aloud' }).click()
   await expect(wall(page).getByText(/not available offline/).or(wall(page).getByRole('button', { name: 'Stop reading' }))).toBeVisible()
   console.log('English voices marked local by Chrome', local)

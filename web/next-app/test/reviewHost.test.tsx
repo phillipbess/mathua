@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/react'
 import ReviewHost from '../app/review/ReviewHost'
 import { startReviewSession, submitReviewAnswer } from '../lib/api'
+import { setNightfallReadAloudEnabled } from '../lib/nightfallReadAloud'
 import { findAnswerField, typeAnswer } from './helpers/answerInput'
 
 vi.mock('../lib/api', async (importOriginal) => {
@@ -156,6 +157,7 @@ describe('ReviewHost', () => {
         review_note: 'That was a tricky one. Your earlier work is saved.',
       })
 
+      setNightfallReadAloudEnabled(true)
       render(<ReviewHost />)
       fireEvent.click(screen.getByRole('button', { name: /Start review/ }))
       await screen.findByText(/3\/10 \+ 14\/100/)
@@ -174,6 +176,7 @@ describe('ReviewHost', () => {
       expect(spoken).toContain('Tenths and hundredths are different-sized pieces')
       expect(spoken).not.toMatch(/You added/i)
     } finally {
+      setNightfallReadAloudEnabled(false)
       vi.unstubAllGlobals()
     }
   })

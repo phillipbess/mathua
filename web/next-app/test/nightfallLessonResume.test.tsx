@@ -4,6 +4,7 @@ import { Scratch } from '../components/nightfall/Scratch'
 import LearnStepper from '../components/LearnStepper'
 import * as api from '../lib/api'
 import * as auth from '../lib/auth'
+import { setNightfallReadAloudEnabled } from '../lib/nightfallReadAloud'
 import { answerValue, findMathField, typeAnswer } from './helpers/answerInput'
 
 vi.mock('next/link', () => ({
@@ -909,6 +910,10 @@ describe('Nightfall LearnStepper resume and UX', () => {
 
     render(<LearnStepper conceptId="arith.sub.zeros" />)
     expect(await screen.findByRole('button', { name: 'Try it →' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Read aloud/i })).toBeNull()
+    act(() => {
+      setNightfallReadAloudEnabled(true)
+    })
     expect(screen.getAllByRole('button', { name: /Read aloud/i }).length).toBeGreaterThan(0)
 
     fireEvent.click(screen.getByRole('button', { name: 'Try it →' }))
@@ -1082,6 +1087,10 @@ describe('Nightfall LearnStepper resume and UX', () => {
     expect(screen.queryByRole('region', { name: 'Lesson complete' })).toBeNull()
     const kpDetails = container.querySelector('details')!
     expect(kpDetails).not.toHaveAttribute('open')
+    expect(within(screen.getByTestId('think-before-reveal')).queryByRole('button', { name: /Read aloud/i })).toBeNull()
+    act(() => {
+      setNightfallReadAloudEnabled(true)
+    })
     expect(within(screen.getByTestId('think-before-reveal')).getByRole('button', { name: /Read aloud/i })).toBeVisible()
     fireEvent.click(screen.getByRole('button', { name: 'Show why →' }))
     expect(kpDetails).toHaveAttribute('open')
@@ -1117,6 +1126,7 @@ describe('Nightfall LearnStepper resume and UX', () => {
       }
     })
     try {
+      setNightfallReadAloudEnabled(true)
       vi.mocked(api.getLessonState).mockResolvedValue({ authoritative: true, state: null })
       vi.mocked(api.getLessonPractice).mockResolvedValue({
         questions: [

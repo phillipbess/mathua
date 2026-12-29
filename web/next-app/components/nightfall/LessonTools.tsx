@@ -1,6 +1,10 @@
 'use client'
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
+import {
+  isNightfallReadAloudEnabled,
+  subscribeNightfallReadAloud,
+} from '../../lib/nightfallReadAloud'
 import styles from './LessonTools.module.css'
 
 const fractionNames = new Map([
@@ -154,6 +158,11 @@ export interface ReadAloudButtonProps {
 }
 
 export function ReadAloudButton({ text, unit, className }: ReadAloudButtonProps) {
+  const enabled = useSyncExternalStore(
+    subscribeNightfallReadAloud,
+    isNightfallReadAloudEnabled,
+    () => false,
+  )
   const [speaking, setSpeaking] = useState(false)
   const [notice, setNotice] = useState('')
   const [quiet, setQuiet] = useState(isQuietModeEnabled)
@@ -169,6 +178,13 @@ export function ReadAloudButton({ text, unit, className }: ReadAloudButtonProps)
     stop()
     setNotice('')
   }, [text, unit, stop])
+
+  useEffect(() => {
+    if (!enabled) {
+      stop()
+      setNotice('')
+    }
+  }, [enabled, stop])
 
   useEffect(() => {
     function syncQuiet() {
@@ -188,7 +204,7 @@ export function ReadAloudButton({ text, unit, className }: ReadAloudButtonProps)
   }, [stop])
 
   const spokenText = formatSpokenPrompt(text, unit)
-  if (!spokenText) return null
+  if (!enabled || !spokenText) return null
 
   function handleClick() {
     if (speaking) {

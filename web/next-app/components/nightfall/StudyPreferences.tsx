@@ -1,6 +1,12 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useSyncExternalStore } from 'react'
+import {
+  isNightfallReadAloudEnabled,
+  NIGHTFALL_READ_ALOUD_KEY,
+  setNightfallReadAloudEnabled,
+  subscribeNightfallReadAloud,
+} from '../../lib/nightfallReadAloud'
 import {
   getNightfallSoundVoice,
   isNightfallQuietEnabled,
@@ -42,8 +48,19 @@ function formatBlockLabel(minutes: StudyBlockMinutes): string {
 export default function StudyPreferences() {
   const [voice, setVoice] = useState<NightfallSoundVoice>(() => getNightfallSoundVoice())
   const [minutes, setMinutes] = useState<StudyBlockMinutes>(() => getStudyBlockMinutes())
+  const readAloud = useSyncExternalStore(
+    subscribeNightfallReadAloud,
+    isNightfallReadAloudEnabled,
+    () => false,
+  )
   const [quiet, setQuiet] = useState<boolean>(() => isNightfallQuietEnabled())
   const [previewNote, setPreviewNote] = useState('')
+  const [readAloudNote, setReadAloudNote] = useState('')
+
+  function updateReadAloud(next: boolean) {
+    const saved = setNightfallReadAloudEnabled(next)
+    setReadAloudNote(saved ? '' : 'Could not save Read aloud preference on this browser.')
+  }
 
   useEffect(() => {
     function syncSound(event?: StorageEvent) {
@@ -53,6 +70,10 @@ export default function StudyPreferences() {
     function syncBlock(event?: StorageEvent) {
       if (event && event.key !== STUDY_BLOCK_PREF_KEY && event.key !== null) return
       setMinutes(getStudyBlockMinutes())
+    }
+    function onReadAloudStorage(event: StorageEvent) {
+      if (event.key !== NIGHTFALL_READ_ALOUD_KEY && event.key !== null) return
+      setReadAloudNote('')
     }
     function syncQuiet() {
       const next = isNightfallQuietEnabled()
@@ -67,12 +88,14 @@ export default function StudyPreferences() {
     window.addEventListener('nightfall-quiet', syncQuiet)
     window.addEventListener('storage', syncSound)
     window.addEventListener('storage', syncBlock)
+    window.addEventListener('storage', onReadAloudStorage)
     return () => {
       window.removeEventListener(NIGHTFALL_SOUND_EVENT, syncSound as EventListener)
       window.removeEventListener(STUDY_BLOCK_EVENT, syncBlock as EventListener)
       window.removeEventListener('nightfall-quiet', syncQuiet)
       window.removeEventListener('storage', syncSound)
       window.removeEventListener('storage', syncBlock)
+      window.removeEventListener('storage', onReadAloudStorage)
     }
   }, [])
 
@@ -127,6 +150,33 @@ export default function StudyPreferences() {
         </div>
         <p className="mt-2 text-sm text-[#344d68]">
           When time is reached, Nightfall waits for a safe save point and invites a calm pause.
+        </p>
+      </div>
+      <div>
+        <p className="text-sm font-semibold text-[#172843] mb-2">Read aloud</p>
+        <div role="group" aria-label="Read aloud" className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            aria-pressed={!readAloud}
+            onClick={() => updateReadAloud(false)}
+            style={!readAloud ? ACTIVE_STYLE : undefined}
+          >
+            Off
+          </button>
+          <button
+            type="button"
+            aria-pressed={readAloud}
+            onClick={() => updateReadAloud(true)}
+            style={readAloud ? ACTIVE_STYLE : undefined}
+          >
+            On
+          </button>
+        </div>
+        {readAloudNote ? (
+          <p role="status" className="mt-2 text-sm text-[#344d68]">{readAloudNote}</p>
+        ) : null}
+        <p className="mt-2 text-sm text-[#344d68]">
+          Off by default. When on, lessons and checks show an optional Read aloud button. Screen readers and sound settings stay separate.
         </p>
       </div>
     </section>

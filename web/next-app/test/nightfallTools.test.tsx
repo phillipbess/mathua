@@ -1,6 +1,12 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { act, render, screen, fireEvent } from '@testing-library/react'
 import { formatSpokenPrompt, ReadAloudButton } from '../components/nightfall/LessonTools'
+import {
+  isNightfallReadAloudEnabled,
+  NIGHTFALL_READ_ALOUD_KEY,
+  setNightfallReadAloudEnabled,
+} from '../lib/nightfallReadAloud'
+import { getNightfallSoundVoice, isNightfallQuietEnabled } from '../lib/nightfallSound'
 import LanternLesson from '../components/LanternLesson'
 import type { LanternPage } from '../lib/api'
 import LanternCheck from '../app/goals/LanternCheck'
@@ -72,6 +78,7 @@ afterEach(() => {
 
 describe('Nightfall ReadAloudButton and spoken prompt formatting', () => {
   function localReader() {
+    setNightfallReadAloudEnabled(true)
     const speak = vi.fn()
     vi.stubGlobal('SpeechSynthesisUtterance', MockUtterance)
     vi.stubGlobal('speechSynthesis', {
@@ -82,6 +89,67 @@ describe('Nightfall ReadAloudButton and spoken prompt formatting', () => {
       return (speak.mock.calls.at(-1)?.[0] as MockUtterance).text
     }
   }
+
+  it('hides Read aloud by default from display and tab order, opts in reversibly and stops active speech when turned off', () => {
+    const speak = vi.fn()
+    const cancel = vi.fn()
+    vi.stubGlobal('SpeechSynthesisUtterance', MockUtterance)
+    Object.defineProperty(window, 'speechSynthesis', {
+      value: { speak, cancel, getVoices: () => [{ lang: 'en-US', localService: true, name: 'Local English' }] },
+      configurable: true,
+    })
+
+    const { container } = render(
+      <div>
+        <p aria-label="Math prompt">3 × 28 = ?</p>
+        <ReadAloudButton text="3 × 28 = ?" unit="books" />
+      </div>,
+    )
+
+    // Default OFF: absent from display and tab order while accessible labels stay intact.
+    expect(isNightfallReadAloudEnabled()).toBe(false)
+    expect(screen.queryByRole('button', { name: /Read aloud|Stop reading/i })).toBeNull()
+    expect(container.querySelectorAll('button, [tabindex]')).toHaveLength(0)
+    expect(screen.getByLabelText('Math prompt')).toBeVisible()
+    expect(getNightfallSoundVoice()).toBe('chime')
+    expect(isNightfallQuietEnabled()).toBe(false)
+
+    // Explicit opt-in reveals Read aloud and allows reading.
+    act(() => {
+      setNightfallReadAloudEnabled(true)
+    })
+    expect(isNightfallReadAloudEnabled()).toBe(true)
+    fireEvent.click(screen.getByRole('button', { name: 'Read aloud' }))
+    expect(speak).toHaveBeenCalledTimes(1)
+    expect(screen.getByRole('button', { name: 'Stop reading' })).toHaveAttribute('aria-pressed', 'true')
+
+    // Turning OFF immediately stops active speech and removes button without altering chime or Quiet mode.
+    const cancelsBeforeOff = cancel.mock.calls.length
+    act(() => {
+      setNightfallReadAloudEnabled(false)
+    })
+    expect(cancel.mock.calls.length).toBeGreaterThan(cancelsBeforeOff)
+    expect(screen.queryByRole('button', { name: /Read aloud|Stop reading/i })).toBeNull()
+    expect(container.querySelectorAll('button, [tabindex]')).toHaveLength(0)
+    expect(getNightfallSoundVoice()).toBe('chime')
+    expect(isNightfallQuietEnabled()).toBe(false)
+
+    // Reversible opt-in and cross-tab storage OFF sync also stop active speech cleanly.
+    act(() => {
+      localStorage.setItem(NIGHTFALL_READ_ALOUD_KEY, '1')
+      window.dispatchEvent(new StorageEvent('storage', { key: NIGHTFALL_READ_ALOUD_KEY, newValue: '1' }))
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Read aloud' }))
+    expect(screen.getByRole('button', { name: 'Stop reading' })).toBeVisible()
+    const cancelsBeforeStorageOff = cancel.mock.calls.length
+    act(() => {
+      localStorage.removeItem(NIGHTFALL_READ_ALOUD_KEY)
+      window.dispatchEvent(new StorageEvent('storage', { key: NIGHTFALL_READ_ALOUD_KEY, newValue: null }))
+    })
+    expect(cancel.mock.calls.length).toBeGreaterThan(cancelsBeforeStorageOff)
+    expect(screen.queryByRole('button', { name: /Read aloud|Stop reading/i })).toBeNull()
+    expect(screen.getByLabelText('Math prompt')).toBeVisible()
+  })
 
   it.each<[LanternPage, RegExp, RegExp]>([
     [{ step: 'units' }, /Tens of lights.*Individual lights/i, /120/],
@@ -287,6 +355,7 @@ describe('Nightfall ReadAloudButton and spoken prompt formatting', () => {
       configurable: true,
     })
 
+    setNightfallReadAloudEnabled(true)
     const { rerender, unmount } = render(<ReadAloudButton text="3 × 28 = ?" unit="books" />)
     // Never auto-speaks on mount.
     expect(speak).not.toHaveBeenCalled()

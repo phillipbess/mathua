@@ -1,10 +1,15 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { findAnswerField, typeAnswer } from './helpers/answerInput'
 import * as api from '../lib/api'
 import * as auth from '../lib/auth'
 import {
+  isNightfallReadAloudEnabled,
+  setNightfallReadAloudEnabled,
+} from '../lib/nightfallReadAloud'
+import {
   getNightfallSoundVoice,
+  isNightfallQuietEnabled,
   playBlockCompleteSound,
   playCorrectAnswerSound,
   previewNightfallSound,
@@ -33,6 +38,7 @@ import QuizHost from '../app/goals/QuizHost'
 import LanternCheck from '../app/goals/LanternCheck'
 import FamilyEntry from '../components/nightfall/FamilyEntry'
 import StudyPreferences from '../components/nightfall/StudyPreferences'
+import { ReadAloudButton } from '../components/nightfall/LessonTools'
 
 vi.mock('../lib/api', async importOriginal => {
   const actual = await importOriginal<typeof import('../lib/api')>()
@@ -560,6 +566,10 @@ describe('Nightfall calm polish: sound, study block, non-punitive feedback and c
       getVoices: () => [{ localService: true, lang: 'en-US', name: 'Local English' }],
       speak: vi.fn((u: { text: string }) => { spokenTexts.push(u.text) }),
     })
+    expect(screen.queryByRole('button', { name: /Read aloud/i })).toBeNull()
+    act(() => {
+      setNightfallReadAloudEnabled(true)
+    })
     fireEvent.click(screen.getByRole('button', { name: /Read aloud/i }))
     expect(spokenTexts.length).toBe(1)
     const speech = spokenTexts[0]
@@ -834,7 +844,24 @@ describe('Nightfall calm polish: sound, study block, non-punitive feedback and c
 
   it('renders StudyPreferences with preview/Quiet sync and calm Home continuity without nagging', async () => {
     const { createOscillator } = installMockAudioContext()
+    const cancelSpeech = vi.fn()
+    vi.stubGlobal('speechSynthesis', {
+      cancel: cancelSpeech,
+      getVoices: () => [],
+      speak: vi.fn(),
+    })
     render(<StudyPreferences />)
+    const readAloudGroup = screen.getByRole('group', { name: 'Read aloud' })
+    expect(within(readAloudGroup).getByRole('button', { name: 'Off' })).toHaveAttribute('aria-pressed', 'true')
+    expect(within(readAloudGroup).getByRole('button', { name: 'On' })).toHaveAttribute('aria-pressed', 'false')
+    expect(isNightfallReadAloudEnabled()).toBe(false)
+
+    fireEvent.click(within(readAloudGroup).getByRole('button', { name: 'On' }))
+    expect(within(readAloudGroup).getByRole('button', { name: 'On' })).toHaveAttribute('aria-pressed', 'true')
+    expect(isNightfallReadAloudEnabled()).toBe(true)
+    expect(getNightfallSoundVoice()).toBe('chime')
+    expect(isNightfallQuietEnabled()).toBe(false)
+
     fireEvent.click(screen.getByRole('button', { name: 'Wooden note' }))
     expect(getNightfallSoundVoice()).toBe('wood')
     fireEvent.click(screen.getByRole('button', { name: 'Preview sound' }))
@@ -843,6 +870,83 @@ describe('Nightfall calm polish: sound, study block, non-punitive feedback and c
 
     fireEvent.click(screen.getByRole('button', { name: '30 min' }))
     expect(getStudyBlockMinutes()).toBe(30)
+
+    fireEvent.click(within(readAloudGroup).getByRole('button', { name: 'Off' }))
+    expect(within(readAloudGroup).getByRole('button', { name: 'Off' })).toHaveAttribute('aria-pressed', 'true')
+    expect(isNightfallReadAloudEnabled()).toBe(false)
+    expect(cancelSpeech).toHaveBeenCalledTimes(1)
+    expect(getNightfallSoundVoice()).toBe('wood')
+    expect(isNightfallQuietEnabled()).toBe(false)
+
+    // Same-document sync and truthful storage failure handling with StudyPreferences + ReadAloudButton mounted together.
+    cleanup()
+    const speakSameDoc = vi.fn()
+    const cancelSameDoc = vi.fn()
+    vi.stubGlobal('SpeechSynthesisUtterance', class {
+      text: string
+      voice: SpeechSynthesisVoice | null = null
+      lang = ''
+      onend: (() => void) | null = null
+      onerror: (() => void) | null = null
+      constructor(t: string) { this.text = t }
+    })
+    vi.stubGlobal('speechSynthesis', {
+      cancel: cancelSameDoc,
+      getVoices: () => [{ localService: true, lang: 'en-US', name: 'Local English' }],
+      speak: speakSameDoc,
+    })
+    render(
+      <>
+        <StudyPreferences />
+        <ReadAloudButton text="3 × 28 = ?" unit="books" />
+      </>,
+    )
+    const syncedGroup = screen.getByRole('group', { name: 'Read aloud' })
+    expect(screen.queryByRole('button', { name: 'Read aloud' })).toBeNull()
+
+    // Refused setItem keeps persisted Off state truthful and shows a save-failure notice.
+    const setItemSpy = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('quota exceeded')
+    })
+    try {
+      fireEvent.click(within(syncedGroup).getByRole('button', { name: 'On' }))
+      expect(within(syncedGroup).getByRole('button', { name: 'Off' })).toHaveAttribute('aria-pressed', 'true')
+      expect(within(syncedGroup).getByRole('button', { name: 'On' })).toHaveAttribute('aria-pressed', 'false')
+      expect(screen.queryByRole('button', { name: 'Read aloud' })).toBeNull()
+      expect(screen.getByText('Could not save Read aloud preference on this browser.')).toBeVisible()
+    } finally {
+      setItemSpy.mockRestore()
+    }
+
+    // Successful same-document On toggle updates already-mounted ReadAloudButton immediately.
+    fireEvent.click(within(syncedGroup).getByRole('button', { name: 'On' }))
+    expect(within(syncedGroup).getByRole('button', { name: 'On' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.queryByText('Could not save Read aloud preference on this browser.')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Read aloud' }))
+    expect(speakSameDoc).toHaveBeenCalledTimes(1)
+    expect(screen.getByRole('button', { name: 'Stop reading' })).toBeVisible()
+
+    // Refused removeItem keeps persisted On state truthful on both parent and learner with notice.
+    const removeItemSpy = vi.spyOn(Storage.prototype, 'removeItem').mockImplementation(() => {
+      throw new Error('storage locked')
+    })
+    try {
+      fireEvent.click(within(syncedGroup).getByRole('button', { name: 'Off' }))
+      expect(within(syncedGroup).getByRole('button', { name: 'On' })).toHaveAttribute('aria-pressed', 'true')
+      expect(within(syncedGroup).getByRole('button', { name: 'Off' })).toHaveAttribute('aria-pressed', 'false')
+      expect(screen.getByRole('button', { name: 'Stop reading' })).toBeVisible()
+      expect(screen.getByText('Could not save Read aloud preference on this browser.')).toBeVisible()
+    } finally {
+      removeItemSpy.mockRestore()
+    }
+
+    // Successful same-document Off toggle cancels active reading and removes ReadAloudButton immediately.
+    const cancelsBeforeToggleOff = cancelSameDoc.mock.calls.length
+    fireEvent.click(within(syncedGroup).getByRole('button', { name: 'Off' }))
+    expect(within(syncedGroup).getByRole('button', { name: 'Off' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.queryByText('Could not save Read aloud preference on this browser.')).toBeNull()
+    expect(cancelSameDoc.mock.calls.length).toBeGreaterThan(cancelsBeforeToggleOff)
+    expect(screen.queryByRole('button', { name: /Read aloud|Stop reading/i })).toBeNull()
 
     cleanup()
     const yesterday = new Date(Date.now() - 24 * 60 * 60 * 1000).getTime()

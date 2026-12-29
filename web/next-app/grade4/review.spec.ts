@@ -92,7 +92,7 @@ for (const tag of ['EARLY', 'WEEK', 'MISS']) {
       for (const line of ['28 = 20 + 8', '6 × 20 = 120', '6 × 8 = 48', '120 + 48 = 168']) {
         await expect(page.getByText(line, { exact: false }).first()).toBeVisible()
       }
-      await expect(page.getByRole('button', { name: 'Read aloud', exact: true })).toBeVisible()
+      await expect(page.getByRole('button', { name: 'Read aloud', exact: true })).toHaveCount(0)
       await page.screenshot({ path: 'test-results/review-worked-' + tag + '.png' })
       await page.getByRole('button', { name: 'Continue', exact: true }).tap()
     } else {
