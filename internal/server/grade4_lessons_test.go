@@ -3502,6 +3502,20 @@ func TestGrade4CourseWide74LessonLeakSentinel(t *testing.T) {
 	digest := sha256.New()
 	enc := json.NewEncoder(digest)
 	sort.Strings(topicIDs)
+	// Hand off the very same generated prompts to the production TS form guard.
+	// Never use learner answers or a generator replica as the cross-language oracle.
+	type formProbe struct {
+		Topic, Question, Answer string
+		KP                      int
+		Whole                   bool
+	}
+	var probes []formProbe
+	out := os.Getenv("NIGHTFALL_SENTINEL_FORMS")
+	var eng *engine.Engine
+	if out != "" {
+		h, _ := durableFixture(t, true)
+		eng = h.app.eng
+	}
 	pairs := 0
 	for _, cid := range topicIDs {
 		spec, _ := grade4LessonSpecFor(cid)
@@ -3522,12 +3536,28 @@ func TestGrade4CourseWide74LessonLeakSentinel(t *testing.T) {
 				if reason, hit := g4CheckGeneratedProblemLeak(cid, p, rulesByTopic[cid]); hit {
 					t.Errorf("replay seed %d %s KP %d (%s): Q=%q A=%q", ctx.Seed, cid, kp, reason, p.Question, p.Answer)
 				}
+				if eng != nil {
+					if result := eng.GradeAnswerForQuestion(cid, p.Question, p.Answer, p.Answer); !result.Correct {
+						t.Errorf("%s KP %d: canonical answer %q refused for %q", cid, kp, p.Answer, p.Question)
+					}
+					probes = append(probes, formProbe{cid, p.Question, p.Answer, kp, engine.IsGrade4WholeNumberPrompt(cid, p.Question)})
+				}
 				if err := enc.Encode([]any{cid, kp, ctx.Seed, p}); err != nil {
 					t.Fatal(err)
 				}
 				pairs++
 			}
 		}
+	}
+	if out != "" {
+		data, err := json.Marshal(probes)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(out, data, 0600); err != nil {
+			t.Fatal(err)
+		}
+		t.Logf("Grade 4 answer forms=%d digest=%x", len(probes), sha256.Sum256(data))
 	}
 	t.Logf("Grade 4 replay seed=%d pairs=%d digest=%x", base, pairs, digest.Sum(nil))
 }

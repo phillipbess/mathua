@@ -8,7 +8,8 @@ import XPAdjustmentNote from '../../components/XPAdjustmentNote'
 import XPTaskSummary from '../../components/XPTaskSummary'
 import { MathAnswerInput, type MathFocusHandle } from '../../components/math/MathInput'
 import Slice2PracticeVisual, { isSlice2InteractiveSubmission } from '../../components/grade4/Slice2PracticeVisual'
-import { formatForQuestion, incompleteAnswerGuidance } from '../../lib/answerFormat'
+import { assessmentDraft } from '../../lib/assessmentDraft'
+import { editablePhoneDraft, formatForQuestion, incompleteAnswerGuidance } from '../../lib/answerFormat'
 import { stemWithoutChoices } from '../../lib/choices'
 import {
   finalizeTimedQuiz,
@@ -40,7 +41,14 @@ function formatRemaining(ms: number): string {
   return `${minutes}:${String(seconds).padStart(2, '0')}`
 }
 
+function timedDraft(session: TimedQuizSessionRes, index: number) {
+  const item = session.items[index]
+  if (!item || (process.env.NEXT_PUBLIC_GRADE4 !== '1' && process.env.MATHUA_GRADE4 !== '1')) return null
+  return assessmentDraft('timed', session.run_id, item.item_id, item.question)
+}
+
 export default function TimedQuizHost() {
+  const draft = useRef<ReturnType<typeof assessmentDraft>>(null)
   const [phase, setPhase] = useState<Phase>('loading')
   const [summary, setSummary] = useState<TimedQuizSummaryRes | null>(null)
   const [session, setSession] = useState<TimedQuizSessionRes | null>(null)
@@ -107,10 +115,15 @@ export default function TimedQuizHost() {
     } catch {
       // The choice still applies to this run when storage is unavailable.
     }
+    if (next && (process.env.NEXT_PUBLIC_GRADE4 === '1' || process.env.MATHUA_GRADE4 === '1')) {
+      setAnswer(editablePhoneDraft)
+    }
     setPhoneKeypad(next)
   }, [phoneKeypad])
 
   const finish = useCallback((data: TimedQuizResultRes) => {
+    draft.current?.write('')
+    draft.current = null
     setResult(data)
     setSession(null)
     setFeedback(null)
@@ -152,10 +165,15 @@ export default function TimedQuizHost() {
         return
       }
       offsetRef.current = data.server_now - Date.now()
-      sessionStorage.setItem('timed_quiz_run', data.run_id)
+      try {
+        sessionStorage.setItem('timed_quiz_run', data.run_id)
+      } catch {
+        // The server owns the live run and deadline even without tab storage.
+      }
       setSession(data)
       setIndex(0)
-      setAnswer('')
+      draft.current = timedDraft(data, 0)
+      setAnswer(draft.current?.read() ?? '')
       setFeedback(null)
       setGuidance('')
       questionShownAt.current = Date.now()
@@ -181,6 +199,7 @@ export default function TimedQuizHost() {
   }
 
   function handleAnswerChange(next: string) {
+    draft.current?.write(next)
     setAnswer(next)
     if (guidance) setGuidance('')
   }
@@ -221,6 +240,7 @@ export default function TimedQuizHost() {
         setError('Grading is temporarily unavailable. Try again.')
         return
       }
+      draft.current?.write('')
       setFeedback(data)
       if (data.completed && data.result) finish(data.result)
     } catch {
@@ -260,7 +280,9 @@ export default function TimedQuizHost() {
     const next = index + 1
     setFeedback(null)
     setGuidance('')
-    setAnswer('')
+    draft.current?.write('')
+    draft.current = timedDraft(session, next)
+    setAnswer(draft.current?.read() ?? '')
     questionShownAt.current = Date.now()
     if (next >= session.items.length) {
       void finalizeTimedQuiz(session.run_id).then(finish).catch(() => {

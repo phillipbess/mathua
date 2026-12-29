@@ -1,0 +1,63 @@
+"""Mandatory frontend controls that accompany the Grade 4 wire and browser runs."""
+import json
+from pathlib import Path
+import subprocess
+
+from curriculum import require
+
+# Minimum counts stop accidental skips. These named properties must also run,
+# even if other tests are added. The form probe is fed by the Go replay itself.
+SUITES = {
+    "answerFormat.test.ts": (17, "agrees with the Go grader for every replayed Grade 4 section"),
+    "assessmentDraft.test.ts": (3, "requires a matching learner, run, item, prompt and answer host"),
+    "grade4RecoveryRegressions.test.tsx": (23, "restores validated per-section recovery support"),
+    "lanternDraftEdges.test.tsx": (7, "flushes partial draft", "restores the amber correction"),
+    "mathInput.test.tsx": (20, "renders the math editor for an expression-valued concept"),
+    "nightfallHome.test.tsx": (32, "lets a parent sign in from a fresh browser"),
+    "nightfallLessonResume.test.tsx": (59, "repeats the printed money choice B", "repeats the printed money choice C",
+                                       "shows Try it vs Show why on Think First"),
+    "nightfallTools.test.tsx": (23, "speaks units outside math spans", "keeps transitions and emphasis",
+                               "replays the complete visible split wall", "speaks visible retry teaching feedback"),
+    "quizResume.test.tsx": (13, 'binds the first edit after opening from ""', 'binds the first edit after opening from "previous"',
+                            "can undo a first scratch edit", "does not claim the first edit is saved"),
+    "timedQuizHost.test.tsx": (9, "guards incomplete equivalent-fraction answers"),
+}
+
+
+def verify_counts(counts):
+    require(set(counts) == set(SUITES), "incomplete frontend suite list")
+    for file, (minimum, *_) in SUITES.items():
+        require(type(counts[file]) is int and counts[file] >= minimum, f"{file}: reduced coverage")
+
+
+def verify(result):
+    require(result["success"] is True, "frontend tests failed")
+    counts = {}
+    for suite in result["testResults"]:
+        file = Path(suite["name"]).name
+        require(file in SUITES and file not in counts and suite["status"] == "passed", "wrong suite: " + file)
+        checks = suite["assertionResults"]
+        require(all(a["status"] == "passed" for a in checks), file + ": missing, failed or skipped test")
+        counts[file] = len(checks)
+        for title in SUITES[file][1:]:
+            require(any(a["title"].startswith(title) for a in checks), file + ": missing " + title)
+    verify_counts(counts)
+    require(sum(counts.values()) == result["numTotalTests"] == result["numPassedTests"], "test count mismatch")
+    return counts
+
+
+def run(root, tmp, env):
+    app = root / "web/next-app"
+    path = tmp / "vitest.json"
+    cmd = ["node", "node_modules/vitest/vitest.mjs", "run", *["test/" + f for f in SUITES],
+           "--maxWorkers=2", "--reporter=json", "--outputFile", str(path)]
+    result = subprocess.run(cmd, cwd=app, env=env, timeout=480, capture_output=True)
+    if result.returncode:
+        if path.exists():
+            for suite in json.loads(path.read_bytes())["testResults"]:
+                if suite.get("status") != "passed":
+                    print("Frontend failure in", Path(suite["name"]).name, flush=True)
+        raise ValueError("run the Grade 4 frontend suite locally for failure details")
+    counts = verify(json.loads(path.read_bytes()))
+    print("Frontend", sum(counts.values()), "passed", flush=True)
+    return counts

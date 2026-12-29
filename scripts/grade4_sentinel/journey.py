@@ -1,0 +1,828 @@
+"""Grade 4 production journey. Uses a disposable local database and test profiles."""
+import datetime as dt
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import secrets
+import argparse
+import socket
+import sqlite3
+import subprocess
+import tempfile
+import time
+import zipfile
+from contextlib import closing, contextmanager
+
+import curriculum
+import frontend
+import presentation
+import routes
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parents[1]
+MAINTENANCE = {
+    "G4-FORM-001": ("./internal/engine", "TestGrade4AnswerIntegrityFormatAndGradingSentinel", ""),
+    "G4-EVID-004": ("./internal/server", "TestGrade4DiagnosticReplayIntegritySentinel", ""),
+    "G4-CONT-004": ("./internal/server", "TestGrade4VisualDraftCompareAndSubZerosSentinel", ""),
+    "G4-REPT-001": ("./internal/server", "TestGrade4PlacementProbeIdentityAndRetryReportingSentinel", ""),
+}
+
+
+def identity(root):
+    def git(*args):
+        return subprocess.check_output(["git", *args], cwd=root, timeout=60).strip().decode("utf8")
+    return {"commit": git("rev-parse", "HEAD"), "tree": git("rev-parse", "HEAD^{tree}"),
+            "branch": git("rev-parse", "--abbrev-ref", "HEAD"),
+            "dirty": bool(git("status", "--porcelain", "--untracked-files=normal"))}
+
+
+def fingerprint():
+    result = hashlib.sha256()
+    for path in sorted([*HERE.glob("*.py"), HERE / "lesson-meaning.txt"]):
+        result.update(path.name.encode() + b"\0" + path.read_bytes().replace(b"\r\n", b"\n") + b"\0")
+    return result.hexdigest()
+
+
+def check_manifest(catalog, validate):
+    if catalog is None:
+        require(validate is None, "missing maintenance catalog")
+        return
+    data = json.loads(catalog.read_bytes())
+    require(isinstance(data, dict) and callable(validate), "invalid maintenance catalog")
+    valid, _, entries = validate(data.get("defects"))
+    require(valid and len(entries) == len(MAINTENANCE) and {
+        d["id"]: (d["go_package"], d["go_test"], d.get("go_subtest", "")) for d in entries
+    } == MAINTENANCE, "maintenance catalog and journey disagree")
+
+
+def verify_curriculum(result):
+    require(result["lantern_replay"] is True, "missing custom studio evidence")
+    for k, v in dict(topics=74, sections=156, presented=155, utterances=304, pictures=96).items():
+        require(type(result[k]) is int and result[k] == v, "incomplete presentation: " + k)
+    require(type(result["comparisons"]) is int and result["comparisons"] >= 616, "reduced arithmetic coverage")
+
+
+# Each case runs against its own fixture. Never combine different learners into
+# a single assertion. Each Go group also checks more than its short name implies.
+GROUPS = {
+    "./cmd/mathua": ["FamilyRestartGuestSentinel"],
+    "./internal/generator/arithmetic": ["CountOnOrderAndDoubles"],
+    "./internal/engine": [
+        "MCShortcutIntegrity", "PracticeCooldownLocalDayDSTAndMidnight",
+        "PlacementCoreDelayedConfirmationAndMasteryIntegrity", "BlindReviewHoldRepairsAndSentinelGuards",
+        "DistributionIntegrity", "AnswerIntegrityFormatAndGradingSentinel", "SentinelFirstProof",
+        "SentinelNegatedStemMisrouting", "SentinelNoUnobservedAttribution",
+        "SentinelNoFirstCueAnswerReveal", "SentinelNoBlanketOperationBans",
+    ],
+    "./internal/server": [
+        "CooledLessonBookmarkYieldsToScheduledAlternative", "ElapsedPredictionMatchesTimeline",
+        "FourDigitKP4RoundingConsistency", "LessonStateRecoverySupportAndRegroupFocus",
+        "BlindHouseholdRecoveryAndReportIdentity", "BlindReviewLessonBatchAndMetadataGuards",
+        "SentinelWall23CountedOnce", "SentinelSkyChartedDistinguishesInferredFromDirect",
+        "Batch1Lessons", "LanternLessonKPFallbackAvoidsAdultTextbook",
+        "PatternPredictionMatchesWorkedJumps", "DiagramPredictionsMatchWorkedExamples",
+        "PredictionQuantitiesReachReveal", "MoneyThinkPromptMathAndEscaping",
+        "CourseWide74LessonLeakSentinel", "StartingCheckAndQuizNextFormatMetadataSentinel",
+        "DiagnosticReplayIntegritySentinel", "ParentPauseVsOutageAndResumeSentinel",
+        "ResumePendingQuestionGradesOnceAfterServerRestart", "EligibilityTransitionBeforeNextInputSentinel",
+        "PracticeOnlyMasteryPreservesUnfinishedBookmarkSentinel", "SkyRetentionParityWithParent",
+        "FamilyRecoveryDistinctProfileCodesAndFreshCounts", "SkyChartedReasonDistinction",
+        "SentinelGuidedPracticeNeverEarnsIndependentCredit", "WeeklyWindowMembership",
+        "WeeklyPracticeRecoveryGuidance", "PlacementProbeIdentityAndRetryReportingSentinel",
+        "VisualDraftCompareAndSubZerosSentinel", "PracticeRestartPrefersUnseenStems",
+    ],
+}
+CID = "frac.basics.equivalent"
+LIVE = ["diagnostic replay", "parent pause", "restart and recovery", "scratch while opening", "real placeholder",
+        "rapid strip draft", "mobile miss", "saved answer", "paper topic parity", "parent and HTML",
+        "parent profile handoff", "unfinished plot fraction", "spoken worked example",
+        "ungraded working boxes", "prediction and picture", "section correction"] + routes.STAGES + presentation.STAGES
+
+
+def require(ok, message):
+    if not ok:
+        raise ValueError(message)
+
+
+def verify_tests(events, pkg, names):
+    passed = []
+    for e in events:
+        if e.get("Action") in ("skip", "fail", "build-fail"):
+            raise ValueError(f"{pkg}: {e['Action']} {e.get('Test', '')}")
+        if e.get("Action") == "pass" and "/" not in e.get("Test", ""):
+            require(e.get("Package", "").endswith(pkg[1:]), "wrong test package")
+            passed.append(e.get("Test", ""))
+    require(sorted(passed) == sorted(["", *names]), f"{pkg}: missing or duplicate test result")
+
+
+def tests(root, env, report):
+    for pkg, suffixes in GROUPS.items():
+        names = ["TestGrade4" + name for name in suffixes]
+        result = subprocess.run(["go", "test", "-json", "-count=1", "-run",
+                                 "^(" + "|".join(names) + ")$", pkg],
+                                cwd=root, env=env, capture_output=True, timeout=360)
+        events = [json.loads(line) for line in result.stdout.splitlines()]
+        verify_tests(events, pkg, names)
+        result.check_returncode()
+        if pkg == "./internal/server":
+            lines = "".join(e.get("Output", "") for e in events
+                            if e.get("Test") == "TestGrade4CourseWide74LessonLeakSentinel")
+            match = re.search(r"visited 74 topics \((\d+) with active .*?, (\d+) without numeric facts: \[(.*?)\]\), scanned (\d+)", lines)
+            require(match and int(match[1]) >= 62 and int(match[1])+int(match[2]) == 74
+                    and len(set(match[3].split())) == int(match[2]) and int(match[4]) >= 69000,
+                    "missing or reduced course scan")
+            proof = re.findall(r"Grade 4 replay seed=(\d+) pairs=(\d+) digest=([0-9a-f]{64})\b", lines)
+            require(len(proof) == 1 and int(proof[0][0]) == report["replay_seed"]
+                    and int(proof[0][1])*25 == int(match[4]), "missing or incomplete paired replay")
+            artifact = re.findall(r"Grade 4 answer forms=(\d+) digest=([0-9a-f]{64})\b", lines)
+            require(len(artifact) == 1 and artifact[0][0] == proof[0][1], "missing Go/TS form evidence")
+            report["forms"] = curriculum.forms(Path(env["NIGHTFALL_SENTINEL_FORMS"]), artifact[0][1])
+            report["lesson_scan"] = dict(visited=74, active=int(match[1]),
+                                         outside_numeric_rules=match[3].split(), draws=int(match[4]),
+                                         replay_pairs=int(proof[0][1]), replay_digest=proof[0][2])
+        report["groups"][pkg] = names
+        print(pkg, len(names), "passed", flush=True)
+
+
+def build(root, tmp, env, rev):
+    # Work only on a clean committed snapshot. Avoid rebuilding in a running Next dev tree.
+    app = tmp / "web/next-app"
+    archive = tmp / "src.zip"
+    subprocess.run(["git", "archive", "--format=zip", "-o", str(archive), rev,
+                    "web/next-app", "data"], cwd=root, check=True, timeout=180)
+    with zipfile.ZipFile(archive) as z:
+        z.extractall(tmp)
+    binary = tmp / ("mathua.exe" if os.name == "nt" else "mathua")
+    subprocess.run(["go", "build", "-o", str(binary), "./cmd/mathua"], cwd=root,
+                   env=env, check=True, timeout=300)
+    deps = root / "web/next-app/node_modules"
+    require(deps.is_dir(), "install the worktree frontend dependencies")
+    link = app / "node_modules"
+    subprocess.run(["node", "-e", "require('fs').symlinkSync(process.argv[1], 'node_modules', 'junction')",
+                    str(deps)], cwd=app, check=True)
+    try:
+        for script in ["scripts/copy-mathlive-fonts.mjs", "scripts/build-graph.mjs",
+                       "scripts/build-flow-layout.mjs", "node_modules/next/dist/bin/next",
+                       "scripts/stamp-sw.mjs"]:
+            args = ["build", "--webpack"] if script.endswith("/next") else []
+            subprocess.run(["node", script, *args], cwd=app, env=env, check=True,
+                           stdout=subprocess.DEVNULL, timeout=420)
+    finally:
+        link.unlink() if link.is_symlink() else link.rmdir()
+    require((app / "out/learn.html").exists(), "missing production lesson")
+    return binary
+
+
+@contextmanager
+def serve(binary, port, db, env):
+    proc = subprocess.Popen([str(binary), "-port", str(port)], cwd=binary.parent,
+                            env={**env, "DATABASE_URL": str(db)},
+                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    try:
+        for _ in range(200):
+            require(proc.poll() is None, "isolated server failed to start")
+            try:
+                with socket.create_connection(("127.0.0.1", port), timeout=0.25):
+                    break
+            except OSError:
+                time.sleep(0.1)
+        else:
+            raise TimeoutError("server startup")
+        yield
+    finally:
+        if proc.poll() is None:
+            proc.terminate()
+        proc.wait(timeout=15)
+
+
+def verify_answer(displayed, sent, rows):
+    require(displayed == sent == "9/15", "widget and submitted answer differ")
+    require(rows == [("9/15", 0, "practice")], "expected one matching saved practice miss")
+
+
+def live(binary, env, channel, report):
+    from playwright.sync_api import sync_playwright, expect
+    folder = binary.parent / "profile"
+    db = folder / "family.db"
+    password = secrets.token_hex(18) + "Aa9!"
+    subprocess.run([str(binary), "family", "setup", str(folder)], input=password.encode(),
+                   cwd=binary.parent, env=env, check=True, capture_output=True)
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        port = sock.getsockname()[1]
+    base = f"http://127.0.0.1:{port}"
+    done = report["live"]
+
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(channel=channel)
+        report["browser"] = [channel, browser.version]
+        ctx = browser.new_context(viewport={"width": 390, "height": 844})
+        ctx.set_default_timeout(8000)
+        p = ctx.new_page()
+
+        def wire(path, token="", body=None, status=200):
+            r = ctx.request.fetch(base + "/api/" + path, method="GET" if body is None else "POST",
+                                  headers={"Authorization": "Bearer " + token} if token else {},
+                                  data=body, max_redirects=0)
+            require(r.status == status, f"{path}: HTTP {r.status}, expected {status}")
+            return r.json()
+
+        def parent():
+            return wire("auth/login", body=dict(username="localparent", password=password))["token"]
+
+        def saved(concept=CID):
+            with closing(sqlite3.connect(db.as_uri()+"?mode=ro", uri=True)) as c:
+                return c.execute("SELECT answer, correct, source FROM attempts WHERE student_id=? AND concept_id=?",
+                                 (uid, concept)).fetchall()
+
+        diag = "goal/diagnostic"
+        with serve(binary, port, db, env):
+            p.goto(base + "/learn")
+            p.locator('a[href*="onboard"]').first.wait_for()
+            uid, tok = p.evaluate("[localStorage.mathua_guest_id,localStorage.mathua_guest_token]")
+            other = wire("auth/guest", body={"name": "Guest"})
+            oid, otok = other["student_id"], other["token"]
+            require(uid != oid, "guest profiles collided")
+            owner = parent()
+            q = wire(diag, otok, {"concept_ids": ["arith.mult.double", "arith.sub.zeros", "frac.ops.compare"]})
+            ans = dict(session_id=q["session_id"], work_id=q["work_id"], concept_id=q["concept_id"],
+                       elapsed=3, answer="", dont_know=True)
+            nxt = wire(diag+"/answer", otok, ans)
+            replay = wire(diag+"/answer", otok, ans)
+            require(nxt["work_id"] == replay["work_id"] != q["work_id"] and
+                    nxt["question"] == replay["question"], "replayed Next changed")
+            wire(diag+"/answer", otok, dict(ans, answer="3", dont_know=False), 409)
+            done.append("diagnostic replay")
+            ctrl = "admin/lantern/controls"
+            resume = {"session_id": q["session_id"]}
+            wire(ctrl, owner, dict(student_id=oid, action="pause",
+                                   until=str(dt.date.today()+dt.timedelta(days=3))))
+            paused = wire(diag+"/resume", otok, resume, 409)
+            require(paused["code"] == "FAMILY_PAUSED", "pause mistaken for stale work")
+            done.append("parent pause")
+
+        # Only set eligibility for the other, untouched widget learner. No synthetic credit.
+        with closing(sqlite3.connect(db)) as c:
+            require(c.execute("select count(*) from attempts where student_id=?", (oid,)).fetchone() == (1,),
+                    "retry or pause created an extra attempt")
+            c.execute("update students set diagnostic_completed=1 where id=?", (uid,))
+            for pre in ("frac.basics.parts", "arith.mult.tables",
+                        "frac.basics.number_line", "frac.mixed.add", "frac.mixed.sub",
+                        "arith.div.partial_quotients", "arith.mult.triple", "arith.sub.zeros",
+                        "frac.sub.same", "arith.div.remainder"):
+                c.execute("insert into concept_progress(student_id,concept_id,status,attempts) values(?,?,'MASTERED',5)",
+                          (uid, pre))
+            c.commit()
+        with serve(binary, port, db, env):
+            owner = parent()
+            learners = wire("admin/family/learners", owner)["learners"]
+            require({x["student_id"] for x in learners} == {uid, oid}
+                    and len({x["profile_code"] for x in learners}) == 2, "guest recovery after restart")
+            recovered = wire("admin/family/recover", owner, dict(student_id=oid))
+            require(recovered["student_id"] == oid, "wrong recovered guest")
+            wire(ctrl, owner, dict(student_id=oid, action="resume"))
+            current = wire(diag+"/resume", recovered["token"], resume)
+            require(current["work_id"] == nxt["work_id"] and current["question"] == nxt["question"],
+                    "restart changed current question")
+            done.append("restart and recovery")
+            widget(p, wire, tok, uid, owner, base, saved, done)
+            export_check(ctx, base, password, done, binary.parent)
+            plot_fraction(ctx.new_page(), wire, tok, base, saved, done)
+            working_boxes(ctx.new_page(), wire, tok, base, saved, done)
+            mixed_picture(ctx.new_page(), wire, tok, base, saved, done)
+            section_history(ctx.new_page(), wire, tok, base, saved, done)
+        # Separate server lifetimes keep the guest creation rate realistic.
+        # Keep the normal auth, write and throttling policies enabled.
+        with serve(binary, port, db, env):
+            routes.run(browser, base, db, report)
+        with serve(binary, port, db, env):
+            presentation.run(browser, base, db, wire, capture_speech, report)
+        ctx.close()
+        browser.close()
+
+
+def working_boxes(p, wire, tok, base, saved, done):
+    from playwright.sync_api import expect
+    concept = "arith.div.long"
+    endpoint = "study/lesson-state"
+    item = wire(f"lessons/{concept}/practice?count=6&kp_ordinal=1", tok)["questions"][0]
+    seq = wire(endpoint, tok).get("client_seq", 0)
+    wire(endpoint, tok, dict(client_seq=seq+1, concept_id=concept, pending_question=item))
+    sent = []
+    p.on("request", lambda r: sent.append(True) if r.url == base+"/api/study/answer" else None)
+    p.goto(base + "/learn?concept=" + concept)
+    hundreds = p.get_by_label("Hundreds quotient chunk", exact=True)
+    tens = p.get_by_label("Tens quotient chunk", exact=True)
+    draft = p.get_by_label("Your answer", exact=True)
+    hundreds.fill("100")
+    tens.fill("20")
+    draft.fill("12")
+
+    def wait_saved(boxes):
+        for _ in range(30):
+            state = wire(endpoint+"?concept="+concept, tok)["state"]
+            if state.get("draft") == "12":
+                require(state["pending_question"]["question"] == item["question"], "division item changed")
+                if state.get("visual_draft", {}).get("scratch_boxes", {}) == boxes:
+                    return
+            p.wait_for_timeout(100)
+        raise ValueError("working boxes and partial answer did not save together")
+
+    wait_saved({"h": "100", "t": "20"})
+    p.reload()
+    expect(hundreds).to_have_value("100")
+    expect(tens).to_have_value("20")
+    expect(draft).to_have_value("12")
+    p.get_by_role("button", name="Clear scratch", exact=True).click()
+    wait_saved({})
+    p.reload()
+    expect(hundreds).to_have_value("")
+    expect(tens).to_have_value("")
+    expect(draft).to_have_value("12")
+    require(not sent and not saved(concept), "scratch boxes counted as an answer")
+    done.append("ungraded working boxes")
+
+
+def scratch_while_opening(p, base, done):
+    # Hold the first actual read. A wait for an enabled textarea would hide
+    # the interval between pressing Scratch work and receiving saved notes.
+    path = base + "/api/study/scratch"
+    blocked = []
+    toggle = p.get_by_role("button", name="Scratch work", exact=True)
+    notes = p.get_by_label("My working space", exact=True)
+    line = "5100 + 5000 = 10100"
+
+    def hold_read(route):
+        if "text" not in route.request.post_data_json and not blocked:
+            blocked.append(route)
+        else:
+            route.continue_()
+
+    p.route(path, hold_read)
+    try:
+        toggle.click()
+        p.keyboard.type(line)
+        require(len(blocked) == 1 and notes.input_value() == line, "lost first scratch input")
+    finally:
+        if blocked:
+            blocked[0].continue_()
+        p.unroute(path, hold_read)
+    p.get_by_text("Scratch work saved", exact=True).wait_for()
+    require(notes.input_value() == line, "saved scratch displaced new work")
+    toggle.click()
+    done.append("scratch while opening")
+
+
+def widget(p, wire, tok, uid, owner, base, saved, done):
+    from playwright.sync_api import expect
+    # Selection order is randomized even with a fixed batch seed. Find a real
+    # strip whose requested denominator excludes our deliberate 9/15 miss.
+    item = None
+    for seed in range(101, 111):
+        batch = wire(f"lessons/{CID}/practice?count=6&seed={seed}&kp_ordinal=1", tok)
+        item = next((q for q in batch["questions"] if q["question"].startswith("A strip")
+                     and "denominator 15." not in q["question"] and r"\frac{3}{5}" not in q["question"]), None)
+        if item:
+            break
+    require(item, "no suitable live fraction strip")
+    wire("study/lesson-state", tok, dict(client_seq=1, concept_id=CID, pending_question=item))
+    p.goto(base+"/learn?concept="+CID)
+    field = p.locator("math-field")
+    check = p.get_by_role("button", name="Check", exact=True)
+    sends = []
+    p.on("request", lambda r: sends.append(r.post_data_json) if r.url == base+"/api/study/answer" else None)
+    scratch_while_opening(p, base, done)
+    require(not sends and not saved(), "scratch was scored")
+    # A blank numerator and a missing denominator both receive neutral
+    # guidance. Check the first digit independently, with no focus wait.
+    field.click()
+    p.keyboard.type("4/")
+    entered = field.evaluate("el => el.getValue('plain-text')")
+    require(re.sub(r"[\s()]", "", entered) == "4/" and not sends and not saved(),
+            "first edit lost between scratch and fraction field")
+    check.click()
+    p.get_by_text(re.compile("Write the full fraction with denominator")).wait_for()
+    require(not sends and not saved(), "incomplete answer was scored")
+    done.append("real placeholder")
+    sliders = p.locator("input[type=range]")
+    for i, n in enumerate([14, 9]):
+        sliders.nth(i).focus()
+        p.keyboard.press("Home")
+        for _ in range(n):
+            p.keyboard.press("ArrowRight")
+    for reload in (False, True):
+        if reload:
+            p.reload()
+        expect(sliders.nth(0)).to_have_value("15")
+        expect(sliders.nth(1)).to_have_value("9")
+        expect(field).to_have_js_property("value", "9/15")
+        p.get_by_text("Your strip: 9/15", exact=True).wait_for()
+        if not reload:
+            for _ in range(30):
+                bookmark = wire("study/lesson-state?concept="+CID, tok)["state"]
+                if bookmark.get("draft") == "9/15":
+                    break
+                p.wait_for_timeout(100)
+            require(bookmark.get("draft") == "9/15", "unsaved draft")
+    home = wire("next", tok)["family"]
+    require(home.get("resume") == "study" and home.get("href") == "/learn?concept="+CID,
+            "Home failed to resume the saved strip")
+    require(bookmark["pending_question"]["question"] == item["question"] and not sends and not saved(),
+            "question changed or draft earned credit")
+    done.append("rapid strip draft")
+    displayed = field.evaluate("e=>e.value")
+    with p.expect_response(base+"/api/study/answer") as reply:
+        check.click()
+    require(reply.value.status == 200 and reply.value.json()["correct"] is False, "wrong verdict")
+    miss = p.locator('[data-feedback-card="miss"]')
+    expect(miss).to_contain_text("9/15")
+    expect(miss).to_be_in_viewport(ratio=0.5)
+    require(p.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"), "horizontal overflow")
+    # Reading the correction comes first. Keyboard-only learners must be
+    # able to reach the next real field and type on the very first key.
+    expect(miss).to_be_focused()
+    p.keyboard.press("Tab")
+    jump = p.get_by_role("button", name="Go to the next answer", exact=True)
+    expect(jump).to_be_focused()
+    p.keyboard.press("Enter")
+    p.keyboard.press("2")
+    expect(field).to_be_focused()
+    require(field.evaluate("e=>e.getValue('plain-text')") == "2", "lost first key after correction")
+    done.append("mobile miss")
+    require(len(sends) == 1 and sends[0]["question"] == item["question"], "submission count or prompt changed")
+    verify_answer(displayed, sends[0]["answer"], saved())
+    done.append("saved answer")
+    sky = next(s for s in wire("grade4/sky", tok)["stars"] if s["concept_id"] == CID)
+    ready = wire("lessons/"+CID+"/readiness", tok)
+    report = wire("admin/lantern/evidence", owner, dict(student_id=uid))
+    topic = next(t for t in report["topics"] if t["concept_id"] == CID)
+    require(sky["tier"] == "charted" and ready["independent_mastered"] is False
+            and topic["practice"] == 1 and topic["practice_correct"] == 0 and topic["independent"] == 0,
+            "Sky, readiness and parent practice disagree")
+
+
+def plot_fraction(p, wire, tok, base, saved, done):
+    # Unlike an equivalence exercise this prompt can take whole numbers too.
+    # A unary minus in front of an empty numerator is a draft, not an attempt.
+    concept = "stat.data.line_plot"
+    batch = wire(f"lessons/{concept}/practice?count=6&seed=21&kp_ordinal=3", tok)
+    item = next(q for q in batch["questions"] if q["question"].startswith("Line plot"))
+    seq = wire("study/lesson-state", tok).get("client_seq", 0)
+    wire("study/lesson-state", tok, dict(client_seq=seq+1, concept_id=concept, kp_index=2, pending_question=item))
+    require(wire("study/lesson-state", tok)["state"]["pending_question"]["question"] == item["question"],
+            "failed to stage the line plot")
+    p.goto(base + "/learn?concept=" + concept)
+    sends = []
+    p.on("request", lambda r: sends.append(r.post_data_json) if r.url == base+"/api/study/answer" else None)
+    field = p.locator("math-field")
+    # MathLive can draw a caret one frame before keyboard events target it.
+    def focus_editor():
+        field.click()
+        p.wait_for_function("el => document.activeElement === el", arg=field.element_handle())
+
+    focus_editor()
+    p.keyboard.type("-/")
+    p.keyboard.press("ArrowDown")
+    p.keyboard.type("8")
+    draft = field.evaluate("e=>e.value")
+    require("placeholder" in draft and "8" in draft and "-" in draft, "incomplete fraction not entered")
+    check = p.get_by_role("button", name="Check", exact=True)
+    check.click()
+    p.wait_for_function("""() => document.body.innerText.includes('Finish the fraction.')
+                           || document.querySelector('[data-feedback-card="miss"]')""")
+    require(not sends and not saved(concept), "unfinished plot fraction was scored")
+    require(field.evaluate("e=>e.value") == draft, "unfinished plot fraction was lost")
+    focus_editor()
+    p.keyboard.press("Control+a")
+    p.keyboard.type("999/8")
+    require(field.evaluate("e=>e.getValue('plain-text')") in ("(999)/(8)", "999/8"),
+            "editor did not receive the complete fraction")
+    with p.expect_response(base+"/api/study/answer") as reply:
+        check.click()
+    require(reply.value.status == 200 and reply.value.json()["correct"] is False and len(sends)==1
+            and sends[0]["question"] == item["question"] and saved(concept) == [("999/8", 0, "practice")],
+            "complete plot miss did not grade once on the original item")
+    done.append("unfinished plot fraction")
+    spoken_example(p, done)
+
+
+def capture_speech(p):
+    # Inspect the production utterance, not the installed voice or Narrator.
+    # Suppress audio and supply a local voice even on headless machines.
+    p.evaluate("""() => {
+        window.qaSpeech = []
+        window.SpeechSynthesisUtterance = class { constructor(text) { this.text = text } }
+        Object.defineProperty(window, 'speechSynthesis', {configurable:true, value:{
+            cancel() {}, getVoices: () => [{lang:'en-US', localService:true}],
+            speak(u) { window.qaSpeech.push(u.text); u.onend?.() }
+        }})
+    }""")
+
+
+def spoken_example(p, done):
+    capture_speech(p)
+    p.get_by_role("button", name=re.compile("^Show why")).first.click()
+    example = p.locator("details[open]").filter(has_text="total lengths").first
+    example.get_by_role("button", name="Read aloud", exact=True).click()
+    texts = p.evaluate("window.qaSpeech")
+    require(len(texts) == 1 and "times times" not in texts[0] and
+            not re.search(r"[\\{}$*]", texts[0]) and "3 and 1 half" in texts[0],
+            "line plot speech leaked markup or lost the mixed-number total")
+    done.append("spoken worked example")
+
+
+def section_history(p, wire, tok, base, saved, done):
+    # A wrong first fraction followed by two right answers moves to a new
+    # section. A same-section reload cannot establish this handoff.
+    from playwright.sync_api import expect
+    concept = "frac.mixed.convert"
+    sends = []
+    p.on("request", lambda r: sends.append(r.post_data_json["question"])
+         if r.url == base + "/api/study/answer" else None)
+    p.goto(base + "/learn?concept=" + concept)
+    p.get_by_role("button", name=re.compile("^Try it|^Next")).first.click()
+
+    def pending(count):
+        for _ in range(60):
+            s = wire("study/lesson-state?concept=" + concept, tok).get("state") or {}
+            if s.get("answered", 0) == count and s.get("pending_question"):
+                return s
+            p.wait_for_timeout(100)
+        raise ValueError(f"no saved conversion after {count} attempts")
+
+    field = p.locator("math-field:visible").last
+    check = p.get_by_role("button", name="Check", exact=True)
+    miss = p.locator('[data-feedback-card="miss"]')
+    rows = []
+    for i in range(3):
+        state = pending(i)
+        question = state["pending_question"]["question"]
+        require(state.get("kp_index", 0) == 0 and "improper fraction" in question,
+                "wrong conversion direction")
+        w, n, d = map(int, re.findall(r"\d+", question))
+        answer = f"{w + n if i == 0 else w * d + n}/{d}"
+        field.click()
+        p.keyboard.type(answer)
+        with p.expect_response(base + "/api/study/answer") as graded:
+            check.click()
+        require(graded.value.status == 200 and graded.value.json()["correct"] is (i > 0)
+                and sends[-1] == question, "conversion grade or question changed")
+        rows.append((answer, int(i > 0), "practice"))
+    before = pending(3)
+    expect(miss).to_be_visible()
+    correction = miss.inner_text()
+    require(before.get("kp_index") == 1 and before.get("correct") == 2 and rows[0][0] in correction,
+            "expected one correction before the second section")
+    p.reload()
+    expect(check).to_be_visible()
+    expect(miss).to_have_count(1)
+    expect(miss).to_be_visible()
+    after = pending(3)
+    require(miss.inner_text() == correction and before["pending_question"] == after["pending_question"]
+            and after.get("kp_index") == 1 and after.get("correct") == 2 and len(sends) == 3
+            and sorted(saved(concept)) == sorted(rows), "section restart lost feedback or changed evidence")
+    done.append("section correction")
+
+
+def mixed_picture(p, wire, tok, base, saved, done):
+    # Check the first visible model, not the union of all numbers on a page.
+    # A resumed first section and a fresh introduction use different shells.
+    from playwright.sync_api import expect
+    concept = "frac.mixed.sub"
+    endpoint = "study/lesson-state"
+    sent = []
+    p.on("request", lambda r: sent.append(r.url) if r.url == base+"/api/study/answer" else None)
+    p.goto(base + "/learn?concept=" + concept)
+    prompt = p.get_by_test_id("think-before-reveal")
+    expect(prompt).to_contain_text("4 5/6")
+    expect(p.locator('[id^="think-reveal-"] [role=img]')).not_to_be_visible()
+    prompt.get_by_role("button", name=re.compile("^Show why")).click()
+    for fresh, index in [(True, 0), (False, 0), (False, 1)]:
+        if not fresh:
+            item = wire(f"lessons/{concept}/practice?count=3&kp_ordinal={index+1}", tok)["questions"][0]
+            seq = wire(endpoint, tok).get("client_seq", 0)
+            wire(endpoint, tok, dict(client_seq=seq+1, concept_id=concept, kp_index=index, pending_question=item))
+            p.reload()
+            expect(prompt).to_contain_text("5 2/8" if index else "4 5/6")
+            show = prompt.get_by_role("button", name=re.compile("^Show why"))
+            if show.is_visible():
+                show.click()
+        example = p.locator('[id^="think-reveal-"]' if fresh else 'details[open]').filter(has_text="sixths" if not index else "eighths").first
+        label = "5 2/8 \u2212 1 5/8 = 3 5/8" if index else "4 5/6 \u2212 1 2/6 = 3 3/6"
+        first = example.get_by_role("img").first
+        expect(first).to_be_visible()
+        require((first.get_attribute("aria-label") or "").startswith(label), "first diagram contradicts mixed subtraction")
+        expect(first.locator("[data-part]")).to_have_count(16 if index else 6)
+        expect(first.locator('[data-part="removed"]')).to_have_count(5 if index else 2)
+        if not index:
+            expect(example.get_by_role("img")).to_have_count(1)
+        capture_speech(p)
+        example.get_by_role("button", name="Read aloud", exact=True).click()
+        speech = p.evaluate("window.qaSpeech")
+        require(len(speech)==1 and ("5 and 2 eighths" if index else "4 and 5 sixths") in speech[0],
+                "the spoken example did not address this prediction")
+    require(not sent and not saved(concept), "opening a model created credit")
+    done.append("prediction and picture")
+
+
+def export_check(ctx, base, password, done, folder):
+    from playwright.sync_api import expect
+    p = ctx.new_page()
+    p.goto(base+"/family")
+    p.locator("[name=username]").fill("localparent")
+    p.locator("[name=password]").fill(password)
+    def button(name):
+        return p.get_by_role("button", name=name, exact=True)
+    button("Open parent access").click()
+    button("Open learning report").click()
+    button("Show supporting work").click()
+    expected = "Equivalent fractions (0 of 1 right in practice)"
+    expect(p.locator("body")).to_contain_text(expected)
+    section = p.locator("[data-work] details[data-report-block]")
+    lines = section.locator("p[data-report-text]")
+    count = lines.count()
+    topic_lines = lines.all_text_contents()
+    require(count > 0 and not section.evaluate("el=>el.open"), "missing collapsed topic control")
+    p.emulate_media(media="print")
+    try:
+        rendered = lines.evaluate_all("""els => els.filter(el => {
+            const r = el.getBoundingClientRect()
+            return r.height > 0 && r.width > 0 && el.checkVisibility({contentVisibilityAuto:true})
+        }).length""")
+        require(rendered == count, f"paper omitted unchecked topics ({rendered}/{count})")
+    finally:
+        p.emulate_media(media="screen")
+    require(not section.evaluate("el=>el.open"), "printing changed the on-screen topic list")
+    done.append("paper topic parity")
+    with p.expect_download() as download:
+        button("Download report").click()
+    path = folder / "report.html"
+    download.value.save_as(path)
+    q = ctx.new_page()
+    q.goto(path.as_uri())
+    expect(q.locator("body")).to_contain_text(expected)
+    html = q.locator("body").inner_text()
+    require(all(line in html for line in topic_lines) and len(topic_lines) == count,
+            "download omitted unchecked topics")
+    done.append("parent and HTML")
+    profile_handoff(ctx.browser, base, password, done)
+
+
+def profile_handoff(browser, base, password, done):
+    # Viewing a report, locking it or reloading it must not change learners.
+    ctx = browser.new_context(viewport={"width": 375, "height": 812})
+    try:
+        p = ctx.new_page()
+        p.set_default_timeout(10000)
+
+        def unlinked(stage):
+            exits = p.locator('a[href="/learn"], a[href="/sky"]').all_inner_texts()
+            require(exits == ["Start a new learner profile"],
+                    f"{stage}: an unlinked exit can silently create a new guest")
+            require(not p.evaluate("localStorage.mathua_guest_id"), f"{stage}: linked a learner")
+
+        def sign_in():
+            p.locator("[name=username]").fill("localparent")
+            p.locator("[name=password]").fill(password)
+            p.get_by_role("button", name="Open parent access", exact=True).click()
+            p.get_by_role("button", name="Restore this learner on this browser", exact=True).wait_for()
+
+        p.goto(base + "/family")
+        sign_in()
+        unlinked("viewing a saved profile")
+        p.get_by_role("button", name="Lock", exact=True).click()
+        p.get_by_role("button", name="Open parent access", exact=True).wait_for()
+        require(not p.get_by_test_id("family-selected-profile").count(), "profile still visible after lock")
+        unlinked("locked")
+        p.reload()
+        p.get_by_role("link", name="Start a new learner profile", exact=True).wait_for()
+        unlinked("reloaded")
+        sign_in()
+        p.get_by_role("button", name="Restore this learner on this browser", exact=True).click()
+        p.get_by_role("link", name="Back to learning", exact=True).wait_for()
+        linked = p.evaluate("localStorage.mathua_guest_id")
+        require(linked and not p.evaluate("localStorage.mathua_token"), "learner restore failed")
+        p.get_by_role("button", name="Lock", exact=True).click()
+        p.get_by_role("button", name="Open parent access", exact=True).wait_for()
+        p.get_by_role("link", name="Back to learning", exact=True).click()
+        p.wait_for_url("**/learn*")
+        require(p.evaluate("localStorage.mathua_guest_id") == linked, "locked exit changed a linked learner")
+        done.append("parent profile handoff")
+    finally:
+        ctx.close()
+
+
+def read_receipt(path, info, expected):
+    """Accept only the complete journey for this exact clean checkout and runner."""
+    try:
+        r = json.loads(path.read_text(encoding="utf8"))
+        require(r["status"] == "PASS" and r["stage"] == "complete", "journey incomplete")
+        require(info["dirty"] is False and info["commit"] and info["tree"] and
+                r["git"] == info and r["git"]["dirty"] is False, "candidate mismatch")
+        require(r["runner_sha256"] == fingerprint(),
+                "runner changed")
+        require(r["groups"] == {p: ["TestGrade4"+n for n in names] for p, names in GROUPS.items()}
+                and sorted(r["maintenance"]) == sorted(expected), "missing checks")
+        channel, version = r["browser"]
+        require(channel in ("msedge", "chrome", "chromium") and isinstance(version, str)
+                and version and r["live"] == LIVE, "missing browser evidence")
+        verify_curriculum(r["curriculum"])
+        frontend.verify_counts(r["frontend"])
+        require(type(r["forms"]) is int and r["forms"] == 2760, "missing answer form evidence")
+        scan = r["lesson_scan"]
+        outside = scan["outside_numeric_rules"]
+        require(type(r["replay_seed"]) is int and 1 <= r["replay_seed"] <= 1_000_000_000
+                and type(scan["replay_pairs"]) is int and scan["replay_pairs"] == r["forms"] and scan["replay_pairs"]*25 == scan["draws"]
+                and re.fullmatch(r"[0-9a-f]{64}", scan["replay_digest"]), "bad replay record")
+        require(all(type(scan[k]) is int for k in ("active", "visited", "draws"))
+                and scan["visited"] == 74 and scan["draws"] >= 69000 and scan["active"] >= 62
+                and isinstance(outside, list) and all(isinstance(x, str) and x for x in outside)
+                and len(set(outside)) == len(outside) == 74 - scan["active"], "invalid scan")
+        return r
+    except (OSError, ValueError, KeyError, TypeError) as err:
+        return {"status": "HOLD", "reason": str(err) if type(err) is ValueError else "absent or invalid receipt"}
+
+
+def run(root, channel, reports, env, git_info, catalog=None, validate=None):
+    reports.mkdir(exist_ok=True, parents=True)
+    dest = reports / "journey-latest.json"
+    receipt = dict(status="HOLD", groups={}, live=[], stage="preflight",
+                   scope="Synthetic Grade 4 software checks only", started=dt.datetime.now(dt.timezone.utc).isoformat())
+
+    def save():
+        with tempfile.NamedTemporaryFile(mode="w", dir=reports, delete=False, encoding="utf8") as f:
+            json.dump(receipt, f, indent=2)
+            f.write("\n")
+        os.replace(f.name, dest)
+
+    save()
+    try:
+        info = git_info(root)
+        receipt["git"] = info
+        require(info["tree"] and info["commit"] and not info["dirty"], "need a clean candidate")
+        require(root.resolve() == ROOT, "runner and candidate must share a checkout")
+        check_manifest(catalog, validate)
+        receipt["runner_sha256"] = fingerprint()
+        for key in ("DATABASE_URL", "JWT_SECRET", "JWT_SECRET_FILE", "MATHUA_DATA_DIR", "NEXT_PUBLIC_API_URL",
+                    "VIRTUAL_CLASSROOM_OUT", "MATHUA_GRADE4_BROWSER", "MATHUA_LOADTEST", "NEXT_PUBLIC_API_BASE",
+                    "NEXT_PUBLIC_API_BASE_URL", "NIGHTFALL_SENTINEL_FORMS"):
+            env.pop(key, None)
+        env.update(MATHUA_GRADE4="1", CGO_ENABLED="1", GOWORK="off", NEXT_PUBLIC_GRADE4="1", NEXT_PUBLIC_SAME_ORIGIN_API="1", NEXT_TELEMETRY_DISABLED="1")
+        with tempfile.TemporaryDirectory(prefix="sentinel-journey-") as name:
+            tmp = Path(name)
+            env["NIGHTFALL_FLIGHT_RECORDER_DIR"] = str(tmp / "captures")
+            receipt["stage"] = "HTTP and course rules"
+            # Store the seed before running so a failed sample can be reconstructed.
+            raw = env.get("NIGHTFALL_REPLAY_SEED")
+            require(raw is None or re.fullmatch(r"[0-9]{1,10}", raw), "invalid NIGHTFALL_REPLAY_SEED")
+            seed = int(raw) if raw is not None else secrets.randbelow(1_000_000_000) + 1
+            require(1 <= seed <= 1_000_000_000, "NIGHTFALL_REPLAY_SEED outside 1..1000000000")
+            receipt["replay_seed"] = seed
+            save()
+            sample = dict(env, NIGHTFALL_REPLAY_SEED=str(seed), NIGHTFALL_SENTINEL_FORMS=str(tmp/"forms.json"))
+            tests(root, sample, receipt)
+            require(all(test in receipt["groups"][pkg] and not sub for pkg, test, sub in MAINTENANCE.values()),
+                    "missing maintenance coverage")
+            receipt["maintenance"] = list(MAINTENANCE)
+            receipt["stage"] = "frontend and answer forms"
+            save()
+            receipt["frontend"] = frontend.run(root, tmp, sample)
+            receipt["stage"] = "production build"
+            save()
+            binary = build(root, tmp, env, info["commit"])
+            receipt["stage"] = "production browser"
+            save()
+            live(binary, env, channel, receipt)
+            require(receipt["live"] == LIVE, "partial browser journey")
+        require(git_info(root) == info and fingerprint() == receipt["runner_sha256"],
+                "candidate changed during run")
+        verify_curriculum(receipt["curriculum"])
+        receipt.update(status="PASS", stage="complete")
+    except Exception as err:
+        # Never save Playwright traces, HTTP bodies, bearer tokens or credentials.
+        receipt["error"] = str(err) if type(err) is ValueError else type(err).__name__
+        print(receipt["stage"], receipt["error"], flush=True)
+    receipt["finished"] = dt.datetime.now(dt.timezone.utc).isoformat()
+    save()
+    if receipt["status"] == "PASS" and read_receipt(dest, info, MAINTENANCE)["status"] != "PASS":
+        receipt.update(status="HOLD", stage="receipt reconciliation")
+        save()
+    print("Sentinel journey", receipt["status"], dest)
+    return 0 if receipt["status"] == "PASS" else 1
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--reports", required=True, type=Path, help="receipt directory outside the checkout")
+    parser.add_argument("--channel", choices=["msedge", "chrome", "chromium"], default="chromium")
+    args = parser.parse_args()
+    reports = args.reports.resolve()
+    if reports.is_relative_to(ROOT):
+        parser.error("use a scratch directory outside the repository")
+    return run(ROOT, args.channel, reports, os.environ.copy(), identity)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

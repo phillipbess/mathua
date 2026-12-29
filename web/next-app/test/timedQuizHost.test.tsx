@@ -226,6 +226,8 @@ describe('TimedQuizHost', () => {
     // Phone keypad: 4 and 3 also stay local with zero submits.
     fireEvent.click(screen.getByRole('button', { name: 'Use phone keypad' }))
     const phoneInput = await screen.findByLabelText('Your answer')
+    expect(phoneInput).toHaveValue('/')
+    expect(submitTimedQuizAnswer).not.toHaveBeenCalled()
     fireEvent.change(phoneInput, { target: { value: '4' } })
     expect(screen.queryByRole('alert')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Check answer' }))

@@ -13,7 +13,7 @@
 // layout on focus, report the value upward, drive Enter to submit. Nothing here
 // decides anything about grading or holds answer state.
 
-import { useCallback, useEffect, useRef, type MutableRefObject } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, type MutableRefObject } from 'react'
 // Side-effect import: this is what registers the <math-field> custom element.
 import 'mathlive'
 // Type-only: the runtime class comes from the custom element registry below.
@@ -32,6 +32,10 @@ import type { MathInputValue } from './types'
 export interface MathLiveFieldHandle {
   focus: (options?: FocusOptions & { immediate?: boolean }) => void
 }
+
+// A family editor can replace a focused text input between two keystrokes.
+// Apply the held value and transfer focus in the same commit, before paint.
+const useEditorHandoff = process.env.MATHUA_GRADE4 === '1' ? useLayoutEffect : useEffect
 
 // MathLive 0.111 queues focus for 60 ms. A learner who clicks the editor or
 // activates a keyboard shortcut can already be typing during that interval.
@@ -186,7 +190,7 @@ export default function MathLiveField({
   // Push an externally-owned value in, ChoiceOptions or visual strip filling the
   // field, or a reused card. Never echo onChange back to the host for a value
   // the host itself just supplied.
-  useEffect(() => {
+  useEditorHandoff(() => {
     const el = ref.current
     if (!el || value === lastPushed.current || value === lastPlainRef.current) return
     const currentLatex = el.value ?? ''
@@ -229,7 +233,7 @@ export default function MathLiveField({
   // already been pushed in by the value effect above, so the caret lands after it.
   // Mount only, from the render-time value: the input's blur arrives after the swap.
   const autoFocusOnMount = useRef(autoFocus)
-  useEffect(() => {
+  useEditorHandoff(() => {
     const el = ref.current
     if (!el || !autoFocusOnMount.current) return
     // The chunk can resolve after the learner has already reached another
@@ -237,7 +241,15 @@ export default function MathLiveField({
     // answer area (or nowhere); React 19 can run this mount effect late.
     const active = document.activeElement as HTMLElement | null
     if (active && active !== document.body && active !== el && !active.closest('.mathua-math-input')) return
-    el.focus()
+    if (process.env.MATHUA_GRADE4 === '1') {
+      if (disabledRef.current || el.readOnly) return
+      if (active && active !== document.body && active !== el && !el.closest('.mathua-math-input')?.contains(active)) return
+      const sink = keyboardSink(el)
+      if (sink) sink.focus({ preventScroll: true })
+      else el.focus()
+    } else {
+      el.focus()
+    }
     el.executeCommand('moveToMathfieldEnd')
   }, [])
 

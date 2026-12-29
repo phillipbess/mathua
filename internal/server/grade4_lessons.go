@@ -879,7 +879,7 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 					"Check that the remainder is smaller than the divisor",
 				},
 				ThinkPrompt:   "You pack 23 lanterns into crates that hold 4 each. If you have 4 full crates and 7 lanterns left, have you filled every crate you can?",
-				WorkedExample: "You pack $23$ lanterns into crates of $4$ and write \"$4$ full crates with $7$ left over.\" Why can't $7$ ever be the remainder when dividing by $4$?\n\nBecause $7$ still holds **another full crate of $4$**!\n1. Find the largest multiple of $4$ inside $23$: $5 \\times 4 = 20$ fits ($6 \\times 4 = 24$ is too big).\n2. Subtract the $20$ packed lanterns: $23 - 20 = 3$.\n\nSo $23 \\div 4 = 5$ with **remainder $3$** (always smaller than the divisor: $3 < 4$). When asked for the remainder, enter just the leftover amount: **$3$**.",
+				WorkedExample: "You pack $23$ lanterns into crates of $4$ and write \"$4$ full crates with $7$ left over.\" Why can't $7$ ever be the remainder when dividing by $4$?\n\nBecause $7$ still holds **another full crate of $4$**!\n1. Find the largest multiple of $4$ inside $23$: $5 \\times 4 = 20$ fits ($6 \\times 4 = 24$ is too big).\n2. Subtract the $20$ packed lanterns: $23 - 20 = 3$.\n\nSo $23 \\div 4$ gives $5$ full crates with **remainder $3$** (always smaller than the divisor: $3 < 4$). When asked for the remainder, enter just the leftover amount: **$3$**.",
 				Assets:        []lessons.Asset{},
 			},
 		},
@@ -931,7 +931,7 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 					"Repeat with smaller multiples until what remains is less than the divisor",
 					"Add the group counts to find the final quotient",
 				},
-				WorkedExample: "Take out friendly chunks of $6$ from **$98$** one piece at a time:\n1. Take **$10$** groups of $6$: $10 \\times 6 = 60$. Subtract: $98 - 60 = 38$ left.\n2. Take **$6$** more groups of $6$: $6 \\times 6 = 36$. Subtract: $38 - 36 = 2$ left.\n3. Add your partial quotients: $10 + 6 = 16$.\n\nSo $98 \\div 6 = \\mathbf{16}$ with remainder **$2$**.",
+				WorkedExample: "Take out friendly chunks of $6$ from **$98$** one piece at a time:\n1. Take **$10$** groups of $6$: $10 \\times 6 = 60$. Subtract: $98 - 60 = 38$ left.\n2. Take **$6$** more groups of $6$: $6 \\times 6 = 36$. Subtract: $38 - 36 = 2$ left.\n3. Add your partial quotients: $10 + 6 = 16$.\n\nSo $98 \\div 6$ gives **$16$** with remainder **$2$**. Check: $16 \\times 6 + 2 = 98$.",
 				Assets:        []lessons.Asset{},
 			},
 			{
@@ -1235,7 +1235,7 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 					"Write the leftover parts over the original denominator as a proper fraction",
 				},
 				ThinkPrompt:   "If you have $\\frac{11}{4}$ pies, how many whole pies can you make? How many fourths will be left?",
-				WorkedExample: "Now reverse the baker's log: how many whole pies and leftover fourths are inside **$\\frac{11}{4}$**?\n\nDivide $11 \\div 4 = 2$ whole pies with remainder $3$ fourths, so **$\\frac{11}{4} = 2\\frac{3}{4}$** (typed `2 3/4`).",
+				WorkedExample: "Now reverse the baker's log: how many whole pies and leftover fourths are inside **$\\frac{11}{4}$**?\n\nDivide the $11$ fourths into groups of $4$. You get $2$ whole pies with remainder $3$ fourths, so **$\\frac{11}{4} = 2\\frac{3}{4}$** (typed `2 3/4`).",
 				Assets:        []lessons.Asset{},
 			},
 		},
@@ -1675,7 +1675,7 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 					"Use the ones digit (0, 2, 4, 6 or 8) because every ten already splits into 5 pairs",
 				},
 				ThinkPrompt:   "In $78$, the tens digit $7$ is odd. Is $78$ odd or even, and which digit decides?",
-				WorkedExample: "In $78$, the tens digit $7$ is odd — so is $78$ odd or even?\n\n**Even!** Every ten ($10 = 5$ pairs) already splits into exact pairs with $0$ left over. Only the **ones digit** can leave a single unpaired lantern:\n- **Even** ($0$ left over): ends in **$0, 2, 4, 6$ or $8$** (like $8$ and $78$).\n- **Odd** ($1$ left over): ends in **$1, 3, 5, 7$ or $9$** (like $7$ and $79$).",
+				WorkedExample: "In $78$, the tens digit $7$ is odd — so is $78$ odd or even?\n\n**Even!** Each group of $10$ lanterns makes $5$ pairs with $0$ left over. Only the **ones digit** can leave a single unpaired lantern:\n- **Even** ($0$ left over): ends in **$0, 2, 4, 6$ or $8$** (like $8$ and $78$).\n- **Odd** ($1$ left over): ends in **$1, 3, 5, 7$ or $9$** (like $7$ and $79$).",
 				Assets:        []lessons.Asset{},
 			},
 			{
@@ -2041,7 +2041,7 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 					"Use only multiplication and division, with the product always as the dividend when dividing",
 				},
 				ThinkPrompt:   "Both $48 \\div 4 = 12$ and $48 \\div 6 = 8$ are true equations. Why does only one belong in the same fact family as $6 \\times 8 = 48$?",
-				WorkedExample: "Does $6 \\div 48 = 8$ belong in the same fact family as **$6 \\times 8 = 48$**?\n\n**No!** One $6 \\times 8$ array gives **exactly four** equations using **$6$, $8$ and $48$**:\n- $6 \\times 8 = 48$ and $8 \\times 6 = 48$\n- $48 \\div 6 = 8$ and $48 \\div 8 = 6$\n\nWatch out for impostors:\n- $48 \\div 4 = 12$ is true, yet it uses different factors ($4$ and $12$).\n- $6 \\div 48 = 8$ puts the wrong number first.\nEvery fact in the family must use the **same three numbers** ($6$, $8$ and $48$).",
+				WorkedExample: "Which division facts belong with **$6 \\times 8 = 48$**? Could $6 \\div 48$ give $8$?\n\n**No!** One $6 \\times 8$ array gives **exactly four** equations using **$6$, $8$ and $48$**:\n- $6 \\times 8 = 48$ and $8 \\times 6 = 48$\n- $48 \\div 6 = 8$ and $48 \\div 8 = 6$\n\nWatch out for impostors:\n- $48 \\div 4 = 12$ is true, yet it uses different factors ($4$ and $12$).\n- $6 \\div 48$ puts the wrong number first. Start with the total, $48$.\nEvery fact in the family must use the **same three numbers** ($6$, $8$ and $48$).",
 				Assets:        []lessons.Asset{},
 			},
 		},
@@ -2654,8 +2654,8 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 
 var grade4LanternFallbackLesson = grade4LessonSpec{
 	ConceptID:        "arith.mult.double",
-	Diagram:          "/diagrams/arithmetic/mult-area-model-nightfall.svg",
-	DiagramAlt:       "An area model splitting a two-digit number into tens and ones so each part is multiplied by the one-digit factor and added together.",
+	Diagram:          "/diagrams/arithmetic/mult-double-nightfall.svg",
+	DiagramAlt:       "6 rows of 23 lights. Each row has 20 round lights and 3 diamonds. The 120 round lights and 18 diamonds make 138 lights in all.",
 	DiagramMaxHeight: 350,
 	KPs: []grade4LessonKP{
 		{

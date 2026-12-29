@@ -100,6 +100,19 @@ describe('Nightfall ReadAloudButton and spoken prompt formatting', () => {
     expect(text).not.toMatch(hidden)
   })
 
+  it('replays the complete visible split wall through the last sum', () => {
+    const read = localReader()
+    render(<LanternLesson initial={{ step: 'return' }} />)
+    fireEvent.click(screen.getByText('Look back at the split wall'))
+    expect(screen.getByText('3 × 6 = 18')).toBeVisible()
+    expect(screen.getByText('(6 × 20) + (6 × 3)')).toBeVisible()
+    expect(screen.getByText('6 × 23 = 120 + 18 = 138')).toBeVisible()
+    const speech = read()
+    expect(speech).toMatch(/6 times 20 equals 120.*6 times 3 equals 18.*3 times 6 equals 18/)
+    expect(speech).toContain('120 plus 18 equals 138')
+    expect(speech.match(/138/g)).toHaveLength(1)
+  })
+
   it('connects rows, columns, grouped products and the sum in the example', () => {
     const read = localReader()
     render(<LanternLesson initial={{ step: 'amber' }} />)
@@ -218,6 +231,26 @@ describe('Nightfall ReadAloudButton and spoken prompt formatting', () => {
     expect(formatSpokenPrompt('$1^\\circ$')).toBe('1 degree')
     expect(formatSpokenPrompt('$\\frac{3}{4} - \\frac{1}{4}$')).toBe('3 fourths minus 1 fourth')
     expect(formatSpokenPrompt('X-marks and a 4-digit number')).toBe('X-marks and a 4-digit number')
+  })
+
+  it('keeps transitions and emphasis distinct from mathematical operators', () => {
+    expect(formatSpokenPrompt("Start at 4 -> 4, 10, 16.")).toBe('Start at 4 to 4, 10, 16.')
+    expect(formatSpokenPrompt('Compare 6 - 2 > 3')).toBe('Compare 6 minus 2 is greater than 3')
+    expect(formatSpokenPrompt('*$6$ times what number makes $42$?*')).toBe('6 times what number makes 42?')
+    expect(formatSpokenPrompt('Compute 3*4*2 and (4 + 12) x 9')).toBe('Compute 3 times 4 times 2 and the sum of 4 and 12 times 9')
+    expect(formatSpokenPrompt('Plant height in cm.')).toBe('Plant height in centimeters.')
+  })
+
+  it('speaks units outside math spans and keeps ordinary uses of in intact', () => {
+    expect(formatSpokenPrompt('**$28 + 15 = 43$ sq ft**')).toBe('28 plus 15 equals 43 square feet')
+    expect(formatSpokenPrompt('$1$ sq ft and $4$ ft')).toBe('1 square foot and 4 feet')
+    expect(formatSpokenPrompt('A rope is $48$ cm long.')).toBe('A rope is 48 centimeters long.')
+    expect(formatSpokenPrompt('1 ft = 12 in, 2 ft = 24 in and 3 ft = 36 in.'))
+      .toBe('1 foot equals 12 inches, 2 feet equals 24 inches and 3 feet equals 36 inches.')
+    expect(formatSpokenPrompt('$1\\text{ in}$ and $?\\text{ ft} = 72\\text{ in}$'))
+      .toBe('1 inch and how many feet equals 72 inches')
+    expect(formatSpokenPrompt('Keep the 4 in the tens place. Split 12 in half.'))
+      .toBe('Keep the 4 in the tens place. Split 12 in half.')
   })
 
   it('keeps each fraction and comparison intact in the spoken explanation', () => {

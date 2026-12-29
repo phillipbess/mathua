@@ -1,0 +1,190 @@
+"""Check each deployed Grade 4 example in its actual lesson and inspect the utterances."""
+from contextlib import closing
+import json
+import re
+import sqlite3
+import time
+
+from curriculum import verify_art, FIRST, LANTERN, evidence, inspect_lesson, inventory, normalize, require, verify_speech
+
+STAGES = ["deployed lesson contracts", "restored examples and speech", "Lantern studio replay"]
+MIXED = {
+    ("frac.mixed.add", 1): "1 2/8 + 2 3/8 = 3 5/8",
+    ("frac.mixed.add", 2): "1 5/6 + 2 4/6 = 4 3/6",
+    ("frac.mixed.sub", 1): "4 5/6 - 1 2/6 = 3 3/6",
+    ("frac.mixed.sub", 2): "5 2/8 - 1 5/8 = 3 5/8",
+}
+
+
+def displayed(locator):
+    # Read rendered MathML, not raw TeX. HTML text alone doubles equations
+    # and loses the distinction between 2/3 and 23.
+    return locator.evaluate(r"""container => {
+        if (!container.getClientRects().length || container.querySelector('.katex-error')) return '';
+        const copy = container.cloneNode(true);
+        function math(el) {
+          if (!el) return '[missing math]';
+          if (el.localName === 'annotation') return '';
+          if (el.localName === 'msup' && el.children[1]?.textContent === '∘') return math(el.children[0]) + '°';
+          if (el.localName === 'mfrac') {
+            const parts = [...el.children].map(math).map(v => /^\d+$/.test(v) ? v : '('+v+')');
+            return ' ' + parts.join('/');
+          }
+          if (el.localName === 'mo' && ![',', '(', ')', '°', '.'].includes(el.textContent))
+            return ' ' + el.textContent + ' ';
+          if (!el.children.length) return el.textContent;
+          return [...el.children].map(math).join('');
+        }
+        copy.querySelectorAll('.katex').forEach(el => {
+          el.replaceWith(math(el.querySelector('math')));
+        });
+        copy.querySelectorAll('style,script').forEach(el => el.remove());
+        copy.querySelectorAll('p,li,br,div').forEach(el => el.append(' '));
+        return copy.textContent.replaceAll('$', '\\$');
+    }""")
+
+
+def verify_picture(section, topic, index, lesson, label, art):
+    key = (topic, index)
+    kp = lesson["kps"][index-1]
+    shared = index == 1 and key not in MIXED or index > 1 and re.search(r"\bthe diagram\b", kp["worked_example"], re.I)
+    if shared:
+        svg = section.locator(".lesson-diagram svg").first
+        svg.wait_for(state="visible")
+        # Verify the visible, sanitized asset. An unchanged alt label can mask
+        # a diagram from a previous topic or a drawing stripped of its marks.
+        verify_art(svg.evaluate("s => new XMLSerializer().serializeToString(s)"), art, label)
+    figures = section.locator('[role=img]:not(svg),svg[role=img]:not(.lesson-diagram svg)')
+    labels = figures.evaluate_all('els => els.filter(e => e.getClientRects().length).map(e => e.getAttribute("aria-label"))')
+    wanted = [lesson["diagram_alt"]] if shared else []
+    if key in MIXED:
+        require(labels and normalize(labels[0]).startswith(normalize(MIXED[key])), label + ": wrong fraction picture")
+        labels.pop(0)
+    require(labels == wanted, label + ": diagram does not match the lesson")
+    if shared:
+        first = section.evaluate("""e => e.querySelector('.lesson-diagram').compareDocumentPosition(
+            e.querySelector('.katex-content')) & Node.DOCUMENT_POSITION_FOLLOWING""")
+        require(bool(first) == (key == FIRST or not kp.get("think_prompt")), label + ": supporting picture order")
+    return len(wanted) + int(key in MIXED)
+
+
+def check_section(page, topic, index, rows, lesson, capture_speech):
+    from playwright.sync_api import expect
+    label = f"{topic} section {index}"
+    kp = lesson["kps"][index-1]
+    capture_speech(page)
+    button = re.compile("^Show why")
+    has_prediction = bool(kp.get("think_prompt"))
+    if has_prediction:
+        prompt = page.get_by_test_id("think-before-reveal").last
+        prompt.locator(".katex-content").wait_for()
+        evidence(displayed(prompt.locator(".katex-content")), rows[index][0], label + " visible prompt")
+        expect(page.locator("details[open]").filter(has_text=kp["label"])).to_have_count(0)
+        prompt.get_by_role("button", name="Read aloud", exact=True).click()
+        prompt.get_by_role("button", name=button).click()
+    section = page.locator("details[open]").filter(has_text=kp["label"]).last
+    section.get_by_role("button", name="Read aloud", exact=True).click()
+    example = section.locator(".katex-content").last
+    evidence(displayed(example), rows[index][1], label + " visible example")
+    utterances = page.evaluate("window.qaSpeech")
+    require(len(utterances) == 1 + int(has_prediction), label + ": missing or duplicate read aloud")
+    if has_prediction:
+        verify_speech(kp["think_prompt"], utterances[0], label + " prediction")
+    verify_speech(kp["worked_example"], utterances[-1], label + " solution")
+    pictures = verify_picture(section, topic, index, lesson, label, rows[0])
+    require(page.evaluate("document.documentElement.scrollWidth <= innerWidth"), label + ": page overflows")
+    return len(utterances), pictures
+
+
+def lantern_replay(page, base, capture_speech):
+    # This route uses an interactive wall in place of LearnStepper's SVG.
+    # Compare the actual marks, visible steps and spoken partial products.
+    page.goto(base + "/learn?concept=" + LANTERN + "&wall=1")
+    studio = page.get_by_role("region", name="Lantern Observatory")
+    studio.get_by_text("Look back at the split wall", exact=True).click()
+    array = studio.locator("svg[role=img]")
+    array.wait_for(state="visible")
+    require(array.locator("circle").count() == 120 and array.locator("path").count() == 18,
+            "Lantern: wrong number of lights")
+    require(array.get_attribute("aria-label") ==
+            "6 rows of 23 lights. Each row has 20 blue circles and 3 amber diamonds.",
+            "Lantern: inaccessible split")
+    for text in ("6 × 20 = 120", "6 × 3 = 18", "3 × 6 = 18", "(6 × 20) + (6 × 3)", "6 × 23 = 120 + 18 = 138"):
+        studio.get_by_text(text, exact=True).first.wait_for(state="visible")
+    capture_speech(page)
+    studio.get_by_role("button", name="Read aloud", exact=True).click()
+    spoken = page.evaluate("window.qaSpeech")
+    require(len(spoken) == 1 and re.search(
+        r"6 times 20 equals 120.*6 times 3 equals 18.*3 times 6 equals 18.*120 plus 18 equals 138",
+        spoken[0], re.S) and spoken[0].count("138") == 1, "Lantern: missing or repeated spoken step")
+    require(page.evaluate("document.documentElement.scrollWidth <= innerWidth"), "Lantern: page overflows")
+
+
+def run(browser, base, db, wire, capture_speech, report):
+    rules = inventory()
+    curriculum = {}
+    count = 0
+    ctx = browser.new_context(viewport={"width": 390, "height": 844})
+    ctx.set_default_timeout(10000)
+    report["stage"] = STAGES[0]
+    try:
+        for topic, rows in rules.items():
+            lesson = wire(f"lessons/{topic}/kp")
+            path = lesson["diagram"]
+            require(path.startswith("/diagrams/") and path.endswith(".svg"), f"{topic}: bad diagram")
+            asset = ctx.request.get(base + path, max_redirects=0)
+            require(asset.ok, f"{topic}: missing diagram")
+            count += inspect_lesson(topic, rows, lesson, asset.body())
+            curriculum[topic] = lesson
+        require(count >= 616, "reduced arithmetic coverage")
+        report["live"].append(STAGES[0])
+        print("Checked", len(curriculum), "lesson contracts and", count, "exact comparisons", flush=True)
+        report["stage"] = STAGES[1]
+        # Server-issued questions and bookmarks, never a mocked application or
+        # alternate grading path. Seed access only. No credit for opening help.
+        u = wire("auth/guest", body={"name": "Guest"})
+        uid, tok = u["student_id"], u["token"]
+        with closing(sqlite3.connect(db)) as c, c:
+            c.execute("update students set diagnostic_completed=1 where id=?", (uid,))
+            c.executemany("""insert into concept_progress(student_id,concept_id,status,attempts)
+                             values(?,?,'MASTERED',5)""", [(uid, topic) for topic in rules])
+        page = ctx.new_page()
+        page.goto(base)
+        page.evaluate("([u,t])=>{localStorage.mathua_guest_id=u;localStorage.mathua_guest_token=t}", [uid, tok])
+        posts = []
+        page.on("request", lambda r: posts.append(True) if r.url.endswith("/api/study/answer") else None)
+        endpoint = "study/lesson-state"
+        spoken = pictures = sections = 0
+        for topic, rows in rules.items():
+            if topic == LANTERN:
+                continue  # custom studio, not a standard LearnStepper route
+            lesson = curriculum[topic]
+            for index in range(1, len(rows)):
+                report["stage"] = f"{topic} section {index}"
+                # Stay within the normal lesson-state write limit. Do not
+                # disable rate controls or retry/ignore a 429 response.
+                started = time.monotonic()
+                item = wire(f"lessons/{topic}/practice?count=3&kp_ordinal={index}", tok)["questions"][0]
+                seq = wire(endpoint, tok).get("client_seq", 0)
+                wire(endpoint, tok, dict(client_seq=seq+1, concept_id=topic, kp_index=index-1, pending_question=item))
+                page.goto(base + "/learn?concept=" + topic, wait_until="domcontentloaded")
+                n, m = check_section(page, topic, index, rows, lesson, capture_speech)
+                spoken += n
+                pictures += m
+                sections += 1
+                if sections % 25 == 0:
+                    print("Restored examples checked:", sections, flush=True)
+                time.sleep(max(0, 0.7 - (time.monotonic() - started)))
+        require((sections, spoken, pictures) == (155, 304, 96), "incomplete presentation sweep")
+        report["live"].append(STAGES[1])
+        report["stage"] = STAGES[2]
+        lantern_replay(page, base, capture_speech)
+        with closing(sqlite3.connect(db.as_uri() + "?mode=ro", uri=True)) as c:
+            require(not posts and not c.execute("SELECT 1 FROM attempts WHERE student_id=?", (uid,)).fetchone(),
+                    "opening examples created an attempt")
+        report["curriculum"] = dict(topics=len(curriculum), sections=sum(len(l["kps"]) for l in curriculum.values()),
+                                    comparisons=count, presented=sections, utterances=spoken, pictures=pictures,
+                                    lantern_replay=True)
+        report["live"].append(STAGES[2])
+    finally:
+        ctx.close()

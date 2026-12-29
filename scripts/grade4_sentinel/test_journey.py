@@ -1,0 +1,161 @@
+import json
+from pathlib import Path
+import tempfile
+import unittest
+
+import curriculum as c
+import journey as j
+
+
+class JourneyControls(unittest.TestCase):
+    def test_execution_required(self):
+        pkg = "./internal/server"
+        ok = dict(Package="mathua/internal/server", Action="pass")
+        named = dict(ok, Test="TestExample")
+        j.verify_tests([named, ok], pkg, ["TestExample"])
+        for events in ([ok], [named], [named, named, ok],
+                       [named, dict(named, Action="fail"), ok],
+                       [dict(named, Action="skip"), named, ok]):
+            with self.assertRaises(ValueError):
+                j.verify_tests(events, pkg, ["TestExample"])
+
+    def test_answer_agreement(self):
+        saved = [("9/15", 0, "practice")]
+        j.verify_answer("9/15", "9/15", saved)
+        for args in [("8/15", "9/15", saved), ("9/15", "8/15", saved),
+                     ("9/15", "9/15", saved * 2), ("9/15", "9/15", []),
+                     ("9/15", "9/15", [("8/15", 0, "practice")])]:
+            with self.assertRaises(ValueError):
+                j.verify_answer(*args)
+
+    def test_receipt(self):
+        info = dict(commit="candidate", tree="snapshot", dirty=False)
+        ids = list(j.MAINTENANCE)
+        scan = dict(visited=74, active=73, outside_numeric_rules=["topic"], draws=69000,
+                    replay_pairs=2760, replay_digest="3a"*32)
+        good = dict(status="PASS", stage="complete", git=info, live=j.LIVE, maintenance=ids,
+                    groups={p: ["TestGrade4"+n for n in v] for p, v in j.GROUPS.items()},
+                    runner_sha256=j.fingerprint(), forms=2760,
+                    frontend={f: spec[0] for f, spec in j.frontend.SUITES.items()},
+                    curriculum=dict(topics=74, sections=156, presented=155, utterances=304, pictures=96, comparisons=616, lantern_replay=True),
+                    browser=["msedge", "test"], lesson_scan=scan, replay_seed=14)
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "receipt.json"
+
+            def status():
+                return j.read_receipt(path, info, ids)["status"]
+
+            self.assertEqual(status(), "HOLD")
+            path.write_bytes(bytes([255]))
+            self.assertEqual(status(), "HOLD")
+            path.write_text(json.dumps(good))
+            self.assertEqual(status(), "PASS")
+            for delta in [dict(live=j.LIVE[:-1]), dict(groups={}), dict(frontend={}),
+                          dict(forms=2759), dict(curriculum=dict(good["curriculum"], lantern_replay=False)),
+                          dict(curriculum=dict(good["curriculum"], comparisons=615)), dict(curriculum=dict(good["curriculum"], utterances=303)),
+                          dict(maintenance=ids[:1]*4),
+                          dict(git=dict(info, tree="old")), dict(runner_sha256="old"),
+                          dict(replay_seed=True), dict(replay_seed=0), dict(replay_seed=1000000001),
+                          dict(lesson_scan=dict(scan, replay_pairs=2759)),
+                          dict(lesson_scan=dict(scan, replay_pairs=2760.0)),
+                          dict(lesson_scan=dict(scan, replay_digest="abc")),
+                          dict(lesson_scan=dict(scan, active=True)),
+                          dict(lesson_scan=dict(scan, draws=69000.0)),
+                          dict(lesson_scan=dict(scan, outside_numeric_rules=[]))]:
+                path.write_text(json.dumps(dict(good, **delta)))
+                self.assertEqual(status(), "HOLD", delta)
+
+    def test_route_inventory(self):
+        expected = {"Starting Check", "Learn", "Review", "Quiz", "Timed Quiz"}
+        self.assertEqual({f"{r} at {w}" for w in (390, 1280) for r in expected}, set(j.routes.STAGES))
+        self.assertEqual(len(set(j.LIVE)), len(j.LIVE))
+        self.assertEqual(len(j.LIVE), 29)
+        self.assertEqual(sum(len(group) for group in j.GROUPS.values()), 43)
+        self.assertEqual(len(j.MAINTENANCE), 4)
+
+    def test_deployed_roles(self):
+        topic = "arith.mult.double"
+        rules = c.inventory()
+        lesson = dict(concept_id=topic,
+                      diagram_alt="6 rows of 23 lights with 120 round and 18 diamond lights.",
+                      kps=[dict(label="Partial products", subgoals=["Split tens and ones"],
+                                think_prompt="6 × 23. Is 6 × 20 = 120 the last step before 123?",
+                                worked_example="6 × 23. 6 × 20 = 120. 6 × 3 = 18. 120 + 18 = 138.")])
+        root = j.ROOT / "web/next-app/public/diagrams/arithmetic"
+        chart = (root/"mult-double-nightfall.svg").read_bytes()
+        self.assertEqual(chart.count(b"<circle "), 120)
+        self.assertEqual(chart.count(b"6-6-6z"), 18)
+        self.assertEqual(c.inspect_lesson(topic, rules[topic], lesson, chart), 3)
+        for mutation in [(root/"mult-area-model-nightfall.svg").read_bytes(),
+                         chart.replace(b"138", b"1138"), chart.replace(b"<circle ", b"<use "),
+                         chart.replace(b"<circle ", b"<circle opacity=\"0\" ", 1),
+                         chart.replace(b"<circle ", b"<circle transform=\"translate(50)\" ", 1)]:
+            with self.assertRaises(ValueError):
+                c.inspect_lesson(topic, rules[topic], lesson, mutation)
+        for patch in [dict(think_prompt=""), dict(worked_example="23 + 6"), dict(diagram_first=True)]:
+            changed = dict(lesson, kps=[dict(lesson["kps"][0], **patch)])
+            with self.assertRaises(ValueError):
+                c.inspect_lesson(topic, rules[topic], changed, chart)
+        with self.assertRaises(ValueError):
+            c.evidence("12 feet", "12 square feet", "area")
+
+    def test_missing_marks_with_correct_labels(self):
+        topic = "arith.add.carry"
+        path = j.ROOT / "web/next-app/public/diagrams/arithmetic/add-carry-nightfall.svg"
+        chart = path.read_text(encoding="utf8")
+        art = c.inventory()[topic][0]
+        c.verify_art(chart, art, topic)
+        for tag in ("line", "rect"):
+            missing = c.re.sub("<" + tag + "[^>]+/>", "", chart)
+            self.assertEqual(c.svg_text(chart), c.svg_text(missing))
+            with self.assertRaisesRegex(ValueError, "changed drawing"):
+                c.verify_art(missing, art, topic)
+
+    def test_math_units_and_remainders(self):
+        good = [r"$1\text{ m} = 100\text{ cm}$", r"$3 \times \$28 = \$84$",
+                r"$47 \div 6 = 7\text{ R }5$", r"$1\text{ ft} = 12\text{ in}$"]
+        for equation in good:
+            self.assertEqual(c.arithmetic(equation, "test"), 1)
+        self.assertEqual(c.arithmetic(r"$2\text{ m } 35\text{ cm} = 2 \times 100 + 35 = 235\text{ cm}$", "test"), 2)
+        for equation in [r"$1\text{ kg} = 100\text{ cm}$", r"$1\text{ m} = 10\text{ cm}$",
+                         r"$47 \div 6 = 6\text{ R }11$", r"$3 \times \$28 = \$82$",
+                         r"$3 \text{ tens} = 3$", r"$1\text{ ft} = 10\text{ in}$"]:
+            with self.assertRaises(ValueError):
+                c.arithmetic(equation, "test")
+
+    def test_mathematical_contrasts(self):
+        self.assertEqual(c.arithmetic(r"$0.4 = 0.40 > 0.38$ and $1\frac{2}{8}+2\frac{3}{8}=3\frac{5}{8}$", "test"), 3)
+        for invalid in [r"$10 = 5$ pairs", r"$11 \div 4 = 2$", r"$3{,}000 - 1{,}458 = 1{,}541$",
+                        r"$4\frac{5}{6}-1\frac{2}{6}=3\frac{2}{6}$", r"$2 \times 8 = 12$"]:
+            with self.assertRaises(ValueError):
+                c.arithmetic(invalid, "test")
+        self.assertFalse(c.contains("85,013", "5,013"))
+
+    def test_spoken_mathematics(self):
+        for raw, good, bad in [
+            ("Start at 4 -> 4, 10, 16.", "Start at 4 to 4, 10, 16.", "Start at 4 minus is greater than 4, 10, 16."),
+            ("$28 + 15 = 43$ sq ft", "28 plus 15 equals 43 square feet", "28 plus 15 equals 43 feet"),
+            ("$48$ cm", "48 centimeters", "48 meters"),
+            (r"$3\frac{1}{2}$ inches", "3 and 1 half inches", "3 and 1 fourth inches"),
+            ("2 × 4", "2 times 4", "2 plus 4"),
+            ("35° + 55°", "35 degrees plus 55 degrees", "35 degrees plus 50 degrees"),
+        ]:
+            c.verify_speech(raw, good, "test")
+            with self.assertRaises(ValueError):
+                c.verify_speech(raw, bad, "test")
+
+    def test_frontend_must_execute_named_controls(self):
+        results = []
+        for file, (n, *titles) in j.frontend.SUITES.items():
+            checks = [dict(status="passed", title=t) for t in titles + ["other"]*(n-len(titles))]
+            results.append(dict(status="passed", name=file, assertionResults=checks))
+        total = sum(len(v["assertionResults"]) for v in results)
+        data = dict(success=True, numTotalTests=total, numPassedTests=total, testResults=results)
+        self.assertEqual(sum(j.frontend.verify(data).values()), total)
+        check = results[0]["assertionResults"][0]
+        check["status"] = "skipped"
+        with self.assertRaises(ValueError):
+            j.frontend.verify(data)
+        check.update(status="passed", title="unrelated passing test")
+        with self.assertRaises(ValueError):
+            j.frontend.verify(data)

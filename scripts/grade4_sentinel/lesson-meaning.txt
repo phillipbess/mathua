@@ -1,0 +1,232 @@
+# @topic|alternative description|visible SVG text|drawing signature
+# prediction|worked result   (~ separates required phrases, - means no prediction)
+@arith.add.carry|27 plus 36 equals 63|7 + 6 = 13|cb986c09804c0dde2c1af71a968cdb8711ad72bc8fddf46be4830f61de0fa5ad
+27 + 36~6 tens|7 + 6 = 13~27 + 36 = 63
+@arith.add.double|24 plus 31 equals 55|24 + 31 = 55|c3a8a2b0231a774ec6dd47c4630c20c27f874903e1c5420959d0ad91ee8fb9c1
+24 + 31~ones digits|4 + 1 = 5~no trade~24 + 31 = 55
+@arith.add.four_digit|2,648 plus 1,527 equals 4,175|2,648 + 1,527 = 4,175|e5062731602465bf66137291c478b77863c59c73c1b91dc3f1928d18ac98a1e0
+2,648 + 1,527~trade|8 + 7 = 15~6 + 5 = 11~2,648 + 1,527 = 4,175
+4,875 + 2,348~three columns|4,875 + 2,348~3 columns
+4,875 + 2,348~nearest hundred|nearest hundred~4,900 + 2,300 = 7,200
+245,680 + 138,475~nearest ten-thousand|ten-thousand~250,000 + 140,000 = 390,000~384,155
+@arith.add.missing_addend|total 79~total 68|79 - 34 = 45~68 - 26 = 42|1b78f2352439d131bcb6b07acdd96d7dcfa681d7d7e0b1376a965788e62bf191
+34 +~79|79 - 34 = 45~34 + 45 = 79
+26 more notebooks~68 notebooks|68 - 26 = 42 notebooks~42 + 26 = 68
+@arith.add.single|5 plus 4 equals 9|5 + 4 = 9|7a4d08d94fda56ca0d274c6ec4375fa2a1c8bcbd9a541d73d0133b269bb8253f
+-|5 blue shells~4 amber shells~5 + 4 = 9
+@arith.add.triple|246 plus 378 equals 624|246 + 378 = 624|20fa266571623c8b9b44e638f9b408695eea9cc158c771f7767add2ea1a50608
+246 + 378~hundreds digit|2 + 3 + 1 = 6 hundreds~246 + 378 = 624
+@arith.compare.whole|985 less than 1,024|985 < 1,024|125bc233dbf6d9ecaa3e48b0bc25db49558c519c9b94a002b87664efe1a9f887
+985 starts with 9~1,024 starts with 1|1,024 larger~985 < 1,024
+4,820~985~4,280~least to greatest|least to greatest: 985, 4,280, 4,820
+@arith.dec.add|3 full tenths columns~30 hundredths|3/10 = 30/100|b81a0c40186f9950ff2a3b8c4d73cf5c592f0525a344c536def412e965fe3dde
+3 full columns~hundredths|3/10 = (3 × 10)/(10 × 10) = 30/100~70/100 = (70 ÷ 10)/(100 ÷ 10) = 7/10
+3/10 and 4/100~hundredths|30/100 + 4/100 = 34/100
+7/10 inch~45/100 inch|7/10 inch~45/100 inch~115/100
+@arith.dec.compare|40 hundredths~38 hundredths|40 hundredths > 38 hundredths|f467f731b923650c24d4df8d45d7557ab84aca6bdbb42dd6bb6cbf71d56ece5a
+0.4 seconds~0.38 seconds|0.4 seconds~0.38 seconds~0.4 > 0.38
+0.07~0.7 and 0.70|0.07~0.7 = 0.70
+2.9 or 3.01|2.9 < 3.01
+@arith.dec.intro|2 ones plus 3 tenths|2.3 = 2 3/10|d9d1d57c1ded8c89c5bd64876deef6195e37c2f2a2f1a8b7b77ace5632bc2bae
+0.1 and 0.01|0.1 = 1/10~one tenth~0.01 = 1/100~one hundredth
+0.6 and 0.7~step 5|step 5 past 0.6 is 0.65
+@arith.div.basic|6 times 7 equals 42|42 ÷ 6 = 7|50fbb1ead315f0738fe30d6854a18a827d59d00564ddbdb6e852d83fe17e5271
+-|6 × 7 = 42~42 ÷ 6 = 7
+@arith.div.concept|6 rows with 4 lights per row|24 ÷ 6 = 4 per row|a987c14f518f7beb42ec66f57f333a3ae70dd4b20a458b3c45917ae222f3d6cb
+24 lights~6 rows~24 ÷ 6 = 4|24 ÷ 6 = 4 lights per row
+-|6 lights in each row~sharing finds lights per row~grouping finds rows
+@arith.div.interpret_remainder|8 passengers each~5 waiting|53 ÷ 8 = 6 remainder 5|4e106d8c6e7d867adf9cbec5844f7ac4a6c8c783865b10836a57f55c2526b22e
+8 passengers~53 passengers~full boats|53 passengers~6 full boats~5 passengers~7 boats
+24 campers~25 campers~6 campers|24 campers fill 4 vans~25 campers~5 vans
+@arith.div.long|2,418 divided by 6|2,418 ÷ 6 = 403|b8ce9959cc60fcc546b88931fc45d7cf33945b327a64960238c2dae53eafc45c
+536 by 4~428 ÷ 4~tens place|536 ÷ 4~134~428 ÷ 4~100 + 0 + 7 = 107
+3,216 by 4~hundreds|3,216 ÷ 4~32 hundreds~804
+1,525 life jackets~5 boats|1,525 ÷ 5~305 life jackets per boat
+1,219 ÷ 4~remainder|1,219 ÷ 4~304 R 3
+@arith.div.partial_quotients|10 groups of 6~6 groups of 6|10 × 6 = 60~6 × 6 = 36|6e1aec8b231ddeb057b56b69f9dd491d86759bed17d1ec2065373a50527c0a64
+98 by 6~quotient|98 ÷ 6 gives 16 with remainder 2~16 × 6 + 2 = 98
+75 by 4~leaving 3|75 ÷ 4~3 < 4~remainder is 3
+86 ÷ 5~50|86 - 50 = 36
+@arith.div.remainder|5 times 4 plus 3|23 ÷ 4~3 < 4|b0a9bb03e97674bce32cb001f5ace91451dbf60a5730d9cc8fe3203e09d989c8
+23 lanterns~crates~7 lanterns|23 lanterns~crates of 4~5 full crates~remainder 3~3 < 4
+@arith.estimate.sum|382 and 419~rounding to 400|382 + 419~400 + 400 = 800|b7bfbc0ceaeafc9d2a567f195c0027c427cacc6a10ba9e224bfc134b90c23c59
+382 + 419~nearest hundred|400 + 400 = 800~exact sum is 801
+684 - 219~nearest hundred|700 - 200 = 500~465
+@arith.factor.composite|49~7 times|49~7 × 7|4aa74e81c073345e0bb0567fb0884e1ae92cad66b0a8c46f646711f7ec2747df
+29 nor 49~prime|7 × 7~49~composite~29
+39 is composite~factor pair|3 × 13~39~composite
+@arith.factor.divisibility|ones-digit rules~2, 5 and 10|ones-digit rules~2 × 5|3379f7aeea882473564b28064d84fd2db2172dda71beded674d19452b9862e40
+135~ones digit|135 ends in 5, so yes~135 ends in 5, so no
+234~digit sum|234~2 + 3 + 4 = 9
+124 is even~135~divisible by 6|124 is even~6 does not divide 124~135
+@arith.factor.even_odd|8 lanterns in 4 pairs|8 is even~4 pairs|550fd388011758599daa3467d98ff7b6ecf03d684f5c3cfaa2306b1610607071
+78~odd or even|10 lanterns makes 5 pairs~0 left over~8 and 78
+5 + 7~even or odd|odd + odd = even~1 + 1 = 2 leftovers
+3 × 4~odd or even|product is even~3 × 5 = 15
+@arith.factor.find|factor rainbow for 24|2 × 12 = 24|8ce712806090b9438e2759f2caa8f1637bf7a559b10d544172f35fe602c762ad
+factor pairs of 24|1, 2, 3, 4, 6, 8, 12, 24
+4 a factor of 18|18 ÷ 4 leaves remainder 2
+@arith.factor.multiple|6 factors of 12|factors of 12~multiples|bfb13c202997779d10978ad860d09c15a4d4054f5f8134b0957769e859b88ef3
+6 minutes~minute 32|32~36~minutes
+24 a factor of 12 or a multiple of 12|24~first positive multiple
+@arith.factor.prime|13~prime|13: prime~exactly 2 distinct factors|9516b55930db22632b3d365d366bbd8c78010998545e677503723d63360bb681
+13 dots~equal rows|13~3 × 5~15 is composite
+2 prime~1 neither prime nor composite|2~1 is neither prime nor composite
+@arith.money.change|3.65 to 5.00|3.65 paid with 5.00~100 cents|919e08934810802defcd2e6f555bd6b37aa04a99de046ac721bfb01d0b06a446
+$3.65~$4.00~35 cents|35 + 100 = 135 cents~$3.65 + $1.35 = $5.00
+$6.75~$10.00~$3.25|$6.75~$10.00~$3.25
+@arith.mult.2_5_10|ten jumps of 2|count by 2~count by 5~count by 10|eb79b66a9d6e90c080130e858ef4ba0d571b0319db46a6bf45f37a98198ae640
+-|count by 5~2 × 10 = 20
+@arith.mult.area_model|24 times 16~20 plus 4|24 × 16 = (20 + 4) × (10 + 6)|4ec5d90bcde256b0f4c3ee5ad06e8de139b011c11772ac72df5f158b4e835d2f
+24 × 16~20 × 10 + 4 × 6|4 × 10 = 40~20 × 6 = 120~160 tiles uncounted
+23 × 14~four boxes|23 × 14~322
+@arith.mult.concept|three equal rows of 8|8 + 8 + 8 = 3 × 8 = 24|cf42a4d8fc47a7f19a3a135d184ddcb97865f567efb07aae396dfcef996a4425
+3 equal rows~8 lights in each row|8 + 8 + 8 = 24~3 × 8 = 24
+@arith.mult.double|6 rows~23~120~18|6 × 23~6 × 20 = 120~6 × 3 = 18~120 + 18 = 138|3cd4a49b9efcf927ccfe63ac3ee9727d0a0ee9b765be7560344e9d176b303177
+6 × 23~6 × 20 = 120~123|6 × 23~6 × 20 = 120~6 × 3 = 18~120 + 18 = 138
+@arith.mult.tables|3 rows of 4|3 × 4~4 × 3|380ef5ebadb0a4153e2af796592614538a211469915fe219a9506693d800a950
+-|5 × 7 = 35~35 + 7 = 42
+@arith.mult.triple|2,305 times 4|2,305 × 4~2,000 × 4|9d7f0e0c6adc68c67d09b574f15f537425298e972156ef95040c169fb133df58
+346 × 4~408 × 6|346 × 4~1,384~408 × 6~2,448
+3,204 by 3~9,000|3,204~9,612
+3 trips~1,250 passengers|3,750 passengers~1,000 × 3
+@arith.mult.two_by_two|30 plus 8 by 20 plus 6|38 × 26 = 988|7f031d52ac4c2986cb70aec74ab39471a6eb1627cb41d80ee03523afad482b46
+38 × 26~1,000|600 + 160 + 180 + 48 = 988~estimate of 1,000
+38 crates~26 lanterns|38 × 26~988 lanterns
+38 crates~23 lanterns|40 × 20 = 800 lanterns~874
+@arith.ops.compensation|47~forward 10 to 57|47 + 9 = 47 + 10 - 1|5d2087d400490cb22ac6973d41c90d45b0b80042f9917e827d0cfd509058b6b8
+add 9, 8 or 7~10|47 to 57~back 1 to 56
+47 + 9~57|57 - 1 = 56~47 + 8 = 47 + 10 - 2
+add 10 to 47~tens place|10 tens~1 hundred~90 + 10 = 100
+@arith.ops.doubling_halving|equal-area~12 by 25|12 × 25~6 × 50~3 × 100|c46cf3422586584fd42eb025f793d012d5d7c6f2eac6c75fde28f4e15329d69a
+12 × 25~double 25 to 50|halve one, double the other~by 4
+12 × 25~50~doubling 12|12 ÷ 2 = 6~12 × 25 = 6 × 50
+even factor~ending in 5|6 × 50~3 × 100 = 300
+@arith.ops.fact_families|6 by 8 dot array totaling 48|6 rows × 8 cols = 48|b3d1b7b59e966faaee51da8774f0f670e7ee315bd192f91ab537e047e834e604
+product is 48~one factor is 6|48 ÷ 6 = 8~6 × 8 = 48
+48 ÷ 4 = 12~48 ÷ 6 = 8|48 ÷ 6 = 8~48 ÷ 8 = 6~same three numbers~6, 8 and 48
+@arith.ops.making_ten|splitting 7 into 2 plus 5|8 + 7 = 10 + 5 = 15~28 + 7 = 30 + 5 = 35|fc3f25293a799aa2b207833155a0a1da8c65183f6598a8360cf77cf2ed4ea25c
+8 to reach 10~28~30|8 + 2 = 10~28 + 2 = 30
+28 + 7~30|28 + 2 = 30~7 - 2 = 5
+7 into 2 + 5~28 + 7|10 + 5 = 15~30 + 5 = 35
+@arith.ops.near_doubles|7 blue circles|7 + 8 = 7 + 7 + 1 = 14 + 1 = 15|1e5051a8b3db14f92aa12b1d6f355ab9df8fb4563154dcde6b48ca383ac4b46e
+7 + 7 = 14~7 + 8|14 + 1 = 15~8 + 7 = 15
+8 + 8~8 + 10~8 + 9|1 more~giving 17~2 more~giving 18
+@arith.order_ops.basic|3 loose~4 brass crates|3 + 4 × 2 = 3 + 8 = 11|b78b479da4144bd64cfe41cdab0b13bb7c1be026d9cc04bb8b6d747f25d88a9e
+3 loose~4 crates of 2|3 + 4 × 2~11~20 - 3 × 4 = 20 - 12 = 8
+20 lanterns~3 crates of 4|20 - 3 × 4~8~(20 - 4) × 3 = 48
+@arith.place.expanded|4,305~4 thousands|4,305~4,000 + 300 + 5|0436791d5828242d29ed2e3f546bd0201a015eef2707e56bd3dfb172061b7a38
+4,305~three parts|4,000 + 300 + 5~skip
+6,000 + 40 + 8~648|0 placeholder~6,048
+forty-two thousand~three hundred eight|42,308~305,074
+@arith.place.hundreds|347 equals 300 plus 40 plus 7|347 = 300 + 40 + 7|f6828ba6f8ea04f95ac0f41b06d714ec187855620e4221e2ab7600b9a8262e15
+347 and 743~3|347 = 300 + 40 + 7~10 tens trade for 1 hundred
+@arith.place.millions|3,425,618~millions|3,425,618~3 million~3,000,000|20c187708d7852f9378d42881f04c54420eae26046cfd4a8e47e6e6e999ca8b4
+3425618~commas|5 thousands~618~6 hundreds
+3,425,618~whole millions|425,618~3 whole millions
+3,425,618~4,018,085|425 thousands~18 thousands
+@arith.place.tens|47 with 4 ten-rods~7 ones cubes|47 = 40 + 7~74 = 70 + 4|c86455018f6952777eb86d9abcfc8dd62260d58c9ebcecfaf6f78af1121f7e34
+47 and 74~digits 4 and 7|ones place~digit
+2 tens and 13 ones~10 ones|30 + 3 = 33~213
+@arith.place.thousands|4,382~thousands|4,382 = 4,000 + 300 + 80 + 2|3d69dea6e1a5cf9dd5ad5d24721b1a647690873d1556d75d12dc8035a48a20dd
+4,382~4,000|4,382 = 4,000 + 300 + 80 + 2
+4,472~times as great|10 times as great~100 times as great
+@arith.round.hundreds|300 to 400~midpoint 350|342 → 300~368 → 400|43e313136193147262897f9a3fa51450034ed87ba9e6a1d51e073b4ee8f6c99b
+342 closer~midpoint 350|368 rounds up to 400~tie 350~rounds up to 400
+@arith.round.thousands|4,000 to 5,000~midpoint 4,500|nearest thousand~midpoint 4,500~4,320|6942310566fc8f18c58fde852e21bc3ec1260ec6e3548facf263e3ab726f2940
+24,680 pounds~two thousands|25,000~4,680 rounds up to 5,000~midpoint 4,500
+548,260~nearest 10,000|550,000~midpoint 49,950~50,000
+@arith.sub.borrow|58 minus 23 equals 35~no trade|8 ≥ 3~trade 1 ten for 10 ones|2e95569729de7191aa5e83347d0d06de13138ec38b5677c34c8befafd6d46d0b
+61 - 28~1 and 8|12 - 7 = 5 ones~4 - 2 = 2 tens~25 + 27 = 52
+@arith.sub.double|6 ten-rods~4 tens|68 - 25~60 - 20 = 40|4f3c26666cd85ffc328677811f63f010152872d7d05a44dcfe2ca531258ea1bd
+64 - 24~4 - 4 = 0|60 - 20 = 40~0 placeholder
+34 shells~79 shells|9 - 4 = 5~45 shells~34 + 45 = 79
+@arith.sub.single|nine circles~six blue|9 - 3 = 6~6 + 3 = 9|778c78800901dabe070e78a4c73f9ee0af023309e29aeea2226146a3a7970631
+-|9 - 3 = 6~what plus 3 makes 9
+@arith.sub.zeros|400 into 3 hundreds, 9 tens and 10 ones|400 - 158~242|011875734a81a27d0680b8329c3285491a5ec26097a9e26cbe9cc9840a05d55c
+3,000 - 1,458~2 thousands|1,542 + 1,458 = 3,000
+400 minus a missing number~242|400 - 242 = 158~242 + 158 = 400
+502,400 - 168,735~1 hundred for 10 tens|502,400 - 168,735 = 333,665~333,665 + 168,735 = 502,400
+@arith.time.elapsed|2:45 p.m. to 3:20 p.m.|2:45 p.m. to 3:20 p.m.~1 hour = 60 minutes|296bb581518479523041de8d1a2ca73494998682ccfd3b9e1224208625ecdcbc
+2:45 p.m.~3:20 p.m.~minutes|15 + 20 = 35 minutes
+4:40 p.m.~35 minutes|5:15~60 - 20 = 40~4:40 p.m.
+@arith.word.comparison|1 bar of 6 lanterns|4 times as many~4 more|fe991ec0a51cbe181f27ef53f09664198b93626274c6dd33e9802dfcda1e0d6f
+6 lanterns~4 times as many|24~equal bars~adds on
+48 cm~6 times as long|8 cm~35 - 5 = 30 more shells
+14 compasses~3 times as many|42~14 crates~6 × 14 = 84
+@arith.word.multi_step|4 equal crate boxes~12 life vests~48|4 × 12 - 9 = 39|038b659d3fd4de2df9ccadc0f72b3b63cebf8b185c01a69e5a854e17b0144c0f
+4 crates of 12~9 vests|48~39~6 + 5 = 11
+29 fish~18 fish~6 fish|47~8~48 ÷ 6 = 8~0 left over
+$200~3 helmets~$28~4 vests~$15|$150 spent~$50~$56
+4 crates of 12~9 vests~n stands for|39~(12 + 9) × 4 = n~21 × 4 = 84
+@frac.add.same|8-part bar~2 eighths~3 more eighths|2/8 + 3/8~5/8 total|d4e6508d0443af861d62eacd3b92026711fc28d55e9b217d1aab33dbe627272d
+2/8~3/8~5/16|5/8~2/8 + 4/8 = 6/8~3/4
+5/8 = 2/8 + 3/8~three|5/8~7 - 4 = 3~3/8
+7/8 mile~3/8 mile|7/8 - 3/8 = 4/8 mile~3/8 + 4/8 = 7/8
+@frac.basics.concept|5 equal parts~3 shaded~3/5|5 equal parts~3 shaded = 3/5|77204436cee902e92ac924c33b555d9ab7f15b68d6dc4bdafcf72f05625393fd
+5 pieces~3 are shaded~different sizes|5 equal parts~1/5 of the whole~3/5
+@frac.basics.equivalent|equal-length~2/3~4/6|2/3 = 4/6|eb6520c6cb180d284b49024644cadeaab01709226dc73eb43a781e0e2e93ff55
+2/3~6 equal slices~4/6|6 ÷ 3 = 2~2 × 2 = 4 shaded sixths
+@frac.basics.number_line|0 to 1~4 equal jumps of 1/4|0 to 1~1/4 2/4 3/4|a7686ae8a8fadc76bb7fd35c451c089c20d0c8ad1a20afa5a7450cc708ffe31e
+0 to 1~4 equal jumps~1 jump to the left|3 jumps right from 0~3/4
+@frac.basics.parts|3/4~3 labeled as numerator|numerator = 3~denominator = 4|8bad74c4801102ed3afe5ef5893c27829b290e7f851ca51549ab1ca142e7c269
+3/4 and 4/3~less than 1 whole|3 parts out of 4 equal parts~4 thirds~more than 1 whole
+@frac.mixed.add|3 fifths and 4 fifths make 7 fifths|2 3/5 + 1 4/5~4 2/5|60dc8a384a37b812020d280fae0b8700592729bd1349c8bdbd824e4418d10638
+1 2/8 + 2 3/8~under 1 whole|5/8 < 1~1 2/8 + 2 3/8 = 3 5/8
+1 5/6 + 2 4/6~over 4|4 3/6~2 3/5 + 1 4/5~4 2/5
+@frac.mixed.convert|2 whole bars~8 fourths|1 whole (4/4)~3/4~11/4|c53628723cdb924c22b4c8e4c6e1ddb03d6efc9c1b095c2b558a708ce00439f2
+4 fourths~2 3/4 pies|2 × 4 = 8 fourths~2 3/4 = 11/4
+11/4 pies~fourths|2 whole pies with remainder 3 fourths~11/4 = 2 3/4
+@frac.mixed.sub|1 whole into 5 fifths~3 and 6|4 1/5 - 1 3/5~2 3/5|a3a77f24a91af5ace32cc5b4b56e93389159fb6dd9bc7c763a20af2b420f5675
+4 5/6 - 1 2/6~sixths|3 3/6~fractions cancel to 0~whole number 3
+5 2/8 - 1 5/8~trade 1 whole|3 5/8~4 1/5 - 1 3/5~2 3/5
+@frac.mult.whole|three separate groups of 2 fifths|3 × 2/5~2/5 + 2/5 + 2/5~6/5|1de7bd8f9264865f7cf43f9cb5759a1bf49db9d5a237816a9cacaa9d9cc16bfb
+1/8 pieces~5/8|5/8~3 × 2/5 = 6/5
+three ferry lamps~2/5 cup|2/5 × 3 = 6/5~6 × 2/3 = 12/3 = 4
+4 batches~2/3 cup|4 × 2/3~8/3 cups~2 2/3 cups
+@frac.ops.benchmark|0 to 1~benchmark 1/2|3/8 < 1/2~5/8 > 1/2~4/8 = 1/2|968d9aef731f7d697df82f5a5b8867c60b836c3b0fad33a563d90a8d41480048
+3/5~greater than 1/2|3/5 > 1/2~4/8 = 1/2
+@frac.ops.compare|equal-length bars~twelfths|2/3 = 8/12~3/4 = 9/12~8/12 < 9/12|93f538b44e040227653e3cecfaac278314636c6874d6baf664d969fa826c5137
+3 pieces~4 pieces|1/3 > 1/4~common denominator
+1/2 of a small sandwich~foot-long sandwich|1/4 of a 16-inch ribbon~4 inches~1/2 of a 6-inch ribbon~3 inches
+@frac.sub.same|7 eighths~removing 3 eighths|7/8 - 3/8~4/8 left~1/2|c25924123d92f624cd5055833e787b3a8a8c99cd7b8e4837f560817e6e65f0a3
+7/8 full~3/8 of a tank|7/8 - 3/8 = 4/8~1/2 of the tank
+3/8 yard~7/8 yard|larger fraction first~7/8 - 3/8 = 4/8 yard longer
+@geo.basic.angle_measure|20 degrees~75 degrees|protractor~20°~75°~55°|bdabde6406d68e02435c896b6e86d120b703a99ba0617c66e5bc43ee3acad56c
+20 degrees~75 degrees~same scale|75° - 20° = 55°~acute~obtuse
+35 degrees and 55 degrees~without overlapping|35° + 55° = 90°
+90-degree corner~35 degrees|90° - 35° = 55°~180° straight angle
+@geo.basic.angles|90 degree square corner|acute~45°~90°~180°|181416f23e7175bac47a7a4e008e177b962d7319f004b988c05de7054c62d552
+130 degrees~square corner|between 90° and 180°~130°~straight
+45-degree angle~twice as long|longer or shorter arms~45°
+360~1/12|60/360 = 1/6~150 ÷ 30 = 5 twelfths~5/12
+@geo.basic.points_lines|point A as a single dot~segment AB|point A~line~ray~segment|b3057fd33adf8eccb937baa38c9725b7a2db0a1a172e1d8050b59257e29cddc9
+two handles~beam~bulb|segment~ray~0 endpoints~both directions
+cross like an X~50 degrees|90° square corner~50° makes intersecting lines
+@geo.quad.area|6 by 4~24 square meters|4 rows of 6 squares~24|b8f7426c39e75112ec366e9403e51a4cf3370e6616dac28dc1f18c3f85f0625b
+16 m of fence~4 m by 4 m~6 m by 2 m|16~12~6 × 4 = 24 square meters
+56 square feet~8 feet|7~22 - 20 = 2 ft more border
+@geo.quad.perimeter|8 by 5 meter rectangle~outside|outside edges~26|333e9cb3eba1dc95ef9f93611ce63e70e5898b7ac5b55041464828e1bb614919
+perimeter of 30 m~length of 9 m|9 + 9 = 18 m~30 - 18 = 12 m~12 ÷ 2 = 6 m
+@geo.quad.types|five quadrilaterals~trapezoid|trapezoid~1 pair parallel sides~rectangle~rhombus~square|4bba46db56e09f6db4b56cb26c3281a0410824564d2ad2cf6d0daea9293ce62f
+4 equal sides~square~rhombus|4 right angles~never changes
+two pairs of parallel opposite sides~every parallelogram|every rule~counterexample
+@geo.transform.symmetry|6 by 3 non-square rectangle|rectangle (6×3)~2 lines~diagonal|612c0220b3b315f4ff2154c4b2f2537faa019b2cc0e6678a6a7ec0b7afee245d
+6 by 3~diagonal|2 lines~neither a rectangle nor a rhombus~0 lines
+letters A and S~middle|1 line straight down~S has 0 lines
+@geo.triangle.types|acute triangle~65, 55|acute~60° 65° 55°~all 3 < 90|8545be4b2063ae868b69ddda72acdc07ad4be6209dd82b78abd5975dc83495e6
+right triangle~90-degree|isosceles~at least 2 equal sides~scalene~0 equal sides
+@prealg.func.rule|additive pattern starting at 4|add 6~5th number is 28|06254142907b7496008b060d0654e5d0f60e21f57c9f146456325872e559d352
+4, 10, 16~add 6|28~2, 6, 18, 54~multiply by 3
+2 permanent corner stars~4 stars per panel~5 panels|22~5 × 5 = 25 tiles
+3~add 5~odd step|adding 10~30th number still ends in 8
+@prealg.measure.convert|three 100-cm meter bars~40-cm|convert larger units first~340|8d80b2325a000a3bf2b6b62ce76a9d0392cc2d241df089503bd740028744f79b
+2 km 50 m~250 m|2,000 + 50 = 2,050 m~hundreds place
+3 hr 20 min~320 minutes|3 × 60 = 180 min~180 + 20 = 200 min
+2 m 35 cm~180 cm|235 - 180 = 55 cm~235 + 180 = 415 cm
+1 ft = 12 in~3 ft = 36 in|5 × 12 = 60 in~72 ÷ 12 = 6 ft
+@stat.data.line_plot|shell lengths in inches~0 to 2|0 to 2 by 1/4~each X = 1 shell~8 shells total|b4836b7cf4bfe679fd55fae6d44a991b9dbfc60fb7bac6d6c5583cc60ed2b94d
+three X-marks~1 inch~two|right of 1~2 shells~left of 1~2 + 1 = 3 shells
+0 to 2 inches~1/4 inch~1 3/4 inches|1 1/2 inches~1 3/4 + 1/4 = 1 4/4 = 2 inches
+two shells~1 3/4 inches~3 inches|2/4 inch~3 2/4 - 2/4 = 3 inches
+favorite sport~how many hours|Monday~Tuesday~12 - 6 = 6 books

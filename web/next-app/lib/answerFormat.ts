@@ -101,6 +101,18 @@ function fractionSlots(raw: string): [string, string] | null {
   return [unwrapFractionSlot(left), unwrapFractionSlot(pair[1]!)]
 }
 
+// MathLive serializes an empty fraction slot as (()). Show the learner's
+// editable slash on the phone keyboard. Leave complete expressions untouched.
+export function editablePhoneDraft(value: string): string {
+  const match = value.match(/^([+\-−]?)(?:(\d+)\s*)?\((\d*|\(\))\)\/\((\d*|\(\))\)$/)
+  if (!match) return value
+  const [, sign, whole, top, bottom] = match
+  const numerator = top === '()' ? '' : top
+  const denominator = bottom === '()' ? '' : bottom
+  if (numerator && denominator) return value
+  return sign + (whole ? whole + ' ' : '') + numerator + '/' + denominator
+}
+
 // Grade 4 concepts whose answers are single whole numbers (aligned with
 // IsGrade4WholeNumberConcept in internal/engine/grade4_coherence.go).
 const GRADE4_WHOLE_NUMBER_CONCEPTS = new Set([

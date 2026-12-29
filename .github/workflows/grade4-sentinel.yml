@@ -1,0 +1,61 @@
+name: Nightfall practice checks
+
+on:
+  push:
+    branches:
+      - 'family/grade4'
+      - 'family/grade4-candidate/**'
+  pull_request:
+    branches: ['family/grade4']
+
+permissions:
+  contents: read
+
+jobs:
+  sentinel:
+    name: Grade 4 Sentinel
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      CGO_ENABLED: '1'
+      GOWORK: 'off'
+      GOFLAGS: '-mod=readonly'
+      MATHUA_GRADE4: '1'
+      NEXT_PUBLIC_GRADE4: '1'
+      NEXT_PUBLIC_SAME_ORIGIN_API: '1'
+      NEXT_TELEMETRY_DISABLED: '1'
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b917cceb36c1f91a6644d5 # v7
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: '24.22.1'
+          cache: npm
+          cache-dependency-path: web/next-app/package-lock.json
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: '3.12'
+      - name: Verify failure controls and inventory
+        run: python -m unittest discover -s scripts/grade4_sentinel -p test_journey.py
+      - name: Install build and browser dependencies
+        run: |
+          go mod download
+          npm ci --prefix web/next-app --no-audit --no-fund
+          python -m pip install playwright==1.59.0
+          python -m playwright install --with-deps chromium
+      - name: Run the committed software journey
+        run: python scripts/grade4_sentinel/journey.py --channel chromium --reports "$RUNNER_TEMP/grade4-sentinel"
+      - name: Preserve the scoped result
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: grade4-sentinel-${{ github.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/grade4-sentinel/journey-latest.json
+          if-no-files-found: error
+          retention-days: 30

@@ -31,6 +31,7 @@ const speechUnits = new Map([
 
 function spokenUnit(_: string, count: string, unit: string): string {
   const single = count === '1'
+  if (count === '?') count = 'how many'
   if (unit === 'ft' || unit === 'sq ft') {
     return `${count} ${unit === 'ft' ? '' : 'square '}${single ? 'foot' : 'feet'}`
   }
@@ -42,6 +43,8 @@ function spokenUnit(_: string, count: string, unit: string): string {
 function lessonSpeechText(raw: string): string {
   return raw
     .replaceAll('**', '')
+    .replace(/(^|[\s:(])\*([^\s*][^*\n]*?)\*(?=$|[\s.,?!:)])/g, '$1$2')
+    .replace(/->|→/g, ' to ')
     .replaceAll('`', '')
     .replace(/^\s*-\s+/gm, ' ')
     .replaceAll('{,}', ',')
@@ -66,7 +69,6 @@ function lessonSpeechText(raw: string): string {
     .replaceAll('<', ' is less than ')
     .replaceAll('>', ' is greater than ')
     .replaceAll('¢', ' cents ')
-    .replace(/\b([0-9][\d,]*(?:\.\d+)?)\s+(m|km|cm|kg|g|L|mL|hr|min|sec|lb|oz|ft|sq ft|yd)\b/g, spokenUnit)
     .replace(/\b1 degrees\b/g, '1 degree')
     .replace(/\b1 cents\b/g, '1 cent')
 }
@@ -78,11 +80,19 @@ export function formatSpokenPrompt(raw: string, unit?: string): string {
     .replaceAll('\\[', ' ')
     .replaceAll('\\]', ' ')
     .replaceAll('$', ' ')
+    // Units can be outside the math span ($43$ sq ft). Expand only after
+    // removing its delimiters. Plain "in" is a unit in a conversion row,
+    // while "the 4 in the tens place" must keep its preposition.
+    .replace(/(\b\d+\s+ft\s*=\s*\d+)\s+in\b/g, '$1 inches')
+    .replace(/(?<![\d.])1\s+inches\b/g, '1 inch')
+    .replace(/(\b[0-9][\d,]*(?:\.\d+)?|\?)\s+(m|km|cm|kg|g|L|mL|hr|min|sec|lb|oz|ft|sq ft|yd)\b/g, spokenUnit)
+    .replace(/\?\s+inches\b/g, 'how many inches')
     .replaceAll('\\times', ' times ')
     .replaceAll('\\cdot', ' times ')
     .replaceAll('\\div', ' divided by ')
+    .replace(/\bin (cm|km|m|kg|g|mL|L)\b/g, (_, u: string) => 'in ' + speechUnits.get(u) + 's')
     .replaceAll('×', ' times ')
-    .replace(/(\d)\s*[xX]\s*(?=\d)/g, '$1 times ')
+    .replace(/(\d|\))\s*[xX]\s*(?=\d|\()/g, '$1 times ')
     .replaceAll('*', ' times ')
     // Local voices may skip punctuation. Name grouped products in the given order.
     .replace(/\(\s*(\d+)\s+times\s+(\d+)\s*\)/g, 'the product of $1 and $2')

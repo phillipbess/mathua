@@ -1,0 +1,32 @@
+# Running Grade 4 Sentinel
+
+Run from a clean checkout of the commit under review. Use the Go version in `go.mod`, a CGO compiler, Node 24, Python 3.12 and an installed browser. The workflow in [grade4-sentinel.yml](../../.github/workflows/grade4-sentinel.yml) installs dependencies and runs these checks on Linux.
+
+```sh
+go mod download
+npm ci --prefix web/next-app
+python -m pip install playwright==1.59.0
+python -m playwright install chromium
+python -B -m unittest discover -s scripts/grade4_sentinel -p test_journey.py
+python -B scripts/grade4_sentinel/journey.py --channel chromium --reports ../nightfall-qa
+```
+
+Use `--channel msedge` on a Windows host with Edge, or `--channel chrome` with Chrome. Set `CC` for CGO if needed. Keep the output directory outside the checkout and give concurrent runs separate destinations. Each run begins with HOLD and uses a temporary database and isolated browser profiles. There is no need for a family account or an existing browser session.
+
+## What the result establishes
+
+* [journey.py](journey.py) names the required Go groups and browser stages. The production Go service, exported web app and disposable SQLite data must agree on the same submitted answer. A skipped group, missing browser step or dirty checkout fails the run.
+* [routes.py](routes.py) drives Starting Check, Learn, Review, Quiz and Timed Quiz at 390 and 1280 CSS pixels. Each receives an unfinished fraction, a reload, an intentional clear, a wrong form and a malformed comma. Only the final complete answer should reach the grader. The narrow run uses a genuine miss and the wide run uses an independently computed correct result. Fixtures prepare access. They do not establish natural placement or progression.
+* [curriculum.py](curriculum.py) verifies the exact handoff to [the TypeScript form guard](../../web/next-app/test/answerFormat.test.ts). Every section and topic-level pool contributes 12 generated samples. The Go grader must accept the key and the browser guard must permit it. The separate fact-overlap scan reports its uncovered topics by name.
+* [lesson-meaning.txt](lesson-meaning.txt) ties each prediction to its worked result and each description to diagram labels and drawing geometry. [presentation.py](presentation.py) checks the deployed API, rendered math, sanitized pictures and speech requests from every restored standard section. It checks the custom Lantern replay separately. Speech checks capture the text sent to a local voice. A human still needs to listen on the target device.
+* A PASS covers these synthetic cases. It cannot certify all wording, the visual meaning of a new drawing, every possible generated question, delayed learning or release readiness.
+
+## Investigating a failure
+
+Read `journey-latest.json` for the failing stage, commit, tree, runner fingerprint and seed. Set `NIGHTFALL_REPLAY_SEED` to the recorded integer to replay the paired generator sample. Independent fresh draws, timing and live sessions can change. Browser logs and credentials are intentionally excluded from the receipt.
+
+Keep a failing example and a nearby valid contrast. When a lesson intentionally changes, check the mathematics and the rendered diagram before changing the corresponding line in the inventory. The final field on each topic header is returned by `curriculum.drawing(svg_bytes)`. It covers the drawing and visible labels, independent of XML attribute order, indentation and font choice. Never regenerate the expectations in the check itself.
+
+## Updating the family branch
+
+Push the reviewed commit to `family/grade4-candidate/<name>` on the fork. Wait for the **Grade 4 Sentinel** check on that exact commit, then fast-forward `family/grade4` to it or use a pull request targeting the family branch. Recheck any changed commit. The workflow has no path exclusions and runs again on the destination branch. Only the scoped JSON result is uploaded. The wider report, historical defect catalog and pilot approvals remain separate.

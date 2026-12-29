@@ -34,14 +34,32 @@ function Ridge({ lit = false }: { lit?: boolean }) {
   )
 }
 
+const amberColumns = '3 × 6 = 18'
+const groupedCounts = '(6 × 20) + (6 × 3)'
 const example = [
   { math: '6 × 23', text: 'We need 6 rows of 23 lights. How can we count them without counting one by one?' },
   { math: '6 × 20 = 120', text: 'Split each row into 20 and 3. Six groups of 20 make 12 tens, or 120 blue lights.' },
-  { math: '6 × 3 = 18', text: 'Count the amber lights by rows or columns. Six rows of 3 and 3 columns of 6 count the same 18 lights.' },
-  { math: '6 × 23 = 120 + 18 = 138', text: 'Find the number of lights in each pair of parentheses first. Then add the two counts.' },
+  { math: '6 × 3 = 18', after: amberColumns, text: 'Count the amber lights by rows or columns. Six rows of 3 and 3 columns of 6 count the same 18 lights.' },
+  { math: '6 × 23 = 120 + 18 = 138', before: groupedCounts, text: 'Find the number of lights in each pair of parentheses first. Then add the two counts.' },
 ]
-const amberColumns = '3 × 6 = 18'
-const groupedCounts = '(6 × 20) + (6 × 3)'
+
+type WallStep = (typeof example)[number]
+
+function spokenStep(part: WallStep) {
+  return [part.before, part.math, part.after, part.text].filter(Boolean).join('. ')
+}
+
+function WorkedStep({ part }: { part: WallStep }) {
+  return <>
+    <div className={styles.math}>
+      {part.before && <div>{part.before}</div>}
+      <div>{part.math}</div>
+      {part.after && <div>{part.after}</div>}
+    </div>
+    <p>{part.text}</p>
+  </>
+}
+
 const meanings = [
   ['columns', '3 columns of amber diamonds'],
   ['per_row', '3 amber lights in each row'],
@@ -694,14 +712,7 @@ export default function LanternLesson({ initial }: { initial: LanternPage }) {
             showLegend={!demo || frame > 0}
             interactive={!demo}
           />
-          {worked ? <>
-            <div className={styles.math}>
-              {frame === 3 && <div>{groupedCounts}</div>}
-              <div>{worked.math}</div>
-              {frame === 2 && <div>{amberColumns}</div>}
-            </div>
-            <p>{worked.text}</p>
-          </> : <>
+          {worked ? <WorkedStep part={worked} /> : <>
             <div className={styles.math}>120 blue + {step === 'total' ? '24' : '?'} amber</div>
             <p>{question}</p>
           </>}
@@ -709,7 +720,7 @@ export default function LanternLesson({ initial }: { initial: LanternPage }) {
         </div>
         <div className={styles.toolsRow}>
           <ReadAloudButton text={worked
-            ? [frame === 3 && groupedCounts, worked.math, frame === 2 && amberColumns, worked.text].filter(Boolean).join('. ')
+            ? spokenStep(worked)
             : [
               teachingNotice,
               step === 'amber' ? 'Six rows with 4 amber diamonds per row.' : '120 blue lights and 24 amber lights.',
@@ -786,16 +797,10 @@ function Warmup({ page, busy, send, value, change, onDraftBlur, feedback, confir
         <details>
           <summary className={styles.replay}>Look back at the split wall</summary>
           <LightArray rows={6} width={23} interactive={false} showLegend />
-          {example.map(({ math, text }) => (
-            <div key={math}>
-              <div className={styles.math}>
-                {math === example[3].math && <div>{groupedCounts}</div>}
-                <div>{math}</div>
-              </div>
-              <p>{text}</p>
-            </div>
+          {example.map(part => (
+            <div key={part.math}><WorkedStep part={part} /></div>
           ))}
-          <ReadAloudButton text={example.map(part => part.text).join(' ')} />
+          <ReadAloudButton text={example.map(spokenStep).join(' ')} />
         </details>
       )}
       {step === 'return' && page.reason?.trim() && <p className={styles.reason}>{page.reason}</p>}

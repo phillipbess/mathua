@@ -10,6 +10,7 @@ import SectionHeader from '../../components/SectionHeader'
 import BriefingCard, { REVIEW_BRIEFING } from '../../components/BriefingCard'
 import ReportButton from '../../components/ReportButton'
 import { getErrorStatus, startReviewSession, submitReviewAnswer } from '../../lib/api'
+import { assessmentDraft } from '../../lib/assessmentDraft'
 import { formatForGradingType, formatForQuestion, incompleteAnswerGuidance, type AnswerFormat } from '../../lib/answerFormat'
 import ChoiceOptions from '../../components/ChoiceOptions'
 import Slice2PracticeVisual, { isSlice2InteractiveSubmission } from '../../components/grade4/Slice2PracticeVisual'
@@ -63,6 +64,7 @@ export default function ReviewHost({ resume = false }: { resume?: boolean } = {}
   const [loading, setLoading] = useState(false)
 
   const reviewSessionId = useRef('')
+  const draft = useRef<ReturnType<typeof assessmentDraft>>(null)
   const reviewInputRef = useRef<MathFocusHandle | null>(null)
   const reviewShownAt = useRef<number | null>(null)
   const reviewConceptId = useRef('')
@@ -174,7 +176,9 @@ export default function ReviewHost({ resume = false }: { resume?: boolean } = {}
       setReviewAdjustmentNote('')
       setReviewAdjustmentSource('')
       setReviewLastResult(null)
-      setReviewAnswerInput('')
+      draft.current = isFamilyBuild
+        ? assessmentDraft('review', res.session_id, reviewAttemptId.current, res.question.question) : null
+      setReviewAnswerInput(draft.current?.read() ?? '')
       setEmpty(false)
       pendingReviewNext.current = null
       setSubmitError(null)
@@ -195,6 +199,7 @@ export default function ReviewHost({ resume = false }: { resume?: boolean } = {}
   }, [phase, reviewLastResult, reviewQuestion])
 
   function handleAnswerChange(val: string) {
+    draft.current?.write(val)
     setReviewAnswerInput(val)
     if (validationError) setValidationError('')
   }
@@ -224,6 +229,7 @@ export default function ReviewHost({ resume = false }: { resume?: boolean } = {}
         setLoading(false)
         return
       }
+      draft.current?.write('')
       const correct = data.result.correct
       if (reviewFamilyActive) {
         studyTimer.markActivity()
@@ -343,7 +349,8 @@ export default function ReviewHost({ resume = false }: { resume?: boolean } = {}
     reviewGradingType.current = gradingType
     setReviewCount(prev => prev + 1)
     setReviewLastResult(null)
-    setReviewAnswerInput('')
+    draft.current = isFamilyBuild ? assessmentDraft('review', reviewSessionId.current, attemptId, question) : null
+    setReviewAnswerInput(draft.current?.read() ?? '')
     setSubmitError(null)
   }
 

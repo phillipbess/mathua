@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 368 267" role="img" aria-labelledby="title desc">
+  <title id="title">Six rows of twenty-three lights</title>
+  <desc id="desc">Each row has two groups of ten round lights and three diamond lights. Six rows give 120 round lights and 18 diamonds, or 138 lights altogether.</desc>
+  <rect width="368" height="267" rx="14" fill="#0d1528"/>
+  <rect x="11" y="71" width="292" height="108" rx="9" fill="#163354" stroke="#5388ad"/>
+  <rect x="307" y="71" width="50" height="108" rx="9" fill="#433125" stroke="#b28c54"/>
+  <path d="M157 72v106" stroke="#5388ad" stroke-dasharray="3 4"/>
+  <g text-anchor="middle" font-family="system-ui, sans-serif" font-weight="600" font-size="19" fill="#f7f7ed">
+    <text x="184" y="31">6 × 23 lights</text>
+    <text x="157" y="61" fill="#93dcff">20</text>
+    <text x="332" y="61" fill="#ffcf73">3</text>
+    <g transform="translate(22 85)">
+      <g fill="#93dcff">
+        <circle cx="0" r="4.5"/><circle cx="14" r="4.5"/><circle cx="28" r="4.5"/><circle cx="42" r="4.5"/><circle cx="56" r="4.5"/>
+        <circle cx="70" r="4.5"/><circle cx="84" r="4.5"/><circle cx="98" r="4.5"/><circle cx="112" r="4.5"/><circle cx="126" r="4.5"/>
+        <circle cx="144" r="4.5"/><circle cx="158" r="4.5"/><circle cx="172" r="4.5"/><circle cx="186" r="4.5"/><circle cx="200" r="4.5"/>
+        <circle cx="214" r="4.5"/><circle cx="228" r="4.5"/><circle cx="242" r="4.5"/><circle cx="256" r="4.5"/><circle cx="270" r="4.5"/>
+      </g>
+      <path fill="#ffcf73" d="M296 -6l6 6-6 6-6-6z M310 -6l6 6-6 6-6-6z M324 -6l6 6-6 6-6-6z"/>
+    </g>
+    <g transform="translate(22 101)">
+      <g fill="#93dcff">
+        <circle cx="0" r="4.5"/><circle cx="14" r="4.5"/><circle cx="28" r="4.5"/><circle cx="42" r="4.5"/><circle cx="56" r="4.5"/>
+        <circle cx="70" r="4.5"/><circle cx="84" r="4.5"/><circle cx="98" r="4.5"/><circle cx="112" r="4.5"/><circle cx="126" r="4.5"/>
+        <circle cx="144" r="4.5"/><circle cx="158" r="4.5"/><circle cx="172" r="4.5"/><circle cx="186" r="4.5"/><circle cx="200" r="4.5"/>
+        <circle cx="214" r="4.5"/><circle cx="228" r="4.5"/><circle cx="242" r="4.5"/><circle cx="256" r="4.5"/><circle cx="270" r="4.5"/>
+      </g>
+      <path fill="#ffcf73" d="M296 -6l6 6-6 6-6-6z M310 -6l6 6-6 6-6-6z M324 -6l6 6-6 6-6-6z"/>
+    </g>
+    <g transform="translate(22 117)">
+      <g fill="#93dcff">
+        <circle cx="0" r="4.5"/><circle cx="14" r="4.5"/><circle cx="28" r="4.5"/><circle cx="42" r="4.5"/><circle cx="56" r="4.5"/>
+        <circle cx="70" r="4.5"/><circle cx="84" r="4.5"/><circle cx="98" r="4.5"/><circle cx="112" r="4.5"/><circle cx="126" r="4.5"/>
+        <circle cx="144" r="4.5"/><circle cx="158" r="4.5"/><circle cx="172" r="4.5"/><circle cx="186" r="4.5"/><circle cx="200" r="4.5"/>
+        <circle cx="214" r="4.5"/><circle cx="228" r="4.5"/><circle cx="242" r="4.5"/><circle cx="256" r="4.5"/><circle cx="270" r="4.5"/>
+      </g>
+      <path fill="#ffcf73" d="M296 -6l6 6-6 6-6-6z M310 -6l6 6-6 6-6-6z M324 -6l6 6-6 6-6-6z"/>
+    </g>
+    <g transform="translate(22 133)">
+      <g fill="#93dcff">
+        <circle cx="0" r="4.5"/><circle cx="14" r="4.5"/><circle cx="28" r="4.5"/><circle cx="42" r="4.5"/><circle cx="56" r="4.5"/>
+        <circle cx="70" r="4.5"/><circle cx="84" r="4.5"/><circle cx="98" r="4.5"/><circle cx="112" r="4.5"/><circle cx="126" r="4.5"/>
+        <circle cx="144" r="4.5"/><circle cx="158" r="4.5"/><circle cx="172" r="4.5"/><circle cx="186" r="4.5"/><circle cx="200" r="4.5"/>
+        <circle cx="214" r="4.5"/><circle cx="228" r="4.5"/><circle cx="242" r="4.5"/><circle cx="256" r="4.5"/><circle cx="270" r="4.5"/>
+      </g>
+      <path fill="#ffcf73" d="M296 -6l6 6-6 6-6-6z M310 -6l6 6-6 6-6-6z M324 -6l6 6-6 6-6-6z"/>
+    </g>
+    <g transform="translate(22 149)">
+      <g fill="#93dcff">
+        <circle cx="0" r="4.5"/><circle cx="14" r="4.5"/><circle cx="28" r="4.5"/><circle cx="42" r="4.5"/><circle cx="56" r="4.5"/>
+        <circle cx="70" r="4.5"/><circle cx="84" r="4.5"/><circle cx="98" r="4.5"/><circle cx="112" r="4.5"/><circle cx="126" r="4.5"/>
+        <circle cx="144" r="4.5"/><circle cx="158" r="4.5"/><circle cx="172" r="4.5"/><circle cx="186" r="4.5"/><circle cx="200" r="4.5"/>
+        <circle cx="214" r="4.5"/><circle cx="228" r="4.5"/><circle cx="242" r="4.5"/><circle cx="256" r="4.5"/><circle cx="270" r="4.5"/>
+      </g>
+      <path fill="#ffcf73" d="M296 -6l6 6-6 6-6-6z M310 -6l6 6-6 6-6-6z M324 -6l6 6-6 6-6-6z"/>
+    </g>
+    <g transform="translate(22 165)">
+      <g fill="#93dcff">
+        <circle cx="0" r="4.5"/><circle cx="14" r="4.5"/><circle cx="28" r="4.5"/><circle cx="42" r="4.5"/><circle cx="56" r="4.5"/>
+        <circle cx="70" r="4.5"/><circle cx="84" r="4.5"/><circle cx="98" r="4.5"/><circle cx="112" r="4.5"/><circle cx="126" r="4.5"/>
+        <circle cx="144" r="4.5"/><circle cx="158" r="4.5"/><circle cx="172" r="4.5"/><circle cx="186" r="4.5"/><circle cx="200" r="4.5"/>
+        <circle cx="214" r="4.5"/><circle cx="228" r="4.5"/><circle cx="242" r="4.5"/><circle cx="256" r="4.5"/><circle cx="270" r="4.5"/>
+      </g>
+      <path fill="#ffcf73" d="M296 -6l6 6-6 6-6-6z M310 -6l6 6-6 6-6-6z M324 -6l6 6-6 6-6-6z"/>
+    </g>
+    <text x="93" y="210" fill="#93dcff">6 × 20 = 120</text>
+    <text x="272" y="210" fill="#ffcf73">6 × 3 = 18</text>
+    <path d="M65 222h238" stroke="#4b607c"/>
+    <text x="184" y="249">120 + 18 = 138</text>
+  </g>
+</svg>
