@@ -1372,6 +1372,26 @@ describe('Nightfall calm polish: sound, study block, non-punitive feedback and c
         expected: '0.48',
         forbid: ['Keep 4 in the tenths place', 'put 8 in the hundredths place', '1.2 counts 8 tenths'],
       },
+      {
+        q: 'A number line from 0 to 1 is split into 10 equal tenths. Which decimal sits at tick 1 past 0?',
+        retryQ: 'A number line from 3 to 4 is split into 10 equal tenths. Which decimal sits at tick 1 past 3?',
+        retryAns: '3.1',
+        wrong: '0',
+        cue: 'On the line from 0 to 1, each of the 10 equal jumps is 1 tenth. Starting at 0, count 1 tenth forward and check which decimal place records tenths.',
+        tail: 'Each tick between 0 and 1 is 1/10 (0.1). Counting 1 tenth past 0 lands at 0.1.',
+        expected: '0.1',
+        forbid: ['adds 0.1'],
+      },
+      {
+        q: 'A number line from 0.0 to 0.1 is split into 10 equal hundredths steps. Which decimal sits 1 step past 0.0?',
+        retryQ: 'A number line from 0.5 to 0.6 is split into 10 equal hundredths steps. Which decimal sits 1 step past 0.5?',
+        retryAns: '0.51',
+        wrong: '0',
+        cue: 'Between 0.0 and 0.1, each of the 10 equal steps is 1 hundredth. Starting at 0.0, which decimal place records 1 hundredth step?',
+        tail: 'Each step between 0.0 (0.00) and 0.1 (0.10) is 1/100 (0.01). Moving 1 hundredth past 0.00 lands at 0.01.',
+        expected: '0.01',
+        forbid: ['is 1 hundredth (0.01). Start at 0.0'],
+      },
     ]
 
     for (const tc of cases) {
@@ -1431,17 +1451,23 @@ describe('Nightfall calm polish: sound, study block, non-punitive feedback and c
       for (const bad of tc.forbid) {
         expect(cues[0].textContent).not.toContain(bad)
       }
+      expect(cues[0].textContent).not.toContain(tc.expected)
 
       const card = cues[0].closest('[data-feedback-card="miss"]') as HTMLElement
       expect(within(card).queryByRole('button', { name: /Read aloud/i })).toBeNull()
       act(() => { setNightfallReadAloudEnabled(true) })
       fireEvent.click(within(card).getByRole('button', { name: 'Read aloud' }))
       expect(spoken).toHaveLength(1)
-      expect(spoken[0].indexOf(tc.cue)).toBeGreaterThanOrEqual(0)
-      expect(spoken[0].indexOf(tc.cue)).toBe(spoken[0].lastIndexOf(tc.cue))
+      const cueStart = spoken[0].indexOf(tc.cue)
+      const cueEnd = cueStart + tc.cue.length
+      expect(cueStart).toBeGreaterThanOrEqual(0)
+      expect(cueStart).toBe(spoken[0].lastIndexOf(tc.cue))
+      const spokenBeforeAnswer = spoken[0].slice(0, cueEnd)
       for (const bad of tc.forbid) {
         expect(spoken[0]).not.toContain(bad)
       }
+      expect(spokenBeforeAnswer).not.toContain(tc.expected)
+      expect(spoken[0].slice(cueEnd)).toContain(tc.expected)
 
       // Fresh retry appears and grades cleanly.
       expect(await screen.findByText(tc.retryQ)).toBeVisible()

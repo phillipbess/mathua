@@ -5782,6 +5782,12 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 				if ed == 10 && ud == 100 && un == en {
 					return fmt.Sprintf("%d.%d has %d in the tenths place, so the denominator is 10, not 100.", ew, en, en)
 				}
+				if ed == 100 && ud == 100 && un > 0 && un != en {
+					return fmt.Sprintf("The whole number %d and denominator 100 match. How many hundredths are shown after the decimal point?", ew)
+				}
+				if ed == 10 && ud == 10 && un > 0 && un != en {
+					return fmt.Sprintf("The whole number %d and denominator 10 match. How many tenths are shown after the decimal point?", ew)
+				}
 			}
 		}
 		if eNum, eDen, eFrac := g4ParseSimpleFraction(expected); eFrac {
@@ -5797,6 +5803,12 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 				}
 				if eDen == 10 && uDen == 100 && uNum == eNum {
 					return fmt.Sprintf("0.%d has %d in the tenths place, so the denominator is 10, not 100.", eNum, eNum)
+				}
+				if eDen == 100 && uDen == 100 && uNum > 0 && uNum != eNum {
+					return "The denominator 100 matches. How many hundredths are shown after the decimal point?"
+				}
+				if eDen == 10 && uDen == 10 && uNum > 0 && uNum != eNum {
+					return "The denominator 10 matches. How many tenths are shown after the decimal point?"
 				}
 			}
 		}
@@ -6468,6 +6480,12 @@ func g4DiagnoseDecIntroNumberLine(question, expected, cleaned string) string {
 		whole, _ := strconv.Atoi(m[1])
 		nextW, _ := strconv.Atoi(m[2])
 		t, _ := strconv.Atoi(m[3])
+		if whole == 0 && t == 1 {
+			if validSub && math.Abs(subVal-1.0) < 1e-9 {
+				return "1 counts 1 whole unit, not 1 tenth. On the line from 0 to 1, 1 of the 10 equal jumps is 1 tenth. Which decimal place records tenths?"
+			}
+			return "On the line from 0 to 1, each of the 10 equal jumps is 1 tenth. Starting at 0, count 1 tenth forward and check which decimal place records tenths."
+		}
 		if validSub {
 			if math.Abs(subVal-float64(t)) < 1e-9 && t > 0 && t != whole {
 				return fmt.Sprintf("%d counts %s, not %s. On the line from %d to %d, each of the 10 equal jumps is 1 tenth (0.1). Start at %d and count forward.", t, plural(t, "whole unit", "whole units"), plural(t, "tenth", "tenths"), whole, nextW, whole)
@@ -6484,6 +6502,12 @@ func g4DiagnoseDecIntroNumberLine(question, expected, cleaned string) string {
 		nextW, _ := strconv.Atoi(m[3])
 		nextT, _ := strconv.Atoi(m[4])
 		h, _ := strconv.Atoi(m[5])
+		if whole == 0 && t == 0 && h == 1 {
+			if validSub && math.Abs(subVal-1.0) < 1e-9 {
+				return "1 counts 1 whole unit, not 1 hundredth. Between 0.0 and 0.1, each of the 10 equal steps is 1 hundredth. Which decimal place records a single hundredth past 0?"
+			}
+			return "Between 0.0 and 0.1, each of the 10 equal steps is 1 hundredth. Starting at 0.0, which decimal place records 1 hundredth step?"
+		}
 		if validSub {
 			startVal := float64(whole) + float64(t)/10.0
 			if math.Abs(subVal-(startVal+float64(h)/10.0)) < 1e-9 {
