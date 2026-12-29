@@ -8,6 +8,21 @@ import journey as j
 
 
 class JourneyControls(unittest.TestCase):
+    def test_course_scan_binds_generator_output(self):
+        summary = ("Course-wide Sentinel visited 74 topics (74 with active worked-example guards, "
+                   "0 without worked-example guards: []), scanned 69000 generated Grade 4 items")
+        replay = "Grade 4 replay seed=31 pairs=2760 digest=" + "1a"*32
+        forms = "Grade 4 answer forms=2760 digest=" + "b2"*32
+        output = "\n".join([summary, forms, replay])
+        scan, digest = j.course_scan(output, 31)
+        self.assertEqual((scan["draws"], scan["replay_pairs"], scan["replay_digest"], digest),
+                         (69000, 2760, "1a"*32, "b2"*32))
+        for sample in (output+output, output.replace("74 with", "73 with"), output.replace("69000", "68999"),
+                       output.replace("pairs=2760", "pairs=2759"), output.replace("forms=2760", "forms=2759"),
+                       output.replace("seed=31", "seed=1"), output.replace(forms, ""), output.replace(replay, "")):
+            with self.assertRaises(ValueError):
+                j.course_scan(sample, 31)
+
     def test_execution_required(self):
         pkg = "./internal/server"
         ok = dict(Package="mathua/internal/server", Action="pass")
