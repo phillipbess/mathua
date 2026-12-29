@@ -263,30 +263,29 @@ def product_recovery(browser, base, db, wire, report):
         # events. Gate the real close at dispatch, never its response.
         page.evaluate("""path => {
             const send = window.fetch.bind(window)
-            const gate = window.closeProbe = {requests: 0, statuses: []}
+            const gate = window.closeProbe = {pending: []}
             const barrier = new Promise(resolve => {gate.release = resolve})
             window.fetch = async (input, init) => {
                 const url = new URL(input.url || input, location.href)
                 if (url.origin !== location.origin || url.pathname !== path ||
                         (init?.method || input.method) !== 'DELETE') return send(input, init)
-                gate.requests++
-                await barrier
-                const response = await send(input, init)
-                gate.statuses.push(response.status)
-                return response
+                const pending = barrier.then(() => send(input, init))
+                gate.pending.push(pending)
+                return pending
             }
         }""", "/api/" + STATE)
         with sky.expect_response(lambda r: urlsplit(r.url).path == "/api/grade4/sky") as early:
             final = product_answer(page, last, True)
         require(previous != final, "constant-answer product recovery")
         expect(page.get_by_role("region", name="Lesson complete")).to_be_visible()
-        page.wait_for_function("closeProbe.requests > 0")
+        require(page.evaluate("closeProbe.pending.length") > 0, "missing lesson close")
         star = next(s for s in early.value.json()["stars"] if s["concept_id"] == concept)
         require(star.get("lesson_saved"), "did not exercise an open bookmark before the close")
         expect(sky.get_by_test_id("sky-open-" + concept)).to_have_text(re.compile("^Resume "))
-        page.evaluate("closeProbe.release()")
-        page.wait_for_function("closeProbe.statuses.length === closeProbe.requests")
-        statuses = page.evaluate("closeProbe.statuses")
+        statuses = page.evaluate("""async () => {
+            closeProbe.release()
+            return (await Promise.all(closeProbe.pending)).map(response => response.status)
+        }""")
         require(statuses and all(code == 200 for code in statuses), "end of round refused")
         closed = wire(STATE + "?concept=" + concept, token)
         require(closed.get("active") is False and closed.get("round_finished_at") and not closed.get("state"),
