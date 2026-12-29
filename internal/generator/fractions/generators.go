@@ -1271,7 +1271,7 @@ type fracMixedConvertGen struct{}
 func (g *fracMixedConvertGen) Generate(ctx generator.GeneratorContext) generator.Problem {
 	var whole, den, num int
 	if ctx.Grade4 {
-		// Grade 4 (4.NF.3): rich denominators and wholes from d=0 upward (excl worked 2 3/4).
+		// Grade 4 (4.NF.3): rich denominators and wholes from d=0 upward (excl worked 2 3/4 and 3 2/5).
 		dens := []int{2, 3, 4, 5, 6, 8}
 		maxWhole := 4
 		if ctx.Difficulty >= 0.5 {
@@ -1282,7 +1282,7 @@ func (g *fracMixedConvertGen) Generate(ctx generator.GeneratorContext) generator
 			whole = rand.Intn(maxWhole) + 1
 			den = dens[rand.Intn(len(dens))]
 			num = rand.Intn(den-1) + 1
-			if !(whole == 2 && num == 3 && den == 4) {
+			if !(whole == 2 && num == 3 && den == 4) && !(whole == 3 && num == 2 && den == 5) {
 				break
 			}
 		}
@@ -1541,10 +1541,10 @@ func grade4MixedOpProblem(op string, kp int) generator.Problem {
 		tradedW := w1 - 1
 		tradedN := n1 + den
 		if whole == 0 {
-			expl = fmt.Sprintf("Because %d/%d < %d/%d, trade 1 whole from %s for %d/%d: %d %d/%d becomes %d %d/%d. Subtract the wholes (%d - %d = 0) and fractions (%d/%d - %d/%d = %s).",
+			expl = fmt.Sprintf("Because %d/%d < %d/%d, trade 1 whole from %s for %d/%d: %d %d/%d becomes %d + %d/%d. Subtract the wholes (%d - %d = 0) and fractions (%d/%d - %d/%d = %s).",
 				n1, den, n2, den, g4WholeWord(w1), den, den, w1, n1, den, tradedW, tradedN, den, tradedW, w2, tradedN, den, n2, den, answer)
 		} else {
-			expl = fmt.Sprintf("Because %d/%d < %d/%d, trade 1 whole from %s for %d/%d: %d %d/%d becomes %d %d/%d. Subtract the wholes (%d - %d = %d) and fractions (%d/%d - %d/%d = %d/%d), leaving %s.",
+			expl = fmt.Sprintf("Because %d/%d < %d/%d, trade 1 whole from %s for %d/%d: %d %d/%d becomes %d + %d/%d. Subtract the wholes (%d - %d = %d) and fractions (%d/%d - %d/%d = %d/%d), leaving %s.",
 				n1, den, n2, den, g4WholeWord(w1), den, den, w1, n1, den, tradedW, tradedN, den, tradedW, w2, whole, tradedN, den, n2, den, rawRem, den, answer)
 		}
 	}

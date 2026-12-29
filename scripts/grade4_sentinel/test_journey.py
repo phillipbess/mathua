@@ -125,7 +125,7 @@ class JourneyControls(unittest.TestCase):
                     groups={p: ["TestGrade4"+n for n in v] for p, v in j.GROUPS.items()},
                     runner_sha256=j.fingerprint(), forms=2760,
                     frontend={f: spec[0] for f, spec in j.frontend.SUITES.items()},
-                    curriculum=dict(topics=74, sections=156, presented=155, utterances=304, pictures=96, comparisons=616, lantern_replay=True),
+                    curriculum=dict(topics=74, sections=156, presented=155, utterances=306, pictures=96, comparisons=616, lantern_replay=True),
                     browser=["msedge", "test"], lesson_scan=scan, replay_seed=14)
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "receipt.json"
@@ -143,7 +143,7 @@ class JourneyControls(unittest.TestCase):
                           dict(groups={**good["groups"], "./internal/server": good["groups"]["./internal/server"][:-1]}),
                           dict(frontend={}),
                           dict(forms=2759), dict(curriculum=dict(good["curriculum"], lantern_replay=False)),
-                          dict(curriculum=dict(good["curriculum"], comparisons=615)), dict(curriculum=dict(good["curriculum"], utterances=303)),
+                          dict(curriculum=dict(good["curriculum"], comparisons=615)), dict(curriculum=dict(good["curriculum"], utterances=305)),
                           dict(maintenance=ids[:1]*4),
                           dict(git=dict(info, tree="old")), dict(runner_sha256="old"),
                           dict(replay_seed=True), dict(replay_seed=0), dict(replay_seed=1000000001),

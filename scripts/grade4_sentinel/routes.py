@@ -11,7 +11,7 @@ from urllib.parse import urlsplit
 # quiz evidence. Verify the distinct timed run row as well.
 ROUTES = {
     "Starting Check": ("/onboard?resume=1", "", "goal/diagnostic/answer", "diagnostic"),
-    "Learn": ("/learn?concept=arith.add.single", "Next", "study/answer", "practice"),
+    "Learn": ("/learn?concept=arith.add.single", "(?:Try it|Next)", "study/answer", "practice"),
     "Review": ("/review", "Start review", "reviews/answer", "review"),
     "Quiz": ("/goals?quiz=1", "Start quiz", "quiz/answer", "quiz"),
     "Timed Quiz": ("/timed-quiz", "Start timed quiz", "timed-quiz/answer", "quiz"),

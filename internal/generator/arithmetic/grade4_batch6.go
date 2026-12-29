@@ -89,7 +89,7 @@ func grade4PlaceTensProblem(kp int) generator.Problem {
 			stem:        fmt.Sprintf("What number equals %d tens and %d ones?", t, 10+o),
 			correct:     strconv.Itoa(ans),
 			distractors: [3]string{strconv.Itoa(dVals[0]), strconv.Itoa(dVals[1]), strconv.Itoa(dVals[2])},
-			explanation: fmt.Sprintf("Trade 10 of the %d ones for 1 extra ten: %d tens + 1 ten + %d ones = %d tens and %d ones = %d.", 10+o, t, o, t+1, o, ans),
+			explanation: fmt.Sprintf("Trade 10 of the %d ones for 1 extra ten: %d tens + 1 ten + %s = %d tens and %s = %d.", 10+o, t, g4Plural(o, "one", "ones"), t+1, g4Plural(o, "one", "ones"), ans),
 		})
 	case 1:
 		// Compose tens and ones: "Which number has T tens and O ones?"
@@ -115,10 +115,10 @@ func grade4PlaceTensProblem(kp int) generator.Problem {
 			}
 		}
 		return makeG4ArithChoice(kp, g4ArithChoice{
-			stem:        fmt.Sprintf("Which number has %d tens and %d ones?", t, o),
+			stem:        fmt.Sprintf("Which number has %s and %s?", g4Plural(t, "ten", "tens"), g4Plural(o, "one", "ones")),
 			correct:     strconv.Itoa(ans),
 			distractors: [3]string{strconv.Itoa(dVals[0]), strconv.Itoa(dVals[1]), strconv.Itoa(dVals[2])},
-			explanation: fmt.Sprintf("%d tens equals %d and %d ones equals %d, so %d + %d = %d (whereas %d has %d tens and %d ones).", t, t*10, o, o, t*10, o, ans, rev, o, t),
+			explanation: fmt.Sprintf("%s equals %d and %s equals %d, so %d + %d = %d (whereas %d has %s and %s).", g4Plural(t, "ten", "tens"), t*10, g4Plural(o, "one", "ones"), o, t*10, o, ans, rev, g4Plural(o, "ten", "tens"), g4Plural(t, "one", "ones")),
 		})
 	default:
 		// Compare the same digit in two reversed 2-digit numbers with a symmetric

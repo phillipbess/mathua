@@ -1127,6 +1127,265 @@ func TestGrade4SentinelNoBareSolutionFirstCue(t *testing.T) {
 				{"unseen_slip_312000", "312000", []string{"300,000 and 400,000", "midpoint 350,000"}, []string{"instead of the nearest"}},
 			},
 		},
+		// Group B: whole-number/zero fractions, named-digit vs named-place, zero-value disclosure,
+		// decimal comparison first teaching move, decimal intro counts, subtraction and 4-digit/KP4 addition.
+		{
+			group: "B", conceptID: "arith.dec.compare", section: "KP1_tenths_vs_hundredths",
+			question: "Compare 0.4 and 0.38. Choose >, < or =.\n\nA) greater than (>)\n\nB) less than (<)\n\nC) equal to (=)",
+			expected: "greater than (>)",
+			probes: []cueProbe{
+				{"wrong_choice_B", "B", []string{"Line up the decimal points", "Which place is different first"}, []string{"greater", "less", "equal", ">", "<", "="}},
+				{"wrong_choice_C", "C", []string{"Line up the decimal points", "Which place is different first"}, []string{"greater", "less", "equal", ">", "<", "="}},
+			},
+		},
+		{
+			group: "B", conceptID: "arith.dec.compare", section: "KP2_trailing_zero_equal",
+			question: "Compare 0.5 and 0.50. Choose >, < or =.\n\nA) greater than (>)\n\nB) less than (<)\n\nC) equal to (=)",
+			expected: "equal to (=)",
+			probes: []cueProbe{
+				{"wrong_choice_A", "A", []string{"zero at the end", "zero hundredths"}, []string{"greater", "less", "equal", ">", "<", "="}},
+				{"wrong_choice_B", "B", []string{"zero at the end", "zero hundredths"}, []string{"greater", "less", "equal", ">", "<", "="}},
+			},
+		},
+		{
+			group: "B", conceptID: "arith.dec.compare", section: "KP2_leading_fractional_zero",
+			question: "Compare 0.07 and 0.7. Choose >, < or =.\n\nA) greater than (>)\n\nB) less than (<)\n\nC) equal to (=)",
+			expected: "less than (<)",
+			probes: []cueProbe{
+				{"wrong_choice_A", "A", []string{"just after the point", "zero tenths"}, []string{"greater", "less", "equal", ">", "<", "="}},
+				{"wrong_choice_C", "C", []string{"just after the point", "zero tenths"}, []string{"greater", "less", "equal", ">", "<", "="}},
+			},
+		},
+		{
+			group: "B", conceptID: "arith.dec.compare", section: "KP3_different_whole_parts",
+			question: "Compare 2.9 and 3.01. Choose >, < or =.\n\nA) greater than (>)\n\nB) less than (<)\n\nC) equal to (=)",
+			expected: "less than (<)",
+			probes: []cueProbe{
+				{"wrong_choice_A", "A", []string{"Compare the ones place first", "2 ones versus 3 ones"}, []string{"greater", "less", "equal", ">", "<", "="}},
+				{"wrong_choice_C", "C", []string{"Compare the ones place first", "2 ones versus 3 ones"}, []string{"greater", "less", "equal", ">", "<", "="}},
+			},
+		},
+		{
+			group: "B", conceptID: "arith.dec.intro", section: "KP2_hundredths_for_0_2",
+			question: "How many hundredths equal 0.2? (enter a number)",
+			expected: "20",
+			probes: []cueProbe{
+				{"slip_21_hundredths", "21", []string{"each tenth holds 10 hundredths", "2 tenths"}, []string{"20"}},
+				{"ten_times_low_2", "2", []string{"2 tenths", "Multiply 2 by 10"}, []string{"20"}},
+				{"ten_times_high_200", "200", []string{"not 100", "Multiply the tenths digit by 10"}, []string{"20"}},
+			},
+		},
+		{
+			group: "B", conceptID: "arith.dec.intro", section: "KP2_tenths_for_0_60",
+			question: "How many tenths equal 0.60? (enter a number)",
+			expected: "6",
+			probes: []cueProbe{
+				{"slip_7_tenths", "7", []string{"10 hundredths make 1 tenth", "60 hundredths"}, []string{"= 6", "is 6"}},
+				{"ten_times_high_60", "60", []string{"60 hundredths", "Divide 60 by 10"}, []string{"= 6"}},
+			},
+		},
+		{
+			group: "B", conceptID: "arith.sub.single", section: "KP1_4_minus_3",
+			question: "4 - 3 = ?",
+			expected: "1",
+			probes: []cueProbe{
+				{"above_start_11", "11", []string{"leave more than 4", "count back 3"}, []string{"= 1"}},
+				{"sum_trap_7", "7", []string{"adds 4 and 3", "take away 3"}, []string{"= 1"}},
+				{"near_2", "2", []string{"Start at 4 and count back 3"}, []string{"= 1"}},
+			},
+		},
+		{
+			group: "B", conceptID: "arith.sub.double", section: "KP1_38_minus_18",
+			question: "What is 38 - 18? (enter a number)",
+			expected: "20",
+			probes: []cueProbe{
+				{"cross_ten_19", "19", []string{"8 in the ones place", "subtract 8 from 8"}, []string{"tens digit matches", "20"}},
+				{"tens_slip_30", "30", []string{"ones digit matches", "tens column"}, []string{"20"}},
+				{"above_start_45", "45", []string{"leave more than 38"}, []string{"20"}},
+			},
+		},
+		{
+			group: "B", conceptID: "arith.sub.double", section: "KP1_78_minus_30_contrast",
+			question: "What is 78 - 30? (enter a number)",
+			expected: "48",
+			probes: []cueProbe{
+				{"same_ten_49", "49", []string{"tens digit matches", "ones subtraction"}, []string{"48"}},
+				{"unrelated_21", "21", []string{"Subtract the ones", "no trade"}, []string{"48"}},
+			},
+		},
+		{
+			group: "B", conceptID: "arith.sub.borrow", section: "KP1_35_minus_15_notrade",
+			question: `\(35 - 15 = ?\)`,
+			expected: "20",
+			probes: []cueProbe{
+				{"notrade_tens_30", "30", []string{"no trade needed", "3 tens minus 1 ten"}, []string{"1 tens", "20"}},
+				{"equal_ones_19", "19", []string{"5 in the ones place", "no trade"}, []string{"20"}},
+				{"unneeded_trade_10", "10", []string{"already cover 5 ones", "no trade"}, []string{"20"}},
+			},
+		},
+		{
+			group: "B", conceptID: "arith.sub.borrow", section: "KP1_41_minus_11_singular_grammar",
+			question: `\(41 - 11 = ?\)`,
+			expected: "30",
+			probes: []cueProbe{
+				{"singular_one_and_ten_40", "40", []string{"1 one already covers 1 one", "4 tens minus 1 ten"}, []string{"1 one already cover ", "1 tens", "30"}},
+			},
+		},
+		{
+			group: "B", conceptID: "arith.sub.borrow", section: "KP1_25_minus_18_single_digit_answer",
+			question: `\(25 - 18 = ?\)`,
+			expected: "7",
+			probes: []cueProbe{
+				{"single_digit_no_false_tens_match_3", "3", []string{"trade 1 ten for 10 ones"}, []string{"tens digit matches", "7"}},
+			},
+		},
+		{
+			group: "B", conceptID: "arith.sub.borrow", section: "KP1_52_minus_17_trade",
+			question: `\(52 - 17 = ?\)`,
+			expected: "35",
+			probes: []cueProbe{
+				{"unreduced_45", "45", []string{"reducing 5 tens by 1"}, []string{"35"}},
+				{"other_trade_24", "24", []string{"trade 1 ten for 10 ones"}, []string{"35"}},
+				{"above_start_60", "60", []string{"leave more than 52"}, []string{"35"}},
+			},
+		},
+		{
+			group: "B", conceptID: "arith.add.four_digit", section: "KP4_65070_plus_46650",
+			question: "What is 65,070 + 46,650? (enter a number)",
+			expected: "111720",
+			probes: []cueProbe{
+				{"zero_ones_111721", "111721", []string{"ones column", "both addends end in 0"}, []string{"111,720", "111720"}},
+				{"extra_leading_digit", "1111720", []string{"highest place value", "different number of digits"}, []string{"0 + 0 = 0"}},
+			},
+		},
+		{
+			group: "B", conceptID: "arith.add.four_digit", section: "KP4_20000_plus_30000_notrade",
+			question: "What is 20,000 + 30,000? (enter a number)",
+			expected: "50000",
+			probes: []cueProbe{
+				{"legit_notrade_50100", "50100", []string{"hundreds place", "did not trade"}, []string{"50,000", "50000"}},
+				{"zero_ones_50001", "50001", []string{"ones column", "both addends end in 0"}, []string{"50,000", "50000"}},
+			},
+		},
+		{
+			group: "B", conceptID: "frac.add.same", section: "KP1_exact_whole_3_8_plus_5_8",
+			question: `\(\frac{3}{8} + \frac{5}{8} =\) ?`,
+			expected: "1",
+			probes: []cueProbe{
+				{"wrong_int_2", "2", []string{"parts of size 1/8", "full wholes"}, []string{"Include the denominator", "as a fraction"}},
+				{"raw_num_8", "8", []string{"8 counts parts of size 1/8", "group every 8 parts"}, []string{"= 1"}},
+				{"unary_neg", "-1", []string{"positive amount"}, []string{"Include the denominator"}},
+			},
+		},
+		{
+			group: "B", conceptID: "frac.add.same", section: "KP1_true_frac_3_8_plus_2_8",
+			question: `\(\frac{3}{8} + \frac{2}{8} =\) ?`,
+			expected: "5/8",
+			probes: []cueProbe{
+				{"missing_den_5", "5", []string{"Include the denominator"}, []string{"5/8"}},
+			},
+		},
+		{
+			group: "B", conceptID: "frac.sub.same", section: "KP1_exact_zero_4_5_minus_4_5",
+			question: `\(\frac{4}{5} - \frac{4}{5} =\) ?`,
+			expected: "0",
+			probes: []cueProbe{
+				{"wrong_int_1", "1", []string{"4/5", "How many parts remain"}, []string{"Include the denominator", "= 0", "is 0"}},
+			},
+		},
+		{
+			group: "B", conceptID: "frac.sub.same", section: "KP1_exact_zero_5_10_minus_5_10",
+			question: `\(\frac{5}{10} - \frac{5}{10} =\) ?`,
+			expected: "0",
+			probes: []cueProbe{
+				{"wrong_int_1", "1", []string{"5/10", "How many parts remain"}, []string{"Include the denominator", "= 0", "is 0"}},
+			},
+		},
+		{
+			group: "B", conceptID: "frac.mult.whole", section: "KP2_exact_whole_5_10_times_4",
+			question: `\(\frac{5}{10} \times 4 =\) ?`,
+			expected: "2",
+			probes: []cueProbe{
+				{"wrong_int_3", "3", []string{"4 equal groups", "full wholes (10/10 each)"}, []string{"Include denominator", "= 2"}},
+				{"raw_num_20_preserved", "20", []string{"Keep the denominator 10 under your numerator"}, []string{"= 2"}},
+				{"unary_neg", "-2", []string{"positive amount"}, []string{"Include denominator"}},
+			},
+		},
+		{
+			group: "B", conceptID: "frac.mult.whole", section: "KP2_exact_whole_9_times_2_6",
+			question: `\(9 \times \frac{2}{6} =\) ?`,
+			expected: "3",
+			probes: []cueProbe{
+				{"wrong_int_4", "4", []string{"9 equal groups", "full wholes (6/6 each)"}, []string{"Include denominator", "= 3"}},
+			},
+		},
+		{
+			group: "B", conceptID: "frac.mult.whole", section: "KP3_ribbon_4_times_3_12",
+			question: `You cut 4 matching ribbon strips that are each \(\frac{3}{12}\) yard long. What is the total length in yards?`,
+			expected: "1",
+			probes: []cueProbe{
+				{"wrong_int_2", "2", []string{"4 equal groups", "full wholes (12/12 each)"}, []string{"Include denominator", "= 1"}},
+			},
+		},
+		{
+			group: "B", conceptID: "frac.mult.whole", section: "KP2_true_frac_4_times_2_5",
+			question: `\(4 \times \frac{2}{5} =\) ?`,
+			expected: "8/5",
+			probes: []cueProbe{
+				{"wrong_int_3", "3", []string{"Include denominator 5"}, []string{"8/5"}},
+				{"raw_num_8", "8", []string{"Keep the denominator 5 under your numerator"}, []string{"8/5"}},
+			},
+		},
+		{
+			group: "B", conceptID: "arith.place.hundreds", section: "KP1_named_digit_381",
+			question: "In the number 381, what is the value of the digit 3?",
+			expected: "300",
+			probes: []cueProbe{
+				{"alt_80_named_digit", "80", []string{"which place the digit 3 sits in within 381"}, []string{"asked place", "300"}},
+				{"digit_itself_3", "3", []string{"3 is the digit itself"}, []string{"300"}},
+				{"place_unit_100", "100", []string{"100 is the place unit"}, []string{"300"}},
+			},
+		},
+		{
+			group: "B", conceptID: "arith.place.hundreds", section: "KP1_named_digit_zero_508",
+			question: "In the number 508, what is the value of the digit 0?",
+			expected: "0",
+			probes: []cueProbe{
+				{"zero_digit_no_value_leak", "10", []string{"which place the digit 0 sits in within 508"}, []string{"always has value 0", "has value 0", "equals 0"}},
+			},
+		},
+		{
+			group: "B", conceptID: "arith.place.millions", section: "KP1_named_place_zero_tens",
+			question: "In the number 4,627,604, what is the value of the digit in the tens place? (enter a number)",
+			expected: "0",
+			probes: []cueProbe{
+				{"zero_tens_no_leak", "1", []string{"Locate the tens place in 4,627,604"}, []string{"value 0", "value is 0", "digit 0", "is 0", "equals 0", "zero", "always has"}},
+			},
+		},
+		{
+			group: "B", conceptID: "arith.place.millions", section: "KP1_named_place_zero_ones",
+			question: "In the number 5,763,370, what is the value of the digit in the ones place? (enter a number)",
+			expected: "0",
+			probes: []cueProbe{
+				{"zero_ones_no_leak", "1", []string{"Locate the ones place in 5,763,370"}, []string{"value 0", "value is 0", "digit 0", "is 0", "equals 0", "zero", "always has"}},
+			},
+		},
+		{
+			group: "B", conceptID: "arith.place.thousands", section: "KP2_ratio_no_lookup_table",
+			question: "Compare the digit 7 in 8,792 and in 3,978. How many times as great is the value of the 7 in 8,792 as in 3,978? (enter a number)",
+			expected: "10",
+			probes: []cueProbe{
+				{"ratio_100_no_table", "100", []string{"what each 7 is worth", "place-value steps", "fit in the larger"}, []string{"1 step is 10", "2 steps is 100", "3 steps is 1,000"}},
+			},
+		},
+		{
+			group: "B", conceptID: "arith.place.thousands", section: "KP2_ten_times_explicit_kept",
+			question: "In 6,519, what is the value of a digit 5 that is 10 times as great as the 5 shown here? (enter a number)",
+			expected: "5000",
+			probes: []cueProbe{
+				{"ten_times_explicit", "50", []string{"multiply by 10"}, []string{"5,000", "5000"}},
+			},
+		},
 	}
 
 	for _, entry := range sectionEntries {
@@ -1151,6 +1410,21 @@ func TestGrade4SentinelNoBareSolutionFirstCue(t *testing.T) {
 				})
 			}
 		})
+	}
+
+	// Accepted whole/fraction equivalents and unary signs must stay green alongside the repaired cues.
+	for _, eq := range []struct{ cid, q, exp, sub string }{
+		{"frac.add.same", `\(\frac{3}{8} + \frac{5}{8} =\) ?`, "1", "8/8"},
+		{"frac.add.same", `\(\frac{3}{8} + \frac{5}{8} =\) ?`, "1", "+1"},
+		{"frac.sub.same", `\(\frac{4}{5} - \frac{4}{5} =\) ?`, "0", "0"},
+		{"frac.sub.same", `\(\frac{4}{5} - \frac{4}{5} =\) ?`, "0", "0/5"},
+		{"frac.mult.whole", `\(\frac{5}{10} \times 4 =\) ?`, "2", "20/10"},
+		{"frac.mult.whole", `\(4 \times \frac{5}{10} =\) ?`, "2", "+2"},
+		{"arith.dec.compare", "Compare 0.4 and 0.38. Choose >, < or =.\n\nA) greater than (>)\n\nB) less than (<)\n\nC) equal to (=)", "greater than (>)", ">"},
+	} {
+		if res := eng.GradeAnswerForQuestion(eq.cid, eq.q, eq.exp, eq.sub); !res.Correct || res.Diagnosis != "" {
+			t.Fatalf("accepted equivalent %s %q -> %q failed: %+v", eq.cid, eq.q, eq.sub, res)
+		}
 	}
 
 	// Live generated sweep on arith.estimate.sum KP 1 (add) and KP 2 (subtract)
@@ -1203,11 +1477,372 @@ func TestGrade4SentinelNoBareSolutionFirstCue(t *testing.T) {
 		}
 	}
 
-	// Flag-off control preserves standard grading without Grade 4 cues.
+	// Bounded Group B generated sweeps across active sections and KP 0 default
+	// pools with explicit eligible input counts so skips can never pass.
+	eligibleB := 0
+
+	// B-1. arith.dec.compare across KP 0, 1, 2, 3: every miss surfaces the
+	// generator's exact first teaching move (matching Explanation prefix so UI
+	// renders and speaks it once) without leaking the comparison sign or word.
+	decTrail, decDiffOnes, decZeroTenths, decPlace := 0, 0, 0, 0
+	for _, kp := range []int{0, 1, 2, 3} {
+		draws := 16
+		if kp == 3 {
+			draws = 48
+		}
+		for i := 0; i < draws; i++ {
+			p, err := reg.GenerateContext("arith.dec.compare", generator.GeneratorContext{KPOrdinal: kp, Seed: int64(91000 + kp*100 + i)})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if okRes := eng.GradeAnswerForQuestion("arith.dec.compare", p.Question, p.Answer, p.Answer); !okRes.Correct || okRes.Diagnosis != "" {
+				t.Fatalf("dec.compare KP%d correct %q failed: %+v", kp, p.Answer, okRes)
+			}
+			wrongPick := "A"
+			if strings.HasPrefix(p.Answer, "greater") {
+				wrongPick = "B"
+			}
+			res := eng.GradeAnswerForQuestion("arith.dec.compare", p.Question, p.Answer, wrongPick)
+			if res.Correct || strings.TrimSpace(res.Diagnosis) == "" {
+				t.Fatalf("dec.compare KP%d bare verdict on %q: %+v", kp, p.Question, res)
+			}
+			if !strings.HasPrefix(p.Explanation, res.Diagnosis) {
+				t.Fatalf("dec.compare KP%d diagnosis must match generator first-move prefix for single-render dedup: diag=%q expl=%q", kp, res.Diagnosis, p.Explanation)
+			}
+			if bad := sentinelBannedIntentPhrase(res.Diagnosis); bad != "" {
+				t.Fatalf("dec.compare KP%d inferred intent %q: %q", kp, bad, res.Diagnosis)
+			}
+			lowD := strings.ToLower(res.Diagnosis)
+			for _, forbid := range []string{">", "<", "=", "greater", "less", "equal"} {
+				if strings.Contains(lowD, forbid) {
+					t.Fatalf("dec.compare KP%d leaked %q in first cue: %q", kp, forbid, res.Diagnosis)
+				}
+			}
+			switch {
+			case strings.Contains(lowD, "zero at the end"):
+				decTrail++
+			case strings.Contains(lowD, "ones place first"):
+				decDiffOnes++
+			case strings.Contains(lowD, "zero tenths"):
+				decZeroTenths++
+			case strings.Contains(lowD, "line up the decimal points"):
+				decPlace++
+			}
+			eligibleB++
+		}
+	}
+	if decTrail < 4 || decDiffOnes < 4 || decZeroTenths < 4 || decPlace < 4 {
+		t.Fatalf("dec.compare sweep missed required facets: trail=%d diffOnes=%d zeroTenths=%d place=%d", decTrail, decDiffOnes, decZeroTenths, decPlace)
+	}
+
+	// B-2. arith.dec.intro KP 2 ("How many hundredths/tenths"): separate nonzero minima per sub-form.
+	decIntroHund, decIntroTenth := 0, 0
+	for i := 0; i < 240 && (decIntroHund < 6 || decIntroTenth < 6); i++ {
+		p, err := reg.GenerateContext("arith.dec.intro", generator.GeneratorContext{KPOrdinal: 2, Seed: int64(92000 + i)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		isHund := strings.Contains(p.Question, "How many hundredths equal 0.")
+		isTenth := strings.Contains(p.Question, "How many tenths equal 0.")
+		if !isHund && !isTenth {
+			continue
+		}
+		if isHund && decIntroHund >= 6 {
+			continue
+		}
+		if isTenth && decIntroTenth >= 6 {
+			continue
+		}
+		exp, err := strconv.Atoi(strings.TrimSpace(p.Answer))
+		if err != nil {
+			continue
+		}
+		if isHund {
+			decIntroHund++
+		} else {
+			decIntroTenth++
+		}
+		eligibleB++
+		res := eng.GradeAnswerForQuestion("arith.dec.intro", p.Question, p.Answer, strconv.Itoa(exp+1))
+		if res.Correct || strings.TrimSpace(res.Diagnosis) == "" {
+			t.Fatalf("dec.intro KP2 bare verdict on %q ans=%d: %+v", p.Question, exp+1, res)
+		}
+		if bad := sentinelBannedIntentPhrase(res.Diagnosis); bad != "" {
+			t.Fatalf("dec.intro KP2 inferred intent %q: %q", bad, res.Diagnosis)
+		}
+	}
+	if decIntroHund < 6 || decIntroTenth < 6 {
+		t.Fatalf("insufficient dec.intro KP2 draws: hundredths=%d tenths=%d", decIntroHund, decIntroTenth)
+	}
+
+	// B-3. arith.sub.single, arith.sub.double, arith.sub.borrow across KP 0..2:
+	// above-start, decade-crossing and no-trade/trade slips never return bare verdicts.
+	subSingleCount, subDoubleCount, subBorrowTrade, subBorrowNoTrade := 0, 0, 0, 0
+	for _, kp := range []int{0, 1} {
+		for i := 0; i < 10; i++ {
+			p, err := reg.GenerateContext("arith.sub.single", generator.GeneratorContext{KPOrdinal: kp, Seed: int64(92500 + kp*50 + i)})
+			if err != nil {
+				t.Fatal(err)
+			}
+			exp, err := strconv.Atoi(strings.TrimSpace(p.Answer))
+			if err != nil {
+				t.Fatal(err)
+			}
+			a, _ := strconv.Atoi(p.Facts["a"])
+			subSingleCount++
+			eligibleB++
+			res := eng.GradeAnswerForQuestion("arith.sub.single", p.Question, p.Answer, strconv.Itoa(a+7))
+			if res.Correct || strings.TrimSpace(res.Diagnosis) == "" {
+				t.Fatalf("sub.single KP%d bare verdict on %q ans=%d: %+v", kp, p.Question, a+7, res)
+			}
+			if exp+3 != a && exp+3 != a+7 {
+				res2 := eng.GradeAnswerForQuestion("arith.sub.single", p.Question, p.Answer, strconv.Itoa(exp+3))
+				if res2.Correct || strings.TrimSpace(res2.Diagnosis) == "" {
+					t.Fatalf("sub.single KP%d bare verdict on %q ans=%d: %+v", kp, p.Question, exp+3, res2)
+				}
+			}
+		}
+	}
+	for _, kp := range []int{0, 1, 2} {
+		for i := 0; i < 10; i++ {
+			p, err := reg.GenerateContext("arith.sub.double", generator.GeneratorContext{KPOrdinal: kp, Seed: int64(92800 + kp*50 + i)})
+			if err != nil {
+				t.Fatal(err)
+			}
+			exp, err := strconv.Atoi(strings.TrimSpace(p.Answer))
+			if err != nil {
+				t.Fatal(err)
+			}
+			subDoubleCount++
+			for _, miss := range []int{exp - 1, exp + 10, exp + 13} {
+				if miss < 0 || miss == exp {
+					continue
+				}
+				eligibleB++
+				res := eng.GradeAnswerForQuestion("arith.sub.double", p.Question, p.Answer, strconv.Itoa(miss))
+				if res.Correct || strings.TrimSpace(res.Diagnosis) == "" {
+					t.Fatalf("sub.double KP%d bare verdict on %q ans=%d: %+v", kp, p.Question, miss, res)
+				}
+				if miss/10 != exp/10 && strings.Contains(res.Diagnosis, "tens digit matches") {
+					t.Fatalf("sub.double KP%d falsely claimed tens digit matches on %q ans=%d: %q", kp, p.Question, miss, res.Diagnosis)
+				}
+			}
+		}
+	}
+	for i := 0; i < 300 && (subBorrowTrade < 10 || subBorrowNoTrade < 6); i++ {
+		kp := i % 2
+		p, err := reg.GenerateContext("arith.sub.borrow", generator.GeneratorContext{KPOrdinal: kp, Difficulty: 0.5, Seed: int64(93200 + i)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		a, errA := strconv.Atoi(p.Facts["a"])
+		b, errB := strconv.Atoi(p.Facts["b"])
+		exp, errE := strconv.Atoi(strings.TrimSpace(p.Answer))
+		if errA != nil || errB != nil || errE != nil {
+			continue
+		}
+		if a%10 < b%10 {
+			subBorrowTrade++
+		} else {
+			subBorrowNoTrade++
+		}
+		for _, miss := range []int{exp + 10, exp + 4} {
+			eligibleB++
+			res := eng.GradeAnswerForQuestion("arith.sub.borrow", p.Question, p.Answer, strconv.Itoa(miss))
+			if res.Correct || strings.TrimSpace(res.Diagnosis) == "" {
+				t.Fatalf("sub.borrow KP%d bare verdict on %q ans=%d: %+v", kp, p.Question, miss, res)
+			}
+		}
+	}
+	if subSingleCount < 16 || subDoubleCount < 24 || subBorrowTrade < 10 || subBorrowNoTrade < 6 {
+		t.Fatalf("insufficient subtraction coverage: single=%d double=%d borrowTrade=%d borrowNoTrade=%d",
+			subSingleCount, subDoubleCount, subBorrowTrade, subBorrowNoTrade)
+	}
+
+	// B-4. arith.add.four_digit KP 4: both addends ending in 0 + extra leading digit.
+	zeroOnesAdd4 := 0
+	for i := 0; i < 1500 && zeroOnesAdd4 < 6; i++ {
+		p, err := reg.GenerateContext("arith.add.four_digit", generator.GeneratorContext{KPOrdinal: 4, Seed: int64(93600 + i)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		a, errA := strconv.Atoi(p.Facts["a"])
+		b, errB := strconv.Atoi(p.Facts["b"])
+		exp, errE := strconv.Atoi(strings.TrimSpace(p.Answer))
+		if errA != nil || errB != nil || errE != nil {
+			continue
+		}
+		if a%10 != 0 || b%10 != 0 {
+			continue
+		}
+		zeroOnesAdd4++
+		eligibleB += 2
+		res := eng.GradeAnswerForQuestion("arith.add.four_digit", p.Question, p.Answer, strconv.Itoa(exp+1))
+		if res.Correct || strings.TrimSpace(res.Diagnosis) == "" || !strings.Contains(res.Diagnosis, "both addends end in 0") {
+			t.Fatalf("add.four_digit KP4 zero-ones miss failed on %q ans=%d: %+v", p.Question, exp+1, res)
+		}
+		resLead := eng.GradeAnswerForQuestion("arith.add.four_digit", p.Question, p.Answer, "1"+p.Answer)
+		if resLead.Correct || strings.TrimSpace(resLead.Diagnosis) == "" || strings.Contains(resLead.Diagnosis, "0 + 0 = 0") {
+			t.Fatalf("add.four_digit KP4 extra-leading-digit failed on %q: %+v", p.Question, resLead)
+		}
+	}
+	if zeroOnesAdd4 < 6 {
+		t.Fatalf("insufficient arith.add.four_digit KP4 both-end-in-zero samples: %d", zeroOnesAdd4)
+	}
+
+	// B-5. Whole/zero vs true-fraction integer cues across frac.add.same, frac.sub.same and frac.mult.whole
+	// with independent per-pool bounds and nonzero minima so no pool can be skipped.
+	for specIdx, spec := range []struct {
+		cid      string
+		kp       int
+		minWhole int
+		minTrue  int
+	}{
+		{"frac.add.same", 1, 4, 8},
+		{"frac.sub.same", 1, 4, 8},
+		{"frac.mult.whole", 2, 4, 8},
+		{"frac.mult.whole", 3, 4, 8},
+		{"frac.mult.whole", 0, 4, 8},
+	} {
+		poolWhole, poolTrue := 0, 0
+		for i := 0; i < 240 && (poolWhole < spec.minWhole || poolTrue < spec.minTrue); i++ {
+			p, err := reg.GenerateContext(spec.cid, generator.GeneratorContext{KPOrdinal: spec.kp, Seed: int64(94000 + specIdx*1000 + i)})
+			if err != nil {
+				t.Fatal(err)
+			}
+			expInt, isInt := strconv.Atoi(strings.TrimSpace(p.Answer))
+			if isInt == nil {
+				if strings.Contains(p.Question, "replaces the question mark") {
+					continue
+				}
+				if poolWhole >= spec.minWhole {
+					continue
+				}
+				poolWhole++
+				eligibleB++
+				wrongInt := expInt + 1
+				outNum, hasOutNum := 0, false
+				if wStr, ok := p.Facts["out_num"]; ok {
+					if v, errN := strconv.Atoi(wStr); errN == nil && v > 0 {
+						outNum, hasOutNum = v, true
+					}
+				} else if wStr, ok := p.Facts["raw_num"]; ok {
+					if v, errN := strconv.Atoi(wStr); errN == nil && v > 0 {
+						outNum, hasOutNum = v, true
+					}
+				}
+				if hasOutNum && wrongInt == outNum {
+					wrongInt++
+				}
+				res := eng.GradeAnswerForQuestion(spec.cid, p.Question, p.Answer, strconv.Itoa(wrongInt))
+				if res.Correct || strings.TrimSpace(res.Diagnosis) == "" {
+					t.Fatalf("%s KP%d whole-result wrong int %d bare verdict on %q: %+v", spec.cid, spec.kp, wrongInt, p.Question, res)
+				}
+				lowD := strings.ToLower(res.Diagnosis)
+				if strings.Contains(lowD, "include denominator") || strings.Contains(lowD, "include the denominator") {
+					t.Fatalf("%s KP%d whole-result wrong int %d demanded denominator on %q: %q", spec.cid, spec.kp, wrongInt, p.Question, res.Diagnosis)
+				}
+				// Retain supplied-numerator control (like 20 for 20/10) whenever raw numerator != whole answer.
+				if hasOutNum && outNum != expInt {
+					eligibleB++
+					resNum := eng.GradeAnswerForQuestion(spec.cid, p.Question, p.Answer, strconv.Itoa(outNum))
+					if resNum.Correct || strings.TrimSpace(resNum.Diagnosis) == "" || !strings.Contains(strings.ToLower(resNum.Diagnosis), "denominator") {
+						t.Fatalf("%s KP%d whole-result raw numerator %d lost denominator/parts cue on %q: %+v", spec.cid, spec.kp, outNum, p.Question, resNum)
+					}
+				}
+			} else if strings.Contains(p.Answer, "/") {
+				if poolTrue >= spec.minTrue {
+					continue
+				}
+				poolTrue++
+				eligibleB++
+				res := eng.GradeAnswerForQuestion(spec.cid, p.Question, p.Answer, "3")
+				if res.Correct || strings.TrimSpace(res.Diagnosis) == "" || !strings.Contains(strings.ToLower(res.Diagnosis), "denominator") {
+					t.Fatalf("%s KP%d true-fraction integer miss lost denominator cue on %q: %+v", spec.cid, spec.kp, p.Question, res)
+				}
+			}
+		}
+		if poolWhole < spec.minWhole || poolTrue < spec.minTrue {
+			t.Fatalf("%s KP%d insufficient per-pool fraction samples: whole=%d (min %d) true=%d (min %d)",
+				spec.cid, spec.kp, poolWhole, spec.minWhole, poolTrue, spec.minTrue)
+		}
+	}
+
+	// B-6. Place value: named-digit vs named-place direction AND zero-value
+	// first-cue non-disclosure across hundreds, thousands and millions (KP 0 & 1).
+	namedDigitCount, namedPlaceNonZero, namedPlaceZero := 0, 0, 0
+	for _, cid := range []string{"arith.place.hundreds", "arith.place.thousands"} {
+		for _, kp := range []int{0, 1} {
+			for i := 0; i < 16; i++ {
+				p, err := reg.GenerateContext(cid, generator.GeneratorContext{KPOrdinal: kp, Seed: int64(94500 + kp*100 + i)})
+				if err != nil {
+					t.Fatal(err)
+				}
+				if !strings.Contains(p.Question, "what is the value of the digit ") {
+					continue
+				}
+				namedDigitCount++
+				eligibleB++
+				res := eng.GradeAnswerForQuestion(cid, p.Question, p.Answer, "77")
+				if res.Correct || strings.TrimSpace(res.Diagnosis) == "" {
+					t.Fatalf("%s KP%d named-digit bare verdict on %q: %+v", cid, kp, p.Question, res)
+				}
+				if strings.Contains(strings.ToLower(res.Diagnosis), "asked place") {
+					t.Fatalf("%s KP%d named-digit prompt received named-place advice on %q: %q", cid, kp, p.Question, res.Diagnosis)
+				}
+			}
+		}
+	}
+	for i := 0; i < 240 && (namedPlaceZero < 6 || namedPlaceNonZero < 12); i++ {
+		kp := i % 2
+		p, err := reg.GenerateContext("arith.place.millions", generator.GeneratorContext{KPOrdinal: kp, Seed: int64(94800 + i)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(p.Question, "what is the value of the digit in the ") {
+			continue
+		}
+		if strings.TrimSpace(p.Answer) == "0" {
+			namedPlaceZero++
+			eligibleB++
+			if !strings.Contains(p.Explanation, "0") {
+				t.Fatalf("place.millions zero worked explanation must retain zero rule: %q", p.Explanation)
+			}
+			res := eng.GradeAnswerForQuestion("arith.place.millions", p.Question, p.Answer, "1")
+			if res.Correct || strings.TrimSpace(res.Diagnosis) == "" {
+				t.Fatalf("place.millions zero bare verdict on %q: %+v", p.Question, res)
+			}
+			lowD := strings.ToLower(res.Diagnosis)
+			if strings.Contains(lowD, "always has") || strings.Contains(lowD, "value 0") || strings.Contains(lowD, "is 0") || strings.Contains(lowD, "digit 0") {
+				t.Fatalf("place.millions named-place zero first cue disclosed answer on %q: %q", p.Question, res.Diagnosis)
+			}
+		} else if namedPlaceNonZero < 12 {
+			namedPlaceNonZero++
+			eligibleB++
+			res := eng.GradeAnswerForQuestion("arith.place.millions", p.Question, p.Answer, "77")
+			if res.Correct || strings.TrimSpace(res.Diagnosis) == "" || !strings.Contains(res.Diagnosis, "Locate the ") {
+				t.Fatalf("place.millions named-place nonzero cue mismatch on %q: %+v", p.Question, res)
+			}
+		}
+	}
+	if namedDigitCount < 24 || namedPlaceNonZero < 12 || namedPlaceZero < 6 {
+		t.Fatalf("insufficient place-value samples: digit=%d placeNonZero=%d placeZero=%d", namedDigitCount, namedPlaceNonZero, namedPlaceZero)
+	}
+	if eligibleB < 200 {
+		t.Fatalf("expected >= 200 executed Group B generated probes, ran %d", eligibleB)
+	}
+
+	// Flag-off controls preserve standard grading without Grade 4 cues.
 	if res := engOff.GradeAnswerForQuestion("arith.estimate.sum", "Round each number to the nearest hundred first, then add to estimate 180 + 716. (enter a number)", "900", "900"); !res.Correct {
 		t.Fatalf("flag-off correct estimate failed: %+v", res)
 	}
 	if res := engOff.GradeAnswerForQuestion("arith.estimate.sum", "Round each number to the nearest hundred first, then add to estimate 180 + 716. (enter a number)", "900", "901"); res.Correct || strings.Contains(res.Diagnosis, "last two digits") {
 		t.Fatalf("flag-off leaked Grade 4 estimate cue: %+v", res)
+	}
+	if res := engOff.GradeAnswerForQuestion("arith.dec.compare", "Compare 0.4 and 0.38. Choose >, < or =.\n\nA) greater than (>)\n\nB) less than (<)\n\nC) equal to (=)", "greater than (>)", "B"); res.Correct || strings.Contains(res.Diagnosis, "Line up the decimal points") {
+		t.Fatalf("flag-off leaked Grade 4 dec.compare cue: %+v", res)
+	}
+	if res := engOff.GradeAnswerForQuestion("arith.place.millions", "In the number 5,763,370, what is the value of the digit in the ones place? (enter a number)", "0", "1"); res.Correct || strings.Contains(res.Diagnosis, "Locate the ones place") {
+		t.Fatalf("flag-off leaked Grade 4 place.millions cue: %+v", res)
 	}
 }

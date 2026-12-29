@@ -476,7 +476,7 @@ def run(browser, base, db, wire, capture_speech, report):
                     page.close()
                     page = ctx.new_page()
                 time.sleep(max(0, 0.7 - (time.monotonic() - started)))
-        require((sections, spoken, pictures) == (155, 304, 96), "incomplete presentation sweep")
+        require((sections, spoken, pictures) == (155, 306, 96), "incomplete presentation sweep")
         report["live"].append(STAGES[1])
         report["stage"] = STAGES[2]
         lantern_replay(page, base, capture_speech)

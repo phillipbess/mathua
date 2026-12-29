@@ -41,7 +41,7 @@ var (
 	vc2x2SinceProdRe = regexp.MustCompile(`since (\d+)\s*[x×]\s*(\d+)\s*=\s*(\d+).*?describes (\d+) and (\d+)`)
 	vc2x2WhyNotPrime = regexp.MustCompile(`why is (\d+) not a prime number`)
 	vc2x2RoundFixRe  = regexp.MustCompile(`round (\d+) to the nearest (1000|100|10|thousand|hundred|ten)\b`)
-	vc2x2TensOnesRe  = regexp.MustCompile(`(\d+) tens and (\d+) ones`)
+	vc2x2TensOnesRe  = regexp.MustCompile(`(\d+) tens? and (\d+) ones?`)
 	vc2x2ZeroInT0Re  = regexp.MustCompile(`what does the 0 in (\d+)0 tell you`)
 	vc2x2CmpDigitRe  = regexp.MustCompile(`value of the digit (\d) in (\d+) compare with the value of the digit \d in (\d+)`)
 	vc2x2SubWordRe   = regexp.MustCompile(`goal of (\d+) [a-z]+ and has (?:raised|collected|earned|saved) (\d+)`)

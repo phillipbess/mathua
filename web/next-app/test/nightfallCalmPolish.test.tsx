@@ -1178,4 +1178,159 @@ describe('Nightfall calm polish: sound, study block, non-punitive feedback and c
     // A genuinely new retry prompt is served after the miss.
     expect(await screen.findByText(retryQ)).toBeInTheDocument()
   })
+
+  it('renders dec.compare first teaching move once before worked answer in Learn and Review', async () => {
+    const cases = [
+      {
+        label: 'trailing_zero',
+        q: 'Compare 0.5 and 0.50. Choose >, < or =.\n\nA) greater than (>)\n\nB) less than (<)\n\nC) equal to (=)',
+        cue: 'A zero at the end adds zero hundredths. Does that change the amount?',
+        tail: 'Write both in hundredths: 0.5 = 50 hundredths and 0.50 = 50 hundredths. Since 50 = 50, 0.5 = 0.50.',
+        expected: 'equal to (=)',
+        pick: 'greater than (>)',
+      },
+      {
+        label: 'leading_fractional_zero',
+        q: 'Compare 0.07 and 0.7. Choose >, < or =.\n\nA) greater than (>)\n\nB) less than (<)\n\nC) equal to (=)',
+        cue: 'Look just after the point. A zero there means zero tenths.',
+        tail: 'Write both in hundredths: 0.07 = 7 hundredths and 0.7 = 70 hundredths. Since 7 < 70, 0.07 < 0.7.',
+        expected: 'less than (<)',
+        pick: 'greater than (>)',
+      },
+      {
+        label: 'different_whole_parts',
+        q: 'Compare 2.9 and 3.01. Choose >, < or =.\n\nA) greater than (>)\n\nB) less than (<)\n\nC) equal to (=)',
+        cue: 'Compare the ones place first: 2 ones versus 3 ones.',
+        tail: 'Write both in hundredths: 2.9 = 290 hundredths and 3.01 = 301 hundredths. Since 290 < 301, 2.9 < 3.01.',
+        expected: 'less than (<)',
+        pick: 'greater than (>)',
+      },
+    ]
+
+    const spoken: string[] = []
+    class MockUtterance {
+      text: string
+      voice: SpeechSynthesisVoice | null = null
+      rate = 1
+      onend: (() => void) | null = null
+      onerror: (() => void) | null = null
+      constructor(t: string) { this.text = t }
+    }
+    vi.stubGlobal('SpeechSynthesisUtterance', MockUtterance)
+    vi.stubGlobal('speechSynthesis', {
+      cancel: vi.fn(),
+      getVoices: () => [{ localService: true, lang: 'en-US', name: 'Local English' }],
+      speak: vi.fn((u: { text: string }) => { spoken.push(u.text) }),
+    })
+
+    // 1. Learn surface across all three decimal-comparison teaching moves.
+    for (const tc of cases) {
+      cleanup()
+      spoken.length = 0
+      setNightfallReadAloudEnabled(false)
+      vi.mocked(api.getLessonKPs).mockResolvedValueOnce({
+        concept_id: 'arith.dec.compare',
+        kps: [
+          {
+            ordinal: 1,
+            label: 'Compare decimals using hundredths',
+            subgoals: ['Compare matching place values from left to right.'],
+            worked_example: '0.4 = 40 hundredths and 0.38 = 38 hundredths.',
+            assets: [],
+          },
+        ],
+      } as never)
+      vi.mocked(api.getLessonPractice).mockResolvedValue({
+        questions: [
+          { question: tc.q, answer_hint: 'Choose one option.', answer_input_mode: 'choice' },
+          { question: 'Compare 0.6 and 0.58. Choose >, < or =.\n\nA) greater than (>)\n\nB) less than (<)\n\nC) equal to (=)', answer_hint: 'Choose one option.', answer_input_mode: 'choice' },
+        ],
+      } as never)
+      vi.mocked(api.submitStudyAnswer).mockResolvedValueOnce({
+        correct: false,
+        feedback: 'Incorrect choice',
+        diagnosis: tc.cue,
+        explanation: `${tc.cue} ${tc.tail}`,
+        expected_answer: tc.expected,
+        xp: 0,
+        streak: 0,
+      } as never)
+
+      render(<LearnStepper conceptId="arith.dec.compare" />)
+      fireEvent.click(await screen.findByRole('button', { name: 'Next →' }))
+      const choiceBtn = await screen.findByRole('button', { name: new RegExp(tc.pick.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')) })
+      fireEvent.click(choiceBtn)
+      fireEvent.click(screen.getByRole('button', { name: 'Check' }))
+
+      const cues = await screen.findAllByText(tc.cue)
+      expect(cues).toHaveLength(1)
+      const ansLabel = screen.getByText('Answer:')
+      const tailEl = screen.getByText(/Write both in hundredths:/)
+      expect(cues[0].compareDocumentPosition(ansLabel) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+      expect(ansLabel.compareDocumentPosition(tailEl) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+      expect(tailEl.textContent).not.toContain(tc.cue)
+
+      const card = cues[0].closest('[data-feedback-card="miss"]') as HTMLElement
+      expect(within(card).queryByRole('button', { name: /Read aloud/i })).toBeNull()
+      act(() => { setNightfallReadAloudEnabled(true) })
+      fireEvent.click(within(card).getByRole('button', { name: 'Read aloud' }))
+      expect(spoken).toHaveLength(1)
+      expect(spoken[0].indexOf(tc.cue)).toBeGreaterThanOrEqual(0)
+      expect(spoken[0].indexOf(tc.cue)).toBe(spoken[0].lastIndexOf(tc.cue))
+      expect(spoken[0].indexOf(tc.cue)).toBeLessThan(spoken[0].indexOf('Write both in hundredths:'))
+    }
+
+    // 2. Sibling Review surface deduplicates visible and spoken cue in the same order.
+    cleanup()
+    spoken.length = 0
+    setNightfallReadAloudEnabled(false)
+    const revCase = cases[2]
+    vi.mocked(api.startReviewSession).mockResolvedValueOnce({
+      student_id: 's1',
+      session_id: 'rev-dec-1',
+      question: {
+        concept_id: 'arith.dec.compare',
+        concept_name: 'Comparing decimals',
+        question: revCase.q,
+        is_review: true,
+        attempt_id: 'att-dec-1',
+        grading_type: 'multiple_choice',
+      },
+      remaining: 1,
+      total: 1,
+    } as never)
+    vi.mocked(api.submitReviewAnswer).mockResolvedValueOnce({
+      done: true,
+      result: {
+        correct: false,
+        feedback: 'Incorrect choice',
+        diagnosis: revCase.cue,
+        explanation: `${revCase.cue} ${revCase.tail}`,
+        expected_answer: revCase.expected,
+      },
+      review_outcomes: [
+        { concept_id: 'arith.dec.compare', concept_name: 'Comparing decimals', correct: false },
+      ],
+    } as never)
+
+    render(<ReviewHost />)
+    fireEvent.click(await screen.findByRole('button', { name: /Start review/i }))
+    const revChoice = await screen.findByRole('button', { name: /greater than \(>\)/ })
+    fireEvent.click(revChoice)
+    fireEvent.click(screen.getByRole('button', { name: 'Check Answer' }))
+
+    const revCues = await screen.findAllByText(revCase.cue)
+    expect(revCues).toHaveLength(1)
+    const revTail = screen.getByText(/Write both in hundredths:/)
+    expect(revCues[0].compareDocumentPosition(revTail) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(revTail.textContent).not.toContain(revCase.cue)
+
+    expect(screen.queryByRole('button', { name: /Read aloud/i })).toBeNull()
+    act(() => { setNightfallReadAloudEnabled(true) })
+    fireEvent.click(screen.getByRole('button', { name: 'Read aloud' }))
+    expect(spoken).toHaveLength(1)
+    expect(spoken[0].indexOf(revCase.cue)).toBe(0)
+    expect(spoken[0].indexOf(revCase.cue)).toBe(spoken[0].lastIndexOf(revCase.cue))
+    expect(spoken[0].indexOf(revCase.cue)).toBeLessThan(spoken[0].indexOf('Write both in hundredths:'))
+  })
 })

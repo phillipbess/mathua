@@ -215,7 +215,8 @@ func w12AddFour(kp int, g4 bool, diff float64) generator.Problem {
 	if g4 {
 		isWorked := func(x, y int) bool {
 			return (x == 2648 && y == 1527) || (x == 1527 && y == 2648) ||
-				(x == 4875 && y == 2348) || (x == 2348 && y == 4875)
+				(x == 4875 && y == 2348) || (x == 2348 && y == 4875) ||
+				(x == 3864 && y == 2329) || (x == 2329 && y == 3864)
 		}
 		// Keep each KP strictly on one decision (KP 1 exact 4-digit sum, KP 2 trade count,
 		// KP 3 rounded-hundreds estimate, KP 4 5- and 6-digit addition up to 1,000,000).
@@ -902,8 +903,14 @@ func w12DecCompare(kp int, g4 bool) generator.Problem {
 		} else if pair.leftH%100 < 10 || pair.rightH%100 < 10 {
 			cue = "Look just after the point. A zero there means zero tenths."
 		}
-		expl := cue + fmt.Sprintf(" Write both in hundredths: %s = %d hundredths and %s = %d hundredths. Since %d %s %d, %s %s %s.",
-			pair.leftStr, pair.leftH, pair.rightStr, pair.rightH, pair.leftH, op, pair.rightH, pair.leftStr, op, pair.rightStr)
+		hundredthsWord := func(n int) string {
+			if n == 1 {
+				return "1 hundredth"
+			}
+			return fmt.Sprintf("%d hundredths", n)
+		}
+		expl := cue + fmt.Sprintf(" Write both in hundredths: %s = %s and %s = %s. Since %d %s %d, %s %s %s.",
+			pair.leftStr, hundredthsWord(pair.leftH), pair.rightStr, hundredthsWord(pair.rightH), pair.leftH, op, pair.rightH, pair.leftStr, op, pair.rightStr)
 		f := map[string]string{
 			"a":      strconv.Itoa(pair.leftH),
 			"b":      strconv.Itoa(pair.rightH),

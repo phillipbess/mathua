@@ -1102,7 +1102,7 @@ func TestGrade4Slice4DivisionAndMixedFractions(t *testing.T) {
 	if res := eng.GradeAnswerForQuestion("frac.mixed.sub", qSub, "2 3/5", "4 1/5 - 1 3/5"); res.Correct {
 		t.Fatalf("frac.mixed.sub must reject unevaluated copier expression")
 	}
-	if res := eng.GradeAnswerForQuestion("frac.mixed.sub", qSub, "2 3/5", "3 2/5"); res.Correct || !strings.Contains(res.Diagnosis, "Trade 1 whole for 5/5 first so 4 1/5 becomes 3 6/5") || strings.Contains(strings.ToLower(res.Diagnosis), "if you reversed") {
+	if res := eng.GradeAnswerForQuestion("frac.mixed.sub", qSub, "2 3/5", "3 2/5"); res.Correct || !strings.Contains(res.Diagnosis, "Trade 1 whole for 5/5 first so 4 1/5 becomes 3 + 6/5") || strings.Contains(strings.ToLower(res.Diagnosis), "if you reversed") {
 		t.Fatalf("frac.mixed.sub missing regrouping diagnosis: %+v", res)
 	}
 	if res := eng.GradeAnswerForQuestion("frac.mixed.sub", qSub, "2 3/5", "3 3/5"); res.Correct || !strings.Contains(res.Diagnosis, "4 wholes is reduced to 3 wholes") {
@@ -5763,7 +5763,7 @@ func TestGrade4Tier3BPracticeQualityRepairs(t *testing.T) {
 		{"frac.mult.whole", `\(4 \times \frac{2}{5} =\) ?`, "8/5", "4 2/5", "mixed number"},
 		{"frac.mult.whole", `\(4 \times \frac{2}{5} =\) ?`, "8/5", "2/20", "not the denominator"},
 		{"arith.place.tens", "What number equals 4 tens and 15 ones?\n\nA) 55\n\nB) 415\n\nC) 45\n\nD) 65", "55", "B", "glue the digits"},
-		{"arith.place.hundreds", "In the number 508, what is the value of the digit 0?", "0", "10", "always has value 0"},
+		{"arith.place.hundreds", "In the number 508, what is the value of the digit 0?", "0", "10", "which place the digit 0 sits in"},
 		{"arith.place.thousands", "In the number 6,519, what is the value of the digit 6?", "6000", "1000", "place unit"},
 		{"arith.compare.whole", "Compare 985 and 1,024. Choose the symbol that makes 985 ___ 1,024 true.\n\nA) less than (<)\n\nB) greater than (>)\n\nC) equal to (=)", "less than (<)", "B", "number of digits"},
 		{"arith.compare.whole", "Order these numbers from least to greatest: 1,420; 915; 1,085. Enter them separated by commas (for example 985, 1024, 4280).", "915,1085,1420", "1085,1420,915", "3-digit number"},

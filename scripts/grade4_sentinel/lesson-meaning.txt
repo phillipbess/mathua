@@ -7,13 +7,13 @@
 @arith.add.four_digit|2,648 plus 1,527 equals 4,175|2,648 + 1,527 = 4,175|e5062731602465bf66137291c478b77863c59c73c1b91dc3f1928d18ac98a1e0
 2,648 + 1,527~trade|8 + 7 = 15~6 + 5 = 11~2,648 + 1,527 = 4,175
 4,875 + 2,348~three columns|4,875 + 2,348~3 columns
-4,875 + 2,348~nearest hundred|nearest hundred~4,900 + 2,300 = 7,200
+3,864 + 2,329~nearest hundred|nearest hundred~3,900 + 2,300 = 6,200
 245,680 + 138,475~nearest ten-thousand|ten-thousand~250,000 + 140,000 = 390,000~384,155
 @arith.add.missing_addend|total 79~total 68|79 - 34 = 45~68 - 26 = 42|1b78f2352439d131bcb6b07acdd96d7dcfa681d7d7e0b1376a965788e62bf191
 34 +~79|79 - 34 = 45~34 + 45 = 79
 26 more notebooks~68 notebooks|68 - 26 = 42 notebooks~42 + 26 = 68
 @arith.add.single|5 plus 4 equals 9|5 + 4 = 9|7a4d08d94fda56ca0d274c6ec4375fa2a1c8bcbd9a541d73d0133b269bb8253f
--|5 blue shells~4 amber shells~5 + 4 = 9
+5 blue shells~4 amber shells|5 blue shells~4 amber shells~5 + 4 = 9
 @arith.add.triple|246 plus 378 equals 624|246 + 378 = 624|20fa266571623c8b9b44e638f9b408695eea9cc158c771f7767add2ea1a50608
 246 + 378~hundreds digit|2 + 3 + 1 = 6 hundreds~246 + 378 = 624
 @arith.compare.whole|985 less than 1,024|985 < 1,024|125bc233dbf6d9ecaa3e48b0bc25db49558c519c9b94a002b87664efe1a9f887
@@ -142,7 +142,7 @@ forty-two thousand~three hundred eight|42,308~305,074
 64 - 24~4 - 4 = 0|60 - 20 = 40~0 placeholder
 34 shells~79 shells|9 - 4 = 5~45 shells~34 + 45 = 79
 @arith.sub.single|nine circles~six blue|9 - 3 = 6~6 + 3 = 9|778c78800901dabe070e78a4c73f9ee0af023309e29aeea2226146a3a7970631
--|9 - 3 = 6~what plus 3 makes 9
+nine lanterns~3 are taken inside~larger than 9|9 - 3 = 6~what plus 3 makes 9
 @arith.sub.zeros|400 into 3 hundreds, 9 tens and 10 ones|400 - 158~242|011875734a81a27d0680b8329c3285491a5ec26097a9e26cbe9cc9840a05d55c
 3,000 - 1,458~2 thousands|1,542 + 1,458 = 3,000
 400 minus a missing number~242|400 - 242 = 158~242 + 158 = 400
@@ -176,7 +176,7 @@ $200~3 helmets~$28~4 vests~$15|$150 spent~$50~$56
 1 5/6 + 2 4/6~over 4|4 3/6~2 3/5 + 1 4/5~4 2/5
 @frac.mixed.convert|2 whole bars~8 fourths|1 whole (4/4)~3/4~11/4|c53628723cdb924c22b4c8e4c6e1ddb03d6efc9c1b095c2b558a708ce00439f2
 4 fourths~2 3/4 pies|2 × 4 = 8 fourths~2 3/4 = 11/4
-11/4 pies~fourths|2 whole pies with remainder 3 fourths~11/4 = 2 3/4
+17/5 pies~fifths|3 whole pies~remainder 2 fifths~17/5 = 3 2/5
 @frac.mixed.sub|1 whole into 5 fifths~3 and 6|4 1/5 - 1 3/5~2 3/5|a3a77f24a91af5ace32cc5b4b56e93389159fb6dd9bc7c763a20af2b420f5675
 4 5/6 - 1 2/6~sixths|3 3/6~fractions cancel to 0~whole number 3
 5 2/8 - 1 5/8~trade 1 whole|3 5/8~4 1/5 - 1 3/5~2 3/5

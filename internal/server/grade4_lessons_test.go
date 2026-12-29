@@ -3066,6 +3066,36 @@ var g4WorkedInstances = map[string]g4WorkedInstance{
 		return strings.Contains(q, "parallel sides") && strings.Contains(q, "no right angles") && g4ShapeMatch(g4ShapeValues(q), 3, 3, 7, 7)
 	},
 	"geo.transform.symmetry": g4WorkedFold,
+	"frac.mixed.convert": func(p generator.Problem, _ string) bool {
+		w, errW := strconv.Atoi(p.Facts["whole"])
+		n, errN := strconv.Atoi(p.Facts["num"])
+		d, errD := strconv.Atoi(p.Facts["den"])
+		imp, errI := strconv.Atoi(p.Facts["improper"])
+		if errW != nil || errN != nil || errD != nil || errI != nil || d <= 0 || w*d+n != imp {
+			return false
+		}
+		return (w == 2 && n == 3 && d == 4 && imp == 11) ||
+			(w == 3 && n == 2 && d == 5 && imp == 17)
+	},
+	"arith.add.four_digit": func(p generator.Problem, _ string) bool {
+		a, errA := strconv.Atoi(p.Facts["a"])
+		b, errB := strconv.Atoi(p.Facts["b"])
+		if errA != nil || errB != nil || a <= 0 || b <= 0 {
+			return false
+		}
+		lo, hi := g4OrderPair(a, b)
+		switch {
+		case lo == 1527 && hi == 2648:
+			return true
+		case lo == 2348 && hi == 4875:
+			return true
+		case lo == 2329 && hi == 3864:
+			return true
+		case lo == 138475 && hi == 245680:
+			return true
+		}
+		return false
+	},
 }
 
 type g4TopicLeakRuleSet struct {
@@ -3415,6 +3445,8 @@ var g4RequiredWorkedFacts = map[string][]string{
 	"frac.basics.concept":     {"filled", "parts"},
 	"frac.basics.parts":       {"num", "den"},
 	"frac.basics.number_line": {"num", "den"},
+	"frac.mixed.convert":      {"whole", "num", "den", "improper"},
+	"arith.add.four_digit":    {"a", "b"},
 	"arith.place.expanded":    {"n"},
 }
 
@@ -3518,7 +3550,22 @@ func assertG4LeakControls(t *testing.T, rulesByTopic map[string]g4TopicLeakRuleS
 		{"arith.dec.add", generator.Problem{Question: "Write 30/100 as an equivalent fraction with denominator 10.", Answer: "3/10"}, true, "3/10 = 30/100", "dec.add reverse 30/100->3/10"},
 		{"arith.dec.intro", generator.Problem{Question: "Write 0.1 as a fraction.", Answer: "1/10"}, true, "0.1 = 1/10", "dec.intro worked 0.1->1/10"},
 		{"arith.round.thousands", generator.Problem{Question: "Round 545,000 to the nearest 10,000. (enter a number)", Answer: "550000"}, true, "worked rounding target 545,000", "round.thousands worked 545,000"},
+		// Group B exact worked conversions (both directions) and 4-digit estimate/sum pairs (both orientations).
+		{"frac.mixed.convert", generator.Problem{Question: `Convert \(2 \frac{3}{4}\) to an improper fraction.`, Answer: "11/4", Facts: map[string]string{"whole": "2", "num": "3", "den": "4", "improper": "11"}}, true, "worked instance", "mixed.convert 2 3/4 -> 11/4"},
+		{"frac.mixed.convert", generator.Problem{Question: `Convert \(\frac{11}{4}\) to a mixed number.`, Answer: "2 3/4", Facts: map[string]string{"whole": "2", "num": "3", "den": "4", "improper": "11"}}, true, "worked instance", "mixed.convert 11/4 -> 2 3/4"},
+		{"frac.mixed.convert", generator.Problem{Question: `Convert \(3 \frac{2}{5}\) to an improper fraction.`, Answer: "17/5", Facts: map[string]string{"whole": "3", "num": "2", "den": "5", "improper": "17"}}, true, "worked instance", "mixed.convert 3 2/5 -> 17/5"},
+		{"frac.mixed.convert", generator.Problem{Question: `Convert \(\frac{17}{5}\) to a mixed number.`, Answer: "3 2/5", Facts: map[string]string{"whole": "3", "num": "2", "den": "5", "improper": "17"}}, true, "worked instance", "mixed.convert 17/5 -> 3 2/5"},
+		{"frac.mixed.convert", generator.Problem{Question: `Convert \(\frac{17}{5}\) to a mixed number.`, Answer: "3 2/5", Facts: map[string]string{"whole": "3", "num": "2", "den": "5"}}, true, "missing or invalid worked-example field improper", "mixed.convert incomplete facts"},
+		{"arith.add.four_digit", generator.Problem{Question: "Round each number to the nearest hundred first, then add to estimate 3,864 + 2,329. (enter a number)", Answer: "6200", Facts: map[string]string{"a": "3864", "b": "2329"}}, true, "worked instance", "add.four_digit estimate 3864+2329"},
+		{"arith.add.four_digit", generator.Problem{Question: "Round each number to the nearest hundred first, then add to estimate 2,329 + 3,864. (enter a number)", Answer: "6200", Facts: map[string]string{"a": "2329", "b": "3864"}}, true, "worked instance", "add.four_digit reversed estimate 2329+3864"},
+		{"arith.add.four_digit", generator.Problem{Question: "What is 1,527 + 2,648?", Answer: "4175", Facts: map[string]string{"a": "1527", "b": "2648"}}, true, "worked instance", "add.four_digit reversed 1527+2648"},
+		{"arith.add.four_digit", generator.Problem{Question: "What is 4,875 + 2,348?", Answer: "7223", Facts: map[string]string{"a": "4875", "b": "2348"}}, true, "worked instance", "add.four_digit worked 4875+2348"},
 		// Nearby clean negative controls (must NOT trigger false alarms).
+		{"frac.mixed.convert", generator.Problem{Question: `Convert \(\frac{16}{5}\) to a mixed number.`, Answer: "3 1/5", Facts: map[string]string{"whole": "3", "num": "1", "den": "5", "improper": "16"}}, false, "", "mixed.convert neighbor 3 1/5"},
+		{"frac.mixed.convert", generator.Problem{Question: `Convert \(2 \frac{3}{5}\) to an improper fraction.`, Answer: "13/5", Facts: map[string]string{"whole": "2", "num": "3", "den": "5", "improper": "13"}}, false, "", "mixed.convert neighbor 2 3/5"},
+		{"frac.mixed.convert", generator.Problem{Question: `Convert \(\frac{7}{5}\) to a mixed number.`, Answer: "1 2/5", Facts: map[string]string{"whole": "1", "num": "2", "den": "5", "improper": "7"}}, false, "", "mixed.convert neighbor 1 2/5"},
+		{"frac.mixed.convert", generator.Problem{Question: `Convert \(4 \frac{2}{5}\) to an improper fraction.`, Answer: "22/5", Facts: map[string]string{"whole": "4", "num": "2", "den": "5", "improper": "22"}}, false, "", "mixed.convert neighbor 4 2/5"},
+		{"arith.add.four_digit", generator.Problem{Question: "Round each number to the nearest hundred first, then add to estimate 3,865 + 2,328. (enter a number)", Answer: "6200", Facts: map[string]string{"a": "3865", "b": "2328"}}, false, "", "add.four_digit same-sum/estimate neighbor 3865+2328"},
 		{"arith.sub.zeros", generator.Problem{Question: "What is 400,766 minus 331,158? (enter a number)", Answer: "69608"}, false, "", "sub.zeros benign large 400,766-331,158"},
 		{"arith.sub.borrow", generator.Problem{Question: `\(58 - 24 = ?\)`, Answer: "34"}, false, "", "sub.borrow nearby clean 58-24"},
 		{"arith.sub.borrow", generator.Problem{Question: `\(52 - 26 = ?\)`, Answer: "26"}, false, "", "sub.borrow nearby clean 52-26"},
@@ -3778,6 +3825,10 @@ func TestGrade4DiagramPredictionsMatchWorkedExamples(t *testing.T) {
 		{"prealg.measure.convert", 1, []string{"2 km 50 m", "250"}, []string{`2{,}050`, `250`}},
 		{"prealg.measure.convert", 2, []string{"3 hr 20 min", "320"}, []string{`180 + 20 = \mathbf{200`, `320`}},
 		{"prealg.measure.convert", 3, []string{"2 m 35 cm", "180 cm"}, []string{`235 - 180 = \mathbf{55`, `415`}},
+		{"arith.add.four_digit", 3, []string{"3,864 + 2,329", "5,000 or 6,200"}, []string{`3{,}900 + 2{,}300 = 6{,}200`, `6{,}193`}},
+		{"frac.mixed.convert", 2, []string{`\frac{17}{5}`}, []string{`\frac{17}{5} = 3\frac{2}{5}`, `3 2/5`}},
+		{"arith.add.single", 1, []string{"5 blue shells", "4 amber shells"}, []string{`5 + 4 = 9`}},
+		{"arith.sub.single", 1, []string{"Nine lanterns", "3 are taken inside"}, []string{`9 - 3 = 6`, `6 + 3 = 9`}},
 	} {
 		kp := grade4ReviewedLessons[c.id].KPs[c.kp-1]
 		for _, s := range c.prediction {
@@ -3816,7 +3867,6 @@ func TestGrade4PredictionQuantitiesReachReveal(t *testing.T) {
 	contrasts := map[string][]string{
 		// Comparison bounds and rounding places, not input values.
 		"arith.add.four_digit.1":        {"3000", "4000"},
-		"arith.add.four_digit.3":        {"6000"},
 		"arith.round.thousands.2":       {"1000"},
 		"arith.div.partial_quotients.1": {"20"},
 		"arith.mult.triple.1":           {"120"},

@@ -11,8 +11,8 @@ HERE = Path(__file__).resolve().parent
 TOPICS, SECTIONS, DRAWS = 74, 156, 12
 LANTERN = "arith.mult.double"
 FIRST = ("arith.add.four_digit", 1)
-NO_PREDICTION = {("arith.add.single", 1), ("arith.div.basic", 1), ("arith.div.concept", 2),
-                 ("arith.mult.2_5_10", 1), ("arith.mult.tables", 1), ("arith.sub.single", 1)}
+NO_PREDICTION = {("arith.div.basic", 1), ("arith.div.concept", 2),
+                 ("arith.mult.2_5_10", 1), ("arith.mult.tables", 1)}
 
 
 def require(ok, reason):

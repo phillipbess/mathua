@@ -61,7 +61,7 @@ def check_manifest(catalog, validate):
 
 def verify_curriculum(result):
     require(result["lantern_replay"] is True, "missing custom studio evidence")
-    for k, v in dict(topics=74, sections=156, presented=155, utterances=304, pictures=96).items():
+    for k, v in dict(topics=74, sections=156, presented=155, utterances=306, pictures=96).items():
         require(type(result[k]) is int and result[k] == v, "incomplete presentation: " + k)
     require(type(result["comparisons"]) is int and result["comparisons"] >= 616, "reduced arithmetic coverage")
 

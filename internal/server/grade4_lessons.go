@@ -356,12 +356,12 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 			{
 				Label:       "Estimate four-digit sums by rounding to hundreds",
 				Section:     "Estimate four-digit sums by rounding to hundreds",
-				ThinkPrompt: "Without adding every digit of 4,875 + 2,348, round each number to the nearest hundred first. Should the sum sit closer to 6,000 or 7,200?",
+				ThinkPrompt: "Without adding every digit of 3,864 + 2,329, round each number to the nearest hundred first. Should the sum sit closer to 5,000 or 6,200?",
 				Subgoals: []string{
 					"Round each four-digit addend to the nearest hundred",
 					"Add the rounded hundreds to estimate the total before or after exact work",
 				},
-				WorkedExample: "Round each addend in $4{,}875 + 2{,}348$ to the nearest hundred first:\n- $4{,}875$ is closer to **$4{,}900$** ($75 \\ge 50$ rounds up).\n- $2{,}348$ is closer to **$2{,}300$** ($48 < 50$ rounds down).\n\nAdd the rounded hundreds: **$4{,}900 + 2{,}300 = 7{,}200$**, which sits right next to the exact sum $7{,}223$!",
+				WorkedExample: "Round each addend in $3{,}864 + 2{,}329$ to the nearest hundred first:\n- $3{,}864$ is closer to **$3{,}900$** ($64 \\ge 50$ rounds up).\n- $2{,}329$ is closer to **$2{,}300$** ($29 < 50$ rounds down).\n\nAdd the rounded hundreds: **$3{,}900 + 2{,}300 = 6{,}200$**, which sits right next to the exact sum $6{,}193$ (much closer to $6{,}200$ than $5{,}000$)!",
 				Assets:        []lessons.Asset{},
 			},
 			{
@@ -385,14 +385,15 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 		DiagramMaxHeight: 260,
 		KPs: []grade4LessonKP{
 			{
-				Label:   "Count on to add single-digit numbers",
-				Section: "Count on to add single-digit numbers",
+				Label:       "Count on to add single-digit numbers",
+				Section:     "Count on to add single-digit numbers",
+				ThinkPrompt: "There are 5 blue shells and 4 amber shells on the shore. How many shells are there altogether?",
 				Subgoals: []string{
 					"Start with the larger number. If they are equal, start with either one.",
 					"Count on by the other number",
 					"Check that changing the order gives the same sum",
 				},
-				WorkedExample: "There are $5$ blue shells and $4$ amber shells on the shore. How many shells are there altogether?\n\nStart at $5$ and count on $4$ more: $6, 7, 8, 9$.\n\nSo $5 + 4 = 9$. Putting the groups in either order gives the same total: $4 + 5 = 9$.",
+				WorkedExample: "Start at $5$ blue shells and count on $4$ amber shells: $6, 7, 8, 9$.\n\nSo $5 + 4 = 9$ shells altogether. Putting the groups in either order gives the same total: $4 + 5 = 9$.",
 				Assets:        []lessons.Asset{},
 			},
 		},
@@ -404,14 +405,15 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 		DiagramMaxHeight: 260,
 		KPs: []grade4LessonKP{
 			{
-				Label:   "Subtract single-digit numbers",
-				Section: "Subtract single-digit numbers",
+				Label:       "Subtract single-digit numbers",
+				Section:     "Subtract single-digit numbers",
+				ThinkPrompt: "Nine lanterns hang along the pier and 3 are taken inside. How many stay outside? Could the answer be larger than 9?",
 				Subgoals: []string{
 					"Start with the whole amount and take away the second number",
 					"Count back or find the missing part that adds back to the start",
 					"You can check your answer by adding back what you took away",
 				},
-				WorkedExample: "Nine lanterns hang along the pier and $3$ are taken inside. How many stay outside? Could the answer be larger than $9$?\n\nNo — taking away leaves fewer lanterns. Start at $9$ and take away $3$ ($8, 7, 6$): **$9 - 3 = 6$**.\n\n**Addition check:** Subtraction undoes addition, so **$6 + 3 = 9$**. Thinking \"what plus $3$ makes $9$?\" finds the difference cleanly and prevents adding by mistake.",
+				WorkedExample: "No, taking away $3$ lanterns from $9$ leaves fewer lanterns. Start at $9$ and take away $3$ ($8, 7, 6$): **$9 - 3 = 6$**.\n\n**Addition check:** Subtraction undoes addition, so **$6 + 3 = 9$**. Thinking \"what plus $3$ makes $9$?\" finds the difference cleanly and prevents adding by mistake.",
 				Assets:        []lessons.Asset{},
 			},
 		},
@@ -1234,8 +1236,8 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 					"Divide the numerator by the denominator to find the whole units",
 					"Write the leftover parts over the original denominator as a proper fraction",
 				},
-				ThinkPrompt:   "If you have $\\frac{11}{4}$ pies, how many whole pies can you make? How many fourths will be left?",
-				WorkedExample: "Now reverse the baker's log: how many whole pies and leftover fourths are inside **$\\frac{11}{4}$**?\n\nDivide the $11$ fourths into groups of $4$. You get $2$ whole pies with remainder $3$ fourths, so **$\\frac{11}{4} = 2\\frac{3}{4}$** (typed `2 3/4`).",
+				ThinkPrompt:   "If you have $\\frac{17}{5}$ pies, how many whole pies can you make? How many fifths will be left?",
+				WorkedExample: "Now reverse the conversion on a new baker's log: how many whole pies and leftover fifths are inside **$\\frac{17}{5}$**?\n\nDivide the $17$ fifths into groups of $5$ (since $\\frac{5}{5} = 1$ whole pie). You get $3$ whole pies ($3 \\times 5 = 15$ fifths) with remainder $2$ fifths, so **$\\frac{17}{5} = 3\\frac{2}{5}$** (typed `3 2/5`).",
 				Assets:        []lessons.Asset{},
 			},
 		},
@@ -1336,7 +1338,7 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 					"Trade one whole for as many equal pieces as the denominator tells you (for tenths, 10 tenths) when the first fraction is smaller",
 					"Reduce the whole number by 1, then subtract both the wholes and the fraction parts",
 				},
-				WorkedExample: "In **$5\\frac{2}{8} - 1\\frac{5}{8}$**, you cannot take $\\frac{5}{8}$ from $\\frac{2}{8}$ right away. Trade **$1$ whole $= \\frac{8}{8}$** from $5$ wholes:\n- $5\\frac{2}{8} = 4 + \\frac{8}{8} + \\frac{2}{8} = 4\\frac{10}{8}$ (now you have **$10$ eighths**!)\n- Subtract: $(4 - 1) = 3$ wholes and $\\frac{10}{8} - \\frac{5}{8} = \\frac{5}{8}$, giving **$3\\frac{5}{8}$**.\n\n**Another example in fifths.** In the diagram, $4\\frac{1}{5} - 1\\frac{3}{5}$ needs a trade. Rewrite the first number as $3\\frac{6}{5}$, then subtract to get **$2\\frac{3}{5}$**.",
+				WorkedExample: "In **$5\\frac{2}{8} - 1\\frac{5}{8}$**, you cannot take $\\frac{5}{8}$ from $\\frac{2}{8}$ right away. Trade **$1$ whole $= \\frac{8}{8}$** from $5$ wholes:\n- $5\\frac{2}{8} = 4 + \\frac{8}{8} + \\frac{2}{8} = 4 + \\frac{10}{8}$ (now you have **$10$ eighths**!)\n- Subtract: $(4 - 1) = 3$ wholes and $\\frac{10}{8} - \\frac{5}{8} = \\frac{5}{8}$, giving **$3\\frac{5}{8}$**.\n\n**Another example in fifths.** In the diagram, $4\\frac{1}{5} - 1\\frac{3}{5}$ needs a trade. Rewrite the first number as $3 + \\frac{6}{5}$, then subtract to get **$2\\frac{3}{5}$**.",
 				Assets:        []lessons.Asset{},
 			},
 		},
