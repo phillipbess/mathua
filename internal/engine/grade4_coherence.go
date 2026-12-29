@@ -1851,6 +1851,18 @@ func g4FactorChoiceCue(question, answer string) string {
 		return ""
 	}
 	var n, a, b int
+	if _, err := fmt.Sscanf(question, "Which list shows ALL factors of %d?", &n); err == nil && n >= 2 && n <= 100 {
+		for _, raw := range strings.Split(choice, ",") {
+			v, err := strconv.Atoi(strings.TrimSpace(raw))
+			if err != nil || v < 1 {
+				return ""
+			}
+			if n%v != 0 {
+				return fmt.Sprintf("Try %d from the list. Does it divide %d evenly?", v, n)
+			}
+		}
+		return fmt.Sprintf("Which factor pairs make %d? Check that the list includes both numbers in every pair.", n)
+	}
 	if _, err := fmt.Sscanf(question, "Which pair is a factor pair of %d?", &n); err == nil && n >= 2 && n <= 100 {
 		if _, err := fmt.Sscanf(choice, "%d and %d", &a, &b); err != nil || a < 1 || b < 1 || a > 101 || b > 101 || a*b == n {
 			return ""
@@ -6502,20 +6514,15 @@ func g4DiagnoseMultiStepEquation(question, expected, trimmedAns string) string {
 	}
 	expParen := strings.Contains(expChoice, "(")
 	gotParen := strings.Contains(chosen, "(")
-	if expParen && !gotParen {
-		return "Read the story carefully: each group holds both parts (or loses the same amount), so group the addition or subtraction in parentheses before multiplying."
-	}
-	if !expParen && gotParen {
-		return "Parentheses apply that change to each group. Here, multiply the equal groups first and then add or subtract the separate amount once."
+	if expParen != gotParen {
+		return "Does the change happen in each group or just once in the whole story? What would repeat if you used parentheses?"
 	}
 	if expParen && gotParen {
 		return "Check which two numbers belong inside each group: put those two inside the parentheses, then multiply by the number of groups."
 	}
-	if strings.Contains(expChoice, "-") && strings.Contains(chosen, "+") {
-		return "Check Step 2: shipping out or giving away items reduces the amount, so use subtraction (-) instead of addition (+)."
-	}
-	if strings.Contains(expChoice, "+") && strings.Contains(chosen, "-") {
-		return "Check Step 2: receiving or bringing in extra items increases the amount, so use addition (+) instead of subtraction (-)."
+	if (strings.Contains(expChoice, "-") && strings.Contains(chosen, "+")) ||
+		(strings.Contains(expChoice, "+") && strings.Contains(chosen, "-")) {
+		return "Picture the items before and after the change. Are there more or fewer now? Would addition or subtraction show that change?"
 	}
 	return "Match each number and operation to what happens in the story: check which numbers form equal groups and whether the second step adds or subtracts."
 }

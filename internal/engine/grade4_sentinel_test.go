@@ -1037,6 +1037,22 @@ func TestGrade4SentinelNoBareSolutionFirstCue(t *testing.T) {
 	}
 
 	sectionEntries := []sectionEntry{
+		{group: "C", conceptID: "arith.factor.find", section: "KP2_all_factors_choice",
+			question: "Which list shows ALL factors of 20?\n\nA) 20, 40, 60, 80\n\nB) 1, 2, 4, 5, 10, 20\n\nC) 2, 4, 5, 10\n\nD) 1, 2, 4, 5, 10", expected: "1, 2, 4, 5, 10, 20", probes: []cueProbe{
+				{"multiples", "A", []string{"40", "divide 20 evenly"}, []string{"1, 2, 4", "answer is"}},
+				{"missing_pair", "C", []string{"factor pairs", "20"}, []string{"1, 2, 4", "answer is"}},
+				{"missing_partner", "D", []string{"factor pairs", "20"}, []string{"1, 2, 4", "answer is"}},
+			}},
+		{group: "C", conceptID: "arith.word.multi_step", section: "KP4_incoming",
+			question: "A book club starts with 64 books and brings in 6 new shelves of 8 books each. Let m be the total number of books now. Which equation finds m?\n\nA) (64 - 6) x 8 = m\n\nB) (64 - 8) x 6 = m\n\nC) 64 + 6 x 8 = m\n\nD) 64 - 6 x 8 = m", expected: "64 + 6 x 8 = m", probes: []cueProbe{
+				{"opposite", "D", []string{"more or fewer", "addition or subtraction"}, []string{"use addition", "use subtraction", "instead of", "64 +", "choose C"}},
+				{"repeated", "A", []string{"each group", "once"}, []string{"multiply the equal groups first", "64 +", "choose C"}},
+			}},
+		{group: "C", conceptID: "arith.word.multi_step", section: "KP4_outgoing",
+			question: "A school library packs 7 bins with 12 storybooks in each, then ships out 6 storybooks. Let n be the number of storybooks left. Which equation finds n?\n\nA) (7 + 6) x 12 = n\n\nB) (7 + 12) x 6 = n\n\nC) 7 x 12 - 6 = n\n\nD) 7 x 12 + 6 = n", expected: "7 x 12 - 6 = n", probes: []cueProbe{
+				{"opposite", "D", []string{"more or fewer", "addition or subtraction"}, []string{"use addition", "use subtraction", "instead of", "12 -", "choose C"}},
+				{"repeated", "B", []string{"each group", "once"}, []string{"multiply the equal groups first", "12 -", "choose C"}},
+			}},
 		{group: "A", conceptID: "arith.mult.double", section: "Review_combining_parts",
 			question: "What is 27 × 6? (enter a number)", expected: "162", probes: []cueProbe{
 				{"missed_ten", "152", []string{"120", "42", "tens"}, []string{"162", "trade when adding"}},
