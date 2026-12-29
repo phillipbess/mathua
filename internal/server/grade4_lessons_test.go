@@ -2973,7 +2973,103 @@ var (
 	g4LeakProtractRe  = regexp.MustCompile(`\[protractor:(\d+),(\d+)\]`)
 )
 
+// Match specific worked quantities. A definition (e.g. all squares have four
+// right angles) or one shared number is not a worked-instance match.
+type g4WorkedInstance func(generator.Problem, string) bool
+
+func g4ExampleFractions(keys ...string) g4WorkedInstance {
+	return func(p generator.Problem, _ string) bool {
+		n, d := p.Facts["num"], p.Facts["den"]
+		if d == "" {
+			n, d = p.Facts["filled"], p.Facts["parts"]
+		}
+		for _, k := range keys {
+			if k == n+"/"+d {
+				return true
+			}
+		}
+		return false
+	}
+}
+
+// Keep side and angle units separate. Reversing the order of the same three
+// sides or taking the opposite end of a line does not create a fresh example.
+func g4ShapeValues(q string) []int {
+	var v []int
+	for _, raw := range g4LeakIntRe.FindAllString(q, -1) {
+		n, _ := strconv.Atoi(raw)
+		v = append(v, n)
+	}
+	return v
+}
+
+func g4ShapeMatch(v []int, want ...int) bool {
+	if len(v) != len(want) {
+		return false
+	}
+	sort.Ints(v)
+	for i, n := range want {
+		if v[i] != n {
+			return false
+		}
+	}
+	return true
+}
+
+func g4WorkedFold(_ generator.Problem, q string) bool {
+	v := g4ShapeValues(q)
+	switch {
+	case strings.Contains(q, "block capital letter"):
+		return strings.HasSuffix(q, "letter a?") || strings.HasSuffix(q, "letter s?")
+	case strings.HasPrefix(q, "a rectangle"):
+		return g4ShapeMatch(v, 3, 6)
+	case strings.HasPrefix(q, "a rhombus") && len(v) >= 2:
+		return g4ShapeMatch(v[len(v)-2:], 60, 120)
+	case strings.HasPrefix(q, "a triangle"):
+		return g4ShapeMatch(v, 5, 5, 8)
+	case strings.HasPrefix(q, "a parallelogram") && len(v) >= 4:
+		return g4ShapeMatch(v[:4], 5, 5, 8, 8)
+	}
+	return false
+}
+
+var g4WorkedInstances = map[string]g4WorkedInstance{
+	"frac.basics.concept":     g4ExampleFractions("3/5"),
+	"frac.basics.parts":       g4ExampleFractions("3/4", "4/3"),
+	"frac.basics.number_line": g4ExampleFractions("3/4"),
+	"arith.place.expanded": func(p generator.Problem, _ string) bool {
+		switch p.Facts["n"] {
+		case "4305", "6048", "42308", "305074":
+			return true
+		}
+		return false
+	},
+	"arith.factor.prime": func(_ generator.Problem, q string) bool {
+		// Lists require reasoning about more than one number.
+		if !strings.HasPrefix(q, "is ") || !strings.HasSuffix(q, " prime or composite?") {
+			return false
+		}
+		v := g4ShapeValues(q)
+		return len(v) == 1 && (v[0] == 1 || v[0] == 2 || v[0] == 13 || v[0] == 15)
+	},
+	"geo.basic.points_lines": func(_ generator.Problem, q string) bool {
+		return strings.Contains(q, "angles") && g4ShapeMatch(g4ShapeValues(q), 50, 130)
+	},
+	"geo.triangle.types": func(_ generator.Problem, q string) bool {
+		v := g4ShapeValues(q)
+		if strings.Contains(q, "side lengths") {
+			return g4ShapeMatch(v, 4, 6, 7) || g4ShapeMatch(v, 5, 5, 8)
+		}
+		return strings.Contains(q, "degrees") && (g4ShapeMatch(v, 40, 51, 89) || g4ShapeMatch(v, 25, 35, 120) || g4ShapeMatch(v, 55, 60, 65))
+	},
+	"geo.quad.types": func(_ generator.Problem, q string) bool {
+		return strings.Contains(q, "parallel sides") && strings.Contains(q, "no right angles") && g4ShapeMatch(g4ShapeValues(q), 3, 3, 7, 7)
+	},
+	"geo.transform.symmetry": g4WorkedFold,
+}
+
 type g4TopicLeakRuleSet struct {
+	instance      g4WorkedInstance
 	arithFacts    []g4LeakArithFact
 	fracTriples   []g4LeakFracTriple
 	equivPairs    []g4LeakEquivPair
@@ -2982,7 +3078,7 @@ type g4TopicLeakRuleSet struct {
 }
 
 func (r g4TopicLeakRuleSet) hasActiveGuard() bool {
-	return len(r.arithFacts) > 0 || len(r.fracTriples) > 0 || len(r.equivPairs) > 0 || len(r.protractorBan) > 0 || len(r.roundBan) > 0
+	return r.instance != nil || len(r.arithFacts) > 0 || len(r.fracTriples) > 0 || len(r.equivPairs) > 0 || len(r.protractorBan) > 0 || len(r.roundBan) > 0
 }
 
 func g4NormalizeLeakText(s string) string {
@@ -3049,22 +3145,22 @@ func g4ExtractLessonArithFacts(norm string) []g4LeakArithFact {
 		c, _ := strconv.Atoi(m[4])
 		switch m[2] {
 		case "+":
-			if a+b == c && a > 0 && b > 0 && c >= 10 {
+			if a+b == c && a > 0 && b > 0 {
 				x, y := g4OrderPair(a, b)
 				facts = append(facts, g4LeakArithFact{"addsub", c, x, y, m[0]})
 			}
 		case "-":
-			if a-b == c && b > 0 && c > 0 && a >= 10 {
+			if a-b == c && b > 0 && c > 0 {
 				x, y := g4OrderPair(b, c)
 				facts = append(facts, g4LeakArithFact{"addsub", a, x, y, m[0]})
 			}
 		case "*":
-			if a*b == c && a > 1 && b > 1 && c >= 12 {
+			if a*b == c && a > 1 && b > 1 {
 				x, y := g4OrderPair(a, b)
 				facts = append(facts, g4LeakArithFact{"muldiv", c, x, y, m[0]})
 			}
 		case "/":
-			if b > 1 && c > 1 && b*c == a && a >= 12 {
+			if b > 1 && c > 1 && b*c == a {
 				x, y := g4OrderPair(b, c)
 				facts = append(facts, g4LeakArithFact{"muldiv", a, x, y, m[0]})
 			}
@@ -3128,6 +3224,7 @@ func g4BuildTopicLeakRules(cid string, spec grade4LessonSpec) (g4TopicLeakRuleSe
 	}
 	normAll := lessonBuf.String()
 	rules := g4TopicLeakRuleSet{
+		instance:    g4WorkedInstances[cid],
 		arithFacts:  g4ExtractLessonArithFacts(normAll),
 		fracTriples: g4ExtractLessonFracTriples(normAll),
 		equivPairs:  g4ExtractLessonEquivPairs(normAll),
@@ -3149,6 +3246,8 @@ func g4BuildTopicLeakRules(cid string, spec grade4LessonSpec) (g4TopicLeakRuleSe
 		)
 	case "geo.basic.angle_measure":
 		rules.protractorBan = [][2]int{{20, 75}, {35, 90}, {20, 55}, {30, 110}}
+	case "arith.round.hundreds":
+		rules.roundBan = []string{"342", "350", "368"}
 	case "arith.round.thousands":
 		rules.roundBan = []string{"4,320", "4,680", "4,500", "24,500", "24,680", "548,260", "545,000", "49,962", "49,950"}
 	}
@@ -3157,23 +3256,23 @@ func g4BuildTopicLeakRules(cid string, spec grade4LessonSpec) (g4TopicLeakRuleSe
 
 func g4MatchPairArithFacts(n1, n2, ansInt int, arithFacts []g4LeakArithFact) (string, bool) {
 	var pFacts []g4LeakArithFact
-	if n1+n2 == ansInt && n1 > 0 && n2 > 0 && ansInt >= 10 {
+	if n1+n2 == ansInt && n1 > 0 && n2 > 0 {
 		x, y := g4OrderPair(n1, n2)
 		pFacts = append(pFacts, g4LeakArithFact{"addsub", ansInt, x, y, ""})
-	} else if n1-n2 == ansInt && n2 > 0 && ansInt > 0 && n1 >= 10 {
+	} else if n1-n2 == ansInt && n2 > 0 && ansInt > 0 {
 		x, y := g4OrderPair(n2, ansInt)
 		pFacts = append(pFacts, g4LeakArithFact{"addsub", n1, x, y, ""})
-	} else if n2-n1 == ansInt && n1 > 0 && ansInt > 0 && n2 >= 10 {
+	} else if n2-n1 == ansInt && n1 > 0 && ansInt > 0 {
 		x, y := g4OrderPair(n1, ansInt)
 		pFacts = append(pFacts, g4LeakArithFact{"addsub", n2, x, y, ""})
 	}
-	if n1*n2 == ansInt && n1 > 1 && n2 > 1 && ansInt >= 12 {
+	if n1*n2 == ansInt && n1 > 1 && n2 > 1 {
 		x, y := g4OrderPair(n1, n2)
 		pFacts = append(pFacts, g4LeakArithFact{"muldiv", ansInt, x, y, ""})
-	} else if n2 > 1 && ansInt > 1 && n2*ansInt == n1 && n1 >= 12 {
+	} else if n2 > 1 && ansInt > 1 && n2*ansInt == n1 {
 		x, y := g4OrderPair(n2, ansInt)
 		pFacts = append(pFacts, g4LeakArithFact{"muldiv", n1, x, y, ""})
-	} else if n1 > 1 && ansInt > 1 && n1*ansInt == n2 && n2 >= 12 {
+	} else if n1 > 1 && ansInt > 1 && n1*ansInt == n2 {
 		x, y := g4OrderPair(n1, ansInt)
 		pFacts = append(pFacts, g4LeakArithFact{"muldiv", n2, x, y, ""})
 	}
@@ -3310,7 +3409,23 @@ func g4MatchEquivLeak(normQ, normA string, equivPairs []g4LeakEquivPair) (string
 	return "", false
 }
 
+// These comparisons read generator facts. A missing value is a coverage
+// failure, never evidence that the question differs from the example.
+var g4RequiredWorkedFacts = map[string][]string{
+	"frac.basics.concept":     {"filled", "parts"},
+	"frac.basics.parts":       {"num", "den"},
+	"frac.basics.number_line": {"num", "den"},
+	"arith.place.expanded":    {"n"},
+}
+
 func g4CheckGeneratedProblemLeak(cid string, p generator.Problem, rules g4TopicLeakRuleSet) (string, bool) {
+	for _, field := range g4RequiredWorkedFacts[cid] {
+		raw := p.Facts[field]
+		n, err := strconv.Atoi(raw)
+		if err != nil || n < 0 || strconv.Itoa(n) != raw {
+			return "missing or invalid worked-example field " + field, true
+		}
+	}
 	if reason, hit := g4MatchStructuredLeak(cid, p, rules); hit {
 		return reason, true
 	}
@@ -3321,6 +3436,9 @@ func g4CheckGeneratedProblemLeak(cid string, p generator.Problem, rules g4TopicL
 		}
 	}
 	normQ := g4NormalizeLeakText(stem)
+	if rules.instance != nil && rules.instance(p, strings.ToLower(strings.TrimSpace(normQ))) {
+		return "worked instance from lesson or diagram", true
+	}
 	normA := strings.TrimSpace(g4NormalizeLeakText(p.Answer))
 	if reason, hit := g4MatchArithLeak(normQ, normA, rules.arithFacts); hit {
 		return reason, true
@@ -3350,7 +3468,34 @@ func assertG4LeakControls(t *testing.T, rulesByTopic map[string]g4TopicLeakRuleS
 		label      string
 	}
 	cases := []ctrl{
-		// Known-leak positive controls through real extracted topic rules (with intended reason).
+		// Each guard must distinguish a taught example from a nearby fresh question.
+		{"frac.basics.number_line", generator.Problem{Facts: map[string]string{"num": "3"}}, true, "missing or invalid worked-example field den", "incomplete comparison data"},
+		{"arith.place.expanded", generator.Problem{Facts: map[string]string{"n": "06,048"}}, true, "missing or invalid worked-example field n", "noncanonical quantity"},
+		{"arith.add.single", generator.Problem{Question: "4 + 5 = ?", Answer: "9"}, true, "arith fact", "reversed shells"},
+		{"arith.add.single", generator.Problem{Question: "3 + 6 = ?", Answer: "9"}, false, "", "same sum"},
+		{"arith.sub.single", generator.Problem{Question: "9 - 6 = ?", Answer: "3"}, true, "arith fact", "reverse single-digit fact"},
+		{"arith.sub.single", generator.Problem{Question: "9 - 3 = ?", Answer: "6"}, true, "arith fact", "single-digit directly taught"},
+		{"arith.sub.single", generator.Problem{Question: "9 - 7 = ?", Answer: "2"}, false, "", "other subtrahend"},
+		{"arith.round.hundreds", generator.Problem{Question: "Round 350 to the nearest 100.", Answer: "400"}, true, "worked rounding", "tie in lesson"},
+		{"arith.round.hundreds", generator.Problem{Question: "Round 351 to the nearest 100.", Answer: "400"}, false, "", "adjacent"},
+		{"frac.basics.concept", generator.Problem{Facts: map[string]string{"filled": "3", "parts": "5"}}, true, "worked instance", "painted parts"},
+		{"frac.basics.concept", generator.Problem{Facts: map[string]string{"filled": "2", "parts": "5"}}, false, "", "nearby parts"},
+		{"frac.basics.parts", generator.Problem{Facts: map[string]string{"num": "4", "den": "3"}}, true, "worked instance", "swapped parts"},
+		{"frac.basics.parts", generator.Problem{Facts: map[string]string{"num": "4", "den": "13"}}, false, "", "not a suffix"},
+		{"frac.basics.number_line", generator.Problem{Facts: map[string]string{"num": "3", "den": "4", "direction": "left_of_one"}}, true, "worked instance", "leftward jumps"},
+		{"frac.basics.number_line", generator.Problem{Facts: map[string]string{"num": "2", "den": "4"}}, false, "", "new point"},
+		{"arith.factor.prime", generator.Problem{Question: "Is 15 prime or composite?"}, true, "worked instance", "prime diagram"},
+		{"arith.factor.prime", generator.Problem{Question: "Is 51 prime or composite?"}, false, "", "digit reversal"},
+		{"arith.place.expanded", generator.Problem{Facts: map[string]string{"n": "6048"}}, true, "worked instance", "expanded target"},
+		{"arith.place.expanded", generator.Problem{Facts: map[string]string{"n": "16048"}}, false, "", "expanded near miss"},
+		{"geo.basic.points_lines", generator.Problem{Question: "Two lines cross, making angles of 130 degrees and 50 degrees."}, true, "worked instance", "crossing"},
+		{"geo.basic.points_lines", generator.Problem{Question: "Two lines cross, making angles of 140 degrees and 40 degrees."}, false, "", "different crossing"},
+		{"geo.triangle.types", generator.Problem{Question: "A triangle has angles measuring 35 degrees, 120 degrees and 25 degrees."}, true, "worked instance", "triangle permutation"},
+		{"geo.triangle.types", generator.Problem{Question: "A triangle has angles measuring 35 degrees, 115 degrees and 30 degrees."}, false, "", "different angles"},
+		{"geo.quad.types", generator.Problem{Question: "Two pairs of parallel sides, side lengths 3 m, 7 m, 3 m and 7 m plus no right angles."}, true, "worked instance", "parallelogram"},
+		{"geo.quad.types", generator.Problem{Question: "Two pairs of parallel sides, side lengths 3 m, 17 m, 3 m and 17 m plus no right angles."}, false, "", "larger quadrilateral"},
+		{"geo.transform.symmetry", generator.Problem{Question: "A rectangle is 6 cm long and 3 cm wide."}, true, "worked instance", "folded rectangle"},
+		{"geo.transform.symmetry", generator.Problem{Question: "A rectangle is 16 cm long and 3 cm wide."}, false, "", "different rectangle"},
 		{"arith.sub.zeros", generator.Problem{Question: "400 minus a number equals 158. What is the number?", Answer: "242"}, true, "400 - 158 = 242", "sub.zeros reverse 400-?=158"},
 		{"arith.sub.borrow", generator.Problem{Question: `\(58 - 35 = ?\)`, Answer: "23"}, true, "58 - 23 = 35", "sub.borrow prose reverse 58-35"},
 		{"arith.sub.borrow", generator.Problem{Question: `\(52 - 25 = ?\)`, Answer: "27"}, true, "52 - 27 = 25", "sub.borrow reverse 52-25"},
@@ -3453,6 +3598,9 @@ func TestGrade4CourseWide74LessonLeakSentinel(t *testing.T) {
 		}
 	}
 
+	if len(noRuleTopics) != 0 {
+		t.Fatalf("no worked-example controls for %v", noRuleTopics)
+	}
 	assertG4LeakControls(t, rulesByTopic)
 
 	totalDraws := 0
@@ -3483,7 +3631,7 @@ func TestGrade4CourseWide74LessonLeakSentinel(t *testing.T) {
 			}
 		}
 	}
-	t.Logf("Course-wide Sentinel visited %d topics (%d with active numeric/fraction/equiv/rounding/protractor guards, %d without numeric facts: %v), scanned %d generated Grade 4 items",
+	t.Logf("Course-wide Sentinel visited %d topics (%d with active worked-example guards, %d without worked-example guards: %v), scanned %d generated Grade 4 items",
 		len(topicIDs), activeGuardTopics, len(noRuleTopics), noRuleTopics, totalDraws)
 
 	// Keep the normal draws above. Independently replay a smaller set across

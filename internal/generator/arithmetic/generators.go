@@ -300,24 +300,28 @@ func (g *subGen) Generate(ctx generator.GeneratorContext) generator.Problem {
 	if ctx.Grade4 && g.minA == 20 && g.maxA == 99 {
 		return grade4SubDoubleProblem(ctx.KPOrdinal)
 	}
-	a := rand.Intn(g.maxA-g.minA+1) + g.minA
-	bMax := a - g.minB
-	if bMax < g.minB {
-		bMax = a
-	}
-	b := rand.Intn(bMax-g.minB+1) + g.minB
-	explanation := fmt.Sprintf("%d - %d = %d", a, b, a-b)
+	var a, b int
+	var explanation string
 	if ctx.Grade4 && g.minA == 5 && g.maxA == 9 {
-		// Avoid repeating the worked example (9 - 3 = 6) verbatim in Grade 4 practice.
-		for a == 9 && b == 3 {
-			a = rand.Intn(g.maxA-g.minA+1) + g.minA
-			bMax = a - g.minB
-			if bMax < g.minB {
-				bMax = a
+		// The lesson gives both 9 - 3 = 6 and 6 + 3 = 9. Keep both
+		// directions out of practice and the independent pool. Starting
+		// at 4 keeps 31 fresh facts with a positive single-digit result.
+		for {
+			a = 4 + rand.Intn(6)
+			b = 1 + rand.Intn(a-1)
+			if a != 9 || (b != 3 && b != 6) {
+				break
 			}
-			b = rand.Intn(bMax-g.minB+1) + g.minB
 		}
 		explanation = fmt.Sprintf("Start at %d and take away %d: %d - %d = %d (check: %d + %d = %d).", a, b, a, b, a-b, a-b, b, a)
+	} else {
+		a = rand.Intn(g.maxA-g.minA+1) + g.minA
+		bMax := a - g.minB
+		if bMax < g.minB {
+			bMax = a
+		}
+		b = rand.Intn(bMax-g.minB+1) + g.minB
+		explanation = fmt.Sprintf("%d - %d = %d", a, b, a-b)
 	}
 	return generator.Problem{
 		Question:    fmt.Sprintf("\\(%d - %d = ?\\)", a, b),

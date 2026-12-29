@@ -300,3 +300,15 @@ it('checks for one set of ones across all rows without giving the product', asyn
   expect(cue).not.toHaveTextContent(/156|you forgot|you only/i)
   view.unmount()
 })
+
+it('counts the ones in each of six boxes without giving away the total', async () => {
+  const current = { step: 'context', rows: 6, width: 22 } as LanternPage
+  vi.mocked(checkLantern).mockResolvedValue({ correct: false, lantern: current })
+  const view = render(<LanternLesson initial={current} />)
+  fireEvent.change(screen.getByRole('textbox', { name: 'Total lamps' }), { target: { value: '122' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Check answer' }))
+  const cue = await screen.findByText(/122 is 120 plus 2/)
+  expect(cue).toHaveTextContent(/each of the 6 boxes/)
+  expect(cue).not.toHaveTextContent(/132|you forgot|you only/i)
+  view.unmount()
+})

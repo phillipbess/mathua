@@ -1716,7 +1716,7 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 					"Stop testing once the next number is already paired with a smaller factor",
 				},
 				ThinkPrompt:   "As you list factor pairs of $24$ starting from $1 \\times 24$, how can you tell when you have found every factor and can stop testing?",
-				WorkedExample: "How can you be $100\\%$ sure you did not miss a single factor of **$24$** without testing every number up to $24$?\n\nBuild a **factor rainbow** in order from $1$ upward — each working divisor gives **two** factors at once:\n- $1 \\times 24 = 24$\n- $2 \\times 12 = 24$\n- $3 \\times 8 = 24$\n- $4 \\times 6 = 24$\n- Try $5$: $24 \\div 5$ leaves remainder $4$ (not a factor). Next is $6$, already paired with $4$ — **STOP!**\n\nRead along the rainbow: **$1, 2, 3, 4, 6, 8, 12, 24$** (and for a square like $16 = 4 \\times 4$, list $4$ once).",
+				WorkedExample: "How can you be $100\\%$ sure you did not miss a single factor of **$24$** without testing every number up to $24$?\n\nBuild a **factor rainbow** in order from $1$ upward — each working divisor gives **two** factors at once:\n- $1 \\times 24 = 24$\n- $2 \\times 12 = 24$\n- $3 \\times 8 = 24$\n- $4 \\times 6 = 24$\n- Try $5$. When you divide $24$ by $5$, you have $4$ left over. So **$5$ is not a factor of $24$**. Next is $6$, already paired with $4$ — **STOP!**\n\nRead along the rainbow: **$1, 2, 3, 4, 6, 8, 12, 24$** (and for a square like $16 = 4 \\times 4$, list $4$ once).",
 				Assets:        []lessons.Asset{},
 			},
 			{
@@ -1745,8 +1745,8 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 					"Generate positive multiples of a number by multiplying by 1, 2, 3 and onward",
 					"Keep the number itself when it is already an exact multiple",
 				},
-				ThinkPrompt:   "Chimes ring every $6$ minutes starting at minute $6$. If you arrive at minute $32$, when is the first chime you hear?",
-				WorkedExample: "Clockwork chimes ring every **$6$** minutes starting at minute $6$. If you arrive at minute **$32$**, what is the first chime you can hear at or after your arrival?\n\nSkip-count by $6$ (the positive multiples of $6$): $6, 12, 18, 24, 30$ (already passed) and **$36$** ($6 \\times 6 = 36$). So **$36$** is the smallest multiple of $6$ greater than or equal to $32$. (If you arrive right at $30$, then $30 = 6 \\times 5$ is already a multiple of $6$, so the answer is $30$!) The bottom panel of the diagram shows this same skip-counting pattern for **$12$**: $12, 24, 36, 48\\ldots$.",
+				ThinkPrompt:   "Chimes ring every $12$ minutes starting at minute $12$. If you arrive at minute $32$, when is the first chime you hear?",
+				WorkedExample: "Chimes ring every **$12$ minutes**. You arrive at minute **$32$**.\n\nFollow the jumps along the bottom panel of the diagram. Skip-count by $12$: $12, 24, 36, 48$.\n- The chime at $24$ has already rung. The next one is at **$36$** because $12 \\times 3 = 36$.\n- Minute $32$ falls between $24$ and $36$. So $36$ is the smallest multiple of $12$ at or after $32$.\n- What if you arrive right at $24$? You hear that chime because $12 \\times 2 = 24$. You can stop there.",
 				Assets:        []lessons.Asset{},
 			},
 			{

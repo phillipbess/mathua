@@ -1243,7 +1243,8 @@ func grade4QuadTypesProblem(kp int) generator.Problem {
 			for {
 				l = 7 + rand.Intn(11)
 				w = 3 + rand.Intn(7)
-				if l > w+1 {
+				// Keep the 7 m by 3 m lesson counterexample out of practice.
+				if l > w+1 && !(l == 7 && w == 3) {
 					break
 				}
 			}

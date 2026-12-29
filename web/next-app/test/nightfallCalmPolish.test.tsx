@@ -215,8 +215,8 @@ describe('Nightfall calm polish: sound, study block, non-punitive feedback and c
     expect(readHomeContinuity(now, 'learner-b')).toBeNull()
 
     expect(pickLessonEncouragement(0)).toBeNull()
-    expect(pickLessonEncouragement(1)).toBe('There you go! You worked through that one.')
-    expect(pickLessonEncouragement(2)).toBe('That took persistence. Nicely done.')
+    expect(pickLessonEncouragement(1)).toBe('There you go! That answer is correct.')
+    expect(pickLessonEncouragement(2)).toBe('You kept trying. That answer is correct.')
   })
 
   it('removes red X on miss, keeps wrong silent, plays chime once on recovery and never replays on resume', async () => {
@@ -264,7 +264,7 @@ describe('Nightfall calm polish: sound, study block, non-punitive feedback and c
     fireEvent.change(secondInput, { target: { value: '3490' } })
     fireEvent.click(screen.getByRole('button', { name: 'Check' }))
     expect(await screen.findByTestId('lesson-encouragement')).toHaveTextContent(
-      'There you go! You worked through that one.',
+      'There you go! That answer is correct.',
     )
     expect(createOscillator).toHaveBeenCalledTimes(2)
 

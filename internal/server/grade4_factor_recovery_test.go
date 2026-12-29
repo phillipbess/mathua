@@ -147,7 +147,7 @@ func checkParityRecovery(t *testing.T, h *restartHost, who restartIdentity) {
 		{1, "Is 58 even or odd?", "Even"},
 		{1, "Is 67 even or odd?", "Odd"},
 		{2, "Without adding all the digits, is the sum 53 + 41 even or odd?", "Even"},
-		{2, "Without adding all the digits, is the sum 24 + 13 even or odd?", "Odd"},
+		{2, "Without adding the two numbers, is the sum 24 + 13 even or odd?", "Odd"},
 		{3, "Without multiplying out the full product, is 17 x 5 even or odd?", "Odd"},
 		{3, "Without multiplying out the full product, is 17 x 6 even or odd?", "Even"},
 	} {
@@ -171,7 +171,7 @@ func checkParityRecovery(t *testing.T, h *restartHost, who restartIdentity) {
 					t.Errorf("tens shortcut: %s", q)
 				}
 			case 2:
-				_, err = fmt.Sscanf(q, "Without adding all the digits, is the sum %d + %d even or odd?", &a, &b)
+				_, err = fmt.Sscanf(q, "Without adding the two numbers, is the sum %d + %d even or odd?", &a, &b)
 				v = a + b
 			case 3:
 				_, err = fmt.Sscanf(q, "Without multiplying out the full product, is %d x %d even or odd?", &a, &b)

@@ -7,7 +7,8 @@ from urllib.parse import parse_qs, urlsplit
 from curriculum import inventory, require
 
 STAGES = ["quiet queue and saved lessons", "ones-digit contrast", "factor direction contrast",
-          "interrupted product recovery", "live Sky topic continuity", "finished round after restart"]
+          "interrupted product recovery", "live Sky topic continuity", "finished round after restart",
+          "rapid fraction at Enter"]
 STATE = "study/lesson-state"
 
 
@@ -234,6 +235,65 @@ def learner(base, db, wire):
     return token, uid, state
 
 
+def rapid_fraction(browser, base, db, wire):
+    """Enter may be delivered before the editor's last input notification."""
+    from fractions import Fraction
+    from playwright.sync_api import expect
+
+    concept = "stat.data.line_plot"
+    token, uid, state = learner(base, db, wire)
+    item = wire(f"lessons/{concept}/practice?count=1&kp_ordinal=2", token)["questions"][0]
+    question = item["question"]
+    # Read the plotted marks independently of the application's answer key.
+    marks = [sum(map(Fraction, x.split())) for x in
+             re.findall(r"(\d+ \d+/\d+|\d+/\d+|\d+): X+", question)]
+    require(len(marks) >= 2 and ("combined length" in question or "difference between" in question),
+            "missing plotted lengths")
+    expected = max(marks) + (min(marks) if "combined length" in question else -min(marks))
+    correct = expected == Fraction(7, 2)
+    bookmark(wire, token, concept, 2, item)
+    ctx = browser.new_context(storage_state=state, viewport={"width": 390, "height": 844})
+    try:
+        page = ctx.new_page()
+        endpoint = base + "/api/study/answer"
+        sent = []
+        page.on("request", lambda r: sent.append(r.post_data_json)
+                if r.method == "POST" and r.url == endpoint else None)
+        page.goto(base + "/learn?concept=" + concept)
+        field = page.locator("math-field")
+        field.click()
+        page.wait_for_function("el=>document.activeElement===el", arg=field.element_handle())
+        page.keyboard.type("7/")
+        page.keyboard.press("Enter")
+        expect(page.get_by_text(re.compile(r"^Finish the fraction\."))).to_be_visible()
+        require(not sent, "incomplete fraction reached the grader at Enter")
+        field.click()
+        page.wait_for_function("el=>document.activeElement===el", arg=field.element_handle())
+        page.keyboard.press("Control+a")
+        # Observe the actual editor at the key event, with no settle or value
+        # wait between typing the denominator and pressing Enter.
+        field.evaluate("""el => {
+          window.entered = []
+          el.addEventListener('keydown', e => {
+            if (e.key === 'Enter') window.entered.push(el.getValue('plain-text'))
+          }, true)
+        }""")
+        with page.expect_response(endpoint, timeout=10000) as reply:
+            page.keyboard.type("7/2")
+            page.keyboard.press("Enter")
+        require(page.evaluate("window.entered") in (["(7)/(2)"], ["7/2"]), "visible fraction changed")
+        require(reply.value.status == 200 and reply.value.json()["correct"] is correct
+                and [(v["question"], v["answer"]) for v in sent] == [(question, "7/2")],
+                "rapid fraction disagrees with graded request")
+        with closing(sqlite3.connect(db.as_uri()+"?mode=ro", uri=True)) as c:
+            saved = c.execute("select concept_id, question, answer, correct, source from attempts where student_id=?",
+                              (uid,)).fetchall()
+        require(saved == [(concept, question, "7/2", int(correct), "practice")],
+                "rapid fraction disagrees with the saved response")
+    finally:
+        ctx.close()
+
+
 def run(browser, base, db, wire, report):
     report["stage"] = STAGES[0]
     token, uid, state = learner(base, db, wire)
@@ -254,3 +314,6 @@ def run(browser, base, db, wire, report):
     finally:
         ctx.close()
     product_recovery(browser, base, db, wire, report)
+    report["stage"] = STAGES[6]
+    rapid_fraction(browser, base, db, wire)
+    report["live"].append(STAGES[6])

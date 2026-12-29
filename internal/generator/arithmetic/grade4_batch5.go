@@ -85,7 +85,7 @@ func grade4EvenOddProblem(kp int) generator.Problem {
 					b++
 				}
 				p := generator.MultipleChoice(
-					fmt.Sprintf("Without adding all the digits, is the sum %d + %d even or odd?", a, b),
+					fmt.Sprintf("Without adding the two numbers, is the sum %d + %d even or odd?", a, b),
 					"Even", "Odd",
 				)
 				p.Explanation = fmt.Sprintf("Both %d and %d are odd (1 left over each). Those two leftovers form a new pair, so %d + %d = %d is even.", a, b, a, b, a+b)
@@ -99,7 +99,7 @@ func grade4EvenOddProblem(kp int) generator.Problem {
 				b++
 			}
 			p := generator.MultipleChoice(
-				fmt.Sprintf("Without adding all the digits, is the sum %d + %d even or odd?", a, b),
+				fmt.Sprintf("Without adding the two numbers, is the sum %d + %d even or odd?", a, b),
 				"Even", "Odd",
 			)
 			p.Explanation = fmt.Sprintf("Both %d and %d are even (0 left over), so putting their pairs together leaves 0 left over: %d + %d = %d is even.", a, b, a, b, a+b)
@@ -117,7 +117,7 @@ func grade4EvenOddProblem(kp int) generator.Problem {
 			a, b = b, a
 		}
 		p := generator.MultipleChoice(
-			fmt.Sprintf("Without adding all the digits, is the sum %d + %d even or odd?", a, b),
+			fmt.Sprintf("Without adding the two numbers, is the sum %d + %d even or odd?", a, b),
 			"Odd", "Even",
 		)
 		p.Explanation = fmt.Sprintf("One addend is even (0 left over) and the other is odd (1 left over), so 1 remains unpaired: %d + %d = %d is odd.", a, b, a+b)

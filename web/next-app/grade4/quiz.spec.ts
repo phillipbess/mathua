@@ -434,7 +434,11 @@ test('Transfer mobile (390x844 touch): count validation, draft/hint/method reope
   await page.screenshot({ path: 'test-results/transfer-boxes-390.png' })
   await card.getByRole('textbox', { name: 'Total lamps' }).fill('122')
   await tap('Check answer')
-  await expect(card.getByText('Not quite. Check your count or ask for a hint if you would like one.')).toBeVisible()
+  const boxCue = card.getByText(/122 is 120 plus 2/)
+  await expect(boxCue).toBeVisible()
+  await expect(boxCue).toContainText('each of the 6 boxes')
+  await expect(card).not.toContainText('132')
+  await expect(card.getByRole('button', { name: 'Need a hint?' })).toBeVisible()
   await expect(card.getByText(/6 groups of 20/)).toHaveCount(0)
 
   await page.reload()

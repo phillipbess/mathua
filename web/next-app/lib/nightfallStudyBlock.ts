@@ -360,8 +360,8 @@ export function readHomeContinuity(
 }
 
 export function pickLessonEncouragement(priorMissesInLesson: number): string | null {
-  if (priorMissesInLesson >= 2) return 'That took persistence. Nicely done.'
-  if (priorMissesInLesson === 1) return 'There you go! You worked through that one.'
+  if (priorMissesInLesson >= 2) return 'You kept trying. That answer is correct.'
+  if (priorMissesInLesson === 1) return 'There you go! That answer is correct.'
   return null
 }
 

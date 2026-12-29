@@ -134,6 +134,23 @@ describe('MathAnswerInput answer flow', () => {
     expect(seen[seen.length - 1]).toBe('1/2')
   })
 
+  it('reads the visible fraction on Enter before MathLive delivers its delayed input event', async () => {
+    const answers: string[] = []
+    function Host() {
+      const [answer, setAnswer] = useState('7')
+      return <MathAnswerInput value={answer} onChange={setAnswer} onSubmit={() => answers.push(answer)}
+        gradingType="numeric" conceptId="stat.data.line_plot" />
+    }
+    render(<Host />)
+    const editor = await mathField()
+    // The editor has already committed 7/2. Its input notification is still queued.
+    Object.defineProperty(editor, 'value', { configurable: true, value: '\\frac{7}{2}', writable: true })
+    Object.defineProperty(editor, 'getValue', { configurable: true, value: () => '(7)/(2)' })
+    fireEvent.keyDown(editor, { key: 'Enter' })
+    fireEvent.input(editor)
+    expect(answers).toEqual([process.env.MATHUA_GRADE4 === '1' ? '7/2' : '7'])
+  })
+
   it('submits on Enter from the math editor', async () => {
     const onSubmit = vi.fn()
     render(<MathAnswerInput value="" onChange={() => {}} onSubmit={onSubmit} gradingType="numeric" conceptId="arith.add.single" />)

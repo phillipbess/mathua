@@ -64,10 +64,10 @@
 5 + 7~even or odd|odd + odd = even~1 + 1 = 2 leftovers
 3 × 4~odd or even|product is even~3 × 5 = 15
 @arith.factor.find|factor rainbow for 24|2 × 12 = 24|8ce712806090b9438e2759f2caa8f1637bf7a559b10d544172f35fe602c762ad
-factor pairs of 24|1, 2, 3, 4, 6, 8, 12, 24
+factor pairs of 24|5 is not a factor of 24~1, 2, 3, 4, 6, 8, 12, 24
 4 a factor of 18|18 ÷ 4 leaves remainder 2
 @arith.factor.multiple|6 factors of 12|factors of 12~multiples|bfb13c202997779d10978ad860d09c15a4d4054f5f8134b0957769e859b88ef3
-6 minutes~minute 32|32~36~minutes
+12 minutes~minute 32|12 minutes~12, 24, 36, 48~32~36~12 × 2 = 24
 24 a factor of 12 or a multiple of 12|12, 24, 36, 48~first positive multiple
 @arith.factor.prime|13~prime|13: prime~exactly 2 distinct factors|9516b55930db22632b3d365d366bbd8c78010998545e677503723d63360bb681
 13 dots~equal rows|13~3 × 5~15 is composite

@@ -23,14 +23,6 @@ import routes
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
-# A new rule may shrink this set. It cannot silently replace a rule lost
-# elsewhere while preserving a green headline count.
-OUTSIDE_NUMERIC_RULES = {
-    "arith.add.single", "arith.sub.single", "arith.round.hundreds",
-    "frac.basics.concept", "frac.basics.parts", "frac.basics.number_line",
-    "geo.basic.points_lines", "geo.triangle.types", "geo.quad.types",
-    "geo.transform.symmetry", "arith.factor.prime", "arith.place.expanded",
-}
 MAINTENANCE = {
     "G4-FORM-001": ("./internal/engine", "TestGrade4AnswerIntegrityFormatAndGradingSentinel", ""),
     "G4-EVID-004": ("./internal/server", "TestGrade4DiagnosticReplayIntegritySentinel", ""),
@@ -141,19 +133,16 @@ def tests(root, env, report):
         if pkg == "./internal/server":
             lines = "".join(e.get("Output", "") for e in events
                             if e.get("Test") == "TestGrade4CourseWide74LessonLeakSentinel")
-            match = re.search(r"visited 74 topics \((\d+) with active .*?, (\d+) without numeric facts: \[(.*?)\]\), scanned (\d+)", lines)
-            require(match and int(match[1]) >= 62 and int(match[1])+int(match[2]) == 74
-                    and set(match[3].split()) <= OUTSIDE_NUMERIC_RULES
-                    and len(set(match[3].split())) == int(match[2]) and int(match[4]) >= 69000,
-                    "missing or reduced course scan")
+            match = re.search(r"visited 74 topics \(74 with active worked-example guards, "
+                              r"0 without worked-example guards: \[\]\), scanned (\d+)", lines)
+            require(match and int(match[1]) >= 69000, "missing or reduced course scan")
             proof = re.findall(r"Grade 4 replay seed=(\d+) pairs=(\d+) digest=([0-9a-f]{64})\b", lines)
             require(len(proof) == 1 and int(proof[0][0]) == report["replay_seed"]
                     and int(proof[0][1])*25 == int(match[4]), "missing or incomplete paired replay")
             artifact = re.findall(r"Grade 4 answer forms=(\d+) digest=([0-9a-f]{64})\b", lines)
             require(len(artifact) == 1 and artifact[0][0] == proof[0][1], "missing Go/TS form evidence")
             report["forms"] = curriculum.forms(Path(env["NIGHTFALL_SENTINEL_FORMS"]), artifact[0][1])
-            report["lesson_scan"] = dict(visited=74, active=int(match[1]),
-                                         outside_numeric_rules=match[3].split(), draws=int(match[4]),
+            report["lesson_scan"] = dict(visited=74, active=74, outside_worked_guards=[], draws=int(match[1]),
                                          replay_pairs=int(proof[0][1]), replay_digest=proof[0][2])
         report["groups"][pkg] = names
         print(pkg, len(names), "passed", flush=True)
@@ -765,15 +754,12 @@ def read_receipt(path, info, expected):
         frontend.verify_counts(r["frontend"])
         require(type(r["forms"]) is int and r["forms"] == 2760, "missing answer form evidence")
         scan = r["lesson_scan"]
-        outside = scan["outside_numeric_rules"]
         require(type(r["replay_seed"]) is int and 1 <= r["replay_seed"] <= 1_000_000_000
                 and type(scan["replay_pairs"]) is int and scan["replay_pairs"] == r["forms"] and scan["replay_pairs"]*25 == scan["draws"]
                 and re.fullmatch(r"[0-9a-f]{64}", scan["replay_digest"]), "bad replay record")
         require(all(type(scan[k]) is int for k in ("active", "visited", "draws"))
-                and scan["visited"] == 74 and scan["draws"] >= 69000 and scan["active"] >= 62
-                and isinstance(outside, list) and all(isinstance(x, str) and x for x in outside)
-                and set(outside) <= OUTSIDE_NUMERIC_RULES
-                and len(set(outside)) == len(outside) == 74 - scan["active"], "invalid scan")
+                and scan["visited"] == scan["active"] == 74 and scan["draws"] >= 69000
+                and scan["outside_worked_guards"] == [], "invalid scan")
         return r
     except (OSError, ValueError, KeyError, TypeError) as err:
         return {"status": "HOLD", "reason": str(err) if type(err) is ValueError else "absent or invalid receipt"}

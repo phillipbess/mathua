@@ -14,6 +14,7 @@
 // decides anything about grading or holds answer state.
 
 import { useCallback, useEffect, useLayoutEffect, useRef, type MutableRefObject } from 'react'
+import { flushSync } from 'react-dom'
 // Side-effect import: this is what registers the <math-field> custom element.
 import 'mathlive'
 // Type-only: the runtime class comes from the custom element registry below.
@@ -383,11 +384,19 @@ export default function MathLiveField({
       // Deliberately no preventDefault(). MathLive's own Enter handling commits the
       // expression; suppressing it makes the next keystroke replay the field's
       // contents, so "2+2" + Enter produced "2+22+2". Recorded, not assumed.
+      // The editor can already show 7/2 while its last input notification
+      // (and the form's submit closure) still says 7. Read the real value
+      // and commit only a pending edit before any host freezes an answer.
+      if (process.env.MATHUA_GRADE4 === '1') {
+        if (e.isComposing || e.repeat || disabledRef.current || syncingExternalRef.current) return
+        flushSync(emit)
+        if (ref.current !== el || disabledRef.current || el.readOnly) return
+      }
       onSubmitRef.current?.()
     }
     el.addEventListener('keydown', onKeyDown)
     return () => el.removeEventListener('keydown', onKeyDown)
-  }, [])
+  }, [emit])
 
   // Keep a run of digits in the exponent it was typed into.
   //

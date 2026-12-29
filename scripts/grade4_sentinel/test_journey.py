@@ -58,7 +58,7 @@ class JourneyControls(unittest.TestCase):
     def test_receipt(self):
         info = dict(commit="candidate", tree="snapshot", dirty=False)
         ids = list(j.MAINTENANCE)
-        scan = dict(visited=74, active=73, outside_numeric_rules=["arith.add.single"], draws=69000,
+        scan = dict(visited=74, active=74, outside_worked_guards=[], draws=69000,
                     replay_pairs=2760, replay_digest="3a"*32)
         good = dict(status="PASS", stage="complete", git=info, live=j.LIVE, maintenance=ids,
                     groups={p: ["TestGrade4"+n for n in v] for p, v in j.GROUPS.items()},
@@ -88,8 +88,8 @@ class JourneyControls(unittest.TestCase):
                           dict(lesson_scan=dict(scan, replay_digest="abc")),
                           dict(lesson_scan=dict(scan, active=True)),
                           dict(lesson_scan=dict(scan, draws=69000.0)),
-                          dict(lesson_scan=dict(scan, outside_numeric_rules=["arith.sub.zeros"])),
-                          dict(lesson_scan=dict(scan, outside_numeric_rules=[]))]:
+                          dict(lesson_scan=dict(scan, outside_worked_guards=["arith.sub.single"])),
+                          dict(lesson_scan=dict(scan, active=73))]:
                 path.write_text(json.dumps(dict(good, **delta)))
                 self.assertEqual(status(), "HOLD", delta)
 
@@ -97,11 +97,12 @@ class JourneyControls(unittest.TestCase):
         expected = {"Starting Check", "Learn", "Review", "Quiz", "Timed Quiz"}
         self.assertEqual({f"{r} at {w}" for w in (390, 1280) for r in expected}, set(j.routes.STAGES))
         self.assertEqual(len(set(j.LIVE)), len(j.LIVE))
-        self.assertEqual(len(j.LIVE), 35)
+        self.assertEqual(len(j.LIVE), 36)
         self.assertEqual(sum(len(group) for group in j.GROUPS.values()), 50)
         self.assertEqual(j.recovery.STAGES, ["quiet queue and saved lessons", "ones-digit contrast",
                                              "factor direction contrast", "interrupted product recovery",
-                                             "live Sky topic continuity", "finished round after restart"])
+                                             "live Sky topic continuity", "finished round after restart",
+                                             "rapid fraction at Enter"])
         for name in ("LessonStateCrossLessonOrderingAndSwitch", "InterleavedLessonDraftSentinel",
                      "QuietQueueResumeSentinel", "CourseCompletionEvidenceSentinel", "HonestCompletionCopy",
                      "FactorContrastSentinel", "FactorMultipleKP2Integrity"):
