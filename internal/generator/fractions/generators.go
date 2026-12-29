@@ -685,6 +685,12 @@ func (g *fracOpSameDenGen) generateGrade4Add(ctx generator.GeneratorContext) gen
 		}
 		st := stories[rand.Intn(len(stories))]
 		joinMode := rand.Intn(20) < 11
+		switch ctx.RetryFocus {
+		case "frac_word_missing":
+			joinMode = false
+		case "frac_word_join":
+			joinMode = true
+		}
 		var den, a, b, result int
 		if joinMode {
 			for {

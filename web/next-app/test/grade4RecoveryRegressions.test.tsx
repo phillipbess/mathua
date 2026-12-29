@@ -10,7 +10,7 @@ import MathLiveField, { type MathLiveFieldHandle } from '../components/math/Math
 import { incompleteAnswerGuidance } from '../lib/answerFormat'
 import * as api from '../lib/api'
 import * as auth from '../lib/auth'
-import { typeAnswer } from './helpers/answerInput'
+import { findAnswerField, findMathField, typeAnswer } from './helpers/answerInput'
 
 const pushMock = vi.fn()
 vi.mock('next/navigation', () => ({
@@ -1286,6 +1286,294 @@ describe('Recovery HOLD regressions: reload support, protective cooldown and reg
     await waitFor(() => {
       expect(api.clearLessonState).toHaveBeenCalledWith('arith.add.carry', expect.any(Number), 'finished')
     })
+  })
+
+  it('enforces Group B missed decision recovery through reload and advancement without extra questions', async () => {
+    vi.stubEnv('MATHUA_GRADE4', '1')
+    vi.mocked(api.getLessonReadiness).mockResolvedValue({
+      concept_id: 'arith.dec.intro',
+      eligible: true,
+      ready: true,
+      weak: [],
+      missing: [],
+      cooldown_active: false,
+    })
+
+    // 1. arith.dec.intro KP 2: miss 0.5-0.6 hundredths line -> reload -> fresh nonzero hundredths line -> varied 2nd item -> finishes in 2 successes.
+    const decKps = [
+      { ordinal: 1, label: 'Write decimals and fractions', subgoals: ['Match tenths and hundredths.'], worked_example: '0.3 = 3/10.', assets: [] },
+      { ordinal: 2, label: 'Decimals on a number line', subgoals: ['Count tenths and hundredths.'], worked_example: '0.65 sits 5 steps past 0.6.', assets: [] },
+    ]
+    let bookmark: api.Grade4LessonState | null = {
+      concept_id: 'arith.dec.intro',
+      kp_index: 1,
+      consecutive: 0,
+      answered: 2,
+      correct: 2,
+      pending_question: {
+        question: 'A number line from 0.5 to 0.6 is split into 10 equal hundredths steps. Which decimal sits 9 steps past 0.5?',
+        answer_hint: 'Enter a decimal.',
+        answer_input_mode: 'text',
+      },
+      client_seq: 1,
+    }
+    vi.mocked(api.getLessonKPs).mockResolvedValue({ concept_id: 'arith.dec.intro', kps: decKps } as never)
+    vi.mocked(api.getLessonState).mockImplementation(async () => ({
+      authoritative: true,
+      state: bookmark,
+      clientSeq: bookmark?.client_seq ?? 0,
+    }))
+    vi.mocked(api.saveLessonState).mockImplementation(async (st) => {
+      bookmark = st
+      return true
+    })
+    vi.mocked(api.getLessonPractice)
+      .mockResolvedValueOnce({
+        questions: [{ question: 'How many tenths equal 0.80? (enter a number)', answer_hint: 'Answer with a whole number.', answer_input_mode: 'numeric' }],
+      } as never)
+      .mockResolvedValueOnce({
+        questions: [{ question: 'A number line from 0.2 to 0.3 is split into 10 equal hundredths steps. Which decimal sits 4 steps past 0.2?', answer_hint: 'Enter a decimal.', answer_input_mode: 'text' }],
+      } as never)
+      .mockResolvedValueOnce({
+        // Reload prefetch while saved pending_question (0.24) is resumed; varied 2nd item is ready.
+        questions: [{ question: 'How many tenths equal 0.80? (enter a number)', answer_hint: 'Answer with a whole number.', answer_input_mode: 'numeric' }],
+      } as never)
+    vi.mocked(api.submitStudyAnswer)
+      .mockResolvedValueOnce({ correct: false, explanation: '0.59.', expected_answer: '0.59', diagnosis: '0.09 sits below 0.5.', xp: 0, streak: 0 } as never)
+      .mockResolvedValueOnce({ correct: true, explanation: '0.24.', expected_answer: '0.24', xp: 1, streak: 1 } as never)
+      .mockResolvedValueOnce({ correct: true, explanation: '8 tenths.', expected_answer: '8', xp: 1, streak: 2 } as never)
+
+    const m1 = render(<LearnStepper conceptId="arith.dec.intro" />)
+    typeAnswer(await findMathField(), '0.09')
+    fireEvent.click(screen.getByRole('button', { name: 'Check' }))
+    await waitFor(() => {
+      expect(api.getLessonPractice).toHaveBeenCalledWith(
+        'arith.dec.intro',
+        1,
+        expect.objectContaining({ kp_ordinal: 2, focus: 'dec_line_hundredths_nonzero' }),
+      )
+      expect(bookmark?.retry_focus).toBe('dec_line_hundredths_nonzero')
+    })
+    m1.unmount()
+
+    localStorage.clear()
+    const m2 = render(<LearnStepper conceptId="arith.dec.intro" />)
+    expect(await screen.findByText(/Which decimal sits 4 steps past 0\.2\?/)).toBeVisible()
+    typeAnswer(await findMathField(), '0.24')
+    fireEvent.click(screen.getByRole('button', { name: 'Check' }))
+    await screen.findByText(/How many tenths equal 0\.80/)
+    expect(bookmark?.retry_focus).toBeUndefined()
+    typeAnswer(await findAnswerField(), '8')
+    fireEvent.click(screen.getByRole('button', { name: 'Check' }))
+    await waitFor(() => {
+      expect(api.clearLessonState).toHaveBeenCalledWith('arith.dec.intro', expect.any(Number), 'finished')
+    })
+    m2.unmount()
+
+    // 2. Sibling B-R2 paths: frac.add.same KP 3 (missing part), arith.dec.intro KP 1 (write decimal) and arith.dec.add KP 1 (rename to tenths).
+    const siblingScenarios = [
+      {
+        cid: 'frac.add.same',
+        kps: [
+          { ordinal: 1, label: 'Add fractions', subgoals: ['Add numerators.'], worked_example: '2/8 + 3/8 = 5/8.', assets: [] },
+          { ordinal: 2, label: 'Sums above 1', subgoals: ['Convert to mixed.'], worked_example: '5/4 = 1 1/4.', assets: [] },
+          { ordinal: 3, label: 'Fraction stories', subgoals: ['Join or find missing part.'], worked_example: '7/8 - 3/8 = 4/8.', assets: [] },
+        ],
+        kpIndex: 2,
+        kpOrdinal: 3,
+        missedQ: 'You already have a \\(\\frac{3}{12}\\) yard strip of ribbon for a craft project that needs \\(\\frac{7}{12}\\) yard of ribbon in all. How many more yards of ribbon do you need?',
+        wrong: '10/12',
+        wantFocus: 'frac_word_missing',
+        retryQ: 'A trail hike is \\(\\frac{5}{6}\\) mile long. You have already walked \\(\\frac{2}{6}\\) mile. How many more miles do you need to reach the end?',
+        retryAns: '3/6',
+        variedQ: 'You join a \\(\\frac{1}{6}\\) yard strip of ribbon with a \\(\\frac{5}{6}\\) yard strip of ribbon. What is the combined length of ribbon in yards?',
+        variedAns: '1',
+        finishesLesson: true,
+      },
+      {
+        cid: 'arith.dec.intro',
+        kps: decKps,
+        kpIndex: 0,
+        kpOrdinal: 1,
+        missedQ: 'Write \\(3 \\frac{6}{100}\\) as a decimal.',
+        wrong: '3.6',
+        wantFocus: 'dec_write_decimal',
+        retryQ: 'Write \\(\\frac{47}{100}\\) as a decimal.',
+        retryAns: '0.47',
+        variedQ: 'Write 0.76 as a fraction.',
+        variedAns: '76/100',
+        finishesLesson: false,
+      },
+      {
+        cid: 'arith.dec.add',
+        kps: [
+          { ordinal: 1, label: 'Rename tenths and hundredths', subgoals: ['Multiply or divide by 10.'], worked_example: '3/10 = 30/100.', assets: [] },
+          { ordinal: 2, label: 'Add tenths and hundredths', subgoals: ['Match denominator 100.'], worked_example: '3/10 + 4/100 = 34/100.', assets: [] },
+        ],
+        kpIndex: 0,
+        kpOrdinal: 1,
+        missedQ: 'Write 20/100 as an equivalent fraction with denominator 10.',
+        wrong: '20/10',
+        wantFocus: 'dec_rename_to_tenths',
+        retryQ: 'Write 80/100 as an equivalent fraction with denominator 10.',
+        retryAns: '8/10',
+        variedQ: 'Write 15/10 as an equivalent fraction with denominator 100.',
+        variedAns: '150/100',
+        finishesLesson: false,
+      },
+    ]
+
+    for (const sc of siblingScenarios) {
+      cleanup()
+      localStorage.clear()
+      vi.mocked(api.getLessonPractice).mockClear()
+      vi.mocked(api.clearLessonState).mockClear()
+      bookmark = {
+        concept_id: sc.cid,
+        kp_index: sc.kpIndex,
+        consecutive: 0,
+        answered: 0,
+        correct: 0,
+        pending_question: { question: sc.missedQ, answer_hint: 'Enter your answer.', answer_input_mode: 'text' },
+        client_seq: 1,
+      }
+      vi.mocked(api.getLessonKPs).mockResolvedValue({ concept_id: sc.cid, kps: sc.kps } as never)
+      vi.mocked(api.getLessonPractice)
+        .mockResolvedValueOnce({ questions: [{ question: sc.variedQ, answer_hint: 'Enter your answer.', answer_input_mode: 'text' }] } as never)
+        .mockResolvedValueOnce({ questions: [{ question: sc.retryQ, answer_hint: 'Enter your answer.', answer_input_mode: 'text' }] } as never)
+        .mockResolvedValueOnce({ questions: [{ question: sc.variedQ, answer_hint: 'Enter your answer.', answer_input_mode: 'text' }] } as never)
+        .mockResolvedValue({ questions: [{ question: sc.variedQ, answer_hint: 'Enter your answer.', answer_input_mode: 'text' }] } as never)
+      vi.mocked(api.submitStudyAnswer)
+        .mockResolvedValueOnce({ correct: false, explanation: 'Check direction.', expected_answer: sc.retryAns, diagnosis: 'Check the operation.', xp: 0, streak: 0 } as never)
+        .mockResolvedValueOnce({ correct: true, explanation: 'Correct.', expected_answer: sc.retryAns, xp: 1, streak: 1 } as never)
+        .mockResolvedValueOnce({ correct: true, explanation: 'Correct.', expected_answer: sc.variedAns, xp: 1, streak: 2 } as never)
+
+      const firstMount = render(<LearnStepper conceptId={sc.cid} />)
+      typeAnswer(await findMathField(), sc.wrong)
+      fireEvent.click(screen.getByRole('button', { name: 'Check' }))
+      await waitFor(() => {
+        expect(api.getLessonPractice).toHaveBeenCalledWith(
+          sc.cid,
+          1,
+          expect.objectContaining({ kp_ordinal: sc.kpOrdinal, focus: sc.wantFocus }),
+        )
+        expect(bookmark?.retry_focus).toBe(sc.wantFocus)
+      })
+      firstMount.unmount()
+
+      // Reload resumes focused retry, clears focus on success, then advances after one varied success.
+      localStorage.clear()
+      const secondMount = render(<LearnStepper conceptId={sc.cid} />)
+      typeAnswer(await findMathField(), sc.retryAns)
+      fireEvent.click(screen.getByRole('button', { name: 'Check' }))
+      await waitFor(() => {
+        expect(bookmark?.retry_focus).toBeUndefined()
+        expect(bookmark?.pending_question?.question).toBe(sc.variedQ)
+      })
+      typeAnswer(await findAnswerField(), sc.variedAns)
+      fireEvent.click(screen.getByRole('button', { name: 'Check' }))
+      if (sc.finishesLesson) {
+        await waitFor(() => {
+          expect(api.clearLessonState).toHaveBeenCalledWith(sc.cid, expect.any(Number), 'finished')
+        })
+      } else {
+        await waitFor(() => {
+          expect(bookmark?.kp_index).toBe(sc.kpIndex + 1)
+          expect(bookmark?.consecutive).toBe(0)
+        })
+      }
+      secondMount.unmount()
+    }
+
+    // 3. Clean first-try pass control (no misses): never sends focus and finishes in 2 varied items.
+    cleanup()
+    localStorage.clear()
+    vi.mocked(api.getLessonPractice).mockClear()
+    vi.mocked(api.clearLessonState).mockClear()
+    bookmark = {
+      concept_id: 'arith.dec.intro',
+      kp_index: 1,
+      consecutive: 0,
+      answered: 2,
+      correct: 2,
+      pending_question: {
+        question: 'A number line from 0.5 to 0.6 is split into 10 equal hundredths steps. Which decimal sits 9 steps past 0.5?',
+        answer_hint: 'Enter a decimal.',
+        answer_input_mode: 'text',
+      },
+      client_seq: 1,
+    }
+    vi.mocked(api.getLessonKPs).mockResolvedValue({ concept_id: 'arith.dec.intro', kps: decKps } as never)
+    vi.mocked(api.getLessonPractice).mockResolvedValue({
+      questions: [{ question: 'How many tenths equal 0.80? (enter a number)', answer_hint: 'Answer with a whole number.', answer_input_mode: 'numeric' }],
+    } as never)
+    vi.mocked(api.submitStudyAnswer)
+      .mockResolvedValueOnce({ correct: true, explanation: '0.59.', expected_answer: '0.59', xp: 1, streak: 1 } as never)
+      .mockResolvedValueOnce({ correct: true, explanation: '8 tenths.', expected_answer: '8', xp: 1, streak: 2 } as never)
+    const cleanMount = render(<LearnStepper conceptId="arith.dec.intro" />)
+    typeAnswer(await findMathField(), '0.59')
+    fireEvent.click(screen.getByRole('button', { name: 'Check' }))
+    await screen.findByText(/How many tenths equal 0\.80/)
+    typeAnswer(await findAnswerField(), '8')
+    fireEvent.click(screen.getByRole('button', { name: 'Check' }))
+    await waitFor(() => {
+      expect(api.clearLessonState).toHaveBeenCalledWith('arith.dec.intro', expect.any(Number), 'finished')
+    })
+    for (const call of vi.mocked(api.getLessonPractice).mock.calls) {
+      expect((call[2] as { focus?: string } | undefined)?.focus).toBeUndefined()
+    }
+    cleanMount.unmount()
+
+    // 4. Defensive pendingGroupBCheck guard: if a non-matching prompt is answered right at consecutive=1
+    // while dec_line_hundredths_nonzero is still pending, completion holds until a matching retry succeeds.
+    cleanup()
+    localStorage.clear()
+    vi.mocked(api.getLessonPractice).mockClear()
+    vi.mocked(api.clearLessonState).mockClear()
+    bookmark = {
+      concept_id: 'arith.dec.intro',
+      kp_index: 1,
+      consecutive: 1,
+      answered: 3,
+      correct: 2,
+      retry_focus: 'dec_line_hundredths_nonzero',
+      pending_question: {
+        question: 'How many tenths equal 0.80? (enter a number)',
+        answer_hint: 'Answer with a whole number.',
+        answer_input_mode: 'numeric',
+      },
+      client_seq: 1,
+    }
+    vi.mocked(api.getLessonKPs).mockResolvedValue({ concept_id: 'arith.dec.intro', kps: decKps } as never)
+    vi.mocked(api.getLessonPractice)
+      .mockResolvedValueOnce({
+        questions: [{ question: 'How many tenths equal 0.40? (enter a number)', answer_hint: 'Answer with a whole number.', answer_input_mode: 'numeric' }],
+      } as never)
+      .mockResolvedValueOnce({
+        questions: [{ question: 'A number line from 0.2 to 0.3 is split into 10 equal hundredths steps. Which decimal sits 4 steps past 0.2?', answer_hint: 'Enter a decimal.', answer_input_mode: 'text' }],
+      } as never)
+    vi.mocked(api.submitStudyAnswer)
+      .mockResolvedValueOnce({ correct: true, explanation: '8 tenths.', expected_answer: '8', xp: 1, streak: 1 } as never)
+      .mockResolvedValueOnce({ correct: true, explanation: '0.24.', expected_answer: '0.24', xp: 1, streak: 2 } as never)
+    const guardMount = render(<LearnStepper conceptId="arith.dec.intro" />)
+    typeAnswer(await findAnswerField(), '8')
+    fireEvent.click(screen.getByRole('button', { name: 'Check' }))
+    await waitFor(() => {
+      expect(api.getLessonPractice).toHaveBeenCalledWith(
+        'arith.dec.intro',
+        1,
+        expect.objectContaining({ kp_ordinal: 2, focus: 'dec_line_hundredths_nonzero' }),
+      )
+      expect(bookmark?.retry_focus).toBe('dec_line_hundredths_nonzero')
+    })
+    expect(api.clearLessonState).not.toHaveBeenCalled()
+    expect(await screen.findByText(/Which decimal sits 4 steps past 0\.2\?/)).toBeVisible()
+    typeAnswer(await findMathField(), '0.24')
+    fireEvent.click(screen.getByRole('button', { name: 'Check' }))
+    await waitFor(() => {
+      expect(api.clearLessonState).toHaveBeenCalledWith('arith.dec.intro', expect.any(Number), 'finished')
+    })
+    guardMount.unmount()
   })
 })
 

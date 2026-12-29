@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -909,6 +910,346 @@ func TestGrade4LessonStateRecoverySupportAndRegroupFocus(t *testing.T) {
 		}
 		if kp3State.State.RetryFocus != "" {
 			t.Fatalf("expected retry_focus stripped for arith.add.four_digit kp_index=2, got %+v", kp3State.State)
+		}
+	})
+
+	t.Run("group_b_decision_retry_focus_and_bookmark_roundtrip", func(t *testing.T) {
+		h, reboot := durableFixture(t, true)
+		learner := h.profile(t, true)
+
+		// Eligibility stays enforced even when a retry focus query parameter is supplied.
+		familyRequest(t, h, learner, http.MethodGet,
+			"/api/lessons/arith.dec.intro/practice?count=1&kp_ordinal=2&focus=dec_line_hundredths_nonzero",
+			"", http.StatusForbidden)
+
+		now := time.Now().UTC()
+		for _, pre := range []string{
+			"arith.place.tens", "arith.place.hundreds", "arith.div.basic",
+			"frac.basics.concept", "frac.basics.parts", "frac.basics.equivalent",
+			"frac.add.same", "arith.dec.intro",
+		} {
+			if err := h.db.UpsertProgress(&storage.ConceptProgress{
+				StudentID: learner.ID, ConceptID: pre, Status: string(mastery.StatusMastered),
+				Streak: 3, Attempts: 3, MasteredAt: &now, LastAttempted: &now,
+			}); err != nil {
+				t.Fatalf("seed %s: %v", pre, err)
+			}
+		}
+
+		type practiceResp struct {
+			Questions []struct {
+				Question string `json:"question"`
+			} `json:"questions"`
+		}
+		fetch := func(path string) []string {
+			raw := familyRequest(t, h, learner, http.MethodGet, path, "", http.StatusOK)
+			var body practiceResp
+			if err := json.Unmarshal([]byte(raw), &body); err != nil || len(body.Questions) == 0 {
+				t.Fatalf("fetch %s expected non-empty questions, err=%v raw=%s", path, err, raw)
+			}
+			out := make([]string, len(body.Questions))
+			for i, q := range body.Questions {
+				out[i] = q.Question
+			}
+			return out
+		}
+
+		// 1. All 12 Group B decision focuses serve only matching prompts across all four sections
+		// (including opposite-direction controls).
+		for _, tc := range []struct {
+			name  string
+			cid   string
+			kp    int
+			focus string
+			check func(q string) bool
+		}{
+			{
+				name: "dec_line_hundredths_nonzero", cid: "arith.dec.intro", kp: 2, focus: "dec_line_hundredths_nonzero",
+				check: func(q string) bool {
+					return strings.Contains(q, "10 equal hundredths steps") && !strings.Contains(q, "from 0.0 to 0.1")
+				},
+			},
+			{
+				name: "dec_line_hundredths", cid: "arith.dec.intro", kp: 2, focus: "dec_line_hundredths",
+				check: func(q string) bool { return strings.Contains(q, "10 equal hundredths steps") },
+			},
+			{
+				name: "dec_line_tenths_nonzero", cid: "arith.dec.intro", kp: 2, focus: "dec_line_tenths_nonzero",
+				check: func(q string) bool {
+					return strings.Contains(q, "10 equal tenths") && !strings.Contains(q, "from 0 to 1")
+				},
+			},
+			{
+				name: "dec_line_tenths", cid: "arith.dec.intro", kp: 2, focus: "dec_line_tenths",
+				check: func(q string) bool { return strings.Contains(q, "10 equal tenths") },
+			},
+			{
+				name: "dec_count_hundredths", cid: "arith.dec.intro", kp: 2, focus: "dec_count_hundredths",
+				check: func(q string) bool { return strings.Contains(q, "How many hundredths equal 0.") },
+			},
+			{
+				name: "dec_count_tenths", cid: "arith.dec.intro", kp: 2, focus: "dec_count_tenths",
+				check: func(q string) bool { return strings.Contains(q, "How many tenths equal 0.") },
+			},
+			{
+				name: "dec_write_decimal", cid: "arith.dec.intro", kp: 1, focus: "dec_write_decimal",
+				check: func(q string) bool { return strings.HasSuffix(q, "as a decimal.") },
+			},
+			{
+				name: "dec_write_fraction", cid: "arith.dec.intro", kp: 1, focus: "dec_write_fraction",
+				check: func(q string) bool {
+					return strings.HasSuffix(q, "as a fraction.") || strings.HasSuffix(q, "as a mixed number.")
+				},
+			},
+			{
+				name: "dec_rename_to_tenths", cid: "arith.dec.add", kp: 1, focus: "dec_rename_to_tenths",
+				check: func(q string) bool { return strings.Contains(q, "with denominator 10.") },
+			},
+			{
+				name: "dec_rename_to_hundredths", cid: "arith.dec.add", kp: 1, focus: "dec_rename_to_hundredths",
+				check: func(q string) bool { return strings.Contains(q, "with denominator 100.") },
+			},
+			{
+				name: "frac_word_missing", cid: "frac.add.same", kp: 3, focus: "frac_word_missing",
+				check: func(q string) bool { return strings.Contains(q, "How many more ") },
+			},
+			{
+				name: "frac_word_join", cid: "frac.add.same", kp: 3, focus: "frac_word_join",
+				check: func(q string) bool {
+					return !strings.Contains(q, "How many more ") &&
+						(strings.Contains(q, "in all?") || strings.Contains(q, "combined length") || strings.Contains(q, "altogether?"))
+				},
+			},
+		} {
+			qs := fetch(fmt.Sprintf("/api/lessons/%s/practice?count=6&kp_ordinal=%d&focus=%s&seed=4123", tc.cid, tc.kp, tc.focus))
+			if len(qs) < 3 {
+				t.Fatalf("%s: expected >= 3 focused prompts, got %d", tc.name, len(qs))
+			}
+			for _, q := range qs {
+				if !tc.check(q) {
+					t.Fatalf("%s: returned non-matching prompt %q", tc.name, q)
+				}
+			}
+		}
+
+		// 2. Depletion fallback: excluding all 6 dec_count_hundredths variants still returns a valid matching prompt.
+		allSix := []string{
+			"How many hundredths equal 0.2? (enter a number)",
+			"How many hundredths equal 0.3? (enter a number)",
+			"How many hundredths equal 0.4? (enter a number)",
+			"How many hundredths equal 0.5? (enter a number)",
+			"How many hundredths equal 0.8? (enter a number)",
+			"How many hundredths equal 0.9? (enter a number)",
+		}
+		excl := url.Values{}
+		excl.Set("count", "1")
+		excl.Set("kp_ordinal", "2")
+		excl.Set("focus", "dec_count_hundredths")
+		excl.Set("seed", "991")
+		for _, q := range allSix {
+			excl.Add("exclude", q)
+		}
+		depQs := fetch("/api/lessons/arith.dec.intro/practice?" + excl.Encode())
+		if len(depQs) == 0 || depQs[0] == allSix[len(allSix)-1] {
+			t.Fatalf("depletion fallback expected non-empty rotated dec_count_hundredths item, got %v", depQs)
+		}
+		for _, dq := range depQs {
+			if !strings.Contains(dq, "How many hundredths equal 0.") {
+				t.Fatalf("depletion fallback returned non-matching prompt %q", dq)
+			}
+		}
+
+		// 3. Clean pass (no focus) preserves natural variation across KP 2 lines and counts.
+		cleanQs := fetch("/api/lessons/arith.dec.intro/practice?count=12&kp_ordinal=2&seed=777")
+		sawLine, sawCount := false, false
+		for _, q := range cleanQs {
+			if strings.Contains(q, "A number line from ") {
+				sawLine = true
+			}
+			if strings.Contains(q, "How many ") {
+				sawCount = true
+			}
+		}
+		if !sawLine || !sawCount {
+			t.Fatalf("unfocused arith.dec.intro KP2 lost normal variation: line=%v count=%v qs=%v", sawLine, sawCount, cleanQs)
+		}
+
+		// 4. Bookmark persistence across server restart and strict section-scope validation.
+		saveValid := `{"concept_id":"arith.dec.intro","kp_index":1,"consecutive":0,"answered":1,"correct":0,"section_misses":1,"retry_focus":"dec_line_hundredths_nonzero","client_seq":1,"pending_question":{"question":"A number line from 0.2 to 0.3 is split into 10 equal hundredths steps. Which decimal sits 4 steps past 0.2?"}}`
+		familyRequest(t, h, learner, http.MethodPost, "/api/study/lesson-state", saveValid, http.StatusOK)
+		h = reboot()
+		reloadedRaw := familyRequest(t, h, learner, http.MethodGet, "/api/study/lesson-state?concept=arith.dec.intro", "", http.StatusOK)
+		var reloaded struct {
+			State grade4LessonBookmarkState `json:"state"`
+		}
+		if err := json.Unmarshal([]byte(reloadedRaw), &reloaded); err != nil {
+			t.Fatalf("decode reloaded state: %v", err)
+		}
+		if reloaded.State.RetryFocus != "dec_line_hundredths_nonzero" {
+			t.Fatalf("expected dec_line_hundredths_nonzero to survive server restart, got %+v", reloaded.State)
+		}
+		// Wrong KP index or zero misses must strip the decision retry focus.
+		saveWrongKP := `{"concept_id":"arith.dec.add","kp_index":1,"consecutive":0,"answered":1,"correct":0,"section_misses":1,"retry_focus":"dec_rename_to_tenths","client_seq":1,"pending_question":{"question":"Add: 3/10 + 14/100. Write your answer as a fraction."}}`
+		familyRequest(t, h, learner, http.MethodPost, "/api/study/lesson-state", saveWrongKP, http.StatusOK)
+		wrongKPRaw := familyRequest(t, h, learner, http.MethodGet, "/api/study/lesson-state?concept=arith.dec.add", "", http.StatusOK)
+		var wrongKP struct {
+			State grade4LessonBookmarkState `json:"state"`
+		}
+		if err := json.Unmarshal([]byte(wrongKPRaw), &wrongKP); err != nil || wrongKP.State.RetryFocus != "" {
+			t.Fatalf("expected dec_rename_to_tenths stripped on KP 1, got %+v err=%v", wrongKP.State, err)
+		}
+		saveClean := `{"concept_id":"frac.add.same","kp_index":2,"consecutive":1,"answered":1,"correct":1,"section_misses":0,"retry_focus":"frac_word_missing","client_seq":1,"pending_question":{"question":"You join a 1/6 yard strip of ribbon with a 5/6 yard strip of ribbon. What is the combined length of ribbon in yards?"}}`
+		familyRequest(t, h, learner, http.MethodPost, "/api/study/lesson-state", saveClean, http.StatusOK)
+		cleanStateRaw := familyRequest(t, h, learner, http.MethodGet, "/api/study/lesson-state?concept=frac.add.same", "", http.StatusOK)
+		var cleanState struct {
+			State grade4LessonBookmarkState `json:"state"`
+		}
+		if err := json.Unmarshal([]byte(cleanStateRaw), &cleanState); err != nil || cleanState.State.RetryFocus != "" {
+			t.Fatalf("expected frac_word_missing stripped with zero misses, got %+v err=%v", cleanState.State, err)
+		}
+	})
+
+	t.Run("b_r3_frac_add_same_kp3_semantic_freshness_across_exclusions_history_and_batch", func(t *testing.T) {
+		h, _ := durableFixture(t, true)
+		learner := h.profile(t, true)
+		now := time.Now().UTC()
+		for _, pre := range []string{"frac.basics.concept", "frac.basics.parts", "frac.basics.equivalent"} {
+			if err := h.db.UpsertProgress(&storage.ConceptProgress{
+				StudentID: learner.ID, ConceptID: pre, Status: string(mastery.StatusMastered),
+				Streak: 3, Attempts: 3, MasteredAt: &now, LastAttempted: &now,
+			}); err != nil {
+				t.Fatalf("seed %s: %v", pre, err)
+			}
+		}
+
+		type practiceResp struct {
+			Questions []struct {
+				Question string `json:"question"`
+			} `json:"questions"`
+		}
+		fetchQs := func(path string) []string {
+			raw := familyRequest(t, h, learner, http.MethodGet, path, "", http.StatusOK)
+			var body practiceResp
+			if err := json.Unmarshal([]byte(raw), &body); err != nil || len(body.Questions) == 0 {
+				t.Fatalf("fetch %s expected questions, err=%v raw=%s", path, err, raw)
+			}
+			out := make([]string, len(body.Questions))
+			for i, q := range body.Questions {
+				out[i] = q.Question
+			}
+			return out
+		}
+
+		// 1. Canonical key distinguishes operands with same result, denominators and join vs missing.
+		join31 := `A recipe combines \(\frac{3}{8}\) cup of flour with another \(\frac{1}{8}\) cup of flour. How many cups of flour is that altogether?`
+		join13Hike := `On a trail hike, you walk \(\frac{1}{8}\) mile before lunch and \(\frac{3}{8}\) mile after lunch. How many miles did you walk in all?`
+		join22 := `You join a \(\frac{2}{8}\) yard strip of ribbon with a \(\frac{2}{8}\) yard strip of ribbon. What is the combined length of ribbon in yards?`
+		join31Ten := `A recipe combines \(\frac{3}{10}\) cup of flour with another \(\frac{1}{10}\) cup of flour. How many cups of flour is that altogether?`
+		miss41Big := `A craft project needs \(\frac{4}{10}\) yard of ribbon in all. You already have a \(\frac{1}{10}\) yard strip of ribbon. How many more yards of ribbon do you need?`
+		miss41Small := `You already have a \(\frac{1}{10}\) yard strip of ribbon for a craft project that needs \(\frac{4}{10}\) yard of ribbon in all. How many more yards of ribbon do you need?`
+		miss52 := `A trail hike is \(\frac{5}{10}\) mile long. You have already walked \(\frac{2}{10}\) mile. How many more miles do you need to reach the end?`
+		miss43 := `A craft project needs \(\frac{4}{8}\) yard of ribbon in all. You already have a \(\frac{3}{8}\) yard strip of ribbon. How many more yards of ribbon do you need?`
+		if g4PracticeCalcKey("frac.add.same", join31) != g4PracticeCalcKey("frac.add.same", join13Hike) {
+			t.Fatalf("expected unordered join key parity: %q vs %q", g4PracticeCalcKey("frac.add.same", join31), g4PracticeCalcKey("frac.add.same", join13Hike))
+		}
+		if g4PracticeCalcKey("frac.add.same", join31) == g4PracticeCalcKey("frac.add.same", join22) {
+			t.Fatalf("same-result different operands (2/8+2/8 vs 3/8+1/8) must stay distinct")
+		}
+		if g4PracticeCalcKey("frac.add.same", join31) == g4PracticeCalcKey("frac.add.same", join31Ten) {
+			t.Fatalf("different denominators must stay distinct")
+		}
+		if g4PracticeCalcKey("frac.add.same", miss41Big) != g4PracticeCalcKey("frac.add.same", miss41Small) {
+			t.Fatalf("expected clause-order missing-part parity: %q vs %q", g4PracticeCalcKey("frac.add.same", miss41Big), g4PracticeCalcKey("frac.add.same", miss41Small))
+		}
+		if g4PracticeCalcKey("frac.add.same", miss41Big) == g4PracticeCalcKey("frac.add.same", miss52) {
+			t.Fatalf("same-result missing part (5/10-2/10 vs 4/10-1/10) must stay distinct")
+		}
+		if g4PracticeCalcKey("frac.add.same", join31) == g4PracticeCalcKey("frac.add.same", miss43) {
+			t.Fatalf("join vs missing-part decisions must stay distinct")
+		}
+
+		// 2. Exact B-R3 join reproduction: seed 48217 -> save wrong attempt 0 -> seed 56040
+		// must not return the same calculation (3/8 + 1/8) with OR without explicit exclusion,
+		// and all items within the returned batch must have distinct calculation keys.
+		firstJoin := fetchQs("/api/lessons/frac.add.same/practice?count=3&difficulty=0.55&kp_ordinal=3&focus=frac_word_join&seed=48217")
+		firstJoinKey := g4PracticeCalcKey("frac.add.same", firstJoin[0])
+		if firstJoinKey == "" {
+			t.Fatalf("expected non-empty calc key for %q", firstJoin[0])
+		}
+		submitBody, _ := json.Marshal(map[string]any{
+			"concept_id":    "frac.add.same",
+			"answer":        "0",
+			"elapsed":       4.0,
+			"question":      firstJoin[0],
+			"submission_id": "br3-join-miss-1",
+		})
+		rawSub := familyRequest(t, h, learner, http.MethodPost, "/api/study/answer", string(submitBody), http.StatusOK)
+		if !strings.Contains(rawSub, `"correct":false`) {
+			t.Fatalf("expected wrong verdict for 0 on %q, got %s", firstJoin[0], rawSub)
+		}
+		// 2a. Focused return WITHOUT explicit exclude (relying on same-day practice history).
+		retryHist := fetchQs("/api/lessons/frac.add.same/practice?count=3&difficulty=0.55&kp_ordinal=3&focus=frac_word_join&seed=56040")
+		seenBatch := map[string]bool{}
+		for _, q := range retryHist {
+			ck := g4PracticeCalcKey("frac.add.same", q)
+			if ck == firstJoinKey {
+				t.Fatalf("B-R3 same-day history repeat on focused join seed 56040: orig=%q (%s) retry=%q", firstJoin[0], firstJoinKey, q)
+			}
+			if seenBatch[ck] {
+				t.Fatalf("B-R3 within-batch duplicate calc key %s in %v", ck, retryHist)
+			}
+			seenBatch[ck] = true
+		}
+		// 2b. Focused return WITH explicit exclude.
+		qEx := url.Values{}
+		qEx.Set("count", "3")
+		qEx.Set("difficulty", "0.55")
+		qEx.Set("kp_ordinal", "3")
+		qEx.Set("focus", "frac_word_join")
+		qEx.Set("seed", "56040")
+		qEx.Add("exclude", firstJoin[0])
+		retryEx := fetchQs("/api/lessons/frac.add.same/practice?" + qEx.Encode())
+		for _, q := range retryEx {
+			if g4PracticeCalcKey("frac.add.same", q) == firstJoinKey {
+				t.Fatalf("B-R3 explicit-exclusion repeat on focused join seed 56040: orig=%q retry=%q", firstJoin[0], q)
+			}
+		}
+
+		// 3. Exact B-R3 missing-part reproduction: seed 46232 -> seed 54055 with explicit exclusion.
+		firstMiss := fetchQs("/api/lessons/frac.add.same/practice?count=3&difficulty=0.55&kp_ordinal=3&focus=frac_word_missing&seed=46232")
+		firstMissKey := g4PracticeCalcKey("frac.add.same", firstMiss[0])
+		qMissEx := url.Values{}
+		qMissEx.Set("count", "3")
+		qMissEx.Set("difficulty", "0.55")
+		qMissEx.Set("kp_ordinal", "3")
+		qMissEx.Set("focus", "frac_word_missing")
+		qMissEx.Set("seed", "54055")
+		qMissEx.Add("exclude", firstMiss[0])
+		retryMiss := fetchQs("/api/lessons/frac.add.same/practice?" + qMissEx.Encode())
+		seenMiss := map[string]bool{}
+		for _, q := range retryMiss {
+			ck := g4PracticeCalcKey("frac.add.same", q)
+			if ck == firstMissKey {
+				t.Fatalf("B-R3 explicit-exclusion repeat on focused missing seed 54055: orig=%q (%s) retry=%q", firstMiss[0], firstMissKey, q)
+			}
+			if seenMiss[ck] {
+				t.Fatalf("B-R3 within-batch duplicate missing calc key %s in %v", ck, retryMiss)
+			}
+			seenMiss[ck] = true
+		}
+
+		// 4. Ordinary unfocused KP 3 draw also avoids the same-day calculation and within-batch duplicates.
+		ordQs := fetchQs("/api/lessons/frac.add.same/practice?count=3&difficulty=0.55&kp_ordinal=3&seed=56040")
+		seenOrd := map[string]bool{}
+		for _, q := range ordQs {
+			ck := g4PracticeCalcKey("frac.add.same", q)
+			if ck == firstJoinKey {
+				t.Fatalf("B-R3 ordinary KP3 draw repeated same-day calc %s: %q", firstJoinKey, q)
+			}
+			if ck != "" && seenOrd[ck] {
+				t.Fatalf("B-R3 ordinary KP3 within-batch duplicate calc %s in %v", ck, ordQs)
+			}
+			seenOrd[ck] = true
 		}
 	})
 

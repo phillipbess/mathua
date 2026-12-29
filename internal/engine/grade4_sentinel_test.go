@@ -1828,11 +1828,274 @@ func TestGrade4SentinelNoBareSolutionFirstCue(t *testing.T) {
 	if namedDigitCount < 24 || namedPlaceNonZero < 12 || namedPlaceZero < 6 {
 		t.Fatalf("insufficient place-value samples: digit=%d placeNonZero=%d placeZero=%d", namedDigitCount, namedPlaceNonZero, namedPlaceZero)
 	}
-	if eligibleB < 200 {
-		t.Fatalf("expected >= 200 executed Group B generated probes, ran %d", eligibleB)
+
+	// B-7. B-R1 arith.dec.intro non-dictating first cues (number lines + KP 1 conversions),
+	// plus arith.add.four_digit KP 3 estimation and frac.basics.concept equal-pieces controls.
+	for _, tc := range []struct {
+		name      string
+		cid       string
+		q         string
+		exp       string
+		wrong     string
+		validAlt  string
+		mustHave  []string
+		mustAvoid []string
+	}{
+		{
+			name:      "tenths_nonzero_zero_input",
+			cid:       "arith.dec.intro",
+			q:         "A number line from 2 to 3 is split into 10 equal tenths. Which decimal sits at tick 9 past 2?",
+			exp:       "2.9",
+			wrong:     "0",
+			validAlt:  "2.90",
+			mustHave:  []string{"starts at 2, not 0", "0.1", "Start at 2"},
+			mustAvoid: []string{"Keep 2 before the decimal point", "put 9 in the tenths place", "2.9"},
+		},
+		{
+			name:      "tenths_nonzero_raw_tick",
+			cid:       "arith.dec.intro",
+			q:         "A number line from 3 to 4 is split into 10 equal tenths. Which decimal sits at tick 1 past 3?",
+			exp:       "3.1",
+			wrong:     "1",
+			validAlt:  "3.10",
+			mustHave:  []string{"1 whole unit", "from 3 to 4", "0.1"},
+			mustAvoid: []string{"decimal point after 3", "3.1"},
+		},
+		{
+			name:      "tenths_zero_start_control",
+			cid:       "arith.dec.intro",
+			q:         "A number line from 0 to 1 is split into 10 equal tenths. Which decimal sits at tick 8 past 0?",
+			exp:       "0.8",
+			wrong:     "0.0",
+			validAlt:  ".8",
+			mustHave:  []string{"0.1", "Start at 0"},
+			mustAvoid: []string{"0.8"},
+		},
+		{
+			name:      "hundredths_tenths_jump_0_4",
+			cid:       "arith.dec.intro",
+			q:         "A number line from 0.4 to 0.5 is split into 10 equal hundredths steps. Which decimal sits 8 steps past 0.4?",
+			exp:       "0.48",
+			wrong:     "1.2",
+			validAlt:  "0.480",
+			mustHave:  []string{"From 0.4 to 1.2 is 8 tenths", "0.01", "Start at 0.4"},
+			mustAvoid: []string{"Keep 4 in the tenths place", "put 8 in the hundredths place", "1.2 counts 8 tenths", "0.48"},
+		},
+		{
+			name:      "hundredths_tenths_jump_1_7",
+			cid:       "arith.dec.intro",
+			q:         "A number line from 1.7 to 1.8 is split into 10 equal hundredths steps. Which decimal sits 3 steps past 1.7?",
+			exp:       "1.73",
+			wrong:     "2",
+			validAlt:  "1.730",
+			mustHave:  []string{"From 1.7 to 2 is 3 tenths", "0.01", "Start at 1.7"},
+			mustAvoid: []string{"Keep 7 in the tenths place", "put 3 in the hundredths place", "2 counts 3 tenths", "1.73"},
+		},
+		{
+			name:      "hundredths_swapped_1_73",
+			cid:       "arith.dec.intro",
+			q:         "A number line from 1.7 to 1.8 is split into 10 equal hundredths steps. Which decimal sits 3 steps past 1.7?",
+			exp:       "1.73",
+			wrong:     "1.37",
+			validAlt:  "1.73",
+			mustHave:  []string{"1.37 has 3 tenths and 7 hundredths", "Which digit counts tenths"},
+			mustAvoid: []string{"not 7 tenths", "1.73"},
+		},
+		{
+			name:      "hundredths_swapped_2_68",
+			cid:       "arith.dec.intro",
+			q:         "A number line from 2.6 to 2.7 is split into 10 equal hundredths steps. Which decimal sits 8 steps past 2.6?",
+			exp:       "2.68",
+			wrong:     "2.86",
+			validAlt:  "2.68",
+			mustHave:  []string{"2.86 has 8 tenths and 6 hundredths", "Which digit counts tenths"},
+			mustAvoid: []string{"not 6 tenths", "2.68"},
+		},
+		{
+			name:      "hundredths_below_offset_0_5",
+			cid:       "arith.dec.intro",
+			q:         "A number line from 0.5 to 0.6 is split into 10 equal hundredths steps. Which decimal sits 9 steps past 0.5?",
+			exp:       "0.59",
+			wrong:     "0.09",
+			validAlt:  "0.59",
+			mustHave:  []string{"0.09 sits below 0.5", "from 0.5 to 0.6", "0.01"},
+			mustAvoid: []string{"0.59"},
+		},
+		{
+			name:      "hundredths_missing_zero_0_07",
+			cid:       "arith.dec.intro",
+			q:         "A number line from 0.0 to 0.1 is split into 10 equal hundredths steps. Which decimal sits 7 steps past 0.0?",
+			exp:       "0.07",
+			wrong:     "0.7",
+			validAlt:  ".07",
+			mustHave:  []string{"0.7 has 7 tenths (70 hundredths), not 7 hundredths", "tenths place"},
+			mustAvoid: []string{"Put a 0 in the tenths place", "0.07"},
+		},
+		{
+			name:      "kp1_swapped_97_100",
+			cid:       "arith.dec.intro",
+			q:         `Write \(\frac{97}{100}\) as a decimal.`,
+			exp:       "0.97",
+			wrong:     "0.79",
+			validAlt:  ".97",
+			mustHave:  []string{"0.79 has 7 tenths and 9 hundredths", "Which digit counts tenths"},
+			mustAvoid: []string{"not 9 tenths", "0.97"},
+		},
+		{
+			name:      "kp1_unrelated_neighbor_97_100",
+			cid:       "arith.dec.intro",
+			q:         `Write \(\frac{97}{100}\) as a decimal.`,
+			exp:       "0.97",
+			wrong:     "0.42",
+			validAlt:  "0.970",
+			mustHave:  []string{"tenths", "hundredths"},
+			mustAvoid: []string{"0.97"},
+		},
+		{
+			name:      "kp1_negative_decimal_sign_flip",
+			cid:       "arith.dec.intro",
+			q:         `Write \(\frac{97}{100}\) as a decimal.`,
+			exp:       "0.97",
+			wrong:     "-0.97",
+			validAlt:  "0.97",
+			mustHave:  []string{"opposite sign"},
+			mustAvoid: []string{"0.97"},
+		},
+		{
+			name:      "kp1_negative_fraction_sign_flip",
+			cid:       "arith.dec.intro",
+			q:         "Write 0.97 as a fraction.",
+			exp:       "97/100",
+			wrong:     "-97/100",
+			validAlt:  "97/100",
+			mustHave:  []string{"opposite sign"},
+			mustAvoid: []string{"97/100"},
+		},
+		{
+			name:      "four_digit_est_last_two_digits",
+			cid:       "arith.add.four_digit",
+			q:         "Round each number to the nearest hundred. About how much is 4875 + 2348 altogether? (enter a number)",
+			exp:       "7200",
+			wrong:     "7100",
+			validAlt:  "7,200",
+			mustHave:  []string{"last two digits", "4,875", "2,348"},
+			mustAvoid: []string{"4,900", "2,300", "7,200"},
+		},
+		{
+			name:      "equal_pieces_smallest_vs_largest",
+			cid:       "frac.basics.concept",
+			q:         "A plank is cut into 6 pieces of different sizes. You paint 3 of them. Does counting the pieces prove that 3/6 of the plank is painted?\n\nA) no\n\nB) yes",
+			exp:       "no",
+			wrong:     "B",
+			validAlt:  "A",
+			mustHave:  []string{"different sizes", "smallest pieces"},
+			mustAvoid: []string{"Answer: no"},
+		},
+	} {
+		eligibleB++
+		res := eng.GradeAnswerForQuestion(tc.cid, tc.q, tc.exp, tc.wrong)
+		if res.Correct || strings.TrimSpace(res.Diagnosis) == "" {
+			t.Fatalf("B-7 %s: expected wrong with diagnosis, got %+v", tc.name, res)
+		}
+		for _, want := range tc.mustHave {
+			if !strings.Contains(res.Diagnosis, want) {
+				t.Fatalf("B-7 %s: diagnosis %q missing %q", tc.name, res.Diagnosis, want)
+			}
+		}
+		for _, bad := range tc.mustAvoid {
+			if strings.Contains(res.Diagnosis, bad) {
+				t.Fatalf("B-7 %s: diagnosis %q leaked forbidden %q", tc.name, res.Diagnosis, bad)
+			}
+		}
+		if bad := sentinelBannedIntentPhrase(res.Diagnosis); bad != "" {
+			t.Fatalf("B-7 %s: inferred intent %q in %q", tc.name, bad, res.Diagnosis)
+		}
+		if okRes := eng.GradeAnswerForQuestion(tc.cid, tc.q, tc.exp, tc.validAlt); !okRes.Correct {
+			t.Fatalf("B-7 %s: valid alternative %q rejected: %+v", tc.name, tc.validAlt, okRes)
+		}
+	}
+
+	// Generated B-R1 sweep across arith.dec.intro KP 2 (both zero and nonzero line starts)
+	// verifying no old digit-dictation template appears while worked explanations retain the answer.
+	decLineZeroT, decLineNonZeroT, decLineZeroH, decLineNonZeroH := 0, 0, 0, 0
+	for i := 0; i < 360 && (decLineZeroT < 4 || decLineNonZeroT < 6 || decLineZeroH < 4 || decLineNonZeroH < 6); i++ {
+		p, err := reg.GenerateContext("arith.dec.intro", generator.GeneratorContext{KPOrdinal: 2, Seed: int64(95200 + i)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		kind := p.Facts["kind"]
+		if kind != "number_line_tenths" && kind != "number_line_hundredths" {
+			continue
+		}
+		w, _ := strconv.Atoi(p.Facts["whole"])
+		tv, _ := strconv.Atoi(p.Facts["tenths"])
+		hv, _ := strconv.Atoi(p.Facts["hundredths"])
+		if !strings.Contains(p.Explanation, p.Answer) {
+			t.Fatalf("B-7 dec.intro KP2 worked explanation lost answer %q: %q", p.Answer, p.Explanation)
+		}
+		var wrongInputs []string
+		if kind == "number_line_tenths" {
+			if w == 0 {
+				if decLineZeroT >= 4 {
+					continue
+				}
+				decLineZeroT++
+			} else {
+				if decLineNonZeroT >= 6 {
+					continue
+				}
+				decLineNonZeroT++
+			}
+			wrongInputs = []string{"0", strconv.Itoa(tv), "0.0"}
+		} else {
+			if w == 0 && tv == 0 {
+				if decLineZeroH >= 4 {
+					continue
+				}
+				decLineZeroH++
+			} else {
+				if decLineNonZeroH >= 6 {
+					continue
+				}
+				decLineNonZeroH++
+			}
+			wrongInputs = []string{
+				"0",
+				strconv.Itoa(hv),
+				fmt.Sprintf("%.1f", float64(w)+float64(tv+hv)/10.0),
+			}
+			if tv != hv {
+				wrongInputs = append(wrongInputs, fmt.Sprintf("%d.%d%d", w, hv, tv))
+			}
+		}
+		for _, wi := range wrongInputs {
+			eligibleB++
+			res := eng.GradeAnswerForQuestion("arith.dec.intro", p.Question, p.Answer, wi)
+			if res.Correct || strings.TrimSpace(res.Diagnosis) == "" {
+				t.Fatalf("B-7 generated %s (%q) wrong=%q failed: %+v", kind, p.Question, wi, res)
+			}
+			lowD := strings.ToLower(res.Diagnosis)
+			for _, forbid := range []string{"in the tenths place and put", "before the decimal point and put", "decimal point after ", "put a 0 in the tenths place"} {
+				if strings.Contains(lowD, forbid) {
+					t.Fatalf("B-7 generated %s (%q) wrong=%q dictated digits (%q): %q", kind, p.Question, wi, forbid, res.Diagnosis)
+				}
+			}
+		}
+	}
+	if decLineZeroT < 4 || decLineNonZeroT < 6 || decLineZeroH < 4 || decLineNonZeroH < 6 {
+		t.Fatalf("B-7 insufficient dec.intro line samples: zT=%d nzT=%d zH=%d nzH=%d", decLineZeroT, decLineNonZeroT, decLineZeroH, decLineNonZeroH)
+	}
+	if eligibleB < 240 {
+		t.Fatalf("expected >= 240 executed Group B generated probes, ran %d", eligibleB)
 	}
 
 	// Flag-off controls preserve standard grading without Grade 4 cues.
+	if res := engOff.GradeAnswerForQuestion("arith.dec.intro", "A number line from 2 to 3 is split into 10 equal tenths. Which decimal sits at tick 9 past 2?", "2.9", "2.9"); !res.Correct {
+		t.Fatalf("flag-off correct dec.intro line failed: %+v", res)
+	}
+	if res := engOff.GradeAnswerForQuestion("arith.dec.intro", "A number line from 2 to 3 is split into 10 equal tenths. Which decimal sits at tick 9 past 2?", "2.9", "0"); res.Correct || strings.Contains(res.Diagnosis, "starts at 2, not 0") {
+		t.Fatalf("flag-off leaked Grade 4 dec.intro cue: %+v", res)
+	}
 	if res := engOff.GradeAnswerForQuestion("arith.estimate.sum", "Round each number to the nearest hundred first, then add to estimate 180 + 716. (enter a number)", "900", "900"); !res.Correct {
 		t.Fatalf("flag-off correct estimate failed: %+v", res)
 	}

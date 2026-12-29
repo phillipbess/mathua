@@ -1966,7 +1966,7 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 	case "frac.basics.concept":
 		if g4ChoiceBlockRe.MatchString(question) {
 			if strings.Contains(strings.ToLower(question), "different sizes") {
-				return "When the pieces have different sizes, counting shaded pieces over total pieces alone cannot prove the fraction because each piece is not the same size."
+				return "When the pieces have different sizes, painting only the smallest pieces gives a different amount than painting the largest ones. Counting shaded pieces over total pieces alone cannot establish the fraction when the parts differ in size."
 			}
 			return "When every piece is the exact same size, each piece is an equal unit fraction of the whole, so counting shaded pieces over total pieces names the fraction."
 		}
@@ -2440,8 +2440,8 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 					if subEst, errS := strconv.Atoi(strings.ReplaceAll(trimmedAns, ",", "")); errS == nil && subEst == a+b && subEst != estA+estB {
 						return fmt.Sprintf("%s is the exact sum. Round each number to the nearest hundred first, then add the rounded hundreds.", g4FmtInt(subEst))
 					}
-					return fmt.Sprintf("Round each number to the nearest hundred first: %s rounds to %s and %s rounds to %s, then add %s + %s.",
-						g4FmtInt(a), g4FmtInt(estA), g4FmtInt(b), g4FmtInt(estB), g4FmtInt(estA), g4FmtInt(estB))
+					return fmt.Sprintf("Check the last two digits of %s and %s to round each number to the nearest hundred first, then add the two rounded hundreds.",
+						g4FmtInt(a), g4FmtInt(b))
 				}
 			}
 			return "Round each four-digit number to the nearest hundred first, then add the rounded hundreds."
@@ -5749,10 +5749,10 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 					exactCents := math.Abs(subVal*100-math.Round(subVal*100)) < 1e-6
 					subCents := int(math.Round((subVal - float64(subWhole)) * 100))
 					if exactCents && expWhole == subWhole && expCents > 0 && expCents < 10 && subCents == expCents*10 {
-						return fmt.Sprintf("%s has %s (%s), not %s. Put a 0 in the tenths place before the hundredths digit.", cleaned, pluralUnit(expCents, "tenth", "tenths"), pluralUnit(expCents*10, "hundredth", "hundredths"), pluralUnit(expCents, "hundredth", "hundredths"))
+						return fmt.Sprintf("%s has %s (%s), not %s. What digit holds the tenths place when there are no tenths?", cleaned, pluralUnit(expCents, "tenth", "tenths"), pluralUnit(expCents*10, "hundredth", "hundredths"), pluralUnit(expCents, "hundredth", "hundredths"))
 					}
 					if exactCents && expWhole == subWhole && expCents >= 10 && expCents%10 == 0 && subCents == expCents/10 {
-						return fmt.Sprintf("%s has %s, not %s (%s). Put the digit in the tenths place right after the decimal point.", cleaned, pluralUnit(subCents, "hundredth", "hundredths"), pluralUnit(expCents/10, "tenth", "tenths"), pluralUnit(expCents, "hundredth", "hundredths"))
+						return fmt.Sprintf("%s has %s, not %s (%s). Check the tenths place right after the decimal point.", cleaned, pluralUnit(subCents, "hundredth", "hundredths"), pluralUnit(expCents/10, "tenth", "tenths"), pluralUnit(expCents, "hundredth", "hundredths"))
 					}
 					if !exactCents && expWhole == subWhole && expCents >= 10 && math.Abs(subVal*1000-float64(expWhole*1000+expCents)) < 1e-6 {
 						return "Two digits after the decimal point already reach hundredths; no extra 0 is needed in the tenths place."
@@ -5761,9 +5761,8 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 						expT, expH := expCents/10, expCents%10
 						subT, subH := subCents/10, subCents%10
 						if expT != expH && subT == expH && subH == expT {
-							return fmt.Sprintf("Check the order of the digits after the decimal point: %s has %s and %s, not %s and %s.",
-								cleaned, pluralUnit(subT, "tenth", "tenths"), pluralUnit(subH, "hundredth", "hundredths"),
-								pluralUnit(expT, "tenth", "tenths"), pluralUnit(expH, "hundredth", "hundredths"))
+							return fmt.Sprintf("Check the order of the digits after the decimal point: %s has %s and %s. Which digit counts tenths and which digit counts hundredths?",
+								cleaned, pluralUnit(subT, "tenth", "tenths"), pluralUnit(subH, "hundredth", "hundredths"))
 						}
 					}
 				}
@@ -6470,12 +6469,11 @@ func g4DiagnoseDecIntroNumberLine(question, expected, cleaned string) string {
 		nextW, _ := strconv.Atoi(m[2])
 		t, _ := strconv.Atoi(m[3])
 		if validSub {
-			subWhole := int(math.Floor(subVal + 1e-9))
-			if math.Abs(subVal-float64(t)) < 1e-9 && t > 0 {
-				return fmt.Sprintf("Tick %d is %s past %d, not %s. Write it with a decimal point after %d.", t, plural(t, "tenth", "tenths"), whole, plural(t, "whole unit", "whole units"), whole)
+			if math.Abs(subVal-float64(t)) < 1e-9 && t > 0 && t != whole {
+				return fmt.Sprintf("%d counts %s, not %s. On the line from %d to %d, each of the 10 equal jumps is 1 tenth (0.1). Start at %d and count forward.", t, plural(t, "whole unit", "whole units"), plural(t, "tenth", "tenths"), whole, nextW, whole)
 			}
-			if whole > 0 && subWhole == 0 {
-				return fmt.Sprintf("This number line starts at %d, not 0. Keep %d before the decimal point and put %d in the tenths place.", whole, whole, t)
+			if whole > 0 && subVal < float64(whole) {
+				return fmt.Sprintf("This number line starts at %d, not 0 (%s sits below %d). Each of the 10 equal jumps between %d and %d is 1 tenth (0.1). Start at %d and count forward.", whole, cleaned, whole, whole, nextW, whole)
 			}
 		}
 		return fmt.Sprintf("Each tick between %d and %d adds 0.1 (one tenth). Start at %d and count %s forward.", whole, nextW, whole, plural(t, "tenth", "tenths"))
@@ -6487,20 +6485,21 @@ func g4DiagnoseDecIntroNumberLine(question, expected, cleaned string) string {
 		nextT, _ := strconv.Atoi(m[4])
 		h, _ := strconv.Atoi(m[5])
 		if validSub {
-			subWhole := int(math.Floor(subVal + 1e-9))
-			if whole > 0 && subWhole == 0 {
-				return fmt.Sprintf("This number line runs from %d.%d to %d.%d. Keep the whole number %d before the decimal point.", whole, t, nextW, nextT, whole)
-			}
-			if math.Abs(subVal-(float64(whole)+float64(t+h)/10.0)) < 1e-9 {
-				return fmt.Sprintf("Each step between %d.%d and %d.%d is 1 hundredth (0.01), not 1 tenth (0.1). Keep %d in the tenths place and put %d in the hundredths place.", whole, t, nextW, nextT, t, h)
+			startVal := float64(whole) + float64(t)/10.0
+			if math.Abs(subVal-(startVal+float64(h)/10.0)) < 1e-9 {
+				return fmt.Sprintf("From %d.%d to %s is %s, not %s. Between %d.%d and %d.%d, each of the 10 equal steps is 1 hundredth (0.01). Start at %d.%d and count forward by hundredths.", whole, t, cleaned, plural(h, "tenth", "tenths"), plural(h, "hundredth", "hundredths"), whole, t, nextW, nextT, whole, t)
 			}
 			if math.Abs(subVal-float64(h)) < 1e-9 && h > 0 && h != whole {
-				return fmt.Sprintf("Moving %s past %d.%d changes the hundredths place, not whole units. Keep %d before the decimal point.", plural(h, "hundredth step", "hundredths steps"), whole, t, whole)
+				return fmt.Sprintf("%d counts %s, not %s. Between %d.%d and %d.%d, each of the 10 equal steps is 1 hundredth (0.01). Start at %d.%d and count forward by hundredths.", h, plural(h, "whole unit", "whole units"), plural(h, "hundredth", "hundredths"), whole, t, nextW, nextT, whole, t)
+			}
+			if (whole > 0 || t > 0) && subVal < startVal-1e-9 {
+				return fmt.Sprintf("%s sits below %d.%d, but this number line runs from %d.%d to %d.%d. Each of the 10 equal steps is 1 hundredth (0.01). Start at %d.%d and count forward.", cleaned, whole, t, whole, t, nextW, nextT, whole, t)
 			}
 		}
-		return fmt.Sprintf("Think of %d.%d as %d.%d0, then count %s forward in the hundredths place.", whole, t, whole, t, plural(h, "hundredth step", "hundredths steps"))
+		return fmt.Sprintf("Each of the 10 equal steps between %d.%d and %d.%d is 1 hundredth (0.01). Start at %d.%d (%d.%d0) and count %s forward.", whole, t, nextW, nextT, whole, t, whole, t, plural(h, "hundredth step", "hundredths steps"))
 	}
-	if strings.Contains(expected, ".") && !strings.Contains(cleaned, "/") && validSub {
+	negInput := strings.HasPrefix(cleaned, "-") || strings.HasPrefix(cleaned, "−")
+	if !negInput && strings.Contains(expected, ".") && !strings.Contains(cleaned, "/") && validSub && subVal >= 0 {
 		if expVal, errE := strconv.ParseFloat(strings.TrimSpace(expected), 64); errE == nil {
 			expWhole := int(math.Floor(expVal + 1e-9))
 			subWhole := int(math.Floor(subVal + 1e-9))
@@ -6508,9 +6507,16 @@ func g4DiagnoseDecIntroNumberLine(question, expected, cleaned string) string {
 				return fmt.Sprintf("Keep the whole number %d before the decimal point, then write the fraction part after the decimal point.", expWhole)
 			}
 			if expWhole == 0 && subWhole > 0 {
-				return "This fraction is less than 1 whole, so put 0 before the decimal point and write the fraction part in the tenths or hundredths places."
+				return "This fraction is less than 1 whole. Check what belongs before the decimal point when there are no whole units."
 			}
+			return "Match each place after the decimal point: the first place is tenths (out of 10) and the second place is hundredths (out of 100)."
 		}
+	}
+	if !negInput && strings.Contains(expected, "/") && strings.Contains(cleaned, "/") {
+		if strings.Contains(strings.TrimSpace(expected), " ") && !strings.Contains(strings.TrimSpace(cleaned), " ") {
+			return ""
+		}
+		return "Count how many digits sit after the decimal point: 1 digit means tenths (denominator 10) and 2 digits mean hundredths (denominator 100)."
 	}
 	return ""
 }

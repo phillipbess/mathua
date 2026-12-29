@@ -16,6 +16,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -2426,6 +2427,26 @@ func (s *Server) handleLessonConcept(w http.ResponseWriter, r *http.Request) {
 		focus = "multiple_list"
 	} else if s.grade4 && conceptID == "arith.factor.find" && kpOrdinal == 1 && r.URL.Query().Get("focus") == "square_factors" {
 		focus = "square_factors"
+	} else if s.grade4 && conceptID == "arith.dec.intro" && kpOrdinal == 1 {
+		switch r.URL.Query().Get("focus") {
+		case "dec_write_decimal", "dec_write_fraction":
+			focus = r.URL.Query().Get("focus")
+		}
+	} else if s.grade4 && conceptID == "arith.dec.intro" && kpOrdinal == 2 {
+		switch r.URL.Query().Get("focus") {
+		case "dec_line_tenths", "dec_line_tenths_nonzero", "dec_line_hundredths", "dec_line_hundredths_nonzero", "dec_count_hundredths", "dec_count_tenths":
+			focus = r.URL.Query().Get("focus")
+		}
+	} else if s.grade4 && conceptID == "arith.dec.add" && kpOrdinal == 1 {
+		switch r.URL.Query().Get("focus") {
+		case "dec_rename_to_tenths", "dec_rename_to_hundredths":
+			focus = r.URL.Query().Get("focus")
+		}
+	} else if s.grade4 && conceptID == "frac.add.same" && kpOrdinal == 3 {
+		switch r.URL.Query().Get("focus") {
+		case "frac_word_missing", "frac_word_join":
+			focus = r.URL.Query().Get("focus")
+		}
 	} else if s.grade4 && r.URL.Query().Get("focus") == "regroup" {
 		switch conceptID {
 		case "arith.add.carry", "arith.add.triple", "arith.sub.borrow":
@@ -2445,10 +2466,31 @@ func (s *Server) handleLessonConcept(w http.ResponseWriter, r *http.Request) {
 	// Try DB first (filtered by exclude so retries vary) unless a targeted
 	// Grade 4 retry focus needs generator-verified variants.
 	var recent map[string]bool
-	if focus == "" {
-		if s.grade4 {
-			recent = s.recentPracticeStems(s.lessonStudentID(r), conceptID)
+	var excludedCalc, recentCalc map[string]bool
+	lastExcludedCalc := ""
+	if s.grade4 {
+		recent = s.recentPracticeStems(s.lessonStudentID(r), conceptID)
+		if len(excluded) > 0 {
+			excludedCalc = make(map[string]bool, len(excluded))
+			for ex := range excluded {
+				if ck := g4PracticeCalcKey(conceptID, ex); ck != "" {
+					excludedCalc[ck] = true
+				}
+			}
+			if lastExcludedStem != "" {
+				lastExcludedCalc = g4PracticeCalcKey(conceptID, lastExcludedStem)
+			}
 		}
+		if len(recent) > 0 {
+			recentCalc = make(map[string]bool, len(recent))
+			for st := range recent {
+				if ck := g4PracticeCalcKey(conceptID, st); ck != "" {
+					recentCalc[ck] = true
+				}
+			}
+		}
+	}
+	if focus == "" {
 		dbQs, err := s.eng.GetQuestions(conceptID, count+len(excluded)+len(recent)+5)
 		if err == nil && len(dbQs) > 0 {
 			filtered := dbQs[:0]
@@ -2503,6 +2545,7 @@ func (s *Server) handleLessonConcept(w http.ResponseWriter, r *http.Request) {
 			previous = s.lastParityPractice(s.lessonStudentID(r), kpOrdinal)
 		}
 		matched := make([]generator.Problem, 0, count)
+		recentFallback := make([]generator.Problem, 0, count)
 		fallback := make([]generator.Problem, 0, count)
 		seenMatched := make(map[string]bool)
 		for attempt := 0; attempt < 6 && len(matched) < count; attempt++ {
@@ -2528,8 +2571,14 @@ func (s *Server) handleLessonConcept(w http.ResponseWriter, r *http.Request) {
 					continue
 				}
 				stem := generator.QuestionStem(p.Question)
+				calcKey := ""
+				if s.grade4 {
+					calcKey = g4PracticeCalcKey(conceptID, p.Question)
+				}
 				dedupKey := stem
-				if focus == "non_unit_circle_turn" && p.Facts["num"] != "" && p.Facts["den"] != "" {
+				if calcKey != "" {
+					dedupKey = calcKey
+				} else if focus == "non_unit_circle_turn" && p.Facts["num"] != "" && p.Facts["den"] != "" {
 					dedupKey = p.Facts["num"] + "/" + p.Facts["den"]
 				} else if focus == "non_unit_circle_turn_reverse" && p.Facts["deg"] != "" {
 					dedupKey = p.Facts["deg"] + "deg"
@@ -2539,23 +2588,35 @@ func (s *Server) handleLessonConcept(w http.ResponseWriter, r *http.Request) {
 				}
 				seenMatched[dedupKey] = true
 				fallback = append(fallback, p)
-				if !excluded[p.Question] && !excluded[stem] && !g4CircleTurnExcluded(excluded, focus, p) {
-					matched = append(matched, p)
-					if len(matched) >= count {
-						break
+				isExcluded := excluded[p.Question] || excluded[stem] || (calcKey != "" && excludedCalc[calcKey]) || g4CircleTurnExcluded(excluded, focus, p)
+				if !isExcluded {
+					isRecent := recent[stem] || (calcKey != "" && recentCalc[calcKey])
+					if !isRecent {
+						matched = append(matched, p)
+						if len(matched) >= count {
+							break
+						}
+					} else {
+						recentFallback = append(recentFallback, p)
 					}
 				}
 			}
 		}
 		if len(matched) > 0 {
+			if len(matched) < count && len(recentFallback) > 0 {
+				need := min(count-len(matched), len(recentFallback))
+				matched = append(matched, recentFallback[:need]...)
+			}
 			problems = matched
+		} else if len(recentFallback) > 0 {
+			problems = recentFallback
 		} else {
 			problems = fallback
 		}
 	} else {
 		var genErr error
 		poolCount := count + len(excluded) + len(recent) + 5
-		if s.grade4 && (conceptID == "arith.place.tens" || conceptID == "frac.basics.equivalent") && poolCount < 20 {
+		if s.grade4 && (conceptID == "arith.place.tens" || conceptID == "frac.basics.equivalent" || conceptID == "frac.add.same") && poolCount < 20 {
 			poolCount = 20
 		}
 		problems, genErr = reg.BatchGenerateContext(conceptID, poolCount, generator.GeneratorContext{Difficulty: diff, Seed: seed, KPOrdinal: kpOrdinal})
@@ -2565,16 +2626,26 @@ func (s *Server) handleLessonConcept(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	candidates := make([]generator.Problem, 0, len(problems))
+	seenCalc := make(map[string]bool)
 	for _, p := range problems {
 		skip := excluded[p.Question]
 		if !skip && s.grade4 {
 			skip = excluded[generator.QuestionStem(p.Question)]
+			if !skip {
+				if ck := g4PracticeCalcKey(conceptID, p.Question); ck != "" {
+					if excludedCalc[ck] || seenCalc[ck] {
+						skip = true
+					} else {
+						seenCalc[ck] = true
+					}
+				}
+			}
 		}
 		if !skip {
 			candidates = append(candidates, p)
 		}
 	}
-	candidates = preferUnseenPractice(candidates, recent, func(p generator.Problem) string { return p.Question })
+	candidates = preferUnseenPracticeWithCalc(candidates, recent, recentCalc, conceptID, func(p generator.Problem) string { return p.Question })
 	var fresh []generator.Problem
 	if s.grade4 && focus == "" && len(candidates) > 1 && conceptID == "arith.place.tens" && kpOrdinal == 1 {
 		var tensItems, onesItems, otherItems []generator.Problem
@@ -2663,8 +2734,13 @@ func (s *Server) handleLessonConcept(w http.ResponseWriter, r *http.Request) {
 	// answering.
 	if len(fresh) == 0 && len(problems) > 0 {
 		fresh = problems
-		if s.grade4 && lastExcludedStem != "" && len(fresh) > 1 && generator.QuestionStem(fresh[0].Question) == lastExcludedStem {
-			fresh = append(append([]generator.Problem{}, fresh[1:]...), fresh[0])
+		if s.grade4 && len(fresh) > 1 {
+			firstStem := generator.QuestionStem(fresh[0].Question)
+			firstCalc := g4PracticeCalcKey(conceptID, fresh[0].Question)
+			if (lastExcludedStem != "" && firstStem == lastExcludedStem) ||
+				(lastExcludedCalc != "" && firstCalc == lastExcludedCalc) {
+				fresh = append(append([]generator.Problem{}, fresh[1:]...), fresh[0])
+			}
 		}
 	}
 	problems = fresh
@@ -2790,6 +2866,33 @@ func g4MatchesRetryFocus(focus string, p generator.Problem) bool {
 		return err == nil && answerErr == nil && a > 0 && n > a && n%a == 0 && 2*a != n
 	case "regroup":
 		return g4ProblemNeedsRegroup(p)
+	case "dec_line_tenths":
+		return p.Facts["kind"] == "number_line_tenths"
+	case "dec_line_tenths_nonzero":
+		w, err := strconv.Atoi(p.Facts["whole"])
+		return p.Facts["kind"] == "number_line_tenths" && err == nil && w > 0
+	case "dec_line_hundredths":
+		return p.Facts["kind"] == "number_line_hundredths"
+	case "dec_line_hundredths_nonzero":
+		w, errW := strconv.Atoi(p.Facts["whole"])
+		tVal, errT := strconv.Atoi(p.Facts["tenths"])
+		return p.Facts["kind"] == "number_line_hundredths" && errW == nil && errT == nil && (w > 0 || tVal > 0)
+	case "dec_count_hundredths":
+		return p.Facts["kind"] == "equiv_hundredths"
+	case "dec_count_tenths":
+		return p.Facts["kind"] == "equiv_tenths"
+	case "dec_write_decimal":
+		return p.Facts["kind"] == "frac_to_dec" || p.Facts["kind"] == "mixed_to_dec"
+	case "dec_write_fraction":
+		return p.Facts["kind"] == "dec_to_frac" || p.Facts["kind"] == "dec_to_mixed"
+	case "dec_rename_to_tenths":
+		return p.Facts["kind"] == "hundredths_to_tenths"
+	case "dec_rename_to_hundredths":
+		return p.Facts["kind"] == "tenths_to_hundredths"
+	case "frac_word_missing":
+		return p.Facts["kind"] == "word_missing"
+	case "frac_word_join":
+		return p.Facts["kind"] == "word_join"
 	default:
 		return true
 	}
@@ -2860,6 +2963,67 @@ func preferUnseenPractice[T any](items []T, recent map[string]bool, question fun
 		if !recent[generator.QuestionStem(question(item))] {
 			fresh = append(fresh, item)
 		}
+	}
+	if len(fresh) == 0 {
+		return items
+	}
+	return fresh
+}
+
+var g4FracPairLatexRe = regexp.MustCompile(`\\frac\{(\d+)\}\{(\d+)\}`)
+
+// g4PracticeCalcKey returns a canonical calculation signature for Group B word
+// stories whose identical arithmetic can reappear under different nouns or
+// clause orders. Preserves denominator, decision (join vs missing) and distinct
+// operand pairs that happen to share the same result.
+func g4PracticeCalcKey(conceptID, question string) string {
+	if conceptID != "frac.add.same" {
+		return ""
+	}
+	matches := g4FracPairLatexRe.FindAllStringSubmatch(question, 2)
+	if len(matches) < 2 {
+		return ""
+	}
+	n1, e1 := strconv.Atoi(matches[0][1])
+	d1, e2 := strconv.Atoi(matches[0][2])
+	n2, e3 := strconv.Atoi(matches[1][1])
+	d2, e4 := strconv.Atoi(matches[1][2])
+	if e1 != nil || e2 != nil || e3 != nil || e4 != nil || d1 <= 0 || d1 != d2 {
+		return ""
+	}
+	if strings.Contains(question, "How many more ") {
+		total, part := n1, n2
+		if part > total {
+			total, part = part, total
+		}
+		return fmt.Sprintf("frac_missing:%d-%d/%d", total, part, d1)
+	}
+	if strings.Contains(question, "in all?") || strings.Contains(question, "combined length") || strings.Contains(question, "altogether?") {
+		lo, hi := n1, n2
+		if lo > hi {
+			lo, hi = hi, lo
+		}
+		return fmt.Sprintf("frac_join:%d+%d/%d", lo, hi, d1)
+	}
+	return ""
+}
+
+func preferUnseenPracticeWithCalc[T any](items []T, recent, recentCalc map[string]bool, conceptID string, question func(T) string) []T {
+	if len(recent) == 0 && len(recentCalc) == 0 {
+		return items
+	}
+	fresh := make([]T, 0, len(items))
+	for _, item := range items {
+		q := question(item)
+		if recent[generator.QuestionStem(q)] {
+			continue
+		}
+		if len(recentCalc) > 0 {
+			if ck := g4PracticeCalcKey(conceptID, q); ck != "" && recentCalc[ck] {
+				continue
+			}
+		}
+		fresh = append(fresh, item)
 	}
 	if len(fresh) == 0 {
 		return items

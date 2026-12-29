@@ -17,7 +17,7 @@ import (
 //
 // KP 2: Add tenths + hundredths with sum < 1 (randomized order, single- and two-digit hundredths).
 // KP 3: Add tenths + hundredths across 1 whole (mix of sum < 1 and sum > 1, bare + story).
-func grade4TenthsHundredths(kp int) generator.Problem {
+func grade4TenthsHundredths(kp int, retryFocus string) generator.Problem {
 	mode := kp
 	if mode < 1 || mode > 3 {
 		mode = 1 + rand.Intn(3)
@@ -38,7 +38,14 @@ func grade4TenthsHundredths(kp int) generator.Problem {
 		} else {
 			a = improper[rand.Intn(len(improper))]
 		}
-		if rand.Intn(2) == 0 {
+		toHundredths := rand.Intn(2) == 0
+		switch retryFocus {
+		case "dec_rename_to_hundredths":
+			toHundredths = true
+		case "dec_rename_to_tenths":
+			toHundredths = false
+		}
+		if toHundredths {
 			q := fmt.Sprintf("Write %d/10 as an equivalent fraction with denominator 100.", a)
 			ans := fmt.Sprintf("%d/100", a*10)
 			expl := fmt.Sprintf("Each tenth splits into 10 hundredths. Multiply both numerator and denominator by 10: %d/10 = (%d x 10)/(10 x 10) = %d/100.", a, a, a*10)

@@ -177,7 +177,7 @@ $200~3 helmets~$28~4 vests~$15|$150 spent~$50~$56
 @frac.mixed.convert|2 whole bars~8 fourths|1 whole (4/4)~3/4~11/4|c53628723cdb924c22b4c8e4c6e1ddb03d6efc9c1b095c2b558a708ce00439f2
 4 fourths~2 3/4 pies|2 × 4 = 8 fourths~2 3/4 = 11/4
 17/5 pies~fifths|3 whole pies~remainder 2 fifths~17/5 = 3 2/5
-@frac.mixed.sub|1 whole into 5 fifths~3 and 6|4 1/5 - 1 3/5~2 3/5|a3a77f24a91af5ace32cc5b4b56e93389159fb6dd9bc7c763a20af2b420f5675
+@frac.mixed.sub|1 whole into 5 fifths~3 and 6|4 1/5 - 1 3/5~2 3/5|e21655adb8bd2e5cf9f48ebf810b411ec87a02dc6986fbfa177ecbd8163c3ca2
 4 5/6 - 1 2/6~sixths|3 3/6~fractions cancel to 0~whole number 3
 5 2/8 - 1 5/8~trade 1 whole|3 5/8~4 1/5 - 1 3/5~2 3/5
 @frac.mult.whole|three separate groups of 2 fifths|3 × 2/5~2/5 + 2/5 + 2/5~6/5|1de7bd8f9264865f7cf43f9cb5759a1bf49db9d5a237816a9cacaa9d9cc16bfb

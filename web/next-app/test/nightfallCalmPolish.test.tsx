@@ -1333,4 +1333,122 @@ describe('Nightfall calm polish: sound, study block, non-punitive feedback and c
     expect(spoken[0].indexOf(revCase.cue)).toBe(spoken[0].lastIndexOf(revCase.cue))
     expect(spoken[0].indexOf(revCase.cue)).toBeLessThan(spoken[0].indexOf('Write both in hundredths:'))
   })
+
+  it('renders dec.intro non-dictating first cue once before answer in Learn with opt-in speech, OFF default and fresh retry', async () => {
+    const spoken: string[] = []
+    class MockUtterance {
+      text: string
+      voice: SpeechSynthesisVoice | null = null
+      rate = 1
+      onend: (() => void) | null = null
+      onerror: (() => void) | null = null
+      constructor(t: string) { this.text = t }
+    }
+    vi.stubGlobal('SpeechSynthesisUtterance', MockUtterance)
+    vi.stubGlobal('speechSynthesis', {
+      cancel: vi.fn(),
+      getVoices: () => [{ localService: true, lang: 'en-US', name: 'Local English' }],
+      speak: vi.fn((u: { text: string }) => { spoken.push(u.text) }),
+    })
+
+    const cases = [
+      {
+        q: 'A number line from 2 to 3 is split into 10 equal tenths. Which decimal sits at tick 9 past 2?',
+        retryQ: 'A number line from 4 to 5 is split into 10 equal tenths. Which decimal sits at tick 3 past 4?',
+        retryAns: '4.3',
+        wrong: '0',
+        cue: 'This number line starts at 2, not 0 (0 sits below 2). Each of the 10 equal jumps between 2 and 3 is 1 tenth (0.1). Start at 2 and count forward.',
+        tail: 'Each tick between 2 and 3 is 1/10 (0.1). Counting 9 tenths past 2 lands at 2.9.',
+        expected: '2.9',
+        forbid: ['Keep 2 before the decimal point', 'put 9 in the tenths place'],
+      },
+      {
+        q: 'A number line from 0.4 to 0.5 is split into 10 equal hundredths steps. Which decimal sits 8 steps past 0.4?',
+        retryQ: 'A number line from 0.2 to 0.3 is split into 10 equal hundredths steps. Which decimal sits 4 steps past 0.2?',
+        retryAns: '0.24',
+        wrong: '1.2',
+        cue: 'From 0.4 to 1.2 is 8 tenths, not 8 hundredths. Between 0.4 and 0.5, each of the 10 equal steps is 1 hundredth (0.01). Start at 0.4 and count forward by hundredths.',
+        tail: 'Each step between 0.4 (0.40) and 0.5 (0.50) is 1/100 (0.01). Moving 8 hundredths past 0.40 lands at 0.48.',
+        expected: '0.48',
+        forbid: ['Keep 4 in the tenths place', 'put 8 in the hundredths place', '1.2 counts 8 tenths'],
+      },
+    ]
+
+    for (const tc of cases) {
+      cleanup()
+      spoken.length = 0
+      setNightfallReadAloudEnabled(false)
+      vi.mocked(api.getLessonKPs).mockResolvedValueOnce({
+        concept_id: 'arith.dec.intro',
+        kps: [
+          {
+            ordinal: 1,
+            label: 'Decimals on a number line',
+            subgoals: ['Count equal tenths or hundredths from the left endpoint.'],
+            worked_example: '0.65 sits 5 hundredths steps past 0.6.',
+            assets: [],
+          },
+        ],
+      } as never)
+      vi.mocked(api.getLessonPractice)
+        .mockResolvedValueOnce({
+          questions: [
+            { question: tc.q, answer_hint: 'Enter a decimal.', answer_input_mode: 'text' },
+            { question: tc.retryQ, answer_hint: 'Enter a decimal.', answer_input_mode: 'text' },
+          ],
+        } as never)
+        .mockResolvedValueOnce({
+          questions: [{ question: tc.retryQ, answer_hint: 'Enter a decimal.', answer_input_mode: 'text' }],
+        } as never)
+      vi.mocked(api.submitStudyAnswer)
+        .mockResolvedValueOnce({
+          correct: false,
+          feedback: 'Check the scale.',
+          diagnosis: tc.cue,
+          explanation: tc.tail,
+          expected_answer: tc.expected,
+          xp: 0,
+          streak: 0,
+        } as never)
+        .mockResolvedValueOnce({
+          correct: true,
+          feedback: 'Correct!',
+          explanation: 'Good count.',
+          expected_answer: tc.retryAns,
+          xp: 1,
+          streak: 1,
+        } as never)
+
+      render(<LearnStepper conceptId="arith.dec.intro" />)
+      fireEvent.click(await screen.findByRole('button', { name: 'Next →' }))
+      fireEvent.change(await screen.findByLabelText('Your answer'), { target: { value: tc.wrong } })
+      fireEvent.click(screen.getByRole('button', { name: 'Check' }))
+
+      const cues = await screen.findAllByText(tc.cue)
+      expect(cues).toHaveLength(1)
+      const ansLabel = screen.getByText('Answer:')
+      expect(cues[0].compareDocumentPosition(ansLabel) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+      for (const bad of tc.forbid) {
+        expect(cues[0].textContent).not.toContain(bad)
+      }
+
+      const card = cues[0].closest('[data-feedback-card="miss"]') as HTMLElement
+      expect(within(card).queryByRole('button', { name: /Read aloud/i })).toBeNull()
+      act(() => { setNightfallReadAloudEnabled(true) })
+      fireEvent.click(within(card).getByRole('button', { name: 'Read aloud' }))
+      expect(spoken).toHaveLength(1)
+      expect(spoken[0].indexOf(tc.cue)).toBeGreaterThanOrEqual(0)
+      expect(spoken[0].indexOf(tc.cue)).toBe(spoken[0].lastIndexOf(tc.cue))
+      for (const bad of tc.forbid) {
+        expect(spoken[0]).not.toContain(bad)
+      }
+
+      // Fresh retry appears and grades cleanly.
+      expect(await screen.findByText(tc.retryQ)).toBeVisible()
+      const inputs = screen.getAllByLabelText('Your answer')
+      fireEvent.change(inputs[inputs.length - 1]!, { target: { value: tc.retryAns } })
+      fireEvent.click(screen.getByRole('button', { name: 'Check' }))
+      expect(await screen.findByText('✓ Correct')).toBeVisible()
+    }
+  })
 })

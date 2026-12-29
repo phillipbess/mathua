@@ -81,7 +81,19 @@ func sanitizeGrade4RetryFocus(focus string) string {
 		"multiple_list",
 		"square_factors",
 		"factor_contrast",
-		"regroup":
+		"regroup",
+		"dec_line_tenths",
+		"dec_line_tenths_nonzero",
+		"dec_line_hundredths",
+		"dec_line_hundredths_nonzero",
+		"dec_count_hundredths",
+		"dec_count_tenths",
+		"dec_write_decimal",
+		"dec_write_fraction",
+		"dec_rename_to_tenths",
+		"dec_rename_to_hundredths",
+		"frac_word_missing",
+		"frac_word_join":
 		return strings.TrimSpace(focus)
 	default:
 		return ""
@@ -545,6 +557,10 @@ func (s *Server) handleGrade4LessonState(w http.ResponseWriter, r *http.Request)
 			(req.RetryFocus == "multiple_list" && (req.ConceptID != "arith.factor.multiple" || req.KPIndex != 1)) ||
 			(req.RetryFocus == "square_factors" && (req.ConceptID != "arith.factor.find" || req.KPIndex != 0)) ||
 			(req.RetryFocus == "factor_contrast" && (req.ConceptID != "arith.factor.multiple" || req.KPIndex != 1)) ||
+			((req.RetryFocus == "dec_write_decimal" || req.RetryFocus == "dec_write_fraction") && (req.ConceptID != "arith.dec.intro" || req.KPIndex != 0)) ||
+			((strings.HasPrefix(req.RetryFocus, "dec_line_") || strings.HasPrefix(req.RetryFocus, "dec_count_")) && (req.ConceptID != "arith.dec.intro" || req.KPIndex != 1)) ||
+			((req.RetryFocus == "dec_rename_to_tenths" || req.RetryFocus == "dec_rename_to_hundredths") && (req.ConceptID != "arith.dec.add" || req.KPIndex != 0)) ||
+			((req.RetryFocus == "frac_word_missing" || req.RetryFocus == "frac_word_join") && (req.ConceptID != "frac.add.same" || req.KPIndex != 2)) ||
 			(req.RetryFocus == "regroup" && req.ConceptID == "arith.add.four_digit" && req.KPIndex == 2) {
 			req.RetryFocus = ""
 		}

@@ -31,7 +31,7 @@
   <rect x="342" y="130" width="22" height="30" fill="#0f172a" stroke="#475569"/>
   <text x="309" y="180" text-anchor="middle" fill="#93c5fd" font-size="14" font-weight="700" font-family="system-ui, sans-serif">original 1/5</text>
 
-  <text x="230" y="210" text-anchor="middle" fill="#e2e8f0" font-size="14.5" font-weight="600" font-family="system-ui, sans-serif">4 1/5 = 3 wholes + 5/5 + 1/5 = 3 6/5</text>
+  <text x="230" y="210" text-anchor="middle" fill="#e2e8f0" font-size="14.5" font-weight="600" font-family="system-ui, sans-serif">4 1/5 = 3 wholes + 5/5 + 1/5 = 3 + 6/5</text>
   <text x="230" y="232" text-anchor="middle" fill="#cbd5e1" font-size="14" font-family="system-ui, sans-serif">Every bar uses the same 1-whole size</text>
 
   <!-- Step 2: Subtract -->

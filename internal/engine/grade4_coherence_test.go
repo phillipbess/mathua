@@ -3111,8 +3111,8 @@ func TestGrade4Sprint2DecimalConceptualDepth(t *testing.T) {
 	if res := eng.GradeAnswerForQuestion("arith.dec.intro", `Write \(\frac{7}{100}\) as a decimal.`, "0.07", "7/100"); res.Correct {
 		t.Fatalf("expected fraction echo 7/100 rejected: %+v", res)
 	}
-	if res := eng.GradeAnswerForQuestion("arith.dec.intro", `Write \(\frac{7}{100}\) as a decimal.`, "0.07", "0.7"); res.Correct || !strings.Contains(res.Diagnosis, "Put a 0 in the tenths place") {
-		t.Fatalf("expected 0.7 for 0.07 diagnosed: %+v", res)
+	if res := eng.GradeAnswerForQuestion("arith.dec.intro", `Write \(\frac{7}{100}\) as a decimal.`, "0.07", "0.7"); res.Correct || strings.Contains(res.Diagnosis, "Put a 0") || !strings.Contains(res.Diagnosis, "0.7 has 7 tenths (70 hundredths), not 7 hundredths") || !strings.Contains(res.Diagnosis, "tenths place") {
+		t.Fatalf("expected 0.7 for 0.07 diagnosed without supplying 0: %+v", res)
 	}
 	if res := eng.GradeAnswerForQuestion("arith.dec.intro", "How many hundredths equal 0.6? (enter a number)", "60", "6"); res.Correct || !strings.Contains(res.Diagnosis, "Multiply 6 by 10") || strings.Contains(res.Diagnosis, "60 hundredths") {
 		t.Fatalf("expected 6 for 60 hundredths diagnosed without leaking 60: %+v", res)
@@ -3826,24 +3826,24 @@ func TestGrade4InstructionalEngineAuditDiagnoses(t *testing.T) {
 	}
 
 	// 5. arith.dec.intro KP 1 digit-swap advisory (34/100 -> 0.43) and KP 2 number-line diagnoses.
-	if res := eng.GradeAnswerForQuestion("arith.dec.intro", `Write \(\frac{34}{100}\) as a decimal.`, "0.34", "0.43"); res.Correct || !strings.Contains(res.Diagnosis, "4 tenths and 3 hundredths, not 3 tenths and 4 hundredths") {
+	if res := eng.GradeAnswerForQuestion("arith.dec.intro", `Write \(\frac{34}{100}\) as a decimal.`, "0.34", "0.43"); res.Correct || strings.Contains(res.Diagnosis, "not 3 tenths") || !strings.Contains(res.Diagnosis, "0.43 has 4 tenths and 3 hundredths. Which digit counts tenths") {
 		t.Fatalf("dec.intro KP 1 digit-swap diagnosis (34/100 -> 0.43): %+v", res)
 	}
 	qTenthsOne := "A number line from 0 to 1 is split into 10 equal tenths. Which decimal sits at tick 1 past 0?"
-	if res := eng.GradeAnswerForQuestion("arith.dec.intro", qTenthsOne, "0.1", "1"); res.Correct || !strings.Contains(res.Diagnosis, "1 tenth past 0, not 1 whole unit.") {
+	if res := eng.GradeAnswerForQuestion("arith.dec.intro", qTenthsOne, "0.1", "1"); res.Correct || strings.Contains(res.Diagnosis, "decimal point after") || !strings.Contains(res.Diagnosis, "1 counts 1 whole unit, not 1 tenth.") {
 		t.Fatalf("dec.intro KP 2 singular tenths diagnosis: %+v", res)
 	}
 	if res := eng.GradeAnswerForQuestion("arith.dec.intro", qTenthsOne, "0.1", "0.2"); res.Correct || !strings.Contains(res.Diagnosis, "count 1 tenth forward") {
 		t.Fatalf("dec.intro KP 2 singular tenths fallback grammar: %+v", res)
 	}
 	qHundLine := "A number line from 1.3 to 1.4 is split into 10 equal hundredths steps. Which decimal sits 4 steps past 1.3?"
-	if res := eng.GradeAnswerForQuestion("arith.dec.intro", qHundLine, "1.34", "0.34"); res.Correct || !strings.Contains(res.Diagnosis, "whole number 1") {
+	if res := eng.GradeAnswerForQuestion("arith.dec.intro", qHundLine, "1.34", "0.34"); res.Correct || strings.Contains(res.Diagnosis, "Keep the whole number") || !strings.Contains(res.Diagnosis, "0.34 sits below 1.3") {
 		t.Fatalf("dec.intro KP 2 hundredths dropped-whole diagnosis: %+v", res)
 	}
 	if res := eng.GradeAnswerForQuestion("arith.dec.intro", qHundLine, "1.34", "1.7"); res.Correct || !strings.Contains(res.Diagnosis, "1 hundredth (0.01)") {
 		t.Fatalf("dec.intro KP 2 hundredths added-to-tenths diagnosis: %+v", res)
 	}
-	if res := eng.GradeAnswerForQuestion("arith.dec.intro", qHundLine, "1.34", "4"); res.Correct || !strings.Contains(res.Diagnosis, "not whole units") {
+	if res := eng.GradeAnswerForQuestion("arith.dec.intro", qHundLine, "1.34", "4"); res.Correct || strings.Contains(res.Diagnosis, "Keep 1 before") || !strings.Contains(res.Diagnosis, "4 counts 4 whole units, not 4 hundredths.") {
 		t.Fatalf("dec.intro KP 2 hundredths bare whole-unit diagnosis: %+v", res)
 	}
 	qHundOne := "A number line from 1.3 to 1.4 is split into 10 equal hundredths steps. Which decimal sits 1 step past 1.3?"
@@ -4757,7 +4757,7 @@ func TestGrade4Tier1PracticeQualityRepairs(t *testing.T) {
 	}
 
 	// T1-02: Zero first-cue expected-answer leaks across arith.dec.intro, frac.ops.compare, frac.mixed.add, arith.add.four_digit KP 3.
-	if res := eng.GradeAnswerForQuestion("arith.dec.intro", `Write \(\frac{5}{100}\) as a decimal.`, "0.05", "0.5"); res.Correct || strings.Contains(res.Diagnosis, "0.05") || !strings.Contains(res.Diagnosis, "0 in the tenths place") {
+	if res := eng.GradeAnswerForQuestion("arith.dec.intro", `Write \(\frac{5}{100}\) as a decimal.`, "0.05", "0.5"); res.Correct || strings.Contains(res.Diagnosis, "0.05") || strings.Contains(res.Diagnosis, "Put a 0") || !strings.Contains(res.Diagnosis, "not 5 hundredths") || !strings.Contains(res.Diagnosis, "tenths place") {
 		t.Fatalf("T1-02 dec.intro 0.05<-0.5 leaked or missed cue: %+v", res)
 	}
 	if res := eng.GradeAnswerForQuestion("arith.dec.intro", `Write \(\frac{4}{10}\) as a decimal.`, "0.4", "0.04"); res.Correct || strings.Contains(res.Diagnosis, ": 0.4") || !strings.Contains(res.Diagnosis, "tenths place") {

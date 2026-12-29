@@ -2205,15 +2205,28 @@ func (g *orderOpsGen) Generate(ctx generator.GeneratorContext) generator.Problem
 
 type decIntroGen struct{}
 
-func generateGrade4DecIntroKP2() generator.Problem {
-	switch rand.Intn(3) {
+func generateGrade4DecIntroKP2(retryFocus string) generator.Problem {
+	branch := rand.Intn(3)
+	switch retryFocus {
+	case "dec_line_tenths", "dec_line_tenths_nonzero":
+		branch = 0
+	case "dec_line_hundredths", "dec_line_hundredths_nonzero":
+		branch = 1
+	case "dec_count_hundredths", "dec_count_tenths":
+		branch = 2
+	}
+	switch branch {
 	case 0:
 		// Tenths number line (0 to 1 or whole to whole+1), excluding worked 0.7.
 		var whole, t int
 		for {
-			whole = 0
-			if rand.Intn(2) == 1 {
+			if retryFocus == "dec_line_tenths_nonzero" {
 				whole = 1 + rand.Intn(4)
+			} else {
+				whole = 0
+				if rand.Intn(2) == 1 {
+					whole = 1 + rand.Intn(4)
+				}
 			}
 			t = 1 + rand.Intn(9)
 			if !(whole == 0 && t == 7) {
@@ -2238,6 +2251,9 @@ func generateGrade4DecIntroKP2() generator.Problem {
 			}
 			t = rand.Intn(9) // 0..8 so next tenth is t+1 <= 9
 			h = 1 + rand.Intn(9)
+			if retryFocus == "dec_line_hundredths_nonzero" && whole == 0 && t == 0 {
+				continue
+			}
 			if !(whole == 0 && t == 6 && h == 5) {
 				break
 			}
@@ -2256,7 +2272,13 @@ func generateGrade4DecIntroKP2() generator.Problem {
 		for t == 1 || t == 6 || t == 7 {
 			t = 1 + rand.Intn(9)
 		}
-		if rand.Intn(2) == 0 {
+		wantHundredths := rand.Intn(2) == 0
+		if retryFocus == "dec_count_hundredths" {
+			wantHundredths = true
+		} else if retryFocus == "dec_count_tenths" {
+			wantHundredths = false
+		}
+		if wantHundredths {
 			return generator.Problem{
 				Question:    fmt.Sprintf("How many hundredths equal 0.%d? (enter a number)", t),
 				Answer:      strconv.Itoa(t * 10),
@@ -2285,7 +2307,7 @@ func generateGrade4DecIntro(ctx generator.GeneratorContext) generator.Problem {
 		}
 	}
 	if kp == 2 {
-		return generateGrade4DecIntroKP2()
+		return generateGrade4DecIntroKP2(ctx.RetryFocus)
 	}
 
 	// KP 1: Bidirectional tenths/hundredths conversions across decimals < 1 and >= 1.
@@ -2313,7 +2335,14 @@ func generateGrade4DecIntro(ctx generator.GeneratorContext) generator.Problem {
 		}
 	}
 
-	switch rand.Intn(4) {
+	kp1Branch := rand.Intn(4)
+	switch ctx.RetryFocus {
+	case "dec_write_decimal":
+		kp1Branch = 1 + rand.Intn(2)
+	case "dec_write_fraction":
+		kp1Branch = rand.Intn(2) * 3
+	}
+	switch kp1Branch {
 	case 0:
 		// Decimal < 1 -> fraction (excluding worked 0.1, 0.01, 0.3, 0.07, 0.43, 0.6, 0.7).
 		num, den, decPart := drawFracPart(true)

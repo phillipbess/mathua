@@ -1250,12 +1250,16 @@ describe('Nightfall LearnStepper resume and UX', () => {
     }
     vi.mocked(api.getLessonKPs).mockResolvedValue(decKps as never)
     vi.mocked(api.getLessonState).mockResolvedValue({ authoritative: true, state: null })
-    vi.mocked(api.getLessonPractice).mockResolvedValue({
-      questions: [
-        { question: q1, answer_hint: 'Write your answer as a fraction.', answer_input_mode: 'text' },
-        { question: q2, answer_hint: 'Write your answer as a fraction.', answer_input_mode: 'text' },
-      ],
-    } as never)
+    const pool = [
+      { question: q1, answer_hint: 'Write your answer as a fraction.', answer_input_mode: 'text' },
+      { question: q2, answer_hint: 'Write your answer as a fraction.', answer_input_mode: 'text' },
+    ]
+    vi.mocked(api.getLessonPractice).mockImplementation(async (_cid, _count, opts) => {
+      if (opts?.focus) {
+        return { questions: [pool[1]] } as never
+      }
+      return { questions: pool } as never
+    })
 
     // 1. Add 2nd whole, shade 19 tenths, type unfinished "190/10" and let debounced bookmark save run.
     let latestServerState: api.Grade4LessonState | null = null

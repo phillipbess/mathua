@@ -259,7 +259,74 @@ const VALID_RETRY_FOCUSES = new Set([
   'square_factors',
   'factor_contrast',
   'regroup',
+  'dec_line_tenths',
+  'dec_line_tenths_nonzero',
+  'dec_line_hundredths',
+  'dec_line_hundredths_nonzero',
+  'dec_count_hundredths',
+  'dec_count_tenths',
+  'dec_write_decimal',
+  'dec_write_fraction',
+  'dec_rename_to_tenths',
+  'dec_rename_to_hundredths',
+  'frac_word_missing',
+  'frac_word_join',
 ])
+
+const GROUP_B_DECISION_FOCUSES = new Set([
+  'dec_line_tenths',
+  'dec_line_tenths_nonzero',
+  'dec_line_hundredths',
+  'dec_line_hundredths_nonzero',
+  'dec_count_hundredths',
+  'dec_count_tenths',
+  'dec_write_decimal',
+  'dec_write_fraction',
+  'dec_rename_to_tenths',
+  'dec_rename_to_hundredths',
+  'frac_word_missing',
+  'frac_word_join',
+])
+
+function isGroupBDecisionFocus(value?: string): boolean {
+  return !!value && GROUP_B_DECISION_FOCUSES.has(value)
+}
+
+function groupBDecisionFocusForQuestion(conceptId: string, kpIndex: number, question: string): string | undefined {
+  if (conceptId === 'arith.dec.intro' && kpIndex === 0) {
+    if (/as a decimal\./i.test(question)) return 'dec_write_decimal'
+    if (/as a (?:fraction|mixed number)\./i.test(question)) return 'dec_write_fraction'
+    return undefined
+  }
+  if (conceptId === 'arith.dec.intro' && kpIndex === 1) {
+    const hundLine = question.match(/A number line from (\d+)\.(\d+) to \d+\.\d+ is split into 10 equal hundredths steps/i)
+    if (hundLine) return (Number(hundLine[1]) > 0 || Number(hundLine[2]) > 0) ? 'dec_line_hundredths_nonzero' : 'dec_line_hundredths'
+    const tenthLine = question.match(/A number line from (\d+) to \d+ is split into 10 equal tenths/i)
+    if (tenthLine) return Number(tenthLine[1]) > 0 ? 'dec_line_tenths_nonzero' : 'dec_line_tenths'
+    if (/How many hundredths equal 0\.\d+\?/i.test(question)) return 'dec_count_hundredths'
+    if (/How many tenths equal 0\.\d+0\?/i.test(question)) return 'dec_count_tenths'
+    return undefined
+  }
+  if (conceptId === 'arith.dec.add' && kpIndex === 0) {
+    if (/with denominator 10\./i.test(question)) return 'dec_rename_to_tenths'
+    if (/with denominator 100\./i.test(question)) return 'dec_rename_to_hundredths'
+    return undefined
+  }
+  if (conceptId === 'frac.add.same' && kpIndex === 2) {
+    if (/How many more /i.test(question)) return 'frac_word_missing'
+    if (/(?:in all\?|combined length|altogether\?)/i.test(question)) return 'frac_word_join'
+    return undefined
+  }
+  return undefined
+}
+
+function groupBDecisionMatchesFocus(conceptId: string, kpIndex: number, focus: string, question: string): boolean {
+  const detected = groupBDecisionFocusForQuestion(conceptId, kpIndex, question)
+  if (!detected) return false
+  if (focus === 'dec_line_tenths') return detected === 'dec_line_tenths' || detected === 'dec_line_tenths_nonzero'
+  if (focus === 'dec_line_hundredths') return detected === 'dec_line_hundredths' || detected === 'dec_line_hundredths_nonzero'
+  return detected === focus
+}
 
 function sanitizeRetryFocus(value: unknown, answered: number, correct: number, conceptId?: string, kpIndex?: number): string | undefined {
   if (typeof value !== 'string') return undefined
@@ -272,6 +339,10 @@ function sanitizeRetryFocus(value: unknown, answered: number, correct: number, c
   if (trimmed === 'multiple_list' && (conceptId !== 'arith.factor.multiple' || kpIndex !== 1)) return undefined
   if (trimmed === 'square_factors' && (conceptId !== 'arith.factor.find' || kpIndex !== 0)) return undefined
   if (trimmed === 'factor_contrast' && (conceptId !== 'arith.factor.multiple' || kpIndex !== 1)) return undefined
+  if ((trimmed === 'dec_write_decimal' || trimmed === 'dec_write_fraction') && (conceptId !== 'arith.dec.intro' || kpIndex !== 0)) return undefined
+  if ((trimmed.startsWith('dec_line_') || trimmed.startsWith('dec_count_')) && (conceptId !== 'arith.dec.intro' || kpIndex !== 1)) return undefined
+  if ((trimmed === 'dec_rename_to_tenths' || trimmed === 'dec_rename_to_hundredths') && (conceptId !== 'arith.dec.add' || kpIndex !== 0)) return undefined
+  if ((trimmed === 'frac_word_missing' || trimmed === 'frac_word_join') && (conceptId !== 'frac.add.same' || kpIndex !== 2)) return undefined
   if (trimmed === 'regroup' && conceptId === 'arith.add.four_digit' && kpIndex === 2) return undefined
   return trimmed
 }
@@ -946,7 +1017,8 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
         ? sanitizeRetryFocus(resumed.retry_focus, resumed.answered, resumed.correct, conceptId, resumed.kp_index)
         : undefined
       const savedPending = resumed ? sanitizePendingQuestion(resumed.pending_question) : undefined
-      const pr = await getLessonPractice(conceptId, 3, {
+      const initialFetchCount = !savedPending && isGroupBDecisionFocus(restoredRetryFocus) ? 1 : 3
+      const pr = await getLessonPractice(conceptId, initialFetchCount, {
         seed: Date.now() % 100000,
         difficulty: 0.4,
         kp_ordinal: startKp + 1,
@@ -1609,6 +1681,13 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
           if (conceptId === 'arith.factor.multiple' && kpIndex === 1 && /^Which number is a factor of \d+\?/i.test(entry.q.question.trim())) {
             return 'factor_contrast'
           }
+          const groupBFocus = groupBDecisionFocusForQuestion(conceptId, entry.kpIndex, entry.q.question)
+          if (groupBFocus) {
+            return groupBFocus
+          }
+          if (isGroupBDecisionFocus(activeRetryFocusRef.current)) {
+            return activeRetryFocusRef.current
+          }
           if (promptNeedsRegroup(conceptId, entry.q.question) || activeRetryFocusRef.current === 'regroup') {
             return 'regroup'
           }
@@ -1627,25 +1706,29 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
                   : angleCircleFocus ?? extraFacetFocus
       }
       const pendingRegroupCheck = family && res.correct && activeRetryFocusRef.current === 'regroup' && !promptNeedsRegroup(conceptId, entry.q.question)
+      const pendingGroupBCheck = family && res.correct
+        && isGroupBDecisionFocus(activeRetryFocusRef.current)
+        && !groupBDecisionMatchesFocus(conceptId, entry.kpIndex, activeRetryFocusRef.current!, entry.q.question)
+      const pendingFocusedCheck = pendingRegroupCheck || pendingGroupBCheck
       // The first correct retry may have repeated the same answer. Ask for
       // a contrast only during recovery, never a fixed pattern in ordinary play.
       const parityRecovery = conceptId === 'arith.factor.even_odd' && sectionMissesRef.current > 0 && consecutive === 0
       const nextRetryFocus = family
         ? (res.correct
-          ? (pendingRegroupCheck ? 'regroup' : parityRecovery ? 'parity_contrast' : undefined)
+          ? (pendingRegroupCheck ? 'regroup' : pendingGroupBCheck ? activeRetryFocusRef.current : parityRecovery ? 'parity_contrast' : undefined)
           : computeRetryFocusForMiss())
         : undefined
       const nextSectionMisses = family
         ? (res.correct ? 0 : sectionMissesRef.current + 1)
         : 0
       const rawNextConsec = res.correct ? consecutive + 1 : 0
-      const nextConsecVal = pendingRegroupCheck && rawNextConsec >= REQUIRED_IN_A_ROW
+      const nextConsecVal = pendingFocusedCheck && rawNextConsec >= REQUIRED_IN_A_ROW
         ? REQUIRED_IN_A_ROW - 1
         : rawNextConsec
       consecutiveRef.current = nextConsecVal
       activeRetryFocusRef.current = nextRetryFocus
       if (family && conceptId !== 'arith.mult.double') {
-        const willAdvance = res.correct && !pendingRegroupCheck && nextConsecVal >= REQUIRED_IN_A_ROW
+        const willAdvance = res.correct && !pendingFocusedCheck && nextConsecVal >= REQUIRED_IN_A_ROW
         const total = Math.max(kps.length, 1)
         if (willAdvance && entry.kpIndex + 1 >= total) {
           clearPendingSaveTimer()
@@ -1724,7 +1807,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
         // attempts correct, which is the same fact as `next >= REQUIRED_IN_A_ROW`, so it
         // could never be the deciding half. Proven exhaustively in
         // test/masteryAuthority.test.ts. The model is gone; this rule is the whole gate.
-        const advance = !pendingRegroupCheck && next >= REQUIRED_IN_A_ROW
+        const advance = !pendingFocusedCheck && next >= REQUIRED_IN_A_ROW
         const total = Math.max(kps.length, 1)
         const submitSession = lessonSessionEpochRef.current
         appendAfter(350, async () => {

@@ -75,7 +75,7 @@ func TestGrade4FeedbackCoverageArithmeticOps(t *testing.T) {
 		{"sub_single_add", "arith.sub.single", "What is 9 - 4?", "5", "13", "13 adds 9 and 4 together", ""},
 		{"sub_single_off1", "arith.sub.single", "What is 9 - 4?", "5", "4", "Start at 9 and count back 4", ""},
 		{"add4_trade_count", "arith.add.four_digit", "How many columns need a trade in 3,456 + 2,785?", "3", "2", "Check ones, tens and hundreds from right to left", ""},
-		{"add4_est_pair", "arith.add.four_digit", "Round each number to the nearest hundred to estimate 3,420 + 2,580.", "6000", "5900", "Round each number to the nearest hundred first: 3,420 rounds to 3,400", ""},
+		{"add4_est_pair", "arith.add.four_digit", "Round each number to the nearest hundred to estimate 3,420 + 2,580.", "6000", "5900", "Check the last two digits of 3,420 and 2,580 to round each number to the nearest hundred first", "3,400"},
 		{"add4_est_generic", "arith.add.four_digit", "Estimate the sum of two four-digit numbers.", "6000", "5900", "Round each four-digit number to the nearest hundred first", ""},
 		{"add4_ten_thousands", "arith.add.four_digit", "What is 6,111 + 5,111?", "11222", "1222", "Check the ten-thousands place: the thousands traded 1 ten-thousand", ""},
 		{"add4_carry_missed_ge10", "arith.add.four_digit", "What is 2,156 + 1,146?", "3302", "3292", "the ones traded 1, so add 5 + 4 + 1 = 10", ""},
