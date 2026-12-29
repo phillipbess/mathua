@@ -706,6 +706,42 @@ describe('BLIND-ROUND-2 B2-04, B2-05, B2-01, B2-02 & B2-03 regressions', () => {
     expect(await screen.findByText(/already learned this/i)).toBeVisible()
   })
 
+  it('keeps unfinished remainders ungraded on the starting check and allows R', async () => {
+    vi.stubEnv('MATHUA_GRADE4', '1')
+    vi.stubEnv('NEXT_PUBLIC_GRADE4', '1')
+    localStorage.setItem('mathua_guest_id', 'guest_remainder')
+    localStorage.setItem('mathua_guest_token', 'guest_tok')
+    const item = {
+      session_id: 'remainder',
+      done: false,
+      concept_id: 'arith.div.long',
+      concept_name: 'Long division',
+      question: 'Divide 4,518 by 7. Write the quotient and remainder using the letter R.',
+      grading_type: 'numeric',
+      answer_hint: 'Enter one whole number.',
+      answer_input_mode: 'numeric',
+      work_id: 'w1',
+      progress: { answered: 0, estimated_total: 8, progress_pct: 0 },
+    }
+    vi.mocked(api.startGoalDiagnostic).mockResolvedValueOnce(item as never)
+    vi.mocked(api.submitGoalAnswer).mockResolvedValueOnce({
+      ...item, work_id: 'w2', correct: true, feedback: 'Correct!',
+    } as never)
+    render(<OnboardPage />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Begin' }))
+    const field = await screen.findByLabelText('Your answer')
+    expect(field).toHaveAttribute('inputmode', 'text')
+    for (const draft of ['645 R', '644 r', 'R 3']) {
+      typeAnswer(field, draft)
+      fireEvent.click(screen.getByRole('button', { name: 'Check answer' }))
+      expect(await screen.findByRole('status')).toHaveTextContent('Finish both parts.')
+      expect(api.submitGoalAnswer).not.toHaveBeenCalled()
+    }
+    typeAnswer(field, '645 R 3')
+    fireEvent.click(screen.getByRole('button', { name: 'Check answer' }))
+    await waitFor(() => expect(api.submitGoalAnswer).toHaveBeenCalledTimes(1))
+  })
+
   it('B2-01: Starting check Next preserves whole-number answer_hint, rejects 450/2 neutrally and scores 225 once', async () => {
     vi.stubEnv('MATHUA_GRADE4', '1')
     localStorage.setItem('mathua_guest_id', 'guest_b201')

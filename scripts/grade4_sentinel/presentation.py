@@ -1,5 +1,6 @@
 """Check each deployed Grade 4 example in its actual lesson and inspect the utterances."""
 from contextlib import closing
+from html.parser import HTMLParser
 import json
 import re
 import sqlite3
@@ -120,6 +121,32 @@ def lantern_replay(page, base, capture_speech):
     require(page.evaluate("document.documentElement.scrollWidth <= innerWidth"), "Lantern: page overflows")
 
 
+def verify_preloads(ctx, base):
+    # Hydration may remove the server's preload tags. Check the served HTML.
+    # Next may emit the same preload in both framework and authored head markup.
+    links = set()
+
+    class Preloads(HTMLParser):
+        def handle_starttag(self, tag, attrs):
+            values = dict(attrs)
+            href = values.get("href") or ""
+            if (tag == "link" and values.get("rel") == "preload" and
+                    values.get("as") == "font" and "KaTeX_Main-" in href):
+                links.add(href)
+
+    html = ctx.request.get(base + "/learn", max_redirects=0)
+    require(html.status == 200, "missing production lesson HTML")
+    Preloads().feed(html.text())
+    expected = {"Regular", "Bold", "Italic", "BoldItalic"}
+    require(len(links) == len(expected), "incomplete or conflicting math font preloads")
+    for path in sorted(links):
+        match = re.fullmatch(r"/_next/static/media/KaTeX_Main-([A-Za-z]+)\.[\w-]+\.woff2", path)
+        require(match and match[1] in expected, "missing or invalid math font preload")
+        expected.remove(match[1])
+        asset = ctx.request.get(base + path, max_redirects=0)
+        require(asset.status == 200 and asset.body().startswith(b"wOF2"), f"missing {match[1]} math font")
+
+
 def run(browser, base, db, wire, capture_speech, report):
     rules = inventory()
     curriculum = {}
@@ -149,7 +176,9 @@ def run(browser, base, db, wire, capture_speech, report):
             c.executemany("""insert into concept_progress(student_id,concept_id,status,attempts)
                              values(?,?,'MASTERED',5)""", [(uid, topic) for topic in rules])
         page = ctx.new_page()
+        report["stage"] = "production math font preloads"
         page.goto(base)
+        verify_preloads(ctx, base)
         page.evaluate("([u,t])=>{localStorage.mathua_guest_id=u;localStorage.mathua_guest_token=t}", [uid, tok])
         posts = []
         page.on("request", lambda r: posts.append(True) if r.url.endswith("/api/study/answer") else None)
@@ -167,13 +196,33 @@ def run(browser, base, db, wire, capture_speech, report):
                 item = wire(f"lessons/{topic}/practice?count=3&kp_ordinal={index}", tok)["questions"][0]
                 seq = wire(endpoint, tok).get("client_seq", 0)
                 wire(endpoint, tok, dict(client_seq=seq+1, concept_id=topic, kp_index=index-1, pending_question=item))
+                label = f"{topic} section {index}"
+                report["stage"] = f"{label} navigation"
                 page.goto(base + "/learn?concept=" + topic, wait_until="domcontentloaded")
-                n, m = check_section(page, topic, index, rows, lesson, capture_speech)
+                report["stage"] = f"{label} presentation"
+                try:
+                    n, m = check_section(page, topic, index, rows, lesson, capture_speech)
+                except Exception as err:
+                    # Distinguish a stalled route from a broken example. Never log page contents.
+                    if type(err).__name__ == "TimeoutError":
+                        state = page.evaluate("""() => {
+                            if (document.querySelector('[data-testid="think-before-reveal"]')) return 'prediction'
+                            if (document.querySelector('details[open]')) return 'explanation'
+                            if (document.querySelector('math-field')) return 'input'
+                            return /loading/i.test(document.body.innerText) ? 'loading' : 'other'
+                        }""")
+                        report["stage"] = f"{label} presentation {state}"
+                    raise
                 spoken += n
                 pictures += m
                 sections += 1
                 if sections % 25 == 0:
                     print("Restored examples checked:", sections, flush=True)
+                    # Bound document history in one tab without changing the profile,
+                    # service worker, saved drafts or the server between sections.
+                    page.close()
+                    page = ctx.new_page()
+                    page.on("request", lambda r: posts.append(True) if r.url.endswith("/api/study/answer") else None)
                 time.sleep(max(0, 0.7 - (time.monotonic() - started)))
         require((sections, spoken, pictures) == (155, 304, 96), "incomplete presentation sweep")
         report["live"].append(STAGES[1])

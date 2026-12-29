@@ -11,7 +11,7 @@ STAGES = ["quiet queue and saved lessons", "ones-digit contrast", "factor direct
           "interrupted product recovery", "live Sky topic continuity", "finished round after restart",
           "rapid fraction at Enter", "completed prerequisite route", "inclusive multiple retry",
           "whole list retry", "square factor retry", "restored plot removal", "fresh prerequisite check",
-          "readable navigation links", "warm-up answer targets"]
+          "readable navigation links", "warm-up answer targets", "unfinished remainder"]
 STATE = "study/lesson-state"
 
 
@@ -605,6 +605,52 @@ def warmup_target(browser, base, db, wire):
                     "guided warm-up scored an attempt")
 
 
+def unfinished_remainder(browser, base, db, wire):
+    """Missing quotient or remainder stays editable. Completed wrong work still counts."""
+    from playwright.sync_api import expect
+    topic = "arith.div.long"
+    for width, correct in ((390, True), (1280, False)):
+        token, uid, state = learner(base, db, wire)
+        item = wire(f"lessons/{topic}/practice?count=1&kp_ordinal=4", token)["questions"][0]
+        question = item["question"]
+        pair = re.match(r"^Divide ([\d,]+) by (\d+)\. Write the quotient and remainder", question)
+        require(pair is not None, "missing two-part long division question")
+        q, r = divmod(int(pair[1].replace(",", "")), int(pair[2]))
+        bookmark(wire, token, topic, 4, item)
+        with browser.new_context(storage_state=state, viewport={"width":width, "height":844}) as ctx:
+            page = ctx.new_page()
+            endpoint = base + "/api/study/answer"
+            posts = []
+            page.on("request", lambda req: posts.append(req.post_data_json["answer"])
+                    if req.method == "POST" and req.url == endpoint else None)
+            page.goto(base + "/learn?concept=" + topic)
+            field = page.locator('input[aria-label="Your answer"]:visible').last
+            expect(field).to_have_attribute("inputmode", "text")
+            check = page.get_by_role("button", name="Check", exact=True)
+            cue = page.get_by_text("Finish both parts. Write the quotient, the letter R and the remainder.", exact=True)
+            for draft in (f"{q} R", f"{q+1} R", f"R {r}", f"{q}", f"{q} R"):
+                field.fill(draft)
+                expect(cue).not_to_be_visible()
+                check.click()
+                expect(cue).to_be_visible()
+                expect(field).to_have_value(draft)
+                require(not posts, "a partial remainder was submitted")
+            page.reload()
+            expect(field).to_have_value(f"{q} R")
+            answer = f"{q if correct else q+1} R {r}"
+            field.fill(answer)
+            with page.expect_response(endpoint) as reply:
+                if correct:
+                    field.press("Enter")
+                else:
+                    check.click()
+            require(posts == [answer] and reply.value.status == 200 and reply.value.json()["correct"] is correct,
+                    "a completed remainder was lost, duplicated or graded incorrectly")
+            with closing(sqlite3.connect(db.as_uri()+"?mode=ro", uri=True)) as c:
+                saved = c.execute("select question,answer,correct,source from attempts where student_id=?", (uid,)).fetchall()
+            require(saved == [(question, answer, int(correct), "practice")], "remainder record mismatch")
+
+
 def run(browser, base, db, wire, report):
     report["stage"] = STAGES[0]
     token, uid, state = learner(base, db, wire)
@@ -637,7 +683,7 @@ def run(browser, base, db, wire, report):
         report["stage"] = STAGES[i]
         focused_retry(browser, base, db, wire, topic, kp, focus)
         report["live"].append(STAGES[i])
-    for i,run_case in enumerate((plot_correction, later_prerequisite, readable_navigation, warmup_target), 11):
+    for i,run_case in enumerate((plot_correction, later_prerequisite, readable_navigation, warmup_target, unfinished_remainder), 11):
         report["stage"] = STAGES[i]
         run_case(browser,base,db,wire)
         report["live"].append(STAGES[i])

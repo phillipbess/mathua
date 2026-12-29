@@ -43,6 +43,28 @@ describe('formatForQuestion', () => {
   })
 })
 
+it('keeps both slots of an unfinished quotient and remainder ungraded', () => {
+  const prompt = 'Divide 4,518 by 7. Write the quotient and remainder using the letter R.'
+  const guide = (input: string, family = true) =>
+    incompleteAnswerGuidance('arith.div.long', prompt, input, family)
+  const message = 'Finish both parts. Write the quotient, the letter R and the remainder.'
+  for (const input of ['645', '644', 'R', ' r ', '645 R', '644r', '645 R ', 'R3', 'r 4', '1,205 R', '645 R (())', '645 R -']) {
+    expect(guide(input)).toBe(message)
+    expect(guide(input, false)).toBeNull()
+  }
+  for (const input of ['645 R 3', '645 R 4', '644R3', '645 r 0', '645 R 7', '1,205 R 2']) {
+    expect(guide(input)).toBeNull()
+  }
+  for (const [concept, question] of [
+    ['arith.div.long', 'What is 530 ÷ 5? (enter a number)'],
+    ['arith.div.remainder', 'What is the remainder when 52 is divided by 8?'],
+    ['arith.div.interpret_remainder', 'How many buses are needed?'],
+  ] as const) {
+    expect(incompleteAnswerGuidance(concept, question, '4', true)).toBeNull()
+    expect(incompleteAnswerGuidance(concept, question, '8/2', true)).toContain('one whole number')
+  }
+})
+
 // Sentinel supplies the replayed Go questions after the question-aware server
 // grader accepts their keys. Ordinary frontend runs need no local Go installation.
 const formsFile = process.env.NIGHTFALL_SENTINEL_FORMS
@@ -60,6 +82,12 @@ if (formsFile) {
       for (const input of ['3/', '(4)/(())', '(())/(8)', '\\frac{3}{\\placeholder{}}']) {
         if (!check(input) || check(input) !== check('9/')) violations.add(section + ' empty slot: ' + input)
         if (incompleteAnswerGuidance(id, q, input, false)) violations.add(section + ' mode leak')
+      }
+      if (id === 'arith.div.long' && /\d+\s*R\s*\d+/i.test(key)) {
+        const [quotient, rest] = key.split(/\s*r\s*/i)
+        const cue = check('0 R')
+        if (!cue?.includes('both parts') || check(quotient!) !== cue || check(quotient + ' R') !== cue
+          || check('R ' + rest) !== cue || check(quotient + ' R 0')) violations.add(section + ' incomplete remainder')
       }
       const grouped = check('86,15')?.startsWith('Check your comma placement') ?? false
       const fraction = check('84/2')?.startsWith('Write your answer as one whole number') ?? false

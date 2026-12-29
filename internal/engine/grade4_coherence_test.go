@@ -6402,6 +6402,31 @@ func TestGrade4AnswerIntegrityFormatAndGradingSentinel(t *testing.T) {
 	if res := engG4.GradeAnswerForQuestion("arith.dec.intro", qDecCount, "40", "40"); !res.Correct {
 		t.Fatalf("EU-01 R1: arith.dec.intro KP2 how many hundredths must accept whole number 40")
 	}
+	// A single skill has exact divisions and two-part answers. A phone must
+	// offer the letter R only when the learner needs both fields.
+	const long = "Divide 4,518 by 7. Write the quotient and remainder using the letter R."
+	pair := engG4.AnswerFormatForQuestion("arith.div.long", long)
+	if pair.InputMode != "text" || pair.Hint != "Write the quotient, the letter R and the remainder." ||
+		engine.IsGrade4WholeNumberPrompt("arith.div.long", long) {
+		t.Fatalf("wrong two-part answer format: %+v", pair)
+	}
+	if engOff.AnswerFormatForQuestion("arith.div.long", long) != engOff.AnswerFormatFor("arith.div.long") {
+		t.Fatal("family division format applied outside Grade 4")
+	}
+	for cid, question := range map[string]string{
+		"arith.div.long":      "What is 530 ÷ 5? (enter a number)",
+		"arith.div.remainder": "What is the remainder when 52 is divided by 8?",
+	} {
+		format := engG4.AnswerFormatForQuestion(cid, question)
+		if !engine.IsGrade4WholeNumberPrompt(cid, question) || format.InputMode != "numeric" || format.Hint != "Answer with a whole number." {
+			t.Errorf("wrong single-part answer format for %s: %+v", cid, format)
+		}
+	}
+	for _, input := range []string{"645 R 3", "645 R 4", "645 R 7", "644 R 3"} {
+		if got := engG4.GradeAnswerForQuestion("arith.div.long", long, "645 R 3", input); got.Correct != (input == "645 R 3") {
+			t.Errorf("unexpected verdict for %s: %+v", input, got)
+		}
+	}
 	qDecConvert := "Write 0.4 as a fraction."
 	if engine.IsGrade4WholeNumberPrompt("arith.dec.intro", qDecConvert) {
 		t.Fatalf("EU-01 R1: arith.dec.intro decimal-to-fraction conversion must not be whole-number-only")

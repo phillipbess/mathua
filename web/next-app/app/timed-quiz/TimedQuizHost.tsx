@@ -9,7 +9,7 @@ import XPTaskSummary from '../../components/XPTaskSummary'
 import { MathAnswerInput, type MathFocusHandle } from '../../components/math/MathInput'
 import Slice2PracticeVisual, { isSlice2InteractiveSubmission } from '../../components/grade4/Slice2PracticeVisual'
 import { assessmentDraft } from '../../lib/assessmentDraft'
-import { editablePhoneDraft, formatForQuestion, incompleteAnswerGuidance } from '../../lib/answerFormat'
+import { asksForQuotientAndRemainder, editablePhoneDraft, formatForQuestion, incompleteAnswerGuidance, QUOTIENT_REMAINDER_HINT } from '../../lib/answerFormat'
 import { stemWithoutChoices } from '../../lib/choices'
 import {
   finalizeTimedQuiz,
@@ -371,8 +371,11 @@ export default function TimedQuizHost() {
     const item = session.items[index]
     if (!item) return null
     const isLast = index >= session.items.length - 1
-    const answerFormat = formatForQuestion(item)
     const isGrade4Build = process.env.NEXT_PUBLIC_GRADE4 === '1' || process.env.MATHUA_GRADE4 === '1'
+    const twoParts = isGrade4Build && asksForQuotientAndRemainder(item.concept_id, item.question)
+    const answerFormat = twoParts
+      ? { hint: QUOTIENT_REMAINDER_HINT, inputMode: 'text' as const }
+      : formatForQuestion(item)
     const isSlice2Interactive = isGrade4Build && isSlice2InteractiveSubmission(item.concept_id, item.question)
     return (
       <div className="max-w-2xl mx-auto min-w-0">
@@ -397,7 +400,7 @@ export default function TimedQuizHost() {
               onAnswerChange={handleAnswerChange}
             />
           )}
-          {!feedback && !isSlice2Interactive && (
+          {!feedback && !isSlice2Interactive && !twoParts && (
             <div className="mb-2 flex justify-end">
               <button
                 type="button"
@@ -413,7 +416,7 @@ export default function TimedQuizHost() {
               {!isSlice2Interactive && (
                 <>
                   <label htmlFor="timed-quiz-answer" className="sr-only">Your answer</label>
-                  {phoneKeypad ? (
+                  {phoneKeypad || twoParts ? (
                     <input
                       ref={phoneInputRef}
                       id="timed-quiz-answer"

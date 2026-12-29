@@ -11,7 +11,7 @@ import SubmitErrorBlock, { type SubmitError } from '../../components/SubmitError
 import DiagnosticResults from '../../components/DiagnosticResults'
 import Loading from '../../components/Loading'
 import type { DiagnosticProgress, GoalPlanRes } from '../../lib/api'
-import type { AnswerFormat } from '../../lib/answerFormat'
+import { asksForQuotientAndRemainder, QUOTIENT_REMAINDER_HINT, type AnswerFormat } from '../../lib/answerFormat'
 import ChoiceOptions from '../../components/ChoiceOptions'
 import { parseChoices, stemWithoutChoices } from '../../lib/choices'
 import { domainLabels, type DomainInfo } from './domains'
@@ -432,16 +432,17 @@ export function DiagnosticStep({
     const hasChoices = (parseChoices(question)?.length ?? 0) > 0
     const isSlice2Interactive = Boolean(question) && isSlice2InteractiveSubmission(conceptId, question)
     const isComparePrompt = conceptId === 'frac.ops.compare' || /\(enter\s*(?:>\s*or\s*<|<,\s*=\s*or\s*>)\)/i.test(question)
+    const twoParts = asksForQuotientAndRemainder(conceptId, question)
     const effectiveInputMode: 'numeric' | 'text' | 'decimal' =
-      hasChoices || isComparePrompt ? 'text' : (answerFormat.inputMode || 'numeric')
+      hasChoices || isComparePrompt || twoParts ? 'text' : (answerFormat.inputMode || 'numeric')
     const effectiveHint = hasChoices
       ? 'Tap an option, then select Check answer.'
       : isSlice2Interactive
         ? 'Use the tool above, then select Check answer.'
         : isComparePrompt
           ? (/<,\s*=\s*or\s*>/i.test(question) ? 'Tap <, = or > or type the symbol.' : 'Tap < or > or type the symbol.')
-          : (answerFormat.hint || 'Enter one whole number.')
-    const usePlainInput = hasChoices || isComparePrompt || effectiveInputMode === 'numeric'
+          : twoParts ? QUOTIENT_REMAINDER_HINT : (answerFormat.hint || 'Enter one whole number.')
+    const usePlainInput = hasChoices || isComparePrompt || twoParts || effectiveInputMode === 'numeric'
     const baseCount = progress && progress.probe_budget >= shownNumber
       ? `Question ${shownNumber} of up to ${progress.probe_budget}`
       : `Question ${shownNumber}`

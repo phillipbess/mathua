@@ -356,6 +356,10 @@ func IsGrade4WholeNumberPrompt(cid, question string) bool {
 	}
 	lower := strings.ToLower(strings.TrimSpace(question))
 	switch cid {
+	case "arith.div.long":
+		return strings.Contains(lower, "(enter a number)") && !strings.Contains(lower, "quotient and remainder")
+	case "arith.div.remainder":
+		return strings.Contains(lower, "remainder when")
 	case "arith.place.expanded":
 		return strings.Contains(lower, "single whole number") || strings.Contains(lower, "standard form using digits")
 	case "stat.data.line_plot":

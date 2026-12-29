@@ -175,6 +175,35 @@ describe('TimedQuizHost', () => {
     expect(screen.queryByRole('button', { name: 'Start timed quiz' })).toBeNull()
   })
 
+  it('keeps unfinished remainders ungraded on timed quizzes even with a stale numeric hint', async () => {
+    vi.stubEnv('MATHUA_GRADE4', '1')
+    vi.stubEnv('NEXT_PUBLIC_GRADE4', '1')
+    const base = session as TimedQuizSessionRes
+    vi.mocked(startTimedQuizSession).mockResolvedValueOnce({
+      ...base,
+      items: [{
+        ...base.items[0]!,
+        concept_id: 'arith.div.long',
+        question: 'Divide 4,518 by 7. Write the quotient and remainder using the letter R.',
+        answer_input_mode: 'numeric',
+        answer_hint: 'Enter a number.',
+      }],
+    })
+    render(<TimedQuizHost />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Start timed quiz' }))
+    const field = await screen.findByLabelText('Your answer')
+    expect(field).toHaveAttribute('inputmode', 'text')
+    for (const value of ['645 R', '644 r', 'R 3']) {
+      fireEvent.change(field, { target: { value } })
+      fireEvent.click(screen.getByRole('button', { name: 'Check answer' }))
+      expect(await screen.findByRole('alert')).toHaveTextContent('Finish both parts.')
+      expect(submitTimedQuizAnswer).not.toHaveBeenCalled()
+    }
+    fireEvent.change(field, { target: { value: '645 R 3' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Check answer' }))
+    await waitFor(() => expect(submitTimedQuizAnswer).toHaveBeenCalledTimes(1))
+  })
+
   it('guards incomplete equivalent-fraction answers in Grade 4 across math and phone inputs without submitting', async () => {
     vi.stubEnv('MATHUA_GRADE4', '1')
     vi.stubEnv('NEXT_PUBLIC_GRADE4', '1')

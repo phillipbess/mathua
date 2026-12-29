@@ -8,9 +8,9 @@ from curriculum import require
 # Minimum counts stop accidental skips. These named properties must also run,
 # even if other tests are added. The form probe is fed by the Go replay itself.
 SUITES = {
-    "answerFormat.test.ts": (17, "agrees with the Go grader for every replayed Grade 4 section"),
+    "answerFormat.test.ts": (18, "keeps both slots of an unfinished quotient", "agrees with the Go grader for every replayed Grade 4 section"),
     "assessmentDraft.test.ts": (3, "requires a matching learner, run, item, prompt and answer host"),
-    "grade4RecoveryRegressions.test.tsx": (25, "offers a look back instead of another round",
+    "grade4RecoveryRegressions.test.tsx": (26, "keeps unfinished remainders ungraded on the starting check", "offers a look back instead of another round",
                                            "keeps the chosen Sky topic fresh", "restores validated per-section recovery support"),
     "lanternDraftEdges.test.tsx": (9, "counts the ones in each of six boxes", "checks for one set of ones", "flushes partial draft", "restores the amber correction"),
     "nightfallCalmPolish.test.tsx": (15, "removes red X on miss, keeps wrong silent, plays chime once on recovery and never replays on resume"),
@@ -25,7 +25,7 @@ SUITES = {
     "quizResume.test.tsx": (13, 'binds the first edit after opening from ""', 'binds the first edit after opening from "previous"',
                             "can undo a first scratch edit", "does not claim the first edit is saved"),
     "slice2PracticeVisual.test.tsx": (15, "removes one restored X from the chosen column"),
-    "timedQuizHost.test.tsx": (9, "guards incomplete equivalent-fraction answers"),
+    "timedQuizHost.test.tsx": (10, "keeps unfinished remainders ungraded on timed quizzes", "guards incomplete equivalent-fraction answers"),
 }
 
 

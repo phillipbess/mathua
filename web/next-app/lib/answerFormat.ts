@@ -134,9 +134,17 @@ const GRADE4_WHOLE_NUMBER_CONCEPTS = new Set([
   'geo.quad.perimeter', 'geo.quad.area', 'geo.transform.symmetry',
 ])
 
+export const QUOTIENT_REMAINDER_HINT = 'Write the quotient, the letter R and the remainder.'
+
+export function asksForQuotientAndRemainder(conceptId: string, question: string): boolean {
+  return conceptId === 'arith.div.long' && /quotient and remainder/i.test(question)
+}
+
 function isWholeNumberPrompt(conceptId: string, question: string): boolean {
   if (GRADE4_WHOLE_NUMBER_CONCEPTS.has(conceptId)) return true
   const trimmed = question.trim()
+  if (conceptId === 'arith.div.long') return /\(enter a number\)/i.test(trimmed) && !asksForQuotientAndRemainder(conceptId, trimmed)
+  if (conceptId === 'arith.div.remainder') return /remainder when/i.test(trimmed)
   if (conceptId === 'arith.place.expanded' && /single whole number|standard form using digits/i.test(trimmed)) {
     return true
   }
@@ -177,6 +185,16 @@ export function incompleteAnswerGuidance(
     .replace(/\\\)$/, '')
     .trim()
   if (!cleaned) return null
+  // Classify the requested slots, never the value of either number. A wrong
+  // quotient with an empty remainder must get exactly the same help.
+  if (asksForQuotientAndRemainder(conceptId, question)) {
+    const pair = cleaned.match(/^\s*([+-]?[\d,]+)\s*r\s*([+-]?\d+)\s*$/i)
+    if (!pair) return 'Finish both parts. ' + QUOTIENT_REMAINDER_HINT
+    if (pair[1]!.includes(',') && !/^[1-9]\d{0,2}(?:,\d{3})+$/.test(pair[1]!)) {
+      return 'Check your comma placement: put three digits after each comma, or write the number without commas.'
+    }
+    return null
+  }
   const slots = fractionSlots(cleaned)
   const simpleFraction = slots?.every(s => /^[+-]?(?:\d+(?:,\d{3})*)?$/.test(s))
   const unfinished = simpleFraction && slots?.some(s => !/\d/.test(s))

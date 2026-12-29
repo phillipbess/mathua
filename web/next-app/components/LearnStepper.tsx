@@ -33,7 +33,7 @@ import { upcomingLocked, hrefConceptId, type Shelf, type LockedSuccessor } from 
 import { backTarget, learnConceptPath, pushReturn, studyConceptPath, withReturnStack, type ReturnEntry } from '../lib/learnReturn'
 import { fetchShelf } from '../lib/recommendations'
 import { REQUIRED_IN_A_ROW } from '../lib/progression'
-import { formatForGradingType, formatForQuestion, incompleteAnswerGuidance, type AnswerFormat } from '../lib/answerFormat'
+import { formatForGradingType, formatForQuestion, incompleteAnswerGuidance, asksForQuotientAndRemainder, QUOTIENT_REMAINDER_HINT, type AnswerFormat } from '../lib/answerFormat'
 import { countsAsMastered } from '../lib/progress'
 import { skyCheckGuide } from '../lib/nightfallSky'
 import { playCorrectAnswerSound } from '../lib/nightfallSound'
@@ -2668,7 +2668,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
           const options = parseChoices(qe.q.question)
           const hasChoices = options !== null
           const isSlice2Interactive = family && isSlice2InteractiveSubmission(conceptId, qe.q.question)
-          const isDivRemainder = family && conceptId === 'arith.div.long' && /quotient and remainder/i.test(qe.q.question)
+          const isDivRemainder = family && asksForQuotientAndRemainder(conceptId, qe.q.question)
           const familyWholeNumber = family && !hasChoices && !isSlice2Interactive && !isDivRemainder && format.inputMode === 'numeric' && (!conceptId.startsWith('frac.') || conceptId === 'frac.basics.parts') && !conceptId.startsWith('arith.dec.') && conceptId !== 'stat.data.line_plot'
           const practiceHint = hasChoices
             ? 'Tap an option or type its letter.'
@@ -2677,7 +2677,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
               : isSlice2Interactive && conceptId === 'geo.basic.angle_measure'
                 ? 'Align the yellow ray with the requested degree mark on the protractor, then press Check.'
                 : isDivRemainder
-                  ? 'Write the quotient, the letter R and the remainder.'
+                  ? QUOTIENT_REMAINDER_HINT
                   : family && conceptId === 'frac.ops.compare'
                     ? (/<,\s*=\s*or\s*>/i.test(qe.q.question) ? 'Tap <, = or > or type the symbol.' : 'Tap < or > or type the symbol.')
                     : family && ['arith.dec.add', 'frac.basics.number_line', 'frac.basics.equivalent'].includes(conceptId)

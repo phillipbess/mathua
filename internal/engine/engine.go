@@ -1223,6 +1223,9 @@ func (e *Engine) AnswerFormatFor(cid string) generator.AnswerFormat {
 // the exact form required for that prompt.
 func (e *Engine) AnswerFormatForQuestion(cid, question string) generator.AnswerFormat {
 	f := e.AnswerFormatFor(cid)
+	if e.grade4 && cid == "arith.div.long" && strings.Contains(strings.ToLower(question), "quotient and remainder") {
+		return generator.AnswerFormat{Hint: "Write the quotient, the letter R and the remainder.", InputMode: "text"}
+	}
 	if e.grade4 && cid == "arith.dec.intro" {
 		switch {
 		case strings.Contains(question, "Which decimal sits"), strings.Contains(question, "as a decimal"):

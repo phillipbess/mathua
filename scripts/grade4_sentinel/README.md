@@ -13,6 +13,8 @@ python -B scripts/grade4_sentinel/journey.py --channel chromium --reports ../nig
 
 Use `--channel msedge` on a Windows host with Edge, or `--channel chrome` with Chrome. Set `CC` for CGO if needed. Keep the output directory outside the checkout and give concurrent runs separate destinations. Each run begins with HOLD and uses a temporary database and isolated browser profiles. There is no need for a family account or an existing browser session.
 
+Sentinel builds in a temporary directory using the same default Next compiler as the packaged export. Reserve room for one temporary copy of the installed web dependencies. The browser checks that all four declared math font preloads resolve to WOFF2 assets. For two-part long division it also checks that unfinished responses can be resumed and never reach grading, then matches a completed response to SQLite.
+
 ## What the result establishes
 
 * [journey.py](journey.py) names the required Go groups and browser stages. The production Go service, exported web app and disposable SQLite data must agree on the same submitted answer. A skipped group, missing browser step or dirty checkout fails the run.

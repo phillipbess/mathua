@@ -8,6 +8,7 @@ import re
 import secrets
 import argparse
 import socket
+import shutil
 import sqlite3
 import subprocess
 import tempfile
@@ -168,18 +169,16 @@ def build(root, tmp, env, rev):
                    env=env, check=True, timeout=300)
     deps = root / "web/next-app/node_modules"
     require(deps.is_dir(), "install the worktree frontend dependencies")
-    link = app / "node_modules"
-    subprocess.run(["node", "-e", "require('fs').symlinkSync(process.argv[1], 'node_modules', 'junction')",
-                    str(deps)], cwd=app, check=True)
-    try:
-        for script in ["scripts/copy-mathlive-fonts.mjs", "scripts/build-graph.mjs",
-                       "scripts/build-flow-layout.mjs", "node_modules/next/dist/bin/next",
-                       "scripts/stamp-sw.mjs"]:
-            args = ["build", "--webpack"] if script.endswith("/next") else []
-            subprocess.run(["node", script, *args], cwd=app, env=env, check=True,
-                           stdout=subprocess.DEVNULL, timeout=420)
-    finally:
-        link.unlink() if link.is_symlink() else link.rmdir()
+    # Default Next builds must resolve their dependencies inside the snapshot.
+    # A junction plus --webpack changes the font filenames from the packaged build.
+    shutil.copytree(deps, app / "node_modules", symlinks=True,
+                    ignore=shutil.ignore_patterns(".cache", ".vite", ".vite-temp", ".turbo"))
+    for script in ["scripts/copy-mathlive-fonts.mjs", "scripts/build-graph.mjs",
+                   "scripts/build-flow-layout.mjs", "node_modules/next/dist/bin/next",
+                   "scripts/stamp-sw.mjs"]:
+        args = ["build"] if script.endswith("/next") else []
+        subprocess.run(["node", script, *args], cwd=app, env=env, check=True,
+                       stdout=subprocess.DEVNULL, timeout=420)
     require((app / "out/learn.html").exists(), "missing production lesson")
     return binary
 
