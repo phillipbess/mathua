@@ -1765,7 +1765,7 @@ func (e *Engine) SubmitAnswer(sessionID, studentID, attemptID, answer string, el
 	// Problem.Explanation). Return it on both branches: a correct answer still
 	// needs the reasoning that made it right. Grader feedback is empty on a
 	// correct grade, so gating on the verdict returned nothing at all there.
-	explanation := e.answerExplanation(sessionFields.conceptID, sessionFields.explanation, gr)
+	explanation := e.answerExplanation(sessionFields.conceptID, sessionFields.explanation, gr, answer, sessionFields.expectedAnswer)
 
 	taskType := TaskLesson
 	if sessionFields.isReview {
@@ -2421,7 +2421,7 @@ func (e *Engine) submitAnswerWithTask(studentID, conceptID, answer, expected str
 	if anchor, found := e.studyAnchorFor(studentID, conceptID, questionText); found {
 		explanation = anchor.Explanation
 	}
-	explanation = e.answerExplanation(conceptID, explanation, gr)
+	explanation = e.answerExplanation(conceptID, explanation, gr, answer, expected)
 	attemptEntry := storage.AttemptEntry{
 		SessionID:      sessionID,
 		StudentID:      studentID,

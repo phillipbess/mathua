@@ -94,6 +94,9 @@ html[data-nightfall] .lesson-diagram svg {
   max-height: none;
   height: auto;
 }
+html[data-nightfall] .enlarged-diagram .lesson-diagram svg {
+  max-width: none;
+}
 html[data-nightfall] .lesson-diagram text {
   font-family: var(--font-space-grotesk), system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
 }

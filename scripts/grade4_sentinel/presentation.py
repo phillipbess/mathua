@@ -2,6 +2,7 @@
 from contextlib import closing
 from html.parser import HTMLParser
 import json
+import math
 import re
 import sqlite3
 import time
@@ -12,7 +13,7 @@ from routes import attempts, lower_check, watch_assets
 from curriculum import verify_art, FIRST, LANTERN, evidence, inspect_lesson, inventory, normalize, require, verify_speech
 
 STAGES = ["deployed lesson contracts", "restored examples and speech", "Lantern studio replay",
-          "interrupted startup", "phone question and guidance"]
+          "interrupted startup", "phone question and guidance", "equivalent fractions and diagram scale"]
 MIXED = {
     ("frac.mixed.add", 1): "1 2/8 + 2 3/8 = 3 5/8",
     ("frac.mixed.add", 2): "1 5/6 + 2 4/6 = 4 3/6",
@@ -49,6 +50,36 @@ def displayed(locator):
     }""")
 
 
+def inspect_label_size(section, svg, label):
+    # Read the actual transformed glyph height after viewBox scaling.
+    def size():
+        return svg.evaluate("""el => Math.min(999, ...[...el.querySelectorAll('text, tspan')]
+            .filter(t => t.textContent.trim() && t.getClientRects().length)
+            .map(t => {
+                const m = t.getScreenCTM();
+                return parseFloat(getComputedStyle(t).fontSize) * Math.hypot(m.c, m.d);
+            }))""")
+
+    fitted = size()
+    if fitted >= 13.5:
+        return
+    control = section.get_by_role("button", name="Enlarge diagram", exact=True)
+    control.wait_for(state="visible", timeout=3000)
+    control.click()
+    region = section.get_by_role("region", name="Enlarged diagram, scroll sideways")
+    region.wait_for(state="visible")
+    require(size() >= 15.9, label + ": enlarged diagram still too small")
+    require(region.evaluate("""el => {
+        el.scrollLeft = el.scrollWidth;
+        const reach = el.querySelector('svg').getBoundingClientRect().right;
+        return el.tabIndex === 0 && reach <= el.getBoundingClientRect().right + 1 &&
+            document.documentElement.scrollWidth <= innerWidth;
+    }"""), label + ": diagram cannot be reached within the page")
+    section.get_by_role("button", name="Fit diagram", exact=True).click()
+    control.wait_for(state="visible")
+    require(abs(size() - fitted) < 0.1, label + ": cannot return to fitted size")
+
+
 def verify_picture(section, topic, index, lesson, label, art):
     key = (topic, index)
     kp = lesson["kps"][index-1]
@@ -59,6 +90,7 @@ def verify_picture(section, topic, index, lesson, label, art):
         # Verify the visible, sanitized asset. An unchanged alt label can mask
         # a diagram from a previous topic or a drawing stripped of its marks.
         verify_art(svg.evaluate("s => new XMLSerializer().serializeToString(s)"), art, label)
+        inspect_label_size(section, svg, label)
     figures = section.locator('[role=img]:not(svg),svg[role=img]:not(.lesson-diagram svg)')
     labels = figures.evaluate_all('els => els.filter(e => e.getClientRects().length).map(e => e.getAttribute("aria-label"))')
     wanted = [lesson["diagram_alt"]] if shared else []
@@ -261,6 +293,22 @@ def phone_question_flow(browser, base, db, wire):
             expect(card).not_to_have_text("", timeout=8000)
             at_rest(prompt)
         at_rest(page.get_by_test_id("think-before-reveal").nth(1))
+        bench = card.get_by_test_id("mixed-sub-workbench")
+        bench.get_by_role("button", name=re.compile("^Cut 1 whole")).click()
+        bench.get_by_label("Scratch wholes after trade").fill("3")
+        bench.get_by_label("Scratch fraction numerator after trade").fill("7")
+        type_answer("2 4/")
+        # Compare with the actual question, never with the contents of the scratch boxes.
+        question = normalize(displayed(prompt))
+        task = re.search(r"(\d+ \d+/\d+ - \d+ \d+/\d+)", question)
+        reminder = bench.get_by_test_id("working-expression")
+        at_rest(reminder)
+        expect(editor).to_be_in_viewport(ratio=1)
+        require(task and normalize(reminder.inner_text()) == task[1] + " = ?", "wrong subtraction beside answer")
+        require(bench.locator("p, button, input, span").evaluate_all(
+            "els => els.length > 6 && els.every(el => parseFloat(getComputedStyle(el).fontSize) >= 13.5)"
+        ), "small trading labels")
+        require(page.evaluate("document.documentElement.scrollWidth <= innerWidth"), "trading bench overflow")
         rows = attempts(db, uid)
         require(len(posts) == len(rows) == 2 and all(r[2] for r in rows), "unexpected lesson evidence")
         require(not missing, "mixed subtraction: failed app asset")
@@ -279,6 +327,59 @@ def phone_question_flow(browser, base, db, wire):
             expect(card).not_to_contain_text("number, fraction or mixed number")
             require(not missing, "mixed conversion: failed app asset")
     require(attempts(db, uid) == rows, "looking at conversions affected progress")
+
+
+def equivalent_feedback(browser, base, db, wire, capture_speech):
+    from playwright.sync_api import expect
+
+    tok, uid, state = learner(base, db, wire)
+    topic = "frac.mixed.convert"
+    # Select a served, reducible example and solve from its two operands only.
+    # An exhausted pool is missing coverage, never a successful skip.
+    for _ in range(6):
+        items = wire(f"lessons/{topic}/practice?count=10&kp_ordinal=2", tok)["questions"]
+        for item in items:
+            a, b = map(int, re.findall(r"\d+", item["question"]))
+            divisor = math.gcd(a, b)
+            if divisor > 1 and a % b:
+                break
+        else:
+            continue
+        break
+    else:
+        raise ValueError("no reducible conversion for alternate-answer check")
+
+    answer = f"{a//b} {(a%b)//divisor}/{b//divisor}"
+    working = f"{a//b} {a%b}/{b}"
+    link = f"{answer} = {working}."
+    bookmark(wire, tok, topic, 2, item)
+    with browser.new_context(viewport={"width": 390, "height": 844}, storage_state=state) as ctx:
+        missing = watch_assets(ctx, base)
+        page = ctx.new_page()
+        page.set_default_timeout(12000)
+        page.goto(base + "/learn?concept=" + topic)
+        editor = page.locator("math-field:visible").last
+        editor.click()
+        page.keyboard.type(answer, delay=30)
+        with page.expect_response(base + "/api/study/answer") as result:
+            page.get_by_role("button", name="Check", exact=True).last.click()
+        data = result.value.json()
+        require(result.value.ok and data["correct"] and data["expected_answer"] == working,
+                "simpler mixed number rejected or wrong key")
+        feedback = page.locator("[data-feedback-card]").first
+        expect(feedback).to_be_visible()
+        explanation = data["explanation"]
+        require(explanation.startswith(link) and explanation.count(working) > 1 and
+                feedback.inner_text().count(link) == 1, "accepted fraction not linked to the worked solution")
+        capture_speech(page)
+        feedback.get_by_role("button", name="Read aloud", exact=True).click()
+        utterances = page.evaluate("window.qaSpeech")
+        require(len(utterances) == 1, "missing or repeated fraction explanation")
+        verify_speech(explanation, utterances[0], "accepted equivalent mixed number")
+        rows = attempts(db, uid)
+        require(len(rows) == 1 and rows[0][0] == item["question"] and rows[0][2],
+                "alternate answer not credited exactly once on the original question")
+        require(not missing, "fraction feedback: failed app asset")
 
 
 def run(browser, base, db, wire, capture_speech, report):
@@ -376,5 +477,8 @@ def run(browser, base, db, wire, capture_speech, report):
         report["stage"] = STAGES[4]
         phone_question_flow(browser, base, db, wire)
         report["live"].append(STAGES[4])
+        report["stage"] = STAGES[5]
+        equivalent_feedback(browser, base, db, wire, capture_speech)
+        report["live"].append(STAGES[5])
     finally:
         ctx.close()

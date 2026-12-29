@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import Image from 'next/image'
 import DOMPurify from 'isomorphic-dompurify'
 
@@ -46,6 +46,66 @@ function loadMeta(): Promise<Record<string, DiagramMeta>> {
       .catch(() => ({}))
   }
   return metaCache
+}
+
+// Check rendered text size after the disclosure opens. SVG viewBox scaling
+// can make a 16px source label too small on a phone. Keep a fitted overview
+// and let the reader inspect the same drawing without widening the page.
+function FamilyDiagram({ children }: { children: React.ReactNode }) {
+  const pane = useRef<HTMLDivElement>(null)
+  const [width, setWidth] = useState(0)
+  const [expanded, setExpanded] = useState(false)
+
+  useEffect(() => {
+    const box = pane.current
+    if (!box || expanded) return
+    const measure = () => {
+      const svg = box.querySelector('svg')
+      if (!svg || !svg.getClientRects().length) return
+      let smallest = Infinity
+      for (const label of svg.querySelectorAll<SVGTextContentElement>('text, tspan')) {
+        const matrix = label.getScreenCTM?.()
+        if (!matrix || !label.textContent?.trim()) continue
+        const px = parseFloat(getComputedStyle(label).fontSize) * Math.hypot(matrix.c, matrix.d)
+        if (px > 0) smallest = Math.min(smallest, px)
+      }
+      setWidth(smallest < 13.5 ? Math.ceil(svg.getBoundingClientRect().width * 16 / smallest) : 0)
+    }
+    measure()
+    if (typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(measure)
+    observer.observe(box)
+    return () => observer.disconnect()
+  }, [expanded])
+
+  return (
+    <div className="min-w-0">
+      {width > 0 && (
+        <div className="mb-1 flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            className="min-h-[44px] text-sm font-semibold text-[#bfdbfe] underline underline-offset-4"
+            aria-expanded={expanded}
+            onClick={() => setExpanded(open => !open)}
+          >
+            {expanded ? 'Fit diagram' : 'Enlarge diagram'}
+          </button>
+          {expanded && <span className="text-sm text-[#cbd5e1]">Scroll sideways to see the rest.</span>}
+        </div>
+      )}
+      <div
+        ref={pane}
+        className="overflow-x-auto"
+        role={expanded ? 'region' : undefined}
+        tabIndex={expanded ? 0 : undefined}
+        aria-label={expanded ? 'Enlarged diagram, scroll sideways' : undefined}
+      >
+        <div className={expanded ? 'enlarged-diagram' : undefined} style={expanded ? { width } : undefined}>
+          {children}
+        </div>
+      </div>
+    </div>
+  )
 }
 
 // Lesson diagram with the recolor policy applied: SVGs inline sanitized
@@ -100,7 +160,7 @@ export default function LessonDiagram({ src, alt, maxHeight = 180 }: LessonDiagr
       />
     )
   }
-  return (
+  const drawing = (
     <div
       className="lesson-diagram"
       role="img"
@@ -113,4 +173,7 @@ export default function LessonDiagram({ src, alt, maxHeight = 180 }: LessonDiagr
       dangerouslySetInnerHTML={{ __html: inline }} // aislop-ignore-line security/dangerously-set-innerhtml -- inline is DOMPurify-sanitized upstream SVG set via sanitizeSvg(); raw fetch output never reaches the DOM
     />
   )
+  return process.env.MATHUA_GRADE4 === '1'
+    ? <FamilyDiagram key={src}>{drawing}</FamilyDiagram>
+    : drawing
 }

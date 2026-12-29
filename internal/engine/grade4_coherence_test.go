@@ -6255,6 +6255,37 @@ func TestGrade4AnswerIntegrityFormatAndGradingSentinel(t *testing.T) {
 	t.Setenv("MATHUA_GRADE4", "0")
 	engOff := engine.New(store, dag, reg, nil, nil)
 
+	// Use the actual anchored verdict. Equal values can still be the wrong
+	// requested form, and an identical form needs no extra explanation.
+	for i, tc := range []struct {
+		id, question, key, answer, link string
+		correct                         bool
+	}{
+		{"frac.mixed.convert", "Convert 20/8 to a mixed number.", "2 4/8", "2 1/2", "2 1/2 = 2 4/8.", true},
+		{"frac.mixed.convert", "Convert 2 2/6 to an improper fraction.", "14/6", "7/3", "7/3 = 14/6.", true},
+		{"frac.mixed.sub", "Subtract the mixed numbers 6 4/12 - 3 1/12.", "3 3/12", "3 1/4", "3 1/4 = 3 3/12.", true},
+		{"frac.mixed.convert", "Convert 20/8 to a mixed number.", "2 4/8", "2 4/8", "", true},
+		{"frac.mixed.convert", "Convert 14/4 to a mixed number.", "3 2/4", "7/2", "", false},
+		{"frac.mixed.convert", "Convert 14/4 to a mixed number.", "3 2/4", "3 1/4", "", false},
+	} {
+		st, err := store.CreateStudent(fmt.Sprintf("Form contrast %d", i))
+		if err != nil {
+			t.Fatal(err)
+		}
+		work := "Worked answer: " + tc.key
+		engG4.SetStudyAnchorBatch(st.ID, tc.id, map[string]engine.Anchor{tc.question: {Answer: tc.key, Explanation: work}})
+		got, err := engG4.SubmitStudyAnswer(st.ID, tc.id, tc.answer, 7, tc.question)
+		if err != nil || got.Correct != tc.correct || !strings.Contains(got.Explanation, work) {
+			t.Fatalf("form grade or working changed on %q: %+v %v", tc.answer, got, err)
+		}
+		if tc.link != "" && !strings.HasPrefix(got.Explanation, tc.link) {
+			t.Errorf("missing connection %q before %q", tc.link, got.Explanation)
+		}
+		if strings.Contains(got.Explanation, "Both show the same amount.") != (tc.link != "") {
+			t.Errorf("misplaced equivalence on %q: %q", tc.answer, got.Explanation)
+		}
+	}
+
 	// 1. All 74 topics: advertised hints match grader expectations.
 	topics := append([]concepts.Grade4Topic{{ID: "arith.mult.double"}}, concepts.Grade4ReviewedTopics()...)
 	for _, topic := range topics {

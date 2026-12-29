@@ -285,7 +285,7 @@ function MixedSubBench({
   if (!locked && fadeReference) {
     return (
       <div className="mt-3 rounded-lg border border-[#314870] bg-[#101b35] p-3" data-testid="mixed-sub-faded">
-        <p className="font-mono text-[11px] text-[#9bb6de]">
+        <p className="font-mono text-sm text-[#9bb6de]">
           Decide mentally whether to trade 1 whole into equal parts — the fraction proof appears after you check.
         </p>
       </div>
@@ -297,11 +297,11 @@ function MixedSubBench({
     const resN = needsBorrow ? n1 + den - n2 : n1 - n2
     return (
       <div className="mt-3 rounded-lg border border-[#314870] bg-[#101b35] p-3" data-testid="mixed-sub-proof">
-        <p className="font-mono text-[11px] text-[#cfe4ff]">
+        <p className="font-mono text-sm text-[#cfe4ff]">
           Subtraction proof ({w1} {n1}/{den} − {w2} {n2}/{den})
         </p>
         {needsBorrow ? (
-          <div className="mt-2 space-y-1 font-mono text-xs">
+          <div className="mt-2 space-y-1 font-mono text-sm">
             <p className="text-[#fbbf24]">
               Trade 1 whole = {den}/{den}: {w1} {n1}/{den} = {w1 - 1} {n1 + den}/{den}
             </p>
@@ -313,7 +313,7 @@ function MixedSubBench({
             </p>
           </div>
         ) : (
-          <div className="mt-2 space-y-1 font-mono text-xs">
+          <div className="mt-2 space-y-1 font-mono text-sm">
             <p className="text-[#cbd5e1]">
               {n1}/{den} ≥ {n2}/{den}, so no trade needed.
             </p>
@@ -338,7 +338,7 @@ function MixedSubBench({
   return (
     <div className="mt-3 rounded-lg border border-[#314870] bg-[#101b35] p-3" data-testid="mixed-sub-workbench">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="font-mono text-[11px] text-[#cfe4ff]">
+        <p className="font-mono text-sm text-[#cfe4ff]">
           Starting amount: {w1} {n1}/{den}
         </p>
         <div className="flex flex-wrap items-center gap-2">
@@ -346,7 +346,7 @@ function MixedSubBench({
             type="button"
             disabled={disabled || cutWhole}
             onClick={() => setScratch(prev => ({ ...prev, cut: '1' }))}
-            className="rounded border border-[#fbbf24]/70 bg-[#142347] px-3 py-1.5 font-mono text-[11px] text-[#fbbf24] hover:bg-[#fbbf24]/10 disabled:opacity-40 min-h-[44px]"
+            className="rounded border border-[#fbbf24]/70 bg-[#142347] px-3 py-1.5 font-mono text-sm text-[#fbbf24] hover:bg-[#fbbf24]/10 disabled:opacity-40 min-h-[44px]"
           >
             Cut 1 whole into {den} equal pieces
           </button>
@@ -354,7 +354,7 @@ function MixedSubBench({
             type="button"
             disabled={disabled || (!cutWhole && !scratchWholes && !scratchNum)}
             onClick={() => setScratch({})}
-            className="shrink-0 whitespace-nowrap font-mono text-[11px] text-[#9bb6de] hover:text-white underline disabled:opacity-40 min-h-[44px] inline-flex items-center px-2"
+            className="shrink-0 whitespace-nowrap font-mono text-sm text-[#9bb6de] hover:text-white underline disabled:opacity-40 min-h-[44px] inline-flex items-center px-2"
           >
             Reset
           </button>
@@ -364,7 +364,7 @@ function MixedSubBench({
       {/* Visual bars: all bars share the exact same 1-whole width (1:1 unit scale) */}
       <div className="mt-2.5 space-y-2">
         <div className="space-y-1" aria-label="Whole bars">
-          <p className="font-mono text-[10px] text-[#9bb6de]">
+          <p className="font-mono text-sm text-[#9bb6de]">
             Intact wholes ({intactCount} {intactCount === 1 ? 'whole' : 'wholes'} — same 1-whole width as below):
           </p>
           <div className="space-y-1">
@@ -372,7 +372,7 @@ function MixedSubBench({
               <div
                 key={idx}
                 data-testid="mixed-sub-whole-bar"
-                className="h-6 w-full rounded-sm border border-[#60a5fa] bg-[#60a5fa]/30 flex items-center justify-center font-mono text-[11px] font-bold text-[#f1f5f9]"
+                className="h-6 w-full rounded-sm border border-[#60a5fa] bg-[#60a5fa]/30 flex items-center justify-center font-mono text-sm font-bold text-[#f1f5f9]"
               >
                 1 whole
               </div>
@@ -381,7 +381,7 @@ function MixedSubBench({
         </div>
         {cutWhole && (
           <div data-testid="mixed-sub-sliced-whole" className="space-y-1">
-            <p className="font-mono text-[10px] text-[#fbbf24]">
+            <p className="font-mono text-sm text-[#fbbf24]">
               1 cut whole ({den} equal pieces = {den}/{den}):
             </p>
             <div
@@ -399,7 +399,7 @@ function MixedSubBench({
           </div>
         )}
         <div className="space-y-1">
-          <p className="font-mono text-[10px] text-[#9bb6de]">
+          <p className="font-mono text-sm text-[#9bb6de]">
             Starting fraction bar ({n1}/{den} of 1 whole shaded):
           </p>
           <div
@@ -422,7 +422,7 @@ function MixedSubBench({
       </div>
 
       {/* Optional blank scratchpad where learner computes rewritten mixed form themselves */}
-      <div className="mt-3 flex flex-wrap items-center gap-2 font-mono text-[11px] text-[#9bb6de]">
+      <div className="mt-3 flex flex-wrap items-center gap-2 font-mono text-sm text-[#9bb6de]">
         <span>Optional scratch rewrite:</span>
         <input
           type="text"
@@ -433,7 +433,7 @@ function MixedSubBench({
           value={scratchWholes}
           onChange={e => setScratch(prev => ({ ...prev, wholes: e.target.value }))}
           placeholder="?"
-          className="w-12 min-h-[44px] rounded border border-[#314870] bg-[#0d1221] px-2 text-center text-xs text-[#f1f5f9] placeholder:text-[#64748b]"
+          className="w-12 min-h-[44px] rounded border border-[#314870] bg-[#0d1221] px-2 text-center text-base text-[#f1f5f9] placeholder:text-[#64748b]"
         />
         <span>wholes and</span>
         <input
@@ -445,13 +445,20 @@ function MixedSubBench({
           value={scratchNum}
           onChange={e => setScratch(prev => ({ ...prev, num: e.target.value }))}
           placeholder="?"
-          className="w-12 min-h-[44px] rounded border border-[#314870] bg-[#0d1221] px-2 text-center text-xs text-[#f1f5f9] placeholder:text-[#64748b]"
+          className="w-12 min-h-[44px] rounded border border-[#314870] bg-[#0d1221] px-2 text-center text-base text-[#f1f5f9] placeholder:text-[#64748b]"
         />
         <span>/{den}</span>
       </div>
 
-      <p className="mt-2 font-mono text-[11px] text-[#9bb6de]">
-        Decide whether you have enough pieces to subtract — cut 1 whole only if you need more parts, then type the final answer below.
+      <p className="mt-2 font-mono text-sm text-[#9bb6de]">
+        Cut 1 whole only if you need more pieces.
+      </p>
+      <p
+        data-testid="working-expression"
+        aria-hidden="true"
+        className="mt-3 text-center text-lg font-semibold text-[#fff9ec] sm:hidden"
+      >
+        {w1} {n1}/{den} − {w2} {n2}/{den} = ?
       </p>
     </div>
   )

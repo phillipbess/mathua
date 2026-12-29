@@ -1451,9 +1451,33 @@ func (e *Engine) grade4GradeAnswer(conceptID, question, expectedAnswer, userAnsw
 	return grader.Result{}, false
 }
 
+// Rebuild only the numeric parts. Preserve each original denominator to
+// connect an accepted simplification to the steps in the worked example.
+func g4FractionDisplay(s string) (string, *big.Rat) {
+	if w, n, d, ok := g4ParseMixedNumber(s); ok {
+		return fmt.Sprintf("%d %d/%d", w, n, d), g4MixedRat(w, n, d)
+	}
+	if n, d, ok := g4ParseSimpleFraction(s); ok {
+		return fmt.Sprintf("%d/%d", n, d), big.NewRat(n, d)
+	}
+	if n, err := strconv.ParseInt(g4CleanMath(s), 10, 64); err == nil && n >= 0 {
+		return strconv.FormatInt(n, 10), big.NewRat(n, 1)
+	}
+	return "", nil
+}
+
 // Learn and Review display the explanation. Keep the specific form cue
 // alongside the working when the submitted value alone is insufficient.
-func (e *Engine) answerExplanation(id string, explanation string, result grader.Result) string {
+func (e *Engine) answerExplanation(id, explanation string, result grader.Result, submitted, expected string) string {
+	if e.grade4 && result.Correct && submitted != expected &&
+		(strings.HasPrefix(id, "frac.") || id == "arith.dec.intro" || id == "arith.dec.add" || id == "stat.data.line_plot") {
+		from, a := g4FractionDisplay(submitted)
+		to, b := g4FractionDisplay(expected)
+		if a != nil && b != nil && from != to && a.Cmp(b) == 0 {
+			link := fmt.Sprintf("%s = %s. Both show the same amount.", from, to)
+			return strings.TrimSpace(link + "\n\n" + explanation)
+		}
+	}
 	if explanation == "" {
 		return result.Feedback
 	}
