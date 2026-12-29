@@ -75,6 +75,7 @@ GROUPS = {
     "./internal/engine": [
         "MCShortcutIntegrity", "PracticeCooldownLocalDayDSTAndMidnight",
         "PlacementCoreDelayedConfirmationAndMasteryIntegrity", "BlindReviewHoldRepairsAndSentinelGuards",
+        "PlacementSeededSkipGuard",
         "DistributionIntegrity", "AnswerIntegrityFormatAndGradingSentinel", "ComparisonSymbolIntegritySentinel",
         "SentinelFirstProof",
         "SentinelNegatedStemMisrouting", "SentinelNoUnobservedAttribution",

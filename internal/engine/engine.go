@@ -4426,6 +4426,11 @@ func (e *Engine) propagateWeakness(studentID string) error {
 	for cid, w := range weakness {
 		if w > 0.3 {
 			for _, dep := range e.dag.DependentsOf(cid) {
+				// A weak prerequisite alone must not reopen a clean direct placement
+				// pass for practice. Inferred passes and later attempts still count.
+				if e.grade4 && isGrade4DirectPlacementCleared(progress[dep.ID]) {
+					continue
+				}
 				newW := w * 0.3
 				if current := weakness[dep.ID]; current < newW && targetWeakness[dep.ID] < newW {
 					targetWeakness[dep.ID] = newW

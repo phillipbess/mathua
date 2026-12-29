@@ -181,7 +181,7 @@ class JourneyControls(unittest.TestCase):
         self.assertIn("phone question, guidance and Sky return", j.presentation.STAGES)
         self.assertIn("equivalent fractions and diagram scale", j.presentation.STAGES)
         self.assertIn("interrupted startup", j.presentation.STAGES)
-        self.assertEqual(sum(len(group) for group in j.GROUPS.values()), 61)
+        self.assertEqual(sum(len(group) for group in j.GROUPS.values()), 62)
         self.assertEqual(j.recovery.STAGES, ["quiet queue and saved lessons", "ones-digit contrast",
                                              "factor direction contrast", "interrupted product recovery",
                                              "live Sky topic continuity", "finished round after restart",
@@ -198,6 +198,7 @@ class JourneyControls(unittest.TestCase):
                      "LessonFollowUp", "FollowUpAfterOtherWork", "LessonPrivacyAndClue", "PlacementWarmups"):
             self.assertIn(name, j.GROUPS["./internal/server"])
         self.assertIn("ComparisonSymbolIntegritySentinel", j.GROUPS["./internal/engine"])
+        self.assertIn("PlacementSeededSkipGuard", j.GROUPS["./internal/engine"])
         self.assertIn("SentinelNoBareSolutionFirstCue", j.GROUPS["./internal/engine"])
         self.assertIn("CompareExplanationAndWholeSizeIntegrity", j.GROUPS["./internal/generator/fractions"])
         self.assertEqual(len(j.MAINTENANCE), 4)
