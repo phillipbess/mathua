@@ -1361,6 +1361,10 @@ describe('Recovery HOLD regressions: reload support, protective cooldown and reg
         1,
         expect.objectContaining({ kp_ordinal: sc.kpOrdinal, focus: sc.wantFocus }),
       )
+      // Prefetch may add another problem after the one the child just
+      // missed. The last exclusion determines the fallback on a small bank.
+      const retry = vi.mocked(api.getLessonPractice).mock.calls.find(([, count, opts]) => count === 1 && opts?.focus === sc.wantFocus)
+      expect(retry?.[2]?.exclude?.at(-1)).toBe(sc.missedQ)
       expect(bookmark?.retry_focus).toBe(sc.wantFocus)
     })
     firstMount.unmount()

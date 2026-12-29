@@ -15,9 +15,57 @@ import (
 	"github.com/chuma-beep/mathua/internal/storage"
 )
 
+// A new object can describe the same turn. Even after all seven non-unit
+// turns have been seen, a one-question retry can avoid the most recent one.
+func verifyExhaustedCircleTurns(t *testing.T) {
+	const topic = "geo.basic.angles"
+	turn := regexp.MustCompile(`turns through [0-9/]+ `)
+	for _, tc := range []struct {
+		focus, question string
+		values          []string
+		freshSeed       int
+	}{
+		{"non_unit_circle_turn", "A spinner arrow turns through %s of a full 360-degree circle. How many degrees did it turn?",
+			[]string{"3/8", "2/5", "7/12", "3/5", "5/8", "2/3", "3/4"}, 8716},
+		{"non_unit_circle_turn_reverse", "A clock dial hand turns through %s one-degree angles (each is 1/360 of a full circle). What fraction of a full circle is that turn?",
+			[]string{"135", "144", "210", "216", "225", "240", "270"}, 8685},
+	} {
+		h, reboot := durableFixture(t, true)
+		who := decisionLearner(t, h, topic)
+		inDirection := func(q string) bool {
+			got := turn.FindString(q)
+			return got != "" && strings.Contains(got, "/") == (tc.focus == "non_unit_circle_turn")
+		}
+		for i, last := range tc.values {
+			path := fmt.Sprintf("/api/lessons/%s/practice?count=1&kp_ordinal=3&focus=%s&seed=%d", topic, tc.focus, 7191*(i+8))
+			exclusions := url.Values{}
+			for j := 1; j <= len(tc.values); j++ {
+				value := tc.values[(i+j)%len(tc.values)]
+				exclusions.Add("exclude", fmt.Sprintf(tc.question, value))
+			}
+			got := decisionPractice(t, h, who, path+"&"+exclusions.Encode())
+			if len(got) != 1 || !inDirection(got[0]) || strings.Contains(got[0], "turns through "+last+" ") {
+				t.Errorf("%s retry after %s should be one different turn, got %v", tc.focus, last, got)
+			}
+		}
+		// With a fresh bank and no client exclusions, the saved practice
+		// answer still rules out the same turn under another object's name.
+		prefix := fmt.Sprintf("/api/lessons/%s/practice?count=3&kp_ordinal=3&focus=%s&difficulty=0.55&seed=", topic, tc.focus)
+		first := decisionPractice(t, h, who, prefix+"4420")[0]
+		decisionSubmission(t, h, who, topic, first)
+		h = reboot()
+		for _, q := range decisionPractice(t, h, who, prefix+strconv.Itoa(tc.freshSeed)) {
+			if !inDirection(first) || !inDirection(q) || turn.FindString(q) == turn.FindString(first) {
+				t.Errorf("turn repeated on restart from %q to %q", first, q)
+			}
+		}
+	}
+}
+
 // Change the nouns or clause order without making the arithmetic fresh.
 // Conversely an equal result alone must not suppress a different question.
 func verifyPracticeStoryFreshness(t *testing.T) {
+	t.Run("turns", verifyExhaustedCircleTurns)
 	const packing = "arith.div.interpret_remainder"
 	const comparison = "arith.word.comparison"
 	const trays = "You need to pack 30 muffins. Each tray holds 6 muffins. At least how many trays are needed to fit every muffin?"
@@ -97,8 +145,24 @@ func verifyPracticeStoryFreshness(t *testing.T) {
 						exclusions.Add("exclude", fmt.Sprintf("There are %d campers, and each van holds %d campers. At least how many vans are needed for everyone?", size*groups, size))
 					}
 				}
-				for _, q := range decisionPractice(t, h, who, prefix+seed+"&"+exclusions.Encode()) {
+				batch := decisionPractice(t, h, who, prefix+seed+"&"+exclusions.Encode())
+				if len(batch) != 3 {
+					t.Errorf("exhausted practice requested three questions, got %d", len(batch))
+				}
+				for _, q := range batch {
 					checkPackingDecision(t, tc.focus, q)
+				}
+				// Learn asks for one targeted retry. Change only the last
+				// exclusion and keep that calculation out of the first slot.
+				exclusions.Add("exclude", batch[0])
+				single := strings.Replace(prefix, "count=3", "count=1", 1)
+				retry := decisionPractice(t, h, who, single+seed+"&"+exclusions.Encode())
+				if len(retry) != 1 {
+					t.Errorf("exhausted retry requested one question, got %d", len(retry))
+				}
+				checkPackingDecision(t, tc.focus, retry[0])
+				if g4PracticeCalcKey(packing, retry[0]) == g4PracticeCalcKey(packing, batch[0]) {
+					t.Errorf("exhausted retry repeated the last calculation despite alternatives")
 				}
 			}
 		})

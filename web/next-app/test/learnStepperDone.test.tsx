@@ -1175,7 +1175,8 @@ describe('LearnStepper question handoff', () => {
 
       await waitFor(() => {
         const calls = vi.mocked(getLessonPractice).mock.calls
-        expect(calls.some(([, count, opts]) => count === 1 && opts?.focus === 'non_unit_circle_turn')).toBe(true)
+        const retry = calls.find(([, count, opts]) => count === 1 && opts?.focus === 'non_unit_circle_turn')
+        expect(retry?.[2]?.exclude?.at(-1)).toContain('turns through 7/12 of a full')
       }, { timeout: 4000 })
 
       await screen.findByText(/3\/8 of a full 360-degree circle/, undefined, { timeout: 4000 })
@@ -1226,7 +1227,8 @@ describe('LearnStepper question handoff', () => {
 
       await waitFor(() => {
         const calls = vi.mocked(getLessonPractice).mock.calls
-        expect(calls.some(([, count, opts]) => count === 1 && opts?.focus === 'non_unit_circle_turn_reverse')).toBe(true)
+        const retry = calls.find(([, count, opts]) => count === 1 && opts?.focus === 'non_unit_circle_turn_reverse')
+        expect(retry?.[2]?.exclude?.at(-1)).toContain('turns through 150 one-degree angles')
       }, { timeout: 4000 })
 
       await screen.findByText(/225 one-degree angles/, undefined, { timeout: 4000 })

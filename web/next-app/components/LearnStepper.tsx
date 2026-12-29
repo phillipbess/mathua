@@ -1380,11 +1380,16 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
   // When a targeted recovery focus is requested (for example after a missed
   // same-numerator comparison), discard the prefetched buffer and fetch one
   // fresh matching prompt so the learner confronts the same reasoning directly.
-  async function takeNext(diff: number, focus?: string): Promise<PracticeQuestion | null> {
+  async function takeNext(diff: number, focus?: string, previous?: string): Promise<PracticeQuestion | null> {
     if (focus) {
       const epoch = practiceEpochRef.current + 1
       practiceEpochRef.current = epoch
       setBuffer([])
+      // Prefetch can put unseen questions after the one just answered. If
+      // the bank runs out, the server rotates away from the last exclusion.
+      if (family && previous) {
+        seenRef.current = [...seenRef.current.filter(q => q !== previous), previous].slice(-20)
+      }
       try {
         const fresh = await refill(diff, seenRef.current, kpIndex + 1, epoch, focus, 1)
         if (practiceEpochRef.current !== epoch) return null
@@ -1595,7 +1600,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
    * stranded by a 200 with an empty array has no business relying on the server not to.
    */
   async function continueInSection(from: QEntry, diff: number, focus?: string) {
-    const nq = await takeNext(diff, focus)
+    const nq = await takeNext(diff, focus, from.q.question)
     if (nq) {
       persistLessonState({
         concept_id: conceptId,
@@ -1928,7 +1933,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
             // Engine cooldown is active for this concept: preserve the saved
             // bookmark with a fresh pending question when available and surface
             // the scheduled alternative from /api/next instead of appending retries.
-            const nq = await takeNext(Math.max(0.3, nextDiff - 0.1), retryFocus)
+            const nq = await takeNext(Math.max(0.3, nextDiff - 0.1), retryFocus, entry.q.question)
             if (lessonSessionEpochRef.current !== submitSession) return
             if (nq) {
               persistLessonState({
@@ -1967,7 +1972,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
           }
           if (m >= 3) {
             // Safety net only: note + easier question below, prereq links.
-            const nq = await takeNext(Math.max(0.3, nextDiff - 0.1), retryFocus)
+            const nq = await takeNext(Math.max(0.3, nextDiff - 0.1), retryFocus, entry.q.question)
             if (nq) {
               persistLessonState({
                 concept_id: conceptId,

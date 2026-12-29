@@ -2598,7 +2598,7 @@ func (s *Server) handleLessonConcept(w http.ResponseWriter, r *http.Request) {
 				}
 				seenMatched[dedupKey] = true
 				fallback = append(fallback, p)
-				isExcluded := excluded[p.Question] || excluded[stem] || (calcKey != "" && excludedCalc[calcKey]) || g4CircleTurnExcluded(excluded, focus, p)
+				isExcluded := excluded[p.Question] || excluded[stem] || (calcKey != "" && excludedCalc[calcKey])
 				if !isExcluded {
 					isRecent := recent[stem] || (calcKey != "" && recentCalc[calcKey])
 					if !isRecent {
@@ -2753,6 +2753,12 @@ func (s *Server) handleLessonConcept(w http.ResponseWriter, r *http.Request) {
 				fresh = append(append([]generator.Problem{}, fresh[1:]...), fresh[0])
 			}
 		}
+	}
+	// Learn tracks every returned question as seen. Once the pool runs out,
+	// rotate away from the last task before limiting the fallback to the
+	// requested batch. Only anchor the questions we actually send.
+	if s.grade4 && len(fresh) > count {
+		fresh = fresh[:count]
 	}
 	problems = fresh
 	if len(problems) == 0 {
@@ -2988,11 +2994,18 @@ func preferUnseenPractice[T any](items []T, recent map[string]bool, question fun
 
 var g4FracPairLatexRe = regexp.MustCompile(`\\frac\{(\d+)\}\{(\d+)\}`)
 
+// Identify the turn independently of the object but keep the two directions
+// distinct. Use the same key for recent history, exclusions and fallback.
+var g4CircleTurnCalcRe = regexp.MustCompile(`\bturns through (?:\d+/\d+ of a full|\d+ one-degree angles)\b`)
+
 // g4PracticeCalcKey returns a canonical calculation signature for word
 // stories whose identical arithmetic can reappear under different nouns or
 // clause orders. Preserves denominator, decision (join vs missing) and distinct
 // operand pairs that happen to share the same result.
 func g4PracticeCalcKey(conceptID, question string) string {
+	if conceptID == "geo.basic.angles" {
+		return g4CircleTurnCalcRe.FindString(question)
+	}
 	if conceptID == "arith.div.interpret_remainder" || conceptID == "arith.word.comparison" {
 		return g4StoryCalcKey(conceptID, question)
 	}
@@ -3048,27 +3061,6 @@ func preferUnseenPracticeWithCalc[T any](items []T, recent, recentCalc map[strin
 		return items
 	}
 	return fresh
-}
-
-// g4CircleTurnExcluded checks whether a circle-turn retry repeats the same
-// fraction (forward) or degree count (reverse) as an excluded prompt even
-// under a different context skin.
-func g4CircleTurnExcluded(excluded map[string]bool, focus string, p generator.Problem) bool {
-	var needle string
-	if focus == "non_unit_circle_turn" && p.Facts["num"] != "" && p.Facts["den"] != "" {
-		needle = "turns through " + p.Facts["num"] + "/" + p.Facts["den"] + " of a full"
-	} else if focus == "non_unit_circle_turn_reverse" && p.Facts["deg"] != "" {
-		needle = "turns through " + p.Facts["deg"] + " one-degree angles"
-	}
-	if needle == "" {
-		return false
-	}
-	for ex := range excluded {
-		if strings.Contains(ex, needle) {
-			return true
-		}
-	}
-	return false
 }
 
 // POST /api/goals/xp  Body: { "goal": 200 }
