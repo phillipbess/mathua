@@ -251,6 +251,7 @@ const VALID_RETRY_FOCUSES = new Set([
   'left_of_1',
   'exact_fit',
   'ones_contrast',
+  'parity_contrast',
   'factor_contrast',
   'regroup',
 ])
@@ -260,6 +261,7 @@ function sanitizeRetryFocus(value: unknown, answered: number, correct: number, c
   const trimmed = value.trim()
   if (!trimmed || !VALID_RETRY_FOCUSES.has(trimmed)) return undefined
   if (answered <= 0 || answered <= correct) return undefined
+  if (trimmed === 'parity_contrast' && (conceptId !== 'arith.factor.even_odd' || kpIndex == null || kpIndex < 0 || kpIndex > 2)) return undefined
   if (trimmed === 'ones_contrast' && (conceptId !== 'arith.factor.even_odd' || kpIndex !== 0)) return undefined
   if (trimmed === 'factor_contrast' && (conceptId !== 'arith.factor.multiple' || kpIndex !== 1)) return undefined
   if (trimmed === 'regroup' && conceptId === 'arith.add.four_digit' && kpIndex === 2) return undefined
@@ -479,6 +481,8 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
   const [diagramMaxHeight, setDiagramMaxHeight] = useState<number | undefined>(undefined)
   const [kpIndex, setKpIndex] = useState(0)
   const [lantern, setLantern] = useState<LanternPage>()
+  const [needsQuestion, setNeedsQuestion] = useState(false)
+  const [roundFinishedAt, setRoundFinishedAt] = useState<string>()
   const [readiness, setReadiness] = useState<ReadinessRes | null>(null)
   // The server refused this topic because its prerequisites are unmet. The
   // practice endpoint enforces this; the UI renders the explanation so a locked
@@ -779,6 +783,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
     lessonSessionEpochRef.current += 1
     practiceStartedRef.current = false
     lessonRecordedRef.current = false
+    setRoundFinishedAt(undefined)
     setStartingPractice(false)
     setLoading(true)
     setError('')
@@ -824,6 +829,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
         if (serverRes.authoritative) {
           candidate = serverRes.state
           if (!candidate) {
+            setRoundFinishedAt(serverRes.roundFinishedAt)
             clearLocalLessonState(conceptId)
           }
         } else {
@@ -938,6 +944,11 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
       if (!stillCurrent()) return
       if (pr.lantern) { setLantern(pr.lantern); return }
       const first = savedPending ?? pr.questions[0]
+      if (isFamilyMode && !first) {
+        setNeedsQuestion(true)
+        return
+      }
+      setNeedsQuestion(false)
       seenRef.current = savedPending
         ? [savedPending.question, ...pr.questions.map(q => q.question)]
         : pr.questions.map(q => q.question)
@@ -1214,7 +1225,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
   const isMastered = family
     ? readiness?.independent_mastered === true
     : readiness?.state === 'mastered'
-  const recentFinish = family && !isMastered && entries.length === 1 && lastEntryKind === 'intro' && justFinishedLesson(conceptTitle)
+  const recentFinish = family && !isMastered && entries.length === 1 && lastEntryKind === 'intro' && justFinishedLesson(conceptTitle, roundFinishedAt)
   const hasDone = entries.some(e => e.kind === 'done')
   const hasBlockEnd = entries.some(e => e.kind === 'study_block_end')
   const hasCooldown = entries.some(e => e.kind === 'cooldown')
@@ -1386,6 +1397,12 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
    * over" means the same thing whichever caused it.
    */
   async function advanceSection(from: QEntry, why: 'complete' | 'exhausted') {
+    // The Grade 4 server returns a fresh question or an error. A failed
+    // refill cannot complete a section. Keep the post-grade bookmark.
+    if (family && why === 'exhausted') {
+      if (stillCurrent()) setNeedsQuestion(true)
+      return
+    }
     const total = Math.max(kps.length, 1)
     const note = why === 'exhausted'
       ? 'This topic ran out of new questions, so the section ended here.'
@@ -1394,7 +1411,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
       clearPendingSaveTimer()
       if (family && conceptId !== 'arith.mult.double') {
         clearLocalLessonState(conceptId)
-        void clearLessonState(conceptId, saveSeqRef.current)
+        void clearLessonState(conceptId, saveSeqRef.current, 'finished')
       }
       if (family && !lessonRecordedRef.current) {
         lessonRecordedRef.current = true
@@ -1427,6 +1444,10 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
     } catch {}
     if (practiceEpochRef.current !== epoch) return
     const [nq, ...rest] = fresh
+    if (family && !nq) {
+      if (stillCurrent()) setNeedsQuestion(true)
+      return
+    }
     setBuffer(rest)
     setEntries(prev => [...prev, { key: nextKey(), kind: 'kpdiv', kpIndex: ni }])
     if (nq) {
@@ -1444,10 +1465,6 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
       ])
     } else {
       clearPendingSaveTimer()
-      if (family && conceptId !== 'arith.mult.double') {
-        clearLocalLessonState(conceptId)
-        void clearLessonState(conceptId, saveSeqRef.current)
-      }
       setEntries(prev => [
         ...prev,
         {
@@ -1589,9 +1606,12 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
                   : angleCircleFocus ?? extraFacetFocus
       }
       const pendingRegroupCheck = family && res.correct && activeRetryFocusRef.current === 'regroup' && !promptNeedsRegroup(conceptId, entry.q.question)
+      // The first correct retry may have repeated the same answer. Ask for
+      // a contrast only during recovery, never a fixed pattern in ordinary play.
+      const parityRecovery = conceptId === 'arith.factor.even_odd' && sectionMissesRef.current > 0 && consecutive === 0
       const nextRetryFocus = family
         ? (res.correct
-          ? (pendingRegroupCheck ? 'regroup' : undefined)
+          ? (pendingRegroupCheck ? 'regroup' : parityRecovery ? 'parity_contrast' : undefined)
           : computeRetryFocusForMiss())
         : undefined
       const nextSectionMisses = family
@@ -1609,7 +1629,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
         if (willAdvance && entry.kpIndex + 1 >= total) {
           clearPendingSaveTimer()
           clearLocalLessonState(conceptId)
-          void clearLessonState(conceptId, saveSeqRef.current)
+          void clearLessonState(conceptId, saveSeqRef.current, 'finished')
           if (!lessonRecordedRef.current) {
             lessonRecordedRef.current = true
             recordStudySessionEvent('lesson_done', conceptTitle)
@@ -3005,6 +3025,20 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
             </div>
           )
         })}
+        {family && needsQuestion && (
+          <div role="status" className="rounded-xl border border-[#3c5684] bg-[#132343] p-4 text-[#fff9ec]">
+            <p>We couldn’t load the next question. You can try again without answering twice.</p>
+            <button
+              type="button"
+              className="mt-3 min-h-11 px-3 font-semibold text-[#ffd479] underline"
+              disabled={loading}
+              onClick={() => { void load() }}
+            >
+              Load next question
+            </button>
+            {familyHome}
+          </div>
+        )}
         <div ref={bottomRef} aria-hidden="true" />
       </div>
     </div>

@@ -59,7 +59,9 @@ type grade4LessonBookmarkState struct {
 	VisualDraft     *grade4VisualDraft     `json:"visual_draft,omitempty"`
 	ClientSeq       int64                  `json:"client_seq,omitempty"`
 	Cleared         bool                   `json:"cleared,omitempty"`
-	UpdatedAt       string                 `json:"updated_at,omitempty"`
+	// Only for the return notice. A completed round is never scored evidence.
+	RoundFinished bool   `json:"round_finished,omitempty"`
+	UpdatedAt     string `json:"updated_at,omitempty"`
 }
 
 func sanitizeGrade4RetryFocus(focus string) string {
@@ -74,6 +76,7 @@ func sanitizeGrade4RetryFocus(focus string) string {
 		"left_of_1",
 		"exact_fit",
 		"ones_contrast",
+		"parity_contrast",
 		"factor_contrast",
 		"regroup":
 		return strings.TrimSpace(focus)
@@ -485,6 +488,9 @@ func (s *Server) handleGrade4LessonState(w http.ResponseWriter, r *http.Request)
 		}
 		if !isActiveGrade4Bookmark(rec) {
 			resp := map[string]any{"active": false}
+			if rec != nil && rec.Cleared && rec.RoundFinished && rec.ConceptID == wantConcept {
+				resp["round_finished_at"] = rec.UpdatedAt
+			}
 			if seqHint > 0 {
 				resp["client_seq"] = seqHint
 			}
@@ -530,6 +536,7 @@ func (s *Server) handleGrade4LessonState(w http.ResponseWriter, r *http.Request)
 		}
 		req.RetryFocus = sanitizeGrade4RetryFocus(req.RetryFocus)
 		if maxMisses == 0 ||
+			(req.RetryFocus == "parity_contrast" && (req.ConceptID != "arith.factor.even_odd" || req.KPIndex > 2 || req.Consecutive != 1)) ||
 			(req.RetryFocus == "ones_contrast" && (req.ConceptID != "arith.factor.even_odd" || req.KPIndex != 0)) ||
 			(req.RetryFocus == "factor_contrast" && (req.ConceptID != "arith.factor.multiple" || req.KPIndex != 1)) ||
 			(req.RetryFocus == "regroup" && req.ConceptID == "arith.add.four_digit" && req.KPIndex == 2) {
@@ -600,6 +607,7 @@ func (s *Server) handleGrade4LessonState(w http.ResponseWriter, r *http.Request)
 			}
 		}
 		req.Cleared = false
+		req.RoundFinished = false
 		req.UpdatedAt = time.Now().UTC().Format(time.RFC3339)
 		savedRec := req
 		store.Concepts[req.ConceptID] = &savedRec
@@ -650,7 +658,7 @@ func (s *Server) handleGrade4LessonState(w http.ResponseWriter, r *http.Request)
 				return
 			}
 		}
-		if reqSeq > 0 && prev != nil && !prev.Cleared && reqSeq < prev.ClientSeq {
+		if reqSeq > 0 && prev != nil && reqSeq < prev.ClientSeq {
 			writeJSON(w, map[string]any{"cleared": false, "stale": true})
 			return
 		}
@@ -659,11 +667,18 @@ func (s *Server) handleGrade4LessonState(w http.ResponseWriter, r *http.Request)
 			tombSeq = prev.ClientSeq
 		}
 		if tombSeq > 0 {
+			finished := wantConcept != "" && reqSeq > 0 && r.URL.Query().Get("round") == "finished"
+			// An acknowledgment retried tomorrow must retain the original day.
+			if prev != nil && prev.Cleared && prev.ClientSeq == tombSeq && finished {
+				writeJSON(w, map[string]any{"cleared": true})
+				return
+			}
 			store.Concepts[tombConcept] = &grade4LessonBookmarkState{
-				ConceptID: tombConcept,
-				ClientSeq: tombSeq,
-				Cleared:   true,
-				UpdatedAt: time.Now().UTC().Format(time.RFC3339),
+				ConceptID:     tombConcept,
+				ClientSeq:     tombSeq,
+				Cleared:       true,
+				RoundFinished: finished,
+				UpdatedAt:     time.Now().UTC().Format(time.RFC3339),
 			}
 			if tombSeq > store.MaxSeq {
 				store.MaxSeq = tombSeq
@@ -674,7 +689,10 @@ func (s *Server) handleGrade4LessonState(w http.ResponseWriter, r *http.Request)
 		if store.ActiveConcept == tombConcept {
 			store.ActiveConcept = ""
 		}
-		_ = s.saveGrade4LessonStore(id, store)
+		if err := s.saveGrade4LessonStore(id, store); err != nil {
+			writeError(w, "Could not save the end of the lesson.", http.StatusInternalServerError)
+			return
+		}
 		writeJSON(w, map[string]any{"cleared": true})
 	default:
 		writeError(w, "method not allowed", http.StatusMethodNotAllowed)

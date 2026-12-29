@@ -185,6 +185,18 @@ function completionCopy(step: CompletionStep, result?: string): CompletionCopy {
   }
 }
 
+// Contrast a single width's ones with this array, without attributing a strategy.
+function singleGroupCue(step: OpenPracticeStep, page: LanternPage, answer: string): string {
+  const groups = step === 'stretch' ? page.rows : step === 'transfer' ? 7 : 6
+  const width = step === 'stretch' ? page.width : step === 'transfer' ? 24 : step === 'context' ? 22 : 26
+  if (!groups || groups < 2 || !width || width < 11) return ''
+  const ones = width % 10
+  const tens = groups * (width - ones)
+  if (!ones || answer !== String(tens + ones)) return ''
+  const unit = step === 'context' ? 'boxes' : 'rows'
+  return `${answer} is ${tens} plus ${ones}. How many extra ones are in each of the ${groups} ${unit}? Count all those ones before you add them to ${tens}.`
+}
+
 function noticeFor(step: LanternPage['step'], trimmed: string, result: { correct?: boolean, lantern: LanternPage }, missCount = 1): string {
   if (result.correct !== false || result.lantern.step !== step) return ''
   if (step === 'wall23') {
@@ -235,6 +247,8 @@ function noticeFor(step: LanternPage['step'], trimmed: string, result: { correct
         ? 'Use Scratch work to write the tens product and the ones product separately, then add those two numbers together.'
         : 'Try splitting the width into tens and ones in Scratch work. Multiply each part by the rows and add them, or ask for a hint.'
     }
+    const cue = singleGroupCue(step, result.lantern, trimmed)
+    if (cue) return cue
     if (result.lantern.hint_shown) return 'Not quite. Check your count and try again.'
     return 'Not quite. Check your count or ask for a hint if you would like one.'
   }

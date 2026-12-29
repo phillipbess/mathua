@@ -3,8 +3,8 @@
 import Link from 'next/link'
 import { useEffect, useState } from 'react'
 import { getGrade4Sky, getNext, type Grade4SkyResponse, type RecommendationRes } from '../../lib/api'
-import { detectSkyDiscovery, markSkySeen } from '../../lib/nightfallSky'
-import { FAMILY_PAUSE_CHANGE, isStudyBlockCompletedToday, readHomeContinuity } from '../../lib/nightfallStudyBlock'
+import { detectSkyDiscovery, markSkySeen, watchFamilyProgress } from '../../lib/nightfallSky'
+import { isStudyBlockCompletedToday, readHomeContinuity } from '../../lib/nightfallStudyBlock'
 import { ChevronRight } from '../icons'
 import { Observatory } from './Observatory'
 import styles from './Arrival.module.css'
@@ -153,38 +153,12 @@ export default function FamilyEntry({ ready, offline, reconnect }: Props) {
       setNext(null)
       refresh()
     }
-    let timer: ReturnType<typeof setTimeout> | undefined
-    const revisit = () => {
-      if (document.visibilityState === 'hidden') return
-      syncLocal()
-      clearTimeout(timer)
-      timer = setTimeout(refresh, 300)
-    }
-    const onStorage = (event: StorageEvent) => {
-      if (event.key === FAMILY_PAUSE_CHANGE) {
-        refresh()
-        return
-      }
-      if (event.key === null || ['mathua_guest_id', 'mathua_user'].includes(event.key)) {
-        onAuthChanged()
-        return
-      }
-      syncLocal()
-      if (event.key.startsWith('mathua_nightfall_last_done:') || event.key.startsWith('mathua_g4_lesson_state:')) revisit()
-    }
     syncLocal()
-    window.addEventListener('auth-changed', onAuthChanged)
-    window.addEventListener('storage', onStorage)
-    window.addEventListener('focus', revisit)
-    document.addEventListener('visibilitychange', revisit)
+    const stop = watchFamilyProgress(refresh, onAuthChanged, syncLocal)
     refresh()
     return () => {
       live = false
-      window.removeEventListener('auth-changed', onAuthChanged)
-      clearTimeout(timer)
-      window.removeEventListener('storage', onStorage)
-      window.removeEventListener('focus', revisit)
-      document.removeEventListener('visibilitychange', revisit)
+      stop()
     }
   }, [ready, attempt])
   const baseCard = offline || failed ? unavailable : next ? describe(next) : null

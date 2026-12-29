@@ -1,5 +1,48 @@
 import type { Grade4SkyChartedReason, Grade4SkyResponse, Grade4SkyStarTier } from './api'
-import { currentNightfallLearnerKey } from './nightfallStudyBlock'
+import { currentNightfallLearnerKey, FAMILY_PAUSE_CHANGE } from './nightfallStudyBlock'
+
+// Both Home and Sky are views of the same progress. Revisit without polling.
+// A storage change can precede the server write so also refresh on return.
+export function watchFamilyProgress(refresh: () => void, onAuthChanged: () => void, syncLocal?: () => void): () => void {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const revisit = () => {
+    if (document.visibilityState === 'hidden') return
+    syncLocal?.()
+    clearTimeout(timer)
+    timer = setTimeout(refresh, 300)
+  }
+  const onStorage = (event: StorageEvent) => {
+    if (event.key === FAMILY_PAUSE_CHANGE) {
+      refresh()
+      return
+    }
+    if (event.key === null || ['mathua_guest_id', 'mathua_user', 'mathua_guest_token', 'mathua_token'].includes(event.key)) {
+      onAuthChanged()
+      return
+    }
+    syncLocal?.()
+    if (event.key.startsWith('mathua_nightfall_last_done:') || (event.key.startsWith('mathua_g4_lesson_state:') && !event.newValue)) {
+      clearTimeout(timer)
+      refresh()
+    } else if (event.key.startsWith('mathua_g4_lesson_state:')) {
+      revisit()
+    }
+  }
+  const onShow = (event: PageTransitionEvent) => { if (event.persisted) revisit() }
+  window.addEventListener('auth-changed', onAuthChanged)
+  window.addEventListener('storage', onStorage)
+  window.addEventListener('focus', revisit)
+  window.addEventListener('pageshow', onShow)
+  document.addEventListener('visibilitychange', revisit)
+  return () => {
+    clearTimeout(timer)
+    window.removeEventListener('auth-changed', onAuthChanged)
+    window.removeEventListener('storage', onStorage)
+    window.removeEventListener('focus', revisit)
+    window.removeEventListener('pageshow', onShow)
+    document.removeEventListener('visibilitychange', revisit)
+  }
+}
 
 const SKY_SEEN_PREFIX = 'mathua_nightfall_sky_seen:'
 

@@ -656,14 +656,15 @@ func TestGrade4Batch5Diagnostics(t *testing.T) {
 		t.Fatalf("unexpected single-candidate factor.find diagnosis: %q", res.Diagnosis)
 	}
 
-	// 2. arith.factor.find list and pair MC items suppress generic/mismatched diagnosis so exact HOW text speaks.
+	// 2. Keep the worked solution for lists. A pair can also be checked by
+	// multiplying the two selected factors without disclosing a better choice.
 	qList := "Which list shows ALL factors of 20?\n\nA) 1, 2, 4, 5, 10, 20\n\nB) 1, 2, 4, 5, 10\n\nC) 2, 4, 5, 10\n\nD) 20, 40, 60, 80"
 	if res := eng.GradeAnswerForQuestion("arith.factor.find", qList, "1, 2, 4, 5, 10, 20", "B"); res.Correct || res.Diagnosis != "" {
 		t.Fatalf("expected empty diagnosis on factor list MC miss, got correct=%v diag=%q", res.Correct, res.Diagnosis)
 	}
 	qPair := "Which pair is a factor pair of 54?\n\nA) 6 and 9\n\nB) 4 and 14\n\nC) 7 and 8\n\nD) 5 and 11"
-	if res := eng.GradeAnswerForQuestion("arith.factor.find", qPair, "6 and 9", "B"); res.Correct || res.Diagnosis != "" {
-		t.Fatalf("expected empty diagnosis on factor pair MC miss, got correct=%v diag=%q", res.Correct, res.Diagnosis)
+	if res := eng.GradeAnswerForQuestion("arith.factor.find", qPair, "6 and 9", "B"); res.Correct || !strings.Contains(res.Diagnosis, "4 x 14 = 56") || strings.Contains(res.Diagnosis, "6 and 9") || strings.Contains(res.Diagnosis, "both divide") {
+		t.Fatalf("expected the selected pair product without a solution on factor pair MC miss, got correct=%v diag=%q", res.Correct, res.Diagnosis)
 	}
 
 	// 3. arith.mult.two_by_two KP 3 estimate diagnoses exact product and never fires cross-box exact-product hint.

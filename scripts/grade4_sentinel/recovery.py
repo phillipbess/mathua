@@ -6,7 +6,8 @@ from urllib.parse import parse_qs, urlsplit
 
 from curriculum import inventory, require
 
-STAGES = ["quiet queue and saved lessons", "ones-digit contrast", "factor direction contrast"]
+STAGES = ["quiet queue and saved lessons", "ones-digit contrast", "factor direction contrast",
+          "interrupted product recovery", "live Sky topic continuity", "finished round after restart"]
 STATE = "study/lesson-state"
 
 
@@ -96,8 +97,132 @@ def contrast(page, base, wire, token, concept, section, focus, db, uid):
         require(rows == [(q,0,"practice")], "retry changed attempt identity or awarded independent evidence")
 
 
-def run(browser, base, db, wire, report):
-    report["stage"] = STAGES[0]
+def open_sky_topic(page, base, concept, title):
+    """Follow the same href as opening the link in a new tab."""
+    from playwright.sync_api import expect
+    page.goto(base + "/sky")
+    page.get_by_role("button", name=title, exact=True).click()
+    link = page.get_by_role("link", name="See progress for " + title, exact=True)
+    href = link.get_attribute("href")
+    require(href == f"/sky?concept={concept}#sky-progress", "progress link loses the selected subject")
+    link.click()
+    expect(page.get_by_test_id("star-detail-card")).to_be_focused()
+    fresh = page.context.new_page()
+    fresh.goto(base + href)
+    expect(fresh.get_by_test_id("star-detail-card")).to_contain_text(title)
+    expect(fresh.get_by_test_id("sky-open-" + concept)).to_have_text(re.compile("^Resume "))
+    fresh.close()
+
+
+def product_answer(page, question, right):
+    from playwright.sync_api import expect
+    stem = question.splitlines()[0]
+    expect(page.get_by_text(stem, exact=True).last).to_be_visible()
+    a, b = map(int, re.search(r"(\d+) x (\d+)", stem).groups())
+    expected = "Odd" if a*b % 2 else "Even"
+    pick = next(k for k, label in choices(question).items() if (label == expected) == right)
+    page.get_by_role("textbox", name="Your answer", exact=True).fill(pick)
+    page.get_by_role("button", name="Check", exact=True).click()
+    return expected
+
+
+def product_recovery(browser, base, db, wire, report):
+    from playwright.sync_api import expect
+    token, uid, state = learner(base, db, wire)
+    ctx = browser.new_context(viewport={"width":390, "height":844}, storage_state=state)
+    ctx.set_default_timeout(10000)
+    concept = "arith.factor.even_odd"
+    path = f"lessons/{concept}/practice"
+    lesson = base + "/learn?concept=" + concept
+    try:
+        report["stage"] = STAGES[3]
+        item = wire(path + "?count=1&kp_ordinal=3", token)["questions"][0]
+        bookmark(wire, token, concept, 3, item)
+        sky = ctx.new_page()
+        title = next(s["title"] for s in wire("grade4/sky", token)["stars"] if s["concept_id"] == concept)
+        open_sky_topic(sky, base, concept, title)
+        page = ctx.new_page()
+        page.goto(lesson)
+        first = item["question"]
+
+        def next_saved(r):
+            if not r.url.endswith("/api/" + STATE) or r.request.method != "POST":
+                return False
+            snapshot = r.request.post_data_json
+            return snapshot.get("answered") == 1 and bool(snapshot.get("pending_question"))
+
+        with page.expect_response(next_saved) as wrote:
+            product_answer(page, first, False)
+        require(wrote.value.json()["saved"], "retry bookmark rejected")
+        follow = wrote.value.json()["state"]["pending_question"]["question"]
+        require(first.splitlines()[0] != follow.splitlines()[0], "product retry reused the example")
+        page.reload()
+
+        def focused(url):
+            return urlsplit(url).path == "/api/" + path and parse_qs(urlsplit(url).query).get("focus") == ["parity_contrast"]
+
+        # Keep only the follow-up GET offline through automatic network retries.
+        # The answer POST and the bookmark continue to reach the real service.
+        failures = []
+
+        def interrupt(route):
+            failures.append(route.request.method)
+            route.abort("failed")
+
+        page.route(focused, interrupt)
+        previous = product_answer(page, follow, True)
+        retry = page.get_by_role("button", name="Load next question", exact=True)
+        expect(retry).to_be_visible(timeout=12000)
+        require(failures and set(failures) == {"GET"}, "follow-up transport was not interrupted")
+        page.unroute(focused, interrupt)
+        expect(page.get_by_role("region", name="Lesson complete")).to_have_count(0)
+        saved = wire(STATE + "?concept=" + concept, token)["state"]
+        require(saved.get("retry_focus") == "parity_contrast" and saved["consecutive"] == 1
+                and saved["answered"] == 2 and not saved.get("pending_question"), "interrupted grade lost its position")
+        with page.expect_response(lambda r: focused(r.url)) as got:
+            retry.click()
+        require(got.value.status == 200, "could not restore the targeted follow-up")
+        last = got.value.json()["questions"][0]["question"]
+        with page.expect_response(lambda r: urlsplit(r.url).path == "/api/" + STATE and r.request.method == "DELETE") as ended:
+            final = product_answer(page, last, True)
+        require(previous != final, "constant-answer product recovery")
+        # Edge exposes the status of a keepalive DELETE but may not deliver
+        # its body to DevTools. Confirm the durable effect on a fresh GET.
+        require(ended.value.status == 200, "end of round refused")
+        closed = wire(STATE + "?concept=" + concept, token)
+        require(closed.get("active") is False and closed.get("round_finished_at") and not closed.get("state"),
+                "ended round missing on server reread")
+        expect(page.get_by_role("region", name="Lesson complete")).to_be_visible()
+        report["live"].append(STAGES[3])
+
+        report["stage"] = STAGES[4]
+        sky.bring_to_front()
+        expect(sky.get_by_test_id("sky-open-" + concept)).to_have_text(re.compile("^Open "))
+        expect(sky.get_by_test_id("star-detail-card")).to_contain_text(title)
+        expect(sky.get_by_test_id("star-detail-card")).not_to_contain_text("Lesson started")
+        report["live"].append(STAGES[4])
+    finally:
+        ctx.close()
+
+    # The fresh context has only the same synthetic login, no progress keys.
+    report["stage"] = STAGES[5]
+    clean = browser.new_context(storage_state=state)
+    try:
+        page = clean.new_page()
+        page.goto(lesson)
+        expect(page.get_by_text(re.compile("You finished this round today"))).to_be_visible()
+        expect(page.get_by_role("button", name=re.compile("Practice again"))).to_be_visible()
+        require(wire("grade4/sky", token)["lit_stars"] == 0, "practice awarded independent credit")
+        with closing(sqlite3.connect(db.as_uri()+"?mode=ro", uri=True)) as c:
+            rows = c.execute("select question,correct,source from attempts where student_id=? order by id", (uid,)).fetchall()
+        require(rows == [(first,0,"practice"), (follow,1,"practice"), (last,1,"practice")],
+                "retry changed a committed answer or counted an extra attempt")
+        report["live"].append(STAGES[5])
+    finally:
+        clean.close()
+
+
+def learner(base, db, wire):
     guest = wire("auth/guest", body={"name": "Guest"})
     uid, token = guest["student_id"], guest["token"]
     with closing(sqlite3.connect(db)) as c, c:
@@ -106,6 +231,12 @@ def run(browser, base, db, wire, report):
                          values(?,?,'MASTERED',5)""", [(uid, topic) for topic in inventory()])
     state = {"cookies": [], "origins": [{"origin": base, "localStorage": [
         {"name": "mathua_guest_id", "value": uid}, {"name": "mathua_guest_token", "value": token}]}]}
+    return token, uid, state
+
+
+def run(browser, base, db, wire, report):
+    report["stage"] = STAGES[0]
+    token, uid, state = learner(base, db, wire)
     ctx = browser.new_context(viewport={"width":390, "height":844}, storage_state=state)
     ctx.set_default_timeout(10000)
     try:
@@ -122,3 +253,4 @@ def run(browser, base, db, wire, report):
                     "passive navigation recorded extra answers")
     finally:
         ctx.close()
+    product_recovery(browser, base, db, wire, report)

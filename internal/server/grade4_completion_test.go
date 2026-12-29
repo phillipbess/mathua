@@ -74,14 +74,27 @@ func TestGrade4QuietQueueResumeSentinel(t *testing.T) {
 		}
 	}
 	check(division, 2)
-	familyRequest(t, h, who, "DELETE", "/api/study/lesson-state?concept=arith.div.long&client_seq=12", "", 200)
+	familyRequest(t, h, who, "DELETE", "/api/study/lesson-state?concept=arith.div.long&client_seq=12&round=finished", "", 200)
 	h = reopen()
+	completed := auditDecodeMap(t, familyRequest(t, h, who, "GET", "/api/study/lesson-state?concept="+division, "", 200))
+	ended, _ := completed["round_finished_at"].(string)
+	if stamp, err := time.Parse(time.RFC3339, ended); err != nil || time.Since(stamp) > time.Minute || completed["active"] != false || completed["state"] != nil {
+		t.Errorf("lost the finished round across restart: %+v", completed)
+	}
 	check(plots, 1)
 	if raw := familyRequest(t, h, who, "GET", "/api/study/lesson-state?concept=stat.data.line_plot", "", 200); !strings.Contains(raw, `"draft":"3"`) {
 		t.Fatal("quiet queue removed saved work")
 	}
 	familyRequest(t, h, who, "DELETE", "/api/study/lesson-state?concept=stat.data.line_plot&client_seq=13", "", 200)
 	check("", 0)
+	if raw := familyRequest(t, h, who, "GET", "/api/study/lesson-state?concept="+plots, "", 200); strings.Contains(raw, "round_finished_at") {
+		t.Fatal("ordinary bookmark clearing must not assert lesson completion")
+	}
+	familyRequest(t, h, who, "POST", "/api/study/lesson-state", `{"concept_id":"arith.div.long","answered":1,"client_seq":14,"pending_question":{"question":"What is 888 / 8?"},"draft":"11","round_finished":true}`, 200)
+	familyRequest(t, h, who, "DELETE", "/api/study/lesson-state?concept="+division+"&client_seq=12&round=finished", "", 200)
+	if raw := familyRequest(t, h, who, "GET", "/api/study/lesson-state?concept="+division, "", 200); strings.Contains(raw, "round_finished") || !strings.Contains(raw, `"draft":"11"`) {
+		t.Fatal("stale completion displaced a new round")
+	}
 	rows, err := h.db.GetAttemptsForStudent(who.ID)
 	if err != nil || len(rows) != 0 {
 		t.Fatalf("read-only visits changed attempts: %v", err)

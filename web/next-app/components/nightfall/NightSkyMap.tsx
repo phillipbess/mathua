@@ -10,7 +10,7 @@ import {
   type Grade4SkyStar,
   type Grade4SkyStarTier,
 } from '../../lib/api'
-import { markSkySeen, skyCheckGuide, skyTierDetail, skyTierTitle } from '../../lib/nightfallSky'
+import { markSkySeen, skyCheckGuide, skyTierDetail, skyTierTitle, watchFamilyProgress } from '../../lib/nightfallSky'
 import { Observatory } from './Observatory'
 import styles from './NightSkyMap.module.css'
 
@@ -221,7 +221,17 @@ function ConstellationCard({
                 </Link>
               )}
               {active && (
-                <a className={styles.starProgress} href="#sky-progress" aria-label={`See progress for ${star.title}`}>
+                <a
+                  className={styles.starProgress}
+                  href={`/sky?concept=${encodeURIComponent(star.concept_id)}#sky-progress`}
+                  aria-label={`See progress for ${star.title}`}
+                  onClick={event => {
+                    if (event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+                    event.preventDefault()
+                    history.replaceState(null, '', event.currentTarget.href)
+                    revealProgress()
+                  }}
+                >
                   See progress
                 </a>
               )}
@@ -323,6 +333,12 @@ function StarDetailCard({ star, showCheckGuide }: { star: Grade4SkyStar; showChe
   )
 }
 
+function revealProgress() {
+  const card = document.getElementById('sky-progress')
+  card?.focus({ preventScroll: true })
+  card?.scrollIntoView?.({ block: 'start' })
+}
+
 export default function NightSkyMap() {
   const [sky, setSky] = useState<Grade4SkyResponse | null>(null)
   const [loading, setLoading] = useState(true)
@@ -330,28 +346,40 @@ export default function NightSkyMap() {
 
   useEffect(() => {
     let live = true
+    let revision = 0
+    let initial = true
     async function load() {
-      setLoading(true)
+      const request = ++revision
       const data = await getGrade4Sky()
-      if (!live) return
+      if (!live || request !== revision) return
       setSky(data)
       setLoading(false)
-      if (data) {
-        markSkySeen(data)
-        const firstInteresting = data.stars.find(s => s.tier === 'golden' || s.tier === 'starlit')
-          ?? data.stars[0]
-          ?? null
-        setSelected(prev => (prev ? data.stars.find(s => s.concept_id === prev.concept_id) ?? firstInteresting : firstInteresting))
-      }
+      if (!data) return
+      markSkySeen(data)
+      const requested = initial ? new URLSearchParams(location.search).get('concept') : null
+      const fallback = data.stars.find(s => s.concept_id === requested)
+        ?? data.stars.find(s => s.tier === 'golden' || s.tier === 'starlit')
+        ?? data.stars[0]
+        ?? null
+      setSelected(prev => data.stars.find(s => s.concept_id === prev?.concept_id) ?? fallback)
+      initial = false
     }
+    const stop = watchFamilyProgress(() => { void load() }, () => {
+      setSelected(null)
+      setSky(null)
+      setLoading(true)
+      void load()
+    })
     void load()
-    const onAuthChanged = () => { void load() }
-    window.addEventListener('auth-changed', onAuthChanged)
     return () => {
       live = false
-      window.removeEventListener('auth-changed', onAuthChanged)
+      stop()
     }
   }, [])
+
+  useEffect(() => {
+    if (!loading && location.hash === '#sky-progress') revealProgress()
+  }, [loading])
 
   if (loading || !sky) {
     return (

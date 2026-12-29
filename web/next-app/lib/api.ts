@@ -1563,6 +1563,7 @@ export interface Grade4LessonStateResult {
   authoritative: boolean
   state: Grade4LessonState | null
   clientSeq?: number
+  roundFinishedAt?: string
 }
 
 export async function getLessonState(conceptId: string): Promise<Grade4LessonStateResult> {
@@ -1572,10 +1573,11 @@ export async function getLessonState(conceptId: string): Promise<Grade4LessonSta
       timeoutMs: 5000,
     })
     if (!res.ok) return { authoritative: false, state: null }
-    const data = (await res.json()) as { active?: boolean; state?: Grade4LessonState; client_seq?: number }
+    const data = (await res.json()) as { active?: boolean; state?: Grade4LessonState; client_seq?: number; round_finished_at?: string }
     const state = data.active && data.state ? data.state : null
     const clientSeq = Math.max(state?.client_seq ?? 0, typeof data.client_seq === 'number' ? data.client_seq : 0) || undefined
-    return { authoritative: true, state, clientSeq }
+    const roundFinishedAt = !state && typeof data.round_finished_at === 'string' ? data.round_finished_at : undefined
+    return { authoritative: true, state, clientSeq, roundFinishedAt }
   } catch {
     return { authoritative: false, state: null }
   }
@@ -1603,14 +1605,16 @@ export async function saveLessonState(state: Grade4LessonState, opts?: { keepali
   }
 }
 
-export async function clearLessonState(conceptId?: string, clientSeq?: number): Promise<void> {
+export async function clearLessonState(conceptId?: string, clientSeq?: number, round?: 'finished'): Promise<void> {
   try {
     const params = new URLSearchParams()
     if (conceptId) params.set('concept', conceptId)
     if (clientSeq && clientSeq > 0) params.set('client_seq', String(clientSeq))
+    if (round) params.set('round', round)
     const qs = params.toString() ? `?${params.toString()}` : ''
     await authedFetch(`${API_BASE}/api/study/lesson-state${qs}`, {
       method: 'DELETE',
+      keepalive: true,
       cache: 'no-store',
       timeoutMs: 5000,
     })

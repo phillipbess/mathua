@@ -1769,6 +1769,45 @@ func g4ChoiceText(question, ans string) string {
 	return strings.ToLower(raw)
 }
 
+// Read only the selected option. Never infer a strategy or name a different
+// option in a first cue. Unknown shapes retain the general guidance.
+func g4FactorChoiceCue(question, answer string) string {
+	choice := g4ChoiceText(question, answer)
+	matched := false
+	for _, row := range g4ChoiceOptLineRe.FindAllStringSubmatch(question, -1) {
+		if strings.EqualFold(strings.TrimSpace(row[2]), choice) {
+			matched = true
+			break
+		}
+	}
+	if !matched {
+		return ""
+	}
+	var n, a, b int
+	if _, err := fmt.Sscanf(question, "Which pair is a factor pair of %d?", &n); err == nil && n >= 2 && n <= 100 {
+		if _, err := fmt.Sscanf(choice, "%d and %d", &a, &b); err != nil || a < 1 || b < 1 || a > 101 || b > 101 || a*b == n {
+			return ""
+		}
+		lead := "A factor pair must multiply to the target."
+		if n%a == 0 && n%b == 0 {
+			lead = fmt.Sprintf("These numbers both divide %d. A pair has one more test.", n)
+		}
+		return fmt.Sprintf("%s %d x %d = %d. Does that product equal %d?", lead, a, b, a*b, n)
+	}
+	if _, err := fmt.Sscanf(question, "Which list contains ONLY multiples of %d?", &n); err == nil && n >= 2 && n <= 100 {
+		for _, raw := range strings.Split(choice, ",") {
+			v, err := strconv.Atoi(strings.TrimSpace(raw))
+			if err != nil || v < 1 || v > 10000 {
+				return ""
+			}
+			if v%n != 0 {
+				return fmt.Sprintf("Check %d. %d x %d = %d, with %d left over. Does every number in this list divide evenly by %d?", v, n, v/n, v-v%n, v%n, n)
+			}
+		}
+	}
+	return ""
+}
+
 // Grade4Diagnose deterministically classifies a Grade 4 miss from the stored
 // concept, question, grading type, expected answer and learner submission.
 // Pure and read-only so parent reports and owner exports can derive mistake
@@ -2424,6 +2463,9 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 
 	case "arith.factor.find":
 		if g4ChoiceBlockRe.MatchString(question) {
+			if cue := g4FactorChoiceCue(question, answer); cue != "" {
+				return cue
+			}
 			if strings.Contains(question, "NOT a factor") {
 				return "Check which choice does NOT divide evenly: a number that divides evenly with nothing left over is a factor, and this question asks which number is NOT a factor."
 			}
@@ -2479,6 +2521,9 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 	case "arith.factor.multiple":
 		stemLow := strings.ToLower(strings.SplitN(question, "\n\nA)", 2)[0])
 		if g4ChoiceBlockRe.MatchString(question) {
+			if cue := g4FactorChoiceCue(question, answer); cue != "" {
+				return cue
+			}
 			if strings.Contains(stemLow, "multiple of") && !strings.Contains(stemLow, "not a multiple") && !strings.Contains(stemLow, "factor") {
 				return "A positive multiple comes from skip-counting by the number (multiplying by 1, 2, 3 and onward) so it divides evenly with 0 remainder."
 			}

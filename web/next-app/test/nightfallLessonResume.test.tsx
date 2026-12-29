@@ -88,6 +88,43 @@ afterEach(() => {
 })
 
 describe('Nightfall LearnStepper resume and UX', () => {
+  it('shows a same-day finished round from the server without local storage or mastery credit', async () => {
+    vi.mocked(api.getLessonPractice).mockResolvedValue({ questions: [{ question: '1234 + 2345' }] } as never)
+    const now = Date.now()
+    for (const offset of [0, -86400000, 86400000]) {
+      vi.mocked(api.getLessonState).mockResolvedValue({ authoritative: true, state: null, roundFinishedAt: new Date(now + offset).toISOString() })
+      const view = render(<LearnStepper conceptId="arith.add.four_digit" />)
+      await screen.findByText(/Section 1 of 3/)
+      expect(Boolean(screen.queryByText(/You finished this round/))).toBe(offset === 0)
+      expect(screen.queryByText(/already learned/)).toBeNull()
+      expect(api.submitStudyAnswer).not.toHaveBeenCalled()
+      view.unmount()
+    }
+  })
+
+  it('never ends a lesson when the next question fails to load', async () => {
+    vi.mocked(api.getLessonKPs).mockResolvedValue({ ...kpsPayload, kps: kpsPayload.kps.slice(0, 1) })
+    let state: api.Grade4LessonState | null = {
+      concept_id: 'arith.add.four_digit', kp_index: 0, answered: 1, correct: 1, consecutive: 1,
+      pending_question: { question: '2648 + 1527' },
+    }
+    vi.mocked(api.getLessonState).mockImplementation(async () => ({ authoritative: true, state }))
+    vi.mocked(api.saveLessonState).mockImplementation(async value => { state = value; return true })
+    vi.mocked(api.getLessonPractice).mockResolvedValueOnce({ questions: [] } as never)
+      .mockRejectedValueOnce(new Error('connection interrupted'))
+      .mockResolvedValue({ questions: [{ question: '2415 + 3727' }] } as never)
+    vi.mocked(api.submitStudyAnswer).mockResolvedValue({ correct: false, expected_answer: '4175', diagnosis: 'Try another trade.' } as never)
+    render(<LearnStepper conceptId="arith.add.four_digit" />)
+    fireEvent.change(await screen.findByLabelText('Your answer'), { target: { value: '4174' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Check' }))
+    const retry = await screen.findByRole('button', { name: 'Load next question' }, { timeout: 2500 })
+    expect(screen.queryByRole('region', { name: 'Lesson complete' })).toBeNull()
+    expect(api.clearLessonState).not.toHaveBeenCalled()
+    fireEvent.click(retry)
+    expect(await screen.findByText('2415 + 3727')).toBeVisible()
+    expect(api.submitStudyAnswer).toHaveBeenCalledTimes(1)
+  })
+
   it('uses each decimal question format when a count and a number line share a batch', async () => {
     const line = 'A number line from 0.0 to 0.1 is split into 10 equal hundredths steps. Which decimal sits 7 steps past 0.0?'
     vi.mocked(api.getLessonState).mockResolvedValue({ authoritative: true, state: null })
@@ -1015,16 +1052,16 @@ describe('Nightfall LearnStepper resume and UX', () => {
         },
       ],
     } as never)
-    vi.mocked(api.getLessonPractice)
-      .mockResolvedValueOnce({
-        questions: [
-          { question: '4 5/6 - 1 2/6 = ?', answer_input_mode: 'text' },
-          { question: '5 4/6 - 2 1/6 = ?', answer_input_mode: 'text' },
+    // A background refill for section 1 can arrive before section 2 opens.
+    vi.mocked(api.getLessonPractice).mockImplementation(async (_topic, _count, opts) => ({
+      concept_id: 'frac.mixed.sub',
+      questions: opts?.kp_ordinal === 2
+        ? [{ question: '5 2/8 - 1 5/8 = ?', answer_input_mode: 'text' as const }]
+        : [
+          { question: '4 5/6 - 1 2/6 = ?', answer_input_mode: 'text' as const },
+          { question: '5 4/6 - 2 1/6 = ?', answer_input_mode: 'text' as const },
         ],
-      } as never)
-      .mockResolvedValueOnce({
-        questions: [{ question: '5 2/8 - 1 5/8 = ?', answer_input_mode: 'text' }],
-      } as never)
+    }))
     vi.mocked(api.submitStudyAnswer)
       .mockResolvedValueOnce({ correct: true, explanation: '3 3/6', expected_answer: '3 3/6', xp: 0, streak: 1 } as never)
       .mockResolvedValueOnce({ correct: true, explanation: '3 3/6', expected_answer: '3 3/6', xp: 0, streak: 2 } as never)
@@ -1041,6 +1078,8 @@ describe('Nightfall LearnStepper resume and UX', () => {
 
     // KP 2 ThinkPrompt is visible and its <details> worked example starts collapsed (not spoiling the prediction)
     expect(await screen.findByTestId('think-before-reveal')).toHaveTextContent(/how many eighths/i)
+    expect(await screen.findByText('5 2/8 - 1 5/8 = ?')).toBeVisible()
+    expect(screen.queryByRole('region', { name: 'Lesson complete' })).toBeNull()
     const kpDetails = container.querySelector('details')!
     expect(kpDetails).not.toHaveAttribute('open')
     expect(within(screen.getByTestId('think-before-reveal')).getByRole('button', { name: /Read aloud/i })).toBeVisible()

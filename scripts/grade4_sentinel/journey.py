@@ -23,6 +23,14 @@ import routes
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
+# A new rule may shrink this set. It cannot silently replace a rule lost
+# elsewhere while preserving a green headline count.
+OUTSIDE_NUMERIC_RULES = {
+    "arith.add.single", "arith.sub.single", "arith.round.hundreds",
+    "frac.basics.concept", "frac.basics.parts", "frac.basics.number_line",
+    "geo.basic.points_lines", "geo.triangle.types", "geo.quad.types",
+    "geo.transform.symmetry", "arith.factor.prime", "arith.place.expanded",
+}
 MAINTENANCE = {
     "G4-FORM-001": ("./internal/engine", "TestGrade4AnswerIntegrityFormatAndGradingSentinel", ""),
     "G4-EVID-004": ("./internal/server", "TestGrade4DiagnosticReplayIntegritySentinel", ""),
@@ -135,6 +143,7 @@ def tests(root, env, report):
                             if e.get("Test") == "TestGrade4CourseWide74LessonLeakSentinel")
             match = re.search(r"visited 74 topics \((\d+) with active .*?, (\d+) without numeric facts: \[(.*?)\]\), scanned (\d+)", lines)
             require(match and int(match[1]) >= 62 and int(match[1])+int(match[2]) == 74
+                    and set(match[3].split()) <= OUTSIDE_NUMERIC_RULES
                     and len(set(match[3].split())) == int(match[2]) and int(match[4]) >= 69000,
                     "missing or reduced course scan")
             proof = re.findall(r"Grade 4 replay seed=(\d+) pairs=(\d+) digest=([0-9a-f]{64})\b", lines)
@@ -763,6 +772,7 @@ def read_receipt(path, info, expected):
         require(all(type(scan[k]) is int for k in ("active", "visited", "draws"))
                 and scan["visited"] == 74 and scan["draws"] >= 69000 and scan["active"] >= 62
                 and isinstance(outside, list) and all(isinstance(x, str) and x for x in outside)
+                and set(outside) <= OUTSIDE_NUMERIC_RULES
                 and len(set(outside)) == len(outside) == 74 - scan["active"], "invalid scan")
         return r
     except (OSError, ValueError, KeyError, TypeError) as err:

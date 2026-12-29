@@ -768,10 +768,46 @@ describe('BLIND-ROUND-2 B2-04, B2-05, B2-01, B2-02 & B2-03 regressions', () => {
     expect(inlineLink).toHaveTextContent('Open Comparing fractions →')
     const progress = screen.getByRole('link', { name: 'See progress for Comparing fractions' })
     expect(progress.parentElement).toBe(cmpBtn.parentElement)
-    expect(progress).toHaveAttribute('href', '#sky-progress')
+    expect(progress).toHaveAttribute('href', '/sky?concept=frac.ops.compare#sky-progress')
     expect(screen.getByTestId('star-detail-card')).toHaveAttribute('id', 'sky-progress')
     // Top detail card retains its single unique "Visit this lesson" link.
     expect(screen.getByRole('link', { name: 'Visit this lesson' })).toHaveAttribute('href', '/learn?concept=frac.ops.compare')
+  })
+
+  it('keeps the chosen Sky topic fresh across a background finish, deep link and older responses', async () => {
+    vi.stubEnv('MATHUA_GRADE4', '1')
+    const stars: api.Grade4SkyStar[] = ['A', 'B'].map(title => ({
+      concept_id: 'topic' + title, constellation_id: 'c1', title, strand: 'Fractions', tier: 'charted',
+      is_core: true, unlocked: true, lesson_saved: true,
+    }))
+    const snapshot: api.Grade4SkyResponse = {
+      lit_stars: 0, golden_stars: 0, charted_stars: 2, total_stars: 2, stars, achievements: [],
+      observatory: { lit_lanterns: 0, telescope_gleam: false, lighthouse: false, fireflies: false, aurora: false },
+      constellations: [{
+        id: 'c1', name: 'Sky', strand: 'Fractions', completed: false, golden_completed: false,
+        core_lit: 0, core_total: 2, core_golden: 0, total_stars: 2, lit_stars: 0, golden_stars: 0,
+      }],
+    }
+    const old = location.href
+    const sky = vi.mocked(api.getGrade4Sky)
+    let late!: (value: api.Grade4SkyResponse) => void
+    const earlier = new Promise<api.Grade4SkyResponse>(resolve => { late = resolve })
+    sky.mockResolvedValueOnce(snapshot).mockReturnValueOnce(earlier)
+      .mockResolvedValue({ ...snapshot, stars: snapshot.stars.map(star => ({ ...star, lesson_saved: false })) })
+    try {
+      history.replaceState(null, '', '/sky?concept=topicB#sky-progress')
+      render(<NightSkyMap />)
+      expect(await screen.findByTestId('sky-open-topicB')).toHaveTextContent('Resume B')
+      fireEvent(window, new Event('focus'))
+      await waitFor(() => expect(sky).toHaveBeenCalledTimes(2))
+      fireEvent(window, new StorageEvent('storage', { key: 'mathua_nightfall_last_done:stu-1' }))
+      await waitFor(() => expect(screen.getByTestId('sky-open-topicB')).toHaveTextContent('Open B'))
+      await act(async () => { late(snapshot) })
+      expect(screen.getByTestId('sky-open-topicB')).toHaveTextContent('Open B')
+      expect(screen.queryByText('Lesson started')).toBeNull()
+    } finally {
+      history.replaceState(null, '', old)
+    }
   })
 
   it('B2-03: Comparing fractions bar image label updates across blank, shaded, restored and reset states without leaking the comparison', () => {
@@ -1183,7 +1219,7 @@ describe('Recovery HOLD regressions: reload support, protective cooldown and reg
     fireEvent.change(await screen.findByLabelText('Your answer'), { target: { value: '85' } })
     fireEvent.click(screen.getByRole('button', { name: 'Check' }))
     await waitFor(() => {
-      expect(api.clearLessonState).toHaveBeenCalledWith('arith.add.carry', expect.any(Number))
+      expect(api.clearLessonState).toHaveBeenCalledWith('arith.add.carry', expect.any(Number), 'finished')
     })
   })
 })

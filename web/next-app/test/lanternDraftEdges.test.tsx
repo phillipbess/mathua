@@ -288,3 +288,15 @@ it('restores the amber correction on reload and clears it on advance', async () 
     sessionStorage.clear()
   }
 })
+
+it('checks for one set of ones across all rows without giving the product', async () => {
+  const current = { step: 'independent', rows: 6, width: 26 } as LanternPage
+  vi.mocked(checkLantern).mockResolvedValue({ correct: false, lantern: current })
+  const view = render(<LanternLesson initial={current} />)
+  fireEvent.change(screen.getByRole('textbox', { name: 'Total lights' }), { target: { value: '126' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Check answer' }))
+  const cue = await screen.findByText(/120 plus 6/)
+  expect(cue).toHaveTextContent(/each of the 6/)
+  expect(cue).not.toHaveTextContent(/156|you forgot|you only/i)
+  view.unmount()
+})

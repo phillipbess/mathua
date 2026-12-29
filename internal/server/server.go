@@ -2415,6 +2415,8 @@ func (s *Server) handleLessonConcept(w http.ResponseWriter, r *http.Request) {
 		kpOrdinal = 2
 	} else if s.grade4 && conceptID == "arith.factor.even_odd" && kpOrdinal == 1 && r.URL.Query().Get("focus") == "ones_contrast" {
 		focus = "ones_contrast"
+	} else if s.grade4 && conceptID == "arith.factor.even_odd" && kpOrdinal >= 1 && kpOrdinal <= 3 && r.URL.Query().Get("focus") == "parity_contrast" {
+		focus = "parity_contrast"
 	} else if s.grade4 && conceptID == "arith.factor.multiple" && kpOrdinal == 2 && r.URL.Query().Get("focus") == "factor_contrast" {
 		focus = "factor_contrast"
 	} else if s.grade4 && r.URL.Query().Get("focus") == "regroup" {
@@ -2489,6 +2491,10 @@ func (s *Server) handleLessonConcept(w http.ResponseWriter, r *http.Request) {
 	if focus != "" {
 		// Targeted recovery after a missed misconception case: draw from the
 		// native generator until we have count fresh matching variants.
+		var previous string
+		if focus == "parity_contrast" {
+			previous = s.lastParityPractice(s.lessonStudentID(r), kpOrdinal)
+		}
 		matched := make([]generator.Problem, 0, count)
 		fallback := make([]generator.Problem, 0, count)
 		seenMatched := make(map[string]bool)
@@ -2503,6 +2509,12 @@ func (s *Server) handleLessonConcept(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			for _, p := range batch {
+				if previous != "" && strings.EqualFold(p.Answer, previous) {
+					continue
+				}
+				if focus == "parity_contrast" && kpOrdinal == 1 && !g4MatchesRetryFocus("ones_contrast", p) {
+					continue
+				}
 				if !g4MatchesRetryFocus(focus, p) {
 					continue
 				}
@@ -2682,6 +2694,39 @@ func (s *Server) handleLessonConcept(w http.ResponseWriter, r *http.Request) {
 		questions[i] = qInfo{Question: p.Question, Source: "generator", AnswerHint: qf.Hint, AnswerInputMode: qf.InputMode, KPOrdinal: qOrdinal}
 	}
 	writeJSON(w, map[string]interface{}{"questions": questions, "concept_id": conceptID})
+}
+
+// After a learner has recovered once, exercise the other parity case in
+// that section. Only use the last actual correct practice response, never
+// an ungraded, future, other-section or placement answer.
+func (s *Server) lastParityPractice(id string, kp int) string {
+	if id == "" {
+		return ""
+	}
+	rows, err := s.repo.GetRecentAttemptsForConcept(id, "arith.factor.even_odd", 1)
+	if err != nil || len(rows) != 1 {
+		return ""
+	}
+	last := rows[0]
+	if !last.Correct || last.Source != "practice" || last.Timestamp.After(time.Now()) {
+		return ""
+	}
+	prefixes := [...]string{"", "Is ", "Without adding ", "Without multiplying "}
+	if kp < 1 || kp >= len(prefixes) || !strings.HasPrefix(last.Question, prefixes[kp]) {
+		return ""
+	}
+	expected := strings.TrimSpace(last.Expected)
+	if expected == "A" || expected == "B" {
+		opts := generator.ChoiceOptions(last.Question)
+		if len(opts) != 2 {
+			return ""
+		}
+		expected = opts[expected]
+	}
+	if strings.EqualFold(expected, "Even") || strings.EqualFold(expected, "Odd") {
+		return expected
+	}
+	return ""
 }
 
 // g4MatchesRetryFocus filters generated candidates for Grade 4 targeted
