@@ -6311,7 +6311,7 @@ func g4DiagnoseRoundAnyPlace(question, expected, trimmedAns string) string {
 		return fmt.Sprintf("%s sits right at the midpoint %s between %s and %s. Check which way the midpoint rule rounds.", nS, midS, loS, hiS)
 	}
 	if (rem > to/2 && sub == lo) || (rem < to/2 && sub == hi) {
-		return fmt.Sprintf("Compare %s with the midpoint %s between %s and %s. Which multiple is closer?", nS, midS, loS, hiS)
+		return fmt.Sprintf("Is %s before or past the midpoint %s between %s and %s? Which end is closer?", nS, midS, loS, hiS)
 	}
 	if sub > 0 && n >= to*10 && sub == exp%(to*10) && sub != exp {
 		dropLo := lo % (to * 10)

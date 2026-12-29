@@ -239,6 +239,21 @@ func checkSentinelCase(t *testing.T, eng *engine.Engine, tc sentinelCase) {
 // and near-miss controls. Designed to fail on 2a279c71 and pass on repaired builds.
 func TestGrade4SentinelFirstProof(t *testing.T) {
 	eng, _ := newGrade4TestEngine(t, true)
+	// Keep the comparison open on either side of the midpoint.
+	for _, tc := range []struct{ number, expected, submitted string }{
+		{"462", "500", "400"},
+		{"438", "400", "500"},
+	} {
+		t.Run("round_"+tc.number+"_"+tc.submitted, func(t *testing.T) {
+			checkSentinelCase(t, eng, sentinelCase{
+				ID: "FIRST-PROOF-ROUND-BOUND-" + tc.number, ConceptID: "arith.round.hundreds",
+				Question: "Round " + tc.number + " to the nearest 100.",
+				Expected: tc.expected, Submitted: tc.submitted,
+				Required:  []string{"past the midpoint 450", "400 and 500", "?"},
+				Forbidden: []string{"round up", "round down", "is past", "is before", "off by one"},
+			})
+		})
+	}
 	t.Run("round_462_499", func(t *testing.T) {
 		qRound := "Round 462 to the nearest 100."
 		checkSentinelCase(t, eng, sentinelCase{
