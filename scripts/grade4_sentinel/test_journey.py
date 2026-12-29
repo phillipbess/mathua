@@ -167,7 +167,8 @@ class JourneyControls(unittest.TestCase):
         expected = {"Starting Check", "Learn", "Review", "Quiz", "Timed Quiz"}
         self.assertEqual({f"{r} at {w}" for w in (390, 1280) for r in expected}, set(j.routes.STAGES))
         self.assertEqual(len(set(j.LIVE)), len(j.LIVE))
-        self.assertEqual(len(j.LIVE), 46)
+        self.assertEqual(len(j.LIVE), 47)
+        self.assertIn("interrupted startup", j.presentation.STAGES)
         self.assertEqual(sum(len(group) for group in j.GROUPS.values()), 52)
         self.assertEqual(j.recovery.STAGES, ["quiet queue and saved lessons", "ones-digit contrast",
                                              "factor direction contrast", "interrupted product recovery",

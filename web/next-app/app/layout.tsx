@@ -16,6 +16,40 @@ import './nightfall.css'
 
 const family = process.env.MATHUA_GRADE4 === '1'
 
+// The normal error boundary and beforeInteractive loader both depend on
+// the runtime. Install this static listener during HTML parsing instead.
+// Retry a failed initial script once. Never replay navigation or API work.
+const startupRecovery = `(() => {
+  const root = document.documentElement
+  const retried = new Set()
+  const offer = () => root.setAttribute('data-nightfall-delayed', '')
+  const timer = setTimeout(offer, 6000)
+  function retry(event) {
+    const tag = event.target
+    if (!event.isTrusted || !(tag instanceof HTMLScriptElement) || !tag.async) return
+    const src = tag.getAttribute('src')
+    if (!src || !src.startsWith('/_next/static/chunks/') || tag.noModule) return
+    if (retried.has(src)) return offer()
+    retried.add(src)
+    const copy = document.createElement('script')
+    copy.async = true
+    copy.type = tag.type
+    copy.nonce = tag.nonce
+    copy.integrity = tag.integrity
+    if (tag.crossOrigin !== null) copy.crossOrigin = tag.crossOrigin
+    copy.src = src
+    document.head.appendChild(copy)
+  }
+  const stop = () => window.removeEventListener('error', retry, true)
+  window.addEventListener('error', retry, true)
+  window.addEventListener('load', stop, { once: true })
+  window.addEventListener('nightfall:ready', () => {
+    stop()
+    clearTimeout(timer)
+    root.removeAttribute('data-nightfall-delayed')
+  }, { once: true })
+})()`
+
 // Self-hosted variable fonts (vendored from Google Fonts 2026-09-28:
 // JetBrains Mono v24 + Space Grotesk v22, latin subsets). next/font/google
 // fetches at build time and fails the build without network, vendoring
@@ -91,6 +125,7 @@ export default function RootLayout({
   return (
     <html lang="en" data-nightfall={family ? 'true' : undefined} className="dark" suppressHydrationWarning>
       <head>
+        {family && <script dangerouslySetInnerHTML={{ __html: startupRecovery }} />}
         <meta name="color-scheme" content="dark light" />
         {/* KaTeX builds some glyphs (≠, ≤, overlays) from private-use codepoints
             that render as tofu until KaTeX_Main arrives. katex.min.css uses
@@ -121,6 +156,11 @@ export default function RootLayout({
         >
           {children}
         </div>
+        {family && (
+          <div className="nightfall-reopen" role="status">
+            This page is taking a while to open. <a href="">Try again</a>
+          </div>
+        )}
         <Toaster />
         <ServiceWorkerRegistrar />
         {/* The chrome tap control, mounted here rather than inside Header: the

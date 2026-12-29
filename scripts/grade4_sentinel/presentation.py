@@ -11,7 +11,8 @@ from routes import watch_assets
 
 from curriculum import verify_art, FIRST, LANTERN, evidence, inspect_lesson, inventory, normalize, require, verify_speech
 
-STAGES = ["deployed lesson contracts", "restored examples and speech", "Lantern studio replay"]
+STAGES = ["deployed lesson contracts", "restored examples and speech", "Lantern studio replay",
+          "interrupted startup"]
 MIXED = {
     ("frac.mixed.add", 1): "1 2/8 + 2 3/8 = 3 5/8",
     ("frac.mixed.add", 2): "1 5/6 + 2 4/6 = 4 3/6",
@@ -150,6 +151,67 @@ def verify_preloads(ctx, base):
         require(asset.status == 200 and asset.body().startswith(b"wOF2"), f"missing {match[1]} math font")
 
 
+def interrupted_startup(browser, base, uid, state):
+    """Interrupt the initial script before any React retry controls can exist."""
+    for path, width, failures in (("/learn?concept=frac.mixed.sub", 390, 1),
+                                  ("/learn?concept=frac.mixed.sub", 1280, 2),
+                                  ("/family", 390, 2)):
+        ctx = browser.new_context(viewport={"width": width, "height": 844}, storage_state=state)
+        try:
+            page = ctx.new_page()
+            page.set_default_timeout(10000)
+            missing = watch_assets(ctx, base)
+            label = f"{path} at {width}"
+            chunks, documents, requests = [], [], []
+
+            def observe(request):
+                if request.resource_type == "document":
+                    documents.append(request.url)
+                if request.url.startswith(base + "/api/"):
+                    requests.append(request.url.split("?", 1)[0])
+
+            def interrupt(route):
+                chunks.append(route.request.url)
+                if len(chunks) <= failures:
+                    route.abort("aborted")
+                else:
+                    route.continue_()
+
+            page.on("request", observe)
+            page.route("**/_next/static/chunks/turbopack-*.js", interrupt)
+            page.goto(base + path, wait_until="load")
+            retry = page.locator(".nightfall-reopen").get_by_role("link", name="Try again", exact=True)
+            if failures == 2:
+                retry.wait_for()
+                require(len(chunks) == 2 and len(documents) == 1 and not requests,
+                        label + ": repeated navigation, script loop or early API call")
+                box = retry.bounding_box()
+                require(box and 0 <= box["x"] <= width - box["width"] and 0 <= box["y"] <= 844 - box["height"],
+                        label + ": retry outside viewport")
+                retry.focus()
+                with page.expect_event("load"):
+                    page.keyboard.press("Enter")
+            if path == "/family":
+                page.get_by_role("button", name="Open parent access", exact=True).wait_for()
+            else:
+                page.get_by_test_id("think-before-reveal").first.wait_for()
+                require(any(r.endswith("/lessons/frac.mixed.sub/readiness") for r in requests),
+                        label + ": lesson did not start")
+            if failures == 1:
+                # Let the delayed recovery message's six-second window expire.
+                page.wait_for_timeout(6500)
+            require(documents == [base + path] * failures and page.url == base + path
+                    and len(chunks) == failures + 1 and len(set(chunks)) == 1,
+                    label + ": expected one script retry and only user-requested navigation")
+            require(not missing and not retry.is_visible() and page.evaluate("() => !!window.next")
+                    and page.evaluate("id => localStorage.mathua_guest_id === id", uid),
+                    label + ": failed assets, lingering fallback or changed learner")
+            require(not any(r.endswith(("/auth/guest", "/answer")) for r in requests),
+                    label + ": unexpected learner or answer request")
+        finally:
+            ctx.close()
+
+
 def run(browser, base, db, wire, capture_speech, report):
     rules = inventory()
     curriculum = {}
@@ -232,12 +294,15 @@ def run(browser, base, db, wire, capture_speech, report):
         report["stage"] = STAGES[2]
         lantern_replay(page, base, capture_speech)
         require(not missing, "Lantern: failed app asset")
+        report["live"].append(STAGES[2])
+        report["stage"] = STAGES[3]
+        interrupted_startup(browser, base, uid, state)
         with closing(sqlite3.connect(db.as_uri() + "?mode=ro", uri=True)) as c:
             require(not posts and not c.execute("SELECT 1 FROM attempts WHERE student_id=?", (uid,)).fetchone(),
                     "opening examples created an attempt or another learner")
         report["curriculum"] = dict(topics=len(curriculum), sections=sum(len(l["kps"]) for l in curriculum.values()),
                                     comparisons=count, presented=sections, utterances=spoken, pictures=pictures,
                                     lantern_replay=True)
-        report["live"].append(STAGES[2])
+        report["live"].append(STAGES[3])
     finally:
         ctx.close()

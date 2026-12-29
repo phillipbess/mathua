@@ -19,6 +19,29 @@ html[data-nightfall] {
   scroll-padding-block: 1.25rem;
 }
 
+html[data-nightfall] .nightfall-reopen { display: none; }
+
+html[data-nightfall-delayed] .nightfall-reopen {
+  display: block;
+  position: fixed;
+  z-index: 1000;
+  inset: auto 1rem 1rem;
+  margin-inline: auto;
+  max-width: 28rem;
+  padding: 1rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 1rem;
+  text-align: center;
+}
+
+html[data-nightfall-delayed] .nightfall-reopen a {
+  display: inline-block;
+  padding: .75rem 1rem;
+  color: var(--accent-blue);
+  text-decoration: underline;
+}
+
 /* Family blue is light enough for text on navy. Invert the ink when
    that same blue fills a control, including the shared button styles. */
 html[data-nightfall] .bg-mathua-blue,
