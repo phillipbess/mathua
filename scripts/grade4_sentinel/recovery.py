@@ -259,20 +259,35 @@ def product_recovery(browser, base, db, wire, report):
         require(got.value.status == 200, "could not restore the targeted follow-up")
         last = got.value.json()["questions"][0]["question"]
 
-        # Local completion can refresh a sibling before the bookmark closes.
-        # Delay only the outbound close. Let Sky read the real server throughout.
-        def slow_close(route):
-            if route.request.method == "DELETE":
-                time.sleep(0.35)
-            route.continue_()
-
-        page.route("**/api/study/lesson-state**", slow_close)
-        with page.expect_response(lambda r: urlsplit(r.url).path == "/api/" + STATE and r.request.method == "DELETE") as ended:
+        # Chromium can omit keepalive requests from routing and network
+        # events. Gate the real close at dispatch, never its response.
+        page.evaluate("""path => {
+            const send = window.fetch.bind(window)
+            const gate = window.closeProbe = {requests: 0, statuses: []}
+            const barrier = new Promise(resolve => {gate.release = resolve})
+            window.fetch = async (input, init) => {
+                const url = new URL(input.url || input, location.href)
+                if (url.origin !== location.origin || url.pathname !== path ||
+                        (init?.method || input.method) !== 'DELETE') return send(input, init)
+                gate.requests++
+                await barrier
+                const response = await send(input, init)
+                gate.statuses.push(response.status)
+                return response
+            }
+        }""", "/api/" + STATE)
+        with sky.expect_response(lambda r: urlsplit(r.url).path == "/api/grade4/sky") as early:
             final = product_answer(page, last, True)
         require(previous != final, "constant-answer product recovery")
-        # Edge exposes the status of a keepalive DELETE but may not deliver
-        # its body to DevTools. Confirm the durable effect on a fresh GET.
-        require(ended.value.status == 200, "end of round refused")
+        expect(page.get_by_role("region", name="Lesson complete")).to_be_visible()
+        page.wait_for_function("closeProbe.requests > 0")
+        star = next(s for s in early.value.json()["stars"] if s["concept_id"] == concept)
+        require(star.get("lesson_saved"), "did not exercise an open bookmark before the close")
+        expect(sky.get_by_test_id("sky-open-" + concept)).to_have_text(re.compile("^Resume "))
+        page.evaluate("closeProbe.release()")
+        page.wait_for_function("closeProbe.statuses.length === closeProbe.requests")
+        statuses = page.evaluate("closeProbe.statuses")
+        require(statuses and all(code == 200 for code in statuses), "end of round refused")
         closed = wire(STATE + "?concept=" + concept, token)
         require(closed.get("active") is False and closed.get("round_finished_at") and not closed.get("state"),
                 "ended round missing on server reread")
