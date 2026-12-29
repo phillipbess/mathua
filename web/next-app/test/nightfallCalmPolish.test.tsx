@@ -1327,7 +1327,7 @@ describe('Nightfall calm polish: sound, study block, non-punitive feedback and c
 
     expect(screen.queryByRole('button', { name: /Read aloud/i })).toBeNull()
     act(() => { setNightfallReadAloudEnabled(true) })
-    fireEvent.click(screen.getByRole('button', { name: 'Read aloud' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Read aloud' }))
     expect(spoken).toHaveLength(1)
     expect(spoken[0].indexOf(revCase.cue)).toBe(0)
     expect(spoken[0].indexOf(revCase.cue)).toBe(spoken[0].lastIndexOf(revCase.cue))
