@@ -154,10 +154,22 @@ func (s *Server) grade4PrerequisiteActions(id string, el *engine.ConceptEligibil
 			p.PracticeHold = "cooldown"
 		} else if p.ConceptID == productConcept {
 			available, step, err := s.lanternPracticeAvailable(id, s.eng.RecommendNext)
-			if err != nil || (!available && (step == "" || step == "return" || step == "pause" || step == "stretch")) {
+			if err != nil {
 				p.PracticeHold = "unavailable"
 			} else if !available {
-				p.PracticeHold = "round_complete"
+				// A completed wall can still have an unused independent check.
+				// Use the same admission rule as the actual quiz POST.
+				forms, _, admissionErr := s.lanternFormsFor(id, s.eng.RecommendNextReadOnly)
+				switch {
+				case admissionErr != nil:
+					p.PracticeHold = "unavailable"
+				case len(forms) > 0:
+					p.PracticeHold = "check_ready"
+				case step == "" || step == "return" || step == "pause" || step == "stretch":
+					p.PracticeHold = "unavailable"
+				default:
+					p.PracticeHold = "round_complete"
+				}
 			}
 		}
 	}

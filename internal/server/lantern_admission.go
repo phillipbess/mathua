@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/chuma-beep/mathua/internal/concepts"
+	"github.com/chuma-beep/mathua/internal/mastery"
 	"github.com/chuma-beep/mathua/internal/quiz"
 	"github.com/chuma-beep/mathua/internal/scheduler"
 	"github.com/chuma-beep/mathua/internal/storage"
@@ -70,6 +71,41 @@ func (s *Server) availableLanternForms(id string) ([]quiz.LanternForm, error) {
 	return forms, err
 }
 
+// The three independent dimensions can light a star before the native
+// mastery ladder has enough attempts to open dependent lessons. Use the
+// existing check and its unused forms only after a change of activity or
+// local day. A saved wall, a visit or a reload cannot supply evidence.
+func (s *Server) lanternProofSlots(id string, rows []storage.AttemptEntry, now time.Time) (int, error) {
+	progress, err := s.repo.GetProgress(id, productConcept)
+	if err != nil || progress == nil || progress.PlacementSeeded || progress.IsProvisional ||
+		progress.Status != string(mastery.StatusPracticing) || s.eng.IsGrade4ConceptCooledDown(id, productConcept) {
+		return 0, err
+	}
+	var last, other storage.AttemptEntry
+	count := 0
+	for _, a := range rows {
+		if a.ConceptID == productConcept {
+			if a.Timestamp.After(now) {
+				return 0, nil
+			}
+			count++
+			if quiz.NewerAttempt(a, last) {
+				last = a
+			}
+		} else if !a.Timestamp.After(now) && (a.Source == "practice" || a.Source == "review" || a.Source == "quiz") &&
+			quiz.NewerAttempt(a, other) {
+			other = a
+		}
+	}
+	if last.Timestamp.IsZero() || (!quiz.NewerAttempt(other, last) && last.Timestamp.In(now.Location()).Format(time.DateOnly) == now.Format(time.DateOnly)) {
+		return 0, nil
+	}
+	// The floor is necessary but a learner recovering from earlier misses
+	// can still be practicing at that count. Offer at most one further
+	// unseen item then and let the native ladder decide the result.
+	return max(1, mastery.MasteryEvidenceFloor-count), nil
+}
+
 func (s *Server) lanternFormsFor(id string, next nextChoice) ([]quiz.LanternForm, bool, error) {
 	if !s.grade4 || id == "" || paused(id, s.repo) {
 		return nil, false, nil
@@ -111,6 +147,13 @@ func (s *Server) lanternFormsFor(id string, next nextChoice) ([]quiz.LanternForm
 		_, _, mixed := lessonCorrections(seen, forms[0].Dimension, "")
 		return forms, mixed, nil
 	}
+	fresh := 0
+	if evidence.Complete() {
+		fresh, err = s.lanternProofSlots(id, rows, time.Now())
+		if err != nil || fresh == 0 {
+			return nil, false, err
+		}
+	}
 	facts := quiz.TableEvidence(rows)
 	questions := make(map[string]bool)
 	for _, a := range rows {
@@ -124,7 +167,7 @@ func (s *Server) lanternFormsFor(id string, next nextChoice) ([]quiz.LanternForm
 	selected := map[quiz.LanternDimension]bool{}
 	var forms []quiz.LanternForm
 	for _, f := range quiz.LanternForms {
-		if selected[f.Dimension] || evidence[f.Dimension].Correct {
+		if selected[f.Dimension] || (fresh == 0 && evidence[f.Dimension].Correct) {
 			continue
 		}
 		if f.PreviouslySeen(questions) {
@@ -137,6 +180,9 @@ func (s *Server) lanternFormsFor(id string, next nextChoice) ([]quiz.LanternForm
 			continue
 		}
 		forms = append(forms, f)
+		if len(forms) == fresh {
+			break
+		}
 		selected[f.Dimension] = true
 	}
 	forms, pending := lessonRecheck(forms, seen, rows)

@@ -1673,7 +1673,7 @@ export async function getNext(exclude?: string[]): Promise<RecommendationRes> {
 }
 
 export interface EligibilityPrereq {
-	practiceHold?: 'round_complete' | 'cooldown' | 'unavailable'
+	practiceHold?: 'round_complete' | 'check_ready' | 'cooldown' | 'unavailable'
 	minimumMore?: number
 	conceptId: string
 	title: string

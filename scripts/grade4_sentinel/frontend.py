@@ -24,6 +24,7 @@ SUITES = {
                                "replays the complete visible split wall", "speaks visible retry teaching feedback"),
     "quizResume.test.tsx": (13, 'binds the first edit after opening from ""', 'binds the first edit after opening from "previous"',
                             "can undo a first scratch edit", "does not claim the first edit is saved"),
+    "slice2PracticeVisual.test.tsx": (15, "removes one restored X from the chosen column"),
     "timedQuizHost.test.tsx": (9, "guards incomplete equivalent-fraction answers"),
 }
 

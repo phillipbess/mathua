@@ -9,7 +9,7 @@ from curriculum import inventory, require
 STAGES = ["quiet queue and saved lessons", "ones-digit contrast", "factor direction contrast",
           "interrupted product recovery", "live Sky topic continuity", "finished round after restart",
           "rapid fraction at Enter", "completed prerequisite route", "inclusive multiple retry",
-          "whole list retry", "square factor retry"]
+          "whole list retry", "square factor retry", "restored plot removal", "fresh prerequisite check"]
 STATE = "study/lesson-state"
 
 
@@ -390,6 +390,119 @@ def focused_retry(browser, base, db, wire, topic, section, focus):
         require(attempts == [(original,0,"practice")], "wrong attempt on recovery: "+focus)
 
 
+
+def lantern_round(page, calc, ones, rows):
+    """Solve the three visible questions without using a server answer key."""
+    from playwright.sync_api import expect
+    check = page.get_by_role("region", name="Lantern check")
+    check.get_by_role("button", name="Start check").click()
+    a,b = calc
+    expect(check.get_by_text(f"{a} × {b} = ?", exact=True)).to_be_visible()
+    submit = check.get_by_role("button", name="Check answer")
+    field = check.get_by_role("textbox")
+    field.fill(str(a*b))
+    submit.click()
+    expect(check.get_by_text(re.compile(f"5 rows of {20+ones} lights"))).to_be_visible()
+    expect(check.get_by_role("radio")).to_have_count(4)
+    split = re.compile(fr"(?=.*(?:5 × 20|20 × 5))(?=.*(?:5 × {ones}|{ones} × 5))")
+    check.get_by_role("radio", name=split).check()
+    for number in (20, ones):
+        check.get_by_role("textbox", name=re.compile(f"5 × {number}|{number} × 5")).fill(str(5*number))
+    submit.click()
+    expect(check.get_by_text(re.compile(f"{rows} (?:trays|shelves) holds 22"))).to_be_visible()
+    field.fill(str(rows*22))
+    submit.click()
+    expect(check.get_by_role("heading",name="Check complete")).to_be_visible()
+
+
+def later_prerequisite(browser, base, db, wire):
+    """A real first star, one other skill and a fresh check must open the requested lesson."""
+    from playwright.sync_api import expect
+    token,uid,state = learner(base,db,wire)
+    product, target, other = "arith.mult.double", "arith.mult.area_model", "arith.factor.find"
+    with closing(sqlite3.connect(db)) as c, c:
+        c.execute("delete from concept_progress where student_id=? and concept_id in (?,?,?)",
+                  (uid, product, target, other))
+        c.execute("insert into server_sessions(kind,key,value) values('study_lantern',?,?)", (uid,'{"step":"done"}'))
+    def proofs():
+        with closing(sqlite3.connect(db.as_uri()+"?mode=ro",uri=True)) as c:
+            return c.execute("select question,correct,source from attempts where student_id=? and concept_id=?",
+                             (uid,product)).fetchall()
+    with browser.new_context(storage_state=state, viewport={"width":390,"height":844}) as ctx:
+        page=ctx.new_page()
+        page.set_default_timeout(12000)
+        page.goto(base+"/learn?concept="+product)
+        page.get_by_role("link", name="Take lesson check").click()
+        lantern_round(page, (4,23), 6, 7)
+        require(wire("grade4/sky",token)["lit_stars"] == 1, "three dimensions should light one star")
+        page.goto(base+"/learn?concept="+target)
+        panel=page.get_by_role("note",name="Prerequisites")
+        expect(panel).to_contain_text("show this skill again")
+        page.reload()
+        expect(panel).to_contain_text("try another skill", ignore_case=True)
+        fresh = panel.get_by_role("link",name=re.compile("Try a fresh check"))
+        expect(fresh).to_have_count(0)
+        require(len(proofs())==3, "return added evidence")
+        item=wire(f"lessons/{other}/practice?kp_ordinal=1&count=1",token)["questions"][0]
+        n=int(re.match(r"List all factors of (\d+)",item["question"])[1])
+        bookmark(wire,token,other,1,item)
+        page.goto(base+"/learn?concept="+other)
+        field=page.locator('input[aria-label="Your answer"]:visible,math-field:visible').last
+        field.click()
+        page.keyboard.type(",".join(str(i) for i in range(1,n+1) if n%i==0))
+        with page.expect_response(lambda r: urlsplit(r.url).path=="/api/study/answer") as response:
+            page.get_by_role("button",name="Check",exact=True).click()
+        require(response.value.json().get("correct") is True, "intervening factor practice failed")
+        page.goto(base+"/learn?concept="+target)
+        expect(fresh).to_be_visible()
+        expect(panel).not_to_contain_text("Check Learn later")
+        require(page.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), "fresh action overflow")
+        fresh.click()
+        lantern_round(page,(3,24),4,8)
+        proof=proofs()
+        require(len(proof)==6 and len(set(proof))==6 and all(ok and src=="quiz" for _,ok,src in proof),
+                "fresh check needs six distinct successes")
+        require(wire(f"lessons/{target}/readiness",token)["eligible"] is True, "dependent never unlocked")
+        page.goto(base+"/learn?concept="+target)
+        page.get_by_role("button", name=re.compile("^Try it|^Next")).first.click()
+        expect(page.get_by_role("button",name="Check",exact=True).last).to_be_visible(timeout=10000)
+        expect(panel).to_have_count(0)
+
+
+def plot_correction(browser, base, db, wire):
+    """After reloading a plot, erase one mark without adding an X or clearing the rest."""
+    from playwright.sync_api import expect
+    token,uid,state=learner(base,db,wire)
+    cid="stat.data.line_plot"
+    items=wire(f"lessons/{cid}/practice?count=12&kp_ordinal=1&seed=17423",token)["questions"]
+    item=next((q for q in items if q["question"].startswith("Make a line plot")),None)
+    require(item is not None, "missing construction in seeded plot batch")
+    bookmark(wire,token,cid,1,item)
+    with browser.new_context(storage_state=state,viewport={"width":390,"height":844}) as ctx:
+        page=ctx.new_page()
+        page.set_default_timeout(10000)
+        page.goto(base+"/learn?concept="+cid)
+        plot=page.get_by_test_id("slice2-lineplot-builder")
+        cols=plot.locator('[data-testid^="lineplot-build-col-"]')
+        remove=plot.get_by_role("button",name="Remove 1 X")
+        for i in [1,2,1]:
+            cols.nth(i).click()
+        expect(cols.nth(1).get_by_text("X",exact=True)).to_have_count(2)
+        page.reload()
+        expect(remove).to_be_enabled()
+        remove.click()
+        expect(plot).to_contain_text("Choose a column to remove one X")
+        cols.nth(1).press("Enter")
+        expect(cols.nth(1).get_by_text("X",exact=True)).to_have_count(1)
+        page.reload()
+        expect(cols.nth(1).get_by_text("X",exact=True)).to_have_count(1)
+        expect(cols.nth(2).get_by_text("X",exact=True)).to_have_count(1)
+        expect(plot.get_by_text("X",exact=True)).to_have_count(2)
+    with closing(sqlite3.connect(db.as_uri()+"?mode=ro",uri=True)) as c:
+        require(c.execute("select count(*) from attempts where student_id=?", (uid,)).fetchone()==(0,),
+                "editing marks must never score an attempt")
+
+
 def run(browser, base, db, wire, report):
     report["stage"] = STAGES[0]
     token, uid, state = learner(base, db, wire)
@@ -421,4 +534,8 @@ def run(browser, base, db, wire, report):
                                         ("arith.factor.find",1,"square_factors")],8):
         report["stage"] = STAGES[i]
         focused_retry(browser, base, db, wire, topic, kp, focus)
+        report["live"].append(STAGES[i])
+    for i,run_case in enumerate((plot_correction,later_prerequisite),11):
+        report["stage"] = STAGES[i]
+        run_case(browser,base,db,wire)
         report["live"].append(STAGES[i])

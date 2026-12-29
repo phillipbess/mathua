@@ -92,6 +92,34 @@ describe('Slice2PracticeVisual', () => {
     expect(onAnswer).toHaveBeenLastCalledWith('1/4:2, 2/4:1, 1 1/4:1')
   })
 
+  it('removes one restored X from the chosen column without adding, clearing or scoring', () => {
+    const question = 'Make a line plot (shell lengths in inches, scale 0 to 2 by 1/4) for these 5 measurements: 1/4, 1 1/4, 1/4, 2/4, 1 1/4. Place one X above the matching tick for each measurement.'
+    const change = vi.fn()
+    const props = { question, conceptId: 'stat.data.line_plot', value: '1/4:2, 2/4:1', onAnswerChange: change }
+    const { rerender } = render(<Slice2PracticeVisual {...props} locked={false} />)
+    const remove = screen.getByRole('button', { name: 'Remove 1 X' })
+    expect(remove).toBeEnabled()
+    fireEvent.click(remove)
+    expect(screen.getByText(/choose a column to remove/i)).toBeVisible()
+    fireEvent.click(screen.getByTestId('lineplot-build-col-3'))
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel removal' }))
+    expect(change).not.toHaveBeenCalled()
+    fireEvent.click(remove)
+    const target = screen.getByTestId('lineplot-build-col-1')
+    expect(target).toHaveAttribute('aria-label', expect.stringMatching(/^Remove X at 1\/4/))
+    fireEvent.keyDown(target, { key: 'Enter' })
+    expect(change.mock.calls).toEqual([['1/4:1, 2/4:1']])
+    expect(target).toHaveAttribute('aria-label', expect.stringMatching(/^Add X/))
+    fireEvent.click(remove)
+    expect(change).toHaveBeenLastCalledWith('2/4:1')
+    fireEvent.click(remove)
+    fireEvent.click(screen.getByTestId('lineplot-build-col-2'))
+    expect(change).toHaveBeenLastCalledWith('')
+    expect(remove).toBeDisabled()
+    rerender(<Slice2PracticeVisual {...props} locked />)
+    expect(screen.queryByRole('button', {name: 'Remove 1 X'})).toBeNull()
+  })
+
   it('parses fractional line plots for reading and keeps workbench visible on fade', () => {
     const q = 'Line plot (shell lengths in inches, scale 0 to 2 by 1/4): 1/4: XX | 3/4: X | 1 1/4: XXX | 1 3/4: XX. What is the difference between the longest and shortest shells, in inches?'
     const parsed = parseLinePlotPrompt(q)

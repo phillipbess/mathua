@@ -89,7 +89,10 @@ export default function PrerequisitePanel({
     : prerequisites
   const startable = multiple ? ordered.filter(isStartable) : []
   const waiting = multiple ? ordered.filter(isWaiting) : []
-  const body = hasHold
+  const hasCheck = prerequisites.some(p => held(p) && p.practiceHold === 'check_ready')
+  const body = hasCheck
+    ? 'Try the fresh check below. Then find this lesson again in your Sky.'
+    : hasHold
     ? (startable.length > 0 ? 'You can start ' + startable[0].title + ' now. Check Learn later for the other steps.'
       : 'Check Learn later for your next step. You can still open the lessons below.')
     : multiple
@@ -130,8 +133,10 @@ export default function PrerequisitePanel({
           const rowStartHere = multiple && (waiting.length > 0 || hasHold) && isStartable(p)
           const hold = held(p) ? p.practiceHold : undefined
           const holdMessage = hold === 'round_complete'
-            ? 'You finished this round. There is no new practice here right now.'
-            : hold === 'cooldown' ? 'You’re taking a break from this topic. Your place is saved.'
+            ? 'You finished this round. To open the next lesson, show this skill again on new questions. Try another skill or take a break for the day, then look here for a fresh check.'
+            : hold === 'check_ready'
+              ? 'Use new questions to show what you can do on your own.'
+              : hold === 'cooldown' ? 'You’re taking a break from this topic. Your place is saved.'
               : 'Check Learn for an available lesson.'
           const baseStatus = actionTarget === 'learn' && p.met
             ? 'Requirement met'
@@ -140,7 +145,9 @@ export default function PrerequisitePanel({
               : actionTarget === 'learn' && p.state === 'in_progress'
                 ? 'Practice needed'
                 : prereqStateWord(p)
-          const statusLabel = hold ? 'Practice on hold' : rowStartHere ? `Start here · ${baseStatus}` : baseStatus
+          const statusLabel = hold === 'check_ready' ? 'Fresh check ready'
+            : hold === 'round_complete' ? 'Round finished'
+              : hold ? 'Practice on hold' : rowStartHere ? `Start here · ${baseStatus}` : baseStatus
           return (
             <li key={p.conceptId} className="flex flex-col sm:flex-row sm:items-center gap-2 min-w-0">
               <span className="min-w-0 flex-1">
@@ -162,11 +169,19 @@ export default function PrerequisitePanel({
                   </span>
                 ) : null}
               </span>
+              {hold === 'check_ready' && (
+                <Link
+                  href="/goals?quiz=1&amp;lesson=lantern"
+                  className="inline-flex min-h-[44px] items-center justify-center rounded bg-mathua-blue px-4 py-2 text-sm font-semibold text-white"
+                >
+                  Try a fresh check →
+                </Link>
+              )}
               <Link
                 href={prereqHref(p, returnStack, actionTarget)}
-                className={`w-full sm:w-auto ${multiple ? 'sm:max-w-[55%] whitespace-normal' : 'shrink-0 whitespace-nowrap'} border border-mathua-blue text-mathua-blue hover:bg-mathua-blue-faint px-4 py-2 font-mono text-[11px] min-h-[36px] inline-flex items-center justify-center text-center`}
+                className={`w-full sm:w-auto ${multiple || hold ? 'sm:max-w-[45%] whitespace-normal' : 'shrink-0 whitespace-nowrap'} border border-mathua-blue text-mathua-blue hover:bg-mathua-blue-faint px-4 py-2 font-mono text-[11px] min-h-[36px] inline-flex items-center justify-center text-center`}
               >
-                {hold ? (hold === 'round_complete' ? 'Look back at ' : 'View ') + p.title + ' →' : multiple ? `Open ${p.title} →` : prereqCta(p, actionTarget)}
+                {hold ? (hold === 'round_complete' || hold === 'check_ready' ? 'Look back at ' : 'View ') + p.title + ' →' : multiple ? `Open ${p.title} →` : prereqCta(p, actionTarget)}
               </Link>
             </li>
           )

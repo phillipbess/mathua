@@ -572,6 +572,7 @@ function LinePlotBuilder({ parsed, value, onAnswerChange, locked, disabled }: {
 }) {
   const [counts, setCounts] = useState<Record<number, number>>(() => hydratePlotCounts(value, parsed.den))
   const [selectedTick, setSelectedTick] = useState<number | null>(null)
+  const [choosingRemoval, setChoosingRemoval] = useState(false)
   const count = parsed.ticks.length
   const padX = 24
   const width = 340
@@ -584,25 +585,27 @@ function LinePlotBuilder({ parsed, value, onAnswerChange, locked, disabled }: {
     onAnswerChange?.(serializePlotCounts(parsed.ticks, next))
   }
 
-  const addMark = (tickNum: number) => {
-    if (!interactive) return
-    setSelectedTick(tickNum)
-    const cur = counts[tickNum] ?? 0
-    if (cur >= 4) return
-    updateCounts({ ...counts, [tickNum]: cur + 1 })
+  const removeAt = (tick: number) => {
+    if (!interactive || !counts[tick]) return
+    const next = { ...counts, [tick]: counts[tick] - 1 }
+    if (next[tick] === 0) delete next[tick]
+    setChoosingRemoval(false)
+    setSelectedTick(tick)
+    updateCounts(next)
   }
 
-  const removeMark = () => {
-    if (!interactive || selectedTick === null) return
-    const cur = counts[selectedTick] ?? 0
-    if (cur <= 0) return
-    const next = { ...counts, [selectedTick]: cur - 1 }
-    if (next[selectedTick] === 0) delete next[selectedTick]
-    updateCounts(next)
+  const editColumn = (tick: number) => {
+    if (!interactive) return
+    if (choosingRemoval) return removeAt(tick)
+    setSelectedTick(tick)
+    const cur = counts[tick] ?? 0
+    if (cur >= 4) return
+    updateCounts({ ...counts, [tick]: cur + 1 })
   }
 
   const clearPlot = () => {
     if (!interactive) return
+    setChoosingRemoval(false)
     setSelectedTick(null)
     updateCounts({})
   }
@@ -614,7 +617,7 @@ function LinePlotBuilder({ parsed, value, onAnswerChange, locked, disabled }: {
   return (
     <div className="mt-3 rounded-lg border border-[#314870] bg-[#101b35] p-3" data-testid="slice2-lineplot-builder">
       <p className="font-mono text-[11px] uppercase tracking-wider text-[#9bb6de]">
-        {parsed.subject} ({parsed.unit}) — tap a tick column to place an X
+        {parsed.subject} ({parsed.unit}) — {choosingRemoval ? 'tap a mark to remove it' : 'tap a tick column to place an X'}
       </p>
 
       <div className="mt-2 flex justify-center">
@@ -636,12 +639,13 @@ function LinePlotBuilder({ parsed, value, onAnswerChange, locked, disabled }: {
                 key={t.num}
                 role="button"
                 tabIndex={interactive ? 0 : -1}
-                aria-label={`Add X at ${t.label} ${parsed.unit}`}
-                onClick={() => addMark(t.num)}
+                aria-label={`${choosingRemoval ? 'Remove' : 'Add'} X at ${t.label} ${parsed.unit}`}
+                aria-disabled={!interactive || (choosingRemoval && !marks)}
+                onClick={() => editColumn(t.num)}
                 onKeyDown={e => {
                   if (interactive && (e.key === 'Enter' || e.key === ' ')) {
                     e.preventDefault()
-                    addMark(t.num)
+                    editColumn(t.num)
                   }
                 }}
                 style={{ cursor: interactive ? 'pointer' : 'default' }}
@@ -681,19 +685,26 @@ function LinePlotBuilder({ parsed, value, onAnswerChange, locked, disabled }: {
 
       {interactive && (
         <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-          <p className="font-mono text-[11px] text-[#cbd5e1]" data-testid="slice2-lineplot-build-status">
-            {activeTick
+          <p className="font-mono text-[11px] text-[#cbd5e1]" data-testid="slice2-lineplot-build-status" aria-live="polite">
+            {choosingRemoval
+              ? 'Choose a column to remove one X.'
+              : activeTick
               ? `Column ${activeTick.label}: ${activeCount} ${activeCount === 1 ? 'X' : 'Xs'} (${totalPlaced} total placed)`
               : `Placed ${totalPlaced} ${totalPlaced === 1 ? 'X' : 'Xs'} — tap any tick column to add an X.`}
           </p>
           <div className="flex flex-wrap gap-1.5">
             <button
               type="button"
-              disabled={activeCount <= 0}
-              onClick={removeMark}
+              disabled={totalPlaced === 0}
+              onClick={() => {
+                // A restored plot has marks but no selected column. Never
+                // guess which mark to undo or add a mark to select it.
+                if (selectedTick !== null && activeCount > 0) removeAt(selectedTick)
+                else setChoosingRemoval(!choosingRemoval)
+              }}
               className="min-h-[44px] rounded border border-[#334155] bg-[#0d1428] px-2.5 font-mono text-[11px] text-[#cbd5e1] disabled:opacity-40"
             >
-              Remove 1 X
+              {choosingRemoval ? 'Cancel removal' : 'Remove 1 X'}
             </button>
             <button
               type="button"
