@@ -400,6 +400,27 @@ func (s *Server) loadGrade4LessonForHome(id, scheduled string, required bool) (*
 	return st, nil
 }
 
+// A later save in another lesson owns Home, but it cannot invalidate an
+// edit to this lesson's still-open question. Reconcile only the draft fields
+// or the automatic next card after a grade. Never change saved progress.
+func grade4SameLessonEdit(prev *grade4LessonBookmarkState, req *grade4LessonBookmarkState) bool {
+	if !isActiveGrade4Bookmark(prev) || prev.ClientSeq <= 0 || req.ClientSeq <= prev.ClientSeq ||
+		req.PendingQuestion == nil || prev.KPIndex != req.KPIndex ||
+		prev.Answered != req.Answered || prev.Correct != req.Correct || prev.Consecutive != req.Consecutive ||
+		prev.SectionMisses != req.SectionMisses || prev.RetryFocus != req.RetryFocus {
+		return false
+	}
+	if prev.PendingQuestion == nil {
+		return prev.Answered > 0 && req.Draft == "" && req.VisualDraft == nil
+	}
+	if prev.PendingQuestion.Question != req.PendingQuestion.Question {
+		return false
+	}
+	// Clients may omit metadata when saving only the answer or visual work.
+	req.PendingQuestion = prev.PendingQuestion
+	return true
+}
+
 func (s *Server) handleGrade4LessonState(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "private, no-store")
 	id, _ := r.Context().Value(authStudentKey{}).(string)
@@ -506,11 +527,13 @@ func (s *Server) handleGrade4LessonState(w http.ResponseWriter, r *http.Request)
 			return
 		}
 		prev := store.Concepts[req.ConceptID]
-		// Cross-lesson guard: a delayed save from another tab/lesson with a
-		// non-newer sequence cannot overwrite a newer active lesson or resurrect
-		// an abandoned lesson after a newer clear (even when ActiveConcept == "").
-		if store.ActiveConcept != req.ConceptID &&
-			req.ClientSeq > 0 && store.MaxSeq > 0 && req.ClientSeq <= store.MaxSeq {
+		samePosition := grade4SameLessonEdit(prev, &req)
+		// A next question arriving after another tab's edit is still part
+		// of the earlier grade, even when its write has the highest sequence.
+		continuation := samePosition && prev.PendingQuestion == nil
+		delayed := req.ClientSeq > 0 && req.ClientSeq <= store.MaxSeq &&
+			(store.ActiveConcept != req.ConceptID || (prev != nil && prev.ClientSeq < store.MaxSeq))
+		if delayed && !samePosition {
 			resp := map[string]any{"saved": false, "stale": true}
 			if store.ActiveConcept != "" && store.Concepts[store.ActiveConcept] != nil {
 				resp["state"] = store.Concepts[store.ActiveConcept]
@@ -545,7 +568,7 @@ func (s *Server) handleGrade4LessonState(w http.ResponseWriter, r *http.Request)
 		if req.ClientSeq > store.MaxSeq {
 			store.MaxSeq = req.ClientSeq
 		}
-		if req.ClientSeq > 0 || store.MaxSeq == 0 || store.ActiveConcept == "" || store.ActiveConcept == req.ConceptID {
+		if !delayed && !continuation && (req.ClientSeq > 0 || store.MaxSeq == 0 || store.ActiveConcept == "" || store.ActiveConcept == req.ConceptID) {
 			store.ActiveConcept = req.ConceptID
 		}
 		if err := s.saveGrade4LessonStore(id, store); err != nil {

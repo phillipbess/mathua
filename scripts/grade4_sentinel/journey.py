@@ -92,6 +92,7 @@ GROUPS = {
         "SentinelGuidedPracticeNeverEarnsIndependentCredit", "WeeklyWindowMembership",
         "WeeklyPracticeRecoveryGuidance", "PlacementProbeIdentityAndRetryReportingSentinel",
         "VisualDraftCompareAndSubZerosSentinel", "PracticeRestartPrefersUnseenStems",
+        "LessonStateCrossLessonOrderingAndSwitch", "InterleavedLessonDraftSentinel",
     ],
 }
 CID = "frac.basics.equivalent"
@@ -303,6 +304,19 @@ def live(binary, env, channel, report):
         browser.close()
 
 
+def verify_working_save(result, current, concept, question, seq, boxes):
+    reason = "working boxes " + ("edit" if boxes else "clear")
+    require(result.get("saved") is True and not result.get("stale"), reason + ": write refused")
+    for from_where, packet in (("response", result), ("resume", current)):
+        state = packet.get("state") or {}
+        where = f"{reason} {from_where}"
+        require(state.get("concept_id") == concept and state.get("client_seq") == seq
+                and type(seq) is int and seq > 0, where + ": wrong lesson or revision")
+        require((state.get("pending_question") or {}).get("question") == question, where + ": item changed")
+        require(state.get("draft") == "12", where + ": partial answer missing")
+        require((state.get("visual_draft") or {}).get("scratch_boxes", {}) == boxes, where + ": lost work")
+
+
 def working_boxes(p, wire, tok, base, saved, done):
     from playwright.sync_api import expect
     concept = "arith.div.long"
@@ -316,27 +330,32 @@ def working_boxes(p, wire, tok, base, saved, done):
     hundreds = p.get_by_label("Hundreds quotient chunk", exact=True)
     tens = p.get_by_label("Tens quotient chunk", exact=True)
     draft = p.get_by_label("Your answer", exact=True)
+
+    def save_and_check(edit, boxes):
+        # A 200 alone can mean saved:false. Verify the real browser POST,
+        # its acknowledgment and the active bookmark from a separate read.
+        def matches(r):
+            if r.url != base+"/api/"+endpoint or r.request.method != "POST":
+                return False
+            body = r.request.post_data_json
+            return body.get("concept_id") == concept and body.get("draft") == "12"
+
+        with p.expect_response(matches) as reply:
+            edit()
+        response = reply.value
+        require(response.status == 200, f"working boxes: HTTP {response.status}")
+        body = response.request.post_data_json
+        require((body.get("visual_draft") or {}).get("scratch_boxes", {}) == boxes, "working boxes: POST differs")
+        verify_working_save(response.json(), wire(endpoint, tok), concept, item["question"], body.get("client_seq"), boxes)
+
     hundreds.fill("100")
     tens.fill("20")
-    draft.fill("12")
-
-    def wait_saved(boxes):
-        for _ in range(30):
-            state = wire(endpoint+"?concept="+concept, tok)["state"]
-            if state.get("draft") == "12":
-                require(state["pending_question"]["question"] == item["question"], "division item changed")
-                if state.get("visual_draft", {}).get("scratch_boxes", {}) == boxes:
-                    return
-            p.wait_for_timeout(100)
-        raise ValueError("working boxes and partial answer did not save together")
-
-    wait_saved({"h": "100", "t": "20"})
+    save_and_check(lambda: draft.fill("12"), {"h": "100", "t": "20"})
     p.reload()
     expect(hundreds).to_have_value("100")
     expect(tens).to_have_value("20")
     expect(draft).to_have_value("12")
-    p.get_by_role("button", name="Clear scratch", exact=True).click()
-    wait_saved({})
+    save_and_check(p.get_by_role("button", name="Clear scratch", exact=True).click, {})
     p.reload()
     expect(hundreds).to_have_value("")
     expect(tens).to_have_value("")
@@ -802,6 +821,8 @@ def run(root, channel, reports, env, git_info, catalog=None, validate=None):
         receipt.update(status="PASS", stage="complete")
     except Exception as err:
         # Never save Playwright traces, HTTP bodies, bearer tokens or credentials.
+        if receipt["stage"] == "production browser" and len(receipt["live"]) < len(LIVE):
+            receipt["stage"] = LIVE[len(receipt["live"])]
         receipt["error"] = str(err) if type(err) is ValueError else type(err).__name__
         print(receipt["stage"], receipt["error"], flush=True)
     receipt["finished"] = dt.datetime.now(dt.timezone.utc).isoformat()

@@ -1,6 +1,6 @@
 # Running Grade 4 Sentinel
 
-Run from a clean checkout of the commit under review. Use the Go version in `go.mod`, a CGO compiler, Node 24, Python 3.12 and an installed browser. The workflow in [grade4-sentinel.yml](../../.github/workflows/grade4-sentinel.yml) installs dependencies and runs these checks on Linux.
+Run from a clean checkout of the commit under review. Use the Go version in `go.mod`, a CGO compiler, Node 24.22.1 or later in the 24.x series, Python 3.12 and an installed browser. The workflow in [grade4-sentinel.yml](../../.github/workflows/grade4-sentinel.yml) installs dependencies and runs these checks on Linux.
 
 ```sh
 go mod download
@@ -16,6 +16,7 @@ Use `--channel msedge` on a Windows host with Edge, or `--channel chrome` with C
 ## What the result establishes
 
 * [journey.py](journey.py) names the required Go groups and browser stages. The production Go service, exported web app and disposable SQLite data must agree on the same submitted answer. A skipped group, missing browser step or dirty checkout fails the run.
+* A successful draft write requires the correct POST body, acknowledgment and fresh server read. The two-tab cases exercise both delivery orders, an automatic next question, edits, clearing and a service restart. A draft belongs to its original question. Home follows the most recent intentional switch.
 * [routes.py](routes.py) drives Starting Check, Learn, Review, Quiz and Timed Quiz at 390 and 1280 CSS pixels. Each receives an unfinished fraction, a reload, an intentional clear, a wrong form and a malformed comma. Only the final complete answer should reach the grader. The narrow run uses a genuine miss and the wide run uses an independently computed correct result. Fixtures prepare access. They do not establish natural placement or progression.
 * [curriculum.py](curriculum.py) verifies the exact handoff to [the TypeScript form guard](../../web/next-app/test/answerFormat.test.ts). Every section and topic-level pool contributes 12 generated samples. The Go grader must accept the key and the browser guard must permit it. The separate fact-overlap scan reports its uncovered topics by name.
 * [lesson-meaning.txt](lesson-meaning.txt) ties each prediction to its worked result and each description to diagram labels and drawing geometry. [presentation.py](presentation.py) checks the deployed API, rendered math, sanitized pictures and speech requests from every restored standard section. It checks the custom Lantern replay separately. Speech checks capture the text sent to a local voice. A human still needs to listen on the target device.

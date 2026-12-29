@@ -419,6 +419,114 @@ func TestGrade4LessonStateRejectsStaleOutOfOrderSave(t *testing.T) {
 	}
 }
 
+// A delivered next card and a draft in another tab can cross in flight.
+// The draft has its own revision. Only an intentional switch should move Home.
+func TestGrade4InterleavedLessonDraftSentinel(t *testing.T) {
+	const division, plot = "arith.div.long", "stat.data.line_plot"
+	for _, tc := range []struct{ automatic, editFirst bool }{
+		{true, false}, {true, true}, {false, false}, {false, true},
+	} {
+		t.Run(fmt.Sprintf("automatic=%t/draftArrivedFirst=%t", tc.automatic, tc.editFirst), func(t *testing.T) {
+			h, restart := durableFixture(t, true)
+			a := h.profile(t, true)
+			const path = "/api/study/lesson-state"
+			request := func(method, params string, body any) map[string]any {
+				t.Helper()
+				var data []byte
+				if body != nil {
+					var err error
+					data, err = json.Marshal(body)
+					if err != nil {
+						t.Fatal(err)
+					}
+				}
+				var result map[string]any
+				if err := json.Unmarshal([]byte(familyRequest(t, h, a, method, path+params, string(data), 200)), &result); err != nil {
+					t.Fatal(err)
+				}
+				return result
+			}
+			save := func(b grade4LessonBookmarkState, want bool) {
+				t.Helper()
+				result := request("POST", "", b)
+				if lanternBool(result, "saved") != want || lanternBool(result, "stale") == want {
+					t.Fatalf("save %s revision %d: wanted saved=%t, got %v", b.ConceptID, b.ClientSeq, want, result)
+				}
+			}
+			last := grade4LessonBookmarkState{ConceptID: plot, KPIndex: 2, Answered: 1, SectionMisses: 1, ClientSeq: 38}
+			save(last, true)
+			d := grade4LessonBookmarkState{ConceptID: division, ClientSeq: 39, PendingQuestion: &grade4PendingQuestion{
+				Question: "What is 315 ÷ 9? (enter a number)", AnswerHint: "Use whole numbers.", KPOrdinal: 1,
+			}}
+			save(d, true)
+			last.PendingQuestion = &grade4PendingQuestion{Question: "Line plot: how much longer?"}
+			last.ClientSeq = 44
+			active := division
+			if !tc.automatic {
+				last.Draft = "2/8"
+				active = plot
+			}
+			d.ClientSeq, d.Draft = 42, "12"
+			d.VisualDraft = &grade4VisualDraft{ScratchBoxes: map[string]string{"h": "100", "t": "20"}}
+			// Browser draft writers send only the visible stem and input fields.
+			d.PendingQuestion = &grade4PendingQuestion{Question: d.PendingQuestion.Question}
+			if tc.editFirst {
+				save(d, true)
+				save(last, true)
+			} else {
+				save(last, true)
+				save(d, true)
+			}
+			h = restart()
+			check := func(wantTopic, draft string, seq int) {
+				t.Helper()
+				home := request("GET", "", nil)
+				rec := lanternMapField(request("GET", "?concept="+division, nil), "state")
+				prev := lanternMapField(request("GET", "?concept="+plot, nil), "state")
+				if lanternString(lanternMapField(home, "state"), "concept_id") != wantTopic ||
+					int(home["client_seq"].(float64)) != seq || lanternString(prev, "draft") != last.Draft ||
+					lanternString(lanternMapField(prev, "pending_question"), "question") != last.PendingQuestion.Question {
+					t.Fatalf("lost active place or other bookmark: %v / %v", home, prev)
+				}
+				if lanternString(rec, "draft") != draft || lanternString(lanternMapField(rec, "pending_question"), "answer_hint") != "Use whole numbers." {
+					t.Fatalf("lost draft or question metadata: %v", rec)
+				}
+				if draft == "" {
+					if rec["visual_draft"] != nil {
+						t.Fatal("old working reappeared")
+					}
+				} else {
+					boxes := lanternMapField(lanternMapField(rec, "visual_draft"), "scratch_boxes")
+					if lanternString(boxes, "h") != "100" || lanternString(boxes, "t") != "20" {
+						t.Fatalf("lost scratch boxes: %v", rec)
+					}
+				}
+			}
+			check(active, "12", 44)
+			wrong := d
+			wrong.ClientSeq = 43
+			wrong.PendingQuestion = &grade4PendingQuestion{Question: "What is 306 ÷ 9?"}
+			save(wrong, false)
+			wrong.PendingQuestion = d.PendingQuestion
+			wrong.Answered++
+			save(wrong, false)
+			clear := d
+			clear.ClientSeq, clear.Draft, clear.VisualDraft = 43, "", nil
+			save(clear, true)
+			save(d, false)
+			check(active, "", 44)
+			d.ClientSeq = 45
+			save(d, true)
+			check(division, "12", 45)
+			request("DELETE", "?concept="+division+"&client_seq=46", nil)
+			save(d, false)
+			if lanternBool(request("GET", "?concept="+division, nil), "active") {
+				t.Fatal("draft revived a cleared topic")
+			}
+		})
+	}
+}
+
 // TestGrade4LessonStateCrossLessonOrderingAndSwitch reproduces the two-tab
 // cross-lesson rollback (held Doubling/Halving draft 999 POST arriving after
 // Addition saved 2320 + 7865 with draft 7), verifies Addition and Home Resume

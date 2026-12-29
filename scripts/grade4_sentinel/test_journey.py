@@ -28,6 +28,33 @@ class JourneyControls(unittest.TestCase):
             with self.assertRaises(ValueError):
                 j.verify_answer(*args)
 
+    def test_working_save_needs_acknowledgment_and_durable_current_item(self):
+        boxes = {"h": "100", "t": "20"}
+        current = dict(concept_id="long", pending_question={"question": "315 ÷ 9"}, draft="12",
+                       client_seq=42, visual_draft={"scratch_boxes": boxes})
+        receipt = dict(saved=True, state=current)
+
+        def check(result, state):
+            j.verify_working_save(result, dict(state=state), "long", "315 ÷ 9", 42, boxes)
+
+        check(receipt, current)
+        for patch in [dict(saved=False), dict(stale=True), dict(saved=1)]:
+            with self.assertRaises(ValueError):
+                check(dict(receipt, **patch), current)
+        for patch in [dict(concept_id="plot"), dict(client_seq=39), dict(draft=""), dict(visual_draft={}),
+                      dict(pending_question={"question": "306 ÷ 9"})]:
+            with self.assertRaises(ValueError):
+                check(receipt, dict(current, **patch))
+            with self.assertRaises(ValueError):
+                check(dict(receipt, state=dict(current, **patch)), current)
+
+    def test_multiples_list_in_mathml(self):
+        rule = c.inventory()["arith.factor.multiple"][2][1]
+        c.evidence("12,24,36,48... first positive multiple", rule, "MathML")
+        for mangled in ("12,24,38,48", "12,240,36,48", "112,24,36,48", "12,24,36,480"):
+            with self.assertRaises(ValueError):
+                c.evidence(mangled + " first positive multiple", rule, "MathML")
+
     def test_receipt(self):
         info = dict(commit="candidate", tree="snapshot", dirty=False)
         ids = list(j.MAINTENANCE)
@@ -70,7 +97,9 @@ class JourneyControls(unittest.TestCase):
         self.assertEqual({f"{r} at {w}" for w in (390, 1280) for r in expected}, set(j.routes.STAGES))
         self.assertEqual(len(set(j.LIVE)), len(j.LIVE))
         self.assertEqual(len(j.LIVE), 29)
-        self.assertEqual(sum(len(group) for group in j.GROUPS.values()), 43)
+        self.assertEqual(sum(len(group) for group in j.GROUPS.values()), 45)
+        for name in ("LessonStateCrossLessonOrderingAndSwitch", "InterleavedLessonDraftSentinel"):
+            self.assertIn(name, j.GROUPS["./internal/server"])
         self.assertEqual(len(j.MAINTENANCE), 4)
 
     def test_deployed_roles(self):
