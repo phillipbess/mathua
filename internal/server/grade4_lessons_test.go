@@ -3599,6 +3599,36 @@ func assertG4LeakControls(t *testing.T, rulesByTopic map[string]g4TopicLeakRuleS
 	}
 }
 
+// Exercise the choices actually offered by each replayed item. KP 0 can
+// share a stem with a rare guided variant. A correct worked solution cannot
+// stand in for a first cue on a wrong option.
+func checkGrade4ChoiceCues(t *testing.T, app *Server, cid string, kp int, p generator.Problem) int {
+	t.Helper()
+	rows := vcNativeOptionRe.FindAllStringSubmatch(p.Question, -1)
+	if len(rows) == 0 {
+		return 0
+	}
+	matched := 0
+	for _, row := range rows {
+		letter := row[1]
+		key := strings.EqualFold(letter, p.Answer) || strings.EqualFold(strings.TrimSpace(row[2]), p.Answer)
+		if key {
+			matched++
+		}
+		r := app.eng.GradeAnswerForQuestion(cid, p.Question, p.Answer, letter)
+		if r.Correct != key {
+			t.Errorf("%s KP %d: letter %s disagrees with key %q for %q", cid, kp, letter, p.Answer, p.Question)
+		}
+		if !key && !isSubstantiveGrade4Feedback(r.Diagnosis) && !isSubstantiveGrade4Feedback(r.Feedback) {
+			t.Errorf("%s KP %d: bare first cue for choice %s on %q", cid, kp, letter, p.Question)
+		}
+	}
+	if len(rows) < 2 || matched != 1 {
+		t.Fatalf("%s KP %d: expected a single correct choice for %q, key %q", cid, kp, p.Question, p.Answer)
+	}
+	return len(rows) - 1
+}
+
 // TestGrade4CourseWide74LessonLeakSentinel scans all 74 Grade 4 topics
 // (73 reviewed topics plus Lantern arith.mult.double) across every KP ordinal
 // against each topic's on-disk SVG, DiagramAlt, ThinkPrompt, WorkedExample and
@@ -3706,11 +3736,9 @@ func TestGrade4CourseWide74LessonLeakSentinel(t *testing.T) {
 	}
 	var probes []formProbe
 	out := os.Getenv("NIGHTFALL_SENTINEL_FORMS")
-	var app *Server
-	if out != "" {
-		h, _ := durableFixture(t, true)
-		app = h.app
-	}
+	h, _ := durableFixture(t, true)
+	app := h.app
+	var guidedChoices, defaultChoices int
 	pairs := 0
 	for _, cid := range topicIDs {
 		spec, _ := grade4LessonSpecFor(cid)
@@ -3731,7 +3759,13 @@ func TestGrade4CourseWide74LessonLeakSentinel(t *testing.T) {
 				if reason, hit := g4CheckGeneratedProblemLeak(cid, p, rulesByTopic[cid]); hit {
 					t.Errorf("replay seed %d %s KP %d (%s): Q=%q A=%q", ctx.Seed, cid, kp, reason, p.Question, p.Answer)
 				}
-				if app != nil {
+				wrongChoices := checkGrade4ChoiceCues(t, app, cid, kp, p)
+				if kp == 0 {
+					defaultChoices += wrongChoices
+				} else {
+					guidedChoices += wrongChoices
+				}
+				if out != "" {
 					if result := app.eng.GradeAnswerForQuestion(cid, p.Question, p.Answer, p.Answer); !result.Correct {
 						t.Errorf("%s KP %d: canonical answer %q refused for %q", cid, kp, p.Answer, p.Question)
 					}
@@ -3746,6 +3780,10 @@ func TestGrade4CourseWide74LessonLeakSentinel(t *testing.T) {
 			}
 		}
 	}
+	if guidedChoices == 0 || defaultChoices == 0 {
+		t.Fatal("missing choice checks for default or guided questions")
+	}
+	t.Logf("Grade 4 wrong choices checked: default=%d guided=%d", defaultChoices, guidedChoices)
 	if out != "" {
 		data, err := json.Marshal(probes)
 		if err != nil {
@@ -3813,11 +3851,11 @@ func TestGrade4DiagramPredictionsMatchWorkedExamples(t *testing.T) {
 		prediction, worked []string
 	}{
 		{"geo.basic.angle_measure", 1, []string{"20 degrees", "75 degrees"}, []string{`75^\circ - 20^\circ = 55^\circ`}},
-		{"geo.basic.angle_measure", 2, []string{"35 degrees", "55 degrees"}, []string{`35^\circ + 55^\circ = 90^\circ`}},
-		{"geo.basic.angle_measure", 3, []string{"90-degree", "35 degrees"}, []string{`90^\circ - 35^\circ = 55^\circ`}},
+		{"geo.basic.angle_measure", 2, []string{"38 degrees", "27 degrees"}, []string{`38^\circ + 27^\circ = 65^\circ`}},
+		{"geo.basic.angle_measure", 3, []string{"90-degree", "32 degrees"}, []string{`90^\circ - 32^\circ = 58^\circ`}},
 		{"stat.data.line_plot", 1, []string{"three", "at least 1 inch"}, []string{`3 + 2 = \mathbf{5}`}},
-		{"stat.data.line_plot", 2, []string{"1/4 inch", "1 3/4 inches"}, []string{`1\frac{3}{4} - \frac{1}{4}`}},
-		{"stat.data.line_plot", 3, []string{"Two shells", "1 3/4 inches"}, []string{`1\frac{3}{4} + 1\frac{3}{4}`, `\mathbf{3\frac{1}{2}}`}},
+		{"stat.data.line_plot", 2, []string{"1/4", "1 3/4", "Cover"}, []string{`1 - \frac{1}{4} = \frac{3}{4}`, `1 + \frac{4}{4}`}},
+		{"stat.data.line_plot", 3, []string{"Two shells", "1 3/4 inches"}, []string{`1\frac{3}{4} + 1\frac{3}{4}`, `2 + \frac{6}{4}`, `\mathbf{3\frac{1}{2}}`}},
 		{"frac.mixed.add", 1, []string{"1 2/8 + 2 3/8"}, []string{`1\frac{2}{8} + 2\frac{3}{8}`, `3\frac{5}{8}`}},
 		{"frac.mixed.add", 2, []string{"1 5/6 + 2 4/6"}, []string{`1\frac{5}{6} + 2\frac{4}{6}`, `4\frac{3}{6}`}},
 		{"frac.mixed.sub", 1, []string{"4 5/6 − 1 2/6"}, []string{`4\frac{5}{6} - 1\frac{2}{6}`, `3\frac{3}{6}`}},

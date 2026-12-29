@@ -374,7 +374,7 @@ func grade4PointsLinesProblem(kp int) generator.Problem {
 					stem:        "Two short segments do not touch right now, but their lines tilt slightly toward each other. Are the lines parallel?",
 					correct:     "No, extending both lines makes them cross",
 					distractors: [3]string{"Yes, drawn segments that miss are parallel", "No, segments can never lie on parallel lines", "Yes, tilted lines always stay equally spaced"},
-					explanation: "Parallel lines must keep the exact same distance apart forever. Tilted lines cross once extended, so they are not parallel.",
+					explanation: "Tilted lines can be parallel if they keep the same gap. These lines tilt toward each other. Their gap gets smaller, so the lines will meet if you extend them.",
 				},
 				{
 					stem:        "Two straight lines cross at one point, making 72-degree and 108-degree angles. Are they perpendicular?",
@@ -622,6 +622,7 @@ func grade4AngleTypesProblem(kp int) generator.Problem {
 		}
 		s := chosen.step
 		mode := rand.Intn(16)
+		change := "turn_fixed"
 		angleArticle := func(deg int) string {
 			if deg == 8 || deg == 11 || deg == 18 || (deg >= 80 && deg <= 89) {
 				return "an"
@@ -650,6 +651,7 @@ func grade4AngleTypesProblem(kp int) generator.Problem {
 			stem = fmt.Sprintf("A surveyor draws %s %d-degree angle on a map, then makes both drawn marks three times as long without changing their directions. What is the angle's measure now?", angleArticle(d), d)
 			explanation = fmt.Sprintf("The drawn marks are longer, but the rays still point the same way, so the angle stays %d degrees.", d)
 		case 8, 9, 10, 11:
+			change = "turn_wider"
 			// Mix +s and +2s wider turns: (0->1), (0->2), (1->2), (1->3).
 			widerSpecs := [4][2]int{{0, 1}, {0, 2}, {1, 2}, {1, 3}}
 			startIdx := widerSpecs[mode-8][0]
@@ -660,6 +662,7 @@ func grade4AngleTypesProblem(kp int) generator.Problem {
 			stem = fmt.Sprintf("A weather vane opens to %s %d-degree angle, then one ray turns %d degrees wider away from the other ray. What is the angle's measure now?", angleArticle(startDeg), startDeg, turn)
 			explanation = fmt.Sprintf("Turning one ray wider increases the opening between the rays: %d + %d = %d degrees.", startDeg, turn, endDeg)
 		default:
+			change = "turn_closer"
 			// Mix -s and -2s closer turns: (2->0), (2->1), (3->1), (3->2).
 			closerSpecs := [4][2]int{{2, 0}, {2, 1}, {3, 1}, {3, 2}}
 			startIdx := closerSpecs[mode-12][0]
@@ -684,6 +687,7 @@ func grade4AngleTypesProblem(kp int) generator.Problem {
 			correct:     fmt.Sprintf("%d degrees", vals[ansIdx]),
 			distractors: distractors,
 			explanation: explanation,
+			facts:       map[string]string{"change": change},
 		}
 	}
 
@@ -915,10 +919,13 @@ func grade4AngleMeasureProblem(kp int, diff float64) generator.Problem {
 			},
 		}
 	case 2:
-		// Split a 90-degree right angle (4.MD.7), excluding worked 35/55.
-		a := 15 + rand.Intn(60) // 15..74
-		if a == 45 || a == 35 || a == 55 {
-			a = 28
+		// Uniformly sample 15..74 except equal parts and both orientations
+		// of the diagram (35/55) and the worked split (32/58).
+		a := 15 + rand.Intn(55)
+		for _, skip := range [...]int{32, 35, 45, 55, 58} {
+			if a >= skip {
+				a++
+			}
 		}
 		missing := 90 - a
 		p = generator.Problem{

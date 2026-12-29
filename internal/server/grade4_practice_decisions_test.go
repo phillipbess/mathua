@@ -284,11 +284,35 @@ func checkPackingDecision(t *testing.T, role, prompt string) {
 	}
 }
 
+var measurementDecisions = []practiceDecisionCase{
+	{"geo.basic.angles", 2, "turn_fixed", "without turning|without changing their directions"},
+	{"geo.basic.angles", 2, "turn_wider", "degrees wider"},
+	{"geo.basic.angles", 2, "turn_closer", "degrees closer"},
+	{"geo.basic.angle_measure", 1, "measure_protractor", "to measure the angle shown"},
+	{"geo.basic.angle_measure", 1, "sketch_protractor", "to sketch an angle of"},
+	{"arith.time.elapsed", 2, "start_time", " ends at .*What time did it start"},
+	{"arith.time.elapsed", 2, "finish_time", " starts at .* and lasts "},
+	{"geo.quad.perimeter", 1, "perimeter_side", "has a perimeter of .*What is its width"},
+	{"geo.quad.area", 2, "area_side", "has an area of .*What is its width"},
+	{"geo.quad.area", 2, "compare_areas", "both have a perimeter of .*more square meters"},
+	{"geo.quad.area", 2, "compare_perimeters", "both have an area of .*more feet of perimeter"},
+	{"geo.quad.area", 2, "l_shape", "L-shaped patio"},
+	{"prealg.measure.convert", 3, "word_add", "combined total"},
+	{"prealg.measure.convert", 3, "word_sub", "than the smaller"},
+	{"stat.data.line_plot", 2, "range_sum", "combined length of the longest"},
+	{"stat.data.line_plot", 2, "range_diff", "difference between the longest"},
+	{"stat.data.line_plot", 3, "two_stack_sum", "combined total length"},
+	{"stat.data.line_plot", 3, "two_stack_diff", "difference between the total length"},
+	{"stat.data.line_plot", 4, "build_whole_plot", "Make a line plot .*survey observations"},
+	{"stat.data.line_plot", 4, "bar_graph", "Scaled bar graph"},
+	{"stat.data.line_plot", 4, "survey_question", "Which survey question"},
+}
+
 // Every practice role must have its own learner-visible task control.
 // Do not pass an empty, duplicated or silently reduced set.
 func TestGrade4PracticeDecisionRecoverySentinel(t *testing.T) {
-	cases := arithmeticDecisions
-	if len(cases) != 28 || len(g4Decisions) != len(cases) {
+	cases := append(append([]practiceDecisionCase{}, arithmeticDecisions...), measurementDecisions...)
+	if len(cases) != 49 || len(g4Decisions) != len(cases) {
 		t.Fatalf("decision coverage: %d cases for %d active roles", len(cases), len(g4Decisions))
 	}
 	seen := make(map[string]bool)

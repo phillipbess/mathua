@@ -47,7 +47,11 @@ The startup check interrupts the real application runtime on the mixed subtracti
 
 ## Practice after a mistake
 
-The required `PracticeDecisionRecoverySentinel` group checks each kind of decision against the visible question. It verifies one saved miss, repeated submission, restored focus and fresh practice through the same handlers as Learn. The exercises distinguish finding one group from finding a multiplier, finding a larger amount from finding a total and packing an exact number of groups from needing another container. An ordinary correct response releases the matching focus. The learner still finishes through the existing practice rule. Practice grants no independent credit.
+The required `TestGrade4PracticeDecisionRecoverySentinel` group checks 49 kinds of decisions against the visible question. It verifies one saved miss, repeated submission, restored focus and fresh practice through the same handlers as Learn. Examples include finding one group or a multiplier, deciding whether another container is needed and finding a missing side or the full perimeter. A correct response on the missed skill releases the focus. The learner still finishes through the existing practice rule. Practice grants no independent credit.
+
+The production journey includes a keyboard check for each protractor task. It follows a learner from a miss through a reload and a fresh question on the same skill. It checks the two submissions against SQLite. Windows Narrator speech needs a separate listening check.
+
+Each course replay also grades every displayed option on the sampled choice questions. The keyed letter must agree with the answer. Each wrong letter must receive a useful cue before the solution. The runner counts the wrong options again from the exported questions and reconciles the default pool and the guided sections separately. A random draw can miss a rare form, so the fixed cases include incomplete factor lists and equation choices where the sign alone gives away the answer.
 
 `PracticeRestartPrefersUnseenStems` compares the actual calculation across story changes, with and without a local exclusion list. `SentinelNoBareSolutionFirstCue` checks the first move on an error. General help stays separate from claims about a child's mistake. Keep the task, a plausible wrong turn and a nearby valid control together when revising these checks.
 

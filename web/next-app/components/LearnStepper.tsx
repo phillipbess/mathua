@@ -245,6 +245,15 @@ type LocalFeedback = { kpIndex?: number; correct?: boolean; consecutiveMiss?: nu
 // Only accept a role for the section that served it. The answer response
 // identifies the decision after grading, including on an idempotent replay.
 const PRACTICE_ROLES: Record<string, readonly string[]> = {
+  'geo.basic.angles#1': ['turn_fixed', 'turn_wider', 'turn_closer'],
+  'geo.basic.angle_measure#0': ['measure_protractor', 'sketch_protractor'],
+  'arith.time.elapsed#1': ['start_time', 'finish_time'],
+  'geo.quad.perimeter#0': ['perimeter_side'],
+  'geo.quad.area#1': ['area_side', 'compare_areas', 'compare_perimeters', 'l_shape'],
+  'prealg.measure.convert#2': ['word_add', 'word_sub'],
+  'stat.data.line_plot#1': ['range_sum', 'range_diff'],
+  'stat.data.line_plot#2': ['two_stack_sum', 'two_stack_diff'],
+  'stat.data.line_plot#3': ['build_whole_plot', 'bar_graph', 'survey_question'],
   'arith.order_ops.basic#0': ['precedence'],
   'arith.div.interpret_remainder#1': ['exact_fit', 'extra_group'],
   'arith.word.comparison#0': ['mult_larger', 'add_larger'],

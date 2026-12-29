@@ -16,34 +16,55 @@ type g4DecisionSection struct {
 }
 
 var g4Decisions = map[string]g4DecisionSection{
-	"precedence":    {"arith.order_ops.basic", 1},
-	"exact_fit":     {"arith.div.interpret_remainder", 2},
-	"extra_group":   {"arith.div.interpret_remainder", 2},
-	"mult_larger":   {"arith.word.comparison", 1},
-	"add_larger":    {"arith.word.comparison", 1},
-	"find_mult":     {"arith.word.comparison", 2},
-	"find_smaller":  {"arith.word.comparison", 2},
-	"add_diff":      {"arith.word.comparison", 2},
-	"add_smaller":   {"arith.word.comparison", 2},
-	"large_mult":    {"arith.word.comparison", 3},
-	"large_div":     {"arith.word.comparison", 3},
-	"total_both":    {"arith.word.comparison", 3},
-	"mul_sub":       {"arith.word.multi_step", 1},
-	"mul_add":       {"arith.word.multi_step", 1},
-	"add_mul":       {"arith.word.multi_step", 1},
-	"two_mul_add":   {"arith.word.multi_step", 1},
-	"crates_exact":  {"arith.word.multi_step", 2},
-	"crates_extra":  {"arith.word.multi_step", 2},
-	"sub_div_exact": {"arith.word.multi_step", 2},
-	"mul_div_exact": {"arith.word.multi_step", 2},
-	"amount_left":   {"arith.word.multi_step", 3},
-	"amount_used":   {"arith.word.multi_step", 3},
-	"share_less":    {"arith.word.multi_step", 3},
-	"share_more":    {"arith.word.multi_step", 3},
-	"each_plus":     {"arith.word.multi_step", 4},
-	"each_minus":    {"arith.word.multi_step", 4},
-	"total_plus":    {"arith.word.multi_step", 4},
-	"total_minus":   {"arith.word.multi_step", 4},
+	"turn_fixed":         {"geo.basic.angles", 2},
+	"turn_wider":         {"geo.basic.angles", 2},
+	"turn_closer":        {"geo.basic.angles", 2},
+	"measure_protractor": {"geo.basic.angle_measure", 1},
+	"sketch_protractor":  {"geo.basic.angle_measure", 1},
+	"start_time":         {"arith.time.elapsed", 2},
+	"finish_time":        {"arith.time.elapsed", 2},
+	"perimeter_side":     {"geo.quad.perimeter", 1},
+	"area_side":          {"geo.quad.area", 2},
+	"compare_areas":      {"geo.quad.area", 2},
+	"compare_perimeters": {"geo.quad.area", 2},
+	"l_shape":            {"geo.quad.area", 2},
+	"word_add":           {"prealg.measure.convert", 3},
+	"word_sub":           {"prealg.measure.convert", 3},
+	"range_sum":          {"stat.data.line_plot", 2},
+	"range_diff":         {"stat.data.line_plot", 2},
+	"two_stack_sum":      {"stat.data.line_plot", 3},
+	"two_stack_diff":     {"stat.data.line_plot", 3},
+	"build_whole_plot":   {"stat.data.line_plot", 4},
+	"bar_graph":          {"stat.data.line_plot", 4},
+	"survey_question":    {"stat.data.line_plot", 4},
+	"precedence":         {"arith.order_ops.basic", 1},
+	"exact_fit":          {"arith.div.interpret_remainder", 2},
+	"extra_group":        {"arith.div.interpret_remainder", 2},
+	"mult_larger":        {"arith.word.comparison", 1},
+	"add_larger":         {"arith.word.comparison", 1},
+	"find_mult":          {"arith.word.comparison", 2},
+	"find_smaller":       {"arith.word.comparison", 2},
+	"add_diff":           {"arith.word.comparison", 2},
+	"add_smaller":        {"arith.word.comparison", 2},
+	"large_mult":         {"arith.word.comparison", 3},
+	"large_div":          {"arith.word.comparison", 3},
+	"total_both":         {"arith.word.comparison", 3},
+	"mul_sub":            {"arith.word.multi_step", 1},
+	"mul_add":            {"arith.word.multi_step", 1},
+	"add_mul":            {"arith.word.multi_step", 1},
+	"two_mul_add":        {"arith.word.multi_step", 1},
+	"crates_exact":       {"arith.word.multi_step", 2},
+	"crates_extra":       {"arith.word.multi_step", 2},
+	"sub_div_exact":      {"arith.word.multi_step", 2},
+	"mul_div_exact":      {"arith.word.multi_step", 2},
+	"amount_left":        {"arith.word.multi_step", 3},
+	"amount_used":        {"arith.word.multi_step", 3},
+	"share_less":         {"arith.word.multi_step", 3},
+	"share_more":         {"arith.word.multi_step", 3},
+	"each_plus":          {"arith.word.multi_step", 4},
+	"each_minus":         {"arith.word.multi_step", 4},
+	"total_plus":         {"arith.word.multi_step", 4},
+	"total_minus":        {"arith.word.multi_step", 4},
 }
 
 func g4DecisionApplies(focus, concept string, kp int) bool {
@@ -56,6 +77,43 @@ func g4DecisionApplies(focus, concept string, kp int) bool {
 func g4PracticeDecision(concept string, kp int, p generator.Problem) string {
 	var role string
 	switch concept {
+	case "geo.basic.angles":
+		role = p.Facts["change"]
+	case "geo.basic.angle_measure":
+		role = p.Facts["kind"]
+	case "arith.time.elapsed":
+		role = p.Facts["unknown"]
+	case "geo.quad.perimeter":
+		if p.Facts["length"] != "" && p.Facts["width"] != "" {
+			role = "perimeter_side"
+		}
+	case "geo.quad.area":
+		// Only section 2 asks for a missing side of a rectangle. The
+		// section check below excludes direct section 1 area calculations.
+		switch p.Facts["shape"] {
+		case "rectangle":
+			role = "area_side"
+		case "fixed_perimeter":
+			role = "compare_areas"
+		case "fixed_area":
+			role = "compare_perimeters"
+		case "l_shape":
+			role = "l_shape"
+		}
+	case "prealg.measure.convert":
+		role = p.Facts["kind"]
+	case "stat.data.line_plot":
+		kind := p.Facts["kind"]
+		switch {
+		case strings.HasPrefix(kind, "bar_"):
+			role = "bar_graph"
+		case strings.HasPrefix(kind, "survey_"):
+			role = "survey_question"
+		default:
+			// A two-stack task still requires a one-stack total, so a
+			// missed single stack can recover in ordinary mixed practice.
+			role = kind
+		}
 	case "arith.order_ops.basic":
 		if p.Facts["product_position"] == "right" {
 			role = "precedence"

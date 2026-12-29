@@ -1052,6 +1052,19 @@ func TestGrade4SentinelNoBareSolutionFirstCue(t *testing.T) {
 	}
 
 	sectionEntries := []sectionEntry{
+		{group: "C", conceptID: "arith.word.multi_step", section: "KP2_one_left",
+			question: "Two boats bring 12 fish and 70 fish. Crew members pack 9 fish into each crate. How many crates are needed to pack ALL of the fish? (enter a number)", expected: "10", probes: []cueProbe{
+				{"one_fish", "9", []string{"81 fish", "9 crates", "1 fish", "?"}, []string{"are 1 fish", "10 crates"}},
+			}},
+		{group: "D", conceptID: "arith.money.change", section: "KP1_cent_count",
+			question: "An item costs $2.99 and is paid for with a $5.00 bill. What is the change in total cents? (enter a whole number of cents)", expected: "201", probes: []cueProbe{
+				{"single_cent", "1", []string{"1 cent", "$3.00"}, []string{"1 cents", "201"}},
+			}},
+		{group: "D", conceptID: "geo.basic.angle_measure", section: "KP1_degree_count",
+			question: "Use the protractor to sketch an angle of 130 degrees.", expected: "130", probes: []cueProbe{
+				{"one_degree", "131", []string{"131 degrees", "adjust by 1 degree"}, []string{"by 1 degrees"}},
+				{"five_degrees", "125", []string{"125 degrees", "adjust by 5 degrees"}, nil},
+			}},
 		{group: "C", conceptID: "arith.factor.find", section: "KP2_all_factors_choice",
 			question: "Which list shows ALL factors of 20?\n\nA) 20, 40, 60, 80\n\nB) 1, 2, 4, 5, 10, 20\n\nC) 2, 4, 5, 10\n\nD) 1, 2, 4, 5, 10", expected: "1, 2, 4, 5, 10, 20", probes: []cueProbe{
 				{"multiples", "A", []string{"40", "divide 20 evenly"}, []string{"1, 2, 4", "answer is"}},
@@ -1477,6 +1490,91 @@ func TestGrade4SentinelNoBareSolutionFirstCue(t *testing.T) {
 		})
 	}
 
+	t.Run("D_tilted_lines", func(t *testing.T) {
+		for i := 0; i < 500; i++ {
+			p, err := reg.GenerateContext("geo.basic.points_lines", generator.GeneratorContext{KPOrdinal: 2, Seed: int64(41100 + i)})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !strings.Contains(p.Question, "tilt slightly toward each other") {
+				continue
+			}
+			if !strings.Contains(p.Answer, "extending both lines") || !strings.Contains(p.Explanation, "toward each other") || !strings.Contains(p.Explanation, "can be parallel") {
+				t.Fatalf("distinguish two lines tilting toward each other from parallel tilted lines: %q", p.Explanation)
+			}
+			return
+		}
+		t.Fatal("no tilted-segment case generated")
+	})
+	t.Run("D_angle_options", func(t *testing.T) {
+		// Select the actual shuffled option, not a hand-built answer string.
+		// Tapping a letter and submitting its text must give the same hint.
+		const id = "geo.basic.angles"
+		counts := map[string]int{}
+		for i := 0; i < 180; i++ {
+			p, err := reg.GenerateContext(id, generator.GeneratorContext{KPOrdinal: 2, Seed: int64(38700 + i)})
+			if err != nil {
+				t.Fatal(err)
+			}
+			kind, word := "arms", "direction"
+			stem := generator.QuestionStem(p.Question)
+			switch {
+			case strings.Contains(stem, "degrees wider"):
+				kind, word = "wider", "wider"
+			case strings.Contains(stem, "degrees closer"):
+				kind, word = "closer", "closer"
+			case !strings.Contains(stem, "without"):
+				t.Fatal(stem)
+			}
+			if counts[kind] >= 6 {
+				continue
+			}
+			options := generator.ChoiceOptions(p.Question)
+			if len(options) != 4 {
+				t.Fatalf("expected four choices for %q", stem)
+			}
+			for letter, chosen := range options {
+				card := eng.GradeAnswerForQuestion(id, p.Question, p.Answer, letter)
+				text := eng.GradeAnswerForQuestion(id, p.Question, p.Answer, chosen)
+				ok := chosen == p.Answer
+				cue := strings.ToLower(card.Diagnosis)
+				if card.Correct != ok || text.Correct != ok || card.Diagnosis != text.Diagnosis || (ok && cue != "") {
+					t.Fatalf("inconsistent option %s %q on %s: %q vs %q", letter, chosen, stem, card.Diagnosis, text.Diagnosis)
+				}
+				if !ok && (!strings.Contains(cue, word) || !strings.Contains(cue, "opening") || strings.Contains(cue, p.Answer) || strings.Contains(cue, "same degree measure") || strings.Contains(cue, "never changes the amount of turn")) {
+					t.Fatalf("check %s cue on %q with %q: %q", kind, stem, chosen, cue)
+				}
+			}
+			counts[kind]++
+			if counts["arms"] == 6 && counts["wider"] == 6 && counts["closer"] == 6 {
+				break
+			}
+		}
+		if counts["arms"] != 6 || counts["wider"] != 6 || counts["closer"] != 6 {
+			t.Fatalf("incomplete angle-change coverage %v", counts)
+		}
+	})
+	t.Run("D_cash_bridge", func(t *testing.T) {
+		// When the bill is the next dollar the bridge IS the final answer.
+		// A worked bridge remains useful if there are whole dollars to add.
+		const id = "arith.money.change"
+		for _, ex := range []struct {
+			price, bill, correct, submitted int
+			want                            string
+		}{
+			{1932, 20, 68, 78, "how many cents"}, {1984, 20, 16, 6, "how many cents"},
+			{411, 5, 89, 79, "how many cents"}, {105, 2, 95, 105, "price"},
+			{220, 5, 280, 290, "20 + 80"}, {762, 10, 238, 228, "62 + 38"},
+		} {
+			q := fmt.Sprintf("An item costs \\$%d.%02d and is paid for with a \\$%d.00 bill. What is the change in total cents? (enter a whole number of cents)", ex.price/100, ex.price%100, ex.bill)
+			expected := strconv.Itoa(ex.correct)
+			ok := eng.GradeAnswerForQuestion(id, q, expected, expected)
+			miss := eng.GradeAnswerForQuestion(id, q, expected, strconv.Itoa(ex.submitted))
+			if ex.bill*100-ex.price != ex.correct || !ok.Correct || miss.Correct || !strings.Contains(strings.ToLower(miss.Diagnosis), ex.want) || strings.Contains(miss.Diagnosis, expected+" cents") || strings.Contains(miss.Diagnosis, "+ "+expected+" =") {
+				t.Errorf("check bridge %q, %d: %q", q, ex.submitted, miss.Diagnosis)
+			}
+		}
+	})
 	// A useful next move is not evidence of a particular misconception.
 	// These unrelated slips must stay out of the parent's diagnosis history.
 	for _, tc := range []struct {

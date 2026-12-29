@@ -139,7 +139,10 @@ def course_scan(lines, seed):
     require(int(replay_seed) == seed and int(pairs)*25 == draws, "missing or incomplete paired replay")
     forms = re.findall(r"Grade 4 answer forms=(\d+) digest=([0-9a-f]{64})\b", lines)
     require(len(forms) == 1 and forms[0][0] == pairs, "missing Go/TS form evidence")
+    counts = re.findall(r"Grade 4 wrong choices checked: default=(\d+) guided=(\d+)\b", lines)
+    require(len(counts) == 1 and all(int(n) > 0 for n in counts[0]), "missing or duplicate choice checks")
     return dict(visited=74, active=74, outside_worked_guards=[], draws=draws,
+                default_choices=int(counts[0][0]), guided_choices=int(counts[0][1]),
                 replay_pairs=int(pairs), replay_digest=digest), forms[0][1]
 
 
@@ -156,7 +159,7 @@ def tests(root, env, report):
             lines = "".join(e.get("Output", "") for e in events
                             if e.get("Test") == "TestGrade4CourseWide74LessonLeakSentinel")
             report["lesson_scan"], digest = course_scan(lines, report["replay_seed"])
-            report["forms"] = curriculum.forms(Path(env["NIGHTFALL_SENTINEL_FORMS"]), digest)
+            report["forms"] = curriculum.forms(Path(env["NIGHTFALL_SENTINEL_FORMS"]), digest, report["lesson_scan"])
         report["groups"][pkg] = names
         print(pkg, len(names), "passed", flush=True)
 
@@ -1007,6 +1010,8 @@ def read_receipt(path, info, expected):
         frontend.verify_counts(r["frontend"])
         require(type(r["forms"]) is int and r["forms"] == 2760, "missing answer form evidence")
         scan = r["lesson_scan"]
+        require(all(type(scan[k]) is int and scan[k] > 0 for k in ("default_choices", "guided_choices")),
+                "missing wrong-choice checks")
         require(type(r["replay_seed"]) is int and 1 <= r["replay_seed"] <= 1_000_000_000
                 and type(scan["replay_pairs"]) is int and scan["replay_pairs"] == r["forms"] and scan["replay_pairs"]*25 == scan["draws"]
                 and re.fullmatch(r"[0-9a-f]{64}", scan["replay_digest"]), "bad replay record")

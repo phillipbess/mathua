@@ -1887,6 +1887,13 @@ func g4FactorChoiceCue(question, answer string) string {
 	return ""
 }
 
+func g4CountedUnit(n int, sing, plur string) string {
+	if n == 1 {
+		return "1 " + sing
+	}
+	return fmt.Sprintf("%d %s", n, plur)
+}
+
 // Keep neutral support out of Diagnosis. Parent reports use repeated
 // diagnoses to identify patterns, even on unrelated wrong answers.
 func g4PracticeStrategy(id, question string) string {
@@ -3891,16 +3898,16 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 			sub, err2 := strconv.Atoi(trimmedAns)
 			if err1 == nil && err2 == nil && sub != target {
 				if sub == 180-target {
-					return fmt.Sprintf("The sketched ray sits at %d degrees. Check whether a %d-degree angle is acute (less than 90 degrees) or obtuse (greater than 90 degrees) and read from 0 degrees along the fixed ray.", sub, target)
+					return fmt.Sprintf("The sketched ray sits at %s. Check whether a %d-degree angle is acute (less than 90 degrees) or obtuse (greater than 90 degrees) and read from 0 degrees along the fixed ray.", g4CountedUnit(sub, "degree", "degrees"), target)
 				}
 				diff := target - sub
 				if diff < 0 {
 					diff = -diff
 				}
 				if diff <= 15 {
-					return fmt.Sprintf("Your sketched ray is at %d degrees — adjust by %d degrees to land directly on the %d-degree mark.", sub, diff, target)
+					return fmt.Sprintf("Your sketched ray is at %s — adjust by %s to land directly on the %d-degree mark.", g4CountedUnit(sub, "degree", "degrees"), g4CountedUnit(diff, "degree", "degrees"), target)
 				}
-				return fmt.Sprintf("Your sketched ray sits at %d degrees. Count along the scale starting at 0 degrees on the fixed ray to reach %d degrees.", sub, target)
+				return fmt.Sprintf("Your sketched ray sits at %s. Count along the scale starting at 0 degrees on the fixed ray to reach %s.", g4CountedUnit(sub, "degree", "degrees"), g4CountedUnit(target, "degree", "degrees"))
 			}
 		}
 		if m := g4ProtractorRe.FindStringSubmatch(question); m != nil {
@@ -4926,7 +4933,7 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 			if c > 0 {
 				qVal, rem := total/c, total%c
 				if rem > 0 && sub == qVal {
-					return fmt.Sprintf("%d full crates hold %d fish. There are %d fish left to pack. Can they fit in those crates?", qVal, qVal*c, rem)
+					return fmt.Sprintf("Packing %d fish fills %s. That leaves %d fish. Is there room for the rest?", qVal*c, g4CountedUnit(qVal, "crate", "crates"), rem)
 				}
 				if rem == 0 && sub == qVal+1 {
 					return fmt.Sprintf("%d divides evenly by %d with 0 left over. Would another crate have any fish in it?", total, c)
@@ -5612,7 +5619,9 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 			}
 			return "Each one-degree angle is 1/360 of a full circle. Divide 360 by each choice's denominator to find one part, then multiply by its numerator."
 		}
-		chosen := g4ChoiceText(question, trimmedAns)
+		// The choice label includes the degree unit. Stripping it first
+		// turns a tapped "65 degrees" into an unrecognized bare number.
+		chosen := g4ChoiceText(question, answer)
 		if chosen == "" {
 			return ""
 		}
@@ -5624,10 +5633,7 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 			if strings.Contains(lowQ, "closer") {
 				return "Turning one arm closer decreases the opening between the rays. Subtract the turn from the starting angle measure."
 			}
-			if strings.Contains(lowQ, "spotlight") || strings.Contains(lowQ, "beam") {
-				return "How far a beam shines never changes the amount of turn between the two rays. An angle keeps the same degree measure."
-			}
-			return "Drawing longer or shorter arms never changes the amount of turn between the rays. An angle keeps the same degree measure."
+			return "Trace the direction of each ray from the corner. Did the opening change, or just how far the rays are drawn?"
 		case strings.Contains(chosen, "acute"):
 			return "An acute angle must be strictly less than a 90-degree square corner. Compare this turn carefully to 90 degrees."
 		case strings.Contains(chosen, "right"):
@@ -5839,12 +5845,6 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 
 	case "arith.dec.intro":
 		cleaned := g4CleanMath(trimmedAns)
-		pluralUnit := func(n int, sing, plur string) string {
-			if n == 1 {
-				return fmt.Sprintf("1 %s", sing)
-			}
-			return fmt.Sprintf("%d %s", n, plur)
-		}
 		if strings.Contains(expected, ".") && !strings.Contains(cleaned, "/") {
 			if expVal, errE := strconv.ParseFloat(strings.TrimSpace(expected), 64); errE == nil {
 				if subVal, errS := strconv.ParseFloat(cleaned, 64); errS == nil {
@@ -5855,10 +5855,10 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 					exactCents := math.Abs(subVal*100-math.Round(subVal*100)) < 1e-6
 					subCents := int(math.Round((subVal - float64(subWhole)) * 100))
 					if exactCents && expWhole == subWhole && expCents > 0 && expCents < 10 && subCents == expCents*10 {
-						return fmt.Sprintf("%s has %s (%s), not %s. What digit holds the tenths place when there are no tenths?", cleaned, pluralUnit(expCents, "tenth", "tenths"), pluralUnit(expCents*10, "hundredth", "hundredths"), pluralUnit(expCents, "hundredth", "hundredths"))
+						return fmt.Sprintf("%s has %s (%s), not %s. What digit holds the tenths place when there are no tenths?", cleaned, g4CountedUnit(expCents, "tenth", "tenths"), g4CountedUnit(expCents*10, "hundredth", "hundredths"), g4CountedUnit(expCents, "hundredth", "hundredths"))
 					}
 					if exactCents && expWhole == subWhole && expCents >= 10 && expCents%10 == 0 && subCents == expCents/10 {
-						return fmt.Sprintf("%s has %s, not %s (%s). Check the tenths place right after the decimal point.", cleaned, pluralUnit(subCents, "hundredth", "hundredths"), pluralUnit(expCents/10, "tenth", "tenths"), pluralUnit(expCents, "hundredth", "hundredths"))
+						return fmt.Sprintf("%s has %s, not %s (%s). Check the tenths place right after the decimal point.", cleaned, g4CountedUnit(subCents, "hundredth", "hundredths"), g4CountedUnit(expCents/10, "tenth", "tenths"), g4CountedUnit(expCents, "hundredth", "hundredths"))
 					}
 					if !exactCents && expWhole == subWhole && expCents >= 10 && math.Abs(subVal*1000-float64(expWhole*1000+expCents)) < 1e-6 {
 						return "Two digits after the decimal point already reach hundredths; no extra 0 is needed in the tenths place."
@@ -5868,7 +5868,7 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 						subT, subH := subCents/10, subCents%10
 						if expT != expH && subT == expH && subH == expT {
 							return fmt.Sprintf("Check the order of the digits after the decimal point: %s has %s and %s. Which digit counts tenths and which digit counts hundredths?",
-								cleaned, pluralUnit(subT, "tenth", "tenths"), pluralUnit(subH, "hundredth", "hundredths"))
+								cleaned, g4CountedUnit(subT, "tenth", "tenths"), g4CountedUnit(subH, "hundredth", "hundredths"))
 						}
 					}
 				}
@@ -5877,13 +5877,13 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 		if ew, en, ed, eMixed := g4ParseMixedNumber(expected); eMixed {
 			if uw, un, ud, uMixed := g4ParseRawMixedNumber(cleaned); uMixed && ew == uw {
 				if ed == 100 && ud == 10 && un == en && en < 10 {
-					return fmt.Sprintf("%d.0%d has 0 tenths and %s, so the denominator is 100, not 10.", ew, en, pluralUnit(int(en), "hundredth", "hundredths"))
+					return fmt.Sprintf("%d.0%d has 0 tenths and %s, so the denominator is 100, not 10.", ew, en, g4CountedUnit(int(en), "hundredth", "hundredths"))
 				}
 				if ed == 100 && ud == 10 && un == en && en >= 10 {
 					return fmt.Sprintf("%d.%d has two digits after the decimal point (hundredths), so the denominator is 100, not 10.", ew, en)
 				}
 				if ed == 100 && ud == 100 && en < 10 && un == en*10 {
-					return fmt.Sprintf("%d.0%d has 0 tenths and %s, not %s.", ew, en, pluralUnit(int(en), "hundredth", "hundredths"), pluralUnit(int(un), "hundredth", "hundredths"))
+					return fmt.Sprintf("%d.0%d has 0 tenths and %s, not %s.", ew, en, g4CountedUnit(int(en), "hundredth", "hundredths"), g4CountedUnit(int(un), "hundredth", "hundredths"))
 				}
 				if ed == 10 && ud == 100 && un == en {
 					return fmt.Sprintf("%d.%d has %d in the tenths place, so the denominator is 10, not 100.", ew, en, en)
@@ -5899,13 +5899,13 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 		if eNum, eDen, eFrac := g4ParseSimpleFraction(expected); eFrac {
 			if uNum, uDen, uFrac := g4ParseSimpleFraction(cleaned); uFrac {
 				if eDen == 100 && uDen == 10 && uNum == eNum && eNum < 10 {
-					return fmt.Sprintf("0.0%d has 0 tenths and %s, so the denominator is 100, not 10.", eNum, pluralUnit(int(eNum), "hundredth", "hundredths"))
+					return fmt.Sprintf("0.0%d has 0 tenths and %s, so the denominator is 100, not 10.", eNum, g4CountedUnit(int(eNum), "hundredth", "hundredths"))
 				}
 				if eDen == 100 && uDen == 10 && uNum == eNum && eNum >= 10 {
 					return fmt.Sprintf("0.%d has two digits after the decimal point (hundredths), so the denominator is 100, not 10.", eNum)
 				}
 				if eDen == 100 && uDen == 100 && eNum < 10 && uNum == eNum*10 {
-					return fmt.Sprintf("0.0%d has 0 tenths and %s, not %s.", eNum, pluralUnit(int(eNum), "hundredth", "hundredths"), pluralUnit(int(uNum), "hundredth", "hundredths"))
+					return fmt.Sprintf("0.0%d has 0 tenths and %s, not %s.", eNum, g4CountedUnit(int(eNum), "hundredth", "hundredths"), g4CountedUnit(int(uNum), "hundredth", "hundredths"))
 				}
 				if eDen == 10 && uDen == 100 && uNum == eNum {
 					return fmt.Sprintf("0.%d has %d in the tenths place, so the denominator is 10, not 100.", eNum, eNum)
@@ -5926,7 +5926,7 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 			if sub, err := strconv.Atoi(numPart); err == nil {
 				if exp, errE := strconv.Atoi(strings.TrimSpace(expected)); errE == nil {
 					if exp == sub*10 {
-						return fmt.Sprintf("0.%d is %s, and each tenth holds 10 hundredths. Multiply %d by 10 to count the hundredths.", sub, pluralUnit(sub, "tenth", "tenths"), sub)
+						return fmt.Sprintf("0.%d is %s, and each tenth holds 10 hundredths. Multiply %d by 10 to count the hundredths.", sub, g4CountedUnit(sub, "tenth", "tenths"), sub)
 					}
 					if sub == exp*10 {
 						return "Each tenth holds 10 hundredths (not 100). Multiply the tenths digit by 10."
@@ -5935,7 +5935,7 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 						return g4DiagnoseFallback(gradingType, expected, answer)
 					}
 					if exp >= 10 && exp%10 == 0 {
-						return fmt.Sprintf("Line up the decimal places: each tenth holds 10 hundredths. How many hundredths make %s?", pluralUnit(exp/10, "tenth", "tenths"))
+						return fmt.Sprintf("Line up the decimal places: each tenth holds 10 hundredths. How many hundredths make %s?", g4CountedUnit(exp/10, "tenth", "tenths"))
 					}
 				}
 			}
@@ -6143,21 +6143,24 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 				bill, _ := strconv.Atoi(m[3])
 				priceCents := pDol*100 + pCen
 				if sub == exp+100 {
-					return fmt.Sprintf("%d cents is $1.00 too high: counting up from $%d.%02d to $%d.00 already used one of the dollars from the $%d.00 bill.", sub, pDol, pCen, pDol+1, bill)
+					return fmt.Sprintf("%s is $1.00 too high: counting up from $%d.%02d to $%d.00 already used one of the dollars from the $%d.00 bill.", g4CountedUnit(sub, "cent", "cents"), pDol, pCen, pDol+1, bill)
 				}
 				if sub == exp-100 {
-					return fmt.Sprintf("Check the whole dollars remaining after bridging to $%d.00: %d cents is $1.00 (100 cents) short.", pDol+1, sub)
+					return fmt.Sprintf("Check the whole dollars remaining after bridging to $%d.00: %s is $1.00 (100 cents) short.", pDol+1, g4CountedUnit(sub, "cent", "cents"))
 				}
 				if sub == bill*100+priceCents {
 					return fmt.Sprintf("%d adds the price and the bill together. Count up from $%d.%02d to $%d.00 to find the change.", sub, pDol, pCen, bill)
 				}
 				if sub == priceCents && sub != exp {
-					return fmt.Sprintf("%d cents is the item's price, not the change. Count up from $%d.%02d to $%d.00.", sub, pDol, pCen, bill)
+					return fmt.Sprintf("%s is the item's price, not the change. Count up from $%d.%02d to $%d.00.", g4CountedUnit(sub, "cent", "cents"), pDol, pCen, bill)
 				}
 				if sub == 100-pCen && exp >= 100 {
-					return fmt.Sprintf("%d cents reaches only the next dollar ($%d.00). Keep counting up to the $%d.00 bill.", sub, pDol+1, bill)
+					return fmt.Sprintf("%s reaches only the next dollar ($%d.00). Keep counting up to the $%d.00 bill.", g4CountedUnit(sub, "cent", "cents"), pDol+1, bill)
 				}
 				if sub == exp+10 || sub == exp-10 {
+					if pDol+1 == bill {
+						return fmt.Sprintf("How many cents take you from $%d.%02d to $%d.00? Count up in tens and ones.", pDol, pCen, bill)
+					}
 					return fmt.Sprintf("Check the cents needed to make 100: %d + %d = 100 cents.", pCen, 100-pCen)
 				}
 				if sub != exp {

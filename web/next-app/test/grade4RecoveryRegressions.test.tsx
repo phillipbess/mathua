@@ -1405,6 +1405,33 @@ describe('Recovery HOLD regressions: reload support, protective cooldown and reg
     ordinal: i + 1, label, subgoals: ['Draw one part.'], worked_example: 'Three groups of four make twelve.', assets: [],
   }))
 
+  it('recovers a missing width before a direct perimeter can finish', async () => {
+    await runDecisionRecovery({
+      cid: 'geo.quad.perimeter', kpIndex: 0, kpOrdinal: 1,
+      kps: [{ ordinal: 1, label: 'Perimeter', subgoals: ['Find the missing side.'], worked_example: 'Walk around the shape.', assets: [] }],
+      missedQ: 'A rectangular room has a perimeter of 36 meters and a length of 11 meters. What is its width, in meters?',
+      wrong: '25', missedAnswer: '7', wantFocus: 'perimeter_side', gradedRole: 'perimeter_side',
+      retryQ: 'A rectangular room has a perimeter of 34 meters and a length of 12 meters. What is its width, in meters?',
+      retryAns: '5',
+      variedQ: 'A rectangular garden is 9 meters long and 5 meters wide. What is its perimeter, in meters?',
+      variedAns: '28', finishesLesson: true,
+    })
+  })
+
+  it('revisits a mixed-unit sum before a comparison can advance', async () => {
+    await runDecisionRecovery({
+      cid: 'prealg.measure.convert', kpIndex: 2, kpOrdinal: 3, answered: 4, correct: 4,
+      kps: ['Metric', 'Time', 'Solve', 'Tables'].map((label, i) => ({
+        ordinal: i + 1, label, subgoals: ['Compare or combine.'], worked_example: 'Use the same units.', assets: [],
+      })),
+      missedQ: 'The first bag weighs 50 oz and the second bag weighs 4 lb 9 oz. What is their combined total in ounces altogether? (enter a number)',
+      wrong: '23', missedAnswer: '123', wantFocus: 'word_add', gradedRole: 'word_add',
+      retryQ: 'The first ribbon measures 1 m 20 cm and the second ribbon measures 60 cm. What is their combined total in centimeters altogether? (enter a number)',
+      retryAns: '180',
+      variedQ: 'The first ribbon measures 1 m 20 cm and the second ribbon measures 80 cm. How many centimeters longer is the larger ribbon than the smaller one? (enter a number)',
+      variedAns: '40', finishesLesson: false,
+    })
+  })
   it('recovers the smaller equal group after reload then accepts a different comparison', async () => {
     await runDecisionRecovery({
       cid: 'arith.word.comparison', kps: compareKps, kpIndex: 2, kpOrdinal: 3,

@@ -110,7 +110,20 @@ def verify_art(body, rules, label):
     require(drawing(body) == rules[2], label + ": changed drawing, review its marks and labels")
 
 
-def forms(path, digest):
+def check_choice_counts(items, scan):
+    # Count visible alternatives independently of the Go grader. One option
+    # per question is correct. The others must each exercise first feedback.
+    counts = Counter()
+    for item in items:
+        options = re.findall(r"(?m)^[A-D]\)\s*\S", item["Question"])
+        if options:
+            require(2 <= len(options) <= 4, "invalid option count")
+            counts["guided_choices" if item["KP"] else "default_choices"] += len(options)-1
+    for key in ("default_choices", "guided_choices"):
+        require(counts[key] > 0 and counts[key] == scan[key], f"wrong-choice coverage mismatch: {key}")
+
+
+def forms(path, digest, scan):
     body = path.read_bytes()
     require(hashlib.sha256(body).hexdigest() == digest, "wrong answer form handoff")
     expected = Counter({(topic, kp): DRAWS for topic, rows in inventory().items() for kp in range(len(rows))})
@@ -118,6 +131,7 @@ def forms(path, digest):
     require(Counter((i["Topic"], i["KP"]) for i in items) == expected, "missing or repeated form sections")
     require(all(type(i["KP"]) is int and type(i["Whole"]) is bool and i["Question"].strip()
                 and i["Answer"].strip() and i["Hint"].strip() for i in items), "invalid form fixture")
+    check_choice_counts(items, scan)
     return len(items)
 
 

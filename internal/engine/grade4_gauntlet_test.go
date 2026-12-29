@@ -2467,7 +2467,7 @@ func TestGrade4Step3ExcellenceRecovery(t *testing.T) {
 			question:  "A spotlight opens to 40 degrees and stretches twice as far.\n\nA) Stays at 40 degrees\n\nB) Grows to 80 degrees\n\nC) Drops to 20 degrees\n\nD) Turns to 60 degrees",
 			expected:  "Stays at 40 degrees",
 			answer:    "B",
-			wantSub:   "never changes the amount of turn",
+			wantSub:   "Did the opening change",
 			forbidSub: "40 degrees",
 		},
 		{
@@ -2503,7 +2503,7 @@ func TestGrade4Step3ExcellenceRecovery(t *testing.T) {
 			question:  "Angle A and Angle B both open to 40 degrees, but Angle B's rays are three times as long.\n\nA) Both open to 40 degrees\n\nB) Both open to 80 degrees\n\nC) Angle A opens to 20 degrees\n\nD) Angle B opens to 60 degrees",
 			expected:  "Both open to 40 degrees",
 			answer:    "B",
-			wantSub:   "never changes the amount of turn",
+			wantSub:   "Did the opening change",
 			forbidSub: "40 degrees",
 		},
 		{

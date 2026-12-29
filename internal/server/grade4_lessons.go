@@ -1510,23 +1510,23 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 			{
 				Label:       "Combine side-by-side non-overlapping angles",
 				Section:     "Combine side-by-side non-overlapping angles",
-				ThinkPrompt: "Two angles of 35 degrees and 55 degrees sit side by side without overlapping. How big is the combined turn?",
+				ThinkPrompt: "A ray turns 38 degrees, then 27 degrees farther in the same direction. How far does it turn in all?",
 				Subgoals: []string{
 					"Add non-overlapping adjacent angle parts to find the total turn",
 					"Check that the combined turn is larger than either individual part",
 				},
-				WorkedExample: "Look at the bottom panel of the diagram: two non-overlapping wedges sit side by side around one vertex. One measures $35^\\circ$ and the next measures $55^\\circ$. How big is the combined turn without using a protractor?\n\nNon-overlapping angle parts add together just like lengths placed end to end:\n\n$$35^\\circ + 55^\\circ = 90^\\circ$$",
+				WorkedExample: "The bottom picture in the diagram shows two parts of a turn. They meet at one corner and do not overlap.\n\nUse the same idea with new angles. First turn $38^\\circ$. Then turn another $27^\\circ$ in the same direction. Add the two turns:\n\n$$38^\\circ + 27^\\circ = 65^\\circ$$\n\nThe whole turn is larger than either part.",
 				Assets:        []lessons.Asset{},
 			},
 			{
 				Label:       "Find a missing angle part by subtracting",
 				Section:     "Find a missing angle part by subtracting",
-				ThinkPrompt: "A 90-degree corner is split into two parts. One part measures 35 degrees. How can you find the other part?",
+				ThinkPrompt: "A ray splits a 90-degree corner. One part measures 32 degrees. How big is the other part?",
 				Subgoals: []string{
 					"Find the whole angle (90 degrees, 180 degrees or a given total)",
 					"Subtract the known part from the whole angle to find the missing part",
 				},
-				WorkedExample: "Look at the bottom panel of the diagram again: a $90^\\circ$ square corner is split into two non-overlapping wedges, and one wedge measures $35^\\circ$. Why must you subtract instead of add?\n\nBecause both parts together make the whole $90^\\circ$ corner! Subtract the known part from the whole:\n\n$$90^\\circ - 35^\\circ = 55^\\circ$$\n\nThe exact same rule works when splitting a $180^\\circ$ straight angle or any given total angle.",
+				WorkedExample: "The diagram shows a right angle split into two parts. This time, one part is $32^\\circ$. Both parts must fit inside the same $90^\\circ$ corner.\n\nSubtract the part you know from the whole:\n\n$$90^\\circ - 32^\\circ = 58^\\circ$$\n\nCheck: $32^\\circ + 58^\\circ = 90^\\circ$. You can subtract a known part from a $180^\\circ$ straight angle in the same way.",
 				Assets:        []lessons.Asset{},
 			},
 		},
@@ -2620,12 +2620,12 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 			{
 				Label:       "Find the difference or sum of the longest and shortest marks",
 				Section:     "Find the difference or sum of the longest and shortest marks",
-				ThinkPrompt: "The scale goes from 0 to 2 inches. Shell lengths run from 1/4 inch to 1 3/4 inches. Which two numbers give the spread?",
+				ThinkPrompt: "The shell plot has stacks at 1/4, 2/4, 1 and 1 3/4 inches. Cover the stack at 1 3/4. How far apart are the shortest and longest shells left?",
 				Subgoals: []string{
 					"Locate the shortest and longest plotted X-marks (ignoring empty axis endpoints)",
 					"Subtract for the difference or add for the combined length, regrouping across 1 whole when needed",
 				},
-				WorkedExample: "On the diagram's line plot, the axis runs from $0$ to $2$, yet $0$ and $2$ have **no X-marks**!\n- The **shortest** plotted shell is at **$\\frac{1}{4}$ inch**.\n- The **longest** plotted shell is at **$1\\frac{3}{4}$ inches**.\n\n1. **Difference (spread):** $1\\frac{3}{4} - \\frac{1}{4} = 1\\frac{2}{4} = \\mathbf{1\\frac{1}{2}}$ inches.\n2. **Combined length of longest and shortest:** $1\\frac{3}{4} + \\frac{1}{4} = 1\\frac{4}{4} = \\mathbf{2}$ inches.",
+				WorkedExample: "Cover the rightmost stack in the diagram. Find the first and last ticks that still have X-marks. The stack at $\\frac{2}{4}$ sits between them.\n\n- The shortest shell is $\\frac{1}{4}$ inch long.\n- The longest shell left is $1$ inch long.\n- Their **spread** is $1 - \\frac{1}{4} = \\frac{3}{4}$ inch. Count three jumps of $\\frac{1}{4}$.\n\nUncover the stack. The longest shell is $1\\frac{3}{4}$ inches long again. The spread returns to $1\\frac{3}{4} - \\frac{1}{4} = 1\\frac{1}{2}$ inches.\n\nTo find the **combined length** of the longest and shortest shells, add:\n\n$$1\\frac{3}{4} + \\frac{1}{4} = 1 + \\frac{4}{4} = \\mathbf{2}$$\n\nFour fourths make another whole inch.",
 				Assets:        []lessons.Asset{},
 			},
 			{
@@ -2636,7 +2636,7 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 					"Add every X-mark's fractional length inside a stack (repeated addition)",
 					"Combine or compare two stack totals carefully depending on what the question asks",
 				},
-				WorkedExample: "Each X-mark in a stack adds that tick's length once:\n\n1. **Total of one stack:** At **$1\\frac{3}{4}$ inches**, there are **$2$ X-marks**. Add $1\\frac{3}{4} + 1\\frac{3}{4} = 2\\frac{6}{4} = 3\\frac{2}{4} = \\mathbf{3\\frac{1}{2}}$ inches.\n2. **Compare two stacks:** At **$\\frac{1}{4}$ inch**, $2$ marks total $\\frac{1}{4} + \\frac{1}{4} = \\frac{2}{4}$ inch. How much longer is the $1\\frac{3}{4}$ stack than the $\\frac{1}{4}$ stack? $3\\frac{2}{4} - \\frac{2}{4} = \\mathbf{3}$ inches!",
+				WorkedExample: "Each X-mark in a stack adds that tick's length once.\n\nThe two shells at $1\\frac{3}{4}$ inches give two whole inches and six fourths:\n\n$$1\\frac{3}{4} + 1\\frac{3}{4} = 2 + \\frac{6}{4} = 3\\frac{2}{4} = \\mathbf{3\\frac{1}{2}}$$\n\nFour fourths make a whole, with two fourths left. The total is **more than 3 inches**.\n\nNow compare stacks. The two shells at $\\frac{1}{4}$ inch total $\\frac{1}{4} + \\frac{1}{4} = \\frac{2}{4}$ inch. How much longer are the two $1\\frac{3}{4}$-inch shells together than the two $\\frac{1}{4}$-inch shells together? $3\\frac{2}{4} - \\frac{2}{4} = \\mathbf{3}$ inches.",
 				Assets:        []lessons.Asset{},
 			},
 			{

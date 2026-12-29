@@ -14,7 +14,8 @@ STAGES = ["quiet queue and saved lessons", "ones-digit contrast", "factor direct
           "rapid fraction at Enter", "completed prerequisite route", "inclusive multiple retry",
           "whole list retry", "square factor retry", "restored plot removal", "fresh prerequisite check",
           "readable navigation links", "warm-up answer targets", "unfinished remainder",
-          "comparison symbol guard", "choice focus recovery", "Lantern follow-up handoff"]
+          "comparison symbol guard", "choice focus recovery", "Lantern follow-up handoff",
+          "protractor decision recovery"]
 STATE = "study/lesson-state"
 
 
@@ -1053,11 +1054,99 @@ def run_interactions(browser, base, db, wire, report):
         report["live"].append(STAGES[i])
 
 
+def protractor_recovery(browser, base, db, wire):
+    """The same tool must be usable on an ordinary retry, including after reload."""
+    from playwright.sync_api import expect
+
+    concept = "geo.basic.angle_measure"
+
+    def turn(control, value):
+        start = int(control.input_value())
+        key = "ArrowRight" if start < value else "ArrowLeft"
+        for _ in range(abs(start-value)//5):
+            control.press(key)
+        expect(control).to_have_value(str(value))
+
+    def answer(page, question, sketch, correct):
+        if sketch:
+            target = int(re.search(r"sketch an angle of (\d+)", question).group(1))
+            value = target if correct else target+5 if target < 175 else target-5
+            ray = page.locator("#protractor-sketch-slider:enabled").last
+            # Make a definite edit even when the requested ray is at its initial angle.
+            if int(ray.input_value()) == value:
+                ray.press("ArrowLeft" if value > 5 else "ArrowRight")
+            turn(ray, value)
+            expect(ray).to_have_attribute("aria-valuetext", f"{value} degrees")
+        else:
+            a, b = map(int, re.search(r"\[protractor:(\d+),(\d+)\]", question).groups())
+            value = b-a if correct else b
+            scale = page.locator("#protractor-slider:enabled").last
+            # Before aligning, expose the two marks, not their difference.
+            expect(scale).to_have_attribute("aria-valuetext", f"Protractor at 0°, first ray at {a}° mark, second ray at {b}° mark")
+            turn(scale, a)
+            expect(scale).to_have_attribute("aria-valuetext", f"Protractor at {a}°, first ray at 0° mark (aligned), second ray at {b-a}° mark")
+            box = page.locator('input[aria-label="Your answer"]:visible,math-field:visible').last
+            box.click()
+            page.keyboard.type(str(value), delay=40)
+        with page.expect_response(lambda r: urlsplit(r.url).path == "/api/study/answer") as sent:
+            page.get_by_role("button", name="Check", exact=True).last.click()
+        request = sent.value.request.post_data_json
+        require(sent.value.status == 200 and request["question"] == question
+                and request["answer"] == str(value) and sent.value.json()["correct"] is correct,
+                "protractor disagrees with the submitted answer or verdict")
+        return str(value)
+
+    for sketch, width in [(True, 390), (False, 1280)]:
+        token, uid, state = learner(base, db, wire)
+        prefix = "Use the protractor to " + ("sketch" if sketch else "measure")
+        role = "sketch_protractor" if sketch else "measure_protractor"
+        for _ in range(4):
+            batch = wire(f"lessons/{concept}/practice?kp_ordinal=1&count=10", token)["questions"]
+            first = next((q for q in batch if q["question"].startswith(prefix)), None)
+            if first:
+                break
+        require(first, "protractor control not reached")
+        bookmark(wire, token, concept, 1, first)
+        with browser.new_context(storage_state=state, viewport={"width":width, "height":844}) as ctx:
+            page = ctx.new_page()
+            page.set_default_timeout(10000)
+            page.goto(base+"/learn?concept="+concept)
+            question = first["question"]
+            rows = []
+            for correct in (False, True):
+                if correct:
+                    page.reload()
+                value = answer(page, question, sketch, correct)
+                rows.append((question, value, int(correct), "practice"))
+                deadline = time.monotonic() + 5
+                while True:
+                    saved = wire(STATE+"?concept="+concept, token).get("state") or {}
+                    following = (saved.get("pending_question") or {}).get("question")
+                    if following and following != question:
+                        break
+                    require(time.monotonic() < deadline, "protractor retry did not reach durable storage")
+                    page.wait_for_timeout(100)
+                if correct:
+                    require(not saved.get("retry_focus") and saved["consecutive"] == 1,
+                            "recovered protractor did not return to ordinary practice")
+                else:
+                    require(saved.get("retry_focus") == role and following.startswith(prefix),
+                            "protractor miss did not get a fresh question on the same tool")
+                question = following
+            with closing(sqlite3.connect(db.as_uri()+"?mode=ro", uri=True)) as c:
+                actual = c.execute("select question,answer,correct,source from attempts where student_id=? order by id",
+                                   (uid,)).fetchall()
+            require(actual == rows, "protractor evidence changed across reload")
+
+
 def run_handoffs(browser, base, db, wire, report, password, folder):
-    # Separate server lifetime keeps authLimiter hits (2 guests + 1 guest + 3 logins = 6) within burst 10.
+    # Separate server lifetime keeps authLimiter hits (5 guests + 3 logins = 8) within burst 10.
     report["stage"] = STAGES[17]
     choice_focus_recovery(browser, base, db, wire)
     report["live"].append(STAGES[17])
     report["stage"] = STAGES[18]
     lantern_followup_handoff(browser, base, db, wire, password, folder)
     report["live"].append(STAGES[18])
+    report["stage"] = STAGES[19]
+    protractor_recovery(browser, base, db, wire)
+    report["live"].append(STAGES[19])
