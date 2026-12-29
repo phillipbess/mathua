@@ -11,13 +11,13 @@ import SubmitErrorBlock, { type SubmitError } from '../../components/SubmitError
 import DiagnosticResults from '../../components/DiagnosticResults'
 import Loading from '../../components/Loading'
 import type { DiagnosticProgress, GoalPlanRes } from '../../lib/api'
-import { asksForQuotientAndRemainder, QUOTIENT_REMAINDER_HINT, type AnswerFormat } from '../../lib/answerFormat'
+import { familyAnswerHint, asksForQuotientAndRemainder, QUOTIENT_REMAINDER_HINT, type AnswerFormat } from '../../lib/answerFormat'
 import ChoiceOptions from '../../components/ChoiceOptions'
 import { parseChoices, stemWithoutChoices } from '../../lib/choices'
 import { domainLabels, type DomainInfo } from './domains'
 import { MathAnswerInput, type MathFocusHandle } from '@/components/math/MathInput'
 import { classifyFailure } from '../../lib/failure'
-import { focusClearOfTabs } from '../../lib/focusClearOfTabs'
+import { focusClearOfTabs, revealAnswerNotice } from '../../lib/focusClearOfTabs'
 import { Observatory } from '../../components/nightfall/Observatory'
 import { ReadAloudButton } from '../../components/nightfall/LessonTools'
 import FractionPracticeVisual from '../../components/grade4/FractionPracticeVisual'
@@ -368,6 +368,7 @@ export function DiagnosticStep({
   accuracy,
   loading,
   inputRef,
+  questionCardRef,
   conceptId,
   sessionId,
   onInputChange,
@@ -397,6 +398,7 @@ export function DiagnosticStep({
   lastResult: { correct: boolean; feedback: string } | null
   accuracy: { correct: number; total: number }
   loading: boolean
+  questionCardRef?: RefObject<HTMLElement | null>
   inputRef: RefObject<MathFocusHandle | null>
   conceptId: string
   sessionId: string
@@ -441,14 +443,14 @@ export function DiagnosticStep({
         ? 'Use the tool above, then select Check answer.'
         : isComparePrompt
           ? (/<,\s*=\s*or\s*>/i.test(question) ? 'Tap <, = or > or type the symbol.' : 'Tap < or > or type the symbol.')
-          : twoParts ? QUOTIENT_REMAINDER_HINT : (answerFormat.hint || 'Enter one whole number.')
+          : twoParts ? QUOTIENT_REMAINDER_HINT : familyAnswerHint(conceptId, question, answerFormat.hint || 'Enter one whole number.')
     const usePlainInput = hasChoices || isComparePrompt || twoParts || effectiveInputMode === 'numeric'
     const baseCount = progress && progress.probe_budget >= shownNumber
       ? `Question ${shownNumber} of up to ${progress.probe_budget}`
       : `Question ${shownNumber}`
     const count = retrying && !lastResult ? `${baseCount} · Try again` : baseCount
     return (
-      <section className={nightfall.card} aria-label="Starting check">
+      <section ref={questionCardRef} tabIndex={-1} className={nightfall.card} aria-label="Starting check">
         <div className={nightfall.body}>
           <div className={nightfall.kicker}>{done ? 'Starting check' : count}</div>
           <h1 className={nightfall.title}>{done ? 'Finishing your check' : 'Starting check'}</h1>
@@ -538,7 +540,7 @@ export function DiagnosticStep({
                 )}
               </form>
               {!interrupted && validationError && (
-                <p role="status" className={nightfall.notice}>
+                <p ref={revealAnswerNotice} role="status" className={nightfall.notice}>
                   {validationError}
                 </p>
               )}

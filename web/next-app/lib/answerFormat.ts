@@ -152,6 +152,36 @@ export function asksForQuotientAndRemainder(conceptId: string, question: string)
   return conceptId === 'arith.div.long' && /quotient and remainder/i.test(question)
 }
 
+// All five family answer screens can restore an older question whose saved
+// hint predates question-specific formats. Use the requested form even then.
+export function familyAnswerHint(conceptId: string, question: string, fallback: string): string {
+  switch (conceptId) {
+    case 'frac.mixed.convert':
+      if (/to an improper fraction/i.test(question)) return 'Write an improper fraction.'
+      if (/to a mixed number/i.test(question)) return 'Write a mixed number.'
+      break
+    case 'frac.ops.compare':
+      if (parseChoices(question)) return fallback
+      return /<,\s*=\s*or\s*>/i.test(question) ? 'Tap <, = or > or type the symbol.' : 'Tap < or > or type the symbol.'
+    case 'arith.dec.add':
+    case 'frac.basics.number_line':
+    case 'frac.basics.equivalent':
+      return 'Write your answer as a fraction.'
+    case 'stat.data.line_plot':
+      return /^Scaled bar graph \(/i.test(question)
+        ? 'Read the scaled bar graph and enter one whole number.'
+        : 'Enter a whole number for mark counts, or a fraction or mixed number for lengths.'
+    case 'frac.mixed.add':
+      return 'Write an exact whole as a whole number. Otherwise write a mixed number.'
+    case 'frac.mixed.sub':
+      return 'Write an exact whole as a whole number. Otherwise use a proper fraction below 1 or a mixed number above 1.'
+    case 'arith.place.expanded':
+      if (/single whole number|standard form using digits/i.test(question)) return 'Enter one whole number.'
+      break
+  }
+  return fallback
+}
+
 function isWholeNumberPrompt(conceptId: string, question: string): boolean {
   if (GRADE4_WHOLE_NUMBER_CONCEPTS.has(conceptId)) return true
   const trimmed = question.trim()

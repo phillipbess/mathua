@@ -11,7 +11,7 @@ import BriefingCard, { REVIEW_BRIEFING } from '../../components/BriefingCard'
 import ReportButton from '../../components/ReportButton'
 import { getErrorStatus, startReviewSession, submitReviewAnswer } from '../../lib/api'
 import { assessmentDraft } from '../../lib/assessmentDraft'
-import { formatForGradingType, formatForQuestion, incompleteAnswerGuidance, asksForQuotientAndRemainder, QUOTIENT_REMAINDER_HINT, type AnswerFormat } from '../../lib/answerFormat'
+import { familyAnswerHint, formatForGradingType, formatForQuestion, incompleteAnswerGuidance, asksForQuotientAndRemainder, QUOTIENT_REMAINDER_HINT, type AnswerFormat } from '../../lib/answerFormat'
 import ChoiceOptions from '../../components/ChoiceOptions'
 import Slice2PracticeVisual, { isSlice2InteractiveSubmission } from '../../components/grade4/Slice2PracticeVisual'
 import { parseChoices, stemWithoutChoices, substantiveGraderFeedback } from '../../lib/choices'
@@ -19,7 +19,7 @@ import SubmitErrorBlock, { toSubmitError, type SubmitError } from '../../compone
 import XPAdjustmentNote from '../../components/XPAdjustmentNote'
 import XPTaskSummary from '../../components/XPTaskSummary'
 import { MathAnswerInput, type MathFocusHandle } from '@/components/math/MathInput'
-import { focusClearOfTabs } from '../../lib/focusClearOfTabs'
+import { focusClearOfTabs, revealAnswerNotice, startAtQuestion } from '../../lib/focusClearOfTabs'
 import { ReadAloudButton } from '../../components/nightfall/LessonTools'
 import { Observatory } from '../../components/nightfall/Observatory'
 import { Scratch } from '../../components/nightfall/Scratch'
@@ -65,6 +65,7 @@ export default function ReviewHost({ resume = false }: { resume?: boolean } = {}
 
   const reviewSessionId = useRef('')
   const draft = useRef<ReturnType<typeof assessmentDraft>>(null)
+  const questionCardRef = useRef<HTMLDivElement>(null)
   const reviewInputRef = useRef<MathFocusHandle | null>(null)
   const reviewShownAt = useRef<number | null>(null)
   const reviewConceptId = useRef('')
@@ -195,8 +196,11 @@ export default function ReviewHost({ resume = false }: { resume?: boolean } = {}
   // The review starts from the intro screen, not on mount, timing and
   // question reveal begin at Start, so the briefing costs nothing.
   useEffect(() => {
-    if (phase === 'run' && !reviewLastResult && reviewQuestion) reviewInputRef.current?.focus()
-  }, [phase, reviewLastResult, reviewQuestion])
+    if (phase === 'run' && !reviewLastResult && reviewQuestion) {
+      if (isFamilyBuild && startAtQuestion(questionCardRef.current)) return
+      reviewInputRef.current?.focus()
+    }
+  }, [phase, reviewLastResult, reviewQuestion, isFamilyBuild])
 
   function handleAnswerChange(val: string) {
     draft.current?.write(val)
@@ -630,7 +634,7 @@ export default function ReviewHost({ resume = false }: { resume?: boolean } = {}
   const reviewIsDivRemainder = isFamilyBuild && asksForQuotientAndRemainder(reviewConceptId.current, reviewQuestion)
   const activeInputMode = reviewIsDivRemainder ? 'text' : familyCheck ? 'numeric' : answerFormat.inputMode
   const familyWholeNumber = familyCheck || (isFamilyBuild && !reviewHasChoices && !reviewIsSlice2Interactive && !reviewIsDivRemainder && activeInputMode === 'numeric' && (!reviewConceptId.current.startsWith('frac.') || reviewConceptId.current === 'frac.basics.parts') && !reviewConceptId.current.startsWith('arith.dec.') && reviewConceptId.current !== 'stat.data.line_plot')
-  const activeHint = reviewHasChoices ? 'Tap an option or type its letter.' : reviewIsSlice2Interactive && reviewConceptId.current === 'stat.data.line_plot' ? 'Tap tick columns to place one X for each measurement, then press Check Answer.' : reviewIsSlice2Interactive && reviewConceptId.current === 'geo.basic.angle_measure' ? 'Align the yellow ray with the requested degree mark on the protractor, then press Check Answer.' : reviewIsDivRemainder ? QUOTIENT_REMAINDER_HINT : isFamilyBuild && reviewConceptId.current === 'frac.ops.compare' ? (/<,\s*=\s*or\s*>/i.test(reviewQuestion) ? 'Tap <, = or > or type the symbol.' : 'Tap < or > or type the symbol.') : isFamilyBuild && reviewConceptId.current === 'arith.dec.add' ? 'Write your answer as a fraction.' : isFamilyBuild && reviewConceptId.current === 'stat.data.line_plot' ? (/^Scaled bar graph \(/i.test(reviewQuestion) ? 'Read the scaled bar graph and enter one whole number.' : 'Enter a whole number for mark counts, or a fraction or mixed number for lengths.') : isFamilyBuild && reviewConceptId.current === 'frac.mixed.add' ? 'Write an exact whole as a whole number; otherwise write a mixed number.' : isFamilyBuild && reviewConceptId.current === 'frac.mixed.sub' ? 'Write an exact whole as a whole number. Otherwise use a proper fraction below 1 or a mixed number above 1.' : isFamilyBuild && reviewConceptId.current === 'arith.place.expanded' && /single whole number|standard form using digits/i.test(reviewQuestion) ? 'Enter one whole number.' : familyWholeNumber ? 'Enter one whole number.' : answerFormat.hint
+  const activeHint = reviewHasChoices ? 'Tap an option or type its letter.' : reviewIsSlice2Interactive && reviewConceptId.current === 'stat.data.line_plot' ? 'Tap tick columns to place one X for each measurement, then press Check Answer.' : reviewIsSlice2Interactive && reviewConceptId.current === 'geo.basic.angle_measure' ? 'Align the yellow ray with the requested degree mark on the protractor, then press Check Answer.' : reviewIsDivRemainder ? QUOTIENT_REMAINDER_HINT : isFamilyBuild ? familyAnswerHint(reviewConceptId.current, reviewQuestion, familyWholeNumber ? 'Enter one whole number.' : answerFormat.hint) : answerFormat.hint
 
   return (
     <>
@@ -650,7 +654,7 @@ export default function ReviewHost({ resume = false }: { resume?: boolean } = {}
             ) : null}
           </div>
         ) : null}
-        <div className={familyActive
+        <div ref={questionCardRef} tabIndex={isFamilyBuild ? -1 : undefined} className={familyActive
           ? checkStyles.paper
           : `bg-mathua-surface border rounded-none p-4 sm:p-6 mb-6 transition-colors w-full max-w-full min-w-0 overflow-hidden ${reviewLastResult ? (reviewLastResult.correct ? 'border-mathua-green-faint' : 'border-mathua-red-faint') : 'border-mathua-border'}`}
         >
@@ -748,7 +752,7 @@ export default function ReviewHost({ resume = false }: { resume?: boolean } = {}
               </form>
               </div>
               {validationError ? (
-                <p role="alert" className={familyActive ? `${checkStyles.notice} mt-2` : 'mt-2 font-mono text-xs text-mathua-red'}>{validationError}</p>
+                <p ref={familyActive ? revealAnswerNotice : undefined} role="alert" className={familyActive ? `${checkStyles.notice} mt-2` : 'mt-2 font-mono text-xs text-mathua-red'}>{validationError}</p>
               ) : null}
               <div className="mt-2 flex items-center justify-between gap-2">
                 <p className={familyActive ? checkStyles.hintText : 'font-mono text-[11px] text-mathua-muted'}>{activeHint}</p>

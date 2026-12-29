@@ -3653,16 +3653,16 @@ func TestGrade4CourseWide74LessonLeakSentinel(t *testing.T) {
 	// Hand off the very same generated prompts to the production TS form guard.
 	// Never use learner answers or a generator replica as the cross-language oracle.
 	type formProbe struct {
-		Topic, Question, Answer string
-		KP                      int
-		Whole                   bool
+		Topic, Question, Answer, Hint string
+		KP                            int
+		Whole                         bool
 	}
 	var probes []formProbe
 	out := os.Getenv("NIGHTFALL_SENTINEL_FORMS")
-	var eng *engine.Engine
+	var app *Server
 	if out != "" {
 		h, _ := durableFixture(t, true)
-		eng = h.app.eng
+		app = h.app
 	}
 	pairs := 0
 	for _, cid := range topicIDs {
@@ -3684,11 +3684,13 @@ func TestGrade4CourseWide74LessonLeakSentinel(t *testing.T) {
 				if reason, hit := g4CheckGeneratedProblemLeak(cid, p, rulesByTopic[cid]); hit {
 					t.Errorf("replay seed %d %s KP %d (%s): Q=%q A=%q", ctx.Seed, cid, kp, reason, p.Question, p.Answer)
 				}
-				if eng != nil {
-					if result := eng.GradeAnswerForQuestion(cid, p.Question, p.Answer, p.Answer); !result.Correct {
+				if app != nil {
+					if result := app.eng.GradeAnswerForQuestion(cid, p.Question, p.Answer, p.Answer); !result.Correct {
 						t.Errorf("%s KP %d: canonical answer %q refused for %q", cid, kp, p.Answer, p.Question)
 					}
-					probes = append(probes, formProbe{cid, p.Question, p.Answer, kp, engine.IsGrade4WholeNumberPrompt(cid, p.Question)})
+					payload := app.withAnswerFormat(map[string]any{"question": p.Question}, cid)
+					hint, _ := payload["answer_hint"].(string)
+					probes = append(probes, formProbe{cid, p.Question, p.Answer, hint, kp, engine.IsGrade4WholeNumberPrompt(cid, p.Question)})
 				}
 				if err := enc.Encode([]any{cid, kp, ctx.Seed, p}); err != nil {
 					t.Fatal(err)

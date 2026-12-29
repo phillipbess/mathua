@@ -1226,6 +1226,24 @@ func (e *Engine) AnswerFormatForQuestion(cid, question string) generator.AnswerF
 	if e.grade4 && cid == "arith.div.long" && strings.Contains(strings.ToLower(question), "quotient and remainder") {
 		return generator.AnswerFormat{Hint: "Write the quotient, the letter R and the remainder.", InputMode: "text"}
 	}
+	if e.grade4 {
+		switch cid {
+		case "frac.mixed.convert":
+			direction := strings.ToLower(question)
+			switch {
+			case strings.Contains(direction, "to an improper fraction"):
+				return generator.AnswerFormat{Hint: "Write an improper fraction.", InputMode: "text"}
+			case strings.Contains(direction, "to a mixed number"):
+				return generator.AnswerFormat{Hint: "Write a mixed number.", InputMode: "text"}
+			}
+		case "arith.dec.add":
+			return generator.AnswerFormat{Hint: "Write your answer as a fraction.", InputMode: "text"}
+		case "frac.mixed.add":
+			return generator.AnswerFormat{Hint: "Write an exact whole as a whole number. Otherwise write a mixed number.", InputMode: "text"}
+		case "frac.mixed.sub":
+			return generator.AnswerFormat{Hint: "Write an exact whole as a whole number. Otherwise use a proper fraction below 1 or a mixed number above 1.", InputMode: "text"}
+		}
+	}
 	if e.grade4 && cid == "arith.dec.intro" {
 		switch {
 		case strings.Contains(question, "Which decimal sits"), strings.Contains(question, "as a decimal"):

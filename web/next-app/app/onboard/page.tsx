@@ -19,6 +19,7 @@ import {
   type DiagnosticProgress,
 } from '../../lib/api'
 import { getErrorMessage, getErrorStatus, getPausedUntil, isFamilyPausedError } from '../../lib/api'
+import { startAtQuestion } from '../../lib/focusClearOfTabs'
 import { formatForGradingType, formatForQuestion, incompleteAnswerGuidance, type AnswerFormat } from '../../lib/answerFormat'
 import {
   MAX_SKIPS,
@@ -389,6 +390,7 @@ export default function OnboardPage() {
   function probeArgs(): [] | [string] {
     return isFamily && pendingProbe.current ? [pendingProbe.current] : []
   }
+  const questionCardRef = useRef<HTMLElement>(null)
   const onboardInputRef = useRef<MathFocusHandle | null>(null)
   const [question, setQuestion] = useState('')
   const conceptId = useRef('')
@@ -1266,8 +1268,11 @@ export default function OnboardPage() {
   // Keyboard flow: put the cursor back in the answer box whenever a fresh
   // question is revealed (start, resume, or manual Next).
   useEffect(() => {
-    if (step === 'diagnostic' && !lastResult && question) onboardInputRef.current?.focus()
-  }, [step, lastResult, question])
+    if (step === 'diagnostic' && !lastResult && question) {
+      if (isFamily && startAtQuestion(questionCardRef.current)) return
+      onboardInputRef.current?.focus()
+    }
+  }, [step, lastResult, question, isFamily])
 
   // A step replaces a long welcome screen with a short question screen. On a
   // phone the old scroll offset survives that change and lands on the footer,
@@ -1359,6 +1364,7 @@ export default function OnboardPage() {
               lastResult={lastResult}
               accuracy={accuracy}
               loading={loading}
+              questionCardRef={questionCardRef}
               inputRef={onboardInputRef}
               conceptId={conceptId.current}
               sessionId={sessionId.current}

@@ -9,7 +9,8 @@ import XPTaskSummary from '../../components/XPTaskSummary'
 import { MathAnswerInput, type MathFocusHandle } from '../../components/math/MathInput'
 import Slice2PracticeVisual, { isSlice2InteractiveSubmission } from '../../components/grade4/Slice2PracticeVisual'
 import { assessmentDraft } from '../../lib/assessmentDraft'
-import { asksForQuotientAndRemainder, editablePhoneDraft, formatForQuestion, incompleteAnswerGuidance, QUOTIENT_REMAINDER_HINT } from '../../lib/answerFormat'
+import { revealAnswerNotice, startAtQuestion } from '../../lib/focusClearOfTabs'
+import { familyAnswerHint, asksForQuotientAndRemainder, editablePhoneDraft, formatForQuestion, incompleteAnswerGuidance, QUOTIENT_REMAINDER_HINT } from '../../lib/answerFormat'
 import { stemWithoutChoices } from '../../lib/choices'
 import {
   finalizeTimedQuiz,
@@ -62,6 +63,11 @@ export default function TimedQuizHost() {
   const [result, setResult] = useState<TimedQuizResultRes | null>(null)
   const [index, setIndex] = useState(0)
   const [answer, setAnswer] = useState('')
+  const itemId = session?.items[index]?.item_id
+  useEffect(() => {
+    if (isGrade4Build && phase === 'run' && itemId) startAtQuestion(questionCardRef.current)
+  }, [isGrade4Build, phase, itemId])
+
   const [feedback, setFeedback] = useState<TimedQuizAnswerRes | null>(null)
   const [guidance, setGuidance] = useState('')
   const [error, setError] = useState('')
@@ -73,6 +79,7 @@ export default function TimedQuizHost() {
   // quiz. Above, not below: a long answer-format hint below the field can push
   // the control under the open keypad, where it cannot be tapped.
   const [phoneKeypad, setPhoneKeypad] = useState(false)
+  const questionCardRef = useRef<HTMLDivElement>(null)
   const mathFocusRef = useRef<MathFocusHandle | null>(null)
   const phoneInputRef = useRef<HTMLInputElement | null>(null)
   const focusAfterKeypadSwitch = useRef(false)
@@ -395,7 +402,7 @@ export default function TimedQuizHost() {
             {formatRemaining(remaining)}
           </span>
         </div>
-        <div className="border border-mathua-border rounded-none p-4 sm:p-6 mb-6">
+        <div ref={questionCardRef} tabIndex={isGrade4Build ? -1 : undefined} className="border border-mathua-border rounded-none p-4 sm:p-6 mb-6">
           <div className="bg-mathua-code border border-mathua-border rounded-none p-4 sm:p-6 text-center mb-4">
             <KatexContent className="text-mathua-primary text-lg font-mono font-light whitespace-pre-wrap break-words">{stemWithoutChoices(item.question)}</KatexContent>
           </div>
@@ -480,14 +487,14 @@ export default function TimedQuizHost() {
             </div>
           )}
           {!feedback && guidance && (
-            <p role="alert" className="mt-2 font-mono text-xs text-mathua-blue">
+            <p ref={isGrade4Build ? revealAnswerNotice : undefined} role="alert" className="mt-2 font-mono text-xs text-mathua-blue">
               {guidance}
             </p>
           )}
           {!feedback && (
             <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
               <p className="font-mono text-[11px] text-mathua-muted">
-                {isSlice2Interactive ? 'Use the tool above, then select Check answer.' : answerFormat.hint}
+                {isSlice2Interactive ? 'Use the tool above, then select Check answer.' : isGrade4Build ? familyAnswerHint(item.concept_id, item.question, answerFormat.hint) : answerFormat.hint}
               </p>
               <div className="flex gap-3">
                 <button type="button" onClick={() => void submit(true)} disabled={busy} className="font-mono text-[11px] text-mathua-muted hover:text-mathua-red underline underline-offset-2">

@@ -6,13 +6,13 @@ import re
 import sqlite3
 import time
 
-from recovery import learner
-from routes import watch_assets
+from recovery import bookmark, learner
+from routes import attempts, lower_check, watch_assets
 
 from curriculum import verify_art, FIRST, LANTERN, evidence, inspect_lesson, inventory, normalize, require, verify_speech
 
 STAGES = ["deployed lesson contracts", "restored examples and speech", "Lantern studio replay",
-          "interrupted startup"]
+          "interrupted startup", "phone question and guidance"]
 MIXED = {
     ("frac.mixed.add", 1): "1 2/8 + 2 3/8 = 3 5/8",
     ("frac.mixed.add", 2): "1 5/6 + 2 4/6 = 4 3/6",
@@ -212,6 +212,75 @@ def interrupted_startup(browser, base, uid, state):
             ctx.close()
 
 
+def phone_question_flow(browser, base, db, wire):
+    """Observe the landing position before a click can scroll the target into view."""
+    from playwright.sync_api import expect
+    tok, uid, state = learner(base, db, wire)
+    with browser.new_context(viewport={"width": 390, "height": 844}, storage_state=state) as ctx:
+        missing = watch_assets(ctx, base)
+        ctx.set_default_timeout(10000)
+        page = ctx.new_page()
+        posts = []
+        endpoint = base + "/api/study/answer"
+        page.on("request", lambda r: posts.append(r.url) if r.method == "POST" and r.url == endpoint else None)
+        page.goto(base + "/learn?concept=frac.mixed.sub")
+        page.get_by_role("button", name=re.compile("^Show why")).first.click()
+        page.get_by_role("button", name=re.compile("^Next")).first.click()
+        editor = page.locator("math-field:visible").last
+        button = page.get_by_role("button", name="Check", exact=True).last
+        card = page.locator("div.clear-of-tabs:visible").filter(has=page.locator("form")).last
+        prompt = card.locator(":scope > :first-child")
+
+        def type_answer(value):
+            editor.click()
+            editor.press("Control+a")
+            page.keyboard.type(value, delay=25)
+
+        def at_rest(target):
+            expect(editor).to_be_visible()
+            # Wait for any queued editor focus and smooth scroll before measuring.
+            page.wait_for_timeout(650)
+            expect(target).to_be_in_viewport(ratio=1)
+
+        at_rest(prompt)
+        type_answer("2 0/")
+        lower_check(button)
+        button.click()
+        at_rest(page.get_by_text("Finish the fraction.", exact=False).first)
+        require(not posts and not attempts(db, uid), "unfinished mixed number graded")
+        for _ in range(2):
+            question = displayed(card)
+            values = re.search(r"Subtract the mixed numbers (\d+) (\d+)/(\d+) [−-] (\d+) (\d+)/(\d+)", question)
+            require(values, "cannot read the mixed subtraction question")
+            a, b, c, d, e, f = map(int, values.groups())
+            require(c == f and a > d and b >= e, "unexpected first-section problem")
+            type_answer(str(a-d) + (f" {b-e}/{c}" if b > e else ""))
+            with page.expect_response(endpoint) as result:
+                button.click()
+            require(result.value.status == 200 and result.value.json()["correct"], "fresh correct answer rejected")
+            expect(card).not_to_have_text("", timeout=8000)
+            at_rest(prompt)
+        at_rest(page.get_by_test_id("think-before-reveal").nth(1))
+        rows = attempts(db, uid)
+        require(len(posts) == len(rows) == 2 and all(r[2] for r in rows), "unexpected lesson evidence")
+        require(not missing, "mixed subtraction: failed app asset")
+
+    for section, hint in [(1, "Write an improper fraction."), (2, "Write a mixed number.")]:
+        topic = "frac.mixed.convert"
+        item = wire(f"lessons/{topic}/practice?count=2&kp_ordinal={section}", tok)["questions"][0]
+        require(item["answer_hint"] == hint, "conversion HTTP hint disagrees with section")
+        bookmark(wire, tok, topic, section, item)
+        with browser.new_context(viewport={"width": 390, "height": 844}, storage_state=state) as ctx:
+            missing = watch_assets(ctx, base)
+            page = ctx.new_page()
+            page.goto(base + "/learn?concept=" + topic)
+            card = page.locator("div.clear-of-tabs:visible").filter(has=page.locator("form")).last
+            expect(card.get_by_text(hint, exact=True)).to_be_visible()
+            expect(card).not_to_contain_text("number, fraction or mixed number")
+            require(not missing, "mixed conversion: failed app asset")
+    require(attempts(db, uid) == rows, "looking at conversions affected progress")
+
+
 def run(browser, base, db, wire, capture_speech, report):
     rules = inventory()
     curriculum = {}
@@ -304,5 +373,8 @@ def run(browser, base, db, wire, capture_speech, report):
                                     comparisons=count, presented=sections, utterances=spoken, pictures=pictures,
                                     lantern_replay=True)
         report["live"].append(STAGES[3])
+        report["stage"] = STAGES[4]
+        phone_question_flow(browser, base, db, wire)
+        report["live"].append(STAGES[4])
     finally:
         ctx.close()

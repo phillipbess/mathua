@@ -243,6 +243,12 @@ def timed_resume(page, endpoint, db, uid, rows, requests):
     require(timed == [row[:3] for row in final], "timed items differ from saved attempts")
 
 
+def lower_check(button):
+    # Simulate a learner with Check close to the viewport edge. Allow for
+    # short pages where the browser cannot scroll the whole distance.
+    button.evaluate("el => window.scrollBy(0, el.getBoundingClientRect().bottom - (innerHeight - 15))")
+
+
 def exercise(page, name, width, base, db, uid, export):
     from playwright.sync_api import expect
     path, button, handler, source = ROUTES[name]
@@ -272,8 +278,9 @@ def exercise(page, name, width, base, db, uid, export):
     if held is None:
         field.click()
         page.keyboard.type("3/")
+    lower_check(check)
     check.click()
-    expect(guidance).to_be_visible()
+    expect(guidance).to_be_in_viewport(ratio=1)
     if name in ("Quiz", "Starting Check", "Learn"):
         page.reload()
         expect(field).to_have_value("3/")
@@ -310,10 +317,10 @@ def exercise(page, name, width, base, db, uid, export):
     # A completed but incompatible form gets identical neutral guidance.
     field.fill(f"{2*expected}/2")
     check.click()
-    expect(guidance).to_be_visible()
+    expect(guidance).to_be_in_viewport(ratio=1)
     field.fill("86,15")
     check.click()
-    expect(page.get_by_text(re.compile("^Check your comma placement"))).to_be_visible()
+    expect(page.get_by_text(re.compile("^Check your comma placement"))).to_be_in_viewport(ratio=1)
     require(not requests and not attempts(db, uid), "unfinished work was submitted")
     # The same guard must allow a complete right answer and a genuine miss.
     answer = str(expected if width == 1280 else expected+1)

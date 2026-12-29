@@ -117,7 +117,7 @@ def forms(path, digest):
     items = json.loads(body)
     require(Counter((i["Topic"], i["KP"]) for i in items) == expected, "missing or repeated form sections")
     require(all(type(i["KP"]) is int and type(i["Whole"]) is bool and i["Question"].strip()
-                and i["Answer"].strip() for i in items), "invalid form fixture")
+                and i["Answer"].strip() and i["Hint"].strip() for i in items), "invalid form fixture")
     return len(items)
 
 

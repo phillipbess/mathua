@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
-import { incompleteAnswerGuidance, editablePhoneDraft, formatForGradingType, formatForQuestion } from '../lib/answerFormat'
+import { familyAnswerHint, incompleteAnswerGuidance, editablePhoneDraft, formatForGradingType, formatForQuestion } from '../lib/answerFormat'
 
 describe('editable phone drafts', () => {
   it.each([
@@ -70,13 +70,30 @@ it('keeps both slots of an unfinished quotient and remainder ungraded', () => {
 const formsFile = process.env.NIGHTFALL_SENTINEL_FORMS
 if (formsFile) {
   it('agrees with the Go grader for every replayed Grade 4 section', () => {
-    const probes: { Topic: string; Question: string; Answer: string; KP: number; Whole: boolean }[] =
+    const probes: { Topic: string; Question: string; Answer: string; Hint: string; KP: number; Whole: boolean }[] =
       JSON.parse(readFileSync(formsFile, 'utf8'))
     const violations = new Set<string>()
     const seen = new Map<string, number>()
-    for (const { Topic: id, Question: q, Answer: key, KP: kp, Whole: whole } of probes) {
+    for (const { Topic: id, Question: q, Answer: key, Hint: wireHint, KP: kp, Whole: whole } of probes) {
       const section = id + ':' + kp
       seen.set(section, (seen.get(section) ?? 0) + 1)
+      if (!wireHint?.trim()) violations.add(section + ' missing format')
+      // Classify the accepted key independently of the hint and prompt parser.
+      // Check the live payload and the fallback seen by a restored older draft.
+      if (id === 'frac.mixed.convert') {
+        const mixed = /^\d+ \d+\/\d+$/.test(key)
+        const target = mixed ? 'a mixed number' : 'an improper fraction'
+        const wanted = 'Write ' + target + '.'
+        if (!q.endsWith('to ' + target + '.') || (kp === 1 && mixed) || (kp === 2 && !mixed)
+          || wireHint !== wanted || familyAnswerHint(id, q, wireHint) !== wanted
+          || familyAnswerHint(id, q, 'Answer with a number, fraction or mixed number.') !== wanted) {
+          violations.add(section + ' inconsistent conversion form: ' + q + ' ' + wireHint)
+        }
+      }
+      if (['frac.mixed.add', 'frac.mixed.sub', 'arith.dec.add'].includes(id)
+        && (familyAnswerHint(id, q, '') !== wireHint || wireHint?.includes('number, fraction or mixed number'))) {
+        violations.add(section + ' conflicting fraction guidance: ' + wireHint)
+      }
       const check = (input: string) => incompleteAnswerGuidance(id, q, input, true)
       if (!key.trim() || check(key)) violations.add(section + ' key refused: ' + key + ' ' + check(key))
       for (const input of ['3/', '(4)/(())', '(())/(8)', '\\frac{3}{\\placeholder{}}']) {
@@ -96,6 +113,6 @@ if (formsFile) {
     }
     expect(seen.size).toBe(230)
     expect(new Set(seen.values())).toEqual(new Set([12]))
-    expect([...violations]).toEqual([])
+    expect([...violations], [...violations][0]).toEqual([])
   })
 }

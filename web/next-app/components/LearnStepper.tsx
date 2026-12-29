@@ -33,7 +33,8 @@ import { upcomingLocked, hrefConceptId, type Shelf, type LockedSuccessor } from 
 import { backTarget, learnConceptPath, pushReturn, studyConceptPath, withReturnStack, type ReturnEntry } from '../lib/learnReturn'
 import { fetchShelf } from '../lib/recommendations'
 import { REQUIRED_IN_A_ROW } from '../lib/progression'
-import { formatForGradingType, formatForQuestion, incompleteAnswerGuidance, asksForQuotientAndRemainder, QUOTIENT_REMAINDER_HINT, type AnswerFormat } from '../lib/answerFormat'
+import { revealAnswerNotice, startAtQuestion } from '../lib/focusClearOfTabs'
+import { familyAnswerHint, formatForGradingType, formatForQuestion, incompleteAnswerGuidance, asksForQuotientAndRemainder, QUOTIENT_REMAINDER_HINT, type AnswerFormat } from '../lib/answerFormat'
 import { countsAsMastered } from '../lib/progress'
 import { skyCheckGuide } from '../lib/nightfallSky'
 import { playCorrectAnswerSound } from '../lib/nightfallSound'
@@ -89,7 +90,7 @@ interface QEntry {
 type Entry =
   | { key: number; kind: 'intro'; kpIndex: number }
   | QEntry
-  | { key: number; kind: 'kpdiv'; kpIndex: number }
+  | { key: number; kind: 'kpdiv'; kpIndex: number; introducing?: boolean }
   | { key: number; kind: 'halt' }
   | { key: number; kind: 'prereq_gate'; blockedPrerequisiteIds: string[]; blockedPrerequisites?: EligibilityPrereq[] }
   | { key: number; kind: 'cooldown'; nextHref?: string; nextLabel?: string }
@@ -639,6 +640,9 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
       (prevEntryBeforeLast?.kind === 'q' && prevEntryBeforeLast.feedback?.correct === false) ||
       (prevEntryBeforeLast?.kind === 'halt' && prevBeforeHalt?.kind === 'q' && prevBeforeHalt.feedback?.correct === false)
     )
+  const sectionStartRef = useRef<HTMLDivElement>(null)
+  const introducingKey = prevEntryBeforeLast?.kind === 'kpdiv' && prevEntryBeforeLast.introducing
+    ? prevEntryBeforeLast.key : undefined
   const lastMissFeedbackRef = useRef<HTMLDivElement>(null)
   const completionRef = useRef<HTMLElement>(null)
 
@@ -694,6 +698,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
       !answerControl &&
       ['BUTTON', 'A', 'INPUT', 'TEXTAREA', 'SELECT'].includes(active.tagName)
     if (interactiveInsideCard) return
+    if (process.env.MATHUA_GRADE4 === '1' && startAtQuestion(card, sectionStartRef.current)) return
     if (choiceFocusRef.current) {
       // Keep the touch keyboard from covering the choices on phones.
       if (!window.matchMedia?.('(pointer: coarse)').matches) choiceFocusRef.current.focus({ preventScroll: true })
@@ -705,7 +710,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
     const availableHeight = (window.visualViewport?.height ?? window.innerHeight) - topPadding - bottomMargin
     const target = card.getBoundingClientRect().height <= availableHeight ? card : answerFormRef.current
     target?.scrollIntoView(options)
-  }, [lastEntryKey, lastEntryKind, prevWasMiss])
+  }, [lastEntryKey, lastEntryKind, prevWasMiss, introducingKey])
 
   const refill = useCallback(async (diff: number, exclude: string[], kpOrdinal: number, epoch: number, focus?: string, count = 3): Promise<PracticeQuestion[]> => {
     const pr = await getLessonPractice(conceptId, count, { seed: Date.now() % 100000, exclude, difficulty: diff, kp_ordinal: kpOrdinal, focus })
@@ -1456,7 +1461,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
       return
     }
     setBuffer(rest)
-    setEntries(prev => [...prev, { key: nextKey(), kind: 'kpdiv', kpIndex: ni }])
+    setEntries(prev => [...prev, { key: nextKey(), kind: 'kpdiv', kpIndex: ni, introducing: true }])
     if (nq) {
       persistLessonState({
         concept_id: conceptId,
@@ -2380,7 +2385,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
             const hasThink = Boolean(family && ikp?.think_prompt)
             const isKpOpen = hasThink ? Boolean(revealedKpDivs[e.key]) : !closedKpDivs[e.key]
             return (
-              <div key={e.key} className={family ? 'border-t border-[#3b578a] pt-5 space-y-3' : 'border-t-2 border-mathua-blue pt-4 space-y-3'}>
+              <div key={e.key} ref={e.key === introducingKey ? sectionStartRef : undefined} tabIndex={family ? -1 : undefined} className={family ? 'border-t border-[#3b578a] pt-5 space-y-3' : 'border-t-2 border-mathua-blue pt-4 space-y-3'}>
                 {hasThink && ikp?.think_prompt && (
                   <div
                     data-testid="think-before-reveal"
@@ -2678,27 +2683,13 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
                 ? 'Align the yellow ray with the requested degree mark on the protractor, then press Check.'
                 : isDivRemainder
                   ? QUOTIENT_REMAINDER_HINT
-                  : family && conceptId === 'frac.ops.compare'
-                    ? (/<,\s*=\s*or\s*>/i.test(qe.q.question) ? 'Tap <, = or > or type the symbol.' : 'Tap < or > or type the symbol.')
-                    : family && ['arith.dec.add', 'frac.basics.number_line', 'frac.basics.equivalent'].includes(conceptId)
-                      ? 'Write your answer as a fraction.'
-                      : family && conceptId === 'stat.data.line_plot'
-                        ? (/^Scaled bar graph \(/i.test(qe.q.question)
-                          ? 'Read the scaled bar graph and enter one whole number.'
-                          : 'Enter a whole number for mark counts, or a fraction or mixed number for lengths.')
-                        : family && conceptId === 'frac.mixed.add'
-                          ? 'Write an exact whole as a whole number; otherwise write a mixed number.'
-                          : family && conceptId === 'frac.mixed.sub'
-                            ? 'Write an exact whole as a whole number. Otherwise use a proper fraction below 1 or a mixed number above 1.'
-                            : family && conceptId === 'arith.place.expanded' && /single whole number|standard form using digits/i.test(qe.q.question)
-                              ? 'Enter one whole number.'
-                              : familyWholeNumber
-                                ? 'Enter one whole number.'
-                                : format.hint
+                  : family
+                    ? familyAnswerHint(conceptId, qe.q.question, familyWholeNumber ? 'Enter one whole number.' : format.hint)
+                    : format.hint
           const promptStem = stemWithoutChoices(qe.q.question)
           const showPracticeHint = Boolean(practiceHint) && !(family && promptStem.toLowerCase().includes(practiceHint.toLowerCase()))
           return (
-            <div key={qe.key} ref={qe.key === lastEntryKey ? questionCardRef : undefined} className={family ? `clear-of-tabs rounded-2xl border bg-mathua-surface p-4 sm:p-6 shadow-[0_10px_28px_rgba(6,12,28,0.28)] ${qe.feedback?.correct ? `border-[#34d399]/65${qe.feedback.justConfirmed ? ' nightfall-correct-shimmer' : ''}` : qe.feedback ? 'border-[#e4aa5a]/65' : 'border-[#324a76]'}` : `clear-of-tabs border bg-mathua-surface p-6 ${qe.feedback?.correct ? 'border-mathua-green-faint' : qe.feedback ? 'border-mathua-red-faint' : 'border-mathua-border'}`}>
+            <div key={qe.key} ref={qe.key === lastEntryKey ? questionCardRef : undefined} tabIndex={family && qe.key === lastEntryKey ? -1 : undefined} className={family ? `clear-of-tabs rounded-2xl border bg-mathua-surface p-4 sm:p-6 shadow-[0_10px_28px_rgba(6,12,28,0.28)] ${qe.feedback?.correct ? `border-[#34d399]/65${qe.feedback.justConfirmed ? ' nightfall-correct-shimmer' : ''}` : qe.feedback ? 'border-[#e4aa5a]/65' : 'border-[#324a76]'}` : `clear-of-tabs border bg-mathua-surface p-6 ${qe.feedback?.correct ? 'border-mathua-green-faint' : qe.feedback ? 'border-mathua-red-faint' : 'border-mathua-border'}`}>
               {returnCheck && availableReturn === returnCheck && back && !locked && !blocked && qe.key === lastEntryKey && (
                 <div role="status" className="mb-3">
                   <Link href={back.href} className="inline-flex min-h-[44px] items-center text-[#9de9ff] underline">
@@ -2824,6 +2815,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
                   <button type="submit" disabled={qe.checking || !qe.answer.trim()} className={family ? 'rounded-xl bg-[#ffd479] text-[#101b35] hover:bg-[#ffe19c] px-6 h-12 text-[15px] font-semibold disabled:opacity-45 w-auto self-end sm:self-auto shrink-0' : 'border border-mathua-blue text-mathua-blue hover:bg-mathua-blue-faint px-6 h-12 text-sm font-mono disabled:opacity-50 w-auto self-end sm:self-auto shrink-0'}>Check</button>
                 </form>
               )}
+              {!locked && qe.error && <p ref={family ? revealAnswerNotice : undefined} role="alert" className={family ? 'mt-2 text-sm text-red-300 font-medium' : 'mt-2 font-mono text-xs text-red-400'}>{qe.error}</p>}
               {!locked && !blocked && showPracticeHint && <p className={family ? 'mt-2.5 text-[13.5px] leading-[1.5] text-[#c5d6f2]' : 'mt-2 font-mono text-[11px] text-mathua-muted'}>{practiceHint}</p>}
               {family && !locked && !blocked && sectionMisses >= 2 && !entries.some(
                 item => item.kind === 'q' && item.kpIndex === qe.kpIndex && item.feedback && !item.feedback.correct && (item.feedback.consecutiveMiss ?? 0) >= 2,
@@ -2845,7 +2837,6 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
                   <Scratch scope="lesson" item={lessonScratchItem(conceptId, qe.kpIndex, qe.q.question)} />
                 </div>
               )}
-              {!locked && qe.error && <p role="alert" className={family ? 'mt-2 text-sm text-red-300 font-medium' : 'mt-2 font-mono text-xs text-red-400'}>{qe.error}</p>}
               {blocked && (
                 <div>
                   <p className={family ? 'mt-2 text-sm text-[#dce7fa]' : 'mt-2 font-mono text-xs text-mathua-secondary'}>Your answer: {qe.answer}</p>

@@ -32,7 +32,7 @@ import {
   useQuizDraft,
   writeLocalQuizDraft,
 } from './useQuizDraft'
-import { formatForGradingType, formatForQuestion, incompleteAnswerGuidance, asksForQuotientAndRemainder, QUOTIENT_REMAINDER_HINT, type AnswerFormat, type QuestionFormatFields } from '../../lib/answerFormat'
+import { familyAnswerHint, formatForGradingType, formatForQuestion, incompleteAnswerGuidance, asksForQuotientAndRemainder, QUOTIENT_REMAINDER_HINT, type AnswerFormat, type QuestionFormatFields } from '../../lib/answerFormat'
 import ChoiceOptions from '../../components/ChoiceOptions'
 import Slice2PracticeVisual, { isSlice2InteractiveSubmission } from '../../components/grade4/Slice2PracticeVisual'
 import { parseChoices, stemWithoutChoices } from '../../lib/choices'
@@ -43,7 +43,7 @@ import SubmitErrorBlock, {
 } from '../../components/SubmitErrorBlock'
 import { concepts as conceptsData } from '../../lib/conceptData'
 import { MathAnswerInput, type MathFocusHandle } from '@/components/math/MathInput'
-import { focusClearOfTabs } from '../../lib/focusClearOfTabs'
+import { focusClearOfTabs, revealAnswerNotice, startAtQuestion } from '../../lib/focusClearOfTabs'
 import XPAdjustmentNote from '../../components/XPAdjustmentNote'
 import XPTaskSummary from '../../components/XPTaskSummary'
 import LightArray from '../../components/nightfall/LightArray'
@@ -114,6 +114,7 @@ export default function QuizHost({ lesson, resume = false }: { lesson?: 'lantern
 
   const quizSessionId = useRef('')
   const quizAttemptId = useRef('')
+  const questionCardRef = useRef<HTMLDivElement>(null)
   const quizInputRef = useRef<MathFocusHandle | null>(null)
   const quizShownAt = useRef<number | null>(null)
   const quizConceptId = useRef('')
@@ -391,8 +392,11 @@ export default function QuizHost({ lesson, resume = false }: { lesson?: 'lantern
   // blocked. Keyboard flow: the answer form unmounts while feedback shows, so
   // the cursor is restored here, whenever a fresh question is revealed.
   useEffect(() => {
-    if (phase === 'quiz' && !quizLastResult && quizQuestion) quizInputRef.current?.focus()
-  }, [phase, quizLastResult, quizQuestion])
+    if (phase === 'quiz' && !quizLastResult && quizQuestion) {
+      if (isFamilyBuild && startAtQuestion(questionCardRef.current)) return
+      quizInputRef.current?.focus()
+    }
+  }, [phase, quizLastResult, quizQuestion, isFamilyBuild])
 
   const product = family && quizConceptId.current === 'arith.mult.double'
 
@@ -1079,7 +1083,7 @@ export default function QuizHost({ lesson, resume = false }: { lesson?: 'lantern
           ) : null}
           {quizClosedBook ? <span className={familyActive ? checkStyles.metaPill : 'text-mathua-muted'}>Closed book</span> : null}
         </div>
-        <div className={familyActive ? checkStyles.paper : `bg-mathua-surface border rounded-none p-4 sm:p-6 mb-6 transition-colors w-full max-w-full min-w-0 overflow-hidden ${quizLastResult ? (quizLastResult.correct ? 'border-mathua-green-faint' : 'border-mathua-red-faint') : 'border-mathua-border'}`}>
+        <div ref={questionCardRef} tabIndex={isFamilyBuild ? -1 : undefined} className={familyActive ? checkStyles.paper : `bg-mathua-surface border rounded-none p-4 sm:p-6 mb-6 transition-colors w-full max-w-full min-w-0 overflow-hidden ${quizLastResult ? (quizLastResult.correct ? 'border-mathua-green-faint' : 'border-mathua-red-faint') : 'border-mathua-border'}`}>
           {!practice && (
             <div className={familyActive ? checkStyles.promptBox : 'bg-mathua-code border border-mathua-border rounded-none p-4 sm:p-6 text-center mb-4'}>
               <KatexContent className={familyActive ? checkStyles.promptText : 'text-mathua-primary text-lg font-mono font-light whitespace-pre-wrap break-words'}>
@@ -1127,7 +1131,7 @@ export default function QuizHost({ lesson, resume = false }: { lesson?: 'lantern
               })}
             </div>
           )}
-          {note && <p role={uncertainSubmit ? 'alert' : 'status'} className={familyActive ? checkStyles.notice : 'mb-3'}>{note}</p>}
+          {note && <p ref={familyActive ? revealAnswerNotice : undefined} role={uncertainSubmit ? 'alert' : 'status'} className={familyActive ? checkStyles.notice : 'mb-3'}>{note}</p>}
           {uncertainSubmit && quizWorkId && (
             <div className="mb-3">
               <button
@@ -1248,7 +1252,7 @@ export default function QuizHost({ lesson, resume = false }: { lesson?: 'lantern
               </div>
               <div className={familyActive ? checkStyles.utilityRow : 'mt-2 flex items-center justify-between gap-2'}>
                 <p className={familyActive ? checkStyles.hintText : 'font-mono text-[11px] text-mathua-muted'}>
-                  {product ? (practice ? 'Enter the total number of lights.' : 'Enter a number.') : familyActive && quizHasChoices ? 'Tap an option or type its letter.' : quizIsSlice2Interactive && quizCID === 'stat.data.line_plot' ? 'Tap tick columns to place one X for each measurement, then press Check Answer.' : quizIsSlice2Interactive && quizCID === 'geo.basic.angle_measure' ? 'Align the yellow ray with the requested degree mark on the protractor, then press Check Answer.' : quizIsDivRemainder ? QUOTIENT_REMAINDER_HINT : familyActive && quizCID === 'frac.ops.compare' ? (/<,\s*=\s*or\s*>/i.test(quizQuestion) ? 'Tap <, = or > or type the symbol.' : 'Tap < or > or type the symbol.') : familyActive && quizCID === 'arith.dec.add' ? 'Write your answer as a fraction.' : familyActive && quizCID === 'stat.data.line_plot' ? (/^Scaled bar graph \(/i.test(quizQuestion) ? 'Read the scaled bar graph and enter one whole number.' : 'Enter a whole number for mark counts, or a fraction or mixed number for lengths.') : familyActive && quizCID === 'frac.mixed.add' ? 'Write an exact whole as a whole number; otherwise write a mixed number.' : familyActive && quizCID === 'frac.mixed.sub' ? 'Write an exact whole as a whole number. Otherwise use a proper fraction below 1 or a mixed number above 1.' : familyActive && quizCID === 'arith.place.expanded' && /single whole number|standard form using digits/i.test(quizQuestion) ? 'Enter one whole number.' : familyWholeNumber ? 'Enter one whole number.' : answerFormat.hint}
+                  {product ? (practice ? 'Enter the total number of lights.' : 'Enter a number.') : familyActive && quizHasChoices ? 'Tap an option or type its letter.' : quizIsSlice2Interactive && quizCID === 'stat.data.line_plot' ? 'Tap tick columns to place one X for each measurement, then press Check Answer.' : quizIsSlice2Interactive && quizCID === 'geo.basic.angle_measure' ? 'Align the yellow ray with the requested degree mark on the protractor, then press Check Answer.' : quizIsDivRemainder ? QUOTIENT_REMAINDER_HINT : familyActive ? familyAnswerHint(quizCID, quizQuestion, familyWholeNumber ? 'Enter one whole number.' : answerFormat.hint) : answerFormat.hint}
                 </p>
                 {!practice && (
                   <button
