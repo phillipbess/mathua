@@ -200,7 +200,8 @@ describe('LanternLesson transfer, context and validation UX', () => {
     const answerInput = screen.getByRole('textbox', { name: 'Total lamps' })
     const methodInput = screen.getByRole('textbox', { name: 'How did you work it out? (optional)' })
 
-    fireEvent.change(answerInput, { target: { value: '122' } })
+    // A miss outside the single-group cue. The 122 case is covered in lanternDraftEdges.
+    fireEvent.change(answerInput, { target: { value: '119' } })
     fireEvent.keyDown(answerInput, { key: 'Enter' })
 
     expect(await screen.findByText('Not quite. Check your count or ask for a hint if you would like one.')).toBeInTheDocument()
