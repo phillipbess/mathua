@@ -47,6 +47,7 @@ func TestGrade4FactorContrastSentinel(t *testing.T) {
 	who := quietQueueLearner(t, h)
 	checkFactorDirection(t, h.app.eng)
 	checkParityRecovery(t, h, who)
+	checkFactorRetries(t, h, who)
 	reg := generator.NewRegistry()
 	genall.Register(reg)
 	primeSeen := map[int]bool{}
@@ -179,6 +180,55 @@ func checkParityRecovery(t *testing.T, h *restartHost, who restartIdentity) {
 			}
 			if err != nil || (v%2 == 0) == (c.answer == "Even") || item["answer"] != nil || item["expected"] != nil {
 				t.Errorf("wrong contrast after %s: %s (parse %v)", c.prompt, q, err)
+			}
+		}
+	}
+}
+
+// Require a fresh item with the property at issue, not just another item in
+// the section. Check the actual words served, independently of generator tags.
+func checkFactorRetries(t *testing.T, h *restartHost, who restartIdentity) {
+	t.Helper()
+	for _, c := range []struct {
+		cid, focus string
+		kp         int
+	}{
+		{"arith.factor.multiple", "inclusive_multiple", 1},
+		{"arith.factor.multiple", "multiple_list", 2},
+		{"arith.factor.find", "square_factors", 1},
+	} {
+		for seed := 11; seed <= 15; seed++ {
+			path := fmt.Sprintf("/api/lessons/%s/practice?kp_ordinal=%d&focus=%s&seed=%d&count=3", c.cid, c.kp, c.focus, seed)
+			items, _ := auditDecodeMap(t, familyRequest(t, h, who, "GET", path, "", 200))["questions"].([]any)
+			if len(items) != 3 {
+				t.Fatalf("%s returned %d items", c.focus, len(items))
+			}
+			seen := map[string]bool{}
+			for _, v := range items {
+				q := v.(map[string]any)["question"].(string)
+				stem := generator.QuestionStem(q)
+				if seen[stem] {
+					t.Fatalf("repeated on retry: %s", stem)
+				}
+				seen[stem] = true
+				var a, b int
+				good := false
+				switch c.focus {
+				case "inclusive_multiple":
+					_, err := fmt.Sscanf(stem, "What is the smallest multiple of %d that is greater than or equal to %d?", &a, &b)
+					good = err == nil && a > 0 && b >= a && b%a == 0
+				case "multiple_list":
+					good = strings.HasPrefix(stem, "Which list contains ONLY multiples of ") && strings.Contains(q, "D)")
+				case "square_factors":
+					_, err := fmt.Sscanf(stem, "List all factors of %d.", &a)
+					for i := 4; i <= 10; i++ {
+						good = good || (err == nil && i*i == a)
+					}
+				}
+				if !good {
+					t.Errorf("%s missed the original demand: %s", c.focus, stem)
+					break
+				}
 			}
 		}
 	}

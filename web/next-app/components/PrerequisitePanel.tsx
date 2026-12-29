@@ -76,17 +76,23 @@ export default function PrerequisitePanel({
   // the learner can *study* a prerequisite they cannot yet practise.
   const multiple = actionTarget === 'learn' && prerequisites.length > 1
   const isWaiting = (p: EligibilityPrereq) => !p.met && (p.eligible === false || p.state === 'locked')
-  const isStartable = (p: EligibilityPrereq) => !p.met && !isWaiting(p)
+  const held = (p: EligibilityPrereq) => actionTarget === 'learn' && !p.met && !!p.practiceHold
+  const isStartable = (p: EligibilityPrereq) => !p.met && !held(p) && !isWaiting(p)
+  const hasHold = prerequisites.some(held)
   const ordered = multiple
     ? [
         ...prerequisites.filter(isStartable),
-        ...prerequisites.filter(isWaiting),
+        ...prerequisites.filter(p => isWaiting(p) && !held(p)),
+        ...prerequisites.filter(held),
         ...prerequisites.filter(p => p.met),
       ]
     : prerequisites
   const startable = multiple ? ordered.filter(isStartable) : []
   const waiting = multiple ? ordered.filter(isWaiting) : []
-  const body = multiple
+  const body = hasHold
+    ? (startable.length > 0 ? 'You can start ' + startable[0].title + ' now. Check Learn later for the other steps.'
+      : 'Check Learn later for your next step. You can still open the lessons below.')
+    : multiple
     ? (startable.length === 1 && waiting.length > 0
       ? `Start with ${startable[0].title} below. ${waiting.length === 1 ? 'The other lesson unlocks' : 'The other lessons unlock'} after earlier practice, then come back here.`
       : startable.length > 1 && waiting.length > 0
@@ -121,7 +127,12 @@ export default function PrerequisitePanel({
       <ul className="mt-3 space-y-2">
         {ordered.map((p) => {
           const rowWaiting = actionTarget === 'learn' && isWaiting(p)
-          const rowStartHere = multiple && waiting.length > 0 && isStartable(p)
+          const rowStartHere = multiple && (waiting.length > 0 || hasHold) && isStartable(p)
+          const hold = held(p) ? p.practiceHold : undefined
+          const holdMessage = hold === 'round_complete'
+            ? 'You finished this round. There is no new practice here right now.'
+            : hold === 'cooldown' ? 'You’re taking a break from this topic. Your place is saved.'
+              : 'Check Learn for an available lesson.'
           const baseStatus = actionTarget === 'learn' && p.met
             ? 'Requirement met'
             : rowWaiting
@@ -129,7 +140,7 @@ export default function PrerequisitePanel({
               : actionTarget === 'learn' && p.state === 'in_progress'
                 ? 'Practice needed'
                 : prereqStateWord(p)
-          const statusLabel = rowStartHere ? `Start here · ${baseStatus}` : baseStatus
+          const statusLabel = hold ? 'Practice on hold' : rowStartHere ? `Start here · ${baseStatus}` : baseStatus
           return (
             <li key={p.conceptId} className="flex flex-col sm:flex-row sm:items-center gap-2 min-w-0">
               <span className="min-w-0 flex-1">
@@ -139,7 +150,8 @@ export default function PrerequisitePanel({
                 <span className="block font-mono text-[10px] uppercase tracking-wider text-mathua-muted">
                   {statusLabel} · Required prerequisite
                 </span>
-                {actionTarget === 'learn' && isStartable(p) && p.minimumMore && p.minimumMore > 0 ? (
+                {hold ? <span className="mt-1 block text-sm text-mathua-secondary">{holdMessage}</span>
+                  : actionTarget === 'learn' && isStartable(p) && p.minimumMore && p.minimumMore > 0 ? (
                   <span className="mt-1 block text-sm text-mathua-secondary">
                     Try at least {p.minimumMore} more {p.minimumMore === 1 ? 'problem' : 'problems'} in this lesson.
                     {' '}How you answer matters too.
@@ -154,7 +166,7 @@ export default function PrerequisitePanel({
                 href={prereqHref(p, returnStack, actionTarget)}
                 className={`w-full sm:w-auto ${multiple ? 'sm:max-w-[55%] whitespace-normal' : 'shrink-0 whitespace-nowrap'} border border-mathua-blue text-mathua-blue hover:bg-mathua-blue-faint px-4 py-2 font-mono text-[11px] min-h-[36px] inline-flex items-center justify-center text-center`}
               >
-                {multiple ? `Open ${p.title} →` : prereqCta(p, actionTarget)}
+                {hold ? (hold === 'round_complete' ? 'Look back at ' : 'View ') + p.title + ' →' : multiple ? `Open ${p.title} →` : prereqCta(p, actionTarget)}
               </Link>
             </li>
           )

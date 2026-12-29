@@ -340,9 +340,10 @@ async function throwWithResponse(res: Response, fallbackMsg: string): Promise<ne
   let code: string | undefined
   let pausedUntil: string | undefined
   let prerequisiteConceptIds: string[] | undefined
+  let prerequisiteDetails: EligibilityPrereq[] | undefined
   try {
     const data = await res.json() as {
-      error?: string | { code?: string; message?: string; details?: { prerequisiteConceptIds?: unknown } }
+      error?: string | { code?: string; message?: string; details?: { prerequisiteConceptIds?: unknown; prerequisites?: EligibilityPrereq[] } }
       code?: string
       paused_until?: string
     }
@@ -352,12 +353,14 @@ async function throwWithResponse(res: Response, fallbackMsg: string): Promise<ne
     else if (data?.error && typeof data.error === 'object') {
       if (typeof data.error.message === 'string') serverMessage = data.error.message
       if (typeof data.error.code === 'string') code = data.error.code
+      const details = data.error.details?.prerequisites
+      if (Array.isArray(details)) prerequisiteDetails = details.filter(p => p && typeof p.conceptId === 'string' && typeof p.title === 'string' && typeof p.met === 'boolean')
       const ids = data.error.details?.prerequisiteConceptIds
       if (Array.isArray(ids)) prerequisiteConceptIds = ids.filter((id): id is string => typeof id === 'string')
     }
   } catch { /* ignore json parse */ }
   const msg = serverMessage ? `${fallbackMsg}: ${serverMessage}` : fallbackMsg
-  throw Object.assign(new Error(msg), { status: res.status, serverMessage, code, pausedUntil, prerequisiteConceptIds })
+  throw Object.assign(new Error(msg), { status: res.status, serverMessage, code, pausedUntil, prerequisiteConceptIds, prerequisiteDetails })
 }
 
 export async function getProgress(studentID: string): Promise<Record<string, ConceptProgress>> {
@@ -1670,6 +1673,7 @@ export async function getNext(exclude?: string[]): Promise<RecommendationRes> {
 }
 
 export interface EligibilityPrereq {
+	practiceHold?: 'round_complete' | 'cooldown' | 'unavailable'
 	minimumMore?: number
 	conceptId: string
 	title: string

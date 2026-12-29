@@ -22,6 +22,9 @@ type GeneratorContext struct {
 	// PlacementGoal is the single target of a focused diagnostic. Ordinary
 	// practice, quizzes and broad diagnostics leave this empty.
 	PlacementGoal string
+	// RetryFocus narrows a Grade 4 practice draw to the feature needing
+	// another try. It is empty for ordinary practice and assessments.
+	RetryFocus string
 	// Grade4 activates the family Grade 4 curriculum extensions when the
 	// server runs with MATHUA_GRADE4=1. Upstream unit tests leave this false.
 	Grade4 bool

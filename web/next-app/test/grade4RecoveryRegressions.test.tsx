@@ -133,6 +133,28 @@ describe('BLIND-END-USER Finding 1 & 2: Prerequisite recovery and comma format g
     )
   })
 
+  it('offers a look back instead of another round when no prerequisite practice is available', () => {
+    const wall = { conceptId: 'arith.mult.double', title: 'Two-digit multiplication', state: 'in_progress', met: false, eligible: true, practiceHold: 'round_complete' as const }
+    const add = { conceptId: 'arith.add.carry', title: 'Addition with carrying', state: 'in_progress', met: true, eligible: true }
+    const { rerender } = render(<PrerequisitePanel prerequisites={[wall]} actionTarget="learn" />)
+    expect(screen.getByText(/You finished this round/)).toBeVisible()
+    expect(screen.getByText(/Check Learn later/)).toBeVisible()
+    expect(screen.getByRole('link', { name: /Look back at Two-digit multiplication/ })).toHaveAttribute('href', '/learn?concept=arith.mult.double')
+    expect(screen.queryByText(/Practice needed|another round|Keep practicing|Start here/i)).toBeNull()
+    rerender(<PrerequisitePanel prerequisites={[wall, add]} actionTarget="learn" />)
+    expect(screen.getByText(/Requirement met/)).toBeVisible()
+    expect(screen.queryByText(/Practice needed|another round|Keep practicing|Start here/i)).toBeNull()
+    rerender(<PrerequisitePanel prerequisites={[wall, { ...add, met: false, minimumMore: 2 }]} actionTarget="learn" />)
+    expect(screen.getAllByRole('link')[0]).toHaveTextContent('Open Addition with carrying')
+    expect(screen.getByText(/Try at least 2/)).toBeVisible()
+    rerender(<PrerequisitePanel prerequisites={[{ ...add, met: false, minimumMore: 2, practiceHold: 'cooldown' }]} actionTarget="learn" />)
+    expect(screen.getByText(/taking a break/i)).toBeVisible()
+    expect(screen.queryByText(/Try at least|another round|tomorrow|today/i)).toBeNull()
+    rerender(<PrerequisitePanel prerequisites={[wall]} />)
+    expect(screen.getByRole('link', { name: 'Study →' })).toBeVisible()
+    expect(screen.queryByText(/Check Learn later/)).toBeNull()
+  })
+
   it('gives neutral comma-placement guidance for 86,15 and 85,15 without blocking valid 8,615 or genuine misses', () => {
     const q = 'What is 4,477 + 4,138? (enter a number)'
     const gRightDigits = incompleteAnswerGuidance('arith.add.four_digit', q, '86,15', true)

@@ -314,7 +314,7 @@ func (g *arithBridgeGen) Generate(ctx generator.GeneratorContext) generator.Prob
 		return estimateQuotientProblem(o)
 	case "factor_multiple":
 		if ctx.Grade4 {
-			return grade4FactorMultipleProblem(ctx.KPOrdinal)
+			return grade4FactorMultipleProblem(ctx.KPOrdinal, ctx.RetryFocus)
 		}
 		switch o {
 		case 1:

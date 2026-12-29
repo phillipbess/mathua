@@ -81,6 +81,7 @@ interface QEntry {
   checking: boolean
   error?: string
   blockedPrerequisiteIds?: string[]
+  blockedPrerequisites?: EligibilityPrereq[]
   servedAt: number
   feedback: { correct: boolean; text: string; expected: string; diagnosis?: string; graderFeedback?: string; encouragement?: string; justConfirmed?: boolean; consecutiveMiss?: number; xp: number; xpAdjustment?: number; xpNote?: string; xpSource?: string } | null
 }
@@ -252,6 +253,9 @@ const VALID_RETRY_FOCUSES = new Set([
   'exact_fit',
   'ones_contrast',
   'parity_contrast',
+  'inclusive_multiple',
+  'multiple_list',
+  'square_factors',
   'factor_contrast',
   'regroup',
 ])
@@ -263,6 +267,9 @@ function sanitizeRetryFocus(value: unknown, answered: number, correct: number, c
   if (answered <= 0 || answered <= correct) return undefined
   if (trimmed === 'parity_contrast' && (conceptId !== 'arith.factor.even_odd' || kpIndex == null || kpIndex < 0 || kpIndex > 2)) return undefined
   if (trimmed === 'ones_contrast' && (conceptId !== 'arith.factor.even_odd' || kpIndex !== 0)) return undefined
+  if (trimmed === 'inclusive_multiple' && (conceptId !== 'arith.factor.multiple' || kpIndex !== 0)) return undefined
+  if (trimmed === 'multiple_list' && (conceptId !== 'arith.factor.multiple' || kpIndex !== 1)) return undefined
+  if (trimmed === 'square_factors' && (conceptId !== 'arith.factor.find' || kpIndex !== 0)) return undefined
   if (trimmed === 'factor_contrast' && (conceptId !== 'arith.factor.multiple' || kpIndex !== 1)) return undefined
   if (trimmed === 'regroup' && conceptId === 'arith.add.four_digit' && kpIndex === 2) return undefined
   return trimmed
@@ -1584,6 +1591,15 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
               if (per > 0 && total % per === 0) return 'exact_fit'
             }
           }
+          if (conceptId === 'arith.factor.find' && kpIndex === 0) {
+            const square = /^List all factors of (\d+)\./i.exec(entry.q.question.trim())
+            if (square && Number.isInteger(Math.sqrt(Number(square[1])))) return 'square_factors'
+          }
+          if (conceptId === 'arith.factor.multiple') {
+            const boundary = /^What is the smallest multiple of (\d+) that is greater than or equal to (\d+)\?/i.exec(entry.q.question.trim())
+            if (kpIndex === 0 && boundary && Number(boundary[2]) % Number(boundary[1]) === 0) return 'inclusive_multiple'
+            if (kpIndex === 1 && /^Which list contains ONLY multiples of /i.test(entry.q.question.trim())) return 'multiple_list'
+          }
           if (conceptId === 'arith.factor.even_odd' && kpIndex === 0) return 'ones_contrast'
           if (conceptId === 'arith.factor.multiple' && kpIndex === 1 && /^Which number is a factor of \d+\?/i.test(entry.q.question.trim())) {
             return 'factor_contrast'
@@ -1894,6 +1910,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
         setEntry(key, {
           answer: submittedAnswer,
           blockedPrerequisiteIds,
+          blockedPrerequisites: family ? (e as { prerequisiteDetails?: EligibilityPrereq[] }).prerequisiteDetails : undefined,
           error: 'This topic now needs prerequisite practice before you can continue. This answer was not graded.',
         })
         return
@@ -2047,14 +2064,15 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
   // this renders its reason and a path into each prerequisite's own reference page.
   if (ineligible && entries.length === 0) {
     const title = conceptDisplayLabel(conceptId)
+    const waiting = ineligible.prerequisites?.some(p => p.practiceHold)
     if (family) return (
       <section className="max-w-2xl mx-auto">
         <h2 className="text-xl">{title}</h2>
-        <p className="mt-3">Let’s practice the skills that help with this lesson.</p>
+        <p className="mt-3">{waiting ? 'This lesson is still locked. Here is what it builds on.' : 'Let’s practice the skills that help with this lesson.'}</p>
         {(ineligible.prerequisites?.length ?? 0) > 0 && (
           <PrerequisitePanel
             topicTitle={title}
-            heading="What to practice first"
+            heading={waiting ? 'Earlier skills' : 'What to practice first'}
             intro="Open the prerequisite lesson below, then return here to continue."
             prerequisites={ineligible.prerequisites ?? []}
             returnStack={prereqStack}
@@ -2440,6 +2458,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
                 state: fromReadiness?.state ?? '',
                 met: false,
               }
+              if (fromReadiness?.practiceHold) item.practiceHold = fromReadiness.practiceHold
               if (fromReadiness?.eligible !== undefined) {
                 item.eligible = fromReadiness.eligible
               }
@@ -2836,17 +2855,13 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
                       ? 'Open the prerequisite lesson below to finish it, then come back here. Your answer is saved.'
                       : 'Study the prerequisites below, then use their practice action. Return here when you are ready.'}
                     prerequisites={(qe.blockedPrerequisiteIds?.length ? qe.blockedPrerequisiteIds : prerequisites.flatMap(p => p.met ? [] : [p.conceptId])).map(id => {
-                      const match = prerequisites.find(p => p.conceptId === id)
-                      const item: EligibilityPrereq = {
+                      const match = qe.blockedPrerequisites?.find(p => p.conceptId === id) ?? prerequisites.find(p => p.conceptId === id)
+                      return match ? { ...match, met: false } : {
                         conceptId: id,
-                        title: match?.title ?? concepts.find(c => c.id === id)?.label ?? id,
-                        state: match?.state ?? '',
+                        title: concepts.find(c => c.id === id)?.label ?? id,
+                        state: '',
                         met: false,
                       }
-                      if (match?.eligible !== undefined) {
-                        item.eligible = match.eligible
-                      }
-                      return item
                     })}
                     returnStack={prereqStack}
                     actionTarget={family ? 'learn' : 'study'}

@@ -112,15 +112,16 @@ class JourneyControls(unittest.TestCase):
         expected = {"Starting Check", "Learn", "Review", "Quiz", "Timed Quiz"}
         self.assertEqual({f"{r} at {w}" for w in (390, 1280) for r in expected}, set(j.routes.STAGES))
         self.assertEqual(len(set(j.LIVE)), len(j.LIVE))
-        self.assertEqual(len(j.LIVE), 36)
-        self.assertEqual(sum(len(group) for group in j.GROUPS.values()), 50)
+        self.assertEqual(len(j.LIVE), 40)
+        self.assertEqual(sum(len(group) for group in j.GROUPS.values()), 51)
         self.assertEqual(j.recovery.STAGES, ["quiet queue and saved lessons", "ones-digit contrast",
                                              "factor direction contrast", "interrupted product recovery",
                                              "live Sky topic continuity", "finished round after restart",
-                                             "rapid fraction at Enter"])
+                                             "rapid fraction at Enter", "completed prerequisite route",
+                                             "inclusive multiple retry", "whole list retry", "square factor retry"])
         for name in ("LessonStateCrossLessonOrderingAndSwitch", "InterleavedLessonDraftSentinel",
                      "QuietQueueResumeSentinel", "CourseCompletionEvidenceSentinel", "HonestCompletionCopy",
-                     "FactorContrastSentinel", "FactorMultipleKP2Integrity"):
+                     "FactorContrastSentinel", "FactorMultipleKP2Integrity", "PrerequisiteActionSentinel"):
             self.assertIn(name, j.GROUPS["./internal/server"])
         self.assertEqual(len(j.MAINTENANCE), 4)
 

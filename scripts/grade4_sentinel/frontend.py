@@ -10,7 +10,8 @@ from curriculum import require
 SUITES = {
     "answerFormat.test.ts": (17, "agrees with the Go grader for every replayed Grade 4 section"),
     "assessmentDraft.test.ts": (3, "requires a matching learner, run, item, prompt and answer host"),
-    "grade4RecoveryRegressions.test.tsx": (24, "keeps the chosen Sky topic fresh", "restores validated per-section recovery support"),
+    "grade4RecoveryRegressions.test.tsx": (25, "offers a look back instead of another round",
+                                           "keeps the chosen Sky topic fresh", "restores validated per-section recovery support"),
     "lanternDraftEdges.test.tsx": (9, "counts the ones in each of six boxes", "checks for one set of ones", "flushes partial draft", "restores the amber correction"),
     "nightfallCalmPolish.test.tsx": (15, "removes red X on miss, keeps wrong silent, plays chime once on recovery and never replays on resume"),
     "mathInput.test.tsx": (21, "reads the visible fraction on Enter", "renders the math editor for an expression-valued concept"),

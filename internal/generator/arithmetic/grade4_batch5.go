@@ -194,7 +194,7 @@ func grade4EvenOddProblem(kp int) generator.Problem {
 // grade4FactorFindProblem serves Grade 4 (4.OA.4) factor finding split by KP:
 // KP 1 lists all factors (reusing factorFindGen.Grade, excluding worked 24 & 18),
 // KP 2 checks factor pairs and non-factors via MC and KP 0 mixes both.
-func grade4FactorFindProblem(kp int) generator.Problem {
+func grade4FactorFindProblem(kp int, focus string) generator.Problem {
 	mode := kp
 	if mode < 1 || mode > 2 {
 		mode = 1 + rand.Intn(2)
@@ -205,6 +205,9 @@ func grade4FactorFindProblem(kp int) generator.Problem {
 		for n := 10; n <= 100; n++ {
 			switch n {
 			case 16, 18, 20, 24, 36, 42, 45:
+				continue
+			}
+			if kp == 1 && focus == "square_factors" && !isPerfectSquare(n) {
 				continue
 			}
 			pool = append(pool, n)
@@ -389,7 +392,7 @@ func grade4FactorFindProblem(kp int) generator.Problem {
 // grade4FactorMultipleProblem serves Grade 4 (4.OA.4) multiples split by KP:
 // KP 1 finds the smallest multiple >= n by skip-counting (no floor() jargon),
 // KP 2 tells factors and multiples apart via MC and KP 0 mixes both.
-func grade4FactorMultipleProblem(kp int) generator.Problem {
+func grade4FactorMultipleProblem(kp int, focus string) generator.Problem {
 	mode := kp
 	if mode < 1 || mode > 2 {
 		mode = 1 + rand.Intn(2)
@@ -397,7 +400,7 @@ func grade4FactorMultipleProblem(kp int) generator.Problem {
 	if mode == 1 {
 		m := 3 + rand.Intn(7) // 3..9
 		var n int
-		if rand.Intn(4) == 0 {
+		if (kp == 1 && focus == "inclusive_multiple") || rand.Intn(4) == 0 {
 			// ~25% exact multiple so "always jump higher" fails (excluding worked m=6, n=30).
 			for {
 				k := 3 + rand.Intn(7)
@@ -432,7 +435,11 @@ func grade4FactorMultipleProblem(kp int) generator.Problem {
 
 	// KP 2: parameterized 4-mode generator (>150 distinct stems, balanced lengths
 	// and balanced numeric ranks so neither longest/shortest nor min/max shortcuts work).
-	switch rand.Intn(4) {
+	variant := rand.Intn(4)
+	if kp == 2 && focus == "multiple_list" {
+		variant = 2
+	}
+	switch variant {
 	case 0:
 		// Which number is a multiple of m? Distractors span both below and above ans evenly.
 		m := 4 + rand.Intn(9) // 4..12

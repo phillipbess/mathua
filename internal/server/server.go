@@ -2208,12 +2208,13 @@ func (s *Server) handleLessonConcept(w http.ResponseWriter, r *http.Request) {
 			resp["state"] = el.State
 			resp["reason"] = el.Reason
 			if s.grade4 && !el.Eligible && sid != "" {
+				s.grade4PrerequisiteActions(sid, el)
 				// Only ordinary practice follows the evidence floor. A placement
 				// repair can reopen sooner. Never promise an unlock on count alone.
 				for i := range el.Prerequisites {
 					p := &el.Prerequisites[i]
 					prior := rawProgress[p.ConceptID]
-					if p.Met || !p.Eligible || p.ConceptID == productConcept || (prior != nil && (prior.PlacementSeeded || prior.IsProvisional)) {
+					if p.Met || !p.Eligible || p.PracticeHold != "" || p.ConceptID == productConcept || (prior != nil && (prior.PlacementSeeded || prior.IsProvisional)) {
 						continue
 					}
 					rows, err := s.repo.GetRecentAttemptsForConcept(sid, p.ConceptID, mastery.MasteryEvidenceFloor)
@@ -2308,7 +2309,7 @@ func (s *Server) handleLessonConcept(w http.ResponseWriter, r *http.Request) {
 		writeError(w, "unknown concept", 404)
 		return
 	} else if !el.Eligible {
-		writeTopicLocked(w, el)
+		s.writeTopicLocked(w, s.lessonStudentID(r), el)
 		return
 	}
 	if s.grade4 {
@@ -2419,6 +2420,12 @@ func (s *Server) handleLessonConcept(w http.ResponseWriter, r *http.Request) {
 		focus = "parity_contrast"
 	} else if s.grade4 && conceptID == "arith.factor.multiple" && kpOrdinal == 2 && r.URL.Query().Get("focus") == "factor_contrast" {
 		focus = "factor_contrast"
+	} else if s.grade4 && conceptID == "arith.factor.multiple" && kpOrdinal == 1 && r.URL.Query().Get("focus") == "inclusive_multiple" {
+		focus = "inclusive_multiple"
+	} else if s.grade4 && conceptID == "arith.factor.multiple" && kpOrdinal == 2 && r.URL.Query().Get("focus") == "multiple_list" {
+		focus = "multiple_list"
+	} else if s.grade4 && conceptID == "arith.factor.find" && kpOrdinal == 1 && r.URL.Query().Get("focus") == "square_factors" {
+		focus = "square_factors"
 	} else if s.grade4 && r.URL.Query().Get("focus") == "regroup" {
 		switch conceptID {
 		case "arith.add.carry", "arith.add.triple", "arith.sub.borrow":
@@ -2503,7 +2510,9 @@ func (s *Server) handleLessonConcept(w http.ResponseWriter, r *http.Request) {
 			if batchSeed != 0 {
 				batchSeed += int64(attempt * 997)
 			}
-			batch, berr := reg.BatchGenerateContext(conceptID, 80, generator.GeneratorContext{Difficulty: diff, Seed: batchSeed, KPOrdinal: kpOrdinal})
+			// The registry caps a batch at 20. A rare feature such as a square
+			// target must be selected inside the generator, not left to chance.
+			batch, berr := reg.BatchGenerateContext(conceptID, 20, generator.GeneratorContext{Difficulty: diff, Seed: batchSeed, KPOrdinal: kpOrdinal, RetryFocus: focus})
 			if berr != nil {
 				writeError(w, berr.Error(), 404)
 				return
@@ -2755,6 +2764,23 @@ func g4MatchesRetryFocus(focus string, p generator.Problem) bool {
 		return p.Facts["direction"] == "left_of_one"
 	case "exact_fit":
 		return p.Facts["mode"] == "needed" && p.Facts["remainder"] == "0"
+	case "square_factors":
+		var n int
+		if _, err := fmt.Sscanf(p.Question, "List all factors of %d.", &n); err != nil || n < 1 || n > 100 {
+			return false
+		}
+		for d := 1; d*d <= n; d++ {
+			if d*d == n {
+				return true
+			}
+		}
+		return false
+	case "inclusive_multiple":
+		var m, n int
+		_, err := fmt.Sscanf(p.Question, "What is the smallest multiple of %d that is greater than or equal to %d?", &m, &n)
+		return err == nil && m > 0 && n > 0 && n%m == 0
+	case "multiple_list":
+		return strings.HasPrefix(p.Question, "Which list contains ONLY multiples of ")
 	case "ones_contrast":
 		n, err := strconv.Atoi(p.Facts["value"])
 		return err == nil && n >= 10 && n <= 99 && n/10%2 != n%2
@@ -4030,7 +4056,7 @@ func (s *Server) handleStudyAnswer(w http.ResponseWriter, r *http.Request) {
 	// prerequisites are unmet is refused rather than recorded, so no path can
 	// turn a learner's choice into evidence for a topic they were not ready for.
 	if el, err := s.eng.EligibilityFor(studentID, req.ConceptID); err == nil && !el.Eligible {
-		writeTopicLocked(w, el)
+		s.writeTopicLocked(w, studentID, el)
 		return
 	}
 	var beforeStatus, beforeDue string
@@ -4095,6 +4121,7 @@ func (s *Server) handleStudyAnswer(w http.ResponseWriter, r *http.Request) {
 		// input instead of failing on the learner's next Check.
 		_ = s.eng.ProcessStudyEffects(studentID, 20)
 		if el, elErr := s.eng.EligibilityFor(studentID, req.ConceptID); elErr == nil && !el.Eligible {
+			s.grade4PrerequisiteActions(studentID, el)
 			for _, p := range el.Prerequisites {
 				if !p.Met {
 					blockedPrereqIDs = append(blockedPrereqIDs, p.ConceptID)
@@ -4231,7 +4258,7 @@ func writeFamilyCooldown(w http.ResponseWriter) {
 // writeTopicLocked answers a request to start a concept whose prerequisites are
 // unmet, in the project's error envelope. The code is stable for the client to
 // branch on; the prerequisite ids let the UI name what to learn first.
-func writeTopicLocked(w http.ResponseWriter, el *engine.ConceptEligibility) {
+func (s *Server) writeTopicLocked(w http.ResponseWriter, id string, el *engine.ConceptEligibility) {
 	ids := make([]string, 0, len(el.Prerequisites))
 	for _, p := range el.Prerequisites {
 		if !p.Met {
@@ -4239,12 +4266,17 @@ func writeTopicLocked(w http.ResponseWriter, el *engine.ConceptEligibility) {
 		}
 	}
 	w.Header().Set("Content-Type", "application/json")
+	details := map[string]interface{}{"prerequisiteConceptIds": ids}
+	if s.grade4 {
+		s.grade4PrerequisiteActions(id, el)
+		details["prerequisites"] = el.Prerequisites
+	}
 	w.WriteHeader(http.StatusForbidden)
 	_ = json.NewEncoder(w).Encode(map[string]interface{}{
 		"error": map[string]interface{}{
 			"code":    "TOPIC_LOCKED",
 			"message": "This topic has unmet prerequisites.",
-			"details": map[string]interface{}{"prerequisiteConceptIds": ids},
+			"details": details,
 		},
 	})
 }

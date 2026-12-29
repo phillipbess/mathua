@@ -8,7 +8,8 @@ from curriculum import inventory, require
 
 STAGES = ["quiet queue and saved lessons", "ones-digit contrast", "factor direction contrast",
           "interrupted product recovery", "live Sky topic continuity", "finished round after restart",
-          "rapid fraction at Enter"]
+          "rapid fraction at Enter", "completed prerequisite route", "inclusive multiple retry",
+          "whole list retry", "square factor retry"]
 STATE = "study/lesson-state"
 
 
@@ -294,6 +295,101 @@ def rapid_fraction(browser, base, db, wire):
         ctx.close()
 
 
+def completed_prerequisite(browser, base, db, wire):
+    """Use the three real quiz forms as a starting fixture, never as a measured result."""
+    from playwright.sync_api import expect
+    token, uid, state = learner(base, db, wire)
+    product = "arith.mult.double"
+    checks = [
+        ("4 × 23 = ?", "92"),
+        ("There are 5 rows of 26 lights. Which expression counts all the lights by splitting each row into tens and ones?",
+         "split,5 × 20: 100,5 × 6: 30"),
+        ("Each of 7 trays holds 22 muffins. How many muffins are there altogether?", "154"),
+    ]
+    with closing(sqlite3.connect(db)) as c, c:
+        c.execute("""update concept_progress set status='PRACTICING',attempts=3,streak=2,best_streak=2
+                     where student_id=? and concept_id=?""", (uid, product))
+        c.execute("insert into sessions(id,student_id) values(?,?)", ("wall-"+uid, uid))
+        c.executemany("""insert into attempts(session_id,student_id,concept_id,question,answer,expected,
+                         correct,source,timestamp)
+                         values(?,?,?,?,?,?,1,'quiz',strftime('%Y-%m-%dT%H:%M:%SZ','now',?))""",
+                      [("wall-"+uid,uid,product,q,a,a,f"-{3-i} minutes") for i,(q,a) in enumerate(checks)])
+        c.execute("insert into server_sessions(kind,key,value) values('study_lantern',?,?)", (uid,'{"step":"done"}'))
+    require(wire("grade4/sky",token)["lit_stars"] == 1, "prerequisite fixture needs a demonstrated star")
+    with browser.new_context(storage_state=state, viewport={"width":390,"height":844}) as ctx:
+        page = ctx.new_page()
+        for topic in ("arith.mult.two_by_two","arith.mult.area_model"):
+            page.goto(base + "/learn?concept=" + topic)
+            panel = page.get_by_role("note", name="Prerequisites")
+            expect(panel).to_contain_text("You finished this round")
+            expect(panel).to_contain_text("Check Learn later")
+            expect(panel).not_to_contain_text(re.compile("practice needed|practice the lesson|another round|try at least",re.I))
+            link = panel.get_by_role("link",name=re.compile("^Look back at Two-digit multiplication"))
+            expect(link).to_be_visible()
+        link.click()
+        expect(page.get_by_text("You finished this practice wall",exact=False)).to_be_visible()
+        page.get_by_text("Continue learning",exact=False).last.click()
+        page.wait_for_url(re.compile(r"/learn/?(?:\?.*)?$"))
+    with closing(sqlite3.connect(db.as_uri()+"?mode=ro",uri=True)) as c:
+        require(c.execute("select count(*) from attempts where student_id=?", (uid,)).fetchone() == (3,),
+                "looking back recorded another attempt")
+
+
+def focused_retry(browser, base, db, wire, topic, section, focus):
+    """Check a missed feature at the next opportunity, using the normal study submit."""
+    from playwright.sync_api import expect
+    from math import isqrt
+    token, uid, state = learner(base,db,wire)
+    path = f"lessons/{topic}/practice"
+    item = wire(f"{path}?kp_ordinal={section}&count=1&focus={focus}", token)["questions"][0]
+    original = item["question"]
+    stem = original.splitlines()[0]
+    if focus == "inclusive_multiple":
+        unit, start = map(int, re.findall(r"\d+", stem))
+        require(start % unit == 0, "need exact boundary")
+        submitted = str(start+unit)
+    elif focus == "square_factors":
+        n = int(re.search(r"\d+",stem)[0])
+        require(isqrt(n)**2 == n, "need square")
+        factors = [i for i in range(1, n+1) if n%i == 0]
+        submitted = ",".join(map(str,sorted(factors+[isqrt(n)])))
+    else:
+        unit = int(re.search(r"\d+",stem)[0])
+        submitted = next(k for k,v in choices(original).items()
+                         if any(int(x)%unit for x in re.findall(r"\d+",v)))
+    bookmark(wire,token,topic,section,item)
+    with browser.new_context(storage_state=state, viewport={"width":1280,"height":860}) as ctx:
+        page = ctx.new_page()
+        page.set_default_timeout(10000)
+        page.goto(base+"/learn?concept="+topic)
+        expect(page.get_by_text(stem,exact=True).first).to_be_visible()
+        field = page.locator('input[aria-label="Your answer"]:visible,math-field:visible').last
+        field.wait_for()
+        if field.evaluate("el=>el.tagName") == "MATH-FIELD":
+            field.click()
+            page.keyboard.type(submitted)
+        else:
+            field.fill(submitted)
+        with page.expect_response(lambda r: urlsplit(r.url).path == "/api/"+path and
+                                  parse_qs(urlsplit(r.url).query).get("focus") == [focus]) as got:
+            page.get_by_role("button",name="Check",exact=True).click()
+        require(got.value.status==200, "retry was not served: "+focus)
+        q = got.value.json()["questions"][0]["question"].splitlines()[0]
+        require(q!=stem, "same prompt on retry: "+focus)
+        expect(page.get_by_text(q,exact=True).first).to_be_visible()
+        if focus == "inclusive_multiple":
+            unit, start = map(int,re.findall(r"\d+",q))
+            require(start%unit==0, "missed equality was not revisited")
+        elif focus == "square_factors":
+            n = int(re.search(r"\d+",q)[0])
+            require(isqrt(n)**2==n,"missing second square")
+        else:
+            require(q.startswith("Which list contains ONLY multiples"), "missing list after correction")
+    with closing(sqlite3.connect(db.as_uri()+"?mode=ro",uri=True)) as c:
+        attempts = c.execute("select question,correct,source from attempts where student_id=?",(uid,)).fetchall()
+        require(attempts == [(original,0,"practice")], "wrong attempt on recovery: "+focus)
+
+
 def run(browser, base, db, wire, report):
     report["stage"] = STAGES[0]
     token, uid, state = learner(base, db, wire)
@@ -317,3 +413,12 @@ def run(browser, base, db, wire, report):
     report["stage"] = STAGES[6]
     rapid_fraction(browser, base, db, wire)
     report["live"].append(STAGES[6])
+    report["stage"] = STAGES[7]
+    completed_prerequisite(browser, base, db, wire)
+    report["live"].append(STAGES[7])
+    for i,(topic,kp,focus) in enumerate([("arith.factor.multiple",1,"inclusive_multiple"),
+                                        ("arith.factor.multiple",2,"multiple_list"),
+                                        ("arith.factor.find",1,"square_factors")],8):
+        report["stage"] = STAGES[i]
+        focused_retry(browser, base, db, wire, topic, kp, focus)
+        report["live"].append(STAGES[i])

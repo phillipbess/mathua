@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/chuma-beep/mathua/internal/concepts"
+	"github.com/chuma-beep/mathua/internal/engine"
 	"github.com/chuma-beep/mathua/internal/mastery"
 	"github.com/chuma-beep/mathua/internal/quiz"
 	"github.com/chuma-beep/mathua/internal/scheduler"
@@ -99,6 +100,69 @@ func (s *Server) studyChoice(id string, exclude []string, nextTask nextChoice) (
 	return resp, err
 }
 
+// lanternPracticeAvailable is shared by Home and prerequisite guidance.
+// The ability to open a saved wall does not imply another round exists.
+func (s *Server) lanternPracticeAvailable(id string, nextTask nextChoice) (bool, string, error) {
+	rows, err := s.repo.GetAttemptsForStudent(id)
+	if err != nil {
+		return false, "", err
+	}
+	page, err := s.productPageFor(id, rows)
+	if err != nil {
+		return false, "", err
+	}
+	switch page.Step {
+	case "", "return", "stretch", "stretch-done", "done", "context-done", "transfer-done", "pause":
+	default:
+		return true, page.Step, nil
+	}
+	if wall, err := s.productStretchFor(id, rows, nextTask); err != nil || wall != nil {
+		return wall != nil, page.Step, err
+	}
+	switch page.Step {
+	case "", "return":
+		if !quiz.EvidenceForLantern(rows).Complete() {
+			return true, page.Step, nil
+		}
+	case "stretch", "stretch-done":
+		// No fresh question or the saved question is no longer eligible.
+	case "pause":
+		if _, ready := s.selectUnlockedFromPause(rows, &page); ready {
+			return true, page.Step, nil
+		}
+	default:
+		if _, ready := s.selectNextTransferStep(rows, &page); ready {
+			return true, page.Step, nil
+		}
+	}
+	return false, page.Step, nil
+}
+
+// Keep the scheduler's eligibility verdict intact. Report a temporary reason
+// that an otherwise eligible prerequisite cannot offer practice right now.
+func (s *Server) grade4PrerequisiteActions(id string, el *engine.ConceptEligibility) {
+	if !s.grade4 || id == "" || el.Eligible {
+		return
+	}
+	cooled := s.eng.Grade4CooledDownConcepts(id, time.Now())
+	for i := range el.Prerequisites {
+		p := &el.Prerequisites[i]
+		if p.Met || !p.Eligible {
+			continue
+		}
+		if cooled[p.ConceptID] {
+			p.PracticeHold = "cooldown"
+		} else if p.ConceptID == productConcept {
+			available, step, err := s.lanternPracticeAvailable(id, s.eng.RecommendNext)
+			if err != nil || (!available && (step == "" || step == "return" || step == "pause" || step == "stretch")) {
+				p.PracticeHold = "unavailable"
+			} else if !available {
+				p.PracticeHold = "round_complete"
+			}
+		}
+	}
+}
+
 func (s *Server) studyChoiceCore(id string, exclude []string, nextTask nextChoice) (scheduler.RecommendationResponse, error) {
 	effective := exclude
 	if s.grade4 {
@@ -127,39 +191,10 @@ func (s *Server) studyChoiceCore(id string, exclude []string, nextTask nextChoic
 	if !hasWall {
 		return resp, nil
 	}
-	rows, err := s.repo.GetAttemptsForStudent(id)
-	if err != nil {
+	available, step, err := s.lanternPracticeAvailable(id, nextTask)
+	if err != nil || available {
 		return resp, err
 	}
-	page, err := s.productPageFor(id, rows)
-	if err != nil {
-		return resp, err
-	}
-	switch page.Step {
-	case "", "return", "stretch", "stretch-done", "done", "context-done", "transfer-done", "pause":
-	default:
-		return resp, nil
-	}
-	if wall, err := s.productStretchFor(id, rows, nextTask); err != nil || wall != nil {
-		return resp, err
-	}
-	switch page.Step {
-	case "", "return":
-		if !quiz.EvidenceForLantern(rows).Complete() {
-			return resp, nil
-		}
-	case "stretch", "stretch-done":
-		// No fresh question or the saved question is no longer eligible.
-	case "pause":
-		if _, ready := s.selectUnlockedFromPause(rows, &page); ready {
-			return resp, nil
-		}
-	default:
-		if _, ready := s.selectNextTransferStep(rows, &page); ready {
-			return resp, nil
-		}
-	}
-
 	// Excluding a concept can reorder the whole recommendation, even
 	// dropping a ready quiz behind a different prerequisite. If only
 	// an alternative is finished, keep the native primary and its reason.
@@ -175,7 +210,7 @@ func (s *Server) studyChoiceCore(id string, exclude []string, nextTask nextChoic
 	}
 	next, err := nextTask(id, append(effective, productConcept))
 	if err == nil && next.Primary != nil && next.Primary.ID == "graph" {
-		s.refineGrade4EndState(id, next.Primary, page.Step)
+		s.refineGrade4EndState(id, next.Primary, step)
 	}
 	return next, err
 }

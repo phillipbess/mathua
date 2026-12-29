@@ -95,7 +95,7 @@ GROUPS = {
         "VisualDraftCompareAndSubZerosSentinel", "PracticeRestartPrefersUnseenStems",
         "LessonStateCrossLessonOrderingAndSwitch", "InterleavedLessonDraftSentinel",
         "QuietQueueResumeSentinel", "CourseCompletionEvidenceSentinel", "HonestCompletionCopy",
-        "FactorContrastSentinel", "FactorMultipleKP2Integrity",
+        "FactorContrastSentinel", "FactorMultipleKP2Integrity", "PrerequisiteActionSentinel",
     ],
 }
 CID = "frac.basics.equivalent"

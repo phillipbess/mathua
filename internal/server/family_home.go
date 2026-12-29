@@ -77,6 +77,9 @@ func sanitizeGrade4RetryFocus(focus string) string {
 		"exact_fit",
 		"ones_contrast",
 		"parity_contrast",
+		"inclusive_multiple",
+		"multiple_list",
+		"square_factors",
 		"factor_contrast",
 		"regroup":
 		return strings.TrimSpace(focus)
@@ -538,6 +541,9 @@ func (s *Server) handleGrade4LessonState(w http.ResponseWriter, r *http.Request)
 		if maxMisses == 0 ||
 			(req.RetryFocus == "parity_contrast" && (req.ConceptID != "arith.factor.even_odd" || req.KPIndex > 2 || req.Consecutive != 1)) ||
 			(req.RetryFocus == "ones_contrast" && (req.ConceptID != "arith.factor.even_odd" || req.KPIndex != 0)) ||
+			(req.RetryFocus == "inclusive_multiple" && (req.ConceptID != "arith.factor.multiple" || req.KPIndex != 0)) ||
+			(req.RetryFocus == "multiple_list" && (req.ConceptID != "arith.factor.multiple" || req.KPIndex != 1)) ||
+			(req.RetryFocus == "square_factors" && (req.ConceptID != "arith.factor.find" || req.KPIndex != 0)) ||
 			(req.RetryFocus == "factor_contrast" && (req.ConceptID != "arith.factor.multiple" || req.KPIndex != 1)) ||
 			(req.RetryFocus == "regroup" && req.ConceptID == "arith.add.four_digit" && req.KPIndex == 2) {
 			req.RetryFocus = ""

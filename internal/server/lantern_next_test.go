@@ -53,7 +53,13 @@ func TestGrade4LanternNextWithoutRepeat(t *testing.T) {
 	}
 	assertGrade4StorageUnchanged(t, s, id, before)
 	// A later quiz provides the missing facts. Do not exclude a newly eligible wall.
+	if available, _, err := s.lanternPracticeAvailable(id, s.eng.RecommendNext); err != nil || available {
+		t.Fatalf("completed round offered as new practice: available=%v, err=%v", available, err)
+	}
 	seedCombineSum(t, s, id, 130, 124)
+	if available, _, err := s.lanternPracticeAvailable(id, s.eng.RecommendNext); err != nil || !available {
+		t.Fatalf("newly available practice still on hold: available=%v, err=%v", available, err)
+	}
 	if r := nextForLantern(t, mux, tok); r.Primary.ConceptID != productID {
 		t.Fatalf("fresh practice skipped: %+v", r.Primary)
 	}

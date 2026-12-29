@@ -42,12 +42,16 @@ describe('submitStudyAnswer submission id', () => {
 
   it('preserves the structured topic-lock reason and prerequisite ids', async () => {
     vi.mocked(authedFetch).mockResolvedValueOnce(new Response(JSON.stringify({
-      error: { code: 'TOPIC_LOCKED', message: 'This topic has unmet prerequisites.', details: { prerequisiteConceptIds: ['arith.mult.2_5_10'] } },
+      error: { code: 'TOPIC_LOCKED', message: 'This topic has unmet prerequisites.', details: {
+        prerequisiteConceptIds: ['arith.mult.2_5_10'],
+        prerequisites: [{ conceptId: 'arith.mult.2_5_10', title: 'Multiplication', met: false, state: 'in_progress', practiceHold: 'cooldown' }],
+      } },
     }), { status: 403 }))
 
     const error = await submitStudyAnswer('arith.exp.concept', '256', 5, '4^5').catch(e => e)
     expect(getErrorMessage(error)).toBe('This topic has unmet prerequisites.')
     expect(getTopicLockedPrerequisites(error)).toEqual(['arith.mult.2_5_10'])
+    expect(error.prerequisiteDetails[0].practiceHold).toBe('cooldown')
   })
 
   it('keeps ordinary forbidden errors distinct from topic locks', async () => {

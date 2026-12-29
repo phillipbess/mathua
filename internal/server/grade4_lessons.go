@@ -1716,7 +1716,7 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 					"Stop testing once the next number is already paired with a smaller factor",
 				},
 				ThinkPrompt:   "As you list factor pairs of $24$ starting from $1 \\times 24$, how can you tell when you have found every factor and can stop testing?",
-				WorkedExample: "How can you be $100\\%$ sure you did not miss a single factor of **$24$** without testing every number up to $24$?\n\nBuild a **factor rainbow** in order from $1$ upward — each working divisor gives **two** factors at once:\n- $1 \\times 24 = 24$\n- $2 \\times 12 = 24$\n- $3 \\times 8 = 24$\n- $4 \\times 6 = 24$\n- Try $5$. When you divide $24$ by $5$, you have $4$ left over. So **$5$ is not a factor of $24$**. Next is $6$, already paired with $4$ — **STOP!**\n\nRead along the rainbow: **$1, 2, 3, 4, 6, 8, 12, 24$** (and for a square like $16 = 4 \\times 4$, list $4$ once).",
+				WorkedExample: "How can you be $100\\%$ sure you did not miss a single factor of **$24$** without testing every number up to $24$?\n\nBuild a **factor rainbow** in order from $1$ upward — write both numbers in each pair. If the two numbers match, list that factor once:\n- $1 \\times 24 = 24$\n- $2 \\times 12 = 24$\n- $3 \\times 8 = 24$\n- $4 \\times 6 = 24$\n- Try $5$. When you divide $24$ by $5$, you have $4$ left over. So **$5$ is not a factor of $24$**. Next is $6$, already paired with $4$ — **STOP!**\n\nWhat if the pairs have not met yet? Multiply the next number to try by itself. If that product is bigger than your target, you can stop. Any new pair would be too big.\n\nRead along the rainbow: **$1, 2, 3, 4, 6, 8, 12, 24$** (and for a square like $16 = 4 \\times 4$, list $4$ once).",
 				Assets:        []lessons.Asset{},
 			},
 			{
