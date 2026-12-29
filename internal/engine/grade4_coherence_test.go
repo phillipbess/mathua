@@ -656,11 +656,18 @@ func TestGrade4Batch5Diagnostics(t *testing.T) {
 		t.Fatalf("unexpected single-candidate factor.find diagnosis: %q", res.Diagnosis)
 	}
 
-	// 2. Keep the worked solution for lists. A pair can also be checked by
-	// multiplying the two selected factors without disclosing a better choice.
+	// 2. Coach a missing factor differently from a multiple. Leave the
+	// complete list for the worked solution, even with shuffled choices.
 	qList := "Which list shows ALL factors of 20?\n\nA) 1, 2, 4, 5, 10, 20\n\nB) 1, 2, 4, 5, 10\n\nC) 2, 4, 5, 10\n\nD) 20, 40, 60, 80"
-	if res := eng.GradeAnswerForQuestion("arith.factor.find", qList, "1, 2, 4, 5, 10, 20", "B"); res.Correct || res.Diagnosis != "" {
-		t.Fatalf("expected empty diagnosis on factor list MC miss, got correct=%v diag=%q", res.Correct, res.Diagnosis)
+	const fullList = "1, 2, 4, 5, 10, 20"
+	if res := eng.GradeAnswerForQuestion("arith.factor.find", qList, fullList, "A"); !res.Correct || res.Diagnosis != "" {
+		t.Fatalf("expected complete factor list accepted without correction, got correct=%v diag=%q", res.Correct, res.Diagnosis)
+	}
+	for _, tc := range []struct{ pick, cue string }{{"B", "factor pairs"}, {"C", "factor pairs"}, {"D", "divide 20 evenly"}} {
+		res := eng.GradeAnswerForQuestion("arith.factor.find", qList, fullList, tc.pick)
+		if res.Correct || !strings.Contains(res.Diagnosis, tc.cue) || strings.Contains(res.Diagnosis, fullList) || strings.Contains(res.Diagnosis, "choose A") {
+			t.Fatalf("expected a factor check without the keyed list for %s, got correct=%v diag=%q", tc.pick, res.Correct, res.Diagnosis)
+		}
 	}
 	qPair := "Which pair is a factor pair of 54?\n\nA) 6 and 9\n\nB) 4 and 14\n\nC) 7 and 8\n\nD) 5 and 11"
 	if res := eng.GradeAnswerForQuestion("arith.factor.find", qPair, "6 and 9", "B"); res.Correct || !strings.Contains(res.Diagnosis, "4 x 14 = 56") || strings.Contains(res.Diagnosis, "6 and 9") || strings.Contains(res.Diagnosis, "both divide") {
