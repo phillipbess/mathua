@@ -151,7 +151,7 @@ func gauntletCheckPrefixBalance(opts map[string]string, correctAnswer string) er
 	firstWords := map[string]int{}
 	leadWord := func(s string) string {
 		fields := strings.Fields(strings.ToLower(strings.TrimSpace(s)))
-		if len(fields) < 3 {
+		if len(fields) == 0 {
 			return ""
 		}
 		return strings.TrimRight(fields[0], ",:")
@@ -161,10 +161,14 @@ func gauntletCheckPrefixBalance(opts map[string]string, correctAnswer string) er
 			firstWords[w]++
 		}
 	}
-	if len(firstWords) == 2 {
-		ansWord := leadWord(correctAnswer)
-		if ansWord != "" && firstWords[ansWord] == 1 {
-			return fmt.Errorf("pattern-hunter 1-vs-3 leading-word giveaway (correct %q=1): %v", ansWord, opts)
+	// Count short options too. Two distinct first words alone do not
+	// establish that three distractors have the same opening.
+	ansWord := leadWord(correctAnswer)
+	if firstWords[ansWord] == 1 {
+		for _, count := range firstWords {
+			if count == 3 {
+				return fmt.Errorf("pattern-hunter 1-vs-3 leading-word giveaway (correct %q=1): %v", ansWord, opts)
+			}
 		}
 	}
 	return nil
@@ -2042,6 +2046,24 @@ func TestGrade4DistributionIntegrity(t *testing.T) {
 // numeric option) so answer-choice giveaways cannot regress anywhere in the
 // course.
 func TestGrade4MCShortcutIntegrity(t *testing.T) {
+	t.Run("prefix_control_counts_all_four_options", func(t *testing.T) {
+		// Two short labels and two longer ones with distinct leading
+		// words do not constitute a one-versus-three shortcut.
+		lines := map[string]string{
+			"A": "Intersecting, not perpendicular", "B": "Not enough information",
+			"C": "Parallel", "D": "Perpendicular",
+		}
+		for _, answer := range lines {
+			if err := gauntletCheckPrefixBalance(lines, answer); err != nil {
+				t.Errorf("four different openings for %q: %v", answer, err)
+			}
+		}
+		// A genuine odd one out can have a short label too.
+		mutant := map[string]string{"A": "Multiply", "B": "Add five", "C": "Add six", "D": "Add seven"}
+		if gauntletCheckPrefixBalance(mutant, "Multiply") == nil {
+			t.Error("one Multiply against three Add choices escaped")
+		}
+	})
 	eng, reg := newGrade4TestEngine(t, true)
 	dag := eng.GetDAG()
 	tokenize := func(s string) map[string]bool {

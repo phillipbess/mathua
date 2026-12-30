@@ -1607,7 +1607,7 @@ func TestGrade4PrerequisitePracticeMinimum(t *testing.T) {
 		if i != 2 && i != 4 && i != mastery.MasteryEvidenceFloor {
 			continue
 		}
-		raw := familyRequest(t, h, learner, http.MethodGet, "/api/lessons/arith.dec.intro/readiness", "", http.StatusOK)
+		raw := familyRequest(t, h, learner, http.MethodGet, "/api/lessons/arith.div.remainder/readiness", "", http.StatusOK)
 		var response struct {
 			Prerequisites []struct {
 				ConceptID   string

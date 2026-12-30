@@ -173,6 +173,34 @@ type grade4PrereqOverride struct {
 // is reachable through age-appropriate fourth-grade mathematics without
 // middle-school or high-school dependencies (MATHUA_GRADE4=1 only).
 var grade4PrereqOverrides = map[string]grade4PrereqOverride{
+	// Reading a digit and making equal groups do not require column
+	// addition. Counting on can support entry without being demonstrated
+	// by a correct place value or product.
+	"arith.place.tens": {
+		prerequisites:    []string{"arith.add.single"},
+		keyPrerequisites: []string{"arith.add.single"},
+		encompasses:      []string{},
+	},
+	"arith.place.hundreds": {
+		prerequisites:    []string{"arith.place.tens"},
+		keyPrerequisites: []string{"arith.place.tens"},
+		encompasses:      []string{"arith.place.tens"},
+	},
+	"arith.mult.concept": {
+		prerequisites:    []string{"arith.add.single"},
+		keyPrerequisites: []string{"arith.add.single"},
+		encompasses:      []string{},
+	},
+	"arith.mult.2_5_10": {
+		prerequisites:    []string{"arith.mult.concept"},
+		keyPrerequisites: []string{"arith.mult.concept"},
+		encompasses:      []string{"arith.mult.concept"},
+	},
+	"arith.div.concept": {
+		prerequisites:    []string{"arith.mult.concept"},
+		keyPrerequisites: []string{"arith.mult.concept"},
+		encompasses:      []string{"arith.mult.concept"},
+	},
 	"arith.div.partial_quotients": {
 		prerequisites:    []string{"arith.div.remainder", "arith.sub.borrow", "arith.mult.double"},
 		keyPrerequisites: []string{"arith.div.remainder", "arith.sub.borrow", "arith.mult.double"},
@@ -231,6 +259,13 @@ var grade4PrereqOverrides = map[string]grade4PrereqOverride{
 		prerequisites:    []string{"arith.sub.borrow", "arith.mult.tables", "arith.mult.double", "arith.factor.even_odd"},
 		keyPrerequisites: []string{"arith.mult.tables", "arith.factor.even_odd"},
 		encompasses:      []string{"arith.add.double", "arith.factor.even_odd"},
+	},
+	// The opening lesson reads tenths and hundredths as fractions. The
+	// division-facts sequence remains a prerequisite for remainders.
+	"arith.dec.intro": {
+		prerequisites:    []string{"arith.place.hundreds", "frac.basics.parts"},
+		keyPrerequisites: []string{"arith.place.hundreds", "frac.basics.parts"},
+		encompasses:      []string{"arith.place.hundreds", "frac.basics.parts"},
 	},
 	"arith.dec.add": {
 		prerequisites:    []string{"arith.dec.intro", "frac.basics.equivalent", "frac.add.same"},

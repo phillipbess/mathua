@@ -2916,7 +2916,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
                 <div className="p-5">
                   <p className="text-xs font-bold uppercase tracking-[0.14em] text-[#ffcf82]">{endLabel}</p>
                   <p className="mt-1.5 text-[17px] font-medium text-[#fff9ec]">
-                    {remaining ? 'Nice work on' : 'Nice work finishing'} {conceptTitle}{totalAnswered > 0 ? ` (${totalCorrect} of ${totalAnswered} right)` : ''}!
+                    {remaining ? 'Nice work on' : 'Nice work finishing'} {conceptTitle}{totalAnswered > 0 ? ` (${totalCorrect} of ${totalAnswered} right this round)` : ''}!
                   </p>
                   <p className="mt-1.5 text-sm text-[#dbe5ff]">
                     This topic is now charted in your Night Sky.{' '}

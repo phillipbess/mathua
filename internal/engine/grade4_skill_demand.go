@@ -690,6 +690,18 @@ func grade4RawSkillDemand(conceptID string, kpOrdinal int, question, practiceFoc
 		return g4WholeFractionSkills(stem, facts)
 
 	case "arith.dec.intro":
+		// Reading or writing the numerator and denominator is specific to
+		// conversions. A decimal tick or count alone gives no such evidence.
+		switch kind {
+		case "dec_to_frac", "frac_to_dec", "mixed_to_dec", "dec_to_mixed":
+			return []string{"arith.place.hundreds", "frac.basics.parts"}
+		case "":
+			// Bookmarks from before the graph update contain only the stem.
+			if strings.HasPrefix(lower, "write ") && (strings.Contains(lower, " as a fraction") ||
+				strings.Contains(lower, " as a mixed number") || strings.Contains(lower, " as a decimal")) {
+				return []string{"arith.place.hundreds", "frac.basics.parts"}
+			}
+		}
 		return []string{"arith.place.hundreds"}
 
 	case "arith.dec.compare":
@@ -1955,7 +1967,7 @@ func Grade4EntryLayeringSkills(dag *concepts.DAG) map[string][]string {
 		"frac.mixed.add":                {"frac.add.same"},
 		"frac.mixed.sub":                {"frac.sub.same"},
 		"frac.mult.whole":               {"frac.basics.parts"},
-		"arith.dec.intro":               {"arith.place.hundreds"},
+		"arith.dec.intro":               {"arith.place.hundreds", "frac.basics.parts"},
 		"arith.dec.compare":             {"arith.dec.intro"},
 		"arith.dec.add":                 {"arith.dec.intro", "frac.basics.equivalent"},
 		"geo.basic.angle_measure":       {"geo.basic.angles"},

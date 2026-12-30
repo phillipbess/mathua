@@ -127,6 +127,10 @@ func assertGrade4DemandContrasts(t *testing.T) {
 	for _, tc := range []struct {
 		cid, q, yes, no string
 	}{
+		{"arith.dec.intro", "Write 0.51 as a fraction.", "frac.basics.parts", "arith.div.basic"},
+		{"arith.dec.intro", "Write \\(4 \\frac{3}{10}\\) as a decimal.", "frac.basics.parts", "arith.div.basic"},
+		{"arith.dec.intro", "How many hundredths equal 0.8? (enter a number)", "arith.place.hundreds", "frac.basics.parts"},
+		{"arith.dec.intro", "A number line from 0 to 1 is split into 10 equal tenths. Which decimal sits at tick 3 past 0?", "arith.place.hundreds", "frac.basics.parts"},
 		{"frac.mult.whole", "What whole number replaces the question mark? $\\frac{3}{8} = ? \\times \\frac{1}{8}$", "frac.basics.parts", "arith.mult.tables"},
 		{"frac.mult.whole", "3/8 = 1/8 x ?", "frac.basics.parts", "frac.add.same"},
 		{"frac.mult.whole", "$\\frac{1}{8} \\times 3 =$ ?", "frac.basics.parts", "arith.mult.tables"},
@@ -329,7 +333,116 @@ func assertLegacyQueuedRecovery(t *testing.T) {
 	}
 }
 
+func assertGrade4EntryRoute(t *testing.T, h *restartHost, cid string, ready []string, missing string) {
+	t.Helper()
+	// A full-graph fixture pre-clears the very foundations held back here.
+	token, id := quizGuest(t, h.mux)
+	if err := h.db.SetDiagnosticCompleted(id); err != nil {
+		t.Fatal(err)
+	}
+	who := restartIdentity{ID: id, Token: token}
+	seedProvisionalPrereqs(t, h, who.ID, ready, 0.1)
+	raw := familyRequest(t, h, who, http.MethodGet, "/api/lessons/"+cid+"/readiness", "", http.StatusOK)
+	var state engine.ConceptEligibility
+	if err := json.Unmarshal([]byte(raw), &state); err != nil {
+		t.Fatal(err)
+	}
+	var waiting []string
+	for _, p := range state.Prerequisites {
+		if !p.Met {
+			waiting = append(waiting, p.ConceptID)
+		}
+	}
+	if state.Eligible != (missing == "") || strings.Join(waiting, ",") != missing {
+		t.Errorf("%s with %v ready, want missing %q: %s", cid, ready, missing, raw)
+	}
+	status := http.StatusOK
+	if missing != "" {
+		status = http.StatusForbidden
+	}
+	familyRequest(t, h, who, http.MethodGet, "/api/lessons/"+cid+"/practice?kp_ordinal=1&count=1", "", status)
+}
+
+// One prepared child and one child with only the unrelated column skill.
+// Check readiness, practice, and the narrower set of skills actually exercised.
+func assertGrade4EarlyEntry(t *testing.T) {
+	h, _ := durableFixture(t, true)
+	dag := h.app.eng.GetDAG()
+	opening := engine.Grade4EntryLayeringSkills(dag)
+	for _, tc := range []struct {
+		cid, need string
+		unrelated []string
+		uses      bool
+	}{
+		{"arith.place.tens", "arith.add.single", []string{"arith.add.double"}, false},
+		{"arith.place.hundreds", "arith.place.tens", []string{"arith.add.double"}, true},
+		{"arith.mult.concept", "arith.add.single", []string{"arith.add.triple", "arith.add.carry"}, false},
+		{"arith.mult.2_5_10", "arith.mult.concept", []string{"arith.add.triple"}, true},
+		{"arith.div.concept", "arith.mult.concept", []string{"arith.add.triple"}, true},
+	} {
+		t.Run(tc.cid, func(t *testing.T) {
+			c := dag.Concept(tc.cid)
+			want := []string{tc.need}
+			if !slices.Equal(c.Prerequisites, want) || !slices.Equal(c.KeyPrerequisites, want) {
+				t.Errorf("require %s, got prerequisites %v and priority %v", tc.need, c.Prerequisites, c.KeyPrerequisites)
+			}
+			var exercised []string
+			if tc.uses {
+				exercised = want
+			}
+			if !slices.Equal(c.Encompasses, exercised) || !slices.Equal(opening[tc.cid], exercised) {
+				t.Errorf("want %v exercised, got encompasses %v and opening %v", exercised, c.Encompasses, opening[tc.cid])
+			}
+			t.Run("prepared", func(t *testing.T) { assertGrade4EntryRoute(t, h, tc.cid, want, "") })
+			t.Run("needs_foundation", func(t *testing.T) { assertGrade4EntryRoute(t, h, tc.cid, tc.unrelated, tc.need) })
+		})
+	}
+}
+
+// A child looking for change in Sky needs to read prices first. Naming
+// hundredths uses fraction parts. Reciting division facts cannot replace it.
+func assertGrade4DecimalEntry(t *testing.T) {
+	h, _ := durableFixture(t, true)
+	const cid = "arith.dec.intro"
+	const parts = "frac.basics.parts"
+	const hundreds = "arith.place.hundreds"
+	const division = "arith.div.basic"
+	dag := h.app.eng.GetDAG()
+	decimal := dag.Concept(cid)
+	for field, ids := range map[string][]string{
+		"prerequisites": decimal.Prerequisites, "priority": decimal.KeyPrerequisites,
+		"encompasses": decimal.Encompasses, "opening": engine.Grade4EntryLayeringSkills(dag)[cid],
+	} {
+		if len(ids) != 2 || !slices.Contains(ids, hundreds) || !slices.Contains(ids, parts) {
+			t.Errorf("%s: decimal entry needs place value and fraction parts, got %v", field, ids)
+		}
+	}
+	if !slices.Contains(dag.Concept("arith.money.change").Prerequisites, cid) ||
+		!slices.Contains(dag.Concept("arith.div.remainder").Prerequisites, division) {
+		t.Fatal("money still needs decimal notation and remainders still need division")
+	}
+	for _, tc := range []struct {
+		name    string
+		ready   []string
+		missing string
+	}{
+		{"school_fair", []string{hundreds, parts}, ""},
+		{"facts_without_parts", []string{hundreds, division}, parts},
+		{"parts_without_place_value", []string{parts, division}, hundreds},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			assertGrade4EntryRoute(t, h, cid, tc.ready, tc.missing)
+		})
+	}
+	hint := h.app.eng.GradeAnswerForQuestion(cid, "Write \\(\\frac{7}{100}\\) as a decimal.", "0.07", "0.7")
+	if hint.Correct || !strings.Contains(strings.ToLower(hint.Diagnosis), "hundredth") {
+		t.Errorf("expected a place-value cue for 0.7: %+v", hint)
+	}
+}
+
 func TestGrade4GraphSkillDemandAndRecoverySentinel(t *testing.T) {
+	t.Run("early_entry", assertGrade4EarlyEntry)
+	t.Run("decimal_entry_requires_parts_not_division_fluency", assertGrade4DecimalEntry)
 	t.Run("G5_queued_effects_from_a_previous_build", assertLegacyQueuedRecovery)
 	t.Run("G1_repair_resets_the_pair_and_quizzes_do_not_supply_practice", assertGrade4FreshStart)
 	t.Run("Grade4_demand_controls", assertGrade4DemandContrasts)

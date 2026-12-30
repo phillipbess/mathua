@@ -13,6 +13,12 @@ func TestGrade4OverlayReachabilityAndIsolation(t *testing.T) {
 			t.Fatal(err)
 		}
 		assertPrereqIDs(t, dag, "arith.div.partial_quotients", []string{"arith.div.long"})
+		assertPrereqIDs(t, dag, "arith.dec.intro", []string{"arith.place.hundreds", "arith.div.basic"})
+		assertPrereqIDs(t, dag, "arith.place.tens", []string{"arith.add.double", "arith.add.single"})
+		assertPrereqIDs(t, dag, "arith.place.hundreds", []string{"arith.place.tens", "arith.add.double"})
+		assertPrereqIDs(t, dag, "arith.mult.concept", []string{"arith.add.triple", "arith.add.carry"})
+		assertPrereqIDs(t, dag, "arith.mult.2_5_10", []string{"arith.mult.concept", "arith.add.triple"})
+		assertPrereqIDs(t, dag, "arith.div.concept", []string{"arith.mult.concept", "arith.add.triple"})
 		assertPrereqIDs(t, dag, "geo.transform.symmetry", []string{"geo.transform.dilation", "geo.polygon.interior_angles"})
 		assertPrereqIDs(t, dag, "arith.ops.compensation", []string{"arith.add.double"})
 		if got := dag.Concept("arith.ops.compensation").Label; got != "Compensation in addition and subtraction" {
@@ -111,6 +117,7 @@ func TestGrade4OverlayReachabilityAndIsolation(t *testing.T) {
 		assertPrereqIDs(t, dag, "arith.word.comparison", []string{"arith.mult.double", "arith.div.partial_quotients", "arith.sub.borrow"})
 		assertPrereqIDs(t, dag, "arith.word.multi_step", []string{"arith.mult.double", "arith.div.interpret_remainder", "arith.sub.zeros", "arith.add.triple"})
 		assertPrereqIDs(t, dag, "prealg.func.rule", []string{"arith.sub.borrow", "arith.mult.tables", "arith.mult.double", "arith.factor.even_odd"})
+		assertPrereqIDs(t, dag, "arith.dec.intro", []string{"arith.place.hundreds", "frac.basics.parts"})
 		assertPrereqIDs(t, dag, "arith.dec.add", []string{"arith.dec.intro", "frac.basics.equivalent", "frac.add.same"})
 		assertPrereqIDs(t, dag, "prealg.measure.convert", []string{"arith.mult.double", "arith.place.thousands", "arith.time.elapsed", "arith.sub.zeros", "arith.add.four_digit"})
 		assertPrereqIDs(t, dag, "stat.data.line_plot", []string{"frac.basics.number_line", "frac.mixed.add", "frac.mixed.sub"})

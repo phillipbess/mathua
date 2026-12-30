@@ -1913,6 +1913,7 @@ describe('Recovery HOLD regressions: reload support, protective cooldown and reg
       await waitFor(() => expect(score).toHaveBeenCalledTimes(i + 1))
       if (i % 2 === 0) continue
       const done = within(await screen.findByRole('region', { name: i === 5 ? 'Lesson complete' : 'Practice round complete' }))
+      expect(done.getByText(/2 of 2 right this round/i)).toBeVisible()
       const back = done.getByRole('link', { name: /Back to Division with remainders/ })
       expect(back.getAttribute('href')).toContain('arith.word.multi_step')
       if (i === 5) {

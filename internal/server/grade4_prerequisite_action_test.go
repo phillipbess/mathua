@@ -106,7 +106,7 @@ func TestGrade4PrerequisiteActionSentinel(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	raw := familyRequest(t, h, who, "GET", "/api/lessons/arith.dec.intro/readiness", "", 200)
+	raw := familyRequest(t, h, who, "GET", "/api/lessons/arith.div.remainder/readiness", "", 200)
 	var out struct {
 		Prerequisites []struct {
 			ConceptID, PracticeHold string
