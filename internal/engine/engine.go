@@ -438,6 +438,11 @@ type Anchor struct {
 	// Optional Grade 4 retry information. Keep it beside the key so the
 	// learner sees neither the operation nor the answer before grading.
 	PracticeFocus string `json:"practice_focus,omitempty"`
+	// Optional Grade 4 served-item skill demand resolved once from the
+	// authored generator problem and persisted alongside the key so restarts,
+	// targeted recovery and shadow observation read the exact same skills.
+	SkillDemand    []string `json:"skill_demand,omitempty"`
+	HasSkillDemand bool     `json:"has_skill_demand,omitempty"`
 	// Difficulty the served question was produced at, or nil when it is genuinely unknown
 	// (a curated question with no recorded difficulty).
 	//
@@ -447,6 +452,12 @@ type Anchor struct {
 	// attempt is credited with the difficulty of the question that was served rather than
 	// whatever the grading path happens to know.
 	Difficulty *float64 `json:"difficulty,omitempty"`
+}
+
+// Grade4ProblemSkillDemand resolves the canonical Grade 4 skill IDs actually
+// exercised by p using this engine's live DAG.
+func (e *Engine) Grade4ProblemSkillDemand(conceptID string, kpOrdinal int, p generator.Problem) []string {
+	return Grade4ProblemSkillDemand(e.dag, conceptID, kpOrdinal, p)
 }
 
 // SetStudyAnchor stores a single anchor for a concept (question key "").
@@ -1803,11 +1814,16 @@ func (e *Engine) SubmitAnswer(sessionID, studentID, attemptID, answer string, el
 			as.consecutiveMisses++
 		}
 		wasHalted := as.halted
-		var demoted []string
-		// In Grade 4 mode, wait for two consecutive misses before demoting provisional
-		// prerequisites so one isolated careless typo never locks a capable learner out.
+		// A review keeps its own scoring and halt. Only two matching
+		// errors may change the status of a provisional foundation.
+		var demoted, implicated []string
+		scoped := false
 		if !e.grade4 || as.consecutiveMisses >= 2 {
-			demoted, _ = e.CheckProvisionalFallback(studentID, sessionFields.conceptID)
+			if e.grade4 {
+				item := storage.AttemptEntry{StudentID: studentID, ConceptID: ga.conceptID, Source: ga.source, Question: ga.questionText, Answer: answer, Expected: sessionFields.expectedAnswer}
+				_, implicated, scoped = e.grade4Recovery(item, ga, as.consecutiveMisses, 0)
+			}
+			demoted, _ = e.checkProvisionalFallbackForSkills(studentID, ga.conceptID, implicated, scoped)
 		}
 		if as.consecutiveMisses >= 2 && !wasHalted {
 			halted = true
@@ -1824,14 +1840,16 @@ func (e *Engine) SubmitAnswer(sessionID, studentID, attemptID, answer string, el
 					e.mu.Unlock()
 				}
 				var targets []string
-				if kp := c.KnowledgePointByOrdinal(sessionFields.kpOrdinal); kp != nil {
+				if scoped {
+					targets = e.resolveRemedialPrerequisitesForSkills(studentID, ga.conceptID, implicated, true)
+				} else if kp := c.KnowledgePointByOrdinal(sessionFields.kpOrdinal); kp != nil {
 					for _, req := range kp.KeyPrerequisites {
 						if e.dag.Concept(req) != nil {
 							targets = append(targets, req)
 						}
 					}
 				}
-				if len(targets) == 0 {
+				if !scoped && len(targets) == 0 {
 					targets = e.resolveRemedialPrerequisites(studentID, sessionFields.conceptID)
 				}
 				targets = e.filterGrade4RemedialTargets(studentID, targets)
@@ -2187,6 +2205,45 @@ func (e *Engine) SubmitStudyAnswer(studentID, conceptID, answer string, elapsedS
 	return e.submitStudyAnswer(studentID, conceptID, answer, elapsedSeconds, questionText, "")
 }
 
+// ReplayStudySubmission looks up an already-committed study submission by
+// idempotency key without recording any new attempt. Used when a learner
+// retries a lost response after the committed answer locked the topic.
+func (e *Engine) ReplayStudySubmission(studentID, conceptID, answer string, elapsedSeconds float64, questionText, submissionID string) (*AnswerResult, bool, error) {
+	lock := e.studySubmissionLock(studentID)
+	lock.Lock()
+	defer lock.Unlock()
+	return e.replayStudySubmissionLocked(studentID, conceptID, answer, elapsedSeconds, questionText, submissionID)
+}
+
+func (e *Engine) replayStudySubmissionLocked(studentID, conceptID, answer string, elapsedSeconds float64, questionText, submissionID string) (*AnswerResult, bool, error) {
+	if studentID == "" || submissionID == "" || e.repo == nil {
+		return nil, false, nil
+	}
+	store, ok := e.repo.(storage.StudySubmissionStore)
+	if !ok {
+		return nil, false, nil
+	}
+	existing, err := store.GetStudySubmission(studentID, "study", submissionID)
+	if err != nil {
+		return nil, false, err
+	}
+	if existing == nil {
+		return nil, false, nil
+	}
+	wantHash := studySubmissionHash(studentID, conceptID, answer, elapsedSeconds, questionText)
+	if existing.RequestHash != wantHash {
+		return nil, true, storage.ErrStudySubmissionPayloadMismatch
+	}
+	if existing.ResponseJSON == "" {
+		return nil, true, storage.ErrStudySubmissionInProgress
+	}
+	return &AnswerResult{
+		ResponseJSON: existing.ResponseJSON,
+		AttemptRowID: existing.AttemptID,
+		Replayed:     true,
+	}, true, nil
+}
+
 // SubmitStudyAnswerWithSubmission is the idempotent study path. submissionID
 // is chosen by the client once per logical answer and replayed by its retry
 // layer. The same id with the same payload returns the stored response and
@@ -2196,20 +2253,8 @@ func (e *Engine) SubmitStudyAnswerWithSubmission(studentID, conceptID, answer st
 	lock.Lock()
 	defer lock.Unlock()
 	if e.grade4 && e.IsGrade4ConceptCooledDown(studentID, conceptID) {
-		if store, ok := e.repo.(storage.StudySubmissionStore); ok && submissionID != "" {
-			if existing, err := store.GetStudySubmission(studentID, "study", submissionID); err == nil && existing != nil {
-				if existing.RequestHash != studySubmissionHash(studentID, conceptID, answer, elapsedSeconds, questionText) {
-					return nil, storage.ErrStudySubmissionPayloadMismatch
-				}
-				if existing.ResponseJSON == "" {
-					return nil, storage.ErrStudySubmissionInProgress
-				}
-				return &AnswerResult{
-					ResponseJSON: existing.ResponseJSON,
-					AttemptRowID: existing.AttemptID,
-					Replayed:     true,
-				}, nil
-			}
+		if res, found, err := e.replayStudySubmissionLocked(studentID, conceptID, answer, elapsedSeconds, questionText, submissionID); found || err != nil {
+			return res, err
 		}
 		return nil, ErrGrade4ConceptCooledDown
 	}
@@ -2318,6 +2363,8 @@ func (e *Engine) submitAnswerWithTask(studentID, conceptID, answer, expected str
 		return nil, fmt.Errorf("%w: %q", ErrUnknownConcept, conceptID)
 	}
 	var practiceFocus string
+	var skillDemand []string
+	var hasSkillDemand bool
 	if useAnchor {
 		anchor, found := e.studyAnchorFor(studentID, conceptID, questionText)
 		if !found || anchor.Answer == "" {
@@ -2327,8 +2374,15 @@ func (e *Engine) submitAnswerWithTask(studentID, conceptID, answer, expected str
 			return nil, ErrNoStudyAnchor
 		}
 		expected = anchor.Answer
-		if e.grade4 && sourceForTaskType(taskType) == "practice" {
+		if e.grade4 && sourceForTaskType(taskType) == "practice" && concepts.IsGrade4Approved(conceptID) {
 			practiceFocus = anchor.PracticeFocus
+			if anchor.HasSkillDemand {
+				skillDemand = append([]string(nil), anchor.SkillDemand...)
+				hasSkillDemand = true
+			} else if questionText != "" {
+				skillDemand = Grade4QuestionSkillDemand(e.dag, conceptID, 0, questionText, practiceFocus)
+				hasSkillDemand = true
+			}
 		}
 		// The anchor is the record of what was served, so it wins over the argument. This
 		// is the study path's equivalent of the quiz passing LastProblem.Difficulty: both
@@ -2417,6 +2471,8 @@ func (e *Engine) submitAnswerWithTask(studentID, conceptID, answer, expected str
 		operation:      operation,
 		source:         sourceForTaskType(taskType),
 		practiceFocus:  practiceFocus,
+		skillDemand:    skillDemand,
+		hasSkillDemand: hasSkillDemand,
 	}
 	var newStatus mastery.Status
 	var evidence mastery.Evidence
@@ -2472,6 +2528,9 @@ func (e *Engine) submitAnswerWithTask(studentID, conceptID, answer, expected str
 
 	// PR 1.5: negative XP for rushing/guessing + halt flag at 2 consecutive misses.
 	missKey := studentID + "|" + conceptID
+	if e.grade4 && ga.source != "practice" {
+		missKey += "|" + ga.source
+	}
 	halted := false
 	var remedial []string
 	var demoted []string
@@ -2479,9 +2538,16 @@ func (e *Engine) submitAnswerWithTask(studentID, conceptID, answer, expected str
 	if !gr.Correct {
 		e.studyMisses[missKey]++
 		missCount := e.studyMisses[missKey]
+		var implicated []string
+		scopedRecovery := false
+		if e.grade4 {
+			e.mu.Unlock()
+			missCount, implicated, scopedRecovery = e.grade4Recovery(attemptEntry, ga, missCount, xpAttemptID)
+			e.mu.Lock()
+		}
 		if !e.grade4 || missCount >= 2 {
 			e.mu.Unlock()
-			demoted, _ = e.CheckProvisionalFallback(studentID, conceptID)
+			demoted, _ = e.checkProvisionalFallbackForSkills(studentID, conceptID, implicated, scopedRecovery)
 			e.mu.Lock()
 			if len(demoted) > 0 {
 				halted = true
@@ -2492,12 +2558,14 @@ func (e *Engine) submitAnswerWithTask(studentID, conceptID, answer, expected str
 			xp = 0
 			c := e.dag.Concept(conceptID)
 			if c != nil {
-				targets := e.filterGrade4RemedialTargets(studentID, e.resolveRemedialPrerequisites(studentID, conceptID))
+				targets := e.filterGrade4RemedialTargets(studentID, e.resolveRemedialPrerequisitesForSkills(studentID, conceptID, implicated, scopedRecovery))
 				if len(targets) > 0 {
 					_ = e.repo.EnqueueRemedial(studentID, targets...)
 					remedial = append(remedial, targets...)
 				}
-				remedial = append(remedial, conceptID)
+				if !scopedRecovery || len(targets) > 0 {
+					remedial = append(remedial, conceptID)
+				}
 			}
 		}
 		if e.grade4 && halted {
@@ -2682,21 +2750,31 @@ func (e *Engine) commitStudyAnswer(studentID, conceptID, submissionID, answer st
 		return nil, fmt.Errorf("idempotent study storage is not available")
 	}
 	missKey := studentID + "|" + conceptID
+	if e.grade4 && ga.source != "practice" {
+		missKey += "|" + ga.source
+	}
 	halted := false
 	var remedial []string
+	var implicated []string
+	scopedRecovery := false
 	var missCount, rushCount int
 	if !gr.Correct {
 		e.mu.Lock()
 		missCount = e.studyMisses[missKey] + 1
 		rushCount = e.studyRush[missKey]
 		e.mu.Unlock()
+		if e.grade4 {
+			missCount, implicated, scopedRecovery = e.grade4Recovery(attemptEntry, ga, missCount, 0)
+		}
 		if missCount >= 2 {
 			halted = true
 			xp = 0
 			if c := e.dag.Concept(conceptID); c != nil {
-				targets := e.filterGrade4RemedialTargets(studentID, e.resolveRemedialPrerequisites(studentID, conceptID))
+				targets := e.filterGrade4RemedialTargets(studentID, e.resolveRemedialPrerequisitesForSkills(studentID, conceptID, implicated, scopedRecovery))
 				remedial = append(remedial, targets...)
-				remedial = append(remedial, conceptID)
+				if !scopedRecovery || len(targets) > 0 {
+					remedial = append(remedial, conceptID)
+				}
 			}
 		}
 		if !dontKnow && elapsed < xppolicy.RushSeconds {
@@ -2806,7 +2884,7 @@ func (e *Engine) commitStudyAnswer(studentID, conceptID, submissionID, answer st
 		TopicSpeed:                topicSpeed,
 		XPAmount:                  xp,
 		XPReason:                  xpReasonForOperation(ga.operation),
-		Effects:                   e.studyEffectsFor(ga.source, conceptID, ga.attemptID, gr.Correct, halted, remedial),
+		Effects:                   e.studyEffectsForDemand(ga.source, conceptID, ga.attemptID, gr.Correct, halted, remedial, ga.skillDemand, ga.hasSkillDemand, implicated, scopedRecovery),
 	})
 	if err != nil {
 		return nil, err
@@ -3315,12 +3393,40 @@ func (e *Engine) filterGrade4RemedialTargets(studentID string, targets []string)
 // it falls back to the concept's prerequisites in the DAG (e.dag.PrereqsOf), selecting the weakest
 // prerequisite (unseen or in-progress first, then lowest streak).
 func (e *Engine) resolveRemedialPrerequisites(studentID string, conceptID string) []string {
+	return e.resolveRemedialPrerequisitesForSkills(studentID, conceptID, nil, false)
+}
+
+func (e *Engine) resolveRemedialPrerequisitesForSkills(studentID string, conceptID string, allowed []string, scoped bool) []string {
 	if e.dag == nil {
 		return nil
 	}
 	c := e.dag.Concept(conceptID)
 	if c == nil {
 		return nil
+	}
+	if scoped {
+		if len(allowed) == 0 {
+			return nil
+		}
+		allowedSet := make(map[string]bool, len(allowed))
+		for _, id := range allowed {
+			allowedSet[id] = true
+		}
+		out := make([]string, 0, len(allowed))
+		seen := make(map[string]bool, len(allowed))
+		for _, kp := range c.KeyPrerequisites {
+			if allowedSet[kp] && !seen[kp] && e.dag.Concept(kp) != nil {
+				seen[kp] = true
+				out = append(out, kp)
+			}
+		}
+		for _, id := range allowed {
+			if !seen[id] && e.dag.Concept(id) != nil {
+				seen[id] = true
+				out = append(out, id)
+			}
+		}
+		return out
 	}
 
 	var keyPrereqs []string
@@ -4039,6 +4145,10 @@ func (e *Engine) resolveConceptID(idOrLabel string) string {
 // LEARNING, marks with high weakness (0.8) and streak 0, persists to storage
 // and schedules for remedial study first.
 func (e *Engine) CheckProvisionalFallback(studentID, conceptID string) ([]string, error) {
+	return e.checkProvisionalFallbackForSkills(studentID, conceptID, nil, false)
+}
+
+func (e *Engine) checkProvisionalFallbackForSkills(studentID, conceptID string, allowed []string, scoped bool) ([]string, error) {
 	if e.dag == nil {
 		return nil, nil
 	}
@@ -4046,9 +4156,22 @@ func (e *Engine) CheckProvisionalFallback(studentID, conceptID string) ([]string
 	if c == nil {
 		return nil, nil
 	}
+	if scoped && len(allowed) == 0 {
+		return nil, nil
+	}
+	var allowedSet map[string]bool
+	if scoped {
+		allowedSet = make(map[string]bool, len(allowed))
+		for _, id := range allowed {
+			allowedSet[id] = true
+		}
+	}
 	now := nowUTC()
 	var demoted []string
 	for _, prereqID := range c.Prerequisites {
+		if scoped && !allowedSet[prereqID] {
+			continue
+		}
 		p, err := e.repo.GetProgress(studentID, prereqID)
 		if err != nil {
 			return nil, fmt.Errorf("load prerequisite progress %s: %w", prereqID, err)
@@ -4445,7 +4568,15 @@ func (e *Engine) propagateWeakness(studentID string) error {
 		}
 		if w > 0.4 {
 			src := progress[cid]
+			var implicatedSet map[string]bool
+			scopedWeakness := false
+			if e.grade4 {
+				implicatedSet, scopedWeakness = e.grade4ImplicatedPrereqsFromHistory(studentID, cid)
+			}
 			for _, prereq := range e.dag.PrereqsOf(cid) {
+				if scopedWeakness && !implicatedSet[prereq.ID] {
+					continue
+				}
 				if e.grade4 {
 					// Once a prerequisite has been directly cleared by placement
 					// (non-provisional: all probes right, low weakness) or practiced
@@ -4810,6 +4941,8 @@ func (e *Engine) buildEvidenceWindow(studentID, conceptID string, current master
 // gradedAttempt is what one graded answer contributes to a concept's progress.
 type gradedAttempt struct {
 	practiceFocus  string
+	skillDemand    []string
+	hasSkillDemand bool
 	attemptID      string
 	studentID      string
 	conceptID      string
@@ -5192,21 +5325,40 @@ func (e *Engine) allocateImplicitCreditErr(o gradedAttempt) error {
 		return nil
 	}
 	c := e.dag.Concept(o.conceptID)
-	if c == nil || len(c.Encompasses) == 0 {
+	if c == nil {
 		return nil
 	}
 	cs, ok := e.repo.(storage.CreditStore)
 	if !ok {
 		return nil
 	}
-	cands := make([]storage.CreditCandidate, 0, len(c.Encompasses))
-	for _, eid := range c.Encompasses {
-		if eid == o.conceptID {
+	var targets []string
+	rawUnits := repetition.Micro
+	if e.grade4 && concepts.IsGrade4Approved(o.conceptID) {
+		rawUnits = Grade4ShadowUnitPerSkill
+		if o.hasSkillDemand {
+			targets = g4CleanSkillIDs(e.dag, o.conceptID, o.skillDemand)
+		} else if o.questionText != "" {
+			targets = Grade4QuestionSkillDemand(e.dag, o.conceptID, o.kpOrdinal, o.questionText, o.practiceFocus)
+		} else {
+			targets = nil
+		}
+	} else {
+		targets = c.Encompasses
+	}
+	if len(targets) == 0 {
+		return nil
+	}
+	cands := make([]storage.CreditCandidate, 0, len(targets))
+	seenTargets := make(map[string]bool, len(targets))
+	for _, eid := range targets {
+		if eid == o.conceptID || seenTargets[eid] {
 			continue
 		}
+		seenTargets[eid] = true
 		cands = append(cands, storage.CreditCandidate{
 			ConceptID: eid,
-			RawUnits:  repetition.Micro,
+			RawUnits:  rawUnits,
 		})
 	}
 	if len(cands) == 0 {

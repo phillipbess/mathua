@@ -289,6 +289,29 @@ func grade4OverlayEnabled() bool {
 	return os.Getenv("MATHUA_GRADE4") == "1"
 }
 
+// grade4InterferenceGroups pairs Grade 4 topics that learners easily confuse
+// when introduced back-to-back (applied in MATHUA_GRADE4=1 only). Scheduler
+// Recommend uses these as a soft tie preference between comparable new lessons
+// while preserving due reviews, direct repair, resume and deliberate contrast.
+var grade4InterferenceGroups = map[string]string{
+	"geo.quad.area":          "g4.area_perimeter",
+	"geo.quad.perimeter":     "g4.area_perimeter",
+	"arith.factor.find":      "g4.factor_multiple",
+	"arith.factor.multiple":  "g4.factor_multiple",
+	"arith.factor.prime":     "g4.prime_composite",
+	"arith.factor.composite": "g4.prime_composite",
+	"arith.round.hundreds":   "g4.round_places",
+	"arith.round.thousands":  "g4.round_places",
+	"frac.mixed.add":         "g4.mixed_ops",
+	"frac.mixed.sub":         "g4.mixed_ops",
+	"frac.add.same":          "frac.ops",
+	"frac.sub.same":          "frac.ops",
+	"arith.dec.intro":        "g4.dec_place",
+	"arith.dec.compare":      "g4.dec_place",
+	"arith.add.carry":        "g4.add_sub_regroup",
+	"arith.sub.borrow":       "g4.add_sub_regroup",
+}
+
 func applyGrade4Overlay(raw []Concept) {
 	idx := make(map[string]*Concept, len(raw))
 	for i := range raw {
@@ -301,6 +324,11 @@ func applyGrade4Overlay(raw []Concept) {
 	for id, title := range grade4ApprovedTitles {
 		if c := idx[id]; c != nil {
 			c.Label = title
+		}
+	}
+	for id, group := range grade4InterferenceGroups {
+		if c := idx[id]; c != nil {
+			c.InterferenceGroup = group
 		}
 	}
 	for id, ov := range grade4PrereqOverrides {

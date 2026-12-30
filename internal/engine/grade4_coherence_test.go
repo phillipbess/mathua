@@ -2340,7 +2340,8 @@ func TestGrade4SweepSliceAExperienceAndGrader(t *testing.T) {
 
 	// 4. Capable-but-careless provisional lockout protection across BOTH durable outbox
 	//    (SubmitStudyAnswerWithSubmission) AND session (SubmitAnswer) paths:
-	//    Under Grade 4, miss #1 preserves provisional prereqs; miss #2 demotes them AND populates Remedial.
+	//    In Grade 4, pause after two misses. Only revisit prerequisites
+	//    that teach the missing step. No-trade addition cannot teach carrying.
 	//    Under flag-off, miss #1 still demotes (upstream parity).
 	for _, g4 := range []bool{true, false} {
 		if g4 {
@@ -2387,7 +2388,7 @@ func TestGrade4SweepSliceAExperienceAndGrader(t *testing.T) {
 			t.Fatal(err)
 		}
 		e2.SetStudyAnchor(u, targetCID, "43")
-		r1, err := e2.SubmitStudyAnswerWithSubmission(u, targetCID, "42", 5.0, "28 + 15 = ?", "outbox-sub-1")
+		r1, err := e2.SubmitStudyAnswerWithSubmission(u, targetCID, "33", 5.0, "28 + 15 = ?", "outbox-sub-1")
 		if err != nil || r1.Correct {
 			t.Fatalf("outbox g4=%v miss #1 unexpected: res=%+v err=%v", g4, r1, err)
 		}
@@ -2410,8 +2411,8 @@ func TestGrade4SweepSliceAExperienceAndGrader(t *testing.T) {
 			}
 			_ = e2.ProcessStudyEffects(u, 20)
 			pAfter2, err := st2.GetProgress(u, prereqCID)
-			if err != nil || pAfter2 == nil || pAfter2.Status != "LEARNING" {
-				t.Fatalf("Grade 4 outbox miss #2 must demote provisional prereq %s to LEARNING, got %+v", prereqCID, pAfter2)
+			if err != nil || pAfter2 == nil || pAfter2.Status != "PRACTICING" || !pAfter2.IsProvisional {
+				t.Fatalf("two dropped tens should keep support in the carrying lesson, got %+v", pAfter2)
 			}
 		}
 
@@ -2481,11 +2482,14 @@ func TestGrade4SweepSliceAExperienceAndGrader(t *testing.T) {
 				t.Fatalf("Grade 4 SubmitAnswer miss #2 must halt: res=%+v err=%v", sr2, err)
 			}
 			ps2, err := st2.GetProgress(uS, prereqCID)
-			if err != nil || ps2 == nil || ps2.Status != "LEARNING" {
-				t.Fatalf("Grade 4 SubmitAnswer miss #2 must demote provisional prereq %s to LEARNING, got %+v", prereqCID, ps2)
+			if err != nil || ps2 == nil || ps2.Status != "MASTERED" || !ps2.IsProvisional {
+				t.Fatalf("two guesses do not identify a prerequisite to demote, got %+v", ps2)
 			}
 			foundTarget := false
 			for _, id := range sr2.Remedial {
+				if id == prereqCID {
+					t.Fatalf("unexplained guesses queued unrelated remedy %s", id)
+				}
 				if id == targetCID {
 					foundTarget = true
 				}
@@ -4753,10 +4757,10 @@ func TestGrade4CooldownRemedialSkipsDirectPlacementClearedPrereq(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Four consecutive misses on arith.sub.zeros trigger halt, remedial enqueue and daily cooldown.
+	// Four consecutive borrowing-across-zero misses on arith.sub.zeros trigger halt, remedial enqueue and daily cooldown.
 	for i := 0; i < 4; i++ {
 		eng.SetStudyAnchor(st.ID, "arith.sub.zeros", fmt.Sprintf("%d", 275-i))
-		res, err := eng.SubmitStudyAnswerWithSubmission(st.ID, "arith.sub.zeros", "999999", 6.0, fmt.Sprintf("400 - %d = ?", 125+i), fmt.Sprintf("live01-sub-%d", i+1))
+		res, err := eng.SubmitStudyAnswerWithSubmission(st.ID, "arith.sub.zeros", fmt.Sprintf("%d", 375-i), 6.0, fmt.Sprintf("400 - %d = ?", 125+i), fmt.Sprintf("live01-sub-%d", i+1))
 		if err != nil || res.Correct {
 			t.Fatalf("miss %d unexpected: res=%+v err=%v", i+1, res, err)
 		}

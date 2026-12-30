@@ -1006,6 +1006,9 @@ describe('Nightfall LearnStepper resume and UX', () => {
     fireEvent.change(await screen.findByLabelText('Your answer'), { target: { value: '3/4' } })
     fireEvent.click(screen.getByRole('button', { name: 'Check' }))
 
+    expect(await screen.findByText(cue)).toBeInTheDocument()
+    expect(screen.queryByText(worked)).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Show worked answer' }))
     expect(await screen.findByText(worked)).toBeInTheDocument()
     expect(screen.getAllByText(cue)).toHaveLength(1)
   })
@@ -1798,6 +1801,8 @@ describe('Nightfall LearnStepper resume and UX', () => {
     fireEvent.click(screen.getByRole('button', { name: /D\s*414/i }))
     fireEvent.click(screen.getByRole('button', { name: 'Check' }))
     expect(await screen.findByText(/You answered “D” \(414\)/)).toBeInTheDocument()
+    expect(screen.queryByText('1,285')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Show worked answer' }))
     expect(screen.getByText('1,285')).toBeInTheDocument()
   })
 
@@ -1996,14 +2001,120 @@ describe('Nightfall LearnStepper resume and UX', () => {
     await waitFor(() => expect(api.submitStudyAnswer).toHaveBeenCalledTimes(1))
     expect(api.submitStudyAnswer).toHaveBeenCalledWith('arith.sub.zeros', '11', expect.any(Number), subQ)
     expect(await screen.findByTestId('sub-zeros-conservation')).toHaveTextContent('600 + 0 + 0 = 600')
+    expect(screen.queryByTestId('sub-zeros-proof')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Show worked answer' }))
     const proof = screen.getByTestId('sub-zeros-proof')
     expect(screen.getByText('Watch the middle zero.').compareDocumentPosition(proof) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     second.unmount()
     render(<LearnStepper conceptId="arith.sub.zeros" />)
     expect(await screen.findByText('Watch the middle zero.')).toBeVisible()
+    expect(screen.queryByTestId('sub-zeros-proof')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Show worked answer' }))
     expect(screen.getByTestId('sub-zeros-proof')).toBeVisible()
     expect(screen.getAllByRole('button', { name: 'Check' })).toHaveLength(1)
     expect(api.submitStudyAnswer).toHaveBeenCalledTimes(1)
+  })
+
+  it('hides worked answer behind Show worked answer when a usable cue exists, preserving reload, second-miss support, no-cue help and fresh retry', async () => {
+    const kit1 = 'Each lantern kit uses 9 top panes and 10 side panes. How many glass panes are needed for 6 kits? (enter a number)'
+    const kit2 = 'Each lantern kit uses 8 top panes and 7 side panes. How many glass panes are needed for 4 kits? (enter a number)'
+    const kit3 = 'Each lantern kit uses 5 top panes and 12 side panes. How many glass panes are needed for 3 kits? (enter a number)'
+    let savedBookmark: api.Grade4LessonState | null = null
+    vi.mocked(api.getLessonKPs).mockResolvedValue({
+      concept_id: 'arith.word.multi_step',
+      kps: [{ ordinal: 1, label: 'Two-step problems', subgoals: ['Find the amount for one kit first.'], worked_example: '4 kits of 5 + 6 = 44.', assets: [] }],
+      diagram: null,
+    } as never)
+    vi.mocked(api.getLessonReadiness).mockResolvedValue({
+      concept_id: 'arith.word.multi_step', eligible: true, state: 'available', prerequisites: [],
+    } as never)
+    vi.mocked(api.getLessonState).mockImplementation(async () => ({
+      authoritative: true,
+      state: savedBookmark,
+      clientSeq: savedBookmark?.client_seq ?? 0,
+    }))
+    vi.mocked(api.saveLessonState).mockImplementation(async st => {
+      savedBookmark = st
+      return true
+    })
+    vi.mocked(api.getLessonPractice).mockResolvedValue({
+      questions: [
+        { question: kit1, answer_hint: 'Enter one whole number.', answer_input_mode: 'numeric' },
+        { question: kit2, answer_hint: 'Enter one whole number.', answer_input_mode: 'numeric' },
+        { question: kit3, answer_hint: 'Enter one whole number.', answer_input_mode: 'numeric' },
+      ],
+    } as never)
+    vi.mocked(api.submitStudyAnswer)
+      .mockResolvedValueOnce({
+        correct: false,
+        feedback: 'Incorrect',
+        diagnosis: 'That is the number of panes for 1 kit. Now multiply by the number of kits.',
+        explanation: 'Step 1: 9 + 10 = 19 panes per kit. Step 2: 19 x 6 = 114 panes in all.',
+        expected_answer: '114',
+        practice_focus: 'add_mul',
+        xp: 0,
+        streak: 0,
+      } as never)
+      .mockResolvedValueOnce({
+        correct: false,
+        feedback: 'Incorrect',
+        diagnosis: 'That is the number of panes for 1 kit. Now multiply by the number of kits.',
+        explanation: 'Step 1: 8 + 7 = 15 panes per kit. Step 2: 15 x 4 = 60 panes in all.',
+        expected_answer: '60',
+        practice_focus: 'add_mul',
+        halted: true,
+        xp: 0,
+        streak: 0,
+      } as never)
+      .mockResolvedValueOnce({
+        correct: false,
+        feedback: 'Incorrect',
+        diagnosis: '',
+        explanation: 'Step 1: 5 + 12 = 17. Step 2: 17 x 3 = 51.',
+        expected_answer: '51',
+        xp: 0,
+        streak: 0,
+      } as never)
+
+    const first = render(<LearnStepper conceptId="arith.word.multi_step" />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Next →' }))
+    fireEvent.change(await screen.findByLabelText('Your answer'), { target: { value: '19' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Check' }))
+
+    // Cue is visible immediately; Answer 114 and worked steps stay collapsed; fresh retry is ready with no forced tap.
+    expect(await screen.findByText(/panes for 1 kit/i)).toBeVisible()
+    expect(screen.queryByText('114')).toBeNull()
+    expect(screen.queryByText(/19 x 6 = 114/)).toBeNull()
+    const revealBtn = screen.getByRole('button', { name: 'Show worked answer' })
+    expect(revealBtn).toHaveAttribute('aria-expanded', 'false')
+    expect(await screen.findByText(kit2)).toBeVisible()
+
+    // Disclosing reveals 114 and worked steps; reload resets the disclosure to collapsed.
+    fireEvent.click(revealBtn)
+    expect(screen.getByRole('button', { name: 'Hide worked answer' })).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByText('114')).toBeVisible()
+    expect(screen.getByText(/19 x 6 = 114/)).toBeVisible()
+    first.unmount()
+
+    const reloaded = render(<LearnStepper conceptId="arith.word.multi_step" />)
+    expect(await screen.findByText(/panes for 1 kit/i)).toBeVisible()
+    expect(screen.queryByText('114')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Show worked answer' })).toHaveAttribute('aria-expanded', 'false')
+
+    // Learner can answer the fresh retry directly without tapping Show worked answer; second miss shows Step-by-step check immediately while hiding 60.
+    const inputs = screen.getAllByLabelText('Your answer')
+    fireEvent.change(inputs[inputs.length - 1]!, { target: { value: '15' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Check' }))
+    expect(await screen.findByTestId('second-miss-scaffold')).toBeVisible()
+    expect(screen.queryByText('60')).toBeNull()
+
+    // Miss without a usable cue shows Answer 51 and How immediately with no disclosure gate.
+    const inputs3 = await screen.findAllByLabelText('Your answer')
+    fireEvent.change(inputs3[inputs3.length - 1]!, { target: { value: '99' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Check' }))
+    expect(await screen.findByText('51')).toBeVisible()
+    expect(screen.getByText(/17 x 3 = 51/)).toBeVisible()
+    reloaded.unmount()
   })
 
   it('R1: arith.place.expanded KP2 guides 6048/1 and 6049/1 neutrally without submitting, accepts 6,048 once and scores sibling 8,206 as a miss', async () => {

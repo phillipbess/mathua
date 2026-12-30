@@ -695,6 +695,8 @@ describe('Nightfall calm polish: sound, study block, non-punitive feedback and c
     fireEvent.click(screen.getByRole('button', { name: 'Check' }))
 
     const cue = await screen.findByText(/Tenths and hundredths are different-sized pieces/i)
+    expect(screen.queryByText('Answer:')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Show worked answer' }))
     const ansLabel = screen.getByText('Answer:')
     expect(cue.compareDocumentPosition(ansLabel) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
@@ -722,6 +724,8 @@ describe('Nightfall calm polish: sound, study block, non-punitive feedback and c
     fireEvent.click(screen.getByRole('button', { name: 'Check' }))
 
     const cue = await screen.findByText(/61\/8 has the right value, now trade 56\/8 for 7 wholes/i)
+    expect(screen.queryByText('Answer:')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Show worked answer' }))
     const ansLabel = screen.getByText('Answer:')
     expect(cue.compareDocumentPosition(ansLabel) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
@@ -1171,13 +1175,13 @@ describe('Nightfall calm polish: sound, study block, non-punitive feedback and c
     typeAnswer(await findAnswerField(), '1001')
     fireEvent.click(screen.getByRole('button', { name: 'Check' }))
 
-    // First cue renders once and strictly before the worked solution.
+    // First cue renders once; worked solution stays collapsed until Show worked answer.
     const cues = await screen.findAllByText(cueText)
     expect(cues).toHaveLength(1)
-    const worked = screen.getByText(/Round 745 to 700 and 293 to 300/)
-    expect(cues[0].compareDocumentPosition(worked) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(screen.queryByText(/Round 745 to 700 and 293 to 300/)).toBeNull()
 
-    // Opt in to Read aloud and confirm the cue is spoken before the worked rounding steps.
+    // Opt in to Read aloud: while collapsed, Read aloud speaks only the cue; after
+    // Show worked answer, it speaks the cue strictly before the worked rounding steps.
     const spoken: string[] = []
     class MockUtterance {
       text: string
@@ -1198,8 +1202,16 @@ describe('Nightfall calm polish: sound, study block, non-punitive feedback and c
     act(() => { setNightfallReadAloudEnabled(true) })
     fireEvent.click(within(card).getByRole('button', { name: 'Read aloud' }))
     expect(spoken).toHaveLength(1)
-    expect(spoken[0].indexOf('end in 00')).toBeGreaterThanOrEqual(0)
-    expect(spoken[0].indexOf('end in 00')).toBeLessThan(spoken[0].indexOf('Round 745 to 700'))
+    expect(spoken[0]).toContain('end in 00')
+    expect(spoken[0]).not.toContain('Round 745 to 700')
+
+    fireEvent.click(within(card).getByRole('button', { name: 'Show worked answer' }))
+    const worked = screen.getByText(/Round 745 to 700 and 293 to 300/)
+    expect(cues[0].compareDocumentPosition(worked) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    fireEvent.click(within(card).getByRole('button', { name: 'Read aloud' }))
+    expect(spoken).toHaveLength(2)
+    expect(spoken[1].indexOf('end in 00')).toBeGreaterThanOrEqual(0)
+    expect(spoken[1].indexOf('end in 00')).toBeLessThan(spoken[1].indexOf('Round 745 to 700'))
 
     // A genuinely new retry prompt is served after the miss.
     expect(await screen.findByText(retryQ)).toBeInTheDocument()
@@ -1251,6 +1263,12 @@ describe('Nightfall calm polish: sound, study block, non-punitive feedback and c
     act(() => { setNightfallReadAloudEnabled(true) })
     const card = visible.closest('[data-feedback-card="miss"]')
     const feedback = card ? within(card as HTMLElement) : screen
+    if (route === 'Learn') {
+      fireEvent.click(await feedback.findByRole('button', { name: 'Read aloud' }))
+      expect(spoken).toEqual(['That change is too high. Start at 3 dollars and 65 cents. Count up to a whole dollar if needed. How many more whole dollars, if any, reach 5 dollars?'])
+      spoken.length = 0
+      fireEvent.click(feedback.getByRole('button', { name: 'Show worked answer' }))
+    }
     fireEvent.click(await feedback.findByRole('button', { name: 'Read aloud' }))
     expect(spoken).toEqual(['That change is too high. Start at 3 dollars and 65 cents. Count up to a whole dollar if needed. How many more whole dollars, if any, reach 5 dollars? Count up from 3 dollars and 65 cents to 4 dollars. Then add 1 dollar.'])
   })
@@ -1340,20 +1358,27 @@ describe('Nightfall calm polish: sound, study block, non-punitive feedback and c
 
       const cues = await screen.findAllByText(tc.cue)
       expect(cues).toHaveLength(1)
+      expect(screen.queryByText('Answer:')).toBeNull()
+      const card = cues[0].closest('[data-feedback-card="miss"]') as HTMLElement
+      expect(within(card).queryByRole('button', { name: /Read aloud/i })).toBeNull()
+      act(() => { setNightfallReadAloudEnabled(true) })
+      fireEvent.click(within(card).getByRole('button', { name: 'Read aloud' }))
+      expect(spoken).toHaveLength(1)
+      expect(spoken[0]).toContain(tc.cue)
+      expect(spoken[0]).not.toContain('Write both in hundredths:')
+
+      fireEvent.click(within(card).getByRole('button', { name: 'Show worked answer' }))
       const ansLabel = screen.getByText('Answer:')
       const tailEl = screen.getByText(/Write both in hundredths:/)
       expect(cues[0].compareDocumentPosition(ansLabel) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
       expect(ansLabel.compareDocumentPosition(tailEl) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
       expect(tailEl.textContent).not.toContain(tc.cue)
 
-      const card = cues[0].closest('[data-feedback-card="miss"]') as HTMLElement
-      expect(within(card).queryByRole('button', { name: /Read aloud/i })).toBeNull()
-      act(() => { setNightfallReadAloudEnabled(true) })
       fireEvent.click(within(card).getByRole('button', { name: 'Read aloud' }))
-      expect(spoken).toHaveLength(1)
-      expect(spoken[0].indexOf(tc.cue)).toBeGreaterThanOrEqual(0)
-      expect(spoken[0].indexOf(tc.cue)).toBe(spoken[0].lastIndexOf(tc.cue))
-      expect(spoken[0].indexOf(tc.cue)).toBeLessThan(spoken[0].indexOf('Write both in hundredths:'))
+      expect(spoken).toHaveLength(2)
+      expect(spoken[1].indexOf(tc.cue)).toBeGreaterThanOrEqual(0)
+      expect(spoken[1].indexOf(tc.cue)).toBe(spoken[1].lastIndexOf(tc.cue))
+      expect(spoken[1].indexOf(tc.cue)).toBeLessThan(spoken[1].indexOf('Write both in hundredths:'))
     }
 
     // 2. Sibling Review surface deduplicates visible and spoken cue in the same order.
@@ -1522,8 +1547,7 @@ describe('Nightfall calm polish: sound, study block, non-punitive feedback and c
 
       const cues = await screen.findAllByText(tc.cue)
       expect(cues).toHaveLength(1)
-      const ansLabel = screen.getByText('Answer:')
-      expect(cues[0].compareDocumentPosition(ansLabel) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+      expect(screen.queryByText('Answer:')).toBeNull()
       for (const bad of tc.forbid) {
         expect(cues[0].textContent).not.toContain(bad)
       }
@@ -1534,16 +1558,26 @@ describe('Nightfall calm polish: sound, study block, non-punitive feedback and c
       act(() => { setNightfallReadAloudEnabled(true) })
       fireEvent.click(within(card).getByRole('button', { name: 'Read aloud' }))
       expect(spoken).toHaveLength(1)
-      const cueStart = spoken[0].indexOf(tc.cue)
-      const cueEnd = cueStart + tc.cue.length
-      expect(cueStart).toBeGreaterThanOrEqual(0)
-      expect(cueStart).toBe(spoken[0].lastIndexOf(tc.cue))
-      const spokenBeforeAnswer = spoken[0].slice(0, cueEnd)
+      expect(spoken[0]).not.toContain(tc.expected)
       for (const bad of tc.forbid) {
         expect(spoken[0]).not.toContain(bad)
       }
+
+      fireEvent.click(within(card).getByRole('button', { name: 'Show worked answer' }))
+      const ansLabel = screen.getByText('Answer:')
+      expect(cues[0].compareDocumentPosition(ansLabel) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+      fireEvent.click(within(card).getByRole('button', { name: 'Read aloud' }))
+      expect(spoken).toHaveLength(2)
+      const cueStart = spoken[1].indexOf(tc.cue)
+      const cueEnd = cueStart + tc.cue.length
+      expect(cueStart).toBeGreaterThanOrEqual(0)
+      expect(cueStart).toBe(spoken[1].lastIndexOf(tc.cue))
+      const spokenBeforeAnswer = spoken[1].slice(0, cueEnd)
+      for (const bad of tc.forbid) {
+        expect(spoken[1]).not.toContain(bad)
+      }
       expect(spokenBeforeAnswer).not.toContain(tc.expected)
-      expect(spoken[0].slice(cueEnd)).toContain(tc.expected)
+      expect(spoken[1].slice(cueEnd)).toContain(tc.expected)
 
       // Fresh retry appears and grades cleanly.
       expect(await screen.findByText(tc.retryQ)).toBeVisible()

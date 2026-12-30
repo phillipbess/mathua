@@ -149,6 +149,16 @@ type RecommendInput struct {
 	// LastConceptID is the concept of the most recent item. It is demoted below every other
 	// candidate so nothing is offered twice in a row.
 	LastConceptID string
+	// LayeringSkills optionally restricts each concept's layeringBonus lookup
+	// to the prerequisite skills genuinely exercised in its entry section.
+	// When nil (default), layeringBonus uses Concept.Encompasses unchanged.
+	LayeringSkills map[string][]string
+	// RecentInterferenceGroups and SoftInterferencePenalty optionally apply a
+	// small tie-breaking penalty to comparable new lessons that share a
+	// confusable interference group with recent work, without banning them or
+	// affecting due reviews, remediation, practice or resume.
+	RecentInterferenceGroups map[string]bool
+	SoftInterferencePenalty  float64
 }
 
 // RecommendCaps bound the set. Five is the number of cards the existing shelf shows, so the
@@ -444,10 +454,19 @@ func (s *Scheduler) conceptRecommendations(in RecommendInput, now time.Time, cap
 			priority -= stickyPenalty
 		}
 		if c.Concept.Subdomain != "" {
-			// A small subdomain bonus so interleaved practice is preferred over two adjacent
-			// nodes in one topic. This is NextSmart's interleaving rule, expressed as a
-			// ranking term rather than a second selection pass.
-			priority += layeringBonus(c.Concept, in.Weakness)
+			// The entry section may exercise only part of the catalogue.
+			// An explicitly empty set must override the broader default too.
+			skills, supplied := in.LayeringSkills[c.Concept.ID]
+			if !supplied {
+				skills = c.Concept.Encompasses
+			}
+			priority += layeringBonusForSkills(skills, in.Weakness)
+		}
+		snap := in.Snapshots[c.Concept.ID]
+		isUnseenNew := b == bucketNew || (b == bucketResume && snap != nil && snap.Status == mastery.StatusUnseen)
+		if isUnseenNew && in.SoftInterferencePenalty > 0 && c.Concept.InterferenceGroup != "" &&
+			in.RecentInterferenceGroups[c.Concept.InterferenceGroup] {
+			priority -= in.SoftInterferencePenalty
 		}
 		r := s.render(c.Concept, kind, reason, priority)
 		r.bucket = b

@@ -667,6 +667,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
   const [revealedIntroKeys, setRevealedIntroKeys] = useState<Record<string, boolean>>({})
   const [closedKpDivs, setClosedKpDivs] = useState<Record<number, boolean>>({})
   const [revealedKpDivs, setRevealedKpDivs] = useState<Record<number, boolean>>({})
+  const [revealedWorkedAnswers, setRevealedWorkedAnswers] = useState<Record<number, boolean>>({})
   const [error, setError] = useState('')
   const [pausedNotice, setPausedNotice] = useState('')
   const [livePause, setLivePause] = useState(false)
@@ -1351,6 +1352,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
     setSectionMisses(0)
     sectionMissesRef.current = 0
     activeRetryFocusRef.current = undefined
+    setRevealedWorkedAnswers({})
     setBannerDismissed(false)
     setNextShelf(null)
     setNextLoading(false)
@@ -1383,6 +1385,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
     setSectionMisses(0)
     sectionMissesRef.current = 0
     activeRetryFocusRef.current = undefined
+    setRevealedWorkedAnswers({})
     setBannerDismissed(false)
     setError('')
     seenRef.current = []
@@ -2920,14 +2923,21 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
             : legacyFormat
           const locked = qe.feedback !== null
           const blocked = qe.blockedPrerequisiteIds !== undefined
+          const missCue = family && locked && qe.feedback && !qe.feedback.correct
+            ? ((qe.feedback.diagnosis ?? '').trim() || substantiveGraderFeedback(qe.feedback.graderFeedback))
+            : ''
+          const gateWorkedAnswer = Boolean(family && locked && qe.feedback && !qe.feedback.correct && missCue)
+          const workedAnswerVisible = !gateWorkedAnswer || Boolean(revealedWorkedAnswers[qe.key])
+          const visualLocked = locked && workedAnswerVisible
+          const visualDisabled = blocked || qe.checking || (locked && !workedAnswerVisible)
           const showProofAfterCue = family && qe.feedback?.correct === false
           const placeVisual = family && (
             <PlaceValuePracticeVisual
               key={`pv-${qe.key}:${qe.servedAt}`}
               conceptId={conceptId}
               question={qe.q.question}
-              locked={locked}
-              disabled={blocked || qe.checking}
+              locked={visualLocked}
+              disabled={visualDisabled}
               fadeReference={consecutive >= 1}
               visualDraft={qe.visualDraft}
               onVisualDraftChange={conceptId === 'arith.sub.zeros' ? vd => setEntry(qe.key, { visualDraft: vd }) : undefined}
@@ -2974,10 +2984,10 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
                     question={qe.q.question}
                     value={qe.answer}
                     onChange={v => setEntry(qe.key, { answer: v, error: '' })}
-                    locked={locked}
-                    disabled={blocked || qe.checking}
+                    locked={visualLocked}
+                    disabled={visualDisabled}
                     correct={qe.feedback?.correct}
-                    expectedAnswer={qe.feedback?.expected}
+                    expectedAnswer={workedAnswerVisible ? qe.feedback?.expected : undefined}
                     fadeReference={consecutive >= 1}
                     visualDraft={qe.visualDraft}
                     onVisualDraftChange={conceptId === 'frac.ops.compare' ? vd => setEntry(qe.key, { visualDraft: vd }) : undefined}
@@ -2987,22 +2997,22 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
                     <MultiplicationPracticeVisual
                       conceptId={conceptId}
                       question={qe.q.question}
-                      locked={locked}
-                      disabled={blocked || qe.checking}
+                      locked={visualLocked}
+                      disabled={visualDisabled}
                       fadeReference={consecutive >= 1}
                     />
                     <DivisionMixedPracticeVisual
                       conceptId={conceptId}
                       question={qe.q.question}
-                      locked={locked}
-                      disabled={blocked || qe.checking}
+                      locked={visualLocked}
+                      disabled={visualDisabled}
                       fadeReference={consecutive >= 1}
                     />
                     <OAPracticeVisual
                       conceptId={conceptId}
                       question={qe.q.question}
-                      locked={locked}
-                      disabled={blocked || qe.checking}
+                      locked={visualLocked}
+                      disabled={visualDisabled}
                       fadeReference={consecutive >= 1}
                     />
                   </LessonBoxes.Provider>
@@ -3010,8 +3020,8 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
                     key={`${qe.key}:${qe.servedAt}`}
                     conceptId={conceptId}
                     question={qe.q.question}
-                    locked={locked}
-                    disabled={blocked || qe.checking}
+                    locked={visualLocked}
+                    disabled={visualDisabled}
                     fadeReference={consecutive >= 1}
                     value={qe.answer}
                     onAnswerChange={v => setEntry(qe.key, { answer: v })}
@@ -3021,7 +3031,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
                   />
                 </>
               )}
-              <ChoiceOptions question={qe.q.question} value={qe.answer} onPick={v => setEntry(qe.key, { answer: v, error: '' })} disabled={locked || blocked || qe.checking} expectedAnswer={family && locked && qe.feedback ? qe.feedback.expected : undefined} />
+              <ChoiceOptions question={qe.q.question} value={qe.answer} onPick={v => setEntry(qe.key, { answer: v, error: '' })} disabled={locked || blocked || qe.checking} expectedAnswer={family && locked && qe.feedback && workedAnswerVisible ? qe.feedback.expected : undefined} />
               {family && !locked && !blocked && !hasChoices &&
                 (conceptId === 'frac.mixed.add' || conceptId === 'frac.mixed.sub' ||
                   (conceptId === 'frac.mixed.convert' && /to a mixed number/i.test(promptStem))) && (
@@ -3192,7 +3202,6 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
                     />
                   )}
                   {family && !qe.feedback.correct && (() => {
-                    const missCue = (qe.feedback.diagnosis ?? '').trim() || substantiveGraderFeedback(qe.feedback.graderFeedback)
                     const secondMiss = (qe.feedback.consecutiveMiss ?? 0) >= 2
                     const firstSubgoal = subgoalSentence(kps[qe.kpIndex]?.subgoals?.[0])
                     return (
@@ -3212,72 +3221,90 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
                             </p>
                           </div>
                         )}
+                        {gateWorkedAnswer && (
+                          <div className="mt-2.5 flex flex-wrap items-center gap-2">
+                            <button
+                              type="button"
+                              aria-expanded={workedAnswerVisible}
+                              aria-controls={`worked-answer-${qe.key}`}
+                              data-testid="show-worked-answer"
+                              onClick={() => setRevealedWorkedAnswers(prev => ({ ...prev, [qe.key]: !prev[qe.key] }))}
+                              className="inline-flex min-h-11 items-center rounded-lg border border-[#4a6494] bg-[#132343] px-3.5 py-2 text-sm font-medium text-[#ffd479] hover:border-[#ffd479]"
+                            >
+                              {workedAnswerVisible ? 'Hide worked answer' : 'Show worked answer'}
+                            </button>
+                            {!workedAnswerVisible && (
+                              <ReadAloudButton text={cueForSpeech(conceptId, missCue)} />
+                            )}
+                          </div>
+                        )}
                       </>
                     )
                   })()}
-                  {showProofAfterCue && placeVisual}
-                  {family ? (
-                    <div className="mt-2 inline-flex flex-wrap items-baseline gap-1.5 text-[15.5px] font-semibold text-[#fff9ec]">
-                      <span>Answer:</span>
-                      {conceptId === 'arith.compare.whole' && /^\d+(?:,\s*\d+){2}$/.test(qe.feedback.expected) ? (
-                        <span>{qe.feedback.expected.replace(/,\s*/g, ', ')}</span>
-                      ) : /^\s*(?:[<>]=?|=)\s*$/.test(qe.feedback.expected) ? (
-                        <span>{qe.feedback.expected.trim()}</span>
-                      ) : /^\s*-?\d{4,}\s*$/.test(qe.feedback.expected) ? (
-                        <span>{qe.feedback.expected.trim().replace(/\B(?=(\d{3})+(?!\d))/g, ',')}</span>
+                  {workedAnswerVisible && (
+                    <div id={gateWorkedAnswer ? `worked-answer-${qe.key}` : undefined}>
+                      {showProofAfterCue && placeVisual}
+                      {family ? (
+                        <div className="mt-2 inline-flex flex-wrap items-baseline gap-1.5 text-[15.5px] font-semibold text-[#fff9ec]">
+                          <span>Answer:</span>
+                          {conceptId === 'arith.compare.whole' && /^\d+(?:,\s*\d+){2}$/.test(qe.feedback.expected) ? (
+                            <span>{qe.feedback.expected.replace(/,\s*/g, ', ')}</span>
+                          ) : /^\s*(?:[<>]=?|=)\s*$/.test(qe.feedback.expected) ? (
+                            <span>{qe.feedback.expected.trim()}</span>
+                          ) : /^\s*-?\d{4,}\s*$/.test(qe.feedback.expected) ? (
+                            <span>{qe.feedback.expected.trim().replace(/\B(?=(\d{3})+(?!\d))/g, ',')}</span>
+                          ) : (
+                            <KatexContent className="[&_p]:inline [&_p]:m-0">{qe.feedback.expected}</KatexContent>
+                          )}
+                        </div>
                       ) : (
-                        <KatexContent className="[&_p]:inline [&_p]:m-0">{qe.feedback.expected}</KatexContent>
+                        <p className="mt-1.5 font-mono text-xs text-mathua-primary">
+                          Answer:{' '}
+                          {/^\s*(?:[<>]=?|=)\s*$/.test(qe.feedback.expected) ? (
+                            <span>{qe.feedback.expected.trim()}</span>
+                          ) : (
+                            <KatexContent>{qe.feedback.expected}</KatexContent>
+                          )}
+                        </p>
                       )}
-                    </div>
-                  ) : (
-                    <p className="mt-1.5 font-mono text-xs text-mathua-primary">
-                      Answer:{' '}
-                      {/^\s*(?:[<>]=?|=)\s*$/.test(qe.feedback.expected) ? (
-                        <span>{qe.feedback.expected.trim()}</span>
-                      ) : (
-                        <KatexContent>{qe.feedback.expected}</KatexContent>
+                      {/* The explanation is the solution for *this* instance, shown
+                          on both verdicts: a correct answer still needs the
+                          reasoning that made it right. Guarded on a non-empty
+                          string so a server that returns nothing leaves no empty
+                          section behind. */}
+                      {/* The mistake, when it can be named with certainty. It is
+                          a description of what happened, never a hint about what
+                          to do, and it is empty far more often than not. */}
+                      {qe.feedback.diagnosis && !(family && !qe.feedback.correct) && (
+                        <p data-diagnosis className={family ? 'mt-2.5 text-[15px] leading-[1.55] font-medium text-[#ffe19c]' : 'mt-2 font-mono text-[11px] text-mathua-muted'}>{qe.feedback.diagnosis}</p>
                       )}
-                    </p>
-                  )}
-                  {/* The explanation is the solution for *this* instance, shown
-                      on both verdicts: a correct answer still needs the
-                      reasoning that made it right. Guarded on a non-empty
-                      string so a server that returns nothing leaves no empty
-                      section behind. */}
-                  {/* The mistake, when it can be named with certainty. It is
-                      a description of what happened, never a hint about what
-                      to do, and it is empty far more often than not. */}
-                  {qe.feedback.diagnosis && !(family && !qe.feedback.correct) && (
-                    <p data-diagnosis className={family ? 'mt-2.5 text-[15px] leading-[1.55] font-medium text-[#ffe19c]' : 'mt-2 font-mono text-[11px] text-mathua-muted'}>{qe.feedback.diagnosis}</p>
-                  )}
-                  {qe.feedback.text && (() => {
-                    const missCue = family && !qe.feedback.correct
-                      ? ((qe.feedback.diagnosis ?? '').trim() || substantiveGraderFeedback(qe.feedback.graderFeedback))
-                      : ''
-                    const rawHow = qe.feedback.text.trim()
-                    if (family && qe.feedback.correct && repeatsVerdict(rawHow, true)) return null
-                    const displayHow = missCue && rawHow.startsWith(missCue)
-                      ? rawHow.slice(missCue.length).trim()
-                      : rawHow
-                    const spokenFeedback = [cueForSpeech(conceptId, missCue), displayHow].filter(Boolean).join(' ')
-                    return (
-                      <div className={family ? 'mt-2.5' : 'mt-1.5'}>
-                        {displayHow && (
-                          <>
-                            <p className={family ? 'text-xs font-semibold uppercase tracking-wider text-[#9ec5ff]' : 'font-mono text-[11px] uppercase tracking-wider text-mathua-muted'}>
-                              {qe.feedback.correct ? 'Why' : 'How'}
-                            </p>
-                            <KatexContent className={family ? 'mt-1 text-[15px] leading-[1.6] text-[#e6eefc] whitespace-pre-wrap' : 'mt-1 text-xs font-mono text-mathua-secondary whitespace-pre-wrap'}>{displayHow}</KatexContent>
-                          </>
-                        )}
-                        {family && spokenFeedback && (
-                          <div className="mt-2">
-                            <ReadAloudButton text={spokenFeedback} />
+                      {qe.feedback.text && (() => {
+                        const rawHow = qe.feedback.text.trim()
+                        if (family && qe.feedback.correct && repeatsVerdict(rawHow, true)) return null
+                        const displayHow = missCue && rawHow.startsWith(missCue)
+                          ? rawHow.slice(missCue.length).trim()
+                          : rawHow
+                        const spokenFeedback = [cueForSpeech(conceptId, missCue), displayHow].filter(Boolean).join(' ')
+                        return (
+                          <div className={family ? 'mt-2.5' : 'mt-1.5'}>
+                            {displayHow && (
+                              <>
+                                <p className={family ? 'text-xs font-semibold uppercase tracking-wider text-[#9ec5ff]' : 'font-mono text-[11px] uppercase tracking-wider text-mathua-muted'}>
+                                  {qe.feedback.correct ? 'Why' : 'How'}
+                                </p>
+                                <KatexContent className={family ? 'mt-1 text-[15px] leading-[1.6] text-[#e6eefc] whitespace-pre-wrap' : 'mt-1 text-xs font-mono text-mathua-secondary whitespace-pre-wrap'}>{displayHow}</KatexContent>
+                              </>
+                            )}
+                            {family && spokenFeedback && (
+                              <div className="mt-2">
+                                <ReadAloudButton text={spokenFeedback} />
+                              </div>
+                            )}
                           </div>
-                        )}
-                      </div>
-                    )
-                  })()}
+                        )
+                      })()}
+                    </div>
+                  )}
                 </div>
               )}
               {family && qe.key === lastEntryKey && (

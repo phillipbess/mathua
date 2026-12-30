@@ -224,7 +224,11 @@ func ComputePriorityWithContext(
 // layeringBonus: +2 when this concept encompasses a weak prerequisite
 // (retroactive facilitation, improve.md:34).
 func layeringBonus(c *concepts.Concept, weakness map[string]float64) float64 {
-	for _, eid := range c.Encompasses {
+	return layeringBonusForSkills(c.Encompasses, weakness)
+}
+
+func layeringBonusForSkills(skills []string, weakness map[string]float64) float64 {
+	for _, eid := range skills {
 		if weakness[eid] >= 0.6 {
 			return 2.0
 		}

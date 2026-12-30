@@ -85,6 +85,7 @@ GROUPS = {
         "CooledLessonBookmarkYieldsToScheduledAlternative", "ElapsedPredictionMatchesTimeline",
         "FourDigitKP4RoundingConsistency", "LessonStateRecoverySupportAndRegroupFocus",
         "PracticeDecisionRecoverySentinel", "RemainderContrastSentinel",
+        "GraphSkillDemandAndRecoverySentinel",
         "BlindHouseholdRecoveryAndReportIdentity", "BlindReviewLessonBatchAndMetadataGuards",
         "SentinelWall23CountedOnce", "SentinelSkyChartedDistinguishesInferredFromDirect",
         "Batch1Lessons", "LanternLessonKPFallbackAvoidsAdultTextbook",
@@ -505,6 +506,8 @@ def restored_help(p, field, miss):
     expect(steps).to_be_visible()
     require(steps.all_inner_texts() == before, "guide changed on reload")
     expect(miss).to_contain_text("9/15")
+    expect(miss.get_by_test_id("show-worked-answer")).to_have_attribute("aria-expanded", "false")
+    expect(miss.get_by_text("Answer:", exact=True)).to_have_count(0)
     expect(miss).not_to_be_focused()
     expect(field).to_be_in_viewport(ratio=1)
 
@@ -577,6 +580,10 @@ def widget(p, wire, tok, uid, owner, base, saved, done):
     require(reply.value.status == 200 and reply.value.json()["correct"] is False, "wrong verdict")
     miss = p.locator('[data-feedback-card="miss"]')
     expect(miss).to_contain_text("9/15")
+    expect(miss.locator("[data-diagnosis]")).to_be_visible()
+    reveal = miss.get_by_test_id("show-worked-answer")
+    expect(reveal).to_have_attribute("aria-expanded", "false")
+    expect(miss.get_by_text("Answer:", exact=True)).to_have_count(0)
     expect(miss).to_be_in_viewport(ratio=0.5)
     require(p.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"), "horizontal overflow")
     # Reading the correction comes first. Keyboard-only learners must be
@@ -589,6 +596,13 @@ def widget(p, wire, tok, uid, owner, base, saved, done):
     p.keyboard.press("2")
     expect(field).to_be_focused()
     require(field.evaluate("e=>e.getValue('plain-text')") == "2", "lost first key after correction")
+    # The learner reached a fresh retry without opening the solution.
+    # Asking for it later must leave that edit and the one attempt intact.
+    reveal.focus()
+    p.keyboard.press("Enter")
+    expect(reveal).to_have_attribute("aria-expanded", "true")
+    expect(miss.get_by_text("Answer:", exact=True)).to_be_visible()
+    expect(field).to_have_js_property("value", "2")
     done.append("mobile miss")
     restored_help(p, field, miss)
     done.append("restored section help")

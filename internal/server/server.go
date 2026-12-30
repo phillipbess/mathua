@@ -2782,7 +2782,13 @@ func (s *Server) handleLessonConcept(w http.ResponseWriter, r *http.Request) {
 	for _, p := range problems {
 		anchor := engine.Anchor{Answer: p.Answer, Explanation: p.Explanation, Difficulty: p.Difficulty}
 		if s.grade4 {
-			anchor.PracticeFocus = g4PracticeDecision(conceptID, kpOrdinal, p)
+			qOrd := kpOrdinal
+			if p.KPOrdinal > 0 {
+				qOrd = p.KPOrdinal
+			}
+			anchor.PracticeFocus = g4PracticeDecision(conceptID, qOrd, p)
+			anchor.SkillDemand = s.eng.Grade4ProblemSkillDemand(conceptID, qOrd, p)
+			anchor.HasSkillDemand = true
 		}
 		qa[p.Question] = anchor
 	}
@@ -4345,9 +4351,19 @@ func (s *Server) handleStudyAnswer(w http.ResponseWriter, r *http.Request) {
 	// Defense in depth behind the practice gate: an answer for a concept whose
 	// prerequisites are unmet is refused rather than recorded, so no path can
 	// turn a learner's choice into evidence for a topic they were not ready for.
-	if el, err := s.eng.EligibilityFor(studentID, req.ConceptID); err == nil && !el.Eligible {
-		s.writeTopicLocked(w, studentID, el)
-		return
+	// When an identical submission_id was already committed (for example a lost
+	// response from the answer that triggered the lock), replay that stored
+	// response without permitting new work or conflicting payloads.
+	var res *engine.AnswerResult
+	var err error
+	if el, elErr := s.eng.EligibilityFor(studentID, req.ConceptID); elErr == nil && !el.Eligible {
+		if s.grade4 && req.SubmissionID != "" {
+			res, _, err = s.eng.ReplayStudySubmission(studentID, req.ConceptID, req.Answer, req.Elapsed, req.Question, req.SubmissionID)
+		}
+		if res == nil && err == nil {
+			s.writeTopicLocked(w, studentID, el)
+			return
+		}
 	}
 	var beforeStatus, beforeDue string
 	var isStudyRetry bool
@@ -4366,9 +4382,9 @@ func (s *Server) handleStudyAnswer(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	var res *engine.AnswerResult
-	var err error
-	res, err = s.eng.SubmitStudyAnswerWithSubmission(studentID, req.ConceptID, req.Answer, req.Elapsed, req.Question, req.SubmissionID)
+	if res == nil && err == nil {
+		res, err = s.eng.SubmitStudyAnswerWithSubmission(studentID, req.ConceptID, req.Answer, req.Elapsed, req.Question, req.SubmissionID)
+	}
 	if err != nil {
 		if errors.Is(err, engine.ErrUnknownConcept) {
 			writeError(w, "unknown concept", 404)

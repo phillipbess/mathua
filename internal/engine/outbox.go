@@ -6,6 +6,7 @@ import (
 	"log"
 	"time"
 
+	"github.com/chuma-beep/mathua/internal/concepts"
 	"github.com/chuma-beep/mathua/internal/fire"
 	"github.com/chuma-beep/mathua/internal/storage"
 )
@@ -19,11 +20,15 @@ const (
 )
 
 type studyEffectPayload struct {
-	ConceptID  string   `json:"concept_id,omitempty"`
-	AttemptID  string   `json:"attempt_id,omitempty"`
-	ConceptIDs []string `json:"concept_ids,omitempty"`
-	Correct    bool     `json:"correct"`
-	Source     string   `json:"source,omitempty"`
+	ConceptID         string   `json:"concept_id,omitempty"`
+	AttemptID         string   `json:"attempt_id,omitempty"`
+	ConceptIDs        []string `json:"concept_ids,omitempty"`
+	SkillDemand       []string `json:"skill_demand,omitempty"`
+	HasSkillDemand    bool     `json:"has_skill_demand,omitempty"`
+	ImplicatedPrereqs []string `json:"implicated_prereqs,omitempty"`
+	ScopedRecovery    bool     `json:"scoped_recovery,omitempty"`
+	Correct           bool     `json:"correct"`
+	Source            string   `json:"source,omitempty"`
 }
 
 func studyEffectJSON(p studyEffectPayload) string {
@@ -39,6 +44,10 @@ func studyEffectJSON(p studyEffectPayload) string {
 // apply it. The rows are written in the same transaction as the answer, so a
 // crash after commit leaves durable work instead of a log line.
 func (e *Engine) studyEffectsFor(source, conceptID, attemptID string, correct, halted bool, remedial []string) []storage.StudyEffectInput {
+	return e.studyEffectsForDemand(source, conceptID, attemptID, correct, halted, remedial, nil, false, nil, false)
+}
+
+func (e *Engine) studyEffectsForDemand(source, conceptID, attemptID string, correct, halted bool, remedial []string, skillDemand []string, hasSkillDemand bool, implicatedPrereqs []string, scopedRecovery bool) []storage.StudyEffectInput {
 	effects := []storage.StudyEffectInput{
 		{Effect: studyEffectPropagateWeakness},
 	}
@@ -46,10 +55,12 @@ func (e *Engine) studyEffectsFor(source, conceptID, attemptID string, correct, h
 		effects = append(effects, storage.StudyEffectInput{
 			Effect: studyEffectImplicitCredit,
 			PayloadJSON: studyEffectJSON(studyEffectPayload{
-				ConceptID: conceptID,
-				AttemptID: attemptID,
-				Correct:   correct,
-				Source:    source,
+				ConceptID:      conceptID,
+				AttemptID:      attemptID,
+				SkillDemand:    skillDemand,
+				HasSkillDemand: hasSkillDemand,
+				Correct:        correct,
+				Source:         source,
 			}),
 		})
 	}
@@ -64,14 +75,18 @@ func (e *Engine) studyEffectsFor(source, conceptID, attemptID string, correct, h
 	// provisional prerequisite demotion so one isolated typo never locks out a learner.
 	if !e.grade4 || halted {
 		effects = append(effects, storage.StudyEffectInput{
-			Effect:      studyEffectProvisional,
-			PayloadJSON: studyEffectJSON(studyEffectPayload{ConceptID: conceptID}),
+			Effect: studyEffectProvisional,
+			PayloadJSON: studyEffectJSON(studyEffectPayload{
+				ConceptID:         conceptID,
+				ImplicatedPrereqs: implicatedPrereqs,
+				ScopedRecovery:    scopedRecovery,
+			}),
 		})
 	}
 	if halted && len(remedial) > 0 {
 		effects = append(effects, storage.StudyEffectInput{
 			Effect:      studyEffectRemedial,
-			PayloadJSON: studyEffectJSON(studyEffectPayload{ConceptIDs: remedial}),
+			PayloadJSON: studyEffectJSON(studyEffectPayload{ConceptIDs: remedial, ScopedRecovery: scopedRecovery}),
 		})
 	}
 	return effects
@@ -129,11 +144,59 @@ func studyEffectBackoff(attempts int) time.Duration {
 	return time.Duration(1<<attempts) * time.Second
 }
 
+// Pre-upgrade Grade 4 queues were written without a per-question reason.
+// Only revisit a prerequisite when the original submission is still the
+// latest answer and the actual pair supports it. Never regrade a saved row.
+func (e *Engine) grade4LegacyRecovery(effect storage.StudyAnswerEffect, p *studyEffectPayload) error {
+	if effect.Effect != studyEffectProvisional && effect.Effect != studyEffectRemedial {
+		return nil
+	}
+	cid := p.ConceptID
+	if effect.Effect == studyEffectRemedial && len(p.ConceptIDs) > 0 {
+		// The old payload ends with the lesson the child was attempting.
+		cid = p.ConceptIDs[len(p.ConceptIDs)-1]
+	}
+	if !concepts.IsGrade4Approved(cid) {
+		return nil
+	}
+	p.ScopedRecovery, p.ImplicatedPrereqs, p.ConceptIDs = true, nil, nil
+	store, ok := e.repo.(storage.StudySubmissionStore)
+	if !ok {
+		return nil
+	}
+	rows, err := e.repo.GetRecentAttemptsForConcept(effect.StudentID, cid, 1)
+	if err != nil || len(rows) == 0 || rows[0].Correct {
+		return err
+	}
+	cur := rows[0]
+	for _, op := range []string{"study", "routine_quiz", "timed_quiz", "lesson_quiz"} {
+		sub, err := store.GetStudySubmission(effect.StudentID, op, effect.SubmissionID)
+		if err != nil {
+			return err
+		}
+		if sub == nil || sub.AttemptID != cur.ID {
+			continue
+		}
+		_, allowed, _ := e.grade4Recovery(cur, gradedAttempt{}, 2, cur.ID)
+		p.ImplicatedPrereqs = allowed
+		if targets := e.filterGrade4RemedialTargets(effect.StudentID, allowed); len(targets) > 0 {
+			p.ConceptIDs = append(targets, cid)
+		}
+		break
+	}
+	return nil
+}
+
 func (e *Engine) applyStudyEffect(effect storage.StudyAnswerEffect) error {
 	var p studyEffectPayload
 	if effect.PayloadJSON != "" {
 		if err := json.Unmarshal([]byte(effect.PayloadJSON), &p); err != nil {
 			return fmt.Errorf("decode %s payload: %w", effect.Effect, err)
+		}
+	}
+	if e.grade4 && !p.ScopedRecovery {
+		if err := e.grade4LegacyRecovery(effect, &p); err != nil {
+			return err
 		}
 	}
 	switch effect.Effect {
@@ -155,14 +218,16 @@ func (e *Engine) applyStudyEffect(effect storage.StudyAnswerEffect) error {
 			source = "practice"
 		}
 		return e.allocateImplicitCreditErr(gradedAttempt{
-			studentID: effect.StudentID,
-			conceptID: p.ConceptID,
-			attemptID: p.AttemptID,
-			correct:   p.Correct,
-			source:    source,
+			studentID:      effect.StudentID,
+			conceptID:      p.ConceptID,
+			attemptID:      p.AttemptID,
+			correct:        p.Correct,
+			source:         source,
+			skillDemand:    p.SkillDemand,
+			hasSkillDemand: p.HasSkillDemand,
 		})
 	case studyEffectProvisional:
-		_, err := e.CheckProvisionalFallback(effect.StudentID, p.ConceptID)
+		_, err := e.checkProvisionalFallbackForSkills(effect.StudentID, p.ConceptID, p.ImplicatedPrereqs, p.ScopedRecovery)
 		return err
 	case studyEffectRemedial:
 		if len(p.ConceptIDs) == 0 {

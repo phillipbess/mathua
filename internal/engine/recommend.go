@@ -538,6 +538,15 @@ func (e *Engine) recommendNext(studentID string, exclude []string, dueCount func
 		ServedToday:         servedToday,
 		ServedPerDay:        servedPerDayCap,
 	}
+	if e.grade4 {
+		req.LayeringSkills = Grade4EntryLayeringSkills(e.dag)
+		if lastConceptID != "" {
+			if lc := e.dag.Concept(lastConceptID); lc != nil && lc.InterferenceGroup != "" {
+				req.RecentInterferenceGroups = map[string]bool{lc.InterferenceGroup: true}
+				req.SoftInterferencePenalty = 0.25
+			}
+		}
+	}
 	// When no eligible non-placement concepts remain, scheduler.Recommend returns its
 	// "graph" sentinel card, which server.studyChoice refines via refineGrade4EndState.
 	if e.grade4 && due > 0 && grade4ReviewsTodayFromAttempts(allAttempts, time.Now()) >= Grade4DailyReviewCap {

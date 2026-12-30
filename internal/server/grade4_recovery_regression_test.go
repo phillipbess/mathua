@@ -8,6 +8,8 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"path/filepath"
+	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -44,8 +46,8 @@ func TestGrade4EligibilityTransitionBeforeNextInputSentinel(t *testing.T) {
 			t.Fatalf("expected arith.add.four_digit initially eligible, got %+v err=%v", elBefore, err)
 		}
 
-		// Serve practice questions on arith.add.four_digit.
-		pracRaw := familyRequest(t, h, learner, http.MethodGet, "/api/lessons/arith.add.four_digit/practice?count=3&kp_ordinal=1", "", http.StatusOK)
+		// Serve carrying practice questions on arith.add.four_digit.
+		pracRaw := familyRequest(t, h, learner, http.MethodGet, "/api/lessons/arith.add.four_digit/practice?count=3&kp_ordinal=1&focus=regroup", "", http.StatusOK)
 		var prac struct {
 			Questions []struct {
 				Question string `json:"question"`
@@ -55,18 +57,39 @@ func TestGrade4EligibilityTransitionBeforeNextInputSentinel(t *testing.T) {
 			t.Fatalf("decode practice questions: err=%v body=%s", err, pracRaw)
 		}
 
-		// Submit wrong answers until provisional prerequisite arith.add.triple
-		// is demoted and arith.add.four_digit becomes ineligible.
+		// Submit concordant omitted-carry misses matching an actual traded column
+		// until provisional prerequisite arith.add.triple is demoted.
 		var blockedIDs []string
 		var blockedDetails []struct {
 			ConceptID string `json:"conceptId"`
 			Title     string `json:"title"`
 			Met       bool   `json:"met"`
 		}
+		addendsRe := regexp.MustCompile(`(\d+)\s*\+\s*(\d+)`)
 		for i := 0; i < len(prac.Questions) && len(blockedIDs) == 0; i++ {
+			wrongAns := "1"
+			if m := addendsRe.FindStringSubmatch(prac.Questions[i].Question); m != nil {
+				a, _ := strconv.Atoi(m[1])
+				b, _ := strconv.Atoi(m[2])
+				sum := a + b
+				// Subtract the first actual carried place value.
+				xa, xb, carry, place, omit := a, b, 0, 1, 10
+				for xa > 0 || xb > 0 {
+					s := xa%10 + xb%10 + carry
+					if s >= 10 {
+						omit = place * 10
+						break
+					}
+					carry = s / 10
+					xa /= 10
+					xb /= 10
+					place *= 10
+				}
+				wrongAns = strconv.Itoa(sum - omit)
+			}
 			payload, _ := json.Marshal(map[string]any{
 				"concept_id":    "arith.add.four_digit",
-				"answer":        "1",
+				"answer":        wrongAns,
 				"elapsed":       4.5,
 				"question":      prac.Questions[i].Question,
 				"submission_id": fmt.Sprintf("elig-miss-%d", i+1),
@@ -1347,55 +1370,68 @@ func TestGrade4BlindHouseholdRecoveryAndReportIdentity(t *testing.T) {
 			return out
 		}
 
-		// Two misses on arith.add.triple demote all three unrepaired provisional prerequisites.
+		// Two carrying misses on arith.add.triple demote only the implicated
+		// provisional prerequisite (arith.add.carry), leaving single and double intact.
 		submitStudy(h, "arith.add.triple", "What is 248 + 135? (enter a number)", "383", "373", "triple-m1")
 		m2 := submitStudy(h, "arith.add.triple", "What is 416 + 229? (enter a number)", "645", "635", "triple-m2")
 
-		// Finding 2: blocked prerequisites must surface the immediately startable lesson
-		// (arith.add.single) first, ahead of locked later prerequisites in teaching order.
 		blockedRaw, _ := json.Marshal(m2["blocked_prerequisite_details"])
 		var blocked []engine.EligibilityPrereq
-		if err := json.Unmarshal(blockedRaw, &blocked); err != nil || len(blocked) != 3 {
-			t.Fatalf("expected 3 blocked_prerequisite_details after 2 misses, err=%v got=%s", err, string(blockedRaw))
+		if err := json.Unmarshal(blockedRaw, &blocked); err != nil || len(blocked) != 1 || blocked[0].ConceptID != "arith.add.carry" || !blocked[0].Eligible {
+			t.Fatalf("expected only startable arith.add.carry blocked after carrying misses, err=%v got=%s", err, string(blockedRaw))
 		}
-		if blocked[0].ConceptID != "arith.add.single" || !blocked[0].Eligible {
-			t.Fatalf("first blocked prerequisite must be startable arith.add.single, got %+v", blocked)
+		for _, untouched := range []string{"arith.add.single", "arith.add.double"} {
+			p, err := h.db.GetProgress(learner.ID, untouched)
+			if err != nil || p == nil || p.Status != string(mastery.StatusPracticing) || !p.IsProvisional {
+				t.Fatalf("carrying miss must not demote %s, got %+v err=%v", untouched, p, err)
+			}
 		}
-		if blocked[1].ConceptID != "arith.add.double" || blocked[1].Eligible {
-			t.Fatalf("second blocked prerequisite must be locked arith.add.double, got %+v", blocked)
+
+		// Finding 2: when a multi-link prerequisite chain is unmet, EligibilityFor
+		// orders the immediately startable lesson (arith.add.single) first, ahead
+		// of locked later prerequisites in teaching order.
+		chainLearner := h.profile(t, true)
+		for _, cid := range prereqs {
+			if err := h.db.UpsertProgress(&storage.ConceptProgress{
+				StudentID:     chainLearner.ID,
+				ConceptID:     cid,
+				Status:        string(mastery.StatusLearning),
+				WeaknessScore: 0.8,
+				SM2EFactor:    2.5,
+				LastAttempted: &now,
+			}); err != nil {
+				t.Fatalf("seed unmet chain %s: %v", cid, err)
+			}
 		}
-		if blocked[2].ConceptID != "arith.add.carry" || blocked[2].Eligible {
-			t.Fatalf("third blocked prerequisite must be locked arith.add.carry, got %+v", blocked)
+		chainEl, err := h.app.eng.EligibilityFor(chainLearner.ID, "arith.add.triple")
+		if err != nil || chainEl.Eligible || len(chainEl.Prerequisites) != 3 {
+			t.Fatalf("expected 3 ordered prerequisites on unmet chain, err=%v el=%+v", err, chainEl)
+		}
+		if chainEl.Prerequisites[0].ConceptID != "arith.add.single" || !chainEl.Prerequisites[0].Eligible {
+			t.Fatalf("first blocked prerequisite must be startable arith.add.single, got %+v", chainEl.Prerequisites)
+		}
+		if chainEl.Prerequisites[1].ConceptID != "arith.add.double" || chainEl.Prerequisites[1].Eligible {
+			t.Fatalf("second blocked prerequisite must be locked arith.add.double, got %+v", chainEl.Prerequisites)
+		}
+		if chainEl.Prerequisites[2].ConceptID != "arith.add.carry" || chainEl.Prerequisites[2].Eligible {
+			t.Fatalf("third blocked prerequisite must be locked arith.add.carry, got %+v", chainEl.Prerequisites)
 		}
 		// Practice on the first listed prerequisite starts immediately; the later ones remain locked.
-		familyRequest(t, h, learner, http.MethodGet, "/api/lessons/arith.add.single/practice?count=1", "", http.StatusOK)
-		familyRequest(t, h, learner, http.MethodGet, "/api/lessons/arith.add.carry/practice?count=1", "", http.StatusForbidden)
+		familyRequest(t, h, chainLearner, http.MethodGet, "/api/lessons/arith.add.single/practice?count=1", "", http.StatusOK)
+		familyRequest(t, h, chainLearner, http.MethodGet, "/api/lessons/arith.add.carry/practice?count=1", "", http.StatusForbidden)
 
-		// Complete clean 2/2 direct practice repair across all three prerequisites (6/6 total).
-		repairItems := []struct {
-			cid string
-			q1  string
-			a1  string
-			q2  string
-			a2  string
-		}{
-			{"arith.add.single", "What is 4 + 3? (enter a number)", "7", "What is 5 + 2? (enter a number)", "7"},
-			{"arith.add.double", "What is 21 + 14? (enter a number)", "35", "What is 32 + 15? (enter a number)", "47"},
-			{"arith.add.carry", "What is 28 + 15? (enter a number)", "43", "What is 37 + 16? (enter a number)", "53"},
+		// Complete clean 2/2 direct practice repair on the demoted prerequisite (arith.add.carry).
+		submitStudy(h, "arith.add.carry", "What is 28 + 15? (enter a number)", "43", "43", "arith.add.carry-ok1")
+		submitStudy(h, "arith.add.carry", "What is 37 + 16? (enter a number)", "53", "53", "arith.add.carry-ok2")
+		pRepaired, err := h.db.GetProgress(learner.ID, "arith.add.carry")
+		if err != nil || pRepaired == nil {
+			t.Fatalf("load repaired arith.add.carry: %v", err)
 		}
-		for _, item := range repairItems {
-			submitStudy(h, item.cid, item.q1, item.a1, item.a1, item.cid+"-ok1")
-			submitStudy(h, item.cid, item.q2, item.a2, item.a2, item.cid+"-ok2")
-			p, err := h.db.GetProgress(learner.ID, item.cid)
-			if err != nil || p == nil {
-				t.Fatalf("load repaired %s: %v", item.cid, err)
-			}
-			if !p.IsProvisional {
-				t.Fatalf("practice repair on %s must keep IsProvisional=true (no independent credit)", item.cid)
-			}
-			if p.Status != string(mastery.StatusPracticing) {
-				t.Fatalf("repaired %s status = %q, want PRACTICING", item.cid, p.Status)
-			}
+		if !pRepaired.IsProvisional {
+			t.Fatalf("practice repair on arith.add.carry must keep IsProvisional=true (no independent credit)")
+		}
+		if pRepaired.Status != string(mastery.StatusPracticing) {
+			t.Fatalf("repaired arith.add.carry status = %q, want PRACTICING", pRepaired.Status)
 		}
 
 		// arith.add.triple is eligible again.
@@ -1411,63 +1447,43 @@ func TestGrade4BlindHouseholdRecoveryAndReportIdentity(t *testing.T) {
 		}
 		familyRequest(t, h, learner, http.MethodGet, "/api/lessons/arith.add.triple/practice?count=1", "", http.StatusOK)
 
-		// Finding 1 (second miss after return, same session): triggers halted + CheckProvisionalFallback,
-		// yet repaired prerequisites stay PRACTICING (still provisional) instead of repeating 6 items.
-		m4 := submitStudy(h, "arith.add.triple", "What is 468 + 257? (enter a number)", "725", "715", "triple-post-m2")
-		if _, hasBlocked := m4["blocked_prerequisites"]; hasBlocked {
-			t.Fatalf("second miss after recent 6/6 repair must not re-demote repaired prerequisites: %+v", m4)
-		}
-		for _, cid := range prereqs {
-			p, err := h.db.GetProgress(learner.ID, cid)
-			if err != nil || p == nil {
-				t.Fatalf("load %s after second miss: %v", cid, err)
-			}
-			if p.Status != string(mastery.StatusPracticing) || !p.IsProvisional {
-				t.Fatalf("repaired %s after second miss = (status=%q provisional=%v), want (PRACTICING, true)", cid, p.Status, p.IsProvisional)
-			}
-		}
-
-		// Finding 1 (after simulated reload / fresh server on same SQLite DB): direct fallback
-		// still protects recently repaired prerequisites while keeping IsProvisional=true.
+		// Finding 1 (second miss after return, after simulated reload / fresh server
+		// on the same SQLite DB): triggers halted + scoped fallback, yet repaired
+		// arith.add.carry and untouched single/double stay PRACTICING (still provisional).
 		hReload := reboot()
-		demotedAfterReload, err := hReload.app.eng.CheckProvisionalFallback(learner.ID, "arith.add.triple")
-		if err != nil {
-			t.Fatalf("CheckProvisionalFallback after reload: %v", err)
-		}
-		if len(demotedAfterReload) != 0 {
-			t.Fatalf("expected 0 demotions after reload for repaired prerequisites, got %v", demotedAfterReload)
+		m4 := submitStudy(hReload, "arith.add.triple", "What is 468 + 257? (enter a number)", "725", "715", "triple-post-m2")
+		if _, hasBlocked := m4["blocked_prerequisites"]; hasBlocked {
+			t.Fatalf("second miss after recent repair across reload must not re-demote repaired prerequisites: %+v", m4)
 		}
 		for _, cid := range prereqs {
 			p, err := hReload.db.GetProgress(learner.ID, cid)
 			if err != nil || p == nil {
-				t.Fatalf("load %s after reload fallback: %v", cid, err)
+				t.Fatalf("load %s after reload second miss: %v", cid, err)
 			}
 			if p.Status != string(mastery.StatusPracticing) || !p.IsProvisional {
-				t.Fatalf("repaired %s after reload = (status=%q provisional=%v), want (PRACTICING, true)", cid, p.Status, p.IsProvisional)
+				t.Fatalf("repaired %s after reload second miss = (status=%q provisional=%v), want (PRACTICING, true)", cid, p.Status, p.IsProvisional)
 			}
 		}
 
 		// Control (actual prerequisite failure): missing directly on arith.add.carry drops its streak to 0,
-		// so fallback on arith.add.triple still demotes arith.add.carry while keeping single/double intact.
+		// so fallback on arith.add.triple still demotes arith.add.carry back to LEARNING.
 		submitStudy(hReload, "arith.add.carry", "What is 49 + 27? (enter a number)", "76", "66", "carry-real-miss")
 		demotedAfterFailure, err := hReload.app.eng.CheckProvisionalFallback(learner.ID, "arith.add.triple")
 		if err != nil {
 			t.Fatalf("CheckProvisionalFallback after carry miss: %v", err)
 		}
-		if len(demotedAfterFailure) != 1 || demotedAfterFailure[0] != "arith.add.carry" {
-			t.Fatalf("expected only failed arith.add.carry to demote, got %v", demotedAfterFailure)
+		demotedCarry := false
+		for _, id := range demotedAfterFailure {
+			if id == "arith.add.carry" {
+				demotedCarry = true
+			}
+		}
+		if !demotedCarry {
+			t.Fatalf("expected failed arith.add.carry to demote, got %v", demotedAfterFailure)
 		}
 		pCarry, _ := hReload.db.GetProgress(learner.ID, "arith.add.carry")
-		pDouble, _ := hReload.db.GetProgress(learner.ID, "arith.add.double")
-		pSingle, _ := hReload.db.GetProgress(learner.ID, "arith.add.single")
 		if pCarry == nil || pCarry.Status != string(mastery.StatusLearning) {
 			t.Fatalf("failed prerequisite arith.add.carry should demote back to LEARNING, got %+v", pCarry)
-		}
-		if pDouble == nil || pDouble.Status != string(mastery.StatusPracticing) {
-			t.Fatalf("cleanly repaired arith.add.double should remain PRACTICING, got %+v", pDouble)
-		}
-		if pSingle == nil || pSingle.Status != string(mastery.StatusPracticing) {
-			t.Fatalf("cleanly repaired arith.add.single should remain PRACTICING, got %+v", pSingle)
 		}
 	})
 

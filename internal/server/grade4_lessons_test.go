@@ -2082,8 +2082,21 @@ func TestGrade4HoldRepairsAndFourDigitDiagnosis(t *testing.T) {
 	if err != nil {
 		t.Fatalf("SubmitStudyAnswer (estimation coincidence): %v", err)
 	}
-	if !strings.Contains(resEst.Diagnosis, "1,300") || !strings.Contains(resEst.Diagnosis, "1,200") || strings.Contains(strings.ToLower(resEst.Diagnosis), "trade") || strings.Contains(strings.ToLower(resEst.Diagnosis), "tens") {
-		t.Fatalf("estimation 1299+1201->2400 must coach rounding 1,300 + 1,200 without tens/trade coaching, got %q", resEst.Diagnosis)
+	// The cue should invite both rounding decisions. Only the worked
+	// solution should supply the rounded numbers and their sum.
+	cue := strings.ToLower(strings.ReplaceAll(resEst.Diagnosis, ",", ""))
+	for _, want := range []string{"1299", "1201", "nearest hundred", "add"} {
+		if !strings.Contains(cue, want) {
+			t.Fatalf("estimation cue missing %q: %q", want, resEst.Diagnosis)
+		}
+	}
+	for _, reveal := range []string{"1300", "1200", "2500", "trade", "tens"} {
+		if strings.Contains(cue, reveal) {
+			t.Fatalf("estimation cue reveals a step or coaches an exact sum: %q", resEst.Diagnosis)
+		}
+	}
+	if resEst.Correct || !strings.Contains(strings.ReplaceAll(resEst.Explanation, ",", ""), "1300 + 1200 = 2500") {
+		t.Fatalf("wrong estimate must retain the worked sum on reveal, got %+v", resEst)
 	}
 }
 
