@@ -34,6 +34,7 @@ type delayedResult struct {
 }
 
 type weeklyEvidence struct {
+	nextPracticeID            string                         // Only set for a direct practice pick, never a saved lesson.
 	FutureAnswers             bool                           `json:"future_answers,omitempty"`
 	QuizInWindow              map[quiz.LanternDimension]bool `json:"quiz_in_window"`
 	WindowStart               string                         `json:"window_start"`
@@ -461,6 +462,10 @@ func (s *Server) lanternWeeklyWithRec(id string, h []storage.AttemptEntry, seen 
 		}
 	case pick.Kind == scheduler.KindPractice:
 		out.Next = "Practice “" + pick.ConceptTitle + "” to strengthen a skill needed for the next step."
+		if s.grade4 {
+			out.Next = "Practice “" + pick.ConceptTitle + "” next."
+			out.nextPracticeID = pick.ConceptID
+		}
 		if pick.Detail != "" {
 			out.NextReason = pick.Detail
 		} else {

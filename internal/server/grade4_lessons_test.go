@@ -2706,8 +2706,74 @@ func TestGrade4LanternLessonKPFallbackAvoidsAdultTextbook(t *testing.T) {
 	}
 }
 
+func checkMatchedHomeQuestion(t *testing.T) {
+	h, _ := durableFixture(t, true)
+	const cid = "arith.div.interpret_remainder"
+	now := time.Date(2026, 10, 20, 12, 0, 0, 0, time.Local)
+	for _, tc := range []struct{ kinds, want string }{
+		{"ffff", "completely full"},
+		{"nnnn", "everyone"},
+		{"nffn", "both"},
+	} {
+		u := h.profile(t, true)
+		sess, err := h.db.CreateSession(u.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var rows []storage.AttemptEntry
+		for i, kind := range tc.kinds {
+			q := fmt.Sprintf("You have %d muffins. You put 3 muffins in each tray. How many full trays can you fill?", 21+i)
+			if kind == 'n' {
+				q = fmt.Sprintf("You have %d muffins. Each tray holds 3 muffins. How many trays are needed to hold all of them?", 21+i)
+			}
+			expected := (21 + i) / 3
+			if kind == 'n' {
+				expected = (23 + i) / 3
+			}
+			row := storage.AttemptEntry{SessionID: sess.ID, StudentID: u.ID, ConceptID: cid, Source: "practice", Question: q, Expected: fmt.Sprint(expected), Answer: fmt.Sprint(expected + 1), Timestamp: now.Add(time.Duration(i-5) * time.Minute)}
+			if _, err := h.db.RecordAttempt(row); err != nil {
+				t.Fatal(err)
+			}
+			rows = append(rows, row)
+		}
+		for _, delay := range []int{0, 1} {
+			at := now.AddDate(0, 0, delay)
+			weekly := weeklyEvidence{Next: "Learn a different topic."}
+			_, _, stance := h.app.buildGrade4Insights(u.ID, rows, nil, &weekly, nil, nil, nil, grade4TopicCoverage(rows, at), at.UTC())
+			if stance == nil || stance.FocusConceptID != cid || stance.Mode != "home_check" {
+				t.Fatalf("missing remainder home check: %+v", stance)
+			}
+			both := stance.Ask + " " + stance.Offline
+			if !strings.Contains(stance.Ask, "24 campers") || !strings.Contains(stance.Ask, "6 seats") || !strings.Contains(both, tc.want) ||
+				strings.Contains(both, "53") || strings.Contains(both, "groups of 3") || strings.Contains(both, "watching especially") {
+				t.Errorf("mismatched example for %s: %s", tc.kinds, both)
+			}
+			if strings.Contains(stance.Reason, "on a break") != (delay == 0) {
+				t.Errorf("break at day +%d: %s", delay, stance.Reason)
+			}
+		}
+	}
+}
+
 func TestGrade4ExperienceSprintParentInsightAndReviewCap(t *testing.T) {
 	t.Setenv("MATHUA_GRADE4", "1")
+	t.Run("matched-home-question", checkMatchedHomeQuestion)
+	t.Run("starting-check-context", func(t *testing.T) {
+		zero := 0
+		row := reviewedTopicSummary{Placement: 2, PlacementCorrect: &zero, PlacementDontKnow: 1}
+		why := practicePlacementReason(&row)
+		if !strings.Contains(why, "0 of 2 attempts") || !strings.Contains(why, "“I don’t know” once") {
+			t.Fatalf("lost starting check context: %q", why)
+		}
+		row.Practice = 1
+		if practicePlacementReason(&row) != "" {
+			t.Fatal("past practice described as starting check only")
+		}
+		row.Practice, row.Independent = 0, 1
+		if practicePlacementReason(&row) != "" || practicePlacementReason(&reviewedTopicSummary{PlacementSeeded: true}) != "" {
+			t.Fatal("independent evidence or inferred rows described as starting check only")
+		}
+	})
 	h, _ := durableFixture(t, true)
 	now := time.Now().UTC()
 

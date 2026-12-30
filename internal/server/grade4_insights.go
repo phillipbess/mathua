@@ -464,11 +464,17 @@ func (s *Server) buildGrade4Insights(
 		return cid
 	}
 
+	var remainderDemand string
 	for i := range topics {
 		t := &topics[i]
 		t.PlacementDontKnow = placements[t.ConceptID].unsure
 		t.PlacementRetry = placements[t.ConceptID].retry()
 		t.Strand = grade4StrandFor(dag, t.ConceptID)
+		if t.ConceptID == weekly.nextPracticeID {
+			if reason := practicePlacementReason(t); reason != "" {
+				weekly.NextReason = reason
+			}
+		}
 		recordStrand(t.Strand, t.Status)
 		if dk := dontKnowByConcept[t.ConceptID]; dk > 0 {
 			t.DontKnowCount = dk
@@ -567,10 +573,20 @@ func (s *Server) buildGrade4Insights(
 				if row.Correct {
 					consecPracticeMiss = 0
 					clear(practiceMissKeys)
+					if t.ConceptID == "arith.div.interpret_remainder" {
+						remainderDemand = ""
+					}
 					continue
 				}
 				if row.Source == "practice" {
 					consecPracticeMiss++
+					if t.ConceptID == "arith.div.interpret_remainder" {
+						kind, _, _ := strings.Cut(g4StoryCalcKey(t.ConceptID, row.Question), ":")
+						if kind == "" || (remainderDemand != "" && remainderDemand != kind) {
+							kind = "mixed"
+						}
+						remainderDemand = kind
+					}
 					if k := grade4TopicItemKey(row.Question); k != "" {
 						practiceMissKeys[k] = true
 					}
@@ -680,8 +696,41 @@ func (s *Server) buildGrade4Insights(
 		strands = append(strands, *strandBuckets[name])
 	}
 
-	stance := buildGrade4ParentStance(topics, *weekly, rec, dag)
+	stance := buildGrade4ParentStance(topics, *weekly, rec, dag, remainderDemand)
+	if s.grade4 && s.eng != nil && stance.Mode == "home_check" && s.eng.Grade4CooledDownConcepts(id, now.Local())[stance.FocusConceptID] {
+		stance.Reason += " This topic is on a break. Follow the next step above while it rests."
+	}
 	return strands, courseWeekly, stance
+}
+
+// Use reserved lesson quantities. The two questions change the goal
+// while keeping the group size and the extra camper the same.
+func remainderHomeQuestion(demand string) (string, string) {
+	const setup = "24 campers ride in vans with 6 seats each. "
+	switch demand {
+	case "full":
+		return setup + "How many vans are completely full? What if one more camper arrives?",
+			"Ask whether the extra camper fills another van. Count only vans with every seat taken."
+	case "needed":
+		return setup + "How many vans does everyone need? What if one more camper arrives?",
+			"Have your child show where the extra camper would sit. Does everyone have a seat?"
+	default:
+		return setup + "One more camper arrives. How many vans are full? How many vans do they need?",
+			"Ask your child to explain both answers. Which question counts a van with empty seats?"
+	}
+}
+
+func practicePlacementReason(t *reviewedTopicSummary) string {
+	if t.Placement == 0 || t.PlacementCorrect == nil || t.Practice != 0 || t.Independent != 0 {
+		return ""
+	}
+	text := fmt.Sprintf("On the starting check, your child got %d of %d attempts right for this topic.", *t.PlacementCorrect, t.Placement)
+	if t.PlacementDontKnow == 1 {
+		text += " They chose “I don’t know” once."
+	} else if t.PlacementDontKnow > 1 {
+		text += fmt.Sprintf(" They chose “I don’t know” %d times.", t.PlacementDontKnow)
+	}
+	return text + " They haven’t practiced it in a lesson yet."
 }
 
 func buildGrade4ParentStance(
@@ -689,6 +738,7 @@ func buildGrade4ParentStance(
 	weekly weeklyEvidence,
 	rec *scheduler.RecommendationResponse,
 	dag *concepts.DAG,
+	remainderDemand string,
 ) *grade4ParentStance {
 	// Identify the highest-priority genuinely stuck topic strictly from current
 	// unresolved independent misses (>= 2 distinct unresolved quiz/review items
@@ -723,34 +773,23 @@ func buildGrade4ParentStance(
 		}
 	}
 
-	promptForConcept := func(cid, title, pattern string) (ask, offline string) {
+	// The question and the parent cue must describe one example. Item-
+	// specific diagnoses stay with the actual attempt in supporting work.
+	promptForConcept := func(cid, title string) (ask, offline string) {
 		if cid == productConcept || cid == "" {
 			return weekly.Ask, weekly.Offline
 		}
-		if spec, ok := grade4LessonSpecFor(cid); ok {
-			if len(spec.KPs) > 0 && strings.TrimSpace(spec.KPs[0].ThinkPrompt) != "" {
-				ask = cleanParentMathText(spec.KPs[0].ThinkPrompt)
-			}
+		if spec, ok := grade4LessonSpecFor(cid); ok && len(spec.KPs) > 0 {
+			ask = cleanParentMathText(spec.KPs[0].ThinkPrompt)
 		}
 		if ask == "" {
-			if pattern != "" {
-				ask = fmt.Sprintf("Ask the learner to walk through one %s problem out loud and check this step: %s", strings.ToLower(title), pattern)
-			} else {
-				ask = fmt.Sprintf("Ask the learner to explain how they would solve one %s question step by step.", strings.ToLower(title))
-			}
+			ask = fmt.Sprintf("Choose one example of %s. How would you solve it?", strings.ToLower(title))
 		}
-		if offline == "" {
-			if pattern != "" {
-				offline = fmt.Sprintf("Try one short paper-and-pencil example of %s together, watching especially for: %s", strings.ToLower(title), pattern)
-			} else {
-				offline = fmt.Sprintf("Try one short paper-and-pencil example of %s together and have the learner explain each step out loud.", strings.ToLower(title))
-			}
-		}
-		return ask, offline
+		return ask, "Let your child talk through the example. Ask which step they would check first and why."
 	}
 
 	if stuck != nil {
-		ask, offline := promptForConcept(stuck.ConceptID, stuck.Title, stuck.ObservedPattern)
+		ask, offline := promptForConcept(stuck.ConceptID, stuck.Title)
 		qCount := max(2, stuck.UnresolvedIndepDistinct)
 		reason := fmt.Sprintf("%s has %d unresolved independent misses on different questions.", stuck.Title, qCount)
 		if len(stuck.BlockedBy) > 0 {
@@ -768,7 +807,10 @@ func buildGrade4ParentStance(
 	}
 
 	if stuckPractice != nil {
-		ask, offline := promptForConcept(stuckPractice.ConceptID, stuckPractice.Title, stuckPractice.ObservedPattern)
+		ask, offline := promptForConcept(stuckPractice.ConceptID, stuckPractice.Title)
+		if stuckPractice.ConceptID == "arith.div.interpret_remainder" {
+			ask, offline = remainderHomeQuestion(remainderDemand)
+		}
 		reason := fmt.Sprintf("%s has %d consecutive guided-practice misses across %d different questions without recovery yet.", stuckPractice.Title, stuckPractice.UnresolvedPracticeConsec, stuckPractice.UnresolvedPracticeDistinct)
 		if len(stuckPractice.BlockedBy) > 0 {
 			reason += fmt.Sprintf(" Building %s first will unblock it.", strings.Join(stuckPractice.BlockedBy, " and "))
@@ -789,7 +831,7 @@ func buildGrade4ParentStance(
 	if freshMiss != nil {
 		focusCID = freshMiss.ConceptID
 		focusTitle = freshMiss.Title
-		ask, offline := promptForConcept(focusCID, focusTitle, freshMiss.ObservedPattern)
+		ask, offline := promptForConcept(focusCID, focusTitle)
 		return &grade4ParentStance{
 			Mode:           "hands_off",
 			Headline:       "Let Mathua handle it",
@@ -830,7 +872,7 @@ func buildGrade4ParentStance(
 			placementMissTopics = append(placementMissTopics, t.Title)
 		}
 	}
-	ask, offline := promptForConcept(focusCID, focusTitle, "")
+	ask, offline := promptForConcept(focusCID, focusTitle)
 	reason := "Let Mathua guide the next step and check back after a few sessions."
 	if p := recentPractice; p != nil {
 		reason = fmt.Sprintf("%s had misses on %d different practice questions. These were guided practice.", p.Title, p.UnresolvedPracticeDistinct)

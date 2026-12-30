@@ -174,6 +174,9 @@ describe('BLIND-END-USER Finding 1 & 2: Prerequisite recovery and comma format g
     expect(screen.getByText(/Try at least 2/)).toBeVisible()
     rerender(<PrerequisitePanel prerequisites={[{ ...add, met: false, minimumMore: 2, practiceHold: 'cooldown' }]} actionTarget="learn" />)
     expect(screen.getByText(/taking a break/i)).toBeVisible()
+    expect(screen.getByRole('link', { name: 'See break details for Addition with carrying →' })).toHaveAttribute('href', '/learn?concept=arith.add.carry')
+    expect(screen.getByText(/choose another topic on Learn/i)).toBeVisible()
+    expect(screen.queryByText(/still open the lessons/i)).toBeNull()
     expect(screen.queryByText(/Try at least|another round|tomorrow|today/i)).toBeNull()
     rerender(<PrerequisitePanel prerequisites={[wall]} />)
     expect(screen.getByRole('link', { name: 'Study →' })).toBeVisible()
@@ -1266,6 +1269,9 @@ describe('Recovery HOLD regressions: reload support, protective cooldown and reg
 
     const directLearn = render(<LearnStepper conceptId="arith.add.carry" />)
     expect(await screen.findByText('Good place to take a short break')).toBeVisible()
+    expect(screen.getByRole('heading', { name: 'Addition with carrying' })).toBeVisible()
+    // Reopening a paused lesson returns before the saved section has been loaded.
+    expect(screen.queryByText(/^Section \d+ of \d+$/)).toBeNull()
     expect(await screen.findByRole('link', { name: 'Continue with Perimeter of rectangles and squares' })).toHaveAttribute('href', '/learn?concept=geo.quad.perimeter')
     expect(api.getLessonPractice).not.toHaveBeenCalled()
     expect(api.clearLessonState).not.toHaveBeenCalled()
@@ -1293,6 +1299,7 @@ describe('Recovery HOLD regressions: reload support, protective cooldown and reg
     fireEvent.change(staleInput, { target: { value: '85' } })
     fireEvent.click(screen.getByRole('button', { name: 'Check' }))
     expect(await screen.findByText('Good place to take a short break')).toBeVisible()
+    expect(screen.getByRole('heading', { name: 'Addition with carrying' })).toBeVisible()
     expect(api.saveLessonState).toHaveBeenCalledWith(
       expect.objectContaining({
         concept_id: 'arith.add.carry',

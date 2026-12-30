@@ -16,7 +16,7 @@ import LessonAssets from './LessonAssets'
 const LanternLesson = dynamic(() => import('./LanternLesson'))
 const VisualFigure = dynamic(() => import('./visual/VisualFigure'), { ssr: false })
 import ChoiceOptions from './ChoiceOptions'
-import FractionPracticeVisual, { parseComparePrompt, sanitizeCompareBarsDraft } from './grade4/FractionPracticeVisual'
+import FractionPracticeVisual, { parseComparePrompt, sanitizeCompareBarsDraft, sanitizeStripDraft } from './grade4/FractionPracticeVisual'
 import PlaceValuePracticeVisual, { parseRoundThousandsPrompt, sanitizeRoundLineDraft, sanitizeSubZerosDraft } from './grade4/PlaceValuePracticeVisual'
 import MultiplicationPracticeVisual, { parseMultTriplePrompt } from './grade4/MultiplicationPracticeVisual'
 import DivisionMixedPracticeVisual, { MixedNumberPrediction, parseDivLongPrompt, parseMixedSubPrompt } from './grade4/DivisionMixedPracticeVisual'
@@ -218,6 +218,9 @@ function sanitizeBookmarkVisualDraft(
     if (questionExceedsTwoWholes(pendingQuestion.question)) return undefined
     return sanitizeHundredGridDraft(draft)
   }
+  if (conceptId === 'frac.basics.equivalent') {
+    return sanitizeStripDraft(pendingQuestion.question, draft)
+  }
   if (conceptId === 'frac.ops.compare') {
     return sanitizeCompareBarsDraft(pendingQuestion.question, draft)
   }
@@ -245,6 +248,7 @@ function visualDraftEqual(a?: Grade4VisualDraft, b?: Grade4VisualDraft): boolean
     && (a.sub_trade_h ?? 0) === (b.sub_trade_h ?? 0)
     && (a.sub_trade_t ?? 0) === (b.sub_trade_t ?? 0)
     && a.round_region === b.round_region
+    && a.strip_parts === b.strip_parts
     && a.protractor_rotation === b.protractor_rotation
     && sameScratchBoxes(a.scratch_boxes, b.scratch_boxes)
 }
@@ -1578,6 +1582,12 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
     const prevDraft = latestDraftsRef.current.get(key)
     const target = entries.find(e => e.key === key && e.kind === 'q') as QEntry | undefined
     if (isExternalInputPatch && (target?.checking || target?.feedback)) return
+    if (family && conceptId === 'frac.basics.equivalent' && target && patch.answer !== undefined && !('visualDraft' in patch)) {
+      // Typing 9/12 draws twelve parts too. Preserve the split when
+      // the field is cleared or left as an incomplete fraction.
+      const previous = prevDraft ? prevDraft.visualDraft : target.visualDraft
+      patch = { ...patch, visualDraft: sanitizeStripDraft(target.q.question, previous, patch.answer) }
+    }
     const nextAnswer = patch.answer !== undefined ? patch.answer : (prevDraft?.answer ?? target?.answer ?? '')
     const nextVisualDraft = 'visualDraft' in patch ? patch.visualDraft : (prevDraft ? prevDraft.visualDraft : target?.visualDraft)
     if (patch.answer !== undefined || 'visualDraft' in patch) {
@@ -2463,7 +2473,9 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
             ← Back to {returnToLabel}
           </Link>
         )}
-        <span>Section {Math.min(kpIndex + 1, Math.max(kps.length, 1))} of {Math.max(kps.length, 1)}</span>
+        {!(entries.length === 1 && hasCooldown) && (
+          <span>Section {Math.min(kpIndex + 1, Math.max(kps.length, 1))} of {Math.max(kps.length, 1)}</span>
+        )}
         {totalAnswered > 0 && <span>· {totalCorrect}/{totalAnswered} correct</span>}
         {!family && totalXP !== 0 && <span className={totalXP > 0 ? 'text-yellow-400' : 'text-mathua-red'}>· {totalXP > 0 ? '+' : ''}{totalXP} XP</span>}
         {band && (
@@ -2770,7 +2782,8 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
                 role="status"
                 className="mt-4 rounded-2xl border border-[#ffcd79]/40 bg-[#1a294d]/90 p-5 text-[#fff9ec]"
               >
-                <p className="text-base font-semibold">Good place to take a short break</p>
+                <h2 className="text-base font-semibold">{conceptTitle}</h2>
+                <p className="mt-2 font-medium">Good place to take a short break</p>
                 <p className="mt-2 text-sm text-[#fff9ec]/90">
                   {e.nextHref
                     ? 'Your progress on this lesson is saved. Switch to another topic for now and come back fresh later.'
@@ -2967,6 +2980,9 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
                 cueOnly={cueOnly}
                 visualDraft={qe.visualDraft}
                 onVisualDraftChange={!locked && conceptId === 'frac.ops.compare' ? vd => setEntry(qe.key, { visualDraft: vd }) : undefined}
+                onStripEdit={!locked && conceptId === 'frac.basics.equivalent' ? (answer, parts) => setEntry(qe.key, {
+                  answer, error: '', visualDraft: parts > 1 ? { strip_parts: parts } : undefined,
+                }) : undefined}
               />
               {workedAnswerVisible && (
                 <PlaceValuePracticeVisual

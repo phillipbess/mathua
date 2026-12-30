@@ -325,7 +325,7 @@ describe('TimedQuizHost', () => {
 
     // MathLive field: 4, 3 and placeholder fractions all get identical neutral guidance and zero submits.
     const mathField = await findAnswerField('math')
-    const expectedGuidance = 'Write the full fraction with denominator 8 using a slash (/), not just one number.'
+    const expectedGuidance = 'Write the full fraction with denominator 8. Fill in the top and bottom numbers. On one line, put / between them.'
     for (const draft of ['4', '3', '\\frac{4}{\\placeholder{}}', '\\frac{\\placeholder{}}{8}', '\\frac{\\placeholder{}}{\\placeholder{}}']) {
       typeAnswer(mathField, draft)
       fireEvent.click(screen.getByRole('button', { name: 'Check answer' }))

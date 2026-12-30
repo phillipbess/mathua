@@ -294,9 +294,9 @@ export function incompleteAnswerGuidance(
     if (!incomplete) return null
     const denMatch = question.match(/with denominator\s+(\d+)/i)
     if (denMatch) {
-      return `Write the full fraction with denominator ${denMatch[1]} using a slash (/), not just one number.`
+      return `Write the full fraction with denominator ${denMatch[1]}. Fill in the top and bottom numbers. On one line, put / between them.`
     }
-    return 'Write the full fraction with numerator and denominator using a slash (/), not just one number.'
+    return 'Write the full fraction. Fill in the top and bottom numbers. On one line, put / between them.'
   }
 
   if (/\nA\)\s/.test(question)) return null

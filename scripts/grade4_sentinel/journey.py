@@ -491,6 +491,16 @@ def resume_strip(p, field):
             routes.click_original_target(plus, original, name)
             expect(slider).to_have_value(value)
     expect(field).to_have_js_property("value", "11/11")
+    # A child can finish splitting the whole before shading any pieces.
+    # Preserve that decision without supplying a numerator or grading it.
+    sliders.nth(1).focus()
+    p.keyboard.press("Home")
+    expect(field).to_have_js_property("value", "")
+    p.reload()
+    expect(sliders.first).to_have_value("11")
+    expect(sliders.nth(1)).to_have_value("0")
+    expect(field).to_have_js_property("value", "")
+    expect(p.get_by_role("button", name="Check", exact=True)).to_be_disabled()
 
 
 def restored_help(p, field, miss):

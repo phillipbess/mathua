@@ -1674,7 +1674,7 @@ describe('Nightfall LearnStepper resume and UX', () => {
     typeAnswer(field, '4')
     fireEvent.click(screen.getByRole('button', { name: 'Check' }))
     const alert4 = (await screen.findByRole('alert')).textContent
-    expect(alert4).toBe('Write the full fraction with denominator 8 using a slash (/), not just one number.')
+    expect(alert4).toBe('Write the full fraction with denominator 8. Fill in the top and bottom numbers. On one line, put / between them.')
     expect(api.submitStudyAnswer).not.toHaveBeenCalled()
 
     typeAnswer(field, '3')
@@ -1804,6 +1804,57 @@ describe('Nightfall LearnStepper resume and UX', () => {
     expect(screen.queryByText('1,285')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Show worked answer' }))
     expect(screen.getByText('1,285')).toBeInTheDocument()
+  })
+
+  it('restores a blank strip partition without inventing an answer', async () => {
+    const concept = 'frac.basics.equivalent'
+    const question = 'A strip has \\(\\frac{1}{2}\\) shaded. Write the same amount as a fraction with denominator 6.'
+    const state = { concept_id: concept, kp_index: 0, answered: 0, correct: 0, consecutive: 0, pending_question: { question } }
+    vi.mocked(api.getLessonKPs).mockResolvedValue({ ...kpsPayload, concept_id: concept, kps: kpsPayload.kps.slice(0, 1) })
+    vi.mocked(api.getLessonState).mockResolvedValue({ authoritative: true, state })
+    vi.mocked(api.getLessonPractice).mockResolvedValue({ questions: [{ question }] } as never)
+    const first = render(<LearnStepper conceptId={concept} />)
+    const plus = await screen.findByRole('button', { name: 'More equal parts' })
+    for (let i = 0; i < 5; i++) fireEvent.click(plus)
+    first.unmount()
+    const saved = vi.mocked(api.saveLessonState).mock.calls.at(-1)![0]
+    expect(saved).toMatchObject({ answered: 0, visual_draft: { strip_parts: 6 } })
+    expect(saved.draft ?? '').toBe('')
+    localStorage.clear()
+    vi.mocked(api.getLessonState).mockResolvedValue({ authoritative: true, state: saved, clientSeq: saved.client_seq ?? 0 })
+    const reopened = render(<LearnStepper conceptId={concept} />)
+    const sliders = await screen.findAllByRole('slider')
+    expect(sliders.map(x => (x as HTMLInputElement).value)).toEqual(['6', '0'])
+    expect(screen.getByRole('button', { name: 'Check' })).toBeDisabled()
+    const field = await findMathField()
+    typeAnswer(field, '9/12')
+    expect(sliders.map(x => (x as HTMLInputElement).value)).toEqual(['12', '9'])
+    typeAnswer(field, '')
+    reopened.unmount()
+    const cleared = vi.mocked(api.saveLessonState).mock.calls.at(-1)![0]
+    expect(cleared).toMatchObject({ answered: 0, visual_draft: { strip_parts: 12 } })
+    expect(cleared.draft ?? '').toBe('')
+    expect(api.submitStudyAnswer).not.toHaveBeenCalled()
+
+    // An equation with no strip must never leave an invisible partition
+    // after the child clears the typed answer.
+    localStorage.clear()
+    const equation = 'Write a fraction equal to \\(\\frac{1}{2}\\) with denominator 6.'
+    vi.mocked(api.getLessonState).mockResolvedValue({
+      authoritative: true, state: { ...state, pending_question: { question: equation } },
+    })
+    vi.mocked(api.saveLessonState).mockClear()
+    const plain = render(<LearnStepper conceptId={concept} />)
+    const plainField = await findMathField()
+    expect(screen.queryByRole('slider')).toBeNull()
+    typeAnswer(plainField, '3/6')
+    typeAnswer(plainField, '')
+    plain.unmount()
+    const empty = vi.mocked(api.saveLessonState).mock.calls.at(-1)![0]
+    expect(empty.pending_question?.question).toBe(equation)
+    expect(empty.draft ?? '').toBe('')
+    expect(empty.visual_draft).toBeUndefined()
+    expect(api.submitStudyAnswer).not.toHaveBeenCalled()
   })
 
   it('clears incomplete-fraction alert when visual strip updates answer and records lesson completion immediately on final check', async () => {

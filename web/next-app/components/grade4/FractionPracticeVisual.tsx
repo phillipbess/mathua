@@ -22,6 +22,7 @@ export interface FractionPracticeVisualProps {
   cueOnly?: boolean
   visualDraft?: Grade4VisualDraft
   onVisualDraftChange?: (draft: Grade4VisualDraft | undefined) => void
+  onStripEdit?: (answer: string, parts: number) => void
 }
 
 interface SimpleFrac {
@@ -56,6 +57,24 @@ export function parseEquivalentPrompt(question: string): SimpleFrac | null {
   const den = Number(m[2])
   if (!Number.isFinite(num) || !Number.isFinite(den) || den <= 0 || num <= 0) return null
   return { num, den }
+}
+
+function equivalentModel(question: string): 'line' | 'equation' | 'strip' {
+  if (/on a number line from 0 to 1/i.test(question)) return 'line'
+  if (/^\s*Write a fraction equal to/i.test(question) || /that completes/i.test(question)) return 'equation'
+  return 'strip'
+}
+
+export function sanitizeStripDraft(
+  question: string,
+  draft?: Partial<Grade4VisualDraft> | null,
+  answer = '',
+): Grade4VisualDraft | undefined {
+  if (equivalentModel(question) !== 'strip' || !parseEquivalentPrompt(question)) return undefined
+  const f = parseSimpleFrac(answer)
+  const parts = f && f.num <= f.den && f.den <= 24 ? f.den : draft?.strip_parts
+  if (typeof parts !== 'number' || !Number.isInteger(parts) || parts < 2 || parts > 24) return undefined
+  return { strip_parts: parts }
 }
 
 export function parseComparePrompt(question: string): { a: SimpleFrac; b: SimpleFrac } | null {
@@ -272,6 +291,8 @@ function NumberLinePractice({
 
 function EquivalentStripPractice({
   base,
+  initialParts,
+  onStripEdit,
   value,
   onChange,
   locked,
@@ -280,6 +301,8 @@ function EquivalentStripPractice({
   fadeReference,
 }: {
   base: SimpleFrac
+  initialParts: number
+  onStripEdit?: FractionPracticeVisualProps['onStripEdit']
   value: string
   onChange: (next: string) => void
   locked: boolean
@@ -287,9 +310,9 @@ function EquivalentStripPractice({
   expectedAnswer?: string
   fadeReference?: boolean
 }) {
-  const [parts, setParts] = useState(1)
+  const [parts, setParts] = useState(initialParts)
   const [shaded, setShaded] = useState(0)
-  const stripRef = useRef({ parts: 1, shaded: 0 })
+  const stripRef = useRef({ parts, shaded })
   const partsSliderId = useId()
   const shadedSliderId = useId()
 
@@ -328,7 +351,9 @@ function EquivalentStripPractice({
     stripRef.current = { parts: clampedParts, shaded: clampedShaded }
     setParts(clampedParts)
     setShaded(clampedShaded)
-    onChange(clampedShaded > 0 ? `${clampedShaded}/${clampedParts}` : '')
+    const next = clampedShaded > 0 ? `${clampedShaded}/${clampedParts}` : ''
+    if (onStripEdit) onStripEdit(next, clampedParts)
+    else onChange(next)
   }
 
   const parsedValue = parseSimpleFrac(value)
@@ -851,6 +876,7 @@ export default function FractionPracticeVisual({
   referenceOnly,
   cueOnly,
   visualDraft,
+  onStripEdit,
   onVisualDraftChange,
 }: FractionPracticeVisualProps) {
   const staticReference = referenceOnly || cueOnly
@@ -920,7 +946,8 @@ export default function FractionPracticeVisual({
   if (conceptId === 'frac.basics.equivalent') {
     const base = parseEquivalentPrompt(question)
     if (!base) return null
-    if (/on a number line from 0 to 1/i.test(question)) {
+    const model = equivalentModel(question)
+    if (model === 'line') {
       if (fadeReference && !locked) {
         return (
           <div className="mt-3 rounded-lg border border-[#314870] bg-[#101b35] p-3" data-testid="fraction-equivalent-number-line-faded">
@@ -971,7 +998,7 @@ export default function FractionPracticeVisual({
         </div>
       )
     }
-    if (/^Write a fraction equal to/i.test(question) || /that completes/i.test(question)) {
+    if (model === 'equation') {
       return null
     }
     if (staticReference) {
@@ -1014,6 +1041,8 @@ export default function FractionPracticeVisual({
     return (
       <EquivalentStripPractice
         base={base}
+        initialParts={sanitizeStripDraft(question, visualDraft, value)?.strip_parts ?? 1}
+        onStripEdit={onStripEdit}
         value={value}
         onChange={onChange}
         locked={locked}

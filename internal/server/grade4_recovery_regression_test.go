@@ -1082,8 +1082,13 @@ func TestGrade4LessonStateRecoverySupportAndRegroupFocus(t *testing.T) {
 			}
 		}
 
-		// 3. Clean pass (no focus) preserves natural variation across KP 2 lines and counts.
-		cleanQs := fetch("/api/lessons/arith.dec.intro/practice?count=12&kp_ordinal=2&seed=777")
+		// 3. Unfocused draws sample both lines and counts. Unlike a
+		// focused retry, a single batch can legitimately draw only one.
+		var cleanQs []string
+		for seed := 777; seed < 783; seed++ {
+			path := fmt.Sprintf("/api/lessons/arith.dec.intro/practice?count=12&kp_ordinal=2&seed=%d", seed)
+			cleanQs = append(cleanQs, fetch(path)...)
+		}
 		sawLine, sawCount := false, false
 		for _, q := range cleanQs {
 			if strings.Contains(q, "A number line from ") {

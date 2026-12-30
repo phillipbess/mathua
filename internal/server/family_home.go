@@ -47,6 +47,7 @@ type grade4VisualDraft struct {
 	SubTradeT          int               `json:"sub_trade_t,omitempty"`
 	ProtractorRotation int               `json:"protractor_rotation,omitempty"`
 	RoundRegion        string            `json:"round_region,omitempty"`
+	StripParts         int               `json:"strip_parts,omitempty"`
 }
 
 type grade4LessonBookmarkState struct {
@@ -233,6 +234,19 @@ func sanitizeGrade4VisualDraft(conceptID string, pending *grade4PendingQuestion,
 		return nil
 	}
 	switch conceptID {
+	case "frac.basics.equivalent":
+		// Splitting a strip is useful work even before a piece is shaded.
+		// Never derive an answer or correct the child's chosen partition.
+		q := strings.ToLower(strings.TrimSpace(pending.Question))
+		if vd.StripParts < 2 || vd.StripParts > 24 || strings.Contains(q, "on a number line from 0 to 1") ||
+			strings.HasPrefix(q, "write a fraction equal to") || strings.Contains(q, "that completes") {
+			return nil
+		}
+		m := grade4CompareLatexRe.FindStringSubmatch(pending.Question)
+		if len(m) != 3 || strings.Trim(m[1], "0") == "" || strings.Trim(m[2], "0") == "" {
+			return nil
+		}
+		return &grade4VisualDraft{StripParts: vd.StripParts}
 	case "arith.round.thousands":
 		if grade4RoundLineRe.MatchString(pending.Question) {
 			switch vd.RoundRegion {

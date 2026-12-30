@@ -379,7 +379,7 @@ describe('Grade 4 Pre-Pilot Stages 1-4 UI', () => {
     const qEq = 'Write a fraction equal to \\(\\frac{1}{2}\\) with denominator 8.'
     expect(incompleteAnswerGuidance('frac.basics.equivalent', qEq, '4', false)).toBeNull()
     const g4 = incompleteAnswerGuidance('frac.basics.equivalent', qEq, '4', true)
-    expect(g4).toBe('Write the full fraction with denominator 8 using a slash (/), not just one number.')
+    expect(g4).toBe('Write the full fraction with denominator 8. Fill in the top and bottom numbers. On one line, put / between them.')
     expect(incompleteAnswerGuidance('frac.basics.equivalent', qEq, '3', true)).toBe(g4)
     expect(incompleteAnswerGuidance('frac.basics.equivalent', qEq, '4/', true)).toBe(g4)
     expect(incompleteAnswerGuidance('frac.basics.equivalent', qEq, '/8', true)).toBe(g4)

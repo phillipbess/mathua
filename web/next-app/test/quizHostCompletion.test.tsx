@@ -213,7 +213,7 @@ it('guides bare equivalent-fraction numerator in QuizHost without submitting and
     const field = screen.getByLabelText('answer')
     fireEvent.change(field, { target: { value: '4' } })
     fireEvent.click(screen.getByRole('button', { name: /check answer/i }))
-    expect(await screen.findByText('Write the full fraction with denominator 8 using a slash (/), not just one number.')).toBeTruthy()
+    expect(await screen.findByText('Write the full fraction with denominator 8. Fill in the top and bottom numbers. On one line, put / between them.')).toBeTruthy()
     expect(submitQuizAnswer).not.toHaveBeenCalled()
 
     // Clicking "I don't know" clears the stale incomplete-fraction guidance before submitting and advancing.

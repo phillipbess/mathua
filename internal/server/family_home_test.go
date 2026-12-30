@@ -1038,7 +1038,42 @@ func checkRoundingMark(t *testing.T) {
 	}
 }
 
+func checkBlankStrip(t *testing.T) {
+	h, _ := durableFixture(t, true)
+	who := h.profile(t, true)
+	const strip = "A strip has \\(\\frac{1}{2}\\) shaded. Write the same amount as a fraction with denominator 6."
+	for i, tc := range []struct {
+		prompt, draft string
+		parts, want   int
+	}{
+		{strip, "", 6, 6}, {strip, "3/", 5, 5}, {strip, "", 24, 24},
+		{strip, "", 1, 0}, {strip, "", 25, 0}, {strip, "", -1, 0},
+		{"On a number line from 0 to 1, " + strip, "", 3, 0},
+		{"Write a fraction equal to \\(\\frac{1}{2}\\) with denominator 6.", "", 6, 0},
+		{"Write a fraction that completes \\(\\frac{1}{2}\\) = ?/6.", "", 6, 0},
+		{"Other prompt", "", 8, 0},
+	} {
+		body := fmt.Sprintf(`{"concept_id":"frac.basics.equivalent","kp_index":0,"client_seq":%d,"pending_question":{"question":%q},"draft":%q,"visual_draft":{"strip_parts":%d,"compare_left":2}}`, i+1, tc.prompt, tc.draft, tc.parts)
+		familyRequest(t, h, who, "POST", "/api/study/lesson-state", body, 200)
+		raw := familyRequest(t, h, who, "GET", "/api/study/lesson-state?concept=frac.basics.equivalent", "", 200)
+		var saved struct {
+			State struct {
+				Draft  string
+				Visual map[string]int `json:"visual_draft"`
+			}
+		}
+		if err := json.Unmarshal([]byte(raw), &saved); err != nil {
+			t.Fatal(err)
+		}
+		v := saved.State.Visual
+		if saved.State.Draft != tc.draft || v["strip_parts"] != tc.want || len(v) > 1 || (tc.want == 0 && v != nil) {
+			t.Errorf("strip %d on %q returned %q and %v, want %d", tc.parts, tc.prompt, saved.State.Draft, v, tc.want)
+		}
+	}
+}
+
 func TestGrade4VisualDraftCompareAndSubZerosSentinel(t *testing.T) {
+	t.Run("blank-strip", checkBlankStrip)
 	t.Run("rounding-mark", checkRoundingMark)
 	t.Run("measure-rotation", checkMeasureRotation)
 	t.Run("unfinished working boxes", checkLessonWorkingBoxes)

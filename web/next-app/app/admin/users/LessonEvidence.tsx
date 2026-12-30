@@ -505,8 +505,9 @@ export default function LessonEvidence({
       weeklyNext = 'Lessons, quizzes and reviews have resumed. Saved work stays intact; reopen lesson progress to refresh the next step.'
     }
   }
-  const weeklyAsk = (stance?.ask?.trim() || weekly?.ask?.trim() || '')
-  const weeklyOffline = (stance?.offline?.trim() || weekly?.offline?.trim() || '')
+  // A partial topic prompt must never borrow the other lesson's instructions.
+  const weeklyAsk = (stance ? stance.ask : weekly?.ask)?.trim() ?? ''
+  const weeklyOffline = (stance ? stance.offline : weekly?.offline)?.trim() ?? ''
   const duplicateRecentExample = Boolean(weekly && sameExample(weekly.example, weekly.retention.latest))
   const showRecentExample = Boolean(weekly?.example && !duplicateRecentExample)
   const hasDelayedCheck = Boolean(weekly?.retention.latest && weekly.retention.latest.question.trim())
@@ -751,6 +752,11 @@ export default function LessonEvidence({
                   <p data-report-text="">{stance.reason}</p>
                 </div>
               )}
+              {!pauseChanged && weeklyAsk && (Boolean(stance) || !(lanternUntouched && hasOtherTopicActivity)) && <div data-report-block="">
+                <h3 data-report-text="h3">Ask at home{stance?.focus_title ? ` · ${stance.focus_title}` : ''} (optional)</h3>
+                <p data-report-text="">{weeklyAsk}</p>
+                {weeklyOffline && <p data-report-text="">{weeklyOffline}</p>}
+              </div>}
               {showStrandMap && (
                 <div data-report-block="" data-testid="course-strand-map">
                   <h3 data-report-text="h3">By math strand</h3>
@@ -927,11 +933,6 @@ export default function LessonEvidence({
                   )}
                 </div>
               )}
-              {weeklyAsk && (Boolean(stance) || !(lanternUntouched && hasOtherTopicActivity)) && <div data-report-block="">
-                <h3 data-report-text="h3">Ask at home{stance?.focus_title ? ` · ${stance.focus_title}` : ''}{stance?.mode === 'hands_off' ? ' (optional)' : ''}</h3>
-                <p data-report-text="">{weeklyAsk}</p>
-                {weeklyOffline && <p data-report-text="">{weeklyOffline}</p>}
-              </div>}
             </div>
             <div className="report-no-print" data-report-actions="">
               <button type="button" aria-expanded={expanded} aria-controls={workId} onClick={() => setExpanded(!expanded)}>

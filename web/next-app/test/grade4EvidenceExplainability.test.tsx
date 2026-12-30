@@ -343,7 +343,7 @@ describe('Grade 4 Evidence Explainability (Step 1)', () => {
     const headings = Array.from(summary.querySelectorAll('h3'), h => h.textContent)
     const firstDetails = headings.indexOf('By math strand')
     expect(firstDetails).toBeGreaterThan(0)
-    for (const title of ['Next from Mathua', 'Parent stance · 3-minute home check']) {
+    for (const title of ['Next from Mathua', 'Parent stance · 3-minute home check', 'Ask at home · Compare fractions (optional)']) {
       expect(headings.indexOf(title)).toBeGreaterThan(headings.indexOf('Course overview'))
       expect(headings.indexOf(title)).toBeLessThan(firstDetails)
     }
@@ -368,6 +368,11 @@ describe('Grade 4 Evidence Explainability (Step 1)', () => {
     expect(html).toContain('Next from Mathua')
     expect(html.indexOf('Next from Mathua')).toBeLessThan(html.indexOf('By math strand'))
     expect(html.indexOf('Parent stance · 3-minute home check')).toBeLessThan(html.indexOf('By math strand'))
+    const askTitle = 'Ask at home · Compare fractions (optional)'
+    expect(html.split(askTitle)).toHaveLength(2)
+    expect(html.indexOf(askTitle)).toBeGreaterThan(html.indexOf('Parent stance · 3-minute home check'))
+    expect(html.indexOf(askTitle)).toBeLessThan(html.indexOf('By math strand'))
+    expect(html).not.toContain('Arrange small objects in equal rows.')
     expect(html).toContain('Course activity · Last 7 days')
     expect(html).toContain('2 active topics · 2 of 4 independent checks correct · 3 practice items')
     expect(html).toContain('Recent missed examples across Grade 4 topics')
@@ -614,7 +619,7 @@ describe('Grade 4 Evidence Explainability (Step 1)', () => {
       .mockResolvedValueOnce(Response.json({
         ...payload,
         controls: { ...payload.controls, paused_until: '2099-01-15' },
-        stance: { ...payload.stance, focus_title: 'Two-digit multiplication', ask: 'How many rows?' },
+        stance: { ...payload.stance, focus_concept_id: 'arith.mult.double', focus_title: 'Two-digit multiplication', ask: 'How many rows?', offline: '' },
       }))
       .mockResolvedValueOnce(Response.json(payload))
     render(<LessonEvidence student="resume-parity" parentToken="owner-tok" />)
@@ -628,6 +633,8 @@ describe('Grade 4 Evidence Explainability (Step 1)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Pause lessons' }))
     await screen.findByRole('button', { name: 'Resume lessons' })
     expect(summary).toHaveTextContent('Ask at home · Two-digit multiplication (optional)')
+    expect(summary).toHaveTextContent('How many rows?')
+    expect(summary).not.toHaveTextContent('Sketch a quick picture for Four-digit addition')
     const pauseSignal = localStorage.getItem('mathua_family_pause_change')
     expect(pauseSignal).toMatch(/^\d+$/)
     fireEvent.click(screen.getByRole('button', { name: 'Resume lessons' }))

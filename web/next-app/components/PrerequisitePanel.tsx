@@ -97,7 +97,7 @@ export default function PrerequisitePanel({
     ? 'Try another skill on Learn. After you answer a practice question, come back here. You can also check again another day.'
     : hasHold
     ? (startable.length > 0 ? 'You can start ' + startable[0].title + ' now. Check Learn later for the other steps.'
-      : 'Check Learn later for your next step. You can still open the lessons below.')
+      : 'Choose another topic on Learn for now.')
     : multiple
     ? (startable.length === 1 && waiting.length > 0
       ? `Start with ${startable[0].title} below. ${waiting.length === 1 ? 'The other lesson unlocks' : 'The other lessons unlock'} after earlier practice, then come back here.`
@@ -135,6 +135,8 @@ export default function PrerequisitePanel({
           const rowWaiting = actionTarget === 'learn' && isWaiting(p)
           const rowStartHere = multiple && (waiting.length > 0 || hasHold) && isStartable(p)
           const hold = held(p) ? p.practiceHold : undefined
+          const heldAction = hold === 'cooldown' ? 'See break details for '
+            : hold === 'round_complete' || hold === 'check_ready' ? 'Look back at ' : 'View '
           const holdMessage = hold === 'round_complete'
             ? 'You finished this round. To open the next lesson, show this skill again on new questions. Look for “Try a fresh check” here.'
             : hold === 'check_ready'
@@ -185,7 +187,7 @@ export default function PrerequisitePanel({
                 href={prereqHref(p, returnStack, actionTarget)}
                 className={`w-full sm:w-auto ${multiple || hold ? 'sm:max-w-[45%] whitespace-normal' : 'shrink-0 whitespace-nowrap'} border border-mathua-blue text-mathua-blue hover:bg-mathua-blue-faint px-4 py-2 font-mono text-[11px] min-h-[36px] inline-flex items-center justify-center text-center`}
               >
-                {hold ? (hold === 'round_complete' || hold === 'check_ready' ? 'Look back at ' : 'View ') + p.title + ' →' : multiple ? `Open ${p.title} →` : prereqCta(p, actionTarget)}
+                {hold ? heldAction + p.title + ' →' : multiple ? `Open ${p.title} →` : prereqCta(p, actionTarget)}
               </Link>
             </li>
           )

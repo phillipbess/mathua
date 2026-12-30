@@ -1052,7 +1052,7 @@ describe('Nightfall Grade 4 starting check on /onboard', () => {
     typeAnswer(field, '4')
     fireEvent.click(screen.getByRole('button', { name: 'Check answer' }))
     const msg4 = (await screen.findByRole('status')).textContent
-    expect(msg4).toContain('Write the full fraction with denominator 8 using a slash (/), not just one number.')
+    expect(msg4).toContain('Write the full fraction with denominator 8. Fill in the top and bottom numbers. On one line, put / between them.')
     expect(api.submitGoalAnswer).not.toHaveBeenCalled()
 
     typeAnswer(field, '3')

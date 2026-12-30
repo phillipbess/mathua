@@ -3,6 +3,7 @@ package server
 import (
 	"encoding/json"
 	"fmt"
+	"math"
 	"net/http"
 	"regexp"
 	"slices"
@@ -1284,7 +1285,7 @@ func TestGrade4GraphSkillDemandAndRecoverySentinel(t *testing.T) {
 		h, _ := durableFixture(t, true)
 		dag := h.app.eng.GetDAG()
 		now := time.Now().UTC()
-		masterAllExcept := func(studentID string, open map[string]bool, weak map[string]float64) {
+		masterAllExcept := func(t *testing.T, h *restartHost, studentID string, open map[string]bool, weak map[string]float64) {
 			sess, err := h.db.CreateSession(studentID)
 			if err != nil {
 				t.Fatal(err)
@@ -1353,11 +1354,11 @@ func TestGrade4GraphSkillDemandAndRecoverySentinel(t *testing.T) {
 
 		// R1a: arith.time.elapsed weakness 0.59 vs 0.61 must NOT flip Home from arith.money.change to prealg.measure.convert.
 		whoLow := h.profile(t, true)
-		masterAllExcept(whoLow.ID, map[string]bool{"arith.money.change": true, "prealg.measure.convert": true}, map[string]float64{"arith.time.elapsed": 0.59})
+		masterAllExcept(t, h, whoLow.ID, map[string]bool{"arith.money.change": true, "prealg.measure.convert": true}, map[string]float64{"arith.time.elapsed": 0.59})
 		pLow, _ := nextPrimary(whoLow)
 
 		whoHigh := h.profile(t, true)
-		masterAllExcept(whoHigh.ID, map[string]bool{"arith.money.change": true, "prealg.measure.convert": true}, map[string]float64{"arith.time.elapsed": 0.61})
+		masterAllExcept(t, h, whoHigh.ID, map[string]bool{"arith.money.change": true, "prealg.measure.convert": true}, map[string]float64{"arith.time.elapsed": 0.61})
 		pHigh, _ := nextPrimary(whoHigh)
 		if pLow != "arith.money.change" || pHigh != "arith.money.change" {
 			t.Fatalf("elapsed-time weakness flipped /api/next to unit conversion: 0.59->%s 0.61->%s", pLow, pHigh)
@@ -1376,32 +1377,94 @@ func TestGrade4GraphSkillDemandAndRecoverySentinel(t *testing.T) {
 			}
 		}
 		whoPlot := h.profile(t, true)
-		masterAllExcept(whoPlot.ID, map[string]bool{"arith.money.change": true, "stat.data.line_plot": true}, map[string]float64{"frac.basics.number_line": 0.61})
+		masterAllExcept(t, h, whoPlot.ID, map[string]bool{"arith.money.change": true, "stat.data.line_plot": true}, map[string]float64{"frac.basics.number_line": 0.61})
 		if pPlot, _ := nextPrimary(whoPlot); pPlot != "arith.money.change" {
 			t.Fatalf("count-only plot may not get an automatic fractional-line bonus: %s", pPlot)
 		}
 		// A lesson whose opening always uses fractional parts retains its boost.
 		whoPos := h.profile(t, true)
-		masterAllExcept(whoPos.ID, map[string]bool{"arith.money.change": true, "frac.ops.compare": true}, map[string]float64{"frac.basics.parts": 0.61})
+		masterAllExcept(t, h, whoPos.ID, map[string]bool{"arith.money.change": true, "frac.ops.compare": true}, map[string]float64{"frac.basics.parts": 0.61})
 		if pPos, _ := nextPrimary(whoPos); pPos != "frac.ops.compare" {
 			t.Fatalf("positive control lost justified layering on fraction comparison: got %s", pPos)
 		}
 		// Negative control — frac.mixed.add weakness 0.61 must NOT flip to stat.data.line_plot (KP 1 has no mixed add).
 		whoNeg := h.profile(t, true)
-		masterAllExcept(whoNeg.ID, map[string]bool{"arith.money.change": true, "stat.data.line_plot": true}, map[string]float64{"frac.mixed.add": 0.61})
+		masterAllExcept(t, h, whoNeg.ID, map[string]bool{"arith.money.change": true, "stat.data.line_plot": true}, map[string]float64{"frac.mixed.add": 0.61})
 		if pNeg, _ := nextPrimary(whoNeg); pNeg != "arith.money.change" {
 			t.Fatalf("mixed-addition weakness falsely flipped /api/next to stat.data.line_plot: got %s", pNeg)
 		}
 		// Negative control — arith.div.interpret_remainder weakness 0.61 must NOT flip to arith.word.multi_step (KP 1 has no remainder).
 		whoRemNeg := h.profile(t, true)
-		masterAllExcept(whoRemNeg.ID, map[string]bool{"arith.time.elapsed": true, "arith.word.multi_step": true}, map[string]float64{"arith.div.interpret_remainder": 0.61})
+		masterAllExcept(t, h, whoRemNeg.ID, map[string]bool{"arith.time.elapsed": true, "arith.word.multi_step": true}, map[string]float64{"arith.div.interpret_remainder": 0.61})
 		if pRemNeg, _ := nextPrimary(whoRemNeg); pRemNeg != "arith.time.elapsed" {
 			t.Fatalf("remainder weakness falsely flipped /api/next to arith.word.multi_step: got %s", pRemNeg)
 		}
 
+		// Opening a lesson and returning to an estimate are different decisions.
+		// Moving across the weak-skill threshold must not lift a later section
+		// that does not require the exact calculation from the first one.
+		for _, tc := range []struct {
+			topic, weak string
+			section     int
+		}{
+			{"arith.add.four_digit", "arith.add.triple", 2},
+			{"arith.add.four_digit", "arith.add.triple", 3},
+			{"arith.mult.two_by_two", "arith.mult.double", 3},
+		} {
+			t.Run(fmt.Sprintf("resume_%s_%d", tc.topic, tc.section), func(t *testing.T) {
+				if !slices.Contains(engine.Grade4EntryLayeringSkills(dag)[tc.topic], tc.weak) {
+					t.Fatal("missing positive control for opening skill")
+				}
+				h, _ := durableFixture(t, true)
+				who := h.profile(t, true)
+				masterAllExcept(t, h, who.ID, map[string]bool{tc.topic: true}, map[string]float64{tc.weak: 0.59})
+				if err := h.db.UpsertProgress(&storage.ConceptProgress{
+					StudentID: who.ID, ConceptID: tc.topic, Status: "PRACTICING",
+					Attempts: 4, Streak: 4, WeaknessScore: 0.1, LastAttempted: &now,
+				}); err != nil {
+					t.Fatal(err)
+				}
+				url := fmt.Sprintf("/api/lessons/%s/practice?kp_ordinal=%d&count=1&seed=185", tc.topic, tc.section)
+				q := decisionPractice(t, h, who, url)[0]
+				if slices.Contains(engine.Grade4QuestionSkillDemand(dag, tc.topic, tc.section, q, ""), tc.weak) {
+					t.Fatalf("control unexpectedly exercises %s: %s", tc.weak, q)
+				}
+				body := fmt.Sprintf(`{"concept_id":%q,"kp_index":%d,"pending_question":{"question":%q}}`, tc.topic, tc.section-1, q)
+				familyRequest(t, h, who, http.MethodPost, "/api/study/lesson-state", body, http.StatusOK)
+				var prior float64
+				for _, score := range []float64{0.59, 0.61} {
+					progress, err := h.db.GetProgress(who.ID, tc.weak)
+					if err != nil || progress == nil {
+						t.Fatalf("missing control: %v", err)
+					}
+					progress.WeaknessScore = score
+					if err := h.db.UpsertProgress(progress); err != nil {
+						t.Fatal(err)
+					}
+					raw := familyRequest(t, h, who, http.MethodGet, "/api/next", "", http.StatusOK)
+					var out struct {
+						Primary struct {
+							ID       string  `json:"conceptId"`
+							Priority float64 `json:"priority"`
+						}
+						Family struct{ Href string }
+					}
+					if err := json.Unmarshal([]byte(raw), &out); err != nil || out.Primary.ID != tc.topic || out.Family.Href != "/learn?concept="+tc.topic {
+						t.Fatalf("resume changed: %+v, %v", out, err)
+					}
+					// computePriority accrues 0.5 points per day between the
+					// two live requests. Allow sub-millipoint clock drift.
+					if score > 0.6 && math.Abs(out.Primary.Priority-prior) > 0.001 {
+						t.Errorf("later section received an opening bonus: %s %.6f -> %.6f", q, prior, out.Primary.Priority)
+					}
+					prior = out.Primary.Priority
+				}
+			})
+		}
+
 		// R2: Soft confusable-pair tie preference between comparable new lessons, with NO blanket ban.
 		whoPair := h.profile(t, true)
-		masterAllExcept(whoPair.ID, map[string]bool{"geo.quad.area": true, "geo.transform.symmetry": true}, nil)
+		masterAllExcept(t, h, whoPair.ID, map[string]bool{"geo.quad.area": true, "geo.transform.symmetry": true}, nil)
 		recent := now.Add(time.Minute)
 		if err := h.db.UpsertProgress(&storage.ConceptProgress{
 			StudentID:     whoPair.ID,
@@ -1440,7 +1503,7 @@ func TestGrade4GraphSkillDemandAndRecoverySentinel(t *testing.T) {
 
 		// When geo.quad.area is the ONLY new lesson open, it must still be served as Primary.
 		whoSolo := h.profile(t, true)
-		masterAllExcept(whoSolo.ID, map[string]bool{"geo.quad.area": true}, nil)
+		masterAllExcept(t, h, whoSolo.ID, map[string]bool{"geo.quad.area": true}, nil)
 		if err := h.db.UpsertProgress(&storage.ConceptProgress{
 			StudentID:     whoSolo.ID,
 			ConceptID:     "geo.quad.perimeter",
