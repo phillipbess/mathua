@@ -387,6 +387,11 @@ function normalizeSectionMisses(value: unknown, answered: number, correct: numbe
   return Math.min(Math.floor(value), maxMisses)
 }
 
+function tradeFollowUp(conceptId: string, kpIndex: number, streak?: number) {
+  return process.env.MATHUA_GRADE4 === '1' && conceptId === 'arith.add.four_digit' && kpIndex === 1 && streak === 1
+    ? 'trade_contrast' : undefined
+}
+
 function promptNeedsRegroup(conceptId: string, question: string): boolean {
   if (conceptId === 'arith.add.carry' || conceptId === 'arith.add.triple' || conceptId === 'arith.add.four_digit') {
     if (/round each number|about how much/i.test(question)) return false
@@ -551,6 +556,24 @@ function sectionDisclosure(conceptId: string, section: number, kind: 'example' |
   } catch { return false }
 }
 
+// Preserve only the lesson IDs in this tab, tied to the exact bookmark the
+// learner resumed. Neither the draft nor the link can override readiness.
+function lessonTrail(conceptId: string, seq?: number, save?: string): string {
+  const owner = localLessonKey(conceptId)
+  if (!owner || !seq) return ''
+  const key = owner + ':return'
+  try {
+    if (save !== undefined) {
+      if (save) sessionStorage.setItem(key, seq + ':' + save)
+      else sessionStorage.removeItem(key)
+      return save
+    }
+    const value = sessionStorage.getItem(key) || ''
+    const prefix = seq + ':'
+    return value.startsWith(prefix) ? value.slice(prefix.length) : ''
+  } catch { return '' }
+}
+
 function clearLocalLessonState(conceptId: string): void {
   sectionDisclosure(conceptId, 0, 'example', false)
   sectionDisclosure(conceptId, 0, 'steps', false)
@@ -558,6 +581,7 @@ function clearLocalLessonState(conceptId: string): void {
   if (!key) return
   try {
     localStorage.removeItem(key)
+    sessionStorage.removeItem(key + ':return')
   } catch { /* storage unavailable */ }
 }
 
@@ -577,7 +601,15 @@ function catalogEntries() {
 // Profile dedupe via lib/nextUp; re-exported under the guard's name for tests.
 export { hrefConceptId as headConceptId }
 
-export default function LearnStepper({ conceptId, lanternWall = false, returnStack = [] }: Props) {
+export default function LearnStepper({ conceptId, lanternWall = false, returnStack: urlStack = [] }: Props) {
+  const [savedTrail, setSavedTrail] = useState('')
+  const urlTrail = urlStack.map(path => {
+    const id = hrefConceptId(path)
+    return id && path === learnConceptPath(id) && /^[a-z0-9_.]+$/.test(id) ? id : ''
+  }).filter(Boolean).join(',')
+  const trail = urlStack.length ? urlTrail : savedTrail
+  const returnStack = urlStack.length ? urlStack : savedTrail.split(',')
+    .filter(id => id !== conceptId && /^[a-z0-9_.]+$/.test(id)).map(learnConceptPath)
   const [entries, setEntries] = useState<Entry[]>([])
   const latestDraftsRef = useRef<Map<number, { answer: string; visualDraft?: Grade4VisualDraft }>>(new Map())
   const frozenAnswersRef = useRef<Map<number, string>>(new Map())
@@ -928,6 +960,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
       }
       const totalKps = Math.max((kpRes.kps ?? []).length, 1)
       let resumed: Grade4LessonState | null = null
+      let resumeTrail = ''
       const alreadyDemonstrated = isFamilyMode
         ? readyRes.independent_mastered === true
         : readyRes.state === 'mastered'
@@ -964,6 +997,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
           // visual_draft together (including absence) without queueing a stale write.
           const localSnap = readLocalLessonState(conceptId)
           let needsCatchUpSync = false
+          let routeSeq = candidate.client_seq
           if (
             localSnap &&
             localSnap.kp_index === candidate.kp_index &&
@@ -987,6 +1021,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
                 localDirtyCanWin ||
                 (!localSnap.local_dirty && serverBookmarkSeq === 0)
               if (allowLocalPending) {
+                routeSeq = localBookmarkSeq
                 candidate = {
                   ...candidate,
                   pending_question: localSnap.pending_question,
@@ -1003,6 +1038,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
               const candVisual = sanitizeBookmarkVisualDraft(conceptId, candidate.pending_question, candidate.visual_draft)
               const localVisual = sanitizeBookmarkVisualDraft(conceptId, localSnap.pending_question, localSnap.visual_draft)
               if (localDirtyCanWin) {
+                routeSeq = localBookmarkSeq
                 const nextDraft = typeof localSnap.draft === 'string' ? localSnap.draft : ''
                 const draftChanged = nextDraft !== (candidate.draft ?? '')
                 const visualChanged = !visualDraftEqual(localVisual, candVisual)
@@ -1020,15 +1056,20 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
             }
           }
           resumed = candidate
+          resumeTrail = urlTrail || lessonTrail(conceptId, routeSeq)
           if (needsCatchUpSync) {
             const seq = nextSharedLessonSeq(saveSeqRef.current)
             saveSeqRef.current = seq
+            lessonTrail(conceptId, seq, resumeTrail)
             const synced = toServerLessonState({ ...candidate, client_seq: seq })
             writeLocalLessonState({ ...candidate, draft: candidate.draft ?? '', client_seq: seq }, true)
             void saveLessonState(synced).then(ok => {
               if (ok && stillCurrent() && saveSeqRef.current === seq) writeLocalLessonState(synced, false)
             }).catch(() => {})
           } else {
+            // Opening an existing draft via another lesson changes the
+            // destination even if the learner never touches the input.
+            lessonTrail(conceptId, candidate.client_seq, resumeTrail)
             const preserveDirty = !serverRes.authoritative && Boolean(localSnap?.local_dirty)
             const storedSeq = typeof candidate.client_seq === 'number' && candidate.client_seq > 0
               ? candidate.client_seq
@@ -1042,6 +1083,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
           }
         }
       }
+      setSavedTrail(resumeTrail)
       const startKp = resumed ? resumed.kp_index : 0
       const restoredSectionMisses = resumed
         ? normalizeSectionMisses(resumed.section_misses, resumed.answered, resumed.correct, resumed.consecutive)
@@ -1050,13 +1092,16 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
         ? sanitizeRetryFocus(resumed.retry_focus, resumed.answered, resumed.correct, conceptId, resumed.kp_index)
         : undefined
       const savedPending = resumed ? sanitizePendingQuestion(resumed.pending_question) : undefined
-      const needsDecision = isGroupBDecisionFocus(restoredRetryFocus) || practiceRole(restoredRetryFocus, conceptId, resumed?.kp_index)
+      // If Home interrupted the transition after the first success, request
+      // the same contrast as live play. Never replace a saved pending prompt.
+      const followUp = restoredRetryFocus ?? tradeFollowUp(conceptId, startKp, resumed?.consecutive)
+      const needsDecision = followUp === 'trade_contrast' || isGroupBDecisionFocus(restoredRetryFocus) || practiceRole(restoredRetryFocus, conceptId, resumed?.kp_index)
       const initialFetchCount = !savedPending && needsDecision ? 1 : 3
       const pr = await getLessonPractice(conceptId, initialFetchCount, {
         seed: Date.now() % 100000,
         difficulty: 0.4,
         kp_ordinal: startKp + 1,
-        focus: !savedPending ? restoredRetryFocus : undefined,
+        focus: !savedPending ? followUp : undefined,
         lantern: conceptId === 'arith.mult.double' ? (lanternWall ? 'wall' : true) : undefined,
       })
       if (!stillCurrent()) return
@@ -1109,6 +1154,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
             pending_question: sanitizePendingQuestion(first),
             client_seq: seq,
           }
+          lessonTrail(conceptId, seq, resumeTrail)
           writeLocalLessonState(synced)
           void saveLessonState(synced)
         }
@@ -1171,7 +1217,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
     } finally {
       setLoading(false)
     }
-  }, [conceptId, lanternWall, resolveCooldownAlternative, stillCurrent])
+  }, [conceptId, lanternWall, resolveCooldownAlternative, stillCurrent, urlTrail])
 
   // Parent controls can change in a separate browser. Never grade on a poll.
   useEffect(() => {
@@ -1221,6 +1267,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
       const seq = nextSharedLessonSeq(saveSeqRef.current)
       saveSeqRef.current = seq
       const serverState = toServerLessonState({ ...state, client_seq: seq })
+      lessonTrail(conceptId, seq, trail)
       writeLocalLessonState(serverState, false, correction)
       void saveLessonState(serverState)
       return
@@ -1228,6 +1275,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
     const seq = nextSharedLessonSeq(saveSeqRef.current)
     saveSeqRef.current = seq
     const serverState = toServerLessonState({ ...state, client_seq: seq })
+    lessonTrail(conceptId, seq, trail)
     writeLocalLessonState({ ...state, draft: typeof state.draft === 'string' ? state.draft.slice(0, 200) : '', client_seq: seq }, true)
     dirtyStateRef.current = serverState
     if (saveTimerRef.current !== null) clearTimeout(saveTimerRef.current)
@@ -1241,7 +1289,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
         }).catch(() => {})
       }
     }, 250)
-  }, [clearPendingSaveTimer, conceptId, stillCurrent])
+  }, [clearPendingSaveTimer, conceptId, stillCurrent, trail])
 
   useEffect(() => {
     const flushDraft = () => {
@@ -1618,7 +1666,8 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
    * stranded by a 200 with an empty array has no business relying on the server not to.
    */
   async function continueInSection(from: QEntry, diff: number, focus?: string) {
-    const nq = await takeNext(diff, focus, from.q.question)
+    const followUp = focus ?? tradeFollowUp(conceptId, from.kpIndex, consecutiveRef.current)
+    const nq = await takeNext(diff, followUp, from.q.question)
     if (nq) {
       persistLessonState({
         concept_id: conceptId,
@@ -3120,7 +3169,9 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
                   {family ? (
                     <div className="mt-2 inline-flex flex-wrap items-baseline gap-1.5 text-[15.5px] font-semibold text-[#fff9ec]">
                       <span>Answer:</span>
-                      {/^\s*(?:[<>]=?|=)\s*$/.test(qe.feedback.expected) ? (
+                      {conceptId === 'arith.compare.whole' && /^\d+(?:,\s*\d+){2}$/.test(qe.feedback.expected) ? (
+                        <span>{qe.feedback.expected.replace(/,\s*/g, ', ')}</span>
+                      ) : /^\s*(?:[<>]=?|=)\s*$/.test(qe.feedback.expected) ? (
                         <span>{qe.feedback.expected.trim()}</span>
                       ) : /^\s*-?\d{4,}\s*$/.test(qe.feedback.expected) ? (
                         <span>{qe.feedback.expected.trim().replace(/\B(?=(\d{3})+(?!\d))/g, ',')}</span>

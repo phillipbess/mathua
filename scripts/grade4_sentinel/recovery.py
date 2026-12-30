@@ -739,6 +739,12 @@ def comparison_symbol_guard(browser, base, db, wire):
         expect(field).to_be_visible()
         check = page.get_by_role("button", name="Check", exact=True)
         cue = page.get_by_text("Enter one comparison symbol only: <, = or >.", exact=True)
+        blank = page.get_by_role("img", name="blank", exact=True).last
+        expect(blank).to_be_visible()
+        equation = blank.locator("xpath=..")
+        require(equation.locator("math mfrac mn").all_text_contents() == [n for pair in fracs for n in pair]
+                and not equation.locator("math mphantom, math mo").count(),
+                "unanswered comparison must have two intact fractions and no hidden relation")
         for bad in ("><", ">7"):
             field.click()
             expect(field).to_be_focused()

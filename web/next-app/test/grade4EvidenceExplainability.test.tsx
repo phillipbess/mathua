@@ -212,7 +212,7 @@ describe('Grade 4 Evidence Explainability (Step 1)', () => {
     expect(summary).toHaveTextContent(/Same-day recovery \(delayed check still needed\): Single-digit addition \(2\/3\)\./)
     expect(summary).toHaveTextContent(/Points, lines and rays — needs a fresh check \(1\/2\)\./)
     expect(summary).toHaveTextContent(/Latest check among listed topics needing attention · Dec 17, 2026\./)
-    expect(summary).toHaveTextContent(/1 not reached yet/)
+    expect(summary).toHaveTextContent(/1 not checked yet/)
     expect(summary).toHaveTextContent(/Partial record: some earlier attempt details are unavailable/)
     expect(summary).toHaveTextContent(/Learn “Area of rectangles”/)
     expect(summary).toHaveTextContent(/Prerequisites for this topic are ready\./)
@@ -331,10 +331,10 @@ describe('Grade 4 Evidence Explainability (Step 1)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Open learning report' }))
     const summary = await screen.findByRole('region', { name: 'Learning summary' })
 
-    expect(screen.getByTestId('course-strand-map')).toHaveTextContent(/Fractions and decimals: 1 retained · 1 needs attention · 10 not reached yet/)
-    expect(screen.getByTestId('course-strand-map')).toHaveTextContent(/Geometry: 8 not reached yet/)
-    // Course overview must reconcile cleanly with strand totals (1 retained + 1 needing attention + 18 not reached yet = 20).
-    expect(summary).toHaveTextContent(/1 retained · 1 needing attention · 18 not reached yet/)
+    expect(screen.getByTestId('course-strand-map')).toHaveTextContent(/Fractions and decimals: 1 retained · 1 needs attention · 10 not checked yet/)
+    expect(screen.getByTestId('course-strand-map')).toHaveTextContent(/Geometry: 8 not checked yet/)
+    // Course overview must reconcile cleanly with strand totals (1 retained + 1 needing attention + 18 not checked yet = 20).
+    expect(summary).toHaveTextContent(/1 retained · 1 needing attention · 18 not checked yet/)
     // Per-pattern distinct count = 1 must not attribute the note to all 2 distinct missed questions.
     expect(summary).toHaveTextContent(/coaching note for 1 missed question \(one question cannot confirm a pattern\)/)
     expect(summary).not.toHaveTextContent(/observed across 2 questions/)
@@ -442,11 +442,11 @@ describe('Grade 4 Evidence Explainability (Step 1)', () => {
     expect(topAttention).toHaveTextContent('Needs attention now (2): Equivalent fractions')
     expect(topAttention).toHaveTextContent('Points, lines, rays and segments')
 
-    // Gaps and uncertainty appears BEFORE Strengths across the course in DOM order.
+    // What to check next appears BEFORE Strengths across the course in DOM order.
     const headings = Array.from(summary.querySelectorAll('h3')).map(h => h.textContent)
-    expect(headings.indexOf('Gaps and uncertainty')).toBeGreaterThan(-1)
+    expect(headings.indexOf('What to check next')).toBeGreaterThan(-1)
     expect(headings.indexOf('Strengths across the course')).toBeGreaterThan(-1)
-    expect(headings.indexOf('Gaps and uncertainty')).toBeLessThan(headings.indexOf('Strengths across the course'))
+    expect(headings.indexOf('What to check next')).toBeLessThan(headings.indexOf('Strengths across the course'))
 
     // Downloaded HTML preserves the top needs-attention callout and Gaps-before-Strengths order.
     vi.mocked(authedFetch).mockResolvedValueOnce(Response.json(payload))
@@ -456,7 +456,7 @@ describe('Grade 4 Evidence Explainability (Step 1)', () => {
     expect(html).toContain('Needs attention now (2): Equivalent fractions')
     expect(html).toContain('hold course credit, though 2 currently need a fresh check')
     expect(html.indexOf('Needs attention now (2):')).toBeLessThan(html.indexOf('By math strand'))
-    expect(html.indexOf('Gaps and uncertainty')).toBeLessThan(html.indexOf('Strengths across the course'))
+    expect(html.indexOf('What to check next')).toBeLessThan(html.indexOf('Strengths across the course'))
   })
 
   it('keeps Lantern needs-attention parity with Course overview counts and preserves Strengths-first order when zero gaps exist', async () => {
@@ -530,7 +530,7 @@ describe('Grade 4 Evidence Explainability (Step 1)', () => {
     expect(screen.getByTestId('course-overview-attention')).toHaveTextContent('Needs attention now (1): Two-digit multiplication (needs a fresh check).')
     second.unmount()
 
-    // 3. Zero gaps keeps Strengths across the course ahead of Gaps and uncertainty.
+    // 3. Zero gaps keeps Strengths across the course ahead of What to check next.
     const cleanPayload = {
       ...lanternOnlyPayload,
       dimensions: [{ dimension: 'calculation', status: 'demonstrated', attempts: 2, helped: 0, corrections: 0 }],
@@ -545,7 +545,7 @@ describe('Grade 4 Evidence Explainability (Step 1)', () => {
     const cleanSummary = await screen.findByRole('region', { name: 'Learning summary' })
     expect(screen.queryByTestId('course-overview-attention')).toBeNull()
     const cleanHeadings = Array.from(cleanSummary.querySelectorAll('h3')).map(h => h.textContent)
-    expect(cleanHeadings.indexOf('Strengths across the course')).toBeLessThan(cleanHeadings.indexOf('Gaps and uncertainty'))
+    expect(cleanHeadings.indexOf('Strengths across the course')).toBeLessThan(cleanHeadings.indexOf('What to check next'))
   })
 
   it('keeps screen and downloaded HTML aligned on live Resume guidance, Ask at home and Lantern placement reconciliation', async () => {
@@ -626,7 +626,7 @@ describe('Grade 4 Evidence Explainability (Step 1)', () => {
     expect(summary).toHaveTextContent('Ask at home · Four-digit addition (optional)')
     expect(localStorage.getItem('mathua_family_pause_change')).not.toBe(pauseSignal)
     expect(summary).toHaveTextContent('Before adding 2,648 + 1,527')
-    expect(summary).toHaveTextContent('Multiplication, division and factors: 1 in progress · 22 not reached yet')
+    expect(summary).toHaveTextContent('Multiplication, division and factors: 1 in progress · 22 not checked yet')
     expect(summary).toHaveTextContent('Two-digit multiplication has starting-check results only (2 starting-check questions); not checked independently yet.')
     expect(summary.textContent ?? '').not.toContain('everything it needs, you have done')
 
@@ -656,7 +656,7 @@ describe('Grade 4 Evidence Explainability (Step 1)', () => {
     expect(html).toContain('Resume “Four-digit addition” where the learner left off.')
     expect(html).toContain('Later in Mathua\'s queue: Learn “Finding missing addends”')
     expect(html).toContain('Ask at home · Four-digit addition (optional)')
-    expect(html).toContain('Multiplication, division and factors: 1 in progress · 22 not reached yet')
+    expect(html).toContain('Multiplication, division and factors: 1 in progress · 22 not checked yet')
     expect(html).toContain('has starting-check results only (2 starting-check questions); not checked independently yet.')
     expect(html).toContain('Course total: 2 Grade 4 topics.')
     expect(html).toContain('Two-digit multiplication · Starting check only (provisional) (2 starting-check questions)')

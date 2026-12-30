@@ -68,6 +68,13 @@ function readBlob(blob: Blob): Promise<string> {
 }
 
 describe('local learning report', () => {
+  it('explains scheduled reviews for a Lantern-only report', async () => {
+    await open(owner)
+    const summary = screen.getByRole('region', { name: 'Learning summary' })
+    expect(summary).toHaveTextContent('Next scheduled review')
+    expect(summary).toHaveTextContent('Mathua schedules reviews.')
+  })
+
   it('describes the latest correct check without treating an earlier miss as extra success', async () => {
     await open({ ...owner, dimensions: [{ ...check, dimension: 'application', attempts: 2, corrections: 1 }] })
     fireEvent.click(screen.getByRole('button', { name: 'Show supporting work' }))
@@ -664,6 +671,11 @@ describe('local learning report', () => {
     expect(html).toContain('Place value to hundreds · Starting check only (provisional) (got 2 of 2 right on starting check)')
     const skyNote = 'Night Sky also charts 2 topics estimated from the starting check. They stay under Not checked yet until there is direct work.'
     const pairedDates = /review soon · Dec 22, 2026\) · Last activity Dec 21, 2026/
+    const reviewPlan = 'Mathua schedules reviews. Your child can choose Open review when it appears on Home. No parent setup is needed.'
+    expect(screen.getByText(reviewPlan)).toBeInTheDocument()
+    expect(html.split(reviewPlan)).toHaveLength(2)
+    expect(screen.getByRole('heading', { name: 'What to check next' })).toBeInTheDocument()
+    expect(html).toContain('What to check next')
     expect(screen.getByText(pairedDates)).toBeInTheDocument()
     expect(html).toMatch(pairedDates)
     expect(screen.getByText(skyNote)).toBeInTheDocument()

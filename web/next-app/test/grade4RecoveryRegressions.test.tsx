@@ -234,6 +234,71 @@ describe('BLIND-END-USER Finding 1 & 2: Prerequisite recovery and comma format g
     )
   })
 
+  it('keeps the prerequisite route on Home resume for that unfinished bookmark only', async () => {
+    vi.stubEnv('MATHUA_GRADE4', '1')
+    localStorage.setItem('mathua_guest_id', 'guest_learner')
+    const cid = 'arith.add.triple'
+    const parent = '/learn?concept=arith.add.four_digit'
+    vi.mocked(api.getLessonKPs).mockResolvedValue({
+      kps: [{ ordinal: 1, label: 'Add three-digit numbers', worked_example: 'Add ones first.' }],
+    } as never)
+    vi.mocked(api.getLessonReadiness).mockResolvedValue({
+      concept_id: cid, eligible: true, ready: true, missing: [], weak: [],
+    })
+    vi.mocked(api.getLessonPractice).mockResolvedValue({
+      questions: [{ question: 'What is 138 + 390?', answer_hint: 'Enter a whole number.' }],
+    } as never)
+    const initial = render(<LearnStepper conceptId={cid} returnStack={[parent]} />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Next →' }))
+    typeAnswer(await screen.findByLabelText('Your answer'), '528')
+    initial.unmount()
+    const saved = vi.mocked(api.saveLessonState).mock.calls.at(-1)?.[0]
+    if (!saved?.client_seq) throw new Error('Missing saved draft revision')
+    expect(saved.draft).toBe('528')
+    vi.mocked(api.getLessonState).mockResolvedValue({
+      authoritative: true, state: saved, clientSeq: saved.client_seq,
+    })
+    const back = /Back to Adding multi-digit numbers/i
+    const resumed = render(<LearnStepper conceptId={cid} />)
+    expect(await screen.findByLabelText('Your answer')).toHaveValue('528')
+    expect(screen.getByRole('link', { name: back })).toHaveAttribute('href', parent)
+    expect(screen.queryByText(/You can go back now/)).toBeNull()
+    resumed.unmount()
+    // A local edit that won over an older server draft keeps its route
+    // when the existing reconciliation resaves with a new sequence.
+    localStorage.setItem('mathua_g4_lesson_state:guest_learner:' + cid, JSON.stringify({ ...saved, local_dirty: true }))
+    vi.mocked(api.getLessonState).mockResolvedValueOnce({
+      authoritative: true, state: { ...saved, draft: '52', client_seq: saved.client_seq - 1 }, clientSeq: saved.client_seq - 1,
+    })
+    const caughtUp = render(<LearnStepper conceptId={cid} />)
+    expect(await screen.findByLabelText('Your answer')).toHaveValue('528')
+    expect(screen.getByRole('link', { name: back })).toHaveAttribute('href', parent)
+    caughtUp.unmount()
+    const latest = vi.mocked(api.saveLessonState).mock.calls.at(-1)?.[0]
+    if (!latest?.client_seq || latest.client_seq <= saved.client_seq) throw new Error('Missing resaved bookmark')
+    vi.mocked(api.getLessonState).mockResolvedValue({ authoritative: true, state: latest, clientSeq: latest.client_seq })
+    // Entering an already saved prerequisite from a different lesson must
+    // update the route even when the child makes no further edit.
+    const alternate = '/learn?concept=arith.sub.zeros'
+    const detour = render(<LearnStepper conceptId={cid} returnStack={[alternate, parent]} />)
+    await screen.findByLabelText('Your answer')
+    detour.unmount()
+    const next = render(<LearnStepper conceptId={cid} />)
+    expect(await screen.findByLabelText('Your answer')).toHaveValue('528')
+    expect(screen.getByRole('link', { name: /Back to Subtracting across zeros/i }))
+      .toHaveAttribute('href', alternate + '&return=' + encodeURIComponent(parent))
+    next.unmount()
+    // A newer attempt at the very same problem must not inherit the old route.
+    vi.mocked(api.getLessonState).mockResolvedValue({
+      authoritative: true, state: { ...latest, client_seq: latest.client_seq + 1 }, clientSeq: latest.client_seq + 1,
+    })
+    render(<LearnStepper conceptId={cid} />)
+    await screen.findByLabelText('Your answer')
+    expect(screen.queryByRole('link', { name: back })).toBeNull()
+    expect(screen.queryByRole('link', { name: /Back to Subtracting across zeros/i })).toBeNull()
+    expect(api.submitStudyAnswer).not.toHaveBeenCalled()
+  })
+
   it('shows a clear Back to Adding multi-digit numbers return link in family mode when opened with returnStack', async () => {
     vi.stubEnv('MATHUA_GRADE4', '1')
     vi.mocked(api.getLessonKPs).mockResolvedValue({
@@ -1462,6 +1527,77 @@ describe('Recovery HOLD regressions: reload support, protective cooldown and reg
       variedQ: 'Shelf A holds 40 maps. Shelf B holds 5 times as many maps as Shelf A. How many maps does Shelf B hold? (enter a number)',
       variedAns: '200', finishesLesson: true,
     })
+  })
+
+  it('keeps a three-number list intact from the editor through the worked answer', async () => {
+    vi.stubEnv('MATHUA_GRADE4', '1')
+    const cid = 'arith.compare.whole'
+    const question = 'Order these numbers from least to greatest: 1,069; 972; 1,445. Enter them separated by commas (for example 985, 1024, 4280).'
+    vi.mocked(api.getLessonReadiness).mockResolvedValue({
+      concept_id: cid, eligible: true, ready: true, weak: [], missing: [],
+    })
+    vi.mocked(api.getLessonKPs).mockResolvedValue({
+      kps: [{ ordinal: 1, label: 'Compare' }, { ordinal: 2, label: 'Order' }],
+    } as never)
+    vi.mocked(api.getLessonState).mockResolvedValue({
+      authoritative: true, clientSeq: 1, state: {
+        concept_id: cid, kp_index: 1, consecutive: 0, answered: 2, correct: 2, client_seq: 1,
+        pending_question: { question, answer_input_mode: 'text' },
+      },
+    } as never)
+    vi.mocked(api.getLessonPractice).mockResolvedValue({
+      questions: [{ question: question.replace('972', '973') }],
+    } as never)
+    vi.mocked(api.submitStudyAnswer).mockResolvedValueOnce({
+      correct: true, feedback: 'Correct.', xp: 0, expected: '972,1069,1445', expected_answer: '972,1069,1445',
+    } as never)
+    render(<LearnStepper conceptId={cid} />)
+    const field = await screen.findByRole('textbox', { name: 'Your answer' })
+    expect(document.querySelector('math-field')).toBeNull()
+    expect(field.tagName).toBe('INPUT')
+    expect(field).toHaveAttribute('inputmode', 'text')
+    const typed = '972, 1,069, 1,445'
+    typeAnswer(field, typed)
+    expect(field).toHaveValue(typed)
+    fireEvent.click(screen.getByRole('button', { name: 'Check' }))
+    expect(await screen.findByText('972, 1069, 1445')).toBeVisible()
+    expect(api.submitStudyAnswer).toHaveBeenCalledTimes(1)
+  })
+
+  it('contrasts an exposed trade count instead of reusing a buffered third three', async () => {
+    vi.stubEnv('MATHUA_GRADE4', '1')
+    const cid = 'arith.add.four_digit'
+    const prompt = (pair: string) => ({
+      question: 'When adding ' + pair + ' column by column, how many columns (ones, tens or hundreds) require a trade to the next place? (enter 0, 1, 2 or 3)',
+      answer_hint: 'Enter a whole number.', answer_input_mode: 'text',
+    })
+    vi.mocked(api.getLessonReadiness).mockResolvedValue({
+      concept_id: cid, eligible: true, ready: true, weak: [], missing: [],
+    })
+    vi.mocked(api.getLessonKPs).mockResolvedValue({
+      kps: [{ ordinal: 1, label: 'Add' }, { ordinal: 2, label: 'Count trades' }],
+    } as never)
+    vi.mocked(api.getLessonState).mockResolvedValue({
+      authoritative: true, clientSeq: 1, state: {
+        concept_id: cid, kp_index: 1, consecutive: 0, answered: 3, correct: 2, section_misses: 1,
+        retry_focus: 'regroup', client_seq: 1, pending_question: prompt('2999 + 6001'),
+      },
+    } as never)
+    vi.mocked(api.getLessonPractice).mockImplementation(async (_, __, opts) => ({
+      questions: [prompt(opts?.focus === 'trade_contrast' ? '3199 + 4001' : '2997 + 4007')],
+    }) as never)
+    vi.mocked(api.submitStudyAnswer).mockResolvedValue({ correct: true, feedback: 'Correct.', xp: 0 })
+    render(<LearnStepper conceptId={cid} />)
+    typeAnswer(await findMathField(), '3')
+    fireEvent.click(screen.getByRole('button', { name: 'Check' }))
+    await waitFor(() => expect(api.getLessonPractice).toHaveBeenCalledWith(cid, 1,
+      expect.objectContaining({ focus: 'trade_contrast', kp_ordinal: 2 })))
+    expect(api.submitStudyAnswer).toHaveBeenCalledTimes(1)
+    expect(screen.queryByText(/2997 \+ 4007/)).toBeNull()
+    typeAnswer(await findMathField(), '2')
+    fireEvent.click(screen.getByRole('button', { name: 'Check' }))
+    await waitFor(() => expect(api.clearLessonState).toHaveBeenCalledWith(cid, expect.any(Number), 'finished'))
+    expect(api.submitStudyAnswer).toHaveBeenCalledTimes(2)
   })
 
   it('keeps an unresolved comparison after a correct answer to a different task', async () => {

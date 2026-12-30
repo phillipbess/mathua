@@ -170,14 +170,16 @@ function rehypeKatexFallback() {
 function formatGrade4CompareBoxes(raw: string): string {
   if (process.env.MATHUA_GRADE4 !== '1') return raw
   if (!/\bCompare\b|Choose the symbol that makes\b/i.test(raw)) return raw
-  let out = raw.replace(/(\\\([\s\S]*?\\\)|\$[^$\n]+\$)/g, (mathSeg) =>
-    mathSeg.replace(/(?:\\_){2,}|(?<!\\)_{2,}/g, '\\boxed{\\phantom{=}}'),
-  )
-  out = out.replace(
-    /(?<=\S)\s+_{2,}\s+(?=\S)/g,
-    ' <span class="g4-compare-box" role="img" aria-label="blank"></span> ',
-  )
-  return out
+  // An invisible "=" still becomes an operator in MathML. Put the same
+  // neutral blank between two complete math runs as for whole numbers.
+  const blank = ' <span class="g4-compare-box" role="img" aria-label="blank"></span> '
+  const out = raw.replace(/(\\\([\s\S]*?\\\)|\$[^$\n]+\$)/g, (segment) => {
+    const edge = segment.startsWith('$') ? 1 : 2
+    const operands = segment.slice(edge, -edge).split(/(?:\\_){2,}|(?<!\\)_{2,}/g)
+    if (operands.length !== 2 || operands.some(part => !part.trim())) return segment
+    return operands.map(part => segment.slice(0, edge) + part.trim() + segment.slice(-edge)).join(blank)
+  })
+  return out.replace(/(?<=\S)\s+_{2,}\s+(?=\S)/g, blank)
 }
 
 export default function KatexContent({

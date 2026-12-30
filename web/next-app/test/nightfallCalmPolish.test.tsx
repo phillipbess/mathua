@@ -1062,6 +1062,32 @@ describe('Nightfall calm polish: sound, study block, non-punitive feedback and c
     expect(readDailyStudyState(Date.now(), 'learner-b').engagedMs).toBe(0)
   })
 
+  it('keeps both fractions and a neutral comparison blank in accessible math', () => {
+    vi.stubEnv('MATHUA_GRADE4', '1')
+    try {
+      for (const expression of [
+        '$\\frac{2}{3} \\_\\_ \\frac{2}{4}$',
+        '\\(\\frac{2}{3} __ \\frac{2}{4}\\)',
+      ]) {
+        const { container, unmount } = render(<KatexContent>{'Compare: ' + expression + ' (enter <, = or >)'}</KatexContent>)
+        const blank = container.querySelector('.g4-compare-box[role="img"][aria-label="blank"]')
+        if (!blank) throw new Error('Missing accessible comparison blank between the fractions')
+        const fractions = container.querySelectorAll('math mfrac')
+        expect(Array.from(fractions, f => f.textContent)).toEqual(['23', '24'])
+        expect(fractions[0].compareDocumentPosition(blank) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+        expect(blank.compareDocumentPosition(fractions[1]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+        expect(container.querySelector('math mphantom, .katex-error, .math-fallback')).toBeNull()
+        expect(container.querySelector('math')?.textContent).not.toContain('=')
+        unmount()
+      }
+      const { container } = render(<KatexContent>{'Compare: $\\frac{1}{2} = \\frac{2}{4}$'}</KatexContent>)
+      expect(container.querySelector('math mo')).toHaveTextContent('=')
+      expect(container.querySelector('.g4-compare-box')).toBeNull()
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
+
   it('renders bordered comparison boxes in Grade 4 mode and unifies Grade 4 concept titles', () => {
     const prev = process.env.MATHUA_GRADE4
     try {

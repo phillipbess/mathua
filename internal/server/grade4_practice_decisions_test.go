@@ -314,9 +314,81 @@ var measurementDecisions = []practiceDecisionCase{
 	{"stat.data.line_plot", 4, "survey_question", "Which survey question"},
 }
 
+// Count independently of the generator and grader. The lesson models three
+// trades. Two successful copies of that key (or a just-shown correction)
+// must not finish this section, but ordinary answers can still repeat.
+func checkTradeContrast(t *testing.T) {
+	const topic = "arith.add.four_digit"
+	const path = "/api/lessons/" + topic + "/practice?count=1&kp_ordinal=2&difficulty=0.55"
+	h, _ := durableFixture(t, true)
+	trades := func(prompt string) int {
+		var a, b int
+		if n, err := fmt.Sscanf(prompt, "When adding %d + %d column by column,", &a, &b); err != nil || n != 2 {
+			t.Fatalf("unexpected trade question %q", prompt)
+		}
+		count := 0
+		for place := 10; place <= 1000; place *= 10 {
+			if a%place+b%place >= place {
+				count++
+			}
+		}
+		return count
+	}
+	for _, tc := range []struct {
+		name, correction, first string
+		contrast                bool
+	}{
+		{"model", "", "2999 + 6001", true},
+		{"after miss", "3999 + 4004", "2999 + 6001", true},
+		{"different correction", "3189 + 4012", "3199 + 4001", true},
+		{"new count", "3999 + 4004", "3199 + 4001", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			who := decisionLearner(t, h, topic)
+			session, err := h.db.CreateSession(who.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			record := func(pair string, correct bool, when time.Time) int {
+				q := "When adding " + pair + " column by column, how many columns (ones, tens or hundreds) require a trade to the next place? (enter 0, 1, 2 or 3)"
+				want := trades(q)
+				given := strconv.Itoa(want)
+				if !correct {
+					given = "1"
+				}
+				if _, err := h.db.RecordAttempt(storage.AttemptEntry{
+					SessionID: session.ID, StudentID: who.ID, ConceptID: topic, Source: "practice",
+					Question: q, Answer: given, Expected: strconv.Itoa(want), Correct: correct, Timestamp: when,
+				}); err != nil {
+					t.Fatal(err)
+				}
+				return want
+			}
+			now := time.Now().Add(-time.Minute)
+			if tc.correction != "" {
+				record(tc.correction, false, now)
+				q := decisionPractice(t, h, who, path+"&focus=regroup&seed=211")[0]
+				if trades(q) == 0 {
+					t.Fatalf("regrouping retry lost the trade: %q", q)
+				}
+			}
+			first := record(tc.first, true, now.Add(time.Second))
+			seen := map[int]int{}
+			for seed := 151; seed < 215; seed++ {
+				q := decisionPractice(t, h, who, path+"&focus=trade_contrast&seed="+strconv.Itoa(seed))[0]
+				seen[trades(q)]++
+			}
+			if (seen[first] == 0) != tc.contrast || len(seen) < 3 || seen[0] == 0 {
+				t.Fatalf("first=%d contrast=%v, follow-up counts %v", first, tc.contrast, seen)
+			}
+		})
+	}
+}
+
 // Every practice role must have its own learner-visible task control.
 // Do not pass an empty, duplicated or silently reduced set.
 func TestGrade4PracticeDecisionRecoverySentinel(t *testing.T) {
+	t.Run("trade-count", checkTradeContrast)
 	cases := append(append([]practiceDecisionCase{}, arithmeticDecisions...), measurementDecisions...)
 	if len(cases) != 49 || len(g4Decisions) != len(cases) {
 		t.Fatalf("decision coverage: %d cases for %d active roles", len(cases), len(g4Decisions))

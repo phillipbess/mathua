@@ -454,7 +454,10 @@ export function MathAnswerInput({
     rerender(n => n + 1)
   }, [value])
 
-  const usePlain = nativeNumber || editor === 'text'
+  // MathLive spaces every comma as punctuation, so 972, 1,069, 1,445
+  // can look like five values. Preserve the learner's grouping on every host.
+  const wholeComparison = process.env.MATHUA_GRADE4 === '1' && conceptId === 'arith.compare.whole'
+  const usePlain = nativeNumber || wholeComparison || editor === 'text'
   useIsomorphicLayoutEffect(() => {
     if (!usePlain || !focusRef) return
     const handle: MathFocusHandle = { focus: () => inputRef.current?.focus() }
@@ -479,7 +482,7 @@ export function MathAnswerInput({
             }
           }}
           placeholder={placeholder}
-          inputMode={inputMode}
+          inputMode={wholeComparison ? 'text' : inputMode}
           enterKeyHint="go"
           disabled={disabled}
           aria-label={ariaLabel}

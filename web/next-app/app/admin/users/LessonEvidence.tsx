@@ -592,7 +592,7 @@ export default function LessonEvidence({
     if (s.demonstrated > 0) parts.push(`${s.demonstrated} demonstrated`)
     if (s.needs_attention > 0) parts.push(`${s.needs_attention} needs attention`)
     if (s.practiced > 0) parts.push(`${s.practiced} in progress`)
-    if (s.not_reached > 0) parts.push(`${s.not_reached} not reached yet`)
+    if (s.not_reached > 0) parts.push(`${s.not_reached} not checked yet`)
     return parts.length > 0 ? `${s.strand}: ${parts.join(' · ')}` : `${s.strand}: 0 topics`
   }
   const gapsWithDetails = courseGaps.filter(t => Boolean(t.observed_pattern || (t.blocked_by && t.blocked_by.length > 0)))
@@ -661,7 +661,7 @@ export default function LessonEvidence({
     if (totalDemonstrated > 0) overviewParts.push(`${totalDemonstrated} demonstrated`)
     if (totalNeedsAttention > 0) overviewParts.push(`${totalNeedsAttention} needing attention`)
     if (totalInProgress > 0) overviewParts.push(`${totalInProgress} in progress or uncertain`)
-    if (totalNotReached > 0) overviewParts.push(`${totalNotReached} not reached yet`)
+    if (totalNotReached > 0) overviewParts.push(`${totalNotReached} not checked yet`)
   } else {
     if (courseRetained.length > 0) overviewParts.push(`${courseRetained.length} retained`)
     if (courseDemonstrated.length > 0) overviewParts.push(`${courseDemonstrated.length} demonstrated`)
@@ -671,7 +671,7 @@ export default function LessonEvidence({
       overviewParts.push(`${courseEarly.length + courseUncertain.length} in progress or uncertain`)
     }
     if (hasOtherTopicActivity && courseNotReachedCount > 0) {
-      overviewParts.push(`${courseNotReachedCount} not reached yet`)
+      overviewParts.push(`${courseNotReachedCount} not checked yet`)
     }
   }
   return <div className="mt-2 text-sm min-w-0">
@@ -712,6 +712,9 @@ export default function LessonEvidence({
                 {skyEstimates.size > 0 && (
                   <p data-report-text="">Night Sky also charts {skyEstimates.size} {skyEstimates.size === 1 ? 'topic' : 'topics'} estimated from the starting check. {skyEstimates.size === 1 ? 'It stays' : 'They stay'} under Not checked yet until there is direct work.</p>
                 )}
+                {(weeklyNextDue || topics.some(t => t.recall_state === 'soon' || t.recall_state === 'due')) && (
+                  <p data-report-text="">Mathua schedules reviews. Your child can choose Open review when it appears on Home. No parent setup is needed.</p>
+                )}
                 {(courseGaps.length > 0 || lanternHasGap) && (() => {
                   const attentionCount = courseGaps.length + (lanternHasGap ? 1 : 0)
                   const attentionParts: string[] = []
@@ -738,7 +741,7 @@ export default function LessonEvidence({
               {(() => {
                 const gapsBlock = (
                   <div key="gaps" data-report-block="">
-                    <h3 data-report-text="h3">Gaps and uncertainty</h3>
+                    <h3 data-report-text="h3">What to check next</h3>
                     {courseGaps.length > 0 && (
                       <>
                         <p data-report-text="">Needs attention: {formatTopicWithStatus(courseGaps)}.</p>

@@ -389,6 +389,7 @@ export default function TimedQuizHost() {
     const totalQuestions = isGrade4Build ? session.questions_total : session.items.length
     const hasChoices = isGrade4Build && parseChoices(item.question) !== null
     const twoParts = isGrade4Build && asksForQuotientAndRemainder(item.concept_id, item.question)
+    const plainList = isGrade4Build && item.concept_id === 'arith.compare.whole' && !hasChoices
     const answerFormat = twoParts
       ? { hint: QUOTIENT_REMAINDER_HINT, inputMode: 'text' as const }
       : formatForQuestion(item)
@@ -419,7 +420,7 @@ export default function TimedQuizHost() {
           {hasChoices && (
             <ChoiceOptions question={item.question} value={answer} onPick={handleAnswerChange} disabled={busy || Boolean(feedback)} />
           )}
-          {!feedback && !isSlice2Interactive && !twoParts && !hasChoices && (
+          {!feedback && !isSlice2Interactive && !twoParts && !hasChoices && !plainList && (
             <div className="mb-2 flex justify-end">
               <button
                 type="button"
@@ -435,13 +436,13 @@ export default function TimedQuizHost() {
               {!isSlice2Interactive && (
                 <>
                   <label htmlFor="timed-quiz-answer" className="sr-only">Your answer</label>
-                  {phoneKeypad || twoParts || hasChoices ? (
+                  {phoneKeypad || twoParts || hasChoices || plainList ? (
                     <input
                       ref={phoneInputRef}
                       id="timed-quiz-answer"
                       value={answer}
                       onChange={(event) => handleAnswerChange(event.target.value)}
-                      inputMode={hasChoices ? 'text' : answerFormat.inputMode}
+                      inputMode={hasChoices || plainList ? 'text' : answerFormat.inputMode}
                       enterKeyHint="go"
                       autoComplete="off"
                       placeholder="Your answer..."
