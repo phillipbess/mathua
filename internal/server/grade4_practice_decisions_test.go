@@ -75,11 +75,16 @@ func verifyPracticeStoryFreshness(t *testing.T) {
 	const reverse = "Pier B has 7 times as many lanterns as Pier A. Pier A has 6 lanterns. How many lanterns does Pier B have?"
 	const add = "Crate A holds 12 compasses. Crate B holds 9 more compasses than Crate A. How many compasses does Crate B have?"
 	const longer = "Trail B is 9 miles longer than Trail A. Trail A is 12 miles long. How long is Trail B in miles?"
+	const fraction = "frac.add.same"
+	const firstSum = `$\frac{1}{5} + \frac{3}{5} =$ ?`
 	for _, pair := range []struct {
 		topic, a, b string
 		same        bool
 	}{
 		{packing, trays, campers, true}, {packing, full, trays, false},
+		{fraction, firstSum, `\(\frac{3}{5} + \frac{1}{5} =\) ?`, true},
+		{fraction, firstSum, `$\frac{2}{5} + \frac{2}{5} =$ ?`, false},
+		{fraction, firstSum, `$\frac{1}{8} + \frac{3}{8} =$ ?`, false},
 		{packing, trays, "You have 40 pencils. Each box holds 8 pencils. How many boxes are needed to hold all of them?", false},
 		{comparison, grow, reverse, true}, {comparison, add, longer, true},
 		{comparison, grow, "Shelf A holds 7 books. Shelf B holds 6 times as many books as Shelf A. How many books does Shelf B have?", false},
@@ -100,6 +105,7 @@ func verifyPracticeStoryFreshness(t *testing.T) {
 		{packing, 2, "exact_fit", 9325, 17148},
 		{comparison, 1, "mult_larger", 696858, 707590},
 		{comparison, 1, "add_larger", 698222, 708954},
+		{fraction, 1, "", 1913, 23901},
 	} {
 		t.Run(tc.focus, func(t *testing.T) {
 			h, reboot := durableFixture(t, true)

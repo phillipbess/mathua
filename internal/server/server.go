@@ -2998,9 +2998,8 @@ var g4FracPairLatexRe = regexp.MustCompile(`\\frac\{(\d+)\}\{(\d+)\}`)
 // distinct. Use the same key for recent history, exclusions and fallback.
 var g4CircleTurnCalcRe = regexp.MustCompile(`\bturns through (?:\d+/\d+ of a full|\d+ one-degree angles)\b`)
 
-// g4PracticeCalcKey returns a canonical calculation signature for word
-// stories whose identical arithmetic can reappear under different nouns or
-// clause orders. Preserves denominator, decision (join vs missing) and distinct
+// g4PracticeCalcKey identifies the same calculation under swapped addends,
+// different nouns or reordered clauses. Preserve denominator, decision and distinct
 // operand pairs that happen to share the same result.
 func g4PracticeCalcKey(conceptID, question string) string {
 	if conceptID == "geo.basic.angles" {
@@ -3030,7 +3029,11 @@ func g4PracticeCalcKey(conceptID, question string) string {
 		}
 		return fmt.Sprintf("frac_missing:%d-%d/%d", total, part, d1)
 	}
-	if strings.Contains(question, "in all?") || strings.Contains(question, "combined length") || strings.Contains(question, "altogether?") {
+	// A + B = ? uses the same addition as B + A = ?. Decompositions
+	// like A = B + ? ask for a missing part and must stay distinct.
+	plus := strings.IndexByte(question, '+')
+	directSum := plus >= 0 && plus < strings.IndexByte(question, '=')
+	if directSum || strings.Contains(question, "in all?") || strings.Contains(question, "combined length") || strings.Contains(question, "altogether?") {
 		lo, hi := n1, n2
 		if lo > hi {
 			lo, hi = hi, lo

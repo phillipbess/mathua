@@ -168,18 +168,17 @@ function ConstellationCard({
       <div className={styles.starList}>
         {stars.map(star => {
           const active = star.concept_id === selectedId
+          const coreId = star.is_core ? `sky-core-${star.concept_id}` : undefined
+          const availability = active && !star.unlocked
+            ? `sky-ahead-${star.concept_id}`
+            : active && star.cooldown_active ? `sky-cooldown-${star.concept_id}` : undefined
           return (
             <div key={star.concept_id} className={styles.starItem}>
               <button
                 type="button"
                 aria-pressed={active}
-                aria-describedby={
-                  active && !star.unlocked
-                    ? `sky-ahead-${star.concept_id}`
-                    : active && star.cooldown_active
-                      ? `sky-cooldown-${star.concept_id}`
-                      : undefined
-                }
+                aria-label={star.title}
+                aria-describedby={[coreId, availability].filter(Boolean).join(' ') || undefined}
                 onClick={event => {
                   const item = event.currentTarget.parentElement
                   onSelect(star)
@@ -190,6 +189,7 @@ function ConstellationCard({
               >
                 <span className={`${styles.dot} ${dotClassForStar(star)}`} aria-hidden="true" />
                 <span>{star.title}</span>
+                {coreId && <span id={coreId} className="shrink-0 font-semibold text-[#ffd479]">Core</span>}
               </button>
               {active && !star.unlocked && (
                 <span className={styles.detailBadge} id={`sky-ahead-${star.concept_id}`}>

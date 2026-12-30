@@ -11,7 +11,8 @@ import Slice2PracticeVisual, { isSlice2InteractiveSubmission } from '../../compo
 import { assessmentDraft } from '../../lib/assessmentDraft'
 import { revealAnswerNotice, startAtQuestion } from '../../lib/focusClearOfTabs'
 import { familyAnswerHint, asksForQuotientAndRemainder, editablePhoneDraft, formatForQuestion, incompleteAnswerGuidance, QUOTIENT_REMAINDER_HINT } from '../../lib/answerFormat'
-import { repeatsVerdict, stemWithoutChoices } from '../../lib/choices'
+import ChoiceOptions from '../../components/ChoiceOptions'
+import { parseChoices, repeatsVerdict, stemWithoutChoices } from '../../lib/choices'
 import {
   finalizeTimedQuiz,
   getTimedQuiz,
@@ -338,6 +339,9 @@ export default function TimedQuizHost() {
                 </span>
               </div>
               <KatexContent className="text-mathua-primary text-sm whitespace-pre-wrap break-words">{stemWithoutChoices(item.question)}</KatexContent>
+              {isGrade4Build && (
+                <ChoiceOptions question={item.question} value={item.answer ?? ''} onPick={() => {}} disabled expectedAnswer={item.expected_answer} />
+              )}
               {item.status !== 'skipped' && (
                 <p className="mt-2 font-mono text-xs text-mathua-secondary">
                   Your answer: {item.answer || 'None'} · Expected: {item.expected_answer}
@@ -383,6 +387,7 @@ export default function TimedQuizHost() {
     // keeping the original position and total from the saved run.
     const questionNumber = isGrade4Build ? item.position + 1 : index + 1
     const totalQuestions = isGrade4Build ? session.questions_total : session.items.length
+    const hasChoices = isGrade4Build && parseChoices(item.question) !== null
     const twoParts = isGrade4Build && asksForQuotientAndRemainder(item.concept_id, item.question)
     const answerFormat = twoParts
       ? { hint: QUOTIENT_REMAINDER_HINT, inputMode: 'text' as const }
@@ -411,7 +416,10 @@ export default function TimedQuizHost() {
               onAnswerChange={handleAnswerChange}
             />
           )}
-          {!feedback && !isSlice2Interactive && !twoParts && (
+          {hasChoices && (
+            <ChoiceOptions question={item.question} value={answer} onPick={handleAnswerChange} disabled={busy || Boolean(feedback)} />
+          )}
+          {!feedback && !isSlice2Interactive && !twoParts && !hasChoices && (
             <div className="mb-2 flex justify-end">
               <button
                 type="button"
@@ -427,13 +435,13 @@ export default function TimedQuizHost() {
               {!isSlice2Interactive && (
                 <>
                   <label htmlFor="timed-quiz-answer" className="sr-only">Your answer</label>
-                  {phoneKeypad || twoParts ? (
+                  {phoneKeypad || twoParts || hasChoices ? (
                     <input
                       ref={phoneInputRef}
                       id="timed-quiz-answer"
                       value={answer}
                       onChange={(event) => handleAnswerChange(event.target.value)}
-                      inputMode={answerFormat.inputMode}
+                      inputMode={hasChoices ? 'text' : answerFormat.inputMode}
                       enterKeyHint="go"
                       autoComplete="off"
                       placeholder="Your answer..."

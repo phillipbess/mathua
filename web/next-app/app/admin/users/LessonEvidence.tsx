@@ -1082,11 +1082,15 @@ export default function LessonEvidence({
               if ((t.dont_know_count ?? 0) > 0) {
                 details.push(`${t.dont_know_count} skipped ("I don't know")`)
               }
+              // A review date and a past result can appear in the same row.
+              const dateLabel = t.recall_state === 'soon' && t.next_review_due
+                ? (t.independent > 0 ? 'Last independent check ' : 'Last activity ')
+                : ''
               return (
                 <p key={t.concept_id} data-report-text="">
                   {t.title} · {topicStatusLabel[t.status]}
                   {details.length > 0 ? ` (${details.join(' · ')})` : ''}
-                  {(t.timestamp || t.date) ? ` · ${formatDisplayDate(t.timestamp ?? t.date)}` : ''}
+                  {(t.timestamp || t.date) ? ` · ${dateLabel}${formatDisplayDate(t.timestamp ?? t.date)}` : ''}
                 </p>
               )
             }

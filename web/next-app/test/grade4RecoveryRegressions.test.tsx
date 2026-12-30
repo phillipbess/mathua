@@ -843,14 +843,14 @@ describe('BLIND-ROUND-2 B2-04, B2-05, B2-01, B2-02 & B2-03 regressions', () => {
     vi.stubEnv('MATHUA_GRADE4', '1')
     const stars: api.Grade4SkyStar[] = ['A', 'B'].map(title => ({
       concept_id: 'topic' + title, constellation_id: 'c1', title, strand: 'Fractions', tier: 'charted',
-      is_core: true, unlocked: true, lesson_saved: true,
+      is_core: title === 'A', unlocked: true, lesson_saved: true,
     }))
     const snapshot: api.Grade4SkyResponse = {
       lit_stars: 0, golden_stars: 0, charted_stars: 2, total_stars: 2, stars, achievements: [],
       observatory: { lit_lanterns: 0, telescope_gleam: false, lighthouse: false, fireflies: false, aurora: false },
       constellations: [{
         id: 'c1', name: 'Sky', strand: 'Fractions', completed: false, golden_completed: false,
-        core_lit: 0, core_total: 2, core_golden: 0, total_stars: 2, lit_stars: 0, golden_stars: 0,
+        core_lit: 0, core_total: 1, core_golden: 0, total_stars: 2, lit_stars: 0, golden_stars: 0,
       }],
     }
     const old = location.href
@@ -863,6 +863,11 @@ describe('BLIND-ROUND-2 B2-04, B2-05, B2-01, B2-02 & B2-03 regressions', () => {
       history.replaceState(null, '', '/sky?concept=topicB#sky-progress')
       render(<NightSkyMap />)
       expect(await screen.findByTestId('sky-open-topicB')).toHaveTextContent('Resume B')
+      const core = screen.getByRole('button', { name: 'A' })
+      expect(within(core).getByText('Core')).toBeVisible()
+      expect(core).toHaveAccessibleDescription('Core')
+      expect(screen.getByRole('button', { name: 'B' })).not.toHaveTextContent('Core')
+      expect(screen.getByText('0 of 1 core lit')).toBeVisible()
       fireEvent(window, new Event('focus'))
       await waitFor(() => expect(sky).toHaveBeenCalledTimes(2))
       fireEvent(window, new StorageEvent('storage', { key: 'mathua_nightfall_last_done:stu-1' }))
@@ -968,6 +973,7 @@ describe('Recovery HOLD regressions: reload support, protective cooldown and reg
 
   it('restores validated per-section recovery support after 2 misses across reload, persists on miss 3 with 1 new attempt and resets on correct', async () => {
     vi.stubEnv('MATHUA_GRADE4', '1')
+    localStorage.setItem('mathua_guest_id', 'guest_steps')
     vi.mocked(api.getLessonKPs).mockResolvedValue({
       kps: [
         { ordinal: 1, label: 'Add with carrying', worked_example: 'Add ones first.', subgoals: ['Add the ones column first'] },
@@ -1027,10 +1033,14 @@ describe('Recovery HOLD regressions: reload support, protective cooldown and reg
 
     // Miss 1: no second-miss scaffold yet.
     const input1 = await screen.findByLabelText('Your answer')
+    expect(screen.queryByText('Steps (1)')).toBeNull()
     fireEvent.change(input1, { target: { value: '75' } })
     fireEvent.click(screen.getByRole('button', { name: 'Check' }))
     await screen.findByText(/Check the ones column/i)
     expect(screen.queryByTestId('second-miss-scaffold')).toBeNull()
+    const list = screen.getByText('Steps (1)').closest('details')!
+    list.open = true
+    fireEvent(list, new Event('toggle'))
 
     // Miss 2: second-miss scaffold appears and section_misses=2 persists to server bookmark.
     const input2 = await screen.findByLabelText('Your answer')
@@ -1046,13 +1056,16 @@ describe('Recovery HOLD regressions: reload support, protective cooldown and reg
     // Reload with localStorage intact: single second-miss scaffold rendered without duplication.
     const localReloadMount = render(<LearnStepper conceptId="arith.add.carry" />)
     await screen.findByLabelText('Your answer')
+    expect(screen.getByText('Steps (1)').closest('details')).toHaveAttribute('open')
     expect(screen.getAllByTestId('second-miss-scaffold')).toHaveLength(1)
     expect(screen.getByTestId('second-miss-scaffold')).toHaveTextContent(/Add the ones column first\. Use Scratch work/i)
     localReloadMount.unmount()
 
     // Reload with localStorage cleared (server-only resume): recovery support MUST still appear.
     localStorage.clear()
+    sessionStorage.clear()
     const secondMount = render(<LearnStepper conceptId="arith.add.carry" />)
+    expect((await screen.findByText('Steps (1)')).closest('details')).not.toHaveAttribute('open')
     expect(await screen.findByTestId('second-miss-scaffold')).toHaveTextContent(/Add the ones column first\. Use Scratch work/i)
     expect(screen.getAllByTestId('second-miss-scaffold')).toHaveLength(1)
     const submitsBeforeMiss3 = vi.mocked(api.submitStudyAnswer).mock.calls.length
@@ -1068,13 +1081,19 @@ describe('Recovery HOLD regressions: reload support, protective cooldown and reg
     expect(screen.getAllByTestId('second-miss-scaffold').length).toBeGreaterThanOrEqual(1)
 
     await screen.findByLabelText('Your answer')
-    const pause = /Let’s pause, check the guide/
+    const pause = /Let’s pause\./
     expect(screen.getAllByText(pause)).toHaveLength(1)
+    fireEvent.click(screen.getByRole('button', { name: 'Review the steps' }))
+    const steps = screen.getByText('Steps (1)')
+    expect(steps).toHaveFocus()
+    expect(steps.closest('details')).toHaveAttribute('open')
+    expect(steps.closest('details')).toHaveTextContent('Add the ones column first')
     secondMount.unmount()
     localStorage.clear()
     const thirdMount = render(<LearnStepper conceptId="arith.add.carry" />)
     await screen.findByLabelText('Your answer')
     expect(screen.getAllByText(pause)).toHaveLength(1)
+    expect(screen.getByRole('button', { name: 'Review the steps' })).toBeVisible()
     expect(vi.mocked(api.submitStudyAnswer)).toHaveBeenCalledTimes(submitsBeforeMiss3 + 1)
 
     // Correct answer resets section_misses to 0; reload afterward shows no second-miss scaffold.

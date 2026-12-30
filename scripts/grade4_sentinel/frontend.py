@@ -8,7 +8,8 @@ from curriculum import require
 # Minimum counts stop accidental skips. These named properties must also run,
 # even if other tests are added. The form probe is fed by the Go replay itself.
 SUITES = {
-    "answerFormat.test.ts": (19, "keeps both slots of an unfinished quotient",
+    "answerFormat.test.ts": (20, "keeps both slots of an unfinished quotient",
+                             "keeps decimal notation out of fraction scores without evaluating its value",
                              "guards mixed symbols and suffixes on standalone comparison prompts",
                              "agrees with the Go grader for every replayed Grade 4 section"),
     "assessmentDraft.test.ts": (3, "requires a matching learner, run, item, prompt and answer host"),
@@ -56,7 +57,8 @@ SUITES = {
     "quizResume.test.tsx": (13, 'binds the first edit after opening from ""', 'binds the first edit after opening from "previous"',
                             "can undo a first scratch edit", "does not claim the first edit is saved"),
     "slice2PracticeVisual.test.tsx": (15, "removes one restored X from the chosen column"),
-    "timedQuizHost.test.tsx": (12, "keeps the original timed positions", "says the timed verdict once",
+    "timedQuizHost.test.tsx": (13, "keeps the original timed positions", "says the timed verdict once",
+                                     "keeps timed choices visible on a fraction topic",
                                      "keeps unfinished remainders ungraded on timed quizzes", "guards incomplete equivalent-fraction answers"),
 }
 

@@ -89,6 +89,35 @@ it('guards mixed symbols and suffixes on standalone comparison prompts', () => {
   expect(incompleteAnswerGuidance('frac.ops.compare', qKP2, '><', true)).toBe('Choose A, B, C, or D.')
 })
 
+it('keeps decimal notation out of fraction scores without evaluating its value', () => {
+  const q = '1/5 + 3/5 = ?'
+  const stale = 'Answer with a number, fraction or mixed number.'
+  for (const id of ['frac.add.same', 'frac.sub.same', 'frac.mult.whole', 'frac.basics.concept']) {
+    const hint = familyAnswerHint(id, q, stale)
+    expect(hint).toBe('Write a fraction, mixed number or whole number.')
+    for (const answer of ['0.8', '0.75', '.8', '0.80', '0.3', '(0.8)', '0.8 miles']) {
+      expect(incompleteAnswerGuidance(id, q, answer, true)).toBe(hint)
+      expect(incompleteAnswerGuidance(id, q, answer, false)).toBeNull()
+    }
+    for (const answer of ['4/5', '8/10', '2/5', '12/12', '1', '0', '1 1/10', '1 + 2']) {
+      expect(incompleteAnswerGuidance(id, q, answer, true)).toBeNull()
+    }
+  }
+  for (const [id, prompt] of [
+    ['frac.mixed.add', 'Add the mixed numbers.'], ['frac.mixed.sub', 'Subtract the mixed numbers.'],
+    ['frac.mixed.convert', 'Convert 2 1/2 to an improper fraction.'],
+    ['stat.data.line_plot', 'Line plot (lengths in feet): What is the shortest length?'],
+    ['arith.dec.add', 'Add: 3/10 + 50/100. Write your answer as a fraction.'],
+    ['arith.dec.intro', 'Write 0.8 as a fraction.'],
+  ] as const) {
+    const help = incompleteAnswerGuidance(id, prompt, '0.8', true)
+    expect(help).toBeTruthy()
+    expect(help).toBe(incompleteAnswerGuidance(id, prompt, '0.3', true))
+  }
+  expect(incompleteAnswerGuidance('arith.dec.intro', 'Write 8/10 as a decimal.', '0.8', true)).toBeNull()
+  expect(incompleteAnswerGuidance('arith.money.change', 'Find the change.', '0.80', true)).toBeNull()
+})
+
 // Sentinel supplies the replayed Go questions after the question-aware server
 // grader accepts their keys. Ordinary frontend runs need no local Go installation.
 const formsFile = process.env.NIGHTFALL_SENTINEL_FORMS
@@ -119,6 +148,15 @@ if (formsFile) {
         violations.add(section + ' conflicting fraction guidance: ' + wireHint)
       }
       const check = (input: string) => incompleteAnswerGuidance(id, q, input, true)
+      if (q.includes('\nA)') && q.includes('\nB)')) {
+        if (wireHint !== 'Tap an option or type its letter.' || familyAnswerHint(id, q, 'Write a fraction.') !== wireHint
+          || check('A') || check('B')) violations.add(section + ' inconsistent choice guidance: ' + wireHint)
+      } else if (['frac.add.same', 'frac.sub.same', 'frac.mult.whole', 'frac.basics.concept'].includes(id)) {
+        const hint = 'Write a fraction, mixed number or whole number.'
+        if (wireHint !== hint || familyAnswerHint(id, q, '') !== hint || check('0.8') !== hint || check('0.3') !== hint) {
+          violations.add(section + ' ambiguous fraction form: ' + wireHint)
+        }
+      }
       if (!key.trim() || check(key)) violations.add(section + ' key refused: ' + key + ' ' + check(key))
       for (const input of ['3/', '(4)/(())', '(())/(8)', '\\frac{3}{\\placeholder{}}']) {
         if (!check(input) || check(input) !== check('9/')) violations.add(section + ' empty slot: ' + input)

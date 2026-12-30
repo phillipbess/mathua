@@ -2145,7 +2145,7 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 					"List the final numbers strictly from smallest to largest",
 				},
 				ThinkPrompt:   "Before ordering $4{,}820$, $985$ and $4{,}280$ from least to greatest, which number can you place first just by counting digits?",
-				WorkedExample: "How do you order **$4{,}820$; $985$; $4{,}280$** from **least to greatest** without mixing up the middle two?\n\n1. Spot the shortest number first: **$985$** has only 3 digits, so it is smallest.\n2. Compare the two 4-digit numbers at the first differing place: $4{,}280$ has $2$ hundreds while $4{,}820$ has $8$ hundreds, so **$4{,}280 < 4{,}820$**.\n\nLeast to greatest: **$985, 4{,}280, 4{,}820$**.",
+				WorkedExample: "How do you order **$4{,}820$; $985$; $4{,}280$** from **least to greatest**? Which two numbers have the same number of digits?\n\n1. Spot the shortest number first: **$985$** has only 3 digits, so it is smallest.\n2. Compare the two 4-digit numbers at the first differing place: $4{,}280$ has $2$ hundreds while $4{,}820$ has $8$ hundreds, so **$4{,}280 < 4{,}820$**.\n\nLeast to greatest: **$985, 4{,}280, 4{,}820$**.",
 				Assets:        []lessons.Asset{},
 			},
 		},

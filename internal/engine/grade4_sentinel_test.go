@@ -1645,15 +1645,16 @@ func TestGrade4SentinelNoBareSolutionFirstCue(t *testing.T) {
 		// Equal stack heights need not mean equal total lengths. Only stack
 		// totals require repeating the measurement for every mark.
 		const id = "stat.data.line_plot"
-		const plot = "Line plot (ribbon strips in feet, scale 0 to 1 by 1/8): 1/8: XX | 2/8: XX | 3/8: XX | 5/8: XX. "
+		const plot = "Line plot (ribbon strips in feet, scale 0 to 1 by 1/8): 1/8: XX | 2/8: XX | 3/8: XX | 5/8: XX | 1: XX. "
 		for _, ex := range []struct {
 			question, key, low, high, move string
 			stack                          bool
 		}{
 			{"What is the difference between the total length of all strips at 1/8 foot and the total length of all strips at 5/8 foot?", "1", "0", "1 1/2", "subtract", true},
 			{"What is the combined total length of all strips at 5/8 foot and all strips at 1/8 foot?", "1 1/2", "3/4", "4", "add the two totals", true},
-			{"What is the total length of all strips that measure 5/8 foot?", "1 1/4", "5/8", "2", "fractional length", true},
-			{"What is the difference between the longest and shortest strips, in feet?", "1/2", "0", "1", "plotted length", false},
+			{"What is the total length of all strips that measure 5/8 foot?", "1 1/4", "5/8", "2", "add", true},
+			{"What is the total length of all strips that measure 1 foot?", "2", "1", "3", "add", true},
+			{"What is the difference between the longest and shortest strips, in feet?", "7/8", "0", "1", "plotted length", false},
 			{"How many strips measure 1/8 foot?", "2", "1", "8", "count", false},
 		} {
 			q := plot + ex.question
@@ -1665,6 +1666,10 @@ func TestGrade4SentinelNoBareSolutionFirstCue(t *testing.T) {
 				hint := strings.ToLower(miss.Diagnosis)
 				repeat := strings.Contains(hint, "once for each x") || strings.Contains(hint, "once for every x")
 				weights := repeat && strings.Contains(hint, "length") && strings.Contains(hint, "tick")
+				// At a unit tick the number of marks is also the length in those units.
+				if strings.Contains(ex.question, "measure 1 foot") && (strings.Contains(hint, "fractional") || strings.Contains(hint, "not just the count")) {
+					t.Errorf("whole tick described incorrectly for %q answered %s: %q", ex.question, sub, hint)
+				}
 				if miss.Correct || weights != ex.stack || !strings.Contains(hint, ex.move) || strings.Contains(hint, "adding its x-marks") || strings.Contains(hint, "plotted x-mark") {
 					t.Errorf("check count versus length for %q answered %s: %q", ex.question, sub, hint)
 				}

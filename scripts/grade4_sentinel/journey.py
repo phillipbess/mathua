@@ -106,7 +106,8 @@ GROUPS = {
 }
 CID = "frac.basics.equivalent"
 LIVE = ["diagnostic replay", "parent pause", "restart and recovery", "edit before reload",
-        "scratch while opening", "real placeholder", "rapid strip draft", "mobile miss", "saved answer", "paper topic parity", "parent and HTML",
+        "scratch while opening", "real placeholder", "rapid strip draft", "mobile miss", "restored section help",
+        "saved answer", "paper topic parity", "parent and HTML",
         "parent profile handoff", "unfinished plot fraction", "spoken worked example",
         "ungraded working boxes", "prediction and picture", "section correction"] + routes.STAGES + recovery.STAGES + presentation.STAGES + ["read aloud default and opt-in", "late guest handoff"]
 
@@ -475,6 +476,25 @@ def resume_strip(p, field):
     expect(field).to_have_js_property("value", "11/11")
 
 
+def restored_help(p, field, miss):
+    from playwright.sync_api import expect
+    guide = p.locator("summary").filter(has_text=re.compile(r"^Steps \(\d+\)$"))
+    expect(guide).to_have_count(1)
+    guide.click()
+    steps = guide.locator("..").locator("ol")
+    expect(steps).to_be_visible()
+    before = steps.all_inner_texts()
+    require(before and before[0].strip(), "empty steps")
+    p.reload()
+    expect(field).to_have_js_property("value", "2")
+    expect(guide).to_have_count(1)
+    expect(steps).to_be_visible()
+    require(steps.all_inner_texts() == before, "guide changed on reload")
+    expect(miss).to_contain_text("9/15")
+    expect(miss).not_to_be_focused()
+    expect(field).to_be_in_viewport(ratio=1)
+
+
 def widget(p, wire, tok, uid, owner, base, saved, done):
     from playwright.sync_api import expect
     # Selection order is randomized even with a fixed batch seed. Find a real
@@ -556,6 +576,8 @@ def widget(p, wire, tok, uid, owner, base, saved, done):
     expect(field).to_be_focused()
     require(field.evaluate("e=>e.getValue('plain-text')") == "2", "lost first key after correction")
     done.append("mobile miss")
+    restored_help(p, field, miss)
+    done.append("restored section help")
     require(len(sends) == 1 and sends[0]["question"] == item["question"], "submission count or prompt changed")
     verify_answer(displayed, sends[0]["answer"], saved())
     done.append("saved answer")

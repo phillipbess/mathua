@@ -5618,7 +5618,8 @@ func TestGrade4Tier3APracticeQualityRepairs(t *testing.T) {
 		t.Fatalf("T3A-05 measure.convert KP 3 Step-1 cue missing: %+v", res)
 	}
 	qLPStack := "Line plot (shell lengths in inches, 1/4: XX | 1 3/4: XX). What is the total length of all shells that measure 1 3/4 inches?"
-	if res := eng.GradeAnswerForQuestion("stat.data.line_plot", qLPStack, "3 2/4", "2"); res.Correct || !strings.Contains(res.Diagnosis, "not just the count") {
+	if res := eng.GradeAnswerForQuestion("stat.data.line_plot", qLPStack, "3 2/4", "2"); res.Correct ||
+		!strings.Contains(res.Diagnosis, "Count the X-marks") || !strings.Contains(res.Diagnosis, "length") || !strings.Contains(res.Diagnosis, "once for each X-mark") {
 		t.Fatalf("T3A-05 line_plot stack_total count-vs-length cue missing: %+v", res)
 	}
 	qTimeMC := "Music practice starts at 4:45 p.m. and lasts 30 minutes. What time does it end?\n\nA) 5:15 p.m.\nB) 4:55 p.m.\nC) 5:05 p.m.\nD) 5:25 p.m."
@@ -6317,6 +6318,36 @@ func TestGrade4AnswerIntegrityFormatAndGradingSentinel(t *testing.T) {
 
 	// Use the actual anchored verdict. Equal values can still be the wrong
 	// requested form, and an identical form needs no extra explanation.
+	t.Run("fraction_format_before_submission", func(t *testing.T) {
+		const plank = "A plank is cut into 8 pieces of different sizes. You paint 4 of them. Does counting the pieces prove that 4/8 of the plank is painted?\n\nA) no\n\nB) yes"
+		const cid = "frac.basics.concept"
+		if f := engG4.AnswerFormatForQuestion(cid, plank); f.Hint != "Tap an option or type its letter." || f.InputMode != "text" || f == engOff.AnswerFormatForQuestion(cid, plank) {
+			t.Errorf("choice must override the concept's numeric format for Grade 4: %+v", f)
+		}
+		if !engG4.GradeAnswerForQuestion(cid, plank, "no", "A").Correct || engG4.GradeAnswerForQuestion(cid, plank, "no", "B").Correct {
+			t.Error("the visible letters must grade against the served choices")
+		}
+		for _, tc := range []struct{ id, question, key, decimal, equivalent string }{
+			{"frac.add.same", "1/5 + 3/5 = ?", "4/5", "0.8", "8/10"},
+			{"frac.sub.same", "3/4 - 1/4 = ?", "2/4", "0.5", "1/2"},
+			{"frac.mult.whole", "2 times 1/5", "2/5", "0.4", "4/10"},
+			{"frac.basics.concept", "What fraction of 4 equal parts is 3 parts?", "3/4", "0.75", "6/8"},
+		} {
+			form := engG4.AnswerFormatForQuestion(tc.id, tc.question)
+			hint := form.Hint
+			if form.InputMode != "text" || !strings.Contains(hint, "whole number") || !strings.Contains(hint, "fraction") || !strings.Contains(hint, "mixed number") ||
+				hint == engOff.AnswerFormatForQuestion(tc.id, tc.question).Hint {
+				t.Errorf("%s: fraction format unclear or leaked into flag-off: %q", tc.id, hint)
+			}
+			for _, input := range []string{tc.key, tc.equivalent, tc.decimal} {
+				got := engG4.GradeAnswerForQuestion(tc.id, tc.question, tc.key, input)
+				if got.Correct != (input != tc.decimal) {
+					t.Errorf("%s: changed grading for %q: %+v", tc.id, input, got)
+				}
+			}
+		}
+	})
+
 	for i, tc := range []struct {
 		id, question, key, answer, link string
 		correct                         bool

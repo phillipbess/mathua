@@ -624,6 +624,8 @@ describe('local learning report', () => {
           practice_correct: 2,
           placement: 1,
           placement_correct: 0,
+          recall_state: 'soon' as const,
+          next_review_due: '2026-12-22',
           date: '2026-12-21',
         },
         {
@@ -661,6 +663,9 @@ describe('local learning report', () => {
     expect(html).toContain('Cleared on starting check (provisional, not yet checked independently): Place value to hundreds (2/2), Two-digit multiplication (2/2).')
     expect(html).toContain('Place value to hundreds · Starting check only (provisional) (got 2 of 2 right on starting check)')
     const skyNote = 'Night Sky also charts 2 topics estimated from the starting check. They stay under Not checked yet until there is direct work.'
+    const pairedDates = /review soon · Dec 22, 2026\) · Last activity Dec 21, 2026/
+    expect(screen.getByText(pairedDates)).toBeInTheDocument()
+    expect(html).toMatch(pairedDates)
     expect(screen.getByText(skyNote)).toBeInTheDocument()
     expect(html).toContain(skyNote)
     const placementLine = 'Two-digit multiplication · Starting check only (provisional) (got 2 of 2 right on starting check) · Dec 21, 2026'

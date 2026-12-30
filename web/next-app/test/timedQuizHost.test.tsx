@@ -113,6 +113,40 @@ describe('TimedQuizHost', () => {
     })
   })
 
+  it('keeps timed choices visible on a fraction topic through a retry and the result', async () => {
+    vi.stubEnv('MATHUA_GRADE4', '1')
+    const base = session as TimedQuizSessionRes
+    const question = 'A plank is cut into 8 pieces of different sizes. You paint 4 of them. Does counting the pieces prove that 4/8 of the plank is painted?\n\nA) no\n\nB) yes'
+    const item = { ...base.items[0]!, question, concept_id: 'frac.basics.concept', answer_hint: 'Write a fraction.' }
+    vi.mocked(startTimedQuizSession).mockResolvedValue({ ...base, items: [item] })
+    vi.mocked(submitTimedQuizAnswer).mockResolvedValue({
+      run_id: 'run-1', item_id: item.item_id, completed: true, correct: true, feedback: 'Correct', xp: 5,
+      result: { ...result, items: [{ ...result.items[0]!, question, concept_id: item.concept_id,
+        answer: 'A', expected_answer: 'no', explanation: 'The pieces are unequal.' }] },
+    })
+    render(<TimedQuizHost />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Start timed quiz' }))
+    const no = await screen.findByRole('button', { name: /^A\s*no$/ })
+    expect(screen.getByRole('button', { name: /^B\s*yes$/ })).toBeEnabled()
+    expect(screen.getByText('Tap an option or type its letter.')).toBeVisible()
+    expect(screen.queryByText(/Write a fraction/)).toBeNull()
+    const input = screen.getByLabelText('Your answer')
+    expect(input).toHaveAttribute('inputmode', 'text')
+    fireEvent.change(input, { target: { value: '4/8' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Check answer' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Choose A or B.')
+    fireEvent.click(no)
+    expect(input).toHaveValue('A')
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(submitTimedQuizAnswer).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Check answer' }))
+    expect(await screen.findByText('The pieces are unequal.')).toBeVisible()
+    expect(screen.getByRole('button', { name: /^A\s*no$/ })).toBeDisabled()
+    expect(screen.getByRole('button', { name: /^B\s*yes$/ })).toBeDisabled()
+    expect(submitTimedQuizAnswer).toHaveBeenCalledTimes(1)
+    expect(submitTimedQuizAnswer).toHaveBeenCalledWith('run-1', item.item_id, 'A', expect.any(Number), expect.any(String), false)
+  })
+
   it('keeps the original timed positions across a resume and a skip', async () => {
     vi.stubEnv('MATHUA_GRADE4', '1')
     const base = session as TimedQuizSessionRes

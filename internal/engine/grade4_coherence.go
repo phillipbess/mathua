@@ -5491,10 +5491,11 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 				return stackTotal + "For the combined total length, add the two totals."
 			}
 			if strings.Contains(lowQ, "total length of all") {
+				const addLengths = "Add the length at that tick once for each X-mark."
 				if uRat.IsInt() && uRat.Cmp(expRat) < 0 {
-					return "Count the X-marks above that tick, then add that tick's fractional length once for each X-mark (not just the count of marks)."
+					return "Count the X-marks above that tick. " + addLengths
 				}
-				return "Add that tick's fractional length once for every X-mark in the stack."
+				return addLengths
 			}
 		}
 		return ""

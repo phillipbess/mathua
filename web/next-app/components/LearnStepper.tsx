@@ -79,6 +79,7 @@ interface QEntry {
   q: PracticeQuestion
   answer: string
   visualDraft?: Grade4VisualDraft
+  resumedDraft?: boolean
   checking: boolean
   error?: string
   blockedPrerequisiteIds?: string[]
@@ -90,8 +91,8 @@ interface QEntry {
 type Entry =
   | { key: number; kind: 'intro'; kpIndex: number }
   | QEntry
-  | { key: number; kind: 'kpdiv'; kpIndex: number; introducing?: boolean }
-  | { key: number; kind: 'halt' }
+  | { key: number; kind: 'kpdiv'; kpIndex: number; introducing?: boolean; attempted?: boolean }
+  | { key: number; kind: 'halt'; kpIndex: number }
   | { key: number; kind: 'prereq_gate'; blockedPrerequisiteIds: string[]; blockedPrerequisites?: EligibilityPrereq[] }
   | { key: number; kind: 'cooldown'; nextHref?: string; nextLabel?: string }
   | {
@@ -539,10 +540,10 @@ function writeLocalLessonState(state: Grade4LessonState, localDirty = false, cor
 }
 
 // Disclosure is a tab preference for the current section, never evidence.
-function exampleOpen(conceptId: string, section: number, open?: boolean) {
+function sectionDisclosure(conceptId: string, section: number, kind: 'example' | 'steps', open?: boolean) {
   const ownerKey = localLessonKey(conceptId)
   if (!ownerKey) return false
-  const key = ownerKey + ':example'
+  const key = ownerKey + ':' + kind
   try {
     if (open === true) sessionStorage.setItem(key, String(section))
     if (open === false) sessionStorage.removeItem(key)
@@ -551,7 +552,8 @@ function exampleOpen(conceptId: string, section: number, open?: boolean) {
 }
 
 function clearLocalLessonState(conceptId: string): void {
-  exampleOpen(conceptId, 0, false)
+  sectionDisclosure(conceptId, 0, 'example', false)
+  sectionDisclosure(conceptId, 0, 'steps', false)
   const key = localLessonKey(conceptId)
   if (!key) return
   try {
@@ -696,6 +698,9 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
   const lastEntry = entries[entries.length - 1]
   const lastEntryKey = lastEntry?.key
   const lastEntryKind = lastEntry?.kind
+  // Only the initial bookmarked draft changes where we resume. A keystroke
+  // on a newly served question must never retrigger scrolling or focus.
+  const resumedDraft = lastEntry?.kind === 'q' && lastEntry.resumedDraft
   const practiceStarted = entries.some(e => e.kind === 'q')
   const practiceBlocked = entries.some(e => e.kind === 'q' && e.blockedPrerequisiteIds !== undefined)
   const conceptGradingType = concepts.find(c => c.id === conceptId)?.grading_type
@@ -772,7 +777,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
     // On mobile / narrow screens in family mode, do not yank focus and scroll
     // past a just-missed correction onto the next blank input. Keep the miss
     // verdict, first cue and worked explanation in view first.
-    if (prevWasMiss && lastMissFeedbackRef.current) {
+    if (prevWasMiss && !resumedDraft && lastMissFeedbackRef.current) {
       // The previous editor was removed. Give the learner a keyboard path
       // from the correction without moving them past it or opening a keypad.
       if (document.activeElement === document.body) {
@@ -809,7 +814,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
     const availableHeight = (window.visualViewport?.height ?? window.innerHeight) - topPadding - bottomMargin
     const target = card.getBoundingClientRect().height <= availableHeight ? card : answerFormRef.current
     target?.scrollIntoView(options)
-  }, [lastEntryKey, lastEntryKind, prevWasMiss, introducingKey])
+  }, [lastEntryKey, lastEntryKind, prevWasMiss, introducingKey, resumedDraft])
 
   const refill = useCallback(async (diff: number, exclude: string[], kpOrdinal: number, epoch: number, focus?: string, count = 3): Promise<PracticeQuestion[]> => {
     const pr = await getLessonPractice(conceptId, count, { seed: Date.now() % 100000, exclude, difficulty: diff, kp_ordinal: kpOrdinal, focus })
@@ -1135,15 +1140,19 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
           },
         }))
         const sectionKey = nextKey()
-        if (exampleOpen(conceptId, resumed.kp_index)) setRevealedKpDivs({ [sectionKey]: true })
+        if (sectionDisclosure(conceptId, resumed.kp_index, 'example')) setRevealedKpDivs({ [sectionKey]: true })
+        // Lesson totals include earlier sections. Only current-section
+        // evidence can make steps available on a server-only return.
+        const attempted = resumed.consecutive > 0 || restoredSectionMisses > 0
         setEntries([
           ...lastCorrection.filter(item => item.kpIndex < resumed.kp_index),
-          { key: sectionKey, kind: 'kpdiv', kpIndex: resumed.kp_index },
+          { key: sectionKey, kind: 'kpdiv', kpIndex: resumed.kp_index, attempted },
           ...lastCorrection.filter(item => item.kpIndex === resumed.kp_index),
           ...(isFamilyMode && restoredSectionMisses > 0 && restoredSectionMisses % 3 === 0
-            ? [{ key: nextKey(), kind: 'halt' as const }]
+            ? [{ key: nextKey(), kind: 'halt' as const, kpIndex: resumed.kp_index }]
             : []),
-          { key: resumedKey, kind: 'q', kpIndex: resumed.kp_index, q: first, answer: restoredDraft, visualDraft: restoredVisualDraft, checking: false, servedAt: Date.now(), feedback: null },
+          { key: resumedKey, kind: 'q', kpIndex: resumed.kp_index, q: first, answer: restoredDraft, visualDraft: restoredVisualDraft,
+            resumedDraft: isFamilyMode && Boolean(restoredDraft.trim() || restoredVisualDraft), checking: false, servedAt: Date.now(), feedback: null },
         ])
         return
       }
@@ -1995,13 +2004,13 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
               }, true)
               setEntries(prev => [
                 ...prev,
-                { key: nextKey(), kind: 'halt' },
+                { key: nextKey(), kind: 'halt', kpIndex: entry.kpIndex },
                 { key: nextKey(), kind: 'q', kpIndex: entry.kpIndex, q: nq, answer: '', checking: false, servedAt: Date.now(), feedback: null } as QEntry,
               ])
             } else {
               // The halt note still belongs even with no question to put under it, and the
               // section still has to end somewhere the learner can move on from.
-              setEntries(prev => [...prev, { key: nextKey(), kind: 'halt' }])
+              setEntries(prev => [...prev, { key: nextKey(), kind: 'halt', kpIndex: entry.kpIndex }])
               await advanceSection(entry, 'exhausted')
             }
             setMisses(0)
@@ -2145,7 +2154,9 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
   // Derived from the feed, which is append-only, so no state to keep in sync.
   const answeredSections = useMemo(() => {
     const seen = new Set<number>()
-    for (const e of entries) if (e.kind === 'q' && e.feedback) seen.add(e.kpIndex)
+    for (const e of entries) {
+      if ((e.kind === 'q' && e.feedback) || (e.kind === 'kpdiv' && e.attempted)) seen.add(e.kpIndex)
+    }
     return seen
   }, [entries])
 
@@ -2268,6 +2279,26 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
   const totalAnswerXP = entries.reduce((s, e) => s + (e.kind === 'q' && e.feedback ? e.feedback.xp : 0), 0)
   const totalAdjustment = entries.reduce((s, e) => s + (e.kind === 'q' && e.feedback ? (e.feedback.xpAdjustment ?? 0) : 0), 0)
   const totalXP = totalAnswerXP + totalAdjustment
+  function renderSteps(index: number) {
+    const steps = kps[index]?.subgoals
+    if (!steps?.length || !answeredSections.has(index)) return null
+    return (
+      <details
+        id={`lesson-steps-${index}`}
+        className={family ? 'mt-4' : 'mt-3'}
+        open={family ? sectionDisclosure(conceptId, index, 'steps') : undefined}
+        onToggle={family && index === kpIndex ? event => {
+          sectionDisclosure(conceptId, index, 'steps', event.currentTarget.open)
+        } : undefined}
+      >
+        <summary className={family ? 'text-sm font-medium text-[#c5d6f2] cursor-pointer hover:text-[#ffd479] py-1' : 'font-mono text-[11px] text-mathua-muted cursor-pointer hover:text-mathua-blue'}>Steps ({steps.length})</summary>
+        <ol className={family ? 'mt-2 space-y-2' : 'mt-2 space-y-1.5'}>
+          {steps.map((s, i) => <li key={i} className={family ? 'text-[14.5px] leading-[1.55] text-[#dce7fa]' : 'font-mono text-xs text-mathua-secondary'}>Step {i + 1}: <KatexContent className={family ? '[&_p]:inline [&_p]:m-0' : undefined}>{s}</KatexContent></li>)}
+        </ol>
+      </details>
+    )
+  }
+
   // A new lesson uses the introduction. A restored lesson uses the section
   // disclosure even for section one. Both must teach the same example.
   function renderFamilyExample(index: number, open: boolean) {
@@ -2424,7 +2455,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
                         aria-expanded={explanationRevealed}
                         aria-controls={revealId}
                         onClick={() => {
-                          exampleOpen(conceptId, e.kpIndex, !explanationRevealed)
+                          sectionDisclosure(conceptId, e.kpIndex, 'example', !explanationRevealed)
                           setRevealedIntroKeys(prev => ({ ...prev, [e.key]: !prev[e.key] }))
                         }}
                         className="rounded-xl border border-[#ffd479] bg-[#1a2c4f] text-[#ffd479] hover:bg-[#ffd479]/15 px-4 py-2 text-sm font-semibold min-h-[44px]"
@@ -2464,19 +2495,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
                     )}
                   </div>
                 )}
-                {/* Steps appear once this section has been attempted. Listed before the
-                    question they are a syllabus the learner has not chosen yet, and the
-                    effect was to read the steps and skip the work they were meant to
-                    support. Derived from the feed, which is append-only, so no state to keep
-                    in sync and no way for the two to disagree. */}
-                {ikp?.subgoals && ikp.subgoals.length > 0 && answeredSections.has(e.kpIndex) && (
-                  <details className={family ? 'mt-4' : 'mt-3'}>
-                    <summary className={family ? 'text-sm font-medium text-[#c5d6f2] cursor-pointer hover:text-[#ffd479] py-1' : 'font-mono text-[11px] text-mathua-muted cursor-pointer hover:text-mathua-blue'}>Steps ({ikp.subgoals.length})</summary>
-                    <ol className={family ? 'mt-2 space-y-2' : 'mt-2 space-y-1.5'}>
-                      {ikp.subgoals.map((s, i) => <li key={i} className={family ? 'text-[14.5px] leading-[1.55] text-[#dce7fa]' : 'font-mono text-xs text-mathua-secondary'}>Step {i + 1}: <KatexContent className={family ? '[&_p]:inline [&_p]:m-0' : undefined}>{s}</KatexContent></li>)}
-                    </ol>
-                  </details>
-                )}
+                {renderSteps(e.kpIndex)}
                 {/* Progression, not a waiver: the feed is append-only, so the
                     example stays on screen as scrollback, nothing is skipped.
                     Matches the kpdiv "Next: … (worked example)" label below, and
@@ -2520,7 +2539,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
                         <button
                           type="button"
                           onClick={() => {
-                            exampleOpen(conceptId, e.kpIndex, true)
+                            sectionDisclosure(conceptId, e.kpIndex, 'example', true)
                             setRevealedKpDivs(prev => ({ ...prev, [e.key]: true }))
                           }}
                           className="min-h-[44px] rounded-lg border border-[#ffd479]/65 bg-[#1b2f58] px-4 py-2 text-sm font-semibold text-[#fff9ec] hover:bg-[#243d70] cursor-pointer"
@@ -2536,7 +2555,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
                   onToggle={family ? (ev) => {
                     const isOpen = ev.currentTarget.open
                     if (hasThink) {
-                      if (e.kpIndex === kpIndex) exampleOpen(conceptId, e.kpIndex, isOpen)
+                      if (e.kpIndex === kpIndex) sectionDisclosure(conceptId, e.kpIndex, 'example', isOpen)
                       setRevealedKpDivs(prev => (Boolean(prev[e.key]) === isOpen ? prev : { ...prev, [e.key]: isOpen }))
                     } else {
                       setClosedKpDivs(prev => (prev[e.key] === !isOpen ? prev : { ...prev, [e.key]: !isOpen }))
@@ -2552,11 +2571,35 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
                     </>
                   )}
                 </details>
+                {family && renderSteps(e.kpIndex)}
               </div>
             )
           }
           if (e.kind === 'halt') {
-            if (family) return <p key={e.key}>Let’s pause, check the guide and try the next problem.</p>
+            if (family) {
+              const guide = `lesson-steps-${e.kpIndex}`
+              if (!kps[e.kpIndex]?.subgoals?.length || !answeredSections.has(e.kpIndex)) {
+                return <p key={e.key}>Let’s pause. Look back at the worked example before trying again.</p>
+              }
+              return (
+                <p key={e.key}>
+                  Let’s pause.{' '}
+                  <button
+                    type="button"
+                    className="min-h-[44px] text-[#9ec5ff] underline cursor-pointer"
+                    aria-controls={guide}
+                    onClick={() => {
+                      const list = document.getElementById(guide) as HTMLDetailsElement | null
+                      if (!list) return
+                      list.open = true
+                      list.querySelector('summary')?.focus({ preventScroll: true })
+                      list.scrollIntoView?.({ block: 'start' })
+                    }}
+                  >Review the steps</button>{' '}
+                  and try the next problem.
+                </p>
+              )
+            }
             return (
               <div key={e.key} className="border border-mathua-red-faint bg-mathua-surface p-5">
                 <p className="font-mono text-xs text-red-400">Stepping down a level, easier question below.</p>
@@ -2662,7 +2705,8 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
                     }
                     if (e.fromEntry) {
                       if (e.hadHalt) {
-                        setEntries(prev => [...prev, { key: nextKey(), kind: 'halt' }])
+                        const section = e.fromEntry.kpIndex
+                        setEntries(prev => [...prev, { key: nextKey(), kind: 'halt', kpIndex: section }])
                       }
                       void continueInSection(e.fromEntry, e.nextDiff ?? difficulty, e.retryFocus)
                     }

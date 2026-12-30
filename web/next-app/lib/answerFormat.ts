@@ -154,27 +154,51 @@ export function asksForQuotientAndRemainder(conceptId: string, question: string)
 
 // All five family answer screens can restore an older question whose saved
 // hint predates question-specific formats. Use the requested form even then.
-export function familyAnswerHint(conceptId: string, question: string, fallback: string): string {
+// Keep restored prompts and pre-submit help on the same form. Never use a
+// correct value to decide whether a typed decimal gets another try.
+function fractionFormHint(conceptId: string, question: string): string | null {
   switch (conceptId) {
+    case 'frac.add.same':
+    case 'frac.sub.same':
+    case 'frac.mult.whole':
+    case 'frac.basics.concept':
+      return 'Write a fraction, mixed number or whole number.'
     case 'frac.mixed.convert':
       if (/to an improper fraction/i.test(question)) return 'Write an improper fraction.'
       if (/to a mixed number/i.test(question)) return 'Write a mixed number.'
       break
-    case 'frac.ops.compare':
-      if (parseChoices(question)) return fallback
-      return /<,\s*=\s*or\s*>/i.test(question) ? 'Tap <, = or > or type the symbol.' : 'Tap < or > or type the symbol.'
+    case 'arith.dec.intro':
+      if (/as a fraction/i.test(question)) return 'Write your answer as a fraction.'
+      if (/as a mixed number/i.test(question)) return 'Write a mixed number.'
+      break
     case 'arith.dec.add':
     case 'frac.basics.number_line':
     case 'frac.basics.equivalent':
       return 'Write your answer as a fraction.'
     case 'stat.data.line_plot':
-      return /^Scaled bar graph \(/i.test(question)
-        ? 'Read the scaled bar graph and enter one whole number.'
-        : 'Enter a whole number for mark counts, or a fraction or mixed number for lengths.'
+      if (!isWholeNumberPrompt(conceptId, question) && /^Line plot \(/i.test(question)) {
+        return 'Write the length as a fraction, mixed number or whole number.'
+      }
+      break
     case 'frac.mixed.add':
       return 'Write an exact whole as a whole number. Otherwise write a mixed number.'
     case 'frac.mixed.sub':
       return 'Write an exact whole as a whole number. Otherwise use a proper fraction below 1 or a mixed number above 1.'
+  }
+  return null
+}
+
+export function familyAnswerHint(conceptId: string, question: string, fallback: string): string {
+  if (parseChoices(question)) return 'Tap an option or type its letter.'
+  const fraction = fractionFormHint(conceptId, question)
+  if (fraction) return fraction
+  switch (conceptId) {
+    case 'frac.ops.compare':
+      return /<,\s*=\s*or\s*>/i.test(question) ? 'Tap <, = or > or type the symbol.' : 'Tap < or > or type the symbol.'
+    case 'stat.data.line_plot':
+      if (/^Scaled bar graph \(/i.test(question)) return 'Read the scaled bar graph and enter one whole number.'
+      if (isWholeNumberPrompt(conceptId, question)) return 'Count the marks and enter one whole number.'
+      break
     case 'arith.place.expanded':
       if (/single whole number|standard form using digits/i.test(question)) return 'Enter one whole number.'
       break
@@ -276,6 +300,11 @@ export function incompleteAnswerGuidance(
   }
 
   if (/\nA\)\s/.test(question)) return null
+
+  if (/^[+\-−]?(?:\d+\.\d*|\.\d+)(?:\s*[a-z]+\.?)?$/i.test(unwrapFractionSlot(cleaned))) {
+    const fraction = fractionFormHint(conceptId, question)
+    if (fraction) return fraction
+  }
 
   if (
     isWholeNumberPrompt(conceptId, question) &&

@@ -1211,6 +1211,9 @@ func (e *Engine) AnswerFormatFor(cid string) generator.AnswerFormat {
 				switch {
 				case IsGrade4WholeNumberConcept(cid):
 					f.Hint = "Answer with a whole number."
+				case cid == "frac.add.same" || cid == "frac.sub.same" || cid == "frac.mult.whole" || cid == "frac.basics.concept":
+					f.Hint = "Write a fraction, mixed number or whole number."
+					f.InputMode = "text" // A digits-only keyboard has no fraction slash.
 				case cid == "arith.money.change":
 					f.Hint = "Answer with a whole number or decimal."
 				case cid == "arith.div.remainder" || cid == "arith.div.long":
@@ -1227,6 +1230,9 @@ func (e *Engine) AnswerFormatFor(cid string) generator.AnswerFormat {
 // the exact form required for that prompt.
 func (e *Engine) AnswerFormatForQuestion(cid, question string) generator.AnswerFormat {
 	f := e.AnswerFormatFor(cid)
+	if e.grade4 && g4ChoiceBlockRe.MatchString(question) {
+		return generator.AnswerFormat{Hint: "Tap an option or type its letter.", InputMode: "text"}
+	}
 	if e.grade4 && cid == "arith.div.long" && strings.Contains(strings.ToLower(question), "quotient and remainder") {
 		return generator.AnswerFormat{Hint: "Write the quotient, the letter R and the remainder.", InputMode: "text"}
 	}
