@@ -516,12 +516,12 @@ func g4MultiStepLetterEquationKP4(kp int) generator.Problem {
 	letters := []string{"n", "m", "k", "p"}
 	L := letters[rand.Intn(len(letters))]
 	if rand.Intn(2) == 0 {
-		type scene struct{ actor, item, box string }
+		type scene struct{ actor, item, box, other string }
 		scenes := []scene{
-			{"A harbor depot", "signal lamps", "crates"},
-			{"A bakery", "rolls", "trays"},
-			{"A workshop", "brass gears", "boxes"},
-			{"A school library", "storybooks", "bins"},
+			{"A harbor depot", "signal lamps", "crates", "painted"},
+			{"A bakery", "rolls", "trays", "cinnamon"},
+			{"A workshop", "brass gears", "boxes", "painted"},
+			{"A school library", "storybooks", "bins", "illustrated"},
 		}
 		sc := scenes[rand.Intn(len(scenes))]
 		var a, b, c int
@@ -565,7 +565,7 @@ func g4MultiStepLetterEquationKP4(kp int) generator.Problem {
 			})
 		default:
 			return makeG4ArithChoice(kp, g4ArithChoice{
-				stem:        fmt.Sprintf("%s fills %d %s, placing %d plain %s and %d painted %s in every one. Let %s be the total number of %s. Which equation finds %s?", sc.actor, c, sc.box, a, sc.item, b, sc.item, L, sc.item, L),
+				stem:        fmt.Sprintf("%s fills %d %s, placing %d plain %s and %d %s %s in every one. Let %s be the total number of %s. Which equation finds %s?", sc.actor, c, sc.box, a, sc.item, b, sc.other, sc.item, L, sc.item, L),
 				correct:     eqParAB,
 				distractors: [3]string{eqSub, eqAdd, eqParAC},
 				explanation: fmt.Sprintf("Each of the %d %s holds (%d + %d) = %d %s, so multiply by %d: %s, giving %s = %d.", c, sc.box, a, b, a+b, sc.item, c, eqParAB, L, (a+b)*c),

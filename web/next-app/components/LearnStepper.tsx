@@ -22,7 +22,7 @@ import MultiplicationPracticeVisual, { parseMultTriplePrompt } from './grade4/Mu
 import DivisionMixedPracticeVisual, { MixedNumberPrediction, parseDivLongPrompt, parseMixedSubPrompt } from './grade4/DivisionMixedPracticeVisual'
 import OAPracticeVisual from './grade4/OAPracticeVisual'
 import { LessonBoxes, sameScratchBoxes, scratchBoxDraft, type BoxUpdate } from './grade4/lessonBoxes'
-import Slice2PracticeVisual, { isSlice2InteractiveSubmission, questionExceedsTwoWholes, sanitizeHundredGridDraft } from './grade4/Slice2PracticeVisual'
+import Slice2PracticeVisual, { isSlice2InteractiveSubmission, questionExceedsTwoWholes, sanitizeHundredGridDraft, sanitizeMeasureDraft } from './grade4/Slice2PracticeVisual'
 import { parseChoices, repeatsVerdict, stemWithoutChoices, substantiveGraderFeedback } from '../lib/choices'
 import ConceptReference from './ConceptReference'
 import PrerequisitePanel from './PrerequisitePanel'
@@ -224,6 +224,9 @@ function sanitizeBookmarkVisualDraft(
   if (conceptId === 'arith.sub.zeros') {
     return sanitizeSubZerosDraft(pendingQuestion.question, draft)
   }
+  if (conceptId === 'geo.basic.angle_measure') {
+    return sanitizeMeasureDraft(pendingQuestion.question, draft)
+  }
   return scratchBoxDraft(conceptId, draft?.scratch_boxes)
 }
 
@@ -387,9 +390,12 @@ function normalizeSectionMisses(value: unknown, answered: number, correct: numbe
   return Math.min(Math.floor(value), maxMisses)
 }
 
-function tradeFollowUp(conceptId: string, kpIndex: number, streak?: number) {
-  return process.env.MATHUA_GRADE4 === '1' && conceptId === 'arith.add.four_digit' && kpIndex === 1 && streak === 1
-    ? 'trade_contrast' : undefined
+function secondPracticeDecision(conceptId: string, kpIndex: number, streak?: number) {
+  if (process.env.MATHUA_GRADE4 !== '1' || streak !== 1) return undefined
+  if (conceptId === 'arith.add.four_digit' && kpIndex === 1) return 'trade_contrast'
+  if (conceptId === 'geo.basic.angles' && (kpIndex === 1 || kpIndex === 2)) return 'angle_contrast'
+  if (conceptId === 'geo.basic.angle_measure' && kpIndex === 0) return 'angle_contrast'
+  return undefined
 }
 
 function promptNeedsRegroup(conceptId: string, question: string): boolean {
@@ -1094,11 +1100,15 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
       const savedPending = resumed ? sanitizePendingQuestion(resumed.pending_question) : undefined
       // If Home interrupted the transition after the first success, request
       // the same contrast as live play. Never replace a saved pending prompt.
-      const followUp = restoredRetryFocus ?? tradeFollowUp(conceptId, startKp, resumed?.consecutive)
-      const needsDecision = followUp === 'trade_contrast' || isGroupBDecisionFocus(restoredRetryFocus) || practiceRole(restoredRetryFocus, conceptId, resumed?.kp_index)
+      const contrast = secondPracticeDecision(conceptId, startKp, resumed?.consecutive)
+      const followUp = restoredRetryFocus ?? contrast
+      const needsDecision = contrast || isGroupBDecisionFocus(restoredRetryFocus) || practiceRole(restoredRetryFocus, conceptId, resumed?.kp_index)
       const initialFetchCount = !savedPending && needsDecision ? 1 : 3
       const pr = await getLessonPractice(conceptId, initialFetchCount, {
         seed: Date.now() % 100000,
+        // The server can recognize swapped operands and equivalent stories.
+        // Exclude the saved problem from the buffer, never from the screen.
+        exclude: isFamilyMode && savedPending ? [savedPending.question] : undefined,
         difficulty: 0.4,
         kp_ordinal: startKp + 1,
         focus: !savedPending ? followUp : undefined,
@@ -1666,7 +1676,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
    * stranded by a 200 with an empty array has no business relying on the server not to.
    */
   async function continueInSection(from: QEntry, diff: number, focus?: string) {
-    const followUp = focus ?? tradeFollowUp(conceptId, from.kpIndex, consecutiveRef.current)
+    const followUp = focus ?? secondPracticeDecision(conceptId, from.kpIndex, consecutiveRef.current)
     const nq = await takeNext(diff, followUp, from.q.question)
     if (nq) {
       persistLessonState({
@@ -2428,7 +2438,11 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
 
       {recentFinish && (
         <div className="mb-4 rounded-xl border border-[#3c5684] bg-[#132343] p-4 text-[#fff9ec]">
-          <p>You finished this round today. You can move on. {skyCheckGuide}</p>
+          {back && returnToLabel ? (
+            <p>You finished this round today. If you need more practice before {returnToLabel}, choose Practice again. Watch for the link to go back.</p>
+          ) : (
+            <p>You finished this round today. You can move on. {skyCheckGuide}</p>
+          )}
           {familyHome}
         </div>
       )}
@@ -2967,7 +2981,8 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
                     value={qe.answer}
                     onAnswerChange={v => setEntry(qe.key, { answer: v })}
                     visualDraft={qe.visualDraft}
-                    onVisualDraftChange={conceptId === 'arith.dec.add' ? vd => setEntry(qe.key, { visualDraft: vd }) : undefined}
+                    onVisualDraftChange={conceptId === 'arith.dec.add' || (family && conceptId === 'geo.basic.angle_measure')
+                      ? vd => setEntry(qe.key, { visualDraft: vd }) : undefined}
                   />
                 </>
               )}

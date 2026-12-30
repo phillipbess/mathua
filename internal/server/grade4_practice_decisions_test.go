@@ -319,6 +319,11 @@ var measurementDecisions = []practiceDecisionCase{
 // must not finish this section, but ordinary answers can still repeat.
 func checkTradeContrast(t *testing.T) {
 	const topic = "arith.add.four_digit"
+	prediction := grade4ReviewedLessons[topic].KPs[0].ThinkPrompt
+	if strings.Contains(prediction, "8 + 7") || strings.Contains(prediction, "6 + 5") ||
+		strings.Contains(prediction, "ones and hundreds") || !strings.Contains(prediction, "trade") {
+		t.Error("the lesson and parent prediction must leave the trade columns for the learner to find")
+	}
 	const path = "/api/lessons/" + topic + "/practice?count=1&kp_ordinal=2&difficulty=0.55"
 	h, _ := durableFixture(t, true)
 	trades := func(prompt string) int {
@@ -385,9 +390,79 @@ func checkTradeContrast(t *testing.T) {
 	}
 }
 
+// A correct first answer should leave room for the other decision in
+// the two practice slots. A miss still gets a retry of the missed role.
+func checkAnglePair(t *testing.T) {
+	const angles = "geo.basic.angles"
+	forward := g4PracticeCalcKey(angles, "A spinner arrow turns through 3/8 of a full 360-degree circle.")
+	reverse := g4PracticeCalcKey(angles, "A dial turns through 135 one-degree angles (each is 1/360 of a full circle).")
+	if forward == "" || forward != reverse || forward == g4PracticeCalcKey(angles, "A dial turns through 144 one-degree angles.") {
+		t.Error("keep the next turn fresh when the known quantity swaps sides")
+	}
+	const measure = "geo.basic.angle_measure"
+	const read = "Use the protractor to measure the angle shown, in degrees. [protractor:35,75]"
+	const draw = "Use the protractor to sketch an angle of 60 degrees."
+	const sum = "Two angles sit side by side without overlapping. One measures %d degrees and the other measures %d degrees. What is the measure of the combined angle, in degrees?"
+	base := g4PracticeCalcKey(measure, fmt.Sprintf(sum, 40, 120))
+	if base == "" || base != g4PracticeCalcKey(measure, fmt.Sprintf(sum, 120, 40)) ||
+		base == g4PracticeCalcKey(measure, fmt.Sprintf(sum, 60, 100)) || g4PracticeCalcKey(measure, read) != "" {
+		t.Error("combine the same angle parts in either order, without excluding unrelated pairs or instruments")
+	}
+	h, _ := durableFixture(t, true)
+	for _, tc := range []struct {
+		name, topic string
+		kp          int
+		first, want string
+	}{
+		{"wider", angles, 2, "A weather vane opens to a 44-degree angle, then one ray turns 24 degrees wider away from the other ray. What is the angle's measure now?", "without turning|without changing their directions"},
+		{"closer", angles, 2, "One arm turns 15 degrees closer toward the other arm.", "without turning|without changing their directions"},
+		{"fixed", angles, 2, "A spotlight beam opens to a 75-degree angle and shines twice as far across the harbor without turning. What is the angle's measure now?", "degrees wider|degrees closer"},
+		{"unit", angles, 3, "A spinner arrow turns through 1/5 of a full 360-degree circle. How many degrees did it turn?", "turns through [2-9][0-9]*/[0-9]+ of a full"},
+		{"reverse", angles, 3, "A spinner arrow turns through 120 one-degree angles (each is 1/360 of a full circle). What fraction of a full circle is that turn?", "turns through [2-9][0-9]*/[0-9]+ of a full"},
+		{"nonunit", angles, 3, "A spinner arrow turns through 3/8 of a full 360-degree circle. How many degrees did it turn?", "turns through"},
+		{"read", measure, 1, read, "to sketch an angle of"},
+		{"sketch", measure, 1, draw, "to measure the angle shown"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			who := decisionLearner(t, h, tc.topic)
+			session, err := h.db.CreateSession(who.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := h.db.RecordAttempt(storage.AttemptEntry{
+				SessionID: session.ID, StudentID: who.ID, ConceptID: tc.topic, Source: "practice",
+				Question: tc.first, Correct: true, Timestamp: time.Now().Add(-time.Second),
+			}); err != nil {
+				t.Fatal(err)
+			}
+			want := regexp.MustCompile(tc.want)
+			seen := map[string]bool{}
+			prefix := fmt.Sprintf("/api/lessons/%s/practice?kp_ordinal=%d&count=1&focus=angle_contrast&seed=", tc.topic, tc.kp)
+			for seed := 191; seed < 223; seed++ {
+				q := decisionPractice(t, h, who, prefix+strconv.Itoa(seed))[0]
+				if !want.MatchString(q) {
+					t.Fatalf("after %q got %q", tc.first, q)
+				}
+				for _, s := range []string{"degrees wider", "degrees closer", "one-degree angles", "/"} {
+					if strings.Contains(q, s) {
+						seen[s] = true
+					}
+				}
+			}
+			if tc.name == "fixed" && (!seen["degrees wider"] || !seen["degrees closer"]) {
+				t.Fatalf("missing wider/closer variation: %v", seen)
+			}
+			if tc.name == "nonunit" && !seen["one-degree angles"] {
+				t.Fatal("a reverse conversion must remain reachable")
+			}
+		})
+	}
+}
+
 // Every practice role must have its own learner-visible task control.
 // Do not pass an empty, duplicated or silently reduced set.
 func TestGrade4PracticeDecisionRecoverySentinel(t *testing.T) {
+	t.Run("angle-pair", checkAnglePair)
 	t.Run("trade-count", checkTradeContrast)
 	cases := append(append([]practiceDecisionCase{}, arithmeticDecisions...), measurementDecisions...)
 	if len(cases) != 49 || len(g4Decisions) != len(cases) {

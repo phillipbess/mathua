@@ -1564,6 +1564,112 @@ describe('Recovery HOLD regressions: reload support, protective cooldown and reg
     expect(api.submitStudyAnswer).toHaveBeenCalledTimes(1)
   })
 
+  it('excludes the saved angle sum when filling the next practice slots', async () => {
+    vi.stubEnv('MATHUA_GRADE4', '1')
+    const cid = 'geo.basic.angle_measure'
+    const sum = (a: number, b: number) => ({
+      question: `Two angles sit side by side without overlapping. One measures ${a} degrees and the other measures ${b} degrees. What is the measure of the combined angle, in degrees?`,
+      answer_hint: 'Enter a whole number.', answer_input_mode: 'text',
+    })
+    const pending = sum(40, 120)
+    vi.mocked(api.getLessonReadiness).mockResolvedValue({
+      concept_id: cid, eligible: true, ready: true, weak: [], missing: [],
+    })
+    vi.mocked(api.getLessonKPs).mockResolvedValue({
+      kps: [{ ordinal: 1, label: 'Measure' }, { ordinal: 2, label: 'Join angles' }],
+    } as never)
+    vi.mocked(api.getLessonState).mockResolvedValue({
+      authoritative: true, clientSeq: 1, state: {
+        concept_id: cid, kp_index: 1, consecutive: 0, answered: 0, correct: 0, client_seq: 1, pending_question: pending,
+      },
+    } as never)
+    vi.mocked(api.getLessonPractice).mockImplementation(async (_, __, opts) => ({
+      questions: opts?.exclude?.includes(pending.question) ? [sum(60, 100)] : [sum(120, 40)],
+    }) as never)
+    vi.mocked(api.submitStudyAnswer).mockResolvedValue({ correct: true, feedback: 'Correct.', xp: 0 })
+    render(<LearnStepper conceptId={cid} />)
+    typeAnswer(await findMathField(), '160')
+    expect(screen.getByText(/One measures 40 degrees/)).toBeVisible()
+    fireEvent.click(screen.getByRole('button', { name: 'Check' }))
+    expect(await screen.findByText(/One measures 60 degrees/)).toBeVisible()
+    expect(screen.queryByText(/One measures 120 degrees/)).toBeNull()
+    expect(api.submitStudyAnswer).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps a protractor setting on the same unfinished measure item and clears it on reset', async () => {
+    vi.stubEnv('MATHUA_GRADE4', '1')
+    const cid = 'geo.basic.angle_measure'
+    const question = 'Use the protractor to measure the angle shown, in degrees. [protractor:35,75]'
+    vi.mocked(api.getLessonReadiness).mockResolvedValue({
+      concept_id: cid, eligible: true, ready: true, weak: [], missing: [],
+    })
+    vi.mocked(api.getLessonKPs).mockResolvedValue({ kps: [{ ordinal: 1, label: 'Measure' }] } as never)
+    vi.mocked(api.getLessonPractice).mockResolvedValue({ questions: [] } as never)
+    vi.mocked(api.getLessonState).mockResolvedValue({
+      authoritative: true, clientSeq: 2, state: {
+        concept_id: cid, kp_index: 0, consecutive: 0, answered: 0, correct: 0, client_seq: 2,
+        pending_question: { question }, draft: '4', visual_draft: { protractor_rotation: 35 },
+      },
+    } as never)
+    render(<LearnStepper conceptId={cid} />)
+    const field = await screen.findByRole('slider', { name: 'Rotate protractor' })
+    expect(field).toHaveValue('35')
+    const plus = screen.getByRole('button', { name: '+5°' })
+    act(() => { plus.click(); plus.click() })
+    expect(field).toHaveValue('45')
+    const saved = () => vi.mocked(api.saveLessonState).mock.calls.at(-1)?.[0]
+    await waitFor(() => expect(saved()).toMatchObject({ draft: '4', visual_draft: { protractor_rotation: 45 } }))
+    fireEvent.change(field, { target: { value: '80' } })
+    await waitFor(() => expect(saved()?.visual_draft).toEqual({ protractor_rotation: 80 }))
+    fireEvent.click(screen.getByRole('button', { name: 'Reset 0°' }))
+    await waitFor(() => expect(saved()?.visual_draft).toBeUndefined())
+    expect(saved()?.draft).toBe('4')
+    expect(api.submitStudyAnswer).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['geo.basic.angles', 2, 'arm length'],
+    ['geo.basic.angles', 3, 'fractional turn'],
+    ['geo.basic.angle_measure', 1, 'instrument'],
+  ] as const)('resumes the second angle decision in %s section %i (%s)', async (cid, kp, label) => {
+    vi.stubEnv('MATHUA_GRADE4', '1')
+    vi.mocked(api.getLessonReadiness).mockResolvedValue({
+      concept_id: cid, eligible: true, ready: true, weak: [], missing: [],
+    })
+    vi.mocked(api.getLessonKPs).mockResolvedValue({
+      kps: [1, 2, 3].map(ordinal => ({ ordinal, label: ordinal === kp ? label : 'Angles ' + ordinal })),
+    } as never)
+    vi.mocked(api.getLessonState).mockResolvedValue({
+      authoritative: true, clientSeq: 1, state: {
+        concept_id: cid, kp_index: kp - 1, consecutive: 1, answered: 1, correct: 1, client_seq: 1,
+      },
+    } as never)
+    vi.mocked(api.getLessonPractice).mockResolvedValue({ questions: [{ question: 'How many degrees?' }] } as never)
+    render(<LearnStepper conceptId={cid} />)
+    await waitFor(() => expect(api.getLessonPractice).toHaveBeenCalledWith(cid, 1,
+      expect.objectContaining({ focus: 'angle_contrast', kp_ordinal: kp })))
+    expect(api.submitStudyAnswer).not.toHaveBeenCalled()
+  })
+
+  it('explains why a finished prerequisite can offer practice again', async () => {
+    vi.stubEnv('MATHUA_GRADE4', '1')
+    const cid = 'geo.basic.points_lines'
+    vi.mocked(api.getLessonReadiness).mockResolvedValue({
+      concept_id: cid, eligible: true, ready: true, weak: [], missing: [],
+    })
+    vi.mocked(api.getLessonKPs).mockResolvedValue({ kps: [{ ordinal: 1, label: 'Points' }] } as never)
+    vi.mocked(api.getLessonPractice).mockResolvedValue({ questions: [{ question: 'How many points?' }] } as never)
+    vi.mocked(api.getLessonState).mockResolvedValue({
+      authoritative: true, state: null, roundFinishedAt: new Date().toISOString(),
+    })
+    render(<LearnStepper conceptId={cid} returnStack={['/learn?concept=geo.basic.angles']} />)
+    const message = await screen.findByText(/You finished this round/)
+    expect(message).toHaveTextContent(/Practice again/)
+    expect(message).toHaveTextContent(/go back/i)
+    expect(message).not.toHaveTextContent(/You can move on/)
+    expect(api.submitStudyAnswer).not.toHaveBeenCalled()
+  })
+
   it('contrasts an exposed trade count instead of reusing a buffered third three', async () => {
     vi.stubEnv('MATHUA_GRADE4', '1')
     const cid = 'arith.add.four_digit'

@@ -1004,15 +1004,34 @@ function describeProtractorScale(rot: number, rayA: number, rayB: number): strin
   return `Protractor at ${rot}°, ${formatRayScaleMark('first ray', markA)}, ${formatRayScaleMark('second ray', markB)}`
 }
 
-function ProtractorWorkbench({ parsed, locked, disabled, fadeReference, instrumentOnly }: {
+export function sanitizeMeasureDraft(question: string, draft?: Partial<Grade4VisualDraft> | null): Grade4VisualDraft | undefined {
+  const rotation = draft?.protractor_rotation
+  if (!Number.isInteger(rotation) || !rotation || rotation < 0 || rotation > 180 || rotation % 5 !== 0) return undefined
+  if (parseAngleMeasurePrompt(question)?.mode !== 'protractor') return undefined
+  return { protractor_rotation: rotation }
+}
+
+function ProtractorWorkbench({ parsed, locked, disabled, fadeReference, instrumentOnly, rotation, onVisualDraftChange }: {
   parsed: ParsedAnglePrompt
   locked: boolean
   disabled?: boolean
   fadeReference?: boolean
   instrumentOnly?: boolean
+  rotation?: number
+  onVisualDraftChange?: (draft: Grade4VisualDraft | undefined) => void
 }) {
-  const [rot, setRot] = useState(0)
+  const [rot, setRot] = useState(rotation ?? 0)
+  const rotationRef = useRef(rot)
   const [announceLive, setAnnounceLive] = useState(false)
+
+  function rotate(next: number, announce: boolean) {
+    if (disabled || locked) return
+    const angle = Math.max(0, Math.min(180, next))
+    rotationRef.current = angle
+    setRot(angle)
+    setAnnounceLive(announce)
+    onVisualDraftChange?.(angle ? { protractor_rotation: angle } : undefined)
+  }
 
   if (instrumentOnly && (locked || parsed.mode !== 'protractor')) {
     return null
@@ -1106,10 +1125,7 @@ function ProtractorWorkbench({ parsed, locked, disabled, fadeReference, instrume
             value={rot}
             aria-valuetext={scaleReading}
             disabled={disabled}
-            onChange={e => {
-              setRot(Number(e.target.value))
-              setAnnounceLive(false)
-            }}
+            onChange={e => rotate(Number(e.target.value), false)}
             aria-label="Rotate protractor"
             className="w-full accent-[#60a5fa]"
           />
@@ -1125,10 +1141,7 @@ function ProtractorWorkbench({ parsed, locked, disabled, fadeReference, instrume
               key={delta}
               type="button"
               disabled={disabled || rot + delta < 0 || rot + delta > 180}
-              onClick={() => {
-                setRot(r => Math.max(0, Math.min(180, r + delta)))
-                setAnnounceLive(true)
-              }}
+              onClick={() => rotate(rotationRef.current + delta, true)}
               className="min-h-[44px] min-w-[48px] rounded border border-[#334155] bg-[#0d1428] px-2 font-mono text-[11px] text-[#cbd5e1] hover:border-[#60a5fa] disabled:opacity-40"
             >
               {delta > 0 ? `+${delta}°` : `${delta}°`}
@@ -1137,10 +1150,7 @@ function ProtractorWorkbench({ parsed, locked, disabled, fadeReference, instrume
           <button
             type="button"
             disabled={disabled || rot === 0}
-            onClick={() => {
-              setRot(0)
-              setAnnounceLive(true)
-            }}
+            onClick={() => rotate(0, true)}
             className="min-h-[44px] rounded border border-[#334155] bg-[#0d1428] px-2.5 font-mono text-[11px] text-[#94a3b8] disabled:opacity-40"
           >
             Reset 0°
@@ -1467,6 +1477,8 @@ export default function Slice2PracticeVisual({
       <ProtractorWorkbench
         key={question}
         parsed={parsed}
+        rotation={locked || instrumentOnly ? undefined : sanitizeMeasureDraft(question, visualDraft)?.protractor_rotation}
+        onVisualDraftChange={instrumentOnly ? undefined : onVisualDraftChange}
         locked={locked}
         disabled={disabled}
         fadeReference={fadeReference}

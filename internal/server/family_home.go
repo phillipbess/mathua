@@ -35,15 +35,16 @@ type grade4PendingQuestion struct {
 }
 
 type grade4VisualDraft struct {
-	ScratchBoxes    map[string]string `json:"scratch_boxes,omitempty"`
-	Tenths          int               `json:"tenths,omitempty"`
-	Hundredths      int               `json:"hundredths,omitempty"`
-	ShowSecondWhole bool              `json:"show_second_whole,omitempty"`
-	CompareLeft     int               `json:"compare_left,omitempty"`
-	CompareRight    int               `json:"compare_right,omitempty"`
-	SubTradeTh      int               `json:"sub_trade_th,omitempty"`
-	SubTradeH       int               `json:"sub_trade_h,omitempty"`
-	SubTradeT       int               `json:"sub_trade_t,omitempty"`
+	ScratchBoxes       map[string]string `json:"scratch_boxes,omitempty"`
+	Tenths             int               `json:"tenths,omitempty"`
+	Hundredths         int               `json:"hundredths,omitempty"`
+	ShowSecondWhole    bool              `json:"show_second_whole,omitempty"`
+	CompareLeft        int               `json:"compare_left,omitempty"`
+	CompareRight       int               `json:"compare_right,omitempty"`
+	SubTradeTh         int               `json:"sub_trade_th,omitempty"`
+	SubTradeH          int               `json:"sub_trade_h,omitempty"`
+	SubTradeT          int               `json:"sub_trade_t,omitempty"`
+	ProtractorRotation int               `json:"protractor_rotation,omitempty"`
 }
 
 type grade4LessonBookmarkState struct {
@@ -230,6 +231,12 @@ func sanitizeGrade4VisualDraft(conceptID string, pending *grade4PendingQuestion,
 		return nil
 	}
 	switch conceptID {
+	case "geo.basic.angle_measure":
+		r := vd.ProtractorRotation
+		if r <= 0 || r > 180 || r%5 != 0 || !g4MeasureRays.MatchString(pending.Question) {
+			return nil
+		}
+		return &grade4VisualDraft{ProtractorRotation: r}
 	case "arith.dec.add":
 		if grade4QuestionExceedsTwoWholes(pending.Question) {
 			return nil

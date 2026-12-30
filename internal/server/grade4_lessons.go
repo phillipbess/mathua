@@ -333,7 +333,7 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 				Label:        "Add four-digit numbers by place value",
 				Section:      "Add four-digit numbers by place value",
 				DiagramFirst: true,
-				ThinkPrompt:  "Before adding 2,648 + 1,527, will the total sit closer to 3,000 or 4,000? Look at the ones (8 + 7) and hundreds (6 + 5): which columns will need a trade?",
+				ThinkPrompt:  "Before adding 2,648 + 1,527, is the total closer to 3,000 or 4,000? Check each column from right to left. Which columns will need a trade?",
 				Subgoals: []string{
 					"Line up ones, tens, hundreds and thousands",
 					"Trade 10 of any place for 1 of the next place to the left",

@@ -2393,6 +2393,8 @@ func (s *Server) handleLessonConcept(w http.ResponseWriter, r *http.Request) {
 	focus := ""
 	if requested := r.URL.Query().Get("focus"); s.grade4 && g4DecisionApplies(requested, conceptID, kpOrdinal) {
 		focus = requested
+	} else if s.grade4 && requested == "angle_contrast" {
+		focus = s.anglePracticeFollowUp(s.lessonStudentID(r), conceptID, kpOrdinal)
 	} else if s.grade4 && conceptID == "frac.ops.compare" && r.URL.Query().Get("focus") == "same_numerator" {
 		focus = "same_numerator"
 	} else if s.grade4 && conceptID == "arith.round.thousands" && r.URL.Query().Get("focus") == "midpoint_tie" {
@@ -2833,6 +2835,44 @@ func (s *Server) exposedTradeCount(id string) string {
 	return ""
 }
 
+// The normal first draw stays random. Use the second practice opportunity
+// for a decision the first one did not require. Recovery from a miss has
+// its own focus and never comes through this branch.
+func (s *Server) anglePracticeFollowUp(id, concept string, kp int) string {
+	instruments := concept == "geo.basic.angle_measure" && kp == 1
+	turns := concept == "geo.basic.angles" && (kp == 2 || kp == 3)
+	if id == "" || (!instruments && !turns) {
+		return ""
+	}
+	rows, err := s.repo.GetRecentAttemptsForConcept(id, concept, 1)
+	if err != nil || len(rows) != 1 || !rows[0].Correct || rows[0].Source != "practice" || rows[0].Timestamp.After(time.Now()) {
+		return ""
+	}
+	q := generator.QuestionStem(rows[0].Question)
+	switch kp {
+	case 1:
+		if g4MeasureRays.MatchString(q) {
+			return "sketch_protractor"
+		}
+		if strings.Contains(q, "protractor to sketch an angle of") {
+			return "measure_protractor"
+		}
+	case 2:
+		if strings.Contains(q, "degrees wider") || strings.Contains(q, "degrees closer") {
+			return "turn_fixed"
+		}
+		if strings.Contains(q, "without turning") || strings.Contains(q, "without changing their directions") {
+			return "turn_changed"
+		}
+	case 3:
+		turn := g4CircleTurnCalcRe.FindString(q)
+		if strings.HasPrefix(turn, "turns through 1/") || strings.HasSuffix(turn, "one-degree angles") {
+			return "non_unit_circle_turn"
+		}
+	}
+	return ""
+}
+
 // After a learner has recovered once, exercise the other parity case in
 // that section. Only use the last actual correct practice response, never
 // an ungraded, future, other-section or placement answer.
@@ -2873,6 +2913,8 @@ func g4MatchesRetryFocus(focus string, p generator.Problem) bool {
 		return g4PracticeDecision(section.concept, section.kp, p) == focus
 	}
 	switch focus {
+	case "turn_changed":
+		return p.Facts["change"] == "turn_wider" || p.Facts["change"] == "turn_closer"
 	case "same_numerator":
 		return p.Facts["a_num"] != "" && p.Facts["a_num"] == p.Facts["b_num"] && p.Facts["a_den"] != p.Facts["b_den"]
 	case "midpoint_tie":
@@ -3025,16 +3067,44 @@ func preferUnseenPractice[T any](items []T, recent map[string]bool, question fun
 
 var g4FracPairLatexRe = regexp.MustCompile(`\\frac\{(\d+)\}\{(\d+)\}`)
 
-// Identify the turn independently of the object but keep the two directions
-// distinct. Use the same key for recent history, exclusions and fallback.
-var g4CircleTurnCalcRe = regexp.MustCompile(`\bturns through (?:\d+/\d+ of a full|\d+ one-degree angles)\b`)
+// Practice can ask in either direction, but 3/8 and 135 degrees are the
+// same worked fact. Keep retry direction separate from practice freshness.
+var g4CircleTurnCalcRe = regexp.MustCompile(`\bturns through (\d+)(?:/(\d+) of a full| one-degree angles)\b`)
+var g4MeasureRays = regexp.MustCompile(`(?i)\[protractor:\d+,\d+\]`)
+var g4JoinedAngles = regexp.MustCompile(`One measures (\d+) degrees and the other measures (\d+) degrees\.`)
+
+func g4TurnKey(question string) string {
+	m := g4CircleTurnCalcRe.FindStringSubmatch(question)
+	if m == nil {
+		return ""
+	}
+	amount, err := strconv.Atoi(m[1])
+	if err != nil || amount < 1 || amount > 360 {
+		return ""
+	}
+	if m[2] != "" {
+		den, err := strconv.Atoi(m[2])
+		if err != nil || den < amount || 360*amount%den != 0 {
+			return ""
+		}
+		amount = 360 * amount / den
+	}
+	return "turn:" + strconv.Itoa(amount)
+}
 
 // g4PracticeCalcKey identifies the same calculation under swapped addends,
 // different nouns or reordered clauses. Preserve denominator, decision and distinct
 // operand pairs that happen to share the same result.
 func g4PracticeCalcKey(conceptID, question string) string {
+	if conceptID == "geo.basic.angle_measure" {
+		if m := g4JoinedAngles.FindStringSubmatch(question); m != nil {
+			a, b := m[1], m[2]
+			return "join_angles:" + min(a, b) + "+" + max(a, b)
+		}
+		return ""
+	}
 	if conceptID == "geo.basic.angles" {
-		return g4CircleTurnCalcRe.FindString(question)
+		return g4TurnKey(question)
 	}
 	if conceptID == "arith.div.interpret_remainder" || conceptID == "arith.word.comparison" {
 		return g4StoryCalcKey(conceptID, question)

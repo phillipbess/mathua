@@ -976,7 +976,38 @@ func TestGrade4LessonStateVisualDraftRoundTrip(t *testing.T) {
 // TestGrade4VisualDraftCompareAndSubZerosSentinel locks EU-04 server bookmark
 // persistence, clamping, explicit reset, legacy safety and learner isolation
 // for frac.ops.compare equal-whole bars and arith.sub.zeros trading bench.
+func checkMeasureRotation(t *testing.T) {
+	h, _ := durableFixture(t, true)
+	who := h.profile(t, true)
+	const rays = "Use the protractor to measure the angle shown, in degrees. [protractor:35,75]"
+	for i, tc := range []struct {
+		prompt       string
+		rotate, want int
+	}{
+		{rays, 35, 35}, {rays, 0, 0}, {rays, 180, 180}, {rays, 185, 0}, {rays, -5, 0}, {rays, 34, 0},
+		{"Use the protractor to sketch an angle of 35 degrees.", 35, 0},
+	} {
+		payload := fmt.Sprintf(`{"concept_id":"geo.basic.angle_measure","kp_index":0,"consecutive":0,"answered":0,"correct":0,"client_seq":%d,"pending_question":{"question":%q},"draft":"4","visual_draft":{"protractor_rotation":%d,"compare_left":2}}`, i+1, tc.prompt, tc.rotate)
+		familyRequest(t, h, who, "POST", "/api/study/lesson-state", payload, 200)
+		raw := familyRequest(t, h, who, "GET", "/api/study/lesson-state?concept=geo.basic.angle_measure", "", 200)
+		var saved struct {
+			State struct {
+				Draft  string
+				Visual map[string]int `json:"visual_draft"`
+			}
+		}
+		if err := json.Unmarshal([]byte(raw), &saved); err != nil {
+			t.Fatal(err)
+		}
+		v := saved.State.Visual
+		if saved.State.Draft != "4" || v["protractor_rotation"] != tc.want || len(v) > 1 || (tc.want == 0 && len(v) != 0) {
+			t.Fatalf("rotation %d on %q returned draft %q and %v, want %d", tc.rotate, tc.prompt, saved.State.Draft, v, tc.want)
+		}
+	}
+}
+
 func TestGrade4VisualDraftCompareAndSubZerosSentinel(t *testing.T) {
+	t.Run("measure-rotation", checkMeasureRotation)
 	t.Run("unfinished working boxes", checkLessonWorkingBoxes)
 	h, _ := durableFixture(t, true)
 	a := h.profile(t, true)
