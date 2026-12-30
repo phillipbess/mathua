@@ -395,6 +395,7 @@ function normalizeSectionMisses(value: unknown, answered: number, correct: numbe
 function secondPracticeDecision(conceptId: string, kpIndex: number, streak?: number) {
   if (process.env.MATHUA_GRADE4 !== '1' || streak !== 1) return undefined
   if (conceptId === 'arith.add.four_digit' && kpIndex === 1) return 'trade_contrast'
+  if (conceptId === 'arith.div.remainder' && kpIndex === 0) return 'remainder_contrast'
   if (conceptId === 'geo.basic.angles' && (kpIndex === 1 || kpIndex === 2)) return 'angle_contrast'
   if (conceptId === 'geo.basic.angle_measure' && kpIndex === 0) return 'angle_contrast'
   return undefined

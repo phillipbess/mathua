@@ -1764,6 +1764,56 @@ describe('Recovery HOLD regressions: reload support, protective cooldown and reg
     expect(api.submitStudyAnswer).toHaveBeenCalledTimes(2)
   })
 
+  it.each(['buffer', 'interrupted', 'saved'])('checks an exposed remainder in the second slot with %s work', async state => {
+    vi.stubEnv('MATHUA_GRADE4', '1')
+    const cid = 'arith.div.remainder'
+    const item = (n: number, d: number) => ({
+      question: `What is the remainder when ${n} is divided by ${d}?`,
+      answer_hint: 'Enter a whole number.', answer_input_mode: 'text',
+    })
+    vi.mocked(api.getLessonReadiness).mockResolvedValue({
+      concept_id: cid, eligible: true, ready: true, weak: [], missing: [],
+    })
+    vi.mocked(api.getLessonKPs).mockResolvedValue({
+      kps: [{ ordinal: 1, label: 'Find the leftover' }],
+    } as never)
+    const streak = state === 'buffer' ? 0 : 1
+    const pending = state === 'buffer' ? item(13, 6) : item(82, 9)
+    vi.mocked(api.getLessonState).mockResolvedValue({
+      authoritative: true, clientSeq: 1, state: {
+        concept_id: cid, kp_index: 0, consecutive: streak, answered: 1 + streak, correct: streak,
+        section_misses: streak ? 0 : 1, client_seq: 1,
+        pending_question: state === 'interrupted' ? undefined : pending,
+        draft: state === 'saved' ? '1' : undefined,
+      },
+    } as never)
+    vi.mocked(api.getLessonPractice).mockImplementation(async (_, __, opts) => ({
+      questions: [opts?.focus === 'remainder_contrast' ? item(83, 9) : item(82, 9)],
+    }) as never)
+    vi.mocked(api.submitStudyAnswer).mockResolvedValue({ correct: true, feedback: 'Correct.', xp: 0 })
+    render(<LearnStepper conceptId={cid} />)
+    if (state === 'buffer') {
+      typeAnswer(await findMathField(), '1')
+      fireEvent.click(screen.getByRole('button', { name: 'Check' }))
+    }
+    if (state === 'saved') {
+      expect(await findMathField()).toHaveValue('1')
+      expect(screen.getByText(/82 is divided by 9/)).toBeInTheDocument()
+      expect(api.getLessonPractice).not.toHaveBeenCalledWith(cid, expect.anything(),
+        expect.objectContaining({ focus: 'remainder_contrast' }))
+      expect(api.submitStudyAnswer).not.toHaveBeenCalled()
+      return
+    }
+    await waitFor(() => expect(api.getLessonPractice).toHaveBeenCalledWith(cid, 1,
+      expect.objectContaining({ focus: 'remainder_contrast', kp_ordinal: 1 })))
+    expect(await screen.findByText(/83 is divided by 9/)).toBeInTheDocument()
+    expect(screen.queryByText(/82 is divided by 9/)).toBeNull()
+    typeAnswer(await findMathField(), '2')
+    fireEvent.click(screen.getByRole('button', { name: 'Check' }))
+    await waitFor(() => expect(api.clearLessonState).toHaveBeenCalledWith(cid, expect.any(Number), 'finished'))
+    expect(api.submitStudyAnswer).toHaveBeenCalledTimes(2 - streak)
+  })
+
   it('keeps an unresolved comparison after a correct answer to a different task', async () => {
     vi.stubEnv('MATHUA_GRADE4', '1')
     const cid = 'arith.word.comparison'

@@ -2425,8 +2425,9 @@ func (s *Server) handleLessonConcept(w http.ResponseWriter, r *http.Request) {
 		focus = "ones_contrast"
 	} else if s.grade4 && conceptID == "arith.factor.even_odd" && kpOrdinal >= 1 && kpOrdinal <= 3 && r.URL.Query().Get("focus") == "parity_contrast" {
 		focus = "parity_contrast"
-	} else if s.grade4 && conceptID == "arith.add.four_digit" && kpOrdinal == 2 && r.URL.Query().Get("focus") == "trade_contrast" {
-		focus = "trade_contrast"
+	} else if s.grade4 && ((conceptID == "arith.add.four_digit" && kpOrdinal == 2 && requested == "trade_contrast") ||
+		(conceptID == "arith.div.remainder" && kpOrdinal == 1 && requested == "remainder_contrast")) {
+		focus = requested
 	} else if s.grade4 && conceptID == "arith.factor.multiple" && kpOrdinal == 2 && r.URL.Query().Get("focus") == "factor_contrast" {
 		focus = "factor_contrast"
 	} else if s.grade4 && conceptID == "arith.factor.multiple" && kpOrdinal == 1 && r.URL.Query().Get("focus") == "inclusive_multiple" {
@@ -2551,8 +2552,8 @@ func (s *Server) handleLessonConcept(w http.ResponseWriter, r *http.Request) {
 		var previous string
 		if focus == "parity_contrast" {
 			previous = s.lastParityPractice(s.lessonStudentID(r), kpOrdinal)
-		} else if focus == "trade_contrast" {
-			previous = s.exposedTradeCount(s.lessonStudentID(r))
+		} else if focus == "trade_contrast" || focus == "remainder_contrast" {
+			previous = s.exposedPracticeCount(s.lessonStudentID(r), conceptID)
 		}
 		matched := make([]generator.Problem, 0, count)
 		recentFallback := make([]generator.Problem, 0, count)
@@ -2811,24 +2812,34 @@ func (s *Server) handleLessonConcept(w http.ResponseWriter, r *http.Request) {
 // Only vary the second success when the first repeated a count the child
 // was just shown. Ordinary answers may repeat, including after a regrouping
 // retry. A fixed "always change your answer" rule would create a new shortcut.
-func (s *Server) exposedTradeCount(id string) string {
+func (s *Server) exposedPracticeCount(id, conceptID string) string {
 	if id == "" {
 		return ""
 	}
-	rows, err := s.repo.GetRecentAttemptsForConcept(id, "arith.add.four_digit", 2)
+	// Both worked examples supply 3 (three traded columns in 4,875 + 2,348
+	// and three left over in 23 ÷ 4). Only compare like tasks.
+	var stem string
+	switch conceptID {
+	case "arith.add.four_digit":
+		stem = "how many columns"
+	case "arith.div.remainder":
+		stem = "What is the remainder when"
+	default:
+		return ""
+	}
+	rows, err := s.repo.GetRecentAttemptsForConcept(id, conceptID, 2)
 	// The bounded evidence window returns the newest answer last.
 	if err != nil || len(rows) == 0 || !rows[len(rows)-1].Correct {
 		return ""
 	}
 	now := time.Now()
 	count := func(row storage.AttemptEntry) string {
-		if row.Source != "practice" || row.Timestamp.After(now) || !strings.Contains(row.Question, "how many columns") {
+		if row.Source != "practice" || row.Timestamp.After(now) || !strings.Contains(row.Question, stem) {
 			return ""
 		}
 		return strings.TrimSpace(row.Expected)
 	}
 	last := count(rows[len(rows)-1])
-	// The worked example 4,875 + 2,348 has three trades.
 	if last == "3" || (len(rows) == 2 && !rows[0].Correct && last == count(rows[0])) {
 		return last
 	}

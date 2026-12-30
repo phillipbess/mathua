@@ -47,7 +47,9 @@ The startup check interrupts the real application runtime on the mixed subtracti
 
 ## Practice after a mistake
 
-The required `TestGrade4PracticeDecisionRecoverySentinel` group checks 49 kinds of decisions against the visible question. It verifies one saved miss, repeated submission, restored focus and fresh practice through the same handlers as Learn. Examples include finding one group or a multiplier, deciding whether another container is needed and finding a missing side or the full perimeter. A correct response on the missed skill releases the focus. The learner still finishes through the existing practice rule. Practice grants no independent credit.
+The required `TestGrade4PracticeDecisionRecoverySentinel` group checks 53 kinds of decisions against the visible question. It verifies one saved miss, repeated submission, restored focus and fresh practice through the same handlers as Learn. Examples include finding one group or a multiplier, deciding whether another container is needed and finding a missing side or the full perimeter. A correct response on the missed skill releases the focus. The learner still finishes through the existing practice rule. Practice grants no independent credit.
+
+`TestGrade4RemainderContrastSentinel` checks the second success opportunity in a remainder lesson. If the first correct response repeats a remainder from the correction or worked example, the next division must leave a different amount. The first retry stays unrestricted. Ordinary equal results remain possible. The frontend checks a prefetched question, an interrupted transition and an already saved draft. This reuses the existing two practice successes and does not change independent scoring.
 
 The production journey includes a keyboard check for each protractor task. It follows a learner from a miss through a reload and a fresh question on the same skill. It checks the two submissions against SQLite. Windows Narrator speech needs a separate listening check.
 

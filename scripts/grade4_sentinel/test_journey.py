@@ -206,7 +206,7 @@ class JourneyControls(unittest.TestCase):
         self.assertIn("phone question, guidance and Sky return", j.presentation.STAGES)
         self.assertIn("equivalent fractions and diagram scale", j.presentation.STAGES)
         self.assertIn("interrupted startup", j.presentation.STAGES)
-        self.assertEqual(sum(len(group) for group in j.GROUPS.values()), 62)
+        self.assertEqual(sum(len(group) for group in j.GROUPS.values()), 63)
         self.assertEqual(j.recovery.STAGES, ["quiet queue and saved lessons", "ones-digit contrast",
                                              "factor direction contrast", "interrupted product recovery",
                                              "live Sky topic continuity", "finished round after restart",
@@ -217,7 +217,7 @@ class JourneyControls(unittest.TestCase):
                                              "comparison symbol guard", "choice focus recovery", "Lantern follow-up handoff",
                                              "protractor decision recovery"])
         for name in ("LessonStateCrossLessonOrderingAndSwitch", "InterleavedLessonDraftSentinel",
-                     "PracticeDecisionRecoverySentinel", "PracticeRestartPrefersUnseenStems",
+                     "PracticeDecisionRecoverySentinel", "RemainderContrastSentinel", "PracticeRestartPrefersUnseenStems",
                      "DiagramPredictionsMatchWorkedExamples",
                      "QuietQueueResumeSentinel", "CourseCompletionEvidenceSentinel", "HonestCompletionCopy",
                      "FactorContrastSentinel", "FactorMultipleKP2Integrity", "PrerequisiteActionSentinel", "PrerequisiteProofSentinel",

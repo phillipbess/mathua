@@ -402,6 +402,63 @@ func checkTradeContrast(t *testing.T) {
 	}
 }
 
+// A shown remainder must not supply both successes. Keep ordinary repeats
+// possible so changing the last digit is not a strategy for passing.
+func TestGrade4RemainderContrastSentinel(t *testing.T) {
+	t.Setenv("GODEBUG", "randseednop=0")
+	const topic = "arith.div.remainder"
+	const path = "/api/lessons/" + topic + "/practice?count=1&kp_ordinal=1&difficulty=0.55"
+	const prompt = "What is the remainder when %d is divided by %d?"
+	h, _ := durableFixture(t, true)
+	for _, tc := range []struct {
+		name          string
+		missed, first int
+		change        bool
+	}{
+		{"corrected one", 17, 13, true},
+		{"corrected two", 18, 14, true},
+		{"worked three", 0, 15, true},
+		{"ordinary repeat", 0, 13, false},
+		{"different correction", 17, 14, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			who := decisionLearner(t, h, topic)
+			session, err := h.db.CreateSession(who.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			now := time.Now().Add(-time.Minute)
+			record := func(a, b, given int, when time.Time) {
+				t.Helper()
+				if _, err := h.db.RecordAttempt(storage.AttemptEntry{
+					SessionID: session.ID, StudentID: who.ID, ConceptID: topic, Source: "practice",
+					Question: fmt.Sprintf(prompt, a, b), Answer: strconv.Itoa(given),
+					Expected: strconv.Itoa(a % b), Correct: given == a%b, Timestamp: when,
+				}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if tc.missed > 0 {
+				record(tc.missed, 4, 4, now)
+			}
+			first := tc.first % 6
+			record(tc.first, 6, first, now.Add(time.Second))
+			seen := map[int]int{}
+			for seed := 101; seed < 165; seed++ {
+				q := decisionPractice(t, h, who, path+"&focus=remainder_contrast&seed="+strconv.Itoa(seed))[0]
+				var a, b int
+				if n, err := fmt.Sscanf(q, prompt, &a, &b); err != nil || n != 2 || b < 2 {
+					t.Fatalf("invalid remainder problem %q", q)
+				}
+				seen[a%b]++
+			}
+			if len(seen) < 3 || (seen[first] == 0) != tc.change {
+				t.Fatalf("first=%d must change=%v, next remainders %v", first, tc.change, seen)
+			}
+		})
+	}
+}
+
 // A correct first answer should leave room for the other decision in
 // the two practice slots. A miss still gets a retry of the missed role.
 func checkAnglePair(t *testing.T) {
