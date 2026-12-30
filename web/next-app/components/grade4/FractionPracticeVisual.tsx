@@ -1,7 +1,9 @@
 'use client'
 
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import type { Grade4VisualDraft } from '../../lib/api'
+
+const useStripHandoff = process.env.MATHUA_GRADE4 === '1' ? useLayoutEffect : useEffect
 
 export interface FractionPracticeVisualProps {
   conceptId: string
@@ -291,7 +293,9 @@ function EquivalentStripPractice({
 
   // Keep interactive strip in sync with typed input without clamping out-of-range
   // values or leaving stale shading after the learner clears the field.
-  useEffect(() => {
+  // The first arrow key after leaving the editor must start from the
+  // fraction the learner just typed, even if no frame has painted yet.
+  useStripHandoff(() => {
     const parsed = parseSimpleFrac(value)
     if (!parsed) {
       if (stripRef.current.shaded !== 0) {

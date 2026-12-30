@@ -207,6 +207,27 @@ describe('MathAnswerInput answer flow', () => {
     expect(answers).toEqual([process.env.MATHUA_GRADE4 === '1' ? '7/2' : '7'])
   })
 
+  it.each(['1', '0'])('hands the visible fraction to another control on blur with family flag %s', async flag => {
+    vi.stubEnv('MATHUA_GRADE4', flag)
+    try {
+      const onChange = vi.fn()
+      const onSubmit = vi.fn()
+      render(<MathAnswerInput value="" onChange={onChange} onSubmit={onSubmit}
+        gradingType="numeric" conceptId="frac.basics.equivalent" />)
+      const editor = await mathField()
+      Object.defineProperty(editor, 'value', { configurable: true, value: '\\frac{4}{12}', writable: true })
+      Object.defineProperty(editor, 'getValue', { configurable: true, value: () => '(4)/(12)' })
+      fireEvent.blur(editor)
+      expect(onChange).toHaveBeenCalledTimes(flag === '1' ? 1 : 0)
+      fireEvent.input(editor)
+      expect(onChange).toHaveBeenCalledTimes(1)
+      expect(onChange).toHaveBeenCalledWith('4/12')
+      expect(onSubmit).not.toHaveBeenCalled()
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
+
   it.each(['1', '0'])('preserves pending MathLive edits at page exit with family flag %s', async flag => {
     vi.stubEnv('MATHUA_GRADE4', flag)
     const onChange = vi.fn()

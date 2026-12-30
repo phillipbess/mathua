@@ -458,10 +458,21 @@ def resume_strip(p, field):
     from playwright.sync_api import expect
     p.reload()
     expect(field).to_have_js_property("value", r"\frac{4}{\placeholder{}}")
+    routes.hold_editor_notification(p)
     field.focus()
     p.keyboard.type("12")
     expect(field).to_have_js_property("value", r"\frac{4}{12}")
+    routes.require_held_input(field)
     sliders = p.locator("input[type=range]")
+    # Move straight into the strip while MathLive's host notification is
+    # unavailable. The first adjustment must use the visible denominator.
+    sliders.first.focus()
+    p.keyboard.press("ArrowRight")
+    expect(sliders.first).to_have_value("13")
+    expect(field).to_have_js_property("value", "4/13")
+    p.reload()  # remove the held-notification fixture
+    expect(sliders.first).to_have_value("13")
+    expect(sliders.nth(1)).to_have_value("4")
     # A second real tap at the original point must still hit + after 9
     # becomes 10. Re-finding a button by name here would mask a layout jump.
     for index, name in enumerate(("More equal parts", "More shaded parts")):

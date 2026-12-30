@@ -195,7 +195,10 @@ class JourneyControls(unittest.TestCase):
         self.assertIn("choice focus recovery", j.LIVE)
         self.assertIn("Lantern follow-up handoff", j.LIVE)
         self.assertEqual(j.LIVE[3:6], ["edit before reload", "scratch while opening", "real placeholder"])
-        self.assertEqual(j.frontend.SUITES["mathInput.test.tsx"][0], 26)
+        self.assertEqual(j.frontend.SUITES["mathInput.test.tsx"][0], 28)
+        for flag in ("0", "1"):
+            self.assertIn("hands the visible fraction to another control on blur with family flag " + flag,
+                          j.frontend.SUITES["mathInput.test.tsx"][1:])
         self.assertGreaterEqual(j.frontend.SUITES["nightfallTools.test.tsx"][0], 25)
         for route in ("Learn", "Review"):
             self.assertIn(f"speaks the price and bill in plain money feedback on {route}",
