@@ -26,6 +26,191 @@ func makeG4Choice(item g4ChoiceItem) generator.Problem {
 	return p
 }
 
+// Balance the four relationships behind one common menu. A crossing
+// without an angle clue is insufficient for a complete classification.
+const (
+	g4Parallel = iota
+	g4Perpendicular
+	g4SlantCross
+	g4MissingClue
+)
+
+var grade4LineRelations = [...]string{"Parallel", "Perpendicular", "Intersecting, not perpendicular", "Not enough information"}
+
+type g4LineScene struct{ clue, why string }
+
+var grade4LineScenes = [...][]g4LineScene{
+	g4Parallel: {
+		{"Two straight dock rails keep the same distance apart when extended in both directions.",
+			"The gap stays the same as the lines go on, so the rails are parallel."},
+		{"Two straight train tracks stay 4 feet apart all along a straight route.",
+			"A constant gap of 4 feet means the tracks follow parallel lines."},
+		{"In a block capital H, the two upright bars stay the same distance apart.",
+			"The uprights stay equally spaced. They lie on parallel lines."},
+		{"The top and bottom bars in a block capital E are both horizontal.",
+			"The bars would never meet if extended. They are parallel."},
+		{"Compare the top and bottom edges of a rectangular plank.",
+			"Those are opposite edges of a rectangle. They stay the same distance apart and are parallel."},
+		{"Compare the left and right sides of a rectangular window.",
+			"Opposite sides of a rectangle are parallel."},
+		{"On a straight road, two straight stripes stay 10 feet apart.",
+			"A fixed gap of 10 feet makes the stripes parallel."},
+		{"The two bases of a trapezoid never meet even when extended in both directions.",
+			"The lines through the bases never cross, so the bases are parallel."},
+		{"In a block capital Z, the top and bottom bars are both horizontal.",
+			"The two bars stay equally spaced, so they are parallel."},
+		{"In a block capital N, the two upright bars stay the same distance apart.",
+			"The upright bars stay equally spaced and are parallel."},
+		{"Two straight cable lines on a plan keep the same gap as you extend them.",
+			"The gap never changes. The cable lines are parallel."},
+	},
+	g4Perpendicular: {
+		{"Two straight roads, each 90 feet long, cross to form four square corners.",
+			"A square corner measures 90 degrees. The roads cross at right angles, so they are perpendicular."},
+		{"Two straight harbor paths cross like an X. One angle measures 90 degrees.",
+			"Even tilted lines are perpendicular when they cross at a right angle."},
+		{"Two straight skate trails cross like an X, making four 90-degree corners.",
+			"A 90-degree corner makes the two trails perpendicular."},
+		{"In a block capital L, the two bars meet at a square corner.",
+			"A square corner makes a right angle. The bars are perpendicular."},
+		{"In a block capital T, the top bar and the stem meet at a 90-degree angle.",
+			"The two bars meet at a right angle, so they are perpendicular."},
+		{"Compare the top and left edges of a rectangular door.",
+			"The edges meet at a square corner of the door, so they are perpendicular."},
+		{"In a block capital H, the middle bar meets the left upright at a square corner.",
+			"The square corner shows that these two bars are perpendicular."},
+		{"On a square grid, a north-south line crosses an east-west line.",
+			"The grid directions meet at a right angle. The lines are perpendicular."},
+		{"Two roof beams cross like an X at a square corner. Both beams are tilted.",
+			"Turning a square corner does not change its angle. The beams are perpendicular."},
+		{"Compare the top and right edges of a rectangular tile.",
+			"The edges meet at a 90-degree corner. They are perpendicular."},
+		{"Two sides of a square meet at one corner.",
+			"All four corners of a square are right angles. The two sides are perpendicular."},
+	},
+	g4SlantCross: {
+		{"Two straight lines cross like an X. One angle measures 40 degrees.",
+			"The lines meet, and the 40-degree angle is smaller than a right angle."},
+		{"On a map, two straight roads cross. One corner measures 135 degrees.",
+			"A 135-degree angle is wider than a square corner. The roads intersect without making right angles."},
+		{"Two straight harbor paths cross like an X, making angles of 55 degrees and 125 degrees.",
+			"The lines cross, so they intersect. Neither 55 nor 125 degrees makes a square corner of 90 degrees."},
+		{"Two roof beams cross like an X. One angle measures 65 degrees.",
+			"The beams intersect. Their 65-degree angle is smaller than a square corner."},
+		{"Two straight pencil marks cross at a 110-degree angle.",
+			"A 110-degree corner is wider than a right angle. The marks cross without making square corners."},
+		{"Two lines on a grid cross at a 75-degree angle.",
+			"The lines meet. A 75-degree angle is smaller than 90 degrees, so the lines are not perpendicular."},
+		{"Two straight trails cross like an X, making angles of 80 degrees and 100 degrees.",
+			"The lines cross, so they intersect. Neither 80 nor 100 degrees makes a square corner of 90 degrees."},
+		{"Two straight cable lines cross at a 95-degree angle.",
+			"The lines cross. A 95-degree corner is close to a right angle, but it is 5 degrees wider."},
+		{"Two straight lines cross at one point. Two angles measure 72 degrees and 108 degrees.",
+			"The lines meet. Both 72 and 108 are different from 90, so the lines are not perpendicular."},
+		{"Two straight paths cross. One angle is smaller than a square corner.",
+			"The paths intersect. An angle smaller than 90 degrees rules out perpendicular paths."},
+		{"Two lines on a map meet. One angle is larger than a square corner.",
+			"The lines intersect. With a corner wider than 90 degrees, they cannot be perpendicular."},
+	},
+	g4MissingClue: {
+		{"At one end of a map, two straight roads are 4 feet apart.",
+			"A single gap does not show whether the roads keep the same distance or meet farther on."},
+		{"Two straight train tracks are 10 feet apart at one post.",
+			"We need to see whether the gap stays the same. One measurement cannot tell us."},
+		{"Two straight harbor paths cross like an X.",
+			"They intersect. Without an angle clue, the crossing could make a square corner or a different angle."},
+		{"A child picks two different bars of a block capital H.",
+			"The uprights are parallel. The middle bar meets an upright at a square corner. We need to know which bars."},
+		{"A builder marks two different edges of a rectangular plank.",
+			"The edges could meet at a square corner or be opposite each other. We need to know which two."},
+		{"In a floor plan, two short straight marks tilt toward each other. Their gap gets smaller.",
+			"The lines will meet if extended. We still need the angle to tell what kind of crossing they make."},
+		{"Two straight trails meet at the center of a park. Each is 90 feet long.",
+			"The lengths do not tell us the angle where the trails meet."},
+		{"Two straight cable lines on a plan are 6 feet apart at one pole.",
+			"The gap at one pole does not tell us if the lines will ever meet."},
+		{"The ends of two roof beams meet. Both beams are tilted.",
+			"Tilted beams can meet at a right angle or a different angle. We need a corner clue."},
+		{"A map shows two straight paths. One runs north and the other is 45 feet long.",
+			"The length of the second path does not tell us its direction compared with the first."},
+		{"A student chooses two different sides of a square.",
+			"The sides might meet at a square corner or face each other across the square. Which two did the student choose?"},
+	},
+}
+
+type g4LineReason struct{ clue, answer, why string }
+
+// Keep the yes/no reasoning challenges. A different clue makes each
+// explanation in the very same option set correct, including both "no"s.
+var grade4LineReasons = [...]struct {
+	ask   string
+	cases [4]g4LineReason
+}{
+	{"Are the lines parallel?", [4]g4LineReason{
+		{"Two short segments do not touch in a drawing, but their lines tilt slightly toward each other.",
+			"No, extending both lines makes them cross",
+			"Tilted lines can be parallel if they keep the same gap. These tilt toward each other. Their gap gets smaller, so they meet when extended."},
+		{"In a drawing, two straight lines meet at a dot near the center.",
+			"No, the lines already meet inside the drawing",
+			"Parallel lines never meet. These lines share the dot."},
+		{"In a drawing, two slanted lines keep a gap of 3 inches as they continue.",
+			"Yes, both lines slant and keep the same gap",
+			"These lines stay 3 inches apart. Tilting them together keeps them parallel."},
+		{"In a drawing, two different lines are both vertical.",
+			"Yes, both lines run straight up and down",
+			"Both lines run in the same direction and stay the same distance apart. They are parallel."},
+	}},
+	{"Are they perpendicular?", [4]g4LineReason{
+		{"Two straight lines cross at one point, making 72-degree and 108-degree angles.",
+			"No, they meet without forming square corners",
+			"The lines cross, but neither angle measures 90 degrees. A right angle is needed for perpendicular lines."},
+		{"Two straight lines run east to west and stay 3 blocks apart on a map.",
+			"No, they stay the same distance apart and never meet",
+			"These lines are parallel. Perpendicular lines must meet at a right angle."},
+		{"Two slanted lines cross like an X at a 90-degree angle.",
+			"Yes, the slanted lines meet at square corners",
+			"A tilted 90-degree angle is still a square corner. These lines are perpendicular."},
+		{"On a grid, a line going straight across meets a line going straight up.",
+			"Yes, one line is horizontal and the other vertical",
+			"A horizontal line meets a vertical line at a 90-degree angle. That makes the lines perpendicular."},
+	}},
+}
+
+func grade4LineChoice(stem, why string, labels [4]string, key int) g4ChoiceItem {
+	item := g4ChoiceItem{stem: stem, correct: labels[key], explanation: why}
+	n := 0
+	for i, label := range labels {
+		if i != key {
+			item.distractors[n] = label
+			n++
+		}
+	}
+	return item
+}
+
+var grade4LinePairs = func() []g4ChoiceItem {
+	var pool []g4ChoiceItem
+	for key, group := range grade4LineScenes {
+		for _, scene := range group {
+			pool = append(pool, grade4LineChoice(scene.clue+" Which description can you be sure of?", scene.why, grade4LineRelations, key))
+		}
+	}
+	for _, question := range grade4LineReasons {
+		var reasons [4]string
+		for i, example := range question.cases {
+			reasons[i] = example.answer
+		}
+		for i, example := range question.cases {
+			pool = append(pool, grade4LineChoice(example.clue+" "+question.ask, example.why, reasons, i))
+		}
+	}
+	return pool
+}()
+
+func grade4PairItem() g4ChoiceItem {
+	return grade4LinePairs[rand.Intn(len(grade4LinePairs))]
+}
+
 // grade4PointsLinesProblem serves Grade 4 (4.G.1) items split cleanly by KP:
 // KP 1 stays on points, segments, rays and lines; KP 2 stays on parallel,
 // perpendicular and intersecting pairs; KP 0 (Review/Quiz) mixes both.
@@ -239,188 +424,17 @@ func grade4PointsLinesProblem(kp int) generator.Problem {
 
 	// KP 2: parallel, perpendicular and intersecting pairs (>30 authentic items
 	// with balanced lengths and low word-overlap across all 4 options).
-	buildPairItem := func() g4ChoiceItem {
-		switch rand.Intn(4) {
-		case 0:
-			// Slanted non-perpendicular crossing angles (excludes worked 50/130).
-			angPairs := [][2]int{{40, 140}, {45, 135}, {55, 125}, {65, 115}, {70, 110}, {75, 105}, {80, 100}, {85, 95}}
-			ap := angPairs[rand.Intn(len(angPairs))]
-			return g4ChoiceItem{
-				stem:    fmt.Sprintf("Two straight lines cross like an X, making angles of %d degrees and %d degrees. How are they classified?", ap[0], ap[1]),
-				correct: "Intersecting, not perpendicular",
-				distractors: [3]string{
-					"Perpendicular lines",
-					"Parallel lines",
-					"Opposite rays",
-				},
-				explanation: fmt.Sprintf("Intersecting lines cross at a point. Because %d degrees is not 90 degrees, they are intersecting but not perpendicular.", ap[0]),
-			}
-		case 1:
-			// Rotated or upright 90-degree perpendicular scenarios.
-			perpScenes := []g4ChoiceItem{
-				{
-					stem:        "Two straight roads cross to form four square 90-degree corners. What kind of lines are they?",
-					correct:     "Perpendicular lines",
-					distractors: [3]string{"Parallel lines", "Intersecting, not perpendicular", "Opposite rays"},
-					explanation: "Perpendicular lines intersect at a right angle (90 degrees), forming square corners where they meet.",
-				},
-				{
-					stem:        "Two straight harbor paths cross like an X, making four 90-degree corners. How are these two paths related?",
-					correct:     "Perpendicular lines",
-					distractors: [3]string{"Parallel lines", "Intersecting, not perpendicular", "Opposite rays"},
-					explanation: "Even when tilted like an X, two lines that meet at 90-degree corners are perpendicular.",
-				},
-				{
-					stem:        "Two straight skate trails cross like an X and form four 90-degree square corners. What kind of lines are they?",
-					correct:     "Perpendicular lines",
-					distractors: [3]string{"Parallel lines", "Intersecting, not perpendicular", "Opposite rays"},
-					explanation: "Lines that cross like an X at 90-degree corners are still perpendicular.",
-				},
-				{
-					stem:        "The letter L has a vertical side meeting a horizontal bottom at a square corner. How are those two segments related?",
-					correct:     "Perpendicular segments",
-					distractors: [3]string{"Parallel segments", "Intersecting, not perpendicular", "Opposite rays"},
-					explanation: "Segments that meet at a 90-degree square corner are perpendicular.",
-				},
-				{
-					stem:        "In the block capital letter T, the top crossbar meets the upright stem at a 90-degree corner. How are those two bars related?",
-					correct:     "Perpendicular segments",
-					distractors: [3]string{"Parallel segments", "Intersecting, not perpendicular", "Opposite rays"},
-					explanation: "Because the crossbar and stem meet at a 90-degree angle, they are perpendicular.",
-				},
-				{
-					stem:        "On a rectangular door, the top edge meets the left edge at a square corner. How are those two edges related?",
-					correct:     "Perpendicular segments",
-					distractors: [3]string{"Parallel segments", "Intersecting, not perpendicular", "Opposite rays"},
-					explanation: "Adjacent sides of a rectangle meet at a 90-degree corner, so they are perpendicular.",
-				},
-				{
-					stem:        "In the block capital letter H, the middle crossbar meets each upright post at a 90-degree corner. How does the crossbar relate to the left post?",
-					correct:     "Perpendicular segments",
-					distractors: [3]string{"Parallel segments", "Intersecting, not perpendicular", "Opposite rays"},
-					explanation: "Meeting at a 90-degree right angle makes the crossbar and left post perpendicular.",
-				},
-				{
-					stem:        "A grid line runs straight north-south and another runs straight east-west, forming 90-degree corners. What kind of lines are they?",
-					correct:     "Perpendicular lines",
-					distractors: [3]string{"Parallel lines", "Intersecting, not perpendicular", "Opposite rays"},
-					explanation: "North-south and east-west lines cross at 90 degrees, so they are perpendicular.",
-				},
-				{
-					stem:        "Two roof beams cross like an X at a 90-degree square corner even though neither beam is flat. What kind of lines do they lie on?",
-					correct:     "Perpendicular lines",
-					distractors: [3]string{"Parallel lines", "Intersecting, not perpendicular", "Opposite rays"},
-					explanation: "Perpendicularity depends only on the 90-degree angle, not on being horizontal or vertical.",
-				},
-			}
-			return perpScenes[rand.Intn(len(perpScenes))]
-		case 2:
-			// Parallel lines scenarios.
-			parScenes := []g4ChoiceItem{
-				{
-					stem:        "Two straight dock rails stay the exact same distance apart and never cross, even if extended forever. What kind of lines are they?",
-					correct:     "Parallel lines",
-					distractors: [3]string{"Perpendicular lines", "Intersecting, not perpendicular", "Opposite rays"},
-					explanation: "Parallel lines stay an equal distance apart everywhere and never meet, no matter how far you extend them.",
-				},
-				{
-					stem:        "Two straight train tracks stay 4 feet apart for miles without ever meeting. What kind of lines model the tracks?",
-					correct:     "Parallel lines",
-					distractors: [3]string{"Perpendicular lines", "Intersecting, not perpendicular", "Opposite rays"},
-					explanation: "Straight lines in the same plane that remain the same distance apart and never cross are parallel.",
-				},
-				{
-					stem:        "In the block capital letter H, the left post and right post stay the exact same distance apart and never cross. How are they related?",
-					correct:     "Parallel segments",
-					distractors: [3]string{"Perpendicular segments", "Intersecting, not perpendicular", "Opposite rays"},
-					explanation: "Two straight upright bars that stay the same distance apart lie on parallel lines.",
-				},
-				{
-					stem:        "In the block capital letter E, the top horizontal bar and bottom horizontal bar stay equal distance apart. How are they related?",
-					correct:     "Parallel segments",
-					distractors: [3]string{"Perpendicular segments", "Intersecting, not perpendicular", "Opposite rays"},
-					explanation: "The top and bottom bars of E stay equally spaced and never cross, so they are parallel.",
-				},
-				{
-					stem:        "Which pair of edges on a rectangular wooden plank is parallel?",
-					correct:     "Top edge and bottom edge",
-					distractors: [3]string{"Top edge and left edge", "Bottom edge and right edge", "Bottom edge and left edge"},
-					explanation: "Opposite edges of a rectangle stay the same distance apart and never cross, so they are parallel.",
-				},
-				{
-					stem:        "On a rectangular window frame, the left side and right side stay the same distance apart from top to bottom. How are they related?",
-					correct:     "Parallel segments",
-					distractors: [3]string{"Perpendicular segments", "Intersecting, not perpendicular", "Opposite rays"},
-					explanation: "Opposite sides of a rectangle are always parallel.",
-				},
-				{
-					stem:        "Two painted lane stripes on a straight road stay 10 feet apart and never cross. What kind of lines model the stripes?",
-					correct:     "Parallel lines",
-					distractors: [3]string{"Perpendicular lines", "Intersecting, not perpendicular", "Opposite rays"},
-					explanation: "Straight lines keeping a constant distance apart without crossing are parallel.",
-				},
-				{
-					stem:        "In a trapezoid, the top base and bottom base never meet even when extended both ways. How are those two bases related?",
-					correct:     "Parallel segments",
-					distractors: [3]string{"Perpendicular segments", "Intersecting, not perpendicular", "Opposite rays"},
-					explanation: "The two bases of a trapezoid stay equal distance apart and never cross, so they are parallel.",
-				},
-			}
-			return parScenes[rand.Intn(len(parScenes))]
-		default:
-			// Extension / misconception discrimination (tilted segments, non-90 crossings, polygon edges).
-			miscScenes := []g4ChoiceItem{
-				{
-					stem:        "Two short segments do not touch right now, but their lines tilt slightly toward each other. Are the lines parallel?",
-					correct:     "No, extending both lines makes them cross",
-					distractors: [3]string{"Yes, drawn segments that miss are parallel", "No, segments can never lie on parallel lines", "Yes, tilted lines always stay equally spaced"},
-					explanation: "Tilted lines can be parallel if they keep the same gap. These lines tilt toward each other. Their gap gets smaller, so the lines will meet if you extend them.",
-				},
-				{
-					stem:        "Two straight lines cross at one point, making 72-degree and 108-degree angles. Are they perpendicular?",
-					correct:     "No, perpendicular lines must form 90-degree corners",
-					distractors: [3]string{"Yes, any two crossing lines are perpendicular", "No, lines that cross once must be parallel", "Yes, angles over 100 degrees are perpendicular"},
-					explanation: "Crossing lines are perpendicular only when they form exact 90-degree right angles.",
-				},
-				{
-					stem:        "Which pair of edges on a rectangular tile is perpendicular?",
-					correct:     "Top edge and right edge",
-					distractors: [3]string{"Top edge and bottom edge", "Left edge and right edge", "Two opposite parallel edges"},
-					explanation: "Adjacent edges of a rectangle meet at a 90-degree corner, so the top edge and right edge are perpendicular.",
-				},
-				{
-					stem:        "In the block capital letter Z, the top bar and bottom bar never cross when extended. How are those two bars related?",
-					correct:     "Parallel segments",
-					distractors: [3]string{"Perpendicular segments", "Intersecting, not perpendicular", "Opposite rays"},
-					explanation: "The top and bottom horizontal bars of Z stay the same distance apart and are parallel.",
-				},
-				{
-					stem:        "In the block capital letter N, the left upright bar and right upright bar stay equal distance apart. How are they related?",
-					correct:     "Parallel segments",
-					distractors: [3]string{"Perpendicular segments", "Intersecting, not perpendicular", "Opposite rays"},
-					explanation: "The two upright bars of N stay equally spaced and never meet, so they are parallel.",
-				},
-				{
-					stem:        "Two straight sides of a square meet at one corner. How are those two sides related?",
-					correct:     "Perpendicular segments",
-					distractors: [3]string{"Parallel segments", "Intersecting, not perpendicular", "Opposite rays"},
-					explanation: "Every corner of a square is a 90-degree right angle, so adjacent sides are perpendicular.",
-				},
-			}
-			return miscScenes[rand.Intn(len(miscScenes))]
-		}
-	}
 	var item g4ChoiceItem
 	switch kp {
 	case 1:
 		item = figures[rand.Intn(len(figures))]
 	case 2:
-		item = buildPairItem()
+		item = grade4PairItem()
 	default:
 		if rand.Intn(2) == 0 {
 			item = figures[rand.Intn(len(figures))]
 		} else {
-			item = buildPairItem()
+			item = grade4PairItem()
 		}
 	}
 	p := makeG4Choice(item)
@@ -598,105 +612,12 @@ func grade4AngleTypesProblem(kp int) generator.Problem {
 		}
 	}
 
-	buildRayLength := func() g4ChoiceItem {
-		// Shared equally-spaced 4-option sets (17 sets x 16 balanced stems = 272
-		// items, excluding worked 45 degrees). Every option set supports all four
-		// ranks equally (4/16 = 25% each) across ray-length invariance and mixed
-		// +s/+2s wider and -s/-2s closer turns, defeating stem-blind cues,
-		// wider=max/closer=min and adjacent next-above/next-below shortcuts.
-		type angleSet struct {
-			v0   int
-			step int
-		}
-		sets := []angleSet{
-			{24, 12}, {28, 12}, {32, 12}, {36, 12}, {50, 12}, {56, 12},
-			{64, 12}, {72, 12}, {80, 12}, {96, 12}, {26, 14}, {34, 14},
-			{52, 14}, {68, 16}, {84, 16}, {100, 16}, {112, 16},
-		}
-		chosen := sets[rand.Intn(len(sets))]
-		vals := [4]int{
-			chosen.v0,
-			chosen.v0 + chosen.step,
-			chosen.v0 + 2*chosen.step,
-			chosen.v0 + 3*chosen.step,
-		}
-		s := chosen.step
-		mode := rand.Intn(16)
-		change := "turn_fixed"
-		angleArticle := func(deg int) string {
-			if deg == 8 || deg == 11 || deg == 18 || (deg >= 80 && deg <= 89) {
-				return "an"
-			}
-			return "a"
-		}
-		var ansIdx int
-		var stem, explanation string
-		switch mode {
-		case 0, 1, 2:
-			pick := [3]int{0, 1, 3}
-			ansIdx = pick[mode]
-			d := vals[ansIdx]
-			stem = fmt.Sprintf("A sailor draws %s %d-degree angle on a chart, then shortens both arms of the drawing without turning them. What is the angle's measure now?", angleArticle(d), d)
-			explanation = fmt.Sprintf("The drawn arms are shorter, but the rays still point the same way, so the angle stays %d degrees.", d)
-		case 3, 4, 5:
-			pick := [3]int{0, 2, 3}
-			ansIdx = pick[mode-3]
-			d := vals[ansIdx]
-			stem = fmt.Sprintf("A spotlight beam opens to %s %d-degree angle and shines twice as far across the harbor without turning. What is the angle's measure now?", angleArticle(d), d)
-			explanation = fmt.Sprintf("The beam reaches farther, but the two rays still point the same way, so the angle stays %d degrees.", d)
-		case 6, 7:
-			pick := [2]int{0, 3}
-			ansIdx = pick[mode-6]
-			d := vals[ansIdx]
-			stem = fmt.Sprintf("A surveyor draws %s %d-degree angle on a map, then makes both drawn marks three times as long without changing their directions. What is the angle's measure now?", angleArticle(d), d)
-			explanation = fmt.Sprintf("The drawn marks are longer, but the rays still point the same way, so the angle stays %d degrees.", d)
-		case 8, 9, 10, 11:
-			change = "turn_wider"
-			// Mix +s and +2s wider turns: (0->1), (0->2), (1->2), (1->3).
-			widerSpecs := [4][2]int{{0, 1}, {0, 2}, {1, 2}, {1, 3}}
-			startIdx := widerSpecs[mode-8][0]
-			ansIdx = widerSpecs[mode-8][1]
-			startDeg := vals[startIdx]
-			endDeg := vals[ansIdx]
-			turn := (ansIdx - startIdx) * s
-			stem = fmt.Sprintf("A weather vane opens to %s %d-degree angle, then one ray turns %d degrees wider away from the other ray. What is the angle's measure now?", angleArticle(startDeg), startDeg, turn)
-			explanation = fmt.Sprintf("Turning one ray wider increases the opening between the rays: %d + %d = %d degrees.", startDeg, turn, endDeg)
-		default:
-			change = "turn_closer"
-			// Mix -s and -2s closer turns: (2->0), (2->1), (3->1), (3->2).
-			closerSpecs := [4][2]int{{2, 0}, {2, 1}, {3, 1}, {3, 2}}
-			startIdx := closerSpecs[mode-12][0]
-			ansIdx = closerSpecs[mode-12][1]
-			startDeg := vals[startIdx]
-			endDeg := vals[ansIdx]
-			turn := (startIdx - ansIdx) * s
-			stem = fmt.Sprintf("A folding hinge opens to %s %d-degree angle, then one arm turns %d degrees closer toward the other arm. What is the angle's measure now?", angleArticle(startDeg), startDeg, turn)
-			explanation = fmt.Sprintf("Turning one arm closer decreases the opening between the rays: %d - %d = %d degrees.", startDeg, turn, endDeg)
-		}
-		var distractors [3]string
-		di := 0
-		for i := 0; i < 4; i++ {
-			if i == ansIdx {
-				continue
-			}
-			distractors[di] = fmt.Sprintf("%d degrees", vals[i])
-			di++
-		}
-		return g4ChoiceItem{
-			stem:        stem,
-			correct:     fmt.Sprintf("%d degrees", vals[ansIdx]),
-			distractors: distractors,
-			explanation: explanation,
-			facts:       map[string]string{"change": change},
-		}
-	}
-
 	var item g4ChoiceItem
 	switch kp {
 	case 1:
 		item = buildTurn()
 	case 2:
-		item = buildRayLength()
+		item = grade4RayItem()
 	case 3:
 		item = grade4AnglesCircleTurn()
 	default:
@@ -704,7 +625,7 @@ func grade4AngleTypesProblem(kp int) generator.Problem {
 		if r < 2 {
 			item = buildTurn()
 		} else if r == 2 {
-			item = buildRayLength()
+			item = grade4RayItem()
 		} else {
 			item = grade4AnglesCircleTurn()
 		}
@@ -712,6 +633,106 @@ func grade4AngleTypesProblem(kp int) generator.Problem {
 	p := makeG4Choice(item)
 	p.KPOrdinal = kp
 	return p
+}
+
+// Shared equally-spaced 4-option sets (17 sets x 16 balanced stems = 272
+// items, excluding worked 45 degrees). Every option set supports all four
+// ranks equally (4/16 = 25% each) across ray-length invariance and mixed
+// +s/+2s wider and -s/-2s closer turns, defeating stem-blind cues,
+// wider=max/closer=min and adjacent next-above/next-below shortcuts.
+type g4AngleSet struct {
+	v0   int
+	step int
+}
+
+var grade4AngleSets = [...]g4AngleSet{
+	{24, 12}, {28, 12}, {32, 12}, {36, 12}, {50, 12}, {56, 12},
+	{64, 12}, {72, 12}, {80, 12}, {96, 12}, {26, 14}, {34, 14},
+	{52, 14}, {68, 16}, {84, 16}, {100, 16}, {112, 16},
+}
+
+const grade4RayModes = 16
+
+func grade4RayItem() g4ChoiceItem {
+	set := grade4AngleSets[rand.Intn(len(grade4AngleSets))]
+	return grade4RayChoice(set, rand.Intn(grade4RayModes))
+}
+
+func grade4RayChoice(chosen g4AngleSet, mode int) g4ChoiceItem {
+	vals := [4]int{
+		chosen.v0,
+		chosen.v0 + chosen.step,
+		chosen.v0 + 2*chosen.step,
+		chosen.v0 + 3*chosen.step,
+	}
+	s := chosen.step
+	change := "turn_fixed"
+	angleArticle := func(deg int) string {
+		if deg == 8 || deg == 11 || deg == 18 || (deg >= 80 && deg <= 89) {
+			return "an"
+		}
+		return "a"
+	}
+	var ansIdx int
+	var stem, explanation string
+	switch mode {
+	case 0, 1, 2:
+		pick := [3]int{0, 1, 3}
+		ansIdx = pick[mode]
+		d := vals[ansIdx]
+		stem = fmt.Sprintf("A sailor draws %s %d-degree angle on a chart, then shortens both arms of the drawing without turning them. What is the angle's measure now?", angleArticle(d), d)
+		explanation = fmt.Sprintf("The drawn arms are shorter, but the rays still point the same way, so the angle stays %d degrees.", d)
+	case 3, 4, 5:
+		pick := [3]int{0, 2, 3}
+		ansIdx = pick[mode-3]
+		d := vals[ansIdx]
+		stem = fmt.Sprintf("A spotlight beam opens to %s %d-degree angle and shines twice as far across the harbor without turning. What is the angle's measure now?", angleArticle(d), d)
+		explanation = fmt.Sprintf("The beam reaches farther, but the two rays still point the same way, so the angle stays %d degrees.", d)
+	case 6, 7:
+		pick := [2]int{0, 3}
+		ansIdx = pick[mode-6]
+		d := vals[ansIdx]
+		stem = fmt.Sprintf("A surveyor draws %s %d-degree angle on a map, then makes both drawn marks three times as long without changing their directions. What is the angle's measure now?", angleArticle(d), d)
+		explanation = fmt.Sprintf("The drawn marks are longer, but the rays still point the same way, so the angle stays %d degrees.", d)
+	case 8, 9, 10, 11:
+		change = "turn_wider"
+		// Mix +s and +2s wider turns: (0->1), (0->2), (1->2), (1->3).
+		widerSpecs := [4][2]int{{0, 1}, {0, 2}, {1, 2}, {1, 3}}
+		startIdx := widerSpecs[mode-8][0]
+		ansIdx = widerSpecs[mode-8][1]
+		startDeg := vals[startIdx]
+		endDeg := vals[ansIdx]
+		turn := (ansIdx - startIdx) * s
+		stem = fmt.Sprintf("A weather vane opens to %s %d-degree angle, then one ray turns %d degrees wider away from the other ray. What is the angle's measure now?", angleArticle(startDeg), startDeg, turn)
+		explanation = fmt.Sprintf("Turning one ray wider increases the opening between the rays: %d + %d = %d degrees.", startDeg, turn, endDeg)
+	default:
+		change = "turn_closer"
+		// Mix -s and -2s closer turns: (2->0), (2->1), (3->1), (3->2).
+		closerSpecs := [4][2]int{{2, 0}, {2, 1}, {3, 1}, {3, 2}}
+		startIdx := closerSpecs[mode-12][0]
+		ansIdx = closerSpecs[mode-12][1]
+		startDeg := vals[startIdx]
+		endDeg := vals[ansIdx]
+		turn := (startIdx - ansIdx) * s
+		stem = fmt.Sprintf("A folding hinge opens to %s %d-degree angle, then one arm turns %d degrees closer toward the other arm. What is the angle's measure now?", angleArticle(startDeg), startDeg, turn)
+		explanation = fmt.Sprintf("Turning one arm closer decreases the opening between the rays: %d - %d = %d degrees.", startDeg, turn, endDeg)
+	}
+	var distractors [3]string
+	di := 0
+	for i := 0; i < 4; i++ {
+		if i == ansIdx {
+			continue
+		}
+		distractors[di] = fmt.Sprintf("%d degrees", vals[i])
+		di++
+	}
+	return g4ChoiceItem{
+		stem:        stem,
+		correct:     fmt.Sprintf("%d degrees", vals[ansIdx]),
+		distractors: distractors,
+		explanation: explanation,
+		facts:       map[string]string{"change": change},
+	}
 }
 
 // grade4AnglesCircleTurn serves Grade 4 (4.MD.5) angles as fractional turns of

@@ -72,9 +72,9 @@ GROUPS = {
     "./cmd/mathua": ["FamilyRestartGuestSentinel"],
     "./internal/generator/arithmetic": ["CountOnOrderAndDoubles"],
     "./internal/generator/fractions": ["CompareDistinctReasoning", "CompareExplanationAndWholeSizeIntegrity"],
-    "./internal/generator/geometry": ["SymmetryCountPool"],
+    "./internal/generator/geometry": ["SymmetryCountPool", "LineRelationshipChoices", "AngleChangePool"],
     "./internal/engine": [
-        "MCShortcutIntegrity", "PracticeCooldownLocalDayDSTAndMidnight",
+        "MCShortcutIntegrity", "GeometryCoherenceAndDiagnosis", "PracticeCooldownLocalDayDSTAndMidnight",
         "PlacementCoreDelayedConfirmationAndMasteryIntegrity", "BlindReviewHoldRepairsAndSentinelGuards",
         "PlacementSeededSkipGuard",
         "DistributionIntegrity", "AnswerIntegrityFormatAndGradingSentinel", "ComparisonSymbolIntegritySentinel",

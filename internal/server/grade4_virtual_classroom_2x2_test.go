@@ -76,6 +76,76 @@ var (
 	vc2x2ProtractRe  = regexp.MustCompile(`points to (\d+) degrees and the other ray points to (\d+) degrees`)
 )
 
+var vcPairMeasure = regexp.MustCompile(`\b(\d+)(?:-degree| degrees)\b`)
+var vcPairGap = regexp.MustCompile(`\bstay \d+ feet apart\b`)
+
+// Solve only the visible clues. A distance measured at one point does not
+// establish a fixed gap, and the length of a path is not a crossing angle.
+func vc2x2LinePair(q, stem string) (string, bool) {
+	has := func(clue string) bool { return strings.Contains(stem, clue) }
+	angle := vcPairMeasure.FindStringSubmatch(stem)
+	var want string
+	switch {
+	case has("square corner") && !has("than a square corner"),
+		len(angle) > 1 && angle[1] == "90", has("north-south") && has("east-west"),
+		has("top and left edges"), has("top and right edges"), has("sides of a square meet"):
+		want = "perpendicular"
+	case len(angle) > 1, has("than a square corner"):
+		want = "intersecting not perpendicular"
+	case has("same distance apart"), has("same gap"), has("both horizontal"), has("never meet even when extended"),
+		vcPairGap.MatchString(stem), has("top and bottom edges"), has("left and right sides"):
+		want = "parallel"
+	case has("at one end"), has("at one post"), has("at one pole"), has("different bars"),
+		has("different edges"), has("different sides"), has("both beams are tilted"), has("feet long"),
+		has("gap gets smaller"), has("cross like an x."):
+		want = "not enough information"
+	default:
+		return "", false
+	}
+	for _, option := range vcNativeOptionRe.FindAllStringSubmatch(q, -1) {
+		if strings.EqualFold(strings.TrimSpace(option[2]), want) {
+			return option[1], true
+		}
+	}
+	return "", false
+}
+
+// Distinguish the two yes and two no explanations using only the
+// evidence in the stem. Previously served questions can still use the
+// legacy solver if the matching explanation isn't present.
+func vc2x2LineReason(q, stem string) (string, bool) {
+	var clue string
+	switch {
+	case strings.Contains(stem, "tilt slightly toward"):
+		clue = "extending both lines"
+	case strings.Contains(stem, "meet at a dot"):
+		clue = "already meet"
+	case strings.Contains(stem, "slanted") && strings.Contains(stem, "gap"):
+		clue = "both lines slant"
+	case strings.Contains(stem, "both vertical"):
+		clue = "straight up and down"
+	case strings.Contains(stem, "stay") && strings.Contains(stem, "blocks apart"):
+		clue = "never meet"
+	case strings.Contains(stem, "straight across") && strings.Contains(stem, "straight up"):
+		clue = "horizontal"
+	default:
+		measure := vcPairMeasure.FindStringSubmatch(stem)
+		if len(measure) < 2 {
+			return "", false
+		}
+		clue = "without forming square"
+		if measure[1] == "90" {
+			clue = "slanted lines meet"
+		}
+	}
+	for _, option := range vcNativeOptionRe.FindAllStringSubmatch(q, -1) {
+		if strings.Contains(strings.ToLower(option[2]), clue) {
+			return option[1], true
+		}
+	}
+	return "", false
+}
+
 // vc2x2PureSolve extends vcPureSolve strictly from visible prompt text (zero
 // server-key peeking) to cover multi-domain Grade 4 prompts (fractions,
 // order of operations, place value and subtraction across zeros).
@@ -1746,6 +1816,14 @@ func vc2x2PureSolve(conceptID, rawQuestion string) (string, bool) {
 		}
 		if conceptID == "geo.basic.points_lines" {
 			stemLow := strings.SplitN(low, "\n", 2)[0]
+			if strings.HasSuffix(stemLow, "which description can you be sure of?") {
+				return vc2x2LinePair(q, stemLow)
+			}
+			if strings.HasSuffix(stemLow, "are the lines parallel?") || strings.HasSuffix(stemLow, "are they perpendicular?") {
+				if letter, ok := vc2x2LineReason(q, stemLow); ok {
+					return letter, true
+				}
+			}
 			for _, om := range vcNativeOptionRe.FindAllStringSubmatch(q, -1) {
 				ol := strings.ToLower(om[2])
 				if (strings.Contains(stemLow, "90-degree") || strings.Contains(stemLow, "square corner") || strings.Contains(stemLow, "sides of a square meet")) && strings.Contains(ol, "perpendicular") && !strings.Contains(ol, "not perpendicular") {

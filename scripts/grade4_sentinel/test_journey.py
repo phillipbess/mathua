@@ -206,8 +206,11 @@ class JourneyControls(unittest.TestCase):
         self.assertIn("phone question, guidance and Sky return", j.presentation.STAGES)
         self.assertIn("equivalent fractions and diagram scale", j.presentation.STAGES)
         self.assertIn("interrupted startup", j.presentation.STAGES)
-        self.assertEqual(sum(len(group) for group in j.GROUPS.values()), 67)
+        self.assertEqual(sum(len(group) for group in j.GROUPS.values()), 70)
         self.assertIn("SymmetryCountPool", j.GROUPS["./internal/generator/geometry"])
+        self.assertIn("LineRelationshipChoices", j.GROUPS["./internal/generator/geometry"])
+        self.assertIn("AngleChangePool", j.GROUPS["./internal/generator/geometry"])
+        self.assertIn("GeometryCoherenceAndDiagnosis", j.GROUPS["./internal/engine"])
         self.assertIn("ParentGuidanceMatchesLiveResumeAndPlacementReconciliation", j.GROUPS["./internal/server"])
         self.assertIn("ExperienceSprintParentInsightAndReviewCap", j.GROUPS["./internal/server"])
         self.assertIn("lets a learner try the comparison cue without changing either answer",

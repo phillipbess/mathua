@@ -202,7 +202,7 @@ three ferry lamps~2/5 cup|2/5 × 3 = 6/5~6 × 2/3 = 12/3 = 4
 360~1/12|60/360 = 1/6~150 ÷ 30 = 5 twelfths~5/12
 @geo.basic.points_lines|point A as a single dot~segment AB|point A~line~ray~segment|b3057fd33adf8eccb937baa38c9725b7a2db0a1a172e1d8050b59257e29cddc9
 two handles~beam~bulb|segment~ray~0 endpoints~both directions
-cross like an X~50 degrees|90° square corner~50° makes intersecting lines
+cross like an X~50 degrees|90° square corner~50° makes intersecting lines~map ends too soon to tell
 @geo.quad.area|6 by 4~24 square meters|4 rows of 6 squares~24|b8f7426c39e75112ec366e9403e51a4cf3370e6616dac28dc1f18c3f85f0625b
 16 m of fence~4 m by 4 m~6 m by 2 m|16~12~6 × 4 = 24 square meters
 56 square feet~8 feet|7~22 - 20 = 2 ft more border

@@ -65,6 +65,10 @@ The parent summary puts the assigned task and parent guidance above the topic li
 
 `SymmetryCountPool` checks each of the 41 authored prompts directly. The separate generator test checks how frequently learners see each answer group. An intentional change to a prompt pool should preserve both kinds of evidence.
 
+`LineRelationshipChoices` checks that every set of choices for a pair of lines has equally many situations supporting each answer. The generator draws uniformly from that set of 52 situations. The 44 classifications use one shared set of four labels. The two reasoning questions have four situations each. Keep the reasons distinct even when two choices begin with the same yes or no. The engine checks correct scoring and the first cue with or without a crossing.
+
+`AngleChangePool` calculates the opening for all 272 combinations of measurements and choices. Different sets of choices can share a prompt. There are 219 distinct stems. The ordinary batch still requires 15 distinct stems. A particular set of 15 need not include every kind of arm change.
+
 ## Investigating a failure
 
 Read `journey-latest.json` for the failing stage, commit, tree, runner fingerprint and seed. Set `NIGHTFALL_REPLAY_SEED` to the recorded integer to replay the paired generator sample. Independent fresh draws, timing and live sessions can change. On failure, look up the runner file, function and line under `location` on that revision. A browser policy error is tagged separately. The check keeps the app's content security policy enabled. For Review and Timed Quiz it first verifies that a draft exists and then observes its removal after grading. Browser logs and credentials are excluded from the receipt.

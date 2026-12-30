@@ -5576,12 +5576,14 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 		stem, _, _ := strings.Cut(lowQ, "\n")
 		switch {
 		case strings.Contains(stem, "are the lines parallel"):
-			return "Extend both segments with a ruler. Does the gap between the lines stay the same?"
+			return "Picture the lines going on in both directions. Does the gap between the lines stay the same?"
 		case strings.Contains(stem, "are they perpendicular"):
-			return "Compare each angle at the crossing with a square corner. Does either angle match?"
+			return "Do the lines meet? If they do, does the angle match a square corner?"
 		}
 		isPairQ := strings.Contains(lowQ, "how are ") || strings.Contains(lowQ, "what kind of lines") || strings.Contains(lowQ, "how does ")
 		switch {
+		case chosen == "not enough information":
+			return "Look for a clue about the gap or the angle where the lines meet. What can the shape itself tell you?"
 		case strings.Contains(chosen, "endpoint"):
 			return "Check each figure's ends carefully: an arrow keeps going forever (not an endpoint), while each stopping dot counts as 1 endpoint."
 		case strings.Contains(chosen, "line segment"):

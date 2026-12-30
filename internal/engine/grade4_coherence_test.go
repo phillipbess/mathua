@@ -340,6 +340,49 @@ func TestGrade4GeometryCoherenceAndDiagnosis(t *testing.T) {
 		t.Fatalf("expected wrong letter A to fail geo.basic.angles: %+v", res)
 	}
 
+	// The very same crossing can be a right angle or a different angle.
+	// Keep "not enough information" usable for an unmeasured angle, and
+	// point back to evidence without naming the key when a clue exists.
+	const pairOptions = "\n\nA) Perpendicular\n\nB) Not enough information\n\nC) Parallel\n\nD) Intersecting, not perpendicular"
+	for _, tc := range []struct{ clue, key, answer string }{
+		{"Two straight harbor paths cross like an X.", "Not enough information", "B"},
+		{"Two straight harbor paths cross like an X. One angle measures 90 degrees.", "Perpendicular", "A"},
+		{"Two straight harbor paths cross like an X, making angles of 55 degrees and 125 degrees.", "Intersecting, not perpendicular", "D"},
+		{"Compare the top and bottom edges of a rectangular plank.", "Parallel", "C"},
+	} {
+		q := tc.clue + " Which description can you be sure of?" + pairOptions
+		for letter := range generator.ChoiceOptions(q) {
+			r := eng.GradeAnswerForQuestion("geo.basic.points_lines", q, tc.key, letter)
+			if r.Correct != (letter == tc.answer) {
+				t.Fatalf("line relationship %q option %s scored incorrectly", tc.clue, letter)
+			}
+			if letter == tc.answer {
+				continue
+			}
+			if r.Diagnosis == "" || strings.Contains(r.Diagnosis, "The answer is") {
+				t.Fatalf("missing or revealing cue for %s on %q: %q", letter, tc.clue, r.Diagnosis)
+			}
+			if letter == "B" && (!strings.Contains(r.Diagnosis, "clue") || strings.Contains(strings.ToLower(r.Diagnosis), strings.ToLower(tc.key))) {
+				t.Fatalf("ask which clue settles %q without revealing %q: %q", tc.clue, tc.key, r.Diagnosis)
+			}
+		}
+	}
+
+	// A No with a false reason is still a miss. Do not send a child
+	// looking for the size of an angle which may not exist.
+	const parallelRoads = "Two straight lines run east to west and stay 3 blocks apart on a map. Are they perpendicular?\n\nA) No, they meet without forming square corners\n\nB) No, they stay the same distance apart and never meet\n\nC) Yes, the slanted lines meet at square corners\n\nD) Yes, one line is horizontal and the other vertical"
+	const roadKey = "No, they stay the same distance apart and never meet"
+	for letter, option := range generator.ChoiceOptions(parallelRoads) {
+		got := eng.GradeAnswerForQuestion("geo.basic.points_lines", parallelRoads, roadKey, letter)
+		typed := eng.GradeAnswerForQuestion("geo.basic.points_lines", parallelRoads, roadKey, option)
+		if got.Correct != (option == roadKey) || typed.Correct != got.Correct || typed.Diagnosis != got.Diagnosis {
+			t.Fatalf("inconsistent reason for %q: %+v", option, got)
+		}
+		if !got.Correct && (!strings.Contains(got.Diagnosis, "meet?") || !strings.Contains(got.Diagnosis, "square corner")) {
+			t.Fatalf("check for a crossing first: %q", got.Diagnosis)
+		}
+	}
+
 	// Optional degree symbol and non-presumptive protractor diagnosis (both ray orders).
 	qProt := "On a protractor, one ray of an angle points to 20 degrees and the other ray points to 75 degrees on the same scale. What is the measure of the angle, in degrees?"
 	if res := eng.GradeAnswerForQuestion("geo.basic.angle_measure", qProt, "55", "55°"); !res.Correct {

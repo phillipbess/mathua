@@ -1443,7 +1443,7 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 					"Spot perpendicular lines that cross at an exact 90-degree corner",
 					"Tell apart intersecting lines (like 50 degrees) from perpendicular lines (exact 90-degree square corners)",
 				},
-				WorkedExample: "Two drawn cables never touch inside a small map window, while two map guidelines cross like an X at $50^\\circ$. Are the cables automatically parallel and the guidelines perpendicular?\n\nNot so fast! Check the diagram and the exact geometric rule:\n- **Parallel lines** stay the exact same distance apart forever, even when extended past the diagram.\n- **Perpendicular lines** cross at an exact **$90^\\circ$ square corner**. Crossing at $50^\\circ$ makes intersecting lines, not perpendicular lines.",
+				WorkedExample: "Two drawn cables never touch inside a small map window, while two map guidelines cross like an X at $50^\\circ$. Are the cables automatically parallel and the guidelines perpendicular?\n\nThe map ends too soon to tell if the cables stay the same distance apart. Check the diagram for these clues.\n- **Parallel lines** stay the exact same distance apart forever, even when extended past the diagram.\n- **Perpendicular lines** cross at an exact **$90^\\circ$ square corner**. Crossing at $50^\\circ$ makes intersecting lines, not perpendicular lines.",
 				Assets:        []lessons.Asset{},
 			},
 		},

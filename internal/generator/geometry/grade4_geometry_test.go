@@ -2,6 +2,8 @@ package geometry
 
 import (
 	"fmt"
+	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -10,6 +12,159 @@ import (
 	"github.com/chuma-beep/mathua/internal/generator"
 	"github.com/chuma-beep/mathua/internal/solutions"
 )
+
+// Each set of choices must be equally likely under all four keys.
+// Count the complete uniform pool before checking practice and review.
+func TestGrade4LineRelationshipChoices(t *testing.T) {
+	menus := map[string]map[string]int{}
+	seen := map[string]string{}
+	for _, item := range grade4LinePairs {
+		p := makeG4Choice(item)
+		options := generator.ChoiceOptions(p.Question)
+		got := []string{options["A"], options["B"], options["C"], options["D"]}
+		sort.Strings(got)
+		key := strings.Join(got, "|")
+		if len(options) != 4 || p.Explanation == "" || !slices.Contains(got, p.Answer) {
+			t.Fatalf("incomplete line item: %s", p.Question)
+		}
+		if menus[key] == nil {
+			menus[key] = map[string]int{}
+		}
+		if strings.Contains(p.Question, "tilt slightly toward each other") &&
+			(strings.Contains(p.Answer, "beyond the drawing") || strings.Contains(p.Explanation, "beyond the drawing")) {
+			t.Fatalf("the frame boundary is unknown: %s, %s", p.Answer, p.Explanation)
+		}
+		menus[key][p.Answer]++
+		stem := generator.QuestionStem(p.Question)
+		if stem == "" || seen[stem] != "" {
+			t.Fatalf("empty or repeated line relationship: %q", stem)
+		}
+		seen[stem] = p.Answer
+	}
+	if len(seen) < 52 || len(menus) != 3 {
+		t.Fatalf("expected classifications and both reasoning sets: %d prompts, %d sets", len(seen), len(menus))
+	}
+	for menu, hits := range menus {
+		choices := strings.Split(menu, "|")
+		for _, choice := range choices {
+			if len(hits) != 4 || hits[choice] != hits[choices[0]] {
+				t.Fatalf("options reveal the answer without the stem: %s, keys %v", menu, hits)
+			}
+		}
+	}
+	// Check the normal paths too. The exact count above carries the
+	// balance guarantee. The sample catches a biased production picker.
+	for _, section := range []int{2, 0} {
+		classified := 0
+		counts := map[string]int{}
+		for i := 0; i < 2000; i++ {
+			p := grade4PointsLinesProblem(section)
+			stem := generator.QuestionStem(p.Question)
+			if section == 0 && seen[stem] == "" && !strings.Contains(strings.ToLower(p.Question), "perpendicular") {
+				continue // section 1 figures in mixed review
+			}
+			if seen[stem] != p.Answer {
+				t.Fatalf("unexpected answer for %q", stem)
+			}
+			if slices.Contains(grade4LineRelations[:], p.Answer) {
+				counts[p.Answer]++
+				classified++
+			}
+		}
+		for _, key := range grade4LineRelations {
+			if classified < 600 || 100*counts[key] < 15*classified || 100*counts[key] > 35*classified {
+				t.Fatalf("section %d has a predictable classification: %v", section, counts)
+			}
+		}
+	}
+}
+
+// Check all 17 x 16 cases including the unchanged-angle variants. A child
+// can legitimately get 15 distinct items without seeing a shorter arm.
+func TestGrade4AngleChangePool(t *testing.T) {
+	measures := regexp.MustCompile(`(\d+)(?:-degree| degrees)`)
+	counts := map[string]int{}
+	stems := map[string]string{}
+	for _, set := range grade4AngleSets {
+		seen := map[string]bool{}
+		ranks := [4]int{}
+		for mode := 0; mode < grade4RayModes; mode++ {
+			item := grade4RayChoice(set, mode)
+			deg := measures.FindAllStringSubmatch(item.stem, -1)
+			if len(deg) == 0 || item.explanation == "" || seen[item.stem] {
+				t.Fatalf("missing or duplicate angle: %s", item.stem)
+			}
+			seen[item.stem] = true
+			// Different option sets can legitimately share a stem. They
+			// must agree on the answer, and the batch still deduplicates.
+			if prev := stems[item.stem]; prev != "" && prev != item.correct {
+				t.Fatalf("contradictory angle answers for %q", item.stem)
+			}
+			stems[item.stem] = item.correct
+			options := makeG4Choice(item)
+			all := generator.ChoiceOptions(options.Question)
+			rankSet := map[string]bool{}
+			for _, text := range all {
+				rankSet[text] = true
+			}
+			for n := 0; n < 4; n++ {
+				if !rankSet[fmt.Sprintf("%d degrees", set.v0+n*set.step)] {
+					t.Fatalf("options vary with the key: %s", options.Question)
+				}
+			}
+			want, _ := strconv.Atoi(deg[0][1])
+			kind := "turn_fixed"
+			switch {
+			case strings.Contains(item.stem, "shortens both arms"):
+				counts["shorter"]++
+			case strings.Contains(item.stem, "twice as far"), strings.Contains(item.stem, "three times as long"):
+				counts["longer"]++
+			case len(deg) == 2:
+				step, _ := strconv.Atoi(deg[1][1])
+				switch {
+				case strings.Contains(item.stem, "wider"):
+					kind, want = "turn_wider", want+step
+				case strings.Contains(item.stem, "closer"):
+					kind, want = "turn_closer", want-step
+				default:
+					t.Fatalf("no direction: %s", item.stem)
+				}
+				counts[kind]++
+			default:
+				t.Fatalf("unrecognized change: %s", item.stem)
+			}
+			rank := (want - set.v0) / set.step
+			if rank < 0 || rank > 3 || set.v0+rank*set.step != want ||
+				item.correct != fmt.Sprintf("%d degrees", want) || item.facts["change"] != kind {
+				t.Fatalf("inconsistent turn: %s, got %s, want %d", item.stem, item.correct, want)
+			}
+			ranks[rank]++
+		}
+		if ranks != [4]int{4, 4, 4, 4} {
+			t.Fatalf("predictable angle rank: %v", ranks)
+		}
+	}
+	if len(stems) != 219 || counts["shorter"] != 51 || counts["longer"] != 85 ||
+		counts["turn_wider"] != 68 || counts["turn_closer"] != 68 {
+		t.Fatalf("incomplete angle pool (%d distinct stems): %v", len(stems), counts)
+	}
+	// Make sure the live input path can reach the unchanged shorter
+	// example too, without forcing one in every small batch.
+	short := 0
+	for i := 0; i < 600; i++ {
+		p := grade4AngleTypesProblem(2)
+		stem := generator.QuestionStem(p.Question)
+		if stems[stem] != p.Answer {
+			t.Fatalf("unexpected ray problem: %s", p.Question)
+		}
+		if strings.Contains(stem, "shortens both arms") {
+			short++
+		}
+	}
+	if short < 45 || short > 195 {
+		t.Fatalf("unexpected number of shortening items: %d of 600", short)
+	}
+}
 
 func TestGrade4SymmetryCountPool(t *testing.T) {
 	seen := map[string]bool{}
@@ -50,7 +205,15 @@ func TestGrade4GeometryGeneratorsAndFlagOff(t *testing.T) {
 
 	// 1. geo.basic.points_lines: Grade 4 4.G.1 with parallel/perpendicular, no plane/skew jargon,
 	// no copied 50-degree worked example and contrasting 90-degree X crossing.
-	sawParallel, sawPerp, sawCross90 := false, false, false
+	sawParallel, sawPerp := false, false
+	// One narrow X-crossing can legitimately be absent in mixed review.
+	// Check the actual right-angle contrast directly in the live pool.
+	sawCross90 := false
+	for _, item := range grade4LinePairs {
+		if item.correct == "Perpendicular" && strings.Contains(item.stem, "cross like an X") && strings.Contains(item.stem, "90-degree") {
+			sawCross90 = true
+		}
+	}
 	for i := 0; i < 100; i++ {
 		p, err := reg.GenerateContext("geo.basic.points_lines", generator.GeneratorContext{Difficulty: 0.5, Seed: int64(100 + i)})
 		if err != nil {
@@ -67,9 +230,6 @@ func TestGrade4GeometryGeneratorsAndFlagOff(t *testing.T) {
 		}
 		if strings.Contains(lower, "perpendicular") {
 			sawPerp = true
-		}
-		if strings.Contains(lower, "cross like an x") && strings.Contains(lower, "90-degree") {
-			sawCross90 = true
 		}
 		opts := generator.ChoiceOptions(p.Question)
 		if len(opts) != 4 {
@@ -347,22 +507,16 @@ func TestGrade4GeometryKPIsolationAndFreshness(t *testing.T) {
 		t.Fatalf("geo.basic.angles KP 2 expected 15 distinct ray-length items, got %d", len(rayBatch))
 	}
 	seenAngleStems := map[string]bool{}
-	sawShorten := false
+	// The exhaustive pool check covers each change independently.
 	for _, p2 := range rayBatch {
 		stem := generator.QuestionStem(p2.Question)
 		if seenAngleStems[stem] {
 			t.Fatalf("geo.basic.angles KP 2 batch repeated stem with shuffled choices: %q", stem)
 		}
 		seenAngleStems[stem] = true
-		if strings.Contains(stem, "shortens both arms") {
-			sawShorten = true
-		}
 		if strings.Contains(strings.ToLower(stem), "what type of angle") {
 			t.Fatalf("geo.basic.angles KP 2 leaked turn-classification item: %q", stem)
 		}
-	}
-	if !sawShorten {
-		t.Fatalf("geo.basic.angles KP 2 missing arm-shortening invariance variant")
 	}
 	turnBatch, err := reg.BatchGenerateContext("geo.basic.angles", 6, generator.GeneratorContext{Difficulty: 0.5, Seed: 1360, KPOrdinal: 1})
 	if err != nil {
