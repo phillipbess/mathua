@@ -133,6 +133,24 @@ describe('BLIND-END-USER Finding 1 & 2: Prerequisite recovery and comma format g
     )
   })
 
+  it('keeps a first prerequisite miss visible as practice needed on return', () => {
+    const step = { conceptId: 'frac.basics.number_line', title: 'Fractions on the number line', state: 'unlocked', eligible: true, met: false }
+    // A first miss can leave the access state unchanged. Only the count is new.
+    const { rerender } = render(<PrerequisitePanel prerequisites={[step]} actionTarget="learn" />)
+    expect(screen.queryByText(/Try at least|Keep practicing/)).toBeNull()
+    rerender(<PrerequisitePanel prerequisites={[{ ...step, minimumMore: 5 }]} actionTarget="learn" />)
+    expect(screen.getByText(/Try at least 5 more problems/)).toBeVisible()
+    expect(screen.queryByText(/Not started|Requirement met/)).toBeNull()
+    expect(screen.getByText(/Practice needed · Required prerequisite/)).toBeVisible()
+    expect(screen.getByRole('link', { name: 'Open lesson →' })).toBeVisible()
+    // Provisional repairs may omit a count. Availability still says nothing about prior attempts.
+    rerender(<PrerequisitePanel prerequisites={[step]} actionTarget="learn" />)
+    expect(screen.queryByText(/Not started|Try at least|Keep practicing/)).toBeNull()
+    expect(screen.getByText(/Practice needed · Required prerequisite/)).toBeVisible()
+    rerender(<PrerequisitePanel prerequisites={[step]} />)
+    expect(screen.getByText(/Not started · Required prerequisite/)).toBeVisible()
+  })
+
   it('offers a look back instead of another round when no prerequisite practice is available', () => {
     const wall = { conceptId: 'arith.mult.double', title: 'Two-digit multiplication', state: 'in_progress', met: false, eligible: true, practiceHold: 'round_complete' as const }
     const add = { conceptId: 'arith.add.carry', title: 'Addition with carrying', state: 'in_progress', met: true, eligible: true }

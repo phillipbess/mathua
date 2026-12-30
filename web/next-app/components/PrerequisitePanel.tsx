@@ -141,11 +141,12 @@ export default function PrerequisitePanel({
               ? 'Use new questions to show what you can do on your own.'
               : hold === 'cooldown' ? 'You’re taking a break from this topic. Your place is saved.'
               : 'Check Learn for an available lesson.'
+          // Access can stay unlocked after a miss. Describe what to do, not an inferred attempt history.
           const baseStatus = actionTarget === 'learn' && p.met
             ? 'Requirement met'
             : rowWaiting
               ? 'Unlocks after earlier lesson'
-              : actionTarget === 'learn' && p.state === 'in_progress'
+              : actionTarget === 'learn' && isStartable(p)
                 ? 'Practice needed'
                 : prereqStateWord(p)
           const statusLabel = hold === 'check_ready' ? 'Fresh check ready'
