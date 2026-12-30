@@ -1512,6 +1512,23 @@ describe('Recovery HOLD regressions: reload support, protective cooldown and reg
     })
   })
 
+  it('retries two prices after reload before one price can finish the section', async () => {
+    await runDecisionRecovery({
+      cid: 'arith.money.change', kpIndex: 1, kpOrdinal: 2, answered: 2, correct: 2,
+      kps: ['Count cents', 'Find change'].map((label, i) => ({
+        ordinal: i + 1, label, subgoals: [], worked_example: 'Count up to the bill.', assets: [],
+      })),
+      missedQ: 'A rope costs \\$9.45 and a hook costs \\$4.75. Paid with a \\$20.00 bill, how much change should be returned?\n\nA) \\$4.70\n\nB) \\$4.80\n\nC) \\$5.70\n\nD) \\$5.80',
+      wrong: 'C', missedAnswer: 'D', gradedRole: 'two_prices', wantFocus: 'two_prices',
+      retryMatch: /A map costs .* and a pouch costs /,
+      retryQ: 'A map costs \\$2.65 and a pouch costs \\$3.70. Paid with a \\$10.00 bill, how much change should be returned?\n\nA) \\$3.65\n\nB) \\$3.75\n\nC) \\$4.65\n\nD) \\$2.65',
+      retryAns: 'A',
+      variedQ: 'A brush costs \\$4.15. Paid with a \\$5.00 bill, how much change should be returned?\n\nA) \\$0.75\n\nB) \\$0.85\n\nC) \\$1.85\n\nD) \\$0.15',
+      variedMatch: /A brush costs /,
+      variedAns: 'B', finishesLesson: true,
+    })
+  })
+
   it('recovers a missing width before a direct perimeter can finish', async () => {
     await runDecisionRecovery({
       cid: 'geo.quad.perimeter', kpIndex: 0, kpOrdinal: 1,

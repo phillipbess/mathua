@@ -3106,7 +3106,7 @@ func g4PracticeCalcKey(conceptID, question string) string {
 	if conceptID == "geo.basic.angles" {
 		return g4TurnKey(question)
 	}
-	if conceptID == "arith.div.interpret_remainder" || conceptID == "arith.word.comparison" {
+	if conceptID == "arith.div.interpret_remainder" || conceptID == "arith.word.comparison" || conceptID == "arith.money.change" {
 		return g4StoryCalcKey(conceptID, question)
 	}
 	if conceptID != "frac.add.same" {

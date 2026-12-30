@@ -253,6 +253,7 @@ const PRACTICE_ROLES: Record<string, readonly string[]> = {
   'geo.basic.angles#1': ['turn_fixed', 'turn_wider', 'turn_closer'],
   'geo.basic.angle_measure#0': ['measure_protractor', 'sketch_protractor'],
   'arith.time.elapsed#1': ['start_time', 'finish_time'],
+  'arith.money.change#1': ['two_prices'],
   'geo.quad.perimeter#0': ['perimeter_side'],
   'geo.quad.area#1': ['area_side', 'compare_areas', 'compare_perimeters', 'l_shape'],
   'prealg.measure.convert#2': ['word_add', 'word_sub'],

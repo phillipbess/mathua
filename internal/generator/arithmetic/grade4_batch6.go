@@ -1399,10 +1399,14 @@ func grade4MoneyChangeProblem(kp int) generator.Problem {
 	toNext := 100 - (total % 100)
 	nextDol := total/100 + 1
 	extraDol := bill - nextDol
-	return makeG4ArithChoice(kp, g4ArithChoice{
+	p := makeG4ArithChoice(kp, g4ArithChoice{
 		stem:        fmt.Sprintf("%s costs %s and %s costs %s. Paid with a %s bill, how much change should be returned?", pr[0], fmtMoney(p1), pr[1], fmtMoney(p2), fmtMoney(bill*100)),
 		correct:     fmtMoney(change),
 		distractors: pickDistractors(change, bill*100),
 		explanation: fmt.Sprintf("Add both items first: %s + %s = %s. Count up to %s: +%d cents reaches %s, then +%s gives %s.", fmtMoney(p1), fmtMoney(p2), fmtMoney(total), fmtMoney(bill*100), toNext, fmtMoney(nextDol*100), fmtMoney(extraDol*100), fmtMoney(change)),
 	})
+	if kp == 2 {
+		p.Facts["items"] = "2"
+	}
+	return p
 }

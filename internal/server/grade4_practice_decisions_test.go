@@ -66,6 +66,11 @@ func verifyExhaustedCircleTurns(t *testing.T) {
 // Conversely an equal result alone must not suppress a different question.
 func verifyPracticeStoryFreshness(t *testing.T) {
 	t.Run("turns", verifyExhaustedCircleTurns)
+	const money = "arith.money.change"
+	const purchase = "A rope costs \\$9.45 and a hook costs \\$4.75. Paid with a \\$20.00 bill, how much change should be returned?\n\nA) \\$5.70\n\nB) \\$5.80"
+	if g4PracticeCalcKey(money, "A map costs $2.50. Paid with a $5.00 bill, how much change?\n\nA) $2.50") != "" {
+		t.Fatal("counted an answer choice as a second item")
+	}
 	const packing = "arith.div.interpret_remainder"
 	const comparison = "arith.word.comparison"
 	const trays = "You need to pack 30 muffins. Each tray holds 6 muffins. At least how many trays are needed to fit every muffin?"
@@ -82,6 +87,9 @@ func verifyPracticeStoryFreshness(t *testing.T) {
 		same        bool
 	}{
 		{packing, trays, campers, true}, {packing, full, trays, false},
+		{money, purchase, "A pen costs $4.75 and a book costs $9.45. Paid with a $20.00 bill, how much change?", true},
+		{money, purchase, "A pen costs $4.85 and a book costs $9.35. Paid with a $20.00 bill, how much change?", false},
+		{money, purchase, "A pen costs $4.75 and a book costs $9.45. Paid with a $50.00 bill, how much change?", false},
 		{fraction, firstSum, `\(\frac{3}{5} + \frac{1}{5} =\) ?`, true},
 		{fraction, firstSum, `$\frac{2}{5} + \frac{2}{5} =$ ?`, false},
 		{fraction, firstSum, `$\frac{1}{8} + \frac{3}{8} =$ ?`, false},
@@ -301,6 +309,7 @@ var measurementDecisions = []practiceDecisionCase{
 	{"geo.basic.angle_measure", 1, "sketch_protractor", "to sketch an angle of"},
 	{"arith.time.elapsed", 2, "start_time", " ends at .*What time did it start"},
 	{"arith.time.elapsed", 2, "finish_time", " starts at .* and lasts "},
+	{"arith.money.change", 2, "two_prices", " costs .* and .* costs .*Paid with a .* bill"},
 	{"geo.quad.perimeter", 1, "perimeter_side", "has a perimeter of .*What is its width"},
 	{"geo.quad.area", 2, "area_side", "has an area of .*What is its width"},
 	{"geo.quad.area", 2, "compare_areas", "both have a perimeter of .*more square meters"},
@@ -468,7 +477,7 @@ func TestGrade4PracticeDecisionRecoverySentinel(t *testing.T) {
 	t.Run("angle-pair", checkAnglePair)
 	t.Run("trade-count", checkTradeContrast)
 	cases := append(append([]practiceDecisionCase{}, arithmeticDecisions...), measurementDecisions...)
-	if len(cases) != 52 || len(g4Decisions) != len(cases) {
+	if len(cases) != 53 || len(g4Decisions) != len(cases) {
 		t.Fatalf("decision coverage: %d cases for %d active roles", len(cases), len(g4Decisions))
 	}
 	seen := make(map[string]bool)

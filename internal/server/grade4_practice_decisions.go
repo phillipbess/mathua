@@ -26,6 +26,7 @@ var g4Decisions = map[string]g4DecisionSection{
 	"sketch_protractor":  {"geo.basic.angle_measure", 1},
 	"start_time":         {"arith.time.elapsed", 2},
 	"finish_time":        {"arith.time.elapsed", 2},
+	"two_prices":         {"arith.money.change", 2},
 	"perimeter_side":     {"geo.quad.perimeter", 1},
 	"area_side":          {"geo.quad.area", 2},
 	"compare_areas":      {"geo.quad.area", 2},
@@ -93,6 +94,12 @@ func g4PracticeDecision(concept string, kp int, p generator.Problem) string {
 		}
 	case "arith.time.elapsed":
 		role = p.Facts["unknown"]
+	case "arith.money.change":
+		// A single price still exercises counting up, but skips finding
+		// the total. Only preserve that extra step when it was present.
+		if p.Facts["items"] == "2" {
+			role = "two_prices"
+		}
 	case "geo.quad.perimeter":
 		if p.Facts["length"] != "" && p.Facts["width"] != "" {
 			role = "perimeter_side"
@@ -183,12 +190,21 @@ func g4MultiStepDecision(kp int, facts map[string]string) string {
 	return facts["kind"]
 }
 
+var g4StoryPrice = regexp.MustCompile(`\$[0-9]+\.[0-9]{2}\b`)
 var g4StoryNumber = regexp.MustCompile(`\b[0-9]+\b`)
 var g4ComparisonChange = regexp.MustCompile(`\b([0-9]+) (times as |more |[a-z]+ longer than )`)
 
 // Saved stems and client exclusions do not carry generator facts. Preserve
 // the role of each operand even when the story gives the comparison first.
 func g4StoryCalcKey(concept, question string) string {
+	if concept == "arith.money.change" {
+		prices := g4StoryPrice.FindAllString(generator.QuestionStem(question), 4)
+		if len(prices) != 3 {
+			return ""
+		}
+		a, b, bill := prices[0], prices[1], prices[2]
+		return "change:" + bill + "-" + min(a, b) + "-" + max(a, b)
+	}
 	numbers := g4StoryNumber.FindAllString(question, 3)
 	if len(numbers) != 2 {
 		return ""
