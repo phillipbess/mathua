@@ -1956,14 +1956,30 @@ func grade4SymmetryProblem(kp int) generator.Problem {
 		}
 	}
 
-	// KP 2 (and mixed KP 0): authentic Grade 4 shape, composite-figure and
-	// block-letter symmetry counts (43 genuinely distinct items; zero fake
-	// side-length swaps, zero worked-example echoes and zero above-grade terms).
-	type symCountSpec struct {
-		prompt string
-		lines  int
-		why    string
+	// Keep the answer groups equally likely even though their sizes differ.
+	group := grade4SymmetryCountPools[rand.Intn(len(grade4SymmetryCountPools))]
+	spec := group[rand.Intn(len(group))]
+	return generator.Problem{
+		Question:    spec.prompt,
+		Answer:      strconv.Itoa(spec.lines),
+		Explanation: spec.why,
+		Facts: map[string]string{
+			"lines":  strconv.Itoa(spec.lines),
+			"answer": strconv.Itoa(spec.lines),
+		},
+		KPOrdinal: kp,
 	}
+}
+
+type symCountSpec struct {
+	prompt string
+	lines  int
+	why    string
+}
+
+// The same 41 entries supply KP 2 and the count questions in mixed KP 0.
+// Group once so coverage can be checked independently of random draws.
+var grade4SymmetryCountPools = func() [4][]symCountSpec {
 	positiveShapes := []symCountSpec{
 		{"How many lines of symmetry does a regular hexagon (6 equal sides and 6 equal angles) have?", 6, "A regular hexagon has 6 lines of symmetry: 3 connecting opposite corners and 3 connecting midpoints of opposite sides."},
 		{"How many lines of symmetry does a regular octagon (8 equal sides and 8 equal angles) have?", 8, "A regular octagon has 8 lines of symmetry: 4 connecting opposite corners and 4 connecting midpoints of opposite sides."},
@@ -2020,25 +2036,5 @@ func grade4SymmetryProblem(kp int) generator.Problem {
 			multiLineShapes = append(multiLineShapes, s)
 		}
 	}
-	var spec symCountSpec
-	switch rand.Intn(4) {
-	case 0:
-		spec = zeroShapes[rand.Intn(len(zeroShapes))]
-	case 1:
-		spec = oneLineShapes[rand.Intn(len(oneLineShapes))]
-	case 2:
-		spec = twoLineShapes[rand.Intn(len(twoLineShapes))]
-	default:
-		spec = multiLineShapes[rand.Intn(len(multiLineShapes))]
-	}
-	return generator.Problem{
-		Question:    spec.prompt,
-		Answer:      strconv.Itoa(spec.lines),
-		Explanation: spec.why,
-		Facts: map[string]string{
-			"lines":  strconv.Itoa(spec.lines),
-			"answer": strconv.Itoa(spec.lines),
-		},
-		KPOrdinal: kp,
-	}
-}
+	return [4][]symCountSpec{zeroShapes, oneLineShapes, twoLineShapes, multiLineShapes}
+}()

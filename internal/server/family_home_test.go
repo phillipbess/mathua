@@ -1006,7 +1006,40 @@ func checkMeasureRotation(t *testing.T) {
 	}
 }
 
+func checkRoundingMark(t *testing.T) {
+	h, _ := durableFixture(t, true)
+	who := h.profile(t, true)
+	const prompt = "Round 84,806 to the nearest 1,000."
+	for i, tc := range []struct{ question, mark, want string }{
+		{prompt, "above", "above"},
+		{prompt, "below", "below"}, // Preserve an incorrect mark without correcting it.
+		{"Round 7500 to the nearest 1000.", "at", "at"},
+		{prompt, "", ""},
+		{prompt, "right", ""},
+		{"Round 84,806 to the nearest 100.", "above", ""},
+		{"Round 100,000 to the nearest 1,000.", "above", ""},
+	} {
+		payload := fmt.Sprintf(`{"concept_id":"arith.round.thousands","kp_index":0,"client_seq":%d,"pending_question":{"question":%q},"draft":"85","visual_draft":{"round_region":%q,"compare_left":2}}`, i+1, tc.question, tc.mark)
+		familyRequest(t, h, who, "POST", "/api/study/lesson-state", payload, 200)
+		raw := familyRequest(t, h, who, "GET", "/api/study/lesson-state?concept=arith.round.thousands", "", 200)
+		var saved struct {
+			State struct {
+				Draft  string
+				Visual map[string]any `json:"visual_draft"`
+			}
+		}
+		if err := json.Unmarshal([]byte(raw), &saved); err != nil {
+			t.Fatal(err)
+		}
+		mark, _ := saved.State.Visual["round_region"].(string)
+		if mark != tc.want || saved.State.Draft != "85" || len(saved.State.Visual) > 1 || (tc.want == "" && saved.State.Visual != nil) {
+			t.Fatalf("mark %q on %q returned %q and %v, want %q", tc.mark, tc.question, saved.State.Draft, saved.State.Visual, tc.want)
+		}
+	}
+}
+
 func TestGrade4VisualDraftCompareAndSubZerosSentinel(t *testing.T) {
+	t.Run("rounding-mark", checkRoundingMark)
 	t.Run("measure-rotation", checkMeasureRotation)
 	t.Run("unfinished working boxes", checkLessonWorkingBoxes)
 	h, _ := durableFixture(t, true)

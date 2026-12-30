@@ -730,6 +730,27 @@ export default function LessonEvidence({
                   <p data-report-text="">{courseTopicsWithIndependentChecks} Grade 4 {courseTopicsWithIndependentChecks === 1 ? 'topic has' : 'topics have'} independent checks on record.</p>
                 )}
               </div>
+              <div data-report-block="" data-next="">
+                <h3 data-report-text="h3">Next from Mathua</h3>
+                <p data-report-text="">{weeklyNext || 'The next assignment is unavailable. Reopen the report to check again.'}</p>
+                {!controls?.paused_until && !pauseChanged && (weekly.next_reason || decision?.reason) && (
+                  <p data-report-text="">{weekly.next_reason || decision?.reason}</p>
+                )}
+                {!controls?.paused_until && !pauseChanged && (weekly.due_review_count ?? 0) > 0 && (
+                  <p data-report-text="">
+                    Due for review right now: {weekly.due_review_count} {weekly.due_review_count === 1 ? 'skill' : 'skills'}
+                    {weekly.due_review_titles && weekly.due_review_titles.length > 0
+                      ? ` (${weekly.due_review_titles.join(', ')}${(weekly.due_review_count ?? 0) > weekly.due_review_titles.length ? ` +${(weekly.due_review_count ?? 0) - weekly.due_review_titles.length} more` : ''})`
+                      : ''}. Mathua chooses the highest-priority task next, which may be a different skill.
+                  </p>
+                )}
+              </div>
+              {!controls?.paused_until && !pauseChanged && stance && (
+                <div data-report-block="" data-testid="parent-stance">
+                  <h3 data-report-text="h3">Parent stance · {stance.headline}</h3>
+                  <p data-report-text="">{stance.reason}</p>
+                </div>
+              )}
               {showStrandMap && (
                 <div data-report-block="" data-testid="course-strand-map">
                   <h3 data-report-text="h3">By math strand</h3>
@@ -833,27 +854,6 @@ export default function LessonEvidence({
                   ? [gapsBlock, strengthsBlock]
                   : [strengthsBlock, gapsBlock]
               })()}
-              <div data-report-block="" data-next="">
-                <h3 data-report-text="h3">Next from Mathua</h3>
-                <p data-report-text="">{weeklyNext || 'The next assignment is unavailable. Reopen the report to check again.'}</p>
-                {!controls?.paused_until && !pauseChanged && (weekly.next_reason || decision?.reason) && (
-                  <p data-report-text="">{weekly.next_reason || decision?.reason}</p>
-                )}
-                {!controls?.paused_until && !pauseChanged && (weekly.due_review_count ?? 0) > 0 && (
-                  <p data-report-text="">
-                    Due for review right now: {weekly.due_review_count} {weekly.due_review_count === 1 ? 'skill' : 'skills'}
-                    {weekly.due_review_titles && weekly.due_review_titles.length > 0
-                      ? ` (${weekly.due_review_titles.join(', ')}${(weekly.due_review_count ?? 0) > weekly.due_review_titles.length ? ` +${(weekly.due_review_count ?? 0) - weekly.due_review_titles.length} more` : ''})`
-                      : ''}. Mathua chooses the highest-priority task next, which may be a different skill.
-                  </p>
-                )}
-              </div>
-              {!controls?.paused_until && !pauseChanged && stance && (
-                <div data-report-block="" data-testid="parent-stance">
-                  <h3 data-report-text="h3">Parent stance · {stance.headline}</h3>
-                  <p data-report-text="">{stance.reason}</p>
-                </div>
-              )}
               {courseWeekly && hasOtherTopicActivity && (
                 <div data-report-block="" data-testid="course-weekly-movement">
                   <h3 data-report-text="h3">Course activity · Last 7 days</h3>

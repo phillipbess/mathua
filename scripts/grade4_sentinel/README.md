@@ -57,6 +57,14 @@ Each course replay also grades every displayed option on the sampled choice ques
 
 `PracticeRestartPrefersUnseenStems` compares the actual calculation across story changes, with and without a local exclusion list. `SentinelNoBareSolutionFirstCue` checks the first move on an error. General help stays separate from claims about a child's mistake. Keep the task, a plausible wrong turn and a nearby valid control together when revising these checks.
 
+## Connections between skills
+
+`GraphSkillDemandAndRecoverySentinel` checks what an actual question requires. A second miss can pause a lesson without locking earlier work. Two different questions that show the same specific difficulty can lead back to an earlier skill. When changing a rule, include a nearby problem that uses different skills and a plausible answer that has more than one explanation. A proposed practice credit is an observation. Keep FIRe in shadow mode. It cannot move an independent check or light a star.
+
+The parent summary puts the assigned task and parent guidance above the topic lists. A reason based on placement names a real supporting skill without claiming a correct answer on that skill. The feedback checks separate the original response, ungraded exploration and the new draft. For example, after a miss a learner can shade fraction bars before seeing the worked answer. That shading must never change the score or the new answer.
+
+`SymmetryCountPool` checks each of the 41 authored prompts directly. The separate generator test checks how frequently learners see each answer group. An intentional change to a prompt pool should preserve both kinds of evidence.
+
 ## Investigating a failure
 
 Read `journey-latest.json` for the failing stage, commit, tree, runner fingerprint and seed. Set `NIGHTFALL_REPLAY_SEED` to the recorded integer to replay the paired generator sample. Independent fresh draws, timing and live sessions can change. On failure, look up the runner file, function and line under `location` on that revision. A browser policy error is tagged separately. The check keeps the app's content security policy enabled. For Review and Timed Quiz it first verifies that a draft exists and then observes its removal after grading. Browser logs and credentials are excluded from the receipt.

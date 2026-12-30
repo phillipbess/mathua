@@ -24,6 +24,7 @@ var (
 	grade4SubZerosDirectRe = regexp.MustCompile(`(?i)What is ([\d,]+) minus ([\d,]+)\?`)
 	grade4SubZerosMissRe   = regexp.MustCompile(`(?i)^([\d,]+) minus a number equals ([\d,]+)\.`)
 	grade4SubZerosWordRe   = regexp.MustCompile(`(?i)goal of ([\d,]+) dollars and has raised ([\d,]+) dollars`)
+	grade4RoundLineRe      = regexp.MustCompile(`(?i)^Round [1-9]\d?,?\d{3} to the nearest 1,?000\.`)
 )
 
 type grade4PendingQuestion struct {
@@ -45,6 +46,7 @@ type grade4VisualDraft struct {
 	SubTradeH          int               `json:"sub_trade_h,omitempty"`
 	SubTradeT          int               `json:"sub_trade_t,omitempty"`
 	ProtractorRotation int               `json:"protractor_rotation,omitempty"`
+	RoundRegion        string            `json:"round_region,omitempty"`
 }
 
 type grade4LessonBookmarkState struct {
@@ -231,6 +233,15 @@ func sanitizeGrade4VisualDraft(conceptID string, pending *grade4PendingQuestion,
 		return nil
 	}
 	switch conceptID {
+	case "arith.round.thousands":
+		if grade4RoundLineRe.MatchString(pending.Question) {
+			switch vd.RoundRegion {
+			case "below", "at", "above":
+				// Keep the learner's mark, even when it disagrees with the answer.
+				return &grade4VisualDraft{RoundRegion: vd.RoundRegion}
+			}
+		}
+		return nil
 	case "geo.basic.angle_measure":
 		r := vd.ProtractorRotation
 		if r <= 0 || r > 180 || r%5 != 0 || !g4MeasureRays.MatchString(pending.Question) {

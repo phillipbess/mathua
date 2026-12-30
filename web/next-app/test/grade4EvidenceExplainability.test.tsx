@@ -340,6 +340,13 @@ describe('Grade 4 Evidence Explainability (Step 1)', () => {
     expect(summary).not.toHaveTextContent(/observed across 2 questions/)
     expect(summary).not.toHaveTextContent(/latest miss note/)
     expect(screen.getByTestId('parent-stance')).toHaveTextContent(/3-minute home check/)
+    const headings = Array.from(summary.querySelectorAll('h3'), h => h.textContent)
+    const firstDetails = headings.indexOf('By math strand')
+    expect(firstDetails).toBeGreaterThan(0)
+    for (const title of ['Next from Mathua', 'Parent stance · 3-minute home check']) {
+      expect(headings.indexOf(title)).toBeGreaterThan(headings.indexOf('Course overview'))
+      expect(headings.indexOf(title)).toBeLessThan(firstDetails)
+    }
     expect(screen.getByTestId('course-weekly-movement')).toHaveTextContent(/2 active topics · 2 of 4 independent checks correct · 3 practice items/)
     expect(screen.getByTestId('course-weekly-movement')).toHaveTextContent(/Confirmed retained this week: Equivalent fractions/)
     expect(summary).toHaveTextContent(/Ask at home · Compare fractions/)
@@ -358,6 +365,9 @@ describe('Grade 4 Evidence Explainability (Step 1)', () => {
     const html = await readBlob(createObjectURL.mock.calls[0][0])
     expect(html).toContain('By math strand')
     expect(html).toContain('Parent stance · 3-minute home check')
+    expect(html).toContain('Next from Mathua')
+    expect(html.indexOf('Next from Mathua')).toBeLessThan(html.indexOf('By math strand'))
+    expect(html.indexOf('Parent stance · 3-minute home check')).toBeLessThan(html.indexOf('By math strand'))
     expect(html).toContain('Course activity · Last 7 days')
     expect(html).toContain('2 active topics · 2 of 4 independent checks correct · 3 practice items')
     expect(html).toContain('Recent missed examples across Grade 4 topics')
@@ -564,7 +574,7 @@ describe('Grade 4 Evidence Explainability (Step 1)', () => {
         corrections: 0,
         retention: { checks: 0, in_window: 0, state: 'waiting', summary: 'There is no delayed result on record yet.' },
         next: 'Resume “Four-digit addition” where the learner left off.',
-        next_reason: 'Saved lesson work opens first when returning to Learn. Later in Mathua\'s queue: Learn “Finding missing addends” (Ready to try next based on placement; earlier skills are still provisional).',
+        next_reason: 'Saved lesson work opens first when returning to Learn. Later in Mathua\'s queue: Learn “Finding missing addends” (This lesson builds on “Two-digit addition”. The starting check suggests it’s ready to try).',
         resume_concept_id: 'arith.add.four_digit',
         resume_title: 'Four-digit addition',
         lantern_placement: 2,
@@ -614,7 +624,7 @@ describe('Grade 4 Evidence Explainability (Step 1)', () => {
     expect(summary).toHaveTextContent('74 topics in the course')
     expect(summary.textContent ?? '').not.toContain('74 reviewed Grade 4 topics')
     expect(summary).toHaveTextContent('Resume “Four-digit addition” where the learner left off.')
-    expect(summary).toHaveTextContent('Later in Mathua\'s queue: Learn “Finding missing addends” (Ready to try next based on placement; earlier skills are still provisional).')
+    expect(summary).toHaveTextContent('Later in Mathua\'s queue: Learn “Finding missing addends” (This lesson builds on “Two-digit addition”. The starting check suggests it’s ready to try).')
     fireEvent.click(screen.getByRole('button', { name: 'Pause lessons' }))
     await screen.findByRole('button', { name: 'Resume lessons' })
     expect(summary).toHaveTextContent('Ask at home · Two-digit multiplication (optional)')

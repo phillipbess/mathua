@@ -55,9 +55,15 @@ export function stemWithoutChoices(question: string): string {
   const noTag = question
     .replace(VISUAL_TAG_RE, '')
     .replace(SCALED_BAR_DATA_RE, '$1. Use the graph below.')
-  if (!parseChoices(noTag)) return noTag
-  const cut = noTag.search(/\n\n[A-E]\)\s/)
-  return cut === -1 ? noTag : noTag.slice(0, cut).trimEnd()
+  return problemStem(noTag)
+}
+
+// A new order of choices alone is the same problem. Different rays or
+// different bar values can share the same printed instructions.
+export function problemStem(question: string): string {
+  if (!parseChoices(question)) return question
+  const cut = question.search(/\n\n[A-E]\)\s/)
+  return cut === -1 ? question : question.slice(0, cut).trimEnd()
 }
 
 // Hide only a second copy of a verdict already printed in the heading.

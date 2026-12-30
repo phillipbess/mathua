@@ -1062,8 +1062,13 @@ func TestGrade4SentinelNoBareSolutionFirstCue(t *testing.T) {
 			}},
 		{group: "D", conceptID: "geo.basic.angle_measure", section: "KP1_degree_count",
 			question: "Use the protractor to sketch an angle of 130 degrees.", expected: "130", probes: []cueProbe{
-				{"one_degree", "131", []string{"131 degrees", "adjust by 1 degree"}, []string{"by 1 degrees"}},
-				{"five_degrees", "125", []string{"125 degrees", "adjust by 5 degrees"}, nil},
+				{"one_degree", "131", []string{"131 degrees", "1 degree away", "130", "?"}, []string{"1 degrees away", "adjust", "move the ray"}},
+				{"five_degrees", "125", []string{"125 degrees", "5 degrees away", "130", "?"}, []string{"adjust", "move the ray"}},
+			}},
+		{group: "D", conceptID: "stat.data.line_plot", section: "KP1_checked_plot",
+			question: "Make a line plot (shell lengths in inches, scale 0 to 2 by 1/4) for these 5 measurements: 1/2, 1/4, 1 1/4, 1/4, 1 1/4. Place one X above the matching tick for each measurement.", expected: "1/4:2, 2/4:1, 1 1/4:2", probes: []cueProbe{
+				{"short", "1/4:1, 2/4:1, 1 1/4:2", []string{"4 X-marks", "5 measurements", "missing", "?"}, []string{"Place one X", "add an X", "1/4:2"}},
+				{"extra", "1/4:3, 2/4:1, 1 1/4:2", []string{"6 X-marks", "5 measurements", "extra", "?"}, []string{"Place one X", "add an X", "1/4:2"}},
 			}},
 		{group: "C", conceptID: "arith.factor.find", section: "KP2_all_factors_choice",
 			question: "Which list shows ALL factors of 20?\n\nA) 20, 40, 60, 80\n\nB) 1, 2, 4, 5, 10, 20\n\nC) 2, 4, 5, 10\n\nD) 1, 2, 4, 5, 10", expected: "1, 2, 4, 5, 10, 20", probes: []cueProbe{

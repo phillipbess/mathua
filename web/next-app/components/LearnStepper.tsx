@@ -17,13 +17,13 @@ const LanternLesson = dynamic(() => import('./LanternLesson'))
 const VisualFigure = dynamic(() => import('./visual/VisualFigure'), { ssr: false })
 import ChoiceOptions from './ChoiceOptions'
 import FractionPracticeVisual, { parseComparePrompt, sanitizeCompareBarsDraft } from './grade4/FractionPracticeVisual'
-import PlaceValuePracticeVisual, { parseRoundThousandsPrompt, sanitizeSubZerosDraft } from './grade4/PlaceValuePracticeVisual'
+import PlaceValuePracticeVisual, { parseRoundThousandsPrompt, sanitizeRoundLineDraft, sanitizeSubZerosDraft } from './grade4/PlaceValuePracticeVisual'
 import MultiplicationPracticeVisual, { parseMultTriplePrompt } from './grade4/MultiplicationPracticeVisual'
 import DivisionMixedPracticeVisual, { MixedNumberPrediction, parseDivLongPrompt, parseMixedSubPrompt } from './grade4/DivisionMixedPracticeVisual'
 import OAPracticeVisual from './grade4/OAPracticeVisual'
 import { LessonBoxes, sameScratchBoxes, scratchBoxDraft, type BoxUpdate } from './grade4/lessonBoxes'
 import Slice2PracticeVisual, { isSlice2InteractiveSubmission, questionExceedsTwoWholes, sanitizeHundredGridDraft, sanitizeMeasureDraft } from './grade4/Slice2PracticeVisual'
-import { parseChoices, repeatsVerdict, stemWithoutChoices, substantiveGraderFeedback } from '../lib/choices'
+import { parseChoices, problemStem, repeatsVerdict, stemWithoutChoices, substantiveGraderFeedback } from '../lib/choices'
 import ConceptReference from './ConceptReference'
 import PrerequisitePanel from './PrerequisitePanel'
 import { familyPauseActive, getLessonKPs, getLessonPractice, getLessonReadiness, getNext, submitStudyAnswer, getProgress, getErrorStatus, getTopicLockedPrerequisites, isFamilyCooldownError, isFamilyPausedError, getLessonState, saveLessonState, clearLessonState, type EligibilityPrereq, type Grade4LessonState, type Grade4VisualDraft, type KpInfo, type PracticeQuestion, type ReadinessRes, type ConceptProgress } from '../lib/api'
@@ -224,6 +224,9 @@ function sanitizeBookmarkVisualDraft(
   if (conceptId === 'arith.sub.zeros') {
     return sanitizeSubZerosDraft(pendingQuestion.question, draft)
   }
+  if (conceptId === 'arith.round.thousands') {
+    return sanitizeRoundLineDraft(pendingQuestion.question, draft)
+  }
   if (conceptId === 'geo.basic.angle_measure') {
     return sanitizeMeasureDraft(pendingQuestion.question, draft)
   }
@@ -241,10 +244,12 @@ function visualDraftEqual(a?: Grade4VisualDraft, b?: Grade4VisualDraft): boolean
     && (a.sub_trade_th ?? 0) === (b.sub_trade_th ?? 0)
     && (a.sub_trade_h ?? 0) === (b.sub_trade_h ?? 0)
     && (a.sub_trade_t ?? 0) === (b.sub_trade_t ?? 0)
+    && a.round_region === b.round_region
+    && a.protractor_rotation === b.protractor_rotation
     && sameScratchBoxes(a.scratch_boxes, b.scratch_boxes)
 }
 
-type LocalFeedback = { kpIndex?: number; correct?: boolean; consecutiveMiss?: number; question: string; answer: string; text: string; expected: string; diagnosis: string }
+type LocalFeedback = { kpIndex?: number; correct?: boolean; consecutiveMiss?: number; question: string; answer: string; text: string; expected: string; diagnosis: string; model?: Grade4VisualDraft }
 
 // Only accept a role for the section that served it. The answer response
 // identifies the decision after grading, including on an idempotent replay.
@@ -432,7 +437,14 @@ function promptNeedsRegroup(conceptId: string, question: string): boolean {
   return false
 }
 
-function localFeedback(f: LocalFeedback | undefined, section: number): LocalFeedback | undefined {
+// Keep the submitted diagram separate from the retry. Free-form scratch
+// notes belong only to the active draft, never to the correction history.
+function correctionModel(conceptId: string, question: string, draft?: Grade4VisualDraft) {
+  if (!draft || draft.scratch_boxes) return undefined
+  return sanitizeBookmarkVisualDraft(conceptId, { question }, draft)
+}
+
+function localFeedback(f: LocalFeedback | undefined, section: number, conceptId: string): LocalFeedback | undefined {
   if (!f || typeof f.question !== 'string' || typeof f.answer !== 'string' ||
     typeof f.text !== 'string' || typeof f.expected !== 'string' || typeof f.diagnosis !== 'string') return undefined
   // Older bookmarks only kept responses from the current section.
@@ -441,7 +453,8 @@ function localFeedback(f: LocalFeedback | undefined, section: number): LocalFeed
   if (f.correct !== undefined && typeof f.correct !== 'boolean') return undefined
   if (f.consecutiveMiss !== undefined && (!Number.isInteger(f.consecutiveMiss) || f.consecutiveMiss < 0)) return undefined
   const { question, answer, text, expected, diagnosis, correct, consecutiveMiss } = f
-  return { kpIndex, question, answer, text, expected, diagnosis, correct, consecutiveMiss }
+  const model = correctionModel(conceptId, question, f.model)
+  return { kpIndex, question, answer, text, expected, diagnosis, correct, consecutiveMiss, model }
 }
 
 interface LocalGrade4LessonState extends Grade4LessonState {
@@ -506,9 +519,9 @@ function readLocalLessonState(conceptId: string): LocalGrade4LessonState | null 
       visual_draft: visualDraft,
       client_seq: clientSeq,
       local_dirty: parsed.local_dirty === true,
-      correction: localFeedback(parsed.correction, kpIndex),
+      correction: localFeedback(parsed.correction, kpIndex, conceptId),
       earlier: Array.isArray(parsed.earlier)
-        ? parsed.earlier.slice(-5).map(item => localFeedback(item, kpIndex)).filter(item => item !== undefined)
+        ? parsed.earlier.slice(-5).map(item => localFeedback(item, kpIndex, conceptId)).filter(item => item !== undefined)
         : undefined,
     }
   } catch {
@@ -1181,11 +1194,12 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
           local.answered === resumed.answered && local.correct === resumed.correct &&
           local.pending_question?.question === first.question
           ? [...(local.earlier ?? []), local.correction].filter(prev =>
-            stemWithoutChoices(prev.question) !== stemWithoutChoices(first.question))
+            problemStem(prev.question) !== problemStem(first.question))
           : []
         const lastCorrection: QEntry[] = restoredList.map((prev, idx) => ({
           key: nextKey(), kind: 'q' as const, kpIndex: prev.kpIndex ?? resumed.kp_index, q: { question: prev.question },
           answer: prev.answer, checking: false, servedAt: Date.now(),
+          visualDraft: prev.model,
           feedback: {
             correct: prev.correct === true,
             consecutiveMiss: prev.correct === true
@@ -1882,6 +1896,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
             consecutiveMiss: res.correct ? 0 : nextSectionMisses,
             question: entry.q.question,
             answer: submittedAnswer.slice(0, 200),
+            model: correctionModel(conceptId, entry.q.question, latestVisualDraft),
             text: res.explanation || '',
             expected: res.expected_answer ?? '',
             diagnosis: res.diagnosis?.trim() || (res.correct ? '' : substantiveGraderFeedback(res.feedback)) || '',
@@ -2929,23 +2944,88 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
           const gateWorkedAnswer = Boolean(family && locked && qe.feedback && !qe.feedback.correct && missCue)
           const workedAnswerVisible = !gateWorkedAnswer || Boolean(revealedWorkedAnswers[qe.key])
           const visualLocked = locked && workedAnswerVisible
-          const visualDisabled = blocked || qe.checking || (locked && !workedAnswerVisible)
+          const cueOnly = !workedAnswerVisible
           const showProofAfterCue = family && qe.feedback?.correct === false
-          const placeVisual = family && (
-            <PlaceValuePracticeVisual
-              key={`pv-${qe.key}:${qe.servedAt}`}
-              conceptId={conceptId}
-              question={qe.q.question}
-              locked={visualLocked}
-              disabled={visualDisabled}
-              fadeReference={consecutive >= 1}
-              visualDraft={qe.visualDraft}
-              onVisualDraftChange={conceptId === 'arith.sub.zeros' ? vd => setEntry(qe.key, { visualDraft: vd }) : undefined}
-            />
+          const isSlice2Interactive = family && isSlice2InteractiveSubmission(conceptId, qe.q.question)
+          // The learner may explore a cue locally. Only the open problem can
+          // write an answer or a draft. Keep proofs behind Show worked answer.
+          const visualDisabled = blocked || qe.checking
+          const fade = !locked && consecutive >= 1
+          const visuals = family && (
+            <>
+              <FractionPracticeVisual
+                key={`frac-${qe.key}:${qe.servedAt}`}
+                conceptId={conceptId}
+                question={qe.q.question}
+                value={qe.answer}
+                onChange={v => { if (!locked) setEntry(qe.key, { answer: v, error: '' }) }}
+                locked={visualLocked}
+                disabled={visualDisabled}
+                correct={qe.feedback?.correct}
+                expectedAnswer={workedAnswerVisible ? qe.feedback?.expected : undefined}
+                fadeReference={fade}
+                cueOnly={cueOnly}
+                visualDraft={qe.visualDraft}
+                onVisualDraftChange={!locked && conceptId === 'frac.ops.compare' ? vd => setEntry(qe.key, { visualDraft: vd }) : undefined}
+              />
+              {workedAnswerVisible && (
+                <PlaceValuePracticeVisual
+                  key={`pv-${qe.key}:${qe.servedAt}`}
+                  conceptId={conceptId}
+                  question={qe.q.question}
+                  locked={locked}
+                  disabled={visualDisabled}
+                  fadeReference={fade}
+                  visualDraft={qe.visualDraft}
+                  onVisualDraftChange={locked ? undefined : vd => setEntry(qe.key, { visualDraft: vd })}
+                />
+              )}
+              {workedAnswerVisible && (
+                <LessonBoxes.Provider value={[qe.visualDraft?.scratch_boxes ?? {}, update => editBoxes(qe, update)]}>
+                  <MultiplicationPracticeVisual
+                    conceptId={conceptId}
+                    question={qe.q.question}
+                    locked={locked}
+                    disabled={visualDisabled}
+                    fadeReference={fade}
+                  />
+                  <DivisionMixedPracticeVisual
+                    conceptId={conceptId}
+                    question={qe.q.question}
+                    locked={locked}
+                    disabled={visualDisabled}
+                    fadeReference={fade}
+                  />
+                  <OAPracticeVisual
+                    conceptId={conceptId}
+                    question={qe.q.question}
+                    locked={locked}
+                    disabled={visualDisabled}
+                    fadeReference={fade}
+                  />
+                </LessonBoxes.Provider>
+              )}
+              {cueOnly && conceptId === 'prealg.func.rule' && (
+                <OAPracticeVisual conceptId={conceptId} question={qe.q.question} locked />
+              )}
+              <Slice2PracticeVisual
+                key={`${qe.key}:${qe.servedAt}:${cueOnly}`}
+                conceptId={conceptId}
+                question={qe.q.question}
+                locked={visualLocked || (locked && isSlice2Interactive)}
+                cueOnly={cueOnly}
+                disabled={visualDisabled}
+                fadeReference={fade}
+                value={qe.answer}
+                onAnswerChange={locked ? undefined : v => setEntry(qe.key, { answer: v })}
+                visualDraft={qe.visualDraft}
+                onVisualDraftChange={!locked && (conceptId === 'arith.dec.add' || conceptId === 'geo.basic.angle_measure')
+                  ? vd => setEntry(qe.key, { visualDraft: vd }) : undefined}
+              />
+            </>
           )
           const options = parseChoices(qe.q.question)
           const hasChoices = options !== null
-          const isSlice2Interactive = family && isSlice2InteractiveSubmission(conceptId, qe.q.question)
           const isDivRemainder = family && asksForQuotientAndRemainder(conceptId, qe.q.question)
           const familyWholeNumber = family && !hasChoices && !isSlice2Interactive && !isDivRemainder && format.inputMode === 'numeric' && (!conceptId.startsWith('frac.') || conceptId === 'frac.basics.parts') && !conceptId.startsWith('arith.dec.') && conceptId !== 'stat.data.line_plot'
           const practiceHint = hasChoices
@@ -2976,61 +3056,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
                   <ReadAloudButton text={promptStem} />
                 </div>
               )}
-              {family && (
-                <>
-                  <FractionPracticeVisual
-                    key={`frac-${qe.key}:${qe.servedAt}`}
-                    conceptId={conceptId}
-                    question={qe.q.question}
-                    value={qe.answer}
-                    onChange={v => setEntry(qe.key, { answer: v, error: '' })}
-                    locked={visualLocked}
-                    disabled={visualDisabled}
-                    correct={qe.feedback?.correct}
-                    expectedAnswer={workedAnswerVisible ? qe.feedback?.expected : undefined}
-                    fadeReference={consecutive >= 1}
-                    visualDraft={qe.visualDraft}
-                    onVisualDraftChange={conceptId === 'frac.ops.compare' ? vd => setEntry(qe.key, { visualDraft: vd }) : undefined}
-                  />
-                  {!showProofAfterCue && placeVisual}
-                  <LessonBoxes.Provider value={[qe.visualDraft?.scratch_boxes ?? {}, update => editBoxes(qe, update)]}>
-                    <MultiplicationPracticeVisual
-                      conceptId={conceptId}
-                      question={qe.q.question}
-                      locked={visualLocked}
-                      disabled={visualDisabled}
-                      fadeReference={consecutive >= 1}
-                    />
-                    <DivisionMixedPracticeVisual
-                      conceptId={conceptId}
-                      question={qe.q.question}
-                      locked={visualLocked}
-                      disabled={visualDisabled}
-                      fadeReference={consecutive >= 1}
-                    />
-                    <OAPracticeVisual
-                      conceptId={conceptId}
-                      question={qe.q.question}
-                      locked={visualLocked}
-                      disabled={visualDisabled}
-                      fadeReference={consecutive >= 1}
-                    />
-                  </LessonBoxes.Provider>
-                  <Slice2PracticeVisual
-                    key={`${qe.key}:${qe.servedAt}`}
-                    conceptId={conceptId}
-                    question={qe.q.question}
-                    locked={visualLocked}
-                    disabled={visualDisabled}
-                    fadeReference={consecutive >= 1}
-                    value={qe.answer}
-                    onAnswerChange={v => setEntry(qe.key, { answer: v })}
-                    visualDraft={qe.visualDraft}
-                    onVisualDraftChange={conceptId === 'arith.dec.add' || (family && conceptId === 'geo.basic.angle_measure')
-                      ? vd => setEntry(qe.key, { visualDraft: vd }) : undefined}
-                  />
-                </>
-              )}
+              {!showProofAfterCue && visuals}
               <ChoiceOptions question={qe.q.question} value={qe.answer} onPick={v => setEntry(qe.key, { answer: v, error: '' })} disabled={locked || blocked || qe.checking} expectedAnswer={family && locked && qe.feedback && workedAnswerVisible ? qe.feedback.expected : undefined} />
               {family && !locked && !blocked && !hasChoices &&
                 (conceptId === 'frac.mixed.add' || conceptId === 'frac.mixed.sub' ||
@@ -3241,9 +3267,10 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
                       </>
                     )
                   })()}
+                  {cueOnly && visuals}
                   {workedAnswerVisible && (
                     <div id={gateWorkedAnswer ? `worked-answer-${qe.key}` : undefined}>
-                      {showProofAfterCue && placeVisual}
+                      {showProofAfterCue && visuals}
                       {family ? (
                         <div className="mt-2 inline-flex flex-wrap items-baseline gap-1.5 text-[15.5px] font-semibold text-[#fff9ec]">
                           <span>Answer:</span>

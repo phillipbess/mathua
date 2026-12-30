@@ -2086,7 +2086,7 @@ func TestGrade4Stage3AtlasSlice2(t *testing.T) {
 	if res := eng.GradeAnswerForQuestion("geo.basic.angle_measure", qAngSketch, "115", "65"); res.Correct || !strings.Contains(res.Diagnosis, "acute") {
 		t.Fatalf("angle_measure sketch must diagnose supplementary 65 for 115: %+v", res)
 	}
-	if res := eng.GradeAnswerForQuestion("geo.basic.angle_measure", qAngSketch, "115", "120"); res.Correct || !strings.Contains(res.Diagnosis, "adjust by 5 degrees") {
+	if res := eng.GradeAnswerForQuestion("geo.basic.angle_measure", qAngSketch, "115", "120"); res.Correct || !strings.Contains(res.Diagnosis, "5 degrees away") || !strings.Contains(res.Diagnosis, "120 degrees") || strings.Contains(res.Diagnosis, "adjust") {
 		t.Fatalf("angle_measure sketch must diagnose near-miss 120 for 115: %+v", res)
 	}
 	qAngAdd := "Two angles sit side by side without overlapping. One measures 105 degrees and the other measures 35 degrees. What is the measure of the combined angle, in degrees?"

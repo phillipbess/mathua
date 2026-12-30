@@ -1140,6 +1140,13 @@ def protractor_recovery(browser, base, db, wire):
             for correct in (False, True):
                 if correct:
                     page.reload()
+                    if not sketch:
+                        # Both measures have the same printed stem. Reopen
+                        # the submitted rays separately from the new scale.
+                        original = re.search(r"\[protractor:(\d+),", first["question"]).group(1)
+                        prior = page.get_by_role("slider", name="Rotate protractor for the checked angle")
+                        expect(prior).to_have_value(original)
+                        expect(page.locator("#protractor-slider")).to_have_count(1)
                 value = answer(page, question, sketch, correct)
                 rows.append((question, value, int(correct), "practice"))
                 deadline = time.monotonic() + 5

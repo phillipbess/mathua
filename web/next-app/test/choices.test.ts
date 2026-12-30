@@ -1,5 +1,16 @@
 import { describe, it, expect } from 'vitest'
-import { optionMathText, parseChoices, stemWithoutChoices } from '../lib/choices'
+import { optionMathText, parseChoices, problemStem, stemWithoutChoices } from '../lib/choices'
+
+it('distinguishes diagram data on resume while ignoring reordered choices', () => {
+  for (const [a, b] of [
+    ['Measure. [protractor:35,75]', 'Measure. [protractor:25,90]'],
+    ['Scaled bar graph (votes): A 2, B 8. How many?', 'Scaled bar graph (votes): A 6, B 4. How many?'],
+  ]) {
+    expect(stemWithoutChoices(a)).toBe(stemWithoutChoices(b))
+    expect(problemStem(a)).not.toBe(problemStem(b))
+    expect(problemStem(a + '\n\nA) 2\n\nB) 6')).toBe(problemStem(a + '\n\nA) 6\n\nB) 2'))
+  }
+})
 
 describe('parseChoices', () => {
   it('parses trailing "A) …" option blocks', () => {

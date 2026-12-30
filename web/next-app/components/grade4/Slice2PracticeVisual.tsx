@@ -617,7 +617,7 @@ function LinePlotBuilder({ parsed, value, onAnswerChange, locked, disabled }: {
   return (
     <div className="mt-3 rounded-lg border border-[#314870] bg-[#101b35] p-3" data-testid="slice2-lineplot-builder">
       <p className="font-mono text-[11px] uppercase tracking-wider text-[#9bb6de]">
-        {parsed.subject} ({parsed.unit}) — {choosingRemoval ? 'tap a mark to remove it' : 'tap a tick column to place an X'}
+        {parsed.subject} ({parsed.unit}) — {locked ? 'your plotted marks' : choosingRemoval ? 'tap a mark to remove it' : 'tap a tick column to place an X'}
       </p>
 
       <div className="mt-2 flex justify-center">
@@ -625,7 +625,9 @@ function LinePlotBuilder({ parsed, value, onAnswerChange, locked, disabled }: {
           viewBox="0 0 340 180"
           className="w-full max-w-[340px]"
           role="img"
-          aria-label={`Interactive line plot builder for ${parsed.subject} in ${parsed.unit}`}
+          aria-label={locked
+            ? `Your line plot for ${parsed.subject} in ${parsed.unit}. ${parsed.ticks.filter(t => counts[t.num]).map(t => `${t.label}: ${counts[t.num]} ${counts[t.num] === 1 ? 'mark' : 'marks'}`).join(', ') || 'No marks'}`
+            : `Interactive line plot builder for ${parsed.subject} in ${parsed.unit}`}
         >
           <rect x={0} y={0} width={340} height={180} rx={8} fill="#0b1328" />
           <line x1={padX - 8} y1={axisY} x2={width - padX + 8} y2={axisY} stroke="#60a5fa" strokeWidth={2} />
@@ -637,10 +639,10 @@ function LinePlotBuilder({ parsed, value, onAnswerChange, locked, disabled }: {
             return (
               <g
                 key={t.num}
-                role="button"
-                tabIndex={interactive ? 0 : -1}
-                aria-label={`${choosingRemoval ? 'Remove' : 'Add'} X at ${t.label} ${parsed.unit}`}
-                aria-disabled={!interactive || (choosingRemoval && !marks)}
+                role={locked ? undefined : 'button'}
+                tabIndex={locked ? undefined : interactive ? 0 : -1}
+                aria-label={locked ? undefined : `${choosingRemoval ? 'Remove' : 'Add'} X at ${t.label} ${parsed.unit}`}
+                aria-disabled={locked ? undefined : !interactive || (choosingRemoval && !marks)}
                 onClick={() => editColumn(t.num)}
                 onKeyDown={e => {
                   if (interactive && (e.key === 'Enter' || e.key === ' ')) {
@@ -914,7 +916,7 @@ function ProtractorSketchWorkbench({ target, value, onAnswerChange, locked, disa
   return (
     <div className="mt-3 rounded-lg border border-[#314870] bg-[#101b35] p-3" data-testid="slice2-protractor-sketch">
       <p className="font-mono text-[11px] uppercase tracking-wider text-[#9bb6de]">
-        Sketch on the protractor — align the yellow ray with the requested degree mark
+        {locked ? 'Your sketch' : 'Sketch on the protractor — align the yellow ray with the requested degree mark'}
       </p>
 
       <div className="mt-2 flex justify-center">
@@ -922,7 +924,9 @@ function ProtractorSketchWorkbench({ target, value, onAnswerChange, locked, disa
           viewBox="0 0 340 192"
           className="w-full max-w-[340px]"
           role="img"
-          aria-label="Interactive protractor for sketching an angle with one fixed ray at 0 degrees and one movable yellow ray"
+          aria-label={locked
+            ? `Your sketch with the yellow ray at ${rayDeg} degrees`
+            : 'Interactive protractor for sketching an angle with one fixed ray at 0 degrees and one movable yellow ray'}
         >
           <rect x={0} y={0} width={340} height={192} rx={8} fill="#0b1328" />
           <path d={arcPath} fill="rgba(59, 130, 246, 0.14)" stroke="#60a5fa" strokeWidth={1.6} />
@@ -1011,12 +1015,13 @@ export function sanitizeMeasureDraft(question: string, draft?: Partial<Grade4Vis
   return { protractor_rotation: rotation }
 }
 
-function ProtractorWorkbench({ parsed, locked, disabled, fadeReference, instrumentOnly, rotation, onVisualDraftChange }: {
+function ProtractorWorkbench({ parsed, locked, disabled, fadeReference, instrumentOnly, cueOnly, rotation, onVisualDraftChange }: {
   parsed: ParsedAnglePrompt
   locked: boolean
   disabled?: boolean
   fadeReference?: boolean
   instrumentOnly?: boolean
+  cueOnly?: boolean
   rotation?: number
   onVisualDraftChange?: (draft: Grade4VisualDraft | undefined) => void
 }) {
@@ -1103,9 +1108,10 @@ function ProtractorWorkbench({ parsed, locked, disabled, fadeReference, instrume
     }
 
     return (
-      <div className="mt-3 rounded-lg border border-[#314870] bg-[#101b35] p-3" data-testid="slice2-protractor-workbench">
+      <div className="mt-3 rounded-lg border border-[#314870] bg-[#101b35] p-3" data-testid="slice2-protractor-workbench"
+        role="group" aria-label={cueOnly ? 'Check your earlier measurement' : 'Measure this angle'}>
         <p className="font-mono text-[11px] uppercase tracking-wider text-[#9bb6de]">
-          Interactive protractor — align 0° with a ray or read both scale marks
+          {cueOnly ? 'Look again at your checked angle' : 'Interactive protractor — align 0° with a ray or read both scale marks'}
         </p>
 
         {diagram}
@@ -1115,9 +1121,8 @@ function ProtractorWorkbench({ parsed, locked, disabled, fadeReference, instrume
         </p>
 
         <div className="mt-2 flex items-center gap-2">
-          <label htmlFor="protractor-slider" className="sr-only">Rotate protractor</label>
           <input
-            id="protractor-slider"
+            id={cueOnly ? undefined : 'protractor-slider'}
             type="range"
             min={0}
             max={180}
@@ -1126,7 +1131,7 @@ function ProtractorWorkbench({ parsed, locked, disabled, fadeReference, instrume
             aria-valuetext={scaleReading}
             disabled={disabled}
             onChange={e => rotate(Number(e.target.value), false)}
-            aria-label="Rotate protractor"
+            aria-label={cueOnly ? 'Rotate protractor for the checked angle' : 'Rotate protractor'}
             className="w-full accent-[#60a5fa]"
           />
         </div>
@@ -1402,6 +1407,7 @@ export default function Slice2PracticeVisual({
   disabled,
   fadeReference,
   instrumentOnly,
+  cueOnly,
   value,
   onAnswerChange,
   visualDraft,
@@ -1413,6 +1419,7 @@ export default function Slice2PracticeVisual({
   disabled?: boolean
   fadeReference?: boolean
   instrumentOnly?: boolean
+  cueOnly?: boolean
   value?: string
   onAnswerChange?: (val: string) => void
   visualDraft?: Grade4VisualDraft
@@ -1483,6 +1490,7 @@ export default function Slice2PracticeVisual({
         disabled={disabled}
         fadeReference={fadeReference}
         instrumentOnly={instrumentOnly}
+        cueOnly={cueOnly}
       />
     )
   }

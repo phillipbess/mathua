@@ -847,7 +847,7 @@ func buildGrade4ParentStance(
 			suffix = fmt.Sprintf(" +%d more", len(listed)-3)
 			listed = listed[:3]
 		}
-		reason = fmt.Sprintf("The starting check flagged %d %s to focus on (%s%s). Let Mathua guide the next step and check back after a few sessions.", len(placementMissTopics), map[bool]string{true: "topic", false: "topics"}[len(placementMissTopics) == 1], strings.Join(listed, ", "), suffix)
+		reason = fmt.Sprintf("The starting check flagged %d %s to watch (%s%s). Mathua can offer another lesson while you wait for an independent check. Check back after a few sessions.", len(placementMissTopics), map[bool]string{true: "topic", false: "topics"}[len(placementMissTopics) == 1], strings.Join(listed, ", "), suffix)
 	}
 	return &grade4ParentStance{
 		Mode:           "hands_off",

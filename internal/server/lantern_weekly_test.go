@@ -1769,6 +1769,27 @@ func TestGrade4ParentGuidanceMatchesLiveResumeAndPlacementReconciliation(t *test
 	seedPrereqs(u.ID, "arith.add.four_digit", map[string]bool{}, true)
 	seedPrereqs(u.ID, "arith.add.missing_addend", map[string]bool{}, true)
 
+	// A real direct link explains why new work can sit alongside unresolved
+	// practice. Do not imply a direct answer or a pass on an inferred skill.
+	checkReason := func(pick *scheduler.Recommendation) {
+		t.Helper()
+		target := dag.Concept(pick.ConceptID)
+		if target == nil || !strings.Contains(pick.Detail, "starting check suggests") || strings.Contains(pick.Detail, "mastered") {
+			t.Fatalf("expected provisional readiness for %q, got %q", pick.ConceptID, pick.Detail)
+		}
+		for _, prior := range target.Prerequisites {
+			if c := dag.Concept(prior); c != nil && c.Label != "" && strings.Contains(pick.Detail, "“"+c.Label+"”") {
+				return
+			}
+		}
+		t.Fatalf("missing direct prerequisite for %q in %q", pick.ConceptID, pick.Detail)
+	}
+	example := scheduler.RecommendationResponse{Primary: &scheduler.Recommendation{
+		Kind: scheduler.KindLearn, ConceptID: "arith.add.four_digit", Detail: upstreamReadyDetail,
+	}}
+	h.app.refineGrade4RecommendationDetails(u.ID, &example)
+	checkReason(example.Primary)
+
 	// Simulate Codex's exact reproduction: learner answered 1 practice item on
 	// arith.add.four_digit (putting it in LEARNING with a saved study bookmark)
 	// while a sibling concept (e.g. arith.add.missing_addend) is recommended next.
@@ -1832,8 +1853,8 @@ func TestGrade4ParentGuidanceMatchesLiveResumeAndPlacementReconciliation(t *test
 	if err != nil || rec.Primary == nil {
 		t.Fatalf("studyChoice failed: err=%v rec=%+v", err, rec)
 	}
-	if rec.Primary.Kind == scheduler.KindLearn && rec.Primary.Detail != "Ready to try next based on placement; earlier skills are still provisional." {
-		t.Fatalf("expected exact provisional detail, got %q", rec.Primary.Detail)
+	if rec.Primary.Kind == scheduler.KindLearn {
+		checkReason(rec.Primary)
 	}
 	if strings.Contains(rec.Primary.Detail, "everything it needs, you have done") {
 		t.Fatalf("Grade 4 recommendation overstated provisional readiness: %q", rec.Primary.Detail)

@@ -1807,7 +1807,7 @@ func TestGrade4NarrowAnswerGuardAndExpandedPools(t *testing.T) {
 		}
 	}
 
-	// 2. Measure all 5 previously tiny pools across 400 draws per section and verify meaningful variety.
+	// 2. Check the variety a learner can receive through the registry.
 	reg := generator.NewRegistry()
 	genall.Register(reg)
 	type poolTarget struct {
@@ -1836,7 +1836,14 @@ func TestGrade4NarrowAnswerGuardAndExpandedPools(t *testing.T) {
 	}
 	for _, tc := range targets {
 		seen := map[string]bool{}
-		for i := 0; i < 400; i++ {
+		draws := 400
+		if tc.cid == "geo.transform.symmetry" && tc.kp == 2 {
+			// A one-line shape has only a 1/72 chance per draw. Use the
+			// letter check's sample size. TestGrade4SymmetryCountPool also
+			// checks all 41 prompts without depending on chance.
+			draws = 1200
+		}
+		for i := 0; i < draws; i++ {
 			p, err := reg.GenerateContext(tc.cid, generator.GeneratorContext{
 				Difficulty: 0.5,
 				Seed:       int64(71000 + tc.kp*1000 + i),
@@ -1848,7 +1855,7 @@ func TestGrade4NarrowAnswerGuardAndExpandedPools(t *testing.T) {
 			}
 			seen[generator.QuestionStem(p.Question)] = true
 		}
-		t.Logf("pool variety: %s KP %d -> %d distinct stems in 400 draws", tc.cid, tc.kp, len(seen))
+		t.Logf("pool variety: %s KP %d -> %d distinct stems in %d draws", tc.cid, tc.kp, len(seen), draws)
 		if len(seen) < tc.minUniq {
 			t.Errorf("%s KP %d distinct stems = %d, want >= %d", tc.cid, tc.kp, len(seen), tc.minUniq)
 		}
@@ -2764,7 +2771,8 @@ func TestGrade4ExperienceSprintParentInsightAndReviewCap(t *testing.T) {
 		t.Fatalf("course_weekly placement summary = %+v, want 2/5 across 3 topics", cw)
 	}
 	stance, _ := body["stance"].(*grade4ParentStance)
-	if stance == nil || !strings.Contains(stance.Reason, "starting check flagged") {
+	if stance == nil || !strings.Contains(stance.Reason, "starting check flagged") ||
+		!strings.Contains(stance.Reason, "independent check") || !strings.Contains(stance.Reason, "another lesson") {
 		t.Fatalf("expected parent stance to surface starting-check misses, got %+v", stance)
 	}
 	if strings.Contains(stance.Offline, "Two-step trade of 400") || strings.Contains(stance.Offline, "Sketch a quick picture for") {

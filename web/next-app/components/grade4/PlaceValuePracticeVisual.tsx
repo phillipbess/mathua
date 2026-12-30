@@ -313,7 +313,16 @@ function SubZerosTradingBench({
   )
 }
 
-type MidpointSide = 'below' | 'at' | 'above'
+type MidpointSide = NonNullable<Grade4VisualDraft['round_region']>
+
+export function sanitizeRoundLineDraft(
+  question: string,
+  draft?: Partial<Grade4VisualDraft> | null,
+): Grade4VisualDraft | undefined {
+  const side = draft?.round_region
+  if (side !== 'below' && side !== 'at' && side !== 'above') return undefined
+  return parseRoundThousandsPrompt(question) ? { round_region: side } : undefined
+}
 
 function RoundThousandsNumberLine({
   n,
@@ -323,6 +332,8 @@ function RoundThousandsNumberLine({
   locked,
   disabled,
   fadeReference,
+  visualDraft,
+  onVisualDraftChange,
 }: {
   n: number
   lo: number
@@ -331,8 +342,18 @@ function RoundThousandsNumberLine({
   locked: boolean
   disabled?: boolean
   fadeReference?: boolean
+  visualDraft?: Grade4VisualDraft
+  onVisualDraftChange?: PlaceValuePracticeVisualProps['onVisualDraftChange']
 }) {
-  const [selectedSide, setSelectedSide] = useState<MidpointSide | null>(null)
+  const [localSide, setLocalSide] = useState<MidpointSide>()
+  // Study keeps this ungraded mark on the pending item. Standalone visuals
+  // and other surfaces still own only their temporary selection.
+  const selectedSide = visualDraft?.round_region ?? localSide
+  function selectSide(side: MidpointSide) {
+    const next = selectedSide === side ? undefined : side
+    if (onVisualDraftChange) onVisualDraftChange(next ? { round_region: next } : undefined)
+    else setLocalSide(next)
+  }
   const W = 340
   const H = 96
   const LEFT = 28
@@ -485,7 +506,7 @@ function RoundThousandsNumberLine({
                 disabled={disabled}
                 aria-pressed={active}
                 data-testid={`round-region-${side}`}
-                onClick={() => setSelectedSide(side)}
+                onClick={() => selectSide(side)}
                 className={`min-h-[44px] rounded border px-2.5 text-[11px] transition-colors disabled:opacity-40 ${
                   active
                     ? 'border-[#ffd479] bg-[#2a3b61] text-[#fff9ec]'
@@ -540,6 +561,8 @@ export default function PlaceValuePracticeVisual({
         locked={locked}
         disabled={disabled}
         fadeReference={fadeReference}
+        visualDraft={sanitizeRoundLineDraft(question, visualDraft)}
+        onVisualDraftChange={onVisualDraftChange}
       />
     )
   }

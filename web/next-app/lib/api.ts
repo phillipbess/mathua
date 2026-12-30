@@ -1548,6 +1548,7 @@ export interface Grade4VisualDraft {
   sub_trade_h?: number
   sub_trade_t?: number
   protractor_rotation?: number
+  round_region?: 'below' | 'at' | 'above'
 }
 
 export interface Grade4LessonState {

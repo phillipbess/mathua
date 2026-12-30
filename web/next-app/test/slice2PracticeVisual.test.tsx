@@ -120,6 +120,21 @@ describe('Slice2PracticeVisual', () => {
     expect(screen.queryByRole('button', {name: 'Remove 1 X'})).toBeNull()
   })
 
+  it('describes a submitted drawing without asking for edits to a locked answer', () => {
+    const question = 'Make a line plot (shell lengths in inches, scale 0 to 2 by 1/4) for these 5 measurements: 1/4, 1 1/4, 1/4, 2/4, 1 1/4. Place one X above the matching tick for each measurement.'
+    const change = vi.fn()
+    const { rerender } = render(<Slice2PracticeVisual conceptId="stat.data.line_plot" question={question} value="1/4:2, 2/4:1" locked onAnswerChange={change} />)
+    expect(screen.queryByText(/tap a tick column/i)).toBeNull()
+    expect(screen.getByRole('img', { name: /Your line plot.*1\/4: 2.*2\/4: 1/i })).toBeVisible()
+    expect(screen.queryByRole('button', { name: /Add X/ })).toBeNull()
+    fireEvent.click(screen.getByTestId('lineplot-build-col-1'))
+    rerender(<Slice2PracticeVisual conceptId="geo.basic.angle_measure" question="Use the protractor to sketch an angle of 115 degrees." value="95" locked onAnswerChange={change} />)
+    expect(screen.queryByText(/align the yellow ray/i)).toBeNull()
+    expect(screen.getByRole('img', { name: /Your sketch.*95 degrees/ })).toBeVisible()
+    expect(screen.queryByRole('slider')).toBeNull()
+    expect(change).not.toHaveBeenCalled()
+  })
+
   it('parses fractional line plots for reading and keeps workbench visible on fade', () => {
     const q = 'Line plot (shell lengths in inches, scale 0 to 2 by 1/4): 1/4: XX | 3/4: X | 1 1/4: XXX | 1 3/4: XX. What is the difference between the longest and shortest shells, in inches?'
     const parsed = parseLinePlotPrompt(q)

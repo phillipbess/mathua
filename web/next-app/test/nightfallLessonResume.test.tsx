@@ -1860,6 +1860,56 @@ describe('Nightfall LearnStepper resume and UX', () => {
     expect(readHomeContinuity()).toBe('Earlier today you worked through Equivalent fractions.')
   })
 
+  it('lets a learner try the comparison cue without changing either answer', async () => {
+    const cid = 'frac.ops.compare'
+    const question = 'Compare \\(\\frac{2}{3}\\) and \\(\\frac{1}{2}\\).'
+    const retry = 'Compare \\(\\frac{4}{5}\\) and \\(\\frac{1}{4}\\).'
+    vi.mocked(api.getLessonKPs).mockResolvedValue({
+      concept_id: cid,
+      kps: [{ label: 'Compare fractions', section: 'Compare fractions', subgoals: ['Shade equal wholes'], worked_example: '3/4 > 1/2', assets: [] }],
+    } as never)
+    vi.mocked(api.getLessonReadiness).mockResolvedValue({ concept_id: cid, eligible: true, prerequisites: [] } as never)
+    vi.mocked(api.getLessonState).mockResolvedValue({
+      authoritative: true, clientSeq: 2,
+      state: { concept_id: cid, kp_index: 0, consecutive: 1, answered: 1, correct: 1, client_seq: 2, pending_question: { question } },
+    })
+    vi.mocked(api.getLessonPractice).mockResolvedValue({
+      questions: [{ question: retry, answer_hint: 'Answer <, > or =.', answer_input_mode: 'text' }],
+    } as never)
+    vi.mocked(api.submitStudyAnswer).mockResolvedValueOnce({
+      correct: false, diagnosis: 'Where does two thirds land?', expected_answer: '>', explanation: 'Compare 4/6 and 3/6.',
+      xp: 0,
+    } as never)
+    render(<LearnStepper conceptId={cid} />)
+    fireEvent.click(await screen.findByRole('button', { name: '2/3 is less than 1/2' }))
+    expect(screen.queryByTestId('fraction-compare-workbench')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Check' }))
+    const cue = await screen.findByText('Where does two thirds land?')
+    const card = within(cue.closest<HTMLElement>('[data-feedback-card="miss"]')!)
+    const a = card.getByRole('button', { name: 'More shaded parts on first bar' })
+    const b = card.getByRole('button', { name: 'More shaded parts on second bar' })
+    expect(a).toBeEnabled()
+    expect(b).toBeEnabled()
+    expect(card.queryByRole('group', { name: 'Choose comparison symbol' })).toBeNull()
+    expect(card.queryByTestId('fraction-compare-bars')).toBeNull()
+    expect(card.queryByText(/Compare 4\/6/)).toBeNull()
+    expect(card.getByText(/You answered/)).toHaveTextContent('“<”')
+    const next = await screen.findByRole('button', { name: '4/5 is greater than 1/4' })
+    fireEvent.click(next)
+    act(() => { a.click(); a.click(); b.click() })
+    expect(card.getByText('First bar (2/3): 2/3 shaded')).toBeVisible()
+    expect(card.getByText('Second bar (1/2): 1/2 shaded')).toBeVisible()
+    const saved = () => vi.mocked(api.saveLessonState).mock.calls.at(-1)?.[0]
+    await waitFor(() => expect(saved()).toMatchObject({ draft: '>', pending_question: { question: retry } }))
+    expect(saved()?.visual_draft).toBeUndefined()
+    fireEvent.click(card.getByTestId('show-worked-answer'))
+    expect(card.getByTestId('fraction-compare-bars')).toBeVisible()
+    expect(card.getByText(/Compare 4\/6/)).toBeVisible()
+    expect(next).toHaveAttribute('aria-pressed', 'true')
+    expect(api.submitStudyAnswer).toHaveBeenCalledTimes(1)
+    expect(api.submitStudyAnswer).toHaveBeenCalledWith(cid, '<', expect.any(Number), question)
+  })
+
   it('EU-04: persists frac.ops.compare shaded bars across reload, honors explicit Reset and clears on next item', async () => {
     const cmpQ = 'Compare \\(\\frac{4}{5}\\) and \\(\\frac{1}{4}\\).'
     const cmpQ2 = 'Compare \\(\\frac{2}{3}\\) and \\(\\frac{3}{8}\\).'

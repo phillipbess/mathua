@@ -11,6 +11,33 @@ import (
 	"github.com/chuma-beep/mathua/internal/solutions"
 )
 
+func TestGrade4SymmetryCountPool(t *testing.T) {
+	seen := map[string]bool{}
+	letters := map[byte]bool{}
+	const prefix = "How many lines of symmetry does the block capital letter "
+	for i, group := range grade4SymmetryCountPools {
+		if len(group) == 0 {
+			t.Fatalf("empty symmetry count group %d", i)
+		}
+		for _, p := range group {
+			stem := generator.QuestionStem(p.prompt)
+			if seen[stem] || stem == "" || p.why == "" || min(p.lines, 3) != i {
+				t.Fatalf("duplicate, incomplete or misclassified symmetry entry in group %d: %+v", i, p)
+			}
+			seen[stem] = true
+			if rest, ok := strings.CutPrefix(stem, prefix); ok {
+				if rest == "" || !strings.Contains("BCDEFGHIJKLMNOPQRTUVWXYZ", rest[:1]) || letters[rest[0]] {
+					t.Fatalf("worked, invalid or repeated symmetry letter: %s", stem)
+				}
+				letters[rest[0]] = true
+			}
+		}
+	}
+	if len(seen) != 41 || len(letters) != 24 {
+		t.Fatalf("expected 41 distinct symmetry prompts including 24 unworked letters, got %d and %d", len(seen), len(letters))
+	}
+}
+
 func TestGrade4GeometryGeneratorsAndFlagOff(t *testing.T) {
 	loader, err := solutions.Load("../../../data/lessons/solutions")
 	if err != nil {

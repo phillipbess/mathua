@@ -69,22 +69,22 @@ func (s *Server) refineGrade4RecommendationDetails(id string, resp *scheduler.Re
 		if r.Kind != scheduler.KindLearn || r.Detail != upstreamReadyDetail {
 			return
 		}
-		provisional := false
 		if dag != nil && progressMap != nil {
 			if c := dag.Concept(r.ConceptID); c != nil {
 				for _, pid := range c.Prerequisites {
 					if cp := progressMap[pid]; cp != nil && (cp.PlacementSeeded || cp.IsProvisional) {
-						provisional = true
-						break
+						// Name one real connection. Placement can be inferred, so
+						// never claim a correct response on the earlier skill.
+						r.Detail = "The starting check suggests this lesson is ready to try."
+						if skill := dag.Concept(pid); skill != nil && skill.Label != "" {
+							r.Detail = fmt.Sprintf("This lesson builds on “%s”. The starting check suggests it’s ready to try.", skill.Label)
+						}
+						return
 					}
 				}
 			}
 		}
-		if provisional {
-			r.Detail = "Ready to try next based on placement; earlier skills are still provisional."
-		} else {
-			r.Detail = "Ready to start next; prerequisites are in place."
-		}
+		r.Detail = "Ready to start next; prerequisites are in place."
 	}
 	rewrite(resp.Primary)
 	for i := range resp.Alternatives {

@@ -1654,6 +1654,161 @@ describe('Recovery HOLD regressions: reload support, protective cooldown and reg
     expect(api.submitStudyAnswer).toHaveBeenCalledTimes(1)
   })
 
+  it('keeps a learner midpoint mark with the unfinished number without scoring it', async () => {
+    vi.stubEnv('MATHUA_GRADE4', '1')
+    localStorage.setItem('mathua_guest_id', 'guest_learner')
+    const cid = 'arith.round.thousands'
+    const question = 'Round 84,806 to the nearest 1,000.'
+    const state = {
+      concept_id: cid, kp_index: 0, consecutive: 0, answered: 0, correct: 0, client_seq: 2,
+      pending_question: { question }, draft: '85',
+    }
+    vi.mocked(api.getLessonReadiness).mockResolvedValue({
+      concept_id: cid, eligible: true, ready: true, weak: [], missing: [],
+    })
+    vi.mocked(api.getLessonKPs).mockResolvedValue({ kps: [{ ordinal: 1, label: 'Round' }] } as never)
+    vi.mocked(api.getLessonPractice).mockResolvedValue({ questions: [] } as never)
+    vi.mocked(api.getLessonState).mockResolvedValue({ authoritative: true, clientSeq: 2, state })
+    const first = render(<LearnStepper conceptId={cid} />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Above 84,500' }))
+    const saved = () => vi.mocked(api.saveLessonState).mock.calls.at(-1)?.[0]
+    await waitFor(() => expect(saved()).toMatchObject({ draft: '85', visual_draft: { round_region: 'above' } }))
+    first.unmount()
+    localStorage.removeItem('mathua_g4_lesson_state:guest_learner:' + cid)
+    const server = { ...state, visual_draft: { round_region: 'above' as const } }
+    vi.mocked(api.getLessonState).mockResolvedValue({ authoritative: true, state: server, clientSeq: 2 })
+    const resumed = render(<LearnStepper conceptId={cid} />)
+    expect(await screen.findByTestId('round-region-above')).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByLabelText('Your answer')).toHaveValue('85')
+    resumed.unmount()
+    localStorage.setItem('mathua_g4_lesson_state:guest_learner:' + cid, JSON.stringify({
+      ...server, local_dirty: true, client_seq: 3, visual_draft: { round_region: 'below' },
+    }))
+    render(<LearnStepper conceptId={cid} />)
+    const below = await screen.findByTestId('round-region-below')
+    expect(below).toHaveAttribute('aria-pressed', 'true')
+    await waitFor(() => expect(saved()?.visual_draft).toEqual({ round_region: 'below' }))
+    fireEvent.click(below)
+    expect(below).toHaveAttribute('aria-pressed', 'false')
+    await waitFor(() => expect(saved()?.visual_draft).toBeUndefined())
+    expect(saved()?.draft).toBe('85')
+    expect(api.submitStudyAnswer).not.toHaveBeenCalled()
+  })
+
+  it.each(['84000', '85000'])('keeps the original midpoint choice in the correction after scoring %s and on reload', async draft => {
+    vi.stubEnv('MATHUA_GRADE4', '1')
+    localStorage.setItem('mathua_guest_id', 'guest_learner')
+    const cid = 'arith.round.thousands'
+    const question = 'Round 84,806 to the nearest 1,000.'
+    const retry = 'Round 33,246 to the nearest 1,000.'
+    const state = {
+      concept_id: cid, kp_index: 0, consecutive: 0, answered: 0, correct: 0, client_seq: 2,
+      pending_question: { question }, draft, visual_draft: { round_region: 'below' as const },
+    }
+    const correct = draft === '85000'
+    vi.mocked(api.getLessonState).mockResolvedValue({ authoritative: true, state, clientSeq: 2 })
+    vi.mocked(api.getLessonReadiness).mockResolvedValue({ concept_id: cid, eligible: true, ready: true, weak: [], missing: [] })
+    vi.mocked(api.getLessonKPs).mockResolvedValue({ kps: [{ ordinal: 1, label: 'Round' }] } as never)
+    vi.mocked(api.getLessonPractice).mockResolvedValue({ questions: [{ question: retry }] } as never)
+    vi.mocked(api.submitStudyAnswer).mockResolvedValueOnce({
+      correct, expected_answer: '85000', diagnosis: correct ? '' : 'Think about the midpoint.', explanation: 'Check which thousand is closer.', xp: 0,
+    } as never)
+    const checkProof = async () => {
+      if (!correct) {
+        expect(screen.queryByTestId('round-thousands-proof')).toBeNull()
+        fireEvent.click(await screen.findByTestId('show-worked-answer'))
+      }
+      const proof = await screen.findByTestId('round-thousands-proof')
+      expect(proof).toHaveTextContent('You picked "below"')
+      expect(proof).toHaveTextContent('84,806 is 306 above the midpoint of 84,500')
+      expect(proof).toHaveTextContent('85,000')
+      expect(within(proof).queryByRole('button')).toBeNull()
+      expect(api.submitStudyAnswer).toHaveBeenCalledTimes(1)
+      expect(api.submitStudyAnswer).toHaveBeenCalledWith(cid, draft, expect.any(Number), question)
+    }
+    const view = render(<LearnStepper conceptId={cid} />)
+    expect(await screen.findByTestId('round-region-below')).toHaveAttribute('aria-pressed', 'true')
+    fireEvent.click(screen.getByRole('button', { name: 'Check' }))
+    await checkProof()
+    const saved = () => vi.mocked(api.saveLessonState).mock.calls.at(-1)?.[0]
+    await waitFor(() => expect(saved()?.pending_question?.question).toBe(retry))
+    expect(saved()?.visual_draft).toBeUndefined()
+    expect(saved()?.correct).toBe(correct ? 1 : 0)
+    const next = saved()!
+    view.unmount()
+    vi.mocked(api.getLessonState).mockResolvedValue({ authoritative: true, state: next, clientSeq: next.client_seq })
+    render(<LearnStepper conceptId={cid} />)
+    await checkProof()
+    expect(screen.queryByTestId('round-region-below')?.getAttribute('aria-pressed')).not.toBe('true')
+  })
+
+  it('keeps the last protractor adjustment when only the rotation changed before reload', async () => {
+    vi.stubEnv('MATHUA_GRADE4', '1')
+    localStorage.setItem('mathua_guest_id', 'guest_learner')
+    const cid = 'geo.basic.angle_measure'
+    const question = 'Use the protractor to measure the angle shown, in degrees. [protractor:35,75]'
+    const state = {
+      concept_id: cid, kp_index: 0, consecutive: 0, answered: 0, correct: 0, client_seq: 2,
+      pending_question: { question }, draft: '4', visual_draft: { protractor_rotation: 35 },
+    }
+    vi.mocked(api.getLessonReadiness).mockResolvedValue({
+      concept_id: cid, eligible: true, ready: true, weak: [], missing: [],
+    })
+    vi.mocked(api.getLessonKPs).mockResolvedValue({ kps: [{ ordinal: 1, label: 'Measure' }] } as never)
+    vi.mocked(api.getLessonPractice).mockResolvedValue({ questions: [] } as never)
+    vi.mocked(api.getLessonState).mockResolvedValue({ authoritative: true, state, clientSeq: 2 })
+    localStorage.setItem('mathua_g4_lesson_state:guest_learner:' + cid, JSON.stringify({
+      ...state, client_seq: 3, local_dirty: true, visual_draft: { protractor_rotation: 45 },
+    }))
+    render(<LearnStepper conceptId={cid} />)
+    expect(await screen.findByRole('slider', { name: 'Rotate protractor' })).toHaveValue('45')
+    await waitFor(() => expect(vi.mocked(api.saveLessonState).mock.calls.at(-1)?.[0]).toMatchObject({
+      draft: '4', visual_draft: { protractor_rotation: 45 },
+    }))
+    expect(api.submitStudyAnswer).not.toHaveBeenCalled()
+  })
+
+  it('separates measuring a checked angle from the new protractor draft', async () => {
+    vi.stubEnv('MATHUA_GRADE4', '1')
+    localStorage.setItem('mathua_guest_id', 'guest_learner')
+    const cid = 'geo.basic.angle_measure'
+    const question = 'Use the protractor to measure the angle shown, in degrees. [protractor:35,75]'
+    const retry = 'Use the protractor to measure the angle shown, in degrees. [protractor:25,90]'
+    vi.mocked(api.getLessonReadiness).mockResolvedValue({ concept_id: cid, eligible: true, ready: true, weak: [], missing: [] })
+    vi.mocked(api.getLessonKPs).mockResolvedValue({ kps: [{ ordinal: 1, label: 'Measure' }] } as never)
+    vi.mocked(api.getLessonPractice).mockResolvedValue({ questions: [{ question: retry }] } as never)
+    vi.mocked(api.getLessonState).mockResolvedValue({
+      authoritative: true, clientSeq: 2, state: {
+        concept_id: cid, kp_index: 0, consecutive: 0, answered: 0, correct: 0, client_seq: 2,
+        pending_question: { question }, draft: '75', visual_draft: { protractor_rotation: 15 },
+      },
+    })
+    vi.mocked(api.submitStudyAnswer).mockResolvedValueOnce({
+      correct: false, expected_answer: '40', diagnosis: 'Compare both marks.', explanation: 'Subtract the marks.', xp: 0,
+    } as never)
+    const view = render(<LearnStepper conceptId={cid} />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Check' }))
+    const prior = await screen.findByRole('slider', { name: 'Rotate protractor for the checked angle' })
+    expect(prior).toHaveValue('15')
+    const current = await screen.findByRole('slider', { name: 'Rotate protractor' })
+    expect(current).toHaveValue('0')
+    expect(document.querySelectorAll('#protractor-slider')).toHaveLength(1)
+    fireEvent.change(current, { target: { value: '25' } })
+    fireEvent.change(prior, { target: { value: '35' } })
+    expect(prior).toHaveValue('35')
+    expect(current).toHaveValue('25')
+    const saved = () => vi.mocked(api.saveLessonState).mock.calls.at(-1)?.[0]
+    await waitFor(() => expect(saved()).toMatchObject({ pending_question: { question: retry }, visual_draft: { protractor_rotation: 25 } }))
+    const next = saved()!
+    view.unmount()
+    vi.mocked(api.getLessonState).mockResolvedValue({ authoritative: true, state: next, clientSeq: next.client_seq })
+    render(<LearnStepper conceptId={cid} />)
+    expect(await screen.findByRole('slider', { name: 'Rotate protractor for the checked angle' })).toHaveValue('15')
+    expect(screen.getByRole('slider', { name: 'Rotate protractor' })).toHaveValue('25')
+    expect(api.submitStudyAnswer).toHaveBeenCalledTimes(1)
+    expect(api.submitStudyAnswer).toHaveBeenCalledWith(cid, '75', expect.any(Number), question)
+  })
+
   it('keeps a protractor setting on the same unfinished measure item and clears it on reset', async () => {
     vi.stubEnv('MATHUA_GRADE4', '1')
     const cid = 'geo.basic.angle_measure'

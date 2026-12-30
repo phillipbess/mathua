@@ -72,6 +72,7 @@ GROUPS = {
     "./cmd/mathua": ["FamilyRestartGuestSentinel"],
     "./internal/generator/arithmetic": ["CountOnOrderAndDoubles"],
     "./internal/generator/fractions": ["CompareDistinctReasoning", "CompareExplanationAndWholeSizeIntegrity"],
+    "./internal/generator/geometry": ["SymmetryCountPool"],
     "./internal/engine": [
         "MCShortcutIntegrity", "PracticeCooldownLocalDayDSTAndMidnight",
         "PlacementCoreDelayedConfirmationAndMasteryIntegrity", "BlindReviewHoldRepairsAndSentinelGuards",
@@ -86,6 +87,7 @@ GROUPS = {
         "FourDigitKP4RoundingConsistency", "LessonStateRecoverySupportAndRegroupFocus",
         "PracticeDecisionRecoverySentinel", "RemainderContrastSentinel",
         "GraphSkillDemandAndRecoverySentinel",
+        "ParentGuidanceMatchesLiveResumeAndPlacementReconciliation", "ExperienceSprintParentInsightAndReviewCap",
         "BlindHouseholdRecoveryAndReportIdentity", "BlindReviewLessonBatchAndMetadataGuards",
         "SentinelWall23CountedOnce", "SentinelSkyChartedDistinguishesInferredFromDirect",
         "Batch1Lessons", "LanternLessonKPFallbackAvoidsAdultTextbook",

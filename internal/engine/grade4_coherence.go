@@ -3910,7 +3910,7 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 					diff = -diff
 				}
 				if diff <= 15 {
-					return fmt.Sprintf("Your sketched ray is at %s — adjust by %s to land directly on the %d-degree mark.", g4CountedUnit(sub, "degree", "degrees"), g4CountedUnit(diff, "degree", "degrees"), target)
+					return fmt.Sprintf("Your ray is at %s. The %d-degree mark is %s away. Is the angle you drew bigger or smaller than the one you need?", g4CountedUnit(sub, "degree", "degrees"), target, g4CountedUnit(diff, "degree", "degrees"))
 				}
 				return fmt.Sprintf("Your sketched ray sits at %s. Count along the scale starting at 0 degrees on the fixed ray to reach %s.", g4CountedUnit(sub, "degree", "degrees"), g4CountedUnit(target, "degree", "degrees"))
 			}
@@ -5425,7 +5425,11 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 					if userTot == 1 {
 						markWord = "X-mark"
 					}
-					return fmt.Sprintf("You placed %d %s, but there are %d measurements in the list. Place one X for every measurement.", userTot, markWord, expTot)
+					check := "Which stack is missing an X?"
+					if userTot > expTot {
+						check = "Which stack has an extra X?"
+					}
+					return fmt.Sprintf("You placed %d %s, but there are %d measurements in the list. Match each X to a measurement. %s", userTot, markWord, expTot, check)
 				}
 				return fmt.Sprintf("You placed all %d X-marks, yet at least one stack height does not match the list: count how many times each value appears.", expTot)
 			}

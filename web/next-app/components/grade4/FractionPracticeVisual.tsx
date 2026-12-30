@@ -18,6 +18,8 @@ export interface FractionPracticeVisualProps {
   fadeReference?: boolean
   /** On Starting Check, show only the neutral reference model named in the stem without interactive answer-building bars or target cues. */
   referenceOnly?: boolean
+  /** While the solution is hidden, keep only reference diagrams and ungraded shading. */
+  cueOnly?: boolean
   visualDraft?: Grade4VisualDraft
   onVisualDraftChange?: (draft: Grade4VisualDraft | undefined) => void
 }
@@ -516,6 +518,7 @@ function CompareFractionVisual({
   onChange,
   locked,
   disabled,
+  cueOnly,
   fadeReference,
   visualDraft,
   onVisualDraftChange,
@@ -526,6 +529,7 @@ function CompareFractionVisual({
   onChange: (next: string) => void
   locked: boolean
   disabled?: boolean
+  cueOnly?: boolean
   fadeReference?: boolean
   visualDraft?: Grade4VisualDraft
   onVisualDraftChange?: (draft: Grade4VisualDraft | undefined) => void
@@ -559,6 +563,7 @@ function CompareFractionVisual({
   if (!locked) {
     const trimmed = value.trim()
     const canShowWorkbench = !fadeReference && a.den <= 12 && b.den <= 12 && maxWholes <= 2
+    if (cueOnly && !canShowWorkbench) return null
     const renderInteractiveRow = (
       frac: SimpleFrac,
       shadedCount: number,
@@ -603,7 +608,9 @@ function CompareFractionVisual({
         {canShowWorkbench && (
           <div className="mb-3" data-testid="fraction-compare-workbench">
             <p className="font-mono text-[11px] text-[#cfe4ff]">
-              Shade both equal-whole bars to compare their lengths or missing pieces, then choose &lt;, = or &gt;.
+              {cueOnly
+                ? 'Shade each bar to match its fraction. Your checked answer stays the same.'
+                : 'Shade both equal-whole bars to compare their lengths or missing pieces, then choose <, = or >.'}
             </p>
             <svg
               viewBox={`0 0 ${W} ${H}`}
@@ -687,32 +694,34 @@ function CompareFractionVisual({
             </div>
           </div>
         )}
-        <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Choose comparison symbol">
-          {([
-            { sym: '<', label: `${a.num}/${a.den} is less than ${b.num}/${b.den}` },
-            { sym: '=', label: `${a.num}/${a.den} equals ${b.num}/${b.den}` },
-            { sym: '>', label: `${a.num}/${a.den} is greater than ${b.num}/${b.den}` },
-          ] as const).map(opt => {
-            const active = trimmed === opt.sym
-            return (
-              <button
-                key={opt.sym}
-                type="button"
-                disabled={disabled}
-                aria-pressed={active}
-                aria-label={opt.label}
-                onClick={() => onChange(opt.sym)}
-                className={`min-h-[44px] min-w-[64px] rounded border px-4 font-mono text-lg font-bold transition-colors ${
-                  active
-                    ? 'border-[#ffd479] bg-[#ffd479] text-[#132343]'
-                    : 'border-[#3a5482] bg-[#172744] text-[#fff9ec] hover:border-[#9de9ff]'
-                }`}
-              >
-                {opt.sym}
-              </button>
-            )
-          })}
-        </div>
+        {!cueOnly && (
+          <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Choose comparison symbol">
+            {([
+              { sym: '<', label: `${a.num}/${a.den} is less than ${b.num}/${b.den}` },
+              { sym: '=', label: `${a.num}/${a.den} equals ${b.num}/${b.den}` },
+              { sym: '>', label: `${a.num}/${a.den} is greater than ${b.num}/${b.den}` },
+            ] as const).map(opt => {
+              const active = trimmed === opt.sym
+              return (
+                <button
+                  key={opt.sym}
+                  type="button"
+                  disabled={disabled}
+                  aria-pressed={active}
+                  aria-label={opt.label}
+                  onClick={() => onChange(opt.sym)}
+                  className={`min-h-[44px] min-w-[64px] rounded border px-4 font-mono text-lg font-bold transition-colors ${
+                    active
+                      ? 'border-[#ffd479] bg-[#ffd479] text-[#132343]'
+                      : 'border-[#3a5482] bg-[#172744] text-[#fff9ec] hover:border-[#9de9ff]'
+                  }`}
+                >
+                  {opt.sym}
+                </button>
+              )
+            })}
+          </div>
+        )}
         {!canShowWorkbench && (
           <p className="mt-2 font-mono text-[11px] text-[#9bb6de]">
             Compare without bars first — equal-whole bars appear after you check.
@@ -840,13 +849,15 @@ export default function FractionPracticeVisual({
   expectedAnswer,
   fadeReference,
   referenceOnly,
+  cueOnly,
   visualDraft,
   onVisualDraftChange,
 }: FractionPracticeVisualProps) {
+  const staticReference = referenceOnly || cueOnly
   if (conceptId === 'frac.basics.number_line') {
     const parsed = parseNumberLinePrompt(question)
     if (!parsed) return null
-    if (referenceOnly) {
+    if (staticReference) {
       const W = 340
       const H = 80
       const LEFT = 26
@@ -963,7 +974,7 @@ export default function FractionPracticeVisual({
     if (/^Write a fraction equal to/i.test(question) || /that completes/i.test(question)) {
       return null
     }
-    if (referenceOnly) {
+    if (staticReference) {
       const W = 340
       const LEFT = 14
       const BAR_W = 312
@@ -1023,9 +1034,10 @@ export default function FractionPracticeVisual({
         onChange={onChange}
         locked={locked}
         disabled={disabled}
+        cueOnly={cueOnly}
         fadeReference={fadeReference}
         visualDraft={visualDraft}
-        onVisualDraftChange={onVisualDraftChange}
+        onVisualDraftChange={cueOnly ? undefined : onVisualDraftChange}
       />
     )
   }
