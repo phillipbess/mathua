@@ -85,13 +85,13 @@ var g4CompareReasonPool = []g4CompareReasonSpec{
 		expl:       "On the same whole, 4 is half of 8 and 5 is half of 10, so 4/8 = 1/2 = 5/10.",
 	},
 	{
-		// #3: correct strictly longest (c > b)
+		// #3: compare a new piece with an original piece.
 		aNum: 3, aDen: 6, bNum: 6, bDen: 12, sym: "=",
 		correct:    "3/6 = 6/12 because multiplying both 3 and 6 by 2 makes 6/12",
-		badSameSym: "3/6 = 6/12 because cutting each sixth keeps part size equal",
+		badSameSym: "3/6 = 6/12 because one twelfth is the same size as one sixth",
 		wrong1:     "3/6 < 6/12 because multiplying by 2 doubles the shaded amount",
 		wrong2:     "3/6 < 6/12 because splitting into twelve parts adds more value",
-		expl:       "Cutting each sixth into 2 equal parts doubles both numerator and denominator: 3/6 = 6/12 (both equal 1/2).",
+		expl:       "Cut each sixth into 2 equal parts. A twelfth is half as big as a sixth. Now 6 twelfths cover the same amount as 3 sixths. Both numbers double, so 3/6 = 6/12.",
 	},
 	{
 		// #4: correct middle, c < b
@@ -300,10 +300,10 @@ var g4CompareReasonPool = []g4CompareReasonSpec{
 		// #26: correct strictly shortest (c < b)
 		aNum: 6, aDen: 10, bNum: 60, bDen: 100, sym: "=",
 		correct:    "6/10 = 60/100 because multiplying 6 and 10 by 10 makes 60/100",
-		badSameSym: "6/10 = 60/100 because cutting each tenth keeps part size equal",
+		badSameSym: "6/10 = 60/100 because one hundredth is the same size as one tenth",
 		wrong1:     "6/10 > 60/100 because splitting tenths into hundredths lowers the value",
 		wrong2:     "6/10 > 60/100 because 6/10 is over 1/2 while 60/100 is below half",
-		expl:       "Multiplying numerator and denominator by 10 rewrites tenths as hundredths: (6 x 10)/(10 x 10) = 60/100.",
+		expl:       "Cut each tenth into 10 equal parts. Each piece is smaller. Now 10 hundredths make one tenth. So 60 hundredths cover the same amount as 6 tenths. Multiply both numbers by 10 to get 6/10 = 60/100.",
 	},
 	{
 		// #27: correct middle, c < b

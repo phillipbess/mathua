@@ -16,6 +16,9 @@ type g4DecisionSection struct {
 }
 
 var g4Decisions = map[string]g4DecisionSection{
+	"compare_reason":     {"frac.ops.compare", 2},
+	"whole_size":         {"frac.ops.compare", 2},
+	"whole_unknown":      {"frac.ops.compare", 2},
 	"turn_fixed":         {"geo.basic.angles", 2},
 	"turn_wider":         {"geo.basic.angles", 2},
 	"turn_closer":        {"geo.basic.angles", 2},
@@ -81,6 +84,13 @@ func g4PracticeDecision(concept string, kp int, p generator.Problem) string {
 		role = p.Facts["change"]
 	case "geo.basic.angle_measure":
 		role = p.Facts["kind"]
+	case "frac.ops.compare":
+		role = p.Facts["kind"]
+		// A calculation with known wholes cannot be repaired by saying
+		// there isn't enough information, or vice versa.
+		if role == "whole_size" && p.Facts["outcome"] == "unknown" {
+			role = "whole_unknown"
+		}
 	case "arith.time.elapsed":
 		role = p.Facts["unknown"]
 	case "geo.quad.perimeter":

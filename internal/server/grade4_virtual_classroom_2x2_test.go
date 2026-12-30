@@ -2476,6 +2476,7 @@ func vc2x2PureSolve(conceptID, rawQuestion string) (string, bool) {
 				flawedClues := []string{
 					" + ", " plus ", "adding ", "minus ", "multiples of",
 					"only the top", "keeps part size equal", "1 piece under 1 whole",
+					"one twelfth is the same size as one sixth", "one hundredth is the same size as one tenth",
 					"leave 3 pieces", "lies under 1/2", "regardless of",
 					"for every numerator", "on bottom", "in the denominators",
 				}

@@ -249,6 +249,30 @@ func TestGrade4CompareDistinctReasoning(t *testing.T) {
 }
 
 func TestGrade4CompareExplanationAndWholeSizeIntegrity(t *testing.T) {
+	// Distinguish new pieces being equal to each other from each new
+	// piece being the same size as an original piece.
+	for _, c := range []struct {
+		num, from, to               int
+		falseReason, smaller, equal string
+	}{
+		{3, 6, 12, "one twelfth is the same size as one sixth", "half as big as a sixth", "same amount"},
+		{6, 10, 100, "one hundredth is the same size as one tenth", "10 hundredths make one tenth", "same amount"},
+	} {
+		found := false
+		for _, item := range g4CompareReasonPool {
+			if item.aNum != c.num || item.aDen != c.from || item.bDen != c.to || item.sym != "=" {
+				continue
+			}
+			found = true
+			if !strings.Contains(item.badSameSym, c.falseReason) || !strings.Contains(item.expl, c.smaller) ||
+				!strings.Contains(item.expl, c.equal) || item.aNum*item.bDen != item.bNum*item.aDen {
+				t.Errorf("ambiguous piece size or missing explanation for %s", item.badSameSym)
+			}
+		}
+		if !found {
+			t.Errorf("missing same-whole split from %d to %d", c.from, c.to)
+		}
+	}
 	g := &fracCompareGen{}
 	selfRewrite := regexp.MustCompile(`\b(\d+)/(\d+)\s*=\s*(\d+)/(\d+)\b`)
 	var sawKeepLeft, sawKeepRight, sawBothConvert, sawEqual int

@@ -185,6 +185,9 @@ type practiceDecisionCase struct {
 
 var arithmeticDecisions = []practiceDecisionCase{
 	{"arith.order_ops.basic", 1, "precedence", `^Evaluate: [0-9]+ [+-] [0-9]+ x [0-9]+`},
+	{"frac.ops.compare", 2, "compare_reason", "which statement gives a valid reason comparing"},
+	{"frac.ops.compare", 2, "whole_size", "\\bWho "},
+	{"frac.ops.compare", 2, "whole_unknown", "not given|unknown"},
 	{"arith.div.interpret_remainder", 2, "exact_fit", " are needed "},
 	{"arith.div.interpret_remainder", 2, "extra_group", " are needed "},
 	{"arith.word.comparison", 1, "mult_larger", " times as "},
@@ -465,7 +468,7 @@ func TestGrade4PracticeDecisionRecoverySentinel(t *testing.T) {
 	t.Run("angle-pair", checkAnglePair)
 	t.Run("trade-count", checkTradeContrast)
 	cases := append(append([]practiceDecisionCase{}, arithmeticDecisions...), measurementDecisions...)
-	if len(cases) != 49 || len(g4Decisions) != len(cases) {
+	if len(cases) != 52 || len(g4Decisions) != len(cases) {
 		t.Fatalf("decision coverage: %d cases for %d active roles", len(cases), len(g4Decisions))
 	}
 	seen := make(map[string]bool)
@@ -541,6 +544,9 @@ func verifyPracticeDecisions(t *testing.T, cases []practiceDecisionCase) {
 					stem := generator.QuestionStem(q)
 					if !re.MatchString(stem) {
 						t.Fatalf("served wrong decision %q: %q", tc.role, stem)
+					}
+					if tc.role == "whole_size" && (strings.Contains(stem, "not given") || strings.Contains(stem, "unknown")) {
+						t.Fatalf("replaced a calculation with an unknown-whole question: %s", stem)
 					}
 					if tc.role == "large_mult" && strings.Contains(stem, "That is ") {
 						t.Fatal("asked for the smaller amount")

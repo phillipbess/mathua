@@ -1446,7 +1446,7 @@ describe('Recovery HOLD regressions: reload support, protective cooldown and reg
       .mockResolvedValueOnce({ correct: true, explanation: 'Correct.', expected_answer: sc.variedAns, xp: 1, streak: 2 } as never)
 
     const firstMount = render(<LearnStepper conceptId={sc.cid} />)
-    typeAnswer(await findMathField(), sc.wrong)
+    typeAnswer(await findAnswerField(), sc.wrong)
     fireEvent.click(screen.getByRole('button', { name: 'Check' }))
     await waitFor(() => {
       expect(api.getLessonPractice).toHaveBeenCalledWith(
@@ -1468,7 +1468,7 @@ describe('Recovery HOLD regressions: reload support, protective cooldown and reg
     if (sc.retryMatch) {
       expect(await screen.findByText(sc.retryMatch)).toBeVisible()
     }
-    typeAnswer(await findMathField(), sc.retryAns)
+    typeAnswer(await findAnswerField(), sc.retryAns)
     fireEvent.click(screen.getByRole('button', { name: 'Check' }))
     if (sc.variedMatch) {
       await screen.findByText(sc.variedMatch)
@@ -1497,6 +1497,20 @@ describe('Recovery HOLD regressions: reload support, protective cooldown and reg
   const compareKps = ['Larger amount', 'Find the unknown', 'Compare and combine'].map((label, i) => ({
     ordinal: i + 1, label, subgoals: ['Draw one part.'], worked_example: 'Three groups of four make twelve.', assets: [],
   }))
+
+  it('retries the fraction decision before a different comparison can finish', async () => {
+    const first = 'On the same whole, which statement gives a valid reason comparing 3/6 and 6/12?\n\nA) 3/6 < 6/12 because the top doubled\n\nB) 3/6 = 6/12 because one twelfth is the same size as one sixth\n\nC) 3/6 = 6/12 because both numbers doubled\n\nD) 3/6 < 6/12 because 12 is larger'
+    const second = 'On the same whole, which statement gives a valid reason comparing 2/3 and 4/6?\n\nA) 2/3 = 4/6 because both numbers doubled\n\nB) 2/3 < 4/6 because 2 is smaller\n\nC) 2/3 < 4/6 because 3 is smaller\n\nD) 2/3 = 4/6 because each third is a sixth'
+    const story = 'Ana walks 1/2 of 8 miles. Ben walks 1/2 of 6 miles. Who walks farther?\n\nA) Ben\n\nB) Both walk the same distance\n\nC) Cannot tell\n\nD) Ana'
+    await runDecisionRecovery({
+      cid: 'frac.ops.compare', kpIndex: 1, kpOrdinal: 2, answered: 2, correct: 2,
+      kps: ['Comparisons', 'Explain'].map((label, i) => ({
+        ordinal: i + 1, label, subgoals: [], worked_example: 'Compare parts of the same whole.', assets: [],
+      })),
+      missedQ: first, wrong: 'B', missedAnswer: 'C', gradedRole: 'compare_reason', wantFocus: 'compare_reason',
+      retryQ: second, retryAns: 'A', variedQ: story, variedAns: 'D', finishesLesson: true,
+    })
+  })
 
   it('recovers a missing width before a direct perimeter can finish', async () => {
     await runDecisionRecovery({
