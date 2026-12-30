@@ -66,7 +66,7 @@ func TestGrade4LessonFollowUp(t *testing.T) {
 			who, _ := placeThroughTwelve(t, h)
 			finishPlacedLesson(t, h, who, tc.gap)
 			original := captureGrade4Storage(t, h.app, who.ID)
-			if len(original.attempts) != 16+tc.scored {
+			if len(original.attempts) != throughTwelveCount+tc.scored {
 				t.Fatal("first responses", len(original.attempts))
 			}
 			out, err := h.app.lanternWeekly(who.ID)

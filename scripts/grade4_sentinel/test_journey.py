@@ -206,7 +206,7 @@ class JourneyControls(unittest.TestCase):
         self.assertIn("phone question, guidance and Sky return", j.presentation.STAGES)
         self.assertIn("equivalent fractions and diagram scale", j.presentation.STAGES)
         self.assertIn("interrupted startup", j.presentation.STAGES)
-        self.assertEqual(sum(len(group) for group in j.GROUPS.values()), 70)
+        self.assertEqual(sum(len(group) for group in j.GROUPS.values()), 71)
         self.assertIn("SymmetryCountPool", j.GROUPS["./internal/generator/geometry"])
         self.assertIn("LineRelationshipChoices", j.GROUPS["./internal/generator/geometry"])
         self.assertIn("AngleChangePool", j.GROUPS["./internal/generator/geometry"])
@@ -226,6 +226,7 @@ class JourneyControls(unittest.TestCase):
                                              "protractor decision recovery"])
         for name in ("LessonStateCrossLessonOrderingAndSwitch", "InterleavedLessonDraftSentinel",
                      "PracticeDecisionRecoverySentinel", "RemainderContrastSentinel", "GraphSkillDemandAndRecoverySentinel",
+                     "PlacementLevels",
                      "PracticeRestartPrefersUnseenStems",
                      "DiagramPredictionsMatchWorkedExamples",
                      "QuietQueueResumeSentinel", "CourseCompletionEvidenceSentinel", "HonestCompletionCopy",

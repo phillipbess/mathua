@@ -15,17 +15,24 @@ import (
 // The original CAT selects each item. These are controlled response patterns
 // for the engine, never placement results for a real learner.
 func TestGrade4PlacementLevels(t *testing.T) {
-	for _, pattern := range []string{"foundations", "strong", "unknown", "single", "double", "groups", "gap"} {
+	for _, pattern := range []string{"foundations", "strong", "unknown", "single", "double", "groups", "gap",
+		"also_sums", "first_sum_unknown", "second_sum_unknown"} {
 		t.Run(pattern, func(t *testing.T) {
 			h, reboot := durableFixture(t, true)
 			tok, id := quizGuest(t, h.mux)
 			a := restartIdentity{id, tok}
 			const diag = "/api/goal/diagnostic"
 			familyRequest(t, h, restartIdentity{}, "GET", "/api/next", "", 401)
-			q := quizPost(t, h.mux, diag, `{"concept_ids":["arith.mult.double"]}`, tok)
+			alsoSums := pattern == "also_sums" || pattern == "first_sum_unknown" || pattern == "second_sum_unknown"
+			goal := `{"concept_ids":["arith.mult.double"]}`
+			if alsoSums {
+				goal = `{"concept_ids":["arith.mult.double","arith.add.triple"]}`
+			}
+			q := quizPost(t, h.mux, diag, goal, tok)
 			familyRequest(t, h, a, "POST", "/api/quiz/session", "{}", 409)
 			sid := lanternString(q, "session_id")
 			var path []string
+			sumProbes := 0
 			for !lanternBool(q, "done") && len(path) < 40 {
 				cid := lanternString(q, "concept_id")
 				session := h.app.loadDiagnosticSession(sid)
@@ -34,6 +41,12 @@ func TestGrade4PlacementLevels(t *testing.T) {
 				}
 				correct := pattern == "strong" || (pattern == "foundations" && cid != productConcept)
 				switch pattern {
+				case "also_sums", "first_sum_unknown", "second_sum_unknown":
+					correct = true
+					if cid == "arith.add.triple" {
+						sumProbes++
+						correct = !(pattern == "first_sum_unknown" && sumProbes == 1 || pattern == "second_sum_unknown" && sumProbes == 2)
+					}
 				case "single":
 					correct = cid == "arith.add.single"
 				case "double":
@@ -72,7 +85,8 @@ func TestGrade4PlacementLevels(t *testing.T) {
 			// These are observations for this graph and these controlled histories.
 			// Do not preselect a recommendation for the scheduler.
 			want := map[string]string{
-				"foundations": productConcept, "strong": "arith.add.four_digit",
+				"foundations": productConcept, "strong": "arith.add.triple",
+				"also_sums": "arith.add.four_digit", "first_sum_unknown": "arith.add.triple", "second_sum_unknown": "arith.add.triple",
 				"unknown": "arith.add.single", "single": "arith.add.double",
 				"double": "arith.add.carry", "groups": "arith.mult.2_5_10",
 				"gap": "arith.mult.2_5_10",
@@ -94,6 +108,31 @@ func TestGrade4PlacementLevels(t *testing.T) {
 			all, err := h.db.GetAllProgress(id)
 			if err != nil || len(all) == 0 {
 				t.Fatalf("missing placement rows: %v", err)
+			}
+			if alsoSums {
+				p := all["arith.add.triple"]
+				if sumProbes != 2 || p == nil || p.IsProvisional || !p.PlacementSeeded {
+					t.Fatalf("want two direct three-digit probes, got %v and %+v", path, p)
+				}
+				if pattern == "also_sums" {
+					if p.Status != "PRACTICING" || head.Reason != "new" {
+						t.Fatalf("direct success should open new work, got %s and %q", p.Status, head.Reason)
+					}
+				} else if p.Status != "LEARNING" || head.Reason != "needs_practice" {
+					t.Fatalf("mixed responses need support, got %s and %q", p.Status, head.Reason)
+				}
+			}
+			if pattern == "strong" {
+				// Solving two products does not demonstrate three-digit sums.
+				if !reflect.DeepEqual(path, []string{productConcept, productConcept}) || all["arith.add.triple"] != nil || head.Reason != "new" {
+					t.Fatalf("unexpected placement evidence for three-digit addition after %v", path)
+				}
+				for cid, ready := range map[string]bool{"arith.add.triple": true, "arith.add.four_digit": false} {
+					entry, err := h.app.eng.EligibilityFor(id, cid)
+					if err != nil || entry.Eligible != ready {
+						t.Fatalf("%s after only multiplication probes: want eligible=%v, got %+v, err=%v", cid, ready, entry, err)
+					}
+				}
 			}
 			for key, item := range all {
 				if strings.EqualFold(item.Status, "mastered") {
@@ -155,6 +194,16 @@ func TestGrade4PlacementReplay(t *testing.T) {
 	}
 }
 
+// The check for a learner who knows the tables through twelve probes each
+// of these skills twice. The separate three-digit addition lesson is not
+// evidence for equal groups, and completing the check must not credit it.
+var throughTwelveTopics = [...]string{
+	"arith.add.single", "arith.add.double", "arith.add.carry",
+	"arith.mult.concept", "arith.mult.2_5_10", "arith.mult.tables", productConcept,
+}
+
+const throughTwelveCount = 2 * len(throughTwelveTopics)
+
 // Answer the displayed numbers, never their concept labels. An ordinary
 // times-table fact cannot stand in for a two-digit multiplication check.
 func placeThroughTwelve(t *testing.T, h *restartHost) (restartIdentity, map[int]bool) {
@@ -166,6 +215,10 @@ func placeThroughTwelve(t *testing.T, h *restartHost) (restartIdentity, map[int]
 	sid := lanternString(q, "session_id")
 	digits := regexp.MustCompile("[0-9]+")
 	seen := map[string]int{}
+	type probe struct {
+		concept, question, answer string
+	}
+	sent := map[probe]int{}
 	knownSix := map[int]bool{}
 	for n := 0; !lanternBool(q, "done") && n < 40; n++ {
 		cid, stem := lanternString(q, "concept_id"), lanternString(q, "question")
@@ -196,6 +249,7 @@ func placeThroughTwelve(t *testing.T, h *restartHost) (restartIdentity, map[int]
 		default:
 			t.Fatal("unexpected expression", stem)
 		}
+		sent[probe{cid, stem, answer}]++
 		req, _ := json.Marshal(map[string]any{"session_id": sid, "work_id": q["work_id"], "concept_id": cid, "answer": answer, "dont_know": answer == "", "elapsed": 3})
 		q = quizPost(t, h.mux, diag+"/answer", string(req), token)
 		if lanternBool(q, "correct") != (answer != "") {
@@ -205,7 +259,7 @@ func placeThroughTwelve(t *testing.T, h *restartHost) (restartIdentity, map[int]
 	if !lanternBool(q, "done") {
 		t.Fatal("starting check did not finish")
 	}
-	for _, cid := range []string{productConcept, "arith.mult.2_5_10", "arith.mult.tables", "arith.mult.concept"} {
+	for _, cid := range throughTwelveTopics {
 		if seen[cid] != 2 {
 			t.Errorf("%s had %d probes", cid, seen[cid])
 		}
@@ -217,8 +271,21 @@ func placeThroughTwelve(t *testing.T, h *restartHost) (restartIdentity, map[int]
 		t.Errorf("ready for two-digit multiplication, assigned %s", head.ConceptID)
 	}
 	got := captureGrade4Storage(t, h.app, id)
-	if len(got.attempts) != 16 || got.xp != 0 {
+	if len(got.attempts) != throughTwelveCount || got.xp != 0 {
 		t.Fatalf("placement saved %d attempts, %d XP", len(got.attempts), got.xp)
+	}
+
+	for _, row := range got.attempts {
+		key := probe{row.ConceptID, row.Question, row.Answer}
+		if row.Source != "diagnostic" || row.Correct != (row.Answer != "") || sent[key] == 0 {
+			t.Fatalf("unexpected placement record for %s, question %q, answer %q", key.concept, key.question, key.answer)
+		}
+		sent[key]--
+	}
+	for key, count := range sent {
+		if count != 0 {
+			t.Fatalf("unrecorded placement probe on %s: %q", key.concept, key.question)
+		}
 	}
 
 	return who, knownSix
@@ -246,8 +313,8 @@ func TestGrade4FirstLessonRestart(t *testing.T) {
 				t.Fatal("unfinished first check")
 			}
 			before := captureGrade4Storage(t, h.app, who.ID)
-			if len(before.attempts) != 19 {
-				t.Fatalf("want 16 probes plus three quiz answers, got %d", len(before.attempts))
+			if len(before.attempts) != throughTwelveCount+3 {
+				t.Fatalf("want %d probes plus three quiz answers, got %d", throughTwelveCount, len(before.attempts))
 			}
 			_, next := grade4Home(t, h, who)
 			h = reboot()

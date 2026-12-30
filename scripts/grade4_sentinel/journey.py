@@ -86,7 +86,7 @@ GROUPS = {
         "CooledLessonBookmarkYieldsToScheduledAlternative", "ElapsedPredictionMatchesTimeline",
         "FourDigitKP4RoundingConsistency", "LessonStateRecoverySupportAndRegroupFocus",
         "PracticeDecisionRecoverySentinel", "RemainderContrastSentinel",
-        "GraphSkillDemandAndRecoverySentinel",
+        "GraphSkillDemandAndRecoverySentinel", "PlacementLevels",
         "ParentGuidanceMatchesLiveResumeAndPlacementReconciliation", "ExperienceSprintParentInsightAndReviewCap",
         "BlindHouseholdRecoveryAndReportIdentity", "BlindReviewLessonBatchAndMetadataGuards",
         "SentinelWall23CountedOnce", "SentinelSkyChartedDistinguishesInferredFromDirect",

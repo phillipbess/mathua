@@ -2919,24 +2919,39 @@ func TestGrade4PlacementSeededSkipGuard(t *testing.T) {
 }
 
 // A struggle one step back in the graph should not by itself bring a directly
-// passed topic back into practice. These are four separate month-one paths.
+// passed topic back into practice. Test each changed relationship against both versions
+// of the graph. An unrelated struggle must leave even an inferred row alone.
 func checkForwardPlacementRisk(t *testing.T, eng *engine.Engine, repo *storage.SQLiteStore, grade4 bool) {
 	t.Helper()
-	for _, edge := range [][2]string{
-		{"arith.add.carry", "arith.add.triple"},
-		{"arith.add.double", "arith.place.tens"},
-		{"arith.place.tens", "arith.place.hundreds"},
-		{"arith.mult.concept", "arith.div.concept"},
+	for _, edge := range []struct {
+		from, to  string
+		connected bool
+	}{
+		{"arith.add.carry", "arith.add.triple", true},
+		{"arith.place.tens", "arith.place.hundreds", true},
+		{"arith.mult.concept", "arith.div.concept", true},
+		{"arith.mult.concept", "arith.mult.2_5_10", true},
+		{"arith.add.single", "arith.place.tens", true},
+		{"arith.place.hundreds", "arith.dec.intro", true},
+		{"arith.add.single", "arith.mult.concept", grade4},
+		{"frac.basics.parts", "arith.dec.intro", grade4},
+		{"arith.div.basic", "arith.dec.intro", !grade4},
+		{"arith.add.double", "arith.place.tens", !grade4},
+		{"arith.add.double", "arith.place.hundreds", !grade4},
+		{"arith.add.carry", "arith.mult.concept", !grade4},
+		{"arith.add.triple", "arith.mult.concept", !grade4},
+		{"arith.add.triple", "arith.mult.2_5_10", !grade4},
+		{"arith.add.triple", "arith.div.concept", !grade4},
 	} {
 		for _, kind := range []string{"direct", "inferred", "attempted", "unplaced", "weak"} {
-			t.Run(fmt.Sprintf("forward/%t/%s/%s", grade4, edge[1], kind), func(t *testing.T) {
-				st, err := repo.CreateStudent(edge[1] + "-" + kind)
+			t.Run(fmt.Sprintf("forward/%t/%s/%s/%s", grade4, edge.to, kind, edge.from), func(t *testing.T) {
+				st, err := repo.CreateStudent(edge.from + "-" + edge.to + "-" + kind)
 				if err != nil {
 					t.Fatal(err)
 				}
 				due := time.Now().UTC().Truncate(time.Second).Add(24 * time.Hour)
-				source := &storage.ConceptProgress{StudentID: st.ID, ConceptID: edge[0], Status: "LEARNING", Attempts: 2, WeaknessScore: 0.8}
-				dest := &storage.ConceptProgress{StudentID: st.ID, ConceptID: edge[1], Status: "PRACTICING", PlacementSeeded: kind != "unplaced",
+				source := &storage.ConceptProgress{StudentID: st.ID, ConceptID: edge.from, Status: "LEARNING", Attempts: 2, WeaknessScore: 0.8}
+				dest := &storage.ConceptProgress{StudentID: st.ID, ConceptID: edge.to, Status: "PRACTICING", PlacementSeeded: kind != "unplaced",
 					IsProvisional: kind == "inferred", WeaknessScore: 0.10, NextReviewDue: &due}
 				if kind == "attempted" {
 					dest.Attempts = 1
@@ -2957,12 +2972,12 @@ func checkForwardPlacementRisk(t *testing.T, eng *engine.Engine, repo *storage.S
 					got.IsProvisional != dest.IsProvisional || got.NextReviewDue == nil || !got.NextReviewDue.Equal(due) || got.MasteredAt != nil {
 					t.Fatalf("evidence or independent check changed: %+v", got)
 				}
-				want := 0.24 // 0.8 x 0.3 still reaches other rows and the upstream mode.
-				if grade4 && kind == "direct" {
-					want = 0.10
+				want := dest.WeaknessScore
+				if edge.connected && !(grade4 && kind == "direct") {
+					want = 0.24 // 0.8 x 0.3 from the real prerequisite.
 				}
-				if got.WeaknessScore != want || rows[edge[0]] == nil || rows[edge[0]].WeaknessScore != 0.8 {
-					t.Errorf("%s -> %s: weakness %.3f, want %.3f with source still 0.8", edge[0], edge[1], got.WeaknessScore, want)
+				if got.WeaknessScore != want || rows[edge.from] == nil || rows[edge.from].WeaknessScore != 0.8 {
+					t.Errorf("%s -> %s: weakness %.3f, want %.3f with source still 0.8", edge.from, edge.to, got.WeaknessScore, want)
 				}
 			})
 		}
