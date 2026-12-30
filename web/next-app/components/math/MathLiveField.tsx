@@ -45,6 +45,19 @@ function keyboardSink(el: MathfieldElement) {
   return el.shadowRoot?.querySelector<HTMLElement>('[part~="keyboard-sink"]')
 }
 
+// MathLive can append a spoken snapshot when it focuses the whole line.
+// Keep that suffix current after edits. Leave plain names and other labels alone.
+function refreshSpokenLine(el: MathfieldElement) {
+  if (process.env.MATHUA_GRADE4 !== '1') return
+  const sink = keyboardSink(el)
+  const name = el.getAttribute('aria-label')?.trim()
+  const current = sink?.getAttribute('aria-label')
+  if (!sink || !name || !current?.startsWith(name + ': ')) return
+  const spoken = el.getValue('spoken-text').trim()
+  const updated = spoken ? name + ': ' + spoken : name
+  if (updated !== current) sink.setAttribute('aria-label', updated)
+}
+
 interface Props {
   value: string
   mode: MathKeyboardMode
@@ -187,6 +200,7 @@ export default function MathLiveField({
     if (latex === lastPushed.current && plainAnswer === lastPlainRef.current) return
     lastPushed.current = latex
     lastPlainRef.current = plainAnswer
+    refreshSpokenLine(el)
     onChangeRef.current({ latex, plainAnswer })
     onLatexRef.current?.(latex)
   }, [])
@@ -240,6 +254,7 @@ export default function MathLiveField({
       const nextLatex = el.value ?? incoming
       lastPushed.current = nextLatex
       lastPlainRef.current = toPlainAnswer(el.getValue('plain-text') ?? '') || value
+      refreshSpokenLine(el)
       onLatexRef.current?.(nextLatex)
     } finally {
       syncingExternalRef.current = false

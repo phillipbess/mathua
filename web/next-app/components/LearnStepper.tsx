@@ -91,7 +91,7 @@ interface QEntry {
 type Entry =
   | { key: number; kind: 'intro'; kpIndex: number }
   | QEntry
-  | { key: number; kind: 'kpdiv'; kpIndex: number; introducing?: boolean; attempted?: boolean }
+  | { key: number; kind: 'kpdiv'; kpIndex: number; introducing?: boolean; attempted?: boolean; reference?: boolean }
   | { key: number; kind: 'halt'; kpIndex: number }
   | { key: number; kind: 'prereq_gate'; blockedPrerequisiteIds: string[]; blockedPrerequisites?: EligibilityPrereq[] }
   | { key: number; kind: 'cooldown'; nextHref?: string; nextLabel?: string }
@@ -1202,8 +1202,17 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
         // Lesson totals include earlier sections. Only current-section
         // evidence can make steps available on a server-only return.
         const attempted = resumed.consecutive > 0 || restoredSectionMisses > 0
+        // The lesson already owns each worked example. Restore references in
+        // section order without reconstructing attempts from the lesson totals.
+        const earlier: Entry[] = []
+        for (let index = 0; index < startKp; index++) {
+          if (kpRes.kps?.[index]?.worked_example) {
+            earlier.push({ key: nextKey(), kind: 'kpdiv', kpIndex: index, reference: true })
+          }
+          earlier.push(...lastCorrection.filter(item => item.kpIndex === index))
+        }
         setEntries([
-          ...lastCorrection.filter(item => item.kpIndex < resumed.kp_index),
+          ...earlier,
           { key: sectionKey, kind: 'kpdiv', kpIndex: resumed.kp_index, attempted },
           ...lastCorrection.filter(item => item.kpIndex === resumed.kp_index),
           ...(isFamilyMode && restoredSectionMisses > 0 && restoredSectionMisses % 3 === 0
@@ -2606,8 +2615,8 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
           }
           if (e.kind === 'kpdiv') {
             const ikp = kps[e.kpIndex]
-            const hasThink = Boolean(family && ikp?.think_prompt)
-            const isKpOpen = hasThink ? Boolean(revealedKpDivs[e.key]) : !closedKpDivs[e.key]
+            const hasThink = Boolean(family && !e.reference && ikp?.think_prompt)
+            const isKpOpen = hasThink ? Boolean(revealedKpDivs[e.key]) : !(closedKpDivs[e.key] ?? e.reference)
             return (
               <div key={e.key} ref={e.key === introducingKey ? sectionStartRef : undefined} tabIndex={family ? -1 : undefined} className={family ? 'border-t border-[#3b578a] pt-5 space-y-3' : 'border-t-2 border-mathua-blue pt-4 space-y-3'}>
                 {hasThink && ikp?.think_prompt && (
@@ -2650,8 +2659,8 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
                   <summary
                     onClick={hasThink ? rememberDisclosure(e.kpIndex, 'example') : undefined}
                     className={family ? 'text-sm font-semibold text-[#9ec5ff] cursor-pointer py-1' : 'font-mono text-[11px] uppercase tracking-wider text-mathua-blue cursor-pointer'}
-                  >{family && hasDone ? 'Review: ' : 'Next: '}{ikp?.label || `Knowledge point ${e.kpIndex + 1}`} (worked example)</summary>
-                  {family ? renderFamilyExample(e.kpIndex, isKpOpen) : (
+                  >{family && (hasDone || e.reference) ? 'Review: ' : 'Next: '}{ikp?.label || `Knowledge point ${e.kpIndex + 1}`} (worked example)</summary>
+                  {family ? ((!e.reference || isKpOpen) && renderFamilyExample(e.kpIndex, isKpOpen)) : (
                     <>
                       <KatexContent className="mt-2 text-sm text-mathua-primary whitespace-pre-wrap">{ikp?.worked_example || ''}</KatexContent>
                       <LessonAssets assets={ikp?.assets} />

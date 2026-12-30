@@ -5092,7 +5092,7 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 
 	case "prealg.func.rule":
 		if g4ChoiceBlockRe.MatchString(question) {
-			return "Write out the first four or five numbers in the pattern and check whether the pattern stays all even, all odd, alternates even and odd or repeats a ones-digit cycle."
+			return "Write the first four or five numbers. Mark each one odd or even. Do the marks stay the same or change each time? Check which comes first."
 		}
 		cleanPat := trimmedAns
 		if c, stripped := g4StripPatternNoun(question, cleanPat); stripped {

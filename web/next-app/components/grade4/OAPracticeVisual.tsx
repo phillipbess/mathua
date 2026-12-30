@@ -281,6 +281,57 @@ function MultiStepPlanWorkbench({
   )
 }
 
+// The corners stay fixed while each new panel contributes a separate column.
+// Some banners have five or six stars, so the top corners can hold a pair.
+function BannerFigure({ figure, base, step }: { figure: number; base: number; step: number }) {
+  const height = 42 + 17 * step
+  const corners = [[9, 9], [87, 9], [9, height - 9], [87, height - 9], [26, 9], [70, 9]]
+  const star = '0,-8 2,-3 8,-2 4,2 5,8 0,5 -5,8 -4,2 -8,-2 -2,-3'
+  return (
+    <svg
+      role="img"
+      aria-label={`Figure ${figure} has ${base} corner stars plus ${figure} ${figure === 1 ? 'panel' : 'panels'} of ${step} stars`}
+      viewBox={`0 0 96 ${height}`}
+      className="w-full max-w-[96px]"
+    >
+      {corners.slice(0, base).map(([x, y]) => (
+        <polygon key={`${x}-${y}`} data-corner-star="" points={star} transform={`translate(${x} ${y})`} fill="#fbbf24" />
+      ))}
+      {Array.from({ length: figure }, (_, panel) => (
+        <g key={panel} data-panel={panel + 1} transform={`translate(${48 - (figure - 1) * 14 + panel * 28} 0)`}>
+          <rect x="-12" y="19" width="24" height={height - 38} rx="4" fill="#142951" stroke="#60a5fa" />
+          {Array.from({ length: step }, (_, row) => (
+            <polygon key={row} points={star} transform={`translate(0 ${30 + row * 17})`} fill="#bfdbfe" />
+          ))}
+        </g>
+      ))}
+    </svg>
+  )
+}
+
+function TileBorderFigure({ figure, start, step }: { figure: number; start: number; step: number }) {
+  const groups = [start, ...Array<number>(figure - 1).fill(step)]
+  const units = Math.max(start, step)
+  const additions = figure === 1 ? '' : ` plus ${figure - 1} ${figure === 2 ? 'group' : 'groups'} of ${step}`
+  return (
+    <svg
+      role="img"
+      aria-label={`Figure ${figure} has ${start + (figure - 1) * step} squares. Start with ${start}${additions}.`}
+      viewBox={`0 0 ${units * 12} 48`}
+      className="w-full"
+      style={{ maxWidth: units * 12 }}
+    >
+      {groups.map((count, row) => (
+        <g key={row} data-tile-row={row + 1} fill={row ? '#fbbf24' : '#93c5fd'}>
+          {Array.from({ length: count }, (_, col) => (
+            <rect key={col} x={col * 12 + 1} y={row * 17 + 2} width="10" height="10" rx="1" />
+          ))}
+        </g>
+      ))}
+    </svg>
+  )
+}
+
 function PatternShapeDiagram({ parsed }: { parsed: PatternShapeParsed }) {
   return (
     <div className="mt-3 rounded-lg border border-[#314870] bg-[#0d1428] p-3" data-testid="oa-pattern-shapes">
@@ -298,14 +349,15 @@ function PatternShapeDiagram({ parsed }: { parsed: PatternShapeParsed }) {
                   ? parsed.base + fig * parsed.step
                   : parsed.t1 + (fig - 1) * parsed.step
           return (
-            <div key={fig} className="flex flex-col items-center rounded border border-[#243454] bg-[#111b33] p-2">
+            <div key={fig} className="flex min-w-0 flex-col items-center rounded border border-[#243454] bg-[#111b33] p-1 sm:p-2">
               <span className="font-mono text-[11px] font-semibold text-[#cbd5e1]">Fig {fig}</span>
-              <div className="my-2 flex min-h-[44px] items-center justify-center">
+              <div className="my-2 flex w-full min-h-[44px] items-center justify-center">
                 {parsed.kind === 'square' && (
                   <div
                     className="grid gap-1"
                     style={{ gridTemplateColumns: `repeat(${fig}, 10px)` }}
-                    aria-label={`Figure ${fig} has ${fig} by ${fig} squares`}
+                    role="img"
+                    aria-label={`Figure ${fig} has ${fig} by ${fig} ${fig === 1 ? 'square' : 'squares'}`}
                   >
                     {Array.from({ length: fig * fig }, (_, i) => (
                       <span key={i} className="h-2.5 w-2.5 rounded-[2px] border border-[#60a5fa] bg-[#60a5fa]/35" />
@@ -316,7 +368,8 @@ function PatternShapeDiagram({ parsed }: { parsed: PatternShapeParsed }) {
                   <div
                     className="grid gap-0.5"
                     style={{ gridTemplateColumns: `repeat(${Math.min(parsed.step, 9)}, ${parsed.step >= 8 ? '6px' : '8px'})` }}
-                    aria-label={`Figure ${fig} has ${fig} rows of ${parsed.step} tiles`}
+                    role="img"
+                    aria-label={`Figure ${fig} has ${fig} ${fig === 1 ? 'row' : 'rows'} of ${parsed.step} tiles`}
                   >
                     {Array.from({ length: fig * parsed.step }, (_, i) => (
                       <span
@@ -327,24 +380,10 @@ function PatternShapeDiagram({ parsed }: { parsed: PatternShapeParsed }) {
                   </div>
                 )}
                 {parsed.kind === 'border' && (
-                  <div className="flex max-w-[92px] flex-wrap justify-center gap-0.5" aria-label={`Figure ${fig} has ${total} squares`}>
-                    {Array.from({ length: parsed.t1 }, (_, i) => (
-                      <span key={`b-${i}`} className="h-2.5 w-2.5 rounded-[2px] border border-[#60a5fa] bg-[#60a5fa]/35" />
-                    ))}
-                    {Array.from({ length: (fig - 1) * parsed.step }, (_, i) => (
-                      <span key={`a-${i}`} className="h-2.5 w-2.5 rounded-[2px] border border-[#fbbf24] bg-[#fbbf24]/35" />
-                    ))}
-                  </div>
+                  <TileBorderFigure figure={fig} start={parsed.t1} step={parsed.step} />
                 )}
                 {parsed.kind === 'panels' && (
-                  <div className="flex max-w-[92px] flex-wrap justify-center gap-0.5" aria-label={`Figure ${fig} has ${parsed.base} corner stars plus ${fig} panels of ${parsed.step}`}>
-                    {Array.from({ length: parsed.base }, (_, i) => (
-                      <span key={`c-${i}`} className="h-2.5 w-2.5 rounded-full border border-[#fbbf24] bg-[#fbbf24]/40" />
-                    ))}
-                    {Array.from({ length: fig * parsed.step }, (_, i) => (
-                      <span key={`p-${i}`} className="h-2.5 w-2.5 rounded-[2px] border border-[#60a5fa] bg-[#60a5fa]/35" />
-                    ))}
-                  </div>
+                  <BannerFigure figure={fig} base={parsed.base} step={parsed.step} />
                 )}
               </div>
               <span className="font-mono text-[11px] text-[#93c5fd]">{total}</span>
@@ -376,9 +415,11 @@ function PatternNumberWorkbench({
     return (
       <div className="mt-3 rounded-lg border border-[#314870] bg-[#101b35] p-3" data-testid="oa-pattern-faded">
         <p className="font-mono text-[11px] text-[#9bb6de]">
-          {parsed.isFeature
-            ? 'Track each position or cycle mentally. Check whether the rule keeps terms odd/even or makes them alternate.'
-            : 'Apply the rule one step at a time and track each position mentally.'}
+          {!parsed.isFeature
+            ? 'Apply the rule one step at a time and track each position mentally.'
+            : parsed.targetN !== null
+              ? 'List the first few ones digits in order, starting at position 1. What repeats? Which digit fits the position you need?'
+              : 'Mark each of the first few numbers odd or even. Which comes first? Do the marks stay the same or switch?'}
         </p>
       </div>
     )

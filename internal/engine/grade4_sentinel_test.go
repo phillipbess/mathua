@@ -1111,6 +1111,11 @@ func TestGrade4SentinelNoBareSolutionFirstCue(t *testing.T) {
 			question: "Shelf A holds 40 maps. Shelf B holds 5 times as many maps as Shelf A. How many maps does Shelf B hold? (enter a number)", expected: "200", probes: []cueProbe{
 				{"both_shelves", "240", []string{"both", "?"}, []string{"200", "you added"}},
 			}},
+		{group: "C", conceptID: "prealg.func.rule", section: "KP3_parity",
+			question: "A number pattern starts at 28 and follows the rule 'add 6'. Which statement is true about the numbers in this pattern?\n\nA) Every number is odd\n\nB) Every number is even\n\nC) The numbers alternate odd, even, odd, even\n\nD) The numbers alternate even, odd, even, odd", expected: "Every number is even", probes: []cueProbe{
+				{"wrong_start", "A", []string{"odd", "even", "first"}, []string{"ones digit", "ones-digit", "every number is even"}},
+				{"wrong_change", "D", []string{"odd", "even", "first"}, []string{"ones digit", "ones-digit", "every number is even"}},
+			}},
 		{group: "C", conceptID: "prealg.func.rule", section: "KP3_far_ones",
 			question: "A number pattern starts at 17 and follows the rule 'add 15'. What is the ones digit of the 48th number in the pattern? (enter a number)", expected: "2", probes: []cueProbe{
 				{"unrelated_digit", "4", []string{"repeat", "position"}, []string{"keep adding", "48 times", "digit is 2"}},

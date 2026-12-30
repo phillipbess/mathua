@@ -587,6 +587,39 @@ describe('Nightfall LearnStepper resume and UX', () => {
     expect(screen.queryByText(/You finished this round/)).toBeNull()
   })
 
+  it('restores earlier worked examples as closed references through completion', async () => {
+    vi.mocked(api.getLessonState).mockResolvedValue({ authoritative: true, state: {
+      concept_id: 'arith.add.four_digit', kp_index: 2, answered: 6, correct: 4, consecutive: 0,
+      pending_question: { question: 'Estimate 8,380 + 3,318 to the nearest hundred.' }, draft: '11,7',
+    } })
+    vi.mocked(api.getLessonPractice).mockResolvedValue({ questions: [{ question: 'Estimate 5,201 + 3,208.' }] } as never)
+    vi.mocked(api.submitStudyAnswer).mockResolvedValue({ correct: true, xp: 0 } as never)
+    render(<LearnStepper conceptId="arith.add.four_digit" />)
+    const input = await screen.findByLabelText('Your answer')
+    expect(input).toHaveValue('11,7')
+    const first = screen.getByText(/Review: Add four-digit numbers by place value/)
+    const second = screen.getByText(/Review: Count column trades/)
+    expect(first.closest('details')?.open).toBe(false)
+    expect(second.closest('details')?.open).toBe(false)
+    expect(screen.queryByText('Line up ones, tens, hundreds and thousands')).toBeNull()
+    expect(screen.queryByText('Round to nearest hundred')).toBeNull()
+    fireEvent.click(first)
+    expect(await screen.findByText(/2,648 \+ 1,527 = 4,175/)).toBeVisible()
+    expect(input).toHaveValue('11,7')
+    expect(api.submitStudyAnswer).not.toHaveBeenCalled()
+    expect(sessionStorage.getItem('mathua_g4_lesson_state:stu-1:arith.add.four_digit:example')).toBeNull()
+    fireEvent.change(input, { target: { value: '11,700' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Check' }))
+    await screen.findByText('Estimate 5,201 + 3,208.')
+    fireEvent.change(screen.getByLabelText('Your answer'), { target: { value: '8,400' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Check' }))
+    await screen.findByText(/Lesson complete/, {}, { timeout: 2500 })
+    expect(screen.getAllByText(/Review: .*\(worked example\)/)).toHaveLength(3)
+    fireEvent.click(second)
+    expect(await screen.findByText(/Check right to left for trades/)).toBeVisible()
+    expect(api.submitStudyAnswer).toHaveBeenCalledTimes(2)
+  })
+
   it('assigns strictly higher learner-wide client_seq when a second tab edits another lesson', async () => {
     localStorage.setItem('mathua_g4_lesson_seq:stu-1', '4')
     vi.mocked(api.getLessonState).mockResolvedValue({ authoritative: true, state: null, clientSeq: 4 })

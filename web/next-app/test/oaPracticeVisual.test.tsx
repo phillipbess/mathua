@@ -76,7 +76,7 @@ describe('OAPracticeVisual', () => {
       <OAPracticeVisual conceptId="prealg.func.rule" question={qFeat} locked={false} fadeReference={true} />
     )
     expect(screen.getByTestId('oa-pattern-faded')).toBeInTheDocument()
-    expect(screen.getByTestId('oa-pattern-faded').textContent).toMatch(/odd\/even|ones-digit/i)
+    expect(screen.getByTestId('oa-pattern-faded').textContent).toMatch(/ones digit/i)
 
     const qNumKP1 = "A number pattern starts at 5 and follows the rule 'add 3'. The first three numbers are 5, 8, 11. What is the 6th number in the pattern? (enter a number)"
     rerender(
@@ -90,7 +90,61 @@ describe('OAPracticeVisual', () => {
     rerender(
       <OAPracticeVisual conceptId="prealg.func.rule" question={qRect} locked={false} fadeReference={false} />
     )
-    expect(screen.getByLabelText('Figure 1 has 1 rows of 9 tiles')).toHaveStyle({ gridTemplateColumns: 'repeat(9, 6px)' })
+    expect(screen.getByLabelText('Figure 1 has 1 row of 9 tiles')).toHaveStyle({ gridTemplateColumns: 'repeat(9, 6px)' })
+  })
+
+  it('keeps fixed stars and repeated panels countable in the three given figures', () => {
+    const visual = (question: string) => <OAPracticeVisual conceptId="prealg.func.rule" question={question} locked={false} />
+    const { container, rerender } = render(visual(''))
+    for (let base = 2; base <= 6; base++) {
+      for (let step = 2; step <= 6; step++) {
+        rerender(visual(`A lantern banner has ${base} permanent corner stars plus ${step} stars on each panel. Figure 1: ${base + step} stars. Figure 2: ${base + 2 * step} stars. Figure 3: ${base + 3 * step} stars. How many stars are on Figure 5 (5 panels)? (enter a number)`))
+        const figures = container.querySelectorAll('[role="img"]')
+        expect(figures).toHaveLength(3)
+        figures.forEach((figure, index) => {
+          const count = index + 1
+          expect(figure).toHaveAccessibleName(`Figure ${count} has ${base} corner stars plus ${count} ${count === 1 ? 'panel' : 'panels'} of ${step} stars`)
+          expect(figure.querySelectorAll('[data-corner-star]')).toHaveLength(base)
+          const panels = figure.querySelectorAll('[data-panel]')
+          expect(panels).toHaveLength(count)
+          for (const panel of panels) expect(panel.querySelectorAll('polygon')).toHaveLength(step)
+          expect(figure.parentElement?.nextElementSibling?.textContent).toBe(String(base + step * count))
+        })
+        expect(screen.queryByText(String(base + 5 * step))).toBeNull()
+      }
+    }
+  })
+
+  it('separates the original border from each new group of tiles', () => {
+    const visual = (question: string) => <OAPracticeVisual conceptId="prealg.func.rule" question={question} locked={false} />
+    const { container, rerender } = render(visual(''))
+    for (let start = 3; start <= 9; start++) {
+      for (let step = 2; step <= 6; step++) {
+        rerender(visual(`A tile border starts with ${start} squares in Figure 1 and adds ${step} squares each step. Figure 1: ${start}. Figure 2: ${start + step}. Figure 3: ${start + step * 2}. How many squares are in Figure 7? (enter a number)`))
+        const figures = container.querySelectorAll('[role="img"]')
+        expect(figures).toHaveLength(3)
+        figures.forEach((figure, i) => {
+          const rows = Array.from(figure.querySelectorAll('[data-tile-row]'), r => r.childElementCount)
+          expect(rows).toEqual([start, ...Array(i).fill(step)])
+          expect(figure).toHaveAccessibleName(new RegExp(`Figure ${i + 1} has ${start + step * i} squares`))
+        })
+      }
+    }
+  })
+
+  it('keeps a distant ones digit distinct from even and odd after the strip fades', () => {
+    const visual = (question: string) => <OAPracticeVisual conceptId="prealg.func.rule" question={question} locked={false} fadeReference />
+    const { rerender } = render(visual("A number pattern starts at 28 and follows the rule 'add 6'. Which statement is true about the numbers in this pattern?"))
+    const cue = () => screen.getByTestId('oa-pattern-faded')
+    expect(cue()).toHaveTextContent(/odd.*even|even.*odd/i)
+    expect(cue()).not.toHaveTextContent(/ones digit|every number is even/i)
+    expect(cue()).toHaveTextContent(/stay the same or switch/i)
+    for (const [start, step, place] of [[42, 5, '25th'], [41, 10, '25th'], [17, 15, '48th'], [28, 20, '32nd']]) {
+      rerender(visual(`A number pattern starts at ${start} and follows the rule 'add ${step}'. What is the ones digit of the ${place} number in the pattern? (enter a number)`))
+      expect(cue()).toHaveTextContent(/ones digit.*repeat/i)
+      expect(cue()).toHaveTextContent(/position/i)
+      expect(cue()).not.toHaveTextContent(/odd|even|alternat|always|answer is|digit is/i)
+    }
   })
 
   it('hides the numeric 3-step scratchpad on arith.word.multi_step KP 4 equation multiple-choice prompts', () => {

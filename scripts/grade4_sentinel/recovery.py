@@ -464,7 +464,25 @@ def focused_retry(browser, base, db, wire, topic, section, focus):
         expect(page.get_by_text(stem,exact=True).first).to_be_visible()
         field = page.locator('input[aria-label="Your answer"]:visible,math-field:visible').last
         field.wait_for()
-        if field.evaluate("el=>el.tagName") == "MATH-FIELD":
+        if focus == "square_factors":
+            # Focus via the editor's public method so MathLive announces the
+            # partial line. Reusing that snapshot after typing is misleading.
+            field = page.locator("math-field:visible").last
+            field.click()
+            require(submitted.startswith("1,"), "expected a factor list")
+            page.keyboard.type("1,")
+            page.keyboard.press("Tab")
+            field.evaluate("el => el.focus()")
+            sink = field.locator('[part~="keyboard-sink"]')
+            expect(sink).to_be_focused()
+            name = field.get_attribute("aria-label")
+            expect(sink).to_have_accessible_name(name + ": 1 comma")
+            page.keyboard.press("End")
+            page.keyboard.type(submitted[2:])
+            value, words = field.evaluate("el => [el.getValue('plain-text'), el.getValue('spoken-text').trim()]")
+            require(value == submitted and words != "1 comma", "partial or changed factor list")
+            expect(sink).to_have_accessible_name(name + ": " + words)
+        elif field.evaluate("el=>el.tagName") == "MATH-FIELD":
             field.click()
             page.keyboard.type(submitted)
         else:

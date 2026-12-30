@@ -8,6 +8,9 @@ from curriculum import require
 # Minimum counts stop accidental skips. These named properties must also run,
 # even if other tests are added. The form probe is fed by the Go replay itself.
 SUITES = {
+    "oaPracticeVisual.test.tsx": (7, "keeps fixed stars and repeated panels countable",
+                                  "separates the original border from each new group",
+                                  "keeps a distant ones digit distinct from even and odd"),
     "answerFormat.test.ts": (20, "keeps both slots of an unfinished quotient",
                              "keeps decimal notation out of fraction scores without evaluating its value",
                              "guards mixed symbols and suffixes on standalone comparison prompts",
@@ -57,7 +60,8 @@ SUITES = {
     "nightfallHome.test.tsx": (34, "lets a parent sign in from a fresh browser",
                                "keeps a quiet queue separate from independent mastery",
                                "distinguishes follow-up skills with verified prior progress"),
-    "nightfallLessonResume.test.tsx": (61, "shows a same-day finished round", "never ends a lesson",
+    "nightfallLessonResume.test.tsx": (62, "shows a same-day finished round", "never ends a lesson",
+                                       "restores earlier worked examples as closed references through completion",
                                        "repeats the printed money choice B", "repeats the printed money choice C",
                                        "shows Try it vs Show why on Think First", "hides the second prediction model until reveal"),
     "nightfallTools.test.tsx": (25, "speaks units outside math spans", "keeps transitions and emphasis",
