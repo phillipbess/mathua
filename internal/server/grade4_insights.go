@@ -737,11 +737,12 @@ func practicePlacementReason(t *reviewedTopicSummary) string {
 	if t.Placement == 0 || t.PlacementCorrect == nil || t.Practice != 0 || t.Independent != 0 {
 		return ""
 	}
-	text := fmt.Sprintf("On the starting check, your child got %d of %d attempts right for this topic.", *t.PlacementCorrect, t.Placement)
-	if t.PlacementDontKnow == 1 {
-		text += " They chose “I don’t know” once."
-	} else if t.PlacementDontKnow > 1 {
-		text += fmt.Sprintf(" They chose “I don’t know” %d times.", t.PlacementDontKnow)
+	var text string
+	if t.PlacementDontKnow > 0 && t.PlacementDontKnow <= t.Placement-*t.PlacementCorrect {
+		wrong := t.Placement - *t.PlacementCorrect - t.PlacementDontKnow
+		text = fmt.Sprintf("On the starting check, this topic had %d right, %d wrong and %d “I don’t know”.", *t.PlacementCorrect, wrong, t.PlacementDontKnow)
+	} else {
+		text = fmt.Sprintf("On the starting check, your child got %d of %d attempts right for this topic.", *t.PlacementCorrect, t.Placement)
 	}
 	return text + " They haven’t practiced it in a lesson yet."
 }

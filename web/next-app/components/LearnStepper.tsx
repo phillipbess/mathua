@@ -261,6 +261,12 @@ type LocalFeedback = { kpIndex?: number; correct?: boolean; consecutiveMiss?: nu
 // Only accept a role for the section that served it. The answer response
 // identifies the decision after grading, including on an idempotent replay.
 const PRACTICE_ROLES: Record<string, readonly string[]> = {
+  'arith.place.tens#0': ['place_tens_named', 'place_tens_other'],
+  'arith.place.hundreds#0': ['place_hundreds_named', 'place_hundreds_other'],
+  'arith.place.thousands#0': ['place_thousands_named', 'place_thousands_other'],
+  'arith.place.millions#0': ['place_millions_named', 'place_millions_other'],
+  'arith.div.concept#0': ['div_sharing_unit', 'div_sharing_calc'],
+  'arith.div.concept#1': ['div_grouping_unit', 'div_grouping_calc'],
   'frac.ops.compare#1': ['compare_reason', 'whole_size', 'whole_unknown'],
   'geo.basic.angles#1': ['turn_fixed', 'turn_wider', 'turn_closer'],
   'geo.basic.angle_measure#0': ['measure_protractor', 'sketch_protractor'],
@@ -406,6 +412,13 @@ function normalizeSectionMisses(value: unknown, answered: number, correct: numbe
 
 function secondPracticeDecision(conceptId: string, kpIndex: number, streak?: number) {
   if (process.env.MATHUA_GRADE4 !== '1' || streak !== 1) return undefined
+  if (kpIndex === 0 && (conceptId === 'arith.place.tens' || conceptId === 'arith.place.hundreds' || conceptId === 'arith.place.thousands' || conceptId === 'arith.place.millions')) {
+    return 'place_contrast'
+  }
+  if (conceptId === 'arith.div.concept' && (kpIndex === 0 || kpIndex === 1)) return 'div_contrast'
+  if (kpIndex === 0 && (conceptId === 'arith.add.carry' || conceptId === 'arith.add.triple' || conceptId === 'arith.sub.borrow')) {
+    return 'regroup_contrast'
+  }
   if (conceptId === 'arith.add.four_digit' && kpIndex === 1) return 'trade_contrast'
   if (conceptId === 'arith.div.remainder' && kpIndex === 0) return 'remainder_contrast'
   if (conceptId === 'geo.basic.angles' && (kpIndex === 1 || kpIndex === 2)) return 'angle_contrast'

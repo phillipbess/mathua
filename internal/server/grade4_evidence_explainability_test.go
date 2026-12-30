@@ -1329,9 +1329,18 @@ func TestGrade4P0ReturnsAndP1LearningIntelligence(t *testing.T) {
 	// Return 3b: real closed-book quiz miss filters out diagnosis/explanation on
 	// the wire, so recorded quiz diagnostics must mark feedback_included=none and
 	// intervention_kind=none rather than claiming instructional delivery.
+	// First confirm the ineligible control: with arith.add.triple unmet under the
+	// revised Grade 4 prerequisite chain, /api/quiz/session must refuse with 422.
 	seedQuizLearned(t, h.db, u.ID, "arith.add.four_digit", string(mastery.StatusPracticing), 0.5)
 	if err := h.db.AwardXP(u.ID, 150, "test", "seed"); err != nil {
 		t.Fatal(err)
+	}
+	ineligCode, _, ineligRaw := vcHTTP(t, h.mux, u.Token, http.MethodPost, "/api/quiz/session", `{}`)
+	if ineligCode != http.StatusUnprocessableEntity || !strings.Contains(ineligRaw, quizNoCandidatesMessage) {
+		t.Fatalf("expected 422 %q before seeding arith.add.triple prerequisite chain, got (%d): %s", quizNoCandidatesMessage, ineligCode, ineligRaw)
+	}
+	for _, prereqID := range []string{"arith.add.double", "arith.add.carry", "arith.add.triple"} {
+		seedQuizLearned(t, h.db, u.ID, prereqID, string(mastery.StatusMastered), 0)
 	}
 	qCode, qBody, qRaw := vcHTTP(t, h.mux, u.Token, http.MethodPost, "/api/quiz/session", `{}`)
 	if qCode != 200 {

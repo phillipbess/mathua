@@ -15,7 +15,7 @@ STAGES = ["quiet queue and saved lessons", "ones-digit contrast", "factor direct
           "whole list retry", "square factor retry", "restored plot removal", "fresh prerequisite check",
           "readable navigation links", "warm-up answer targets", "unfinished remainder",
           "comparison symbol guard", "choice focus recovery", "Lantern follow-up handoff",
-          "protractor decision recovery"]
+          "protractor decision recovery", "short round contrast and reload"]
 STATE = "study/lesson-state"
 
 
@@ -1170,8 +1170,125 @@ def protractor_recovery(browser, base, db, wire):
             require(actual == rows, "protractor evidence changed across reload")
 
 
+def short_round_contrast_and_reload(browser, base, db, wire):
+    """Short rounds must exercise both place/division facets through Check and reload."""
+    from playwright.sync_api import expect
+
+    token, uid, state = learner(base, db, wire)
+    with browser.new_context(storage_state=state, viewport={"width": 390, "height": 844}) as ctx:
+        page = ctx.new_page()
+        page.set_default_timeout(12000)
+
+        # 1. Place value to hundreds KP 1: ones-digit first -> place_contrast serves hundreds digit -> reload keeps it -> finishes in 2 successes.
+        place_cid = "arith.place.hundreds"
+        ones_item = None
+        for _ in range(4):
+            batch = wire(f"lessons/{place_cid}/practice?kp_ordinal=1&count=12", token)["questions"]
+            for q in batch:
+                m = re.search(r"In the number (\d+), what is the value of the digit (\d+)\?", q["question"])
+                if m and int(m.group(1)) % 10 == int(m.group(2)):
+                    ones_item = (q, m.group(2))
+                    break
+            if ones_item:
+                break
+        require(ones_item is not None, "place hundreds ones-digit control not reached")
+        bookmark(wire, token, place_cid, 1, ones_item[0])
+        page.goto(base + "/learn?concept=" + place_cid)
+        expect(page.get_by_text(ones_item[0]["question"], exact=True).first).to_be_visible()
+        page.get_by_role("textbox", name="Your answer", exact=True).fill(ones_item[1])
+        with page.expect_response(lambda r: urlsplit(r.url).path == f"/api/lessons/{place_cid}/practice" and
+                                  parse_qs(urlsplit(r.url).query).get("focus") == ["place_contrast"]) as got_place:
+            page.get_by_role("button", name="Check", exact=True).click()
+        require(got_place.value.status == 200, "place_contrast request refused")
+        next_place = got_place.value.json()["questions"][0]["question"]
+        m2 = re.search(r"In the number (\d+), what is the value of the digit (\d+)\?", next_place)
+        require(m2 is not None and int(m2.group(1)) // 100 == int(m2.group(2)),
+                f"place_contrast did not serve hundreds digit: {next_place}")
+        deadline = time.monotonic() + 5
+        while True:
+            st = wire(STATE + "?concept=" + place_cid, token).get("state") or {}
+            if (st.get("pending_question") or {}).get("question") == next_place:
+                break
+            require(time.monotonic() < deadline, "place_contrast prompt did not reach durable storage")
+            page.wait_for_timeout(100)
+        page.reload()
+        expect(page.get_by_text(next_place, exact=True).first).to_be_visible()
+        page.get_by_role("textbox", name="Your answer", exact=True).fill(str(int(m2.group(2)) * 100))
+        page.get_by_role("button", name="Check", exact=True).click()
+        expect(page.get_by_role("region", name="Lesson complete")).to_be_visible()
+
+        # 2. Division concept KP 1: sharing unit miss -> fresh sharing unit retry with varied quotient -> reload -> div_contrast sharing calc with varied quotient.
+        div_cid = "arith.div.concept"
+        unit_item = None
+        for _ in range(4):
+            batch = wire(f"lessons/{div_cid}/practice?kp_ordinal=1&count=12", token)["questions"]
+            for q in batch:
+                m = re.search(r"shared equally among \d+ rows\. What does \d+ ÷ \d+ = (\d+) count\?", q["question"])
+                if m:
+                    unit_item = (q, int(m.group(1)))
+                    break
+            if unit_item:
+                break
+        require(unit_item is not None, "division sharing unit control not reached")
+        q1_text, q1_quot = unit_item[0]["question"], unit_item[1]
+        wrong_letter = next(k for k, label in choices(q1_text).items() if "rows of lights" in label)
+        bookmark(wire, token, div_cid, 1, unit_item[0])
+        page.goto(base + "/learn?concept=" + div_cid)
+        expect(page.get_by_text(q1_text.splitlines()[0], exact=True).first).to_be_visible()
+        page.get_by_role("textbox", name="Your answer", exact=True).fill(wrong_letter)
+        with page.expect_response(lambda r: urlsplit(r.url).path == f"/api/lessons/{div_cid}/practice" and
+                                  parse_qs(urlsplit(r.url).query).get("focus") == ["div_sharing_unit"]) as got_retry:
+            page.get_by_role("button", name="Check", exact=True).click()
+        require(got_retry.value.status == 200, "div_sharing_unit retry refused")
+        retry_q = got_retry.value.json()["questions"][0]["question"]
+        rm = re.search(r"shared equally among \d+ rows\. What does \d+ ÷ \d+ = (\d+) count\?", retry_q)
+        require(rm is not None and int(rm.group(1)) != q1_quot,
+                f"division sharing unit retry lost unit form or repeated quotient {q1_quot}: {retry_q}")
+        q2_quot = int(rm.group(1))
+        deadline = time.monotonic() + 5
+        while True:
+            st = wire(STATE + "?concept=" + div_cid, token).get("state") or {}
+            if st.get("retry_focus") == "div_sharing_unit" and (st.get("pending_question") or {}).get("question") == retry_q:
+                break
+            require(time.monotonic() < deadline, "division unit retry did not reach durable storage")
+            page.wait_for_timeout(100)
+        page.reload()
+        expect(page.get_by_text(retry_q.splitlines()[0], exact=True).first).to_be_visible()
+        right_letter = next(k for k, label in choices(retry_q).items() if "lights per row" in label)
+        page.get_by_role("textbox", name="Your answer", exact=True).fill(right_letter)
+        with page.expect_response(lambda r: urlsplit(r.url).path == f"/api/lessons/{div_cid}/practice" and
+                                  parse_qs(urlsplit(r.url).query).get("focus") == ["div_contrast"]) as got_calc:
+            page.get_by_role("button", name="Check", exact=True).click()
+        require(got_calc.value.status == 200, "div_contrast request refused")
+        calc_q = got_calc.value.json()["questions"][0]["question"]
+        cm = re.search(r"We have (\d+) lights shared equally among (\d+) rows\. How many lights are in each row\?", calc_q)
+        require(cm is not None and int(cm.group(1)) // int(cm.group(2)) != q2_quot,
+                f"div_contrast did not serve fresh sharing calculation with varied quotient != {q2_quot}: {calc_q}")
+        q3_ans = str(int(cm.group(1)) // int(cm.group(2)))
+        expect(page.get_by_text(calc_q, exact=True).first).to_be_visible()
+        page.get_by_role("textbox", name="Your answer", exact=True).fill(q3_ans)
+        page.get_by_role("button", name="Check", exact=True).click()
+        deadline = time.monotonic() + 5
+        while True:
+            st = wire(STATE + "?concept=" + div_cid, token).get("state") or {}
+            if st.get("kp_index") == 1 and st.get("consecutive") == 0:
+                break
+            require(time.monotonic() < deadline, "division section 1 did not advance cleanly to section 2")
+            page.wait_for_timeout(100)
+
+    with closing(sqlite3.connect(db.as_uri() + "?mode=ro", uri=True)) as c:
+        place_rows = c.execute("select correct,source from attempts where student_id=? and concept_id=? order by id",
+                               (uid, place_cid)).fetchall()
+        div_rows = c.execute("select correct,source from attempts where student_id=? and concept_id=? order by id",
+                             (uid, div_cid)).fetchall()
+        require(place_rows == [(1, "practice"), (1, "practice")],
+                f"unexpected place hundreds rows: {place_rows}")
+        require(div_rows == [(0, "practice"), (1, "practice"), (1, "practice")],
+                f"unexpected division rows: {div_rows}")
+
+
 def run_handoffs(browser, base, db, wire, report, password, folder):
-    # Separate server lifetime keeps authLimiter hits (5 guests + 3 logins = 8) within burst 10.
+    # Separate server lifetime keeps authLimiter hits (6 guests + 3 logins = 9) within burst 10.
     report["stage"] = STAGES[17]
     choice_focus_recovery(browser, base, db, wire)
     report["live"].append(STAGES[17])
@@ -1181,3 +1298,6 @@ def run_handoffs(browser, base, db, wire, report, password, folder):
     report["stage"] = STAGES[19]
     protractor_recovery(browser, base, db, wire)
     report["live"].append(STAGES[19])
+    report["stage"] = STAGES[20]
+    short_round_contrast_and_reload(browser, base, db, wire)
+    report["live"].append(STAGES[20])

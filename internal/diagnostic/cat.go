@@ -720,6 +720,18 @@ func (e *Engine) prerequisiteGapLocked(s *Session) string {
 		return ""
 	}
 	last := s.Attempts[len(s.Attempts)-1]
+	if s.maxQuestions > 0 && last.Correct && !s.doneSet[last.ConceptID] && s.totalCount[last.ConceptID] == 1 {
+		// When a direct prerequisite of a failed placement goal passes its first
+		// low-difficulty probe, finish its second higher-difficulty probe
+		// before switching strands so upper-tier gaps beneath a failed goal
+		// are not left half-checked at the compact-budget ceiling, without
+		// spending extra probes on deeper already-known foundations.
+		for _, dep := range e.dag.DependentsOf(last.ConceptID) {
+			if s.focus[dep.ID] && s.doneSet[dep.ID] && s.beliefs[dep.ID] < 0.4 {
+				return last.ConceptID
+			}
+		}
+	}
 	if last.Correct || !s.doneSet[last.ConceptID] {
 		return ""
 	}

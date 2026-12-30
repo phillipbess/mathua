@@ -16,59 +16,71 @@ type g4DecisionSection struct {
 }
 
 var g4Decisions = map[string]g4DecisionSection{
-	"compare_reason":     {"frac.ops.compare", 2},
-	"whole_size":         {"frac.ops.compare", 2},
-	"whole_unknown":      {"frac.ops.compare", 2},
-	"turn_fixed":         {"geo.basic.angles", 2},
-	"turn_wider":         {"geo.basic.angles", 2},
-	"turn_closer":        {"geo.basic.angles", 2},
-	"measure_protractor": {"geo.basic.angle_measure", 1},
-	"sketch_protractor":  {"geo.basic.angle_measure", 1},
-	"start_time":         {"arith.time.elapsed", 2},
-	"finish_time":        {"arith.time.elapsed", 2},
-	"two_prices":         {"arith.money.change", 2},
-	"perimeter_side":     {"geo.quad.perimeter", 1},
-	"area_side":          {"geo.quad.area", 2},
-	"compare_areas":      {"geo.quad.area", 2},
-	"compare_perimeters": {"geo.quad.area", 2},
-	"l_shape":            {"geo.quad.area", 2},
-	"word_add":           {"prealg.measure.convert", 3},
-	"word_sub":           {"prealg.measure.convert", 3},
-	"range_sum":          {"stat.data.line_plot", 2},
-	"range_diff":         {"stat.data.line_plot", 2},
-	"two_stack_sum":      {"stat.data.line_plot", 3},
-	"two_stack_diff":     {"stat.data.line_plot", 3},
-	"build_whole_plot":   {"stat.data.line_plot", 4},
-	"bar_graph":          {"stat.data.line_plot", 4},
-	"survey_question":    {"stat.data.line_plot", 4},
-	"precedence":         {"arith.order_ops.basic", 1},
-	"exact_fit":          {"arith.div.interpret_remainder", 2},
-	"extra_group":        {"arith.div.interpret_remainder", 2},
-	"mult_larger":        {"arith.word.comparison", 1},
-	"add_larger":         {"arith.word.comparison", 1},
-	"find_mult":          {"arith.word.comparison", 2},
-	"find_smaller":       {"arith.word.comparison", 2},
-	"add_diff":           {"arith.word.comparison", 2},
-	"add_smaller":        {"arith.word.comparison", 2},
-	"large_mult":         {"arith.word.comparison", 3},
-	"large_div":          {"arith.word.comparison", 3},
-	"total_both":         {"arith.word.comparison", 3},
-	"mul_sub":            {"arith.word.multi_step", 1},
-	"mul_add":            {"arith.word.multi_step", 1},
-	"add_mul":            {"arith.word.multi_step", 1},
-	"two_mul_add":        {"arith.word.multi_step", 1},
-	"crates_exact":       {"arith.word.multi_step", 2},
-	"crates_extra":       {"arith.word.multi_step", 2},
-	"sub_div_exact":      {"arith.word.multi_step", 2},
-	"mul_div_exact":      {"arith.word.multi_step", 2},
-	"amount_left":        {"arith.word.multi_step", 3},
-	"amount_used":        {"arith.word.multi_step", 3},
-	"share_less":         {"arith.word.multi_step", 3},
-	"share_more":         {"arith.word.multi_step", 3},
-	"each_plus":          {"arith.word.multi_step", 4},
-	"each_minus":         {"arith.word.multi_step", 4},
-	"total_plus":         {"arith.word.multi_step", 4},
-	"total_minus":        {"arith.word.multi_step", 4},
+	"place_tens_named":      {"arith.place.tens", 1},
+	"place_tens_other":      {"arith.place.tens", 1},
+	"place_hundreds_named":  {"arith.place.hundreds", 1},
+	"place_hundreds_other":  {"arith.place.hundreds", 1},
+	"place_thousands_named": {"arith.place.thousands", 1},
+	"place_thousands_other": {"arith.place.thousands", 1},
+	"place_millions_named":  {"arith.place.millions", 1},
+	"place_millions_other":  {"arith.place.millions", 1},
+	"div_sharing_unit":      {"arith.div.concept", 1},
+	"div_sharing_calc":      {"arith.div.concept", 1},
+	"div_grouping_unit":     {"arith.div.concept", 2},
+	"div_grouping_calc":     {"arith.div.concept", 2},
+	"compare_reason":        {"frac.ops.compare", 2},
+	"whole_size":            {"frac.ops.compare", 2},
+	"whole_unknown":         {"frac.ops.compare", 2},
+	"turn_fixed":            {"geo.basic.angles", 2},
+	"turn_wider":            {"geo.basic.angles", 2},
+	"turn_closer":           {"geo.basic.angles", 2},
+	"measure_protractor":    {"geo.basic.angle_measure", 1},
+	"sketch_protractor":     {"geo.basic.angle_measure", 1},
+	"start_time":            {"arith.time.elapsed", 2},
+	"finish_time":           {"arith.time.elapsed", 2},
+	"two_prices":            {"arith.money.change", 2},
+	"perimeter_side":        {"geo.quad.perimeter", 1},
+	"area_side":             {"geo.quad.area", 2},
+	"compare_areas":         {"geo.quad.area", 2},
+	"compare_perimeters":    {"geo.quad.area", 2},
+	"l_shape":               {"geo.quad.area", 2},
+	"word_add":              {"prealg.measure.convert", 3},
+	"word_sub":              {"prealg.measure.convert", 3},
+	"range_sum":             {"stat.data.line_plot", 2},
+	"range_diff":            {"stat.data.line_plot", 2},
+	"two_stack_sum":         {"stat.data.line_plot", 3},
+	"two_stack_diff":        {"stat.data.line_plot", 3},
+	"build_whole_plot":      {"stat.data.line_plot", 4},
+	"bar_graph":             {"stat.data.line_plot", 4},
+	"survey_question":       {"stat.data.line_plot", 4},
+	"precedence":            {"arith.order_ops.basic", 1},
+	"exact_fit":             {"arith.div.interpret_remainder", 2},
+	"extra_group":           {"arith.div.interpret_remainder", 2},
+	"mult_larger":           {"arith.word.comparison", 1},
+	"add_larger":            {"arith.word.comparison", 1},
+	"find_mult":             {"arith.word.comparison", 2},
+	"find_smaller":          {"arith.word.comparison", 2},
+	"add_diff":              {"arith.word.comparison", 2},
+	"add_smaller":           {"arith.word.comparison", 2},
+	"large_mult":            {"arith.word.comparison", 3},
+	"large_div":             {"arith.word.comparison", 3},
+	"total_both":            {"arith.word.comparison", 3},
+	"mul_sub":               {"arith.word.multi_step", 1},
+	"mul_add":               {"arith.word.multi_step", 1},
+	"add_mul":               {"arith.word.multi_step", 1},
+	"two_mul_add":           {"arith.word.multi_step", 1},
+	"crates_exact":          {"arith.word.multi_step", 2},
+	"crates_extra":          {"arith.word.multi_step", 2},
+	"sub_div_exact":         {"arith.word.multi_step", 2},
+	"mul_div_exact":         {"arith.word.multi_step", 2},
+	"amount_left":           {"arith.word.multi_step", 3},
+	"amount_used":           {"arith.word.multi_step", 3},
+	"share_less":            {"arith.word.multi_step", 3},
+	"share_more":            {"arith.word.multi_step", 3},
+	"each_plus":             {"arith.word.multi_step", 4},
+	"each_minus":            {"arith.word.multi_step", 4},
+	"total_plus":            {"arith.word.multi_step", 4},
+	"total_minus":           {"arith.word.multi_step", 4},
 }
 
 func g4DecisionApplies(focus, concept string, kp int) bool {
@@ -81,6 +93,53 @@ func g4DecisionApplies(focus, concept string, kp int) bool {
 func g4PracticeDecision(concept string, kp int, p generator.Problem) string {
 	var role string
 	switch concept {
+	case "arith.place.tens":
+		if kp == 1 && p.Facts["label"] != "" {
+			if p.Facts["label"] == "tens" {
+				role = "place_tens_named"
+			} else {
+				role = "place_tens_other"
+			}
+		}
+	case "arith.place.hundreds":
+		if kp == 1 && p.Facts["label"] != "" {
+			if p.Facts["label"] == "hundreds" {
+				role = "place_hundreds_named"
+			} else {
+				role = "place_hundreds_other"
+			}
+		}
+	case "arith.place.thousands":
+		if kp == 1 && p.Facts["label"] != "" {
+			if p.Facts["label"] == "thousands" {
+				role = "place_thousands_named"
+			} else {
+				role = "place_thousands_other"
+			}
+		}
+	case "arith.place.millions":
+		if kp == 1 && p.Facts["label"] != "" {
+			if p.Facts["label"] == "millions" {
+				role = "place_millions_named"
+			} else {
+				role = "place_millions_other"
+			}
+		}
+	case "arith.div.concept":
+		switch kp {
+		case 1:
+			if p.Facts["kind"] == "unit" {
+				role = "div_sharing_unit"
+			} else if p.Facts["kind"] == "numeric" {
+				role = "div_sharing_calc"
+			}
+		case 2:
+			if p.Facts["kind"] == "unit" {
+				role = "div_grouping_unit"
+			} else if p.Facts["kind"] == "numeric" {
+				role = "div_grouping_calc"
+			}
+		}
 	case "geo.basic.angles":
 		role = p.Facts["change"]
 	case "geo.basic.angle_measure":

@@ -976,4 +976,101 @@ describe('Grade 4 Evidence Explainability (Step 1)', () => {
     expect(screen.getByRole('heading', { name: 'Calculation · Latest independent check correct' })).toBeTruthy()
     expect(screen.queryByRole('heading', { name: 'Calculation · Demonstrated' })).toBeNull()
   })
+
+  it('separates right, wrong and unknown starting-check counts on screen and downloaded HTML', async () => {
+    const payload = {
+      dimensions: [
+        { dimension: 'calculation', status: 'unknown', attempts: 0, helped: 0, corrections: 0 },
+        { dimension: 'reasoning', status: 'unknown', attempts: 0, helped: 0, corrections: 0 },
+        { dimension: 'application', status: 'unknown', attempts: 0, helped: 0, corrections: 0 },
+      ],
+      weekly: {
+        window_start: '2026-12-13T00:00:00Z',
+        as_of: '2026-12-20T00:00:00Z',
+        independent: 0,
+        correct: 0,
+        helped: 0,
+        corrections: 0,
+        retention: { checks: 0, in_window: 0, state: 'waiting', summary: 'No delayed check yet.' },
+        next: 'Learn Place value to hundreds.',
+      },
+      topics: [
+        {
+          concept_id: 'arith.place.hundreds',
+          title: 'Place value to hundreds',
+          strand: 'Number and place value',
+          status: 'needs_check',
+          independent: 0,
+          correct: 0,
+          practice: 0,
+          placement: 2,
+          placement_correct: 0,
+          placement_dont_know: 1,
+        },
+        {
+          concept_id: 'arith.div.concept',
+          title: 'What division means',
+          strand: 'Multiplication and division',
+          status: 'needs_check',
+          independent: 0,
+          correct: 0,
+          practice: 0,
+          placement: 2,
+          placement_correct: 0,
+          placement_dont_know: 2,
+        },
+        {
+          concept_id: 'arith.add.carry',
+          title: 'Addition with carrying',
+          strand: 'Addition and subtraction',
+          status: 'needs_check',
+          independent: 0,
+          correct: 0,
+          practice: 0,
+          placement: 3,
+          placement_correct: 1,
+          placement_dont_know: 1,
+          placement_retry: { retried: 1, corrected: 1, still_missed: 0 },
+        },
+        {
+          concept_id: 'arith.place.tens',
+          title: 'Place value to tens',
+          strand: 'Number and place value',
+          status: 'needs_check',
+          independent: 0,
+          correct: 0,
+          practice: 0,
+          placement: 2,
+          placement_dont_know: 1,
+        },
+      ],
+      strands: [
+        { strand: 'Number and place value', total: 2, retained: 0, demonstrated: 0, needs_attention: 2, practiced: 0, not_reached: 0 },
+        { strand: 'Multiplication and division', total: 1, retained: 0, demonstrated: 0, needs_attention: 1, practiced: 0, not_reached: 0 },
+        { strand: 'Addition and subtraction', total: 1, retained: 0, demonstrated: 0, needs_attention: 1, practiced: 0, not_reached: 0 },
+      ],
+      controls: { paused_until: '', placement_clearable: false },
+    }
+    const createObjectURL = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:g24-unknown')
+    createObjectURL.mockClear()
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {})
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+    vi.mocked(authedFetch).mockResolvedValueOnce(Response.json(payload))
+    render(<LessonEvidence student="g24-unknown-counts" parentToken="owner-tok" />)
+    fireEvent.click(screen.getByRole('button', { name: 'Open learning report' }))
+    const summary = await screen.findByRole('region', { name: 'Learning summary' })
+    expect(summary).toHaveTextContent("0 right, 1 wrong, 1 “I don't know” on starting check")
+    expect(summary).toHaveTextContent("0 right, 0 wrong, 2 “I don't know” on starting check")
+    expect(summary).toHaveTextContent("1 right (1 corrected on retry), 1 wrong, 1 “I don't know” on starting check")
+    expect(summary).toHaveTextContent('2 starting-check questions')
+
+    vi.mocked(authedFetch).mockResolvedValueOnce(Response.json(payload))
+    fireEvent.click(screen.getByRole('button', { name: 'Download report' }))
+    await waitFor(() => expect(createObjectURL).toHaveBeenCalledTimes(1))
+    const html = await readBlob(createObjectURL.mock.calls[0][0] as Blob)
+    expect(html).toContain("0 right, 1 wrong, 1 “I don't know” on starting check")
+    expect(html).toContain("0 right, 0 wrong, 2 “I don't know” on starting check")
+    expect(html).toContain("1 right (1 corrected on retry), 1 wrong, 1 “I don't know” on starting check")
+    expect(html).toContain('2 starting-check questions')
+  })
 })

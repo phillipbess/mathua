@@ -2762,8 +2762,12 @@ func TestGrade4ExperienceSprintParentInsightAndReviewCap(t *testing.T) {
 		zero := 0
 		row := reviewedTopicSummary{Placement: 2, PlacementCorrect: &zero, PlacementDontKnow: 1}
 		why := practicePlacementReason(&row)
-		if !strings.Contains(why, "0 of 2 attempts") || !strings.Contains(why, "“I don’t know” once") {
+		if !strings.Contains(why, "0 right, 1 wrong and 1 “I don’t know”") {
 			t.Fatalf("lost starting check context: %q", why)
+		}
+		noUnsure := reviewedTopicSummary{Placement: 2, PlacementCorrect: &zero}
+		if got := practicePlacementReason(&noUnsure); !strings.Contains(got, "0 of 2 attempts right") {
+			t.Fatalf("lost plain starting check context: %q", got)
 		}
 		row.Practice = 1
 		if practicePlacementReason(&row) != "" {

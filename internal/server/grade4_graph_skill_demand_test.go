@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/chuma-beep/mathua/internal/concepts"
+	"github.com/chuma-beep/mathua/internal/diagnostic"
 	"github.com/chuma-beep/mathua/internal/engine"
 	"github.com/chuma-beep/mathua/internal/generator"
 	genall "github.com/chuma-beep/mathua/internal/generator/all"
@@ -1632,6 +1633,133 @@ func TestGrade4GraphSkillDemandAndRecoverySentinel(t *testing.T) {
 		}
 		if pSolo, _ := nextPrimary(whoSolo); pSolo != "geo.quad.area" {
 			t.Fatalf("only available new lesson geo.quad.area was banned: got %s", pSolo)
+		}
+	})
+
+	t.Run("G26_compact_placement_finishes_goal_prereq_second_probe", func(t *testing.T) {
+		h, reopen := durableFixture(t, true)
+		dag := h.app.eng.GetDAG()
+		reg := generator.NewRegistry()
+		genall.Register(reg)
+		diagEng := diagnostic.NewEngine(dag, reg)
+
+		// Reproduce M25 Learner 3: in compact placement (maxQuestions=20),
+		// arith.mult.double fails 0/2 and its direct prerequisite
+		// arith.mult.tables passes probe 1 at low difficulty (3..6 x 3..6).
+		// NextQuestion must immediately ask probe 2 of arith.mult.tables
+		// (upper difficulty) before switching strands so the harder-table gap
+		// is caught rather than provisionally skipped.
+		goals := []string{"arith.mult.double", "arith.sub.zeros", "arith.round.thousands", "frac.ops.compare"}
+		sessCompact := diagEng.StartWithPathFocus(dag.Order(), goals)
+		sessCompact.SetMaxQuestions(20)
+		diagEng.RecordAnswerTimed(sessCompact, "arith.mult.double", false, 6, 8)
+		diagEng.RecordAnswerTimed(sessCompact, "arith.mult.double", false, 6, 8)
+		diagEng.RecordAnswerTimed(sessCompact, "arith.mult.tables", true, 4, 8)
+		prob2, nextCID, err := diagEng.NextQuestion(sessCompact)
+		if err != nil {
+			t.Fatalf("compact NextQuestion after single arith.mult.tables pass: %v", err)
+		}
+		if nextCID != "arith.mult.tables" || prob2 == nil {
+			t.Fatalf("expected immediate second probe on arith.mult.tables beneath failed goal arith.mult.double, got %q", nextCID)
+		}
+
+		// Record the harder-table miss on probe 2, apply placement results and
+		// restart so persisted SQLite state alone governs eligibility and /api/next.
+		diagEng.RecordAnswerTimed(sessCompact, "arith.mult.tables", false, 8, 8)
+		for _, id := range []string{"frac.basics.equivalent", "frac.ops.compare"} {
+			diagEng.RecordAnswerTimed(sessCompact, id, true, 5, 8)
+			diagEng.RecordAnswerTimed(sessCompact, id, true, 5, 8)
+		}
+		tokWeak, idWeak := quizGuest(t, h.mux)
+		whoWeak := restartIdentity{ID: idWeak, Token: tokWeak}
+		if err := h.app.eng.ApplyGoalResults(whoWeak.ID, sessCompact); err != nil {
+			t.Fatalf("ApplyGoalResults weak: %v", err)
+		}
+		if err := h.db.SetDiagnosticCompleted(whoWeak.ID); err != nil {
+			t.Fatal(err)
+		}
+		h = reopen()
+		dag = h.app.eng.GetDAG()
+		pt, err := h.db.GetProgress(whoWeak.ID, "arith.mult.tables")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if pt == nil || pt.Status != "LEARNING" || pt.WeaknessScore < 0.3 {
+			t.Fatalf("conflicting arith.mult.tables placement must stay in LEARNING (not cleared PRACTICING/MASTERED): got %+v", pt)
+		}
+		now := time.Now().UTC()
+		future := now.Add(30 * 24 * time.Hour)
+		for _, c := range dag.Order() {
+			if c.ID == "arith.mult.tables" || c.ID == "arith.mult.double" {
+				continue
+			}
+			if err := h.db.UpsertProgress(&storage.ConceptProgress{
+				StudentID: whoWeak.ID, ConceptID: c.ID, Status: "MASTERED",
+				Attempts: 6, Streak: 6, WeaknessScore: 0.05,
+				LastAttempted: &now, LastReviewed: &now, MasteredAt: &now,
+				NextReviewDue: &future, SM2Interval: 30, SM2Repetitions: 3, SM2EFactor: 2.5,
+			}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		eligDouble, err := h.app.eng.EligibilityFor(whoWeak.ID, "arith.mult.double")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if eligDouble.Eligible {
+			t.Fatalf("arith.mult.double unlocked while arith.mult.tables gap was never cleared: %+v", eligDouble)
+		}
+		rawNext := familyRequest(t, h, whoWeak, http.MethodGet, "/api/next", "", http.StatusOK)
+		var nextResp struct {
+			Primary struct {
+				ConceptID string `json:"conceptId"`
+			} `json:"primary"`
+		}
+		if err := json.Unmarshal([]byte(rawNext), &nextResp); err != nil {
+			t.Fatalf("decode /api/next: %v (%s)", err, rawNext)
+		}
+		if nextResp.Primary.ConceptID != "arith.mult.tables" {
+			t.Fatalf("expected /api/next to schedule arith.mult.tables once prereqs cleared, got %s (%s)", nextResp.Primary.ConceptID, rawNext)
+		}
+
+		// Budget-preservation control: a deeper already-known foundation beneath a
+		// non-goal failure (arith.mult.2_5_10 beneath arith.mult.tables) passing
+		// probe 1 must not force a redundant second probe at the expense of other strands.
+		sessBudget := diagEng.StartWithPathFocus(dag.Order(), goals)
+		sessBudget.SetMaxQuestions(20)
+		diagEng.RecordAnswerTimed(sessBudget, "arith.mult.tables", false, 6, 8)
+		diagEng.RecordAnswerTimed(sessBudget, "arith.mult.tables", false, 6, 8)
+		diagEng.RecordAnswerTimed(sessBudget, "arith.mult.2_5_10", true, 4, 8)
+		_, nextBudgetCID, err := diagEng.NextQuestion(sessBudget)
+		if err != nil {
+			t.Fatalf("compact NextQuestion after deeper foundation pass: %v", err)
+		}
+		if nextBudgetCID == "arith.mult.2_5_10" {
+			t.Fatalf("deeper non-goal prerequisite arith.mult.2_5_10 burned an extra probe instead of switching strands")
+		}
+
+		// Positive fluent control: when arith.mult.concept and its ancestors are
+		// cleared and unprobed arith.mult.tables has Belief >= 0.6, provisional
+		// PRACTICING is still inferred so fluent acceleration stays intact.
+		tokFluent, idFluent := quizGuest(t, h.mux)
+		whoFluent := restartIdentity{ID: idFluent, Token: tokFluent}
+		sessFluent := diagEng.Start()
+		for _, id := range []string{"arith.add.single", "arith.add.double", "arith.mult.concept", "frac.basics.equivalent", "frac.ops.compare"} {
+			diagEng.RecordAnswerTimed(sessFluent, id, true, 5, 8)
+			diagEng.RecordAnswerTimed(sessFluent, id, true, 5, 8)
+		}
+		if b := sessFluent.Belief("arith.mult.tables"); b < 0.6 {
+			t.Fatalf("fluent setup belief < 0.6: %.3f", b)
+		}
+		if err := h.app.eng.ApplyGoalResults(whoFluent.ID, sessFluent); err != nil {
+			t.Fatalf("ApplyGoalResults fluent: %v", err)
+		}
+		pf, err := h.db.GetProgress(whoFluent.ID, "arith.mult.tables")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if pf == nil || pf.Status != "PRACTICING" || !pf.IsProvisional {
+			t.Fatalf("fluent control lost provisional acceleration on arith.mult.tables: got %+v", pf)
 		}
 	})
 }

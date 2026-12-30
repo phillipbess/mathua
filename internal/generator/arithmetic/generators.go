@@ -156,11 +156,15 @@ func (g *addGen) Generate(ctx generator.GeneratorContext) generator.Problem {
 					a += 10
 				}
 			} else {
+				preferSingleTrade := ctx.Grade4 && ctx.KPOrdinal == 1 && !lanternPlacement(ctx) && ctx.Difficulty < 0.45
 				for {
 					a = (rand.Intn(9)+1)*10 + rand.Intn(9) + 1
 					onesA := a % 10
 					onesB := 10 - onesA + rand.Intn(onesA)
 					b = (rand.Intn(9)+1)*10 + onesB
+					if preferSingleTrade && a+b >= 100 {
+						continue
+					}
 					if !ctx.Grade4 || !((a == 27 && b == 36) || (a == 36 && b == 27) || (a == 44 && b == 88) || (a == 88 && b == 44)) {
 						break
 					}

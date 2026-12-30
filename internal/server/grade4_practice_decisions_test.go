@@ -192,6 +192,18 @@ type practiceDecisionCase struct {
 }
 
 var arithmeticDecisions = []practiceDecisionCase{
+	{"arith.place.tens", 1, "place_tens_named", "what is the value of the digit"},
+	{"arith.place.tens", 1, "place_tens_other", "what is the value of the digit"},
+	{"arith.place.hundreds", 1, "place_hundreds_named", "what is the value of the digit"},
+	{"arith.place.hundreds", 1, "place_hundreds_other", "what is the value of the digit"},
+	{"arith.place.thousands", 1, "place_thousands_named", "what is the value of the digit"},
+	{"arith.place.thousands", 1, "place_thousands_other", "what is the value of the digit"},
+	{"arith.place.millions", 1, "place_millions_named", "value of the digit in the millions place"},
+	{"arith.place.millions", 1, "place_millions_other", "value of the digit in the (hundred-thousands|ten-thousands|thousands|hundreds|tens|ones) place"},
+	{"arith.div.concept", 1, "div_sharing_unit", "shared equally among [0-9]+ rows\\. What does"},
+	{"arith.div.concept", 1, "div_sharing_calc", "shared equally among [0-9]+ rows\\. How many lights"},
+	{"arith.div.concept", 2, "div_grouping_unit", "lights in each row\\. What does"},
+	{"arith.div.concept", 2, "div_grouping_calc", "lights in each row\\. How many rows"},
 	{"arith.order_ops.basic", 1, "precedence", `^Evaluate: [0-9]+ [+-] [0-9]+ x [0-9]+`},
 	{"frac.ops.compare", 2, "compare_reason", "which statement gives a valid reason comparing"},
 	{"frac.ops.compare", 2, "whole_size", "\\bWho "},
@@ -560,13 +572,278 @@ func checkAnglePair(t *testing.T) {
 	}
 }
 
+// G22-G23: short two-success rounds contrast places, pair division unit and
+// calculation prompts with varying quotients and require regrouping after a
+// no-trade opening success while keeping first draws random and credit intact.
+func checkShortRoundCoverage(t *testing.T) {
+	h, _ := durableFixture(t, true)
+
+	// 1. Place value KP 1 (tens, hundreds, thousands, millions): both orders.
+	for _, tc := range []struct {
+		topic, name string
+		unit        int
+		namedQ      string
+		namedExp    string
+		otherQ      string
+		otherExp    string
+	}{
+		{
+			"arith.place.tens", "tens", 10,
+			"In the number 62, what is the value of the digit 6? (enter a number)", "60",
+			"In the number 62, what is the value of the digit 2? (enter a number)", "2",
+		},
+		{
+			"arith.place.hundreds", "hundreds", 100,
+			"In the number 635, what is the value of the digit 6?", "600",
+			"In the number 635, what is the value of the digit 5?", "5",
+		},
+		{
+			"arith.place.thousands", "thousands", 1000,
+			"In the number 6,352, what is the value of the digit 6?", "6000",
+			"In the number 6,352, what is the value of the digit 2?", "2",
+		},
+		{
+			"arith.place.millions", "millions", 1000000,
+			"In the number 6,421,358, what is the value of the digit in the millions place? (enter a number)", "6000000",
+			"In the number 6,421,358, what is the value of the digit in the tens place? (enter a number)", "50",
+		},
+	} {
+		t.Run("place_"+tc.name, func(t *testing.T) {
+			isNamedPrompt := func(q, exp string) bool {
+				if tc.topic == "arith.place.millions" {
+					return strings.Contains(strings.ToLower(q), "in the millions place")
+				}
+				v, err := strconv.Atoi(strings.ReplaceAll(strings.TrimSpace(exp), ",", ""))
+				return err == nil && v >= tc.unit && v < tc.unit*10
+			}
+			// After non-named first success -> second must ask named place.
+			whoOther := decisionLearner(t, h, tc.topic)
+			sessOther, err := h.db.CreateSession(whoOther.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := h.db.RecordAttempt(storage.AttemptEntry{
+				SessionID: sessOther.ID, StudentID: whoOther.ID, ConceptID: tc.topic, Source: "practice",
+				Question: tc.otherQ, Answer: tc.otherExp, Expected: tc.otherExp, Correct: true, Timestamp: time.Now().Add(-time.Second),
+			}); err != nil {
+				t.Fatal(err)
+			}
+			for seed := 301; seed < 311; seed++ {
+				q := decisionPractice(t, h, whoOther, fmt.Sprintf("/api/lessons/%s/practice?count=1&kp_ordinal=1&focus=place_contrast&seed=%d", tc.topic, seed))[0]
+				exp := anchorAnswerFor(t, h, whoOther.ID, tc.topic, q)
+				if !isNamedPrompt(q, exp) {
+					t.Fatalf("%s after non-named success must ask %s place, got q=%q exp=%q", tc.topic, tc.name, q, exp)
+				}
+			}
+			// After named first success -> second must ask a different place.
+			whoNamed := decisionLearner(t, h, tc.topic)
+			sessNamed, err := h.db.CreateSession(whoNamed.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := h.db.RecordAttempt(storage.AttemptEntry{
+				SessionID: sessNamed.ID, StudentID: whoNamed.ID, ConceptID: tc.topic, Source: "practice",
+				Question: tc.namedQ, Answer: tc.namedExp, Expected: tc.namedExp, Correct: true, Timestamp: time.Now().Add(-time.Second),
+			}); err != nil {
+				t.Fatal(err)
+			}
+			for seed := 321; seed < 331; seed++ {
+				q := decisionPractice(t, h, whoNamed, fmt.Sprintf("/api/lessons/%s/practice?count=1&kp_ordinal=1&focus=place_contrast&seed=%d", tc.topic, seed))[0]
+				exp := anchorAnswerFor(t, h, whoNamed.ID, tc.topic, q)
+				if isNamedPrompt(q, exp) {
+					t.Fatalf("%s after named success must contrast with another place, got q=%q exp=%q", tc.topic, q, exp)
+				}
+			}
+		})
+	}
+
+	// 2. Division concept KP 1 (sharing) and KP 2 (grouping): pair unit and
+	// calculation in both orders, vary quotient after miss or hit, keep choice
+	// letters varied.
+	hDiv, _ := durableFixture(t, true)
+	for _, tc := range []struct {
+		name     string
+		kp       int
+		unitRole string
+		unitQ    string
+		calcQ    string
+		calcExp  string
+	}{
+		{
+			"sharing", 1, "div_sharing_unit",
+			"We have 12 lights shared equally among 6 rows. What does 12 ÷ 6 = 2 count?",
+			"We have 12 lights shared equally among 6 rows. How many lights are in each row?", "2",
+		},
+		{
+			"grouping", 2, "div_grouping_unit",
+			"We have 12 lights. We put 6 lights in each row. What does 12 ÷ 6 = 2 count?",
+			"We have 12 lights. We put 6 lights in each row. How many rows do we need?", "2",
+		},
+	} {
+		t.Run("div_"+tc.name, func(t *testing.T) {
+			// Unit first -> calc second with quotient != 2.
+			whoU := decisionLearner(t, hDiv, "arith.div.concept")
+			sessU, err := hDiv.db.CreateSession(whoU.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := hDiv.db.RecordAttempt(storage.AttemptEntry{
+				SessionID: sessU.ID, StudentID: whoU.ID, ConceptID: "arith.div.concept", Source: "practice",
+				Question: tc.unitQ, Answer: "A", Expected: "A", Correct: true, Timestamp: time.Now().Add(-time.Second),
+			}); err != nil {
+				t.Fatal(err)
+			}
+			for seed := 401; seed < 417; seed++ {
+				q := decisionPractice(t, hDiv, whoU, fmt.Sprintf("/api/lessons/arith.div.concept/practice?count=1&kp_ordinal=%d&focus=div_contrast&seed=%d", tc.kp, seed))[0]
+				if strings.Contains(q, "What does ") {
+					t.Fatalf("div %s after unit success must serve calculation, got %q", tc.name, q)
+				}
+				if g4DivConceptQuotient(q) == "2" {
+					t.Fatalf("div %s calc contrast repeated quotient 2: %q", tc.name, q)
+				}
+			}
+			// Calc first -> unit second with quotient != 2 and varied choice letters.
+			whoC := decisionLearner(t, hDiv, "arith.div.concept")
+			sessC, err := hDiv.db.CreateSession(whoC.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := hDiv.db.RecordAttempt(storage.AttemptEntry{
+				SessionID: sessC.ID, StudentID: whoC.ID, ConceptID: "arith.div.concept", Source: "practice",
+				Question: tc.calcQ, Answer: tc.calcExp, Expected: tc.calcExp, Correct: true, Timestamp: time.Now().Add(-time.Second),
+			}); err != nil {
+				t.Fatal(err)
+			}
+			unitAnswers := map[string]bool{}
+			for seed := 421; seed < 445; seed++ {
+				q := decisionPractice(t, hDiv, whoC, fmt.Sprintf("/api/lessons/arith.div.concept/practice?count=1&kp_ordinal=%d&focus=div_contrast&seed=%d", tc.kp, seed))[0]
+				if !strings.Contains(q, "What does ") {
+					t.Fatalf("div %s after calc success must serve unit prompt, got %q", tc.name, q)
+				}
+				if g4DivConceptQuotient(q) == "2" {
+					t.Fatalf("div %s unit contrast repeated quotient 2: %q", tc.name, q)
+				}
+				exp := anchorAnswerFor(t, hDiv, whoC.ID, "arith.div.concept", q)
+				for letter, opt := range generator.ChoiceOptions(q) {
+					if opt == exp {
+						unitAnswers[letter] = true
+					}
+				}
+			}
+			if len(unitAnswers) < 2 {
+				t.Fatalf("div %s unit choices collapsed to one letter: %v", tc.name, unitAnswers)
+			}
+			// Genuine miss on unit with quotient 2 -> fresh unit retry with quotient != 2.
+			whoMiss := decisionLearner(t, hDiv, "arith.div.concept")
+			sessM, err := hDiv.db.CreateSession(whoMiss.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := hDiv.db.RecordAttempt(storage.AttemptEntry{
+				SessionID: sessM.ID, StudentID: whoMiss.ID, ConceptID: "arith.div.concept", Source: "practice",
+				Question: tc.unitQ, Answer: "B", Expected: "A", Correct: false, Timestamp: time.Now().Add(-time.Second),
+			}); err != nil {
+				t.Fatal(err)
+			}
+			for seed := 451; seed < 467; seed++ {
+				q := decisionPractice(t, hDiv, whoMiss, fmt.Sprintf("/api/lessons/arith.div.concept/practice?count=1&kp_ordinal=%d&focus=%s&seed=%d", tc.kp, tc.unitRole, seed))[0]
+				if !strings.Contains(q, "What does ") || g4DivConceptQuotient(q) == "2" {
+					t.Fatalf("div %s unit miss retry must stay unit with fresh quotient != 2, got %q", tc.name, q)
+				}
+			}
+		})
+	}
+
+	// 3. Regrouping KP 1 (carry, triple, borrow): require regrouping after a
+	// no-trade success, keep ordinary mix after a trade success and prefer a
+	// single-trade opening carry at low difficulty while retaining two-trade sums.
+	hReg, _ := durableFixture(t, true)
+	for _, tc := range []struct {
+		topic      string
+		noTradeQ   string
+		noTradeExp string
+		tradeQ     string
+		tradeExp   string
+	}{
+		{"arith.add.carry", `\(24 + 31 = ?\)`, "55", `\(28 + 15 = ?\)`, "43"},
+		{"arith.add.triple", `\(123 + 234 = ?\)`, "357", `\(248 + 175 = ?\)`, "423"},
+		{"arith.sub.borrow", `\(58 - 23 = ?\)`, "35", `\(52 - 27 = ?\)`, "25"},
+	} {
+		t.Run("regroup_"+tc.topic, func(t *testing.T) {
+			whoNT := decisionLearner(t, hReg, tc.topic)
+			sessNT, err := hReg.db.CreateSession(whoNT.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := hReg.db.RecordAttempt(storage.AttemptEntry{
+				SessionID: sessNT.ID, StudentID: whoNT.ID, ConceptID: tc.topic, Source: "practice",
+				Question: tc.noTradeQ, Answer: tc.noTradeExp, Expected: tc.noTradeExp, Correct: true, Timestamp: time.Now().Add(-time.Second),
+			}); err != nil {
+				t.Fatal(err)
+			}
+			for seed := 501; seed < 517; seed++ {
+				q := decisionPractice(t, hReg, whoNT, fmt.Sprintf("/api/lessons/%s/practice?count=1&kp_ordinal=1&difficulty=0.4&focus=regroup_contrast&seed=%d", tc.topic, seed))[0]
+				if !g4QuestionNeedsRegroup(tc.topic, q) {
+					t.Fatalf("%s after no-trade success must serve a trade item, got %q", tc.topic, q)
+				}
+			}
+			// Negative control: after a trade success, regroup_contrast stays open
+			// to ordinary mixed practice rather than forcing regrouping again.
+			whoTrade := decisionLearner(t, hReg, tc.topic)
+			sessTrade, err := hReg.db.CreateSession(whoTrade.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := hReg.db.RecordAttempt(storage.AttemptEntry{
+				SessionID: sessTrade.ID, StudentID: whoTrade.ID, ConceptID: tc.topic, Source: "practice",
+				Question: tc.tradeQ, Answer: tc.tradeExp, Expected: tc.tradeExp, Correct: true, Timestamp: time.Now().Add(-time.Second),
+			}); err != nil {
+				t.Fatal(err)
+			}
+			if got := hReg.app.regroupPracticeFollowUp(whoTrade.ID, tc.topic, 1); got != "" {
+				t.Fatalf("%s after trade success must not force regrouping, got follow-up %q", tc.topic, got)
+			}
+			sawNoTradeAfterTrade := false
+			for seed := 601; seed < 681; seed++ {
+				q := decisionPractice(t, hReg, whoTrade, fmt.Sprintf("/api/lessons/%s/practice?count=1&kp_ordinal=1&difficulty=0.4&focus=regroup_contrast&seed=%d", tc.topic, seed))[0]
+				if !g4QuestionNeedsRegroup(tc.topic, q) {
+					sawNoTradeAfterTrade = true
+					break
+				}
+			}
+			if !sawNoTradeAfterTrade {
+				t.Fatalf("%s after trade success unexpectedly suppressed ordinary no-trade items", tc.topic)
+			}
+			// Opening carry preference at low difficulty vs two-trade reachability at higher difficulty.
+			if tc.topic == "arith.add.carry" {
+				sawTwoTradeHigh := false
+				for seed := 531; seed < 571; seed++ {
+					qLow := decisionPractice(t, hReg, whoNT, fmt.Sprintf("/api/lessons/arith.add.carry/practice?count=1&kp_ordinal=1&difficulty=0.35&focus=regroup&seed=%d", seed))[0]
+					expLow, _ := strconv.Atoi(anchorAnswerFor(t, hReg, whoNT.ID, "arith.add.carry", qLow))
+					if expLow >= 100 {
+						t.Fatalf("low-difficulty opening carry should prefer single-trade (<100), got %q = %d", qLow, expLow)
+					}
+					qHigh := decisionPractice(t, hReg, whoNT, fmt.Sprintf("/api/lessons/arith.add.carry/practice?count=1&kp_ordinal=1&difficulty=0.6&focus=regroup&seed=%d", seed))[0]
+					if expHigh, _ := strconv.Atoi(anchorAnswerFor(t, hReg, whoNT.ID, "arith.add.carry", qHigh)); expHigh >= 100 {
+						sawTwoTradeHigh = true
+					}
+				}
+				if !sawTwoTradeHigh {
+					t.Fatal("two-trade carrying (>=100) disappeared at higher difficulty")
+				}
+			}
+		})
+	}
+}
+
 // Every practice role must have its own learner-visible task control.
 // Do not pass an empty, duplicated or silently reduced set.
 func TestGrade4PracticeDecisionRecoverySentinel(t *testing.T) {
 	t.Run("angle-pair", checkAnglePair)
 	t.Run("trade-count", checkTradeContrast)
+	t.Run("short-round-coverage", checkShortRoundCoverage)
 	cases := append(append([]practiceDecisionCase{}, arithmeticDecisions...), measurementDecisions...)
-	if len(cases) != 53 || len(g4Decisions) != len(cases) {
+	if len(cases) != 65 || len(g4Decisions) != len(cases) {
 		t.Fatalf("decision coverage: %d cases for %d active roles", len(cases), len(g4Decisions))
 	}
 	seen := make(map[string]bool)

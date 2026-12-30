@@ -96,12 +96,17 @@ function progressParts(rows: StrandSummary[]): string[] {
 
 function formatPlacementOutcome(total: number, correct?: number, unsure = 0, retry?: PlacementRetry): string {
   if (typeof correct === 'number' && Number.isFinite(correct)) {
+    const hasUnsure = unsure > 0 && unsure <= total - correct
     if (retry && retry.corrected > 0 && retry.corrected <= Math.min(correct, total - correct - unsure)) {
-      const extra = unsure > 0 ? `, ${unsure} “I don't know”` : ''
-      return `${correct} of ${total} starting-check attempts right, ${retry.corrected} corrected on retry${extra}`
+      if (hasUnsure) {
+        const wrong = total - correct - unsure
+        return `${correct} right (${retry.corrected} corrected on retry), ${wrong} wrong, ${unsure} “I don't know” on starting check`
+      }
+      return `${correct} of ${total} starting-check attempts right, ${retry.corrected} corrected on retry`
     }
-    if (unsure > 0 && unsure <= total - correct) {
-      return `${correct} of ${total} right on starting check, ${unsure} “I don't know”`
+    if (hasUnsure) {
+      const wrong = total - correct - unsure
+      return `${correct} right, ${wrong} wrong, ${unsure} “I don't know” on starting check`
     }
     if (correct <= 0) return `missed ${total} of ${total} on starting check`
     if (correct >= total) return `got ${total} of ${total} right on starting check`

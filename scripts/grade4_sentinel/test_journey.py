@@ -188,7 +188,7 @@ class JourneyControls(unittest.TestCase):
         expected = {"Starting Check", "Learn", "Review", "Quiz", "Timed Quiz"}
         self.assertEqual({f"{r} at {w}" for w in (390, 1280) for r in expected}, set(j.routes.STAGES))
         self.assertEqual(len(set(j.LIVE)), len(j.LIVE))
-        self.assertEqual(len(j.LIVE), 56)
+        self.assertEqual(len(j.LIVE), 57)
         self.assertEqual(j.LIVE[j.LIVE.index("mobile miss")+1], "restored section help")
         self.assertIn("read aloud default and opt-in", j.LIVE)
         self.assertIn("comparison symbol guard", j.LIVE)
@@ -223,7 +223,7 @@ class JourneyControls(unittest.TestCase):
                                              "restored plot removal", "fresh prerequisite check",
                                              "readable navigation links", "warm-up answer targets", "unfinished remainder",
                                              "comparison symbol guard", "choice focus recovery", "Lantern follow-up handoff",
-                                             "protractor decision recovery"])
+                                             "protractor decision recovery", "short round contrast and reload"])
         for name in ("LessonStateCrossLessonOrderingAndSwitch", "InterleavedLessonDraftSentinel",
                      "PracticeDecisionRecoverySentinel", "RemainderContrastSentinel", "GraphSkillDemandAndRecoverySentinel",
                      "PlacementLevels",

@@ -267,11 +267,23 @@ func (g *arithBridgeGen) Generate(ctx generator.GeneratorContext) generator.Prob
 			names := []string{"millions", "hundred-thousands", "ten-thousands", "thousands", "hundreds", "tens", "ones"}
 			i := rand.Intn(7)
 			d := (n / places[i]) % 10
+			facts := map[string]string{
+				"answer":     strconv.Itoa(d * places[i]),
+				"n":          strconv.Itoa(n),
+				"digit":      strconv.Itoa(d),
+				"place_unit": strconv.Itoa(places[i]),
+				"value":      strconv.Itoa(d * places[i]),
+				"label":      names[i],
+			}
 			if ctx.Grade4 {
 				nFmt := fmtMil(n)
-				return arithProb(o, fmt.Sprintf("In the number %s, what is the value of the digit in the %s place? (enter a number)", nFmt, names[i]), strconv.Itoa(d*places[i]), fmt.Sprintf("In %s, the digit in the %s place is %d and its place is worth %s, so its value is %s.", nFmt, names[i], d, g4FormatIntComma(places[i]), g4FormatIntComma(d*places[i])))
+				p := arithProb(o, fmt.Sprintf("In the number %s, what is the value of the digit in the %s place? (enter a number)", nFmt, names[i]), strconv.Itoa(d*places[i]), fmt.Sprintf("In %s, the digit in the %s place is %d and its place is worth %s, so its value is %s.", nFmt, names[i], d, g4FormatIntComma(places[i]), g4FormatIntComma(d*places[i])))
+				p.Facts = facts
+				return p
 			}
-			return arithProb(o, fmt.Sprintf("In the number %d, what is the value of the digit in the %s place? (enter a number)", n, names[i]), strconv.Itoa(d*places[i]), fmt.Sprintf("The digit is %d and its place is worth %d, so its value is %d.", d, places[i], d*places[i]))
+			p := arithProb(o, fmt.Sprintf("In the number %d, what is the value of the digit in the %s place? (enter a number)", n, names[i]), strconv.Itoa(d*places[i]), fmt.Sprintf("The digit is %d and its place is worth %d, so its value is %d.", d, places[i], d*places[i]))
+			p.Facts = facts
+			return p
 		case 2:
 			n := 1000000 + rand.Intn(8999999)
 			if ctx.Grade4 {

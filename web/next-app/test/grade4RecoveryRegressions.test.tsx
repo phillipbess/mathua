@@ -2297,6 +2297,206 @@ describe('Recovery HOLD regressions: reload support, protective cooldown and reg
     })
     guardMount.unmount()
   })
+
+  it('contrasts place value, division and regrouping on the second success and preserves a saved prompt on reload', async () => {
+    vi.stubEnv('MATHUA_GRADE4', '1')
+    vi.mocked(api.getLessonReadiness).mockImplementation(async (cid) => ({
+      concept_id: cid,
+      eligible: true,
+      ready: true,
+      weak: [],
+      missing: [],
+      cooldown_active: false,
+    }))
+
+    // 1. Place value to hundreds: ones-digit success requests place_contrast; reload preserves saved prompt; finishes in 2 successes.
+    let placeBookmark: api.Grade4LessonState | null = {
+      concept_id: 'arith.place.hundreds',
+      kp_index: 0,
+      consecutive: 0,
+      answered: 0,
+      correct: 0,
+      pending_question: { question: 'In the number 635, what is the value of the digit 5?', answer_hint: 'Enter a whole number.', answer_input_mode: 'numeric' },
+      client_seq: 1,
+    }
+    vi.mocked(api.getLessonKPs).mockResolvedValue({
+      concept_id: 'arith.place.hundreds',
+      kps: [{ ordinal: 1, label: 'Place value to hundreds', subgoals: [], worked_example: '300 + 40 + 7 = 347.', assets: [] }],
+    } as never)
+    vi.mocked(api.getLessonState).mockImplementation(async () => ({
+      authoritative: true,
+      state: placeBookmark,
+      clientSeq: placeBookmark?.client_seq ?? 0,
+    }))
+    vi.mocked(api.saveLessonState).mockImplementation(async (st) => {
+      placeBookmark = st
+      return true
+    })
+    vi.mocked(api.getLessonPractice)
+      .mockResolvedValueOnce({
+        questions: [{ question: 'In the number 953, what is the value of the digit 3?', answer_hint: 'Enter a whole number.', answer_input_mode: 'numeric' }],
+      } as never)
+      .mockResolvedValueOnce({
+        questions: [{ question: 'In the number 842, what is the value of the digit 8?', answer_hint: 'Enter a whole number.', answer_input_mode: 'numeric' }],
+      } as never)
+      .mockResolvedValue({
+        questions: [{ question: 'In the number 419, what is the value of the digit 9?', answer_hint: 'Enter a whole number.', answer_input_mode: 'numeric' }],
+      } as never)
+    vi.mocked(api.submitStudyAnswer)
+      .mockResolvedValueOnce({ correct: true, explanation: '5 is in the ones place.', expected_answer: '5', xp: 1, streak: 1 } as never)
+      .mockResolvedValueOnce({ correct: true, explanation: '8 is in the hundreds place.', expected_answer: '800', xp: 1, streak: 2 } as never)
+
+    const p1 = render(<LearnStepper conceptId="arith.place.hundreds" />)
+    typeAnswer(await findAnswerField(), '5')
+    fireEvent.click(screen.getByRole('button', { name: 'Check' }))
+    await waitFor(() => {
+      expect(api.getLessonPractice).toHaveBeenCalledWith(
+        'arith.place.hundreds',
+        1,
+        expect.objectContaining({ kp_ordinal: 1, focus: 'place_contrast' }),
+      )
+      expect(placeBookmark?.pending_question?.question).toBe('In the number 842, what is the value of the digit 8?')
+    })
+    p1.unmount()
+
+    // Reload keeps the saved hundreds-place prompt instead of overwriting it from the new prefetch.
+    localStorage.clear()
+    const p2 = render(<LearnStepper conceptId="arith.place.hundreds" />)
+    expect(await screen.findByText(/In the number 842, what is the value of the digit 8\?/)).toBeVisible()
+    typeAnswer(await findAnswerField(), '800')
+    fireEvent.click(screen.getByRole('button', { name: 'Check' }))
+    await waitFor(() => {
+      expect(api.clearLessonState).toHaveBeenCalledWith('arith.place.hundreds', expect.any(Number), 'finished')
+    })
+    p2.unmount()
+
+    // 2. Division concept KP 1: miss on sharing unit retries div_sharing_unit before requesting div_contrast on streak 1.
+    cleanup()
+    localStorage.clear()
+    vi.mocked(api.getLessonPractice).mockReset()
+    vi.mocked(api.submitStudyAnswer).mockReset()
+    vi.mocked(api.clearLessonState).mockClear()
+    const divUnit1 = 'We have 12 lights shared equally among 6 rows. What does 12 ÷ 6 = 2 count?\n\nA) 2 lights per row\n\nB) 2 rows of lights\n\nC) 2 total lights\n\nD) 2 extra lights'
+    const divUnit2 = 'We have 15 lights shared equally among 3 rows. What does 15 ÷ 3 = 5 count?\n\nA) 5 rows of lights\n\nB) 5 lights per row\n\nC) 5 total lights\n\nD) 5 extra lights'
+    const divCalc = 'We have 24 lights shared equally among 4 rows. How many lights are in each row?'
+    let divBookmark: api.Grade4LessonState | null = {
+      concept_id: 'arith.div.concept',
+      kp_index: 0,
+      consecutive: 0,
+      answered: 0,
+      correct: 0,
+      pending_question: { question: divUnit1, answer_hint: 'Choose A, B, C or D.', answer_input_mode: 'text' },
+      client_seq: 1,
+    }
+    vi.mocked(api.getLessonKPs).mockResolvedValue({
+      concept_id: 'arith.div.concept',
+      kps: [
+        { ordinal: 1, label: 'Equal sharing', subgoals: [], worked_example: '12 ÷ 3 = 4 lights per row.', assets: [] },
+        { ordinal: 2, label: 'Equal groups', subgoals: [], worked_example: '12 ÷ 4 = 3 rows.', assets: [] },
+      ],
+    } as never)
+    vi.mocked(api.getLessonState).mockImplementation(async () => ({
+      authoritative: true,
+      state: divBookmark,
+      clientSeq: divBookmark?.client_seq ?? 0,
+    }))
+    vi.mocked(api.saveLessonState).mockImplementation(async (st) => {
+      divBookmark = st
+      return true
+    })
+    vi.mocked(api.getLessonPractice)
+      .mockResolvedValueOnce({ questions: [{ question: divUnit1, answer_hint: 'Choose A, B, C or D.', answer_input_mode: 'text' }] } as never)
+      .mockResolvedValueOnce({ questions: [{ question: divUnit2, answer_hint: 'Choose A, B, C or D.', answer_input_mode: 'text' }] } as never)
+      .mockResolvedValueOnce({ questions: [{ question: divCalc, answer_hint: 'Enter a whole number.', answer_input_mode: 'numeric' }] } as never)
+      .mockResolvedValue({ questions: [{ question: divCalc, answer_hint: 'Enter a whole number.', answer_input_mode: 'numeric' }] } as never)
+    vi.mocked(api.submitStudyAnswer)
+      .mockResolvedValueOnce({ correct: false, practice_focus: 'div_sharing_unit', explanation: '6 rows are already given.', expected_answer: '2 lights per row', diagnosis: 'Check what is counted.', xp: 0, streak: 0 } as never)
+      .mockResolvedValueOnce({ correct: true, practice_focus: 'div_sharing_unit', explanation: '5 lights per row.', expected_answer: '5 lights per row', xp: 1, streak: 1 } as never)
+      .mockResolvedValueOnce({ correct: true, practice_focus: 'div_sharing_calc', explanation: '6 lights per row.', expected_answer: '6', xp: 1, streak: 2 } as never)
+
+    const d1 = render(<LearnStepper conceptId="arith.div.concept" />)
+    typeAnswer(await findAnswerField(), 'B')
+    fireEvent.click(screen.getByRole('button', { name: 'Check' }))
+    await waitFor(() => {
+      expect(api.getLessonPractice).toHaveBeenCalledWith(
+        'arith.div.concept',
+        1,
+        expect.objectContaining({ kp_ordinal: 1, focus: 'div_sharing_unit' }),
+      )
+      expect(divBookmark?.retry_focus).toBe('div_sharing_unit')
+    })
+    typeAnswer(await findAnswerField(), 'B')
+    fireEvent.click(screen.getByRole('button', { name: 'Check' }))
+    await waitFor(() => {
+      expect(api.getLessonPractice).toHaveBeenCalledWith(
+        'arith.div.concept',
+        1,
+        expect.objectContaining({ kp_ordinal: 1, focus: 'div_contrast' }),
+      )
+      expect(divBookmark?.retry_focus).toBeUndefined()
+      expect(divBookmark?.pending_question?.question).toBe(divCalc)
+    })
+    typeAnswer(await findAnswerField(), '6')
+    fireEvent.click(screen.getByRole('button', { name: 'Check' }))
+    await waitFor(() => {
+      expect(divBookmark?.kp_index).toBe(1)
+      expect(divBookmark?.consecutive).toBe(0)
+    })
+    d1.unmount()
+
+    // 3. Addition with carrying: clean no-trade first success requests regroup_contrast and finishes in 2 successes.
+    cleanup()
+    localStorage.clear()
+    vi.mocked(api.getLessonPractice).mockReset()
+    vi.mocked(api.submitStudyAnswer).mockReset()
+    vi.mocked(api.clearLessonState).mockClear()
+    let carryBookmark: api.Grade4LessonState | null = {
+      concept_id: 'arith.add.carry',
+      kp_index: 0,
+      consecutive: 0,
+      answered: 0,
+      correct: 0,
+      pending_question: { question: '\\(21 + 14 = ?\\)', answer_hint: 'Enter one whole number.', answer_input_mode: 'numeric' },
+      client_seq: 1,
+    }
+    vi.mocked(api.getLessonKPs).mockResolvedValue({
+      concept_id: 'arith.add.carry',
+      kps: [{ ordinal: 1, label: 'Add with carrying', subgoals: [], worked_example: 'Trade 10 ones for 1 ten.', assets: [] }],
+    } as never)
+    vi.mocked(api.getLessonState).mockImplementation(async () => ({
+      authoritative: true,
+      state: carryBookmark,
+      clientSeq: carryBookmark?.client_seq ?? 0,
+    }))
+    vi.mocked(api.saveLessonState).mockImplementation(async (st) => {
+      carryBookmark = st
+      return true
+    })
+    vi.mocked(api.getLessonPractice)
+      .mockResolvedValueOnce({ questions: [{ question: '\\(32 + 15 = ?\\)', answer_hint: 'Enter one whole number.', answer_input_mode: 'numeric' }] } as never)
+      .mockResolvedValueOnce({ questions: [{ question: '\\(58 + 27 = ?\\)', answer_hint: 'Enter one whole number.', answer_input_mode: 'numeric' }] } as never)
+    vi.mocked(api.submitStudyAnswer)
+      .mockResolvedValueOnce({ correct: true, explanation: '35.', expected_answer: '35', xp: 1, streak: 1 } as never)
+      .mockResolvedValueOnce({ correct: true, explanation: '85.', expected_answer: '85', xp: 1, streak: 2 } as never)
+
+    const c1 = render(<LearnStepper conceptId="arith.add.carry" />)
+    typeAnswer(await findAnswerField(), '35')
+    fireEvent.click(screen.getByRole('button', { name: 'Check' }))
+    await waitFor(() => {
+      expect(api.getLessonPractice).toHaveBeenCalledWith(
+        'arith.add.carry',
+        1,
+        expect.objectContaining({ kp_ordinal: 1, focus: 'regroup_contrast' }),
+      )
+      expect(carryBookmark?.pending_question?.question).toBe('\\(58 + 27 = ?\\)')
+    })
+    typeAnswer(await findAnswerField(), '85')
+    fireEvent.click(screen.getByRole('button', { name: 'Check' }))
+    await waitFor(() => {
+      expect(api.clearLessonState).toHaveBeenCalledWith('arith.add.carry', expect.any(Number), 'finished')
+    })
+    c1.unmount()
+  })
 })
 
 describe('BLIND-HOUSEHOLD Findings 2 & 3: Actionable prerequisite ordering and cross-tab parent Lock', () => {

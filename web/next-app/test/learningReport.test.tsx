@@ -511,25 +511,48 @@ describe('local learning report', () => {
         active_topics: 0, practice_items: 0, placement_items: 3, placement_correct: 0,
         placement_dont_know: 2, placement_topics: 2,
       },
-      topics: [{
-        concept_id: 'arith.sub.single', title: 'Single-digit subtraction',
-        strand: 'Addition and subtraction', status: 'placement', independent: 0, correct: 0,
-        practice: 0, placement: 2, placement_correct: 0, placement_dont_know: 1, date: '2026-12-21',
-      }],
+      topics: [
+        {
+          concept_id: 'arith.sub.single', title: 'Single-digit subtraction',
+          strand: 'Addition and subtraction', status: 'placement', independent: 0, correct: 0,
+          practice: 0, placement: 2, placement_correct: 0, placement_dont_know: 1, date: '2026-12-21',
+        },
+        {
+          concept_id: 'arith.add.carry', title: 'Addition with carrying',
+          strand: 'Addition and subtraction', status: 'placement', independent: 0, correct: 0,
+          practice: 0, placement: 2, placement_correct: 0, placement_dont_know: 2, date: '2026-12-21',
+        },
+        {
+          concept_id: 'arith.round.hundreds', title: 'Rounding to hundreds',
+          strand: 'Number and place value', status: 'placement', independent: 0, correct: 0,
+          practice: 0, placement: 3, placement_correct: 1, placement_dont_know: 1,
+          placement_retry: { corrected: 1, all_misses_corrected: true }, date: '2026-12-21',
+        },
+        {
+          concept_id: 'arith.place.tens', title: 'Tens and ones place value',
+          strand: 'Number and place value', status: 'placement', independent: 0, correct: 0,
+          practice: 0, placement: 2, date: '2026-12-21',
+        },
+      ],
     }
     await open(payload)
-    const topic = "0 of 2 right on starting check, 1 “I don't know”"
+    const mixed = "0 right, 1 wrong, 1 “I don't know” on starting check"
+    const allUnsure = "0 right, 0 wrong, 2 “I don't know” on starting check"
+    const retryUnsure = "1 right (1 corrected on retry), 1 wrong, 1 “I don't know” on starting check"
+    const legacyMissing = '2 starting-check questions'
     const week = "2 “I don't know”"
-    expect(document.body).toHaveTextContent(topic)
-    expect(document.body).toHaveTextContent(week)
+    for (const expected of [mixed, allUnsure, retryUnsure, legacyMissing, week]) {
+      expect(document.body).toHaveTextContent(expected)
+    }
     expect(document.body).not.toHaveTextContent('missed 2 of 2')
     fetchReport.mockResolvedValueOnce(Response.json(payload))
     fireEvent.click(screen.getByRole('button', { name: 'Download report' }))
     await waitFor(() => expect(click).toHaveBeenCalledTimes(1))
     const html = await readBlob(createObjectURL.mock.calls[0][0])
     const doc = new DOMParser().parseFromString(html, 'text/html')
-    expect(doc.body.textContent).toContain(topic)
-    expect(doc.body.textContent).toContain(week)
+    for (const expected of [mixed, allUnsure, retryUnsure, legacyMissing, week]) {
+      expect(doc.body.textContent).toContain(expected)
+    }
     expect(doc.body.textContent).not.toContain('missed 1 of 1')
   })
 
@@ -550,7 +573,7 @@ describe('local learning report', () => {
       const rows = Array.from(root.querySelectorAll('p'), el => el.textContent ?? '')
       expect(rows.some(row => row.startsWith('Single-digit addition ·') && row.includes('got 2 of 2 right on starting check') && row.includes('2 of 3 right in practice'))).toBe(true)
       expect(rows.some(row => row.startsWith('Two-digit addition ·') && row.includes('missed 1 of 1 on starting check') && row.includes('2 of 2 independent'))).toBe(true)
-      expect(rows.some(row => row.startsWith('Two-digit multiplication ·') && row.includes('1 of 2 right on starting check') && row.includes('1 “I don\'t know”'))).toBe(true)
+      expect(rows.some(row => row.startsWith('Two-digit multiplication ·') && row.includes("1 right, 0 wrong, 1 “I don't know” on starting check"))).toBe(true)
     }
     checkRows(view.container)
     fetchReport.mockResolvedValueOnce(Response.json(payload))

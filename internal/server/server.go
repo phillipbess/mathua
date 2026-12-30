@@ -2395,6 +2395,12 @@ func (s *Server) handleLessonConcept(w http.ResponseWriter, r *http.Request) {
 		focus = requested
 	} else if s.grade4 && requested == "angle_contrast" {
 		focus = s.anglePracticeFollowUp(s.lessonStudentID(r), conceptID, kpOrdinal)
+	} else if s.grade4 && requested == "place_contrast" {
+		focus = s.placePracticeFollowUp(s.lessonStudentID(r), conceptID, kpOrdinal)
+	} else if s.grade4 && requested == "div_contrast" {
+		focus = s.divPracticeFollowUp(s.lessonStudentID(r), conceptID, kpOrdinal)
+	} else if s.grade4 && requested == "regroup_contrast" {
+		focus = s.regroupPracticeFollowUp(s.lessonStudentID(r), conceptID, kpOrdinal)
 	} else if s.grade4 && conceptID == "frac.ops.compare" && r.URL.Query().Get("focus") == "same_numerator" {
 		focus = "same_numerator"
 	} else if s.grade4 && conceptID == "arith.round.thousands" && r.URL.Query().Get("focus") == "midpoint_tie" {
@@ -2555,6 +2561,10 @@ func (s *Server) handleLessonConcept(w http.ResponseWriter, r *http.Request) {
 		} else if focus == "trade_contrast" || focus == "remainder_contrast" {
 			previous = s.exposedPracticeCount(s.lessonStudentID(r), conceptID)
 		}
+		var prevDivQuotient string
+		if s.grade4 && conceptID == "arith.div.concept" {
+			prevDivQuotient = s.lastDivConceptQuotient(s.lessonStudentID(r), kpOrdinal)
+		}
 		matched := make([]generator.Problem, 0, count)
 		recentFallback := make([]generator.Problem, 0, count)
 		fallback := make([]generator.Problem, 0, count)
@@ -2607,7 +2617,8 @@ func (s *Server) handleLessonConcept(w http.ResponseWriter, r *http.Request) {
 				fallback = append(fallback, p)
 				isExcluded := excluded[p.Question] || excluded[stem] || (calcKey != "" && excludedCalc[calcKey])
 				if !isExcluded {
-					isRecent := recent[stem] || (calcKey != "" && recentCalc[calcKey])
+					sameQuotient := prevDivQuotient != "" && g4DivConceptQuotient(p.Question) == prevDivQuotient
+					isRecent := recent[stem] || (calcKey != "" && recentCalc[calcKey]) || sameQuotient
 					if !isRecent {
 						matched = append(matched, p)
 						if len(matched) >= count {
@@ -2664,6 +2675,20 @@ func (s *Server) handleLessonConcept(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	candidates = preferUnseenPracticeWithCalc(candidates, recent, recentCalc, conceptID, func(p generator.Problem) string { return p.Question })
+	if s.grade4 && focus == "" && conceptID == "arith.div.concept" && len(candidates) > 1 {
+		if prevQ := s.lastDivConceptQuotient(s.lessonStudentID(r), kpOrdinal); prevQ != "" {
+			diffQ := make([]generator.Problem, 0, len(candidates))
+			sameQ := make([]generator.Problem, 0, len(candidates))
+			for _, p := range candidates {
+				if g4DivConceptQuotient(p.Question) == prevQ {
+					sameQ = append(sameQ, p)
+				} else {
+					diffQ = append(diffQ, p)
+				}
+			}
+			candidates = append(diffQ, sameQ...)
+		}
+	}
 	var fresh []generator.Problem
 	if s.grade4 && focus == "" && len(candidates) > 1 && conceptID == "arith.place.tens" && kpOrdinal == 1 {
 		var tensItems, onesItems, otherItems []generator.Problem
@@ -2888,6 +2913,178 @@ func (s *Server) anglePracticeFollowUp(id, concept string, kp int) string {
 		}
 	}
 	return ""
+}
+
+// placePracticeFollowUp contrasts the topic's named place with another place
+// on the second graded question of KP 1 so a two-success round cannot finish
+// without testing the named place.
+func (s *Server) placePracticeFollowUp(id, concept string, kp int) string {
+	if id == "" || kp != 1 {
+		return ""
+	}
+	var namedRole, otherRole, namedWord string
+	var namedUnit int
+	switch concept {
+	case "arith.place.tens":
+		namedRole, otherRole, namedWord, namedUnit = "place_tens_named", "place_tens_other", "tens", 10
+	case "arith.place.hundreds":
+		namedRole, otherRole, namedWord, namedUnit = "place_hundreds_named", "place_hundreds_other", "hundreds", 100
+	case "arith.place.thousands":
+		namedRole, otherRole, namedWord, namedUnit = "place_thousands_named", "place_thousands_other", "thousands", 1000
+	case "arith.place.millions":
+		namedRole, otherRole, namedWord, namedUnit = "place_millions_named", "place_millions_other", "millions", 1000000
+	default:
+		return ""
+	}
+	rows, err := s.repo.GetRecentAttemptsForConcept(id, concept, 1)
+	if err != nil || len(rows) != 1 || !rows[0].Correct || rows[0].Source != "practice" || rows[0].Timestamp.After(time.Now()) {
+		return ""
+	}
+	q := generator.QuestionStem(rows[0].Question)
+	askedNamed := false
+	if concept == "arith.place.millions" {
+		askedNamed = strings.Contains(strings.ToLower(q), "in the "+namedWord+" place")
+	} else {
+		expVal, errExp := strconv.Atoi(strings.ReplaceAll(strings.TrimSpace(rows[0].Expected), ",", ""))
+		if errExp == nil && expVal >= namedUnit && expVal < namedUnit*10 {
+			askedNamed = true
+		}
+	}
+	if askedNamed {
+		return otherRole
+	}
+	return namedRole
+}
+
+// divPracticeFollowUp pairs a unit-meaning prompt with a numeric calculation
+// prompt (in either order) within the two-success sharing or grouping section.
+func (s *Server) divPracticeFollowUp(id, concept string, kp int) string {
+	if id == "" || concept != "arith.div.concept" || (kp != 1 && kp != 2) {
+		return ""
+	}
+	rows, err := s.repo.GetRecentAttemptsForConcept(id, concept, 1)
+	if err != nil || len(rows) != 1 || !rows[0].Correct || rows[0].Source != "practice" || rows[0].Timestamp.After(time.Now()) {
+		return ""
+	}
+	q := generator.QuestionStem(rows[0].Question)
+	isGrouping := strings.Contains(q, "We put ")
+	if (kp == 1 && isGrouping) || (kp == 2 && !isGrouping) {
+		return ""
+	}
+	isUnit := strings.Contains(q, "What does ") && strings.Contains(q, " count?")
+	if kp == 1 {
+		if isUnit {
+			return "div_sharing_calc"
+		}
+		return "div_sharing_unit"
+	}
+	if isUnit {
+		return "div_grouping_calc"
+	}
+	return "div_grouping_unit"
+}
+
+var (
+	g4DivUnitQuotientRe = regexp.MustCompile(`÷\s*\d+\s*=\s*(\d+)\s+count\?`)
+	g4DivNumPairRe      = regexp.MustCompile(`We have (\d+) lights(?:\. We put | shared equally among )(\d+)`)
+)
+
+func g4DivConceptQuotient(question string) string {
+	stem := generator.QuestionStem(question)
+	if m := g4DivUnitQuotientRe.FindStringSubmatch(stem); m != nil {
+		return m[1]
+	}
+	if m := g4DivNumPairRe.FindStringSubmatch(stem); m != nil {
+		a, errA := strconv.Atoi(m[1])
+		b, errB := strconv.Atoi(m[2])
+		if errA == nil && errB == nil && b > 0 && a%b == 0 {
+			return strconv.Itoa(a / b)
+		}
+	}
+	return ""
+}
+
+func (s *Server) lastDivConceptQuotient(id string, kp int) string {
+	if id == "" {
+		return ""
+	}
+	rows, err := s.repo.GetRecentAttemptsForConcept(id, "arith.div.concept", 1)
+	if err != nil || len(rows) != 1 || rows[0].Source != "practice" || rows[0].Timestamp.After(time.Now()) {
+		return ""
+	}
+	q := generator.QuestionStem(rows[0].Question)
+	isGrouping := strings.Contains(q, "We put ")
+	if (kp == 1 && isGrouping) || (kp == 2 && !isGrouping) {
+		return ""
+	}
+	if got := g4DivConceptQuotient(q); got != "" {
+		return got
+	}
+	return strings.TrimSpace(rows[0].Expected)
+}
+
+// regroupPracticeFollowUp requires a real regrouping prompt on the second
+// question only when the first graded success in a regrouping section was a
+// no-trade item.
+func (s *Server) regroupPracticeFollowUp(id, concept string, kp int) string {
+	if id == "" || kp != 1 {
+		return ""
+	}
+	if concept != "arith.add.carry" && concept != "arith.add.triple" && concept != "arith.sub.borrow" {
+		return ""
+	}
+	rows, err := s.repo.GetRecentAttemptsForConcept(id, concept, 1)
+	if err != nil || len(rows) != 1 || !rows[0].Correct || rows[0].Source != "practice" || rows[0].Timestamp.After(time.Now()) {
+		return ""
+	}
+	if g4QuestionNeedsRegroup(concept, rows[0].Question) {
+		return ""
+	}
+	return "regroup"
+}
+
+var (
+	g4RegroupAddRe = regexp.MustCompile(`([\d,]+)\s*\+\s*([\d,]+)`)
+	g4RegroupSubRe = regexp.MustCompile(`([\d,]+)\s*[-−]\s*([\d,]+)`)
+)
+
+func g4QuestionNeedsRegroup(concept, question string) bool {
+	stem := generator.QuestionStem(question)
+	if concept == "arith.sub.borrow" {
+		m := g4RegroupSubRe.FindStringSubmatch(stem)
+		if m == nil {
+			return true
+		}
+		a, errA := strconv.Atoi(strings.ReplaceAll(m[1], ",", ""))
+		b, errB := strconv.Atoi(strings.ReplaceAll(m[2], ",", ""))
+		if errA != nil || errB != nil || a <= b || b <= 0 {
+			return true
+		}
+		for x, y := a, b; x > 0 || y > 0; x, y = x/10, y/10 {
+			if x%10 < y%10 {
+				return true
+			}
+		}
+		return false
+	}
+	m := g4RegroupAddRe.FindStringSubmatch(stem)
+	if m == nil {
+		return true
+	}
+	a, errA := strconv.Atoi(strings.ReplaceAll(m[1], ",", ""))
+	b, errB := strconv.Atoi(strings.ReplaceAll(m[2], ",", ""))
+	if errA != nil || errB != nil || a <= 0 || b <= 0 {
+		return true
+	}
+	carry := 0
+	for x, y := a, b; x > 0 || y > 0; x, y = x/10, y/10 {
+		sum := x%10 + y%10 + carry
+		if sum >= 10 {
+			return true
+		}
+		carry = sum / 10
+	}
+	return false
 }
 
 // After a learner has recovered once, exercise the other parity case in
