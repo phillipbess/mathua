@@ -599,8 +599,8 @@ describe('Grade 4 Evidence Explainability (Step 1)', () => {
         },
       ],
       strands: [
-        { strand: 'Addition and subtraction', total: 14, retained: 0, demonstrated: 0, practiced: 1, needs_attention: 0, not_reached: 13 },
-        { strand: 'Multiplication, division and factors', total: 23, retained: 0, demonstrated: 0, practiced: 1, needs_attention: 0, not_reached: 22 },
+        { strand: 'Addition and subtraction', total: 14, retained: 0, demonstrated: 0, practiced: 1, placement_only: 0, practice_only: 1, needs_attention: 0, not_reached: 13 },
+        { strand: 'Multiplication, division and factors', total: 23, retained: 0, demonstrated: 0, practiced: 1, placement_only: 1, practice_only: 0, needs_attention: 0, not_reached: 22 },
       ],
       stance: {
         mode: 'hands_off',
@@ -643,7 +643,11 @@ describe('Grade 4 Evidence Explainability (Step 1)', () => {
     expect(summary).toHaveTextContent('Ask at home · Four-digit addition (optional)')
     expect(localStorage.getItem('mathua_family_pause_change')).not.toBe(pauseSignal)
     expect(summary).toHaveTextContent('Before adding 2,648 + 1,527')
-    expect(summary).toHaveTextContent('Multiplication, division and factors: 1 in progress · 22 not checked yet')
+    const counts = summary.querySelector('[data-counts]')
+    expect(counts).toHaveTextContent('1 starting check only · 1 practiced · 35 not checked yet')
+    expect(counts).toHaveTextContent('No independent checks on record')
+    expect(summary).toHaveTextContent('Multiplication, division and factors: 1 starting check only · 22 not checked yet')
+    expect(summary).toHaveTextContent('Addition and subtraction: 1 practiced · 13 not checked yet')
     expect(summary).toHaveTextContent('Two-digit multiplication has starting-check results only (2 starting-check questions); not checked independently yet.')
     expect(summary.textContent ?? '').not.toContain('everything it needs, you have done')
 
@@ -673,7 +677,10 @@ describe('Grade 4 Evidence Explainability (Step 1)', () => {
     expect(html).toContain('Resume “Four-digit addition” where the learner left off.')
     expect(html).toContain('Later in Mathua\'s queue: Learn “Finding missing addends”')
     expect(html).toContain('Ask at home · Four-digit addition (optional)')
-    expect(html).toContain('Multiplication, division and factors: 1 in progress · 22 not checked yet')
+    expect(html).toContain('1 starting check only · 1 practiced · 35 not checked yet')
+    expect(html).toContain('No independent checks on record')
+    expect(html).toContain('Multiplication, division and factors: 1 starting check only · 22 not checked yet')
+    expect(html).toContain('Addition and subtraction: 1 practiced · 13 not checked yet')
     expect(html).toContain('has starting-check results only (2 starting-check questions); not checked independently yet.')
     expect(html).toContain('Course total: 2 Grade 4 topics.')
     expect(html).toContain('Two-digit multiplication · Starting check only (provisional) (2 starting-check questions)')

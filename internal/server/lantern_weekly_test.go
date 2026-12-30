@@ -1928,13 +1928,22 @@ func TestGrade4ParentGuidanceMatchesLiveResumeAndPlacementReconciliation(t *test
 		t.Fatalf("expected LanternPlacement=2 and Independent=0, got %+v", weekly)
 	}
 	foundMult := false
+	placementOnly, practiceOnly := 0, 0
 	for _, s := range strands {
+		placementOnly += s.PlacementOnly
+		practiceOnly += s.PracticeOnly
+		if s.PlacementOnly+s.PracticeOnly != s.Practiced {
+			t.Fatalf("no independent checks yet, expected only placement or practice in %+v", s)
+		}
 		if s.Strand == "Multiplication, division and factors" {
 			foundMult = true
-			if s.Practiced < 1 || s.NotReached != s.Total-s.Practiced || s.Demonstrated != 0 || s.Retained != 0 {
+			if s.PlacementOnly != 1 || s.PracticeOnly != 0 || s.NotReached != s.Total-s.Practiced || s.Demonstrated != 0 || s.Retained != 0 {
 				t.Fatalf("Multiplication strand must reflect placement-only Lantern without independent credit, got %+v", s)
 			}
 		}
+	}
+	if placementOnly != 3 || practiceOnly != 1 {
+		t.Fatalf("starting check only=%d practiced=%d, want 3 and 1 topics", placementOnly, practiceOnly)
 	}
 	if !foundMult {
 		t.Fatalf("Multiplication strand missing from %+v", strands)

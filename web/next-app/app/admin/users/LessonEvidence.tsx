@@ -73,6 +73,27 @@ function isFutureLocalDate(value: string): boolean {
   return value > localDateOffset(0)
 }
 
+// Each topic occupies one bucket. Legacy summaries only have the combined
+// in-progress count. Keep the remaining topics together.
+function progressParts(rows: StrandSummary[]): string[] {
+  let placement = 0
+  let practice = 0
+  let other = 0
+  for (const row of rows) {
+    const { placement_only: placed = 0, practice_only: tried = 0 } = row
+    other += row.practiced
+    if (!Number.isInteger(placed) || !Number.isInteger(tried) || placed < 0 || tried < 0 || placed + tried > row.practiced) continue
+    placement += placed
+    practice += tried
+    other -= placed + tried
+  }
+  const parts: string[] = []
+  if (placement) parts.push(`${placement} starting check only`)
+  if (practice) parts.push(`${practice} practiced`)
+  if (other) parts.push(`${other} in progress`)
+  return parts
+}
+
 function formatPlacementOutcome(total: number, correct?: number, unsure = 0, retry?: PlacementRetry): string {
   if (typeof correct === 'number' && Number.isFinite(correct)) {
     if (retry && retry.corrected > 0 && retry.corrected <= Math.min(correct, total - correct - unsure)) {
@@ -547,7 +568,7 @@ export default function LessonEvidence({
   const lanternUntouched = Boolean(
     weekly
     && weekly.independent === 0
-    && !weeklyPracticeOnly
+    && !weeklyPracticeOnly && !weekly.guided_items
     && items?.every(item => item.attempts === 0 && item.helped === 0 && item.corrections === 0),
   )
   const hasLanternIndependentCheck = Boolean(
@@ -592,7 +613,7 @@ export default function LessonEvidence({
     if (s.retained > 0) parts.push(`${s.retained} retained`)
     if (s.demonstrated > 0) parts.push(`${s.demonstrated} demonstrated`)
     if (s.needs_attention > 0) parts.push(`${s.needs_attention} needs attention`)
-    if (s.practiced > 0) parts.push(`${s.practiced} in progress`)
+    parts.push(...progressParts([s]))
     if (s.not_reached > 0) parts.push(`${s.not_reached} not checked yet`)
     return parts.length > 0 ? `${s.strand}: ${parts.join(' · ')}` : `${s.strand}: 0 topics`
   }
@@ -656,12 +677,11 @@ export default function LessonEvidence({
     const totalRetained = strands.reduce((sum, s) => sum + s.retained, 0)
     const totalDemonstrated = strands.reduce((sum, s) => sum + s.demonstrated, 0)
     const totalNeedsAttention = strands.reduce((sum, s) => sum + s.needs_attention, 0)
-    const totalInProgress = strands.reduce((sum, s) => sum + s.practiced, 0)
     const totalNotReached = strands.reduce((sum, s) => sum + s.not_reached, 0)
     if (totalRetained > 0) overviewParts.push(`${totalRetained} retained`)
     if (totalDemonstrated > 0) overviewParts.push(`${totalDemonstrated} demonstrated`)
     if (totalNeedsAttention > 0) overviewParts.push(`${totalNeedsAttention} needing attention`)
-    if (totalInProgress > 0) overviewParts.push(`${totalInProgress} in progress or uncertain`)
+    overviewParts.push(...progressParts(strands))
     if (totalNotReached > 0) overviewParts.push(`${totalNotReached} not checked yet`)
   } else {
     if (courseRetained.length > 0) overviewParts.push(`${courseRetained.length} retained`)
@@ -705,11 +725,10 @@ export default function LessonEvidence({
                 <h3 data-report-text="h2">Course overview</h3>
                 {weekly.future_answers && <p data-report-text="">Some answers are dated after this report. They are saved and left out of these results. Check the device clock.</p>}
                 {weekly.partial_history && <p data-report-text="">Partial record: some earlier attempt details are unavailable in this history. Counts reflect recorded items only.</p>}
-                {overviewParts.length > 0 ? (
-                  <p data-report-text="">{overviewParts.join(' · ')}</p>
-                ) : courseTopicsWithIndependentChecks === 0 ? (
+                {overviewParts.length > 0 && <p data-report-text="">{overviewParts.join(' · ')}</p>}
+                {courseTopicsWithIndependentChecks === 0 && !weekly.partial_history && (
                   <p data-report-text="">No independent checks on record across the Grade 4 course yet.</p>
-                ) : null}
+                )}
                 {skyEstimates.size > 0 && (
                   <p data-report-text="">Night Sky also charts {skyEstimates.size} {skyEstimates.size === 1 ? 'topic' : 'topics'} estimated from the starting check. {skyEstimates.size === 1 ? 'It stays' : 'They stay'} under Not checked yet until there is direct work.</p>
                 )}
@@ -1106,7 +1125,7 @@ export default function LessonEvidence({
               && lanternCoreDimDemo('application')
             const lanternHasActivity = Boolean(
               items?.some(item => item.attempts + item.helped + item.corrections > 0)
-              || weeklyPracticeOnly
+              || weeklyPracticeOnly || Boolean(weekly?.guided_items)
               || (weekly && weekly.retention.state !== 'waiting'),
             )
             const lanternActive = lanternHasGap || lanternAllCoreDemo || lanternHasActivity || lanternPlacement > 0
@@ -1117,7 +1136,9 @@ export default function LessonEvidence({
                 : lanternAllCoreDemo
                   ? 'Two-digit multiplication · Demonstrated independently (details below)'
                   : lanternHasActivity
-                    ? 'Two-digit multiplication · In progress (details below)'
+                    ? hasLanternIndependentCheck
+                      ? 'Two-digit multiplication · In progress (details below)'
+                      : `Two-digit multiplication · ${topicStatusLabel.practiced}`
                     : ''
             const lanternLabel = lanternProgress || `Two-digit multiplication · ${topicStatusLabel.placement}`
             const lanternTopicLine = lanternPlacement > 0

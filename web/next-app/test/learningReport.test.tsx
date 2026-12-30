@@ -831,10 +831,11 @@ describe('local learning report', () => {
     expect(html).not.toContain('6 x 20 = 120 and 6 x 6 = 36')
   })
 
-  it('reports a single unassisted Lantern practice wall accurately once on screen and in downloaded HTML', async () => {
+  it.each([false, true])('reports a single unassisted Lantern practice wall once with prior independent work %s', async prior => {
     const { click, createObjectURL } = mockSave()
     const payload = {
       ...owner,
+      dimensions: prior ? owner.dimensions : [{ ...pending, dimension: 'calculation' }, pending],
       weekly: {
         ...recent,
         independent: 0,
@@ -847,10 +848,14 @@ describe('local learning report', () => {
         next: 'Continue with Two-digit multiplication.',
       },
       course_weekly: undefined,
-      topics: [],
+      topics: [{ concept_id: 'arith.add.single', title: 'Single-digit addition', status: 'placement', independent: 0, correct: 0, practice: 0, placement: 1 }],
     }
 
     await open(payload)
+    fireEvent.click(screen.getByRole('button', { name: 'Show supporting work' }))
+    const status = prior ? 'Two-digit multiplication · In progress (details below)' : 'Two-digit multiplication · Practiced · needs an independent check'
+    expect(screen.getByText(status)).toBeVisible()
+    expect(Boolean(screen.queryByText(/No independent checks on record/))).toBe(!prior)
     expect(screen.getAllByText(/1 Two-digit multiplication practice wall completed \(overall\)\./i)).toHaveLength(1)
     expect(screen.queryByText(/guided Two-digit multiplication/i)).toBeNull()
 
@@ -858,6 +863,7 @@ describe('local learning report', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Download report' }))
     await waitFor(() => expect(click).toHaveBeenCalledTimes(1))
     const html = await readBlob(createObjectURL.mock.calls[0][0])
+    expect(html).toContain(status)
     expect(html.match(/1 Two-digit multiplication practice wall completed \(overall\)\./g)?.length).toBe(1)
   })
 

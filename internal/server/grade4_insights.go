@@ -17,13 +17,17 @@ import (
 )
 
 type grade4StrandSummary struct {
-	Strand         string `json:"strand"`
-	Total          int    `json:"total"`
-	Retained       int    `json:"retained"`
-	Demonstrated   int    `json:"demonstrated"`
-	Practiced      int    `json:"practiced"`
-	NeedsAttention int    `json:"needs_attention"`
-	NotReached     int    `json:"not_reached"`
+	Strand       string `json:"strand"`
+	Total        int    `json:"total"`
+	Retained     int    `json:"retained"`
+	Demonstrated int    `json:"demonstrated"`
+	// Practiced is the legacy in-progress total. Its two subsets below
+	// count topics without independent evidence, once per topic.
+	Practiced      int `json:"practiced"`
+	PlacementOnly  int `json:"placement_only"`
+	PracticeOnly   int `json:"practice_only"`
+	NeedsAttention int `json:"needs_attention"`
+	NotReached     int `json:"not_reached"`
 }
 
 type grade4CourseWeekly struct {
@@ -411,6 +415,12 @@ func (s *Server) buildGrade4Insights(
 			b.NotReached++
 		default:
 			b.Practiced++
+			switch status {
+			case "placement":
+				b.PlacementOnly++
+			case "practiced":
+				b.PracticeOnly++
+			}
 		}
 	}
 
@@ -425,7 +435,9 @@ func (s *Server) buildGrade4Insights(
 		"reasoning":   "unknown",
 		"application": "unknown",
 	}
-	hasMiss, hasActivity := false, false
+	hasMiss := false
+	hasCheck := weekly.Independent > 0 || weekly.Retention.Checks > 0
+	hasPractice := weekly.GuidedItems > 0 || weekly.Helped > 0 || weekly.Corrections > 0
 	for _, n := range notes {
 		dim := string(n.Dimension)
 		if _, isCore := coreDims[dim]; isCore {
@@ -434,9 +446,8 @@ func (s *Server) buildGrade4Insights(
 		if n.Status == "missed" {
 			hasMiss = true
 		}
-		if n.Attempts+n.Helped+n.Corrections > 0 {
-			hasActivity = true
-		}
+		hasCheck = hasCheck || n.Attempts > 0
+		hasPractice = hasPractice || n.Helped+n.Corrections > 0
 	}
 	allCoreDemo := coreDims["calculation"] == "demonstrated" &&
 		coreDims["reasoning"] == "demonstrated" &&
@@ -448,8 +459,10 @@ func (s *Server) buildGrade4Insights(
 		lanternStatus = "retained"
 	case allCoreDemo:
 		lanternStatus = "demonstrated"
-	case hasActivity || weekly.Retention.State != "waiting":
+	case hasCheck || weekly.Retention.State != "waiting":
 		lanternStatus = "early_check"
+	case hasPractice:
+		lanternStatus = "practiced"
 	case lanternPlacement > 0:
 		lanternStatus = "placement"
 	}
@@ -696,7 +709,7 @@ func (s *Server) buildGrade4Insights(
 		strands = append(strands, *strandBuckets[name])
 	}
 
-	stance := buildGrade4ParentStance(topics, *weekly, rec, dag, remainderDemand)
+	stance := buildGrade4ParentStance(topics, *weekly, rec, dag, remainderDemand, lanternStatus)
 	if s.grade4 && s.eng != nil && stance.Mode == "home_check" && s.eng.Grade4CooledDownConcepts(id, now.Local())[stance.FocusConceptID] {
 		stance.Reason += " This topic is on a break. Follow the next step above while it rests."
 	}
@@ -738,7 +751,7 @@ func buildGrade4ParentStance(
 	weekly weeklyEvidence,
 	rec *scheduler.RecommendationResponse,
 	dag *concepts.DAG,
-	remainderDemand string,
+	remainderDemand, lanternStatus string,
 ) *grade4ParentStance {
 	// Identify the highest-priority genuinely stuck topic strictly from current
 	// unresolved independent misses (>= 2 distinct unresolved quiz/review items
@@ -863,13 +876,20 @@ func buildGrade4ParentStance(
 		}
 	}
 	var placementMissTopics []string
-	if weekly.Independent == 0 && weekly.LanternPlacement > 0 && weekly.LanternPlacementCorrect != nil && *weekly.LanternPlacementCorrect < weekly.LanternPlacement && !weekly.LanternPlacementRetry.resolved() {
+	practiced := 0
+	if (lanternStatus == "placement" || lanternStatus == "practiced") && weekly.LanternPlacement > 0 && weekly.LanternPlacementCorrect != nil && *weekly.LanternPlacementCorrect < weekly.LanternPlacement && !weekly.LanternPlacementRetry.resolved() {
 		placementMissTopics = append(placementMissTopics, "Two-digit multiplication")
+		if lanternStatus == "practiced" {
+			practiced++
+		}
 	}
 	for i := range topics {
 		t := &topics[i]
 		if t.Independent == 0 && t.Placement > 0 && t.PlacementCorrect != nil && *t.PlacementCorrect < t.Placement && !t.PlacementRetry.resolved() {
 			placementMissTopics = append(placementMissTopics, t.Title)
+			if t.Practice > 0 {
+				practiced++
+			}
 		}
 	}
 	ask, offline := promptForConcept(focusCID, focusTitle)
@@ -889,7 +909,17 @@ func buildGrade4ParentStance(
 			suffix = fmt.Sprintf(" +%d more", len(listed)-3)
 			listed = listed[:3]
 		}
-		reason = fmt.Sprintf("The starting check flagged %d %s to watch (%s%s). Mathua can offer another lesson while you wait for an independent check. Check back after a few sessions.", len(placementMissTopics), map[bool]string{true: "topic", false: "topics"}[len(placementMissTopics) == 1], strings.Join(listed, ", "), suffix)
+		n := len(placementMissTopics)
+		reason = fmt.Sprintf("The starting check flagged %d %s to watch (%s%s).", n, map[bool]string{true: "topic", false: "topics"}[n == 1], strings.Join(listed, ", "), suffix)
+		switch {
+		case practiced == 1 && n == 1:
+			reason += " Your child has practiced this topic."
+		case practiced == n:
+			reason += " Your child has practiced each of them."
+		case practiced > 0:
+			reason += fmt.Sprintf(" Your child has practiced %d of these %d topics.", practiced, n)
+		}
+		reason += " Mathua can offer another lesson while you wait for an independent check. Check back after a few sessions."
 	}
 	return &grade4ParentStance{
 		Mode:           "hands_off",

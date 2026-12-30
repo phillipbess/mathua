@@ -2841,6 +2841,11 @@ func TestGrade4ExperienceSprintParentInsightAndReviewCap(t *testing.T) {
 		!strings.Contains(stance.Reason, "independent check") || !strings.Contains(stance.Reason, "another lesson") {
 		t.Fatalf("expected parent stance to surface starting-check misses, got %+v", stance)
 	}
+	// A starting-check miss can still be waiting for an independent check
+	// after practice. Only borrowing has been practiced in this history.
+	if !strings.Contains(stance.Reason, "practiced 1 of these 2 topics") {
+		t.Fatalf("placement flags lost subsequent practice: %q", stance.Reason)
+	}
 	if strings.Contains(stance.Offline, "Two-step trade of 400") || strings.Contains(stance.Offline, "Sketch a quick picture for") {
 		t.Fatalf("Ask at home offline guidance must not paste DiagramAlt: %q", stance.Offline)
 	}

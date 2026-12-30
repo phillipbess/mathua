@@ -93,6 +93,21 @@ func TestGrade4SentinelWall23CountedOnce(t *testing.T) {
 		t.Fatalf("single wall23 solve reported GuidedItems=%d, want 1", weekly.GuidedItems)
 	}
 
+	// The completed wall is practice even before the first independent check.
+	report, err := s.familyRecord(id, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	walls := 0
+	for _, strand := range report["strands"].([]grade4StrandSummary) {
+		if strand.Strand == "Multiplication, division and factors" {
+			walls = strand.PracticeOnly
+		}
+	}
+	if walls != 1 {
+		t.Fatalf("expected one practiced topic from the wall before quiz, got %d", walls)
+	}
+
 	// Reloading must still report exactly 1 practice wall.
 	if code2, page2, _ := openLanternMode(t, mux, token, "wall"); code2 != 200 || page2.Step != "wall23-done" {
 		t.Fatalf("reload wall code=%d step=%q", code2, page2.Step)

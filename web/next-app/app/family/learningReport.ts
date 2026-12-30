@@ -125,6 +125,8 @@ export type StrandSummary = {
   retained: number
   demonstrated: number
   practiced: number
+  placement_only?: number
+  practice_only?: number
   needs_attention: number
   not_reached: number
 }

@@ -21,6 +21,7 @@ export interface FractionPracticeVisualProps {
   /** While the solution is hidden, keep only reference diagrams and ungraded shading. */
   cueOnly?: boolean
   visualDraft?: Grade4VisualDraft
+  onCueShading?: (draft: Grade4VisualDraft | undefined) => void
   onVisualDraftChange?: (draft: Grade4VisualDraft | undefined) => void
   onStripEdit?: (answer: string, parts: number) => void
 }
@@ -877,6 +878,7 @@ export default function FractionPracticeVisual({
   cueOnly,
   visualDraft,
   onStripEdit,
+  onCueShading,
   onVisualDraftChange,
 }: FractionPracticeVisualProps) {
   const staticReference = referenceOnly || cueOnly
@@ -1066,7 +1068,7 @@ export default function FractionPracticeVisual({
         cueOnly={cueOnly}
         fadeReference={fadeReference}
         visualDraft={visualDraft}
-        onVisualDraftChange={cueOnly ? undefined : onVisualDraftChange}
+        onVisualDraftChange={cueOnly ? onCueShading : onVisualDraftChange}
       />
     )
   }

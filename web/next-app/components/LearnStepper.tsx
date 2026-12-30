@@ -79,6 +79,9 @@ interface QEntry {
   q: PracticeQuestion
   answer: string
   visualDraft?: Grade4VisualDraft
+  // After checking, the learner can try shading again without revising the submitted model.
+  cueId?: string
+  cueBars?: Grade4VisualDraft | null
   resumedDraft?: boolean
   checking: boolean
   error?: string
@@ -253,7 +256,7 @@ function visualDraftEqual(a?: Grade4VisualDraft, b?: Grade4VisualDraft): boolean
     && sameScratchBoxes(a.scratch_boxes, b.scratch_boxes)
 }
 
-type LocalFeedback = { kpIndex?: number; correct?: boolean; consecutiveMiss?: number; question: string; answer: string; text: string; expected: string; diagnosis: string; model?: Grade4VisualDraft }
+type LocalFeedback = { kpIndex?: number; correct?: boolean; consecutiveMiss?: number; question: string; answer: string; text: string; expected: string; diagnosis: string; model?: Grade4VisualDraft; cueId?: string }
 
 // Only accept a role for the section that served it. The answer response
 // identifies the decision after grading, including on an idempotent replay.
@@ -448,7 +451,7 @@ function correctionModel(conceptId: string, question: string, draft?: Grade4Visu
   return sanitizeBookmarkVisualDraft(conceptId, { question }, draft)
 }
 
-function localFeedback(f: LocalFeedback | undefined, section: number, conceptId: string): LocalFeedback | undefined {
+function localFeedback(f: LocalFeedback | undefined, section: number, conceptId: string, legacyId: string): LocalFeedback | undefined {
   if (!f || typeof f.question !== 'string' || typeof f.answer !== 'string' ||
     typeof f.text !== 'string' || typeof f.expected !== 'string' || typeof f.diagnosis !== 'string') return undefined
   // Older bookmarks only kept responses from the current section.
@@ -458,7 +461,10 @@ function localFeedback(f: LocalFeedback | undefined, section: number, conceptId:
   if (f.consecutiveMiss !== undefined && (!Number.isInteger(f.consecutiveMiss) || f.consecutiveMiss < 0)) return undefined
   const { question, answer, text, expected, diagnosis, correct, consecutiveMiss } = f
   const model = correctionModel(conceptId, question, f.model)
-  return { kpIndex, question, answer, text, expected, diagnosis, correct, consecutiveMiss, model }
+  const cueId = conceptId === 'frac.ops.compare' && !correct
+    ? (typeof f.cueId === 'string' && /^(?:legacy-)?\d+-\d+$/.test(f.cueId) ? f.cueId : legacyId)
+    : undefined
+  return { kpIndex, question, answer, text, expected, diagnosis, correct, consecutiveMiss, model, cueId }
 }
 
 interface LocalGrade4LessonState extends Grade4LessonState {
@@ -523,9 +529,13 @@ function readLocalLessonState(conceptId: string): LocalGrade4LessonState | null 
       visual_draft: visualDraft,
       client_seq: clientSeq,
       local_dirty: parsed.local_dirty === true,
-      correction: localFeedback(parsed.correction, kpIndex, conceptId),
+      // Older corrections have no ID. Use their saved revision and slot
+      // until the next ordinary draft write carries this ID forward.
+      correction: localFeedback(parsed.correction, kpIndex, conceptId, `legacy-${clientSeq ?? 0}-0`),
       earlier: Array.isArray(parsed.earlier)
-        ? parsed.earlier.slice(-5).map(item => localFeedback(item, kpIndex, conceptId)).filter(item => item !== undefined)
+        ? parsed.earlier.slice(-5).map((item, i) =>
+          localFeedback(item, kpIndex, conceptId, `legacy-${clientSeq ?? 0}-${i + 1}`),
+        ).filter(item => item !== undefined)
         : undefined,
     }
   } catch {
@@ -570,6 +580,26 @@ function writeLocalLessonState(state: Grade4LessonState, localDirty = false, cor
   } catch { /* storage unavailable */ }
 }
 
+// Keep these display-only marks in this tab, separate from the active
+// bookmark. Each miss gets its own key even when a calculation repeats.
+// A reset is distinct from never editing the originally submitted bars.
+function comparisonNotes(id: string | undefined, question: string, change?: Grade4VisualDraft | null) {
+  if (!id) return undefined
+  const owner = localLessonKey('frac.ops.compare')
+  if (!owner) return undefined
+  const key = owner + ':cue-bars'
+  try {
+    const notes = JSON.parse(sessionStorage.getItem(key) || '[]') as { id: string; question: string; bars: Grade4VisualDraft | null }[]
+    if (change !== undefined) {
+      const other = notes.filter(note => note.id !== id).slice(-5)
+      sessionStorage.setItem(key, JSON.stringify([...other, { id, question, bars: change }]))
+    }
+    const saved = notes.find(note => note.id === id && note.question === question)
+    if (saved?.bars === null) return null
+    return sanitizeCompareBarsDraft(question, saved?.bars)
+  } catch { return undefined }
+}
+
 // Disclosure is a tab preference for the current section, never evidence.
 function sectionDisclosure(conceptId: string, section: number, kind: 'example' | 'steps', open?: boolean) {
   const ownerKey = localLessonKey(conceptId)
@@ -608,6 +638,7 @@ function clearLocalLessonState(conceptId: string): void {
   try {
     localStorage.removeItem(key)
     sessionStorage.removeItem(key + ':return')
+    sessionStorage.removeItem(key + ':cue-bars')
   } catch { /* storage unavailable */ }
 }
 
@@ -1204,6 +1235,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
           key: nextKey(), kind: 'q' as const, kpIndex: prev.kpIndex ?? resumed.kp_index, q: { question: prev.question },
           answer: prev.answer, checking: false, servedAt: Date.now(),
           visualDraft: prev.model,
+          cueId: prev.cueId, cueBars: comparisonNotes(prev.cueId, prev.question),
           feedback: {
             correct: prev.correct === true,
             consecutiveMiss: prev.correct === true
@@ -1763,6 +1795,9 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
         setEntry(key, { error: 'The grader is temporarily unavailable. Your answer is kept. Press Check to retry.' })
         return
       }
+      const cueId = family && !res.correct && conceptId === 'frac.ops.compare'
+        ? `${entry.servedAt}-${saveSeqRef.current}`
+        : undefined
       const nextAnswered = answeredRef.current + 1
       const nextCorrect = correctRef.current + (res.correct ? 1 : 0)
       answeredRef.current = nextAnswered
@@ -1907,6 +1942,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
             question: entry.q.question,
             answer: submittedAnswer.slice(0, 200),
             model: correctionModel(conceptId, entry.q.question, latestVisualDraft),
+            cueId,
             text: res.explanation || '',
             expected: res.expected_answer ?? '',
             diagnosis: res.diagnosis?.trim() || (res.correct ? '' : substantiveGraderFeedback(res.feedback)) || '',
@@ -2016,6 +2052,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
         setDifficulty(nextDiff)
         setEntry(key, {
           answer: submittedAnswer,
+          cueId,
           checking: false,
           feedback: {
             correct: false,
@@ -2394,6 +2431,9 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
     }
   }
 
+  // The story guide covers plans of different lengths. A tip can describe
+  // several calculations, so counting tips as solution steps misleads.
+  const storyGuide = family && conceptId === 'arith.word.multi_step'
   function renderSteps(index: number) {
     const steps = kps[index]?.subgoals
     if (!steps?.length || !answeredSections.has(index)) return null
@@ -2409,9 +2449,9 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
         <summary
           onClick={rememberDisclosure(index, 'steps')}
           className={family ? 'text-sm font-medium text-[#c5d6f2] cursor-pointer hover:text-[#ffd479] py-1' : 'font-mono text-[11px] text-mathua-muted cursor-pointer hover:text-mathua-blue'}
-        >Steps ({steps.length})</summary>
+        >{storyGuide ? 'Planning tips' : `Steps (${steps.length})`}</summary>
         <ol className={family ? 'mt-2 space-y-2' : 'mt-2 space-y-1.5'}>
-          {steps.map((s, i) => <li key={i} className={family ? 'text-[14.5px] leading-[1.55] text-[#dce7fa]' : 'font-mono text-xs text-mathua-secondary'}>Step {i + 1}: <KatexContent className={family ? '[&_p]:inline [&_p]:m-0' : undefined}>{s}</KatexContent></li>)}
+          {steps.map((s, i) => <li key={i} className={family ? 'text-[14.5px] leading-[1.55] text-[#dce7fa]' : 'font-mono text-xs text-mathua-secondary'}>{storyGuide ? 'Tip' : 'Step'} {i + 1}: <KatexContent className={family ? '[&_p]:inline [&_p]:m-0' : undefined}>{s}</KatexContent></li>)}
         </ol>
       </details>
     )
@@ -2723,7 +2763,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
                       list.querySelector('summary')?.focus({ preventScroll: true })
                       list.scrollIntoView?.({ block: 'start' })
                     }}
-                  >Review the steps</button>{' '}
+                  >{storyGuide ? 'Review planning tips' : 'Review the steps'}</button>{' '}
                   and try the next problem.
                 </p>
               )
@@ -2978,7 +3018,12 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
                 expectedAnswer={workedAnswerVisible ? qe.feedback?.expected : undefined}
                 fadeReference={fade}
                 cueOnly={cueOnly}
-                visualDraft={qe.visualDraft}
+                visualDraft={cueOnly && qe.cueBars !== undefined ? qe.cueBars ?? undefined : qe.visualDraft}
+                onCueShading={cueOnly && conceptId === 'frac.ops.compare' ? vd => {
+                  if (!stillCurrent()) return
+                  comparisonNotes(qe.cueId, qe.q.question, vd ?? null)
+                  setEntry(qe.key, { cueBars: vd ?? null })
+                } : undefined}
                 onVisualDraftChange={!locked && conceptId === 'frac.ops.compare' ? vd => setEntry(qe.key, { visualDraft: vd }) : undefined}
                 onStripEdit={!locked && conceptId === 'frac.basics.equivalent' ? (answer, parts) => setEntry(qe.key, {
                   answer, error: '', visualDraft: parts > 1 ? { strip_parts: parts } : undefined,

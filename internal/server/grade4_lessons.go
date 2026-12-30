@@ -2420,14 +2420,14 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 		DiagramMaxHeight: 370,
 		KPs: []grade4LessonKP{
 			{
-				Label:       "Plan and solve two-step multiplication and addition/subtraction stories",
-				Section:     "Plan and solve two-step multiplication and addition/subtraction stories",
+				Label:       "Solve stories with two or three steps",
+				Section:     "Solve stories with two or three steps",
 				ThinkPrompt: "A ferry packs 4 crates of 12 life vests and hands out 9 vests. What should you find first? Will you have more or fewer than 48 vests left?",
 				Subgoals: []string{
-					"Write a Step 1 and Step 2 plan before computing",
-					"Check which numbers belong together first and test whether the answer is reasonable",
+					"Plan which numbers go together first. Check that your answer makes sense.",
+					"If you find two group totals, a third step can add them to answer “How many in all?”",
 				},
-				WorkedExample: "Follow the two-step strip in the diagram: a ferry packs **$4$ crates of $12$ life vests**, then hands out **$9$ vests**.\n1. **Step 1 (total packed):** $4 \\times 12 = \\mathbf{48}$ life vests.\n2. **Step 2 (take away handed out):** $48 - 9 = \\mathbf{39}$ life vests remain.\n3. **Reasonableness check:** $48 - 9$ is close to $48 - 10 = 38$, so $39$ makes sense (and stopping at $48$ forgets Step 2!).\n\nWatch which numbers pair first: if every kit uses **$6$ top panes and $5$ side panes**, find $1$ kit first ($6 + 5 = 11$) before multiplying by the number of kits!",
+				WorkedExample: "Follow the two-step strip in the diagram: a ferry packs **$4$ crates of $12$ life vests**, then hands out **$9$ vests**.\n1. **Step 1 (total packed):** $4 \\times 12 = \\mathbf{48}$ life vests.\n2. **Step 2 (take away handed out):** $48 - 9 = \\mathbf{39}$ life vests remain.\n3. **Reasonableness check:** $48 - 9$ is close to $48 - 10 = 38$, so $39$ makes sense (and stopping at $48$ forgets Step 2!).\n\n**Kits:** Each kit uses $6$ top panes and $5$ side panes. Find the panes in one kit ($6 + 5 = 11$), then multiply by the number of kits.\n\n**Three steps:** A shop sells items in packs and boxes. Find how many items came in packs. Find how many came in boxes. Add those totals to find how many in all.",
 				Assets:        []lessons.Asset{},
 			},
 			{

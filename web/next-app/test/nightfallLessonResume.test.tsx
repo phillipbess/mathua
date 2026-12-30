@@ -1931,7 +1931,8 @@ describe('Nightfall LearnStepper resume and UX', () => {
       correct: false, diagnosis: 'Where does two thirds land?', expected_answer: '>', explanation: 'Compare 4/6 and 3/6.',
       xp: 0,
     } as never)
-    render(<LearnStepper conceptId={cid} />)
+    const mount = () => render(<LearnStepper conceptId={cid} />)
+    const firstVisit = mount()
     fireEvent.click(await screen.findByRole('button', { name: '2/3 is less than 1/2' }))
     expect(screen.queryByTestId('fraction-compare-workbench')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Check' }))
@@ -1957,8 +1958,58 @@ describe('Nightfall LearnStepper resume and UX', () => {
     expect(card.getByTestId('fraction-compare-bars')).toBeVisible()
     expect(card.getByText(/Compare 4\/6/)).toBeVisible()
     expect(next).toHaveAttribute('aria-pressed', 'true')
+    fireEvent.click(card.getByTestId('show-worked-answer'))
+    expect(card.getByText('First bar (2/3): 2/3 shaded')).toBeVisible()
+    expect(saved()?.visual_draft).toBeUndefined()
+    firstVisit.unmount()
+
+    const resume = async () => {
+      const bookmark = saved()!
+      vi.mocked(api.getLessonState).mockResolvedValue({ authoritative: true, state: bookmark, clientSeq: bookmark.client_seq })
+      const visit = mount()
+      const hint = await screen.findByText('Where does two thirds land?')
+      expect(screen.getByRole('button', { name: '4/5 is greater than 1/4' })).toHaveAttribute('aria-pressed', 'true')
+      const panel = within(hint.closest<HTMLElement>('[data-feedback-card="miss"]')!)
+      expect(panel.getByText(/You answered/)).toHaveTextContent('“<”')
+      return { visit, panel }
+    }
+    const again = await resume()
+    expect(again.panel.getByText('First bar (2/3): 2/3 shaded')).toBeVisible()
+    expect(again.panel.getByText('Second bar (1/2): 1/2 shaded')).toBeVisible()
+    const beforeReset = vi.mocked(api.saveLessonState).mock.calls.length
+    fireEvent.click(again.panel.getByRole('button', { name: /Reset/ }))
+    expect(api.saveLessonState).toHaveBeenCalledTimes(beforeReset)
+    again.visit.unmount()
+    const cleared = await resume()
+    expect(cleared.panel.getByText('First bar (2/3): 0/3 shaded')).toBeVisible()
+    expect(cleared.panel.getByText('Second bar (1/2): 0/2 shaded')).toBeVisible()
+    expect(vi.mocked(api.saveLessonState).mock.calls.every(([s]) => !s.visual_draft)).toBe(true)
     expect(api.submitStudyAnswer).toHaveBeenCalledTimes(1)
     expect(api.submitStudyAnswer).toHaveBeenCalledWith(cid, '<', expect.any(Number), question)
+    cleared.visit.unmount()
+
+    // Upgrade from a saved miss that predates cue IDs. Keep the original
+    // shaded submission distinct from a later exploration and reset.
+    const key = 'mathua_g4_lesson_state:stu-1:' + cid
+    const old = JSON.parse(localStorage.getItem(key)!)
+    delete old.correction.cueId
+    old.correction.model = { compare_left: 1, compare_right: 0 }
+    localStorage.setItem(key, JSON.stringify(old))
+    const previous = await resume()
+    expect(previous.panel.getByText('First bar (2/3): 1/3 shaded')).toBeVisible()
+    fireEvent.click(previous.panel.getByRole('button', { name: 'More shaded parts on first bar' }))
+    fireEvent.click(previous.panel.getByRole('button', { name: 'More shaded parts on second bar' }))
+    previous.visit.unmount()
+    const edited = await resume()
+    expect(edited.panel.getByText('First bar (2/3): 2/3 shaded')).toBeVisible()
+    expect(edited.panel.getByText('Second bar (1/2): 1/2 shaded')).toBeVisible()
+    fireEvent.click(edited.panel.getByRole('button', { name: /Reset/ }))
+    edited.visit.unmount()
+    const reset = await resume()
+    expect(reset.panel.getByText('First bar (2/3): 0/3 shaded')).toBeVisible()
+    expect(reset.panel.getByText('Second bar (1/2): 0/2 shaded')).toBeVisible()
+    expect(JSON.parse(localStorage.getItem(key)!).correction.model).toEqual(old.correction.model)
+    expect(api.submitStudyAnswer).toHaveBeenCalledTimes(1)
   })
 
   it('EU-04: persists frac.ops.compare shaded bars across reload, honors explicit Reset and clears on next item', async () => {
@@ -2123,7 +2174,7 @@ describe('Nightfall LearnStepper resume and UX', () => {
     let savedBookmark: api.Grade4LessonState | null = null
     vi.mocked(api.getLessonKPs).mockResolvedValue({
       concept_id: 'arith.word.multi_step',
-      kps: [{ ordinal: 1, label: 'Two-step problems', subgoals: ['Find the amount for one kit first.'], worked_example: '4 kits of 5 + 6 = 44.', assets: [] }],
+      kps: [{ ordinal: 1, label: 'Solve stories with two or three steps', subgoals: ['Find the amount for one kit first.', 'Add two group totals in a third step when needed.'], worked_example: '4 kits of 5 + 6 = 44.', assets: [] }],
       diagram: null,
     } as never)
     vi.mocked(api.getLessonReadiness).mockResolvedValue({
@@ -2189,6 +2240,11 @@ describe('Nightfall LearnStepper resume and UX', () => {
     const revealBtn = screen.getByRole('button', { name: 'Show worked answer' })
     expect(revealBtn).toHaveAttribute('aria-expanded', 'false')
     expect(await screen.findByText(kit2)).toBeVisible()
+    // The number of tips is not the number of calculations in a story.
+    const tips = screen.getByText('Planning tips')
+    fireEvent.click(tips)
+    expect(tips.closest('details')).toHaveTextContent('Add two group totals in a third step')
+    expect(tips.closest('details')).not.toHaveTextContent(/Step [12]:|Steps \(2\)/)
 
     // Disclosing reveals 114 and worked steps; reload resets the disclosure to collapsed.
     fireEvent.click(revealBtn)
@@ -2201,6 +2257,7 @@ describe('Nightfall LearnStepper resume and UX', () => {
     expect(await screen.findByText(/panes for 1 kit/i)).toBeVisible()
     expect(screen.queryByText('114')).toBeNull()
     expect(screen.getByRole('button', { name: 'Show worked answer' })).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.getByText('Planning tips').closest('details')).toHaveAttribute('open')
 
     // Learner can answer the fresh retry directly without tapping Show worked answer; second miss shows Step-by-step check immediately while hiding 60.
     const inputs = screen.getAllByLabelText('Your answer')

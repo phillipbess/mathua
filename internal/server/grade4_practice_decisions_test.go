@@ -268,19 +268,51 @@ func decisionSubmission(t *testing.T, h *restartHost, student restartIdentity, t
 	for i := 0; i < 2; i++ {
 		raw := familyRequest(t, h, student, http.MethodPost, "/api/study/answer", string(data), 200)
 		var answer struct {
-			Correct *bool
-			Focus   string `json:"practice_focus"`
+			Correct     *bool
+			Focus       string `json:"practice_focus"`
+			Explanation string
 		}
 		if err := json.Unmarshal([]byte(raw), &answer); err != nil || answer.Correct == nil || *answer.Correct {
 			t.Fatalf("miss not recorded: %v", err)
 		}
 		if i == 0 {
 			first = answer.Focus
+			if topic == "arith.word.multi_step" {
+				checkStoryPlan(t, first, answer.Explanation)
+			}
 		} else if answer.Focus != first {
 			t.Fatal("role changed on replay")
 		}
 	}
 	return first
+}
+
+// Compare each served first-section format with the plan shown to a learner.
+// The two-product story still needs a sum after the two subtotals.
+func checkStoryPlan(t *testing.T, role, explanation string) {
+	t.Helper()
+	switch role {
+	case "mul_sub", "mul_add", "add_mul", "two_mul_add":
+	default:
+		return
+	}
+	spec, ok := grade4LessonSpecFor("arith.word.multi_step")
+	if !ok || len(spec.KPs) == 0 {
+		t.Fatal("missing first story section")
+	}
+	kp := spec.KPs[0]
+	for _, heading := range []string{kp.Label, kp.Section} {
+		if !strings.Contains(heading, "two") || !strings.Contains(heading, "three") {
+			t.Errorf("%s: heading must allow both plan lengths, got %q", role, heading)
+		}
+	}
+	guide := strings.ToLower(strings.Join(kp.Subgoals, " "))
+	if !strings.Contains(guide, "third step") || !strings.Contains(guide, "add") {
+		t.Errorf("%s: no help combining two subtotals in %q", role, guide)
+	}
+	if !strings.Contains(explanation, "Step 2") || strings.Contains(explanation, "Step 3") != (role == "two_mul_add") {
+		t.Errorf("%s: unexpected solution length in %q", role, explanation)
+	}
 }
 
 func checkPackingDecision(t *testing.T, role, prompt string) {

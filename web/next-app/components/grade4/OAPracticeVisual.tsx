@@ -272,7 +272,7 @@ function MultiStepPlanWorkbench({
             disabled={disabled}
             value={steps.step3 ?? ''}
             onChange={e => setSteps(prev => ({ ...prev, step3: e.target.value }))}
-            placeholder="Final check"
+            placeholder="Last step or check"
             className="min-h-[44px] rounded border border-[#334155] bg-[#0b1224] px-2 py-1 font-mono text-xs text-[#f1f5f9] placeholder:text-[#64748b]"
           />
         </label>
