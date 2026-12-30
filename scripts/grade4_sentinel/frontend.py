@@ -54,7 +54,7 @@ SUITES = {
                                "distinguishes follow-up skills with verified prior progress"),
     "nightfallLessonResume.test.tsx": (61, "shows a same-day finished round", "never ends a lesson",
                                        "repeats the printed money choice B", "repeats the printed money choice C",
-                                       "shows Try it vs Show why on Think First"),
+                                       "shows Try it vs Show why on Think First", "hides the second prediction model until reveal"),
     "nightfallTools.test.tsx": (25, "speaks units outside math spans", "keeps transitions and emphasis",
                                "replays the complete visible split wall", "speaks visible retry teaching feedback",
                                "asks an unscored tens prediction on Lantern Light the path",

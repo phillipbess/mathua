@@ -1044,6 +1044,7 @@ describe('Nightfall LearnStepper resume and UX', () => {
         {
           ordinal: 1,
           label: 'Subtract without trading',
+          think_prompt: 'Before subtracting 4 5/6 − 1 2/6, do you already have enough sixths to take away 2/6 without breaking open a whole?',
           subgoals: [],
           worked_example: 'Direct subtraction worked example.',
           assets: [],
@@ -1074,6 +1075,7 @@ describe('Nightfall LearnStepper resume and UX', () => {
 
     const { container } = render(<LearnStepper conceptId="frac.mixed.sub" />)
     // Advance past KP 1 intro and pass KP 1 with 2 consecutive correct answers to reach KP 2 kpdiv
+    fireEvent.click(await screen.findByRole('button', { name: 'Show why →' }))
     fireEvent.click(await screen.findByRole('button', { name: 'Next →' }))
     expect(await screen.findByText('4 5/6 - 1 2/6 = ?')).toBeInTheDocument()
     typeAnswer(await findMathField(), '3 3/6')
@@ -1083,16 +1085,17 @@ describe('Nightfall LearnStepper resume and UX', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Check' }))
 
     // KP 2 ThinkPrompt is visible and its <details> worked example starts collapsed (not spoiling the prediction)
-    expect(await screen.findByTestId('think-before-reveal')).toHaveTextContent(/how many eighths/i)
     expect(await screen.findByText('5 2/8 - 1 5/8 = ?')).toBeVisible()
+    const prediction = screen.getAllByTestId('think-before-reveal')[1]
+    expect(prediction).toHaveTextContent(/how many eighths/i)
     expect(screen.queryByRole('region', { name: 'Lesson complete' })).toBeNull()
     const kpDetails = container.querySelector('details')!
     expect(kpDetails).not.toHaveAttribute('open')
-    expect(within(screen.getByTestId('think-before-reveal')).queryByRole('button', { name: /Read aloud/i })).toBeNull()
+    expect(within(prediction).queryByRole('button', { name: /Read aloud/i })).toBeNull()
     act(() => {
       setNightfallReadAloudEnabled(true)
     })
-    expect(within(screen.getByTestId('think-before-reveal')).getByRole('button', { name: /Read aloud/i })).toBeVisible()
+    expect(within(prediction).getByRole('button', { name: /Read aloud/i })).toBeVisible()
     fireEvent.click(screen.getByRole('button', { name: 'Show why →' }))
     expect(kpDetails).toHaveAttribute('open')
     expect(within(kpDetails).getByRole('button', { name: /Read aloud/i })).toBeVisible()
@@ -1100,6 +1103,21 @@ describe('Nightfall LearnStepper resume and UX', () => {
     expect(model).toHaveTextContent('3 5/8')
     expect(model.compareDocumentPosition(kpDetails.querySelector('figure img')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(kpDetails.querySelector('figure img')).toHaveAttribute('src', '/diagrams/arithmetic/frac-mixed-sub-nightfall.svg')
+    const preference = 'mathua_g4_lesson_state:stu-1:frac.mixed.sub:example'
+    expect(sessionStorage.getItem(preference)).toBe('1')
+    // An earlier worked example is still available as a reference. Using it
+    // must not replace the current section's choice on reload.
+    fireEvent.click(screen.getByRole('button', { name: 'Hide explanation' }))
+    expect(sessionStorage.getItem(preference)).toBe('1')
+    fireEvent.click(screen.getByRole('button', { name: 'Show why →' }))
+    expect(sessionStorage.getItem(preference)).toBe('1')
+    const summary = kpDetails.querySelector('summary')!
+    fireEvent.click(summary)
+    expect(kpDetails.open).toBe(false)
+    expect(sessionStorage.getItem(preference)).toBeNull()
+    fireEvent.click(summary)
+    expect(kpDetails.open).toBe(true)
+    expect(sessionStorage.getItem(preference)).toBe('1')
   })
 
   it('surfaces a repaired non-leaking first cue visibly and to Read aloud, then advances to a fresh retry', async () => {

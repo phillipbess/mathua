@@ -1103,9 +1103,15 @@ describe('Recovery HOLD regressions: reload support, protective cooldown and reg
     fireEvent.click(screen.getByRole('button', { name: 'Check' }))
     await screen.findByText(/Check the ones column/i)
     expect(screen.queryByTestId('second-miss-scaffold')).toBeNull()
-    const list = screen.getByText('Steps (1)').closest('details')!
-    list.open = true
-    fireEvent(list, new Event('toggle'))
+    // Native toggle is queued. An immediate reload must already have the
+    // learner's choice, even when the browser has never dispatched toggle.
+    const guide = screen.getByText('Steps (1)')
+    const stepsKey = 'mathua_g4_lesson_state:guest_steps:arith.add.carry:steps'
+    for (const open of [true, false, true]) {
+      fireEvent.click(guide)
+      expect(guide.closest('details')?.open).toBe(open)
+      expect(sessionStorage.getItem(stepsKey)).toBe(open ? '0' : null)
+    }
 
     // Miss 2: second-miss scaffold appears and section_misses=2 persists to server bookmark.
     const input2 = await screen.findByLabelText('Your answer')
@@ -1129,6 +1135,8 @@ describe('Recovery HOLD regressions: reload support, protective cooldown and reg
     // Reload with localStorage cleared (server-only resume): recovery support MUST still appear.
     localStorage.clear()
     sessionStorage.clear()
+    // Re-authenticate the same learner, without restoring either local draft.
+    localStorage.setItem('mathua_guest_id', 'guest_steps')
     const secondMount = render(<LearnStepper conceptId="arith.add.carry" />)
     expect((await screen.findByText('Steps (1)')).closest('details')).not.toHaveAttribute('open')
     expect(await screen.findByTestId('second-miss-scaffold')).toHaveTextContent(/Add the ones column first\. Use Scratch work/i)
@@ -1152,6 +1160,7 @@ describe('Recovery HOLD regressions: reload support, protective cooldown and reg
     const steps = screen.getByText('Steps (1)')
     expect(steps).toHaveFocus()
     expect(steps.closest('details')).toHaveAttribute('open')
+    expect(sessionStorage.getItem(stepsKey)).toBe('0')
     expect(steps.closest('details')).toHaveTextContent('Add the ones column first')
     secondMount.unmount()
     localStorage.clear()

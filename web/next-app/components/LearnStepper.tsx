@@ -2338,6 +2338,22 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
   const totalAnswerXP = entries.reduce((s, e) => s + (e.kind === 'q' && e.feedback ? e.feedback.xp : 0), 0)
   const totalAdjustment = entries.reduce((s, e) => s + (e.kind === 'q' && e.feedback ? (e.feedback.xpAdjustment ?? 0) : 0), 0)
   const totalXP = totalAnswerXP + totalAdjustment
+  // Earlier examples stay available for reference. Only the active section
+  // can update the choice that the learner will see when they return.
+  function saveDisclosure(index: number, kind: 'steps' | 'example', open: boolean) {
+    if (family && index === kpIndex && stillCurrent()) sectionDisclosure(conceptId, index, kind, open)
+  }
+
+  // Keyboard and pointer activation both click the summary. The native
+  // toggle event is queued and may never run before an immediate reload.
+  function rememberDisclosure(index: number, kind: 'steps' | 'example') {
+    if (!family || index !== kpIndex) return undefined
+    return (event: React.MouseEvent<HTMLElement>) => {
+      const details = event.currentTarget.closest('details')
+      if (details && !event.defaultPrevented) saveDisclosure(index, kind, !details.open)
+    }
+  }
+
   function renderSteps(index: number) {
     const steps = kps[index]?.subgoals
     if (!steps?.length || !answeredSections.has(index)) return null
@@ -2347,10 +2363,13 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
         className={family ? 'mt-4' : 'mt-3'}
         open={family ? sectionDisclosure(conceptId, index, 'steps') : undefined}
         onToggle={family && index === kpIndex ? event => {
-          sectionDisclosure(conceptId, index, 'steps', event.currentTarget.open)
+          saveDisclosure(index, 'steps', event.currentTarget.open)
         } : undefined}
       >
-        <summary className={family ? 'text-sm font-medium text-[#c5d6f2] cursor-pointer hover:text-[#ffd479] py-1' : 'font-mono text-[11px] text-mathua-muted cursor-pointer hover:text-mathua-blue'}>Steps ({steps.length})</summary>
+        <summary
+          onClick={rememberDisclosure(index, 'steps')}
+          className={family ? 'text-sm font-medium text-[#c5d6f2] cursor-pointer hover:text-[#ffd479] py-1' : 'font-mono text-[11px] text-mathua-muted cursor-pointer hover:text-mathua-blue'}
+        >Steps ({steps.length})</summary>
         <ol className={family ? 'mt-2 space-y-2' : 'mt-2 space-y-1.5'}>
           {steps.map((s, i) => <li key={i} className={family ? 'text-[14.5px] leading-[1.55] text-[#dce7fa]' : 'font-mono text-xs text-mathua-secondary'}>Step {i + 1}: <KatexContent className={family ? '[&_p]:inline [&_p]:m-0' : undefined}>{s}</KatexContent></li>)}
         </ol>
@@ -2518,7 +2537,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
                         aria-expanded={explanationRevealed}
                         aria-controls={revealId}
                         onClick={() => {
-                          sectionDisclosure(conceptId, e.kpIndex, 'example', !explanationRevealed)
+                          saveDisclosure(e.kpIndex, 'example', !explanationRevealed)
                           setRevealedIntroKeys(prev => ({ ...prev, [e.key]: !prev[e.key] }))
                         }}
                         className="rounded-xl border border-[#ffd479] bg-[#1a2c4f] text-[#ffd479] hover:bg-[#ffd479]/15 px-4 py-2 text-sm font-semibold min-h-[44px]"
@@ -2602,7 +2621,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
                         <button
                           type="button"
                           onClick={() => {
-                            sectionDisclosure(conceptId, e.kpIndex, 'example', true)
+                          saveDisclosure(e.kpIndex, 'example', true)
                             setRevealedKpDivs(prev => ({ ...prev, [e.key]: true }))
                           }}
                           className="min-h-[44px] rounded-lg border border-[#ffd479]/65 bg-[#1b2f58] px-4 py-2 text-sm font-semibold text-[#fff9ec] hover:bg-[#243d70] cursor-pointer"
@@ -2618,7 +2637,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
                   onToggle={family ? (ev) => {
                     const isOpen = ev.currentTarget.open
                     if (hasThink) {
-                      if (e.kpIndex === kpIndex) sectionDisclosure(conceptId, e.kpIndex, 'example', isOpen)
+                      saveDisclosure(e.kpIndex, 'example', isOpen)
                       setRevealedKpDivs(prev => (Boolean(prev[e.key]) === isOpen ? prev : { ...prev, [e.key]: isOpen }))
                     } else {
                       setClosedKpDivs(prev => (prev[e.key] === !isOpen ? prev : { ...prev, [e.key]: !isOpen }))
@@ -2626,7 +2645,10 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
                   } : undefined}
                   className={family ? 'rounded-xl border border-[#324a76] bg-mathua-surface px-4 py-3' : undefined}
                 >
-                  <summary className={family ? 'text-sm font-semibold text-[#9ec5ff] cursor-pointer py-1' : 'font-mono text-[11px] uppercase tracking-wider text-mathua-blue cursor-pointer'}>{family && hasDone ? 'Review: ' : 'Next: '}{ikp?.label || `Knowledge point ${e.kpIndex + 1}`} (worked example)</summary>
+                  <summary
+                    onClick={hasThink ? rememberDisclosure(e.kpIndex, 'example') : undefined}
+                    className={family ? 'text-sm font-semibold text-[#9ec5ff] cursor-pointer py-1' : 'font-mono text-[11px] uppercase tracking-wider text-mathua-blue cursor-pointer'}
+                  >{family && hasDone ? 'Review: ' : 'Next: '}{ikp?.label || `Knowledge point ${e.kpIndex + 1}`} (worked example)</summary>
                   {family ? renderFamilyExample(e.kpIndex, isKpOpen) : (
                     <>
                       <KatexContent className="mt-2 text-sm text-mathua-primary whitespace-pre-wrap">{ikp?.worked_example || ''}</KatexContent>
@@ -2655,6 +2677,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
                       const list = document.getElementById(guide) as HTMLDetailsElement | null
                       if (!list) return
                       list.open = true
+                      saveDisclosure(e.kpIndex, 'steps', true)
                       list.querySelector('summary')?.focus({ preventScroll: true })
                       list.scrollIntoView?.({ block: 'start' })
                     }}
