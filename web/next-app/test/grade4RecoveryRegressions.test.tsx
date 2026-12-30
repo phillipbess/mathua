@@ -1871,6 +1871,108 @@ describe('Recovery HOLD regressions: reload support, protective cooldown and reg
     expect(api.submitStudyAnswer).not.toHaveBeenCalled()
   })
 
+  it('continues a required round directly and returns when the requesting lesson is ready', async () => {
+    vi.stubEnv('MATHUA_GRADE4', '1')
+    localStorage.setItem('mathua_guest_id', 'guest_learner')
+    const cid = 'arith.div.basic'
+    const target = 'arith.div.remainder'
+    const path = '/learn?concept=' + target
+    const pairs = [['35 ÷ 5', '18 ÷ 9'], ['25 ÷ 5', '9 ÷ 3'], ['64 ÷ 8', '15 ÷ 3']]
+    const practice = vi.mocked(api.getLessonPractice)
+    const score = vi.mocked(api.submitStudyAnswer)
+    vi.mocked(api.getLessonKPs).mockResolvedValue({
+      kps: [{ ordinal: 1, label: 'Basic division facts', worked_example: 'Find each group.' }],
+    } as never)
+    practice.mockImplementation(async () => ({
+      questions: pairs[Math.min(2, Math.floor(score.mock.calls.length / 2))].map(s => ({
+        question: s + ' = ?', answer_hint: 'Enter a whole number.', answer_input_mode: 'text',
+      })),
+    }) as never)
+    score.mockResolvedValue({ correct: true, feedback: 'Correct!', xp: 0 })
+    vi.mocked(api.getLessonReadiness).mockImplementation(async id => {
+      const count = score.mock.calls.length
+      const eligible = id !== target || count >= 6
+      return {
+        concept_id: id, eligible, ready: eligible, missing: [], weak: [],
+        prerequisites: id === target ? [{
+          conceptId: cid, title: 'Basic division facts', eligible: true, state: 'in_progress',
+          met: eligible, minimumMore: 6 - count,
+        }] : [],
+      }
+    })
+    render(<LearnStepper conceptId={cid} returnStack={[path, '/learn?concept=arith.word.multi_step']} />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Next →' }))
+    const submit = async (answer: string) => {
+      const check = await screen.findByRole('button', { name: 'Check' })
+      const fields = screen.getAllByLabelText('Your answer')
+      typeAnswer(fields[fields.length - 1], answer)
+      fireEvent.click(check)
+    }
+    for (const [i, n] of [7, 2, 5, 3, 8, 5].entries()) {
+      await submit(String(n))
+      await waitFor(() => expect(score).toHaveBeenCalledTimes(i + 1))
+      if (i % 2 === 0) continue
+      const done = within(await screen.findByRole('region', { name: i === 5 ? 'Lesson complete' : 'Practice round complete' }))
+      const back = done.getByRole('link', { name: /Back to Division with remainders/ })
+      expect(back.getAttribute('href')).toContain('arith.word.multi_step')
+      if (i === 5) {
+        expect(await done.findByText(/can open Division with remainders/i)).toBeVisible()
+        expect(done.queryByRole('button', { name: /Practice again/ })).toBeNull()
+        continue
+      }
+      expect(await done.findByText(new RegExp('at least ' + (5 - i) + ' more problems'))).toBeVisible()
+      if (i === 1) {
+        vi.mocked(api.familyPauseActive).mockResolvedValue(true)
+        fireEvent.focus(window)
+        expect(await screen.findByText('Lessons are paused')).toBeVisible()
+        expect(screen.queryByRole('button', { name: /Practice again/ })).toBeNull()
+        vi.mocked(api.familyPauseActive).mockResolvedValue(false)
+        fireEvent.focus(window)
+        await screen.findByRole('region', { name: 'Practice round complete' })
+      }
+      const again = within(screen.getByRole('region', { name: 'Practice round complete' })).getByRole('button', { name: /Practice again/ })
+      fireEvent.click(again)
+      await waitFor(() => expect(screen.queryByRole('region', { name: 'Practice round complete' })).toBeNull())
+      await screen.findByRole('button', { name: 'Check' })
+      expect(vi.mocked(api.saveLessonState).mock.calls.at(-1)?.[0]).toMatchObject({
+        concept_id: cid, answered: 0, correct: 0, pending_question: { question: pairs[(i + 1) / 2][0] + ' = ?' },
+      })
+      expect(score).toHaveBeenCalledTimes(i + 1)
+    }
+  }, 15000)
+
+  it('never repeats a cleared prerequisite on a late minimum or another skill’s lock', async () => {
+    vi.stubEnv('MATHUA_GRADE4', '1')
+    const cid = 'arith.div.basic'
+    const goal = 'arith.div.interpret_remainder'
+    const step = { conceptId: cid, title: 'Basic division facts', eligible: true, met: false, state: 'in_progress' }
+    const locked = { concept_id: goal, eligible: false, ready: false, weak: [], missing: [] }
+    let delayed!: (r: api.ReadinessRes) => void
+    vi.mocked(api.getLessonReadiness)
+      .mockResolvedValueOnce({ ...locked, concept_id: cid, ready: true, eligible: true })
+      .mockImplementationOnce(() => new Promise(resolve => { delayed = resolve }))
+      .mockResolvedValue({ ...locked, prerequisites: [
+        { ...step, met: true }, { ...step, conceptId: 'arith.div.remainder', title: 'Division with remainders', minimumMore: 4 },
+      ] })
+    vi.mocked(api.getLessonKPs).mockResolvedValue({ kps: [{ ordinal: 1, label: step.title }] } as never)
+    vi.mocked(api.getLessonState).mockResolvedValue({ authoritative: true, state: {
+      concept_id: cid, kp_index: 0, answered: 1, correct: 1, consecutive: 1, pending_question: { question: '18 ÷ 9 = ?' },
+    } })
+    vi.mocked(api.getLessonPractice).mockResolvedValue({ questions: [{ question: '20 ÷ 5 = ?' }] } as never)
+    vi.mocked(api.submitStudyAnswer).mockResolvedValueOnce({ correct: true, feedback: 'Correct!', xp: 0 })
+    render(<LearnStepper conceptId={cid} returnStack={['/learn?concept=' + goal]} />)
+    typeAnswer(await screen.findByLabelText('Your answer'), '2')
+    fireEvent.click(screen.getByRole('button', { name: 'Check' }))
+    const done = within(await screen.findByRole('region', { name: 'Lesson complete' }))
+    expect(await done.findByText(/done enough here/)).toBeVisible()
+    await act(async () => delayed({ ...locked, prerequisites: [{ ...step, minimumMore: 5 }] }))
+    expect(done.queryByText(/more problems|can open/)).toBeNull()
+    expect(done.queryByRole('button', { name: /Practice again/ })).toBeNull()
+    expect(done.getByRole('link', { name: /Back to Interpreting/ })).toHaveAttribute('href', '/learn?concept=' + goal)
+    expect(api.submitStudyAnswer).toHaveBeenCalledTimes(1)
+    expect(api.getLessonReadiness).toHaveBeenLastCalledWith(goal, true)
+  })
+
   it('explains why a finished prerequisite can offer practice again', async () => {
     vi.stubEnv('MATHUA_GRADE4', '1')
     const cid = 'geo.basic.points_lines'

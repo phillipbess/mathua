@@ -1710,8 +1710,11 @@ export interface ReadinessRes {
 	cooldown_active?: boolean
 }
 
-export async function getLessonReadiness(conceptId: string): Promise<ReadinessRes> {
+export async function getLessonReadiness(conceptId: string, requireConfirmation = false): Promise<ReadinessRes> {
 	const res = await authedFetch(`${API_BASE}/api/lessons/${encodeURIComponent(conceptId)}/readiness`, { cache: 'no-store' })
+	// A return invitation needs a confirmed answer. A network failure
+	// cannot establish that a prerequisite was just met.
+	if (!res.ok && requireConfirmation) throw new Error('Lesson readiness unavailable')
 	// Fail soft, in the direction that matters: a blip must not block a learner
 	// whose prerequisites are satisfied. The practice endpoint still refuses a
 	// genuinely locked topic, so the server remains the authority.

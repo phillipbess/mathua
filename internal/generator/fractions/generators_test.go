@@ -239,8 +239,8 @@ func TestMixedMultiplicationShowsReducedPartsAndFormat(t *testing.T) {
 func TestGrade4CompareDistinctReasoning(t *testing.T) {
 	fraction := regexp.MustCompile(`[0-9]+/[0-9]+`)
 	for _, item := range g4CompareReasonPool {
-		_, a, _ := strings.Cut(item.wrong1, " because ")
-		_, b, _ := strings.Cut(item.wrong2, " because ")
+		_, a, _ := strings.Cut(item.wrong1.text, " because ")
+		_, b, _ := strings.Cut(item.wrong2.text, " because ")
 		left, right := fraction.FindAllString(a, -1), fraction.FindAllString(b, -1)
 		if a == b || (len(left) >= 2 && strings.Join(left, ",") == strings.Join(right, ",")) {
 			t.Errorf("check repeated fraction reasoning %q and %q", a, b)
@@ -264,9 +264,9 @@ func TestGrade4CompareExplanationAndWholeSizeIntegrity(t *testing.T) {
 				continue
 			}
 			found = true
-			if !strings.Contains(item.badSameSym, c.falseReason) || !strings.Contains(item.expl, c.smaller) ||
+			if !strings.Contains(item.badSameSym.text, c.falseReason) || !strings.Contains(item.expl, c.smaller) ||
 				!strings.Contains(item.expl, c.equal) || item.aNum*item.bDen != item.bNum*item.aDen {
-				t.Errorf("ambiguous piece size or missing explanation for %s", item.badSameSym)
+				t.Errorf("ambiguous piece size or missing explanation for %s", item.badSameSym.text)
 			}
 		}
 		if !found {

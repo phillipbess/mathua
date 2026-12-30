@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/chuma-beep/mathua/internal/generator/fractions"
 	"github.com/chuma-beep/mathua/internal/grader"
 )
 
@@ -2428,7 +2429,10 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 				return "Fractions compare actual amounts directly only when both refer to the same-size whole. Do you know the size of both wholes here?"
 			}
 			if strings.Contains(lowQ, "valid reason comparing") {
-				return "Check both the comparison symbol and the mathematical reason. Compare with a common denominator or against 1/2 rather than looking only at denominators."
+				if cue := fractions.Grade4ComparisonReasonCue(g4ChoiceText(question, trimmedAns)); cue != "" {
+					return cue
+				}
+				return "Compare the shaded lengths on two equal strips. Does the reason explain the sign?"
 			}
 			return "Find each actual amount from its own whole size first, then compare those two measurements."
 		}

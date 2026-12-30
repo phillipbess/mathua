@@ -11,7 +11,7 @@ vi.mock('../lib/auth', async (importOriginal) => {
 })
 
 import { authedFetch } from '../lib/auth'
-import { getErrorMessage, getLessonPractice, getPausedUntil, getTopicLockedPrerequisites, isFamilyPausedError, submitStudyAnswer } from '../lib/api'
+import { getErrorMessage, getLessonPractice, getLessonReadiness, getPausedUntil, getTopicLockedPrerequisites, isFamilyPausedError, submitStudyAnswer } from '../lib/api'
 
 const ok = () =>
   new Response(JSON.stringify({ correct: true, feedback: 'Correct', xp: 1 }), {
@@ -23,6 +23,12 @@ describe('submitStudyAnswer submission id', () => {
   beforeEach(() => {
     vi.mocked(authedFetch).mockReset()
     vi.mocked(authedFetch).mockImplementation(async () => ok())
+  })
+
+  it('needs a confirmed response before inviting a learner back to a prerequisite target', async () => {
+    vi.mocked(authedFetch).mockImplementation(async () => new Response(null, { status: 503 }))
+    await expect(getLessonReadiness('arith.div.remainder', true)).rejects.toThrow('Lesson readiness unavailable')
+    await expect(getLessonReadiness('arith.div.remainder')).resolves.toMatchObject({ eligible: true })
   })
 
   it('sends one non-empty submission id per logical answer', async () => {

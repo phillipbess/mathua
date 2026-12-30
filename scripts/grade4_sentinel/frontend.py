@@ -38,6 +38,7 @@ SUITES = {
                                              "excludes the saved angle sum",
                                              "keeps a protractor setting", "keeps the last protractor adjustment",
                                              "keeps a learner midpoint mark", "explains why a finished prerequisite",
+                                             "continues a required round directly", "never repeats a cleared prerequisite",
                                              "resumes the second angle decision in geo.basic.angles section 2", "resumes the second angle decision in geo.basic.angles section 3",
                                              "resumes the second angle decision in geo.basic.angle_measure section 1",
                                              "keeps a three-number list intact",

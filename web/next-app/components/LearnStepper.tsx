@@ -693,7 +693,12 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
   // sitting next to "+3 XP", the XP sums every card in the feed while the count summed only
   // the current section. Two scopes on one line, and the count was the one that looked wrong.
   // Two numbers rather than an array because nothing else needed the answers themselves.
-  const [availableReturn, setAvailableReturn] = useState('')
+  const [returnStatus, setReturnStatus] = useState<{
+    key: string
+    ready: boolean
+    met: boolean
+    minimumMore?: number
+  }>()
   const [answeredCount, setAnsweredCount] = useState(0)
   const [correctCount, setCorrectCount] = useState(0)
   const answeredRef = useRef(0)
@@ -984,7 +989,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
     return { nextHref, nextLabel }
   }, [conceptId, stillCurrent])
 
-  const load = useCallback(async (skipResume = false) => {
+  const load = useCallback(async (skipResume = false, nextRoundTrail?: string) => {
     practiceEpochRef.current += 1
     lessonSessionEpochRef.current += 1
     practiceStartedRef.current = false
@@ -1140,6 +1145,12 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
             )
           }
         }
+      }
+      // A voluntary next round starts at its first question. Use the normal
+      // question and bookmark path, with the original route back to the goal.
+      if (isFamilyMode && nextRoundTrail !== undefined && !resumed) {
+        resumed = { concept_id: conceptId, kp_index: 0, consecutive: 0, answered: 0, correct: 0 }
+        resumeTrail = nextRoundTrail
       }
       setSavedTrail(resumeTrail)
       const startKp = resumed ? resumed.kp_index : 0
@@ -1390,7 +1401,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
     frozenAnswersRef.current.clear()
     setEntries([])
     setKpIndex(0)
-    setAvailableReturn('')
+    setReturnStatus(undefined)
     setAnsweredCount(0)
     setCorrectCount(0)
     answeredRef.current = 0
@@ -1413,9 +1424,12 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
 
   // Deliberate same-concept restart with fresh variants. Rendered as the
   // secondary action on the done card, never a silent fallback.
-  const practiceAgain = useCallback(() => {
+  const practiceAgain = useCallback((nextRoundTrail?: string) => {
+    if (!stillCurrent()) return
     clearPendingSaveTimer()
-    if (process.env.MATHUA_GRADE4 === '1' && conceptId !== 'arith.mult.double') {
+    // A completed round has already retired its own bookmark. Never
+    // clear it again while starting the next round.
+    if (nextRoundTrail === undefined && process.env.MATHUA_GRADE4 === '1' && conceptId !== 'arith.mult.double') {
       clearLocalLessonState(conceptId)
       void clearLessonState(conceptId, saveSeqRef.current)
     }
@@ -1423,7 +1437,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
     frozenAnswersRef.current.clear()
     setEntries([])
     setKpIndex(0)
-    setAvailableReturn('')
+    setReturnStatus(undefined)
     setAnsweredCount(0)
     setCorrectCount(0)
     answeredRef.current = 0
@@ -1442,8 +1456,8 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
     setNextShelf(null)
     setNextLoading(false)
     nextFetchedRef.current = false
-    void load(true)
-  }, [clearPendingSaveTimer, conceptId, load])
+    void load(true, nextRoundTrail)
+  }, [clearPendingSaveTimer, conceptId, load, stillCurrent])
 
   // Re-fetch the ranked head on entering done or when re-entering a mastered concept:
   // navigation waits for the Continue click (deterministic for e2e).
@@ -1458,13 +1472,22 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
   useEffect(() => {
     if (!returnCheck || !returnTo) return
     let active = true
-    void getLessonReadiness(returnTo).then(result => {
-      if (active && stillCurrent() && result.concept_id === returnTo && result.eligible === true && !result.cooldown_active) {
-        setAvailableReturn(returnCheck)
-      }
+    void getLessonReadiness(returnTo, true).then(result => {
+      if (!active || !stillCurrent() || result.concept_id !== returnTo || result.cooldown_active) return
+      const step = result.prerequisites?.find(p => p.conceptId === conceptId)
+      const minimum = step?.minimumMore
+      const canRepeat = result.eligible === false && step?.met === false && step.eligible === true &&
+        !step.practiceHold && typeof minimum === 'number' && Number.isSafeInteger(minimum) && minimum > 0
+      setReturnStatus({
+        key: returnCheck, ready: result.eligible === true, met: step?.met === true,
+        minimumMore: canRepeat ? minimum : undefined,
+      })
     }).catch(() => { /* The existing back link remains available. */ })
     return () => { active = false }
-  }, [returnCheck, returnTo, stillCurrent])
+  }, [conceptId, returnCheck, returnTo, stillCurrent])
+  const returnAdvice = returnStatus?.key === returnCheck ? returnStatus : undefined
+  const remaining = returnAdvice?.minimumMore
+  const endLabel = remaining ? 'Practice round complete' : 'Lesson complete'
   const conceptTitle = conceptDisplayLabel(conceptId)
   const familyTablesDiagram = family && conceptId === 'arith.mult.2_5_10'
   const isMastered = family
@@ -2886,30 +2909,41 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
           }
           if (e.kind === 'done') {
             if (family) return (
-              <section key={e.key} ref={completionRef} tabIndex={-1} aria-label="Lesson complete" className={`${studyBlockStyles.lessonDone} overflow-hidden rounded-2xl border border-[#3c5684] bg-[#132343] text-[#fff9ec] shadow-[0_12px_32px_rgba(6,12,28,0.34)]`}>
+              <section key={e.key} ref={completionRef} tabIndex={-1} aria-label={endLabel} className={`${studyBlockStyles.lessonDone} overflow-hidden rounded-2xl border border-[#3c5684] bg-[#132343] text-[#fff9ec] shadow-[0_12px_32px_rgba(6,12,28,0.34)]`}>
                 <div className={studyBlockStyles.lessonDoneScene}>
                   <Observatory compact lit className={studyBlockStyles.lessonDoneRidge} />
                 </div>
                 <div className="p-5">
-                  <p className="text-xs font-bold uppercase tracking-[0.14em] text-[#ffcf82]">Lesson complete</p>
+                  <p className="text-xs font-bold uppercase tracking-[0.14em] text-[#ffcf82]">{endLabel}</p>
                   <p className="mt-1.5 text-[17px] font-medium text-[#fff9ec]">
-                    Nice work finishing {conceptTitle}{totalAnswered > 0 ? ` (${totalCorrect} of ${totalAnswered} right)` : ''}!
+                    {remaining ? 'Nice work on' : 'Nice work finishing'} {conceptTitle}{totalAnswered > 0 ? ` (${totalCorrect} of ${totalAnswered} right)` : ''}!
                   </p>
                   <p className="mt-1.5 text-sm text-[#dbe5ff]">
                     This topic is now charted in your Night Sky.{' '}
                     {back ? 'Fresh answers you get right on your own help your star shine.' : skyCheckGuide}
                   </p>
                   {back && (
-                    <p className="mt-1.5 text-sm text-[#dbe5ff]">
-                      Go back to see if you need another round or can move on.
+                    <p role="status" className="mt-1.5 text-sm text-[#dbe5ff]">
+                      {remaining
+                        ? `Before ${returnToLabel}, try at least ${remaining} more ${remaining === 1 ? 'problem' : 'problems'} here.`
+                        : returnAdvice?.ready
+                          ? `You can open ${returnToLabel} now.`
+                          : returnAdvice?.met
+                            ? 'You’ve done enough here. Go back to see what’s next.'
+                            : 'Go back to see if you need another round or can move on.'}
                     </p>
                   )}
                   {e.note && <p role="status" className="mt-1.5 text-sm text-[#dbe5ff]">{e.note}</p>}
                   <div className="flex flex-wrap items-center gap-3">
+                    {back && remaining !== undefined && (
+                      <button type="button" onClick={() => practiceAgain(trail)} className="mt-4 inline-flex items-center min-h-[44px] rounded-xl bg-[#ffcd79] px-5 py-2 font-semibold text-[#101b35]">
+                        Practice again →
+                      </button>
+                    )}
                     {back && (
                       <Link
                         href={back.href}
-                        className="mt-4 inline-flex items-center min-h-[44px] rounded-xl bg-[#ffcd79] px-5 py-2 font-semibold text-[#101b35]"
+                        className={`mt-4 inline-flex items-center min-h-[44px] rounded-xl px-5 py-2 font-semibold ${remaining ? 'border border-[#9de9ff] text-[#9de9ff]' : 'bg-[#ffcd79] text-[#101b35]'}`}
                       >
                         ← Back to {returnToLabel}
                       </Link>
@@ -2941,7 +2975,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
                   {!nextLoading && !nextShelf && (
                     <Link href="/profile" className="border border-mathua-border px-5 py-2 font-mono text-xs text-mathua-secondary hover:border-mathua-blue hover:text-mathua-blue inline-flex items-center min-h-[40px]">Back to Profile</Link>
                   )}
-                  <button type="button" onClick={practiceAgain} className="border border-mathua-border px-5 py-2 font-mono text-xs text-mathua-secondary hover:border-mathua-blue hover:text-mathua-blue inline-flex items-center min-h-[40px]">Practice again</button>
+                  <button type="button" onClick={() => practiceAgain()} className="border border-mathua-border px-5 py-2 font-mono text-xs text-mathua-secondary hover:border-mathua-blue hover:text-mathua-blue inline-flex items-center min-h-[40px]">Practice again</button>
                 </div>
                 {!nextLoading && nextShelf && nextShelf.alternatives.length > 0 && (
                   <details className="mt-3 border border-mathua-border">
@@ -3104,7 +3138,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
           const showPracticeHint = Boolean(practiceHint) && !(family && promptStem.toLowerCase().includes(practiceHint.toLowerCase()))
           return (
             <div key={qe.key} ref={qe.key === lastEntryKey ? questionCardRef : undefined} tabIndex={family && qe.key === lastEntryKey ? -1 : undefined} className={family ? `clear-of-tabs rounded-2xl border bg-mathua-surface p-4 sm:p-6 shadow-[0_10px_28px_rgba(6,12,28,0.28)] ${qe.feedback?.correct ? `border-[#34d399]/65${qe.feedback.justConfirmed ? ' nightfall-correct-shimmer' : ''}` : qe.feedback ? 'border-[#e4aa5a]/65' : 'border-[#324a76]'}` : `clear-of-tabs border bg-mathua-surface p-6 ${qe.feedback?.correct ? 'border-mathua-green-faint' : qe.feedback ? 'border-mathua-red-faint' : 'border-mathua-border'}`}>
-              {returnCheck && availableReturn === returnCheck && back && !locked && !blocked && qe.key === lastEntryKey && (
+              {returnAdvice?.ready && back && !locked && !blocked && qe.key === lastEntryKey && (
                 <div role="status" className="mb-3">
                   <Link href={back.href} className="inline-flex min-h-[44px] items-center text-[#9de9ff] underline">
                     You can go back now → {returnToLabel}
@@ -3218,7 +3252,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
                     returnStack={prereqStack}
                     actionTarget={family ? 'learn' : 'study'}
                   />
-                  <button type="button" onClick={practiceAgain} className={family ? 'mt-3 rounded-xl border border-[#4a6494] bg-[#1a2c4f] px-4 py-2 text-sm font-medium text-[#fff9ec] hover:border-[#ffd479]' : 'mt-3 border border-mathua-border px-4 py-2 font-mono text-xs text-mathua-secondary hover:text-mathua-blue'}>Restart lesson</button>
+                  <button type="button" onClick={() => practiceAgain()} className={family ? 'mt-3 rounded-xl border border-[#4a6494] bg-[#1a2c4f] px-4 py-2 text-sm font-medium text-[#fff9ec] hover:border-[#ffd479]' : 'mt-3 border border-mathua-border px-4 py-2 font-mono text-xs text-mathua-secondary hover:text-mathua-blue'}>Restart lesson</button>
                 </div>
               )}
               {!family && (

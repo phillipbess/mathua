@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math/rand"
 	"strconv"
+	"strings"
 
 	"github.com/chuma-beep/mathua/internal/generator"
 )
@@ -43,14 +44,50 @@ func buildG4CompareMC(item g4CompareChoice) generator.Problem {
 	}
 }
 
+type g4CompareDistractor struct {
+	text string
+	cue  string
+}
+
+// The reason, including a false reason paired with a true sign, determines
+// the first cue. Keep these with the choices, never in client-visible facts.
+const (
+	checkHalf        = "Mark half on two equal strips. Does the reason place each fraction correctly? If both are on the same side of half, compare their distances from half."
+	checkPieces      = "Draw two equal strips. Which strip has smaller pieces? Check how many pieces each fraction counts, too."
+	checkNumerator   = "The top numbers count pieces. Are the pieces the same size? Shade both amounts on equal strips."
+	checkDenominator = "The bottom number helps you find the size of each piece. How many pieces are shaded on each strip?"
+	checkAlways      = "Test that rule on 1/4. Add 1 on top and 2 below. Is it still one fourth? Now check each original fraction against half."
+	checkScale       = "Make equal-sized pieces. Multiply the top and bottom by the same number. Check both results against the reason."
+	checkCuts        = "Shade a fraction on a strip. Cut each piece into smaller equal pieces. Does drawing those extra lines change how much is shaded?"
+	checkGap         = "Look at what’s left unshaded on two equal strips. Check both the number and the size of the missing pieces."
+	checkSide        = "Mark half on two equal strips. Which side of half is each shaded end on? How far from half is it?"
+	checkHalfGap     = "Mark half on two equal strips. How far is each shaded end from half? Is one piece the same size on both strips?"
+	checkAcross      = "Adding the two top numbers and the two bottom numbers gives two sums. To compare the fractions, place each one on a number line with half marked."
+	checkSum         = "Adding the top and bottom numbers doesn’t measure the shaded amount. Shade each fraction on an equal strip and compare the lengths."
+	checkDifference  = "Taking the same number away from the top and bottom can change the fraction. Compare the original fractions on equal strips."
+)
+
+// Grade4ComparisonReasonCue matches the displayed option after a shuffle.
+// Saved or unfamiliar choices without a known reason get general guidance.
+func Grade4ComparisonReasonCue(option string) string {
+	for _, pair := range g4CompareReasonPool {
+		for _, choice := range [...]g4CompareDistractor{pair.badSameSym, pair.wrong1, pair.wrong2} {
+			if strings.EqualFold(option, choice.text) {
+				return choice.cue
+			}
+		}
+	}
+	return ""
+}
+
 type g4CompareReasonSpec struct {
 	aNum, aDen int
 	bNum, bDen int
 	sym        string
 	correct    string
-	badSameSym string
-	wrong1     string
-	wrong2     string
+	badSameSym g4CompareDistractor
+	wrong1     g4CompareDistractor
+	wrong2     g4CompareDistractor
 	expl       string
 }
 
@@ -70,72 +107,72 @@ var g4CompareReasonPool = []g4CompareReasonSpec{
 		// #1: correct strictly longest (c > b)
 		aNum: 3, aDen: 6, bNum: 5, bDen: 10, sym: "=",
 		correct:    "3/6 = 5/10 because both fractions equal 1/2 of the same whole",
-		badSameSym: "3/6 = 5/10 because each fraction lies under 1/2 of the whole",
-		wrong1:     "3/6 > 5/10 because sixths are bigger pieces than tenths",
-		wrong2:     "3/6 > 5/10 because 3/6 is over 1/2 while 5/10 is below half",
+		badSameSym: g4CompareDistractor{"3/6 = 5/10 because each fraction lies under 1/2 of the whole", checkHalf},
+		wrong1:     g4CompareDistractor{"3/6 > 5/10 because sixths are bigger pieces than tenths", checkPieces},
+		wrong2:     g4CompareDistractor{"3/6 > 5/10 because 3/6 is over 1/2 while 5/10 is below half", checkHalf},
 		expl:       "On the same whole, 3 is half of 6 and 5 is half of 10, so 3/6 = 1/2 = 5/10.",
 	},
 	{
 		// #2: correct middle, c > b
 		aNum: 4, aDen: 8, bNum: 5, bDen: 10, sym: "=",
 		correct:    "4/8 = 5/10 because each fraction equals half of the whole",
-		badSameSym: "4/8 = 5/10 because adding 1 on top and 2 below always works",
-		wrong1:     "4/8 < 5/10 because each part of 5/10 beats each part of 4/8",
-		wrong2:     "4/8 < 5/10 because 4/8 is below half and 5/10 is past half",
+		badSameSym: g4CompareDistractor{"4/8 = 5/10 because adding 1 on top and 2 below always works", checkAlways},
+		wrong1:     g4CompareDistractor{"4/8 < 5/10 because each part of 5/10 beats each part of 4/8", checkPieces},
+		wrong2:     g4CompareDistractor{"4/8 < 5/10 because 4/8 is below half and 5/10 is past half", checkHalf},
 		expl:       "On the same whole, 4 is half of 8 and 5 is half of 10, so 4/8 = 1/2 = 5/10.",
 	},
 	{
 		// #3: compare a new piece with an original piece.
 		aNum: 3, aDen: 6, bNum: 6, bDen: 12, sym: "=",
 		correct:    "3/6 = 6/12 because multiplying both 3 and 6 by 2 makes 6/12",
-		badSameSym: "3/6 = 6/12 because one twelfth is the same size as one sixth",
-		wrong1:     "3/6 < 6/12 because multiplying by 2 doubles the shaded amount",
-		wrong2:     "3/6 < 6/12 because splitting into twelve parts adds more value",
+		badSameSym: g4CompareDistractor{"3/6 = 6/12 because one twelfth is the same size as one sixth", checkPieces},
+		wrong1:     g4CompareDistractor{"3/6 < 6/12 because multiplying by 2 doubles the shaded amount", checkCuts},
+		wrong2:     g4CompareDistractor{"3/6 < 6/12 because splitting into twelve parts adds more value", checkCuts},
 		expl:       "Cut each sixth into 2 equal parts. A twelfth is half as big as a sixth. Now 6 twelfths cover the same amount as 3 sixths. Both numbers double, so 3/6 = 6/12.",
 	},
 	{
 		// #4: correct middle, c < b
 		aNum: 2, aDen: 3, bNum: 8, bDen: 12, sym: "=",
 		correct:    "2/3 = 8/12 because splitting each third into 4 equal parts makes 8/12",
-		badSameSym: "2/3 = 8/12 because adding 6 to both 2 and 3 keeps value equal",
-		wrong1:     "2/3 < 8/12 because multiplying by 4 makes a fraction 4 times bigger",
-		wrong2:     "2/3 < 8/12 because splitting into twelfths makes each part larger",
+		badSameSym: g4CompareDistractor{"2/3 = 8/12 because adding 6 to both 2 and 3 keeps value equal", checkScale},
+		wrong1:     g4CompareDistractor{"2/3 < 8/12 because multiplying by 4 makes a fraction 4 times bigger", checkCuts},
+		wrong2:     g4CompareDistractor{"2/3 < 8/12 because splitting into twelfths makes each part larger", checkPieces},
 		expl:       "Splitting each third into 4 equal pieces gives 4 times as many parts: (2 x 4)/(3 x 4) = 8/12.",
 	},
 	{
 		// #5: correct strictly shortest (c < b)
 		aNum: 3, aDen: 4, bNum: 9, bDen: 12, sym: "=",
 		correct:    "3/4 = 9/12 because multiplying 3 and 4 by 3 makes 9/12",
-		badSameSym: "3/4 = 9/12 because each fraction sits 1 piece under 1 whole",
-		wrong1:     "3/4 > 9/12 because cutting into twelfths shrinks the total amount",
-		wrong2:     "3/4 > 9/12 because fourths are larger pieces than twelfths",
+		badSameSym: g4CompareDistractor{"3/4 = 9/12 because each fraction sits 1 piece under 1 whole", checkGap},
+		wrong1:     g4CompareDistractor{"3/4 > 9/12 because cutting into twelfths shrinks the total amount", checkCuts},
+		wrong2:     g4CompareDistractor{"3/4 > 9/12 because fourths are larger pieces than twelfths", checkPieces},
 		expl:       "Splitting each fourth into 3 equal pieces gives (3 x 3)/(4 x 3) = 9/12 on the same whole.",
 	},
 	{
 		// #6: correct middle, c > b
 		aNum: 2, aDen: 5, bNum: 4, bDen: 10, sym: "=",
 		correct:    "2/5 = 4/10 because cutting each fifth into 2 equal parts makes 4/10",
-		badSameSym: "2/5 = 4/10 because multiplying only the top keeps the value equal",
-		wrong1:     "2/5 < 4/10 because 4/10 is past half while 2/5 is below half",
-		wrong2:     "2/5 < 4/10 because cutting into tenths makes the whole amount double",
+		badSameSym: g4CompareDistractor{"2/5 = 4/10 because multiplying only the top keeps the value equal", checkScale},
+		wrong1:     g4CompareDistractor{"2/5 < 4/10 because 4/10 is past half while 2/5 is below half", checkHalf},
+		wrong2:     g4CompareDistractor{"2/5 < 4/10 because cutting into tenths makes the whole amount double", checkCuts},
 		expl:       "Cutting each fifth in half doubles both numerator and denominator: (2 x 2)/(5 x 2) = 4/10.",
 	},
 	{
 		// #7: correct middle, c < b
 		aNum: 3, aDen: 5, bNum: 6, bDen: 10, sym: "=",
 		correct:    "3/5 = 6/10 because splitting each fifth into 2 equal parts gives 6/10",
-		badSameSym: "3/5 = 6/10 because both fractions leave 3 pieces unshaded in 1 whole",
-		wrong1:     "3/5 > 6/10 because 3/5 is above half while 6/10 is below half",
-		wrong2:     "3/5 > 6/10 because cutting each fifth into tenths loses shaded area",
+		badSameSym: g4CompareDistractor{"3/5 = 6/10 because both fractions leave 3 pieces unshaded in 1 whole", checkGap},
+		wrong1:     g4CompareDistractor{"3/5 > 6/10 because 3/5 is above half while 6/10 is below half", checkHalf},
+		wrong2:     g4CompareDistractor{"3/5 > 6/10 because cutting each fifth into tenths loses shaded area", checkCuts},
 		expl:       "Splitting each fifth into 2 equal parts gives (3 x 2)/(5 x 2) = 6/10 on the same whole.",
 	},
 	{
 		// #8: correct strictly shortest (c < b)
 		aNum: 3, aDen: 4, bNum: 6, bDen: 8, sym: "=",
 		correct:    "3/4 = 6/8 because multiplying 3 and 4 by 2 makes 6/8",
-		badSameSym: "3/4 = 6/8 because both denominators are multiples of 4",
-		wrong1:     "3/4 > 6/8 because splitting fourths into eighths lowers the value",
-		wrong2:     "3/4 > 6/8 because 3/4 equals 6/8 plus two extra eighths",
+		badSameSym: g4CompareDistractor{"3/4 = 6/8 because both denominators are multiples of 4", checkDenominator},
+		wrong1:     g4CompareDistractor{"3/4 > 6/8 because splitting fourths into eighths lowers the value", checkCuts},
+		wrong2:     g4CompareDistractor{"3/4 > 6/8 because 3/4 equals 6/8 plus two extra eighths", checkScale},
 		expl:       "Cutting each fourth in half gives twice as many pieces: (3 x 2)/(4 x 2) = 6/8.",
 	},
 
@@ -144,72 +181,72 @@ var g4CompareReasonPool = []g4CompareReasonSpec{
 		// #9: correct strictly longest (c > b)
 		aNum: 3, aDen: 8, bNum: 2, bDen: 3, sym: "<",
 		correct:    "3/8 < 2/3 because 3/8 is under 1/2 and 2/3 is over 1/2",
-		badSameSym: "3/8 < 2/3 because 3 + 2 is less than 8 + 3",
-		wrong1:     "3/8 > 2/3 because 3/8 is over 1/2 and 2/3 is under 1/2",
-		wrong2:     "3/8 > 2/3 because each eighth beats each third",
+		badSameSym: g4CompareDistractor{"3/8 < 2/3 because 3 + 2 is less than 8 + 3", checkAcross},
+		wrong1:     g4CompareDistractor{"3/8 > 2/3 because 3/8 is over 1/2 and 2/3 is under 1/2", checkHalf},
+		wrong2:     g4CompareDistractor{"3/8 > 2/3 because each eighth beats each third", checkPieces},
 		expl:       "Use 1/2 as a benchmark: 3/8 < 4/8 = 1/2 while 2/3 = 4/6 > 3/6 = 1/2, so 3/8 < 2/3.",
 	},
 	{
 		// #10: correct middle, c > b
 		aNum: 2, aDen: 5, bNum: 5, bDen: 8, sym: "<",
 		correct:    "2/5 < 5/8 because 2/5 is below half and 5/8 is past half",
-		badSameSym: "2/5 < 5/8 because 2 + 5 is smaller than 5 + 8",
-		wrong1:     "2/5 = 5/8 because multiplying 2 and 5 by 2 gives 5/8",
-		wrong2:     "2/5 = 5/8 because each fraction sits 3 parts under 1 whole",
+		badSameSym: g4CompareDistractor{"2/5 < 5/8 because 2 + 5 is smaller than 5 + 8", checkAcross},
+		wrong1:     g4CompareDistractor{"2/5 = 5/8 because multiplying 2 and 5 by 2 gives 5/8", checkScale},
+		wrong2:     g4CompareDistractor{"2/5 = 5/8 because each fraction sits 3 parts under 1 whole", checkGap},
 		expl:       "Use 1/2 as a benchmark: 2/5 < 1/2 (since 2 x 2 = 4 < 5) while 5/8 > 1/2 (since 2 x 5 = 10 > 8), so 2/5 < 5/8.",
 	},
 	{
 		// #11: correct middle, c < b
 		aNum: 3, aDen: 10, bNum: 4, bDen: 6, sym: "<",
 		correct:    "3/10 < 4/6 because 3/10 is under 1/2 while 4/6 is over 1/2",
-		badSameSym: "3/10 < 4/6 because 3 is smaller than 4 regardless of piece size",
-		wrong1:     "3/10 > 4/6 because 3/10 is past half while 4/6 is below half",
-		wrong2:     "3/10 > 4/6 because each tenth is bigger than each sixth",
+		badSameSym: g4CompareDistractor{"3/10 < 4/6 because 3 is smaller than 4 regardless of piece size", checkNumerator},
+		wrong1:     g4CompareDistractor{"3/10 > 4/6 because 3/10 is past half while 4/6 is below half", checkHalf},
+		wrong2:     g4CompareDistractor{"3/10 > 4/6 because each tenth is bigger than each sixth", checkPieces},
 		expl:       "Use 1/2 as a benchmark: 3/10 < 5/10 = 1/2 while 4/6 > 3/6 = 1/2, so 3/10 < 4/6.",
 	},
 	{
 		// #12: correct strictly longest (c > b)
 		aNum: 3, aDen: 8, bNum: 3, bDen: 5, sym: "<",
 		correct:    "3/8 < 3/5 because both take 3 parts and eighths are smaller",
-		badSameSym: "3/8 < 3/5 because 3 plus 8 is more than 3 plus 5",
-		wrong1:     "3/8 > 3/5 because both take 3 parts and 8 is larger than 5",
-		wrong2:     "3/8 > 3/5 because each eighth beats each fifth in size",
+		badSameSym: g4CompareDistractor{"3/8 < 3/5 because 3 plus 8 is more than 3 plus 5", checkSum},
+		wrong1:     g4CompareDistractor{"3/8 > 3/5 because both take 3 parts and 8 is larger than 5", checkPieces},
+		wrong2:     g4CompareDistractor{"3/8 > 3/5 because each eighth beats each fifth in size", checkPieces},
 		expl:       "Both fractions have 3 pieces, and cutting the same whole into 8 parts makes smaller pieces than 5 parts, so 3/8 < 3/5.",
 	},
 	{
 		// #13: correct middle, c < b
 		aNum: 2, aDen: 8, bNum: 2, bDen: 5, sym: "<",
 		correct:    "2/8 < 2/5 because each takes 2 parts and eighths are smaller",
-		badSameSym: "2/8 < 2/5 because 8 minus 2 leaves a bigger gap than 5 minus 2",
-		wrong1:     "2/8 = 2/5 because both take 2 pieces from the same whole",
-		wrong2:     "2/8 = 2/5 because both fractions are below 1/2 on the number line",
+		badSameSym: g4CompareDistractor{"2/8 < 2/5 because 8 minus 2 leaves a bigger gap than 5 minus 2", checkGap},
+		wrong1:     g4CompareDistractor{"2/8 = 2/5 because both take 2 pieces from the same whole", checkNumerator},
+		wrong2:     g4CompareDistractor{"2/8 = 2/5 because both fractions are below 1/2 on the number line", checkHalf},
 		expl:       "Both fractions take 2 pieces, and eighths are smaller pieces than fifths on the same whole, so 2/8 < 2/5.",
 	},
 	{
 		// #14: correct strictly shortest (c < b)
 		aNum: 5, aDen: 12, bNum: 2, bDen: 3, sym: "<",
 		correct:    "5/12 < 2/3 because 2/3 equals 8/12 above 5/12",
-		badSameSym: "5/12 < 2/3 because adding 5 and 12 beats adding 2 and 3",
-		wrong1:     "5/12 > 2/3 because 2/3 equals 4/12 which is under 5/12",
-		wrong2:     "5/12 > 2/3 because 5 shaded pieces beat 2 of any size",
+		badSameSym: g4CompareDistractor{"5/12 < 2/3 because adding 5 and 12 beats adding 2 and 3", checkSum},
+		wrong1:     g4CompareDistractor{"5/12 > 2/3 because 2/3 equals 4/12 which is under 5/12", checkScale},
+		wrong2:     g4CompareDistractor{"5/12 > 2/3 because 5 shaded pieces beat 2 of any size", checkNumerator},
 		expl:       "Rewrite 2/3 in twelfths: 2/3 = 8/12. Since 5/12 < 8/12, we have 5/12 < 2/3.",
 	},
 	{
 		// #15: correct middle, c > b
 		aNum: 4, aDen: 10, bNum: 3, bDen: 5, sym: "<",
 		correct:    "4/10 < 3/5 because 3/5 equals 6/10 which is over 4/10",
-		badSameSym: "4/10 < 3/5 because 4 + 10 is greater than 3 + 5",
-		wrong1:     "4/10 = 3/5 because 3/5 equals 4/10 on the same whole",
-		wrong2:     "4/10 = 3/5 because each fraction sits one piece from half",
+		badSameSym: g4CompareDistractor{"4/10 < 3/5 because 4 + 10 is greater than 3 + 5", checkSum},
+		wrong1:     g4CompareDistractor{"4/10 = 3/5 because 3/5 equals 4/10 on the same whole", checkScale},
+		wrong2:     g4CompareDistractor{"4/10 = 3/5 because each fraction sits one piece from half", checkSide},
 		expl:       "Rewrite 3/5 in tenths: 3/5 = 6/10. Since 4/10 < 6/10, we have 4/10 < 3/5.",
 	},
 	{
 		// #16: correct strictly shortest (c < b)
 		aNum: 5, aDen: 8, bNum: 3, bDen: 4, sym: "<",
 		correct:    "5/8 < 3/4 because 3/4 equals 6/8 above 5/8",
-		badSameSym: "5/8 < 3/4 because 5 plus 8 is larger than 3 plus 4",
-		wrong1:     "5/8 = 3/4 because 3/4 equals 5/8 when cut into eighths",
-		wrong2:     "5/8 = 3/4 because both are one piece above half",
+		badSameSym: g4CompareDistractor{"5/8 < 3/4 because 5 plus 8 is larger than 3 plus 4", checkSum},
+		wrong1:     g4CompareDistractor{"5/8 = 3/4 because 3/4 equals 5/8 when cut into eighths", checkScale},
+		wrong2:     g4CompareDistractor{"5/8 = 3/4 because both are one piece above half", checkHalfGap},
 		expl:       "Rewrite 3/4 in eighths: 3/4 = 6/8. Since 5/8 < 6/8, we have 5/8 < 3/4.",
 	},
 
@@ -218,72 +255,72 @@ var g4CompareReasonPool = []g4CompareReasonSpec{
 		// #17: correct middle, c < b
 		aNum: 5, aDen: 8, bNum: 2, bDen: 5, sym: ">",
 		correct:    "5/8 > 2/5 because 5/8 is over 1/2 while 2/5 is under 1/2",
-		badSameSym: "5/8 > 2/5 because 8 is larger than 5 in the denominators",
-		wrong1:     "5/8 = 2/5 because both sit above 1/2 on the same whole",
-		wrong2:     "5/8 = 2/5 because subtracting 3 from 5 and 8 gives 2/5",
+		badSameSym: g4CompareDistractor{"5/8 > 2/5 because 8 is larger than 5 in the denominators", checkDenominator},
+		wrong1:     g4CompareDistractor{"5/8 = 2/5 because both sit above 1/2 on the same whole", checkHalf},
+		wrong2:     g4CompareDistractor{"5/8 = 2/5 because subtracting 3 from 5 and 8 gives 2/5", checkDifference},
 		expl:       "Use 1/2 as a benchmark: 5/8 > 4/8 = 1/2 while 2/5 < 1/2, so 5/8 > 2/5.",
 	},
 	{
 		// #18: correct strictly longest (c > b)
 		aNum: 3, aDen: 5, bNum: 4, bDen: 10, sym: ">",
 		correct:    "3/5 > 4/10 because 3/5 equals 6/10 which is greater than 4/10",
-		badSameSym: "3/5 > 4/10 because fifths beat tenths for every numerator",
-		wrong1:     "3/5 < 4/10 because 3/5 equals 3/10 which is under 4/10",
-		wrong2:     "3/5 < 4/10 because 4 shaded parts always beat 3",
+		badSameSym: g4CompareDistractor{"3/5 > 4/10 because fifths beat tenths for every numerator", checkPieces},
+		wrong1:     g4CompareDistractor{"3/5 < 4/10 because 3/5 equals 3/10 which is under 4/10", checkScale},
+		wrong2:     g4CompareDistractor{"3/5 < 4/10 because 4 shaded parts always beat 3", checkNumerator},
 		expl:       "Rewrite 3/5 in tenths: 3/5 = 6/10. Since 6/10 > 4/10, we have 3/5 > 4/10.",
 	},
 	{
 		// #19: correct strictly longest (c > b)
 		aNum: 5, aDen: 8, bNum: 5, bDen: 12, sym: ">",
 		correct:    "5/8 > 5/12 because both take 5 parts and eighths are larger",
-		badSameSym: "5/8 > 5/12 because 5 + 8 is less than 5 + 12",
-		wrong1:     "5/8 < 5/12 because both take 5 parts and 12 beats 8",
-		wrong2:     "5/8 < 5/12 because each twelfth is larger than each eighth",
+		badSameSym: g4CompareDistractor{"5/8 > 5/12 because 5 + 8 is less than 5 + 12", checkSum},
+		wrong1:     g4CompareDistractor{"5/8 < 5/12 because both take 5 parts and 12 beats 8", checkPieces},
+		wrong2:     g4CompareDistractor{"5/8 < 5/12 because each twelfth is larger than each eighth", checkPieces},
 		expl:       "Both fractions have 5 pieces, and eighths are larger pieces than twelfths on the same whole, so 5/8 > 5/12.",
 	},
 	{
 		// #20: correct middle, c > b
 		aNum: 5, aDen: 6, bNum: 5, bDen: 8, sym: ">",
 		correct:    "5/6 > 5/8 because each takes 5 parts and sixths are larger",
-		badSameSym: "5/6 > 5/8 because 5 + 6 is less than 5 + 8",
-		wrong1:     "5/6 = 5/8 because both take 5 pieces of the same whole",
-		wrong2:     "5/6 = 5/8 because both fractions lie above half on the number line",
+		badSameSym: g4CompareDistractor{"5/6 > 5/8 because 5 + 6 is less than 5 + 8", checkSum},
+		wrong1:     g4CompareDistractor{"5/6 = 5/8 because both take 5 pieces of the same whole", checkNumerator},
+		wrong2:     g4CompareDistractor{"5/6 = 5/8 because both fractions lie above half on the number line", checkHalf},
 		expl:       "Both fractions take 5 pieces, and sixths are larger pieces than eighths, so 5/6 > 5/8.",
 	},
 	{
 		// #21: correct strictly longest (c > b)
 		aNum: 3, aDen: 4, bNum: 7, bDen: 12, sym: ">",
 		correct:    "3/4 > 7/12 because 3/4 rewrites as 9/12 which is greater than 7/12",
-		badSameSym: "3/4 > 7/12 because fourths beat twelfths for every numerator",
-		wrong1:     "3/4 < 7/12 because 3/4 equals 6/12 which is under 7/12",
-		wrong2:     "3/4 < 7/12 because 7 shaded pieces always beat 3",
+		badSameSym: g4CompareDistractor{"3/4 > 7/12 because fourths beat twelfths for every numerator", checkPieces},
+		wrong1:     g4CompareDistractor{"3/4 < 7/12 because 3/4 equals 6/12 which is under 7/12", checkScale},
+		wrong2:     g4CompareDistractor{"3/4 < 7/12 because 7 shaded pieces always beat 3", checkNumerator},
 		expl:       "Rewrite 3/4 in twelfths: 3/4 = 9/12. Since 9/12 > 7/12, we have 3/4 > 7/12.",
 	},
 	{
 		// #22: correct middle, c > b
 		aNum: 5, aDen: 6, bNum: 7, bDen: 12, sym: ">",
 		correct:    "5/6 > 7/12 because 5/6 matches 10/12 above 7/12",
-		badSameSym: "5/6 > 7/12 because 5 + 6 is less than 7 + 12",
-		wrong1:     "5/6 = 7/12 because multiplying 5 and 6 by 2 gives 7/12",
-		wrong2:     "5/6 = 7/12 because both fractions lie past 1/2 on the line",
+		badSameSym: g4CompareDistractor{"5/6 > 7/12 because 5 + 6 is less than 7 + 12", checkSum},
+		wrong1:     g4CompareDistractor{"5/6 = 7/12 because multiplying 5 and 6 by 2 gives 7/12", checkScale},
+		wrong2:     g4CompareDistractor{"5/6 = 7/12 because both fractions lie past 1/2 on the line", checkHalf},
 		expl:       "Rewrite 5/6 in twelfths: 5/6 = 10/12. Since 10/12 > 7/12, we have 5/6 > 7/12.",
 	},
 	{
 		// #23: correct strictly longest (c > b)
 		aNum: 7, aDen: 10, bNum: 1, bDen: 3, sym: ">",
 		correct:    "7/10 > 1/3 because 7/10 is above 1/2 and 1/3 is below 1/2",
-		badSameSym: "7/10 > 1/3 because 10 is larger than 3 on bottom",
-		wrong1:     "7/10 = 1/3 because both sit under 1/2 on the number line",
-		wrong2:     "7/10 = 1/3 because both sit above half on the number line",
+		badSameSym: g4CompareDistractor{"7/10 > 1/3 because 10 is larger than 3 on bottom", checkDenominator},
+		wrong1:     g4CompareDistractor{"7/10 = 1/3 because both sit under 1/2 on the number line", checkHalf},
+		wrong2:     g4CompareDistractor{"7/10 = 1/3 because both sit above half on the number line", checkHalf},
 		expl:       "Use 1/2 as a benchmark: 7/10 > 5/10 = 1/2 while 1/3 < 1/2, so 7/10 > 1/3.",
 	},
 	{
 		// #24: correct strictly shortest (c < b)
 		aNum: 4, aDen: 6, bNum: 3, bDen: 8, sym: ">",
 		correct:    "4/6 > 3/8 because 4/6 is past half and 3/8 is below half",
-		badSameSym: "4/6 > 3/8 because 4 is bigger than 3 regardless of part size",
-		wrong1:     "4/6 < 3/8 because 4/6 is under 1/2 while 3/8 is over 1/2",
-		wrong2:     "4/6 < 3/8 because each eighth is bigger than each sixth",
+		badSameSym: g4CompareDistractor{"4/6 > 3/8 because 4 is bigger than 3 regardless of part size", checkNumerator},
+		wrong1:     g4CompareDistractor{"4/6 < 3/8 because 4/6 is under 1/2 while 3/8 is over 1/2", checkHalf},
+		wrong2:     g4CompareDistractor{"4/6 < 3/8 because each eighth is bigger than each sixth", checkPieces},
 		expl:       "Use 1/2 as a benchmark: 4/6 > 3/6 = 1/2 while 3/8 < 4/8 = 1/2, so 4/6 > 3/8.",
 	},
 	// 4 denominator-100 pairs (2 =, 1 <, 1 >) completing NC.4.NF.2 coverage.
@@ -291,36 +328,36 @@ var g4CompareReasonPool = []g4CompareReasonSpec{
 		// #25: correct middle, c > b
 		aNum: 3, aDen: 10, bNum: 30, bDen: 100, sym: "=",
 		correct:    "3/10 = 30/100 because 3 tenths equals 30 hundredths on the same whole",
-		badSameSym: "3/10 = 30/100 because both denominators are multiples of 10",
-		wrong1:     "3/10 < 30/100 because 30 hundredths is over 1/2 while 3 tenths is under 1/2",
-		wrong2:     "3/10 < 30/100 because cutting into hundredths makes the shaded amount bigger",
+		badSameSym: g4CompareDistractor{"3/10 = 30/100 because both denominators are multiples of 10", checkDenominator},
+		wrong1:     g4CompareDistractor{"3/10 < 30/100 because 30 hundredths is over 1/2 while 3 tenths is under 1/2", checkHalf},
+		wrong2:     g4CompareDistractor{"3/10 < 30/100 because cutting into hundredths makes the shaded amount bigger", checkCuts},
 		expl:       "Cutting each tenth into 10 equal parts multiplies both numerator and denominator by 10: 3/10 = 30/100.",
 	},
 	{
 		// #26: correct strictly shortest (c < b)
 		aNum: 6, aDen: 10, bNum: 60, bDen: 100, sym: "=",
 		correct:    "6/10 = 60/100 because multiplying 6 and 10 by 10 makes 60/100",
-		badSameSym: "6/10 = 60/100 because one hundredth is the same size as one tenth",
-		wrong1:     "6/10 > 60/100 because splitting tenths into hundredths lowers the value",
-		wrong2:     "6/10 > 60/100 because 6/10 is over 1/2 while 60/100 is below half",
+		badSameSym: g4CompareDistractor{"6/10 = 60/100 because one hundredth is the same size as one tenth", checkPieces},
+		wrong1:     g4CompareDistractor{"6/10 > 60/100 because splitting tenths into hundredths lowers the value", checkCuts},
+		wrong2:     g4CompareDistractor{"6/10 > 60/100 because 6/10 is over 1/2 while 60/100 is below half", checkHalf},
 		expl:       "Cut each tenth into 10 equal parts. Each piece is smaller. Now 10 hundredths make one tenth. So 60 hundredths cover the same amount as 6 tenths. Multiply both numbers by 10 to get 6/10 = 60/100.",
 	},
 	{
 		// #27: correct middle, c < b
 		aNum: 4, aDen: 10, bNum: 45, bDen: 100, sym: "<",
 		correct:    "4/10 < 45/100 because 4/10 equals 40/100 below 45/100",
-		badSameSym: "4/10 < 45/100 because 4 is smaller than 45 regardless of piece size",
-		wrong1:     "4/10 > 45/100 because tenths beat hundredths for every numerator",
-		wrong2:     "4/10 > 45/100 because 4/10 equals 50/100 above 45/100",
+		badSameSym: g4CompareDistractor{"4/10 < 45/100 because 4 is smaller than 45 regardless of piece size", checkNumerator},
+		wrong1:     g4CompareDistractor{"4/10 > 45/100 because tenths beat hundredths for every numerator", checkPieces},
+		wrong2:     g4CompareDistractor{"4/10 > 45/100 because 4/10 equals 50/100 above 45/100", checkScale},
 		expl:       "Rewrite 4/10 in hundredths: 4/10 = 40/100. Since 40/100 < 45/100, we have 4/10 < 45/100.",
 	},
 	{
 		// #28: correct strictly longest (c > b)
 		aNum: 7, aDen: 10, bNum: 65, bDen: 100, sym: ">",
 		correct:    "7/10 > 65/100 because 7/10 equals 70/100 which is greater than 65/100",
-		badSameSym: "7/10 > 65/100 because tenths beat hundredths for every numerator",
-		wrong1:     "7/10 = 65/100 because multiplying 7 and 10 by 10 gives 65/100",
-		wrong2:     "7/10 = 65/100 because both fractions lie past 1/2 on the number line",
+		badSameSym: g4CompareDistractor{"7/10 > 65/100 because tenths beat hundredths for every numerator", checkPieces},
+		wrong1:     g4CompareDistractor{"7/10 = 65/100 because multiplying 7 and 10 by 10 gives 65/100", checkScale},
+		wrong2:     g4CompareDistractor{"7/10 = 65/100 because both fractions lie past 1/2 on the number line", checkHalf},
 		expl:       "Rewrite 7/10 in hundredths: 7/10 = 70/100. Since 70/100 > 65/100, we have 7/10 > 65/100.",
 	},
 }
@@ -517,7 +554,7 @@ func grade4FracCompareReasoningProblem() generator.Problem {
 		return buildG4CompareMC(g4CompareChoice{
 			stem:        stem,
 			correct:     sp.correct,
-			distractors: [3]string{sp.badSameSym, sp.wrong1, sp.wrong2},
+			distractors: [3]string{sp.badSameSym.text, sp.wrong1.text, sp.wrong2.text},
 			explanation: sp.expl,
 			facts: map[string]string{
 				"kind":  "compare_reason",

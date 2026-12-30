@@ -1017,12 +1017,93 @@ func TestGrade4ComparisonSymbolIntegritySentinel(t *testing.T) {
 		t.Fatalf("frac.ops.compare KP2 MC letter D failed: %+v", res)
 	}
 
+	checkComparisonReasons(t, eng, reg)
+
 	// 4. Flag-off (MATHUA_GRADE4=0) preserves upstream comparison grader behavior unchanged.
 	if res := engOff.GradeAnswerForQuestion("frac.ops.compare", qGT1, ">", ">"); !res.Correct {
 		t.Fatalf("flag-off exact > failed: %+v", res)
 	}
 	if res := engOff.GradeAnswerForQuestion("frac.ops.compare", qGT1, ">", "<"); res.Correct {
 		t.Fatalf("flag-off wrong < passed: %+v", res)
+	}
+}
+
+// Validate the explanation actually selected. A true sign can have a false
+// reason. Rotate each real item to probe every letter without depending on
+// the order of a random shuffle or borrowing the generator's cue mapping.
+func checkComparisonReasons(t *testing.T, eng *engine.Engine, reg *generator.Registry) {
+	t.Helper()
+	const topic = "frac.ops.compare"
+	seen := map[string]bool{}
+	anchors := map[string]string{
+		"3 + 2 is less than 8 + 3":                    "adding",
+		"3/8 is over 1/2 and 2/3 is under 1/2":        "half",
+		"each eighth beats each third":                "pieces",
+		"adding 1 on top and 2 below always works":    "1/4",
+		"each fraction sits one piece from half":      "which side",
+		"both are one piece above half":               "same size",
+		"one hundredth is the same size as one tenth": "pieces",
+		"both denominators are multiples of 10":       "size",
+	}
+	for seed := 0; seed < 1800 && len(seen) < 28; seed++ {
+		p, err := reg.GenerateContext(topic, generator.GeneratorContext{KPOrdinal: 2, Difficulty: 0.6, Seed: int64(53000 + seed)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if p.Facts["kind"] != "compare_reason" || seen[p.Answer] {
+			continue
+		}
+		seen[p.Answer] = true
+		lines := strings.Split(p.Question, "\n\n")
+		if len(lines) != 5 {
+			t.Fatalf("expected four comparison options in %q", p.Question)
+		}
+		var options [4]string
+		for i, line := range lines[1:] {
+			_, options[i], _ = strings.Cut(line, ") ")
+		}
+		var cues [4]string
+		for shift := range options {
+			var prompt strings.Builder
+			prompt.WriteString(lines[0])
+			for i := range options {
+				fmt.Fprintf(&prompt, "\n\n%c) %s", 'A'+i, options[(i+shift)%4])
+			}
+			q := prompt.String()
+			for i := range options {
+				j := (i + shift) % 4
+				text := options[j]
+				r := eng.GradeAnswerForQuestion(topic, q, p.Answer, string('a'+rune(i)))
+				if r.Correct != (text == p.Answer) {
+					t.Fatalf("grade disagrees with selected comparison %q on %s", text, q)
+				}
+				if r.Correct {
+					if r.Diagnosis != "" {
+						t.Fatalf("unexpected correction on a valid reason %q", text)
+					}
+					continue
+				}
+				cue := strings.ToLower(r.Diagnosis)
+				if cue == "" || strings.ContainsAny(cue, "<>=") || strings.Contains(cue, "your sign") ||
+					strings.Contains(cue, "you chose") || strings.Contains(cue, "only at denominators") || strings.Contains(cue, "does the reason explain the sign") {
+					t.Fatalf("missing, generic or revealing comparison cue %q for %q", cue, text)
+				}
+				if shift > 0 && cue != cues[j] {
+					t.Fatalf("comparison cue changed with option order for %q", text)
+				}
+				cues[j] = cue
+				_, reason, _ := strings.Cut(text, " because ")
+				if want, ok := anchors[reason]; ok {
+					if !strings.Contains(cue, want) {
+						t.Fatalf("wrong repair for %q: %q", reason, cue)
+					}
+					delete(anchors, reason)
+				}
+			}
+		}
+	}
+	if len(seen) != 28 || len(anchors) != 0 {
+		t.Fatalf("missing comparison contrasts: %d pairs, unseen reasons %v", len(seen), anchors)
 	}
 }
 
