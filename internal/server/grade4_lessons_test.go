@@ -2822,6 +2822,45 @@ func TestGrade4MoneyThinkPromptMathAndEscaping(t *testing.T) {
 		!strings.Contains(spec.KPs[0].WorkedExample, fmt.Sprintf(`\mathbf{%d\text{¢}}`, correct)) {
 		t.Errorf("the prediction, diagram and worked first hop must agree on %s", hop)
 	}
+	checkChangeAcrossDollars(t, spec.KPs[1])
+}
+
+func checkChangeAcrossDollars(t *testing.T, kp grade4LessonKP) {
+	t.Helper()
+	// Read the price, bill and both predictions from the lesson in cents.
+	amounts := regexp.MustCompile(`\\\$(\d+)\.(\d\d)`).FindAllStringSubmatch(kp.ThinkPrompt, -1)
+	if len(amounts) != 4 {
+		t.Fatalf("expected a price, bill and two change choices in %q", kp.ThinkPrompt)
+	}
+	var cents [4]int
+	for i, match := range amounts {
+		n, err := strconv.Atoi(match[1] + match[2])
+		if err != nil {
+			t.Fatal(err)
+		}
+		cents[i] = n
+	}
+	price, bill := cents[0], cents[1]
+	hop := 100 - price%100
+	bridge := price + hop
+	change := bill - price
+	if hop == 100 || bill%100 != 0 || bridge >= bill || (cents[2] == change) == (cents[3] == change) {
+		t.Fatalf("need a cents hop, whole dollars and exactly one correct change choice in %q", kp.ThinkPrompt)
+	}
+	dollars := func(n int) string { return fmt.Sprintf("$%d.%02d", n/100, n%100) }
+	worked := strings.NewReplacer("**", "", "\\$", "$").Replace(kp.WorkedExample)
+	for _, step := range []string{
+		fmt.Sprintf("%s + %d¢ = %s", dollars(price), hop, dollars(bridge)),
+		fmt.Sprintf("%d¢ + %s = %s", hop, dollars(bill-bridge), dollars(change)),
+		fmt.Sprintf("%s + %s = %s", dollars(price), dollars(change), dollars(bill)),
+	} {
+		if !strings.Contains(worked, step) {
+			t.Errorf("missing change step %q in %q", step, worked)
+		}
+	}
+	if strings.Contains(worked, "uses one of the dollars") || strings.Contains(strings.Join(kp.Subgoals, " "), "dollar used") {
+		t.Error("the first hop adds cents to reach the next dollar, not a whole dollar")
+	}
 }
 
 func TestGrade4BlindReviewLessonBatchAndMetadataGuards(t *testing.T) {

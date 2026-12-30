@@ -2363,10 +2363,10 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 				Section:     "Find dollar-and-cents change for one or two items",
 				ThinkPrompt: "A lantern kit costs \\$6.75 paid with a \\$10.00 bill. Is the change \\$4.25 or \\$3.25, and why?",
 				Subgoals: []string{
-					"Add the prices of all items first before counting up to the bill",
-					"Verify that the final dollar count accounts for the dollar used while bridging cents",
+					"If you buy two items, add their prices first",
+					"Count the whole dollars left after reaching the next dollar",
 				},
-				WorkedExample: "A lantern kit costs **\\$6.75** and is paid for with a **\\$10.00** bill. Is the change **\\$4.25** or **\\$3.25**?\n\nCount up carefully:\n1. Bridge **\\$6.75 + 25¢ = \\$7.00** (that uses one of the dollars!).\n2. Count from **\\$7.00 to \\$10.00**: **+\\$3.00** -> **\\$3.25** (check: \\$6.75 + \\$3.25 = \\$10.00).\n\nBuying **two items** (like \\$2.40 and \\$1.35 paid with \\$5.00)? Add their prices first (\\$2.40 + \\$1.35 = \\$3.75), then count up: +25¢ to \\$4.00 and +\\$1.00 to \\$5.00 = **\\$1.25**.",
+				WorkedExample: "A lantern kit costs **\\$6.75** and is paid for with a **\\$10.00** bill. Is the change **\\$4.25** or **\\$3.25**?\n\nCount up in two hops.\n1. Add 25¢ to reach the next whole dollar. **\\$6.75 + 25¢ = \\$7.00**.\n2. From **\\$7.00 to \\$10.00**, count three whole dollars.\n\nYour change is **25¢ + \\$3.00 = \\$3.25**.\n\nCheck by adding it back. **\\$6.75 + \\$3.25 = \\$10.00**.\n\nBuying **two items** (like \\$2.40 and \\$1.35 paid with \\$5.00)? Add their prices first (\\$2.40 + \\$1.35 = \\$3.75), then count up: +25¢ to \\$4.00 and +\\$1.00 to \\$5.00 = **\\$1.25**.",
 				Assets:        []lessons.Asset{},
 			},
 		},
