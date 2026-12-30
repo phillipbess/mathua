@@ -1702,6 +1702,8 @@ func TestGrade4SentinelNoBareSolutionFirstCue(t *testing.T) {
 	for _, tc := range []struct {
 		id, q, expected, submitted, want, avoid string
 	}{
+		{"arith.add.carry", "$45 + 78 = ?$", "123", "133", "5 + 8", "123"},
+		{"arith.add.carry", "$24 + 35 = ?$", "59", "49", "4 + 5", "59"},
 		{"arith.mult.tables", "What is 5 × 6? (enter a number)", "30", "24", "jump", "30"},
 		{"arith.mult.2_5_10", `\(10 \times 12 = ?\)`, "120", "90", "12 jumps of 10", "120"},
 		{"arith.mult.two_by_two", "A workshop packs 25 crates with 15 lanterns in each crate. Round each factor to the nearest ten to estimate the total number of lanterns. (enter a number)", "600", "580", "halfway", "closer"},

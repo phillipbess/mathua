@@ -60,15 +60,22 @@ class JourneyControls(unittest.TestCase):
         replay = "Grade 4 replay seed=31 pairs=2760 digest=" + "1a"*32
         forms = "Grade 4 answer forms=2760 digest=" + "b2"*32
         choices = "Grade 4 wrong choices checked: default=1 guided=2"
-        output = "\n".join([summary, forms, replay, choices])
+        neighbors = "Grade 4 neighboring answers checked: default=3 guided=4"
+        output = "\n".join([summary, forms, replay, choices, neighbors])
         scan, digest = j.course_scan(output, 31)
         self.assertEqual((scan["draws"], scan["replay_pairs"], scan["replay_digest"], digest),
                          (69000, 2760, "1a"*32, "b2"*32))
-        items = [dict(KP=0, Question="A) 2\nB) 5"), dict(KP=1, Question="A) x\n\nB) y\n\nC) z")]
+        items = [dict(KP=0, Question="A) 2\nB) 5", Answer="2"), dict(KP=1, Question="A) x\n\nB) y\n\nC) z", Answer="x"),
+                 dict(KP=0, Question="8 - 8", Answer="0"), dict(KP=0, Question="8 + 1", Answer="9"),
+                 dict(KP=1, Question="500 + 500", Answer="1,000"), dict(KP=1, Question="A list", Answer="1,2"),
+                 dict(KP=1, Question="A fraction", Answer="1/2")]
         c.check_choice_counts(items, scan)
         with self.assertRaises(ValueError):
             c.check_choice_counts(items, dict(scan, default_choices=2, guided_choices=1))
+        with self.assertRaises(ValueError):
+            c.check_choice_counts(items, dict(scan, default_neighbors=4, guided_neighbors=3))
         for sample in (output+output, output.replace(choices, ""), output.replace("guided=2", "guided=0"),
+                       output.replace(neighbors, ""), output.replace("default=3", "default=0"), output + "\n" + neighbors,
                        output.replace("74 with", "73 with"), output.replace("69000", "68999"),
                        output.replace("pairs=2760", "pairs=2759"), output.replace("forms=2760", "forms=2759"),
                        output.replace("seed=31", "seed=1"), output.replace(forms, ""), output.replace(replay, "")):
@@ -127,6 +134,7 @@ class JourneyControls(unittest.TestCase):
         info = dict(commit="candidate", tree="snapshot", dirty=False)
         ids = list(j.MAINTENANCE)
         scan = dict(visited=74, active=74, outside_worked_guards=[], draws=69000,
+                    default_neighbors=1590, guided_neighbors=3350,
                     default_choices=481, guided_choices=938, replay_pairs=2760, replay_digest="3a"*32)
         good = dict(status="PASS", stage="complete", git=info, live=j.LIVE, maintenance=ids,
                     groups={p: ["TestGrade4"+n for n in v] for p, v in j.GROUPS.items()},
@@ -156,6 +164,8 @@ class JourneyControls(unittest.TestCase):
                           dict(replay_seed=True), dict(replay_seed=0), dict(replay_seed=1000000001),
                           dict(lesson_scan=dict(scan, replay_pairs=2759)),
                           dict(lesson_scan=dict(scan, default_choices=True)),
+                          dict(lesson_scan=dict(scan, default_neighbors=0)),
+                          dict(lesson_scan=dict(scan, guided_neighbors=True)),
                           dict(lesson_scan=dict(scan, guided_choices=0)),
                           dict(lesson_scan=dict(scan, replay_pairs=2760.0)),
                           dict(lesson_scan=dict(scan, replay_digest="abc")),

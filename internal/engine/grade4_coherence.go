@@ -1902,6 +1902,11 @@ func g4PracticeStrategy(id, question string) string {
 	}
 	lowQ := strings.ToLower(question)
 	switch id {
+	case "arith.add.carry":
+		if m := g4AddPairRe.FindStringSubmatch(question); m != nil {
+			left, right := m[1], m[2]
+			return fmt.Sprintf("Start in the ones column with %s + %s. Can you trade 10 ones for a ten? Count each ten once.", left[len(left)-1:], right[len(right)-1:])
+		}
 	case "arith.mult.tables", "arith.mult.2_5_10":
 		if m := g4MultPairRe.FindStringSubmatch(question); m != nil {
 			if id == "arith.mult.2_5_10" {

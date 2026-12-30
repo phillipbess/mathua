@@ -119,8 +119,15 @@ def check_choice_counts(items, scan):
         if options:
             require(2 <= len(options) <= 4, "invalid option count")
             counts["guided_choices" if item["KP"] else "default_choices"] += len(options)-1
-    for key in ("default_choices", "guided_choices"):
-        require(counts[key] > 0 and counts[key] == scan[key], f"wrong-choice coverage mismatch: {key}")
+            continue
+        # Independently count the possible nonnegative neighbors in ones and
+        # tens. A one-digit key has no tens place. A zero cannot go lower.
+        key = item["Answer"].strip()
+        if re.fullmatch(r"[0-9]+|[1-9][0-9]{0,2}(?:,[0-9]{3})+", key):
+            value = int(key.replace(",", ""))
+            counts["guided_neighbors" if item["KP"] else "default_neighbors"] += 4 if value >= 10 else 2 if value else 1
+    for key in ("default_choices", "guided_choices", "default_neighbors", "guided_neighbors"):
+        require(counts[key] > 0 and counts[key] == scan[key], f"first feedback coverage mismatch: {key}")
 
 
 def forms(path, digest, scan):

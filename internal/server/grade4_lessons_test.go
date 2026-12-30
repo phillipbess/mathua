@@ -3629,6 +3629,36 @@ func checkGrade4ChoiceCues(t *testing.T, app *Server, cid string, kp int, p gene
 	return len(rows) - 1
 }
 
+// Probe both directions. A missing ten and an extra ten can follow different
+// feedback paths, even on the same question. Letters, lists and non-integer
+// keys have different contracts and do not belong in this count.
+var grade4IntegerKey = regexp.MustCompile("^(?:[0-9]+|[1-9][0-9]{0,2}(?:,[0-9]{3})+)$")
+
+func checkGrade4NeighborCues(t *testing.T, app *Server, cid string, kp int, p generator.Problem) int {
+	t.Helper()
+	raw := strings.TrimSpace(p.Answer)
+	if !grade4IntegerKey.MatchString(raw) || vcNativeOptionRe.MatchString(p.Question) {
+		return 0
+	}
+	key, err := strconv.Atoi(strings.ReplaceAll(raw, ",", ""))
+	if err != nil {
+		t.Fatal(err)
+	}
+	count := 0
+	for _, delta := range []int{-10, -1, 1, 10} {
+		if key+delta < 0 || (key < 10 && delta == 10) {
+			continue
+		}
+		sub := strconv.Itoa(key + delta)
+		r := app.eng.GradeAnswerForQuestion(cid, p.Question, p.Answer, sub)
+		if r.Correct || (!isSubstantiveGrade4Feedback(r.Diagnosis) && !isSubstantiveGrade4Feedback(r.Feedback)) {
+			t.Errorf("%s KP %d: wrong neighboring answer %s on %q (key %q) correct=%v cue=%q feedback=%q", cid, kp, sub, p.Question, p.Answer, r.Correct, r.Diagnosis, r.Feedback)
+		}
+		count++
+	}
+	return count
+}
+
 // TestGrade4CourseWide74LessonLeakSentinel scans all 74 Grade 4 topics
 // (73 reviewed topics plus Lantern arith.mult.double) across every KP ordinal
 // against each topic's on-disk SVG, DiagramAlt, ThinkPrompt, WorkedExample and
@@ -3739,6 +3769,7 @@ func TestGrade4CourseWide74LessonLeakSentinel(t *testing.T) {
 	h, _ := durableFixture(t, true)
 	app := h.app
 	var guidedChoices, defaultChoices int
+	var guidedNeighbors, defaultNeighbors int
 	pairs := 0
 	for _, cid := range topicIDs {
 		spec, _ := grade4LessonSpecFor(cid)
@@ -3760,10 +3791,13 @@ func TestGrade4CourseWide74LessonLeakSentinel(t *testing.T) {
 					t.Errorf("replay seed %d %s KP %d (%s): Q=%q A=%q", ctx.Seed, cid, kp, reason, p.Question, p.Answer)
 				}
 				wrongChoices := checkGrade4ChoiceCues(t, app, cid, kp, p)
+				neighbors := checkGrade4NeighborCues(t, app, cid, kp, p)
 				if kp == 0 {
 					defaultChoices += wrongChoices
+					defaultNeighbors += neighbors
 				} else {
 					guidedChoices += wrongChoices
+					guidedNeighbors += neighbors
 				}
 				if out != "" {
 					if result := app.eng.GradeAnswerForQuestion(cid, p.Question, p.Answer, p.Answer); !result.Correct {
@@ -3784,6 +3818,10 @@ func TestGrade4CourseWide74LessonLeakSentinel(t *testing.T) {
 		t.Fatal("missing choice checks for default or guided questions")
 	}
 	t.Logf("Grade 4 wrong choices checked: default=%d guided=%d", defaultChoices, guidedChoices)
+	if guidedNeighbors == 0 || defaultNeighbors == 0 {
+		t.Fatal("missing neighboring-answer checks for default or guided questions")
+	}
+	t.Logf("Grade 4 neighboring answers checked: default=%d guided=%d", defaultNeighbors, guidedNeighbors)
 	if out != "" {
 		data, err := json.Marshal(probes)
 		if err != nil {
