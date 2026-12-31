@@ -2382,15 +2382,23 @@ describe('Recovery HOLD regressions: reload support, protective cooldown and reg
     })
     p2.unmount()
 
-    // 2. Division concept KP 1: miss on sharing unit retries div_sharing_unit before requesting div_contrast on streak 1.
+    // 2. Division concept KP 1 (G23a): miss on sharing unit retries div_sharing_unit;
+    // reload with restored correction retains that correction in exclude on both the initial
+    // reload fetch, the post-retry div_contrast fetch and Section 2 advance; also verify
+    // !savedPending reload during the post-grade transition keeps restored corrections visible
+    // and excluded on KP 2 grouping.
     cleanup()
     localStorage.clear()
+    localStorage.setItem('mathua_guest_id', 'student-div-g23a')
     vi.mocked(api.getLessonPractice).mockReset()
     vi.mocked(api.submitStudyAnswer).mockReset()
     vi.mocked(api.clearLessonState).mockClear()
     const divUnit1 = 'We have 12 lights shared equally among 6 rows. What does 12 ÷ 6 = 2 count?\n\nA) 2 lights per row\n\nB) 2 rows of lights\n\nC) 2 total lights\n\nD) 2 extra lights'
     const divUnit2 = 'We have 15 lights shared equally among 3 rows. What does 15 ÷ 3 = 5 count?\n\nA) 5 rows of lights\n\nB) 5 lights per row\n\nC) 5 total lights\n\nD) 5 extra lights'
     const divCalc = 'We have 24 lights shared equally among 4 rows. How many lights are in each row?'
+    const divGroup1 = 'We have 10 lights. We put 2 lights in each row. What does 10 ÷ 2 = 5 count?\n\nA) 5 lights per row\n\nB) 5 rows of lights\n\nC) 5 total lights\n\nD) 5 extra lights'
+    const divGroup2 = 'We have 32 lights. We put 4 lights in each row. What does 32 ÷ 4 = 8 count?\n\nA) 8 rows of lights\n\nB) 8 lights per row\n\nC) 8 total lights\n\nD) 8 extra lights'
+    const divGroupCalc = 'We have 28 lights. We put 4 lights in each row. How many rows do we need?'
     let divBookmark: api.Grade4LessonState | null = {
       concept_id: 'arith.div.concept',
       kp_index: 0,
@@ -2416,11 +2424,18 @@ describe('Recovery HOLD regressions: reload support, protective cooldown and reg
       divBookmark = st
       return true
     })
-    vi.mocked(api.getLessonPractice)
-      .mockResolvedValueOnce({ questions: [{ question: divUnit1, answer_hint: 'Choose A, B, C or D.', answer_input_mode: 'text' }] } as never)
-      .mockResolvedValueOnce({ questions: [{ question: divUnit2, answer_hint: 'Choose A, B, C or D.', answer_input_mode: 'text' }] } as never)
-      .mockResolvedValueOnce({ questions: [{ question: divCalc, answer_hint: 'Enter a whole number.', answer_input_mode: 'numeric' }] } as never)
-      .mockResolvedValue({ questions: [{ question: divCalc, answer_hint: 'Enter a whole number.', answer_input_mode: 'numeric' }] } as never)
+    vi.mocked(api.getLessonPractice).mockImplementation(async (_cid, _count, opts) => {
+      if (opts?.kp_ordinal === 2) {
+        if (opts?.focus === 'div_contrast') {
+          return { questions: [{ question: divGroupCalc, answer_hint: 'Enter a whole number.', answer_input_mode: 'numeric' }] } as never
+        }
+        return { questions: [{ question: divGroup1, answer_hint: 'Choose A, B, C or D.', answer_input_mode: 'text' }] } as never
+      }
+      if (opts?.focus === 'div_sharing_unit') {
+        return { questions: [{ question: divUnit2, answer_hint: 'Choose A, B, C or D.', answer_input_mode: 'text' }] } as never
+      }
+      return { questions: [{ question: divCalc, answer_hint: 'Enter a whole number.', answer_input_mode: 'numeric' }] } as never
+    })
     vi.mocked(api.submitStudyAnswer)
       .mockResolvedValueOnce({ correct: false, practice_focus: 'div_sharing_unit', explanation: '6 rows are already given.', expected_answer: '2 lights per row', diagnosis: 'Check what is counted.', xp: 0, streak: 0 } as never)
       .mockResolvedValueOnce({ correct: true, practice_focus: 'div_sharing_unit', explanation: '5 lights per row.', expected_answer: '5 lights per row', xp: 1, streak: 1 } as never)
@@ -2436,14 +2451,31 @@ describe('Recovery HOLD regressions: reload support, protective cooldown and reg
         expect.objectContaining({ kp_ordinal: 1, focus: 'div_sharing_unit' }),
       )
       expect(divBookmark?.retry_focus).toBe('div_sharing_unit')
+      expect(divBookmark?.pending_question?.question).toBe(divUnit2)
     })
+    d1.unmount()
+
+    // Reload with restored local correction (simulating a prior-day miss still visible on page).
+    vi.mocked(api.getLessonPractice).mockClear()
+    const d2 = render(<LearnStepper conceptId="arith.div.concept" />)
+    expect(await screen.findByText(/We have 15 lights shared equally among 3 rows\./)).toBeVisible()
+    expect(screen.getByText(/What does 12 ÷ 6 = 2 count\?/)).toBeVisible()
+    expect(api.getLessonPractice).toHaveBeenCalledWith(
+      'arith.div.concept',
+      3,
+      expect.objectContaining({ kp_ordinal: 1, exclude: expect.arrayContaining([divUnit1, divUnit2]) }),
+    )
     typeAnswer(await findAnswerField(), 'B')
     fireEvent.click(screen.getByRole('button', { name: 'Check' }))
     await waitFor(() => {
       expect(api.getLessonPractice).toHaveBeenCalledWith(
         'arith.div.concept',
         1,
-        expect.objectContaining({ kp_ordinal: 1, focus: 'div_contrast' }),
+        expect.objectContaining({
+          kp_ordinal: 1,
+          focus: 'div_contrast',
+          exclude: expect.arrayContaining([divUnit1, divUnit2]),
+        }),
       )
       expect(divBookmark?.retry_focus).toBeUndefined()
       expect(divBookmark?.pending_question?.question).toBe(divCalc)
@@ -2451,10 +2483,51 @@ describe('Recovery HOLD regressions: reload support, protective cooldown and reg
     typeAnswer(await findAnswerField(), '6')
     fireEvent.click(screen.getByRole('button', { name: 'Check' }))
     await waitFor(() => {
+      expect(api.getLessonPractice).toHaveBeenCalledWith(
+        'arith.div.concept',
+        3,
+        expect.objectContaining({
+          kp_ordinal: 2,
+          exclude: expect.arrayContaining([divUnit1, divCalc]),
+        }),
+      )
       expect(divBookmark?.kp_index).toBe(1)
       expect(divBookmark?.consecutive).toBe(0)
     })
-    d1.unmount()
+    d2.unmount()
+
+    // Reload during post-grade transition (!savedPending) on KP 2 grouping: restored
+    // correction must stay visible on screen and excluded from the div_contrast fetch.
+    cleanup()
+    localStorage.clear()
+    localStorage.setItem('mathua_guest_id', 'student-div-g23a')
+    vi.mocked(api.getLessonPractice).mockClear()
+    divBookmark = {
+      concept_id: 'arith.div.concept',
+      kp_index: 1,
+      consecutive: 1,
+      answered: 2,
+      correct: 1,
+      client_seq: 9,
+    }
+    localStorage.setItem('mathua_g4_lesson_state:student-div-g23a:arith.div.concept', JSON.stringify({
+      ...divBookmark,
+      earlier: [{ kpIndex: 1, question: divGroup1, answer: 'A', text: '5 rows of lights.', expected: '5 rows of lights', diagnosis: 'Check the unit.', correct: false, consecutiveMiss: 1 }],
+      correction: { kpIndex: 1, question: divGroup2, answer: 'A', text: '8 rows of lights.', expected: '8 rows of lights', diagnosis: '', correct: true, consecutiveMiss: 0 },
+    }))
+    const d3 = render(<LearnStepper conceptId="arith.div.concept" />)
+    expect(await screen.findByText(/We have 28 lights\. We put 4 lights in each row\./)).toBeVisible()
+    expect(screen.getByText(/What does 10 ÷ 2 = 5 count\?/)).toBeVisible()
+    expect(api.getLessonPractice).toHaveBeenCalledWith(
+      'arith.div.concept',
+      1,
+      expect.objectContaining({
+        kp_ordinal: 2,
+        focus: 'div_contrast',
+        exclude: expect.arrayContaining([divGroup1, divGroup2]),
+      }),
+    )
+    d3.unmount()
 
     // 3. Addition with carrying: clean no-trade first success requests regroup_contrast and finishes in 2 successes.
     cleanup()

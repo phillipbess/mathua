@@ -2600,7 +2600,7 @@ func (s *Server) handleLessonConcept(w http.ResponseWriter, r *http.Request) {
 				stem := generator.QuestionStem(p.Question)
 				calcKey := ""
 				if s.grade4 {
-					calcKey = g4PracticeCalcKey(conceptID, p.Question)
+					calcKey = g4CandidateCalcKey(conceptID, p.Question)
 				}
 				dedupKey := stem
 				if calcKey != "" {
@@ -2661,16 +2661,19 @@ func (s *Server) handleLessonConcept(w http.ResponseWriter, r *http.Request) {
 		if !skip && s.grade4 {
 			skip = excluded[generator.QuestionStem(p.Question)]
 			if !skip {
-				if ck := g4PracticeCalcKey(conceptID, p.Question); ck != "" {
+				if ck := g4CandidateCalcKey(conceptID, p.Question); ck != "" {
 					if excludedCalc[ck] || seenCalc[ck] {
 						skip = true
-					} else {
-						seenCalc[ck] = true
 					}
 				}
 			}
 		}
 		if !skip {
+			if s.grade4 {
+				if pk := g4PracticeCalcKey(conceptID, p.Question); pk != "" {
+					seenCalc[pk] = true
+				}
+			}
 			candidates = append(candidates, p)
 		}
 	}
@@ -2779,7 +2782,7 @@ func (s *Server) handleLessonConcept(w http.ResponseWriter, r *http.Request) {
 		fresh = problems
 		if s.grade4 && len(fresh) > 1 {
 			firstStem := generator.QuestionStem(fresh[0].Question)
-			firstCalc := g4PracticeCalcKey(conceptID, fresh[0].Question)
+			firstCalc := g4CandidateCalcKey(conceptID, fresh[0].Question)
 			if (lastExcludedStem != "" && firstStem == lastExcludedStem) ||
 				(lastExcludedCalc != "" && firstCalc == lastExcludedCalc) {
 				fresh = append(append([]generator.Problem{}, fresh[1:]...), fresh[0])
@@ -3329,11 +3332,7 @@ func g4PracticeCalcKey(conceptID, question string) string {
 	if conceptID == "arith.div.concept" {
 		stem := generator.QuestionStem(question)
 		if m := g4DivNumPairRe.FindStringSubmatch(stem); m != nil {
-			kind := "share"
-			if strings.Contains(stem, "We put ") {
-				kind = "group"
-			}
-			return fmt.Sprintf("div_%s:%s/%s", kind, m[1], m[2])
+			return fmt.Sprintf("div:%s/%s", m[1], m[2])
 		}
 		return ""
 	}
@@ -3375,6 +3374,19 @@ func g4PracticeCalcKey(conceptID, question string) string {
 	return ""
 }
 
+// g4CandidateCalcKey returns the calculation key used to filter a candidate
+// practice prompt against previously shown facts. For arith.div.concept, a
+// "What does a ÷ b = q count?" unit-meaning contrast is not a numeric
+// calculation, so it is checked by exact stem rather than blocked across
+// meanings or after an earlier numeric prompt, while every numeric task is
+// matched by ordered total and divisor across both sharing and grouping.
+func g4CandidateCalcKey(conceptID, question string) string {
+	if conceptID == "arith.div.concept" && strings.Contains(question, "What does ") {
+		return ""
+	}
+	return g4PracticeCalcKey(conceptID, question)
+}
+
 func preferUnseenPracticeWithCalc[T any](items []T, recent, recentCalc map[string]bool, conceptID string, question func(T) string) []T {
 	if len(recent) == 0 && len(recentCalc) == 0 {
 		return items
@@ -3386,7 +3398,7 @@ func preferUnseenPracticeWithCalc[T any](items []T, recent, recentCalc map[strin
 			continue
 		}
 		if len(recentCalc) > 0 {
-			if ck := g4PracticeCalcKey(conceptID, q); ck != "" && recentCalc[ck] {
+			if ck := g4CandidateCalcKey(conceptID, q); ck != "" && recentCalc[ck] {
 				continue
 			}
 		}

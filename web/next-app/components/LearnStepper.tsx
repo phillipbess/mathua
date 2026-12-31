@@ -1182,6 +1182,18 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
         ? sanitizeRetryFocus(resumed.retry_focus, resumed.answered, resumed.correct, conceptId, resumed.kp_index)
         : undefined
       const savedPending = resumed ? sanitizePendingQuestion(resumed.pending_question) : undefined
+      const local = resumed ? readLocalLessonState(conceptId) : null
+      const restoredFor = (pendingQ?: string): LocalFeedback[] =>
+        resumed && local?.correction && local.kp_index === resumed.kp_index &&
+        local.answered === resumed.answered && local.correct === resumed.correct &&
+        (!local.pending_question || !pendingQ || local.pending_question.question === pendingQ)
+          ? [...(local.earlier ?? []), local.correction].filter(prev =>
+            !pendingQ || problemStem(prev.question) !== problemStem(pendingQ))
+          : []
+      const preRestoredQuestions = restoredFor(savedPending?.question).map(prev => prev.question)
+      const initialExclude = isFamilyMode
+        ? Array.from(new Set([...preRestoredQuestions, ...(savedPending ? [savedPending.question] : [])]))
+        : []
       // If Home interrupted the transition after the first success, request
       // the same contrast as live play. Never replace a saved pending prompt.
       const contrast = secondPracticeDecision(conceptId, startKp, resumed?.consecutive)
@@ -1191,8 +1203,9 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
       const pr = await getLessonPractice(conceptId, initialFetchCount, {
         seed: Date.now() % 100000,
         // The server can recognize swapped operands and equivalent stories.
-        // Exclude the saved problem from the buffer, never from the screen.
-        exclude: isFamilyMode && savedPending ? [savedPending.question] : undefined,
+        // Exclude the saved problem and visible restored corrections from the
+        // buffer, never from the screen.
+        exclude: initialExclude.length > 0 ? initialExclude : undefined,
         difficulty: 0.4,
         kp_ordinal: startKp + 1,
         focus: !savedPending ? followUp : undefined,
@@ -1206,9 +1219,13 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
         return
       }
       setNeedsQuestion(false)
-      seenRef.current = savedPending
-        ? [savedPending.question, ...pr.questions.map(q => q.question)]
-        : pr.questions.map(q => q.question)
+      const restoredList = first ? restoredFor(first.question) : []
+      const restoredQuestions = restoredList.map(prev => prev.question)
+      seenRef.current = Array.from(new Set([
+        ...pr.questions.map(q => q.question),
+        ...restoredQuestions,
+        ...(savedPending ? [savedPending.question] : []),
+      ])).slice(-20)
       if (first?.answer_hint) {
         setServedFormat({ hint: first.answer_hint, inputMode: first.answer_input_mode === 'numeric' ? 'numeric' : 'text' })
       }
@@ -1256,13 +1273,6 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
         latestDraftsRef.current.clear()
         frozenAnswersRef.current.clear()
         latestDraftsRef.current.set(resumedKey, { answer: restoredDraft, visualDraft: restoredVisualDraft })
-        const local = readLocalLessonState(conceptId)
-        const restoredList = local?.correction && local.kp_index === resumed.kp_index &&
-          local.answered === resumed.answered && local.correct === resumed.correct &&
-          local.pending_question?.question === first.question
-          ? [...(local.earlier ?? []), local.correction].filter(prev =>
-            problemStem(prev.question) !== problemStem(first.question))
-          : []
         const lastCorrection: QEntry[] = restoredList.map((prev, idx) => ({
           key: nextKey(), kind: 'q' as const, kpIndex: prev.kpIndex ?? resumed.kp_index, q: { question: prev.question },
           answer: prev.answer, checking: false, servedAt: Date.now(),

@@ -1,10 +1,11 @@
 """An empty assignment queue is not proof. A fresh retry must exercise the missed decision."""
 from contextlib import closing
+import datetime as dt
 import json
 import re
 import sqlite3
 import time
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import parse_qs, quote, urlsplit
 
 from curriculum import inventory, require
 from routes import click_original_target, target_center
@@ -1228,7 +1229,10 @@ def short_round_contrast_and_reload(browser, base, db, wire):
         page.get_by_role("button", name="Check", exact=True).click()
         expect(page.get_by_role("region", name="Lesson complete")).to_be_visible()
 
-        # 2. Division concept KP 1 (G23a): sharing unit miss -> fresh sharing unit retry with varied quotient -> reload -> div_contrast sharing calc avoiding both prior printed facts.
+        # 2. Division concept KP 1 -> KP 2 (G23a): sharing unit miss -> fresh sharing unit retry ->
+        # shift first miss back 24 hours (prior-day) and reload -> restored correction stays in
+        # exclude on div_contrast -> complete Section 1 and follow through Section 2 grouping
+        # numeric calculation, verifying Section 1 facts never return as numeric tasks across meanings.
         div_cid = "arith.div.concept"
         unit_item = None
         for _ in range(4):
@@ -1263,30 +1267,78 @@ def short_round_contrast_and_reload(browser, base, db, wire):
                 break
             require(time.monotonic() < deadline, "division unit retry did not reach durable storage")
             page.wait_for_timeout(100)
+        # Shift only the first synthetic miss back 24 hours (prior local day) before reload.
+        yesterday = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        with closing(sqlite3.connect(db)) as c, c:
+            cur = c.execute("UPDATE attempts SET timestamp=? WHERE student_id=? AND concept_id=? AND correct=0",
+                            (yesterday, uid, div_cid))
+            require(cur.rowcount == 1, f"expected 1 shifted prior-day division miss, updated {cur.rowcount}")
         page.reload()
         expect(page.get_by_text(retry_q.splitlines()[0], exact=True).first).to_be_visible()
+        expect(page.get_by_text(q1_text.splitlines()[0], exact=True).first).to_be_visible()
         right_letter = next(k for k, label in choices(retry_q).items() if "lights per row" in label)
         page.get_by_role("textbox", name="Your answer", exact=True).fill(right_letter)
         with page.expect_response(lambda r: urlsplit(r.url).path == f"/api/lessons/{div_cid}/practice" and
                                   parse_qs(urlsplit(r.url).query).get("focus") == ["div_contrast"]) as got_calc:
             page.get_by_role("button", name="Check", exact=True).click()
         require(got_calc.value.status == 200, "div_contrast request refused")
+        contrast_excludes = parse_qs(urlsplit(got_calc.value.url).query).get("exclude", [])
+        require(q1_text in contrast_excludes, "prior-day restored division correction dropped from div_contrast exclusions")
         calc_q = got_calc.value.json()["questions"][0]["question"]
         cm = re.search(r"We have (\d+) lights shared equally among (\d+) rows\. How many lights are in each row\?", calc_q)
         require(cm is not None and int(cm.group(1)) // int(cm.group(2)) != q2_quot
                 and (int(cm.group(1)), int(cm.group(2))) not in (q1_pair, q2_pair),
                 f"div_contrast repeated an earlier printed fact or quotient: {calc_q}")
-        q3_ans = str(int(cm.group(1)) // int(cm.group(2)))
+        q3_pair = (int(cm.group(1)), int(cm.group(2)))
+        q3_ans = str(q3_pair[0] // q3_pair[1])
         expect(page.get_by_text(calc_q, exact=True).first).to_be_visible()
         page.get_by_role("textbox", name="Your answer", exact=True).fill(q3_ans)
+        with page.expect_response(lambda r: urlsplit(r.url).path == f"/api/lessons/{div_cid}/practice" and
+                                  parse_qs(urlsplit(r.url).query).get("kp_ordinal") == ["2"]) as got_s2:
+            page.get_by_role("button", name="Check", exact=True).click()
+        require(got_s2.value.status == 200, "division section 2 request refused")
+        s2_excludes = parse_qs(urlsplit(got_s2.value.url).query).get("exclude", [])
+        require(q1_text in s2_excludes and calc_q in s2_excludes,
+                "section 2 grouping fetch lost Section 1 exclusions")
+        s2_first_q = got_s2.value.json()["questions"][0]["question"]
+
+        def answer_grouping_prompt(prompt_text, forbidden_pairs):
+            if "What does " in prompt_text:
+                expect(page.get_by_text(prompt_text.splitlines()[0], exact=True).first).to_be_visible()
+                ans_val = next(k for k, label in choices(prompt_text).items() if "rows of lights" in label)
+                return ans_val, False
+            gm = re.search(r"We have (\d+) lights\. We put (\d+) lights in each row\. How many rows do we need\?", prompt_text)
+            require(gm is not None, f"unexpected section 2 grouping prompt: {prompt_text}")
+            pair = (int(gm.group(1)), int(gm.group(2)))
+            require(pair not in forbidden_pairs, f"section 2 grouping numeric repeated Section 1 fact {pair}: {prompt_text}")
+            expect(page.get_by_text(prompt_text, exact=True).first).to_be_visible()
+            return str(pair[0] // pair[1]), True
+
+        forbidden_s1 = {q1_pair, q2_pair, q3_pair}
+        s2_ans1, s2_saw_numeric = answer_grouping_prompt(s2_first_q, forbidden_s1)
+        page.get_by_role("textbox", name="Your answer", exact=True).fill(s2_ans1)
+        with page.expect_response(lambda r: urlsplit(r.url).path == f"/api/lessons/{div_cid}/practice" and
+                                  parse_qs(urlsplit(r.url).query).get("kp_ordinal") == ["2"] and
+                                  parse_qs(urlsplit(r.url).query).get("focus") == ["div_contrast"]) as got_s2_next:
+            page.get_by_role("button", name="Check", exact=True).click()
+        require(got_s2_next.value.status == 200, "section 2 div_contrast refused")
+        s2_second_q = got_s2_next.value.json()["questions"][0]["question"]
+        s2_ans2, s2_saw_numeric_2 = answer_grouping_prompt(s2_second_q, forbidden_s1)
+        require(s2_saw_numeric or s2_saw_numeric_2, "section 2 never served a grouping numeric calculation")
+        page.get_by_role("textbox", name="Your answer", exact=True).fill(s2_ans2)
         page.get_by_role("button", name="Check", exact=True).click()
-        deadline = time.monotonic() + 5
-        while True:
-            st = wire(STATE + "?concept=" + div_cid, token).get("state") or {}
-            if st.get("kp_index") == 1 and st.get("consecutive") == 0:
-                break
-            require(time.monotonic() < deadline, "division section 1 did not advance cleanly to section 2")
-            page.wait_for_timeout(100)
+        expect(page.get_by_role("region", name="Lesson complete")).to_be_visible()
+
+        # Verify across 40 live Section 2 draws that excluding q1_text blocks q1_pair on grouping numeric prompts.
+        q1_enc = quote(q1_text, safe="")
+        for seed in range(1400, 1440):
+            qs = wire(f"lessons/{div_cid}/practice?kp_ordinal=2&count=3&seed={seed}&exclude={q1_enc}", token)["questions"]
+            for q in qs:
+                if "What does " in q["question"]:
+                    continue
+                gm = re.search(r"We have (\d+) lights\. We put (\d+) lights in each row\.", q["question"])
+                require(gm is not None and (int(gm.group(1)), int(gm.group(2))) != q1_pair,
+                        f"live grouping numeric repeated excluded Section 1 fact {q1_pair}: {q['question']}")
 
     with closing(sqlite3.connect(db.as_uri() + "?mode=ro", uri=True)) as c:
         place_rows = c.execute("select correct,source from attempts where student_id=? and concept_id=? order by id",
@@ -1295,7 +1347,7 @@ def short_round_contrast_and_reload(browser, base, db, wire):
                              (uid, div_cid)).fetchall()
         require(place_rows == [(0, "practice"), (1, "practice"), (1, "practice")],
                 f"unexpected place hundreds rows: {place_rows}")
-        require(div_rows == [(0, "practice"), (1, "practice"), (1, "practice")],
+        require(div_rows == [(0, "practice"), (1, "practice"), (1, "practice"), (1, "practice"), (1, "practice")],
                 f"unexpected division rows: {div_rows}")
 
 

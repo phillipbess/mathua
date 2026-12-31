@@ -853,13 +853,13 @@ func checkShortRoundCoverage(t *testing.T) {
 			"sharing", 1,
 			"We have 6 lights shared equally among 2 rows. What does 6 ÷ 2 = 3 count?",
 			"We have 16 lights shared equally among 8 rows. What does 16 ÷ 8 = 2 count?",
-			"div_share:6/2", "3",
+			"div:6/2", "3",
 		},
 		{
 			"grouping", 2,
 			"We have 48 lights. We put 6 lights in each row. What does 48 ÷ 6 = 8 count?",
 			"We have 12 lights. We put 3 lights in each row. What does 12 ÷ 3 = 4 count?",
-			"div_group:48/6", "8",
+			"div:48/6", "8",
 		},
 	} {
 		t.Run("g23a_"+tc.name, func(t *testing.T) {
@@ -906,6 +906,144 @@ func checkShortRoundCoverage(t *testing.T) {
 			}
 			if !sawDifferentPairSameQuotient {
 				t.Fatalf("g23a %s over-blocked distinct pairs that share quotient %s", tc.name, tc.sameQ)
+			}
+		})
+	}
+
+	// 2c. G23a across sections (sharing -> grouping): a fact printed on a Section 1
+	// sharing card (e.g. 6 ÷ 2 = 3) must never return as a Section 2 grouping
+	// numeric calculation (with or without client exclusions), while allowing
+	// different pairs with quotient 3 AND preserving genuine grouping unit contrasts.
+	t.Run("g23a_cross_section_sharing_to_grouping", func(t *testing.T) {
+		who := decisionLearner(t, hDivG23, "arith.div.concept")
+		sess, err := hDivG23.db.CreateSession(who.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		sharingUnit := "We have 6 lights shared equally among 2 rows. What does 6 ÷ 2 = 3 count?"
+		sharingCalc := "We have 20 lights shared equally among 4 rows. How many lights are in each row?"
+		now := time.Now()
+		if _, err := hDivG23.db.RecordAttempt(storage.AttemptEntry{
+			SessionID: sess.ID, StudentID: who.ID, ConceptID: "arith.div.concept", Source: "practice",
+			Question: sharingUnit, Answer: "A", Expected: "A", Correct: true, Timestamp: now.Add(-2 * time.Second),
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := hDivG23.db.RecordAttempt(storage.AttemptEntry{
+			SessionID: sess.ID, StudentID: who.ID, ConceptID: "arith.div.concept", Source: "practice",
+			Question: sharingCalc, Answer: "5", Expected: "5", Correct: true, Timestamp: now.Add(-time.Second),
+		}); err != nil {
+			t.Fatal(err)
+		}
+		divPair := func(q string) string {
+			m := g4DivNumPairRe.FindStringSubmatch(generator.QuestionStem(q))
+			if m == nil {
+				return ""
+			}
+			return m[1] + "/" + m[2]
+		}
+		for _, withExclude := range []bool{true, false} {
+			sawDiffPairSameQuotient := false
+			sawUnitContrast := false
+			for seed := 1100; seed < 1220; seed++ {
+				path := fmt.Sprintf("/api/lessons/arith.div.concept/practice?count=3&kp_ordinal=2&seed=%d", seed)
+				if withExclude {
+					path += "&exclude=" + url.QueryEscape(sharingUnit) + "&exclude=" + url.QueryEscape(sharingCalc)
+				}
+				qs := decisionPractice(t, hDivG23, who, path)
+				for _, q := range qs {
+					pair := divPair(q)
+					isUnit := strings.Contains(q, "What does ")
+					if !isUnit && (pair == "6/2" || pair == "20/4") {
+						t.Fatalf("g23a cross-section grouping numeric repeated Section 1 fact %s (withExclude=%v): %q", pair, withExclude, q)
+					}
+					if !isUnit && g4DivConceptQuotient(q) == "3" && pair != "6/2" {
+						sawDiffPairSameQuotient = true
+					}
+					if isUnit && (pair == "6/2" || pair == "20/4") {
+						sawUnitContrast = true
+					}
+				}
+			}
+			if !sawDiffPairSameQuotient {
+				t.Fatalf("g23a cross-section (withExclude=%v) over-blocked distinct grouping pairs sharing quotient 3", withExclude)
+			}
+			if !sawUnitContrast {
+				t.Fatalf("g23a cross-section (withExclude=%v) over-blocked genuine grouping unit contrast for 6/2 or 20/4", withExclude)
+			}
+		}
+	})
+
+	// 2d. G23a across a local day boundary: when the earlier unit miss happened on a
+	// previous day (outside recentPracticeStems) and stays rendered on the page as a
+	// restored correction, passing it in exclude must block the same total/divisor on
+	// the numeric contrast while preserving distinct pairs with the same quotient.
+	for _, tc := range []struct {
+		name    string
+		kp      int
+		missedQ string
+		retryQ  string
+		forbid  string
+		sameQ   string
+	}{
+		{
+			"grouping", 2,
+			"We have 10 lights. We put 2 lights in each row. What does 10 ÷ 2 = 5 count?",
+			"We have 32 lights. We put 4 lights in each row. What does 32 ÷ 4 = 8 count?",
+			"10/2", "5",
+		},
+		{
+			"sharing", 1,
+			"We have 14 lights shared equally among 7 rows. What does 14 ÷ 7 = 2 count?",
+			"We have 30 lights shared equally among 5 rows. What does 30 ÷ 5 = 6 count?",
+			"14/7", "2",
+		},
+	} {
+		t.Run("g23a_prior_day_restored_"+tc.name, func(t *testing.T) {
+			who := decisionLearner(t, hDivG23, "arith.div.concept")
+			sess, err := hDivG23.db.CreateSession(who.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			now := time.Now()
+			// First miss occurred yesterday (outside today's recentPracticeStems window).
+			if _, err := hDivG23.db.RecordAttempt(storage.AttemptEntry{
+				SessionID: sess.ID, StudentID: who.ID, ConceptID: "arith.div.concept", Source: "practice",
+				Question: tc.missedQ, Answer: "B", Expected: "A", Correct: false, Timestamp: now.Add(-24 * time.Hour),
+			}); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := hDivG23.db.RecordAttempt(storage.AttemptEntry{
+				SessionID: sess.ID, StudentID: who.ID, ConceptID: "arith.div.concept", Source: "practice",
+				Question: tc.retryQ, Answer: "A", Expected: "A", Correct: true, Timestamp: now.Add(-time.Second),
+			}); err != nil {
+				t.Fatal(err)
+			}
+			divPair := func(q string) string {
+				m := g4DivNumPairRe.FindStringSubmatch(generator.QuestionStem(q))
+				if m == nil {
+					return ""
+				}
+				return m[1] + "/" + m[2]
+			}
+			sawDiffPairSameQuotient := false
+			for seed := 1250; seed < 1370; seed++ {
+				path := fmt.Sprintf("/api/lessons/arith.div.concept/practice?count=1&kp_ordinal=%d&focus=div_contrast&seed=%d&exclude=%s&exclude=%s",
+					tc.kp, seed, url.QueryEscape(tc.missedQ), url.QueryEscape(tc.retryQ))
+				q := decisionPractice(t, hDivG23, who, path)[0]
+				if strings.Contains(q, "What does ") {
+					t.Fatalf("g23a prior-day %s expected numeric calc, got %q", tc.name, q)
+				}
+				pair := divPair(q)
+				if pair == tc.forbid {
+					t.Fatalf("g23a prior-day %s repeated restored correction fact %s: %q", tc.name, tc.forbid, q)
+				}
+				if g4DivConceptQuotient(q) == tc.sameQ && pair != tc.forbid {
+					sawDiffPairSameQuotient = true
+				}
+			}
+			if !sawDiffPairSameQuotient {
+				t.Fatalf("g23a prior-day %s over-blocked distinct pairs with quotient %s", tc.name, tc.sameQ)
 			}
 		})
 	}
