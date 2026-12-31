@@ -202,6 +202,22 @@ def _copy_node_modules(src, dst):
                     ignore=shutil.ignore_patterns(".cache", ".vite", ".vite-temp", ".turbo"))
 
 
+def web_cache_key(web_tree, data_tree, node_version, env, deps_digest=""):
+    parts = [
+        web_tree,
+        data_tree,
+        node_version,
+        os.name,
+        deps_digest,
+        f"MATHUA_GRADE4={env.get('MATHUA_GRADE4', '')}",
+        f"SW_VERSION={env.get('SW_VERSION', '')}",
+        f"NODE_ENV={env.get('NODE_ENV', '')}",
+    ]
+    for key in sorted(k for k in env if k.startswith("NEXT_PUBLIC_")):
+        parts.append(f"{key}={env[key]}")
+    return hashlib.sha256("\0".join(parts).encode("utf8")).hexdigest()
+
+
 def build(root, tmp, env, rev):
     # Work only on a clean committed snapshot. Avoid rebuilding in a running Next dev tree.
     app = tmp / "web/next-app"
@@ -213,11 +229,45 @@ def build(root, tmp, env, rev):
                        env=env, check=True, timeout=300)
 
     def build_web():
+        deps = root / "web/next-app/node_modules"
+        use_cache = env.get("NIGHTFALL_SENTINEL_NO_WEB_CACHE") != "1"
+        cache_dir = None
+        cache_key = ""
+        if use_cache:
+            try:
+                web_tree = subprocess.check_output(
+                    ["git", "rev-parse", f"{rev}:web/next-app"], cwd=root, timeout=60
+                ).strip().decode("utf8")
+                data_tree = subprocess.check_output(
+                    ["git", "rev-parse", f"{rev}:data"], cwd=root, timeout=60
+                ).strip().decode("utf8")
+                node_ver = subprocess.check_output(
+                    ["node", "--version"], cwd=root, env=env, timeout=30
+                ).strip().decode("utf8")
+                lock = deps / ".package-lock.json"
+                deps_digest = hashlib.sha256(lock.read_bytes()).hexdigest() if lock.is_file() else ""
+                cache_key = web_cache_key(web_tree, data_tree, node_ver, env, deps_digest)
+                cache_dir = Path(tempfile.gettempdir()) / "nightfall-sentinel-web-cache" / cache_key[:24]
+                manifest = cache_dir / "manifest.json"
+                if (cache_dir / "out/learn.html").exists() and manifest.exists():
+                    if json.loads(manifest.read_text(encoding="utf8")).get("key") == cache_key:
+                        subprocess.run(["git", "archive", "--format=zip", "-o", str(archive), rev,
+                                        "data"], cwd=root, check=True, timeout=180)
+                        with zipfile.ZipFile(archive) as z:
+                            z.extractall(tmp)
+                        app.mkdir(parents=True, exist_ok=True)
+                        shutil.copytree(cache_dir / "out", app / "out")
+                        require((app / "out/learn.html").exists(), "missing cached production lesson")
+                        print("Web build cache hit", cache_key[:12], flush=True)
+                        return
+            except (OSError, subprocess.SubprocessError, ValueError):
+                shutil.rmtree(app / "out", ignore_errors=True)
+                cache_dir = None
+
         subprocess.run(["git", "archive", "--format=zip", "-o", str(archive), rev,
                         "web/next-app", "data"], cwd=root, check=True, timeout=180)
         with zipfile.ZipFile(archive) as z:
             z.extractall(tmp)
-        deps = root / "web/next-app/node_modules"
         require(deps.is_dir(), "install the worktree frontend dependencies")
         # Default Next builds must resolve their dependencies inside the snapshot.
         # A junction plus --webpack changes the font filenames from the packaged build.
@@ -229,6 +279,17 @@ def build(root, tmp, env, rev):
             subprocess.run(["node", script, *args], cwd=app, env=env, check=True,
                            stdout=subprocess.DEVNULL, timeout=420)
         require((app / "out/learn.html").exists(), "missing production lesson")
+        if cache_dir is not None:
+            staging = cache_dir.parent / f".tmp-{cache_key[:12]}-{secrets.token_hex(4)}"
+            try:
+                cache_dir.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copytree(app / "out", staging / "out")
+                (staging / "manifest.json").write_text(json.dumps({"key": cache_key}), encoding="utf8")
+                if cache_dir.exists():
+                    shutil.rmtree(cache_dir, ignore_errors=True)
+                os.replace(staging, cache_dir)
+            except OSError:
+                shutil.rmtree(staging, ignore_errors=True)
 
     with ThreadPoolExecutor(max_workers=2) as pool:
         go_fut = pool.submit(build_go)
@@ -303,7 +364,9 @@ def _make_wire(ctx, base):
 
 def live(binary, env, channel, report):
     from playwright.sync_api import sync_playwright
-    core_port, routes_port, rec_port, pres_port = _reserve_ports(4)
+    core_port, routes_port, rec_port, pres0_port, pres1_port, pres2_port = _reserve_ports(6)
+    pres_rules = presentation.inventory()
+    pres_slices = presentation.split_topics(pres_rules, 3)
 
     def run_core_shard():
         srep = {"live": [], "stage": "diagnostic replay"}
@@ -314,7 +377,7 @@ def live(binary, env, channel, report):
                 browser = pw.chromium.launch(channel=channel)
                 srep["browser"] = [channel, browser.version]
                 ctx = browser.new_context(viewport={"width": 390, "height": 844})
-                ctx.set_default_timeout(8000)
+                ctx.set_default_timeout(10000)
                 try:
                     p = ctx.new_page()
                     wire = _make_wire(ctx, base)
@@ -424,7 +487,7 @@ def live(binary, env, channel, report):
             with sync_playwright() as pw:
                 browser = pw.chromium.launch(channel=channel)
                 ctx = browser.new_context(viewport={"width": 390, "height": 844})
-                ctx.set_default_timeout(8000)
+                ctx.set_default_timeout(10000)
                 wire = _make_wire(ctx, base)
                 try:
                     # Separate server lifetimes keep the guest creation rate realistic.
@@ -443,18 +506,43 @@ def live(binary, env, channel, report):
             err._sentinel_stage = srep["stage"]
             raise
 
-    def run_presentation_shard():
+    def run_presentation_primary():
         srep = {"live": [], "stage": presentation.STAGES[0]}
         try:
-            _, db, port, base, _ = _setup_shard(binary, env, "presentation", pres_port)
+            _, db, port, base, _ = _setup_shard(binary, env, "presentation-0", pres0_port)
             with sync_playwright() as pw:
                 browser = pw.chromium.launch(channel=channel)
                 ctx = browser.new_context(viewport={"width": 390, "height": 844})
-                ctx.set_default_timeout(8000)
+                ctx.set_default_timeout(10000)
                 wire = _make_wire(ctx, base)
                 try:
                     with serve(binary, port, db, env):
-                        presentation.run(browser, base, db, wire, capture_speech, srep)
+                        cur, count, sections, spoken, pictures = presentation.run_primary(
+                            browser, base, db, wire, capture_speech, srep, pres_rules, pres_slices[0]
+                        )
+                        srep["meta"] = (cur, count, sections, spoken, pictures)
+                finally:
+                    ctx.close()
+                    browser.close()
+            return srep
+        except Exception as err:
+            err._sentinel_stage = srep["stage"]
+            raise
+
+    def run_presentation_worker(idx, port_num, topic_names):
+        srep = {"live": [], "stage": presentation.STAGES[1]}
+        try:
+            _, db, port, base, _ = _setup_shard(binary, env, f"presentation-{idx}", port_num)
+            with sync_playwright() as pw:
+                browser = pw.chromium.launch(channel=channel)
+                ctx = browser.new_context(viewport={"width": 390, "height": 844})
+                ctx.set_default_timeout(10000)
+                wire = _make_wire(ctx, base)
+                try:
+                    with serve(binary, port, db, env):
+                        srep["counts"] = presentation.run_worker(
+                            browser, base, db, wire, capture_speech, srep, pres_rules, topic_names
+                        )
                 finally:
                     ctx.close()
                     browser.close()
@@ -468,24 +556,36 @@ def live(binary, env, channel, report):
             time.sleep(delay)
         return fn()
 
-    with ThreadPoolExecutor(max_workers=4) as pool:
-        f_pres = pool.submit(stagger, 0.0, run_presentation_shard)
-        f_core = pool.submit(stagger, 1.5, run_core_shard)
-        f_rec = pool.submit(stagger, 3.0, run_recovery_shard)
-        f_routes = pool.submit(stagger, 4.5, run_routes_shard)
+    with ThreadPoolExecutor(max_workers=5) as pool:
+        f_pres1 = pool.submit(stagger, 0.0, lambda: run_presentation_worker(1, pres1_port, pres_slices[1]))
+        f_pres2 = pool.submit(stagger, 0.5, lambda: run_presentation_worker(2, pres2_port, pres_slices[2]))
+        f_pres0 = pool.submit(stagger, 1.0, run_presentation_primary)
+        f_rec = pool.submit(stagger, 1.5, run_recovery_shard)
+        f_routes = pool.submit(stagger, 2.0, run_routes_shard)
+        f_core = pool.submit(run_core_shard)
         try:
-            core_res = f_core.result()
-            routes_res = f_routes.result()
+            pres0_res = f_pres0.result()
+            pres1_res = f_pres1.result()
+            pres2_res = f_pres2.result()
             rec_res = f_rec.result()
-            pres_res = f_pres.result()
+            routes_res = f_routes.result()
+            core_res = f_core.result()
         except Exception as err:
             stage = getattr(err, "_sentinel_stage", "")
             if stage:
                 report["stage"] = stage
             raise
+    cur, count, s0, sp0, p0 = pres0_res["meta"]
+    s1, sp1, p1 = pres1_res["counts"]
+    s2, sp2, p2 = pres2_res["counts"]
+    sections, spoken, pictures = s0 + s1 + s2, sp0 + sp1 + sp2, p0 + p1 + p2
+    report["stage"] = presentation.STAGES[1]
+    require((sections, spoken, pictures) == (155, 306, 96), "incomplete presentation sweep")
     report["browser"] = core_res["browser"]
-    report["curriculum"] = pres_res["curriculum"]
-    report["live"].extend(core_res["head"] + routes_res["live"] + rec_res["live"] + pres_res["live"] + core_res["tail"])
+    report["curriculum"] = dict(topics=len(cur), sections=sum(len(l["kps"]) for l in cur.values()),
+                                comparisons=count, presented=sections, utterances=spoken, pictures=pictures,
+                                lantern_replay=True)
+    report["live"].extend(core_res["head"] + routes_res["live"] + rec_res["live"] + pres0_res["live"] + core_res["tail"])
 
 
 def verify_working_save(result, current, concept, question, seq, boxes):
@@ -1260,7 +1360,8 @@ def run(root, channel, reports, env, git_info, catalog=None, validate=None):
         receipt["runner_sha256"] = fingerprint()
         for key in ("DATABASE_URL", "JWT_SECRET", "JWT_SECRET_FILE", "MATHUA_DATA_DIR", "NEXT_PUBLIC_API_URL",
                     "VIRTUAL_CLASSROOM_OUT", "MATHUA_GRADE4_BROWSER", "MATHUA_LOADTEST", "NEXT_PUBLIC_API_BASE",
-                    "NEXT_PUBLIC_API_BASE_URL", "NIGHTFALL_SENTINEL_FORMS"):
+                    "NEXT_PUBLIC_API_BASE_URL", "NIGHTFALL_SENTINEL_FORMS", "SW_VERSION", "NODE_ENV",
+                    "NEXT_PUBLIC_SITE_URL", "NEXT_PUBLIC_TURNSTILE_SITE_KEY", "NEXT_PUBLIC_CF_ANALYTICS_TOKEN"):
             env.pop(key, None)
         env.update(MATHUA_GRADE4="1", CGO_ENABLED="1", GOWORK="off", NEXT_PUBLIC_GRADE4="1", NEXT_PUBLIC_SAME_ORIGIN_API="1", NEXT_TELEMETRY_DISABLED="1")
         with tempfile.TemporaryDirectory(prefix="sentinel-journey-") as name:

@@ -403,3 +403,32 @@ class JourneyControls(unittest.TestCase):
                     with self.assertRaises(ValueError):
                         j.frontend.verify(data)
                     check["title"] = original
+
+    def test_presentation_shards_cover_all_non_lantern_sections(self):
+        rules = c.inventory()
+        buckets = j.presentation.split_topics(rules, 3)
+        self.assertEqual(len(buckets), 3)
+        flat = [t for b in buckets for t in b]
+        expected = [t for t in rules if t != c.LANTERN]
+        self.assertEqual(len(flat), len(set(flat)))
+        self.assertEqual(set(flat), set(expected))
+        self.assertEqual(sum(len(rules[t]) - 1 for t in flat), 155)
+        self.assertTrue(all(len(b) > 0 for b in buckets))
+
+    def test_web_cache_key_invalidates_on_any_input_change(self):
+        env = {"MATHUA_GRADE4": "1", "NEXT_PUBLIC_GRADE4": "1", "NEXT_PUBLIC_SAME_ORIGIN_API": "1"}
+        base = j.web_cache_key("web1", "data1", "v22.0.0", env, "deps1")
+        self.assertEqual(base, j.web_cache_key("web1", "data1", "v22.0.0", dict(env), "deps1"))
+        self.assertNotEqual(base, j.web_cache_key("web2", "data1", "v22.0.0", env, "deps1"))
+        self.assertNotEqual(base, j.web_cache_key("web1", "data2", "v22.0.0", env, "deps1"))
+        self.assertNotEqual(base, j.web_cache_key("web1", "data1", "v22.1.0", env, "deps1"))
+        self.assertNotEqual(base, j.web_cache_key("web1", "data1", "v22.0.0", env, "deps2"))
+        for override in (
+            {"MATHUA_GRADE4": "0"},
+            {"NEXT_PUBLIC_GRADE4": "0"},
+            {"NEXT_PUBLIC_SAME_ORIGIN_API": "0"},
+            {"SW_VERSION": "custom"},
+            {"NODE_ENV": "development"},
+            {"NEXT_PUBLIC_SITE_URL": "https://example.test"},
+        ):
+            self.assertNotEqual(base, j.web_cache_key("web1", "data1", "v22.0.0", {**env, **override}, "deps1"))

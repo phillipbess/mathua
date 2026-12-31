@@ -65,12 +65,18 @@ func shiftHouseholdDays(t *testing.T, dbPath string, d time.Duration) {
 	}
 	defer rawDB.Close()
 
+	tx, err := rawDB.Begin()
+	if err != nil {
+		t.Fatalf("begin sqlite day shift tx: %v", err)
+	}
+	defer tx.Rollback()
+
 	hours := int(d / time.Hour)
 	shiftExpr := fmt.Sprintf("-%d hours", hours)
 	secDelta := int64(d / time.Second)
 
 	shiftTextCol := func(table, col string) {
-		rows, err := rawDB.Query(fmt.Sprintf("SELECT rowid, %s FROM %s WHERE %s IS NOT NULL AND %s != ''", col, table, col, col))
+		rows, err := tx.Query(fmt.Sprintf("SELECT rowid, %s FROM %s WHERE %s IS NOT NULL AND %s != ''", col, table, col, col))
 		if err != nil {
 			return
 		}
@@ -99,8 +105,16 @@ func shiftHouseholdDays(t *testing.T, dbPath string, d time.Duration) {
 			updates = append(updates, upd{id: id, val: parsed.Add(-d).UTC().Format(time.RFC3339Nano)})
 		}
 		rows.Close()
+		if len(updates) == 0 {
+			return
+		}
+		stmt, err := tx.Prepare(fmt.Sprintf("UPDATE %s SET %s = ? WHERE rowid = ?", table, col))
+		if err != nil {
+			return
+		}
+		defer stmt.Close()
 		for _, u := range updates {
-			_, _ = rawDB.Exec(fmt.Sprintf("UPDATE %s SET %s = ? WHERE rowid = ?", table, col), u.val, u.id)
+			_, _ = stmt.Exec(u.val, u.id)
 		}
 	}
 
@@ -115,8 +129,11 @@ func shiftHouseholdDays(t *testing.T, dbPath string, d time.Duration) {
 	shiftTextCol("xp_events", "created_at")
 	shiftTextCol("review_events", "due_before")
 	shiftTextCol("review_events", "due_after")
-	_, _ = rawDB.Exec("UPDATE review_events SET reviewed_at = reviewed_at - ?, created_at = created_at - ?", secDelta, secDelta)
-	_, _ = rawDB.Exec(fmt.Sprintf("UPDATE effort_signals SET created_at = datetime(created_at, '%s')", shiftExpr))
+	_, _ = tx.Exec("UPDATE review_events SET reviewed_at = reviewed_at - ?, created_at = created_at - ?", secDelta, secDelta)
+	_, _ = tx.Exec(fmt.Sprintf("UPDATE effort_signals SET created_at = datetime(created_at, '%s')", shiftExpr))
+	if err := tx.Commit(); err != nil {
+		t.Fatalf("commit sqlite day shift tx: %v", err)
+	}
 }
 
 var (

@@ -33,6 +33,12 @@ func vsyShiftHouseholdDaysStrict(t *testing.T, h *restartHost, dbPath string, d 
 	}
 	defer rawDB.Close()
 
+	tx, err := rawDB.Begin()
+	if err != nil {
+		t.Fatalf("vsy begin sqlite strict shift tx: %v", err)
+	}
+	defer tx.Rollback()
+
 	nanoDelta := d.Nanoseconds()
 
 	parseTS := func(s string) (time.Time, error) {
@@ -45,7 +51,7 @@ func vsyShiftHouseholdDaysStrict(t *testing.T, h *restartHost, dbPath string, d 
 	}
 
 	shiftTextCol := func(table, col string) {
-		rows, qerr := rawDB.Query(fmt.Sprintf("SELECT rowid, %s FROM %s WHERE %s IS NOT NULL AND %s != ''", col, table, col, col))
+		rows, qerr := tx.Query(fmt.Sprintf("SELECT rowid, %s FROM %s WHERE %s IS NOT NULL AND %s != ''", col, table, col, col))
 		if qerr != nil {
 			t.Fatalf("vsy shift query %s.%s: %v", table, col, qerr)
 		}
@@ -73,8 +79,16 @@ func vsyShiftHouseholdDaysStrict(t *testing.T, h *restartHost, dbPath string, d 
 			t.Fatalf("vsy shift rows %s.%s: %v", table, col, rerr)
 		}
 		rows.Close()
+		if len(updates) == 0 {
+			return
+		}
+		stmt, perr := tx.Prepare(fmt.Sprintf("UPDATE %s SET %s = ? WHERE rowid = ?", table, col))
+		if perr != nil {
+			t.Fatalf("vsy shift prepare %s.%s: %v", table, col, perr)
+		}
+		defer stmt.Close()
 		for _, u := range updates {
-			if _, eerr := rawDB.Exec(fmt.Sprintf("UPDATE %s SET %s = ? WHERE rowid = ?", table, col), u.val, u.id); eerr != nil {
+			if _, eerr := stmt.Exec(u.val, u.id); eerr != nil {
 				t.Fatalf("vsy shift update %s.%s row %d: %v", table, col, u.id, eerr)
 			}
 		}
@@ -95,22 +109,22 @@ func vsyShiftHouseholdDaysStrict(t *testing.T, h *restartHost, dbPath string, d 
 	for _, tc := range txTables {
 		shiftTextCol(tc[0], tc[1])
 	}
-	if _, err := rawDB.Exec("UPDATE xp_events SET created_at = created_at - ?", nanoDelta); err != nil {
+	if _, err := tx.Exec("UPDATE xp_events SET created_at = created_at - ?", nanoDelta); err != nil {
 		t.Fatalf("vsy shift xp_events.created_at: %v", err)
 	}
-	if _, err := rawDB.Exec("UPDATE effort_signals SET created_at = created_at - ?", nanoDelta); err != nil {
+	if _, err := tx.Exec("UPDATE effort_signals SET created_at = created_at - ?", nanoDelta); err != nil {
 		t.Fatalf("vsy shift effort_signals.created_at: %v", err)
 	}
-	if _, err := rawDB.Exec("UPDATE review_events SET reviewed_at = reviewed_at - ?, created_at = created_at - ?", nanoDelta, nanoDelta); err != nil {
+	if _, err := tx.Exec("UPDATE review_events SET reviewed_at = reviewed_at - ?, created_at = created_at - ?", nanoDelta, nanoDelta); err != nil {
 		t.Fatalf("vsy shift review_events ints: %v", err)
 	}
-	if _, err := rawDB.Exec("UPDATE review_runs SET started_at = CASE WHEN started_at > 0 THEN started_at - ? ELSE started_at END, completed_at = CASE WHEN completed_at > 0 THEN completed_at - ? ELSE completed_at END, finalized_at = CASE WHEN finalized_at > 0 THEN finalized_at - ? ELSE finalized_at END", nanoDelta, nanoDelta, nanoDelta); err != nil {
+	if _, err := tx.Exec("UPDATE review_runs SET started_at = CASE WHEN started_at > 0 THEN started_at - ? ELSE started_at END, completed_at = CASE WHEN completed_at > 0 THEN completed_at - ? ELSE completed_at END, finalized_at = CASE WHEN finalized_at > 0 THEN finalized_at - ? ELSE finalized_at END", nanoDelta, nanoDelta, nanoDelta); err != nil {
 		t.Fatalf("vsy shift review_runs ints: %v", err)
 	}
 
 	// Shift owner diagnostic event timestamps inside server_sessions while keeping
 	// original EventIDs untouched so attempt/event chronology stays synchronized.
-	rows, err := rawDB.Query("SELECT rowid, value FROM server_sessions WHERE kind = ?", grade4OwnerDiagKey)
+	rows, err := tx.Query("SELECT rowid, value FROM server_sessions WHERE kind = ?", grade4OwnerDiagKey)
 	if err != nil {
 		t.Fatalf("vsy shift query server_sessions: %v", err)
 	}
@@ -173,10 +187,23 @@ func vsyShiftHouseholdDaysStrict(t *testing.T, h *restartHost, dbPath string, d 
 		t.Fatalf("vsy shift rows server_sessions: %v", rerr)
 	}
 	rows.Close()
-	for _, su := range sessUpdates {
-		if _, eerr := rawDB.Exec("UPDATE server_sessions SET value = ? WHERE rowid = ?", su.payload, su.id); eerr != nil {
-			t.Fatalf("vsy shift update server_sessions row %d: %v", su.id, eerr)
+	if len(sessUpdates) > 0 {
+		stmt, perr := tx.Prepare("UPDATE server_sessions SET value = ? WHERE rowid = ?")
+		if perr != nil {
+			t.Fatalf("vsy shift prepare server_sessions: %v", perr)
 		}
+		for _, su := range sessUpdates {
+			if _, eerr := stmt.Exec(su.payload, su.id); eerr != nil {
+				_ = stmt.Close()
+				t.Fatalf("vsy shift update server_sessions row %d: %v", su.id, eerr)
+			}
+		}
+		if cerr := stmt.Close(); cerr != nil {
+			t.Fatalf("vsy shift close server_sessions stmt: %v", cerr)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatalf("vsy commit sqlite strict shift tx: %v", err)
 	}
 
 	// Expire in-memory /api/next recommendation cache across overnight/break boundary.

@@ -403,8 +403,102 @@ def equivalent_feedback(browser, base, db, wire, capture_speech):
         require(not missing, "fraction feedback: failed app asset")
 
 
-def run(browser, base, db, wire, capture_speech, report):
-    rules = inventory()
+def split_topics(rules, shards=3):
+    """Partition non-Lantern topics across presentation shards by section count."""
+    require(shards >= 1, "invalid presentation shard count")
+    buckets = [[] for _ in range(shards)]
+    # Primary shard also checks lesson contracts, Lantern replay, interrupted
+    # startup, phone flow and equivalent fractions, so weight it accordingly.
+    loads = [45 if shards > 1 else 0] + [0] * (shards - 1)
+    for topic, rows in rules.items():
+        if topic == LANTERN:
+            continue
+        idx = min(range(shards), key=lambda i: (loads[i], i))
+        buckets[idx].append(topic)
+        loads[idx] += len(rows) - 1
+    return buckets
+
+
+def _sweep_topics(page, wire, session, topic_names, curriculum, rules, report):
+    ctx = session["ctx"]
+    base = session["base"]
+    uid = session["uid"]
+    tok = session["tok"]
+    missing = session["missing"]
+    capture_speech = session["capture_speech"]
+    endpoint = "study/lesson-state"
+    spoken = pictures = sections = 0
+    for topic in topic_names:
+        rows = rules[topic]
+        lesson = curriculum[topic]
+        for index in range(1, len(rows)):
+            report["stage"] = f"{topic} section {index}"
+            # Stay within the normal lesson-state write limit. Do not
+            # disable rate controls or retry/ignore a 429 response.
+            started = time.monotonic()
+            q_item = wire(f"lessons/{topic}/practice?count=3&kp_ordinal={index}", tok)["questions"][0]
+            seq = wire(endpoint, tok).get("client_seq", 0)
+            wire(endpoint, tok, dict(client_seq=seq+1, concept_id=topic, kp_index=index-1, pending_question=q_item))
+            label = f"{topic} section {index}"
+            report["stage"] = f"{label} navigation"
+            page.goto(base + "/learn?concept=" + topic, wait_until="domcontentloaded")
+            report["stage"] = f"{label} presentation"
+            try:
+                n, m = check_section(page, topic, index, rows, lesson, capture_speech)
+            except Exception as err:
+                # Distinguish a stalled route from a broken example. Never log page contents.
+                if type(err).__name__ == "TimeoutError":
+                    state = page.evaluate("""() => {
+                        if (document.querySelector('[data-testid="think-before-reveal"]')) return 'prediction'
+                        if (document.querySelector('details[open]')) return 'explanation'
+                        if (document.querySelector('math-field')) return 'input'
+                        if (!/loading/i.test(document.body.innerText)) return 'other'
+                        const assets = performance.getEntriesByType('resource')
+                        if (assets.some(entry => new URL(entry.name).pathname.startsWith('/api/'))) return 'loading with API'
+                        return window.next ? 'startup before API' : 'startup before runtime'
+                    }""")
+                    report["stage"] = f"{label} presentation {state}"
+                raise
+            require(not missing, label + ": failed app asset")
+            require(page.evaluate("id => localStorage.mathua_guest_id === id", uid), f"{label} changed learner")
+            spoken += n
+            pictures += m
+            sections += 1
+            if sections % 25 == 0:
+                print("Restored examples checked:", sections, flush=True)
+                # Bound document history in one tab without changing the profile,
+                # service worker, saved drafts or the server between sections.
+                page.close()
+                page = ctx.new_page()
+            time.sleep(max(0, 0.7 - (time.monotonic() - started)))
+    return page, sections, spoken, pictures
+
+
+def run_worker(browser, base, db, wire, capture_speech, report, rules, topic_names):
+    """Run a slice of restored section examples against an isolated server and learner."""
+    tok, uid, state = learner(base, db, wire)
+    ctx = browser.new_context(viewport={"width": 390, "height": 844}, storage_state=state)
+    ctx.set_default_timeout(10000)
+    missing = watch_assets(ctx, base)
+    try:
+        curriculum = {topic: wire(f"lessons/{topic}/kp") for topic in topic_names}
+        posts = []
+        ctx.on("request", lambda r: posts.append(True) if r.url.endswith(("/api/study/answer", "/api/auth/guest")) else None)
+        page = ctx.new_page()
+        session = dict(ctx=ctx, base=base, uid=uid, tok=tok, missing=missing, capture_speech=capture_speech)
+        page, sections, spoken, pictures = _sweep_topics(
+            page, wire, session, topic_names, curriculum, rules, report
+        )
+        with closing(sqlite3.connect(db.as_uri() + "?mode=ro", uri=True)) as c:
+            require(not posts and not c.execute("SELECT 1 FROM attempts WHERE student_id=?", (uid,)).fetchone(),
+                    "opening examples created an attempt or another learner")
+        return sections, spoken, pictures
+    finally:
+        ctx.close()
+
+
+def run_primary(browser, base, db, wire, capture_speech, report, rules, topic_names):
+    """Run contract checks, primary example slice, Lantern replay and phone flows."""
     curriculum = {}
     count = 0
     # Bind this synthetic learner before the first document loads. Visiting the
@@ -434,53 +528,10 @@ def run(browser, base, db, wire, capture_speech, report):
         posts = []
         ctx.on("request", lambda r: posts.append(True) if r.url.endswith(("/api/study/answer", "/api/auth/guest")) else None)
         page = ctx.new_page()
-        endpoint = "study/lesson-state"
-        spoken = pictures = sections = 0
-        for topic, rows in rules.items():
-            if topic == LANTERN:
-                continue  # custom studio, not a standard LearnStepper route
-            lesson = curriculum[topic]
-            for index in range(1, len(rows)):
-                report["stage"] = f"{topic} section {index}"
-                # Stay within the normal lesson-state write limit. Do not
-                # disable rate controls or retry/ignore a 429 response.
-                started = time.monotonic()
-                item = wire(f"lessons/{topic}/practice?count=3&kp_ordinal={index}", tok)["questions"][0]
-                seq = wire(endpoint, tok).get("client_seq", 0)
-                wire(endpoint, tok, dict(client_seq=seq+1, concept_id=topic, kp_index=index-1, pending_question=item))
-                label = f"{topic} section {index}"
-                report["stage"] = f"{label} navigation"
-                page.goto(base + "/learn?concept=" + topic, wait_until="domcontentloaded")
-                report["stage"] = f"{label} presentation"
-                try:
-                    n, m = check_section(page, topic, index, rows, lesson, capture_speech)
-                except Exception as err:
-                    # Distinguish a stalled route from a broken example. Never log page contents.
-                    if type(err).__name__ == "TimeoutError":
-                        state = page.evaluate("""() => {
-                            if (document.querySelector('[data-testid="think-before-reveal"]')) return 'prediction'
-                            if (document.querySelector('details[open]')) return 'explanation'
-                            if (document.querySelector('math-field')) return 'input'
-                            if (!/loading/i.test(document.body.innerText)) return 'other'
-                            const assets = performance.getEntriesByType('resource')
-                            if (assets.some(entry => new URL(entry.name).pathname.startsWith('/api/'))) return 'loading with API'
-                            return window.next ? 'startup before API' : 'startup before runtime'
-                        }""")
-                        report["stage"] = f"{label} presentation {state}"
-                    raise
-                require(not missing, label + ": failed app asset")
-                require(page.evaluate("id => localStorage.mathua_guest_id === id", uid), f"{label} changed learner")
-                spoken += n
-                pictures += m
-                sections += 1
-                if sections % 25 == 0:
-                    print("Restored examples checked:", sections, flush=True)
-                    # Bound document history in one tab without changing the profile,
-                    # service worker, saved drafts or the server between sections.
-                    page.close()
-                    page = ctx.new_page()
-                time.sleep(max(0, 0.7 - (time.monotonic() - started)))
-        require((sections, spoken, pictures) == (155, 306, 96), "incomplete presentation sweep")
+        session = dict(ctx=ctx, base=base, uid=uid, tok=tok, missing=missing, capture_speech=capture_speech)
+        page, sections, spoken, pictures = _sweep_topics(
+            page, wire, session, topic_names, curriculum, rules, report
+        )
         report["live"].append(STAGES[1])
         report["stage"] = STAGES[2]
         lantern_replay(page, base, capture_speech)
@@ -491,9 +542,6 @@ def run(browser, base, db, wire, capture_speech, report):
         with closing(sqlite3.connect(db.as_uri() + "?mode=ro", uri=True)) as c:
             require(not posts and not c.execute("SELECT 1 FROM attempts WHERE student_id=?", (uid,)).fetchone(),
                     "opening examples created an attempt or another learner")
-        report["curriculum"] = dict(topics=len(curriculum), sections=sum(len(l["kps"]) for l in curriculum.values()),
-                                    comparisons=count, presented=sections, utterances=spoken, pictures=pictures,
-                                    lantern_replay=True)
         report["live"].append(STAGES[3])
         report["stage"] = STAGES[4]
         phone_question_flow(browser, base, db, wire)
@@ -501,5 +549,18 @@ def run(browser, base, db, wire, capture_speech, report):
         report["stage"] = STAGES[5]
         equivalent_feedback(browser, base, db, wire, capture_speech)
         report["live"].append(STAGES[5])
+        return curriculum, count, sections, spoken, pictures
     finally:
         ctx.close()
+
+
+def run(browser, base, db, wire, capture_speech, report):
+    rules = inventory()
+    topics = split_topics(rules, 1)[0]
+    curriculum, count, sections, spoken, pictures = run_primary(
+        browser, base, db, wire, capture_speech, report, rules, topics
+    )
+    require((sections, spoken, pictures) == (155, 306, 96), "incomplete presentation sweep")
+    report["curriculum"] = dict(topics=len(curriculum), sections=sum(len(l["kps"]) for l in curriculum.values()),
+                                comparisons=count, presented=sections, utterances=spoken, pictures=pictures,
+                                lantern_replay=True)
