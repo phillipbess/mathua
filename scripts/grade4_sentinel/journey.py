@@ -14,7 +14,6 @@ import socket
 import sqlite3
 import subprocess
 import tempfile
-import threading
 import time
 import zipfile
 
@@ -155,7 +154,7 @@ def course_scan(lines, seed):
                 replay_pairs=int(pairs), replay_digest=digest), forms[0][1]
 
 
-def tests(root, env, report, forms_ready=None):
+def tests(root, env, report):
     def run_pkg(item):
         pkg, suffixes = item
         names = ["TestGrade4" + name for name in suffixes]
@@ -172,12 +171,10 @@ def tests(root, env, report, forms_ready=None):
                             if e.get("Test") == "TestGrade4CourseWide74LessonLeakSentinel")
             scan_info, digest = course_scan(lines, report["replay_seed"])
             forms_count = curriculum.forms(Path(env["NIGHTFALL_SENTINEL_FORMS"]), digest, scan_info)
-            if forms_ready is not None:
-                forms_ready.set()
         print(pkg, len(names), "passed", flush=True)
         return pkg, names, scan_info, forms_count
 
-    with ThreadPoolExecutor(max_workers=len(GROUPS)) as pool:
+    with ThreadPoolExecutor(max_workers=3) as pool:
         results = list(pool.map(run_pkg, GROUPS.items()))
     for pkg, names, scan_info, forms_count in results:
         if scan_info is not None:
@@ -246,7 +243,7 @@ def serve(binary, port, db, env):
                             env={**env, "DATABASE_URL": str(db)},
                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
-        for _ in range(200):
+        for _ in range(450):
             require(proc.poll() is None, "isolated server failed to start")
             try:
                 with socket.create_connection(("127.0.0.1", port), timeout=0.25):
@@ -465,11 +462,16 @@ def live(binary, env, channel, report):
             err._sentinel_stage = srep["stage"]
             raise
 
+    def stagger(delay, fn):
+        if delay:
+            time.sleep(delay)
+        return fn()
+
     with ThreadPoolExecutor(max_workers=4) as pool:
-        f_core = pool.submit(run_core_shard)
-        f_routes = pool.submit(run_routes_shard)
-        f_rec = pool.submit(run_recovery_shard)
-        f_pres = pool.submit(run_presentation_shard)
+        f_pres = pool.submit(stagger, 0.0, run_presentation_shard)
+        f_core = pool.submit(stagger, 1.5, run_core_shard)
+        f_rec = pool.submit(stagger, 3.0, run_recovery_shard)
+        f_routes = pool.submit(stagger, 4.5, run_routes_shard)
         try:
             core_res = f_core.result()
             routes_res = f_routes.result()
@@ -1272,36 +1274,21 @@ def run(root, channel, reports, env, git_info, catalog=None, validate=None):
             receipt["replay_seed"] = seed
             save()
             sample = dict(env, NIGHTFALL_REPLAY_SEED=str(seed), NIGHTFALL_SENTINEL_FORMS=str(tmp/"forms.json"))
-            forms_ready = threading.Event()
-            non_form_suites = [s for s in frontend.SUITES if s != "answerFormat.test.ts"]
-
-            def run_prebrowser_frontend():
-                main_res = frontend.run_suites(root, tmp, sample, non_form_suites,
-                                               out_name="vitest-main.json", max_workers=3)
-                require(forms_ready.wait(timeout=360) and (tmp / "forms.json").exists(),
-                        "forms.json was not produced by Go server tests")
-                forms_res = frontend.run_suites(root, tmp, sample, ["answerFormat.test.ts"],
-                                                out_name="vitest-forms.json", max_workers=1)
-                return frontend.merge_and_verify([main_res, forms_res])
-
-            with ThreadPoolExecutor(max_workers=3) as pre_pool:
-                f_go = pre_pool.submit(tests, root, sample, receipt, forms_ready)
-                f_fe = pre_pool.submit(run_prebrowser_frontend)
+            # Overlap throughput-bound Go tests and production build, then give
+            # Vitest dedicated CPU so jsdom tests are never starved.
+            with ThreadPoolExecutor(max_workers=2) as pre_pool:
+                f_go = pre_pool.submit(tests, root, sample, receipt)
                 f_build = pre_pool.submit(build, root, tmp, env, info["commit"])
-                try:
-                    f_go.result()
-                except Exception:
-                    forms_ready.set()
-                    raise
+                f_go.result()
                 require(all(test in receipt["groups"][pkg] and not sub for pkg, test, sub in MAINTENANCE.values()),
                         "missing maintenance coverage")
                 receipt["maintenance"] = list(MAINTENANCE)
-                receipt["stage"] = "frontend and answer forms"
-                save()
-                receipt["frontend"] = f_fe.result()
                 receipt["stage"] = "production build"
                 save()
                 binary = f_build.result()
+            receipt["stage"] = "frontend and answer forms"
+            save()
+            receipt["frontend"] = frontend.run(root, tmp, sample)
             receipt["stage"] = "production browser"
             save()
             live(binary, env, channel, receipt)
