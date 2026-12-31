@@ -2748,4 +2748,83 @@ describe('BLIND-HOUSEHOLD Findings 2 & 3: Actionable prerequisite ordering and c
     expect(await screen.findByLabelText('Password')).toBeVisible()
     expect(screen.queryByRole('button', { name: 'Lock' })).toBeNull()
   })
+
+  it('holds arith.mult.tables completion until a fresh upper-tables fact clears practice_recovery_focus', async () => {
+    vi.stubEnv('MATHUA_GRADE4', '1')
+    let bookmark: api.Grade4LessonState | null = {
+      concept_id: 'arith.mult.tables',
+      kp_index: 0,
+      consecutive: 1,
+      answered: 1,
+      correct: 1,
+      pending_question: { question: '\\(3 \\times 5 = ?\\)', answer_hint: 'Enter a whole number.', answer_input_mode: 'numeric' },
+      client_seq: 1,
+    }
+    vi.mocked(api.getLessonReadiness).mockResolvedValue({
+      concept_id: 'arith.mult.tables',
+      eligible: true,
+      ready: true,
+      weak: [],
+      missing: [],
+      cooldown_active: false,
+    })
+    vi.mocked(api.getLessonKPs).mockResolvedValue({
+      concept_id: 'arith.mult.tables',
+      kps: [{ ordinal: 1, label: 'Multiplication facts', subgoals: [], worked_example: '6 x 7 = 42.', assets: [] }],
+    } as never)
+    vi.mocked(api.getLessonState).mockImplementation(async () => ({
+      authoritative: true,
+      state: bookmark,
+      clientSeq: bookmark?.client_seq ?? 0,
+    }))
+    vi.mocked(api.saveLessonState).mockImplementation(async (st) => {
+      bookmark = st
+      return true
+    })
+    vi.mocked(api.clearLessonState).mockResolvedValue(undefined)
+    vi.mocked(api.getLessonPractice).mockImplementation(async (_cid, _count, opts) => {
+      if (opts?.focus === 'mult_tables_upper') {
+        return { questions: [{ question: '\\(8 \\times 9 = ?\\)', answer_hint: 'Enter a whole number.', answer_input_mode: 'numeric' }] } as never
+      }
+      return { questions: [{ question: '\\(4 \\times 5 = ?\\)', answer_hint: 'Enter a whole number.', answer_input_mode: 'numeric' }] } as never
+    })
+    vi.mocked(api.submitStudyAnswer)
+      .mockResolvedValueOnce({
+        correct: true,
+        practice_focus: 'mult_tables_lower',
+        practice_recovery_focus: 'mult_tables_upper',
+        explanation: '3 x 5 = 15.',
+        expected_answer: '15',
+        xp: 1,
+        streak: 2,
+      } as never)
+      .mockResolvedValueOnce({
+        correct: true,
+        practice_focus: 'mult_tables_upper',
+        explanation: '8 x 9 = 72.',
+        expected_answer: '72',
+        xp: 1,
+        streak: 3,
+      } as never)
+
+    const { container } = render(<LearnStepper conceptId="arith.mult.tables" />)
+    await waitFor(() => expect(container.textContent).toMatch(/3\s*×\s*5/))
+    typeAnswer(await findAnswerField(), '15')
+    fireEvent.click(screen.getByRole('button', { name: 'Check' }))
+    await waitFor(() => {
+      expect(api.getLessonPractice).toHaveBeenCalledWith(
+        'arith.mult.tables',
+        1,
+        expect.objectContaining({ kp_ordinal: 1, focus: 'mult_tables_upper' }),
+      )
+      expect(api.clearLessonState).not.toHaveBeenCalled()
+      expect(bookmark?.consecutive).toBe(1)
+    })
+    await waitFor(() => expect(container.textContent).toMatch(/8\s*×\s*9/))
+    typeAnswer(await findAnswerField(), '72')
+    fireEvent.click(screen.getByRole('button', { name: 'Check' }))
+    await waitFor(() => {
+      expect(api.clearLessonState).toHaveBeenCalledWith('arith.mult.tables', expect.any(Number), 'finished')
+    })
+  })
 })

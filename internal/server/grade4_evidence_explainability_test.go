@@ -2233,3 +2233,107 @@ func TestGrade4PlacementProbeIdentityAndRetryReportingSentinel(t *testing.T) {
 			cwLive.PlacementItems, probesAnswered+1, cwLive.PlacementQuestions, probesAnswered)
 	}
 }
+
+func TestGrade4ParentMCMissShowsSelectedOptionText(t *testing.T) {
+	t.Setenv("MATHUA_GRADE4", "1")
+	h, _ := durableFixture(t, true)
+	_, ownerTok, u := createExplainabilityOwnerAndLearner(t, h, "expowner_mc", "Synthetic MC Learner")
+	sess, err := h.db.CreateSession(u.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC()
+	for _, a := range []storage.AttemptEntry{
+		{
+			SessionID: sess.ID, StudentID: u.ID, ConceptID: "geo.basic.points_lines",
+			Question:       "Which figure extends forever in both directions?\n\nA) Line\nB) Ray\nC) Line segment\nD) Point",
+			Answer:         "D",
+			Expected:       "A",
+			Correct:        false,
+			ElapsedSeconds: 6,
+			Source:         "quiz",
+			Timestamp:      now.Add(-2 * time.Minute),
+		},
+		{
+			SessionID: sess.ID, StudentID: u.ID, ConceptID: "frac.basics.equivalent",
+			Question:       "Which fraction is equivalent to $\\frac{1}{2}$?\n\nA) $\\frac{2}{4}$\nB) $\\frac{1}{3}$\nC) $\\frac{2}{5}$\nD) $\\frac{3}{4}$",
+			Answer:         "d",
+			Expected:       "A",
+			Correct:        false,
+			ElapsedSeconds: 6,
+			Source:         "review",
+			Timestamp:      now.Add(-1 * time.Minute),
+		},
+		{
+			SessionID: sess.ID, StudentID: u.ID, ConceptID: "arith.add.triple",
+			Question:       `\(375 + 157 = ?\)`,
+			Answer:         "522",
+			Expected:       "532",
+			Correct:        false,
+			ElapsedSeconds: 7,
+			Source:         "quiz",
+			Timestamp:      now.Add(-30 * time.Second),
+		},
+		{
+			SessionID: sess.ID, StudentID: u.ID, ConceptID: "arith.add.double",
+			Question:       `\(24 + 35 = ?\)`,
+			Answer:         "",
+			Expected:       "59",
+			Correct:        false,
+			ElapsedSeconds: 5,
+			Source:         "quiz",
+			Timestamp:      now.Add(-20 * time.Second),
+		},
+		{
+			SessionID: sess.ID, StudentID: u.ID, ConceptID: "arith.sub.double",
+			Question:       `\(58 - 23 = ?\)`,
+			Answer:         "A",
+			Expected:       "35",
+			Correct:        false,
+			ElapsedSeconds: 5,
+			Source:         "quiz",
+			Timestamp:      now.Add(-10 * time.Second),
+		},
+	} {
+		if _, err := h.db.RecordAttempt(a); err != nil {
+			t.Fatal(err)
+		}
+	}
+	code, _, raw := vcHTTP(t, h.mux, ownerTok, http.MethodPost, "/api/admin/lantern/evidence",
+		fmt.Sprintf(`{"student_id":%q}`, u.ID))
+	if code != http.StatusOK {
+		t.Fatalf("parent evidence failed (%d): %s", code, raw)
+	}
+	var resp struct {
+		Topics []struct {
+			ConceptID    string `json:"concept_id"`
+			RecentMisses []struct {
+				Answer string `json:"answer"`
+			} `json:"recent_misses"`
+		} `json:"topics"`
+	}
+	if err := json.Unmarshal([]byte(raw), &resp); err != nil {
+		t.Fatalf("decode lesson-evidence: %v (%s)", err, raw)
+	}
+	gotByTopic := map[string]string{}
+	for _, topic := range resp.Topics {
+		if len(topic.RecentMisses) > 0 {
+			gotByTopic[topic.ConceptID] = topic.RecentMisses[0].Answer
+		}
+	}
+	if got := gotByTopic["geo.basic.points_lines"]; got != "D (Point)" {
+		t.Fatalf("MC miss answer = %q, want %q", got, "D (Point)")
+	}
+	if got := gotByTopic["frac.basics.equivalent"]; got != "D (3/4)" {
+		t.Fatalf("LaTeX MC miss answer = %q, want %q", got, "D (3/4)")
+	}
+	if got := gotByTopic["arith.add.triple"]; got != "522" {
+		t.Fatalf("numeric miss answer = %q, want %q", got, "522")
+	}
+	if got, ok := gotByTopic["arith.add.double"]; !ok || got != "" {
+		t.Fatalf("blank miss answer = %q (present=%v), want empty", got, ok)
+	}
+	if got := gotByTopic["arith.sub.double"]; got != "A" {
+		t.Fatalf("non-MC single-letter answer = %q, want %q", got, "A")
+	}
+}

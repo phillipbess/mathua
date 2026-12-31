@@ -654,7 +654,7 @@ describe('Grade 4 Evidence Explainability (Step 1)', () => {
     // On-screen supporting work must reconcile the course topic list with Lantern and avoid claiming a pending delayed check before independent work.
     fireEvent.click(screen.getByRole('button', { name: 'Show supporting work' }))
     expect(screen.getByRole('heading', { name: 'Grade 4 course topics' })).toBeTruthy()
-    expect(screen.getByText('Retention · Not checked independently yet')).toBeTruthy()
+    expect(screen.getByText('Two-digit multiplication retention · Not checked independently yet')).toBeTruthy()
     expect(screen.queryByText(/Waiting for delayed check/i)).toBeNull()
     expect(screen.getByText('Course total: 2 Grade 4 topics.')).toBeTruthy()
     expect(screen.getByText('Two-digit multiplication · Starting check only (provisional) (2 starting-check questions)')).toBeTruthy()
@@ -672,7 +672,7 @@ describe('Grade 4 Evidence Explainability (Step 1)', () => {
     expect(html).toContain('Grade 4 course topics')
     expect(html).not.toContain('74 reviewed Grade 4 topics')
     expect(html).not.toContain('Reviewed Grade 4 topics')
-    expect(html).toContain('Retention · Not checked independently yet')
+    expect(html).toContain('Two-digit multiplication retention · Not checked independently yet')
     expect(html).not.toContain('Waiting for delayed check')
     expect(html).toContain('Resume “Four-digit addition” where the learner left off.')
     expect(html).toContain('Later in Mathua\'s queue: Learn “Finding missing addends”')
@@ -713,7 +713,7 @@ describe('Grade 4 Evidence Explainability (Step 1)', () => {
     const cases = [
       {
         student: 'missed-only-lantern',
-        expected: 'Retention · No independent pass yet',
+        expected: 'Two-digit multiplication retention · No independent pass yet',
         forbidWaiting: true,
         payload: {
           dimensions: [
@@ -728,7 +728,7 @@ describe('Grade 4 Evidence Explainability (Step 1)', () => {
       },
       {
         student: 'reasoning-only-lantern',
-        expected: 'Retention · Not checked independently yet',
+        expected: 'Two-digit multiplication retention · Not checked independently yet',
         forbidWaiting: true,
         payload: {
           dimensions: [
@@ -743,7 +743,7 @@ describe('Grade 4 Evidence Explainability (Step 1)', () => {
       },
       {
         student: 'calc-pass-then-miss-lantern',
-        expected: 'Retention · No independent pass yet',
+        expected: 'Two-digit multiplication retention · No independent pass yet',
         forbidWaiting: true,
         payload: {
           dimensions: [
@@ -758,7 +758,7 @@ describe('Grade 4 Evidence Explainability (Step 1)', () => {
       },
       {
         student: 'older-calc-pass-lantern',
-        expected: 'Retention · Waiting for delayed check',
+        expected: 'Two-digit multiplication retention · Waiting for delayed check',
         forbidWaiting: false,
         payload: {
           dimensions: [
@@ -1072,5 +1072,105 @@ describe('Grade 4 Evidence Explainability (Step 1)', () => {
     expect(html).toContain("0 right, 0 wrong, 2 “I don't know” on starting check")
     expect(html).toContain("1 right (1 corrected on retry), 1 wrong, 1 “I don't know” on starting check")
     expect(html).toContain('2 starting-check questions')
+  })
+
+  it('names two-digit multiplication in retention heading when another topic is retained and in reverse', async () => {
+    const createObjectURL = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:retention-topic-name')
+    createObjectURL.mockClear()
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {})
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+
+    // 1. Place value retained (3/3) while two-digit multiplication is untouched.
+    const pvRetained = {
+      dimensions: [
+        { dimension: 'calculation', status: 'unknown', attempts: 0, helped: 0, corrections: 0 },
+        { dimension: 'reasoning', status: 'unknown', attempts: 0, helped: 0, corrections: 0 },
+        { dimension: 'application', status: 'unknown', attempts: 0, helped: 0, corrections: 0 },
+      ],
+      weekly: {
+        window_start: '2026-12-01T00:00:00Z',
+        as_of: '2026-12-20T00:00:00Z',
+        independent: 0,
+        correct: 0,
+        helped: 0,
+        corrections: 0,
+        lantern_placement: 0,
+        retention: { checks: 0, in_window: 0, state: 'waiting', summary: 'No delayed check yet.' },
+        next: 'Continue Place value to tens.',
+        next_reason: 'Keep steady.',
+        ask: 'How many tens are in 47?',
+        offline: 'Count dimes and pennies.',
+      },
+      topics: [
+        { concept_id: 'arith.place.tens', title: 'Place value to tens', strand: 'Number and place value', status: 'retained', independent: 3, correct: 3, practice: 0, placement: 0, date: '2026-12-20' },
+        {
+          concept_id: 'geo.basic.points_lines',
+          title: 'Points, lines and rays',
+          strand: 'Geometry',
+          status: 'needs_check',
+          independent: 1,
+          correct: 0,
+          practice: 0,
+          placement: 0,
+          date: '2026-12-20',
+          recent_misses: [{ question: 'Which figure extends forever in both directions?', answer: 'D (Point)', source: 'quiz', date: '2026-12-20' }],
+        },
+      ],
+      strands: [
+        { strand: 'Number and place value', total: 1, retained: 1, demonstrated: 0, needs_attention: 0, practiced: 0, not_reached: 0 },
+        { strand: 'Geometry', total: 1, retained: 0, demonstrated: 0, needs_attention: 1, practiced: 0, not_reached: 0 },
+      ],
+      controls: { paused_until: '', placement_clearable: false },
+    }
+    vi.mocked(authedFetch).mockResolvedValueOnce(Response.json(pvRetained))
+    const first = render(<LessonEvidence student="pv-retained" parentToken="owner-tok" />)
+    fireEvent.click(screen.getByRole('button', { name: 'Open learning report' }))
+    await screen.findByRole('region', { name: 'Learning summary' })
+    fireEvent.click(screen.getByRole('button', { name: 'Show supporting work' }))
+    expect(screen.getByText('Two-digit multiplication retention · Not checked independently yet')).toBeTruthy()
+    expect(screen.queryByText('Retention · Not checked independently yet')).toBeNull()
+    expect(screen.getByText(/Response · D \(Point\) · Quiz/)).toBeTruthy()
+    vi.mocked(authedFetch).mockResolvedValueOnce(Response.json(pvRetained))
+    fireEvent.click(screen.getByRole('button', { name: 'Download report' }))
+    await waitFor(() => expect(createObjectURL).toHaveBeenCalledTimes(1))
+    const html1 = await readBlob(createObjectURL.mock.calls[0][0] as Blob)
+    expect(html1).toContain('Two-digit multiplication retention · Not checked independently yet')
+    expect(html1).not.toContain('>Retention · Not checked independently yet<')
+    expect(html1).toContain('Response · D (Point) · Quiz')
+    first.unmount()
+
+    // 2. Reverse: two-digit multiplication retained while place value is untouched.
+    const multRetained = {
+      ...pvRetained,
+      dimensions: [
+        { dimension: 'calculation', status: 'demonstrated', question: '4 × 23', first: '92', attempts: 2, helped: 0, corrections: 0 },
+        { dimension: 'reasoning', status: 'demonstrated', attempts: 1, helped: 0, corrections: 0 },
+        { dimension: 'application', status: 'demonstrated', attempts: 1, helped: 0, corrections: 0 },
+      ],
+      weekly: {
+        ...pvRetained.weekly,
+        independent: 2,
+        correct: 2,
+        retention: { checks: 2, in_window: 2, state: 'retained', summary: 'Retained across days.' },
+      },
+      topics: [
+        { concept_id: 'arith.place.tens', title: 'Place value to tens', strand: 'Number and place value', status: 'untested', independent: 0, correct: 0, practice: 0, placement: 0 },
+      ],
+      strands: [
+        { strand: 'Number and place value', total: 1, retained: 0, demonstrated: 0, needs_attention: 0, practiced: 0, not_reached: 1 },
+        { strand: 'Multiplication, division and factors', total: 1, retained: 1, demonstrated: 0, needs_attention: 0, practiced: 0, not_reached: 0 },
+      ],
+    }
+    vi.mocked(authedFetch).mockResolvedValueOnce(Response.json(multRetained))
+    render(<LessonEvidence student="mult-retained" parentToken="owner-tok" />)
+    fireEvent.click(screen.getByRole('button', { name: 'Open learning report' }))
+    await screen.findByRole('region', { name: 'Learning summary' })
+    fireEvent.click(screen.getByRole('button', { name: 'Show supporting work' }))
+    expect(screen.getByText('Two-digit multiplication retention · Retained on delayed check')).toBeTruthy()
+    vi.mocked(authedFetch).mockResolvedValueOnce(Response.json(multRetained))
+    fireEvent.click(screen.getByRole('button', { name: 'Download report' }))
+    await waitFor(() => expect(createObjectURL).toHaveBeenCalledTimes(2))
+    const html2 = await readBlob(createObjectURL.mock.calls[1][0] as Blob)
+    expect(html2).toContain('Two-digit multiplication retention · Retained on delayed check')
   })
 })

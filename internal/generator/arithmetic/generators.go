@@ -748,11 +748,33 @@ func (g *multTablesGen) Generate(ctx generator.GeneratorContext) generator.Probl
 				(x == 5 && y == 7) || (x == 7 && y == 5) ||
 				(x == 6 && y == 7) || (x == 7 && y == 6)
 		}
-		a = lo + rand.Intn(hi-lo+1)
-		b = lo + rand.Intn(hi-lo+1)
-		for isWorked(a, b) {
+		switch ctx.RetryFocus {
+		case "mult_tables_upper":
+			for {
+				a = 6 + rand.Intn(7)
+				b = 7 + rand.Intn(6)
+				if rand.Intn(2) == 1 {
+					a, b = b, a
+				}
+				if !isWorked(a, b) {
+					break
+				}
+			}
+		case "mult_tables_lower":
+			for {
+				a = 2 + rand.Intn(8)
+				b = 2 + rand.Intn(8)
+				if (min(a, b) < 6 || max(a, b) < 7) && !isWorked(a, b) {
+					break
+				}
+			}
+		default:
 			a = lo + rand.Intn(hi-lo+1)
 			b = lo + rand.Intn(hi-lo+1)
+			for isWorked(a, b) {
+				a = lo + rand.Intn(hi-lo+1)
+				b = lo + rand.Intn(hi-lo+1)
+			}
 		}
 		p := MultiplicationProblem(a, b)
 		p.Explanation = fmt.Sprintf("%s of %d gives %d x %d = %d.", g4Plural(a, "group", "groups"), b, a, b, a*b)

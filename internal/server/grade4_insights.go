@@ -11,6 +11,7 @@ import (
 	"github.com/chuma-beep/mathua/internal/concepts"
 	"github.com/chuma-beep/mathua/internal/engine"
 	"github.com/chuma-beep/mathua/internal/fsrs"
+	"github.com/chuma-beep/mathua/internal/generator"
 	"github.com/chuma-beep/mathua/internal/grader"
 	"github.com/chuma-beep/mathua/internal/scheduler"
 	"github.com/chuma-beep/mathua/internal/storage"
@@ -133,6 +134,23 @@ func compactParentStem(q string) string {
 		cleaned = strings.TrimSpace(cleaned[:177]) + "..."
 	}
 	return cleaned
+}
+
+func formatParentMissAnswer(question, answer string) string {
+	trimmed := strings.TrimSpace(answer)
+	if len(trimmed) == 1 {
+		letter := strings.ToUpper(trimmed)
+		if letter[0] >= 'A' && letter[0] <= 'F' {
+			if opts := generator.ChoiceOptions(question); len(opts) > 0 {
+				if opt, ok := opts[letter]; ok {
+					if cleaned := cleanParentMathText(opt); cleaned != "" {
+						return fmt.Sprintf("%s (%s)", letter, cleaned)
+					}
+				}
+			}
+		}
+	}
+	return answer
 }
 
 func grade4DiagnoseAttempt(dag *concepts.DAG, a storage.AttemptEntry) string {
@@ -659,7 +677,7 @@ func (s *Server) buildGrade4Insights(
 					if len(examples) < 3 {
 						ex := topicMissExample{
 							Question: compactParentStem(m.Question),
-							Answer:   m.Answer,
+							Answer:   formatParentMissAnswer(m.Question, m.Answer),
 							Source:   m.Source,
 							Pattern:  pat,
 							Rushed:   isRushed,

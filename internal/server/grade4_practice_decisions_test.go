@@ -213,6 +213,8 @@ var arithmeticDecisions = []practiceDecisionCase{
 	{"arith.place.millions", 1, "place_millions_hundreds", "value of the digit in the hundreds place"},
 	{"arith.place.millions", 1, "place_millions_tens", "value of the digit in the tens place"},
 	{"arith.place.millions", 1, "place_millions_ones", "value of the digit in the ones place"},
+	{"arith.mult.tables", 1, "mult_tables_upper", `\\times`},
+	{"arith.mult.tables", 1, "mult_tables_lower", `\\times`},
 	{"arith.div.concept", 1, "div_sharing_unit", "shared equally among [0-9]+ rows\\. What does"},
 	{"arith.div.concept", 1, "div_sharing_calc", "shared equally among [0-9]+ rows\\. How many lights"},
 	{"arith.div.concept", 2, "div_grouping_unit", "lights in each row\\. What does"},
@@ -2134,7 +2136,7 @@ func TestGrade4PracticeDecisionRecoverySentinel(t *testing.T) {
 	t.Run("trade-count", checkTradeContrast)
 	t.Run("short-round-coverage", checkShortRoundCoverage)
 	cases := append(append([]practiceDecisionCase{}, arithmeticDecisions...), measurementDecisions...)
-	if len(cases) != 77 || len(g4Decisions) != len(cases) {
+	if len(cases) != 79 || len(g4Decisions) != len(cases) {
 		t.Fatalf("decision coverage: %d cases for %d active roles", len(cases), len(g4Decisions))
 	}
 	seen := make(map[string]bool)
@@ -2216,6 +2218,13 @@ func verifyPracticeDecisions(t *testing.T, cases []practiceDecisionCase) {
 					}
 					if tc.role == "large_mult" && strings.Contains(stem, "That is ") {
 						t.Fatal("asked for the smaller amount")
+					}
+					if tc.role == "mult_tables_upper" || tc.role == "mult_tables_lower" {
+						a, b, ok := g4ParseMultTablesFactors(stem, nil)
+						isUpper := ok && min(a, b) >= 6 && max(a, b) >= 7
+						if !ok || isUpper != (tc.role == "mult_tables_upper") {
+							t.Fatalf("role %s served wrong factor tier: %q", tc.role, stem)
+						}
 					}
 					checkPackingDecision(t, tc.role, stem)
 				}

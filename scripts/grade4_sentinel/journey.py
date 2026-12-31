@@ -89,6 +89,7 @@ GROUPS = {
         "PracticeDecisionRecoverySentinel", "RemainderContrastSentinel",
         "GraphSkillDemandAndRecoverySentinel", "PlacementLevels",
         "ParentGuidanceMatchesLiveResumeAndPlacementReconciliation", "ExperienceSprintParentInsightAndReviewCap",
+        "ParentMCMissShowsSelectedOptionText",
         "BlindHouseholdRecoveryAndReportIdentity", "BlindReviewLessonBatchAndMetadataGuards",
         "SentinelWall23CountedOnce", "SentinelSkyChartedDistinguishesInferredFromDirect",
         "Batch1Lessons", "LanternLessonKPFallbackAvoidsAdultTextbook",

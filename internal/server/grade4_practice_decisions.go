@@ -36,6 +36,8 @@ var g4Decisions = map[string]g4DecisionSection{
 	"place_millions_hundreds":          {"arith.place.millions", 1},
 	"place_millions_tens":              {"arith.place.millions", 1},
 	"place_millions_ones":              {"arith.place.millions", 1},
+	"mult_tables_upper":                {"arith.mult.tables", 1},
+	"mult_tables_lower":                {"arith.mult.tables", 1},
 	"div_sharing_unit":                 {"arith.div.concept", 1},
 	"div_sharing_calc":                 {"arith.div.concept", 1},
 	"div_grouping_unit":                {"arith.div.concept", 2},
@@ -168,6 +170,16 @@ func g4PracticeDecision(concept string, kp int, p generator.Problem) string {
 				role = "place_millions_tens"
 			case "ones":
 				role = "place_millions_ones"
+			}
+		}
+	case "arith.mult.tables":
+		if kp == 1 {
+			if a, b, ok := g4ParseMultTablesFactors(p.Question, p.Facts); ok {
+				if min(a, b) >= 6 && max(a, b) >= 7 {
+					role = "mult_tables_upper"
+				} else {
+					role = "mult_tables_lower"
+				}
 			}
 		}
 	case "arith.div.concept":

@@ -349,7 +349,7 @@ describe('local learning report', () => {
     expect(html).toContain('<h3>Not checked yet (1 topic)</h3>')
     expect(html).not.toContain('74 reviewed Grade 4 topics')
     expect(html).not.toContain('Reviewed Grade 4 topics')
-    expect(html).toContain('Retention · Not checked independently yet')
+    expect(html).toContain('Two-digit multiplication retention · Not checked independently yet')
     expect(html).not.toContain('Waiting for delayed check')
     expect(html).toContain('Demonstrated independently: Place value to hundreds (3/3).')
     expect(html).not.toContain(recent.ask)
@@ -387,7 +387,7 @@ describe('local learning report', () => {
     await waitFor(() => expect(click).toHaveBeenCalledTimes(1))
     const combinedHtml = await readBlob(createObjectURL.mock.calls[0][0])
     expect(combinedHtml).toContain('3 Grade 4 topics have independent checks on record.')
-    expect(combinedHtml).toContain('Retention · Waiting for delayed check')
+    expect(combinedHtml).toContain('Two-digit multiplication retention · Waiting for delayed check')
     unmount()
 
     const olderLanternOnly = {

@@ -1832,8 +1832,24 @@ func TestGrade4GraphSkillDemandAndRecoverySentinel(t *testing.T) {
 			}
 			a1, b1, ok1 := parseMulFactors(tableQs[0])
 			a2, b2, ok2 := parseMulFactors(tableQs[1])
-			if !ok1 || !ok2 || a1 > 6 || b1 > 6 || max(a2, b2) < 6 {
-				t.Fatalf("expected lower-tier probe 1 (<=6x6) then upper-tier probe 2 (>=6), got %q then %q", tableQs[0], tableQs[1])
+			if !ok1 || !ok2 || a1 > 6 || b1 > 6 || min(a2, b2) < 6 || max(a2, b2) < 7 {
+				t.Fatalf("expected lower-tier probe 1 (<=6x6) then upper-tier probe 2 (min>=6, max>=7), got %q then %q", tableQs[0], tableQs[1])
+			}
+			// Completed placement must return 409 on both POST /api/goal/diagnostic and ?resume=1 without mutating progress.
+			for _, path := range []string{"/api/goal/diagnostic", "/api/goal/diagnostic?resume=1"} {
+				staleCode, _, staleRaw := vcHTTP(t, h.mux, who.Token, http.MethodPost, path, `{"concept_ids":["arith.mult.double"]}`)
+				if staleCode != http.StatusConflict {
+					t.Fatalf("completed placement POST %s returned %d, want 409: %s", path, staleCode, staleRaw)
+				}
+			}
+			// Negative control: brand-new learner with ?resume=1 gets 404 without creating a diagnostic session.
+			freshTok, freshID := quizGuest(t, h.mux)
+			freshCode, _, freshRaw := vcHTTP(t, h.mux, freshTok, http.MethodPost, "/api/goal/diagnostic?resume=1", `{"concept_ids":["arith.mult.double"]}`)
+			if freshCode != http.StatusNotFound {
+				t.Fatalf("brand-new learner POST /api/goal/diagnostic?resume=1 returned %d, want 404: %s", freshCode, freshRaw)
+			}
+			if sid, err := h.app.familyPlacementID(freshID); err != nil || sid != "" {
+				t.Fatalf("resume=1 on brand-new learner created a diagnostic session: sid=%q err=%v", sid, err)
 			}
 			checkSplit := func(phase string) {
 				pt, err := h.db.GetProgress(who.ID, "arith.mult.tables")
@@ -2040,6 +2056,115 @@ func TestGrade4GraphSkillDemandAndRecoverySentinel(t *testing.T) {
 			}
 			checkMode("0", true)
 			checkMode("1", false)
+		})
+
+		// 8. Upper-tables assessment recovery (7 x 11 vs 9 x 4 / 3 x 5 / 6 x 6 / swapped 11 x 7):
+		// Missing an upper-tables fact in assessment must open practice with a fresh upper-tables
+		// fact and hold recovery until a fresh different upper-tables fact succeeds. Missing a
+		// lower-tier fact (6 x 6) must not force upper-only practice.
+		t.Run("split_upper_tables_recovery_after_placement", func(t *testing.T) {
+			h, reopen := unthrottledFixture(t)
+			who := decisionLearner(t, h, "arith.mult.tables")
+			sess, err := h.db.CreateSession(who.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			now := time.Now().UTC()
+			for _, a := range []storage.AttemptEntry{
+				{
+					SessionID: sess.ID, StudentID: who.ID, ConceptID: "arith.mult.tables",
+					Question: `\(5 \times 6 = ?\)`, Answer: "30", Expected: "30", Correct: true,
+					Source: "diagnostic", Timestamp: now.Add(-2 * time.Minute),
+				},
+				{
+					SessionID: sess.ID, StudentID: who.ID, ConceptID: "arith.mult.tables",
+					Question: `\(7 \times 11 = ?\)`, Answer: "70", Expected: "77", Correct: false,
+					Source: "diagnostic", Timestamp: now.Add(-1 * time.Minute),
+				},
+			} {
+				if _, err := h.db.RecordAttempt(a); err != nil {
+					t.Fatal(err)
+				}
+			}
+			for seed := 101; seed <= 112; seed++ {
+				qs := decisionPractice(t, h, who, fmt.Sprintf("/api/lessons/arith.mult.tables/practice?count=3&kp_ordinal=1&difficulty=0.4&seed=%d", seed))
+				if len(qs) == 0 {
+					t.Fatalf("seed %d returned no practice questions", seed)
+				}
+				a, b, ok := parseMulFactors(qs[0])
+				if !ok || min(a, b) < 6 || max(a, b) < 7 {
+					t.Fatalf("seed %d after 7x11 miss served non-upper opener %q", seed, qs[0])
+				}
+				if (a == 7 && b == 11) || (a == 11 && b == 7) {
+					t.Fatalf("seed %d repeated missed fact 7x11 as %q", seed, qs[0])
+				}
+			}
+			// Submitting lower facts (9x4, 3x5), 6x6 or swapped 11x7 must keep practice_recovery_focus active.
+			submitPractice := func(q, ans, subID string) string {
+				t.Helper()
+				d := 0.4
+				h.app.eng.SetStudyAnchorBatch(who.ID, "arith.mult.tables", map[string]engine.Anchor{
+					q: {Answer: ans, Explanation: ans, Difficulty: &d},
+				})
+				body, _ := json.Marshal(map[string]any{
+					"concept_id": "arith.mult.tables", "question": q, "answer": ans,
+					"elapsed": 5, "submission_id": subID,
+				})
+				raw := familyRequest(t, h, who, http.MethodPost, "/api/study/answer", string(body), http.StatusOK)
+				var resp struct {
+					Correct               bool   `json:"correct"`
+					PracticeRecoveryFocus string `json:"practice_recovery_focus"`
+				}
+				if err := json.Unmarshal([]byte(raw), &resp); err != nil {
+					t.Fatalf("decode study answer: %v (%s)", err, raw)
+				}
+				if !resp.Correct {
+					t.Fatalf("expected %q = %s to score right: %s", q, ans, raw)
+				}
+				return resp.PracticeRecoveryFocus
+			}
+			for idx, item := range [][2]string{
+				{`\(9 \times 4 = ?\)`, "36"},
+				{`\(3 \times 5 = ?\)`, "15"},
+				{`\(6 \times 6 = ?\)`, "36"},
+				{`\(11 \times 7 = ?\)`, "77"},
+			} {
+				if got := submitPractice(item[0], item[1], fmt.Sprintf("ut-hold-%d", idx)); got != "mult_tables_upper" {
+					t.Fatalf("submitting %s must keep practice_recovery_focus=mult_tables_upper, got %q", item[0], got)
+				}
+			}
+			h = reopen()
+			// Fresh upper-tables fact (8 x 9) clears recovery cleanly.
+			if got := submitPractice(`\(8 \times 9 = ?\)`, "72", "ut-clear-1"); got != "" {
+				t.Fatalf("fresh upper-tables success 8x9 must clear practice_recovery_focus, got %q", got)
+			}
+
+			// Negative control: missing 6 x 6 does NOT force upper-only recovery.
+			whoLower := decisionLearner(t, h, "arith.mult.tables")
+			sessL, err := h.db.CreateSession(whoLower.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := h.db.RecordAttempt(storage.AttemptEntry{
+				SessionID: sessL.ID, StudentID: whoLower.ID, ConceptID: "arith.mult.tables",
+				Question: `\(6 \times 6 = ?\)`, Answer: "35", Expected: "36", Correct: false,
+				Source: "diagnostic", Timestamp: now.Add(-1 * time.Minute),
+			}); err != nil {
+				t.Fatal(err)
+			}
+			sawLowerOpener := false
+			for seed := 201; seed <= 230; seed++ {
+				qs := decisionPractice(t, h, whoLower, fmt.Sprintf("/api/lessons/arith.mult.tables/practice?count=1&kp_ordinal=1&difficulty=0.4&seed=%d", seed))
+				if len(qs) > 0 {
+					if a, b, ok := parseMulFactors(qs[0]); ok && (min(a, b) < 6 || max(a, b) < 7) {
+						sawLowerOpener = true
+						break
+					}
+				}
+			}
+			if !sawLowerOpener {
+				t.Fatal("6x6 miss control wrongly suppressed lower-tier practice openers")
+			}
 		})
 	})
 }

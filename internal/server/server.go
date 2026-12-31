@@ -1145,8 +1145,15 @@ func (s *Server) handleGoalDiagnosticStart(w http.ResponseWriter, r *http.Reques
 			s.resumePlacement(w, r, sid)
 			return
 		}
-		if _, complete, err := s.repo.DiagnosticCompletedAt(studentID); err != nil || complete {
+		if _, complete, err := s.repo.DiagnosticCompletedAt(studentID); err != nil {
+			writeError(w, "Could not check your place. Try again.", 503)
+			return
+		} else if complete {
 			writeError(w, "Return home to find your next task.", 409)
+			return
+		}
+		if r.URL.Query().Get("resume") == "1" {
+			writeError(w, "No saved starting check to resume.", 404)
 			return
 		}
 	}
@@ -2791,7 +2798,8 @@ func (s *Server) handleLessonConcept(w http.ResponseWriter, r *http.Request) {
 				continue
 			}
 			stem := generator.QuestionStem(p.Question)
-			if !recent[stem] {
+			calcKey := g4CandidateCalcKey(conceptID, p.Question)
+			if !recent[stem] && !(calcKey != "" && recentCalc[calcKey]) {
 				lead = p
 				hasLead = true
 				break
@@ -2818,10 +2826,11 @@ func (s *Server) handleLessonConcept(w http.ResponseWriter, r *http.Request) {
 						continue
 					}
 					stem := generator.QuestionStem(p.Question)
-					if excluded[p.Question] || excluded[stem] {
+					calcKey := g4CandidateCalcKey(conceptID, p.Question)
+					if excluded[p.Question] || excluded[stem] || (calcKey != "" && excludedCalc[calcKey]) {
 						continue
 					}
-					if !recent[stem] {
+					if !recent[stem] && !(calcKey != "" && recentCalc[calcKey]) {
 						lead = p
 						hasLead = true
 						break
@@ -2839,6 +2848,7 @@ func (s *Server) handleLessonConcept(w http.ResponseWriter, r *http.Request) {
 		}
 		if hasLead {
 			leadStem := generator.QuestionStem(lead.Question)
+			leadCalc := g4CandidateCalcKey(conceptID, lead.Question)
 			reordered := make([]generator.Problem, 0, count)
 			reordered = append(reordered, lead)
 			for _, p := range fresh {
@@ -2846,6 +2856,9 @@ func (s *Server) handleLessonConcept(w http.ResponseWriter, r *http.Request) {
 					break
 				}
 				if generator.QuestionStem(p.Question) == leadStem {
+					continue
+				}
+				if leadCalc != "" && g4CandidateCalcKey(conceptID, p.Question) == leadCalc {
 					continue
 				}
 				reordered = append(reordered, p)
@@ -3016,10 +3029,39 @@ func isAssessmentAttemptSource(source string) bool {
 	}
 }
 
-// g4PlaceRoleFromAttempt maps a stored place-value prompt back to its exact
-// role (KP 1 digit places or arith.place.thousands KP 2 ratio distances) so an
+var g4MultTablesFactorsRe = regexp.MustCompile(`(\d+)\s*(?:\\times|×|x)\s*(\d+)`)
+
+func g4ParseMultTablesFactors(question string, facts map[string]string) (int, int, bool) {
+	if facts != nil {
+		if a, errA := strconv.Atoi(facts["a"]); errA == nil && a > 0 {
+			if b, errB := strconv.Atoi(facts["b"]); errB == nil && b > 0 {
+				return a, b, true
+			}
+		}
+	}
+	if m := g4MultTablesFactorsRe.FindStringSubmatch(generator.QuestionStem(question)); m != nil {
+		a, errA := strconv.Atoi(m[1])
+		b, errB := strconv.Atoi(m[2])
+		if errA == nil && errB == nil && a > 0 && b > 0 {
+			return a, b, true
+		}
+	}
+	return 0, 0, false
+}
+
+// g4PlaceRoleFromAttempt maps a stored assessment or practice prompt back to
+// its exact decision role (place-value KP 1/2 or upper-tables facts) so an
 // unresolved assessment miss carries into practice.
 func g4PlaceRoleFromAttempt(concept, question, expected string) string {
+	if concept == "arith.mult.tables" {
+		if a, b, ok := g4ParseMultTablesFactors(question, nil); ok {
+			if min(a, b) >= 6 && max(a, b) >= 7 {
+				return "mult_tables_upper"
+			}
+			return "mult_tables_lower"
+		}
+		return ""
+	}
 	stem := strings.ToLower(generator.QuestionStem(question))
 	if concept == "arith.place.thousands" {
 		if strings.Contains(stem, "how many times") {
@@ -3115,16 +3157,25 @@ func normalizedPlaceStem(question string) string {
 	return strings.ToLower(strings.Join(strings.Fields(generator.QuestionStem(question)), " "))
 }
 
-// placeAssessmentRecoveryRole returns the exact place-value role and missed
+func g4AssessmentFreshKey(concept, question string) string {
+	if concept == "arith.mult.tables" {
+		if ck := g4PracticeCalcKey(concept, question); ck != "" {
+			return ck
+		}
+	}
+	return normalizedPlaceStem(question)
+}
+
+// placeAssessmentRecoveryRole returns the exact decision role and missed
 // question stem when a recent assessment attempt on the same section was a miss
-// not yet answered right on a fresh (different-stem) prompt of that same role
-// in later practice or assessment.
+// not yet answered right on a fresh (different-stem or different-fact) prompt
+// of that same role in later practice or assessment.
 func (s *Server) placeAssessmentRecoveryRole(id, concept string, kp int) (string, string) {
 	if id == "" {
 		return "", ""
 	}
 	switch {
-	case kp == 1 && (concept == "arith.place.tens" || concept == "arith.place.hundreds" || concept == "arith.place.thousands" || concept == "arith.place.millions"):
+	case kp == 1 && (concept == "arith.place.tens" || concept == "arith.place.hundreds" || concept == "arith.place.thousands" || concept == "arith.place.millions" || concept == "arith.mult.tables"):
 	case kp == 2 && concept == "arith.place.thousands":
 	default:
 		return "", ""
@@ -3140,7 +3191,7 @@ func (s *Server) placeAssessmentRecoveryRole(id, concept string, kp int) (string
 		if role == "" {
 			return
 		}
-		norm := normalizedPlaceStem(question)
+		norm := g4AssessmentFreshKey(concept, question)
 		if norm == "" {
 			return
 		}
@@ -3185,8 +3236,11 @@ func (s *Server) placeAssessmentRecoveryRole(id, concept string, kp int) (string
 				}
 				continue
 			}
+			if concept == "arith.mult.tables" && role != "mult_tables_upper" {
+				continue
+			}
 			if role != "" {
-				missedNorm := normalizedPlaceStem(row.Question)
+				missedNorm := g4AssessmentFreshKey(concept, row.Question)
 				if !hasFreshSuccess(role, missedNorm) {
 					return role, generator.QuestionStem(row.Question)
 				}
@@ -3681,6 +3735,12 @@ func g4PracticeCalcKey(conceptID, question string) string {
 	}
 	if conceptID == "geo.basic.angles" {
 		return g4TurnKey(question)
+	}
+	if conceptID == "arith.mult.tables" {
+		if a, b, ok := g4ParseMultTablesFactors(question, nil); ok {
+			return fmt.Sprintf("mult:%d*%d", min(a, b), max(a, b))
+		}
+		return ""
 	}
 	if conceptID == "arith.div.concept" {
 		stem := generator.QuestionStem(question)

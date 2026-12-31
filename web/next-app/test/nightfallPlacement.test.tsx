@@ -1439,6 +1439,51 @@ describe('Nightfall Grade 4 starting check on /onboard', () => {
     }
   })
 
+  it('shows completed-check notice and Learn link when stale /onboard?resume=1 returns 409 while preserving outage retry', async () => {
+    const conflict = Object.assign(new Error('Return home to find your next task.'), { status: 409 })
+    vi.mocked(api.startGoalDiagnostic).mockRejectedValueOnce(conflict)
+    const previousURL = window.location.href
+    window.history.replaceState(null, '', '/onboard?resume=1')
+    try {
+      const stale = render(<OnboardPage />)
+      expect(await screen.findByText(/already complete/i)).toBeInTheDocument()
+      expect(api.startGoalDiagnostic).toHaveBeenCalledWith(expect.any(Array), { resumeOnly: true })
+      const learnLink = screen.getByRole('link', { name: 'Back to Learn' })
+      expect(learnLink).toHaveAttribute('href', '/learn')
+      expect(screen.queryByRole('button', { name: 'Begin' })).toBeNull()
+      stale.unmount()
+
+      // Brand-new learner on /onboard?resume=1 with 404 stays on Begin with no error or silent start.
+      const notFound = Object.assign(new Error('No saved starting check to resume.'), { status: 404 })
+      vi.mocked(api.startGoalDiagnostic).mockRejectedValueOnce(notFound)
+      const fresh = render(<OnboardPage />)
+      expect(await screen.findByRole('button', { name: 'Begin' })).toBeInTheDocument()
+      expect(screen.queryByRole('alert')).toBeNull()
+      expect(screen.queryByText(/already complete/i)).toBeNull()
+      fresh.unmount()
+    } finally {
+      window.history.replaceState(null, '', previousURL)
+    }
+
+    // Clicking Begin on /onboard after completion clears any stale local session entry and exits cleanly without a retry loop.
+    localStorage.setItem('mathua_family_placement:guest-fam-1', JSON.stringify({ step: 'welcome', at: Date.now() }))
+    vi.mocked(api.startGoalDiagnostic).mockRejectedValueOnce(conflict)
+    const direct = render(<OnboardPage />)
+    fireEvent.click(screen.getByRole('button', { name: 'Begin' }))
+    expect(await screen.findByText(/already complete/i)).toBeInTheDocument()
+    expect(localStorage.getItem('mathua_family_placement:guest-fam-1')).toBeNull()
+    expect(screen.getByRole('link', { name: 'Back to Learn' })).toHaveAttribute('href', '/learn')
+    expect(screen.queryByRole('button', { name: 'Begin' })).toBeNull()
+    direct.unmount()
+
+    // Negative control: 503 outage keeps retryable Begin and outage copy.
+    vi.mocked(api.startGoalDiagnostic).mockRejectedValueOnce(Object.assign(new Error('service unavailable'), { status: 503 }))
+    render(<OnboardPage />)
+    fireEvent.click(screen.getByRole('button', { name: 'Begin' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent(/Could not start your check right now/i)
+    expect(screen.getByRole('button', { name: 'Begin' })).toBeInTheDocument()
+  })
+
   it('keeps generic Mathua onboard unchanged when MATHUA_GRADE4 is not 1', async () => {
     process.env.MATHUA_GRADE4 = '0'
     render(<OnboardPage />)

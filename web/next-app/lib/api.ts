@@ -757,8 +757,9 @@ export async function getGoalPath(conceptIds: string[]): Promise<GoalPathRes> {
 	return res.json()
 }
 
-export async function startGoalDiagnostic(conceptIds: string[]): Promise<GoalDiagStartRes> {
-	const res = await authedFetch(`${API_BASE}/api/goal/diagnostic`, {
+export async function startGoalDiagnostic(conceptIds: string[], opts?: { resumeOnly?: boolean }): Promise<GoalDiagStartRes> {
+	const suffix = opts?.resumeOnly ? '?resume=1' : ''
+	const res = await authedFetch(`${API_BASE}/api/goal/diagnostic${suffix}`, {
 		method: 'POST',
 		headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
 		body: JSON.stringify({ concept_ids: conceptIds }),

@@ -435,7 +435,7 @@ export default function OnboardPage() {
   const [plan, setPlan] = useState<GoalPlanRes | null>(null)
 
   const resumeOnEntry = useEffectEvent((sid: string) => { void resumeDiagnostic(sid) })
-  const autoStartOnEntry = useEffectEvent(() => { void startDiagnostic() })
+  const autoStartOnEntry = useEffectEvent((resumeOnly = false) => { void startDiagnostic({ resumeOnly }) })
   useEffect(() => {
     if (!mounted) return
     if (isFamily) {
@@ -444,14 +444,16 @@ export default function OnboardPage() {
       const stored = readFamilySession(ownerId)
       setHasPaused(Boolean(stored.sid))
       setDemo(false)
-      if (stored.sid && (stored.step === 'diagnostic' || new URLSearchParams(window.location.search).get('resume') === '1')) {
+      const params = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null
+      const wantsResume = params?.get('resume') === '1'
+      if (stored.sid && (stored.step === 'diagnostic' || wantsResume)) {
         resumeOnEntry(stored.sid)
         return
       }
-      const wantsAutoStart = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('autostart') === '1'
-      if (wantsAutoStart && !stored.sid && !autoStartRef.current) {
+      const wantsAutoStart = params?.get('autostart') === '1'
+      if ((wantsAutoStart || wantsResume) && !stored.sid && !autoStartRef.current) {
         autoStartRef.current = true
-        autoStartOnEntry()
+        autoStartOnEntry(!wantsAutoStart && wantsResume)
       }
       return
     }
@@ -583,7 +585,7 @@ export default function OnboardPage() {
     questionShownAt.current = Date.now()
     setConceptName(res.concept_name || '')
     setAnswerFormat(formatForQuestion(res))
-    setQuestionCount(1)
+    setQuestionCount((res.progress?.answered ?? 0) + 1)
     setProgress(res.progress ?? null)
     setAccuracy({ correct: 0, total: 0 })
     setLastResult(null)
@@ -595,7 +597,7 @@ export default function OnboardPage() {
     setFinished(false)
     setSkipCount(0)
     setRetryAvailable(false)
-    setRetrying(false)
+    setRetrying(Boolean(res.work_id?.endsWith('.true')))
     setRetryConcept('')
     setStep('diagnostic')
   }
@@ -628,8 +630,11 @@ export default function OnboardPage() {
     return true
   }
 
-  async function startDiagnostic() {
+  async function startDiagnostic(opts?: { resumeOnly?: boolean }) {
     if (isFamily) {
+      if (opts?.resumeOnly && !getToken() && !getGuestId()) {
+        return
+      }
       setLoading(true)
       setFamilyError('')
       setPausedByParent(false)
@@ -643,7 +648,9 @@ export default function OnboardPage() {
         }
         const ownerId = currentFamilyOwnerId()
         familyOwnerRef.current = ownerId
-        const res = await startGoalDiagnostic(FAMILY_GOAL_CONCEPTS)
+        const res = opts?.resumeOnly
+          ? await startGoalDiagnostic(FAMILY_GOAL_CONCEPTS, { resumeOnly: true })
+          : await startGoalDiagnostic(FAMILY_GOAL_CONCEPTS)
         if (res.done) {
           if (res.session_id) {
             sessionId.current = res.session_id
@@ -670,6 +677,22 @@ export default function OnboardPage() {
         beginSession(res)
       } catch (err) {
         if (handleFamilyPause(err, Boolean(readFamilySession(currentFamilyOwnerId()).sid))) return
+        const status = getErrorStatus(err)
+        if (opts?.resumeOnly && status === 404) {
+          setHasPaused(false)
+          setResumeApplied(false)
+          setStep('welcome')
+          setFamilyError('')
+          return
+        }
+        if (status === 409) {
+          clearFamilySession(familyOwnerRef.current || currentFamilyOwnerId())
+          setHasPaused(false)
+          setResumeApplied(true)
+          setStep('welcome')
+          setFamilyError('Your starting check is already complete.')
+          return
+        }
         setFamilyError('Could not start your check right now. Please try again.')
       } finally {
         setLoading(false)

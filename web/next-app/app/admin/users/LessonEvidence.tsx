@@ -994,7 +994,7 @@ export default function LessonEvidence({
                 <ExampleRecord family={family} heading={formatRecentHeading(weekly.example, family)} example={weekly.example} />
               )}
               <div data-report-block="" className="space-y-1 min-w-0 break-words">
-                <p data-report-text="h3" className="font-medium">Retention · {retentionStatusText}</p>
+                <p data-report-text="h3" className="font-medium">{family ? 'Two-digit multiplication retention' : 'Retention'} · {retentionStatusText}</p>
                 {!family && <p>{weekly.retention.summary}</p>}
                 {family && weekly.retention.previous && weekly.retention.latest && (weekly.retention.checks ?? 0) > 2 && (
                   <p data-report-text="">Most recent 2 of {weekly.retention.checks} reviews across this lesson</p>

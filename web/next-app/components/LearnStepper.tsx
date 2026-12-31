@@ -274,6 +274,7 @@ const PRACTICE_ROLES: Record<string, readonly string[]> = {
     'place_millions_tens',
     'place_millions_ones',
   ],
+  'arith.mult.tables#0': ['mult_tables_upper', 'mult_tables_lower'],
   'arith.div.concept#0': ['div_sharing_unit', 'div_sharing_calc'],
   'arith.div.concept#1': ['div_grouping_unit', 'div_grouping_calc'],
   'frac.ops.compare#1': ['compare_reason', 'whole_size', 'whole_unknown'],
