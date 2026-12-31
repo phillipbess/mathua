@@ -548,6 +548,9 @@ func (e *Engine) recommendNext(studentID string, exclude []string, dueCount func
 				req.SoftInterferencePenalty = 0.25
 			}
 		}
+		if bonus := e.grade4NewPriorityBonus(progress); len(bonus) > 0 {
+			req.NewPriorityBonus = bonus
+		}
 	}
 	// When no eligible non-placement concepts remain, scheduler.Recommend returns its
 	// "graph" sentinel card, which server.studyChoice refines via refineGrade4EndState.

@@ -94,6 +94,13 @@ type Session struct {
 	focus map[string]bool
 	// maxQuestions optionally lowers the session probe ceiling (0 uses native maxTotalQuestions).
 	maxQuestions int
+	// upperExpanded records that adaptive upper-tier focus expansion has already
+	// been evaluated for this compact session (persisted across restarts).
+	upperExpanded bool
+	// upperChallenges marks upper-tier challenge focus anchors that are served
+	// at upper difficulty (0.7) and settle on a single fluent correct answer
+	// while still taking full follow-up probes on a miss or slow response.
+	upperChallenges map[string]bool
 	// retryUsed marks that the pending question's "silly mistake" retry was
 	// consumed; reset whenever NextQuestion serves a new problem.
 	retryUsed bool
@@ -213,9 +220,11 @@ type Snapshot struct {
 	// Focus survives a restart with the rest of the model. Without it a resumed
 	// run would fall back to probing the foundations first, which is the
 	// behaviour the focus exists to avoid.
-	Focus        map[string]bool `json:"focus,omitempty"`
-	MaxQuestions int             `json:"max_questions,omitempty"`
-	TotalAsked   int             `json:"total_asked"`
+	Focus           map[string]bool `json:"focus,omitempty"`
+	MaxQuestions    int             `json:"max_questions,omitempty"`
+	UpperExpanded   bool            `json:"upper_expanded,omitempty"`
+	UpperChallenges map[string]bool `json:"upper_challenges,omitempty"`
+	TotalAsked      int             `json:"total_asked"`
 	RetryUsed    bool            `json:"retry_used"`
 	Theta        float64         `json:"theta,omitempty"`
 	SE           float64         `json:"se,omitempty"`
@@ -262,6 +271,8 @@ func (s *Session) Encode() ([]byte, error) {
 		SupplementalCount: s.supplementalCount,
 		Focus:             s.focus,
 		MaxQuestions:      s.maxQuestions,
+		UpperExpanded:     s.upperExpanded,
+		UpperChallenges:   s.upperChallenges,
 		TotalAsked:        s.totalAsked,
 		RetryUsed:         s.retryUsed,
 		Theta:             s.theta,
@@ -311,6 +322,8 @@ func (e *Engine) Decode(data []byte) (*Session, error) {
 		prevConceptID:     snap.PrevConceptID,
 		focus:             snap.Focus,
 		maxQuestions:      snap.MaxQuestions,
+		upperExpanded:     snap.UpperExpanded,
+		upperChallenges:   orFalse(snap.UpperChallenges),
 		prevConceptName:   snap.PrevConceptName,
 		beliefs:           orZero(snap.Beliefs),
 		confidence:        orZero(snap.Confidence),
@@ -757,9 +770,17 @@ func (e *Engine) prerequisiteGapLocked(s *Session) string {
 // pickByInfoGain selects the highest-gain cover concept not yet settled.
 func (e *Engine) pickByInfoGain(s *Session) string {
 	cover := e.compressedCover(s)
-	coverSet := make(map[string]bool, len(cover))
+	coverSet := make(map[string]bool, len(cover)+len(s.focus))
 	for _, c := range cover {
 		coverSet[c.ID] = true
+	}
+	if s.maxQuestions > 0 {
+		for _, c := range s.order {
+			if s.focus[c.ID] && !coverSet[c.ID] {
+				cover = append(cover, c)
+				coverSet[c.ID] = true
+			}
+		}
 	}
 	best := ""
 	bestScore := -1.0
@@ -813,10 +834,17 @@ func (e *Engine) NextQuestion(s *Session) (*generator.Problem, string, error) {
 		return nil, "", nil
 	}
 	s.probeCounts[cid]++
-	// Vary difficulty: start low, increase on later probes.
+	// Vary difficulty: start low, increase on later probes. Upper-tier challenge
+	// anchors open directly at grade-level challenge difficulty (0.7).
 	difficulty := 0.3
+	if s.upperChallenges[cid] {
+		difficulty = 0.7
+	}
 	if s.probeCounts[cid] >= 2 {
 		difficulty = 0.6
+		if s.upperChallenges[cid] {
+			difficulty = 0.8
+		}
 	}
 	if s.probeCounts[cid] >= 3 {
 		difficulty = 0.8
@@ -922,7 +950,16 @@ func (e *Engine) RetryServe(s *Session, conceptID string) (*generator.Problem, s
 	s.Attempts = s.Attempts[:n-1]
 	s.totalCount[last.ConceptID]--
 	s.totalAsked--
-	s.beliefs = last.BeliefSnapshot
+	restored := make(map[string]float64, len(last.BeliefSnapshot)+len(s.order))
+	for id, b := range last.BeliefSnapshot {
+		restored[id] = b
+	}
+	for _, c := range s.order {
+		if _, ok := restored[c.ID]; !ok {
+			restored[c.ID] = 0.5
+		}
+	}
+	s.beliefs = restored
 	s.doneSet[last.ConceptID] = s.totalCount[last.ConceptID] >= 2
 	e.updateThetaLocked(s)
 	if s.LastConceptID != "" && s.probeCounts[s.LastConceptID] > 0 {
@@ -1062,9 +1099,21 @@ func (e *Engine) recordTimed(s *Session, conceptID string, correct bool, elapsed
 	// Confidence: 2 probes settle a concept.
 	s.confidence[conceptID] = math.Min(1.0, float64(s.probeCounts[conceptID])*0.5)
 
-	// Settle concepts at 2 probes; low-confidence ones are revisited by
-	// supplementalDiagnostic (up to maxSupplementalProbes extra each).
-	s.doneSet[conceptID] = s.totalCount[conceptID] >= 2
+	// Settle concepts at 2 probes; an upper-tier challenge probe answered
+	// correctly and fluently at upper difficulty settles in 1 probe (carrying
+	// equivalent prerequisite propagation so its direct foundations enter
+	// provisional reachability without extra probe burden). A miss or slow
+	// answer keeps full 2-probe follow-up.
+	if s.upperChallenges[conceptID] && correct && fast && s.totalCount[conceptID] == 1 {
+		if s.beliefs[conceptID] < 0.80 {
+			s.beliefs[conceptID] = 0.80
+		}
+		e.propagateEvidence(s, conceptID, true, slowFactor)
+		s.confidence[conceptID] = 1.0
+		s.doneSet[conceptID] = true
+	} else {
+		s.doneSet[conceptID] = s.totalCount[conceptID] >= 2
+	}
 
 	if s.shouldStop() {
 		s.State = StateDone
@@ -1210,6 +1259,112 @@ func (s *Session) SetMaxQuestions(limit int) {
 	}
 }
 
+// UpperExpanded reports whether adaptive upper-tier expansion has already run.
+func (s *Session) UpperExpanded() bool {
+	s.Lock()
+	defer s.Unlock()
+	return s.upperExpanded
+}
+
+// MarkUpperExpanded marks adaptive upper-tier expansion as evaluated.
+func (s *Session) MarkUpperExpanded() {
+	s.Lock()
+	defer s.Unlock()
+	s.upperExpanded = true
+}
+
+// RemainingBudget returns how many probes remain before the session ceiling.
+func (s *Session) RemainingBudget() int {
+	s.Lock()
+	defer s.Unlock()
+	rem := s.maxLimit() - s.totalAsked
+	if rem < 0 {
+		return 0
+	}
+	return rem
+}
+
+// FocusIDs returns a sorted snapshot of the session's focus concept IDs.
+func (s *Session) FocusIDs() []string {
+	s.Lock()
+	defer s.Unlock()
+	out := make([]string, 0, len(s.focus))
+	for id := range s.focus {
+		out = append(out, id)
+	}
+	sort.Strings(out)
+	return out
+}
+
+// IsSettled reports whether conceptID has already settled in this session.
+func (s *Session) IsSettled(conceptID string) bool {
+	s.Lock()
+	defer s.Unlock()
+	return s.doneSet[conceptID]
+}
+
+// AttemptsSnapshot returns a shallow copy of recorded session attempts.
+func (s *Session) AttemptsSnapshot() []Attempt {
+	s.Lock()
+	defer s.Unlock()
+	out := make([]Attempt, len(s.Attempts))
+	copy(out, s.Attempts)
+	return out
+}
+
+// ExpandFocus appends newly unlocked concepts to the session order, marks
+// extraFocusIDs as focus targets and reopens probing if remaining budget allows.
+func (s *Session) ExpandFocus(extraPath []*concepts.Concept, extraFocusIDs []string) bool {
+	s.Lock()
+	defer s.Unlock()
+	if s.upperExpanded {
+		return false
+	}
+	s.upperExpanded = true
+	if len(extraFocusIDs) == 0 || s.totalAsked >= s.maxLimit() {
+		return false
+	}
+	if s.beliefs == nil {
+		s.beliefs = make(map[string]float64, len(extraPath))
+	}
+	existing := make(map[string]bool, len(s.order))
+	for _, c := range s.order {
+		existing[c.ID] = true
+	}
+	for _, c := range extraPath {
+		if c == nil || existing[c.ID] {
+			continue
+		}
+		existing[c.ID] = true
+		s.order = append(s.order, c)
+		if _, ok := s.beliefs[c.ID]; !ok {
+			s.beliefs[c.ID] = 0.5
+		}
+	}
+	if s.focus == nil {
+		s.focus = make(map[string]bool, len(extraFocusIDs))
+	}
+	if s.upperChallenges == nil {
+		s.upperChallenges = make(map[string]bool, len(extraFocusIDs))
+	}
+	addedUnsettled := false
+	for _, id := range extraFocusIDs {
+		if !existing[id] {
+			continue
+		}
+		s.focus[id] = true
+		s.upperChallenges[id] = true
+		if !s.doneSet[id] {
+			addedUnsettled = true
+		}
+	}
+	if addedUnsettled && s.totalAsked < s.maxLimit() {
+		s.State = StateProbing
+		return true
+	}
+	return false
+}
+
 func (s *Session) maxLimit() int {
 	if s.maxQuestions > 0 && s.maxQuestions < maxTotalQuestions {
 		return s.maxQuestions
@@ -1246,32 +1401,59 @@ func (s *Session) shouldStop() bool {
 	// anywhere and every covered concept propagated above beliefThreshold), exit
 	// early rather than asking redundant foundation probes.
 	if s.maxQuestions > 0 && len(s.focus) > 0 {
-		allFocusSettled := true
+		allFocusDone := true
+		allFocusStrong := true
 		for fid := range s.focus {
-			if !s.doneSet[fid] || s.beliefs[fid] < 0.75 {
-				allFocusSettled = false
+			if !s.doneSet[fid] {
+				allFocusDone = false
+				allFocusStrong = false
 				break
 			}
+			if s.beliefs[fid] < 0.75 {
+				allFocusStrong = false
+			}
 		}
-		if allFocusSettled {
-			noMisses := true
+		if allFocusDone {
+			totalMisses := 0
+			singleSlipConcept := ""
+			prereqMissed := false
 			for _, att := range s.Attempts {
 				if !att.Correct {
-					noMisses = false
-					break
+					totalMisses++
+					singleSlipConcept = att.ConceptID
+					if !s.focus[att.ConceptID] {
+						prereqMissed = true
+					}
 				}
 			}
-			allCoverKnown := noMisses
-			if allCoverKnown {
+			if allFocusStrong && totalMisses == 0 {
+				allCoverKnown := true
 				for _, c := range cover {
 					if s.beliefs[c.ID] < beliefThreshold {
 						allCoverKnown = false
 						break
 					}
 				}
+				if allCoverKnown {
+					return true
+				}
 			}
-			if allCoverKnown {
-				return true
+			// After upper-tier expansion settles, a single isolated slip on one
+			// focus anchor (1 pass + 1 miss, zero misses elsewhere, all other
+			// focus anchors strong and zero prerequisite misses) should finish
+			// cleanly rather than dragging the learner through deep foundations.
+			if s.upperExpanded && totalMisses == 1 && !prereqMissed &&
+				s.focus[singleSlipConcept] && s.correctCount[singleSlipConcept] >= 1 {
+				othersStrong := true
+				for fid := range s.focus {
+					if fid != singleSlipConcept && s.beliefs[fid] < 0.75 {
+						othersStrong = false
+						break
+					}
+				}
+				if othersStrong {
+					return true
+				}
 			}
 		}
 	}

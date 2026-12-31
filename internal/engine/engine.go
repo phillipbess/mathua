@@ -3702,6 +3702,9 @@ func (e *Engine) SubmitDiagnosticAnswerTimed(s *diagnostic.Session, conceptID st
 		elapsed = -2
 	}
 	e.diag.RecordAnswerTimed(s, conceptID, correct, elapsed, e.accommodatedThreshold(studentID, timeThresh))
+	if e.grade4 {
+		e.maybeExpandGrade4UpperPlacement(s, studentID)
+	}
 }
 
 // SubmitDiagnosticDontKnow records an admitted unknown ("I don't know"
@@ -3712,6 +3715,101 @@ func (e *Engine) SubmitDiagnosticDontKnow(s *diagnostic.Session, conceptID strin
 	studentID = s.StudentID
 	s.Unlock()
 	e.diag.RecordDontKnow(s, conceptID, elapsed, e.accommodatedThreshold(studentID, timeThresh))
+	if e.grade4 {
+		e.maybeExpandGrade4UpperPlacement(s, studentID)
+	}
+}
+
+// maybeExpandGrade4UpperPlacement uses remaining compact-placement capacity to
+// probe upper Grade 4 anchors on strands where the learner cleared the initial
+// mid-tier anchors cleanly and fluently. Struggling or severely slow strands
+// are never expanded.
+func (e *Engine) maybeExpandGrade4UpperPlacement(s *diagnostic.Session, studentID string) {
+	if !e.grade4 || s == nil || s.UpperExpanded() || e.planner == nil || !concepts.HasGrade4Catalog(e.dag) {
+		return
+	}
+	initialAnchors := []string{
+		"arith.mult.double",
+		"arith.sub.zeros",
+		"arith.round.thousands",
+		"frac.ops.compare",
+	}
+	focusSet := make(map[string]bool)
+	for _, id := range s.FocusIDs() {
+		focusSet[id] = true
+	}
+	for _, anchor := range initialAnchors {
+		if !focusSet[anchor] || !s.IsSettled(anchor) {
+			return
+		}
+	}
+	rem := s.RemainingBudget()
+	if rem < 2 {
+		s.MarkUpperExpanded()
+		return
+	}
+	attempts := s.AttemptsSnapshot()
+	type anchorStats struct {
+		total  int
+		misses int
+		slow   int
+	}
+	stats := make(map[string]*anchorStats, len(initialAnchors))
+	for _, att := range attempts {
+		st, ok := stats[att.ConceptID]
+		if !ok {
+			st = &anchorStats{}
+			stats[att.ConceptID] = st
+		}
+		st.total++
+		if !att.Correct {
+			st.misses++
+		} else if e.isGrade4SeverelySlowDiagnostic(studentID, att.ConceptID, att.ElapsedSeconds) {
+			st.slow++
+		}
+	}
+	cleanFluent := func(cid string) bool {
+		st := stats[cid]
+		return st != nil && st.total >= 2 && st.misses == 0 && st.slow == 0
+	}
+	arithClean := cleanFluent("arith.mult.double") && cleanFluent("arith.sub.zeros")
+	roundClean := cleanFluent("arith.round.thousands")
+	fracClean := cleanFluent("frac.ops.compare")
+	var extra []string
+	if arithClean {
+		extra = append(extra, "arith.div.remainder", "arith.mult.area_model")
+	}
+	if fracClean {
+		extra = append(extra, "frac.add.same")
+	}
+	if arithClean && roundClean && fracClean {
+		extra = append(extra, "geo.basic.angles")
+	}
+	if len(extra) == 0 {
+		s.MarkUpperExpanded()
+		return
+	}
+	if len(extra) > rem {
+		extra = extra[:rem]
+	}
+	path, err := e.planner.PrerequisitesOf(extra)
+	if err != nil || path == nil {
+		s.MarkUpperExpanded()
+		return
+	}
+	s.ExpandFocus(path.Concepts, extra)
+}
+
+func (e *Engine) isGrade4SeverelySlowDiagnostic(studentID, conceptID string, elapsed float64) bool {
+	if elapsed <= 0 || e.dag == nil {
+		return false
+	}
+	thresh := 10.0
+	if c := e.dag.Concept(conceptID); c != nil && c.MasteryThreshold.AvgTimeSeconds > 0 {
+		thresh = c.MasteryThreshold.AvgTimeSeconds
+	}
+	thresh = e.accommodatedThreshold(studentID, thresh)
+	return thresh > 0 && elapsed > 2.5*thresh
 }
 
 // SettleDiagnosticCurrent settles the session's pending question without
@@ -3808,9 +3906,10 @@ func (e *Engine) ApplyGoalResults(studentID string, session *diagnostic.Session)
 	var directPassed map[string]bool
 	if e.grade4 {
 		type diagAgg struct {
-			hasMiss     bool
-			hasPass     bool
-			allFastPass bool
+			hasMiss         bool
+			hasPass         bool
+			allFastPass     bool
+			allSeverelySlow bool
 		}
 		order := make([]string, 0, len(attempts))
 		byConcept := make(map[string]*diagAgg, len(attempts))
@@ -3818,7 +3917,7 @@ func (e *Engine) ApplyGoalResults(studentID string, session *diagnostic.Session)
 		for _, att := range attempts {
 			agg, ok := byConcept[att.ConceptID]
 			if !ok {
-				agg = &diagAgg{allFastPass: true}
+				agg = &diagAgg{allFastPass: true, allSeverelySlow: true}
 				byConcept[att.ConceptID] = agg
 				order = append(order, att.ConceptID)
 			}
@@ -3827,9 +3926,13 @@ func (e *Engine) ApplyGoalResults(studentID string, session *diagnostic.Session)
 				if !att.Fast {
 					agg.allFastPass = false
 				}
+				if !e.isGrade4SeverelySlowDiagnostic(studentID, att.ConceptID, att.ElapsedSeconds) {
+					agg.allSeverelySlow = false
+				}
 			} else {
 				agg.hasMiss = true
 				agg.allFastPass = false
+				agg.allSeverelySlow = false
 			}
 		}
 		for _, cid := range order {
@@ -3860,6 +3963,14 @@ func (e *Engine) ApplyGoalResults(studentID string, session *diagnostic.Session)
 			case agg.hasMiss:
 				status = string(mastery.StatusUnseen)
 				weakness = 0.8
+			case agg.hasPass && agg.allSeverelySlow:
+				// Accurate responses that take far longer than the accommodated
+				// fluency threshold indicate strong reasoning with weak fluency.
+				// Keep the skill in LEARNING so targeted fluency support follows
+				// without marking the learner wrong or inflating weakness.
+				status = string(mastery.StatusLearning)
+				weakness = 0.35
+				existing.IsProvisional = false
 			case agg.allFastPass || agg.hasPass:
 				// Under Grade 4 placement, answering every probe on a concept
 				// correctly clears it provisionally even when a 9-year-old
@@ -3998,10 +4109,11 @@ func (e *Engine) ApplyGoalResults(studentID string, session *diagnostic.Session)
 	if e.diag != nil {
 		report := e.diag.Report(session)
 		if report != nil && len(report.ConditionallyCompleted) > 0 {
-			if e.grade4 && len(directPassed) > 0 {
+			if e.grade4 {
 				filtered := make([]string, 0, len(report.ConditionallyCompleted))
 				for _, raw := range report.ConditionallyCompleted {
-					if directPassed[e.resolveConceptID(raw)] {
+					resolved := e.resolveConceptID(raw)
+					if directPassed[resolved] || attempted[resolved] || attempted[raw] {
 						continue
 					}
 					filtered = append(filtered, raw)

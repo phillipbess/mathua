@@ -159,6 +159,9 @@ type RecommendInput struct {
 	// affecting due reviews, remediation, practice or resume.
 	RecentInterferenceGroups map[string]bool
 	SoftInterferencePenalty  float64
+	// NewPriorityBonus optionally adjusts tie-breaking priority among unseen
+	// new lessons only (never reviews, remediation, practice or resume).
+	NewPriorityBonus map[string]float64
 }
 
 // RecommendCaps bound the set. Five is the number of cards the existing shelf shows, so the
@@ -467,6 +470,9 @@ func (s *Scheduler) conceptRecommendations(in RecommendInput, now time.Time, cap
 		if isUnseenNew && in.SoftInterferencePenalty > 0 && c.Concept.InterferenceGroup != "" &&
 			in.RecentInterferenceGroups[c.Concept.InterferenceGroup] {
 			priority -= in.SoftInterferencePenalty
+		}
+		if isUnseenNew && in.NewPriorityBonus != nil {
+			priority += in.NewPriorityBonus[c.Concept.ID]
 		}
 		r := s.render(c.Concept, kind, reason, priority)
 		r.bucket = b
