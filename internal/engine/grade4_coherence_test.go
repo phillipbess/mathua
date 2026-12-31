@@ -6349,6 +6349,103 @@ func TestGrade4BlindReviewHoldRepairsAndSentinelGuards(t *testing.T) {
 	if res := eng.GradeAnswerForQuestion("frac.basics.equivalent", qEq, "4/8", "2/4"); res.Correct || !strings.Contains(res.Feedback, "value matches") {
 		t.Fatalf("M2: expected 2/4 to fail with equivalent-value scaling cue on %q: %+v", qEq, res)
 	}
+
+	t.Run("ReviewSkipsPriorMissedPrompt", func(t *testing.T) {
+		const missedStem = "A spinner arrow turns through 7/12 of a full 360-degree circle. How many degrees did it turn?"
+		const missedRecorded = missedStem + "\n\nA) 30 degrees\n\nB) 120 degrees\n\nC) 210 degrees\n\nD) 240 degrees"
+		const missedShuffled = missedStem + "\n\nA) 135 degrees\n\nB) 270 degrees\n\nC) 210 degrees\n\nD) 225 degrees"
+		const freshPrompt = "A clock dial hand turns through 2/3 of a full 360-degree circle. How many degrees did it turn?\n\nA) 72 degrees\n\nB) 120 degrees\n\nC) 240 degrees\n\nD) 270 degrees"
+
+		runCase := func(t *testing.T, grade4 bool, recordPriorMiss bool) *engine.Question {
+			t.Helper()
+			if grade4 {
+				t.Setenv("MATHUA_GRADE4", "1")
+			} else {
+				t.Setenv("MATHUA_GRADE4", "0")
+			}
+			dag, err := concepts.LoadDir(filepath.Join("..", "..", "data", "concepts"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			store, err := storage.NewSQLiteStore(":memory:")
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { store.Close() })
+			reg := generator.NewRegistry()
+			calls := 0
+			reg.Register("geo.basic.angles", reviewSeqGen{
+				fn: func() generator.Problem {
+					calls++
+					if calls == 1 {
+						return generator.Problem{Question: missedShuffled, Answer: "210 degrees", Explanation: "7 x 30 = 210."}
+					}
+					return generator.Problem{Question: freshPrompt, Answer: "240 degrees", Explanation: "2 x 120 = 240."}
+				},
+			})
+			e := engine.New(store, dag, reg, nil, nil)
+			st, err := store.CreateStudent("review-fresh-miss")
+			if err != nil {
+				t.Fatal(err)
+			}
+			past := time.Now().UTC().Add(-48 * time.Hour)
+			due := time.Now().UTC().Add(-1 * time.Hour)
+			if err := store.UpsertProgress(&storage.ConceptProgress{
+				StudentID: st.ID, ConceptID: "geo.basic.points_lines",
+				Status: "MASTERED", Streak: 5, Attempts: 5, MasteredAt: &past, LastAttempted: &past,
+			}); err != nil {
+				t.Fatal(err)
+			}
+			if err := store.UpsertProgress(&storage.ConceptProgress{
+				StudentID: st.ID, ConceptID: "geo.basic.angles",
+				Status: "MASTERED", Streak: 5, Attempts: 6,
+				SM2EFactor: 2.5, SM2Interval: 2, SM2Repetitions: 1,
+				MasteredAt: &past, LastAttempted: &past, LastReviewed: &past, NextReviewDue: &due,
+			}); err != nil {
+				t.Fatal(err)
+			}
+			sess, err := store.CreateSession(st.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if recordPriorMiss {
+				if _, err := store.RecordAttempt(storage.AttemptEntry{
+					SessionID: sess.ID, StudentID: st.ID, ConceptID: "geo.basic.angles",
+					Question: missedRecorded, Answer: "A", Expected: "210 degrees",
+					Correct: false, Source: "practice", Timestamp: past,
+				}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			q, err := e.NextReviewQuestion(sess.ID, st.ID)
+			if err != nil || q == nil {
+				t.Fatalf("NextReviewQuestion(grade4=%v, priorMiss=%v): q=%+v err=%v", grade4, recordPriorMiss, q, err)
+			}
+			return q
+		}
+
+		// Grade 4 with a prior missed practice prompt must skip the disclosed stem
+		// (even with shuffled options) and serve the fresh review item.
+		if q := runCase(t, true, true); q.Question != freshPrompt {
+			t.Fatalf("Grade 4 review repeated previously missed stem: got %q, want %q", q.Question, freshPrompt)
+		}
+		// Nearby valid control: a learner with no prior attempt still gets the first draw.
+		if q := runCase(t, true, false); q.Question != missedShuffled {
+			t.Fatalf("Grade 4 review without prior miss should serve first draw: got %q", q.Question)
+		}
+		// Flag-off control: upstream review generation remains untouched.
+		if q := runCase(t, false, true); q.Question != missedShuffled {
+			t.Fatalf("flag-off review must stay unchanged: got %q", q.Question)
+		}
+	})
+}
+
+type reviewSeqGen struct {
+	fn func() generator.Problem
+}
+
+func (g reviewSeqGen) Generate(generator.GeneratorContext) generator.Problem {
+	return g.fn()
 }
 
 // TestGrade4AnswerIntegrityFormatAndGradingSentinel locks EU-01 end to end across

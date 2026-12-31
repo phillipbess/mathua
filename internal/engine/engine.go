@@ -1107,14 +1107,14 @@ func (e *Engine) NextReviewQuestion(sessionID, studentID string) (*Question, err
 			prob.Explanation = product.ReviewExplanation(prob.Answer)
 		}
 	} else {
-		seenCorrect := map[string]bool(nil)
+		seenPrompts := map[string]bool(nil)
 		if e.grade4 && studentID != "" && e.repo != nil {
 			if rows, rerr := e.repo.GetAttemptsForStudent(studentID); rerr == nil && len(rows) > 0 {
-				seenCorrect = make(map[string]bool)
+				seenPrompts = make(map[string]bool)
 				for _, r := range rows {
-					if r.ConceptID == next.Concept.ID && r.Correct {
+					if r.ConceptID == next.Concept.ID {
 						if k := Grade4PromptKey(r.Question); k != "" {
-							seenCorrect[k] = true
+							seenPrompts[k] = true
 						}
 					}
 				}
@@ -1125,7 +1125,7 @@ func (e *Engine) NextReviewQuestion(sessionID, studentID string) (*Question, err
 			return nil, fmt.Errorf("generate problem: %w", err)
 		}
 		maxRetries := 3
-		if len(seenCorrect) > 0 {
+		if len(seenPrompts) > 0 {
 			maxRetries = 16
 		}
 		prevKey := ""
@@ -1138,9 +1138,9 @@ func (e *Engine) NextReviewQuestion(sessionID, studentID string) (*Question, err
 			}
 			if e.grade4 {
 				k := Grade4PromptKey(q)
-				return (prevKey != "" && k == prevKey) || seenCorrect[k]
+				return (prevKey != "" && k == prevKey) || seenPrompts[k]
 			}
-			return seenCorrect[strings.TrimSpace(q)]
+			return seenPrompts[strings.TrimSpace(q)]
 		}
 		for i := 0; i < maxRetries && isRepeat(prob.Question); i++ {
 			ctx.Seed = seedBase + int64(i+1)
