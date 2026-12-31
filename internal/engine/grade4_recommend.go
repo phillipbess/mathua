@@ -19,13 +19,19 @@ func (e *Engine) grade4NewPriorityBonus(progress map[string]*storage.ConceptProg
 	placementClearedCore := 0
 	masteredCore := 0
 	for cid, p := range progress {
-		if p == nil || !concepts.IsGrade4Core(cid) {
+		if p == nil {
+			continue
+		}
+		if p.PlacementSeeded && (p.Status == string(mastery.StatusLearning) || p.WeaknessScore >= 0.2) {
+			return nil
+		}
+		if !concepts.IsGrade4Core(cid) {
 			continue
 		}
 		if !p.PlacementSeeded && p.Status == string(mastery.StatusMastered) {
 			masteredCore++
 		}
-		if p.PlacementSeeded && (p.Status == string(mastery.StatusPracticing) || p.Status == string(mastery.StatusMastered)) && p.WeaknessScore < 0.2 {
+		if p.PlacementSeeded && p.Attempts == 0 && p.Status == string(mastery.StatusPracticing) && p.WeaknessScore < 0.2 {
 			placementClearedCore++
 		}
 	}

@@ -62,6 +62,28 @@ func TestGrade4NewPriorityBonusLaunchCutoff(t *testing.T) {
 		t.Fatalf("expected nil bonus once masteredCore=5, got %d entries", len(got))
 	}
 
+	// Practiced placement-seeded rows (Attempts > 0, e.g. repaired after a
+	// placement miss) must not count as placement-cleared anchors.
+	progPracticedSeed := map[string]*storage.ConceptProgress{
+		"arith.mult.double":     placed("arith.mult.double"),
+		"arith.sub.zeros":       {ConceptID: "arith.sub.zeros", Status: string(mastery.StatusPracticing), PlacementSeeded: true, Attempts: 3, WeaknessScore: 0.1},
+		"arith.round.thousands": placed("arith.round.thousands"),
+	}
+	if got := e.grade4NewPriorityBonus(progPracticedSeed); got != nil {
+		t.Fatalf("expected nil bonus when 3rd seeded core row has Attempts>0, got %d entries", len(got))
+	}
+
+	// Any unresolved placement gap (LEARNING or WeaknessScore >= 0.2) suppresses launch acceleration.
+	progGap := map[string]*storage.ConceptProgress{
+		"arith.mult.double":     placed("arith.mult.double"),
+		"arith.sub.zeros":       placed("arith.sub.zeros"),
+		"arith.round.thousands": placed("arith.round.thousands"),
+		"frac.ops.compare":      {ConceptID: "frac.ops.compare", Status: string(mastery.StatusLearning), PlacementSeeded: true, WeaknessScore: 0.8},
+	}
+	if got := e.grade4NewPriorityBonus(progGap); got != nil {
+		t.Fatalf("expected nil bonus when a placement-seeded gap remains unresolved, got %d entries", len(got))
+	}
+
 	// Always nil when Grade 4 mode is off.
 	eOff := &Engine{dag: dag, grade4: false}
 	delete(progActive, "frac.add.same")
