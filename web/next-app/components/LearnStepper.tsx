@@ -24,6 +24,7 @@ import OAPracticeVisual from './grade4/OAPracticeVisual'
 import { LessonBoxes, sameScratchBoxes, scratchBoxDraft, type BoxUpdate } from './grade4/lessonBoxes'
 import Slice2PracticeVisual, { isSlice2InteractiveSubmission, questionExceedsTwoWholes, sanitizeHundredGridDraft, sanitizeMeasureDraft } from './grade4/Slice2PracticeVisual'
 import AdaptiveReteachPanel from './grade4/AdaptiveReteachPanel'
+import { stepByStepSubgoal } from '../lib/grade4AdaptiveReteach'
 import { parseChoices, problemStem, repeatsVerdict, stemWithoutChoices, substantiveGraderFeedback } from '../lib/choices'
 import ConceptReference from './ConceptReference'
 import PrerequisitePanel from './PrerequisitePanel'
@@ -278,6 +279,7 @@ const PRACTICE_ROLES: Record<string, readonly string[]> = {
   'arith.mult.tables#0': ['mult_tables_upper', 'mult_tables_lower'],
   'arith.div.concept#0': ['div_sharing_unit', 'div_sharing_calc'],
   'arith.div.concept#1': ['div_grouping_unit', 'div_grouping_calc'],
+  'frac.basics.parts#0': ['frac_parts_numerator', 'frac_parts_denominator'],
   'frac.ops.compare#1': ['compare_reason', 'whole_size', 'whole_unknown'],
   'geo.basic.angles#1': ['turn_fixed', 'turn_wider', 'turn_closer'],
   'geo.basic.angle_measure#0': ['measure_protractor', 'sketch_protractor'],
@@ -409,6 +411,13 @@ function sanitizeRetryFocus(value: unknown, answered: number, correct: number, c
   if (trimmed === 'regroup' && conceptId === 'arith.add.four_digit' && kpIndex === 2) return undefined
   return trimmed
 }
+
+const GRADE4_UPPER_TIERED_CONCEPTS = new Set([
+  'arith.mult.two_by_two',
+  'arith.compare.whole',
+  'frac.basics.equivalent',
+  'arith.div.interpret_remainder',
+])
 
 function subgoalSentence(value?: string): string {
   const step = value?.trim() ?? ''
@@ -739,6 +748,8 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
   // and its own bands here; see test/masteryAuthority.test.ts.
   const [band, setBand] = useState('')
   const [difficulty, setDifficulty] = useState(0.4)
+  const bufferDiffRef = useRef(0.4)
+  const sectionHadMissRef = useRef(false)
   const [consecutive, setConsecutive] = useState(0)
   const [misses, setMisses] = useState(0)
   const [sectionMisses, setSectionMisses] = useState(0)
@@ -1206,13 +1217,25 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
       const followUp = restoredRetryFocus ?? contrast
       const needsDecision = contrast || isGroupBDecisionFocus(restoredRetryFocus) || practiceRole(restoredRetryFocus, conceptId, resumed?.kp_index)
       const initialFetchCount = !savedPending && needsDecision ? 1 : 3
+      const initialDiff =
+        isFamilyMode &&
+        !savedPending &&
+        restoredSectionMisses === 0 &&
+        resumed &&
+        resumed.answered === resumed.correct &&
+        GRADE4_UPPER_TIERED_CONCEPTS.has(conceptId)
+          ? (resumed.consecutive === 1 ? 0.7 : startKp > 0 ? 0.55 : 0.4)
+          : 0.4
+      setDifficulty(initialDiff)
+      bufferDiffRef.current = initialDiff
+      sectionHadMissRef.current = restoredSectionMisses > 0 || (resumed ? resumed.answered > resumed.correct : false)
       const pr = await getLessonPractice(conceptId, initialFetchCount, {
         seed: Date.now() % 100000,
         // The server can recognize swapped operands and equivalent stories.
         // Exclude the saved problem and visible restored corrections from the
         // buffer, never from the screen.
         exclude: initialExclude.length > 0 ? initialExclude : undefined,
-        difficulty: 0.4,
+        difficulty: initialDiff,
         kp_ordinal: startKp + 1,
         focus: !savedPending ? followUp : undefined,
         lantern: conceptId === 'arith.mult.double' ? (lanternWall ? 'wall' : true) : undefined,
@@ -1445,6 +1468,8 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
     correctRef.current = 0
     consecutiveRef.current = 0
     setDifficulty(0.4)
+    bufferDiffRef.current = 0.4
+    sectionHadMissRef.current = false
     setConsecutive(0)
     setMisses(0)
     setSectionMisses(0)
@@ -1481,6 +1506,8 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
     correctRef.current = 0
     consecutiveRef.current = 0
     setDifficulty(0.4)
+    bufferDiffRef.current = 0.4
+    sectionHadMissRef.current = false
     setConsecutive(0)
     setMisses(0)
     setSectionMisses(0)
@@ -1600,13 +1627,18 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
         return null
       }
     }
-    if (buffer.length > 0) {
+    const staleTierBuffer =
+      family &&
+      GRADE4_UPPER_TIERED_CONCEPTS.has(conceptId) &&
+      Math.abs(diff - bufferDiffRef.current) >= 0.14
+    if (buffer.length > 0 && !staleTierBuffer) {
       const [head, ...rest] = buffer
       setBuffer(rest)
       if (rest.length < 2) {
         const epoch = practiceEpochRef.current
         refill(diff, seenRef.current, kpIndex + 1, epoch).then(fresh => {
           if (practiceEpochRef.current !== epoch) return
+          bufferDiffRef.current = diff
           seenRef.current = [...seenRef.current, ...fresh.map(q => q.question)].slice(-20)
           setBuffer(prev => [...prev, ...fresh].slice(0, 6))
         }).catch(() => {})
@@ -1614,9 +1646,14 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
       return head
     }
     try {
-      const epoch = practiceEpochRef.current
+      const epoch = staleTierBuffer ? practiceEpochRef.current + 1 : practiceEpochRef.current
+      if (staleTierBuffer) {
+        practiceEpochRef.current = epoch
+        setBuffer([])
+      }
       const fresh = await refill(diff, seenRef.current, kpIndex + 1, epoch)
       if (practiceEpochRef.current !== epoch) return null
+      bufferDiffRef.current = diff
       seenRef.current = [...seenRef.current, ...fresh.map(q => q.question)].slice(-20)
       const [head, ...rest] = fresh
       setBuffer(rest)
@@ -1744,17 +1781,23 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
     setConsecutive(0)
     consecutiveRef.current = 0
     setMisses(0)
+    const nextSectionDiff =
+      family && !sectionHadMissRef.current && GRADE4_UPPER_TIERED_CONCEPTS.has(conceptId)
+        ? 0.55
+        : 0.4
     setSectionMisses(0)
     sectionMissesRef.current = 0
+    sectionHadMissRef.current = false
     activeRetryFocusRef.current = undefined
-    setDifficulty(0.4)
+    setDifficulty(nextSectionDiff)
+    bufferDiffRef.current = nextSectionDiff
     // The old buffer belongs to the previous worked example. Fetch the new section
     // before announcing it, so a concept with nothing left anywhere goes straight to
     // the completion card instead of showing a heading and then nothing under it.
     setBuffer([])
     let fresh: PracticeQuestion[] = []
     try {
-      fresh = await refill(0.4, seenRef.current, ni + 1, epoch)
+      fresh = await refill(nextSectionDiff, seenRef.current, ni + 1, epoch)
       if (practiceEpochRef.current !== epoch) return
       seenRef.current = [...seenRef.current, ...fresh.map(q => q.question)].slice(-20)
     } catch {}
@@ -2038,8 +2081,16 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
       if (res.correct) {
         if (family) studyTimer.markActivity()
         const next = nextConsecVal
-        const nextDiff = Math.min(1.0, difficulty + 0.15)
         const priorMisses = sectionMissesRef.current
+        const nextDiff =
+          family &&
+          priorMisses === 0 &&
+          !sectionHadMissRef.current &&
+          !pendingFocusedCheck &&
+          next === 1 &&
+          GRADE4_UPPER_TIERED_CONCEPTS.has(conceptId)
+            ? Math.max(0.7, difficulty + 0.15)
+            : Math.min(1.0, difficulty + 0.15)
         const encouragement = family ? (pickLessonEncouragement(priorMisses) ?? undefined) : undefined
         if (family) {
           playCorrectAnswerSound()
@@ -2129,6 +2180,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
         if (family) {
           studyTimer.markActivity()
           sectionMissesRef.current = nextSectionMisses
+          sectionHadMissRef.current = true
           setSectionMisses(nextSectionMisses)
         }
         const m = misses + 1
@@ -3278,7 +3330,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
               {family && !locked && !blocked && sectionMisses >= 2 && !entries.some(
                 item => item.kind === 'q' && item.kpIndex === qe.kpIndex && item.feedback && !item.feedback.correct && (item.feedback.consecutiveMiss ?? 0) >= 2,
               ) && (() => {
-                const firstSubgoal = subgoalSentence(kps[qe.kpIndex]?.subgoals?.[0])
+                const firstSubgoal = stepByStepSubgoal(conceptId, qe.q.question, subgoalSentence(kps[qe.kpIndex]?.subgoals?.[0]))
                 return (
                   <>
                     <div data-testid="second-miss-scaffold" className="mt-3 rounded-lg border border-[#ffd479]/40 bg-[#12203a] p-3 text-[14.5px] leading-[1.55] text-[#eef4ff]">
@@ -3293,6 +3345,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
                       conceptId={conceptId}
                       question={qe.q.question}
                       consecutiveMiss={sectionMisses}
+                      subgoal={firstSubgoal}
                       isActiveQuestion
                     />
                   </>
@@ -3395,7 +3448,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
                   )}
                   {family && !qe.feedback.correct && (() => {
                     const secondMiss = (qe.feedback.consecutiveMiss ?? 0) >= 2
-                    const firstSubgoal = subgoalSentence(kps[qe.kpIndex]?.subgoals?.[0])
+                    const firstSubgoal = stepByStepSubgoal(conceptId, qe.q.question, subgoalSentence(kps[qe.kpIndex]?.subgoals?.[0]))
                     return (
                       <>
                         {missCue && (
@@ -3417,6 +3470,7 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
                               conceptId={conceptId}
                               question={qe.q.question}
                               consecutiveMiss={qe.feedback.consecutiveMiss ?? 0}
+                              subgoal={firstSubgoal}
                             />
                           </>
                         )}

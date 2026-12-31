@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { buildGuidedReconstruction, buildRepresentationShift } from '../../lib/grade4AdaptiveReteach'
 import { ReadAloudButton } from '../nightfall/LessonTools'
 
@@ -9,22 +9,36 @@ interface Props {
   question: string
   consecutiveMiss: number
   isActiveQuestion?: boolean
+  subgoal?: string
 }
 
 /**
  * Staged adaptive reteaching for Grade 4 lessons:
  * - Stage 2 (2 consecutive misses): changes representation / isolates the difficult step.
- * - Stage 3 (3+ consecutive misses): short ungraded guided reconstruction using concrete
- *   decomposed steps. Strictly local practice: never submits to the server and awards zero credit.
+ * - Stage 3 (3+ consecutive misses): short ungraded guided reconstruction tied strictly
+ *   to the missed skill, or an on-topic guided strategy card when no concrete numeric
+ *   sub-step applies. Strictly local practice: never submits to the server and awards zero credit.
  */
-export default function AdaptiveReteachPanel({ conceptId, question, consecutiveMiss, isActiveQuestion = false }: Props) {
+export default function AdaptiveReteachPanel({
+  conceptId,
+  question,
+  consecutiveMiss,
+  isActiveQuestion = false,
+  subgoal,
+}: Props) {
   const [stepInput, setStepInput] = useState('')
   const [status, setStatus] = useState<'idle' | 'ok' | 'hint'>('idle')
 
+  useEffect(() => {
+    setStepInput('')
+    setStatus('idle')
+  }, [conceptId, question, consecutiveMiss, isActiveQuestion])
+
   if (consecutiveMiss < 2) return null
 
+  const shift = buildRepresentationShift(conceptId, question, isActiveQuestion)
+
   if (consecutiveMiss === 2) {
-    const shift = buildRepresentationShift(conceptId, question, isActiveQuestion)
     return (
       <div
         data-testid="adaptive-reteach-shift"
@@ -40,6 +54,26 @@ export default function AdaptiveReteachPanel({ conceptId, question, consecutiveM
   }
 
   const recon = buildGuidedReconstruction(conceptId, question, isActiveQuestion)
+  if (!recon) {
+    const stepLine = subgoal?.trim()
+    return (
+      <div
+        data-testid="guided-reconstruction"
+        className="mt-2.5 rounded-lg border border-[#34d399]/45 bg-[#0f282a] p-3.5 text-[14.5px] leading-[1.55] text-[#eef4ff]"
+      >
+        <p className="text-xs font-semibold uppercase tracking-wider text-[#6ee7b7]">
+          Guided strategy check (practice only, not scored)
+        </p>
+        <p className="mt-1 font-semibold text-[#fff9ec]">{shift.heading}</p>
+        <p className="mt-1 text-[#dce7fa]">{shift.body}</p>
+        {stepLine && <p className="mt-1.5 text-[#ffe3a8]">Focus step: {stepLine}</p>}
+        <div className="mt-2">
+          <ReadAloudButton text={`${shift.heading}. ${shift.body}${stepLine ? ` Focus step: ${stepLine}` : ''}`} />
+        </div>
+      </div>
+    )
+  }
+
   const handleTryStep = () => {
     const cleaned = stepInput.trim().replace(/,/g, '')
     if (!cleaned) return

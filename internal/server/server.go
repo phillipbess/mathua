@@ -3345,6 +3345,13 @@ func g4AssessmentRoleAndKP(concept, question, expected string) (string, int) {
 		if strings.Contains(lower, "with denominator 100.") {
 			return "dec_rename_to_hundredths", 1
 		}
+	case "frac.basics.parts":
+		if strings.Contains(lower, "what is the numerator?") {
+			return "frac_parts_numerator", 1
+		}
+		if strings.Contains(lower, "what is the denominator?") {
+			return "frac_parts_denominator", 1
+		}
 	case "frac.ops.compare":
 		if strings.Contains(lower, "which statement gives a valid reason comparing") {
 			return "compare_reason", 2

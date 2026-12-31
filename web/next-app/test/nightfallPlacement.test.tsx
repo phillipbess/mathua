@@ -1163,7 +1163,7 @@ describe('Nightfall Grade 4 starting check on /onboard', () => {
     typeAnswer(field, '43')
     fireEvent.click(screen.getByRole('button', { name: 'Check answer' }))
     expect(await screen.findByText('Not quite.')).toBeInTheDocument()
-    expect(screen.getByText('Both tries will be saved for this question.')).toBeInTheDocument()
+    expect(screen.getByText('Each try is saved for this question.')).toBeInTheDocument()
     expect(screen.getByText('Question 2 of up to 20')).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: 'Let me try again' }))

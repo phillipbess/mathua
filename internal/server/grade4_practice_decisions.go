@@ -42,6 +42,8 @@ var g4Decisions = map[string]g4DecisionSection{
 	"div_sharing_calc":                 {"arith.div.concept", 1},
 	"div_grouping_unit":                {"arith.div.concept", 2},
 	"div_grouping_calc":                {"arith.div.concept", 2},
+	"frac_parts_numerator":             {"frac.basics.parts", 1},
+	"frac_parts_denominator":           {"frac.basics.parts", 1},
 	"compare_reason":                   {"frac.ops.compare", 2},
 	"whole_size":                       {"frac.ops.compare", 2},
 	"whole_unknown":                    {"frac.ops.compare", 2},
@@ -201,6 +203,15 @@ func g4PracticeDecision(concept string, kp int, p generator.Problem) string {
 		role = p.Facts["change"]
 	case "geo.basic.angle_measure":
 		role = p.Facts["kind"]
+	case "frac.basics.parts":
+		if kp == 1 {
+			low := strings.ToLower(p.Question)
+			if strings.Contains(low, "what is the numerator?") {
+				role = "frac_parts_numerator"
+			} else if strings.Contains(low, "what is the denominator?") {
+				role = "frac_parts_denominator"
+			}
+		}
 	case "frac.ops.compare":
 		role = p.Facts["kind"]
 		// A calculation with known wholes cannot be repaired by saying

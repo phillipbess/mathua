@@ -219,6 +219,8 @@ var arithmeticDecisions = []practiceDecisionCase{
 	{"arith.div.concept", 1, "div_sharing_calc", "shared equally among [0-9]+ rows\\. How many lights"},
 	{"arith.div.concept", 2, "div_grouping_unit", "lights in each row\\. What does"},
 	{"arith.div.concept", 2, "div_grouping_calc", "lights in each row\\. How many rows"},
+	{"frac.basics.parts", 1, "frac_parts_numerator", "what is the numerator\\?"},
+	{"frac.basics.parts", 1, "frac_parts_denominator", "what is the denominator\\?"},
 	{"arith.order_ops.basic", 1, "precedence", `^Evaluate: [0-9]+ [+-] [0-9]+ x [0-9]+`},
 	{"frac.ops.compare", 2, "compare_reason", "which statement gives a valid reason comparing"},
 	{"frac.ops.compare", 2, "whole_size", "\\bWho "},
@@ -2137,7 +2139,7 @@ func TestGrade4PracticeDecisionRecoverySentinel(t *testing.T) {
 	t.Run("short-round-coverage", checkShortRoundCoverage)
 	t.Run("course-wide-assessment-recovery", checkCourseWideAssessmentRecovery)
 	cases := append(append([]practiceDecisionCase{}, arithmeticDecisions...), measurementDecisions...)
-	if len(cases) != 79 || len(g4Decisions) != len(cases) {
+	if len(cases) != 81 || len(g4Decisions) != len(cases) {
 		t.Fatalf("decision coverage: %d cases for %d active roles", len(cases), len(g4Decisions))
 	}
 	seen := make(map[string]bool)
@@ -2520,10 +2522,10 @@ func checkCourseWideAssessmentRecovery(t *testing.T) {
 		}
 	})
 
-	// 3. Exhaustive 79-role parser parity: every generated prompt for every registered
+	// 3. Exhaustive 81-role parser parity: every generated prompt for every registered
 	// g4Decisions role must round-trip through g4AssessmentRoleAndKP with exact role and KP,
 	// plus non-decision mixed-section prompts must return ("", kp) and four_digit KP 4 must stay isolated from KP 1.
-	t.Run("exhaustive_79_role_parser_and_mixed_sections", func(t *testing.T) {
+	t.Run("exhaustive_81_role_parser_and_mixed_sections", func(t *testing.T) {
 		h, _ := durableFixture(t, true)
 		reg := h.app.eng.GetGeneratorRegistry()
 		allCases := append(append([]practiceDecisionCase{}, arithmeticDecisions...), measurementDecisions...)

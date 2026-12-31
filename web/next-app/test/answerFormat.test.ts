@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { familyAnswerHint, incompleteAnswerGuidance, editablePhoneDraft, formatForGradingType, formatForQuestion } from '../lib/answerFormat'
+import { buildGuidedReconstruction, buildRepresentationShift, extractPlaceTarget, stepByStepSubgoal } from '../lib/grade4AdaptiveReteach'
 
 describe('editable phone drafts', () => {
   it.each([
@@ -190,6 +191,50 @@ if (formsFile) {
     }
     expect(seen.size).toBe(230)
     expect(new Set(seen.values())).toEqual(new Set([12]))
+    expect([...violations], [...violations][0]).toEqual([])
+  })
+
+  it('keeps Stage 3 adaptive reteaching on-topic across every replayed Grade 4 section', () => {
+    const probes: { Topic: string; Question: string; KP: number }[] = JSON.parse(readFileSync(formsFile, 'utf8'))
+    const violations = new Set<string>()
+    for (const { Topic: id, Question: q, KP: kp } of probes) {
+      const section = id + ':' + kp
+      for (const active of [false, true]) {
+        const shift = buildRepresentationShift(id, q, active)
+        const recon = buildGuidedReconstruction(id, q, active)
+        if (/2 packs of 4|packs of 4/i.test(shift.heading + ' ' + shift.body)) {
+          violations.add(section + ' unrelated packs shift')
+        }
+        if (recon) {
+          const text = [recon.title, ...recon.lines, recon.prompt, recon.confirm, recon.hint].join(' ')
+          if (/2 packs of 4|packs of 4/i.test(text)) {
+            violations.add(section + ' unrelated packs fallback (' + active + ')')
+          }
+          if (id.startsWith('arith.place.')) {
+            const target = extractPlaceTarget(q)
+            if (target?.targetPlace && !recon.prompt.toLowerCase().includes(target.targetPlace)) {
+              violations.add(section + ' place target mismatch: want ' + target.targetPlace + ' got ' + recon.prompt)
+            }
+          }
+          if (id === 'frac.basics.parts') {
+            const wantsNum = /numerator/i.test(q)
+            const wantsDen = /denominator/i.test(q)
+            if (wantsDen && !/denominator/i.test(recon.prompt)) violations.add(section + ' parts denominator mismatch')
+            if (wantsNum && !/numerator/i.test(recon.prompt)) violations.add(section + ' parts numerator mismatch')
+          }
+          if (id === 'frac.basics.equivalent' && /with smaller denominator\s+\d+/i.test(q)) {
+            if (/multiply/i.test(text)) violations.add(section + ' scale_down recon says multiply')
+            if (!/divide|dividing/i.test(text)) violations.add(section + ' scale_down recon missing divide')
+          }
+        }
+      }
+      if (id === 'frac.basics.equivalent' && /with smaller denominator\s+\d+/i.test(q)) {
+        const sub = stepByStepSubgoal(id, q, 'Multiply or divide both numerator and denominator by the same nonzero whole number')
+        if (/multiply/i.test(sub) || !/divide/i.test(sub)) {
+          violations.add(section + ' scale_down subgoal mismatch: ' + sub)
+        }
+      }
+    }
     expect([...violations], [...violations][0]).toEqual([])
   })
 }

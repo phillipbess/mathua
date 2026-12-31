@@ -1082,7 +1082,7 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 				Label:   "Build equivalent fractions by multiplying top and bottom",
 				Section: "Build equivalent fractions by multiplying top and bottom",
 				Subgoals: []string{
-					"Multiply both numerator and denominator by the same nonzero whole number",
+					"Multiply or divide both numerator and denominator by the same nonzero whole number",
 					"See that the shaded amount of the whole stays identical",
 				},
 				ThinkPrompt:   "Maya eats $\\frac{2}{3}$ of a harbor cake. Leo cuts an identical cake into $6$ equal slices and eats $\\frac{4}{6}$. Leo claims $\\frac{4}{6}$ is more cake because $4$ and $6$ are bigger numbers than $2$ and $3$. Is Leo right?",
