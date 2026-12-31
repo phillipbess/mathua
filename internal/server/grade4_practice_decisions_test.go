@@ -2135,6 +2135,7 @@ func TestGrade4PracticeDecisionRecoverySentinel(t *testing.T) {
 	t.Run("angle-pair", checkAnglePair)
 	t.Run("trade-count", checkTradeContrast)
 	t.Run("short-round-coverage", checkShortRoundCoverage)
+	t.Run("course-wide-assessment-recovery", checkCourseWideAssessmentRecovery)
 	cases := append(append([]practiceDecisionCase{}, arithmeticDecisions...), measurementDecisions...)
 	if len(cases) != 79 || len(g4Decisions) != len(cases) {
 		t.Fatalf("decision coverage: %d cases for %d active roles", len(cases), len(g4Decisions))
@@ -2236,4 +2237,321 @@ func verifyPracticeDecisions(t *testing.T, cases []practiceDecisionCase) {
 			}
 		})
 	}
+}
+
+func checkCourseWideAssessmentRecovery(t *testing.T) {
+	submitStudy := func(t *testing.T, h *restartHost, who restartIdentity, topic, q, ans, subID string) string {
+		t.Helper()
+		d := 0.5
+		h.app.eng.SetStudyAnchorBatch(who.ID, topic, map[string]engine.Anchor{
+			q: {Answer: ans, Explanation: ans, Difficulty: &d},
+		})
+		body, _ := json.Marshal(map[string]any{
+			"concept_id": topic, "question": q, "answer": ans,
+			"elapsed": 5, "submission_id": subID,
+		})
+		raw := familyRequest(t, h, who, http.MethodPost, "/api/study/answer", string(body), http.StatusOK)
+		var resp struct {
+			Correct               bool   `json:"correct"`
+			PracticeRecoveryFocus string `json:"practice_recovery_focus"`
+		}
+		if err := json.Unmarshal([]byte(raw), &resp); err != nil {
+			t.Fatalf("decode study answer: %v (%s)", err, raw)
+		}
+		if !resp.Correct {
+			t.Fatalf("expected %s %q = %s right: %s", topic, q, ans, raw)
+		}
+		return resp.PracticeRecoveryFocus
+	}
+
+	// 1. Regrouping topics (carry, triple, borrow, four_digit KP 1) recover fresh regrouping
+	// after an assessment miss, reject swapped or no-trade clearance, keep no-trade misses
+	// unconstrained and never apply regroup to arith.add.four_digit KP 3 estimation.
+	t.Run("regrouping", func(t *testing.T) {
+		for _, tc := range []struct {
+			topic     string
+			missedQ   string
+			missedExp string
+			sameFactQ string
+			sameFactA string
+			noTradeQ  string
+			noTradeA  string
+			freshQ    string
+			freshA    string
+		}{
+			{"arith.add.carry", `\(28 + 15 = ?\)`, "43", `\(15 + 28 = ?\)`, "43", `\(24 + 31 = ?\)`, "55", `\(29 + 14 = ?\)`, "43"},
+			{"arith.add.triple", `\(375 + 157 = ?\)`, "532", `\(157 + 375 = ?\)`, "532", `\(123 + 234 = ?\)`, "357", `\(248 + 175 = ?\)`, "423"},
+			{"arith.sub.borrow", `\(52 - 27 = ?\)`, "25", `\(52 - 27 = ?\)`, "25", `\(58 - 23 = ?\)`, "35", `\(63 - 28 = ?\)`, "35"},
+			{"arith.add.four_digit", `\(4,875 + 2,348 = ?\)`, "7223", `\(2,348 + 4,875 = ?\)`, "7223", `\(1,234 + 2,345 = ?\)`, "3579", `\(3,678 + 2,549 = ?\)`, "6227"},
+		} {
+			h, reboot := durableFixture(t, true)
+			who := decisionLearner(t, h, tc.topic)
+			sess, err := h.db.CreateSession(who.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := h.db.RecordAttempt(storage.AttemptEntry{
+				SessionID: sess.ID, StudentID: who.ID, ConceptID: tc.topic,
+				Question: tc.missedQ, Answer: "1", Expected: tc.missedExp, Correct: false,
+				Source: "review", Timestamp: time.Now().UTC().Add(-time.Minute),
+			}); err != nil {
+				t.Fatal(err)
+			}
+			missedKey := g4PracticeCalcKey(tc.topic, tc.missedQ)
+			for seed := 301; seed <= 308; seed++ {
+				qs := decisionPractice(t, h, who, fmt.Sprintf("/api/lessons/%s/practice?count=2&kp_ordinal=1&difficulty=0.2&seed=%d", tc.topic, seed))
+				if len(qs) == 0 || !g4QuestionNeedsRegroup(tc.topic, qs[0]) {
+					t.Fatalf("%s seed %d did not open with regrouping: %v", tc.topic, seed, qs)
+				}
+				if missedKey != "" && g4PracticeCalcKey(tc.topic, qs[0]) == missedKey {
+					t.Fatalf("%s seed %d repeated disclosed fact %q as %q", tc.topic, seed, tc.missedQ, qs[0])
+				}
+			}
+			if got := submitStudy(t, h, who, tc.topic, tc.noTradeQ, tc.noTradeA, "reg-nt"); got != "regroup" {
+				t.Fatalf("%s no-trade %q cleared regroup recovery: got %q", tc.topic, tc.noTradeQ, got)
+			}
+			if got := submitStudy(t, h, who, tc.topic, tc.sameFactQ, tc.sameFactA, "reg-same"); got != "regroup" {
+				t.Fatalf("%s same/swapped fact %q cleared regroup recovery: got %q", tc.topic, tc.sameFactQ, got)
+			}
+			h = reboot()
+			if tc.topic == "arith.add.four_digit" {
+				estQs := decisionPractice(t, h, who, "/api/lessons/arith.add.four_digit/practice?count=1&kp_ordinal=3&difficulty=0.4&seed=411")
+				if len(estQs) == 0 || !strings.Contains(strings.ToLower(estQs[0]), "round") {
+					t.Fatalf("arith.add.four_digit KP 3 estimation disrupted by KP 1 regroup miss: %v", estQs)
+				}
+			}
+			if got := submitStudy(t, h, who, tc.topic, tc.freshQ, tc.freshA, "reg-fresh"); got != "" {
+				t.Fatalf("%s fresh regrouping %q failed to clear recovery: got %q", tc.topic, tc.freshQ, got)
+			}
+
+			// Negative control: missing a no-trade assessment item must NOT force regroup recovery.
+			whoNT := decisionLearner(t, h, tc.topic)
+			sessNT, err := h.db.CreateSession(whoNT.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := h.db.RecordAttempt(storage.AttemptEntry{
+				SessionID: sessNT.ID, StudentID: whoNT.ID, ConceptID: tc.topic,
+				Question: tc.noTradeQ, Answer: "1", Expected: tc.noTradeA, Correct: false,
+				Source: "quiz", Timestamp: time.Now().UTC().Add(-time.Minute),
+			}); err != nil {
+				t.Fatal(err)
+			}
+			if got := submitStudy(t, h, whoNT, tc.topic, tc.noTradeQ, tc.noTradeA, "reg-ctrl"); got != "" {
+				t.Fatalf("%s no-trade miss wrongly triggered practice_recovery_focus=%q", tc.topic, got)
+			}
+		}
+	})
+
+	// 2. Division meanings, remainder interpretation, Group B decimals/fractions and multi-decision stories.
+	t.Run("multi_decision_and_group_b", func(t *testing.T) {
+		for _, tc := range []struct {
+			name        string
+			topic       string
+			kp          int
+			wantRole    string
+			missedQ     string
+			missedExp   string
+			wrongRoleQ  string
+			wrongRoleA  string
+			sameFactQ   string
+			sameFactA   string
+			freshQ      string
+			freshA      string
+			openerCheck func(string) bool
+		}{
+			{
+				name:       "div_sharing_unit",
+				topic:      "arith.div.concept",
+				kp:         1,
+				wantRole:   "div_sharing_unit",
+				missedQ:    "We have 48 lights shared equally among 6 rows. What does 48 ÷ 6 = 8 count?\n\nA) 8 lights per row\n\nB) 8 rows of lights\n\nC) 8 extra lights\n\nD) 8 total lights",
+				missedExp:  "8 lights per row",
+				wrongRoleQ: "We have 40 lights shared equally among 5 rows. How many lights are in each row?",
+				wrongRoleA: "8",
+				sameFactQ:  "We have 48 lights shared equally among 6 rows. What does 48 ÷ 6 = 8 count?\n\nA) 8 lights per row\n\nB) 8 rows of lights\n\nC) 8 extra lights\n\nD) 8 total lights",
+				sameFactA:  "8 lights per row",
+				freshQ:     "We have 40 lights shared equally among 5 rows. What does 40 ÷ 5 = 8 count?\n\nA) 8 lights per row\n\nB) 8 rows of lights\n\nC) 8 extra lights\n\nD) 8 total lights",
+				freshA:     "8 lights per row",
+				openerCheck: func(q string) bool {
+					return strings.Contains(q, "shared equally among") && strings.Contains(q, "What does ") && !strings.Contains(q, "48 lights")
+				},
+			},
+			{
+				name:       "remainder_extra_group",
+				topic:      "arith.div.interpret_remainder",
+				kp:         2,
+				wantRole:   "extra_group",
+				missedQ:    "There are 26 campers, and each van holds 6 campers. At least how many vans are needed for everyone?",
+				missedExp:  "5",
+				wrongRoleQ: "There are 30 campers, and each van holds 6 campers. At least how many vans are needed for everyone?",
+				wrongRoleA: "5",
+				sameFactQ:  "You need to pack 26 muffins. Each tray holds 6 muffins. At least how many trays are needed to fit every muffin?",
+				sameFactA:  "5",
+				freshQ:     "There are 29 campers, and each van holds 6 campers. At least how many vans are needed for everyone?",
+				freshA:     "5",
+				openerCheck: func(q string) bool {
+					return strings.Contains(q, " are needed ") && g4PracticeCalcKey("arith.div.interpret_remainder", q) != "needed:26/6"
+				},
+			},
+			{
+				name:       "frac_word_missing",
+				topic:      "frac.add.same",
+				kp:         3,
+				wantRole:   "frac_word_missing",
+				missedQ:    `A craft project needs \(\frac{7}{8}\) yard of ribbon in all. You already have a \(\frac{3}{8}\) yard strip of ribbon. How many more yards of ribbon do you need?`,
+				missedExp:  "4/8",
+				wrongRoleQ: `You hiked \(\frac{2}{8}\) mile in the morning and \(\frac{3}{8}\) mile after lunch. How many miles did you hike in all?`,
+				wrongRoleA: "5/8",
+				sameFactQ:  `A trail hike is \(\frac{7}{8}\) mile long. You have already walked \(\frac{3}{8}\) mile. How many more miles do you need to reach the end?`,
+				sameFactA:  "4/8",
+				freshQ:     `A recipe needs \(\frac{7}{8}\) cup of flour in all. You have scooped \(\frac{2}{8}\) cup of flour so far. How many more cups of flour do you still need?`,
+				freshA:     "5/8",
+				openerCheck: func(q string) bool {
+					return strings.Contains(q, "How many more ") && g4PracticeCalcKey("frac.add.same", q) != "frac_missing:7-3/8"
+				},
+			},
+			{
+				name:       "dec_line_hundredths_nonzero",
+				topic:      "arith.dec.intro",
+				kp:         2,
+				wantRole:   "dec_line_hundredths_nonzero",
+				missedQ:    "A number line from 0.5 to 0.6 is split into 10 equal hundredths steps. What decimal is at tick 9?",
+				missedExp:  "0.59",
+				wrongRoleQ: "How many tenths equal 0.70? (enter a number)",
+				wrongRoleA: "7",
+				sameFactQ:  "A number line from 0.5 to 0.6 is split into 10 equal hundredths steps. What decimal is at tick 9?",
+				sameFactA:  "0.59",
+				freshQ:     "A number line from 1.2 to 1.3 is split into 10 equal hundredths steps. What decimal is at tick 4?",
+				freshA:     "1.24",
+				openerCheck: func(q string) bool {
+					return strings.Contains(q, "10 equal hundredths steps") && !strings.Contains(q, "from 0.0 to") && !strings.Contains(q, "from 0.5 to 0.6 is split into 10 equal hundredths steps. What decimal is at tick 9?")
+				},
+			},
+			{
+				name:       "dec_rename_to_tenths",
+				topic:      "arith.dec.add",
+				kp:         1,
+				wantRole:   "dec_rename_to_tenths",
+				missedQ:    "Write 70/100 as an equivalent fraction with denominator 10.",
+				missedExp:  "7/10",
+				wrongRoleQ: "Write 4/10 as an equivalent fraction with denominator 100.",
+				wrongRoleA: "40/100",
+				sameFactQ:  "Write 70/100 as an equivalent fraction with denominator 10.",
+				sameFactA:  "7/10",
+				freshQ:     "Write 30/100 as an equivalent fraction with denominator 10.",
+				freshA:     "3/10",
+				openerCheck: func(q string) bool {
+					return strings.Contains(q, "with denominator 10.") && !strings.Contains(q, "Write 70/100 ")
+				},
+			},
+			{
+				name:       "area_l_shape",
+				topic:      "geo.quad.area",
+				kp:         2,
+				wantRole:   "l_shape",
+				missedQ:    "An L-shaped patio is made from a 6 m by 4 m rectangle and a 3 m by 2 m rectangle. What is its total area in square meters?",
+				missedExp:  "30",
+				wrongRoleQ: "A rectangle has an area of 24 square meters and a length of 6 meters. What is its width in meters?",
+				wrongRoleA: "4",
+				sameFactQ:  "An L-shaped patio is made from a 6 m by 4 m rectangle and a 3 m by 2 m rectangle. What is its total area in square meters?",
+				sameFactA:  "30",
+				freshQ:     "An L-shaped patio is made from a 7 m by 3 m rectangle and a 4 m by 2 m rectangle. What is its total area in square meters?",
+				freshA:     "29",
+				openerCheck: func(q string) bool {
+					return strings.Contains(q, "L-shaped patio") && !strings.Contains(q, "6 m by 4 m rectangle and a 3 m by 2 m")
+				},
+			},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				h, _ := durableFixture(t, true)
+				who := decisionLearner(t, h, tc.topic)
+				sess, err := h.db.CreateSession(who.ID)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if _, err := h.db.RecordAttempt(storage.AttemptEntry{
+					SessionID: sess.ID, StudentID: who.ID, ConceptID: tc.topic,
+					Question: tc.missedQ, Answer: "999", Expected: tc.missedExp, Correct: false,
+					Source: "review", Timestamp: time.Now().UTC().Add(-time.Minute),
+				}); err != nil {
+					t.Fatal(err)
+				}
+				for seed := 501; seed <= 506; seed++ {
+					qs := decisionPractice(t, h, who, fmt.Sprintf("/api/lessons/%s/practice?count=2&kp_ordinal=%d&difficulty=0.5&seed=%d", tc.topic, tc.kp, seed))
+					if len(qs) == 0 || !tc.openerCheck(qs[0]) {
+						t.Fatalf("%s seed %d wrong opener %v", tc.name, seed, qs)
+					}
+				}
+				if got := submitStudy(t, h, who, tc.topic, tc.wrongRoleQ, tc.wrongRoleA, tc.name+"-wrong"); got != tc.wantRole {
+					t.Fatalf("%s unrelated role %q cleared recovery: got %q want %q", tc.name, tc.wrongRoleQ, got, tc.wantRole)
+				}
+				if got := submitStudy(t, h, who, tc.topic, tc.sameFactQ, tc.sameFactA, tc.name+"-same"); got != tc.wantRole {
+					t.Fatalf("%s same/disclosed fact %q cleared recovery: got %q want %q", tc.name, tc.sameFactQ, got, tc.wantRole)
+				}
+				if got := submitStudy(t, h, who, tc.topic, tc.freshQ, tc.freshA, tc.name+"-fresh"); got != "" {
+					t.Fatalf("%s fresh matching item %q failed to clear recovery: got %q", tc.name, tc.freshQ, got)
+				}
+			})
+		}
+	})
+
+	// 3. Exhaustive 79-role parser parity: every generated prompt for every registered
+	// g4Decisions role must round-trip through g4AssessmentRoleAndKP with exact role and KP,
+	// plus non-decision mixed-section prompts must return ("", kp) and four_digit KP 4 must stay isolated from KP 1.
+	t.Run("exhaustive_79_role_parser_and_mixed_sections", func(t *testing.T) {
+		h, _ := durableFixture(t, true)
+		reg := h.app.eng.GetGeneratorRegistry()
+		allCases := append(append([]practiceDecisionCase{}, arithmeticDecisions...), measurementDecisions...)
+		for i, tc := range allCases {
+			found := 0
+			for attempt := 0; attempt < 20 && found < 2; attempt++ {
+				batch, err := reg.BatchGenerateContext(tc.topic, 12, generator.GeneratorContext{
+					Grade4: true, Difficulty: 0.5, Seed: int64(81000 + i*31 + attempt*7), KPOrdinal: tc.section, RetryFocus: tc.role,
+				})
+				if err != nil {
+					t.Fatalf("generate %s (%s): %v", tc.topic, tc.role, err)
+				}
+				for _, p := range batch {
+					if g4PracticeDecision(tc.topic, tc.section, p) != tc.role {
+						continue
+					}
+					gotRole, gotKP := g4AssessmentRoleAndKP(tc.topic, p.Question, p.Answer)
+					if gotRole != tc.role || gotKP != tc.section {
+						t.Fatalf("g4AssessmentRoleAndKP(%s, %q, %q) = (%q, %d), want (%q, %d)",
+							tc.topic, p.Question, p.Answer, gotRole, gotKP, tc.role, tc.section)
+					}
+					found++
+					if found >= 2 {
+						break
+					}
+				}
+			}
+			if found < 2 {
+				t.Fatalf("could not generate 2 matching prompts for %s#%d %s", tc.topic, tc.section, tc.role)
+			}
+		}
+		// Non-decision mixed-section prompts return ("", kp) so studyRecoveryFocus still checks that section.
+		for _, tc := range []struct {
+			topic, q string
+			wantKP   int
+		}{
+			{"arith.order_ops.basic", "Evaluate: 4 x 5 + 3", 1},
+			{"arith.money.change", "A pen costs $2.50. Paid with a $5.00 bill, how much change should be returned?", 2},
+			{"arith.money.change", "An item costs $2.50 and is paid for with a $5.00 bill. What is the change in total cents? (enter a whole number of cents)", 0},
+			{"geo.quad.perimeter", "A rectangle has length 8 m and width 5 m. What is its perimeter in meters?", 1},
+			{"stat.data.line_plot", "Find the total length of all the ribbons in the 3/4-inch stack.", 3},
+		} {
+			if r, kp := g4AssessmentRoleAndKP(tc.topic, tc.q, "10"); r != "" || kp != tc.wantKP {
+				t.Fatalf("mixed-section non-decision %s %q -> (%q, %d), want (\"\", %d)", tc.topic, tc.q, r, kp, tc.wantKP)
+			}
+		}
+		// arith.add.four_digit KP 4 (5-/6-digit) stays isolated from KP 1 (4-digit).
+		if r, kp := g4AssessmentRoleAndKP("arith.add.four_digit", `\(48,750 + 23,480 = ?\)`, "72230"); r != "regroup" || kp != 4 {
+			t.Fatalf("four_digit KP 4 mapped to (%q, %d), want (regroup, 4)", r, kp)
+		}
+		if r, kp := g4AssessmentRoleAndKP("arith.add.four_digit", `\(4,875 + 2,348 = ?\)`, "7223"); r != "regroup" || kp != 1 {
+			t.Fatalf("four_digit KP 1 mapped to (%q, %d), want (regroup, 1)", r, kp)
+		}
+	})
 }

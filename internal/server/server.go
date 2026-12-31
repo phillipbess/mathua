@@ -2404,7 +2404,15 @@ func (s *Server) handleLessonConcept(w http.ResponseWriter, r *http.Request) {
 			excluded[missedStem] = true
 		}
 	} else if s.grade4 && requested == "angle_contrast" {
-		focus = s.anglePracticeFollowUp(s.lessonStudentID(r), conceptID, kpOrdinal)
+		var missedStem string
+		if recRole, mStem := s.placeAssessmentRecoveryRole(s.lessonStudentID(r), conceptID, kpOrdinal); recRole != "" {
+			focus, missedStem = recRole, mStem
+		} else {
+			focus = s.anglePracticeFollowUp(s.lessonStudentID(r), conceptID, kpOrdinal)
+		}
+		if missedStem != "" {
+			excluded[missedStem] = true
+		}
 	} else if s.grade4 && requested == "place_contrast" {
 		var missedStem string
 		focus, missedStem = s.placePracticeFollowUp(s.lessonStudentID(r), conceptID, kpOrdinal)
@@ -2412,9 +2420,25 @@ func (s *Server) handleLessonConcept(w http.ResponseWriter, r *http.Request) {
 			excluded[missedStem] = true
 		}
 	} else if s.grade4 && requested == "div_contrast" {
-		focus = s.divPracticeFollowUp(s.lessonStudentID(r), conceptID, kpOrdinal)
+		var missedStem string
+		if recRole, mStem := s.placeAssessmentRecoveryRole(s.lessonStudentID(r), conceptID, kpOrdinal); recRole != "" {
+			focus, missedStem = recRole, mStem
+		} else {
+			focus = s.divPracticeFollowUp(s.lessonStudentID(r), conceptID, kpOrdinal)
+		}
+		if missedStem != "" {
+			excluded[missedStem] = true
+		}
 	} else if s.grade4 && requested == "regroup_contrast" {
-		focus = s.regroupPracticeFollowUp(s.lessonStudentID(r), conceptID, kpOrdinal)
+		var missedStem string
+		if recRole, mStem := s.placeAssessmentRecoveryRole(s.lessonStudentID(r), conceptID, kpOrdinal); recRole != "" {
+			focus, missedStem = recRole, mStem
+		} else {
+			focus = s.regroupPracticeFollowUp(s.lessonStudentID(r), conceptID, kpOrdinal)
+		}
+		if missedStem != "" {
+			excluded[missedStem] = true
+		}
 	} else if s.grade4 && conceptID == "frac.ops.compare" && r.URL.Query().Get("focus") == "same_numerator" {
 		focus = "same_numerator"
 	} else if s.grade4 && conceptID == "arith.round.thousands" && r.URL.Query().Get("focus") == "midpoint_tie" {
@@ -2493,10 +2517,14 @@ func (s *Server) handleLessonConcept(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	assessPlaceRole := ""
-	if s.grade4 && focus == "" && (kpOrdinal == 1 || (conceptID == "arith.place.thousands" && kpOrdinal == 2)) {
+	if s.grade4 && focus == "" {
 		var missedStem string
 		assessPlaceRole, missedStem = s.placeAssessmentRecoveryRole(s.lessonStudentID(r), conceptID, kpOrdinal)
 		if missedStem != "" {
+			excluded[missedStem] = true
+		}
+	} else if s.grade4 && focus != "" {
+		if recRole, missedStem := s.placeAssessmentRecoveryRole(s.lessonStudentID(r), conceptID, kpOrdinal); recRole == focus && missedStem != "" {
 			excluded[missedStem] = true
 		}
 	}
@@ -2810,13 +2838,17 @@ func (s *Server) handleLessonConcept(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		if !hasLead {
+			genDiff := diff
+			if assessPlaceRole == "regroup" && conceptID == "arith.add.four_digit" && genDiff < 0.35 {
+				genDiff = 0.4
+			}
 			for attempt := 0; attempt < 16 && !hasLead; attempt++ {
 				batchSeed := seed
 				if batchSeed != 0 {
 					batchSeed += int64((attempt + 1) * 997)
 				}
 				batch, berr := reg.BatchGenerateContext(conceptID, 20, generator.GeneratorContext{
-					Difficulty: diff, Seed: batchSeed, KPOrdinal: kpOrdinal, RetryFocus: assessPlaceRole,
+					Difficulty: genDiff, Seed: batchSeed, KPOrdinal: kpOrdinal, RetryFocus: assessPlaceRole,
 				})
 				if berr != nil {
 					break
@@ -3157,11 +3189,344 @@ func normalizedPlaceStem(question string) string {
 	return strings.ToLower(strings.Join(strings.Fields(generator.QuestionStem(question)), " "))
 }
 
-func g4AssessmentFreshKey(concept, question string) string {
-	if concept == "arith.mult.tables" {
-		if ck := g4PracticeCalcKey(concept, question); ck != "" {
-			return ck
+var (
+	g4DecHundLineRe  = regexp.MustCompile(`(?i)number line from (\d+)\.(\d+) to \d+\.\d+ is split into 10 equal hundredths steps`)
+	g4DecTenthLineRe = regexp.MustCompile(`(?i)number line from (\d+) to \d+ is split into 10 equal tenths`)
+	g4OrderOpsRe     = regexp.MustCompile(`^Evaluate:\s*[0-9]+\s*[+-]\s*[0-9]+\s*[x×]\s*[0-9]+`)
+	g4CompLargeRe    = regexp.MustCompile(`\b[0-9]+\s+times as many\b`)
+	g4CompSmallRe    = regexp.MustCompile(`That is [0-9]+ times as `)
+	g4CompAddSmallRe = regexp.MustCompile(`That is [0-9]+ (?:more |[a-z]+ longer than )`)
+)
+
+// g4RegroupOperands parses an exact addition or subtraction prompt (excluding
+// rounding estimates and trade-count prompts) and reports whether it requires
+// regrouping across columns.
+func g4RegroupOperands(concept, question string) (a, b int, isSub, needsTrade, ok bool) {
+	stem := generator.QuestionStem(question)
+	lower := strings.ToLower(stem)
+	if strings.Contains(lower, "round each number") || strings.Contains(lower, "about how much") || strings.Contains(lower, "how many columns") {
+		return 0, 0, false, false, false
+	}
+	if concept == "arith.sub.borrow" {
+		m := g4RegroupSubRe.FindStringSubmatch(stem)
+		if m == nil {
+			return 0, 0, false, false, false
 		}
+		av, errA := strconv.Atoi(strings.ReplaceAll(m[1], ",", ""))
+		bv, errB := strconv.Atoi(strings.ReplaceAll(m[2], ",", ""))
+		if errA != nil || errB != nil || av <= bv || bv <= 0 {
+			return 0, 0, false, false, false
+		}
+		trade := false
+		for x, y := av, bv; x > 0 || y > 0; x, y = x/10, y/10 {
+			if x%10 < y%10 {
+				trade = true
+				break
+			}
+		}
+		return av, bv, true, trade, true
+	}
+	if concept == "arith.add.carry" || concept == "arith.add.triple" || concept == "arith.add.four_digit" {
+		m := g4RegroupAddRe.FindStringSubmatch(stem)
+		if m == nil {
+			return 0, 0, false, false, false
+		}
+		av, errA := strconv.Atoi(strings.ReplaceAll(m[1], ",", ""))
+		bv, errB := strconv.Atoi(strings.ReplaceAll(m[2], ",", ""))
+		if errA != nil || errB != nil || av <= 0 || bv <= 0 {
+			return 0, 0, false, false, false
+		}
+		trade := false
+		carry := 0
+		for x, y := av, bv; x > 0 || y > 0; x, y = x/10, y/10 {
+			sum := x%10 + y%10 + carry
+			if sum >= 10 {
+				trade = true
+				break
+			}
+			carry = sum / 10
+		}
+		return av, bv, false, trade, true
+	}
+	return 0, 0, false, false, false
+}
+
+// g4AssessmentRoleAndKP maps a stored Grade 4 assessment or practice prompt
+// back to its exact mathematical decision role and 1-based KP ordinal so an
+// unresolved assessment miss carries into practice across all multi-decision
+// course sections.
+func g4AssessmentRoleAndKP(concept, question, expected string) (string, int) {
+	if role := g4PlaceRoleFromAttempt(concept, question, expected); role != "" {
+		if sec, ok := g4Decisions[role]; ok && sec.concept == concept {
+			return role, sec.kp
+		}
+	}
+	stem := generator.QuestionStem(question)
+	lower := strings.ToLower(stem)
+	switch concept {
+	case "arith.add.carry", "arith.add.triple", "arith.sub.borrow", "arith.add.four_digit":
+		if a, b, _, needsTrade, ok := g4RegroupOperands(concept, question); ok {
+			kp := 1
+			if concept == "arith.add.four_digit" && (a >= 10000 || b >= 10000) {
+				kp = 4
+			}
+			if needsTrade {
+				return "regroup", kp
+			}
+			return "no_trade", kp
+		}
+	case "arith.div.concept":
+		isUnit := strings.Contains(stem, "What does ") && strings.Contains(stem, " count?")
+		if strings.Contains(stem, "shared equally among") {
+			if isUnit {
+				return "div_sharing_unit", 1
+			}
+			return "div_sharing_calc", 1
+		}
+		if strings.Contains(stem, "lights in each row") {
+			if isUnit {
+				return "div_grouping_unit", 2
+			}
+			return "div_grouping_calc", 2
+		}
+	case "arith.div.interpret_remainder":
+		if strings.Contains(stem, " are needed ") {
+			nums := g4StoryNumber.FindAllString(stem, 3)
+			if len(nums) == 2 {
+				total, e1 := strconv.Atoi(nums[0])
+				per, e2 := strconv.Atoi(nums[1])
+				if e1 == nil && e2 == nil && per > 0 {
+					if total%per == 0 {
+						return "exact_fit", 2
+					}
+					return "extra_group", 2
+				}
+			}
+		}
+	case "frac.add.same":
+		if strings.Contains(stem, "How many more ") {
+			return "frac_word_missing", 3
+		}
+		if strings.Contains(lower, "in all?") || strings.Contains(lower, "combined length") || strings.Contains(lower, "altogether?") {
+			return "frac_word_join", 3
+		}
+	case "arith.dec.intro":
+		if strings.Contains(lower, "as a decimal.") {
+			return "dec_write_decimal", 1
+		}
+		if strings.Contains(lower, "as a fraction.") || strings.Contains(lower, "as a mixed number.") {
+			return "dec_write_fraction", 1
+		}
+		if m := g4DecHundLineRe.FindStringSubmatch(stem); m != nil {
+			w, _ := strconv.Atoi(m[1])
+			tVal, _ := strconv.Atoi(m[2])
+			if w > 0 || tVal > 0 {
+				return "dec_line_hundredths_nonzero", 2
+			}
+			return "dec_line_hundredths", 2
+		}
+		if m := g4DecTenthLineRe.FindStringSubmatch(stem); m != nil {
+			w, _ := strconv.Atoi(m[1])
+			if w > 0 {
+				return "dec_line_tenths_nonzero", 2
+			}
+			return "dec_line_tenths", 2
+		}
+		if strings.Contains(lower, "how many hundredths equal 0.") {
+			return "dec_count_hundredths", 2
+		}
+		if strings.Contains(lower, "how many tenths equal 0.") {
+			return "dec_count_tenths", 2
+		}
+	case "arith.dec.add":
+		if strings.Contains(lower, "with denominator 10.") {
+			return "dec_rename_to_tenths", 1
+		}
+		if strings.Contains(lower, "with denominator 100.") {
+			return "dec_rename_to_hundredths", 1
+		}
+	case "frac.ops.compare":
+		if strings.Contains(lower, "which statement gives a valid reason comparing") {
+			return "compare_reason", 2
+		}
+		if strings.Contains(lower, "not given") || strings.Contains(lower, "unknown") {
+			return "whole_unknown", 2
+		}
+		if strings.Contains(stem, "Who ") {
+			return "whole_size", 2
+		}
+	case "arith.order_ops.basic":
+		if g4OrderOpsRe.MatchString(stem) {
+			return "precedence", 1
+		}
+		if strings.HasPrefix(stem, "Evaluate:") {
+			return "", 1
+		}
+	case "geo.basic.angles":
+		if strings.Contains(stem, "without turning") || strings.Contains(stem, "without changing their directions") {
+			return "turn_fixed", 2
+		}
+		if strings.Contains(stem, "degrees wider") {
+			return "turn_wider", 2
+		}
+		if strings.Contains(stem, "degrees closer") {
+			return "turn_closer", 2
+		}
+	case "geo.basic.angle_measure":
+		if strings.Contains(stem, "to measure the angle shown") {
+			return "measure_protractor", 1
+		}
+		if strings.Contains(stem, "to sketch an angle of") {
+			return "sketch_protractor", 1
+		}
+	case "arith.time.elapsed":
+		if strings.Contains(stem, " ends at ") && strings.Contains(stem, "What time did it start") {
+			return "start_time", 2
+		}
+		if strings.Contains(stem, " starts at ") && strings.Contains(stem, " and lasts ") {
+			return "finish_time", 2
+		}
+	case "arith.money.change":
+		prices := g4StoryPrice.FindAllString(stem, 4)
+		if len(prices) == 3 {
+			return "two_prices", 2
+		}
+		if len(prices) == 2 && strings.Contains(lower, "should be returned") {
+			return "", 2
+		}
+	case "geo.quad.perimeter":
+		if strings.Contains(stem, "has a perimeter of ") && strings.Contains(stem, "What is its width") {
+			return "perimeter_side", 1
+		}
+		if strings.Contains(lower, "perimeter") {
+			return "", 1
+		}
+	case "geo.quad.area":
+		if strings.Contains(stem, "has an area of ") && strings.Contains(stem, "What is its width") {
+			return "area_side", 2
+		}
+		if strings.Contains(stem, "both have a perimeter of ") && strings.Contains(stem, "more square meters") {
+			return "compare_areas", 2
+		}
+		if strings.Contains(stem, "both have an area of ") && strings.Contains(stem, "more feet of perimeter") {
+			return "compare_perimeters", 2
+		}
+		if strings.Contains(stem, "L-shaped patio") {
+			return "l_shape", 2
+		}
+	case "prealg.measure.convert":
+		if strings.Contains(stem, "combined total") {
+			return "word_add", 3
+		}
+		if strings.Contains(stem, "than the smaller") {
+			return "word_sub", 3
+		}
+	case "stat.data.line_plot":
+		switch {
+		case strings.Contains(stem, "combined length of the longest"):
+			return "range_sum", 2
+		case strings.Contains(stem, "difference between the longest"):
+			return "range_diff", 2
+		case strings.Contains(stem, "combined total length"):
+			return "two_stack_sum", 3
+		case strings.Contains(stem, "difference between the total length"):
+			return "two_stack_diff", 3
+		case strings.Contains(lower, "total length of all"):
+			return "", 3
+		case strings.Contains(stem, "Make a line plot") && strings.Contains(stem, "survey observations"):
+			return "build_whole_plot", 4
+		case strings.Contains(stem, "Scaled bar graph"):
+			return "bar_graph", 4
+		case strings.Contains(stem, "Which survey question"):
+			return "survey_question", 4
+		}
+	case "arith.word.comparison":
+		isKP3 := strings.HasPrefix(stem, "Team A ") || strings.HasPrefix(stem, "Dock A ") ||
+			strings.HasPrefix(stem, "Depot A ") || (strings.HasPrefix(stem, "Shelf A ") && strings.Contains(stem, " maps"))
+		switch {
+		case strings.Contains(lower, "altogether"):
+			return "total_both", 3
+		case g4CompSmallRe.MatchString(stem):
+			if isKP3 {
+				return "large_div", 3
+			}
+			return "find_smaller", 2
+		case strings.Contains(stem, "How many times"):
+			return "find_mult", 2
+		case g4CompAddSmallRe.MatchString(stem):
+			return "add_smaller", 2
+		case strings.Contains(stem, "How many more ") || strings.Contains(stem, "longer than "):
+			if strings.Contains(stem, "How many ") {
+				return "add_diff", 2
+			}
+			return "add_larger", 1
+		case g4CompLargeRe.MatchString(stem):
+			if isKP3 {
+				return "large_mult", 3
+			}
+			return "mult_larger", 1
+		case strings.Contains(stem, " times as "):
+			return "mult_larger", 1
+		case strings.Contains(stem, " more "):
+			return "add_larger", 1
+		}
+	case "arith.word.multi_step":
+		if strings.Contains(stem, "Which equation finds ") {
+			eq := strings.TrimSpace(expected)
+			if len(eq) == 1 {
+				if opts := generator.ChoiceOptions(question); len(opts) > 0 {
+					if resolved, ok := opts[strings.ToUpper(eq)]; ok {
+						eq = strings.TrimSpace(resolved)
+					}
+				}
+			}
+			if role := g4MultiStepDecision(4, map[string]string{"answer": eq}); role != "" {
+				return role, 4
+			}
+			return "", 4
+		}
+		switch {
+		case strings.Contains(stem, " remain?"):
+			return "mul_sub", 1
+		case strings.Contains(stem, " are there in all"):
+			return "mul_add", 1
+		case strings.Contains(stem, "top panes"):
+			return "add_mul", 1
+		case strings.Contains(stem, "rope coils"):
+			return "two_mul_add", 1
+		case strings.Contains(stem, "crates are needed"):
+			nums := g4StoryNumber.FindAllString(stem, 4)
+			if len(nums) == 3 {
+				n1, _ := strconv.Atoi(nums[0])
+				n2, _ := strconv.Atoi(nums[1])
+				per, _ := strconv.Atoi(nums[2])
+				if per > 0 {
+					if (n1+n2)%per == 0 {
+						return "crates_exact", 2
+					}
+					return "crates_extra", 2
+				}
+			}
+		case strings.Contains(stem, "sets aside"):
+			return "sub_div_exact", 2
+		case strings.Contains(stem, "shares all the markers"):
+			return "mul_div_exact", 2
+		case strings.Contains(stem, "are left"):
+			return "amount_left", 3
+		case strings.Contains(stem, "spend altogether") || strings.Contains(stem, "cut altogether"):
+			return "amount_used", 3
+		case strings.Contains(stem, "splits the remaining") || strings.Contains(stem, "each remaining piece"):
+			return "share_less", 3
+		case strings.Contains(stem, "refund") || strings.Contains(stem, "joins ") && strings.Contains(stem, " extra"):
+			return "share_more", 3
+		}
+	}
+	return "", 0
+}
+
+func g4AssessmentFreshKey(concept, question string) string {
+	if ck := g4PracticeCalcKey(concept, question); ck != "" {
+		return ck
 	}
 	return normalizedPlaceStem(question)
 }
@@ -3171,13 +3536,7 @@ func g4AssessmentFreshKey(concept, question string) string {
 // not yet answered right on a fresh (different-stem or different-fact) prompt
 // of that same role in later practice or assessment.
 func (s *Server) placeAssessmentRecoveryRole(id, concept string, kp int) (string, string) {
-	if id == "" {
-		return "", ""
-	}
-	switch {
-	case kp == 1 && (concept == "arith.place.tens" || concept == "arith.place.hundreds" || concept == "arith.place.thousands" || concept == "arith.place.millions" || concept == "arith.mult.tables"):
-	case kp == 2 && concept == "arith.place.thousands":
-	default:
+	if id == "" || kp <= 0 {
 		return "", ""
 	}
 	rows, err := s.repo.GetRecentAttemptsForConcept(id, concept, 20)
@@ -3195,10 +3554,18 @@ func (s *Server) placeAssessmentRecoveryRole(id, concept string, kp int) (string
 		if norm == "" {
 			return
 		}
-		if solvedStems[role] == nil {
-			solvedStems[role] = make(map[string]bool)
+		add := func(r string) {
+			if solvedStems[r] == nil {
+				solvedStems[r] = make(map[string]bool)
+			}
+			solvedStems[r][norm] = true
 		}
-		solvedStems[role][norm] = true
+		add(role)
+		if role == "dec_line_tenths_nonzero" {
+			add("dec_line_tenths")
+		} else if role == "dec_line_hundredths_nonzero" {
+			add("dec_line_hundredths")
+		}
 	}
 	hasFreshSuccess := func(role, missedNorm string) bool {
 		for stem := range solvedStems[role] {
@@ -3216,8 +3583,8 @@ func (s *Server) placeAssessmentRecoveryRole(id, concept string, kp int) (string
 		if row.Timestamp.After(now) {
 			continue
 		}
-		role := g4PlaceRoleFromAttempt(concept, row.Question, row.Expected)
-		if role != "" && !g4DecisionApplies(role, concept, kp) {
+		role, rowKP := g4AssessmentRoleAndKP(concept, row.Question, row.Expected)
+		if rowKP != kp {
 			role = ""
 		}
 		if row.Source == "practice" {
@@ -3236,14 +3603,12 @@ func (s *Server) placeAssessmentRecoveryRole(id, concept string, kp int) (string
 				}
 				continue
 			}
-			if concept == "arith.mult.tables" && role != "mult_tables_upper" {
+			if role == "" || role == "no_trade" || (concept == "arith.mult.tables" && role != "mult_tables_upper") {
 				continue
 			}
-			if role != "" {
-				missedNorm := g4AssessmentFreshKey(concept, row.Question)
-				if !hasFreshSuccess(role, missedNorm) {
-					return role, generator.QuestionStem(row.Question)
-				}
+			missedNorm := g4AssessmentFreshKey(concept, row.Question)
+			if !hasFreshSuccess(role, missedNorm) {
+				return role, generator.QuestionStem(row.Question)
 			}
 		}
 	}
@@ -3735,6 +4100,15 @@ func g4PracticeCalcKey(conceptID, question string) string {
 	}
 	if conceptID == "geo.basic.angles" {
 		return g4TurnKey(question)
+	}
+	if conceptID == "arith.add.carry" || conceptID == "arith.add.triple" || conceptID == "arith.add.four_digit" || conceptID == "arith.sub.borrow" {
+		if a, b, isSub, _, ok := g4RegroupOperands(conceptID, question); ok {
+			if isSub {
+				return fmt.Sprintf("sub:%d-%d", a, b)
+			}
+			return fmt.Sprintf("add:%d+%d", min(a, b), max(a, b))
+		}
+		return ""
 	}
 	if conceptID == "arith.mult.tables" {
 		if a, b, ok := g4ParseMultTablesFactors(question, nil); ok {
@@ -5079,12 +5453,15 @@ func (s *Server) handleStudyAnswer(w http.ResponseWriter, r *http.Request) {
 		if !s.grade4 || studentID == "" || !correct || ungraded {
 			return ""
 		}
-		answeredRole := practiceFocus
-		if answeredRole == "" {
-			answeredRole = g4PlaceRoleFromAttempt(req.ConceptID, req.Question, expectedAnswer)
+		kp := 0
+		if sec, ok := g4Decisions[practiceFocus]; ok && sec.concept == req.ConceptID {
+			kp = sec.kp
 		}
-		if sec, ok := g4Decisions[answeredRole]; ok && sec.concept == req.ConceptID {
-			if pendingRole, _ := s.placeAssessmentRecoveryRole(studentID, req.ConceptID, sec.kp); pendingRole != "" {
+		if kp == 0 {
+			_, kp = g4AssessmentRoleAndKP(req.ConceptID, req.Question, expectedAnswer)
+		}
+		if kp > 0 {
+			if pendingRole, _ := s.placeAssessmentRecoveryRole(studentID, req.ConceptID, kp); pendingRole != "" {
 				return pendingRole
 			}
 		}

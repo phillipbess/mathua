@@ -2827,4 +2827,163 @@ describe('BLIND-HOUSEHOLD Findings 2 & 3: Actionable prerequisite ordering and c
       expect(api.clearLessonState).toHaveBeenCalledWith('arith.mult.tables', expect.any(Number), 'finished')
     })
   })
+
+  it('holds regrouping and Group B section completion until server practice_recovery_focus clears', async () => {
+    vi.stubEnv('MATHUA_GRADE4', '1')
+    let bookmark: api.Grade4LessonState | null = {
+      concept_id: 'arith.add.four_digit',
+      kp_index: 0,
+      consecutive: 1,
+      answered: 1,
+      correct: 1,
+      pending_question: { question: 'What is 1,234 + 2,345?', answer_hint: 'Enter a whole number.', answer_input_mode: 'numeric' },
+      client_seq: 1,
+    }
+    vi.mocked(api.getLessonReadiness).mockResolvedValue({
+      concept_id: 'arith.add.four_digit',
+      eligible: true,
+      ready: true,
+      weak: [],
+      missing: [],
+      cooldown_active: false,
+    })
+    vi.mocked(api.getLessonKPs).mockResolvedValue({
+      concept_id: 'arith.add.four_digit',
+      kps: [
+        { ordinal: 1, label: 'Add four-digit numbers', subgoals: [], worked_example: '4,875 + 2,348 = 7,223.', assets: [] },
+        { ordinal: 2, label: 'Count trades', subgoals: [], worked_example: '3 columns trade.', assets: [] },
+      ],
+    } as never)
+    vi.mocked(api.getLessonState).mockImplementation(async () => ({
+      authoritative: true,
+      state: bookmark,
+      clientSeq: bookmark?.client_seq ?? 0,
+    }))
+    vi.mocked(api.saveLessonState).mockImplementation(async (st) => {
+      bookmark = st
+      return true
+    })
+    vi.mocked(api.clearLessonState).mockResolvedValue(undefined)
+    vi.mocked(api.getLessonPractice).mockImplementation(async (_cid, _count, opts) => {
+      if (opts?.focus === 'regroup') {
+        return { questions: [{ question: 'What is 3,678 + 2,549?', answer_hint: 'Enter a whole number.', answer_input_mode: 'numeric' }] } as never
+      }
+      return { questions: [{ question: 'When adding 3,100 + 2,200 column by column, how many columns require a trade?', answer_hint: 'Enter a whole number.', answer_input_mode: 'numeric' }] } as never
+    })
+    vi.mocked(api.submitStudyAnswer)
+      .mockResolvedValueOnce({
+        correct: true,
+        practice_recovery_focus: 'regroup',
+        explanation: '1,234 + 2,345 = 3,579.',
+        expected_answer: '3579',
+        xp: 1,
+        streak: 2,
+      } as never)
+      .mockResolvedValueOnce({
+        correct: true,
+        explanation: '3,678 + 2,549 = 6,227.',
+        expected_answer: '6227',
+        xp: 1,
+        streak: 3,
+      } as never)
+
+    const p1 = render(<LearnStepper conceptId="arith.add.four_digit" />)
+    expect(await screen.findByText(/1,234 \+ 2,345/)).toBeVisible()
+    typeAnswer(await findAnswerField(), '3579')
+    fireEvent.click(screen.getByRole('button', { name: 'Check' }))
+    await waitFor(() => {
+      expect(api.getLessonPractice).toHaveBeenCalledWith(
+        'arith.add.four_digit',
+        1,
+        expect.objectContaining({ kp_ordinal: 1, focus: 'regroup' }),
+      )
+      expect(bookmark?.kp_index).toBe(0)
+      expect(bookmark?.consecutive).toBe(1)
+    })
+    expect(await screen.findByText(/3,678 \+ 2,549/)).toBeVisible()
+    typeAnswer(await findAnswerField(), '6227')
+    fireEvent.click(screen.getByRole('button', { name: 'Check' }))
+    await waitFor(() => {
+      expect(bookmark?.kp_index).toBe(1)
+    })
+    p1.unmount()
+
+    // Group B frac.add.same KP 3 also holds streak 1 when server reports practice_recovery_focus=frac_word_missing.
+    let fracBookmark: api.Grade4LessonState | null = {
+      concept_id: 'frac.add.same',
+      kp_index: 2,
+      consecutive: 1,
+      answered: 5,
+      correct: 5,
+      pending_question: { question: 'You hiked 2/8 mile and 3/8 mile. How many miles in all?', answer_hint: 'Enter a fraction.', answer_input_mode: 'text' },
+      client_seq: 1,
+    }
+    vi.mocked(api.getLessonReadiness).mockResolvedValue({
+      concept_id: 'frac.add.same',
+      eligible: true,
+      ready: true,
+      weak: [],
+      missing: [],
+      cooldown_active: false,
+    })
+    vi.mocked(api.getLessonKPs).mockResolvedValue({
+      concept_id: 'frac.add.same',
+      kps: [
+        { ordinal: 1, label: 'Add like fractions', subgoals: [], worked_example: '1/5 + 2/5 = 3/5.', assets: [] },
+        { ordinal: 2, label: 'Subtract like fractions', subgoals: [], worked_example: '4/5 - 1/5 = 3/5.', assets: [] },
+        { ordinal: 3, label: 'Word stories', subgoals: [], worked_example: '3/8 + 2/8 = 5/8.', assets: [] },
+      ],
+    } as never)
+    vi.mocked(api.getLessonState).mockImplementation(async () => ({
+      authoritative: true,
+      state: fracBookmark,
+      clientSeq: fracBookmark?.client_seq ?? 0,
+    }))
+    vi.mocked(api.saveLessonState).mockImplementation(async (st) => {
+      fracBookmark = st
+      return true
+    })
+    vi.mocked(api.getLessonPractice).mockImplementation(async (_cid, _count, opts) => {
+      if (opts?.focus === 'frac_word_missing') {
+        return { questions: [{ question: 'A recipe needs 7/8 cup of flour in all. You have scooped 2/8 cup. How many more cups do you need?', answer_hint: 'Enter a fraction.', answer_input_mode: 'fraction' }] } as never
+      }
+      return { questions: [{ question: 'You walked 1/8 mile and 2/8 mile. How many miles in all?', answer_hint: 'Enter a fraction.', answer_input_mode: 'fraction' }] } as never
+    })
+    vi.mocked(api.submitStudyAnswer)
+      .mockResolvedValueOnce({
+        correct: true,
+        practice_recovery_focus: 'frac_word_missing',
+        explanation: '2/8 + 3/8 = 5/8.',
+        expected_answer: '5/8',
+        xp: 1,
+        streak: 2,
+      } as never)
+      .mockResolvedValueOnce({
+        correct: true,
+        explanation: '7/8 - 2/8 = 5/8.',
+        expected_answer: '5/8',
+        xp: 1,
+        streak: 3,
+      } as never)
+
+    render(<LearnStepper conceptId="frac.add.same" />)
+    expect(await screen.findByText(/How many miles in all\?/)).toBeVisible()
+    typeAnswer(await findAnswerField(), '5/8')
+    fireEvent.click(screen.getByRole('button', { name: 'Check' }))
+    await waitFor(() => {
+      expect(api.getLessonPractice).toHaveBeenCalledWith(
+        'frac.add.same',
+        1,
+        expect.objectContaining({ kp_ordinal: 3, focus: 'frac_word_missing' }),
+      )
+      expect(api.clearLessonState).not.toHaveBeenCalled()
+      expect(fracBookmark?.consecutive).toBe(1)
+    })
+    expect(await screen.findByText(/How many more cups do you need\?/)).toBeVisible()
+    typeAnswer(await findAnswerField(), '5/8')
+    fireEvent.click(screen.getByRole('button', { name: 'Check' }))
+    await waitFor(() => {
+      expect(api.clearLessonState).toHaveBeenCalledWith('frac.add.same', expect.any(Number), 'finished')
+    })
+  })
 })

@@ -1948,7 +1948,13 @@ export default function LearnStepper({ conceptId, lanternWall = false, returnSta
         && isGroupBDecisionFocus(activeRetryFocusRef.current)
         && !groupBDecisionMatchesFocus(conceptId, entry.kpIndex, activeRetryFocusRef.current!, entry.q.question)
       const serverRecoveryRole = family && res.correct
-        ? practiceRole(res.practice_recovery_focus, conceptId, entry.kpIndex)
+        ? (practiceRole(res.practice_recovery_focus, conceptId, entry.kpIndex)
+          ?? (res.practice_recovery_focus === 'regroup'
+            && (conceptId === 'arith.add.carry' || conceptId === 'arith.add.triple' || conceptId === 'arith.sub.borrow' || (conceptId === 'arith.add.four_digit' && (entry.kpIndex === 0 || entry.kpIndex === 3)))
+            ? 'regroup'
+            : (isGroupBDecisionFocus(res.practice_recovery_focus) && sanitizeRetryFocus(res.practice_recovery_focus, 1, 0, conceptId, entry.kpIndex)
+              ? res.practice_recovery_focus
+              : undefined)))
         : undefined
       const pendingRoleCheck = res.correct && ((!!pendingRole && pendingRole !== gradedRole) || !!serverRecoveryRole)
       const pendingFocusedCheck = pendingRegroupCheck || pendingGroupBCheck || pendingRoleCheck
