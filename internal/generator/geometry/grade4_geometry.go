@@ -1860,12 +1860,12 @@ func grade4SymmetryProblem(kp int) generator.Problem {
 				}
 			}
 			p := makeG4Choice(g4ChoiceItem{
-				stem:    fmt.Sprintf("A triangle has side lengths %d cm, %d cm and %d cm (exactly two equal sides). Which fold line makes the entire outline coincide?", s, s, b),
+				stem:    fmt.Sprintf("A triangle has side lengths %d cm, %d cm and %d cm (exactly two equal sides). Which fold line makes the entire outline match up?", s, s, b),
 				correct: fmt.Sprintf("From the corner between %d cm sides to the %d cm midpoint", s, b),
 				distractors: [3]string{
 					fmt.Sprintf("From a corner on the %d cm side to a %d cm midpoint", b, s),
 					fmt.Sprintf("A line parallel to the %d cm side halfway up the triangle", b),
-					fmt.Sprintf("No fold line makes a %d-%d-%d triangle outline coincide", s, s, b),
+					fmt.Sprintf("No fold line makes a %d-%d-%d triangle outline match up", s, s, b),
 				},
 				explanation: fmt.Sprintf("Folding from the vertex between the two equal %d cm sides to the midpoint of the %d cm side lands each %d cm edge directly onto the other.", s, b, s),
 			})
@@ -1884,7 +1884,7 @@ func grade4SymmetryProblem(kp int) generator.Problem {
 			angles := [][2]int{{55, 125}, {60, 120}, {65, 115}, {70, 110}, {75, 105}}
 			ang := angles[rand.Intn(len(angles))]
 			p := makeG4Choice(g4ChoiceItem{
-				stem:    fmt.Sprintf("A parallelogram has side lengths %d cm, %d cm, %d cm and %d cm with angles %d and %d degrees (neither a rectangle nor a rhombus). Which fold line makes the entire outline coincide?", l, w, l, w, ang[0], ang[1]),
+				stem:    fmt.Sprintf("A parallelogram has side lengths %d cm, %d cm, %d cm and %d cm with angles %d and %d degrees (neither a rectangle nor a rhombus). Which fold line makes the entire outline match up?", l, w, l, w, ang[0], ang[1]),
 				correct: "None: no fold matches the whole outline",
 				distractors: [3]string{
 					fmt.Sprintf("A line joining midpoints of the two %d cm opposite sides", l),
@@ -1944,7 +1944,7 @@ func grade4SymmetryProblem(kp int) generator.Problem {
 					stem:        "Which fold line is a line of symmetry for the block capital letter E?",
 					correct:     "Straight along the middle bar from the spine midpoint",
 					distractors: [3]string{"Across all three parallel bars halfway from the spine", "From one outer bar tip diagonally to the opposite corner", "No single fold line maps the outline of E onto itself"},
-					explanation: "Folding along the centered middle bar maps the two outer bars onto each other so the entire outline of E coincides.",
+					explanation: "Folding along the centered middle bar maps the two outer bars onto each other so the entire outline of E matches up.",
 				},
 				{
 					stem:        "Which fold line is a line of symmetry for the block capital letter U?",

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { optionMathText, parseChoices, problemStem, stemWithoutChoices } from '../lib/choices'
+import { friendlyGraderFeedback, optionMathText, parseChoices, problemStem, stemWithoutChoices } from '../lib/choices'
 
 it('distinguishes diagram data on resume while ignoring reordered choices', () => {
   for (const [a, b] of [
@@ -71,5 +71,13 @@ describe('optionMathText', () => {
     expect(optionMathText('the set of integers')).toBe('the set of integers')
     expect(optionMathText('$x^2$')).toBe('$x^2$')
     expect(optionMathText('\\(x^2\\)')).toBe('\\(x^2\\)')
+  })
+})
+
+describe('friendlyGraderFeedback', () => {
+  it('replaces raw numeric parser error text only in Grade 4 family mode', () => {
+    expect(friendlyGraderFeedback('Could not parse numeric values', true)).toMatch(/read as a number/i)
+    expect(friendlyGraderFeedback('Could not parse numeric values', false)).toBe('Could not parse numeric values')
+    expect(friendlyGraderFeedback('Not quite.', true)).toBe('Not quite.')
   })
 })

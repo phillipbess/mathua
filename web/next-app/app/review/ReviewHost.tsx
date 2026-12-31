@@ -14,7 +14,7 @@ import { assessmentDraft } from '../../lib/assessmentDraft'
 import { familyAnswerHint, formatForGradingType, formatForQuestion, incompleteAnswerGuidance, asksForQuotientAndRemainder, QUOTIENT_REMAINDER_HINT, type AnswerFormat } from '../../lib/answerFormat'
 import ChoiceOptions from '../../components/ChoiceOptions'
 import Slice2PracticeVisual, { isSlice2InteractiveSubmission } from '../../components/grade4/Slice2PracticeVisual'
-import { parseChoices, repeatsVerdict, stemWithoutChoices, substantiveGraderFeedback } from '../../lib/choices'
+import { friendlyGraderFeedback, parseChoices, repeatsVerdict, stemWithoutChoices, substantiveGraderFeedback } from '../../lib/choices'
 import SubmitErrorBlock, { toSubmitError, type SubmitError } from '../../components/SubmitErrorBlock'
 import XPAdjustmentNote from '../../components/XPAdjustmentNote'
 import XPTaskSummary from '../../components/XPTaskSummary'
@@ -242,7 +242,7 @@ export default function ReviewHost({ resume = false }: { resume?: boolean } = {}
           recordStudySessionEvent('review_pass', reviewConceptName || reviewConceptId.current)
         }
       }
-      const feedback = data.result.feedback || (correct ? 'Correct!' : 'Not quite.')
+      const feedback = friendlyGraderFeedback(data.result.feedback, reviewFamilyActive) || (correct ? 'Correct!' : 'Not quite.')
       const xp = data.result.xp ?? 0
       const xpAdjustment = data.result.xp_adjustment ?? 0
       const nextNote = typeof data.review_note === 'string' ? data.review_note.trim() : ''

@@ -71,7 +71,7 @@ var (
 	vc2x2Div9MidRe   = regexp.MustCompile(`three-digit number (\d)_(\d) is divisible by 9`)
 	vc2x2PlaceValRe  = regexp.MustCompile(`in the number (\d+) what is the value of the digit in the ([a-z-]+) place`)
 	vc2x2WholeMilRe  = regexp.MustCompile(`how many whole millions are in (\d+)`)
-	vc2x2ThousPerRe  = regexp.MustCompile(`in the number (\d+) how many thousands are shown in the thousands period`)
+	vc2x2ThousPerRe  = regexp.MustCompile(`in the number (\d+) (?:how many thousands are|what number is) shown in the thousands period`)
 	vc2x2EvenOddOpRe = regexp.MustCompile(`\bis\s+(?:the sum\s+)?(\d+)\s*([+x×])\s*(\d+)\s+even or odd\?`)
 	vc2x2ProtractRe  = regexp.MustCompile(`points to (\d+) degrees and the other ray points to (\d+) degrees`)
 )

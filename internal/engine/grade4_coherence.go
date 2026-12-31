@@ -4156,10 +4156,10 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 		sub, err := strconv.Atoi(cleanSym)
 		if err == nil {
 			if expected == "2" && strings.Contains(lowQ, "rectangle") && sub == 4 {
-				return "A square has 4 lines of symmetry, yet folding a non-square rectangle along a diagonal leaves corners overhanging so the whole outline does not coincide. Recount only the folds where the entire outline matches."
+				return "A square has 4 lines of symmetry, yet folding a non-square rectangle along a diagonal leaves corners overhanging so the whole outline does not match up. Recount only the folds where the entire outline matches."
 			}
 			if expected == "0" && sub > 0 {
-				return "A line of symmetry requires the entire outline (every edge and corner) to land directly on top of itself when folded. Test whether any straight fold actually makes both halves coincide."
+				return "A line of symmetry requires the entire outline (every edge and corner) to land directly on top of itself when folded. Test whether any straight fold actually makes both halves match up."
 			}
 			if expInt, errE := strconv.Atoi(strings.TrimSpace(expected)); errE == nil && expInt > 0 && sub != expInt {
 				if sub == 0 {
@@ -4171,7 +4171,7 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 				if expInt >= 4 && expInt%2 == 0 && sub == expInt/2 {
 					return "Check both kinds of symmetry lines: folds through opposite corners or tips and folds through opposite midpoints or gaps."
 				}
-				return "Test each possible straight fold line through the figure and count every fold where the whole outline coincides."
+				return "Test each possible straight fold line through the figure and count every fold where the whole outline matches up."
 			}
 		}
 		return ""
@@ -4279,7 +4279,7 @@ func grade4Diagnose(conceptID, question string, gradingType grader.GradingType, 
 			}
 			return "Read only the digits in the millions period (to the left of the first comma) to count how many whole millions are shown."
 		}
-		if strings.Contains(question, "how many thousands are shown in the thousands period") {
+		if strings.Contains(question, "shown in the thousands period") {
 			if sub == exp*1000 && exp > 0 {
 				return "The question asks how many thousands are shown in the middle period. Write just the count from the thousands period."
 			}
@@ -6383,7 +6383,7 @@ func g4StripPlaceUnit(conceptID, question, cleaned string) (string, bool) {
 		suffixes = []string{"times as great.", "times as great", "times.", "times", "x.", "x", "×.", "×"}
 	case conceptID == "arith.place.millions" && strings.Contains(question, "How many whole millions"):
 		suffixes = []string{"whole millions.", "whole millions", "whole million.", "whole million", "millions.", "millions", "million.", "million"}
-	case conceptID == "arith.place.millions" && strings.Contains(question, "how many thousands are shown in the thousands period"):
+	case conceptID == "arith.place.millions" && strings.Contains(question, "shown in the thousands period"):
 		suffixes = []string{"thousands.", "thousands", "thousand.", "thousand"}
 	default:
 		return cleaned, false

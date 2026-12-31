@@ -206,7 +206,9 @@ class JourneyControls(unittest.TestCase):
         self.assertIn("phone question, guidance and Sky return", j.presentation.STAGES)
         self.assertIn("equivalent fractions and diagram scale", j.presentation.STAGES)
         self.assertIn("interrupted startup", j.presentation.STAGES)
-        self.assertEqual(sum(len(group) for group in j.GROUPS.values()), 72)
+        self.assertEqual(sum(len(group) for group in j.GROUPS.values()), 74)
+        self.assertIn("PlacementAccelerationSentinel", j.GROUPS["./internal/server"])
+        self.assertIn("TeachingToPracticeAlignmentSentinel", j.GROUPS["./internal/server"])
         self.assertIn("SymmetryCountPool", j.GROUPS["./internal/generator/geometry"])
         self.assertIn("LineRelationshipChoices", j.GROUPS["./internal/generator/geometry"])
         self.assertIn("AngleChangePool", j.GROUPS["./internal/generator/geometry"])
@@ -330,7 +332,9 @@ class JourneyControls(unittest.TestCase):
             "One step left means $4{,}000$ is **$10$ times** as great as $400$.\n"
             "- In **$1{,}748$**, the $7$ is worth **$700$**. In **$7{,}352$**, the $7$ is one place farther left. "
             "Now it is worth **$7{,}000$**, **$10$ times** as much. "
-            "Moving $2$ steps left (from tens to thousands) makes it **$100$ times** as great."
+            "Moving $2$ steps left (from tens to thousands) makes it **$100$ times** as great.\n"
+            "- Moving $3$ steps left (from ones to thousands) makes a digit **$1{,}000$ times** as great: "
+            "for example, the $5$ in $4{,}325$ ($5$) compared to the $5$ in $5{,}148$ ($5{,}000$)."
         )
         good_spoken = (
             "Every single step left in a base-ten number multiplies a digit's value by 10: "
@@ -338,10 +342,12 @@ class JourneyControls(unittest.TestCase):
             "One step left means 4,000 is 10 times as great as 400. "
             "In 1,748, the 7 is worth 700. In 7,352, the 7 is one place farther left. "
             "Now it is worth 7,000, 10 times as much. "
-            "Moving 2 steps left (from tens to thousands) makes it 100 times as great."
+            "Moving 2 steps left (from tens to thousands) makes it 100 times as great. "
+            "Moving 3 steps left (from ones to thousands) makes a digit 1,000 times as great: "
+            "for example, the 5 in 4,325 (5) compared to the 5 in 5,148 (5,000)."
         )
-        self.assertEqual(c.verify_place_shift_direction(good_raw, "raw", require_shift=True), 2)
-        self.assertEqual(c.verify_place_shift_direction(good_spoken, "spoken", require_shift=True), 2)
+        self.assertEqual(c.verify_place_shift_direction(good_raw, "raw", require_shift=True), 3)
+        self.assertEqual(c.verify_place_shift_direction(good_spoken, "spoken", require_shift=True), 3)
         c.verify_speech(good_raw, good_spoken, "place shift speech")
 
         # Original PV-02 clauses (isolated so each detector path is verified),

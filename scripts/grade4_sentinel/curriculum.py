@@ -319,7 +319,7 @@ def verify_place_shift_direction(text, label, *, require_shift=False):
     pat_between = re.compile(
         r"between\s+([\d,]+)\s*\(\s*([\d,]+)\s*\)\s+and\s+([\d,]+)\s*\(\s*([\d,]+)\s*\)"
         r"[^.\n]*?\bthe\s+(\d)\s+moves?\s+(\d+|one|two|three)\s+(?:steps?|places?)\s+(?:farther\s+)?left"
-        r"[^.\n]*?\b(\d+|ten|hundred|thousand)\s+times"
+        r"[^.\n]*?\b([\d,]+|ten|hundred|thousand)\s+times"
     )
     for m in pat_between.finditer(norm):
         n1, v1, n2, v2, d, steps, mult = (_parse_int(g) for g in m.groups())
@@ -333,7 +333,7 @@ def verify_place_shift_direction(text, label, *, require_shift=False):
     pat_in = re.compile(
         r"in\s+([\d,]+)\s*,\s*the\s+(\d)\s+is\s+worth\s+([\d,]+)\s*\.\s*"
         r"in\s+([\d,]+)\s*,\s*the\s+(\d)\s+is\s+(\d+|one|two|three)\s+(?:steps?|places?)\s+(?:farther\s+)?left"
-        r"[^.\n]*?\.\s*(?:now\s+)?it\s+is\s+worth\s+([\d,]+)\s*,\s*(\d+|ten|hundred|thousand)\s+times"
+        r"[^.\n]*?\.\s*(?:now\s+)?it\s+is\s+worth\s+([\d,]+)\s*,\s*([\d,]+|ten|hundred|thousand)\s+times"
     )
     for m in pat_in.finditer(norm):
         n1, d1, v1, n2, d2, steps, v2, mult = (_parse_int(g) for g in m.groups())
@@ -347,7 +347,7 @@ def verify_place_shift_direction(text, label, *, require_shift=False):
     pat_named = re.compile(
         r"(?:moving\s+)?(\d+|one|two|three)\s+(?:steps?|places?)\s+(?:farther\s+)?left\s*"
         r"\(\s*(?:from\s+)?([a-z-]+)\s+(?:to|vs\.?)\s+([a-z-]+)\s*\)"
-        r"[^.\n]*?\b(\d+|ten|hundred|thousand)\s+times"
+        r"[^.\n]*?\b([\d,]+|ten|hundred|thousand)\s+times"
     )
     for m in pat_named.finditer(norm):
         steps, start_name, end_name, mult = _parse_int(m.group(1)), m.group(2), m.group(3), _parse_int(m.group(4))

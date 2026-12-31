@@ -8,7 +8,8 @@ from curriculum import require
 # Minimum counts stop accidental skips. These named properties must also run,
 # even if other tests are added. The form probe is fed by the Go replay itself.
 SUITES = {
-    "choices.test.ts": (11, "distinguishes diagram data on resume while ignoring reordered choices"),
+    "choices.test.ts": (12, "distinguishes diagram data on resume while ignoring reordered choices",
+                        "replaces raw numeric parser error text only in Grade 4 family mode"),
     "oaPracticeVisual.test.tsx": (7, "keeps fixed stars and repeated panels countable",
                                   "separates the original border from each new group",
                                   "keeps a distant ones digit distinct from even and odd"),

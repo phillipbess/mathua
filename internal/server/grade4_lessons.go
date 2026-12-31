@@ -581,9 +581,9 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 				ThinkPrompt: "In 4,472, the same digit 4 appears twice side by side. How many times as great is the 4 in the thousands place as the 4 in the hundreds place?",
 				Subgoals: []string{
 					"Count how many place steps separate the same digit in one or two numbers",
-					"Multiply by 10 for each step to the left (1 step is 10 times, 2 steps is 100 times)",
+					"Multiply by 10 for each step to the left (1 step is 10 times, 2 steps is 100 times and 3 steps is 1,000 times)",
 				},
-				WorkedExample: "Every single step left in a base-ten number multiplies a digit's value by **$10$**:\n- In **$4{,}472$**, the left $4$ is worth **$4{,}000$** and the right $4$ is worth **$400$**. One step left means $4{,}000$ is **$10$ times** as great as $400$.\n- In **$1{,}748$**, the $7$ is worth **$700$**. In **$7{,}352$**, the $7$ is one place farther left. Now it is worth **$7{,}000$**, **$10$ times** as much. Moving $2$ steps left (from tens to thousands) makes it **$100$ times** as great.",
+				WorkedExample: "Every single step left in a base-ten number multiplies a digit's value by **$10$**:\n- In **$4{,}472$**, the left $4$ is worth **$4{,}000$** and the right $4$ is worth **$400$**. One step left means $4{,}000$ is **$10$ times** as great as $400$.\n- In **$1{,}748$**, the $7$ is worth **$700$**. In **$7{,}352$**, the $7$ is one place farther left. Now it is worth **$7{,}000$**, **$10$ times** as much. Moving $2$ steps left (from tens to thousands) makes it **$100$ times** as great.\n- Moving $3$ steps left (from ones to thousands) makes a digit **$1{,}000$ times** as great: for example, the $5$ in $4{,}325$ ($5$) compared to the $5$ in $5{,}148$ ($5{,}000$).",
 				Assets:        []lessons.Asset{},
 			},
 		},
@@ -1639,14 +1639,14 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 		DiagramMaxHeight: 400,
 		KPs: []grade4LessonKP{
 			{
-				Label:       "Test candidate fold lines so the whole outline coincides",
-				Section:     "Test candidate fold lines so the whole outline coincides",
+				Label:       "Test candidate fold lines so the whole outline matches up",
+				Section:     "Test candidate fold lines so the whole outline matches up",
 				ThinkPrompt: "If you fold a 6 by 3 paper rectangle corner to corner along its diagonal, do the corners land directly on top of each other or overhang?",
 				Subgoals: []string{
-					"Require the entire outline (every edge and corner) to coincide when folded",
+					"Require the entire outline (every edge and corner) to match up when folded",
 					"Describe folds by corners and midpoints so the rule stays true when rotated",
 				},
-				WorkedExample: "Cut a $6 \\times 3$ rectangle from paper and fold it corner-to-corner along its diagonal. Both halves are identical triangles — so is that diagonal a line of symmetry?\n\n**No!** A **line of symmetry** requires the **entire folded outline** — every edge and every corner — to land directly on top of the other half. Along a $6 \\times 3$ rectangle's diagonal, the corners overhang!\n- **Non-square rectangle:** **$2$** lines joining the **midpoints of opposite sides** (vertical and horizontal in this picture; diagonals miss).\n- **Non-square rhombus ($4$ equal sides, e.g. $60^\\circ / 120^\\circ$):** **$2$** lines along its **two diagonals** matching all four equal sides and opposite corners.\n- **Triangle with exactly two equal sides ($5, 5, 8$):** **$1$** line from the **vertex between the equal sides to the midpoint of the opposite side** (vertical in this upright picture).\n- **Scalene triangle or a slanted parallelogram that is neither a rectangle nor a rhombus:** **$0$** lines — no fold makes the entire outline coincide.",
+				WorkedExample: "Cut a $6 \\times 3$ rectangle from paper and fold it corner-to-corner along its diagonal. Both halves are identical triangles, so is that diagonal a line of symmetry?\n\n**No!** A **line of symmetry** requires the **entire folded outline** (every edge and every corner) to land directly on top of the other half. Along a $6 \\times 3$ rectangle's diagonal, the corners overhang!\n- **Non-square rectangle:** **$2$** lines joining the **midpoints of opposite sides** (vertical and horizontal in this picture; diagonals miss).\n- **Non-square rhombus ($4$ equal sides, e.g. $60^\\circ / 120^\\circ$):** **$2$** lines along its **two diagonals** matching all four equal sides and opposite corners.\n- **Triangle with exactly two equal sides ($5, 5, 8$):** **$1$** line from the **vertex between the equal sides to the midpoint of the opposite side** (vertical in this upright picture).\n- **Scalene triangle or a slanted parallelogram that is neither a rectangle nor a rhombus:** **$0$** lines because no fold makes the entire outline match up.",
 				Assets:        []lessons.Asset{},
 			},
 			{
@@ -2446,7 +2446,7 @@ var grade4ReviewedLessons = map[string]grade4LessonSpec{
 				Section:     "Solve three-step budget and length stories",
 				ThinkPrompt: "A club has \\$200. It buys 3 helmets at \\$28 each and 4 vests at \\$15 each. About how much money will be left?",
 				Subgoals: []string{
-					"Track each intermediate quantity across Step 1, Step 2 and Step 3",
+					"Write down each step's result before moving to Step 2 and Step 3",
 					"Read what the question asks (spent vs. left, add vs. subtract) and check reasonableness",
 				},
 				WorkedExample: "A club budget has **\\$200**. The club buys **$3$ helmets at \\$28 each** and **$4$ vests at \\$15 each**. How many dollars are left?\n1. **Step 1 (helmets):** $3 \\times \\$28 = \\$84$.\n2. **Step 2 (vests & total spent):** $4 \\times \\$15 = \\$60$, so total spent is $\\$84 + \\$60 = \\mathbf{\\$144}$.\n3. **Step 3 (left in budget):** $\\$200 - \\$144 = \\mathbf{\\$56}$ left.\n4. **Reasonableness check:** $3 \\times \\$30 + 4 \\times \\$15 = \\$150$ spent leaves about $\\$50$ — very close to $\\$56$!",

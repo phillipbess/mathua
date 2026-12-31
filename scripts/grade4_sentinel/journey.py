@@ -95,7 +95,7 @@ GROUPS = {
         "Batch1Lessons", "LanternLessonKPFallbackAvoidsAdultTextbook",
         "PatternPredictionMatchesWorkedJumps", "DiagramPredictionsMatchWorkedExamples",
         "PredictionQuantitiesReachReveal", "MoneyThinkPromptMathAndEscaping",
-        "CourseWide74LessonLeakSentinel", "StartingCheckAndQuizNextFormatMetadataSentinel",
+        "CourseWide74LessonLeakSentinel", "TeachingToPracticeAlignmentSentinel", "StartingCheckAndQuizNextFormatMetadataSentinel",
         "DiagnosticReplayIntegritySentinel", "ParentPauseVsOutageAndResumeSentinel",
         "ResumePendingQuestionGradesOnceAfterServerRestart", "EligibilityTransitionBeforeNextInputSentinel",
         "PracticeOnlyMasteryPreservesUnfinishedBookmarkSentinel", "SkyRetentionParityWithParent",

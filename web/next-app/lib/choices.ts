@@ -82,3 +82,13 @@ export function substantiveGraderFeedback(feedback?: string): string {
   if (!trimmed || BARE_GRADER_FEEDBACK_RE.test(trimmed)) return ''
   return trimmed
 }
+
+// Replaces internal numeric parser error text with child-friendly Grade 4 copy
+// when rendering in family mode, leaving upstream flag-off text untouched.
+export function friendlyGraderFeedback(feedback: string | undefined, family: boolean): string {
+  const trimmed = (feedback ?? '').trim()
+  if (family && /^could not parse numeric values\.?$/i.test(trimmed)) {
+    return 'That answer couldn’t be read as a number. Try writing a plain number.'
+  }
+  return trimmed
+}

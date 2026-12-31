@@ -35,7 +35,7 @@ import {
 import { familyAnswerHint, formatForGradingType, formatForQuestion, incompleteAnswerGuidance, asksForQuotientAndRemainder, QUOTIENT_REMAINDER_HINT, type AnswerFormat, type QuestionFormatFields } from '../../lib/answerFormat'
 import ChoiceOptions from '../../components/ChoiceOptions'
 import Slice2PracticeVisual, { isSlice2InteractiveSubmission } from '../../components/grade4/Slice2PracticeVisual'
-import { parseChoices, repeatsVerdict, stemWithoutChoices } from '../../lib/choices'
+import { friendlyGraderFeedback, parseChoices, repeatsVerdict, stemWithoutChoices } from '../../lib/choices'
 import SubmitErrorBlock, {
   MAX_SKIPS,
   toSubmitError,
@@ -511,7 +511,7 @@ export default function QuizHost({ lesson, resume = false }: { lesson?: 'lantern
         }
       }
       // An admitted unknown is not a wrong answer, so it does not get the wrong answer's words.
-      const feedback = dontKnow ? '' : data.feedback || (correct ? 'Correct!' : 'Not quite.')
+      const feedback = dontKnow ? '' : friendlyGraderFeedback(data.feedback, familyNow) || (correct ? 'Correct!' : 'Not quite.')
       setQuizAccuracy(prev => ({ correct: prev.correct + (correct ? 1 : 0), total: prev.total + 1 }))
       setQuizAnswerXP(prev => prev + (data.xp ?? 0))
       setQuizAdjustment(prev => prev + (data.xp_adjustment ?? 0))

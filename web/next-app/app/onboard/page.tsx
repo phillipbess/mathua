@@ -21,6 +21,7 @@ import {
 import { getErrorMessage, getErrorStatus, getPausedUntil, isFamilyPausedError } from '../../lib/api'
 import { startAtQuestion } from '../../lib/focusClearOfTabs'
 import { formatForGradingType, formatForQuestion, incompleteAnswerGuidance, type AnswerFormat } from '../../lib/answerFormat'
+import { friendlyGraderFeedback } from '../../lib/choices'
 import {
   MAX_SKIPS,
   toSubmitError,
@@ -1041,7 +1042,7 @@ export default function OnboardPage() {
         return
       }
 
-      const feedback = data.feedback || (correct ? 'Correct!' : 'Not quite.')
+      const feedback = friendlyGraderFeedback(data.feedback, isFamily) || (correct ? 'Correct!' : 'Not quite.')
       setAccuracy(prev => ({ correct: prev.correct + (correct ? 1 : 0), total: prev.total + 1 }))
       setLastResult({ correct, feedback })
       setRetryAvailable(data.retry_available === true)
